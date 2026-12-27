@@ -1,0 +1,19 @@
+// A family of structs for extends_two_files.cap; tests/inheritance/twins/lib/family.cap is the same, by hand.
+export open struct Person {
+    int years; public int tall; public List<string> log;
+    int age() { return self.years; }
+    void birthday() { self.years += 1; self.log.push("birthday"); }
+    Self grow(int mm) { self.tall += mm; return self; }
+    string say(const string word, int times) { string s = ""; for (int i = 0; i < times; i += 1) { s = s + word; } return s; }
+}
+export Person person(int years) { return new Person{years: years, tall: 1700, log: new List<string>()}; }
+export open struct Athlete extends Person offering age, grow, say {
+    int work;
+    int able() { return self.work * 100 + self.tall; }
+    void birthday() { self.work -= 1; (self as Person).birthday(); }
+    int notes() { return self.log.len(); }
+}
+export Athlete athlete(int years) { return new Athlete{work: 5, Person: person(years).grow(10)}; }
+export open opaque struct Sealed extends Athlete offering able, grow { int seal; }
+export Sealed sealed(int years) { return new Sealed{Athlete: athlete(years).grow(1), seal: 7}; }
+export int seal_of(Sealed s) { s.grow(1); s.birthday(); return s.seal + s.age(); }

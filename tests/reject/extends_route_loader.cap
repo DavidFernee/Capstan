@@ -1,0 +1,11 @@
+// expect: so it cannot extend another
+// R5: a route loader's struct is matched to the policy field by field.
+struct Request { string user; }
+public open struct Who { public string user; }
+public struct Args extends Who { public int n; }
+public policy Anyone(Who w, int n) { return true; }
+Args? load_home(Request r) { return new Args{Who: new Who{user: r.user}, n: 1}; }
+public struct Page { public int id; }
+Page home(Who w, int n) { return new Page{id: n}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }

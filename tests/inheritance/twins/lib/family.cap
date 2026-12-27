@@ -1,0 +1,19 @@
+// tests/accept/lib/family.cap, with every parent held by hand.
+export struct Person {
+    int years; public int tall; public List<string> log;
+    int age() { return self.years; }
+    void birthday() { self.years += 1; self.log.push("birthday"); }
+    Person grow(int mm) { self.tall += mm; return self; }
+    string say(const string word, int times) { string s = ""; for (int i = 0; i < times; i += 1) { s = s + word; } return s; }
+}
+export Person person(int years) { return new Person{years: years, tall: 1700, log: new List<string>()}; }
+export struct Athlete { public Person held;
+    int work;
+    int able() { return self.work * 100 + self.held.tall; }
+    void birthday() { self.work -= 1; self.held.birthday(); }
+    int notes() { return self.held.log.len(); }
+} export int Athlete__age(Athlete self) { return self.held.age(); } export Athlete Athlete__grow(Athlete self, int mm) { self.held.grow(mm); return self; } export string Athlete__say(Athlete self, const string word, int times) { return self.held.say(word, times); }
+export Athlete athlete(int years) { return new Athlete{work: 5, held: person(years).grow(10)}; }
+export struct Sealed { public Athlete held; int seal; } export int Sealed__able(Sealed self) { return self.held.able(); } export Sealed Sealed__grow(Sealed self, int mm) { self.held.grow(mm); return self; }
+export Sealed sealed(int years) { return new Sealed{held: athlete(years).grow(1), seal: 7}; }
+export int seal_of(Sealed s) { s.grow(1); s.held.birthday(); return s.seal + s.held.age(); }

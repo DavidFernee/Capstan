@@ -497,7 +497,17 @@ Node parse_unary_inner(Parser p) {
         nb.kids.push(parse_unary(p));
         return nb;
     }
-    return parse_postfix(p, parse_primary(p));
+    Node e = parse_postfix(p, parse_primary(p));
+    if (at_word(p, 0, "as") && ahead(p, 1).k == T_ID) {
+        // `c as P`: the parent object inside c. Read as a name, so `as` stays usable as one.
+        Node up = node_here(p, N_AS);
+        advance(p);
+        up.s = expect_ident(p);
+        up.kids.push(e);
+        if (at(p, ".") || at(p, "[") || at_word(p, 0, "as")) { parse_fail(p, "put parentheses around '... as " + up.s + "' to use a part of it"); }
+        return up;
+    }
+    return e;
 }
 
 void parse_args(Parser p, Node into) {
@@ -1129,6 +1139,34 @@ Node parse_actor(Parser p) {
     return st;
 }
 
+// Does a struct declaration go on at the token k ahead: `struct` or one of its modifiers?
+bool struct_word(Parser p, int k) {
+    return at_k(p, k, "struct") || at_k(p, k, "opaque") || at_k(p, k, "linear") || at_k(p, k, "lockable") || at_k(p, k, "sensitive");
+}
+
+// `extends P offering a, b`: the field that holds the parent, with the offered names as its kids.
+Node parse_parent(Parser p) {
+    advance(p);
+    Node par = node_here(p, N_FIELD);
+    par.s = PARENT_FIELD;
+    par.ty = mk_named(TY_STRUCT, expect_ident(p));
+    if (at(p, ",")) { parse_fail(p, "a struct extends one parent; hold the other in a field"); }
+    if (at(p, "<")) { parse_fail(p, "a generic struct cannot be extended"); }
+    if (at_word(p, 0, "offering")) {
+        advance(p);
+        par.n = 1;
+        bool more = true;
+        while (more && !p.failed) {
+            Node name = node_here(p, N_VAR);
+            name.s = expect_ident(p);
+            par.kids.push(name);
+            more = at(p, ",");
+            if (more) { advance(p); }
+        }
+    }
+    return par;
+}
+
 Node parse_decl(Parser p) {
     // `export`: the declaration may be used from other files (V0.5-DESIGN.md section 6); every
     // other top-level declaration is private to its file. Read as a name.
@@ -1291,17 +1329,31 @@ Node parse_decl(Parser p) {
     if (at_word(p, 0, "actor") && at_k(p, 1, "struct")) { return parse_actor(p); }
     // `public struct`: the recorded decision that a type's contents may be served without
     // authorisation (R3, docs/architecture/PROTECTED-BY-DEFAULT.md). `public policy` is below.
-    bool public_struct = at(p, "public") && (at_k(p, 1, "struct") || at_k(p, 1, "opaque") || at_k(p, 1, "linear") || at_k(p, 1, "lockable") || at_k(p, 1, "sensitive"));
-    if (public_struct || at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
+    // `open struct P`: another struct may extend P (docs/proposals/INHERITANCE-V0.1.md). A word
+    // only here, directly before `struct` or another struct modifier.
+    if (at_word(p, 0, "open") && at_word(p, 1, "actor") && at_k(p, 2, "struct")) {
+        parse_fail(p, "an actor cannot be open: nothing outside it may reach its state, so nothing can extend it");
+        return mk_node(N_BLOCK, cur(p).file, cur(p).line);
+    }
+    bool open_struct = at_word(p, 0, "open") && struct_word(p, 1);
+    bool public_struct = at(p, "public") && (struct_word(p, 1) || (at_word(p, 1, "open") && struct_word(p, 2)));
+    if (public_struct || open_struct || at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
         Node st = node_here(p, N_STRUCT);
         bool saw_sensitive = false;
         bool saw_opaque = false;
+        bool saw_open = false;
         if (public_struct) {
             st.s2 = "public";
             advance(p);
         }
-        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable")) {
-            if (at(p, "lockable")) {
+        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at_word(p, 0, "open")) {
+            if (at_word(p, 0, "open")) {
+                if (saw_open) {
+                    parse_fail(p, "duplicate open struct modifier");
+                    return st;
+                }
+                saw_open = true;
+            } else if (at(p, "lockable")) {
                 // K1.2: the fields can be reached only inside locking (value) { ... }.
                 if (st.n != 0) {
                     parse_fail(p, "a struct may be either linear or lockable, once");
@@ -1340,6 +1392,21 @@ Node parse_decl(Parser p) {
         st.s = expect_ident(p);
         List<Node> stp = parse_type_params(p);
         for (int sp = 0; sp < stp.len(); sp += 1) { st.kids.push(stp[sp]); }
+        bool plain = st.n == 0 && !saw_sensitive;
+        if (saw_open) {
+            if (!plain) {
+                parse_fail(p, "a sensitive, linear or lockable struct cannot be open: what a child adds would not be under the same rule");
+                return st;
+            }
+            if (saw_opaque) { st.s3 = "open opaque"; } else { st.s3 = "open"; }
+        }
+        if (at_word(p, 0, "extends") && ahead(p, 1).k == T_ID) {
+            if (!plain) {
+                parse_fail(p, "a sensitive, linear or lockable struct cannot extend another");
+                return st;
+            }
+            st.kids.push(parse_parent(p));
+        }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             // A field is private to its file unless marked `public` (David's decision of 27 December

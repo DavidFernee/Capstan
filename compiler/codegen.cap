@@ -401,7 +401,7 @@ CSource gen_expr(Gen g, Node e) {
         return nf + gen_expr(g, e.kids[0]) + ", " + loc(e) + ")";
     }
     if (k == N_BIN) { return gen_binary(g, e); }
-    if (k == N_GETF) { return "(" + gen_expr(g, e.kids[0]) + ")->" + c_ident("cv_f_", e.s); }
+    if (k == N_GETF) { return "(" + gen_expr(g, e.kids[0]) + ")->" + c_ident("cv_f_", cn(e.s)); }
     if (k == N_INDEX) {
         Seq s = operands(g, e, 0);
         Type el = ty_of(e);
@@ -432,7 +432,7 @@ CSource gen_expr(Gen g, Node e) {
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
             CSource v = fresh(g);
             parts.push(ctype(ft) + " " + v + " = " + coerce(gen_expr(g, init.kids[0]), ty_of(init.kids[0]), ft) + "; ");
-            inits.push(emit_fresh_init(t, c_ident("cv_f_", init.s), v));
+            inits.push(emit_fresh_init(t, c_ident("cv_f_", cn(init.s)), v));
         }
         parts.push(sname + " * " + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
         parts.push(join(inits, ""));
@@ -1021,9 +1021,9 @@ CSource gen_simple(Gen g, Node s) {
                 CSource object = fresh(g);
                 string field = target.s;
                 return "({ __auto_type " + object + " = " + gen_expr(g, target.kids[0]) + "; "
-                    + "__auto_type " + old + " = " + object + " ->" + c_ident("cv_f_", field) + "; " + rhs_code
+                    + "__auto_type " + old + " = " + object + " ->" + c_ident("cv_f_", cn(field)) + "; " + rhs_code
                     + "__auto_type " + value + " = " + value_code + "; "
-                    + emit_heap_store(object, c_ident("cv_f_", field), value) + "})";
+                    + emit_heap_store(object, c_ident("cv_f_", cn(field)), value) + "})";
             }
             if (target.k == N_INDEX) {
                 CSource list = fresh(g);
@@ -1060,7 +1060,7 @@ CSource gen_simple(Gen g, Node s) {
         if (target.k == N_GETF) {
             // The object first, then the value, then the store and its write barrier.
             CSource ot = fresh(g);
-            return "({ __auto_type " + ot + " = " + gen_expr(g, target.kids[0]) + "; " + emit_heap_store(ot, c_ident("cv_f_", target.s), rcode) + "})";
+            return "({ __auto_type " + ot + " = " + gen_expr(g, target.kids[0]) + "; " + emit_heap_store(ot, c_ident("cv_f_", cn(target.s)), rcode) + "})";
         }
         bool iproved = index_safe(g.r, target.kids[0], target.kids[1]);
         List<CSource> codes = new List<CSource>();
@@ -1526,7 +1526,7 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
             emit(g, "struct " + c_ident("cv_St_", cn(d.s)) + " {");
             g.ind += 1;
             for (int j = 0; j < d.kids.len(); j += 1) {
-                emit(g, ctype(ty_of(d.kids[j])) + " " + c_ident("cv_f_", d.kids[j].s) + ";");
+                emit(g, ctype(ty_of(d.kids[j])) + " " + c_ident("cv_f_", cn(d.kids[j].s)) + ";");
             }
             if (d.kids.len() == 0) { emit(g, "char cv_empty;"); }
             g.ind -= 1;
@@ -1892,7 +1892,7 @@ void shape_row(Gen g, ShapeTable t, ShapeTodo s) {
     } else if (let st = g.c.structs.get(s.ty.name)) {
         owner = c_ident("cv_St_", cn(s.ty.name));
         for (int i = 0; i < st.kids.len(); i += 1) {
-            shape_field(g, t, owner, c_ident("cv_f_", st.kids[i].s), "-1", ty_of(st.kids[i]), s.whole);
+            shape_field(g, t, owner, c_ident("cv_f_", cn(st.kids[i].s)), "-1", ty_of(st.kids[i]), s.whole);
         }
         moves = holds_move(g.c, s.ty, new Map<int>());
     }
@@ -2080,7 +2080,7 @@ void gen_refused(Gen g, Node h, Node outcome, CSource what, CSource why) {
     if (let k = g.c.structs.get(kept_name)) {
         for (int f = 0; f < k.kids.len(); f += 1) {
             for (int p = 1; p < h.n; p += 1) {
-                if (h.kids[p].s == k.kids[f].s) { fields.push(emit_fresh_init("cv_kept", c_ident("cv_f_", k.kids[f].s), "cv_m." + c_ident("cv_a_", int_to_str(p)))); }
+                if (h.kids[p].s == k.kids[f].s) { fields.push(emit_fresh_init("cv_kept", c_ident("cv_f_", cn(k.kids[f].s)), "cv_m." + c_ident("cv_a_", int_to_str(p)))); }
             }
         }
     }

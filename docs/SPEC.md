@@ -248,6 +248,42 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   This is module encapsulation, not ownership or lifetime safety: a module's own code remains
   responsible for preserving its private invariants. `tools/migrate/public_fields.py` moves an older
   program over: it marks the fields that other files use, and only those.
+- **Inheritance.** `open struct Person { ... }` says that other structs may extend `Person`;
+  `struct Athlete extends Person { public int skill; }` is one that does. An `Athlete` contains one whole
+  `Person`, and `a.tall` and `a.age()` find the person's fields and methods. Nothing is ever replaced:
+  a child adds. The design, with its reasons, is `docs/proposals/INHERITANCE-V0.1.md`. A breach of these rules is
+  `error[CAP-EXTENDS]` unless another code is given.
+  - A struct has at most one parent and a chain at most 8 levels. Neither parent nor child may be generic,
+    `sensitive`, `linear`, `lockable` or an actor; `open` goes with `opaque` and `public`. A `public struct` extends
+    only a `public struct`. `export open struct` can be extended from any file, `open struct` only in its own.
+  - No level may declare a field or method with the name of an inherited one, private ones included, and no
+    field may have the parent's name. The one exception is the guarding child below.
+  - A private field of the parent still belongs to the parent's file: a child in another file cannot
+    use it (`error[CAP-PRIVATE]`).
+  - `a as Person` is the person inside `a`: the same object each time, so a change made through it shows in
+    `a`. It is written with parentheses before a member, `(a as Person).tall`. An `Athlete` is never accepted
+    where a `Person` is wanted without it, nothing turns a `Person` into an `Athlete`, and the person inside
+    cannot be replaced by assignment. An `impl` for `Person` is not one for `Athlete`.
+  - `new Athlete{Person: e, skill: 3}` makes a child. `e` must be new, so that nobody else holds the parent:
+    `new Person{...}`, or a call of a function each of whose returns is one, or either followed by calls of
+    `Self` methods that do not keep `self`.
+  - A child with a field that is not `public`, or that is `opaque`, **guards** its parent. Other files may use only
+    the inherited methods that its author lists: `struct Player extends Person offering age, grow { int num; }`. Without
+    `offering` they may use none. They cannot reach the parent's fields, its other methods or `p as Person`. Code
+    in the child's own file can. The child may declare a method with the name of one it does not offer; the
+    parent's own code never calls it. A child with nothing private offers everything, and writes no list.
+  - A method *keeps* `self` if it stores it, passes it on, captures it in a closure, gives it another name, or
+    returns it from a method whose result is not `Self`, or if a method it calls on `self` does. On a guarding
+    child only parents' methods that do not keep `self` can be offered or called.
+  - `Self grow(int mm) { self.tall += mm; return self; }`: a method whose result is `Self` gives back the object it was
+    called on, with that object's own type, so `player.grow(5).num` works. Every return in it is `return self;`.
+    `Self` is allowed nowhere else, and is a reserved type name.
+  - A struct that a route's loader returns cannot extend another. A child can be sent to an actor only if every
+    field at every level is public.
+  - The compiler rewrites a child into a struct whose first field holds the parent, before the backends see it, so
+    every other rule (labels, grants, privacy, sending) applies to it as to any struct. The methods it adds count towards the
+    limit on a program's size. `open`, `extends`, `offering` and `as` are words only in these places and can be used as names.
+    Stage 0 refuses `extends`.
 - `linear struct Ref { Obj obj; }` declares a resource that must be given back exactly once
   (K1.1): a reference count taken, a device enabled, a mapping or an interrupt requested. Every
   value of a linear struct must be released exactly once on every path, including early returns,

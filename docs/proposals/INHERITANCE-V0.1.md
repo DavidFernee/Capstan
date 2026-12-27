@@ -1,9 +1,10 @@
 # Inheritance v0.1
 
-**Status:** accepted by David, 27 December 2026 (Melbourne); nothing here is implemented. Work on the compilers
-starts once concurrency (#1355) is merged. Merging that work needs David's yes.
+**Status:** accepted by David, 27 December 2026 (Melbourne), and implemented in `compiler/parser.cap` and
+`compiler/checker.cap`. The rules as a programmer meets them are in `docs/SPEC.md`, "Inheritance". Section 11 says what
+building it settled or changed.
 **Asked for by:** David, 27 December 2026 (Melbourne)
-**Would amend:** [V0.5 design, section 1](../V0.5-DESIGN.md), which leaves inheritance out and gives no reason
+**Amends:** [V0.5 design, section 1](../V0.5-DESIGN.md), which leaves inheritance out and gives no reason
 **Judged by:** the principle that vulnerabilities should be inexpressible
 ([construction-safety contract](../architecture/CONSTRUCTION-SAFETY-CONTRACT.md))
 **Repository snapshot:** the experiments in section 9 were run on #1355 at `9b59bbd9`
@@ -31,8 +32,7 @@ This is less than Java or C++ calls inheritance. Section 3 says why the missing 
 where the vulnerabilities are, and section 7 says what to use in its place.
 
 The examples use the field rule David chose on 27 December 2026: a field is private to its file unless marked
-`public`. That is a change of its own, being built separately. Until it is in, `private` is written and `public` is
-not.
+`public`. That is a change of its own (#1434), and this one is built on it.
 
 ## 2. The three starting rules, tested
 
@@ -204,6 +204,8 @@ and the compiler's own sources and Seachest do not use it.
 
 ## 6. What must be shown before it is merged
 
+Where each is shown is in section 11.
+
 1. **Twin programs.** For each accepted test, the same program with the holding written by hand gives
    byte-for-byte the same C and the same native program, apart from the generated name.
 2. **One refused program for each rule**, and for each hole in section 3.
@@ -288,7 +290,7 @@ word like "inherits" would wrongly suggest cannot happen.
 
 ## 10. Open
 
-- **For David:** the merge, when it is built.
+- **For David:** the merge.
 - **Protections across time.** A file recording each exported struct's protections, checked in CI, would
   stop a build when one gets weaker. It is useful for every struct and not only for parents, so it is a proposal of
   its own.
@@ -303,3 +305,37 @@ word like "inherits" would wrongly suggest cannot happen.
   scalar profile keeps refusing `extends`; generated forwarding methods count towards, or are shown not to
   escape, the limit of 250,000 syntax nodes; and a breach of an authority or label rule keeps its existing error
   code, because I05 section 6.1 is a closed list.
+
+## 11. As built
+
+**Settled while building.** Each is the stricter reading of a rule above.
+
+- Returning `self` counts as not keeping it only in a method whose result is `Self`. A plain method that returns its
+  receiver as a `Person` hands the parent out, and cannot be offered or called on a guarding child.
+- `self as Grandparent`, and the result of a `Self` method called on `self`, are followed as `self` is.
+- The parent inside cannot be replaced: `(a as Person) = p` is refused. Without this rule R6 could be got round after
+  the child was made.
+- `offering` on a child with nothing private is an error, since that child offers everything. A guarding child
+  without it offers nothing.
+- A child's field cannot have its parent's name, which `new C{P: ...}` uses.
+- R2 covers the parent's private names too. A parent that adds a private field with a name a child uses
+  stops the build at the child.
+- A function that reaches itself is not a maker, nor is a closure.
+- `(c as P).x` needs its parentheses.
+
+**How it is rewritten.** The methods made for a child follow the child's own, in the child's module: `C__m` for
+each offered method, and `$self$C__m`, which no program can name, for each inherited `Self` method that the program calls. They
+are charged to the limit of 250,000 syntax nodes.
+
+**Where section 6 is shown.**
+
+| Item | Shown by |
+|---|---|
+| 1, twins | `tests/inheritance/run.py`: each `tests/accept/extends*.cap` and its twin give the same C, apart from generated names and line directives, and byte for byte the same native program |
+| 2, 3 and 6, refusals | `tests/reject/extends_*.cap`, one program for each rule, hole and way of keeping the parent; `tests/actors/extends_*.cap` for actors |
+| 3, accepted mixtures | `tests/accept/extends_mixture.cap` |
+| 4, two files | `tests/accept/extends_two_files.cap`, both backends. **Not yet in the CCAM corpus**, which arrives with #1398 |
+| 5, authorisation | `tests/inheritance/authorisation.py`: R1, R2, R3, L1 and L2, inherited and held |
+| 7, Lean | **Not yet written** |
+| 8, weaknesses | `tests/cwe/atlas.py` tests CWE-1055 and CWE-1074; `tests/cwe/catalogue.csv` says that CWE-1062 and CWE-1086 can now be written, and why neither is a safety property |
+| Size limit, stage 0 | `tests/inheritance/limits.py` |

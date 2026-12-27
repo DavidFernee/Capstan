@@ -1,0 +1,55 @@
+//
+// `extends` with the rest of the language: generics, closures, interfaces, enums, optionals, labels, opaque
+// and public structs, eight levels; and its words as ordinary names.
+interface Show<T> { int show(T self); }
+struct Person { public int tall; public Tainted int seen; public List<int> marks; int age() { return 7; } Person mark(int n) { self.marks.push(n); return self; } }
+Person person() { return new Person{tall: 3, seen: 4, marks: new List<int>()}; }
+struct Athlete { public Person held; public int skill; fn(int) -> int adder() { return |int x| x + self.held.tall; } } Athlete made_Athlete__mark(Athlete self, int n) { self.held.mark(n); return self; }
+impl Show<Athlete> for Athlete { int show(Athlete self) { return self.held.tall + self.held.age(); } }
+T same<T>(T x) { return x; }
+T first<T>(List<T> xs) { return xs[0]; }
+int shown<T: Show<T>>(T x) { return x.show(); }
+struct Box<T> { public T item; int size() { return 1; } }
+enum Someone { Runner(Athlete a), Nobody }
+Athlete? find(int n) { if (n == 0) { return none; } return new Athlete{held: person(), skill: n}; }
+struct Token { int id; int check(int n) { return self.id - n; } }
+struct Badge { public Token held; public int colour; }
+public struct Page { public int id; }
+public struct Home { public Page held; public string title; }
+struct L1 { public int n; int top() { return self.n; } L1 up() { self.n += 1; return self; } }
+struct L2 { public L1 held; public int b; } L2 made_L2__up(L2 self) { self.held.up(); return self; }
+struct L3 { public L2 held; public int c; } L3 made_L3__up(L3 self) { made_L2__up(self.held); return self; }
+struct L4 { public L3 held; public int d; } L4 made_L4__up(L4 self) { made_L3__up(self.held); return self; }
+struct L5 { public L4 held; public int e; } L5 made_L5__up(L5 self) { made_L4__up(self.held); return self; }
+struct L6 { public L5 held; public int f; } L6 made_L6__up(L6 self) { made_L5__up(self.held); return self; }
+struct L7 { public L6 held; public int g; } L7 made_L7__up(L7 self) { made_L6__up(self.held); return self; }
+struct L8 { public L7 held; public int h; } L8 made_L8__up(L8 self) { made_L7__up(self.held); return self; }
+L4 four() { return new L4{held: new L3{held: new L2{held: new L1{n: 1}.up(), b: 2}, c: 3}, d: 4}; }
+struct open { public int extends; }
+int offering(int as) { return as + 1; }
+struct Node { public Node? next; public int n; Node linked(Node o) { self.next = o; return self; } }
+int main() {
+    Athlete a = new Athlete{skill: 2, held: person().mark(5).mark(6)};
+    fn(int) -> int add = a.adder();
+    a.held.tall += 1;
+    println($"{add(1)} {shown<Athlete>(a)} {shown(a)} {first(a.held.marks)} {same(a.held.tall)} {same(a).held.tall} {first<int>(a.held.marks)}");
+    Box<Athlete> b = new Box<Athlete>{item: a};
+    println($"{b.item.held.tall} {made_Athlete__mark(b.item, 9).skill} {b.item.held.marks.len()} {b.size()}");
+    Someone s = Someone.Runner(a);
+    match (s) { case Runner(r) { println($"{r.held.age()} {r.held.marks[2]}"); } case Nobody { println("nobody"); } }
+    if (let f = find(3)) { println($"{f.skill} {f.held.tall}"); }
+    Tainted int t = a.held.seen;
+    println($"{t}");
+    Badge g = new Badge{held: new Token{id: 9}, colour: 1};
+    Home h = new Home{held: new Page{id: 6}, title: "home"};
+    println($"{g.held.check(2)} {h.held.id} {h.title}");
+    L8 l = new L8{held: new L7{held: new L6{held: new L5{held: made_L4__up(four()), e: 5}, f: 6}, g: 7}, h: 8};
+    l.held.held.held.held.held.held.held.n += 10;
+    println($"{made_L8__up(l).h} {l.held.held.held.held.held.held.held.top()} {l.held.held.held.held.held.held.held.n + l.held.held.held.held.held.held.b + l.held.held.held.held.held.c + l.held.held.held.held.d + l.held.held.held.e + l.held.held.f + l.held.g + l.h} {l.held.held.held.held.held.held.held.n} {l.held.held.held.e}");
+    open o = new open{extends: 4};
+    int as = offering(o.extends);
+    println($"{as}");
+    Node one = new Node{next: none, n: 1};
+    println($"{new Node{next: none, n: 2}.linked(one).n}");
+    return 0;
+}

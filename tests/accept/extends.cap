@@ -1,0 +1,46 @@
+// spec: decl.struct.extends
+// Inheritance in one file: fields and methods at several levels, `as`, Self, and what goes with it.
+open struct Person {
+    int years; public int tall;
+    int age() { return self.years; }
+    Self grow(int mm) { self.tall += mm; return self; }
+    void birthday() { self.years += 1; }
+    Self older(int n) { for (int i = 0; i < n; i += 1) { self.birthday(); } return self; }
+}
+Person person(int y) { return new Person{years: y, tall: 1700}; }
+Person baby() { if (START > 0) { return person(0).grow(-1200); } return new Person{years: 0, tall: 1}; }
+open struct Athlete extends Person {
+    public int skill;
+    int score() { return self.skill * 2 + self.age(); }
+    Self train() { self.skill += 1; return self; }
+}
+struct Player extends Athlete offering score, grow, birthday, older {
+    int num;
+    int age() { return 99; }
+    int real() { return (self as Person).age(); }
+    int next() { self.train(); self.tall = self.tall + 1; return self.skill; }
+}
+const int START = 3;
+const Athlete FIRST = new Athlete{Person: person(START).grow(5), skill: 3};
+Athlete athlete() { return new Athlete{Person: person(30).grow(5), skill: 3}; }
+int height(Person p) { return p.tall; }
+int calls(List<string> log) { log.push("x"); return log.len(); }
+Athlete noted(List<string> log, Athlete a) { log.push("n"); return a; }
+int main() {
+    Athlete a = athlete();
+    a.tall = a.tall + 1;
+    a.tall += 2;
+    a.birthday();
+    println($"{a.tall} {a.age()} {a.score()} {height(a as Person)} {FIRST.tall} {FIRST.score()} {baby().tall}");
+    println($"{a.grow(10).train().skill} {a.tall} {a.older(3).age()}");
+    List<string> log = new List<string>();
+    println($"{noted(log, a).grow(calls(log)).tall} {log.len()}");
+    Player p = new Player{Athlete: athlete().train().grow(7), num: 9};
+    println($"{p.grow(2).num} {p.age()} {p.real()} {p.score()} {p.tall} {p.next()} {(p as Athlete).skill}");
+    List<Person> ps = new List<Person>();
+    ps.push(p as Person);
+    ps.push(a as Person);
+    ps[0].tall = 5;
+    println($"{p.tall} {ps[1].age()} {ps.len()}");
+    return 0;
+}

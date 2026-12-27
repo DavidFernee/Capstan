@@ -1,0 +1,12 @@
+// expect: can hold Person, which is not a public struct
+// What a public route may show includes the parent.
+struct Request { string user; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public open struct Base { public Person p; }
+struct Person { public int n; }
+public struct Page extends Base { public int id; }
+Page home(string user) { return new Page{Base: new Base{p: new Person{n: 1}}, id: 2}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }

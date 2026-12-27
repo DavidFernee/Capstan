@@ -1,0 +1,11 @@
+// expect: on a value that may be none
+// R4 (CWE-476).
+open struct Person { int years; public int tall; int age() { return self.years; } Self grow(int mm) { self.tall += mm; return self; } }
+Person person(int years) { return new Person{years: years, tall: 1700}; }
+struct Athlete extends Person { public int skill; }
+Athlete? find(int n) { if (n == 0) { return none; } return new Athlete{Person: person(3), skill: 1}; }
+int main() {
+    Person p = find(1) as Person;
+    println(int_to_str(p.tall));
+    return 0;
+}

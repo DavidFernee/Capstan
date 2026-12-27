@@ -138,6 +138,9 @@ method is generic in them (§8).
 Methods are not fields: a method cannot be read as a value, and two methods of one struct
 shall have different names.
 
+NOTE A struct declared `open`, a `parent-clause` and a method whose result type is `Self` belong
+to inheritance, which is not yet stable.
+
 ## 7.5 Enums
 
 ### Syntax

@@ -1865,6 +1865,11 @@ else bad "actor declarations" "stage 0: $out"; fi
 # Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"
+# Inheritance is only a way of writing a held parent: the same C and the same executable as the program with
+# the parent in an ordinary field, the same authorisation decisions, and the same size limit.
+if out="$($PY "$ROOT/tests/inheritance/run.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: twin programs" "$out"; fi
+if out="$($PY "$ROOT/tests/inheritance/authorisation.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: authorisation" "$out"; fi
+if out="$($PY "$ROOT/tests/inheritance/limits.py" "$C" 2>&1)"; then ok "$out"; else bad "inheritance: limits" "$out"; fi
 if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
 if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/probe.cap" "$ROOT"/lib/seachest/*.cap 2>&1)"; then ok "$out (Seachest's types)"; else bad "sendable classification of Seachest's types" "$out"; fi
 if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"

@@ -52,7 +52,10 @@ call is decided by §13.4, not by the grammar.
 **A.8.6 Contextual words.** `interface` begins an `interface-declaration` only when followed by
 an identifier and then `<` or `{`. `impl` begins an `impl-declaration` when followed by an
 identifier. `export` marks a declaration when followed by an identifier or a keyword.
-Otherwise these words are read as the result type of a function declaration.
+Otherwise these words are read as the result type of a function declaration. `open` begins a
+`struct-modifiers` only when followed by `struct` or another `struct-modifier`, `extends` and
+`offering` are read only in a `parent-clause`, and `as` begins a `parent-view` only when followed
+by an identifier.
 
 ## A.9 What the grammar test establishes
 
