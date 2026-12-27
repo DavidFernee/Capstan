@@ -119,7 +119,7 @@ A provider is accepted only if:
 ## 8. Coercion, accessibility and missing hardware
 
 - **Coercion.** A "lockdown" gesture immediately makes the hardware security key compulsory for the next unlock, so a biometric alone no longer opens the machine.
-- **People who cannot use a biometric.** Their fallback is a FIDO2 security key with a PIN that is checked on the key itself and never leaves it. This is the one place where something is memorised. It is local to the authenticator, rate-limited by the key, and never sent to Schooner or to a provider. *Open question Q2.*
+- **People who cannot use a biometric.** Schooner has no fallback for them. David decided on 27 December 2026 that there is no PIN anywhere, including one checked only inside a security key (PH-D2). [Phone sign-in](RFC-schooner-phone-signin.md) §8 records what this costs.
 - **Machines without a biometric sensor.** A biometric FIDO2 authenticator (a key with its own fingerprint reader) can supply the biometric. *Open question Q1.*
 - **Machines without a hardware root of trust.** Not supported. The installer refuses them (§4, stage 2).
 
@@ -139,7 +139,7 @@ A provider is accepted only if:
 ## 11. Open questions
 
 - **Q1.** On a machine with no built-in biometric sensor, should Schooner accept a biometric FIDO2 authenticator in its place, or refuse to install? *Proposed answer: accept it ([phone sign-in](RFC-schooner-phone-signin.md), PH-P4).*
-- **Q2.** For people who cannot use a biometric, is a PIN checked on the security key acceptable, or does ID-D1 rule it out? *Proposed answer: acceptable, for that use only (PH-P4). Fingerprint security keys on sale today need one too.*
+- **Q2.** *Decided as PH-D2 (David, 27 December 2026): no PIN anywhere, including one checked on the security key.*
 - **Q3.** For individuals using Google or Apple, who operates the R2 escrow service: a Schooner-run service, the person's own end-to-end-encrypted cloud storage, or something else?
 - **Q4.** How long may R2 and R3 enrolment be deferred after installation (§4, stage 5)?
 - **Q5.** Should a second hardware security key be compulsory rather than recommended?

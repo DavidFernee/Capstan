@@ -2696,6 +2696,21 @@ fi
 section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
 if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
+section "schooner: signing in with a phone, both ends (lib/schooner/phone.cap)"
+SCHOONER_PHONE=("$ROOT/lib/seachest/api.cap" "$ROOT/lib/schooner/phone.cap")
+if "$C" test --strict -o "$tmp/phone.c" "${SCHOONER_PHONE[@]}" "$ROOT/tests/schooner/phone_test.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $WFLAGS "$tmp/phone.c" -o "$tmp/phone" >>"$tmp/log" 2>&1 && "$tmp/phone" >>"$tmp/log" 2>&1; then
+  ok "schooner phone sign-in: a phone is added and signs in; replayed, redirected, altered and forged messages are refused"
+else bad "schooner phone sign-in" "$(tail -5 "$tmp/log")"; fi
+if "$CC" $PSAN "$tmp/phone.c" -o "$tmp/phone_san" >"$tmp/log" 2>&1 && "$tmp/phone_san" >>"$tmp/log" 2>&1; then
+  ok "schooner phone sign-in under UBSan (trap mode): no traps"
+else bad "schooner phone sign-in (sanitizers)" "$(tail -5 "$tmp/log")"; fi
+if "$C" build --strict -o "$tmp/phone_forged.c" "${SCHOONER_PHONE[@]}" "$ROOT/tests/schooner/forged_proof.cap" >"$tmp/log" 2>&1; then
+  bad "schooner phone sign-in" "a program made its own proof of sign-in"
+elif grep -q 'CAP-PRIVATE.*PhoneSignedIn may be constructed only within its defining module' "$tmp/log"; then
+  ok "schooner phone sign-in: a program cannot make its own proof of sign-in (does not compile)"
+else bad "schooner phone sign-in" "$(tail -5 "$tmp/log")"; fi
+
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
   media_name="${media_file#$ROOT/}"
@@ -2875,7 +2890,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net,std,chronometer}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/schooner/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,schooner,aldis,net,std,chronometer}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else

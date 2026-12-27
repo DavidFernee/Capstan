@@ -4,3 +4,6 @@
 - Schooner: added a draft RFC for signing in with a phone, on televisions and on devices with no
   screen (`docs/schooner/RFC-schooner-phone-signin.md`), recording David's decision of 27 December
   2026 to build Schooner's own phone app as an extra that no machine depends on.
+- Schooner: added the exchange between a machine and an enrolled phone (`lib/schooner/phone.cap`), both
+  ends, tested in software against replayed, redirected, altered and forged messages. There is no app,
+  radio or proof yet. Recorded David's decision that Schooner has no PIN anywhere.

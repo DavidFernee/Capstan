@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 is David's decision; everything else is proposed. Nothing here is implemented or proved
+- **Status:** Draft. PH-D1 and PH-D2 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). Nothing is proved, and there is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
@@ -24,10 +24,11 @@ the app cannot restart a stopped robot, whose reset belongs to a control a perso
 | ID | Decision |
 |---|---|
 | PH-D1 | Schooner has its own phone app for signing in, as an extra that no machine depends on. **David, 27 December 2026.** |
+| PH-D2 | No PIN anywhere, including one that a security key checks inside itself. This answers the identity RFC's Q2: ID-D1 rules it out (§8). **David, 27 December 2026.** |
 | PH-P1 | *Proposed.* A key that can be copied to a cloud account is not a Schooner factor (§3). |
 | PH-P2 | *Proposed.* A Mac's own security chip is accepted as a hardware root of trust, once Schooner can drive it (§7). |
 | PH-P3 | *Proposed.* A television with nobody signed in plays broadcast channels and shows nothing personal (§5). |
-| PH-P4 | *Proposed.* A PIN is accepted only where a security key checks it inside itself (§8). This answers the identity RFC's Q2, and Q1 with it. |
+| PH-P4 | *Proposed.* On a machine with no fingerprint reader, a security key with its own reader supplies the biometric (§8). This answers the identity RFC's Q1. |
 
 ## 3. Why not the phone's own passkeys
 
@@ -76,13 +77,16 @@ is not part of. The new phone then appears in the list of factors, and the event
    trusted path. The code lasts 60 seconds and works once.
 2. The phone scans the code and answers over **Bluetooth Low Energy only**. There is no internet path and
    no relay server, so the phone must be within radio range.
-3. The two agree on session keys with Seachest's hybrid key establishment (ECDH P-384 with ML-KEM-1024).
-   The one-time secret and both sides' long-term keys are bound in.
+3. The two agree on a session key with Seachest's hybrid key establishment (ECDH P-384 with ML-KEM-1024).
+   The one-time secret and the machine's long-term key are bound into it. The phone's key is bound by
+   the signed statement instead, because the machine learns which phone is answering only from the answer.
 4. The machine signs its side. The phone checks that signature against the key it enrolled, and shows the
    machine's enrolled name with the request. The words come from the request's type, never from text
    the machine sends.
 5. The person presents a face or finger. The phone signs the statement in §4.4.
-6. The machine checks the signature and every field, then uses up the challenge.
+6. The machine opens the answer, uses up the challenge, then checks the signature and every field. An
+   answer that does not open changes nothing, so noise on the radio cannot use up a code. One that does
+   open came from somebody who read the code, so the code is used up even if the signature is wrong.
 
 A first enrolment cannot be mistaken for a sign-in, because the request's type is in the signed statement.
 
@@ -102,6 +106,13 @@ One fixed-length binary form, with no optional fields and no version negotiation
 It is signed with ML-DSA-87, with ECDSA P-384 beside it where the phone's hardware holds such a key.
 **Open:** the Secure Enclave's only ECDSA curve is P-256, so a hybrid as Seachest defines it cannot be
 made inside an iPhone's hardware. The choices are ML-DSA-87 alone, or beside P-256.
+
+The library signs with ML-DSA-87 alone until this is settled.
+
+**Also open: a code seen by somebody else during enrolment.** Whoever reads the enrolment code first can
+add their own phone with it. The owner's phone is then refused, so they notice, and the machine lists the
+other phone; but the library cannot tell the two people apart. The trusted path must have the owner
+confirm the new phone before it can sign anyone in. That step is not designed yet.
 
 ### 4.5 Properties to prove
 
@@ -145,7 +156,7 @@ uncopyable keys through it.
 | PC with a fingerprint reader | The reader and the PC's root of trust (identity RFC §5) | unchanged |
 | PC without one | The app, or a biometric security key | Biometric security key |
 | Mac | A biometric security key or the app; Touch ID later (§7) | Biometric security key |
-| Television | The app scans the television's code | Biometric security key in its USB port |
+| Television | The app scans the television's code | Biometric security key in its USB port (§8) |
 | Device with no screen | Nobody signs in on it (§6) | Enrol it from a Schooner computer |
 
 **Televisions.** The remote is never used to enter anything about identity. The code is drawn by the
@@ -193,15 +204,29 @@ the match ([PlumTouch][plumtouch]). Until then, Schooner on a Mac runs in a virt
 development and is not a supported installation. A security key or phone does not remove the need for
 a root of trust.
 
-## 8. People who cannot use a face or finger, and the PIN on a security key
+## 8. No PIN, on a security key or anywhere else
 
-NIST requires that a non-biometric alternative always be offered. Yubico's fingerprint keys also need a
-PIN to enrol a finger, and ask for it after three failed touches ([Yubico][bio]). So a rule against every
-memorised secret would exclude some people, and today's fingerprint keys too.
+Under PH-D2 nothing in Schooner is memorised, with no exception. For a security key with a fingerprint
+reader, that means:
 
-Under PH-P4 the exception is as narrow as it can be. The PIN is checked by the key, which locks itself
-after a few wrong tries. Schooner passes it on without keeping it. It opens nothing without the key in
-hand, so a stolen PIN is useless alone. The person still presents two factors.
+- **Schooner never asks for a security key's PIN and never sends one.** It asks only for the check the
+  key makes with its own reader. There is no setting for this.
+- **A key that has a PIN set is refused at enrolment,** because the key itself would then accept the PIN
+  in place of a finger. The key reports whether one is set (CTAP `clientPin`).
+- **A key that falls back to a PIN later is refused too.** The person uses another factor or recovers.
+
+Some keys allow this and some do not, from their makers' own pages. None has been tried with Schooner.
+
+| Key | Without a PIN |
+|---|---|
+| Feitian BioPass | Its manual offers "Fingerprint Only" when the key is first set up ([Feitian][biopass]) |
+| AuthenTrend ATKey.Pro | Enrols a finger on the key itself, "with no app, device, or internet connection required"; the page does not mention a PIN ([DigiKey][atkey]) |
+| Yubico YubiKey Bio | Not usable: needs a PIN to enrol a finger, and asks for it after three failed touches ([Yubico][bio]) |
+
+**What this costs.** Somebody who can use neither a fingerprint nor their face cannot sign in to Schooner.
+NIST requires that an alternative to biometrics always be offered, so Schooner does not meet that
+requirement. Two security keys used together would memorise nothing, but both are things a person has, so
+they are one kind of factor and not two. That is recorded here and not proposed.
 
 ## 9. Recovery
 
@@ -232,7 +257,8 @@ key to hand. The installer makes the key compulsory already.
 ## 11. Order of work
 
 1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
-2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software.
+2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software. *Done:
+   `lib/schooner/phone.cap`, `tests/schooner/`. Recovery (§9) is not in it.*
 3. **PH-3** Proofs of PH-O1 to PH-O4, and an outside review of the protocol.
 4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
 5. **PH-5** Security keys over USB, when Schooner has USB.
@@ -247,4 +273,6 @@ key to hand. The installer makes the key compulsory already.
 [rfc10027]: https://www.rfc-editor.org/rfc/rfc10027.html
 [fdo]: https://fidoalliance.org/device-onboarding-overview/
 [plumtouch]: https://github.com/B4nJuice/PlumTouch
+[biopass]: https://www.ftsafe.com/download/files/FIDO/Manual/BioPass%20FIDO2%20Manual.pdf
+[atkey]: https://www.digikey.ca/en/product-highlight/a/authentrend/fido-biometric-security-keys
 [bio]: https://docs.yubico.com/hardware/yubikey/yk-tech-manual/bio-specifics.html
