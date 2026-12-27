@@ -20,8 +20,8 @@ export List<int> under_suit(Cast s,Physique b,Rig r,int down,int per){List<Edge_
             if(n>=60&&n<80){a=m_max(a,r.leg-down*per-r.shin[n%10].back(p).y);}v=m_max(v,a);}
         // an arm that holds a knee is beside the suit and never in it
         if(n>=40&&n<50){v=m_max(v,30*per);}if(n==30||n==31){v=m_max(v,-70*per-r.upper[n%10].back(p).y);}g.push(v);}return g;}
-// The skin with what is well under the suit taken away. What is left under it is pressed in, so that no fold of skin comes out through the hem, and it swells back beside the elastic.
-export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){if(down<1){return s;}List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}g[k]=-(g[k]+25*per);}return cut_along(s,g);}
+// The skin with what is well under the suit taken away, all but the outer 25 mm (a neckline is measured in eighths of a mm, a leg in 1/32). What is left under it is pressed in, so that no fold of skin comes out through the hem, and it swells back beside the elastic.
+export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){if(down<1){return s;}List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}int in2=25*per;if(b.woman&&down<STINGER&&r.pelvis.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2])).y>0){in2=25*8;}g[k]=-(g[k]+in2);}return cut_along(s,g);}
 // How near the nearest seam a place is, 1/32 mm.
 int seam_by_(Physique b,Rig r,P3 p,int i,int per){int s=1-2*i;P3 h=r.pelvis.back(p);P3 t=r.thigh[i].back(p);int w=m_clamp((40*per-h.y)*1024/(80*per),0,1024);int x=t.x*w/1024+(h.x-s*b.hip*b.tall*PER_MM/2000)*(1024-w)/1024;int z=t.z*w/1024+h.z*(1024-w)/1024;
     if(b.woman){P3 c=r.chest.back(p);int u=m_clamp((c.y+60*per)*1024/(120*per),0,1024);z=(z*(1024-u)+c.z*u)/1024;x=(x*(1024-u)+c.x*u)/1024;}
