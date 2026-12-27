@@ -12,5 +12,24 @@ int main(){Marks t=new Marks{good:0,bad:0};List<Physique> who=new List<Physique>
             // Back and forth over 20 m costs more than three times 20 m straight, for each turn is a stop and a start.
             if(d==SHUTTLE){t.near(s.ms-2*sprint,800,3000,$"{what}: how much longer than 60 m without a turn, ms");}}}
     t.near(tees,600,2600,"the woman takes longer than the man over the T-test, ms");t.near(left,0,LEFT_,"things left that no body can do, in twenty-two sessions");
+    set_off_astride_(t,who);
+    backwards_and_stopped_(t,who);
+    after_a_long_stand_(t,who);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
 const int LEFT_=0;
+// Off and running from wherever a stroke, a throw or a catch has left their feet: side by side, wide apart, one ahead by 600 mm, and one ahead by 800 mm and turned right out.
+// Somebody who walks up, stands for five seconds and walks on: the leg they stand on stays nearly straight as the other sets off.
+void after_a_long_stand_(Marks t,List<Physique> who){int most=0;for(int w=0;w<who.len();w+=1){Physique b=who[w];List<P3> q=new List<P3>();List<int> f=new List<int>();int v=0;int z=0;for(int ms=0;ms<=9000;ms+=GT){if(ms>400&&ms<1800){v=m_min(1300,v+2*GT);}if(ms>=1800){v=m_max(0,v-2*GT);}if(ms>7600){v=m_min(1300,v+4*GT);}z+=v*GT;q.push(p3(0,0,z/1000));f.push(0);}
+    Movement m=gone(b,q,f,GT,"on again");for(int ms=6000;ms<8200;ms+=20){List<int> j=joint_angles_of(boned(b,m.posed(ms)));most=m_max(most,m_min(j[8],j[18]));}}
+    t.near(most,8,30,"walking on after a long stand: the furthest the straighter leg bends, up to when the other foot lands, degrees");}
+// Off backwards from a stand, and stopped, gently and hard. The first foot off must not rise on its toes as if it were going forwards, and no foot may be put down so far away that the hips have to sink to reach it.
+void backwards_and_stopped_(Marks t,List<Physique> who){int faults=0;int lowest=1000;for(int w=0;w<who.len();w+=1){Physique b=who[w];
+    for(int brake=2000;brake<=5000;brake+=3000){List<P3> q=new List<P3>();List<int> f=new List<int>();int v=0;int z=0;for(int ms=0;ms<=4000;ms+=GT){if(ms>400&&ms<2400){v=m_min(3500,v+3*GT);}if(ms>=2400){v=m_max(0,v-brake*GT/1000);}z-=v*GT;q.push(p3(0,0,z/1000));f.push(0);}
+        faults+=looked_over("back",b,gone(b,q,f,GT,"back"),9000).faults.len();Tread d=treads_of(q,f,GT,b,0,no_walk_of_their_own());for(int i=0;i<d.high.len();i+=1){lowest=m_min(lowest,d.high[i]/PER_MM*1000/b.tall);}}}
+    t.near(faults,0,0,"off backwards and stopped, gently and hard: what nobody could do");t.near(lowest,410,560,"and the lowest the hips come, thousandths of how tall they are");}
+void set_off_astride_(Marks t,List<Physique> who){List<P3> q=new List<P3>();List<int> f=new List<int>();int v=0;int z=0;for(int ms=0;ms<=2500;ms+=GT){if(ms>400){v+=(6500-v)*10/13*m_min(ms-400,100)/100*GT/1000;}z+=v*GT;q.push(p3(0,0,z/1000));f.push(0);}
+    List<int> out=of_six_(100,260,100,100,80,80);List<int> on=of_six_(0,0,300,-300,400,-400);List<int> left=of_six_(70,70,70,70,0,700);List<int> right=of_six_(-70,-70,-70,-70,-700,0);int bad=0;
+    for(int k=0;k<who.len();k+=1){for(int i=0;i<6;i+=1){List<Footstep_> feet=new List<Footstep_>();feet.push(stood_on(p3(out[i],0,on[i]-35),left[i]));feet.push(stood_on(p3(-out[i],0,-on[i]-35),right[i]));
+        int wrong=looked_over("",who[k],gone_from(who[k],q,f,GT,"setting off",no_walk_of_their_own(),feet),9000).faults.len();if(wrong>0){println($"player {k} from stance {i}: {wrong}");}bad+=wrong;}}
+    t.near(bad,0,1,"things left that no body can do, setting off from six ways of standing");}
+List<int> of_six_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}

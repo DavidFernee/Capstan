@@ -16,7 +16,7 @@ export int gone_by(int ms,int from,int to){int t=m_clamp((ms-from)*1024/m_max(to
 int there_and_back_(int ms,int a,int b,int c,int e){return gone_by(ms,a,b)-gone_by(ms,c,e);}
 // A smooth line through the air from a to e, drawn towards b and c on the way.
 P3 air_line_(P3 a,P3 b,P3 c,P3 e,int t){P3 p=partly_to(a,b,t);P3 q=partly_to(b,c,t);P3 r=partly_to(c,e,t);return partly_to(partly_to(p,q,t),partly_to(q,r,t),t);}
-export struct Trainee { Fit f;Machine m;int low_sat;int low_stood;int low_hard;
+export struct Trainee { BikeFit f;Machine m;int low_sat;int low_stood;int low_hard;
     Rig bones(Moment n){return self.f.rig(self.m,n.r,n.d);}
     Moment at(int which,int ms){Riding r=riding();Doing d=usual();int v=8300;int c=0;
         if(which==DRILL_SPIN){int t=m_clamp(ms,0,12000);c=turns_(t*55+t*(t/100)*75/240);d.toe=t*9/12000;}                                                                    // 55 turns a minute to 130
@@ -95,6 +95,6 @@ int angle_up_(P3 v){return q_angle(v.y,v.z);}
 int turns_(int ms_rpm){return ms_rpm*(Q_TURN/60000);}
 // A crank turned at so many turns a minute until `from` ms, and then let run down until it lies at `rest`.
 int stops_(int ms,int from,int rpm,int rest){int was=turns_(m_min(ms,from)*rpm);if(ms<=from){return was;}int left=((rest-was)%Q_TURN+Q_TURN)%Q_TURN;if(left<Q_TURN/6){left+=Q_TURN;}int long_=2*left/turns_(rpm);int u=m_min((ms-from)*1024/m_max(long_,1),1024);return was+left/1024*(2048-u)/1024*u;}
-export Trainee trainee(Fit f,Machine m){Trainee t=new Trainee{f:f,m:m,low_sat:0,low_stood:0,low_hard:0};t.low_sat=leans_low_(t,0,30);t.low_hard=leans_low_(t,1024,74);return t;}
+export Trainee trainee(BikeFit f,Machine m){Trainee t=new Trainee{f:f,m:m,low_sat:0,low_stood:0,low_hard:0};t.low_sat=leans_low_(t,0,30);t.low_hard=leans_low_(t,1024,74);return t;}
 // How much further the trunk goes down with the hands on the drops, for the elbows to be bent so much.
 int leans_low_(Trainee t,int up,int elbow){int best=0;int miss=1000;Riding r=riding();r.up=up;for(int c=0;c<=34;c+=2){Doing d=usual();d.low=wholes("1024 1024");d.lean=c;int e=elbow_bent(t.f.rig(t.m,r,d));if(m_abs(e-elbow)<miss){miss=m_abs(e-elbow);best=c;}}return best;}

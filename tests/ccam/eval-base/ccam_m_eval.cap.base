@@ -1,0 +1,1158 @@
+// CCAM v0.2-M reference evaluator.
+//
+// Semantic authority: docs/architecture/CCAM-V02-MANAGED.md (§2 values, §5 heap, §6
+// instructions, §7 resources, §8 effects, §9 determinism, §10 outcomes) and, for the v0.1
+// subset, docs/architecture/CCAM.md §4–§7. Implementation notes:
+// docs/architecture/CCAM-V02-VALIDATOR.md.
+//
+// The evaluator runs only programs the validator accepted (it takes a CCAMMValidated) and works
+// on its own copy. It is deterministic (M-DET-01): identities come from a counter, nothing
+// depends on host addresses, hashing or time, and every input is in the CCAMMInput record.
+//
+// Heap envelope (§7): an allocation must succeed when the reachable size after it is at most
+// the configured heap_guarantee G, and may trap heap_exhausted otherwise. This evaluator takes
+// the may-trap whenever it is allowed: it traps exactly when the reachable size after the
+// allocation would exceed G. Unreachable objects are not counted (the reachable-size definition
+// of §7) whether or not they have been reclaimed.
+//
+// Collection (§5, M-GC-01): when the configuration asks for it, the evaluator reclaims every
+// unreachable object at allocations, deterministically. A reclaimed byte string is zeroed before
+// it is dropped (§11 obligation 4, which the reference collector models for every byte string)
+// and each reclamation is logged. No instruction can observe collection: the vectors run each
+// program with and without it and require the same trace and outcome.
+import "ccam_core.cap";
+import "ccam_m.cap";
+
+export const int CCAM_M_V_UNINIT = 0;
+export const int CCAM_M_V_INT = 1;
+export const int CCAM_M_V_BOOL = 2;
+export const int CCAM_M_V_REF = 3;
+export const int CCAM_M_V_NONE = 4;
+export const int CCAM_M_V_CAP = 5;
+
+export const int CCAM_M_OBJ_RECORD = 1;
+export const int CCAM_M_OBJ_ARRAY = 2;
+export const int CCAM_M_OBJ_BYTES = 3;
+export const int CCAM_M_OBJ_BOX = 4;
+
+export const int CCAM_M_EV_STDOUT = 1;
+export const int CCAM_M_EV_STDERR = 2;
+export const int CCAM_M_EV_FLUSH = 3;
+
+export const int CCAM_M_OUT_RUNNING = 0;
+export const int CCAM_M_OUT_HALT = 1;
+export const int CCAM_M_OUT_HALT_VOID = 2;
+export const int CCAM_M_OUT_EXIT = 3;
+export const int CCAM_M_OUT_TRAP = 4;
+
+// §6: 0 <= len <= 2^31 for arrays; §6 also bounds a concatenation's length by 2^31.
+export const int CCAM_M_MAX_LENGTH = 2147483648;
+
+export struct CCAMMValue {
+    int kind;
+    int i;
+    bool b;
+}
+
+export struct CCAMMObject {
+    bool live;
+    int kind;
+    int desc;
+    int label;
+    List<CCAMMValue> cells;
+    List<bool> init;
+    List<int> bytes;
+}
+
+export struct CCAMMFrame {
+    int function;
+    int pc;
+    List<CCAMMValue> regs;
+    int ret_dst;
+    bool has_ret_dst;
+}
+
+export struct CCAMMEvent {
+    int kind;
+    List<int> bytes;
+}
+
+// The input record of §9: everything the program can observe of the world.
+export struct CCAMMInput {
+    List<List<int>> args;
+    List<string> env_names;
+    List<List<int>> env_values;
+    // G2-2a: the bytes standard input will give, in order.
+    List<int> stdin;
+}
+
+export struct CCAMMConfig {
+    int max_steps;
+    int max_depth;
+    int heap_guarantee;
+    // 0: never collect; k > 0: collect before every k-th allocation (1: before every one).
+    int collect_every;
+}
+
+// One reclaimed object, as the reference collector logged it.
+export struct CCAMMReclaim {
+    int object;
+    int kind;
+    int label;
+    int length;
+    // The byte string's storage held only zeros when it was dropped.
+    bool wiped;
+}
+
+export struct CCAMMOutcome {
+    int kind;
+    int value;
+    bool bool_value;
+    string trap;
+    string function;
+    int pc;
+    string detail;
+}
+
+// The evaluator's own copy of a validated program, built from the validator's accessors. It is
+// reachable only through an opaque machine, so nothing outside this file can change it.
+struct CCAMMProgramCopy {
+    int entry;
+    int globals;
+    int init;
+    List<int> manifest;
+    List<CCAMMDesc> descs;
+    List<List<int>> literals;
+    List<CCAMMDiagnostic> diagnostics;
+    List<CCAMMRFunction> functions;
+}
+
+// Opaque (review finding B2): only ccam_m_machine builds a machine, from a validated program, and
+// only this file reads or changes its state; everyone else uses the read-only accessors below.
+export opaque struct CCAMMMachine {
+    CCAMMProgramCopy program;
+    // The globals record (§5a), or -1; and whether the init function is still running.
+    int globals_obj;
+    bool in_init;
+    // How much of standard input has been read (G2-2a).
+    int stdin_pos;
+    CCAMMConfig config;
+    CCAMMInput input;
+    List<CCAMMFrame> frames;
+    int depth;
+    List<CCAMMObject> heap;
+    int steps;
+    bool halted;
+    CCAMMOutcome outcome;
+    List<CCAMMEvent> trace;
+    // The largest reachable size seen after any allocation, for charge comparison.
+    int peak_reachable;
+    int allocations;
+    List<CCAMMReclaim> reclaimed;
+    // Live secret byte strings zeroed when the run ended.
+    int exit_wipes;
+    // Set if marking ever reached a reclaimed object: a collector defect, never expected.
+    bool collector_defect;
+}
+
+export struct CCAMMMachineResult {
+    bool ok;
+    string error;
+    CCAMMMachine? machine;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Construction.
+
+export CCAMMInput ccam_m_input() {
+    return new CCAMMInput{
+        args: new List<List<int>>(), env_names: new List<string>(), env_values: new List<List<int>>(),
+        stdin: new List<int>()
+    };
+}
+
+export CCAMMConfig ccam_m_config(int max_steps, int max_depth, int heap_guarantee) {
+    return new CCAMMConfig{
+        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0
+    };
+}
+
+CCAMMValue ccam_m_v(int kind, int i, bool b) { return new CCAMMValue{kind: kind, i: i, b: b}; }
+CCAMMValue ccam_m_uninit() { return ccam_m_v(CCAM_M_V_UNINIT, 0, false); }
+CCAMMValue ccam_m_vint(int i) { return ccam_m_v(CCAM_M_V_INT, i, false); }
+CCAMMValue ccam_m_vbool(bool b) { return ccam_m_v(CCAM_M_V_BOOL, 0, b); }
+CCAMMValue ccam_m_vref(int o) { return ccam_m_v(CCAM_M_V_REF, o, false); }
+CCAMMValue ccam_m_vnone() { return ccam_m_v(CCAM_M_V_NONE, 0, false); }
+CCAMMValue ccam_m_vcopy(CCAMMValue v) { return ccam_m_v(v.kind, v.i, v.b); }
+
+List<List<int>> ccam_m_copy_bytes_list(List<List<int>> s) {
+    List<List<int>> r = new List<List<int>>();
+    for (int i = 0; i < s.len(); i += 1) {
+        List<int> b = new List<int>();
+        for (int k = 0; k < s[i].len(); k += 1) { b.push(s[i][k]); }
+        r.push(b);
+    }
+    return r;
+}
+
+CCAMMOutcome ccam_m_running() {
+    return new CCAMMOutcome{
+        kind: CCAM_M_OUT_RUNNING, value: 0, bool_value: false, trap: "", function: "", pc: -1, detail: ""
+    };
+}
+
+export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, CCAMMInput input) {
+    if (config.max_steps < 0) { return ccam_m_machine_error("invalid_max_steps"); }
+    if (config.max_depth < 1) { return ccam_m_machine_error("invalid_max_depth"); }
+    // G is bounded by 2^31 so that every length bound of §6 is met before an allocation could
+    // exceed it: an object longer than 2^31 is larger than G and may trap heap_exhausted.
+    if (config.heap_guarantee < 0 || config.heap_guarantee > CCAM_M_MAX_LENGTH) {
+        return ccam_m_machine_error("invalid_heap_guarantee");
+    }
+    if (config.collect_every < 0) { return ccam_m_machine_error("invalid_collect_every"); }
+    if (input.env_names.len() != input.env_values.len()) { return ccam_m_machine_error("invalid_input"); }
+    for (int i = 0; i < input.args.len(); i += 1) {
+        if (!ccam_m_all_bytes(input.args[i])) { return ccam_m_machine_error("invalid_input"); }
+    }
+    for (int i = 0; i < input.env_values.len(); i += 1) {
+        if (!ccam_m_all_bytes(input.env_values[i])) { return ccam_m_machine_error("invalid_input"); }
+    }
+    if (!ccam_m_all_bytes(input.stdin)) { return ccam_m_machine_error("invalid_input"); }
+    CCAMMProgramCopy p = new CCAMMProgramCopy{
+        entry: ccam_m_v_entry(v), globals: ccam_m_v_globals(v), init: ccam_m_v_init(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
+        literals: ccam_m_v_literals(v), diagnostics: ccam_m_v_diagnostics(v), functions: ccam_m_v_functions(v)
+    };
+    CCAMMInput own = new CCAMMInput{
+        args: ccam_m_copy_bytes_list(input.args), env_names: new List<string>(),
+        env_values: ccam_m_copy_bytes_list(input.env_values), stdin: new List<int>()
+    };
+    for (int i = 0; i < input.stdin.len(); i += 1) { own.stdin.push(input.stdin[i]); }
+    for (int i = 0; i < input.env_names.len(); i += 1) { own.env_names.push(input.env_names[i]); }
+    CCAMMMachine m = new CCAMMMachine{
+        program: p, config: new CCAMMConfig{
+        max_steps: config.max_steps, max_depth: config.max_depth,
+        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
+        },
+        globals_obj: -1, in_init: false, stdin_pos: 0,
+        input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
+        steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
+        peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
+    };
+    if (p.globals >= 0) {
+        // §5a: the globals record exists, every field uninitialised, before anything runs; the
+        // init function runs first, then the entry.
+        int g = ccam_m_alloc(m, CCAM_M_OBJ_RECORD, p.globals, 0);
+        for (int k = 0; k < p.descs[p.globals].field_types.len(); k += 1) {
+            m.heap[g].cells.push(ccam_m_uninit());
+            m.heap[g].init.push(false);
+        }
+        m.globals_obj = g;
+        m.in_init = true;
+        m.frames.push(ccam_m_new_frame(p.functions[p.init], p.init));
+    } else {
+        m.frames.push(ccam_m_entry_frame(p));
+    }
+    m.depth = 1;
+    return new CCAMMMachineResult{ok: true, error: "", machine: m};
+}
+
+// §8: the entry receives one capability per manifest kind, in manifest order.
+CCAMMFrame ccam_m_entry_frame(CCAMMProgramCopy p) {
+    CCAMMFrame f = ccam_m_new_frame(p.functions[p.entry], p.entry);
+    for (int i = 0; i < p.manifest.len(); i += 1) {
+        f.regs[i] = ccam_m_v(CCAM_M_V_CAP, p.manifest[i], false);
+    }
+    return f;
+}
+
+bool ccam_m_all_bytes(List<int> b) {
+    for (int i = 0; i < b.len(); i += 1) {
+        if (b[i] < 0 || b[i] > 255) { return false; }
+    }
+    return true;
+}
+
+CCAMMMachineResult ccam_m_machine_error(string e) {
+    return new CCAMMMachineResult{ok: false, error: e, machine: none};
+}
+
+CCAMMFrame ccam_m_new_frame(CCAMMRFunction f, int index) {
+    List<CCAMMValue> regs = new List<CCAMMValue>();
+    for (int i = 0; i < f.types.len(); i += 1) { regs.push(ccam_m_uninit()); }
+    return new CCAMMFrame{function: index, pc: 0, regs: regs, ret_dst: -1, has_ret_dst: false};
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outcomes.
+
+void ccam_m_fault_at(CCAMMMachine m, string code, string detail) {
+    CCAMMFrame f = m.frames[m.depth - 1];
+    m.halted = true;
+    m.outcome = new CCAMMOutcome{
+        kind: CCAM_M_OUT_TRAP, value: 0, bool_value: false, trap: code,
+        function: m.program.functions[f.function].name, pc: f.pc, detail: detail
+    };
+}
+
+bool ccam_m_fault(CCAMMMachine m, string code) {
+    ccam_m_fault_at(m, code, "");
+    return false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Registers. Reading an uninitialised register traps; the type checks are defensive (the
+// validator makes them unreachable).
+
+CCAMMFrame ccam_m_top(CCAMMMachine m) { return m.frames[m.depth - 1]; }
+
+CCAMMType ccam_m_rtype(CCAMMMachine m, int r) {
+    return m.program.functions[ccam_m_top(m).function].types[r];
+}
+
+bool ccam_m_readable(CCAMMMachine m, int r) {
+    CCAMMFrame f = ccam_m_top(m);
+    if (r < 0 || r >= f.regs.len()) { return ccam_m_fault(m, "invalid_register"); }
+    if (f.regs[r].kind == CCAM_M_V_UNINIT) { return ccam_m_fault(m, "uninitialised_register"); }
+    return true;
+}
+
+CCAMMValue ccam_m_get(CCAMMMachine m, int r) { return ccam_m_top(m).regs[r]; }
+
+void ccam_m_set(CCAMMMachine m, int r, CCAMMValue v) { ccam_m_top(m).regs[r] = ccam_m_vcopy(v); }
+
+// Reads every register in rs, left to right; the first unreadable one traps.
+bool ccam_m_read_all(CCAMMMachine m, List<int> rs) {
+    for (int i = 0; i < rs.len(); i += 1) {
+        if (!ccam_m_readable(m, rs[i])) { return false; }
+    }
+    return true;
+}
+
+// A live object referenced by register r; a non-reference or dead identity is the defensive
+// invalid_reference trap.
+int ccam_m_obj(CCAMMMachine m, int r, int kind) {
+    CCAMMValue v = ccam_m_get(m, r);
+    if (v.kind != CCAM_M_V_REF || v.i < 0 || v.i >= m.heap.len() || !m.heap[v.i].live) {
+        ccam_m_fault(m, "invalid_reference");
+        return -1;
+    }
+    if (m.heap[v.i].kind != kind) {
+        ccam_m_fault(m, "descriptor_mismatch");
+        return -1;
+    }
+    return v.i;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Heap and envelope (§5, §7).
+
+int ccam_m_round8(int n) { return ((n + 7) / 8) * 8; }
+
+// The abstract size of §7.
+export int ccam_m_object_size(CCAMMObject o) {
+    if (o.kind == CCAM_M_OBJ_BYTES) { return ccam_m_round8(16 + o.bytes.len()); }
+    if (o.kind == CCAM_M_OBJ_BOX) { return 24; }
+    return 16 + 8 * o.cells.len();
+}
+
+int ccam_m_size_of_new(int kind, int n) {
+    if (kind == CCAM_M_OBJ_BYTES) { return ccam_m_round8(16 + n); }
+    if (kind == CCAM_M_OBJ_BOX) { return 24; }
+    return 16 + 8 * n;
+}
+
+void ccam_m_mark_value(CCAMMMachine m, CCAMMValue v, List<bool> marked, List<int> work) {
+    if (v.kind == CCAM_M_V_REF && v.i >= 0 && v.i < m.heap.len() && !marked[v.i]) {
+        if (!m.heap[v.i].live) {
+            m.collector_defect = true;
+            return;
+        }
+        marked[v.i] = true;
+        work.push(v.i);
+    }
+}
+
+// Objects reachable from the roots: every register of every frame and the globals record (§5;
+// capabilities are not objects), except register `skip` of the top frame (-1 for none), plus
+// the values in `extra`.
+export List<bool> ccam_m_reachable(CCAMMMachine m, int skip, List<CCAMMValue> extra) {
+    List<bool> marked = new List<bool>(m.heap.len(), false);
+    List<int> work = new List<int>();
+    for (int d = 0; d < m.depth; d += 1) {
+        CCAMMFrame f = m.frames[d];
+        for (int r = 0; r < f.regs.len(); r += 1) {
+            if (!(d == m.depth - 1 && r == skip)) { ccam_m_mark_value(m, f.regs[r], marked, work); }
+        }
+    }
+    for (int e = 0; e < extra.len(); e += 1) { ccam_m_mark_value(m, extra[e], marked, work); }
+    if (m.globals_obj >= 0) { ccam_m_mark_value(m, ccam_m_vref(m.globals_obj), marked, work); }
+    int next = 0;
+    while (next < work.len()) {
+        CCAMMObject o = m.heap[work[next]];
+        next += 1;
+        for (int c = 0; c < o.cells.len(); c += 1) {
+            if (o.init[c]) { ccam_m_mark_value(m, o.cells[c], marked, work); }
+        }
+    }
+    return marked;
+}
+
+int ccam_m_marked_size(CCAMMMachine m, List<bool> marked) {
+    int total = 0;
+    for (int i = 0; i < marked.len(); i += 1) {
+        if (marked[i]) { total += ccam_m_object_size(m.heap[i]); }
+    }
+    return total;
+}
+
+// The reachable size of the current state (§7).
+export int ccam_m_reachable_size(CCAMMMachine m) {
+    return ccam_m_marked_size(m, ccam_m_reachable(m, -1, new List<CCAMMValue>()));
+}
+
+// Admits an allocation of `size` abstract bytes whose result goes to register dst. The
+// reachable size after the instruction counts the new object, every root except dst's old
+// value (overwritten), and the values in registers `held`, which the new object keeps (an
+// operand may be dst itself). Traps heap_exhausted when that would exceed G.
+bool ccam_m_admit(CCAMMMachine m, int dst, int size, List<int> held) {
+    if (m.config.collect_every > 0 && m.allocations % m.config.collect_every == 0) { ccam_m_collect(m); }
+    m.allocations += 1;
+    if (size > m.config.heap_guarantee) { return ccam_m_fault(m, "heap_exhausted"); }
+    List<CCAMMValue> extra = new List<CCAMMValue>();
+    for (int i = 0; i < held.len(); i += 1) { extra.push(ccam_m_get(m, held[i])); }
+    int after = ccam_m_marked_size(m, ccam_m_reachable(m, dst, extra)) + size;
+    if (after > m.config.heap_guarantee) { return ccam_m_fault(m, "heap_exhausted"); }
+    if (after > m.peak_reachable) { m.peak_reachable = after; }
+    return true;
+}
+
+// Reclaims every object not reachable from the current roots. Byte strings are zeroed first.
+export void ccam_m_collect(CCAMMMachine m) {
+    List<bool> marked = ccam_m_reachable(m, -1, new List<CCAMMValue>());
+    for (int i = 0; i < m.heap.len(); i += 1) {
+        CCAMMObject o = m.heap[i];
+        if (o.live && !marked[i]) {
+            for (int k = 0; k < o.bytes.len(); k += 1) { o.bytes[k] = 0; }
+            bool wiped = true;
+            for (int k = 0; k < o.bytes.len(); k += 1) {
+                if (o.bytes[k] != 0) { wiped = false; }
+            }
+            m.reclaimed.push(new CCAMMReclaim{
+                object: i, kind: o.kind, label: o.label, length: o.bytes.len(), wiped: wiped
+                });
+            o.live = false;
+            o.bytes = new List<int>();
+            o.cells = new List<CCAMMValue>();
+            o.init = new List<bool>();
+        }
+    }
+}
+
+int ccam_m_alloc(CCAMMMachine m, int kind, int desc, int label) {
+    m.heap.push(new CCAMMObject{
+        live: true, kind: kind, desc: desc, label: label, cells: new List<CCAMMValue>(), init: new List<bool>(),
+        bytes: new List<int>()
+        });
+    return m.heap.len() - 1;
+}
+
+bool ccam_m_new_bytes(CCAMMMachine m, int dst, List<int> bytes) {
+    if (bytes.len() > CCAM_M_MAX_LENGTH) { return ccam_m_fault(m, "heap_exhausted"); }
+    if (!ccam_m_admit(m, dst, ccam_m_size_of_new(CCAM_M_OBJ_BYTES, bytes.len()), ccam_m_ints0())) { return false; }
+    int o = ccam_m_alloc(m, CCAM_M_OBJ_BYTES, -1, ccam_m_rtype(m, dst).label);
+    m.heap[o].bytes = bytes;
+    ccam_m_set(m, dst, ccam_m_vref(o));
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Transitions.
+
+export void ccam_m_step(CCAMMMachine m) {
+    if (m.halted) { return; }
+    if (m.steps >= m.config.max_steps) {
+        ccam_m_fault(m, "step_limit_exceeded");
+        ccam_m_finish(m);
+        return;
+    }
+    m.steps += 1;
+    CCAMMFrame f = ccam_m_top(m);
+    CCAMMRFunction fn = m.program.functions[f.function];
+    CCAMMInstr ins = fn.instructions[f.pc];
+    if (ccam_m_exec(m, f, fn, ins)) { f.pc += 1; }
+    if (m.halted) { ccam_m_finish(m); }
+}
+
+// At the end of a run everything is reclaimed, so the machine zeroes what it still holds of
+// secrets: every live `secret` byte string, and its own copy of the environment values (any of
+// which `secret_env` may have read). Nothing can observe this: the run is over.
+void ccam_m_finish(CCAMMMachine m) {
+    for (int i = 0; i < m.heap.len(); i += 1) {
+        CCAMMObject o = m.heap[i];
+        if (o.live && o.kind == CCAM_M_OBJ_BYTES && o.label == CCAM_M_LABEL_SECRET) {
+            for (int k = 0; k < o.bytes.len(); k += 1) { o.bytes[k] = 0; }
+            m.exit_wipes += 1;
+        }
+    }
+    for (int i = 0; i < m.input.env_values.len(); i += 1) {
+        for (int k = 0; k < m.input.env_values[i].len(); k += 1) { m.input.env_values[i][k] = 0; }
+    }
+}
+
+export void ccam_m_run(CCAMMMachine m) {
+    while (!m.halted) { ccam_m_step(m); }
+}
+
+bool ccam_m_int_result(CCAMMMachine m, int dst, CCAMIntResult r) {
+    if (!r.ok) { return ccam_m_fault(m, r.trap); }
+    ccam_m_set(m, dst, ccam_m_vint(r.value));
+    return true;
+}
+
+// Executes one instruction. Returns true when the program counter moves to the next
+// instruction; false when the instruction set it itself, trapped, halted or exited.
+bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins) {
+    string op = ins.op;
+    List<int> g = ins.regs;
+    if (op == "const_i") {
+        ccam_m_set(m, g[0], ccam_m_vint(ins.imm));
+        return true;
+    }
+    if (op == "const_b") {
+        ccam_m_set(m, g[0], ccam_m_vbool(ins.flag));
+        return true;
+    }
+    if (op == "move") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        return true;
+    }
+    if (op == "add_i" || op == "sub_i" || op == "mul_i" || op == "div_i" || op == "rem_i" ||
+        op == "eq_i" || op == "lt_i") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int a = ccam_m_get(m, g[1]).i;
+        int b = ccam_m_get(m, g[2]).i;
+        if (op == "add_i") { return ccam_m_int_result(m, g[0], ccam_add(a, b)); }
+        if (op == "sub_i") { return ccam_m_int_result(m, g[0], ccam_sub(a, b)); }
+        if (op == "mul_i") { return ccam_m_int_result(m, g[0], ccam_mul(a, b)); }
+        if (op == "div_i") { return ccam_m_int_result(m, g[0], ccam_div(a, b)); }
+        if (op == "rem_i") { return ccam_m_int_result(m, g[0], ccam_rem(a, b)); }
+        if (op == "eq_i") { ccam_m_set(m, g[0], ccam_m_vbool(a == b)); }
+        if (op == "lt_i") { ccam_m_set(m, g[0], ccam_m_vbool(a < b)); }
+        return true;
+    }
+    if (op == "not_b") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vbool(!ccam_m_get(m, g[1]).b));
+        return true;
+    }
+    if (op == "jump") {
+        f.pc = ins.targets[0];
+        return false;
+    }
+    if (op == "branch") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        if (ccam_m_get(m, g[0]).b) { f.pc = ins.targets[0]; } else { f.pc = ins.targets[1]; }
+        return false;
+    }
+    if (op == "branch_none") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        if (ccam_m_get(m, g[0]).kind == CCAM_M_V_NONE) { f.pc = ins.targets[0]; } else { f.pc = ins.targets[1]; }
+        return false;
+    }
+    if (op == "call") { return ccam_m_exec_call(m, f, fn, ins); }
+    if (op == "ret" || op == "ret_void") { return ccam_m_exec_ret(m, f, ins); }
+    if (op == "trap") {
+        ccam_m_fault_at(m, "explicit_trap", ins.name);
+        return false;
+    }
+    if (op == "new_record") {
+        if (!ccam_m_read_all(m, ins.args)) { return false; }
+        if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_RECORD, ins.args.len()), ins.args)) { return false; }
+        int o = ccam_m_alloc(m, CCAM_M_OBJ_RECORD, ccam_m_rtype(m, g[0]).desc, 0);
+        for (int a = 0; a < ins.args.len(); a += 1) {
+            m.heap[o].cells.push(ccam_m_vcopy(ccam_m_get(m, ins.args[a])));
+            m.heap[o].init.push(true);
+        }
+        ccam_m_set(m, g[0], ccam_m_vref(o));
+        return true;
+    }
+    if (op == "get_field") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_RECORD);
+        if (o < 0) { return false; }
+        if (!m.heap[o].init[ins.imm]) { return ccam_m_fault(m, "uninitialised_field"); }
+        ccam_m_set(m, g[0], m.heap[o].cells[ins.imm]);
+        return true;
+    }
+    if (op == "set_field") {
+        if (!ccam_m_readable(m, g[0]) || !ccam_m_readable(m, g[1])) { return false; }
+        int o = ccam_m_obj(m, g[0], CCAM_M_OBJ_RECORD);
+        if (o < 0) { return false; }
+        m.heap[o].cells[ins.imm] = ccam_m_vcopy(ccam_m_get(m, g[1]));
+        m.heap[o].init[ins.imm] = true;
+        return true;
+    }
+    if (op == "new_array") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int len = ccam_m_get(m, g[1]).i;
+        if (len < 0 || len > CCAM_M_MAX_LENGTH) { return ccam_m_fault(m, "invalid_length"); }
+        if (len > (CCAM_I64_MAX - 16) / 8) { return ccam_m_fault(m, "heap_exhausted"); }
+        if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_ARRAY, len), ccam_m_ints1(g[2]))) { return false; }
+        int o = ccam_m_alloc(m, CCAM_M_OBJ_ARRAY, ccam_m_rtype(m, g[0]).desc, 0);
+        CCAMMValue init = ccam_m_get(m, g[2]);
+        for (int k = 0; k < len; k += 1) {
+            m.heap[o].cells.push(ccam_m_vcopy(init));
+            m.heap[o].init.push(true);
+        }
+        ccam_m_set(m, g[0], ccam_m_vref(o));
+        return true;
+    }
+    if (op == "array_len") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_ARRAY);
+        if (o < 0) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vint(m.heap[o].cells.len()));
+        return true;
+    }
+    if (op == "array_get") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_ARRAY);
+        if (o < 0) { return false; }
+        int i = ccam_m_get(m, g[2]).i;
+        if (i < 0 || i >= m.heap[o].cells.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
+        if (!m.heap[o].init[i]) { return ccam_m_fault(m, "uninitialised_field"); }
+        ccam_m_set(m, g[0], m.heap[o].cells[i]);
+        return true;
+    }
+    if (op == "array_set") {
+        if (!ccam_m_read_all(m, g)) { return false; }
+        int o = ccam_m_obj(m, g[0], CCAM_M_OBJ_ARRAY);
+        if (o < 0) { return false; }
+        int i = ccam_m_get(m, g[1]).i;
+        if (i < 0 || i >= m.heap[o].cells.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
+        m.heap[o].cells[i] = ccam_m_vcopy(ccam_m_get(m, g[2]));
+        m.heap[o].init[i] = true;
+        return true;
+    }
+    if (op == "array_copy") { return ccam_m_exec_array_copy(m, g); }
+    if (op == "bytes_lit") {
+        List<int> lit = m.program.literals[ins.imm];
+        List<int> b = new List<int>();
+        for (int k = 0; k < lit.len(); k += 1) { b.push(lit[k]); }
+        return ccam_m_new_bytes(m, g[0], b);
+    }
+    if (op == "bytes_len") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vint(m.heap[o].bytes.len()));
+        return true;
+    }
+    if (op == "bytes_at") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        int i = ccam_m_get(m, g[2]).i;
+        if (i < 0 || i >= m.heap[o].bytes.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
+        ccam_m_set(m, g[0], ccam_m_vint(m.heap[o].bytes[i]));
+        return true;
+    }
+    if (op == "bytes_slice") {
+        if (!ccam_m_read_all(m, ccam_m_ints3(g[1], g[2], g[3]))) { return false; }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        int from = ccam_m_get(m, g[2]).i;
+        int to = ccam_m_get(m, g[3]).i;
+        if (from < 0 || from > to || to > m.heap[o].bytes.len()) { return ccam_m_fault(m, "index_out_of_bounds"); }
+        List<int> b = new List<int>();
+        for (int k = from; k < to; k += 1) { b.push(m.heap[o].bytes[k]); }
+        return ccam_m_new_bytes(m, g[0], b);
+    }
+    if (op == "bytes_concat") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int a = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (a < 0) { return false; }
+        int b = ccam_m_obj(m, g[2], CCAM_M_OBJ_BYTES);
+        if (b < 0) { return false; }
+        int total = m.heap[a].bytes.len() + m.heap[b].bytes.len();
+        // Longer than 2^31 is also larger than G (at most 2^31), so heap_exhausted is allowed.
+        if (total > CCAM_M_MAX_LENGTH) { return ccam_m_fault(m, "heap_exhausted"); }
+        if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_BYTES, total), ccam_m_ints0())) { return false; }
+        List<int> r = new List<int>();
+        for (int k = 0; k < m.heap[a].bytes.len(); k += 1) { r.push(m.heap[a].bytes[k]); }
+        for (int k = 0; k < m.heap[b].bytes.len(); k += 1) { r.push(m.heap[b].bytes[k]); }
+        int o = ccam_m_alloc(m, CCAM_M_OBJ_BYTES, -1, ccam_m_rtype(m, g[0]).label);
+        m.heap[o].bytes = r;
+        ccam_m_set(m, g[0], ccam_m_vref(o));
+        return true;
+    }
+    if (op == "bytes_from_byte") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        int v = ccam_m_get(m, g[1]).i;
+        if (v < 0 || v > 255) { return ccam_m_fault(m, "invalid_byte"); }
+        return ccam_m_new_bytes(m, g[0], ccam_m_ints1(v));
+    }
+    if (op == "bytes_eq" || op == "bytes_cmp") {
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int a = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (a < 0) { return false; }
+        int b = ccam_m_obj(m, g[2], CCAM_M_OBJ_BYTES);
+        if (b < 0) { return false; }
+        int c = ccam_m_compare(m.heap[a].bytes, m.heap[b].bytes);
+        if (op == "bytes_eq") { ccam_m_set(m, g[0], ccam_m_vbool(c == 0)); } else { ccam_m_set(m, g[0], ccam_m_vint(c)); }
+        return true;
+    }
+    if (op == "ref_same") {
+        // G2-5: identity of two non-optional references (validation fixes their types).
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vbool(ccam_m_get(m, g[1]).i == ccam_m_get(m, g[2]).i));
+        return true;
+    }
+    if (op == "secret_eq") {
+        // The reference result only; running in time independent of the bytes is a native
+        // obligation (§11 obligation 5). SPEC: operand lengths are public.
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int a = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (a < 0) { return false; }
+        int b = ccam_m_obj(m, g[2], CCAM_M_OBJ_BYTES);
+        if (b < 0) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vbool(ccam_m_compare(m.heap[a].bytes, m.heap[b].bytes) == 0));
+        return true;
+    }
+    if (op == "int_to_bytes") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        return ccam_m_new_bytes(m, g[0], ccam_m_decimal(ccam_m_get(m, g[1]).i));
+    }
+    if (op == "unbox") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        if (ccam_m_get(m, g[1]).kind == CCAM_M_V_NONE) { return ccam_m_fault(m, "none_unwrapped"); }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BOX);
+        if (o < 0) { return false; }
+        ccam_m_set(m, g[0], m.heap[o].cells[0]);
+        return true;
+    }
+    if (op == "destroy") {
+        // G2-14a: no code; the value is simply no longer held (validation proves it is not used).
+        return ccam_m_readable(m, g[0]);
+    }
+    if (op == "as_group") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        return true;
+    }
+    if (op == "match_tag") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        int o = ccam_m_obj(m, g[0], CCAM_M_OBJ_RECORD);
+        if (o < 0) { return false; }
+        string member = m.program.descs[m.heap[o].desc].name;
+        for (int k = 0; k < ins.cases.len(); k += 1) {
+            if (ins.cases[k] == member) {
+                ccam_m_set(m, ins.args[k], ccam_m_get(m, g[0]));
+                f.pc = ins.targets[k];
+                return false;
+            }
+        }
+        // Validation makes this unreachable: every member has a case.
+        return ccam_m_fault(m, "descriptor_mismatch");
+    }
+    if (op == "get_global") {
+        CCAMMObject gl = m.heap[m.globals_obj];
+        if (!gl.init[ins.imm]) { return ccam_m_fault(m, "uninitialised_field"); }
+        ccam_m_set(m, g[0], gl.cells[ins.imm]);
+        return true;
+    }
+    if (op == "init_global") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        CCAMMObject gl = m.heap[m.globals_obj];
+        if (gl.init[ins.imm]) { return ccam_m_fault(m, "already_initialised"); }
+        gl.cells[ins.imm] = ccam_m_vcopy(ccam_m_get(m, g[0]));
+        gl.init[ins.imm] = true;
+        return true;
+    }
+    if (op == "some") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        return true;
+    }
+    if (op == "unwrap") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        if (ccam_m_get(m, g[1]).kind == CCAM_M_V_NONE) { return ccam_m_fault(m, "none_unwrapped"); }
+        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        return true;
+    }
+    if (op == "box") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        if (!ccam_m_admit(m, g[0], ccam_m_size_of_new(CCAM_M_OBJ_BOX, 1), ccam_m_ints1(g[1]))) { return false; }
+        int o = ccam_m_alloc(m, CCAM_M_OBJ_BOX, -1, 0);
+        m.heap[o].cells.push(ccam_m_vcopy(ccam_m_get(m, g[1])));
+        m.heap[o].init.push(true);
+        ccam_m_set(m, g[0], ccam_m_vref(o));
+        return true;
+    }
+    if (op == "const_none") {
+        ccam_m_set(m, g[0], ccam_m_vnone());
+        return true;
+    }
+    if (op == "check") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        if (!ccam_m_get(m, g[0]).b) {
+            ccam_m_fault_at(m, "check_failed", int_to_str(ins.imm));
+            return false;
+        }
+        return true;
+    }
+    if (op == "effect") { return ccam_m_exec_effect(m, ins); }
+    // The validator admits nothing else; reaching here is a defect in one of the two.
+    return ccam_m_fault(m, "invalid_instruction");
+}
+
+int ccam_m_compare(List<int> a, List<int> b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a[i] < b[i]) { return -1; }
+        if (a[i] > b[i]) { return 1; }
+    }
+    if (a.len() < b.len()) { return -1; }
+    if (a.len() > b.len()) { return 1; }
+    return 0;
+}
+
+// Decimal text of n, with '-' for negatives; computed on the negative side so that the
+// minimum integer needs no negation.
+export List<int> ccam_m_decimal(int n) {
+    List<int> rev = new List<int>();
+    int v = n;
+    if (v > 0) { v = -v; }
+    if (v == 0) { rev.push('0'); }
+    while (v != 0) {
+        int digit = -(v % 10);
+        rev.push('0' + digit);
+        v = v / 10;
+    }
+    List<int> out = new List<int>();
+    if (n < 0) { out.push('-'); }
+    for (int i = rev.len() - 1; i >= 0; i -= 1) { out.push(rev[i]); }
+    return out;
+}
+
+bool ccam_m_exec_array_copy(CCAMMMachine m, List<int> g) {
+    if (!ccam_m_read_all(m, g)) { return false; }
+    int d = ccam_m_obj(m, g[0], CCAM_M_OBJ_ARRAY);
+    if (d < 0) { return false; }
+    int s = ccam_m_obj(m, g[2], CCAM_M_OBJ_ARRAY);
+    if (s < 0) { return false; }
+    int dat = ccam_m_get(m, g[1]).i;
+    int sat = ccam_m_get(m, g[3]).i;
+    int count = ccam_m_get(m, g[4]).i;
+    int dlen = m.heap[d].cells.len();
+    int slen = m.heap[s].cells.len();
+    // Both ranges within bounds, checked without overflow (§6).
+    if (count < 0 || dat < 0 || sat < 0 || dat > dlen || sat > slen ||
+        count > dlen - dat || count > slen - sat) {
+        return ccam_m_fault(m, "index_out_of_bounds");
+    }
+    // As if through a temporary, so overlapping ranges copy correctly.
+    List<CCAMMValue> tmp = new List<CCAMMValue>();
+    List<bool> tinit = new List<bool>();
+    for (int k = 0; k < count; k += 1) {
+        tmp.push(ccam_m_vcopy(m.heap[s].cells[sat + k]));
+        tinit.push(m.heap[s].init[sat + k]);
+    }
+    for (int k = 0; k < count; k += 1) {
+        m.heap[d].cells[dat + k] = tmp[k];
+        m.heap[d].init[dat + k] = tinit[k];
+    }
+    return true;
+}
+
+bool ccam_m_exec_call(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins) {
+    // Arguments are read left to right, then the depth is checked (CCAM.md §5).
+    if (!ccam_m_read_all(m, ins.args)) { return false; }
+    if (m.depth >= m.config.max_depth) { return ccam_m_fault(m, "call_depth_exceeded"); }
+    int k = fn.callees[f.pc];
+    CCAMMRFunction callee = m.program.functions[k];
+    CCAMMFrame nf = ccam_m_new_frame(callee, k);
+    for (int a = 0; a < ins.args.len(); a += 1) { nf.regs[a] = ccam_m_vcopy(f.regs[ins.args[a]]); }
+    nf.has_ret_dst = ins.has_dst;
+    if (ins.has_dst) { nf.ret_dst = ins.regs[0]; }
+    f.pc += 1;
+    if (m.depth < m.frames.len()) { m.frames[m.depth] = nf; } else { m.frames.push(nf); }
+    m.depth += 1;
+    return false;
+}
+
+bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins) {
+    bool value = ins.op == "ret";
+    CCAMMValue v = ccam_m_uninit();
+    if (value) {
+        if (!ccam_m_readable(m, ins.regs[0])) { return false; }
+        v = ccam_m_vcopy(ccam_m_get(m, ins.regs[0]));
+    }
+    if (m.depth == 1 && m.in_init) {
+        // The init function returned: the entry starts, with the globals in place.
+        m.in_init = false;
+        m.frames[0] = ccam_m_entry_frame(m.program);
+        return false;
+    }
+    if (m.depth == 1) {
+        m.halted = true;
+        m.outcome = ccam_m_running();
+        if (value) {
+            m.outcome.kind = CCAM_M_OUT_HALT;
+            m.outcome.value = v.i;
+            m.outcome.bool_value = v.b;
+        } else {
+            m.outcome.kind = CCAM_M_OUT_HALT_VOID;
+        }
+        return false;
+    }
+    // Pop and write the caller's destination as one transition.
+    CCAMMFrame caller = m.frames[m.depth - 2];
+    if (f.has_ret_dst) { caller.regs[f.ret_dst] = v; }
+    m.depth -= 1;
+    return false;
+}
+
+// The largest bound arg and read_line accept (SPEC: a single argument, or a line, at most 2^20
+// bytes).
+export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
+
+// The largest count read_bytes accepts (SPEC and the runtime's cap_read_bytes: 0..2^30). The
+// machine allocates only the bytes it reads, never the count.
+export const int CCAM_M_MAX_READ_BYTES = 1073741824;
+
+bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
+    int capreg = ins.regs[ins.regs.len() - 1];
+    if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
+    if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
+    string op = ins.name;
+    if (op == "print" || op == "write") {
+        // G1-11: print and write share one ordered stream per capability.
+        int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        List<int> b = new List<int>();
+        for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { b.push(m.heap[o].bytes[k]); }
+        int kind = CCAM_M_EV_STDOUT;
+        if (ccam_m_get(m, capreg).i == CCAM_M_CAP_STDERR) { kind = CCAM_M_EV_STDERR; }
+        m.trace.push(new CCAMMEvent{kind: kind, bytes: b});
+        return true;
+    }
+    if (op == "flush") {
+        m.trace.push(new CCAMMEvent{kind: CCAM_M_EV_FLUSH, bytes: new List<int>()});
+        return true;
+    }
+    if (op == "exit") {
+        // G2-17 (decision 2 of 14 December, matching the language's decision 3): a status
+        // outside 0..255 is a failed run-time check (CWE-681, status 101), since the
+        // environment would see only its low 8 bits and 256 would report success.
+        int code = ccam_m_get(m, ins.args[0]).i;
+        if (code < 0 || code > 255) {
+            ccam_m_fault_at(m, "exit_status", "CWE-681");
+            return false;
+        }
+        m.halted = true;
+        m.outcome = ccam_m_running();
+        m.outcome.kind = CCAM_M_OUT_EXIT;
+        m.outcome.value = ccam_m_get(m, ins.args[0]).i;
+        return false;
+    }
+    if (op == "arg_count") {
+        ccam_m_set(m, ins.regs[0], ccam_m_vint(m.input.args.len()));
+        return true;
+    }
+    if (op == "arg") {
+        // G2-2a: None out of range; an argument longer than its bound stops (CWE-789).
+        int i = ccam_m_get(m, ins.args[0]).i;
+        int max = ccam_m_get(m, ins.args[1]).i;
+        if (max < 0 || max > CCAM_M_MAX_INPUT_BOUND) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        if (i < 0 || i >= m.input.args.len()) {
+            ccam_m_set(m, ins.regs[0], ccam_m_vnone());
+            return true;
+        }
+        if (m.input.args[i].len() > max) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        List<int> a = new List<int>();
+        for (int k = 0; k < m.input.args[i].len(); k += 1) { a.push(m.input.args[i][k]); }
+        return ccam_m_new_bytes(m, ins.regs[0], a);
+    }
+    if (op == "read_line" || op == "read_bytes") {
+        // G2-2a: read_line(max) gives the next line without its newline; read_bytes(n) up to n
+        // bytes; None at the end of input, except that read_bytes(0) is always "" (SPEC; the
+        // runtime's cap_read_bytes). A bound out of range (0..2^20 for read_line, 0..2^30 for
+        // read_bytes), or a line longer than max, stops (CWE-789).
+        int bound = ccam_m_get(m, ins.args[0]).i;
+        int limit = CCAM_M_MAX_INPUT_BOUND;
+        if (op == "read_bytes") { limit = CCAM_M_MAX_READ_BYTES; }
+        if (bound < 0 || bound > limit) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        if (op == "read_bytes" && bound == 0) { return ccam_m_new_bytes(m, ins.regs[0], new List<int>()); }
+        if (m.stdin_pos >= m.input.stdin.len()) {
+            ccam_m_set(m, ins.regs[0], ccam_m_vnone());
+            return true;
+        }
+        List<int> b = new List<int>();
+        int pos = m.stdin_pos;
+        if (op == "read_bytes") {
+            while (pos < m.input.stdin.len() && b.len() < bound) {
+                b.push(m.input.stdin[pos]);
+                pos += 1;
+            }
+        } else {
+            while (pos < m.input.stdin.len() && m.input.stdin[pos] != 10) {
+                if (b.len() == bound) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+                b.push(m.input.stdin[pos]);
+                pos += 1;
+            }
+            if (pos < m.input.stdin.len()) { pos += 1; }
+        }
+        m.stdin_pos = pos;
+        return ccam_m_new_bytes(m, ins.regs[0], b);
+    }
+    if (op == "secret_env") {
+        int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
+        if (o < 0) { return false; }
+        for (int i = 0; i < m.input.env_names.len(); i += 1) {
+            if (ccam_m_compare(ccam_m_ascii(m.input.env_names[i]), m.heap[o].bytes) == 0) {
+                List<int> b = new List<int>();
+                for (int k = 0; k < m.input.env_values[i].len(); k += 1) { b.push(m.input.env_values[i][k]); }
+                return ccam_m_new_bytes(m, ins.regs[0], b);
+            }
+        }
+        ccam_m_set(m, ins.regs[0], ccam_m_vnone());
+        return true;
+    }
+    return ccam_m_fault(m, "invalid_instruction");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Observable behaviour (§8, §10): the trace of effects and the outcome. Two runs conform when
+// these are equal.
+
+export bool ccam_m_same_trace(List<CCAMMEvent> a, List<CCAMMEvent> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i].kind != b[i].kind || ccam_m_compare(a[i].bytes, b[i].bytes) != 0) { return false; }
+    }
+    return true;
+}
+
+export bool ccam_m_same_outcome(CCAMMOutcome a, CCAMMOutcome b) {
+    return a.kind == b.kind && a.value == b.value && a.bool_value == b.bool_value &&
+        a.trap == b.trap && a.function == b.function && a.pc == b.pc && a.detail == b.detail;
+}
+
+// The bytes written to standard output, in order.
+export List<int> ccam_m_stdout(CCAMMMachine m) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < m.trace.len(); i += 1) {
+        if (m.trace[i].kind == CCAM_M_EV_STDOUT) {
+            for (int k = 0; k < m.trace[i].bytes.len(); k += 1) { out.push(m.trace[i].bytes[k]); }
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Read-only accessors. Each returns a value or a copy; none can change the machine.
+
+export bool ccam_m_halted(CCAMMMachine m) { return m.halted; }
+
+export int ccam_m_steps(CCAMMMachine m) { return m.steps; }
+
+export int ccam_m_peak_reachable(CCAMMMachine m) { return m.peak_reachable; }
+
+export int ccam_m_heap_objects(CCAMMMachine m) { return m.heap.len(); }
+
+// G2-17: the process status and standard-error text of a finished run, as the language's
+// runtime gives them (§10). `mapped` is false while the machine runs, for a `bool` result, and
+// for the trap codes whose source message this evaluator does not yet produce.
+export struct CCAMMStatus {
+    bool mapped;
+    int status;
+    string stderr;
+}
+
+export const string CCAM_M_EXIT_STATUS_MESSAGE = "runtime check failed: exit status outside 0..255 [CWE-681 prevented]";
+export const string CCAM_M_MAIN_STATUS_MESSAGE = "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]";
+
+export CCAMMStatus ccam_m_status(CCAMMMachine m) {
+    CCAMMOutcome o = m.outcome;
+    if (o.kind == CCAM_M_OUT_HALT_VOID) { return new CCAMMStatus{mapped: true, status: 0, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_EXIT) { return new CCAMMStatus{mapped: true, status: o.value, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_HALT && m.program.functions[m.program.entry].return_type.kind == CCAM_M_INT && !m.program.functions[m.program.entry].return_type.optional) {
+        // The value main returns is its status, with the same range as exit.
+        if (o.value < 0 || o.value > 255) {
+            return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_MAIN_STATUS_MESSAGE + "\n"};
+        }
+        return new CCAMMStatus{mapped: true, status: o.value, stderr: ""};
+    }
+    if (o.kind == CCAM_M_OUT_TRAP && o.trap == "exit_status") {
+        return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_EXIT_STATUS_MESSAGE + "\n"};
+    }
+    return new CCAMMStatus{mapped: false, status: -1, stderr: ""};
+}
+
+export CCAMMOutcome ccam_m_outcome(CCAMMMachine m) {
+    CCAMMOutcome o = m.outcome;
+    return new CCAMMOutcome{
+        kind: o.kind, value: o.value, bool_value: o.bool_value, trap: o.trap, function: o.function,
+        pc: o.pc, detail: o.detail
+    };
+}
+
+export List<CCAMMEvent> ccam_m_trace(CCAMMMachine m) {
+    List<CCAMMEvent> out = new List<CCAMMEvent>();
+    for (int i = 0; i < m.trace.len(); i += 1) {
+        List<int> b = new List<int>();
+        for (int k = 0; k < m.trace[i].bytes.len(); k += 1) { b.push(m.trace[i].bytes[k]); }
+        out.push(new CCAMMEvent{kind: m.trace[i].kind, bytes: b});
+    }
+    return out;
+}
+
+// The diagnostic entry at index i of the running program, for comparing failed checks.
+export CCAMMDiagnostic? ccam_m_machine_diagnostic(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.program.diagnostics.len()) { return none; }
+    CCAMMDiagnostic d = m.program.diagnostics[i];
+    return new CCAMMDiagnostic{message: d.message, cwe: d.cwe, location: d.location};
+}
+
+export bool ccam_m_collector_defect(CCAMMMachine m) { return m.collector_defect; }
+
+export List<CCAMMReclaim> ccam_m_reclaimed(CCAMMMachine m) {
+    List<CCAMMReclaim> out = new List<CCAMMReclaim>();
+    for (int i = 0; i < m.reclaimed.len(); i += 1) {
+        CCAMMReclaim r = m.reclaimed[i];
+        out.push(new CCAMMReclaim{object: r.object, kind: r.kind, label: r.label, length: r.length, wiped: r.wiped});
+    }
+    return out;
+}
+
+// Whether object i is still live, and the length of its byte storage (0 once reclaimed).
+export bool ccam_m_object_live(CCAMMMachine m, int i) { return i >= 0 && i < m.heap.len() && m.heap[i].live; }
+
+export int ccam_m_object_bytes(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.heap.len()) { return -1; }
+    return m.heap[i].bytes.len();
+}
+
+export int ccam_m_exit_wipes(CCAMMMachine m) { return m.exit_wipes; }
+
+// Whether every byte of the machine's copy of the environment values is zero.
+export bool ccam_m_input_wiped(CCAMMMachine m) {
+    for (int i = 0; i < m.input.env_values.len(); i += 1) {
+        for (int k = 0; k < m.input.env_values[i].len(); k += 1) {
+            if (m.input.env_values[i][k] != 0) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether every byte of object i is zero (true for a reclaimed object, whose storage is gone).
+export bool ccam_m_object_zeroed(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.heap.len()) { return false; }
+    for (int k = 0; k < m.heap[i].bytes.len(); k += 1) {
+        if (m.heap[i].bytes[k] != 0) { return false; }
+    }
+    return true;
+}

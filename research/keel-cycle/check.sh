@@ -1,13 +1,12 @@
-#!/bin/sh
-# Builds Keel's bicycle and riders with the native Capstan compiler (no C compiler, no other language) and runs what can be measured.
-#   research/keel-cycle/check.sh          after `make native`, from anywhere. About fifteen minutes on four cores.
+#!/bin/bash
+# Builds Keel's bicycle and riders with the Capstan compiler and runs what can be measured.
+#   research/keel-cycle/check.sh          after `make native`, from anywhere. About half an hour on four cores.
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-cycle; mkdir -p "$N/build"
 . "$N/sources.sh"; picture_sources
-PEOPLE_=research/keel-athletes
-native() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap "$@"; }
-# A program with a whole person in it is past the compiler's limit on size, so what it never uses is left out first (keel-athletes' whittle.py).
-make_() { out=$1; shift; case " $* " in *"/lib/person.cap "*) set -- $(python3 -I $PEOPLE_/whittle.py "$PEOPLE_/build/whittled/cycle_$out" "$@");; esac; native -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+. research/keel/making.sh; M=research/keel-modern; ( N=research/keel-athletes; . $M/sources.sh )          # that writes the paints that know the clothes
+# Whoever measures a whole person, or draws one, is past the compiler's limit on size: making.sh leaves out what a program never uses, and sends it through C if it is too large even so.
+make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 T="$N/programs/tester.cap"; bad=0
 make_ drive_checks $CYCLE $T "$N/programs/drive_checks.cap" & a=$!
 make_ ride_checks $CYCLE $T "$N/programs/ride_checks.cap" & b=$!
@@ -40,5 +39,6 @@ wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
 "$N/build/touch_checks" 2 > "$N/build/touch_2.txt" & a=$!
 "$N/build/touch_checks" 3 > "$N/build/touch_3.txt" & b=$!
 wait $a || bad=1; wait $b || bad=1
-for f in drill_0 drill_1 drill_2 drill_3 balance bends power touch_2 touch_3; do cat "$N/build/$f.txt"; done
+"$N/build/touch_checks" 5 > "$N/build/touch_5.txt" || bad=1
+for f in drill_0 drill_1 drill_2 drill_3 balance bends power touch_2 touch_3 touch_5; do cat "$N/build/$f.txt"; done
 exit $bad

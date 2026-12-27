@@ -1,0 +1,27 @@
+// Keel wardrobe: road shoe. The shoe for a road bicycle: close and low, with a thin stiff sole, a dial that draws it shut, and a cleat under the ball of the foot that clips to the pedal.
+//
+//   a.pose=...;  wears_road_shoes(a,0xECEAE4);  a.enter(camera);        after the pose, on anybody who is not barefoot
+//   Carved f=road_shoe(b,rig,0,0xECEAE4);                                or the left one by itself, on the foot of a rig; 1 the right
+//
+// For whoever builds a pedal: the sole's outside is ROAD_SOLE mm under the foot's own, and the cleat's face ROAD_CLEAT tenths of a mm under that, ROAD_BALL thousandths of the wearer's height ahead of the ankle.
+// It is made about each foot, with no last. The sizes are by eye, in the usual range, and the design is our own, with nobody's mark on it. A stiff sole does not bend: somebody walking in these should be given toes that stay flat.
+export const int ROAD_SOLE=7;export const int ROAD_CLEAT=75;export const int ROAD_BALL=66;
+export void wears_road_shoes(Athlete a,int rgb){Rig r=a.where();List<Kept_> kept=new List<Kept_>();for(int i=0;i<a.kept.len();i+=1){if(a.kept[i].what>1){kept.push(a.kept[i]);}}for(int i=0;i<2;i+=1){kept.push(new Kept_{what:i,f:road_shoe(a.b,r,i,rgb),at:r.foot[i]});}a.kept=kept;}
+export Carved road_shoe(Physique b,Rig r,int i,int rgb){Clay c=clay();c.stout=1000+m_max(b.stout-1000,0)*8/10;int s=1-2*i;          // a shoe is no thinner for a thin leg
+   At_ d=r.foot[i];int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*per*1750/b.tall;Carved o=carved();int floor=-46*b.tall*PER_MM/1000;c.k=24*per;c.tag=1;
+    c.bar(d.put(0,-6*per,-34*per),d.put(0,-20*per,-38*per),31*per,31*per,0);c.flatten(d.y,820);c.bar(d.put(0,-2*per,-6*per),d.put(-s*3*per,-20*per,fl*46/100),37*per,33*per,2*per);c.bar(d.put(-s*7*per,-26*per,fl*46/100),d.put(-s*7*per,-32*per,fl*61/100),30*per,21*per,0);c.bar(d.put(s*13*per,-28*per,fl*36/100),d.put(s*8*per,-32*per,fl*54/100),24*per,19*per,0);
+    // down to the sole
+    c.bar(d.put(0,floor+31*per,-38*per),d.put(-s*3*per,floor+27*per,fl*46/100),30*per,32*per,0);c.bar(d.put(-s*3*per,floor+27*per,fl*46/100),d.put(-s*7*per,floor+19*per,fl*61/100),32*per,22*per,0);c.bar(d.put(s*13*per,floor+20*per,fl*36/100),d.put(s*8*per,floor+18*per,fl*54/100),24*per,19*per,0);c.round_();
+    At_ f=r.shin[i];c.k=20*per;c.bar(d.put(0,0,-12*per),partly_to(d.put(0,24*per,-14*per),f.put(0,-r.shank+24*per,-6*per),700),37*per,38*per,0);int whole=c.stout;c.stout=1000;c.cut=true;c.k=5*per;c.bar(d.put(0,floor-396*per,-100*per),d.put(0,floor-396*per,fl),400*per,400*per,0);c.cut=false;c.stout=whole;
+    P3 at_=d.o;P3 lo=p3(at_.x-9000,at_.y-9000,at_.z-9000);P3 hi=p3(at_.x+9000,at_.y+9000,at_.z+9000);Cast u=c.mould(64,0,lo,hi);List<int> g=new List<int>();for(int k=0;k<u.near.len();k+=1){P3 q=d.back(p3(u.f.pos[k*3],u.f.pos[k*3+1],u.f.pos[k*3+2]));g.push(q.y-22*per+m_clamp(q.z+30*per,0,60*per)/5);}Cast v=cut_along(u,g);v.f.parts[0]=stock_of(OF_LACQUER,rgb,3,420);o.take(v.f,0,0,0);
+    // the sole, 7 mm of stiff fibre
+    Clay q=clay();q.stout=c.stout;q.k=20*per;q.flatten(d.y,1000);q.bar(d.put(0,floor,-34*per),d.put(0,floor,-34*per),30*per,30*per,0);q.bar(d.put(-s*2*per,floor,-10*per),d.put(-s*5*per,floor,fl*48/100),24*per,33*per,-2*per);q.bar(d.put(-s*6*per,floor,fl*48/100),d.put(-s*7*per,floor,fl*63/100),32*per,20*per,0);q.stout=1000;q.cut=true;q.k=2*per;int top=floor+3*per;int under=floor-ROAD_SOLE*PER_MM;q.bar(d.put(0,top+400*per,-120*per),d.put(0,top+400*per,fl),400*per,400*per,0);q.bar(d.put(0,under-400*per,-120*per),d.put(0,under-400*per,fl),400*per,400*per,0);q.cut=false;
+    Cast so=q.mould(56,0,lo,hi);so.f.parts[0]=stock_of(OF_LACQUER,0x17181B,3,240);o.take(so.f,0,0,0);
+    // the cleat, down to the pedal's body
+    int red=o.part(OF_LACQUER,0xB3261E,3);o.parts[red].extra=520;int half=ROAD_CLEAT*PER_MM/20;slab_(o,red,d.put(0,under-half,b.tall*PER_MM*ROAD_BALL/1000+3*PER_MM),d.x,d.y,d.z,14*PER_MM,half,27*PER_MM);
+    // a dial on the outside of the tongue, and the cord it pulls
+    c.all_bars();P3 k=d.put(s*18*per,40*per,62*per);for(int j=0;j<20;j+=1){int h=c.look(k.x,k.y,k.z)/FINE_;k=along_by(k,one_long(plus(d.y,p3(d.x.x*s/2,d.x.y*s/2,d.x.z*s/2))),-h*8/10);}int dial=o.part(OF_PLAIN,0x22242A,5);o.parts[dial].extra=720;lathe_(o,dial,k,one_long(plus(d.y,p3(d.x.x*s/2,d.x.y*s/2,d.x.z*s/2))),nums("-20 0 50 62 62"),nums("85 85 82 70 0"),20);
+    size_up(o);return o;}
+// A flat box: half its breadth, height and thickness.
+export void slab_(Carved o,int part,P3 mid,P3 x,P3 y,P3 z,int wide,int high,int thick){for(int f=0;f<6;f+=1){P3 n=z;P3 u=x;P3 v=y;int a=wide;int b=high;int c=thick;if(f/2==1){n=x;u=y;v=z;a=high;b=thick;c=wide;}if(f/2==2){n=y;u=z;v=x;a=thick;b=wide;c=high;}if(f%2==1){n=less_(n);u=less_(u);}int at_=o.pos.len()/3;
+        for(int k=0;k<4;k+=1){int i=1;int j=1;if(k==1||k==2){i=-1;}if(k>1){j=-1;}P3 q=along_by(along_by(along_by(mid,n,c),u,i*a),v,j*b);put3_(o.pos,q.x,q.y,q.z);put3_(o.nor,n.x>>6,n.y>>6,n.z>>6);put3_(o.grain,0,0,0);}o.face_(part,at_,at_+1,at_+2,false);o.face_(part,at_,at_+2,at_+3,false);}}

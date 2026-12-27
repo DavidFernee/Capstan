@@ -1,0 +1,67 @@
+// Keel wardrobe: road wear. What is worn on a road bicycle: a cycling jersey, and shorts that end above the knee.
+//
+//   List<Underwear> set=new List<Underwear>();  set.push(road_shorts());  set.push(cycling_jersey().coloured(0xD9542B,0,0));
+//   a.pose=...;  wears_close(a,set,paints);  a.enter(camera);            on anybody, in any pose (lib/close_dress)
+//
+// They are ordinary pieces of lib/stretch, cut to whoever wears them. What makes a jersey one for cycling, and not a close T-shirt:
+//   it is longer behind than in front, since a back bent over the bars draws it up, and short in front, where it would lie in folds over the thighs;
+//   a low collar stands round the neck, and a zip runs from the hem to the top of it;
+//   across the small of the back are three pockets side by side, open above, where a rider reaches them with one hand.
+// The shoe that goes with them is in lib/road_shoe. How long, how high and how deep things are is by eye, in the usual range. The cut is our own, with nobody's mark on it.
+export Underwear cycling_jersey(){return road_top_("cycling jersey",JERSEY_SLEEVE);}
+// The same with sleeves to the wrist, for the cold.
+export Underwear winter_jersey(){return road_top_("long-sleeved cycling jersey",560);}
+Underwear road_top_(string name,int sleeve){Holds h=yoke_cut_(0,0,JERSEY_DOWN,sleeve);h.tail=JERSEY_TAIL;h.collar=JERSEY_COLLAR;return stretch_of(worn_under_(name,power_knit(),180,h,none),StretchCloth.Nylon);}
+// Longer than `cycling_shorts`: to a hand's breadth above the knee, where a saddle does not rub the thigh.
+export Underwear road_shorts(){Underwear w=cycling_shorts();w.g.name="road cycling shorts";w.low=brief_cut_(150,0,0,325);return w;}
+const int JERSEY_DOWN=205;const int JERSEY_TAIL=85;const int JERSEY_COLLAR=34;const int JERSEY_SLEEVE=235;      // mm on somebody of 1750: below the crease of the bust in front, as much again behind, the collar, and from the shoulder down the arm
+// ---- made up ----
+// Everything below lies on the finished jersey, in the places its cloth was cut in: how far round from the middle of the front, and how high above the hip joints, 1/32 mm on somebody of 1750.
+const int POCKET_LOW=22*PER_MM;const int POCKET_DEEP=165*PER_MM;const int POCKET_WIDE=165*PER_MM;const int BACK_SEAM_=471*PER_MM;      // from the hem behind up to the pockets' foot; how deep they are; how far the three of them reach to either side of the spine; half the way round
+const int ZIP_STEP=3*PER_MM/2;
+// A zip down the front and three pockets behind. most_: as lib/stretch has it, 0 for every tooth.
+export void jersey_fittings(Carved o,int kit,int most_){pockets_behind_(o,kit);zip_down_front_(o,most_);}
+bool jersey_cloth_(Carved o,int t){return o.parts[o.of_[t]].matter==OF_CLOTH&&o.parts[o.of_[t]].extra==STRETCH_PIECE;}
+// The pockets are one piece of the same cloth, sewn down at the sides, along the foot and twice between, and open along the top, which is drawn in by elastic and stands a little off.
+void pockets_behind_(Carved o,int kit){int foot=1<<30;Carved back=carved();back.parts.push(stock_of(OF_CLOTH,kit,1000,STRETCH_PIECE));List<int> near=new List<int>();List<int> new_=new List<int>(o.pos.len()/3,-1);
+    for(int t=0;t<o.of_.len();t+=1){if(!jersey_cloth_(o,t)){continue;}bool in_=true;for(int e=0;e<3;e+=1){if(m_abs(o.grain[o.tri[t*3+e]*3])<BACK_SEAM_-POCKET_WIDE*3/2){in_=false;}}if(!in_){continue;}
+        for(int e=0;e<3;e+=1){int i=o.tri[t*3+e];if(new_[i]<0){new_[i]=near.len();near.push(0);for(int c=0;c<3;c+=1){back.pos.push(o.pos[i*3+c]);back.nor.push(o.nor[i*3+c]);back.grain.push(o.grain[i*3+c]);}foot=m_min(foot,o.grain[i*3+1]);}back.tri.push(new_[i]);}back.of_.push(0);}
+    if(near.len()==0){return;}int low=foot+POCKET_LOW;int high=low+POCKET_DEEP;Cast s=new Cast{f:back,near:near};
+    // cut out one edge after another, so that its corners are corners: the foot, the top, and the two sides, which draw together a little upward
+    for(int edge=0;edge<3;edge+=1){List<int> g=new List<int>();for(int i=0;i<s.near.len();i+=1){int from=BACK_SEAM_-m_abs(s.f.grain[i*3]);int up=s.f.grain[i*3+1];int v=low-up;if(edge==1){v=up-high-pocket_dip_(from);}if(edge==2){v=from-pocket_side_(up-low);}if(v==0){v=1;}g.push(v);}s=cut_along(s,g);}
+    int n=s.near.len();if(n==0){return;}Carved f=s.f;List<int> skin=new List<int>();for(int i=0;i<n*3;i+=1){skin.push(f.pos[i]);}
+    for(int i=0;i<n;i+=1){int from=BACK_SEAM_-m_abs(f.grain[i*3]);int up=f.grain[i*3+1]-low;int side=pocket_side_(up);int third=side*2/3;int seam=m_min(side-from,m_abs(from-side/3));int top=high+pocket_dip_(from)-low-up;
+        // from under a millimetre at a seam to nearly five in the middle of a pocket, most of it near its mouth
+        int puff=rise_(m_min(seam,up),0,third*6/10);int mouth=400+rise_(up,0,POCKET_DEEP)*6/10;int out=24+130*puff/1000*mouth/1000;int hem=9*PER_MM;f.grain[i*3+2]=m_min(top,60*PER_MM);if(seam<side/40||up<PER_MM*2){f.grain[i*3+2]=60*PER_MM;}if(top>hem*2&&up>3*PER_MM&&m_abs(from-side/3)<PER_MM){f.grain[i*3+2]=8*PER_MM+14;}if(top<hem){out+=20;}      // the seam between two pockets, drawn as lib/stretch_look draws the foot of a hem
+        for(int c=0;c<3;c+=1){f.pos[i*3+c]=skin[i*3+c]+f.nor[i*3+c]*out/16384;}}
+    List<int> nor=slopes_(f.pos,f.tri);int from=o.pos.len()/3;int part=o.parts.len();o.parts.push(f.parts[0]);for(int i=0;i<n*3;i+=1){o.pos.push(f.pos[i]);o.nor.push(nor[i]);o.grain.push(f.grain[i]);}for(int t=0;t<f.tri.len();t+=3){o.face_(part,from+f.tri[t],from+f.tri[t+1],from+f.tri[t+2],false);}
+    // Its edges are closed down to the jersey, along the mouth into the pocket's own shade.
+    Table_ seen=pairs_(f.tri.len()*2);for(int t=0;t<f.tri.len();t+=1){int i=f.tri[t];int j=f.tri[t-t%3+(t+1)%3];seen.put(m_min(i,j),m_max(i,j),m_max(seen.find(m_min(i,j),m_max(i,j)),0)+1);}int fold=o.parts.len();o.parts.push(stock_of(OF_CLOTH,kit,1000,STRETCH_PIECE+100));
+    for(int t=0;t<f.tri.len();t+=1){int i=f.tri[t];int j=f.tri[t-t%3+(t+1)%3];if(seen.find(m_min(i,j),m_max(i,j))!=1){continue;}int at_=o.pos.len()/3;List<int> two=new List<int>();two.push(i);two.push(j);P3 d=one_long(across_both(p3(f.pos[j*3]-f.pos[i*3],f.pos[j*3+1]-f.pos[i*3+1],f.pos[j*3+2]-f.pos[i*3+2]),p3(nor[i*3]*64,nor[i*3+1]*64,nor[i*3+2]*64)));
+        for(int k=0;k<2;k+=1){for(int c=0;c<3;c+=1){o.pos.push(f.pos[two[k]*3+c]);}put3_(o.nor,d.x>>6,d.y>>6,d.z>>6);put3_(o.grain,0,0,0);for(int c=0;c<3;c+=1){o.pos.push(skin[two[k]*3+c]+nor[two[k]*3+c]*6/16384);}put3_(o.nor,d.x>>6,d.y>>6,d.z>>6);put3_(o.grain,0,0,1);}
+        o.face_(fold,at_+2,at_,at_+1,true);o.face_(fold,at_+2,at_+1,at_+3,true);}}
+// How far to either side of the spine the pockets reach at a height above their foot, and how much lower the mouth is in the middle.
+int pocket_side_(int up){return POCKET_WIDE-m_clamp(up,0,POCKET_DEEP)*8/100;}
+int pocket_dip_(int from){return m_min(from,POCKET_WIDE)*12*PER_MM/POCKET_WIDE;}
+// ---- the zip
+struct ZipSpot_ { int up;P3 at_;P3 out; }
+// Where the middle of the front is, every ZIP_STEP up it: the line where the cloth's own count round it is nought.
+List<ZipSpot_> middle_line_(Carved o){List<ZipSpot_> l=new List<ZipSpot_>();int low=1<<30;int high=-(1<<30);List<int> up=new List<int>();List<P3> at_=new List<P3>();List<P3> out=new List<P3>();
+    for(int t=0;t<o.of_.len();t+=1){if(!jersey_cloth_(o,t)){continue;}for(int e=0;e<3;e+=1){int i=o.tri[t*3+e]*3;int j=o.tri[t*3+(e+1)%3]*3;int a=o.grain[i];int b=o.grain[j];if((a<0)==(b<0)||m_abs(a)>90*PER_MM||m_abs(b)>90*PER_MM){continue;}int k=a*1024/(a-b);
+            int v=o.grain[i+1]+(o.grain[j+1]-o.grain[i+1])*k/1024;low=m_min(low,v);high=m_max(high,v);up.push(v);at_.push(partly_to(p3(o.pos[i],o.pos[i+1],o.pos[i+2]),p3(o.pos[j],o.pos[j+1],o.pos[j+2]),k));out.push(partly_to(p3(o.nor[i]*64,o.nor[i+1]*64,o.nor[i+2]*64),p3(o.nor[j]*64,o.nor[j+1]*64,o.nor[j+2]*64),k));}}
+    if(up.len()<4){return l;}int n=(high-low)/ZIP_STEP+1;List<int> below=new List<int>(n+1,-1);List<int> above=new List<int>(n+1,-1);
+    for(int i=0;i<up.len();i+=1){int k=(up[i]-low)/ZIP_STEP;if(below[k]<0||up[i]<up[below[k]]){below[k]=i;}if(above[k]<0||up[i]>up[above[k]]){above[k]=i;}}
+    // between the nearest found below and the nearest above
+    int last=-1;for(int k=0;k<n;k+=1){int v=low+k*ZIP_STEP;for(int back=m_max(k-1,0);back<=k;back+=1){if(above[back]>=0&&up[above[back]]<=v){last=above[back];}if(below[back]>=0&&up[below[back]]<=v&&(last<0||up[below[back]]>up[last])){last=below[back];}}int next=-1;for(int on=k;on<=n&&next<0;on+=1){if(below[on]>=0&&up[below[on]]>=v){next=below[on];}else if(above[on]>=0&&up[above[on]]>=v){next=above[on];}}
+        if(last<0||next<0){continue;}int t=(v-up[last])*1024/m_max(up[next]-up[last],1);l.push(new ZipSpot_{up:v,at_:partly_to(at_[last],at_[next],t),out:one_long(partly_to(out[last],out[next],t))});}
+    // a zip is stiffer than the cloth it is sewn to, and does not follow its every waver
+    for(int pass=0;pass<40;pass+=1){List<P3> was=new List<P3>();for(int i=0;i<l.len();i+=1){was.push(l[i].at_);}for(int i=1;i+1<l.len();i+=1){P3 mid=p3((was[i-1].x+was[i+1].x)/2-was[i].x,(was[i-1].y+was[i+1].y)/2-was[i].y,(was[i-1].z+was[i+1].z)/2-was[i].z);int out_=dot_(mid,l[i].out);l[i].at_=along_by(p3(was[i].x+mid.x/2,was[i].y+mid.y/2,was[i].z+mid.z/2),l[i].out,-out_/2);}}
+    for(int pass=0;pass<6;pass+=1){List<P3> was=new List<P3>();for(int i=0;i<l.len();i+=1){was.push(l[i].out);}for(int i=1;i+1<l.len();i+=1){l[i].out=one_long(p3(was[i-1].x+was[i].x*2+was[i+1].x,was[i-1].y+was[i].y*2+was[i+1].y,was[i-1].z+was[i].z*2+was[i+1].z));}}return l;}
+// Along the middle line, points of its cross section: how far to the side and how far out, 1/32 mm.
+void zip_laid_(Carved o,int part,List<ZipSpot_> l,int by,List<int> side,List<int> off,int tooth){int m=side.len();int from=o.pos.len()/3;int rows=0;for(int i=0;i<l.len();i+=by){P3 a=l[m_max(i-by,0)].at_;P3 b=l[m_min(i+by,l.len()-1)].at_;P3 up=l[i].out;P3 zip_across_=one_long(across_both(one_long(less(b,a)),up));int more=0;if(tooth>0&&rows%2==1){more=tooth;}
+        for(int k=0;k<m;k+=1){int j0=m_max(k-1,0);int j1=m_min(k+1,m-1);P3 q=along_by(along_by(l[i].at_,zip_across_,side[k]),up,m_max(off[k]-more,2));put3_(o.pos,q.x,q.y,q.z);int run=side[j1]-side[j0];int climb=off[j1]-off[j0];P3 w=one_long(p3((up.x>>4)*run-(zip_across_.x>>4)*climb,(up.y>>4)*run-(zip_across_.y>>4)*climb,(up.z>>4)*run-(zip_across_.z>>4)*climb));put3_(o.nor,w.x>>6,w.y>>6,w.z>>6);put3_(o.grain,side[k],l[i].up,0);}rows+=1;}
+    for(int i=0;i+1<rows;i+=1){for(int k=0;k+1<m;k+=1){int a=from+i*m+k;o.face_(part,a,a+1,a+m,false);o.face_(part,a+1,a+m+1,a+m,false);}}}
+// A tape 14 mm across, folded back on itself beside the teeth so that they lie in a shallow gutter, a coil 4 mm across, and at the top a slider with its tag hanging.
+void zip_down_front_(Carved o,int most_){List<ZipSpot_> l=middle_line_(o);if(l.len()<20){return;}int by=1;if(most_>0){by=4;}int tape=o.part(OF_PLAIN,0x26282D,3);o.parts[tape].extra=880;zip_laid_(o,tape,l,by,nums("-226 -220 -150 -86 -66 66 86 150 220 226"),nums("2 20 34 40 14 14 40 34 20 2"),0);
+    int coil=o.part(OF_PLAIN,0x33363C,4);o.parts[coil].extra=420;int tooth=0;if(most_==0){tooth=12;}zip_laid_(o,coil,l,by,nums("-64 -44 -14 14 44 64"),nums("10 36 46 46 36 10"),tooth);
+    int metal=o.part(OF_PLAIN,0x8D9096,5);o.parts[metal].extra=300;ZipSpot_ s=l[l.len()-6];P3 up=one_long(less(l[l.len()-2].at_,l[l.len()-12].at_));P3 side=one_long(across_both(up,s.out));slab_(o,metal,along_by(s.at_,s.out,52),side,up,s.out,3*PER_MM,4*PER_MM,22);slab_(o,metal,along_by(along_by(s.at_,s.out,86),up,-13*PER_MM),side,up,s.out,2*PER_MM,10*PER_MM,14);}

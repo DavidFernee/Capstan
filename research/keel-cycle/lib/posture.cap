@@ -1,6 +1,6 @@
 // Keel cycle: posture. Where the bones of somebody on a bicycle are, whatever they are doing on it. Bones only: lib/saddled puts the body on them.
 //
-//   Sizes z=fitted(road_bike(),b);  Fit f=fit_of(b,z);            the bicycle set for this body, and how the body lies on it
+//   Sizes z=fitted(road_bike(),b);  BikeFit f=fit_of(b,z);            the bicycle set for this body, and how the body lies on it
 //   Rig g=f.rig(machine,riding,usual());                      or with a Doing of one's own: on the drops, a hand to a bottle, a foot out, hips back
 //
 // The hips rest on the saddle, each ankle is where the pedal and the shoe put it, each wrist is where the bars or the bottle put it, and the two bones between find the one way they fit.
@@ -18,12 +18,12 @@ export int angle_between(P3 a,P3 b){P3 d=less(a,b);int half=whole_root_(d.x*d.x+
 int q_asin_(int s){return q_angle(s,q_sqrt(q_max(Q_ONE-q_mul(s,s),0)));}
 // How far down the toes point as the pedal goes round: least a little after it is level in front, most a little after it is level behind, 9 to 27 degrees. Judged from riders on film.
 export int toes_down(int crank){return q_mul(degrees_q(1800)+q_mul(degrees_q(900),q_cos(crank-degrees_q(28500))),Q_ONE);}
-export struct Fit { Physique b;Sizes z;int chest;P3 stood;int chest_up;
+export struct BikeFit { Physique b;Sizes z;int chest;P3 stood;int chest_up;
     // How a body lies on this bicycle, bones only.
     Rig rig(Machine m,Riding r,Doing d){int up=m_min(r.up,1024);P3 h=partly_to(hips_at(self.b,self.z),self.stood,up);int tip=tipped(r);h.x-=q_to(q_mul(q_sin(tip-r.tip),q_int(h.y)),1)*SWAYS/1000;          // the hips go some of the way with the bicycle, or a thigh would meet the top tube
         At_ still=square_at(p3(0,0,0));return body_doing(self.b,self.z,h,self.chest+(self.chest_up-self.chest)*up/1024,r.g.crank,bars_frame(m,r),turned_about(still,still.z,tip),d);}
 }                 // how far the trunk leans to bring the hands to the hoods, degrees; where the hips are when they stand, and the lean then
-export const int KNEE_STOOD=20;export const int ELBOW_STOOD=34;const int STOOD_AHEAD=36;const int SWAYS=680;                 // out of the saddle: degrees at the bottom of the turn; at the elbow; hips ahead of the bracket, mm. Judged.
+export const int KNEE_STOOD=20;export const int ELBOW_STOOD=34;export const int ELBOW_ROCKED=12;const int STOOD_AHEAD=36;const int SWAYS=680;                 // out of the saddle: degrees at the bottom of the turn; at the elbow, and at the longer arm's when the bicycle is rocked furthest from it; hips ahead of the bracket, mm. Judged.
 export P3 saddle_top(Sizes z){return kept_at(0,z.bracket_up()+sin_of(z.seat,z.saddle),z.bracket_z()-cos_of(z.seat,z.saddle));}
 export P3 hips_at(Physique b,Sizes z){P3 t=saddle_top(z);int per=PER_MM*(b.tall*1000/1750)/1000;return shift_by(t,0,SITS*per,-SITS_BACK*per);}
 // Where an ankle is, and which way the foot points, for a pedal's axle.
@@ -82,7 +82,10 @@ export P3 steering_pivot(Sizes z){return kept_at(0,z.bracket_up()+z.stack,z.brac
 export List<P3> pedal_axles(Sizes z,int crank){List<P3> l=new List<P3>();for(int i=0;i<2;i+=1){int a=crank;if(i==0){a+=Q_TURN/2;}int s=1-2*i;l.push(kept_at(s*(z.tread/2+PEDAL_OUT),z.bracket_up()+q_to(q_mul(q_int(z.crank),q_cos(a)),1),z.bracket_z()+q_to(q_mul(q_int(z.crank),q_sin(a)),1)));}return l;}
 // How far the trunk must lean for the elbows to be bent as wanted, and how high the hips are out of the saddle for the knees to be.
 int leans_for(Physique b,Sizes z,P3 h,int elbow){int best=48;int miss=1000;for(int c=28;c<=66;c+=2){int e=elbow_bent(body_rig(b,z,h,c,0,square_at(steering_pivot(z)),square_at(p3(0,0,0))));if(m_abs(e-elbow)<miss){miss=m_abs(e-elbow);best=c;}}return best;}
-export Fit fit_of(Physique b,Sizes z){P3 h=hips_at(b,z);P3 up=p3(0,0,(z.bracket_z()*PER_MM/10)+STOOD_AHEAD*PER_MM);int lo=h.y;int hi=h.y+260*PER_MM;while(hi-lo>16){int mid=(lo+hi)/2;if(knee_least(b,z,p3(0,mid,up.z))>KNEE_STOOD){lo=mid;}else{hi=mid;}}up.y=lo;return new Fit{b:b,z:z,chest:leans_for(b,z,h,ELBOW_WANTED),stood:up,chest_up:leans_for(b,z,up,ELBOW_STOOD)};}
+// Out of the saddle the bars rock away from one shoulder and then the other, by a hand's width at the hoods. A trunk leans at least so far that the longer arm of the two is still bent then, or its hand would come off the bars.
+export int rocked_elbow(Physique b,Sizes z,P3 stood,int chest,int tip){P3 h=shift_by(stood,-q_to(q_mul(q_sin(tip),q_int(stood.y)),1)*SWAYS/1000,0,0);At_ still=square_at(p3(0,0,0));Rig g=body_rig(b,z,h,chest,0,square_at(steering_pivot(z)),turned_about(still,still.z,tip));return m_min(angle_between(less_(g.upper[0].y),less_(g.fore[0].y)),angle_between(less_(g.upper[1].y),less_(g.fore[1].y)));}
+int reaching_(Physique b,Sizes z,P3 stood,int from){int c=from;while(c<66&&rocked_elbow(b,z,stood,c,degrees_q(700))<ELBOW_ROCKED){c+=1;}return c;}
+export BikeFit fit_of(Physique b,Sizes z){P3 h=hips_at(b,z);P3 up=p3(0,0,(z.bracket_z()*PER_MM/10)+STOOD_AHEAD*PER_MM);int lo=h.y;int hi=h.y+260*PER_MM;while(hi-lo>16){int mid=(lo+hi)/2;if(knee_least(b,z,p3(0,mid,up.z))>KNEE_STOOD){lo=mid;}else{hi=mid;}}up.y=lo;return new BikeFit{b:b,z:z,chest:leans_for(b,z,h,ELBOW_WANTED),stood:up,chest_up:reaching_(b,z,up,leans_for(b,z,up,ELBOW_STOOD))};}
 // The angle a pedal lies at under this rider's foot, for `Riding`.
 export int pedal_lies(int crank,int side){int c=crank;if(side==0){c+=Q_TURN/2;}return -toes_down(c);}
 export const int BOTTLE_HELD=52;                      // from the bones of the palm to the middle of a bottle, mm

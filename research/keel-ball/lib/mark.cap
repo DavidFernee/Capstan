@@ -21,15 +21,15 @@ export struct Marker { Held right;Held left;Ball b;int t;int phase;int since;P3 
     void tick(){Ball b=self.b;P3 still=p3(0,0,0);P3 r=still;P3 l=still;P3 v=still;int firm=1500;
         if(self.phase==WATCHING){self.look();P3 at=self.seen;int off=mm_(-500);int soon=q_div(far_of(v_sub(b.at_,self.seen)),far_of(b.speed));if(soon<qn(70,1000)){off=mm_(-150);}
             // A moment before it comes they are already going back with it.
-            if(soon<qn(60,1000)&&b.at_.x>self.seen.x){v=v_by(b.speed,self.early);at=v_on(at,v,-soon);}
+            if(soon<qn(60,1000)&&b.at_.x>self.seen.x){v=v_by(b.speed,q_min(self.early,q_div(qn(35,10),far_of(b.speed))));at=v_on(at,v,-soon);}
             r=self.behind(self.right,at,off);l=self.behind(self.left,at,off);
             self.v_r=self.eased(self.to_r,r,v,self.v_r);self.v_l=self.eased(self.to_l,l,v,self.v_l);self.to_r=v_on(self.to_r,self.v_r,TICK);self.to_l=v_on(self.to_l,self.v_l,TICK);r=self.to_r;l=self.to_l;
-            if(self.right.s.touch+self.left.s.touch>2*Q_ONE){self.met=far_of(b.speed);self.met_at=b.at_;self.c=b.at_;self.cv=b.speed;self.in_=mm_(-100);self.next(GIVING);}}
+            if(self.right.s.touch+self.left.s.touch>2*Q_ONE){self.met=far_of(b.speed);self.met_at=b.at_;self.c=b.at_;self.cv=b.speed;self.in_=mm_(-100);self.give=q_max(self.give,q_div(q_mul(self.met,self.met),qn(60,100)));self.next(GIVING);}}
         else{bool both=self.right.s.touch>3*Q_ONE&&self.left.s.touch>3*Q_ONE;if(both){self.had+=1;}
             // Once it has stopped, hard hands in a V would squeeze it out in front: they ease off, and turn to face each other.
-            int pull=self.pull;int press=self.press;int shut=self.shut;if(self.since>=self.keep&&far_of(self.cv)<Q_ONE/2){pull=self.pull/4;press=self.eases;shut=88;}
-            // With the ball for the first moments, whatever it does; then they bring it to rest where it is, tipping back to get under it.
-            if(self.since<self.keep){self.c=b.at_;self.cv=b.speed;}else{int s=far_of(self.cv);if(s>0){self.cv=v_by(self.cv,q_div(q_max(s-q_mul(self.give,TICK),0),s));}self.c=v_on(v_on(self.c,self.cv,TICK),v_sub(b.at_,self.c),qn(pull,1000));}
+            int pull=self.pull;int press=self.press;int shut=self.shut;if(self.since>=self.keep&&far_of(self.cv)<Q_ONE/2){pull=40;press=self.eases;shut=88;}
+            // With the ball for the first moments, whatever it does; then they bring it to rest where it is, tipping back to get under it. If it slips forward they go with it.
+            if(self.since<self.keep){self.c=b.at_;self.cv=b.speed;}else{int s=far_of(self.cv);if(s>0){self.cv=v_by(self.cv,q_div(q_max(s-q_mul(self.give,TICK),0),s));}if(b.speed.x>self.cv.x){self.cv=v_on(self.cv,v_sub(b.speed,self.cv),qn(40,1000));}self.c=v_on(v_on(self.c,self.cv,TICK),v_sub(b.at_,self.c),qn(pull,1000));}
             if(self.since>=8&&self.tip<self.under){self.tip+=self.since%3/2;}
             int felt=(self.right.s.touch+self.left.s.touch)/2;int shuts=qn(80,100);if(felt<Q_ONE){self.empty+=1;}else{self.empty=0;}
             // Nothing between them for a while: it is lost, and they stop closing.
@@ -52,11 +52,11 @@ export Marker marker(bool robot,int fast,int nth){Ball b=footy();P3 o=p3(0,0,0);
     nose_at(b,turn);b.put(v_add(from,miss));b.speed=start;b.spin=spin;return marker_(robot,b,meet);}
 // Under a ball that is already in the air, to be taken there.
 export Marker marker_(bool robot,Ball b,P3 meet){P3 o=p3(0,0,0);
-    // How wide the V is, and how far the palms turn to face the way the ball is coming, in hundredths. Found by trying: rubber wants the palms further round the sides.
-    int spread=55;int faces=90;if(robot){spread=61;faces=120;}
+    // How wide the V is, and how far the palms turn to face the way the ball is coming, in hundredths. Found by trying: open for a slow ball, which a narrow V squeezes out in front, and narrower the faster it comes, or it goes through; rubber wants the palms further round the sides.
+    int s=q_to(far_of(b.speed),10);int spread=m_clamp(65-(s-85)*8/25,54,65);int faces=90;if(robot){spread=m_clamp(64-(s-100)*10/70,50,64);faces=120;}
     List<Held> l=new List<Held>();P3 base=p3(0,qn(135,100),0);
     for(int i=0;i<2;i+=1){Arm m=human_arm();if(robot){m=robot_arm();}m.base=base;P3 w=p3(qn(30,100),qn(172,100),0);List<int> q=reach_two(m,w);m.q[0]=q[0];m.q[1]=q[1];Held d=held_(m,b,Q_ONE);if(robot){d=held_by_robot(m,b,at_rest());}else{d=held(m,bones(1050,1000),1000,b,at_rest());}d.right=i==0;d.roll=deg_(spread);d.side=mm_(-1200);if(i==0){d.side=mm_(1200);}l.push(d);}
-    Marker k=new Marker{right:l[0],left:l[1],b:b,t:0,phase:WATCHING,since:0,meet:meet,seen:meet,spread:spread,tip:8,c:o,cv:o,in_:0,give:250*Q_ONE,had:0,kept:0,marked:false,dropped:false,hardest:0,met:0,met_at:o,to_r:p3(qn(30,100),qn(172,100),mm_(1200)),to_l:p3(qn(30,100),qn(172,100),mm_(-1200)),v_r:o,v_l:o,gap:Q_ONE,apart:0,empty:0,press:150*Q_ONE,early:qn(35,100),quick:qn(40,100),keep:9,pull:20,eases:70*Q_ONE,under:30,faces:faces,shut:80};return k;}
+    Marker k=new Marker{right:l[0],left:l[1],b:b,t:0,phase:WATCHING,since:0,meet:meet,seen:meet,spread:spread,tip:8,c:o,cv:o,in_:0,give:250*Q_ONE,had:0,kept:0,marked:false,dropped:false,hardest:0,met:0,met_at:o,to_r:p3(qn(30,100),qn(172,100),mm_(1200)),to_l:p3(qn(30,100),qn(172,100),mm_(-1200)),v_r:o,v_l:o,gap:Q_ONE,apart:0,empty:0,press:250*Q_ONE,early:qn(35,100),quick:qn(40,100),keep:9,pull:20,eases:70*Q_ONE,under:30,faces:faces,shut:80};return k;}
 // A wrist for a hand that lies on the ball, were it there: m is out of its back, f along its fingers, pressed in by `press`.
 export P3 laid_against(Ball b,P3 m,P3 f,P3 at,int press){P3 u=b.along();int aa=q_mul(b.round_,b.round_);int more=q_mul(b.half_long,b.half_long)-aa;int um=v_dot(u,m);int h=q_sqrt(aa+q_mul3(more,um,um));
     P3 p=v_on(v_on(at,m,q_div(aa,h)),u,q_div(q_mul(more,um),h));return v_on(v_on(p,m,mm_(120)-press),f,-mm_(820));}

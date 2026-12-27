@@ -4,7 +4,7 @@ A road bicycle that works, and people who ride it. Nothing about a ride is place
 rider balances, steers, picks gears, pedals and brakes. Everything is written in Capstan, with whole numbers only.
 
 ```
-research/keel-cycle/check.sh             builds it all and measures it: about fifteen minutes on four cores
+research/keel-cycle/check.sh             builds it all and measures it: about half an hour on four cores
 research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about an hour
 ```
 
@@ -26,8 +26,9 @@ research/keel-cycle/pictures.sh stills   pictures; `film` draws a ride, in about
 | `lib/line` | Riders close behind one another, taking turns at the front |
 | `lib/written` | A rider and a bicycle written to files, for a program that cannot hold this library: 48 poses round the pedals, and how each muscle swells in them and as they breathe in |
 
-The riders are Keel's own people: bodies, faces and hands come from `keel-athletes`, so what gets better there gets better here. Only the
-kit, the shoes, the helmet and how a body fits a bicycle are made in this folder. The helmet's straps are laid over
+The riders are Keel's own people: bodies, faces and hands come from `keel-athletes`, so what gets better there gets better here. They wear
+`keel-wardrobe`'s road shorts, jersey and shoes (`lib/road_wear`, `lib/road_shoe`), which anybody else can wear too; only the helmet and how a body fits a bicycle are
+made in this folder. The bra, briefs and skin are left out where close clothes lie over them. The helmet's straps are laid over
 each rider's own face: one before the ear, one behind it, a slider below the lobe and one under the jaw, drawn straight over hollows as webbing is. Two fingers of each hand
 rest on the brake levers, and the levers swing on their pins as far as the brakes are on, the fingers with them. `touch_checks` asks whether a lever is inside a finger in two
 ways: by counting how often a line goes through the hand's skin, and by how near the lever comes to the line of the finger's bones. The shortest riders' second finger does not quite reach.
@@ -46,6 +47,8 @@ What that found, and what was mended:
 
 - Everybody had a frame for somebody of 1,800 mm. A rider of 1,580 bent the ankles too far at every turn. Frames, cranks and bars now come in the rider's size.
 - That also cured a standing rider's hand pressing 25 mm into the hoods; it is 11 now.
+- Out of the saddle, the rocking bicycle took the bars 6 mm past what a longer trunk's arms reach, and a finger went into the brake lever. Riders now lean until the farther
+  arm is still bent 12 degrees; `able_checks` asks it of 24 bodies.
 - A leg swung out behind had its knee bending the wrong way. A knee off the pedals now goes round with its leg.
 - Drinking, nothing drew the bottle once it was out of its cage. It is in the hand now, spout to the mouth.
 - Riders who watched only the gap ran into the wheel ahead when a hill began. They now also see whether the one ahead is slowing, and the nearest they come is 201 mm.
