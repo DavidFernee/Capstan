@@ -1,0 +1,161 @@
+// Keel reef: made. Shapes that things people make are put together from: hoses, straps, boxes, skins between two lines, and anything turned on a lathe.
+//
+// Each adds to a Carved shape, in the part named. Places 1/32 mm, ways 1/2^20.
+// A hose from a to d that leaves towards b and comes in from c.
+export void made_hose(Carved f, int part, P3 a, P3 b, P3 c, P3 d, int thick) {
+    List<P3> l = new List<P3>();
+    List<int> r = new List<int>();
+    int n = 36;
+    for (int i = 0; i <= n; i += 1) {
+        int t = i * 1024 / n;
+        P3 e = partly_to(a, b, t);
+        P3 g = partly_to(b, c, t);
+        P3 h = partly_to(c, d, t);
+        l.push(partly_to(partly_to(e, g, t), partly_to(g, h, t), t));
+        int k = thick;
+        if (thick > 10 * PER_MM && i % 2 == 1) {
+            k = thick * 88 / 100;                                        // the wide tube is ringed so that it bends
+        }
+        r.push(k);
+    }
+    coral_rod(f, part, l, r, 12, 0, 0, 0, 0, 0, 0);
+}
+// A flat strap along a line: `side` is across it, near enough, and `from_` is inside what it lies on.
+export void made_strap(Carved f, int part, List<P3> l, P3 side, int half, int thick, P3 from_) {
+    int n = l.len();
+    int first = f.pos.len() / 3;
+    for (int i = 0; i < n; i += 1) {
+        P3 d = one_long(less(l[m_min(i + 1, n - 1)], l[m_max(i - 1, 0)]));
+        P3 out = one_long(across_both(d, side));
+        P3 off = less(l[i], from_);
+        if (out.x / 1024 * off.x + out.y / 1024 * off.y + out.z / 1024 * off.z < 0) {
+            out = less_(out);
+        }
+        P3 w = one_long(across_both(out, d));
+        for (int k = 0; k < 4; k += 1) {
+            int e = 1;
+            if (k == 0 || k == 3) {
+                e = -1;
+            }
+            int h = thick;
+            if (k > 1) {
+                h = 0;
+            }
+            int _c = coral_corner(f, along_by(along_by(l[i], w, e * half), out, h), one_long(p3(out.x + e * w.x / 3, out.y + e * w.y / 3, out.z + e * w.z / 3)), 0, 0, 0);
+        }
+    }
+    for (int i = 0; i < n - 1; i += 1) {
+        for (int k = 0; k < 4; k += 1) {
+            int a = first + i * 4 + k;
+            int b = first + i * 4 + (k + 1) % 4;
+            f.face_(part, a, b, a + 4, false);
+            f.face_(part, b, b + 4, a + 4, false);
+        }
+    }
+}
+// Something turned on a lathe: how far along from `o` and how thick there, tenths of a mm.
+export void made_turned(Carved f, int part, P3 o, P3 along, List<int> far, List<int> thick, int sides) {
+    P3 any = p3(0, WHOLE, 0);
+    if (m_abs(along.y) > WHOLE * 8 / 10) {
+        any = p3(0, 0, WHOLE);
+    }
+    P3 x = one_long(across_both(along, any));
+    P3 z = across_both(x, along);
+    // each ring twice, so that an edge between two faces stays sharp
+    for (int i = 0; i + 1 < far.len(); i += 1) {
+        int run = far[i + 1] - far[i];
+        int rise = thick[i + 1] - thick[i];
+        int first = f.pos.len() / 3;
+        for (int e = 0; e < 2; e += 1) {
+            P3 mid = along_by(o, along, far[i + e] * PER_MM / 10);
+            // where the slope hardly changes, the two faces share it
+            int run2 = run;
+            int rise2 = rise;
+            int k = i + e * 2 - 1;
+            if (k >= 0 && k + 1 < far.len()) {
+                int r3 = far[k + 1] - far[k];
+                int s3 = thick[k + 1] - thick[k];
+                int one = m_max(whole_root_((run * run + rise * rise) * (r3 * r3 + s3 * s3)), 1);
+                if ((run * r3 + rise * s3) * 1000 / one > 760) {
+                    int l1 = m_max(whole_root_(run * run + rise * rise), 1);
+                    int l2 = m_max(whole_root_(r3 * r3 + s3 * s3), 1);
+                    run2 = run * 1000 / l1 + r3 * 1000 / l2;
+                    rise2 = rise * 1000 / l1 + s3 * 1000 / l2;
+                }
+            }
+            for (int j = 0; j < sides; j += 1) {
+                int c = turn_cosine_(j * 65536 / sides) >> 10;
+                int d = turn_sine_(j * 65536 / sides) >> 10;
+                P3 w = p3((x.x >> 10) * c + (z.x >> 10) * d, (x.y >> 10) * c + (z.y >> 10) * d, (x.z >> 10) * c + (z.z >> 10) * d);
+                P3 n = one_long(p3((w.x >> 4) * run2 - (along.x >> 4) * rise2, (w.y >> 4) * run2 - (along.y >> 4) * rise2, (w.z >> 4) * run2 - (along.z >> 4) * rise2));
+                int _c = coral_corner(f, along_by(mid, w, thick[i + e] * PER_MM / 10), n, 0, 0, 0);
+            }
+        }
+        for (int j = 0; j < sides; j += 1) {
+            int a = first + j;
+            int b = first + (j + 1) % sides;
+            f.face_(part, a, b, a + sides, false);
+            f.face_(part, b, b + sides, a + sides, false);
+        }
+    }
+}
+export void made_box(Carved f, int part, At_ at_, int x, int y, int z) {
+    for (int s = 0; s < 6; s += 1) {
+        int e = 1 - s % 2 * 2;
+        int first = f.pos.len() / 3;
+        for (int k = 0; k < 4; k += 1) {
+            int u = (k & 1) * 2 - 1;
+            int v = (k >> 1) * 2 - 1;
+            P3 p = at_.put(e * x, u * y, v * z);
+            P3 n = at_.x;
+            if (s / 2 == 1) {
+                p = at_.put(u * x, e * y, v * z);
+                n = at_.y;
+            }
+            if (s / 2 == 2) {
+                p = at_.put(u * x, v * y, e * z);
+                n = at_.z;
+            }
+            if (e < 0) {
+                n = less_(n);
+            }
+            int _c = coral_corner(f, p, n, 0, 0, 0);
+        }
+        f.face_(part, first, first + 1, first + 2, false);
+        f.face_(part, first + 1, first + 3, first + 2, false);
+    }
+}
+// A skin between two closed lines, bellied out by `belly`.
+export void made_skin(Carved f, int part, List<P3> a, List<P3> b, P3 mid, int rows, int belly) {
+    int n = a.len();
+    List<P3> l = new List<P3>();
+    for (int r = 0; r <= rows; r += 1) {
+        for (int i = 0; i < n; i += 1) {
+            P3 p = partly_to(a[i], b[i], r * 1024 / rows);
+            P3 out = one_long(less(p, mid));
+            l.push(along_by(p, out, belly * r * (rows - r) * 4 / (rows * rows)));
+        }
+    }
+    int first = f.pos.len() / 3;
+    for (int r = 0; r <= rows; r += 1) {
+        for (int i = 0; i < n; i += 1) {
+            P3 p = l[r * n + i];
+            P3 u = one_long(less(l[r * n + (i + 1) % n], l[r * n + (i + n - 1) % n]));
+            P3 v = one_long(less(l[m_min(r + 1, rows) * n + i], l[m_max(r - 1, 0) * n + i]));
+            P3 m = one_long(across_both(u, v));
+            P3 off = less(p, mid);
+            if (m.x / 1024 * off.x + m.y / 1024 * off.y + m.z / 1024 * off.z < 0) {
+                m = less_(m);
+            }
+            int _c = coral_corner(f, p, m, 0, 0, 0);
+        }
+    }
+    for (int r = 0; r < rows; r += 1) {
+        for (int i = 0; i < n; i += 1) {
+            int k = first + r * n + i;
+            int q = first + r * n + (i + 1) % n;
+            f.face_(part, k, q, k + n, false);
+            f.face_(part, q, q + n, k + n, false);
+        }
+    }
+}

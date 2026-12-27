@@ -1,0 +1,42 @@
+// Holds the water against published figures; nothing is drawn.       water_checks
+int main() {
+    ReefTally t = new ReefTally{good: 0, bad: 0};
+    // Pure water, from Pope and Fry 1997: absorption a metre, in ten thousandths
+    WaterKind pure = new WaterKind{detritus: 0, plankton: 0, specks: 0};
+    t.near("pure water at 440 nm takes (published 64)", water_absorbs(pure, 4) * 10000 / Q_ONE, 64, 1);
+    t.near("at 550 nm (published 565)", water_absorbs(pure, 15) * 10000 / Q_ONE, 565, 1);
+    t.near("at 600 nm (published 2224)", water_absorbs(pure, 20) * 10000 / Q_ONE, 2224, 1);
+    t.near("at 700 nm (published 6240)", water_absorbs(pure, 30) * 10000 / Q_ONE, 6240, 1);
+    // The middling Pacific reef: 0.045 by detritus and dissolved colour, 0.030 by plankton and 0.0064 by the water
+    t.near("middling reef water at 440 nm takes (0.0064 + 0.045 + 0.030, and a little background)", water_absorbs(median_reef(), 4) * 10000 / Q_ONE, 838, 30);
+    Water w = water_of(outer_reef());
+    w.passes(0, 0);
+    t.near("no water leaves white light white: red", w.r, 65536, 400);
+    t.near("green", w.g, 65536, 400);
+    t.near("blue", w.b, 65536, 400);
+    // How colours go, down a dive
+    int dull = 0;
+    int out_of_order = 0;
+    int last = 1 << 30;
+    for (int d = 1; d <= 20; d += 1) {
+        w.passes(d * 1000, 0);
+        int all_ = w.r + w.g + w.b;
+        if (all_ >= last) {
+            dull += 1;
+        }
+        last = all_;
+        if (w.r > w.g || w.r > w.b) {
+            out_of_order += 1;
+        }
+    }
+    t.near("metres down at which it does not get darker", dull, 0, 0);
+    t.near("metres down at which red outlasts green or blue", out_of_order, 0, 0);
+    w.passes(10000, 0);
+    int share = w.r * 1000 / m_max(w.b, 1);
+    t.near("10 m down, red left for each thousand of blue", share, 60, 60);
+    println($"{t.good} passed, {t.bad} failed");
+    if (t.bad > 0) {
+        return 1;
+    }
+    return 0;
+}

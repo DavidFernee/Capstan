@@ -1,0 +1,226 @@
+// Keel reef: clear water. What sea water does to light, worked out wavelength by wavelength. It draws nothing.
+//
+//   Water w = water_of(outer_reef());
+//   w.passes(8000, 3000);            w.r w.g w.b: what is left, in 65536ths, of white light that came 8 m down and then 3 m across (both in mm)
+//   w.glows(8000, 5000, 0);          w.r w.g w.b: how bright 5 m of water is by itself at 8 m down, looking level, in 65536ths of a white sheet in full sun at the surface
+//
+// WHY BY WAVELENGTH. Water takes red out in the first few metres and blue hardly at all, so three colours with one figure each go wrong
+// within a few metres. Here 31 wavelengths from 400 to 700 nm are followed and only then added up as an eye would see them.
+//
+// WHAT IS PUBLISHED
+//   Pure water's absorption: Pope and Fry 1997 (https://omlc.org/spectra/water/data/pope97.txt).
+//   Reef water: medians of 172 stations on Pacific reefs, Heron and Lizard Islands among them (https://www.mdpi.com/2072-4292/11/15/1757):
+//   dissolved colour and detritus take 0.045 a metre at 440 nm and fall by 0.0135 a nanometre; plankton takes 0.030 at 440; specks send back
+//   0.008 a metre at 532 nm, falling as one over the wavelength, and that is about 0.03 of all they scatter.
+// WHAT IS OURS
+//   The outer reef is taken as half of those medians, because Heron, the one open sea site named, was the clearest of them.
+//   The shape of the plankton's absorption; how much of the scattered light still helps to make the picture; and how bright the glow is.
+// The eye's three curves are the short formulas of Wyman, Sloan and Shirley 2013.
+export const int WATER_BANDS = 31;
+export const int WATER_DEEPEST = 30;          // metres down that the tables go
+export const int WATER_FURTHEST = 48;         // metres across
+
+// How much is in the water: parts in a million, a metre.
+export struct WaterKind {
+    int detritus;                             // taken at 440 nm by dissolved colour and detritus
+    int plankton;                             // taken at 440 nm by plankton
+    int specks;                               // sent back at 532 nm by specks
+}
+export WaterKind median_reef() {
+    return new WaterKind{detritus: 45000, plankton: 30000, specks: 8000};
+}
+export WaterKind outer_reef() {
+    return new WaterKind{detritus: 22500, plankton: 15000, specks: 4000};
+}
+
+// Whole numbers written out with a space between.
+export List<int> water_figures(string s) {
+    List<int> l = new List<int>();
+    int v = 0;
+    bool any = false;
+    bool below = false;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (c >= 48 && c <= 57) {
+            v = v * 10 + c - 48;
+            any = true;
+        } else if (c == 45) {
+            below = true;
+        } else if (any) {
+            if (below) {
+                v = -v;
+            }
+            l.push(v);
+            v = 0;
+            any = false;
+            below = false;
+        }
+    }
+    if (any) {
+        if (below) {
+            v = -v;
+        }
+        l.push(v);
+    }
+    return l;
+}
+// Pure water, millionths a metre, every 10 nm from 400.
+const List<int> WATER_PURE = water_figures("6630 4730 4540 4950 6350 9220 9790 10600 12700 15000 20400 32500 40900 43400 47400 56500 61900 69500 89600 135100 222400 264400 275500 291600 310800 340000 410000 439000 465000 516000 624000");
+// Sea water's own scattering is 0.00288 a metre at 500 nm and goes as the wavelength to the power of -4.32 (Morel 1974).
+int water_own_scatter_(int nm) {
+    return q_mul(qn(288, 100000), q_pow(qn(nm, 500), -qn(432, 100)));
+}
+int water_hump_(int nm, int middle, int wide) {
+    int t = qn(nm - middle, wide);
+    return q_exp(-q_mul(t, t) / 2);
+}
+int water_curve_(int nm, int height, int middle, int below, int above) {
+    int wide = above;
+    if (nm * 10 < middle) {
+        wide = below;
+    }
+    int t = qn(nm * 10 - middle, wide);
+    return q_mul(qn(height, 1000), q_exp(-q_mul(t, t) / 2));
+}
+
+export int water_absorbs(WaterKind k, int band) {           // a metre
+    int nm = 400 + band * 10;
+    int plants = water_hump_(nm, 440, 32) * 100 / 100 + water_hump_(nm, 676, 11) * 55 / 100 + qn(8, 100);
+    return qn(WATER_PURE[band], 1000000) + q_mul(qn(k.detritus, 1000000), q_exp(-qn((nm - 440) * 135, 10000))) + q_mul(qn(k.plankton, 1000000), plants);
+}
+export int water_scatters(WaterKind k, int band) {          // a metre, by specks alone
+    return qn(k.specks, 1000000) * 100 / 3 * 532 / (400 + band * 10);
+}
+// How fast daylight fades going down, and how fast the light of a picture fades going across. The sun stands so that its light runs
+// a seventh further than straight down. Half of all scattered light is turned so little that it still reaches the eye from nearly the same place.
+export int water_fades_down(WaterKind k, int band) {
+    int back = qn(k.specks, 1000000) * 532 / (400 + band * 10) + water_own_scatter_(400 + band * 10) / 2;
+    return (water_absorbs(k, band) + back) * 115 / 100;
+}
+export int water_fades_across(WaterKind k, int band) {
+    return water_absorbs(k, band) + water_scatters(k, band) * 45 / 100 + water_own_scatter_(400 + band * 10);
+}
+
+const List<int> WATER_STEPS = water_figures("0 1 2 4 8 16 32 64");   // metres of water that the glow is worked out for
+const int WATER_WAYS = 9;                                   // from straight down to straight up
+export struct Water {
+    WaterKind kind;
+    List<int> left;
+    List<int> glow;
+    int r;
+    int g;
+    int b;
+    // Both in mm.
+    void passes(int down, int across) {
+        down = m_clamp(down, 0, WATER_DEEPEST * 1000 - 1);
+        across = m_clamp(across, 0, WATER_FURTHEST * 1000 - 1);
+        int i = down / 1000;
+        int j = across / 1000;
+        int u = down - i * 1000;
+        int v = across - j * 1000;
+        int row = (WATER_FURTHEST + 1) * 3;
+        int o = i * row + j * 3;
+        List<int> t = self.left;
+        self.r = ((t[o] * (1000 - v) + t[o + 3] * v) / 1000 * (1000 - u) + (t[o + row] * (1000 - v) + t[o + row + 3] * v) / 1000 * u) / 1000;
+        self.g = ((t[o + 1] * (1000 - v) + t[o + 4] * v) / 1000 * (1000 - u) + (t[o + row + 1] * (1000 - v) + t[o + row + 4] * v) / 1000 * u) / 1000;
+        self.b = ((t[o + 2] * (1000 - v) + t[o + 5] * v) / 1000 * (1000 - u) + (t[o + row + 2] * (1000 - v) + t[o + row + 5] * v) / 1000 * u) / 1000;
+    }
+    // up: which way one looks, from -1024 straight down to 1024 straight up.
+    void glows(int down, int across, int up) {
+        down = m_clamp(down, 0, WATER_DEEPEST * 1000 - 1);
+        across = m_clamp(across, 0, 63999);
+        up = m_clamp(up + 1024, 0, 2047);
+        int i = down / 1000;
+        int u = down - i * 1000;
+        int w = up / 256;
+        int q = up - w * 256;
+        int s = 0;
+        while (s < 6 && WATER_STEPS[s + 1] * 1000 <= across) {
+            s += 1;
+        }
+        int from_ = WATER_STEPS[s] * 1000;
+        int v = (across - from_) * 1000 / (WATER_STEPS[s + 1] * 1000 - from_);
+        self.r = self.glow_(i, u, w, q, s, v, 0);
+        self.g = self.glow_(i, u, w, q, s, v, 1);
+        self.b = self.glow_(i, u, w, q, s, v, 2);
+    }
+    int glow_(int i, int u, int w, int q, int s, int v, int c) {
+        List<int> t = self.glow;
+        int o = ((i * WATER_WAYS + w) * 8 + s) * 3 + c;
+        int down_ = WATER_WAYS * 24;
+        int a = (t[o] * (1000 - v) + t[o + 3] * v) / 1000 * (256 - q) + (t[o + 24] * (1000 - v) + t[o + 27] * v) / 1000 * q;
+        o += down_;
+        int b = (t[o] * (1000 - v) + t[o + 3] * v) / 1000 * (256 - q) + (t[o + 24] * (1000 - v) + t[o + 27] * v) / 1000 * q;
+        return (a / 256 * (1000 - u) + b / 256 * u) / 1000;
+    }
+}
+
+export Water water_of(WaterKind k) {
+    // How much each wavelength counts for red, green and blue on a screen, each made to add up to one, so that white light stays white.
+    List<int> count = new List<int>();
+    List<int> sum = new List<int>(3, 0);
+    for (int i = 0; i < WATER_BANDS; i += 1) {
+        int nm = 400 + i * 10;
+        int x = water_curve_(nm, 1056, 5998, 379, 310) + water_curve_(nm, 362, 4420, 160, 267) + water_curve_(nm, -65, 5011, 204, 262);
+        int y = water_curve_(nm, 821, 5688, 469, 405) + water_curve_(nm, 286, 5309, 163, 311);
+        int z = water_curve_(nm, 1217, 4370, 118, 360) + water_curve_(nm, 681, 4590, 260, 138);
+        List<int> c = new List<int>();
+        c.push((x * 3241 - y * 1537 - z * 499) / 1000);
+        c.push((-x * 969 + y * 1876 + z * 42) / 1000);
+        c.push((x * 56 - y * 204 + z * 1057) / 1000);
+        for (int j = 0; j < 3; j += 1) {
+            count.push(c[j]);
+            sum[j] = sum[j] + c[j];
+        }
+    }
+    for (int i = 0; i < count.len(); i += 1) {
+        count[i] = q_div(count[i], sum[i % 3]);
+    }
+    List<int> down = new List<int>();
+    List<int> over = new List<int>();
+    List<int> shine = new List<int>();
+    for (int i = 0; i < WATER_BANDS; i += 1) {
+        int kd = water_fades_down(k, i);
+        int kc = water_fades_across(k, i);
+        for (int m = 0; m <= WATER_DEEPEST; m += 1) {
+            down.push(q_exp(-kd * m));
+        }
+        for (int m = 0; m <= WATER_FURTHEST; m += 1) {
+            over.push(q_exp(-kc * m));
+        }
+        // What each metre of water throws towards the eye, for light coming from the bright part of the sky overhead (ours, see the top).
+        int each = (water_scatters(k, i) * 25 + water_own_scatter_(400 + i * 10) * 80) / 1000 * 41 / 10;
+        for (int w = 0; w < WATER_WAYS; w += 1) {
+            int fades = q_max(kc - kd * (w - 4) / 4, qn(4, 1000));
+            for (int s = 0; s < 8; s += 1) {
+                shine.push(q_mul(each, q_div(Q_ONE - q_exp(-fades * WATER_STEPS[s]), fades)));
+            }
+        }
+    }
+    Water o = new Water{kind: k, left: new List<int>(), glow: new List<int>(), r: 0, g: 0, b: 0};
+    for (int m = 0; m <= WATER_DEEPEST; m += 1) {
+        for (int n = 0; n <= WATER_FURTHEST; n += 1) {
+            for (int c = 0; c < 3; c += 1) {
+                int all_ = 0;
+                for (int i = 0; i < WATER_BANDS; i += 1) {
+                    all_ += q_mul(count[i * 3 + c], q_mul(down[i * (WATER_DEEPEST + 1) + m], over[i * (WATER_FURTHEST + 1) + n]));
+                }
+                o.left.push(m_max(all_ >> 12, 0));
+            }
+        }
+    }
+    for (int m = 0; m <= WATER_DEEPEST; m += 1) {
+        for (int w = 0; w < WATER_WAYS; w += 1) {
+            for (int s = 0; s < 8; s += 1) {
+                for (int c = 0; c < 3; c += 1) {
+                    int all_ = 0;
+                    for (int i = 0; i < WATER_BANDS; i += 1) {
+                        all_ += q_mul(count[i * 3 + c], q_mul(down[i * (WATER_DEEPEST + 1) + m], shine[(i * WATER_WAYS + w) * 8 + s]));
+                    }
+                    o.glow.push(m_max(all_ >> 12, 0));
+                }
+            }
+        }
+    }
+    return o;
+}

@@ -8,6 +8,9 @@
 // STINGER instead of a length is what is worn in tropical seas when stinging jellyfish are about: one piece of the same knit from the neck to the wrists and ankles.
 // Queensland's parks service asks everybody at Whitehaven to wear one, https://parks.qld.gov.au/parks/whitsunday-islands/visiting-safely
 // SINGLET more than a length is a man's suit that goes over the shoulders too, as rowers', weightlifters' and wrestlers' do: `a.suit=SINGLET+215`. A woman's always does. Its armholes are cut lower than a swimsuit's, clear of the fold where a reaching arm meets the chest; how much lower is by eye.
+// WETSUIT and a thickness is a diver's: knit bonded to both sides of a sheet of foamed rubber, from the neck to the wrists and ankles, `a.suit=WETSUIT+3` for 3 mm. It has a band round each upper arm and under each knee,
+// in the kit's second colour where its style is 1, and its zip is behind. The rubber stands off the body by its own thickness, and wrinkles less than a knit alone. Boots, gloves and a hood are not part of it.
+export const int WETSUIT=6000;
 export const int SUIT_CLOTH=13;export const int STINGER=5000;export const int SINGLET=2000;
 bool shouldered_(Physique b,int down){return b.woman||(down>=SINGLET&&down<STINGER);}
 int down_leg_(int down){if(down>=SINGLET&&down<STINGER){return down-SINGLET;}return down;}
@@ -61,25 +64,32 @@ export const int SUIT_ZIP=1<<21;      // what a place on a front zip has for its
 // A stinger suit is thinner and not so tight as a racing suit, and gathers where a joint bends: inside the elbow, behind the knee and round the waist. How far out, 1/32 mm.
 int gathers_(Rig r,P3 p,int n,int per){int most=0;int phase=0;if(n>=30&&n<50){P3 q=r.fore[n%10].back(p);most=60-m_min(m_abs(q.y)/per,60);if(q.z<0){most=most/3;}phase=(q.y*3+q.x)/per;}if(n>=50&&n<80){P3 q=r.shin[n%10].back(p);most=70-m_min(m_abs(q.y)/per,70);if(q.z>0){most=most/4;}phase=(q.y*3+q.x)/per;}
     if(n<30||n>=110){P3 q=r.waist.back(p);most=(60-m_min(m_abs(q.y+20*per)/per,60))/2;phase=(q.y*3+m_abs(q.x))/per;}if(most<=0){return 0;}int a=((phase+4000)%64)*WHOLE_TURN/64;int b=((phase*5/7+4000)%64)*WHOLE_TURN/64;return ((turn_sine_(a)+turn_sine_(b)*6/10)>>10)*most*48/60/1024;}
+// How thick the rubber of a wetsuit is, mm; 0 for any other suit.
+int suit_foam_(int down){if(down>=WETSUIT){return m_clamp(down-WETSUIT,1,9);}return 0;}
+// How far a place is from the edge of the bands of a wetsuit, 1/32 mm, less than nought inside one: round each arm from below the shoulder to above the elbow, and round each leg under the knee.
+int bands_by_(Rig r,P3 p,int n,int per){int best=1<<20;int i=n%10;
+    if(n>=30&&n<50){P3 u=r.upper[i].back(p);best=m_max(-u.y-r.arm*62/100,u.y+r.arm*22/100);}
+    if(n>=50&&n<80){P3 q=r.shin[i].back(p);best=m_max(-q.y-r.shank*30/100,q.y+r.shank*20/100);}return best;}
 const int SUIT_HEM=11;const int SUIT_TAPE=5;const int SUIT_THICK=20;      // mm, mm and 1/32 mm: how deep the bonded edge is, half the width of the tape over a seam, and how thick a layer of cloth looks
-export Cast? suit_on(Clay skin,Physique b,Rig r,int down,int per,int fine,int strip,int wet){Clay q=clothed_clay(b,r,false);across_seat_(q,b,r,per);At_ h=r.pelvis;int out=16000;int up=out;if(shouldered_(b,down)){up=22000;}if(down>=STINGER){out=46000;up=out;h=r.waist;}Cast s=q.mould(80*fine/1000,40,p3(h.o.x-out,h.o.y-out,h.o.z-out),p3(h.o.x+out,h.o.y+up,h.o.z+out));List<int> g=under_suit(s,b,r,down,per);
+export Cast? suit_on(Clay skin,Physique b,Rig r,int down,int per,int fine,int strip,int wet){Clay q=clothed_clay(b,r,false);across_seat_(q,b,r,per);At_ h=r.pelvis;int out=16000;int up=out;if(shouldered_(b,down)){up=22000;}if(down>=STINGER){out=46000;up=out;h=r.waist;}int foam=suit_foam_(down);Cast s=q.mould(80*fine/1000,40+foam*per,p3(h.o.x-out,h.o.y-out,h.o.z-out),p3(h.o.x+out,h.o.y+up,h.o.z+out));List<int> g=under_suit(s,b,r,down,per);
     for(int k=0;k<s.near.len();k+=1){int d=-g[k];P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);int leg=0;if(r.thigh[1].back(p).x+r.thigh[0].back(p).x<0){leg=1;}
-        int n=s.near[k];if(n>=50&&n<80){leg=n%10;}int seam=seam_by_(shouldered_(b,down),b,r,p,leg,n,per);if(down>=STINGER){if(n<50||n>=110){seam=1<<20;}if(n>=30&&n<50){P3 u=r.upper[n%10].back(p);if(n>=40){u=r.fore[n%10].back(p);}if(u.z<0){seam=m_abs(u.x);}}P3 c=r.chest.back(p);if(c.z>0&&(n<40||n>=50)&&m_abs(c.x)<9*per&&r.pelvis.back(p).y>70*per){seam=SUIT_ZIP+m_abs(c.x);}}
+        int n=s.near[k];if(n>=50&&n<80){leg=n%10;}int seam=seam_by_(shouldered_(b,down),b,r,p,leg,n,per);if(down>=STINGER){if(n<50||n>=110){seam=1<<20;}if(n>=30&&n<50){P3 u=r.upper[n%10].back(p);if(n>=40){u=r.fore[n%10].back(p);}if(u.z<0){seam=m_abs(u.x);}}P3 c=r.chest.back(p);int front=c.z;if(foam>0){front=-front;}if(front>0&&(n<40||n>=50)&&m_abs(c.x)<9*per&&r.pelvis.back(p).y>70*per){seam=SUIT_ZIP+m_abs(c.x);}
+            else if(foam>0){int band=bands_by_(r,p,n,per);if(band<0){seam=m_max(band,-m_abs(seam));}else{seam=m_min(band,m_abs(seam));}}}
         // Two layers bonded at every edge and a tape over every seam stand up by a layer of cloth; just inside the edge the elastic draws in a little.
         int lift=0;if(d>-3*per){lift=SUIT_THICK*m_clamp((SUIT_HEM+1)*per-d,0,per)/per;int in_=16-m_clamp(m_abs(d-(SUIT_HEM+7)*per)*16/(12*per),0,16);lift-=in_;}if(m_abs(seam)<(SUIT_TAPE+1)*per){lift=m_max(lift,SUIT_THICK*3/4*m_clamp((SUIT_TAPE+1)*per-m_abs(seam),0,per)/per);}
-        if(seam>=SUIT_ZIP){lift=SUIT_THICK*m_clamp((9*per-(seam-SUIT_ZIP))*3/per,0,3)/3;if(seam-SUIT_ZIP<3*per){lift+=20;}}if(down>=STINGER){lift+=gathers_(r,p,s.near[k],per);}
+        if(seam>=SUIT_ZIP){lift=SUIT_THICK*m_clamp((9*per-(seam-SUIT_ZIP))*3/per,0,3)/3;if(seam-SUIT_ZIP<3*per){lift+=20;}}if(down>=STINGER){int fold=gathers_(r,p,s.near[k],per);if(foam>0){fold=fold/2;}lift+=fold;}
         for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]+s.f.nor[k*3+c]*lift/16384;}
         s.f.grain[k*3]=r.pelvis.back(p).y+r.pelvis.back(p).z;s.f.grain[k*3+1]=seam;s.f.grain[k*3+2]=d;}
     if(down>=STINGER){along_zip_(s,r,per);}Cast on=cut_along(s,g);if(on.near.len()==0){return none;}on=largest_(on);cut_clean_(on.f);// The thinner, looser knit of a stinger suit drinks the water and holds less of a film on it.
-    int film=wet;if(down>=STINGER){film=wet*55/100;}on.f.parts[0]=stock_of(OF_CLOTH,strip,0,film);edge_turned_(on,per);return on;}
+    int film=wet;if(down>=STINGER){film=wet*55/100;}on.f.parts[0]=stock_of(OF_CLOTH,strip,0,film);edge_turned_(on,per,SUIT_THICK*3+foam*per);return on;}
 // The teeth of a zip are evenly apart along it, wherever the chest slopes: a place on it is known by how far along the front it lies, and not by how high.
 void along_zip_(Cast s,Rig r,int per){int step=4*per;List<int> z=new List<int>(300,0);List<int> many=new List<int>(300,0);List<int> way=new List<int>(300,0);
     for(int k=0;k<s.near.len();k+=1){if(s.f.grain[k*3+1]>=SUIT_ZIP){P3 q=r.pelvis.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]));int i=m_clamp(q.y/step,0,299);z[i]=z[i]+q.z;many[i]=many[i]+1;}}
     int last=0;bool any=false;for(int i=0;i<300;i+=1){int here=last;if(many[i]>0){here=z[i]/many[i];if(!any){last=here;any=true;}}if(i>0){way[i]=way[i-1]+whole_root_(step*step+(here-last)*(here-last));}last=here;}
     for(int k=0;k<s.near.len();k+=1){if(s.f.grain[k*3+1]>=SUIT_ZIP){P3 q=r.pelvis.back(p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]));int i=m_clamp(q.y/step,0,298);s.f.grain[k*3]=way[i]+(way[i+1]-way[i])*m_clamp(q.y-i*step,0,step)/step;}}}
 // The cut edge, turned under to the skin, so that the cloth has a thickness and throws a line of shade.
-void edge_turned_(Cast on,int per){Carved f=on.f;List<int> tri=f.tri;int n=tri.len();Table_ seen=pairs_(n+16);for(int t=0;t<n;t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}
-    Table_ low=pairs_(n/4+16);for(int t=0;t<n;t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];if(seen.find(m_min(i,j),m_max(i,j))!=1){continue;}List<int> v=new List<int>();for(int c=0;c<2;c+=1){int a=i;if(c==1){a=j;}int x=low.find(a,1);if(x<0){x=f.pos.len()/3;low.put(a,1,x);for(int k=0;k<3;k+=1){f.pos.push(f.pos[a*3+k]-f.nor[a*3+k]*SUIT_THICK*3/16384);f.nor.push(f.nor[a*3+k]/2);f.grain.push(f.grain[a*3+k]);}on.near.push(on.near[a]);}v.push(x);}
+void edge_turned_(Cast on,int per,int thick){Carved f=on.f;List<int> tri=f.tri;int n=tri.len();Table_ seen=pairs_(n+16);for(int t=0;t<n;t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}
+    Table_ low=pairs_(n/4+16);for(int t=0;t<n;t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];if(seen.find(m_min(i,j),m_max(i,j))!=1){continue;}List<int> v=new List<int>();for(int c=0;c<2;c+=1){int a=i;if(c==1){a=j;}int x=low.find(a,1);if(x<0){x=f.pos.len()/3;low.put(a,1,x);for(int k=0;k<3;k+=1){f.pos.push(f.pos[a*3+k]-f.nor[a*3+k]*thick/16384);f.nor.push(f.nor[a*3+k]/2);f.grain.push(f.grain[a*3+k]);}on.near.push(on.near[a]);}v.push(x);}
         f.face_(0,j,i,v[0],false);f.face_(0,j,v[0],v[1],false);}size_up(f);}
 // The skin of one bare foot, moulded finer than the body's, as far as a suit that covers `down` leaves it bare; 0 for no suit there. The toes bend at the ball as far as the pose has them.
 export Cast bare_foot(Clay q,Physique b,Rig r,int i,int per,int fine,int down){P3 g=r.foot[i].put(0,-10*per,60*per);int out=190*per;Cast m=q.mould(40*fine/1000,0,p3(g.x-out,g.y-out,g.z-out),p3(g.x+out,g.y+out,g.z+out));relieved(m,b,r);Cast c=less_suit(foot_of(m,r,i,per,false),b,r,down,per);toes_bent_(b,c.f,r.foot[i],r.toes[i]);return c;}
