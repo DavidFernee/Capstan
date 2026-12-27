@@ -30,8 +30,8 @@ export struct ClothLimb { P3 a;P3 d;int long_;List<int> thick;int stout;P3 way;P
         for(int k=0;k<3;k+=1){r=self.thick_(at_)+more;lies=cloth_tent_(off_,r);if(c>128){t=(w-lies*s/1024)*1024/c;at_=t;}}int to=0;       // how thick it is depends on where it is touched, and that on how thick it is
         if(t>=0&&t<=self.long_){if(lies==0){return false;}to=(w*s/1024-lies)*1024/c;}else{int e=0;if(t>0){e=self.long_;}r=self.thick_(e)+more;int from=w-e*c/1024;int q=whole_root_(m_max(off,0)+from*from);if(q*1024>=r*1448){return false;}to=e*s/1024-cloth_tent_(q,r);}
         int by=high-to;if(by<=0||by>CLOTH_PRESSED){return false;}by=by*side;self.x=px+((ux*by)>>20);self.y=py+((uy*by)>>20);self.z=pz+((uz*by)>>20);return true;}
-    // How much of the cloth is on each side of an arm, near it: above it counts up, below it down; 0 when none of it is near. l: points, three numbers each, `unit` to 1/32 mm; from: the first that counts.
-bool beside(List<int> l,int unit,int from){if(self.leg){return false;}int r=self.stout*2;for(int i=from*3;i<l.len();i+=3){P3 e=less(p3(l[i]/unit,l[i+1]/unit,l[i+2]/unit),self.a);int w=cloth_along_(e,self.out);int end=self.long_*self.flat/1024;if(w< -r/2||w>end+r/2){continue;}int high=cloth_along_(e,self.way);int off=e.x*e.x+e.y*e.y+e.z*e.z-high*high-w*w;if(off>r*r){continue;}
+    // Whether any of the cloth is near an arm. l: points, three numbers each, `unit` to 1/32 mm; from: the first that counts.
+    bool beside(List<int> l,int unit,int from){if(self.leg){return false;}int r=self.stout*2;for(int i=from*3;i<l.len();i+=3){P3 e=less(p3(l[i]/unit,l[i+1]/unit,l[i+2]/unit),self.a);int w=cloth_along_(e,self.out);int end=self.long_*self.flat/1024;if(w< -r/2||w>end+r/2){continue;}int high=cloth_along_(e,self.way);int off=e.x*e.x+e.y*e.y+e.z*e.z-high*high-w*w;if(off>r*r){continue;}
         int axis=self.long_*self.rise/2048;if(self.flat>300){axis=m_clamp(w,0,end)*self.rise/self.flat;}high-=axis;if(high<=r*3&&high>= -r*3){return true;}}return false;}
 }
 export const int CLOTH_PRESSED=200*32;                // an arm moves cloth no further than this up or down

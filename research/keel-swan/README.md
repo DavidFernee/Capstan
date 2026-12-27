@@ -31,6 +31,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.
+  `lib/low_arms.cap`, from the live dancer, does only the arms over the skirt, quickly enough for a score that has just been typed.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.

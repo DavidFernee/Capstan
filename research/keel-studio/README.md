@@ -13,15 +13,21 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   and slippers (`lib/slipper.cap`) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
-  turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written.
+  turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written, and a movement fills the music it is given instead of arriving and waiting.
+- **The feet** (`lib/sole.cap`) press into the floor and through it. A leg that slides out stays straight, and how far out it is says how far its foot has had to point: the heel leaves first, then the ball,
+  and the toes straighten last, until only their tips touch; it closes by the same way. The foot bends between its own bones as well as at the ankle, and the slipper with it. The weight goes over
+  the other foot first, and comes part of the way back at each closing. `plie_and_tendu` in `lib/barre.cap` is these two exercises by themselves, sixteen bars, which `rehearsal` draws.
 - **On the floor** the same dancers do the class again away from the barre (`floor_class`, shots 8 and 9): both arms go through their positions, and the hips go
   over the foot that is stood on before the other leaves the floor. The barre is no longer there to hold anybody up, so where the weight is gets worked out from the body.
 - **The teacher** (`lib/teacher.cap`, `draft.sh lesson`) walks along the barre, or in front of the class on the floor, with the feet of
-  `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film and has no voice yet: her lips move, but no word is heard.
+  `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film.
 - **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
   of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
   round those hands.
 - **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
+- **Her voice** (`lib/voice.cap`) is worked out too: air from the lungs, folds that open and shut, a throat and mouth shaped for each French
+  vowel, and a nose. It has no recording and is nobody's voice. `lib/calls.cap` says what she calls and when; `sound.sh HANDS SOUND barre` (or
+  `floor`) puts it over the piano, in the room: she is heard from a metre in front of her, the piano from beside the class, and the pianist strikes the keys more softly while she calls.
 
 ## Running it
 
@@ -29,13 +35,17 @@ After `make native`, `./draft.sh NAME` builds one of the programs through C into
 measures how one dancer moves.
 
     scene SHOT FROM STEP COUNT SAMPLES WIDE COARSE WHO       the class at some moments      scene 0 14000 40 1 8 960 1500 63
-    pose WHO MS VIEW SAMPLES WIDE COARSE STEP COUNT          one of them in the studio      pose 3 14000 0 8 400 1500 0 1
+    pose WHO MS VIEW SAMPLES WIDE COARSE STEP COUNT WHICH    one of them in the studio      pose 3 14000 0 8 400 1500 0 1 0
     cloth WHO TURN VIEW SAMPLES WIDE COARSE                  what one of them wears         cloth 0 30 3 16 900 1500
     slippers WHO TURN VIEW SAMPLES WIDE                      the slippers alone, quickly
     casting WHO FROM TO                                      the hair, eyes and skin that go with some numbers
     within WHO COARSE FROM TO FLOOR                          how far each joint goes, beside what the shared limits allow
-    motion WHO COARSE FROM TO FLOOR                          where every joint is, for motion.py
+    motion WHO COARSE FROM TO WHICH                          where every joint is, for motion.py: 0 the class at the barre, 1 on the floor, 2 plies and tendus
+    steps WHO COARSE FROM TO EVERY WHICH                     knees, ankles, arches, toes and weight, for steps.py
+    girths WHO COARSE FIRST                                  how big round and across somebody is, for girths.py
+    rehearsal WHO FROM TO SAMPLES WIDE COARSE                one of them alone, doing plies and tendus, 25 pictures a second
     lesson VIEW FROM STEP COUNT SAMPLES WIDE COARSE          the teacher; 10 more on VIEW for the class on the floor
+    say NUMBER BEAT HZ                                       one of the teacher's calls, as samples
     led FROM STEP COUNT SAMPLES WIDE COARSE                  the teacher in front of the class on the floor, without the piano
     heads WHO NUMBER                                         the face a number gives somebody, down to the neck, to choose by
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
@@ -48,19 +58,46 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 ## What is measured
 
 `./check.sh` measures one dancer; these are all five, 50 times a second through the class (27 December 2026), at the barre and on the floor.
+The teacher's voice: a small speech recogniser (PocketSphinx, English sounds), choosing among 25 ballet terms, gets all 19 calls right in the finished sound of both classes, with
+the room's echo and the piano. It got 1 of 19 when she was heard from across the room over the piano at its usual strength. The voice was tuned with this same recogniser, so it is no fresh
+test, and it says nothing of whether she sounds natural. How her loudness is shared out from 500 to 8000 Hz is within 2 dB of what was measured of six women (Hopkins, Graetzer and Seiffert, 2026).
+The room's echo dies away in about 0.5 s; school acoustics guidance (batod.org.uk, Acoustic Toolkit, Appendix B) allows a dance studio 1.2 s, so a real one may ring longer.
+
 The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm at the worst, as one lands in a turn.
+
+How they move, beside what was measured of dancers (`steps`, 27 December 2026, all five doing pliés and tendus):
+
+| What | Found | Measured of dancers |
+|---|---|---|
+| Ankle at the end of a tendu, down from square to the shin | 58°, and 24° more through the arch | 57.6° at the ankle on pointe, the ankle being some 70% of all of it (Russell and others 2011, by X-ray) |
+| Knee at the bottom of a grand plié | 125 to 130° | 135°, SD 4.6 ([PMC10893237](https://pmc.ncbi.nlm.nih.gov/articles/PMC10893237/)) |
+| Ankle in a demi-plié, heels down | 28° from standing | 24.6°, SD 9.6, at the ankle joint alone (Russell) |
+| Toes at the top of a rise | 62° | about 62 to 64° ([Aalborg](https://projekter.aau.dk/projekter/files/334639504/10203_Article.pdf)) |
+| Knees while the leg is out | straight, within 1° of how they stand | taught so |
+| The fastest a heel goes in a tendu, and toes | 0.5 and 0.65 m/s | not found |
+| A ballerina's hips, 1619 mm and 49 kg | 848 mm round | 839, SD 19, ten women of the Cuban National Ballet |
+
+What was measured of the class before the feet were made again, all five dancers, 50 times a second (what has been measured since is above, or marked):
 
 | What | Found |
 |---|---|
 | Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
-| A foot on the floor, how far it is off it or in it, all five dancers | 0.9 mm off at most, none in |
+| A foot on the floor, how far it is off it or in it | 0.2 mm (since, the first dancer) |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
-| The working arm, how near either leg | 84 mm clear at the barre, 52 mm on the floor |
+| The working arm, how near either leg, pliés and tendus | 155 mm clear (since, the first dancer) |
 | The working foot, how near the leg stood on, as it is drawn up it | touches, 1 mm in at most |
 
 ## What is wrong
 
+Worst first, as we see it:
+
+- What they wear looks like a second skin: it has no thickness at its edges that catches the eye, few seams, and does not crease where a body bends.
+- Faces are still, and some look worried or stern: brows are high and mouths turn down. Nobody looks where they are going to move, only where their head is turned.
+- Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
+- The free hand hangs a little from its wrist, and all its fingers do the same.
+- Hair drawn back for a bun looks like a cap from in front.
+- They have been held to measurements and to how the steps are taught, not yet to photographs or films of real dancers side by side.
 - One note of the left hand is missed, and its first chord is played as a single note: chords are what the hands do least well.
 - The faces and hair are as good as the shared ones are, and will follow them.
 - Skirts, wraps and pointe shoes are not made. Cloth lies on the body and does not swing.
@@ -68,7 +105,7 @@ The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
-- The teacher has no voice.
+- The teacher's voice has only been measured, not judged by ear. How loud she is beside the piano, how much of her the walls get, and how long her consonants last are assumed.
 - A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
   the chest, and evening its creases alone were each tried and looked no better.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
