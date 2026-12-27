@@ -137,6 +137,10 @@ safety domain. A joint moves only while all of these hold:
   only then, one stop controller in the safety domain may take over every joint and lower it, within
   the limits for a person being near. If it goes quiet, or a sensor reports trouble, the joints halt.
   Power goes when the stop time ends, at most ten seconds after the stop began, whatever it is doing.
+  A stop controller that was held up for some milliseconds has to take the joints over again and go on
+  (`kernel/robot/lowering.cap`). The first one did not: on a MacBook, where the virtual machine loses time now
+  and then, the arm twice hung above its rest until power went. The stop time needs room for such delays, and
+  nothing yet checks that a robot's has it.
 
 **Separate rights.** Commanding, sensing, stopping, resetting and lowering are separate endpoints of the
 gate, and it grants leases itself. The reset belongs only to a control a person touches. The network domain holds none
@@ -160,7 +164,7 @@ This applies to every edition. `kernel/helm/plan.cap` is the only way from a des
 a running one, and it works in four steps.
 
 1. **There are no words for an insecure choice.** A plan names an edition, its programs by role, which
-   service each one talks to, and how much time each gets. It has no field for rights, DEP, ASLR or a
+   service each one talks to, and how much time and memory each gets. It has no field for rights, DEP, ASLR or a
    safety rule, so none can be weakened or turned off. The only yes-or-no answer in it says whether the
    robot balances.
 2. **Who may reach what is part of the system, not of the plan.** `may_use` lists, for every service, the
@@ -345,8 +349,11 @@ code (`compiler/native_schooner.cap`).
   ports, and the processor's older ways into the kernel. A program gets a fault for each.
 - **Leaks between programs (Meltdown and its relatives).** A program's map shows only the kernel's code, the
   processor's tables and the page its own registers are kept in. The kernel's data is absent, not merely
-  closed. On each switch the kernel also clears what the processor has learned about branches, if the
-  processor offers that.
+  closed. On each switch the kernel also clears what the processor has learned about branches. A processor that
+  cannot do that is refused (AC-D4), except QEMU's own emulated one, which predicts nothing and gives its name.
+- **Time.** A program is told when the present round of the schedule began, not the time now. That is the same
+  whatever the kernel or another program does meanwhile, so it times neither. A robot's gate therefore sees time in steps of
+  one round, 1 or 2 ms, and what it counts from one moment to another can be out by that much.
 
 `tests/helm/isolation.py` runs 56 programs written in machine code that a Capstan program cannot contain.
 They are told where the kernel is, which no program can find out by itself, so that they hit something.
@@ -376,17 +383,18 @@ The aim is that none can. These are the places where that is not yet true.
 
 | Gap | Closed by |
 |---|---|
-| The kernel trusts the processor's generator to be good. A failure it reports stops the start, but bad numbers that look good cannot be noticed. | mixing in a second source |
-| Many ARM processors in today's robots have no random number instruction, among them the Cortex-A76 and A78 families. Schooner refuses to start on them, so nothing is open, but it does not run there either. The kernel must ask the board's own generator or its firmware instead. | a port to each board (RB-7) |
-| On ARM, what one program taught the branch predictor is kept from another by the processor's own promise (CSV2), which an emulated processor cannot show to be kept. A processor that does not promise it is refused. Nor can it show that the kernel throws away what the processor remembers of the maps: the emulated one forgets them by itself, and the test does not notice when that instruction is left out. | a real processor (RB-7) |
+| The kernel trusts whoever gives it random numbers: the processor's own instruction, or on an ARM processor without one the firmware (ARM's standard call, DEN0098), which in a virtual machine is the program that makes the machine. A failure it reports stops the start, but bad numbers that look good cannot be noticed. | mixing in a second source |
+| Many ARM processors in today's robots have no random number instruction, among them the Cortex-A76 and A78 families. Schooner starts on them only if the firmware answers the standard call for random numbers, and stops if an answer is an error, zero, or the same twice (`tests/helm/chance_arm.py`). Firmware without that call is refused, so nothing is open, but it does not run there either. | a port to each board (RB-7) |
+| On ARM, what one program taught the branch predictor is kept from another by the processor's own promise (CSV2), which an emulated processor cannot show to be kept, and no test here has tried on a real one. A processor that does not promise it is refused. Nor can it show that the kernel throws away what the processor remembers of the maps: the emulated one forgets them by itself, and the test does not notice when that instruction is left out. | a real processor (RB-7) |
 | Which memory page is a device's comes from the description of the board. A wrong one could give the motor driver a page of some other device. | a board description checked and signed with the image |
-| The kernel's code is in every program's map, closed to it. A processor with the Meltdown fault could leak it, and exact timing could give away where it is (programs have no clock for that, but two programs together might make one). Neither gives a program anything it may use, only the kernel's place. | a map for coming and going that has only a few instructions of the kernel; timing needs a real processor |
+| The kernel's code is in every program's map, closed to it. A processor with the Meltdown fault could leak it, and exact timing could give away where it is (a program is told the time only in steps of a round of the schedule, but one that counts between steps, or two together, can make a rough clock). Neither gives a program anything it may use, only the kernel's place. | a map for coming and going that has only a few instructions of the kernel; timing needs a real processor |
 | The kernel's parts have 25 to 27 bits of chance in their places, fewer than a program's 33. A wrong guess from inside the kernel stops the machine, so nobody guesses twice. | nothing planned |
 | QEMU loads the kernel at a fixed place in memory. After the first moments nothing maps that place, but a device that moves memory by itself would find the kernel there. | IOMMU (driver model RFC) |
-| Clearing what the processor has learned about branches is never exercised: the emulated processor does not offer it. Other shared parts, such as caches, are not cleared. | a real processor (RB-7) |
-| The code that enters and leaves programs is hand-written machine code that only its author has read. | an independent review |
+| Clearing what the processor has learned about branches is never exercised: the emulated processor does not offer it, and is let through by its name. Whatever runs the kernel could give that name falsely, but it could read everything anyway. The kernel asks the processor to empty its buffers without checking that it does. Other shared parts, such as caches, are not cleared, and no record of tested processors exists yet, as AC-D4 wants. | a real processor (RB-7) |
+| The driver model RFC makes exact time a capability. There is none, so no program can have it, even one that has a good reason. | a capability for it, if a driver needs one |
+| The code that enters and leaves programs is hand-written machine code that only its author has read. The boot and supply RFC (BS-D4) wants two parties to review all trusted code, and none of it has had that. | a second reviewer |
 | A device that moves memory by itself does not go through a program's map. | IOMMU (driver model RFC) |
-| A plan knows one device, the motors' registers. In the robot image even these are simulated: the driver moves the arm by a kernel request that needs its capability, and no real device's page has been mapped. The screen and the network have none yet, and an image that asks for one is refused. | driver model RFC; RB-7 |
+| A plan knows one device, the motors' registers. In the robot image even these are simulated: the driver moves the arm by a kernel request that needs its capability, and no real device's page has been mapped. The sensors look at that arm by a request that goes by the program's role, not by a capability that it holds; a real sensor would be a device page with a capability. The screen and the network have none yet, and an image that asks for one is refused. | driver model RFC; RB-7 |
 | Neither the kernel nor a program can use Seachest, the cryptographic library, yet. The compiler refuses one that does, so nothing weaker takes its place unnoticed. | Seachest in an image that is moved |
 | A plan is not yet signed, and is compiled in. The role a program's code really deserves is taken on trust. | signed images (kernel core and update RFCs) |
 | `may_use` could itself be written wrongly. It is short, a test repeats it independently, and the theorems of §6.1 say what it means for the motors, the reset and the registers. For the other services nothing but reading it does. | reading it; a theorem for each service that matters |
@@ -414,6 +422,7 @@ simulated robot that finds things in the ground and leaves them to people.
 | Admitted threads meet their bound | 300 random systems: every job within the bound it was admitted with (`kernel/helm/sched_tests.cap`) | a proof; the cost of a context switch inside a domain |
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof of the rules for a robot that is running |
+| A robot that would fall reaches its rest before power goes | the stop controller against the real gate, held up for 1 to 20 ms at 37 moments of a lowering, and 500 lowerings in which each program loses one round in 200 (`kernel/robot/lowering_tests.cap`) | a real robot; longer delays |
 | A stopped robot has no power, or is halted or lowered gently for at most ten seconds | proved for every gate and any requests, read from its source (`lib/hol/motion_gate.cap`, §6.1) | the reading of the source, which is tested; how often the gate is asked; the compiled code |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
 | An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | that each program is what its role says |
@@ -440,11 +449,15 @@ In order:
 | RB-8 | Proofs: admitted threads meet deadlines; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-6 are done for the source** (§6.1) | the HOL model of KC-2 for messages |
 | RB-9 | Load the kernel at a random address, with no way to turn that off. **Done in QEMU**, on both processors (§6.2) | |
 
-**Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its
-owner's agreement. KC-D3 has a resumable walk that withdraws a capability's descendants. Here a
+**Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md) as it was first approved.** David
+decided on 27 December 2026 to keep them (RB-D8). KC-D3 had a resumable walk that withdraws a capability's descendants. Here a
 capability works only while all its ancestors do (at most 16), so withdrawing them needs no walk, and
 deleting a capability also withdraws what was derived from it. And there is no separate reply object:
 the thread that takes a call owes one answer, and cannot take another call until it has given it.
+
+A third difference is that memory maps belong to the kernel alone (§6.2), where that RFC has them as objects that a
+program can hold. David decided on the same day to keep that too (RB-D9). So memory that programs share, when there is
+any, has to be written in the plan, and is checked before anything runs.
 
 Robots rely on a large body of existing Linux software, mostly around ROS 2. How much of it to
 support, and whether to run it in a sandbox (SF1), is left open.
@@ -462,12 +475,19 @@ the start plan, the motion gate and the robot's programs are the same Capstan co
 | Memory maps | the same shape, other bits (`kernel/helm/space.cap`, §6.2) |
 | Code generation | `compiler/native.cap` writes every program with a small set of operations, and `compiler/native_arm.cap` writes each of those in ARM instructions. So every check of the language is made by the same code of the compiler. A condition that the last comparison does not answer on ARM is an error when a program is built, not a wrong jump |
 | Addresses | none is in the code. Data is reached from a register, and code from where it is, so nothing ever writes in code, not even while the kernel moves |
-| Starting | the kernel starts at a kernel's level (EL1), reads how much memory there is from the board's description, and refuses a processor without random numbers, PAN (which keeps the kernel off programs' pages), CSV2 and CSV3 (which promise that one map's branches and closed memory do not leak into another's work) or map numbers of 16 bits. It refuses to start above EL1 |
+| Starting | the kernel starts at a kernel's level (EL1), reads how much memory there is from the board's description, and refuses a processor without random numbers, PAN (which keeps the kernel off programs' pages), CSV2 and CSV3 (which promise that one map's branches and closed memory do not leak into another's work). It refuses to start above EL1 |
 | DEP | besides the page tables, the processor refuses to run any page that can be written (`SCTLR_EL1.WXN`) |
 | ASLR | as on x86-64, for the same parts, and for the board's devices too. Where the kernel's data is, is kept in a register that no program can read, so it is not in the code that every map shows |
-| Entering and leaving programs | one table of entry points; each map has its own number, and what the processor remembers of the maps is thrown away before every run of a program all the same. That costs time and leaves less to go wrong |
+| Entering and leaving programs | one table of entry points; the kernel's map is number 0 and a program's is one of 1 to 32, so numbers of 8 bits are enough (an Apple M2 gives a virtual machine no more), and two programs can share one. That is safe because what the processor remembers of the maps is thrown away before every run of a program, which costs time |
 | Timer and interrupts | the processor's own timer and the interrupt controller (GIC version 2), with only the timer let through |
 | Switching off | the firmware's standard call (PSCI). There is no way to hand a number to whoever started the board, so the kernel prints it |
+
+The same kernel also starts on a real processor, in a virtual machine on an Apple M2: `tools/schooner_mac` makes the
+machine and `tests/helm/mac.py` checks what ran there. It is not in the test suite, since it needs a Mac. On 27 December
+2026 the 218 language programs gave the right results and the 58 hostile programs were kept in. The robot's image kept
+every safety rule but was 8 to 56 microseconds late, against a limit of 10, so it fails its own test there. macOS takes the
+processor away from the machine for 10 microseconds or more about 20 to 30 times a second, which is probably why. Only a
+real board can show the timing.
 
 Not done: a real board. Each needs its serial port, its interrupt controller (many have GIC version 3), its random
 number generator, often a start at EL2, and care for caches that the emulated processor does not have. The
@@ -477,7 +497,43 @@ when the work on concurrency is joined with this, until ARM's memory order is se
 Memory order is the main thing that ARM makes harder: it lets one core see another's writes in a
 different order. Helm starts on one core, and code for more waits for the language's rules on concurrency.
 
-## 10. Decisions (David, 25 and 26 December 2026)
+### 9.2 A screen
+
+The desktop (`kernel/helm/desktop.cap`, from the Harbour at dusk design) is a program like any other
+(`kernel/desktop_program.cap`). The kernel image that starts it (`kernel/desktop_image.cap`) draws nothing. It gives
+the program two things that others do not have (`Room` in `kernel/helm/program.cap`): a larger heap, and a part
+of memory that the board shows. The program writes there with `schooner_show(word, pixels)`, which stops the program
+at a word beyond its screen, and the screen is an ordinary part of its map, so the theorems of §6.1 about memory cover it
+as they cover the rest. What was pressed comes to it as numbers that are Tainted until they are checked.
+
+The kernel and the board speak through two pages that are given to no program: where the screen is, and what was
+pressed. The kernel passes an event on without looking at more than its number.
+
+A part of a program can have up to 131,072 pages (512 MiB), where 256 was the most. A large one takes several tables one after another,
+and still has 255 places or more to start at within them. All programs together share the memory from 512 MiB to its end,
+of which the kernel uses 8 GiB at most (on a PC only what lies below its first hole, 3 GiB or so). In a kernel that runs programs the kernel's own heap has
+the 192 MiB from 64 MiB on instead; until 27 December it was the other way round. The board decides how much there is, and
+the kernel asks (`machine_frames`). `tools/hol_home_check.py` refuses a layout in which any two of these areas overlap.
+
+**Every program's memory is stated.** A plan says for each program how many pages it gets beside its code and its stack
+(`memory` and `screen` of `PlanProgram`). There is no default and no word for "as much as it needs": a plan that leaves it
+out is refused, and so is one that gives a screen to any role but the screen's. `start_planned` (`kernel/helm/live.cap`)
+starts the programs of a plan with that much and no other, and looks again at what each one got. If they do not all fit
+in the machine, none starts. A program that needs more than it has is stopped, and nobody else notices. This carries out
+§4.1a of RFC-schooner-resources.md for a fixed set of programs. It is tested, not proved.
+
+`tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
+no test in the suite yet: it needs the files of the design, which are in another pull request.
+
+The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
+data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can
+own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample answers, and nothing is sent anywhere.
+
+What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
+gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
+pixels, and the runtime keeps about 44% of a program's heap for its collector.
+
+## 10. Decisions (David, 25 to 27 December 2026)
 
 | ID | Decision |
 |---|---|
@@ -488,6 +544,8 @@ different order. Helm starts on one core, and code for more waits for the langua
 | RB-D5 | No version of Schooner can be put into an insecure configuration, and proofs of that are to be worked out (§6). **Stated by David on 25 December 2026.** |
 | RB-D6 | ASLR and DEP cannot be turned off. **Stated by David on 25 December 2026.** |
 | RB-D7 | Robots come first on ARM, because most robots have it. **Stated by David on 26 December 2026.** That this means 64-bit ARM, tested on an emulated board until there is money for real ones, is our reading of it. |
+| RB-D8 | Withdrawing or deleting a permission at once stops everything passed on from it, and a service must answer one call before it takes the next. **David chose to keep both, as built, on 27 December 2026.** They take the place of KC-D3's walk and of the separate reply object. |
+| RB-D9 | Only the kernel arranges memory. No program can hold a permission to change a memory map, its own or another's. **David chose this on 27 December 2026.** It takes the place of the AddressSpace and PageTable objects of the kernel core RFC. |
 
 [menlo]: https://developer.arm.com/community/arm-community-blogs/b/internet-of-things-blog/posts/rethinking-humanoid-control-how-menlo-research-built-asimov-s-real-time-motion-stack-on-arm
 [redhat]: https://www.redhat.com/en/blog/research-lab-factory-floor-why-humanoid-robots-need-enterprise-grade-foundation

@@ -30,10 +30,13 @@ LOADED, GATES, WINDOW, DATA, STACK, HEAP = 0x400000, 0x1004000, 0x4000000, 0x100
 MEMORY = 1 << 30              # of the emulated machine
 ARM_RAM = 1 << 30             # where the ARM board's memory begins; its parts are named by their place in it
 ARM_DEVICES = 0x8000000 - ARM_RAM
-ARM_TABLES, ARM_TABLE_PAGES, ARM_HOME = ARM_RAM + 0x1000000, 30, ARM_RAM + 0x1013000
+ARM_TABLES, ARM_TABLE_PAGES, ARM_HOME = ARM_RAM + 0x1000000, 38, ARM_RAM + 0x1013000
+# A kernel that runs programs gives them the larger part, so its window and its heap change places.
+HOST_WINDOW, HOST_HEAP = HEAP, WINDOW
 STARTS = 6
 # The tables of the kernel's map, the one it starts from, and the copy that it checks, by their place in memory.
-OWN_TABLES, OWN_START, OWN_COPY, OWN_BYTES = 0x1008000, 0x1013000, 0x10000000 - 22 * PAGE, 22 * PAGE
+OWN_TABLES, OWN_START, OWN_BYTES = 0x1008000, 0x1013000, 30 * PAGE
+OWN_COPY, HOST_COPY = WINDOW + 32 * PAGE, HOST_WINDOW + 32 * PAGE
 ARM_BEFORE = ARM_RAM + 0x300000
 # What firmware might leave behind: programs may read both clocks and the counters, use floating point and touch
 # thread registers' numbers, a timer is running, and breakpoints are on. The kernel must put all of it right.
@@ -53,7 +56,7 @@ def after_firmware(tmp, kernel):
     return ["-device", "loader,file=%s,addr=%#x,force-raw=on" % (before, ARM_BEFORE), "-device", "loader,addr=%#x,cpu-num=0" % ARM_BEFORE]
 
 
-def mapped(board, kernel, said, seed=None):
+def mapped(board, kernel, said, seed=None, copied=OWN_COPY):
     """Start `kernel`, wait until it has said `said`, and return its map, {address: (memory, size, flags)}, and
     the processor's control registers, with COPY for whether the kernel's copy of its tables is what the processor uses. With a seed the processor's random numbers are the same each time, and so are the kernel's places."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -62,7 +65,7 @@ def mapped(board, kernel, said, seed=None):
         command = board.command + ["-serial", "file:" + serial, "-monitor", "stdio", "-kernel", kernel]
         ram = ARM_RAM if board.arm else 0
         own, copy = os.path.join(tmp, "own"), os.path.join(tmp, "copy")
-        save = b"".join(b"pmemsave %#x %#x \"%s\"\n" % (ram + at, OWN_BYTES, name.encode()) for at, name in ((OWN_TABLES, own), (OWN_COPY, copy)))
+        save = b"".join(b"pmemsave %#x %#x \"%s\"\n" % (ram + at, OWN_BYTES, name.encode()) for at, name in ((OWN_TABLES, own), (copied, copy)))
         ask = save + b"info registers\ninfo tlb\nquit\n"
         if board.arm:
             command += after_firmware(tmp, kernel) + ["-no-shutdown", "-chardev", "socket,path=%s,server=on,wait=off,id=debugger" % debugger, "-gdb", "chardev:debugger"]
@@ -168,7 +171,7 @@ def system_registers(path):
 
 
 # How the kernel has to have set an ARM processor, by QEMU's names: see arm_settings in compiler/native_schooner_arm.cap.
-ARM_SETTINGS = {"TTBR0_EL1": ARM_HOME, "SCTLR": 0x3058181D, "TCR_EL1": 0x1200803510, "MAIR_EL1": 0xFF00, "CPACR": 0, "CNTKCTL": 0, "MDSCR_EL1": 0}
+ARM_SETTINGS = {"TTBR0_EL1": ARM_HOME, "SCTLR": 0x3058181D, "TCR_EL1": 0x200803510, "MAIR_EL1": 0xFF00, "CPACR": 0, "CNTKCTL": 0, "MDSCR_EL1": 0}
 
 
 def places(pages):

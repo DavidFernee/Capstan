@@ -35,6 +35,10 @@ const int NK_ARM_SP = 38;
 const int NK_ARM_THREAD = 39;
 export const int NK_ARM_REGISTERS = 40;
 
+// ARM's standard calls to the firmware for random numbers.
+const int NK_TRNG_VERSION = 2214592592;     // 0x84000050
+const int NK_TRNG_RND64 = 3288334419;       // 0xc4000053
+
 const int NK_ARM_CLASS = 64;                // vectors from here on: the processor's class of an exception
 
 // Where memory begins: the kernel's places in memory are counted from there.
@@ -76,12 +80,14 @@ export void arm_kernel_entry(NGen g) {
     jcc_l(g, CC_NE, other_level);
     arm_vectors_here(g);
     arm_wants(g, too_old, no_chance);
+    arm_no_cached(g);
     arm_first_map(g);                        // before the next: it clears the page that keeps the answer
     arm_find_memory(g, no_memory);
+    arm_no_cached(g);
     arm_settings(g);
     jmp_l(g, over);
     refuse(g, other_level, "Helm: the board did not start at the kernel's level (EL1); halted\n", 2);
-    refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2, CSV3 or 16-bit ASIDs; halted\n", 2);
+    refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2 or CSV3; halted\n", 2);
     refuse(g, no_chance, "Helm: this CPU gives no random numbers; halted\n", 2);
     refuse(g, no_memory, "Helm: the board's description has no usable memory for the kernel; halted\n", 4);
     bind(g, over);
@@ -104,16 +110,21 @@ void arm_serial_on(NGen g) {
 
 // Refuse a processor without what the kernel relies on, so that no machine runs with less.
 void arm_wants(NGen g, int too_old, int no_chance) {
-    arm_code(g, "d5380600");                 // mrs x0, ID_AA64ISAR0_EL1
-    arm_at_least(g, 60, 1, no_chance);       // RNDR: random numbers
+    int has_chance = new_label(g);
+    arm_chance_kind(g);                      // RNDR: random numbers
+    jcc_l(g, CC_NE, has_chance);
+    a_number(g, 0, NK_TRNG_VERSION);         // or the firmware's
+    arm_code(g, "d4000002");                 // hvc #0
+    arm_code(g, "93407c00");                 // sxtw x0, w0
+    alu_ri(g, 7, RAX, 65536);                // version 1.0 at the least; what is refused is below 0
+    jcc_l(g, CC_L, no_chance);
+    bind(g, has_chance);
     arm_code(g, "d5380720");                 // mrs x0, ID_AA64MMFR1_EL1
     arm_at_least(g, 20, 1, too_old);         // PAN: the kernel cannot touch programs' pages through their addresses
     arm_code(g, "d5380400");                 // mrs x0, ID_AA64PFR0_EL1
     arm_at_least(g, 60, 1, too_old);         // CSV3: what may not be read is not used even in passing
     arm_code(g, "d5380400");                 // mrs x0, ID_AA64PFR0_EL1
     arm_at_least(g, 56, 1, too_old);         // CSV2: one map's branches do not steer another's
-    arm_code(g, "d5380700");                 // mrs x0, ID_AA64MMFR0_EL1
-    arm_at_least(g, 4, 2, too_old);          // a number for every map
 }
 
 // Go to `lacking` unless the four bits of rax from `bit` on are at least `least`.
@@ -138,7 +149,7 @@ void arm_big(NGen g, int reg, int base, int disp) {
 
 // Read how much memory there is from the board's description (a flattened device tree): the `reg` of the
 // node memory@4... directly below the root, which must begin where memory does. Memory is then used to its end or to
-// 1 GiB, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
+// most_memory, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
 void arm_find_memory(NGen g, int bad) {
     int next = new_label(g);
     int node = new_label(g);
@@ -247,7 +258,7 @@ void arm_find_memory(NGen g, int bad) {
     arm_big(g, RCX, RSI, 12);
     shift_ri(g, 4, RAX, 32);
     op_rr(g, 9, RAX, RCX);
-    mov_ri(g, RCX, NK_MAPPED);
+    mov_ri(g, RCX, most_memory(g));
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_BE, within);
     mov_rr(g, RAX, RCX);
@@ -268,12 +279,28 @@ void arm_find_memory(NGen g, int bad) {
     bind(g, found);
 }
 
+// Until the maps are on, what the kernel writes goes past the caches of a real processor, straight to memory. So
+// nothing may be left in a cache for the places it writes: not before, or that would later be written over them,
+// and not after, or the kernel would then read what was there earlier. These are the first maps and NK_STATE.
+void arm_no_cached(NGen g) {
+    int next = new_label(g);
+    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RCX, NK_PAGES_USED * 4096 / 16);          // the shortest line that a cache may have is 16 bytes
+    arm_code(g, "d5033f9f");                            // dsb sy
+    bind(g, next);
+    arm_code(g, "d50b7e27");       // dc civac, x7
+    alu_ri(g, 0, RDI, 16);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, next);
+    arm_code(g, "d5033f9f");       // dsb sy
+}
+
 // The first map shows devices and memory as they are: the kernel's code to run, and the rest of memory to
 // read and write. The kernel uses it only until it has moved.
 void arm_first_map(NGen g) {
     mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
     mov_ri(g, RAX, 0);
-    mov_ri(g, RCX, 30 * 512);
+    mov_ri(g, RCX, NK_PAGES_USED * 512);
     rep_stosq(g);   // heap-copy: nonheap (tables)
     mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
     mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 4096 + 3);
@@ -298,9 +325,9 @@ void arm_first_map(NGen g) {
 void arm_settings(NGen g) {
     mov_ri(g, RAX, 65280);                   // memory of kind 0 is a device's, of kind 1 ordinary
     arm_code(g, "d518a200");                 // msr mair_el1, x0
-    // Addresses of 48 bits, pages of 4 KiB, 40 bits of memory, map numbers of 16 bits; the upper half of
+    // Addresses of 48 bits, pages of 4 KiB, 40 bits of memory, map numbers of 8 bits; the upper half of
     // addresses leads nowhere, and what an upper table forbids stays forbidden below it.
-    mov_ri(g, RAX, 77317813520);             // 0x1200803510
+    mov_ri(g, RAX, 8598336784);              // 0x200803510
     arm_code(g, "d5182040");                 // msr tcr_el1, x0
     mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES);
     arm_code(g, "d5182000");       // msr ttbr0_el1, x0
@@ -415,6 +442,7 @@ export void arm_come_back(NGen g) {
     int known = new_label(g);
     int does = new_label(g);
     int asks = new_label(g);
+    int stopped = new_label(g);
     alu_ri(g, 7, RAX, 1);
     jcc_l(g, CC_E, timer);
     alu_ri(g, 7, RAX, 0);
@@ -440,7 +468,10 @@ export void arm_come_back(NGen g) {
     arm_code(g, "b9400c40");       // ldr w0, [x2, #12]
     arm_code(g, "b9001040");       // str w0, [x2, #16]
     mov_ri(g, RAX, NK_TIMER);
+    jmp_l(g, stopped);
     bind(g, known);
+    arm_stop_timer(g);
+    bind(g, stopped);
     arm_code(g, "910003e2");                 // mov x2, sp
     store(g, RDX, 8 * NK_REG_VECTOR, RAX);   // heap-store: scalar
 }
@@ -473,8 +504,16 @@ export void arm_set_timer(NGen g) {
 
 // Go to the program whose map starts at r9 in memory and whose registers lie in the page that sp leads to.
 export void arm_go(NGen g) {
-    // The map's number is the low part of its page's.
-    arm_code(g, "aa099129");       // orr x9, x9, x9, lsl #36
+    // The map's number, 1 to 32: which of the 32 pages for registers (kernel/helm/start.cap) this program's are in. So
+    // no two programs of one start share it, and none has the kernel's, which is 0. Every ARM processor has numbers
+    // that high; some, such as an Apple M2 in a virtual machine, have none above 255.
+    kernel_words(g, RCX);
+    load(g, RCX, RCX, NKW_SAVED_AT);
+    shift_ri(g, 5, RCX, 12);
+    alu_ri(g, 4, RCX, 31);
+    alu_ri(g, 0, RCX, 1);
+    shift_ri(g, 4, RCX, 48);
+    op_rr(g, 9, R9, RCX);
     arm_code(g, "d5182009");       // msr ttbr0_el1, x9
     arm_forget_maps(g);
     arm_kept(g, 1, NK_REG_RIP, true);
@@ -554,11 +593,55 @@ export void arm_emit_off(NGen g) {
     arm_code(g, "17ffffff");       // b .-4
 }
 
+// Compare with 0 what the processor says of its own random number instruction. Changes rax.
+void arm_chance_kind(NGen g) {
+    arm_code(g, "d5380600");                 // mrs x0, ID_AA64ISAR0_EL1
+    shift_ri(g, 5, RAX, 60);
+    alu_ri(g, 7, RAX, 0);
+}
+
 // rax = a random number, or go to `none_yet`. Changes nothing else.
+//
+// It comes from the processor's own instruction or, on a processor without one (an Apple M2, a Cortex-A76), from
+// the firmware or hypervisor below the kernel, by ARM's standard call for it (DEN0098). Which of the two is asked
+// of the processor every time, so nothing that could be changed says it. An error, no answer, and an answer whose two
+// halves are the same are no number: then `none_yet`, and the kernel stops when that goes on.
 export void arm_chance(NGen g, int none_yet) {
+    int firmware = new_label(g);
+    int nothing = new_label(g);
+    int given = new_label(g);
+    int done = new_label(g);
+    arm_chance_kind(g);
+    jcc_l(g, CC_E, firmware);
     arm_code(g, "d53b2400");       // mrs x0, rndr
     arm_compared(g);
     jcc_l(g, CC_E, none_yet);
+    jmp_l(g, done);
+
+    bind(g, firmware);
+    push_r(g, RCX);
+    push_r(g, RDX);
+    push_r(g, RBX);
+    a_number(g, 0, NK_TRNG_RND64);
+    a_number(g, 1, 128);                     // this many bits: x3 has the lower 64, x2 the others
+    a_number(g, 2, 0);
+    a_number(g, 3, 0);
+    arm_code(g, "d4000002");                 // hvc #0
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, nothing);
+    op_rr(g, 57, RDX, RBX);
+    jcc_l(g, CC_E, nothing);
+    mov_rr(g, RAX, RBX);
+    jmp_l(g, given);
+    bind(g, nothing);
+    mov_ri(g, RAX, 0);
+    bind(g, given);
+    pop_r(g, RBX);
+    pop_r(g, RDX);
+    pop_r(g, RCX);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, none_yet);
+    bind(g, done);
 }
 
 // rax = the clock.
@@ -573,6 +656,34 @@ export void arm_clock_rate(NGen g) {
     mov_ri(g, RCX, 100);
     mov_ri(g, RDX, 0);
     unary(g, 6, RCX);
+}
+
+// The timer is not wanted any more, and may have run out already. A real board's line for it drops by itself. A
+// virtual machine's stays up until the kernel next touches a device, and would stop the next program at once, or let
+// the kernel spin where it should rest. So then, and only then, the kernel reads the controller's list of what waits,
+// which changes nothing. Changes rcx and rdx.
+void arm_stop_timer(NGen g) {
+    int early = new_label(g);
+    mov_ri(g, RCX, 3);                       // still counting, but silent: now it can be asked
+    arm_code(g, "d51be321");                 // msr cntv_ctl_el0, x1
+    arm_code(g, "d5033fdf");                 // isb
+    arm_code(g, "d53be321");                 // mrs x1, cntv_ctl_el0
+    arm_code(g, "d51be33f");                 // msr cntv_ctl_el0, xzr
+    alu_ri(g, 4, RCX, 4);
+    jcc_l(g, CC_E, early);
+    devices(g, RDX);
+    alu_ri(g, 0, RDX, NK_ARM_CONTROLLER);
+    arm_code(g, "b9401841");       // ldr w1, [x2, #24]
+    bind(g, early);
+}
+
+// Set the timer for rax microseconds and wait for it, or for whatever else wakes the processor. The kernel hears no
+// interrupts, so the timer only ends the wait.
+export void arm_rest(NGen g) {
+    arm_set_timer(g);
+    arm_code(g, "d503207f");       // wfi
+    arm_stop_timer(g);
+    mov_ri(g, RAX, 0);
 }
 
 // What was just written at [rax] may be a program's code: let the processor find it when it fetches that.

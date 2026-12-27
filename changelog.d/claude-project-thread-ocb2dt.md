@@ -39,5 +39,26 @@
 - Schooner for Robots: Mine Clearance, a module for a simulated robot that finds things in the ground, touches them
   with no more than 3.5 N, backs away and leaves them to people (`kernel/robot/mine_clearance.cap`,
   `docs/schooner/RFC-mine-clearance.md`). Its rules have no settings. Simulation only.
+- HOL: `lib/hol/mine_clearance.cap` proves that Mine Clearance keeps the ground round a find closed: once the robot has
+  backed away, it accepts no order that would bring it back until a person says that the find is dealt with. The proof
+  is about the module as `tools/hol_clearance_ops.py` reads it from its source; a test checks that reading.
+- Schooner refuses an x86-64 processor that cannot clear its branch predictor between programs, and tells programs the
+  time only in steps of one round of the schedule, so that they cannot time the kernel or each other.
+- Schooner kernel core RFC, amended by David's decision: withdrawing or deleting a capability at once stops everything
+  derived from it, and a service answers one call before it takes the next.
 - Schooner: the kernel takes no memory of its own while programs run, so it never stops to tidy it. It used to stop for
   28 ms after some seconds. A program for Schooner now tidies its memory often and briefly.
+- Schooner for robots: a stop controller that was held up for a few milliseconds now goes on lowering the robot. Before, the
+  arm could hang above its rest until its power went (`kernel/robot/lowering.cap`).
+- Schooner: a design draft for the first storage (`docs/schooner/RFC-schooner-storage.md`): one encrypted area for a
+  program that saves, which survives a restart and a power cut.
+- Schooner: storage areas for one saved thing for each program, on a simulated flash chip (`kernel/storage/areas.cap`). A save
+  survives a power cut at any step, or did not happen.
+- HOL: `lib/hol/storage.cap` proves that no two areas of Schooner's storage ever meet, whatever a program asks for. The proof is
+  about where `tools/hol_storage_check.py` reads from the source that an area lies.
+- Schooner: a program can use Seachest. Its test of the program that it is in now works wherever the kernel puts that; a changed
+  program still stops. The kernel cannot use Seachest.
+- HOL: `lib/hol/power_cut.cap` proves that a power cut never spoils a save in Schooner's storage, whatever step it comes at.
+- Schooner: storage that survives a restart. A plan says which programs may save, and how much; only the storage program has the flash
+  chip (`kernel/storage_program.cap`, `kernel/storage_flash.cap`), and nothing is kept unsealed. Tested on both of QEMU's boards with the
+  power cut in the middle of saves (`tests/helm/storage.py`).

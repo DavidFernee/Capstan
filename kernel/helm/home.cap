@@ -12,7 +12,8 @@
 import "machine.cap";
 import "space.cap";
 
-export const int HOME_TABLES = 22;
+export const int HOME_TABLES = 30;
+export const int HOME_COPY = 32;            // where their copy is, from the first of the pages for programs
 
 // Pages, counted from where memory begins. compiler/native_schooner.cap decides them.
 const int HOME_CODE = 1024;                 // the kernel's code
@@ -23,13 +24,14 @@ const int HOME_SEGMENTS = 4102;             // more of the processor's tables: t
 const int HOME_LAST_STACK = 4103;           // the stack for faults that must not fail
 const int HOME_FIRST = 4104;                // the tables of this map
 const int HOME_DATA = 16384;                // the pages for programs, then the kernel's data, stack and heap
-const int HOME_DATA_END = 262144;
+const int HOME_DATA_END = 2097152;          // 8 GiB, the most that the kernel uses
 
 const int HOME_BLOCK = 512;                 // pages in a large page
 
 // Which table is which, in the order in which they lie in memory.
 const int HOME_SHUT = 0;                    // what every program's map shows of the kernel
 const int HOME_START = 11;                  // where the map starts
+const int HOME_PROGRAMS = 20;               // what leads to the pages for programs, by all the tables after it
 
 // How many tables an address still leads through.
 const int HOME_LAST = 1;
@@ -58,6 +60,7 @@ int home_level(int table) {
     if (table == 1 || table == 3) { return HOME_BEFORE_LAST; }
     if (table < HOME_START) { return HOME_LAST; }
     if (table == HOME_START) { return SPACE_LEVELS; }
+    if (HOME_PROGRAMS < table) { return HOME_BEFORE_LAST; }
     if (table % 2 == 0) { return 3; }        // two for each part that only the kernel's own map shows
     return HOME_BEFORE_LAST;
 }
@@ -155,7 +158,7 @@ export bool home_safe(Home home) {
 // The copy that the kernel's start left.
 export Home home_map(Processor processor) {
     Home home = new Home{processor: processor, memory: memory_first(), words: new List<int>()};
-    int from = first_frame() + MACHINE_FRAMES - HOME_TABLES;
+    int from = first_frame() + HOME_COPY;
     for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < SPACE_ENTRIES; e += 1) { home.words.push(machine_read(from + t, e)); } }
     return home;
 }

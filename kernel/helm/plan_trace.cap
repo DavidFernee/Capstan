@@ -16,6 +16,7 @@ import "plan.cap";
 const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
+const int ROLES = 11;
 const int TRIES = 200;
 
 struct Random { int state; }
@@ -40,11 +41,12 @@ Role role_at(int n) {
     if (n == 6) { return Role.Planner; }
     if (n == 7) { return Role.Agent; }
     if (n == 8) { return Role.Network; }
-    return Role.Screen;
+    if (n == 9) { return Role.Screen; }
+    return Role.Storage;
 }
 
 int role_number(Role role) {
-    for (int n = 0; n < 10; n += 1) { if (role_at(n) == role) { return n; } }
+    for (int n = 0; n < ROLES; n += 1) { if (role_at(n) == role) { return n; } }
     return -1;
 }
 
@@ -172,7 +174,7 @@ int other(Random r, Started s, Plan p, int field, int at) {
     if (field == KIND) { return 0; }
     if (field == 14 || field == 15) { return below(r, 6) - 1; }
     if (field == 16) { return was + 1; }
-    if (field == ROLE) { return below(r, 10); }
+    if (field == ROLE) { return below(r, ROLES); }
     if (field == ROLE + 4) { return below(r, 3); }
     if (was > 0 && below(r, 2) == 0) { return was - 1; }
     return was + 1;
@@ -187,7 +189,7 @@ int somewhere(Random r, Started s, Plan p, int field) {
     }
     if (below(r, 5) == 0) { return below(r, 50); }
     int cnode = s.kernel.pages[s.threads[below(r, s.threads.len())]].cnode;
-    return cnode * OBJ_SLOTS + below(r, 12);
+    return cnode * OBJ_SLOTS + below(r, PLAN_REGISTERS + 2);
 }
 
 string cell(int field, int at, int value) { return " " + int_to_str(field) + " " + int_to_str(at) + " " + int_to_str(value); }
@@ -233,22 +235,24 @@ void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: prog
 
 Plan empty_plan(Edition e, List<Role> roles) {
     Plan p = new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(),
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
     };
-    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000}); }
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0}); }
     return p;
 }
 
 int main() {
     Random r = new Random{state: 1225};
     List<Role> all = new List<Role>();
-    for (int i = 0; i < 10; i += 1) { all.push(role_at(i)); }
+    for (int i = 0; i < ROLES; i += 1) { all.push(role_at(i)); }
     all.push(Role.Agent);
     Plan robot = empty_plan(Edition.Robot, all);
     for (int i = 0; i < all.len(); i += 1) {
         for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d))) { link(robot, i, door_at(d)); } }
+        if (may_use(all[i], Door.Store)) { robot.areas.push(new PlanArea{program: i, owner: i + 1, blocks: 8}); }
     }
+    robot.chip = 64;
     one_system(r, robot);
     robot.balances = true;
     one_system(r, robot);

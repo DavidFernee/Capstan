@@ -33,33 +33,45 @@ export enum Role {
     Planner,
     Agent,              // AI programs
     Network,
-    Screen
+    Screen,
+    Storage             // the one program that holds the flash chip
 }
 
 // A door is a service's endpoint. One role serves it; the plan says which programs use it.
-export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower }
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store }
 
-export const int PLAN_DOORS = 10;
+export const int PLAN_DOORS = 11;
 export const int PLAN_MAX_PROGRAMS = 16;
-export const int PLAN_REGISTERS = 10;       // the slot in which the motor driver finds the registers
+export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
+export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
+export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
 const int ROOT = 2;                         // the root thread's page, after its table
 const int ROOT_SELF = 1;
 const int MEMORY = 2;
 const int FIRST_DOOR = 3;                   // the root's slots: doors, registers, then programs
-const int REGISTERS = 13;
-const int FIRST_PROGRAM = 14;
+const int REGISTERS = 23;
+const int FIRST_PROGRAM = 24;
 
-export struct PlanProgram { Role role; int budget; int period; }
+// A program, and what it gets: time, in microseconds of each period, and memory beside its code and its stack, in pages
+// of 4 KiB. Both must be said: there is no default, and no word for as much as it wants. Only the screen has pages
+// that the display shows.
+export struct PlanProgram { Role role; int budget; int period; int memory; int screen; }
 
 export struct PlanLink { int program; Door door; }
+
+// A program that saves, and how much. `owner` is a number that stays the same from start to start, whatever place the
+// program has in the plan: what was saved is found by it.
+export struct PlanArea { int program; int owner; int blocks; }
 
 export struct Plan {
     Edition edition;
     bool balances;              // whether it would fall without power
     List<PlanProgram> programs;
     List<PlanLink> links;
+    List<PlanArea> areas;       // one for each program that is linked to the storage
+    int chip;                   // pages of the flash chip that the storage holds, or 0
     int safety_time;            // the slots of the frame, in microseconds; see `domain_of`
     int control_time;
     int planning_time;
@@ -86,7 +98,8 @@ export Door door_at(int n) {
     if (n == 6) { return Door.Ask; }
     if (n == 7) { return Door.Internet; }
     if (n == 8) { return Door.Display; }
-    return Door.Lower;
+    if (n == 9) { return Door.Lower; }
+    return Door.Store;
 }
 
 export int door_number(Door d) {
@@ -101,6 +114,7 @@ export int door_number(Door d) {
         case Internet { return 7; }
         case Display { return 8; }
         case Lower { return 9; }
+        case Store { return 10; }
     }
 }
 
@@ -116,6 +130,7 @@ export Role server_of(Door d) {
         case Internet { return Role.Network; }
         case Display { return Role.Screen; }
         case Lower { return Role.MotionGate; }
+        case Store { return Role.Storage; }
     }
 }
 
@@ -132,6 +147,7 @@ export bool may_use(Role role, Door d) {
         case Internet { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
         case Display { return role == Role.Planner || role == Role.Agent; }
         case Lower { return role == Role.StopController; }
+        case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
     }
 }
 
@@ -152,6 +168,7 @@ export int domain_of(Role role) {
         case Planner { return 2; }
         case Agent { return 2; }
         case Screen { return 2; }
+        case Storage { return 2; }
         case Network { return 3; }
     }
 }
@@ -180,6 +197,32 @@ bool linked(Plan p, Role role, Door d) {
     return false;
 }
 
+int area_of(Plan p, int program) {
+    for (int i = 0; i < p.areas.len(); i += 1) { if (p.areas[i].program == program) { return i; } }
+    return -1;
+}
+
+// The reason a plan's storage is refused, or "". The links were checked before.
+string storage_fault(Plan p) {
+    if (p.chip < 0 || p.chip > PLAN_MOST_MEMORY) { return "a flash chip has no such size"; }
+    if ((p.chip > 0) != (count_of(p, Role.Storage) == 1)) { return "a flash chip needs the storage program, and that needs a chip"; }
+    for (int i = 0; i < p.areas.len(); i += 1) {
+        PlanArea a = p.areas[i];
+        if (a.program < 0 || a.program >= p.programs.len()) { return "an area names no program"; }
+        if (area_of(p, a.program) != i) { return "a program is given two areas"; }
+        if (a.owner < 1) { return "an area has no owner"; }
+        if (a.blocks < 1 || a.blocks > PLAN_MOST_BLOCKS) { return "an area has no such size"; }
+        for (int j = 0; j < i; j += 1) { if (p.areas[j].owner == a.owner) { return "two areas have one owner"; } }
+        bool uses = false;
+        for (int j = 0; j < p.links.len(); j += 1) { if (p.links[j].program == a.program && p.links[j].door == Door.Store) { uses = true; } }
+        if (!uses) { return "an area is given to a program that is not linked to the storage"; }
+    }
+    for (int j = 0; j < p.links.len(); j += 1) {
+        if (p.links[j].door == Door.Store && area_of(p, p.links[j].program) < 0) { return "a program that saves has no area"; }
+    }
+    return "";
+}
+
 // The reason a plan is refused, or "".
 export string plan_fault(Plan p) {
     if (p.programs.len() < 1 || p.programs.len() > PLAN_MAX_PROGRAMS) { return "wrong number of programs"; }
@@ -187,6 +230,10 @@ export string plan_fault(Plan p) {
     for (int i = 0; i < p.programs.len(); i += 1) {
         Role role = p.programs[i].role;
         if (robots_only(role) && !robot) { return "only a robot has this role"; }
+        if (p.programs[i].memory < 1) { return "a program's memory is not said"; }
+        if (p.programs[i].memory > PLAN_MOST_MEMORY) { return "a program is given more memory than any may have"; }
+        if (p.programs[i].screen < 0 || p.programs[i].screen > PLAN_MOST_MEMORY) { return "a screen has no such size"; }
+        if (p.programs[i].screen > 0 && role != Role.Screen) { return "only the screen has pages that the display shows"; }
         // Two programs behind one door could each believe they are the one that decides.
         if (role != Role.Agent && count_of(p, role) > 1) { return "a role is filled twice"; }
     }
@@ -207,7 +254,7 @@ export string plan_fault(Plan p) {
         if (!linked(p, Role.ResetControl, Door.Stop)) { return "a person must be able to stop the robot"; }
         if (p.balances && !linked(p, Role.StopController, Door.Lower)) { return "a robot that balances needs a stop controller to lower it"; }
     }
-    return "";
+    return storage_fault(p);
 }
 
 // The schedule, or none if any program could miss its deadline.

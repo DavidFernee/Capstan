@@ -95,7 +95,7 @@ class Checks:
         made = name.replace("/", "_")
         here, wrong = self.build(source, made + ".here")
         there, wrong_there = self.build(source, made + ".there", "--kernel", "--arm64")
-        if wrong and wrong_there or "programs cannot use Seachest yet" in wrong_there:
+        if wrong and wrong_there or "kernel cannot use Seachest" in wrong_there:
             return ""
         if wrong or wrong_there:
             return "building %s: %s" % (name, wrong or wrong_there)
@@ -112,6 +112,11 @@ class Checks:
         return ""
 
 
+def compared_programs(root):
+    return [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d)))
+            if f.endswith(".cap") and not LEFT_OUT.fullmatch(f)]
+
+
 def main():
     root, capstanc = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     qemu = sys.argv[3] if len(sys.argv) > 3 else os.environ.get("QEMU_ARM") or "qemu-system-aarch64"
@@ -119,12 +124,12 @@ def main():
     if missing:
         print(", ".join(missing) + " not installed")
         return 3
-    programs = [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d)))
-                if f.endswith(".cap") and not LEFT_OUT.fullmatch(f)]
+    programs = compared_programs(root)
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         c = Checks(root, capstanc, qemu, tmp)
         work = [pool.submit(c.script, "arm_words.py", root), pool.submit(c.script, "robot.py", root, capstanc, "arm", qemu),
-                pool.submit(c.script, "isolation.py", root, capstanc, "arm", qemu), pool.submit(c.places), pool.submit(c.level)]
+                pool.submit(c.script, "isolation.py", root, capstanc, "arm", qemu), pool.submit(c.places), pool.submit(c.level),
+                pool.submit(c.script, "chance_arm.py", root, capstanc, qemu)]
         work += [pool.submit(c.case, i) for i in range(len(CASES))]
         work += [pool.submit(c.same, p) for p in programs]
         problems = [p for p in (w.result() for w in work) if p]
@@ -138,4 +143,5 @@ def main():
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

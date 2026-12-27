@@ -123,7 +123,7 @@ export const int NK_STACK_BYTES = 8388608;
 export const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out, up to the
 // end of usable RAM from the memory map (H0-C2)
 export const int NK_REGION_MIN = 67108864;        // at least 64 MiB of it, or the kernel refuses to run
-export const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping
+export const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping, and of the memory of a kernel without programs
 export const int NK_PAGE_2M = 2097152;
 
 export const int RAX = 0;
@@ -186,6 +186,7 @@ export struct NGen {
     Map<int> const_ints;     // integer and boolean constants with literal values: folded
     // The Helm kernel target (NK_* above).
     bool kernel;
+    bool hosts;              // a kernel that runs programs: they get the upper part of memory, and the kernel's heap the lower
     int k_note;              // code offset of the PVH note
     int k_entry;             // code offset of the 32-bit entry
     int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
@@ -3924,11 +3925,21 @@ export void load32(NGen g, int dst, int base, int disp) {
     mem(g, dst, base, disp);
 }
 
+// mov dword [base + disp], r32 (rax..rdi only)
+export void store32(NGen g, int base, int disp, int src) {
+    if (g.arm) {
+        arm_store32(g, base, disp, src);
+        return;
+    }
+    nb(g, 137);
+    mem(g, src, base, disp);
+}
+
 // H0-C1: before anything touches memory above the page tables, check through a bounded view
 // that the boot information is a PVH start_info (version 1 or later, so it carries a memory
 // map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +
 // NK_REGION_MIN): the image, the tables, the stack and the smallest memory region. H0-C2: the
-// region then runs to the end of that entry, capped at NK_MAPPED, and its end is recorded at
+// region then runs to the end of that entry, capped at most_memory, and its end is recorded at
 // NK_STATE + 8 for mmap and sysinfo. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
@@ -3989,12 +4000,12 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     mov_ri(g, RSI, msg);
     k_print_loop(g);
     k_halt(g, 4);
-    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, NK_MAPPED),
-    // NK_MAPPED); capping size first keeps the sum from overflowing.
+    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, most),
+    // most); capping size first keeps the sum from overflowing.
     bind(g, ok);
     int capped = new_label(g);
     int within = new_label(g);
-    mov_ri(g, RDI, NK_MAPPED);
+    mov_ri(g, RDI, most_memory(g));
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_BE, capped);
     mov_rr(g, RDX, RDI);
@@ -4049,10 +4060,10 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "0f 83 ad 00 00 00");            // jnc nocpu
     nhex(g, "0f ba e2 14");                  // bt edx, 20
     nhex(g, "0f 83 a3 00 00 00");            // jnc nocpu
-    // Zero 28 pages at NK_TABLES: PML4, PDPT, PD, the state page, the IDT, and those
+    // Zero 38 pages at NK_TABLES (NK_PAGES_USED): PML4, PDPT, PD, the state page, the IDT, and those
     // that native_schooner.cap names (NK_CONTEXT to NK_PARTS).
     nhex(g, "bf 00 00 00 01");                // mov edi, NK_TABLES
-    nhex(g, "b9 00 70 00 00");                // mov ecx, 28672 (dwords)
+    nhex(g, "b9 00 98 00 00");                // mov ecx, 38912 (dwords)
     nhex(g, "31 c0 f3 ab");                   // xor eax, eax; rep stosd
     nhex(g, "c7 05 00 00 00 01 03 10 00 01"); // PML4[0] = PDPT | present | writable
     nhex(g, "c7 05 00 10 00 01 03 20 00 01"); // PDPT[0] = PD | present | writable
@@ -4909,29 +4920,49 @@ List<int> nx_sealed_words() {
 //   Seachest's and the runtime routines'), every frame and safepoint descriptor, and the
 //   collector's root list and safepoint table, none of which changes at run time;
 // - the values of the fixed words that hold build-time values (nx_sealed_words).
+// - last of the data, the places in the image that hold an address, and how many there are. They are none in
+//   an executable. A program for Schooner is moved before it starts, so its digest is over the image as it
+//   was before that, with an offset at each of these places (nx_seal_places), and the test makes the same
+//   of what it reads (rt_seachest_code_block).
 // Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
 // collector's state and settings, the stack limit, the process flags and jitter calibration,
 // the digest itself) and the constant slots, which init_globals writes at start-up.
-// For a Mac, whose images move, the addresses in the data are sealed as what they point at (mac_unmoved), and the
-// header is left to the file's own signature.
+// A Mac has a way of its own (mac_seal).
 void nx_seal_seachest(NGen g, int data_start, int entry) {
-    if (g.mac) { mac_list_places(g); }
-    int data_end = g.data.len();
-    List<int> header = new List<int>();
     if (g.mac) {
-        d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
-    } else {
-        d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base);
-        header = elf_header(g, entry);
+        mac_seal(g, data_start);
+        return;
     }
+    d_align8(g);
+    int places_at = g.data.len();
+    d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base);
     d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
     d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base + data_start);
+    int places = 0;
+    // with the one that the next line adds
+    if (moves(g)) { places = g.rel_code.len() + g.rel_data.len() + 1; }
+    int data_end = places_at + 8 * places + 8;
     d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base + data_end);
-    List<int> data = g.data;
-    if (g.mac) { data = mac_unmoved(g); }
+    if (moves(g)) { nx_seal_places(g); }
+    d64(g, places);
     List<Tainted int> image = new List<Tainted int>();
-    for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
-    for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
+    List<int> code = g.code;
+    List<int> data = g.data;
+    if (moves(g)) {
+        code = nx_offsets(g, g.code, g.rel_code);
+        data = nx_offsets(g, g.data, g.rel_data);
+        int stop = image_filler(g);
+        for (int h = 0; h < NX_HDR; h += 1) { image.push(stop); }
+    } else {
+        List<int> header = elf_header(g, entry);
+        for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
+    }
+    for (int i = 0; i < code.len(); i += 1) { image.push(code[i]); }
+    nx_seal_data(g, image, data, data_start, data_end);
+}
+
+// The digest of `image`, which is the code so far, with the sealed parts of the data after it.
+export void nx_seal_data(NGen g, List<Tainted int> image, List<int> data, int data_start, int data_end) {
     for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(data[c]); }
     int pre_start = d_get64(g, ND_SEACHEST_PRE) - g.data_base;
     int pre_end = d_get64(g, ND_SEACHEST_PRE + 8) - g.data_base;
@@ -4978,7 +5009,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
-        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
+        kernel: kernel, hosts: kernel && enters_programs(decls), k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
         arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false,
         keep: new Map<int>(), kept_at: new List<int>(), kept_ref: new List<bool>(), put_away: new List<int>(),
@@ -5027,6 +5058,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     }
     // Everything after the constant slots is fixed at build time (literals, frame and
     // safepoint descriptors, the collector's tables), so the seal covers it all.
+    if (g.program) { place_own_words(g); }
     d_align8(g);
     int sealed_data_start = g.data.len();
     // Any Seachest function or constant: a Seachest file holding only constants still needs
@@ -5035,8 +5067,8 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     for (int i5 = 0; i5 < decls.len(); i5 += 1) {
         if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
     }
-    if ((g.kernel || g.program) && any_seachest_fn) {
-        report(c.ctx, 0, 0, true, "", "Schooner's kernel and its programs cannot use Seachest yet: its integrity test needs an image that is not moved");
+    if (g.kernel && any_seachest_fn) {
+        report(c.ctx, 0, 0, true, "", "Schooner's kernel cannot use Seachest: a program for Schooner does what needs it");
         return none;
     }
     if (g.kernel) { emit_kernel_entry(g); }

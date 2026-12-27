@@ -23,9 +23,15 @@ export struct Loaded {
     int data_first;
     int heap_first;
     int stack_first;
+    int screen_first;
+    Room room;
 }
 
-export const int PROGRAM_HEAP_PAGES = 256;
+// What a program gets beside its code, its data and its stack, in pages. Only the kernel's image says so, for each
+// program: there is no default.
+// `chip` is of the flash chip's own pages, which are no memory: the program works the chip through them.
+export struct Room { int heap; int screen; int chip; }
+
 export const int PROGRAM_STACK_PAGES = 256;
 export const int PROGRAM_PARTS = 4;
 export const int PROGRAM_BUFFER_WORDS = 128;
@@ -33,6 +39,10 @@ export const int PROGRAM_BUFFER_WORDS = 128;
 const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER", for x86-64
 const int IMAGE_MARK_ARM = 5999718634056929869;     // "SCHOOARM", for 64-bit ARM
 const int IMAGE_HEAD = 6;
+const int OWN_SCREEN = 32;                          // its screen's address and size in words; 0 if it has none
+const int OWN_SCREEN_WORDS = 40;
+const int OWN_CHIP = 48;                            // the same for the flash chip, in words of 32 bits
+const int OWN_CHIP_WORDS = 56;
 const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
 const int OWN_TEXT = 1088;
 const int OWN_BYTES = 2112;
@@ -69,22 +79,25 @@ export ProgramImage? program_image(string hex) {
 }
 
 // Take pages for a program, from page `next` on.
-export Loaded program_pages(ProgramImage p, int next) {
+export Loaded program_pages(ProgramImage p, Room room, int next) {
     int data_first = next + pages_for(p.code);
     int heap_first = data_first + pages_for(p.data);
-    int stack_first = heap_first + PROGRAM_HEAP_PAGES;
-    return new Loaded{image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first};
+    int stack_first = heap_first + room.heap;
+    return new Loaded{image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first, screen_first: stack_first + PROGRAM_STACK_PAGES, room: room};
 }
 
-export int program_end(Loaded l) { return l.stack_first + PROGRAM_STACK_PAGES; }
+export int program_end(Loaded l) { return l.screen_first + l.room.screen; }
 
-// The parts of a program, for its map: code, data, heap, stack. Nothing else can be asked for here.
+// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen or the flash
+// chip. Nothing else can be asked for here.
 export Image program_parts(Loaded l) {
     List<Part> parts = new List<Part>();
     parts.push(new Part{use: Use.Code, first: l.code_first, pages: l.data_first - l.code_first});
     parts.push(new Part{use: Use.Data, first: l.data_first, pages: l.heap_first - l.data_first});
-    parts.push(new Part{use: Use.Data, first: l.heap_first, pages: PROGRAM_HEAP_PAGES});
+    parts.push(new Part{use: Use.Data, first: l.heap_first, pages: l.room.heap});
     parts.push(new Part{use: Use.Data, first: l.stack_first, pages: PROGRAM_STACK_PAGES});
+    if (l.room.screen > 0) { parts.push(new Part{use: Use.Data, first: l.screen_first, pages: l.room.screen}); }
+    if (l.room.chip > 0) { parts.push(new Part{use: Use.Registers, first: chip_page(l.room.chip), pages: l.room.chip}); }
     return new Image{parts: parts};
 }
 
@@ -137,13 +150,22 @@ export List<int>? program_load(Loaded l, List<int> places) {
     List<int> empty = new List<int>();
     fill_pages(l.code_first, l.data_first - l.code_first, code);
     fill_pages(l.data_first, l.heap_first - l.data_first, data);
-    fill_pages(l.heap_first, PROGRAM_HEAP_PAGES, empty);
+    fill_pages(l.heap_first, l.room.heap, empty);
     fill_pages(l.stack_first, PROGRAM_STACK_PAGES, empty);
+    if (l.room.screen > 0) {
+        fill_pages(l.screen_first, l.room.screen, empty);
+        machine_write(own_page(l, OWN_SCREEN), own_word(l, OWN_SCREEN), places[4] * SPACE_PAGE);
+        machine_write(own_page(l, OWN_SCREEN_WORDS), own_word(l, OWN_SCREEN_WORDS), l.room.screen * MACHINE_PAGE_WORDS);
+    }
+    if (l.room.chip > 0) {
+        machine_write(own_page(l, OWN_CHIP), own_word(l, OWN_CHIP), places[places.len() - 1] * SPACE_PAGE);
+        machine_write(own_page(l, OWN_CHIP_WORDS), own_word(l, OWN_CHIP_WORDS), l.room.chip * MACHINE_PAGE_WORDS * 2);
+    }
     List<int> registers = new List<int>(REG_COUNT, 0);
     registers[REG_RIP] = code_at + p.start;
     registers[REG_DATA] = data_at;
     registers[REG_R8] = places[2] * SPACE_PAGE;
-    registers[REG_R9] = (places[2] + PROGRAM_HEAP_PAGES) * SPACE_PAGE;
+    registers[REG_R9] = (places[2] + l.room.heap) * SPACE_PAGE;
     registers[REG_R10] = PROGRAM_STACK_PAGES * SPACE_PAGE;
     // three words above it are zero: no arguments and no environment
     registers[REG_RSP] = (places[3] + PROGRAM_STACK_PAGES) * SPACE_PAGE - 32;

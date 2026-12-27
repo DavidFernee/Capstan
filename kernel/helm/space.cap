@@ -65,7 +65,7 @@ export enum Built { Safe(Spaces spaces), Refused(string reason) }
 
 export const int SPACE_ENTRIES = 512;
 export const int SPACE_LEVELS = 4;              // tables between an address and its page
-export const int SPACE_MAX_PART = 256;          // pages in one part, so that half its table is empty
+export const int SPACE_MAX_PART = 131072;       // pages in one part: 512 MiB
 export const int SPACE_MAX_PARTS = 8;
 export const int SPACE_CHANCE = 4;              // random numbers for each part
 export const int SPACE_PAGE = 4096;
@@ -179,7 +179,11 @@ int leads_to_kernel(Processor on, int page) {
 // Draw 0 to below - 1 from a number without a sign.
 int draw(int chance, int below) { return (chance & 4611686018427387903) % below; }
 
-// Give a part its place and its own three tables, from four random numbers. Returns its address page, or
+// How many tables a part's pages lie in, one after another: one for up to 256 pages, and always enough to leave 255
+// entries or more for chance to choose from.
+int last_tables(int pages) { return (pages + SPACE_ENTRIES / 2 - 1) / SPACE_ENTRIES + 1; }
+
+// Give a part its place and its own tables, from four random numbers. Returns its address page, or
 // -1 if the tables are full. Each part has a root entry to itself, so no two parts share a table.
 int place_part(Processor on, Tables t, int root, Part p, List<int> chance, int from) {
     int free = 0;
@@ -195,17 +199,25 @@ int place_part(Processor on, Tables t, int root, Part p, List<int> chance, int f
         skip -= 1;
     }
     int second = draw(chance[from + 1], SPACE_ENTRIES);
-    int third = draw(chance[from + 2], SPACE_ENTRIES);
+    int lasts = last_tables(p.pages);
+    int third = draw(chance[from + 2], SPACE_ENTRIES + 1 - lasts);
     // at least one entry stays empty on each side
-    int last = 1 + draw(chance[from + 3], SPACE_ENTRIES - 1 - p.pages);
+    int last = 1 + draw(chance[from + 3], lasts * SPACE_ENTRIES - 1 - p.pages);
     int a = new_table(t);
     int b = new_table(t);
-    int c = new_table(t);
-    if (a < 0 || b < 0 || c < 0) { return -1; }
+    if (a < 0 || b < 0) { return -1; }
     set_entry(t, root, top, leads_to(on, a));
     set_entry(t, a, second, leads_to(on, b));
-    set_entry(t, b, third, leads_to(on, c));
-    for (int i = 0; i < p.pages; i += 1) { set_entry(t, c, last + i, (p.first + i) * SPACE_PAGE + bits_of(on, p.use)); }
+    int next = 0;                                           // the part's next page
+    for (int k = 0; k < lasts; k += 1) {
+        int c = new_table(t);
+        if (c < 0) { return -1; }
+        set_entry(t, b, third + k, leads_to(on, c));
+        while (next < p.pages && last + next < (k + 1) * SPACE_ENTRIES) {
+            set_entry(t, c, last + next - k * SPACE_ENTRIES, (p.first + next) * SPACE_PAGE + bits_of(on, p.use));
+            next += 1;
+        }
+    }
     return ((top * SPACE_ENTRIES + second) * SPACE_ENTRIES + third) * SPACE_ENTRIES + last;
 }
 

@@ -24,7 +24,7 @@ NX, PXN, UXN, CLOSED = 1 << 63, 1 << 53, 1 << 54, 3 << 60
 # ARM: a page 3, for programs 64, read only 128, shared 3 << 8, used 1 << 10, its map's own 1 << 11, ordinary memory 4
 LAST = {0: [5, 5 | NX, 7 | NX, 31 | NX],
         1: [b | 3 | 64 | 1 << 10 | 1 << 11 | PXN for b in (4 | 3 << 8 | 128, 4 | 3 << 8 | 128 | UXN, 4 | 3 << 8 | UXN, UXN)]}
-LIMITS = {"es": 512, "hf": 256, "mp": 256, "mq": 8, "mx": 1 << 28}
+LIMITS = {"es": 512, "hf": 256, "mp": 131072, "mq": 8, "mx": 1 << 28}
 
 
 class Sums(Terms):

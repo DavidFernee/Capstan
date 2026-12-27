@@ -913,7 +913,7 @@ export void mac_find_data(NGen g) {
 // Seachest's integrity test reads the program in memory, where every address has moved by an amount that nobody
 // knows beforehand. So the data ends with a list of where the addresses in it are, as distances from its start, and
 // then how many there are; rt_mac.cap's rt_seachest_code_block puts each back. The list is sealed too.
-export void mac_list_places(NGen g) {
+void mac_list_places(NGen g) {
     d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
     d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
     d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base);
@@ -926,7 +926,7 @@ export void mac_list_places(NGen g) {
 
 // The data as the seal has it: an address in the data as how far it is from the data's start, and one in the code as
 // the same from the code's, inverted.
-export List<int> mac_unmoved(NGen g) {
+List<int> mac_unmoved(NGen g) {
     List<int> out = new List<int>();
     for (int i = 0; i < g.data.len(); i += 1) { out.push(g.data[i]); }
     List<int> places = mac_places(g);
@@ -938,6 +938,21 @@ export List<int> mac_unmoved(NGen g) {
         for (int b = 0; b < 8; b += 1) { out[places[i] + b] = (w >>> (8 * b)) & 255; }
     }
     return out;
+}
+
+// nx_seal_seachest for a Mac, whose images move: the addresses in the data are sealed as what they point at (mac_unmoved),
+// and the header is left to the file's own signature.
+export void mac_seal(NGen g, int data_start) {
+    mac_list_places(g);
+    int data_end = g.data.len();
+    d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
+    d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
+    d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base + data_start);
+    d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base + data_end);
+    List<int> data = mac_unmoved(g);
+    List<Tainted int> image = new List<Tainted int>();
+    for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
+    nx_seal_data(g, image, data, data_start, data_end);
 }
 
 // The list that tells dyld where the addresses are (LC_DYLD_CHAINED_FIXUPS): the functions of libSystem in the got,
