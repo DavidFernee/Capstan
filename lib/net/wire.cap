@@ -1,0 +1,95 @@
+// The smallest parts of reading and writing what goes over a network: numbers with the highest byte
+// first, and pieces of bytes. Everything read from a network is a ByteInt or Bytes, which the
+// language never turns into an int, a trusted position or text (docs/SPEC.md, ByteInt).
+//
+// Lines that begin //! are for the proof (docs/net/SECURITY-PROOF.md): what a function needs and
+// gives, and what stays true in a loop. tools/hol_net_check.py reads them, and every one is proved.
+
+export const int NET_MOST_BYTES = 1073741824;       // the longest Bytes there can be
+
+//! needs at >= 0, at + 2 <= b.len()
+//! gives 0 <= result, result <= 65535
+export ByteInt net_two(Bytes b, ByteInt at) { return (b.at(at) << 8) | b.at(at + 1); }
+
+//! needs at >= 0, at + 3 <= b.len()
+//! gives 0 <= result, result <= 16777215
+export ByteInt net_three(Bytes b, ByteInt at) { return (b.at(at) << 16) | (b.at(at + 1) << 8) | b.at(at + 2); }
+
+//! needs at >= 0, at + 4 <= b.len()
+//! gives 0 <= result, result <= 4294967295
+export ByteInt net_four(Bytes b, ByteInt at) {
+    return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
+}
+
+//! needs out.len() <= 1073741820, 0 <= n, n <= 65535
+//! gives out.len() == was(out.len()) + 2
+export void net_put_two(ByteBuffer out, ByteInt n) {
+    out.push(n >>> 8);
+    out.push(n & 255);
+}
+
+//! needs out.len() <= 1073741820, 0 <= n, n <= 16777215
+//! gives out.len() == was(out.len()) + 3
+export void net_put_three(ByteBuffer out, ByteInt n) {
+    out.push(n >>> 16);
+    out.push((n >>> 8) & 255);
+    out.push(n & 255);
+}
+
+//! needs out.len() <= 1073741820, 0 <= n, n <= 4294967295
+//! gives out.len() == was(out.len()) + 4
+export void net_put_four(ByteBuffer out, ByteInt n) {
+    out.push(n >>> 24);
+    out.push((n >>> 16) & 255);
+    out.push((n >>> 8) & 255);
+    out.push(n & 255);
+}
+
+//! needs 0 <= a, 0 <= b
+//! gives 0 <= result, result <= a, result <= b
+export ByteInt net_least(ByteInt a, ByteInt b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+// Is `part` what b holds from `at` on?
+//! needs at >= 0
+//! yes at + part.len() <= b.len()
+export Tainted bool net_holds(Bytes b, ByteInt at, Bytes part) {
+    if (at > b.len() || part.len() > b.len() - at) { return false; }
+    return b.slice(at, at + part.len()) == part;
+}
+
+// Is every one of the n bytes from `at` on 0?
+//! needs at >= 0, n >= 0, at + n <= b.len()
+export Tainted bool net_all_zero(Bytes b, ByteInt at, ByteInt n) {
+    for (ByteInt i = 0; i < n; i += 1) {
+        if (b.at(at + i) != 0) { return false; }
+    }
+    return true;
+}
+
+// The bytes written as pairs of hex digits, in small letters. Anything else in the text ends it there.
+//! gives result.len() <= text.len()
+export Bytes net_hex(Bytes text) {
+    ByteBuffer out = byte_buffer(0);
+    ByteInt high = -1;
+    Tainted bool ended = false;
+    //! keeps out.len() <= i, high <= 15
+    for (ByteInt i = 0; i < text.len(); i += 1) {
+        ByteInt c = text.at(i);
+        ByteInt digit = 0 - 1;
+        if (c >= 48 && c <= 57) { digit = c - 48; }
+        if (c >= 97 && c <= 102) { digit = c - 87; }
+        if (digit < 0) { ended = true; }
+        if (!ended) {
+            if (high < 0) {
+                high = digit;
+            } else {
+                out.push(high * 16 + digit);
+                high = -1;
+            }
+        }
+    }
+    return out.freeze();
+}

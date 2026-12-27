@@ -1,0 +1,135 @@
+// The whole way from a program to a site (docs/schooner/RFC-schooner-network-plan.md): the image that tests/helm/internet.py builds and boots on a
+// board with a card, whose other end is the test. Two programs have sites of their
+// own, a browser has one with all that is below it, and a visitor gets one for each approval by the approver.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int CARD = 0;
+const int STACK = 1;
+const int USER = 2;
+const int OTHER = 3;
+const int BROWSER = 4;
+const int DESKTOP = 5;
+const int VISITOR = 6;
+const int APPROVER = 7;
+const int PRESS = 33;                   // what the test's approver asks: the person presses something
+const int VISITS = 34;                  // and: how many starts of the visitor have said something?
+const int END = 600000000;              // microseconds
+const int SEACHEST_PAGES = 100000;      // the network program's memory: Seachest's noise source alone uses 64 MiB
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 1800, network_time: 8000, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.NetworkCard, budget: 1200, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 6200, period: 10000, memory: SEACHEST_PAGES, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 500, period: 10000, memory: 4096, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 400, period: 10000, memory: 4096, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Browser, budget: 200, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 100, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Visitor, budget: 200, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Approver, budget: 200, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.links.push(new PlanLink{program: STACK, door: Door.Wire});
+    p.links.push(new PlanLink{program: USER, door: Door.Internet});
+    p.links.push(new PlanLink{program: OTHER, door: Door.Internet});
+    p.links.push(new PlanLink{program: BROWSER, door: Door.Internet});
+    p.links.push(new PlanLink{program: DESKTOP, door: Door.Consent});
+    p.links.push(new PlanLink{program: APPROVER, door: Door.Approve});
+    p.links.push(new PlanLink{program: VISITOR, door: Door.Internet});
+    p.sites.push(new PlanSite{program: BROWSER, name: "parks.example", below: true});
+    p.sites.push(new PlanSite{program: USER, name: "weather.example", below: false});
+    p.sites.push(new PlanSite{program: OTHER, name: "news.example", below: false});
+    p.sites.push(new PlanSite{program: USER, name: "impostor.example", below: false});
+    p.sites.push(new PlanSite{program: USER, name: "stranger.example", below: false});
+    p.sites.push(new PlanSite{program: USER, name: "gone.example", below: false});
+    p.sites.push(new PlanSite{program: USER, name: "inside.example", below: false});
+    p.sites.push(new PlanSite{program: USER, name: "shut.example", below: false});
+    // 2a00:1000::10, and the directory at 2a00:1000::1:53
+    p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00100000000000, directory_low: 0x10053};
+    return p;
+}
+
+string name_of(int i) {
+    if (i == CARD) { return "card"; }
+    if (i == STACK) { return "stack"; }
+    if (i == USER) { return "user"; }
+    if (i == OTHER) { return "other"; }
+    if (i == BROWSER) { return "browser"; }
+    if (i == DESKTOP) { return "desktop"; }
+    if (i == APPROVER) { return "approver"; }
+    return "visitor";
+}
+
+// Until the programs that ask have ended, but for the visitor, or one of the others has.
+void watch(Live l) {
+    List<bool> told = new List<bool>(l.programs.len(), false);
+    int visits = 0;
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        if (i >= 0) {
+            Running r = live_program(l, i);
+            int asked = register_of(r, REG_RAX);
+            int answer = 0;
+            int first = register_of(r, REG_RDI);
+            live_seen(l, live_shown(l));        // the display shows what it is to show
+            if (asked == PRESS) { live_pressed(l); }
+            if (asked == VISITS) { answer = visits; }
+            if (asked == 1) {
+                if (i == VISITOR) { visits += 1; }
+                say(name_of(i), program_text(r.loaded, first));
+                flush();                    // the test looks at the board while it runs
+            }
+            set_register(r, REG_RAX, answer);
+        }
+        bool all = true;
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING && !told[k]) {
+                println(name_of(k) + " stopped: " + int_to_str(l.ended[k]));
+                told[k] = true;
+            }
+            all = all && (told[k] || k == CARD || k == STACK || k == VISITOR);
+        }
+        if (all || told[CARD] || told[STACK]) { return; }
+    }
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(network_card_image());
+    images.push(network_stack_image());
+    images.push(internet_test_user_image());
+    images.push(internet_test_other_image());
+    images.push(internet_test_browser_image());
+    images.push(internet_test_desktop_image());
+    images.push(internet_test_visitor_image());
+    images.push(internet_test_approver_image());
+    if (let system = started(p)) {
+        match (start_planned(p, images)) {
+            case Programs(programs) {
+                watch(live_new(system, p, programs));
+                println("internet image: done");
+                return 0;
+            }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

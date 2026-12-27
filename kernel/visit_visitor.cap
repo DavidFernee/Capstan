@@ -1,0 +1,27 @@
+// The visitor of tests/helm/visit.py. Each start asks for more sites than it was given, leaves a mark in its memory, and every other
+// one then does what it may not.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int MARK = 125;                   // a word of its memory that no message uses
+const int FIRST_SITE = 100;
+const int SITES = 10;
+const int LEFT = 400;
+const int SECRET = 770000000;           // and the site: kernel/visit_image.cap looks for these
+
+int main() {
+    int left = schooner_word(MARK);     // what an earlier start left
+    int reached = 0;
+    List<int> kept = new List<int>();   // what this start leaves in its memory: less each time, so that it does not cover the last one's
+    while (true) {
+        for (int site = FIRST_SITE; site < FIRST_SITE + SITES; site += 1) {
+            schooner_set_word(0, site);
+            schooner_set_word(1, left);
+            if (call(door_number(Door.Internet), 2) == SAID_DONE && schooner_word(0) == 1) { reached = site; }
+        }
+        schooner_set_word(MARK, reached + 1);
+        while (reached > 0 && kept.len() < (FIRST_SITE + SITES - reached) * LEFT) { kept.push(SECRET + reached); }
+        for (int i = 0; reached > 0 && i < (FIRST_SITE + SITES - reached) * 100; i += 1) { schooner_show(i, SECRET + reached); }
+        if (reached % 2 == 1) { schooner_set_word(1 << 40, 1); }
+    }
+}

@@ -1,0 +1,77 @@
+// Schooner: whether the windows of a system are those of its plan (docs/schooner/RFC-schooner-windows.md, WN-1).
+//
+// space.cap knows programs by number only: it sees to it that a window's pages are written by one program and
+// looked at by one other, whoever they are. The plan knows who they must be: an app has the one window that the plan gives
+// it, and the screen program looks at each of them. This holds the one against the other before anything starts, and does
+// not trust whoever placed the pages.
+//
+// An app may run on another core than the desktop. Each core has a kernel of its own, which knows the pages of its own
+// programs only. So the place of such a window follows from the plan alone (`window_place`), both kernels work it out for themselves,
+// and neither has to believe the other.
+import "plan.cap";
+import "space.cap";
+
+// The kernel that asks: its core, the first page of the first core's part of the memory, and the pages in each part.
+export struct Core { int core; int begins; int share; }
+
+export int desktop_core(Plan p) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == Role.Screen) { return p.programs[i].core; } }
+    return 0;
+}
+
+// The first page of the window of a program that runs on another core than the desktop, or -1 for all others. These windows lie at
+// the end of their core's part of the memory, each below the one before.
+export int window_place(Plan p, Core here, int program) {
+    int core = p.programs[program].core;
+    if (p.programs[program].window == 0 || core == desktop_core(p)) { return -1; }
+    int at = here.begins + (core + 1) * here.share;
+    for (int i = 0; i <= program; i += 1) { if (p.programs[i].core == core) { at -= p.programs[i].window; } }
+    return at;
+}
+
+// Whether these pages are, from the first to the last, the window of some program: of one on this core, as its parts say, or
+// of one on another, as the plan does.
+bool is_window(Plan p, Core here, List<Image> images, Part view) {
+    for (int i = 0; i < images.len(); i += 1) {
+        if (p.programs[i].core != here.core && window_place(p, here, i) == view.first && p.programs[i].window == view.pages) { return true; }
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part q = images[i].parts[n];
+            if (q.use == Use.Window && q.first == view.first && q.pages == view.pages) { return true; }
+        }
+    }
+    return false;
+}
+
+// The reason these parts are not what the plan says of windows, or "". There is an image for each program of the plan, and it has no
+// parts if another core runs it. That no two parts lie in the same pages, but for a window and its view, is for `spaces_build`.
+export string windows_fault(Plan p, Core here, List<Image> images) {
+    if (images.len() != p.programs.len()) { return "not one image for each program"; }
+    int windows = 0;            // of the whole plan
+    int views = 0;
+    for (int i = 0; i < images.len(); i += 1) {
+        if (p.programs[i].window > 0) { windows += 1; }
+        if (p.programs[i].core != here.core) {
+            if (images[i].parts.len() > 0) { return "a program is on another core than its plan says"; }
+            continue;
+        }
+        int own = 0;            // windows that this program has, and their pages
+        int pages = 0;
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part q = images[i].parts[n];
+            if (q.use == Use.Window) {
+                own += 1;
+                pages = q.pages;
+                int due = window_place(p, here, i);
+                if (due >= 0 && q.first != due) { return "a window is not where the desktop's core looks for it"; }
+            }
+            if (q.use == Use.View) {
+                if (p.programs[i].role != Role.Screen) { return "a program that is not the desktop looks at a window"; }
+                if (!is_window(p, here, images, q)) { return "the desktop looks at what is nobody's window"; }
+                views += 1;
+            }
+        }
+        if (own > 1 || pages != p.programs[i].window) { return "a program has another window than its plan says"; }
+    }
+    if (here.core == desktop_core(p) && views != windows) { return "the desktop does not look at each window once"; }
+    return "";
+}

@@ -1,0 +1,15 @@
+// Run only in a logging build (see tests/run.sh): the theorems about questions between cores are re-derived by the checker that
+// shares no code with the proof kernel, and what it derived is the proof kernel's statement.
+import "across.cap";
+import "checkpoint.cap";
+
+test "replay: a question between cores arrives once and whole, and so does its answer" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    BoxProof g = box_proof();
+    if (let th = g.question) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "question") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.answer) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "answer") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.once) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "once") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.newer) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "newer") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

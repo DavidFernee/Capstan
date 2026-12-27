@@ -1,0 +1,530 @@
+// A protected conversation with one named machine: TLS 1.3 (RFC 9846), this side only as the one who calls.
+//
+// One version, one cipher (AES-256-GCM with SHA-384), three ways to agree a key (P-384 with ML-KEM-1024,
+// P-384, P-256), and nothing that can be set otherwise. There is no resuming, no early data, no
+// certificate of this machine's own, and no way to go on when a check fails.
+//
+// Nothing here reads a clock or a line. What arrives goes in, what is to be sent comes out:
+//
+//     NetTls t = net_tls_open(module, host, roots, now).tls;
+//     net_tls_arrived(t, bytes);                   // from the other side
+//     Bytes out = net_tls_next(t);                 // to the other side
+//     net_tls_say(t, bytes); Bytes got = net_tls_take(t);
+//
+// The lines //! always on NetTls say what matters most, and are proved: nothing the other side says
+// reaches the program, and nothing the program says goes out, before its certificates, its signature and
+// its Finished have all been found right.
+
+import "wire.cap";
+import "names.cap";
+import "tls_keys.cap";
+import "certificate.cap";
+
+const int TLS_ALERT = 21;
+const int TLS_TALK = 22;
+const int TLS_DATA = 23;
+const int TLS_PLAIN = 16384;                // the most a record carries
+const int TLS_MESSAGE = 131072;             // the longest message, a chain of certificates
+const int TLS_SAID = 262144;                // the longest conversation before it is open
+const int TLS_KEPT = 4194304;               // the most kept for the program to take
+const int TLS_IDLE = 64;                    // records in a row that carry nothing for the program
+const int TLS_UPDATES = 4096;
+
+const int TLS_PQ = 4589;                    // SecP384r1MLKEM1024
+const int TLS_P384 = 24;
+const int TLS_P256 = 23;
+
+// turn: the message that must come next: 1 ServerHello, 2 EncryptedExtensions, 3 Certificate,
+// 4 CertificateVerify, 5 Finished, 6 none, 0 the conversation is over. chain, signed and finished are 1
+// once each has been found right; open is 1 from then on.
+//! always 0 <= turn, turn <= 6, 0 <= chain, chain <= 1, 0 <= signed, signed <= 1, 0 <= finished, finished <= 1, 0 <= open
+//! always turn <= 3 + chain * 3, turn <= 4 + signed * 2, turn <= 5 + finished
+//! always open <= chain, open <= signed, open <= finished, inbox.len() <= 4194304 * open
+//! always part.len() <= 16645, talk.len() <= 131072, said.len() <= 262144, outbox.len() <= 4194304, 0 <= idle, idle <= 64, 0 <= updates, updates <= 4096
+export opaque struct NetTls {
+    NetKeys keys;
+    Bytes host;
+    List<NetRoot> roots;
+    ByteInt now;
+    ByteInt turn;
+    ByteInt chain;
+    ByteInt signed;
+    ByteInt finished;
+    ByteInt open;
+    Tainted bool sealed;        // do records have to be sealed by now?
+    Tainted bool changed;       // the one leftover of old versions, ChangeCipherSpec, has come
+    ByteInt curve;              // the other side's key
+    Bytes point;
+    Bytes said;                 // every message so far, both ways
+    Bytes part;                 // the start of a record
+    Bytes talk;                 // the start of a message
+    ByteBuffer outbox;
+    ByteBuffer inbox;
+    ByteInt idle;
+    ByteInt updates;
+    Tainted bool ended;         // this side has said it is done
+    Tainted bool peer_ended;    // the other side has
+    string why;
+}
+
+export struct NetTlsResult { NetTls? tls; }
+
+export Tainted bool net_tls_is_open(NetTls t) { return t.open == 1 && t.turn == 6; }
+export Tainted bool net_tls_is_over(NetTls t) { return t.turn == 0; }
+export string net_tls_why(NetTls t) { return t.why; }
+
+// Has the other side said that it is done, and has the program taken it all? Without this, what was heard
+// may have been cut short by someone on the way.
+export Tainted bool net_tls_heard_all(NetTls t) { return t.peer_ended && t.inbox.len() == 0; }
+
+// Begins a conversation with host. now is the date as net_date() gives it.
+export NetTlsResult net_tls_open(SeachestModule m, Bytes host, List<NetRoot> roots, ByteInt now) {
+    if (!net_name_ok(host)) { return new NetTlsResult{tls: none}; }
+    List<NetRoot> trusted = new List<NetRoot>();
+    for (int i = 0; i < roots.len(); i += 1) { trusted.push(roots[i]); }
+    if (let keys = net_keys_start(m).keys) {
+        Bytes hello = tls_hello(keys, host);
+        if (hello.len() < 4) { return new NetTlsResult{tls: none}; }
+        ByteBuffer out = byte_buffer(0);
+        out.push(TLS_TALK);
+        net_put_two(out, 769);
+        net_put_two(out, hello.len());
+        out.append(hello);
+        NetTls t = new NetTls{keys: keys, host: host, roots: trusted, now: now, turn: 1, chain: 0, signed: 0, finished: 0, open: 0, sealed: false, changed: false, curve: 0,
+            point: bytes(""), said: hello, part: bytes(""), talk: bytes(""), outbox: out, inbox: byte_buffer(0), idle: 0, updates: 0, ended: false, peer_ended: false, why: ""};
+        return new NetTlsResult{tls: t};
+    }
+    return new NetTlsResult{tls: none};
+}
+
+// ---- What this side says -------------------------------------------------------------------------
+
+// The first message, or nothing if there are no keys.
+//! needs host.len() >= 3, host.len() <= 253
+//! gives result.len() <= 4096
+Bytes tls_hello(NetKeys keys, Bytes host) {
+    Bytes random = net_keys_random(keys);
+    Bytes pq = net_keys_share(keys, TLS_PQ);
+    Bytes p384 = net_keys_share(keys, TLS_P384);
+    Bytes p256 = net_keys_share(keys, TLS_P256);
+    if (random.len() != 32 || pq.len() != 1665 || p384.len() != 97 || p256.len() != 65) { return bytes(""); }
+    ByteBuffer more = byte_buffer(2300);
+    net_put_two(more, 0);                                       // the name asked for
+    net_put_two(more, host.len() + 5);
+    net_put_two(more, host.len() + 3);
+    more.push(0);
+    net_put_two(more, host.len());
+    more.append(host);
+    more.append(net_hex(bytes("000a0008000611ed00180017")));        // the ways to agree a key
+    more.append(net_hex(bytes("000d0006000405030403")));            // signatures: ECDSA on P-384, on P-256
+    more.append(net_hex(bytes("0010000b000908687474702f312e31")));  // HTTP/1.1 is what will be said
+    more.append(net_hex(bytes("002b0003020304")));                  // TLS 1.3
+    net_put_two(more, 51);                                          // and a share for each of those ways
+    net_put_two(more, 1841);
+    net_put_two(more, 1839);
+    tls_share(more, TLS_PQ, pq);
+    tls_share(more, TLS_P384, p384);
+    tls_share(more, TLS_P256, p256);
+    ByteBuffer body = byte_buffer(2400);
+    net_put_two(body, 771);
+    body.append(random);
+    body.push(0);                                               // no session of an older version
+    net_put_four(body, 135938);                                 // two bytes of ciphers: 0x1302
+    net_put_two(body, 256);                                     // no compression
+    net_put_two(body, more.len());
+    body.append(more.freeze());
+    return tls_message(1, body.freeze());
+}
+
+//! needs out.len() <= 1000000, 0 <= group, group <= 65535, share.len() <= 1665
+//! gives out.len() == was(out.len()) + 4 + share.len()
+void tls_share(ByteBuffer out, ByteInt group, Bytes share) {
+    net_put_two(out, group);
+    net_put_two(out, share.len());
+    out.append(share);
+}
+
+//! needs 0 <= kind, kind <= 255, body.len() <= 4000
+//! gives result.len() == 4 + body.len()
+Bytes tls_message(ByteInt kind, Bytes body) {
+    ByteBuffer out = byte_buffer(0);
+    out.push(kind);
+    net_put_three(out, body.len());
+    out.append(body);
+    return out.freeze();
+}
+
+// Puts one sealed record in the outbox. False, and the conversation is over, if that cannot be done.
+//! needs 0 <= kind, kind <= 255, body.len() <= 16384
+Tainted bool tls_seal(NetTls t, ByteInt kind, Bytes body) {
+    if (t.outbox.len() > 4177643) { tls_over(t, "too much waits to be sent"); return false; }
+    ByteBuffer inner = byte_buffer(0);
+    inner.append(body);
+    inner.push(kind);
+    Bytes record = net_keys_seal(t.keys, inner.freeze());
+    if (record.len() == 0) { tls_over(t, "no key to seal with"); return false; }
+    t.outbox.append(record);
+    return true;
+}
+
+// What waits to be sent to the other side.
+export Bytes net_tls_next(NetTls t) { return t.outbox.freeze(); }
+
+// Says up to 16,384 bytes to the other side. False if it is not open, or the other side is slow to take what was said.
+export Tainted bool net_tls_say(NetTls t, Bytes b) {
+    if (t.open != 1 || t.turn != 6 || t.ended || b.len() < 1 || b.len() > TLS_PLAIN || t.outbox.len() > 1048576) { return false; }
+    if (net_keys_update_due(t.keys)) {
+        if (!tls_seal(t, TLS_TALK, net_hex(bytes("1800000100")))) { return false; }
+        if (!net_keys_update(t.keys, true)) { tls_over(t, "no next key"); return false; }
+    }
+    return tls_seal(t, TLS_DATA, b);
+}
+
+// This side is done. The other side may still speak.
+export void net_tls_end(NetTls t) {
+    if (t.open != 1 || t.turn != 6 || t.ended) { return; }
+    t.ended = true;
+    if (tls_seal(t, TLS_ALERT, net_hex(bytes("0100")))) { tls_both_done(t); }
+}
+
+// The line closed. If the other side had not said that it was done, what was heard may be cut short.
+export void net_tls_line_closed(NetTls t) {
+    if (t.turn == 0) { return; }
+    if (t.peer_ended) { tls_over(t, ""); } else { tls_over(t, "cut short"); }
+}
+
+// What the other side said since the last time.
+export Bytes net_tls_take(NetTls t) { return t.inbox.freeze(); }
+
+void tls_both_done(NetTls t) {
+    if (t.ended && t.peer_ended && t.turn != 0) { tls_over(t, ""); }
+}
+
+// The conversation is over, and its keys are gone. What was heard before can still be taken.
+//! gives t.turn == 0
+void tls_over(NetTls t, string why) {
+    if (t.turn != 0) { t.why = why; }
+    t.turn = 0;
+    t.part = bytes("");
+    t.talk = bytes("");
+    net_keys_close(t.keys);
+}
+
+// Something is wrong: say so to the other side, without saying what, and stop.
+//! gives t.turn == 0
+void tls_refuse(NetTls t, string why) {
+    if (t.turn != 0 && t.outbox.len() <= 1048576) {
+        if (t.sealed) {
+            ByteBuffer inner = byte_buffer(0);
+            inner.append(net_hex(bytes("0275")));       // fatal: something is wrong
+            inner.push(TLS_ALERT);
+            t.outbox.append(net_keys_seal(t.keys, inner.freeze()));
+        } else {
+            t.outbox.append(net_hex(bytes("15030300020275")));
+        }
+    }
+    tls_over(t, why);
+}
+
+// ---- What the other side says ----------------------------------------------------------------------
+
+// Bytes from the other side, as many or as few as came.
+export void net_tls_arrived(NetTls t, Bytes b) {
+    ByteInt at = 0;
+    //! keeps 0 <= at, at <= b.len()
+    //! falls 2 * (b.len() - at) + 1
+    while (t.turn != 0 && at < b.len()) {
+        // First the head of a record, then the whole of it: never more is kept.
+        ByteInt want = 5;
+        if (t.part.len() >= 5) { want = 5 + net_two(t.part, 3); }
+        if (want > 16645 || want < t.part.len()) {
+            tls_refuse(t, "too long a record");
+            return;
+        }
+        ByteInt take = net_least(want - t.part.len(), b.len() - at);
+        ByteBuffer all = byte_buffer(0);
+        all.append(t.part);
+        all.append(b.slice(at, at + take));
+        t.part = all.freeze();
+        at += take;
+        if (take < 1) { tls_refuse(t, "an empty record"); return; }
+        if (t.part.len() == want && want > 5) {
+            Bytes record = t.part;
+            t.part = bytes("");
+            tls_record(t, record);
+        } else if (t.part.len() == 5) {
+            if (net_two(t.part, 3) < 1) { tls_refuse(t, "an empty record"); return; }
+        }
+    }
+}
+
+//! needs record.len() >= 6, record.len() <= 16645
+void tls_record(NetTls t, Bytes record) {
+    ByteInt kind = record.at(0);
+    if (net_two(record, 1) != 771) { tls_refuse(t, "not TLS"); return; }
+    Bytes body = record.slice(5, record.len());
+    if (kind == 20) {
+        // Some send this for the sake of old equipment on the way. It means nothing, once.
+        if (t.changed || t.open == 1 || body != net_hex(bytes("01"))) { tls_refuse(t, "a record out of place"); return; }
+        t.changed = true;
+        return;
+    }
+    if (!t.sealed) {
+        if (body.len() > TLS_PLAIN) { tls_refuse(t, "too long a record"); return; }
+        if (kind == TLS_ALERT) { tls_over(t, "refused by the other side"); return; }
+        if (kind != TLS_TALK) { tls_refuse(t, "a record out of place"); return; }
+        tls_talk(t, body);
+        return;
+    }
+    if (kind != TLS_DATA) { tls_refuse(t, "a record that is not sealed"); return; }
+    Bytes inner = net_keys_open(t.keys, body);
+    ByteInt end = tls_end(inner);
+    if (end < 1) { tls_refuse(t, "a record that was changed on the way"); return; }
+    ByteInt what = inner.at(end - 1);
+    Bytes said = inner.slice(0, end - 1);
+    if (said.len() > TLS_PLAIN) { tls_refuse(t, "too long a record"); return; }
+    if (t.peer_ended) { tls_refuse(t, "more after the end"); return; }
+    if (what == TLS_DATA) { tls_heard(t, said); return; }
+    if (t.idle >= TLS_IDLE) { tls_refuse(t, "too much that says nothing"); return; }
+    t.idle += 1;
+    if (what == TLS_TALK && said.len() > 0) { tls_talk(t, said); return; }
+    if (what == TLS_ALERT && said.len() == 2 && t.talk.len() == 0) {
+        if (said.at(1) == 0 && t.open == 1) {
+            t.peer_ended = true;
+            tls_both_done(t);
+        } else {
+            tls_over(t, "refused by the other side");
+        }
+        return;
+    }
+    tls_refuse(t, "a record out of place");
+}
+
+// Where the padding of zeros begins, 0 if there is nothing else.
+//! gives 0 <= result, result <= b.len()
+ByteInt tls_end(Bytes b) {
+    ByteInt end = b.len();
+    Tainted bool zeros = true;
+    //! keeps 0 <= end, end <= b.len()
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (zeros && end > 0) {
+            if (b.at(end - 1) == 0) { end -= 1; } else { zeros = false; }
+        }
+    }
+    return end;
+}
+
+// Something for the program.
+void tls_heard(NetTls t, Bytes b) {
+    if (t.open != 1 || t.turn != 6 || t.talk.len() != 0) { tls_refuse(t, "a record out of place"); return; }
+    if (b.len() == 0) {
+        if (t.idle >= TLS_IDLE) { tls_refuse(t, "too much that says nothing"); return; }
+        t.idle += 1;
+        return;
+    }
+    if (t.inbox.len() + b.len() > 4194304) { tls_refuse(t, "more than the program takes"); return; }
+    t.idle = 0;
+    t.inbox.append(b);
+}
+
+// A piece of the messages by which the two agree. One may come in many records, and many in one.
+//! needs b.len() <= 16384
+void tls_talk(NetTls t, Bytes b) {
+    if (t.talk.len() + b.len() > TLS_MESSAGE) { tls_refuse(t, "too long a message"); return; }
+    ByteBuffer all = byte_buffer(0);
+    all.append(t.talk);
+    all.append(b);
+    Bytes here = all.freeze();
+    t.talk = bytes("");
+    ByteInt at = 0;
+    Tainted bool more = true;
+    //! keeps 0 <= at, at <= here.len()
+    for (ByteInt i = 0; i < 16; i += 1) {
+        if (more && here.len() - at >= 4) {
+            ByteInt long = net_three(here, at + 1);
+            if (long > 131068) { tls_refuse(t, "too long a message"); return; }
+            if (long <= here.len() - at - 4) {
+                tls_one(t, here.slice(at, at + 4 + long), at + 4 + long == here.len());
+                if (t.turn == 0) { return; }
+                at += 4 + long;
+            } else {
+                more = false;
+            }
+        }
+    }
+    if (more && here.len() - at >= 4) { tls_refuse(t, "too many messages"); return; }
+    t.talk = here.slice(at, here.len());
+}
+
+// One whole message. last: nothing follows it in its record, which must be so where the keys change.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_one(NetTls t, Bytes m, Tainted bool last) {
+    ByteInt kind = m.at(0);
+    if (t.turn == 6) { tls_later(t, m, last); return; }
+    Bytes before = t.said;
+    if (before.len() + m.len() > TLS_SAID) { tls_refuse(t, "too much said"); return; }
+    ByteBuffer all = byte_buffer(0);
+    all.append(before);
+    all.append(m);
+    t.said = all.freeze();
+    if (t.turn == 1 && kind == 2 && last) { tls_server_hello(t, m); return; }
+    if (t.turn == 2 && kind == 8) { tls_extensions(t, m); return; }
+    if (t.turn == 3 && kind == 11) { tls_certificates(t, m); return; }
+    if (t.turn == 4 && kind == 15) { tls_signature(t, m, before); return; }
+    if (t.turn == 5 && kind == 20 && last) { tls_finished(t, m, before); return; }
+    tls_refuse(t, "a message out of place");
+}
+
+// The other side's choice, from what this side offered.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_server_hello(NetTls t, Bytes m) {
+    if (t.turn != 1) { tls_refuse(t, "a message out of place"); return; }
+    // The version, 32 random bytes, no session, the cipher, no compression, the length of the rest.
+    if (m.len() < 44) { tls_refuse(t, "a hello that is wrong"); return; }
+    if (net_two(m, 4) != 771 || m.at(38) != 0 || net_two(m, 39) != 4866 || m.at(41) != 0 || net_two(m, 42) != m.len() - 44) { tls_refuse(t, "a hello that is wrong"); return; }
+    // A request to begin again: there is no reason for one, since every way was offered with its share.
+    if (net_holds(m, 6, net_hex(bytes("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")))) { tls_refuse(t, "asked to begin again"); return; }
+    ByteInt at = 44;
+    ByteInt group = 0;
+    Bytes share = bytes("");
+    Tainted bool version = false;
+    //! keeps 44 <= at, at <= m.len(), 0 <= group, group <= 65535
+    for (int i = 0; i < 2; i += 1) {
+        if (m.len() - at < 4) { tls_refuse(t, "a hello that is wrong"); return; }
+        ByteInt kind = net_two(m, at);
+        ByteInt long = net_two(m, at + 2);
+        at += 4;
+        if (long > m.len() - at) { tls_refuse(t, "a hello that is wrong"); return; }
+        if (kind == 43 && !version && long == 2) {
+            if (net_two(m, at) != 772) { tls_refuse(t, "an old version"); return; }
+            version = true;
+        } else {
+            if (kind != 51 || group > 0 || long < 4) { tls_refuse(t, "a hello that is wrong"); return; }
+            group = net_two(m, at);
+            if (net_two(m, at + 2) != long - 4) { tls_refuse(t, "a hello that is wrong"); return; }
+            share = m.slice(at + 4, at + long);
+        }
+        at += long;
+    }
+    if (at != m.len() || !version) { tls_refuse(t, "a hello that is wrong"); return; }
+    if (!net_keys_agree(t.keys, group, share, t.said)) { tls_refuse(t, "no key agreed"); return; }
+    t.sealed = true;
+    t.turn = 2;
+}
+
+// What else the other side took up. Only what was offered may be answered, and each once.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_extensions(NetTls t, Bytes m) {
+    if (t.turn != 2) { tls_refuse(t, "a message out of place"); return; }
+    if (m.len() < 6) { tls_refuse(t, "an answer that is wrong"); return; }
+    if (net_two(m, 4) != m.len() - 6) { tls_refuse(t, "an answer that is wrong"); return; }
+    ByteInt at = 6;
+    Tainted bool name = false;
+    Tainted bool groups = false;
+    Tainted bool spoken = false;
+    //! keeps 6 <= at, at <= m.len()
+    for (int i = 0; i < 3; i += 1) {
+        if (at < m.len()) {
+            if (m.len() - at < 4) { tls_refuse(t, "an answer that is wrong"); return; }
+            ByteInt kind = net_two(m, at);
+            ByteInt long = net_two(m, at + 2);
+            at += 4;
+            if (long > m.len() - at) { tls_refuse(t, "an answer that is wrong"); return; }
+            if (kind == 0 && !name && long == 0) {
+                name = true;
+            } else if (kind == 10 && !groups && long >= 4) {
+                if (net_two(m, at) != long - 2) { tls_refuse(t, "an answer that is wrong"); return; }
+                groups = true;
+            } else {
+                if (kind != 16 || spoken || m.slice(at, at + long) != net_hex(bytes("000908687474702f312e31"))) { tls_refuse(t, "an answer to what was not asked"); return; }
+                spoken = true;
+            }
+            at += long;
+        }
+    }
+    if (at != m.len()) { tls_refuse(t, "an answer that is wrong"); return; }
+    t.turn = 3;
+}
+
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_certificates(NetTls t, Bytes m) {
+    if (t.turn != 3) { tls_refuse(t, "a message out of place"); return; }
+    if (m.len() < 8) { tls_refuse(t, "certificates that are wrong"); return; }
+    if (m.at(4) != 0 || net_three(m, 5) != m.len() - 8) { tls_refuse(t, "certificates that are wrong"); return; }
+    List<NetCertificate> all = new List<NetCertificate>();
+    ByteInt at = 8;
+    //! keeps 8 <= at, at <= m.len()
+    for (int i = 0; i < NET_CERTS_MOST; i += 1) {
+        if (at < m.len()) {
+            if (m.len() - at < 5) { tls_refuse(t, "certificates that are wrong"); return; }
+            ByteInt long = net_three(m, at);
+            at += 3;
+            // Two bytes follow each: nothing was asked about it, so nothing more may be said.
+            if (long < 1 || long > m.len() - at - 2) { tls_refuse(t, "certificates that are wrong"); return; }
+            all.push(new NetCertificate{der: m.slice(at, at + long)});
+            at += long;
+            if (net_two(m, at) != 0) { tls_refuse(t, "an answer to what was not asked"); return; }
+            at += 2;
+        }
+    }
+    if (at != m.len()) { tls_refuse(t, "too many certificates"); return; }
+    NetServerKey key = net_chain_open(t.keys, all, t.host, t.roots, t.now);
+    if (key.refused != "") { tls_refuse(t, key.refused); return; }
+    t.curve = key.curve;
+    t.point = key.point;
+    t.chain = 1;
+    t.turn = 4;
+}
+
+// The other side signs all that was said, with the key its certificate gives. before: what it signs.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_signature(NetTls t, Bytes m, Bytes before) {
+    if (t.turn != 4 || t.chain < 1) { tls_refuse(t, "a message out of place"); return; }
+    if (m.len() < 8) { tls_refuse(t, "a signature that is wrong"); return; }
+    ByteInt way = 1283;
+    if (t.curve == 256) { way = 1027; }
+    if (net_two(m, 4) != way || net_two(m, 6) != m.len() - 8) { tls_refuse(t, "a signature that is wrong"); return; }
+    Bytes numbers = net_signature_numbers(m, 8, m.len(), t.curve);
+    Bytes hash = net_keys_hash(t.keys, before);
+    if (numbers.len() == 0 || hash.len() != 48) { tls_refuse(t, "a signature that is wrong"); return; }
+    ByteBuffer what = byte_buffer(146);
+    //! keeps what.len() == i
+    for (ByteInt i = 0; i < 64; i += 1) { what.push(32); }
+    what.append(bytes("TLS 1.3, server CertificateVerify"));
+    what.push(0);
+    what.append(hash);
+    if (!net_keys_signed(t.keys, t.curve, t.point, what.freeze(), numbers)) { tls_refuse(t, "a signature that is wrong"); return; }
+    t.signed = 1;
+    t.turn = 5;
+}
+
+// The last check: that both sides heard the same. Then this side says the same, and the line is open.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_finished(NetTls t, Bytes m, Bytes before) {
+    if (t.turn != 5 || t.chain < 1 || t.signed < 1) { tls_refuse(t, "a message out of place"); return; }
+    if (!net_keys_server_finished(t.keys, before, m.slice(4, m.len()))) { tls_refuse(t, "something was changed on the way"); return; }
+    Bytes value = net_keys_finished(t.keys, t.said);
+    if (value.len() != 48) { tls_refuse(t, "no key"); return; }
+    if (!tls_seal(t, TLS_TALK, tls_message(20, value))) { return; }
+    if (!net_keys_application(t.keys, t.said)) { tls_refuse(t, "no key"); return; }
+    t.said = bytes("");
+    t.idle = 0;
+    t.finished = 1;
+    t.turn = 6;
+    t.open = 1;
+}
+
+// Once open there are two messages: tickets to come back with, which this side never uses, and new keys.
+//! needs m.len() >= 4, m.len() <= 131072
+void tls_later(NetTls t, Bytes m, Tainted bool last) {
+    if (t.turn != 6) { tls_refuse(t, "a message out of place"); return; }
+    if (m.at(0) == 4) { return; }
+    if (m.at(0) != 24 || m.len() != 5 || !last || t.updates >= TLS_UPDATES) { tls_refuse(t, "a message out of place"); return; }
+    t.updates += 1;
+    ByteInt both = m.at(4);
+    if (both > 1 || !net_keys_update(t.keys, false)) { tls_refuse(t, "a message out of place"); return; }
+    if (both == 1 && !t.ended) {
+        if (!tls_seal(t, TLS_TALK, net_hex(bytes("1800000100")))) { return; }
+        if (!net_keys_update(t.keys, true)) { tls_refuse(t, "no key"); }
+    }
+}

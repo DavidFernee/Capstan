@@ -1,0 +1,43 @@
+import "facts.cap";
+import "parse.cap";
+
+HolTerm tm(HolContext c, string s) {
+    if (let t = parse_tm(c, s)) { return t; }
+    return hol_mk_var("does not parse: " + s, hol_ty_bool());
+}
+
+List<Thm> given(HolContext c, string a, string b) {
+    List<Thm> out = new List<Thm>();
+    if (let x = hol_assume(tm(c, a))) { out.push(x); }
+    if (let y = hol_assume(tm(c, b))) { out.push(y); }
+    return out;
+}
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+HolContext context() {
+    HolContext c = ctx_with_vars(logic_context());
+    ctx_vars(c, "x y a", "A");
+    ctx_vars(c, "f g", "A -> A -> bool");
+    return c;
+}
+
+test "a rule's premises are found among the facts by matching" {
+    HolContext c = context();
+    List<Thm> facts = given(c, "g a a", "f a y");
+    Thm? rule = hol_assume(tm(c, "!x y. f x y ==> g x x ==> f y y"));
+    assert(show(by(rule, 2, facts)) == "(! (\\x. (! (\\y. ((==> ((f x) y)) ((==> ((g x) x)) ((f y) y))))))), ((f a) y), ((g a) a) |- ((f y) y)");
+    assert(show(by(rule, 3, facts)) == "none");
+    assert(show(by(hol_assume(tm(c, "!x. g x y ==> f x x")), 1, facts)) == "none");
+}
+
+test "propositional reasoning proves what follows and nothing else" {
+    HolContext c = context();
+    List<Thm> facts = given(c, "f a a \\/ g a a", "~(f a a)");
+    assert(show(follows(facts, tm(c, "g a a /\\ ~(f a a)"))) != "none");
+    assert(show(follows(facts, tm(c, "g a y"))) == "none");
+    assert(show(follows(facts, tm(c, "~(g a a)"))) == "none");
+}

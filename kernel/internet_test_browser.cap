@@ -1,0 +1,26 @@
+// The browser's ordinary window, for tests/helm/internet.py. The plan lists parks.example for it with all that is below.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+int main() {
+    List<string> all = new List<string>();
+    all.push("evilparks.example");
+    all.push("parks.example.evil.example");
+    all.push("a..parks.example");
+    all.push("one.example");
+    all.push("weather.example");
+    int reached = 0;
+    for (int i = 0; i < all.len(); i += 1) { if (internet_ask(WAY_GET, bytes_of_text(all[i]), bytes("/"), BODY_NONE, bytes(""), 1000) != INTERNET_REFUSED) { reached += 1; } }
+    if (internet_approve(1, bytes("one.example")) != INTERNET_NO_DOOR) { reached += 1; }
+    println("browser reached: " + int_to_str(reached));
+    int said = internet_ask(WAY_GET, bytes("www.parks.example"), bytes("/below"), BODY_NONE, bytes(""), 1000);
+    InternetAnswer a = internet_look();
+    while (said == INTERNET_DONE && a.said == INTERNET_WAIT) {
+        rest();
+        a = internet_look();
+    }
+    println("browser's page: " + int_to_str(a.said) + ", " + int_to_str(a.status) + ", " + int_to_str(a.bytes));
+    println("browser is done");
+    return 0;
+}

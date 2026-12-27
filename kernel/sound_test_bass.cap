@@ -1,0 +1,25 @@
+// The bass of tests/helm/sound.py, on the right only: another program, mixed with the tune.
+import "helm/ask.cap";
+import "helm/play.cap";
+import "sound_test_tune.cap";
+
+int main() {
+    List<int> words = new List<int>();
+    for (int i = 0; i < TUNE_MOMENTS; i += 2) {
+        words.push(two_moments(0, tune_moment(tune_bass(i / TUNE_NOTE), i), 0, tune_moment(tune_bass(i / TUNE_NOTE), i + 1)));
+        if (words.len() < PLAY_MOST && i + 2 < TUNE_MOMENTS) { continue; }
+        int given = 0;
+        while (given < words.len()) {
+            int taken = play(words, given);
+            if (taken < 0) {
+                println("bass: nobody plays this");
+                return 1;
+            }
+            given += taken;
+            if (given < words.len()) { rest(); }
+        }
+        words = new List<int>();
+    }
+    println("bass: all given");
+    return 0;
+}

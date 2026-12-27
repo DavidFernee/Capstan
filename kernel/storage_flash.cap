@@ -1,0 +1,127 @@
+// Schooner: a flash chip on the board, for the one program that has its pages (RFC-schooner-storage.md, ST-D).
+//
+// The chip is read like memory. Everything else is asked of it by writing commands to its own addresses, in the
+// language that many such chips share (Common Flash Interface, Intel's commands). QEMU's ARM board has two chips side by side
+// that answer together, 16 bits each; its PC has one chip that takes 32 bits at a time. `lanes` turns a command into
+// what each chip must hear.
+//
+// Once a chip says that something went wrong, or does not finish, nothing more is written to it. So a save that failed never
+// counts, because its root would have come last. The caller asks `flash_works` before it says that anything is saved.
+import "helm/ask.cap";
+import "storage/areas.cap";
+
+const int LANES_ONE = 1;
+const int LANES_TWO = 65537;            // the same number in both halves of a word
+const int FLASH_ARRAY = 255;            // commands: answer with what is kept,
+const int FLASH_QUERY = 152;            // ... with what kind of chip it is,
+const int FLASH_STATE = 112;            // ... with how its work goes,
+const int FLASH_FORGET = 80;            // ... forget what went wrong before,
+const int FLASH_WRITE = 64;             // ... write the word that comes next,
+const int FLASH_ERASE = 32;             // ... erase this sector,
+const int FLASH_SURE = 208;             // ... yes, erase it
+const int FLASH_READY = 128;            // what a chip says of its work
+const int FLASH_WRONG = 58;             // it could not erase or write, had not the voltage for it, or the sector is locked
+const int FLASH_PATIENCE = 20000000;    // looks at a chip that is busy
+const int LOW_HALF = 4294967295;
+const int QUERY_AT = 85;                // where a chip hears a query, and where its answers are: byte 85 or word 85
+const int ANSWER_AT = 16;
+const int ANSWER_REGIONS = 44;
+const int ANSWER_SECTOR = 47;
+const int PC_SECTOR = 512;              // words of 64 bits. The PC's chip says it where a read of 32 bits cannot see it
+const int PAGE_WORDS = 512;
+
+export struct Flash {
+    int lanes;
+    ChipShape shape;
+    bool reading;               // whether it answers with what it keeps, rather than with how its work goes
+    bool written;               // whether it was told to write or erase since it last settled
+    bool works;
+}
+
+// The chip in the program's pages, or none if none answers that this can use.
+export Flash? flash_open(int pages) {
+    if (pages < 1) { return none; }
+    if (let two = side_by_side(pages)) { return two; }
+    return pc_chip(pages);
+}
+
+export ChipShape flash_shape(Flash f) { return new ChipShape{sectors: f.shape.sectors, sector_words: f.shape.sector_words}; }
+
+export bool flash_works(Flash f) { return f.works; }
+
+Flash made(int lanes, int pages, int sector_words) {
+    Flash f = new Flash{lanes: lanes, shape: new ChipShape{sectors: pages * PAGE_WORDS / sector_words, sector_words: sector_words}, reading: false, written: false, works: true};
+    schooner_set_chip(0, FLASH_FORGET * lanes);
+    return f;
+}
+
+Flash? side_by_side(int pages) {
+    schooner_set_chip(0, FLASH_ARRAY * LANES_TWO);
+    schooner_set_chip(QUERY_AT, FLASH_QUERY * LANES_TWO);
+    bool there = schooner_chip(ANSWER_AT) == 'Q' * LANES_TWO && schooner_chip(ANSWER_AT + 1) == 'R' * LANES_TWO &&
+        schooner_chip(ANSWER_AT + 2) == 'Y' * LANES_TWO && schooner_chip(ANSWER_AT + 3) == LANES_TWO && schooner_chip(ANSWER_REGIONS) == LANES_TWO;
+    int each = (schooner_chip(ANSWER_SECTOR) & 255) + 256 * (schooner_chip(ANSWER_SECTOR + 1) & 255);
+    schooner_set_chip(0, FLASH_ARRAY * LANES_TWO);
+    if (!there || each < 1) { return none; }
+    return made(LANES_TWO, pages, 2 * each * 256 / 8);
+}
+
+Flash? pc_chip(int pages) {
+    schooner_set_chip(0, FLASH_ARRAY);
+    schooner_set_chip(QUERY_AT / 4, FLASH_QUERY);
+    bool there = schooner_chip(ANSWER_AT / 4) == 'Q' && schooner_chip(ANSWER_REGIONS / 4) == 1;
+    schooner_set_chip(0, FLASH_ARRAY);
+    if (!there) { return none; }
+    return made(LANES_ONE, pages, PC_SECTOR);
+}
+
+// Wait until the chip has done what it was told at `at`.
+void finish_work(Flash f, int at) {
+    for (int i = 0; i < FLASH_PATIENCE; i += 1) {
+        int says = schooner_chip(at);
+        if ((says & (FLASH_READY * f.lanes)) != FLASH_READY * f.lanes) { continue; }
+        if ((says & (FLASH_WRONG * f.lanes)) != 0) { break; }
+        return;
+    }
+    f.works = false;
+}
+
+void write_half(Flash f, int at, Tainted int value) {
+    if (!f.works || at < 0 || at >= 2 * f.shape.sectors * f.shape.sector_words) { return; }
+    f.reading = false;
+    f.written = true;
+    schooner_set_chip(at, FLASH_WRITE * f.lanes);
+    schooner_set_chip(at, value);
+    finish_work(f, at);
+}
+
+impl Chip<Flash> for Flash {
+    int chip_read(Flash self, int word) {
+        if (!self.reading) { schooner_set_chip(0, FLASH_ARRAY * self.lanes); }
+        self.reading = true;
+        return schooner_chip(2 * word) | wrapping_shl(schooner_chip(2 * word + 1), 32);
+    }
+    void chip_write(Flash self, int word, Tainted int value) {
+        write_half(self, 2 * word, value & LOW_HALF);
+        write_half(self, 2 * word + 1, (value >>> 32) & LOW_HALF);
+    }
+    void chip_erase(Flash self, int sector) {
+        if (!self.works || sector < 0 || sector >= self.shape.sectors) { return; }
+        int at = 2 * sector * self.shape.sector_words;
+        self.reading = false;
+        self.written = true;
+        schooner_set_chip(at, FLASH_ERASE * self.lanes);
+        schooner_set_chip(at, FLASH_SURE * self.lanes);
+        finish_work(self, at);
+    }
+    // finish_work has waited for every word already. A chip that is really a file on another machine also has to know when
+    // everything before must be on the disk: asked here for its state, it says that it is busy until that is so. A chip
+    // that was given no work since it forgot its state may have none to tell (QEMU's).
+    void chip_settle(Flash self) {
+        if (!self.works || !self.written) { return; }
+        self.reading = false;
+        self.written = false;
+        schooner_set_chip(0, FLASH_STATE * self.lanes);
+        finish_work(self, 0);
+    }
+}

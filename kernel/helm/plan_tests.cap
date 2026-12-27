@@ -1,0 +1,919 @@
+// Tests of the plan: insecure ones are refused, and in the ones that start, no program ever
+// reaches anything its role does not allow, whatever it asks the kernel for. The random runs also check
+// what the proofs in lib/hol/authority.cap and plan_start.cap say of the kernel.
+import "objects.cap";
+import "plan.cap";
+import "sched.cap";
+
+Role role_at(int n) {
+    if (n == 0) { return Role.MotionGate; }
+    if (n == 1) { return Role.MotorDriver; }
+    if (n == 2) { return Role.JointSensors; }
+    if (n == 3) { return Role.ResetControl; }
+    if (n == 4) { return Role.Controller; }
+    if (n == 5) { return Role.Planner; }
+    if (n == 6) { return Role.Agent; }
+    if (n == 7) { return Role.Network; }
+    if (n == 8) { return Role.Screen; }
+    if (n == 9) { return Role.StopController; }
+    if (n == 10) { return Role.Storage; }
+    if (n == 11) { return Role.NetworkCard; }
+    if (n == 12) { return Role.App; }
+    if (n == 13) { return Role.Browser; }
+    if (n == 14) { return Role.Visitor; }
+    if (n == 15) { return Role.Sound; }
+    return Role.Approver;
+}
+
+const int ROLES = 17;
+const int ROBOT_ROLES = 12;        // all but those with a window
+
+Plan empty_plan(Edition e) {
+    return new Plan{
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
+    };
+}
+
+void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: program, door: d}); }
+
+// A robot with one program in each role, numbered as in `role_at`.
+Plan robot() { return robot_in(Edition.Robot); }
+
+Plan robot_in(Edition e) {
+    Plan p = empty_plan(e);
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    link(p, 0, Door.Motors);
+    link(p, 2, Door.Sense);
+    link(p, 3, Door.Reset);
+    link(p, 3, Door.Stop);
+    link(p, 4, Door.Command);
+    link(p, 5, Door.Goals);
+    link(p, 6, Door.Ask);
+    link(p, 6, Door.Stop);
+    link(p, 7, Door.Ask);
+    link(p, 9, Door.Lower);
+    link(p, 6, Door.Store);
+    link(p, 8, Door.Store);
+    link(p, 7, Door.Wire);
+    p.chip = 16384;
+    p.areas.push(new PlanArea{program: 8, owner: 1, blocks: 64});
+    p.areas.push(new PlanArea{program: 6, owner: 2, blocks: 2048});
+    p.balances = true;
+    return p;
+}
+
+string started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(s) {
+            if (can_run(s.kernel, 2)) { return "the root still runs"; }
+            if (!sound(s.kernel)) { return "not a state the proofs are about"; }
+            if (someone_has_power(s.kernel)) { return "someone holds a power"; }
+            for (int i = 0; i < p.programs.len(); i += 1) { if (!within_role(s, p, i)) { return "more than its role"; } }
+            return "";
+        }
+        case Refused(reason) { return reason; }
+    }
+}
+
+test "a sound robot starts, and so do a television and a device" {
+    assert(started(robot()) == "");
+    Plan tv = empty_plan(Edition.Television);
+    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    link(tv, 0, Door.Internet);
+    tv.sites.push(new PlanSite{program: 0, name: "weather.example", below: false});
+    tv.network = a_place();
+    assert(started(tv) == "");
+    tv.edition = Edition.Devices;
+    assert(started(tv) == "");
+}
+
+test "only the listed programs may use each door" {
+    // Written out here on its own, so that a change to the rule has to be made twice. Rows are
+    // doors in the order of `door_at`; columns are roles in the order of `role_at`.
+    string table = "10000000000000000" + "00001000000000000" + "00100000000000000" + "01111111111000000" +
+        "00010000000000000" + "00000100000000000" + "00000011100000000" + "00000110100001100" +
+        "00000110000000000" + "00000000010000000" + "00000110100000001" + "00000000000011100" +
+        "00000001000000000" + "00000000000000001" + "00000110100011100" + "00000000100000000";
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        assert(door_number(door_at(d)) == d);
+        for (int r = 0; r < ROLES; r += 1) {
+            assert(may_use(role_at(r), door_at(d)) == (table.at(d * ROLES + r) == '1'));
+        }
+    }
+}
+
+test "a plan that joins what must be kept apart is refused, for every role and door" {
+    int refused = 0;
+    for (int r = 0; r < ROBOT_ROLES; r += 1) {
+        for (int d = 0; d < PLAN_DOORS; d += 1) {
+            Plan p = robot();
+            link(p, r, door_at(d));
+            string why = started(p);
+            if (!may_use(role_at(r), door_at(d))) {
+                assert(why == "a program is linked to a door its role may not use");
+                refused += 1;
+            } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area" || why == "a program that uses the network has no site" || why == "there is nobody to approve a site for" || ((door_at(d) == Door.Play || door_at(d) == Door.Consent) && why == "a link leads to a service that is not there")); }
+        }
+    }
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        Plan p = desktop();
+        link(p, 1, door_at(d));
+        string why = "a link is given twice";
+        if (door_at(d) == Door.Play) {
+            why = "a link leads to a service that is not there";
+        } else if (door_at(d) != Door.Window) {
+            why = "a program is linked to a door its role may not use";
+            refused += 1;
+        }
+        assert(started(p) == why);
+    }
+    assert(refused == 160 + PLAN_DOORS - 2);
+}
+
+// A desktop with two apps.
+Plan desktop() { return desktop_in(Edition.Devices); }
+
+Plan desktop_in(Edition e) {
+    Plan p = empty_plan(e);
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0, core: 0, spares: 0});
+    for (int i = 0; i < 2; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325, core: 0, spares: 0});
+        link(p, 1 + i, Door.Window);
+    }
+    return p;
+}
+
+test "only an app has a window, it says how large, and it has a desktop to show it" {
+    assert(started(desktop()) == "");
+    assert(started(desktop_in(Edition.Television)) == "");
+    Plan p = desktop();
+    p.programs[1].window = 0;
+    assert(started(p) == "an app's window is not said");
+    p.programs[1].window = -1;
+    assert(started(p) == "a window has no such size");
+    p.programs[1].window = PLAN_MOST_MEMORY + 1;
+    assert(started(p) == "a window has no such size");
+    p.programs[1].window = PLAN_MOST_MEMORY;
+    assert(started(p) == "");
+    p = desktop();
+    PlanLink _last = p.links.remove_at(1);
+    assert(started(p) == "an app is not linked to the desktop");
+    p = desktop();
+    p.programs[0].role = Role.Planner;
+    p.programs[0].screen = 0;
+    assert(started(p) == "a link leads to a service that is not there");
+    p = desktop();
+    p.programs[0].window = 1;
+    assert(started(p) == "only an app has a window");
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        p = robot();
+        p.programs[i].window = 1;
+        assert(started(p) == "only an app has a window");
+    }
+    p = desktop();
+    p.front_time = 400;
+    assert(started(p) == "");
+    p.front_time = -1;
+    assert(started(p) == "there is no such time");
+    p.front_time = 5;
+    assert(started(p) == "a program could miss its deadline");
+    p = robot();
+    p.front_time = 400;
+    assert(started(p) == "nothing can come to the front of a system without apps");
+    p = robot();
+    p.programs.push(desktop().programs[1]);
+    link(p, ROBOT_ROLES, Door.Window);
+    assert(started(p) == "a robot has no apps");
+}
+
+test "a system that came up with an app on a robot does not pass" {
+    Plan p = robot();
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    match (plan_start(p, 0)) {
+        case Refused(_reason) { assert(false); }
+        case Running(s) {
+            assert(starts_safely(s, p));
+            p.programs[ROBOT_ROLES].role = Role.App;
+            assert(!starts_safely(s, p));
+            p.edition = Edition.Devices;
+            assert(starts_safely(s, p));
+        }
+    }
+}
+
+test "a robot without any one of its safety parts is refused" {
+    for (int gone = 0; gone < 4; gone += 1) {
+        Plan p = robot();
+        PlanLink _link = p.links.remove_at(gone);
+        assert(started(p) != "");
+    }
+    Plan falls = robot();
+    PlanLink _lower = falls.links.remove_at(9);
+    assert(started(falls) == "a robot that balances needs a stop controller to lower it");
+    falls.balances = false;
+    assert(started(falls) == "");
+    Plan twice = robot();
+    twice.programs[8].role = Role.MotionGate;
+    assert(started(twice) == "a role is filled twice");
+    Plan missing = robot();
+    missing.programs[1].role = Role.Agent;
+    assert(started(missing) == "a link leads to a service that is not there");
+    assert(started(robot_in(Edition.Television)) == "only a robot has this role");
+}
+
+test "a plan that does not say each program's memory, or gives a screen to another program, is refused" {
+    for (int i = 0; i < robot().programs.len(); i += 1) {
+        Plan p = robot();
+        p.programs[i].memory = 0;
+        assert(started(p) == "a program's memory is not said");
+        p.programs[i].memory = -1;
+        assert(started(p) == "a program's memory is not said");
+        p.programs[i].memory = PLAN_MOST_MEMORY + 1;
+        assert(started(p) == "a program is given more memory than any may have");
+        p.programs[i].memory = PLAN_MOST_MEMORY;
+        assert(started(p) == "");
+        p.programs[i].screen = -1;
+        assert(started(p) == "a screen has no such size");
+        p.programs[i].screen = PLAN_MOST_MEMORY + 1;
+        assert(started(p) == "a screen has no such size");
+        p.programs[i].screen = 1;
+        if (p.programs[i].role == Role.Screen) { assert(started(p) == ""); }
+        else { assert(started(p) == "only the screen has pages that the display shows"); }
+    }
+}
+
+test "a plan that gives storage to nobody, to a stranger or twice is refused" {
+    Plan p = robot();
+    p.chip = 0;
+    assert(started(p) == "a flash chip needs the storage program, and that needs a chip");
+    p.chip = -1;
+    assert(started(p) == "a flash chip has no such size");
+    p.chip = PLAN_MOST_MEMORY + 1;
+    assert(started(p) == "a flash chip has no such size");
+    p = robot();
+    p.programs[10].role = Role.Agent;
+    assert(started(p) == "a link leads to a service that is not there");
+    PlanLink _screen = p.links.remove_at(11);
+    PlanLink _agent = p.links.remove_at(10);
+    assert(started(p) == "a flash chip needs the storage program, and that needs a chip");
+    p.chip = 0;
+    assert(started(p) == "an area is given to a program that is not linked to the storage");
+    p.areas = new List<PlanArea>();
+    assert(started(p) == "");
+    p = robot();
+    PlanArea gone = p.areas.remove_at(1);
+    assert(started(p) == "a program that saves has no area");
+    p.areas.push(gone);
+    p.areas.push(gone);
+    assert(started(p) == "a program is given two areas");
+    PlanArea _again = p.areas.remove_at(2);
+    p.areas.push(new PlanArea{program: 5, owner: 3, blocks: 1});
+    assert(started(p) == "an area is given to a program that is not linked to the storage");
+    p.areas[2].program = ROBOT_ROLES;
+    assert(started(p) == "an area names no program");
+    p.areas[2].program = -1;
+    assert(started(p) == "an area names no program");
+    p = robot();
+    p.areas[1].owner = 1;
+    assert(started(p) == "two areas have one owner");
+    p.areas[1].owner = 0;
+    assert(started(p) == "an area has no owner");
+    p.areas[1].owner = 2;
+    p.areas[1].blocks = 0;
+    assert(started(p) == "an area has no such size");
+    p.areas[1].blocks = PLAN_MOST_BLOCKS + 1;
+    assert(started(p) == "an area has no such size");
+    p.areas[1].blocks = PLAN_MOST_BLOCKS;
+    assert(started(p) == "");
+}
+
+// A television whose screen and planner may reach the network.
+Plan online() {
+    Plan p = empty_plan(Edition.Television);
+    List<Role> roles = new List<Role>();
+    roles.push(Role.Screen);
+    roles.push(Role.Planner);
+    roles.push(Role.Network);
+    roles.push(Role.NetworkCard);
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    for (int i = 0; i < 2; i += 1) {
+        link(p, i, Door.Internet);
+        p.sites.push(new PlanSite{program: i, name: "weather.example", below: false});
+    }
+    link(p, 2, Door.Wire);
+    p.network = a_place();
+    return p;
+}
+
+PlanNetwork a_place() { return new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83}; }
+
+// The reason why a machine at this place is refused, or "".
+string placed(PlanNetwork n) {
+    Plan p = online();
+    p.network = n;
+    return started(p);
+}
+
+test "a plan with sites says where the machine is on its network, by the addresses of single machines" {
+    Plan p = online();
+    p.network = none;
+    assert(started(p) == "sites are given without the machine's place on the network");
+    p = robot();
+    p.network = a_place();
+    assert(started(p) == "a place on the network is given to a plan that reaches no site");
+    // Both ends of 2000::/3, where the directory is too, and of fd00::/8, where only the machine may be
+    List<int> good = new List<int>();
+    good.push(0x2000000000000000);
+    good.push(0x3fffffffffffffff);
+    good.push(-0x300000000000000);
+    good.push(-0x200000000000001);
+    // ::, just outside the good ones, fe80::, ff02::
+    List<int> bad = new List<int>();
+    bad.push(0);
+    bad.push(0x1fffffffffffffff);
+    bad.push(0x4000000000000000);
+    bad.push(-0x300000000000001);
+    bad.push(-0x200000000000000);
+    bad.push(-0x180000000000000);
+    bad.push(-0xfe000000000000);
+    for (int i = 0; i < good.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = good[i];
+        assert(placed(n) == "");
+        n = a_place();
+        n.directory_high = good[i];
+        if (i < 2) { assert(placed(n) == ""); } else { assert(placed(n) == "the directory has no such address"); }
+    }
+    for (int i = 0; i < bad.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = bad[i];
+        assert(placed(n) == "the machine has no such address");
+        n = a_place();
+        n.directory_high = bad[i];
+        assert(placed(n) == "the directory has no such address");
+    }
+    PlanNetwork n = a_place();
+    n.directory_high = n.own_high;
+    assert(placed(n) == "");
+    n.directory_low = n.own_low;
+    assert(placed(n) == "the machine is given as its own directory");
+    // No card, one bit too many, less than nothing, and every card at once
+    List<int> cards = new List<int>();
+    cards.push(0);
+    cards.push(0x1000000000000);
+    cards.push(-1);
+    cards.push(0xffffffffffff);
+    cards.push(0x010000000000);
+    for (int i = 0; i < cards.len(); i += 1) {
+        n = a_place();
+        n.router = cards[i];
+        assert(placed(n) == "the router's card has no such address");
+    }
+    n = a_place();
+    n.directory = "9.9.9.9";
+    assert(placed(n) == "the directory has no such name");
+}
+
+test "a program reaches the network only for sites that the plan names, and only the network program has the card" {
+    assert(started(online()) == "");
+    Plan p = online();
+    PlanSite _gone = p.sites.remove_at(1);
+    assert(started(p) == "a program that uses the network has no site");
+    p = online();
+    p.sites.push(new PlanSite{program: 1, name: "weather.example", below: false});
+    assert(started(p) == "a site is given twice");
+    p.sites[2].name = "news.example";
+    assert(started(p) == "");
+    p.sites[2].program = 2;
+    assert(started(p) == "a site is given to a program that is not linked to the network");
+    p.sites[2].program = 4;
+    assert(started(p) == "a site names no program");
+    p.sites[2].program = -1;
+    assert(started(p) == "a site names no program");
+    p.sites[2].program = 1;
+    p.sites[2].name = "*.example";
+    assert(started(p) == "a site has no such name");
+    p = online();
+    for (int i = 0; i < PLAN_MOST_SITES - 2; i += 1) { p.sites.push(new PlanSite{program: 0, name: "n" + int_to_str(i) + ".example", below: false}); }
+    assert(started(p) == "");
+    p.sites.push(new PlanSite{program: 1, name: "one.more.example", below: false});
+    assert(started(p) == "too many sites");
+    p = online();
+    PlanLink _wire = p.links.remove_at(2);
+    assert(started(p) == "a network card needs the network program, linked to it");
+    p = online();
+    p.programs[3].role = Role.Agent;
+    assert(started(p) == "a link leads to a service that is not there");
+    p = online();
+    p.programs[3].role = Role.NetworkCard;
+    p.programs[1].role = Role.NetworkCard;
+    assert(started(p) == "a role is filled twice");
+}
+
+// A desktop, the network program with its card, a browser and a visitor.
+Plan browsing() {
+    Plan p = empty_plan(Edition.Devices);
+    List<Role> roles = new List<Role>();
+    roles.push(Role.Screen);
+    roles.push(Role.Network);
+    roles.push(Role.NetworkCard);
+    roles.push(Role.Browser);
+    roles.push(Role.Visitor);
+    roles.push(Role.Approver);
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    link(p, 5, Door.Approve);
+    link(p, 1, Door.Wire);
+    link(p, 3, Door.Internet);
+    link(p, 4, Door.Internet);
+    link(p, 0, Door.Consent);
+    p.sites.push(new PlanSite{program: 3, name: "gov.example", below: true});
+    p.sites.push(new PlanSite{program: 3, name: "news.example", below: false});
+    p.network = a_place();
+    return p;
+}
+
+test "only a browser reaches the names below a site, and a visitor has no site but what is approved" {
+    assert(started(browsing()) == "");
+    Plan p = online();
+    int agent = p.sites[0].program;
+    p.sites[0].below = true;
+    assert(p.programs[agent].role != Role.Browser && started(p) == "only a browser reaches the names below a site");
+    Plan endings = browsing();
+    endings.sites.push(new PlanSite{program: 3, name: "gov", below: true});
+    endings.sites.push(new PlanSite{program: 3, name: "int", below: true});
+    assert(started(endings) == "");
+    endings.sites[2].below = false;
+    assert(started(endings) == "a site has no such name");
+    endings.sites[2] = new PlanSite{program: 3, name: "com", below: true};
+    assert(started(endings) == "a site has no such name");
+    p.sites[0] = new PlanSite{program: agent, name: "gov", below: true};
+    assert(started(p) == "only a browser reaches the names below a site");
+    Plan own = browsing();
+    own.sites.push(new PlanSite{program: 4, name: "other.example", below: false});
+    assert(started(own) == "a visitor has no sites of its own");
+    Plan wide = browsing();
+    wide.sites.push(new PlanSite{program: 4, name: "other.example", below: true});
+    assert(started(wide) == "only a browser reaches the names below a site");
+    Plan two = browsing();
+    two.programs.push(new PlanProgram{role: Role.Visitor, budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started(two) == "a role is filled twice");
+    Plan spare = browsing();
+    spare.programs[4].spares = 1;
+    assert(started(spare) == "a visitor is started again when a person says so, and has no spare");
+    Plan alone = browsing();
+    PlanLink _approve = alone.links.remove_at(0);
+    assert(started(alone) == "a visitor needs the network, and the approver for its sites");
+    Plan away = browsing();
+    away.programs[4].core = 1;
+    assert(started(away) == "a visitor is not on the core of the desktop and the network program");
+    Plan nobody = browsing();
+    nobody.programs[4].role = Role.Browser;
+    nobody.programs[3].role = Role.App;
+    nobody.programs[3].window = 8;
+    assert(started(nobody) != "");
+    // The visitor alone is reason enough for a place on the network, and needs one.
+    Plan only = browsing();
+    PlanProgram _approver = only.programs.remove_at(5);
+    PlanProgram _visitor = only.programs.remove_at(4);
+    PlanLink _consent = only.links.remove_at(4);
+    PlanLink _internet = only.links.remove_at(3);
+    PlanLink _approves = only.links.remove_at(0);
+    assert(started(only) == "");
+    Plan placeless = browsing();
+    placeless.network = none;
+    assert(started(placeless) == "sites are given without the machine's place on the network");
+    Plan moving = robot();
+    moving.programs.push(new PlanProgram{role: Role.Browser, budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started(moving) == "a robot has no apps");
+}
+
+test "the approver is asked by the desktop, has a screen like its, and has no spare" {
+    Plan deaf = browsing();
+    PlanLink _consent = deaf.links.remove_at(4);
+    assert(started(deaf) == "the desktop cannot ask the approver");
+    Plan bare = browsing();
+    bare.programs[0].screen = 100;
+    assert(started(bare) == "the approver has not the same screen as the desktop");
+    bare.programs[5].screen = 100;
+    assert(started(bare) == "");
+    Plan spare = browsing();
+    spare.programs[5].spares = 1;
+    assert(started(spare) == "a program with a device or a window has no spare");
+    Plan away = browsing();
+    away.programs[5].core = 1;
+    assert(started(away) == "a program with a device is not on the first core");
+    Plan idle = browsing();
+    PlanLink _approve = idle.links.remove_at(0);
+    PlanProgram _visitor = idle.programs.remove_at(4);
+    assert(started(idle) != "");
+    Plan two = browsing();
+    two.programs.push(two.programs[5]);
+    assert(started(two) == "a role is filled twice");
+}
+
+test "a site is a whole name, and never an address" {
+    assert(is_site("weather.example"));
+    assert(is_site("a.b"));
+    assert(is_site("xn--bcher-kva.example"));
+    assert(is_site("1.2.3.example"));
+    string part = repeat("a", 63);
+    assert(is_site(part + ".example"));
+    assert(!is_site(part + "a.example"));
+    assert(is_site("a." + repeat("b.", 58) + "cc"));
+    assert(!is_site("a." + repeat("b.", 58) + "ccc"));
+    string wrong = " |.|example|.example|example.|a..b|-a.example|a-.example|a.b-|a.-b|A.example|weather.Example|a_b.example|*.example|a b.example|" +
+        "127.0.0.1|a.1|a.12-3|[::1]|a:b.example|a/b.example|a.example/|user@a.example|a.example:80";
+    List<string> all = new List<string>();
+    int from = 0;
+    for (int i = 0; i <= wrong.len(); i += 1) {
+        if (i < wrong.len() && wrong.at(i) != '|') { continue; }
+        all.push(wrong.slice(from, i));
+        from = i + 1;
+    }
+    assert(all.len() == 24);
+    for (int i = 0; i < all.len(); i += 1) { assert(!is_site(all[i])); }
+    assert(!is_site(""));
+    for (int ch = 1; ch < 256; ch += 1) {
+        bool may = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.';
+        assert(is_site("a" + char_str(ch) + "a.example") == may);
+    }
+}
+
+// Whether a program in this role is one that moves a robot.
+bool moves(int n) {
+    Role role = role_at(n);
+    return role == Role.MotionGate || role == Role.MotorDriver || role == Role.JointSensors || role == Role.ResetControl || role == Role.Controller || role == Role.StopController;
+}
+
+bool has_device(int n) { return role_at(n) == Role.Screen || role_at(n) == Role.Storage || role_at(n) == Role.NetworkCard; }
+
+// The robot with its moving programs on the second core.
+Plan robot_on_two() {
+    Plan p = robot();
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { if (moves(i)) { p.programs[i].core = 1; } }
+    return p;
+}
+
+string started_on(Plan p, int core) {
+    match (plan_start(p, core)) {
+        case Running(s) {
+            bool all = is_whole(s.schedule);
+            for (int i = 0; i < p.programs.len(); i += 1) { all = all && within_role(s, p, i); }
+            if (!all) { return "more than its role, or a time that is not its own"; }
+            return "";
+        }
+        case Refused(reason) { return reason; }
+    }
+}
+
+bool is_whole(Scheduler s) { return s.now == 0 && s.frame > 0; }
+
+test "a program with a device, a window or a part in moving a robot has no spare, and there are only so many" {
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        Plan p = robot();
+        p.programs[i].spares = 1;
+        string said = started(p);
+        int d = domain_of(role_at(i));
+        if (role_at(i) == Role.Screen || role_at(i) == Role.Storage || role_at(i) == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); }
+        else if (d < 2) { assert(said == "only a person starts what moves a robot again"); }
+        else { assert(said == ""); }
+    }
+    Plan p = online();
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        Role role = p.programs[i].role;
+        p.programs[i].spares = 7;
+        string said = started(p);
+        if (role == Role.Screen || role == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); } else { assert(said == ""); }
+        p.programs[i].spares = 8;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = -1;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = 0;
+    }
+    assert(started(p) == "");
+    // Thirty programs and spares on a core, and no more
+    Plan few = empty_plan(Edition.Devices);
+    for (int i = 0; i < 4; i += 1) { few.programs.push(new PlanProgram{role: Role.Agent, budget: 40, period: 2000, memory: 1, screen: 0, window: 0, core: 0, spares: 6}); }
+    few.programs[0].spares = 7;
+    few.programs[1].spares = 7;
+    assert(started(few) == "");
+    few.programs[2].spares = 7;
+    assert(started(few) == "too many spares");
+    few.programs[3].core = 1;
+    assert(started(few) == "");
+}
+
+test "on several cores nothing shares a robot's moving programs' core, and devices are on the first" {
+    for (int core = 0; core < PLAN_MOST_CORES; core += 1) { assert(started_on(robot_on_two(), core) == ""); }
+    assert(cores_of(robot()) == 1);
+    assert(cores_of(robot_on_two()) == 2);
+    assert(started_on(robot(), -1) == "there is no such core");
+    assert(started_on(robot(), PLAN_MOST_CORES) == "there is no such core");
+    // Any one program moved to the other core
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        Plan p = robot_on_two();
+        p.programs[i].core = 1 - p.programs[i].core;
+        if (moves(i)) { assert(plan_fault(p) == "a robot's programs that move it are on different cores"); }
+        else if (has_device(i)) { assert(plan_fault(p) == "a program with a device is not on the first core"); }
+        else { assert(plan_fault(p) == "a robot's core for moving has another program"); }
+        p.programs[i].core = 2;
+        assert(plan_fault(p) != "" || (!moves(i) && !has_device(i)));
+        p.programs[i].core = -1;
+        assert(plan_fault(p) == "there is no such core");
+        p.programs[i].core = PLAN_MOST_CORES;
+        assert(plan_fault(p) == "there is no such core");
+    }
+    Plan p = robot_on_two();
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { if (moves(i)) { p.programs[i].core = 2; } }
+    assert(plan_fault(p) == "a core has no program");
+}
+
+test "an app with a window may run on another core than the desktop, which stays on the first" {
+    Plan p = desktop();
+    assert(started_on(p, 0) == "");
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].role != Role.App) { continue; }
+        p.programs[i].core = 1;
+        assert(plan_fault(p) == "");
+        p.programs[i].core = 0;
+    }
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == Role.Screen) { p.programs[i].core = 1; } }
+    assert(plan_fault(p) == "a program with a device is not on the first core");
+}
+
+test "each core has the time of a whole one, and one that is late stops all" {
+    Plan p = empty_plan(Edition.Devices);
+    p.planning_time = 850;
+    p.network_time = 100;
+    p.safety_time = 25;
+    p.control_time = 25;
+    for (int i = 0; i < 2; i += 1) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    assert(started_on(p, 0) == "");
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started_on(p, 0) == "a program could miss its deadline");
+    p.programs[2].core = 1;
+    assert(started_on(p, 0) == "" && started_on(p, 1) == "");
+    p.programs[2].budget = 1900;
+    assert(started_on(p, 0) == "a program could miss its deadline" && started_on(p, 1) == "a program could miss its deadline");
+}
+
+string repeat(string s, int n) {
+    string out = "";
+    for (int i = 0; i < n; i += 1) { out = out + s; }
+    return out;
+}
+
+test "a plan that is malformed or cannot keep time is refused" {
+    assert(started(empty_plan(Edition.Devices)) == "wrong number of programs");
+    Plan p = robot();
+    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    assert(started(p) == "wrong number of programs");
+    PlanProgram _extra = p.programs.remove_at(PLAN_MAX_PROGRAMS);
+    assert(started(p) == "");
+    p = robot();
+    link(p, ROBOT_ROLES, Door.Stop);
+    assert(started(p) == "a link names no program");
+    p = robot();
+    link(p, -1, Door.Stop);
+    assert(started(p) == "a link names no program");
+    p = robot();
+    p.programs[0].budget = 1900;
+    assert(started(p) == "a program could miss its deadline");
+    p = robot();
+    p.network_time = 0;
+    assert(started(p) == "a program could miss its deadline");
+}
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+ObjKind any_kind(Random r) {
+    int n = below(r, 4);
+    if (n == 0) { return ObjKind.Endpoint; }
+    if (n == 1) { return ObjKind.CNode; }
+    if (n == 2) { return ObjKind.Frame; }
+    return ObjKind.Untyped;
+}
+
+// A slot the thread holds something in, most of the time.
+int held(Random r, Kernel k, int me) {
+    int slot = below(r, PLAN_REGISTERS + 2);
+    for (int i = 0; i < 24; i += 1) {
+        int at = own_slot(k, me, slot);
+        if (at != OBJ_NONE && slot_works(k, at)) { return slot; }
+        slot = below(r, PLAN_REGISTERS + 2);
+    }
+    return slot;
+}
+
+bool sender_waits(Kernel k, int me, int slot) {
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return false; }
+    int first = k.pages[k.slots[at].object].first;
+    return first != OBJ_NONE && k.pages[first].status == ThreadStatus.Sending;
+}
+
+// What lib/hol/authority.cap calls a power: a right that could give a program more than it has.
+int powers() { return MAY_GRANT | MAY_FILL | MAY_RETYPE | MAY_RECLAIM | MAY_CONFIGURE; }
+
+struct Holding { int program; int object; int badge; int rights; }
+
+// Everything each program can use now: a state of lib/hol/authority.cap.
+List<Holding> holdings(Started s) {
+    List<Holding> all = new List<Holding>();
+    for (int i = 0; i < s.threads.len(); i += 1) {
+        for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
+            int at = own_slot(s.kernel, s.threads[i], slot);
+            if (at == OBJ_NONE || !slot_works(s.kernel, at)) { continue; }
+            ObjSlot c = s.kernel.slots[at];
+            all.push(new Holding{program: i, object: c.object, badge: c.badge, rights: c.rights});
+        }
+    }
+    return all;
+}
+
+// STEP of lib/hol/authority.cap from a state in which nobody holds a power: whatever a program holds
+// after, it held before, with the same badge or with none.
+bool is_step(List<Holding> before, List<Holding> after) {
+    for (int i = 0; i < before.len(); i += 1) { if ((before[i].rights & powers()) != 0) { return false; } }
+    for (int i = 0; i < after.len(); i += 1) {
+        Holding now = after[i];
+        int found = 0;
+        for (int j = 0; j < before.len(); j += 1) {
+            Holding was = before[j];
+            if (was.program == now.program && was.object == now.object && (was.badge == 0 || was.badge == now.badge)) { found = found | was.rights; }
+        }
+        if ((found & now.rights) != now.rights) { return false; }
+    }
+    return true;
+}
+
+// SOUND of lib/hol/authority_kernel.cap: every slot was filled with counts that its object and its
+// parent had by then, so was every thread's table, and no slot is in the tables of two different CNodes.
+// The proof needs it of the state a plan starts in, and shows that every request keeps it.
+bool sound(Kernel k) {
+    for (int i = 0; i < k.slots.len(); i += 1) {
+        ObjSlot s = k.slots[i];
+        if (s.epoch > k.pages[s.object].epoch) { return false; }
+        if (s.parent != OBJ_NONE && (s.parent_serial > k.slots[s.parent].serial || s.parent_withdrawn > k.slots[s.parent].withdrawn)) { return false; }
+    }
+    List<int> table = new List<int>(k.slots.len(), OBJ_NONE);
+    for (int p = 0; p < k.pages.len(); p += 1) {
+        int cnode = k.pages[p].cnode;
+        if (cnode == OBJ_NONE) { continue; }
+        if (k.pages[p].cnode_epoch > k.pages[cnode].epoch) { return false; }
+        for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, p, slot);
+            if (at == OBJ_NONE) { continue; }
+            if (table[at] != OBJ_NONE && table[at] != cnode) { return false; }
+            table[at] = cnode;
+        }
+    }
+    return true;
+}
+
+// Whether any thread at all, stopped or not, still has a power. The proofs count them all.
+bool someone_has_power(Kernel k) {
+    for (int p = 0; p < k.pages.len(); p += 1) {
+        for (int slot = 0; slot < OBJ_MAX_CNODE_PAGES * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, p, slot);
+            if (at != OBJ_NONE && slot_works(k, at) && (k.slots[at].rights & powers()) != 0) { return true; }
+        }
+    }
+    return false;
+}
+
+test "the check of a state sees a count from the future, and a power left behind" {
+    match (plan_start(robot(), 0)) {
+        case Refused(_reason) { assert(false); }
+        case Running(s) {
+            Kernel k = s.kernel;
+            int at = own_slot(k, s.threads[1], 0);
+            assert(sound(k) && !someone_has_power(k));
+            k.slots[at].rights = k.slots[at].rights | MAY_GRANT;
+            assert(someone_has_power(k));
+            k.slots[at].epoch += 1;
+            assert(!sound(k));
+        }
+    }
+}
+
+test "the check of a step refuses what a step may not do" {
+    List<Holding> before = new List<Holding>();
+    before.push(new Holding{program: 1, object: 5, badge: 0, rights: MAY_RECEIVE});
+    before.push(new Holding{program: 1, object: 6, badge: 2, rights: MAY_SEND});
+    List<Holding> after = new List<Holding>();
+    assert(is_step(before, after) && is_step(before, before));
+    after.push(new Holding{program: 1, object: 5, badge: 9, rights: MAY_RECEIVE});
+    assert(is_step(before, after));
+    after[0].rights = MAY_RECEIVE | MAY_SEND;
+    assert(!is_step(before, after));
+    after[0] = new Holding{program: 1, object: 6, badge: 3, rights: MAY_SEND};
+    assert(!is_step(before, after));
+    after[0] = new Holding{program: 2, object: 6, badge: 2, rights: MAY_SEND};
+    assert(!is_step(before, after));
+    before[1].rights = MAY_SEND | MAY_GRANT;
+    assert(!is_step(before, before));
+}
+
+// Mostly the robot, and now and then the desktop with its apps.
+Plan plan_for(int run) {
+    if (run % 4 == 3) { return desktop(); }
+    return robot();
+}
+
+test "whatever the programs of a running system ask for, none reaches beyond its role" {
+    Random r = new Random{state: 2512};
+    int delivered = 0;
+    int minted = 0;
+    for (int run = 0; run < 40; run += 1) {
+        Plan p = plan_for(run);
+        match (plan_start(p, 0)) {
+            case Refused(_reason) { assert(false); }
+            case Running(s) {
+                Kernel k = s.kernel;
+                assert(sound(k));
+                for (int step = 0; step < 1200; step += 1) {
+                    int i = below(r, p.programs.len());
+                    int me = s.threads[i];
+                    if (!runnable(k, me)) { continue; }
+                    int a = held(r, k, me);
+                    int b = below(r, PLAN_REGISTERS + 2);
+                    int act = below(r, 24);
+                    List<Holding> before = holdings(s);
+                    KResult got = KResult.Done;
+                    if (act < 6) {
+                        // Wait mostly where somebody is waiting to send, or everyone soon waits for ever.
+                        if (!sender_waits(k, me, a) && below(r, 12) != 0) { continue; }
+                        got = k_receive(k, me, a, b, true);
+                    } else if (act < 12) {
+                        List<int> caps = new List<int>();
+                        if (below(r, 2) == 0) { caps.push(b); }
+                        bool call = below(r, 8) == 0;
+                        got = k_send(k, me, a, new List<int>(1, step), caps, call, call || below(r, 4) == 0);
+                        if (got == KResult.Done || (got == KResult.Blocked && k.pages[me].status == ThreadStatus.AwaitingReply)) { delivered += 1; }
+                    } else if (act < 16) {
+                        got = k_reply(k, me, new List<int>());
+                    } else if (act < 19) {
+                        int table = OBJ_NONE;
+                        if (below(r, 3) == 0) { table = below(r, PLAN_REGISTERS + 1); }
+                        int badge = below(r, 12);
+                        if (below(r, 2) == 0) { badge = i + 1; }
+                        int rights = 1 + below(r, 8191);
+                        if (below(r, 2) == 0) { rights = MAY_SEND; }
+                        got = k_mint(k, me, a, rights, badge, table, b);
+                        if (got == KResult.Done) { minted += 1; }
+                    } else if (act == 19) {
+                        got = k_retype(k, me, a, any_kind(r), 1 + below(r, 3), b);
+                        assert(got != KResult.Done);
+                    } else if (act == 20) {
+                        got = k_reclaim(k, me, a);
+                        assert(got != KResult.Done && got != KResult.More);
+                    } else if (act == 21) {
+                        got = k_start(k, me, a, b);
+                        assert(got != KResult.Done);
+                    } else if (act == 22) {
+                        got = k_revoke(k, me, a);
+                        assert(got != KResult.Done);
+                    } else {
+                        got = k_move(k, me, a, b);
+                    }
+                    assert(is_step(before, holdings(s)));
+                    if (got != KResult.Done && got != KResult.Blocked) { continue; }
+                    for (int j = 0; j < p.programs.len(); j += 1) { assert(within_role(s, p, j)); }
+                }
+                assert(sound(k) && !runnable(k, 2));
+            }
+        }
+    }
+    // The runs did something: messages arrived, and programs copied what they held.
+    assert(delivered > 50 && minted > 100);
+}
+
+test "one program has the sound chip, others may only give it sound, and nothing that moves a robot is near it" {
+    Plan p = desktop();
+    p.programs.push(new PlanProgram{role: Role.Sound, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    int sound = p.programs.len() - 1;
+    for (int i = 0; i < sound; i += 1) { link(p, i, Door.Play); }
+    assert(started(p) == "");
+    link(p, sound, Door.Display);
+    assert(started(p) == "a program is linked to a door its role may not use");
+    Plan silent = desktop();
+    link(silent, 1, Door.Play);
+    assert(started(silent) == "a link leads to a service that is not there");
+    Plan two = desktop();
+    for (int i = 0; i < 2; i += 1) { two.programs.push(new PlanProgram{role: Role.Sound, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    assert(started(two) == "a role is filled twice");
+    Plan spare = desktop();
+    spare.programs.push(new PlanProgram{role: Role.Sound, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 1});
+    assert(started(spare) == "a program with a device or a window has no spare");
+    Plan away = desktop();
+    away.programs.push(new PlanProgram{role: Role.Sound, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 1, spares: 0});
+    assert(started(away) == "a program with a device is not on the first core");
+}

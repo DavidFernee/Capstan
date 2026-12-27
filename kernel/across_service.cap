@@ -1,0 +1,20 @@
+// A service for tests/helm/across.py. It answers every call with the words that came, each times 3 plus its place, and one word
+// more: who asked, by the badge that the kernel gives.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+int main() {
+    int door = door_number(Door.Ask);
+    int got = receive_now(door);                // this may bring the first question already
+    if (got == SAID_NO_CAPABILITY) { door = door_number(Door.Internet); }
+    while (true) {
+        while (got != SAID_DONE) { got = receive(door); }
+        got = SAID_WOULD_BLOCK;
+        int count = schooner_word(MESSAGE_COUNT);
+        int from = schooner_word(MESSAGE_BADGE);
+        if (count >= MESSAGE_MOST) { count = MESSAGE_MOST - 1; }
+        for (int i = 0; i < count; i += 1) { schooner_set_word(i, wrapping_add(wrapping_mul(schooner_word(i), 3), i)); }
+        schooner_set_word(count, from);
+        if (reply(count + 1) == SAID_BAD_ARGUMENT) { println("the service could not answer"); }
+    }
+}

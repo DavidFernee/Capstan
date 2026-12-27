@@ -1,0 +1,298 @@
+// One TCP connection that this machine opens (RFC 9293). There is no way to be connected to: no
+// function here listens, and a segment for a connection that was not opened gets no answer.
+//
+// Nothing here reads a clock or a card. The caller gives the time and the segments that arrive, and
+// asks for the next segment to send until there is none:
+//
+//     NetTcp t = net_tcp_open(my_port, 443, first);        // first: 32 random bits
+//     net_tcp_say(t, bytes);                               // queue what to send
+//     net_tcp_arrived(t, segment, now_ms);
+//     if (let s = net_tcp_next(t, now_ms).segment) { ... send it ... }
+//     Bytes got = net_tcp_take(t);                         // what the other side said, in order
+//
+// What arrives out of order is not kept: the other side sends it again. That is slower on a line that
+// loses packets, and leaves no store of pieces for anyone to fill.
+
+import "wire.cap";
+import "packet.cap";
+
+const int TCP_ROOM = 65535;                 // the most kept for the program to take, and the most queued
+const int TCP_MOD = 4294967295;             // sequence numbers go round after this
+const int TCP_HALF = 2147483648;
+const int TCP_LONGEST = 1099511627776;      // bytes in one direction, in the life of a connection
+const int TCP_WAIT = 1000;                  // the first wait before sending again, in ms (RFC 6298)
+const int TCP_WAIT_MOST = 60000;
+const int TCP_TRIES = 8;
+const int TCP_LATEST = 4503599627370496;    // the last moment a clock may show
+
+// phase: 1 asked, 2 open, 3 over. The counts are of bytes since the start, so they never go round.
+//! always 1 <= phase, phase <= 3, 1 <= here, here <= 65535, 1 <= there, there <= 65535
+//! always 0 <= first, first <= 4294967295, 0 <= peer_first, peer_first <= 4294967295
+//! always 0 <= done, done <= 1099511758847, 0 <= flying, flying <= reach, reach <= out.len(), out.len() <= 65535
+//! always 0 <= got, got <= 1099511758847, inbox.len() <= 65535, 0 <= peer_room, peer_room <= 65535
+//! always 1 <= most, most <= 1216, 1216 <= pace, pace <= 65535, 1216 <= slow, slow <= 65535
+//! always 0 <= due, due <= 4503599627430496, 1000 <= wait, wait <= 60000, 0 <= tries, tries <= 8, 0 <= repeats, repeats <= 3
+export opaque struct NetTcp {
+    ByteInt phase;
+    ByteInt here;
+    ByteInt there;
+    ByteInt first;          // the number before this side's first byte
+    ByteInt peer_first;     // and before the other side's
+    ByteInt done;           // bytes the other side has said it has
+    ByteInt flying;         // bytes on their way
+    ByteInt reach;          // and the most that ever were, before some had to be sent again
+    Bytes out;              // what is not known to have arrived, and what waits to be sent
+    ByteInt got;            // bytes received in order
+    ByteBuffer inbox;       // those the program has not taken
+    ByteInt peer_room;      // how many more the other side takes
+    ByteInt most;           // bytes in one segment
+    ByteInt pace;           // bytes that may be on their way at once (RFC 5681)
+    ByteInt slow;           // above this the pace grows slowly
+    ByteInt due;            // when to send again, 0 for never
+    ByteInt wait;
+    ByteInt tries;
+    ByteInt repeats;         // answers in a row that say nothing new
+    Tainted bool answer;     // the other side is owed an answer
+    Tainted bool ending;     // the program has said all it will say
+    Tainted bool ended;      // and that is on its way
+    Tainted bool end_sent;   // or was, once
+    Tainted bool end_known;  // and has arrived
+    Tainted bool peer_ended; // the other side has said all it will say
+    string why;              // why it is over
+}
+
+// A connection to be opened from port here to port there, or none if those are not ports or first is
+// not 32 bits. first must be random, so that nobody can guess what the next segment looks like.
+export NetTcpResult net_tcp_open(ByteInt here, ByteInt there, ByteInt first) {
+    if (here < 1 || here > 65535 || there < 1 || there > 65535 || first < 0 || first > TCP_MOD) { return new NetTcpResult{tcp: none}; }
+    NetTcp t = new NetTcp{phase: 1, here: here, there: there, first: first, peer_first: 0, done: 0, flying: 0, reach: 0, out: bytes(""), got: 0,
+        inbox: byte_buffer(0), peer_room: 0, most: 1216, pace: 12160, slow: 65535, due: 0, wait: TCP_WAIT, tries: 0, repeats: 0,
+        answer: false, ending: false, ended: false, end_sent: false, end_known: false, peer_ended: false, why: ""};
+    return new NetTcpResult{tcp: t};
+}
+
+export struct NetTcpResult { NetTcp? tcp; }
+
+export Tainted bool net_tcp_is_open(NetTcp t) { return t.phase == 2; }
+export Tainted bool net_tcp_is_over(NetTcp t) { return t.phase == 3; }
+export string net_tcp_why(NetTcp t) { return t.why; }
+
+// Queues bytes to send: false, and none of them queued, if there is no room or no more may be said.
+export Tainted bool net_tcp_say(NetTcp t, Bytes b) {
+    if (t.phase == 3 || t.ending || b.len() > TCP_ROOM - t.out.len()) { return false; }
+    ByteBuffer all = byte_buffer(0);
+    all.append(t.out);
+    all.append(b);
+    t.out = all.freeze();
+    return true;
+}
+
+// Nothing more will be said. The connection closes when both sides have said this.
+export void net_tcp_end(NetTcp t) { t.ending = true; }
+
+// Forgets the connection at once.
+export void net_tcp_drop(NetTcp t) { net_tcp_over(t, "dropped here"); }
+
+// What has arrived since the last time, in order.
+export Bytes net_tcp_take(NetTcp t) {
+    if (t.inbox.len() > 32768) { t.answer = true; }         // the other side may have been waiting for room
+    return t.inbox.freeze();
+}
+
+// Has the other side said all it will, and has the program taken it all?
+export Tainted bool net_tcp_heard_all(NetTcp t) { return t.peer_ended && t.inbox.len() == 0; }
+
+//! gives t.phase == 3
+void net_tcp_over(NetTcp t, string why) {
+    if (t.phase != 3) { t.why = why; }
+    t.phase = 3;
+    t.flying = 0;
+    t.reach = 0;
+    t.out = bytes("");
+    t.due = 0;
+}
+
+// How far seq is past `from`, going round.
+//! needs 0 <= seq, seq <= 4294967295, 0 <= from, from <= 2199023255552
+//! gives 0 <= result, result <= 4294967295
+ByteInt net_tcp_past(ByteInt seq, ByteInt from) { return (seq - from) & TCP_MOD; }
+
+// A segment arrived. One that does not belong to this connection changes nothing.
+export void net_tcp_arrived(NetTcp t, NetSegment s, ByteInt now) {
+    if (now < 0 || now > TCP_LATEST) { net_tcp_over(t, "no clock"); return; }
+    if (!net_segment_sound(s) || t.phase == 3 || s.from_port != t.there || s.to_port != t.here) { return; }
+    if (t.phase == 1) { net_tcp_first(t, s); return; }
+    if (t.done > TCP_LONGEST || t.got > TCP_LONGEST) { net_tcp_over(t, "too much said"); return; }
+    net_tcp_rest(t, s, now);
+}
+
+// The answer to the first segment: it must say that it has seen this side's number.
+//! needs 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! needs 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+void net_tcp_first(NetTcp t, NetSegment s) {
+    if ((s.flags & NET_ACK) == 0 || net_tcp_past(s.ack, t.first + 1) != 0) { return; }
+    if ((s.flags & NET_RST) != 0) { net_tcp_over(t, "refused"); return; }
+    if (s.flags != NET_SYN + NET_ACK || s.data.len() != 0) { return; }
+    t.peer_first = s.seq;
+    t.peer_room = s.window;
+    t.most = 1216;
+    if (s.most > 0 && s.most < 1216) { t.most = s.most; }
+    t.phase = 2;
+    t.due = 0;
+    t.wait = TCP_WAIT;
+    t.tries = 0;
+    t.answer = true;
+}
+
+//! needs 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! needs 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+//! needs 0 <= now, now <= 4503599627370496, t.done <= 1099511627776, t.got <= 1099511627776
+void net_tcp_rest(NetTcp t, NetSegment s, ByteInt now) {
+    ByteInt past = net_tcp_past(s.seq, t.peer_first + 1 + t.got);
+    if ((s.flags & NET_RST) != 0) {
+        // Only the very next number ends it; a guess that is merely close is asked about (RFC 5961).
+        if (past == 0) { net_tcp_over(t, "cut off"); }
+        if (past < TCP_ROOM) { t.answer = true; }
+        return;
+    }
+    if ((s.flags & NET_SYN) != 0) { t.answer = true; return; }
+    if ((s.flags & NET_ACK) == 0) { return; }
+    // Bytes that would lie beyond the room this side gave are nobody's who knows the connection.
+    if (past > TCP_ROOM && past < TCP_HALF) { t.answer = true; return; }
+    if (!net_tcp_heard(t, s, now)) { t.answer = true; return; }
+    net_tcp_keep(t, s, past);
+    if (t.end_known && t.peer_ended && !t.answer) { net_tcp_over(t, ""); }
+}
+
+// Takes in what the other side says it has. False if it says it has what was never sent.
+//! needs 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! needs 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+//! needs 0 <= now, now <= 4503599627370496, t.done <= 1099511627776, t.got <= 1099511627776
+Tainted bool net_tcp_heard(NetTcp t, NetSegment s, ByteInt now) {
+    ByteInt news = net_tcp_past(s.ack, t.first + 1 + t.done);
+    if (t.end_known) { news = 0; }
+    ByteInt sent = t.reach;
+    if (t.end_sent && !t.end_known) { sent += 1; }
+    if (news > TCP_HALF) { return true; }           // an old one, late
+    if (news > sent) { return false; }
+    t.tries = 0;
+    if (news > 0) {
+        if (news > t.reach) {
+            t.ended = true;
+            t.end_known = true;
+            news = t.reach;
+        }
+        ByteInt left = t.flying - net_least(news, t.flying);
+        ByteInt reach = t.reach - news;
+        t.flying = 0;
+        t.reach = 0;
+        t.out = t.out.slice(news, t.out.len());
+        t.reach = reach;
+        t.flying = net_least(left, reach);
+        t.done += news;
+        t.repeats = 0;
+        t.wait = TCP_WAIT;
+        t.due = 0;
+        if (t.flying > 0 || (t.ended && !t.end_known)) { t.due = now + t.wait; }
+        ByteInt more = 1216;
+        if (t.pace > t.slow) { more = 1 + 1478656 / t.pace; }
+        t.pace += more;
+        if (t.pace > TCP_ROOM) { t.pace = TCP_ROOM; }
+    } else if (t.flying > 0 && s.data.len() == 0 && s.window == t.peer_room && t.repeats < 3) {
+        t.repeats += 1;
+        if (t.repeats == 3) { net_tcp_again(t); }
+    }
+    t.peer_room = s.window;
+    return true;
+}
+
+// Something was lost: go back to the first byte not known to have arrived, and send more gently.
+void net_tcp_again(NetTcp t) {
+    t.slow = t.flying / 2;
+    if (t.slow < 2432) { t.slow = 2432; }
+    t.pace = t.slow;
+    t.flying = 0;
+    if (!t.end_known) { t.ended = false; }
+}
+
+// Keeps the bytes that come next, and only those.
+//! needs 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! needs 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+//! needs 0 <= past, past <= 4294967295, t.got <= 1099511627776
+void net_tcp_keep(NetTcp t, NetSegment s, ByteInt past) {
+    ByteInt long = s.data.len();
+    if (long == 0 && (s.flags & NET_FIN) == 0) { return; }
+    t.answer = true;
+    if (t.phase == 3 || t.peer_ended) { return; }
+    ByteInt skip = 0;
+    if (past != 0) { skip = TCP_MOD + 1 - past; }   // the start of it came before
+    if (skip > long) { return; }
+    ByteInt take = long - skip;
+    ByteInt room = TCP_ROOM - t.inbox.len();
+    if (take > room) { take = room; }
+    t.inbox.append(s.data.slice(skip, skip + take));
+    t.got += take;
+    if ((s.flags & NET_FIN) != 0 && skip + take == long) {
+        t.got += 1;
+        t.peer_ended = true;
+    }
+}
+
+// The next segment to send now, or none. Ask again until there is none.
+export NetSegmentResult net_tcp_next(NetTcp t, ByteInt now) {
+    if (now < 0 || now > TCP_LATEST) { net_tcp_over(t, "no clock"); return net_no_segment(); }
+    if (t.phase == 3) { return net_no_segment(); }
+    if (t.due > 0 && now >= t.due) {
+        if (t.tries >= TCP_TRIES) { net_tcp_over(t, "no answer"); return net_no_segment(); }
+        t.tries += 1;
+        t.due = 0;
+        t.wait = t.wait * 2;
+        if (t.wait > TCP_WAIT_MOST) { t.wait = TCP_WAIT_MOST; }
+        if (t.phase == 2) { net_tcp_again(t); }
+    }
+    if (t.phase == 1) {
+        if (t.due > 0) { return net_no_segment(); }
+        t.due = now + t.wait;
+        return net_tcp_make(t, NET_SYN, 0, bytes(""));
+    }
+    ByteInt may = net_least(t.pace, t.peer_room);
+    if (may < 1) { may = 1; }                       // one byte, now and then, asks if there is room again
+    ByteInt to = net_least(t.out.len(), may);
+    ByteInt long = 0;
+    if (to > t.flying) { long = net_least(to - t.flying, t.most); }
+    if (long > 0) {
+        ByteInt from = t.flying;
+        if (t.reach < from + long) { t.reach = from + long; }
+        t.flying = from + long;
+        if (t.due == 0) { t.due = now + t.wait; }
+        return net_tcp_make(t, NET_ACK + NET_PSH, from, t.out.slice(from, from + long));
+    }
+    if (t.ending && !t.ended && t.flying == t.out.len()) {
+        t.ended = true;
+        t.end_sent = true;
+        if (t.due == 0) { t.due = now + t.wait; }
+        return net_tcp_make(t, NET_ACK + NET_FIN, t.flying, bytes(""));
+    }
+    if (!t.answer) { return net_no_segment(); }
+    ByteInt at = t.flying;
+    if (t.ended) { at += 1; }
+    NetSegmentResult last = net_tcp_make(t, NET_ACK, at, bytes(""));
+    if (t.end_known && t.peer_ended) { net_tcp_over(t, ""); }
+    return last;
+}
+
+//! needs 0 <= flags, flags <= 31, 0 <= from, from <= 65536
+NetSegmentResult net_tcp_make(NetTcp t, ByteInt flags, ByteInt from, Bytes data) {
+    ByteInt most = 0;
+    ByteInt ack = 0;
+    ByteInt seq = t.first;
+    if (flags == NET_SYN) {
+        most = 1216;
+    } else {
+        ack = (t.peer_first + 1 + t.got) & TCP_MOD;
+        seq = (t.first + 1 + t.done + from) & TCP_MOD;
+    }
+    t.answer = false;
+    NetSegment s = new NetSegment{from_port: t.here, to_port: t.there, seq: seq, ack: ack, flags: flags, window: TCP_ROOM - t.inbox.len(), most: most, data: data};
+    return new NetSegmentResult{segment: s};
+}

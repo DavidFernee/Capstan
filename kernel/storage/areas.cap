@@ -1,0 +1,372 @@
+// Schooner: storage that survives a restart (docs/schooner/RFC-schooner-storage.md, ST-B).
+//
+// Each program that saves has one area of a flash chip, and in it lies the last save that it finished. This file
+// decides where things lie, and keeps two promises: nothing asked for one area ever touches another, and
+// after a power cut at any moment the last finished save, or the one being finished, is there whole.
+//
+// The areas are reached in one place, `area_place`, which knows only offsets into an area. A save goes to the half of
+// its area that the last one does not use, and counts from the moment the first word of its root is written,
+// which is written last. A chip can turn ones into zeros word by word, and zeros into ones only by erasing
+// a whole sector. So a first word that was cut off half way has a one too many and is never taken for a root.
+//
+// What is kept here is already sealed by the caller: a cell is a sealed block with its tag, and a root carries the
+// save's own key, wrapped. Everything read from the chip is checked before it is used, as it may have been changed.
+
+export const int CELL_WORDS = 68;               // 512 bytes, sealed, and 28 more: where the seal starts from, and what shows a change
+export const int KEY_WORDS = 8;                 // what a root keeps for its caller
+export const int STORE_MAX_AREAS = 16;
+export const int STORE_MAX_BLOCKS = 16777216;   // of one area: 8 GiB
+const int STORE_MAX_SECTORS = 16777216;
+const int STORE_MAX_SECTOR = 1048576;           // words
+const int STORE_MAX_NUMBER = 1000000000000000;
+const int BLANK = -1;                           // a word that was erased
+const int ROOT_MARK = 5930754213071702867;
+const int HEAD_MARK = 5930754213071702868;
+const int ROOT_WORDS = 13;                      // mark, number, half, blocks, key, check
+const int HEAD_SECTORS = 2;
+const int HEAD_WORDS = 36;                      // mark, number, count, owner and blocks of each area, check
+const int ROOT_SECTORS = 2;
+
+// A flash chip. A word can be written where it was erased, or to turn more of its ones into zeros.
+export interface Chip<T> {
+    int chip_read(T self, int word);
+    void chip_write(T self, int word, Tainted int value);   // what is kept may be anything, and where may not
+    void chip_erase(T self, int sector);
+    void chip_settle(T self);               // return when all that was written is there to stay
+}
+
+export struct ChipShape { int sectors; int sector_words; }
+
+// What the plan says: who saves, and how much. An owner is a number above 0 that stays the same from start to start.
+export struct AreaWish { int owner; int blocks; }
+
+struct StoreArea {
+    int owner;
+    int blocks;
+    int first;              // its first sector
+    int half;               // sectors in each half
+}
+
+// The last finished save of an area, or the absence of one (number 0).
+struct SavedRoot { int number; int slot; int half; int blocks; List<int> key; }
+
+struct Client { StoreArea area; SavedRoot last; bool saving; int next; }
+
+export opaque struct Store<T> {
+    T chip;
+    ChipShape shape;
+    List<Client> clients;   // in the order of the plan's wishes
+}
+
+export enum Opened<T> { Ready(Store<T> store), Closed(string reason) }
+
+export enum StoreAnswer { Did, No(string reason) }
+
+// ---- Places ----
+
+// Sectors for so many cells.
+int half_sectors(ChipShape shape, int blocks) { return (blocks * CELL_WORDS + shape.sector_words - 1) / shape.sector_words; }
+
+int area_sectors(StoreArea a) { return ROOT_SECTORS + 2 * a.half; }
+
+// The two places where an offset into an area becomes a word or a sector of the chip, or -1 if it is outside. The
+// chip is reached for an area through these alone. tools/hol_storage_check.py makes sure of that, and
+// lib/hol/storage.cap proves that no two areas then ever meet.
+int area_place(ChipShape shape, StoreArea a, int offset) {
+    if (offset < 0 || offset >= area_sectors(a) * shape.sector_words) { return -1; }
+    return a.first * shape.sector_words + offset;
+}
+
+int area_sector(StoreArea a, int sector) {
+    if (sector < 0 || sector >= area_sectors(a)) { return -1; }
+    return a.first + sector;
+}
+
+int area_word<T: Chip<T>>(Store<T> s, StoreArea a, int offset) {
+    int at = area_place(s.shape, a, offset);
+    if (at < 0) { return BLANK; }
+    return s.chip.chip_read(at);
+}
+
+void area_set<T: Chip<T>>(Store<T> s, StoreArea a, int offset, Tainted int value) {
+    int at = area_place(s.shape, a, offset);
+    if (at >= 0) { s.chip.chip_write(at, value); }
+}
+
+void area_erase<T: Chip<T>>(Store<T> s, StoreArea a, int sector) {
+    int at = area_sector(a, sector);
+    if (at >= 0) { s.chip.chip_erase(at); }
+}
+
+// Where a cell begins, from the start of its area.
+int cell_offset(ChipShape shape, StoreArea a, int half, int n) {
+    return (ROOT_SECTORS + half * a.half) * shape.sector_words + n * CELL_WORDS;
+}
+
+// ---- Records: a mark that is written last, and a check word against damage ----
+
+int check_word(List<int> record) {
+    int sum = 1469598103934665603;
+    for (int i = 1; i < record.len() - 1; i += 1) { sum = wrapping_mul(sum ^ record[i], 1099511628211) ^ (sum >>> 29); }
+    return sum;
+}
+
+bool record_sound(List<int> record, int mark) {
+    return record[0] == mark && record[record.len() - 1] == check_word(record);
+}
+
+// ---- Roots ----
+
+SavedRoot no_root() { return new SavedRoot{number: 0, slot: 1, half: 1, blocks: 0, key: new List<int>(KEY_WORDS, 0)}; }
+
+// The root in slot 0 or 1 of an area, or one with number 0 if none is there that checks out.
+SavedRoot read_root<T: Chip<T>>(Store<T> s, StoreArea a, int slot) {
+    List<int> r = new List<int>();
+    for (int i = 0; i < ROOT_WORDS; i += 1) { r.push(area_word(s, a, slot * s.shape.sector_words + i)); }
+    bool sound = record_sound(r, ROOT_MARK) && r[1] >= 1 && r[1] < STORE_MAX_NUMBER && (r[2] == 0 || r[2] == 1) &&
+        r[3] >= 0 && r[3] <= a.blocks;
+    if (!sound) { return no_root(); }
+    SavedRoot root = new SavedRoot{number: r[1], slot: slot, half: r[2], blocks: r[3], key: new List<int>()};
+    for (int i = 0; i < KEY_WORDS; i += 1) { root.key.push(r[4 + i]); }
+    return root;
+}
+
+SavedRoot last_root<T: Chip<T>>(Store<T> s, StoreArea a) {
+    SavedRoot zero = read_root(s, a, 0);
+    SavedRoot one = read_root(s, a, 1);
+    if (one.number > zero.number) { return one; }
+    return zero;
+}
+
+// Make a slot hold no root. Its mark goes first, so that a sector that was erased in part is never one. A mark that was
+// cut off is left as it is: taking its last ones away could make it whole for a moment, over a root that is not.
+void clear_root<T: Chip<T>>(Store<T> s, StoreArea a, int slot) {
+    if (area_word(s, a, slot * s.shape.sector_words) == ROOT_MARK) { area_set(s, a, slot * s.shape.sector_words, 0); }
+    s.chip.chip_settle();
+    area_erase(s, a, slot);
+    s.chip.chip_settle();
+}
+
+void write_root<T: Chip<T>>(Store<T> s, StoreArea a, SavedRoot root) {
+    List<int> r = new List<int>();
+    r.push(ROOT_MARK);
+    r.push(root.number);
+    r.push(root.half);
+    r.push(root.blocks);
+    for (int i = 0; i < KEY_WORDS; i += 1) { r.push(root.key[i]); }
+    r.push(0);
+    r[ROOT_WORDS - 1] = check_word(r);
+    for (int i = 1; i < ROOT_WORDS; i += 1) { area_set(s, a, root.slot * s.shape.sector_words + i, r[i]); }
+    s.chip.chip_settle();
+    area_set(s, a, root.slot * s.shape.sector_words, ROOT_MARK);
+    s.chip.chip_settle();
+}
+
+// ---- The head: who owns which area ----
+
+struct Head { int number; int slot; List<AreaWish> owners; }
+
+// The head in a slot, or none if none is there that checks out.
+Head? read_head<T: Chip<T>>(T chip, ChipShape shape, int slot) {
+    List<int> r = new List<int>();
+    for (int i = 0; i < HEAD_WORDS; i += 1) { r.push(chip.chip_read(slot * shape.sector_words + i)); }
+    if (!record_sound(r, HEAD_MARK) || r[1] < 1 || r[1] >= STORE_MAX_NUMBER || r[2] < 0 || r[2] > STORE_MAX_AREAS) { return none; }
+    Head h = new Head{number: r[1], slot: slot, owners: new List<AreaWish>()};
+    for (int i = 0; i < r[2]; i += 1) { h.owners.push(new AreaWish{owner: r[3 + 2 * i], blocks: r[4 + 2 * i]}); }
+    return h;
+}
+
+bool blank_words<T: Chip<T>>(T chip, int at, int words) {
+    for (int i = 0; i < words; i += 1) { if (chip.chip_read(at + i) != BLANK) { return false; } }
+    return true;
+}
+
+void write_head<T: Chip<T>>(T chip, ChipShape shape, Head h) {
+    int at = h.slot * shape.sector_words;
+    List<int> r = new List<int>(HEAD_WORDS, 0);
+    r[0] = HEAD_MARK;
+    r[1] = h.number;
+    r[2] = h.owners.len();
+    for (int i = 0; i < h.owners.len(); i += 1) {
+        r[3 + 2 * i] = h.owners[i].owner;
+        r[4 + 2 * i] = h.owners[i].blocks;
+    }
+    r[HEAD_WORDS - 1] = check_word(r);
+    if (!blank_words(chip, at, HEAD_WORDS)) {
+        if (chip.chip_read(at) == HEAD_MARK) { chip.chip_write(at, 0); }
+        chip.chip_settle();
+        chip.chip_erase(h.slot);
+        chip.chip_settle();
+    }
+    for (int i = 1; i < HEAD_WORDS; i += 1) { chip.chip_write(at + i, r[i]); }
+    chip.chip_settle();
+    chip.chip_write(at, HEAD_MARK);
+    chip.chip_settle();
+}
+
+// Whether nothing was ever kept on this chip. The first head may have been begun: its mark is missing then, or
+// not all of its zeros are there yet. Both heads are written before anything is saved.
+bool never_used<T: Chip<T>>(T chip, ChipShape shape) {
+    int mark = chip.chip_read(0);
+    return mark != HEAD_MARK && (mark & HEAD_MARK) == HEAD_MARK && blank_words(chip, HEAD_WORDS, shape.sector_words - HEAD_WORDS) &&
+        blank_words(chip, shape.sector_words, shape.sector_words);
+}
+
+bool shape_valid(ChipShape shape) {
+    return shape.sectors > HEAD_SECTORS && shape.sectors <= STORE_MAX_SECTORS && shape.sector_words >= HEAD_WORDS &&
+        shape.sector_words <= STORE_MAX_SECTOR;
+}
+
+// Where each owner's area lies: one after the other, in the head's order. None if a number makes no sense, an
+// owner comes twice, or they do not fit the chip.
+List<StoreArea>? lay_out(ChipShape shape, List<AreaWish> owners) {
+    List<StoreArea> areas = new List<StoreArea>();
+    int next = HEAD_SECTORS;
+    if (owners.len() > STORE_MAX_AREAS) { return none; }
+    for (int i = 0; i < owners.len(); i += 1) {
+        AreaWish w = owners[i];
+        if (w.owner < 1 || w.blocks < 1 || w.blocks > STORE_MAX_BLOCKS) { return none; }
+        for (int j = 0; j < i; j += 1) { if (owners[j].owner == w.owner) { return none; } }
+        StoreArea a = new StoreArea{owner: w.owner, blocks: w.blocks, first: next, half: half_sectors(shape, w.blocks)};
+        next += area_sectors(a);
+        if (next > shape.sectors) { return none; }
+        areas.push(a);
+    }
+    return areas;
+}
+
+int owned_at(List<AreaWish> owners, int owner) {
+    for (int i = 0; i < owners.len(); i += 1) { if (owners[i].owner == owner) { return i; } }
+    return -1;
+}
+
+// ---- Opening ----
+
+// Open the areas that a plan asks for. An owner that the chip does not know gets space that nobody had. One that is
+// on the chip and not in the plan keeps its area. Anything that does not fit together opens nothing.
+export Opened<T> store_open<T: Chip<T>>(T chip, ChipShape shape, List<AreaWish> wishes) {
+    // A copy, so that the caller cannot change it afterwards.
+    ChipShape own_shape = new ChipShape{sectors: shape.sectors, sector_words: shape.sector_words};
+    if (!shape_valid(shape)) { return Opened.Closed("not a chip that this can use"); }
+    Head h = new Head{number: 0, slot: 1, owners: new List<AreaWish>()};
+    for (int slot = 0; slot < HEAD_SECTORS; slot += 1) {
+        if (let found = read_head(chip, shape, slot)) { if (found.number > h.number) { h = found; } }
+    }
+    if (h.number == 0 && !never_used(chip, shape)) { return Opened.Closed("the chip holds something else, or is damaged"); }
+    int known = h.owners.len();
+    for (int i = 0; i < wishes.len(); i += 1) {
+        for (int j = 0; j < i; j += 1) { if (wishes[i].owner == wishes[j].owner) { return Opened.Closed("an owner is named twice"); } }
+        int at = owned_at(h.owners, wishes[i].owner);
+        if (at < 0) { h.owners.push(new AreaWish{owner: wishes[i].owner, blocks: wishes[i].blocks}); }
+        if (at >= 0 && h.owners[at].blocks != wishes[i].blocks) { return Opened.Closed("an area has another size on the chip"); }
+    }
+    if (let areas = lay_out(shape, h.owners)) {
+        Store<T> s = new Store<T>{chip: chip, shape: own_shape, clients: new List<Client>()};
+        // New areas are made empty before the head says that they are anyone's.
+        for (int i = known; i < areas.len(); i += 1) {
+            for (int slot = 0; slot < ROOT_SECTORS; slot += 1) { clear_root(s, areas[i], slot); }
+        }
+        // The first time both heads are written, so that a chip on which one of them is damaged never looks new.
+        int heads = 0;
+        if (areas.len() > known) { heads = 1; }
+        if (h.number == 0) { heads = HEAD_SECTORS; }
+        for (int i = 0; i < heads; i += 1) {
+            h.number += 1;
+            h.slot = 1 - h.slot;
+            write_head(chip, shape, h);
+        }
+        for (int i = 0; i < wishes.len(); i += 1) {
+            StoreArea a = areas[owned_at(h.owners, wishes[i].owner)];
+            s.clients.push(new Client{area: a, last: last_root(s, a), saving: false, next: 0});
+        }
+        return Opened.Ready(s);
+    }
+    return Opened.Closed("the areas do not fit the chip");
+}
+
+// ---- What a program can ask. `who` is its place in the plan's wishes, which the caller has from its badge ----
+
+bool known_client<T>(Store<T> s, int who) { return who >= 0 && who < s.clients.len(); }
+
+// The most blocks it may save, those in its last finished save, and that save's number, 0 if there is none.
+export int store_size<T>(Store<T> s, int who) {
+    if (!known_client(s, who)) { return 0; }
+    return s.clients[who].area.blocks;
+}
+
+export int store_saved<T>(Store<T> s, int who) {
+    if (!known_client(s, who)) { return 0; }
+    return s.clients[who].last.blocks;
+}
+
+export int store_number<T>(Store<T> s, int who) {
+    if (!known_client(s, who)) { return 0; }
+    return s.clients[who].last.number;
+}
+
+// How many blocks the save that was begun has so far.
+export int store_begun<T>(Store<T> s, int who) {
+    if (!known_client(s, who) || !s.clients[who].saving) { return 0; }
+    return s.clients[who].next;
+}
+
+// Word `i` of what the caller kept with the last finished save.
+export int store_key<T>(Store<T> s, int who, int i) {
+    if (!known_client(s, who) || i < 0 || i >= KEY_WORDS) { return 0; }
+    return s.clients[who].last.key[i];
+}
+
+// Read cell `n` of the last finished save into `cell`.
+export StoreAnswer store_read<T: Chip<T>>(Store<T> s, int who, int n, List<int> cell) {
+    if (!known_client(s, who)) { return StoreAnswer.No("no area"); }
+    Client c = s.clients[who];
+    if (c.last.number == 0) { return StoreAnswer.No("nothing was saved"); }
+    if (n < 0 || n >= c.last.blocks) { return StoreAnswer.No("past the end"); }
+    if (cell.len() != CELL_WORDS) { return StoreAnswer.No("not a cell"); }
+    int at = cell_offset(s.shape, c.area, c.last.half, n);
+    for (int i = 0; i < CELL_WORDS; i += 1) { cell[i] = area_word(s, c.area, at + i); }
+    return StoreAnswer.Did;
+}
+
+// Begin a new save, and give up one that was begun and not finished. The last finished one stays.
+export StoreAnswer store_begin<T: Chip<T>>(Store<T> s, int who) {
+    if (!known_client(s, who)) { return StoreAnswer.No("no area"); }
+    Client c = s.clients[who];
+    if (c.last.number >= STORE_MAX_NUMBER - 1) { return StoreAnswer.No("no more saves"); }
+    // The other root may still name the half that is about to be erased.
+    clear_root(s, c.area, 1 - c.last.slot);
+    int half = 1 - c.last.half;
+    for (int i = 0; i < c.area.half; i += 1) { area_erase(s, c.area, ROOT_SECTORS + half * c.area.half + i); }
+    c.saving = true;
+    c.next = 0;
+    return StoreAnswer.Did;
+}
+
+// Write the next cell of the save that was begun.
+export StoreAnswer store_write<T: Chip<T>>(Store<T> s, int who, int n, List<Tainted int> cell) {
+    if (!known_client(s, who)) { return StoreAnswer.No("no area"); }
+    Client c = s.clients[who];
+    if (!c.saving) { return StoreAnswer.No("no save was begun"); }
+    if (n != c.next) { return StoreAnswer.No("not the next block"); }
+    if (n >= c.area.blocks) { return StoreAnswer.No("the area is full"); }
+    if (cell.len() != CELL_WORDS) { return StoreAnswer.No("not a cell"); }
+    int at = cell_offset(s.shape, c.area, 1 - c.last.half, n);
+    for (int i = 0; i < CELL_WORDS; i += 1) { area_set(s, c.area, at + i, cell[i]); }
+    c.next += 1;
+    return StoreAnswer.Did;
+}
+
+// Make the save that was begun the last finished one. When this returns, it is there to stay.
+export StoreAnswer store_finish<T: Chip<T>>(Store<T> s, int who, List<int> key) {
+    if (!known_client(s, who)) { return StoreAnswer.No("no area"); }
+    Client c = s.clients[who];
+    if (!c.saving) { return StoreAnswer.No("no save was begun"); }
+    if (key.len() != KEY_WORDS) { return StoreAnswer.No("not a key"); }
+    s.chip.chip_settle();
+    SavedRoot root = new SavedRoot{number: c.last.number + 1, slot: 1 - c.last.slot, half: 1 - c.last.half, blocks: c.next, key: new List<int>()};
+    for (int i = 0; i < KEY_WORDS; i += 1) { root.key.push(key[i]); }
+    write_root(s, c.area, root);
+    c.saving = false;
+    c.last = root;
+    return StoreAnswer.Did;
+}

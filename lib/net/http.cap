@@ -1,0 +1,375 @@
+// One request to a site and its answer (HTTP/1.1, RFC 9112), over a protected line (tls.cap).
+//
+// Everything is read in its one strict form. Where a loose reader and a strict one could disagree about
+// where an answer ends, the answer is refused: that disagreement is how one answer is smuggled into
+// another (CWE-444). One line carries one request, so nothing is ever left over for the next.
+
+import "wire.cap";
+import "names.cap";
+
+const int HTTP_LINE = 16384;                // the longest line
+const int HTTP_HEAD = 131072;               // and all of them together
+const int HTTP_HEADERS = 128;
+const int HTTP_PATH = 8192;
+const int HTTP_SAY = 16777216;              // the most sent with a request
+export const int NET_HTTP_MOST = 268435456; // the most an answer may be allowed
+
+// name in small letters.
+export struct NetHeader {
+    Bytes name;
+    Bytes value;
+}
+
+// ---- The request -----------------------------------------------------------------------------------
+
+// A name of letters, digits and hyphens. Those that say where a message ends or who it is for are
+// written here and nowhere else.
+//! yes b.len() >= 1, b.len() <= 64
+Tainted bool http_name_free(Bytes b) {
+    if (b.len() < 1 || b.len() > 64) { return false; }
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (!(c >= 97 && c <= 122) && !(c >= 48 && c <= 57) && c != 45) { return false; }
+    }
+    return b != bytes("host") && b != bytes("content-length") && b != bytes("transfer-encoding") && b != bytes("connection") && b != bytes("te") &&
+        b != bytes("upgrade") && b != bytes("expect") && b != bytes("trailer") && b != bytes("accept-encoding") && b != bytes("keep-alive") && b != bytes("proxy-connection");
+}
+
+// Characters that can be seen, and spaces inside.
+//! yes b.len() <= 8192
+Tainted bool http_value_ok(Bytes b) {
+    if (b.len() > HTTP_PATH) { return false; }
+    if (b.len() < 1) { return true; }
+    if (b.at(0) == 32 || b.at(b.len() - 1) == 32) { return false; }
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (b.at(i) < 32 || b.at(i) > 126) { return false; }
+    }
+    return true;
+}
+
+// A place on a site: "/" and characters that can be seen.
+//! yes b.len() >= 1, b.len() <= 8192
+Tainted bool http_path_ok(Bytes b) {
+    if (b.len() < 1 || b.len() > HTTP_PATH) { return false; }
+    if (b.at(0) != 47) { return false; }
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c < 33 || c > 126 || c == 35) { return false; }
+    }
+    return true;
+}
+
+// What to send to ask host for path, or none if a part of it could not be sent as it is. way: GET, HEAD or
+// POST; only POST has a body.
+export Bytes? net_http_request(Bytes way, Bytes host, Bytes path, List<NetHeader> more, Bytes body) {
+    Tainted bool post = way == bytes("POST");
+    if (way != bytes("GET") && way != bytes("HEAD") && !post) { return none; }
+    if (!post && body.len() > 0) { return none; }
+    if (!net_name_ok(host) || !http_path_ok(path) || more.len() > 64 || body.len() > HTTP_SAY || way.len() > 4) { return none; }
+    ByteBuffer out = byte_buffer(0);
+    out.append(way);
+    out.push(32);
+    out.append(path);
+    out.append(bytes(" HTTP/1.1"));
+    http_new_line(out);
+    out.append(bytes("host: "));
+    out.append(host);
+    http_new_line(out);
+    out.append(bytes("connection: close"));
+    http_new_line(out);
+    out.append(bytes("accept-encoding: identity"));
+    http_new_line(out);
+    //! keeps out.len() <= 9000 + 8300 * i
+    for (int i = 0; i < more.len(); i += 1) {
+        Bytes name = more[i].name;
+        Bytes value = more[i].value;
+        if (!http_name_free(name) || !http_value_ok(value)) { return none; }
+        out.append(name);
+        out.append(bytes(": "));
+        out.append(value);
+        http_new_line(out);
+    }
+    if (post) {
+        out.append(bytes("content-length: "));
+        http_number(out, body.len());
+        http_new_line(out);
+    }
+    http_new_line(out);
+    out.append(body);
+    return out.freeze();
+}
+
+//! needs out.len() <= 1000000
+//! gives out.len() == was(out.len()) + 2
+void http_new_line(ByteBuffer out) {
+    out.push(13);
+    out.push(10);
+}
+
+// n in digits, with no 0 before it.
+//! needs out.len() <= 1000000, 0 <= n, n <= 99999999
+//! gives out.len() <= was(out.len()) + 8, out.len() >= was(out.len())
+void http_number(ByteBuffer out, ByteInt n) {
+    ByteInt unit = 10000000;
+    Tainted bool begun = false;
+    ByteInt left = n;
+    //! keeps 0 <= unit, unit <= 10000000, 0 <= left, left <= 99999999, out.len() <= start(out.len()) + i, out.len() >= start(out.len())
+    for (int i = 0; i < 8; i += 1) {
+        ByteInt digit = 0;
+        if (unit > 0) { digit = left / unit; }
+        if (digit > 9) { digit = 9; }
+        if (digit > 0 || i == 7) { begun = true; }
+        if (begun) { out.push(48 + digit); }
+        if (unit > 0) { left = left % unit; }
+        unit = unit / 10;
+    }
+}
+
+// ---- The answer ------------------------------------------------------------------------------------
+
+// phase: 1 the first line, 2 a header, 3 so many bytes, 4 the length of a piece, 5 a piece, 6 the end of a
+// piece, 7 the end of the last one, 8 until the line closes, 9 whole, 0 wrong.
+//! always 0 <= phase, phase <= 9, line.len() <= 16384, 0 <= head, head <= 131072, 0 <= left, left <= 268435456, 0 <= room, room <= 268435456
+//! always body.len() + room <= 268435456, 0 <= status, status <= 999, 0 - 1 <= length, length <= 268435456, 0 <= early, early <= 8
+export opaque struct NetHttp {
+    ByteInt phase;
+    ByteBuffer line;
+    ByteInt head;                           // bytes of lines so far
+    ByteInt left;                           // bytes to come of this piece
+    ByteInt room;                           // how many more bytes the program allows
+    ByteBuffer body;
+    ByteInt status;
+    ByteInt length;                         // what the answer says of its length, -1 if nothing
+    Tainted bool pieces;                    // it comes in pieces, each with its length
+    Tainted bool bare;                      // there will be no body, whatever it says: the answer to HEAD
+    ByteInt early;                          // answers before the answer (100 to 199), which are passed over
+    List<NetHeader> headers;
+    string why;
+}
+
+// Ready for an answer of at most `most` bytes. bare: it answers HEAD.
+export NetHttpResult net_http_open(ByteInt most, Tainted bool bare) {
+    if (most < 0 || most > NET_HTTP_MOST) { return new NetHttpResult{http: none}; }
+    NetHttp h = new NetHttp{phase: 1, line: byte_buffer(0), head: 0, left: 0, room: most, body: byte_buffer(0), status: 0, length: -1, pieces: false, bare: bare, early: 0,
+        headers: new List<NetHeader>(), why: ""};
+    return new NetHttpResult{http: h};
+}
+
+export struct NetHttpResult { NetHttp? http; }
+
+export Tainted bool net_http_is_whole(NetHttp h) { return h.phase == 9; }
+export Tainted bool net_http_is_wrong(NetHttp h) { return h.phase == 0; }
+export string net_http_why(NetHttp h) { return h.why; }
+
+// 200 and so on, once every header is here; 0 before.
+export ByteInt net_http_status(NetHttp h) {
+    if (h.phase < 3) { return 0; }
+    return h.status;
+}
+
+// The body so far, since the last time.
+export Bytes net_http_take(NetHttp h) { return h.body.freeze(); }
+
+// What the header of this name (small letters) says, if it is there: the first, if it is there twice.
+export NetHeaderFound net_http_header(NetHttp h, Bytes name) {
+    if (h.phase >= 3) {
+        for (int i = 0; i < h.headers.len(); i += 1) {
+            if (h.headers[i].name == name) { return new NetHeaderFound{found: true, value: h.headers[i].value}; }
+        }
+    }
+    return new NetHeaderFound{found: false, value: bytes("")};
+}
+
+export struct NetHeaderFound {
+    Tainted bool found;
+    Bytes value;
+}
+
+//! gives h.phase == 0
+void http_wrong(NetHttp h, string why) {
+    if (h.phase != 0) { h.why = why; }
+    h.phase = 0;
+}
+
+// More of the answer.
+export void net_http_arrived(NetHttp h, Bytes b) {
+    ByteInt at = 0;
+    //! keeps 0 <= at, at <= b.len()
+    //! falls b.len() - at
+    while (h.phase != 0 && at < b.len()) {
+        if (h.phase == 9) { http_wrong(h, "more after the end"); return; }
+        if (h.phase == 8) {
+            if (b.len() - at > h.room) { http_wrong(h, "longer than allowed"); return; }
+            h.room -= b.len() - at;
+            h.body.append(b.slice(at, b.len()));
+            return;
+        }
+        if (h.phase == 3 || h.phase == 5) {
+            ByteInt take = net_least(b.len() - at, h.left);
+            if (take > h.room) { http_wrong(h, "longer than allowed"); return; }
+            if (take < 1) { http_wrong(h, "an empty piece"); return; }
+            h.room -= take;
+            h.left -= take;
+            h.body.append(b.slice(at, at + take));
+            at += take;
+            if (h.left < 1) {
+                if (h.phase == 3) { h.phase = 9; } else { h.phase = 6; }
+            }
+        } else {
+            ByteInt c = b.at(at);
+            at += 1;
+            if (h.line.len() >= HTTP_LINE || h.head >= HTTP_HEAD) { http_wrong(h, "too long a line"); return; }
+            h.line.push(c);
+            h.head += 1;
+            if (c == 10) { http_line(h, h.line.freeze()); }
+        }
+    }
+}
+
+// The line closed. well: the other side had said that it was done (net_tls_heard_all).
+export void net_http_line_closed(NetHttp h, Tainted bool well) {
+    if (h.phase == 8 && well) { h.phase = 9; }
+    if (h.phase != 9) { http_wrong(h, "cut short"); }
+}
+
+// A whole line, with the two characters that end it.
+//! needs all.len() <= 16384
+void http_line(NetHttp h, Bytes all) {
+    if (all.len() < 2) { http_wrong(h, "a line that ends wrong"); return; }
+    if (all.at(all.len() - 2) != 13) { http_wrong(h, "a line that ends wrong"); return; }
+    Bytes b = all.slice(0, all.len() - 2);
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c == 127 || (c < 32 && c != 9)) { http_wrong(h, "a character that does not belong"); return; }
+    }
+    if (h.phase == 1) { http_first(h, b); return; }
+    if (h.phase == 2) {
+        if (b.len() == 0) { http_head_done(h); } else { http_header(h, b); }
+        return;
+    }
+    if (h.phase == 4) { http_piece(h, b); return; }
+    if (b.len() != 0) { http_wrong(h, "a piece that ends wrong"); return; }
+    if (h.phase == 6) { h.phase = 4; } else { h.phase = 9; }
+    h.head = 0;
+}
+
+// "HTTP/1.1 200 OK"
+void http_first(NetHttp h, Bytes b) {
+    if (b.len() < 12 || !net_holds(b, 0, bytes("HTTP/1.1 "))) { http_wrong(h, "not an answer"); return; }
+    if (b.len() > 12) {
+        if (b.at(12) != 32) { http_wrong(h, "not an answer"); return; }
+    }
+    ByteInt first = b.at(9) - 48;
+    ByteInt second = b.at(10) - 48;
+    ByteInt third = b.at(11) - 48;
+    if (first < 1 || first > 5 || second < 0 || second > 9 || third < 0 || third > 9) { http_wrong(h, "not an answer"); return; }
+    h.status = first * 100 + second * 10 + third;
+    h.phase = 2;
+}
+
+// "name: value"
+void http_header(NetHttp h, Bytes b) {
+    if (h.headers.len() >= HTTP_HEADERS) { http_wrong(h, "too many headers"); return; }
+    ByteBuffer name = byte_buffer(0);
+    ByteInt colon = -1;
+    //! keeps 0 - 1 <= colon, colon <= i - 1, name.len() <= i
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (colon < 0) {
+            ByteInt c = b.at(i);
+            if (c == 58) {
+                colon = i;
+            } else {
+                if (!http_letter(c)) { http_wrong(h, "a header that is wrong"); return; }
+                if (c >= 65 && c <= 90) { c += 32; }
+                name.push(c);
+            }
+        }
+    }
+    if (colon < 1) { http_wrong(h, "a header that is wrong"); return; }
+    ByteInt from = colon + 1;
+    ByteInt to = b.len();
+    //! keeps colon + 1 <= from, from <= to, to <= b.len()
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (from < to) {
+            if (b.at(from) == 32 || b.at(from) == 9) { from += 1; }
+        }
+        if (from < to) {
+            if (b.at(to - 1) == 32 || b.at(to - 1) == 9) { to -= 1; }
+        }
+    }
+    Bytes called = name.freeze();
+    Bytes value = b.slice(from, to);
+    if (h.status < 200) { return; }
+    if (called == bytes("content-length")) {
+        ByteInt n = http_digits(value);
+        if (h.length >= 0 || n < 0) { http_wrong(h, "a length that is wrong"); return; }
+        h.length = n;
+    }
+    if (called == bytes("transfer-encoding")) {
+        if (h.pieces || value != bytes("chunked")) { http_wrong(h, "a way of sending not known"); return; }
+        h.pieces = true;
+    }
+    h.headers.push(new NetHeader{name: called, value: value});
+}
+
+// May this stand in the name of a header (RFC 9110, 5.6.2)?
+Tainted bool http_letter(ByteInt c) {
+    return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46 || c == 33 || (c >= 35 && c <= 39) || c == 42 ||
+        c == 43 || c == 94 || c == 96 || c == 124 || c == 126;
+}
+
+// A number of at most nine digits, or -1.
+//! gives 0 - 1 <= result, result <= 268435456
+ByteInt http_digits(Bytes b) {
+    if (b.len() < 1 || b.len() > 9) { return -1; }
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 268435456
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c < 48 || c > 57) { return -1; }
+        n = n * 10 + c - 48;
+        if (n > 268435456) { return -1; }
+    }
+    return n;
+}
+
+// The headers are all here: how does the body end?
+void http_head_done(NetHttp h) {
+    h.head = 0;
+    if (h.status < 200) {
+        // 101 would be another language from here on: that was not asked for.
+        if (h.status == 101 || h.early >= 8) { http_wrong(h, "not an answer"); return; }
+        h.early += 1;
+        h.status = 0;
+        h.phase = 1;
+        return;
+    }
+    if (h.pieces && h.length >= 0) { http_wrong(h, "two lengths"); return; }
+    if (h.bare || h.status == 204 || h.status == 304) { h.phase = 9; return; }
+    if (h.pieces) { h.phase = 4; return; }
+    if (h.length < 0) { h.phase = 8; return; }
+    if (h.length > h.room) { http_wrong(h, "longer than allowed"); return; }
+    if (h.length == 0) { h.phase = 9; return; }
+    h.left = h.length;
+    h.phase = 3;
+}
+
+// The length of a piece, in hex digits and nothing more. A piece of no length is the last.
+void http_piece(NetHttp h, Bytes b) {
+    if (b.len() < 1 || b.len() > 8) { http_wrong(h, "a piece that is wrong"); return; }
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 268435456
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        ByteInt digit = -1;
+        if (c >= 48 && c <= 57) { digit = c - 48; }
+        if (c >= 97 && c <= 102) { digit = c - 87; }
+        if (c >= 65 && c <= 70) { digit = c - 55; }
+        if (digit < 0) { http_wrong(h, "a piece that is wrong"); return; }
+        n = n * 16 + digit;
+        if (n > 268435456) { http_wrong(h, "longer than allowed"); return; }
+    }
+    if (n > h.room) { http_wrong(h, "longer than allowed"); return; }
+    h.left = n;
+    if (n < 1) { h.phase = 7; } else { h.phase = 5; }
+}

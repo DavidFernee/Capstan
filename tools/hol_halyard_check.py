@@ -586,6 +586,8 @@ def fact_key(f):
 
 
 class Solver:
+    hops = 6                    # how far from the goal to look for facts: the search only, never what counts as shown
+
     def __init__(self):
         self.seen = {}
 
@@ -596,7 +598,7 @@ class Solver:
         if not names:
             return [f for f, far in facts if wide or not far]
         out, left = [], list(facts)
-        for _ in range(6):
+        for _ in range(self.hops):
             rest, more = [], False
             for f in left:
                 if (wide or not f[1]) and not names.isdisjoint(f[0].names):
@@ -1545,7 +1547,9 @@ class Follower:
             if v != NONE:
                 st.env[x[1]] = v if v[0] == "obj" else self.fresh(st, v[1], x[1])
                 t = st.env[x[1]][2]
-                if t not in FIXED and x[2][0] != "call":
+                # What a call gives is shared with nothing (see `shared` in function), and so is a part of it that is taken at once.
+                fresh = x[2][0] == "call" or x[2][0] == "field" and x[2][1][0] == "call"
+                if t not in FIXED and not fresh:
                     if t not in self.p.structs:
                         raise Refused(f"{line}: a second name for a value that can change")
                     self.listed.add(t)      # a second name is harmless for a struct that nothing ever changes: see frozen

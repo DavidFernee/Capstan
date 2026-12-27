@@ -1,0 +1,85 @@
+// Schooner: the program that has the sound chip's pages (docs/schooner/RFC-schooner-sound.md). The chip reads them over and over by
+// itself. This program stays a little ahead of it with the sum of what the others gave, or with silence. It cannot tell the chip anything.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/play.cap";
+
+const int WORDS = 2048;                 // in the pages that the chip reads: 85 milliseconds
+const int AHEAD = 1024;                 // so many are ready before the chip comes to them
+const int LEAST = 128;                  // nearer than this the chip may have fetched already
+
+// What one program gave and nobody has heard yet, round and round.
+struct Voice {
+    int badge;
+    List<int> words;
+    int first;
+    int count;
+}
+
+// The voice of whoever asks. The badge is the kernel's, and there are no more of them than programs in a plan.
+Voice voice_of(List<Voice> voices, int badge) {
+    for (int i = 0; i < voices.len(); i += 1) { if (voices[i].badge == badge) { return voices[i]; } }
+    Voice v = new Voice{badge: badge, words: new List<int>(PLAY_AHEAD, 0), first: 0, count: 0};
+    voices.push(v);
+    return v;
+}
+
+// Take what fits, and say how much that was. Whoever asks learns nothing about the others.
+void take(List<Voice> voices) {
+    int count = schooner_word(MESSAGE_COUNT) - 1;
+    if (count < 1 || count > PLAY_MOST || schooner_word(0) != PLAY_GIVE) {
+        schooner_set_word(0, PLAY_REFUSED);
+        reply(1);
+        return;
+    }
+    Voice v = voice_of(voices, schooner_word(MESSAGE_BADGE));
+    int taken = 0;
+    while (taken < count && v.count < PLAY_AHEAD) {
+        v.words[(v.first + v.count) % PLAY_AHEAD] = schooner_word(1 + taken);
+        v.count += 1;
+        taken += 1;
+    }
+    schooner_set_word(0, PLAY_DONE);
+    schooner_set_word(1, taken);
+    reply(2);
+}
+
+// The next word of all voices together.
+int mixed(List<Voice> voices) {
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    int d = 0;
+    for (int i = 0; i < voices.len(); i += 1) {
+        Voice v = voices[i];
+        if (v.count == 0) { continue; }
+        int word = v.words[v.first];
+        v.first = (v.first + 1) % PLAY_AHEAD;
+        v.count -= 1;
+        a += moment_of(word, 0);
+        b += moment_of(word, 1);
+        c += moment_of(word, 2);
+        d += moment_of(word, 3);
+    }
+    return two_moments(a, b, c, d);
+}
+
+int main() {
+    List<Voice> voices = new List<Voice>();
+    int next = 0;                       // the word to be written next
+    while (true) {
+        while (receive_now(door_number(Door.Play)) == SAID_DONE) { take(voices); }
+        int played = schooner_ask(ASK_PLAYED, 0, 0, 0, 0) / 2;
+        int ready = (next - played + WORDS) % WORDS;
+        if (ready < LEAST || ready > AHEAD + LEAST) {               // the start, or this program was late
+            next = (played + LEAST) % WORDS;
+            ready = LEAST;
+        }
+        while (ready < AHEAD) {
+            schooner_show(next, mixed(voices));
+            next = (next + 1) % WORDS;
+            ready += 1;
+        }
+        rest();
+    }
+}
