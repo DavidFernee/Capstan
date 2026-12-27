@@ -88,6 +88,7 @@ void dr_do_all(KeelExact e, List<int> l) {
         else if (what == 11) { int n = l[k + 1] * 4; for (int i = 0; i < n; i += 1) { e.constants[l[k] * 4 + i] = dr_glued(l[k + 2 + i * 2], l[k + 3 + i * 2]); } k += 2 + n * 2; }
         else if (what == 12) { e.looks[l[k]] = l[k + 1]; k += 2; }
         else if (what == 13) { dr_draw(e, l, k); k += 9; }
+        else if (what == 14) { k = dr_read_figure(e, l, k); }
         else { e.fault = "an order of no known kind"; }
     }
 }
@@ -176,6 +177,24 @@ int dr_read_shape(KeelExact e, List<int> l, int k) {
     int from = k + 3 + n * 5;
     for (int i = 0; i < l[k + 2]; i += 1) { x.push(l[from + i]); }
     e.shapes.push(new DrShape{stride: 16, corners: c, indices: x});
+    return from + l[k + 2];
+}
+// One of the shared people: as dr_read_shape, but six numbers a corner and twenty of them for a shader, how much it has of each bone coming last.
+int dr_read_figure(KeelExact e, List<int> l, int k) {
+    List<int> c = new List<int>();
+    List<int> x = new List<int>();
+    int n = l[k + 1];
+    for (int i = 0; i < n; i += 1) {
+        int a = k + 3 + i * 6;
+        for (int j = 0; j < 4; j += 1) { int v = (l[a + j / 2] >> (16 * (j % 2))) & 65535; if (v > 32767) { v = v - 65536; } c.push(v * DR_ONE); }
+        for (int j = 0; j < 4; j += 1) { c.push(dr_signed_part((l[a + 2] >> (8 * j)) & 255)); }
+        for (int j = 0; j < 4; j += 1) { c.push(((l[a + 3] >> (8 * j)) & 255) * DR_ONE / 255); }
+        for (int j = 0; j < 4; j += 1) { c.push(((l[a + 4] >> (8 * j)) & 255) * DR_ONE); }
+        for (int j = 0; j < 4; j += 1) { c.push(((l[a + 5] >> (8 * j)) & 255) * DR_ONE / 255); }
+    }
+    int from = k + 3 + n * 6;
+    for (int i = 0; i < l[k + 2]; i += 1) { x.push(l[from + i]); }
+    e.shapes.push(new DrShape{stride: 20, corners: c, indices: x});
     return from + l[k + 2];
 }
 int dr_short(List<int> b, int i) { int v = b[i] | (b[i + 1] << 8); if (v > 32767) { return v - 65536; } return v; }
@@ -557,7 +576,7 @@ void dr_draw(KeelExact e, List<int> l, int k) {
     List<int> order = new List<int>();
     if (shape >= 0) {
         List<int> x = e.shapes[l[k + 2]].indices;
-        List<int> found = new List<int>(e.shapes[shape].corners.len() / 16, -1);
+        List<int> found = new List<int>(e.shapes[shape].corners.len() / e.shapes[shape].stride, -1);
         for (int i = first; i < first + n; i += 1) { if (found[x[i]] < 0) { found[x[i]] = which.len(); which.push(x[i]); } order.push(found[x[i]]); }
     } else { for (int i = 0; i < n; i += 1) { which.push(first + i); order.push(i); } }
     for (int copy = 0; copy < copies; copy += 1) {
@@ -571,7 +590,8 @@ void dr_draw(KeelExact e, List<int> l, int k) {
                 e.placed[j] = v * DR_ONE;
                 e.placed[DR_LANES + j] = copy * DR_ONE;
                 if (shape >= 0) {
-                    for (int q = 0; q < 16; q += 1) { e.given[q * DR_LANES + j] = e.shapes[shape].corners[v * 16 + q]; }
+                    int stride = e.shapes[shape].stride;
+                    for (int q = 0; q < stride; q += 1) { e.given[q * DR_LANES + j] = e.shapes[shape].corners[v * stride + q]; }
                     if (l[k + 5] >= 0) { for (int q = 0; q < 16; q += 1) { e.given[(16 + q) * DR_LANES + j] = e.rows[l[k + 5]][(from + copy) * 16 + q]; } }
                 }
             }
