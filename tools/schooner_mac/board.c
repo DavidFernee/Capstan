@@ -3,15 +3,14 @@
  * It uses Apple's Hypervisor.framework, so the Mac's own processor runs the kernel. It shows the kernel one core, 2 GiB of
  * memory, a serial port that only sends, the few registers of the interrupt controller that the kernel uses, and the
  * firmware's calls for switching off (PSCI) and for random numbers (ARM's DEN0098, from macOS's generator). There is no
- * disk, no network and no shared folder, and a screen, keyboard and pointer only with -w (window.c): what is not here cannot
- * be reached from inside. The places are those of
- * QEMU's `virt` board, so one kernel starts on both. Anything else that the kernel tries ends the machine, or is
+ * network and no shared folder, a screen, keyboard and pointer only with -w (window.c), and storage only with -d, in the one
+ * file that it names (flash.c): what is not here cannot be reached from inside. The places are those of QEMU's `virt` board, so one kernel starts on both. Anything else that the kernel tries ends the machine, or is
  * refused as a processor without it would.
  *
  * It is outside Schooner, and Schooner trusts it as it would trust firmware. build.sh makes it without Apple's tools, so the
  * declarations below are written from Apple's public documentation.
  *
- * Usage: board [-w] [-t SECONDS] KERNEL. What the kernel says goes to standard output. Ends with 0 when the kernel switched
+ * Usage: board [-w] [-d STORAGE] [-t SECONDS] KERNEL. What the kernel says goes to standard output. Ends with 0 when the kernel switched
  * the board off (it says its own number, as "Helm: off NNN"), 1 if the machine could not start or did something unknown.
  */
 #include "board.h"
@@ -57,6 +56,7 @@ enum { SYS_SPSR_EL1 = 0xc200, SYS_ELR_EL1 = 0xc201, SYS_ESR_EL1 = 0xc290, SYS_VB
 #define RAM_BYTES 0x80000000ull
 #define FIRST_IMAGE 0x400000ull /* the board's description lies below this */
 #define SERIAL 0x09000000ull
+#define FLASH 0x04000000ull
 #define DISTRIBUTOR 0x08000000ull
 #define CONTROLLER 0x08010000ull
 #define TIMER_NUMBER 27u
@@ -236,7 +236,10 @@ static void device_write(u64 at, u32 v) {
 static void device(u64 syndrome, u64 at) {
     u32 r = syndrome >> 16 & 31;
     if (!(syndrome >> 24 & 1)) { stop("an access that cannot be followed, at", at); }
-    if (syndrome >> 6 & 1) { device_write(at, (u32)reg(r)); } else { set_reg(r, device_read(at)); }
+    if (flash_there() && at >= FLASH && at - FLASH < FLASH_BYTES) {
+        if ((syndrome >> 22 & 3) != 2 || at % 4 != 0) { stop("the flash chips take whole words, not", at); }
+        if (syndrome >> 6 & 1) { flash_write((u32)(at - FLASH), (u32)reg(r)); } else { set_reg(r, flash_read((u32)(at - FLASH))); }
+    } else if (syndrome >> 6 & 1) { device_write(at, (u32)reg(r)); } else { set_reg(r, device_read(at)); }
     set_pc(pc() + 4);
 }
 
@@ -348,6 +351,11 @@ int main(int count, char **words) {
         words += 1;
         count -= 1;
     }
+    if (count > 2 && words[1][0] == '-' && words[1][1] == 'd' && words[1][2] == 0) {
+        flash_open(words[2]);
+        words += 2;
+        count -= 2;
+    }
     if (count == 4 && words[1][0] == '-' && words[1][1] == 't' && words[1][2] == 0) {
         unsigned seconds = 0;
         for (const char *d = words[2]; *d >= '0' && *d <= '9' && seconds < 100000; d += 1) { seconds = 10 * seconds + (unsigned)(*d - '0'); }
@@ -355,7 +363,7 @@ int main(int count, char **words) {
         at = 3;
     }
     if (count != at + 1) {
-        send(2, (const u8 *)"usage: board [-w] [-t SECONDS] KERNEL\n", 38);
+        send(2, (const u8 *)"usage: board [-w] [-d STORAGE] [-t SECONDS] KERNEL\n", 51);
         return 1;
     }
 #ifdef TEST_NUMBERS_THAT_REPEAT
