@@ -31,3 +31,5 @@ FIDDLED="$SEEN $BOWED $N/lib/violin.cap $N/lib/fiddled.cap"
 TURNED="$FIDDLED $N/lib/woodwind.cap $N/lib/blown.cap $N/lib/breath.cap $N/lib/sticks.cap $N/lib/turned.cap $N/lib/line.cap $N/lib/winded.cap"
 PIPE_SOUND="$SOUND $N/lib/whistle.cap $N/lib/piper.cap"
 BACH="research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/as_written.cap $N/lib/piece.cap"          # add to $PIANO or $SOUND
+# Reading a score and playing it, whatever it is.
+SIGHT="$ORCHESTRA lib/std/text.cap $(for f in score fingers sight reads; do echo research/keel-hands/lib/$f.cap; done)"

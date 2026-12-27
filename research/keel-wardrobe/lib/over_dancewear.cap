@@ -33,8 +33,18 @@ export PlainGarment warm_up_trousers(){PlainGarment g=plain_garment("warm-up tro
 export PlainGarment warm_up_shorts(){PlainGarment g=plain_garment("warm-up shorts",jersey().weighing(230),JERSEY_KNIT,some_legs(250,12));g.made=120;return g;}
 export PlainGarment practice_tee(){return plain_garment("practice T-shirt",jersey().weighing(150),JERSEY_KNIT,a_top(20,210,60,24));}
 export PlainGarment practice_vest(){return plain_garment("practice vest",jersey().weighing(140),JERSEY_KNIT,a_vest(14,30,0,64));}
+// For a mat: nearer the body, and long enough that arms held overhead lift the hem to the waist and no higher. Against scans of men in loose shirts, a T-shirt this wide stands off the chest and the small of the back about as far; at the front of the waist it stands off half as far again.
+export PlainGarment class_tee(){return plain_garment("class T-shirt",jersey().weighing(160),JERSEY_KNIT,a_top(9,180,-70,8));}
+// A tank for yoga or the gym, worn over a sports bra. Few of them cling: all rest on the shoulders and stand 7 mm off the body; a regular one is about 75 mm more round it than a skimming one and a relaxed one 150, longer too, so
+// that it hangs from the bust and the shoulder blades and swings away when its wearer leans. `close_tank` in lib/stretch is the kind that hugs. The room in each is ours.
+export enum TankFit { Skimming, Regular, Relaxed }
+Pattern tank_cut_(TankFit f){match(f){case Skimming {return roomy_(a_vest(7,35,0,62),2);} case Regular {return roomy_(a_vest(7,45,0,66),12);} case Relaxed {return roomy_(a_vest(7,75,0,76),24);}}}
+Pattern roomy_(Pattern p,int by){p.loose=by;return p;}
+export PlainGarment gym_tank(TankFit f){return plain_garment("gym tank",jersey().weighing(140),JERSEY_KNIT,tank_cut_(f));}
+// How much a knit this heavy resists a fold, thousandths: it hangs in a few soft ones, where the thinner cloth of a playing vest takes many. By eye.
+const int DRAPES_=240;
 // Cut to somebody, its neck as wide as theirs asks for.
-export Sewn loose_on(Physique b,PlainGarment g){Pattern c=copied_cut(g.cut);if(c.kind==CutKind.Top){c.neck=neck_for(b,c.ease,c.neck);}return pulled_on(b,c);}
+export Sewn loose_on(Physique b,PlainGarment g){Pattern c=copied_cut(g.cut);if(c.kind==CutKind.Top){c.neck=neck_for(b,c.ease,c.neck);}Sewn g_=pulled_on(b,c);if(c.kind==CutKind.Top){g_.stiff=DRAPES_;}return g_;}
 // Close cloth goes straight across a hollow, such as between the buttocks, and loose cloth laid to the skin would sink in there behind it. Above where the legs part, whatever is beneath pushes it straight out from the middle of the body, so many mm clear.
 export void over_hollows(Sewn g,Glade beneath,Rig r,int mm){At_ p=r.pelvis;int fork=-80*PER_MM;for(int i=0;i<g.points();i+=1){int o=i*3;P3 v=p3(g.x[o]/PIN,g.x[o+1]/PIN,g.x[o+2]/PIN);P3 q=p.back(v);if(q.y<fork||q.y>160*PER_MM){continue;}P3 mid=p.put(0,q.y,0);P3 d=one_long(less(v,mid));int far=far_apart(v,mid);
     beneath.nearest(mid.x,mid.y,mid.z,d.x,d.y,d.z,far+30*PER_MM);if(beneath.hit<0){continue;}int go=beneath.at_+mm*PER_MM-far;if(go<=0){continue;}g.x[o]=g.x[o]+((d.x*go)>>20)*PIN;g.x[o+1]=g.x[o+1]+((d.y*go)>>20)*PIN;g.x[o+2]=g.x[o+2]+((d.z*go)>>20)*PIN;}}

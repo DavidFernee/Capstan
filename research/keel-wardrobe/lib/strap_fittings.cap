@@ -1,0 +1,18 @@
+// Keel wardrobe: strap_fittings. The slider and the ring of an everyday bra's straps, which make them longer or shorter.
+//
+//   List<StrapSpot> l=new List<StrapSpot>();   filled by straps_sink, which follows each strap over the shoulder
+//   strap_fittings(o,l);                       a slider and a ring on each strap
+//
+// The strap is sewn to the cup in front. Behind, it goes through a slider, down through a ring that a short tab holds to the band, and back up to the slider, so between the two it lies double. The slider is
+// drawn 50 mm up from the ring: makers put it there or half way along. Its frame is as wide as the strap and 2 mm more a side, of coated wire 1.4 mm thick. The sizes are ours, from pictures. Sports bras, whose straps are cut in one
+// with the cup, have none, nor has a strap broader than 22 mm.
+export const int SLIDES_UNDER=22;const int WIRE_=22;const int WIRE_SIDES_=8;      // mm; half its thickness, 1/32 mm
+// A closed loop of wire through these places, which lie on a flat piece facing `up`.
+void wire_loop_(Carved o,int part,List<P3> l,P3 up){int from=o.pos.len()/3;int n=l.len();for(int i=0;i<n;i+=1){P3 a=l[(i+n-1)%n];P3 c=l[(i+1)%n];P3 out=one_long(across_both(one_long(p3(c.x-a.x,c.y-a.y,c.z-a.z)),up));
+        for(int k=0;k<WIRE_SIDES_;k+=1){int s=turn_sine_(WHOLE_TURN*k/WIRE_SIDES_);int g=turn_cosine_(WHOLE_TURN*k/WIRE_SIDES_);P3 w=one_long(p3((out.x*g+up.x*s)/WHOLE,(out.y*g+up.y*s)/WHOLE,(out.z*g+up.z*s)/WHOLE));P3 q=along_by(l[i],w,WIRE_);put3_(o.pos,q.x,q.y,q.z);put3_(o.nor,w.x*16384/WHOLE,w.y*16384/WHOLE,w.z*16384/WHOLE);put3_(o.grain,0,0,0);}}
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;for(int k=0;k<WIRE_SIDES_;k+=1){int m=(k+1)%WIRE_SIDES_;int a=from+i*WIRE_SIDES_+k;int b=from+i*WIRE_SIDES_+m;int c=from+j*WIRE_SIDES_+m;int d=from+j*WIRE_SIDES_+k;o.face_(part,a,b,c,false);o.face_(part,a,c,d,false);}}}
+export void strap_fittings(Carved o,List<StrapSpot> l){if(l.len()==0){return;}int part=o.part(OF_STEEL,0xB9B4AC,5);o.parts[part].extra=300;
+    for(int i=0;i<l.len();i+=1){StrapSpot s=l[i];P3 up=one_long(s.up);P3 side=one_long(across_both(up,one_long(s.on)));P3 on=one_long(across_both(side,up));P3 at_=along_by(s.at_,up,WIRE_+10);int wide=s.wide*16+2*PER_MM;int high=9*PER_MM/2;int round=2*PER_MM;if(s.ring){high=wide;round=wide;}
+        List<P3> loop=new List<P3>();for(int c=0;c<4;c+=1){for(int k=0;k<6;k+=1){int t=WHOLE_TURN*c/4+WHOLE_TURN/4*k/5;if(k==5&&s.ring){continue;}int x=turn_cosine_(t)*round/WHOLE;int y=turn_sine_(t)*round/WHOLE;int cx=wide-round;int cy=high-round;if(c==1||c==2){cx=-cx;}if(c>1){cy=-cy;}loop.push(along_by(along_by(at_,side,cx+x),on,cy+y));}}
+        wire_loop_(o,part,loop,up);
+        if(!s.ring){List<P3> bar=new List<P3>();bar.push(along_by(at_,side,-wide));bar.push(along_by(at_,on,-6));bar.push(along_by(at_,side,wide));bar.push(along_by(at_,on,6));wire_loop_(o,part,bar,up);}}}

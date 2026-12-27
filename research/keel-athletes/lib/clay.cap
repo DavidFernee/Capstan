@@ -65,7 +65,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
         if(near>=1000&&!self.finely){near=near%1000;}self.near=near;return at_[0];}
     // The skin at `lift` above the clay, between lo and hi.
     Cast mould(int cell,int lift,P3 lo,P3 hi){
-        int wide=cell*BLOCK_SIDE;int nx=(hi.x-lo.x)/wide+1;int ny=(hi.y-lo.y)/wide+1;int nz=(hi.z-lo.z)/wide+1;List<int> where=new List<int>(nx*ny*nz,-1);List<int> ids=new List<int>();
+        int wide=cell*BLOCK_SIDE;int nx=(hi.x-lo.x)/wide+1;int ny=(hi.y-lo.y)/wide+1;int nz=(hi.z-lo.z)/wide+1;List<int> where=new List<int>(nx*ny*nz,-1);List<int> ids=new List<int>();List<int> sides=new List<int>(nx*ny*nz,-1);List<int> shared=new List<int>();
         Carved f=carved();f.part(0,0,0);List<int> near=new List<int>();List<int> v=new List<int>(729,0);List<int> mid8=new List<int>(8,0);List<int> rooms=new List<int>(64,0);int half=wide/2;int above=lift*FINE_;int blocks=0;
         List<int> pos=f.pos;List<int> nor=f.nor;List<int> bars_=self.pick;List<int> lumps=self.who;List<List<int>> picks=new List<List<int>>();List<List<int>> whos=new List<List<int>>();for(int e=0;e<8;e+=1){picks.push(new List<int>());whos.push(new List<int>());}
         for(int bz=0;bz<nz;bz+=1){for(int by=0;by<ny;by+=1){for(int bx=0;bx<nx;bx+=1){int x0=lo.x+bx*wide;int y0=lo.y+by*wide;int z0=lo.z+bz*wide;
@@ -80,6 +80,10 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
             // Filled last, so that an answer from a place itself is never passed over for its neighbour's.
             for(int e=0;e<8;e+=1){int d0=mid8[e];bool far=m_abs(d0)>slack_;int i0=(e&1)*4;int j0=((e>>1)&1)*4;int k0=(e>>2)*4;for(int h=0;h<8;h+=1){int d1=d0;if(!far){d1=rooms[e*8+h];if(d1==FAR_){continue;}}int i1=i0+(h&1)*2;int j1=j0+((h>>1)&1)*2;int k1=k0+(h>>2)*2;
                 for(int k=k1;k<=k1+2;k+=1){for(int j=j1;j<=j1+2;j+=1){for(int i=i1;i<=i1+2;i+=1){int o=(k*9+j)*9+i;if(v[o]==FAR_){v[o]=d1;}}}}}}
+            // The places on a block's side belong to its neighbour too, which asks them of another choice of lumps. Where the skin just touches one, the two could differ by a hair about which
+            // side of it they were on, and that left a pinhole: a black speck on a flat cheek. So a side a neighbour has asked already is taken as it found it.
+            int mine=(bz*ny+by)*nx+bx;if(bx>0){sides_taken_(v,shared,sides[mine-1],0);}if(by>0){sides_taken_(v,shared,sides[mine-nx],1);}if(bz>0){sides_taken_(v,shared,sides[mine-nx*ny],2);}
+            sides[mine]=shared.len();for(int way=0;way<3;way+=1){for(int i=0;i<81;i+=1){shared.push(v[on_side_(way,i)+8*wall_step_(way)]);}}
             bool in_=false;bool out=false;for(int i=0;i<729;i+=1){if(v[i]<0){in_=true;}else{out=true;}}
             if(!in_||!out){continue;}
             int me=blocks*512;where[(bz*ny+by)*nx+bx]=me;blocks+=1;for(int i=0;i<512;i+=1){ids.push(-1);}
@@ -102,6 +106,10 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
         self.pick=bars_;self.who=lumps;self.edge=new List<int>();size_up(f);return new Cast{f:f,near:near};}
     List<int> edge;
 }
+// A block has 9 places each way. The 81 on its near side, across x, y or z, and how far apart two are that way.
+int wall_step_(int way){if(way==0){return 1;}if(way==1){return 9;}return 81;}
+int on_side_(int way,int i){if(way==0){return i*9;}if(way==1){return i/9*81+i%9;}return i;}
+void sides_taken_(List<int> v,List<int> shared,int from,int way){if(from<0){return;}for(int i=0;i<81;i+=1){v[on_side_(way,i)]=shared[from+way*81+i];}}
 export int cell_at_(List<int> where,List<int> ids,int nx,int ny,int x,int y,int z){if(x<0||y<0||z<0){return -1;}int w=where[((z>>3)*ny+(y>>3))*nx+(x>>3)];if(w<0){return -1;}return ids[w+((z&7)*8+(y&7))*8+(x&7)];}
 export void size_up(Carved f){int x0=FAR_;int y0=FAR_;int z0=FAR_;int x1=-FAR_;int y1=x1;int z1=x1;for(int i=0;i<f.pos.len();i+=3){x0=m_min(x0,f.pos[i]);y0=m_min(y0,f.pos[i+1]);z0=m_min(z0,f.pos[i+2]);x1=m_max(x1,f.pos[i]);y1=m_max(y1,f.pos[i+1]);z1=m_max(z1,f.pos[i+2]);}f.lo=p3(x0,y0,z0);f.hi=p3(x1,y1,z1);}
 export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:0,k:640,tag:0,flat:1024,fx:0,fy:0,fz:0,cut:false,stout:1000,wide:new List<int>(),join_:new List<int>(),pick:new List<int>(),at_:new List<int>(),d:0,near:0,finely:false,mass:putty(PUTTY_SKIN),mf:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},mu:32,mg:0,all_who:new List<int>(),who:new List<int>(),edge:new List<int>()};c.start(0,0,p3(0,0,0),0,1);return c;}

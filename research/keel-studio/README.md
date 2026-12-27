@@ -11,7 +11,7 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   any dancer needs who is made once and then carried by their bones is `keel-swan`'s `lib/carried.cap`. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
 - **What they wear**: the leotards, T-shirts and leg warmers of `research/keel-wardrobe`, cut and sewn to each dancer and then carried on the body as skin is (`lib/garments.cap`), so that what is made
   better there is better here. Ours (`lib/studiocloth.cap`) are tights and slippers dyed to match whoever wears them, their colour worked out from the wearer's own melanin by the shared table of skin (`MATCHED` in a cast; a colour may be given instead), the pianist's and the teacher's jersey and trousers,
-  and slippers (`lib/slipper.cap`) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
+  and slippers (keel-wardrobe's `lib/ballet_slipper.cap`, for any foot) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
   turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written, and a movement fills the music it is given instead of arriving and waiting.
