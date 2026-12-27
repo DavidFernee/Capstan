@@ -2710,6 +2710,7 @@ if "$C" build --strict -o "$tmp/phone_forged.c" "${SCHOONER_PHONE[@]}" "$ROOT/te
 elif grep -q 'CAP-PRIVATE.*PhoneSignedIn may be constructed only within its defining module' "$tmp/log"; then
   ok "schooner phone sign-in: a program cannot make its own proof of sign-in (does not compile)"
 else bad "schooner phone sign-in" "$(tail -5 "$tmp/log")"; fi
+if out="$($PY "$ROOT/tests/schooner/phone_model.py" 2>&1)"; then ok "schooner phone sign-in, attack search on a model: $out"; else bad "schooner phone sign-in (attack search)" "$out"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do

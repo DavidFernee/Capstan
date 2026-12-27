@@ -131,6 +131,14 @@ Over a model in which the attacker controls every message:
 | PH-O4 | No sequence of messages leads to acceptance with fewer factors. The protocol has no message that asks for one. |
 | PH-O5 | A phone is added only after the person confirms it, and a phone other than theirs shows the same six digits with a chance of at most one in a million for each attempt. |
 
+**What has been checked so far.** `tests/schooner/phone_model.py` searches a model of the exchange for
+attacks on PH-O1, PH-O2, PH-O3 and PH-O5, and finds none. The attacker replaces every message, reads
+every code, and owns both another machine the phone is paired with and another phone. Five weakened
+exchanges are each broken by the same search, so it can find attacks. **It is not a proof:** it covers one
+machine and one phone, two codes and two approvals, treats the cryptography as ideal, and is a model
+of the exchange written by hand, not derived from `lib/schooner/phone.cap`. PH-O4 is by construction:
+no request asks for fewer factors.
+
 **What a proof will not cover.** Being in radio range is a physical fact, not a property of messages: an
 attacker with a radio near each person can still carry the signal between them. Showing the machine's
 name, and asking for a face or finger each time, is the remaining protection.
@@ -265,7 +273,8 @@ key to hand. The installer makes the key compulsory already.
 1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
 2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software. *Done:
    `lib/schooner/phone.cap`, `tests/schooner/`. Recovery (§9) is not in it.*
-3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol.
+3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol. *Begun: a bounded search for
+   attacks finds none (§4.5). No proof and no review yet.*
 4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
 5. **PH-5** Security keys over USB, when Schooner has USB.
 6. **PH-6** The app, and Bluetooth in Schooner. The television's sign-in screen follows.
