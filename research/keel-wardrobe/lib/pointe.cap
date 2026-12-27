@@ -1,6 +1,6 @@
-// Keel swan: pointe. A pointe shoe, its sole and its ribbons, and the arch of the foot inside them.
+// Keel wardrobe: pointe. A pointe shoe, its sole and its ribbons, and the arch of the foot inside them.
 //
-//   List<Borne_> l=shod(clay,body,rest,sharer,side);     the shoe, the binding of its edge, its sole and its ribbons, on one foot
+//   List<Borne_> l=pointe_shoe(clay,body,rest,sharer,side);     the shoe, the binding of its edge, its sole and its ribbons, on one foot
 //   arch(tights,rest,per);                               the foot itself, before it goes into them
 //
 // A shoe is satin over a stiff box of paste and cloth that ends in a flat platform, about as broad as three toes. The satin goes under the toes in
@@ -24,7 +24,6 @@ export void arch(Carved f,Rig r,int per){for(int k=0;k<f.pos.len();k+=3){P3 p=p3
 // A foot's stocking without what is well inside the shoe, where the foot, which is not the last's own shape, might come through.
 export Carved in_shoes(Carved f,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){bool in_=true;for(int e=0;e<3;e+=1){P3 p=at_corner_(f,f.tri[t*3+e]);int s=0;if(far_apart(p,r.foot[1].o)<far_apart(p,r.foot[0].o)){s=1;}P3 q=r.foot[s].back(p);if(q.z< -66*per||q.y>shoe_edge(q.z,per)-4*per-12*per*smooth_((q.z-60*per)*1024/(40*per))/1024){in_=false;}}if(in_){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
 export int box_end(Physique b){return b.tall*152/1000*PER_MM*705/1000;}
-export Fit fit_of(Physique b,int side){int per=PER_MM*(b.tall*1000/1750)/1000;int s=1-2*side;int fl=b.tall*152/1000*PER_MM;return new Fit{tip:p3(-s*11*per,-35*per,box_end(b)),ball:p3(-s*4*per,-55*per,fl*46/100)};}
 // THE LAST a shoe is made on, measured off shops' photographs of shoes that nobody is in (26 December 2026), as parts of the whole length. A place on it is told by its
 // section: a flat bottom with round corners, sides that stand nearly straight, and a domed top. One number for every tenth of the length from the heel to the toes, in
 // 250ths of the length (each a `per`, near enough a mm): how low its bottom is, how high its top, half its breadth, and how high the edge of the satin stands.
@@ -156,12 +155,12 @@ export void held_in(Borne_ e,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)
         for(int k=0;k<e.bone.len();k+=4){P3 p=at_corner_(e.f,k/4);if(far_apart(p,r.foot[i].o)>far_apart(p,r.foot[1-i].o)){continue;}P3 q=shin.back(p);int high=q.y+r.shank;if(high>behind+110*per){continue;}
             int back_=smooth_(512-q.z*512/m_max(whole_root_(q.x*q.x+q.z*q.z),1));int from=-42*per+(behind+38*per)*back_/1024;int over=(86-back_*54/1024)*per;int t0=m_clamp((high-from)*1024/over,0,1024);int w=1024-(t0+smooth_(t0))/2;P3 u=r.foot[i].back(p);w=m_max(w,(1024-smooth_((u.y-shoe_edge(m_max(u.z,-62*per),per)-3*per)*1024/(18*per)))*(1024-smooth_((-61*per-u.z)*1024/(16*per)))/1024);mixed(e,k,leg,1024-smooth_((high-behind-50*per)*1024/(60*per)));
             if(w>0){mixed(e,k,t,w);mixed(e,k,half,(1024-m_abs(2*w-1024))*(1024-back_)/1024);}}}}
-export List<Borne_> shod(Clay q,Physique b,Rig r,Sharer s,int i){int per=PER_MM*(b.tall*1000/1750)/1000;List<Borne_> l=new List<Borne_>();int bone=FIRST_SIDE+i*SIDE_BONES+IN_FOOT;Cast u=on_foot(q,last_skin(b,r,i),r,i,per);l.push(borne_whole(shoe_part(q,u,b,r,i,0,SATIN_PINK,true),bone));l.push(borne_whole(shoe_part(q,u,b,r,i,1,BINDING,true),bone));l.push(borne_whole(shoe_part(q,u,b,r,i,2,SOLE,true),bone));l.push(borne_whole(bow(q,b,r,i,true),bone));
+export List<Borne_> pointe_shoe(Clay q,Physique b,Rig r,Sharer s,int i){int per=PER_MM*(b.tall*1000/1750)/1000;List<Borne_> l=new List<Borne_>();int bone=FIRST_SIDE+i*SIDE_BONES+IN_FOOT;Cast u=on_foot(q,last_skin(b,r,i),r,i,per);l.push(borne_whole(shoe_part(q,u,b,r,i,0,SATIN_PINK,true),bone));l.push(borne_whole(shoe_part(q,u,b,r,i,1,BINDING,true),bone));l.push(borne_whole(shoe_part(q,u,b,r,i,2,SOLE,true),bone));l.push(borne_whole(bow(q,b,r,i,true),bone));
     for(int k=0;k<2;k+=1){Borne_ e=borne_by(s,ribbons(q,r,i,per,b.tall*152/1000*PER_MM,RIBBON,k));
         held_in(e,b,r);arch(e.f,r,per);l.push(e);}return l;}
 // A SHOE WITH NOBODY IN IT, as it comes from the box: the same last, satin, binding, bow and sole, not yet bent to a foot, and what a foot hides: a lining of cotton, an insole, the
 // binding's other side, and the cord it is rolled round. Made in the foot's own frame; `put_down` takes it from there to wherever it lies.
-export List<Carved> unworn(Physique b,Rig r,int i){Clay no_foot=clay();Cast u=last_skin(b,r,i);List<Carved> l=new List<Carved>();l.push(shoe_part(no_foot,u,b,r,i,0,SATIN_PINK,false));l.push(shoe_part(no_foot,u,b,r,i,1,BINDING,false));l.push(shoe_part(no_foot,u,b,r,i,2,SOLE,false));l.push(shoe_part(no_foot,u,b,r,i,LINING,LINEN,false));l.push(shoe_part(no_foot,u,b,r,i,INSOLE,CARD,false));l.push(shoe_part(no_foot,u,b,r,i,FACING,BINDING,false));l.push(rolled_edge(b,r,i));l.push(bow(no_foot,b,r,i,false));
+export List<Carved> pointe_unworn(Physique b,Rig r,int i){Clay no_foot=clay();Cast u=last_skin(b,r,i);List<Carved> l=new List<Carved>();l.push(shoe_part(no_foot,u,b,r,i,0,SATIN_PINK,false));l.push(shoe_part(no_foot,u,b,r,i,1,BINDING,false));l.push(shoe_part(no_foot,u,b,r,i,2,SOLE,false));l.push(shoe_part(no_foot,u,b,r,i,LINING,LINEN,false));l.push(shoe_part(no_foot,u,b,r,i,INSOLE,CARD,false));l.push(shoe_part(no_foot,u,b,r,i,FACING,BINDING,false));l.push(rolled_edge(b,r,i));l.push(bow(no_foot,b,r,i,false));
     for(int k=0;k<l.len();k+=1){Carved f=l[k];for(int o=0;o<f.pos.len();o+=3){P3 p=r.foot[i].back(p3(f.pos[o],f.pos[o+1],f.pos[o+2]));P3 n=r.foot[i].back(along_by(r.foot[i].o,p3(f.nor[o]*64,f.nor[o+1]*64,f.nor[o+2]*64),16384));f.pos[o]=p.x;f.pos[o+1]=p.y;f.pos[o+2]=p.z;f.nor[o]=n.x;f.nor[o+1]=n.y;f.nor[o+2]=n.z;}size_up(f);}return l;}
 export void put_down(List<Carved> l,At_ to){for(int k=0;k<l.len();k+=1){Carved f=l[k];At_ turn=new At_{o:p3(0,0,0),x:to.x,y:to.y,z:to.z};for(int o=0;o<f.pos.len();o+=3){P3 p=to.put(f.pos[o],f.pos[o+1],f.pos[o+2]);P3 n=turn.put(f.nor[o],f.nor[o+1],f.nor[o+2]);f.pos[o]=p.x;f.pos[o+1]=p.y;f.pos[o+2]=p.z;f.nor[o]=n.x;f.nor[o+1]=n.y;f.nor[o+2]=n.z;}size_up(f);}}
 // The edge itself: the binding folded over a cord, all the way round the opening.
@@ -175,7 +174,7 @@ const int LINEN=0xE8DACA;const int CARD=0xCDB596;
 void sewn(Look_ k,int at,int off){if(at<34){times_(k,560,520,500);return;}int v=1130-off*3/10;times_(k,v,v,v);k.rough=700;k.shine=700;}
 // What each part looks like. g: where on the foot, from 90000; what: as in shoe_part, or 3 and 4 for the ribbons. Satin is woven with its warp lying loose on the face, along
 // the foot, so it shines like brushed metal: narrow one way and broad the other (`thread`, lib/limelight).
-export void shoe_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int foot,bool near){int per=m_max(s.extra,1);int x=(g0-90000)*100/per;int y=(g1-90000)*100/per;int z=(g2-90000)*100/per;p.rgb(k,s.which);bool fine_=near&&foot<14;int what=s.seed%UNWORN;bool worn=s.seed<UNWORN;
+export void pointe_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int foot,bool near){int per=m_max(s.extra,1);int x=(g0-90000)*100/per;int y=(g1-90000)*100/per;int z=(g2-90000)*100/per;p.rgb(k,s.which);bool fine_=near&&foot<14;int what=s.seed%UNWORN;bool worn=s.seed<UNWORN;
     if(what==LINING){int v=0;if(near&&foot<7){int u=(g0+g1+900000)%22;int w=(g2+900000)%22;if(u<6||w<6){v=-60;}}v+=(soft(g0,g2+g1,700)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=950;k.shine=160;return;}
     if(what==INSOLE){int v=(soft(g0*2,g2*2,120)-512)*30/512+(soft(g0,g2,1500)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=780;k.shine=420;return;}
     if(what==2){ // split leather, sewn down near its edge, scored across at the ball so that it grips, and polished by the floor once it has been danced on
