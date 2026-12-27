@@ -37,6 +37,7 @@ const int NK_PARTS = 16859136;                     // 0x01014000: two tables for
 const int NK_DEVICES_PART = 3;                     // which only ARM has
 const int NK_PROGRAMS_PART = 4;                    // the last: the pages for programs, with NK_WINDOW_TABLES in place of its second
 const int NK_WINDOW_TABLES = 9;                    // one after another, each for 1 GiB
+export const int NK_STATE_CARD = 16;               // of NK_STATE: NKW_CARD, until the kernel has moved
 export const int NK_PAGES_USED = 38;               // from NK_TABLES to the end of these
 
 // The kernel's own words, in its data.
@@ -55,7 +56,8 @@ export const int NKW_PLACES = 88;                  // ... and the list of the ad
 export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
 const int NKW_FRAMES = 112;                    // how many pages there are for programs
-const int NKW_BYTES = 120;
+export const int NKW_CARD = 120;               // the page of the network card's registers, or 0
+const int NKW_BYTES = 128;
 
 // Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
 // The larger is for the kernel's heap, or for programs if it runs any (`hosts`), and the smaller for the other.
@@ -146,6 +148,7 @@ int heap_at(NGen g) {
 
 // Where the memory that a kernel uses ends at the latest.
 export int most_memory(NGen g) {
+    if (g.c.share.cores > 1) { return share_bytes(g); }
     if (g.hosts) { return NK_MOST_MEMORY; }
     return NK_MAPPED;
 }
@@ -169,7 +172,7 @@ void upper_blocks(NGen g) {
 // table has: theirs is one of 255 * 504 * (4607 - r12), and r12 is at most 3840.
 void private_place(NGen g, int part, int first) {
     int entry = NEVER_RUN + first + 131;     // present, writable, 2 MiB
-    if (g.arm) { entry = arm_private_block(NK_ARM_RAM + first); }
+    if (g.arm) { entry = arm_private_block(ram(g) + first); }
     if (part == NK_DEVICES_PART) { entry = arm_device_block(first); }
     int pdpt = NK_PARTS + 8192 * part;
     int lasts = 1;
@@ -209,12 +212,12 @@ void private_place(NGen g, int part, int first) {
     shift_ri(g, 4, RAX, 21);
 }
 
-// r8 = one of 511 places (510 on ARM) of 1 GiB that nothing has yet, in the part of the kernel that every map shows.
+// r8 = one of 511 places (510 on ARM, or fewer for a core after the first) of 1 GiB that nothing has yet, in the part of the kernel that every map shows.
 void shared_place(NGen g) {
     int again = new_label(g);
     bind(g, again);
     int taken = 1;                           // where the first map shows memory as it is
-    if (g.arm) { taken = 2; }
+    if (g.arm) { taken = 1 + ram(g) / NK_MAPPED; }
     draw(g, 512 - taken);
     alu_ri(g, 0, RAX, taken);
     mov_rr(g, R8, RAX);
@@ -270,7 +273,7 @@ export void emit_kernel_move(NGen g) {
     shift_ri(g, 4, RDI, 3);
     alu_ri(g, 0, RDI, ram(g) + NK_CODE_PT);
     int code_page = NX_TEXT_BASE + 1;        // present; neither writable nor for programs
-    if (g.arm) { code_page = arm_code_page(NK_ARM_RAM + NX_TEXT_BASE); }
+    if (g.arm) { code_page = arm_code_page(ram(g) + NX_TEXT_BASE); }
     mov_ri(g, RAX, code_page);
     mov_rr(g, RCX, R12);
     table_fill(g, 4096);
@@ -295,7 +298,7 @@ export void emit_kernel_move(NGen g) {
         int may = 1;
         if (page == 1 || page == 3) { may = 3; }
         int entry = NEVER_RUN + NK_IDT + 4096 * page + may;
-        if (g.arm) { entry = arm_private_page(NK_ARM_RAM + NK_CONTEXT); }
+        if (g.arm) { entry = arm_private_page(ram(g) + NK_CONTEXT); }
         if (g.arm && page != 1) { continue; }    // ARM has no such tables, and only needs the registers' page
         mov_ri(g, RAX, entry);
         table_word(g, NK_GATES_PT + 8 * page, R10, true);
@@ -375,6 +378,9 @@ export void emit_kernel_move(NGen g) {
     rep_movsb(g);   // heap-copy: nonheap (a page for programs)
     if (g.arm) {
         store(g, R14, NKW_DEVICES, R11);   // heap-store: scalar
+        mov_ri(g, RCX, ram(g) + NK_STATE);
+        load(g, RAX, RCX, NK_STATE_CARD);
+        store(g, R14, NKW_CARD, RAX);   // heap-store: scalar
         arm_go_there(g);
     } else {
         nhex(g, "0f 20 c0 48 0f ba e8 10 0f 22 c0"); // mov rax, cr0; bts rax, 16; mov cr0, rax
@@ -449,7 +455,7 @@ export void moved_label(NGen g, int reg, int label) {
 
 // The kernel's image: linked twice, like a program, with the list of its addresses behind its data.
 export string? native_kernel(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool arm) {
-    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, true, arm)) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, true, 1, arm)) {
         List<int> places = take_places(g);
         d_align8(g);
         int at = g.data.len();
@@ -871,7 +877,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made" || name == "machine_frames") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
@@ -880,15 +886,13 @@ int machine_args(string name) {
 
 // The same for a program's functions.
 int program_args(string name) {
-    if (name == "schooner_word" || name == "schooner_chip") { return 1; }
-    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip") { return 2; }
+    if (name == "schooner_word" || name == "schooner_chip" || name == "schooner_card") { return 1; }
+    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip" || name == "schooner_set_card") { return 2; }
     if (name == "schooner_ask" || name == "schooner_show_run") { return 5; }
     if (name == "schooner_lay_run") { return 6; }
     if (name == "schooner_least_room" || name == "schooner_large_count" || name == "schooner_tidy") { return 0; }
     return -1;
 }
-
-bool starts_with(string s, string with) { return s.len() >= with.len() && s.slice(0, with.len()) == with; }
 
 // Generate a function whose code is written here. False for any other function.
 export bool emit_machine(NGen g, Node f) {
@@ -942,6 +946,13 @@ void emit_kernel_function(NGen g, string name) {
         load(g, RAX, RDX, ND_ALLOCATED);
     } else if (name == "machine_arm") {
         if (g.arm) { mov_ri(g, RAX, 1); } else { mov_ri(g, RAX, 0); }
+    } else if (name == "machine_memory") {
+        mov_ri(g, RAX, ram(g) / 4096);
+    } else if (name == "machine_share") {
+        mov_ri(g, RAX, most_memory(g) / 4096);
+    } else if (name == "machine_card") {
+        kernel_words(g, RAX);
+        load(g, RAX, RAX, NKW_CARD);
     } else if (name == "machine_clock_rate" && g.arm) {
         arm_clock_rate(g);
     } else if (name == "machine_clock_rate") {
@@ -1004,7 +1015,11 @@ const int NP_CHIP_WORDS = 56;
 const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
-const int NP_OWN_BYTES = 2112;
+const int NP_CARD = 2112;                   // where the network card's registers are, which the kernel says; 0 if it has none
+const int NP_OWN_BYTES = 2120;
+
+const int NP_CARD_REGISTERS = 32;
+const int NP_CARD_FRAMES = 16;              // the register that frames go through
 
 const int NP_ASK_WRITE = 1;                 // requests of the runtime; kernel/helm/machine.cap names them too
 const int NP_ASK_CHANCE = 2;
@@ -1469,6 +1484,10 @@ void emit_program_function(NGen g, string name) {
         store(g, RCX, 0, RAX);   // heap-store: scalar
         return;
     }
+    if (name == "schooner_card" || name == "schooner_set_card") {
+        emit_card(g, n, ok);
+        return;
+    }
     if (name == "schooner_chip" || name == "schooner_set_chip") {
         own_words(g, RAX);
         load(g, RCX, RBP, arg_disp(0, n));
@@ -1502,6 +1521,32 @@ void emit_program_function(NGen g, string name) {
         load(g, RAX, RBP, arg_disp(1, 2));
         store(g, RCX, NP_MESSAGE, RAX);   // heap-store: scalar
     }
+}
+
+// Read or write (n = 2) register rcx of the network card: 8 bits, or 32 for the one that frames go through.
+void emit_card(NGen g, int n, int ok) {
+    int none_such = new_label(g);
+    int wide = new_label(g);
+    int over = new_label(g);
+    own_words(g, RAX);
+    load(g, RDX, RAX, NP_CARD);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, none_such);
+    load(g, RCX, RBP, arg_disp(0, n));
+    alu_ri(g, 7, RCX, NP_CARD_REGISTERS);
+    jcc_l(g, CC_B, ok);
+    bind(g, none_such);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, ok);
+    op_rr(g, 1, RDX, RCX);
+    if (n == 2) { load(g, RAX, RBP, arg_disp(1, 2)); }
+    alu_ri(g, 7, RCX, NP_CARD_FRAMES);
+    jcc_l(g, CC_E, wide);
+    if (n == 2) { storeb(g, RDX, 0, RAX); } else { loadb(g, RAX, RDX, 0); }   // heap-store: scalar
+    jmp_l(g, over);
+    bind(g, wide);
+    if (n == 2) { store32(g, RDX, 0, RAX); } else { load32(g, RAX, RDX, 0); }   // heap-store: scalar
+    bind(g, over);
 }
 
 // Only the functions that a program can come to are in its image: the fewer there are, the less there is to
@@ -1558,7 +1603,7 @@ bool only_places_differ(NGen a, NGen b, List<int> x, List<int> y, List<int> at, 
 // addresses; each address as 4 * (byte offset) + 2 if it lies in the data + 1 if it points at the data;
 // the code and the data, where each address holds an offset in what it points at.
 export string? native_program(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, string name, bool arm) {
-    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, arm)) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, 1, arm)) {
         return "// Generated by capstanc native --program: the image of a program for Schooner. Do not edit.\n"
             + "export string " + name + "_image() {\n    return \"" + program_words(g) + "\";\n}\n";
     }
@@ -1566,10 +1611,11 @@ export string? native_program(Checker c, List<Node> decls, int rt_file, string m
 }
 
 // A program or the kernel, linked at two places that differ only in the addresses it lists.
-NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, bool arm) {
-    if (let a = native_link(c, decls, rt_file, map_path, map_out, file_names, kernel, 1, arm)) {
+// `layout` is the first of the two places (native_link).
+export NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, int layout, bool arm) {
+    if (let a = native_link(c, decls, rt_file, map_path, map_out, file_names, kernel, layout, arm)) {
         List<string> no_map = new List<string>();
-        if (let b = native_link(c, decls, rt_file, "", no_map, file_names, kernel, 2, arm)) {
+        if (let b = native_link(c, decls, rt_file, "", no_map, file_names, kernel, layout + 1, arm)) {
             if (only_places_differ(a, b, a.code, b.code, a.rel_code, b.rel_code) && only_places_differ(a, b, a.data, b.data, a.rel_data, b.rel_data)) { return a; }
             report(c.ctx, 0, 0, true, "", "internal error: the image's addresses are not all known, so it cannot be put at a random place");
         }

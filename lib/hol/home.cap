@@ -27,6 +27,10 @@
 //        there is no entry through which it can run it                                       (dep)
 //     |- ... ==> no page that the map gives is one of the map's own tables                   (fixed)
 //     |- ... ==> no program can read, write or run anything through it                       (closed)
+//     |- ... ==> every page that the map gives is a device's, or lies from cs up to de       (within)
+//
+// de is where the part of memory that this kernel may use ends. With a kernel on each core (RFC-schooner-cores.md) one's part
+// ends before the next one's cs, so by `within` no page of memory is in the maps of two kernels. The devices are.
 //
 // `fixed` is why this stays so: the kernel has no address for its own tables, so nothing it does later can
 // change them.
@@ -53,6 +57,7 @@ export struct HomeProof {
     Thm? dep;
     Thm? fixed;
     Thm? closed;
+    Thm? within;
 }
 
 const string HBITS = "HOME_BITS mk pg lt ta nt fo wr rn us mx";
@@ -73,7 +78,7 @@ string home_kind(string x, string q) {
 export HomeProof home_proof() {
     AuthorityKernel a = authority_kernel_words();
     HomeProof h = new HomeProof{
-        s: space_begun(a), uses: new List<Thm>(), bits: new List<Thm>(), layout: new List<Thm>(), walk: none, kind: none, dep: none, fixed: none, closed: none
+        s: space_begun(a), uses: new List<Thm>(), bits: new List<Thm>(), layout: new List<Thm>(), walk: none, kind: none, dep: none, fixed: none, closed: none, within: none
     };
     home_words(h);
     home_walk(h);
@@ -342,6 +347,9 @@ void home_theorems(HomeProof h) {
     List<Thm> run = new List<Thm>();
     List<Thm> unused = new List<Thm>();
     List<Thm> apart = new List<Thm>();
+    List<Thm> mine = new List<Thm>();
+    string device = "dv <= q /\\ SUC q <= ve";
+    string own = "cs <= q /\\ SUC q <= de";
     List<Thm> x = home_cases(h, "x", "q");
     List<Thm> y = home_cases(h, "y", "q");
     Thm? table = mp(at(a, "t", h.layout[15]), given(a, "SUC t <= nt"));
@@ -354,6 +362,12 @@ void home_theorems(HomeProof h) {
         if (n == 2) { add_all(written, thms(disj1(place, ak(a, "(ds <= q /\\ SUC q <= de) \\/ (dv <= q /\\ SUC q <= ve)")), none, none, none)); }
         if (n == 3) { add_all(written, thms(disj2(ak(a, "q = cx \\/ q = ls"), disj1(place, ak(a, "dv <= q /\\ SUC q <= ve"))), none, none, none)); }
         if (n == 4) { add_all(written, thms(disj2(ak(a, "q = cx \\/ q = ls"), disj2(ak(a, "ds <= q /\\ SUC q <= de"), place)), none, none, none)); }
+        if (n == 4) {
+            add_all(mine, thms(disj1(place, ak(a, own)), none, none, none));
+        } else {
+            Thm? both = conj(home_place(h, "cs <= q", place, new List<Thm>()), home_place(h, "SUC q <= de", place, new List<Thm>()));
+            add_all(mine, thms(disj2(ak(a, device), both), none, none, none));
+        }
         mean = home_means(h, "y", y, n, home_bound(h, "y", y[n], n, least));
         Thm? runs = eq_mp(meaning(a, "HOME_RUNS", "HOME_RUNS " + home_uses()[n]), mp(mean[2], given(a, "rn y")));
         if (n == 0) { add_all(run, thms(conjunct2(y[0]), none, none, none)); } else { add_all(run, thms(contr(ak(a, "cs <= q /\\ SUC q <= ce"), rewrite_rule(h.uses, runs)), none, none, none)); }
@@ -368,6 +382,7 @@ void home_theorems(HomeProof h) {
     from.push("wr x");
     h.dep = rule(a, "x y q", from, never);
     h.closed = rule(a, "x q", texts(before[0], before[1], before[2], GIVES + " x q"), home_every(h, "x", "q", unused));
+    h.within = rule(a, "x q", texts(before[0], before[1], before[2], GIVES + " x q"), home_every(h, "x", "q", mine));
     from = texts(before[0], before[1], before[2], GIVES + " x q");
     from.push("SUC t <= nt");
     h.fixed = rule(a, "x q t", from, home_every(h, "x", "q", apart));

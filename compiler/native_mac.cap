@@ -1,0 +1,1193 @@
+// The native backend for Macs with Apple's own processors: `capstanc native --macos` (docs/NATIVE-MACOS.md).
+//
+// The program is the one native.cap writes for every processor, with the 64-bit ARM instructions of
+// native_arm.cap, so every check the language makes is the same code. This file has what only macOS needs:
+//
+// - the executable file (Mach-O), with its list of addresses to move and its signature. No assembler, linker or
+//   codesign is involved. The kernel starts no program without a signature on these machines;
+// - the way in, which makes the program's stack;
+// - the system calls. Apple keeps only the functions of its library libSystem stable, so the program calls those.
+//   The runtime goes on asking as it asks Linux, and one routine (emit_mac_syscalls) turns each request into
+//   Apple's and each answer back. A request it does not know gets ENOSYS.
+//
+// Two stacks. The processor's `sp` must be a multiple of 16 where it is used, and this backend's stack moves by 8
+// (native_arm.cap). So the program has a stack of its own, x28, with a guard below it, and `sp` stays where macOS
+// put it, for the functions of libSystem.
+//
+// x27 holds the address of the data for as long as the program runs. libSystem keeps x19 to x28 as they are.
+
+const int MX_PAGE = 16384;                  // a page of memory on these machines
+const int MX_BASE = 4294967296;             // 0x100000000: where the file says it goes; macOS adds a random slide
+const int MX_SIGN_PAGE = 4096;              // the signature has a fingerprint of every 4 KiB of the file
+const int MX_GUARD = 65536;                 // below the stack, memory that nothing may touch
+const int MX_STACK_LEAST = 524288;
+
+// The functions of libSystem, in the order of their addresses in the image (the "got").
+const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs";
+
+const int MR0 = 0;                          // x0 to x5: the arguments of a function of libSystem
+const int MR1 = 1;
+const int MR2 = 2;
+const int MR3 = 3;
+const int MR4 = 4;
+const int MR5 = 5;
+const int MK0 = 19;                         // kept by libSystem, and used by nothing else here
+const int MK1 = 20;
+const int MK2 = 21;
+
+// Link where no ordinary number of a program is likely to be taken for an address, with the code at the start of
+// a page. Two such places, which must agree (linked_twice).
+export void mac_layout(NGen g, int layout) {
+    g.mac = true;
+    g.text_base = mac_far(11272192) + MX_PAGE - NX_HDR;          // 0x2b0000000000
+    g.data_base = mac_far(22282240);                             // 0x550000000000
+    if (layout == 4) {
+        g.text_base = mac_far(5872981) + MX_PAGE - NX_HDR;       // 0x166755400000
+        g.data_base = mac_far(32435882);                         // 0x7bbbaa800000
+    }
+}
+
+// The compiler is a program too: neither these places nor those of moving_layout may be numbers near them in it.
+int mac_far(int n) { return n * 4194304; }
+
+// The functions of rt.cap that are one request to Linux, and that rt_mac.cap has written out instead.
+export bool mac_has_own(string name) { return name == "rt_sys_openat2"; }
+
+// What the language offers and this target does not have yet. Refused when the program is built.
+export bool mac_lacks(string builtin) {
+    return builtin == "host_display" || builtin == "host_shm" || builtin == "host_tcp" || builtin == "host_tcp4"
+        || builtin == "host_udp" || builtin == "host_udp4";
+}
+
+List<string> mac_words(string s) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i <= s.len(); i += 1) {
+        if (i == s.len() || s.at(i) == ' ') {
+            out.push(s.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+// ---- small pieces of code ----
+
+void m_mov(NGen g, int d, int n) { a_ddd(g, 2852127712, d, 0, n); }                // orr d, xzr, n
+
+// A load or store of 8 bytes at [n + disp], for the registers that native.cap has no names for.
+void m_ldr(NGen g, int t, int n, int disp) { a_word(g, 4181721088 | ((disp / 8) << 10) | (n << 5) | t); }
+
+void m_str(NGen g, int t, int n, int disp) { a_word(g, 4177526784 | ((disp / 8) << 10) | (n << 5) | t); }
+
+// Call a function of libSystem. Its address is in the page before the data, which dyld fills in and then makes
+// read-only.
+void m_call(NGen g, string name) {
+    m_import(g, name);
+    arm_code(g, "d63f0200");                    // blr x16
+    g.flags = FLAGS_NONE;
+}
+
+// x16 = the address of what libSystem calls `name`
+void m_import(NGen g, string name) {
+    List<string> all = mac_words(MX_IMPORTS);
+    int at = -1;
+    for (int i = 0; i < all.len(); i += 1) { if (all[i] == name) { at = i; } }
+    if (at < 0) { arm_error(g, "an import"); }
+    arm_code(g, "d1401370");                    // sub x16, x27, 4, lsl 12
+    m_ldr(g, 16, 16, 8 * at);
+}
+
+// The system's stack: room for `bytes`, a multiple of 16.
+void m_room(NGen g, int bytes) { a_word(g, 3506439167 | (bytes << 10)); }           // sub sp, sp, bytes
+
+void m_room_back(NGen g, int bytes) { a_word(g, 2432697343 | (bytes << 10)); }      // add sp, sp, bytes
+
+void m_sp(NGen g, int d) { a_word(g, 2432697312 | d); }                            // add d, sp, 0
+
+// ---- the way in ----
+
+// dyld calls this as main(argc, argv, envp). It never returns.
+export void emit_mac_entry(NGen g) {
+    bind(g, rt_label(g, "mac_start"));
+    g.k_rx_at = g.code.len();
+    arm_code(g, "9000001b");                    // adrp x27, .
+    m_mov(g, MK0, MR0);
+    m_mov(g, MK1, MR1);
+    m_mov(g, MK2, MR2);
+    int limited = new_label(g);
+    int not_huge = new_label(g);
+    int enough = new_label(g);
+    int have = new_label(g);
+    int no_memory = new_label(g);
+    // As much stack as the limit allows (emit_start measures it the same way), and at least MX_STACK_LEAST.
+    m_room(g, 16);
+    a_number(g, MR0, 3);                        // RLIMIT_STACK
+    m_sp(g, MR1);
+    m_call(g, "getrlimit");
+    arm_code(g, "f94003f6");                    // ldr x22, [sp]
+    m_room_back(g, 16);
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_E, limited);
+    a_number(g, 22, 8388608);
+    bind(g, limited);
+    a_number(g, 1, 1073741824);
+    op_rr(g, 57, 22, 1);
+    jcc_l(g, CC_BE, not_huge);
+    m_mov(g, 22, 1);
+    bind(g, not_huge);
+    a_number(g, 1, MX_STACK_LEAST);
+    op_rr(g, 57, 22, 1);
+    jcc_l(g, CC_AE, enough);
+    m_mov(g, 22, 1);
+    bind(g, enough);
+    // whole pages, with the guard
+    a_number(g, 1, MX_GUARD + MX_PAGE - 1);
+    arm_code(g, "8b0102d6");                    // add x22, x22, x1
+    arm_code(g, "9272c6d6");                    // and x22, x22, 0xffffffffffffc000
+    a_number(g, MR0, 0);
+    m_mov(g, MR1, 22);
+    a_number(g, MR2, 3);                        // PROT_READ|PROT_WRITE
+    a_number(g, MR3, 4098);                     // MAP_PRIVATE|MAP_ANON
+    a_number(g, MR4, -1);
+    a_number(g, MR5, 0);
+    m_call(g, "mmap");
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_E, no_memory);
+    m_mov(g, 23, 0);
+    a_number(g, MR1, MX_GUARD);
+    a_number(g, MR2, 0);
+    m_call(g, "mprotect");
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_E, have);
+    bind(g, no_memory);
+    a_number(g, MR0, 102);
+    m_call(g, "_exit");
+    stop_i(g);
+    bind(g, have);
+    arm_code(g, "8b1602fc");                    // add x28, x23, x22
+    m_mov(g, R8, MK0);
+    m_mov(g, R9, MK1);
+    m_mov(g, R10, MK2);
+}
+
+// What emit_start reads from a Linux stack comes in registers here: argc, argv and envp in r8, r9 and r10. Then
+// rdx = the data and rcx = envp, as emit_start wants them.
+export void emit_mac_arguments(NGen g) {
+    words_base(g, RDX);
+    store(g, RDX, ND_ARGC, R8);
+    store(g, RDX, ND_ARGV, R9);
+    store(g, RDX, ND_ENVP, R10);
+    mov_rr(g, RCX, R10);
+}
+
+// ---- the system calls ----
+
+// As the runtime asks Linux: the number in rax, and rdi, rsi, rdx, r10, r8, r9. The answer is in rax, or minus the
+// number of the error, as Linux numbers them. Only rax may change.
+export void emit_mac_syscalls(NGen g) {
+    int errors = mac_error_table(g);
+    int answer32 = new_label(g);
+    int answer = new_label(g);
+    int failed = new_label(g);
+    int over = new_label(g);
+    int invalid = new_label(g);
+    bind(g, rt_label(g, "ksys"));
+    List<int> kept = new List<int>();
+    for (int r = RCX; r <= 15; r += 1) { if (r != RSP && r != RBP) { kept.push(r); } }
+    for (int i = 0; i < kept.len(); i += 1) { push_r(g, kept[i]); }
+
+    // the requests that are the same here, but for their numbers
+    mac_same(g, 1, "write", 3, answer);
+    mac_same(g, 0, "read", 3, answer);
+    mac_same(g, 3, "close", 1, answer32);
+    mac_same(g, 11, "munmap", 2, answer32);
+    mac_same(g, 74, "fsync", 1, answer32);
+    mac_same(g, 97, "getrlimit", 2, answer32);
+    mac_same(g, 7, "poll", 3, answer32);
+    mac_same(g, 77, "ftruncate", 2, answer32);
+    mac_same(g, 18, "pwrite", 4, answer);
+
+    // mmap: the runtime asks only for new memory that can be read and written
+    int next = mac_case(g, 9);
+    a_number(g, MR0, 0);
+    m_mov(g, MR1, RSI);
+    a_number(g, MR2, 3);                        // PROT_READ|PROT_WRITE
+    a_number(g, MR3, 4162);                     // MAP_PRIVATE|MAP_ANON|MAP_NORESERVE
+    a_number(g, MR4, -1);
+    a_number(g, MR5, 0);
+    m_call(g, "mmap");
+    jmp_l(g, answer);
+    bind(g, next);
+
+    // open(path, flags, mode), openat(directory, path, flags, mode), and openat2 only from rt_mac.cap's own
+    next = mac_case(g, 2);
+    m_mov(g, 11, RSI);
+    mac_open_flags(g, invalid);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, 12);
+    m_room(g, 16);
+    arm_code(g, "f90003e2");                    // str x2, [sp]
+    m_call(g, "open");
+    m_room_back(g, 16);
+    jmp_l(g, answer32);
+    bind(g, next);
+    next = mac_case(g, 257);
+    m_mov(g, 11, RDX);
+    mac_open_flags(g, invalid);
+    mac_directory(g, RDI);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_mov(g, MR2, 12);
+    m_room(g, 16);
+    arm_code(g, "f90003ea");                    // str x10, [sp]
+    m_call(g, "openat");
+    m_room_back(g, 16);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // fstat(file, answer); newfstatat(directory, path, answer, flags)
+    int by_file = new_label(g);
+    int told = new_label(g);
+    next = mac_case(g, 5);
+    m_mov(g, MK0, RSI);
+    jmp_l(g, by_file);
+    bind(g, next);
+    next = mac_case(g, 262);
+    m_mov(g, MK0, RDX);
+    alu_ri(g, 7, R10, 4096);                    // AT_EMPTY_PATH: the file itself
+    jcc_l(g, CC_E, by_file);
+    mac_directory(g, RDI);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_room(g, 144);
+    m_sp(g, MR2);
+    mac_flag_only(g, R10, 256, MR3, 32, invalid);          // AT_SYMLINK_NOFOLLOW
+    m_call(g, "fstatat");
+    jmp_l(g, told);
+    bind(g, by_file);
+    m_mov(g, MR0, RDI);
+    m_room(g, 144);
+    m_sp(g, MR1);
+    m_call(g, "fstat");
+    bind(g, told);
+    mac_stat_answer(g);
+    m_room_back(g, 144);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // getdents64(directory, answer, bytes)
+    next = mac_case(g, 217);
+    m_mov(g, MK0, RSI);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_room(g, 16);
+    m_sp(g, MR3);
+    m_call(g, "__getdirentries64");
+    m_room_back(g, 16);
+    mac_entries_answer(g);
+    jmp_l(g, answer);
+    bind(g, next);
+
+    // sysinfo: the size of memory, in units of a byte
+    next = mac_case(g, 99);
+    m_mov(g, MK0, RDI);
+    m_room(g, 16);
+    a_number(g, 1, 8);
+    arm_code(g, "a9007fff");                    // stp xzr, xzr, [sp]
+    arm_code(g, "f90007e1");                    // str x1, [sp, 8]
+    mov_ri(g, RAX, d_string(g, "hw.memsize"));
+    alu_ri(g, 0, RAX, 8);
+    m_sp(g, MR1);
+    arm_code(g, "910023e2");                    // add x2, sp, 8
+    a_number(g, MR3, 0);
+    a_number(g, MR4, 0);
+    m_call(g, "sysctlbyname");
+    arm_code(g, "f94003e1");                    // ldr x1, [sp]
+    m_str(g, 1, MK0, 32);
+    a_number(g, 1, 1);
+    m_str(g, 1, MK0, 104);
+    m_room_back(g, 16);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // getrandom(answer, bytes, 0): at most 256 bytes, and all of them
+    next = mac_case(g, 318);
+    m_mov(g, MK0, RSI);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_call(g, "getentropy");
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_NE, failed);
+    m_mov(g, MR0, MK0);
+    jmp_l(g, over);
+    bind(g, next);
+
+    // clock_gettime: 0 the time of day, 1 time since the start (CLOCK_UPTIME_RAW: the processor's own counter, as
+    // the C runtime has it for Seachest), 7 the same with sleep
+    next = mac_case(g, 228);
+    m_mov(g, MR1, RSI);
+    int uptime = new_label(g);
+    int boot = new_label(g);
+    int clock = new_label(g);
+    a_number(g, MR0, 0);
+    alu_ri(g, 7, RDI, 0);
+    jcc_l(g, CC_E, clock);
+    alu_ri(g, 7, RDI, 1);
+    jcc_l(g, CC_E, uptime);
+    alu_ri(g, 7, RDI, 7);
+    jcc_l(g, CC_E, boot);
+    jmp_l(g, invalid);
+    bind(g, uptime);
+    a_number(g, MR0, 8);
+    jmp_l(g, clock);
+    bind(g, boot);
+    a_number(g, MR0, 6);
+    bind(g, clock);
+    m_call(g, "clock_gettime");
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // fcntl: F_GETFD and F_SETFD, and F_DUPFD_CLOEXEC, which has another number
+    next = mac_case(g, 72);
+    int known = new_label(g);
+    int again = new_label(g);
+    m_mov(g, MR1, RSI);
+    alu_ri(g, 7, RSI, 1);
+    jcc_l(g, CC_E, known);
+    alu_ri(g, 7, RSI, 2);
+    jcc_l(g, CC_E, known);
+    alu_ri(g, 7, RSI, 1030);
+    jcc_l(g, CC_E, again);
+    jmp_l(g, invalid);
+    bind(g, again);
+    a_number(g, MR1, 67);
+    bind(g, known);
+    m_mov(g, MR0, RDI);
+    m_room(g, 16);
+    arm_code(g, "f90003e2");                    // str x2, [sp]
+    m_call(g, "fcntl");
+    m_room_back(g, 16);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // names in directories
+    next = mac_case(g, 258);
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_call(g, "mkdirat");
+    jmp_l(g, answer32);
+    bind(g, next);
+    next = mac_case(g, 263);
+    mac_flag_only(g, RDX, 512, 12, 128, invalid);          // AT_REMOVEDIR
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_mov(g, MR2, 12);
+    m_call(g, "unlinkat");
+    jmp_l(g, answer32);
+    bind(g, next);
+    next = mac_case(g, 264);
+    mac_two_names(g);
+    m_call(g, "renameat");
+    jmp_l(g, answer32);
+    bind(g, next);
+    next = mac_case(g, 265);
+    alu_ri(g, 7, R8, 0);
+    jcc_l(g, CC_NE, invalid);
+    mac_two_names(g);
+    a_number(g, MR4, 0);
+    m_call(g, "linkat");
+    jmp_l(g, answer32);
+    bind(g, next);
+    next = mac_case(g, 316);                                // renameat2: 1 never replaces, 2 exchanges
+    int exchange = new_label(g);
+    a_number(g, 12, 4);                                     // RENAME_EXCL
+    alu_ri(g, 7, R8, 1);
+    jcc_l(g, CC_E, exchange);
+    a_number(g, 12, 2);                                     // RENAME_SWAP
+    alu_ri(g, 7, R8, 2);
+    jcc_l(g, CC_NE, invalid);
+    bind(g, exchange);
+    mac_two_names(g);
+    m_mov(g, MR4, 12);
+    m_call(g, "renameatx_np");
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // exit_group: the program ends
+    next = mac_case(g, 231);
+    m_mov(g, MR0, RDI);
+    m_call(g, "_exit");
+    stop_i(g);
+    bind(g, next);
+    a_number(g, MR0, -38);                                  // ENOSYS
+    jmp_l(g, over);
+
+    bind(g, invalid);
+    a_number(g, MR0, -22);                                  // EINVAL
+    jmp_l(g, over);
+
+    bind(g, answer32);
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    bind(g, answer);
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_NE, over);
+    bind(g, failed);
+    m_call(g, "__error");
+    arm_code(g, "b9400000");                    // ldr w0, [x0]
+    int small = new_label(g);
+    alu_ri(g, 7, RAX, 127);
+    jcc_l(g, CC_BE, small);
+    a_number(g, MR0, 0);
+    bind(g, small);
+    mov_ri(g, RCX, errors);
+    arm_code(g, "38606820");                    // ldrb w0, [x1, x0]
+    unary(g, 3, RAX);
+    bind(g, over);
+    for (int i = kept.len() - 1; i >= 0; i -= 1) { pop_r(g, kept[i]); }
+    ret_i(g);
+}
+
+// The code for one request. What it returns is where the next begins.
+int mac_case(NGen g, int number) {
+    int next = new_label(g);
+    alu_ri(g, 7, RAX, number);
+    jcc_l(g, CC_NE, next);
+    return next;
+}
+
+// A request with the same arguments, at most four, and the same answer.
+void mac_same(NGen g, int number, string name, int args, int then) {
+    int next = mac_case(g, number);
+    m_mov(g, MR0, RDI);
+    if (args > 1) { m_mov(g, MR1, RSI); }
+    if (args > 3) { m_mov(g, MR3, R10); }
+    m_call(g, name);
+    jmp_l(g, then);
+    bind(g, next);
+}
+
+void mac_two_names(NGen g) {
+    m_mov(g, MR0, RDI);
+    m_mov(g, MR1, RSI);
+    m_mov(g, MR3, R10);
+}
+
+// AT_FDCWD is -100 on Linux and -2 here.
+void mac_directory(NGen g, int reg) {
+    int other = new_label(g);
+    alu_ri(g, 7, reg, -100);
+    jcc_l(g, CC_NE, other);
+    a_number(g, reg, -2);
+    bind(g, other);
+}
+
+// `to` = theirs if `from` is ours, 0 if it is 0, and anything else is invalid.
+void mac_flag_only(NGen g, int from, int ours, int to, int theirs, int invalid) {
+    int done = new_label(g);
+    a_number(g, to, 0);
+    alu_ri(g, 7, from, 0);
+    jcc_l(g, CC_E, done);
+    a_number(g, to, theirs);
+    alu_ri(g, 7, from, ours);
+    jcc_l(g, CC_NE, invalid);
+    bind(g, done);
+}
+
+// r12 = the flags in r11 as open() has them here. Changes r11 and r13. One that is not in the list is invalid.
+void mac_open_flags(NGen g, int invalid) {
+    mov_rr(g, 12, 11);
+    alu_ri(g, 4, 12, 3);
+    alu_ri(g, 7, 12, 3);
+    jcc_l(g, CC_E, invalid);
+    mac_open_flag(g, 64, 512);                              // O_CREAT
+    mac_open_flag(g, 128, 2048);                            // O_EXCL
+    mac_open_flag(g, 256, 131072);                          // O_NOCTTY
+    mac_open_flag(g, 512, 1024);                            // O_TRUNC
+    mac_open_flag(g, 1024, 8);                              // O_APPEND
+    mac_open_flag(g, 2048, 4);                              // O_NONBLOCK
+    mac_open_flag(g, 65536, 1048576);                       // O_DIRECTORY
+    mac_open_flag(g, 131072, 256);                          // O_NOFOLLOW
+    mac_open_flag(g, 524288, 16777216);                     // O_CLOEXEC
+    mac_open_flag(g, 2097152, 0);                           // O_PATH: reading, as in the C runtime
+    alu_ri(g, 7, 11, 3);
+    jcc_l(g, CC_A, invalid);
+}
+
+void mac_open_flag(NGen g, int ours, int theirs) {
+    int no = new_label(g);
+    mov_rr(g, 13, 11);
+    alu_ri(g, 4, 13, ours);
+    jcc_l(g, CC_E, no);
+    alu_ri(g, 5, 11, ours);
+    if (theirs != 0) { alu_ri(g, 1, 12, theirs); }
+    bind(g, no);
+}
+
+// The answer of fstat at [sp] as Linux gives it, at x19. x0 stays.
+void mac_stat_answer(NGen g) {
+    arm_code(g, "b98003e1");                    // ldrsw x1, [sp]
+    m_str(g, 1, MK0, 0);                        // st_dev
+    arm_code(g, "f94007e1");                    // ldr x1, [sp, 8]
+    m_str(g, 1, MK0, 8);                        // st_ino
+    arm_code(g, "79400fe1");                    // ldrh w1, [sp, 6]
+    m_str(g, 1, MK0, 16);                       // st_nlink
+    arm_code(g, "79400be1");                    // ldrh w1, [sp, 4]
+    arm_code(g, "b94013e2");                    // ldr w2, [sp, 16]
+    arm_code(g, "aa028021");                    // orr x1, x1, x2, lsl 32
+    m_str(g, 1, MK0, 24);                       // st_mode, st_uid
+    arm_code(g, "b94017e1");                    // ldr w1, [sp, 20]
+    m_str(g, 1, MK0, 32);                       // st_gid
+    arm_code(g, "b9801be1");                    // ldrsw x1, [sp, 24]
+    m_str(g, 1, MK0, 40);                       // st_rdev
+    arm_code(g, "f94033e1");                    // ldr x1, [sp, 96]
+    m_str(g, 1, MK0, 48);                       // st_size
+    arm_code(g, "b98073e1");                    // ldrsw x1, [sp, 112]
+    m_str(g, 1, MK0, 56);                       // st_blksize
+    arm_code(g, "f94037e1");                    // ldr x1, [sp, 104]
+    m_str(g, 1, MK0, 64);                       // st_blocks
+    for (int i = 0; i < 6; i += 1) {            // st_atim, st_mtim, st_ctim
+        m_ldr(g, 1, 31, 32 + 8 * i);
+        m_str(g, 1, MK0, 72 + 8 * i);
+    }
+}
+
+// x0 bytes of directory entries at x19, as Linux has them: the kind and the name lie two bytes lower there. x0
+// stays, unless an entry is not whole, which is an I/O error. An entry of no file, which one that was removed may
+// leave, is called ".", so that the runtime passes over it.
+void mac_entries_answer(NGen g) {
+    int top = new_label(g);
+    int end = new_label(g);
+    int bad = new_label(g);
+    int letter = new_label(g);
+    int name_end = new_label(g);
+    int used = new_label(g);
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_LE, end);
+    m_mov(g, 7, MK0);
+    arm_code(g, "8b0000e8");                    // add x8, x7, x0; the end
+    bind(g, top);
+    op_rr(g, 57, RDI, R8);
+    jcc_l(g, CC_AE, end);
+    op_rr(g, 137, R9, R8);
+    op_rr(g, 41, R9, RDI);
+    alu_ri(g, 7, R9, 24);
+    jcc_l(g, CC_B, bad);
+    arm_code(g, "794020e1");                    // ldrh w1, [x7, 16]; the entry's bytes
+    alu_ri(g, 7, RCX, 24);
+    jcc_l(g, CC_B, bad);
+    op_rr(g, 57, RCX, R9);
+    jcc_l(g, CC_A, bad);
+    arm_code(g, "394050e2");                    // ldrb w2, [x7, 20]
+    arm_code(g, "390048e2");                    // strb w2, [x7, 18]
+    load(g, RDX, RDI, 0);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_NE, used);
+    a_number(g, RDX, 46);
+    arm_code(g, "390054e2");                    // strb w2, [x7, 21]
+    arm_code(g, "390058ff");                    // strb wzr, [x7, 22]
+    bind(g, used);
+    a_number(g, RSI, 21);
+    bind(g, letter);
+    op_rr(g, 57, RSI, RCX);
+    jcc_l(g, CC_AE, bad);                       // a name without its end
+    arm_code(g, "8b0600ea");                    // add x10, x7, x6
+    arm_code(g, "39400142");                    // ldrb w2, [x10]
+    arm_code(g, "381fe142");                    // sturb w2, [x10, -2]
+    alu_ri(g, 0, RSI, 1);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_NE, letter);
+    bind(g, name_end);
+    op_rr(g, 1, RDI, RCX);
+    jmp_l(g, top);
+    bind(g, bad);
+    a_number(g, RAX, -5);
+    bind(g, end);
+}
+
+// The numbers of errors as Linux has them, by the number macOS gives. What has no counterpart is EIO.
+int mac_error_table(NGen g) {
+    string pairs = "11 35 35 11 36 115 37 114 38 88 39 89 40 90 41 91 42 92 43 93 44 94 45 95 46 96 47 97 48 98 49 99 50 100 51 101 52 102 53 103 54 104 55 105 56 106 57 107 58 108 59 109 60 110 61 111 62 40 63 36 64 112 65 113 66 39 69 122 78 38 84 75 92 84 102 95";
+    List<int> table = new List<int>(128, 5);
+    for (int i = 1; i < 35; i += 1) { table[i] = i; }
+    List<string> words = mac_words(pairs);
+    for (int i = 0; i + 1 < words.len(); i += 2) { table[mac_decimal(words[i])] = mac_decimal(words[i + 1]); }
+    d_align8(g);
+    int at = d_here(g);
+    for (int i = 0; i < 128; i += 1) { db(g, table[i]); }
+    return at;
+}
+
+int mac_decimal(string s) {
+    int v = 0;
+    for (int i = 0; i < s.len(); i += 1) { v = v * 10 + s.at(i) - '0'; }
+    return v;
+}
+
+// ---- what lib/native/rt_mac.cap asks ----
+
+export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs"; }
+
+export void emit_mac_intrinsic(NGen g, string name) {
+    prologue(g);
+    for (int i = 0; i < 4; i += 1) { push_r(g, 12 + i); }       // variables of the caller's: libSystem may change them
+    if (name == "rt_mac_ask") {
+        // (what, i): rt_mac.cap names the questions
+        int done = new_label(g);
+        load(g, R8, RBP, arg_disp(0, 2));
+        mac_ask(g, 0, "getpid", true, done);
+        mac_ask(g, 1, "geteuid", true, done);
+        mac_ask(g, 2, "issetugid", true, done);
+        mac_ask(g, 3, "_dyld_image_count", true, done);
+        mac_ask(g, 4, "_dyld_get_image_header", false, done);
+        mac_ask(g, 5, "_dyld_get_image_vmaddr_slide", false, done);
+        mac_ask(g, 6, "_NSGetMachExecuteHeader", false, done);
+        int next = new_label(g);
+        alu_ri(g, 7, R8, 7);                    // the state of the program's signature, or -1
+        jcc_l(g, CC_NE, next);
+        m_room(g, 16);
+        arm_code(g, "a9007fff");                // stp xzr, xzr, [sp]
+        m_call(g, "getpid");
+        a_number(g, MR1, 0);                    // CS_OPS_STATUS
+        m_sp(g, MR2);
+        a_number(g, MR3, 4);
+        m_call(g, "csops");
+        arm_code(g, "b94003e1");                // ldr w1, [sp]
+        m_room_back(g, 16);
+        arm_code(g, "6b1f001f");                // cmp w0, wzr
+        arm_compared(g);
+        a_number(g, RAX, -1);
+        jcc_l(g, CC_NE, done);
+        m_mov(g, RAX, RCX);
+        jmp_l(g, done);
+        bind(g, next);
+        next = new_label(g);
+        alu_ri(g, 7, R8, 8);                    // whether image i is dyld itself
+        jcc_l(g, CC_NE, next);
+        load(g, RAX, RBP, arg_disp(1, 2));
+        m_call(g, "_dyld_get_image_name");
+        op_rr(g, 133, RAX, RAX);
+        jcc_l(g, CC_E, done);
+        mov_ri(g, RCX, d_string(g, "/usr/lib/dyld"));
+        alu_ri(g, 0, RCX, 8);
+        m_call(g, "strcmp");
+        arm_code(g, "6b1f001f");                // cmp w0, wzr
+        arm_compared(g);
+        setcc_rax(g, CC_E);
+        jmp_l(g, done);
+        bind(g, next);
+        a_number(g, RAX, -1);
+        bind(g, done);
+    } else if (name == "rt_mac_region") {
+        // (room, address, depth): the result, the address, the size and the depth in 8 bytes each, then the 76 bytes
+        // that describe the region. They are written over `room` if that is what an earlier call returned.
+        int roomy = new_label(g);
+        load(g, RAX, RBP, arg_disp(0, 3));
+        load(g, RCX, RAX, 0);
+        alu_ri(g, 7, RCX, 112);
+        jcc_l(g, CC_E, roomy);
+        mov_ri(g, RDI, 112);
+        call_l(g, rt_label(g, "stralloc"));
+        bind(g, roomy);
+        push_r(g, RAX);
+        m_mov(g, MK0, RAX);
+        load(g, RCX, RBP, arg_disp(1, 3));
+        m_str(g, RCX, MK0, 16);
+        load(g, RCX, RBP, arg_disp(2, 3));
+        m_str(g, RCX, MK0, 32);
+        m_room(g, 16);
+        a_number(g, 1, 19);                     // VM_REGION_SUBMAP_INFO_COUNT_64
+        arm_code(g, "f90003e1");                // str x1, [sp]
+        m_import(g, "mach_task_self_");
+        arm_code(g, "b9400200");                // ldr w0, [x16]
+        arm_code(g, "91004261");                // add x1, x19, 16
+        arm_code(g, "91006262");                // add x2, x19, 24
+        arm_code(g, "91008263");                // add x3, x19, 32
+        arm_code(g, "9100a264");                // add x4, x19, 40
+        m_sp(g, MR5);
+        m_call(g, "mach_vm_region_recurse");
+        m_room_back(g, 16);
+        arm_code(g, "93407c00");                // sxtw x0, w0
+        m_str(g, 0, MK0, 8);
+        m_mov(g, RAX, MK0);
+    } else {
+        // (file): the result in 8 bytes, then struct statfs, 2168 bytes
+        mov_ri(g, RDI, 2176);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        m_mov(g, MK0, RAX);
+        load(g, RAX, RBP, arg_disp(0, 1));
+        arm_code(g, "91004261");                // add x1, x19, 16
+        m_call(g, "fstatfs");
+        arm_code(g, "93407c00");                // sxtw x0, w0
+        m_str(g, 0, MK0, 8);
+        m_mov(g, RAX, MK0);
+    }
+    for (int i = 0; i < 4; i += 1) { load(g, 12 + i, RBP, -16 - 8 * i); }
+    epilogue(g);
+}
+
+void mac_ask(NGen g, int number, string name, bool small, int done) {
+    int next = new_label(g);
+    alu_ri(g, 7, R8, number);
+    jcc_l(g, CC_NE, next);
+    load(g, RAX, RBP, arg_disp(1, 2));
+    m_call(g, name);
+    if (small) { arm_code(g, "2a0003e0"); }     // mov w0, w0
+    jmp_l(g, done);
+    bind(g, next);
+}
+
+// ---- the file ----
+
+void m32(List<int> o, int v) { for (int i = 0; i < 4; i += 1) { o.push((v >>> (8 * i)) & 255); } }
+
+void m64(List<int> o, int v) { for (int i = 0; i < 8; i += 1) { o.push((v >>> (8 * i)) & 255); } }
+
+// The signature has its numbers the other way round.
+void s32(List<int> o, int v) { for (int i = 3; i >= 0; i -= 1) { o.push((v >>> (8 * i)) & 255); } }
+
+void s64(List<int> o, int v) { for (int i = 7; i >= 0; i -= 1) { o.push((v >>> (8 * i)) & 255); } }
+
+// A text in `size` bytes, filled up with zeros.
+void m_text(List<int> o, string s, int size) {
+    for (int i = 0; i < size; i += 1) {
+        if (i < s.len()) { o.push(s.at(i)); } else { o.push(0); }
+    }
+}
+
+void m_pad(List<int> o, int unit) { while (o.len() % unit != 0) { o.push(0); } }
+
+int m_up(int v, int unit) { return (v + unit - 1) / unit * unit; }
+
+// Where the parts of the file are, in the file and, from MX_BASE, in memory: the two are the same up to the end of
+// the data, since every part is whole pages.
+struct MacPlan {
+    int code_end;            // the code, after one page for the header
+    int got;
+    int data;
+    int data_end;
+    int link;                // the list of addresses, then the signature
+    int fixups;              // bytes of the list
+    int sign;                // where the signature begins
+    int sign_bytes;
+}
+
+const string MX_NAME = "capstan-program";
+const int MX_DIRECTORY = 96;                 // the fixed part of the signature's list
+const int MX_REQUIREMENTS = 12;
+
+MacPlan mac_plan(NGen g) {
+    int code_end = MX_PAGE + g.code.len();
+    int got = m_up(code_end, MX_PAGE);
+    int data = got + MX_PAGE;
+    int data_end = data + g.data.len();
+    int link = m_up(data_end, MX_PAGE);
+    MacPlan p = new MacPlan{code_end: code_end, got: got, data: data, data_end: data_end, link: link, fixups: 0, sign: 0, sign_bytes: 0};
+    p.fixups = mac_fixups(g, p, new List<int>()).len();
+    p.sign = m_up(link + p.fixups, 16);
+    int pages = (p.sign + MX_SIGN_PAGE - 1) / MX_SIGN_PAGE;
+    p.sign_bytes = 12 + 3 * 8 + MX_DIRECTORY + MX_NAME.len() + 1 + 32 * (2 + pages) + MX_REQUIREMENTS + 8;
+    return p;
+}
+
+void m_segment(List<int> o, string name, int at, int size, int off, int filesize, int prot, int sections, int flags) {
+    m32(o, 25);                              // LC_SEGMENT_64
+    m32(o, 72 + 80 * sections);
+    m_text(o, name, 16);
+    m64(o, at);
+    m64(o, size);
+    m64(o, off);
+    m64(o, filesize);
+    m32(o, prot);                            // the most that it may ever be, and what it is
+    m32(o, prot);
+    m32(o, sections);
+    m32(o, flags);
+}
+
+void m_section(List<int> o, string name, string segment, int at, int size, int off, int align, int flags) {
+    m_text(o, name, 16);
+    m_text(o, segment, 16);
+    m64(o, at);
+    m64(o, size);
+    m32(o, off);
+    m32(o, align);
+    m32(o, 0);
+    m32(o, 0);
+    m32(o, flags);
+    m32(o, 0);
+    m32(o, 0);
+    m32(o, 0);
+}
+
+// The header and its commands, as the file and the first page of the code have them. `id` is 16 bytes that tell
+// one program from another, which macOS wants to be there: they follow from the code and data.
+List<int> mac_header(NGen g, MacPlan p, List<int> id) {
+    List<int> c = new List<int>();
+    m_segment(c, "__PAGEZERO", 0, MX_BASE, 0, 0, 0, 0, 0);
+    m_segment(c, "__TEXT", MX_BASE, p.got, 0, p.got, 5, 1, 0);
+    m_section(c, "__text", "__TEXT", MX_BASE + MX_PAGE, g.code.len(), MX_PAGE, 2, 2147484672);
+    m_segment(c, "__DATA_CONST", MX_BASE + p.got, MX_PAGE, p.got, MX_PAGE, 3, 1, 16);           // read-only once dyld is done
+    m_section(c, "__got", "__DATA_CONST", MX_BASE + p.got, 8 * mac_words(MX_IMPORTS).len(), p.got, 3, 0);
+    m_segment(c, "__DATA", MX_BASE + p.data, p.link - p.data, p.data, p.link - p.data, 3, 1, 0);
+    m_section(c, "__data", "__DATA", MX_BASE + p.data, g.data.len(), p.data, 3, 0);
+    // An empty part by this name: dyld then takes no libraries from the environment, whatever else holds.
+    m_segment(c, "__RESTRICT", MX_BASE + p.link, 0, p.link, 0, 1, 1, 0);
+    m_section(c, "__restrict", "__RESTRICT", MX_BASE + p.link, 0, p.link, 0, 0);
+    m_segment(c, "__LINKEDIT", MX_BASE + p.link, m_up(p.sign + p.sign_bytes - p.link, MX_PAGE), p.link, p.sign + p.sign_bytes - p.link, 1, 0, 0);
+    m32(c, 2147483700);                      // LC_DYLD_CHAINED_FIXUPS
+    m32(c, 16);
+    m32(c, p.link);
+    m32(c, p.fixups);
+    m32(c, 2);                               // LC_SYMTAB: none
+    m32(c, 24);
+    m32(c, p.link + p.fixups);
+    m32(c, 0);
+    m32(c, p.link + p.fixups);
+    m32(c, 0);
+    m32(c, 11);                              // LC_DYSYMTAB: none
+    m32(c, 80);
+    for (int i = 0; i < 18; i += 1) { m32(c, 0); }
+    m32(c, 14);                              // LC_LOAD_DYLINKER
+    m32(c, 32);
+    m32(c, 12);
+    m_text(c, "/usr/lib/dyld", 20);
+    m32(c, 27);                              // LC_UUID
+    m32(c, 24);
+    for (int i = 0; i < 16; i += 1) { c.push(id[i]); }
+    m32(c, 50);                              // LC_BUILD_VERSION: macOS 13 or later
+    m32(c, 24);
+    m32(c, 1);
+    m32(c, 851968);
+    m32(c, 851968);
+    m32(c, 0);
+    m32(c, 2147483688);                      // LC_MAIN
+    m32(c, 24);
+    m64(c, MX_PAGE + g.k_entry);
+    m64(c, 0);
+    m32(c, 12);                              // LC_LOAD_DYLIB
+    m32(c, 56);
+    m32(c, 24);
+    m32(c, 2);
+    m32(c, 65536);
+    m32(c, 65536);
+    m_text(c, "/usr/lib/libSystem.B.dylib", 32);
+    m32(c, 29);                              // LC_CODE_SIGNATURE
+    m32(c, 16);
+    m32(c, p.sign);
+    m32(c, p.sign_bytes);
+
+    List<int> o = new List<int>();
+    m32(o, 4277009103);                      // MH_MAGIC_64
+    m32(o, 16777228);                        // a 64-bit ARM processor
+    m32(o, 0);
+    m32(o, 2);                               // an executable
+    m32(o, 15);
+    m32(o, c.len());
+    m32(o, 2097285);                         // MH_NOUNDEFS|MH_DYLDLINK|MH_TWOLEVEL|MH_PIE
+    m32(o, 0);
+    for (int i = 0; i < c.len(); i += 1) { o.push(c[i]); }
+    return o;
+}
+
+// Every address in the data, in order. In the file each holds what it points at, from the header, and how far the
+// next one in its page is (DYLD_CHAINED_PTR_64_OFFSET).
+List<int> mac_places(NGen g) {
+    List<int> at = new List<int>();
+    for (int i = 0; i < g.rel_data.len(); i += 1) { at.push(g.rel_data[i]); }
+    at.sort();
+    List<int> once = new List<int>();
+    for (int i = 0; i < at.len(); i += 1) { if (i == 0 || at[i] != at[i - 1]) { once.push(at[i]); } }
+    return once;
+}
+
+// The first instruction of the way in: x27 = the data. The data is a page after the end of the code's last page.
+export void mac_find_data(NGen g) {
+    int pages = (m_up(MX_PAGE + g.code.len(), MX_PAGE) + MX_PAGE) / 4096 - (MX_PAGE + g.k_rx_at) / 4096;
+    a_set_word(g.code, g.k_rx_at, 2415919131 | ((pages & 3) << 29) | (((pages >> 2) & 524287) << 5));
+}
+
+// Seachest's integrity test reads the program in memory, where every address has moved by an amount that nobody
+// knows beforehand. So the data ends with a list of where the addresses in it are, as distances from its start, and
+// then how many there are; rt_mac.cap's rt_seachest_code_block puts each back. The list is sealed too.
+void mac_list_places(NGen g) {
+    d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
+    d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
+    d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base);
+    d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base);
+    List<int> places = mac_places(g);
+    d_align8(g);
+    for (int i = 0; i < places.len(); i += 1) { d64(g, places[i]); }
+    d64(g, places.len());
+}
+
+// The data as the seal has it: an address in the data as how far it is from the data's start, and one in the code as
+// the same from the code's, inverted.
+List<int> mac_unmoved(NGen g) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < g.data.len(); i += 1) { out.push(g.data[i]); }
+    List<int> places = mac_places(g);
+    g.rel_data = places;                                     // the seal's own words were set twice
+    for (int i = 0; i < places.len(); i += 1) {
+        int v = d_get64(g, places[i]);
+        int w = ~(v - g.text_base - NX_HDR);
+        if (v >= g.data_base) { w = v - g.data_base; }
+        for (int b = 0; b < 8; b += 1) { out[places[i] + b] = (w >>> (8 * b)) & 255; }
+    }
+    return out;
+}
+
+// nx_seal_seachest for a Mac, whose images move: the addresses in the data are sealed as what they point at (mac_unmoved),
+// and the header is left to the file's own signature.
+export void mac_seal(NGen g, int data_start) {
+    mac_list_places(g);
+    int data_end = g.data.len();
+    d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
+    d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
+    d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base + data_start);
+    d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base + data_end);
+    List<int> data = mac_unmoved(g);
+    List<Tainted int> image = new List<Tainted int>();
+    for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
+    nx_seal_data(g, image, data, data_start, data_end);
+}
+
+// The list that tells dyld where the addresses are (LC_DYLD_CHAINED_FIXUPS): the functions of libSystem in the got,
+// and the program's own addresses in its data. When `data` is a copy of the data, the addresses in it are written.
+List<int> mac_fixups(NGen g, MacPlan p, List<int> data) {
+    List<string> names = mac_words(MX_IMPORTS);
+    List<int> places = mac_places(g);
+    int pages = m_up(g.data.len(), MX_PAGE) / MX_PAGE;
+    List<int> starts = new List<int>(pages, 65535);          // DYLD_CHAINED_PTR_START_NONE
+    for (int i = 0; i < places.len(); i += 1) {
+        int page = places[i] / MX_PAGE;
+        if (starts[page] == 65535) { starts[page] = places[i] % MX_PAGE; }
+        if (data.len() > 0) {
+            int next = 0;
+            if (i + 1 < places.len() && places[i + 1] / MX_PAGE == page) { next = (places[i + 1] - places[i]) / 4; }
+            int v = d_get64(g, places[i]);
+            int target = v - g.data_base + p.data;
+            if (v < g.data_base) { target = v - g.text_base - NX_HDR + MX_PAGE; }
+            int word = target | (next << 51);
+            for (int b = 0; b < 8; b += 1) { data[places[i] + b] = (word >>> (8 * b)) & 255; }
+        }
+    }
+    int table = 28 + 4;                                      // the parts' starts follow the header of 28 bytes
+    List<int> o = new List<int>();
+    int const_at = 28;                                       // from the table: 7 parts
+    while ((table + const_at) % 8 != 0) { const_at += 4; }
+    int const_size = 24;
+    int data_at = const_at + const_size;
+    int data_size = 22 + 2 * pages;
+    int imports_at = m_up(table + data_at + data_size, 4);
+    m32(o, 0);                                               // the version of this list
+    m32(o, table);
+    m32(o, imports_at);
+    m32(o, imports_at + 4 * names.len());
+    m32(o, names.len());
+    m32(o, 1);                                               // DYLD_CHAINED_IMPORT
+    m32(o, 0);
+    m_pad(o, table);
+    m32(o, 6);                                               // __PAGEZERO, __TEXT, __DATA_CONST, __DATA, __RESTRICT, __LINKEDIT
+    m32(o, 0);
+    m32(o, 0);
+    m32(o, const_at);
+    m32(o, data_at);
+    m32(o, 0);
+    m32(o, 0);
+    while (o.len() < table + const_at) { o.push(0); }
+    m_starts(o, p.got, 1);
+    o.push(0);                                               // the page's first is at 0
+    o.push(0);
+    m_starts(o, p.data, pages);
+    for (int i = 0; i < pages; i += 1) {
+        o.push(starts[i] & 255);
+        o.push(starts[i] >> 8);
+    }
+    while (o.len() < imports_at) { o.push(0); }
+    int text = 1;
+    for (int i = 0; i < names.len(); i += 1) {
+        m32(o, 1 | (text << 9));                             // from the first library
+        text += names[i].len() + 2;
+    }
+    o.push(0);
+    for (int i = 0; i < names.len(); i += 1) { m_text(o, "_" + names[i], names[i].len() + 2); }
+    m_pad(o, 8);
+    return o;
+}
+
+void m_starts(List<int> o, int at, int pages) {
+    m32(o, 22 + 2 * pages);
+    o.push(MX_PAGE & 255);
+    o.push(MX_PAGE >> 8);
+    o.push(6);                                               // DYLD_CHAINED_PTR_64_OFFSET
+    o.push(0);
+    m64(o, at);
+    m32(o, 0);
+    o.push(pages & 255);
+    o.push(pages >> 8);
+}
+
+string m_digest(List<int> file, int from, int to) {
+    List<Tainted int> part = new List<Tainted int>();
+    for (int i = from; i < to; i += 1) { part.push(file[i]); }
+    return bytes_sha256(part);
+}
+
+void m_hex(List<int> o, string hex) {
+    for (int i = 0; i + 1 < hex.len(); i += 2) { o.push(16 * nx_hex_digit(hex.at(i)) + nx_hex_digit(hex.at(i + 1))); }
+}
+
+// The signature: the SHA-256 of every 4 KiB of the file so far. It names nobody ("ad hoc"): it shows that the file
+// is as it was made. The hardened runtime is asked for, under which macOS lets nothing into the program.
+void mac_sign(List<int> file, MacPlan p) {
+    int pages = (p.sign + MX_SIGN_PAGE - 1) / MX_SIGN_PAGE;
+    int directory = MX_DIRECTORY + MX_NAME.len() + 1 + 32 * (2 + pages);
+    List<int> requirements = new List<int>();
+    s32(requirements, 4208856065);                           // no requirements
+    s32(requirements, MX_REQUIREMENTS);
+    s32(requirements, 0);
+    List<int> o = new List<int>();
+    s32(o, 4208856256);                                      // the whole signature, of three parts
+    s32(o, p.sign_bytes);
+    s32(o, 3);
+    s32(o, 0);
+    s32(o, 36);
+    s32(o, 2);
+    s32(o, 36 + directory);
+    s32(o, 65536);
+    s32(o, 36 + directory + MX_REQUIREMENTS);
+    s32(o, 4208856066);                                      // the list of fingerprints
+    s32(o, directory);
+    s32(o, 132352);                                          // version 2.5
+    s32(o, 65538);                                           // ad hoc, hardened runtime
+    s32(o, MX_DIRECTORY + MX_NAME.len() + 1 + 64);
+    s32(o, MX_DIRECTORY);
+    s32(o, 2);
+    s32(o, pages);
+    s32(o, p.sign);
+    o.push(32);
+    o.push(2);                                               // SHA-256
+    o.push(0);
+    o.push(12);                                              // of 2^12 bytes
+    s32(o, 0);
+    s32(o, 0);
+    s32(o, 0);
+    s32(o, 0);
+    s64(o, 0);
+    s64(o, 0);
+    s64(o, p.got);
+    s64(o, 1);                                               // the part with the code, of a main program
+    s32(o, 851968);
+    s32(o, 0);
+    m_text(o, MX_NAME, MX_NAME.len() + 1);
+    m_hex(o, m_digest(requirements, 0, MX_REQUIREMENTS));
+    for (int i = 0; i < 32; i += 1) { o.push(0); }           // no Info.plist
+    for (int i = 0; i < pages; i += 1) {
+        int end = (i + 1) * MX_SIGN_PAGE;
+        if (end > p.sign) { end = p.sign; }
+        m_hex(o, m_digest(file, i * MX_SIGN_PAGE, end));
+    }
+    for (int i = 0; i < MX_REQUIREMENTS; i += 1) { o.push(requirements[i]); }
+    s32(o, 4208855809);                                      // no certificate
+    s32(o, 8);
+    for (int i = 0; i < o.len(); i += 1) { file.push(o[i]); }
+}
+
+// `test "name" { ... }` in a program built to run its tests (--tests): from here on each is a function that no source
+// can name, with the test's name after its body. How many there are.
+export int mac_tests(List<Node> decls) {
+    int n = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_TEST) {
+            Node name = mk_node_s(N_STR, d.s, d.file, d.line);
+            name.ty = mk_type(TY_STR);
+            d.kids.push(name);
+            d.k = N_FN;
+            d.s = "test " + int_to_str(n);
+            d.ty = mk_type(TY_VOID);
+            n += 1;
+        }
+    }
+    return n;
+}
+
+// The end of the start of such a program, in place of main: rt_mac_test(i, name) says whether test i is the one to
+// run. False if the program has no tests to run.
+export bool emit_mac_tests(NGen g, List<Node> decls) {
+    int n = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_FN && d.s == "test " + int_to_str(n)) {
+            int next = new_label(g);
+            mov_ri(g, RAX, n);
+            push_r(g, RAX);
+            nx_expr(g, d.kids[1]);
+            push_r(g, RAX);
+            call_l(g, fn_label(g, "rt_mac_test"));
+            alu_ri(g, 0, RSP, 16);
+            alu_ri(g, 7, RAX, 0);
+            jcc_l(g, CC_E, next);
+            call_l(g, fn_label(g, d.s));
+            mov_ri(g, RAX, 0);
+            push_r(g, RAX);
+            call_l(g, fn_label(g, "rt_end"));
+            bind(g, next);
+            n += 1;
+        }
+    }
+    if (n > 0) { call_l(g, fn_label(g, "rt_mac_tests_end")); }
+    return n > 0;
+}
+
+export string? native_mac(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, 3, true)) {
+        if (g.rel_code.len() > 0) {
+            report(c.ctx, 0, 0, true, "", "internal error: an address in the code of a program for macOS");
+            return none;
+        }
+        for (int i = 0; i < g.rel_data.len(); i += 1) {
+            if (g.rel_data[i] % 8 != 0) {
+                report(c.ctx, 0, 0, true, "", "internal error: an address in the data that does not begin at a word");
+                return none;
+            }
+        }
+        d_align8(g);
+        MacPlan p = mac_plan(g);
+        List<int> data = new List<int>();
+        for (int i = 0; i < g.data.len(); i += 1) { data.push(g.data[i]); }
+        List<int> fixups = mac_fixups(g, p, data);
+        List<int> id = new List<int>();
+        m_hex(id, m_digest(g.code, 0, g.code.len()));
+        List<int> more = new List<int>();
+        m_hex(more, m_digest(data, 0, data.len()));
+        for (int i = 0; i < 16; i += 1) { id[i] = id[i] ^ more[i]; }
+        id[6] = (id[6] & 15) | 128;                          // the form of such a number (RFC 9562, version 8)
+        id[8] = (id[8] & 63) | 128;
+        List<int> file = mac_header(g, p, id);
+        while (file.len() < MX_PAGE) { file.push(0); }
+        for (int i = 0; i < g.code.len(); i += 1) { file.push(g.code[i]); }
+        while (file.len() < p.got) { file.push(0); }
+        List<string> names = mac_words(MX_IMPORTS);
+        for (int i = 0; i < names.len(); i += 1) {
+            int next = 2;
+            if (i + 1 == names.len()) { next = 0; }
+            m32(file, i);                                    // a function of the list, and the next
+            m32(file, (next << 19) | 2147483648);
+        }
+        while (file.len() < p.data) { file.push(0); }
+        for (int i = 0; i < data.len(); i += 1) { file.push(data[i]); }
+        while (file.len() < p.link) { file.push(0); }
+        for (int i = 0; i < fixups.len(); i += 1) { file.push(fixups[i]); }
+        while (file.len() < p.sign) { file.push(0); }
+        mac_sign(file, p);
+        List<string> parts = new List<string>();
+        for (int i = 0; i < file.len(); i += 1) { parts.push(char_str(file[i])); }
+        return join(parts, "");
+    }
+    return none;
+}

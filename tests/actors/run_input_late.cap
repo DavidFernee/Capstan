@@ -1,0 +1,57 @@
+// spec: concurrency.actors
+// run: 0
+// stdin: open
+// Concurrency P5: input that never comes. The timer fires while two lines are asked for, the actor that
+// asked stops, and then nothing is left to do, although standard input is still open.
+actor struct Waiter {
+    MonotonicClock clock;
+    Reply<int>? done;
+    int late;
+    new (MonotonicClock clock) {
+        self.clock = clock;
+        self.done = none;
+        self.late = 0;
+    }
+    behaviour begin(Reply<int> r) {
+        if (let old = self.done) { old.refuse(); }
+        self.done = r;
+        for (int i = 0; i < 2; i += 1) {
+            if (start_read_line(10, reply_to(line)) != StartOutcome.Started) { self.late = 1; }
+        }
+        if (start_timer(self.clock, 20, reply_to(enough)) != StartOutcome.Started) { self.late = 2; }
+    }
+    behaviour line(Answer<Tainted?> _a) { self.late = 3; }
+    behaviour enough(Answer<int> _a) {
+        if (let r = self.done) { r.answer(self.late); }
+        stop();
+    }
+}
+
+actor struct Main {
+    new (Budget budget) {
+        set_exit_status(9);
+        if (let clock = host_clock()) {
+            if (let b = budget.take_for(Waiter)) {
+                match (spawn Waiter(clock) with b) {
+                    case Spawned(link) {
+                        if (let c = link.credit()) {
+                            match (c.begin(reply_to(left))) {
+                                case Sent {}
+                                case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
+                            }
+                        }
+                        link.release();
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        budget.give_back();
+    }
+    behaviour left(Answer<int> a) {
+        match (a) {
+            case Value(n) { set_exit_status(n); }
+            case Refused(_why) { set_exit_status(5); }
+        }
+    }
+}

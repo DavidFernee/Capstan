@@ -33,6 +33,8 @@ void set_use(Part p, int use) {
     if (use == 1) { p.use = Use.Constants; }
     if (use == 2) { p.use = Use.Data; }
     if (use == 3) { p.use = Use.Registers; }
+    if (use == 4) { p.use = Use.Window; }
+    if (use == 5) { p.use = Use.View; }
 }
 
 int use_number(Use use) {
@@ -41,6 +43,8 @@ int use_number(Use use) {
         case Constants { return 1; }
         case Data { return 2; }
         case Registers { return 3; }
+        case Window { return 4; }
+        case View { return 5; }
     }
 }
 
@@ -108,7 +112,8 @@ void print_all(System y, bool arm) {
     }
 }
 
-// Programs one after another behind the tables, some with a device each.
+// Programs one after another behind the tables, some with a device each. The last looks at the windows of the others,
+// and has none itself, though a program may.
 System? made(Random r, bool arm) {
     Processor processor = Processor.X86;
     int from = 0;
@@ -139,6 +144,13 @@ System? made(Random r, bool arm) {
             for (int k = 0; k < SPACE_CHANCE; k += 1) { chance.push(below(r, 30000)); }
         }
         images.push(new Image{parts: parts});
+    }
+    for (int i = 0; i < programs - 1; i += 1) {
+        int pages = 1 + below(r, 3);
+        images[i].parts.push(new Part{use: Use.Window, first: next, pages: pages});
+        images[programs - 1].parts.push(new Part{use: Use.View, first: next, pages: pages});
+        next += pages;
+        for (int k = 0; k < 2 * SPACE_CHANCE; k += 1) { chance.push(below(r, 30000)); }
     }
     match (spaces_build(images, on, chance)) {
         case Refused(why) {
@@ -174,7 +186,7 @@ Change change(System y, Random r) {
     }
     int was = get(y, what, a, b);
     int value = was + below(r, 5) - 2;
-    if (what == 11) { value = below(r, 4); }
+    if (what == 11) { value = below(r, 6); }
     if (what == 13 && below(r, 3) == 0) { value = 250 + below(r, 10); }
     if (what == 15) { value = y.s.roots[below(r, y.s.roots.len())]; }
     if (what == 12 && below(r, 2) == 0) { value = y.images[below(r, y.images.len())].parts[0].first; }

@@ -224,8 +224,10 @@ is proved of any system that passes, whatever its plan and however it was set up
 - Only the motion gate can ever send to the motor driver, only the reset control can reach the gate's
   reset, only the controller can command a movement, only the stop controller can lower, and only the
   motor driver holds the motors' registers.
+- Whoever can send on the door that windows come by is an app, and the badge on what it sends is its own. Only the
+  screen program can receive there.
 - If it is a robot, then as it starts its motion gate reaches its motor driver, its joint sensors, reset
-  and stop reach the gate, and a robot that balances has its stop controller connected.
+  and stop reach the gate, a robot that balances has its stop controller connected, and it has no apps.
 
 The setting-up code is not trusted in any of this. A fault in it can stop a good plan from starting. It
 cannot start a bad system.
@@ -252,7 +254,10 @@ function `spaces_safe` has read them back and passed them. `tools/hol_space_chec
 from the source, for x86-64 and 64-bit ARM alike, and these are proved of every map that passes:
 
 - What a program reaches is a page of its own, with the entry that the page's one use calls for.
-- If two programs reach the same page, they are the same program.
+- If two programs reach the same page, they are the same program, or the page is a window: one of them has it as its
+  window and the other in a part for looking at windows.
+- Only one program in the system has such parts: the desktop. So two programs with windows share nothing.
+- Two programs that can write the same page are the same program. So the desktop cannot write a window.
 - If any program can write a page, no program can run it.
 - No program reaches a table that the processor reads for any map, or the kernel's memory.
 
@@ -312,14 +317,17 @@ processor, and `kernel/helm/system_space.cap` builds them for a system that a pl
 `kernel/helm/start.cap` puts them in memory and runs every program in its own. An insecure map is kept from
 being built:
 
-- **DEP.** A page has one of four uses: code, constants, data or a device's registers. The use fixes what
+- **DEP.** A page has one of six uses: code, constants, data, a device's registers, a window, or a view of another
+  program's window. The use fixes what
   may be done with the page, and no use allows both writing and running. There is no other way to ask for
   rights, so there is nothing to turn DEP off with.
 - **ASLR.** Every part of every program gets its own place, drawn from random numbers. A caller cannot name
   a place, and without a random number for every part nothing is built. A place has at least 33 bits that
   cannot be guessed, and empty pages on both sides.
-- **No shared memory.** A page belongs to one program or none. A set of programs in which a page appears
-  twice, or belongs to the kernel or to a table, is refused.
+- **No shared memory but windows.** A page belongs to one program or none. A set of programs in which a page appears
+  twice, or belongs to the kernel or to a table, is refused. The one exception is the picture that an app shows: the app
+  writes it and the desktop reads it ([windows RFC](RFC-schooner-windows.md)). `kernel/helm/windows.cap` holds the windows
+  against the plan.
 - **Devices.** A program's image cannot ask for a device. The motors' registers go into the map of the
   program that holds their capability in the kernel's records, which §6.1 proves is only ever the motor
   driver.

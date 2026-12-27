@@ -24,7 +24,6 @@ const int HOME_SEGMENTS = 4102;             // more of the processor's tables: t
 const int HOME_LAST_STACK = 4103;           // the stack for faults that must not fail
 const int HOME_FIRST = 4104;                // the tables of this map
 const int HOME_DATA = 16384;                // the pages for programs, then the kernel's data, stack and heap
-const int HOME_DATA_END = 2097152;          // 8 GiB, the most that the kernel uses
 
 const int HOME_BLOCK = 512;                 // pages in a large page
 
@@ -51,8 +50,9 @@ export enum HomeUse {
     Device          // the same for a large page of a device, never cached
 }
 
-// The kernel's tables, as they were made. `memory` is the page where memory begins.
-export struct Home { Processor processor; int memory; List<int> words; }
+// The kernel's tables, as they were made. `memory` is the page where its memory begins, and `most` how many pages it may use:
+// on a machine with a kernel on each core, no more than its own core's part (docs/schooner/RFC-schooner-cores.md).
+export struct Home { Processor processor; int memory; int most; List<int> words; }
 
 // How many tables the processor reads from this one on: 4 where the map starts, 1 for the last.
 int home_level(int table) {
@@ -132,7 +132,7 @@ bool home_small(Home home, int entry) {
 bool home_large(Home home, int entry) {
     int page = page_of(entry);
     if (page % HOME_BLOCK != 0) { return false; }
-    if (page >= home.memory + HOME_DATA && page + HOME_BLOCK <= home.memory + HOME_DATA_END) { return home_gives(home, entry, HomeUse.Block); }
+    if (page >= home.memory + HOME_DATA && page + HOME_BLOCK <= home.memory + home.most) { return home_gives(home, entry, HomeUse.Block); }
     if (page >= home_devices(home.processor) && page + HOME_BLOCK <= home_devices_end(home.processor)) { return home_gives(home, entry, HomeUse.Device); }
     return false;
 }
@@ -157,7 +157,7 @@ export bool home_safe(Home home) {
 
 // The copy that the kernel's start left.
 export Home home_map(Processor processor) {
-    Home home = new Home{processor: processor, memory: memory_first(), words: new List<int>()};
+    Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), words: new List<int>()};
     int from = first_frame() + HOME_COPY;
     for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < SPACE_ENTRIES; e += 1) { home.words.push(machine_read(from + t, e)); } }
     return home;

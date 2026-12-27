@@ -30,7 +30,8 @@ export struct Loaded {
 // What a program gets beside its code, its data and its stack, in pages. Only the kernel's image says so, for each
 // program: there is no default.
 // `chip` is of the flash chip's own pages, which are no memory: the program works the chip through them.
-export struct Room { int heap; int screen; int chip; }
+// `card` is the page of the network card's registers. `keys` gives the fine clock, to a program that makes keys.
+export struct Room { int heap; int screen; int chip; bool card; bool keys; }
 
 export const int PROGRAM_STACK_PAGES = 256;
 export const int PROGRAM_PARTS = 4;
@@ -45,7 +46,8 @@ const int OWN_CHIP = 48;                            // the same for the flash ch
 const int OWN_CHIP_WORDS = 56;
 const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
 const int OWN_TEXT = 1088;
-const int OWN_BYTES = 2112;
+const int OWN_CARD = 2112;                          // where the network card is, or 0
+const int OWN_BYTES = 2120;
 const int HEARD_WORDS = 4096;
 
 int digit(int ch) {
@@ -88,8 +90,8 @@ export Loaded program_pages(ProgramImage p, Room room, int next) {
 
 export int program_end(Loaded l) { return l.screen_first + l.room.screen; }
 
-// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen or the flash
-// chip. Nothing else can be asked for here.
+// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen, the flash
+// chip or the network card. Nothing else can be asked for here.
 export Image program_parts(Loaded l) {
     List<Part> parts = new List<Part>();
     parts.push(new Part{use: Use.Code, first: l.code_first, pages: l.data_first - l.code_first});
@@ -98,6 +100,7 @@ export Image program_parts(Loaded l) {
     parts.push(new Part{use: Use.Data, first: l.stack_first, pages: PROGRAM_STACK_PAGES});
     if (l.room.screen > 0) { parts.push(new Part{use: Use.Data, first: l.screen_first, pages: l.room.screen}); }
     if (l.room.chip > 0) { parts.push(new Part{use: Use.Registers, first: chip_page(l.room.chip), pages: l.room.chip}); }
+    if (l.room.card) { parts.push(new Part{use: Use.Registers, first: machine_card(), pages: 1}); }
     return new Image{parts: parts};
 }
 
@@ -161,6 +164,7 @@ export List<int>? program_load(Loaded l, List<int> places) {
         machine_write(own_page(l, OWN_CHIP), own_word(l, OWN_CHIP), places[places.len() - 1] * SPACE_PAGE);
         machine_write(own_page(l, OWN_CHIP_WORDS), own_word(l, OWN_CHIP_WORDS), l.room.chip * MACHINE_PAGE_WORDS * 2);
     }
+    if (l.room.card) { machine_write(own_page(l, OWN_CARD), own_word(l, OWN_CARD), places[places.len() - 1] * SPACE_PAGE); }
     List<int> registers = new List<int>(REG_COUNT, 0);
     registers[REG_RIP] = code_at + p.start;
     registers[REG_DATA] = data_at;

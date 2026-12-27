@@ -47,6 +47,7 @@ now. What a program may ask of the kernel is in `kernel/helm/ask.cap`; how it is
 [the robot RFC](schooner/RFC-schooner-robot.md), section 6.2. The code is in `compiler/native_schooner.cap`.
 
 With `--arm64` both are made for a 64-bit ARM processor, and only for Schooner: there is no Linux target for ARM.
+For Macs with ARM processors there is `--macos`, described in [NATIVE-MACOS.md](NATIVE-MACOS.md).
 `compiler/native_arm.cap` writes each of the backend's operations in ARM instructions, and
 `compiler/native_schooner_arm.cap` has what the kernel does differently there (section 9.1 of the same RFC).
 `tests/helm/arm.py` holds programs built this way against the same programs on x86-64.
@@ -207,6 +208,48 @@ of `main` at 9f2a52c1 and with the allocator changes, the program and its output
 Last-level cache misses and peak RSS are within about 1% of before in each, and L1 data
 misses too, except in `map_remove_all.cap` (−3%) and `churn.cap` (−4%). `tests/native/map_remove_after_peak.cap`, which took more
 than a minute before (each removal was linear in the map's past peak size), takes 7.18e9.
+
+## Actors
+
+A program with actors (`docs/architecture/CONCURRENCY-ACTORS-V1.md`) runs on the runtime's "actors" section,
+on as many threads as the machine has processors, or as `CAPSTAN_WORKERS` says. Each actor has a heap of its own with its declared limit, which the collector above handles
+one at a time. The compiler writes a table for each actor: its limits, its handlers, and where in their
+arguments a link, credit, reply, budget, `Secret` or host handle can be. A message is a copy of its
+arguments with their aliases and cycles. The copier needs nothing from the compiler: every block's
+descriptor says where its references are. Function calls and loop turns count steps in a program with
+actors, and only there. Input, timers and the network are waited for with one `poll`, and a file operation is done
+by a thread that has nothing else to do.
+
+**Threads.** Each thread has a stack with a guard page below it and its own copy of the runtime's fixed words, which
+`fs` points at. So each has one heap in use, and no heap is in use on two threads. A program without actors has one copy,
+at a fixed address, and pays nothing for this. Everything that threads share is changed by the owner of one lock: queues,
+mailboxes, credits, budgets and what heaps have promised to messages. A handler runs without the lock, on its own heap.
+So does a file operation, the copying of a message of more than 64 KiB, and a collection. A handler that fills its heap
+claims more of it a part at a time, so that a message on its way to the same actor finds the room it was
+promised. A thread with nothing to do sleeps in `futex`, and one of them in `poll`; neither can be reached from a program. A
+failed check stops the whole program from whichever thread finds it, and one of them is reported.
+
+**Memory order.** The runtime relies on this much of x86-64, and on nothing else:
+
+| Step | Instructions | What it relies on |
+|---|---|---|
+| Take the lock | `lock cmpxchg`, or `xchg` once others wait | one indivisible step; no later read or write is done before it |
+| Give the lock up | `xchg` | the same, and every earlier write is seen by whoever reads what it wrote |
+| Look whether the lock is free before taking it | plain load | nothing: only a hint |
+| Whether this thread has the lock | plain load of the owner's word | a thread sees its own last write to it; no other thread writes this thread's name there |
+| Seachest's process flags | `lock cmpxchg` | one indivisible step, so no flag is lost |
+| Sleep until there is work | `futex` on a word changed under the lock | the kernel compares and sleeps in one step |
+
+What each instruction does to the word and the register is proved (`lib/hol/x64atomic.cap`). That it is one step for all
+processors, and its order, are assumptions about the processor. `tests/native/litmus.py` tries them on the machine it
+runs on, with the same bytes, and shows that the forbidden outcomes do appear once an instruction is taken away. That is
+evidence, not proof.
+
+The scheduler makes the same decisions as the C runtime's: with one `CAPSTAN_SCHED_SEED` both print the
+same `CAPSTAN_SCHED_TRACE`. A program without actors contains none of this.
+
+There are no actors in Schooner's kernel, in its programs or on any 64-bit ARM processor: the compiler refuses them there
+(`refuse_actors` in `compiler/checker.cap`). What is said above about the order of memory accesses is about x86-64.
 
 ## Secrets and cryptography
 

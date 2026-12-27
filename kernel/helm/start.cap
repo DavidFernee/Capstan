@@ -13,6 +13,7 @@ export struct Running {
     int root;                   // the page its map starts from
     int registers;              // the page that keeps its registers while it does not run
     List<int> told;             // what it may ask for once: see ASK_STORAGE. Empty for all but the storage program
+    List<List<int>> sites;      // see ASK_SITE. Empty for all but the network program
     int ran;                    // how long it has run, on the processor's clock
 }
 
@@ -73,7 +74,7 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
     List<Running> programs = new List<Running>();
     for (int i = 0; i < loaded.len(); i += 1) {
         if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), ran: 0};
+            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), ran: 0};
             for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
             programs.push(r);
         } else {
@@ -89,6 +90,14 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].chip < 0 || rooms[i].chip > most_chip()) { return Begun.Not("the board has no flash chip of that size"); } }
+    int cards = 0;
+    for (int i = 0; i < rooms.len(); i += 1) {
+        if (!rooms[i].card) { continue; }
+        cards += 1;
+        if (rooms[i].chip > 0) { return Begun.Not("a program has two devices"); }
+        if (machine_card() == 0) { return Begun.Not("the board has no network card"); }
+    }
+    if (cards > 1) { return Begun.Not("two programs have the network card"); }
     int pages = 0;                          // of all programs together
     if (let counted = pages_of(images, rooms, 0)) { if (counted.len() > 0) { pages = program_end(counted[counted.len() - 1]); } }
     int shown = pages;                      // and with the flash chip's, which are not memory but need tables too

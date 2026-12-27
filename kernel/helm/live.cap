@@ -34,6 +34,9 @@ export struct Live {
     int current;                // the program that has the processor, or -1
     int until;                  // when its time is up
     int latest;                 // the worst delay of a decision
+    List<bool> apps;            // which programs may come to the front
+    int desktop;                // the program that says which one does, or -1
+    bool pressed;               // whether the person has pressed something since it last said so
 }
 
 // Whether these are the words of a key. One that is all the same number was never drawn.
@@ -47,6 +50,18 @@ bool is_key(List<int> key) {
 int chip_for(Plan p, int program) {
     if (p.programs[program].role == Role.Storage) { return p.chip; }
     return 0;
+}
+
+// Whether a program makes keys, and so needs the fine clock: Seachest draws chance from it.
+bool makes_keys(Plan p, int program) { return p.programs[program].role == Role.Storage || (p.programs[program].role == Role.Network && p.sites.len() > 0); }
+
+// A site as the network program is told of it: the badge of the program that may reach it, how long its name is, and the name.
+List<int> site_words(PlanSite s) {
+    List<int> words = new List<int>(2 + (s.name.len() + 7) / 8, 0);
+    words[0] = s.program + 1;                   // the badge that plan_start gives it
+    words[1] = s.name.len();
+    for (int i = 0; i < s.name.len(); i += 1) { words[2 + i / 8] = words[2 + i / 8] | (s.name.at(i) << (8 * (i % 8))); }
+    return words;
 }
 
 // Start a plan's programs, each with the memory that the plan says and no other, and look again at what each got.
@@ -74,17 +89,21 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     string fault = plan_fault(p);
     if (fault == "" && p.chip > 0 && !is_key(key)) { fault = "storage needs a key"; }
     if (fault == "" && p.chip == 0 && key.len() > 0) { fault = "a key is given to a plan without storage"; }
+    // Until windows get their pages (RFC-schooner-windows.md, W-2), and windows_fault of windows.cap has looked at them.
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].window > 0) { fault = "no pages are given to windows yet"; } }
     if (fault != "") { return Begun.Not(fault); }
     if (images.len() != p.programs.len()) { return Begun.Not("the plan names other programs"); }
     List<Room> rooms = new List<Room>();
-    for (int i = 0; i < images.len(); i += 1) { rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i)}); }
+    for (int i = 0; i < images.len(); i += 1) { rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i)}); }
     match (start_in_rooms(images, rooms)) {
         case Not(why) { return Begun.Not(why); }
         case Programs(programs) {
             for (int i = 0; i < programs.len(); i += 1) {
                 Loaded l = programs[i].loaded;
-                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen && l.room.chip == chip_for(p, i);
+                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen &&
+                    l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.keys == makes_keys(p, i);
                 if (p.programs[i].role == Role.Storage) { programs[i].told = storage_words(p, key); }
+                if (p.programs[i].role == Role.Network) { for (int n = 0; n < p.sites.len(); n += 1) { programs[i].sites.push(site_words(p.sites[n])); } }
                 if (!as_planned) { return Begun.Not("a program has other memory than its plan says"); }
             }
             return Begun.Programs(programs);
@@ -98,7 +117,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         system: system, programs: programs, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(programs.len(), false), asked: new List<bool>(programs.len(), false), ended: new List<int>(programs.len(), STILL_RUNNING),
         slowest: new List<int>(programs.len(), 0), desk: desk, began: 0, rate: desk.rate,
-        current: -1, until: 0, latest: 0
+        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false
     };
     List<int> seen = new List<int>(SCHED_MAX_DOMAINS, 0);
     for (int i = 0; i < p.programs.len(); i += 1) {
@@ -106,6 +125,8 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         l.domains.push(d);
         l.threads.push(seen[d]);
         seen[d] += 1;
+        l.apps.push(p.programs[i].role == Role.App);
+        if (p.programs[i].role == Role.Screen) { l.desktop = i; }
     }
     for (int i = 0; i < programs.len(); i += 1) { get_ready(l, i); }
     l.began = machine_clock();
@@ -141,6 +162,22 @@ void get_ready(Live l, int i) {
 // Microseconds since the start.
 export int live_time(Live l) { return (machine_clock() - l.began) * 10000 / l.rate; }
 
+// The person pressed a key or a button, and the desktop is told. Whatever passes that on calls this.
+export void live_pressed(Live l) { l.pressed = true; }
+
+// Bring an app forward, or none. One press allows one change, so a desktop that somebody has taken over cannot pass
+// messages by switching to and fro, nor can an app ever cause a change by itself.
+int come_forward(Live l, int asker, int badge) {
+    if (asker != l.desktop || !l.pressed) { return SAID_NOT_ALLOWED; }
+    if (badge < 0 || badge > l.apps.len()) { return SAID_BAD_ARGUMENT; }
+    bool set = false;
+    if (badge == 0) { set = sched_front(l.system.schedule, 0, SCHED_IDLE); }
+    else if (l.apps[badge - 1]) { set = sched_front(l.system.schedule, l.domains[badge - 1], l.threads[badge - 1]); }
+    if (!set) { return SAID_BAD_ARGUMENT; }
+    l.pressed = false;
+    return SAID_DONE;
+}
+
 // The time that a program is told: when this round of the schedule began. That is the same whatever the kernel or
 // another program does in it, so a program cannot time them.
 int time_told(Live l) {
@@ -159,7 +196,7 @@ void decision_over(Live l, bool done) {
     int used = live_time(l) - s.now;
     if (used > s.allowed) { used = s.allowed; }
     if (used < 1) { used = 1; }
-    if (l.current >= 0 && done) {
+    if (l.current >= 0 && done && !sched_in_front(s)) {
         SchedContext c = sched_context(s, s.domain, s.thread);
         int took = s.now + used - (c.next_release - c.period);
         if (took > l.slowest[l.current]) { l.slowest[l.current] = took; }
@@ -216,6 +253,10 @@ export int live_until(Live l, int end) {
         if (why != STOPPED_TO_ASK) {
             l.ended[i] = why;
             decision_over(l, true);
+            continue;
+        }
+        if (register_of(l.programs[i], REG_RAX) == ASK_FRONT) {
+            set_register(l.programs[i], REG_RAX, come_forward(l, i, register_of(l.programs[i], REG_RDI)));
             continue;
         }
         match (answer_request(l.system.kernel, l.system.threads[i], l.programs[i], l.desk, time_told(l))) {

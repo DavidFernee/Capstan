@@ -1,0 +1,2 @@
+// expect: reply_to() can be written only as an argument of a send
+actor struct C { new (Reply<int> r) { r.refuse(); } } actor struct D { new () {} behaviour got(Answer<int> _a) {} behaviour go(Budget b) { match (spawn C(reply_to(got)) with b) { case Spawned(l) { l.release(); } case Refused(x, k, _w) { x.give_back(); k.release(); } } } }

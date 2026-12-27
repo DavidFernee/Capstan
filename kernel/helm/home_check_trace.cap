@@ -2,7 +2,8 @@
 // places, printed for tests/helm/home_check.py. That holds the answers against lib/hol/home_check.cap: the
 // terms the proofs of lib/hol/home.cap are about.
 //
-//     map ARM                     what follows is a map made as compiler/native_schooner.cap makes it; ARM is 0 or 1
+//     map ARM MEMORY MOST         what follows is a map made as compiler/native_schooner.cap makes it; ARM is 0 or 1, and the
+//                                 kernel may use MOST pages from page MEMORY on
 //     set TABLE ENTRY VALUE       its entries; one that is not printed is 0
 //     try TABLE ENTRY VALUE ...   the same map with these changed, ...
 //     hole TABLE ENTRY VALUE ...  ... or with a hole that must be refused
@@ -13,6 +14,7 @@ import "space.cap";
 
 const int TRIES = 250;
 const int ENTRIES = 512;
+const int GIB = 262144;             // in pages
 const int NO_RUN = -9223372036854775807 - 1;
 const int ARM_NONE_RUNS = 27021597764222976;    // bits 53 and 54
 
@@ -28,10 +30,7 @@ struct Made {
     Home home;
 }
 
-int memory(Made m) {
-    if (m.arm) { return 262144; }
-    return 0;
-}
+int memory(Made m) { return m.home.memory; }
 
 int at(int page, int bits) { return page * 4096 + bits; }
 
@@ -68,14 +67,20 @@ void private_part(Made m, Random r, int part, int page, int blocks, int device) 
     }
 }
 
-Made made(Random r, bool arm) {
+// For a kernel with a processor of its own, or for the second of a board with a kernel on each core, which has 1 GiB.
+Made made(Random r, bool arm, bool second) {
     Processor on = Processor.X86;
     int first = 0;
     if (arm) {
         on = Processor.Arm;
-        first = 262144;
+        first = GIB;
     }
-    Made m = new Made{arm: arm, home: new Home{processor: on, memory: first, words: new List<int>(HOME_TABLES * ENTRIES, 0)}};
+    int most = 8 * GIB;
+    if (second) {
+        first += GIB;
+        most = GIB;
+    }
+    Made m = new Made{arm: arm, home: new Home{processor: on, memory: first, most: most, words: new List<int>(HOME_TABLES * ENTRIES, 0)}};
     put(m, 11, 0, table_at(m, 0));
     int shut = 2 + below(r, 200);
     put(m, 0, shut, table_at(m, 3));
@@ -102,7 +107,7 @@ Made made(Random r, bool arm) {
     private_part(m, r, 1, 16384, 96, 0);
     private_part(m, r, 2, 65536, 1 + below(r, 3), 0);
     if (arm) { private_part(m, r, 3, 0, 9, 32768); }
-    private_part(m, r, 4, 131072, 20 + below(r, 3821), 0);
+    private_part(m, r, 4, 131072, 20 + below(r, (most - 131072) / ENTRIES - 19), 0);
     return m;
 }
 
@@ -171,15 +176,17 @@ void holes(Made m, Random r) {
     hole(m, 15, 0, block(m, 1024));                                                         // the code in a large page, to write
     hole(m, 5, 0, code(m, 16384));                                                          // data, to run
     hole(m, 11, 300, table_at(m, 11));                                                      // a map that leads to itself
+    hole(m, 15, 0, block(m, m.home.most));                                                  // memory behind its part
+    if (m.arm) { hole(m, 15, 0, block(m, -512)); }                                          // ... and in front of it
     hole(m, 0, 511, code(m, 1024));                                                         // a page of 1 GiB
     hole(m, 11, 0, 0);                                                                      // nothing of what programs' maps show
 }
 
 void main() {
     Random r = new Random{state: 20261227};
-    for (int n = 0; n < 4; n += 1) {
-        Made m = made(r, n % 2 == 1);
-        println("map " + int_to_str(n % 2));
+    for (int n = 0; n < 6; n += 1) {
+        Made m = made(r, n % 2 == 1 || n == 4, n > 3);
+        println("map " + int_to_str(if_arm(m, 1, 0)) + " " + int_to_str(m.home.memory) + " " + int_to_str(m.home.most));
         for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < ENTRIES; e += 1) { if (get(m, t, e) != 0) { println("set" + said(t, e, get(m, t, e))); } } }
         answer(m);
         holes(m, r);

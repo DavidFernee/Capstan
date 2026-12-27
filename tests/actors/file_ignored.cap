@@ -1,0 +1,22 @@
+// expect: error[CWE-252]: the StartOutcome that start_dir_make() returns is ignored
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    start_dir_make(self.d, "a", reply_to(done));
+                    self.n = given.len();
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour text(Answer<FileRead> _a) {}
+}

@@ -62,3 +62,20 @@
 - Schooner: storage that survives a restart. A plan says which programs may save, and how much; only the storage program has the flash
   chip (`kernel/storage_program.cap`, `kernel/storage_flash.cap`), and nothing is kept unsealed. Tested on both of QEMU's boards with the
   power cut in the middle of saves (`tests/helm/storage.py`).
+- Schooner: the rules for windows that several programs show on one desktop. A plan says how large each app's window is; the app
+  writes it, the desktop reads it, nobody runs it, and two apps share nothing. `lib/hol/space.cap` and `lib/hol/plan_start.cap` prove
+  this of the source. No image shows such a window yet.
+- Schooner: the app whose window is in front can have more time (`front_time` in a plan). Only the desktop chooses which app that is,
+  and only once for each press by the person. Tested on both of QEMU's boards (`tests/helm/front.py`).
+- HOL: `lib/hol/front_time.cap` proves that every program keeps its own time, whoever is in front. The proof is about the
+  scheduler's source, which `tools/hol_sched_check.py` compares with the text that it is about.
+- Schooner: more than one processor core, with a whole kernel on each (`docs/schooner/RFC-schooner-cores.md`). Two cores work at the same
+  time on QEMU's ARM board, each with its own kernel, memory and programs (`tests/helm/cores.py`). They cannot send each other messages yet.
+- `capstanc native --kernel --arm64 --core=K/N/GIB` makes the kernel for one core of several; `scripts/join-cores.py` joins them into one file.
+- HOL: `lib/hol/home.cap` proves that every page in a kernel's own map is a device's or lies in its core's part of memory.
+- Schooner: a plan names each site that a program may reach, by its whole name, and one program alone has the network card
+  (`docs/schooner/RFC-schooner-network-plan.md`). Real frames go out and come back on QEMU's ARM board (`tests/helm/network.py`), with a card that
+  cannot reach memory by itself; every other device on the bus is off. There are no network protocols yet.
+- HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
+  answer. The proof is about the plan's source.
+- `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

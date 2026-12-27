@@ -1,0 +1,74 @@
+// References in registers while the collector runs at every allocation and nothing freed is used again (CAPSTAN_GC_STRESS=1,
+// CAPSTAN_GC_VERIFY=1): tests/mac/mac.py runs it so, and compares it with x86-64 without.
+
+export struct Link {
+    int n;
+    string name;
+    Link? next;
+}
+
+export enum Shape { Dot, Named(string name, int n), Many(List<string> xs) }
+
+string joined(string a, string b) { return a + b; }
+
+// Small and put in place of its calls: its parameter is the caller's variable, or a reference only it has.
+int length_of(List<string> xs) { return xs.len(); }
+
+int first_length(List<string> xs, int i) { return xs[i].len(); }
+
+List<string> three(int n) {
+    List<string> xs = new List<string>();
+    for (int i = 0; i < 3; i += 1) { xs.push(int_to_str(n * 10 + i)); }
+    return xs;
+}
+
+string told(Shape s) {
+    match (s) {
+        case Dot { return "dot"; }
+        case Named(name, n) {
+            string more = name;
+            for (int i = 0; i < n; i += 1) { more = joined(more, int_to_str(i)); }
+            return more + name;
+        }
+        case Many(xs) {
+            string all = "";
+            for (int i = 0; i < xs.len(); i += 1) { all = all + xs[i] + int_to_str(all.len()); }
+            return all + xs[0];
+        }
+    }
+}
+
+Link chain(int n) {
+    Link at = new Link{n: 0, name: "end", next: none};
+    for (int i = 1; i <= n; i += 1) {
+        string name = "link " + int_to_str(i);
+        at = new Link{n: i, name: name + "/" + at.name.slice(0, 3), next: at};
+    }
+    return at;
+}
+
+int main() {
+    string kept = "start";
+    List<string> all = new List<string>();
+    for (int i = 0; i < 25; i += 1) {
+        string was = kept;
+        kept = joined(int_to_str(i), "-") + char_str(65 + i);
+        // the list has no other name while its lengths are read
+        int n = length_of(three(i)) + first_length(three(i * i), i % 3) + first_length(three(i), 2);
+        all.push(was + kept + int_to_str(n));
+        was = was + kept;
+        if (was.len() % 5 == 0) { all.push(was); }
+    }
+    println(join(all, " "));
+    println(told(Shape.Dot) + " " + told(Shape.Named("name", 12)) + " " + told(Shape.Many(three(7))));
+    Link at = chain(30);
+    int sum = 0;
+    string names = "";
+    for (int i = 0; i < 29; i += 1) {
+        sum += at.n;
+        names = names + at.name + ";";
+        if (let next = at.next) { at = next; }
+    }
+    println(names + int_to_str(sum));
+    return 0;
+}

@@ -1,0 +1,164 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P4: a queue that is shorter than the work, with each kind of value that is copied.
+struct Line { string text; List<int> marks; List<bool> flags; Map<string> notes; Map<int> counts; Line? next; }
+
+enum Size { Small, Named(string name), Pair(int a, Line b) }
+
+actor struct Printer limits { mailbox: 2 } {
+    List<string> log;
+    List<Line> kept;
+
+    new (string greeting) {
+        self.log = new List<string>();
+        self.kept = new List<Line>();
+        self.log.push(greeting);
+    }
+
+    behaviour print(Line line, Size size, int? extra, Tainted late) {
+        string text = line.text;
+        for (int i = 0; i < line.marks.len(); i += 1) { text += "," + int_to_str(line.marks[i]); }
+        for (int i = 0; i < line.flags.len(); i += 1) { if (line.flags[i]) { text += "+"; } else { text += "-"; } }
+        if (let n = line.notes.get("k")) { text += "=" + n; }
+        if (let n = line.counts.get("c")) { text += "#" + int_to_str(n); }
+        // The next line is this one: the copy keeps the cycle.
+        if (let n = line.next) {
+            n.marks.push(0);
+            text += "@" + int_to_str(line.marks.len());
+        }
+        match (size) {
+            case Small { text += " small"; }
+            case Named(name) { text += " " + name; }
+            case Pair(a, b) {
+                b.text = "changed";
+                text += " " + int_to_str(a) + line.text;
+            }
+        }
+        if (let e = extra) { text += "!" + int_to_str(e); }
+        self.kept.push(line);
+        self.log.push(text);
+        if (late.len() != 3) { self.log.push("lost"); }
+    }
+
+    behaviour report(Reply<List<string>> r) { r.answer(self.log); }
+}
+
+actor struct Main {
+    Link<Printer>? out;
+    int sent;
+
+    new (Budget budget) {
+        self.sent = 0;
+        self.out = start(budget);
+        self.more();
+    }
+
+    void more() {
+        if (let l = self.out) {
+            bool full = false;
+            while (!full && self.sent < 9) {
+                if (let c = l.credit()) {
+                    if (!print_line(c, self.sent)) { set_exit_status(6); }
+                    self.sent += 1;
+                } else {
+                    full = true;
+                }
+            }
+            if (!full) {
+                if (let c = l.credit()) {
+                    self.sent += 1;
+                    match (c.report(reply_to(reported))) {
+                        case Sent {}
+                        case Refused(credit, kept, _why) {
+                            credit.give_back();
+                            kept.release();
+                            set_exit_status(4);
+                        }
+                    }
+                } else {
+                    full = true;
+                }
+            }
+            if (full && l.notify() == NotifyOutcome.HopsSpent) { set_exit_status(5); }
+            self.out = l;
+        } else {
+            self.out = none;
+            set_exit_status(3);
+        }
+    }
+
+    behaviour credit_returned() { self.more(); }
+
+    behaviour reported(Answer<List<string>> a) {
+        match (a) {
+            case Value(log) { set_exit_status(compare(log)); }
+            case Refused(_why) { set_exit_status(7); }
+        }
+        if (let l = self.out) { l.release(); }
+        self.out = none;
+    }
+}
+
+Link<Printer>? start(Budget budget) {
+    if (let b = budget.take_for(Printer)) {
+        budget.give_back();
+        match (spawn Printer("hello " + int_to_str(7)) with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    } else {
+        budget.give_back();
+    }
+    return none;
+}
+
+bool print_line(Credit<Printer> c, int i) {
+    bool sent = true;
+    Line line = new Line{text: "line " + int_to_str(i), marks: new List<int>(), flags: new List<bool>(2, true),
+        notes: new Map<string>(), counts: new Map<int>(), next: none};
+    for (int k = 0; k < i; k += 1) { line.marks.push(k * k); }
+    line.flags.push(i % 2 == 0);
+    line.notes.set("gone", "x");
+    line.notes.set("k", "v" + int_to_str(i));
+    line.notes.remove("gone");
+    line.counts.set("c", 0 - i);
+    int? extra = none;
+    Size size = Size.Small;
+    if (i % 3 == 1) { size = Size.Named("name" + int_to_str(i)); }
+    if (i % 3 == 2) {
+        size = Size.Pair(i, line);
+        line.next = line;
+        extra = i;
+    }
+    match (c.print(line, size, extra, taint("abc"))) {
+        case Sent {}
+        case Refused(credit, _kept, _why) {
+            credit.give_back();
+            sent = false;
+        }
+    }
+    // What was sent is a copy.
+    line.text = "too late";
+    line.marks.push(99);
+    line.notes.set("k", "too late");
+    return sent;
+}
+
+int compare(List<string> log) {
+    List<string> want = new List<string>();
+    want.push("hello 7");
+    want.push("line 0+++=v0#0 small");
+    want.push("line 1,0++-=v1#-1 name1");
+    want.push("line 2,0,1+++=v2#-2@3 2changed!2");
+    want.push("line 3,0,1,4++-=v3#-3 small");
+    want.push("line 4,0,1,4,9+++=v4#-4 name4");
+    want.push("line 5,0,1,4,9,16++-=v5#-5@6 5changed!5");
+    want.push("line 6,0,1,4,9,16,25+++=v6#-6 small");
+    want.push("line 7,0,1,4,9,16,25,36++-=v7#-7 name7");
+    want.push("line 8,0,1,4,9,16,25,36,49+++=v8#-8@9 8changed!8");
+    if (log.len() != want.len()) { return 1; }
+    for (int i = 0; i < want.len(); i += 1) {
+        if (log[i] != want[i]) { return 10 + i; }
+    }
+    return 0;
+}

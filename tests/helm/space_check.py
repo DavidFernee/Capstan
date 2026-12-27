@@ -20,11 +20,11 @@ from kernel_ops import Terms, spread  # noqa: E402
 FIELDS = ["kf", "ke", "ft", "tp", "pe", "me", "tf", "tn", "tk", "ni", "np", "us", "fi", "sz", "nr", "rt", "en"]
 PAGE = 4096
 NX, PXN, UXN, CLOSED = 1 << 63, 1 << 53, 1 << 54, 3 << 60
-# by use: code, constants, data, registers. x86: present 1, writable 2, for programs 4, uncached 24.
+# by use: code, constants, data, registers, window, view. x86: present 1, writable 2, for programs 4, uncached 24.
 # ARM: a page 3, for programs 64, read only 128, shared 3 << 8, used 1 << 10, its map's own 1 << 11, ordinary memory 4
-LAST = {0: [5, 5 | NX, 7 | NX, 31 | NX],
-        1: [b | 3 | 64 | 1 << 10 | 1 << 11 | PXN for b in (4 | 3 << 8 | 128, 4 | 3 << 8 | 128 | UXN, 4 | 3 << 8 | UXN, UXN)]}
-LIMITS = {"es": 512, "hf": 256, "mp": 131072, "mq": 8, "mx": 1 << 28}
+LAST = {0: [5, 5 | NX, 7 | NX, 31 | NX, 7 | NX, 5 | NX],
+        1: [b | 3 | 64 | 1 << 10 | 1 << 11 | PXN for b in (4 | 3 << 8 | 128, 4 | 3 << 8 | 128 | UXN, 4 | 3 << 8 | UXN, UXN, 4 | 3 << 8 | UXN, 4 | 3 << 8 | 128 | UXN)]}
+LIMITS = {"es": 512, "hf": 256, "mp": 131072, "mq": 24, "mx": 1 << 28}
 
 
 class Sums(Terms):
@@ -51,10 +51,10 @@ class Checks:
         self.functions = {}
         for name, params, text in re.findall(r'new SpaceCheck\{name: "(\w+)", params: "(.*?)", says: "(.*?)"\}', src):
             self.functions[name] = (params.split(), self.made(parse(text)))
-        for name, right in (("writes", [2, 3]), ("runs", [0])):
+        for name, right in (("writes", [2, 3, 4]), ("runs", [0])):
             term = parse(re.search(rf'^export string space_{name}\(\) \{{ return "(.*)"; \}}$', src, re.M).group(1))
             says = self.made(term[3])
-            assert [u for u in range(4) if says({"u": u})] == right, f"space_{name} says something else"
+            assert [u for u in range(6) if says({"u": u})] == right, f"space_{name} says something else"
 
     def bound(self, e):
         """(!v. SUC v <= END ==> ...), or v <= END, or LOW <= v first; and the same with ? and /\\."""

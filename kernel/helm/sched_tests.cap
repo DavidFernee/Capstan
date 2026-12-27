@@ -164,3 +164,108 @@ test "in random systems every job finishes within the bound it was admitted with
     // The test means little if few systems were admitted, none refused, or the bound never reached.
     assert(jobs > 10000 && refusals > 300 && exact > 0);
 }
+
+// Two domains with two threads each, and front slots between them.
+Scheduler with_front(Random r) {
+    List<SchedSlot> slots = two(0, 300 + below(r, 100), SCHED_FRONT, 50 + below(r, 500));
+    slots.push(new SchedSlot{domain: 1, length: 300 + below(r, 100)});
+    if (below(r, 2) == 0) { slots.push(new SchedSlot{domain: SCHED_FRONT, length: 50 + below(r, 50)}); }
+    Scheduler s = made(slots, 2, 10);
+    for (int d = 0; d < 2; d += 1) { for (int t = 0; t < 2; t += 1) { assert(admit(s, d, t, 20 + below(r, 40), 3000 + below(r, 3000), 3000) == ""); } }
+    return s;
+}
+
+// What runs outside the front slots, as numbers, when `how` says what happens in them: 0 nobody is in front, 1 one
+// thread takes all it can get, 2 whoever is in front changes, and uses some of it.
+List<int> outside_front(int seed, int how) {
+    Scheduler s = with_front(new Random{state: seed});
+    Random own = new Random{state: seed + 1};       // the same in each of the three
+    Random front = new Random{state: seed + how};
+    List<int> trace = new List<int>();
+    int fronts = 0;
+    if (how == 1) { assert(sched_front(s, 1, 1)); }
+    while (s.now < 60000) {
+        if (how == 2 && below(front, 4) == 0) { assert(sched_front(s, below(front, 2), below(front, 2))); }
+        sched_pick(s);
+        int used = s.allowed;
+        bool done = false;
+        if (sched_in_front(s)) {
+            if (s.thread != SCHED_IDLE) {
+                fronts += 1;
+                if (how == 2) {
+                    used = 1 + below(front, s.allowed);
+                    done = below(front, 2) == 0;
+                }
+            }
+            assert(sched_charge(s, used, done));
+            continue;
+        }
+        if (s.thread != SCHED_IDLE && below(own, 2) == 0) {
+            used = 1 + below(own, s.allowed);
+            done = true;
+        }
+        trace.push(s.now);
+        trace.push(s.domain * 100 + s.thread);
+        trace.push(used);
+        int domain = s.domain;
+        int thread = s.thread;
+        assert(sched_charge(s, used, done));
+        if (thread != SCHED_IDLE) {
+            SchedContext c = sched_context(s, domain, thread);
+            trace.push(c.remaining);
+            assert(c.missed == 0 && s.now - (c.next_release - c.period) <= c.bound);
+        }
+    }
+    assert((fronts > 0) == (how > 0));
+    return trace;
+}
+
+test "whoever is in front, and whatever it does there, every other moment is the same" {
+    for (int seed = 1; seed <= 60; seed += 1) {
+        List<int> empty = outside_front(seed, 0);
+        assert(empty.len() > 100);
+        for (int how = 1; how < 3; how += 1) {
+            List<int> other = outside_front(seed, how);
+            assert(other.len() == empty.len());
+            for (int i = 0; i < empty.len(); i += 1) { assert(other[i] == empty[i]); }
+        }
+    }
+}
+
+test "front time counts for no promise, and does not make a frame of itself" {
+    assert(frame_refused(one(SCHED_FRONT, 500), 1, 10));
+    assert(frame_refused(two(0, 500, SCHED_FRONT, 10), 1, 10));
+    assert(frame_refused(two(0, 500, SCHED_FRONT + 1, 500), 1, 10));
+    Scheduler front = made(two(0, 400, SCHED_FRONT, 600), 1, 10);
+    Scheduler other = made(two(0, 400, 1, 600), 2, 10);
+    assert(admit(front, 0, 5, 390, 1000, 1000) == admit(other, 0, 5, 390, 1000, 1000));
+    assert(sched_context(front, 0, 0).bound == sched_context(other, 0, 0).bound);
+    assert(admit(front, 0, 4, 10, 1000, 1000) != "");
+    assert(admit(front, SCHED_FRONT, 4, 10, 1000, 1000) == "no such domain");
+}
+
+test "who is in front changes only as a round ends, and one that rests waits for its next front slot" {
+    Scheduler s = made(two(SCHED_FRONT, 500, 0, 500), 1, 0);
+    assert(admit(s, 0, 1, 100, 1000, 1000) == "" && admit(s, 0, 1, 100, 1000, 1000) == "");
+    assert(!sched_front(s, 1, 0) && !sched_front(s, 0, 2) && !sched_front(s, -1, 0) && !sched_front(s, 0, -2));
+    sched_pick(s);
+    assert(sched_in_front(s) && s.thread == SCHED_IDLE && s.allowed == 500);
+    assert(sched_front(s, 0, 1));
+    assert(sched_charge(s, 10, false));
+    sched_pick(s);
+    assert(s.thread == SCHED_IDLE && s.allowed == 490);         // not in this round
+    while (s.now < 1000) {
+        assert(sched_charge(s, s.allowed, false));
+        sched_pick(s);
+    }
+    assert(sched_in_front(s) && s.thread == 1 && s.allowed == 500);
+    assert(sched_charge(s, 200, true));
+    sched_pick(s);
+    assert(s.thread == SCHED_IDLE && s.allowed == 300);
+    assert(sched_front(s, 0, SCHED_IDLE));
+    while (s.now < 2000) {
+        assert(sched_charge(s, s.allowed, false));
+        sched_pick(s);
+    }
+    assert(sched_in_front(s) && s.thread == SCHED_IDLE);
+}

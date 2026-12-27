@@ -18,7 +18,7 @@ directives, so coverage is reported against the Capstan source lines themselves.
 Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 --check, fails if any file falls below its floor in tests/coverage_floors.txt.
 """
-import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
+import glob, importlib.util, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
@@ -35,7 +35,7 @@ FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap",
-           "compiler/native_schooner_arm.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/native_schooner_arm.cap", "compiler/native_mac.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
            "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
@@ -278,6 +278,14 @@ def compiler(work, counts, branches=None):
         jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
                  ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
     jobs += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, f] for arm in ([], ["--arm64"]) for f in tests("tests/helm", "tests/runtime")]
+    # Programs for a Mac, as tests/mac/mac.py builds them, with the two builtins that target refuses.
+    jobs += [["native", "--macos", "-o", out, "--rt", nrt, f] for f in tests("tests/accept", "tests/runtime")]
+    lacks = []
+    jobs += [["native", "--macos", "--tests", "--stdlib", STDLIB, "-o", out, "--rt", nrt] + files for files in LIBRARY_TESTS]
+    for name, use in (("display", "host_display()"), ("shm", "host_shm(64)")):
+        lacks.append(["native", "--macos", "-o", out, "--rt", nrt, os.path.join(work, "mac_%s.cap" % name)])
+        with open(lacks[-1][-1], "w") as f:
+            f.write("int main() { return %s; }\n" % use)
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
@@ -295,11 +303,13 @@ def compiler(work, counts, branches=None):
                        os.path.join(ROOT, "lib", "seachest", "api.cap")]]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "mine_image.cap")] + [parts[f] for f in mine]]
-    must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
+    must_reject = lacks + [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["native", "--program", "--kernel", "-o", os.path.join(work, "both.cap"), "--rt", nrt, r42],
                    ["native", "--program", "-o", os.path.join(work, "Not-a-name.cap"), "--rt", nrt, r42],
                    ["native", "--arm64", "-o", out, "--rt", nrt, r42],
+                   ["native", "--tests", "-o", out, "--rt", nrt, r42],
+                   ["native", "--macos", "--kernel", "-o", out, "--rt", nrt, r42],
                    ["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
                    ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
                    ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],
@@ -364,6 +374,9 @@ def compiler(work, counts, branches=None):
                          + [p for a in args for p in (sorted(glob.glob(os.path.join(ROOT, a))) or [os.path.join(ROOT, a)])],
                          timeout=3000, cwd=ROOT)
     concurrency_queries(exe, work)
+    # Each rule for actors (A8 to A11): the programs it accepts, built by both backends, and those it refuses.
+    checked_workload("tests/actors/run.py (instrumented compiler)",
+                     [sys.executable, "-I", os.path.join(ROOT, "tests/actors/run.py"), exe], timeout=3000, cwd=ROOT)
     # The policy analysis's budgets, per assertion and for the whole compilation (tests/run.sh
     # gives the compiler 10 s a case; the instrumented one is slower, so 300 s here).
     r = checked_workload("tests/unit/policy_budget.py (instrumented compiler)",
@@ -459,6 +472,41 @@ def concurrency_queries(exe, work):
             raise ValueError(f"concurrency query {args}: expected {text!r}, got {got[:1000]!r}")
 
 
+def actor_programs(d, capstanc, cc):
+    """The programs with actors that tests/actors/running.py and tests/net/actors.py run: each ends as
+    its own comments say, on one worker and on four."""
+    spec = importlib.util.spec_from_file_location("actor_running", os.path.join(ROOT, "tests/actors/running.py"))
+    running = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(running)
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/actors/run_*.cap"))):
+        label, name = os.path.relpath(f, ROOT), os.path.basename(f)[:-4]
+        c, exe = os.path.join(d, f"actor-{name}.c"), os.path.join(d, f"actor-{name}")
+        checked_workload(label + " Capstan build", [capstanc, "build", "--stdlib", STDLIB, "-o", c, f])
+        checked_workload(label + " host build", [GCC] + FLAGS + [c, "-o", exe], cwd=d)
+        want, words = running.expected(f)
+        given = running.standard_input(f)
+        ways = [{"CAPSTAN_WORKERS": "1", "CAPSTAN_SCHED_VERIFY": "1"}]
+        if given is not running.OPEN:     # a seeded run would wait for input that never comes
+            ways[0]["CAPSTAN_SCHED_SEED"] = "1"
+        # A failed check, a limit that is passed or a request left unanswered ends the program while other
+        # threads work. What they were counting is then half done, and gcov works out negative counts from it.
+        # So here, and only here, those programs run on one worker: tests/actors/running.py and stress.py run
+        # them on up to 16 and 8. An actor cannot call exit() (tests/actors/exit_in_behaviour.cap).
+        if name not in running.ORDERED and want < 100:
+            ways.append({"CAPSTAN_WORKERS": "4"})
+        for way in ways:
+            status, text, left = running.run_with([exe], way, given)
+            WORKLOADS.append({"label": f"{label} execution with {way}", "status": "passed", "exit_code": status})
+            if status != want or words not in text or left != running.leaves(f):
+                raise ValueError(f"{label} with {way}: status {status}, expected {want}, and leaves {left}: {text[-1000:]}")
+    if platform.system() == "Linux":
+        checked_workload("tests/net/actors.py --once (instrumenting C compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, "tests/net/actors.py"), "--once", capstanc, capstanc, cc] + FLAGS,
+                         timeout=3000, cwd=ROOT)
+    else:
+        WORKLOADS.append({"label": "tests/net/actors.py", "status": "excluded", "reason": "Linux only"})
+
+
 def production_compiler(work, counts, branches=None):
     """The production compiler (build/stage3.c, built with compiler/authority_production.cap), which
     the release ships: everything above runs the test toolchain (option B), which grants the test
@@ -519,7 +567,7 @@ LIBRARY_TESTS = tuple([os.path.join(ROOT, f) for f in files] for files in (
     ("lib/std/regex.cap", "tests/std/regex_tests.cap"), ("tests/chronometer/chronometer_tests.cap",),
     ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/watch_tests.cap")))
 LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
-    ("tests/chronometer/scenario.cap",), ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/scenario.cap")))
+    ("tests/actors/run_pool.cap",), ("tests/chronometer/scenario.cap",), ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/scenario.cap")))
 # Unit tests that tests/run.sh runs against the compiler's own sources (`capstan test
 # compiler/... verification/...`): built with the C backend and instrumented, so the compiler code
 # they drive counts, through the generated C's #line mapping, towards the compiler's files.
@@ -635,6 +683,7 @@ def runtime(work, counts, branches=None):
     for script in RUNTIME_CHECKERS:
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
                          timeout=3000, cwd=ROOT)
+    actor_programs(d, capstanc, cc)
     for script, options, markers in ROOT_CHECKERS:
         if platform.system() != "Linux":     # as tests/run.sh: host directories exist on Linux only
             WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})

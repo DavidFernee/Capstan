@@ -7,7 +7,6 @@
 
 const int MACHINE_FIRST_FRAME = 131072;             // the pages set aside for programs: from 512 MiB to the end of memory
 const int MACHINE_KERNEL_TABLE = 4104;              // the table that shows a program's map the little it needs of the kernel
-const int MACHINE_ARM_MEMORY = 262144;              // the page where memory begins on ARM: 1 GiB
 const int MACHINE_ARM_CHIP = 16384;                 // the second flash chip of the board: 64 MiB from 64 MiB on, and devices behind it
 const int MACHINE_ARM_CHIP_PAGES = 16384;
 const int MACHINE_CHIP_END = 1048512;               // on a PC: 256 KiB below 4 GiB, and at most 16 MiB below it, where no memory is
@@ -44,11 +43,13 @@ export int machine_frames() { return only_in_a_kernel(); }
 
 export int kernel_table() { return memory_first() + MACHINE_KERNEL_TABLE; }
 
-// The page where memory begins.
-export int memory_first() {
-    if (machine_arm() != 0) { return MACHINE_ARM_MEMORY; }
-    return 0;
-}
+// The page where the memory of this kernel begins: on ARM at 1 GiB, and later for a kernel on another core than the first.
+export int memory_first() { return machine_memory(); }
+
+export int machine_memory() { return only_in_a_kernel(); }
+
+// How many pages from there on this kernel may use at the most: 8 GiB, or its core's part.
+export int machine_share() { return only_in_a_kernel(); }
 
 // The first page of a flash chip of that size, on the boards that QEMU makes: the second chip of `virt`, and on a PC the
 // one that lies right below the 256 KiB from which it starts. A program that works a chip reads there whether there is one.
@@ -62,6 +63,10 @@ export int most_chip() {
     if (machine_arm() != 0) { return MACHINE_ARM_CHIP_PAGES; }
     return MACHINE_CHIP_PAGES;
 }
+
+// The page of the network card's registers, or 0 if the board has no card that this kernel may use. Every other device on
+// the bus was turned off when the kernel started, and this one cannot reach memory by itself (docs/schooner/RFC-schooner-network-plan.md).
+export int machine_card() { return only_in_a_kernel(); }
 
 int only_in_a_kernel() {
     println("capstan: this function exists only in Schooner's kernel");

@@ -1,0 +1,313 @@
+// Capstan native runtime: what is different on a Mac.
+//
+// `capstanc native --macos` (compiler/native_mac.cap) links this file beside lib/native/rt.cap. A function here
+// replaces the one of the same name there; all else is that file's. Each says and refuses what the C runtime does on
+// a Mac (runtime/capstan_platform.h and runtime/capstan_rt.h), with the same words and the same status.
+//
+// The three functions marked INTRINSIC are declarations only, as in rt.cap: the compiler puts a call of libSystem in
+// their place. Only the runtime can call them.
+
+// INTRINSIC: one question about this process, as a number:
+//   0 its number                 1 its user                   2 whether it has rights that its starter lacks
+//   3 how many images it has     4 where image i's header is  5 how far image i was moved
+//   6 where the program's own header is
+//   7 the state of its signature, or -1                       8 whether image i is dyld itself, 1 or 0
+int rt_mac_ask(int what, int i) { return what + i; }
+
+// INTRINSIC: the region of memory at or after `address`, `depth` maps down (mach_vm_region_recurse). In 8 bytes each
+// the result, the region's address, its size and its depth, then struct vm_region_submap_info_64. The answer may be
+// passed as `room` the next time, and is then written over: there are hundreds of regions.
+string rt_mac_region(string room, int address, int depth) { if (address + depth < 0) { return ""; } return room; }
+
+// INTRINSIC: fstatfs(fd): the result in 8 bytes, then struct statfs, 2168 bytes.
+string rt_mac_statfs(int fd) { if (fd < 0) { return ""; } return ""; }
+
+// ---- ASLR and DEP (cap_platform_program_check) ---------------------------------
+
+// Word k of a loaded image's header and commands, which are `bytes` long (0 while that is not known: the header).
+int rt_mac_image_word(int header, int bytes, int k) {
+    if (header <= 0 || (header & 7) != 0 || k < 0 || 8 * k + 8 > 32 + bytes) {
+        rt_mem_fault("a read outside a loaded image's header", "CWE-125");
+    }
+    return rt_peek(header + 8 * k);
+}
+
+// Whether a segment is named __RESTRICT, from its two words.
+bool rt_mac_is_restrict(int name0, int name1) {
+    string restrict = "__RESTRICT";
+    return name0 == rt_le(restrict, 0, 7) + wrapping_shl(restrict.at(7), 56) && name1 == rt_le(restrict, 8, 2);
+}
+
+// The first reason to refuse an image, or "". The program's own must have been moved and have a segment __RESTRICT.
+string rt_mac_image_problem(int i, bool own, int header) {
+    string name = "a library";
+    if (own) { name = "the executable"; }
+    if (header == 0) { return "a loaded image's header cannot be read; to fix it, unset DYLD_INSERT_LIBRARIES"; }
+    if ((rt_mac_image_word(header, 0, 0) & 4294967295) != 4277009103) {
+        return name + " is not a 64-bit Mach-O image; to fix it, unset DYLD_INSERT_LIBRARIES";
+    }
+    int flags = rt_mac_image_word(header, 0, 3) & 4294967295;
+    if (!own && (flags & 2147483648) == 0 && rt_mac_ask(8, i) != 1) {
+        return name + " is loaded but is not part of the system (not in the dyld shared cache); to fix it, unset DYLD_INSERT_LIBRARIES and DYLD_LIBRARY_PATH";
+    }
+    if ((flags & 131072) != 0) {
+        return name + " asks for an executable stack (MH_ALLOW_STACK_EXECUTION; a library without DEP is never loaded); to fix it, unset DYLD_INSERT_LIBRARIES, or rebuild that image without -allow_stack_execute";
+    }
+    if (own && (flags & 2097152) == 0) {
+        return "the executable is not position-independent (no MH_PIE), so it is not randomised; to fix it, build the program with `capstanc native --macos`";
+    }
+    if (own && rt_mac_ask(5, i) == 0) {
+        return "address-space layout randomisation is turned off for this process (the executable was not slid, as a debugger or _POSIX_SPAWN_DISABLE_ASLR arranges); to fix it, run it without disabling ASLR; under lldb, `settings set target.disable-aslr false`";
+    }
+    int commands = rt_mac_image_word(header, 0, 2) & 4294967295;
+    int bytes = (rt_mac_image_word(header, 0, 2) >>> 32) & 4294967295;
+    int at = 32;
+    bool restricted = false;
+    for (int k = 0; k < commands; k += 1) {
+        int size = 0;
+        if (at + 8 <= 32 + bytes) { size = (rt_mac_image_word(header, bytes, at / 8) >>> 32) & 4294967295; }
+        if (size < 8 || (size & 7) != 0 || at + size > 32 + bytes) {
+            return "a load command of " + name + " cannot be parsed; to fix it, unset DYLD_INSERT_LIBRARIES";
+        }
+        if ((rt_mac_image_word(header, bytes, at / 8) & 4294967295) == 25 && size >= 72) {
+            int prot = rt_mac_image_word(header, bytes, at / 8 + 7);          // the most it may be, and what it is
+            if ((prot & 6) == 6 || ((prot >>> 32) & 6) == 6) {
+                return name + " has a segment that may be both writable and executable (a library without DEP is never loaded); to fix it, unset DYLD_INSERT_LIBRARIES, or rebuild that image without a writable and executable segment";
+            }
+            if (rt_mac_is_restrict(rt_mac_image_word(header, bytes, at / 8 + 1), rt_mac_image_word(header, bytes, at / 8 + 2))) { restricted = true; }
+        }
+        at += size;
+    }
+    if (own && !restricted) {
+        return "the executable has no __RESTRICT segment, so dyld could load a library named in DYLD_INSERT_LIBRARIES; to fix it, build the program with `capstanc native --macos`";
+    }
+    return "";
+}
+
+// No memory of the process may be both writable and executable now, in any map within its map.
+string rt_mac_regions_problem() {
+    int address = 0;
+    int depth = 0;
+    int regions = 0;
+    string room = "";
+    while (true) {
+        room = rt_mac_region(room, address, depth);
+        int result = rt_le(room, 0, 8);
+        if (result == 1) {                       // KERN_INVALID_ADDRESS: past the last
+            if (regions == 0) { return "the address space cannot be listed (no regions); to fix it, run it where the task may inspect its own address space"; }
+            return "";
+        }
+        if (result != 0) {
+            return "the address space cannot be listed (mach_vm_region_recurse), so no region can be shown not to be both writable and executable; to fix it, run it where the task may inspect its own address space";
+        }
+        address = rt_le(room, 8, 8);
+        depth = rt_le(room, 24, 4);
+        int size = rt_le(room, 16, 8);
+        if (rt_le(room, 80, 4) != 0) {           // a map within the map: the same address, one further down
+            if (depth >= 64) { return "the address space's submaps nest too deeply to be listed; to fix it, run it where the task may inspect its own address space"; }
+            depth += 1;
+        } else {
+            regions += 1;
+            if ((rt_le(room, 32, 4) & 6) == 6) {
+                return "memory is both writable and executable in this process; to fix it, run it without the tool or library that made that memory (a debugger's or profiler's code, or a library in DYLD_INSERT_LIBRARIES)";
+            }
+            if (address < 0 || size <= 0 || size > 9223372036854775807 - address) {
+                return "the address space cannot be listed (a region without an end); to fix it, run it where the task may inspect its own address space";
+            }
+            address += size;
+        }
+    }
+}
+
+string rt_platform_problem() {
+    int state = rt_mac_ask(7, 0);
+    if (state < 0) {
+        return "the executable's code-signing status cannot be read, so it cannot be shown that dyld ignores DYLD_INSERT_LIBRARIES; to fix it, build the program with `capstanc native --macos`, which signs it";
+    }
+    if ((state & 65536) == 0) {
+        return "the executable is not signed with the hardened runtime, so dyld would load a library named in DYLD_INSERT_LIBRARIES; to fix it, build the program with `capstanc native --macos`, which signs it";
+    }
+    int count = rt_mac_ask(3, 0);
+    int own_header = rt_mac_ask(6, 0);
+    bool found = false;
+    for (int i = 0; i < count; i += 1) {
+        int header = rt_mac_ask(4, i);
+        bool own = header != 0 && header == own_header;
+        if (own) { found = true; }
+        string why = rt_mac_image_problem(i, own, header);
+        if (why != "") { return why; }
+    }
+    if (!found) { return "the executable cannot be found among the loaded images; to fix it, unset DYLD_INSERT_LIBRARIES"; }
+    return rt_mac_regions_problem();
+}
+
+// ---- files --------------------------------------------------------------------
+
+// issetugid(): whether the process has rights that whoever started it does not.
+bool rt_fs_secure_process() { return rt_mac_ask(2, 0) != 0; }
+
+bool rt_net_secure_process() { return rt_mac_ask(2, 0) != 0; }
+
+int rt_fs_getpid() { return rt_mac_ask(0, 0); }
+
+// Most Macs' file systems take names that differ in case for the same. So a name is always held against the list.
+int rt_fs_may_fold(int dirfd) {
+    if (dirfd < 0) { return 2; }
+    return 1;
+}
+
+// There is no openat2. A name with no directory in it is opened without following a link and, when the walk may
+// not leave its file system (1 in `resolve`), must be on the very same mount: the device, the file system's number
+// and the place it is mounted at (cap_fs_same_mount). A path of several names is not asked for.
+int rt_sys_openat2(int dirfd, string path, int flags, int resolve) {
+    for (int i = 0; i < path.len(); i += 1) { if (path.at(i) == 47) { return -22; } }
+    if (path == "..") { return -18; }
+    int fd = rt_sys_openat(dirfd, path, flags | 131072 | 524288, 0);
+    if (fd < 0 || (resolve & 1) == 0) { return fd; }
+    if (rt_mac_same_mount(dirfd, fd)) { return fd; }
+    rt_close(fd);
+    return -18;
+}
+
+bool rt_mac_same_mount(int a, int b) {
+    string sa = rt_sys_stat(a, "", 4096);
+    string sb = rt_sys_stat(b, "", 4096);
+    if (rt_le(sa, 0, 8) != 0 || rt_le(sb, 0, 8) != 0 || rt_le(sa, 8, 8) != rt_le(sb, 8, 8)) { return false; }
+    string fa = rt_mac_statfs(a);
+    string fb = rt_mac_statfs(b);
+    if (rt_le(fa, 0, 8) != 0 || rt_le(fb, 0, 8) != 0 || rt_le(fa, 56, 8) != rt_le(fb, 56, 8)) { return false; }
+    // f_mntonname, up to its end
+    for (int i = 96; i < 96 + 1024; i += 1) {
+        if (fa.at(i) != fb.at(i)) { return false; }
+        if (fa.at(i) == 0) { return true; }
+    }
+    return true;
+}
+
+// A new directory in /private/tmp, which /tmp is a link to.
+RtHost? rt_host_temp_directory() {
+    int slash = rt_sys_openat(-100, "/", 2686976, 0);
+    if (slash < 0) { return none; }
+    int above = rt_sys_openat2(slash, "private", 589824, 14);
+    rt_close(slash);
+    if (above < 0) { return none; }
+    int base = rt_sys_openat2(above, "tmp", 589824, 14);
+    rt_close(above);
+    if (base < 0) { return none; }
+    for (int attempt = 0; attempt < 16; attempt += 1) {
+        string r = rt_random16();
+        string name = "capstan-";
+        for (int k = 0; k < 12; k += 1) { name = name + rt_hex2(r.at(k)); }
+        int made = rt_sys_at1(258, base, name, 448);
+        if (made == 0) {
+            int fd = rt_sys_openat2(base, name, 2686976, 15);
+            bool ok = fd >= 0;
+            if (ok) {
+                string st = rt_sys_stat(fd, "", 4096);
+                ok = rt_le(st, 0, 8) == 0 && (rt_le(st, 8 + 24, 4) & 61440) == 16384 && (rt_le(st, 8 + 24, 4) & 511) == 448
+                    && rt_le(st, 8 + 28, 4) == rt_mac_ask(1, 0);
+                if (!ok) { rt_close(fd); }
+            }
+            if (!ok) {
+                rt_sys_at1(263, base, name, 512);
+                rt_close(base);
+                return none;
+            }
+            RtHost h = rt_fs_issue(fd, 15);
+            h.domain = base;
+            h.sa = name;
+            return h;
+        }
+        if (made != -17) {
+            rt_close(base);
+            return none;
+        }
+    }
+    rt_close(base);
+    return none;
+}
+
+// ---- Seachest -----------------------------------------------------------------
+
+int rt_seachest_darwin() { return 1; }
+
+// What Seachest's integrity test makes a fingerprint of: rt.cap's rt_seachest_code_block, with the same parts in the
+// same order, but for two things. The program's image has moved, so every address in it is given as the compiler
+// sealed it, by what it points at (rt_mac_unmoved): the data ends with a list of where they are, which is in the
+// fingerprint itself. And the code is without a header: macOS checks that against the file's signature.
+List<int> rt_seachest_code_block() {
+    List<int> out = new List<int>();
+    int start = rt_word(RT_D_SEACHEST_CODE);
+    int end = rt_word(RT_D_SEACHEST_CODE + 8);
+    if (start <= 0 || end <= start) { rt_mem_fault("Seachest's sealed code range is missing or corrupt", "CWE-354"); }
+    int a = start - (start & 7);
+    while (a < end) {
+        int w = rt_text_word(a, start, end);
+        for (int b = 0; b < 8; b += 1) {
+            if (a + b >= start && a + b < end) { out.push((w >>> (8 * b)) & 255); }
+        }
+        a += 8;
+    }
+    for (int c = RT_D_CHARS; c < RT_D_CHARS + 4096; c += 8) { rt_mac_push(out, rt_word(c)); }
+    int base = rt_data_base();
+    int ps = rt_word(RT_D_SEACHEST_PRE);
+    int pe = rt_word(RT_D_SEACHEST_PRE + 8);
+    if (ps != base + RT_D_FIXED_END || pe < ps) { rt_mem_fault("Seachest's sealed file-name range is missing or corrupt", "CWE-354"); }
+    int ds = rt_word(RT_D_SEACHEST_DATA);
+    int de = rt_word(RT_D_SEACHEST_DATA + 8);
+    if (ds < pe || de < ds + 8) { rt_mem_fault("Seachest's sealed data range is missing or corrupt", "CWE-354"); }
+    int count = rt_table(de - 8);
+    if (count < 0 || count > (de - 8 - ds) / 8) { rt_mem_fault("the list of addresses in the sealed data is missing or corrupt", "CWE-354"); }
+    int list = de - 8 - 8 * count;
+    int k = 0;
+    for (int q = ps; q < de; q += 8) {
+        if (q == pe) { q = ds; }                 // the constants' places, which the program writes, are between them
+        if (q >= de) { break; }
+        while (k < count && rt_table(list + 8 * k) < q - base) { k += 1; }
+        int v = rt_table(q);
+        if (k < count && rt_table(list + 8 * k) == q - base) { v = rt_mac_unmoved(v, start, base); }
+        rt_mac_push(out, v);
+    }
+    // As nx_sealed_words in the compiler, in the same order. All but the number of safepoints are addresses.
+    rt_mac_push(out, rt_mac_unmoved(rt_word(RT_D_FILES), start, base));
+    rt_mac_push(out, rt_mac_unmoved(rt_word(RT_D_ROOTS), start, base));
+    rt_mac_push(out, rt_mac_unmoved(rt_word(RT_D_SAFEPOINTS), start, base));
+    rt_mac_push(out, rt_word(RT_D_NSAFEPOINTS));
+    rt_mac_push(out, rt_mac_unmoved(rt_word(RT_D_FREE_DESC), start, base));
+    rt_mac_push(out, rt_mac_unmoved(start, start, base));
+    rt_mac_push(out, rt_mac_unmoved(end, start, base));
+    rt_mac_push(out, rt_mac_unmoved(ds, start, base));
+    rt_mac_push(out, rt_mac_unmoved(de, start, base));
+    rt_mac_push(out, rt_mac_unmoved(ps, start, base));
+    rt_mac_push(out, rt_mac_unmoved(pe, start, base));
+    return out;
+}
+
+void rt_mac_push(List<int> out, int w) { for (int b = 0; b < 8; b += 1) { out.push((w >>> (8 * b)) & 255); } }
+
+// mac_unmoved in the compiler: the code is before the data.
+int rt_mac_unmoved(int v, int code, int data) {
+    if (v >= data) { return v - data; }
+    return ~wrapping_sub(v, code);
+}
+
+int rt_image_word(int k) {
+    if (k >= 0) { rt_mem_fault("a read outside the executable's headers", "CWE-125"); }
+    return 0;
+}
+
+// ---- A program built to run its tests (--tests) ---------------------------------
+
+// Whether to run test i: CAPSTAN_TEST is its number. Without CAPSTAN_TEST each test's name is listed, one to a line,
+// and none is run. Each test has a process of its own, so one that fails, or runs out of memory, takes no other along.
+bool rt_mac_test(int i, string name) {
+    if (let wanted = rt_env("CAPSTAN_TEST")) { return wanted == int_to_str(i); }
+    println(name);
+    return false;
+}
+
+// No test has that number, or the tests have been listed.
+void rt_mac_tests_end() {
+    if (let _wanted = rt_env("CAPSTAN_TEST")) { rt_panic("CAPSTAN_TEST is not the number of a test", "CWE-1284", 0); }
+    rt_end(0);
+}
