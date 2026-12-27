@@ -87,7 +87,7 @@ export string a11y_security_annotations_json(Tainted name, Tainted value) {
     return "[" + join(parts, ",") + "]";
 }
 
-string role_of(View v) {
+string role_of<M>(View<M> v) {
     int k = v.kind;
     if (k == K_TEXT) { return "text"; }
     if (k == K_BUTTON) { return "button"; }
@@ -106,14 +106,14 @@ string role_of(View v) {
 }
 
 // The accessible name, escaped for JSON: the label if set, otherwise the visible text.
-Tainted name_of(View v) {
+Tainted name_of<M>(View<M> v) {
     if (v.label != "") { return taint(v.label); }
     if (v.kind == K_TEXT && v.has_value) { return visible_untrusted_text(v.value); }
     if (v.kind == K_TEXT_FIELD) { return taint(""); }
     return taint(v.text);
 }
 
-Tainted value_of(View v) {
+Tainted value_of<M>(View<M> v) {
     int k = v.kind;
     if (k == K_TEXT_FIELD) {
         // A password's value is never exposed; screen readers announce its length.
@@ -237,8 +237,8 @@ export string a11y_json(A11yNode n) {
     return join(chunks, "");
 }
 
-A11yNode? a11y_node(Ui ui, Laid l, Rect clip) {
-    View v = l.v;
+A11yNode? a11y_node<M>(Ui<M> ui, Laid<M> l, Rect clip) {
+    View<M> v = l.v;
     Rect visible = l.frame.intersect(clip);
     // A scroll viewport clips its descendants just as the software painter does.
     // Other containers may intentionally allow children to overflow their frame.
@@ -285,14 +285,14 @@ A11yNode? a11y_node(Ui ui, Laid l, Rect clip) {
 }
 
 // The current frame's accessibility tree, or none before the first render.
-export A11yNode? a11y_tree(Ui ui) {
+export A11yNode? a11y_tree<M>(Ui<M> ui) {
     if (let l = ui.root) { return a11y_node(ui, l, rect(0, 0, ui.pixmap.w * FX, ui.pixmap.h * FX)); }
     return none;
 }
 
-void collect_a11y_problems(Ui ui, Laid l, Rect clip, List<Tainted> out) {
+void collect_a11y_problems<M>(Ui<M> ui, Laid<M> l, Rect clip, List<Tainted> out) {
     Rect visible = l.frame.intersect(clip);
-    View v = l.v;
+    View<M> v = l.v;
     bool interactive = v.kind == K_BUTTON || v.kind == K_CHECKBOX || v.kind == K_SWITCH || v.kind == K_RADIO || v.kind == K_TEXT_FIELD || v.kind == K_SLIDER;
     if (!visible.empty() && interactive && name_of(v).len() == 0) { out.push(taint($"{role_of(v)} {l.id} has no accessible name: give it a label()")); }
     // WCAG 2.5.8: only the visible, hit-testable portion is an effective target.
@@ -307,7 +307,7 @@ void collect_a11y_problems(Ui ui, Laid l, Rect clip, List<Tainted> out) {
 }
 
 // Problems an assistive-technology user would meet in the current frame.
-export List<Tainted> a11y_problems(Ui ui) {
+export List<Tainted> a11y_problems<M>(Ui<M> ui) {
     List<Tainted> out = new List<Tainted>();
     if (let l = ui.root) {
         collect_a11y_problems(ui, l, rect(0, 0, ui.pixmap.w * FX, ui.pixmap.h * FX), out);

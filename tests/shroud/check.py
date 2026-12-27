@@ -18,7 +18,10 @@ Run from anywhere; paths are relative to the repository root.
 5. png         the encoder's output decoded by zlib and compared pixel by pixel
 6. font fuzz   damaged fonts (bit flips, truncation, hostile offsets and counts):
                each is refused or drawn, and the program never stops or crashes
-7. golden      the example gallery renders to the recorded SHA-256 of every frame.
+7. scenes      1,500 made-up scenes of every kind of fill, clip and opacity, against the
+               pixels that working each one out by itself gave
+8. actions     misspelled, forgotten and foreign actions must be refused by the compiler
+9. golden      the example gallery renders to the recorded SHA-256 of every frame.
                Rendering is integer arithmetic only, so this holds on every platform.
 """
 import hashlib, os, random, re, struct, subprocess, sys, tempfile, zlib
@@ -131,6 +134,42 @@ def check_raster(exe, tmp):
     if worst > 17 or mean > 0.25:
         sys.exit(f"raster: coverage differs from the exact area: worst {worst:.1f}/255, mean {mean:.3f}")
     return f"{len(polys)} polygons, {count} pixels, worst {worst:.1f}/255, mean {mean:.3f}"
+
+
+# The SHA-256 of what raster_scenes.cap prints. It was recorded from the rasteriser of main at
+# 828a6848, which worked out every pixel by itself, before raster.cap laid down runs of pixels.
+RASTER_SCENES = "24f270434cb8b6ed9f1d7716dccc6a15567614257a5f38a6ade938c826b2fd16"
+
+
+def check_raster_scenes(exe):
+    out = run(exe).stdout
+    if hashlib.sha256(out.encode()).hexdigest() != RASTER_SCENES:
+        sys.exit("raster scenes: some pixels differ from those that drawing them one by one gave")
+    return f"{len(out.splitlines())} made-up scenes, pixel for pixel as when each pixel was worked out by itself"
+
+
+# What the compiler must refuse in a program's actions, each as a change to the gallery.
+WRONG_ACTIONS = [
+    ("a misspelled action", "Act.Cancel)", "Act.Cancle)", "has no variant 'Cancle'"),
+    ("an action left out of update()", 'case Cancel { m.status = ""; }', "", "does not handle Cancel"),
+    ("an action left without a name", 'case Cancel { return "cancel"; }', "", "does not handle Cancel"),
+    ("a text where an action belongs", "Act.Cancel)", '"cancel")', "expected Act, found "),
+    ("an action of another program", "Act.Cancel)", "NoAction.Nothing)", "expected Act, found "),
+]
+
+
+def check_wrong_actions(capstanc, tmp):
+    source = open(os.path.join(ROOT, "examples/shroud/gallery.cap")).read()
+    for what, old, new, message in WRONG_ACTIONS:
+        if source.count(old) != 1:
+            sys.exit(f"checked actions: the gallery no longer has one {old!r} to change")
+        path = os.path.join(tmp, "wrong.cap")
+        with open(path, "w") as f:
+            f.write(source.replace(old, new))
+        r = subprocess.run([capstanc, "check"] + LIB + [path], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode == 0 or message not in r.stdout + r.stderr:
+            sys.exit(f"checked actions: {what} was not refused as expected:\n{r.stdout}{r.stderr}")
+    return f"{len(WRONG_ACTIONS)} mistakes in a program's actions refused by the compiler"
 
 
 EXPECTED_FONTS = os.path.join(ROOT, "tests/shroud/fonts.expected")
@@ -537,6 +576,9 @@ def main():
         report.append("behaviour: " + r.stdout.strip().split("\n")[-1])
         vec = build(capstanc, cc, cflags, tmp, "tests/shroud/vectors.cap", "vectors")
         report.append("raster: " + check_raster(vec, tmp))
+        scenes = build(capstanc, cc, cflags, tmp, "tests/shroud/raster_scenes.cap", "raster_scenes")
+        report.append("raster scenes: " + check_raster_scenes(scenes))
+        report.append("checked actions: " + check_wrong_actions(capstanc, tmp))
         if update:
             # Generate the reference before opening the file: opening with "w"
             # first would truncate the checked-in golden if fontTools is absent.

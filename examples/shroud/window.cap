@@ -22,34 +22,55 @@ struct Model {
     string status;
 }
 
-View view_of(Model m, Tainted int width_px) {
-    View form = column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
-    form.add(text("Shroud on Wayland").font_size(24).bold());
-    form.add(text("This window is drawn by Capstan code, from the font parser to the pixels, and shown through the Wayland protocol, also written in Capstan."));
-    form.add(text_field("name", m.name, "Your name").key("name").label("Your name"));
-    form.add(row().spacing(24)
-        .add(checkbox("Subscribe to updates", m.subscribe, "subscribe").key("subscribe")));
-    form.add(row().spacing(12)
-        .add(text("Volume"))
-        .add(slider(m.volume, 0, 100, "volume").key("volume").label("Volume").grow(1))
-        .add(user_text($"{m.volume}%").min_width(40)));
-    form.add(divider());
-    form.add(user_text($"Clicked {m.clicks} times. Window width {width_px} px."));
-    if (m.status != "") { form.add(text(m.status)); }
-    form.add(row().spacing(8)
-        .add(spacer())
-        .add(button("Reset", "reset").key("reset"))
-        .add(button("Click me", "click").accent().key("click")));
+// Everything a person can ask of this program. The compiler refuses a button whose action is not
+// one of these, and an update that leaves one out.
+data enum Act { Name, Subscribe, Volume, Reset, Click }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Name { return "name"; }
+            case Subscribe { return "subscribe"; }
+            case Volume { return "volume"; }
+            case Reset { return "reset"; }
+            case Click { return "click"; }
+        }
+    }
+}
+
+View<Act> view_of(Model m, Tainted int width_px) {
+    Views<Act> make = views<Act>();
+    View<Act> form = make.column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
+    form.add(make.text("Shroud on Wayland").font_size(24).bold());
+    form.add(make.text("This window is drawn by Capstan code, from the font parser to the pixels, and shown through the Wayland protocol, also written in Capstan."));
+    form.add(make.text_field(Act.Name, m.name, "Your name").key("name").label("Your name"));
+    form.add(make.row().spacing(24)
+        .add(make.checkbox("Subscribe to updates", m.subscribe, Act.Subscribe).key("subscribe")));
+    form.add(make.row().spacing(12)
+        .add(make.text("Volume"))
+        .add(make.slider(m.volume, 0, 100, Act.Volume).key("volume").label("Volume").grow(1))
+        .add(make.user_text($"{m.volume}%").min_width(40)));
+    form.add(make.divider());
+    form.add(make.user_text($"Clicked {m.clicks} times. Window width {width_px} px."));
+    if (m.status != "") { form.add(make.text(m.status)); }
+    form.add(make.row().spacing(8)
+        .add(make.spacer())
+        .add(make.button("Reset", Act.Reset).key("reset"))
+        .add(make.button("Click me", Act.Click).accent().key("click")));
     return form;
 }
 
-void update(Model m, Msg msg) {
-    string a = msg.action;
-    if (a == "click") { m.clicks += 1; }
-    if (a == "reset") { m.clicks = 0; m.status = "Reset."; }
-    if (a == "subscribe") { m.subscribe = msg.value != 0; }
-    if (a == "volume") { m.volume = msg.value; }
-    if (a == "name") { m.name = msg.text; }
+void update(Model m, Msg<Act> msg) {
+    match (msg.action) {
+        case Name { m.name = msg.text; }
+        case Subscribe { m.subscribe = msg.value != 0; }
+        case Volume { m.volume = msg.value; }
+        case Reset {
+            m.clicks = 0;
+            m.status = "Reset.";
+        }
+        case Click { m.clicks += 1; }
+    }
 }
 
 int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int width, int height) {
@@ -59,7 +80,7 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
     }
     Theme theme = light_theme();
     if (dark) { theme = dark_theme(); }
-    Ui ui = new_ui(font, bold, theme, w.width, w.height, 256);
+    Ui<Act> ui = new_ui<Act>(font, bold, theme, w.width, w.height, 256);
     Model m = new Model{clicks: 0, subscribe: false, volume: 40, name: taint(""), status: ""};
     int started = wayland_now(w);
     bool dirty = true;
@@ -79,7 +100,7 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
         }
         List<Event> events = wayland_poll(w, 16);
         for (int i = 0; i < events.len(); i += 1) {
-            List<Msg> msgs = ui.handle(events[i]);
+            List<Msg<Act>> msgs = ui.handle(events[i]);
             for (int j = 0; j < msgs.len(); j += 1) { update(m, msgs[j]); }
             dirty = true;
         }

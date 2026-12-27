@@ -20,60 +20,83 @@ struct Model {
     string status;
 }
 
-View view_of(Model m) {
-    View form = column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
-    form.add(text("Create an account").font_size(24).bold());
-    form.add(text("Every field below hands the program untrusted text, which it must validate before use.").foreground(NO_COLOR));
-    form.add(text_field("name", m.name, "Display name").key("name").label("Display name"));
-    form.add(password_field("password", m.password, "Password").key("password").label("Password"));
-    form.add(row().spacing(24)
-        .add(checkbox("Subscribe to updates", m.subscribe, "subscribe").key("subscribe"))
-        .add(toggle_switch("Notifications", m.notifications, "notify").key("notify")));
-    form.add(row().spacing(24)
-        .add(radio("Free", m.plan == 0, "plan", 0).key("plan-free"))
-        .add(radio("Team", m.plan == 1, "plan", 1).key("plan-team"))
-        .add(radio("Enterprise", m.plan == 2, "plan", 2).key("plan-ent")));
-    form.add(row().spacing(12)
-        .add(text("Volume"))
-        .add(slider(m.volume, 0, 100, "volume").key("volume").label("Volume").grow(1))
-        .add(user_text($"{m.volume}%").min_width(40)));
-    form.add(progress_bar(m.volume, 0, 100).label("Profile completeness"));
-    form.add(divider());
-    if (m.status != "") { form.add(text(m.status)); }
-    form.add(row().spacing(8)
-        .add(spacer())
-        .add(button("Delete account", "delete").danger().key("delete"))
-        .add(button("Cancel", "cancel").key("cancel"))
-        .add(button("Create", "create").accent().key("create")));
+// Everything a person can ask of this program. The compiler refuses a button whose action is not
+// one of these, and an update that leaves one out.
+data enum Act { Name, Password, Subscribe, Notify, Plan, Volume, Delete, Cancel, Create }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Name { return "name"; }
+            case Password { return "password"; }
+            case Subscribe { return "subscribe"; }
+            case Notify { return "notify"; }
+            case Plan { return "plan"; }
+            case Volume { return "volume"; }
+            case Delete { return "delete"; }
+            case Cancel { return "cancel"; }
+            case Create { return "create"; }
+        }
+    }
+}
+
+View<Act> view_of(Model m) {
+    Views<Act> make = views<Act>();
+    View<Act> form = make.column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
+    form.add(make.text("Create an account").font_size(24).bold());
+    form.add(make.text("Every field below hands the program untrusted text, which it must validate before use.").foreground(NO_COLOR));
+    form.add(make.text_field(Act.Name, m.name, "Display name").key("name").label("Display name"));
+    form.add(make.password_field(Act.Password, m.password, "Password").key("password").label("Password"));
+    form.add(make.row().spacing(24)
+        .add(make.checkbox("Subscribe to updates", m.subscribe, Act.Subscribe).key("subscribe"))
+        .add(make.toggle_switch("Notifications", m.notifications, Act.Notify).key("notify")));
+    form.add(make.row().spacing(24)
+        .add(make.radio("Free", m.plan == 0, Act.Plan, 0).key("plan-free"))
+        .add(make.radio("Team", m.plan == 1, Act.Plan, 1).key("plan-team"))
+        .add(make.radio("Enterprise", m.plan == 2, Act.Plan, 2).key("plan-ent")));
+    form.add(make.row().spacing(12)
+        .add(make.text("Volume"))
+        .add(make.slider(m.volume, 0, 100, Act.Volume).key("volume").label("Volume").grow(1))
+        .add(make.user_text($"{m.volume}%").min_width(40)));
+    form.add(make.progress_bar(m.volume, 0, 100).label("Profile completeness"));
+    form.add(make.divider());
+    if (m.status != "") { form.add(make.text(m.status)); }
+    form.add(make.row().spacing(8)
+        .add(make.spacer())
+        .add(make.button("Delete account", Act.Delete).danger().key("delete"))
+        .add(make.button("Cancel", Act.Cancel).key("cancel"))
+        .add(make.button("Create", Act.Create).accent().key("create")));
     return form;
 }
 
-void update(Model m, Msg msg) {
-    string a = msg.action;
-    if (a == "name") { m.name = msg.text; }
-    if (a == "password") { m.password = msg.text; }
-    if (a == "subscribe") { m.subscribe = msg.value != 0; }
-    if (a == "notify") { m.notifications = msg.value != 0; }
-    if (a == "plan") { m.plan = msg.value; }
-    if (a == "volume") { m.volume = msg.value; }
-    if (a == "create") {
-        // The name is untrusted: only a validated identifier may become trusted text.
-        if (let ok = validate_ident(m.name)) {
-            m.status = $"Created an account for {ok}.";
-        } else {
-            m.status = "A display name may use letters, digits and underscores only.";
+void update(Model m, Msg<Act> msg) {
+    match (msg.action) {
+        case Name { m.name = msg.text; }
+        case Password { m.password = msg.text; }
+        case Subscribe { m.subscribe = msg.value != 0; }
+        case Notify { m.notifications = msg.value != 0; }
+        case Plan { m.plan = msg.value; }
+        case Volume { m.volume = msg.value; }
+        case Create {
+            // The name is untrusted: only a validated identifier may become trusted text.
+            if (let ok = validate_ident(m.name)) {
+                m.status = $"Created an account for {ok}.";
+            } else {
+                m.status = "A display name may use letters, digits and underscores only.";
+            }
+            m.saved += 1;
         }
-        m.saved += 1;
+        case Delete { m.status = "Delete pressed."; }
+        case Cancel { m.status = ""; }
     }
-    if (a == "delete") { m.status = "Delete pressed."; }
 }
 
-void apply(Model m, Ui ui, Event e) {
-    List<Msg> msgs = ui.handle(e);
+void apply(Model m, Ui<Act> ui, Event e) {
+    List<Msg<Act>> msgs = ui.handle(e);
     for (int i = 0; i < msgs.len(); i += 1) { update(m, msgs[i]); }
 }
 
-void shot(Ui ui, Model m, Directory dir, string name, int t) {
+void shot(Ui<Act> ui, Model m, Directory dir, string name, int t) {
     ui.render(view_of(m), t);
     bool ok = false;
     if (let p = validate_name(name + ".png")) { ok = png_write(dir, p, ui.pixmap); }
@@ -81,14 +104,14 @@ void shot(Ui ui, Model m, Directory dir, string name, int t) {
 }
 
 // The centre of the view with this key in the last frame, in FX.
-Point centre(Ui ui, string id) {
+Point centre(Ui<Act> ui, string id) {
     if (let l = ui.root) {
         if (let n = find_laid(l, id)) { return pt(n.frame.x + n.frame.w / 2, n.frame.y + n.frame.h / 2); }
     }
     return pt(0, 0);
 }
 
-void click(Model m, Ui ui, string id, int t) {
+void click(Model m, Ui<Act> ui, string id, int t) {
     Point p = centre(ui, id);
     apply(m, ui, pointer_event(EV_POINTER_MOVE, p.x, p.y, t));
     apply(m, ui, pointer_event(EV_POINTER_DOWN, p.x, p.y, t));
@@ -96,7 +119,7 @@ void click(Model m, Ui ui, string id, int t) {
     ui.render(view_of(m), t + 100);
 }
 
-void run(Ui ui, Directory dir, string tag) {
+void run(Ui<Act> ui, Directory dir, string tag) {
     Model m = new Model{name: taint(""), password: taint(""), subscribe: false, notifications: true, plan: 1, volume: 40, saved: 0, status: ""};
     shot(ui, m, dir, tag + "-1-empty", 1000);
     click(m, ui, "name", 2000);
@@ -137,8 +160,8 @@ int main() {
         if (let f = regular) {
             if (let fb = bold) {
                 if (let dir = out) {
-                    run(new_ui(f, fb, light_theme(), 560, 520, 256), dir, "light");
-                    run(new_ui(f, fb, dark_theme(), 560, 520, 256), dir, "dark");
+                    run(new_ui<Act>(f, fb, light_theme(), 560, 520, 256), dir, "light");
+                    run(new_ui<Act>(f, fb, dark_theme(), 560, 520, 256), dir, "dark");
                     return 0;
                 }
                 println("cannot open the output directory");

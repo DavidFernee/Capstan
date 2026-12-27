@@ -2,9 +2,6 @@
 // Build from the repository root:
 //   capstanc build -o console.c lib/shroud/*.cap examples/shroud/console.cap
 //   cc -O2 -Iruntime console.c -o console && ./console out-dir
-//
-// This is deliberately a current-API executable example. Typed View<M> is a
-// proposed future API and is not simulated with strings here.
 
 struct Model {
     int page;
@@ -13,79 +10,102 @@ struct Model {
     string status;
 }
 
-View nav_item(string title, string action, bool active, string key) {
-    View item = button(title, action).key(key);
+// Everything a person can ask of this program. The compiler refuses a button whose action is not
+// one of these, and an update that leaves one out.
+data enum Act { Overview, Records, Settings, Query, Notifications, Inspect }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Overview { return "overview"; }
+            case Records { return "records"; }
+            case Settings { return "settings"; }
+            case Query { return "query"; }
+            case Notifications { return "notifications"; }
+            case Inspect { return "inspect"; }
+        }
+    }
+}
+
+View<Act> nav_item(string title, Act action, bool active, string key) {
+    Views<Act> make = views<Act>();
+    View<Act> item = make.button(title, action).key(key);
     if (active) { item = item.accent(); }
     else { item = item.subtle(); }
     return item;
 }
 
-View metric_card(string title, string value, string detail, string key) {
-    return box().padding(16).background(0xFFF4F6F8).corner_radius(8)
-        .add(text(title).font_size(12).foreground(0xFF52606D))
-        .add(text(value).font_size(24).bold())
-        .add(text(detail).font_size(12).foreground(0xFF52606D))
+View<Act> metric_card(string title, string value, string detail, string key) {
+    Views<Act> make = views<Act>();
+    return make.box().padding(16).background(0xFFF4F6F8).corner_radius(8)
+        .add(make.text(title).font_size(12).foreground(0xFF52606D))
+        .add(make.text(value).font_size(24).bold())
+        .add(make.text(detail).font_size(12).foreground(0xFF52606D))
         .key(key);
 }
 
-View record_row(string name, string owner, string state, string key) {
-    return row().spacing(12).padding_each(8, 6, 8, 6)
-        .add(text(name).grow(2))
-        .add(text(owner).grow(1))
-        .add(text(state).grow(1))
-        .add(button("Inspect", "inspect").subtle().key(key + "-inspect"));
+View<Act> record_row(string name, string owner, string state, string key) {
+    Views<Act> make = views<Act>();
+    return make.row().spacing(12).padding_each(8, 6, 8, 6)
+        .add(make.text(name).grow(2))
+        .add(make.text(owner).grow(1))
+        .add(make.text(state).grow(1))
+        .add(make.button("Inspect", Act.Inspect).subtle().key(key + "-inspect"));
 }
 
-View view_of(Model m) {
-    View header = row().spacing(8).align(ALIGN_CENTER, ALIGN_CENTER)
-        .add(text("Harbour Console").font_size(22).bold())
-        .add(spacer())
-        .add(text("Demo workspace").label("Current workspace"));
+View<Act> view_of(Model m) {
+    Views<Act> make = views<Act>();
+    View<Act> header = make.row().spacing(8).align(ALIGN_CENTER, ALIGN_CENTER)
+        .add(make.text("Harbour Console").font_size(22).bold())
+        .add(make.spacer())
+        .add(make.text("Demo workspace").label("Current workspace"));
 
-    View navigation = row().spacing(6)
-        .add(nav_item("Overview", "overview", m.page == 0, "nav-overview"))
-        .add(nav_item("Records", "records", m.page == 1, "nav-records"))
-        .add(nav_item("Settings", "settings", m.page == 2, "nav-settings"));
+    View<Act> navigation = make.row().spacing(6)
+        .add(nav_item("Overview", Act.Overview, m.page == 0, "nav-overview"))
+        .add(nav_item("Records", Act.Records, m.page == 1, "nav-records"))
+        .add(nav_item("Settings", Act.Settings, m.page == 2, "nav-settings"));
 
-    View body = column().spacing(12);
+    View<Act> body = make.column().spacing(12);
     if (m.page == 0) {
-        body.add(text("Overview").font_size(20).bold());
-        body.add(row().spacing(12)
+        body.add(make.text("Overview").font_size(20).bold());
+        body.add(make.row().spacing(12)
             .add(metric_card("Active records", "128", "+12 this week", "metric-active").grow(1))
             .add(metric_card("Needs review", "7", "2 high priority", "metric-review").grow(1))
             .add(metric_card("Availability", "99.9%", "Last 30 days", "metric-availability").grow(1)));
-        body.add(text("Recent activity").font_size(16).bold());
+        body.add(make.text("Recent activity").font_size(16).bold());
         body.add(record_row("North berth", "Operations", "Healthy", "row-north"));
         body.add(record_row("Cargo manifest", "Logistics", "Review", "row-cargo"));
         body.add(record_row("Safety inspection", "Assurance", "Complete", "row-safety"));
     } else if (m.page == 1) {
-        body.add(text("Records").font_size(20).bold());
-        body.add(text_field("query", m.query, "Filter records").key("records-query").label("Filter records"));
+        body.add(make.text("Records").font_size(20).bold());
+        body.add(make.text_field(Act.Query, m.query, "Filter records").key("records-query").label("Filter records"));
         body.add(record_row("North berth", "Operations", "Healthy", "records-north"));
         body.add(record_row("Cargo manifest", "Logistics", "Review", "records-cargo"));
         body.add(record_row("Safety inspection", "Assurance", "Complete", "records-safety"));
-        body.add(text("Select Inspect to request a record detail.").font_size(12));
+        body.add(make.text("Select Inspect to request a record detail.").font_size(12));
     } else {
-        body.add(text("Settings").font_size(20).bold());
-        body.add(checkbox("Enable operational notifications", m.selected != 0, "notifications").key("notifications"));
-        body.add(text("Keyboard users can reach every navigation and form control.").label("Accessibility note"));
+        body.add(make.text("Settings").font_size(20).bold());
+        body.add(make.checkbox("Enable operational notifications", m.selected != 0, Act.Notifications).key("notifications"));
+        body.add(make.text("Keyboard users can reach every navigation and form control.").label("Accessibility note"));
     }
-    if (m.status != "") { body.add(text(m.status).label("Status")); }
+    if (m.status != "") { body.add(make.text(m.status).label("Status")); }
 
-    return column().spacing(16).padding(24)
+    return make.column().spacing(16).padding(24)
         .add(header)
         .add(navigation)
-        .add(divider())
+        .add(make.divider())
         .add(body);
 }
 
-void update(Model m, Msg msg) {
-    if (msg.action == "overview") { m.page = 0; }
-    if (msg.action == "records") { m.page = 1; }
-    if (msg.action == "settings") { m.page = 2; }
-    if (msg.action == "query") { m.query = msg.text; }
-    if (msg.action == "notifications") { m.selected = msg.value; }
-    if (msg.action == "inspect") { m.status = "Record inspection requested."; }
+void update(Model m, Msg<Act> msg) {
+    match (msg.action) {
+        case Overview { m.page = 0; }
+        case Records { m.page = 1; }
+        case Settings { m.page = 2; }
+        case Query { m.query = msg.text; }
+        case Notifications { m.selected = msg.value; }
+        case Inspect { m.status = "Record inspection requested."; }
+    }
 }
 
 int main() {
@@ -103,7 +123,7 @@ int main() {
         if (let fb = bold) {
             if (let dir = out) {
                 Model m = new Model{page: 0, query: taint(""), selected: 1, status: ""};
-                Ui ui = new_ui(f, fb, light_theme(), 960, 640, 256);
+                Ui<Act> ui = new_ui<Act>(f, fb, light_theme(), 960, 640, 256);
                 ui.render(view_of(m), 1000);
                 if (!png_write(dir, "console-overview.png", ui.pixmap)) { return 1; }
                 m.page = 1;

@@ -36,9 +36,11 @@ There are also visible limitations that should not become permanent design decis
 
 ### 2.1 Stringly typed actions
 
-Today, widgets carry string action names and `Msg` carries a loosely structured payload. This is a pragmatic bridge while Capstan's type system matures, but it permits misspellings, accidental action collisions and payload mismatches that should be compile-time errors.
+Widgets used to carry string action names, and `Msg` carries a loosely structured payload. This is a pragmatic bridge while Capstan's type system matures, but it permitted misspellings, accidental action collisions and payload mismatches that should be compile-time errors.
 
 **Direction:** make the application message type part of the view's type once the language can express it cleanly. Do not add a parallel callback system merely to avoid strings.
+
+**Done:** `View<M>`, `Msg<M>` and `Ui<M>` carry the program's own enum of actions, and `views<M>()` makes the views ([SHROUD.md](SHROUD.md), section 1). There is no string form. The payload is still an int or untrusted text, whichever the control sends.
 
 ### 2.2 Mutable construction and hidden aliasing questions
 

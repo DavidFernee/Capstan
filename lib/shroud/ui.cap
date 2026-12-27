@@ -3,11 +3,11 @@
 // A Ui owns one window's state: its fonts and theme, the last layout, and which
 // widget is hovered, pressed and focused. The application drives it:
 //
-//     Ui ui = new_ui(font, bold, light_theme(), 800, 600, 256);
+//     Ui<Act> ui = new_ui<Act>(font, bold, light_theme(), 800, 600, 256);
 //     while (...) {
 //         ui.render(view_of(model), now_ms);          // lay out and draw
 //         ... the platform shows ui.pixmap ...
-//         List<Msg> msgs = ui.handle(event);           // what the user asked for
+//         List<Msg<Act>> msgs = ui.handle(event);           // what the user asked for
 //         ... update the model from msgs ...
 //     }
 //
@@ -96,13 +96,15 @@ export Event wheel_event(Tainted int x, Tainted int y, Tainted int delta, Tainte
     return e;
 }
 
-export struct Ui {
+export struct Ui<M> {
     Font font;
     Font bold_font;
     Theme theme;
     Tainted int scale;              // FX per dp: 256 at 100%, 384 at 150%
     Pixmap pixmap;
-    Laid? root;
+    Pixmap spare;                   // where the next frame is drawn, before it takes pixmap's place
+    List<int> light_table;          // srgb_linear_table(), for checking contrast
+    Laid<M>? root;
     string hover;
     string pressed;
     string focus;
@@ -116,6 +118,7 @@ export struct Ui {
     int render_generation;
     List<Tainted> problems;  // accessibility problems found while drawing
     int view_count;
+    List<Tainted int> row_budget;   // the text and views that long lists made this frame
     Tainted int now_ms;
 
     // Resize the software surface without reconstructing the Ui. Invalid
@@ -127,6 +130,7 @@ export struct Ui {
         }
         Pixmap replacement = new_pixmap(width_px, height_px);
         self.pixmap = replacement;
+        self.spare = new_pixmap(width_px, height_px);
         self.scale = next_scale;
         self.root = none;
         self.hover = "";
@@ -135,13 +139,13 @@ export struct Ui {
     }
 
     // Lays out and draws `root`, the whole interface, at time `time_ms`.
-    void render(View root, Tainted int time_ms) {
+    void render(View<M> root, Tainted int time_ms) {
         self.render_generation += 1;
         self.now_ms = time_ms;
         self.problems = new List<Tainted>();
-        Laid l = layout_root(self, root, self.pixmap.w * FX, self.pixmap.h * FX);
+        Laid<M> l = layout_root(self, root, self.pixmap.w * FX, self.pixmap.h * FX);
         self.root = l;
-        List<Laid> all = new List<Laid>();
+        List<Laid<M>> all = new List<Laid<M>>();
         collect(l, all);
         // Retained per-node state is valid only while the keyed node is present.
         // Build per-kind live-ID sets so pruning remains O(nodes + retained entries),
@@ -150,12 +154,12 @@ export struct Ui {
         Map<int> live_caret_ids = new Map<int>();
         bool focus_alive = false;
         for (int i = 0; i < all.len(); i += 1) {
-            Laid n = all[i];
+            Laid<M> n = all[i];
             if (n.v.kind == K_SCROLL) { live_scroll_ids.set(n.id, 1); }
             if (n.v.kind == K_TEXT_FIELD) { live_caret_ids.set(n.id, 1); }
             if (n.id == self.focus && n.v.focusable()) { focus_alive = true; }
             if (n.v.guard) {
-                Tainted where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}|{n.v.secure}";
+                Tainted where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action_name}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}|{n.v.secure}";
                 int last_generation = 0;
                 if (let g = self.guard_generation.get(n.id)) { last_generation = g; }
                 Tainted bool same = false;
@@ -197,16 +201,15 @@ export struct Ui {
             if (!live) { self.caret.remove(old_caret_ids[i]); }
         }
         if (!focus_alive) { self.focus = ""; }
-        self.pixmap.clear(self.theme.window);
         Canvas recorder = new_recording_canvas(self.pixmap);
         paint_tree(self, recorder, l);
         DisplayList frame = finish_display_list(recorder);
-        execute_display_list(frame, self.pixmap);
+        execute_frame(frame, self.pixmap, self.spare, self.theme.window);
     }
 
     // Handles one input event and returns the messages it produces.
-    List<Msg> handle(Event e) {
-        List<Msg> out = new List<Msg>();
+    List<Msg<M>> handle(Event e) {
+        List<Msg<M>> out = new List<Msg<M>>();
         // Native window focus is separate from widget focus. Preserve the logical
         // widget focus across deactivation, but reject all input until reactivation.
         if (e.kind == EV_FOCUS_LOST) {
@@ -273,9 +276,9 @@ export struct Ui {
         return out;
     }
 
-    void activate(Laid n, List<Msg> out) {
-        View v = n.v;
-        if (v.disabled || v.action == "") { return; }
+    void activate(Laid<M> n, List<Msg<M>> out) {
+        View<M> v = n.v;
+        if (v.disabled) { return; }
         if (v.guard) {
             Tainted int since = 0;
             if (let t = self.shown_at.get(n.id)) { since = t; }
@@ -284,19 +287,20 @@ export struct Ui {
             if (self.now_ms - since < GUARD_MS) { return; }
         }
         int k = v.kind;
-        if (k == K_BUTTON) { out.push(msg(v.action, 0)); }
-        if (k == K_CHECKBOX || k == K_SWITCH) { out.push(msg(v.action, 1 - v.num)); }
-        if (k == K_RADIO) { out.push(msg(v.action, v.lo)); }
+        if (k == K_BUTTON) { send_action(v, 0, out); }
+        if (k == K_CHECKBOX || k == K_SWITCH) { send_action(v, 1 - v.num, out); }
+        if (k == K_RADIO) { send_action(v, v.lo, out); }
     }
 
-    void key(Laid l, Event e, List<Msg> out) {
+    void key(Laid<M> l, Event e, List<Msg<M>> out) {
         if (e.key == KEY_TAB) {
             self.focus_visible = true;
             self.focus = next_focus(l, self.focus, (e.mods & MOD_SHIFT) != 0);
+            self.reveal(l, self.focus);
             return;
         }
         if (let n = find_laid(l, self.focus)) {
-            View v = n.v;
+            View<M> v = n.v;
             int k = v.kind;
             if (k == K_TEXT_FIELD) {
                 self.edit(n, e, out);
@@ -317,15 +321,33 @@ export struct Ui {
                 if (e.key == KEY_HOME) { nv = v.lo; }
                 if (e.key == KEY_END) { nv = v.hi; }
                 nv = clamp_in(nv, v.lo, v.hi);
-                if (nv != v.num) { out.push(msg(v.action, nv)); }
+                if (nv != v.num) { send_action(v, nv, out); }
                 self.focus_visible = true;
             }
         }
     }
 
+    // Scrolls so that the view `id`, which the keyboard moved to, can be seen. Whether it was found.
+    bool reveal(Laid<M> l, string id) {
+        if (l.id == id) { return true; }
+        for (int i = 0; i < l.kids.len(); i += 1) {
+            if (!self.reveal(l.kids[i], id)) { continue; }
+            if (l.v.kind == K_SCROLL) {
+                if (let n = find_laid(l.kids[i], id)) {
+                    Tainted int top = l.scroll_y;
+                    if (n.frame.bottom() > l.frame.bottom()) { top += n.frame.bottom() - l.frame.bottom(); }
+                    if (n.frame.y < l.frame.y + top - l.scroll_y) { top = l.scroll_y - (l.frame.y - n.frame.y); }
+                    self.scroll.set(l.id, clamp_in(top, 0, max_in(0, l.content_h - l.frame.h)));
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     // ---- text editing ----
 
-    void place_caret(Laid n, Tainted int x) {
+    void place_caret(Laid<M> n, Tainted int x) {
         Font f = font_of(self, n.v);
         Tainted int size = text_size_of(self, n.v);
         Tainted int left = n.frame.x + dp(self, n.v.pad.left);
@@ -351,8 +373,8 @@ export struct Ui {
         self.caret.set(n.id, best);
     }
 
-    void edit(Laid n, Event e, List<Msg> out) {
-        View v = n.v;
+    void edit(Laid<M> n, Event e, List<Msg<M>> out) {
+        View<M> v = n.v;
         Tainted val = v.value;
         Tainted int c = field_caret(self, n.id, val);
         if (e.key == KEY_LEFT) { self.caret.set(n.id, prev_boundary(val, c)); }
@@ -363,39 +385,44 @@ export struct Ui {
         if (e.key == KEY_BACKSPACE && c > 0) {
             Tainted int p = prev_boundary(val, c);
             self.caret.set(n.id, p);
-            out.push(msg_text(v.action, 0, part_of(val, 0, p) + part_of(val, c, val.len())));
+            send_text_action(v, 0, part_of(val, 0, p) + part_of(val, c, val.len()), out);
         }
         if (e.key == KEY_DELETE && c < val.len()) {
-            out.push(msg_text(v.action, 0, part_of(val, 0, c) + part_of(val, next_boundary(val, c), val.len())));
+            send_text_action(v, 0, part_of(val, 0, c) + part_of(val, next_boundary(val, c), val.len()), out);
         }
-        if (e.key == KEY_ENTER) { out.push(msg_text(v.action, 1, val)); }
+        if (e.key == KEY_ENTER) { send_text_action(v, 1, val, out); }
     }
 
-    void insert(Laid n, Tainted s, List<Msg> out) {
+    void insert(Laid<M> n, Tainted s, List<Msg<M>> out) {
         Tainted val = n.v.value;
         if (s.len() == 0 || val.len() + s.len() > MAX_FIELD_BYTES) { return; }
         Tainted int c = field_caret(self, n.id, val);
         self.caret.set(n.id, c + s.len());
-        out.push(msg_text(n.v.action, 0, part_of(val, 0, c) + s + part_of(val, c, val.len())));
+        send_text_action(n.v, 0, part_of(val, 0, c) + s + part_of(val, c, val.len()), out);
     }
 }
 
-export Ui new_ui(Font font, Font bold, Theme theme, Tainted int width_px, Tainted int height_px, Tainted int scale) {
-    return new Ui{font: font, bold_font: bold, theme: theme, scale: clamp_in(scale, 64, 1024), pixmap: new_pixmap(width_px, height_px), root: none, hover: "", pressed: "", focus: "", focus_visible: false, host_focused: true, scroll: new Map<Tainted int>(), caret: new Map<Tainted int>(), shown_at: new Map<Tainted int>(), shown_where: new Map<Tainted>(), guard_generation: new Map<int>(), render_generation: 0, problems: new List<Tainted>(), view_count: 0, now_ms: 0};
+export Ui<M> new_ui<M>(Font font, Font bold, Theme theme, Tainted int width_px, Tainted int height_px, Tainted int scale) {
+    return new Ui<M>{font: font, bold_font: bold, theme: theme, scale: clamp_in(scale, 64, 1024), pixmap: new_pixmap(width_px, height_px), spare: new_pixmap(width_px, height_px), light_table: srgb_linear_table(), root: none, hover: "", pressed: "", focus: "", focus_visible: false, host_focused: true, scroll: new Map<Tainted int>(), caret: new Map<Tainted int>(), shown_at: new Map<Tainted int>(), shown_where: new Map<Tainted>(), guard_generation: new Map<int>(), render_generation: 0, problems: new List<Tainted>(), view_count: 0, row_budget: new List<Tainted int>(3, 0), now_ms: 0};
 }
 
-export Msg msg(string action, Tainted int value) { return new Msg{action: action, value: value, text: taint("")}; }
+// Sends the program the action of v, if it has one.
+void send_action<M>(View<M> v, Tainted int value, List<Msg<M>> out) {
+    if (let action = v.action) { out.push(new Msg<M>{action: action, value: value, text: taint("")}); }
+}
 
-Msg msg_text(string action, int value, Tainted t) { return new Msg{action: action, value: value, text: t}; }
+void send_text_action<M>(View<M> v, int value, Tainted t, List<Msg<M>> out) {
+    if (let action = v.action) { out.push(new Msg<M>{action: action, value: value, text: t}); }
+}
 
 // ---- finding views ------------------------------------------------------------------------
 
-void collect(Laid l, List<Laid> out) {
+void collect<M>(Laid<M> l, List<Laid<M>> out) {
     out.push(l);
     for (int i = 0; i < l.kids.len(); i += 1) { collect(l.kids[i], out); }
 }
 
-export Laid? find_laid(Laid l, string id) {
+export Laid<M>? find_laid<M>(Laid<M> l, string id) {
     if (id == "") { return none; }
     if (l.id == id) { return l; }
     for (int i = 0; i < l.kids.len(); i += 1) {
@@ -404,7 +431,7 @@ export Laid? find_laid(Laid l, string id) {
     return none;
 }
 
-bool hit_target(View v) {
+bool hit_target<M>(View<M> v) {
     if (v.focusable()) { return true; }
     if (!v.disabled) { return false; }
     int k = v.kind;
@@ -413,7 +440,7 @@ bool hit_target(View v) {
 
 // The innermost interactive view under (x, y), or "". Children of a scroll view
 // count only inside its visible frame; later siblings are on top of earlier ones.
-string hit_id(Laid l, Tainted int x, Tainted int y) {
+string hit_id<M>(Laid<M> l, Tainted int x, Tainted int y) {
     if (!l.frame.contains(x, y)) {
         if (l.v.kind == K_SCROLL || l.v.kind == K_TEXT_FIELD) { return ""; }
         // Children may still extend outside a container that is smaller than them.
@@ -426,7 +453,7 @@ string hit_id(Laid l, Tainted int x, Tainted int y) {
     return "";
 }
 
-Laid? scroll_target(Laid l, Tainted int x, Tainted int y) {
+Laid<M>? scroll_target<M>(Laid<M> l, Tainted int x, Tainted int y) {
     if (!l.frame.contains(x, y)) { return none; }
     for (int i = l.kids.len() - 1; i >= 0; i -= 1) {
         if (let s = scroll_target(l.kids[i], x, y)) { return s; }
@@ -436,8 +463,8 @@ Laid? scroll_target(Laid l, Tainted int x, Tainted int y) {
 }
 
 // The focusable view after (or before) `current` in reading order, wrapping around.
-string next_focus(Laid root, string current, Tainted bool backwards) {
-    List<Laid> all = new List<Laid>();
+string next_focus<M>(Laid<M> root, string current, Tainted bool backwards) {
+    List<Laid<M>> all = new List<Laid<M>>();
     collect(root, all);
     List<string> order = new List<string>();
     for (int i = 0; i < all.len(); i += 1) {
@@ -456,8 +483,8 @@ string next_focus(Laid root, string current, Tainted bool backwards) {
     return order[(at + 1) % order.len()];
 }
 
-void slide_to(Laid n, Tainted int x, Tainted int scale, List<Msg> out) {
-    View v = n.v;
+void slide_to<M>(Laid<M> n, Tainted int x, Tainted int scale, List<Msg<M>> out) {
+    View<M> v = n.v;
     if (v.disabled) { return; }
     Tainted int thumb = 20 * scale;
     Tainted int x0 = n.frame.x + v.pad.left * scale + thumb / 2;
@@ -466,12 +493,12 @@ void slide_to(Laid n, Tainted int x, Tainted int scale, List<Msg> out) {
     Tainted int raw = v.lo + mul_div(clamp_in(x, x0, x1) - x0, v.hi - v.lo, x1 - x0);
     Tainted int step = max_in(1, v.step);
     Tainted int snapped = clamp_in(v.lo + mul_div(raw - v.lo, 1, step) * step, v.lo, v.hi);
-    if (snapped != v.num) { out.push(msg(v.action, snapped)); }
+    if (snapped != v.num) { send_action(v, snapped, out); }
 }
 
 // ---- carets in untrusted UTF-8 -------------------------------------------------------------
 
-export Tainted int field_caret(Ui ui, string id, Tainted val) {
+export Tainted int field_caret<M>(Ui<M> ui, string id, Tainted val) {
     Tainted int c = val.len();
     if (let s = ui.caret.get(id)) { c = clamp_in(s, 0, val.len()); }
     // Never inside a character.
@@ -491,7 +518,7 @@ Tainted int prev_boundary(Tainted s, Tainted int at) {
     return max_in(i, 0);
 }
 
-List<Tainted int> codepoints_of_slice(View v, Tainted int bytes) {
+List<Tainted int> codepoints_of_slice<M>(View<M> v, Tainted int bytes) {
     List<Tainted int> cps = untrusted_codepoints(part_of(v.value, 0, bytes));
     if (v.secure) {
         for (int i = 0; i < cps.len(); i += 1) { cps[i] = 0x2022; }

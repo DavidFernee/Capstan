@@ -12,44 +12,78 @@ gaps.
 ## 1. The model
 
 An interface is a value, rebuilt from the application's state whenever that state changes, as in
-SwiftUI, Flutter and Elm. Views are made with functions and refined with chained modifiers:
+SwiftUI, Flutter and Elm. A program lists its own **actions**, everything a person can ask of it,
+and gives each a name:
 
 ```java
-View view_of(Model m) {
-    return column().spacing(12).padding(24)
-        .add(text("Create an account").font_size(24).bold())
-        .add(text_field("name", m.name, "Display name").label("Display name"))
-        .add(row().spacing(8)
-            .add(spacer())
-            .add(button("Delete account", "delete").danger())
-            .add(button("Create", "create").accent()));
-}
-```
+data enum Act { Name, Delete, Create }
 
-Widgets never call back into application code. An interaction produces a **message**: an action
-name, plus an int or untrusted text. The application's `update` decides what each message means:
-
-```java
-void update(Model m, Msg msg) {
-    if (msg.action == "name") { m.name = msg.text; }           // Tainted: what the user typed
-    if (msg.action == "create") {
-        if (let ok = validate_ident(m.name)) { ... }           // the only way to trust it
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Name { return "name"; }
+            case Delete { return "delete"; }
+            case Create { return "create"; }
+        }
     }
 }
 ```
+
+`Views<Act>` makes the program's views, which are refined with chained modifiers:
+
+```java
+View<Act> view_of(Model m) {
+    Views<Act> make = views<Act>();
+    return make.column().spacing(12).padding(24)
+        .add(make.text("Create an account").font_size(24).bold())
+        .add(make.text_field(Act.Name, m.name, "Display name").label("Display name"))
+        .add(make.row().spacing(8)
+            .add(make.spacer())
+            .add(make.button("Delete account", Act.Delete).danger())
+            .add(make.button("Create", Act.Create).accent()));
+}
+```
+
+Widgets never call back into application code. An interaction produces a **message**: one of the
+actions, plus an int or untrusted text. The application's `update` decides what each means:
+
+```java
+void update(Model m, Msg<Act> msg) {
+    match (msg.action) {
+        case Name { m.name = msg.text; }                       // Tainted: what the user typed
+        case Create {
+            if (let ok = validate_ident(m.name)) { ... }       // the only way to trust it
+        }
+        case Delete { ... }
+    }
+}
+```
+
+The compiler checks every action. A misspelled one, one of another program, or a text in its place
+is refused where the view is made, and an `update` or a `name` that leaves one out is refused too.
+An action may carry a number of the program's own, such as `Open(int row)`. Shroud compares names to
+notice that a guarded control now does something else (section 5), so two actions must not share a
+name, and an action's name should hold what it carries. A program with no controls uses
+`views<NoAction>()`.
+
+A list of thousands of rows is a `long_list`. It makes only the rows that show, and one on each
+side, so it costs what a screenful does. Every row has the same height:
+
+```java
+fn(int) -> View<Act> row = |int i| -> View<Act> { return make.button(names[i], Act.Open(i)).key(ids[i]); };
+form.add(make.long_list(names.len(), 36, row).key("people").grow(1));
+```
+
+A row that is scrolled out of view is forgotten, and the keyboard focus with it.
 
 The application owns the loop. Each turn it renders a view, hands the pixels to the platform, and
 feeds the platform's input events back:
 
 ```java
-Ui ui = new_ui(font, bold, light_theme(), 800, 600, 256);   // 256 = 100% scale
+Ui<Act> ui = new_ui<Act>(font, bold, light_theme(), 800, 600, 256);   // 256 = 100% scale
 ui.render(view_of(model), now_ms);
-List<Msg> msgs = ui.handle(event);
+List<Msg<Act>> msgs = ui.handle(event);
 ```
-
-Capstan has no generics until v0.5 and no closures until v0.5, so for now actions are strings.
-When generics arrive, `View<M>` will carry the application's own message enum, and the compiler
-will check every action (section 8, S5).
 
 ## 2. Why Shroud draws every pixel itself
 
@@ -105,11 +139,11 @@ do. Shroud takes the second approach, for three reasons:
 | `lib/shroud/geom.cap` | Fixed-point geometry: 1/256-pixel coordinates (`FX`), rectangles, insets, Flutter-style constraints, integer square root |
 | `lib/shroud/color.cap` | 32-bit ARGB colours, premultiplied compositing with exact integer rounding, WCAG 2.2 relative luminance and contrast ratios |
 | `lib/shroud/path.cap` | Vector paths (lines, quadratic and cubic Béziers), rounded rectangles, ellipses, rings, and flattening with a bounded number of segments |
-| `lib/shroud/raster.cap` | Bounded frame display-list recorder and software executor; immutable-by-contract rectangle, flattened-path, glyph-mask and blend commands with clip/opacity snapshots and command/geometry/mask budgets; anti-aliased scanline rasteriser (16 sub-scanlines, exact horizontal coverage), nonzero and even-odd rules, solid and linear-gradient paints, rectangular clip stack, fast exact axis-aligned rectangles, and pre-allocation pixmap bounds of 16,384 pixels per side and 16,777,216 pixels total |
+| `lib/shroud/raster.cap` | Bounded frame display-list recorder and software executor; immutable-by-contract rectangle, flattened-path, glyph-mask and blend commands with clip/opacity snapshots and command/geometry/mask budgets; anti-aliased scanline rasteriser (16 sub-scanlines, exact horizontal coverage), nonzero and even-odd rules, solid and linear-gradient paints, rectangular clip stack, fast exact axis-aligned rectangles, runs of pixels that are covered alike laid down at once, shapes outside the clip skipped, and pre-allocation pixmap bounds of 16,384 pixels per side and 16,777,216 pixels total |
 | `lib/shroud/png.cap` | PNG encoder (CRC-32, Adler-32, stored DEFLATE) for screenshots and golden tests; raw RGBA scanlines capped at 4 MiB, with output blocks streamed into the final PNG buffer |
 | `lib/shroud/ttf.cap` | TrueType parser: `cmap` formats 4 and 12, `hmtx`, simple and composite `glyf` outlines with transforms, and a glyph cache. Resource bounds include a 32 MiB font, 4,096 points per glyph, composite depth 8 / 64 parts, aggregate 16,384 points / 256 components per root glyph, 4,096 cached glyphs, 262,144 pixels per glyph mask and 1,048,576 cached alpha pixels per font. The SFNT directory, `cmap` subtables, `loca` entries and `hmtx` reads are constrained to validated table spans. Composite glyph component arguments, transforms and instructions are checked against each glyph's own `loca`-delimited span. |
 | `lib/shroud/text.cap` | Strict UTF-8 decoding (maximal-subpart replacement, as Unicode specifies), safe display of untrusted text, measuring, glyph drawing at quarter-pixel positions, and line wrapping |
-| `lib/shroud/view.cap` | Views and modifiers: text, user text, button (standard, accent, subtle, danger), row, column, stack, spacer, checkbox, radio, switch, text field, password field, slider, progress bar, divider, box, scroll view |
+| `lib/shroud/view.cap` | Views and modifiers: text, user text, button (standard, accent, subtle, danger), row, column, stack, spacer, checkbox, radio, switch, text field, password field, slider, progress bar, divider, box, scroll view, long list; made by `Views<M>` for a program whose actions are `M` |
 | `lib/shroud/theme.cap` | Light and dark themes in current desktop style, each checked against WCAG 2.2 contrast |
 | `lib/shroud/layout.cap` | One-pass constraint layout: flex rows and columns with grow factors, alignment, space-between, stacks, vertical scroll views, size limits, padding, high-DPI scaling, and pixel snapping |
 | `lib/shroud/paint.cap` | Draws every widget in every state (hover, pressed, focused, disabled, checked), focus rings after keyboard use, and scroll bars |
@@ -184,7 +218,7 @@ Flutter showed that this can be done well, and that it is easy to leave out. In 
 | Accessibility checks built in | Accessibility Insights (separate tool) | Xcode audits | No | Partial (guideline tests) | Yes, in the library and its tests |
 | GPU rendering | Yes | Yes | Yes | Yes | Not yet (S3) |
 | Complex scripts, bidi, shaping, IME | Yes | Yes | Yes | Yes | Not yet (S2); Latin text and UTF-8 today |
-| Widget breadth | Very wide | Wide | Very wide | Very wide | 16 widgets (S4 to widen) |
+| Widget breadth | Very wide | Wide | Very wide | Very wide | 17 widgets (S4 to widen) |
 | Animation | Yes | Yes | Yes | Yes | Not yet (S3) |
 | Visual designer, hot reload | Yes | Previews | Qt Design Studio | Hot reload | Not yet (S6) |
 
@@ -236,15 +270,15 @@ themes, headless driver, golden-frame tests.
 - Animation: implicit animations and springs, at 120 Hz, using integer time.
 
 ### S4: Widget breadth
-Virtualised lists and grids, data tables with sorting and editing, tree views, tabs, menus and
+Grids and lists with rows of different heights (`long_list` has rows of one height), data tables with sorting and editing, tree views, tabs, menus and
 menu bars, context menus, dialogs, popovers and tooltips, combo boxes, date and time pickers,
 navigation views, toolbars, split views, charts, and the platform-adaptive styles users expect
 on each operating system (Fluent on Windows, Apple's look on macOS).
 
-### S5: Typed messages and application structure (with v0.5 and v0.7)
-`View<M>` with the application's own message enum, checked exhaustively by `match`; closures for
-modifiers; async effects (network, files) as messages through tasks and channels (v0.7); state
-restoration; navigation and routing; undo and redo.
+### S5: Application structure
+Done: `View<M>` with the application's own actions, checked exhaustively by `match`. Next: async
+effects (network, files) as messages through tasks and channels; state restoration; navigation and
+routing; undo and redo.
 
 ### S6: Tooling (with IDE Phase B)
 Live preview in the Capstan IDE, a view inspector with the accessibility tree and contrast
@@ -282,6 +316,10 @@ and peak GC heap under normal and ASan+UBSan runs.
   (`tests/shroud/behaviour.cap`);
 - **rasteriser**: 200 random polygons compared pixel by pixel with their exact area coverage,
   computed independently by polygon clipping (worst error 8/255, mean 0.03/255);
+- **raster scenes**: 1,500 made-up scenes (solid and gradient fills, both fill rules, clips, opacity,
+  masks, shapes partly out of view) whose pixels must be those that the rasteriser gave when it
+  worked out each pixel by itself (`tests/shroud/raster_scenes.cap`);
+- **actions**: five mistakes in a program's actions, each of which the compiler must refuse;
 - **fonts**: glyph index, advance and outline bounds of every character in both fonts compared
   with fontTools (recorded in `tests/shroud/fonts.expected`, and recomputed when fontTools is
   installed);
