@@ -18,7 +18,7 @@ directives, so coverage is reported against the Capstan source lines themselves.
 Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 --check, fails if any file falls below its floor in tests/coverage_floors.txt.
 """
-import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
+import glob, importlib.util, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
@@ -348,6 +348,9 @@ def compiler(work, counts, branches=None):
                          + [p for a in args for p in (sorted(glob.glob(os.path.join(ROOT, a))) or [os.path.join(ROOT, a)])],
                          timeout=3000, cwd=ROOT)
     concurrency_queries(exe, work)
+    # Each rule for actors (A8 to A11): the programs it accepts, built by both backends, and those it refuses.
+    checked_workload("tests/actors/run.py (instrumented compiler)",
+                     [sys.executable, "-I", os.path.join(ROOT, "tests/actors/run.py"), exe], timeout=3000, cwd=ROOT)
     # The policy analysis's budgets, per assertion and for the whole compilation (tests/run.sh
     # gives the compiler 10 s a case; the instrumented one is slower, so 300 s here).
     r = checked_workload("tests/unit/policy_budget.py (instrumented compiler)",
@@ -441,6 +444,37 @@ def concurrency_queries(exe, work):
         got = (r.stdout + r.stderr).decode(errors="replace")
         if (text == "" and got) or text not in got:
             raise ValueError(f"concurrency query {args}: expected {text!r}, got {got[:1000]!r}")
+
+
+def actor_programs(d, capstanc, cc):
+    """The programs with actors that tests/actors/running.py and tests/net/actors.py run: each ends as
+    its own comments say, on one worker and on four."""
+    spec = importlib.util.spec_from_file_location("actor_running", os.path.join(ROOT, "tests/actors/running.py"))
+    running = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(running)
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/actors/run_*.cap"))):
+        label, name = os.path.relpath(f, ROOT), os.path.basename(f)[:-4]
+        c, exe = os.path.join(d, f"actor-{name}.c"), os.path.join(d, f"actor-{name}")
+        checked_workload(label + " Capstan build", [capstanc, "build", "--stdlib", STDLIB, "-o", c, f])
+        checked_workload(label + " host build", [GCC] + FLAGS + [c, "-o", exe], cwd=d)
+        want, words = running.expected(f)
+        given = running.standard_input(f)
+        ways = [{"CAPSTAN_WORKERS": "1", "CAPSTAN_SCHED_VERIFY": "1"}]
+        if given is not running.OPEN:     # a seeded run would wait for input that never comes
+            ways[0]["CAPSTAN_SCHED_SEED"] = "1"
+        if name not in running.ORDERED:
+            ways.append({"CAPSTAN_WORKERS": "4"})
+        for way in ways:
+            status, text, left = running.run_with([exe], way, given)
+            WORKLOADS.append({"label": f"{label} execution with {way}", "status": "passed", "exit_code": status})
+            if status != want or words not in text or left != running.leaves(f):
+                raise ValueError(f"{label} with {way}: status {status}, expected {want}, and leaves {left}: {text[-1000:]}")
+    if platform.system() == "Linux":
+        checked_workload("tests/net/actors.py --once (instrumenting C compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, "tests/net/actors.py"), "--once", capstanc, capstanc, cc] + FLAGS,
+                         timeout=3000, cwd=ROOT)
+    else:
+        WORKLOADS.append({"label": "tests/net/actors.py", "status": "excluded", "reason": "Linux only"})
 
 
 def production_compiler(work, counts, branches=None):
@@ -619,6 +653,7 @@ def runtime(work, counts, branches=None):
     for script in RUNTIME_CHECKERS:
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
                          timeout=3000, cwd=ROOT)
+    actor_programs(d, capstanc, cc)
     for script, options, markers in ROOT_CHECKERS:
         if platform.system() != "Linux":     # as tests/run.sh: host directories exist on Linux only
             WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})

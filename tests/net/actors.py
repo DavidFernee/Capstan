@@ -7,9 +7,10 @@ through the attacking relay of tests/net/sealed.py. Each runs on its own, and wi
 checks, a collection at every allocation, several scheduler seeds, and one and several workers. Then each of a few faults put
 into the runtime must be noticed (MUTANTS).
 
-With --native both are built without a C compiler, on the runtime in lib/native/rt.cap.
+With --native both are built without a C compiler, on the runtime in lib/native/rt.cap. With --once each
+scenario runs once, with one worker, and that is all: for tests/coverage.py, whose programs are slow.
 
-Usage: actors.py capstanc capstanc-test cc [cflags...]
+Usage: actors.py [--once] capstanc capstanc-test cc [cflags...]
        actors.py --native capstanc capstanc-test
 """
 import concurrent.futures, os, platform, socket, subprocess, sys, tempfile, time
@@ -72,8 +73,8 @@ class Peer(tcp_client.Peer):
 
 
 def main():
-    native = sys.argv[1:2] == ["--native"]
-    args = sys.argv[2:] + ["cc"] if native else sys.argv[1:]
+    native, once = sys.argv[1:2] == ["--native"], sys.argv[1:2] == ["--once"]
+    args = sys.argv[2:] + ["cc"] if native else sys.argv[1 + once:]
     if len(args) < 3:
         sys.exit(__doc__)
     capstanc, tester, cc, cflags = args[0], args[1], args[2], args[3:]
@@ -114,6 +115,8 @@ def main():
         runs = [(name, env) for name in SCENARIOS + ["sealed"] for env in [{}, {"CAPSTAN_WORKERS": "1"}, CHECKED, dict(CHECKED, CAPSTAN_WORKERS="8")] + [dict(CHECKED, CAPSTAN_SCHED_SEED=str(s)) for s in SEEDS]
                 # In a seeded run timers go by a clock of their own, which does not wait for the peer.
                 if not (name == "silent" and "CAPSTAN_SCHED_SEED" in env)] + [("busy", BUSY)] * 3
+        if once:
+            runs = [(name, {"CAPSTAN_WORKERS": "1", "CAPSTAN_SCHED_VERIFY": "1"}) for name in SCENARIOS + ["sealed"]]
 
         def go(name, env, exe=client):
             env = dict(os.environ, **env)
@@ -140,6 +143,9 @@ def main():
                     trace = go(name, dict(env, CAPSTAN_SCHED_TRACE="1"))
                     sys.exit(f"{name} {env}: exit {r.returncode}\n{r.stdout}{r.stderr}\n{trace.stderr[-3000:]}")
 
+        if once:
+            print(f"net actors: {len(runs)} scenarios, once each")
+            return
         mutants = NATIVE_MUTANTS if native else MUTANTS
         whole = ("lib", "native", "rt.cap") if native else ("runtime", "capstan_actors.h")
 
