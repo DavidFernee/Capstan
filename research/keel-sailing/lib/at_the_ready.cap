@@ -1,0 +1,12 @@
+// Keel sailing: getting a line ready and throwing it, one body through both jobs (lib/ready_line, lib/at_the_lead, lib/at_the_throw).
+//
+//   Berth p=at_ready(body,w,t);       in the frame of getting it ready
+//
+// Between the two they stand up with the line in both hands and step back from the rail: the left foot, which stays the foremost, after the right.
+export Berth at_ready(Physique b,Readied w,int t){int part=w.part_at(m_clamp(t,0,w.lasts));int since=t-w.starts(part);if(part==READY_LEADS){return other_hand(at_lead(b,w.lead,t));}if(part==READY_WAITS){return other_hand(at_lead(b,w.lead,w.lead.lasts));}if(part==READY_THROWS){return stands_at(throws(b,w.cast,since),0,-w.back,0);}
+    Berth a=other_hand(at_lead(b,w.lead,w.lead.lasts));Berth c=stands_at(throws(b,w.cast,0),0,-w.back,0);Readied_now h=w.at(t);int k=w.stepped(since);int tall=b.tall;Berth p=between_berths(a,c,k*1000/1024);p.thick=16;
+    // Down to the line by the rail, and up again as they go.
+    int bends=smooth_go_(since,70)*(1024-k)/1024;p.lean+=bends*24/1024;p.chest+=bends*30/1024;p.hips.z+=bends*tall*2/102400*PER_MM;
+    int l=smooth_go_(since-108,60);int r1=smooth_go_(since-62,54);int r2=smooth_go_(since-154,56);int r=(r1*48+r2*52)/100;int lifts=m_sin(r1*2)+m_sin(r2*2);for(int s=0;s<2;s+=1){int g=l;if(s==1){g=r;}P3 f=partly_to(a.feet[s],c.feet[s],g);int up=m_sin(l*2);if(s==1){up=lifts;}f.y+=up*55/16384*PER_MM;p.feet[s]=f;p.toes[s]=one_long(partly_to(a.toes[s],c.toes[s],g));p.knees[s]=one_long(partly_to(a.knees[s],c.knees[s],g));
+        P3 q=h.left;if(s==1){q=h.right;}p.hand(s,mm(q.x,q.y,q.z),partly_to(a.palms[s],c.palms[s],m_max(k,smooth_go_(since,70)/2)),partly_to(a.thumbs[s],c.thumbs[s],m_max(k,smooth_go_(since,70)/2)),partly_to(a.elbows[s],c.elbows[s],k));}
+    p.open_=0;if(h.left_on<512){p.opens(0);}if(h.right_on<512){p.opens(1);}return p;}

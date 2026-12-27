@@ -1,0 +1,75 @@
+// Keel sailing: boat. Any boat or ship that sails, moved by nothing but the forces of the wind and the water on her.
+//
+//   Boat b=dinghy();   b.wind_from(degrees(0),q_int(6));   b.heading=degrees(50);        lib/fleet has the boats
+//   b.rudder=degrees(-3);  b.sails[0].hi=degrees(12);  b.hands_out=qn(11,10);  b.step(100);       a hundredth of a second
+//   b.speed()  b.leeway()  b.heel  b.true_angle()  b.made_good()
+//
+// She goes ahead, sideways, turns and leans, all four at once and each through the others: a sail out to leeward turns her to windward, leaning makes that
+// worse, a turn drives water past the rudder, and a roll drives air past the sails. Nothing here knows what a tack is. She goes about if she carries way
+// enough to get through the wind, and lies in irons if she does not.
+//
+// SIDES. Heading and wind are clockwise from north. Starboard is above nought: a heel to starboard, a boom out to starboard, a weight to starboard, a turn to starboard.
+//
+// LEFT OUT: how waves toss her (only what they hold her back is here), pitching, the wind being less near the water, one sail blanketing another, and water carried along with the hull but for a share of her weight.
+// How a sail is held. A fore and aft sail lies where the wind puts it, between two limits: a sheet is one number for both sides, and a sail held aback has both limits on one side.
+// A yard points where its braces hold it. `turn` is where it lies now: the foot, from dead aft, to starboard above nought; for a yard, how far the starboard arm is braced aft.
+export struct Sail { string name;int cloth;int area;int along;int up;int foot;int spread;Figures f;int set;int lo;int hi;int turn;int swings;Push p;
+    bool yard(){return self.cloth==SQUARE;}
+    void sheet(int most){self.lo=-most;self.hi=most;}
+    void aback(int side,int by){if(side>0){self.lo=by;self.hi=by;}else{self.lo=-by;self.hi=-by;}}
+}
+// A fore and aft sail or a spinnaker. along: its middle, ahead of the boat's own middle, with the foot amidships; up: above the water.
+export Sail sail_of(string name,int c,int area,int along,int up,int foot,int tall){return new Sail{name:name,cloth:c,area:area,along:along,up:up,foot:foot,spread:q_mul(SEA_TURN/2,q_div(q_mul(tall,tall),area)),f:figures_of(c),set:Q_ONE,lo:-degrees(20),hi:degrees(20),turn:0,swings:0,p:still_()};}
+Push still_(){return new Push{x:0,y:0,angle:0,aback:false};}
+
+export struct Boat { string name;int kg;int length;int beam;int turns_like;int rolls_like;                         // kg; waterline, m; how far out her weight lies in a turn and in a roll, m
+    List<Sail> sails;List<Fin> fins;List<int> drags;List<int> rights;int side_air;int front_air;int air_up;               // fins[0] is the rudder. drag area, m2, for each tenth of Froude's number; righting arm, m, each 15 degrees; what the wind catches with no sail set, m2
+    int crew;int hands_out;int pulled;int tug_x;int tug_y;int tug_at;                                                                           // kg that can shift; how far to starboard it is, m; any other pull that leans her to starboard, N m; and a line made fast to her: its pull ahead and to starboard, N, and how far ahead of her middle it is, m
+    int wind;int blows;int seas;int rudder;                                                                                   // where from; m/s; how high the waves are, m; to starboard above nought: a rudder to starboard turns her to starboard
+    int east;int north;int heading;int u;int v;int turning;int heel;int rolling;int ax;int ay;
+    void wind_from(int from_,int speed){self.wind=from_;self.blows=speed;}
+    int speed(){return long_of(self.u,self.v);}
+    // The way she slides off to leeward, always above nought when it is to leeward.
+    int leeway(){int a=bearing_of(self.v,self.u);if(self.true_angle()>0){return -a;}return a;}
+    // How far off the bow the wind blows from: to starboard above nought.
+    int true_angle(){return turned_to(self.wind-self.heading);}
+    int apparent(){return bearing_of(-self.ay,-self.ax);}
+    bool on_her_side(){return q_abs(self.heel)>degrees(75);}
+    int masts_wet(){int n=0;for(int i=0;i<self.sails.len();i+=1){if(self.sails[i].set>0){n+=10;}}return q_max(n,1);}                          // tenths of a sail
+    int feels(){return long_of(self.ax,self.ay);}
+    int made_good(){return q_mul(self.u,q_cos(self.true_angle()))+q_mul(self.v,q_sin(self.true_angle()));}                 // towards the wind, m/s
+    int going(){return self.heading+bearing_of(self.v,self.u);}
+    // What rights her, N m, at a heel.
+    int stands(int a){a=turned_to(a);int k=read_whole_(self.rights,SEA_TURN/24,q_abs(a));if(a<0){k=-k;}return q_mul(q_mul(k,EARTHS_PULL),q_int(self.kg));}
+    int holds_back(int u){int n=q_div(q_abs(u),q_sqrt(q_mul(EARTHS_PULL,self.length)));int d=read_whole_(self.drags,Q_ONE/10,n);return WATER_HALF*q_mul(d,q_mul(u,q_abs(u)));}
+    void step(int hz){
+        int c=q_cos(self.heel);int s=q_sin(self.heel);int upright=q_max(c,0);int off=self.true_angle();int wx=-q_mul(self.blows,q_cos(off));int wy=-q_mul(self.blows,q_sin(off));self.ax=wx-self.u;self.ay=wy-self.v;
+        int fx=0;int fy=0;int turn=0;int lean=0;
+        for(int i=0;i<self.sails.len();i+=1){Sail e=self.sails[i];
+            int along=e.along;if(!e.yard()){along+=q_mul(e.foot/2,Q_ONE-q_cos(e.turn));}
+            int x=wx-self.u;int y=q_mul(wy-self.v-q_mul(self.turning,along)-q_mul(self.rolling,q_mul(e.up,c)),upright);boom_swings_(e,x,y,hz);if(e.set<=0){e.p=still_();continue;}
+            int tx=-q_cos(e.turn);int ty=q_sin(e.turn);if(e.yard()){tx=-q_sin(e.turn);ty=q_cos(e.turn);}
+            Push p=sail_push(e.f,q_mul(e.area,e.set),e.spread,x,y,tx,ty);if(self.on_her_side()){p.x=0;p.y=0;}e.p=p;int side=q_mul(p.y,upright);
+            int aside=q_mul(e.up,s);if(!e.yard()){aside+=q_mul(q_mul(e.foot/2,q_sin(e.turn)),upright);}
+            fx+=p.x;fy+=side;turn+=q_mul(along,side)-q_mul(aside,p.x);lean+=q_mul(q_mul(e.up,p.y),upright);}
+        int fast=long_of(self.ax,self.ay);int hx=q_mul(q_mul(q_mul(AIR_HALF,self.front_air),fast),self.ax);int hy=q_mul(q_mul(q_mul(AIR_HALF,self.side_air),fast),self.ay);fx+=hx;fy+=hy;lean+=q_mul(hy,self.air_up);
+        for(int i=0;i<self.fins.len();i+=1){Fin f=self.fins[i];int x=self.u;int y=self.v+q_mul(self.turning,f.along)-q_mul(self.rolling,f.down);int rc=Q_ONE;int rs=0;if(i==0){rc=q_cos(self.rudder);rs=-q_sin(self.rudder);}
+            Push p=fin_push(f,q_mul(x,rc)+q_mul(y,rs),q_mul(y,rc)-q_mul(x,rs));int px=q_mul(p.x,rc)-q_mul(p.y,rs);int py=q_mul(p.y,rc)+q_mul(p.x,rs);int side=q_mul(py,q_max(upright,Q_ONE/5));fx+=px;fy+=side;turn+=q_mul(f.along,side)-q_mul(q_mul(-f.down,s),px);lean-=q_mul(f.down,py);}
+        // Waves come with the wind. They throw a fifth of themselves back off her (ASSUMED), which drives her to leeward; and meeting her bow first, they push that away.
+        if(self.seas>0){int h=q_mul(q_mul(WATER_HALF*q_mul(EARTHS_PULL,self.beam),q_mul(self.seas,self.seas)/8),qn(2,10));int wavex=-q_mul(h,q_cos(off));int wavey=-q_mul(h,q_sin(off));fx+=wavex;fy+=wavey;turn+=q_mul(q_mul(self.length/5,q_cos(off)),wavey);}
+        fx+=self.tug_x;fy+=self.tug_y;turn+=q_mul(self.tug_at,self.tug_y);fx-=self.holds_back(self.u);
+        // Her crew, and her own shape. On her side with the masts in the water, she drags them through it.
+        int k=q_int(self.crew);lean+=q_mul(q_mul(q_mul(k,EARTHS_PULL),self.hands_out),c)+self.pulled-self.stands(self.heel);bool flat=self.on_her_side();
+        int m=q_int(self.kg+self.crew);int mx=m*105/100;int my=m*17/10;int about=q_mul(m*12/10,q_mul(self.turns_like,self.turns_like));int over=q_mul(m*12/10,q_mul(self.rolls_like,self.rolls_like));
+        // Rolling dies away by itself: a tenth of what would stop it dead, ASSUMED, and eight times that with her sails in the water. On her side she also drags all of them along.
+        int stiff=q_mul(q_mul(q_div(self.rights[1],SEA_TURN/24),EARTHS_PULL),q_int(self.kg));int dies=q_mul(qn(2,10),q_mul(q_sqrt(stiff),q_sqrt(over)));if(flat){dies=dies*8;int drags=WATER_HALF*q_mul(q_mul(self.length,qn(4,100)*self.masts_wet()/10),self.speed());fx-=q_mul(drags,self.u);fy-=q_mul(drags,self.v);}lean-=q_mul(dies,self.rolling);
+        int du=q_div(fx+q_mul(q_mul(my,self.v),self.turning),mx);int dv=q_div(fy-q_mul(q_mul(mx,self.u),self.turning),my);
+        self.u+=du/hz;self.v+=dv/hz;self.turning+=q_div(turn,about)/hz;self.rolling+=q_div(lean,over)/hz;
+        self.heading=turned_to(self.heading+self.turning/hz);self.heel=turned_to(self.heel+self.rolling/hz);int hs=q_sin(self.heading);int hc=q_cos(self.heading);self.east+=(q_mul(self.u,hs)+q_mul(self.v,hc))/hz;self.north+=(q_mul(self.u,hc)-q_mul(self.v,hs))/hz;}
+}
+// How high the waves are at sea once the wind has blown long enough, m (Pierson and Moskowitz: 0.21 of its speed squared over gravity).
+export int waves_of(int blows){return q_div(q_mul(q_mul(blows,blows),qn(21,100)),EARTHS_PULL);}
+int read_whole_(List<int> l,int each,int a){int n=l.len()-1;int k=q_div(q_max(a,0),each);int i=k/Q_ONE;if(i>=n){return l[n];}return l[i]+q_mul(l[i+1]-l[i],k-i*Q_ONE);}
+// The wind blows a sail out to leeward until its sheet stops it, its middle no faster than the wind itself goes. Yards are moved by hands: lib/yards.
+void boom_swings_(Sail e,int x,int y,int hz){if(e.yard()){return;}int to=q_clamp(turned_to(bearing_of(y,-x)),e.lo,e.hi);int most=q_div(long_of(x,y)*16/10,e.foot)/hz;int was=e.turn;e.turn=nearer_to(was,to,most);e.swings=(e.turn-was)*hz;}
+export List<int> thousandths(string s,int of_){List<int> l=whole_row(s);List<int> r=new List<int>();for(int i=0;i<l.len();i+=1){r.push(qn(l[i],1000)*of_/1000);}return r;}

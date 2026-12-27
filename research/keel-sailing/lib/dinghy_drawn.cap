@@ -1,0 +1,35 @@
+// Keel sailing: the dinghy, drawn as her forces have her. A plain dinghy of nobody's make: no class, no marks.
+//
+//   List<Carved> l=dinghy_drawn(d,tiller hand,sheet hand);       d: a Boat from lib/fleet. In the boat's own frame, as lib/in_the_dinghy has it
+//   At_ f=floats(d);   carried_to(l[i],f)                          leaning as she leans
+//   sinks(body,rig)                                                how far somebody goes into her, mm
+// Leaning to starboard above nought, about her middle at the waterline.
+export At_ floats(Boat d){int s=q_sin(d.heel)>>8;int c=q_cos(d.heel)>>8;return new At_{o:p3(0,0,0),x:p3(c,s,0),y:p3(-s,c,0),z:p3(0,0,WHOLE)};}
+const int STERN=-2115;const int HULL_LONG=4230;const int WELL_AFT=-1500;const int WELL_FORE=260;const int WELL_HALF=420;
+int half_beam_(int z){int t=(z-STERN)*1000/HULL_LONG;if(t<420){return GUNWALE_OUT-(420-t)*170/420;}int u=(t-420)*1000/580;return GUNWALE_OUT*(1000-u*u/1000*u/1000)/1000;}
+int keel_down_(int z){int t=(z-STERN)*1000/HULL_LONG;if(t<550){return -100-(t*40/550);}int u=(t-550)*1000/450;return -140+u*u/1000*330/1000;}
+Carved hull_(){Carved f=carved();int white=see_(f,0xE9E7DF,260);int deck=see_(f,0xDAD7CC,420);List<P3> l=new List<P3>();int n=17;
+    for(int i=0;i<=40;i+=1){int z=STERN+HULL_LONG*i/40;int w=m_max(half_beam_(z),6);int d=keel_down_(z);for(int j=0;j<n;j+=1){int a=(j-8)*WHOLE_TURN/4/8;int s=turn_sine_(a);int c=turn_cosine_(a);int x=(s*w)>>20;int round_=whole_root_(m_max((c>>10)*1024,0));l.push(mm(x,GUNWALE_UP-(((GUNWALE_UP-d)*round_)>>10),z));}}sheet_of(f,white,l,n,false);
+    // the transom
+    l=new List<P3>();for(int j=0;j<n;j+=1){int a=(j-8)*WHOLE_TURN/4/8;int w=half_beam_(STERN);int round_=whole_root_(m_max((turn_cosine_(a)>>10)*1024,0));l.push(mm((turn_sine_(a)*w)>>20,GUNWALE_UP-(((GUNWALE_UP-keel_down_(STERN))*round_)>>10),STERN));}for(int j=0;j<n;j+=1){l.push(mm((turn_sine_((j-8)*WHOLE_TURN/4/8)*half_beam_(STERN))>>20,GUNWALE_UP,STERN));}sheet_of(f,white,l,n,false);
+    // the deck, round the well a sailor's feet are in; its sides; its floor
+    for(int s=-1;s<=1;s+=2){l=new List<P3>();for(int i=0;i<=40;i+=1){int z=STERN+HULL_LONG*i/40;int w=half_beam_(z);int in_=0;if(z>WELL_AFT&&z<WELL_FORE){in_=m_min(WELL_HALF,w-60);}for(int j=0;j<5;j+=1){l.push(mm(s*(in_+(w-in_)*j/4),GUNWALE_UP+(4-j)*5,z));}}sheet_of(f,deck,l,5,false);
+        l=new List<P3>();for(int i=0;i<=16;i+=1){int z=WELL_AFT+(WELL_FORE-WELL_AFT)*i/16;l.push(mm(s*WELL_HALF,GUNWALE_UP+20,z));l.push(mm(s*(WELL_HALF-60),FLOOR_UP,z));}sheet_of(f,deck,l,2,false);}
+    l=new List<P3>();for(int i=0;i<=1;i+=1){for(int j=0;j<2;j+=1){l.push(mm((2*j-1)*WELL_HALF,FLOOR_UP,WELL_AFT+(WELL_FORE-WELL_AFT)*i));}}sheet_of(f,deck,l,2,false);
+    for(int i=0;i<2;i+=1){l=new List<P3>();int z=WELL_AFT;if(i==1){z=WELL_FORE;}for(int j=0;j<2;j+=1){l.push(mm((2*j-1)*WELL_HALF,FLOOR_UP,z));}for(int j=0;j<2;j+=1){l.push(mm((2*j-1)*WELL_HALF,GUNWALE_UP+20,z));}sheet_of(f,deck,l,2,false);}
+    int strap=see_(f,0x23262C,800);l=new List<P3>();for(int i=0;i<=12;i+=1){int z=WELL_AFT+120+i*110;int up=STRAP_UP+45-m_abs(i-7)*7;l.push(mm(-26,up,z));l.push(mm(26,up,z));}sheet_of(f,strap,l,2,false);size_up(f);return f;}
+// A thin blade through the water: the board or the rudder.
+void blade_(Carved f,int part,P3 top,P3 down,P3 fore,int long_,int wide){List<P3> l=new List<P3>();P3 side=across_both(down,fore);for(int i=0;i<=1;i+=1){for(int j=0;j<12;j+=1){int a=j*WHOLE_TURN/12;P3 q=along_by(top,down,long_*i*PER_MM);q=along_by(q,fore,((turn_cosine_(a)*wide/2)>>20)*PER_MM);l.push(along_by(q,side,((turn_sine_(a)*12)>>20)*PER_MM));}}sheet_of(f,part,l,12,true);}
+// Her sail: the foot at the boom, twisting off to leeward as it goes up, and bellied by the wind.
+Carved cloth_(Boat d){Carved f=carved();int cream=see_(f,0xF2EFE6,700);int turn=d.sails[0].turn;Push p=d.sails[0].p;int lee=1;if(p.y>0){lee=-1;}int full=m_min(q_to(q_abs(p.y),1)+q_to(q_abs(p.x),1),260);List<P3> l=new List<P3>();
+    for(int i=0;i<=26;i+=1){int t=i*1000/26;int chord=2620*(1000-t*(700+t*3/10)/1000)/1000;int twist=turn;if(full>20){if(lee>0){twist-=degrees(14)*t/1000;}else{twist+=degrees(14)*t/1000;}}int sx=-q_to(q_sin(twist),1000);int cz=-q_to(q_cos(twist),1000);
+        for(int j=0;j<=14;j+=1){int s=j*1000/14;int belly=lee*full*4*s/1000*(1000-s)/1000*chord/2620*m_min(300+t*3,1000)/1000;l.push(mm(sx*chord/1000*s/1000+belly*-cz/1000,BOOM_UP+60+5000*t/1000,MAST_AT-t*150/1000+cz*chord/1000*s/1000+belly*sx/1000));}}sheet_of(f,cream,l,15,false);size_up(f);return f;}
+export List<Carved> dinghy_drawn(Boat d,P3 helm_hand,P3 sheet_hand){List<Carved> l=new List<Carved>();l.push(hull_());l.push(cloth_(d));Carved f=carved();int alloy=see_(f,0xA9ADB2,300);int black=see_(f,0x23262C,500);int line=see_(f,0xD8D2C2,850);int blade=see_(f,0xE4E1D6,300);
+    spar(f,alloy,mm(0,GUNWALE_UP-100,MAST_AT),mm(0,BOOM_UP+5100,MAST_AT-160),30);P3 end=boom_end(d.sails[0].turn);spar(f,alloy,mm(0,BOOM_UP,MAST_AT),end,28);P3 t=tiller_end(d.rudder);P3 head=mm(0,GUNWALE_UP+90,HELM_AT-60);spar(f,black,head,t,17);
+    spar(f,black,t,along_by(helm_hand,one_long(less(helm_hand,t)),60*PER_MM),11);P3 mid=way_between(mm(0,BOOM_UP,MAST_AT),end,6,10);laid_line(f,line,mid,sheet_block(),5,0);laid_line(f,line,sheet_block(),sheet_hand,5,0);P3 tail=along_by(sheet_hand,one_long(less(sheet_hand,sheet_block())),70*PER_MM);laid_line(f,line,sheet_hand,tail,5,0);laid_line(f,line,end,mm(0,GUNWALE_UP+40,STERN+60),5,0);
+    int s=q_sin(d.rudder)>>8;int c=q_cos(d.rudder)>>8;blade_(f,blade,mm(0,GUNWALE_UP+60,STERN-70),p3(0,-WHOLE,0),p3(s,0,c),900,230);blade_(f,blade,mm(0,GUNWALE_UP+40,BOARD_AT),p3(0,-WHOLE,0),p3(0,0,WHOLE),1080,330);size_up(f);l.push(f);return l;}
+// Water: short waves, higher in more wind.
+export Carved water(int blows,int seed){Carved f=carved();int blue=see_(f,0x1C4650,90);List<P3> l=new List<P3>();int n=241;int high=m_min(q_to(blows,10)*3/2,170);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){int x=(j-120)*130;int z=(i-120)*130;if(m_abs(j-120)>100){x=x*20;}if(m_abs(i-120)>100){z=z*20;}int y=(soft(x+seed*977+4000000,z+4000000,1900)-512)*high/512+(soft(x+5000000,z+seed*577+5000000,520)-512)*high/1500;l.push(mm(x,y-20,z));}}sheet_of(f,blue,l,n,false);size_up(f);return f;}
+// How far a body, without clothes, goes into the dinghy it is in, mm. Flesh gives by 20 or so where it is sat on.
+export int sinks(Physique b,Rig g){Clay q=body_clay(b,g);P3 o=g.waist.o;int out=46000;Carved f=q.mould(200,0,p3(o.x-out,o.y-out,o.z-out),p3(o.x+out,o.y+out,o.z+out)).f;int deep=0;for(int k=0;k<f.pos.len();k+=3){int s=m_abs(f.pos[k]/PER_MM);int y=f.pos[k+1]/PER_MM;int z=f.pos[k+2]/PER_MM;if(z<=WELL_AFT||z>=WELL_FORE){continue;}
+        if(s>WELL_HALF&&s<GUNWALE_OUT){deep=m_max(deep,m_min(GUNWALE_UP+(GUNWALE_OUT-s)*20/(GUNWALE_OUT-WELL_HALF)-y,m_min(GUNWALE_OUT-s,s-WELL_HALF+40)));}if(s<=WELL_HALF-60){deep=m_max(deep,FLOOR_UP-y);}}return deep;}

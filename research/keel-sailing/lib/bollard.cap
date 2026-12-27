@@ -1,0 +1,69 @@
+// Keel sailing: the eye of a mooring line put over a bollard, the strain taken, and the eye lifted off again.
+//
+//   Bollard_place o=a_bollard(1750,p3(500,900,7500));     how tall whoever does it is, and where the line leaves the ship; then set what differs: o.foot, o.stem, o.horn, o.high, o.edge, o.waits
+//   Bollard_work w=bollard_work(o);                       all of it worked out, once
+//   Bollard_now h=w.at(t);                                any moment from 0 to w.lasts: the eye, the line, and both hands
+//   w.starts(EYE_HOLDS)                                   when each part of it begins. A ship that lies there for days stays at that moment
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and physics/bight and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is that of whoever does it: the quay between their feet, y up, z ahead, towards the ship, x to their left. They stand behind the bollard, where the line would go if it ran on.
+//
+// WHAT IS MOVED AND WHAT MOVES. The two hands are moved, and the ship takes the line in and pays it out. The rope does the rest: the end of the eye that is nearest them is drawn straight between the hands, lifted over
+// the horn towards them and let go. It falls round the stem, and is drawn tight about it when the line comes taut (keel-k7 physics/bight).
+//
+// The throat of the eye, where the line joins it, never goes over the horn: it is on the ship's side from the first. After Enterprize's hands ashore (keel-k7, capstan/throwing). The sizes and the times are guesses.
+export const int EYE_OPENS=0;export const int EYE_OVER=1;export const int EYE_DOWN=2;export const int EYE_STRAINS=3;export const int EYE_HOLDS=4;export const int EYE_EASES=5;export const int EYE_TAKEN=6;export const int EYE_LIFTS=7;export const int EYE_CLEAR=8;export const int EYE_GOES=9;
+const List<int> EYE_TAKES=eye_takes_();
+List<int> eye_takes_(){List<int> l=new List<int>();l.push(80);l.push(80);l.push(45);l.push(420);l.push(100);l.push(260);l.push(110);l.push(100);l.push(80);l.push(260);return l;}
+const List<string> EYE_SAYS=eye_says_();
+List<string> eye_says_(){List<string> l=new List<string>();l.push("opens the eye");l.push("lifts it over the horn");l.push("lets it down round the stem");l.push("the strain comes on");l.push("fast");l.push("the line is eased");l.push("takes hold of the eye");l.push("lifts it off");l.push("throws it clear");l.push("the line goes home");return l;}
+const int EYE_LINKS=12;const int EYE_LINK_LONG=190;const int LINE_LINKS=48;const int EYE_ROPE=16;   // lengths round an eye and how long each is; lengths in the line; half as thick as the rope, mm
+const int STANDS_OFF=30;                                 // its corners are kept this much further off the iron, so that the curve through them does not go into it
+const int EYE_ONE=4;const int EYE_TWO=8;                 // which parts of it the hands have as it goes on: the crown, 6, is between them
+const int OFF_ONE=5;const int OFF_TWO=7;                 // and as it comes off: they take it where it is nearest, by the crown
+export struct Bollard_place { int tall;P3 foot;int stem;int horn;int high;P3 chock;int edge;int water;int waits; }   // foot: the middle of its foot; stem, horn: how far they reach from that; edge: how far ahead the quay ends; waits: how long it lies fast, for a film of it
+export Bollard_place a_bollard(int tall,P3 chock){return new Bollard_place{tall:tall,foot:p3(0,0,tall*380/1000),stem:110,horn:155,high:480,chock:chock,edge:tall*380/1000+480,water:-1500,waits:100};}
+export struct Bollard_now { List<P3> eye;List<P3> line;P3 left;P3 right;bool holds;int part;int done;string does; }   // line: from the eye to the ship; done: how far through this part, of 1024
+export struct Bollard_work { Bollard_place o;int lasts;List<P3> eyes;List<P3> lines;List<P3> took;
+    int long_of(int part){if(part==EYE_HOLDS){return self.o.waits;}return EYE_TAKES[part];}
+    int starts(int part){int t=0;for(int i=0;i<part;i+=1){t+=self.long_of(i);}return t;}
+    int part_at(int t){int p=0;while(p<EYE_GOES&&t>=self.starts(p+1)){p+=1;}return p;}
+    // Where the middle between the hands is, and half of how far they are apart.
+    P3 mid_(int part,int k){Bollard_place o=self.o;int up=o.foot.y+o.high;int back=o.foot.z-o.horn-32;P3 chest=p3(0,o.tall*62/100,o.tall*25/100);P3 beyond=p3(0,up+190,o.foot.z+60);P3 over=p3(0,up+170,back);P3 low=p3(0,up-60,back);
+        if(part==EYE_OPENS){return p_mix(p3(0,o.tall*58/100,o.foot.z-60),beyond,k,1024);}if(part==EYE_OVER){P3 p=p_mix(beyond,over,k,1024);p.y+=m_sin(k*2)*60/16384;return p;}if(part==EYE_DOWN){return p_mix(over,low,k,1024);}
+        if(part==EYE_LIFTS){P3 p=p_mix(self.took_(),over,k,1024);p.z+=(over.z-p.z)*smooth_go_(k,600)/1024;return p;}if(part==EYE_CLEAR){P3 p=p_mix(over,p3(0,up+60,o.foot.z+50),k,1024);p.y+=m_sin(k*2)*110/16384;return p;}return chest;}
+    int half_(int part,int k){int wide=self.wide_();if(part==EYE_OPENS){return 90+(wide-90)*k/1024;}if(part==EYE_LIFTS){int was=m_len(p_sub(self.took[0],self.took[1]))/2;return was+(EYE_LINK_LONG-was)*smooth_go_(k,500)/1024;}if(part==EYE_CLEAR){return EYE_LINK_LONG-60*smooth_go_(k-400,624)/1024;}return wide;}
+    int wide_(){return m_min(self.o.horn+205,EYE_LINK_LONG*15/8);}
+    P3 took_(){return p_mix(self.took[0],self.took[1],1,2);}
+    bool holds_(int part){return part<=EYE_DOWN||part==EYE_LIFTS||part==EYE_CLEAR;}
+    P3 hand_at(int s,int t){int part=self.part_at(t);int all_=self.long_of(part);int since=t-self.starts(part);int k=smooth_go_(since,all_);int side=1-2*s;P3 rest=p3(side*self.o.tall*130/1000,self.o.tall*52/100,self.o.tall*140/1000);
+        if(self.holds_(part)){P3 m=self.mid_(part,k);return p3(m.x+side*self.half_(part,k),m.y,m.z);}
+        P3 left_=p3(0,0,0);if(part==EYE_TAKEN){return p_mix(rest,self.took[s],k,1024);}
+        int from_=EYE_DOWN;if(part==EYE_GOES){from_=EYE_CLEAR;}left_=self.mid_(from_,1024);left_.x+=side*self.half_(from_,1024);int go=t-self.starts(from_+1);P3 p=p_mix(left_,rest,smooth_go_(go,90),1024);p.x+=side*m_sin(smooth_go_(go,90)*2)*30/16384;p.y+=m_sin(smooth_go_(go,90)*2)*60/16384;return p;}
+    int ground_(P3 p){if(p.z<self.o.edge&&p.y>-200){return EYE_ROPE;}return self.o.water;}
+    // What has gone over the edge hangs down the face of the quay, and does not go in under.
+    void off_the_face_(Bight b){for(int i=0;i<b.n;i+=1){int o=i*3;if(b.held[i]==0&&b.now[o+1]<=-200*GRAIN&&b.now[o+2]<(self.o.edge+EYE_ROPE)*GRAIN){b.now[o+2]=(self.o.edge+EYE_ROPE)*GRAIN;}}}
+    // How much line there is between the eye and the ship.
+    int out_(int part,int k){Bollard_place o=self.o;P3 on=p3(o.foot.x,o.foot.y+o.high/2,o.foot.z);int straight=m_len(p_sub(o.chock,on));int tight=straight-(EYE_LINKS*EYE_LINK_LONG-(o.stem+EYE_ROPE)*355/113)/2;int slack=straight*112/100+300;if(part<EYE_STRAINS){return slack;}if(part==EYE_STRAINS){return slack+(tight-slack)*k/1024;}if(part==EYE_HOLDS){return tight;}if(part==EYE_EASES){return tight+(slack-tight)*k/1024;}if(part==EYE_GOES){return slack-(slack*45/100)*k/1024;}return slack;}
+    // Out of the stem, and out from under the horn: nothing on it goes up past that but what is lifted.
+    void off_it_(Bight b){Bollard_place o=self.o;int under=o.foot.y+o.high-110;for(int i=0;i<b.n;i+=1){P3 p=b.at_(i);if(b.held[i]>0||p.y>=o.foot.y+o.high+EYE_ROPE){continue;}int x=p.x-o.foot.x;int z=p.z-o.foot.z;int far=m_isqrt(x*x+z*z);
+            if(p.y>under&&far<o.horn+EYE_ROPE&&b.start[i*3+1]/GRAIN<=under){b.now[i*3+1]=under*GRAIN;p.y=under;}int r=o.stem;if(p.y>under){r=o.horn;}b.clear_of(i,new Post{foot:o.foot,around:r+EYE_ROPE+STANDS_OFF,high:o.high+EYE_ROPE});}}
+    void works_(){Bollard_place o=self.o;Bight e=bight(EYE_LINKS,EYE_LINK_LONG,true);Bight b=bight(LINE_LINKS+1,self.out_(0,0)/LINE_LINKS,false);e.slides=990;b.slides=990;
+        // It lies at first as it was carried there: the crown in the hands, the throat hanging beyond them, the line over the edge.
+        P3 one=self.hand_at(0,0);P3 two=self.hand_at(1,0);P3 throat=p3(o.foot.x,one.y-330,o.foot.z+330);for(int j=0;j<EYE_LINKS;j+=1){P3 p=throat;if(j<=EYE_ONE){p=p_mix(throat,one,j,EYE_ONE);p.x+=j*(EYE_ONE-j)*30;}else if(j<EYE_TWO){p=p_mix(one,two,j-EYE_ONE,EYE_TWO-EYE_ONE);p.y-=(j-EYE_ONE)*(EYE_TWO-j)*80;}else{p=p_mix(two,throat,j-EYE_TWO,EYE_LINKS-EYE_TWO);p.x-=(j-EYE_TWO)*(EYE_LINKS-j)*30;}e.put(j,p);}
+        for(int j=0;j<=LINE_LINKS;j+=1){P3 p=hangs_between_(throat,o.chock,self.out_(0,0)*j/LINE_LINKS,self.out_(0,0));p.y=m_max(p.y,self.ground_(p));b.put(j,p);}
+        for(int t=-150;t<=self.lasts;t+=1){int at_=m_max(t,0);int part=self.part_at(at_);int k=smooth_go_(at_-self.starts(part),self.long_of(part));e.begin();b.begin();e.let_go();b.let_go();b.piece=self.out_(part,k)/LINE_LINKS;b.hold(LINE_LINKS,o.chock);
+            // Whatever part of it lies there is what they take hold of.
+            if(part==EYE_TAKEN&&at_==self.starts(EYE_TAKEN)){self.took[0]=e.at_(OFF_ONE);self.took[1]=e.at_(OFF_TWO);}
+            int a=EYE_ONE;int d=EYE_TWO;if(part>=EYE_TAKEN){a=OFF_ONE;d=OFF_TWO;}if(self.holds_(part)){e.hold(a,self.hand_at(0,at_));e.hold(d,self.hand_at(1,at_));}e.fall(985);b.fall(990);if(part==EYE_TAKEN){e.hold(a,self.took[0]);e.hold(d,self.took[1]);}
+            for(int pass=0;pass<6;pass+=1){List<int> g=new List<int>();for(int j=0;j<=LINE_LINKS;j+=1){g.push(self.ground_(b.at_(j)));}b.settle(4,no_post(),g);List<int> h=new List<int>();for(int j=0;j<EYE_LINKS;j+=1){h.push(self.ground_(e.at_(j)));}e.settle(4,no_post(),h);self.off_it_(e);self.off_it_(b);self.off_the_face_(e);self.off_the_face_(b);for(int c=0;c<3;c+=1){int m=(b.now[c]+e.now[c])/2;b.now[c]=m;e.now[c]=m;}}
+            if(t<0){continue;}for(int j=0;j<EYE_LINKS;j+=1){self.eyes.push(e.at_(j));}for(int j=0;j<=LINE_LINKS;j+=1){self.lines.push(b.at_(j));}}}
+    Bollard_now at(int asked){int t=m_clamp(asked,0,self.lasts);int part=self.part_at(t);return new Bollard_now{eye:rounded_off_(self.eyes,t*EYE_LINKS,EYE_LINKS,true),line:rounded_off_(self.lines,t*(LINE_LINKS+1),LINE_LINKS+1,false),left:self.hand_at(0,t),right:self.hand_at(1,t),holds:self.holds_(part),part:part,done:(t-self.starts(part))*1024/m_max(self.long_of(part),1),does:EYE_SAYS[part]};}
+    // Whether the eye goes round the stem: how far round it goes, of 4096 to once, whichever way.
+    int round_it(int t){int turned=0;Bollard_place o=self.o;for(int j=0;j<EYE_LINKS;j+=1){P3 a=self.eyes[t*EYE_LINKS+j];P3 b=self.eyes[t*EYE_LINKS+(j+1)%EYE_LINKS];int ax=a.x-o.foot.x;int az=a.z-o.foot.z;int bx=b.x-o.foot.x;int bz=b.z-o.foot.z;
+            // A quarter at a time: which side of it each corner is on.
+            int q=quarter_(bx,bz)-quarter_(ax,az);if(q==3){q=-1;}if(q==-3){q=1;}if(q==2||q==-2){q=2;if(ax*bz-az*bx<0){q=-2;}}turned+=q;}return m_abs(turned)*1024;}
+}
+int quarter_(int x,int z){if(x>=0){if(z>=0){return 0;}return 3;}if(z>=0){return 1;}return 2;}
+export Bollard_work bollard_work(Bollard_place o){Bollard_work w=new Bollard_work{o:o,lasts:0,eyes:new List<P3>(),lines:new List<P3>(),took:new List<P3>()};w.took.push(p3(200,o.high/2,o.foot.z-150));w.took.push(p3(-200,o.high/2,o.foot.z-150));w.lasts=w.starts(EYE_GOES)+EYE_TAKES[EYE_GOES];w.works_();return w;}

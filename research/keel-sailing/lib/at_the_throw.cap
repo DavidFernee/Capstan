@@ -1,0 +1,17 @@
+// Keel sailing: at the throw. Two bodies, one coiling a line and throwing it, one catching it (lib/throwing).
+//
+//   Berth p=throws(body,w,t);        in the thrower's frame, on the deck they stand on
+//   Berth q=catches(body,w,t);       in the catcher's own frame: they face the thrower, their chest over nought. caught_from(w) says where that is in the thrower's
+//
+// The left foot is ahead for a throw with the right hand. The trunk turns away as the arm goes back and comes round with it as it swings through.
+export Berth throws(Physique b,Line_throw w,int t){Berth p=berth_("throws");Thrown h=w.at(t);int tall=b.tall;int since=t-w.leaves;int back=smooth_go_(since+w.swings+60,50);int through=smooth_go_(since+w.swings/2,w.swings);int on=smooth_go_(since-40,60);int turn=back-through;p.thick=16;
+    int gone=through*(1024-on)/1024;p.yaw=-18*turn/1024+8*gone/1024;p.lean=4+6*turn/1024+6*gone/1024;p.chest=6+8*turn/1024+8*gone/1024;p.looks=0;p.nods=8;if(since< -w.swings-60){p.nods=22;}
+    p.hips=mm(0,tall*495/1000,-40-40*turn/1024+60*gone/1024);p.foot(0,mm(110,tall*46/1000,190),p3(10,0,100),p3(10,10,100));p.foot(1,mm(-120,tall*46/1000,-210),p3(-35,0,100),p3(-20,10,100));
+    p.hand(0,mm(h.left.x,h.left.y,h.left.z),p3(-100,10,0),p3(0,20,100),p3(70,-90,-40));
+    // Whatever hangs from the right hand hangs across its palm: ahead when the arm is down, and square to the arm as that swings.
+    P3 thumb=p3(20,60,80);if(since>-w.swings-80){P3 d=w.hangs_(t);thumb=p3(0,d.z,-d.y);}p.hand(1,mm(h.right.x,h.right.y,h.right.z),p3(100,10,0),thumb,p3(-60,-60,-90));if(since>0){p.opens(1);}if(since>120){p.opens(0);}return p;}
+export Berth catches(Physique b,Line_throw w,int t){Berth p=berth_("catches");Thrown h=w.at(t);P3 a=over_there_(w,h.one);P3 z=over_there_(w,h.two);int tall=b.tall;int mid=(a.z+z.z)/2;int high=(a.y+z.y)/2;p.thick=16;int low=m_clamp(tall*60/100-high,0,500);p.lean=4+low*30/500;p.chest=8+low*34/500+m_clamp((mid-380)/12,0,20);p.nods=6+low/30;p.looks=(a.x+z.x)/30;
+    p.hips=mm(0,tall*488/1000-low/5,-60-low/5);p.foot(0,mm(130,tall*46/1000,130),p3(12,0,100),p3(12,10,100));p.foot(1,mm(-130,tall*46/1000,-190),p3(-35,0,100),p3(-20,10,100));
+    for(int s=0;s<2;s+=1){int k=1-2*s;P3 g=a;if(s==1){g=z;}p.hand(s,mm(g.x,g.y,g.z),p3(-k*60,20,60),p3(-k*20,100,20),p3(k*70,-90,-30));if(!h.caught){p.opens(s);}}return p;}
+P3 over_there_(Line_throw w,P3 a){return p3(w.o.to.x-a.x,a.y-w.o.quay,w.o.to.z-a.z);}
+export At_ caught_from(Line_throw w){return new At_{o:mm(w.o.to.x,w.o.quay,w.o.to.z),x:p3(-WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,-WHOLE)};}

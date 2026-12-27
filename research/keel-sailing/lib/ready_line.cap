@@ -1,0 +1,40 @@
+// Keel sailing: a mooring line got ready and then thrown, one line all the way: out through the bulwark, round the outside, in over the rail and coiled down; then taken up off that coil into the hand and thrown to somebody.
+//
+//   Readied w=readied(1750,p3(0,1100,6000));              how tall whoever does it is, and where the catcher's chest is, in the frame of a_throw: from where they stand to throw
+//   Readied_now h=w.at(t);                                any moment from 0 to w.lasts: the line, its eye, what lies coiled, and both hands
+//   w.waits                                               how long it lies ready before it is taken up, hundredths of a second. For a ship on her way in that is minutes: stay at w.starts(READY_WAITS)
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and physics/bight, throwing.cap and leading.cap and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is that of getting it ready: the bulwark ahead, x to the left. The hole is to their LEFT here and the coil to their right, the other way about from lib/leading, because a line is brought in to the left hand from the right.
+// To throw they stand a step further back, w.back mm, so that the arm swings clear of the rail.
+//
+// Just as much is hauled in as the throw takes. The eye went down first and lies at the bottom of the coil, so the line comes up off the top of it from the ship's end, and the eye comes to the hand last.
+export const int READY_LEADS=0;export const int READY_WAITS=1;export const int READY_TAKES=2;export const int READY_THROWS=3;
+const int TAKES_UP=210;                                  // to take hold of the line by the rail and step back with it
+export struct Readied_now { List<P3> eye;List<P3> line;List<P3> outside;List<P3> laid;List<P3> left_;P3 left;P3 right;int left_on;int right_on;int part;int since;string does; }   // eye: there and back round it; line: from its throat to the cap, or while it is led out, to where it is got from; outside: from the cap to there, once it lies still
+export P3 over_x_(P3 a){return p3(-a.x,a.y,a.z);}
+List<P3> all_over_x_(List<P3> l){List<P3> r=new List<P3>();for(int i=0;i<l.len();i+=1){r.push(over_x_(l[i]));}return r;}
+export struct Readied { Leading lead;Line_throw cast;int back;int waits;int lasts;Readied_now ready;
+    int starts(int part){int t=0;if(part>READY_LEADS){t+=self.lead.lasts;}if(part>READY_WAITS){t+=self.waits;}if(part>READY_TAKES){t+=TAKES_UP;}return t;}
+    int part_at(int t){int p=0;while(p<READY_THROWS&&t>=self.starts(p+1)){p+=1;}return p;}
+    P3 from_throw_(P3 a){return p3(a.x,a.y,a.z-self.back);}
+    List<P3> all_from_throw_(List<P3> l){List<P3> r=new List<P3>();for(int i=0;i<l.len();i+=1){r.push(self.from_throw_(l[i]));}return r;}
+    Readied_now leads_(int t){Leading_now h=self.lead.at(t);return new Readied_now{eye:all_over_x_(h.eye),line:all_over_x_(h.line),outside:new List<P3>(),laid:all_over_x_(h.laid),left_:all_over_x_(h.left_),left:over_x_(h.right.at_),right:over_x_(h.left.at_),left_on:h.right.on,right_on:h.left.on,part:READY_LEADS,since:t,does:h.does};}
+    // How far they have stepped back, of 1024.
+    int stepped(int since){return smooth_go_(since-70,TAKES_UP-70);}
+    // Both hands go to the line where it comes in over the cap, and bring it with them as they step back.
+    Readied_now takes_(int since){Readied_now h=self.leads_(self.lead.lasts);h.part=READY_TAKES;h.since=since;h.does="takes the line up";P3 cap=over_x_(self.lead.cap_in_());P3 lies=over_x_(self.lead.o.lies);Thrown to=self.cast.at(0);P3 l1=self.from_throw_(to.left);P3 r1=self.from_throw_(to.right);P3 top=h.laid[h.laid.len()-1];int long_=self.cast.long_;
+        // Where it runs, before anybody has it: from the cap straight down to the coil.
+        P3 l0=p_mix(cap,top,1,8);P3 r0=p_mix(cap,top,2,8);int k=self.stepped(since);int got=smooth_go_(since,70);P3 l=p_mix(l0,l1,k,1024);P3 r=p_mix(r0,r1,k,1024);
+        h.left=l;h.right=r;h.left_on=0;h.right_on=0;if(since>=70){h.left_on=1024;h.right_on=1024;}else{h.left=p_mix(self.lead.rests_(1),l0,got,1024);h.right=p_mix(self.lead.rests_(-1),r0,got,1024);int out=m_sin(got*2);h.left.y+=out*50/16384;h.right.y+=out*50/16384;h.left.z-=out*40/16384;h.right.z-=out*40/16384;}
+        int d=m_len(p_sub(cap,l));int slack=self.cast.slack_()*k/1024;int between=m_len(p_sub(l,r));int rest=long_-d-slack-between;int half=LEAD_EYE;int up=half;for(int i=0;i<10;i+=1){up=m_max(rest+half-m_len(p_sub(r,coil_lies_(lies,up,-1))),half);}
+        List<P3> line=new List<P3>();for(int i=m_clamp((up-half)/60,1,600);i>=1;i-=1){line.push(coil_lies_(lies,half+(up-half)*(m_clamp((up-half)/60,1,600)-i)/m_clamp((up-half)/60,1,600),-1));}line.push(coil_lies_(lies,up,-1));line.push(r);for(int i=8;i>=0;i-=1){line.push(hangs_between_(cap,l,(d+slack)*i/8,d+slack));}h.line=line;h.laid=new List<P3>();return h;}
+    Readied_now at(int asked){int t=m_clamp(asked,0,self.lasts);int part=self.part_at(t);int since=t-self.starts(part);if(part==READY_LEADS){return self.leads_(t);}if(part==READY_WAITS){Readied_now h=self.leads_(self.lead.lasts);h.part=part;h.since=since;h.does="it lies ready";return h;}if(part==READY_TAKES){return self.takes_(since);}
+        Thrown c=self.cast.at(since);Readied_now h=self.ready;Readied_now n=new Readied_now{eye:self.all_from_throw_(c.eye),line:self.all_from_throw_(c.line),outside:h.outside,laid:new List<P3>(),left_:h.left_,left:self.from_throw_(c.left),right:self.from_throw_(c.right),left_on:c.left_shut,right_on:c.right_shut,part:part,since:since,does:c.does};return n;}
+}
+export Readied readied(int tall,P3 to){Leading_place p=a_leading(tall);Leading first=leading(p);P3 cap=over_x_(first.cap_in_());int middle=p.near_+p.cap/2;Throwing_place o=a_throw(tall,to);int back=o.rail-middle;
+    o.fast=p3(cap.x,cap.y,cap.z+back);o.rail_top=p.rail;o.rail_half=p.cap/2;o.lies=p3(-p.lies.x,0,p.lies.z+back);o.laid=-1;Line_throw c=line_throw(o);p.spare=c.long_+LEAD_EYE;p.long_=p.spare+3200;
+    Readied w=new Readied{lead:leading_just(p),cast:c,back:back,waits:100,lasts:0,ready:new Readied_now{eye:new List<P3>(),line:new List<P3>(),outside:new List<P3>(),laid:new List<P3>(),left_:new List<P3>(),left:p3(0,0,0),right:p3(0,0,0),left_on:0,right_on:0,part:0,since:0,does:""}};
+    // What is outside the cap from now on does not move.
+    Readied_now h=w.leads_(w.lead.lasts);bool past=false;for(int i=0;i<h.line.len();i+=1){if(!past&&m_abs(h.line[i].z-cap.z)<=2&&m_abs(h.line[i].y-cap.y)<=2){past=true;}if(past){h.outside.push(h.line[i]);}}w.ready=h;w.lasts=w.starts(READY_THROWS)+c.lasts;return w;}

@@ -1,0 +1,19 @@
+// Keel sailing: clips. Which of a climber's two safety lanyards is fast to what, on the way aloft, out on the yard, and down again.
+//
+//   Lanyards c=lanyards(climbs,changes,crosses,works);     how long each part takes, hundredths of a second: up the shrouds; at the masthead, changing over; from there on to the yard; on the yard. Coming down takes as long.
+//   Clipped a=c.at(t,0);  Clipped b=c.at(t,1);             lanyard 0 runs up the safety line beside the shrouds; lanyard 1 rides at the harness until the masthead
+//
+// Taken over from Enterprize's crew (keel-k7, capstan/climbing), who do it as somebody who sails in her says it is done: clipped to the line before a foot leaves the deck; at the masthead the second goes to the strop there
+// before the first comes off the line; on the yard they go over to its jackstay one after the other. So one is always fast. Whole numbers only. Not a guide to working aloft.
+export const int HARNESS=0;export const int SAFETY_LINE=1;export const int STROP_THERE=2;export const int JACKSTAY=3;
+export struct Clipped { int from;int to;int part; }      // on its way from one to the other: 0 still there, 1024 fast to the next
+export struct Lanyards { int climbs;int changes;int crosses;int works;int lasts;
+    Clipped way_(int t,int start,int long_,int from,int to){int k=m_clamp((t-start)*1024/m_max(long_,1),0,1024);return new Clipped{from:from,to:to,part:k*k/1024*(3072-2*k)/1024};}
+    Clipped at(int when,int which){int t=m_clamp(when,0,self.lasts);t=m_min(t,self.lasts-t);int top=CLIPS_ON+self.climbs;int yard=top+self.changes+self.crosses;int c=self.changes;
+        if(which==0){if(t<top+c/2){return self.way_(t,0,CLIPS_ON*3/4,HARNESS,SAFETY_LINE);}if(t<yard){return self.way_(t,top+c*3/5,c*3/10,SAFETY_LINE,HARNESS);}return self.way_(t,yard+20,50,HARNESS,JACKSTAY);}
+        if(t<yard+80){return self.way_(t,top+c/10,c*3/10,HARNESS,STROP_THERE);}return self.way_(t,yard+90,60,STROP_THERE,JACKSTAY);}
+    // Fast to something that would hold them.
+    bool holds(Clipped c){return (c.part>=1024&&c.to!=HARNESS)||(c.part<=0&&c.from!=HARNESS);}
+}
+const int CLIPS_ON=60;
+export Lanyards lanyards(int climbs,int changes,int crosses,int works){return new Lanyards{climbs:climbs,changes:changes,crosses:crosses,works:works,lasts:2*(CLIPS_ON+climbs+changes+crosses)+works};}

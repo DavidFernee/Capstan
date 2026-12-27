@@ -1,0 +1,13 @@
+// ratline_checks WHO: three people of different sizes go up the shrouds, an eighth of a ratline at a time, and down again the same way.
+Ratlines rigged_shrouds(){List<P3> f=new List<P3>();for(int i=0;i<4;i+=1){f.push(p3(i*620-930,0,0));}return ratlines(f,p3(60,8600,1500),22);}
+int stir_(P3 a,P3 b){return m_len(p_sub(a,b));}
+void goes_up_(Tester t,Physique b,string who){Ratlines l=rigged_shrouds();int miss=0;int wrist=0;int knee=1<<30;int least=4;int held=0;Able most=able();string at_miss="";string at_wrist="";string at_knee="";Climb was=l.climb(0,hands_for(b,l));int chest=0;P3 before_=p3(0,0,0);
+    for(int q=0;q<=(l.steps-4)*1024;q+=128){Climb c=l.climb(q,hands_for(b,l));least=m_min(least,c.fast);string now=$"{q/1024}.{q%1024*10/1024} up";
+        int same=0;if(stir_(c.left,was.left)<=2){same+=1;}if(stir_(c.right,was.right)<=2){same+=1;}if(stir_(c.left_foot,was.left_foot)<=2){same+=1;}if(stir_(c.right_foot,was.right_foot)<=2){same+=1;}if(q>0){held=m_max(held,4-same);}was=c;
+        Berth p=climbs(b,l,q);Rig g=p.laid(b);most.looks(b,g,now);int m=p.misses(b,g)/PER_MM;if(m>miss){miss=m;at_miss=now;}for(int s=0;s<2;s+=1){int w=p.wrist_bent(g,s);if(w>wrist){wrist=w;at_wrist=now;}
+            // The knees stay on their own side of the ratlines: none goes through between two of them and is caught there as the body rises.
+            P3 k=g.shin[s].o;P3 on=l.straight_(q,512);int off=((k.x/PER_MM-on.x)*l.out.x+(k.y/PER_MM-on.y)*l.out.y+(k.z/PER_MM-on.z)*l.out.z)/16384;if(off<knee){knee=off;at_knee=now;}}
+        if(q>0){int j=off_line_(g.chest.o,before_,before_)/PER_MM;chest=m_max(chest,j);}before_=g.chest.o;}
+    most.tells(t,who);t.that(least==3&&held<=1,$"{who}: three of hands and feet are fast at every moment, and never more than one moves");t.that(miss<=12,$"{who}: hands on the shrouds and feet on the ratlines, to {miss} mm ({at_miss})");t.that(wrist<=80,$"{who}: no wrist bends more than {wrist} degrees ({at_wrist})");t.that(knee>=60*b.tall/1750,$"{who}: the knees stay outside the ratlines, {knee} mm to the bone ({at_knee})");t.that(chest<=95,$"{who}: the body rises mostly while one leg pushes, and never jumps: at most {chest} mm in an eighth of a ratline, where going evenly would be 49");}
+int main(){Tester t=tester();List<Tainted> l=args(1,1,4);if(l.len()!=1){return 2;}if(l[0]=="0"){goes_up_(t,adult_of(Grown.Man,1800,80,28).trained(800),"a man of 1.80 m");}else if(l[0]=="1"){goes_up_(t,adult_of(Grown.Woman,1640,62,26).trained(800),"a woman of 1.64 m");}else{goes_up_(t,adult_of(Grown.Man,1920,92,30).trained(800),"a man of 1.92 m");}
+    Ratlines r=rigged_shrouds();t.that(r.out.z<0,"they climb on the outside, facing the ship");return t.done();}

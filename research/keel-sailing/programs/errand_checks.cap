@@ -1,0 +1,21 @@
+// Somebody overboard, a mooring and an anchor, on the keelboat with four aboard.
+Errand out_(int wind,int side,bool runs){Boat b=keelboat();b.wind_from(0,q_int(wind));b.heading=degrees(50)*side;b.u=q_int(2);Crew c=crew_of(b,4);c.beats(-side);if(runs){c.runs_at(-degrees(140)*side);}if(wind>10){c.reefs(2);}for(int i=0;i<3000;i+=1){c.goes(20);}return errand_for(c);}
+void until_(Errand e,int most){for(int i=0;i<most*20&&!e.done();i+=1){e.goes(20);}}
+void after_(Errand e,int seconds){for(int i=0;i<seconds*20;i+=1){e.goes(20);}}
+int main(){Tester t=tester();
+    // ---- somebody over the side. In the trials of 2005, 155 tries in 179 under sail had hold of the person again within four minutes, coming up at one to three knots.
+    int slowest=0;for(int w=4;w<=14;w+=2){for(int r=0;r<2;r+=1){Errand e=out_(w,1,r==1);e.overboard();until_(e,240);string from="beating";if(r==1){from="running";}slowest=q_max(slowest,e.took);
+        t.that(e.stage==ALONGSIDE,$"{w} m/s, {from}: somebody overboard, and she is back beside them in {q_to(e.took,1)} s after {e.tries} misses");t.within(q_mul(e.came_at,qn(19438,10000)),q_int(1),q_int(3),"  coming up to them at, knots");}}
+    Errand p=out_(8,1,false);p.overboard();until_(p,240);Errand s=out_(8,-1,false);s.overboard();until_(s,240);t.that(q_abs(p.took-s.took)<=q_int(1),"port tack and starboard tack do it alike");
+    after_(p,60);t.that(p.away_()<q_int(5)&&p.c.b.speed()<Q_ONE&&q_abs(p.c.b.heel)<degrees(10),$"  a minute later her sails are down and she drifts at {hundredths_(p.c.b.speed())} m/s with them alongside");
+    // ---- a mooring: the bow within a boathook's reach of the buoy, slowly
+    for(int w=4;w<=14;w+=2){Errand e=out_(w,1,false);e.picks_up(e.c.b.east+q_int(150),e.c.b.north-q_int(20));until_(e,400);t.that(e.stage==FAST&&e.came_at<=Q_ONE,$"{w} m/s: she picks up a mooring in {q_to(e.took,1)} s after {e.tries} misses, at {hundredths_(e.came_at)} m/s");
+        after_(e,120);t.that(e.from_bow_()<q_int(7)&&q_abs(e.c.b.true_angle())<degrees(50),$"  and two minutes later lies {hundredths_(e.from_bow_())} m from it, {in_degrees(q_abs(e.c.b.true_angle()))} degrees off the wind");}
+    // ---- the chain, against the catenary worked by hand: H/w asinh(w s/H) along, s=sqrt(h h+2 h H/w) hanging, the rest on the bottom, and the snubber's stretch
+    t.within(q_div(chain_pulls(qn(3415,100),qn(72,10),q_int(36)),q_int(1000)),qn(36,100),qn(44,100),"36 m of chain in 6 m of water with its ends 34.15 m apart pulls with 0.40 kN; got, kN");
+    t.within(q_div(chain_pulls(qn(3492,100),qn(72,10),q_int(36)),q_int(1000)),qn(90,100),qn(110,100),"  and 34.92 m apart with 1.00 kN; got, kN");
+    // ---- anchoring
+    int before=0;for(int w=5;w<=15;w+=5){Errand e=out_(w,1,false);e.anchors(e.c.b.east+q_int(150),e.c.b.north-q_int(20),q_int(6));until_(e,600);t.that(e.stage==BROUGHT_UP&&e.dragged==0,$"{w} m/s: she lets go in 6 m and is brought up on {q_to(e.chain,1)} m of chain, the most pull {q_to(e.most,1)} N, and the anchor holds");
+        after_(e,120);int sum=0;for(int i=0;i<1200;i+=1){e.goes(20);sum+=e.pull/1200;}t.within(e.from_bow_(),q_int(28),q_int(36),"  lying back from it, m");t.that(sum>before,$"  pulling {q_to(sum,1)} N on average");before=sum;}
+    // In a gale she comes back on her chain harder than the anchor holds.
+    Errand g=out_(8,1,false);g.anchors(g.c.b.east+q_int(150),g.c.b.north-q_int(20),q_int(6));until_(g,600);g.c.b.wind_from(0,q_int(30));after_(g,240);t.that(g.dragged>0,$"in 30 m/s the anchor drags: {hundredths_(g.dragged)} m in four minutes, the most pull {q_to(g.most,1)} N");return t.done();}
