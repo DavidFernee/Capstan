@@ -281,3 +281,100 @@ test "plain words are commands only when they are the whole of what was said" {
     assert(folio_command(d, taint("no|discard")) == FolioCommand.NotOne);
     assert(folio_command(d, taint("")) == FolioCommand.NotOne);
 }
+
+string slides(string list) { return "{\"file\":\"slides\",\"edits\":[" + list + "]}"; }
+
+// A thing's JSON at x, y with the given size and any other members.
+string thing(string shape, int x, int y, int wide, int high, string others) {
+    return "{\"shape\":\"" + shape + "\",\"x\":" + int_to_str(x) + ",\"y\":" + int_to_str(y) + ",\"wide\":" + int_to_str(wide) + ",\"high\":" + int_to_str(high) + others + "}";
+}
+
+string put(string t) { return slides("{\"do\":\"put\",\"slide\":1,\"thing\":" + t + "}"); }
+
+// A desk whose deck holds one slide, id 1, with a star on it, thing 1.
+FolioHand with_star() {
+    FolioHand h = folio_open();
+    string why = offer(h, slides("{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"layout\":\"title\",\"title\":\"T\",\"things\":[" + thing("star", 10, 20, 100, 100, ",\"fill\":\"accent\"") + "]}]}"));
+    if (why != "" || !folio_keep(h, folio_waiting(folio_desk(h)))) { println("with_star(): " + why); }
+    return h;
+}
+
+// The ids and places of the things on slide 1, such as "1@10,20 ".
+string things_of(FolioHand h) {
+    match (folio_look(folio_desk(h), FolioFile.Deck).pieces[0].body) {
+        case Slide(s) {
+            string out = "";
+            for (int i = 0; i < s.things.len(); i += 1) {
+                out = out + int_to_str(s.things[i].id) + "@" + int_to_str(s.things[i].x) + "," + int_to_str(s.things[i].y) + " ";
+            }
+            return out;
+        }
+        else { return "not a slide"; }
+    }
+}
+
+test "things are put on a slide, changed and taken off, and the slide is marked" {
+    FolioHand h = with_star();
+    assert(things_of(h) == "1@10,20 ");
+    assert(offer(h, put(thing("plain", 300, 40, 400, 60, ",\"text\":\"Hello\""))) == "");
+    assert(marks(h, FolioFile.Deck) == "~1 ");
+    assert(folio_keep(h, folio_waiting(folio_desk(h))));
+    assert(things_of(h) == "1@10,20 2@300,40 ");
+    assert(offer(h, slides("{\"do\":\"change\",\"slide\":1,\"id\":1,\"thing\":" + thing("star", 50, 60, 100, 100, ",\"fill\":\"soft\"") + "},{\"do\":\"take\",\"slide\":1,\"id\":2}")) == "");
+    assert(things_of(h) == "1@50,60 ");
+    folio_discard(h);
+    assert(things_of(h) == "1@10,20 2@300,40 ");
+    assert(folio_undo(h));
+    assert(things_of(h) == "1@10,20 ");
+}
+
+test "edits to things that are not there are refused" {
+    FolioHand h = with_star();
+    assert(offer(h, slides("{\"do\":\"take\",\"slide\":1,\"id\":9}")) == "no such thing on the slide");
+    assert(offer(h, slides("{\"do\":\"take\",\"slide\":7,\"id\":1}")) == "no such piece");
+    assert(offer(h, put(thing("star", 0, 0, 50, 50, ",\"fill\":\"accent\",\"link\":\"x\""))) == "an edit is not one of the known edits");
+    assert(offer(h, put(thing("picture", 0, 0, 50, 50, ""))) == "an edit is not one of the known edits");
+    FolioHand d = started();
+    assert(offer(d, edits("{\"do\":\"take\",\"slide\":1,\"id\":1}")) == "only slides hold things");
+}
+
+test "a thing cannot be placed where or how it would not be seen" {
+    FolioHand h = with_star();
+    string no = "the content is not allowed";
+    string words = ",\"text\":\"x\"";
+    assert(offer(h, put(thing("plain", -1, 0, 50, 50, words))) == no);
+    assert(offer(h, put(thing("plain", 1240, 0, 41, 50, words))) == no);
+    assert(offer(h, put(thing("plain", 0, 700, 50, 21, words))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 2147483647, 50, words))) == no);
+    assert(offer(h, put(thing("plain", 2147483647, 0, 50, 50, words))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 50, 5, words))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 50, 50, words + ",\"size\":11"))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 50, 50, words + ",\"ink\":\"background\""))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 50, 50, words + ",\"ink\":\"clear\""))) == no);
+    assert(offer(h, put(thing("rounded", 0, 0, 50, 50, words + ",\"fill\":\"soft\",\"ink\":\"soft\""))) == no);
+    assert(offer(h, put(thing("ellipse", 0, 0, 50, 50, ""))) == no);
+    assert(offer(h, put(thing("line-up", 0, 0, 0, 0, ""))) == no);
+    assert(offer(h, put(thing("line-up", 0, 0, 90, 90, words))) == no);
+    assert(offer(h, put(thing("plain", 0, 0, 50, 50, ",\"text\":\"a\\u202Eb\""))) == no);
+    assert(offer(h, put(thing("line-up", 0, 0, 90, 0, ""))) == "");
+    assert(offer(h, put(thing("rounded", 1180, 620, 100, 100, words + ",\"fill\":\"accent\",\"ink\":\"background\""))) == "");
+}
+
+test "a slide holds a bounded number of things, each with its own number" {
+    FolioHand h = with_star();
+    FolioThing t = new FolioThing{
+        id: 1, shape: FolioShape.Arrow, x: 0, y: 0, wide: 50, high: 50,
+        fill: FolioInk.Accent, ink: FolioInk.Main, size: 20, text: taint("")
+    };
+    for (int i = 1; i < FOLIO_MAX_THINGS; i += 1) {
+        assert(folio_edit(h, FolioFile.Deck, FolioEdit.Put(1, t)) == "");
+    }
+    assert(folio_edit(h, FolioFile.Deck, FolioEdit.Put(1, t)) == "the slide is full");
+    match (folio_look(folio_desk(h), FolioFile.Deck).pieces[0].body) {
+        case Slide(s) {
+            s.things[1].id = 1;
+            assert(folio_edit(h, FolioFile.Deck, FolioEdit.Replace(1, FolioBody.Slide(s))) == "the content is not allowed");
+        }
+        else { assert(false); }
+    }
+}
