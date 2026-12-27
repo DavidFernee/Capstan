@@ -16,6 +16,7 @@ def Fixed (fl a : Nat) : Obj → Prop
   | .list _ => a ≠ fl
   | .struct n _ => n = "CCAMFunction" ∨ n = "CCAMInstruction" ∨ n = "CCAMCallSite" ∨
       n = "CCAMMemManager"
+  | .map _ => False
 
 def Keeps (fl : Nat) (h h' : Heap) : Prop :=
   ∀ a o, h[a]? = some o → Fixed fl a o → h'[a]? = some o

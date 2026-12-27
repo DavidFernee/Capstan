@@ -12,8 +12,8 @@ proofs, and it does not by itself change the status of any requirement.
 
 1. `verification/lean/source_export.cap` reads the evaluator with the compiler's own lexer and parser,
    and writes its functions as syntax trees in `Source/EvaluatorSource.lean`. It takes
-   `ccam_call_machine_step` and every function that it reaches, 20 in all. It refuses any construct it
-   does not know.
+   `ccam_call_machine_step`, `ccam_validate_multi_function`, `ccam_call_machine_create` and every
+   function that they reach. It refuses any construct it does not know.
 2. `Source/Lang.lean` gives the trees a meaning, from the specification.
 3. The theorems are about those trees under that meaning.
 
@@ -33,11 +33,29 @@ The files are in `verification/lean/CapstanVerification/Source/`.
 | `evaluator_refines` | From the first machine, that loop ends, with the outcome the model gives. |
 | `Drive.unique` | It ends in one way only. |
 | `compiled_as_evaluated` | The machine code of the Lean compiler stops and shows the outcome that the evaluator's source ends with. |
+| `validator_sound` | If `ccam_validate_multi_function` returns and accepts a program, the program is valid in the model (`Valid`, CCAM.md section 3.1). It does not change the program. |
+| `copy_function_ok` | If `ccam_copy_function` returns, what it returns is a true copy, made of new records. |
+| `create_sound` | If `ccam_call_machine_create` returns and accepts, the program is valid and the machine stands for the model's first state under the limits asked for. |
+| `evaluator_sound` | From the caller's records: if `ccam_call_machine_create` returns and accepts, the loop on its machine ends, with the outcome that the model gives. That the program is valid is a conclusion here, not an assumption. |
 
 The step limit must be below 2^63 - 2, and the depth limit and the sizes below 2^63; the evaluator
 itself allows far less. An outcome is the value returned, or the trap with its reason, function name and instruction. The
-theorems also say that the evaluator never overflows an integer, divides by zero, or uses an index
-outside a list while it does this.
+theorems on steps and runs also say that the evaluator never overflows an integer, divides by zero, or
+uses an index outside a list while it does this.
+
+### Limits of the theorems on the validator and on creating the machine
+
+* **They say "if it returns".** They do not say that the validator and the creation of the machine
+  always return, or that neither ever stops on a runtime check. A program that is stopped there never
+  runs, so this is not needed for safety, but it is not proved.
+* **They go one way.** An accepted program is valid. That every valid program is accepted is not
+  proved, and is not true: the evaluator also limits sizes. Which programs are refused, and with which
+  error, is tested.
+* **They assume two things of the records** (`Plain` in `Source/Decode.lean`): that no instruction is
+  `EMIT_BYTES`, which the validator accepts but CCAM v0.1 does not have, and that every constant is a
+  64-bit integer, which holds for every `int` in Capstan.
+* **They start from well-typed records** (`ProgIs` in `Source/Sites.lean`): every field holds a value of
+  its declared type, which the Capstan compiler's type checker ensures. The records may share lists.
 
 ### By requirement
 
@@ -62,14 +80,11 @@ The numbers are those of the G2 acceptance matrix.
 
 ## What is not proved
 
-* **Creating the machine.** `ccam_call_machine_create` validates a program, copies it and sets up the
-  first frame. The theorems start from the heap that `layout` in `Source/Layout.lean` describes. That
-  the two agree is tested, not proved.
-* **The validator.** The theorems assume a program that is valid by CCAM.md section 3.1. That
-  `ccam_validate_multi_function` accepts only such programs is a separate piece of work (P3).
+* **That the validator and the creation of the machine always return,** and that they accept every valid
+  program within the limits. See above.
 * **Byte output and memory regions.** `EMIT_BYTES` and the memory operations are not in v0.1. The
   theorems cover a machine with no open region, which is the only kind a v0.1 program has.
-* **The JSON decoder** and everything else before the machine is created.
+* **The JSON decoder** and everything else that makes the records of a program.
 
 The evaluator has one trap that the model has not: `frame_identity_exhausted`, after about 2^63 calls.
 The theorems show that no run reaches it, because the step limit is smaller.
@@ -79,8 +94,9 @@ The theorems show that no run reaches it, because the step limit is smaller.
 * The compiler's lexer and parser, and `source_export.cap`, which writes the trees.
 * The meaning in `Lang.lean`. It says that arithmetic is exact and stops the program outside 64 bits,
   that division by zero and an index outside a list stop it, and that structs and lists are shared by
-  reference. It leaves out running out of memory and running out of stack. It is tested against
-  Capstan, field for field, on whole runs.
+  reference. It also gives a meaning to strings (length, characters, equality, joining) and to maps
+  from strings, which the validator uses. It leaves out running out of memory and running out of stack. It is tested against
+  Capstan, field for field, on whole runs, and on what the validator says of programs with a fault.
 * That the Capstan compiler and runtime do what that meaning says.
 * Lean's kernel and its standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
 
@@ -101,5 +117,7 @@ and fails unless each change is noticed.
 
 The last command tests what the theorems take for granted. For each program it compares, field by
 field, the machine that `ccam_call_machine_create` makes with `layout`, and the machine at the end of a
-run in Capstan with the one that the Lean meaning gives. `verification/ccam_lean_evaluator_tests.cap` is
+run in Capstan with the one that the Lean meaning gives. It also puts a fault in four times as many
+programs and compares the validator's answer, with its error, in Capstan and in Lean. These runs show
+too that the theorems on accepted programs are about something: programs are accepted. `verification/ccam_lean_evaluator_tests.cap` is
 a small committed set of these, which `tests/run.sh` runs without Lean.

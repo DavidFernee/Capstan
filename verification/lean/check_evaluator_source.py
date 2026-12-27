@@ -18,7 +18,7 @@ evaluator's source with the compiler's own lexer and parser. Without an option, 
 
 `--lean` tests what the theorems take for granted: the meaning that Lang.lean gives the trees, and the
 first heap in Layout.lean. For the fixed programs and N random ones it compares both with what Capstan
-does. `verification/ccam_lean_evaluator_tests.cap` is a small committed set, which `tests/run.sh` runs
+does, and for 4 N programs with a fault it compares what the validator says. `verification/ccam_lean_evaluator_tests.cap` is a small committed set, which `tests/run.sh` runs
 without Lean; `--lean --write` renews it. Run `lake build CapstanVerification` first.
 
 Needs `bin/capstan`; only `--lean` needs Lean.
@@ -44,6 +44,7 @@ SOURCES = ["verification/ccam_core.cap", "verification/ccam_calls.cap",
 PINNED = SOURCES[:2]
 TESTS = ROOT / "verification/ccam_lean_evaluator_tests.cap"
 TESTS_ARGS = (3, 1)
+BATCH = 20
 FRONT = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap"]
 
 # (file, text, replacement): each changes what the evaluator does.
@@ -53,6 +54,8 @@ MUTATIONS = [
     ("verification/ccam_calls.cap", "pc: 0,\n            registers: new_registers,",
      "pc: 1,\n            registers: new_registers,"),
     ("verification/ccam_core.cap", "if (!reg.initialized) {", "if (reg.initialized) {"),
+    ("verification/ccam_calls.cap", "if (seen[site.instruction_index]) {",
+     "if (!seen[site.instruction_index]) {"),
 ]
 
 
@@ -102,9 +105,8 @@ def generate(count, seed):
                           text=True).stdout
 
 
-def check_lean(count, seed):
-    same = TESTS.read_text() == generate(*TESTS_ARGS)
-    print(f"{TESTS.name} is " + ("up to date" if same else "out of date: run with --lean --write"))
+def compare(count, seed):
+    """Run one generated test; return how many programs of each kind agree, or None."""
     # Beside the evaluator, because the test imports it by a relative name.
     fd, name = tempfile.mkstemp(suffix=".cap", prefix="lean_evaluator_", dir=ROOT / "verification")
     try:
@@ -115,11 +117,26 @@ def check_lean(count, seed):
     finally:
         os.unlink(name)
     lines = (run.stdout + run.stderr).splitlines()
-    passed = sum("pass  Lean reading of the evaluator" in line for line in lines)
-    print(f"evaluator: Lean and Capstan agree on {passed} programs")
-    if run.returncode != 0 or passed == 0:
+    runs, faults = (sum(f"pass  Lean reading of the {what}" in line for line in lines)
+                    for what in ("evaluator", "validator"))
+    if run.returncode != 0 or runs == 0 or (faults == 0 and count > 0):
         print("\n".join(line for line in lines if "  pass  " not in line)[-3000:])
-        return False
+        return None
+    return runs, faults
+
+
+def check_lean(count, seed):
+    same = TESTS.read_text() == generate(*TESTS_ARGS)
+    print(f"{TESTS.name} is " + ("up to date" if same else "out of date: run with --lean --write"))
+    # In batches, because the compiler limits the size of one program.
+    runs = faults = 0
+    for batch, start in enumerate(range(0, max(count, 1), BATCH)):
+        got = compare(min(BATCH, count - start), seed + batch)
+        if got is None:
+            return False
+        runs, faults = runs + got[0], faults + got[1]
+    print(f"evaluator: Lean and Capstan agree on {runs} programs")
+    print(f"validator: Lean and Capstan give the same answer for {faults} programs with a fault")
     return same
 
 

@@ -2,11 +2,11 @@ import CapstanVerification.Compiler.Correct
 import CapstanVerification.Source.Run
 
 /-!
-A heap that holds a program ready to run, as `ccam_call_machine_create` leaves it, and what the
-evaluator then does with every valid program.
+A heap that holds a program ready to run, and what the evaluator then does with every valid program.
 
-`layout P lim` is written in Lean: that the evaluator's own creation of a machine leaves such a heap is
-tested (`check_evaluator_source.py --lean`), not proved.
+`layout P lim` is written in Lean, so there is such a heap for every valid program. `Create.lean` proves
+that a machine which the evaluator's own `ccam_call_machine_create` accepts also stands for the model's
+first state.
 -/
 
 namespace CapstanVerification.Source

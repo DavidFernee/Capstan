@@ -246,7 +246,7 @@ theorem setField_ref (h : Heap) (a : Nat) (f : String) (v : Val) :
   cases h[a]? with
   | none => rfl
   | some o => cases o with
-    | list => rfl
+    | list | map => rfl
     | struct n fs => simp only []; cases set fs f v <;> rfl
 
 theorem getList_ref (h : Heap) (a : Nat) : getList h (.ref a) = listOf h[a]? := by
@@ -254,6 +254,12 @@ theorem getList_ref (h : Heap) (a : Nat) : getList h (.ref a) = listOf h[a]? := 
   cases h[a]? with
   | none => rfl
   | some o => cases o <;> rfl
+
+theorem lenOf_ref (h : Heap) (a : Nat) :
+    lenOf h (.ref a) = (do let xs ← listOf h[a]?; .ok xs.length) := by
+  simp only [lenOf, getList_ref]
+
+theorem lenOf_str (h : Heap) (s : String) : lenOf h (.str s) = .ok s.length := id rfl
 
 theorem setList_ref (h : Heap) (a : Nat) (xs : List Val) :
     setList h (.ref a) xs = (do let _ ← listOf h[a]?; .ok (h.set a (.list xs))) := by
@@ -311,7 +317,7 @@ macro_rules
       leave_ok, leave_error, leave_ite, result_ret, result_next, result_error, result_ite,
       List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right, List.drop_zero,
       List.drop_succ_cons, Nat.reduceAdd, Nat.reduceSub, Int.reduceEq, Bool.not_false, Bool.not_true, Bool.false_eq_true,
-      Nat.sub_self, getField_ref, setField_ref, getList_ref, setList_ref, fieldOf_struct,
+      Nat.sub_self, getField_ref, setField_ref, getList_ref, lenOf_ref, lenOf_str, setList_ref, fieldOf_struct,
       listOf_list, withField_struct, List.set_set, decide_eq_true_eq, String.reduceEq, ne_eq, reduceCtorEq,
       if_true, if_false, gt_iff_lt, ge_iff_le, not_false_eq_true, not_true_eq_false, $ls,*])
 

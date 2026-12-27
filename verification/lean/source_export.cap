@@ -13,6 +13,7 @@
 List<string> sx_roots() {
     List<string> out = new List<string>();
     out.push("ccam_call_machine_step");
+    out.push("ccam_call_machine_create");
     return out;
 }
 
@@ -75,6 +76,13 @@ string sx_op(Export x, string op) {
     return ".add";
 }
 
+// The arguments of a call, or the receiver and the arguments of a method.
+string sx_args(Export x, Node e) {
+    List<string> args = new List<string>();
+    for (int i = 0; i < e.kids.len(); i += 1) { args.push(sx_expr(x, e.kids[i])); }
+    return sx_list(args);
+}
+
 string sx_expr(Export x, Node e) {
     if (e.k == N_INT) {
         if (e.n < 0) { sx_fail(x, "line " + int_to_str(e.line), "a negative literal"); }
@@ -104,12 +112,23 @@ string sx_expr(Export x, Node e) {
     if (e.k == N_METHOD && e.s == "push" && e.kids.len() == 2) {
         return "(.push " + sx_expr(x, e.kids[0]) + " " + sx_expr(x, e.kids[1]) + ")";
     }
+    if (e.k == N_METHOD) {
+        string p = "";
+        if (e.s == "at" && e.kids.len() == 2) { p = ".at"; }
+        if (e.s == "slice" && e.kids.len() == 3) { p = ".slice"; }
+        if (e.s == "has" && e.kids.len() == 2) { p = ".has"; }
+        if (e.s == "set" && e.kids.len() == 3) { p = ".put"; }
+        if (p == "") { sx_fail(x, "line " + int_to_str(e.line), "the method " + e.s); }
+        return "(.prim " + p + " " + sx_args(x, e) + ")";
+    }
+    if (e.k == N_NEWMAP && e.kids.len() == 0) { return "(.prim .newMap [])"; }
+    if (e.k == N_CALL && e.s == "char_str" && e.s3 == "" && !sx_has(x.names, e.s)) {
+        return "(.prim .charStr " + sx_args(x, e) + ")";
+    }
     if (e.k == N_CALL) {
         if (e.s3 != "" || sx_has(x.names, e.s)) { sx_fail(x, e.s, "a call of something other than a function"); }
         if (!sx_has(x.functions, e.s)) { x.functions.push(e.s); }
-        List<string> args = new List<string>();
-        for (int i = 0; i < e.kids.len(); i += 1) { args.push(sx_expr(x, e.kids[i])); }
-        return "(.call " + sx_text(x, e.s) + " " + sx_list(args) + ")";
+        return "(.call " + sx_text(x, e.s) + " " + sx_args(x, e) + ")";
     }
     if (e.k == N_NEW) {
         List<string> inits = new List<string>();

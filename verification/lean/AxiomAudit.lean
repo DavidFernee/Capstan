@@ -41,7 +41,7 @@ import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
 import CapstanVerification.Compiler.Example
-import CapstanVerification.Source.Layout
+import CapstanVerification.Source.Create
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -611,3 +611,12 @@ import CapstanVerification.Source.Layout
 #print axioms CapstanVerification.Source.layout_rep
 #print axioms CapstanVerification.Source.evaluator_refines
 #print axioms CapstanVerification.Source.compiled_as_evaluated
+#print axioms CapstanVerification.Source.sites_ok
+#print axioms CapstanVerification.Source.single_ok
+#print axioms CapstanVerification.Source.flow_ok
+#print axioms CapstanVerification.Source.multi_ok
+#print axioms CapstanVerification.Source.decode_valid
+#print axioms CapstanVerification.Source.validator_sound
+#print axioms CapstanVerification.Source.copy_function_ok
+#print axioms CapstanVerification.Source.create_sound
+#print axioms CapstanVerification.Source.evaluator_sound

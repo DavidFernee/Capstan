@@ -4,13 +4,15 @@
 Syntax trees and their meaning. `Source/EvaluatorSource.lean` holds the trees of the evaluator's own
 functions, written by `source_export.cap` with the compiler's own lexer and parser. The meaning
 follows `spec/`: sections 12.3 and 13.2 (left to right, each operand once), 13.6 (arithmetic is
-exact, and stops outside 64 bits), 13.8, 13.9 and 15.3. Structs and lists are references.
+exact, and stops outside 64 bits), 13.8, 13.9 and 15.3. Structs, lists and maps are references.
 
 `Err.stuck` stands for what the checker rules out (an unknown name, an operand of the wrong type).
 A theorem that a function returns a value therefore also says that none of this happens.
 
-What is left out: memory exhaustion, the stack limit, and strings that are not plain ASCII (the
-exporter refuses them). `len` is an unbounded natural number; every list a program can build is
+A Capstan string is a string of bytes. Here it is a `String` with one character, U+0000 to U+00FF,
+for each byte; the exporter refuses literals that are not plain ASCII.
+
+What is left out: memory exhaustion and the stack limit. `len` is an unbounded natural number; every list a program can build is
 shorter than 2^63.
 -/
 
@@ -20,6 +22,22 @@ namespace CapstanVerification.Source
 
 inductive BinOp where
   | add | sub | mul | div | rem | eq | ne | lt | le | gt | ge | and | or
+deriving DecidableEq, Repr
+
+/-- Built-in operations on strings and maps. The receiver of a method is the first argument. -/
+inductive Prim where
+  /-- `s.at(i)` of a string: the byte. -/
+  | at
+  /-- `s.slice(a, b)` of a string. -/
+  | slice
+  /-- `char_str(c)` -/
+  | charStr
+  /-- `new Map<T>()` -/
+  | newMap
+  /-- `m.has(k)` -/
+  | has
+  /-- `m.set(k, v)` -/
+  | put
 deriving DecidableEq, Repr
 
 inductive Expr where
@@ -40,6 +58,7 @@ inductive Expr where
   | call (f : String) (args : List Expr)
   | new (s : String) (inits : List (String × Expr))
   | newList
+  | prim (p : Prim) (args : List Expr)
 
 inductive Target where
   | var (x : String)
@@ -82,6 +101,8 @@ deriving DecidableEq, Repr
 inductive Obj where
   | struct (name : String) (fields : List (String × Val))
   | list (xs : List Val)
+  /-- A map from strings, as its entries. -/
+  | map (kvs : List (String × Val))
 deriving Repr
 
 abbrev Heap := List Obj
@@ -92,8 +113,10 @@ inductive Err where
   | overflow
   /-- CWE-369 -/
   | divByZero
-  /-- An index outside its list (CWE-125, CWE-787). -/
+  /-- An index outside its list or string (CWE-125, CWE-787). -/
   | bounds
+  /-- `char_str` of a number that is not a byte (CWE-704). -/
+  | badByte
   /-- Excluded by the checker. -/
   | stuck
   /-- The bound on calls and iterations given to the meaning ran out: no claim. -/
@@ -194,6 +217,43 @@ def setIndex (h : Heap) (l i v : Val) : R Heap := do
   let k ← position xs i
   setList h l (xs.set k v)
 
+/-- `len()` of a list or a string. -/
+def lenOf (h : Heap) : Val → R Nat
+  | .str s => .ok s.length
+  | v => do
+      let xs ← getList h v
+      .ok xs.length
+
+def mapHas : Option Obj → String → R Bool
+  | some (.map kvs), k => .ok (get kvs k).isSome
+  | _, _ => .error .stuck
+
+def mapPut : Option Obj → String → Val → R Obj
+  | some (.map kvs), k, v => .ok (.map ((set kvs k v).getD (kvs ++ [(k, v)])))
+  | _, _, _ => .error .stuck
+
+def prim (p : Prim) (vs : List Val) (h : Heap) : R (Val × Heap) :=
+  match p, vs with
+  | .at, [.str s, .int i] =>
+      if 0 ≤ i ∧ i < s.length then do
+        let c ← orStuck s.toList[i.toNat]?
+        .ok (.int c.toNat, h)
+      else .error .bounds
+  | .slice, [.str s, .int a, .int b] =>
+      if 0 ≤ a ∧ a ≤ b ∧ b ≤ s.length then
+        .ok (.str ⟨(s.toList.drop a.toNat).take (b.toNat - a.toNat)⟩, h)
+      else .error .bounds
+  | .charStr, [.int c] =>
+      if 0 ≤ c ∧ c ≤ 255 then .ok (.str ⟨[Char.ofNat c.toNat]⟩, h) else .error .badByte
+  | .newMap, [] => .ok (.ref h.length, h ++ [.map []])
+  | .has, [.ref a, .str k] => do
+      let b ← mapHas h[a]? k
+      .ok (.bool b, h)
+  | .put, [.ref a, .str k, v] => do
+      let o ← mapPut h[a]? k v
+      .ok (.unit, h.set a o)
+  | _, _ => .error .stuck
+
 def asBool : Val → R Bool
   | .bool b => .ok b
   | _ => .error .stuck
@@ -248,8 +308,8 @@ def evalE (env : Env) : Expr → Heap → R (Val × Heap)
       .ok (v, h)
   | .len e, h => do
       let (a, h) ← evalE env e h
-      let xs ← getList h a
-      .ok (.int xs.length, h)
+      let n ← lenOf h a
+      .ok (.int n, h)
   | .push l e, h => do
       let (a, h) ← evalE env l h
       let (v, h) ← evalE env e h
@@ -263,6 +323,9 @@ def evalE (env : Env) : Expr → Heap → R (Val × Heap)
       let (fs, h) ← evalInits env inits h
       .ok (.ref h.length, h ++ [.struct s fs])
   | .newList, h => .ok (.ref h.length, h ++ [.list []])
+  | .prim p args, h => do
+      let (vs, h) ← evalArgs env args h
+      prim p vs h
 
 def evalArgs (env : Env) : List Expr → Heap → R (List Val × Heap)
   | [], h => .ok ([], h)

@@ -1,5 +1,5 @@
 import CapstanVerification.Compiler.Example
-import CapstanVerification.Source.Layout
+import CapstanVerification.Source.Create
 
 /-!
 Compare what the Lean theorems are about with things that are outside the proofs. `capstan` and
@@ -14,10 +14,12 @@ Compare what the Lean theorems are about with things that are outside the proofs
   for each the exit stub and the `rax` that the Lean x86-64 model ends with. Running the files
   compares the model with a processor.
 * `evaluator COUNT SEED` prints a Capstan test, to put beside `verification/ccam_calls.cap`. For each
-  program it compares the machine that `ccam_call_machine_create` makes with `layout`, and the machine
-  after a whole run with what `callN` makes of the evaluator's source.
+  program it compares the machine that `ccam_call_machine_create` makes, and the machine after a whole
+  run, with what `callN` makes of the evaluator's source, and with `layout`. For each program with a
+  fault put in, it compares the error that the validator gives.
 
-`COUNT` is the number of random programs added to the fixed ones.
+`COUNT` is the number of random programs added to the fixed ones; `evaluator` adds four times as many
+with a fault.
 -/
 
 open CapstanVerification (Ty Val)
@@ -368,7 +370,7 @@ bool same_code(List<CCAMFunction> fns, int entry, int max_steps, int max_depth, 
 /-! ### The evaluator test -/
 
 section
-open CapstanVerification.Source (layout Heap callN getField)
+open CapstanVerification.Source (layout putFuncs Heap callN getField getIndex setField)
 
 /-- An object and everything it holds, as text: a list as `[..]`, a struct's fields in order as `{..}`. -/
 def dump (h : Heap) : Nat → CapstanVerification.Source.Val → String
@@ -380,6 +382,7 @@ def dump (h : Heap) : Nat → CapstanVerification.Source.Val → String
   | n + 1, .ref a => match h[a]? with
     | none => "nothing"
     | some (.list xs) => "[" ++ ",".intercalate (xs.map (dump h n)) ++ "]"
+    | some (.map _) => "a map"
     | some (.struct _ fs) => "{" ++ ",".intercalate (fs.map fun f => dump h n f.2) ++ "}"
 
 /-- The machine at `m`: its program and call sites, and the rest of it. -/
@@ -402,25 +405,109 @@ def drive (F m : Nat) : Nat → Heap → Option Heap
       | .error _ => none
     | _ => none
 
+/-- One field of one record, changed after the program is built. `index` counts the instructions or the call
+sites of the function. -/
+structure Patch where
+  func : Nat
+  list : String
+  index : Nat
+  field : String
+  value : Int
+
+def Patch.cap (p : Patch) : String :=
+  s!"    fns[{p.func}].{p.list}[{p.index}].{p.field} = {p.value};"
+
+/-- `ccam_call_machine_create` by the meaning that Lean gives its source, on the records of `P`: the heap,
+the machine and the error, which is empty if the program is accepted. The bound on iterations is more than
+the validator needs for a name of the greatest length, 1024. -/
+def create (P : Program) (steps depth : Int) (patches : List Patch) : Option (Heap × Nat × String) := do
+  let (start, fas, _) := putFuncs P.funcs [.list []]
+  let fl := start.length
+  let mut h : Heap := start ++ [.list (fas.map .ref)]
+  for p in patches do
+    let row := do getField h (← getIndex h (.ref fl) (.int p.func)) p.list
+    match do setField h (← getIndex h (← row) (.int p.index)) p.field (.int p.value) with
+    | .ok h' => h := h'
+    | .error _ => none
+  match callN CapstanVerification.Source.Evaluator.program 1100 "ccam_call_machine_create"
+      [.ref fl, .int P.entry, .int steps, .int depth] h with
+  | .ok (r, end') => match getField end' r "machine", getField end' r "ok", getField end' r "error" with
+    | .ok (.ref m), .ok (.bool ok), .ok (.str e) => if ok = (e = "") then some (end', m, e) else none
+    | _, _, _ => none
+  | .error _ => none
+
 def evaluatorCap (n : Nat) (P : Program) (lim : Ccam.Limits) : List String :=
-  let (h, m) := layout P lim
+  let none' := ("no result", "no result")
   let F := (P.funcs.map (·.regTypes.length)).foldl max lim.maxDepth + 6
-  let first := dumpMachine h m
-  let last := match drive F m (lim.maxSteps + 2) h with
-    | some h => dumpMachine h m
-    | none => ("no result", "no result")
+  let (first, last) := match create P lim.maxSteps lim.maxDepth [] with
+    | some (h, m, "") => (dumpMachine h m, match drive F m (lim.maxSteps + 2) h with
+        | some h => dumpMachine h m
+        | none => none')
+    | _ => (none', none')
+  let (h, m) := layout P lim
+  let first := if dumpMachine h m = first then first else ("layout differs", first.2)
   [s!"test \"Lean reading of the evaluator, program {n}\" " ++ "{"] ++ buildCap P ++
   [s!"    assert(same_run(fns, {P.entry}, {lim.maxSteps}, {lim.maxDepth},",
    s!"        \"{first.1}\",", s!"        \"{first.2}\",",
    s!"        {if last.1 = first.1 then "true" else "false"}, \"{last.2}\"));", "}"]
 
+/-! Programs with a fault, which the validator should notice. -/
+
+structure Faulty where
+  program : Program
+  steps : Int
+  depth : Int
+  patches : List Patch
+
+def randFault (P : Program) (lim : Ccam.Limits) : Rand Faulty := do
+  let k ← below P.funcs.length
+  let f := P.funcs.getD k { name := "", regTypes := [], paramCount := 0, retType := none, code := [] }
+  let pc ← below f.code.length
+  let set (g : Func) : Faulty := ⟨{ P with funcs := P.funcs.set k g }, lim.maxSteps, lim.maxDepth, []⟩
+  let whole : Faulty := ⟨P, lim.maxSteps, lim.maxDepth, []⟩
+  let sites := f.code.filter fun | .call .. => true | _ => false
+  match ← below 12 with
+  | 0 | 1 | 2 =>
+      let i ← pick (α := CInstr) [.arith .add 99 0 0, .arith .sub 0 0 1, .cmp .eq 0 0 0, .notB 0 1, .move 0 1, .constI 1 5,
+        .constB 0 true, .jump 999, .branch 0 0 0, .branch 1 0 999, .trap "Bad", .trap "", .trap "9a", .trap "a_b-c",
+        .trap ("".pushn 'a' 64), .trap ("".pushn 'a' 65), .ret 0, .ret 1, .ret 99, .retVoid, .call none 99 [],
+        .call none k [], .call (some 0) k [], .call (some 1) 0 [0, 1, 2, 3, 4, 5], .call (some 0) 0 [99]] .retVoid
+      return set { f with code := f.code.set pc i }
+  | 3 => return set { f with regTypes := f.regTypes.take (← below 6) }
+  | 4 => return set { f with paramCount := ← pick [1, f.regTypes.length, f.regTypes.length + 1] 0 }
+  | 5 => return set { f with name := ← pick ["", "f0", "f1", "".pushn 'n' 1024, "".pushn 'n' 1025] "" }
+  | 6 => return set { f with code := f.code.dropLast }
+  | 7 => return set { f with code := [] }
+  | 8 => return { whole with program := { P with entry := ← below (P.funcs.length + 2) } }
+  | 9 => return { whole with
+      steps := ← pick [-1, 0, 10000000, 10000001] 0, depth := ← pick [-1, 0, 1, 256, 257] 1 }
+  | 10 =>
+      let field ← pick ["op", "dst", "lhs", "rhs", "src", "target", "if_true", "if_false"] "op"
+      let value ← pick [-9223372036854775807, -1, 0, 1, 12, 14, 17, 19, 9223372036854775807] 0
+      return { whole with patches := [⟨k, "instructions", pc, field, value⟩] }
+  | _ =>
+      if sites.isEmpty then return whole
+      let field ← pick ["instruction_index", "callee_index", "destination_register"] ""
+      return { whole with patches := [⟨k, "call_sites", ← below sites.length, field, ← pick [-1, 0, 1, (pc : Int), 7, 99] 0⟩] }
+
+def faulty (count seed : Nat) : List Faulty :=
+  ((List.range count).mapM fun _ => do let (P, lim) ← randProgram; randFault P lim).run' seed
+
+def refusedCap (n : Nat) (f : Faulty) : List String :=
+  let error := match create f.program f.steps f.depth f.patches with
+    | some (_, _, e) => e
+    | none => "no result"
+  [s!"test \"Lean reading of the validator, program {n}\" " ++ "{"] ++ buildCap f.program ++ f.patches.map Patch.cap ++
+  [s!"    assert(same_error(fns, {f.program.entry}, {f.steps}, {f.depth}, \"{error}\"));", "}"]
+
 end
 
 def evaluatorHeader : String := r#"// Generated by verification/lean/CompilerOutputCheck.lean. Do not edit.
 //
-// Each test builds a CCAM program, creates a machine for it, and runs the machine until it halts. It
-// compares the machine, before and after, with what Lean says: the heap that the theorems start from,
-// and the end that the evaluator's source has by the meaning Lean gives it.
+// Each test builds a CCAM program. Most create a machine for it and run the machine until it halts. They
+// compare the machine, before and after, with what the evaluator's source gives by the meaning that
+// Lean gives it, and the first machine with the heap that the theorems describe. The others put a
+// fault in the program and compare what the validator says.
 import "ccam_calls.cap";
 "#
 
@@ -549,6 +636,12 @@ bool same_text(string what, string got, string want) {
     return false;
 }
 
+// The error is empty for a program that is accepted.
+bool same_error(List<CCAMFunction> fns, int entry, int max_steps, int max_depth, string error) {
+    CCAMCallMachineCreateResult created = ccam_call_machine_create(fns, entry, max_steps, max_depth);
+    return created.ok == (error == "") && same_text("error", created.error, error);
+}
+
 bool same_run(List<CCAMFunction> fns, int entry, int max_steps, int max_depth, string code, string first,
               bool code_stays, string last) {
     CCAMCallMachineCreateResult created = ccam_call_machine_create(fns, entry, max_steps, max_depth);
@@ -635,6 +728,9 @@ def main (args : List String) : IO UInt32 := do
       for ((P, lim), n) in (fixed ++ some' ++ random).zipIdx do
         IO.println ""
         for l in evaluatorCap n P lim do IO.println l
+      for (f, n) in (faulty (4 * count) seed).zipIdx do
+        IO.println ""
+        for l in refusedCap n f do IO.println l
       return 0
   | some "hardware" =>
       let dir : System.FilePath := args.getD 3 "."

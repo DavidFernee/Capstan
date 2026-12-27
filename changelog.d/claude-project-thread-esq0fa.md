@@ -5,6 +5,7 @@
   `docs/architecture/LEAN-COMPILER-PROOF.md` states what is and is not covered.
 - **Lean proof that the CCAM evaluator follows the model.** The evaluator's own Capstan source
   (`verification/ccam_core.cap`, `verification/ccam_calls.cap`) is read into Lean as syntax trees, and
-  every step and every whole run of a valid v0.1 program is proved to end as the Lean model says. New
-  tests fail if the source and the trees differ, or if Lean and Capstan disagree on what the source
+  every step and every whole run of a valid v0.1 program is proved to end as the Lean model says. The
+  validator is proved to accept only valid programs, and an accepted program to start in the model's
+  first state. New tests fail if the source and the trees differ, or if Lean and Capstan disagree on what the source
   does. `docs/architecture/LEAN-EVALUATOR-PROOF.md` states what is covered and what stays trusted.

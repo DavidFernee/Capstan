@@ -150,6 +150,11 @@ def ccam_call_machine_step : Func where
         .assign (.var "machine") (.call "ccam_call_machine_trap" [(.var "machine"), (.str "invalid_instruction"), (.field (.var "fn") "name"), (.var "executing_pc"), (.str "")])] [
         .assign (.var "machine") (.call "ccam_call_machine_trap" [(.var "machine"), (.field (.var "frame_state") "trap_code"), (.field (.var "fn") "name"), (.var "executing_pc"), (.field (.var "frame_state") "trap_detail")])]] []]
 
+def ccam_call_machine_create : Func where
+  params := ["functions", "entry_function", "max_steps", "max_depth"]
+  body := [
+    .ret (.call "ccam_call_machine_create_with_output_budget" [(.var "functions"), (.var "entry_function"), (.var "max_steps"), (.var "max_depth"), (.glob "CCAM_MAX_OUTPUT_BYTES")])]
+
 def ccam_call_machine_trap : Func where
   params := ["machine", "code", "function_name", "pc", "detail"]
   body := [
@@ -463,6 +468,52 @@ def ccam_machine_step : Func where
       .retVoid] [],
     .expr (.call "ccam_machine_trap" [(.var "state"), (.str "invalid_instruction")])]
 
+def ccam_call_machine_create_with_output_budget : Func where
+  params := ["functions", "entry_function", "max_steps", "max_depth", "max_output_bytes"]
+  body := [
+    .ite (.bin .or (.bin .lt (.var "max_output_bytes") (.int 0)) (.bin .gt (.var "max_output_bytes") (.glob "CCAM_MAX_OUTPUT_BYTES"))) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.str "invalid_output_limit"))])] [],
+    .ite (.bin .lt (.var "max_steps") (.int 0)) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.str "invalid_step_limit"))])] [],
+    .ite (.bin .gt (.var "max_steps") (.glob "CCAM_MAX_STEPS")) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.str "configured_step_limit_too_large"))])] [],
+    .ite (.bin .lt (.var "max_depth") (.int 1)) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.str "invalid_call_depth_limit"))])] [],
+    .ite (.bin .gt (.var "max_depth") (.glob "CCAM_MAX_CALL_DEPTH")) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.str "configured_call_depth_too_large"))])] [],
+    .decl "validation" (.call "ccam_validate_multi_function" [(.var "functions"), (.var "entry_function")]),
+    .ite (.not (.field (.var "validation") "ok")) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.field (.var "validation") "error"))])] [],
+    .decl "program" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "functions"))) [
+        .expr (.push (.var "program") (.call "ccam_copy_function" [(.index (.var "functions") (.var "i"))]))] [.update (.var "i") .add (.int 1)]],
+    .decl "entry" (.index (.var "program") (.var "entry_function")),
+    .decl "registers" (.call "ccam_registers_create" [(.field (.var "entry") "register_types")]),
+    .ite (.not (.field (.var "registers") "ok")) [
+      .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool false)), ("machine", (.call "ccam_empty_call_machine" [])), ("error", (.field (.var "registers") "error"))])] [],
+    .decl "call_site_lookup" .newList,
+    .block [
+      .decl "function_index" (.int 0),
+      .loop (.bin .lt (.var "function_index") (.len (.var "program"))) [
+        .decl "fn" (.index (.var "program") (.var "function_index")),
+        .decl "indices" .newList,
+        .block [
+          .decl "pc" (.int 0),
+          .loop (.bin .lt (.var "pc") (.len (.field (.var "fn") "instructions"))) [
+            .expr (.push (.var "indices") (.neg (.int 1)))] [.update (.var "pc") .add (.int 1)]],
+        .block [
+          .decl "site_index" (.int 0),
+          .loop (.bin .lt (.var "site_index") (.len (.field (.var "fn") "call_sites"))) [
+            .decl "pc" (.field (.index (.field (.var "fn") "call_sites") (.var "site_index")) "instruction_index"),
+            .assign (.index (.var "indices") (.var "pc")) (.var "site_index")] [.update (.var "site_index") .add (.int 1)]],
+        .expr (.push (.var "call_site_lookup") (.var "indices"))] [.update (.var "function_index") .add (.int 1)]],
+    .decl "frames" .newList,
+    .expr (.push (.var "frames") (.new "CCAMFrame" [("frame_id", (.int 1)), ("function_index", (.var "entry_function")), ("pc", (.int 0)), ("registers", (.field (.var "registers") "registers")), ("caller_destination", (.int 0)), ("caller_has_destination", (.bool false))])),
+    .decl "machine" (.new "CCAMCallMachine" [("functions", (.var "program")), ("frames", (.var "frames")), ("call_site_lookup", (.var "call_site_lookup")), ("frame_depth", (.int 1)), ("next_frame_id", (.int 2)), ("memory", (.call "ccam_mem_manager" [(.glob "CCAM_MEM_MAX_REGIONS"), (.glob "CCAM_MEM_MAX_BYTES")])), ("steps", (.int 0)), ("max_steps", (.var "max_steps")), ("max_depth", (.var "max_depth")), ("halted", (.bool false)), ("halt_has_value", (.bool false)), ("halt_value", (.int 0)), ("halt_bool_value", (.bool false)), ("trap_code", (.str "")), ("trap_function", (.str "")), ("trap_pc", (.int 0)), ("trap_detail", (.str "")), ("output_bytes", .newList), ("max_output_bytes", (.var "max_output_bytes"))]),
+    .ret (.new "CCAMCallMachineCreateResult" [("ok", (.bool true)), ("machine", (.var "machine")), ("error", (.str ""))])]
+
 def ccam_register_int : Func where
   params := ["value"]
   body := [
@@ -580,6 +631,406 @@ def ccam_rem : Func where
       .ret (.new "CCAMIntResult" [("ok", (.bool true)), ("value", (.int 0)), ("trap", (.str ""))])] [],
     .ret (.new "CCAMIntResult" [("ok", (.bool true)), ("value", (.bin .rem (.var "a") (.var "b"))), ("trap", (.str ""))])]
 
+def ccam_empty_call_machine : Func where
+  params := []
+  body := [
+    .decl "functions" .newList,
+    .decl "frames" .newList,
+    .ret (.new "CCAMCallMachine" [("functions", (.var "functions")), ("frames", (.var "frames")), ("call_site_lookup", .newList), ("frame_depth", (.int 0)), ("next_frame_id", (.int 1)), ("memory", (.call "ccam_mem_manager" [(.glob "CCAM_MEM_MAX_REGIONS"), (.glob "CCAM_MEM_MAX_BYTES")])), ("steps", (.int 0)), ("max_steps", (.int 0)), ("max_depth", (.int 0)), ("halted", (.bool true)), ("halt_has_value", (.bool false)), ("halt_value", (.int 0)), ("halt_bool_value", (.bool false)), ("trap_code", (.str "")), ("trap_function", (.str "")), ("trap_pc", (.int 0)), ("trap_detail", (.str "")), ("output_bytes", .newList), ("max_output_bytes", (.int 0))])]
+
+def ccam_validate_multi_function : Func where
+  params := ["functions", "entry_function"]
+  body := [
+    .ite (.bin .or (.bin .eq (.len (.var "functions")) (.int 0)) (.bin .gt (.len (.var "functions")) (.glob "CCAM_MAX_FUNCTIONS"))) [
+      .ret (.call "ccam_validation_error" [(.str "function_limit_exceeded")])] [],
+    .ite (.bin .or (.bin .lt (.var "entry_function") (.int 0)) (.bin .ge (.var "entry_function") (.len (.var "functions")))) [
+      .ret (.call "ccam_validation_error" [(.str "invalid_entry_function")])] [],
+    .decl "total_instructions" (.int 0),
+    .decl "total_registers" (.int 0),
+    .decl "total_name_bytes" (.int 0),
+    .decl "total_call_arguments" (.int 0),
+    .decl "total_output_literal_bytes" (.int 0),
+    .decl "function_names" (.prim .newMap []),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "functions"))) [
+        .decl "fn" (.index (.var "functions") (.var "i")),
+        .decl "name_bytes" (.len (.field (.var "fn") "name")),
+        .ite (.bin .eq (.var "name_bytes") (.int 0)) [
+          .ret (.call "ccam_validation_error" [(.str "invalid_function_name")])] [],
+        .ite (.bin .gt (.var "name_bytes") (.glob "CCAM_MAX_FUNCTION_NAME_BYTES")) [
+          .ret (.call "ccam_validation_error" [(.str "function_name_limit_exceeded")])] [],
+        .block [
+          .decl "byte_index" (.int 0),
+          .loop (.bin .lt (.var "byte_index") (.var "name_bytes")) [
+            .ite (.bin .eq (.prim .at [(.field (.var "fn") "name"), (.var "byte_index")]) (.int 0)) [
+              .ret (.call "ccam_validation_error" [(.str "invalid_function_name")])] []] [.update (.var "byte_index") .add (.int 1)]],
+        .ite (.bin .gt (.var "name_bytes") (.bin .sub (.glob "CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES") (.var "total_name_bytes"))) [
+          .ret (.call "ccam_validation_error" [(.str "total_function_name_limit_exceeded")])] [],
+        .update (.var "total_name_bytes") .add (.var "name_bytes"),
+        .ite (.prim .has [(.var "function_names"), (.field (.var "fn") "name")]) [
+          .ret (.call "ccam_validation_error" [(.str "duplicate_function_name")])] [],
+        .expr (.prim .put [(.var "function_names"), (.field (.var "fn") "name"), (.int 1)]),
+        .ite (.bin .or (.bin .lt (.field (.var "fn") "parameter_count") (.int 0)) (.bin .gt (.field (.var "fn") "parameter_count") (.len (.field (.var "fn") "register_types")))) [
+          .ret (.call "ccam_validation_error" [(.str "invalid_parameter_count")])] [],
+        .ite (.bin .and (.bin .and (.bin .ne (.field (.var "fn") "return_type") (.glob "CCAM_RETURN_INT")) (.bin .ne (.field (.var "fn") "return_type") (.glob "CCAM_RETURN_BOOL"))) (.bin .ne (.field (.var "fn") "return_type") (.glob "CCAM_RETURN_VOID"))) [
+          .ret (.call "ccam_validation_error" [(.str "invalid_return_type")])] [],
+        .ite (.bin .gt (.len (.field (.var "fn") "register_types")) (.glob "CCAM_MAX_REGISTERS")) [
+          .ret (.call "ccam_validation_error" [(.str "register_limit_exceeded")])] [],
+        .ite (.bin .gt (.len (.field (.var "fn") "register_types")) (.bin .sub (.glob "CCAM_MAX_TOTAL_REGISTERS") (.var "total_registers"))) [
+          .ret (.call "ccam_validation_error" [(.str "total_register_limit_exceeded")])] [],
+        .update (.var "total_registers") .add (.len (.field (.var "fn") "register_types")),
+        .ite (.bin .gt (.len (.field (.var "fn") "instructions")) (.bin .sub (.glob "CCAM_MAX_INSTRUCTIONS") (.var "total_instructions"))) [
+          .ret (.call "ccam_validation_error" [(.str "instruction_limit_exceeded")])] [],
+        .update (.var "total_instructions") .add (.len (.field (.var "fn") "instructions")),
+        .block [
+          .decl "pc" (.int 0),
+          .loop (.bin .lt (.var "pc") (.len (.field (.var "fn") "instructions"))) [
+            .decl "instruction" (.index (.field (.var "fn") "instructions") (.var "pc")),
+            .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_EMIT_BYTES")) [
+              .ite (.bin .gt (.len (.field (.var "instruction") "byte_data")) (.bin .sub (.glob "CCAM_MAX_OUTPUT_BYTES") (.var "total_output_literal_bytes"))) [
+                .ret (.call "ccam_validation_error" [(.str "output_literal_limit_exceeded")])] [],
+              .update (.var "total_output_literal_bytes") .add (.len (.field (.var "instruction") "byte_data"))] []] [.update (.var "pc") .add (.int 1)]],
+        .ite (.bin .gt (.len (.field (.var "fn") "call_sites")) (.len (.field (.var "fn") "instructions"))) [
+          .ret (.call "ccam_validation_error" [(.str "call_site_count_limit_exceeded")])] []] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "functions"))) [
+        .decl "fn" (.index (.var "functions") (.var "i")),
+        .block [
+          .decl "site_index" (.int 0),
+          .loop (.bin .lt (.var "site_index") (.len (.field (.var "fn") "call_sites"))) [
+            .decl "argument_count" (.len (.field (.index (.field (.var "fn") "call_sites") (.var "site_index")) "argument_registers")),
+            .ite (.bin .gt (.var "argument_count") (.bin .sub (.glob "CCAM_MAX_CALL_ARGUMENTS") (.var "total_call_arguments"))) [
+              .ret (.call "ccam_validation_error" [(.str "call_argument_limit_exceeded")])] [],
+            .update (.var "total_call_arguments") .add (.var "argument_count")] [.update (.var "site_index") .add (.int 1)]],
+        .decl "calls" (.call "ccam_validate_call_sites" [(.var "functions"), (.var "i")]),
+        .ite (.not (.field (.var "calls") "ok")) [
+          .ret (.var "calls")] [],
+        .decl "static_code" .newList,
+        .block [
+          .decl "pc" (.int 0),
+          .loop (.bin .lt (.var "pc") (.len (.field (.var "fn") "instructions"))) [
+            .decl "instruction" (.call "ccam_copy_instruction" [(.index (.field (.var "fn") "instructions") (.var "pc"))]),
+            .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_CALL")) [
+              .assign (.field (.var "instruction") "op") (.glob "CCAM_OP_TRAP"),
+              .assign (.field (.var "instruction") "reason") (.str "call")] [],
+            .expr (.push (.var "static_code") (.var "instruction"))] [.update (.var "pc") .add (.int 1)]],
+        .decl "ordinary" (.call "ccam_validate_single_frame" [(.field (.var "fn") "register_types"), (.var "static_code"), (.field (.var "fn") "return_type")]),
+        .ite (.not (.field (.var "ordinary") "ok")) [
+          .ret (.var "ordinary")] [],
+        .decl "flow" (.call "ccam_validate_function_control_flow" [(.field (.var "fn") "instructions")]),
+        .ite (.not (.field (.var "flow") "ok")) [
+          .ret (.var "flow")] []] [.update (.var "i") .add (.int 1)]],
+    .decl "entry" (.index (.var "functions") (.var "entry_function")),
+    .ite (.bin .or (.bin .ne (.field (.var "entry") "parameter_count") (.int 0)) (.bin .and (.bin .ne (.field (.var "entry") "return_type") (.glob "CCAM_RETURN_INT")) (.bin .ne (.field (.var "entry") "return_type") (.glob "CCAM_RETURN_VOID")))) [
+      .ret (.call "ccam_validation_error" [(.str "invalid_entry_signature")])] [],
+    .ret (.call "ccam_validation_ok" [])]
+
+def ccam_copy_function : Func where
+  params := ["source"]
+  body := [
+    .decl "types" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "source") "register_types"))) [
+        .expr (.push (.var "types") (.index (.field (.var "source") "register_types") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .decl "instructions" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "source") "instructions"))) [
+        .expr (.push (.var "instructions") (.call "ccam_copy_instruction" [(.index (.field (.var "source") "instructions") (.var "i"))]))] [.update (.var "i") .add (.int 1)]],
+    .decl "call_sites" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "source") "call_sites"))) [
+        .expr (.push (.var "call_sites") (.call "ccam_copy_call_site" [(.index (.field (.var "source") "call_sites") (.var "i"))]))] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "CCAMFunction" [("name", (.field (.var "source") "name")), ("register_types", (.var "types")), ("parameter_count", (.field (.var "source") "parameter_count")), ("return_type", (.field (.var "source") "return_type")), ("instructions", (.var "instructions")), ("call_sites", (.var "call_sites"))])]
+
+def ccam_mem_manager : Func where
+  params := ["max_regions", "max_capacity"]
+  body := [
+    .decl "regions" .newList,
+    .ret (.new "CCAMMemManager" [("regions", (.var "regions")), ("next_identity", (.int 1)), ("live_regions", (.int 0)), ("live_capacity", (.int 0)), ("max_regions", (.var "max_regions")), ("max_capacity", (.var "max_capacity"))])]
+
+def ccam_validation_error : Func where
+  params := ["error"]
+  body := [
+    .ret (.new "CCAMValidationResult" [("ok", (.bool false)), ("error", (.var "error"))])]
+
+def ccam_validate_call_sites : Func where
+  params := ["functions", "function_index"]
+  body := [
+    .decl "fn" (.index (.var "functions") (.var "function_index")),
+    .decl "seen" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "fn") "instructions"))) [
+        .expr (.push (.var "seen") (.bool false))] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "fn") "call_sites"))) [
+        .decl "site" (.index (.field (.var "fn") "call_sites") (.var "i")),
+        .ite (.bin .or (.bin .lt (.field (.var "site") "instruction_index") (.int 0)) (.bin .ge (.field (.var "site") "instruction_index") (.len (.field (.var "fn") "instructions")))) [
+          .ret (.call "ccam_validation_error" [(.str "invalid_call_site_pc")])] [],
+        .ite (.index (.var "seen") (.field (.var "site") "instruction_index")) [
+          .ret (.call "ccam_validation_error" [(.str "duplicate_call_site")])] [],
+        .assign (.index (.var "seen") (.field (.var "site") "instruction_index")) (.bool true),
+        .ite (.bin .ne (.field (.index (.field (.var "fn") "instructions") (.field (.var "site") "instruction_index")) "op") (.glob "CCAM_OP_CALL")) [
+          .ret (.call "ccam_validation_error" [(.str "call_site_without_call")])] [],
+        .ite (.bin .or (.bin .lt (.field (.var "site") "callee_index") (.int 0)) (.bin .ge (.field (.var "site") "callee_index") (.len (.var "functions")))) [
+          .ret (.call "ccam_validation_error" [(.str "unknown_function")])] [],
+        .decl "callee" (.index (.var "functions") (.field (.var "site") "callee_index")),
+        .ite (.bin .ne (.len (.field (.var "site") "argument_registers")) (.field (.var "callee") "parameter_count")) [
+          .ret (.call "ccam_validation_error" [(.str "call_arity_mismatch")])] [],
+        .block [
+          .decl "arg" (.int 0),
+          .loop (.bin .lt (.var "arg") (.len (.field (.var "site") "argument_registers"))) [
+            .decl "source_index" (.index (.field (.var "site") "argument_registers") (.var "arg")),
+            .ite (.bin .or (.bin .lt (.var "source_index") (.int 0)) (.bin .ge (.var "source_index") (.len (.field (.var "fn") "register_types")))) [
+              .ret (.call "ccam_validation_error" [(.str "invalid_call_argument_register")])] [],
+            .ite (.bin .ne (.index (.field (.var "fn") "register_types") (.var "source_index")) (.index (.field (.var "callee") "register_types") (.var "arg"))) [
+              .ret (.call "ccam_validation_error" [(.str "call_argument_type_mismatch")])] []] [.update (.var "arg") .add (.int 1)]],
+        .ite (.bin .eq (.field (.var "callee") "return_type") (.glob "CCAM_RETURN_VOID")) [
+          .ite (.field (.var "site") "has_destination") [
+            .ret (.call "ccam_validation_error" [(.str "void_call_has_destination")])] []] [
+          .ite (.not (.field (.var "site") "has_destination")) [
+            .ret (.call "ccam_validation_error" [(.str "nonvoid_call_missing_destination")])] [],
+          .ite (.bin .or (.bin .lt (.field (.var "site") "destination_register") (.int 0)) (.bin .ge (.field (.var "site") "destination_register") (.len (.field (.var "fn") "register_types")))) [
+            .ret (.call "ccam_validation_error" [(.str "invalid_call_destination")])] [],
+          .decl "expected_type" (.glob "CCAM_TYPE_INT"),
+          .ite (.bin .eq (.field (.var "callee") "return_type") (.glob "CCAM_RETURN_BOOL")) [
+            .assign (.var "expected_type") (.glob "CCAM_TYPE_BOOL")] [],
+          .ite (.bin .ne (.index (.field (.var "fn") "register_types") (.field (.var "site") "destination_register")) (.var "expected_type")) [
+            .ret (.call "ccam_validation_error" [(.str "call_destination_type_mismatch")])] []]] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "fn") "instructions"))) [
+        .ite (.bin .and (.bin .eq (.field (.index (.field (.var "fn") "instructions") (.var "i")) "op") (.glob "CCAM_OP_CALL")) (.not (.index (.var "seen") (.var "i")))) [
+          .ret (.call "ccam_validation_error" [(.str "missing_call_site")])] [],
+        .ite (.bin .and (.bin .ne (.field (.index (.field (.var "fn") "instructions") (.var "i")) "op") (.glob "CCAM_OP_CALL")) (.index (.var "seen") (.var "i"))) [
+          .ret (.call "ccam_validation_error" [(.str "call_site_without_call")])] []] [.update (.var "i") .add (.int 1)]],
+    .ret (.call "ccam_validation_ok" [])]
+
+def ccam_copy_instruction : Func where
+  params := ["source"]
+  body := [
+    .ret (.new "CCAMInstruction" [("op", (.field (.var "source") "op")), ("dst", (.field (.var "source") "dst")), ("lhs", (.field (.var "source") "lhs")), ("rhs", (.field (.var "source") "rhs")), ("src", (.field (.var "source") "src")), ("target", (.field (.var "source") "target")), ("if_true", (.field (.var "source") "if_true")), ("if_false", (.field (.var "source") "if_false")), ("int_value", (.field (.var "source") "int_value")), ("bool_value", (.field (.var "source") "bool_value")), ("reason", (.field (.var "source") "reason")), ("byte_data", (.call "ccam_copy_byte_data" [(.field (.var "source") "byte_data")]))])]
+
+def ccam_validate_single_frame : Func where
+  params := ["register_types", "instructions", "return_type"]
+  body := [
+    .ite (.bin .gt (.len (.var "register_types")) (.glob "CCAM_MAX_REGISTERS")) [
+      .ret (.call "ccam_validation_error" [(.str "register_limit_exceeded")])] [],
+    .ite (.bin .gt (.len (.var "instructions")) (.glob "CCAM_MAX_INSTRUCTIONS")) [
+      .ret (.call "ccam_validation_error" [(.str "instruction_limit_exceeded")])] [],
+    .decl "register_check" (.call "ccam_registers_create" [(.var "register_types")]),
+    .ite (.not (.field (.var "register_check") "ok")) [
+      .ret (.call "ccam_validation_error" [(.field (.var "register_check") "error")])] [],
+    .ite (.bin .and (.bin .and (.bin .ne (.var "return_type") (.glob "CCAM_RETURN_INT")) (.bin .ne (.var "return_type") (.glob "CCAM_RETURN_BOOL"))) (.bin .ne (.var "return_type") (.glob "CCAM_RETURN_VOID"))) [
+      .ret (.call "ccam_validation_error" [(.str "invalid_return_type")])] [],
+    .ite (.bin .eq (.len (.var "instructions")) (.int 0)) [
+      .ret (.call "ccam_validation_error" [(.str "empty_instruction_sequence")])] [],
+    .decl "total_output_literal_bytes" (.int 0),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "instructions"))) [
+        .decl "instruction" (.index (.var "instructions") (.var "i")),
+        .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_EMIT_BYTES")) [
+          .ite (.bin .gt (.len (.field (.var "instruction") "byte_data")) (.bin .sub (.glob "CCAM_MAX_OUTPUT_BYTES") (.var "total_output_literal_bytes"))) [
+            .ret (.call "ccam_validation_error" [(.str "output_literal_limit_exceeded")])] [],
+          .update (.var "total_output_literal_bytes") .add (.len (.field (.var "instruction") "byte_data")),
+          .block [
+            .decl "b" (.int 0),
+            .loop (.bin .lt (.var "b") (.len (.field (.var "instruction") "byte_data"))) [
+              .ite (.bin .or (.bin .lt (.index (.field (.var "instruction") "byte_data") (.var "b")) (.int 0)) (.bin .gt (.index (.field (.var "instruction") "byte_data") (.var "b")) (.int 255))) [
+                .ret (.call "ccam_validation_error" [(.str "invalid_output_byte")])] []] [.update (.var "b") .add (.int 1)]]] [
+          .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_CONST_I")) [
+            .ite (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "dst"), (.glob "CCAM_TYPE_INT")])) [
+              .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_destination")])] []] [
+            .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_CONST_B")) [
+              .ite (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "dst"), (.glob "CCAM_TYPE_BOOL")])) [
+                .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_destination")])] []] [
+              .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_MOVE")) [
+                .ite (.bin .or (.bin .or (.bin .or (.bin .lt (.field (.var "instruction") "src") (.int 0)) (.bin .ge (.field (.var "instruction") "src") (.len (.var "register_types")))) (.bin .lt (.field (.var "instruction") "dst") (.int 0))) (.bin .ge (.field (.var "instruction") "dst") (.len (.var "register_types")))) [
+                  .ret (.call "ccam_validation_error" [(.str "invalid_register")])] [],
+                .ite (.bin .ne (.index (.var "register_types") (.field (.var "instruction") "src")) (.index (.var "register_types") (.field (.var "instruction") "dst"))) [
+                  .ret (.call "ccam_validation_error" [(.str "register_type_mismatch")])] []] [
+                .ite (.bin .or (.bin .or (.bin .or (.bin .or (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_ADD_I")) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_SUB_I"))) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_MUL_I"))) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_DIV_I"))) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_REM_I"))) [
+                  .ite (.bin .or (.bin .or (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "dst"), (.glob "CCAM_TYPE_INT")])) (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "lhs"), (.glob "CCAM_TYPE_INT")]))) (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "rhs"), (.glob "CCAM_TYPE_INT")]))) [
+                    .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_integer_operand")])] []] [
+                  .ite (.bin .or (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_EQ_I")) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_LT_I"))) [
+                    .ite (.bin .or (.bin .or (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "dst"), (.glob "CCAM_TYPE_BOOL")])) (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "lhs"), (.glob "CCAM_TYPE_INT")]))) (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "rhs"), (.glob "CCAM_TYPE_INT")]))) [
+                      .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_comparison_operand")])] []] [
+                    .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_NOT_B")) [
+                      .ite (.bin .or (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "dst"), (.glob "CCAM_TYPE_BOOL")])) (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "lhs"), (.glob "CCAM_TYPE_BOOL")]))) [
+                        .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_boolean_operand")])] []] [
+                      .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_JUMP")) [
+                        .ite (.not (.call "ccam_valid_target" [(.var "instructions"), (.field (.var "instruction") "target")])) [
+                          .ret (.call "ccam_validation_error" [(.str "invalid_branch_target")])] []] [
+                        .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_BRANCH")) [
+                          .ite (.not (.call "ccam_register_has_type" [(.var "register_types"), (.field (.var "instruction") "lhs"), (.glob "CCAM_TYPE_BOOL")])) [
+                            .ret (.call "ccam_validation_error" [(.str "invalid_or_mistyped_branch_condition")])] [],
+                          .ite (.bin .or (.not (.call "ccam_valid_target" [(.var "instructions"), (.field (.var "instruction") "if_true")])) (.not (.call "ccam_valid_target" [(.var "instructions"), (.field (.var "instruction") "if_false")]))) [
+                            .ret (.call "ccam_validation_error" [(.str "invalid_branch_target")])] []] [
+                          .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_RET")) [
+                            .ite (.bin .or (.bin .lt (.field (.var "instruction") "lhs") (.int 0)) (.bin .ge (.field (.var "instruction") "lhs") (.len (.var "register_types")))) [
+                              .ret (.call "ccam_validation_error" [(.str "invalid_return_register")])] [],
+                            .ite (.bin .and (.bin .eq (.var "return_type") (.glob "CCAM_RETURN_INT")) (.bin .ne (.index (.var "register_types") (.field (.var "instruction") "lhs")) (.glob "CCAM_TYPE_INT"))) [
+                              .ret (.call "ccam_validation_error" [(.str "return_type_mismatch")])] [],
+                            .ite (.bin .and (.bin .eq (.var "return_type") (.glob "CCAM_RETURN_BOOL")) (.bin .ne (.index (.var "register_types") (.field (.var "instruction") "lhs")) (.glob "CCAM_TYPE_BOOL"))) [
+                              .ret (.call "ccam_validation_error" [(.str "return_type_mismatch")])] [],
+                            .ite (.bin .eq (.var "return_type") (.glob "CCAM_RETURN_VOID")) [
+                              .ret (.call "ccam_validation_error" [(.str "return_type_mismatch")])] []] [
+                            .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_RET_VOID")) [
+                              .ite (.bin .ne (.var "return_type") (.glob "CCAM_RETURN_VOID")) [
+                                .ret (.call "ccam_validation_error" [(.str "return_type_mismatch")])] []] [
+                              .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_TRAP")) [
+                                .ite (.not (.call "ccam_valid_trap_reason" [(.field (.var "instruction") "reason")])) [
+                                  .ret (.call "ccam_validation_error" [(.str "invalid_trap_reason")])] []] [
+                                .ret (.call "ccam_validation_error" [(.str "invalid_instruction")])]]]]]]]]]]]]] [.update (.var "i") .add (.int 1)]],
+    .decl "reachable" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "instructions"))) [
+        .expr (.push (.var "reachable") (.bool false))] [.update (.var "i") .add (.int 1)]],
+    .decl "worklist" .newList,
+    .assign (.index (.var "reachable") (.int 0)) (.bool true),
+    .expr (.push (.var "worklist") (.int 0)),
+    .decl "worklist_index" (.int 0),
+    .loop (.bin .lt (.var "worklist_index") (.len (.var "worklist"))) [
+      .decl "i" (.index (.var "worklist") (.var "worklist_index")),
+      .update (.var "worklist_index") .add (.int 1),
+      .decl "instruction" (.index (.var "instructions") (.var "i")),
+      .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_JUMP")) [
+        .ite (.not (.index (.var "reachable") (.field (.var "instruction") "target"))) [
+          .assign (.index (.var "reachable") (.field (.var "instruction") "target")) (.bool true),
+          .expr (.push (.var "worklist") (.field (.var "instruction") "target"))] []] [
+        .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_BRANCH")) [
+          .ite (.not (.index (.var "reachable") (.field (.var "instruction") "if_true"))) [
+            .assign (.index (.var "reachable") (.field (.var "instruction") "if_true")) (.bool true),
+            .expr (.push (.var "worklist") (.field (.var "instruction") "if_true"))] [],
+          .ite (.not (.index (.var "reachable") (.field (.var "instruction") "if_false"))) [
+            .assign (.index (.var "reachable") (.field (.var "instruction") "if_false")) (.bool true),
+            .expr (.push (.var "worklist") (.field (.var "instruction") "if_false"))] []] [
+          .ite (.bin .and (.bin .and (.bin .ne (.field (.var "instruction") "op") (.glob "CCAM_OP_RET")) (.bin .ne (.field (.var "instruction") "op") (.glob "CCAM_OP_RET_VOID"))) (.bin .ne (.field (.var "instruction") "op") (.glob "CCAM_OP_TRAP"))) [
+            .ite (.bin .ge (.bin .add (.var "i") (.int 1)) (.len (.var "instructions"))) [
+              .ret (.call "ccam_validation_error" [(.str "reachable_fallthrough")])] [],
+            .ite (.not (.index (.var "reachable") (.bin .add (.var "i") (.int 1)))) [
+              .assign (.index (.var "reachable") (.bin .add (.var "i") (.int 1))) (.bool true),
+              .expr (.push (.var "worklist") (.bin .add (.var "i") (.int 1)))] []] []]]] [],
+    .ret (.call "ccam_validation_ok" [])]
+
+def ccam_validate_function_control_flow : Func where
+  params := ["instructions"]
+  body := [
+    .ite (.bin .eq (.len (.var "instructions")) (.int 0)) [
+      .ret (.call "ccam_validation_error" [(.str "empty_instruction_sequence")])] [],
+    .decl "reachable" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "instructions"))) [
+        .expr (.push (.var "reachable") (.bool false))] [.update (.var "i") .add (.int 1)]],
+    .decl "worklist" .newList,
+    .assign (.index (.var "reachable") (.int 0)) (.bool true),
+    .expr (.push (.var "worklist") (.int 0)),
+    .decl "cursor" (.int 0),
+    .loop (.bin .lt (.var "cursor") (.len (.var "worklist"))) [
+      .decl "pc" (.index (.var "worklist") (.var "cursor")),
+      .update (.var "cursor") .add (.int 1),
+      .decl "instruction" (.index (.var "instructions") (.var "pc")),
+      .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_JUMP")) [
+        .ite (.not (.index (.var "reachable") (.field (.var "instruction") "target"))) [
+          .assign (.index (.var "reachable") (.field (.var "instruction") "target")) (.bool true),
+          .expr (.push (.var "worklist") (.field (.var "instruction") "target"))] []] [
+        .ite (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_BRANCH")) [
+          .ite (.not (.index (.var "reachable") (.field (.var "instruction") "if_true"))) [
+            .assign (.index (.var "reachable") (.field (.var "instruction") "if_true")) (.bool true),
+            .expr (.push (.var "worklist") (.field (.var "instruction") "if_true"))] [],
+          .ite (.not (.index (.var "reachable") (.field (.var "instruction") "if_false"))) [
+            .assign (.index (.var "reachable") (.field (.var "instruction") "if_false")) (.bool true),
+            .expr (.push (.var "worklist") (.field (.var "instruction") "if_false"))] []] [
+          .ite (.bin .or (.bin .or (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_RET")) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_RET_VOID"))) (.bin .eq (.field (.var "instruction") "op") (.glob "CCAM_OP_TRAP"))) [] [
+            .ite (.bin .ge (.bin .add (.var "pc") (.int 1)) (.len (.var "instructions"))) [
+              .ret (.call "ccam_validation_error" [(.str "reachable_fallthrough")])] [],
+            .ite (.not (.index (.var "reachable") (.bin .add (.var "pc") (.int 1)))) [
+              .assign (.index (.var "reachable") (.bin .add (.var "pc") (.int 1))) (.bool true),
+              .expr (.push (.var "worklist") (.bin .add (.var "pc") (.int 1)))] []]]]] [],
+    .ret (.call "ccam_validation_ok" [])]
+
+def ccam_validation_ok : Func where
+  params := []
+  body := [
+    .ret (.new "CCAMValidationResult" [("ok", (.bool true)), ("error", (.str ""))])]
+
+def ccam_copy_call_site : Func where
+  params := ["source"]
+  body := [
+    .decl "args" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "source") "argument_registers"))) [
+        .expr (.push (.var "args") (.index (.field (.var "source") "argument_registers") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "CCAMCallSite" [("instruction_index", (.field (.var "source") "instruction_index")), ("callee_index", (.field (.var "source") "callee_index")), ("argument_registers", (.var "args")), ("destination_register", (.field (.var "source") "destination_register")), ("has_destination", (.field (.var "source") "has_destination"))])]
+
+def ccam_copy_byte_data : Func where
+  params := ["source"]
+  body := [
+    .decl "copied" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "source"))) [
+        .expr (.push (.var "copied") (.index (.var "source") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .ret (.var "copied")]
+
+def ccam_register_has_type : Func where
+  params := ["register_types", "index", "expected"]
+  body := [
+    .ite (.bin .or (.bin .lt (.var "index") (.int 0)) (.bin .ge (.var "index") (.len (.var "register_types")))) [
+      .ret (.bool false)] [],
+    .ret (.bin .eq (.index (.var "register_types") (.var "index")) (.var "expected"))]
+
+def ccam_valid_target : Func where
+  params := ["instructions", "target"]
+  body := [
+    .ret (.bin .and (.bin .ge (.var "target") (.int 0)) (.bin .lt (.var "target") (.len (.var "instructions"))))]
+
+def ccam_valid_trap_reason : Func where
+  params := ["reason"]
+  body := [
+    .decl "n" (.len (.var "reason")),
+    .ite (.bin .or (.bin .eq (.var "n") (.int 0)) (.bin .gt (.var "n") (.int 64))) [
+      .ret (.bool false)] [],
+    .decl "first_ok" (.bool false),
+    .decl "first" (.prim .slice [(.var "reason"), (.int 0), (.int 1)]),
+    .block [
+      .decl "code" (.int 97),
+      .loop (.bin .le (.var "code") (.int 122)) [
+        .ite (.bin .eq (.var "first") (.prim .charStr [(.var "code")])) [
+          .assign (.var "first_ok") (.bool true)] []] [.update (.var "code") .add (.int 1)]],
+    .ite (.not (.var "first_ok")) [
+      .ret (.bool false)] [],
+    .block [
+      .decl "i" (.int 1),
+      .loop (.bin .lt (.var "i") (.var "n")) [
+        .decl "ch" (.prim .slice [(.var "reason"), (.var "i"), (.bin .add (.var "i") (.int 1))]),
+        .decl "allowed" (.bool false),
+        .block [
+          .decl "code" (.int 97),
+          .loop (.bin .le (.var "code") (.int 122)) [
+            .ite (.bin .eq (.var "ch") (.prim .charStr [(.var "code")])) [
+              .assign (.var "allowed") (.bool true)] []] [.update (.var "code") .add (.int 1)]],
+        .block [
+          .decl "code" (.int 48),
+          .loop (.bin .le (.var "code") (.int 57)) [
+            .ite (.bin .eq (.var "ch") (.prim .charStr [(.var "code")])) [
+              .assign (.var "allowed") (.bool true)] []] [.update (.var "code") .add (.int 1)]],
+        .ite (.bin .eq (.var "ch") (.str "_")) [
+          .assign (.var "allowed") (.bool true)] [],
+        .ite (.not (.var "allowed")) [
+          .ret (.bool false)] []] [.update (.var "i") .add (.int 1)]],
+    .ret (.bool true)]
+
 def const_CCAM_OP_CALL : Expr := (.int 17)
 
 def const_CCAM_TYPE_INT : Expr := (.int 1)
@@ -597,6 +1048,8 @@ def const_CCAM_RETURN_INT : Expr := (.int 1)
 def const_CCAM_RETURN_BOOL : Expr := (.int 2)
 
 def const_CCAM_RETURN_VOID : Expr := (.int 3)
+
+def const_CCAM_MAX_OUTPUT_BYTES : Expr := (.int 1048576)
 
 def const_CCAM_OP_EMIT_BYTES : Expr := (.int 18)
 
@@ -628,14 +1081,33 @@ def const_CCAM_OP_BRANCH : Expr := (.int 12)
 
 def const_CCAM_OP_TRAP : Expr := (.int 15)
 
+def const_CCAM_MAX_STEPS : Expr := (.int 10000000)
+
+def const_CCAM_MAX_CALL_DEPTH : Expr := (.int 256)
+
 def const_CCAM_MEM_MAX_REGIONS : Expr := (.int 8)
 
 def const_CCAM_MEM_MAX_BYTES : Expr := (.int 4096)
 
 def const_CCAM_I64_MIN : Expr := (.bin .sub (.neg (.int 9223372036854775807)) (.int 1))
 
+def const_CCAM_MAX_FUNCTIONS : Expr := (.int 4096)
+
+def const_CCAM_MAX_FUNCTION_NAME_BYTES : Expr := (.int 1024)
+
+def const_CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES : Expr := (.int 262144)
+
+def const_CCAM_MAX_REGISTERS : Expr := (.int 4096)
+
+def const_CCAM_MAX_TOTAL_REGISTERS : Expr := (.int 262144)
+
+def const_CCAM_MAX_INSTRUCTIONS : Expr := (.int 65536)
+
+def const_CCAM_MAX_CALL_ARGUMENTS : Expr := (.int 262144)
+
 def func : String → Option Func
   | "ccam_call_machine_step" => some ccam_call_machine_step
+  | "ccam_call_machine_create" => some ccam_call_machine_create
   | "ccam_call_machine_trap" => some ccam_call_machine_trap
   | "ccam_register_error" => some ccam_register_error
   | "ccam_register_read_int" => some ccam_register_read_int
@@ -645,6 +1117,7 @@ def func : String → Option Func
   | "ccam_register_write_bool" => some ccam_register_write_bool
   | "ccam_mem_unwind_frame" => some ccam_mem_unwind_frame
   | "ccam_machine_step" => some ccam_machine_step
+  | "ccam_call_machine_create_with_output_budget" => some ccam_call_machine_create_with_output_budget
   | "ccam_register_int" => some ccam_register_int
   | "ccam_register_bool" => some ccam_register_bool
   | "ccam_mem_manager_valid" => some ccam_mem_manager_valid
@@ -655,6 +1128,21 @@ def func : String → Option Func
   | "ccam_mul" => some ccam_mul
   | "ccam_div" => some ccam_div
   | "ccam_rem" => some ccam_rem
+  | "ccam_empty_call_machine" => some ccam_empty_call_machine
+  | "ccam_validate_multi_function" => some ccam_validate_multi_function
+  | "ccam_copy_function" => some ccam_copy_function
+  | "ccam_mem_manager" => some ccam_mem_manager
+  | "ccam_validation_error" => some ccam_validation_error
+  | "ccam_validate_call_sites" => some ccam_validate_call_sites
+  | "ccam_copy_instruction" => some ccam_copy_instruction
+  | "ccam_validate_single_frame" => some ccam_validate_single_frame
+  | "ccam_validate_function_control_flow" => some ccam_validate_function_control_flow
+  | "ccam_validation_ok" => some ccam_validation_ok
+  | "ccam_copy_call_site" => some ccam_copy_call_site
+  | "ccam_copy_byte_data" => some ccam_copy_byte_data
+  | "ccam_register_has_type" => some ccam_register_has_type
+  | "ccam_valid_target" => some ccam_valid_target
+  | "ccam_valid_trap_reason" => some ccam_valid_trap_reason
   | _ => none
 
 def const : String → Option Expr
@@ -667,6 +1155,7 @@ def const : String → Option Expr
   | "CCAM_RETURN_INT" => some const_CCAM_RETURN_INT
   | "CCAM_RETURN_BOOL" => some const_CCAM_RETURN_BOOL
   | "CCAM_RETURN_VOID" => some const_CCAM_RETURN_VOID
+  | "CCAM_MAX_OUTPUT_BYTES" => some const_CCAM_MAX_OUTPUT_BYTES
   | "CCAM_OP_EMIT_BYTES" => some const_CCAM_OP_EMIT_BYTES
   | "CCAM_OP_MOVE" => some const_CCAM_OP_MOVE
   | "CCAM_OP_CONST_I" => some const_CCAM_OP_CONST_I
@@ -682,9 +1171,18 @@ def const : String → Option Expr
   | "CCAM_OP_JUMP" => some const_CCAM_OP_JUMP
   | "CCAM_OP_BRANCH" => some const_CCAM_OP_BRANCH
   | "CCAM_OP_TRAP" => some const_CCAM_OP_TRAP
+  | "CCAM_MAX_STEPS" => some const_CCAM_MAX_STEPS
+  | "CCAM_MAX_CALL_DEPTH" => some const_CCAM_MAX_CALL_DEPTH
   | "CCAM_MEM_MAX_REGIONS" => some const_CCAM_MEM_MAX_REGIONS
   | "CCAM_MEM_MAX_BYTES" => some const_CCAM_MEM_MAX_BYTES
   | "CCAM_I64_MIN" => some const_CCAM_I64_MIN
+  | "CCAM_MAX_FUNCTIONS" => some const_CCAM_MAX_FUNCTIONS
+  | "CCAM_MAX_FUNCTION_NAME_BYTES" => some const_CCAM_MAX_FUNCTION_NAME_BYTES
+  | "CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES" => some const_CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES
+  | "CCAM_MAX_REGISTERS" => some const_CCAM_MAX_REGISTERS
+  | "CCAM_MAX_TOTAL_REGISTERS" => some const_CCAM_MAX_TOTAL_REGISTERS
+  | "CCAM_MAX_INSTRUCTIONS" => some const_CCAM_MAX_INSTRUCTIONS
+  | "CCAM_MAX_CALL_ARGUMENTS" => some const_CCAM_MAX_CALL_ARGUMENTS
   | _ => none
 
 def program : Program := { func, const }
