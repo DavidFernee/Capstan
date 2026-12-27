@@ -312,6 +312,12 @@ def dressed(path):
         hand = p0[(matter == SKIN_M) & (left == s) & (limb >= 0)]
         reach[m] = cKDTree(hand).query(p0[m])[0]
         kind[m & (reach < 45)] = CUFF
+    # the hems of the silks are read off smoothly, or a fold that hangs over the waist would be cut to rags
+    sheet = smoother(len(p0), t[silk[t].all(1)])
+    level = rise.copy()
+    for _ in range(25):
+        level[silk] = (sheet @ level)[silk]
+    rise = np.where(silk, level, rise)
     # the silks are tucked in: they come down inside the band of the breeches, and what is further down is not seen
     kind[silk & (rise < waist - 14)] = 0
     # and end at the foot of the neck, where a collar stands
@@ -319,8 +325,15 @@ def dressed(path):
     to_head = o + np.array([0, -40, 0]) @ axes - (root + nape) / 2
     to_head /= np.linalg.norm(to_head)
     root = (root + nape) / 2
-    kind[silk & ((p0 - root) @ to_head > 4) & (np.linalg.norm(p0 - root, axis=1) < 200)] = 0
+    # (only round the neck: with the arms forward the top of a shoulder comes as high)
+    along = (p0 - root) @ to_head
+    kind[silk & (along > 4) & (np.linalg.norm(p0 - root - along[:, None] * to_head, axis=1) < 88) & (along < 200)] = 0
     tuck = np.where(silk, 1 - smooth((rise - waist - 4) / 60), 0)
+    # where they are drawn aside, at the fold of a hip or beside the collar, what shows is more of them, close to the body
+    away = np.linalg.norm(p0 - root - along[:, None] * to_head, axis=1)
+    facing = slopes(p0, t[suit[t].all(1)]) @ np.array([0, -1., 0])
+    lining = suit & trunk & (rise >= waist) & (rise < waist + 130) & (facing > -.55) | bare & ((away > 60) | (along < 2))
+    kind[lining] = SILK
     # what a boot hides goes
     boots = []
     for s in (True, False):
@@ -342,7 +355,8 @@ def dressed(path):
     known = np.nonzero((matter == SKIN_M) & (bone < HEAD) & (bone >= 3))[0]
     lies[bare] = np.median(lies[known], axis=0) if len(known) else np.median(lies[matter == SKIN_M], axis=0)
     lies[silk] = np.column_stack([np.full(silk.sum(), 255), 255 * (flat[:, 1] - low) / (high - low), 127.5 + flat[:, 0] * 255 / 1300])
-    out = np.select([kind == BREECH, bare & ~neck, bare], [2.5, -4., -1.], 0.)
+    lies[lining] = lies[silk][cKDTree(p0[silk]).query(p0[lining])[1]]
+    out = np.select([lining, kind == BREECH, bare & ~neck, bare], [np.where(bare, 2., 0.), 2.5, -4., -1.], 0.)
     out[kind == CUFF] = -4 * smooth((reach[kind == CUFF] - 16) / 14)            # and goes up inside the sleeve
     out[(kind == BREECH) & trunk] += 3 * smooth((rise - waist + 45) / 40)[(kind == BREECH) & trunk]     # over the tail of the silks
     out[sock] = -3
@@ -366,6 +380,7 @@ def dressed(path):
     m = smoother(len(p0), t)
     under = np.nonzero(suit & (trunk | neck))[0]
     loose = np.nonzero(silk & (tuck > 0) & (kind != 0))[0]
+    wide = np.nonzero(silk & (kind != 0) & (np.abs(paint[:, 0]) < 250 * 32) & (rise > waist))[0]
     kept = []
     for p in places:
         n = slopes(p, t)
@@ -378,6 +393,14 @@ def dressed(path):
         up /= np.maximum(np.linalg.norm(up, axis=1), 1e-9)[:, None]
         off = ((p[loose] - at) * up).sum(1)
         q[loose] -= up * ((off - 2.) * tuck[loose])[:, None]
+        # a race's wind lays them against the back: spare cloth stands up there in one fold, because it cannot go through itself, and is pressed down to about 14 mm
+        near = cKDTree(p[under]).query(p[wide], k=6)
+        w = 1 / (near[0] + 2)
+        w /= w.sum(1)[:, None]
+        at, up = (p[under][near[1]] * w[..., None]).sum(1), (slopes(p, body)[under][near[1]] * w[..., None]).sum(1)
+        up /= np.maximum(np.linalg.norm(up, axis=1), 1e-9)[:, None]
+        over = np.maximum(((q[wide] - at) * up).sum(1) - 7, 0)
+        q[wide] -= up * (over - over / (1 + over / 7))[:, None] * smooth((up[:, 1:2] - .2) / .4)
         for i in range(30):
             r = m @ q
             who = ~rim & (seat | (kind == BREECH) & (i < 6) | (kind == SILK) & (i < 1) | (bare | (kind == CUFF)) & (i < 8))

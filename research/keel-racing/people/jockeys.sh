@@ -1,7 +1,7 @@
 #!/bin/sh
 # The jockeys, made from the newest shared people.     jockeys.sh TREE BUILT OUT [WHO...]
-# TREE: a checkout of the branch that has everybody's newest people joined (claude/project-thread-e10wh9, #1419; made with 69b0809d0). BUILT: this folder's build, after page.sh has made the
-# horses and seats. OUT: where the page's files go. Two at a time unless WORKERS says otherwise; about 6 minutes each.
+# TREE: a checkout of the branch that has everybody's newest people joined (claude/project-thread-e10wh9, #1419; made with 5687660ff). BUILT: this folder's build, after page.sh has made the
+# horses and seats. OUT: where the page's files go. Two at a time unless WORKERS says otherwise; about 12 minutes each.
 set -eu
 R=$(cd "$(dirname "$0")/.." && pwd); T=$(cd "$1" && pwd); B=$(cd "$2" && pwd); mkdir -p "$3" "$B/men"; O=$(cd "$3" && pwd); shift 3
 [ -x "$B/jockey_from" ] || (

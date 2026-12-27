@@ -1,7 +1,7 @@
 #!/bin/sh
 # The people who come to the Cup, made into light figures by research/keel-people, in clothes that programs here choose (racewear.cap).
 #   racegoers.sh TREE BUILT OUT < racegoers.txt
-# TREE: a checkout of the branch that has everybody's newest people and clothes joined (claude/project-thread-e10wh9, #1419; made with 69b0809d0). BUILT: where the programs go.
+# TREE: a checkout of the branch that has everybody's newest people and clothes joined (claude/project-thread-e10wh9, #1419; made with 5687660ff). BUILT: where the programs go.
 # racegoers.txt has a line each: NUMBER WOMAN HOME OTHER, as research/keel-people/people.sh has them. Two at a time, up to 6 GB each; about 8 minutes a person.
 set -eu
 H=$(cd "$(dirname "$0")" && pwd); T=$(cd "$1" && pwd); mkdir -p "$2" "$3/whole"; B=$(cd "$2" && pwd); O=$(cd "$3" && pwd); K="$T/research/keel-people"
