@@ -1,0 +1,44 @@
+// Keel carnival: drape. A round of cloth let fall over something modelled in clay (lib/sculpt) until it hangs still, so that its folds are where falling put them. 1/64 mm.
+//
+//   Drape d=drape(neck,drop,step_,seed);  d.lay(at,over);  d.fall(clay,steps);  d.shape(name,mat,deep,pale,holes)
+//
+// The cloth is a ring: `neck` mm across the hole in its middle (0 for a whole sheet), `drop` mm from there to its hem. It resists being stretched along, around and askew, and a little being creased; it slides on what it lies on,
+// with friction. The floor is y=0. Position-based (Mueller and others, 2007): each step falls, then what is stretched is pulled back. Weight, friction and stiffness are SUPPOSED.
+const int U_=64;const int AIR=984;                                          // of 1024: what a step leaves of the last one's speed
+export struct Drape { int n;int m;int neck;int step_;List<int> p;List<int> old;int seed;List<int> roots;int floor_;List<int> pins;
+    int dice_(int most){self.seed=(self.seed*48271)%2147483647;return self.seed%most;}
+    // Set round a point like a wide funnel, a little uneven, or it would never fold; the hole keeps its place.
+    void lay(P3 at,int rise){int n=self.n;for(int j=0;j<self.m;j+=1){int r=(self.neck+j*self.step_)*U_;for(int i=0;i<n;i+=1){int t=i*4096/n;int lift=self.dice_(12*U_)+m_sin(t*7+self.seed%4096)*j/m_max(self.m,1)*26*U_/16384;int y=at.y*U_+lift-j*self.step_*U_*rise/1024;self.p.push(at.x*U_+r/16384*m_cos(t)+(r%16384)*m_cos(t)/16384);self.p.push(y);self.p.push(at.z*U_+r/16384*m_sin(t)+(r%16384)*m_sin(t)/16384);}}
+        for(int i=0;i<self.p.len();i+=1){self.old.push(self.p[i]);}}
+    // Two corners no further apart than l, and if `stiff` (of 1024) is not nought not much nearer either.
+    void hold_(int a,int b,int l,int stiff,int fixed_){List<int> p=self.p;int o=a*3;int q=b*3;int x=p[q]-p[o];int y=p[q+1]-p[o+1];int z=p[q+2]-p[o+2];int d=x*x+y*y+z*z;if(d<=l*l&&stiff==0){return;}int k=m_max(quick_root(self.roots,d),1);int go=(k-l)*1024/k;if(k<l){go=go*stiff/1024;}
+        int half=go/2;if(a<fixed_){p[q]-=x*go/1024;p[q+1]=p[q+1]-y*go/1024;p[q+2]=p[q+2]-z*go/1024;return;}p[o]+=x*half/1024;p[o+1]=p[o+1]+y*half/1024;p[o+2]=p[o+2]+z*half/1024;p[q]-=x*half/1024;p[q+1]=p[q+1]-y*half/1024;p[q+2]=p[q+2]-z*half/1024;}
+    // Somebody holds it there: at a place, mm, a way along the cloth from its middle, and so many 4096ths of a turn round from x to z.
+    void pin(int along,int turn,P3 at){self.pins.push((along/self.step_*self.n+turn*self.n/4096)*3);self.pins.push(at.x*U_);self.pins.push(at.y*U_);self.pins.push(at.z*U_);}
+    void fall(Clay c,int steps){
+        int n=self.n;int m=self.m;int fixed_=0;if(self.neck>0){fixed_=n;}List<int> p=self.p;List<int> old=self.old;c.all_bars();int thick=5*256;
+        for(int s=0;s<steps;s+=1){
+            for(int i=fixed_*3;i<p.len();i+=1){int v=(p[i]-old[i])*AIR/1024;old[i]=p[i];p[i]+=m_clamp(v,-380,380);if(i%3==1){p[i]=p[i]-20;}}
+            for(int r=0;r<9;r+=1){
+                for(int j=0;j<m;j+=1){int around=(self.neck+j*self.step_)*U_*6434/1024/n;for(int i=0;i<n;i+=1){int a=j*n+i;int right=j*n+(i+1)%n;if(j>0||fixed_==0){self.hold_(a,right,around,130,fixed_);}
+                    if(j+1<m){self.hold_(a,a+n,self.step_*U_,300,fixed_);int askew=quick_root(self.roots,around*around+self.step_*self.step_*U_*U_)*103/100;self.hold_(a,right+n,askew,0,fixed_);self.hold_(right,a+n,askew,0,fixed_);}
+                    if(r==0&&j+2<m){self.hold_(a,a+n*2,self.step_*U_*2,60,fixed_);}if(r==0&&around>12*U_&&(j>0||fixed_==0)){self.hold_(a,j*n+(i+2)%n,around*2,34,fixed_);}}}
+                List<int> pins=self.pins;for(int k=0;k<pins.len();k+=4){int o=pins[k];for(int q=0;q<3;q+=1){int to=pins[k+1+q];int now=p[o+q]+m_clamp(to-p[o+q],-260,260);p[o+q]=now;old[o+q]=now;}}
+                if(r%2==0){self.touch_(c,fixed_,thick);}}}}
+    // Whatever has got into the clay or the floor is put back on it, and loses most of its speed there.
+    void touch_(Clay c,int fixed_,int thick){int n=self.n;int m=self.m;List<int> p=self.p;List<int> old=self.old;for(int a=fixed_;a<n*m;a+=1){int o=a*3;int x=p[o]/2;int y=p[o+1]/2;int z=p[o+2]/2;int d=c.look(x,y,z)-thick;
+                if(d<0){int e=96;int d1=c.look(x+e,y+e,z+e);int d2=c.look(x+e,y-e,z-e);int d3=c.look(x-e,y+e,z-e);int d4=c.look(x-e,y-e,z+e);int gx=d1+d2-d3-d4;int gy=d1-d2+d3-d4;int gz=d1-d2-d3+d4;int l=m_max(quick_root(self.roots,gx*gx+gy*gy+gz*gz),1);int out=m_min(-d/4,1600);p[o]+=gx*out/l;p[o+1]=p[o+1]+gy*out/l;p[o+2]=p[o+2]+gz*out/l;for(int k=0;k<3;k+=1){old[o+k]=old[o+k]+((p[o+k]-old[o+k])*80/100);}}
+                if(p[o+1]<self.floor_*U_){p[o+1]=self.floor_*U_;old[o]+=(p[o]-old[o])*7/10;old[o+2]=old[o+2]+((p[o+2]-old[o+2])*7/10);}}}
+
+    P3 at_(int j,int i){int o=(m_clamp(j,0,self.m-1)*self.n+(i+self.n)%self.n)*3;return p3(self.p[o],self.p[o+1],self.p[o+2]);}
+    // holes: x y z and a size, mm, of places burnt dark. A fold's bottom is in `deep`, its top in `pale`.
+    void shape(string name,int mat,int deep,int pale,List<int> holes){
+        int n=self.n;int m=self.m;List<int> nor=new List<int>();List<int> rgb=new List<int>();
+        for(int j=0;j<m;j+=1){for(int i=0;i<n;i+=1){P3 a=p_sub(self.at_(j,i+1),self.at_(j,i-1));P3 b=p_sub(self.at_(j+1,i),self.at_(j-1,i));P3 g=p_cross(b,a);int k=m_max(m_abs(g.x),m_max(m_abs(g.y),m_abs(g.z)))/16384+1;P3 v=p_unit(p3(g.x/k,g.y/k,g.z/k));nor.push(v.x);nor.push(v.y);nor.push(v.z);
+            P3 o=self.at_(j,i);int dip=0;for(int e=1;e<=3;e+=2){P3 u=p_add(self.at_(j,i+e),0,0,0);P3 w=self.at_(j,i-e);dip+=(((u.x+w.x)/2-o.x)*v.x+((u.y+w.y)/2-o.y)*v.y+((u.z+w.z)/2-o.z)*v.z)/16384;}
+            int e=m_clamp(200-dip*3/U_*2,40,256);if(v.y<0){e=e*3/4;}int c=blend_rgb(deep,pale,e/16*16);for(int h=0;h+3<holes.len();h+=4){int x=o.x/U_-holes[h];int y=o.y/U_-holes[h+1];int z=o.z/U_-holes[h+2];int r=holes[h+3];if(x*x+y*y*3/5+z*z/2<r*r){c=0x050506;}}rgb.push(c);}}
+        println($"shape {name} {(m-1)*n*2}");
+        for(int j=0;j+1<m;j+=1){for(int i=0;i<n;i+=1){int a=j*n+i;int b=j*n+(i+1)%n;string u=self.corner_(a,nor,rgb);string v=self.corner_(b,nor,rgb);string w=self.corner_(a+n,nor,rgb);string z=self.corner_(b+n,nor,rgb);println($"{mat}{u}{v}{z}");println($"{mat}{u}{z}{w}");}}}
+    string corner_(int a,List<int> nor,List<int> rgb){int o=a*3;return $" {-(self.p[o+2]/U_)} {self.p[o+1]/U_} {self.p[o]/U_} {oct16(-nor[o+2],nor[o+1],nor[o])} {rgb[a]}";}
+}
+export Drape drape(int neck,int drop,int step_,int around,int seed){return new Drape{n:around,m:drop/step_+1,neck:neck,step_:step_,p:new List<int>(),old:new List<int>(),seed:seed,roots:ROOTS,floor_:4,pins:new List<int>()};}

@@ -10,6 +10,12 @@ Usage: python3 -I tests/std/num_diff.py [ROOT] [--records N] [--seed S] [--nativ
 """
 import itertools, os, random, re, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 MIN, MAX = -2**63, 2**63 - 1
 DEC = re.compile(rb"(0|-?[1-9][0-9]*)\Z")
 HEX = re.compile(rb"[0-9a-fA-F]+\Z")
@@ -88,7 +94,7 @@ def main():
         builds = []
         c = os.path.join(tmp, "d.c"); exe = os.path.join(tmp, "d")
         subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w",
+        subprocess.run([CAPSTAN_LINK, "-O2", "-std=gnu11", "-w",
                         "-I" + os.path.join(root, "runtime"), c, "-o", exe], check=True)
         builds.append(("C backend", exe))
         if "--native" in argv:

@@ -1,0 +1,31 @@
+// Keel carnival: sculpt. What is modelled by hand rather than built: worked in Keel's clay (keel-athletes' lib/clay), in millimetres, and written down for the page.
+//
+//   Sculpt s=sculpt(blend);  s.bar(a,b,ra,rb,belly);  s.lump(a,r);  s.both(...) does the same on the other side too;  s.cut() takes away from here on, s.add() puts on again
+//   s.shape(name,cell,mat,deep,pale);     one shape for the page: its hollows in `deep`, the rest in `pale`, by how much of the open a place sees
+//
+// x to the side, y up, z the way it looks. The page's things look to -x, so shape() turns it so.
+export struct At_ { P3 o;P3 x;P3 y;P3 z; }                    // clay's frames, which only people need
+export P3 m3(int x,int y,int z){return p3(x*32,y*32,z*32);}
+export int blend_rgb(int a,int b,int k){int o=0;for(int s=16;s>=0;s-=8){int u=(a>>s)&255;int v=(b>>s)&255;o=o*256+u+(v-u)*k/256;}return o;}
+export struct Sculpt { Clay c;int blend;P3 lo;P3 hi;
+    void see_(P3 a,int r){self.lo=p3(m_min(self.lo.x,a.x-r),m_min(self.lo.y,a.y-r),m_min(self.lo.z,a.z-r));self.hi=p3(m_max(self.hi.x,a.x+r),m_max(self.hi.y,a.y+r),m_max(self.hi.z,a.z+r));}
+    void soft(int mm){self.c.k=mm*32;}
+    void cut(){self.c.cut=true;}
+    void add(){self.c.cut=false;}
+    // From here on bars are `to`/1024 as wide that way as across; round() ends it.
+    void broad(int x,int y,int z,int to){int l=m_max(m_isqrt(x*x+y*y+z*z),1);self.c.flatten(p3(x*1048576/l,y*1048576/l,z*1048576/l),to);}
+    void round(){self.c.round_();}
+    void bar(P3 a,P3 b,int ra,int rb,int belly){if(!self.c.cut){int r=m_max(ra,rb)+m_max(belly,0);r=r*m_max(self.c.flat,1024)/1024+self.c.k/64;self.see_(a,r);self.see_(b,r);}self.c.bar(m3(a.x,a.y,a.z),m3(b.x,b.y,b.z),ra*32,rb*32,belly*32);}
+    void lump(P3 a,int r){self.bar(a,a,r,r,0);}
+    void both(P3 a,P3 b,int ra,int rb,int belly){self.bar(a,b,ra,rb,belly);int f=self.c.fx;self.c.fx=-f;self.bar(p3(-a.x,a.y,a.z),p3(-b.x,b.y,b.z),ra,rb,belly);self.c.fx=f;}
+    void path(List<int> l,int ra,int rb){int n=l.len()/3;for(int i=0;i+1<n;i+=1){int o=i*3;self.bar(p3(l[o],l[o+1],l[o+2]),p3(l[o+3],l[o+4],l[o+5]),ra+(rb-ra)*i/(n-1),ra+(rb-ra)*(i+1)/(n-1),0);}}
+    void both_path(List<int> l,int ra,int rb){self.path(l,ra,rb);List<int> m=new List<int>();for(int i=0;i<l.len();i+=1){int v=l[i];if(i%3==0){v=-v;}m.push(v);}self.path(m,ra,rb);}
+    void shape(string name,int cell,int mat,int deep,int pale){
+        Clay c=self.c;P3 a=m3(self.lo.x-cell*3,self.lo.y-cell*3,self.lo.z-cell*3);P3 b=m3(self.hi.x+cell*3,self.hi.y+cell*3,self.hi.z+cell*3);Cast t=c.mould(cell*32,0,a,b);Carved f=t.f;List<int> open=new List<int>();
+        // How far the skin is, a finger and a hand's breadth out from a place: on open ground just that far, in a hollow less.
+        for(int i=0;i<f.pos.len();i+=3){int k=256;for(int q=0;q<2;q+=1){int out=cell*2;if(q==1){out=cell*6;}int x=f.pos[i]+f.nor[i]*out/512;int y=f.pos[i+1]+f.nor[i+1]*out/512;int z=f.pos[i+2]+f.nor[i+2]*out/512;c.choose(x,y,z,out*64);int d=c.look(x,y,z);k=m_min(k,m_clamp(d/out,0,256));}open.push(k/16*17);}
+        println($"shape {name} {f.triangles()}");
+        for(int i=0;i<f.triangles();i+=1){string line=$"{mat}";for(int k=0;k<3;k+=1){int p=f.tri[i*3+k];int o=p*3;int e=m_min(open[p],256);line+=$" {-(f.pos[o+2]/32)} {f.pos[o+1]/32} {f.pos[o]/32} {oct16(-f.nor[o+2],f.nor[o+1],f.nor[o])} {blend_rgb(deep,pale,e)}";}println(line);}}
+}
+export Sculpt sculpt(int blend){Clay c=clay();c.k=blend*32;c.finely=true;int far=1<<30;return new Sculpt{c:c,blend:blend,lo:p3(far,far,far),hi:p3(-far,-far,-far)};}
+export List<int> nums(string s){List<int> l=new List<int>();int v=0;bool any=false;bool below=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;any=true;}else if(c==45){below=true;}else if(any){if(below){v=-v;}l.push(v);v=0;any=false;below=false;}}if(any){if(below){v=-v;}l.push(v);}return l;}

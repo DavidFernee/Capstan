@@ -1,0 +1,19 @@
+// Checks of people at every door, boot and bonnet of every road vehicle: in or on, and out again by the same way.    kerbside_checks [KIND]
+// For each part that opens and each of eight people: hands on what they hold, nothing passed through, joints within a real one's reach, balance, and no hand flung.
+int found_wrong(string what,bool ok,string say){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what+": "+say);return 1;}
+int only_(Tainted a){for(int i=0;i<KINDS;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// A semi-trailer's back doors swing right round against its sides; they are drawn and move, but nobody is posed at them yet. A tipper's tail gate is let go from the cab.
+bool used_(Leaf q){return q.name!="trailer door"&&q.name!="tail gate";}
+int main(){List<Tainted> a=args(1,2,40);int one_=-1;if(a.len()>0){one_=only_(a[0]);if(one_<0){println("kerbside_checks [0 to 17]");return 2;}}int bad=0;int n=0;Country g=land(sea(700,900),900,330);g.paved=4100;int parts_=0;
+    for(int kind=0;kind<KINDS;kind+=1){if((one_>=0&&kind!=one_)||kind==15){continue;}Built b=vehicle_of(kind,0);int half=b.z.length/2;Footing f=new Footing{half:half,mid:half,lift:0,nose:0,lean:0};string whose=roadster(kind).name;
+        for(int leaf=0;leaf<b.m.leaves.len();leaf+=1){if(!used_(b.m.leaves[leaf])){continue;}parts_+=1;bool bus=is_bus_door(b.m.leaves[leaf]);string part=$"{whose}, {b.m.leaves[leaf].name} {leaf}";
+            if(let s=still_but(b,f,leaf,b.shod_with(0,0,0,f,true))){if(let l=leaf_spin(b,f,leaf)){int ways=1;if(bus){ways=2;}for(int w=0;w<ways;w+=1){string wrong="";int through=0;int grip=0;int hip=0;int knee=0;int aside=0;int fast=0;bool all_done=true;
+                for(int who=8;who<16;who+=1){Boarding x=way_in(kind,b,f,leaf,g,who);if(w==1){List<int> out_=new List<int>();out_.push(1);x=by_way(b,f,leaf,g,who,out_);}Judged o=judged(x,s,l,5);through+=o.through;grip=m_max(grip,o.grip);hip=m_max(hip,o.hip);knee=m_max(knee,o.knee);aside=m_max(aside,o.astride);fast=m_max(fast,o.fast);if(x.door.at_(x.long_)!=0){all_done=false;}
+                    string p="";if(o.through>0){p=p+$" {o.through} touches ({o.first});";}if(o.grip>25){p=p+$" a hand {o.grip} mm off;";}if(o.stretch>6){p=p+$" a leg stretched {o.stretch} mm;";}if(o.hip>HIP_BENDS){p=p+$" hip {o.hip};";}if(o.knee>KNEE_BENDS){p=p+$" knee {o.knee};";}if(o.astride>LEG_ASIDE){p=p+$" leg aside {o.astride};";}if(o.tipped>450){p=p+$" {o.tipped} mm past the feet;";}if(o.hangs>60){p=p+$" {o.hangs*10} ms off balance;";}if(o.fast>2500){p=p+$" a hand at {o.fast} mm/s;";}if(o.loose>0){p=p+$" {o.loose} moments with nothing beneath;";}if(o.skip>1){p=p+$" a foot slips {o.skip} mm;";}
+                    if(p.len()>0){wrong=wrong+$" person {who}:"+p;}}
+                string way="";if(bus){way=", getting on";if(w==1){way=", getting off";}}
+                bad+=found_wrong(part+way+$": eight people, {through} touches, hands within {grip} mm, hip {hip}, knee {knee}, leg aside {aside} degrees, hands to {fast} mm/s",wrong.len()==0,wrong);n+=1;if(!bus){bad+=found_wrong(part+": shut again at the end",all_done,"not so");n+=1;}
+                }}else{bad+=1;n+=1;println("FAIL: "+part+": nothing drawn");}}else{bad+=1;n+=1;println("FAIL: "+part+": no scene");}}}
+    // The same test must notice somebody walking at a shut door.
+    if(one_<0||one_==1){Built b=vehicle_of(1,0);int half=b.z.length/2;Footing f=new Footing{half:half,mid:half,lift:0,nose:0,lean:0};if(let s=still_but(b,f,0,b.shod_with(0,0,0,f,true))){if(let l=leaf_spin(b,f,0)){Boarding w=way_in(1,b,f,0,g,10);w.door=dial_("0 0");Judged o=judged(w,s,l,5);bad+=found_wrong("a door kept shut is noticed",o.through>10,$"only {o.through} touches");n+=1;}}}
+    println($"{parts_} doors and lids; {n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;}

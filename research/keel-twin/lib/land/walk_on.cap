@@ -1,0 +1,28 @@
+// Keel library: land/walk_on. On to a bus and off it: the doors part by themselves, and somebody walks through and up or down the one step.
+//   Boarding b=onto_bus(built,footing,leaf,country,who,out)        out: gets off, facing the way she goes, instead of on; b.at_time(t) as in land/boarding
+//
+// Both leaves of a doorway glide apart together, whichever of the two is asked for. The hips keep an even pace and the feet are laid under them: down before the hips by a third of a stride,
+// up again when they have gone past by rather more. Where the step is, one foot is set down short of it and the next lands clear of it.
+export bool is_bus_door(Leaf q){return q.axis==4&&(q.name=="front door"||q.name=="middle door");}
+const int PACE=560;
+export Boarding onto_bus(Built b,Footing v,int which,Country g,int who,bool out){Leaf q=b.m.leaves[which];Person k=boarder(who);int hs=842*k.build.legs()/1000+94;int floor=b.m.floor;
+    // the middle of the doorway, between the two leaves that share a name
+    int lo=WIDE;int hi=-WIDE;for(int i=0;i<b.m.leaves.len();i+=1){Leaf o=b.m.leaves[i];if(o.name!=q.name){continue;}for(int j=0;j<o.skin.t.len();j+=6){int x=o.skin.t[j]/64;lo=m_min(lo,x);hi=m_max(hi,x);}}int x=(lo+hi)/2;int edge=b.m.c.out_at(x,700);
+    // along the way she goes: where it starts, the edge of the step, and each footfall
+    int short_=265;if(out){short_=170;}int e=PACE+400+short_;int way=-1;int z0=edge+e;int heads=1024;if(out){way=1;z0=edge-e;heads=3072;}int far=e-short_+PACE*2;
+    Track hip=track_();Track chest=track_();Track l=track_();Track r=track_();Track fl=track_();Track fr=track_();int start=150;int last=start+far*100/1050+40;int side=90*way;
+    // feet: the left first
+    List<int> falls=new List<int>();falls.push(400);falls.push(400+PACE);falls.push(400+PACE*2);falls.push(400+PACE*3-160);falls.push(400+PACE*3-160);int was_l=0;int was_r=0;fl.to(0,x+side,level_(0,e,floor,out),z0,FREE,0);fr.to(0,x-side,level_(0,e,floor,out),z0,FREE,0);
+    for(int i=0;i<falls.len();i+=1){int s=falls[i];int was=was_l;Track f=fl;int at_x=x+side;if(i%2==1){was=was_r;f=fr;at_x=x-side;}int t1=when_(s-215,far,start,last);int t0=when_(was+345,far,start,last);if(i<2){t0=when_(m_max(s-PACE-195,1),far,start,last);}if(i==falls.len()-1){t1=last+14;}t0=m_min(t0,t1-26);int y0=level_(was,e,floor,out);int y1=level_(s,e,floor,out);f.to(t0,at_x,y0,z0+was*way,FREE,0);
+        if(y0!=y1){int by=e-300;if(out){by=e+95;}int part=(by-was)*1000/(s-was);f.to(t0+(t1-t0)*part/1000,at_x,floor+90+45,z0+by*way,FREE,20);f.to(t1,at_x,y1,z0+s*way,FREE,20);}else{f.to(t1,at_x,y1,z0+s*way,FREE,55);}
+        if(i%2==1){was_r=s;}else{was_l=s;}}
+    int end=last+110;fl.to(end,x+side,level_(was_l,e,floor,out),z0+was_l*way,FREE,0);fr.to(end,x-side,level_(was_r,e,floor,out),z0+was_r*way,FREE,0);
+    for(int t=0;t<=end;t+=3){int s=gone_(t,far,start,last);int up=m_clamp((s-e+95)*1024/330,0,1024);if(out){up=m_clamp((e+90-s)*1024/260,0,1024);}int y=hs+floor*ease(up)/1024;int pace=m_min(m_min(t-start,last-t)*20,1024);if(pace<0){pace=0;}
+        int bob=12-m_abs(m_sin((s*2048/PACE)&4095))*24/16384;hip.to(t,x,y-14+bob*pace/1024,z0+s*way,FREE,0);chest.to(t,x,y+436+bob*pace/1024,z0+(s+18*pace/1024)*way,FREE,0);int swing=m_cos(((s-400)*2048/PACE)&4095)*pace/1024*165/16384;
+        l.to(t,-15+swing,-462+m_abs(swing)/8,235,HANGS,0);r.to(t,-15-swing,-462+m_abs(swing)/8,-235,HANGS,0);}
+    P3 here=p3(x-v.half,0,z0);return new Boarding{into:q.name,v:v,f:b.m.flap_of(soup(),q),door_a:p3(lo,1500,edge),door_b:p3(hi,1500,edge),lintel:p3(x,-9000,0),shuts:true,sits:false,g:g,who:k,flesh:soup(),at_:p3(here.x,g.height(here.x,z0),z0),long_:end,hip:hip,chest:chest,left:l,right:r,foot_l:fl,foot_r:fr,turned:dial_($"0 {heads}"),door:dial_($"0 0 120 1024 {end-105} 1024 {end} 0"),look:dial_("0 0"),nod:dial_($"0 -30 {start+60} -110 {last} -30"),toe_l:dial_("0 0"),toe_r:dial_("0 0"),rests:dial_("0 0"),tucks:dial_("0 0")};}
+// How far she has gone at a time: from standing to an even pace over a third of a second, and the same to stop.
+int gone_(int t,int far,int start,int last){int all_=last-start;int ramp=40;int u=m_clamp(t-start,0,all_);int full=all_-ramp;int s2=0;if(u<ramp){s2=u*u*1000/(2*ramp);}else if(u<=all_-ramp){s2=(u-ramp/2)*1000;}else{int w=all_-u;s2=full*1000-w*w*1000/(2*ramp);}return s2/10*far/(full*100);}
+int when_(int s,int far,int start,int last){int t=start;while(t<last&&gone_(t,far,start,last)<s){t+=1;}return t;}
+// How high an ankle stands, so far along: on the road or on the floor of the bus.
+int level_(int s,int e,int floor,bool out){if((s>e)!=out){return floor+90;}return 90;}

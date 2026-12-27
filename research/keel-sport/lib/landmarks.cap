@@ -1,0 +1,31 @@
+// Keel sport: landmarks. Things that belong to one ground and are known by sight.
+//
+//   scoreboard(soup,foot,looks);       a hand-worked board of four storeys with a clock on its parapet, looking along the level way looks
+//   fig_tree(soup,foot,17000,seed);    a Moreton Bay fig: short buttressed trunk, a dark dome wider than it is high
+//
+// THE SCOREBOARD is after Adelaide Oval's of 1911, the work of F. Kenneth Milne: worked by hand over four storeys, with a corniced parapet and a clock with Roman numerals (City of Adelaide;
+// Scoreboard Pressure). Its breadth, height, colours and how its panels are set out are supposed, and no player's name or sponsor's mark is on it.
+const int BOARD_WIDE=19000;const int BOARD_HIGH=11500;const int BOARD_DEEP=5200;const int BOARD_INK=0x1E2B26;const int BOARD_EDGE=0xE9E4D4;
+struct Easel_ { Soup s;P3 o;P3 n;P3 t;
+    // t: to the right as it is read; u: up; n: towards the field.
+    P3 at_(int x,int y,int z){return p3(self.o.x+(self.t.x*x+self.n.x*z)/16384,self.o.y+y,self.o.z+(self.t.z*x+self.n.z*z)/16384);}
+    void slab(int mat,int rgb,int x0,int x1,int y0,int y1,int z0,int z1){Soup s=self.s;for(int k=0;k<2;k+=1){int z=z0+(z1-z0)*k;quad(s,0,mat,rgb,self.at_(x0,y0,z),self.at_(x1,y0,z),self.at_(x1,y1,z),self.at_(x0,y1,z),0,0,9,9);int x=x0+(x1-x0)*k;quad(s,0,mat,rgb,self.at_(x,y0,z0),self.at_(x,y0,z1),self.at_(x,y1,z1),self.at_(x,y1,z0),0,0,9,9);int y=y0+(y1-y0)*k;quad(s,0,mat,rgb,self.at_(x0,y,z0),self.at_(x1,y,z0),self.at_(x1,y,z1),self.at_(x0,y,z1),0,0,9,9);}}
+}
+export void scoreboard(Soup s,P3 foot,P3 looks){Easel_ e=new Easel_{s:s,o:foot,n:looks,t:p3(looks.z,0,-looks.x)};int w=BOARD_WIDE/2;int h=BOARD_HIGH;
+    e.slab(PAINT,0xD9D2BD,-w,w,-1500,1600,-BOARD_DEEP,0);e.slab(PAINT,BOARD_INK,-w,w,1600,h,-BOARD_DEEP,0);
+    // A cornice in three steps, a parapet over it that rises in the middle for the clock.
+    for(int k=0;k<3;k+=1){e.slab(PAINT,BOARD_EDGE,-w-150-k*140,w+150+k*140,h+k*190,h+(k+1)*190,-BOARD_DEEP-150-k*140,150+k*140);}e.slab(PAINT,BOARD_EDGE,-w,w,h+570,h+1250,-500,0);e.slab(PAINT,BOARD_EDGE,-2300,2300,h+1250,h+3300,-600,40);e.slab(PAINT,BOARD_INK,-2450,2450,h+3300,h+3480,-750,190);
+    P3 c=e.at_(0,h+2220,60);int r=900;for(int k=0;k<24;k+=1){int a=k*4096/24;int b=(k+1)*4096/24;tri(s,0,PAINT,0xF4F1E6,c,0,0,e.at_(r*m_cos(a)/16384,h+2220+r*m_sin(a)/16384,60),0,9,e.at_(r*m_cos(b&4095)/16384,h+2220+r*m_sin(b&4095)/16384,60),9,9);}
+    for(int k=0;k<12;k+=1){int a=k*4096/12;tube(s,PAINT,BOARD_INK,e.at_(700*m_cos(a)/16384,h+2220+700*m_sin(a)/16384,75),e.at_(850*m_cos(a)/16384,h+2220+850*m_sin(a)/16384,75),28,28,4,false);}tube(s,PAINT,BOARD_INK,c,e.at_(430,h+2560,85),38,24,4,false);tube(s,PAINT,BOARD_INK,c,e.at_(130,h+2220-640,85),30,18,4,false);
+    // Four storeys of shutters: a long panel for a name and three short ones for numbers, in two columns, and the totals between them.
+    for(int f=0;f<4;f+=1){int y=1900+f*2350;e.slab(PAINT,0x2C3D36,-w,w,y+2030,y+2130,0,130);for(int q=0;q<3;q+=1){int u=y+q*670;for(int side=0;side<2;side+=1){int x=-w+500+side*(w+2300);e.slab(PAINT,0x0E1412,x,x+4000,u,u+560,0,40);for(int k=0;k<2;k+=1){e.slab(PAINT,0x0E1412,x+4200+k*820,x+4900+k*820,u,u+560,0,40);if(dice(f*9+q*3+k,side+7)>420){digit_(e,x+4390+k*820,u+70,420,dice(f*7+q+k,side+3)*10/1024);}}}}
+        if(f%2==0){e.slab(PAINT,0x0E1412,-2050,2050,y+150,y+1750,0,60);for(int k=0;k<3;k+=1){digit_(e,-1500+k*1150,y+330,1240,dice(f+k,97)*10/1024);}}}}
+// A figure of seven painted strokes.
+void digit_(Easel_ e,int x,int y,int high,int n){int w=high/2;int t=high/9;int on=0;if(n==0){on=119;}else if(n==1){on=18;}else if(n==2){on=107;}else if(n==3){on=91;}else if(n==4){on=30;}else if(n==5){on=93;}else if(n==6){on=125;}else if(n==7){on=82;}else if(n==8){on=127;}else{on=95;}int z=90;int c=0xF1EDE0;
+    if((on&64)>0){e.slab(PAINT,c,x,x+w,y+high-t,y+high,40,z);}if((on&8)>0){e.slab(PAINT,c,x,x+w,y+high/2-t/2,y+high/2+t/2,40,z);}if((on&1)>0){e.slab(PAINT,c,x,x+w,y,y+t,40,z);}
+    if((on&4)>0&&(on&32)==0){e.slab(PAINT,c,x,x+t,y+high/2,y+high,40,z);}if((on&32)>0){e.slab(PAINT,c,x,x+t,y,y+high/2,40,z);if((on&4)>0){e.slab(PAINT,c,x,x+t,y+high/2,y+high,40,z);}}if((on&16)>0){e.slab(PAINT,c,x+w-t,x+w,y+high/2,y+high,40,z);}if((on&2)>0){e.slab(PAINT,c,x+w-t,x+w,y,y+high/2,40,z);}}
+export void fig_tree(Soup s,P3 o,int high,int seed){int bark=0x8C857A;int r=high/13;P3 fork=p_add(o,0,high*24/100,0);tube(s,CLOTH,bark,o,fork,r,r*80/100,12,false);
+    for(int k=0;k<9;k+=1){int a=(k*455+dice(seed,k)*200/1023)&4095;tube(s,CLOTH,bark,p_add(o,r*28/10*m_cos(a)/16384,0,r*28/10*m_sin(a)/16384),p_add(o,0,high*17/100,0),r/9,r/3,5,false);}
+    for(int k=0;k<11;k+=1){int a=(k*372+dice(seed,k+20)*220/1023)&4095;int out_=high*(26+dice(seed,k+30)*32/1023)/100;if(k>8){out_=out_/4;}P3 e=p_add(fork,out_*m_cos(a)/16384,high*(52-out_*40/high)/100,out_*m_sin(a)/16384);tube(s,CLOTH,bark,fork,e,r*45/100,r/7,6,false);
+        int wide=high*(17+dice(seed,k+40)*6/1023)/100;for(int q=0;q<620;q+=1){int h=seed*9000+k*640+q;int t=dice(h,1)*4;int up=dice(h,2)*2-1023;int flat_=m_isqrt(m_max(1023*1023-up*up,0));int far=wide*(780+dice(h,3)*260/1023)/1000;P3 l=p_add(e,far*flat_/1023*m_cos(t)/16384,far*up/1023*62/100,far*flat_/1023*m_sin(t)/16384);
+            int size=high*(16+dice(h,4)*12/1023)/1000;int b=dice(h,5)*4;int ux=size*m_cos(b)/16384;int uz=size*m_sin(b)/16384;int rgb=shade_by(0x3E5230,62+(up+1023)*30/1023+dice(h,6)*26/1023);tri(s,0,CLOTH,rgb,p_add(l,-ux,size/5,-uz),0,0,p_add(l,ux,size/5,uz),0,0,p_add(l,uz/2,-size*6/10,-ux/2),0,0);}}}

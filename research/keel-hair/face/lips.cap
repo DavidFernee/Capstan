@@ -1,0 +1,50 @@
+// A COPY. Keel's face library (#1289, research/keel-face/lib/lips.cap) as it stood at 21655098; only names that the game's files have too are changed.
+// Keel face library: lips. The shape of a mouth, from anatomy: the red of the upper lip climbs to two peaks with a dip
+// fa_between them, and its middle hangs a little into the lower, so that the line fa_between the lips is a shallow M. The lower
+// lip is two soft pillows. A fine raised rim runs round the red, and at the corners both lips tuck in and are lost.
+// Everything about a mouth is worked from this one description, so its shape, its colour and its creases cannot disagree.
+// Proportions are by eye.
+export struct Mouth { Spot left;Spot right;Spot upper;Spot lower;int top;int under;int bow;int round;int part; }
+// How high the red of each lip stands from the middle, 0, to the fa_corner, 1024, in 1024ths of its height.
+int step_of(List<int> l,int a){int i=fx_min(a*10/1024,9);int f=a*10-i*1024;return l[i]+(l[i+1]-l[i])*f/1024;}
+export struct Lipline { List<int> up;List<int> low; }
+export Lipline lipline(int bow){
+    List<int> u=new List<int>();int dip=fx_clamp(150*bow/100,0,420);u.push(1000-dip);u.push(1010-dip*45/100);u.push(1024);u.push(955);u.push(850);u.push(735);u.push(608);u.push(470);u.push(322);u.push(168);u.push(0);
+    List<int> l=new List<int>();l.push(985);l.push(1008);l.push(1024);l.push(1010);l.push(962);l.push(880);l.push(760);l.push(602);l.push(410);l.push(196);l.push(0);return new Lipline{up:u,low:l};
+}
+export int lip_high(Mouth m,Lipline k,int t,int which){int a=fx_min(fx_abs(t),1024);if(which>0){return tenths(m.top)*step_of(k.up,a)/1024;}return tenths(m.under)*step_of(k.low,a)/1024;}
+// How strong the M is in each margin, in tenths of a millimetre. An open mouth keeps it in the upper lip only.
+export int upper_bow(Mouth m){return 9*m.bow/100*(200-fx_min(m.part,120))/200;}
+export int lower_bow(Mouth m){return 9*m.bow/100*24/fx_max(m.part,24);}
+// A place on a margin of the lips, in 1024ths of a millimetre: t from -1024 at the right fa_corner to 1024 at the left. which: 1 the upper, -1 the lower.
+export Spot margin(Mouth m,int t,int which){
+    int a=fx_abs(t);Spot c=m.left;if(t<0){c=m.right;}int e=(a*a)>>10;int mid=tenths(m.upper.y+m.lower.y)/2;int mx=tenths(m.upper.x);int bow=tenths(upper_bow(m));if(which<0){mx=tenths(m.lower.x);bow=tenths(lower_bow(m));}
+    // The margins part from the line fa_between them just as the opening does: see slit() in lib/clay.
+    int apart=which*tenths(m.part)/2*(1024-e)/1024*(102400+e*m.round)/102400;int x=mx+(tenths(c.x)-mx)*e/1024-(1024-a)*a/256*tenths(9)/1024;
+    return spot(x,mid+(tenths(c.y)-mid)*e/1024+apart+((bow*bend_(a*4))>>12),tenths(c.z)*a/1024);
+}
+export Spot to_tenths(Spot a){return spot(a.x*10/FA_MM,a.y*10/FA_MM,a.z*10/FA_MM);}
+// The same in tenths of a millimetre, t in hundredths.
+export Spot along_lip(Mouth m,int t,int which){return to_tenths(margin(m,t*1024/100,which));}
+export void sculpt_lips(Clay s,Mouth m){
+    Lipline k=lipline(m.bow);
+    for(int which=1;which>=-1;which-=2){
+        List<Spot> way=new List<Spot>();List<int> r=new List<int>();List<Spot> rim=new List<Spot>();List<int> fine=new List<int>();int out_=34;if(which<0){out_=48;}
+        for(int t=-1024;t<=1024;t+=64){
+            Spot p=margin(m,t,which);int h=lip_high(m,k,t,which);int half=fx_max(h*60/100,tenths(4));
+            way.push(to_tenths(spot(p.x-h*out_/100+half,p.y+which*h/2,p.z)));r.push(half*10/FA_MM);
+            rim.push(to_tenths(spot(p.x+h*12/100,p.y+which*(h+tenths(3)),p.z)));fine.push(9+h*5/FA_MM/2);
+        }
+        s.tube(way,r,34);
+        if(which>0){Spot p=margin(m,0,1);int h=lip_high(m,k,0,1);s.egg(to_tenths(spot(p.x+h*14/100,p.y+h*34/100,0)),spot(h*4/FA_MM+4,h*4/FA_MM,62),0,0,0,26);}
+        else{for(int i=1;i>=-1;i-=2){Spot p=margin(m,330*i,-1);int h=lip_high(m,k,330*i,-1);s.egg(to_tenths(spot(p.x+h*16/100,p.y-h*46/100,p.z)),spot(h*5/FA_MM+3,h*43/10/FA_MM,86),120*i,0,0,30);}}
+        s.stroke(rim,fine,8);
+    }
+}
+// Where a place is on the mouth. red: how far within the red, 0 to ONE. wet: how near the line fa_between the lips. up: which lip.
+export struct OnLip { int red;int wet;bool upper; }
+export void on_lip(Mouth m,Lipline k,OnLip o,int x,int y,int z,int uneven){
+    o.red=0;o.wet=0;int f=-x*10/FA_MM;if(f<780||f>1120||y> -36*FA_MM||y< -130*FA_MM){return;}int end=tenths(m.left.z);if(z<0){end=-tenths(m.right.z);}int t=(z<<10)/fx_max(end,1);if(fx_abs(t)>1090){return;}t=fx_clamp(t,-1024,1024);
+    Spot a=margin(m,t,1);Spot b=margin(m,t,-1);int ha=lip_high(m,k,t,1);int hb=lip_high(m,k,t,-1);int in_=fx_min(a.y+ha-y,y-(b.y-hb))+uneven;o.red=fx_step(in_,-tenths(8),tenths(11));if(o.red==0){return;}
+    o.upper=y>(a.y+b.y)/2;int off=y-a.y;int h=ha;if(!o.upper){off=b.y-y;h=hb;}o.wet=ONE-fx_step((off<<10)/fx_max(h,tenths(6)),40,760);
+}

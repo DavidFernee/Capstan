@@ -1,0 +1,29 @@
+// Keel library: land/carried. People of Keel's athletes as they are today, carried by their own bones through a movement of ours. people/carried makes them and writes the tables; this reads them.
+//   if(let c=carried(dir)){Scene? s=c.stands(k);}          k: which of its moments;  c.time[k], c.at_[k], c.turned[k]
+// Nothing of a body is made or kept here. Make the tables again after the athletes, their faces, hair or hands have been changed, and the change is in every picture.
+// The tables come from files, so nothing in them is believed: a number out of range is pulled into it, and tables that do not add up are nobody.
+export const int PAGE_MOST=16777216;const int PAGES_MOST=24;const int CARRIERS=64;
+export struct Carried { List<int> pos;List<int> nor;List<int> col;List<int> bone;List<int> share;List<int> tri;List<int> time;List<P3> at_;List<int> turned;List<int> moves;
+    // Everybody and what they wear, standing in the world at one of the moments.
+    Scene stands(int k){Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};int first=k*CARRIERS*12;int c=m_cos(self.turned[k]&4095);int e=m_sin(self.turned[k]&4095);P3 o=self.at_[k];List<int> m=self.moves;
+        for(int i=0;i<self.col.len();i+=1){int x=self.pos[i*3];int y=self.pos[i*3+1];int z=self.pos[i*3+2];int u=self.nor[i*3];int v=self.nor[i*3+1];int w=self.nor[i*3+2];int px=0;int py=0;int pz=0;int nx=0;int ny=0;int nz=0;
+            for(int a=0;a<4;a+=1){int by=self.share[i*4+a];if(by==0){continue;}int b=first+self.bone[i*4+a]*12;px+=((m[b]*x+m[b+1]*y+m[b+2]*z)/16384+m[b+9])*by;py+=((m[b+3]*x+m[b+4]*y+m[b+5]*z)/16384+m[b+10])*by;pz+=((m[b+6]*x+m[b+7]*y+m[b+8]*z)/16384+m[b+11])*by;nx+=(m[b]*u+m[b+1]*v+m[b+2]*w)/16384*by;ny+=(m[b+3]*u+m[b+4]*v+m[b+5]*w)/16384*by;nz+=(m[b+6]*u+m[b+7]*v+m[b+8]*w)/16384*by;}
+            // theirs is left, up, ahead; ours is back, up, left
+            int lx=-pz/1024;int lz=px/1024;P3 q=p3(o.x*32+(lx*c-lz*e)/16384,o.y*32+py/1024,o.z*32+(lx*e+lz*c)/16384);q=p3(whole_mm_(q.x),whole_mm_(q.y),whole_mm_(q.z));s.pos.push(q.x);s.pos.push(q.y);s.pos.push(q.z);s.lo=p3(m_min(s.lo.x,q.x),m_min(s.lo.y,q.y),m_min(s.lo.z,q.z));s.hi=p3(m_max(s.hi.x,q.x),m_max(s.hi.y,q.y),m_max(s.hi.z,q.z));
+            int mx=-nz/1024;int mz=nx/1024;P3 n=p_unit(p3((mx*c-mz*e)/16384,ny/1024,(mx*e+mz*c)/16384));s.nor.push(n.x);s.nor.push(n.y);s.nor.push(n.z);s.col.push(self.col[i]);s.tex.push(0);}
+        for(int i=0;i<self.tri.len();i+=3){P3 a=corner_of_(s,self.tri[i]);P3 n=p_cross(p_sub(corner_of_(s,self.tri[i+1]),a),p_sub(corner_of_(s,self.tri[i+2]),a));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int j=0;j<3;j+=1){s.tri.push(self.tri[i+j]);}}return s;}
+}
+P3 corner_of_(Scene s,int i){return p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);}
+int whole_mm_(int v){if(v<0){return -((16-v)/32);}return (v+16)/32;}
+struct Numbers_ { Tainted t;int i;bool ended;
+    int next(int most){int n=self.t.len();while(self.i<n&&self.t.at(self.i)!=45&&(self.t.at(self.i)<48||self.t.at(self.i)>57)){self.i+=1;}if(self.i>=n){self.ended=true;return 0;}bool below=self.t.at(self.i)==45;if(below){self.i+=1;}int v=0;while(self.i<n&&self.t.at(self.i)>=48&&self.t.at(self.i)<=57){v=m_min(v*10+self.t.at(self.i)-48,1<<30);self.i+=1;}if(below){v=-v;}return m_clamp(v,-most,most);}
+}
+// What the athletes call their materials, in ours: skin, eyes, hair, cloth, rubber, sock, tooth, nail.
+int matter_here_(int m){if(m==1){return LIVING;}if(m==2||m==12){return PAINT;}if(m==3){return HAIR;}if(m==18){return SKIN;}if(m==5||m==9){return TRIM;}return CLOTH;}
+bool page_(Carried c,Tainted t){Numbers_ f=new Numbers_{t:t,i:0,ended:false};int n=f.next(400000);int m=f.next(1200000);int base=c.col.len();
+    for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){c.pos.push(f.next(200000));}for(int k=0;k<3;k+=1){c.nor.push(f.next(32767));}int rgb=m_clamp(f.next(0xFFFFFF),0,0xFFFFFF);int what=f.next(30);c.col.push((matter_here_(what)<<24)|((rgb&255)<<16)|(rgb&0xFF00)|(rgb>>16));for(int k=0;k<4;k+=1){c.bone.push(m_clamp(f.next(CARRIERS-1),0,CARRIERS-1));}for(int k=0;k<4;k+=1){c.share.push(m_clamp(f.next(1024),0,1024));}if(f.ended){return false;}}
+    for(int i=0;i<m*3;i+=1){int v=f.next(1<<30);if(v<0||v>=n){return false;}c.tri.push(base+v);}return !f.ended;}
+export Carried? carried(Directory dir){Carried c=new Carried{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>(),time:new List<int>(),at_:new List<P3>(),turned:new List<int>(),moves:new List<int>()};
+    if(let t=dir_read(dir,"carried.csv",PAGE_MOST)){Numbers_ f=new Numbers_{t:t,i:0,ended:false};int n=f.next(2000);int pages=f.next(PAGES_MOST);for(int i=0;i<n;i+=1){c.time.push(f.next(100000));int x=f.next(1000000);int y=f.next(1000000);c.at_.push(p3(x,y,f.next(1000000)));c.turned.push(f.next(1000000));for(int k=0;k<CARRIERS;k+=1){for(int j=0;j<9;j+=1){c.moves.push(f.next(20000));}for(int j=0;j<3;j+=1){c.moves.push(f.next(400000));}}}if(f.ended||n<1||pages<1){return none;}
+        for(int p=1;p<=pages;p+=1){bool well=false;if(let name=validate_name($"carried{p}.csv")){if(let u=dir_read(dir,name,PAGE_MOST)){well=page_(c,u);}}if(!well){return none;}}return c;}
+    return none;}

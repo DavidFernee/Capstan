@@ -1,0 +1,42 @@
+// Keel carnival: gallopers. A carved and painted wooden horse for the roundabout, leaping, on its twisted brass pole. Our own carving; no maker's is copied.
+//
+//   galloper(s,which)       which 0 to 2: how the legs are thrown and the head is held. Its own colour is TINT, so every horse can have another
+//
+// Looks to -x. Origin: the pole, 430 under the saddle's seat, where a rider's feet would be if they sat on a chair (people/visitors.cap). The pole's middle is at x -215.
+export const int POLE_X=-215;
+// A smooth body laid through rounds: for each, x y z of its middle, half its depth and half its width, mm. close: ends rounded off.
+export void loft(Soup s,int mat,int rgb,List<int> c,int sides,int steps){
+    int n=c.len()/5;List<P3> mid=new List<P3>();List<P3> fat=new List<P3>();for(int i=0;i<n;i+=1){mid.push(p3(c[i*5]*8,c[i*5+1]*8,c[i*5+2]*8));fat.push(p3(c[i*5+3]*8,c[i*5+4]*8,0));}
+    List<P3> m=smooth_path(mid,steps);List<P3> f=smooth_path(fat,steps);int g=group(s);List<P3> last=new List<P3>();int k=m.len();
+    for(int i=0;i<k;i+=1){P3 t=p_unit(p_sub(m[m_min(i+1,k-1)],m[m_max(i-1,0)]));P3 out_=p3(0,0,16384);int a=t.z;out_=p_unit(p3(-t.x*a/16384,-t.y*a/16384,16384-t.z*a/16384));P3 up=p_unit(p_cross(out_,t));List<P3> now=new List<P3>();
+        for(int j=0;j<sides;j+=1){int w=j*4096/sides;int u=m_max(f[i].x,8)*m_cos(w)/16384;int v=m_max(f[i].y,8)*m_sin(w)/16384;now.push(p3((m[i].x+(up.x*u+out_.x*v)/16384)/8,(m[i].y+(up.y*u+out_.y*v)/16384)/8,(m[i].z+(up.z*u+out_.z*v)/16384)/8));}
+        P3 o=p3(m[i].x/8,m[i].y/8,m[i].z/8);if(i==0){for(int j=0;j<sides;j+=1){tri(s,g,mat,rgb,o,0,0,now[j],0,0,now[(j+1)%sides],0,0);}}else{for(int j=0;j<sides;j+=1){quad(s,g,mat,rgb,last[j],now[j],now[(j+1)%sides],last[(j+1)%sides],0,0,9,9);}}
+        if(i==k-1){for(int j=0;j<sides;j+=1){tri(s,g,mat,rgb,o,0,0,now[(j+1)%sides],0,0,now[j],0,0);}}last=now;}}
+void leg_(Soup s,int z,List<int> p,int thick,int few){List<int> c=new List<int>();List<int> r=nums("120 92 78 60 46 40 38 36 30 27 34 32 30 28 44 42");int n=p.len()/2;for(int i=0;i<n;i+=1){c.push(p[i*2]);c.push(p[i*2+1]);c.push(z-z*i/9);c.push(r[i*2]*thick/100);c.push(r[i*2+1]*thick/100);}loft(s,TINT,0xFFFFFF,c,m_max(12/(few/2+1),4),m_max(5/few,1));
+    P3 a=p3(p[n*2-4],p[n*2-3],z-z*(n-2)/9);P3 b=p3(p[n*2-2],p[n*2-1],z-z*(n-1)/9);P3 d=p_unit(p_sub(b,a));tube(s,PAINT,0x2A2220,p_add(b,-d.x*20/16384,-d.y*20/16384,0),p_add(b,d.x*66/16384,d.y*66/16384,0),42,60,12,true);}
+// plainer: fewer sides and rounds, for horses further off.
+export void galloper(Soup s,int which,bool plainer){
+    int few=1;if(plainer){few=3;}
+    int up=which*28;
+    // Body and neck in one, then the head.
+    loft(s,TINT,0xFFFFFF,nums("640 250 0 40 40 600 262 0 150 130 470 262 0 218 196 260 226 0 212 206 20 208 0 206 208 -200 222 0 226 200 -390 262 0 232 172 -520 330 0 206 132"),m_max(18/(few/2+1),4),m_max(6/few,1));
+    List<int> neck=nums("-330 300 0 220 128 -470 430 0 196 104 -590 580 0 156 82 -680 740 0 122 68 -735 870 0 100 62 -740 930 0 70 50");for(int i=0;i<6;i+=1){neck[i*5+1]=neck[i*5+1]+up*i/5;neck[i*5]=neck[i*5]+up*i/5;}loft(s,TINT,0xFFFFFF,neck,m_max(16/(few/2+1),4),m_max(6/few,1));
+    int hx=-720+up;int hy=880+up;List<int> h=new List<int>();List<int> v=nums("40 30 0 70 56 -20 24 0 116 78 -110 -30 0 122 76 -230 -120 0 86 56 -340 -206 0 62 46 -415 -262 0 60 48 -452 -290 0 34 30");for(int i=0;i<7;i+=1){h.push(hx+v[i*5]);h.push(hy+v[i*5+1]);h.push(0);h.push(v[i*5+3]);h.push(v[i*5+4]);}loft(s,TINT,0xFFFFFF,h,m_max(16/(few/2+1),4),m_max(6/few,1));
+    // Eyes, nostrils, an open mouth, ears.
+    for(int e=-1;e<=1;e+=2){ball(s,PAINT,0xF7F3E6,p3(hx-88,hy+18,e*66),30,26,18);ball(s,PAINT,0x1A1310,p3(hx-92,hy+16,e*76),17,17,12);ball(s,PAINT,0xB43A34,p3(hx-420,hy-236,e*38),17,13,12);loft(s,TINT,0xFFFFFF,nums($"{hx+20} {hy+80} {e*38} 26 20 {hx+14} {hy+130} {e*46} 26 16 {hx-6} {hy+190} {e*44} 6 5"),m_max(8/(few/2+1),4),m_max(4/few,1));}
+    loft(s,PAINT,0xB43A34,nums($"{hx-300} {hy-246} 0 24 34 {hx-380} {hy-306} 0 26 36 {hx-430} {hy-330} 0 18 28"),m_max(10/(few/2+1),4),m_max(4/few,1));block_of(s,PAINT,0xF7F3E6,hx-440,hy-302,-26,hx-392,hy-284,26);
+    // Legs, thrown forward and back.
+    List<int> f0=nums("-370 180 -470 20 -590 -110 -700 -210 -640 -330 -560 -420 -530 -470 -480 -510");List<int> f1=nums("-360 170 -420 -10 -520 -150 -640 -260 -740 -390 -820 -500 -870 -540 -920 -580");List<int> b0=nums("470 200 560 20 520 -140 640 -250 750 -350 840 -440 880 -480 920 -530");List<int> b1=nums("460 190 500 -10 420 -160 500 -290 590 -400 670 -500 700 -545 730 -600");
+    if(which==1){f0=nums("-370 180 -500 60 -640 -20 -770 -90 -760 -220 -720 -330 -700 -380 -660 -430");}if(which==2){b0=nums("470 200 580 40 560 -120 700 -210 830 -290 940 -360 985 -390 1030 -430");}
+    leg_(s,-112,f0,100,few);leg_(s,112,f1,100,few);leg_(s,-118,b0,118,few);leg_(s,118,b1,118,few);
+    // Mane and tail in carved locks, gilt; every lock its own curve.
+    int gold=0xD9A441;for(int k=0;k<11;k+=1){int t=k*100;int x=-705+up+t*34/100;int y=985+up-t*62/100;int e=1;if(k%2==1){e=-1;}int w=40+k*3;loft(s,PAINT,gold,nums($"{x} {y} {e*10} 30 26 {x+60} {y+20} {e*46} 36 24 {x+110+k*4} {y-50-w} {e*(86+k*3)} 32 20 {x+90+k*6} {y-150-w} {e*(98+k*4)} 24 15 {x+150+k*6} {y-215-w} {e*(100+k*4)} 6 5"),m_max(8/(few/2+1),4),m_max(4/few,1));}
+    loft(s,PAINT,gold,nums($"{hx-10} {hy+110} 0 34 40 {hx-90} {hy+100} 0 34 38 {hx-150} {hy+20} 6 18 22 {hx-170} {hy-40} 0 6 8"),m_max(8/(few/2+1),4),m_max(4/few,1));
+    for(int k=0;k<7;k+=1){int z=(k-3)*22;int d=k%3*34;loft(s,PAINT,gold,nums($"620 330 {z/3} 26 24 740 {360+d/3} {z} 40 28 850 {230-d} {z*3/2} 44 26 880 {40-d} {z*2} 36 22 {960+d} {-120-d} {z*2} 26 16 {940+d} {-230-d} {z*2} 6 5"),m_max(8/(few/2+1),4),m_max(5/few,1));}
+    // Saddle with a high back, cloth, breast strap with roses, bridle.
+    loft(s,PAINT,0x1E5AA8,nums("-250 226 0 222 212 -120 216 0 222 222 120 216 0 222 224 300 230 0 224 214"),m_max(20/(few/2+1),4),m_max(4/few,1));for(int e=0;e<2;e+=1){int x=-256+e*560;loft(s,PAINT,gold,nums($"{x} 226 0 232 218 {x+14} 226 0 234 220"),m_max(20/(few/2+1),4),m_max(2/few,1));}
+    loft(s,PAINT,0x8A1F1A,nums("-160 458 0 28 60 -60 432 0 20 130 80 428 0 20 150 200 452 0 30 140 260 520 0 24 118 282 580 0 8 70"),m_max(14/(few/2+1),4),m_max(5/few,1));for(int e=-1;e<=1;e+=2){loft(s,PAINT,0x8A1F1A,nums($"40 420 {e*150} 60 14 40 280 {e*222} 90 12 30 130 {e*226} 70 12 20 60 {e*214} 12 8"),m_max(10/(few/2+1),4),m_max(4/few,1));tube(s,METAL,0xD8B25A,p3(-40,110,e*234),p3(-40,34,e*262),9,9,5,false);block_of(s,METAL,0xD8B25A,-90,24,e*265-45,10,36,e*265+45);}
+    for(int e=-1;e<=1;e+=2){for(int k=0;k<5;k+=1){ball(s,PAINT,0xD9284A,p3(-590+k*62,250+k*22,e*(70+k*30)),34,34,24);ball(s,PAINT,0xF6EBCB,p3(-600+k*62,252+k*22,e*(84+k*32)),13,13,11);}tube(s,PAINT,0x1E5AA8,p3(hx-20,hy+90,e*70),p3(hx-330,hy-170,e*56),12,12,6,false);tube(s,PAINT,0x1E5AA8,p3(hx-300,hy-110,e*62),p3(-215,560,e*60),8,8,5,false);ball(s,PAINT,gold,p3(hx-318,hy-206,e*62),24,24,12);}
+    // The pole: brass, twisted.
+    if(plainer){tube(s,METAL,0xE0B450,p3(POLE_X,-880,0),p3(POLE_X,3168,0),26,26,6,false);return;}
+    for(int k=0;k<44;k+=1){int y0=-880+k*92;for(int j=0;j<3;j+=1){int t=k*430+j*1365;int u=t+430;tube(s,METAL,0xE0B450,p3(POLE_X+13*m_cos(t)/16384,y0,13*m_sin(t)/16384),p3(POLE_X+13*m_cos(u)/16384,y0+92,13*m_sin(u)/16384),17,17,5,false);}}}

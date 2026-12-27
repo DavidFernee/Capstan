@@ -107,7 +107,10 @@ A *result* is a value produced by a call of a function, method or function value
 expression (§10.3), whose type is or contains an enum type (§7.5), an instance of a generic enum
 such as `Result<T, E>` (§8, §10) included, or an optional type `T?` whose `T` is one: a type
 that is one of these, or a list or map type whose element type, or a struct type one of whose
-fields' types, is or contains one (`List<Result<int, E>>`, a struct with a `Saved` field). What
+fields' types, is or contains one (`List<Result<int, E>>`, a struct with a `Saved` field). An
+enum declared `data enum` (not yet stable, `spec/not-yet-stable.md`) holds data rather than an
+outcome: it is such a type only if the type of a field of one of its variants is or contains
+one, as a struct is by its fields. What
 the methods of lists and maps (§14.3, §14.4) return is an element, not a result. A function
 type (§11) is not an enum type.
 
@@ -146,9 +149,51 @@ the function produced, directly or through variables, copies, wrapping or taking
 a parameter's object, or the parameter shall be read after it (returned, for example). A value
 that entered the function from outside (a parameter's value, or a closure's capture) is the
 caller's, and storing it into a parameter's object asks nothing of the function
-(`void put(Box b, Saved s) { b.s = s; }`). A variable of a list or map type that holds a result is *read*
-only when it is used whole: as an argument of a call, as the value of a `return` statement, as
-a value stored or copied (which moves the result, as above), or as a field of a new value.
+(`void put(Box b, Saved s) { b.s = s; }`). The value of a call is a result the function created,
+whatever the callee does with its arguments (`p.push(id(s))` stores a new result; `p.push(new
+Box{s: s})` stores the parameter's value).
+
+A call given a result, or a value that holds one, together with another argument that can take
+it may store the result there; the caller does not look into the callee. An argument *can take*
+a result when its type can hold, at any depth (through lists, maps, optional types, struct fields
+and the fields of enum variants), a type of result that the type of the first argument can hold
+at any depth. So a callee that stores only a part of the argument (`q.push(b.s)`, or a value a
+`match` takes out of it), or that wraps it first, is covered. An argument of a struct type can
+take it in any field at that depth; an argument of any other type only in a list or map inside
+it. The program is complete, so a value of a function type is taken to hold what any closure of
+that type in the program captures (§11): it can take a result in the lists and maps those
+closures capture, and, as the first argument, it holds the results they capture. The result is
+then given:
+
+- for an argument written as a path from a variable (`store(xs, f())`, `set(b, r)`, or `o` of an
+  optional list type), to that variable, as if it had been stored into it;
+- for an argument of a function type written as a path, to that variable and every variable
+  that shares an object with it (the objects its closure captured, including those given to a
+  call whose value is the function value, `storer(xs)`). Only a local variable given nothing but
+  closures written in the function, none of which captured such an object, is given nothing;
+- for a closure written in the call, to each of its captures that can take the result.
+
+Any other argument that can take the result (`store(same(xs), f())`, `store(copy_of(xs), f())`,
+`store(fresh(), f())`) may be a new value or a copy, so no name could be relied on to read it
+afterwards: the call is refused, and the remedy is to bind the value to a name.
+
+The caller shall then read those variables afterwards (`store(xs, f()); count(xs);`). A closure
+created with a result and such a value both captured is treated the same way. A single argument
+whose type has a list or map inside it that can take a result held in another
+field of the same struct or variant, at any depth (a struct with a field `Saved s` and a field
+`List<Saved> xs`, or a list of such structs), may have that result moved within it rather than
+read, so passing it does not read it either: the result is given back to its variable. A list or
+map whose elements are results is still read by passing it on. Such calls shall be statements of
+their own, or part of one: in a condition, a `match` subject or the value of a `return`
+statement the variable is not followed after the call, and the call is refused. A function that only inspects its arguments is refused in the same way; reading the
+variable after the call is the remedy.
+
+A variable of a list or map type that holds a result is *read* only when it is used whole: as an
+argument of a call (except a parameter's object passed on to a function: the parameter, or a
+closure's capture, itself, a variable that may share its object (an optional copy, and what `if
+(let ...)` unwraps from one, included), a new value that holds it, or a closure that captured it; that reads nothing of what this function stored in it, so only
+iterating over it, reading its fields or returning it reads it), as the value of a `return` statement, as a value stored or copied
+(which moves the result, as above), or as a field of a new value.
 Taking an element out of it does not read it, nor does calling a method of a list or map on any
 path from it. A variable or parameter of a struct type is followed field by field: each of its
 fields whose type is an obligation type is held on its own (a field of a struct type by its own
@@ -224,7 +269,8 @@ A computed key still needs one of the forms above. `xs.pop()` as an expression,
 unread result may be changed freely.
 
 Names that share an object (`ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`,
-`outer.push(xs)`) all hold what is stored into it. A result stored through one of them is
+`outer.push(xs)`, and a variable of a function type given a closure that captured such a name,
+or given another such variable) all hold what is stored into it. A result stored through one of them is
 given to every name that shares the object by then, and each of them shall be read as above
 and is subject to the operations above. When the store is inside a loop, every name that may
 ever share the object counts. A parameter of a type that can hold a result may hold the caller's
