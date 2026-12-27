@@ -6,7 +6,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 |---|---|---|---|
 | Running, 2.5 to 9 m/s | checked | `run_at`, `lib/gait.cap` | time on the ground, time of a step, knee and thigh angles, speed |
 | Sprinting, to 10.6 m/s | checked to 9 m/s | `run_at` | the same; above 9 m/s only the timing is measured |
-| Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
+| Setting off from a stand | step time, time down, time in the air and lean of the first three steps checked against measured players, a man and a woman; how high the knee is driven and how the arms swing, by eye | `treads_of`, `lib/footwork.cap` | the first steps are 5 to 15 percent shorter than measured; nobody has yet been held beside a photograph. Somebody getting up off the ground says `no_run_until`, so that they are up before they drive off |
 | Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
 | Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down, how far the knee they turn on bends. The knee of the step before bends more, 90 degrees; that it bends more was measured, how much was not found |
 | Jump off both feet, and landing | checked; how far the toes bend is by eye | `jump_up` | time down and up, time in the air, knee at landing and at its deepest; heels, then ball, then toes leave the ground, and ball before heel coming down |
@@ -47,7 +47,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
 4.3 m/s its thighs swing 56 to 60 degrees where 38 to 42 were measured, people differing by 9.6: about two of those, so at the top of what
 people do. The feet are held to where and for how long real ones are down, and that asks for more thigh than the average measured.
-Setting off and stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
+Setting off hard, one foot holds and pushes while the other comes through, the steps are shorter and quicker by up to four tenths, the trunk leans in and rises again as the push falls away, and the knee drives up in front. Stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
 Looked at beside slow-motion film of two people running backwards and one forwards (watched only, nothing kept): backwards, the foot went by too high at an easy pace,
 and the knee now folds less there; forwards, the real runner leaned a little further than ours do.
 Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.
@@ -115,6 +115,9 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Elite sprinters: men 10.6 m/s with each foot down 0.090 s, women 9.6 m/s and 0.095 s | [Murphy 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8580521), 38 sprinters |
 | Thigh 34 degrees back to 64 forward at top speed in team players; how far in front the foot lands | [Clark 2025](https://doi.org/10.3389/fspor.2025.1535798), found on the web |
 | How far somebody travels while a foot is down hardly changes with speed: about 0.97 m | [Clark 2020](https://doi.org/10.1242/bio.053546), 40 people |
+| The first three steps from a standing start: 4.5 to 4.7 a second and 0.98, 1.12 and 1.27 m long; each foot down 0.18, 0.16 and 0.15 s, with 0.04 to 0.06 s in the air; trunk 49, 44 and 41 degrees off upright as the foot leaves | [Standing and Maulder 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5358026/), ten men who play team sports, found through PubMed |
+| The first 5 m and the next 5: each foot down 0.148 and 0.126 s, 0.096 and 0.125 s in the air | [Lockie 2015](https://doi.org/10.1515/hukin-2015-0109), 28 men |
+| The first three steps of quicker and slower starters | [Murphy, Lockie and Coutts 2003](https://pmc.ncbi.nlm.nih.gov/articles/PMC3963247/) |
 | Stopping from 7.05 m/s: 1.97 s, 6.87 m, about seven steps; the first braking knee bends to 93 degrees | [Lin 2025](https://doi.org/10.1002/ejsc.70014), 32 men |
 | Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees; the knee of the last foot 23 degrees as it lands and 62.5 (spread 7.2) at most | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
 | The knee bends more in the step before a turn than in the turn itself, at 90 degrees and at 180 | Jones and others 2016 (not read), as [a review](https://e-space.mmu.ac.uk/626016/3/The%20role%20of%20the%20PFC%20-%20R2.pdf) reports it, found on the web |

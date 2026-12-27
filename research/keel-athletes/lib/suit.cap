@@ -15,7 +15,11 @@ int past_ends_(Rig r,P3 p,int near,int per){int v=-90*per;if(near>=50&&near<80){
 // How far outside the suit each corner of a skin is: below nought is under it. A leg's hem goes by which leg a place belongs to, so that two thighs side by side each have their own.
 export List<int> under_suit(Cast s,Physique b,Rig r,int down,int per){List<Edge_> l=new List<Edge_>();if(b.woman){l=neckline_(b,r,per,5);}else{l.push(new Edge_{kind:0,f:r.pelvis,g:r.pelvis,a:74*per,b:0,c:0,d:0,r:0});}List<int> g=new List<int>();
     if(down>=STINGER){for(int k=0;k<s.near.len();k+=1){g.push(past_ends_(r,p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]),s.near[k],per));}return g;}
-    for(int k=0;k<s.near.len();k+=1){P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);int v=cut_at_(l,p);int n=s.near[k];if(r.pelvis.back(p).y<0||n==50||n==51||n==60||n==61||n==70||n==71){int a=-down*per-r.thigh[0].back(p).y;int c=-down*per-r.thigh[1].back(p).y;int leg=n%10;if(n<50||n>71||leg>1){leg=0;P3 q=r.thigh[0].back(p);P3 w=r.thigh[1].back(p);if(w.x*w.x+w.z*w.z<q.x*q.x+q.z*q.z){leg=1;}}if(leg==1){a=c;}v=m_max(v,a);}g.push(v);}return g;}
+    for(int k=0;k<s.near.len();k+=1){P3 p=p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2]);int v=cut_at_(l,p);int n=s.near[k];if(r.pelvis.back(p).y<0||n==50||n==51||n==60||n==61||n==70||n==71){int a=-down*per-r.thigh[0].back(p).y;int c=-down*per-r.thigh[1].back(p).y;int leg=n%10;if(n<50||n>71||leg>1){leg=0;P3 q=r.thigh[0].back(p);P3 w=r.thigh[1].back(p);if(w.x*w.x+w.z*w.z<q.x*q.x+q.z*q.z){leg=1;}}if(leg==1){a=c;}
+            // below the knee it is the way down the leg that counts, thigh and then shin: a shin folded back lies beside its thigh, no lower than the hem
+            if(n>=60&&n<80){a=m_max(a,r.leg-down*per-r.shin[n%10].back(p).y);}v=m_max(v,a);}
+        // an arm that holds a knee is beside the suit and never in it
+        if(n>=40&&n<50){v=m_max(v,30*per);}if(n==30||n==31){v=m_max(v,-70*per-r.upper[n%10].back(p).y);}g.push(v);}return g;}
 // The skin with what is well under the suit taken away. What is left under it is pressed in, so that no fold of skin comes out through the hem, and it swells back beside the elastic.
 export Cast less_suit(Cast s,Physique b,Rig r,int down,int per){if(down<1){return s;}List<int> g=under_suit(s,b,r,down,per);for(int k=0;k<g.len();k+=1){int in_=m_clamp((3*per-g[k])*90/(5*per),0,90);if(in_>0){for(int c=0;c<3;c+=1){s.f.pos[k*3+c]=s.f.pos[k*3+c]-s.f.nor[k*3+c]*in_/16384;}}g[k]=-(g[k]+25*per);}return cut_along(s,g);}
 // How near the nearest seam a place is, 1/32 mm.
