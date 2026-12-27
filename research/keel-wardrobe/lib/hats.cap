@@ -2,7 +2,8 @@
 //
 //   c.stand(hat_on(a,kit,CAP));                                  a must have been entered: a hat is made to the head as it stands. kit: its cloth, from paints
 //   c.stand(hat_worn(a,hat_cut(TRUCKER),hat_cloths(k,p,t)));     the crown of one cloth, the peak of another, and the button, eyelets and thread of a third
-//   hair=beneath_hat(hair,a,hat_cut(TRUCKER));                   that hair without what would come through the hat: what lies inside the crown stays, and shows in the opening at the back
+// Either presses the hair of whoever puts it on, where it is (lib/hat_hair), so nothing has to be done to that.
+//   hair=beneath_hat(hair,a,hat_cut(TRUCKER));                   for hair of a program's own: that hair without what would come through the hat; what lies inside the crown stays, and shows in the opening at the back
 //
 // Sizes. A tall cap measured by its maker (sanmar.com/p/72788, read 26 December 2026) has a peak 70 mm long, 171 mm from the button down to it, and two front panels 187 mm across; bucket hats (sanmar.com 38788, 38789
 // and 7677) have brims of 51 to 60 mm. Where no maker gave a figure (the opening, the strap, the sweatband, the board in the peak, the sun hat's and the felt hat's brims) it is by eye.
@@ -499,8 +500,13 @@ int hat_gap_(HatCut c, P3 p) {
     int y = m_max(p.y, 0) * 1024 / (48 * PER_MM);
     return (whole_root_(x * x + y * y) - 1024) * half / 1024;
 }
-export Carved hat_worn(Athlete a, HatCut c, HatCloths k) { return hat_worn_as(a, hat_shape(a, c), k); }
-// The same from a shape that is ready, which hair may have lifted: w.lift(up) first, and then this.
+export Carved hat_worn(Athlete a, HatCut c, HatCloths k) {
+    HatShape w = hat_shape(a, c);
+    // Their hair is pressed under it, and what will not go under lifts it.
+    w.lift(hair_gives_way(a, w.f, hat_room(w)));
+    return hat_worn_as(a, w, k);
+}
+// The same from a shape that is ready, with their hair left alone.
 export Carved hat_worn_as(Athlete a, HatShape w, HatCloths k) {
     HatCut c = w.cut;
     Carved f = carved();
