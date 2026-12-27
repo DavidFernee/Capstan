@@ -10,17 +10,16 @@ const List<int> TOPS_=tops_();
 List<int> tops_(){List<int> l=new List<int>();l.push(0x8A7768);l.push(0x5F777E);l.push(0xA8A294);l.push(0x5E5A7C);l.push(0x32493F);return l;}
 // The legs first: whoever that number is wears long leggings, or in one of three short ones; a man often loose shorts over those, and as often a loose T-shirt as a close one. A woman has a sports bra or a crop top, and half of them something over it,
 // which hangs loose on as many as it hugs: photographs of classes show both.
-List<Underwear> clothes_of_(bool woman,int who){List<Underwear> l=new List<Underwear>();int dark=KNITS_[who%KNITS_.len()];int light=TOPS_[(who/7)%TOPS_.len()];
-    if(who%3==1||(!woman&&who%2==0)){l.push(cycling_shorts().coloured(dark,0,0));}else if(woman){l.push(leggings().coloured(dark,0,0));}else{l.push(mens_leggings().coloured(dark,0,0));}
-    if(!woman){if(who%4>1){l.push(close_tee().coloured(light,0,0));}return l;}if(who%4==1){l.push(crop_top().coloured(light,0,0));}else{l.push(exercise_bra().coloured(dark,0,0));}if(who%4==3){l.push(close_tank().coloured(light,0,0));}return l;}
-List<PlainGarment> loose_of_(bool woman,int who){List<PlainGarment> l=new List<PlainGarment>();int light=TOPS_[(who/7)%TOPS_.len()];int dark=KNITS_[(who+3)%KNITS_.len()];
-    if(woman){if(who%4==2){if(who%8==2){l.push(class_vest().coloured(light,light,light));}else{l.push(class_tee().coloured(light,light,light));}}return l;}
-    if(who%2==0){l.push(warm_up_shorts().coloured(dark,dark,dark));}if(who%4<2){l.push(class_tee().coloured(light,light,light));}return l;}
+List<Layer> clothes_of_(bool woman,int who){List<Layer> l=new List<Layer>();int dark=KNITS_[who%KNITS_.len()];int other=KNITS_[(who+3)%KNITS_.len()];int light=TOPS_[(who/7)%TOPS_.len()];int kind=who%4;
+    if(who%3==1||(!woman&&who%2==0)){l.push(Layer.Close(cycling_shorts().coloured(dark,0,0)));}else if(woman){l.push(Layer.Close(leggings().coloured(dark,0,0)));}else{l.push(Layer.Close(mens_leggings().coloured(dark,0,0)));}
+    if(!woman){if(kind>1){l.push(Layer.Close(close_tee().coloured(light,0,0)));}if(who%2==0){l.push(Layer.Loose(warm_up_shorts().coloured(other,other,other)));}if(kind<2){l.push(Layer.Loose(class_tee().coloured(light,light,light)));}return l;}
+    if(kind==1){l.push(Layer.Close(crop_top().coloured(light,0,0)));}else{l.push(Layer.Close(exercise_bra().coloured(dark,0,0)));}if(kind==3){l.push(Layer.Close(close_tank().coloured(light,0,0)));}
+    if(kind==2){if(who%8==2){l.push(Layer.Loose(class_vest().coloured(light,light,light)));}else{l.push(Layer.Loose(class_tee().coloured(light,light,light)));}}return l;}
 export const int FLOOR_UP=20;
 export Athlete on_the_mat(int who,int supple,Paints p){Physique b=build_of(who).limbered(supple);Athlete a=person_for(b,who,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,a.b.woman,who);}
     a.barefoot=true;a.sweat=30;a.l.smile=30;return a;}
 // Puts somebody in the picture as they lie, sit or stand now (`placed`, in `pose`), dressed.
-export void enters(Athlete a,int who,Camera_ c,Paints p){dressed_closely(a,clothes_of_(a.b.woman,who),loose_of_(a.b.woman,who),p,0);a.enter(c);}
+export void enters(Athlete a,int who,Camera_ c,Paints p){dressed_closely(a,clothes_of_(a.b.woman,who),p,0);a.enter(c);}
 // A boarded floor, a plain wall and a mat 1.8 m long, 610 mm wide and 5 mm thick, its top FLOOR_UP above nothing, since the camera has a ground of its own there. `along` for a pose that goes sideways.
 export void mat_room(Camera_ c,int rgb,bool along,int mid_x,int mid_z,int turn){Carved f=carved();int mat=f.part(OF_RUBBER,rgb,3);int wall=f.part(OF_PLAIN,0xCFC8BB,5);List<int> boards=new List<int>();boards.push(f.part(OF_PLAIN,0xB08A60,7));boards.push(f.part(OF_PLAIN,0xA67F56,7));boards.push(f.part(OF_PLAIN,0xBA9469,7));int skirt=f.part(OF_PLAIN,0xE6E1D8,4);
     int hx=305;int hz=900;if(along){hx=900;hz=305;}box_mm_(f,mat,mid_x,FLOOR_UP-3,mid_z,hx,3,hz);for(int i=-26;i<=26;i+=1){box_mm_(f,boards[(i*i+i*7+400)%3],i*122,FLOOR_UP-16,0,60,10,4200);}

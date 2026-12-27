@@ -1,0 +1,37 @@
+// verification/ccam_lowering_m.cap with a reserved text (review of #1206): run with
+// verification/fixtures/ccam_modules_fixture.cap in place of build/ccam_modules.cap, which pins
+// the text below as lib/ccam_fixture.cap.
+//
+// tests/ccam_m.sh test compiler/ast.cap compiler/lexer.cap compiler/parser.cap
+// compiler/checker.cap verification/ccam_lowering_m.cap verification/ccam_lowering_m_reserved_tests.cap
+// verification/fixtures/ccam_modules_fixture.cap
+import "ccam_lowering_m.cap";
+
+const string CCAM_LOWER_FIXTURE_TEXT = "int main() { return 7; }";
+
+test "CCAM v0.2-M lowering: a reserved text is its file's module, wherever it was loaded from" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("somewhere/else.cap", CCAM_LOWER_FIXTURE_TEXT));
+    assert(error_count(ctx) == 0);
+    assert(ccam_lower_module(ctx, 0) == "lib/ccam_fixture.cap");
+    assert(ccam_m_reserved_module(ccam_lower_module(ctx, 0)));
+    // One byte more is another text, and no reserved module.
+    Ctx other = ccam_lower_m_ctx();
+    ccam_lower_m_check(other, ccam_lower_m_one("lib/ccam_fixture.cap", CCAM_LOWER_FIXTURE_TEXT + " "));
+    assert(ccam_lower_module(other, 0) == "user:lib/ccam_fixture.cap");
+}
+
+test "CCAM v0.2-M lowering: the v0.2-M validator has the last word (a reserved module with no pin)" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("main.cap", CCAM_LOWER_FIXTURE_TEXT));
+    // The v0.1 lowering accepts it; the module is reserved and its fragment is pinned by no build,
+    // so the v0.2-M validator refuses it, and so does the lowering, with the validator's error.
+    assert(ccam_lower_checked_program(decls).ok);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(!m.ok);
+    CCAMMProgram p = ccam_m_from_v01(ccam_lower_checked_program(decls).functions, 0);
+    p.functions[0].module = "lib/ccam_fixture.cap";
+    CCAMMValidation v = ccam_m_validate(p);
+    assert(!v.ok);
+    assert(m.error == v.error);
+}

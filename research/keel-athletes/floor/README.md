@@ -25,7 +25,7 @@ Pilates: the hundred, one leg stretch, spine stretch, teaser, swimming, leg pull
 
 `floor/lib/class.cap` picks what each person wears from `keel-wardrobe`: leggings or close shorts; a sports bra or a crop top; over it, for half the women, a close tank, a loose vest or a loose T-shirt; for men a close or a loose T-shirt, and often loose shorts. The shared bra and briefs are under it all, and nothing leaves them out: a sports bra or crop top that covers the breasts in full takes the bra's place.
 
-`dressed_closely(athlete,close,loose,paints,0)` in `keel-wardrobe/lib/close_dress.cap` puts it on, for any program. It cuts the clothes to the person, takes them into the pose, draws elastic edges on to the skin (`gripped_`: cloth pulled straight from the seat to the back of a lifted thigh otherwise stands 20 mm off it), and lets hems hang. `floor/sources.sh` lists the files, and `whittle.py` keeps the program under the compiler's limit.
+`dressed_closely(athlete,layers,paints,0)` in `keel-wardrobe/lib/close_dress.cap` puts it on, for any program. It cuts the clothes to the person, takes them into the pose, draws elastic edges on to the skin (`gripped_`: cloth pulled straight from the seat to the back of a lifted thigh otherwise stands 20 mm off it), and lets hems hang. `floor/sources.sh` lists the files, and `whittle.py` keeps the program under the compiler's limit.
 
 How far the loose tops stand off, standing still (`floor/programs/hang_look`), mm, beside scans of men in shirts:
 
