@@ -205,6 +205,7 @@ if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolatio
 if wait "$storage"; then pass; else fail "storage: $(tail -25 "$tmp/storage.out")"; fi
 #     The flash chips that the Mac's virtual machine keeps in a file (tools/schooner_mac/flash.c) are tried alone, on this machine.
 if out="$($PY "$ROOT/tests/helm/flash_chip.py" "$ROOT" 2>&1)"; then pass; else fail "the Mac's flash chips: $out"; fi
+if out="$($PY "$ROOT/tests/helm/board_cores.py" "$ROOT" 2>&1)"; then pass; else fail "the cores of the Mac's board: $out"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
 #     not its own, on both processors.

@@ -18,6 +18,8 @@
 - Schooner's virtual machine on a Mac can have storage (`board -d FILE`): the two flash chips that its driver knows, kept in one file.
   They say that they are busy until macOS has the changes on the disk. Tried on Linux, not yet on a Mac. Where the key should come
   from is proposed in `docs/schooner/RFC-schooner-mac-key.md`; none of that is built.
+- Schooner's virtual machine on a Mac can have up to eight processor cores (`board -c CORES`), each with a kernel and 2 GiB of its own. Its own
+  part is tried on Linux with a stand-in for macOS (`tests/helm/board_cores.py`), not yet on a Mac.
 - Schooner: the desktop answers every press at once, also on a slow processor without a graphics chip. It draws in small pieces, takes
   what was pressed between any two, and draws ahead while nothing happens. `tests/helm/desktop_quick.py` holds it to limits.
 - Schooner: programs have `schooner_show_run` and `schooner_lay_run`, which copy and blend many pixels at a time and check every end first, and
