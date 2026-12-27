@@ -57,5 +57,18 @@ void swayed_(Dance d,Lines_ was,List<int> wings,List<int> touch){
         d.n[o+6]=was.get(i,6)-roll*22/100+carries[i]*1100/1024;d.n[o+9]=was.get(i,9)+roll-carries[i]*500/1024;d.n[o+8]=was.get(i,8)+sways_(ms,4700,12000)*700/1024;
         d.n[o+12]=was.get(i,12)+later*14/10;d.n[o+10]=was.get(i,10)-later*12/10;}
 }
+// Where she runs on pointe with her feet side by side, 9 cm apart, they are crossed instead, the left before the right, as they are in her other steps and as all six had them.
+// Only on both feet, up on pointe with her hips as high as they go: a leg that slides in from a kneel is let be.
+// A foot is put down where it would have been half way through its time on the floor, about her hips, so it stands as still as before; what a foot in the air does follows (Dance.carry).
+struct Step_ { int from;int to;int x;int z;int side;int front; }
+List<Step_> steps_(Lines_ l,int s){List<Step_> o=new List<Step_>();int c=73+s*3;int i=0;while(i<l.k){if(l.get(i,c)!=1){i+=1;continue;}int to=i;while(to<l.k&&l.get(to,c)==1&&m_abs(l.get(to,c+1)-l.get(i,c+1))<12&&m_abs(l.get(to,c+2)-l.get(i,c+2))<12){to+=1;}
+        int m=(i+to-1)/2;int turn=(l.get(m,4)/1000%360+360)%360*WHOLE_TURN/360;int sn=turn_sine_(turn);int cs=turn_cosine_(turn);int x=l.get(m,c+1)-l.get(m,1)/HIPS_FINE;int z=l.get(m,c+2)-l.get(m,3)/HIPS_FINE;o.push(new Step_{from:i,to:to,x:x,z:z,side:(x*cs-z*sn)>>20,front:(x*sn+z*cs)>>20});i=to;}return o;}
+void crossed_(Dance d,Lines_ was){List<List<Step_>> all_=new List<List<Step_>>();for(int s=0;s<2;s+=1){all_.push(steps_(was,s));}
+    for(int s=0;s<2;s+=1){int a=1-2*s;List<Step_> l=all_[s];List<Step_> r=all_[1-s];for(int i=0;i<l.len();i+=1){Step_ e=l[i];int m=(e.from+e.to-1)/2;if(e.to-e.from>30||was.get(m,2)<1200*HIPS_FINE){continue;}int least=1<<20;int apart_=0;int long_=0;for(int k=0;k<r.len();k+=1){int far=m_abs((r[k].from+r[k].to-1)/2-m);if(far<least){least=far;apart_=(e.side-r[k].side)*a;long_=r[k].to-r[k].from;}}
+            if(least>15||long_>30){continue;}int w=slow_in_((apart_-60)*1024/45);if(w==0){continue;}int turn=(was.get(m,4)/1000%360+360)%360*WHOLE_TURN/360;int sn=turn_sine_(turn);int cs=turn_cosine_(turn);
+            // The faster she runs the way she faces, the nearer the front foot comes to the other before it leaves the floor: so they pass a little to the side of each other, no more than shoes need.
+            int run=m_abs(((was.get(m+10,1)-was.get(m-10,1))*sn+(was.get(m+10,3)-was.get(m-10,3))*cs)>>20)/HIPS_FINE;int near=m_clamp(118-run*17/40,0,82);int room=whole_root_(82*82-near*near);
+            int side=e.side+(a*(4+room/2)-e.side)*w/1024;int front=e.front+(a*58-e.front)*w/1024;
+            int x=was.get(m,1)/HIPS_FINE+((side*cs+front*sn)>>20);int z=was.get(m,3)/HIPS_FINE+((front*cs-side*sn)>>20);for(int j=e.from;j<e.to;j+=1){int o=j*MOMENT+73+s*3;d.n[o+1]=x;d.n[o+2]=z;}}}}
 export void enlivened(Dance d){Lines_ was=lines_(d);if(was.k<2){return;}List<int> wings=new List<int>();List<int> touch=new List<int>();for(int i=0;i<was.k;i+=1){wings.push(within_(winged(),was.get(i,0),900));touch.push(within_(touching(),was.get(i,0),900));}
-    unlike_(d,was,wings);trailing_(d,wings);swayed_(d,was,wings,touch);}
+    unlike_(d,was,wings);trailing_(d,wings);swayed_(d,was,wings,touch);crossed_(d,was);}
