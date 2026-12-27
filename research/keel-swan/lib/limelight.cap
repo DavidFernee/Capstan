@@ -101,7 +101,9 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
         List<int> o=self.l[self.lot].was;if(s.matter==OF_SKIN&&o.len()>0){px=(o[a]*wa+o[b]*wb+o[c]*wc)>>20;py=(o[a+1]*wa+o[b+1]*wb+o[c+1]*wc)>>20;pz=(o[a+2]*wa+o[b+2]*wb+o[c+2]*wc)>>20;}
         if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){powdered(k,px,py,pz,self.powder,near);if(g1>0&&s.extra>0&&(s.extra-1)%32==H_HEAD){rouged(k,g1);}}if(s.matter==OF_EYEBALL){moist_eye(k,g0,g1);}if(s.matter==OF_SKIN&&g2>PAINT_FROM){blacked(k,g2-PAINT_FROM);}}
         // Woven stuff that shines along its thread: which way that runs here, and the little unevenness of cloth.
-        if(k.thread>0){int d1=r[b+2]-r[a+2];int d2=r[c+2]-r[a+2];P3 ee=across_both(one_long(across_both(p3(e1x,e1y,e1z),p3(e2x,e2y,e2z))),one_long(p3(e2x*d1-e1x*d2,e2y*d1-e1y*d2,e2z*d1-e1z*d2)));self.ux=ee.x>>6;self.uy=ee.y>>6;self.uz=ee.z>>6;
+        if(k.thread>0){int way=2;if(s.matter==OF_BODICE){way=1;}P3 e1=p3(e1x,e1y,e1z);P3 e2=p3(e2x,e2y,e2z);P3 ee=up_the_cloth_(e1,e2,r[b+way]-r[a+way],r[c+way]-r[a+way]);self.ux=ee.x>>6;self.uy=ee.y>>6;self.uz=ee.z>>6;
+            // A bodice says how it rises round her and up her; here that becomes a way in the room.
+            if(way==1){P3 q=up_the_cloth_(e1,e2,r[b]-r[a],r[c]-r[a]);int up=k.dent_y;int about=k.dent_x;k.dent_x=-((ee.x>>10)*up+(q.x>>10)*about)/1024;k.dent_y=-((ee.y>>10)*up+(q.y>>10)*about)/1024;k.dent_z=-((ee.z>>10)*up+(q.z>>10)*about)/1024;}
             if(near&&foot<40){int m=1300;x+=(soft3(g0,g1,g2,190)-512)*m/512;y+=(soft3(g0+50000,g1,g2,190)-512)*m/512;z+=(soft3(g0,g1+50000,g2,190)-512)*m/512;}}
         if(x*self.gx+y*self.gy+z*self.gz<0){self.gx=-self.gx;self.gy=-self.gy;self.gz=-self.gz;}
         if(k.bump>0&&near){int m=k.bump;x+=k_bump_(px,py,pz,s.matter,g0,g1,g2,0)*m/1024;y+=k_bump_(px,py,pz,s.matter,g0,g1,g2,1)*m/1024;z+=k_bump_(px,py,pz,s.matter,g0,g1,g2,2)*m/1024;}
@@ -193,6 +195,8 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
     Pixmap take(int wide,int tall,int samples){self.taken=0;self.expose(wide,tall,samples,0,tall);return self.develop(wide,tall);}
 }
 // From here on as in lib/camera.
+// Which way, along a triangle with these two sides, a number grows that is d1 more at the end of the one and d2 more at the end of the other.
+P3 up_the_cloth_(P3 e1,P3 e2,int d1,int d2){P3 out=p3(e1.y*e2.z-e1.z*e2.y,e1.z*e2.x-e1.x*e2.z,e1.x*e2.y-e1.y*e2.x);return across_both(one_long(out),one_long(p3(e2.x*d1-e1.x*d2,e2.y*d1-e1.y*d2,e2.z*d1-e1.z*d2)));}
 export int inv_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
 export int lobe_(int c,int times){if(c<=0){return 0;}c=m_min(c,16384);for(int i=0;i<times;i+=1){c=(c*c)>>14;}return c;}
 export List<int> film_tones(){List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=qn(i*i,1048576);x=q_mul(x,qn(88,100));int y=q_div(q_mul(x,q_mul(x,qn(251,100))+qn(3,100)),q_mul(x,q_mul(x,qn(243,100))+qn(59,100))+qn(14,100));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,4080));}return film;}
