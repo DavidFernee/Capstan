@@ -1,6 +1,6 @@
 // How the television's menus behave: what each button does on each screen. No drawing here.
 //
-// The remote has eleven buttons and no letters. Two rules carry the security of the design:
+// The remote has twelve buttons and no letters. Three rules carry the security of the design:
 //
 //   1. PRESS_SCHOONER is the secure attention key (session RFC, section 3). It is handled
 //      first, is never passed to a program, and always shows something only the system draws.
@@ -8,6 +8,8 @@
 //      make the rail say that it is waiting. The question is drawn after PRESS_SCHOONER, by the
 //      system, and nothing else can answer it. So a program that draws a copy of the question
 //      gains nothing: no button pressed on the copy grants anything.
+//   3. PRESS_TALK is the television's too. The microphone is on while it is held and at no
+//      other time, and nothing said can answer one of Schooner's questions. See mate.cap.
 //
 // A Tv is numbers in lists of fixed length, so a press makes nothing that has to be kept.
 
@@ -22,6 +24,8 @@ export const int PRESS_MENU = 8;
 export const int PRESS_POWER = 9;
 export const int PRESS_LOUDER = 10;
 export const int PRESS_SOFTER = 11;
+export const int PRESS_TALK = 12;       // held down
+export const int PRESS_TALK_UP = 13;    // let go
 
 export const int ON_HOME = 0;
 export const int ON_GUIDE = 1;
@@ -36,7 +40,10 @@ export const int ON_CALL = 9;
 export const int ON_PROGRAM = 10;
 export const int ON_PLUGGED = 11;
 export const int ON_NOTHING = 12;       // the screen is off
-const int SCREENS = 13;
+export const int ON_MATE = 13;          // asking for something to watch
+export const int ON_LIKES = 14;         // what Mate remembers
+export const int ON_PROGRAMS = 15;
+const int SCREENS = 16;
 const int ROWS = 8;
 
 export const int CALL_RINGING = 0;
@@ -54,7 +61,8 @@ export const int SET_SLEEP = 6;
 export const int SETTINGS = 7;
 export const int QUICK_FIRST = 3;       // the quick panel is the last four settings
 
-export const int GRANTS = 4;
+export const int GRANTS = 5;
+export const int GRANT_TALK = 4;
 export const int TYPED_MAX = 14;
 export const int LOUDEST = 20;
 const int SPOTS = 96;
@@ -91,6 +99,25 @@ export struct Tv {
     bool signed;
     int loud;                   // 0 to 20
     int loud_bar;               // seconds the loudness stays up
+    bool hearing;               // Talk is held down
+    int hear_for;               // for how many seconds
+    List<int> heard;            // the words, not the sound
+    int heard_len;
+    bool answered;
+    List<int> picks;            // places in offers()
+    int pick_count;
+    int full;                   // how many of them fit everything that was asked
+    bool by_name;               // one was asked for by its name
+    int want;                   // sets of tags, from mate.cap
+    int avoid;
+    bool open_minded;
+    int likes;                  // kept, after a yes
+    int dislikes;
+    int new_likes;              // just said, and not kept
+    int new_dislikes;
+    int kept;                   // 1 just after something was kept, 2 after it was not
+    int notice;                 // 1 when what was chosen costs money
+    int reminders;              // a bit for each offer
 
     int col(int row) {
         int s = self.screen;
@@ -148,7 +175,9 @@ List<int> zeros(int n) {
 export Tv tv_open(int now) {
     Tv t = new Tv{screen: ON_HOME, row: 1, rows: zeros(SCREENS), cols: zeros(SCREENS * ROWS), back: zeros(SCREENS + 1), depth: 0,
         spots: zeros(SPOTS * SPOT), spot_count: 0, typed: zeros(TYPED_MAX), typed_len: 0, granted: zeros(GRANTS), call: CALL_RINGING,
-        program: BERTH_REEL, art: ART_REEF, title: 0, channel: 0, at: 0, held: false, bar: 0, cursor: now, now: now, signed: true, loud: 8, loud_bar: 0};
+        program: BERTH_REEL, art: ART_REEF, title: 0, channel: 0, at: 0, held: false, bar: 0, cursor: now, now: now, signed: true, loud: 8, loud_bar: 0,
+        hearing: false, hear_for: 0, heard: zeros(HEARD_MAX), heard_len: 0, answered: false, picks: zeros(PICKS), pick_count: 0, full: 0, by_name: false, want: 0, avoid: 0,
+        open_minded: false, likes: 0, dislikes: 0, new_likes: 0, new_dislikes: 0, kept: 0, notice: 0, reminders: 0};
     for (int i = 0; i < GRANTS; i += 1) { t.granted[i] = 1; }
     t.rows[ON_HOME] = 1;
     return t;
@@ -169,6 +198,9 @@ export int tv_rows(Tv t) {
     if (s == ON_WATCH) { return GRANTS + 1; }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { return 2; }
     if (s == ON_PLUGGED) { return 3; }
+    if (s == ON_MATE) { if (!t.answered) { return SAYINGS + 1; } if (tv_may_keep(t)) { return 3; } return 2; }
+    if (s == ON_LIKES) { return kept_count(t) + 1; }
+    if (s == ON_PROGRAMS) { return 2; }
     return 1;
 }
 
@@ -182,13 +214,19 @@ export int tv_cols(Tv t, int row) {
     if (s == ON_FIND) { if (row == 3) { return int_min(4, int_max(1, found(t).len())); } if (row == 2) { return 8; } return 10; }
     if (s == ON_ASK) { return 2; }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { return 4 - row; }
+    if (s == ON_PROGRAM && berths()[t.program].channel >= 0) { return 1 + kept_by(berths()[t.program].channel).len(); }
+    if (s == ON_PROGRAMS) { return PROGRAMS_WIDE; }
     if (s == ON_CALL) { if (t.call == CALL_RINGING) { return 2; } return 1; }
+    if (s == ON_MATE && t.answered) {
+        if (row == 0) { return int_max(1, t.pick_count); }
+        return 2;
+    }
     return 1;
 }
 
 // ---- finding ------------------------------------------------------------------------
 
-int lower(int c) { if (c >= 65 && c <= 90) { return c + 32; } return c; }
+export int lower(int c) { if (c >= 65 && c <= 90) { return c + 32; } return c; }
 
 bool holds(string s, Tv t) {
     int n = t.typed_len;
@@ -253,10 +291,15 @@ void press_on(Tv t, int key) {
         if (t.screen == ON_NOTHING) { t.home(); return; }
         // Off is off: a call ends, and whoever was signed in is signed out.
         t.call = CALL_RINGING; t.signed = false; t.depth = 0; t.typed_len = 0;
+        tv_forget_words(t);
         t.screen = ON_NOTHING; t.row = 0;
         return;
     }
     if (t.screen == ON_NOTHING) { return; }
+    if (key == PRESS_TALK) { start_hearing(t); return; }
+    if (key == PRESS_TALK_UP) { if (t.hearing) { tv_answer(t); t.row = 0; t.put_col(0, 0); } return; }
+    // Any other button ends it, and what was half said is dropped.
+    if (t.hearing) { tv_forget_words(t); }
     // Loudness is the television's too, whatever is on.
     if (key == PRESS_LOUDER || key == PRESS_SOFTER) {
         int by = 1;
@@ -276,6 +319,7 @@ void press_on(Tv t, int key) {
         if (t.screen == ON_FIND && t.typed_len > 0 && t.row < 3) { type_letter(t, 27); return; }
         if (t.screen == ON_PLAY && t.bar > 0 && t.depth > 0 && t.row == 1) { t.row = 0; t.bar = 0; return; }
         if (t.screen == ON_CALL && t.call == CALL_WAITING) { t.call = CALL_RINGING; }
+        if (t.screen == ON_MATE && t.answered) { tv_forget_words(t); t.row = 0; return; }
         t.leave();
         return;
     }
@@ -288,6 +332,52 @@ void press_on(Tv t, int key) {
     if (t.screen == ON_PLAY) { if (play_key(t, key)) { return; } }
     if (key == PRESS_OK) { choose(t); return; }
     move_focus(t, key);
+}
+
+// Talk works from any screen but one of Schooner's own questions, which only OK can answer.
+void start_hearing(Tv t) {
+    if (t.hearing || t.screen == ON_ASK) { return; }
+    // Mate acts for a person and takes instructions from no one else, so there has to be one.
+    if (!t.signed) { t.home(); return; }
+    tv_forget_words(t);
+    if (t.screen == ON_LIKES) { t.leave(); }
+    if (t.screen != ON_MATE) { t.open(ON_MATE); }
+    t.row = 0;
+    // Taken back in "Who can see and hear": the screen says so, and nothing is heard.
+    t.hearing = t.granted[GRANT_TALK] == 1;
+}
+
+void choose_mate(Tv t, int c) {
+    if (!t.answered) {
+        if (t.row == SAYINGS) { t.open(ON_LIKES); return; }
+        // As if it had been said, without the microphone.
+        string s = saying(t.row);
+        tv_forget_words(t);
+        t.hearing = true;
+        for (int i = 0; i < s.len(); i += 1) { tv_hear(t, s.at(i)); }
+        tv_answer(t);
+        t.row = 0; t.put_col(0, 0);
+        return;
+    }
+    if (t.row == 0) {
+        if (c >= t.pick_count) { tv_forget_words(t); return; }
+        int k = t.picks[c];
+        Offer o = offers()[k];
+        t.notice = 0;
+        if (o.kind == OFFER_RENT) { t.notice = 1; return; }
+        if (o.kind == OFFER_OWN) { start_title(t, o.title); return; }
+        if (o.start <= t.now) { t.play(o.art, -1, o.channel, 0); return; }
+        t.reminders = t.reminders ^ (1 << k);
+        return;
+    }
+    if (t.row == 1 && tv_may_keep(t)) {
+        t.kept = 2;
+        if (c == 1) { t.likes = (t.likes | t.new_likes) & ~t.new_dislikes; t.dislikes = (t.dislikes | t.new_dislikes) & ~t.new_likes; t.kept = 1; }
+        t.new_likes = 0; t.new_dislikes = 0; t.row = 0;
+        return;
+    }
+    if (c == 1) { t.open(ON_LIKES); return; }
+    tv_forget_words(t); t.row = 0;
 }
 
 void move_focus(Tv t, int key) {
@@ -343,17 +433,18 @@ void choose(Tv t) {
     if (s == ON_HOME) {
         if (t.row == 0) {
             if (c == 0) { t.open(ON_WATCH); return; }
-            t.signed = false; t.depth = 0; t.call = CALL_RINGING; t.typed_len = 0; t.screen = ON_SIGNIN; t.row = 0;
+            t.signed = false; t.depth = 0; t.call = CALL_RINGING; t.typed_len = 0; tv_forget_words(t); t.screen = ON_SIGNIN; t.row = 0;
             return;
         }
         if (t.row == 1) { start_title(t, c); return; }
-        if (c == 0) { open_guide(t); return; }
-        if (c == 1) { t.open(ON_FIND); return; }
-        if (c == 2) { t.open(ON_PLUGGED); return; }
-        if (c == BERTHS - 1) { t.open(ON_SETTINGS); return; }
-        if (c == BERTH_ALDIS) { if (t.call == CALL_WAITING) { t.call = CALL_RINGING; } t.open(ON_CALL); return; }
+        if (c == BERTH_GUIDE) { open_guide(t); return; }
+        if (c == BERTH_MATE) { tv_forget_words(t); t.open(ON_MATE); t.row = 0; return; }
+        if (c == BERTH_FIND) { t.open(ON_FIND); return; }
+        if (c == BERTH_PROGRAMS) { t.open(ON_PROGRAMS); return; }
+        if (c == BERTH_SETTINGS) { t.open(ON_SETTINGS); return; }
         t.program = c;
         t.open(ON_PROGRAM);
+        t.put_col(0, 0);
         return;
     }
     if (s == ON_GUIDE) {
@@ -395,8 +486,37 @@ void choose(Tv t) {
         return;
     }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { start_title(t, reel_at(t.row, c)); return; }
+    if (s == ON_PROGRAM && berths()[t.program].channel >= 0) {
+        int from = berths()[t.program].channel;
+        if (c > 0) { start_title(t, kept_by(from)[c - 1]); return; }
+        t.play(shows_on(from)[show_at(from, t.now)].art, -1, from, 0);
+        return;
+    }
+    if (s == ON_PROGRAMS) {
+        int k = BERTH_ALDIS + t.row * PROGRAMS_WIDE + c;
+        if (k == BERTH_PLUGGED) { t.open(ON_PLUGGED); return; }
+        if (k == BERTH_ALDIS) { if (t.call == CALL_WAITING) { t.call = CALL_RINGING; } t.open(ON_CALL); return; }
+        t.program = k;
+        t.open(ON_PROGRAM);
+        return;
+    }
     if (s == ON_PLUGGED) { return; }
+    if (s == ON_MATE) { choose_mate(t, c); return; }
+    if (s == ON_LIKES) {
+        int k = kept_tag(t, t.row);
+        if (k < 0) { t.likes = 0; t.dislikes = 0; return; }
+        if (k < TAGS) { t.likes = t.likes & ~(1 << k); } else { t.dislikes = t.dislikes & ~(1 << (k - TAGS)); }
+        return;
+    }
     t.leave();
+}
+
+// Home, then straight to one thing on it, as the page's short cuts do: the same presses in one.
+export void tv_go(Tv t, int berth) {
+    if (!t.signed || t.screen == ON_NOTHING) { return; }
+    t.home();
+    if (berth >= BERTHS) { t.open(ON_PROGRAMS); t.row = (berth - BERTHS) / PROGRAMS_WIDE; t.put_col(t.row, (berth - BERTHS) % PROGRAMS_WIDE); } else { t.row = 2; t.put_col(2, berth); }
+    tv_press(t, PRESS_OK);
 }
 
 // Reel House shows its films in an order of its own; Evening Cricket is not one of them.
@@ -414,6 +534,7 @@ export int reel_at(int row, int c) {
 // The phone has answered for the person: the television is told who, and nothing else.
 export void tv_signed_in(Tv t) {
     if (t.screen == ON_NOTHING || t.signed) { return; }
+    tv_forget_words(t);
     t.signed = true; t.depth = 0; t.screen = ON_HOME; t.row = 1;
 }
 
@@ -440,6 +561,10 @@ export bool tv_words(Tv t) { return t.setting(SET_WORDS) == 2 || (t.setting(SET_
 export bool tv_second(Tv t) {
     bool shown = t.loud_bar > 0;
     if (shown) { t.loud_bar -= 1; }
+    if (t.hearing) {
+        t.hear_for += 1;
+        if (t.hear_for >= HEAR_LONGEST) { tv_answer(t); t.row = 0; return true; }
+    }
     if (t.screen != ON_PLAY) { return shown; }
     shown = shown || t.bar > 0;
     if (!t.held) { t.at = int_min(PLAY_LENGTH - 1, t.at + 1); if (t.bar > 0) { t.bar -= 1; } }

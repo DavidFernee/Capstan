@@ -1,0 +1,308 @@
+// Asking the television for something to watch. Mate is the agent of the agents RFC
+// (docs/schooner/RFC-schooner-agents.md); the model inside it is meant to be Capstan AI.
+//
+// THE UNDERSTANDING HERE IS A STAND-IN. Capstan AI can't follow speech or requests yet, so this
+// looks for words from a short list. What the mock-up is for is everything around that:
+//
+//   1. It hears only while the Talk button is held down. There is no word that wakes it.
+//   2. It looks through lists the services have sent to the television. The question isn't sent
+//      to them, and neither is what the person likes.
+//   3. All it can do is put up a list. Watching takes a press of OK; it can't buy, and it
+//      can't answer one of Schooner's questions.
+//   4. It works only for whoever is signed in, and not at all with nobody signed in.
+//   5. It remembers only what it was told, and only after a yes to keeping it.
+
+export const int HEARD_MAX = 80;
+export const int PICKS = 4;
+export const int HEAR_LONGEST = 20;     // seconds, in case the button is stuck or sat on
+export const int LIKES_MAX = 6;         // few enough to be seen on one screen
+
+const int IS_FUNNY = 1;
+const int IS_CALM = 2;
+const int IS_SCARY = 4;
+const int IS_SHORT = 8;
+const int IS_FAMILY = 16;
+const int IS_SPORT = 32;
+const int IS_SEA = 64;
+const int IS_SERIES = 128;
+const int IS_FILM = 256;
+const int IS_FOOD = 512;
+const int IS_NEWS = 1024;
+const int IS_LIVE = 2048;
+const int IS_NATURE = 4096;
+const int IS_MYSTERY = 8192;
+const int IS_LONG = 16384;
+const int NAMED = 1000;
+const int IS_STARS = 32768;
+export const int TAGS = 16;
+
+// How a tag is said: as a reason on a card, and as something a person likes.
+export string tag_reason(int k) {
+    if (k == 0) { return "Funny"; } if (k == 1) { return "Calm"; } if (k == 2) { return "Tense"; } if (k == 3) { return "Short"; }
+    if (k == 4) { return "For all ages"; } if (k == 5) { return "Sport"; } if (k == 6) { return "By the sea"; } if (k == 7) { return "A series"; }
+    if (k == 8) { return "A film"; } if (k == 9) { return "Cooking"; } if (k == 10) { return "News"; } if (k == 11) { return "On now"; }
+    if (k == 12) { return "Nature"; } if (k == 13) { return "A mystery"; } if (k == 14) { return "Long"; }
+    return "The night sky";
+}
+// The same reason when it comes after another.
+export string tag_after(int k) {
+    if (k == 0) { return "funny"; } if (k == 1) { return "calm"; } if (k == 2) { return "tense"; } if (k == 3) { return "short"; }
+    if (k == 4) { return "for all ages"; } if (k == 6) { return "by the sea"; } if (k == 7) { return "a series"; } if (k == 8) { return "a film"; }
+    if (k == 11) { return "on now"; } if (k == 13) { return "a mystery"; } if (k == 14) { return "long"; }
+    return tag_liked(k);
+}
+export string tag_liked(int k) {
+    if (k == 0) { return "comedy"; } if (k == 1) { return "calm things"; } if (k == 2) { return "scary things"; } if (k == 3) { return "short things"; }
+    if (k == 4) { return "things for all ages"; } if (k == 5) { return "sport"; } if (k == 6) { return "the sea"; } if (k == 7) { return "series"; }
+    if (k == 8) { return "films"; } if (k == 9) { return "cooking"; } if (k == 10) { return "news"; } if (k == 11) { return "live television"; }
+    if (k == 12) { return "nature"; } if (k == 13) { return "mysteries"; } if (k == 14) { return "long things"; }
+    return "the night sky";
+}
+export bool has_tag(int tags, int k) { return ((tags >> k) & 1) == 1; }
+export int tag_count(int tags) { int n = 0; for (int k = 0; k < TAGS; k += 1) { n += (tags >> k) & 1; } return n; }
+
+// ---- what there is to choose from ----------------------------------------------------
+
+export const int OFFER_AIR = 0;         // on a broadcast channel, now or later
+export const int OFFER_OWN = 1;         // in a service this person already has
+export const int OFFER_RENT = 2;        // costs money
+
+export struct Offer {
+    string name;
+    int art;
+    int kind;
+    int title;          // its number in titles(), for OFFER_OWN
+    int channel;
+    int start;
+    int stop;
+    int tags;
+}
+
+void offer(List<Offer> l, string name, int art, int kind, int title, int channel, int start, int stop, int tags) {
+    l.push(new Offer{name: name, art: art, kind: kind, title: title, channel: channel, start: start, stop: stop, tags: tags});
+}
+
+export List<Offer> offers() {
+    List<Offer> l = new List<Offer>();
+    offer(l, "Evening Cricket", ART_CRICKET, OFFER_AIR, -1, 2, 1140, 1290, IS_SPORT | IS_LONG);
+    offer(l, "Supper for Ten", ART_SUPPER, OFFER_AIR, -1, 1, 1155, 1215, IS_FOOD | IS_CALM | IS_FAMILY | IS_SERIES);
+    offer(l, "Goodnight, Magpie", ART_MAGPIE, OFFER_AIR, -1, 5, 1170, 1195, IS_FAMILY | IS_SHORT | IS_CALM);
+    offer(l, "News at Half Past", ART_NEWS, OFFER_AIR, -1, 4, 1170, 1200, IS_NEWS | IS_SHORT);
+    offer(l, "How a Lighthouse Works", ART_REEF, OFFER_AIR, -1, 5, 1195, 1225, IS_FAMILY | IS_SHORT | IS_SEA | IS_CALM);
+    offer(l, "The Long Answer", ART_NEWS, OFFER_AIR, -1, 4, 1200, 1230, IS_NEWS | IS_SHORT | IS_CALM);
+    offer(l, "Salt Road", ART_SALT, OFFER_AIR, -1, 1, 1215, 1320, IS_FILM | IS_SCARY | IS_LONG);
+    offer(l, "Magpie Season", ART_MAGPIE, OFFER_OWN, 5, -1, 0, 0, IS_FUNNY | IS_SHORT | IS_FAMILY | IS_SERIES);
+    offer(l, "Low Tide", ART_TIDE, OFFER_OWN, 3, -1, 0, 0, IS_NATURE | IS_SEA | IS_CALM | IS_FAMILY);
+    offer(l, "The Lamplighter’s Reef", ART_REEF, OFFER_OWN, 0, -1, 0, 0, IS_FILM | IS_SEA | IS_SCARY | IS_MYSTERY | IS_LONG);
+    offer(l, "The Quiet Observatory", ART_STARS, OFFER_OWN, 4, -1, 0, 0, IS_FILM | IS_CALM | IS_STARS | IS_MYSTERY | IS_LONG);
+    offer(l, "Night Mail", ART_NIGHT, OFFER_OWN, 2, -1, 0, 0, IS_SERIES | IS_MYSTERY);
+    offer(l, "Nine Oars", ART_OARS, OFFER_OWN, 7, -1, 0, 0, IS_SPORT | IS_SEA | IS_SHORT);
+    offer(l, "The Garden Wall", ART_GARDEN, OFFER_RENT, -1, -1, 0, 0, IS_FILM | IS_FUNNY | IS_CALM | IS_FAMILY);
+    return l;
+}
+
+// ---- the words -----------------------------------------------------------------------
+
+export const int SAYINGS = 4;
+export string saying(int i) {
+    if (i == 0) { return "Something funny and not too long"; }
+    if (i == 1) { return "I like calm films, nothing scary"; }
+    if (i == 2) { return "Is there any sport on now"; }
+    return "Something by the sea for the kids";
+}
+
+// One character arriving from the ear, or from the page's box: lower case, digits and spaces.
+export void tv_hear(Tv t, int c) {
+    if (!t.hearing || t.heard_len >= HEARD_MAX) { return; }
+    int k = lower(c);
+    if (k == 39) { return; }
+    if (!((k >= 97 && k <= 122) || (k >= 48 && k <= 57))) { k = 32; }
+    if (k == 32 && (t.heard_len == 0 || t.heard[t.heard_len - 1] == 32)) { return; }
+    t.heard[t.heard_len] = k; t.heard_len += 1;
+}
+
+export string heard_words(Tv t) {
+    string s = "";
+    int n = t.heard_len;
+    if (n > 0 && t.heard[n - 1] == 32) { n -= 1; }
+    for (int i = 0; i < n; i += 1) {
+        int c = t.heard[i];
+        if (i == 0 && c >= 97) { s = s + key_word(c); continue; }
+        if (c >= 97) { s = s + "abcdefghijklmnopqrstuvwxyz".slice(c - 97, c - 96); continue; }
+        if (c >= 48) { s = s + $"{c - 48}"; continue; }
+        s = s + " ";
+    }
+    return s;
+}
+
+// Whether the word heard from a to b is one of `list`. A listed word of four letters or more
+// may have an ending on it: "laugh" is found in "laughs".
+bool is_any(Tv t, int a, int b, string list) {
+    int i = 0;
+    while (i < list.len()) {
+        int j = i;
+        while (j < list.len() && list.at(j) != 32) { j += 1; }
+        int n = j - i;
+        if (n == b - a || (n > 3 && n < b - a)) {
+            bool same = true;
+            for (int k = 0; k < n; k += 1) { if (t.heard[a + k] != list.at(i + k)) { same = false; break; } }
+            if (same) { return true; }
+        }
+        i = j + 1;
+    }
+    return false;
+}
+
+int tags_in(Tv t, int a, int b) {
+    if (is_any(t, a, b, "fun funny laugh comedy comedies silly joke cheer")) { return IS_FUNNY; }
+    if (is_any(t, a, b, "calm quiet gentle relax sooth peace slow restful")) { return IS_CALM; }
+    if (is_any(t, a, b, "scary scare horror fright thrill tense")) { return IS_SCARY; }
+    if (is_any(t, a, b, "short quick")) { return IS_SHORT; }
+    if (is_any(t, a, b, "long")) { return IS_LONG; }
+    if (is_any(t, a, b, "kid kids child family families")) { return IS_FAMILY; }
+    if (is_any(t, a, b, "sport cricket rowing match")) { return IS_SPORT; }
+    if (is_any(t, a, b, "sea ocean boat ship reef tide coast")) { return IS_SEA; }
+    if (is_any(t, a, b, "series episode")) { return IS_SERIES; }
+    if (is_any(t, a, b, "film movie")) { return IS_FILM; }
+    if (is_any(t, a, b, "cook food recipe")) { return IS_FOOD; }
+    if (is_any(t, a, b, "news")) { return IS_NEWS; }
+    if (is_any(t, a, b, "now live")) { return IS_LIVE; }
+    if (is_any(t, a, b, "nature animal wildlife documentar")) { return IS_NATURE; }
+    if (is_any(t, a, b, "mystery mysteries crime detective")) { return IS_MYSTERY; }
+    if (is_any(t, a, b, "space stars planet telescope")) { return IS_STARS; }
+    return 0;
+}
+
+// Fills in what is wanted, what is not, and what the person says they like, from the words heard.
+void understand(Tv t) {
+    t.want = 0; t.avoid = 0; t.new_likes = 0; t.new_dislikes = 0; t.open_minded = false;
+    bool no = false; bool was_no = false; bool liking = false; bool said_i = false;
+    int a = 0;
+    while (a < t.heard_len) {
+        int b = a;
+        while (b < t.heard_len && t.heard[b] != 32) { b += 1; }
+        int tag = tags_in(t, a, b);
+        if (tag != 0) {
+            if (no) { t.avoid = t.avoid | tag; if (liking) { t.new_dislikes = t.new_dislikes | tag; } } else { t.want = t.want | tag; if (liking) { t.new_likes = t.new_likes | tag; } }
+            was_no = no; no = false;
+        }
+        if (is_any(t, a, b, "not no dont nothing without hate never")) { no = true; }
+        if (is_any(t, a, b, "or nor")) { no = was_no; }
+        if (is_any(t, a, b, "hate") || (said_i && is_any(t, a, b, "like love enjoy"))) { liking = true; }
+        if (is_any(t, a, b, "anything something surprise recommend whatever")) { t.open_minded = true; }
+        if (!is_any(t, a, b, "dont do really also always both")) { said_i = is_any(t, a, b, "i we"); }
+        a = b + 1;
+    }
+    t.avoid = t.avoid & ~t.want;
+    // What is being watched for tonight, or right now, isn't a liking.
+    t.new_likes = t.new_likes & ~IS_LIVE & ~t.likes;
+    t.new_dislikes = t.new_dislikes & ~IS_LIVE & ~t.dislikes;
+}
+
+bool named(Tv t, string name) {
+    int whole = 0;
+    int i = 0;
+    while (i < name.len()) {
+        int j = i;
+        while (j < name.len() && name.at(j) != 32 && name.at(j) != 44 && name.at(j) < 128) { j += 1; }
+        if (j - i > 3) {
+            bool any = false;
+            for (int a = 0; a + j - i <= t.heard_len; a += 1) {
+                if (a > 0 && t.heard[a - 1] != 32) { continue; }
+                bool same = true;
+                for (int k = 0; k < j - i; k += 1) { if (lower(name.at(i + k)) != t.heard[a + k]) { same = false; break; } }
+                if (same) { any = true; break; }
+            }
+            if (!any) { return false; }
+            whole += 1;
+        }
+        i = j + 1;
+        while (i < name.len() && name.at(i) >= 128) { i += 1; }
+    }
+    return whole > 0;
+}
+
+// What it is, in the words the service or the guide sent with it.
+export string offer_line(Offer o) {
+    if (o.title >= 0) { return titles()[o.title].line; }
+    if (o.kind == OFFER_AIR) {
+        List<Show> l = shows_on(o.channel);
+        for (int i = 0; i < l.len(); i += 1) { if (l[i].start == o.start) { return l[i].line; } }
+    }
+    return "Film. Two neighbours, one gate, and no key.";
+}
+
+export int offer_tags(Tv t, Offer o) {
+    if (o.kind == OFFER_AIR && o.start <= t.now && t.now < o.stop) { return o.tags | IS_LIVE; }
+    return o.tags;
+}
+
+// How well one offer fits, and 0 if it shouldn't be shown.
+int fits(Tv t, Offer o) {
+    if (o.kind == OFFER_AIR && o.stop <= t.now) { return 0; }
+    // Something taken away in "Who can see and hear" isn't looked in either.
+    if (o.kind == OFFER_OWN && t.granted[0] == 0) { return 0; }
+    if (named(t, o.name)) { return NAMED; }
+    int has = offer_tags(t, o);
+    int avoid = t.avoid | (t.dislikes & ~t.want);
+    int likes = tag_count(has & t.likes);
+    if ((has & avoid) != 0) { return 0; }
+    int hard = t.want & (IS_FILM | IS_SERIES | IS_LIVE);
+    if ((has & hard) != hard) { return 0; }
+    // Being on now is no reason by itself when something else was asked for too.
+    if ((has & t.want) == IS_LIVE && t.want != IS_LIVE) { return 0; }
+    int met = tag_count(has & t.want);
+    if (met == 0 && (t.want != 0 || !(t.open_minded || t.avoid != 0))) { return 0; }
+    int s = met * 20 + likes * 4 + 1;
+    if (o.kind != OFFER_RENT) { s += 2; }
+    return s;
+}
+
+// Lets go of the button: the sound is over, and the words are looked up.
+export void tv_answer(Tv t) {
+    t.hearing = false; t.hear_for = 0;
+    t.pick_count = 0; t.full = 0; t.by_name = false; t.notice = 0; t.kept = 0;
+    if (t.heard_len == 0) { t.answered = false; return; }
+    understand(t);
+    if (tag_count(t.likes | t.dislikes | t.new_likes | t.new_dislikes) > LIKES_MAX) { t.new_likes = 0; t.new_dislikes = 0; }
+    List<Offer> l = offers();
+    List<int> score = new List<int>();
+    for (int i = 0; i < l.len(); i += 1) { score.push(fits(t, l[i])); }
+    int need = tag_count(t.want);
+    for (int n = 0; n < PICKS; n += 1) {
+        int best = -1;
+        for (int i = 0; i < l.len(); i += 1) { if (score[i] > 0 && (best < 0 || score[i] > score[best])) { best = i; } }
+        if (best < 0) { break; }
+        // Something asked for by name is the answer, whatever else its name might mean.
+        if (n > 0 && score[best] < NAMED && t.by_name) { break; }
+        if (score[best] == NAMED) { t.by_name = true; }
+        bool whole = score[best] == NAMED || tag_count(offer_tags(t, l[best]) & t.want) == need;
+        // Things that fit only part of what was said are there to fill out a thin list, no more.
+        if (!whole && t.full >= 2) { break; }
+        if (whole) { t.full += 1; }
+        t.picks[t.pick_count] = best; t.pick_count += 1;
+        score[best] = 0;
+    }
+    t.answered = true;
+}
+
+export void tv_forget_words(Tv t) {
+    t.hearing = false; t.hear_for = 0; t.heard_len = 0; t.answered = false; t.pick_count = 0; t.full = 0; t.by_name = false; t.notice = 0; t.kept = 0;
+    t.want = 0; t.avoid = 0; t.new_likes = 0; t.new_dislikes = 0; t.open_minded = false;
+}
+
+export bool tv_may_keep(Tv t) { return t.answered && (t.new_likes | t.new_dislikes) != 0; }
+
+// The tags kept, likings first: the k-th one, or -1. Dislikings are given as TAGS and up.
+export int kept_tag(Tv t, int k) {
+    int n = 0;
+    for (int i = 0; i < TAGS * 2; i += 1) {
+        bool there = false;
+        if (i < TAGS) { there = has_tag(t.likes, i); } else { there = has_tag(t.dislikes, i - TAGS); }
+        if (!there) { continue; }
+        if (n == k) { return i; }
+        n += 1;
+    }
+    return -1;
+}
+export int kept_count(Tv t) { return tag_count(t.likes) + tag_count(t.dislikes); }
