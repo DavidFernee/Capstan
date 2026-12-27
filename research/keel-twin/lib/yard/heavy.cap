@@ -1,0 +1,38 @@
+// Keel library: yard/heavy. A ship in a seaway: how she lies on a long swell, and the water she throws when her bow goes into one.
+//
+//   Afloat r=worst_moment(w,half,beam);   runs the swell on to the moment her stem is deepest in it, and says how she lies then
+//   set_afloat(parts,r);                       puts her so
+//   e.dust=burst(y,r,hard);             the spray, as clouds that render/path draws; hard: thousandths
+//
+// She follows the swell as a raft of her own length and breadth would: her heave is the mean height of the sea under her and her pitch and roll are its slopes there, each
+// taken a little late and not quite whole, as a hull's own weight and the water she drags make it. That is a likeness for a picture, not a reckoning of how a real ship behaves.
+export struct Afloat { int up;int pitch;int roll;int dig; }          // up: mm; pitch: bow up, roll: over to port, 1/16384; dig: how much higher than on a calm day the sea stands at her stem, mm
+export Afloat lies_afloat(LongSwell w,int half,int beam){
+    int up=0;int run=0;int across=0;int runs=0;int acrosses=0;int late=half*18/100;
+    for(int i=-8;i<=8;i+=1){for(int j=-1;j<=1;j+=1){int x=half*i/9;int z=beam*j*8/10;w.at(x-late,z);up+=w.high;run+=w.high*(x/100);runs+=(x/100)*(x/100);across+=w.high*(z/100);acrosses+=(z/100)*(z/100);}}
+    int pitch=-run*16384/100/runs*80/100;int roll=across*16384/100/acrosses*55/100;up=up/51;w.at(-half*96/100,0);
+    return new Afloat{up:up,pitch:pitch,roll:roll,dig:w.high-(up+half*pitch/16384)};
+}
+export Afloat worst_moment(LongSwell w,int half,int beam){int at_=0;int most=-1000000;for(int s=0;s<262;s+=1){w.shift=s*4000;Afloat r=lies_afloat(w,half,beam);if(r.dig>most){most=r.dig;at_=w.shift;}}w.shift=at_;return lies_afloat(w,half,beam);}
+export void set_afloat(List<Soup> l,Afloat r){tip(l,r.pitch,r.roll);for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+4+c*5;t[o]=t[o]+r.up;}}}}
+// Two sheets, one off each bow, thrown up and outward by the flare and blown aft. Every drop leaves her side at the water with its own speed and falls under its own weight;
+// drops that leave near one another go nearly the same way, which is what makes tongues of them. The mist among them is burst(), the drops themselves scattered().
+struct Flung { P3 at_;int age;int high; }          // age: how far through its flight, thousandths; high: above where it left the water, mm
+Flung fling_(Yard y,Afloat r,int hard,int i){
+    int side=1-2*(i%2);int along=dice(i,41)*dice(i,42)/1023;int tongue=dice(along/70,43+side)*6/10+dice(along/23,47+side)*4/10;int s=-992+along*330/1023;
+    P3 w=y.side_at(s,m_max(r.dig,0)*8/10,side,40);
+    int top=(2600+m_max(r.dig,0)*27/10)*hard/1000*(1180-along*7/10)/1000*(280+tongue*tongue/1023*900/1023)/1000;int v=m_isqrt(top*19620);      // mm/s: enough to rise so high
+    int go=v*(300+m_isqrt(dice(i,44)*1023)*700/1023)/1000;
+    int flight=go*2000/9810;int t=flight*dice(i,45)/1023;int up=go*t/1000-4905*t/1000*t/1000;int out_=(900+dice(i,46)*3300/1023*(600+tongue*6/10)/1000)*t/1000;int aft=(5200+dice(i,48)*3500/1023)*t/1000;
+    return new Flung{at_:p3(w.x+aft,w.y+up-w.x*r.pitch/16384+r.up,w.z+side*out_),age:t*1000/m_max(flight,1),high:up};
+}
+export List<Puff> burst(Yard y,Afloat r,int hard){
+    List<Puff> l=new List<Puff>();
+    for(int i=0;i<170;i+=1){Flung d=fling_(y,r,hard,i);l.push(new Puff{at_:d.at_,size:380+d.age*8/10+dice(i,36)*400/1023,deep:m_max(1700-d.age*9/10-d.high/8,350)});}
+    return l;
+}
+export Soup scattered(Yard y,Afloat r,int hard,int drops){
+    Soup s=soup();for(int i=0;i<drops;i+=1){Flung d=fling_(y,r,hard,i+1000);int big=dice(i,7)*dice(i,8)/1023*dice(i,10)/1023;int size=9+big*70/1023+(1000-d.age)*20/1000;
+        P3 a=p_add(d.at_,dice(i,51)-511,dice(i,52)/2-255,dice(i,53)-511);int j=dice(i,14)*4;P3 b=p_add(a,size*m_cos(j)/16384,size*m_sin(j)/16384,size/2);P3 c=p_add(a,size*m_cos(j+1365)/16384,size*m_sin(j+1365)/16384,-size/2);P3 e=p_add(a,size*m_cos(j+2730)/16384,size*m_sin(j+2730)/16384,size/3);tri(s,0,PLUMAGE,0xF2F5F6,b,0,0,c,0,0,e,0,0);}
+    return s;
+}

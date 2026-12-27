@@ -1,0 +1,140 @@
+// What sailors of the Royal Australian Navy wear on deck today, cut from the clothes every Keel program shares (research/keel-wardrobe, keel-modern). After those, before people/on_deck.
+//   0 working dress: a grey camouflage jacket worn outside its trousers, a band of silver tape on each sleeve, a grey T-shirt, black boots and a navy blue ball cap
+//   1 the same for the cold: a black jacket and a navy blue beanie
+//   2 to 5 flight deck: 2 blue, the team who chock and lash aircraft; 3 yellow, those who direct them; 4 white, who are in charge or see to safety; 5 a red vest over working dress
+//
+// From: the Navy's own Uniform Instructions of June 2025 (navy.gov.au), which say what is worn with what; and, for how it looks and for the flight deck, photographs of HMAS Canberra's and HMAS Adelaide's
+// teams (dvidshub.net 7332221, 4584453, 4588408 and 8456493), looked at and not copied. SOURCES.md has them all. What white and red are for is our reading: no Australian page we found says it.
+// The camouflage is a pattern of OURS in the same greys. It is not the issued one, which belongs to others. No badge, name, rank, crest or lettering is on anything, and the vests' panels are blank.
+export const int WORKING = 0;
+export const int COLD = 1;
+export const int HANDLERS = 2;
+export const int DIRECTORS = 3;
+export const int IN_CHARGE = 4;
+export const int RED_VEST = 5;
+// Cloth of just this grey is camouflage: whoever draws it asks `sea_camouflage` what colour a place on it is.
+export const int CAMO_GROUND = 0x8B8D8A;
+export const int SILVER_TAPE = 0xB9BCBC;
+export const int NAVY_CAP = 0x1C2433;
+const int BLACK_STUFF = 0x17181B;
+const int SHIRT_GREY = 0x6E7273;
+ShirtCut working_cut_(bool woman) {
+    ShirtCut c = denim_jacket_cut(woman);
+    c.ease = 10;
+    c.sleeve = 12;
+    c.tail = 62;
+    c.limp = 70;
+    return c;
+}
+PlainGarment working_jacket_() { return shirt_front_("working jacket", cotton_drill(), DRILL, working_cut_(false), working_cut_(true), 1).coloured(CAMO_GROUND, CAMO_GROUND, CAMO_GROUND); }
+// Close about the neck.
+PlainGarment deck_jersey_(int rgb) {
+    PlainGarment g = long_sleeved_top().coloured(rgb, rgb, rgb);
+    g.cut.neck = -4;
+    return g;
+}
+// Its sleeves are a little fuller than the shared one's, so that the shoulder's seam lies under them.
+PlainGarment cold_jacket_(int who) {
+    PlainGarment g = hooded_top().coloured(BLACK_STUFF, BLACK_STUFF, BLACK_STUFF).unzipped(40 + who % 3 * 60);
+    if (let w = g.front) { w.ease = 11; w.sleeve = 17; }
+    if (let w = g.front_woman) { w.ease = 11; w.sleeve = 17; }
+    return g;
+}
+// With a pocket on each thigh, and short enough to be bloused, which `bloused` does: gathered in at the top of the boots.
+PlainGarment working_trousers_() {
+    PlainGarment g = plain_trousers().coloured(CAMO_GROUND, CAMO_GROUND, CAMO_GROUND).long_(790);
+    g.pattern = 1;
+    return g;
+}
+int jersey_of_(int wears) {
+    if (wears == HANDLERS) { return 0x1B57B4; }
+    if (wears == DIRECTORS) { return 0xDDC41C; }
+    return 0xE6E8E8;
+}
+export int vest_of(int wears) {
+    if (wears == HANDLERS) { return 0x1C3C93; }
+    if (wears == DIRECTORS) { return 0xCBC277; }
+    if (wears == IN_CHARGE) { return 0xC9CCCC; }
+    if (wears == RED_VEST) { return 0xBE3524; }
+    return -1;
+}
+export int tape_of(int wears) {
+    if (wears == DIRECTORS || wears == IN_CHARGE) { return 0x83888A; }
+    return SILVER_TAPE;
+}
+export int helmet_of(int wears) {
+    if (wears == HANDLERS) { return 0x223F86; }
+    if (wears == DIRECTORS) { return 0xD9B61F; }
+    return 0xDCDCD6;
+}
+export List<PlainGarment> navy_kit(int wears, int who) {
+    List<PlainGarment> kit = new List<PlainGarment>();
+    kit.push(working_trousers_());
+    if (wears >= HANDLERS && wears <= IN_CHARGE) {
+        kit.push(deck_jersey_(jersey_of_(wears)));
+        return kit;
+    }
+    kit.push(t_shirt().coloured(SHIRT_GREY, SHIRT_GREY, SHIRT_GREY));
+    if (wears == COLD) { kit.push(cold_jacket_(who)); } else { kit.push(working_jacket_()); }
+    return kit;
+}
+// Lumps drawn out sideways, big ones that run into each other and small twigs over them. u round, v up, 1/32 mm; the colour, 0xRRGGBB.
+export int sea_camouflage(int u, int v) {
+    int x = u + 9000000;
+    int y = v + 9000000;
+    int big = soft(x / 2, y, 1900) * 6 + soft(x / 2 + 70000, y, 760) * 4;
+    int next = soft(x / 2 + 310000, y + 90000, 1500) * 6 + soft(x / 2, y + 40000, 620) * 4;
+    int twig = soft(x / 3 + 500000, y + 170000, 420);
+    int pale = soft(x / 3 + 820000, y + 260000, 380);
+    if (twig > 730) { return 0x2C3134; }
+    if (pale > 765) { return 0x8A8F8D; }
+    if (big > 5900) { return 0x42494D; }
+    if (next > 6000) { return 0x585A4F; }
+    if (big < 4100) { return 0x767D7F; }
+    if (next < 4200) { return 0x525A5E; }
+    return 0x656C6E;
+}
+// Two shells and a band in one, that comes down over the nape, for the ear cups to hang from.
+export HatCut helmet_cut() {
+    HatCut c = hat_cut(CAP);
+    c.tall = 118;
+    c.square = 225;
+    c.behind = 225;
+    c.low = 60;
+    c.limp = 0;
+    c.peak = 0;
+    c.gap = 0;
+    c.hug = 0;
+    c.hug_behind = 0;
+    c.tilt = 330;
+    return c;
+}
+// The feet of the trousers drawn in round the tops of the boots.
+export void bloused(Carved low, Rig r) {
+    for (int i = 0; i + 2 < low.pos.len(); i += 3) {
+        P3 q = p3(low.pos[i], low.pos[i + 1], low.pos[i + 2]);
+        int side = 0;
+        if (far_apart(q, r.shin[1].put(0, -r.shank, 0)) < far_apart(q, r.shin[0].put(0, -r.shank, 0))) { side = 1; }
+        P3 v = r.shin[side].back(q);
+        int up = v.y + r.shank;
+        if (up > 150 * PER_MM) { continue; }
+        int by = m_clamp((150 * PER_MM - up) / 90, 0, PER_MM);
+        int far = m_max(whole_root_(v.x * v.x + v.z * v.z), 1);
+        int to = far + (m_min(far, 60 * PER_MM) - far) * by / PER_MM * by / PER_MM;
+        P3 o = r.shin[side].put(v.x * to / far, v.y, v.z * to / far);
+        low.pos[i] = o.x;
+        low.pos[i + 1] = o.y;
+        low.pos[i + 2] = o.z;
+    }
+}
+// The foot of a jersey hangs out over the waist of the trousers and does not cling to it: below `from` it stands off by up to 18 mm.
+export void hangs_out(Carved top, P3 middle, int from) {
+    for (int i = 0; i + 2 < top.pos.len(); i += 3) {
+        int by = m_clamp((from - top.pos[i + 1]) / 70, 0, PER_MM);
+        if (by == 0) { continue; }
+        P3 o = one_long(p3(top.pos[i] - middle.x, 0, top.pos[i + 2] - middle.z));
+        P3 q = along_by(p3(top.pos[i], top.pos[i + 1], top.pos[i + 2]), o, by * 18);
+        top.pos[i] = q.x;
+        top.pos[i + 2] = q.z;
+    }
+}

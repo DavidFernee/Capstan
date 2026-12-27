@@ -11,7 +11,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/hanging.cap` | Cloth in several layers that hangs on somebody: bands and collars stiffer than the rest, one front lying over the other, buttons, rain soaked up |
 | `lib/shirt.cap` | The cut of a shirt, a polo and a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
 | `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
-| `lib/positions.cap` | Seven positions that crease a shirt, and three of dance and yoga |
+| `lib/positions.cap` | Seven positions that crease a shirt, and four of dance and yoga |
 | `lib/drops.cap` | Drops standing on a coated shell |
 | `lib/fewer.cap` | The same hung cloth, or any surface, in far fewer corners, for a game or a phone |
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
@@ -75,7 +75,7 @@ wholesaler's published size chart. The hem is open 48 mm at each side and hangs 
 | tucked into the trousers | `polo().tucked()` |
 
 A woman's is cut shorter in the sleeve and taken in at the waist, and which cut is used goes by who wears it. Round the chest there are about 7 cm between slim and regular and 10 between regular and relaxed: those steps, and the vents, are set by us.
-Tucked in, 28 mm is left above the belt to fall over it. `lib/positions.cap` has seven positions that crease a shirt: standing, arms up, arms folded, bending, twisting, sitting and hauling a rope; and for dance and yoga a foot stretched to the side with the arms curved overhead, a wide lunge, and a leg lifted behind. With the arms straight up, the cloth on the shoulders stands up
+Tucked in, 28 mm is left above the belt to fall over it. `lib/positions.cap` has seven positions that crease a shirt: standing, arms up, arms folded, bending, twisting, sitting and hauling a rope; and for dance and yoga a foot stretched to the side with the arms curved overhead, a wide lunge, a leg lifted behind, and folded right over bent knees. With the arms straight up, the cloth on the shoulders stands up
 in a thicker roll beside the neck than a real one does. Not made: the tape inside the collar, and stitching along the vents.
 
 Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.

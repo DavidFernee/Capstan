@@ -14,7 +14,7 @@ export int up_and_away(int ms){return keyed_(AWAY_MS_,AWAY_,ms);}
 const List<int> RISE_AT_=of_nine_(0,120,250,350,450,600,740,870,1000);
 const List<int> RISE_HIPS_=of_nine_(128,165,353,494,565,630,718,810,880);const List<int> RISE_TIP_=of_nine_(88,84,74,63,57,55,52,46,38);const List<int> RISE_CHEST_=of_nine_(88,86,84,84,82,72,58,46,38);const List<int> RISE_HEAD_=of_nine_(50,40,34,36,40,40,32,24,18);
 // A smooth line through nine places, level nowhere it need not be.
-int keyed_(List<int> at_,List<int> l,int t){if(t<=at_[0]){return l[0];}if(t>=at_[8]){int s=(l[8]-l[7])*1000/(at_[8]-at_[7]);return l[8]+s*(t-at_[8])/1000;}int i=0;while(at_[i+1]<t){i+=1;}return bridged_(l[i],l[i+1],runs_at_(at_,l,i),runs_at_(at_,l,i+1),t-at_[i],at_[i+1]-at_[i]);}
+export int keyed_(List<int> at_,List<int> l,int t){if(t<=at_[0]){return l[0];}if(t>=at_[8]){int s=(l[8]-l[7])*1000/(at_[8]-at_[7]);return l[8]+s*(t-at_[8])/1000;}int i=0;while(at_[i+1]<t){i+=1;}return bridged_(l[i],l[i+1],runs_at_(at_,l,i),runs_at_(at_,l,i+1),t-at_[i],at_[i+1]-at_[i]);}
 int runs_at_(List<int> at_,List<int> l,int i){int a=m_max(i-1,0);int b=m_min(i+1,8);if(i==0){return 0;}return (l[b]-l[a])*1000/(at_[b]-at_[a]);}
 export int leg_mm_(Physique b){return (thigh_of_(b)+shank_of_(b))/PER_MM;}
 int how_far_up_(Rise r,int ms){return m_clamp((ms-r.from_)*1000/m_max(r.away-r.from_,1),0,1000);}
@@ -36,7 +36,14 @@ int toes_under_(Rise r,int ms){return 88+12*soft_step_(ms,r.from_+200,r.from_+60
 export void arm_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=boned(b,p);P3 o=r.upper[s].o;int upper=r.arm;int lower=r.forearm;P3 u=one_long(less(to,o));int far=m_clamp(far_apart(to,o),m_abs(upper-lower)+(upper+lower)/5,(upper+lower)*999/1000);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
     int on=dot_(pole,u);P3 w=one_long(p3(pole.x-((u.x*on)>>20),pole.y-((u.y*on)>>20),pole.z-((u.z*on)>>20)));P3 q=p3(((u.x*along)>>20)+((w.x*off)>>20),((u.y*along)>>20)+((w.y*off)>>20),((u.z*along)>>20)+((w.z*off)>>20));P3 a=one_long(q);P3 f=one_long(p3(((u.x*far)>>20)-q.x,((u.y*far)>>20)-q.y,((u.z*far)>>20)-q.z));p.upper_arm(s,a.x,a.y,a.z);p.forearm(s,f.x,f.y,f.z);}
 // Where a hand lies: out from the chest, a little below the shoulder, with room for a knee inside it; the wrist, 1/32 mm.
-P3 hand_down_(Physique b,Rise r,int yaw,int s){P3 q=to_her_side_(r.at_,yaw,(1-2*s)*(b.shoulder*b.tall/2000+b.tall*150/1000),b.tall*(1000-b.legs)/1000*43/100);return p3(q.x*PER_MM,b.tall*PER_MM*32/1000,q.z*PER_MM);}
+P3 hand_down_(Physique b,Rise r,int yaw,int s){P3 q=to_her_side_(r.at_,yaw,(1-2*s)*(b.shoulder*b.tall/2000+b.tall*150/1000),b.tall*(1000-b.legs)/1000*43/100);return p3(q.x*PER_MM,b.tall*PER_MM*29/1000,q.z*PER_MM);}
+const int BENDS_BACK_=(1<<20)*22/100;                                     // of a hand's length, along its forearm, when it is bent back as far as it goes: 77 degrees
+// A hand put at a place, its arm bent toward `pole` and its fingers the way of `flat_`, or as much of 1024 along the forearm as it has peeled off. Where it bears on the ground, its fingers do not go into it.
+// A wrist bends back so far and no further: past that it is the heel of the hand that comes up, and the fingers leave last.
+export void hand_put_(Physique b,Stance a,int s,P3 puts,P3 pole,P3 flat_,int peel,bool bears){
+    // A shoulder goes a little with its arm, so it is aimed again from where that leaves the hand.
+    P3 aims=puts;for(int go=0;go<6;go+=1){arm_to_(b,a,s,aims,pole);P3 misses=less(puts,boned(b,a).hand[s].o);aims=p3(aims.x+misses.x,aims.y+misses.y,aims.z+misses.z);P3 along_=one_long(a.w(s,1));P3 h_=one_long(partly_to(flat_,along_,peel));int on=dot_(h_,along_);if(on<BENDS_BACK_){P3 off=one_long(p3(h_.x-((along_.x*on)>>20),h_.y-((along_.y*on)>>20),h_.z-((along_.z*on)>>20)));h_=one_long(p3(off.x+((along_.x*(BENDS_BACK_>>10))>>10),off.y+((along_.y*(BENDS_BACK_>>10))>>10),off.z+((along_.z*(BENDS_BACK_>>10))>>10)));}a.hand(s,h_.x>>10,h_.y>>10,h_.z>>10);
+        int under=b.tall*PER_MM*4/1000-boned(b,a).hand[s].put(0,-b.tall*PER_MM*80/1000,0).y;if(bears&&under>PER_MM*2){puts=p3(puts.x,puts.y+under,puts.z);aims=p3(aims.x,aims.y+under,aims.z);}else if(far_apart(misses,p3(0,0,0))<=PER_MM){break;}}}
 const int THIGH_COMES_UP_=130;                                             // degrees; it stops at 135
 export Stance rising_there(Physique b,Tread t,Rise r,int i,int near){int ms=i*t.step;Stance p=going_there(b,t,i,near);if(ms>r.away+300){return p;}int yaw=t.face[i]*64/10;int u=how_far_up_(r,ms);int run=soft_step_(ms,r.away-150,r.away+300);int swings=soft_step_(u,520,900);
     Stance q=stance_between(p,p,0,1);int tip=keyed_(RISE_AT_,RISE_TIP_,u)*64;int chest=keyed_(RISE_AT_,RISE_CHEST_,u)*64;int head=keyed_(RISE_AT_,RISE_HEAD_,u)*64;
@@ -49,7 +56,9 @@ export Stance rising_there(Physique b,Tread t,Rise r,int i,int near){int ms=i*t.
     // And no further up than a thigh goes: the hips tip back under them by as much.
     List<int> bent=joint_angles_of(boned(b,p));int over=m_max(bent[5],bent[15])-THIGH_COMES_UP_;if(over>0){p.finely(0,p.fine(0),p.fine(1)-over*64,p.fine(2));hips_to_(b,p,t.high[i]);for(int s=0;s<2;s+=1){leg_to_(b,p,s,f[s].at_,p.w(s,8));}}
     // The arms: hands on the ground until the first foot is about to land, or as long as they reach; then through the air into the swing of a run.
-    if(swings<1024){for(int s=0;s<2;s+=1){int o=1-2*s;P3 pole=one_long(p3(cy/2*o-sy,WHOLE/2,0-sy/2*o-cy));Stance a=stance_between(p,p,0,1);arm_to_(b,a,s,hand_down_(b,r,t.face[i],s),pole);int peel=soft_step_(u,380,560);P3 along_=a.w(s,1);P3 flat_=one_long(p3(sy>>10,-90,cy>>10));P3 h_=partly_to(flat_,one_long(along_),peel*3/10);a.hand(s,h_.x>>10,h_.y>>10,h_.z>>10);a.palm(s,0,-100,0);a.fingers(s,60,500,500);
+    if(swings<1024){for(int s=0;s<2;s+=1){int o=1-2*s;P3 pole=one_long(p3(cy/2*o-sy,WHOLE/2,0-sy/2*o-cy));Stance a=stance_between(p,p,0,1);P3 puts=hand_down_(b,r,t.face[i],s);int peel=soft_step_(u,380,560);P3 flat_=one_long(p3(sy>>10,-90,cy>>10));
+        hand_put_(b,a,s,puts,pole,flat_,peel*2/10,true);
+        a.palm(s,0,-100,0);a.fingers(s,60,500,500);
         for(int k=0;k<4;k+=1){P3 x=a.w(s,k);P3 y=q.w(s,k);p.way_(s,k,(x.x*(1024-swings)+y.x*swings)/1024,(x.y*(1024-swings)+y.y*swings)/1024,(x.z*(1024-swings)+y.z*swings)/1024);}p.fingers(s,60+(430-60)*swings/1024,500-440*swings/1024,500-180*swings/1024);}}
     // Running by then, the legs pass each other as a runner's do: that comes in little by little.
     int runs=soft_step_(ms,r.away+60,r.away+300);if(runs>0){p=stance_between(p,q,runs,1024);}

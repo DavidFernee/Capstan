@@ -1,12 +1,187 @@
-// Keel library: yard/aboard. A ship's crew, on deck. Kept apart from yard/crew, for most programs have nobody aboard and little room.
-//   Crew crew=crew_aboard(directory);   hand(soup,crew,3,p3(x,deck,z),turned,LOOKOUT,22);        who, where their feet are, which way they face (1/4096 turns), what they are doing
-// Who they are comes from tables that research/keel-k7/tools/crew_down.sh writes, crew0.csv to crew7.csv, each somebody of Keel's athletes. Without a table there is nobody.
-export struct Crew { List<Made> l;List<Soup> dressed;List<int> whose; void join_(Made? m){if(let a=m){self.l.push(a);}} }
-export Crew crew_aboard(Directory here){Crew c=new Crew{l:new List<Made>(),dressed:new List<Soup>(),whose:new List<int>()};
-    if(let t=dir_read(here,"crew0.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew1.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew2.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew3.csv",MADE_MOST)){c.join_(made_from(t));}
-    if(let t=dir_read(here,"crew4.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew5.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew6.csv",MADE_MOST)){c.join_(made_from(t));}if(let t=dir_read(here,"crew7.csv",MADE_MOST)){c.join_(made_from(t));}return c;}
-export void hand(Soup out_,Crew crew,int who,P3 at_,int turned,int kind,int grain){if(crew.l.len()!=crew_size()){return;}int no=who%crew_size();Person k=crew_member(no);k.build.made=crew.l[no];outfit_(k,0x4E5B66,0x3A4550,0x15171A,1,0x26303A);Actor a=actor(who,k.build);Posture p=a.work(kind,who*317+90,p3(-420,1010,-60));if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);
-    // Dressing somebody takes ten seconds or more, for all the skin that cloth hides is found and taken away; so it is done once for each.
-    int had=-1;for(int i=0;i<crew.whose.len();i+=1){if(crew.whose[i]==no){had=i;}}if(had<0){had=crew.whose.len();crew.whose.push(no);crew.dressed.push(plain_skin(body_of(k)));}posed(out_,crew.dressed[had],j,at_,turned,grain);}
-// Their skin has a colour for each corner, kept beside the triangles. Here a triangle has one colour, so it takes the middle of its three.
-Soup plain_skin(Soup b){for(int i=0;i<b.t.len();i+=18){if(b.t[i+1]!=LIVING){continue;}int o=b.t[i+2];int red=0;int green=0;int blue=0;for(int c=0;c<3;c+=1){int v=b.paint[o+c*2];red+=(v>>16)&255;green+=(v>>8)&255;blue+=v&255;}b.t[i+1]=SKIN;b.t[i+2]=((red/3)<<16)|((green/3)<<8)|(blue/3);}return b;}
+// Keel library: yard/aboard. A ship's company, on deck. Nothing of a body, of its clothes or of how it stands is made here: people/on_deck writes each of them down whole, from the people every Keel program shares, as they
+// are at one moment, and this reads that and puts them where they are wanted.
+//   Company c = company_aboard(directory, 0, false);    crew0.csv to crew31.csv, as many as there are: people/company.sh makes them
+//   c.joins(scene, sure_footed(scene, places, ride));               a list of OnDeck, and how the ship lies on the swell
+// Everybody is somebody else for as long as there are people left, so nobody meets themselves on one ship until all have come up. Without tables there is nobody.
+// The tables come from files, so nothing in them is believed: a number out of range is pulled into it, and a table that does not add up is nobody.
+export const int AT_EASE_HERE = 0;
+export const int WALKS_BY = 1;
+export const int LOOKS_LEFT = 2;
+export const int LOOKS_RIGHT = 3;
+// Where somebody is wanted: the deck between their feet, which way they face (1/4096 turns: 0 the bow, 1024 to starboard) and what they are about.
+// wears: what somebody must be dressed in to be there, as people/navy_dress numbers it, or ANY_DRESS for whoever is not in a flight deck's colours.
+export const int ANY_DRESS = -1;
+export const int FLIGHT_DECK_FROM = 2;
+export struct OnDeck { P3 at_; int turned; int doing; int wears; }
+const int TABLE_MOST = 50331648;
+const int COMPANY_MOST = 32;
+export struct Shipmate {
+    int doing;
+    int wears;
+    List<int> pos;      // 1/32 mm from between their feet: to their left, up, ahead
+    List<int> nor;
+    List<int> col;
+    List<int> tri;
+    bool up;
+    // Into the scene as they are, each corner with its own normal, for a face or a fold is lost when a program works its normals out again.
+    void stands_in(Scene s, OnDeck p, P3 o) {
+        self.up = true;
+        int c = m_cos(p.turned & 4095);
+        int e = m_sin(p.turned & 4095);
+        int base = s.col.len();
+        for (int i = 0; i < self.col.len(); i += 1) {
+            // Theirs is left, up, ahead; ours is back, up, left.
+            int lx = -self.pos[i * 3 + 2];
+            int lz = self.pos[i * 3];
+            P3 q = p3(o.x + thirty_seconds((lx * c - lz * e) / 16384), o.y + thirty_seconds(self.pos[i * 3 + 1]), o.z + thirty_seconds((lx * e + lz * c) / 16384));
+            s.pos.push(q.x);
+            s.pos.push(q.y);
+            s.pos.push(q.z);
+            s.lo = p3(m_min(s.lo.x, q.x), m_min(s.lo.y, q.y), m_min(s.lo.z, q.z));
+            s.hi = p3(m_max(s.hi.x, q.x), m_max(s.hi.y, q.y), m_max(s.hi.z, q.z));
+            int mx = -self.nor[i * 3 + 2];
+            int mz = self.nor[i * 3];
+            P3 n = p_unit(p3((mx * c - mz * e) / 16384, self.nor[i * 3 + 1], (mx * e + mz * c) / 16384));
+            s.nor.push(n.x);
+            s.nor.push(n.y);
+            s.nor.push(n.z);
+            s.col.push(self.col[i]);
+            s.tex.push(0);
+        }
+        for (int i = 0; i + 2 < self.tri.len(); i += 3) {
+            P3 a = corner_in(s, base + self.tri[i]);
+            P3 n = p_cross(p_sub(corner_in(s, base + self.tri[i + 1]), a), p_sub(corner_in(s, base + self.tri[i + 2]), a));
+            // A millimetre is the finest this library knows, so some of a finger's or an eyelid's smallest pieces have no size left.
+            if (n.x == 0 && n.y == 0 && n.z == 0) { continue; }
+            for (int j = 0; j < 3; j += 1) { s.tri.push(base + self.tri[i + j]); }
+        }
+    }
+}
+P3 corner_in(Scene s, int i) { return p3(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]); }
+int thirty_seconds(int v) { if (v < 0) { return -((16 - v) / 32); } return (v + 16) / 32; }
+export struct Company {
+    List<Shipmate> l;
+    int first;      // who is asked first, so that each ship has others out where they are seen
+    // Somebody dressed for the place who is about what is wanted and has not come up yet; or else about anything; or else somebody dressed for it who is already up. Nobody is put where their clothes have no business.
+    Shipmate? next_(OnDeck p, int k) {
+        int n = self.l.len();
+        for (int go = 0; go < 3; go += 1) {
+            for (int i = 0; i < n; i += 1) {
+                Shipmate m = self.l[(self.first + i + go / 2 * k) % n];
+                bool suits = m.wears == p.wears || (p.wears == ANY_DRESS && m.wears < FLIGHT_DECK_FROM);
+                if (suits && (go == 2 || (!m.up && (go == 1 || m.doing == p.doing)))) { return m; }
+            }
+        }
+        return none;
+    }
+    void joins(Scene s, List<OnDeck> posts) {
+        for (int k = 0; k < posts.len(); k += 1) { if (let m = self.next_(posts[k], k)) { m.stands_in(s, posts[k], posts[k].at_); } }
+    }
+}
+// How much room somebody has at a place, mm to the nearest thing at the knee, waist and head, no more than 1000; and how far the deck is above what was said, or 100000 if there is none near.
+struct Footing_ { int room; int up; }
+Footing_ footing_at(Tree t, P3 a) {
+    Footing_ f = new Footing_{room: 1000, up: 100000};
+    t.nearest(a.x, a.y + 700, a.z, 0, -1048576, 0, 1300);
+    if (t.hit < 0) { return f; }
+    f.up = 700 - t.at_;
+    for (int h = 300; h <= 1650; h += 270) {
+        for (int w = 0; w < 8; w += 1) {
+            t.nearest(a.x, a.y + f.up + h, a.z, m_cos(w * 512) * 64, 0, m_sin(w * 512) * 64, 1000);
+            if (t.hit >= 0) { f.room = m_min(f.room, t.at_); }
+        }
+    }
+    return f;
+}
+// Places put right for the ship as she is drawn, on the swell and all: the deck under them leans with her and they stand upright on it, as people do. Whoever would stand inside something moves a pace, and if there is
+// no room there either they are not on deck.
+export List<OnDeck> sure_footed(Scene s, List<OnDeck> posts, Afloat r) {
+    Tree t = tree(s);
+    List<OnDeck> l = new List<OnDeck>();
+    for (int k = 0; k < posts.len(); k += 1) {
+        P3 a = posts[k].at_;
+        P3 o = p3(a.x + a.y * r.pitch / 16384, a.y - a.x * r.pitch / 16384 + a.z * r.roll / 16384 + r.up, a.z - a.y * r.roll / 16384);
+        int inward = 650;
+        if (o.z > 0) { inward = -650; }
+        for (int go = 0; go < 6; go += 1) {
+            P3 q = o;
+            if (go == 1) { q.z += inward; }
+            if (go == 2) { q.x -= 800; }
+            if (go == 3) { q.x += 800; }
+            if (go == 4) { q.x -= 1100; q.z += inward; }
+            if (go == 5) { q.x += 1100; q.z += inward; }
+            Footing_ f = footing_at(t, q);
+            bool free = true;
+            for (int j = 0; j < l.len(); j += 1) { if (m_len(p_sub(l[j].at_, q)) < 900) { free = false; } }
+            if (f.room >= 330 && m_abs(f.up) <= 600 && free) {
+                q.y += f.up;
+                l.push(new OnDeck{at_: q, turned: posts[k].turned, doing: posts[k].doing, wears: posts[k].wears});
+                break;
+            }
+        }
+    }
+    return l;
+}
+struct Rows {
+    Tainted t;
+    int i;
+    bool ended;
+    int next(int most) {
+        int n = self.t.len();
+        while (self.i < n && self.t.at(self.i) != 45 && (self.t.at(self.i) < 48 || self.t.at(self.i) > 57)) { self.i += 1; }
+        if (self.i >= n) {
+            self.ended = true;
+            return 0;
+        }
+        bool below = self.t.at(self.i) == 45;
+        if (below) { self.i += 1; }
+        int v = 0;
+        while (self.i < n && self.t.at(self.i) >= 48 && self.t.at(self.i) <= 57) {
+            v = m_min(v * 10 + self.t.at(self.i) - 48, 1 << 30);
+            self.i += 1;
+        }
+        if (below) { v = -v; }
+        return m_clamp(v, -most, most);
+    }
+}
+// What the athletes call their materials, in ours: skin, eyes and teeth, hair, nails, rubber; all else is cloth.
+int stuff_of(int m) {
+    if (m == 1) { return LIVING; }
+    if (m == 2 || m == 12) { return PAINT; }
+    if (m == 3) { return HAIR; }
+    if (m == 18) { return SKIN; }
+    if (m == 5 || m == 9) { return TRIM; }
+    return CLOTH;
+}
+Shipmate? shipmate(Tainted t, bool flying) {
+    Rows f = new Rows{t: t, i: 0, ended: false};
+    int n = f.next(900000);
+    int m = f.next(1800000);
+    Shipmate s = new Shipmate{doing: f.next(3), wears: f.next(9), pos: new List<int>(), nor: new List<int>(), col: new List<int>(), tri: new List<int>(), up: false};
+    // Somebody she has no use for is known by the first line, and the rest is not read.
+    if (!flying && s.wears >= FLIGHT_DECK_FROM) { return s; }
+    for (int i = 0; i < n; i += 1) {
+        for (int k = 0; k < 3; k += 1) { s.pos.push(f.next(100000)); }
+        for (int k = 0; k < 3; k += 1) { s.nor.push(f.next(32767)); }
+        int rgb = m_clamp(f.next(0xFFFFFF), 0, 0xFFFFFF);
+        s.col.push((stuff_of(f.next(30)) << 24) | ((rgb & 255) << 16) | (rgb & 0xFF00) | (rgb >> 16));
+        if (f.ended) { return none; }
+    }
+    for (int i = 0; i < m * 3; i += 1) {
+        int v = f.next(1 << 30);
+        if (v < 0 || v >= n) { return none; }
+        s.tri.push(v);
+    }
+    if (f.ended || n < 3 || m < 1) { return none; }
+    return s;
+}
+// flying: whether she has aircraft up and so wants a flight deck's team.
+export Company company_aboard(Directory here, int first, bool flying) {
+    Company c = new Company{l: new List<Shipmate>(), first: first};
+    for (int i = 0; i < COMPANY_MOST; i += 1) {
+        if (let name = validate_name($"crew{i}.csv")) {
+            if (let t = dir_read(here, name, TABLE_MOST)) { if (let s = shipmate(t, flying)) { if (s.tri.len() > 0) { c.l.push(s); } } else { println($"crew{i}.csv does not add up: left out"); } }
+        }
+    }
+    return c;
+}

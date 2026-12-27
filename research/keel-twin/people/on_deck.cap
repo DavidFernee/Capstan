@@ -1,0 +1,393 @@
+// Somebody of a ship's company, whole, for a deck: written down standing or walking, in their clothes, as they are at one moment.
+//   on_deck WHO DOING FINE OUT WEARS  writes crewOUT.csv.   WHO: of anyone; DOING: what on_feet was asked for; FINE: 1000 as fine as can be, 3000 three times coarser; OUT: 0 to 31; WEARS: 0 to 5, as people/navy_dress has it
+//
+// Nothing of them is made here. The body, face, hair and hands are research/keel-athletes'; how they stand or walk is what people/on_feet wrote in on_feet.csv by its rules (lib/afoot), which let nobody stand like a post; the clothes
+// are research/keel-modern's and research/keel-wardrobe's, put together as sailors wear them by people/navy_dress. Whatever is made better there is better here the next time this is run. Their names clash with this library's, so the two meet in the file alone (lib/yard/deckhand reads it).
+// In it, whole numbers only: corners, triangles, what they are about (as on_feet has it), what they wear; then a corner a line: its place from the deck between their feet (1/32 mm; to their left, up, ahead), its normal (1/16384), its colour, what it is made of; then the triangles.
+// There is no badge, name, rank or lettering on anything.
+int count_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+const int BLACK_ = 0x17181B;
+const int LACES = 0x26272B;
+const int SHOE_STUFF = 9;
+// Lines are joined two by two, which is far quicker than one long line made longer.
+struct Table {
+    List<CsvText> l;
+    CsvText now_;
+    int n;
+    void add(CsvText t) {
+        self.now_ += t;
+        self.n += 1;
+        if (self.n == 64) {
+            self.l.push(self.now_);
+            self.now_ = "";
+            self.n = 0;
+        }
+    }
+    CsvText all() {
+        List<CsvText> a = self.l;
+        a.push(self.now_);
+        while (a.len() > 1) {
+            List<CsvText> b = new List<CsvText>();
+            for (int i = 0; i < a.len(); i += 2) { if (i + 1 < a.len()) { b.push(a[i] + a[i + 1]); } else { b.push(a[i]); } }
+            a = b;
+        }
+        return a[0];
+    }
+}
+Table table_() { return new Table{l: new List<CsvText>(), now_: "", n: 0}; }
+int bright(int v) { return m_clamp(whole_root_(m_max(v, 0) * 16), 0, 255); }
+P3 between_ends(P3 a, P3 b) { return p3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); }
+// Of tens of thousands of hairs one in so many is kept, at nine places along it, and made a lock LOCK wide.
+const int LOCKS = 5200;
+const int LOCK = 150;
+// What is being written down has a look of its own to add: a vest's tape, a helmet's patch.
+const int VEST_OFF = 9 * 32;
+const int CUP_RINGS = 6;
+const List<int> CUP_FAR = numbers_(0, 9, 19, 27, 32, 34, 35);
+const List<int> CUP_SIZE = numbers_(840, 1000, 1000, 930, 720, 400, 0);
+const int CUP_ROUND = 28;
+List<int> numbers_(int a, int b, int c, int d, int e, int f, int g) {
+    List<int> l = new List<int>();
+    l.push(a);
+    l.push(b);
+    l.push(c);
+    l.push(d);
+    l.push(e);
+    l.push(f);
+    l.push(g);
+    return l;
+}
+const int AS_IT_IS = 0;
+const int AS_VEST = 1;
+const int AS_HELMET = 2;
+int ink_as_(int at_, int full) { return m_clamp(at_ * 1000 / m_max(full, 1), 0, 1600); }
+struct Written {
+    Paints p;
+    List<int> pos;
+    List<int> nor;
+    List<int> rgb;
+    List<int> what;
+    List<int> tri;
+    int as_;
+    At_ frame;      // where the chest is, or the head in its helmet
+    int ground;
+    int tape;       // on a pale vest the tape is the darker of the two
+    int shoulders;
+    int broad;      // from the middle of the chest to the joint of the arm
+    int tall;       // mm
+    // Cloth of the colour that stands for camouflage is given its pattern, with the light and seams it was drawn with, and a band of tape round each sleeve above the elbow.
+    int patterned(Look_ see, Stock_ s, int gx, int gy, int gz, P3 way_) {
+        Strip_ c = self.p.kits[s.which];
+        int u = gx;
+        if (s.extra < 1000 && m_abs(way_.x) > m_abs(way_.z)) { u = gz; }
+        int rgb = sea_camouflage(u, gy);
+        if (s.extra >= 1000 && piece_at(c, s, gx, gy, gz) == 1 && gy < -238 * PER_MM && gy > -288 * PER_MM) { rgb = SILVER_TAPE; }
+        int by = ink_as_(see.g, self.p.lin[(CAMO_GROUND >> 8) & 255]);
+        List<int> lin = self.p.lin;
+        return (bright(lin[(rgb >> 16) & 255] * by / 1000) << 16) | (bright(lin[(rgb >> 8) & 255] * by / 1000) << 8) | bright(lin[rgb & 255] * by / 1000);
+    }
+    int of_vest(P3 a) {
+        int down = (self.shoulders - a.y) * 1750 / self.tall / PER_MM;
+        P3 q = self.frame.back(a);
+        if ((down > 105 && down < 152) || (down > 372 && down < 420)) { return self.tape; }
+        if (q.z < 0 && m_abs(q.x) < 105 * PER_MM && down > 168 && down < 318) { return 0xD3D5D3; }
+        return self.ground;
+    }
+    int of_helmet(P3 a) {
+        P3 q = self.frame.back(a);
+        int up = q.y / PER_MM;
+        int side = m_abs(q.x) / PER_MM;
+        if (q.z < 0 && side < 50 && up > 4 && up < 82) { return SILVER_TAPE; }
+        return self.ground;
+    }
+    int corner(Carved g, int part, P3 at_, P3 way_, int grain) {
+        Look_ see = new Look_{r: 0, g: 0, b: 0, rough: 0, shine: 0, sheen: 0, bump: 0, through: 0, dent_x: 0, dent_y: 0, dent_z: 0};
+        seen_as(self.p, see, g.parts[part], g.grain[grain * 3], g.grain[grain * 3 + 1], g.grain[grain * 3 + 2], 0, 0, 0, at_.x, at_.y, at_.z, 60, true);
+        self.pos.push(at_.x);
+        self.pos.push(at_.y);
+        self.pos.push(at_.z);
+        self.nor.push(way_.x);
+        self.nor.push(way_.y);
+        self.nor.push(way_.z);
+        int shade = (bright(see.r) << 16) | (bright(see.g) << 8) | bright(see.b);
+        // The shared shoe has white laces; these are black.
+        if (g.parts[part].matter == SHOE_STUFF && bright(see.g) > 100) { shade = LACES; }
+        if (self.as_ == AS_IT_IS && g.parts[part].matter == OF_CLOTH && g.parts[part].which < self.p.kits.len() && self.p.kits[g.parts[part].which].a == CAMO_GROUND) { shade = self.patterned(see, g.parts[part], g.grain[grain * 3], g.grain[grain * 3 + 1], g.grain[grain * 3 + 2], way_); }
+        if (self.as_ == AS_VEST) { shade = self.of_vest(at_); }
+        if (self.as_ == AS_HELMET) { shade = self.of_helmet(at_); }
+        self.rgb.push(shade);
+        // A helmet is hard and shines as paint does.
+        if (self.as_ == AS_HELMET) { self.what.push(12); } else { self.what.push(g.parts[part].matter); }
+        return self.what.len() - 1;
+    }
+    void face_of(int a, int b, int c) {
+        if (a == b || b == c || a == c) { return; }
+        self.tri.push(a);
+        self.tri.push(b);
+        self.tri.push(c);
+    }
+    // Everything is far finer than a picture of a ship can show, so corners are gathered in cells, so many 1/32 mm across, each facing its own way.
+    // All that are gathered in one cell go to one place, whichever way they face and whatever they are cut from, or the seams would come open.
+    void piece(Carved g, int weave) {
+        int n = g.pos.len() / 3;
+        List<int> to = new List<int>(n, -1);
+        bool gather = g.of_.len() > 4000;
+        Map<int> cell = new Map<int>();
+        Map<int> spot = new Map<int>();
+        for (int k = 0; k < g.of_.len(); k += 1) {
+            for (int e = 0; e < 3; e += 1) {
+                int v = g.tri[k * 3 + e];
+                if (to[v] >= 0) { continue; }
+                P3 a = p3(g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2]);
+                P3 u = p3(g.nor[v * 3], g.nor[v * 3 + 1], g.nor[v * 3 + 2]);
+                string key = "";
+                if (gather) {
+                    int way_ = 0;
+                    if (m_abs(u.x) > m_abs(u.y) && m_abs(u.x) > m_abs(u.z)) { way_ = 1; if (u.x < 0) { way_ = 2; } }
+                    else if (m_abs(u.y) > m_abs(u.z)) { way_ = 3; if (u.y < 0) { way_ = 4; } }
+                    else if (u.z < 0) { way_ = 5; }
+                    string here_ = $"{(a.x + 999936) / weave},{(a.y + 999936) / weave},{(a.z + 999936) / weave}";
+                    if (let w = spot.get(here_)) { a = p3(g.pos[w * 3], g.pos[w * 3 + 1], g.pos[w * 3 + 2]); } else { spot.set(here_, v); }
+                    key = $"{here_},{way_},{g.of_[k]}";
+                    if (let w = cell.get(key)) { to[v] = w; continue; }
+                }
+                to[v] = self.corner(g, g.of_[k], a, u, v);
+                if (gather) { cell.set(key, to[v]); }
+            }
+            self.face_of(to[g.tri[k * 3]], to[g.tri[k * 3 + 1]], to[g.tri[k * 3 + 2]]);
+        }
+    }
+    // A vest over whatever is worn on top: that garment's own body, without its sleeves and collar, from the shoulders to below the waist, set off by the thickness of the vest.
+    void vest(Carved top, int foot) {
+        Carved v = carved();
+        int cloth = v.part(OF_CLOTH, 0, 0);
+        int n = top.pos.len() / 3;
+        List<int> to = new List<int>(n, -1);
+        for (int k = 0; k < top.of_.len(); k += 1) {
+            Stock_ s = top.parts[top.of_[k]];
+            if (s.matter != OF_CLOTH || s.extra == 1900) { continue; }
+            bool all_ = true;
+            for (int e = 0; e < 3; e += 1) {
+                int i = top.tri[k * 3 + e];
+                P3 q = p3(top.pos[i * 3], top.pos[i * 3 + 1], top.pos[i * 3 + 2]);
+                // Its armholes are cut in from the seam of the sleeve.
+                if (q.y > self.shoulders - 170 * PER_MM && m_abs(self.frame.back(q).x) > self.broad) { all_ = false; }
+                if (q.y < foot || piece_at(self.p.kits[s.which], s, top.grain[i * 3], top.grain[i * 3 + 1], top.grain[i * 3 + 2]) != 0) { all_ = false; }
+            }
+            if (!all_) { continue; }
+            for (int e = 0; e < 3; e += 1) {
+                int i = top.tri[k * 3 + e];
+                if (to[i] < 0) {
+                    to[i] = v.pos.len() / 3;
+                    for (int j = 0; j < 3; j += 1) {
+                        v.pos.push(top.pos[i * 3 + j] + top.nor[i * 3 + j] * VEST_OFF / 16384);
+                        v.nor.push(top.nor[i * 3 + j]);
+                        v.grain.push(top.grain[i * 3 + j]);
+                    }
+                }
+                v.tri.push(to[i]);
+            }
+            v.of_.push(cloth);
+        }
+        self.as_ = AS_VEST;
+        self.piece(v, 160);
+        self.as_ = AS_IT_IS;
+    }
+    // An ear cup: a rounded box that stands out from the side of the head. way: 1 on their left, -1 on their right.
+    void cup(At_ h, int out_, int way) {
+        int base = self.what.len();
+        for (int i = 0; i <= CUP_RINGS; i += 1) {
+            // From the head outwards, rounded at its rim, and closed by a last ring that is a point.
+            int far = CUP_FAR[i];
+            int size = CUP_SIZE[i];
+            for (int j = 0; j < CUP_ROUND; j += 1) {
+                int t = j * 4096 / CUP_ROUND;
+                int c = m_cos(t);
+                int e = m_sin(t);
+                P3 q = h.put(way * (out_ + far * PER_MM), (e * 46 * size / 1000 / 512 * PER_MM) / 32 - 20 * PER_MM, (c * 36 * size / 1000 / 512 * PER_MM) / 32 - 6 * PER_MM);
+                P3 o = h.way(way * (i * 16384 / CUP_RINGS), e * (CUP_RINGS - i) / CUP_RINGS, c * (CUP_RINGS - i) / CUP_RINGS);
+                self.pos.push(q.x);
+                self.pos.push(q.y);
+                self.pos.push(q.z);
+                self.nor.push(o.x);
+                self.nor.push(o.y);
+                self.nor.push(o.z);
+                if (i < 2) { self.rgb.push(0x1D2023); } else { self.rgb.push(0xB3A384); }
+                self.what.push(12);
+            }
+        }
+        for (int i = 0; i < CUP_RINGS; i += 1) {
+            for (int j = 0; j < CUP_ROUND; j += 1) {
+                int a = base + i * CUP_ROUND + j;
+                int b = base + i * CUP_ROUND + (j + 1) % CUP_ROUND;
+                if (way > 0) {
+                    self.face_of(a, a + CUP_ROUND, b);
+                    self.face_of(b, a + CUP_ROUND, b + CUP_ROUND);
+                } else {
+                    self.face_of(a, b, a + CUP_ROUND);
+                    self.face_of(b, b + CUP_ROUND, a + CUP_ROUND);
+                }
+            }
+        }
+    }
+    void locks(Carved f) {
+        int many = 0;
+        int n = f.pos.len() / 6;
+        for (int i = 0; i < n; i += 1) { if (f.grain[i * 6 + 1] == 0) { many += 1; } }
+        int every = m_max(many / LOCKS, 1);
+        int hair = 0;
+        int i = 0;
+        while (i < n) {
+            int to = i + 1;
+            while (to < n && f.grain[to * 6 + 1] != 0) { to += 1; }
+            hair += 1;
+            if (hair % every == 0) {
+                int step = m_max((to - i) / 9, 1);
+                int last = -1;
+                for (int e = i; e < to; e += step) {
+                    if (e + step >= to) { e = to - 1; }
+                    P3 a = p3(f.pos[e * 6], f.pos[e * 6 + 1], f.pos[e * 6 + 2]);
+                    P3 b = p3(f.pos[e * 6 + 3], f.pos[e * 6 + 4], f.pos[e * 6 + 5]);
+                    P3 side = one_long(less(b, a));
+                    P3 mid = between_ends(a, b);
+                    int half = LOCK / 2;
+                    if (e == to - 1) { half = LOCK / 6; }
+                    P3 up = p3(f.nor[e * 6], f.nor[e * 6 + 1], f.nor[e * 6 + 2]);
+                    int c = self.corner(f, 0, along_by(mid, side, -half), up, e * 2);
+                    int d = self.corner(f, 0, along_by(mid, side, half), up, e * 2);
+                    if (last >= 0) {
+                        self.face_of(last, last + 1, c);
+                        self.face_of(last + 1, d, c);
+                    }
+                    last = c;
+                }
+            }
+            i = to;
+        }
+        println($"hair: {many} hairs, one in {every} kept");
+    }
+}
+// One line of on_feet.csv: 80 numbers of a stance, then what a foot is up and which one is down.
+struct Figures_ {
+    Tainted t;
+    int i;
+    int next() {
+        int n = self.t.len();
+        while (self.i < n && self.t.at(self.i) != 45 && (self.t.at(self.i) < 48 || self.t.at(self.i) > 57)) { self.i += 1; }
+        if (self.i >= n) { return 0; }
+        bool below = self.t.at(self.i) == 45;
+        if (below) { self.i += 1; }
+        int v = 0;
+        while (self.i < n && self.t.at(self.i) >= 48 && self.t.at(self.i) <= 57) { if (v < 10000000) { v = v * 10 + self.t.at(self.i) - 48; } self.i += 1; }
+        if (below) { return -v; }
+        return v;
+    }
+}
+Stance stood(Figures_ f) {
+    Stance p = standing_pose();
+    for (int k = 0; k < p.n.len(); k += 1) { p.n[k] = m_clamp(f.next(), -20000, 20000); }
+    p.up = m_clamp(f.next(), -4000, 4000);
+    p.on = m_clamp(f.next(), -1, 1);
+    return p;
+}
+// Whatever is drawn in one stuff of clothing is taken away, and `now_` stood in its place.
+void instead(Camera_ c, int which, Carved now_) {
+    List<Thing> kept = new List<Thing>();
+    for (int i = 0; i < c.l.len(); i += 1) {
+        Carved q = c.l[i].f;
+        if (q.parts.len() > 0 && q.parts[0].matter == OF_CLOTH && q.parts[0].which == which) { continue; }
+        kept.push(c.l[i]);
+    }
+    c.l = kept;
+    if (now_.tri.len() > 0) { c.stand(now_); }
+}
+Carved? in_stuff(Camera_ c, int which) {
+    for (int i = 0; i < c.l.len(); i += 1) { Carved q = c.l[i].f; if (q.parts.len() > 0 && q.parts[0].matter == OF_CLOTH && q.parts[0].which == which) { return q; } }
+    return none;
+}
+int main() {
+    List<Tainted> l = args(6, 8, 40);
+    if (l.len() != 5) { return 2; }
+    int who = count_(l[0], 5000);
+    int doing = count_(l[1], 3);
+    int fine = count_(l[2], 6000);
+    int to = count_(l[3], 31);
+    int wears = count_(l[4], RED_VEST);
+    if (who < 0 || doing < 0 || fine < 1000 || to < 0 || wears < 0) { return 2; }
+    if (let here = host_start_directory("read,write,create")) {
+        Paints p = paints();
+        Athlete a = anyone(who, p);
+        Physique b = a.b;
+        a.coarse = fine;
+        int cut = CROP;
+        if (b.woman) { cut = BUN; }
+        a.hairdo = barbered(cut, a.hair, a.grey, b.melanin, a.l.seed);
+        if (let how = dir_read(here, "on_feet.csv", 8192)) { a.pose = stood(new Figures_{t: how, i: 0}); } else { println("no on_feet.csv: run on_feet first"); return 3; }
+        List<PlainGarment> kit = navy_kit(wears, who);
+        Outfit o = outfit_of(kit);
+        dress(a, o, p);
+        a.shoe = new Shoe{upper: BLACK_, sole: BLACK_, trim: BLACK_, kind: 2};
+        a.socks = kit_(p, 0, BLACK_, BLACK_, BLACK_, 0, 0);
+        Camera_ c = camera_at(p3(0, 40000, 100000), p3(0, 30000, 0), 100, 20, p);
+        a.enter(c);
+        List<Carved> more = over_it(a, o, p, under_them(b, a.rig));
+        if (o.covered()) { if (let q = in_stuff(c, a.top)) { instead(c, a.top, under_jacket(o, q, b)); } }
+        if (let q = in_stuff(c, a.bottoms)) { Carved low_ = below_top_of(o, q); bloused(low_, a.rig); instead(c, a.bottoms, low_); }
+        for (int i = 0; i < more.len(); i += 1) { c.stand(more[i]); }
+        Written w = new Written{p: p, pos: new List<int>(), nor: new List<int>(), rgb: new List<int>(), what: new List<int>(), tri: new List<int>(), as_: AS_IT_IS, frame: a.rig.chest, ground: vest_of(wears), tape: tape_of(wears), shoulders: (a.rig.upper[0].o.y + a.rig.upper[1].o.y) / 2 + 40 * PER_MM, broad: m_abs(a.rig.chest.back(a.rig.upper[0].o).x) - 4 * PER_MM, tall: b.tall};
+        if (w.ground >= 0) {
+            int foot = w.shoulders - 505 * PER_MM * b.tall / 1750;
+            if (more.len() > 0) { w.vest(more[0], foot); } else if (let q = in_stuff(c, a.top)) { hangs_out(q, a.rig.pelvis.o, w.shoulders - 440 * PER_MM * b.tall / 1750); w.vest(q, foot); }
+            HatShape shell = hat_shape(a, helmet_cut());
+            shell.pad = 13 * PER_MM;
+            hair_makes_room(a, shell);
+            Carved hard = hat_worn_as(a, shell, hat_cloths(0, 0, 0));
+            w.frame = shell.f;
+            w.ground = helmet_of(wears);
+            w.as_ = AS_HELMET;
+            w.piece(hard, 96);
+            w.as_ = AS_IT_IS;
+            for (int s = 0; s < 2; s += 1) { w.cup(shell.f, shell.edge_(16384 + s * 32768) - 4 * PER_MM, 1 - s * 2); }
+        } else {
+            int blue = kit_(p, 0, NAVY_CAP, NAVY_CAP, NAVY_CAP, 0, DRILL);
+            if (wears == COLD) { c.stand(beanie_on(a, kit_(p, 0, NAVY_CAP, NAVY_CAP, NAVY_CAP, 0, JUMPER_KNIT))); } else { 
+                // Out by 2 mm, or a brow comes through where corners are gathered.
+                Carved hat = hat_worn(a, hat_cut(CAP), hat_cloths(blue, blue, blue));
+                P3 mid = hat_frame(a.face).o;
+                for (int i = 0; i + 2 < hat.pos.len(); i += 3) {
+                    P3 q = p3(hat.pos[i], hat.pos[i + 1], hat.pos[i + 2]);
+                    q = along_by(q, one_long(less(q, mid)), 2 * PER_MM);
+                    hat.pos[i] = q.x;
+                    hat.pos[i + 1] = q.y;
+                    hat.pos[i + 2] = q.z;
+                }
+                c.stand(hat);
+            }
+        }
+        for (int i = 0; i < c.l.len(); i += 1) {
+            Carved f = c.l[i].f;
+            if (f.parts.len() == 0) { continue; }
+            int was = w.tri.len();
+            if (f.parts[0].matter == OF_HAIR && f.of_.len() > 60000) {
+                w.locks(f);
+            } else {
+                // Cloth 5 mm, what shoes are made of 4, and skin, nails and eyes finer, for that is where people look.
+                int cell = 64;
+                int what = f.parts[0].matter;
+                if (what == OF_CLOTH || what == 11) { cell = 160; }
+                if (what == SHOE_STUFF) { cell = 128; }
+                w.piece(f, cell);
+            }
+            println($"piece {i}: matter {f.parts[0].matter}, {(w.tri.len() - was) / 3} of {f.of_.len()} triangles");
+        }
+        int low = 1 << 30;
+        for (int i = 1; i < w.pos.len(); i += 3) { low = m_min(low, w.pos[i]); }
+        Table t = table_();
+        t.add($"{w.what.len()},{w.tri.len() / 3},{doing},{wears}\n");
+        for (int i = 0; i < w.what.len(); i += 1) { t.add($"{w.pos[i * 3]},{w.pos[i * 3 + 1] - low},{w.pos[i * 3 + 2]},{w.nor[i * 3]},{w.nor[i * 3 + 1]},{w.nor[i * 3 + 2]},{w.rgb[i]},{w.what[i]}\n"); }
+        for (int i = 0; i < w.tri.len(); i += 3) { t.add($"{w.tri[i]},{w.tri[i + 1]},{w.tri[i + 2]}\n"); }
+        println($"{w.what.len()} corners, {w.tri.len() / 3} triangles; {b.tall} mm tall, woman {b.woman}; the sole was {low / PER_MM} mm up");
+        if (let name = validate_name($"crew{to}.csv")) { if (dir_write_csv(here, name, t.all()) != 0) { return 4; } }
+    }
+    return 0;
+}

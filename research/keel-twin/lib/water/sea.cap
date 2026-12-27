@@ -86,3 +86,39 @@ export Sea sea(int wind,int towards){
     return w;
 }
 int draw_(int s){return (s*48271)%2147483647;}
+
+// SWELL. The long waves of a rough day: worked out once over a square kilometre that repeats without a seam, a height and two slopes every two metres.
+//   LongSwell s=long_swell(4500,95,900);         height of the waves (the mean of the highest third, mm), length of most of them in metres, the way they run in 1/4096 turns
+//   s.at(x,z);                          leaves s.high, mm; s.sx, s.sz: slope, 1/16384
+// A swell of height nought costs nothing.
+const int ROOM=512;const int ROOM_WIDE=1048576;const int CELL_BITS=11;const int HIGH_OFF=32768;
+export struct LongSwell {
+    int tall;int most;List<int> tile;int high;int sx;int sz;int shift;       // most: no crest or trough is farther from the level than this; shift: how far the waves have run, mm
+    void at(int x_,int z){if(self.tall==0){self.high=0;self.sx=0;self.sz=0;return;}int x=x_-self.shift;int i=(x>>CELL_BITS)&(ROOM-1);int j=(z>>CELL_BITS)&(ROOM-1);int u=(x>>3)&255;int v=(z>>3)&255;int i2=(i+1)&(ROOM-1);int j2=(j+1)&(ROOM-1);
+        int a=self.tile[j*ROOM+i];int b=self.tile[j*ROOM+i2];int c=self.tile[j2*ROOM+i];int d=self.tile[j2*ROOM+i2];int wa=(256-u)*(256-v);int wb=u*(256-v);int wc=(256-u)*v;int wd=u*v;
+        self.high=(((a>>40)*wa+(b>>40)*wb+(c>>40)*wc+(d>>40)*wd)>>16)-HIGH_OFF;
+        self.sx=((((a>>20)&1048575)*wa+((b>>20)&1048575)*wb+((c>>20)&1048575)*wc+((d>>20)&1048575)*wd)>>16)-HIGH_OFF;self.sz=(((a&1048575)*wa+(b&1048575)*wb+(c&1048575)*wc+(d&1048575)*wd)>>16)-HIGH_OFF;}
+}
+export LongSwell no_swell(){return new LongSwell{tall:0,most:0,tile:new List<int>(),high:0,sx:0,sz:0,shift:0};}
+export LongSwell long_swell(int tall,int long_,int towards){
+    // Twenty waves, their lengths from half of most to half as long again, the longest and shortest lowest; each runs within a sixth of a turn of the wind, most of them near it.
+    List<int> kx=new List<int>();List<int> kz=new List<int>();List<int> amp=new List<int>();List<int> at_=new List<int>();
+    for(int i=0;i<20;i+=1){int l=long_*(520+i*52)/1000;int w=1000-m_min(m_abs(i*52-480)*1000/620,930);int th=towards+(dice(i,71)-511)*(dice(i,72)+300)/1323*600/1023;int n=q_to(q_mul(qn(ROOM_WIDE,l*1000),qn(m_cos(th),16384)),1);int m=q_to(q_mul(qn(ROOM_WIDE,l*1000),qn(m_sin(th),16384)),1);if(n==0&&m==0){n=1;}
+        kx.push(n);kz.push(m);amp.push(w);at_.push(dice(i,73)*4);}
+    // The mean of the highest third is four times the root of the mean square: measured on a coarse net, since two waves that come out alike add up.
+    int sum=0;for(int j=0;j<ROOM;j+=8){for(int i=0;i<ROOM;i+=8){int h=0;for(int k=0;k<20;k+=1){h+=amp[k]*m_cos((kx[k]*i+kz[k]*j)*8+at_[k])/16384;}sum+=h*h;}}
+    int is_=m_max(m_isqrt(sum/(ROOM/8*(ROOM/8))),1);for(int i=0;i<20;i+=1){amp[i]=amp[i]*tall/4/is_;}int level=tall*tall/16;int most=0;
+    List<int> tile=new List<int>();for(int j=0;j<ROOM;j+=1){for(int i=0;i<ROOM;i+=1){int h=0;int sx=0;int sz=0;
+        for(int k=0;k<20;k+=1){int a=(kx[k]*i+kz[k]*j)*8+at_[k];int s=m_sin(a);h+=amp[k]*m_cos(a)/64;sx-=amp[k]*kx[k]*s/64;sz-=amp[k]*kz[k]*s/64;}
+        // Stokes' second term, for waves of the commonest length: crests drawn up, troughs filled, and slopes with them.
+        h=h/256;int keen=100000+h*628/long_;h+=(h*h-level)*314/(long_*100000);sx=sx/256*98/1000*keen/100000;sz=sz/256*98/1000*keen/100000;
+        most=m_max(most,m_abs(h));tile.push(((h+HIGH_OFF)<<40)|((m_clamp(sx,-32000,32000)+HIGH_OFF)<<20)|(m_clamp(sz,-32000,32000)+HIGH_OFF));}}
+    return new LongSwell{tall:tall,most:most,tile:tile,high:0,sx:0,sz:0,shift:0};
+}
+// WEATHER, for whoever follows light over the sea. A fair day has none of it.
+export struct SeaWeather {
+    LongSwell swell;int torn;              // torn: how much of the long crests breaks, thousandths
+    int murk;int damp;                 // how much rain or drift stands in the air, thousandths of a downpour that hides everything beyond a kilometre; how wet whatever is out in it is
+    P3 plume;int plume_wide;int thick;       // where spray or vapour is, and how far from there it reaches, mm: nothing farther off is asked for it; how white it is, thousandths
+}
+export SeaWeather fair_weather(){return new SeaWeather{swell:no_swell(),torn:0,murk:0,damp:0,plume:p3(0,0,0),plume_wide:20000,thick:600};}

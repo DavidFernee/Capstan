@@ -1,0 +1,11 @@
+// Holds what straps press (lib/strap_load) to what has been measured on women, and to what must be so of any strap.     strap_checks
+int main(){int bad=0;Physique b=weighed(adult_of(Grown.Woman,1685,66,30).trained(450));      // Coltman's 23 women: 168.5 cm, 66.3 kg, 22 years, D cup and more
+    int grams=0;for(int i=0;i<60&&grams<595;i+=1){b.fat=m_min(b.fat+20,1600);grams=breast_grams(b);}println($"breasts of {grams} g a side");
+    int thin=strap_presses(strap_pull(b,25),30);int broad=strap_presses(strap_pull(b,45),30);
+    if(m_abs(thin-4300)<=600&&m_abs(broad-3500)<=600){println($"PASS a strap of 25 mm presses {thin} Pa and one of 45 mm {broad}: 4300 and 3500, which the figures here were found from");}else{bad+=1;println($"FAIL straps press {thin} and {broad} Pa, 4300 and 3500 measured");}
+    if(m_abs(thin-4370)<=1490){println($"PASS and 21 other women, in other bras, had 4370 give or take 1490 under a strap of 25 mm");}else{bad+=1;println("FAIL against the other women");}      // PMC9740386, bra A, before running: not used for any figure here
+    int one=sinks_in(thin,25,b);int two=sinks_in(broad,45,b);if(one>32&&one<5*32&&two<one*5/4){println($"PASS they sink {one*10/32} and {two*10/32} tenths of a mm");}else{bad+=1;println($"FAIL they sink {one} and {two} 32nds of a mm");}
+    int last=0;bool up=true;List<int> l=new List<int>();for(int f=200;f<=1500;f+=100){b.fat=f;int p=strap_presses(strap_pull(b,25),30);if(p<=last){up=false;}last=p;l.push(p);}if(up){println($"PASS the heavier the breasts the harder a strap presses: {l[0]} to {last} Pa");}else{bad+=1;println("FAIL not harder with more weight");}
+    b.fat=600;if(band_presses(b,35,true)>band_presses(b,35,false)&&band_presses(b,35,true)<strap_presses(strap_pull(b,25),30)){println($"PASS the band presses the back {band_presses(b,35,true)} Pa and the front {band_presses(b,35,false)}, less than a strap does the shoulder");}else{bad+=1;println("FAIL the band");}
+    Physique man=weighed(adult_of(Grown.Man,1780,80,30).trained(500));if(breast_grams(man)==0){println("PASS a man's are not weighed");}else{bad+=1;println("FAIL a man's");}
+    println($"{bad} failed");if(bad>0){return 1;}return 0;}

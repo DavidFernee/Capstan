@@ -25,9 +25,11 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `twin/synthetic`, `twin/trial` | A ship that never sailed, whose true state is sealed. It is given only in exchange for an estimate, to mark it |
 | `yard/yard` | A ship described as a short list of parts: houses, bridges, masts, funnels, decks, cranes, numbers. The library lays the plating, both sides, windows, doors, rails and boot top |
 | `water/sea` | Open water for any vessel, by wind speed. #1219's sea carried from its C host and shaders into Capstan |
-| `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
+| `yard/upperworks` | Masts, funnels, bridges and hangars as eight-cornered blocks whose sides may slope, and what is fixed to any side of one: windows, louvres, flat panels, platforms. Also pole and lattice masts, hose posts, flight-deck nets, openings in the ship's side with boats in them, stern doors |
+| `yard/trappings` | The small things: doors, ladders, pipes, cable trays, fuse boxes, lamps and life rings on any wall; boat cranes, winches, anchor cables, raft racks, wires and halyards; and what is painted on the side, from draught marks to the T where a tug may push |
+| `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers and the ensign, put on every ship without asking |
 | `yard/crew` | Somebody posed by #1219's bones; spray thrown from the bow; pitch and heel |
-| `yard/aboard` | A ship's crew on deck: the eight people that Keel's athletes made, in plain working dress |
+| `yard/aboard` | A ship's company on deck: the shared people of Keel, whole, as `people/on_deck` writes them down |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
@@ -62,9 +64,10 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `render/decals` | Roundels, letters and stencils on a painted skin, sharper than the paint drawings and never back to front |
 | `render/floods` | Floodlights: banks that light a field evenly, and how bright the sky is after sunset |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
+| `water/sea` `long_swell()`, `yard/heavy` | Rough weather: a long swell of a given height, the way a ship lies on it (heave, pitch, roll), crests that break, spray off both bows, rain that hides the horizon and wets her. `SeaWeather` in `Eye.day` holds it; `fair_weather()` is none of it. The ride is a likeness for pictures, not a reckoning of any real ship's motion |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
-**A new ship** needs one entry in `navy/fleet.cap` (published figures, each with its source) and one in `navy/ships.cap`: about 400 to 1,000 characters a class. HMAS *Castlemaine* in #1219, modelled by hand and in more detail, took 16,763. The hull that is drawn is the hull that is calculated.
+**A new ship** needs one entry in `navy/fleet.cap` (published figures, each with its source) and one in `navy/ships.cap`: about 1,500 to 3,500 characters a class. HMAS *Castlemaine* in #1219, modelled by hand and in more detail, took 16,763. The hull that is drawn is the hull that is calculated.
 
 ## What the models say
 
@@ -583,19 +586,39 @@ It reads about two points low, because the hull is already fouling in the week t
 
 ## Pictures
 
-![An Anzac class frigate off the bow](images/anzac-bow.jpg)
+![An Anzac class frigate in a rough sea](images/anzac-rough.jpg)
 
-![Closer in](images/anzac-close.jpg)
+![All nine classes in a rough sea](images/navy-rough.jpg)
 
-![Hobart, from the same library and the same view](images/hobart-bow.jpg)
+![Rain](images/anzac-rain.jpg)
 
-These are calculated by following light, 80 samples a pixel. Nothing is painted in afterwards, and no photograph or texture is used.
+![An Anzac class frigate, before and after](images/anzac-before-after.jpg)
+
+![Hobart, before and after](images/hobart-before-after.jpg)
+
+![Canberra, before and after](images/canberra-before-after.jpg)
+
+![Hobart's bridge and side](images/hobart-close.jpg)
+
+![Anzac's bridge, boats and side](images/anzac-close.jpg)
+
+![All nine classes](images/navy-nine.jpg)
+
+![Hobart from above her quarter](images/hobart-wake.jpg)
+
+Each class was set beside published photographs and its upperworks drawn again. The photographs were looked at and are not kept here; [SOURCES.md](SOURCES.md) says where they are. Supply's bridge had been drawn at the wrong end of the ship.
+
+These are calculated by following light: 40 samples a pixel, then cleaned (`render/clean`); the "before" halves are 40 samples as they fell. Nothing is painted in afterwards, and no photograph or texture is used.
 
 **From #1219, carried from C and GLSL into Capstan:** the wave spectrum, water colour, wake, atmosphere, clouds, painted steel with its plates, rust and weed line, and the film response. Its people and meshes were Capstan already. **New here:** the ray tree, the tracing, a sea with height that hides and is hidden, the fittings, the spray.
 
-**Not yet photographs.** What still gives them away: upperworks simpler than any real ship's; foam too even and too white; spray too thin; no smoke, birds or wear on edges; glass with nothing behind it; crew faces and hands welded coarse for distance. Only the Anzac and Hobart classes have had boat bays, bulwarks and hangar doors described. Canberra is bare by comparison and has no crew on her bridge. The whitecap, peaked-crest and bow-wave shapes are made to look right and are not calculated from the hull.
+**Small things.** Enlarged photographs of *Hobart*, *Sydney*, *Warramunga* and *Ballarat* showed that a warship gets her size from thousands of things as big as a person, and that her side is not one curve. So the plating may now fold (`folded`): it leans out as far as the fold and stands up, or leans in, above it, and the two parts take the light differently. On *Hobart* the fold is at the deck; on *Anzac* it runs along the side and climbs to the bow. Openings in the side have a real space behind them (`gap`). Rust runs, plate lines, salt and the marks of tugs are in the paint; doors, ladders, pipes, wires, cranes, rafts and marks are `yard/trappings`. *Hobart* and *Anzac* are placed from their photographs; the other seven have the same kit, set out by us.
 
-The ships' pictures above were made at 80 samples without cleaning, about four to eight minutes on two cores. Rays go at about 1.5 million a second on one core against 21,000 triangles.
+**Taken as the real ones are.** Set beside published photographs, the first pictures had truer shapes and still looked like models. The photographs are taken from well above the water and far off with a long lens, so a ship lies dark and solid against deep blue sea; ours were low, close and wide, with the sun behind the camera. `photo` now stands about four lengths off and a quarter of a length up. The paint is darker, and the sun is ahead of the beam so that faces part from each other. `bite` gives a camera's harder tones and `bluer_heaven` a horizon that is blue, not cream; both are set by eye. Waves keep their height to 14 km (`waves`), and low over the water a wave's face is counted as often as it is square to the eye, which is why a real sea stays dark to the horizon. Other programs leave all of these off, so their pictures do not change. The "before" halves are from the old place, since that was half of what was wrong.
+
+**Not yet photographs.** What still gives them away: from a few metres off, seams in the bulwark and facets in the painted numbers show; which door or pipe stands where is mostly our choice; boats and cranes are simple; spray too thin; no smoke or birds; glass with nothing behind it; The hulls are the calculated ones, and the folds are laid on them by eye. *Canberra* has no fold at the bow, and *Arafura*'s height is a guess. Only Hobart, Anzac, Arafura and Huon have people on their bridge wings. The whitecap, peaked-crest, bow-wave and wake shapes are made to look right and are not calculated from the hull.
+
+A ship's picture takes about three minutes on one core. Rays go at about 1.5 million a second on one core against 21,000 triangles.
 
 ### Faster, by measurement
 
@@ -634,9 +657,11 @@ Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, 
 
 ![A newer person in Army 4B](images/attired-4b.jpg)
 
-**The crews on the warships' decks** are the newer people from head to foot. `research/keel-k7/tools/crew_down.sh` makes the eight of them, in about three minutes; copy `crew0.csv` to `crew7.csv` from its `build/people` to where `photo` is run. Without them the decks are empty, and it says so. Dressing them takes one to three minutes a picture. `photo` view 3 stands close to them. Not right yet: a sliver of skin shows through a sleeve under a raised arm.
+**The crews on the warships' decks** are the people every Keel program shares, and nothing of them is made here. `people/on_feet` asks the shared rules for people on their feet how somebody stands, walks or looks out at one moment; `people/navy_dress` puts together what sailors wear from the shared clothes, and `people/on_deck` dresses them in it and writes them down whole; `sh research/keel-twin/people/company.sh` does it for twenty different people, about five minutes each on one core. Copy `crew0.csv` and the rest from `build/company` to where `photo` is run: `yard/aboard` reads them and `navy/stations` says where each is wanted. Run `company.sh` again after the shared people have been changed, and every ship has the new ones. Without them the decks are empty, and it says so. Each is a still, so for a film they would have to be made again or carried by their bones. They wear what the Navy's Uniform Instructions of June 2025 and photographs taken aboard show: grey camouflage working dress with silver tape on the sleeves, a grey T-shirt, black boots and a navy blue cap; a black jacket and beanie for the cold; and on a flight deck long-sleeved jerseys, taped vests and helmets with ear cups, blue for those who chock and lash aircraft, yellow for those who direct them, white for those in charge, and red vests over working dress. What white and red mean is our reading. The camouflage is a pattern of ours in the same greys, not the issued one, and there is no badge, name, rank, crest or lettering on anybody. `OnDeck.wears` asks for a dress, and nobody in a flight deck's colours is put anywhere else. Wet weather clothing is not made, since nobody is out on deck in rain. `photo` views 3 and 8 stand close to them, on the foredeck and the flight deck. `sure_footed` puts everybody's feet on the deck as it is drawn and moves whoever would stand inside something; `programs/draw_checks` requires both of all nine classes.
 
-![The crew on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
+![People on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
+
+![People on Canberra's flight deck](images/canberra-crew.jpg)
 
 | | What opens | How they get in |
 |---|---|---|
@@ -725,7 +750,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 |---|---|
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
-| Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 55 pass. The ray tree and the rasteriser, which share no code, differ on 271 of about 58,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
@@ -744,7 +769,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 
 ## Known faults
 
-- Upperworks are laid out by eye from general knowledge and are not surveyed. Masts, funnels and the Hobart radar tower are the roughest.
+- Upperworks are laid out by eye from photographs and are not surveyed: a place or a height may be a metre or two out. What stands on a mast is a plain shape in about the right place.
 - Hull lines between the published figures belong to a family of curves, not to the ships.
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.

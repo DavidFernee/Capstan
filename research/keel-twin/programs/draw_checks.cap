@@ -14,6 +14,40 @@ int main(){
     // Every class: builds, keeps inside its published length and breadth, and the drawn hull is the calculated one.
     int most=0;for(int i=0;i<CLASSES;i+=1){Class_ c=class_(i);match(model_of_class(c)){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(i,m,true);if(let sc=scene(y.parts())){int tris=sc.tri.len()/3;most=m_max(most,tris);int long_=sc.hi.x-sc.lo.x;int over=c.overall.said().as_mm();bool ok=m_abs(long_-over)<over*3/100+1500;
         P3 a=y.side_at(0,0,1,0);if(m_abs(a.z*2-m.form.b.as_mm())>60){ok=false;}if(m_abs(sc.lo.y+m.form.t.as_mm())>200){ok=false;}t.that(ok,c.short_+$": {tris} triangles, {long_/1000} m long, drawn on the calculated waterline and draught");}else{t.that(false,c.short_+" does not build");}}}}
+    // Her people stand on something: a line straight down from each one's knees meets a deck where their feet are, and nothing stands where they do.
+    for (int i = 0; i < CLASSES; i += 1) {
+        match (model_of_class(class_(i))) {
+            case Refused(why) { t.that(false, why); }
+            case Good(m) {
+                Yard y = draw_class(i, m, true);
+                if (let sc = scene(y.parts())) {
+                    List<OnDeck> posts = sure_footed(sc, stations(y), new Afloat{up: 0, pitch: 0, roll: 0, dig: 0});
+                    Tree tr = tree(sc);
+                    int far = 0;
+                    int tight = 1000000;
+                    int close = 1000000;
+                    for (int k = 0; k < posts.len(); k += 1) {
+                        P3 a = posts[k].at_;
+                        tr.nearest(a.x, a.y + 500, a.z, 0, -1048576, 0, 1000000000);
+                        int gap = 100000;
+                        if (tr.hit >= 0) { gap = m_abs(tr.at_ - 500); }
+                        far = m_max(far, gap);
+                        for (int w = 0; w < 8; w += 1) {
+                            tr.nearest(a.x, a.y + 1200, a.z, m_cos(w * 512) * 64, 0, m_sin(w * 512) * 64, 1000000000);
+                            if (tr.hit >= 0) { tight = m_min(tight, tr.at_); }
+                        }
+                        for (int j = 0; j < k; j += 1) { close = m_min(close, m_len(p_sub(a, posts[j].at_))); }
+                    }
+                    bool enough = posts.len() >= 3 && (i > 0 || posts.len() >= 12);
+                    t.that(enough && far <= 5, $"{class_(i).short_}: {posts.len()} people, each with a deck within {far} mm of their feet");
+                    int coloured = 0;
+                    for (int k = 0; k < posts.len(); k += 1) { if (posts[k].wears >= FLIGHT_DECK_FROM) { coloured += 1; } }
+                    t.that((i == 0 && coloured >= 6) || (i > 0 && coloured == 0), $"  {coloured} of them in a flight deck's colours");
+                    t.that(tight >= 300 && close >= 700, $"  with {tight} mm clear about them and {close} between any two");
+                } else { t.that(false, "she does not build"); }
+            }
+        }
+    }
     // The ray tree against the rasteriser, which share no code: do they see the same ship, at the same distance?
     match(model_of_class(class_(4))){case Refused(why){t.that(false,why);}case Good(m){Yard y=draw_class(4,m,true);if(let sc=scene(y.parts())){Tree tr=tree(sc);P3 at_=p3(-118000,24780,-129800);Lens q=lens(at_,p3(-2360,5900,0),400,680,384);Sight v=sight(sc,q);int both=0;int only=0;int off=0;
         for(int j=0;j<384;j+=1){for(int i=0;i<680;i+=1){P3 e=ray(q,i,j);int n=m_len(e);tr.nearest(at_.x,at_.y,at_.z,e.x*1024/(n/1024),e.y*1024/(n/1024),e.z*1024/(n/1024),1000000000);int o=j*680+i;int w=v.which[o];if((w>=0)!=(tr.hit>=0)){only+=1;}else if(w>=0){both+=1;if(m_abs(distance_at(v,o)*(n/1024)/1024-tr.at_)>250){off+=1;}}}}
@@ -23,5 +57,12 @@ int main(){
         t.that(only*50<both,$"rays and rasteriser agree where she is on {both} samples, differ on {only}");t.that(off*50<both,$"  and on how far off, within 250 mm, on all but {off}");}else{t.that(false,"she does not build");}}}
     // Air: the sun must redden and dim as it sinks; the zenith must be blue; the film must keep middle grey.
     Heaven high=heaven(p_unit(p3(-5000,14000,-5000)),330,0);Heaven low=heaven(p_unit(p3(-16000,1200,-2000)),330,0);t.that(low.sun_g<high.sun_g&&low.sun_b*high.sun_r<high.sun_b*low.sun_r,$"the sun reddens as it sinks: blue over red {high.sun_b*100/high.sun_r}% high, {low.sun_b*100/low.sun_r}% low");t.that(high.zb>high.zr*2,$"a clear zenith is blue: {high.zr} {high.zg} {high.zb}");
+    // The long swell: as high as was asked, no seam where it repeats, its slopes those of its heights, crests sharper than troughs; and a fair day is left as it was.
+    LongSwell w=long_swell(4200,95,270);int sum=0;int cube=0;int off=0;for(int i=0;i<30000;i+=1){int x=dice(i,61)*1021+dice(i,62)*3;int z=dice(i,63)*1021+dice(i,64)*3;w.at(x,z);int h=w.high;int sx=w.sx;sum+=h*h;cube+=h/10*(h/10)*(h/10);w.at(x+2048,z);int next=w.high;w.at(x-2048,z);int rise=(next-w.high)*16384/4096;off=m_max(off,m_abs(rise-sx));}
+    int hs=4*m_isqrt(sum/30000);t.that(m_abs(hs-4200)<210,$"a swell asked for at 4200 mm stands {hs}, four times the root of its mean square height");t.that(cube>0,"  its crests are sharper than its troughs");t.that(off<330,$"  its slopes are those of its heights, within {off} in 16384");
+    w.at(777,1234);int here=w.high;w.at(777+1048576,1234-1048576);t.that(here==w.high,"  and it repeats after a kilometre and leaves no seam");LongSwell calm=no_swell();calm.at(5000,5000);t.that(calm.high==0&&calm.sx==0&&calm.most==0,"no swell is no swell");
+    // A hull rides long waves as they lie and hardly feels waves much shorter than herself.
+    LongSwell long_=long_swell(3000,600,0);LongSwell short_=long_swell(3000,25,0);Afloat a=lies_afloat(long_,59000,7400);Afloat b=lies_afloat(short_,59000,7400);long_.at(0,0);t.that(m_abs(a.up-long_.high)<700,$"on a swell 600 m long she rises with it: {a.up} mm, the sea {long_.high}");t.that(m_abs(b.up)<450&&m_abs(b.pitch)<120,$"on waves 25 m long she lies almost still: {b.up} mm up, {b.pitch} in 16384 of pitch");
+    LongSwell q=long_swell(4200,95,270);Afloat r=worst_moment(q,59000,7400);bool worst=true;for(int i=0;i<40;i+=1){q.shift=i*26000;if(lies_afloat(q,59000,7400).dig>r.dig){worst=false;}}t.that(worst&&r.dig>1500,$"the moment chosen for a picture is the one her stem is deepest in: {r.dig} mm");
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
 }
