@@ -1,0 +1,53 @@
+// Room tests: the model of a fire inside beside real fires in real rooms, burnt and measured by others. ROOMS.md has what it prints.
+//   room_tests            every fire, and fails if the average miss grows past what it was when this was written
+//   room_tests 0          only the fires that the four numbers in `guesses` were set from; then those four, to try others: blows mixes slides carries
+struct Miss { int n;int sum;int size;                              // misses in %, their mean and how far out they are on average
+    void add(int e){self.n+=1;self.sum+=e;self.size+=q_abs(e);}
+    int out(){return self.size/q_max(self.n,1);}
+    string say(){return $"{self.out()}% out ({self.sum/q_max(self.n,1)}% on balance)";}}
+Miss miss(){return new Miss{n:0,sum:0,size:0};}
+string wide(string s,int n){string r=s;while(r.len()<n){r=r+" ";}return r;}
+int number(List<Tainted> words_,int i,int if_none){if(i<words_.len()){if(let v=validate_int(words_[i])){return v;}}return if_none;}
+
+// Steckler's room: 55 steady fires, run to 30 minutes. Misses in temperature are shares of the smoke's rise, in the smoke's height of the room.
+struct Steady { Miss hot;Miss cool;Miss flow;Miss low;
+    void against(Still s,Guesses g){
+        Inside b=inside(s.outside);b.guess=g;int r=b.room(cm(280),cm(280),cm(213),stuff(80,260,1040,13),stuff(120,740,1000,19));
+        b.gap(r,OUTSIDE,cm(s.wide),cm(s.sill),cm(183));Burner f=b.burner(r,cm(s.raised*30),cm(30),s.place,part(200),0);f.then(1,s.watts/10);f.then(3000,s.watts/10);
+        for(int k=0;k<1800;k+=1){b.step(Q_ONE);}
+        FireRoom x=b.rooms[r];int rise=s.hot-s.outside;
+        self.hot.add((q_to(x.hot(),1)-s.hot)*100/rise);self.cool.add((q_to(x.cool(),1)-s.cool)*100/rise);
+        self.flow.add((q_to(b.gaps[0].flow,1000)-s.flow)*100/s.flow);self.low.add((q_to(x.smoke(),100)-s.low)*100/213);}
+    string say(){return $"smoke's heat {self.hot.say()}; air's heat {self.cool.say()}; flow through the door {self.flow.say()}; smoke's height {self.low.say()}";}}
+Steady steady_(){return new Steady{hot:miss(),cool:miss(),flow:miss(),low:miss()};}
+
+// One measured curve and two that try to follow it.
+struct Follow { int most;int sum;int high;
+    void see(int hot,int low){self.most=q_max(self.most,hot);self.sum+=hot;self.high+=low;}}
+Follow follow(){return new Follow{most:0,sum:0,high:0};}
+struct Score { Miss peak;Miss mean;Miss high;
+    void add(Follow real,Follow ours,int n,int tall){self.peak.add((ours.most-real.most)*100/real.most);self.mean.add((ours.sum-real.sum)*100/real.sum);self.high.add((ours.high-real.high)*100/n/tall);}
+    string say(){return $"hottest {self.peak.say()}, average heat {self.mean.say()}, smoke's height {self.high.say()}";}}
+Score score(){return new Score{peak:miss(),mean:miss(),high:miss()};}
+void against(Trial t,Guesses g,Score us,Score them){
+    t.b.guess=g;int now=0;int turn=0;int base=q_to(t.b.outside-ZERO_C,10);Follow real=follow();Follow ours=follow();Follow theirs=follow();int seen=0;
+    for(int n=0;n<t.hot.len();n+=1){
+        for(int k=0;k<t.every;k+=1){
+            while(turn<t.turns.len()&&t.turns[turn].at<=now){t.b.gaps[t.turns[turn].gap].open=t.turns[turn].open*Q_ONE;turn+=1;}
+            t.b.step(Q_ONE/2);t.b.step(Q_ONE/2);now+=1;}
+        if(now<=t.lasts&&t.hot[n]>=0){FireRoom x=t.b.rooms[t.room];int a=0;int b=0;int c=0;if(t.low[n]>=0){a=t.low[n];b=q_to(x.smoke(),100);c=t.their_low[n];seen+=1;}
+            real.see(t.hot[n]-base,a);ours.see(q_to(x.hot(),10)-base,b);theirs.see(t.their_hot[n]-base,c);}}
+    int tall=q_to(t.b.rooms[t.room].high,100);seen=q_max(seen,1);us.add(real,ours,seen,tall);them.add(real,theirs,seen,tall);
+    println($"{wide(t.series,10)} {wide(t.name,27)} hottest {real.most/10} C above the start, ours {ours.most/10}, CFAST {theirs.most/10}; average {real.sum/t.hot.len()/10}, {ours.sum/t.hot.len()/10}, {theirs.sum/t.hot.len()/10}; smoke's height {(ours.high-real.high)*100/seen/tall}% of the room out, CFAST {(theirs.high-real.high)*100/seen/tall}%");}
+
+int main(){
+    List<Tainted> words_=args(9,8,99);bool all=number(words_,0,1)==1;Guesses g=guesses();g.blows=number(words_,1,g.blows);g.mixes=number(words_,2,g.mixes);g.slides=number(words_,3,g.slides);g.carries=number(words_,4,g.carries);
+    Steady set=steady_();Steady kept=steady_();List<Still> st=stills();
+    for(int i=0;i<st.len();i+=1){if(st[i].place==IN_CORNER||st[i].raised==1){if(all){kept.against(st[i],g);}}else{set.against(st[i],g);}}
+    Score set_=score();Score kept_=score();Score set_them=score();Score kept_them=score();List<Trial> l=trials();
+    for(int i=0;i<l.len();i+=1){if(l[i].kept){if(all){against(l[i],g,kept_,kept_them);}}else{against(l[i],g,set_,set_them);}}
+    println($"Steckler, {set.hot.n} fires used for tuning: {set.say()}");println($"The others, {set_.peak.n} curves used for tuning: ours {set_.say()}");println($"    CFAST {set_them.say()}");
+    if(!all){return 0;}
+    println($"Steckler, {kept.hot.n} fires KEPT BACK: {kept.say()}");println($"The others, {kept_.peak.n} curves KEPT BACK: ours {kept_.say()}");println($"    CFAST {kept_them.say()}");
+    if(kept.hot.out()>9||kept.flow.out()>9||kept_.peak.out()>18||kept_.mean.out()>21||kept_.high.out()>12){println("FAIL the rooms are further out than they were");return 1;}
+    println("PASS the rooms are no further out than they were");return 0;}

@@ -1,0 +1,48 @@
+// Flat fires: NIST TN 1618 (Madrzykowski and Kerber 2009), a furnished flat burnt with a fan at its bedroom window, beside the model. ROOMS.md has the result.
+// What burns and where it stood came from the report's own burns of the furniture by itself and its lists. The first run was badly wrong; ROOMS.md says what was changed after it.
+// ASSUMED: how fast fire walks over each thing, how much heat drives it (lowered after the first run), the heat that catches it, and what the wood and carpet give off.
+struct Flat { Contents c;int window;
+    Goods chair(int room,int x,int y){return self.c.put(room,cm(x),cm(y),cm(76),cm(72),fuel("chair",3200,950,2500,12,5,30,300));}      // 1.76 MW each at the peak, 23 kg
+    // Wooden furniture, by its weight: 15 MJ/kg.
+    Goods wood(int room,int x,int y,int long,int wide,int kg){return self.c.put(room,cm(x),cm(y),cm(long),cm(wide),fuel("wood",600,kg*150000/(long*wide),2000,15,2,40,300));}
+    Goods carpet(int room,int long,int wide){return self.c.put(room,0,0,cm(long),cm(wide),fuel("carpet and pad",250,95,500,18,3,10,300));}           // 3.4 kg/m2 of nylon and foam
+}
+Flat flat(int push){
+    Inside b=inside(20);Stuff p=stuff(170,800,1090,39);int bed=b.room(cm(488),cm(366),cm(244),p,p);int way=b.room(cm(383),cm(122),cm(244),p,p);int sit=b.room(cm(488),cm(366),cm(244),p,p);int out=b.room(cm(825),cm(122),cm(244),p,p);int end=b.room(cm(825),cm(122),cm(244),p,p);     // the corridor's half on the way to the vent, and its dead end
+    
+    int w=b.gap(bed,OUTSIDE,cm(152),cm(60),cm(212));b.gaps[w].wind=q_int(push);b.gaps[w].open=0;b.gap(bed,way,cm(92),0,cm(198));b.gap(way,sit,cm(122),0,cm(198));b.gap(sit,out,cm(92),0,cm(198));b.gap(out,end,cm(122),0,cm(244));b.chimney(out,q_mul(cm(92),cm(203)),cm(244));
+    Flat f=new Flat{c:contents(b),window:w};Contents c=f.c;
+    Goods g=c.put(bed,cm(20),cm(80),cm(203),cm(194),fuel("bed",1100,260,4000,12,4,20,300));g.light(cm(200),cm(100));                                  // 4.3 MW at the peak, 1,000 MJ
+    f.chair(bed,240,140);f.chair(bed,400,20);f.wood(bed,20,20,56,41,19);f.wood(bed,20,285,56,41,19);f.wood(bed,300,300,183,51,72);f.wood(bed,120,300,107,56,34);f.wood(bed,330,60,60,60,40);f.carpet(bed,488,366);
+    f.carpet(way,366,91);
+    c.put(sit,cm(20),cm(120),cm(75),cm(183),fuel("sofa",1800,630,3000,12,5,30,300));f.chair(sit,200,20);f.chair(sit,300,20);f.chair(sit,400,250);f.wood(sit,200,180,71,71,16);f.wood(sit,20,60,61,46,10);f.wood(sit,20,310,61,46,10);f.carpet(sit,488,366);
+    return f;}
+// Heat, MW x 10, and heats of the smoke, C, each the average over the seconds since the last time asked.
+struct Mean { int n;int mw;int bed;int hall;int sit;int way;int end;int tenths; void see(Flat f){Inside b=f.c.b;self.n+=1;self.mw+=(f.c.heat()+b.blazing)/1000;self.bed+=b.rooms[0].hot();self.hall+=b.rooms[1].hot();self.sit+=b.rooms[2].hot();self.way+=b.rooms[3].hot();self.end+=b.rooms[4].hot();}
+    string say(){int n=self.n;self.tenths=q_to(self.mw/n,10);string t=$"{self.tenths/10}.{self.tenths%10} MW; bedroom {q_to(self.bed/n,1)} C, hall {q_to(self.hall/n,1)}, living room {q_to(self.sit/n,1)}, corridor {q_to(self.way/n,1)}, its dead end {q_to(self.end/n,1)}";self.n=0;self.mw=0;self.bed=0;self.hall=0;self.sit=0;self.way=0;self.end=0;return t;}
+}
+// Water through the window, l/s of it that was found to stay in the room: half ASSUMED to boil in the smoke, 0.3 of the rest on what burns, as in NISTIR 4625's.
+void hose(Flat f,int flow){f.c.b.rooms[0].mist=flow/2;int all=0;for(int i=0;i<f.c.goods.len();i+=1){Goods g=f.c.goods[i];if(g.room==0){all+=g.alight;}}
+    for(int i=0;i<f.c.goods.len();i+=1){Goods g=f.c.goods[i];if(g.room==0){g.hose=0;if(all>0){g.hose=q_mul(flow/2,q_div(g.alight,all));}}}}
+// Fires 6, 7 and 8, with a fan at 1,500 rpm. 6: a sprinkler at the window (1.9 l/s), then a fog spray across it (2.49 stays in) and into it (3.7). 7 and 8: a solid stream (6.0); in 7 the flat's own door is shut until 377 s.
+void hosed(int fire){
+    int vent=171;int end=430;if(fire==7){vent=310;end=538;}if(fire==8){vent=141;end=470;}println($"fire {fire}: window goes at {vent} s");Flat f=flat(45);Inside b=f.c.b;Mean m=new Mean{n:0,mw:0,bed:0,hall:0,sit:0,way:0,end:0,tenths:0};
+    for(int s=1;s<=end;s+=1){int open=0;if(s>=vent){open=Q_ONE;}b.gaps[f.window].open=open;if(fire==7){b.gaps[3].open=0;if(s>=377){b.gaps[3].open=Q_ONE;}}
+        int flow=0;if(fire==6){if(s>=267){flow=190;}if(s>=293&&s<330){flow+=249;}if(s>=347){flow+=370;}}if((fire==7&&s>=435)||(fire==8&&s>=298)){flow=600;}hose(f,qn(flow,100));
+        f.c.step(Q_ONE/2);f.c.step(Q_ONE/2);m.see(f);
+        if(s==vent-1||(s>vent&&(s-vent)%20==19)||(fire==6&&(s==266||s==292||s==329||s==346))||(fire==7&&(s==376||s==434))||(fire==8&&s==297)){println($"  to {s} s, {flow/100}.{flow/10%10} l/s: {m.say()}; alight in the bedroom {alight(f)} m2");}}}
+int alight(Flat f){int all=0;for(int i=0;i<f.c.goods.len();i+=1){if(f.c.goods[i].room==0){all+=f.c.goods[i].alight;}}return q_to(all,1);}
+int near_(int v,int low,int high){return q_max(low-v,q_max(v-high,0));}
+int main(){
+    bool good=true;
+    println("Real, 1: 1.5 MW before the window goes, 14 within a minute, then 12 to 13. Corridor by the flat's door about 600 C, dead end cooler by up to 250.");
+    println("Real, 2: 17 MW within 30 s of the window going, about 1 MW 30 s after it was covered. Hall about 800 C, corridor by the door over 700.");
+    println("Real, 5: 19 MW 70 s after the window went, about 5 MW 10 s after it was covered. Hall 1,100 C, living room 550 to over 800, corridor by the door over 700. Not looked at until ours had been printed.");
+    for(int k=0;k<3;k+=1){
+        int push=0;int vent=230;int on=9999;int off=9999;int end=490;if(k==1){push=121;vent=167;on=201;off=271;end=300;}if(k==2){push=45;vent=233;on=328;off=9999;end=360;}
+        int name=k+1;if(k==2){name=5;}println($"fire {name}: push {push} Pa, window goes at {vent} s, covered from {on} to {off} s (9999 is never)");Flat f=flat(push);Inside b=f.c.b;Mean m=new Mean{n:0,mw:0,bed:0,hall:0,sit:0,way:0,end:0,tenths:0};int most=0;int held=0;
+        for(int s=1;s<=end;s+=1){int open=0;if(s>=vent&&(s<on||s>=off)){open=Q_ONE;}b.gaps[f.window].open=open;f.c.step(Q_ONE/2);f.c.step(Q_ONE/2);m.see(f);
+            if(s==vent-1||s==on-1||((s-vent)%20==19&&s>vent)||s==60||s==120||s==180){println($"  to {s} s: {m.say()}");if(s>=vent&&s<on){most=q_max(most,m.tenths);}if(s>290&&s<=450){held+=m.tenths;}}}
+        if(k==0){good=good&&near_(held/8,125,125)<=44;}if(k==1){good=good&&near_(most,170,170)<=34;}if(k==2){good=good&&near_(most,190,190)<=38;}}
+    hosed(6);hosed(7);hosed(8);
+    if(good){println("  PASS the heat given is no further out than it was: 35% while held, 20% at its height in the two with wind");return 0;}println("  FAIL the flat's heat is further out than it was");return 1;}

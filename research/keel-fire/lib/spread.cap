@@ -1,0 +1,72 @@
+// Keel fire: spread. How fast a bushfire runs before the wind, in the kinds of country Australia's fire services have models for.
+//
+//   Cover c=dry_forest();   int kmh=c.speed(wind,moisture,drought);   c.power(kmh)  kW a metre;   flames_high(power)  metres
+//
+// Everything here is published and measured on real fires, except where it says ASSUMED:
+//   dry eucalypt forest    Vesta Mk 2: Cruz, Cheney, Gould and others 2021 (CSIRO), four seasons of experiments and many wildfires
+//   grass                  Cheney, Gould and Catchpole 1998 (CSIRO); how cured it is, Cruz and others 2015
+//   heath and scrub        Anderson and others 2015
+//   wet mountain forest    Vesta Mk 2, on fuel that dries more slowly under a closed canopy: Duff and others 2018, by Cruz 2021 (user's guide, equations 5 to 7)
+export struct Cover { string name;int fuel;          // GRASS, LITTER or HEATH: which dries how
+    int load;                                        // fine fuel, t/ha
+    int high;                                        // m: understorey in forest, plants in heath
+    int shelter;                                     // how many times slower the wind is at 2 m than at 10 m in the open. Forest only
+    int cured;                                       // % of the grass that is dead
+    int state;                                       // grass: 0 eaten out, 1 cut or grazed, 2 natural, 3 under open woodland, 4 under open forest
+    int flaming;                                     // seconds one spot flames. ASSUMED
+    bool moist;                                      // wet forest, whose floor dries only in a long drought
+    int speed(int wind,int wet,int drought){if(self.fuel==GRASS){return self.grass_(wind,wet);}if(self.fuel==HEATH){return self.heath_(wind,wet);}return self.forest_(wind,wet,drought);}
+    int forest_(int wind,int wet,int drought){int m=q_mul(litter_dry(wet),fuel_free(drought));if(m<=0){return 0;}return vesta(wind,m,self.load,self.high,self.shelter);}
+    int grass_(int wind,int wet){
+        int still=qn(54,1000);int first=qn(269,1000);int from=qn(14,10);int then=qn(838,1000);
+        if(self.state==1){first=qn(209,1000);from=qn(11,10);then=qn(715,1000);}if(self.state==0){still=qn(27,1000);first=qn(1045,10000);from=qn(55,100);then=qn(3575,10000);}
+        int r=still+q_mul(first,wind);if(wind>=q_int(5)){r=from;if(wind>q_int(5)){r+=q_mul(then,q_pow(wind-q_int(5),qn(844,1000)));}}
+        int m=0;if(wet<=q_int(12)){m=q_exp(-q_mul(qn(108,1000),wet));}else{if(wind<=q_int(10)){m=qn(684,1000)-q_mul(qn(342,10000),wet);}else{m=qn(547,1000)-q_mul(qn(228,10000),wet);}}
+        int c=0;if(self.cured>=q_int(20)){c=q_div(qn(1036,1000),Q_ONE+q_mul(qn(103989,1000),q_exp(-q_mul(qn(996,10000),self.cured-q_int(20)))));}
+        r=q_mul3(r,q_max(m,0),c);if(self.state==3){r=r/2;}if(self.state==4){r=r*3/10;}return r;}
+    // Metres a minute in the paper; km/h here. Too wet to carry fire past 30%: ASSUMED, for the paper gives no limit.
+    int heath_(int wind,int wet){if(wet>q_int(30)){return 0;}int still=q_int(5);int w=q_max(wind,q_int(5));int r=q_mul(qn(567,100),q_pow(q_mul(qn(67,100),w),qn(91,100)));if(wind<q_int(5)){r=still+q_mul(r-still,wind)/5;}
+        return q_mul3(r,q_pow(self.high,qn(22,100)),q_exp(-q_mul(qn(76,1000),wet)))*6/100;}
+    // kW given off by each metre of the front: fuel burnt times its heat, 18,600 kJ/kg (Byram).
+    int power(int kmh){return q_mul3(kmh,self.load,qn(51667,100));}
+}
+// How much the forest's dead fine fuel is held back by its water: 1 at 4.1% and drier, 0 past 24%.
+export int litter_dry(int wet){if(wet<=qn(41,10)){return Q_ONE;}if(wet>=q_int(24)){return 0;}
+    int w=wet/10;return q_clamp(qn(9082,10000)+q_mul(w,qn(1206,1000)+q_mul(w,-qn(3106,1000)+q_mul(w,qn(1853,1000)-q_mul(w,qn(3467,10000))))),0,Q_ONE);}
+// The drought factor on the floor of a wet forest: less than in the open, by how much the canopy cuts the wind and how deep the drought is
+// (Keetch-Byram index, mm). Which way the slope faces also matters, and is left out.
+export int moist_drought(int drought,int kbdi,int shelter){int s=q_clamp(shelter,q_int(3),q_int(5));int ss=q_mul(s,s);
+    int c=q_mul(q_mul(qn(46,10000),ss)-q_mul(qn(79,10000),s)-qn(175,10000),kbdi)-q_mul(qn(9167,10000),ss)+q_mul(qn(15833,10000),s)+qn(135,10);return q_clamp(q_mul(drought,q_max(c,0)/10),0,q_int(10));}
+export int fuel_free(int drought){return q_div(qn(1008,1000),Q_ONE+q_mul(qn(1049,10),q_exp(-q_mul(qn(9306,10000),drought))));}
+int chance(int g){if(g>q_int(20)){return Q_ONE;}if(g< -q_int(20)){return 0;}return q_div(Q_ONE,Q_ONE+q_exp(-g));}
+// km/h on flat ground. m is the fuel moisture effect, 0 to 1. Three ways a forest fire burns, and how likely each is.
+export int vesta(int wind,int m,int load,int high,int shelter){
+    int u=q_div(wind,shelter);int w=load/10;
+    int one=qn(3,100);if(u>q_int(2)){one+=q_mul3(qn(5024,100000),q_pow(u-Q_ONE,qn(92628,100000)),q_pow(w,qn(79928,100000)));}one=q_mul(one,m);
+    int two=q_mul(q_mul3(qn(19591,100000),q_pow(u,qn(8257,10000)),q_pow(w,qn(4672,10000))),q_mul(q_pow(high,qn(495,1000)),m));
+    int three=q_mul3(qn(5235,100000),q_pow(wind,qn(119128,100000)),m);
+    int p2=0;if(load>=Q_ONE){p2=chance(-qn(239315,10000)+q_mul(qn(17033,10000),u)+q_mul(qn(120822,10000),m)+q_mul(qn(95236,100000),load));}
+    int p3=0;if(two>=qn(3,10)){p3=chance(-qn(323074,10000)+q_mul(qn(2951,10000),wind)+q_mul(qn(268734,10000),m));}
+    int r=q_mul(one,Q_ONE-p2)+q_mul(two,p2);if(p2<Q_ONE/2){return r;}return q_mul(r,Q_ONE-p3)+q_mul(three,p3);}
+// How many times longer than wide a fire grows in a steady wind.
+export int long_to_wide(int fuel,int wind){if(wind<q_int(5)){return Q_ONE;}int r=0;if(fuel==LITTER){if(wind<q_int(25)){r=q_mul(qn(9286,10000),q_exp(q_mul(qn(505,10000),wind)));}else{r=q_mul(qn(1143,10000),wind)+qn(4143,10000);}}
+    else{r=q_mul(qn(11,10),q_pow(wind,qn(464,1000)));}return q_max(r,Q_ONE);}
+// Uphill faster, downhill slower, by the slope along the way the edge moves, in degrees. Held to 20 either way, as measured.
+export int hill(int degrees){int s=q_clamp(degrees,-q_int(20),q_int(20));int c=q_exp(q_mul(q_abs(s),qn(693147,10000000)));if(s>=0){return c;}return q_div(c,2*c-Q_ONE);}
+// Metres (Byram 1959).
+export int flames_high(int power){if(power<=0){return 0;}return q_mul(qn(775,10000),q_pow(power,qn(46,100)));}
+// The furthest a forest fire throws burning bark, km (McArthur's, by Noble and others 1980).
+export int throws(int kmh,int load){return q_max(0,q_mul(kmh,qn(417,100)-q_mul(qn(33,1000),load))-qn(36,100));}
+Cover cover(string name,int fuel,int load,int high,int shelter,int cured,int state,int flaming){return new Cover{name:name,fuel:fuel,load:load,high:high,shelter:shelter,cured:q_int(cured),state:state,flaming:q_int(flaming),moist:false};}
+export Cover dry_forest(){return cover("Dry eucalypt forest",LITTER,qn(143,10),qn(9,10),qn(35,10),100,0,40);}
+export Cover young_forest(){return cover("Forest burnt four years ago",LITTER,q_int(7),qn(2,10),q_int(3),100,0,30);}
+export Cover paddock(){return cover("Grazed paddock",GRASS,q_int(2),qn(1,10),Q_ONE,100,1,8);}
+export Cover long_grass(){return cover("Long dry grass",GRASS,qn(45,10),qn(5,10),Q_ONE,100,2,10);}
+export Cover woodland(){return cover("Grassy woodland",GRASS,q_int(4),qn(5,10),Q_ONE,100,3,12);}
+export Cover green_grass(){return cover("Green grass",GRASS,q_int(3),qn(3,10),Q_ONE,10,2,10);}
+export Cover heathland(){return cover("Coastal heath",HEATH,q_int(12),qn(15,10),Q_ONE,100,0,25);}
+// Fuel, height and shelter as in the user's guide's own wet forest.
+export Cover wet_forest(){Cover c=cover("Wet mountain forest",LITTER,q_int(19),qn(9,10),q_int(5),100,0,50);c.moist=true;return c;}
+// The pasture of a severe drought: grass grazed to under 3 cm.
+export Cover bare_pasture(){return cover("Pasture eaten bare",GRASS,Q_ONE,qn(3,100),Q_ONE,100,0,5);}
+export Cover grassy_forest(){return cover("Grass under open forest",GRASS,qn(35,10),qn(4,10),Q_ONE,100,4,12);}
