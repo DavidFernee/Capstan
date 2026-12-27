@@ -95,7 +95,6 @@ Worst first, as we see it:
 - What they wear looks like a second skin: it has no thickness at its edges that catches the eye, few seams, and does not crease where a body bends.
 - Faces are still, and some look worried or stern: brows are high and mouths turn down. Nobody looks where they are going to move, only where their head is turned.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
-- The free hand hangs a little from its wrist, and all its fingers do the same.
 - Hair drawn back for a bun looks like a cap from in front.
 - They have been held to measurements and to how the steps are taught, not yet to photographs or films of real dancers side by side.
 - One note of the left hand is missed, and its first chord is played as a single note: chords are what the hands do least well.
