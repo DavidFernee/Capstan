@@ -1,0 +1,70 @@
+// Keel cloth: shape. What cloth can lie on: rounded rods, a trunk, and the ground.
+//
+//   Shape s=nobody();s.rod(p3(0,1000,0),p3(400,1000,0),60,40);     a tapered rod from here to there, radii in millimetres
+//
+// A person's shape is made by lib/wearer and moves with them. Rods and trunk pass smoothly from where they were to where they are
+// over each hundredth of a second, so nothing jumps through the cloth.
+export struct Hit { int x;int y;int z;int deep;int mx;int my;int mz; }   // which way is out, 16384; how deep, units (below nothing: how far off); how the surface moved in the last millisecond
+const int PART=256;                              // within here, 256ths of a millimetre
+export const int TRUNK_ROWS=40;export const int TRUNK_LOW=8500;export const int TRUNK_STEP=195;export const int ROUND=64;       // tenths of a millimetre in the rest pose; directions round it
+export struct Shape {
+    List<int> now;List<int> next;List<int> cur;List<int> move;List<int> wide;List<int> arm;   // each rod: two ends, 256ths; radii; 1 for an arm, 2 for a head, 3 for a thing that is not part of them
+    List<int> trunk;List<int> t0;List<int> t1;List<int> tc;List<int> tm;       // the trunk: how far the skin is from the middle, 256ths, by height and direction; and hip, chest, and the way to the left at each
+    List<int> felt;                              // the same with whatever is already worn over the skin: what the next garment lies on
+    int more_arm;int more_leg;                   // how much stouter sleeves and trouser legs already on make a limb, 256ths
+    bool bare;                                   // what is being laid now lies on the skin of the trunk and not on what is worn there
+    int spine;                                   // hip to chest as they are now, 256ths
+    int long_;                                   // hip to chest in the rest pose, 256ths
+    Hit hit;int floor_;int px;int pz;            // px pz: where they stand, mm
+    int rods(){return self.wide.len()/2;}
+    int rod(P3 a,P3 b,int ra,int rb){int k=self.rods();put6(self.now,a,b);put6(self.next,a,b);put6(self.cur,a,b);for(int i=0;i<6;i+=1){self.move.push(0);}self.wide.push(ra*PART);self.wide.push(rb*PART);self.arm.push(0);return k;}
+    // Where a rod is to be a hundredth of a second from now; six numbers, 256ths.
+    void bring(int k,List<int> to,int o){for(int i=0;i<6;i+=1){self.now[k*6+i]=self.next[k*6+i];self.next[k*6+i]=to[o+i];}}
+    void bring_trunk(List<int> to){for(int i=0;i<12;i+=1){self.t0[i]=self.t1[i];self.t1[i]=to[i];}self.px=to[0]/PART;self.pz=to[2]/PART;}
+    void settle(){for(int i=0;i<self.now.len();i+=1){self.now[i]=self.next[i];}for(int i=0;i<self.t0.len();i+=1){self.t0[i]=self.t1[i];}}
+    void go(int step_){for(int i=0;i<self.now.len();i+=1){int by=self.next[i]-self.now[i];self.cur[i]=self.now[i]+by*step_/10;self.move[i]=by*256/10;}for(int i=0;i<self.t0.len();i+=1){int by=self.t1[i]-self.t0[i];self.tc[i]=self.t0[i]+by*step_/10;self.tm[i]=by*256/10;}if(self.tc.len()<6){return;}int a=self.tc[3]-self.tc[0];int b=self.tc[4]-self.tc[1];int c=self.tc[5]-self.tc[2];self.spine=m_max(m_isqrt(a*a+b*b+c*c),1);}
+    // Roughly how far a place is from a rod's surface; most if it is certainly further.
+    int gap(int k,int x,int y,int z,int most){
+        List<int> c=self.next;int o=k*6;int ax=c[o];int ay=c[o+1];int az=c[o+2];int dx=c[o+3]-ax;int dy=c[o+4]-ay;int dz=c[o+5]-az;int px=x-ax;int py=y-ay;int pz=z-az;int t=m_clamp((px*dx+py*dy+pz*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);
+        px-=dx*t/1024;py-=dy*t/1024;pz-=dz*t/1024;int r=self.wide[k*2]+(self.wide[k*2+1]-self.wide[k*2])*t/1024+self.stouter(k);int far=r+most;int dd=px*px+py*py+pz*pz;if(dd>=far*far){return most;}return m_isqrt(dd)-r;}
+    bool on_rod(int k,int x,int y,int z,int off,bool near_too){
+        List<int> c=self.cur;int o=k*6;int ax=c[o];int ay=c[o+1];int az=c[o+2];int dx=c[o+3]-ax;int dy=c[o+4]-ay;int dz=c[o+5]-az;int px=x/256-ax;int py=y/256-ay;int pz=z/256-az;int t=m_clamp((px*dx+py*dy+pz*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);
+        px-=dx*t/1024;py-=dy*t/1024;pz-=dz*t/1024;int r=self.wide[k*2]+(self.wide[k*2+1]-self.wide[k*2])*t/1024+self.stouter(k)+off/256;int far=r;if(near_too){far=r+4*PART;}int dd=px*px+py*py+pz*pz;if(dd>=far*far||dd==0){return false;}
+        int l=(dd/r+r)/2;l=(dd/l+l)/2;l=m_max((dd/l+l)/2,1);Hit h=self.hit;h.x=px*16384/l;h.y=py*16384/l;h.z=pz*16384/l;h.deep=(r-l)*256;
+        List<int> m=self.move;h.mx=m[o]+(m[o+3]-m[o])*t/1024;h.my=m[o+1]+(m[o+4]-m[o+1])*t/1024;h.mz=m[o+2]+(m[o+5]-m[o+2])*t/1024;return true;
+    }
+    // The trunk is the skin itself, sampled: straight up the back from hip to chest, turning with the shoulders.
+    bool on_trunk(int x,int y,int z,int off,bool near_too){
+        List<int> c=self.tc;int px=x/256-c[0];int py=y/256-c[1];int pz=z/256-c[2];int ux=c[3]-c[0];int uy=c[4]-c[1];int uz=c[5]-c[2];int len=self.spine;int up=(px*ux+py*uy+pz*uz)/len;
+        int rest=up*self.long_/len*10/PART+TRUNK_REST;if(rest<TRUNK_LOW||rest>=TRUNK_LOW+(TRUNK_ROWS-1)*TRUNK_STEP){return false;}
+        px-=ux*up/len;py-=uy*up/len;pz-=uz*up/len;if(px*px+py*py+pz*pz>(330*PART)*(330*PART)){return false;}
+        int k=m_clamp(up*1024/len,0,1024);int sx=c[6]+(c[9]-c[6])*k/1024;int sy=c[7]+(c[10]-c[7])*k/1024;int sz=c[8]+(c[11]-c[8])*k/1024;   // left
+        int bx=(uy*sz-uz*sy)/len;int by=(uz*sx-ux*sz)/len;int bz=(ux*sy-uy*sx)/len;                                             // behind
+        int a=(px*sx+py*sy+pz*sz)/16384;int b=(px*bx+py*by+pz*bz)/16384;int row=(rest-TRUNK_LOW)/TRUNK_STEP;int f=(rest-TRUNK_LOW)%TRUNK_STEP;b-=middle_of(rest)*PART/10;
+        int sum=m_abs(a)+m_abs(b);if(sum==0){return false;}int way=diamond(a,b,sum);int i=way>>8;int g=way&255;int j=(i+1)%ROUND;List<int> t=self.felt;if(self.bare){t=self.trunk;}int o=row*ROUND;
+        int lo=t[o+i]+(t[o+j]-t[o+i])*g/256;int hi=t[o+ROUND+i]+(t[o+ROUND+j]-t[o+ROUND+i])*g/256;int r=lo+(hi-lo)*f/TRUNK_STEP+off/256;int far=r;if(near_too){far=r+4*PART;}int dd=a*a+b*b;if(dd>far*far){return false;}
+        int l=m_max(r,1);l=(dd/l+l)/2;l=(dd/m_max(l,1)+l)/2;l=m_max((dd/m_max(l,1)+l)/2,1);                 // it is near the surface, so that is a good first guess
+        Hit h=self.hit;h.x=(sx*a+bx*b)/l;h.y=(sy*a+by*b)/l;h.z=(sz*a+bz*b)/l;h.deep=(r-l)*256;
+        // Where the body narrows quickly, as a shoulder does towards the neck, out is mostly up.
+        int slope=0;if(rest>14000){List<int> b0=self.trunk;slope=(b0[o+i]-b0[o+ROUND+i]+(b0[o+j]-b0[o+ROUND+j]-b0[o+i]+b0[o+ROUND+i])*g/256)*1024/(TRUNK_STEP*PART/10);}if(slope>900){slope=m_min(slope,6000);int n=m_isqrt(1024*1024+slope*slope);h.x=(h.x*1024+ux*16384/len*slope)/n;h.y=(h.y*1024+uy*16384/len*slope)/n;h.z=(h.z*1024+uz*16384/len*slope)/n;h.deep=h.deep*1024/n;}
+        List<int> m=self.tm;h.mx=m[0]+(m[3]-m[0])*k/1024;h.my=m[1]+(m[4]-m[1])*k/1024;h.mz=m[2]+(m[5]-m[2])*k/1024;return true;
+    }
+    // Start each hundredth of a second with bare skin, then let each garment, inside first, say how far out it comes. thick in 256ths.
+    void sleeved(bool leg,int by){if(leg){self.more_leg+=by*PART;}else{self.more_arm+=by*PART;}}
+    int stouter(int k){if(self.arm[k]==1){return self.more_arm;}if(self.arm[k]>=2){return 0;}return self.more_leg;}
+    void undress(){self.more_arm=0;self.more_leg=0;for(int i=0;i<self.trunk.len();i+=1){self.felt[i]=self.trunk[i];}}
+    void feel(int x,int y,int z,int thick){
+        List<int> c=self.t1;int px=x/256-c[0];int py=y/256-c[1];int pz=z/256-c[2];int ux=c[3]-c[0];int uy=c[4]-c[1];int uz=c[5]-c[2];int len=m_max(m_isqrt(ux*ux+uy*uy+uz*uz),1);int up=(px*ux+py*uy+pz*uz)/len;int rest=up*self.long_/len*10/PART+TRUNK_REST;if(rest<TRUNK_LOW||rest>=TRUNK_LOW+(TRUNK_ROWS-1)*TRUNK_STEP){return;}
+        px-=ux*up/len;py-=uy*up/len;pz-=uz*up/len;int k=m_clamp(up*1024/len,0,1024);int sx=c[6]+(c[9]-c[6])*k/1024;int sy=c[7]+(c[10]-c[7])*k/1024;int sz=c[8]+(c[11]-c[8])*k/1024;int bx=(uy*sz-uz*sy)/len;int by=(uz*sx-ux*sz)/len;int bz=(ux*sy-uy*sx)/len;
+        int a=(px*sx+py*sy+pz*sz)/16384;int b=(px*bx+py*by+pz*bz)/16384-middle_of(rest)*PART/10;int sum=m_abs(a)+m_abs(b);if(sum==0){return;}int row=(rest-TRUNK_LOW+TRUNK_STEP/2)/TRUNK_STEP;int i=(diamond(a,b,sum)+128)>>8;int more=m_isqrt(a*a+b*b)+thick-self.trunk[row*ROUND+i%ROUND];   // over the skin just there, so that a shoulder stays a shoulder
+        for(int r=m_max(row-1,0);r<=m_min(row+1,TRUNK_ROWS-1);r+=1){for(int d=-1;d<=1;d+=1){int o=r*ROUND+(i+d+ROUND)%ROUND;int out_=self.trunk[o]+m_clamp(more,0,90*PART);if(out_>self.felt[o]){self.felt[o]=out_;}}}
+    }
+    // How much of the wind reaches a place: less in the lee of whoever wears it.
+    int shelter(int x,int y,int z,int c,int s){if(self.trunk.len()==0){return 1024;}int along=((x-self.px)*c+(z-self.pz)*s)/16384;if(along<=0){return 1024;}int side=m_abs((z-self.pz)*c-(x-self.px)*s)/16384;if(side>=260){return 1024;}int lee=m_min(along*6,1024)*(260-side)/260;return 1024-lee*620/1024;}
+}
+export const int TRUNK_REST=9500;                // height of the hip joint in the rest pose
+export int middle_of(int y){return spine_x(m_min(y,16280));}
+// Which of the ROUND directions, in 256ths: a square walk round, which needs no arctangent.
+int diamond(int a,int b,int sum){int q=0;if(a>=0&&b>=0){q=b*4096/sum;}else if(a<0&&b>=0){q=8192-b*4096/sum;}else if(a<0){q=8192+(-b)*4096/sum;}else{q=16384-(-b)*4096/sum;}if(q>=16384){return 0;}return q;}
+void put6(List<int> l,P3 a,P3 b){l.push(a.x*PART);l.push(a.y*PART);l.push(a.z*PART);l.push(b.x*PART);l.push(b.y*PART);l.push(b.z*PART);}
+export Shape nobody(){return new Shape{now:new List<int>(),next:new List<int>(),cur:new List<int>(),move:new List<int>(),wide:new List<int>(),arm:new List<int>(),trunk:new List<int>(),felt:new List<int>(),t0:new List<int>(),t1:new List<int>(),tc:new List<int>(),tm:new List<int>(),more_arm:0,more_leg:0,bare:false,spine:1,long_:1,hit:new Hit{x:0,y:0,z:0,deep:0,mx:0,my:0,mz:0},floor_:-100000,px:0,pz:0};}

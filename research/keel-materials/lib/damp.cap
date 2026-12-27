@@ -1,0 +1,32 @@
+// Damp and frost in brick and stone: how high damp climbs a wall from the ground and how fast, what strength wet brickwork keeps, and what is left after so many frosts.
+// Any argument from 0 to 1,000,000 is safe. Nothing here allocates or stops the program. Needs real.cap, load.cap and change.cap.
+//
+// RISING DAMP. Water is drawn up from the ground by the pores, slower as it climbs, and dries off the faces; it stops where the two are equal. Hall and Hoff 2007
+// (https://aecb.net/wp-content/uploads/2024/11/Rising-Damp-Capillary-Rise-Dynamics-in-Walls-Hall-and-Hoff-2007-RSoc-2.pdf). For walls standing on ground that is always wet, with nothing to stop it.
+//   draws   how hard it draws: its sorptivity, mm for the square root of a minute. Limestone 0.5 to 1.5; mortar in one test 1.2. Joints slow it, so for a wall take the less
+//   thick   the wall's thickness, m
+//   dries   how fast it dries, thousandths of a mm a minute, both faces together: 1 is Britain's average for a year, and 0.25 to 1 its range; far less in a closed room or under paint
+//   holds   how much water the wet part holds, as a share of the wall: 0.2 is usual
+// How high it stands in the end, m. Its own weight holds it back a little: with no drying at all it would climb 10 m, ASSUMED by them as usual.
+export int damp_climbs(int draws,int thick,int dries,int holds){int h=q_min(up(lg(draws)+(lg(thick)-LN_2-lg(dries)-lg(holds))/2),q_int(1000));int h2=q_mul(h,h);int k=h2/10;if(h2<=0){return h;}return q_min(q_div(2*h2,k+q_sqrt(q_mul(k,k)+4*h2)),q_int(10));}
+// Where it stands so many days on, from where it was: up to that height or down to it, by equal ratios in equal times. Safe to call in a step.
+export int damp_moves(int stood,int climbs,int thick,int dries,int holds,int days){if(days<=0){return q_clamp(stood,0,q_int(1000));}int l=lg(dries)+lg(days)-lg(holds)-lg(thick)-1570338018;int goes=up(l);int left=0;if(goes<q_int(18)){left=up(-goes);}int a=q_min(climbs,q_int(1000));int b=q_clamp(stood,0,q_int(1000));int a2=q_mul(a,a);int b2=q_mul(b,b);return q_sqrt(q_max(a2+q_mul(b2-a2,left),0));}
+// The water that passes through it, litres a day for each metre of its length.
+export int damp_drinks(int stands,int dries){return up(lg(stands)+lg(dries)+97883140);}
+
+// WET. What soaked brick, mortar and the bond between them keep of their strength dry. Brick 0.86 and two mortars 0.71 and 0.74: Matysek and Witkowski 2026, https://pmc.ncbi.nlm.nih.gov/articles/PMC12877167 . Weak lime mortar can keep less than half
+// (Bompa and Elghazouli 2020, https://link.springer.com/article/10.1617/s11527-020-01493-w). The bond: about 0.85, https://www.canadamasonrydesigncentre.com/wp-content/uploads/12th_symposium/275.pdf , seen in a search extract.
+export const int WET_BRICK=230854492;export const int WET_MORTAR=193273528;export const int WET_BOND=228170138;
+// What the two together keep, from what each does: Eurocode 6's shares, 0.7 and 0.3.
+export int wet_brickwork(int brick,int mortar){return up(lg(q_clamp(brick,0,Q_ONE))/10*7+lg(q_clamp(mortar,0,Q_ONE))/10*3);}
+
+// FROST. It hurts brick only when its pores are fuller than so much, for then the ice has nowhere to go. Two old bricks from Canada: 0.25 and 0.30; a modern one 0.87. Mensinga and others 2010,
+// https://web.ornl.gov/sci/buildings/conf-archive/2010%20B11%20papers/203_Mensinga.pdf . Old brick differs widely: some stands any frost.
+export const int OLD_BRICK_FILL=73819750;export const int NEW_BRICK_FILL=233538847;
+export bool frost_bites(int fill,int critical){return fill>critical;}
+// What share of its strength a frost takes, by how full its pores are: 0.0031 and 0.0034 times the fill, ours, fitted to grey Chinese brick frozen 55 times at -12 degrees, which lost 18% a fifth full and 31% full (https://pmc.ncbi.nlm.nih.gov/articles/PMC8911964).
+// Four kinds of clay brick frozen 25 times at -20 and thawed in water lost 0.0062 to 0.0124 a frost, up to twice as fast (https://www.mdpi.com/1996-1073/12/8/1464). The bond in the same tests: 0.0039.
+export int frost_rate(int fill){return 833626+q_mul(q_clamp(fill,0,Q_ONE),906533);}
+export const int SOAKED_FROST=2535910;export const int BOND_FROST=1036326;      // the mean of the four, 0.0094; and the bond
+// What is left after so many frosts at one rate. ASSUMED: each takes the same share of what is left, as nothing between was measured.
+export int frost_leaves(int rate,int frosts){return up(-q_mul(q_clamp(rate,0,Q_ONE),q_clamp(frosts,0,q_int(1000000))));}

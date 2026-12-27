@@ -3,11 +3,22 @@
 int main(){Marks t=new Marks{good:0,bad:0};List<Physique> who=new List<Physique>();who.push(adult_of(Grown.Man,1800,80,25));who.push(adult_of(Grown.Woman,1700,65,25));List<Going> goes=new List<Going>();goes.push(new Going{best:9000,ready:1100,turns:9500,brakes:8500});goes.push(new Going{best:7500,ready:1200,turns:8000,brakes:7000});
     int left=0;int tees=0;for(int k=0;k<2;k+=1){string name="a man";if(k==1){name="a woman";}int sprint=0;for(int d=0;d<DRILLS_;d+=1){Session s=trained_on(who[k],goes[k],d);left+=s.faults();string what=$"{name}, {s.name}";if(s.faults()>0){println(what+": "+s.says(3));}
             List<Mark> hats=set_out(d);List<P3> path=s.way.path;int worst=0;for(int i=1;i<hats.len();i+=1){int far=1<<40;for(int j=0;j<path.len();j+=1){far=m_min(far,long_flat_(p3(path[j].x-hats[i].x,0,path[j].z-hats[i].z)));}worst=m_max(worst,far-hats[i].near);}t.near(worst,-120,330,$"{what}: the most they miss a hat by, mm");
+            // Turning right round over a mark they are never off the ground: for a tenth of a second either way of their slowest a foot is down.
+            if(d==SHUTTLE||d==FIVE_OH_FIVE||d==FIVE_TEN_FIVE||d==SPIDER){Tread f=treads(path,s.way.face,GT,who[k],0);int air=0;for(int i=1;i+1<hats.len();i+=1){int slow=1<<30;int at_=0;for(int ms=s.way.passed[i]-300;ms<s.way.passed[i]+300;ms+=GT){int v=long_flat_(speed_at_(path,GT,ms));if(v<slow){slow=v;at_=ms;}}
+                    if(slow>900){continue;}for(int ms=at_-100;ms<=at_+100;ms+=GT){if(!foot_at_(who[k],f,0,ms).down&&!foot_at_(who[k],f,1,ms).down){air+=GT;}}}t.near(air,0,20,$"{what}: ms off the ground in the middle of their turns");}
             if(d==SPRINT_){sprint=s.ms;}if(d==TEE){int off=0;for(int j=0;j<s.way.face.len();j+=1){off=m_max(off,m_abs(one_turn(s.way.face[j])));}t.near(off,0,20,$"{what}: how far they turn their front away, tenths of a degree");tees=s.ms-tees;
                 // Thirty-four women who play soccer as amateurs took 12.2 s (Yilmaz and others 2017).
                 if(k==1){t.near(s.ms,10200,13200,$"{what}, ms");}else{t.near(s.ms,8800,11500,$"{what}, ms");}}
             // Back and forth over 20 m costs more than three times 20 m straight, for each turn is a stop and a start.
             if(d==SHUTTLE){t.near(s.ms-2*sprint,800,3000,$"{what}: how much longer than 60 m without a turn, ms");}}}
-    t.near(tees,600,2600,"the woman takes longer than the man over the T-test, ms");t.near(left,0,LEFT_,"things left that no body can do, in twenty sessions");
+    t.near(tees,600,2600,"the woman takes longer than the man over the T-test, ms");t.near(left,0,LEFT_,"things left that no body can do, in twenty-two sessions");
+    set_off_astride_(t,who);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
-const int LEFT_=20;
+const int LEFT_=0;
+// Off and running from wherever a stroke, a throw or a catch has left their feet: side by side, wide apart, one ahead by 600 mm, and one ahead by 800 mm and turned right out.
+void set_off_astride_(Marks t,List<Physique> who){List<P3> q=new List<P3>();List<int> f=new List<int>();int v=0;int z=0;for(int ms=0;ms<=2500;ms+=GT){if(ms>400){v+=(6500-v)*10/13*m_min(ms-400,100)/100*GT/1000;}z+=v*GT;q.push(p3(0,0,z/1000));f.push(0);}
+    List<int> out=of_six_(100,260,100,100,80,80);List<int> on=of_six_(0,0,300,-300,400,-400);List<int> left=of_six_(70,70,70,70,0,700);List<int> right=of_six_(-70,-70,-70,-70,-700,0);int bad=0;
+    for(int k=0;k<who.len();k+=1){for(int i=0;i<6;i+=1){List<Footstep_> feet=new List<Footstep_>();feet.push(stood_on(p3(out[i],0,on[i]-35),left[i]));feet.push(stood_on(p3(-out[i],0,-on[i]-35),right[i]));
+        int wrong=looked_over("",who[k],gone_from(who[k],q,f,GT,"setting off",no_walk_of_their_own(),feet),9000).faults.len();if(wrong>0){println($"player {k} from stance {i}: {wrong}");}bad+=wrong;}}
+    t.near(bad,0,1,"things left that no body can do, setting off from six ways of standing");}
+List<int> of_six_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}

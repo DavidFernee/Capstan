@@ -32,7 +32,7 @@ export int rope_holds(int tail,int grip,int degrees_){return up(lg(tail)+round_p
 export int tail_needed(int load,int grip,int degrees_){return up(lg(load)-round_post(grip,degrees_));}
 // A rope hardly pulls at first and pulls hard at the last: its pull goes as its stretch to a power. The powers here make the work done in stretching it to breaking what was measured in slow tests (Newman and Wheeler,
 // Journal of Research of the National Bureau of Standards 35, 1945, https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): nylon 0.27 and sisal 0.34 of strength times stretch, where a straight line would be 0.5.
-export const int NYLON_BEND=742032296;export const int SISAL_BEND=519098125;       // 2.764 and 1.934; take sisal's for manila and hemp
+export const int NYLON_BEND=742032296;export const int SISAL_BEND=519098125;       // 2.764 and 1.934; manila's is in rigging.cap
 // strength in newtons of the whole rope; most is its stretch at breaking, 0.18 for sisal; stretch how far it is stretched now. FULL past breaking.
 export int rope_pulls(int strength,int most,int stretch,int bend){if(stretch<=0){return 0;}if(stretch>most){return FULL;}return up(lg(strength)+slowly_(lg(stretch)-lg(most),bend));}
 int slowly_(int l,int bend){return -q_mul(-l,q_clamp(bend,0,q_int(10)));}
@@ -45,7 +45,7 @@ export int rope_catches(int kilograms,int fall,int strength,int most,int bend,in
     int holds=lg(strength)+lg(most)+lg(long_)-lg(each);int w=lg(kilograms)+612854447;int fell=NOWT;if(fall>0){fell=w+lg(fall)-holds;}int sagged=w+lg(long_)+lg(most)-holds;
     if(ln_of_sum(fell,sagged)>0){return FULL;}int l=0;for(int i=0;i<12;i+=1){int all=ln_of_sum(fell,sagged+l);int off=q_mul(each,l)-all;int step=q_div(off,q_max(each-up(sagged+l-all),Q_ONE/16));l=q_min(l-step,0);if(q_abs(step)<16){break;}}
     return up(lg(strength)+slowly_(l,b));}
-int ln_of_sum(int a,int b){int m=q_max(a,b);return m+lg(Q_ONE+up(q_min(a,b)-m));}                                                    // the logarithm of a sum
+export int ln_of_sum(int a,int b){int m=q_max(a,b);return m+lg(Q_ONE+up(q_min(a,b)-m));}                                                    // the logarithm of a sum
 // KNOTS. The share of a rope's strength left with a knot or an eye splice in it: Milne and McLaren, Strathclyde, 8 mm rope, the lesser of three-strand and braid (https://strathprints.strath.ac.uk/5697). The splices ran from 0.61 to 1.04.
 export const int BOWLINE=0;export const int DOUBLE_BOWLINE=1;export const int FIGURE_OF_EIGHT=2;export const int PERFECTION_LOOP=3;export const int EYE_SPLICE=4;
 export int knot_leaves(int knot){if(knot==BOWLINE){return qn(62,100);}if(knot==DOUBLE_BOWLINE){return qn(63,100);}if(knot==FIGURE_OF_EIGHT){return qn(76,100);}if(knot==PERFECTION_LOOP){return qn(55,100);}return qn(61,100);}
@@ -77,3 +77,23 @@ export int real_stiffness(int share){if(share>=qn(55,100)){return Q_ONE;}if(shar
 // EACH ITS OWN. No two planks are alike. The strength of piece number `which`, for a kind whose average is `middle` and whose standard deviation is `strays` of it (timber_strays in stuffs.cap has clear timber's): the same number always
 // gives the same piece. Spread as a logarithm is, so never nought. Different properties of one piece want different numbers, and then do not go together as they really would.
 export int one_piece(int middle,int strays,int which){int x=1+(q_abs(which%2147483629)*16807+12345)%2147483629;int sum=0;for(int i=0;i<15;i+=1){x=(x*48271)%2147483647;if(i>=3){sum+=x>>3;}}int z=sum-6*Q_ONE;int s=q_clamp(strays,0,Q_ONE);return up(lg(middle)+q_mul(s,z)-q_mul(s,s)/2);}
+// TIMBER STRUCK OVER AND OVER, bent one way and let go. Clear straight timber breaks at 0.6 of its strength after 2 million bendings (Wood Handbook, 1999, table 4-17, a tenth of the load left on between), and the share it bears falls evenly with the
+// logarithm of their number, as the Handbook says it does. One bending takes its whole strength, so the line is 1 - 0.02757 ln n. It is on the hopeful side for very many: the same table has 0.4 at 30 million where the load comes right off, 0.52 here.
+const int BLOW_FALLS=7400697;
+// How many bendings to this share of its strength it bears; and what share of its strength is left once so much of its life, 0 to 1, is used up.
+export int timber_blows(int share){return up(q_div(Q_ONE-q_clamp(share,0,Q_ONE),BLOW_FALLS));}
+export int blows_leave(int used){if(used<=0){return Q_ONE;}if(used>=Q_ONE){return 0;}return q_clamp(Q_ONE+q_mul(BLOW_FALLS,lg(Q_ONE-used)),0,Q_ONE);}
+// QUICK AND SLOW. Timber's strength is what breaks it in some five minutes. Broken in one second it bears a tenth more (the same chapter), and the gain goes with the logarithm of the time: from a hundredth of a second, 1.18, to five minutes, 1.
+export int quick_strength(int seconds){int t=q_clamp(seconds,Q_ONE/100,q_int(300));return Q_ONE+q_mul(4706271,1531097450-lg(t));}
+// REAL TIMBER, PULLED. A knot or sloping grain costs a tie far more than a beam. Every share here is of PULL in stuffs.cap, which is for small clear straight pieces.
+// Knots: 450 boards of Norway spruce, 90 to 230 mm by 45, with 2,577 clusters of knots, pulled apart at Zurich: ln of the strength, MPa, is 2.96 + 0.000085 E - 2.22 t, where t is the share of the section that knots take in any 150 mm
+// (https://www.research-collection.ethz.ch/server/api/core/bitstreams/37a839d0-5b79-4ffa-9ab3-4281a102e647/content ; the copy read had lost the minus sign). They could not say what a knot at the edge costs beyond that: it is taken as knot_in_timber has it for beams.
+export int knot_pulled(int knot,int face,bool at_edge){if(knot<=0){return Q_ONE;}if(knot>=face){return 0;}int s=up(-q_mul(595926712,q_div(knot,face)));if(at_edge){return q_mul(s,knot_in_timber(knot,face,false));}return s;}
+// Slope of one in so many, by the Wood Handbook's form of Hankinson's rule for timber pulled: strength across the grain 0.04 to 0.07 of that along it, here 0.055, and the power 1.5 to 2, here 1.5, the safer end; and never less a loss than slope_leaves has for a beam.
+export int slope_pulled(int one_in){if(one_in<=0){return 14763950;}int n=q_min(one_in,q_int(10000));int l=lg(Q_ONE+q_mul(n,n))/2;int s=up(-3*l/2);int c=up(3*(lg(n)-l)/2);return q_min(q_div(14763950,s+q_mul(14763950,c)),slope_leaves(one_in));}
+// A whole board without a knot bears less than a small clear piece: the rule above, at no knots, against 1.80 times spruce's strength in bending. 0.7: ASSUMED, from that one timber.
+const int WHOLE_BOARD=187904819;
+// What a real board bears when pulled, MPa. pull: PULL for it, as dry or green as it is. one_in: the slope of its grain, 1,000 if straight.
+export int real_pulled(int pull,int knot,int face,bool at_edge,int one_in){return q_mul(q_mul(pull,WHOLE_BOARD),q_min(knot_pulled(knot,face,at_edge),slope_pulled(one_in)));}
+// Fracture toughness, MPa root m, of something brittle whose stiffness is known, MPa, and the energy that makes a square metre of crack in it, N/m: the square root of the two together (Irwin).
+export int crack_tough(int stiff,int energy){return up((lg(stiff)+lg(energy)-MILLION)/2);}

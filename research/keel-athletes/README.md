@@ -50,7 +50,8 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
   measurements where we found any and by eye where we did not (`research/keel-visage/lib/folk` says which), and people from one place differ among themselves far more
   than places do. Nothing here can tell where a real person is from, and it must not be used to try.
 - **Hands** (`lib/palms`): nails, knuckles, creases in the palm and wrinkles over the joints, the last two thrown from the person's own number. ![Four hands](images/hands.jpg)
-- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own, with pores, fine creases and uneven oil close to. `lib/skin_tone` gives the colour for so much melanin and so much blood, worked out from how each takes up light; more blood shows in the face, less in the arms. The veins of an arm run on from the pattern Keel's hand library gives the same number.
+- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own, with pores, fine creases and uneven oil close to. `lib/skin_tone` gives the colour for so much melanin and so much blood, worked out from how each takes up light; more blood shows in the face, less in the arms. The veins of an arm run on from the pattern Keel's hand library gives the same number. Each runs one way, up the arm, and ends in a wider one; how the elbow is joined, and how often, follow counts on 1,602 people. No vein shows from end to end: each comes up to the skin for a few centimetres, kinks, forks and sinks, as photographs of ten athletes' and gym-goers' arms on Pexels and Wikimedia Commons show. The photographs were only looked at; none is kept here and nobody's own pattern is copied. The lean have more, side by side up the forearm.
+- **Wrist** (`lib/palms`): arm, wrist and hand are cut from one clay by one rule, so they neither gap nor overlap. The wrist has a mesh of its own, half a millimetre fine, with its creases and tendons. The finer mesh is only there.
 - **Hair** comes from Keel's hair, `research/keel-hair` (#1378): `anyone` gets a cut, a curl and a colour of their own from `hair_of`, and an old `cut` and `hair` still work (`lib/barber`). The files are copies of that branch at `e9976450`, unchanged and in the same places, so that the two meet cleanly.
 - **Shoulders and chests.** A shoulder hangs at 818 thousandths of height (Drillis and Contini, 1966), where it used to stand at 854, as if everybody were shrugging. A man's chest reaches down to a rounded fold below the nipple, about 17 cm under the notch of the breastbone; it used to end 5 cm higher. The proportions of a lean chest and middle follow one consenting adult's, judged by eye.
 - **Middles** (`lib/belly`): abs in two to four rows, never quite level; the teeth of the serratus; flat bellies; round ones; and navels of three kinds.
@@ -65,13 +66,21 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 ```java
 Physique b=weighed(adult_of(Grown.Woman,1640,88,44).trained(250));   // where her fat lies follows from sex, weight and her own number
 Physique d=weighed(dancer_of(1650,49,27));                           // a ballerina: slight above, long and strong in the leg
+Physique e=weighed(male_dancer_of(1760,68,25));                      // a man who dances: fuller than she is, and still long
+Physique h=built_for(IN_SWIMMING,Grown.Man,7);                       // the seventh of a list of swimmers (`lib/bysport`, `$BYSPORT`)
 Physique f=weighed(footballer_of(Grown.Woman,1690,66,25,7));         // a footballer, build number 7: fuller hips, seat, thighs and calves, under a layer of fat
 Athlete a=somebody_with(player_of(Grown.Woman,7),7,p);               // number 7 of a whole list, height, weight, face and skin and all
 Swaying w=swaying();   w.live(b,r,17);                               // before each body_clay of a film: what is soft lags and settles
 Girths g=girths(b);Girths e=expected(b);                             // what a tape finds, and what it finds on the average person
 ```
 
+**A woman always wears a bra.** It is a rule of the body and not of the clothes: every woman is made in the shape a bra holds her in, and `enter` puts one on her under a shirt, a singlet or nothing. A swimsuit has its own. `a.b.bra` chooses which before she is weighed or drawn: `SPORTS_BRA` (nobody need say), `EVERYDAY_BRA`, `LEOTARD_BRA` or `RACING_BRA`; any other number is a sports bra, and there is none for going without. Each lifts, gathers and flattens by its own amount and lets her move by a third to a half of what she would. Of 124 women scanned without and with two moulded bras ([PMC10002063](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10002063/)), the fullest point came up 12 and 22 mm and the two came 17 and 21 mm nearer to each other; the everyday bra here does the middle of that, and the rest is set by eye. Clothes go straight across from the fullest part of one side to the other (`clothed_clay`), within 4 mm, where the skin between goes in 21 to 33. Checked by `bra_checks` on three women standing, on the back, bent forward and upside down.
+
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
+
+**Dancers.** Muscle on a leg used to stop short, so a thigh was thinnest above the knee instead of at it, on everybody. The two heads beside the straight muscle, and the hamstrings, now run to the knee, and every thigh tapers all the way. `long_` in a `Physique` says how evenly a leg's muscle is carried along it: 0 usual, 1000 a ballerina, 500 a man who dances. Their builds are held to measured dancers; how much `long_` changes a shape is by eye.
+
+**By sport** (`lib/bysport`). `built_for(sport,sex,n)` makes the nth player of twelve sports, with the height, weight and girths of players who were measured. How big each group of muscles is was then found by fitting, so these are sizes that explain the tape and not measured muscles. `taped_players` says who was measured: men in all but water polo, women in soccer, distance running, lifting, rowing and water polo. **Women in the other sports are our estimate**, because we found no such measurements. The broad backs of swimmers, rowers, lifters, gymnasts and water polo players, and the full shoulders of most of them, are ours: larger by what is known of the sport and not by a figure, and their chests still come out too big round: swimmers 7 cm over the 99 cm that measured waists and waist-to-chest ratios suggest, and rowers, at 104 cm for a man and 95 for a woman, against 92 to 98 and 76 to 81 at the [2022 World Championships](https://doi.org/10.3389/fspor.2023.1115336). How that tape was held is not said; those men of 91 kg have a smaller chest than our gymnasts' source gives men of 66 kg, so some of the gap may be the tape and not the body.
 
 **Three layers** (`lib/layers`, `lib/muscles`). The skin is the body everybody wears. Beneath it the muscles can be had by themselves, and the fat is what lies between the two:
 
@@ -87,15 +96,15 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 
 `programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out. `muscle_at` says which is uppermost at a place on a limb. `programs/layered WHO VIEW SAMPLES WIDE` photographs the same layers, and the same person in their own skin; `peeled` is quicker and shades everything in one plain light.
 
-**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The rest have 7, by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The broad muscle of the back has 22, which moves the skin beside the blade about 8 mm; the rest have 7. Those are by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
 
 | Muscle | At rest | Moving |
 |---|---|---|
 | Chest | Down from the collarbone, across from the breastbone, a lower edge that rises to the arm | Drawn up and thinned by a raised arm, bunched by arms crossed in front |
 | Trapezius | From skull, between the blades and low spine to the point of the shoulder | Rises with the arm and with the work of the neck |
-| Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm |
-| Over the shoulder blade | Two bars and the blade | The blade slides after the arm and turns as it goes up |
-| Long muscles of the back | Two ridges and a furrow | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
+| Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm; stands out down the whole flank when it pulls, as at the end of a rower's stroke |
+| Over the shoulder blade | Two bars and the blade, which shows under the skin of anybody lean: its flat stands up, a hollow runs down its inner edge and under its tip (`lib/blade`) | The blade slides after the arm and turns as it goes up, 50 degrees by the time the arm is upright, as bone pins in eight people found ([McClure and others 2001](https://doi.org/10.1067/mse.2001.112954), found with PubMed, not read in full), so its tip swings out to the flank. Where it lies and how far it stands up are judged by eye from film of one consenting adult. On people carried by their bones it turns too: every corner over it goes in or out by what the blade does there in that pose, and a shirt close to the skin rides over it |
+| Long muscles of the back | Two ridges and a furrow from the pelvis to the neck | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
 | Straight muscle of the belly | Two to four uneven rows of round bellies between tendons that wander, an outer edge | Bunches bowed, flattens arched |
 | Slanting muscle, serratus | Full above the hip bone; four staggered fingers down the ribs | Follow the trunk only |
 | Shoulder, three parts | Front, side, back | Each fattens as the arm goes its way |
@@ -134,6 +143,21 @@ Making somebody takes about two minutes on one core. `moving_person(a,paints)` d
 
 Loose cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
 
+## Clothes
+
+Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`, `lib/cloth_limbs`, `lib/cloth_moving`):
+
+1. It stays outside the skin, and garments stay in the order they were put on: shorts first, then a shirt.
+2. A hand or a forearm presses cloth in and takes the cloth about it along, so it makes a dent and not a hole. It never goes through.
+3. A raised thigh pushes cloth aside: a shirt lies over it, and the leg of a pair of shorts hangs from it, close on top and loose below.
+4. Skin and shorts that something covers lie 8 mm further in, and close to the hips, so there is nothing to come through with. This fades out before any edge one can look in at.
+
+- **In a still**, `enter` hangs the clothes by these rules. **Moving**, `moving_person` measures once what there is to keep and `at_rig` keeps to it in every pose. `w.clothes.off=true` leaves it out, to see the difference.
+- **A garment that swings by itself**, such as a tutu, keeps its own points off the body with `cloth_leg`, `cloth_arm` and `cloth_hand`: `l.keep(x,y,z,more)` says where a point has to go. A push is not speed: a cloth that takes it for speed is flung. An arm always counts as over a skirt, however low it hangs when the skirt first settles; pass 1 for `was` to `cloth_side` where it begins under what is worn, as under a cloak.
+- **Only cloth from `lib/tailor` is dented smoothly**, as its corners are drawn between those of a coarser cloth. Other garments are kept out corner by corner.
+
+What it costs, on one core through the C back end, for a whole person whose shirt and shorts have 650,000 corners: 59 thousandths of a second to pose them without the rules, 114 with them, and 205 when a hand presses on cloth. It grows with the number of corners, so people made lighter for a crowd or a game pay less; that has not been timed. What there is to keep takes 2 to 3 seconds to find, once.
+
 ## Meeting other things
 
 `touch_of(clay,place,reach)` in `lib/touch` says how far any place is from somebody's skin, which way is out, and which part is nearest. `rounds_of` gives 70 rounded pieces that cover the same body, always in the same order, for a physics engine; `rounds_at` carries them to another pose. Neither moves anybody: that is for whoever keeps bodies and things apart.
@@ -161,9 +185,35 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
 | `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
 | `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
-| `lib/hide`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
+| `lib/hide`, `lib/veins`, `lib/blade`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
+
+## On their feet
+
+`lib/afoot.cap` (`$AFOOT`, after `$FOOTWORK $BRAWN $WALKED`) is how anybody stands, sets off, walks, turns and stops, for every program. A program says where to go, which way to stand and what to look at, and cannot move anybody itself:
+
+```
+Afoot a = afoot(body, own_walk(body), 0, 0, 0, 7);     // `own_walk` once a person; 7: whose habits
+a.goes_to(3000, 12000, 1200);                          // mm, and mm a second at the most
+a.lives(16);                                           // ms go by
+Stance p = a.stance();
+```
+
+They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
+
+`afoot_checks`, eight people, 168 checks, all passing:
+
+| What | Here | Measured in people |
+|---|---|---|
+| Standing: how far the push under them wanders | 8 to 12 mm a second | 9.2, give or take 1.6 (Błaszczyk and Beck 2023) |
+| Right round on the spot | 2.8 to 3.4 s, by steps | sooner, about 2 to 3 s (Khobkhun and others 2021) |
+| Jostled at 0.2 m/s from a side; pushed from behind at 0.6 | They stay up, stepping if they must | |
+| Hit from a side at 1.8 m/s | They fall | |
+| Sent somewhere new every few seconds for 40 s, at random | At most 1 in 20 falls. In longer runs, 3 of 480 | |
+| Feet that slide, hang or sink, by `lib/possible` | None | |
+
+**Limits.** Up to about 2 m/s: running is `lib/footwork` and `lib/errand`. Flat ground, no stairs. They do not see each other, so a program must steer them apart. Told to turn back at a fast walk, a trailing ankle bends up to 30 degrees past its limit for a tenth or two of a second, and `lib/limits` puts it right as it is drawn. While walking they take less of a push from a side than while standing: at 0.4 m/s most fall. How long they look at a thing, how far hips tip and how often a foot moves are by eye.
 
 ## Ball sports, moving
 
@@ -189,7 +239,11 @@ Running is held to what was measured on real runners: how long each foot is down
 - **Bodies fall as they should.** In the air the hips follow the pull of the earth from take-off to landing.
 - **Hands keep hold.** The path of a bat, stick, racquet or club is written, and the arms bend to reach it, whoever is holding it.
 
-`programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
+`programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above, with `lib/plain_arms` in place of `lib/veins` to fit the compiler, so nobody in them has veins on their arms; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
+
+## Football
+
+[`football/moves`](football/README.md) has the moves of Australian rules, women's game first. `football/match` has two invented sides of sixteen and an umpire, sized as a women's league squad was measured. Each player's body, and how fast she runs, how high she leaps and how hard she kicks, come from the training that goes with where she plays ([`training/`](training/README.md)); `match/theirs.cap` puts a football move to her own time, with the ball in step. Tackles and rucks are the exception: they are recordings, made for two bodies of a given size. `figure`, which writes one player at one moment to a file (`lib/carry`) for [`research/keel-sport`](../keel-sport/README.md) to stand on a ground. For players seen from the stands `a.few` and `a.coarse` draw fewer, thicker hairs and simpler clothes: a player who took two and a half minutes to make takes 30 to 50 seconds.
 
 ## The neck
 
@@ -296,6 +350,7 @@ According to PubMed, where most of these papers were found.
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
+| A man and a woman in shirt and shorts, carried into six poses | Running, kicking, reaching up, with hands on hips or arms folded, shorts come through the shirt in 0 places (up to 1,201 without the rules). Sitting, in 0 and 306 (2,430 and 2,807) |
 | Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:
@@ -329,7 +384,20 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | 200 people | 49 show their abs, 43 the teeth of the serratus and 115 neither |
 | Two lean women, a heavy woman and a lean man without a shirt | Skin under the top and the close shorts never stands as high as the cloth does |
 | Calves trained by a quarter | Calves grow; arms and chest stay as they were |
+| The shoulder blade, a man and a woman | It turns 49 degrees from arms down to arms up and 23 to level; its tip goes from 77 mm from the spine to 110 |
+| The shoulder blade of somebody carried | Nothing moves in the pose they were made in; the lower half of the hollow along it goes from 12 mm further out than the upper to 65 on a man as the arms go up; lowered again, all is as it was |
+| A straight arm swung up by the side, by the front and between, to 160 degrees | The upper arm turns about itself by 3 degrees at most for one of lift. It used to turn right over as it passed level, which tore the skin of a carried shoulder |
 | The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.8 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
+
+`programs/vein_checks` has 11 and `programs/wrist_checks` 16:
+
+| What | Result |
+|---|---|
+| Veins of 800 arms | None turns back, all end in another or go deep, at most 10 in some 9,000 cross, no two arms alike |
+| How the two great veins join at the elbow | A slanting vein in 57 arms of 100, a fork 15, nothing 15, crossing over 10 (measured 57, 17, 14 and 10) |
+| How far one stays up at the skin | 120 mm at most, in 400 arms |
+| A wrist straight, and bent four ways, a man and a woman | The forearm above it thickens by no more than 4 mm. Before, a hand bent back pushed a ball out of the front |
+| Skin of arm, wrist and hand together | No gap, and under 3 percent of it twice |
 
 `programs/fat_checks` has 19 on fat:
 
@@ -340,17 +408,21 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Somebody standing still | Nothing sways, and what hangs is where it was put |
 | At a jog | The pull a belly feels changes by four tenths of the ground's; three seconds later nothing is left of it. A woman's chest, in a bra, feels a third of what a bare man's does |
 | 25 pictures a second or 50 | The same sway, to 3 percent |
-| A ballerina's calf | 338 mm round (ten of the Cuban National Ballet, 336, spread 13), and 351 on her toes |
+| A ballerina's calf | 336 mm round (ten of the Cuban National Ballet, 336, spread 13), and 351 on her toes |
 
-`programs/build_checks` has 14 on whole lists of players, twelve women of 1692 mm and 62 kg with a build each:
+`programs/build_checks` has 23 on whole lists of players, twelve women of 1692 mm and 62 kg with a build each:
 
 | What | Found |
 |---|---|
-| The average of the twelve, against 173 women of the Italian first division | Waist 673 mm (692), hips 956 (940), flexed arm 285 (280), thigh 548 (536), calf 361 (359) |
+| The average of the twelve, against 173 women of the Italian first division | Waist 694 mm (692), hips 944 (940), flexed arm 282 (280), thigh 539 (536), calf 363 (359) |
 | From one to the next | Girths differ by 10 to 20 mm at one weight; real players, who differ in weight too, by 20 to 48 |
 | Where fat sits | Waist against hips runs from about 0.68 to 0.74: some carry it high, some low |
 | Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
 | Against a ballerina | Thigh, hips and arm all much rounder |
+| Women and men of the Cuban National Ballet and the Bolshoi school | Thigh and calf within about 12 mm of the average measured |
+| Thighs of a ballerina, a man who dances, a footballer, a strong man and a woman in the street | Never wider lower down: 340, 378, 365, 397 and 366 mm just above the knee and 310, 336, 339, 370 and 352 at it |
+
+`programs/bysport_checks` has 33 on the players of twelve sports. Where players were measured, the girths of limbs and hips agree with them, to a few millimetres, but for road cyclists' hips, 1 cm too big round even with hip joints set 10 mm nearer each other than most men's, which is ours. Waists come out 1 to 6 cm slimmer than most of those players'. No two of a list are alike, and a sprinter's thigh is 64 mm bigger round than a distance runner's.
 
 `programs/breath_checks` has 36 and `programs/lung_checks` 21 on breathing:
 
@@ -377,13 +449,14 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
 | Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
 
-`programs/swell_checks` has 15 on muscles that work and on people carried by their bones:
+`programs/swell_checks` has 17 on muscles that work and on people carried by their bones:
 
 | What | Result |
 |---|---|
 | Standing easy | Every muscle within 8 percent of how full it was made |
 | On the toes, arms bent with hands shut, sitting | The right muscles bunch and the ones across from them thin |
 | One calf at a full pull | It stands out, and nothing else does |
+| The arms pulled down hard | The broad muscles of the back stand out, and nothing else does; on somebody carried by their bones too, to under a millimetre |
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
@@ -398,13 +471,14 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,074 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,623 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
+- **Cloth.** Folds of one garment still cross each other, between the legs of a pair of shorts above all, and in up to twice as many places as without the rules; it does not show at the size of a whole figure. Close under an arm, cloth still meets skin. With both arms up, the cloth in front of the shoulders stands off in a flap. Carried cloth does not swing.
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
@@ -434,7 +508,11 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Lungs, all found with PubMed: how much they hold, 5,371 healthy Austrians (Mraz and others 2024, [doi 10.1186/s12931-024-02782-6](https://doi.org/10.1186/s12931-024-02782-6)); how far a chest widens, 53 adults with a tape (Debouche and others 2016, [doi 10.1016/j.jmpt.2016.05.004](https://doi.org/10.1016/j.jmpt.2016.05.004)); the shares of ribs and belly in a quiet breath, 83 adults (Mendes and others 2020, [doi 10.1016/j.bjpt.2019.02.007](https://doi.org/10.1016/j.bjpt.2019.02.007)); breaths a minute sitting (Kaneko and Horie 2012, [doi 10.4187/respcare.01655](https://doi.org/10.4187/respcare.01655), abstract only); the hardest people blow and draw at each filling, 48 adults (Lausted and others 2006, [doi 10.1186/1475-925X-5-29](https://doi.org/10.1186/1475-925X-5-29)). The spring of the chest, 4,000 Pa full and -2,000 emptied, is read off the curve in Zhang 2016 ([doi 10.1016/j.jvoice.2015.09.015](https://doi.org/10.1016/j.jvoice.2015.09.015)), through an automatic summary.
 - Women footballers, found with PubMed: the girths of 173 players of the Italian first division (2024, [doi 10.3390/sports12030069](https://doi.org/10.3390/sports12030069)). Height, weight and fat of 22 players of one Australian football club (2022, [doi 10.3389/fspor.2022.963946](https://doi.org/10.3389/fspor.2022.963946)).
 - Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645). The Cuban paper's English table, as we could read it, gives 33.6 cm as a "maximum thigh" under a mid-thigh of 48.1; we take it for the calf. The Croatian calves are 34.2 and 34.9 cm on women some 4 kg heavier.
+- More dancers: Ferrari and others, *Collegium Antropologicum* (2013), seven women and six men of the Bolshoi school (hrcak.srce.hr, 102455). The largest head of the thigh's front muscle a third of the way up the bone is the inner one, found with PubMed ([doi 10.1016/j.joca.2014.06.002](https://doi.org/10.1016/j.joca.2014.06.002)).
+- Players by sport: women in soccer as above; swimmers and others in *Journal of Human Sport and Exercise* (2022, [doi 10.14198/jhse.2022.171.14](https://doi.org/10.14198/jhse.2022.171.14)); basketball ([doi 10.3390/sports6010009](https://doi.org/10.3390/sports6010009), PMC4519226); runners ([doi 10.1038/s41598-023-45064-9](https://doi.org/10.1038/s41598-023-45064-9), hrcak 42790 and 245536); gymnasts (periodicos.ufsc.br, 3932); women in water polo (Martínez, 2015); 13 men and 11 women who row traditional boats at national level ([PMC8345353](https://pmc.ncbi.nlm.nih.gov/articles/PMC8345353)); the waist against the chest of 89 elite swimmers, men and women together ([PeerJ 14635](https://peerj.com/articles/14635)); road cyclists (*Applied Sciences* 13(1), 224, whose waist and hip labels are swapped). Size of single muscles in sprinters ([doi 10.1249/MSS.0000000000002522](https://doi.org/10.1249/MSS.0000000000002522)).
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
+- Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
+- On their feet, those marked * found with PubMed: standing, Błaszczyk and Beck 2023* ([doi 10.5114/jhk/159452](https://doi.org/10.5114/jhk/159452)) and Yamamoto and others 2015* ([doi 10.14814/phy2.12329](https://doi.org/10.14814/phy2.12329)); standing for long, Duarte and Zatsiorsky 1999; the first step, Mille, Simoneau and Rogers 2014* ([doi 10.1152/jn.00436.2014](https://doi.org/10.1152/jn.00436.2014)); where feet go, Bruijn and van Dieën 2018* ([doi 10.1098/rsif.2017.0816](https://doi.org/10.1098/rsif.2017.0816)); turning, Khobkhun and others 2021 ([doi 10.3390/s21082827](https://doi.org/10.3390/s21082827)); stopping, *Applied Sciences* 13(12) 7323, 2023 ([article](https://www.mdpi.com/2076-3417/13/12/7323)).

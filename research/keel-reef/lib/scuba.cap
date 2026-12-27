@@ -101,13 +101,22 @@ export struct Diver {
         a.pose = p;
         a.placed = laid_down(rigged(a.b, p), self.lies);
         a.coarse = self.fine;
+        // next to the skin, the shared stinger suit from neck to ankles, and nothing loose that could work its way out through the rubber
+        a.bare = true;
+        a.suit = STINGER;
+        a.under = DIVER_DARK[self.colours];
+        a.barefoot = true;
         if (self.draft) {
             self.stands_in_(c);
         } else {
             a.enter(c);
         }
         Rig r = a.rig;
-        self.trunk = body_clay(a.b, r);                                 // the body without its face, which takes far longer to go round
+        // the body without its face, which takes far longer to go round; a woman's as it is held under her clothes
+        self.trunk = body_clay(a.b, r);
+        if (a.b.woman) {
+            self.trunk = clothed_clay(a.b, r, false);
+        }
         int per = PER_MM * (a.b.tall * 1000 / 1750) / 1000;
         int bright = DIVER_BRIGHT[self.colours];
         List<Carved> suit = self.suit_(c.paints, r, per, bright);
@@ -227,9 +236,9 @@ export struct Diver {
             s.f.grain[k * 3 + 1] = q.y;
             s.f.grain[k * 3 + 2] = v;
         }
-        Carved f = drawn_in_(cut_along(s, g).f, per, full);
+        Carved f = hemmed_in_(cut_along(s, g).f, per, full);
         f.parts[0] = stock_of(OF_RUBBER, 0x43484F, SMOOTH_, 820);
-        Carved trim = drawn_in_(cut_along(s, tape).f, per, full);
+        Carved trim = hemmed_in_(cut_along(s, tape).f, per, full);
         trim.parts[0] = stock_of(OF_RUBBER, bright, SMOOTH_, 760);
         // a band round the waist, and two straps over the shoulders that hold it on
         int web = f.part(OF_RUBBER, 0x17191C, 3);
@@ -527,7 +536,7 @@ int from_line_(P3 p, P3 a, P3 b) {
     int t = (q.x * (w.x >> 10) + q.y * (w.y >> 10) + q.z * (w.z >> 10)) >> 10;
     return far_apart(p, along_by(a, w, m_clamp(t, 0, far_apart(a, b))));
 }
-Carved drawn_in_(Carved f, int per, int full) {
+Carved hemmed_in_(Carved f, int per, int full) {
     // the edges are drawn in to the body, where the tape is sewn round
     for (int k = 0; k < f.pos.len() / 3; k += 1) {
         int edge = -f.grain[k * 3 + 2];

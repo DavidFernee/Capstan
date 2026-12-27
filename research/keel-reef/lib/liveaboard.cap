@@ -361,3 +361,19 @@ void boat_flag_(Yard y, int x, int up, int z) {
         }
     }
 }
+// A place on a boat that lies at `place`, its bow `round` degrees from +z. x to port, y up from the water, z to the bow, mm.
+export P3 on_the_boat(P3 place, int round, int x, int y, int z) {
+    int a = (round * WHOLE_TURN / 360) & 65535;
+    P3 ahead = p3(turn_sine_(a), 0, turn_cosine_(a));
+    P3 side = across_both(p3(0, WHOLE, 0), ahead);
+    return along_by(along_by(p3(place.x, place.y + y * PER_MM, place.z), side, x * PER_MM), ahead, z * PER_MM);
+}
+export int boat_deck(int which) {                  // how high above the water: 0 the platform the divers go in from, 1 the dive deck, 2 the sun deck
+    if (which == 0) {
+        return 460;
+    }
+    if (which == 1) {
+        return MAIN_DECK;
+    }
+    return UPPER_DECK;
+}

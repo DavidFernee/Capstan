@@ -19,20 +19,21 @@ The place, near the Whitsundays, is our reading of what was asked for.
 | `lib/made.cap` | Hoses, straps, boxes and turned parts | shapes |
 | `lib/scuba.cap` | Suit, jacket, cylinder, regulator, gauge, mask and fins, fitted to any shared Keel person | shapes |
 | `lib/liveaboard.cap` | The boat | shapes |
-| `lib/no_sport.cap` | Stand-ins for the sports' own files, which are left out so that the program fits the compiler | no |
+| `lib/aboard.cap` | People standing on the boat: a lookout, a hand on deck, divers about to go in | no |
 
 The divers are the shared Keel people from `research/keel-athletes`. Nothing of the body is copied or changed here: the gear is fitted to
 whatever body it is given.
 
 ## Making the pictures
 
-`sources.sh` lists the files each program needs. Each program takes a view, how many samples a pixel, how wide, and which band of how many:
+`sources.sh` lists the files each program needs, and `check.sh` builds them, through C, into `build/`. Each program takes a view, how many samples a pixel, how wide, and which band of how many:
 
     reef_view 0 32 1200 0 4        the reef, quarter 1 of 4
     diver_view 0 32 1200 0 4       two divers over the reef; 1 to 3 are one diver nearer; 4 to 7 the same with little round them
     boat_view 0 32 1200 0 4        the boat's bow; 1 the dive deck, 2 from the air, 3 the hulls from below
 
-Fewer than 8 samples puts the diver's gear on a plain stand-in body, which takes seconds where a whole person takes minutes.
+Fewer than 8 samples puts the diver's gear on a plain stand-in body, which takes seconds where a whole person takes minutes. Two whole people take
+3 to 4 GB in each process, so run only two or three bands at once on a small machine.
 
 ## Checks
 

@@ -56,6 +56,9 @@ struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 #define CAP_RESOLVE_NO_SYMLINKS   0x04
 #define CAP_RESOLVE_BENEATH       0x08
 #endif
+/* Before main, every program checks that ASLR and DEP hold and refuses to run otherwise
+   (decisions 4 and 5 of 15 December 2026). */
+#include "capstan_platform.h"
 #include "capstan_gc.h"
 
 /* ------------------------------------------------------------------ */
@@ -2924,6 +2927,22 @@ static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t 
    violation, closed with the connection poisoned, unless display_expect_fd()
    announced it: then exactly one descriptor, arriving while none is held, is
    kept (close-on-exec, never visible to the program) for display_read_fd(). */
+#if defined(__linux__)
+/* The control message after cm in m, or NULL: CMSG_NXTHDR as glibc defines it, written out
+   because musl's macro (every program on Linux is linked against musl) compares a size_t with a
+   pointer difference, which Clang reports (-Wsign-compare) in every program that includes this. */
+static struct cmsghdr *cap_cmsg_next(struct msghdr *m, struct cmsghdr *cm) {
+    const size_t align = sizeof(size_t);
+    if (cm->cmsg_len < sizeof(struct cmsghdr)) return NULL;
+    unsigned char *end = (unsigned char *)m->msg_control + m->msg_controllen;
+    unsigned char *next = (unsigned char *)cm + ((cm->cmsg_len + align - 1) & ~(align - 1));
+    if (next >= end || (size_t)(end - next) < sizeof(struct cmsghdr)) return NULL;
+    struct cmsghdr *n = (struct cmsghdr *)(void *)next;
+    if (((n->cmsg_len + align - 1) & ~(align - 1)) > (size_t)(end - next)) return NULL;
+    return n;
+}
+#endif
+
 static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
     cap_host_kind(c, CAP_HK_DISPLAY);
     if (c->status) return NULL;
@@ -2951,7 +2970,7 @@ static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeou
         if (r < 0) { cap_host_poison(c, cap_host_errno(errno)); return NULL; }
         size_t nfds = 0;
         int first = -1;
-        for (struct cmsghdr *cm = CMSG_FIRSTHDR(&m); cm; cm = CMSG_NXTHDR(&m, cm)) {
+        for (struct cmsghdr *cm = CMSG_FIRSTHDR(&m); cm; cm = cap_cmsg_next(&m, cm)) {
             if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
                 size_t k = (cm->cmsg_len - CMSG_LEN(0)) / sizeof(int);
                 for (size_t i = 0; i < k; i++) {

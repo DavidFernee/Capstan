@@ -1,0 +1,107 @@
+// Keel library: buildings/builder. Buildings from walls, openings and roofs.
+//
+//   Side f=side(a,b,h0);                                   a wall's foot from a to b, left to right as one stands outside it
+//   List<Gap> g=row(3,5000,1100,900,2200,POINTED,SASH);    three openings at 5 m centres, 1.1 m wide, sill at 0.9 m, arch springing at 2.2 m
+//   f.wall(s,ASHLAR,rgb,4200,g);                           the wall 4.2 m high with those holes in it, and what is in the holes
+//   shell(...), hip(...), flat_roof(...), turned(...), arcade(...)
+//
+// Millimetres. Openings are cut, not painted: each has its depth, its arch, its dressed stone, its sill, and a sash, door or shutters
+// set back in it. The wall round an opening is laid in level strips between the wall's edge and the arch, so that every shape of arch
+// is cut by the same rule and nothing overlaps; the checks add up the areas. The stones are buildings/fabric's.
+export const int LINTEL=0;export const int ROUND=1;export const int POINTED=2;export const int HORSESHOE=3;export const int SHALLOW=4;export const int CIRCLE=5;    // how an opening is headed
+export const int EMPTY=0;export const int SASH=1;export const int DOOR=2;export const int BLIND=3;export const int GRILLE=4;export const int OPEN_DOOR=5;export const int BIG_PANES=6;           // what stands in it. BIG_PANES: a sash with one upright bar and no small panes. BLIND: a shallow panel of the wall itself
+const int STEPS=9;                                // level strips in half an arch
+export struct Gap { int mid;int wide;int foot;int spring;int head;int fill;int deep;int trim;int shutters;int paint;int glass; }     // trim: width of the dressed surround; shutters: colour, or -1
+export Gap gap(int mid,int wide,int foot,int spring,int head,int fill){int d=240;if(fill==BLIND){d=130;}return new Gap{mid:mid,wide:wide,foot:foot,spring:spring,head:head,fill:fill,deep:d,trim:0,shutters:-1,paint:0x5C7F7A,glass:PANE};}
+export List<Gap> row(int n,int apart,int wide,int foot,int spring,int head,int fill){List<Gap> l=new List<Gap>();for(int i=0;i<n;i+=1){l.push(gap((i*2-n+1)*apart/2,wide,foot,spring,head,fill));}return l;}
+// Half the width of an opening at each height up its side: pairs of height and half width, from the foot to the crown.
+export List<int> outline(Gap g){
+    List<int> l=new List<int>();int h=g.wide/2;if(g.head==CIRCLE){for(int i=0;i<=STEPS*2;i+=1){int a=i*2048/(STEPS*2)-1024;l.push(g.foot+h+h*m_sin(a)/16384);if(i==0||i==STEPS*2){l.push(0);}else{l.push(h*m_cos(a)/16384);}}return l;}
+    l.push(g.foot);l.push(h);l.push(g.spring);l.push(h);if(g.head==LINTEL){return l;}
+    for(int i=1;i<=STEPS;i+=1){
+        if(g.head==SHALLOW){int x=h*(STEPS-i)/STEPS;l.push(g.spring+g.wide*16/100*(h*h-x*x)/(h*h));l.push(x);}
+        else if(g.head==POINTED){int r=g.wide*78/100;int top=m_isqrt(r*r-(r-h)*(r-h));int a=i*1024/STEPS;int y=top*m_sin(a)/16384;l.push(g.spring+y);if(i==STEPS){l.push(0);}else{l.push(m_max(m_isqrt(r*r-y*y)-(r-h),0));}}
+        else if(g.head==HORSESHOE){int r=h*116/100;int drop=m_isqrt(r*r-h*h);int a=-(drop*652/r)+(1024+drop*652/r)*i/STEPS;l.push(g.spring+drop+r*m_sin(a)/16384);if(i==STEPS){l.push(0);}else{l.push(r*m_cos(a)/16384);}}
+        else{int a=i*1024/STEPS;l.push(g.spring+h*m_sin(a)/16384);if(i==STEPS){l.push(0);}else{l.push(h*m_cos(a)/16384);}}}
+    return l;}
+export int crown(Gap g){List<int> l=outline(g);return l[l.len()-2];}
+export struct Side { P3 a;P3 t;P3 n;int long_;int base;
+    // s along from the middle, h up from the wall's foot, d out from its face.
+    P3 at_(int s,int h,int d){int k=s+self.long_/2;return p3(self.a.x+(self.t.x*k+self.n.x*d)/16384,self.a.y+self.base+h,self.a.z+(self.t.z*k+self.n.z*d)/16384);}
+    void sheet(Soup s,int mat,int rgb,int s0,int s1,int h0,int h1,int d){if(s1>s0&&h1>h0){quad(s,0,mat,rgb,self.at_(s0,h0,d),self.at_(s1,h0,d),self.at_(s1,h1,d),self.at_(s0,h1,d),0,0,9,9);}}
+    // A slab standing out from d0 to d1: front, top, bottom and ends.
+    void slab(Soup s,int mat,int rgb,int s0,int s1,int h0,int h1,int d0,int d1){
+        self.sheet(s,mat,rgb,s0,s1,h0,h1,d1);quad(s,0,mat,rgb,self.at_(s0,h1,d0),self.at_(s1,h1,d0),self.at_(s1,h1,d1),self.at_(s0,h1,d1),0,0,9,9);quad(s,0,mat,rgb,self.at_(s0,h0,d0),self.at_(s1,h0,d0),self.at_(s1,h0,d1),self.at_(s0,h0,d1),0,0,9,9);
+        for(int k=0;k<2;k+=1){int e=s0;if(k==1){e=s1;}quad(s,0,mat,rgb,self.at_(e,h0,d0),self.at_(e,h1,d0),self.at_(e,h1,d1),self.at_(e,h0,d1),0,0,9,9);}}
+    // The wall itself from its foot up to high, with holes. Openings go left to right and stand clear of each other.
+    void wall(Soup s,int mat,int rgb,int high,List<Gap> gaps){
+        int left=-self.long_/2;int n=gaps.len();
+        for(int i=0;i<n;i+=1){Gap g=gaps[i];int right=self.long_/2;if(i+1<n){right=(g.mid+g.wide/2+gaps[i+1].mid-gaps[i+1].wide/2)/2;}List<int> o=outline(g);int m=o.len()/2;int top=o[m*2-2];
+            self.sheet(s,mat,rgb,left,right,0,g.foot,0);self.sheet(s,mat,rgb,left,right,top,high,0);
+            for(int k=0;k+1<m;k+=1){int h0=o[k*2];int w0=o[k*2+1];int h1=o[k*2+2];int w1=o[k*2+3];if(h1<=h0){continue;}quad(s,0,mat,rgb,self.at_(left,h0,0),self.at_(g.mid-w0,h0,0),self.at_(g.mid-w1,h1,0),self.at_(left,h1,0),0,0,9,9);quad(s,0,mat,rgb,self.at_(g.mid+w0,h0,0),self.at_(right,h0,0),self.at_(right,h1,0),self.at_(g.mid+w1,h1,0),0,0,9,9);}
+            self.fill(s,mat,rgb,g,o);left=right;}
+        if(n==0){self.sheet(s,mat,rgb,left,self.long_/2,0,high,0);}
+    }
+    // The sides of the hole, its surround and sill, and what is set in it.
+    void fill(Soup s,int mat,int rgb,Gap g,List<int> o){
+        int m=o.len()/2;int d=-g.deep;int low=o[0];int top=o[m*2-2];int c=g.mid;int smooth_=group(s);
+        for(int k=0;k+1<m;k+=1){int gr=0;if(k>0){gr=smooth_;}for(int e=-1;e<=1;e+=2){quad(s,gr,mat,rgb,self.at_(c+e*o[k*2+1],o[k*2],0),self.at_(c+e*o[k*2+3],o[k*2+2],0),self.at_(c+e*o[k*2+3],o[k*2+2],d),self.at_(c+e*o[k*2+1],o[k*2],d),0,0,9,9);}}
+        if(g.head==LINTEL){quad(s,0,mat,rgb,self.at_(c-o[m*2-1],top,0),self.at_(c+o[m*2-1],top,0),self.at_(c+o[m*2-1],top,d),self.at_(c-o[m*2-1],top,d),0,0,9,9);}
+        quad(s,0,mat,rgb,self.at_(c-o[1],low,0),self.at_(c+o[1],low,0),self.at_(c+o[1],low,d),self.at_(c-o[1],low,d),0,0,9,9);
+        if(g.trim>0){ // dressed stone round it, standing 35 mm proud
+            int t=g.trim;int pale=shade_by(rgb,108);int rise=m_max(top-g.spring,1);
+            for(int k=0;k+1<m;k+=1){for(int e=-1;e<=1;e+=2){int h0=o[k*2];int h1=o[k*2+2];int w0=o[k*2+1];int w1=o[k*2+3];int ho=h0;int hq=h1;int wo=w0+t;int wq=w1+t;if(g.head==CIRCLE||(g.head!=LINTEL&&k>0)){ho+=t*(h0-g.spring)/rise;wo=w0*(g.wide+t*2)/g.wide;}if(g.head==CIRCLE||(g.head!=LINTEL&&k>0)){hq+=t*(h1-g.spring)/rise;wq=w1*(g.wide+t*2)/g.wide;}
+                quad(s,0,MASONRY,pale,self.at_(c+e*w0,h0,35),self.at_(c+e*wo,ho,35),self.at_(c+e*wq,hq,35),self.at_(c+e*w1,h1,35),0,0,9,9);quad(s,0,MASONRY,pale,self.at_(c+e*wo,ho,35),self.at_(c+e*wq,hq,35),self.at_(c+e*wq,hq,0),self.at_(c+e*wo,ho,0),0,0,9,9);quad(s,0,MASONRY,pale,self.at_(c+e*w0,h0,35),self.at_(c+e*w1,h1,35),self.at_(c+e*w1,h1,0),self.at_(c+e*w0,h0,0),0,0,9,9);}}
+            if(g.head==LINTEL){self.slab(s,MASONRY,pale,c-g.wide/2-t-60,c+g.wide/2+t+60,top,top+t*3/2,0,50);}}
+        if(g.fill!=EMPTY&&g.fill!=BLIND&&g.head!=CIRCLE&&low>300){self.slab(s,MASONRY,shade_by(rgb,106),c-o[1]-90,c+o[1]+90,low-110,low,-60,75);}
+        if(g.fill==EMPTY){return;}
+        if(g.fill==OPEN_DOOR){ // two leaves folded back into the room, a light over them if the head is arched, and a step
+            int hw=g.wide/2;for(int e=-1;e<=1;e+=2){int a=c+e*(hw-25);self.slab(s,BOARDS,g.paint,a-24,a+24,low+15,g.spring,d-hw,d);self.slab(s,METAL,0x3A3630,a-e*24-8,a-e*24+8,low+980,low+1040,d-hw+60,d-hw+190);}self.slab(s,MASONRY,shade_by(rgb,96),c-o[1]-200,c+o[1]+200,low-170,low,-60,340);if(g.head!=LINTEL){self.slab(s,PAINT,g.paint,c-hw,c+hw,g.spring-40,g.spring+40,d,d+58);for(int k=1;k+1<m;k+=1){quad(s,0,g.glass,0x202428,self.at_(c-o[k*2+1],o[k*2],d),self.at_(c+o[k*2+1],o[k*2],d),self.at_(c+o[k*2+3],o[k*2+2],d),self.at_(c-o[k*2+3],o[k*2+2],d),0,0,9,9);}}return;}
+        int skin_=g.glass;int col=0x202428;if(g.fill==DOOR){skin_=BOARDS;col=g.paint;}if(g.fill==BLIND){skin_=mat;col=rgb;}
+        for(int k=0;k+1<m;k+=1){quad(s,0,skin_,col,self.at_(c-o[k*2+1],o[k*2],d),self.at_(c+o[k*2+1],o[k*2],d),self.at_(c+o[k*2+3],o[k*2+2],d),self.at_(c-o[k*2+3],o[k*2+2],d),0,0,9,9);}
+        int w=0;for(int k=0;k<m;k+=1){w=m_max(w,o[k*2+1]);}
+        if(g.head==CIRCLE){int h=(low+top)/2;for(int k=0;k<4;k+=1){int a=k*512;int x=w*m_cos(a)/16384;int yy=w*m_sin(a)/16384;tube(s,PAINT,g.paint,self.at_(c-x,h-yy,d+16),self.at_(c+x,h+yy,d+16),14,14,4,false);}return;}
+        if(g.fill==SASH||g.fill==GRILLE||g.fill==BIG_PANES){int p=g.paint;self.slab(s,PAINT,p,c-w,c-o[1]+65,low,top,d,d+60);self.slab(s,PAINT,p,c+o[1]-65,c+w,low,top,d,d+60);self.slab(s,PAINT,p,c-38,c+38,low,top,d,d+55);self.slab(s,PAINT,p,c-w,c+w,low,low+70,d,d+58);if(g.head!=LINTEL){self.slab(s,PAINT,p,c-w,c+w,g.spring-35,g.spring+35,d,d+58);}else{self.slab(s,PAINT,p,c-w,c+w,top-65,top,d,d+58);}
+            for(int k=1;k<4;k+=1){int h=low+(g.spring-low)*k/4;int bar=13;if(g.fill==BIG_PANES){if(k!=2){continue;}bar=26;}self.slab(s,PAINT,p,c-w,c+w,h-bar,h+bar,d,d+36);}
+            if(g.fill==GRILLE){for(int k=0;k<7;k+=1){int x=c-o[1]+o[1]*2*(k*2+1)/14;tube(s,METAL,0x2B2A28,self.at_(x,low,-70),self.at_(x,g.spring,-70),9,9,5,false);}for(int k=1;k<4;k+=1){int h=low+(g.spring-low)*k/4;tube(s,METAL,0x2B2A28,self.at_(c-o[1],h,-70),self.at_(c+o[1],h,-70),8,8,5,false);}}}
+        if(g.fill==DOOR){self.slab(s,PAINT,shade_by(g.paint,80),c-14,c+14,low,top,d,d+22);for(int k=0;k<3;k+=1){int h=low+(g.spring-low)*(k*4+1)/10;self.slab(s,BOARDS,g.paint,c-w,c+w,h,h+150,d,d+30);}self.slab(s,MASONRY,shade_by(rgb,96),c-o[1]-200,c+o[1]+200,low-150,low,-100,340);tube(s,METAL,0x3A3630,self.at_(c+90,low+1020,d+30),self.at_(c+90,low+1020,d+85),24,24,8,true);}
+        if(g.shutters>=0){for(int e=-1;e<=1;e+=2){int a=c+e*(o[1]+g.trim+20);int b=a+e*(g.wide/2);if(b<a){int q=a;a=b;b=q;}self.slab(s,BOARDS,g.shutters,a,b,low,g.spring,38,74);for(int k=0;k<2;k+=1){int h=low+(g.spring-low)*(k*7+1)/10;self.slab(s,PAINT,shade_by(g.shutters,88),a,b,h,h+110,74,92);}}}
+    }
+    // The same wall with two faces, so that there may be a room behind it. thick: from face to face. Doors are stood open and glass is clear.
+    void lined(Soup s,int mat,int rgb,int high,List<Gap> gaps,int thick,int inmat,int inrgb,int corner){
+        List<Gap> back=new List<Gap>();for(int i=0;i<gaps.len();i+=1){Gap g=gaps[i];g.glass=CLEAR;if(g.fill==DOOR){g.fill=OPEN_DOOR;}if(g.deep>thick-60){g.deep=thick;}Gap b=gap(g.mid,g.wide,g.foot,g.spring,g.head,EMPTY);b.deep=g.deep-thick;if(g.fill==EMPTY){b.deep=0;g.deep=thick;}back.push(b);}
+        self.wall(s,mat,rgb,high,gaps);Side q=new Side{a:p_add(self.a,(self.t.x*corner-self.n.x*thick)/16384,0,(self.t.z*corner-self.n.z*thick)/16384),t:self.t,n:self.n,long_:self.long_-corner*2,base:self.base};q.wall(s,inmat,inrgb,high,back);}
+}
+export Side side(P3 a,P3 b,int base){P3 d=p_sub(b,a);P3 t=p_unit(d);return new Side{a:a,t:t,n:p3(-t.z,0,t.x),long_:m_len(d),base:base};}
+// Four walls round a rectangle, by number: 0 the front, facing -z; 1 facing -x; 2 the back; 3 facing +x.
+export Side of_box(int which,int x0,int z0,int x1,int z1,int base){if(which==0){return side(p3(x1,0,z0),p3(x0,0,z0),base);}if(which==1){return side(p3(x0,0,z0),p3(x0,0,z1),base);}if(which==2){return side(p3(x0,0,z1),p3(x1,0,z1),base);}return side(p3(x1,0,z1),p3(x1,0,z0),base);}
+// A block with square corners, from corner to corner.
+export void block_of(Soup s,int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1){for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,y0);f.sheet(s,mat,rgb,-f.long_/2,f.long_-f.long_/2,0,y1-y0,0);}quad(s,0,mat,rgb,p3(x0,y1,z0),p3(x1,y1,z0),p3(x1,y1,z1),p3(x0,y1,z1),0,0,9,9);quad(s,0,mat,rgb,p3(x0,y0,z0),p3(x1,y0,z0),p3(x1,y0,z1),p3(x0,y0,z1),0,0,9,9);}
+// A course standing out all round: string courses, cornices. It is a band on the face of the wall; the inside is left clear.
+export void course(Soup s,int mat,int rgb,int x0,int z0,int x1,int z1,int y,int tall,int proud){for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,y);f.slab(s,mat,rgb,-f.long_/2-proud,f.long_-f.long_/2+proud,0,tall,0,proud);}}
+// The same at the foot of a wall, broken wherever a door comes down through it. gaps: the four walls' openings, measured from the foot.
+export void plinth(Soup s,int rgb,int x0,int z0,int x1,int z1,int base,int tall,int proud,List<List<Gap>> g){for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,base);int from=-f.long_/2-proud;for(int k=0;k<g[i].len();k+=1){Gap q=g[i][k];if(q.foot<tall){int w=q.wide/2+q.trim;if(q.mid-w>from){f.slab(s,MASONRY,rgb,from,q.mid-w,0,tall,0,proud);}from=q.mid+w;}}if(f.long_/2+proud>from){f.slab(s,MASONRY,rgb,from,f.long_/2+proud,0,tall,0,proud);}}}
+// Dressed blocks at the corners, long and short by turns.
+export void quoins(Soup s,int rgb,int x0,int z0,int x1,int z1,int y0,int y1){for(int k=0;y0+k*310+300<y1;k+=1){int a=520;int b=300;if(k%2==1){a=300;b=520;}int y=y0+k*310;for(int i=0;i<4;i+=1){int x=x0;int z=z0;int u=1;int w=1;if(i%2==1){x=x1;u=-1;}if(i>1){z=z1;w=-1;}block_of(s,MASONRY,shade(rgb,k*4+i),m_min(x-u*25,x+u*a),y,m_min(z-w*25,z+w*b),m_max(x-u*25,x+u*a),y+300,m_max(z-w*25,z+w*b));}}}
+// A tiled roof with four slopes, or two and their gables. over: how far the eaves run out. steep: rise over run, thousandths.
+export void hip(Soup s,int rgb,int x0,int z0,int x1,int z1,int y,int over,int steep,bool gabled,int wall,int wall_rgb){
+    int tile=CLAY_TILE;if(rgb==0x9AA0A0){tile=SHEET_IRON;}int u0=x0-over;int u1=x1+over;int w0=z0-over;int w1=z1+over;bool along=u1-u0>=w1-w0;int half=m_min(u1-u0,w1-w0)/2;int top=y+half*steep/1000;int in_=half;if(gabled){in_=0;}
+    P3 a=p3(u0,y,w0);P3 b=p3(u1,y,w0);P3 c=p3(u1,y,w1);P3 d=p3(u0,y,w1);P3 e=p3((u0+u1)/2,top,w0+in_);P3 f=p3((u0+u1)/2,top,w1-in_);if(along){e=p3(u0+in_,top,(w0+w1)/2);f=p3(u1-in_,top,(w0+w1)/2);}
+    if(along){quad(s,0,tile,rgb,a,b,f,e,0,0,9,9);quad(s,0,tile,rgb,c,d,e,f,0,0,9,9);if(!gabled){tri(s,0,tile,rgb,d,0,0,a,0,0,e,0,0);tri(s,0,tile,rgb,b,0,0,c,0,0,f,0,0);}else{int k=(z1-z0)/2;int peak=top-(over+30)*steep/1000+over*steep/1000;int foot=y+over*steep/1000;tri(s,0,wall,wall_rgb,p3(x0,foot-60,z0),0,0,p3(x0,foot-60,z1),0,0,p3(x0,foot-60+k*steep/1000,(z0+z1)/2),0,0);tri(s,0,wall,wall_rgb,p3(x1,foot-60,z0),0,0,p3(x1,foot-60,z1),0,0,p3(x1,foot-60+k*steep/1000,(z0+z1)/2),0,0);peak=0;}}
+    else{quad(s,0,tile,rgb,b,c,f,e,0,0,9,9);quad(s,0,tile,rgb,d,a,e,f,0,0,9,9);if(!gabled){tri(s,0,tile,rgb,a,0,0,b,0,0,e,0,0);tri(s,0,tile,rgb,c,0,0,d,0,0,f,0,0);}else{int k=(x1-x0)/2;int foot=y+over*steep/1000;tri(s,0,wall,wall_rgb,p3(x0,foot-60,z0),0,0,p3(x1,foot-60,z0),0,0,p3((x0+x1)/2,foot-60+k*steep/1000,z0),0,0);tri(s,0,wall,wall_rgb,p3(x0,foot-60,z1),0,0,p3(x1,foot-60,z1),0,0,p3((x0+x1)/2,foot-60+k*steep/1000,z1),0,0);}}
+    if(!gabled){quad(s,0,BOARDS,0xA8987C,p3(u0,y-70,w0),p3(u1,y-70,w0),p3(u1,y-70,w1),p3(u0,y-70,w1),0,0,9,9);for(int i=0;i<4;i+=1){Side q=of_box(i,u0,w0,u1,w1,y-70);q.sheet(s,PAINT,0x7A6A52,-q.long_/2,q.long_-q.long_/2,0,78,0);}}
+    if(tile==CLAY_TILE){int cap=shade_by(rgb,92);tube(s,MASONRY,cap,e,f,95,95,8,true);if(!gabled){tube(s,MASONRY,cap,a,e,85,85,8,false);tube(s,MASONRY,cap,d,p_add(e,0,0,0),85,85,8,false);if(!along){tube(s,MASONRY,cap,b,e,85,85,8,false);tube(s,MASONRY,cap,c,f,85,85,8,false);tube(s,MASONRY,cap,d,f,85,85,8,false);}else{tube(s,MASONRY,cap,b,f,85,85,8,false);tube(s,MASONRY,cap,c,f,85,85,8,false);}}}
+}
+// A flat roof behind a parapet: y the roof, lip how much higher the parapet stands.
+export void flat_roof(Soup s,int mat,int rgb,int x0,int z0,int x1,int z1,int y,int lip){
+    int t=280;quad(s,0,LIMEWASH,shade_by(0xCFC3A6,100),p3(x0+t,y,z0+t),p3(x1-t,y,z0+t),p3(x1-t,y,z1-t),p3(x0+t,y,z1-t),0,0,9,9);for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,y);f.sheet(s,mat,rgb,-f.long_/2,f.long_-f.long_/2,0,lip,0);f.sheet(s,mat,rgb,-f.long_/2+t,f.long_-f.long_/2-t,0,lip,-t);f.slab(s,MASONRY,shade_by(rgb,104),-f.long_/2-50,f.long_-f.long_/2+50,lip,lip+90,-t-40,50);}}
+// A body turned about an upright: domes, drums, columns, minarets. shape: radius and height by turns, from the foot. Few sides and not round_: a prism, with a face square to the front.
+export void turned(Soup s,int mat,int rgb,P3 c,List<int> shape,int sides,bool round_){
+    int g=0;if(round_){g=group(s);}int n=shape.len()/2;int grow=16384;if(!round_){grow=16384*16384/m_cos(2048/sides);}
+    for(int i=0;i+1<n;i+=1){int r0=shape[i*2]*grow/16384;int r1=shape[i*2+2]*grow/16384;for(int k=0;k<sides;k+=1){int a=(k*2+1)*2048/sides;int b=(k*2+3)*2048/sides;P3 p=p_add(c,r0*m_cos(a)/16384,shape[i*2+1],r0*m_sin(a)/16384);P3 q=p_add(c,r0*m_cos(b)/16384,shape[i*2+1],r0*m_sin(b)/16384);P3 u=p_add(c,r1*m_cos(b)/16384,shape[i*2+3],r1*m_sin(b)/16384);P3 v=p_add(c,r1*m_cos(a)/16384,shape[i*2+3],r1*m_sin(a)/16384);if(r0>0){tri(s,g,mat,rgb,p,0,0,q,0,0,u,0,0);}if(r1>0){tri(s,g,mat,rgb,p,0,0,u,0,0,v,0,0);}}}}
+// The outline of a dome drawn from two centres: r wide at the foot, high to its point.
+export List<int> pointed_dome(int r,int high,int steps){List<int> l=new List<int>();int big=(r*r+high*high)/(2*r);for(int i=0;i<=steps;i+=1){int y=high*m_sin(i*1024/steps)/16384;l.push(m_max(m_isqrt(m_max(big*big-y*y,0))-(big-r),0));l.push(y);}l[l.len()-2]=0;return l;}
+// The area of a wall's own face, square cm, without what is set in it: for the checks.
+export int face_area(Soup s,int mat,Side f){int sum=0;for(int i=0;i<s.t.len()/18;i+=1){int o=i*18;if(s.t[o+1]!=mat){continue;}bool on=true;for(int k=0;k<3;k+=1){int x=s.t[o+3+k*5]-f.a.x;int z=s.t[o+5+k*5]-f.a.z;if(m_abs(x*f.n.x+z*f.n.z)>16384){on=false;}}if(!on){continue;}int ux=s.t[o+8]-s.t[o+3];int uy=s.t[o+9]-s.t[o+4];int uz=s.t[o+10]-s.t[o+5];int vx=s.t[o+13]-s.t[o+3];int vy=s.t[o+14]-s.t[o+4];int vz=s.t[o+15]-s.t[o+5];sum+=m_isqrt((uy*vz-uz*vy)*(uy*vz-uz*vy)+(uz*vx-ux*vz)*(uz*vx-ux*vz)+(ux*vy-uy*vx)*(ux*vy-uy*vx))/2;}return sum/100;}
+// Eight walls round an upright, each two-faced, with openings where they are wanted: towers, drums, minarets. r: from the middle to the middle of a face, which looks along +x first.
+export void eight(Soup s,int mat,int rgb,P3 c,int r,int high,int thick,int inmat,int inrgb,List<List<Gap>> g){for(int i=0;i<8;i+=1){int a=i*512;P3 n=p3(m_cos(a),0,m_sin(a));P3 t=p3(n.z,0,-n.x);int half=r*41421/100000;P3 m=p3(c.x+n.x*r/16384,0,c.z+n.z*r/16384);Side f=side(p3(m.x-t.x*half/16384,0,m.z-t.z*half/16384),p3(m.x+t.x*half/16384,0,m.z+t.z*half/16384),c.y);f.lined(s,mat,rgb,high,g[i%g.len()],thick,inmat,inrgb,thick*41421/100000);}}

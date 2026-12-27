@@ -20,7 +20,8 @@ w.step();                                                 // 1/200 s more
 Athlete a=in_the_water(0,paints());a.placed=w.lay(rigged(a.b,nearest_doable(a.b,w.c.at(w.phase))),0,TOP_);      // a picture of that very moment
 ```
 
-`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 7) holds it to the figures below.
+`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 9) holds it to the figures below.
+`web/make.sh OUT` makes a page that plays in a browser: a woman and a man dive, swim and turn, seen from the poolside, under water or above, with the water worked out here and drawn there, and another woman and man swim off Whitehaven Beach.
 
 ![Under water](images/under-water.jpg)
 
@@ -78,13 +79,73 @@ What it turned up, and what was mended:
 
 At 2.0 m/s the legs still push four times as hard as was measured (32 N against 8.5). Something that spoils a kick at speed is missing.
 
+## Dive, push-off and tumble turn
+
+`lib/walls.cap` pushes a swimmer off a wall or a block with their own legs, lets them fly by gravity, and glides, kicks and turns them by the same water. A turn begins at whatever distance
+lets that one person's feet land, and 60 of 60 different swimmers land it.
+
+| | Measured, men and women | Ours |
+|---|---|---|
+| Time from the signal to leaving the block | 0.71 s | 0.745 and 0.76 |
+| Speed off the block | 4.67 and 4.56 m/s | 4.26 and 3.9: **too slow** |
+| Where the head goes in | 3.12 and 2.75 m | 3.02 and 2.84 |
+| Deepest | 0.88 and 0.94 m | 0.98 and 0.89 |
+| Feet on the wall in a turn | 0.37 and 0.30 s | 0.32 |
+| Hardest push on it | 1061 and 1044 N; 973 in another study | 990 to 1550 |
+| Speed off the wall | 2.19 and 1.83 m/s | 2.48 and 2.27: **too fast** |
+
+## In the sea
+
+`lib/open_water.cap` puts a swimmer in the sea of [keel-beach](../../keel-beach): every step it asks how high the sea stands and how it moves at each piece of the body, so waves lift them, turn them and
+hold them back, and the water carries them. They are not told that there are waves. `lib/crawl`'s `looking(4)` brings the eyes up at every fourth stroke to see the way, and a swimmer who gets
+a mouthful turns the face a little further to the sky at the next breath. In warm months at Whitehaven Beach they wear `STINGER`, a suit to the wrists and ankles, as
+[Queensland's parks service advises](https://parks.qld.gov.au/parks/whitsunday-islands/visiting-safely) against marine stingers.
+
+| | Measured | Ours |
+|---|---|---|
+| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.6 |
+| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.5: **too little is lost** |
+| Speed kept with the head up all the way | about 89 per cent | 97.0: **too little is lost** |
+
+The measurements are from sprints of 25 m in a wave pool. The speeds of ours are through the water, the mean of four ways across the waves. `programs/sea_checks` holds these, run from
+`research/keel-beach/places`; `programs/sea_trial WHO HIGH SECONDS LOOKS` prints one swimmer's.
+
+Assumed or left out: the hollow the head ploughs beside itself, in which the mouth opens, is 50 mm deep at 1.8 m/s; swimmers keep to their heading and do not roll with the sea; waves do not break
+over them; how far the face turns up after a mouthful is ours.
+
+## What there is to hear
+
+`programs/heard` lists every batch of bubbles as the water shuts it in and every batch of drops as it lands, with where it is from the ear, for keel-physics' `plash_sound` to turn into sound;
+`web/sound.py` makes that the page's files. Nothing is recorded. How the drops sound is partly a guess, and **no real swimmer has been compared**. Under water it still sounds as it does from the poolside.
+
+## The water's side of it
+
+`lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The bow wave, the trough beside
+the body, the wake, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves. Drops rise only by
+how fast something crosses the surface upward and are slowed by the air as rain is; a hand leaving the water still throws a few of them about a metre, which nobody has measured on a swimmer.
+
+## Bodies
+
+Swimmers grow, with their hours in the water, into the build that `lib/bysport` fitted to tapes put round real ones: a wide back, full shoulders and upper arms, strong hips. Three of our men
+(1, 17 and 45) beside the men measured there (sources in `../README.md`), mm:
+
+| | waist | hips | bent upper arm | thigh | calf |
+|---|---|---|---|---|---|
+| measured | 784 | 957 | 348 | 545 | 376 |
+| ours | 734 to 740 | 921 to 944 | 341 to 355 | 538 to 544 | 359 to 372 |
+
+The waist is too small. The chest is 1061 to 1075, where another thirty-three trained men measured 995, give or take 52: **too deep**. Those men were 471 across the deltoids, give or take 19, and ours
+have been wider than that. No women swimmers were measured, so how women are built is an estimate.
+
 ## What is not here
 
-- The bow wave holds a swimmer back, by a rule, but the surface stays flat: no wake or splash is worked out. The white water in the pictures is laid on where hands and feet break the surface, and there are no bubbles.
+
+- The waves do not push back on the swimmer yet: the bow wave holds them back by a rule, beside the waves that are drawn. Waves do not break, and do not bounce off walls or ropes.
+- On the page, going from a dive or a turn into the stroke is a blend of the two movements, not a swim worked out in one piece. The hedge and the sky are drawn, not a real pool.
 - The trunk rolls because the stroke says so, not because the water turns it. Both arms do the same thing half a stroke apart; real swimmers favour a side.
-- Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, the swimming cap and the ripples.
+- Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, how long foam lasts and the ripples.
 - How the kick is shared between hip and knee is taken from a study of a different kick, with both legs together under water, because we found no figures for this one.
-- Only front crawl. No starts, turns, or other strokes yet.
+- Only front crawl: no other strokes, and no dolphin kicks under water after a dive or a turn.
 
 ## Sources
 
@@ -111,8 +172,18 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 | A long thin body's tail, and the water it throws back | Lighthill 1971, *Proceedings of the Royal Society B* 179 |
 | How the pull lengthens from a long swim to a sprint | [Chollet 2000](https://doi.org/10.1055/s-2000-8855) (not read in full), found through PubMed |
 | The bow wave: 12.1 per cent of all that held eight swimmers back at 1.89 m/s | [Wave drag in front crawl swimming](https://ojs.ub.uni-konstanz.de/cpa/article/view/684) |
+| Speed in waves, and with the head up: 33 and 12 swimmers, 25 m sprints | [Kjendlie, Webber and Stanley 2018](https://doi.org/10.2174/1875399X01811010041) |
 | How floating turns the body | [Yanai 2001](https://doi.org/10.1016/s0021-9290%2800%2900186-x) and [Psycharakis and Yanai 2018](https://doi.org/10.1080/02640414.2018.1436188) (neither read in full), found through PubMed |
 | How much of a stroke is pull and push, and how long each stroke is, from seven tenths of top speed to all of it: twenty men in a flume | [Schnitzler, Seifert and Button 2021](https://doi.org/10.3389/fspor.2021.618990) |
 | Hip and knee in a kick, both legs together | [Yamakawa and others 2022](https://doi.org/10.3389/fspor.2022.829618) |
 | Weight of each part of a body | Winter, *Biomechanics and Motor Control of Human Movement* |
 | Colour of deep water | Pope and Fry 1997, *Applied Optics* 36 |
+| Tumble turns: time on the wall, push, speeds, where the turn begins | [PMC9354539](https://pmc.ncbi.nlm.nih.gov/articles/PMC9354539), [Puel 2023](https://doi.org/10.52082/jssm.2023.571) and [PMC6409673](https://pmc.ncbi.nlm.nih.gov/articles/PMC6409673) |
+| Racing starts: block, flight, entry, depth | [elite starts](https://ojs.ub.uni-konstanz.de/cpa/article/view/6050/5530), [Honda](https://coachsci.sdsu.edu/swim/biomechs/honda.htm), [van Dijk 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7598512), [Thng 2020](https://peerj.com/articles/9208) |
+| How a swimmer turns over in the air | [Taladriz 2016](https://doi.org/10.1016/j.jbiomech.2016.04.012) (not read in full) |
+| Drag gliding under water | [Tor](https://coachsci.sdsu.edu/swim/hydros/tor.htm) |
+| Bodies of trained swimmers | [33 men](https://wnus.usz.edu.pl/public_files/6/articles/1/190/1/367.pdf), [PeerJ 14635](https://doi.org/10.7717/peerj.14635), [Cortesi 2020](https://doi.org/10.3390/ijerph17062002), found through PubMed |
+| Wave drag from towing: 13.7 per cent at 1.7 m/s, 11.5 at 2.1 | [Banks 2014](https://eprints.soton.ac.uk/371941) |
+| Sizes of bubbles in breaking waves | [Deane and Stokes 2002](https://doi.org/10.1038/nature00967) |
+| Lane ropes: 150 mm polyethylene discs on a 4 mm cable | [Malmsten](https://www.klubben.no/media/multicase/documents/1010002_information_gold_racing_line.pdf) and [Anti Wave](https://www.srsmith.com/media/177298/anti-wave-lane-line-data-sheet-1218.pdf) |
+| Caps and suits: silicone, and knits for swimwear | [Wacker](https://www.wacker.com/h/en-us/medias/6858-EN.pdf) and [PMC12692783](https://pmc.ncbi.nlm.nih.gov/articles/PMC12692783), in `research/keel-materials` |

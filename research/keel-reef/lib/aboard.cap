@@ -1,0 +1,23 @@
+// Keel reef: aboard. Shared Keel people standing on the boat: a lookout, a hand on the dive deck, and divers dressed to go in.
+//
+//   Diver d = diver(someone, 1);   d.pose = easy(someone.b);   d.lies = stood_up(someone.b, d.pose, place, 200);   d.enter(camera);
+//
+// Queensland's 2024 code asks for a lookout who stays out of the water while anybody dives.
+
+// How to stand on a place, facing `round` degrees from +z: for Diver.lies, or for `laid_down`. The lower of the two soles comes to rest on it.
+export At_ stood_up(Physique b, Stance pose, P3 place, int round) {
+    Rig r = rigged(b, nearest_doable(b, pose));
+    int low = m_min(r.foot[0].o.y, r.foot[1].o.y) - sole_deep(b);
+    int t = (round * WHOLE_TURN / 360) & 65535;
+    P3 z = p3(turn_sine_(t), 0, turn_cosine_(t));
+    P3 y = p3(0, WHOLE, 0);
+    P3 middle = p3(place.x, place.y + r.pelvis.o.y - low, place.z);
+    return new At_{o: middle, x: across_both(y, z), y: y, z: z};
+}
+// Somebody in their own clothes.
+export void stands_aboard(Camera_ c, Athlete a, P3 place, int round) {
+    Stance p = nearest_doable(a.b, easy(a.b));
+    a.pose = p;
+    a.placed = laid_down(rigged(a.b, p), stood_up(a.b, p, place, round));
+    a.enter(c);
+}

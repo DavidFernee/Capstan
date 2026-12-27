@@ -1,0 +1,26 @@
+// Checks on swimming in the sea, beside what has been measured on swimmers in waves (swimming/README.md).      sea_checks       run from research/keel-beach/places
+struct Said { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+const int LONG_=20;const int EAST_=60;
+// What a while in the sea came to: through the water, mm a second; how far they rose and fell and went aside, mm; and what became of breaths and looks.
+struct Swam_ { int speed;int rises;int aside;int breaths;int covered;int open;int sees; }
+Swam_ swam_(Swum w,BeachSea sea,int way,int ms){Open o=open_water(w,sea,EAST_*METRE_,0,way,ms);Swam_ s=new Swam_{speed:0,rises:0,aside:0,breaths:0,covered:0,open:0,sees:-1000};int flows=0;int least=1<<40;int most=-(1<<40);
+    for(int i=0;i<LONG_*SWIM_HZ;i+=1){o.step();flows+=w.current/16;least=f_least(least,w.y);most=f_most(most,w.y);if(w.c.mouth_out(w.phase)){s.open+=5;}if(w.c.look_(w.phase)==1024){s.sees=m_max(s.sees,o.sees/32);}}
+    s.speed=f_to(f_div(w.z-flows/SWIM_HZ*16,si(LONG_,1)),1000);s.rises=f_to(most-least,1000);s.aside=f_to(w.x,1000);s.breaths=o.breaths;s.covered=o.missed*1000/SWIM_HZ;return s;}
+// Thousandths of the speed in still water kept in waves so high, swimming each of four ways.
+int left_of_it_(Said t,Coast place,Able p,int high){Swum w=swum(p,technique_of(p,flat_out()),flat_out());w.settles();int still=w.speed();BeachSea sea=beach_sea(place,high,300);int along=along_the_beach(sea,EAST_*METRE_,0);int all=0;for(int k=0;k<4;k+=1){all+=swam_(w,sea,(along+k*16384)&65535,20000+k*7000).speed;}return all*1000/4/f_to(still,1000);}
+Able man_(){return swimmer_of(Grown.Man,1827,67,20,3000,14,0);}
+void sea_(Said t,Coast place){Able p=man_();
+    Swum w=swum(p,technique_of(p,flat_out()),flat_out());w.settles();int still=f_to(w.speed(),1000);BeachSea flat=beach_sea(place,0,300);Swam_ s=swam_(w,flat,along_the_beach(flat,EAST_*METRE_,0),20000);
+    t.that(m_abs(s.speed-still)*1000/still<=10,$"a sea with no waves is a pool: {s.speed} mm a second there and {still} here");
+    int small=left_of_it_(t,place,p,200);t.that(small>=970&&small<=1005,$"waves of 200 mm: {small} thousandths of the speed kept, four ways in turn (990 and 951 measured, in 33 and 12 swimmers)");
+    int big=left_of_it_(t,place,p,400);t.that(big<small,$"waves of 400 mm cost more than waves of 200: {big} thousandths kept");println($"KNOWN: in waves of 400 mm {big} thousandths of the speed are kept, where 918 and 958 were measured: too little is lost");
+    Swum u=swum(p,technique_of(p,flat_out()),flat_out());u.c.looking(HEAD_UP);u.settles();int up=f_to(u.speed(),1000)*1000/still;t.that(up<1000,$"the head held up all the way slows them: {up} thousandths kept");println($"KNOWN: with the head up {up} thousandths of the speed are kept, where about 890 was measured: too little is lost");}
+void looks_(Said t,Coast place,int who){Able p=racer(who);Crawl c=technique_of(p,effort(800));c.breathing(RIGHT_SIDE);c.looking(4);Swum w=swum(p,c,effort(800));w.settles();BeachSea sea=beach_sea(place,260,300);Swam_ s=swam_(w,sea,along_the_beach(sea,EAST_*METRE_,0),40000);
+    t.that(s.rises>=60&&s.rises<=600,$"swimmer {who} is lifted and let down by waves of 260 mm: {s.rises} mm");t.that(s.breaths>=10&&s.covered*4<=s.open,$"and breathes {s.breaths} times in {LONG_} s, with the sea over the mouth for {s.covered} ms of {s.open}");
+    t.that(s.sees>0,$"and the eyes come {s.sees} mm clear of the water ahead when they look");
+    Physique b=p.body();int ms=m_max(1000*1000/f_to(w.rate(),1000)/50,1);string bad="";int put=0;w.c.nth=0;List<int> was=joints_of(boned(b,w.c.at(0)));
+    for(int i=1;i<=200;i+=1){w.c.nth=i/50;Stance q=w.c.at((i*65536/50)&65535);Rig r=boned(b,q);Rig n=boned(b,nearest_doable(b,q));for(int h=0;h<2;h+=1){put=m_max(put,m_max(far_apart(r.hand[h].o,n.hand[h].o),far_apart(r.foot[h].o,n.foot[h].o))/PER_MM);}
+        List<int> j=joints_of(r);for(int k=0;k<j.len();k+=1){int e=m_abs(j[k]-was[k])%360;if(e>180){e=360-e;}if(j[k]<least_of(k)||j[k]>most_of(k)){bad=$"{bad} {JOINT_NAMES[k]} at {j[k]};";}if((e-1)*1000/ms>quickest_of(k)){bad=$"{bad} {JOINT_NAMES[k]} at {e*1000/ms} a second;";}}was=j;}
+    t.that(bad=="",$"and no joint goes too far or too fast in the four strokes from one look to the next:{bad}");t.that(put<=10,$"and is drawn where they swim, to {put} mm");}
+int main(){Said t=new Said{good:0,bad:0};
+    if(let here=host_start_directory("read")){if(let raw=dir_read(here,"whitehaven.place",8000000)){if(let place=place_from(raw,4105000,4505000)){sea_(t,place);looks_(t,place,36);looks_(t,place,31);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}}}println("FAIL: no whitehaven.place here");return 1;}

@@ -248,7 +248,10 @@ The gap ledger is the implementation-facing register. It records known semantic,
 > - supported-platform CI and executable tests for each claimed ISA/ABI/OS combination;
 > - full security suite, fuzzing, sanitizers, supply-chain attestations and external review
 >   appropriate to the release claim;
-> - no open critical/high security defect without an explicit, approved disposition.
+> - no unresolved in-scope finding with a CVSS v4.0 Base score of 4.0 or higher, and a recorded
+>   CVSS-B vector for every in-scope finding, with no waivers or exceptions (adopted
+>   23 December 2026; the rule and its definitions are in the
+>   [release scorecard](assurance/V1-RELEASE-SCORECARD.md#severity-gate)).
 >
 > The language's stable 1.0 release and the C-free toolchain milestone are related but
 > distinct decisions. A stable language may retain a compatibility backend; a C-free

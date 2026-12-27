@@ -1,0 +1,18 @@
+// Hands carried by the bones into poses that hands play and grip in: whether the skin stays in one piece.     hand_carried [draw]
+struct Counted_ { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// The skin of one hand, out of the clay of a whole body, from a hand's breadth above the wrist.
+Carved hand_skin_(Physique b,Rig r,int i){Clay q=body_clay(b,r);P3 o=r.hand[i].put(0,-90*PER_MM,0);int far=150*PER_MM;return q.mould(48,0,p3(o.x-far,o.y-far,o.z-far),p3(o.x+far,o.y+far,o.z+far)).f;}
+Stance shut_by_(int curl,int fan,int thumb){Stance p=rest_pose();for(int s=0;s<2;s+=1){p.fingers(s,curl,fan,thumb);}return p;}
+// In playing no edge may be drawn out to more than three times its length; in a hand shut hard, over the knuckles and between thumb and palm, one in 400 may, and none twelve times.
+// How many times longer an edge of the skin is than it was at rest, a tenth at a time: the worst, and how many are past three times.
+void whole_(Counted_ t,string who,Physique b,Rig a,Borne_ w,Rig r,string what,bool shut,bool draw){Carved f=w.carried(moves_even_if_no_body_could(a,r));List<int> tri=f.tri;int worst=0;int torn=0;int n=0;
+    for(int k=0;k<tri.len();k+=3){for(int e=0;e<3;e+=1){int u=tri[k+e]*3;int v=tri[k+(e+1)%3]*3;int was=far_apart(p3(w.f.pos[u],w.f.pos[u+1],w.f.pos[u+2]),p3(w.f.pos[v],w.f.pos[v+1],w.f.pos[v+2]));int now=far_apart(p3(f.pos[u],f.pos[u+1],f.pos[u+2]),p3(f.pos[v],f.pos[v+1],f.pos[v+2]));if(now<PER_MM*2){continue;}n+=1;int by=now*10/m_max(was,PER_MM/2);worst=m_max(worst,by);if(by>30){torn+=1;}}}
+    int most=0;int far=30;if(shut){most=tri.len()/400;far=120;}t.that(torn<=most&&worst<=far,$"{who}, {what}: skin drawn out at most {worst/10}.{worst%10} times, {torn} edges of {tri.len()} more than three times");
+    if(draw){println($"mesh {f.pos.len()/3} {tri.len()/3} {what}");for(int i=0;i<f.pos.len();i+=3){println($"v {f.pos[i]} {f.pos[i+1]} {f.pos[i+2]}");}for(int i=0;i<tri.len();i+=3){println($"f {tri[i]} {tri[i+1]} {tri[i+2]}");}At_ h=r.hand[0];println($"h {h.o.x} {h.o.y} {h.o.z} {h.x.x} {h.x.y} {h.x.z} {h.y.x} {h.y.y} {h.y.z} {h.z.x} {h.z.y} {h.z.z}");}}
+int main(){List<Tainted> l=args(1,8,16);bool draw=false;if(l.len()>0){draw=true;}Counted_ t=new Counted_{good:0,bad:0};
+    for(int g=0;g<2;g+=1){string who="man";Physique b=weighed(adult_of(Grown.Man,1800,80,30));if(g==1){if(draw){break;}who="woman";b=weighed(adult_of(Grown.Woman,1660,62,30));}Rig a=rigged(b,rest_pose());Borne_ w=borne_by(sharer(b,a),hand_skin_(b,a,0));
+        whole_(t,who,b,a,w,fingered_h_(b,shut_by_(350,200,300)),"curved over keys",false,draw);whole_(t,who,b,a,w,fingered_h_(b,shut_by_(700,0,700)),"half shut",true,draw);whole_(t,who,b,a,w,fingered_h_(b,shut_by_(1000,0,1000)),"a fist",true,draw);whole_(t,who,b,a,w,fingered_h_(b,shut_by_(0,1000,0)),"spread",false,draw);
+        // One finger down and the rest held up, as a pianist's are.
+        for(int f=0;f<5;f+=2){Stance p=shut_by_(150,300,100);Rig r=rigged(b,p);lay_fingers(b,r);Rig d=fingered_h_(b,shut_by_(850,100,900));for(int k=0;k<6;k+=1){r.rods[f*6+k]=d.rods[f*6+k];}whole_(t,who,b,a,w,r,$"finger {(f+1)%5+1} shut alone",true,draw);}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+Rig fingered_h_(Physique b,Stance p){Rig r=rigged(b,p);lay_fingers(b,r);return r;}

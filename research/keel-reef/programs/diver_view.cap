@@ -8,14 +8,24 @@ int diver_whole_(Tainted a, int most) {
     }
     return -1;
 }
-// One of the two who dive here: a woman of 31 and a man of 44, invented, each from another place.
-Diver goes_down_(Camera_ c, Paints p, int who, Dive d, At_ lies, bool draft) {
-    Athlete a = person_for(adult_of(Grown.Woman, 1700, 62, 31).trained(480), 14, p);
-    a.cut = BUN;
+// Three who dive here, all invented, each with a number and a place of their own: 0 alone in the nearer pictures, 1 and 2 together over the reef.
+Athlete who_dives_(Paints p, int who) {
     if (who == 1) {
-        a = person_from(adult_of(Grown.Man, 1820, 84, 44).trained(420), 57, POLYNESIA, p);
-        a.cut = CROP;
+        Athlete a = person_from(adult_of(Grown.Woman, 1660, 60, 38).trained(430), 131, EAST_AFRICA, p);
+        a.cut = BUN;
+        return a;
     }
+    if (who == 2) {
+        Athlete b = person_from(adult_of(Grown.Man, 1820, 84, 44).trained(420), 57, POLYNESIA, p);
+        b.cut = CROP;
+        return b;
+    }
+    Athlete c = person_for(adult_of(Grown.Woman, 1700, 62, 31).trained(480), 14, p);
+    c.cut = BUN;
+    return c;
+}
+Diver goes_down_(Camera_ c, Paints p, int who, Dive d, At_ lies, bool draft) {
+    Athlete a = who_dives_(p, who);
     Diver v = diver(a, who);
     v.kick = (d.kick + who * 21000) & 65535;
     v.pose = finning(v.kick, 406);
@@ -77,12 +87,16 @@ int main() {
         d.fins(39, 406);
         d.runs(12900);
         bool draft = n < 8;
-        Diver v = goes_down_(c, p, 0, d, heading(at_, round, 14, 0), draft);
+        int first = 0;
+        if (view == 0) {
+            first = 1;
+        }
+        Diver v = goes_down_(c, p, first, d, heading(at_, round, 14, 0), draft);
         List<Diver> dives = new List<Diver>();
         dives.push(v);
         if (view == 0) {
             // the second is further off, higher up and coming round towards the first
-            dives.push(goes_down_(c, p, 1, d, heading(reef_mm(-3500, 9900, 11200), 138, 4, 6), draft));
+            dives.push(goes_down_(c, p, 2, d, heading(reef_mm(-3500, 9900, 11200), 138, 4, 6), draft));
         }
         ReefWorld w = reef_world(7);
         if (plain) {

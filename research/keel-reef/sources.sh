@@ -5,7 +5,6 @@ N=research/keel-athletes
 WATER="$REEF/lib/clear_water.cap"
 SEAS="$WATER $REEF/lib/lagoon_sea.cap $REEF/lib/corals.cap $REEF/lib/reef_fish.cap $REEF/lib/reef.cap $REEF/lib/under.cap"
 DIVE="$REEF/lib/dive.cap"
-BOAT="$REEF/lib/made.cap $REEF/lib/liveaboard.cap"
+BOAT="$REEF/lib/made.cap $REEF/lib/scuba.cap $REEF/lib/liveaboard.cap $REEF/lib/aboard.cap"
 GEAR="$REEF/lib/made.cap $REEF/lib/scuba.cap"
-# The people without the sports, or the program is larger than the compiler takes; no_sport.cap stands in for what they name.
-REEF_PEOPLE="$(without "touch feeling crowd gait outline holding three sports likeness borne tape scenes oval viewing moves gear") $REEF/lib/no_sport.cap"
+# The people are $PEOPLE, from keel-athletes. Together they pass the compiler's size limit, so build with `made` (research/keel/making.sh), which leaves out what is unused.

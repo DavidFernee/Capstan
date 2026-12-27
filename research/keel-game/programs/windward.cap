@@ -1,0 +1,95 @@
+// Windward, Enterprize's small sailing game (research/keel-k7/capstan/windward.cap), on the shared frame. None of its rules is here, and none was changed:
+// this says which keys ask for what, and what a save holds.
+export const int W_HELM = 0;           // to port or starboard, while it is asked
+export const int W_TRIM = 1;           // sheets in or out
+export const int W_TACK = 2;           // tack or gybe
+export const int W_HELP = 3;           // the crew trims, or not
+export const int W_MARK = 4;           // steer for the next mark
+
+export struct Windward { Game sea; }
+
+export KeelGame<Windward> windward_game() {
+    return keel_game<Windward>("windward", 1, 10, |int seed,
+        int players| -> Windward { return new Windward{sea: game_new()}; }, keel_controls()
+        .held(W_HELM, "ArrowLeft", -1000).held(W_HELM, "ArrowRight", 1000).held(W_HELM, "KeyA",
+        -1000).held(W_HELM, "KeyD", 1000).stick(W_HELM, 0, 1000)
+        .held(W_TRIM, "ArrowUp", -65).held(W_TRIM, "ArrowDown", 65).held(W_TRIM, "KeyW", -65).held(W_TRIM, "KeyS",
+        65).stick(W_TRIM, 1, 65)
+        .tap(W_TACK, "KeyT").button(W_TACK, 0, 1000)
+        .tap(W_HELP, "KeyH").button(W_HELP, 3, 1000)
+        .tap(W_MARK, "KeyM").button(W_MARK, 1, 1000));
+}
+
+impl KeelRules<Windward> for Windward {
+    void tick(Windward self, KeelHands hands) {
+        Game g = self.sea;
+        int helm = hands.much(0, W_HELM) * 20 / 1000;
+        int trim = hands.much(0, W_TRIM) * 200 / 1000;
+        if (hands.begun(0, W_MARK)) { game_do(g, 5, game_read(g, 15)); }
+        if (helm != 0) { game_do(g, 1, helm); }
+        if (hands.begun(0, W_TACK)) { game_do(g, 3, 0); }
+        if (trim != 0) { game_do(g, 2, trim); }
+        if (hands.begun(0, W_HELP)) { game_do(g, 4, 1 - game_read(g, 25)); }
+        game_tick(g);
+    }
+    // Its own list `bent` is left out: it is for drawing the dolphins, and is worked out again.
+    void keep(Windward self, KeelSave save) {
+        Game g = self.sea;
+        save.part("sea");
+        g.time = save.number(g.time, 0, 360000);
+        g.e = save.number(g.e, -6600000, 6600000);
+        g.n = save.number(g.n, -6600000, 6600000);
+        g.ce = save.number(g.ce, -9999, 9999);
+        g.cn = save.number(g.cn, -9999, 9999);
+        save.part("ship");
+        g.heading = save.number(g.heading, 0, 3599);
+        g.target = save.number(g.target, 0, 3599);
+        g.speed = save.number(g.speed, 0, 9000);
+        g.trim = save.number(g.trim, 80, 850);
+        g.angle = save.number(g.angle, 0, 900);
+        g.side = save.number(g.side, -1, 1);
+        g.helped = save.flag(g.helped);
+        g.tacking = save.flag(g.tacking);
+        g.rel = save.number(g.rel, -1800, 1800);
+        g.power = save.number(g.power, 0, 1000);
+        save.must(g.side != 0);
+        save.part("course");
+        g.wind = save.number(g.wind, 0, 3599);
+        g.gale = save.number(g.gale, 0, 20000);
+        g.mark = save.number(g.mark, 0, mark_count() - 1);
+        g.status = save.number(g.status, 0, 3);
+        g.good = save.number(g.good, 0, 360000000);
+        g.counted = save.number(g.counted, 0, 360000);
+        g.offing = save.number(g.offing, -100000, 100000);
+        save.must(g.good <= g.counted * 1000 && g.counted <= g.time);
+    }
+}
+
+// A plain chart of it, north at the top, to see it by. Its real page, with the ship and the bay, is Enterprize's own.
+export void windward_show(KeelGame<Windward> game, KeelSketch s) {
+    Game g = game.rules().sea;
+    int part = game.clock().part();
+    int e = g.e + g.speed * g_sin(g.heading) / 10000 * part / 1000;
+    int n = g.n + g.speed * g_cos(g.heading) / 10000 * part / 1000;
+    KeelCamera eye = keel_camera().above(600000);
+    fn(int, int) -> int gf_sea = |int x, int z| -> int { return 0; };
+    eye.follow(e, 0, n, 0, 10, gf_sea);
+    s.looks_through(eye);
+    for (int i = -8; i <= 8; i += 1) {
+        for (int k = -5; k <= 5; k += 1) {
+            int x = (e / 100000 + i) * 100000;
+            int z = (n / 100000 + k) * 100000;
+            int deep = inland(g.shore, x / 1000, z / 1000);
+            if (deep > 0) { s.floor(x, z, 98000, 98000, 0, 0x6F8F5A); } else { s.floor(x, z, 14000, 1600, 0, 0x4A8AA3); }
+        }
+    }
+    for (int i = g.mark; i < mark_count(); i += 1) { s.block(mark_e(i), 0, mark_n(i), 0, 14000, 14000, 100, 0xF2C230); }
+    int turn = g.heading * KEEL_TURN / 3600;
+    s.wedge(e, 0, n, turn, 34000, 11000, 1500, 200, 0x3A2A1E);
+    int sail = turn + g.side * g.angle * KEEL_TURN / 3600 + 16384 + 16384;
+    s.block(e, 400, n, sail, 15000, 1800, 100, 0xF4EFE2);
+    s.words(-940, 880, 70, -1, 0xFFFFFF, $"{g.speed * 1944 / 1000000}.{g.speed * 1944 / 100000 % 10} knots, heading {g.heading / 10}");
+    s.words(940, 880, 70, 1, 0xFFFFFF, $"mark {g.mark + 1}: {game_read(g, 16)} m, bearing {game_read(g, 15) / 10}");
+    if (g.status == 1) { s.words(0, 200, 120, 0, 0xFFFFFF, "Home"); }
+    if (g.status > 1) { s.words(0, 200, 120, 0, 0xFFFFFF, "Too near the shore"); }
+}
