@@ -115,6 +115,7 @@ BraForm bra_form_(int under,int cup){int want=130+m_clamp(cup,-1,10)*20;Physique
 // 0 ahead, 1000 to the side, 2000 behind.
 int bra_turn_(int x,int z){int a=m_abs(x);int d=a*1000/m_max(a+m_abs(z),1);if(z<0){return 2000-d;}return d;}
 export const int FOOTED=1200;         // `down` for tights with feet
+const int LEANS_TO=28;       // mm over the height the bust is measured from: just short of the top of the shoulder
 const int NECK_FROM=62;      // mm above the fullest part of the bust: by eye
 struct UnderCut_ { int ribs;At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int crease;int at_;int hip;int fork;List<Edge_> legs;List<Edge_> arms;bool close;
     // How high the edge of a bra comes at a place round it, mm above the fullest part, and how low the edge of a leg.
@@ -123,8 +124,9 @@ struct UnderCut_ { int ribs;At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int
         if(d<1000){int u=m_clamp(1000-(d-from)*1000/m_max(1000-from,1),0,1000);return h.side+(h.apex-h.side)*(u*u/1000)/1000;}int low=h.side+(h.behind-h.side)*rise_(d,1000,1550)/1000;if(h.back==BackKind.Racer){return low+(m_max(raised,low)-low)*rise_(d,1480,1960)/1000;}return low;}
     int leg(Covers c,int x,bool behind){int u=m_clamp((x-34)*1000/m_max(self.hip-34,1),0,1000);if(behind){u=u*u/1000*u/1000;return -112+(c.leg+112)*u/1000;}u=u+(u*(1000-u)/1000)*(c.bowed+150)/1000;return -88+(c.leg+88)*u/1000;}
     // In front the neckline and the armhole each rise and draw together into the strap in one curve, a quarter of an oval that stands upright where it meets it. x, y, up, over_at, half: 1/32 mm.
+    // From there it leans out to where it goes over the shoulder, slowly, all the way up. Done by the height of the armpit instead, on a short or full build it all came within 6 mm, and the strap stood on a pinched foot.
     // Where the side of a full breast stands forward the armhole's edge goes up to 16 mm higher, or the top of it would show through a hole of its own.
-    int ahead(Holds h,int x,int y,int z,int up,int over_at,int half){int top_=m_min(h.apex*32,up-6*32);int foot=over_at*90/100;int neck=m_max(foot-half,8*32);int arm=foot+half;if(y>=top_){int mid=foot+(over_at-foot)*m_clamp((y-top_)*1000/m_max(up-top_,1),0,1000)/1000;return m_abs(x-mid)-half;}
+    int ahead(Holds h,int x,int y,int z,int up,int over_at,int half){int top_=m_min(h.apex*32,up-6*32);int foot=over_at*90/100;int neck=m_max(foot-half,8*32);int arm=foot+half;if(y>=top_){int mid=foot+(over_at-foot)*gently_(y,top_,m_max(up,(self.full+LEANS_TO)*32))/1024;return m_abs(x-mid)-half;}
         int wide=m_max(self.ribs*32-4*32-arm,20*32);return m_max(self.oval_(x,top_-y,neck,m_max(top_-h.centre*32,6*32)),self.under_arm_(arm+wide-x,top_-y,wide,m_max(top_-h.side*32,6*32))-m_clamp(z-60*32,0,40*32)*m_clamp((x-arm)*1000/wide,0,1000)/2500);}
     // The armhole runs straight up into the strap, as a sewn one does, but lies flatter than an oval lower down, so that the side of the breast stays covered: across and up are each raised to one and a half, not squared.
     int under_arm_(int x,int y,int wide,int high){if(x<=0){return high-y;}if(y<=0){return wide-x;}int a=x*1000/wide;int c=y*1000/high;int ra=whole_root_(a*1000);int rc=whole_root_(c*1000);int ga=ra*1000/wide;int gc=rc*1000/high;return (1000-a*ra/1000-c*rc/1000)*2000/m_max(3*whole_root_(ga*ga+gc*gc),1);}
