@@ -39,3 +39,7 @@
   An open shirt hangs over the skirt or trousers of a spectator who stands, instead of letting them through in strips, and what is cut away beneath it is cut in a straight line.
   The sides of a jacket over a long-sleeved dress hang straight. They were pushed out past the dress's sleeves in rags. A dress's cuff no longer hangs out through a jacket's sleeve.
   Spectators in a skirt or a dress sit with their knees together.
+  Spectators' hands go to a place on the body, not to a point in the air: arms fold over each other, claps meet, elbows and palms rest on the thighs, a chin is propped with that elbow in the other hand, and hands on a head touch it. Thick sleeves and wide laps are measured and allowed for.
+  A spectator's cup has fingers round it and a telephone lies along the hand; both had hung in the air before a shut fist.
+  Spectators half a metre apart no longer sit in each other: their knees did, by up to 117 mm. Nobody sits back in a seat with a bag on.
+  The shared joint limits know where the head is. They had it about 45 mm too high, so a hand could not come down on it, and the chin was left out.

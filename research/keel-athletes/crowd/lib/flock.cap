@@ -107,8 +107,15 @@ struct Seated_ { List<List<int>> moves;List<Glade> cloth;
 }
 // A skirt or a dress, from 150 to 230 mm below the hip joints: a mini is longer, and trousers part before that. A coat that hangs open does not go across, and one done up is as good a reason.
 bool skirted_(Unfolded u,Physique b,Rig r){int y=r.thigh[0].o.y;return b.woman&&closed_in_front(u,y-150*PER_MM,y-230*PER_MM,r.pelvis.o.z);}
-Rig sitting_as_(Physique b,int how,int step,int gaze,int n,bool neat){if(neat){return in_seat_neatly(b,how,step,gaze,n);}return in_seat(b,how,step,gaze,n);}
-Seated_ seated_(Unfolded u,Physique b,Rig r,int n){bool neat=skirted_(u,b,r);List<List<int>> moves=new List<List<int>>();List<Glade> cloth=new List<Glade>();for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){List<int> m=moves_between(r,sitting_as_(b,how,step,0,n,neat));Carved f=carved();f.pos=borne_along_(u.pos,u.bone,u.share,m,false);f.nor=borne_along_(u.nor,u.bone,u.share,m,true);f.tri=u.tri;for(int t=0;t+2<u.tri.len();t+=3){f.of_.push(0);}
+// How far their clothes stand off them, for lib/reach: the sleeves off the rods the forearms are measured as, the front off the chest, and the lap off the thighs. Three corners in four are nearer than that, so a cuff that flares does not count, and a quarter is taken off for what padding gives.
+export Worn worn_in(Unfolded u,Physique b,Rig r){List<int> arm=new List<int>(FURTHEST_,0);List<int> front=new List<int>(FURTHEST_,0);List<int> lap=new List<int>(FURTHEST_,0);int thin=b.tall*18/1000*thick_(b)/1000;int deep=b.tall*58/1000*thick_(b)/1000;
+    for(int v=0;v<u.kind.len();v+=1){int k=u.bone[v*4];P3 q=p3(u.pos[v*3],u.pos[v*3+1],u.pos[v*3+2]);for(int s=0;s<2;s+=1){if(k!=FIRST_SIDE+s*SIDE_BONES+IN_FORE){continue;}P3 l=r.fore[s].back(q);int by=m_clamp(whole_root_(l.x*l.x+l.z*l.z)/PER_MM-thin,0,FURTHEST_-1);arm[by]=arm[by]+1;}
+        for(int s=0;s<2;s+=1){if(k!=FIRST_SIDE+s*SIDE_BONES+IN_THIGH){continue;}P3 l=r.thigh[s].back(q);int far= -l.y*1000/r.leg;if(far<350||far>800||m_abs(l.x)>l.z){continue;}int by=m_clamp(l.z/PER_MM-b.tall*(38-far*7/1000)/1000*thick_(b)/1000,0,FURTHEST_-1);lap[by]=lap[by]+1;}
+        if(k==2){P3 l=r.chest.back(q);if(l.z>0&&m_abs(l.x)<100*PER_MM){int by=m_clamp(l.z/PER_MM-deep,0,FURTHEST_-1);front[by]=front[by]+1;}}}
+    return clad(skirted_(u,b,r),m_clamp(three_in_four_(arm,4)*3/4,4,50),m_clamp(three_in_four_(front,8)*3/4,4,60),m_clamp(three_in_four_(lap,6),4,90));}
+const int FURTHEST_=120;
+int three_in_four_(List<int> many,int bare){int all_=0;for(int i=0;i<many.len();i+=1){all_+=many[i];}if(all_==0){return bare;}int sum=0;for(int i=0;i<many.len();i+=1){sum+=many[i];if(sum*4>=all_*3){return i;}}return bare;}
+Seated_ seated_(Unfolded u,Physique b,Rig r,int n){Worn wear=worn_in(u,b,r);List<List<int>> moves=new List<List<int>>();List<Glade> cloth=new List<Glade>();for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){List<int> m=moves_between(r,in_seat_wearing(b,how,step,0,n,wear));Carved f=carved();f.pos=borne_along_(u.pos,u.bone,u.share,m,false);f.nor=borne_along_(u.nor,u.bone,u.share,m,true);f.tri=u.tri;for(int t=0;t+2<u.tri.len();t+=3){f.of_.push(0);}
             f.part(0,0,0);if(cloth.len()==0){cloth.push(glade(f));}else{cloth.push(glade_moved(cloth[0],f));}moves.push(m);}}return new Seated_{moves:moves,cloth:cloth};}
 bool deep_under_(Borne_ w,List<bool> may,List<int> far,List<int> tri,int t){bool deep=true;for(int e=0;e<3;e+=1){int v=tri[t*3+e];int need=DEEP_UNDER;if(whose_arm_(w.bone[v*4])==0){need=DEEP_TRUNK_;}deep=deep&&may[v]&&far[v]>=need;}return deep;}
 void under_cloth_(Unfolded u,Borne_ w,List<int> down,Seated_ sat){Carved f=w.f;List<int> pos=borne_along_(f.pos,w.bone,w.share,down,false);List<int> nor=borne_along_(f.nor,w.bone,w.share,down,true);List<int> kept=u.pos;u.pos=borne_along_(u.pos,u.bone,u.share,down,false);
@@ -173,9 +180,10 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
     if(!dressed){clothe_(body,a,r);}
     // The finest detail is most of what there is, and only whoever is beside a camera is seen so close: it goes first, by itself, and programs/apart.sh keeps it in a file of its own.
     int near=width_at(0);shaded_scalp_(body,body,r.head.o,m_max(a.few,1));body=combed(eased_flock(body,near,longest_at_(0),0,true),hairs_at_(0),rows_at_(0),lies_within_(0));o.bytes(0x324E464B,4);send_flock_(o,body);for(int k=0;k<faces.len();k+=1){send_flock_(o,faces[k]);}o.flush_();println("# from further off");
-    o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);bool neat=false;if(let u=clothes){neat=skirted_(u,a.b,r);}
-    for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,sitting_as_(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n,neat)));}}}
-    send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
+    o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);Worn wear=clad(false,4,8,6);if(let u=clothes){wear=worn_in(u,a.b,r);}
+    for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat_wearing(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n,wear)));}}}
+    // Three places on the right hand, all carried by it: the wrist, 100 mm on along the fingers, and 100 mm out of the palm. What it holds is drawn from those.
+    send_place_(o,r.hand[1].o);send_place_(o,r.hand[1].put(0,-100*PER_MM,0));send_place_(o,r.hand[1].put(100*PER_MM,0,0));for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
     for(int rung=1;rung<DETAILS;rung+=1){int by=width_at(rung);
         // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
         if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}if(rung>=2){mixed_inks_(body,mixed_over_(rung));}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung),lies_within_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}

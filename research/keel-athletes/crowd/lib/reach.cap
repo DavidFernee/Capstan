@@ -1,0 +1,63 @@
+// Keel crowd: reach. Where the hands of somebody in a seat go: to a place on their own body, or round what they hold, and never to a point in the air beside it.
+//
+//   Rig r=in_seat_wearing(b,CLAPPING,3,20,4,clad(true,25,30,12));    (lib/fan) calls it; clad: a skirt on, sleeves that stand 25 mm off the forearm, a front 30 mm off the chest and a lap 12 mm off the thigh
+//   Arms l=arms_for(b,r,how,part,seed,w);                         both arms of whoever's trunk and legs are as in `r`
+//
+// A palm lies on a thigh, on the back of the other hand, on the other arm, on the jaw or on the crown of the head: it is put on the skin there, and the wrist and elbow follow from that. Folded arms go one
+// over the other, further from the chest the thicker the sleeves. A cup stands in a hand closed round it, and a telephone lies along the fingers: `HELD_` says where, in the hand's own frame, and
+// research/keel-sport/lib/audience draws them there.
+export struct Worn { bool skirt;int sleeve;int front;int lap; }
+export Worn clad(bool skirt,int sleeve,int front,int lap){return new Worn{skirt:skirt,sleeve:sleeve,front:front,lap:lap};}
+// One arm: where the wrist comes to, 1/32 mm; which way the fingers go and the palm faces; which way the elbow goes; and how bent the fingers are.
+export struct Arm_ { P3 wrist;P3 along;P3 palm;P3 elbow;int curl; }
+export struct Arms { List<Arm_> l;Held? cup; }
+export const int PALM_ALONG=79;                    // mm from wrist to the middle of the palm on somebody of 1750, and
+export const int PALM_THICK=14;                    // from there to its skin
+export const int CUP_ROUND=36;export const int CUP_HALF=60;
+// Where a palm is whose skin lies on `on`: its fingers go `along` as nearly as can be, and it faces `faces`.
+Arm_ palm_on_(Physique b,P3 on,P3 along,P3 faces,int gap,P3 elbow,int curl){P3 n=one_long(faces);P3 d=one_long(along);int k=dot_(d,n);d=one_long(p3(d.x-((n.x*k)>>20),d.y-((n.y*k)>>20),d.z-((n.z*k)>>20)));int mm=PER_MM*b.tall/1750;
+    return new Arm_{wrist:along_by(along_by(on,d,-PALM_ALONG*mm),n,-(PALM_THICK*mm+gap*PER_MM)),along:d,palm:n,elbow:elbow,curl:curl};}
+Arms both_(Arm_ l,Arm_ r){List<Arm_> a=new List<Arm_>();a.push(l);a.push(r);return new Arms{l:a,cup:none};}
+// The top of a thigh, `far` thousandths of the way to the knee, with trousers on it; and which way is up there, square to the thigh.
+struct Spot_ { P3 at_;P3 up;P3 on; }
+Spot_ thigh_top_(Physique b,Rig r,int s,int far,Worn w){P3 on=less_(r.thigh[s].y);P3 up=one_long(p3(-((on.x*(on.y>>4))>>16),WHOLE-((on.y*(on.y>>4))>>16),-((on.z*(on.y>>4))>>16)));int thick=b.tall*PER_MM*(38-far*7/1000)/1000*thick_(b)/1000+w.lap*PER_MM;return new Spot_{at_:along_by(along_by(r.thigh[s].o,on,r.leg*far/1000),up,thick),up:up,on:on};}
+P3 close_by_(Rig r,int s){int a=1-2*s;return one_long(p3(((r.chest.x.x*a)>>2)-(r.chest.z.x>>1),-WHOLE,((r.chest.x.z*a)>>2)-(r.chest.z.z>>1)));}
+P3 blend_(P3 a,int i,P3 b,int k){return one_long(p3((a.x*i+b.x*k)/100,(a.y*i+b.y*k)/100,(a.z*i+b.z*k)/100));}
+Arm_ on_thigh_(Physique b,Rig r,int s,int far,Worn w){Spot_ t=thigh_top_(b,r,s,far,w);int a=1-2*s;P3 in_=p3(-r.pelvis.x.x*a,-r.pelvis.x.y*a,-r.pelvis.x.z*a);return palm_on_(b,t.at_,blend_(t.on,100,in_,28),less_(t.up),2,close_by_(r,s),300);}
+// One palm down on a thigh by its inner side, and the other on the back of that hand.
+Arms in_lap_(Physique b,Rig r,int s,int far,int gap,Worn w){Spot_ t=thigh_top_(b,r,s,far,w);int a=1-2*s;P3 in_=p3(-r.pelvis.x.x*a,0,-r.pelvis.x.z*a);P3 on=along_by(t.at_,in_,14*PER_MM);Arm_ under=palm_on_(b,on,blend_(t.on,62,in_,80),less_(t.up),gap,close_by_(r,s),200);Arm_ over_=palm_on_(b,along_by(on,t.up,(2*PALM_THICK+3+gap)*PER_MM),blend_(t.on,62,in_,-80),less_(t.up),0,close_by_(r,1-s),260);if(s==0){return both_(under,over_);}return both_(over_,under);}
+// How far forward of the chest's own middle its front is, or the belly's where that is further, clothes and all.
+int chest_out_(Physique b,Rig r,Worn w){int h=b.tall*PER_MM;return m_max(h*58/1000*thick_(b)/1000,r.chest.back(r.waist.put(0,h*24/1000,h*54/1000*thick_(b)/1000)).z)+w.front*PER_MM;}
+// Folded: the left forearm across the ribs, its hand in the crook of the right arm; the right over it, its hand on the left upper arm.
+Arms folded_(Physique b,Rig r,Worn w){At_ c=r.chest;int mm=PER_MM*b.tall/1750;int out=chest_out_(b,r,w);int fore=(30+w.sleeve)*mm;int up=c.back(r.upper[0].o).y;int side=c.back(r.upper[0].o).x;
+    P3 one=c.put(-side*62/100,up-248*mm,out+(18+w.sleeve)*mm);P3 two=c.put(side*92/100,up-208*mm,out+18*mm+fore*13/10);
+    Arm_ under=palm_on_(b,one,blend_(less_(c.x),100,c.y,4),less_(c.z),4,one_long(p3(c.x.x/3-c.y.x,c.x.y/3-c.y.y,c.x.z/3-c.y.z)),330);Arm_ over_=palm_on_(b,two,blend_(blend_(c.x,100,c.y,8),100,c.z,-45),less_(blend_(c.z,100,c.x,60)),4,one_long(p3(-c.x.x/3-c.y.x,-c.x.y/3-c.y.y,-c.x.z/3-c.y.z)),380);return both_(under,over_);}
+Arm_ arm_down_(Physique b,Rig r,int s,Worn w){int a=1-2*s;P3 down=p3(0,-WHOLE,0);P3 q=along_by(r.upper[s].o,down,(r.arm+r.forearm)*985/1000);P3 x=r.pelvis.x;q=along_by(q,p3(x.x*a,0,x.z*a),(18+w.sleeve)*PER_MM);q=along_by(q,r.pelvis.z,38*PER_MM);return new Arm_{wrist:q,along:blend_(down,100,r.pelvis.z,14),palm:one_long(p3(-x.x*a,0,-x.z*a)),elbow:less_(r.chest.z),curl:300};}
+// One hand in the other below the belt, as people stand and wait.
+Arms clasped_(Physique b,Rig r,Worn w){At_ p=r.pelvis;int mm=PER_MM*b.tall/1750;int out=b.tall*PER_MM*64/1000*thick_(b)/1000+(w.front+6)*PER_MM;P3 on=p.put(0,20*mm,out);Arm_ under=palm_on_(b,p.put(14*mm,20*mm,out),p3(-WHOLE*7/10,-WHOLE*7/10,0),less_(p.z),0,p3(WHOLE,-WHOLE/4,-WHOLE/2),220);Arm_ over_=palm_on_(b,along_by(on,p.z,(2*PALM_THICK+3)*mm),p3(WHOLE*7/10,-WHOLE*7/10,0),less_(p.z),0,p3(-WHOLE,-WHOLE/4,-WHOLE/2),300);return both_(under,over_);}
+// The middle of a jaw's side, from the head's frame, thousandths of height.
+P3 jaw_(Physique b,Rig r,int s){int h=b.tall*PER_MM;int a=1-2*s;return r.head.put(a*h*37/1000,-h*44/1000,h*20/1000);}
+Arm_ at_the_jaw_(Physique b,Rig r,int s){int a=1-2*s;At_ h=r.head;return palm_on_(b,jaw_(b,r,s),blend_(blend_(h.y,100,h.z,-62),100,h.x,a*12),one_long(p3(-h.x.x*a-h.y.x/4-h.z.x/4,-h.x.y*a-h.y.y/4-h.z.y/4,-h.x.z*a-h.y.z/4-h.z.z/4)),2,close_by_(r,s),210);}
+// The chin in one hand, and that elbow in the other: no back bends far enough for the elbow to come down on the thigh as well.
+Arms thinking_(Physique b,Rig r,Worn w){Arm_ one=at_the_jaw_(b,r,1);one.elbow=one_long(p3(-r.chest.x.x/8,-WHOLE,-r.chest.x.z/8));Bend_ m=bend_to_(r.upper[1].o,one.wrist,r.arm,r.forearm,one.elbow);P3 e=and_to_(r.upper[1].o,m.one);At_ c=r.chest;P3 up=one_long(p3(0,WHOLE,0));P3 on=along_by(e,up,-(24+w.sleeve)*PER_MM);
+    return both_(palm_on_(b,along_by(on,c.x,16*PER_MM),blend_(less_(c.x),100,c.z,30),up,0,one_long(p3(c.x.x/3,-WHOLE,c.x.z/3)),360),one);}
+// How far, 1/32 mm, somebody bent as in `r` is from having both elbows on their thighs.
+export int knees_want(Physique b,Rig r,Worn w){int sum=0;for(int s=0;s<2;s+=1){int best=1<<30;for(int far=500;far<=850;far+=50){best=m_min(best,m_abs(far_apart(r.upper[s].o,elbow_on_(b,r,s,far,w))-r.arm));}sum+=best;}return sum;}
+P3 elbow_on_(Physique b,Rig r,int s,int far,Worn w){Spot_ t=thigh_top_(b,r,s,far,w);return along_by(t.at_,t.up,(26+w.sleeve/2)*PER_MM);}
+// Forearms along the thighs and one hand round the other in front of the knees.
+Arms over_the_knees_(Physique b,Rig r,Worn w){int mm=PER_MM*b.tall/1750;P3 m=partly_to(r.shin[0].o,r.shin[1].o,512);P3 on=p3(m.x,m.y+74*mm+w.sleeve*PER_MM/2,m.z+64*mm);P3 x=r.pelvis.x;Arm_ one=palm_on_(b,along_by(on,x,24*mm),p3(-x.x/3,-WHOLE/3,WHOLE),one_long(p3(-x.x,-WHOLE/5,-x.z)),0,p3(0,-WHOLE,0),480);Arm_ two=palm_on_(b,along_by(on,x,-20*mm),p3(x.x/3,-WHOLE/3,WHOLE),one_long(p3(x.x,WHOLE/6,x.z)),0,p3(0,-WHOLE,0),820);return both_(one,two);}
+Arm_ on_the_head_(Physique b,Rig r,int s){int a=1-2*s;int h=b.tall*PER_MM;At_ f=r.head;P3 c=f.put(0,h*12/1000,0);P3 u=one_long(p3(f.x.x/100*a*46+f.y.x/100*86+f.z.x/100*(6-a*22),f.x.y/100*a*46+f.y.y/100*86+f.z.y/100*(6-a*22),f.x.z/100*a*46+f.y.z/100*86+f.z.z/100*(6-a*22)));return palm_on_(b,along_by(c,u,h*50/1000+12*PER_MM),blend_(less_(p3(f.x.x*a,f.x.y*a,f.x.z*a)),100,f.y,30),less_(u),0,p3(f.x.x*a/4+f.z.x*8/10,-WHOLE/3,f.x.z*a/4+f.z.z*8/10),330);}
+Arm_ with_phone_(Physique b,Rig r,Worn w,bool filming){int mm=PER_MM*b.tall/1750;if(filming){At_ h=r.head;return palm_on_(b,h.put(-34*mm,-30*mm,350*mm),blend_(h.y,100,h.z,10),less_(h.z),0,p3(-WHOLE/3,-WHOLE,0),30);}At_ c=r.chest;return palm_on_(b,c.put(-62*mm,40*mm,chest_out_(b,r,w)+(120+w.sleeve)*mm),blend_(blend_(c.z,100,c.y,72),100,c.x,34),blend_(c.y,70,c.z,-90),0,close_by_(r,1),30);}
+Arms with_cup_(Physique b,Rig r,Worn w){int mm=PER_MM*b.tall/1750;At_ c=r.chest;P3 along=blend_(p3(c.z.x,0,c.z.z),100,c.x,38);P3 faces=blend_(c.x,100,p3(c.z.x,0,c.z.z),-38);Arm_ one=palm_on_(b,c.put(-120*mm,-34*mm,chest_out_(b,r,w)+(104+w.sleeve)*mm),along,p3(faces.x,0,faces.z),0,close_by_(r,1),420);Arms l=both_(on_thigh_(b,r,0,560,w),one);
+    P3 mid=along_by(along_by(one.wrist,one.along,(PALM_ALONG+2)*mm),one.palm,PALM_THICK*mm+(CUP_ROUND+1)*PER_MM);l.cup=new Held{mid:mid,along:one_long(across_both(one.palm,less_(one.along))),rad:CUP_ROUND*PER_MM,half:CUP_HALF*PER_MM};return l;}
+Arms clapping_(Physique b,Rig r,Worn w,int part){int mm=PER_MM*b.tall/1750;At_ c=r.chest;P3 m=c.put(0,c.back(r.upper[0].o).y-120*mm,chest_out_(b,r,w)+(150+w.sleeve)*mm);List<Arm_> l=new List<Arm_>();for(int s=0;s<2;s+=1){int a=1-2*s;P3 in_=p3(-c.x.x*a,-c.x.y*a,-c.x.z*a);l.push(palm_on_(b,along_by(m,in_,-(1+84*part/1024)*mm),blend_(c.z,74,c.y,68-a*12),blend_(in_,100,blend_(c.z,74,c.y,68-a*12),-14),0,close_by_(r,s),80));}return new Arms{l:l,cup:none};}
+Arm_ on_the_way_(Arm_ a,Arm_ b,int w){return new Arm_{wrist:partly_to(a.wrist,b.wrist,w),along:one_long(partly_to(a.along,b.along,w)),palm:one_long(partly_to(a.palm,b.palm,w)),elbow:one_long(partly_to(a.elbow,b.elbow,w)),curl:a.curl+(b.curl-a.curl)*w/1024};}
+// `part`: how far they have got, of 1024: hands apart in a clap, or out of the seat for whoever is getting up, who pushes off from the knees and lets go.
+export Arms? arms_for(Physique b,Rig r,int how,int part,int seed,Worn w){int z=dice(seed*37+11,46)*100/1024;Arms knees=both_(on_thigh_(b,r,0,640,w),on_thigh_(b,r,1,600,w));
+    if(how==LEANING){return over_the_knees_(b,r,w);}if(how==FOLDED){return folded_(b,r,w);}if(how==CLAPPING){return clapping_(b,r,w,part);}if(how==HOLDING_CUP){return with_cup_(b,r,w);}
+    if(how==UPRIGHT){if(z<50){return in_lap_(b,r,0,520,2,w);}return knees;}if(how==SLUMPED){if(z<50){return knees;}return in_lap_(b,r,0,600,2,w);}if(how==CROSSED){if(w.skirt){return in_lap_(b,r,0,560,2,w);}return in_lap_(b,r,1,640,2,w);}
+    if(how==CHIN_IN_HAND){return thinking_(b,r,w);}if(how==HANDS_ON_HEAD){return both_(on_the_head_(b,r,0),on_the_head_(b,r,1));}
+    if(how==ON_PHONE){return both_(on_thigh_(b,r,0,560,w),with_phone_(b,r,w,false));}if(how==FILMING){return both_(arm_down_(b,r,0,w),with_phone_(b,r,w,true));}Arms down=both_(arm_down_(b,r,0,w),arm_down_(b,r,1,w));
+    if(how==ON_FEET){if(z<45){return down;}if(z<75){return clasped_(b,r,w);}return folded_(b,r,w);}if(how==RISING){int k=gently_(part,420,1024);return both_(on_the_way_(knees.l[0],down.l[0],k),on_the_way_(knees.l[1],down.l[1],k));}return none;}
+// ---- what is in the right hand, in its own frame, mm from the wrist: along the fingers, out of the palm ----
+export const int HELD_CUP_ALONG=PALM_ALONG+2;export const int HELD_CUP_OUT=PALM_THICK+CUP_ROUND+1;export const int HELD_PHONE_ALONG=112;export const int HELD_PHONE_OUT=PALM_THICK+6;

@@ -106,6 +106,7 @@ make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ hands_checks $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/hands.cap"; "$N/build/hands_checks" || bad=1
 make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
