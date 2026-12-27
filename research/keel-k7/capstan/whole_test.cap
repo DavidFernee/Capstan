@@ -40,6 +40,12 @@ int main(){
             for(int k=1;k<=3;k+=1){int y=hull_at(h,CHANNEL+430+k*115,t,side,0).y;Seen e=look_in(d,in_line(dead,head,y)+3,y,side);ask(foot,e.mat==METAL&&e.rgb==IRON);}
             Seen e=look_in(d,x+4,dead.y+9,side);ask(eyes,e.rgb==0x24150D||e.rgb==0x5C4630);
             if(i<BACKSTAY){int mid=(in_line(dead,head,low)+in_line(her_dead(h,q,i+1,side),shroud_head(q,i+1,side),low))/2;Seen c=look_in(d,mid,hull_at(h,CHANNEL,t_of_x(h,mid),side,0).y,side);ask(shelf,c.mat==TIMBER&&c.out_>m_abs(hull_at(h,CHANNEL,t_of_x(h,mid),side,0).z)+CHANNEL_OUT/2);}}}}
+    // Ratlines, looked for in the middle between two shrouds, where only a ratline is; it hangs in an arc, and a plainer copy may draw it a finger off, but no thinner than half its rope.
+    Tally rung=new Tally{what:"ratlines",asked:0,seen:0};
+    for(int side=-1;side<=1;side+=2){for(int m=0;m<2;m+=1){Mast q=fore_mast();if(m==1){q=main_mast();}P3 top=shroud_head(q,0,side);P3 low_=shroud_foot(h,q,0,0,side);int steps=rungs_of(q,low_.y);
+        for(int k=0;k<3;k+=1){P3 f0=shroud_foot(h,q,k,0,side);P3 f1=shroud_foot(h,q,k+1,0,side);for(int i=1;i<steps-1;i+=1){P3 a0=p_mix(f0,top,i,steps);P3 a1=p_mix(f1,top,i,steps);int arc=ratline_arc(m_len(p_sub(a1,a0)));P3 mid=p_mix(a0,a1,1,2);bool there=false;
+            int tall=0;for(int y=mid.y+20;y>mid.y-arc-40;y-=2){Seen e=look_in(d,mid.x,y,side);if(e.rgb==TAR&&m_abs(e.out_-side*mid.z)<70){tall+=2;}}there=tall>=8;ask(rung,there);}}}}
+    r.told(rung,95);
     r.told(plate,97);r.told(foot,90);r.told(eyes,90);r.told(shelf,95);
     // Dark iron on brown wood: were the two alike, nobody would see it.
     Tally apart=new Tally{what:"her iron against her planking",asked:1,seen:0};if(light_of(IRON)*2<light_of(h.paint_top)){apart.seen=1;}r.told(apart,100);

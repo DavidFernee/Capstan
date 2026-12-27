@@ -154,7 +154,7 @@ void lie_to(Voyage v,Berthing y,int since,int which){
     int hd=berth_read(which,2);int k=m_clamp(since*1000/60,0,1000);y.tick(since);v.speed=0;v.heading=g_norm(hd-y.ship.turn_());
     P3 at_=berth_point(which,y.ship.a/1000,y.ship.o/1000,0);v.e+=(at_.x-v.e)*k/1000;v.n+=(-at_.z-v.n)*k/1000;
 }
-void voyage_step(Voyage v){
+export void voyage_step(Voyage v){
     v.time+=1;int t=v.time;int was=v.heading;v.pe=v.e;v.pn=v.n;v.ph=was;
     if(t<=GO){
         // Alongside; ahead on the forward spring to swing the stern out; slip; astern and clear.
@@ -183,8 +183,6 @@ void voyage_step(Voyage v){
 export int within_a_turn(int a){int v=a%3600000;if(v<0){v+=3600000;}return v;}
 export int short_way(int a){int v=within_a_turn(a);if(v>1800000){v-=3600000;}return v;}
 int heel_wanted(Voyage v){if(v.leans.len()>0){return leans_now(v)+m_clamp(v.rate/8,-900,900);}int k=sail_stage(v);int r=g_signed(wind_from(v)-v.heading);return -r*k*2/10+m_clamp(v.rate/8,-900,900);}
-// On the way to somewhere else in the passage: the same, but for the slack of her lines, which is worked out only over the last of it.
-export void voyage_skim(Voyage v){v.touched_at=-1;if(v.time<voyage_end(v)){voyage_step(v);voyage_feel(v);for(int i=0;i<4;i+=1){Cast q=v.casts[i];q.k[0]=0;q.k[12]=0;q.k[16]=0;}}}
 export void voyage_tick(Voyage v){v.touched_at=-1;if(v.time<voyage_end(v)){voyage_step(v);voyage_feel(v);lines_move(v);}}
 // Dolphins go along with a ship that has way on her, up the river at times as well as in the bay, and leave her when she shortens sail: a visit that is begun is finished,
 // and none is begun after that. An albatross keeps to the open bay: it joins her there, and wheels off as the sails come in.
@@ -196,7 +194,7 @@ export int offing(Voyage v,int centi){int t=v.time*10+centi;int a=t-v.open_at*10
 // Each tick everybody lives a tenth of a second in what is about them. Nothing made here is kept: the lists were filled by
 // voyage_new, and only numbers in them change.
 bool aboard_in(Voyage v,int i,int x0,int x1){Task q=v.crew[i].todo[v.doing[i]];return !v.crew[i].ashore&&q.x>=x0&&q.x<=x1;}
-void voyage_feel(Voyage v){
+export void voyage_feel(Voyage v){
     int t=v.time;int now=t*10;int b=alongside_at(v);Surroundings s=v.about;int stage_=sail_stage(v);
     for(int i=0;i<v.crew.len();i+=1){Hand h=v.crew[i];while(v.doing[i]+1<h.todo.len()&&h.todo[v.doing[i]+1].t<=t){v.doing[i]=v.doing[i]+1;}}
     // The dolphins that stage.cap draws: whether they are at the bow, and whether the water is deep enough for them.

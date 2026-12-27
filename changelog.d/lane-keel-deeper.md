@@ -68,3 +68,10 @@
   lapels rolled in one, a padded shoulder, and a sleeve hung from its edge. `lib/suits.cap` gives each by name, as the other garments are.
 - Research prototype (`research/keel-k7/`): her crew's and the guests' trousers and shorts, and the guests' suits, are cut on their own bodies from the shared
   wardrobe. A dress no longer catches on an arm, goes smoothly over the back, and a foot in a lady's shoe is joined to its leg.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s ratlines are drawn at every distance, as rope, on every copy of her; `tests/test_whole.py` counts them.
+- Research prototype (`research/keel-k7/`): she keeps to the Williamstown Channel until she is off the heritage pier, then comes in past the yacht club to Gem Pier,
+  from David's account. Her mooring lines go over the kerb, keep to post and hand as she rolls, and lie tight round their bollards. Her fender boards say M 1835.
+- Research prototype (`research/keel-k7/`): no camera goes inside anything. The page zooms closer and further, slides along her, and lets you turn your head wherever
+  you stand. Drawing the same moment twice while somebody was aloft stopped the page; it no longer does.
+- Research prototype (`research/keel-k7/`): the slack of her lines is worked out about four times as fast, and going to a later part of the passage takes a tenth
+  of the time it did.

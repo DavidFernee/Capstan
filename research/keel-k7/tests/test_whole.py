@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every part that belongs on Enterprize's side is there and can be seen from alongside: chain plates, preventer plates, channels, deadeyes, wale, freeing slots, open eyes, anchors, and planking that no daylight comes through. On the ship whole, and on both of the plainer copies a telephone has (see capstan/whole_test.cap). Uses the native compiler."""
+"""Every part that belongs on Enterprize's side is there and can be seen from alongside: chain plates, preventer plates, channels, deadeyes, ratlines, wale, freeing slots, open eyes, anchors, and planking that no daylight comes through. On the ship whole, and on both of the plainer copies a telephone has (see capstan/whole_test.cap). Uses the native compiler."""
 import re, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]; K = "research/keel-k7/"; sys.path.insert(0, str(ROOT / K)); from sources import WHOLE
