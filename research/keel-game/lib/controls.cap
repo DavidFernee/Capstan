@@ -1,0 +1,314 @@
+// Keel game: controls. Keys, a gamepad, a mouse and a finger, all brought to the game's own actions.
+//
+//     const int STEER = 0;  const int SAIL = 1;  const int TACK = 2;                    // a game numbers its actions, 0 to 31
+//
+//     KeelControls c = keel_controls()
+//         .held(STEER, "ArrowRight", 1000).held(STEER, "ArrowLeft", -1000)              // while it is down
+//         .stick(STEER, 0, 1000)                                                        // a gamepad's first stick, sideways
+//         .tap(TACK, "Space")                                                           // once each time it is pressed
+//         .touch("Tack", "Space")                                                      // a button on the page, for a finger
+//         .lever(SAIL, "KeyW", 900).lever(SAIL, "KeyS", -900);                          // stays where it is put
+//
+// An action is a number from -1000 to 1000. Keys are named as a browser names them (KeyA, Digit1, ArrowUp, Space, ShiftLeft ...): by where they are, so
+// they lie under the same fingers on every keyboard. A game never sees a key: it is handed KeelHands, once a tick, and those can come from a replay too.
+
+export const int KEEL_ACTIONS = 32;
+export const int KEEL_PLAYERS = 4;
+const int GF_AXES = 8;
+const int GF_BUTTONS = 20;
+const int GF_DEAD = 120;               // a stick this near its middle, in thousandths, is let go of
+
+const int GF_HELD = 0;
+const int GF_TAP = 1;
+const int GF_LEVER = 2;
+const int GF_LEVER_TO = 3;
+const int GF_STICK = 4;
+const int GF_BUTTON = 5;
+const int GF_DRAG = 6;
+const int GF_WIRE = 5;                 // numbers to a wire: what sort, whose, which action, from what, how much
+
+// What each player asks for in one tick. This is all of the world outside that a game's rules are ever shown.
+export opaque struct KeelHands {
+    List<int> now;
+    List<int> was;
+
+    // From -1000 to 1000. Players and actions are counted from nought; for one there is not, nought.
+    int much(int player, int action) {
+        if (player < 0 || player >= KEEL_PLAYERS || action < 0 || action >= KEEL_ACTIONS) { return 0; }
+        return self.now[player * KEEL_ACTIONS + action];
+    }
+    // At least half pressed.
+    bool on(int player, int action) { return self.much(player, action) >= 500; }
+    // The tick in which it was first pressed that far.
+    bool begun(int player, int action) {
+        return self.on(player, action) && self.was[player * KEEL_ACTIONS + action] < 500;
+    }
+}
+
+export opaque struct KeelControls {
+    List<int> wires;
+    List<string> names;        // the keys used
+    List<bool> down;
+    List<bool> fresh;          // pressed since the last tick, even if it is up again already
+    List<string> labels;       // the page's own buttons, and the key that each presses
+    List<int> labelled;
+    int whose;                 // which player the next wires are for
+    List<int> screen;          // what a finger on the page's own buttons asks
+    List<int> levers;          // where each stands, in thousandths of an action's thousandth
+    List<int> travel;          // milliseconds that an action takes to go all the way; nought is at once
+    List<int> moving;          // where it has got to, as for levers
+    List<int> axes;
+    List<int> buttons;
+    List<int> dragged;         // dots across, down and of the wheel, not yet handed on
+    List<int> spent;           // and how many of them this tick hands on
+    string wrong;
+
+    // ---- what does what ----
+    KeelControls held(int action, string key, int much) {
+        return gf_wire(self, GF_HELD, action, gf_key(self, key), much);
+    }
+    KeelControls tap(int action, string key) { return gf_wire(self, GF_TAP, action, gf_key(self, key), 1000); }
+    // While the key is down the lever moves, by so many thousandths a second; let go, it stays there.
+    KeelControls lever(int action, string key, int a_second) {
+        return gf_wire(self, GF_LEVER, action, gf_key(self, key), a_second);
+    }
+    // Puts a lever somewhere at once.
+    KeelControls lever_to(int action, string key, int place) {
+        return gf_wire(self, GF_LEVER_TO, action, gf_key(self, key), place);
+    }
+    // A gamepad's sticks: 0 and 1 the left one, across and down; 2 and 3 the right.
+    KeelControls stick(int action, int axis, int much) {
+        return gf_wire(self, GF_STICK, action, gf_within(axis, 0, GF_AXES - 1), much);
+    }
+    KeelControls button(int action, int button, int much) {
+        return gf_wire(self, GF_BUTTON, action, gf_within(button, 0, GF_BUTTONS - 1), much);
+    }
+    // A mouse or a finger drawn across the picture: so many thousandths for each dot. 0 across, 1 down, 2 the wheel.
+    KeelControls drag(int action, int way, int a_dot) {
+        return gf_wire(self, GF_DRAG, action, gf_within(way, 0, 2), a_dot);
+    }
+    // A button on the page with these words on it, for a finger: it presses that key.
+    KeelControls touch(string words, string key) {
+        self.labels.push(words);
+        self.labelled.push(gf_key(self, key));
+        return self;
+    }
+    // An action that takes time to go all the way, as a hand does: a key then moves it there and back in so many milliseconds.
+    KeelControls eased(int action, int milliseconds) {
+        self.travel[self.whose * KEEL_ACTIONS + gf_action(self, action)] = gf_within(milliseconds, 0, 10000);
+        return self;
+    }
+    // What follows is for this player, counted from nought. Somebody playing alone may use everybody's keys.
+    KeelControls player(int which) {
+        self.whose = gf_within(which, 0, KEEL_PLAYERS - 1);
+        return self;
+    }
+
+    // A mistake in what is written above, in words, or nothing: for a game's own checks.
+    string mistake() { return self.wrong; }
+
+    // ---- what the machine tells: anything that is not there is passed over ----
+    int keys() { return self.names.len(); }
+    string key_name(int i) { return self.names[i]; }
+    int touches() { return self.labels.len(); }
+    string touch_words(int i) { return self.labels[i]; }
+    int touch_key(int i) { return self.labelled[i]; }
+    void key_down(int i) {
+        if (i < 0 || i >= self.down.len()) { return; }
+        if (!self.down[i]) { self.fresh[i] = true; }
+        self.down[i] = true;
+    }
+    void key_up(int i) {
+        if (i >= 0 && i < self.down.len()) { self.down[i] = false; }
+    }
+    void axis(int pad, int which, int thousandths) {
+        if (pad < 0 || pad >= KEEL_PLAYERS || which < 0 || which >= GF_AXES) { return; }
+        self.axes[pad * GF_AXES + which] = gf_within(thousandths, -1000, 1000);
+    }
+    void pad_button(int pad, int which, int thousandths) {
+        if (pad < 0 || pad >= KEEL_PLAYERS || which < 0 || which >= GF_BUTTONS) { return; }
+        self.buttons[pad * GF_BUTTONS + which] = gf_within(thousandths, 0, 1000);
+    }
+    // Dots, across and down, and the wheel.
+    void drawn_by(int across, int down, int wheel) {
+        self.dragged[0] = self.dragged[0] + gf_within(across, -10000, 10000);
+        self.dragged[1] = self.dragged[1] + gf_within(down, -10000, 10000);
+        self.dragged[2] = self.dragged[2] + gf_within(wheel, -10000, 10000);
+    }
+    // A button or slider on the page, pressed this far until it is told otherwise. On a lever it moves the lever itself.
+    void on_screen(int player, int action, int much) {
+        if (player < 0 || player >= KEEL_PLAYERS || action < 0 || action >= KEEL_ACTIONS) { return; }
+        int at_ = player * KEEL_ACTIONS + action;
+        if (gf_is_lever(self, action)) {
+            self.levers[at_] = gf_within(much, -1000, 1000) * 1000;
+        } else {
+            self.screen[at_] = gf_within(much, -1000, 1000);
+        }
+    }
+    // The window was left, or the game paused: every key is up. Levers stay where they are.
+    void let_go() {
+        for (int i = 0; i < self.down.len(); i += 1) {
+            self.down[i] = false;
+            self.fresh[i] = false;
+        }
+        for (int i = 0; i < self.screen.len(); i += 1) { self.screen[i] = 0; }
+        for (int i = 0; i < self.buttons.len(); i += 1) { self.buttons[i] = 0; }
+        for (int i = 0; i < self.axes.len(); i += 1) { self.axes[i] = 0; }
+        for (int i = 0; i < 3; i += 1) { self.dragged[i] = 0; }
+    }
+}
+
+KeelControls gf_wire(KeelControls me, int sort, int action, int from, int much) {
+    List<int> w = me.wires;
+    w.push(sort);
+    w.push(me.whose);
+    w.push(gf_action(me, action));
+    w.push(from);
+    w.push(gf_within(much, -100000, 100000));
+    return me;
+}
+int gf_key(KeelControls me, string name) {
+    if (!gf_is_key(name)) { me.wrong = $"no keyboard has a key named {name}"; }
+    for (int i = 0; i < me.names.len(); i += 1) {
+        if (me.names[i] == name) { return i; }
+    }
+    me.names.push(name);
+    me.down.push(false);
+    me.fresh.push(false);
+    return me.names.len() - 1;
+}
+bool gf_is_lever(KeelControls me, int action) {
+    for (int k = 0; k < me.wires.len(); k += GF_WIRE) {
+        if (me.wires[k + 2] == action && (me.wires[k] == GF_LEVER || me.wires[k] == GF_LEVER_TO)) { return true; }
+    }
+    return false;
+}
+
+export KeelControls keel_controls() {
+    int all = KEEL_PLAYERS * KEEL_ACTIONS;
+    return new KeelControls{wires: new List<int>(), names: new List<string>(), down: new List<bool>(),
+        fresh: new List<bool>(), labels: new List<string>(), labelled: new List<int>(), whose: 0,
+        screen: new List<int>(all, 0),
+        levers: new List<int>(all, 0), travel: new List<int>(all, 0), moving: new List<int>(all, 0),
+        axes: new List<int>(KEEL_PLAYERS * GF_AXES, 0),
+        buttons: new List<int>(KEEL_PLAYERS * GF_BUTTONS, 0), dragged: new List<int>(3, 0),
+        spent: new List<int>(3, 0), wrong: ""
+    };
+}
+
+int gf_action(KeelControls c, int action) {
+    if (action < 0 || action >= KEEL_ACTIONS) { c.wrong = $"there is no action {action}: they are 0 to 31"; }
+    return gf_within(action, 0, KEEL_ACTIONS - 1);
+}
+
+bool gf_is_key(string n) {
+    string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for (int i = 0; i < 26; i += 1) {
+        if (n == "Key" + letters.slice(i, i + 1)) { return true; }
+    }
+    for (int i = 0; i < 10; i += 1) {
+        if (n == "Digit" + int_to_str(i) || n == "Numpad" + int_to_str(i)) { return true; }
+    }
+    return n == "ArrowUp" || n == "ArrowDown" || n == "ArrowLeft" || n == "ArrowRight" || n == "Space"
+        || n == "Enter" || n == "Escape" || n == "Tab" || n == "Backspace" || n == "ShiftLeft"
+        || n == "ShiftRight" || n == "ControlLeft" || n == "ControlRight" || n == "AltLeft" || n == "AltRight"
+        || n == "Comma" || n == "Period" || n == "Slash" || n == "Semicolon" || n == "Quote"
+        || n == "BracketLeft" || n == "BracketRight" || n == "Minus" || n == "Equal" || n == "Backquote"
+        || n == "Backslash" || n == "PageUp" || n == "PageDown" || n == "Home" || n == "End";
+}
+
+// ---- for the frame itself ----
+
+export KeelHands gf_hands() {
+    return new KeelHands{now: new List<int>(KEEL_PLAYERS * KEEL_ACTIONS, 0),
+        was: new List<int>(KEEL_PLAYERS * KEEL_ACTIONS, 0)};
+}
+// A new tick begins: what was asked is what was asked before.
+export void gf_turn_hands(KeelHands h) {
+    for (int i = 0; i < h.now.len(); i += 1) { h.was[i] = h.now[i]; }
+}
+export void gf_ask(KeelHands h, int at_, int much) { h.now[at_] = much; }
+export int gf_asked(KeelHands h, int at_) { return h.now[at_]; }
+export int gf_asked_before(KeelHands h, int at_) { return h.was[at_]; }
+// Only what is pressed is written, so that a save stays small. Into new hands, when it is read.
+export void gf_keep_hands(KeelHands h, KeelSave save) {
+    int pressed = 0;
+    for (int i = 0; i < h.now.len(); i += 1) {
+        if (h.now[i] != 0) { pressed += 1; }
+    }
+    pressed = save.number(pressed, 0, h.now.len());
+    int least = 0;
+    for (int k = 0; k < pressed; k += 1) {
+        int at_ = least;
+        while (at_ < h.now.len() - 1 && h.now[at_] == 0) { at_ += 1; }
+        at_ = save.number(at_, least, h.now.len() - 1);
+        if (!save.good()) { return; }
+        h.now[at_] = save.number(h.now[at_], -1000, 1000);
+        least = at_ + 1;
+    }
+}
+// Levers begin a game at nought, and a loaded one where they were.
+export void gf_set_levers(KeelControls c, KeelHands h) {
+    for (int i = 0; i < c.levers.len(); i += 1) {
+        c.levers[i] = 0;
+        c.moving[i] = 0;
+        if (gf_is_lever(c, i % KEEL_ACTIONS)) { c.levers[i] = h.now[i] * 1000; }
+    }
+}
+
+// Reads the keys, pads and fingers into the hands, once a tick. The furthest pressed of several wins; keys that pull against each other cancel out.
+export void gf_take(KeelControls c, KeelHands h, int players, int rate) {
+    List<int> w = c.wires;
+    for (int p = 0; p < players; p += 1) {
+        for (int a = 0; a < KEEL_ACTIONS; a += 1) {
+            int at_ = p * KEEL_ACTIONS + a;
+            int keys = 0;
+            int best = c.screen[at_];
+            bool lever = false;
+            int slow = c.travel[at_];
+            for (int k = 0; k < w.len(); k += GF_WIRE) {
+                if (w[k + 2] != a || (w[k + 1] != p && players > 1)) { continue; }
+                int from = w[k + 3];
+                int much = w[k + 4];
+                int sort = w[k];
+                int one = 0;
+                if (sort == GF_HELD && (c.down[from] || c.fresh[from])) { keys += much; }
+                if (sort == GF_TAP && c.fresh[from]) { one = 1000; }
+                if (sort == GF_LEVER || sort == GF_LEVER_TO) { lever = true; }
+                if (sort == GF_LEVER && (c.down[from] || c.fresh[from])) {
+                    c.levers[at_] = gf_within(c.levers[at_] + much * 1000 / rate, -1000000, 1000000);
+                }
+                if (sort == GF_LEVER_TO && c.fresh[from]) { c.levers[at_] = gf_within(much, -1000, 1000) * 1000; }
+                if (sort == GF_STICK) {
+                    int x = c.axes[p * GF_AXES + from];
+                    if (gf_size(x) > GF_DEAD) {
+                        int past = gf_size(x) - GF_DEAD;
+                        if (x < 0) { past = -past; }
+                        one = past * much / (1000 - GF_DEAD);
+                    }
+                }
+                if (sort == GF_BUTTON) { one = c.buttons[p * GF_BUTTONS + from] * much / 1000; }
+                if (sort == GF_DRAG && p == 0) {
+                    // What is more than a tick can hold is kept for the next.
+                    one = gf_within(c.dragged[from] * much, -1000, 1000);
+                    if (much != 0) { c.spent[from] = one / much; }
+                }
+                if (gf_size(one) > gf_size(best)) { best = one; }
+            }
+            keys = gf_within(keys, -1000, 1000);
+            if (slow > 0) {
+                int step = 1000000000 / (slow * rate);
+                c.moving[at_] = c.moving[at_] + gf_within(keys * 1000 - c.moving[at_], -step, step);
+                keys = c.moving[at_] / 1000;
+            }
+            if (gf_size(keys) > gf_size(best)) { best = keys; }
+            if (lever) { best = c.levers[at_] / 1000; }
+            h.now[at_] = gf_within(best, -1000, 1000);
+        }
+    }
+    for (int i = 0; i < c.fresh.len(); i += 1) { c.fresh[i] = false; }
+    for (int i = 0; i < 3; i += 1) {
+        c.dragged[i] = c.dragged[i] - c.spent[i];
+        c.spent[i] = 0;
+    }
+}

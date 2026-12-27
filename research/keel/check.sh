@@ -16,6 +16,10 @@ for card in "$K"/libraries/*; do
         then fail "$name builds now: take 'waits' off its card"; else echo "WAITS: $name does not build here yet: $waits"; fi
         continue
     fi
+    if whole=$(sed -n 's/^inside: *//p' "$card") && [ -n "$whole" ]; then      # only ever part of another, which is built with it further down
+        if grep -q "^with:.*\b$name\b" "$K/libraries/$whole"; then pass "$name is part of $whole"; else fail "$name says that it is part of $whole, whose card does not have it"; fi
+        continue
+    fi
     if grep -q '^by: c$' "$card"; then      # its card says that it is too large for the native compiler: that must be so, and all that is wrong with it
         if files=$("$K/keel" files "$name") && build/capstanc build --strict --release --root . -o "$scratch/nothing.c" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
         then pass "$name builds from its card, by way of C"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
