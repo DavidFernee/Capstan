@@ -107,6 +107,15 @@ to ask them for, best first:
 2. The numbers they ring back from, kept up to date, with telcos made to refuse those numbers from anyone else.
 3. How long after a call they may ring, and whether police or hospitals ring separately.
 
+Two more questions come from the design for a silent call for help, and belong in the same conversation:
+
+- May a computer or phone alert Triple Zero by itself, silently, with a prepared message? We found no written rule on
+  automatic calls.
+- Could a monitored alarm centre pass on an alert from a computer? One Victorian security firm says the top police category
+  needs a fixed button in secured premises.
+
+Nobody has been contacted, and nobody will be without David's yes.
+
 For comparison, an iPhone turns its call screening off for 24 hours after an emergency call.
 
 ## 6. Decisions
