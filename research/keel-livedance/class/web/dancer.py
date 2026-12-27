@@ -4,7 +4,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); 
 import numpy as np, meshoptimizer as mo, forms as F, pack as P
 from boxed import boxed, two, octa, coloured, looked
 SKIN, EYE, HAIR, NAIL, JERSEY, HOSE, SLIPPER = 1, 2, 3, 18, 70, 71, 72; KIND = {SKIN: 1, EYE: 2, HAIR: 3, HOSE: 4, JERSEY: 5}
-EYES = F.ALL; B = EYES + 2; HEAD = 9; LIDS = 110; STRANDS = 5000; THINGS = 112; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
+EYES = F.ALL; B = EYES + 2; HEAD = 9; FOLDS = 90; LIDS = 110; STRANDS = 5000; THINGS = 112; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
 def shut_to(p, by, about, eye, s):
     """The face with the lids so far shut, 1 for all the way: a lid goes round the eye and not through it (keel-swan's lib/acting)."""
     q = p + by * s; k = about > 0
@@ -77,6 +77,11 @@ def main(folder, who, out):
             for k in range(0, len(pairs), 40): G.append(F.gives(d, i, bg[:, k:k + 40])[keep]); names.append(pairs[k:k + 40])
         if i in d['learnt']:
             who_, about, by = d['learnt'][i]; p = pos[who_]; z = np.zeros((len(pos), 2, 3), np.float32); z[who_] = np.stack([shut_to(p.copy(), by[0, :, :3], about, eye, s) - p for s in (.5, 1)], 1); G.append(z[keep]); names.append(np.array([[LIDS, HEAD], [LIDS + 1, HEAD]]))
+        # The cloth's own folds (keel-athletes' lib/creases), after it has been laid and evened, turned by the bones that carry the corner.
+        for k, f in enumerate(t['gives'][FOLDS:] if len(t['gives']) > FOLDS else []):
+            if not len(f): continue
+            z = np.zeros((len(pos), 3), np.float32); np.add.at(z, f[:, 0] // 3, f[:, 1:4] / 16); z = z[keep]; w = full[:, :, 3]
+            for b in np.flatnonzero(w[np.abs(z).max(1) > 0].max(0, initial=0) > .02): G.append((z * w[:, b:b + 1])[:, None]); names.append(np.array([[FOLDS + k, b]]))
         G = np.concatenate(G, 1); names = np.concatenate(names); pp = pos[keep]
         # Small terms are left out, and what they came to is given to the greatest.
         heavy = np.abs(full[:, :, 3]) * 6000 + np.linalg.norm(full[:, :, :3] - full[:, :, 3:] * pp[:, None], axis=2); top = np.argsort(-heavy, 1)[:, :8]; ok = np.take_along_axis(heavy, top, 1) > 9; ok[:, 0] = True; r = np.arange(n)[:, None]; some = full[r, top] * ok[:, :, None]; some[:, 0] += full.sum(1) - some.sum(1)
