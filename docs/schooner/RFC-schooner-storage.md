@@ -1,7 +1,8 @@
 # RFC: Schooner's first storage
 
 **Status: draft, 27 December 2026.** The areas (ST-B, §8) are written and tested on a simulated flash chip
-(`kernel/storage/areas.cap`). Nothing is proved yet, and no image has storage. It is the first step towards the
+(`kernel/storage/areas.cap`). That no two areas ever meet is proved
+(ST-1 and ST-2, §6). No image has storage yet. It is the first step towards the
 [files RFC](RFC-schooner-files.md), whose decisions FS-D1 to FS-D4 David approved on 7 December 2026.
 Nothing here changes those. Choices made here are ours, and §9 lists them.
 
@@ -114,6 +115,12 @@ In Capstan's own proof checker, from the service's source as a tool reads it, li
 | ST-4 | Stop the writing after any number of steps, with the last one done in part. After a restart, `read` gives the last finished save or the one that was being finished, whole. |
 | ST-5 | A program never reads a block that it did not write itself in the save that it is reading. |
 
+**ST-1 and ST-2 are proved** (`lib/hol/storage.cap`), for any number of areas of any sizes and any offsets, and
+hold for erasing too. `tools/hol_storage_check.py` reads from `kernel/storage/areas.cap` where an area lies. It refuses a source in which the chip
+is reached for an area in any other way, an area is changed after it was made, or a request could use another area than
+that of the program that asks. 23 faults planted in the source were all refused. Doing this found one weakness: the store kept
+the chip's shape in a record that its caller could still change. It now keeps a copy. ST-3, ST-4 and ST-5 are not proved.
+
 ST-4 rests on the device doing what it promised: that what it says is written is written, in that
 order. It also rests on a half-written root not checking out. ST-5 rests on no theorem about the cipher; it is about places and
 order. That nothing is stored unsealed is a matter of the tool's reading: the source has one place that writes blocks.
@@ -141,7 +148,7 @@ so that a block does not travel in messages, and later an IOMMU and a real disk.
 
 1. **ST-A** Seachest in an image that is moved: its self-test over the code as it was before.
 2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4). **Written and
-   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. The proofs ST-1, ST-2, ST-4 and ST-5 are next.
+   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1 and ST-2 are proved; ST-4 and ST-5 are next.
 3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. The tools that read the plan and the role table are run again.
 4. **ST-D** The flash driver, and an image that saves, restarts and reads in QEMU.
 5. **ST-E** The same on the MacBook.

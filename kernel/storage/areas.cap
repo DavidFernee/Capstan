@@ -69,10 +69,17 @@ int half_sectors(ChipShape shape, int blocks) { return (blocks * CELL_WORDS + sh
 
 int area_sectors(StoreArea a) { return ROOT_SECTORS + 2 * a.half; }
 
-// The one place where an offset into an area becomes a place on the chip. -1 if the offset is outside.
+// The two places where an offset into an area becomes a word or a sector of the chip, or -1 if it is outside. The
+// chip is reached for an area through these alone. tools/hol_storage_check.py makes sure of that, and
+// lib/hol/storage.cap proves that no two areas then ever meet.
 int area_place(ChipShape shape, StoreArea a, int offset) {
     if (offset < 0 || offset >= area_sectors(a) * shape.sector_words) { return -1; }
     return a.first * shape.sector_words + offset;
+}
+
+int area_sector(StoreArea a, int sector) {
+    if (sector < 0 || sector >= area_sectors(a)) { return -1; }
+    return a.first + sector;
 }
 
 int area_word<T: Chip<T>>(Store<T> s, StoreArea a, int offset) {
@@ -87,8 +94,8 @@ void area_set<T: Chip<T>>(Store<T> s, StoreArea a, int offset, int value) {
 }
 
 void area_erase<T: Chip<T>>(Store<T> s, StoreArea a, int sector) {
-    int at = area_place(s.shape, a, sector * s.shape.sector_words);
-    if (at >= 0) { s.chip.chip_erase(at / s.shape.sector_words); }
+    int at = area_sector(a, sector);
+    if (at >= 0) { s.chip.chip_erase(at); }
 }
 
 // Where a cell begins, from the start of its area.
@@ -237,6 +244,8 @@ int owned_at(List<AreaWish> owners, int owner) {
 // Open the areas that a plan asks for. An owner that the chip does not know gets space that nobody had. One that is
 // on the chip and not in the plan keeps its area. Anything that does not fit together opens nothing.
 export Opened<T> store_open<T: Chip<T>>(T chip, ChipShape shape, List<AreaWish> wishes) {
+    // A copy, so that the caller cannot change it afterwards.
+    ChipShape own_shape = new ChipShape{sectors: shape.sectors, sector_words: shape.sector_words};
     if (!shape_valid(shape)) { return Opened.Closed("not a chip that this can use"); }
     Head h = new Head{number: 0, slot: 1, owners: new List<AreaWish>()};
     for (int slot = 0; slot < HEAD_SECTORS; slot += 1) {
@@ -251,7 +260,7 @@ export Opened<T> store_open<T: Chip<T>>(T chip, ChipShape shape, List<AreaWish> 
         if (at >= 0 && h.owners[at].blocks != wishes[i].blocks) { return Opened.Closed("an area has another size on the chip"); }
     }
     if (let areas = lay_out(shape, h.owners)) {
-        Store<T> s = new Store<T>{chip: chip, shape: shape, clients: new List<Client>()};
+        Store<T> s = new Store<T>{chip: chip, shape: own_shape, clients: new List<Client>()};
         // New areas are made empty before the head says that they are anyone's.
         for (int i = known; i < areas.len(); i += 1) {
             for (int slot = 0; slot < ROOT_SECTORS; slot += 1) { clear_root(s, areas[i], slot); }

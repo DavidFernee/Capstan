@@ -54,3 +54,5 @@
   program that saves, which survives a restart and a power cut.
 - Schooner: storage areas for one saved thing for each program, on a simulated flash chip (`kernel/storage/areas.cap`). A save
   survives a power cut at any step, or did not happen. No image uses them yet.
+- HOL: `lib/hol/storage.cap` proves that no two areas of Schooner's storage ever meet, whatever a program asks for. The proof is
+  about where `tools/hol_storage_check.py` reads from the source that an area lies.
