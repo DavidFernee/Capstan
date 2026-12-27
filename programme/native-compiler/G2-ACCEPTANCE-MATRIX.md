@@ -4,8 +4,8 @@
   It is prepared for independent review; `G2-REVIEW-PACKET.md` says what to review and how.
 - **Result: G2 cannot pass on this commit.** G1 is not accepted, the CCAM JSON decoder does not
   exist, seven named blockers are open, and the candidate holds no proof that connects the evaluator's own
-  code to a Lean model. One now exists outside it, unmerged, with limits (§6, "P2, proved outside the
-  candidate").
+  code to a Lean model. One now exists outside it, unmerged, with limits (§6, "P2 and P3, proved outside
+  the candidate").
   What exists is tested and passes.
 - **Candidate:** `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree
   `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (train 6). `main` `8625c4983362c9fdf37dd0455b4183fb7ee4b626`
@@ -38,7 +38,7 @@ proof does not. **MISSING** means that there is nothing to test.
 | Exact arithmetic | Tested | R03.01 to R03.06. Unproved for the evaluator's code |
 | Calls | Tested in memory | R02.04, R03.08, R03.09, R05.02. Names in the document need the decoder |
 | Bounded execution | Tested | R05.01, R05.02. The external deadline is missing (blocker B4) |
-| Lean correspondence | **Not met** | The candidate's Lean theorems are about models; none mentions the Capstan source. Unmerged #1399 has some that do, for the evaluator's step only (§6) |
+| Lean correspondence | **Not met** | The candidate's Lean theorems are about models; none mentions the Capstan source. Unmerged #1399 has some that do, for the evaluator's step, its validator and the creation of its machine (§6) |
 
 | STAGE-GATES minimum | State |
 |---|---|
@@ -125,8 +125,8 @@ literally, put them all in G2.
 | No. | Obligation | What exists on the candidate | Unmerged work |
 |---|---|---|---|
 | P1 | The decoder accepts exactly I02's documents, and stops | nothing | none |
-| P2 | `ccam_core.cap` and `ccam_calls.cap` refine the machine model | Lean models, and hand-written mirrors (`RuntimeBridge.lean`, `NativeRegisterBridge.lean`, `InitialStateBridge.lean`, `NativeMachineBridge.lean`). **No theorem links the mirrors to the Capstan source** | #1399 at `38938b4b`: proved for every valid program, given a correctly created machine. Limits below |
-| P3 | The Capstan validator accepts only programs that are well formed in the model | `ProgramValidator.lean`, about a Lean validator with a stricter profile | #1399 has `validate_sound`, also about a Lean validator |
+| P2 | `ccam_core.cap` and `ccam_calls.cap` refine the machine model | Lean models, and hand-written mirrors (`RuntimeBridge.lean`, `NativeRegisterBridge.lean`, `InitialStateBridge.lean`, `NativeMachineBridge.lean`). **No theorem links the mirrors to the Capstan source** | #1399 at `26b2c8ee`: proved from the caller's records to the outcome, for every program that the validator accepts. Limits below |
+| P3 | The Capstan validator accepts only programs that are well formed in the model | `ProgramValidator.lean`, about a Lean validator with a stricter profile | #1399 at `26b2c8ee`: `validator_sound`, about the Capstan validator's own source. Limits below |
 | P4 | Several frames: a call, a return and a trap as one machine | parts, in `IntegratedMachine.lean`, `MultiFrame.lean` and `MultiFunction.lean` | #1399 has its own CCAM model with calls |
 | P5 | Checked source to CCAM | HOL `lib/hol/ccam_lower.cap`: integer `+`, `-`, `*` | #1402 (HOL): comparisons, statements and functions of one frame; no calls, division or remainder |
 | P6 | The Capstan lowering is the function that P5 proves | by reading only | none |
@@ -141,31 +141,41 @@ to x86-64, which is G3 material: it is about a compiler written in Lean, and the
 `Machine.lean`, with no theorem between them, so their results must not be added together. #1402 was
 last checked before train 6.
 
-**P2, proved outside the candidate.** Commit `38938b4b370c142364d1c5091776894a7f957905` of draft #1399,
-based on train 6, proves that the evaluator's own source follows the CCAM model in
-`Compiler/Ccam.lean`: one call of `ccam_call_machine_step` does what the model's step does
-(`call_machine_step_refines`), and so does a whole run (`evaluator_refines`). The theorems are about
-syntax trees exported from `ccam_core.cap` (blob `a929d58b`) and `ccam_calls.cap` (blob `a3a80966`), which
-are the candidate's files unchanged. Its `docs/architecture/LEAN-EVALUATOR-PROOF.md` maps the theorems to
-R03.01 to R03.10, R05.01 and R05.02. What it does not give:
+**P2 and P3, proved outside the candidate.** Commit `26b2c8ee6fe085c4b09305fa197d5b4fc5c666cd` of draft
+#1399, based on train 6, has theorems about the source of the evaluator, exported as syntax trees from
+`ccam_core.cap` (blob `a929d58b`) and `ccam_calls.cap` (blob `a3a80966`). Both files are the same on the
+candidate. The model is the one in `Compiler/Ccam.lean`.
 
-- **It assumes a valid program** (`Valid`, from `CCAM.md` §3.1). That the Capstan validator accepts only
-  such programs is P3, still owed.
-- **It assumes a correctly created machine.** That `ccam_call_machine_create` makes the starting state
-  the theorems begin from is tested, not proved.
-- **It trusts** the compiler's lexer and parser, the exporter, the meaning that `Source/Lang.lean` gives
+| Theorem | What it says |
+|---|---|
+| `call_machine_step_refines`, `evaluator_refines` | One call of `ccam_call_machine_step`, and a whole run, does what the model does |
+| `validator_sound` (P3) | If `ccam_validate_multi_function` returns and accepts, the program is valid by `CCAM.md` §3.1 |
+| `create_sound` | If `ccam_call_machine_create` returns and accepts, the program is valid and the machine stands for the model's first state |
+| `evaluator_sound` (P2 and P3 together) | If creation returns and accepts, the run ends with the model's outcome. Validity is a conclusion here, not an assumption |
+
+Its `docs/architecture/LEAN-EVALUATOR-PROOF.md` maps the run theorems to R03.01 to R03.10, R05.01 and
+R05.02. `validator_sound` bears on the in-memory part of R02.02 to R02.04. What they do not give:
+
+- **"If it returns."** Nothing shows that the validator or the creation of the machine always returns,
+  or never stops on a runtime check.
+- **One direction only.** That every valid program within the limits is accepted, and which error a
+  refused program gets, is tested, not proved.
+- **`EMIT_BYTES` is excluded.** The validator accepts this instruction and CCAM v0.1 does not have it, so
+  a program that uses it is accepted by the code and is outside the theorems.
+- **They start from well-typed records in memory.** The JSON decoder (P1), which would make those records
+  from a document, does not exist. Memory operations are outside v0.1.
+- **They trust** the compiler's lexer and parser, the exporter, the meaning that `Source/Lang.lean` gives
   to Capstan, the compiler and runtime, and Lean's kernel. Running out of memory or stack is left out.
-- **It is about a second model.** `Machine.lean`, which the Lean column of §3 cites, is not the model used,
-  and no theorem relates the two.
-- **R03.06** is covered inside the evaluator only. Byte output, open memory regions and the JSON decoder
-  (P1) are outside it.
+- **They are about a second model.** `Machine.lean`, which the Lean column of §3 cites, is not the model
+  used, and no theorem relates the two.
+- **R03.06** is covered inside the evaluator only.
 
 Checked here on 27 December 2026 at that commit: `lake build --wfail` passed; the axiom audit lists only
 `propext`, `Classical.choice` and `Quot.sound`; a search of its `Source` and `Compiler` directories found
-no `sorry`, `admit`, added axiom or `native_decide`; the exported trees match the source, and three
-deliberate changes to the evaluator were each noticed; Lean's reading and Capstan agreed on 47 programs, 30 of them random. GitHub's
-checks on that commit had not finished. No status in §3 changes: the proof is unmerged and no independent
-person has reviewed it.
+no `sorry`, `admit`, added axiom or `native_decide`; the exported trees match the source, and four
+deliberate changes to the evaluator were each noticed; Lean's reading and Capstan agreed on 64 programs,
+and on the validator's answer for 120 programs with a fault. GitHub's checks on that commit had not
+finished. No status in §3 changes: the proofs are unmerged and no independent person has reviewed them.
 
 **What the Lean on the candidate rests on.** `lake build` passes with warnings as errors, and the
 axiom audit reports only `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`,
