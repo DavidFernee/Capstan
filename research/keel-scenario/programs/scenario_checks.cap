@@ -8,17 +8,19 @@ int main(){Tally z=new Tally{good:0,bad:0};if(let dir=host_start_directory("read
     int same=0;int other=0;for(int i=1;i<=20;i+=1){Outcome a=callout(s.draw(i));if(alike_(a,callout(s.draw(i)))){same+=1;}if(!alike_(a,callout(s.draw(i+1)))){other+=1;}}z.check("a seed repeats",same==20);z.check("seeds differ",other==20);
     // values drawn stay in range, and average where a triangle's do
     s.set(TANK,1000,1200,2600);int sum=0;bool in_=true;for(int i=0;i<20000;i+=1){int v=s.one(TANK,chance_of(i,TANK));sum+=v;if(v<1000||v>2600){in_=false;}}z.check("draws stay between low and high",in_);z.check("draws average (low+mid+high)/3",near_(sum/20000,1600,5));
+    s.set(FIRST_TRUCKS,2,3,4);int threes=0;for(int i=0;i<20000;i+=1){if(s.one(FIRST_TRUCKS,chance_of(i,FIRST_TRUCKS))==3){threes+=1;}}z.check($"2 to 4 trucks are 3 three times in four: {threes}",near_(threes,15000,20));
     // two figures of one run have nothing to do with each other
     int both=0;for(int i=0;i<20000;i+=1){if((chance_of(i,GROWS)<524288)==(chance_of(i,FOUND)<524288)){both+=1;}}z.check("figures are drawn apart",near_(both,10000,30));
     // a fire nobody fights: 1 MW at `grows`, four times that at twice the time, never past the walls
     s.set(GROWS,300,300,300);s.set(HEAT,500,500,500);s.set(FUEL,1180,1180,1180);s.set(CELL,500,500,500);s.set(FLOOR,2000,2000,2000);s.set(WALL_HOLDS,30,30,30);Hall h=hall(s.draw(1));int one=0;int two=0;int most=0;int breaks=-1;
-    for(int i=0;i<14400;i+=1){h.second(0);if(i==299){one=h.reached;}if(i==599){two=h.reached;}if(breaks<0&&h.reached>500000000){breaks=i;}most=m_most_(most,h.reached);}
+    for(int i=0;i<14400;i+=1){h.second(0,0);if(i==299){one=h.reached;}if(i==599){two=h.reached;}if(breaks<0&&h.reached>500000000){breaks=i;}most=m_most_(most,h.reached);}
     // it starts as a tenth of a square metre already alight, which puts it 67 s ahead
     z.check($"1 MW, 2 m2, at 300 s from nought: {one/10000}",near_(one,2000000*367/300*367/300,30));z.check("grows as the square of time",near_(two,2000000*667/300*667/300,30));z.check("stops at the walls, then at the building's",most==2000000000);z.check("the fire wall holds its half hour",breaks-h.full>=1800&&breaks-h.full<1900);z.check("and the fire burns itself out",h.alight<1000000);
     // edge_speed is what the square law needs
     z.check("the edge's speed",near_(edge_speed(500,300),2660,5));
     // water: what lands puts out per_m2 of floor; Heskestad's flame for 10 MW from 20 m2 is 4.3 m
-    s.set(PER_M2,50,50,50);Hall w=hall(s.draw(1));for(int i=0;i<900;i+=1){w.second(0);}int before=w.alight;w.second(100);z.check("100 L at 50 L/m2 puts out 2 m2",w.drowned==2000000&&before>w.alight);
+    s.set(PER_M2,50,50,50);s.set(LANDS,1000,1000,1000);s.set(SWEEP,0,0,0);Hall w=hall(s.draw(1));for(int i=0;i<900;i+=1){w.second(0,0);}int before=w.alight;w.second(100,1);z.check("100 L at 50 L/m2 puts out 2 m2",w.drowned==2000000&&before>w.alight);
+    s.set(LANDS,500,500,500);s.set(SWEEP,10,10,10);Hall m=hall(s.draw(1));m.alight=20000000;z.check("half the water lands, and two jets of 10 m2 over a fire of 20 find it half the time",near_(m.put_out(100,2),500000,2));m.alight=2000000;z.check("a smaller fire is harder to find",m.put_out(100,2)<100000);
     Hall f=hall(s.draw(1));f.alight=20000000;f.reached=20000000;z.check($"flame height, dm: {f.flame_dm()}",f.flame_dm()>=41&&f.flame_dm()<=44);
     // books: with no hydrant and no more trucks, no more water is used than was brought
     s.set(TANK,1500,1500,1500);s.set(HYDRANTS,0,0,0);s.set(FIRST_TRUCKS,2,2,2);s.set(MOST_TRUCKS,2,2,2);s.set(CELL,2000,2000,2000);bool kept=true;bool all_=false;for(int i=1;i<=20;i+=1){Outcome o=callout(s.draw(i));if(o.water>3000){kept=false;}if(o.water>=2990){all_=true;}}z.check("no more water than was brought",kept);z.check("and all of it can be used",all_);

@@ -1,4 +1,4 @@
-// The model beside published records of real building fires, size by size. NOTHING here was used to set the model.
+// The model beside published records of real building fires, size by size. Only London was used to set the model, and only its figures `lands` and `sweep`; the others only score it.
 //   records FIRST COUNT        reads scenario.csv (scenarios/any_building.csv is meant)
 // For each run that ended, what a record says of a fire that burnt the same area, and the model's figure as a percentage of it.
 //   London, 307 fires that were not homes, 1994 to 1997 (Sardqvist, Lund report 7003): 61 A^0.57 L/min; 0.11 A^1.1 m3; 1.88 A^0.52 min of water
@@ -10,10 +10,10 @@ int mid_of_(List<int> l){int n=l.len();for(int gap=n/2;gap>0;gap=gap/2){for(int 
 int main(){List<Tainted> a=args(2,8,16);if(a.len()<2){return 2;}int from=figure_asked_(a[0]);int count=figure_asked_(a[1]);if(from<0||count<1){return 2;}
     if(let dir=host_start_directory("read")){if(let t=dir_read(dir,"scenario.csv",SCENARIO_MOST)){if(let s=scenario(t)){List<Outcome> l=new List<Outcome>();for(int i=0;i<count;i+=1){l.push(callout(s.draw(from+i)));}
         List<int> step=new List<int>();step.push(10);step.push(30);step.push(100);step.push(300);step.push(1000);step.push(3001);
-        println("The model as a percentage of the record, middle run of each size. 100 is agreement.");println("burnt m2      runs | flow: London Britain Chicago | water: London | time to hold: London Chicago Thomas");
+        println("The model as a percentage of the record, middle run of each size. 100 is agreement.");println("burnt m2      runs | flow: London Britain Chicago | water: London | water at work: London | time to hold: Chicago Thomas");
         for(int b=0;b+1<step.len();b+=1){List<int> f1=new List<int>();List<int> f2=new List<int>();List<int> f3=new List<int>();List<int> w1=new List<int>();List<int> h1=new List<int>();List<int> h2=new List<int>();List<int> h3=new List<int>();
-            for(int i=0;i<count;i+=1){Outcome o=l[i];if(o.hold<0||o.area<step[b]||o.area>=step[b+1]){continue;}int m=o.area;int flow=q_int(o.flow)*100;int held=q_div(q_int(o.hold*100),q_int(60));
+            for(int i=0;i<count;i+=1){Outcome o=l[i];if(o.hold<0||o.area<step[b]||o.area>=step[b+1]){continue;}int m=o.area;int flow=q_int(o.flow)*100;int held=q_div(q_int(o.hold*100),q_int(60));int worked=q_div(q_int(o.out*100),q_int(60));
                 f1.push(q_to(q_div(flow,power_(q_int(61),m,qn(57,100))),1));f2.push(q_to(q_div(flow,q_mul(q_int(60),q_exp(qn(-1486,1000)+q_mul(q_ln(q_int(m)*10764/1000),qn(5996,10000))))),1));f3.push(q_to(q_div(flow,power_(qn(744,10),m,qn(664,1000))),1));
-                w1.push(q_to(q_div(q_int(o.water)/10,power_(qn(11,100),m,qn(11,10))),1));h1.push(q_to(q_div(held,power_(qn(188,100),m,qn(52,100))),1));h2.push(q_to(q_div(held,power_(qn(166,100),m,qn(559,1000))),1));h3.push(q_to(q_div(held,power_(qn(33,10),m,qn(5,10))),1));}
-            println($"{step[b]} to {step[b+1]-1}: {f1.len()} | {mid_of_(f1)} {mid_of_(f2)} {mid_of_(f3)} | {mid_of_(w1)} | {mid_of_(h1)} {mid_of_(h2)} {mid_of_(h3)}");}
+                w1.push(q_to(q_div(q_int(o.water)/10,power_(qn(11,100),m,qn(11,10))),1));h1.push(q_to(q_div(worked,power_(qn(188,100),m,qn(52,100))),1));h2.push(q_to(q_div(held,power_(qn(166,100),m,qn(559,1000))),1));h3.push(q_to(q_div(held,power_(qn(33,10),m,qn(5,10))),1));}
+            println($"{step[b]} to {step[b+1]-1}: {f1.len()} | {mid_of_(f1)} {mid_of_(f2)} {mid_of_(f3)} | {mid_of_(w1)} | {mid_of_(h1)} | {mid_of_(h2)} {mid_of_(h3)}");}
         return 0;}return 3;}return 3;}return 0;}

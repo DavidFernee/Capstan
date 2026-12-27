@@ -4,7 +4,7 @@
 //
 // SIMULATION ONLY. Not for deciding how to fight a real fire.
 //
-// The first truck is the electric one. Every truck brings its tank and works its jets once it has set up. Tanks feed the jets until a
+// The first truck is the electric one. Every truck brings its tank and works its first jet once it has set up, its others one by one after that. Tanks feed the jets until a
 // hydrant is connected; after that the hydrants give what the main can. A dam or river comes in later, if there is one. While the fire is
 // growing, more trucks are asked for. The jets are shared evenly among the trucks at work, so the electric truck's pump does its share.
 export const int LASTS=28800;                     // a run is given up after eight hours
@@ -16,20 +16,20 @@ export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int
 export int pump_watts(Drawn d,int flow,int from_pressure){int work=flow*m_most_(d.of(PUMP_PRESSURE)-from_pressure,150)/60;int rated=2000*1000/60;return d.of(IDLE)+work*(d.of(RATED_POWER)-d.of(IDLE))/rated;}
 export const int LOW_CHARGE=200;                  // thousandths of the battery left when the generator starts, as Berlin's does
 export Outcome callout(Drawn d){
-    Hall h=hall(d);int found=d.of(FOUND);int per_truck=d.of(JETS)*d.of(JET_FLOW);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
+    Hall h=hall(d);int found=d.of(FOUND);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
     for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives+d.of(ASK_EVERY);
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
     Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0};
     int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();int last=h.reached;
     for(int t=0;t<LASTS;t+=1){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
-        int ready=0;for(int i=0;i<here;i+=1){if(comes[i]+d.of(SET_UP)<=t){ready+=1;}}
-        int want=ready*per_truck;int comes_in=0;if(here>0&&t>=arrives+d.of(HYDRANT_AFTER)){comes_in=m_least_(m_least_(d.of(HYDRANTS),here)*d.of(HYDRANT_FLOW),d.of(MAIN_FLOW));}bool on_main=comes_in>0;if(d.of(OPEN_FLOW)>0&&here>0&&t>=arrives+d.of(OPEN_AFTER)){comes_in+=d.of(OPEN_FLOW);}
+        int ready=0;int jets=0;for(int i=0;i<here;i+=1){int since=t-comes[i]-d.of(SET_UP);if(since>=0){ready+=1;jets+=m_least_(1+since/m_most_(d.of(NEXT_JET),1),d.of(JETS));}}
+        int want=jets*d.of(JET_FLOW);int comes_in=0;if(here>0&&t>=arrives+d.of(HYDRANT_AFTER)){comes_in=m_least_(m_least_(d.of(HYDRANTS),here)*d.of(HYDRANT_FLOW),d.of(MAIN_FLOW));}bool on_main=comes_in>0;if(d.of(OPEN_FLOW)>0&&here>0&&t>=arrives+d.of(OPEN_AFTER)){comes_in+=d.of(OPEN_FLOW);}
         // litres a minute into litres this second, with nothing lost in the rounding
         int flow=m_least_(want,comes_in);if(want>flow&&tank>0){int more=m_least_(want-flow,tank*60);flow+=more;owed+=more;int took=owed/60;owed-=took*60;tank=m_most_(tank-took,0);}
         if(want>flow&&want>0){o.short_+=1;if(o.dry<0){o.dry=t-m_most_(began,0);if(began<0){o.dry=0;}if(o.first==NOTHING){o.first=TANKS_DRY;}}}
         if(flow>0&&began<0){began=t;}ml+=flow;int litres=ml/60;ml-=litres*60;o.water+=litres;given.push(o.water);
-        h.second(litres);o.megawatts=m_most_(o.megawatts,h.megawatts_10());o.flame=m_most_(o.flame,h.flame_dm());
+        h.second(litres,jets);o.megawatts=m_most_(o.megawatts,h.megawatts_10());o.flame=m_most_(o.flame,h.flame_dm());
         if(t>=arrives){int mine=0;if(ready>0){mine=flow/ready;}int helped=0;if(on_main){helped=d.of(HYDRANT_PRESSURE);}int w=pump_watts(d,mine,helped);
             if(charge>low){charge-=w;o.from_battery+=w/60;if(charge<=low){o.generator=t-arrives;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}else if(from_diesel>0){from_diesel-=w/100;if(from_diesel<=0){o.diesel=t-arrives;if(o.first==NOTHING){o.first=DIESEL_OUT;}}}}
         if(here>0&&t==asks){if(h.reached>last+last/50){for(int i=0;i<d.of(MORE_TRUCKS)&&comes.len()<d.of(MOST_TRUCKS);i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}}last=h.reached;asks+=d.of(ASK_EVERY);}
