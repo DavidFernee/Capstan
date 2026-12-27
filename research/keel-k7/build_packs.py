@@ -9,7 +9,7 @@ sys.path.insert(0, str(HERE)); from sources import CREW_PACK, PACK, VICTORY_PACK
 def run(*c):
     print("RUN", *c, flush=True); subprocess.run([str(x) for x in c], cwd=ROOT, check=True, timeout=300)
 def made(name, files):   # one of the programs that make packs, by both back ends
-    src = [str(REL / n) for n in files]
+    src = [f"{REL}/" + n for n in files]   # not REL / n: a file beside this folder says where it is when it is added on
     run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", REL / f"build/{name}-native", *src); (OUT / f"{name}-native").chmod(0o700)
     run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / f"build/{name}.c", *src)
     run("cc", "-O2", "-std=gnu11", "-Iruntime", *(["-DCAP_ARENA=0"] if name in ("crew_pack", "victory-pack") else []), REL / f"build/{name}.c", "-o", REL / f"build/{name}-c")
