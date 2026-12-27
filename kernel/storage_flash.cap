@@ -14,6 +14,7 @@ const int LANES_ONE = 1;
 const int LANES_TWO = 65537;            // the same number in both halves of a word
 const int FLASH_ARRAY = 255;            // commands: answer with what is kept,
 const int FLASH_QUERY = 152;            // ... with what kind of chip it is,
+const int FLASH_STATE = 112;            // ... with how its work goes,
 const int FLASH_FORGET = 80;            // ... forget what went wrong before,
 const int FLASH_WRITE = 64;             // ... write the word that comes next,
 const int FLASH_ERASE = 32;             // ... erase this sector,
@@ -33,6 +34,7 @@ export struct Flash {
     int lanes;
     ChipShape shape;
     bool reading;               // whether it answers with what it keeps, rather than with how its work goes
+    bool written;               // whether it was told to write or erase since it last settled
     bool works;
 }
 
@@ -48,7 +50,7 @@ export ChipShape flash_shape(Flash f) { return new ChipShape{sectors: f.shape.se
 export bool flash_works(Flash f) { return f.works; }
 
 Flash made(int lanes, int pages, int sector_words) {
-    Flash f = new Flash{lanes: lanes, shape: new ChipShape{sectors: pages * PAGE_WORDS / sector_words, sector_words: sector_words}, reading: false, works: true};
+    Flash f = new Flash{lanes: lanes, shape: new ChipShape{sectors: pages * PAGE_WORDS / sector_words, sector_words: sector_words}, reading: false, written: false, works: true};
     schooner_set_chip(0, FLASH_FORGET * lanes);
     return f;
 }
@@ -87,6 +89,7 @@ void finish_work(Flash f, int at) {
 void write_half(Flash f, int at, Tainted int value) {
     if (!f.works || at < 0 || at >= 2 * f.shape.sectors * f.shape.sector_words) { return; }
     f.reading = false;
+    f.written = true;
     schooner_set_chip(at, FLASH_WRITE * f.lanes);
     schooner_set_chip(at, value);
     finish_work(f, at);
@@ -106,9 +109,19 @@ impl Chip<Flash> for Flash {
         if (!self.works || sector < 0 || sector >= self.shape.sectors) { return; }
         int at = 2 * sector * self.shape.sector_words;
         self.reading = false;
+        self.written = true;
         schooner_set_chip(at, FLASH_ERASE * self.lanes);
         schooner_set_chip(at, FLASH_SURE * self.lanes);
         finish_work(self, at);
     }
-    void chip_settle(Flash self) {}         // finish_work has waited for every word already
+    // finish_work has waited for every word already. A chip that is really a file on another machine also has to know when
+    // everything before must be on the disk: asked here for its state, it says that it is busy until that is so. A chip
+    // that was given no work since it forgot its state may have none to tell (QEMU's).
+    void chip_settle(Flash self) {
+        if (!self.works || !self.written) { return; }
+        self.reading = false;
+        self.written = false;
+        schooner_set_chip(0, FLASH_STATE * self.lanes);
+        finish_work(self, 0);
+    }
 }

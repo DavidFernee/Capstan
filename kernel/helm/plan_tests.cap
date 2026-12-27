@@ -15,10 +15,12 @@ Role role_at(int n) {
     if (n == 7) { return Role.Network; }
     if (n == 8) { return Role.Screen; }
     if (n == 9) { return Role.StopController; }
-    return Role.Storage;
+    if (n == 10) { return Role.Storage; }
+    return Role.App;
 }
 
-const int ROLES = 11;
+const int ROLES = 12;
+const int ROBOT_ROLES = 11;        // all but the app
 
 Plan empty_plan(Edition e) {
     return new Plan{
@@ -34,7 +36,7 @@ Plan robot() { return robot_in(Edition.Robot); }
 
 Plan robot_in(Edition e) {
     Plan p = empty_plan(e);
-    for (int i = 0; i < ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0}); }
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0}); }
     link(p, 0, Door.Motors);
     link(p, 2, Door.Sense);
     link(p, 3, Door.Reset);
@@ -70,8 +72,8 @@ string started(Plan p) {
 test "a sound robot starts, and so do a television and a device" {
     assert(started(robot()) == "");
     Plan tv = empty_plan(Edition.Television);
-    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0});
-    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0});
+    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
+    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
     link(tv, 0, Door.Internet);
     assert(started(tv) == "");
     tv.edition = Edition.Devices;
@@ -81,8 +83,8 @@ test "a sound robot starts, and so do a television and a device" {
 test "only the listed programs may use each door" {
     // Written out here on its own, so that a change to the rule has to be made twice. Rows are
     // doors in the order of `door_at`; columns are roles in the order of `role_at`.
-    string table = "10000000000" + "00001000000" + "00100000000" + "01111111111" + "00010000000" +
-        "00000100000" + "00000011100" + "00000110100" + "00000110000" + "00000000010" + "00000110100";
+    string table = "100000000000" + "000010000000" + "001000000000" + "011111111110" + "000100000000" +
+        "000001000000" + "000000111000" + "000001101000" + "000001100000" + "000000000100" + "000001101000" + "000000000001";
     for (int d = 0; d < PLAN_DOORS; d += 1) {
         assert(door_number(door_at(d)) == d);
         for (int r = 0; r < ROLES; r += 1) {
@@ -93,7 +95,7 @@ test "only the listed programs may use each door" {
 
 test "a plan that joins what must be kept apart is refused, for every role and door" {
     int refused = 0;
-    for (int r = 0; r < ROLES; r += 1) {
+    for (int r = 0; r < ROBOT_ROLES; r += 1) {
         for (int d = 0; d < PLAN_DOORS; d += 1) {
             Plan p = robot();
             link(p, r, door_at(d));
@@ -104,7 +106,78 @@ test "a plan that joins what must be kept apart is refused, for every role and d
             } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area"); }
         }
     }
-    assert(refused == 94);
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        Plan p = desktop();
+        link(p, 1, door_at(d));
+        string why = "a link is given twice";
+        if (door_at(d) != Door.Window) {
+            why = "a program is linked to a door its role may not use";
+            refused += 1;
+        }
+        assert(started(p) == why);
+    }
+    assert(refused == 105 + PLAN_DOORS - 1);
+}
+
+// A desktop with two apps.
+Plan desktop() { return desktop_in(Edition.Devices); }
+
+Plan desktop_in(Edition e) {
+    Plan p = empty_plan(e);
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0});
+    for (int i = 0; i < 2; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325});
+        link(p, 1 + i, Door.Window);
+    }
+    return p;
+}
+
+test "only an app has a window, it says how large, and it has a desktop to show it" {
+    assert(started(desktop()) == "");
+    assert(started(desktop_in(Edition.Television)) == "");
+    Plan p = desktop();
+    p.programs[1].window = 0;
+    assert(started(p) == "an app's window is not said");
+    p.programs[1].window = -1;
+    assert(started(p) == "a window has no such size");
+    p.programs[1].window = PLAN_MOST_MEMORY + 1;
+    assert(started(p) == "a window has no such size");
+    p.programs[1].window = PLAN_MOST_MEMORY;
+    assert(started(p) == "");
+    p = desktop();
+    PlanLink _last = p.links.remove_at(1);
+    assert(started(p) == "an app is not linked to the desktop");
+    p = desktop();
+    p.programs[0].role = Role.Planner;
+    p.programs[0].screen = 0;
+    assert(started(p) == "a link leads to a service that is not there");
+    p = desktop();
+    p.programs[0].window = 1;
+    assert(started(p) == "only an app has a window");
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        p = robot();
+        p.programs[i].window = 1;
+        assert(started(p) == "only an app has a window");
+    }
+    p = robot();
+    p.programs.push(desktop().programs[1]);
+    link(p, ROBOT_ROLES, Door.Window);
+    assert(started(p) == "a robot has no apps");
+}
+
+test "a system that came up with an app on a robot does not pass" {
+    Plan p = robot();
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0});
+    match (plan_start(p)) {
+        case Refused(_reason) { assert(false); }
+        case Running(s) {
+            assert(starts_safely(s, p));
+            p.programs[ROBOT_ROLES].role = Role.App;
+            assert(!starts_safely(s, p));
+            p.edition = Edition.Devices;
+            assert(starts_safely(s, p));
+        }
+    }
 }
 
 test "a robot without any one of its safety parts is refused" {
@@ -175,7 +248,7 @@ test "a plan that gives storage to nobody, to a stranger or twice is refused" {
     PlanArea _again = p.areas.remove_at(2);
     p.areas.push(new PlanArea{program: 5, owner: 3, blocks: 1});
     assert(started(p) == "an area is given to a program that is not linked to the storage");
-    p.areas[2].program = ROLES;
+    p.areas[2].program = ROBOT_ROLES;
     assert(started(p) == "an area names no program");
     p.areas[2].program = -1;
     assert(started(p) == "an area names no program");
@@ -196,12 +269,12 @@ test "a plan that gives storage to nobody, to a stranger or twice is refused" {
 test "a plan that is malformed or cannot keep time is refused" {
     assert(started(empty_plan(Edition.Devices)) == "wrong number of programs");
     Plan p = robot();
-    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0}); }
+    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0}); }
     assert(started(p) == "wrong number of programs");
     PlanProgram _extra = p.programs.remove_at(PLAN_MAX_PROGRAMS);
     assert(started(p) == "");
     p = robot();
-    link(p, ROLES, Door.Stop);
+    link(p, ROBOT_ROLES, Door.Stop);
     assert(started(p) == "a link names no program");
     p = robot();
     link(p, -1, Door.Stop);
@@ -350,18 +423,25 @@ test "the check of a step refuses what a step may not do" {
     assert(!is_step(before, before));
 }
 
-test "whatever the programs of a running robot ask for, none reaches beyond its role" {
+// Mostly the robot, and now and then the desktop with its apps.
+Plan plan_for(int run) {
+    if (run % 4 == 3) { return desktop(); }
+    return robot();
+}
+
+test "whatever the programs of a running system ask for, none reaches beyond its role" {
     Random r = new Random{state: 2512};
     int delivered = 0;
     int minted = 0;
     for (int run = 0; run < 40; run += 1) {
-        match (plan_start(robot())) {
+        Plan p = plan_for(run);
+        match (plan_start(p)) {
             case Refused(_reason) { assert(false); }
             case Running(s) {
                 Kernel k = s.kernel;
                 assert(sound(k));
                 for (int step = 0; step < 1200; step += 1) {
-                    int i = below(r, ROLES);
+                    int i = below(r, p.programs.len());
                     int me = s.threads[i];
                     if (!runnable(k, me)) { continue; }
                     int a = held(r, k, me);
@@ -407,7 +487,7 @@ test "whatever the programs of a running robot ask for, none reaches beyond its 
                     }
                     assert(is_step(before, holdings(s)));
                     if (got != KResult.Done && got != KResult.Blocked) { continue; }
-                    for (int j = 0; j < ROLES; j += 1) { assert(within_role(s, robot(), j)); }
+                    for (int j = 0; j < p.programs.len(); j += 1) { assert(within_role(s, p, j)); }
                 }
                 assert(sound(k) && !runnable(k, 2));
             }

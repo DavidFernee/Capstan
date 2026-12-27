@@ -62,3 +62,6 @@
 - Schooner: storage that survives a restart. A plan says which programs may save, and how much; only the storage program has the flash
   chip (`kernel/storage_program.cap`, `kernel/storage_flash.cap`), and nothing is kept unsealed. Tested on both of QEMU's boards with the
   power cut in the middle of saves (`tests/helm/storage.py`).
+- Schooner: the rules for windows that several programs show on one desktop. A plan says how large each app's window is; the app
+  writes it, the desktop reads it, nobody runs it, and two apps share nothing. `lib/hol/space.cap` and `lib/hol/plan_start.cap` prove
+  this of the source. No image shows such a window yet.

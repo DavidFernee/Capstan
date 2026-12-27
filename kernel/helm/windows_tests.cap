@@ -1,0 +1,143 @@
+// Tests of windows_fault, and of what space.cap makes of the same parts.
+import "plan.cap";
+import "space.cap";
+import "windows.cap";
+
+const int FIRST = 8192;
+const int WINDOW = 5;
+
+// A desktop and two apps, numbered in this order.
+Plan desktop() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+    };
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
+    for (int i = 0; i < 2; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: WINDOW + i});
+        p.links.push(new PlanLink{program: 1 + i, door: Door.Window});
+    }
+    return p;
+}
+
+int first_of(int app) { return FIRST + 100 * app; }
+
+const int WINDOW_USE = 0;
+const int VIEW_USE = 1;
+const int DATA_USE = 2;
+const int CONSTANTS_USE = 3;
+const int MORE = 99;
+
+// A part that differs from what `images` has below, in five numbers: whose it is, which of its parts, the use, the first
+// page and how many. MORE adds one, and no pages takes it away.
+List<int> other(int program, int at, int use, int first, int pages) {
+    List<int> out = new List<int>();
+    out.push(program);
+    out.push(at);
+    out.push(use);
+    out.push(first);
+    out.push(pages);
+    return out;
+}
+
+List<int> two(List<int> a, List<int> b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
+void add_part(List<Part> parts, int use, int first, int pages) {
+    if (pages == 0) { return; }
+    if (use == WINDOW_USE) { parts.push(new Part{use: Use.Window, first: first, pages: pages}); }
+    if (use == VIEW_USE) { parts.push(new Part{use: Use.View, first: first, pages: pages}); }
+    if (use == DATA_USE) { parts.push(new Part{use: Use.Data, first: first, pages: pages}); }
+    if (use == CONSTANTS_USE) { parts.push(new Part{use: Use.Constants, first: first, pages: pages}); }
+}
+
+// Whether `others` says something of this part, which is then added as it says.
+bool changed(List<Part> parts, List<int> others, int program, int at) {
+    bool found = false;
+    for (int k = 0; k < others.len(); k += 5) {
+        if (others[k] != program || others[k + 1] != at) { continue; }
+        add_part(parts, others[k + 2], others[k + 3], others[k + 4]);
+        found = true;
+    }
+    return found;
+}
+
+// What each of them has: code, and then the windows. Part 1 + i of the desktop is its view of app 1 + i.
+List<Image> images(List<int> others) {
+    List<Image> all = new List<Image>();
+    for (int i = 0; i < 3; i += 1) {
+        List<Part> parts = new List<Part>();
+        parts.push(new Part{use: Use.Code, first: first_of(i), pages: 1});
+        if (i == 0) {
+            for (int app = 1; app < 3; app += 1) { if (!changed(parts, others, 0, app)) { add_part(parts, VIEW_USE, first_of(app) + 10, WINDOW - 1 + app); } }
+        } else if (!changed(parts, others, i, 1)) { add_part(parts, WINDOW_USE, first_of(i) + 10, WINDOW - 1 + i); }
+        bool _more = changed(parts, others, i, MORE);
+        all.push(new Image{parts: parts});
+    }
+    return all;
+}
+
+List<Image> as_planned() { return images(new List<int>()); }
+
+string built(List<Image> images) {
+    int parts = 0;
+    for (int i = 0; i < images.len(); i += 1) { parts += images[i].parts.len(); }
+    Machine on = new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: 2048, kernel_table: 768, first_table: 2048, table_pages: 100, programs_end: 16384, memory_end: 16384};
+    match (spaces_build(images, on, new List<int>(parts * SPACE_CHANCE, 12345))) {
+        case Safe(_spaces) { return ""; }
+        case Refused(why) { return why; }
+    }
+}
+
+test "a desktop that looks at each app's window is as its plan says" {
+    assert(plan_fault(desktop()) == "");
+    assert(windows_fault(desktop(), as_planned()) == "");
+    assert(built(as_planned()) == "");
+}
+
+string fault(List<int> others) { return windows_fault(desktop(), images(others)); }
+
+string maps(List<int> others) { return built(images(others)); }
+
+test "a window that is missing, larger, or somebody else's is refused" {
+    string another = "a program has another window than its plan says";
+    int at = first_of(1) + 10;
+    assert(fault(other(1, 1, DATA_USE, at, WINDOW)) == "the desktop looks at what is nobody's window");
+    assert(fault(two(other(1, 1, DATA_USE, at, WINDOW), other(0, 1, VIEW_USE, at, 0))) == another);
+    assert(fault(two(other(1, 1, WINDOW_USE, at, WINDOW + 1), other(0, 1, VIEW_USE, at, WINDOW + 1))) == another);
+    assert(fault(other(1, MORE, WINDOW_USE, at + 50, WINDOW)) == another);
+    assert(fault(two(other(1, MORE, WINDOW_USE, at + 50, WINDOW), other(0, MORE, VIEW_USE, at + 50, WINDOW))) == another);
+    assert(fault(other(0, MORE, WINDOW_USE, first_of(0) + 50, 1)) == another);
+    assert(windows_fault(desktop(), new List<Image>()) == "not one image for each program");
+}
+
+test "only the desktop looks, at whole windows, and at each of them once" {
+    int at = first_of(1) + 10;
+    List<int> app = other(2, MORE, VIEW_USE, at, WINDOW);
+    assert(fault(app) == "a program that is not the desktop looks at a window");
+    assert(maps(app) == "two programs look at windows");
+    assert(fault(other(0, 1, VIEW_USE, at, WINDOW - 1)) == "the desktop looks at what is nobody's window");
+    assert(fault(other(0, 1, VIEW_USE, at + 1, WINDOW)) == "the desktop looks at what is nobody's window");
+    assert(fault(other(0, 1, VIEW_USE, at, 0)) == "the desktop does not look at each window once");
+    // the same window twice, and the other not at all: the maps refuse it
+    List<int> twice = other(0, 2, VIEW_USE, at, WINDOW);
+    assert(fault(twice) == "");
+    assert(maps(twice) == "a page is given twice");
+}
+
+test "nothing but a window can be shared, and it only with one that looks" {
+    int at = first_of(1) + 10;
+    assert(maps(other(0, 1, WINDOW_USE, at, WINDOW)) == "a page is given twice");
+    assert(maps(other(0, 1, CONSTANTS_USE, at, WINDOW)) == "a page is given twice");
+    assert(maps(other(0, 1, VIEW_USE, first_of(1), 1)) == "a page is given twice");      // an app's code
+    assert(maps(other(0, 1, VIEW_USE, first_of(1), 50)) == "a page is given twice");
+    assert(maps(two(other(1, MORE, VIEW_USE, at, WINDOW), other(0, 1, VIEW_USE, at, 0))) == "two programs look at windows");
+    assert(maps(two(other(0, 1, VIEW_USE, at, 0), other(0, 2, VIEW_USE, at, 0))) == "");
+    assert(maps(other(0, 1, VIEW_USE, 2047, 1)) == "a part lies in the kernel's memory or beyond the machine's");
+    assert(maps(other(0, 1, VIEW_USE, 2048, 1)) == "a part lies in the memory of the tables");
+    assert(maps(other(0, 1, VIEW_USE, 20000, 1)) == "a part lies outside the memory for programs");
+}

@@ -10,7 +10,9 @@
 // How an insecure map is kept from being written:
 //   1. A page has one use for as long as the system runs, and the use fixes what may be done with it.
 //      There is no use that can be both written and executed, so there is nothing to turn DEP off with.
-//   2. A page belongs to one program. Programs share no memory: they talk by messages.
+//   2. A page belongs to one program, and programs talk by messages. The one thing they share is a
+//      window's picture: its program writes it, and one other program, the desktop, reads it. Only
+//      one program in the system can have such a view, so two programs with windows share nothing.
 //   3. Every part of a program is placed at addresses drawn from `chance`, and none of them can be
 //      asked for, so there is nothing to turn ASLR off with. Around each part lies memory that leads
 //      nowhere. The caller has to draw `chance` from the hardware: a number cannot prove where it came
@@ -33,7 +35,9 @@ export enum Use {
     Code,           // read and executed
     Constants,      // read
     Data,           // read and written: data, heap, stack
-    Registers       // read and written, never cached: a device
+    Registers,      // read and written, never cached: a device
+    Window,         // read and written: the picture that a program shows
+    View            // read: another program's window
 }
 
 export struct Part { Use use; int first; int pages; }        // memory pages from `first` on
@@ -66,7 +70,7 @@ export enum Built { Safe(Spaces spaces), Refused(string reason) }
 export const int SPACE_ENTRIES = 512;
 export const int SPACE_LEVELS = 4;              // tables between an address and its page
 export const int SPACE_MAX_PART = 131072;       // pages in one part: 512 MiB
-export const int SPACE_MAX_PARTS = 8;
+export const int SPACE_MAX_PARTS = 24;          // the desktop has a part for each window
 export const int SPACE_CHANCE = 4;              // random numbers for each part
 export const int SPACE_PAGE = 4096;
 export const int SPACE_MAX_PAGE = 268435456;    // 1 TiB of memory
@@ -103,6 +107,8 @@ int arm_bits(Use use) {
         case Constants { return ARM_ORDINARY | ARM_READ_ONLY | ARM_PROGRAMS_NEVER_RUN; }
         case Data { return ARM_ORDINARY | ARM_PROGRAMS_NEVER_RUN; }
         case Registers { return ARM_PROGRAMS_NEVER_RUN; }
+        case Window { return ARM_ORDINARY | ARM_PROGRAMS_NEVER_RUN; }
+        case View { return ARM_ORDINARY | ARM_READ_ONLY | ARM_PROGRAMS_NEVER_RUN; }
     }
 }
 
@@ -112,6 +118,8 @@ int x86_bits(Use use) {
         case Constants { return PRESENT | FOR_PROGRAMS | NEVER_RUN; }
         case Data { return PRESENT | FOR_PROGRAMS | WRITABLE | NEVER_RUN; }
         case Registers { return PRESENT | FOR_PROGRAMS | WRITABLE | UNCACHED | NEVER_RUN; }
+        case Window { return PRESENT | FOR_PROGRAMS | WRITABLE | NEVER_RUN; }
+        case View { return PRESENT | FOR_PROGRAMS | NEVER_RUN; }
     }
 }
 
@@ -139,6 +147,9 @@ string images_fault(List<Image> images, Machine on) {
                 for (int m = 0; m < images[j].parts.len(); m += 1) {
                     if (j == i && m >= n) { continue; }
                     Part q = images[j].parts[m];
+                    if (j != i && p.use == Use.View && q.use == Use.View) { return "two programs look at windows"; }
+                    // the only pages that two programs may both have
+                    if (j != i && ((p.use == Use.Window && q.use == Use.View) || (p.use == Use.View && q.use == Use.Window))) { continue; }
                     if (overlap(p.first, part_end(p), q.first, part_end(q))) { return "a page is given twice"; }
                 }
             }
@@ -297,8 +308,9 @@ bool root_safe(Tables t, Machine on, int root) {
 }
 
 // Whether every map gives its program only its own pages, each for its one use. `images_fault` sees to
-// it that no page is given twice, or holds a table or the kernel. So no program can reach another's
-// memory, or a table, and no page can be written by anyone and run by anyone.
+// it that no page is given twice, or holds a table or the kernel, but for a window and the one program
+// that looks at it. So no program can reach another's memory, but for that, or a table; no page can be
+// written by two programs; and no page can be written by anyone and run by anyone.
 export bool spaces_safe(Spaces s, List<Image> images, Machine on) {
     if (s.tables.first != on.first_table || s.tables.pages != on.table_pages || s.tables.taken > s.tables.pages) { return false; }
     if (s.roots.len() != images.len() || images_fault(images, on) != "") { return false; }

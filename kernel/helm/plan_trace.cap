@@ -16,7 +16,7 @@ import "plan.cap";
 const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
-const int ROLES = 11;
+const int ROLES = 12;
 const int TRIES = 200;
 
 struct Random { int state; }
@@ -42,7 +42,8 @@ Role role_at(int n) {
     if (n == 7) { return Role.Agent; }
     if (n == 8) { return Role.Network; }
     if (n == 9) { return Role.Screen; }
-    return Role.Storage;
+    if (n == 10) { return Role.Storage; }
+    return Role.App;
 }
 
 int role_number(Role role) {
@@ -238,14 +239,14 @@ Plan empty_plan(Edition e, List<Role> roles) {
         edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
     };
-    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0}); }
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0}); }
     return p;
 }
 
 int main() {
     Random r = new Random{state: 1225};
     List<Role> all = new List<Role>();
-    for (int i = 0; i < ROLES; i += 1) { all.push(role_at(i)); }
+    for (int i = 0; i < ROLES; i += 1) { if (role_at(i) != Role.App) { all.push(role_at(i)); } }
     all.push(Role.Agent);
     Plan robot = empty_plan(Edition.Robot, all);
     for (int i = 0; i < all.len(); i += 1) {
@@ -263,6 +264,11 @@ int main() {
     Plan tv = empty_plan(Edition.Television, few);
     link(tv, 0, Door.Internet);
     link(tv, 2, Door.Display);
+    one_system(r, tv);
+    for (int i = 0; i < 2; i += 1) {
+        tv.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 8});
+        link(tv, 3 + i, Door.Window);
+    }
     one_system(r, tv);
     println("end");
     return 0;

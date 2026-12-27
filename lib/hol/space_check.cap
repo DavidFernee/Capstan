@@ -14,11 +14,13 @@ export List<string> space_uses() {
     out.push("USE_Constants");
     out.push("USE_Data");
     out.push("USE_Registers");
+    out.push("USE_Window");
+    out.push("USE_View");
     return out;
 }
 
 // The uses whose pages can be written, and those whose pages a program can run, on either processor.
-export string space_writes() { return "\\u. u = USE_Data \\/ u = USE_Registers"; }
+export string space_writes() { return "\\u. u = USE_Data \\/ u = USE_Registers \\/ u = USE_Window"; }
 
 export string space_runs() { return "\\u. u = USE_Code"; }
 
@@ -27,7 +29,7 @@ export struct SpaceCheck { string name; string params; string says; }
 // The functions, each after those it calls: each term says that the function answers true.
 export List<SpaceCheck> space_checks() {
     List<SpaceCheck> out = new List<SpaceCheck>();
-    out.push(new SpaceCheck{name: "IMAGES_FAULT", params: "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx", says: "(!i1. (SUC i1 <= ni) ==> ((((SUC 0) <= (np i1)) /\\ ((np i1) <= mq)) /\\ (!n2. (SUC n2 <= (np i1)) ==> ((((SUC 0) <= (sz i1 n2)) /\\ ((sz i1 n2) <= mp)) /\\ ((((fi i1 n2) <= mx) /\\ ((ke <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= kf))) /\\ ((((~((us i1 n2) = USE_Registers)) \\/ ((me <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= kf))) /\\ (((us i1 n2) = USE_Registers) \\/ ((kf <= (fi i1 n2)) /\\ (((fi i1 n2) + (sz i1 n2)) <= pe)))) /\\ ((((ft + tp) <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= ft)) /\\ (!j3. (j3 <= i1) ==> (!m4. (SUC m4 <= (np j3)) ==> (((j3 = i1) /\\ (n2 <= m4)) \\/ ((((fi j3 m4) + (sz j3 m4)) <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= (fi j3 m4)))))))))))))"});
+    out.push(new SpaceCheck{name: "IMAGES_FAULT", params: "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx", says: "(!i1. (SUC i1 <= ni) ==> ((((SUC 0) <= (np i1)) /\\ ((np i1) <= mq)) /\\ (!n2. (SUC n2 <= (np i1)) ==> ((((SUC 0) <= (sz i1 n2)) /\\ ((sz i1 n2) <= mp)) /\\ ((((fi i1 n2) <= mx) /\\ ((ke <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= kf))) /\\ ((((~((us i1 n2) = USE_Registers)) \\/ ((me <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= kf))) /\\ (((us i1 n2) = USE_Registers) \\/ ((kf <= (fi i1 n2)) /\\ (((fi i1 n2) + (sz i1 n2)) <= pe)))) /\\ ((((ft + tp) <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= ft)) /\\ (!j3. (j3 <= i1) ==> (!m4. (SUC m4 <= (np j3)) ==> (((j3 = i1) /\\ (n2 <= m4)) \\/ ((((j3 = i1) \\/ (~((us i1 n2) = USE_View))) \\/ (~((us j3 m4) = USE_View))) /\\ (((~(j3 = i1)) /\\ ((((us i1 n2) = USE_Window) /\\ ((us j3 m4) = USE_View)) \\/ (((us i1 n2) = USE_View) /\\ ((us j3 m4) = USE_Window)))) \\/ ((((fi j3 m4) + (sz j3 m4)) <= (fi i1 n2)) \\/ (((fi i1 n2) + (sz i1 n2)) <= (fi j3 m4)))))))))))))))"});
     out.push(new SpaceCheck{name: "ROOT_SAFE", params: "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx arg2", says: "(((tf <= arg2) /\\ (SUC arg2 <= (tf + tk))) /\\ (((en arg2 0) = lk) /\\ (!e6. (hf <= e6) /\\ (SUC e6 <= es) ==> ((en arg2 e6) = 0))))"});
     out.push(new SpaceCheck{name: "PAGE_ALLOWED", params: "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx arg1 arg2", says: "(?n11. (SUC n11 <= (np arg1)) /\\ ((((fi arg1 n11) <= (pg arg2)) /\\ (SUC (pg arg2) <= ((fi arg1 n11) + (sz arg1 n11)))) /\\ (arg2 = (mk (pg arg2) (us arg1 n11)))))"});
     out.push(new SpaceCheck{name: "TABLE_SAFE_1", params: "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx arg2 arg3", says: "(((tf <= arg3) /\\ (SUC arg3 <= (tf + tk))) /\\ (!e10. (SUC e10 <= es) ==> (((en arg3 e10) = 0) \\/ (PAGE_ALLOWED en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx arg2 (en arg3 e10)))))"});

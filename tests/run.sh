@@ -1182,8 +1182,9 @@ fi
 
 section "Schooner: each program has its own memory"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/space_tests.cap" 2>&1 &&
+           "$ROOT/bin/capstan" test "$ROOT/kernel/helm/windows_tests.cap" 2>&1 &&
            "$ROOT/bin/capstan" test "$ROOT/kernel/helm/system_space_tests.cap" 2>&1)"; then
-  ok "no page shared, or both written and run; places from chance; registers only for the motor driver"
+  ok "no page shared but a window with the desktop, none both written and run; places from chance; registers only for the motor driver"
 else
   bad "Schooner memory maps" "$out"
 fi
@@ -2197,6 +2198,9 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_start_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: that a system which starts is safe, whatever its plan, re-derived by the separate checker"
   else bad "HOL replay (a system that starts)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_windows_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that only an app sends on the door for windows, with its own badge, and only the desktop hears it, re-derived by the separate checker"
+  else bad "HOL replay (the door for windows)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_motion_gate_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: that a stopped robot has no power or is lowered gently, re-derived by the separate checker"
   else bad "HOL replay (the motion gate)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi

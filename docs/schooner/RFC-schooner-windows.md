@@ -1,6 +1,7 @@
 # RFC: several programs on one desktop
 
-**Status:** proposal, 27 December 2026. Nothing here is built, and no part of it is relied on before its proof (§6).
+**Status:** 27 December 2026. The plan's rules and the memory maps for windows are built and proved for the source (W-1, §6). No window is
+placed yet.
 **Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
 [kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
 [robot RFC](RFC-schooner-robot.md) (the start plan; RB-D8, one call at a time; RB-D9, only the kernel arranges memory).
@@ -87,24 +88,30 @@ A program cannot cause the change. It can learn from it that it is not in front,
 front ends, the part stays empty until the person presses something: if the next one came forward by itself, a program could
 tell another something by ending.
 
-This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
+This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it was **David's decision** (WN-2), and the
 first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
 
-## 6. What has to be proved first
+## 6. What is proved
 
-The theorem about memory (PC-5, `lib/hol/space.cap`) says that two programs that reach the same page are the same program. That
-stops being true, so it has to be replaced, not dropped. For every map that passes the check:
+The theorem about memory (PC-5, `lib/hol/space.cap`) said that two programs that reach the same page are the same program.
+Windows make that untrue, so it was replaced, not dropped. It is now proved, of every map that passes the check:
 
-1. each window's page has one program that can write it, the app that the plan gives it to, and one other that can read it,
-   the desktop;
-2. every other page is reached by one program only, as now;
-3. nobody can run it, and nobody can turn that off;
-4. everything else that PC-5 says stays as it is.
+1. two programs that reach the same page are the same program, or the page is a window: one has it as its window, and the
+   other in a part for looking at windows (`apart`);
+2. only one program in the system has parts for looking at windows, so two apps share nothing (`viewer`);
+3. two programs that can write the same page are the same program, so the desktop cannot write a window (`writer`);
+4. if any program can write a page, no program can run it, and nobody can turn that off (`dep`);
+5. no program reaches a table or the kernel's memory, as before (`fixed`).
 
-And for the plan (PC-1 to PC-3): only an `App` reaches the door `Window`, and an app reaches no door of a robot's. The robot
-edition has no apps, and a plan that gives it one is refused.
+The memory maps know programs by number only. That the one that looks is the desktop, and that each app has the one window
+that its plan gives it, is checked by `windows_fault` (`kernel/helm/windows.cap`). It has tests and no proof, and nothing calls it
+until W-2 places the pages; until then a plan with a window does not start.
 
-Tests beside the proofs, on both processors: an app that writes past its window; one that reads another's; a desktop
+And for the plan (PC-1 to PC-3, `lib/hol/plan_start.cap`): whoever can send on the door `Window` is an `App`, with its own
+badge; only the screen program can receive there; and a robot that starts has no apps. An app may use no other door at all, by
+the table of `may_use`.
+
+Tests still to come with W-2, on both processors: an app that writes past its window; one that reads another's; a desktop
 that writes to a window; an app that changes its pixels while they are read; one that floods the door; one that never answers;
 one that draws a false strip or a false sheet.
 
@@ -112,14 +119,14 @@ one that draws a false strip or a false sheet.
 
 | Step | What | Who |
 |---|---|---|
-| W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
+| W-1, done | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
 | W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
-| W-4 | The front part of §5, once David has decided, with a proof that every program keeps its own time | with the microkernel's work |
+| W-4 | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
 
 ## 8. Decisions
 
 | ID | Decision | State |
 |---|---|---|
 | WN-1 | Only the desktop can read a window, and only its owner can write it; two apps never share memory. | proposed; it follows from SE-D3 and RB-D9 |
-| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | **David's to decide** |
+| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | decided by David, 27 December 2026: yes, only when the person switches |
