@@ -21,6 +21,35 @@ export int cloudy(int x, int y, int seed) {
     return (top * 256 + (low - top) * fy) / 65536;
 }
 
+// The same noise along a line, where x mostly stays in one square of the grid. In a square it is a straight line in
+// ease(x), so its two ends are worked out once: along_line(new_line(), x, y, seed) is cloudy(x, y, seed), exactly.
+export struct Line { int ix; int y; int from; int by; }
+export Line new_line() { return new Line{ix: 0, y: -1, from: 0, by: 0}; }
+export int along_line(Line l, int x, int y, int seed) {
+    int ix = x >> 8;
+    if (ix != l.ix || y != l.y || l.y == -1) {
+        int iy = y >> 8; int f = y & 255; int fy = f * f * (768 - 2 * f) / 65536;
+        int a = speck(ix, iy, seed); int b = speck(ix + 1, iy, seed) - a;
+        int c = speck(ix, iy + 1, seed); int d = speck(ix + 1, iy + 1, seed) - c;
+        l.ix = ix; l.y = y;
+        l.from = (a * 256 + (c - a) * fy) * 256; l.by = b * 256 + (d - b) * fy;
+    }
+    int g = x & 255;
+    return (l.from + g * g * (768 - 2 * g) / 65536 * l.by) / 65536;
+}
+// billow() along a line: one Line for each layer.
+export int billow_line(List<Line> lines, int x, int y, int seed, int deep) {
+    int sum = 0; int all = 0; int amp = 256; int px = x; int py = y;
+    for (int i = 0; i < deep; i += 1) {
+        sum += along_line(lines[i], px, py, seed + i * 7) * amp;
+        all += amp;
+        px = px * 2 + 71; py = py * 2 + 133;
+        amp = amp * 140 / 256;
+    }
+    return sum / all;
+}
+export List<Line> new_lines(int n) { List<Line> l = new List<Line>(); for (int i = 0; i < n; i += 1) { l.push(new_line()); } return l; }
+
 // Noise on noise, `deep` layers of it, each half the size and a little over half the strength.
 export int billow(int x, int y, int seed, int deep) {
     int sum = 0; int all = 0; int amp = 256; int px = x; int py = y;
@@ -59,8 +88,9 @@ export int along(List<int> run, int t) {
 }
 
 export int root(int n) {
-    int x = 0;
-    for (int bit = 1 << 20; bit > 0; bit = bit >> 1) { if ((x + bit) * (x + bit) <= n) { x += bit; } }
+    int x = 0; int first = 1 << 20;
+    while (first > 1 && (first >> 1) * (first >> 1) > n) { first = first >> 1; }
+    for (int bit = first; bit > 0; bit = bit >> 1) { if ((x + bit) * (x + bit) <= n) { x += bit; } }
     return x;
 }
 

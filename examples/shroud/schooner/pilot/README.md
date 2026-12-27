@@ -100,8 +100,8 @@ point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
 ## The programs' marks and the icons
 
 A program's mark is a porthole the system draws for the programs it knows: one brass rim, a colour of its own and one
-plain sign (a sea chest, words, a sealed letter, a set square and pencil, a print; Find has a glass, and an anchor, a die and
-a sail on a globe wait for Anchor, the Game Library and Mainmast). It is chosen by the program's own signed name. Any other
+plain sign (a sea chest, words, a sealed letter, a set square and pencil, a print, an anchor; Find has a glass, and a die and
+a sail on a globe wait for the Game Library and Mainmast). It is chosen by the program's own signed name. Any other
 program gets the signal flag of its first letter. A program never supplies a picture of itself. `badge(pen, name, x, y, size)`
 in `../badges.cap` draws one at any size, and nothing has to be loaded for it. `photo_print` in `host.cap` takes the
 photographs; without them simple drawings are used.
