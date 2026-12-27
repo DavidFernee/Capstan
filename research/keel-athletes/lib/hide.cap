@@ -9,7 +9,7 @@
 // Which veins there are is ordinary anatomy; where they wander, how many there are of anything, and how strongly it shows, are judged by eye.
 export const int H_CHEST=0;export const int H_NECK=1;export const int H_HEAD=2;export const int H_UPPER=3;export const int H_FORE=5;export const int H_HAND=7;export const int H_THIGH=9;export const int H_SHIN=11;export const int H_FOOT=13;
 export const int H_BONES=15;
-export struct OwnSkin { int seed;int melanin;int age;
+export struct OwnSkin { Sheet_? sheet;int sheet_u;int seed;int melanin;int age;
     int gold;int pink;                  // what is under the brown: yellower or rosier than most, -1000 to 1000 and 0 to 1000
     int mottle;int ruddy;               // how uneven; how red at knees, elbows, knuckles and cheeks
     int freckled;int moles;int sun;     // thousandths; sun: how much browner what is seldom covered has gone
@@ -31,7 +31,7 @@ List<At_> bones_of_(Rig r){List<At_> l=new List<At_>();l.push(r.chest);l.push(r.
 export int bone_under(int tag){if(tag>=200){return H_HEAD;}if(tag>=110){return H_NECK;}if(tag>=100||tag<30){return H_CHEST;}int i=tag%2;if(tag<40){return H_UPPER+i;}if(tag<46){return H_FORE+i;}if(tag<50){return H_HAND+i;}if(tag<60){return H_THIGH+i;}if(tag<70){return H_SHIN+i;}return H_FOOT+i;}
 int bone_above_(int bone){if(bone==H_CHEST){return -1;}if(bone==H_NECK||bone==H_UPPER||bone==H_UPPER+1||bone==H_THIGH||bone==H_THIGH+1){return H_CHEST;}if(bone==H_HEAD){return H_NECK;}return bone-2;}
 export OwnSkin hide_of(Physique b,int seed,Rig r){
-    OwnSkin h=new OwnSkin{seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),hairy:0,oily:0,wet:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_up:new List<int>(),vein_new:new List<bool>()};
+    OwnSkin h=new OwnSkin{sheet:none,sheet_u:PER_MM,seed:seed,melanin:b.melanin,age:b.age.years(),gold:0,pink:0,mottle:0,ruddy:0,freckled:0,moles:0,sun:0,veins:0,lean:m_clamp(1000-b.fat,0,1000),hairy:0,oily:0,wet:0,now:bones_of_(r),rest:bones_of_(rigged(b,standing_pose())),teat:new List<P3>(),vein_at:new List<P3>(),vein_r:new List<int>(),vein_up:new List<int>(),vein_new:new List<bool>()};
     h.gold=(h.by(1,1000)+h.by(2,1000))-1000;h.pink=h.by(3,1000);h.mottle=500+h.by(4,1000);h.ruddy=300+h.by(5,900);h.moles=h.by(6,1000)*h.by(7,1000)/1000;h.oily=h.by(8,1000);
     // Freckles are for pale skin, and for few of those who have it to be thick with them; sun shows most between pale and brown.
     int pale=m_clamp((420-b.melanin)*4,0,1000);int f=h.by(9,1000);h.freckled=(120+f*f/1000*f/1000*880/1000)*(250+pale*750/1000)/1000;h.sun=(20+h.by(10,110))*(1000-m_min(b.melanin,900))/1000;

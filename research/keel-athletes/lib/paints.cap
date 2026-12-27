@@ -41,7 +41,9 @@ export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
 export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){if(matter==OF_SKIN){return skin_net(x,y,z,axis)*5200/1000;}int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
-    if(m==OF_SKIN&&s.extra>0){own_look(k,p.hides[(s.extra-1)/32],(s.extra-1)%32,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_SKIN&&s.extra>0){OwnSkin h=p.hides[(s.extra-1)/32];int bone=(s.extra-1)%32;
+        if(bone==H_HEAD){if(let e=h.sheet){P3 v=h.now[H_HEAD].back(p3(px,py,pz));int on=sheet_on(e,v,h.sheet_u);own_look(k,h,H_HEAD,g0+(265-g0)*on/1000,g1*(1000-on)/1000,g2*(1000-on*m_clamp((46*h.sheet_u-v.y)*1000/(6*h.sheet_u),0,1000)/1000)/1000,px,py,pz,foot,near);sheet_look(k,e,v,h.sheet_u);return;}}
+        own_look(k,h,bone,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_FINGERNAIL){nail_look(k,s.which,s.seed,g0,g1,g2);return;}      // the hands' own library: lib/complexion
     if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}

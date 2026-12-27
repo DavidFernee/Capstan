@@ -19,7 +19,7 @@ export struct Barber { Carved f;Sculptor s;Felt c;int u;int part;int width;int s
 // Brows and lashes are browner than the hair of the head in nearly everybody, most of all where the hair is fair and the skin is dark.
 export int darker_hair(int rgb,int melanin){int keep=m_clamp(480-melanin,150,330);int r=(rgb>>16)&255;int g=(rgb>>8)&255;int b=rgb&255;if(r<60){return rgb;}return (((r-46)*keep/1000+46)<<16)+(((m_max(g-32,0))*keep/1000+32)<<8)+(m_max(b-24,0))*keep/1000+24;}
 // Lashes are the darkest hair anybody has: brown even on the fair, and near black on the rest. By eye.
-int lash_hair_(int rgb){int r=(rgb>>16)&255;if(r<48){return rgb;}return (m_min(r*30/100+18,74)<<16)+(m_min(((rgb>>8)&255)*24/100+14,54)<<8)+m_min((rgb&255)*20/100+12,40);}
+export int lash_hair_(int rgb){int r=(rgb>>16)&255;if(r<48){return rgb;}return (m_min(r*30/100+18,74)<<16)+(m_min(((rgb>>8)&255)*24/100+14,54)<<8)+m_min((rgb&255)*20/100+12,40);}
 // Lashes, and a beard if there is one: 0 none, 1 stubble, 2 short. All but the brows, which are the hair library's (`face_hair_on`). Those there were before are in lib/scalp.
 export Carved lashes_and_beard(Cast head,Sculptor s,Clay c,int rgb,int grey,int seed,int beard){
     Felt fc=felt(c,p3(s.f.o.x-6000,s.f.o.y-6000,s.f.o.z-6000),p3(s.f.o.x+6000,s.f.o.y+6000,s.f.o.z+6000),64);Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);int dark_=f.part(OF_HAIR,lash_hair_(rgb),seed);Barber b=new Barber{f:f,s:s,c:fc,u:s.u,part:part,width:s.u*18/100,seed:seed+5,n:0,loose:0,lock:-1,grey:grey};int u=s.u;At_ h=s.f;c.choose(h.o.x,h.o.y,h.o.z,5000);
@@ -33,3 +33,7 @@ export Carved lashes_and_beard(Cast head,Sculptor s,Clay c,int rgb,int grey,int 
             List<P3> l=new List<P3>();l.push(p);P3 w1=s.way_(a1);P3 w2=s.way_(a2);int step=long_*u/40;for(int k=0;k<4;k+=1){l.push(along_by(l[k],one_long(partly_to(w1,w2,k*300)),step));}b.lay(l,h.y,b.width);}b.part=beards;b.grey=greys;}
     if(beard==2){int nt=head.f.of_.len();for(int t=0;t<nt;t+=1){int a=head.f.tri[t*3]*3;int m=head.f.grain[a+2];if(m<200){continue;}P3 p=p3(head.f.pos[a],head.f.pos[a+1],head.f.pos[a+2]);P3 q=h.back(p);if(q.y>250*u/10||b.d(6)>m*8/10){continue;}if(head.f.grain[a+1]>0||bearded(q.x*10/u,q.y*10/u,q.z*10/u+FORE,fc_.who.shape.face_long)<200){continue;}P3 n=p3(head.f.nor[a]*64,head.f.nor[a+1]*64,head.f.nor[a+2]*64);List<P3> l=new List<P3>();l.push(p);int long_=(60+b.j(7,24))*u/10;P3 w=one_long(partly_to(n,h.way(0,-60000,8000),600));l.push(along_by(p,w,long_/2));l.push(along_by(l[1],one_long(partly_to(w,h.way(-q.x,-60000,0),300)),long_/2));b.lay(l,n,b.width);}}
     size_up(f);return f;}
+// Brows are a little darker than the hair above them, and are never black on somebody fair. By eye.
+export int brow_hair_(int rgb){int r=(rgb>>16)&255;if(r<48){return rgb;}return ((r*66/100)<<16)+((((rgb>>8)&255)*60/100)<<8)+(rgb&255)*56/100;}
+// The same without one of its parts.
+export Carved without_part_(Carved f,int part){List<int> t=new List<int>();List<int> o=new List<int>();for(int i=0;i<f.of_.len();i+=1){if(f.of_[i]!=part){t.push(f.tri[i*3]);t.push(f.tri[i*3+1]);t.push(f.tri[i*3+2]);o.push(f.of_[i]);}}f.tri=t;f.of_=o;return f;}

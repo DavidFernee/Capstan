@@ -396,7 +396,9 @@ P3 in_rope(Hairdo d,Tie t,int kind,List<int> c,List<int> g,List<int> tail_,int e
     // Tied again near its end, and below that only a tuft.
     if(banded(kind)&&t.round_==0&&d.as_.gather==IN_TAILS&&e<7){int g1=e*1024/7;a=(hx*(wide*58/100)/1024*(1024-g1)+a*g1)/1024;b=(hy*(wide*58/100)/1024*(1024-g1)+b*g1)/1024;}          // the strands part from one bundle, held by the band above them
     if(banded(kind)&&t.round_==0&&n>40){int from=end_band(n);end_=1024;int d2=(e-from)*(e-from);int nip=1024-430*m_max(16-d2,0)/16;a=a*nip/1024;b=b*nip/1024;if(e>from){int g2=m_min((e-from)*256,1024);int r=wide*(56+m_min(e-from,8)*3)/100;int own=(part*389)%1024-512;a+=(hx*r/1024+own*r/2600-a)*g2/1024;b+=(hy*r/1024-b)*g2/1024;end_=m_max(1024-(e-from)*(e-from)*5,420);}}
-    a=a*thin/1024*end_/1024;b=b*thin/1024*end_/1024;if(kind==FREE){int all=1024;a=a*all/thin*1024/end_;b=b*all/thin*1024/end_;}int i=e*3;int j=e*6;return p3(c[i]+(g[j]*a+g[j+3]*b)/16384,c[i+1]+(g[j+1]*a+g[j+4]*b)/16384,c[i+2]+(g[j+2]*a+g[j+5]*b)/16384);
+    a=a*thin/1024*end_/1024;b=b*thin/1024*end_/1024;if(kind==FREE){int all=1024;a=a*all/thin*1024/end_;b=b*all/thin*1024/end_;}int i=e*3;int j=e*6;int ahead=(g[j]*a+g[j+3]*b)/16384;
+    // The neck and back are in front of a tail, so it spreads out behind and to the sides: hairs sent forward went through the neck and were pushed out over the chest.
+    int most=-wide*7/10;if(kind==FREE&&t.round_==0&&ahead<most){ahead=most+(ahead-most)/8;}return p3(c[i]+ahead,c[i+1]+(g[j+1]*a+g[j+4]*b)/16384,c[i+2]+(g[j+2]*a+g[j+5]*b)/16384);
 }
 bool banded(int kind){return kind==PLAIT||kind==TWO_STRAND||kind==FISHTAIL||kind==FIVE;}
 int end_band(int n){return n-14;}
