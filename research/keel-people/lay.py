@@ -81,7 +81,11 @@ def fewer(c, want, close=40):
         m = pymeshlab.MeshSet(verbose=False); m.add_mesh(pymeshlab.Mesh(p.astype(float), f.astype(np.int32)))
         m.meshing_decimation_quadric_edge_collapse(targetfacenum=w, selected=False, qualitythr=.4, preserveboundary=False, boundaryweight=1000., preservenormal=True, planarquadric=True, planarweight=.002); q = m.current_mesh(); p, f = q.vertex_matrix(), q.face_matrix().astype(np.int64)
     lab = pieces(dict(p=p, f=f)); many = np.bincount(lab); wide = np.bincount(lab, np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1) / 2); f = f[(many[lab] > 6) | (wide[lab] > 250)] if many.max() > 6 else f; use, back = np.unique(f, return_inverse=True); p, f = p[use], back.reshape(-1, 3)
-    n = slopes(p, f); d, i = cKDTree(c['p']).query(p, 8); near = (c['n'][i] * n[:, None]).sum(2) > .2; w = np.where(near, 1, .02) / (d + 1); w /= w.sum(1)[:, None]; W = np.zeros((len(p), 66)); np.add.at(W, (np.arange(len(p))[:, None, None], c['bone'][i]), c['share'][i] * w[:, :, None]); bone, share = four(W)
+    n = slopes(p, f); d, i = cKDTree(c['p']).query(p, 8)
+    # Where few triangles meet at a sharp fold a corner can be put far outside: it goes back to the nearest place there was.
+    far = np.flatnonzero(d[:, 0] > 25) if len(c['p']) > 3000 else []
+    if len(far): p[far] = c['p'][i[far, 0]]; n = slopes(p, f); d, i = cKDTree(c['p']).query(p, 8)
+    near = (c['n'][i] * n[:, None]).sum(2) > .2; w = np.where(near, 1, .02) / (d + 1); w /= w.sum(1)[:, None]; W = np.zeros((len(p), 66)); np.add.at(W, (np.arange(len(p))[:, None, None], c['bone'][i]), c['share'][i] * w[:, :, None]); bone, share = four(W)
     if np.sign((c['n'][i] * n[:, None]).sum(2)).max(1).sum() < 0: n = -n; f = f[:, ::-1]
     return dict(p=p, f=f, n=n, bone=bone, share=share, kind=c['kind'][i[:, 0]])
 def four(W): top = np.argsort(-W, 1)[:, :4]; s = np.take_along_axis(W, top, 1); return top, s / np.maximum(s.sum(1), 1e-9)[:, None]
@@ -334,7 +338,7 @@ def laid(parts, cloth, near=11000, pose=None):
         level_ = open_(c, all_, low=-.25) > .12; see = open_(c, all_); s = big(c, see > .08, 900); f_ = c['f'][s]; lab = pieces(dict(p=c['p'], f=f_)); most = np.zeros(lab.max() + 1 if len(lab) else 1); np.maximum.at(most, lab, see[s]); s[np.flatnonzero(s)[most[lab] < .3]] = False; d, i = top_.query(c['p']); under = ((d < 7) & (cKDTree(neck_).query(c['p'])[0] > 6 if neck_ is not None and len(neck_) else True))[c['f']].all(1); s &= ~under
         if s.sum() < 50: continue
         o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 190 if was is one_ else 80, 14., 30); c['shown'] = o_ or c['shown'];          # a sleeve rides up as an elbow bends: the arm goes on well inside it
-        hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else np.clip(2700 * area(c) / 1e6, 700, 2700) if was is one_ else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.)
+        hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else np.clip(2700 * area(c) / 1e6, 700, 2700) if was is one_ else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.); o[-1]['trunk'] = was is one_ or np.ptp(c['p'][:, 1]) > 700
     say('skin')
     trim = [x for x in rest if not any(x is y for y in hard_) and not any(x is y for y in hats_)]; own = {}
     for c, a, made in zip(sheets, A, skins_):
@@ -393,6 +397,13 @@ def laid(parts, cloth, near=11000, pose=None):
         for u, v in ((-.3, -.1), (.1, -.3), (.3, .1), (-.1, .3), (0, 0)): ok, col, _, _, _ = struck(h, ray, P[i] + a * u + b * v, N[i], 5., 2.); got += ok; sum_[ok] += col[ok]
         k = np.flatnonzero(got); w = (got[k] / 5 * .92)[:, None]; rgb[i[k]] = rgb[i[k]] * (1 - w) + sum_[k] / got[k][:, None] * w
         if mane: root = P[i] + N[i] * .5; j = ray.intersects_first(root, N[i]); ok = (j >= 0) & (np.linalg.norm(h['p'][h['f'][np.maximum(j, 0), 0]] - root, axis=1) < 25) & (P[i][:, 1] > level - 25); m_ = join(mane); rgb[i[ok]] = rgb[i[ok]] * .3 + np.median(m_['rgb'], 0) * .7 * DEEP; top_i = np.flatnonzero(P[i][:, 1] > level + 30); d = cKDTree(m_['p'][::2]).query(P[i[top_i]], distance_upper_bound=12., workers=-1)[0]; w = (np.clip((8 - d) / 4, 0, 1) * .93)[:, None]; rgb[i[top_i]] = rgb[i[top_i]] * (1 - w) + np.median(m_['rgb'], 0) * DEEP * w          # under hair there is shade and not skin
+    # The skin of a trunk that was wholly under cloth has the cloth's colour: where the two are drawn so close that some of it comes through, or an open shirt moves off what is under it, more of the garment is seen and not bare patches.
+    for j, q in enumerate(o):
+        if not q.get('trunk'): continue
+        i = np.flatnonzero((mine == j)); i = i[~np.isin(c['bone'][c['f'][t[i], 0], 0], [b for b in range(10, 64) if 1 <= (b - 10) % 27 <= 5 or (b - 10) % 27 > 10])]
+        if not len(i): continue
+        from_ = P[i] + N[i] * -12; ray = casts(cloth); k = ray.intersects_first(from_, N[i]); ok = k >= 0; on_ = cloth['p'][cloth['f'][np.maximum(k, 0)]].mean(1); ok &= np.linalg.norm(on_ - P[i], axis=1) < 70; bare_at = cKDTree(P[i[~ok]]) if (~ok).any() else None; deep_ = bare_at.query(P[i], distance_upper_bound=20., workers=-1)[0] > 12 if bare_at else np.ones(len(i), bool); g = np.flatnonzero(ok & deep_); rgb[i[g]] = cloth['rgb'][cloth['f'][k[g], 0]]
+        say('trunk under cloth', len(g), 'of', len(i))
     say('colours'); fewfold = np.flatnonzero((x % K == 0) & (y % K == 0)); sky = lit(all_, real[fewfold], slope[fewfold]); thin = np.flatnonzero((sky < .4) & np.isin(mine[fewfold], [j for j, q in enumerate(o) if q.get('falls')])); sky[thin] = np.maximum(sky[thin], lit(all_, real[fewfold[thin]], -slope[fewfold[thin]]) * .9)          # a collar is seen from both sides: whichever is outside
     neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads), len(heads) + len(limbs)))); d = top_.query(P[fewfold[neck]], workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); sky[neck] = np.maximum(sky[neck], .42); neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads)))); d = cKDTree(join(limbs)['p'][::3]).query(P[fewfold[neck]], distance_upper_bound=16., workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); say('light')
     grid = np.zeros((SIDE, SIDE)); has = np.zeros((SIDE, SIDE), bool); grid[y[fewfold] // K, x[fewfold] // K] = sky; has[y[fewfold] // K, x[fewfold] // K] = True; near_ = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True); grid = grid[near_[0], near_[1]]
