@@ -5,18 +5,36 @@
 // Two skins that are each carried by their own shares of the bones come through one another wherever a joint turns far, however little they differ. So a
 // body has one surface of its own, never drawn, and what is drawn lies on that: each corner by the three corners of the surface nearest to it, and as far
 // outside them as it was cut. A leotard then stays outside the shoulder whatever the arm does, and the tights inside the leotard.
-export struct Clinging { List<int> to;List<int> by;List<int> off;int even;             // even: how many times how far they go is evened out
+// A sewn garment is more than one sheet: its turned edges are strips of their own, with corners of their own. Left to go each its own way they part, and an edge comes out ragged. So corners that lie
+// within 2.5 mm of one another in the rest pose go as one (`like`: the first of them). And a strap is narrow and strong: its threads (`tie`, pairs of corners, with `long_`, their length, 1/16 of a
+// unit) give by a twelfth and no more, so that it is not drawn out into a wing over a shoulder that lifts.
+const int STRAP_EVEN=40;const int AS_ONE=80;const int BY_ONE=7;
+export void sewn_as_one(Clinging c,Carved f,int strap_from){int n=f.pos.len()/3;List<int> head=new List<int>(65536,-1);List<int> next=new List<int>(n,-1);
+    for(int i=0;i<n;i+=1){int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];int bx=(x+(1<<20))>>BY_ONE;int by=(y+(1<<20))>>BY_ONE;int bz=(z+(1<<20))>>BY_ONE;int best=i;int least=AS_ONE*AS_ONE;for(int e=0;e<27;e+=1){int q=head[one_bin_(bx+e%3-1,by+e/3%3-1,bz+e/9-1)];while(q>=0){int dx=f.pos[q*3]-x;int dy=f.pos[q*3+1]-y;int dz=f.pos[q*3+2]-z;int s=dx*dx+dy*dy+dz*dz;if(s<least){least=s;best=q;}q=next[q];}}
+        c.like.push(best);if(best==i){int k=one_bin_(bx,by,bz);next[i]=head[k];head[k]=i;}}
+    for(int t=0;t<f.tri.len();t+=1){int a=c.like[f.tri[t]];int b=c.like[f.tri[t-t%3+(t+1)%3]];if(a>=b||f.pos[a*3+1]<strap_from||f.pos[b*3+1]<strap_from){continue;}c.tie.push(a);c.tie.push(b);c.long_.push(far_apart(place_(f,a),place_(f,b))*16*13/12);}}
+int one_bin_(int x,int y,int z){return (x*7919+y*104729+z*1299709)&65535;}
+export struct Clinging { List<int> to;List<int> by;List<int> off;int even;List<int> like;List<int> tie;List<int> long_;             // even: how many times how far they go is evened out; like, tie, long_: see `sewn_as_one`
+    List<int> together_(List<int> go,Carved o){int n=self.like.len();List<int> l=self.like;List<int> many=new List<int>(n,0);for(int i=0;i<n;i+=1){int a=l[i];many[a]=many[a]+1;if(a!=i){for(int k=0;k<3;k+=1){go[a*3+k]=go[a*3+k]+go[i*3+k];}}}for(int i=0;i<n;i+=1){if(l[i]==i){for(int k=0;k<3;k+=1){go[i*3+k]=go[i*3+k]/many[i];}}}
+        List<int> t=o.tri;List<int> sum=new List<int>(n*3,0);List<int> near=new List<int>(n,0);for(int i=0;i<t.len();i+=1){int a=l[t[i]];near[a]=near[a]+3;}
+        self.evened_(go,o,near,sum,self.even,false);
+        for(int again=0;again<40;again+=1){for(int i=0;i<self.long_.len();i+=1){int a=self.tie[i*2]*3;int b=self.tie[i*2+1]*3;int x=(o.pos[b]-o.pos[a])*16+go[b]-go[a];int y=(o.pos[b+1]-o.pos[a+1])*16+go[b+1]-go[a+1];int z=(o.pos[b+2]-o.pos[a+2])*16+go[b+2]-go[a+2];int most=self.long_[i];int s=x*x+y*y+z*z;if(s<=most*most){continue;}int far=m_max(whole_root_(s),1);int by=(far-most)*1024/far/2;
+            go[a]=go[a]+x*by/1024;go[a+1]=go[a+1]+y*by/1024;go[a+2]=go[a+2]+z*by/1024;go[b]=go[b]-x*by/1024;go[b+1]=go[b+1]-y*by/1024;go[b+2]=go[b+2]-z*by/1024;}}
+        // Then along the straps again, for longer: whatever their threads pulled up into, a strap's edge is one smooth line.
+        self.evened_(go,o,near,sum,STRAP_EVEN,true);for(int i=0;i<n;i+=1){int a=l[i];if(a!=i){for(int k=0;k<3;k+=1){go[i*3+k]=go[a*3+k];}}}return go;}
+    void evened_(List<int> go,Carved o,List<int> near,List<int> sum,int times,bool straps){List<int> t=o.tri;List<int> l=self.like;List<int> pick=new List<int>();List<bool> on=new List<bool>(near.len(),!straps);if(straps){for(int i=0;i<self.tie.len();i+=1){on[self.tie[i]]=true;}}for(int i=0;i<t.len();i+=3){if(on[l[t[i]]]||on[l[t[i+1]]]||on[l[t[i+2]]]){pick.push(i);}}
+        for(int again=0;again<times;again+=1){for(int i=0;i<sum.len();i+=1){sum[i]=0;}for(int q=0;q<pick.len();q+=1){int i=pick[q];int a=l[t[i]]*3;int b=l[t[i+1]]*3;int c=l[t[i+2]]*3;for(int k=0;k<3;k+=1){int all_=go[a+k]+go[b+k]+go[c+k];sum[a+k]=sum[a+k]+all_;sum[b+k]=sum[b+k]+all_;sum[c+k]=sum[c+k]+all_;}}for(int i=0;i<near.len();i+=1){if(near[i]>0&&on[i]){for(int k=0;k<3;k+=1){go[i*3+k]=sum[i*3+k]/near[i];}}}}}
     void lay(Carved o,Borne_ e,List<int> m,Carved now){int n=self.to.len()/3;if(n==0){return;}List<int> out=e.carried_with(m,self.off).nor;List<int> was=slopes_of(o);List<int> p=now.pos;List<int> go=new List<int>(n*3,0);
         for(int i=0;i<n;i+=1){int a=self.to[i*3]*3;int b=self.to[i*3+1]*3;int c=self.to[i*3+2]*3;int u=self.by[i*3];int v=self.by[i*3+1];int w=self.by[i*3+2];for(int k=0;k<3;k+=1){go[i*3+k]=((p[a+k]*u+p[b+k]*v+p[c+k]*w+out[i*3+k]*64)>>6)-o.pos[i*3+k]*16;}}
         // How far each has to go from where its bones alone would have it, evened out with those beside it, so that an edge stays an even line.
-        drawn_even(go,o,self.even);for(int i=0;i<n*3;i+=1){o.pos[i]=o.pos[i]+((go[i]+8)>>4);}
+        if(self.like.len()==n){go=self.together_(go,o);}else{drawn_even(go,o,self.even);}for(int i=0;i<n*3;i+=1){o.pos[i]=o.pos[i]+((go[i]+8)>>4);}
         List<int> is_=slopes_of(o);for(int i=0;i<n*3;i+=3){int x=o.nor[i]+is_[i]-was[i];int y=o.nor[i+1]+is_[i+1]-was[i+1];int z=o.nor[i+2]+is_[i+2]-was[i+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[i]=x*16384/l;o.nor[i+1]=y*16384/l;o.nor[i+2]=z*16384/l;}
         size_up(o);}
 }
 void drawn_even(List<int> go,Carved o,int times){int n=go.len();List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n/3,0);for(int t=0;t<o.tri.len();t+=1){many[o.tri[t]]=many[o.tri[t]]+3;}
     for(int again=0;again<times;again+=1){for(int i=0;i<n;i+=1){sum[i]=0;}for(int t=0;t<o.tri.len();t+=3){int a=o.tri[t]*3;int b=o.tri[t+1]*3;int c=o.tri[t+2]*3;for(int k=0;k<3;k+=1){int all_=go[a+k]+go[b+k]+go[c+k];sum[a+k]=sum[a+k]+all_;sum[b+k]=sum[b+k]+all_;sum[c+k]=sum[c+k]+all_;}}
         for(int i=0;i<n;i+=1){if(many[i/3]>0){go[i]=sum[i]/many[i/3];}}}}
-export Clinging no_cling(){return new Clinging{to:new List<int>(),by:new List<int>(),off:new List<int>(),even:5};}
+export Clinging no_cling(){return new Clinging{to:new List<int>(),by:new List<int>(),off:new List<int>(),even:5,like:new List<int>(),tie:new List<int>(),long_:new List<int>()};}
 // Which way out the triangles about each corner face, together, 1/2^14.
 export List<int> slopes_of(Carved f){List<int> l=new List<int>(f.pos.len(),0);List<int> p=f.pos;for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[c]-p[a];int vy=p[c+1]-p[a+1];int vz=p[c+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int k=0;k<3;k+=1){int v=f.tri[t+k]*3;l[v]=l[v]+x;l[v+1]=l[v+1]+y;l[v+2]=l[v+2]+z;}}
     for(int v=0;v<l.len();v+=3){int r=m_max(whole_root_(l[v]*l[v]+l[v+1]*l[v+1]+l[v+2]*l[v+2]),1);l[v]=l[v]*16384/r;l[v+1]=l[v+1]*16384/r;l[v+2]=l[v+2]*16384/r;}return l;}
