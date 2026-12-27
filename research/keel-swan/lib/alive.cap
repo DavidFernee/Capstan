@@ -1,0 +1,61 @@
+// Keel swan: alive. What a dancer's body does of itself while she dances, and a dance written down step by step leaves out.
+//
+//   enlivened(dance);        once, on a dance as it was read; then lib/apart_from puts right what now touches
+//
+// Six professionals dancing the same solo were watched, a picture every tenth to fifth of a second (README, Sources; nothing of it was kept or traced), beside this dance:
+//   WINGS. In theirs the shoulder goes first, the elbow after it and the hand last of all, a quarter of a beat behind: while an arm rises the hand hangs from it, while it sinks the hand is
+//          left up behind. Experts were measured to do so more than beginners (Kawano and others 2017). In ours the hand went a tenth of a second before the arm and pushed down ahead of it.
+//   ARMS.  Their two arms are never quite alike: one is a little later, or higher. Ours were mirror images.
+//   TRUNK. It leans from side to side under the arms and the head goes after it. Ours never leaned sideways at all.
+//   HIPS.  They give a little with each small step and lie over the foot that carries. Ours kept their height to the millimetre, as if on rails.
+// Which way and in what order things go is as watched. How far, in millimetres and degrees, is ours, by eye.
+const int DRAG=1000;                       // how far the hand is left behind at the arm's fastest, thousandths of the way to a right angle's tangent: 45 degrees
+const int SLOWEST=420;                     // mm a second: an arm slower than this drags the hand by less
+struct Span_ { int from;int to;int much; }          // ms, and how much of it, of 1024
+Span_ span_of_(int from,int to,int much){return new Span_{from:from,to:to,much:much};}
+// Where the arms are wings, and where a hand touches her head, her shoulder or the other arm.
+List<Span_> winged(){List<Span_> l=new List<Span_>();l.push(span_of_(6500,17400,1024));l.push(span_of_(42500,47400,1024));l.push(span_of_(64200,67200,900));l.push(span_of_(91500,106300,1024));l.push(span_of_(108300,111000,1024));l.push(span_of_(129300,134500,800));return l;}
+List<Span_> touching(){List<Span_> l=new List<Span_>();l.push(span_of_(73600,84400,1024));l.push(span_of_(111000,116000,700));l.push(span_of_(144000,153200,1024));l.push(span_of_(156000,400000,1024));return l;}
+int within_(List<Span_> l,int ms,int ease){int w=0;for(int i=0;i<l.len();i+=1){Span_ s=l[i];int u=m_min(ms-s.from,s.to-ms)*1024/ease;w=m_max(w,slow_in_(u)*s.much/1024);}return w;}
+// A slow to and fro that does not repeat itself: two waves whose times have no common measure. -1024 to 1024.
+int sways_(int ms,int period,int from){int a=turn_sine_(((ms%period)*WHOLE_TURN/period+from)%WHOLE_TURN);int other=period*1618/1000;int b=turn_sine_(((ms%other)*WHOLE_TURN/other+from*3)%WHOLE_TURN);return ((a*2+b)/3)>>10;}
+struct Lines_ { List<int> n;int k;
+    int get(int i,int c){return self.n[m_clamp(i,0,self.k-1)*MOMENT+c];}
+    P3 way(int i,int s,int j){int o=13+s*27+j*3;return p3(self.get(i,o),self.get(i,o+1),self.get(i,o+2));}
+}
+void put_way_(Dance d,int i,int s,int j,P3 v){P3 u=one_long(p3(v.x*16,v.y*16,v.z*16));int o=i*MOMENT+13+s*27+j*3;d.n[o]=u.x*125/2048;d.n[o+1]=u.y*125/2048;d.n[o+2]=u.z*125/2048;}
+P3 long_way_(P3 v){return one_long(p3(v.x*16,v.y*16,v.z*16));}
+Lines_ lines_(Dance d){List<int> n=new List<int>();for(int i=0;i<d.n.len();i+=1){n.push(d.n[i]);}return new Lines_{n:n,k:d.moments()};}
+P3 mixed_way_(P3 a,P3 b,int w){return p3(a.x+(b.x-a.x)*w/1024,a.y+(b.y-a.y)*w/1024,a.z+(b.z-a.z)*w/1024);}
+// Upper arm and forearm: not so far down in a wing beat, and the two sides not quite together.
+void unlike_(Dance d,Lines_ was,List<int> wings){
+    for(int i=0;i<was.k;i+=1){int w=wings[i];if(w==0){continue;}int ms=was.get(i,0);
+        for(int s=0;s<2;s+=1){int late=(1024+(1-2*s)*sways_(ms,7300,0))*110/2048*w/1024;int e=late/20;int part=late%20;int over=1024+(2*s-1)*sways_(ms,9100,9000)*120/1024;
+            for(int j=0;j<4;j+=1){P3 v=mixed_way_(was.way(i-e,s,j),was.way(i-e-1,s,j),part*1024/20);if(j<2){int y=v.y*over/1024;if(y<0){y=y*(1024-w*330/1024)/1024;}v=p3(v.x,y,v.z);}put_way_(d,i,s,j,v);}}}}
+// The hand is left behind by the arm that carries it, as a feather by the air.
+void trailing_(Dance d,List<int> wings){Lines_ now=lines_(d);
+    for(int s=0;s<2;s+=1){List<P3> wrist=new List<P3>();for(int i=0;i<now.k;i+=1){P3 a=now.way(i,s,0);P3 f=now.way(i,s,1);wrist.push(p3((a.x*29+f.x*25)/64,(a.y*29+f.y*25)/64,(a.z*29+f.z*25)/64));}      // hundredths of a mm from the shoulder
+        List<P3> go=new List<P3>();List<int> fast=new List<int>();for(int i=0;i<now.k;i+=1){P3 sum=p3(0,0,0);for(int e=1;e<=3;e+=1){P3 b=wrist[m_min(i+e,now.k-1)];P3 a=wrist[m_max(i-e,0)];sum=p3(sum.x+(b.x-a.x)/e,sum.y+(b.y-a.y)/e,sum.z+(b.z-a.z)/e);}P3 v=p3(sum.x/12,sum.y/12,sum.z/12);go.push(v);fast.push(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z));}      // tenths of a mm a hundredth of a second: mm a second / 10 x 10
+        List<int> most=new List<int>();for(int i=0;i<now.k;i+=1){int v=SLOWEST;for(int e=-40;e<=40;e+=1){v=m_max(v,fast[m_clamp(i+e,0,now.k-1)]);}most.push(v);}
+        for(int i=0;i<now.k;i+=1){int w=wings[i];if(w==0){continue;}int top=0;for(int e=-20;e<=20;e+=1){top+=most[m_clamp(i+e,0,now.k-1)];}top=top/41;P3 f=now.way(i,s,1);P3 v=go[i];int along=(v.x*f.x+v.y*f.y+v.z*f.z)/64000;P3 off=p3(v.x-along*f.x/64000,v.y-along*f.y/64000,v.z-along*f.z/64000);
+            // The palm goes with the forearm as it did, so that the forearm is not wrung; and a wrist bends easily to and fro, but only a little sideways.
+            P3 fore=long_way_(f);P3 palm=long_way_(carried_round_(long_way_(now.way(i,s,3)),long_way_(now.way(i,s,2)),fore));P3 across=across_both(fore,palm);int sideways=dot_(p3(off.x*1024,off.y*1024,off.z*1024),across)/1024;off=p3(off.x-across.x/1024*sideways/1024*6/10,off.y-across.y/1024*sideways/1024*6/10,off.z-across.z/1024*sideways/1024*6/10);
+            P3 h=long_way_(p3(f.x-off.x*64*DRAG/top,f.y-off.y*64*DRAG/top,f.z-off.z*64*DRAG/top));h=long_way_(mixed_way_(now.way(i,s,2),p3(h.x*125/2048,h.y*125/2048,h.z*125/2048),w));
+            put_way_(d,i,s,2,p3(h.x>>4,h.y>>4,h.z>>4));P3 q=carried_round_(palm,fore,h);put_way_(d,i,s,3,p3(q.x>>4,q.y>>4,q.z>>4));}}}
+// The trunk and the hips. A turn here is in thousandths of a degree, and the hips in sixteenths of a thousandth of the leg: 21 to the millimetre.
+void swayed_(Dance d,Lines_ was,List<int> wings,List<int> touch){
+    List<int> lean=new List<int>();List<int> carries=new List<int>();List<int> both=new List<int>();
+    for(int i=0;i<was.k;i+=1){int ms=was.get(i,0);int free=1024-touch[i]*820/1024;int up=0;if(was.get(i,79)==0&&was.get(i,80)==0){up=1024;}
+        lean.push((sways_(ms,3700,0)*(wings[i]*5200/1024+up*900/1024)/1024)*free/1024);
+        int a=0;int b=0;for(int e=-2;e<=2;e+=1){int l=m_min(was.get(i+e,73),1);int r=m_min(was.get(i+e,76),1);int up2=1024;if(was.get(i+e,79)+was.get(i+e,80)>0){up2=0;}a+=(l-r)*(3-m_abs(e))*up2;b+=l*r*(3-m_abs(e))*up2;}carries.push(a/9);both.push(b/9);}
+    for(int i=0;i<was.k;i+=1){int ms=was.get(i,0);int o=i*MOMENT;int standing_=0;for(int e=-12;e<=12;e+=1){if(was.get(i+e,79)+was.get(i+e,80)==0){standing_+=41;}}standing_=m_min(standing_,1024);
+        // Over the foot that carries, and lower while both do; and she is never quite still.
+        int side=carries[i]*7/1024*21+carries[i]*7%1024*21/1024+sways_(ms,5300,2000)*4*21/1024;int ahead=sways_(ms,4100,30000)*3*21/1024;int down=both[i]*9*21/1024;side=side*standing_/1024;ahead=ahead*standing_/1024;
+        int turn=(was.get(i,4)/1000%360+360)%360*WHOLE_TURN/360;int sn=turn_sine_(turn);int cs=turn_cosine_(turn);
+        d.n[o+1]=was.get(i,1)+((side*cs+ahead*sn)>>20);d.n[o+2]=was.get(i,2)-down;d.n[o+3]=was.get(i,3)+((ahead*cs-side*sn)>>20);
+        int roll=lean[i];int later=lean[m_max(i-9,0)];
+        d.n[o+6]=was.get(i,6)-roll*22/100+carries[i]*1100/1024;d.n[o+9]=was.get(i,9)+roll-carries[i]*500/1024;d.n[o+8]=was.get(i,8)+sways_(ms,4700,12000)*700/1024;
+        d.n[o+12]=was.get(i,12)+later*14/10;d.n[o+10]=was.get(i,10)-later*12/10;}
+}
+export void enlivened(Dance d){Lines_ was=lines_(d);if(was.k<2){return;}List<int> wings=new List<int>();List<int> touch=new List<int>();for(int i=0;i<was.k;i+=1){wings.push(within_(winged(),was.get(i,0),900));touch.push(within_(touching(),was.get(i,0),900));}
+    unlike_(d,was,wings);trailing_(d,wings);swayed_(d,was,wings,touch);}

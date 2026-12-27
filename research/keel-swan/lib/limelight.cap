@@ -17,6 +17,9 @@ export Carved nowhere_(){Carved f=carved();int k=f.part(0,0,0);for(int i=0;i<3;i
 // White powder, patted on: thicker here and thinner there, and thin where skin is moist. Under it warmth comes and goes over a few cm, as blood lies nearer or deeper.
 void powdered(Look_ k,int x,int y,int z,int much,bool near){int broad=soft3(x+4000000,y,z+4000000,1100)-512;int patch=soft3(x+4000000,y+900000,z,420)-512;int warm=(soft3(x,y+300000,z+4000000,800)-512)*2+patch;times_(k,1000+warm*24/1000,1000-warm*52/1000,1000-warm*64/1000);
     int w=much*(1000+broad*7/10+patch*8/10)/1000;if(near){w+=(soft3(x+4000000,y,z,60)-512)*much/2400;}tint_to(k,3150,2620,2330,m_clamp(w,0,1000));k.rough=m_clamp(400+w*50/100-patch/8,340,640);}
+// Rose red on the lips, and black round the eyes: lib/greasepaint says where, each up to 1000 of itself.
+void rouged(Look_ k,int much){int w=m_clamp(much*13/10-200,0,1000);tint_to(k,1330,270,300,w*760/1000);k.rough=k.rough-w*90/1000;}
+void blacked(Look_ k,int much){tint_to(k,60,46,44,m_clamp(much*13/10,0,940));k.rough=520;}
 export Thing thing(Carved f){return new Thing{f:f,t:glade(f),blur:p3(0,0,0),thin:false,was:new List<int>()};}
 export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;int through;int glow;int thread;int dent_x;int dent_y;int dent_z; }
 // A lamp: where it hangs, which way it points, the cosines of the edge of its beam and of the part that is at its full, its light ten metres off, and how broad its glass is.
@@ -84,7 +87,7 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
             hair_look(k,s,g0,g1,g2);int d=(x*vx+y*vy+z*vz)>>14;int fx_=-vx+((x*d)>>14);int fy_=-vy+((y*d)>>14);int fz_=-vz+((z*d)>>14);self.gx=x;self.gy=y;self.gz=z;self.face(fx_,fy_,fz_);return;}
         // The marks and pores of skin stay where they are on her when she moves: they are looked up where that place was when she was made.
         List<int> o=self.l[self.lot].was;if(s.matter==OF_SKIN&&o.len()>0){px=(o[a]*wa+o[b]*wb+o[c]*wc)>>20;py=(o[a+1]*wa+o[b+1]*wb+o[c+1]*wc)>>20;pz=(o[a+2]*wa+o[b+2]*wb+o[c+2]*wc)>>20;}
-        if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){powdered(k,px,py,pz,self.powder,near);}}
+        if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){powdered(k,px,py,pz,self.powder,near);if(g1>0&&s.extra>0&&(s.extra-1)%32==H_HEAD){rouged(k,g1);}}if(s.matter==OF_SKIN&&g2>PAINT_FROM){blacked(k,g2-PAINT_FROM);}}
         // Woven stuff that shines along its thread: which way that runs here, and the little unevenness of cloth.
         if(k.thread>0){int d1=r[b+2]-r[a+2];int d2=r[c+2]-r[a+2];P3 ee=across_both(one_long(across_both(p3(e1x,e1y,e1z),p3(e2x,e2y,e2z))),one_long(p3(e2x*d1-e1x*d2,e2y*d1-e1y*d2,e2z*d1-e1z*d2)));self.ux=ee.x>>6;self.uy=ee.y>>6;self.uz=ee.z>>6;
             if(near&&foot<40){int m=1300;x+=(soft3(g0,g1,g2,190)-512)*m/512;y+=(soft3(g0+50000,g1,g2,190)-512)*m/512;z+=(soft3(g0,g1+50000,g2,190)-512)*m/512;}}
