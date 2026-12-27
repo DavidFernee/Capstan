@@ -1,0 +1,18 @@
+// Keel netball: at ease. Somebody who waits is never quite still: she sways, puts her weight on one leg and then the other, and her hips tip with it.
+//
+//   Ease_ e=at_ease(h.b,h.path,h.t.fast,busy,w);      for every moment: e.by[i], how far her weight has gone from where her way has her, mm; e.load[i], how much of it is over her left foot, -1024 to 1024
+//
+// How she stands is keel-athletes' lib/afoot, the same for everybody in Keel, in which only a foot on the floor can push. Here is only when: from half a second after she has come to a stand until half a second before she leaves it.
+// Her feet stay where the match has put them, so of what lib/afoot gives, a foot moved to stand better is left out.
+export struct Ease_ { List<P3> by;List<int> load; }
+const int WAITS_FROM=30;                                                      // moments, 1.2 s: a shorter wait than this is only a stop
+const int EASES_IN=14;const int A_STAND=160;                                  // moments it takes to come and go; mm/s, slower than which she stands
+const int EASES_BY=70;                                                        // mm her weight may go: further and she would have taken a step
+export Ease_ at_ease(Physique b,List<P3> path,List<int> fast,List<bool> busy,int who){int n=path.len();Ease_ e=new Ease_{by:new List<P3>(n,p3(0,0,0)),load:new List<int>(n,0)};int i=0;
+    while(i<n){int a=i;while(i<n&&fast[i]<A_STAND&&!busy[i]&&apart_flat_(path[i],path[a])<90){i+=1;}if(i-a<WAITS_FROM){i=m_max(i,a+1);continue;}
+        Afoot s=afoot(b,no_walk_of_their_own(),path[a].x,path[a].z,0,who*131+a%97+7);s.lives(1000+who*370);int x0=0;int z0=0;for(int k=a;k<i;k+=1){s.lives(TAPE_MS);if(k==a){x0=s.across();z0=s.ahead();}
+            int w=smooth_(m_min(k-a,i-1-k),EASES_IN);int x=(s.across()-x0)*w/1024;int z=(s.ahead()-z0)*w/1024;int far=whole_root_(x*x+z*z);if(far>EASES_BY){x=x*EASES_BY/far;z=z*EASES_BY/far;}e.by[k]=p3(x,0,z);e.load[k]=s.load()*w/1024;}
+        }
+    return e;}
+// Her hips go up on the side she stands on and her chest comes back over it, by degrees as lib/afoot has them.
+export void tips_with_(Stance p,int load){if(m_abs(load)<=40){return;}p.finely(0,p.fine(0),p.fine(1),p.fine(2)-load*5/16);p.finely(1,p.fine(3),p.fine(4),p.fine(5)+load*2/16);}

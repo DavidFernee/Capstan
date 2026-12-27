@@ -75,7 +75,7 @@ const seen = (fov, wide, n, f) => { const t = 1 / Math.tan(fov / 2); return new 
 const flatly = (r, n, f) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
 // ---- what is drawn
 const P = {}, G = {}, B = new Bones(), texBones = [], people = [];
-const DRILLS = ['Chest pass in pairs', 'Shoulder pass in pairs', 'Bounce pass in pairs', 'High ball in pairs', 'Overhead pass in pairs', 'Corner spry', 'Lead, land and pivot', 'Cross ball', 'Box drill', 'Arms over the pass', 'Shoot and rebound', 'Three player weave', 'Dodge and drive', 'Shadow the attacker', 'Intercept', 'Shooting round the circle', 'Centre pass play'];
+const DRILLS = ['Chest pass in pairs', 'Shoulder pass in pairs', 'Bounce pass in pairs', 'High ball in pairs', 'Overhead pass in pairs', 'Corner spry', 'Lead, land and pivot', 'Cross ball', 'Box drill', 'Arms over the pass', 'Shoot and rebound', 'Three player weave', 'Dodge and drive', 'Shadow the attacker', 'Intercept', 'Shooting round the circle', 'Centre pass play', 'Figure of eight', 'Star run', 'Cut the cake', 'Shuttle'];
 let meta, moves, flight, nets, now = 0, playing = true, speed = 1, last = 0, scale = 1, shine = true, loud = 0;
 const view = { mode: 'side', eye: [15, 7, 0], aim: [0, 1, 0], fov: .6, yaw: 0, pitch: 0, zoom: 1, who: 0 }, ball = [0, 1, 0], spun = { m: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), at: [0, 1, 0] };
 const buffer = (data, kind = gl.ARRAY_BUFFER, often) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, often ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); return b; };

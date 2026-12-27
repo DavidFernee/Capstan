@@ -6,8 +6,18 @@
 // Hands on the ball stay on it, and whoever is in the way of those moves. Legs and hips are as lib/bodies has them, since a foot that is down can't be moved without sliding: two people whose hips are in each other are for `makes_room`.
 const int PRESSES_=14;                                                    // mm two people may press into each other: flesh and cloth give by that
 const int FELT_FOR_=6;                                                         // moments sooner and later
-const int GOES_ROUND_=3;
-export List<Her> everybody(Tape t){List<Her> l=new List<Her>();for(int w=0;w<14;w+=1){l.push(her(t,w));}gives_way_(t,l);return l;}
+const int GOES_ROUND_=5;
+export List<Her> everybody(Tape t){List<Her> l=new List<Her>();for(int w=0;w<14;w+=1){l.push(her(t,w));}for(int go=0;go<3;go+=1){List<bool> who=feet_beside_(t,l);bool any=false;for(int w=0;w<14;w+=1){if(who[w]){any=true;l[w]=her(t,w);}}if(!any){break;}}gives_way_(t,l);return l;}
+// Nobody stands on anybody's foot. Two shoes in the same place: the one that can be put down beside the other is, and a foot somebody pivots on stays. Who has a foot to put elsewhere.
+const int SHOES_TOUCH_=20;const int A_FOOT_=10;                                       // mm shoes may press into each other; which rod of a body is the left foot, the right one six further on
+List<bool> feet_beside_(Tape t,List<Her> all_){List<bool> who=new List<bool>(14,false);
+    for(int a=0;a<14;a+=1){for(int c=a+1;c<14;c+=1){Her h=all_[a];Her o=all_[c];List<int> deep=new List<int>(4,0);List<int> when_=new List<int>(4,0);List<P3> way_=new List<P3>(4,p3(0,0,0));
+        for(int i=0;i<=t.many;i+=1){List<int> d=new List<int>(4,0);
+            if(i<t.many&&apart_flat_(h.path[i],o.path[i])<1300){List<BodyRod> l=body_rods_of(h.b,boned(h.b,h.l[i]));List<BodyRod> m=body_rods_of(o.b,boned(o.b,o.l[i]));
+                for(int k=0;k<4;k+=1){d[k]=deep_in(l[A_FOOT_+k/2*6],m[A_FOOT_+k%2*6])/PER_MM;if(d[k]>deep[k]){deep[k]=d[k];when_[k]=i*TAPE_MS;P3 x=less(l[A_FOOT_+k/2*6].a,m[A_FOOT_+k%2*6].a);P3 y=less(l[A_FOOT_+k/2*6].b,m[A_FOOT_+k%2*6].b);P3 w=less(h.path[i],o.path[i]);int far=m_max(apart_flat_(h.path[i],o.path[i]),1);way_[k]=one_long(p3(x.x+y.x+w.x*120*PER_MM/far,0,x.z+y.z+w.z*120*PER_MM/far));}}}
+            for(int k=0;k<4;k+=1){if(d[k]>0||deep[k]<=SHOES_TOUCH_){if(d[k]==0){deep[k]=0;}continue;}int ms=when_[k];int by=deep[k]-SHOES_TOUCH_/2;deep[k]=0;bool mine=can_go_(h,k/2,ms);bool hers=can_go_(o,k%2,ms);int part=by;if(mine&&hers){part=by/2+4;}P3 v=way_[k];
+                if(mine){t.moved.push(new Moved_{who:a,side:k/2,ms:ms,by_:p3((v.x*part)>>20,0,(v.z*part)>>20)});who[a]=true;}if(hers){t.moved.push(new Moved_{who:c,side:k%2,ms:ms,by_:p3(0-((v.x*part)>>20),0,0-((v.z*part)>>20))});who[c]=true;}}}}}return who;}
+bool can_go_(Her h,int s,int ms){Footstep_ f=footprint_(h.t,s,ms);return f.from_<=ms&&f.to>=ms&&pin_of_(h.pins,s,f)<0;}
 P3 longer_of_(P3 a,P3 c){if(long_(a)>=long_(c)){return a;}return c;}
 bool an_arm_(int rod){return rod>=5&&(rod-5)%6<3;}
 // What each arm of hers is asked to do by one thing in the way: how far each end of each part of it goes, into `to`. `share`: thousandths of it that are hers to give.
@@ -18,7 +28,7 @@ bool on_it_(Tape t,Her h,int i){return holds_(h.spans,i)||touches_it_(t,h.who,i)
 bool soon_hers_(Her h,int i){for(int k=0;k<h.spans.len();k+=1){if(i>=h.spans[k].from_-7&&i<=h.spans[k].until+7){return true;}}return false;}
 P3 one_way_(Stance p,int s,int k){P3 v=p.w(s,k);return one_long(p3(v.x*1000,v.y*1000,v.z*1000));}
 const int ARM_WAYS_=8;                                                        // upper arm, forearm, hand and palm, left and right
-export void gives_way_(Tape t,List<Her> all_){int n=t.many;BodyLimits seen=body_limits();List<BodyRod> posts=new List<BodyRod>();for(int e=0;e<2;e+=1){P3 f=in_mm_(goalpost(e).foot);posts.push(new BodyRod{a:p3(f.x*PER_MM,0,f.z*PER_MM),b:p3(f.x*PER_MM,POST_HIGH*PER_MM,f.z*PER_MM),rad:POST_WIDE/2*PER_MM});}
+export void gives_way_(Tape t,List<Her> all_){int n=t.many;BodyLimits seen=body_limits();List<BodyRod> posts=new List<BodyRod>();for(int e=0;e<2;e+=1){P3 f=in_mm_(mm32_(goalpost(e).foot));posts.push(new BodyRod{a:p3(f.x*PER_MM,0,f.z*PER_MM),b:p3(f.x*PER_MM,POST_HIGH*PER_MM,f.z*PER_MM),rad:POST_WIDE/2*PER_MM});}
     List<List<bool>> looks=new List<List<bool>>();for(int w=0;w<all_.len();w+=1){heads_back_(t,all_[w]);elbows_out_(t,all_[w]);looks.push(new List<bool>(n,false));}
     for(int go=0;go<GOES_ROUND_;go+=1){List<List<P3>> off=new List<List<P3>>();for(int w=0;w<all_.len();w+=1){off.push(new List<P3>());}
         for(int i=0;i<n;i+=1){List<List<BodyRod>> rods=new List<List<BodyRod>>();for(int w=0;w<all_.len();w+=1){rods.push(body_rods_of(all_[w].b,boned(all_[w].b,all_[w].l[i])));}
