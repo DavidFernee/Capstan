@@ -3,27 +3,56 @@
 
 void must(bool ok, string what, int step) { if (!ok) { println($"FAIL at press {step}: {what}"); exit(1); } }
 
+// Says s to Mate on a fresh television, and returns the names it put up.
+string asked_for(string s, bool signed) {
+    Tv t = tv_open(1182);
+    if (!signed) { tv_press(t, PRESS_POWER); tv_press(t, PRESS_POWER); }
+    tv_press(t, PRESS_TALK);
+    for (int i = 0; i < s.len(); i += 1) { tv_hear(t, s.at(i)); }
+    tv_press(t, PRESS_TALK_UP);
+    string names = "";
+    for (int i = 0; i < t.pick_count; i += 1) { names = names + offers()[t.picks[i]].name + "; "; }
+    return $"{t.full} of {t.pick_count}: " + names;
+}
+
 int main() {
-    int seen = 0; int asked = 0; int out = 0; int pages = 0;
+    must(asked_for("Is there any sport on now", true) == "1 of 1: Evening Cricket; ", "sport on now", 0);
+    must(asked_for("I don't like scary films, nothing sad", true) == asked_for("films not scary", true), "a dislike", 0);
+    must(asked_for("find me the quiet observatory", true) == "1 of 1: The Quiet Observatory; ", "a name", 0);
+    must(asked_for("blah", true) == "0 of 0: ", "nonsense found something", 0);
+    must(asked_for("a comedy", false) == "0 of 0: ", "Mate worked with nobody signed in", 0);
+    for (int i = 0; i < SAYINGS; i += 1) { println(saying(i) + " -> " + asked_for(saying(i), true)); }
+    int kept = 0; int asks = 0; int seen = 0; int asked = 0; int out = 0; int pages = 0;
     for (int run = 0; run < 12; run += 1) {
         Dice d = dice(run * 77 + 5);
         Tv t = tv_open(1182);
         for (int i = 0; i < 4000; i += 1) {
-            int k = 1 + d.below(11);
+            int k = 1 + d.below(13);
             // The rarer buttons rarely, or nothing is ever reached.
             if (k >= PRESS_BACK && k <= PRESS_POWER && d.below(4) != 0) { k = PRESS_OK; }
             if (k == PRESS_POWER && d.below(5) != 0) { k = PRESS_RIGHT; }
             // As a finger might, straight to the program that asks for the camera.
-            if (t.screen == ON_HOME && d.below(12) == 0) { t.row = 2; t.put_col(2, BERTH_ALDIS); k = PRESS_OK; }
-            if (t.screen == ON_HOME && d.below(60) == 0) { t.row = 2; t.put_col(2, BERTH_GAMES); k = PRESS_OK; }
-            if (t.screen == ON_ASK && d.below(3) == 0) { k = PRESS_RIGHT; }
-            int was = t.screen; int call = t.call; int c = t.col(t.row);
+            if (t.screen == ON_HOME && d.below(4) == 0) { t.open(ON_PROGRAMS); t.row = 0; t.put_col(0, 0); k = PRESS_OK; }
+            if (t.screen == ON_HOME && d.below(40) == 0) { t.row = 2; t.put_col(2, BERTH_GAMES); k = PRESS_OK; }
+            if (t.screen == ON_ASK && d.below(3) != 0) { k = PRESS_RIGHT; if (t.col(0) == 1) { k = PRESS_OK; } }
+            if (k == PRESS_TALK && d.below(2) == 0) { k = PRESS_DOWN; }
+            // As someone might who is speaking.
+            if (t.hearing && d.below(2) == 0) { string s = saying(d.below(SAYINGS)); for (int n = 0; n < s.len(); n += 1) { tv_hear(t, s.at(n)); } k = PRESS_TALK_UP; }
+            if (t.screen == ON_MATE && t.answered && d.below(3) == 0) { k = PRESS_DOWN; }
+            int was = t.screen; int call = t.call; int c = t.col(t.row); int at_row = t.row; int liked = t.likes + t.dislikes; bool may = tv_may_keep(t);
             // Half the time, a person faced with a waiting question presses the button it names.
             if (tv_waiting(t) && d.below(2) == 0) { k = PRESS_SCHOONER; }
             if (!t.signed && was != ON_NOTHING && d.below(40) == 0) { tv_signed_in(t); continue; }
             tv_press(t, k);
             must(t.row >= 0 && t.row < tv_rows(t), "the row is off the screen", i);
             must(t.col(t.row) >= 0 && t.col(t.row) < tv_cols(t, t.row), "the column is off the screen", i);
+            must(!t.hearing || k == PRESS_TALK, "the microphone was on without Talk held", i);
+            must(!t.hearing || (t.screen == ON_MATE && t.granted[GRANT_TALK] == 1), "it listened where it should not", i);
+            must(!((k == PRESS_TALK || k == PRESS_TALK_UP) && was == ON_ASK) || t.screen == ON_ASK, "Talk moved a question", i);
+            must(!((k == PRESS_TALK || k == PRESS_TALK_UP) && t.call != call), "Talk answered a question", i);
+            must(kept_count(t) <= LIKES_MAX, "more is remembered than can be seen", i);
+            if (t.likes + t.dislikes > liked) { must(was == ON_MATE && k == PRESS_OK && may && at_row == 1 && c == 1, "something was kept without a yes", i); kept += 1; }
+            if (k == PRESS_TALK_UP && t.answered) { asks += 1; }
             if (t.call == CALL_SEEN && call != CALL_SEEN) {
                 must(was == ON_ASK && k == PRESS_OK && c == 1, "the camera came on without a yes to Schooner", i);
                 seen += 1;
@@ -45,12 +74,12 @@ int main() {
             if (!t.signed) {
                 bool ok = t.screen == ON_SIGNIN || t.screen == ON_GUIDE || t.screen == ON_NOTHING || t.screen == ON_QUICK || (t.screen == ON_PLAY && t.title < 0);
                 must(ok, "something of a person's was shown with nobody signed in", i);
-                must(t.call == CALL_RINGING && t.typed_len == 0, "something was left over after signing out", i);
+                must(t.call == CALL_RINGING && t.typed_len == 0 && t.heard_len == 0 && !t.answered, "something was left over after signing out", i);
                 out += 1;
             }
         }
     }
-    must(seen > 5 && asked > 20 && out > 500 && pages > 50, $"not enough was reached: {seen} {asked} {out} {pages}", 0);
-    println($"ok: 48,000 presses, {asked} questions, {seen} yeses, {out} with nobody signed in, {pages} games opened");
+    must(kept > 5 && asks > 200 && seen > 5 && asked > 20 && out > 500 && pages > 50, $"not enough was reached: {kept} {asks} {seen} {asked} {out} {pages}", 0);
+    println($"ok: 48,000 presses, {asked} questions, {seen} yeses, {asks} things said to Mate, {kept} likings kept, {out} with nobody signed in, {pages} games opened");
     return 0;
 }

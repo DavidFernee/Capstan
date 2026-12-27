@@ -21,6 +21,9 @@ API(open) int open_(int now) {
 API(press) void press(int k) { ready(); uintptr_t m = cap_top; cv_fn_tv_press(tv, k); cap_top = m; }
 API(touch) void touch(int x, int y) { ready(); uintptr_t m = cap_top; cv_fn_tv_touch(tv, x, y); cap_top = m; }
 API(letter) void letter(int k) { ready(); if (k < 0 || k > 27 || tv->cv_f_screen != cv_g_ON_FIND) return; cv_fn_type_letter(tv, k); }
+API(hear) void hear(int c) { ready(); uintptr_t m = cap_top; cv_fn_tv_hear(tv, c); cap_top = m; }
+API(hearing) int hearing(void) { ready(); return tv->cv_f_hearing; }
+API(go) void go(int berth) { ready(); uintptr_t m = cap_top; cv_fn_tv_go(tv, berth); cap_top = m; }
 API(signed_in) void signed_in(void) { ready(); cv_fn_tv_signed_in(tv); }
 API(second) int second(void) { ready(); uintptr_t m = cap_top; int r = cv_fn_tv_second(tv); cap_top = m; return r; }
 API(sea_due) int sea_due(void) { ready(); return sea_is->items[0].i != cv_fn_Tv__setting(tv, cv_g_SET_PICTURE); }

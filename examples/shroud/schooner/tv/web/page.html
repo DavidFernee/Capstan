@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Schooner on a television</title>
-<meta name="claude:search" content="A working mock-up of the smart TV menus for Schooner, Capstan's operating system, driven with an on-screen remote or the arrow keys: a harbour home screen, a Game Library of nineteen games, TV guide, film player, finder, settings with nothing unsafe in them, sign-in by phone, and the question a program must ask before it can use the camera. Drawn in Capstan with Shroud.">
+<meta name="claude:search" content="A working mock-up of the smart TV menus for Schooner, Capstan's operating system, driven with an on-screen remote or the arrow keys: a harbour home screen, asking Mate for something to watch by holding Talk, a Game Library of nineteen games, TV guide, film player, finder, settings with nothing unsafe in them, sign-in by phone, and the question a program must ask before it can use the camera. Drawn in Capstan with Shroud.">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100vh;background:#1b1512 linear-gradient(#241b16,#17110e);color:#efe6dc;font:500 16px/1.5 Fig,system-ui,sans-serif;overflow-x:clip}
@@ -20,13 +20,15 @@ button:hover{background:#30373c}button:active,button.down{background:#46525a}but
 #pad [data-k="5"]{left:51px;top:51px;width:62px;height:62px;background:#30373c}
 .two{display:flex;gap:18px;width:164px;justify-content:space-between}.round{width:62px;height:62px;border-radius:50%}
 #boat{width:100%;max-width:164px;height:62px;border-radius:31px;background:#f0c87a;color:#0d252e}#boat:hover{background:#f7d796}#boat svg{width:34px;height:34px;fill:currentColor;stroke:none}
+#talk{width:100%;max-width:164px;height:54px;border-radius:27px;background:#30373c;display:flex;align-items:center;justify-content:center;gap:8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}#talk svg{margin:0}#talk.on{background:#f0c87a;color:#0d252e}
+#say{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0}#say label{margin-right:8px}#say input{flex:1 1 260px;font:500 16px Fig,system-ui,sans-serif;min-height:46px;padding:0 16px;border:1px solid #6b5546;border-radius:9px;background:#120d0a;color:#efe6dc}#say input::placeholder{color:#b8a595;opacity:1}#say input:focus-visible{outline:3px solid #f0c87a;outline-offset:2px}#say button{padding:0 20px;border-radius:9px;background:#f0c87a;color:#0d252e}#say button:hover{background:#f7d796}#note{flex:1 1 100%;margin:0;color:#c9b8a8;max-width:90ch}
 #off{width:44px;height:44px;border-radius:50%}
 #phone{background:#f3f6f2;color:#0d252e;border-radius:18px;padding:14px;text-align:center;display:grid;gap:10px;font-size:16px}#phone b{font-size:17px}#phone button{background:#0d252e;color:#fff;border-radius:10px;width:100%}
 #side{display:grid;gap:18px}
 #try{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}#try button{padding:0 18px;border-radius:9px;background:#3a2c23}#try button:hover{background:#4d3b2f}
 #try p{margin:0 8px 0 0}#small{grid-column:1/-1;margin:0;color:#c9b8a8;max-width:78ch}
 #hear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:0 0 28px;gap:18px}#set{border-radius:0;padding:0;position:sticky;top:0;z-index:2;align-self:start}#wait{inset:0}#tv{border-radius:0}#side{justify-content:center;grid-template-columns:minmax(0,220px)}#try,#small{padding:0 16px}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:0 0 28px;gap:18px}#set{border-radius:0;padding:0;position:sticky;top:0;z-index:2;align-self:start}#wait{inset:0}#tv{border-radius:0}#side{justify-content:center;grid-template-columns:minmax(0,220px)}#try,#small,#say{padding:0 16px}}
 </style></head><body>
 <main>
 <div id="set"><canvas id="tv" width="2880" height="1620" tabindex="0" role="application" aria-label="The television. Use the arrow keys, Enter and Backspace"></canvas><div id="wait">Turning on</div></div>
@@ -36,12 +38,14 @@ button:hover{background:#30373c}button:active,button.down{background:#46525a}but
 <div id="pad"><button data-k="1" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button><button data-k="3" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button><button data-k="5">OK</button><button data-k="4" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><button data-k="2" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>
 <div class="two"><button class="round" data-k="6">Back</button><button class="round" data-k="8" aria-label="Sound, picture and subtitles"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
 <div class="two"><button class="round" data-k="11" aria-label="Quieter"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button class="round" data-k="10" aria-label="Louder"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
+<button id="talk" aria-label="Talk: hold to speak"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v4"/></svg>Talk</button>
 <button id="boat" data-k="7" aria-label="Schooner button"><svg viewBox="-12 -18 28 28"><path d="M0 0V-13L-9 0ZM2 0V-16L13 0ZM-10 2H14L10 6H-7Z"/></svg></button>
 </div>
 <div id="phone" hidden><b>Priya’s phone</b><span>Sign in to Living room?</span><button id="yes">Use my finger</button></div>
 </div>
-<div id="try"><p>Go straight to:</p><button data-go="call">A video call</button><button data-go="guide">The TV guide</button><button data-go="sign">Signing in</button><button data-go="who">Who can see and hear</button><button id="full">Fill the screen</button></div>
-<p id="small">Arrow keys move, Enter is OK, Backspace is Back, H is the gold Schooner button, M is the panel, plus and minus are loudness. You can also press things on the screen. The channels, films and people are invented, and the square code is only a picture of one. What a television shows with nobody signed in is still a proposal.</p>
+<form id="say"><label for="line">Say to the television</label><input id="line" maxlength="80" autocomplete="off" placeholder="I like comedies, nothing scary"><button>Say it</button><p id="note">This page never uses your microphone. Type a line and press Say it, or hold Talk on the remote. Capstan AI can’t follow speech yet, so the television only looks for words like funny, calm, film, sport, sea, kids, cooking, short or now.</p></form>
+<div id="try"><p>Go straight to:</p><button data-go="mate">Ask Mate</button><button data-go="call">A video call</button><button data-go="guide">The TV guide</button><button data-go="sign">Signing in</button><button data-go="who">Who can see and hear</button><button id="full">Fill the screen</button></div>
+<p id="small">Arrow keys move, Enter is OK, Backspace is Back, H is the gold Schooner button, M is the panel, T is Talk, plus and minus are loudness. You can also press things on the screen. The channels, films and people are invented, and the square code is only a picture of one.</p>
 </main><p id="hear" role="status"></p>
 <script>const PARTS={/*PARTS*/};</script>
 <script>

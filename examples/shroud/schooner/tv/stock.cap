@@ -28,34 +28,67 @@ export List<Title> titles() {
     return l;
 }
 
-// The shelf: the system's own things, then programs. `reach` is all a program can touch.
+// The shelf, then the programs behind "Programs". `reach` is all a program can touch.
+//
+// Each broadcaster has its own place on the shelf, the same size as any other service's and in
+// the same row, and there is one way in to the channels. Australia's rules for televisions
+// made since 10 January 2026 ask for that (README).
 export struct Berth {
     string name;
     string line;
     string reach;
     int sign;           // -1 for a program, which wears its flag
+    int channel;        // -1, or the broadcaster whose program it is
 }
 
-void moor(List<Berth> l, string name, string line, string reach, int sign) { l.push(new Berth{name: name, line: line, reach: reach, sign: sign}); }
+void moor(List<Berth> l, string name, string line, string reach, int sign) { l.push(new Berth{name: name, line: line, reach: reach, sign: sign, channel: -1}); }
+void broadcaster(List<Berth> l, int c, string line) {
+    l.push(new Berth{name: channel_name(c), line: line, reach: "Can reach its own service. Can’t see what you watch anywhere else.", sign: -1, channel: c});
+}
 
-export const int BERTHS = 11;
+export const int BERTHS = 12;               // on the shelf
+export const int BERTH_GUIDE = 0;
+export const int BERTH_MATE = 1;
+export const int BERTH_FIND = 2;
 export const int BERTH_REEL = 3;
-export const int BERTH_ALDIS = 4;
-export const int BERTH_GAMES = 5;
+export const int BERTH_GAMES = 9;
+export const int BERTH_PROGRAMS = 10;
+export const int BERTH_SETTINGS = 11;
+export const int BERTH_ALDIS = 12;          // and on, behind "Programs"
+export const int BERTH_PLUGGED = 17;
+export const int PROGRAMS_WIDE = 3;
 
 export List<Berth> berths() {
     List<Berth> l = new List<Berth>();
-    moor(l, "TV guide", "What is on every channel, now and later.", "Part of the television itself.", SIGN_TV);
-    moor(l, "Find", "Look through every channel and program at once.", "What you type stays on this television.", SIGN_FIND);
-    moor(l, "Plugged in", "Whatever is in the sockets at the back.", "Picture and sound only. A plugged-in box can’t press buttons or use your internet.", SIGN_PLUG);
+    moor(l, "TV guide", "Watch any channel, and see what is on later.", "Part of the television itself.", SIGN_TV);
+    moor(l, "Ask Mate", "Say what you feel like, and it looks on every channel and service.", "Hears you only while you hold Talk. No service is told what you asked for.", SIGN_TALK);
+    moor(l, "Find", "Look through every channel and program by name.", "What you type stays on this television.", SIGN_FIND);
     moor(l, "Reel House", "Films and series.", "Can reach its own service. Can’t see what you watch anywhere else.", -1);
-    moor(l, "Aldis", "Video calls.", "Can reach its own service. Has to ask for the camera and microphone.", -1);
+    broadcaster(l, 0, "Everything Harbour has shown this month.");
+    broadcaster(l, 1, "Food, travel and late films from Meridian.");
+    broadcaster(l, 2, "Southern’s sport, live and again.");
+    broadcaster(l, 3, "Beacon’s series, from the first part.");
+    broadcaster(l, 5, "For children, with nothing to buy.");
     moor(l, "Game Library", "Capstan’s games and simulators.", "Once packaged for Schooner, each runs alone, with no internet and nothing of yours.", -1);
-    moor(l, "Concert Hall", "Music, live and recorded.", "Can reach its own service. Can’t see what you watch anywhere else.", -1);
-    moor(l, "Photographs", "Yours, on the big screen.", "Can read one locker, Family photographs. Has no internet.", -1);
-    moor(l, "Lantern", "Lessons and stories for children.", "Can reach its own service. Can’t see what you watch anywhere else.", -1);
-    moor(l, "Tidewatch", "Weather and tides.", "Can reach its own service. Knows your town, because you typed it.", -1);
+    moor(l, "Programs", "Calls, music, photographs and whatever is plugged in.", "Each one says what it can reach.", SIGN_GRID);
     moor(l, "Settings", "Picture, sound and words on the screen.", "Nothing in here can make the television less safe.", SIGN_DIAL);
+    moor(l, "Aldis", "Video calls.", "Asks for the camera each time.", -1);
+    moor(l, "Concert Hall", "Music, live and recorded.", "Reaches its own service only.", -1);
+    moor(l, "Photographs", "Yours, on the big screen.", "Reads one locker. No internet.", -1);
+    moor(l, "Lantern", "Films to rent, one at a time.", "Reaches its own service only.", -1);
+    moor(l, "Tidewatch", "Weather and tides.", "Its own service, and your town.", -1);
+    moor(l, "Plugged in", "The sockets at the back.", "Picture and sound only.", SIGN_PLUG);
+    return l;
+}
+
+// What a broadcaster's program has to watch again, as places in titles().
+export List<int> kept_by(int c) {
+    List<int> l = new List<int>();
+    if (c == 0) { l.push(2); l.push(4); }
+    if (c == 1) { l.push(6); l.push(3); }
+    if (c == 2) { l.push(7); }
+    if (c == 3) { l.push(5); l.push(7); }
+    if (c == 5) { l.push(3); l.push(5); }
     return l;
 }
 
