@@ -17,10 +17,17 @@ export Player player(Guard g,HandPlan p,Limits l){Player r=new Player{g:g,p:p,no
     for(int j=0;j<g.joints();j+=1){int at=g.at_(j);r.from.push(at);r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-at),l.fast(j))*3*p.rate()/F_ONE);}return r;}
 // The same for a plan to carry things.
 export struct Carrier { Guard g;CarryPlan p;Goal now;Goal next;List<int> from;int approach;int k;
+    // Something that hangs is seldom quite where it was said to be. How high up to look for what a hand is about to take hold of, m, or -1 if it is not about to; and what
+    // was seen there: how far aside of its place it is, m. The hand goes there, by up to 15 mm, takes hold, and then brings it gently back to its place.
+    int looks_at(int hand){int t=f_most(self.k-self.approach,0)*1024000/self.p.rate();int i=self.p.hold_at(hand,t);if(i<0||t<self.p.comes_at(hand,i)*1024||t>=(self.p.takes_at(hand,i)-LAST_LOOK)*1024){return -1;}return self.p.height_of(hand,i,t);}
+    void sees(int hand,int x,int z){if(self.looks_at(hand)<0||f_length(x,0,z)>mm(ASIDE_MOST)){return;}self.p.goes_aside(hand,x,z,SHIFTS_AT);}
+    void straightens(){int t=f_most(self.k-self.approach,0)*1024000/self.p.rate();for(int h=0;h<self.p.hands();h+=1){int i=self.p.hold_at(h,t);if(i>=0&&t>(self.p.takes_at(h,i)+WAITS_FOR)*1024&&t<self.p.lets_at(h,i)*1024){self.p.goes_aside(h,0,0,BACK_AT);}}}
     bool done(){return self.k>=self.approach+self.p.length();} int ms(){return (self.k-self.approach)*1000/self.p.rate();}
-    void tick(){int k=self.k;int n=self.approach;bool _a=self.p.goal_from(f_most(k-n,0)*1024000/self.p.rate(),self.now,self.g.at_all(),self.g.speeds());bool _b=self.p.goal(f_most(k+1-n,0)*1024000/self.p.rate(),self.next);
+    void tick(){self.straightens();int k=self.k;int n=self.approach;bool _a=self.p.goal_from(f_most(k-n,0)*1024000/self.p.rate(),self.now,self.g.at_all(),self.g.speeds());bool _b=self.p.goal(f_most(k+1-n,0)*1024000/self.p.rate(),self.next);
+        for(int h=0;h<self.p.hands();h+=1){self.g.holding(h,k>=n&&self.p.holds_at(h,f_most(k-n,0)*1024000/self.p.rate()));}
         ask_(self.g,self.now,self.next,self.from,k,n,self.p.rate());self.g.tick();self.k+=1;}
 }
+const int LAST_LOOK=50;const int SHIFTS_AT=20;const int BACK_AT=2;const int WAITS_FOR=600;          // ms before it takes hold; mm/s there and back; ms after it took hold, when the other hand has let go
 export Carrier carrier(Guard g,CarryPlan p,Limits l){Carrier r=new Carrier{g:g,p:p,now:goal_on(g.arms()),next:goal_on(g.arms()),from:g.at_all(),approach:p.rate()/2,k:0};bool _ok=p.goal(0,r.now);
     for(int j=0;j<g.joints();j+=1){r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-r.from[j]),l.fast(j))*3*p.rate()/F_ONE);}return r;}
 // The same for a plan to play a whistle. ms() is by the movement's clock, and less than nought while the hands are on their way to it.

@@ -24,19 +24,40 @@ const int ROOM=20132659;                           // and 0.3 for one that pushe
 const int LEVER=300;                               // tenths of a millimetre: a knuckle that pushes is to be at least so far round from its fingertip, or it could not
 const int STIFF=500;const int EVENS=60;             // mN for each millimetre between them; and at most so many hundredths of the push
 const int CALMS=8000;                              // mN for each metre a second: it pushes less while it is going in and more while it is pushed back, so that nothing it holds is set ringing
+export const int ASIDE_MOST=150;          // tenths of a millimetre
+const int GROOVE_MOST=2400;          // mN
+const int GENTLE_MEETS=30;const int MEETS_WITH=8;          // hundredths of its push; and thousandths of a newton metre over, to move itself with
 const int AIMS=1342177;                            // rad: 0.02, how far past where it stands a joint that only pushes is aimed
 const int GRIP_APART=20;const int ARMS_CLEAR=150;const int TABLE_CLEAR=40;const int FOLD_CLEAR=230;          // between two fingers; two arms; an arm and the table; a finger and its own forearm
 export opaque struct Hold { int frame;int at;int end;List<Contact> l;int speed;
     // The way it comes in, between the faces that it is to hold and along them, so that nothing sweeps across them: i. And how the palm lies to the thing: the wrist's place and the palm's three directions, in the thing's own frame. A left hand's is a left hand.
     int wx;int wy;int wz;Axes3 lies;int ix;int iy;int iz;int thumb;int cost;
     int ready(){return self.at-self.closes()-BACKS_MS-UPS_MS;} int gone(){return self.end+self.closes()+BACKS_MS+UPS_MS;}
+    // When to look where the thing is, to be beside it at t, ms x 1024. A thing that is moving when it is taken hold of, such as a line, is caught up with from
+    // standing still as the hand comes, and left behind as gently, so that no joint is jerked. For one that stands still it is all one.
+    int frame_time(int t){int all=(BACKS_MS+UPS_MS)*1024;int from=(self.at-self.closes())*1024;int to=(self.end+self.closes())*1024;if(t<from){int u=f_least(from-t,all);return from-u+u*u/(2*all);}if(t>to){int u=f_least(t-to,all);return to+u-u*u/(2*all);}return t;}
+    // Fingers that lean from each other, as they do round a line, make a groove. They stand still, and only the thumb pushes, so that what it holds settles into the
+    // groove by itself. If fingers push a round line against a thumb that stands still, it sooner or later rolls out from between them.
+    bool groove(){for(int i=0;i<self.l.len();i+=1){for(int k=0;k<i;k+=1){if(self.l[i].part>1&&self.l[k].part>1&&leans_from(self.l[i],self.l[k])){return true;}}}return false;}
+    // Whether the finger of contact c pushes, and does not only stand where it is.
+    bool pushes(int c){return self.groove()==(self.l[c].part==1);}
     int closes(){return f_least(f_most(OPENS*2/10*1000/f_most(self.speed,1),300),900);}
 }
+// Whether two fingers push more than 25 degrees apart.
+bool leans_from(Contact a,Contact b){return a.nx*b.nx+a.ny*b.ny+a.nz*b.nz<900000;}
 // A thing's frame at one moment.
 struct Lies { int x;int y;int z;int rx;int ry;int rz;int angle; }
-export opaque struct CarryPlan { List<List<Hold>> holds;List<Track> tracks;List<HandShape> arms;List<HandShape> stills;Axes3 palm;Lies now;List<int> qa;List<int> qb;int hz;int ticks;int used;
+export opaque struct CarryPlan { List<List<Hold>> holds;List<Track> tracks;List<HandShape> arms;List<HandShape> stills;Axes3 palm;Lies now;List<int> qa;List<int> qb;int hz;int ticks;int used;List<int> shift;          // how far aside of where it was said to be each hand goes, x and z, m
     int length(){return self.ticks;} int hands(){return self.arms.len();} int rate(){return self.hz;} int most_used(){return self.used;}          // the nearest any joint comes to a limit of speed, hundredths
     int takes(int hand){return self.holds[hand].len();}
+    // The hold that a hand is on, or on its way to, at a moment, ms x 1024: which, or -1; and how high up its thumb is to be, m.
+    int hold_at(int hand,int t){List<Hold> l=self.holds[hand];for(int i=0;i<l.len();i+=1){if(t<l[i].gone()*1024){return i;}}return -1;}
+    int height_of(int hand,int i,int t){Hold o=self.holds[hand][i];lies_at(self.tracks,o.frame,o.frame_time(f_most(t,o.at*1024)),self.now);int y=0;for(int c=0;c<o.l.len();c+=1){if(o.l[c].part==1){y=mm(o.l[c].y);}}return self.now.y+y;}
+    int takes_at(int hand,int i){return self.holds[hand][i].at;} int lets_at(int hand,int i){return self.holds[hand][i].end;} int comes_at(int hand,int i){return self.holds[hand][i].ready();}
+    // Moves where a hand goes towards so far aside of its plan, m, by one step at so many mm/s. Never further aside than ASIDE_MOST.
+    void goes_aside(int hand,int x,int z,int by){if(f_length(x,0,z)>mm(ASIDE_MOST)){return;}int most=si(by,1000*self.hz);int i=2*hand;int dx=x-self.shift[i];int dz=z-self.shift[i+1];int l=f_length(dx,0,dz);if(l>most){int c=f_div(most,l);dx=f_mul(dx,c);dz=f_mul(dz,c);}self.shift[i]=self.shift[i]+dx;self.shift[i+1]=self.shift[i+1]+dz;}
+    // Whether a hand has something between its fingertips at a moment, ms x 1024.
+    bool holds_at(int hand,int t){List<Hold> l=self.holds[hand];for(int i=0;i<l.len();i+=1){if(t>=l[i].at*1024&&t<l[i].end*1024){return true;}}return false;}
     // How the palm was found to lie, for whoever wants to look: the thumb's turn for one hold.
     int thumb_turn(int hand,int i){return self.holds[hand][i].thumb;}
     // Where everything is to be at a moment, ms x 1024. False if something cannot be there.
@@ -55,18 +76,21 @@ export opaque struct CarryPlan { List<List<Hold>> holds;List<Track> tracks;List<
         else if(t<(o.at+SETTLE_MS)*1024){int u=f_div(t-o.at*1024,SETTLE_MS*1024);open=-f_mul(si(o.speed*SETTLE_MS,1000000),u-f_mul(u,u)/2);}
         else if(t<=o.end*1024){open=-si(o.speed*SETTLE_MS,2000000);}
         else{open=-si(o.speed*SETTLE_MS,2000000);open+=f_mul(mm(OPENS)-open,eased_f(t-o.end*1024,c));}
-        lies_at(self.tracks,o.frame,t,self.now);Lies n=self.now;int far=f_mul(mm(BACKS),back);Axes3 p=self.palm;p.set(o.lies);turned_(n,p);
+        lies_at(self.tracks,o.frame,o.frame_time(t),self.now);Lies n=self.now;int far=f_mul(mm(BACKS),back);Axes3 p=self.palm;p.set(o.lies);turned_(n,p);
         List<int> w=new List<int>(3,0);w[0]=o.wx-f_mul(o.ix,far);w[1]=o.wy-f_mul(o.iy,far);w[2]=o.wz-f_mul(o.iz,far);turn_with(n,w);
-        if(s.side<0){p.a1=-p.a1;p.b1=-p.b1;p.c1=-p.c1;}if(!arm_reaches(q,h*JOINTS,s,w[0]+n.x,w[1]+n.y+f_mul(mm(UPS),up),w[2]+n.z,p)){return false;}
+        if(s.side<0){p.a1=-p.a1;p.b1=-p.b1;p.c1=-p.c1;}if(!arm_reaches(q,h*JOINTS,s,w[0]+n.x+self.shift[2*h],w[1]+n.y+f_mul(mm(UPS),up),w[2]+n.z+self.shift[2*h+1],p)){return false;}
         return fingers_at(q,h*JOINTS,self.stills[h],s.side,o,open);}
     // While it holds, a finger's knuckle only pushes, with what the asked push needs there and what the finger itself weighs. Its other joints keep
     // their places: were they all only to push, the finger would curl up on the spot until it met the end of its range. As it lets
     // go they are told where to be again, but may use no more, or they would squeeze on the way. Of two fingers or more, one that has gone further in
     // than the others pushes a little less and they a little more, the same in all, so that what they hold does not turn about the thumb.
-    void presses(int h,int t,Goal g,List<int> are,List<int> going){List<Hold> l=self.holds[h];HandShape s=g.shapes[h];for(int i=0;i<l.len();i+=1){Hold o=l[i];if(t<o.at*1024||t>=(o.end+LETS_MS)*1024){continue;}int part=GENTLE+f_mul(F_ONE-GENTLE,eased_f(t-o.at*1024,FIRMS_MS*1024));lies_at(self.tracks,o.frame,t,self.now);
+    void presses(int h,int t,Goal g,List<int> are,List<int> going){List<Hold> l=self.holds[h];HandShape s=g.shapes[h];for(int i=0;i<l.len();i+=1){Hold o=l[i];
+        // What it takes hold of may not be quite where it was said to be, and least of all something that hangs. So a thumb that is to push meets it with no more than it will push with.
+        if(o.groove()&&t<o.at*1024&&t>=(o.at-o.closes())*1024){for(int c=0;c<o.l.len();c+=1){Contact a=o.l[c];if(a.part==1){lies_at(self.tracks,o.frame,t,self.now);g.force[h*JOINTS+6]=q_abs(pulls(a.press*GENTLE_MEETS/100,self.lever(h,a,g)))+q_abs(s.weighs(1,0))+qn(MEETS_WITH,1000);}}}
+        if(t<o.at*1024||t>=(o.end+LETS_MS)*1024){continue;}int part=GENTLE+f_mul(F_ONE-GENTLE,eased_f(t-o.at*1024,FIRMS_MS*1024));lies_at(self.tracks,o.frame,t,self.now);
         // How far each finger has gone in past where it was to be, and all of them between them.
-            int all=0;int count=0;for(int c=0;c<o.l.len();c+=1){if(o.l[c].part>1){all+=self.goes_in(h,o.l[c],g,are);count+=1;}}
-            for(int c=0;c<o.l.len();c+=1){Contact a=o.l[c];if(a.part==1){continue;}int j=3+3*a.part;int most=a.press*EVENS/100;int even=f_least(f_most(f_to(all/count-self.goes_in(h,a,g,are),1000000)*STIFF/1000,-most),most);
+            int all=0;int count=0;for(int c=0;c<o.l.len();c+=1){if(o.pushes(c)){all+=self.goes_in(h,o.l[c],g,are);count+=1;}}
+            for(int c=0;c<o.l.len();c+=1){if(!o.pushes(c)){continue;}Contact a=o.l[c];int j=3+3*a.part;int most=a.press*EVENS/100;int even=f_least(f_most(f_to(all/count-self.goes_in(h,a,g,are),1000000)*STIFF/1000,-most),most);
                 int far=self.lever(h,a,g);int calm=f_least(f_most(f_to(f_mul(going[h*JOINTS+j],far),CALMS),-a.press/2),a.press/2);
                 int need=pulls(a.press+even-calm,far)-s.weighs(1,a.part-1);need=q_mul(need,f_to_q(part));int way=AIMS;if(need<0){way=-AIMS;need=-need;}if(t<o.end*1024){g.push[h*JOINTS+j]=way;}else{need=f_most(need,qn(4,100));}g.force[h*JOINTS+j]=need;}}}
     // How far a finger's tip goes the way it is to push, as its knuckle turns; and how far it has.
@@ -106,7 +130,8 @@ void turned_(Lies n,Axes3 p){if(n.angle==0){return;}List<int> v=new List<int>(3,
 export bool tip_at(List<int> q,int o,HandShape still,int side,int f,Axes3 p,int x,int y,int z){return bends(q,o,still,f,still.x(0)+f_dot(x,y,z,p.a1,p.a2,p.a3)*side,still.y(0)+f_dot(x,y,z,p.b1,p.b2,p.b3),still.z(0)+f_dot(x,y,z,p.c1,p.c2,p.c3));}
 // All five fingers for a hold, the tips that hold being so far off what they are to touch. The others are beside them, always clear of it.
 bool fingers_at(List<int> q,int o,HandShape still,int side,Hold h,int open){q[o+THUMB_TURN]=h.thumb;int mx=0;int my=0;int mz=0;int n=0;List<bool> busy=new List<bool>(FINGERS,false);Axes3 p=h.lies;
-    for(int i=0;i<h.l.len();i+=1){Contact c=h.l[i];int off=mm(THICK)+open;int x=mm(c.x)-h.wx;int y=mm(c.y)-h.wy;int z=mm(c.z)-h.wz;busy[c.part-1]=true;
+    for(int i=0;i<h.l.len();i+=1){Contact c=h.l[i];int off=mm(THICK)+open;if(open<0&&h.groove()&&!h.pushes(i)){off=mm(THICK);}
+        int x=mm(c.x)-h.wx;int y=mm(c.y)-h.wy;int z=mm(c.z)-h.wz;busy[c.part-1]=true;
         if(!tip_at(q,o,still,side,c.part-1,p,x-off*c.nx/1000,y-off*c.ny/1000,z-off*c.nz/1000)){return false;}
         if(c.part>1){off=mm(THICK+SPARES);n+=1;mx+=x-off*c.nx/1000;my+=y-off*c.ny/1000;mz+=z-off*c.nz/1000;}}
     for(int f=1;f<FINGERS;f+=1){if(busy[f]){continue;}int along=mm(root_along(f))-f_dot(mx/n,my/n,mz/n,p.a1,p.a2,p.a3);if(!tip_at(q,o,still,side,f,p,mx/n+f_mul(p.a1,along),my/n+f_mul(p.a2,along),mz/n+f_mul(p.a3,along))){return false;}}return true;}
@@ -119,7 +144,7 @@ int awkward_(List<int> q,HandShape still,int side,Limits lim,Hold h,Nearness nea
         for(int i=0;i<h.l.len();i+=1){Contact c=h.l[i];int f=c.part-1;int j=5+3*f;int tip=TIP_AT+f;int nx=f_dot(si(c.nx,1000),si(c.ny,1000),si(c.nz,1000),p.a1,p.a2,p.a3)*side;int ny=f_dot(si(c.nx,1000),si(c.ny,1000),si(c.nz,1000),p.b1,p.b2,p.b3);int nz=f_dot(si(c.nx,1000),si(c.ny,1000),si(c.nz,1000),p.c1,p.c2,p.c3);
             if(f_dot(still.x(j+2)-still.x(tip),still.y(j+2)-still.y(tip),still.z(j+2)-still.z(tip),nx,ny,nz)>-mm(OUTSIDE)){return -1;}if(way==0){continue;}
             int across=f_dot(still.axis[3*j+3],still.axis[3*j+4],still.axis[3*j+5],nx,ny,nz);if(f_mul(f_abs(across),si(c.press,1000))>si(lim.shove(f)*7/10,1000)){return -1;}
-            if(f>0&&still.goes(j+1,still.x(tip),still.y(tip),still.z(tip),nx,ny,nz)<mm(LEVER)){return -1;}
+            if((f>0||h.groove())&&still.goes(j+1,still.x(tip),still.y(tip),still.z(tip),nx,ny,nz)<mm(LEVER)){return -1;}
             for(int k=0;k<3;k+=1){if(f_abs(pulls(c.press,still.goes(j+k,still.x(tip),still.y(tip),still.z(tip),nx,ny,nz)))>lim.strong(j+k)*8/10){return -1;}}
             cost+=square_(q[j+2]-si(8,10))+square_(q[j+1]-si(4,10))+square_(q[j])+10*square_(across);}}return cost;}
 // How awkward for the arm: whether it can bring the hand everywhere it is to be, clear of the table; less than nought if not.
@@ -143,7 +168,7 @@ Hold copy_hold(Hold o){Hold t=new Hold{frame:o.frame,at:o.at,end:o.end,l:o.l,spe
 export string whose_(int h,int hands){if(hands==1){return "the hand";}if(h==0){return "the left hand";}return "the right hand";}
 export string arm_name(int j,int hands){int h=j/JOINTS;if(j>=hands*JOINTS){h=j-hands*JOINTS;return whose_(h,hands)+"'s elbow";}int k=j%JOINTS;if(k==0){return whose_(h,hands)+"'s shoulder";}if(k==SHOULDER_LIFT){return whose_(h,hands)+"'s shoulder lift";}return whose_(h,hands)+", "+name_of(k);}
 const int TOGETHER_MS=50;          // fingers that touch, or let go, within this of each other do it as one
-CarryPlan plan_with(List<HandShape> arms,int hz){int hands=arms.len();CarryPlan p=new CarryPlan{holds:new List<List<Hold>>(),tracks:new List<Track>(),arms:new List<HandShape>(),stills:new List<HandShape>(),palm:axes3(),now:new Lies{x:0,y:0,z:0,rx:0,ry:F_ONE,rz:0,angle:0},qa:new List<int>(hands*(JOINTS+1),0),qb:new List<int>(hands*(JOINTS+1),0),hz:hz,ticks:0,used:0};
+CarryPlan plan_with(List<HandShape> arms,int hz){int hands=arms.len();CarryPlan p=new CarryPlan{shift:new List<int>(2*hands,0),holds:new List<List<Hold>>(),tracks:new List<Track>(),arms:new List<HandShape>(),stills:new List<HandShape>(),palm:axes3(),now:new Lies{x:0,y:0,z:0,rx:0,ry:F_ONE,rz:0,angle:0},qa:new List<int>(hands*(JOINTS+1),0),qb:new List<int>(hands*(JOINTS+1),0),hz:hz,ticks:0,used:0};
     for(int h=0;h<hands;h+=1){p.holds.push(new List<Hold>());p.arms.push(like(arms[h]));HandShape s=arm_shape(arms[h].side,JOINTS,0,0,0);s.hold(new List<int>(JOINTS+1,0),0);p.stills.push(s);}return p;}
 // Nothing to do but go and wait, each arm half folded in front of its own shoulder: where to begin from.
 export CarryPlan waiting(List<HandShape> arms,int hz){CarryPlan p=plan_with(arms,hz);p.ticks=1;return p;}
@@ -155,6 +180,7 @@ export Carried carried(Movement m,Limits lim,int hz,List<HandShape> arms){int ha
         if(c.kind!=HOLD||c.frame==0||c.part>FINGERS){why.push(who+" is not a fingertip holding something that moves, which is all that this plan does");continue;}if(c.press>lim.hardest()*3/8){why.push($"{who} presses with {c.press} mN, and {lim.hardest()*3/8} is the most for a hold, which leaves room for the jolts of lifting");}
         List<Hold> l=p.holds[h];int n=l.len();if(n>0&&c.at<l[n-1].end){Hold o=l[n-1];if(c.frame!=o.frame||c.at-o.at>TOGETHER_MS||f_abs(c.at+c.hold-o.end)>TOGETHER_MS){why.push(who+" does not take hold and let go together with that hand's others");continue;}o.l.push(c);o.end=f_least(o.end,c.at+c.hold);o.at=c.at;o.speed=f_least(o.speed,c.speed);continue;}
         List<Contact> one=new List<Contact>();one.push(c);l.push(new Hold{frame:c.frame,at:c.at,end:c.at+c.hold,l:one,speed:c.speed,wx:0,wy:0,wz:0,lies:axes3(),ix:0,iy:0,iz:0,thumb:0,cost:0});}
+    for(int h=0;h<hands;h+=1){for(int i=0;i<p.holds[h].len();i+=1){Hold o=p.holds[h][i];for(int c=0;c<o.l.len();c+=1){if(o.groove()&&o.l[c].part==1&&o.l[c].press>GROOVE_MOST){why.push($"{whose_(h,hands)}'s hold {i+1} pushes into a groove with {o.l[c].press} mN, and {GROOVE_MOST} is the most, or its sides push a finger aside with more than it may bear");}}}}
     if(why.len()>0){return Carried.Unable(why);}
     int end=m.ends();for(int h=0;h<hands;h+=1){List<Hold> l=p.holds[h];for(int i=0;i<l.len();i+=1){Hold o=l[i];string who=$"{whose_(h,hands)}'s hold {i+1}";int from=0;if(i>0){from=l[i-1].gone();}if(o.ready()<from){why.push($"{who} needs {from-o.ready()} ms more to get there");}end=f_most(end,o.gone());
         int tx=0;int ty=0;int tz=0;int fx=0;int fy=0;int fz=0;for(int k=0;k<o.l.len();k+=1){Contact c=o.l[k];if(c.part==1){tx=c.nx;ty=c.ny;tz=c.nz;}else{fx+=c.nx;fy+=c.ny;fz+=c.nz;}}int all=f_length(fx,fy,fz);if(all==0||tx*fx+ty*fy+tz*fz>-900*all){why.push(who+" is not between the thumb and the fingers facing it");}

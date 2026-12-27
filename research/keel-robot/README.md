@@ -6,6 +6,8 @@ Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them
 
 The same hands can also hang on two arms at a table. There they take things between the thumb and two fingers, lift them, carry them across, turn them and put them down, both arms at once.
 
+They also haul on a light line that hangs from overhead, hand under hand, and let its load back down. [Hauling on a line](#hauling-on-a-line) says how.
+
 Both arms together also hold up a tin whistle and finger a whole tune on it, the one that #1312's animated hands play. [The tin whistle](#the-tin-whistle) says how, and what stands in for a player's mouth.
 
 They also play an Anglo concertina, strapped one to each end, with fingers on its buttons and the bellows between them: the whole of *The Drunken Sailor*, touch for touch as the animated hands do. [The concertina](#the-concertina) says how.
@@ -42,6 +44,18 @@ Two things had to change for it. The hand stands 1 cm higher, because the thumb 
 - **What it refuses:** anything over about 120 g, out of reach, too soon after the last, or that would bring the two arms within 15 mm of each other.
 
 The guard keeps the arms 10 mm apart, off the table and off their own forearms, whatever is ordered. One stop and one key cover both. Stopped, an arm holds itself up; and if a finger is still pressed hard against something, the shoulder or elbow draws it straight back, at 10 mm a second and no more than 5 mm, so that nothing is left pinned.
+
+### Hauling on a line
+
+A line 8 to 12 mm thick comes down from a block, with up to 120 g on its other end: a small flag's halyard. `keel-movement/lib/haul_asked` says the movement and `lib/line_hung` is the line. The arms haul at 22 mm a second, 14 cm to a hold, and then let the load back down the same way, so nothing is dropped.
+
+- **The grip.** The middle finger stands on one side of the line and its neighbours on the other, so that they make a groove. They stand still. Only the thumb pushes, with twice what the load needs, and the line stays in the groove.
+- **Changing hands.** Both hands hold for half a second before the first lets go.
+- **Looking.** The line hangs up to about 1 cm from where it should be, so the arriving hand is shown where it is, to half a millimetre, up to 50 ms before it takes hold. A camera would do that; here the simulation says it. The hand goes there, no more than 15 mm out of its way, takes hold, and brings the line back to its place at 2 mm a second.
+- **Meeting it.** The arriving thumb closes with a third of its push, in case the line is nearer than it looked.
+- **What it refuses:** more than about 120 g, a line out of reach, and arms that would meet.
+
+**A stop keeps hold.** Until now a stopped hand went slack, and dropped what it held. Now a hand that was holding something goes on holding it, no harder than before, whatever is ordered after. It goes slack if its fingers close by more than about 6 mm, as when the thing is taken away, or if that hand had met too much force.
 
 ### The tin whistle
 
@@ -131,7 +145,10 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **Gaps still open.**
 
-- **The arms carry only upright blocks,** square in plan, tried from 25 to 50 mm wide, 100 to 140 mm tall and 15 to 120 g. The robot is told where the block is, how wide and how heavy. It cannot see or feel for it, and nothing notices a block that slips or is dropped.
+- **The line is light, and so is its load.** A person hauls with the whole hand round the rope; this grip is of fingertips, and cannot do heavier work. The line does not slip through the hands, wrap, or knot, and nobody makes it fast at the end: the load is let back down.
+- **How stiff a line is was not measured or found.** Its weight (80 g a metre), its resistance to bending and twisting, how the pads rub on it (0.6) and how far a soft pad resists its rolling (0.5 mm) are assumed, and the grip depends on them.
+- **The line creeps through the hold,** and in a haul and back of half a minute it was up to 8.5 mm from where it should have been. The checks allow 10 mm. They first allowed 4, which was a guess made before anything had been hauled.
+- **The arms carry only upright blocks,** square in plan, tried from 25 to 50 mm wide, 100 to 140 mm tall and 15 to 120 g. The robot is told where the block is, how wide and how heavy. It cannot see or feel for it, and unless it has been stopped, nothing notices a block that slips or is dropped.
 - **Many errands are refused:** in the checks, up to six pairs drawn at random were refused before one could be done, most often a wide, heavy block. The refusal comes before anything moves.
 - **Held things turn a little on the way,** up to 0.09 radians (5 degrees) more or less than asked, and are put down up to 5 mm out.
 - On the arms, wild orders have made two fingers of a hand touch, by up to 0.3 mm, mostly when pressed on the table. At the piano they never have.
@@ -161,7 +178,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about an hour on four cores:
+`research/keel-robot/check.sh`, after `make native`, about two hours on four cores:
 
 | What | Result |
 |---|---|
@@ -213,6 +230,11 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Eight low buttons let go at once with the bellows wide, by hand, not in the check | The bellows turn round, with 19 N in the straps |
 | Stopped by hand in the middle of a chord | Both arms are still in 4 ms and the bellows go 1 mm on. The hands brace for 40 ms and then go slack, and the raised thumbs sink against the first fingers within 0.42 s |
 | A button that is not there or is another finger's, a finger between two, one button too quickly, a pull of 20 N, no air left, bent ends, one end alone, 85 cm away or on the table | Refused before moving |
+| Hauling: 120 g, three times and back down | Lifted 42 cm and put back on the ground, never more than 4.7 mm from where it should be; the hardest press 2.7 N of the 8 allowed |
+| Hauling: 60 g with the arms 60 cm apart, twice and back down | The same, within 3.7 mm |
+| Hauling: loads, lines and places that nobody picked | Three run by hand, 63 to 107 g, all put back on the ground, within 8.5 mm. The check keeps one |
+| Hauling: stopped halfway | The hand keeps hold, and the line moves 0.2 mm in two seconds, though orders kept coming |
+| 400 g or 140 g on the line, a line taken hold of 90 cm up or 70 cm ahead | Refused before moving |
 | Clearing: an empty lane | Searched, nothing dug, called clear |
 | Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
 | Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
@@ -242,6 +264,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **What the black keys brought out.** The check of wild orders failed as soon as there were black keys, several times over. The guard knew only how high the white ones stand. Fingers were driven into the slots between the black ones, jammed, and sprang out at more than four times their speed limit; others caught on the front corner of a white key. Then the wrist's weakest motor could not hold the hand when the carriage made its hardest stop, and once that motor alone was made stronger, the wrist shook. All three are alike now. Last, a light part was set spinning too fast for the engine to count, which the physics and materials thread had already fixed. A held key was also pressed with 0.64 N instead of 1.5 while the hand slid over it, because the finger was told the exact place where the key stops.
 
+**What the line brought out.** Two fingers and a thumb held it for 11 cm, and then it rolled out from between them. Three fingers that lean either way and push it against a still thumb lasted longer, and still lost it at one place or another, however they were set; pushed harder, it left sooner. Turned round, with the fingers still and only the thumb pushing, one hand held it all the way down. The next hand then took hold crookedly, because the line hung a few millimetres aside, and lost it: now it is shown where the line is. Some of the trouble was in the simulated line itself. It could be twisted at no cost, which no real line can, and it was so thin that the engine could not count how easily a pad's softness stops it rolling (`rolls_` in `solve.cap`, mended). 150 g, tried first, pushed a finger or the thumb aside with more than it may bear, so 120 g is the most.
+
 **What the arms brought out.** Blocks crept out of the fingers at 3 mm a second and tilted, until the 100 g one caught the table as it landed. The engine was not working the grip out finely enough: it goes round the touches ten times a step, and with arms it now goes round 24 times (`World.passes`). With that, all the errands picked by hand passed, and two of the first four picked at random did not. The thumb landed at 30 mm/s, too hard for the guard, and lands at 10 now; and a firm thumb wedged a heavy block against the table, so the hand now lifts as it takes hold. Then wild orders from starts never tried before found two more. The guard did not watch what sticks out behind the palm, which went 4 mm below the level of the table. And a stopped arm was left leaning on a fingertip with 25 N, three times the limit, so that it stopped again as often as it was restarted; that is why it now draws back. The guard's limits were not changed for any of these, though a thumb on an arm has been allowed 2 N from the side from the start, twice a finger's, because it bears the push of both.
 
 **What the minefields brought out.** The small fields picked by hand passed, and random ones then found three faults. A very faint reading came out below nought, which stood for "not searched yet", so a searched lane was never called clear. Two things hidden in one place pushed each other out of theirs. And in one field a piece of scrap was pressed with 9.2 N of the 5 allowed, and the guard stopped the robot. That one was in the physics engine: two blocks that met at close to 45 degrees could overlap with no touch found, and were then thrown apart. The blade digs at 45 degrees. An overlap now always gives a touch, and the engine's checks look at 20,000 pairs of blocks for it; 6 looks of the 40,000 missed one before.
@@ -256,12 +280,12 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | Ropes: grip, haul, tie | A grip on something thin that gives, by one hand after the other; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
+| 1 | Ropes: tie, make fast, haul something heavy | A grip with the whole hand and its own limits; a rope that wraps and knots. A light line is hauled now |
 | 2 | Cooking and preparing vegetables | Tools. See knives, below |
 | 3 | Construction work | Stronger arms, heavy loads, impact and vibration |
 | - | Ball skills, in `keel-ball` | A faster arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
 
-**Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.
+**Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it, as it now does of a block or a line.
 
 ## What it needs from the rest of Capstan
 

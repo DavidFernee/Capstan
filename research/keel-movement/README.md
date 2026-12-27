@@ -21,9 +21,11 @@ match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
 - **Units:** milliseconds, tenths of a millimetre, millimetres a second, thousandths of a newton and of a radian.
 - **It is no promise of safety.** A checked movement makes sense; whether a robot can or may do it is for the robot to decide.
 
-[keel-robot](../keel-robot/README.md) performs fingertip presses on things that stand still, holds between the thumb and fingers on a thing that is carried (a `Track`), the holes of a whistle that both hands hold up, and the buttons and bellows of a concertina strapped between them. The rest was agreed with the instruments work and is checked for sense, but the robot does not perform it yet.
+[keel-robot](../keel-robot/README.md) performs fingertip presses on things that stand still, holds between the thumb and fingers on a thing that is carried or hauled (a `Track`), the holes of a whistle that both hands hold up, and the buttons and bellows of a concertina strapped between them. The rest was agreed with the instruments work and is checked for sense, but the robot does not perform it yet.
 
 `lib/carry_asked.cap` writes such a hold from a few words: take a block of this size and weight from here, put it there, turned so far. `errands_asked` does several, for one hand or two.
+
+`lib/haul_asked.cap` hauls a light line down hand under hand and lets it back up the same way: how high to take hold, how far in front it hangs and how many holds. One hand always has it. Each holds it between the thumb and three fingers, which stand either side of it and make a groove.
 
 `lib/whistle_asked.cap` does the same for a tin whistle in D: a list of notes becomes which fingertip shuts which hole, when and how hard, with the thumbs beneath. `as_played` is *Amazing Grace* touch for touch as #1312's animated hands play it. The two were compared, and all 47 touches are the same.
 

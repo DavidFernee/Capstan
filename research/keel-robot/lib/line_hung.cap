@@ -1,0 +1,30 @@
+// Keel robot: line_hung. A light line that comes down from a block overhead, to be hauled on, with a weight on its other end.
+//
+//   HungLine o=line_hung(world,100,150,0,mm(500),1000,9000);          10 mm thick, 150 g beyond the block; where it hangs; its lower end and its upper, tenths of a millimetre
+//   o.shows(carrier);  o.bears();  carrier.tick();          every step                 o.hauled()    how far it has come down, m
+//
+// It is a row of short stiff links, jointed and a little springy, as a real line is: a perfectly limp one buckles between two fingers, and one that twists at no cost at all rolls out from between them. The weight goes up as the
+// line comes down; the block has no friction and no size, and as much line hangs beyond it as on this side, as a halyard's does, so that what is hauled is the weight alone. Until it is hauled the weight stands on the ground, so the line hangs still.
+//
+// Assumed: how much the line weighs and how hard it is to bend and to twist, for which no measurement was found, and that fingertips rub on it at 0.6.
+const int LINK=400;const int LINE_G_M=80;          // tenths of a millimetre from joint to joint; grams a metre
+const int LINE_BENDS=30;const int LINE_TWISTS=8;          // thousandths of a newton metre for each radian: at a joint, 0.0024 N m2, as there is one each way every 80 mm; and the twist of all of it between the block and the hands
+const int PAD_ROLLS=5;          // tenths of a millimetre: how far off its middle a soft pad, flattened on the line, can bear it, which helps to keep a round line from rolling between two of them
+const int BENDS_TO=1200;const int GOES_UP=3;          // thousandths of a radian at a joint; metres the weight can go
+export struct HungLine { World w;int load;List<int> links;int from;int x;int z;
+    void bears(){self.w.bodies[self.load].push(0,f_mul(self.w.bodies[self.load].mass,-2*self.w.gy),0);}
+    int hauled(){return self.from-self.w.bodies[self.load].y();}
+    // How far aside of where it hung the line is at this height, along x or along z, m; and altogether.
+    int strays(int y,bool along_z){int n=self.links.len();for(int i=0;i<n;i+=1){Rigid b=self.w.bodies[self.links[i]];if(b.y()-mm(LINK/2)<=y||i==n-1){int up=f_least(f_most(y-b.y(),-mm(LINK/2)),mm(LINK/2));if(along_z){return b.z()+f_mul(up,b.m33)*way_up(b)-self.z;}return b.x()+f_mul(up,b.m13)*way_up(b)-self.x;}}return 0;}
+    int aside(int y){return f_length(self.strays(y,false),0,self.strays(y,true));}
+    // Shows a robot where the line is that a hand is about to take hold of, as a camera would, to half a millimetre.
+    void shows(Carrier r){for(int h=0;h<r.p.hands();h+=1){int y=r.looks_at(h);if(y>=0){r.sees(h,coarse_(self.strays(y,false)),coarse_(self.strays(y,true)));}}}
+}
+int way_up(Rigid b){if(b.m23<0){return -1;}return 1;}
+int coarse_(int a){int n=mm(5);return f_over(a,n)*n;}
+export HungLine line_hung(World w,int thick,int grams,int x,int z,int low,int high){int n=(high-low)/LINK;HungLine o=new HungLine{w:w,load:0,links:new List<int>(),from:0,x:x,z:z};
+    Rigid l=solid_ball(si(grams*10000+n*LINK*LINE_G_M,10000000),mm(150));l.put(x,mm(low+n*LINK),z);l.ghost=true;o.load=w.add(l);o.from=l.y();Joint s=w.slider(0,o.load,x,mm(low+n*LINK),z,0,F_ONE,0);s.limits(-si(GOES_UP,1),0);int up=o.load;
+    for(int i=n-1;i>=0;i-=1){Rigid b=solid_pill(si(LINE_G_M*LINK,10000000),mm(thick/2),mm(LINK/2));b.along_z(0,F_ONE,0);int y=low+i*LINK;b.put(x,mm(y+LINK/2),z);b.grip=si(6,10);b.roll=mm(PAD_ROLLS);int k=w.add(b);if(o.links.len()==0){b.crew=k;}else{b.crew=o.links[0];}
+        // It bends one way at one joint and the other way at the next, as a chain does, so that it cannot be twisted but at its top, and there only against a spring.
+        int ax=0;int ay=0;int az=0;int stiff=LINE_BENDS;if(i==n-1){ay=F_ONE;stiff=LINE_TWISTS;}else if(i%2==0){ax=F_ONE;}else{az=F_ONE;}
+        Joint j=w.hinge(up,k,x,mm(y+LINK),z,ax,ay,az);if(i<n-1){j.limits(-si(BENDS_TO,1000),si(BENDS_TO,1000));}j.spring(qn(stiff,1000),qn(stiff,40000),0);o.links.push(k);up=k;}return o;}

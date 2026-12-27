@@ -1,0 +1,36 @@
+// hauler PART      one part of the checks of two arms that haul on a line, hand under hand, and let it back up. check.sh runs them all, at the same time.
+struct Haul { int wide;int ahead;int top;int turned;int thick;int grams;int holds; }          // each shoulder to its side, the line in front, and how high it is taken hold of, tenths of a millimetre; degrees
+struct Loft { World w;Limits lim;Guard g; }
+Loft loft(int wide){World w=world(480);w.brisk=true;Limits l=limits_on_arms(2);List<int> x=new List<int>();x.push(-mm(wide));x.push(mm(wide));Guard g=guard_on_arms(w,l,x,si(35,100),-si(45,100));
+    Carrier a=carrier(g,waiting(g.arms(),480),l);while(!a.done()&&g.why()==RUNNING){a.tick();}return new Loft{w:w,lim:l,g:g};}
+Carried plan_for(Haul h,Loft b){int a=si(h.turned*17453,1000000);match(haul_asked(halyard(h.thick,h.grams),h.top,h.ahead,h.holds,f_to(sin_of(a),1000),f_to(cos_of(a),1000))){case Fine(m){return carried(m,b.lim,480,b.g.arms());}case Wrong(why){return Carried.Unable(why);}}}
+string told(Haul h){return $"{h.grams} g on a line {h.thick} tenths of a millimetre thick, {h.ahead/10} mm ahead, shoulders {2*h.wide/10} mm apart, first held {h.top/10} mm up, from {h.turned} degrees round";}
+// Hauls it down and lets it back up: the line is to go as it was asked, all the way, and what hangs from it is to stand where it stood.
+void hauls(Tester t,Loft b,CarryPlan p,Haul h){Guard g=b.g;HungLine o=line_hung(b.w,h.thick,h.grams,0,mm(h.ahead),1000,h.top+hauled_by(haul_turns(h.holds),h.holds)+3500);Carrier r=carrier(g,p,b.lim);int off=0;int when=0;int far=0;int hardest=0;int low=F_ONE;int near=F_ONE;int aside=0;int begins=HAUL_AT+500;int ends=2*haul_turns(h.holds)-HAUL_AT;
+    while(!r.done()&&g.why()==RUNNING){o.shows(r);o.bears();r.tick();int ms=f_most(r.ms(),0);for(int f=0;f<g.fingers();f+=1){hardest=f_most(hardest,g.felt(f));}
+        if(ms>=begins&&ms<=ends){int e=f_abs(o.hauled()-mm(hauled_by(ms,h.holds)));if(e>off){off=e;when=ms;}far=f_most(far,o.hauled());}
+        if(r.k%24==0){HandShape s=g.stands(0);HandShape u=g.stands(1);low=f_least(low,f_least(over_table(s),over_table(u)));near=f_least(near,arms_room(s,u,nearness()));aside=f_most(aside,o.aside(mm(h.top)));}}
+    int asked=hauled_by(haul_turns(h.holds),h.holds);
+    t.that(g.why()==RUNNING&&r.done(),$"{told(h)}: hauled {h.holds} times and let back up: {why_of(g.why())}, at {r.ms()} ms of {ends}");
+    t.that(off<=mm(100)&&far>=mm(asked-100),$"it came down {f_to(far,1000)} mm of {asked/10} and was never further than {f_to(off,10000)} tenths of a millimetre from where it was asked to be (allowed 100), at {when} ms");
+    t.that(f_abs(o.hauled())<=mm(5),$"what it lifted is back on the ground, {f_to(o.hauled(),10000)} tenths of a millimetre up (allowed 5)");
+    t.that(hardest<=b.lim.hardest()&&low>=0&&near>=0,$"no fingertip felt more than {hardest} mN (allowed {b.lim.hardest()}), no arm came nearer the table than {f_to(low,1000)} mm or the other than {f_to(near,10000)} tenths of a millimetre, and the line was pulled {f_to(aside,1000)} mm aside at most");}
+void does(Tester t,Haul h){Loft b=loft(h.wide);match(plan_for(h,b)){case Unable(why){t.that(false,told(h)+": "+why[0]);}case Able(p){hauls(t,b,p,h);}}}
+int roll(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
+// A line, a load and a place that nobody picked. What the plan refuses it refuses before anything moves; the first that it takes on must come off.
+void unpicked(Tester t,int first){List<int> s=new List<int>();s.push(first);int refused=0;while(refused<30){Haul h=new Haul{wide:roll(s,150,300)*10,ahead:roll(s,50,100)*10,top:roll(s,420,480)*10,turned:roll(s,45,60),thick:roll(s,80,120),grams:roll(s,40,120),holds:2};
+        Loft b=loft(h.wide);match(plan_for(h,b)){case Unable(_w){refused+=1;}case Able(p){println($"start {first}: the first {refused} were refused");hauls(t,b,p,h);return;}}}
+    t.that(false,$"start {first}: 30 were refused");}
+// Something stops it halfway, with the line in one hand: nothing is let fall, the hands keep hold where they are, and go on only when a person says.
+void halts(Tester t){Haul h=new Haul{wide:2000,ahead:1000,top:4500,turned:60,thick:100,grams:100,holds:2};Loft b=loft(h.wide);match(plan_for(h,b)){case Unable(why){t.that(false,why[0]);}case Able(p){Guard g=b.g;HungLine o=line_hung(b.w,h.thick,h.grams,0,mm(h.ahead),1000,h.top+hauled_by(haul_turns(h.holds),h.holds)+3500);Carrier r=carrier(g,p,b.lim);
+        while(r.ms()<6000&&g.why()==RUNNING){o.shows(r);o.bears();r.tick();}int at=o.hauled();bool ran=g.why()==RUNNING;g.stop(STOP_ASKED);int sank=0;for(int k=0;k<960;k+=1){o.shows(r);o.bears();r.tick();sank=f_most(sank,f_abs(o.hauled()-at));}
+        t.that(ran&&g.why()!=RUNNING&&sank<=mm(200),$"stopped with {f_to(at,1000)} mm hauled: {why_of(g.why())}; two seconds later the line has moved {f_to(sank,10000)} tenths of a millimetre at most (allowed 200), though orders kept coming");}}}
+void cannot(Tester t,Haul h,string part,string what){match(plan_for(h,loft(h.wide))){case Able(p){t.that(false,$"{what}: it was accepted, {p.length()} steps long");}case Unable(why){t.that(has_part(why[0],part),what+" is refused: "+why[0]);}}}
+bool has_part(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
+Haul usual(int ahead,int top,int grams){return new Haul{wide:2000,ahead:ahead,top:top,turned:60,thick:100,grams:grams,holds:2};}
+int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};if(let v=validate_int(a[0])){
+        if(v>=100){unpicked(t,v);}else if(v==0){cannot(t,usual(1000,4500,400),"is the most for a hold","400 g");cannot(t,usual(1000,4500,140),"into a groove","140 g");cannot(t,usual(1000,9000,100),"no way it can stand","a line first taken hold of 90 cm up");cannot(t,usual(7000,4500,100),"no way it can stand","a line 70 cm ahead");}
+        else if(v==1){does(t,new Haul{wide:2000,ahead:1000,top:4500,turned:60,thick:100,grams:120,holds:3});}
+        else if(v==2){does(t,new Haul{wide:3000,ahead:500,top:4500,turned:45,thick:100,grams:60,holds:2});}
+        else if(v==3){halts(t);}}
+    if(t.failed>0){return 1;}return 0;}
