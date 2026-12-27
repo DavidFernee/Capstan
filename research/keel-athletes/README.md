@@ -159,6 +159,9 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/brawn` | What each muscle of the leg can do: force, length, speed and lever |
 | `lib/lungs`, `lib/breath` | How much air a person holds, how hard they can blow, and how the trunk moves with it |
 | `lib/head` | Whose face it is, and where it sits on the neck. The face itself is Keel's shared head, [`research/keel-visage`](../keel-visage/README.md), which has no neck of its own |
+| `lib/own_face` | The front of anybody's head as a fine mesh: the mean face of `lib/face_table`, moved by what is theirs, where they are from, what they weigh and what they feel, made smooth and coloured |
+| `lib/face_table` | That mean face: the 468 marks of MediaPipe's canonical face (Google, Apache License 2.0), at measured sizes |
+| `lib/sheet` | How such a face lies on the shared head, and how the skull and hair follow it, so that there is no seam |
 | `lib/palms` | The hand everybody wears, which is Keel's own, [`research/keel-hands`](../keel-hands/lib/worn.cap): its bones, pads, creases and nails, put on the wrist, and closed on whatever is held |
 | `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
 | `lib/outline`, `lib/easel` | The line of chin and throat, measured; and plain clay, for looking at a shape |
@@ -456,7 +459,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 
 ## Sources
 
-- Faces: Keel's face library, #1289, and the sources it names, among them P. Ekman and W. Friesen, *Facial Action Coding System* (1978).
+- Faces: MediaPipe's canonical face mesh (Google, Apache License 2.0); C. Loop, *Smooth subdivision surfaces based on triangles* (1987); Keel's face library, #1289, and the sources it names, among them P. Ekman and W. Friesen, *Facial Action Coding System* (1978).
 - S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).

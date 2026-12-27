@@ -36,4 +36,6 @@
   corner at the temple, brows sit lower towards the nose, no pinholes are left in the skin of a face, and brown skin no
   longer gets fair or brightly dyed hair by chance. Hairlines are squarer and foreheads flatter, a broad smile shows
   the teeth, and a singlet's hem is wide enough for a lifted hip.
+  Every face is now made whole from a fine mesh of its own, crowds' faces too, so that people of different places and builds
+  look like themselves; smiles lift the cheeks and show teeth, and necklines, armholes and hems run smooth.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
