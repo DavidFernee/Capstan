@@ -1,7 +1,7 @@
 // Keel beach: company. Swimmers in the photograph, each read from a file that programs/swimmer.cap wrote: a body, its colours, and the water it stirs.
 //
 //   Company c = company();
-//   if (let raw = dir_read(here, "swimmer0.body", 40000000)) { c.joins(raw); }
+//   if (let raw = dir_read(here, "swimmer0.body", 60000000)) { c.joins(raw); }
 //   b.company = c;                                b: lib/photo's Beach
 //
 //   if (c.seek(x, y, z, dx, dy, dz, far, false))   what a line of sight meets first: places 1/32 mm on the beach, directions 1/2^20
@@ -10,7 +10,6 @@
 //
 // Nobody is drawn who was not dressed by the people's own library: the file holds only what that library would have drawn.
 
-const int COMPANY_HEAD = 64;
 const int COMPANY_MARK = 1262633525;
 export const int BODY_SKIN = 1;
 export const int BODY_HAIR = 2;
@@ -47,53 +46,54 @@ export struct Company {
     int rough;
     int kind;
 
+    // False, and nobody joins, if it is not a whole file of a swimmer.
     bool joins(Tainted t) {
-        if (t.len() < COMPANY_HEAD || body_int(t, 0, 4) != COMPANY_MARK) { return false; }
-        int corners = body_int(t, 4, 4);
-        int faces = body_int(t, 8, 4);
-        int wide = body_int(t, 32, 4);
-        int long_ = body_int(t, 36, 4);
-        int cell = body_int(t, 40, 4);
-        if (corners > 4000000 || faces > 8000000 || wide < 2 || wide > 1000 || long_ < 2 || long_ > 1000 || cell < 1) { return false; }
-        if (t.len() != COMPANY_HEAD + corners * 23 + faces * 9 + wide * long_ * 7) { return false; }
+        Received o = received(t);
+        if (o.next(4) != COMPANY_MARK) { return false; }
+        int corners = o.next(4);
+        int faces = o.next(4);
+        int e = (o.next(4) - 8388608) * 32;
+        int s = (o.next(4) - 8388608) * 32;
+        o.next(4);                                // the moment, for people to read
+        int sin_ = o.next(4) - 8388608;
+        int cos_ = o.next(4) - 8388608;
+        int wide = o.next(4);
+        int long_ = o.next(4);
+        int cell = o.next(4);
+        int back = o.next(4);
+        for (int i = 12; i < 16; i += 1) { o.next(4); }
+        if (o.bad || corners > 4000000 || faces > 8000000 || faces == 0 || wide < 2 || wide > 1000 || long_ < 2 || long_ > 1000 || cell < 1 || cell > 10000) { return false; }
+        if (m_abs(sin_) > 16384 || m_abs(cos_) > 16384 || o.left() != corners * 11 + faces * 3 + wide * long_ * 3) { return false; }
         Carved f = carved();
         List<int> hue = new List<int>();
-        int o = COMPANY_HEAD;
-        int lo = 1 << 40;
-        int hi = -lo;
         for (int i = 0; i < corners; i += 1) {
             for (int c = 0; c < 3; c += 1) {
-                int v = body_int(t, o + c * 3, 3) - 8388608;
+                int v = o.next(3) - 8388608;
+                if (v < -BODY_REACH || v > BODY_REACH) { return false; }
                 f.pos.push(v);
-                lo = m_min(lo, v);
-                hi = m_max(hi, v);
             }
-            for (int c = 0; c < 3; c += 1) { f.nor.push(body_int(t, o + 9 + c * 2, 2) - 32768); }
-            for (int c = 0; c < 3; c += 1) { hue.push(body_int(t, o + 15 + c * 2, 2) * 16); }
-            hue.push(t.at(o + 21));
-            hue.push(t.at(o + 22));
-            o += 23;
+            for (int c = 0; c < 3; c += 1) { f.nor.push(o.next(2) - 32768); }
+            for (int c = 0; c < 3; c += 1) { hue.push(o.next(2) * 16); }
+            hue.push(o.next(1));
+            hue.push(o.next(1));
         }
         for (int i = 0; i < faces; i += 1) {
             for (int c = 0; c < 3; c += 1) {
-                int v = body_int(t, o + c * 3, 3);
+                int v = o.next(3);
                 if (v >= corners) { return false; }
                 f.tri.push(v);
             }
             f.of_.push(0);
-            o += 9;
         }
-        if (faces == 0 || lo < -BODY_REACH || hi > BODY_REACH) { return false; }
-        Swimmer_ s = new Swimmer_{f: f, t: glade(f), e: (body_int(t, 12, 4) - 8388608) * 32, y: 0, s: (body_int(t, 16, 4) - 8388608) * 32, hue: hue,
-            sin_: body_int(t, 24, 4) - 8388608, cos_: body_int(t, 28, 4) - 8388608, wide: wide, long_: long_, cell: cell, back: body_int(t, 44, 4),
+        Swimmer_ w = new Swimmer_{f: f, t: glade(f), e: e, y: 0, s: s, hue: hue, sin_: sin_, cos_: cos_, wide: wide, long_: long_, cell: cell, back: back,
             high: new List<int>(), foam: new List<int>(), below: new List<int>()};
         for (int i = 0; i < wide * long_; i += 1) {
-            s.high.push(body_int(t, o, 3) - 8388608);
-            s.foam.push(body_int(t, o + 3, 2));
-            s.below.push(body_int(t, o + 5, 2));
-            o += 7;
+            w.high.push(o.next(3) - 8388608);
+            w.foam.push(o.next(2));
+            w.below.push(o.next(2));
         }
-        self.l.push(s);
+        if (o.bad) { return false; }
+        self.l.push(w);
         return true;
     }
 
@@ -177,9 +177,3 @@ export struct Company {
 }
 
 export Company company() { return new Company{l: new List<Swimmer_>(), at_: 0, nx: 0, ny: 0, nz: 0, r: 0, g: 0, b: 0, rough: 0, kind: 0}; }
-
-int body_int(Tainted t, int at_, int n) {
-    int v = 0;
-    for (int i = n - 1; i >= 0; i -= 1) { v = v * 256 + t.at(at_ + i); }
-    return v;
-}

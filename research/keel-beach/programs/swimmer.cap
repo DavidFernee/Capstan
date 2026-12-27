@@ -5,7 +5,7 @@
 //   COARSE: 1000 is as fine as a body is made; 1800 will do from some metres off. BACK: 1 to swim the other way along the beach.
 //
 // The body, its suit, its stroke and the water it stirs are all Keel swimming's (research/keel-athletes/swimming); this only writes them down.
-// The file, least byte first: a head of 16 numbers of 4 bytes; for each corner its place (3 of 3 bytes, 1/32 mm from the swimmer's own
+// The file is whole numbers written as text by lib/sender, each kept to so many bytes: a head of 16 of 4 bytes; for each corner its place (3 of 3 bytes, 1/32 mm from the swimmer's own
 // middle at the height of still water), its slope (3 of 2) and its colour (3 of 2, 1/4096) and roughness and kind (2 of 1); three corners
 // of 3 bytes for each triangle; then the water, 104 by 190 squares of 50 mm: height (3), foam (2) and bubbles below (2).
 const int MOMENT_ = 60000;                        // ms
@@ -75,7 +75,7 @@ int main() {
                     head.push(STIR_BACK);
                     while (head.len() < 16) { head.push(0); }
                     for (int i = 0; i < 16; i += 1) { s.bytes(head[i], 4); }
-                    for (int i = 0; i < cam.l.len(); i += 1) { corners_(s, cam, i, o, i == body); }
+                    for (int i = 0; i < cam.l.len(); i += 1) { told_corners_(s, cam, i, o, i == body); }
                     int base = 0;
                     for (int i = 0; i < cam.l.len(); i += 1) {
                         List<int> t = cam.l[i].f.tri;
@@ -155,7 +155,7 @@ Carved drops_(Splash s, int along) {
     size_up(o);
     return o;
 }
-void corners_(Sender s, Camera_ cam, int lot, Open o, bool drops) {
+void told_corners_(Sender s, Camera_ cam, int lot, Open o, bool drops) {
     Carved f = cam.l[lot].f;
     int n = f.pos.len() / 3;
     List<int> which = new List<int>(n, -1);       // a triangle that has this corner, and which of its three it is
