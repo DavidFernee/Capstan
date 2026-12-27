@@ -24,6 +24,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
 | `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
+| `programs/polo_seen.cap` | A polo on somebody, photographed all round and close to, to be held beside photographs of real ones |
 | `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program |
 | `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
 | `programs/worn.cap` | Somebody in one of them |
@@ -57,11 +58,13 @@ model and have not been compared with a real shirt.
 
 ## The polo
 
-`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons in a placket, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
+`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons 46 mm apart in a placket 150 mm long, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
 a line round the collar and sleeves, has broad stripes, or has a collar of another colour. `pulled_on_with(undone)` says how many buttons are undone. David, 26 December 2026: "I don't know anybody who does all of the buttons up all of the way on the Polo", and, of
 Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
 
-The front below the placket is really two layers sewn together; the outer is brought down and in beneath the other so that no edge shows, but a faint line can be seen in hard light.
+The front is cut only as far as the placket's foot, where the bands are sewn down, so the body below it is one piece. The body hangs straight from the chest, with room round it, and the ribbing at the end of a sleeve is knitted narrower than the sleeve
+and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. The proportions were set beside photographs of real ones and a
+wholesaler's published size chart. Not made: side vents, and the tape inside the collar.
 
 Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
 
