@@ -30,4 +30,6 @@
   eyes stay behind their lids; feet and shoes bend at the ball; faces vary about as much as surveyed people's do, with
   lids and corners of the eye of their own; and a kneecap lies in its groove between two tendons and slides as the knee bends,
   and stands out as a shield when it is straight; soles are flat and on the ground, a bare foot's too; shoulder blades
-  move under the skin; and a body is shaped in half the time. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  move under the skin; and a body is shaped in half the time. Women's hips are as broad as measured women's and dancers' are,
+  and every woman wears a bra that holds her shape, which no program can leave out, with swimsuits that have their own.
+  `research/keel-athletes/`, Capstan only. The language is unchanged.
