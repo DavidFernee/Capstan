@@ -73,7 +73,8 @@ class Peer(tcp_client.Peer):
 
 
 def main():
-    native, once = sys.argv[1:2] == ["--native"], sys.argv[1:2] == ["--once"]
+    native, once, mac = sys.argv[1:2] == ["--native"], sys.argv[1:2] == ["--once"], sys.argv[1:2] == ["--mac"]
+    native = native or mac
     args = sys.argv[2:] + ["cc"] if native else sys.argv[1 + once:]
     if len(args) < 3:
         sys.exit(__doc__)
@@ -145,6 +146,9 @@ def main():
 
         if once:
             print(f"net actors: {len(runs)} scenarios, once each")
+            return
+        if mac:
+            print(f"net actors in programs for a Mac: {len(runs)} runs with law checks, collections and seeds")
             return
         mutants = NATIVE_MUTANTS if native else MUTANTS
         whole = ("lib", "native", "rt.cap") if native else ("runtime", "capstan_actors.h")

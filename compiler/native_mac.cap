@@ -24,6 +24,14 @@ const int MX_STACK_LEAST = 524288;
 
 // The functions of libSystem, in the order of their addresses in the image (the "got").
 const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg";
+// ... and those that only a program with actors asks for. The last three are there from macOS 14.4 on.
+const string MX_IMPORTS_ACTORS = " pause kqueue kevent pthread_create pthread_detach pthread_exit os_sync_wait_on_address os_sync_wake_by_address_any os_sync_wake_by_address_all";
+const int MX_SYSTEM = 851968;               // macOS 13
+const int MX_SYSTEM_ACTORS = 918528;        // macOS 14.4
+
+// Requests that Linux has nothing like, for the actor runtime.
+export const int MAC_THREAD = 1000;         // rt_actor_thread
+export const int MAC_WAKE_READ = 1002;      // rt_actor_wake_read, and one more: rt_actor_wake_write
 
 const int MR0 = 0;                          // x0 to x5: the arguments of a function of libSystem
 const int MR1 = 1;
@@ -51,11 +59,16 @@ export void mac_layout(NGen g, int layout) {
 int mac_far(int n) { return n * 4194304; }
 
 // The functions of rt.cap that are one request to Linux, and that rt_mac.cap has written out instead.
-export bool mac_has_own(string name) { return name == "rt_sys_openat2"; }
+export bool mac_has_own(string name) { return name == "rt_sys_openat2" || name == "rt_actor_stack_room"; }
 
 // What the language offers and this target does not have yet. Refused when the program is built.
 export bool mac_lacks(string builtin) {
     return builtin == "host_display" || builtin == "host_shm";
+}
+
+List<string> mac_imports(NGen g) {
+    if (g.actors) { return mac_words(MX_IMPORTS + MX_IMPORTS_ACTORS); }
+    return mac_words(MX_IMPORTS);
 }
 
 List<string> mac_words(string s) {
@@ -89,7 +102,7 @@ void m_call(NGen g, string name) {
 
 // x16 = the address of what libSystem calls `name`
 void m_import(NGen g, string name) {
-    List<string> all = mac_words(MX_IMPORTS);
+    List<string> all = mac_imports(g);
     int at = -1;
     for (int i = 0; i < all.len(); i += 1) { if (all[i] == name) { at = i; } }
     if (at < 0) { arm_error(g, "an import"); }
@@ -418,6 +431,7 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, next);
 
     mac_network(g, answer32, answer, number, invalid);
+    if (g.actors) { mac_actors(g, answer32, answer, number, failed, over); }
 
     // exit_group: the program ends
     next = mac_case(g, 231);
@@ -452,6 +466,185 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, over);
     for (int i = kept.len() - 1; i >= 0; i -= 1) { pop_r(g, kept[i]); }
     ret_i(g);
+    if (g.actors) { mac_thread_start(g); }
+}
+
+// The requests of the actor runtime (lib/native/rt.cap): threads, sleeping until a word changes, being woken from a
+// poll(), and how many processors there are.
+//
+// ARM processors may let one thread see another's stores in another order than they were made in, which x86-64's do
+// not. The runtime needs an order only where a thread reads what another wrote, and it does that only
+//   - with the lock on the world, or the output's: taken with casal or swpal, given up with swpal;
+//   - in a new thread, of what was there before it: pthread_create orders the two;
+//   - of a thread's ND_TID, once it is 0: stored with stlr and read with ldaddal.
+// Seachest's flags and calibration are single words, each changed with casal.
+void mac_actors(NGen g, int answer32, int answer, int number, int failed, int over) {
+    mac_same(g, 34, "pause", 1, answer32);
+
+    // a thread, with its fixed words at rdi, which are also the end of its stack. macOS gives it another stack, for libSystem.
+    int next = mac_case(g, MAC_THREAD);
+    int made = new_label(g);
+    m_mov(g, MK0, RDI);
+    a_number(g, 1, 1);
+    m_str(g, 1, MK0, ND_TID);
+    arm_code(g, "f81f027b");                    // stur x27, [x19, -16]
+    m_room(g, 16);
+    m_sp(g, MR0);
+    a_number(g, MR1, 0);
+    arm_lea(g, MR2, rt_label(g, "mac_thread"));
+    arm_code(g, "91001042");                    // add x2, x2, 4; not called by Capstan: past the push of a call
+    m_mov(g, MR3, MK0);
+    m_call(g, "pthread_create");
+    arm_code(g, "f94003e1");                    // ldr x1, [sp]
+    m_room_back(g, 16);
+    arm_code(g, "2a0003e0");                    // mov w0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_NE, number);                    // it says what is wrong itself
+    m_mov(g, MR0, 1);
+    m_call(g, "pthread_detach");
+    a_number(g, MR0, 1);
+    jmp_l(g, over);
+    bind(g, next);
+
+    // futex(word, FUTEX_WAIT or FUTEX_WAKE, value or how many): on its lower half. More than one is all of them, since
+    // whoever is woken looks again at what it waits for.
+    next = mac_case(g, 202);
+    int wake = new_label(g);
+    int all = new_label(g);
+    m_mov(g, MR0, RDI);
+    alu_ri(g, 4, RSI, 127);
+    jcc_l(g, CC_NE, wake);
+    arm_code(g, "2a0203e1");                    // mov w1, w2
+    a_number(g, MR2, 4);
+    a_number(g, MR3, 0);
+    m_call(g, "os_sync_wait_on_address");
+    jmp_l(g, answer32);
+    bind(g, wake);
+    a_number(g, MR1, 4);
+    alu_ri(g, 7, RDX, 1);
+    a_number(g, MR2, 0);
+    jcc_l(g, CC_NE, all);
+    m_call(g, "os_sync_wake_by_address_any");
+    jmp_l(g, answer32);
+    bind(g, all);
+    m_call(g, "os_sync_wake_by_address_all");
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // An eventfd: a kqueue with one event of the program's own, which poll() can wait for. No other program gets it.
+    next = mac_case(g, 290);
+    int lost = new_label(g);
+    m_call(g, "kqueue");
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, failed);
+    m_mov(g, MK0, MR0);
+    mac_event(g, 2228214, 0);                   // EVFILT_USER, EV_ADD | EV_CLEAR
+    mac_or(g, lost);
+    m_mov(g, MR0, MK0);
+    jmp_l(g, answer32);
+    bind(g, lost);
+    m_call(g, "__error");
+    arm_code(g, "b9400001");                    // ldr w1, [x0]
+    m_mov(g, MR0, MK0);
+    m_mov(g, MK0, 1);
+    m_call(g, "close");
+    m_mov(g, MR0, MK0);
+    jmp_l(g, number);
+    bind(g, next);
+
+    next = mac_case(g, MAC_WAKE_READ + 1);
+    m_mov(g, MK0, RDI);
+    mac_event(g, 65526, 16777216);              // EVFILT_USER; NOTE_TRIGGER
+    int eight = new_label(g);
+    mac_or(g, failed);
+    bind(g, eight);
+    a_number(g, MR0, 8);
+    jmp_l(g, over);
+    bind(g, next);
+
+    // Takes the event, if it was there, without waiting.
+    next = mac_case(g, MAC_WAKE_READ);
+    m_mov(g, MR0, RDI);
+    m_room(g, 48);
+    a_number(g, MR1, 0);
+    a_number(g, MR2, 0);
+    m_sp(g, MR3);
+    a_number(g, MR4, 1);
+    arm_code(g, "910083e5");                    // add x5, sp, 32
+    arm_code(g, "a9027fff");                    // stp xzr, xzr, [sp, 32]
+    m_call(g, "kevent");
+    m_room_back(g, 48);
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_E, failed);
+    jmp_l(g, eight);
+    bind(g, next);
+
+    // sched_getaffinity(0, 128, answer): a bit for each processor, 64 at most. macOS ties no program to some of them.
+    next = mac_case(g, 204);
+    int few = new_label(g);
+    m_mov(g, MK0, RDX);
+    m_room(g, 16);
+    a_number(g, 1, 4);
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    mov_ri(g, RAX, d_string(g, "hw.logicalcpu"));
+    alu_ri(g, 0, RAX, 8);
+    m_sp(g, MR1);
+    arm_code(g, "910023e2");                    // add x2, sp, 8
+    a_number(g, MR3, 0);
+    a_number(g, MR4, 0);
+    m_call(g, "sysctlbyname");
+    arm_code(g, "f94003e1");                    // ldr x1, [sp]
+    m_room_back(g, 16);
+    mac_or(g, failed);
+    a_number(g, 2, -1);
+    alu_ri(g, 7, RCX, 64);
+    jcc_l(g, CC_AE, few);
+    arm_code(g, "9ac12042");                    // lsl x2, x2, x1
+    arm_code(g, "aa2203e2");                    // mvn x2, x2
+    bind(g, few);
+    m_str(g, 2, MK0, 0);
+    a_number(g, MR0, 8);
+    jmp_l(g, over);
+    bind(g, next);
+}
+
+// kevent() with one change of the event 0 of the queue in x19: its kind and flags, and what is asked of it.
+void mac_event(NGen g, int kind, int asked) {
+    m_room(g, 32);
+    a_number(g, 1, kind | (asked << 32));
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    arm_code(g, "a9017fff");                    // stp xzr, xzr, [sp, 16]
+    m_mov(g, MR0, MK0);
+    m_sp(g, MR1);
+    a_number(g, MR2, 1);
+    a_number(g, MR3, 0);
+    a_number(g, MR4, 0);
+    a_number(g, MR5, 0);
+    m_call(g, "kevent");
+    m_room_back(g, 32);
+}
+
+// Where a new thread begins: x0 = its fixed words. x29 = 0 ends the frame chain the collector walks. When its work is done
+// it says so in ND_TID, which is the last it does with the program's memory, and wakes whoever waits for that.
+void mac_thread_start(NGen g) {
+    bind(g, rt_label(g, "mac_thread"));
+    g.flags = FLAGS_NONE;
+    arm_code(g, "f85f001b");                    // ldur x27, [x0, -16]
+    m_mov(g, 26, MR0);
+    arm_code(g, "9100001c");                    // add x28, x0, 0
+    m_mov(g, 29, 31);
+    call_l(g, fn_label(g, "rt_actor_worker_main"));
+    m_mov(g, MK0, 26);
+    alu_ri(g, 0, MK0, ND_TID);
+    arm_code(g, "c89ffe7f");                    // stlr xzr, [x19]
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 4);
+    a_number(g, MR2, 0);
+    m_call(g, "os_sync_wake_by_address_all");
+    a_number(g, MR0, 0);
+    m_call(g, "pthread_exit");
+    stop_i(g);
 }
 
 // The requests of the network clients. The runtime makes them for one address each, which the program was given; what
@@ -878,6 +1071,12 @@ export void emit_mac_intrinsic(NGen g, string name) {
         jmp_l(g, done);
         bind(g, next);
         next = new_label(g);
+        alu_ri(g, 7, R8, 9);
+        jcc_l(g, CC_NE, next);
+        mov_rr(g, RAX, RSP);
+        jmp_l(g, done);
+        bind(g, next);
+        next = new_label(g);
         alu_ri(g, 7, R8, 8);                    // whether image i is dyld itself
         jcc_l(g, CC_NE, next);
         load(g, RAX, RBP, arg_disp(1, 2));
@@ -1044,7 +1243,7 @@ List<int> mac_header(NGen g, MacPlan p, List<int> id) {
     m_segment(c, "__TEXT", MX_BASE, p.got, 0, p.got, 5, 1, 0);
     m_section(c, "__text", "__TEXT", MX_BASE + MX_PAGE, g.code.len(), MX_PAGE, 2, 2147484672);
     m_segment(c, "__DATA_CONST", MX_BASE + p.got, MX_PAGE, p.got, MX_PAGE, 3, 1, 16);           // read-only once dyld is done
-    m_section(c, "__got", "__DATA_CONST", MX_BASE + p.got, 8 * mac_words(MX_IMPORTS).len(), p.got, 3, 0);
+    m_section(c, "__got", "__DATA_CONST", MX_BASE + p.got, 8 * mac_imports(g).len(), p.got, 3, 0);
     m_segment(c, "__DATA", MX_BASE + p.data, p.link - p.data, p.data, p.link - p.data, 3, 1, 0);
     m_section(c, "__data", "__DATA", MX_BASE + p.data, g.data.len(), p.data, 3, 0);
     // An empty part by this name: dyld then takes no libraries from the environment, whatever else holds.
@@ -1071,11 +1270,13 @@ List<int> mac_header(NGen g, MacPlan p, List<int> id) {
     m32(c, 27);                              // LC_UUID
     m32(c, 24);
     for (int i = 0; i < 16; i += 1) { c.push(id[i]); }
-    m32(c, 50);                              // LC_BUILD_VERSION: macOS 13 or later
+    int system = MX_SYSTEM;
+    if (g.actors) { system = MX_SYSTEM_ACTORS; }
+    m32(c, 50);                              // LC_BUILD_VERSION: this macOS or later
     m32(c, 24);
     m32(c, 1);
-    m32(c, 851968);
-    m32(c, 851968);
+    m32(c, system);
+    m32(c, system);
     m32(c, 0);
     m32(c, 2147483688);                      // LC_MAIN
     m32(c, 24);
@@ -1171,7 +1372,7 @@ export void mac_seal(NGen g, int data_start) {
 // The list that tells dyld where the addresses are (LC_DYLD_CHAINED_FIXUPS): the functions of libSystem in the got,
 // and the program's own addresses in its data. When `data` is a copy of the data, the addresses in it are written.
 List<int> mac_fixups(NGen g, MacPlan p, List<int> data) {
-    List<string> names = mac_words(MX_IMPORTS);
+    List<string> names = mac_imports(g);
     List<int> places = mac_places(g);
     int pages = m_up(g.data.len(), MX_PAGE) / MX_PAGE;
     List<int> starts = new List<int>(pages, 65535);          // DYLD_CHAINED_PTR_START_NONE
@@ -1385,7 +1586,7 @@ export string? native_mac(Checker c, List<Node> decls, int rt_file, string map_p
         while (file.len() < MX_PAGE) { file.push(0); }
         for (int i = 0; i < g.code.len(); i += 1) { file.push(g.code[i]); }
         while (file.len() < p.got) { file.push(0); }
-        List<string> names = mac_words(MX_IMPORTS);
+        List<string> names = mac_imports(g);
         for (int i = 0; i < names.len(); i += 1) {
             int next = 2;
             if (i + 1 == names.len()) { next = 0; }

@@ -65,7 +65,15 @@ The signature is "ad hoc": it says that the file is as it was made, not who made
 
 ## What is refused
 
-Windows and shared memory (`host_display`, `host_shm`), when the program is built. Actors are refused too, as for every 64-bit ARM target (`refuse_actors` in `compiler/checker.cap`).
+Windows and shared memory (`host_display`, `host_shm`), when the program is built.
+
+## Actors
+
+A program with actors runs on as many threads as the Mac has processors, as on Linux (`docs/NATIVE-BACKEND.md`, "Actors",
+which also says what order of memory accesses it relies on). It needs macOS 14.4, which brought the functions that let
+a thread sleep until a word changes. Each thread has two stacks, as the first one has: its own with a guard below it, and
+the one macOS gives it, for libSystem. `x26` holds the address of the thread's fixed words, so ten variables of a function
+are kept in registers there, not eleven. The worker that waits in `poll` is woken through a `kqueue`.
 
 ## Starting a program
 
@@ -108,6 +116,10 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
   the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
   `--compiler`, the compiler for a Mac compiles itself to the very same file.
 - `tests/mac/made_up.py`: 64 made-up programs, aimed at what is done only for speed, end the same as on x86-64.
+- `tests/mac/actors.py`: every program of `tests/actors` does as on x86-64, with 1, 2, 4 and 16 workers, and has the same trace
+  with the same seed. `tests/mac/as_native.py` runs other tests of native programs, unchanged, with programs for a Mac: those
+  of the actors' heaps and of their network operations.
+- `tests/mac/litmus.py`: the order of memory accesses that actors rely on. It shows something only on a real Mac.
 - `tests/mac/net.py`: the network clients of `tests/net` end as on Linux, against the same peers.
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.

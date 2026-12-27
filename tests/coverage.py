@@ -280,6 +280,7 @@ def compiler(work, counts, branches=None):
     jobs += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, f] for arm in ([], ["--arm64"]) for f in tests("tests/helm", "tests/runtime")]
     # Programs for a Mac, as tests/mac/mac.py builds them, with the two builtins that target refuses.
     jobs += [["native", "--macos", "-o", out, "--rt", nrt, f] for f in tests("tests/accept", "tests/runtime")]
+    jobs += [["native", "--macos", "-o", out, "--rt", nrt, "--stdlib", STDLIB, f] for f in sorted(glob.glob(os.path.join(ROOT, "tests/actors/run_*.cap")))]
     lacks = []
     jobs += [["native", "--macos", "--tests", "--stdlib", STDLIB, "-o", out, "--rt", nrt] + files for files in LIBRARY_TESTS]
     for name, use in (("display", "host_display()"), ("shm", "host_shm(64)")):

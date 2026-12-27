@@ -4981,6 +4981,9 @@ int rt_actor_worker_new(RtWorld w, int most) {
     return at;
 }
 
+// How much of the first thread's stack a program may use: the environment is above it.
+int rt_actor_stack_room() { return rt_word(RT_D_ENVP) - rt_word(RT_D_STACK_LIMIT); }
+
 // Starts another worker. Its thread has [a page that nothing may touch][its stack][its fixed words], of which the words
 // are the first copy's, but for those that belong to a thread.
 bool rt_actor_worker_start(RtWorld w) {
@@ -5337,7 +5340,7 @@ int rt_actor_main(int type, int takes_budget) {
         if (w.wake < 0) { w.most = 1; }
         rt_map_key(0);                      // every thread uses this one
         // Another worker has the same room for recursion as the first thread, up to a limit.
-        w.stack = (rt_word(RT_D_ENVP) - rt_word(RT_D_STACK_LIMIT)) & ~65535;
+        w.stack = rt_actor_stack_room() & ~65535;
         if (w.stack > RT_ACT_STACK_MAX) { w.stack = RT_ACT_STACK_MAX; }
     }
     RtActor a = rt_actor_make(type, program, own);

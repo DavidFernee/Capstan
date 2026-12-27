@@ -34,12 +34,13 @@ def expected(path):
 
 
 def built(compiler, path, out):
-    """What is wrong with how the two backends treat an accepted program."""
+    """What is wrong with how the backends treat an accepted program."""
     name = os.path.basename(path)
     with open(path, encoding="utf-8") as f:
         has_main = "\nactor struct Main " in f.read()
     failures = []
-    for how in (["build", "--stdlib", STDLIB], ["native", "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB]):
+    for how in (["build", "--stdlib", STDLIB], ["native", "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB],
+                ["native", "--macos", "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB]):
         status, text = run(compiler, [*how, path, "-o", out])
         if has_main and (status != 0 or text or not os.path.exists(out)):
             failures.append(f"{name}: {how[0]} does not build it\n{text}")
@@ -48,8 +49,7 @@ def built(compiler, path, out):
         if os.path.exists(out):
             os.remove(out)
     for flags, what in ((["--kernel"], "Schooner"), (["--program"], "Schooner"),
-                        (["--kernel", "--arm64"], "a 64-bit ARM processor"), (["--program", "--arm64"], "a 64-bit ARM processor"),
-                        (["--macos"], "a 64-bit ARM processor")):
+                        (["--kernel", "--arm64"], "a 64-bit ARM processor"), (["--program", "--arm64"], "a 64-bit ARM processor")):
         image = os.path.join(os.path.dirname(out), "actors_image.cap") if "--program" in flags else out
         status, text = run(compiler, ["native", *flags, "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB, path, "-o", image])
         if status != 1 or os.path.exists(image) or f"cannot be built for {what} yet" not in text:

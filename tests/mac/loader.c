@@ -19,7 +19,10 @@
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <netinet/in.h>
+#include <linux/futex.h>
+#include <pthread.h>
 #include <signal.h>
+#include <sys/eventfd.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -29,7 +32,7 @@
 #include <unistd.h>
 
 extern char **environ;
-static int d_errno;
+static __thread int d_errno;
 static const char *fault_name = "";
 static uint8_t *image;
 static uint64_t slide;
@@ -131,6 +134,7 @@ static long f_getrlimit(long r, struct rlimit *l) {
     return ret(v);
 }
 static long f_sysctlbyname(const char *n, uint64_t *out, uint64_t *len, void *a, long b) {
+    if (!strcmp(n, "hw.logicalcpu") && *len == 4 && !a && !b) { *(int32_t *)out = (int32_t)sysconf(_SC_NPROCESSORS_ONLN); return 0; }
     if (strcmp(n, "hw.memsize") || *len != 8 || a || b) bad("sysctlbyname()");
     *out = (uint64_t)sysconf(_SC_PHYS_PAGES) * (uint64_t)sysconf(_SC_PAGESIZE);
     return 0;
@@ -261,6 +265,46 @@ static long f_recvmsg(long fd, struct d_msghdr *m, long flags) {
     m->flags = (h.msg_flags & MSG_TRUNC ? 0x10 : 0) | 0x8;     /* and one that the program does not know */
     return ret(r);
 }
+/* ---- threads ---- */
+static long f_pause(void) { return ret(pause()); }
+static long f_pthread_create(uint64_t *t, void *how, void *(*f)(void *), void *with) {
+    pthread_t made;
+    if (how) bad("pthread_create() with attributes");
+    if (fault("nothread")) return 35;
+    int r = pthread_create(&made, NULL, f, with);
+    *t = (uint64_t)made;
+    return r ? to_darwin(r) : 0;
+}
+static long f_pthread_detach(uint64_t t) { return pthread_detach((pthread_t)t) ? 3 : 0; }
+static long f_pthread_exit(void *with) { pthread_exit(with); }
+static long f_wait(uint32_t *at, uint64_t v, long size, long flags) {
+    if (size != 4 || flags || v >> 32 || (uint64_t)at % 4) bad("os_sync_wait_on_address()");
+    long r = syscall(SYS_futex, at, FUTEX_WAIT_PRIVATE, (uint32_t)v, NULL, NULL, 0);
+    if (r < 0 && errno == EAGAIN) return 0;                 /* another value: it did not wait */
+    return ret(r);
+}
+static long wake(uint32_t *at, long size, long flags, int n) {
+    if (size != 4 || flags) bad("os_sync_wake_by_address()");
+    if (syscall(SYS_futex, at, FUTEX_WAKE_PRIVATE, n, NULL, NULL, 0) > 0) return 0;
+    d_errno = 2;                                            /* nobody waits */
+    return -1;
+}
+static long f_wake_any(uint32_t *at, long size, long flags) { return wake(at, size, flags, 1); }
+static long f_wake_all(uint32_t *at, long size, long flags) { return wake(at, size, flags, INT32_MAX); }
+/* A kqueue with one event of the program's own: an eventfd here. */
+struct d_kevent { uint64_t ident; int16_t filter; uint16_t flags; uint32_t fflags; int64_t data; void *udata; };
+static long f_kqueue(void) { if (fault("noqueue")) { d_errno = 24; return -1; } return ret(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)); }
+static long f_kevent(long fd, const struct d_kevent *c, long nc, struct d_kevent *e, long ne, const struct timespec *t) {
+    uint64_t v = 1;
+    if (nc == 1 && ne == 0 && !e && c->ident == 0 && c->filter == -10 && !c->data && !c->udata) {
+        if (c->flags == 0x21 && !c->fflags) return 0;
+        if (!c->flags && c->fflags == 0x01000000) return write((int)fd, &v, 8) == 8 ? 0 : ret(-1);
+    }
+    if (nc || c || ne != 1 || !e || !t || t->tv_sec || t->tv_nsec) bad("kevent()");
+    if (read((int)fd, &v, 8) != 8) return 0;
+    *e = (struct d_kevent){0, -10, 0x20, 0, 0, NULL};
+    return 1;
+}
 static uint32_t f_task = 515;
 static long f_fstatfs(long fd, uint8_t *o) {
     struct statfs s;
@@ -284,6 +328,9 @@ static const struct { const char *name; void *f; int stack; } functions[] = {
     {"unlinkat", f_unlinkat, 0}, {"renameat", f_renameat, 0}, {"linkat", f_linkat, 0}, {"renameatx_np", f_renameatx_np, 0}, {"poll", f_poll, 0},
     {"socket", f_socket, 0}, {"connect", f_connect, 0}, {"setsockopt", f_setsockopt, 0}, {"getsockopt", f_getsockopt, 0}, {"send", f_send, 0},
     {"recvmsg", f_recvmsg, 0},
+    {"pause", f_pause, 0}, {"kqueue", f_kqueue, 0}, {"kevent", f_kevent, 0}, {"pthread_create", f_pthread_create, 0},
+    {"pthread_detach", f_pthread_detach, 0}, {"pthread_exit", f_pthread_exit, 0}, {"os_sync_wait_on_address", f_wait, 0},
+    {"os_sync_wake_by_address_any", f_wake_any, 0}, {"os_sync_wake_by_address_all", f_wake_all, 0},
     {"ftruncate", f_ftruncate, 0}, {"pwrite", f_pwrite, 0}, {"__error", f_error, 0}, {"getpid", f_getpid, 0}, {"geteuid", f_geteuid, 0},
     {"issetugid", f_issetugid, 0}, {"csops", f_csops, 0}, {"_dyld_image_count", f_image_count, 0}, {"_dyld_get_image_header", f_image_header, 0},
     {"_dyld_get_image_vmaddr_slide", f_image_slide, 0}, {"_dyld_get_image_name", f_image_name, 0}, {"_NSGetMachExecuteHeader", f_main_header, 0},
@@ -294,7 +341,7 @@ static const struct { const char *name; void *f; int stack; } functions[] = {
    stack, makes the call, and afterwards spoils every register that a function may change. */
 extern uint8_t entries[];
 __asm__(".text\n.balign 16\n.globl entries\nentries:\n"
-        ".set i, 0\n.rept 64\nmov x17, #i\nb common\n.balign 16\n.set i, i + 1\n.endr\n"
+        ".set i, 0\n.rept 96\nmov x17, #i\nb common\n.balign 16\n.set i, i + 1\n.endr\n"
         "common:\n"
         "mov x16, sp\ntst x16, #15\nb.ne unaligned\n"
         "stp x29, x30, [sp, #-32]!\nstr x16, [sp, #16]\nmov x29, sp\n"
@@ -306,8 +353,8 @@ __asm__(".text\n.balign 16\n.globl entries\nentries:\n"
         "mov x10, x1\nmov x11, x1\nmov x12, x1\nmov x13, x1\nmov x14, x1\nmov x15, x1\nmov x16, x1\nmov x17, x1\nmov x18, x1\n"
         "ret\n"
         "unaligned: bl unaligned_c\n");
-int32_t stacks[64];
-void *targets[64];
+int32_t stacks[96];
+void *targets[96];
 __attribute__((used)) void unaligned_c(void) { bad("sp is not a multiple of 16"); }
 
 static uint32_t r32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }

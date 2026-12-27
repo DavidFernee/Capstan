@@ -12,6 +12,7 @@
 //   3 how many images it has     4 where image i's header is  5 how far image i was moved
 //   6 where the program's own header is
 //   7 the state of its signature, or -1                       8 whether image i is dyld itself, 1 or 0
+//   9 how far down the program's own stack this is, as an address
 int rt_mac_ask(int what, int i) { return what + i; }
 
 // INTRINSIC: the region of memory at or after `address`, `depth` maps down (mach_vm_region_recurse). In 8 bytes each
@@ -311,3 +312,8 @@ void rt_mac_tests_end() {
     if (let _wanted = rt_env("CAPSTAN_TEST")) { rt_panic("CAPSTAN_TEST is not the number of a test", "CWE-1284", 0); }
     rt_end(0);
 }
+
+// ---- actors --------------------------------------------------------------------
+
+// The program's stack is not the one macOS gave it, which has the environment above it.
+int rt_actor_stack_room() { return rt_mac_ask(9, 0) - rt_word(RT_D_STACK_LIMIT); }

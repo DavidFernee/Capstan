@@ -248,8 +248,27 @@ evidence, not proof.
 The scheduler makes the same decisions as the C runtime's: with one `CAPSTAN_SCHED_SEED` both print the
 same `CAPSTAN_SCHED_TRACE`. A program without actors contains none of this.
 
-There are no actors in Schooner's kernel, in its programs or on any 64-bit ARM processor: the compiler refuses them there
-(`refuse_actors` in `compiler/checker.cap`). What is said above about the order of memory accesses is about x86-64.
+**On a Mac**, with an ARM processor, `x26` holds the address of the thread's words instead of `fs`, and libSystem makes the
+threads, puts them to sleep and wakes them (`os_sync_wait_on_address`, a comparison and a sleep in one step like `futex`).
+An ARM processor may let one thread see another's writes in another order than they were made in, so each step names the
+order it needs:
+
+| Step | Instruction | What it relies on |
+|---|---|---|
+| Take the lock | `casal`, or `swpal` once others wait | acquire: no later read or write of this thread is done before it |
+| Give the lock up | `swpal` | release: every earlier write is seen by whoever then takes the lock |
+| Look whether the lock is free; whether this thread has it | plain load | as above: nothing but what one word says |
+| The words, stack and heap of a new thread | `pthread_create` | what was written before it is seen by the new thread |
+| A thread has ended | `stlr` of its last word, read with `ldaddal` | release and acquire: what it wrote is seen by whoever waits for its end |
+| Seachest's flags and calibration | `casal` | one indivisible step on one word |
+
+The output's lock is taken and given up with the same instructions. `tests/mac/litmus.py` tries them as the compiler writes
+them. The emulator that the automatic tests use has the order of the x86-64 machine below it, so only a real Mac can show
+what the test looks for: that the forbidden outcomes never appear, and do appear when the order is taken away. The proofs in
+`lib/hol/x64atomic.cap` are about x86-64 alone.
+
+There are no actors in Schooner's kernel or in its programs, on either processor: the compiler refuses them there
+(`refuse_actors` in `compiler/checker.cap`).
 
 ## Secrets and cryptography
 
