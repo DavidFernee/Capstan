@@ -231,18 +231,22 @@ export struct DrWrapped { DrGrain grain; KeelTone facing; }
 // Laid on a solid from the side it faces most: q the place on it, m the way it faces, both its own; size, thousandths of a metre to a tile.
 // p is the place in the world and n the way it faces there; `facing` is n, leaned as the grain says.
 export DrWrapped dr_wrapped_(KeelTone q0, KeelTone m, KeelTone size, KeelTone kind, KeelTone p, KeelTone n, KeelTone deep) {
+    return dr_wrapped_by(q0, q0.across(), q0.down(), m, size, kind, p.across(), p.down(), n, deep);
+}
+// The same, given how q and p change from one dot to the next: a card can work that out only where every dot asks, and not within a `when`.
+export DrWrapped dr_wrapped_by(KeelTone q0, KeelTone qx, KeelTone qy, KeelTone m, KeelTone size, KeelTone kind, KeelTone px, KeelTone py, KeelTone n, KeelTone deep) {
     KeelShade s = q0.from_shade();
     KeelTone q = q0.over(size);
     KeelTone a = m.bare();
     KeelTone top = a.x().below(a.y()).times(a.z().below(a.y()));
     KeelTone front = a.x().below(a.z()).times(s.number(1000).minus(top));
     KeelTone u = dr_faced(q, top, front);
-    KeelTone x = dr_faced(q0.across().over(size), top, front);
-    KeelTone y = dr_faced(q0.down().over(size), top, front);
+    KeelTone x = dr_faced(qx.over(size), top, front);
+    KeelTone y = dr_faced(qy.over(size), top, front);
     KeelTone at = s.join(u.x(), u.y(), kind, s.number(0));
     DrGrain g = dr_grained(s.see_spread(DR_SEE_LOOK, at, x, y), s.see_spread(DR_SEE_FEEL, at, x, y));
-    KeelTone c1 = p.down().cross(n);
-    KeelTone c2 = n.cross(p.across());
+    KeelTone c1 = py.cross(n);
+    KeelTone c2 = n.cross(px);
     KeelTone t = c1.times(x.x()).plus(c2.times(y.x()));
     KeelTone b = c1.times(x.y()).plus(c2.times(y.y()));
     KeelTone l = t.dot(t).most(b.dot(b)).most(s.millionths(1).times(s.millionths(1)));
