@@ -13,13 +13,12 @@ export const int DOOR_X=-2340;export const int SILL=LADDER_HEAD;export const int
 export int below_by(int x,int z){if(x<DOOR_X-280||x>DOOR_X+280||z>=SILL||z<HOLD_Z-400){return 0;}if(z<HOLD_Z){return STEPS_DEEP;}return (SILL-z)*STEPS_DEEP/(SILL-HOLD_Z);}   // how far under the deck somebody on the steps is
 export int rigging_from(Voyage v){return v.rig_at-20;}
 int up_at(Voyage v,int i){return rigging_from(v)+100+i*HAND_UP;}
-int fender_x(int i){int x=board_x(1-i%2)+24+(i/2-1)*FENDER_GAP;if(i==4){x-=12;}if(i==5){x+=12;}return x;}
 int carrier(int i){if(i%2==1){return 2;}if(i==2){return 5;}return 4;}
-int put_out(Voyage v,int i){return up_at(v,i)+18+(DOOR_OUT-turns_at(i)+m_abs(fender_x(i)-DOOR_X))/130+3;}
+int put_out(Voyage v,int i){return up_at(v,i)+18+(DOOR_OUT-turns_at(i)+m_abs(fender_goes_out(i)-DOOR_X))/130+3;}
 int board_from(Voyage v,int b){return rigging_from(v)+422+b*10;}
 export int all_rigged(Voyage v){return board_from(v,1)+BOARD_LONG;}
 int passer(int b){if(b==0){return 2;}return 4;}
-int taker_x(int b){if(b==0){return board_x(b)+1175;}return board_x(b)+1062;}   // midway between two ropes there
+int taker_x(int b){if(b==0){return board_x(b)+980;}return board_x(b)+1110;}   // midway between two ropes there
 int taker(int b){if(b==0){return 3;}return 5;}
 // What each of them has to do. Places are given for the starboard side, like every task: muster turns them to port.
 export void fetch_and_rig(Voyage v,Hand f1,Hand f2,Hand w1,Hand w2){
@@ -29,9 +28,9 @@ export void fetch_and_rig(Voyage v,Hand f1,Hand f2,Hand w1,Hand w2){
     task(f2,up_at(v,FENDERS-1)+22,DOOR_X,-1250,2700,STAND,STAIR_PACE);
     task(f1,r,-3700,-1500,2700,STAND,0);task(w1,r,1500,-1650,300,STAND,0);task(w2,r,300,-1260,300,STAND,0);
     for(int i=0;i<FENDERS;i+=1){Hand h=w1;if(carrier(i)==2){h=f1;}if(carrier(i)==5){h=w2;}
-        int t=up_at(v,i);int out_=put_out(v,i);int come=52;if(h.look==2){come=16;}if(i==4){task(h,t-80,900,-1260,900,STAND,0);come=45;}task(h,t-come,DOOR_X,-DOOR_OUT,900,STAND,0);task(h,t+10,fender_x(i),-turns_at(i),2700,HUG,0);task(h,out_+14,fender_x(i),-1750,2700,HUG,0);int next_=fender_x(i);if(i==2){next_=taker_x(1);}task(h,out_+TO_RIG+4,next_,-1650,2700,STAND,0);}
-    for(int b=0;b<2;b+=1){int t=board_from(v,b);int x=board_x(b);Hand p=f1;Hand q=f2;if(b==1){p=w1;q=w2;}
-        task(p,t-25,x-560,-1650,2700,STAND,0);task(p,t+22,x-1300,-1730,2700,TEND,0);task(p,t+82,x-900,-1750,2700,TEND,0);task(p,t+BOARD_LONG+20,x-900,-1650,2700,STAND,0);
+        int t=up_at(v,i);int out_=put_out(v,i);int come=52;if(h.look==2){come=16;}if(i==4){task(h,t-80,900,-1260,900,STAND,0);come=45;}task(h,t-come,DOOR_X,-DOOR_OUT,900,STAND,0);task(h,t+10,fender_goes_out(i),-turns_at(i),2700,HUG,0);task(h,out_+14,fender_goes_out(i),-1750,2700,HUG,0);int next_=fender_goes_out(i);if(i==2){next_=taker_x(1);}if(i==5){next_=-3450;}task(h,out_+TO_RIG+4,next_,-1650,2700,STAND,0);}
+    for(int b=0;b<2;b+=1){int t=board_from(v,b);int first_gap=-3450;Hand p=f1;Hand q=f2;if(b==1){p=w1;q=w2;first_gap=2328;}
+        task(p,t-25,first_gap,-1650,2700,STAND,0);int by=-3870;if(b==1){by=1988;}task(p,t+10,by-430,-1650,2700,STAND,0);task(p,t+24,by-395,-1730,2700,TEND,0);task(p,t+82,by,-1750,2700,TEND,0);task(p,t+BOARD_LONG+20,by,-1650,2700,STAND,0);   // clear of the foremost shroud
         task(q,t-25,taker_x(b),-1650,2700,STAND,0);task(q,t+45,taker_x(b),-1750,2700,TEND,0);task(q,t+BOARD_LONG+20,taker_x(b),-1650,2700,STAND,0);}
 }
 // ---- where each of them is, in the ship's axes ----
@@ -55,15 +54,16 @@ export Held fender_held(Voyage v,int i,int T){
     if(T<o){f.at_=before(v,carrier(i),T,EYE_AHEAD,EYE_HIGH,0);int k=part_of(T,h+5,h+60);if(k<1024){f.at_=p_mix(up_the_steps(v,T),f.at_,k,1024);}if(f.at_.x>DOOR_X-600&&f.at_.x<DOOR_X+600){f.at_.z=m_max(f.at_.z,m_min(1000+(T-h),1100));}return f;}
     // Its foot is swung up ahead of them till it lies level, well inboard; then they walk it out foot first, over the rail and under the sheer pole,
     // between two shrouds; and it hangs down outside by its lanyard.
-    int up_=y+OVER;if(i==1){up_-=24;}int k0=part_of(T,o,o+100);int k1=part_of(T,o+130,o+195);int k2=part_of(T,o+190,o+300);int low_=part_of(T,o+40*(i%2),o+80+20*(i%2));f.lean=90000*k0/1024-90000*part_of(T,o+185,o+260)/1024;
-    f.at_=before(v,carrier(i),T,EYE_AHEAD-(EYE_AHEAD-turning_ahead(i))*k0/1024,EYE_HIGH,0);int first=x;if(i==4){first-=16-22*part_of(T,o+135,o+172)/1024;}f.at_.x+=(first-f.at_.x)*k0/1024;f.at_.y+=(up_-f.at_.y)*low_/1024;
-    f.at_=p_mix(p_mix(f.at_,p3(x,up_,z+70),k1,1024),p3(x,y-510,z+205),k2,1024);return f;
+    int up_=y+OVER;if(i==1){up_+=95;}   // over the step that is there
+    int k0=part_of(T,o,o+100);int k1=part_of(T,o+130,o+195);int k2=part_of(T,o+190,o+300);int low_=part_of(T,o+40*(i%2),o+80+20*(i%2));f.lean=90000*k0/1024-90000*part_of(T,o+185,o+260)/1024;
+    f.at_=before(v,carrier(i),T,EYE_AHEAD-(EYE_AHEAD-turning_ahead(i))*k0/1024,EYE_HIGH,0);int first=fender_goes_out(i);f.at_.x+=(first-f.at_.x)*k0/1024;f.at_.y+=(up_-f.at_.y)*low_/1024;
+    f.at_=p_mix(p_mix(f.at_,p3(first,up_,z+70),k1,1024),p3(x,y-510,z+205),k2,1024);return f;
 }
 // The middle of a board. turned: how far its after end is swung outboard.
 export Held board_held(Voyage v,int b,int T){
     int x=board_x(b);int y=v.side[b*3];int z=rail_out(v,b,0);int slope=v.side[b*3+2];int deck=v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)];
     int in_by=245;if(b==0){in_by=290;}List<P3> p=new List<P3>();p.push(p3(x,deck+165,z-in_by));   // inboard of her timbers, and further where she narrows to the bow, or its end would be through her planking
-    p.push(p3(x-350,y+360,z-330));p.push(p3(x-1750,y+430,z-250));p.push(p3(x-1620,y+360,z+330));p.push(p3(x-1000,y+120,z+420));p.push(p3(x,y-150,z+425));p.push(p3(x,y-1100,z+419));
+    p.push(p3(x-350,y+360,z-330));int before_=x-195;if(b==1){before_=x+48;}p.push(p3(before_-1750,y+430,z-250));p.push(p3(before_-1620,y+360,z+330));p.push(p3(x-1000,y+120,z+420));p.push(p3(x,y-150,z+425));p.push(p3(x,y-1100,z+419));
     List<int> when=new List<int>();when.push(60);when.push(220);when.push(420);when.push(560);when.push(700);when.push(880);when.push(1080);
     List<int> turn_=new List<int>();turn_.push(slope);turn_.push(0);turn_.push(22000);turn_.push(50000);turn_.push(16000);turn_.push(slope);turn_.push(slope);
     int t=T-board_from(v,b)*10;Held f=new Held{at_:p[0],lean:6000,turned:slope,seen:true};
@@ -106,8 +106,10 @@ export Posture reaching(Voyage v,Posture p,int who,int T,int x,int y,int z,int f
     if(l.z<r.z){P3 k=l;l=r;r=k;}p.left=p_mix(p.left,l,h.hold,1024);p.right=p_mix(p.right,r,h.hold,1024);p.look=blend_(p.look,0,h.hold);p.nod=blend_(p.nod,-46,h.hold);p.wide=-h.hold;if(h.over){p.wide=2*h.hold;}
     return p.follow(b,h.bend*h.hold/1024);
 }
-P3 board_clip(Voyage v,int b,int end){return p3(board_x(b)+10+end*775,v.side[b*3]+930,rail_out(v,b,10+end*775)-30);}
-P3 fender_clip(Voyage v,int i){int b=1-i%2;int k=i/2;int from=265;if(k==0){from=-254;}if(k==2){from=785;}return p3(board_x(b)+from,v.side[b*3]+930,rail_out(v,b,from)-30);}
+// On the shrouds themselves, above the sheer pole: the outermost two for a board, and for a fender the one abaft it.
+P3 clipped(Voyage v,int b,int i){Mast m=fore_mast();if(b==1){m=main_mast();}P3 p=shroud_at(v.hull,m,i,1,930);p.z-=22;return p;}
+P3 board_clip(Voyage v,int b,int end){return clipped(v,b,(end+1)*3/2);}
+P3 fender_clip(Voyage v,int i){return clipped(v,1-i%2,i/2+1);}
 // The lanyard through both closed hands, one above the other, while it is in them.
 export InHand on_lanyard(Voyage v,int who,int T,P3 at_,int face){
     Both h=hands_on(v,who,T);InHand n=empty_handed();n.hold=h.hold*h.line/1024;if(n.hold<=0){return n;}int a=face*4096/360000;int c=m_cos(a);int s=m_sin(a);
@@ -134,21 +136,5 @@ export void alongside(Stage s,Voyage v,int centi){
     }
     // The loose fender by the stern, on the side she lies at Yanonung Quay; and its lanyard, made fast to a stanchion inside the rail.
     Held f=loose_fender(v,T);int a=f.lean*4096/360000;draw_(s,15,f.at_.x,f.at_.y+450*m_cos(a)/16384,f.at_.z+450*m_sin(a)/16384,0,3,0,f.lean);
-    P3 cap=p3(LOOSE_X,v.side[6]+95,v.side[7]-30);bool outside=f.at_.z<v.side[7];if(outside){line_aboard(s,cap,f.at_);}
-    if(voyage_hand(v,6,centi,7)!=TEND){P3 fast_=lanyard_fast(v);if(outside){P3 in_=p3(LOOSE_X,cap.y,v.side[7]+165);line_aboard(s,cap,in_);line_aboard(s,in_,fast_);}else{line_aboard(s,fast_,f.at_);}}
+    lanyard_drawn(s,v,T);
 }
-export P3 lanyard_fast(Voyage v){return p3(LOOSE_X-230,v.side[6]-260,v.side[7]+150);}
-// How it comes in, after David: hauled up by its lanyard, hanging clear of her side, until its head is at the rail; then its head is drawn in and down over the
-// rail, so that it tips across the cap; then it is slid in until its foot is over too, and stood down on the deck inside. It is never lifted its whole length.
-// at_: its eye; lean: how far its foot is swung outboard, millidegrees.
-const int FENDER_LONG=1055;const int FENDER_CLEAR=197;const int CAP_OUT=52;const int CAP_IN=-150;const int CAP_UP=66;   // from its eye to its foot; its middle to whatever it passes; and the cap rail's edges, outboard of the rail's line and above it
-export const int FENDER_IN=1900;export const int TIPS=2700;export const int SLIDES_IN=3500;export const int HAND_STANDS=3800;export const int STOOD=4350;   // hundredths of a second after she goes ahead
-export Held loose_fender(Voyage v,int T){
-    int t=T-GO*10;int out_=CAP_OUT+FENDER_CLEAR;int y=0;int lean=0;int stands=v.deck[m_clamp((LOOSE_X+9000)/250,0,v.deck.len()-1)]+FENDER_LONG+15-v.side[6];int over=79;
-    if(t<TIPS){y=v_mix(-1270,CAP_UP+170,t,FENDER_IN,TIPS);out_=v_mix(v.side[12],CAP_OUT+FENDER_CLEAR,t,FENDER_IN+350,TIPS);}
-    else if(t<SLIDES_IN){int k=v_mix(0,1024,t,TIPS,SLIDES_IN);lean=over*1000*k/1024;int a=lean*4096/360000;int s=170+(FENDER_LONG+70-170)*k/1024;out_=CAP_OUT+(FENDER_CLEAR*m_cos(a)-s*m_sin(a))/16384;y=CAP_UP+(FENDER_CLEAR*m_sin(a)+s*m_cos(a))/16384;}
-    else{int a0=over*4096/360;int s=FENDER_LONG+70;int from=CAP_OUT+(FENDER_CLEAR*m_cos(a0)-s*m_sin(a0))/16384;int high=CAP_UP+(FENDER_CLEAR*m_sin(a0)+s*m_cos(a0))/16384;int far=CAP_IN-FENDER_CLEAR-FENDER_LONG*m_sin(a0)/16384;
-        if(t<HAND_STANDS){lean=over*1000;out_=v_mix(from,far,t,SLIDES_IN,HAND_STANDS);y=v_mix(high,high+45,t,SLIDES_IN,HAND_STANDS);}else{lean=v_mix(over*1000,0,t,HAND_STANDS,STOOD);int a=lean*4096/360000;out_=CAP_IN-FENDER_CLEAR-FENDER_LONG*m_sin(a)/16384;y=v_mix(high+45,stands,t,HAND_STANDS,STOOD);}}
-    return new Held{at_:p3(LOOSE_X,v.side[6]+y,v.side[7]-out_),lean:lean,turned:0,seen:true};}
-// A place on it, so far from its eye towards its foot.
-export P3 on_fender(Held f,int down){int a=f.lean*4096/360000;return p3(f.at_.x,f.at_.y-down*m_cos(a)/16384,f.at_.z-down*m_sin(a)/16384);}

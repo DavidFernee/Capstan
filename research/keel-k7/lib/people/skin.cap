@@ -24,7 +24,7 @@ P3 swung_with(P3 line,P3 up,P3 d){
     P3 z=fine_unit(line);P3 y=fine_unit(d);P3 u=fine_unit(up);P3 h=p3(-u.x,-u.y,-u.z);P3 v=p_cross_unit(h,y);int c=(h.x*y.x+h.y*y.y+h.z*y.z)/16384;int k=(v.x*z.x+v.y*z.y+v.z*z.z)/16384;int w=m_max(16384+c,2600);P3 q=p_cross_unit(v,z);
     return fine_unit(p3((z.x*c+q.x*16384+v.x*k/w*16384)/16384,(z.y*c+q.y*16384+v.y*k/w*16384)/16384,(z.z*c+q.z*16384+v.z*k/w*16384)/16384));
 }
-P3 p_cross_unit(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
+export P3 p_cross_unit(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
 P3 hinge_of(P3 upper,P3 lower,P3 otherwise){
     P3 x=p_cross_unit(fine_unit(lower),fine_unit(upper));int bent=m_len(x);int k=m_clamp((bent-2600)*1024/4200,0,1024);if(k==0){return otherwise;}P3 u=fine_unit(x);return fine_unit(p_mix(otherwise,u,k,1024));}
 P3 half_way(P3 a,P3 b){P3 m=p3(a.x+b.x,a.y+b.y,a.z+b.z);if(m_len(m)<6000){return a;}return fine_unit(m);}
@@ -62,7 +62,7 @@ export struct Grasp {
 export const int OPEN_HAND=-900;const int LETS_LOOSE=560;
 export Grasp let_go_first(Grasp g,int hold){int k=m_clamp((hold-LETS_LOOSE)*1024/(1024-LETS_LOOSE),0,1024);g.closed=OPEN_HAND+(g.closed-OPEN_HAND)*k/1024;return g;}
 export int still_at(int hold){return m_min(hold*1024/LETS_LOOSE,1024);}
-P3 across_of(P3 d,P3 along){int k=(d.x*along.x+d.y*along.y+d.z*along.z)/16384;P3 r=p3(d.x-along.x*k/16384,d.y-along.y*k/16384,d.z-along.z*k/16384);if(m_len(r)<900){return fine_unit(p_cross_unit(along,p3(along.y,along.z,along.x)));}return fine_unit(r);}
+export P3 across_of(P3 d,P3 along){int k=(d.x*along.x+d.y*along.y+d.z*along.z)/16384;P3 r=p3(d.x-along.x*k/16384,d.y-along.y*k/16384,d.z-along.z*k/16384);if(m_len(r)<900){return fine_unit(p_cross_unit(along,p3(along.y,along.z,along.x)));}return fine_unit(r);}
 export Grasp grasp(P3 on,P3 along,P3 from,int thick,int closed){P3 a=fine_unit(along);return new Grasp{on:on,along:a,into:across_of(fine_unit(p_sub(on,from)),a),thick:thick,hold:1024,closed:closed};}
 // A hand that hangs: its wrist, and nothing in it.
 export Grasp free_(P3 wrist){return new Grasp{on:p3(wrist.x,wrist.y-78,wrist.z),along:p3(-16384,0,0),into:p3(0,-16384,0),thick:-9,hold:0,closed:0};}

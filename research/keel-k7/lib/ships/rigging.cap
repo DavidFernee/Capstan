@@ -26,8 +26,9 @@ export void mast_to(Soup s,Mast m,int cap,int rgb,int pole,int low,int head){
 }
 // A deadeye: a disc of hard wood in an iron or rope strop, with three holes for its lanyard, facing outboard. up: whether it is the upper one, whose holes stand the other way up.
 P3 eyehole(P3 c,int k,int r,bool up){int y=r*28/100;if(k==0){y=-r*38/100;}if(up){y=-y;}return p_add(c,k*r*44/100,y,0);}
-export void deadeye(Soup s,P3 c,int r,int thick,bool up){
-    tube(s,TIMBER,0x4A2A18,p_add(c,0,0,-thick/2),p_add(c,0,0,thick/2),r,r,10,true);tube(s,METAL,0x17181A,p_add(c,0,0,-thick/5),p_add(c,0,0,thick/5),r+8,r+8,10,false);
+export void deadeye(Soup s,P3 c,int r,int thick,bool up){deadeye_in(s,c,r,thick,up,0x4A2A18);}
+void deadeye_in(Soup s,P3 c,int r,int thick,bool up,int rgb){
+    tube(s,TIMBER,rgb,p_add(c,0,0,-thick/2),p_add(c,0,0,thick/2),r,r,10,true);tube(s,METAL,0x17181A,p_add(c,0,0,-thick/5),p_add(c,0,0,thick/5),r+8,r+8,10,false);
     for(int k=-1;k<=1;k+=1){P3 h=eyehole(c,k,r,up);for(int f=-1;f<=1;f+=2){for(int i=0;i<4;i+=1){int a=i*682+341;int b=a+682;int w=r*16/100;P3 o=p_add(h,0,0,f*(thick/2+2));P3 p=p_add(o,w*m_cos(a)/16384,w*m_sin(a)/16384,0);P3 q=p_add(o,w*m_cos(b)/16384,w*m_sin(b)/16384,0);if(f>0){tri(s,0,CLOTH,0x0B0907,o,0,0,p,0,0,q,0,0);}else{tri(s,0,CLOTH,0x0B0907,o,0,0,q,0,0,p,0,0);}}}}
 }
 // The lanyard between a pair, through each hole and out again on the other face, and hitched above.
@@ -59,8 +60,11 @@ void strap(Soup s,P3 a,P3 b,int wide,int thick,int side){
     for(int i=0;i<4;i+=1){int k=(i+1)%4;if(side>0){quad(s,g,METAL,IRON,q[k],q[i],q[i+4],q[k+4],0,0,wide/10,long_);}else{quad(s,g,METAL,IRON,q[i],q[k],q[k+4],q[i+4],0,0,wide/10,long_);}g=group(s);}
 }
 void bolt_head(Soup s,P3 at_,int side){tube(s,METAL,IRON,at_,p_add(at_,0,0,side*22),24,20,6,true);}
-export void chain_plate(Soup s,Hull h,P3 dead,int side){
-    int t=t_of_x(h,dead.x);P3 edge=hull_at(h,CHANNEL,t,side,-CHANNEL_OUT-4);edge.x=dead.x;P3 low=hull_at(h,CHANNEL+430,t,side,-10);low.x=dead.x;P3 foot=hull_at(h,CHANNEL+900,t,side,-10);foot.x=dead.x;
+export void chain_plate(Soup s,Hull h,P3 dead,int side){chain_plate_along(s,h,dead,side,0);}
+// A place on her side under a deadeye, in line with the shroud above it, which runs so far aft in every 1024 it comes down.
+P3 below_dead(Hull h,P3 dead,int level,int side,int in_,int aft){P3 p=hull_at(h,level,t_of_x(h,dead.x),side,in_);int x=dead.x+(dead.y-p.y)*aft/1024;p=hull_at(h,level,t_of_x(h,x),side,in_);p.x=x;return p;}
+void chain_plate_along(Soup s,Hull h,P3 dead,int side,int aft){
+    P3 edge=below_dead(h,dead,CHANNEL,side,-CHANNEL_OUT-4,aft);P3 low=below_dead(h,dead,CHANNEL+430,side,-10,aft);P3 foot=below_dead(h,dead,CHANNEL+900,side,-10,aft);
     P3 head=p_add(dead,0,-70,-side*8);strap(s,head,p_add(edge,0,-46,0),58,16,side);strap(s,p_add(edge,0,-40,0),low,52,16,side);strap(s,low,foot,52,14,side);
     bolt_head(s,p_add(head,0,-34,side*14),side);bolt_head(s,p_add(p_mix(low,foot,1,8),0,0,side*10),side);bolt_head(s,p_add(p_mix(low,foot,7,8),0,0,side*10),side);
 }
@@ -70,12 +74,12 @@ void channel_board(Soup s,Hull h,int x0,int x1,int side){
     for(int i=0;i<3;i+=1){P3 p=p_mix(path[i*3+1],path[i*3+2],1,2);P3 q=hull_at(h,CHANNEL+300,t_of_x(h,p.x),side,0);q.x=p.x;tube(s,TIMBER,shade_by(h.paint_top,80),p_add(p,0,-30,side*30),q,32,28,6,false);}
 }
 // Where shroud i begins above its deadeyes, how many ratlines there is room for, and so where a foot goes.
-export P3 shroud_foot(Hull h,Mast m,int i,int spread,int side){P3 r=rail_at(h,m.x+150+i*spread,side,190);return p_mix(p_add(r,0,260,0),p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10),1,18);}
+export P3 shroud_foot(Hull h,Mast m,int i,int spread,int side){if(h.id==1){return p_mix(her_dead(h,m,i,side),shroud_head(m,i,side),LANYARD,m_len(p_sub(shroud_head(m,i,side),her_dead(h,m,i,side))));}P3 r=rail_at(h,m.x+150+i*spread,side,190);return p_mix(p_add(r,0,260,0),p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10),1,18);}
 // How far a ratline hangs below straight between two shrouds so far apart: it is seized on with some slack, and always hangs in an arc.
 export int ratline_arc(int span){return m_max(span*9/100,4);}
 export int rungs_of(Mast m,int low){return (m.hounds-low)/390;}
 export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
-    int tar=0x1D1916;if(h.id==1){tar=TAR;}
+    int tar=0x1D1916;if(h.id==1){her_shrouds(s,h,m);return;}
     for(int side=-1;side<=1;side+=2){
         P3 top=p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10);
         List<P3> foot=new List<P3>();
@@ -84,19 +88,16 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
             P3 r=rail_at(h,m.x+150+i*spread,side,190);
             P3 low=p_add(r,0,-h.bulwark/2,-side*60);P3 dead=p_add(r,0,260,0);P3 upper=p_mix(dead,top,1,18);
             foot.push(upper);shelf.push(p_add(r,0,-60,0));
-            int pieces=1;if(h.id==1){pieces=24;}rope_in(s,top,upper,20,0,pieces,tar);
+            rope(s,top,upper,20,0,tar);
             // Dead eyes and lanyards, chain plate below.
             deadeye(s,dead,92,58,false);deadeye(s,upper,92,58,true);lanyard(s,dead,upper,92,58,8);
-            if(h.id!=1){rope(s,dead,low,14,0,0x17181A);}
-            if(h.id==1){chain_plate(s,h,dead,side);}
+            rope(s,dead,low,14,0,0x17181A);
         }
         for(int i=0;i<2;i+=1){shelf.push(p_add(rail_at(h,m.x+150+(count+i)*spread,side,190),0,-60,0));}
         P3 one=p_add(shelf[0],-300,0,0);P3 two=p_add(shelf[count+1],220,0,0);
         List<P3> path=new List<P3>();path.push(one);for(int i=0;i<count+2;i+=1){path.push(shelf[i]);}path.push(two);
-        if(h.id==1){channel_board(s,h,m.x-90,m.x+390+(count+1)*spread,side);}else{sweep(s,TIMBER,h.paint_wale,path,150,40);}
+        sweep(s,TIMBER,h.paint_wale,path,150,40);
         int steps=rungs_of(m,foot[0].y);
-        // A sheer pole across the upper deadeyes, and a step below it between the first two lanyards: the way up from the rail. The other gaps are left open, for the fenders.
-        if(h.id==1){P3 a=p_mix(foot[0],top,1,140);P3 b=p_mix(foot[count-1],top,1,140);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<1;k+=1){P3 u=p_mix(foot[k],top,-1,steps);P3 w=p_mix(foot[k+1],top,-1,steps);rope(s,u,w,9,ratline_arc(m_len(p_sub(w,u))),tar);}}
         for(int i=1;i<steps-1;i+=1){
             for(int k=0;k<count-1;k+=1){P3 a=p_mix(foot[k],top,i,steps);P3 b=p_mix(foot[k+1],top,i,steps);rope(s,a,b,7,ratline_arc(m_len(p_sub(b,a))),tar);}
         }
@@ -105,6 +106,48 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
         P3 ct=p_add(mast_at(m,m.hounds+75),m.r*26/10,0,side*m.r*5);
         rope(s,head,ct,9,0,tar);
         set_up(s,h,m.x+150+count*spread,side,head,13,tar);set_up(s,h,m.x+150+(count+1)*spread,side,p_mix(head,ct,1,9),13,tar);
+    }
+}
+// ---- Enterprize's shrouds, from two photographs David gave of her under sail ----
+// Four shrouds and one topmast backstay a side at each mast, close behind the last of them: five deadeyes and five chain plates. They stand wider apart at the
+// fore than at the main. The lower deadeyes sit at the rail, the lanyards are long, and each plate lies in line with the shroud above it. Measured on the
+// photographs to within about 60 mm; at the main we have kept to the wide side of that, so that a fender goes out between any two.
+export const int LANYARD=650;                           // between the middles of a pair of deadeyes, mm
+export const int DEAD_UP=156;                           // the middle of the lower one above the line of the rail
+const int HER_DEADEYE=0x24150D;
+export const int BACKSTAY=4;
+// How far abaft the middle of its mast shroud i comes to the rail; 4 is the backstay.
+export int shroud_aft(Mast m,int i){bool fore=m.x<0;if(i==0){return 130;}if(i==1){if(fore){return 870;}return 580;}if(i==2){if(fore){return 1550;}return 1050;}if(i==3){if(fore){return 2200;}return 1550;}if(fore){return 2470;}return 1820;}
+export P3 her_dead(Hull h,Mast m,int i,int side){return p_add(rail_at(h,m.x+shroud_aft(m,i),side,190),0,DEAD_UP,0);}
+P3 tree_end(Mast m,int side){return p_add(mast_at(m,m.hounds+75),m.r*26/10,0,side*m.r*5);}
+// Where it comes down from: the hounds, or for the backstay the end of the crosstree.
+export P3 shroud_head(Mast m,int i,int side){if(i==BACKSTAY){return tree_end(m,side);}return p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10);}
+// The middle of one so far above the rail.
+export P3 shroud_at(Hull h,Mast m,int i,int side,int up){P3 a=her_dead(h,m,i,side);P3 b=shroud_head(m,i,side);return p_mix(a,b,up-DEAD_UP,b.y-a.y);}
+void her_shrouds(Soup s,Hull h,Mast m){
+    for(int side=-1;side<=1;side+=2){
+        List<P3> foot=new List<P3>();P3 top=shroud_head(m,0,side);
+        for(int i=0;i<=BACKSTAY;i+=1){
+            P3 dead=her_dead(h,m,i,side);P3 head=shroud_head(m,i,side);P3 upper=shroud_foot(h,m,i,0,side);foot.push(upper);int thick=20;if(i==BACKSTAY){thick=16;}
+            rope_in(s,head,upper,thick,0,24,TAR);
+            // Its end is turned up round the upper deadeye and seized back on itself in three places.
+            int all=m_len(p_sub(head,upper));P3 a=p_mix(upper,head,90,all);P3 b=p_mix(upper,head,690,all);int off=thick*2-3;rope(s,p_add(a,off,0,0),p_add(b,off,0,0),thick-2,0,TAR);
+            for(int k=0;k<3;k+=1){P3 c=p_add(p_mix(a,b,1+k*3,8),off/2,0,0);P3 d=p_add(p_mix(a,b,2+k*3,8),off/2,0,0);tube(s,LAID,0x17100B,c,d,thick*2+4,thick*2+4,8,true);}
+            deadeye_in(s,dead,92,58,false,HER_DEADEYE);deadeye_in(s,upper,92,58,true,HER_DEADEYE);lanyard(s,dead,upper,92,58,9);
+            chain_plate_along(s,h,dead,side,(dead.x-head.x)*1024/(head.y-dead.y));
+        }
+        channel_board(s,h,m.x-60,m.x+shroud_aft(m,BACKSTAY)+260,side);
+        // A sheer pole across the upper deadeyes, and at the fore a step below it between the first two lanyards: the way up from the rail.
+        int steps=rungs_of(m,foot[0].y);P3 p=p_mix(foot[0],top,1,60);P3 q=p_mix(foot[3],top,1,60);tube(s,TIMBER,0x2B1A10,p_add(p,-90,0,side*24),p_add(q,90,0,side*24),20,20,8,true);
+        if(m.x<0){P3 u=p_mix(foot[0],top,-1,steps);P3 w=p_mix(foot[1],top,-1,steps);rope(s,u,w,9,ratline_arc(m_len(p_sub(w,u))),TAR);}
+        for(int i=1;i<steps-1;i+=1){for(int k=0;k<3;k+=1){P3 a=p_mix(foot[k],top,i,steps);P3 b=p_mix(foot[k+1],top,i,steps);rope(s,a,b,7,ratline_arc(m_len(p_sub(b,a))),TAR);}}
+        // From the end of the crosstree to the head of the topmast, two ropes with rungs between them.
+        P3 end_=tree_end(m,side);P3 high=p_add(mast_at(m,m.top-700),-m.r*17/10,0,side*m.r*4/10);P3 low0=p_add(end_,15,0,0);P3 low1=p_add(end_,195,0,0);P3 high0=p_add(high,70,0,0);P3 high1=p_add(high,170,0,0);   // a little aft on the tree: whoever goes out to the yard passes before them, and the yard braced sharp up
+        rope(s,high0,low0,9,0,TAR);rope(s,high1,low1,9,0,TAR);int rungs=m_len(p_sub(high,end_))/450;for(int i=1;i<rungs;i+=1){rope(s,p_mix(low0,high0,i,rungs),p_mix(low1,high1,i,rungs),6,0,TAR);}
+        // Her sidelight, on a black board lashed inside the fore shrouds above the sheer pole: green to starboard, red to port.
+        if(m.x<0){P3 a=shroud_at(h,m,2,side,1240);P3 b=shroud_at(h,m,3,side,1240);P3 c=p_mix(a,b,1,2);int half=(b.x-a.x)/2+130;P3 d=p_add(c,0,0,side*-44);
+            box(s,PAINT,0x101113,d,half,130,14);box(s,PAINT,0x101113,p_add(d,half-20,0,side*70),14,130,70);
+            int rgb=0x0F7A3A;if(side>0){rgb=0xB0191B;}P3 l=p_add(d,half-130,0,side*70);tube(s,METAL,0x17181A,p_add(l,0,-95,0),p_add(l,0,-60,0),58,58,12,true);tube(s,PAINT,rgb,p_add(l,0,-60,0),p_add(l,0,45,0),50,50,12,false);tube(s,METAL,0x17181A,p_add(l,0,45,0),p_add(l,0,95,0),58,30,12,true);}
     }
 }
 // Jaws: two cheeks of hardwood that clasp the mast, closed across the front

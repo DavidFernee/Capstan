@@ -54,3 +54,10 @@
   anchors hang clear of her side, her sails are whiter with natural creases, and a telephone's trees are full. `tests/test_whole.py` looks at every part from
   alongside, on the ship whole and on both plainer copies, and fails if one is missing or cannot be seen.
 - Whoever reefs the mainsail stands on deck to do it: the boom is hauled in over them first.
+- Research prototype (`research/keel-k7/`): *Enterprize*'s shrouds follow David's photographs: five a side at each mast, dark deadeyes with their lanyards, each chain
+  plate in line with its shroud, turned-up seized ends, sheer poles, topmast shrouds with ratlines and the boards of her side lights. The test of her side now looks
+  for five a side, which is what the photographs show; it had asked for six.
+- Research prototype (`research/keel-k7/`): the loose fender at her stern is brought in by its body as well as its lanyard, tipped over the rail and set down on
+  deck, by `research/keel-sailing/lib/fendering.cap` (Keel sailing's, unchanged); her six fenders hang one to a gap between the new shrouds.
+- Research prototype (`research/keel-k7/`): her crew and the party's guests are made again from Keel's published people, with polos and jackets cut on them. A
+  climbing harness and a lifejacket's belt follow the shirt under them, and a harness's leg loops go below its hem.

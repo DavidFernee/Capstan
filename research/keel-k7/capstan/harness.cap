@@ -10,8 +10,25 @@ export Soup harness_of(Person k){
         t=new List<int>();for(int i=0;i<8;i+=1){int y=1046+i*48;int out_=to_skin(bd,0,y*10,side*820,-16384,0,4200)/10+over+vest;ring(t,-out_,y,side*(96-i*2),21,4,257,0);}
         ring(t,-58,1452,side*92,21,8,257,0);ring(t,0,1488,side*92,21,8,257,0);
         for(int i=7;i>=0;i-=1){int y=1046+i*50;int out_=to_skin(bd,0,y*10,side*700,16384,0,4200)/10+over;ring(t,out_,y,side*(52+i*5),21,4,257,0);}loft(s,CLOTH,web,t,10,true,2,0,0);
-        int th=7;if(side<0){th=10;}t=new List<int>();hem(t,6,846,side*96,160,96,24,th*257,0);hem(t,5,812,side*96,160,96,24,th*257,0);drape(s,limb,CLOTH,web,t,30,1,0,0);
+        int th=7;if(side<0){th=10;}t=new List<int>();hem(t,6,772,side*96,160,96,24,th*257,0);hem(t,5,738,side*96,160,96,24,th*257,0);drape(s,limb,CLOTH,web,t,30,1,0,0);
     }
     for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==CLOTH){s.t[i+2]=woven_as(s.t[i+2],false);}for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o]=s.t[o]*4;s.t[o+1]=s.t[o+1]*4;s.t[o+2]=s.t[o+2]*4;}}
-    return s;
+    if(let m=k.build.made){if(let g=m.shirt){straps_over(s,0,g,960,1340);}}return s;
+}
+// ---- strapped on over a shirt ----
+const int STRAP_OFF=280;const int NEAR_SHIRT=6000;const int STRAP_SLACK=720;      // how far off the shirt a strap lies at the least, how far off it may be and still be over it, and how far it may stand off under an arm, 1/40 mm
+// How much of a corner goes with an arm, of 1024. A strap round the body never does, though the shirt beside it may.
+int arm_share(int code,int along){int b=code&15;int second=(code>>8)&15;int w=along/64;int all=0;if(b>=3&&b<=6){all+=1024-w;}if(second>=3&&second<=6){all+=w;}return all;}
+// A belt or a strap, once it is cut, goes wherever the shirt under it goes: each corner takes its bones from the nearest corner of the shirt, and is lifted clear of it. mark: only what is
+// marked so (0: all of it); low, high: between which heights, mm.
+export void straps_over(Soup s,int mark,Garment g,int low,int high){
+    List<int> nor=new List<int>(g.at_.len(),0);
+    for(int i=0;i<g.tri.len();i+=3){int a=g.tri[i]*3;int b=g.tri[i+1]*3;int c=g.tri[i+2]*3;P3 o=p3(g.at_[a],g.at_[a+1],g.at_[a+2]);P3 v=p_unit(p_cross(p_sub(p3(g.at_[b],g.at_[b+1],g.at_[b+2]),o),p_sub(p3(g.at_[c],g.at_[c+1],g.at_[c+2]),o)));
+        for(int k=0;k<3;k+=1){int e=g.tri[i+k]*3;nor[e]=nor[e]+v.x;nor[e+1]=nor[e+1]+v.y;nor[e+2]=nor[e+2]+v.z;}}
+    for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;P3 p=p3(s.t[o],s.t[o+1],s.t[o+2]);if((s.t[o+3]&0xF0)!=mark||p.y<low*40||p.y>high*40){continue;}
+        int best=1<<30;int at_=-1;for(int k=0;k<g.code.len();k+=1){if(arm_share(g.code[k],g.along_[k])>560){continue;}int dx=m_abs(g.at_[k*3]-p.x);if(dx>NEAR_SHIRT){continue;}int dy=m_abs(g.at_[k*3+1]-p.y);int dz=m_abs(g.at_[k*3+2]-p.z);if(dy>NEAR_SHIRT||dz>NEAR_SHIRT){continue;}int d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;at_=k;}}
+        if(at_<0){continue;}P3 v=p_unit(p3(nor[at_*3]/64,nor[at_*3+1]/64,nor[at_*3+2]/64));P3 off=p_sub(p,p3(g.at_[at_*3],g.at_[at_*3+1],g.at_[at_*3+2]));int d=(off.x*v.x+off.y*v.y+off.z*v.z)/16384;
+        int far=m_isqrt(best);if(far>STRAP_SLACK&&m_abs(p.z)>m_abs(p.x)){p=p_add(p,0-off.x*(far-STRAP_SLACK)/far,0-off.y*(far-STRAP_SLACK)/far,0-off.z*(far-STRAP_SLACK)/far);off=p_sub(p,p3(g.at_[at_*3],g.at_[at_*3+1],g.at_[at_*3+2]));d=(off.x*v.x+off.y*v.y+off.z*v.z)/16384;s.t[o]=p.x;s.t[o+1]=p.y;s.t[o+2]=p.z;}   // under the arms it is drawn in close
+        if(d<STRAP_OFF*2){int lift=STRAP_OFF+m_max(d,0)/2-d;p=p_add(p,v.x*lift/16384,v.y*lift/16384,v.z*lift/16384);s.t[o]=p.x;s.t[o+1]=p.y;s.t[o+2]=p.z;}
+        s.t[o+3]=(s.t[o+3]&0xF0F0)|(g.code[at_]&0x0F0F);s.t[o+4]=g.along_[at_];}}
 }
