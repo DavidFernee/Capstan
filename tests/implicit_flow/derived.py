@@ -206,6 +206,93 @@ WRITES = {
     'what a map in a list holds': ('',
         'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } xs[3].set("x", 0); xs[{}].set("x", 1); if (let v = xs[3].get("x")) { println(int_to_str(v)); }'),
 }
+# way for a value to leave an actor, or to reach another -> what stands beside actor Main, what Main declares, and what
+# it does with a number, {}. Main has the rest of its budget in b, a clock in self.clock and a directory in self.dir. An actor may
+# not print, for that may wait, so most of these end in the exit status.
+SPAWN = "if (let p = b.take_for(%s)) { match (spawn %s with p) { case Spawned(link) { %s link.release(); } case Refused(back, _k, _w) { back.give_back(); } } }"
+TELL = "if (let c = link.credit()) { match (c.%s) { case Sent { } case Refused(credit, _k, _w) { credit.give_back(); } } }"
+ASK = "if (let c = link.credit()) { match (c.%s) { case Sent { } case Refused(credit, k, _w) { k.release(); credit.give_back(); } } }"
+SAYS = "actor struct Other { new () { } behaviour say(int n, Reply<int> r) { r.answer(n); } }"
+KEEPS = "actor struct Other { int n; new (int n) { self.n = n; } behaviour put(int n) { self.n = n; } behaviour ask(Reply<int> r) { r.answer(self.n); } }"
+GOT = "behaviour got(Answer<int> a) { match (a) { case Value(n) { set_exit_status(n); } case Refused(_w) { } } }"
+DONE = "behaviour done(Answer<int> _a) { }"
+STARTED = "if (%s != StartOutcome.Started) { set_exit_status(1); }"
+OPENED = ('if (let t = host_%s(net_address("[::1]:80"), 10, 1, "loopback")) { NetDeadline w = net_deadline_after(self.clock, 5); %s '
+          + STARTED + STARTED + " }")
+ACTORS = {
+    "a message, and an answer": (SAYS, GOT, SPAWN % ("Other", "Other()", ASK % "say({}, reply_to(got))")),
+    "a message, kept and then answered": (KEEPS, GOT, SPAWN % ("Other", "Other(0)", TELL % "put({})" + ASK % "ask(reply_to(got))")),
+    "a spawn, kept and then answered": (KEEPS, GOT, SPAWN % ("Other", "Other({})", ASK % "ask(reply_to(got))")),
+    "a list in a message": ("actor struct Other { new () { } behaviour say(List<int> l, Reply<int> r) { r.answer(l[0]); } }", GOT,
+                            "List<int> l = new List<int>(); l.push({}); " + SPAWN % ("Other", "Other()", ASK % "say(l, reply_to(got))")),
+    "a list in an answer": ("actor struct Other { new () { } behaviour say(int n, Reply<List<int>> r) { List<int> l = new List<int>(); l.push(n); r.answer(l); } }",
+                            "behaviour got(Answer<List<int>> a) { match (a) { case Value(l) { set_exit_status(l[0]); } case Refused(_w) { } } }",
+                            SPAWN % ("Other", "Other()", ASK % "say({}, reply_to(got))")),
+    "a record in a message": ("struct Box { int n; } actor struct Other { new () { } behaviour say(Box l, Reply<int> r) { r.answer(l.n); } }", GOT,
+                              SPAWN % ("Other", "Other()", ASK % "say(new Box{n: {}}, reply_to(got))")),
+    "the keys of a map in a message": ('actor struct Other { new () { } behaviour say(Map<int> l, Reply<string> r) { r.answer(join(l.keys(), "")); } }',
+                                       DONE + ' behaviour got(Answer<string> a) { match (a) { case Value(s) { ' + STARTED % 'start_dir_write_log(self.dir, "a.log", s, reply_to(done))' + " } case Refused(_w) { } } }",
+                                       "Map<int> l = new Map<int>(); l.set(int_to_str({}), 1); " + SPAWN % ("Other", "Other()", ASK % "say(l, reply_to(got))")),
+    "a message sent by a function": (KEEPS + " void tell(Credit<Other>? got, int n) { if (let c = got) { match (c.put(n)) { case Sent { } case Refused(credit, _k, _w) { credit.give_back(); } } } }",
+                                     GOT, SPAWN % ("Other", "Other(0)", "tell(link.credit(), {}); " + ASK % "ask(reply_to(got))")),
+    "a message passed on": ("actor struct Between { Link<Other> to; new (Link<Other> to) { self.to = to; } behaviour say(int n, Reply<int> r) { "
+                            "if (let c = self.to.credit()) { match (c.say(n, r)) { case Sent { } case Refused(credit, k, _w) { k.release(); credit.give_back(); } } } else { r.refuse(); } } } " + SAYS, GOT,
+                            "if (let p = b.take_for(Other)) { match (spawn Other() with p) { case Spawned(to) { if (let q = b.take_for(Between)) { match (spawn Between(to) with q) { "
+                            "case Spawned(link) { " + ASK % "say({}, reply_to(got))" + " link.release(); } case Refused(back, k, _w) { k.release(); back.give_back(); } } } else { to.release(); } } case Refused(back, _k, _w) { back.give_back(); } } }"),
+    "a pool's worker": (SAYS, GOT, "Pool<Other> all = pool_new<Other>(); if (let p = b.take_for(Other)) { match (spawn Other() with p) { case Spawned(link) { all = pool_add<Other>(all, link); } "
+                        "case Refused(back, _k, _w) { back.give_back(); } } } match (pool_next<Other>(all)) { case Busy(q) { pool_release<Other>(q); } "
+                        "case Ready(q, c) { match (c.say({}, reply_to(got))) { case Sent { } case Refused(credit, k, _w) { k.release(); credit.give_back(); } } pool_release<Other>(q); } }"),
+    "a Gather's answers": (KEEPS, "Gather<int> all; behaviour got(Answer<int> a) { self.all.answered(a); if (!self.all.waits()) { List<int> l = self.all.values(); for (int i = 0; i < l.len(); i += 1) { set_exit_status(l[i]); } } }",
+                           "self.all.asked(); " + SPAWN % ("Other", "Other({})", ASK % "ask(reply_to(got))")),
+    "a field of the actor's own, in a later turn": ("", "int last; behaviour done(Answer<int> _a) { set_exit_status(self.last); }",
+                                                    "self.last = {}; " + STARTED % "start_timer(self.clock, 5, reply_to(done))"),
+    "set_exit_status": ("", "", "set_exit_status({});"),
+    "start_dir_write_log": ("", DONE, STARTED % 'start_dir_write_log(self.dir, "a.log", int_to_str({}), reply_to(done))'),
+    "start_tcp_send": ("", DONE, OPENED % ("tcp", "TcpStream c = tcp_open(t);", "start_tcp_connect(c, w, reply_to(done))", "start_tcp_send(c, made({}), w, reply_to(done))")),
+    "start_udp_send": ("", DONE + " behaviour come(Answer<NetBytes> _a) { }",
+                       OPENED % ("udp", "UdpChannel c = udp_open(t);", "start_udp_receive(c, 9, w, reply_to(come))", "start_udp_send(c, made({}), w, reply_to(done))")),
+    "start_timer, how long": ("", DONE, STARTED % "start_timer(self.clock, {}, reply_to(done))"),
+}
+# What comes in by an answer -> the same, with what the behaviour lets out: the answer itself, and a sum with it.
+ANSWERS = {
+    "a line": ("", "behaviour got(Answer<Tainted?> a) { match (a) { case Value(t) { if (let l = t) { if (let n = validate_int(l)) { set_exit_status({}); } } } case Refused(_w) { } } }",
+               STARTED % "start_read_line(80, reply_to(got))"),
+    "a file": ("", "behaviour got(Answer<FileRead> a) { match (a) { case Value(r) { match (r) { case Text(l) { if (let n = validate_int(l)) { set_exit_status({}); } } case Failed(_e) { } } } case Refused(_w) { } } }",
+               STARTED % 'start_dir_read(self.dir, "a.txt", 80, reply_to(got))'),
+    "the names in a directory": ("", "behaviour got(Answer<FileNames> a) { match (a) { case Value(r) { match (r) { case Names(l) { if (let n = validate_int(l[0])) { set_exit_status({}); } } case Failed(_e) { } } } case Refused(_w) { } } }",
+                                 STARTED % 'start_dir_list(self.dir, "a", 80, reply_to(got))'),
+    "how writing a file went": ("", "behaviour got(Answer<int> a) { match (a) { case Value(n) { set_exit_status({}); } case Refused(_w) { } } }",
+                                STARTED % 'start_dir_write_log(self.dir, "a.log", "x", reply_to(got))'),
+    "the time after as long as input says": ("", "behaviour got(Answer<int> a) { match (a) { case Value(n) { set_exit_status({}); } case Refused(_w) { } } }",
+                                             STARTED % "start_timer(self.clock, v, reply_to(got))"),
+}
+ACTING = """import std "actors";
+Bytes made(int n) { ByteBuffer b = byte_buffer(1); b.push(n); return b.freeze(); }
+T given<T>(T? it) { if (let found = it) { return found; } return given(it); }
+%s
+actor struct Main {
+    MonotonicClock clock;
+    Directory dir;
+    %s
+    new (Budget b) {
+        self.clock = given<MonotonicClock>(host_clock());
+        self.dir = given<Directory>(host_start_directory("read,write,create,list"));
+        %s
+        if (let line = read_line(16)) { if (let v = validate_int(line)) {
+            %s
+        } }
+        b.give_back();
+    }
+}
+"""
+
+
+def acting(beside, declared, does):
+    """A program with actors; every field that `declared` names is set first."""
+    first = "self.all = gather_new<int>();" if "Gather<int> all;" in declared else "self.last = 0;" if "int last;" in declared else ""
+    return ACTING % (beside, declared, first, does)
+
+
 SHARING = """%s
 int main() {
     if (let line = read_line(16)) { if (let n = validate_int(line)) {
@@ -424,6 +511,12 @@ def main():
         added = DERIVED if " += 1; println" in body else ""
         jobs.append((name + ", picked by input", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), added))
         jobs.append((name + ", picked by a computed number", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7 % 10")), DERIVED))
+    for name, (beside, declared, does) in ACTORS.items():
+        jobs.append((name + ", input", [compiler, "check", "--stdlib", os.path.join(root, "lib", "std")], acting(beside, declared, does.replace("{}", "v")), ""))
+        jobs.append((name + ", computed from input", [compiler, "check", "--stdlib", os.path.join(root, "lib", "std")], acting(beside, declared, does.replace("{}", "v * 7 % 100")), DERIVED))
+    for name, (beside, declared, does) in ANSWERS.items():
+        jobs.append((name + ", in an answer", [compiler, "check", "--stdlib", os.path.join(root, "lib", "std")], acting(beside, declared.replace("{}", "n"), does), ""))
+        jobs.append((name + ", in an answer, and a sum with it", [compiler, "check", "--stdlib", os.path.join(root, "lib", "std")], acting(beside, declared.replace("{}", "n * 7"), does), DERIVED))
     # The library is known by its content: the same module, changed in one word, does a program's own sums.
     with open(os.path.join(root, COUNT[0]), encoding="utf-8") as f:
         changed = f.read().replace("a.n + b.n", "a.n * b.n")
@@ -457,7 +550,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list and %d for a map to have two names; %d ways to look something up, and %d to write into what was picked" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED), len(KEYS), len(LOOKUPS), len(WRITES)))
+    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list and %d for a map to have two names; %d ways to look something up, and %d to write into what was picked; %d ways out of an actor and %d in" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED), len(KEYS), len(LOOKUPS), len(WRITES), len(ACTORS), len(ANSWERS)))
     return 0
 
 

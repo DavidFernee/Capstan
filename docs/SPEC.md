@@ -1286,6 +1286,12 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
   so arithmetic on it is derived.
 - A derived value may not reach the program's outside: `print()`, a file, a command, a socket, a display, or
   the exit status, whether by `exit()` or as the answer of `main()`. The error names the place.
+- Between actors a value keeps this mark: in a message, a spawn or an answer, whole or inside a list, a map or a
+  record, and in a field until a later turn. What an actor asks of the outside with a `start_` function leaves the program
+  as by the call that waits, so neither the data nor the milliseconds of `start_timer()` may be derived, nor may
+  `set_exit_status()` be given what is. What such a request is answered with, input gave. A timer's answer is the time,
+  and counts as what input gave when input said how long to wait. `sealed_seal()` encrypts with a key, so the datagram it
+  makes may be sent whatever is in it, as with `sealed_send()`.
 - A comparison, also `<` and `>`, answers `true` or `false`, and that is not derived. It may choose what the program does, within
   the rules on text that input chooses. `hash_verify()` and the verifiers of `lib/seachest/api.cap` answer so.
 - To store or send a digest of input, use a key: `seachest_cmac()`. `hash_password()` and `seachest_pbkdf2()`,
@@ -1334,7 +1340,7 @@ includes. The evaluators that the compiler's tests build to run other programs a
 the digests of known inputs, in the test compiler alone.
 
 What the rule does not see: a value rebuilt from yes-or-no comparisons, as by counting up to it in a loop; a
-length, such as that of a text cut at a computed place or of a list that was picked by one and added to; or a count laid out as text, as for text that input
+length, such as that of a text cut at a computed place or of a list that was picked by one and added to; how many messages were sent, or how long something took; or a count laid out as text, as for text that input
 chooses, above. A program written to let a digest out this way can still do so. What an audited decoder (its
 text is pinned) reads out of input is input still, not derived; the steps that `regex_match()` and `regex_search()` are allowed decide only whether
 there is an answer; what a clock answers is not something that

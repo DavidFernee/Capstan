@@ -449,6 +449,9 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     adds and takes away, and its text may leave the program. It has no other arithmetic, and a `Count` made of a
     derived value is derived. Accepted with it: a determined author can build a scramble of numbers, though not of
     letters, from many additions, comparisons and moves of decimal digits.
+  - *Actors* (recorded for review). A message is followed as a call of the behaviour that handles it. What a `start_`
+    function or `set_exit_status()` is given has left the program, and what `reply_to()` is answered with has the marks
+    that the waiting builtin's answer has. The time is unmarked, but for the answer of a timer that input set.
   - *Open*: a value rebuilt from such yes-or-no answers (limit 1 of section 6.4), even by counting up to it in a
     loop, and the length of a text cut at a computed place.
 - **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):

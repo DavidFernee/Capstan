@@ -1,7 +1,7 @@
 - **What is computed from input may only be compared (decision 14b).** What arithmetic, a byte's value or a
   digest without a key makes of something input gave can no longer be printed, written to a file, sent, passed
   to a command or used as the exit status; `compiler/checker.cap` refuses it with CWE-916, through variables,
-  fields, collections, closures and calls. What stands at a computed place or under a computed key is computed
+  fields, collections, closures, calls and the messages, spawns and answers of actors. What stands at a computed place or under a computed key is computed
   too, so a digest cannot be written out through a table of digits. Compare it, or use `seachest_cmac()` to store or send a digest. A
   program that prints a number it read plus one is refused too. Two libraries, known by their content, compute
   for a program: Shroud, whose pictures may be shown and saved, and the new counting type (`lib/std/count.cap`),
