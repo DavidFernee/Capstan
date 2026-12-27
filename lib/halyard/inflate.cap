@@ -9,6 +9,7 @@ import "picture.cap";
 const int INFLATE_FAST = 9;              // codes this short are found in one look
 const int INFLATE_BLOCK_WORK = 8192;     // what setting up one block's codes costs, about
 
+//! always 0 <= at, at <= end, end <= data.len(), 0 <= hold, hold <= 72057594037927935, 0 <= count, count <= 56
 struct InflateBits {
     Bytes data;
     ByteInt at;
@@ -19,6 +20,7 @@ struct InflateBits {
 }
 
 // One Huffman code. sorted holds the symbols by length, then by number, as the format orders them.
+//! always counts.len() <= 16, fast.len() <= 512
 struct InflateCode {
     List<ByteInt> counts;       // how many codes have each length, 0 to 15
     List<ByteInt> sorted;
@@ -41,12 +43,17 @@ void inflate_fill(InflateBits b) {
     }
 }
 
+//! needs n >= 0
+//! gives b.count <= was(b.count)
 void inflate_drop(InflateBits b, ByteInt n) {
     if (n > b.count) { b.ran_out = true; b.hold = 0; b.count = 0; return; }
     b.hold = b.hold >>> n;
     b.count -= n;
 }
 
+// The next n bits, up to 16 of them.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
 ByteInt inflate_take(InflateBits b, ByteInt n) {
     if (b.count < n) { inflate_fill(b); }
     ByteInt v = b.hold & ((1 << n) - 1);
@@ -54,21 +61,32 @@ ByteInt inflate_take(InflateBits b, ByteInt n) {
     return v;
 }
 
+//! needs 0 <= v, 0 <= bits, bits <= 16
+//! gives 0 <= result
 int inflate_turned(int v, int bits) {
     int r = 0;
-    for (int i = 0; i < bits; i += 1) { r = (r << 1) | ((v >>> i) & 1); }
+    for (int i = 0; i < bits && r < 65536; i += 1) { r = (r << 1) | ((v >>> i) & 1); }
     return r;
 }
 
+//! gives result.len() == 512
 List<int> inflate_turns() {
     List<int> t = new List<int>();
+    //! keeps t.len() == i
     for (int i = 0; i < (1 << INFLATE_FAST); i += 1) { t.push(inflate_turned(i, INFLATE_FAST)); }
     return t;
+}
+
+// What a list holds at a place, or 0 for a place it has not got.
+ByteInt inflate_look(List<ByteInt> list, ByteInt at) {
+    if (at < 0 || at >= list.len()) { return 0; }
+    return list[at];
 }
 
 // A code from the length of each symbol's code. Lengths that give two symbols the same code are
 // refused. So are lengths that leave codes unused, but for the one case encoders do write: a
 // single symbol, one bit long.
+//! needs 0 <= from, from <= to, to <= 1000, to <= lengths.len(), turns.len() == 512
 InflateCode inflate_code(List<ByteInt> lengths, int from, int to, List<int> turns) {
     InflateCode c = new InflateCode{
         counts: new List<ByteInt>(), sorted: new List<ByteInt>(), fast: new List<ByteInt>(), ok: true
@@ -76,14 +94,17 @@ InflateCode inflate_code(List<ByteInt> lengths, int from, int to, List<int> turn
     List<ByteInt> in_order = new List<ByteInt>();
     ByteInt room = 1;
     c.counts.push(0);
+    //! keeps c.counts.len() == len, 0 <= room, room <= 65536
     for (int len = 1; len < 16; len += 1) {
         ByteInt n = 0;
+        //! keeps n <= s - from
         for (int s = from; s < to; s += 1) {
             if (lengths[s] == len) {
                 n += 1;
                 c.sorted.push(s - from);
                 if (len <= INFLATE_FAST && in_order.len() < (1 << INFLATE_FAST)) {
-                    for (int k = 0; k < (1 << (INFLATE_FAST - len)); k += 1) {
+                    int share = 1 << (INFLATE_FAST - len);
+                    for (int k = 0; k < share; k += 1) {
                         in_order.push(len * 4096 + s - from);
                     }
                 }
@@ -91,31 +112,34 @@ InflateCode inflate_code(List<ByteInt> lengths, int from, int to, List<int> turn
         }
         c.counts.push(n);
         room = room * 2 - n;
-        if (room < 0) { c.ok = false; return c; }
+        if (room < 0 || room > 65536) { c.ok = false; return c; }
     }
-    if (room > 0 && !(c.sorted.len() == 0 || (c.sorted.len() == 1 && c.counts[1] == 1))) { c.ok = false; }
+    if (room > 0 && !(c.sorted.len() == 0 || (c.sorted.len() == 1 && inflate_look(c.counts, 1) == 1))) { c.ok = false; }
     while (in_order.len() < (1 << INFLATE_FAST)) { in_order.push(0); }
-    for (int i = 0; i < (1 << INFLATE_FAST); i += 1) { c.fast.push(in_order[turns[i]]); }
+    //! keeps c.fast.len() == i
+    for (int i = 0; i < (1 << INFLATE_FAST); i += 1) { c.fast.push(inflate_look(in_order, turns[i])); }
     return c;
 }
 
 // The next symbol, or -1 when no code matches or the data ends.
 ByteInt inflate_symbol(InflateBits b, InflateCode c) {
     if (b.count < 15) { inflate_fill(b); }
-    ByteInt e = c.fast[b.hold & ((1 << INFLATE_FAST) - 1)];
-    if (e != 0) {
+    ByteInt e = inflate_look(c.fast, b.hold & ((1 << INFLATE_FAST) - 1));
+    if (e > 0) {
         inflate_drop(b, e >>> 12);
         return e & 4095;
     }
     ByteInt code = 0;
     ByteInt first = 0;
     ByteInt index = 0;
+    //! keeps 0 <= code, code <= 131072, 0 <= first, first <= 131072, 0 <= index, index <= 1048576
     for (int len = 1; len < 16; len += 1) {
         code = code | ((b.hold >>> (len - 1)) & 1);
-        ByteInt n = c.counts[len];
+        ByteInt n = inflate_look(c.counts, len);
+        if (code < first || n < 0 || n > 65536 || code > 65535 || first > 65535 - n || index > 1048576 - n) { return -1; }
         if (code - first < n) {
             inflate_drop(b, len);
-            return c.sorted[index + code - first];
+            return inflate_look(c.sorted, index + code - first);
         }
         index += n;
         first = (first + n) << 1;
@@ -124,16 +148,19 @@ ByteInt inflate_symbol(InflateBits b, InflateCode c) {
     return -1;
 }
 
+// The numbers in a line of them.
 List<int> inflate_list(string words) {
     List<int> out = new List<int>();
     int n = 0;
     for (int i = 0; i < words.len(); i += 1) {
-        if (words.at(i) == ' ') { out.push(n); n = 0; } else { n = n * 10 + words.at(i) - '0'; }
+        int c = words.at(i);
+        if (c == ' ' || n > 100000) { out.push(n); n = 0; } else if (c >= '0') { n = n * 10 + c - '0'; }
     }
     out.push(n);
     return out;
 }
 
+//! always turns.len() == 512
 struct InflateTables {
     List<int> length_base;
     List<int> length_extra;
@@ -154,8 +181,22 @@ InflateTables inflate_tables() {
     };
 }
 
+// Entry `at` of a table of the format, or 0 for one it has not got.
+//! needs 0 <= most, most <= 65535
+//! gives 0 <= result, result <= most
+ByteInt inflate_fixed(List<int> table, ByteInt at, int most) {
+    if (at < 0 || at >= table.len()) { return 0; }
+    ByteInt v = table[at];
+    if (v < 0 || v > most) { return 0; }
+    return v;
+}
+
 // A block's symbols, until its end mark. "" if all is well.
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
 string inflate_symbols(InflateBits b, InflateTables t, InflateCode words, InflateCode fars, ByteBuffer out, ByteInt want) {
+    //! keeps out.len() <= want
+    //! falls want - out.len()
     while (true) {
         ByteInt s = inflate_symbol(b, words);
         if (b.ran_out) { return "truncated"; }
@@ -167,19 +208,22 @@ string inflate_symbols(InflateBits b, InflateTables t, InflateCode words, Inflat
             return "";
         } else {
             if (s > 285) { return "bad_code"; }
-            ByteInt n = t.length_base[s - 257] + inflate_take(b, t.length_extra[s - 257]);
+            ByteInt n = inflate_fixed(t.length_base, s - 257, 258) + inflate_take(b, inflate_fixed(t.length_extra, s - 257, 5));
             ByteInt f = inflate_symbol(b, fars);
             if (f < 0 || f > 29) { return "bad_code"; }
-            ByteInt far = t.far_base[f] + inflate_take(b, t.far_extra[f]);
+            ByteInt far = inflate_fixed(t.far_base, f, 24577) + inflate_take(b, inflate_fixed(t.far_extra, f, 13));
             if (b.ran_out) { return "truncated"; }
-            if (far > out.len()) { return "bad_distance"; }
+            if (n < 1 || far < 1 || far > out.len()) { return "bad_distance"; }
             if (n > want - out.len()) { return "too_long"; }
             ByteInt from = out.len() - far;
+            //! keeps i <= n, out.len() == from + far + i, from + far + n <= want
             for (ByteInt i = 0; i < n; i += 1) { out.push(out.at(from + i)); }
         }
     }
 }
 
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
 string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt want) {
     ByteInt words = inflate_take(b, 5) + 257;
     ByteInt fars = inflate_take(b, 5) + 1;
@@ -187,6 +231,7 @@ string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt w
     if (words > 286 || fars > 30) { return "bad_lengths"; }
     // The 19 lengths come in an order of their own: put them by symbol, reading the order backwards.
     List<ByteInt> came = new List<ByteInt>();
+    //! keeps came.len() == i
     for (int i = 0; i < 19; i += 1) {
         ByteInt v = 0;
         if (i < given) { v = inflate_take(b, 3); }
@@ -194,11 +239,13 @@ string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt w
     }
     List<ByteInt> small = new List<ByteInt>();
     for (int s = 0; s < 19; s += 1) {
-        for (int j = 0; j < 19; j += 1) { if (t.order[j] == s) { small.push(came[j]); } }
+        for (int j = 0; j < 19; j += 1) { if (inflate_fixed(t.order, j, 18) == s && small.len() == s) { small.push(came[j]); } }
     }
+    if (small.len() != 19) { return "bad_lengths"; }
     InflateCode code = inflate_code(small, 0, 19, t.turns);
     if (!code.ok || code.sorted.len() == 0) { return "bad_lengths"; }
     List<ByteInt> told = new List<ByteInt>();
+    //! keeps told.len() <= words + fars
     while (told.len() < words + fars) {
         ByteInt s = inflate_symbol(b, code);
         if (b.ran_out) { return "truncated"; }
@@ -210,7 +257,7 @@ string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt w
             ByteInt times = 0;
             if (s == 16) {
                 if (told.len() == 0) { return "bad_lengths"; }
-                again = told[told.len() - 1];
+                again = inflate_look(told, told.len() - 1);
                 times = 3 + inflate_take(b, 2);
             } else if (s == 17) {
                 times = 3 + inflate_take(b, 3);
@@ -218,16 +265,19 @@ string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt w
                 times = 11 + inflate_take(b, 7);
             }
             if (times > words + fars - told.len()) { return "bad_lengths"; }
+            //! keeps i <= times, told.len() == start(told.len()) + i
             for (ByteInt i = 0; i < times; i += 1) { told.push(again); }
         }
     }
     // Each code gets a full list, with 0 for the symbols the block leaves out.
     List<ByteInt> both = new List<ByteInt>();
+    //! keeps both.len() == i
     for (int i = 0; i < 286; i += 1) {
-        if (i < words) { both.push(told[i]); } else { both.push(0); }
+        if (i < words) { both.push(inflate_look(told, i)); } else { both.push(0); }
     }
+    //! keeps both.len() == 286 + i
     for (int i = 0; i < 30; i += 1) {
-        if (i < fars) { both.push(told[words + i]); } else { both.push(0); }
+        if (i < fars) { both.push(inflate_look(told, words + i)); } else { both.push(0); }
     }
     if (both[256] == 0) { return "bad_lengths"; }
     InflateCode first = inflate_code(both, 0, 286, t.turns);
@@ -236,6 +286,8 @@ string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt w
     return inflate_symbols(b, t, first, second, out, want);
 }
 
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
 string inflate_stored(InflateBits b, ByteBuffer out, ByteInt want) {
     inflate_drop(b, b.count & 7);
     ByteInt n = inflate_take(b, 16);
@@ -244,7 +296,7 @@ string inflate_stored(InflateBits b, ByteBuffer out, ByteInt want) {
     if (n + check != 65535 || (n & check) != 0) { return "bad_stored_length"; }
     if (n > want - out.len()) { return "too_long"; }
     ByteInt from = b.at - b.count / 8;
-    if (n > b.end - from) { return "truncated"; }
+    if (from < 0 || n > b.end - from) { return "truncated"; }
     out.append(b.data.slice(from, from + n));
     b.at = from + n;
     b.hold = 0;
@@ -252,17 +304,16 @@ string inflate_stored(InflateBits b, ByteBuffer out, ByteInt want) {
     return "";
 }
 
+//! gives 0 <= result
 export ByteInt halyard_adler32(Bytes b) {
     ByteInt s1 = 1;
     ByteInt s2 = 0;
-    ByteInt at = 0;
-    while (at < b.len()) {
-        ByteInt stop = at + 4096;
-        if (stop > b.len()) { stop = b.len(); }
-        for (ByteInt i = at; i < stop; i += 1) { s1 += b.at(i); s2 += s1; }
-        s1 = s1 % 65521;
-        s2 = s2 % 65521;
-        at = stop;
+    //! keeps 0 <= s1, s1 <= 65520, 0 <= s2, s2 <= 65520
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        s1 += b.at(i);
+        if (s1 >= 65521) { s1 -= 65521; }
+        s2 += s1;
+        if (s2 >= 65521) { s2 -= 65521; }
     }
     return (s2 << 16) | s1;
 }
@@ -273,11 +324,13 @@ export InflateResult halyard_inflate(Bytes data, ByteInt want, HalyardAllowance 
     ByteInt head = halyard_be16(data, 0);
     if ((head >>> 8) % 16 != 8 || (head >>> 12) > 7 || head % 31 != 0) { return inflate_error("not_zlib"); }
     if ((head & 32) != 0) { return inflate_error("needs_dictionary"); }
-    if (want < 0 || !halyard_spend(allowance, want + data.len())) { return inflate_error("too_much_work"); }
+    if (want < 0 || want > HALYARD_MOST_BYTES) { return inflate_error("too_large"); }
+    if (!halyard_spend(allowance, want + data.len())) { return inflate_error("too_much_work"); }
     InflateBits b = new InflateBits{data: data, at: 2, end: data.len() - 4, hold: 0, count: 0, ran_out: false};
     InflateTables t = inflate_tables();
     ByteBuffer out = byte_buffer(0);
     List<ByteInt> plain = new List<ByteInt>();
+    //! keeps plain.len() == i
     for (int i = 0; i < 318; i += 1) {
         ByteInt len = 8;
         if (i >= 144) { len = 9; }
@@ -286,10 +339,13 @@ export InflateResult halyard_inflate(Bytes data, ByteInt want, HalyardAllowance 
         if (i >= 288) { len = 5; }
         plain.push(len);
     }
-    for (int i = 0; i < 2; i += 1) { plain.push(5); }
+    plain.push(5);
+    plain.push(5);
     InflateCode plain_words = inflate_code(plain, 0, 288, t.turns);
     InflateCode plain_fars = inflate_code(plain, 288, 320, t.turns);
     Tainted bool last = false;
+    //! keeps out.len() <= want, b.end == data.len() - 4
+    //! falls allowance.work
     while (!last) {
         if (!halyard_spend(allowance, INFLATE_BLOCK_WORK)) { return inflate_error("too_much_work"); }
         last = inflate_take(b, 1) == 1;
@@ -303,7 +359,9 @@ export InflateResult halyard_inflate(Bytes data, ByteInt want, HalyardAllowance 
     }
     if (out.len() != want) { return inflate_error("too_short"); }
     Bytes done = out.freeze();
-    if (halyard_adler32(done) != halyard_be32(data, b.at - b.count / 8)) { return inflate_error("bad_checksum"); }
+    //! claims done.len() == want
+    ByteInt sum = b.at - b.count / 8;
+    if (sum < 0 || halyard_adler32(done) != halyard_be32(data, sum)) { return inflate_error("bad_checksum"); }
     return new InflateResult{data: done, error: ""};
 }
 

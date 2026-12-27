@@ -1,0 +1,362 @@
+// Halyard's decoders cannot fail on any file: the proofs.
+//
+// tools/hol_halyard_check.py reads the decoders and writes the statements of halyard_checks.cap:
+// all that must be true for no operation to fail and no loop to go on for ever. Here each one is
+// proved in the HOL kernel, by linear arithmetic over the natural numbers (arith_dp.cap). A large
+// number in a statement is first a name; the sum that the names must keep to is proved apart, by
+// working it out (numeral.cap), and then the names are put back.
+//
+// The reading takes laws for products, quotients, remainders, shifts and the bits of numbers.
+// They are proved here too, for every number: see halyard_laws(). A shift left by n is * EXP 2 n
+// and a shift right DIV by it; & and | and ^ are BITW (bits.cap). What is not proved is that the
+// reading itself is right: docs/media/SECURITY-PROOF.md. Untrusted, like the other libraries.
+
+import "bits.cap";
+import "halyard_checks.cap";
+
+// ---- the statements -------------------------------------------------------------------
+
+export struct HalyardProver {
+    ArithDP dp;
+    NumeralTheory nm;
+    HolContext ctx;
+    List<HolTerm> names;        // K0, K1, ...
+    Map<Thm> shapes;    // what is proved with the names still in it: one proof serves many numbers
+}
+
+export HalyardProver halyard_prover(ArithDP dp) {
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    HalyardProver p = new HalyardProver{dp: dp, nm: dp.lt.nm, ctx: ctx, names: new List<HolTerm>(), shapes: new Map<Thm>()};
+    for (int i = 0; i < 24; i += 1) {
+        string n = int_to_str(i);
+        ctx_vars(ctx, "x" + n + " y" + n + " K" + n, "num");
+        p.names.push(atm(ctx, "K" + n));
+    }
+    return p;
+}
+
+List<string> halyard_split(string s, string by) {
+    List<string> out = new List<string>();
+    int from = 0;
+    for (int i = 0; i + by.len() <= s.len(); i += 1) {
+        if (i >= from && s.slice(i, i + by.len()) == by) {
+            out.push(s.slice(from, i));
+            from = i + by.len();
+        }
+    }
+    out.push(s.slice(from, s.len()));
+    return out;
+}
+
+// s with each name K0, K1, ... replaced by its number.
+string halyard_named(string s, List<string> numbers) {
+    List<string> parts = halyard_split(s, " ");
+    string out = "";
+    for (int i = 0; i < parts.len(); i += 1) {
+        string w = parts[i];
+        for (int j = 0; j < numbers.len(); j += 1) { if (parts[i] == "K" + int_to_str(j)) { w = numbers[j]; } }
+        if (i > 0) { out = out + " "; }
+        out = out + w;
+    }
+    return out;
+}
+
+// |- facts ==> what follows, with the numbers themselves and no assumptions, for one line of
+// halyard_checks(). None if it is not so.
+export Thm? halyard_prove(HalyardProver p, string line) {
+    List<string> parts = halyard_split(line, " | ");
+    if (parts.len() != 3) { return none; }
+    List<string> numbers = new List<string>();
+    if (parts[2] != "") { numbers = halyard_split(parts[2], " "); }
+    if (numbers.len() > p.names.len()) { return none; }
+    string shape = parts[0] + " ==> " + parts[1];
+    Thm? th = p.shapes.get(shape);
+    if (!p.shapes.has(shape)) {
+        th = arith_prove(p.dp, atm(p.ctx, shape));
+        if (let t = th) { p.shapes.set(shape, t); }
+    }
+    List<HolTerm> names = new List<HolTerm>();
+    List<HolTerm> values = new List<HolTerm>();
+    for (int i = 0; i < numbers.len(); i += 1) {
+        names.push(p.names[i]);
+        values.push(atm(p.ctx, numbers[i]));
+    }
+    if (names.len() > 0) {
+        if (let t = th) { th = hol_inst(names, values, t); }
+    }
+    th = mp(th, num_prove(p.nm, halyard_named(parts[0], numbers)));
+    if (let t = th) {
+        // The statement asked for, read afresh with its numbers written out, and nothing assumed.
+        if (hol_tm_eq(hol_concl(t), atm(p.ctx, halyard_named(parts[1], numbers))) && hol_hyp_count(t) == 0) { return t; }
+    }
+    return none;
+}
+
+// ---- the laws -------------------------------------------------------------------------
+
+export struct HalyardLaws {
+    BitsTheory bt;
+    ArithDP dp;
+    HolContext ctx;
+    List<Thm> proved;
+}
+
+// Adds th to the laws if it says exactly this, with nothing assumed.
+void halyard_law(HalyardLaws w, string says, Thm? th) {
+    if (let t = as_goal(atm(w.ctx, says), th)) {
+        if (hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), atm(w.ctx, says))) { w.proved.push(t); return; }
+    }
+    print("not proved: " + says + "\n");
+}
+
+HolTerm halyard_tm(HalyardLaws w, string s) { return atm(w.ctx, s); }
+
+// |- s by linear arithmetic alone.
+Thm? halyard_lin(HalyardLaws w, string s) { return arith_prove(w.dp, atm(w.ctx, s)); }
+
+// |- p from |- p under an assumption of h, and so on for several: discharges h.
+Thm? halyard_when(HalyardLaws w, string h, Thm? th) { return disch(atm(w.ctx, h), th); }
+Thm? halyard_say(HalyardLaws w, string h) { return hol_assume(atm(w.ctx, h)); }
+
+// |- !v. th
+Thm? halyard_all(HalyardLaws w, string vars, Thm? th) {
+    List<string> vs = halyard_split(vars, " ");
+    Thm? out = th;
+    for (int i = vs.len() - 1; i >= 0; i -= 1) { out = gen(atm(w.ctx, vs[i]), out); }
+    return out;
+}
+
+// th with its first variables set to these terms, separated by commas.
+Thm? halyard_at(HalyardLaws w, string terms, Thm? th) {
+    List<string> ts = halyard_split(terms, ", ");
+    Thm? out = th;
+    for (int i = 0; i < ts.len(); i += 1) { out = spec(atm(w.ctx, ts[i]), out); }
+    return out;
+}
+
+// |- !v. P v from |- P 0 and |- P v ==> P (SUC v), where all is the goal.
+Thm? halyard_induct(HalyardLaws w, string all, Thm? base, Thm? step) {
+    HolTerm goal = atm(w.ctx, all);
+    if (let lam = hol_rand(goal)) {
+        if (let o = hol_dest_abs(lam)) {
+            Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, w.bt.lt.nm.et.dt.ot.at.nt.induction));
+            return as_goal(goal, mp(ind, conj(base, gen(o.var, step))));
+        }
+    }
+    return none;
+}
+
+// |- goal, where rewriting with these equations leaves something linear arithmetic proves.
+Thm? halyard_calc(HalyardLaws w, List<Thm> eqns, string goal) { return by_arith(w.dp, rewrite_with(eqns, atm(w.ctx, goal))); }
+
+// |- c from |- ~c ==> F.
+Thm? halyard_or_absurd(HalyardLaws w, string c, Thm? absurd) {
+    HolTerm t = atm(w.ctx, c);
+    HolTerm no = atm(w.ctx, "~(" + c + ")");
+    return disj_cases(spec(t, excluded_middle()), hol_assume(t), contr(t, mp(absurd, hol_assume(no))));
+}
+
+// The laws the reading uses, each a theorem with nothing assumed. The words LAW in
+// tools/hol_halyard_check.py name them.
+export List<Thm> halyard_laws(BitsTheory bt) {
+    HolContext ctx = ctx_with_vars(bt.ctx);
+    ctx_vars(ctx, "a b c d h j k l m n q", "num");
+    ctx_vars(ctx, "f", "bool->bool->bool");
+    ctx_vars(ctx, "t u", "bool");
+    HalyardLaws w = new HalyardLaws{bt: bt, dp: arith_dp_from(bt.lt), ctx: ctx, proved: new List<Thm>()};
+    halyard_law_products(w);
+    halyard_law_bits(w);
+    return w.proved;
+}
+
+// The law just proved, or an older one: 0 is the newest.
+Thm? halyard_past(HalyardLaws w, int back) {
+    if (back >= w.proved.len()) { return none; }
+    return w.proved[w.proved.len() - 1 - back];
+}
+
+void halyard_law_products(HalyardLaws w) {
+    ExpTheory et = w.bt.lt.nm.et;
+    DivTheory dt = et.dt;
+    ArithTheory at = dt.ot.at;
+    // k * m <= k * n when m <= n, by induction on k
+    string all_k = "!k m n. m <= n ==> k * m <= k * n";
+    string at_k = "!m n. m <= n ==> k * m <= k * n";
+    Thm? base = halyard_all(w, "m n", halyard_when(w, "m <= n", halyard_calc(w, thms(at.mult_0, none, none, none), "0 * m <= 0 * n")));
+    Thm? less = mp(halyard_at(w, "m, n", halyard_say(w, at_k)), halyard_say(w, "m <= n"));
+    Thm? more = mp(mp(halyard_lin(w, "k * m <= k * n ==> m <= n ==> k * m + m <= k * n + n"), less), halyard_say(w, "m <= n"));
+    more = eq_mp(sym(rewrite_with(thms(at.mult_suc, none, none, none), halyard_tm(w, "SUC k * m <= SUC k * n"))), more);
+    Thm? step = halyard_when(w, at_k, halyard_all(w, "m n", halyard_when(w, "m <= n", more)));
+    halyard_law(w, all_k, halyard_induct(w, all_k, base, step));
+    Thm? mono = halyard_past(w, 0);
+
+    // mul_least, mul_most, and the product of two numbers that are at least 0
+    Thm? one = mp(halyard_at(w, "m, n, b", mono), halyard_say(w, "n <= b"));
+    Thm? two = mp(halyard_at(w, "b, m, a", mono), halyard_say(w, "m <= a"));
+    Thm? both = halyard_lin(w, "m * n <= m * b ==> b * m <= b * a ==> b * m = m * b ==> b * a = a * b ==> m * n <= a * b");
+    both = mp(mp(mp(mp(both, one), two), halyard_at(w, "b, m", at.mult_sym)), halyard_at(w, "b, a", at.mult_sym));
+    halyard_law(w, "!a b m n. m <= a ==> n <= b ==> m * n <= a * b", halyard_all(w, "a b m n", halyard_when(w, "m <= a", halyard_when(w, "n <= b", both))));
+    Thm? mul = halyard_past(w, 0);
+
+    // Quotient and remainder, by a number that is at least 1.
+    Thm? not_0 = not_intro(halyard_when(w, "b = 0", mp(mp(halyard_lin(w, "1 <= b ==> b = 0 ==> F"), halyard_say(w, "1 <= b")), halyard_say(w, "b = 0"))));
+    Thm? parts = mp(halyard_at(w, "a, b", dt.div_mod), not_0);
+    string sum = "a = DIV a b * b + MOD a b ==> ";
+    string rest = "MOD a b < b ==> ";
+    List<string> says = halyard_split("MOD a b + 1 <= b|MOD a b <= a|DIV a b * b <= a|a + 1 <= DIV a b * b + b", "|");
+    for (int i = 0; i < says.len(); i += 1) {       // mod_below, mod_most, div_mul, div_next
+        Thm? th = mp(mp(halyard_lin(w, sum + rest + says[i]), conjunct1(parts)), conjunct2(parts));
+        halyard_law(w, "!a b. 1 <= b ==> " + says[i], halyard_all(w, "a b", halyard_when(w, "1 <= b", th)));
+    }
+    Thm? div_next = halyard_past(w, 0);
+    Thm? div_mul = halyard_past(w, 1);
+
+    // The quotient is the largest number of times: if not, one more time would be too many.
+    Thm? over = halyard_lin(w, "~(q <= DIV a b) ==> SUC (DIV a b) <= q");
+    over = mp(over, halyard_say(w, "~(q <= DIV a b)"));
+    over = mp(mp(halyard_at(w, "q, b, SUC (DIV a b), b", mul), over), halyard_at(w, "b", dt.ot.le_refl));
+    Thm? absurd = halyard_lin(w, "SUC (DIV a b) * b <= q * b ==> SUC (DIV a b) * b = DIV a b * b + b ==> q * b <= a ==> a + 1 <= DIV a b * b + b ==> F");
+    absurd = mp(mp(absurd, over), halyard_at(w, "DIV a b, b", at.mult_suc));
+    absurd = mp(mp(absurd, halyard_say(w, "q * b <= a")), mp(halyard_at(w, "a, b", div_next), halyard_say(w, "1 <= b")));
+    Thm? most = halyard_or_absurd(w, "q <= DIV a b", halyard_when(w, "~(q <= DIV a b)", absurd));
+    halyard_law(w, "!a b q. 1 <= b ==> q * b <= a ==> q <= DIV a b", halyard_all(w, "a b q", halyard_when(w, "1 <= b", halyard_when(w, "q * b <= a", most))));
+    Thm? div_least = halyard_past(w, 0);
+
+    // div_mono and shr_mono: more divided by less is no less
+    Thm? c_b = mp(mp(halyard_at(w, "DIV a b, b, DIV a b, c", mul), halyard_at(w, "DIV a b", dt.ot.le_refl)), halyard_say(w, "c <= b"));
+    Thm? b_1 = mp(mp(halyard_lin(w, "1 <= c ==> c <= b ==> 1 <= b"), halyard_say(w, "1 <= c")), halyard_say(w, "c <= b"));
+    Thm? fits = halyard_lin(w, "DIV a b * c <= DIV a b * b ==> DIV a b * b <= a ==> a <= h ==> DIV a b * c <= h");
+    fits = mp(mp(mp(fits, c_b), mp(halyard_at(w, "a, b", div_mul), b_1)), halyard_say(w, "a <= h"));
+    Thm? mono_div = mp(mp(halyard_at(w, "h, c, DIV a b", div_least), halyard_say(w, "1 <= c")), fits);
+    halyard_law(w, "!a h b c. 1 <= c ==> c <= b ==> a <= h ==> DIV a b <= DIV h c",
+        halyard_all(w, "a h b c", halyard_when(w, "1 <= c", halyard_when(w, "c <= b", halyard_when(w, "a <= h", mono_div)))));
+
+    // div_most and shr_most: a quotient is no more than what was divided
+    Thm? once = mp(mp(halyard_at(w, "DIV a b, b, DIV a b, 1", mul), halyard_at(w, "DIV a b", dt.ot.le_refl)), halyard_say(w, "1 <= b"));
+    Thm? le_a = halyard_lin(w, "DIV a b * 1 <= DIV a b * b ==> DIV a b * 1 = DIV a b ==> DIV a b * b <= a ==> DIV a b <= a");
+    le_a = mp(mp(mp(le_a, once), halyard_at(w, "DIV a b", et.mult_1)), mp(halyard_at(w, "a, b", div_mul), halyard_say(w, "1 <= b")));
+    halyard_law(w, "!a b. 1 <= b ==> DIV a b <= a", halyard_all(w, "a b", halyard_when(w, "1 <= b", le_a)));
+
+    // shl_least, shl_most and the shifts right need: 2^n is at least 1, and grows with n
+    string pos = "!n. 1 <= EXP 2 n";
+    Thm? pos_0 = halyard_calc(w, thms(et.exp_0, none, none, none), "1 <= EXP 2 0");
+    Thm? pos_s = mp(halyard_lin(w, "1 <= EXP 2 n ==> 1 <= 2 * EXP 2 n"), halyard_say(w, "1 <= EXP 2 n"));
+    pos_s = eq_mp(sym(rewrite_with(thms(et.exp_suc, none, none, none), halyard_tm(w, "1 <= EXP 2 (SUC n)"))), pos_s);
+    halyard_law(w, pos, halyard_induct(w, pos, pos_0, halyard_when(w, "1 <= EXP 2 n", pos_s)));
+    Thm? grown = mp(mp(halyard_at(w, "EXP 2 l, EXP 2 d, EXP 2 l, 1", mul), halyard_at(w, "EXP 2 l", dt.ot.le_refl)), halyard_at(w, "d", halyard_past(w, 0)));
+    Thm? wide = mp(mp(halyard_lin(w, "EXP 2 l * 1 <= EXP 2 l * EXP 2 d ==> EXP 2 l * 1 = EXP 2 l ==> EXP 2 l <= EXP 2 l * EXP 2 d"), grown), halyard_at(w, "EXP 2 l", et.mult_1));
+    wide = eq_mp(sym(rewrite_with(thms(halyard_say(w, "n = l + d"), et.exp_add, none, none), halyard_tm(w, "EXP 2 l <= EXP 2 n"))), wide);
+    Thm? there = eq_mp(halyard_at(w, "l, n", w.bt.lt.le_exists), halyard_say(w, "l <= n"));
+    halyard_law(w, "!l n. l <= n ==> EXP 2 l <= EXP 2 n", halyard_all(w, "l n", halyard_when(w, "l <= n", choose(halyard_tm(w, "d"), there, wide))));
+}
+
+// |- P t for every yes-or-no t, where P is linear once t is T or F. The other bits are already known.
+Thm? halyard_either(HalyardLaws w, string t, List<Thm> known, string says) {
+    List<Thm> yes = thms(halyard_say(w, t + " = T"), w.bt.cond_num_t, w.bt.cond_num_f, none);
+    List<Thm> no = thms(halyard_say(w, t + " = F"), w.bt.cond_num_t, w.bt.cond_num_f, none);
+    add_all(yes, known);
+    add_all(no, known);
+    return disj_cases(halyard_at(w, t, bool_cases()), halyard_calc(w, yes, says), halyard_calc(w, no, says));
+}
+
+void halyard_law_bits(HalyardLaws w) {
+    BitsTheory bt = w.bt;
+    ExpTheory et = bt.lt.nm.et;
+    DivTheory dt = et.dt;
+    Thm? pos = halyard_past(w, 1);
+    // A number is twice its half and its last bit: |- a = DIV a 2 * 2 + MOD a 2 /\ MOD a 2 < 2
+    Thm? not_0 = not_intro(halyard_when(w, "2 = 0", mp(halyard_lin(w, "2 = 0 ==> F"), halyard_say(w, "2 = 0"))));
+    Thm? parts = mp(halyard_at(w, "a, 2", dt.div_mod), not_0);
+
+    // The last bit is 1 when the number is odd.
+    Thm? even = halyard_say(w, "MOD a 2 = 0");
+    Thm? a_0 = mp(mp(halyard_lin(w, "a = DIV a 2 * 2 + MOD a 2 ==> MOD a 2 = 0 ==> a = 0 + 2 * DIV a 2"), conjunct1(parts)), even);
+    Thm? odd_0 = ap_term(halyard_tm(w, "ODD"), trans(a_0, halyard_at(w, "DIV a 2", bt.bit0_step)));
+    odd_0 = trans(odd_0, halyard_at(w, "DIV a 2", bt.odd_bit0));
+    string bit = "COND (ODD a) 1 0 = MOD a 2";
+    Thm? is_0 = prove_by_rewriting(thms(odd_0, bt.cond_num_f, even, refl_clause()), halyard_tm(w, bit));
+    Thm? r_pos = mp(halyard_at(w, "MOD a 2", dt.nonzero_pos), halyard_say(w, "~(MOD a 2 = 0)"));
+    Thm? r_1 = mp(mp(halyard_lin(w, "0 < MOD a 2 ==> MOD a 2 < 2 ==> MOD a 2 = 1"), r_pos), conjunct2(parts));
+    Thm? a_1 = mp(mp(halyard_lin(w, "a = DIV a 2 * 2 + MOD a 2 ==> MOD a 2 = 1 ==> a = 1 + 2 * DIV a 2"), conjunct1(parts)), r_1);
+    Thm? odd_1 = ap_term(halyard_tm(w, "ODD"), trans(a_1, halyard_at(w, "DIV a 2", bt.bit1_step)));
+    odd_1 = trans(odd_1, halyard_at(w, "DIV a 2", bt.odd_bit1));
+    Thm? is_1 = prove_by_rewriting(thms(odd_1, bt.cond_num_t, r_1, refl_clause()), halyard_tm(w, bit));
+    halyard_law(w, "!a. " + bit, halyard_all(w, "a", disj_cases(halyard_at(w, "MOD a 2 = 0", excluded_middle()), is_0, is_1)));
+    Thm? last = halyard_past(w, 0);
+
+    // and_most: a & b is no more than a, and no more than b
+    HolContext simple = ctx_with_vars(w.ctx);
+    ctx_vars(simple, "b", "bool");
+    List<Thm> simps = bool_simps(simple);
+    string and = "(\\x y. x /\\ y)";
+    for (int side = 0; side < 2; side += 1) {
+        string t = "t";
+        string x = "a";
+        if (side == 1) { t = "u"; x = "b"; }
+        string says = "COND (t /\\ u) 1 0 <= COND " + t + " 1 0";
+        List<Thm> u_yes = thms(halyard_say(w, "u = T"), none, none, none);
+        List<Thm> u_no = thms(halyard_say(w, "u = F"), none, none, none);
+        add_all(u_yes, simps);
+        add_all(u_no, simps);
+        Thm? one = halyard_all(w, "t u", disj_cases(halyard_at(w, "u", bool_cases()), halyard_either(w, "t", u_yes, says), halyard_either(w, "t", u_no, says)));
+        string goal = "!k a b. BITW k " + and + " a b <= " + x;
+        string now = "!a b. BITW k " + and + " a b <= " + x;
+        Thm? base = halyard_all(w, "a b", halyard_calc(w, thms(bt.bitw_0, none, none, none), "BITW 0 " + and + " a b <= " + x));
+        string low = "COND (ODD a /\\ ODD b) 1 0";
+        string high = "BITW k " + and + " (DIV a 2) (DIV b 2)";
+        Thm? next = rewrite_rule(new List<Thm>(), halyard_at(w, "k, " + and + ", a, b", bt.bitw_suc));
+        string half = "DIV " + x + " 2";
+        string rest = "MOD " + x + " 2";
+        Thm? step = halyard_lin(w, "BITW (SUC k) " + and + " a b = " + low + " + 2 * " + high + " ==> " + low + " <= COND (ODD " + x + ") 1 0 ==> COND (ODD " + x +
+            ") 1 0 = " + rest + " ==> " + high + " <= " + half + " ==> " + x + " = " + half + " * 2 + " + rest + " ==> BITW (SUC k) " + and + " a b <= " + x);
+        step = mp(mp(mp(step, next), halyard_at(w, "ODD a, ODD b", one)), halyard_at(w, x, last));
+        step = mp(mp(step, halyard_at(w, "DIV a 2, DIV b 2", halyard_say(w, now))), halyard_at(w, x, halyard_all(w, "a", conjunct1(parts))));
+        halyard_law(w, goal, halyard_induct(w, goal, base, halyard_when(w, now, halyard_all(w, "a b", step))));
+    }
+
+    // or_below, xor_below: when 0 and 0 give 0, numbers below 2^j give one below 2^j, however many bits are taken
+    string rule = "f F F = F";
+    string zero = "!k. BITW k f 0 0 = 0";
+    Thm? z_base = prove_by_rewriting(thms(bt.bitw_0, refl_clause(), none, none), halyard_tm(w, "BITW 0 f 0 0 = 0"));
+    List<Thm> zs = thms(bt.bitw_suc, bt.odd_0, halyard_say(w, rule), bt.cond_num_f);
+    add_all(zs, thms(bt.div2_0, halyard_say(w, "BITW k f 0 0 = 0"), dt.ot.at.mult_0_right, dt.ot.at.add_0));
+    add_all(zs, thms(refl_clause(), none, none, none));
+    Thm? z = halyard_induct(w, zero, z_base, halyard_when(w, "BITW k f 0 0 = 0", prove_by_rewriting(zs, halyard_tm(w, "BITW (SUC k) f 0 0 = 0"))));
+    string goal = "!j k a b. a < EXP 2 j ==> b < EXP 2 j ==> BITW k f a b < EXP 2 j";
+    string now = "!k a b. a < EXP 2 j ==> b < EXP 2 j ==> BITW k f a b < EXP 2 j";
+    // j = 0: both are 0
+    List<Thm> both_0 = thms(none, none, z, et.exp_0);
+    List<string> two = halyard_split("a b", " ");
+    for (int i = 0; i < 2; i += 1) {
+        Thm? small = rewrite_rule(thms(et.exp_0, none, none, none), halyard_say(w, two[i] + " < EXP 2 0"));
+        add_all(both_0, thms(mp(halyard_lin(w, two[i] + " < 1 ==> " + two[i] + " = 0"), small), none, none, none));
+    }
+    Thm? j_base = halyard_all(w, "k a b", halyard_when(w, "a < EXP 2 0", halyard_when(w, "b < EXP 2 0", halyard_calc(w, both_0, "BITW k f a b < EXP 2 0"))));
+    // j + 1, with no bits taken or with one more
+    string inner = "!k a b. a < EXP 2 (SUC j) ==> b < EXP 2 (SUC j) ==> BITW k f a b < EXP 2 (SUC j)";
+    string inner_k = "!a b. a < EXP 2 (SUC j) ==> b < EXP 2 (SUC j) ==> BITW k f a b < EXP 2 (SUC j)";
+    Thm? none_yet = mp(halyard_lin(w, "1 <= EXP 2 (SUC j) ==> 0 < EXP 2 (SUC j)"), halyard_at(w, "SUC j", pos));
+    none_yet = eq_mp(sym(rewrite_with(thms(bt.bitw_0, none, none, none), halyard_tm(w, "BITW 0 f a b < EXP 2 (SUC j)"))), none_yet);
+    none_yet = halyard_all(w, "a b", halyard_when(w, "a < EXP 2 (SUC j)", halyard_when(w, "b < EXP 2 (SUC j)", none_yet)));
+    Thm? sofar = halyard_at(w, "k, DIV a 2, DIV b 2", halyard_say(w, now));
+    Thm? double = halyard_at(w, "2, j", et.exp_suc);
+    Thm? whole = halyard_all(w, "a", conjunct1(parts));
+    for (int i = 0; i < 2; i += 1) {
+        string x = two[i];
+        Thm? half = halyard_lin(w, x + " < EXP 2 (SUC j) ==> EXP 2 (SUC j) = 2 * EXP 2 j ==> " + x + " = DIV " + x + " 2 * 2 + MOD " + x + " 2 ==> DIV " + x + " 2 < EXP 2 j");
+        sofar = mp(sofar, mp(mp(mp(half, halyard_say(w, x + " < EXP 2 (SUC j)")), double), halyard_at(w, x, whole)));
+    }
+    Thm? bit_1 = halyard_all(w, "t", halyard_either(w, "t", new List<Thm>(), "COND t 1 0 <= 1"));
+    string low = "COND (f (ODD a) (ODD b)) 1 0";
+    string high = "BITW k f (DIV a 2) (DIV b 2)";
+    Thm? more = halyard_lin(w, "BITW (SUC k) f a b = " + low + " + 2 * " + high + " ==> " + low + " <= 1 ==> " + high + " < EXP 2 j ==> EXP 2 (SUC j) = 2 * EXP 2 j ==> BITW (SUC k) f a b < EXP 2 (SUC j)");
+    more = mp(mp(mp(mp(more, halyard_at(w, "k, f, a, b", bt.bitw_suc)), halyard_at(w, "f (ODD a) (ODD b)", bit_1)), sofar), double);
+    more = halyard_all(w, "a b", halyard_when(w, "a < EXP 2 (SUC j)", halyard_when(w, "b < EXP 2 (SUC j)", more)));
+    Thm? j_step = halyard_when(w, now, halyard_induct(w, inner, none_yet, halyard_when(w, inner_k, more)));
+    halyard_law(w, "!f. " + rule + " ==> (" + goal + ")", halyard_all(w, "f", halyard_when(w, rule, halyard_induct(w, goal, j_base, j_step))));
+    add_all(simps, thms(refl_clause(), none, none, none));
+    string or_0 = "(\\x y. x \\/ y) F F = F";
+    string xor_0 = "(\\x y. ~(x = y)) F F = F";
+    halyard_law(w, or_0, prove_by_rewriting(simps, halyard_tm(w, or_0)));
+    halyard_law(w, xor_0, prove_by_rewriting(simps, halyard_tm(w, xor_0)));
+}

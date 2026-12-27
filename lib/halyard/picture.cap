@@ -3,6 +3,13 @@
 // A decoder reads Bytes and gives Bytes. Every number it computes from a file is a ByteInt, which
 // the language never turns into an int, a list position to write to, or text (docs/SPEC.md,
 // ByteInt). So a file can choose colours, and nothing else.
+//
+// Lines that begin //! are for the proof (docs/media/SECURITY-PROOF.md): what a function needs and
+// gives, and what stays true in a loop. tools/hol_halyard_check.py reads them, and every one is proved.
+
+export const int HALYARD_MOST_BYTES = 1073741824;   // the longest Bytes there can be
+export const int PICTURE_MOST_SIDE = 65535;
+export const int PICTURE_MOST_PIXELS = 67108864;
 
 // What one decode may use. The caller sets it; the decoder stops with "too_much_work" or
 // "too_large" when it runs out, and never asks for more.
@@ -18,6 +25,8 @@ export HalyardAllowance halyard_photo_allowance() {
 }
 
 // Takes units from the allowance: false, and nothing taken, if they are not there.
+//! gives a.work <= was(a.work)
+//! yes a.work == was(a.work) - units, a.work >= 0
 export Tainted bool halyard_spend(HalyardAllowance a, ByteInt units) {
     if (units < 0 || units > a.work) { return false; }
     a.work -= units;
@@ -37,6 +46,7 @@ export struct DeadeyePictureResult {
     string error;
 }
 
+//! needs rgba.len() == width * height * 4, width >= 1, height >= 1
 export DeadeyePictureResult deadeye_picture(ByteInt width, ByteInt height, Bytes rgba) {
     DeadeyePicture p = new DeadeyePicture{width: width, height: height, rgba: rgba};
     return new DeadeyePictureResult{picture: p, error: ""};
@@ -46,28 +56,39 @@ export DeadeyePictureResult deadeye_no_picture(string why) {
     return new DeadeyePictureResult{picture: none, error: why};
 }
 
+// Never more than the most there can be, whatever the allowance says.
+//! yes 1 <= width, 1 <= height, width <= 65535, height <= 65535, width * height <= 67108864
 export Tainted bool deadeye_size_allowed(HalyardAllowance a, ByteInt width, ByteInt height) {
-    return width > 0 && height > 0 && width <= a.max_side && height <= a.max_side &&
-        width <= a.max_pixels / height;
+    return width > 0 && height > 0 && width <= PICTURE_MOST_SIDE && height <= PICTURE_MOST_SIDE &&
+        width <= a.max_side && height <= a.max_side &&
+        width <= PICTURE_MOST_PIXELS / height && width <= a.max_pixels / height;
 }
 
 // n zero bytes. The caller has already checked n against its allowance.
+//! needs 0 <= n, n <= 1073741824
+//! gives result.len() == n
 export ByteBuffer halyard_zeros(ByteInt n) {
     ByteBuffer block = byte_buffer(4096);
+    //! keeps block.len() == i
     for (int i = 0; i < 4096; i += 1) { block.push(0); }
     Bytes zeros = block.freeze();
     ByteBuffer out = byte_buffer(0);
     ByteInt left = n;
+    //! keeps left >= 0, out.len() + left == n, zeros.len() == 4096
     while (left >= 4096) { out.append(zeros); left -= 4096; }
     if (left > 0) { out.append(zeros.slice(0, left)); }
     return out;
 }
 
+//! needs at >= 0, at + 2 <= b.len()
+//! gives 0 <= result, result <= 65535
 export ByteInt halyard_be16(Bytes b, ByteInt at) { return (b.at(at) << 8) | b.at(at + 1); }
+
+//! needs at >= 0, at + 4 <= b.len()
+//! gives 0 <= result, result <= 4294967295
 export ByteInt halyard_be32(Bytes b, ByteInt at) {
     return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
 }
-export ByteInt halyard_le16(Bytes b, ByteInt at) { return b.at(at) | (b.at(at + 1) << 8); }
 
 test "Halyard spends an allowance once, and refuses what is not there" {
     HalyardAllowance a = new HalyardAllowance{max_side: 10, max_pixels: 50, work: 5};

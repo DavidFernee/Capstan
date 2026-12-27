@@ -58,22 +58,47 @@ which claims hold and for which decoder.
 ## How it is proved
 
 1. `tools/hol_halyard_check.py` reads a decoder's source, with the few facts that hold each time round a
-   loop written beside it. For every operation that could fail it writes down one statement: from what is
-   known at that point, the operation cannot fail. It refuses any form of code it does not know.
+   loop written beside it (the lines that begin `//!`). It follows every path. For every operation that
+   could fail it writes down one statement: from what is known at that point, the operation cannot fail.
+   It refuses any form of code it does not know. The statements are in `lib/hol/halyard_checks.cap`.
 2. `lib/hol/halyard.cap` proves every statement with the project's own proof kernel, which can only build
    true theorems. A statement that cannot be proved fails the test.
-3. The loop facts are themselves proved, on the way in and each time round. A wrong one cannot pass.
+3. The loop facts are themselves statements, on the way in and each time round. A wrong one cannot pass.
+4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
+   bits of two numbers can be. Each is proved in general form in the same file.
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 36 ways, one at a time (a check left
+   out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
-caller is shown to give it what it needs.
+caller is shown to give it what it needs. A function that calls itself is refused.
+
+**What is trusted.** The proof kernel checks the statements. It does not check that they are the right
+statements: that is the reading, about 1,700 lines of Python. The reading decides which operations can
+fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
+there could leave out a statement that is needed. The 36 broken decoders and the damaged files are the
+evidence that it does not; they are not a proof.
 
 ## Where it stands
 
+"Proved" means as described above, for the source.
+
 | Part | HP-1 | HP-2 | HP-3 | HP-4 | HP-5 | HP-6 |
 |---|---|---|---|---|---|---|
-| Unpacking (`inflate.cap`) | not yet | not yet | not yet | not yet | not yet | - |
-| PNG (`png_read.cap`) | not yet | not yet | not yet | not yet | not yet | not yet |
+| Unpacking (`inflate.cap`) | proved | in part | in part | by the reading | - | - |
+| PNG (`png_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
+- **HP-1** covers 42 functions, all that `deadeye_png` and `halyard_inflate` can reach: 635 different
+  statements. It takes for granted that there is memory for the lists and buffers.
+- **HP-2, in part.** Proved: what is unpacked is exactly as long as was agreed, no buffer passes 1 GiB, and
+  no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
+  code checks it), and how long the lists of codes grow.
+- **HP-3, in part.** Proved: every loop ends, and no function calls itself. Not proved: that the number of
+  steps is within a fixed multiple of the allowance.
+- **HP-4** is not a theorem. The reading refuses any call other than to the decoder's own functions and to
+  lists and bytes, so it holds if the reading is right.
+- **HP-5, in part.** Proved: a picture has exactly 4 x width x height bytes. That there is a picture or a
+  reason, never both, is plain from the two functions that make an answer (`picture.cap`), and not proved.
+
 Tested so far: PNG against 208 made pictures of every colour type, depth and interlacing, each exact,
-and 8.3 million damaged copies of them, none of which stopped the decoder.
+and 18.3 million damaged copies of them, none of which stopped the decoder.
