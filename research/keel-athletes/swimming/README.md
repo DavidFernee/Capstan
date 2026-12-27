@@ -126,8 +126,16 @@ how fast something crosses the surface upward and are slowed by the air as rain 
 
 ## Bodies
 
-Swimmers have the lats and shoulders that their hours in the water would give them. Thirty-three trained men measured 47.1 cm across the deltoids, give or take 1.9, and 99.5 cm round the chest,
-give or take 5.2. Ours are 49 to 55 cm and about 110: **too deep in the chest and too wide**. The published widths of shoulder bone agree.
+Swimmers grow, with their hours in the water, into the build that `lib/bysport` fitted to tapes put round real ones: a wide back, full shoulders and upper arms, strong hips. Three of our men
+(1, 17 and 45) beside the men measured there (sources in `../README.md`), mm:
+
+| | waist | hips | bent upper arm | thigh | calf |
+|---|---|---|---|---|---|
+| measured | 784 | 957 | 348 | 545 | 376 |
+| ours | 734 to 740 | 921 to 944 | 341 to 355 | 538 to 544 | 359 to 372 |
+
+The waist is too small. The chest is 1061 to 1075, where another thirty-three trained men measured 995, give or take 52: **too deep**. Those men were 471 across the deltoids, give or take 19, and ours
+have been wider than that. No women swimmers were measured, so how women are built is an estimate.
 
 ## What is not here
 
