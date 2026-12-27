@@ -95,7 +95,7 @@ class Checks:
         made = name.replace("/", "_")
         here, wrong = self.build(source, made + ".here")
         there, wrong_there = self.build(source, made + ".there", "--kernel", "--arm64")
-        if wrong and wrong_there or "programs cannot use Seachest yet" in wrong_there:
+        if wrong and wrong_there or "kernel cannot use Seachest" in wrong_there:
             return ""
         if wrong or wrong_there:
             return "building %s: %s" % (name, wrong or wrong_there)

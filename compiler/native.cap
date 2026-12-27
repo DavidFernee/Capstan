@@ -4659,27 +4659,47 @@ List<int> nx_sealed_words() {
 //   Seachest's and the runtime routines'), every frame and safepoint descriptor, and the
 //   collector's root list and safepoint table, none of which changes at run time;
 // - the values of the fixed words that hold build-time values (nx_sealed_words).
+// - last of the data, the places in the image that hold an address, and how many there are. They are none in
+//   an executable. A program for Schooner is moved before it starts, so its digest is over the image as it
+//   was before that, with an offset at each of these places (nx_seal_places), and the test makes the same
+//   of what it reads (rt_seachest_code_block).
 // Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
 // collector's state and settings, the stack limit, the process flags and jitter calibration,
 // the digest itself) and the constant slots, which init_globals writes at start-up.
 void nx_seal_seachest(NGen g, int data_start, int entry) {
-    int data_end = g.data.len();
+    d_align8(g);
+    int places_at = g.data.len();
     d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base);
     d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
     d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base + data_start);
+    int places = 0;
+    // with the one that the next line adds
+    if (moves(g)) { places = g.rel_code.len() + g.rel_data.len() + 1; }
+    int data_end = places_at + 8 * places + 8;
     d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base + data_end);
-    List<int> header = elf_header(g, entry);
+    if (moves(g)) { nx_seal_places(g); }
+    d64(g, places);
     List<Tainted int> image = new List<Tainted int>();
-    for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
-    for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
-    for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(g.data[c]); }
+    List<int> code = g.code;
+    List<int> data = g.data;
+    if (moves(g)) {
+        code = nx_offsets(g, g.code, g.rel_code);
+        data = nx_offsets(g, g.data, g.rel_data);
+        int stop = image_filler(g);
+        for (int h = 0; h < NX_HDR; h += 1) { image.push(stop); }
+    } else {
+        List<int> header = elf_header(g, entry);
+        for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
+    }
+    for (int i = 0; i < code.len(); i += 1) { image.push(code[i]); }
+    for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(data[c]); }
     int pre_start = d_get64(g, ND_SEACHEST_PRE) - g.data_base;
     int pre_end = d_get64(g, ND_SEACHEST_PRE + 8) - g.data_base;
-    for (int p = pre_start; p < pre_end; p += 1) { image.push(g.data[p]); }
-    for (int j = data_start; j < data_end; j += 1) { image.push(g.data[j]); }
+    for (int p = pre_start; p < pre_end; p += 1) { image.push(data[p]); }
+    for (int j = data_start; j < data_end; j += 1) { image.push(data[j]); }
     List<int> words = nx_sealed_words();
     for (int k = 0; k < words.len(); k += 1) {
-        for (int b = 0; b < 8; b += 1) { image.push(g.data[words[k] + b]); }
+        for (int b = 0; b < 8; b += 1) { image.push(data[words[k] + b]); }
     }
     string digest = bytes_sha256(image);
     for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = nx_hex_digit(digest.at(2 * k2)) * 16 + nx_hex_digit(digest.at(2 * k2 + 1)); }
@@ -4765,6 +4785,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     }
     // Everything after the constant slots is fixed at build time (literals, frame and
     // safepoint descriptors, the collector's tables), so the seal covers it all.
+    if (g.program) { place_own_words(g); }
     d_align8(g);
     int sealed_data_start = g.data.len();
     // Any Seachest function or constant: a Seachest file holding only constants still needs
@@ -4773,8 +4794,8 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     for (int i5 = 0; i5 < decls.len(); i5 += 1) {
         if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
     }
-    if (moves(g) && any_seachest_fn) {
-        report(c.ctx, 0, 0, true, "", "Schooner's kernel and its programs cannot use Seachest yet: its integrity test needs an image that is not moved");
+    if (g.kernel && any_seachest_fn) {
+        report(c.ctx, 0, 0, true, "", "Schooner's kernel cannot use Seachest: a program for Schooner does what needs it");
         return none;
     }
     if (g.kernel) { emit_kernel_entry(g); }

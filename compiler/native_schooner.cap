@@ -54,7 +54,7 @@ export const int NKW_DATA_BIG = 80;                // ... of the data, in pages 
 export const int NKW_PLACES = 88;                  // ... and the list of the addresses in both: where, how many
 export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
-const int NKW_FRAMES = 112;                 // how many pages there are for programs
+const int NKW_FRAMES = 112;                    // how many pages there are for programs
 const int NKW_BYTES = 120;
 
 // Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
@@ -1030,6 +1030,9 @@ export void emit_program_start(NGen g) {
     store(g, RDX, NP_STACK, R10);
 }
 
+// Give them their place, before anything that Seachest's digest covers: they change while the program runs.
+export void place_own_words(NGen g) { g.own_words = words_at(g, NP_OWN_BYTES); }
+
 void own_words(NGen g, int reg) {
     mov_ri(g, reg, g.data_base + words_at(g, NP_OWN_BYTES));
 }
@@ -1327,6 +1330,36 @@ NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, Li
     return none;
 }
 
+// What fills the space where an executable has its headers: instructions that stop the program.
+export int image_filler(NGen g) {
+    if (g.arm) { return 0; }                 // four zeros are no instruction
+    return 204;
+}
+
+// Bytes of the image as they are kept in it, with an offset at each place that holds an address.
+export List<int> nx_offsets(NGen g, List<int> bytes, List<int> at) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < bytes.len(); i += 1) { out.push(bytes[i]); }
+    for (int i = 0; i < at.len(); i += 1) { make_offset(g, out, at[i]); }
+    return out;
+}
+
+// Whether the address at bytes[at] lies in the data.
+int place_in_data(NGen g, List<int> bytes, int at) {
+    int v = word_at(bytes, at);
+    if (v >= g.data_base && v - g.data_base < NP_SPAN) { return 1; }
+    return 0;
+}
+
+// Add the image's places to its data, each as 4 * (byte offset) + 2 if it lies in the data + 1 if it
+// points at the data, for Seachest's test of the image.
+export void nx_seal_places(NGen g) {
+    List<int> places = new List<int>();
+    for (int i = 0; i < g.rel_code.len(); i += 1) { places.push(4 * (NX_HDR + g.rel_code[i]) + place_in_data(g, g.code, g.rel_code[i])); }
+    for (int i = 0; i < g.rel_data.len(); i += 1) { places.push(4 * g.rel_data[i] + 2 + place_in_data(g, g.data, g.rel_data[i])); }
+    for (int i = 0; i < places.len(); i += 1) { d64(g, places[i]); }
+}
+
 // Every address in the image, as 4 * (byte offset) + 2 if it lies in the data + 1 if it points at the data.
 // The image then holds an offset there.
 List<int> take_places(NGen g) {
@@ -1339,8 +1372,7 @@ List<int> take_places(NGen g) {
 // Make the address at bytes[at] an offset. Returns 1 if it points at the data.
 int make_offset(NGen g, List<int> bytes, int at) {
     int v = word_at(bytes, at);
-    int in_data = 0;
-    if (v >= g.data_base && v - g.data_base < NP_SPAN) { in_data = 1; }
+    int in_data = place_in_data(g, bytes, at);
     int base = g.text_base;
     if (in_data == 1) { base = g.data_base; }
     for (int i = 0; i < 8; i += 1) { bytes[at + i] = nx_byte(v - base, i); }
@@ -1351,8 +1383,7 @@ string program_words(NGen g) {
     List<int> places = take_places(g);
     // where an executable has its headers, instructions that stop the program
     List<int> code = new List<int>();
-    int stop = 204;                          // ARM: four zeros are no instruction either
-    if (g.arm) { stop = 0; }
+    int stop = image_filler(g);
     for (int i = 0; i < NX_HDR; i += 1) { code.push(stop); }
     for (int i = 0; i < g.code.len(); i += 1) { code.push(g.code[i]); }
     while (code.len() % 8 != 0) { code.push(stop); }
