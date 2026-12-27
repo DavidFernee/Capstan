@@ -13,3 +13,8 @@
   went after that. Opening and making a database now flush what they found before they answer or
   remove anything. New: `tests/bosun/power_cut.py`, which records what real programs do to the disk
   and opens every disk that a power cut could leave (Linux).
+- Bosun's Locker: several actors can share one database. Actor Main owns it and ends transactions
+  with `locker_save()`, which never waits; a `LockerKeeper` (`lib/bosun/locker_keeper.cap`) writes the
+  files, and nothing counts as applied before it has. Committing in a way that waits, or giving the
+  open database to a second actor, does not compile (26 such misuses are now checked). Tested with up
+  to 24 actors, kills, failing disk calls and power cuts.

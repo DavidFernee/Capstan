@@ -8,8 +8,11 @@
 // remove NAME; mkdir NAME; rmdir NAME. "say BYTES" is what the program wrote to its standard
 // output. "unknown CALL NAME" is a call that changes a file in a way this does not describe: the
 // reader must fail on it. The program is killed after line LAST has been written, "say" lines not
-// counted (0: never). The status is the program's, or 137 if it was killed.
+// counted (0: never). With LAST below 0 it goes on, but is told that the call on line -LAST failed
+// with EIO, although it had its effect. What is in HOME/told is written down but not counted. The
+// status is the program's, or 137 if it was killed.
 #define _GNU_SOURCE
+#include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -21,6 +24,7 @@
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <sys/user.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -98,29 +102,46 @@ static void bytes(pid_t tid, unsigned long long from, size_t n) {
     }
 }
 
-static int done(void) {
+static int done(struct Call *c) {
+    const char *what = under(c, c->home[0] ? 0 : 1);
     putc('\n', out);
     if (ferror(out)) die("the log");
-    return ++lines == last;
+    if (strncmp(what, "told", 4) == 0 && (what[4] == '/' || !what[4])) return 0;
+    return ++lines == labs(last);
+}
+
+static void give_eio(pid_t tid) {
+    struct user_regs_struct regs;
+    struct iovec v = {&regs, sizeof regs};
+    if (ptrace(PTRACE_GETREGSET, tid, NT_PRSTATUS, &v) != 0) die("the registers");
+#if defined(__x86_64__)
+    regs.rax = (unsigned long long)-EIO;
+#elif defined(__aarch64__)
+    regs.regs[0] = (unsigned long long)-EIO;
+#else
+    errno = ENOSYS;
+    die("a failure on this processor");
+#endif
+    if (ptrace(PTRACE_SETREGSET, tid, NT_PRSTATUS, &v) != 0) die("the registers");
 }
 
 static int two(struct Call *c, const char *what) {
     if (!c->home[0] && !c->home[1]) return 0;
     if (!c->home[0] || !c->home[1]) what = "unknown";
     fprintf(out, "%s\t%s\t%s", what, under(c, 0), c->home[1] ? under(c, 1) : "elsewhere");
-    return done();
+    return done(c);
 }
 
 static int one(struct Call *c, const char *what) {
     if (!c->home[0]) return 0;
     fprintf(out, "%s\t%s", what, under(c, 0));
-    return done();
+    return done(c);
 }
 
 static int unknown(struct Call *c) {
     if (!c->home[0]) return 0;
     fprintf(out, "unknown\t%llu\t%s", c->nr, under(c, 0));
-    return done();
+    return done(c);
 }
 
 // Before the call: what it names, while the names are still those.
@@ -193,7 +214,7 @@ static int leave(struct Call *c, long long r) {
         if (c->home[0]) {
             fprintf(out, "write\t%s\t%lld\t", under(c, 0), c->at);
             bytes(c->tid, a[1], (size_t)r);
-            return done();
+            return done(c);
         }
         if (a[0] == 1) {
             fprintf(out, "say\t");
@@ -262,6 +283,11 @@ int main(int argc, char **argv) {
             } else if (s.op == PTRACE_SYSCALL_INFO_EXIT && c->inside) {
                 c->inside = 0;
                 if (!s.exit.is_error && leave(c, s.exit.rval)) {
+                    if (last < 0) {
+                        give_eio(tid);
+                        if (ptrace(PTRACE_SYSCALL, tid, 0, 0) != 0) die("ptrace");
+                        continue;
+                    }
                     kill(child, SIGKILL);
                     last = 0;
                     continue;

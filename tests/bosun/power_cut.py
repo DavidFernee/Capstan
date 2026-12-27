@@ -21,7 +21,9 @@ commit, shorten the log and open it again. Where the power went before the datab
 must work.
 
 The runs: one program that makes a database and one that uses it; a program killed at each moment when something was not
-yet flushed, and another that then opens the database; and the opening of a database that a power cut left.
+yet flushed, and another that then opens the database; and the opening of a database that a power cut left. The same for
+a program whose actors share the database through a LockerKeeper (locker_keeper_program.cap); and that program with each
+of its changes to the disk in turn reported to it as failed, although it was done.
 
 This is a model of the disk. It says nothing about a drive that reports a flush it has not done.
 """
@@ -37,8 +39,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-FILES = ["lib/seachest/api.cap", "lib/std/text.cap", "lib/std/encoding.cap", "lib/bosun/locker.cap", "tests/bosun/bank.cap", "tests/bosun/locker_disk_program.cap"]
+LIBRARIES = ["lib/seachest/api.cap", "lib/std/text.cap", "lib/std/encoding.cap", "lib/bosun/locker.cap"]
+PROGRAM = [*LIBRARIES, "tests/bosun/bank.cap", "tests/bosun/locker_disk_program.cap"]
+ACTORS = [*LIBRARIES, "lib/bosun/locker_keeper.cap", "tests/bosun/bank.cap", "tests/bosun/locker_keeper_program.cap"]
+ACTORS_WORDS = ("1", "3", "6", "4")     # its number, tellers, rounds, and commits between two shortenings
 COMMITS = 6
+ACTORS_COMMITS = 12     # of 3 tellers with 6 rounds each, of which 2 only read
 MOST_PENDING = 10       # changes of names not yet flushed at one moment: 2 to this power results
 SECOND_CUTS = 12        # databases that a cut left, whose opening is itself cut
 
@@ -184,6 +190,10 @@ def mark(tree):
     return h.digest()
 
 
+def in_told(line):
+    return (line.split("\t") + ["", ""])[1].split("/")[0] == "told"
+
+
 class Promise:
     """What the programs have said so far."""
 
@@ -206,6 +216,17 @@ class Promise:
         else:
             raise Fail(f"a program said: {line}")
 
+    def told(self, line):
+        """Actors tell each other with a file in told/, which is said when it gets its name."""
+        what, _, *more = line.split("\t")
+        if what not in ("move", "link"):
+            return
+        word = os.path.basename(more[0])[:-4].split("-")
+        if word[0] == "applied":
+            self.hear(" ".join(word))
+        elif word[0] == "read":         # as many commits as the count that was read are there
+            self.hear(f"position {word[2]}")
+
     def copy(self):
         p = Promise()
         p.made, p.rows, p.position = self.made, dict(self.rows), self.position
@@ -213,20 +234,29 @@ class Promise:
 
 
 class Test:
-    def __init__(self, tmp, program):
+    def __init__(self, tmp, program, actors):
+        self.actors = actors
         self.tmp, self.program, self.images, self.runs, self.moments = tmp, program, {}, 0, 0
         self.recorder = os.path.join(tmp, "recorder")
         subprocess.run([os.environ.get("CC", "cc"), "-O1", "-o", self.recorder, os.path.join(HERE, "disk_recorder.c")], check=True)
 
-    def launch(self, *words):
-        return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin/capstan-launch"), "--command-words", "1", self.program, *words]
+    def launch(self, *words, program=None):
+        return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin/capstan-launch"), "--command-words", "1", program or self.program, *words]
 
     def record(self, home, last, *words):
-        """Run the program on home and give what it did; killed after `last` changes, if that is not 0."""
+        """Run the program on home and give what it did; killed after `last` changes, if that is not 0; if it is below
+        0, that change is reported as failed. Words that begin with a number are for the program of actors."""
+        want, program = [137 if last > 0 else 0], self.program
+        if words[0].isdigit():
+            program = self.actors
+            os.makedirs(os.path.join(home, "told"), exist_ok=True)
+            if last < 0:
+                want = [0, 3, 4]        # it went on, stopped, or could not open the database
         self.runs += 1
         log = os.path.join(self.tmp, f"log{self.runs}")
-        r = subprocess.run([self.recorder, log, home, str(last), *self.launch(home, *words)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
-        if r.returncode != (137 if last else 0):
+        r = subprocess.run([self.recorder, log, home, str(last), *self.launch(home, *words, program=program)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+        shutil.rmtree(os.path.join(home, "told"), ignore_errors=True)
+        if r.returncode not in want:
             raise Fail(f"{words}: status {r.returncode}\n{r.stdout}")
         with open(log) as f:
             lines = f.read().splitlines()
@@ -245,24 +275,28 @@ class Test:
     def unflushed(self, tree, *words):
         """After how many changes that run leaves a change of names that is not flushed."""
         disk, moments = Disk(tree), []
-        for n, line in enumerate((x for x in self.record_on(tree, 0, *words) if not x.startswith("say\t")), 1):
+        for n, line in enumerate((x for x in self.record_on(tree, 0, *words) if not x.startswith("say\t") and not in_told(x)), 1):
             disk.step(line)
             if disk.pending():
                 moments.append(n)
         return moments
 
     def play(self, disk, promise, lines, story, look=True):
-        """Take the recorded lines one by one; with look, keep all that a power cut after each could leave."""
+        """Take the recorded lines one by one; with look, keep all that a power cut after each could leave ("end": after
+        the last)."""
         said = ""
         for n, line in enumerate([""] + lines):
             if line.startswith("say\t"):
                 said += bytes.fromhex(line[4:]).decode()
                 *whole, said = said.split("\n")
                 for one in whole:
-                    promise.hear(one)
+                    if not one.startswith("refused "):
+                        promise.hear(one)
+            elif in_told(line):
+                promise.told(line)
             elif line:
                 disk.step(line)
-            if look:
+            if look is True or look and n == len(lines):
                 self.moments += 1
                 for tree in disk.after_cut():
                     # The same tree again, later: by then more may have been promised of it.
@@ -351,6 +385,23 @@ def run(t, full):
             t.play(disk, promise, t.record(t.home, 0, "make"), f"making it killed after change {n}, then made by another program")
         t.play(disk, promise, t.record(t.home, 0, "short", "2", "1"), f"making it killed after change {n}, then used by another program")
         shutil.rmtree(t.home)
+    # Actors that share the database: used, killed at each such moment, and with each change reported as failed.
+    disk, promise = Disk(fresh), Promise()
+    promise.made = True
+    lines = t.record_on(fresh, 0, *ACTORS_WORDS)
+    t.play(disk, promise, lines, "used by actors")
+    if len(promise.rows) != ACTORS_COMMITS:
+        raise Fail(f"actors: {len(promise.rows)} commits were told, {ACTORS_COMMITS} expected")
+    for n in t.unflushed(fresh, *ACTORS_WORDS):
+        disk, promise = Disk(fresh), Promise()
+        promise.made = True
+        t.play(disk, promise, t.record_on(fresh, n, *ACTORS_WORDS, keep=True), "", look=False)
+        t.play(disk, promise, t.record(t.home, 0, "short", "2", "1"), f"actors killed after change {n}, then used by another program")
+        shutil.rmtree(t.home)
+    for n in range(1, 1 + sum(not x.startswith("say\t") and not in_told(x) for x in lines)):
+        disk, promise = Disk(fresh), Promise()
+        promise.made = True
+        t.play(disk, promise, t.record_on(fresh, -n, *ACTORS_WORDS), f"actors, change {n} reported as failed", look="end")
     count = t.check()
 
     # A power cut while a database that a power cut left is opened.
@@ -371,13 +422,14 @@ def main():
         print("Bosun's Locker, power cuts: not run, the recorder needs Linux")
         return
     with tempfile.TemporaryDirectory() as tmp:
-        program = os.path.join(tmp, "program")
         how = ["native", "--x64"] if "--native" in sys.argv else ["build"]
-        r = subprocess.run([capstan, *how, "--strict", *[os.path.join(ROOT, p) for p in FILES], "-o", program], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if r.returncode != 0:
-            sys.exit(r.stdout)
+        programs = [(PROGRAM, os.path.join(tmp, "program")), (ACTORS, os.path.join(tmp, "actors"))]
+        for files, program in programs:
+            r = subprocess.run([capstan, *how, "--strict", *[os.path.join(ROOT, p) for p in files], "-o", program], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if r.returncode != 0:
+                sys.exit(r.stdout)
         try:
-            t = Test(tmp, program)
+            t = Test(tmp, *[program for _, program in programs])
             images = run(t, "--full" in sys.argv)
         except Fail as e:
             sys.exit(f"power cuts: {e}")
