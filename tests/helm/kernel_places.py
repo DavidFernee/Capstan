@@ -2,7 +2,9 @@
 """Where Schooner's kernel is, read from the emulated processor's own list of what is mapped.
 
 At every start the kernel gives each of its parts a random place, and then has nothing else in its map: not
-the place that it was loaded at, not its page tables, and no page that can be both written and run.
+the place that it was loaded at, not its page tables, and no page that can be both written and run. The kernel
+checks a copy of its tables before it starts a program (kernel/helm/home.cap), so the copy is compared here with
+the tables that the processor uses.
 
 A PC's list comes from QEMU itself. For an ARM board QEMU has none, so there this reads the tables from the board's
 memory, after asking the processor through QEMU's debugger which tables it uses and how it is set.
@@ -30,6 +32,8 @@ ARM_RAM = 1 << 30             # where the ARM board's memory begins; its parts a
 ARM_DEVICES = 0x8000000 - ARM_RAM
 ARM_TABLES, ARM_TABLE_PAGES, ARM_HOME = ARM_RAM + 0x1000000, 30, ARM_RAM + 0x1013000
 STARTS = 6
+# The tables of the kernel's map, the one it starts from, and the copy that it checks, by their place in memory.
+OWN_TABLES, OWN_START, OWN_COPY, OWN_BYTES = 0x1008000, 0x1013000, 0x10000000 - 22 * PAGE, 22 * PAGE
 ARM_BEFORE = ARM_RAM + 0x300000
 # What firmware might leave behind: programs may read both clocks and the counters, use floating point and touch
 # thread registers' numbers, a timer is running, and breakpoints are on. The kernel must put all of it right.
@@ -51,15 +55,18 @@ def after_firmware(tmp, kernel):
 
 def mapped(board, kernel, said, seed=None):
     """Start `kernel`, wait until it has said `said`, and return its map, {address: (memory, size, flags)}, and
-    the processor's control registers. With a seed the processor's random numbers are the same each time, and so are the kernel's places."""
+    the processor's control registers, with COPY for whether the kernel's copy of its tables is what the processor uses. With a seed the processor's random numbers are the same each time, and so are the kernel's places."""
     with tempfile.TemporaryDirectory() as tmp:
         serial = os.path.join(tmp, "serial")
         debugger, tables = os.path.join(tmp, "debugger"), os.path.join(tmp, "tables")
         command = board.command + ["-serial", "file:" + serial, "-monitor", "stdio", "-kernel", kernel]
-        ask = b"info registers\ninfo tlb\nquit\n"
+        ram = ARM_RAM if board.arm else 0
+        own, copy = os.path.join(tmp, "own"), os.path.join(tmp, "copy")
+        save = b"".join(b"pmemsave %#x %#x \"%s\"\n" % (ram + at, OWN_BYTES, name.encode()) for at, name in ((OWN_TABLES, own), (OWN_COPY, copy)))
+        ask = save + b"info registers\ninfo tlb\nquit\n"
         if board.arm:
             command += after_firmware(tmp, kernel) + ["-no-shutdown", "-chardev", "socket,path=%s,server=on,wait=off,id=debugger" % debugger, "-gdb", "chardev:debugger"]
-            ask = b"pmemsave %#x %#x \"%s\"\nquit\n" % (ARM_TABLES, ARM_TABLE_PAGES * PAGE, tables.encode())
+            ask = save + b"pmemsave %#x %#x \"%s\"\nquit\n" % (ARM_TABLES, ARM_TABLE_PAGES * PAGE, tables.encode())
         if seed is not None:
             command += ["-seed", str(seed)]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as run:
@@ -79,15 +86,23 @@ def mapped(board, kernel, said, seed=None):
             except subprocess.TimeoutExpired:
                 run.kill()
                 raise
+        with open(own, "rb") as f, open(copy, "rb") as g:
+            same = own_words(board, f.read()) == own_words(board, g.read())
         if board.arm:
             with open(tables, "rb") as f:
-                return arm_pages(struct.unpack("<%dQ" % (512 * ARM_TABLE_PAGES), f.read()), ARM_HOME, 4, 0, 0), registers
+                return arm_pages(struct.unpack("<%dQ" % (512 * ARM_TABLE_PAGES), f.read()), ARM_HOME, 4, 0, 0), {**registers, "COPY": same}
     pages = {}
     for line in out.replace("\r", "").split("\n"):
         m = re.fullmatch(r"([0-9a-f]{16}): ([0-9a-f]{16}) (\S{9})", line.strip())
         if m:
             pages[int(m.group(1), 16)] = (int(m.group(2), 16), BIG if m.group(3)[2] == "P" else PAGE, m.group(3))
-    return pages, {name: int(value, 16) for name, value in re.findall(r"\b(CR0|CR4|EFER)=([0-9a-f]+)", out)}
+    registers = {name: int(value, 16) for name, value in re.findall(r"\b(CR0|CR3|CR4|EFER)=([0-9a-f]+)", out)}
+    return pages, {**registers, "COPY": same and registers.get("CR3") == OWN_START}
+
+
+def own_words(board, tables):
+    """The entries of some tables. A PC's processor marks in them what it has used and written, which is left out."""
+    return [entry if board.arm else entry & ~0x60 for entry in struct.unpack("<%dQ" % (OWN_BYTES // 8), tables)]
 
 
 def arm_pages(words, table, level, address, above):
@@ -194,6 +209,8 @@ def problems_of(board, parts, registers, code_bytes, data_bytes):
         wrong = ["%s is %s" % (name, registers.get(name)) for name, value in ARM_SETTINGS.items() if registers.get(name) != value]
     else:
         wrong = ["%s is off" % name for register, bit, name in PROTECTIONS if not registers.get(register, 0) >> bit & 1]
+    if not registers["COPY"]:
+        wrong.append("the tables that the kernel checks are not those that the processor uses")
     if set(parts) != set(want):
         wrong.append("mapped: %s, not %s" % (sorted(map(hex, parts)), sorted(map(hex, want))))
     for memory, (address, *has) in parts.items():
@@ -236,7 +253,7 @@ def main():
     if problems:
         print("\n".join(problems))
         return 1
-    print("%d starts, each part of the kernel at another place every time, nothing else mapped, and no page both written and run" % STARTS)
+    print("%d starts, each part of the kernel at another place every time, nothing else mapped, no page both written and run, and the copy that the kernel checks is what the processor uses" % STARTS)
     return 0
 
 

@@ -33,3 +33,6 @@
 - HOL: `lib/hol/space.cap` proves that memory maps which pass the kernel's check keep programs apart: no
   shared page, nothing that can be written can be run, and no table in reach. The proof is about the check as
   `tools/hol_space_check.py` reads it from its source; a test holds that reading against real maps.
+- HOL: `lib/hol/home.cap` proves the same of the kernel's own memory map: nothing that the kernel can write can be
+  run, no program can use its memory, and its tables are out of its own reach. The kernel now reads that map back
+  before it starts a program (`kernel/helm/home.cap`) and starts none if an entry is wrong.

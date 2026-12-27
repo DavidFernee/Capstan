@@ -4,6 +4,7 @@
 // space.cap from the processor's own chance, and it is put where the map says. What a program is to the
 // kernel afterwards is a map, its registers, and two buffers whose place the kernel worked out itself.
 import "machine.cap";
+import "home.cap";
 import "program.cap";
 import "space.cap";
 
@@ -26,7 +27,7 @@ export Machine this_machine() {
     return new Machine{
         processor: processor, kernel_first: memory_first(), kernel_end: first_frame() + REGISTER_PAGES, kernel_table: kernel_table(),
         first_table: first_frame() + REGISTER_PAGES, table_pages: TABLE_PAGES,
-        programs_end: first_frame() + MACHINE_FRAMES, memory_end: memory_first() + KERNEL_MEMORY
+        programs_end: first_frame() + MACHINE_FRAMES - HOME_TABLES, memory_end: memory_first() + KERNEL_MEMORY
     };
 }
 
@@ -68,6 +69,7 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
 
 // Start programs from their images.
 export Begun start_programs(List<string> images) {
+    if (!home_safe(home_map(this_machine().processor))) { return Begun.Not("the kernel's own map is not as it should be"); }
     if (images.len() > REGISTER_PAGES) { return Begun.Not("too many programs"); }
     if (let loaded = pages_of(images)) {
         List<Image> parts = new List<Image>();

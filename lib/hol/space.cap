@@ -87,11 +87,16 @@ string inside(string i, string n, string e) {
 
 export SpaceProof space_proof() { return space_proof_from(authority_kernel_words()); }
 
-export SpaceProof space_proof_from(AuthorityKernel a) {
-    SpaceProof s = new SpaceProof{
+// No theorem yet: only what the small steps below need.
+export SpaceProof space_begun(AuthorityKernel a) {
+    return new SpaceProof{
         a: a, dp: arith_dp_from(a.num), uses: new List<Thm>(), passed: new List<Thm>(), down: new List<Thm>(), links: new List<Thm>(), lies: new List<Thm>(), part: none, once: none,
         closed: none, own: none, apart: none, dep: none, fixed: none
     };
+}
+
+export SpaceProof space_proof_from(AuthorityKernel a) {
+    SpaceProof s = space_begun(a);
     sp_words(s);
     sp_parts(s);
     sp_tables(s);
@@ -126,10 +131,10 @@ void sp_words(SpaceProof s) {
 
 // ---- Small steps ----
 
-Thm? sp_so(SpaceProof s, string goal, List<Thm> facts) { return follows(facts, ak(s.a, goal)); }
+export Thm? sp_so(SpaceProof s, string goal, List<Thm> facts) { return follows(facts, ak(s.a, goal)); }
 
 // |- goal, from facts by arithmetic alone
-Thm? sum(SpaceProof s, string goal, List<Thm> facts) {
+export Thm? sum(SpaceProof s, string goal, List<Thm> facts) {
     HolTerm? whole = ak(s.a, goal);
     for (int i = facts.len() - 1; i >= 0; i -= 1) { whole = mk_comb(mk_comb(imp_const(), hol_concl(facts[i])), whole); }
     if (let w = whole) {
@@ -141,7 +146,7 @@ Thm? sum(SpaceProof s, string goal, List<Thm> facts) {
 }
 
 // What is left of |- ?x y. P x y once x and y have those names: P x y, assumed.
-Thm? sp_named(SpaceProof s, Thm? some, string names) {
+export Thm? sp_named(SpaceProof s, Thm? some, string names) {
     Tokens t = tokenize(names);
     Thm? out = some;
     for (int i = 0; i < t.toks.len(); i += 1) {
@@ -157,7 +162,7 @@ Thm? sp_named(SpaceProof s, Thm? some, string names) {
 }
 
 // |- goal, from |- ?x y. P x y and |- goal under P x y
-Thm? sp_chosen(SpaceProof s, Thm? some, string names, Thm? th) {
+export Thm? sp_chosen(SpaceProof s, Thm? some, string names, Thm? th) {
     Tokens t = tokenize(names);
     Thm? out = th;
     for (int i = t.toks.len() - 1; i >= 0; i -= 1) {
@@ -361,7 +366,7 @@ void sp_dep(SpaceProof s) {
 }
 
 // |- F, if no use can be both written and run: each of the one kind with each of the other.
-Thm? contradiction(SpaceProof s, Thm? writes, Thm? runs) {
+export Thm? contradiction(SpaceProof s, Thm? writes, Thm? runs) {
     if (let w = concl_of(writes)) {
         if (let two = dest_binop(or_const(), w)) { return disj_cases(writes, contradiction(s, hol_assume(two.var), runs), contradiction(s, hol_assume(two.body), runs)); }
     }
@@ -412,7 +417,7 @@ void sp_fixed(SpaceProof s) {
     s.fixed = rule(a, "i j e t", from, sp_chosen(s, mine, "n", conj(table, out)));
 }
 
-OpenedAbs? or_sides(Thm? th) {
+export OpenedAbs? or_sides(Thm? th) {
     if (let c = concl_of(th)) { return dest_binop(or_const(), c); }
     return none;
 }

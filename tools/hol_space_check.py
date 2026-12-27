@@ -60,12 +60,17 @@ def without_strings(src):
 
 
 class Maps:
+    world = WORLD
+    whole = ("Machine", "Tables", "Spaces", "Processor", "List<Image>")     # what a term knows by WORLD alone
+    owned = ("int", "Image")
+    kinds = "Use"
+
     def __init__(self, src):
         self.fns = functions(src)
         self.consts = {}
         for name, text in re.findall(r"^(?:export )?const int (\w+) = ([^;]*);", src, re.M):
             self.consts[name] = eval(text, {"__builtins__": {}}, dict(self.consts))     # digits, + - * and names
-        self.uses = [x.strip() for x in re.search(r"^export enum Use \{(.*?)\}", src, re.S | re.M).group(1).split(",")]
+        self.uses = [x.strip() for x in re.search(rf"^export enum {self.kinds} \{{(.*?)\}}", src, re.S | re.M).group(1).split(",")]
         self.done, self.out, self.bound = {}, [], []
 
     def new(self, name):
@@ -195,14 +200,14 @@ class Maps:
             got = self.value(a, env)
             if param == "level" and got[0] == "const":
                 level = got[1]
-            elif kind in ("Machine", "Tables", "Spaces", "Processor", "List<Image>"):
+            elif kind in self.whole:
                 if got[0] != {"List<Image>": "images"}.get(kind, kind):
                     raise Refused(f"{name}: another {kind}")
-            elif got[0] == kind and kind in ("int", "Image"):
+            elif got[0] == kind and kind in self.owned:
                 args.append(got[1])
             else:
                 raise Refused(f"{name}: {a} is not a {kind}")
-        return "(" + " ".join([self.define(name, level), WORLD] + args) + ")"
+        return "(" + " ".join([self.define(name, level), self.world] + args) + ")"
 
     # -- functions
 
@@ -219,13 +224,13 @@ class Maps:
         for i, (kind, param) in enumerate(self.fns[name].params):
             if param == "level":
                 env[param] = ("const", level)
-            elif kind in ("int", "Image"):
+            elif kind in self.owned:
                 params.append(f"arg{i}")
                 env[param] = (kind, f"arg{i}")
             else:
                 env[param] = ({"List<Image>": "images"}.get(kind, kind), "")
         text = self.answer(body(self.fns[name]), env, None)
-        self.out.append((called, " ".join([WORLD] + params), text))
+        self.out.append((called, " ".join([self.world] + params), text))
         self.done[called] = True
         return called
 

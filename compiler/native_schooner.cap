@@ -55,6 +55,7 @@ const int NKW_BYTES = 112;
 
 const int NK_FIRST_FRAME = 16384;           // the pages set aside for programs: 64 MiB
 const int NK_FRAMES = 49152;                // to 256 MiB
+const int NK_OWN_TABLES = 22;               // from NK_SHUT on, copied to the end of those for kernel/helm/home.cap to check
 
 // The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
 export const int NK_REG_RAX = 14;
@@ -322,6 +323,10 @@ export void emit_kernel_move(NGen g) {
     alu_ri(g, 0, RSI, 4);
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, each);
+    mov_ri(g, RSI, ram(g) + NK_SHUT);
+    mov_ri(g, RDI, ram(g) + (NK_FIRST_FRAME + NK_FRAMES - NK_OWN_TABLES) * 4096);
+    mov_ri(g, RCX, NK_OWN_TABLES * 4096);
+    rep_movsb(g);   // heap-copy: nonheap (a page for programs)
     if (g.arm) {
         store(g, R14, NKW_DEVICES, R11);   // heap-store: scalar
         arm_go_there(g);
