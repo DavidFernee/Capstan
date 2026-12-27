@@ -367,7 +367,7 @@ void main(){
       }}
 #endif
   }else if(vM==17){ // cloth, skin and hair on people: matt, with a soft fold and weave
-    float a=n12(vL.xy*vec2(17.,9.)+vL.z*13.),b=n12(vL.zy*vec2(61.,37.)+vL.x*29.);alb*=.80+.28*a+.12*b;
+    vec3 plain=alb,flat_=N;float a=n12(vL.xy*vec2(17.,9.)+vL.z*13.),b=n12(vL.zy*vec2(61.,37.)+vL.x*29.);alb*=.80+.28*a+.12*b;
     float cn=1.-smoothstep(2.5,11.,dist);vec2 cq=vec2(atan(vL.z,-vL.x)*.16+vL.x*.3,vL.y);float wv=sin(cq.x*3600.)*sin(cq.y*3600.)*(1.-smoothstep(.6,2.2,length(fwidth(cq))*3600.));
     float cr=fbm(vec2(vL.y*26.+vL.x*9.,vL.z*13.+vL.y*7.));float cr2=fbm(vec2(vL.y*60.-vL.z*22.,vL.x*31.+vL.z*18.));alb*=1.-.16*cn*(1.-smoothstep(.30,.5,cr));alb*=1.+.10*wv*cn;
     N=bump(N,(cr*.0036+cr2*.0010)+wv*.00004,.9);cavity=.72+.28*smoothstep(.25,.55,cr);
@@ -385,7 +385,8 @@ void main(){
         rough=.42+.30*scuff+.08*grainy;spec=1.;trans=0.;cavity=.85;}
     }
     if(uSkin&&vL.y<1.52&&vL.y>.115){ // what the crew wear. vL is the rest pose, so each garment can be laid out on the body
-      float y=vL.y,sd=vL.z<0.?-1.:1.;bool leg=y<.975&&abs(vL.z)<.235,arm=!leg&&abs(vL.z)>.205&&y>.90&&y<1.38&&vArm>.5; // broad ribs reach as far out as a sleeve, but no arm holds them
+      float y=vL.y,sd=vL.z<0.?-1.:1.;bool hung=(int(vC.b*255.+.5)&3)==2&&(int(vC.g*255.+.5)&3)==3; // a polo cut by the fashions library, tail and all
+      bool leg=y<.975&&abs(vL.z)<.235&&!(hung&&y>.70),arm=!leg&&abs(vL.z)>.205&&y>.90&&y<1.38&&vArm>.5; // broad ribs reach as far out as a sleeve, but no arm holds them
       float cz=leg?sd*.106:arm?sd*(.185+(1.43-y)*.38):0.,R=leg?.062:arm?.051:.150,an=atan(vL.z-cz,-vL.x);vec2 g=vec2(an*R,y);float px=length(fwidth(vP));
       float nr=1.-smoothstep(.0007,.0030,px),md=1.-smoothstep(.0025,.011,px);
       // Creases gather where a limb bends and where cloth is tucked in.
@@ -406,6 +407,14 @@ void main(){
         float ch=abs(fract(y/.074)-.5)*2.;alb*=.90+.16*ch;alb*=1.-.45*(smoothstep(.93,.985,ch))*md;N=bump(N,sqrt(max(1.-ch*ch,0.))*.0060,.9);alb*=mix(1.,.93+.10*sin(g.x*4200.)*sin(g.y*4200.),nr);rough=.52;trans=0.;
       }else if((int(vC.b*255.+.5)&3)==1){ // a cotton T-shirt: fine rows, soft folds from the shoulder, a doubled hem
         alb*=mix(1.,.93+.10*sin(g.x*3900.)*(.6+.4*sin(g.y*2600.)),nr);float pull=exp(-pow((y-1.33)/.05,2.))*smoothstep(.10,.17,abs(vL.z)),hang=fbm(vec2(vL.z*9.+vL.x*5.,y*3.1+vL.x*4.)),crease=fbm(vec2(vL.z*7.*sd+y*24.,vL.x*17.-y*9.+vL.z*sd*22.));N=bump(N,hang*.010+crease*.006*(pull+.6*exp(-pow((y-1.02)/.05,2.))),.9);alb*=.95+.08*hang;rough=.86;
+      }else if(hung){ // the crew's own polo: its collar, placket, buttons and edges are sewn, so only the knit and the folds are added here
+        alb=plain;N=flat_;float up=1.-smoothstep(1.22,1.34,y),w=abs(vL.z);vec2 k=g/vec2(.0021,.0018);k.x+=.5*mod(floor(k.y),2.);float cell=smoothstep(.16,.44,length(fract(k)-.5)),knit=1.-smoothstep(.00035,.0011,px);
+        // It hangs in soft flutes from the chest, is drawn from the armpit towards the far hip, and crumples where the body bends.
+        float flute=n12(vec2(vL.x*21.+y*1.7,vL.z*23.-y*1.3)),drag=n12(vec2((y-w*1.15)*21.+sd*4.,(y+w)*3.4+vL.x*9.)),bent=n12(vec2(y*27.+vL.z*7.+vL.x*5.,vL.x*11.-vL.z*9.));
+        float pit=smoothstep(.05,.13,w)*smoothstep(1.08,1.22,y)*smoothstep(1.42,1.36,y),waist=exp(-pow((y-1.07)/.055,2.));
+        float h=arm?n12(vec2(sin(an)*1.3+sd*5.,y*26.+cos(an)*1.1))*.0060:flute*.016*up+drag*.0085*pit+bent*.0065*waist;
+        N=bump(N,h,1.);N=bump(N,cell*.00022,knit);alb*=mix(1.,.84+.18*cell,knit);cavity=mix(1.,.80+.24*(arm?h/.006:mix(mix(flute,bent,waist),drag,pit)),.75);
+        alb+=alb*.22*pow(1.-abs(dot(N,V)),2.5);rough=.92; // the loose fibres of cotton catch the light at the edges
       }else if((int(vC.b*255.+.5)&3)==2){ // a polo: honeycomb pique, a placket to the third button. The crew's is tipped in gold and white
         bool crew=(int(vC.g*255.+.5)&3)==1;
         vec2 k=g/vec2(.0021,.0018);k.x+=.5*mod(floor(k.y),2.);vec2 f=fract(k)-.5;float cell=smoothstep(.16,.44,length(f));alb*=mix(1.,.80+.24*cell,nr);N=bump(N,cell*.00030*nr,1.);float hang=fbm(vec2(vL.z*9.+vL.x*5.,y*3.1+vL.x*4.)+4.);N=bump(N,hang*.010,.9);alb*=.95+.08*hang;

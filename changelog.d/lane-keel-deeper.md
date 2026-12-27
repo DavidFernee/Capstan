@@ -44,3 +44,5 @@
   her crew and the guests are made again from the newest of Keel's people, whose faces differ more, and their skin shines less in the sun.
 - Research prototype (`research/keel-k7/`): *Enterprize*'s mooring lines are made fast on her posts turn by turn, and cast off the same way, by two hands that lead them round
   (`capstan/turns.cap`, after `research/keel-sailing/lib/bitts.cap`), and are hauled in over the rail hand over hand to lie ready.
+- Research prototype (`research/keel-k7/`): the crew's polos are a truer navy in a finer knit with soft folds, their tails ride on the thighs, so that trousers no
+  longer show through the hem, and they are not shaded as denim there.

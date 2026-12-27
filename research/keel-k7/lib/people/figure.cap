@@ -82,8 +82,9 @@ void polo_collar(Soup s,Person k,int c,int rgb){
 export void neck(Soup s,Person k){
     sheath(s,skin_of(k.build),ON_TRUNK,14150,16280,46,80,0,SKIN,k.face.skin);
 }
-// How a cloth is woven goes in the last two bits of its blue; for a polo, whether its edges are tipped goes in the last two of its green.
-export int woven_as(int c,bool tipped){int kind=(c>>24)&3;int o=(c&0xFFFFFC)|kind;if(kind==2){o=o&0xFFFCFF;if(tipped){o=o|0x100;}}return o;}
+// How a cloth is woven goes in the last two bits of its blue; for a polo, whether its edges are tipped goes in the last two of its green: 3 for one that the fashions library cut (CUT_POLO), whose edges are sewn on.
+const int CUT_POLO=1<<26;
+export int woven_as(int c,bool tipped){int kind=(c>>24)&3;int o=(c&0xFFFFFC)|kind;if(kind==2){o=o&0xFFFCFF;if(tipped){o=o|0x100;}if(((c>>26)&1)==1){o=o|0x300;}}return o;}
 // Teeth, tongue and the hollow of the mouth, as everybody has them, behind the lips of somebody made.
 export void within_lips(Soup s,Person k,Made m){
     Soup t=soup();mouth(t,k);raise_features(t);int dx=m.land[4].x-lip_front(k)*4;int dy=m.land[4].y-LIPS_Y*4;int last=-1;int g=0;
@@ -110,6 +111,11 @@ void on_the_back(Soup s,Person k,string word,int y,int high,int arch){
 }
 // Seen from behind, his left is on the left: z falls as the word goes on.
 P3 stitch(Body b,int x,int y,int high,int wide,int arch,int a,int c){int z=-(x+(a+c*180/1000)*high/1000);int h=y+c*high/1000+arch-arch*(z*2)/m_max(wide,1)*(z*2)/m_max(wide,1);if(let m=b.made){if(let _g=m.shirt){int on=m.out_through(p3(0,h,z),p3(16384,0,0),3200);if(on>0){return p3((on+14)*4,h*4,z*4);}}}int out_=to_skin(b,0,h,z,16384,0,3600);return p3((out_+138)*4,h*4,z*4);}
+// The tail of a shirt rides on the thighs as the trousers do, share for share, or a knee that is lifted would come through it. In the middle it lies across both.
+void goes_with_the_thigh(Soup s,int at_,int y,int z){
+    if(y>9850){return;}int w=250*(9850-y)/400;if(y<9450){w=250+400*(9450-y)/550;}if(y<8900){w=m_min(650+374*(8900-y)/700,1024);}w=w*m_min(m_abs(z),250)/250;int thigh=7;if(z<0){thigh=10;}
+    s.t[at_+3]=thigh*256;s.t[at_+4]=m_min(w*64,65535);
+}
 // A shirt's tail lies over the trousers: they are left out where it hides them, and near its hem it hangs outside whatever of them stands out furthest that way. Tenths.
 const int TAIL_LEVELS=40;const int TAIL_ROUND=64;
 void tail_out(Soup s,int from,int to,int trousers){
@@ -119,6 +125,7 @@ void tail_out(Soup s,int from,int to,int trousers){
         if(least>low+450){for(int c=0;c<3;c+=1){for(int q=0;q<3;q+=1){s.t[i+3+c*5+q]=s.t[i+3+q];}}}}
     for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){int a=i+3+c*5;int x=s.t[a];int y=s.t[a+1];int z=s.t[a+2];int l=(y-base)*1024/100-512;if(l>=(TAIL_LEVELS-1)*1024){continue;}l=m_max(l,0);int turn=turn_to(x,z)*TAIL_ROUND-2048;int w=(turn+4096*TAIL_ROUND)/4096;int part=(turn+4096*TAIL_ROUND)%4096;int l0=l/1024;int up=l%1024;
         int one=out_[l0*TAIL_ROUND+w%TAIL_ROUND]*(4096-part)/4096+out_[l0*TAIL_ROUND+(w+1)%TAIL_ROUND]*part/4096;int two=out_[(l0+1)*TAIL_ROUND+w%TAIL_ROUND]*(4096-part)/4096+out_[(l0+1)*TAIL_ROUND+(w+1)%TAIL_ROUND]*part/4096;int need=(one*(1024-up)+two*up)/1024+45;
+        goes_with_the_thigh(s,a,y,z);
         int far=m_max(m_isqrt(x*x+z*z),1);int fade=m_clamp((low+1900-y)*1024/1000,0,1024);if(need>far&&need>45){int r=far+(need-far)*fade/1024;s.t[a]=x*r/far;s.t[a+2]=z*r/far;}}}
 }
 export void torso(Soup s,Person k){
@@ -133,7 +140,7 @@ export void torso(Soup s,Person k){
     else if(top==1){hem(t,4,962,0,300,300,10,0,0);hem(t,4,972,0,300,300,18,0,0);hem(t,4,1004,0,300,300,20,0,0);hem(t,4,1028,0,300,300,44,256,150);hem(t,2,1090,0,300,300,52,256,400);hem(t,0,1180,0,300,300,46,256,750);hem(t,0,1270,0,240,240,34,257,0);hem(t,0,1340,0,240,240,22,257,0);}
     else{hem(t,4,988,0,300,300,9,0,0);hem(t,4,1022,0,300,300,10,256,150);hem(t,2,1090,0,300,300,15,256,400);hem(t,0,1180,0,300,300,16,256,750);hem(t,0,1270,0,240,240,13,257,0);hem(t,0,1340,0,240,240,10,257,0);}
     int fold=40;if(top==1){fold=95;}if(top>=2){fold=26;}
-    hem(t,2,1370,0,262,262,7,257,0);hem(t,3,1400,0,262,262,7,257,0);hem(t,4,1425,0,250,250,6,257,0);hem(t,6,1448,0,230,230,6,257,0);hem(t,8,1468,0,200,200,6,257,0);hem(t,9,1486,0,170,170,6,257,0);hem(t,10,1500,0,120,120,5,257,0);if(top<2){hem(t,10,1508,0,90,90,5,257,0);}bd=body_hung(k.build);int body0=s.t.len();bool one_piece=false;int shirt0=0;int shirt1=0;bool cut_=false;if(let m=k.build.made){if(let g=m.shirt){one_piece=true;cut_=true;shirt0=s.t.len();worn_shirt(s,g,k.wears.shirt|kind,TIPPING,shade(k.wears.shirt,2));shirt1=s.t.len();}else if(top>=2){one_piece=true;made_shirt(s,m,k.wears.shirt|kind,70,130,fold,k.build.trunk());}}if(!one_piece){drape(s,bd,CLOTH,k.wears.shirt|kind,t,64,5,fold,k.build.trunk());}if(!own_skin){to_the_arm(s,body0);}
+    hem(t,2,1370,0,262,262,7,257,0);hem(t,3,1400,0,262,262,7,257,0);hem(t,4,1425,0,250,250,6,257,0);hem(t,6,1448,0,230,230,6,257,0);hem(t,8,1468,0,200,200,6,257,0);hem(t,9,1486,0,170,170,6,257,0);hem(t,10,1500,0,120,120,5,257,0);if(top<2){hem(t,10,1508,0,90,90,5,257,0);}bd=body_hung(k.build);int body0=s.t.len();bool one_piece=false;int shirt0=0;int shirt1=0;bool cut_=false;if(let m=k.build.made){if(let g=m.shirt){one_piece=true;cut_=true;shirt0=s.t.len();worn_shirt(s,g,k.wears.shirt|kind|CUT_POLO,TIPPING,shade(k.wears.shirt,2));shirt1=s.t.len();}else if(top>=2){one_piece=true;made_shirt(s,m,k.wears.shirt|kind,70,130,fold,k.build.trunk());}}if(!one_piece){drape(s,bd,CLOTH,k.wears.shirt|kind,t,64,5,fold,k.build.trunk());}if(!own_skin){to_the_arm(s,body0);}
     if(top==0){t=new List<int>();hem(t,4,990,0,300,300,13,0,0);hem(t,4,1021,0,300,300,13,0,0);drape(s,bd,CLOTH,0x1C1712,t,40,1,0,0);blob(s,METAL,0x9A8A5A,-(to_skin(bd,40,10060,0,-16384,0,2400)+130)/10+4,1006,0,4,15,20,0);}
     // Collar, neck and the head on it. A collar is cut for the neck it goes round.
     int c=m_clamp((k.build.throat()*88/100-545)/10,-14,20);if(let m=k.build.made){c=m.collar_more();}
