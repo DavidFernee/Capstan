@@ -11,7 +11,7 @@
 //
 // LILT. In a tune that swings along, the second half of a beat comes a little late, by `lilt` hundredths of the beat, and lightly, and the first and third beats lean. Nobody writes it down; everybody does it together.
 //
-// STRINGS. In first position, each note goes on the highest string that has it; a held note is not left on an open string, which can't be rocked and rings on: a finger takes it on the string below.
+// STRINGS. In first position, each note goes on the highest string that has it; a held note is not left on an open string, which can't be rocked and rings on: a finger takes it on the string below. In a chord the open string is taken gladly: a fifth would want two fingers on one spot.
 export Phrasing read_strung(Score s,int part,int leader,int bars,int tempo,int under,int lilt){int until=s.ends;if(bars>0&&bars<s.bars.len()){until=s.bars[bars].at_;}
     List<Phrase_> led=phrased(s,line_of(s,leader,until),until);Clock_ c=beaten(s,led,until,tempo,false);List<Phrase_> own=phrased(s,line_of(s,part,until),until);
     List<Written> all_=s.of(part,0);List<Written> n=new List<Written>();for(int i=0;i<all_.len();i+=1){if(all_[i].at_<until){n.push(all_[i]);}}bool bows_=false;for(int i=0;i<n.len();i+=1){if(n[i].opens){bows_=true;}}List<bool> on=new List<bool>(n.len(),false);if(bows_){on=slurred_(s,n);}Adorned_ a=adorned(s,n,on,tempo);n=a.n;on=a.on;
@@ -31,7 +31,7 @@ void leads_in(List<Lead_> l,Score s,int part,int from,int until){int last=-1;for
 // Who has the tune in a bar, when it goes round from one to another: whoever has the most to say there, the higher player where two say as much.
 export int tune_in(Score s,int bar_){int from=s.bars[bar_].at_;int to=from+s.bars[bar_].long_;int who=0;int most=-1;for(int p=0;p<s.parts.len();p+=1){int many=0;int last=-1;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==p&&o.at_>=from&&o.at_<to&&o.at_!=last){last=o.at_;many+=1;}}if(many>most){most=many;who=p;}}return who;}
 export Air_ laid_on(Necked_ n,Phrasing p){List<Bowed_> l=new List<Bowed_>();int most=n.frames.len();
-    for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&o.long_>=QUICK_OPEN&&i>0&&l[i-1].string_==s-1);if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
+    for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&o.long_>=QUICK_OPEN&&i>0&&l[i-1].string_==s-1);if(o.rings||(i>0&&p.l[i-1].rings)){held=false;}if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
         int up=o.midi-n.opens[s];int f=0;if(up>0){f=n.frames[m_min(up,most)-1];}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:f});}List<bool> with_=new List<bool>();for(int i=0;i<l.len();i+=1){with_.push(p.l[i].rings);if(p.l[i].rings&&l[i].string_>=l[i+1].string_&&l[i+1].string_>0){int t=l[i+1].string_-1;int up=o_up(n,l[i],t);l[i].string_=t;l[i].finger=0;if(up>0){l[i].finger=1;}}}
     marks_fingers(n,l,with_);
     // Two strings sound together only side by side, and each with a finger of its own.

@@ -5,7 +5,8 @@
   passing under and his two whole pieces, play a tune on a tin whistle, slice
   a cucumber, hold a stick, a tumbler, a spoon and a table knife, and play one tune on thirteen instruments of the orchestra (the four bowed strings,
   eight winds and kettledrums) and at the piano, soft and loud as the phrase asks, with chords in the left hand and both pedals worked by the player's feet.
-  A pianist, a clarinettist and a string quartet read their parts from MusicXML, repeats, plucking and trills
+  A pianist, a clarinettist, a cellist alone and a string quartet read their parts from MusicXML, repeats, plucking,
+  trills and two strings under one bow
   included, and practise them.
   The violinist plays the opening of the Nutcracker, and practises each note for its place
   and its vibrato. Nails are clear plates over beds of blood that pale when pressed. The

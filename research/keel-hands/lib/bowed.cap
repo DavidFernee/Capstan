@@ -88,7 +88,7 @@ export void by_heart(Necked_ n,Air_ air,Phrasing p,Ear_ e,int from,int upto,int 
     List<bool> moved=new List<bool>(air.l.len(),false);for(int i=0;i<air.l.len()&&i<=upto;i+=1){Bowed_ o=air.l[i];if(o.finger==0||i<from){continue;}
         // Where a place like it was only got with another finger, that one is used from the start.
         if(i>0&&i+1<air.l.len()){for(int j=i-1;j>0;j-=1){if(moved[j]&&air.l[j].midi==o.midi&&air.l[j-1].midi==air.l[i-1].midi&&air.l[j+1].midi==air.l[i+1].midi){if(may_finger(f,i,air.l[j].finger)){put_finger(f,i,air.l[j].finger);moved[i]=true;}break;}}}
-        int least=got_right(n,air,p,e,f,i,tries);if(least<=MISSED||!air.reads()||n.whole<4000){continue;}
+        int least=got_right(n,air,p,e,f,i,tries);if(least<=MISSED||!air.reads()||n.thin()){continue;}
         // Not got at all: a player marks another finger over it, and tries that.
         int own=o.finger;List<int> kept=learnt_at(e,i);for(int g=1;g<5;g+=1){if(!may_finger(f,i,g)){continue;}int had=o.finger;put_finger(f,i,g);learns_at(e,i,listed_in("0 0 0 0 0 0"));e.wide[i]=p.l[i].warm;int c=got_right(n,air,p,e,f,i,tries);if(c<least){least=c;own=g;kept=learnt_at(e,i);}put_finger(f,i,had);}
         if(own!=o.finger){moved[i]=true;put_finger(f,i,own);}learns_at(e,i,kept);f.lets_[m_max(i-1,0)]=e.lets[m_max(i-1,0)];f.when_[i]=e.when_[i];f.shown(i,e.by[i]);f.lands[i]=e.lands[i];f.warm[i]=e.wide[i];f.sides[i]=e.side[i];}}
@@ -145,6 +145,8 @@ export Stroked bowed_for(Bowed4_ w,Air_ air,Phrasing p){if(w.n.whole==STRING_LON
     // The bow makes its way to where the next note wants it, rather than jumping there.
     List<int> least=new List<int>(b.speed.len(),0);int at_=0;for(int i=0;i<least.len();i+=1){Bowed_ o=air.l[p.note_at(i)];int to=q_to(q_exp(-(o.midi-w.n.opens[o.string_])*15505440),w.n.whole)/w.near_*1024;if(i==0){at_=to;}at_+=(to-at_)/12;least[i]=at_/1024;}
     for(int i=0;i<b.speed.len();i+=1){b.speed[i]=b.speed[i]/100*w.slow;b.force[i]=b.force[i]/100*w.hard/100*(100+w.deep*(3-b.string_[i]));
+        // A viola's upper strings sag under as much weight as that, and its chords with them.
+        if(w.n.whole==3700&&air.paired(p.note_at(i)-1)){b.force[i]=b.force[i]/100*76;}
         // Drawn very slowly, over a last note of many seconds, a thick string still wants enough weight to hold it, or it only whistles.
         if(w.n.whole>=4000){int still=q_mul(HOLDS_IT,q_min(Q_ONE,q_abs(b.speed[i])*20));if(air.paired(p.note_at(i)-1)){still=still*2;}b.force[i]=q_max(b.force[i],still);}
         b.bridge[i]=m_max(b.bridge[i]/STRING_LONG*w.n.whole/100*w.off_,mm_(least[i]));b.place[i]=1200*1024+(b.place[i]-1200*1024)/100*w.slow;}return b;}
