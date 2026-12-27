@@ -42,6 +42,7 @@ export const int DO_HOME = 14;
 export const int DO_PICTURE = 15;
 export const int DO_MOVE = 16;
 export const int DO_HUSH = 17;
+export const int DO_CARDS = 18;
 
 export struct Halyard {
     int kind;               // what hangs first, or HANG_NONE
@@ -74,7 +75,7 @@ export int icon_of(int verb) {
     if (verb == DO_SEND || verb == DO_POST) { return ICON_SEND; } if (verb == DO_TAKE || verb == DO_EMPTY) { return ICON_TAKE; } if (verb == DO_OPEN) { return ICON_OPEN; }
     if (verb == DO_AWAY) { return ICON_AWAY; } if (verb == DO_SHUT) { return ICON_CLOSE; } if (verb == DO_GIVE) { return ICON_GIVE; } if (verb == DO_WRITE) { return ICON_WRITE; }
     if (verb == DO_CALL) { return ICON_CALL; } if (verb == DO_CHECK) { return ICON_CHECK; } if (verb == DO_HOME) { return ICON_HOME; } if (verb == DO_PICTURE) { return ICON_PICTURE; }
-    if (verb == DO_HUSH) { return ICON_HUSH; }
+    if (verb == DO_HUSH) { return ICON_HUSH; } if (verb == DO_CARDS) { return ICON_SHOW; }
     return ICON_WAVES;
 }
 
@@ -133,6 +134,8 @@ void first_choices(Desk d, List<Choice> l) {
     offer(l, ACT_VERB, DO_PICTURE, "Change picture", "What is behind everything", HANG_NONE, ICON_PICTURE, "This screen");
     if (d.moving) { offer(l, ACT_VERB, DO_MOVE, "Keep it still", "The picture stops moving", HANG_NONE, ICON_STILL, "This screen"); }
     else { offer(l, ACT_VERB, DO_MOVE, "Let it move", "The picture moves again", HANG_NONE, ICON_WAVES, "This screen"); }
+    if (d.cards() > 0) { offer(l, ACT_VERB, DO_CARDS, "Turn the cards off", "Above the programs", HANG_NONE, ICON_AWAY, "This screen"); }
+    else { offer(l, ACT_VERB, DO_CARDS, "Turn the cards on", "Above the programs", HANG_NONE, ICON_SHOW, "This screen"); }
 }
 
 void thing_verbs(Desk d, List<Choice> l, int i) {
@@ -321,4 +324,5 @@ void carry_out(Desk d) {
     if (v == DO_PICTURE) { d.raise_sheet(SHEET_PICTURE, 0); }
     if (v == DO_MOVE) { d.moving = !d.moving; }
     if (v == DO_HUSH) { d.hush(); }
+    if (v == DO_CARDS) { if (d.cards() > 0) { d.act(ACT_CARDS, 0); } else { d.act(ACT_CARDS, 1); } }
 }
