@@ -415,7 +415,7 @@ After a no, or after 60 seconds, the browser goes back to its page for a site th
 - *A taken-over approver* could approve anything. It is kept small, never shows or opens anything from a
   site, and holds no network link.
   Having the network program check a signature as well would not help yet: with a built-in reader the approver
-  itself asks the machine's chip to sign. It would help once every reader signs for itself, so the message keeps room for the statement of §4.4.
+  itself asks the machine's chip to sign. It would help once every reader signs for itself. Until then the message has no field for a signature, because one that nothing checks would only mislead.
 - *A person who approves without reading.* The host is always shown, but nobody can be made to look.
 - *A taken-over desktop* can still refuse to ask, or ask for the wrong host and hope. The
   approver's screen and the phone then show the wrong host.
