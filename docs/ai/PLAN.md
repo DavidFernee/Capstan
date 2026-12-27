@@ -207,6 +207,26 @@ commits, pushes or merges.
 Honestly: our own small model will not reach step 1 by itself; the free helper models on the
 MacBook may, which is why the exercises are scored with and without them and the scores say which.
 
+## The five weeks on the MacBook, and after
+
+The week-by-week programme, with what each week learns, its data, the test it must pass before the
+next, the time it should take and what it may be trusted with, is `tools/ai/mac/programme.txt`; the
+dashboard shows the same file. In short: week 1, the small neural model tuned (gate: held-out below
+2.6 bits a byte, backed by the 2.80 measured so far); week 2, a wider model that starts writing
+code (below 2.0, and 1 in 10 short bodies compile); week 3, the first whole-number transformer
+(below 1.29, beating the counting model); week 4, learning from helper-written programmes that pass
+the compiler and tests, scored on 50 exercises of our own; week 5, a separate reading model on the
+public-domain library, and the first test against step 1 of the trust bar. Weeks 2 to 5 are
+estimates, marked so; each week's code is written in the cloud and pushed before the week starts.
+
+The runner (`tools/ai/mac/runner.sh`) runs the current week by itself, with no Claude session
+connected: a launch agent starts it at login, each round saves its weights so a run carries on
+after a stop, a restart or sleep, it uses at most (cores - 2) workers and at most four, and it
+stops between rounds when the Stop app on the desktop is opened. The dashboard
+(`tools/ai/mac/dashboard.cap`, a Capstan program) writes a page from the logs only.
+`tools/ai/mac/install.sh` sets it up; `uninstall.sh` removes everything it made outside
+`~/Capstan/capstan-ai`.
+
 ## The aim: code better than any other model
 
 David's aim (27 December 2026): "let's make it code better than any other model, except, perhaps,

@@ -1,7 +1,7 @@
 // capstan-ai-train: trains Capstan AI's stage 1a model and keeps its weights (tools/ai/train.cap).
 // Run it through bin/capstan-ai train.
 //
-//   capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED]
+//   capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED] [RATE]
 //
 // Reads every .cap file under REPO (one in twenty held out by a hash of its path), and trains for
 // ROUNDS rounds of STEPS steps, each spread across the whole corpus. Before the first round it
@@ -16,7 +16,7 @@
 const int HELD_SCORE = 50000;
 
 private int usage() {
-    println("usage: capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED]");
+    println("usage: capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED] [RATE]");
     return 2;
 }
 
@@ -28,8 +28,13 @@ int main() {
     int seed = 1;
     if (let r = validate_range(a[2], 1, 10000)) { rounds = r; } else { return usage(); }
     if (let s = validate_range(a[3], 1000, 100000000)) { steps = s; } else { return usage(); }
+    int rate = 6;
     if (a.len() >= 5) {
         if (let sd = validate_range(a[4], 1, 1000000)) { seed = sd; } else { return usage(); }
+    }
+    if (a.len() >= 6) {
+        // The learning rate is 2^-RATE.
+        if (let rt = validate_range(a[5], 2, 16)) { rate = rt; } else { return usage(); }
     }
     if (let repo = host_arg_directory(0, "read,list")) {
         if (let scratch = host_arg_directory(1, "read,write,create")) {
@@ -40,6 +45,7 @@ int main() {
                 return 1;
             }
             NeuralModel m = neural_new(seed);
+            neural_set_rate(m, rate);
             if (neural_load(m, scratch)) { println("carrying on from the saved weights"); } else { println("starting from new weights"); }
             neural_print("held-out bits per byte at the start: ", neural_bits(m, c.held, 0, HELD_SCORE), HELD_SCORE);
             int round = 1;

@@ -707,6 +707,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/std/num.cap" "$ROOT/lib/ai/corpus
 else
   bad "lib/ai tests" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/std/text.cap" "$ROOT/tools/ai/mac/dashboard.cap" 2>&1)"; then
+  ok "capstan-ai-dashboard checks"
+else
+  bad "capstan-ai-dashboard checks" "$out"
+fi
 if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/std/num.cap" "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/model.cap" "$ROOT/tools/ai/train.cap" 2>&1)"; then
   ok "capstan-ai-train checks"
 else

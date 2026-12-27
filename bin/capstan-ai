@@ -10,7 +10,7 @@
 #                                                With CAPSTAN_AI_HELPER=MODEL.gguf, a free model run on this
 #                                                machine is then asked (CAPSTAN_AI_HELPER_ROUNDS times at most),
 #                                                each time with the compiler's and tests' verdict on its last answer
-#   bin/capstan-ai train SCRATCH ROUNDS STEPS [SEED] [REPO]
+#   bin/capstan-ai train SCRATCH ROUNDS STEPS [SEED] [REPO] [RATE]
 #                                                train the stage 1a model (lib/ai/model.cap) for ROUNDS rounds of
 #                                                STEPS steps, carrying on from SCRATCH/neural-1a.txt if it is there;
 #                                                prints training and held-out bits per byte after each round and
@@ -52,14 +52,14 @@ sys.stdout.buffer.write(re.sub(rb"\\(\\|x([0-9a-fA-F]{2}))", lambda m: b"\\" if 
 cmd="${1:-}"; shift || true
 case "$cmd" in
   train)
-    [[ $# -ge 3 ]] || { echo "usage: capstan-ai train SCRATCH ROUNDS STEPS [SEED] [REPO]" >&2; exit 2; }
+    [[ $# -ge 3 ]] || { echo "usage: capstan-ai train SCRATCH ROUNDS STEPS [SEED] [REPO] [RATE]" >&2; exit 2; }
     newest=0; for f in "${TRAIN_SRC[@]}"; do [[ "$f" -nt "$TRAIN_BIN" ]] && newest=1; done
     if [[ ! -x "$TRAIN_BIN" || $newest == 1 ]]; then
       [[ -x "$ROOT/build/capstanc" ]] || make -C "$ROOT" bootstrap >&2
       "$ROOT/bin/capstan" build "${TRAIN_SRC[@]}" -o "$TRAIN_BIN" --release >&2
     fi
     mkdir -p "$1"
-    "${LAUNCH[@]}" "$TRAIN_BIN" "${5:-$ROOT}" "$1" "$2" "$3" "${4:-1}" ;;
+    "${LAUNCH[@]}" "$TRAIN_BIN" "${5:-$ROOT}" "$1" "$2" "$3" "${4:-1}" "${6:-6}" ;;
   score)
     build; "${LAUNCH[@]}" "$BIN" score "${1:-$ROOT}" ;;
   complete)
