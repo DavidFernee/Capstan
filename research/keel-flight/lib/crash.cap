@@ -19,6 +19,7 @@
 export const int CRASH_HZ=480;
 export const int PARTS=17;
 export const int CABIN=0;export const int NOSE=1;export const int BOOM=2;export const int FIN=3;export const int TAIL_L=4;export const int TAIL_R=5;export const int ROOT_L=6;export const int ROOT_R=7;export const int TIP_L=8;export const int TIP_R=9;export const int LEG_L=10;export const int LEG_R=11;export const int LEG_N=12;export const int LID=13;
+const int STIFFEST=1<<44;                         // newton metres for each step squared, as q_ numbers: more, turned into newton metres and squared, would not fit
 const int LARGE=65536;                            // newton metres are divided by this to be turned, for the engine's products must stay under 682
 const int SEATS=14;                               // the rest are for what comes later: none is used yet
 export struct Bit { Rigid body;int area;int drag;bool made;int box;int hy;int wide;int full;int wet; }      // wing area it presents to the air from above, m2, and its drag area; how much water it keeps out, m3
@@ -97,9 +98,11 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
         // Turned out of line: half the sum of each axis crossed with its fellow, less what it has bent to for good; along b's own axes, for a wing is far stiffer one way than another.
         int ex=(cross1(a.m21,a.m31,b.m21,b.m31)+cross1(a.m22,a.m32,b.m22,b.m32)+cross1(a.m23,a.m33,b.m23,b.m33))/2;int ey=(cross1(a.m31,a.m11,b.m31,b.m11)+cross1(a.m32,a.m12,b.m32,b.m12)+cross1(a.m33,a.m13,b.m33,b.m13))/2;int ez=(cross1(a.m11,a.m21,b.m11,b.m21)+cross1(a.m12,a.m22,b.m12,b.m22)+cross1(a.m13,a.m23,b.m13,b.m23))/2;
         b.inward(ex,ey,ez);int e1=b.h1-j.r1;int e2=b.h2-j.r2;int e3=b.h3-j.r3;b.inward(b.wx-a.wx,b.wy-a.wy,b.wz-a.wz);int w1=b.h1;int w2=b.h2;int w3=b.h3;
-        int t1=q_mul(j.s1,f_to_q(e1))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;int t2=q_mul(j.s2,f_to_q(e2))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;int t3=q_mul(j.s3,f_to_q(e3))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;
+        // The roots of a tall tree are so stiff that this would pass the largest number there is. It is then `less` times too small, far over what they bear all the same, and how much of the turn is kept is made smaller to match.
+        int t1=q_mul(j.s1,f_to_q(e1));int t2=q_mul(j.s2,f_to_q(e2));int t3=q_mul(j.s3,f_to_q(e3));int less=q_max(q_abs(t1),q_max(q_abs(t2),q_abs(t3)))/STIFFEST+1;
+        t1=t1/less*(CRASH_HZ/10)*(CRASH_HZ/10)*15;t2=t2/less*(CRASH_HZ/10)*(CRASH_HZ/10)*15;t3=t3/less*(CRASH_HZ/10)*(CRASH_HZ/10)*15;
         int t=q_sqrt(q_mul(t1/LARGE,t1/LARGE)+q_mul(t2/LARGE,t2/LARGE)+q_mul(t3/LARGE,t3/LARGE))*LARGE;
-        if(t>j.bends){int keep=q_to_f(q_div(j.bends,t));int go=F_ONE-keep;j.r1+=f_mul(e1,go);j.r2+=f_mul(e2,go);j.r3+=f_mul(e3,go);j.bent=f_to_q(f_length(j.r1,j.r2,j.r3));t1=q_mul(t1,f_to_q(keep));t2=q_mul(t2,f_to_q(keep));t3=q_mul(t3,f_to_q(keep));if(j.bent>j.turns){self.lets_go(j);return;}}
+        if(t>j.bends){int keep=q_to_f(q_div(j.bends,t));int go=F_ONE-keep/less;j.r1+=f_mul(e1,go);j.r2+=f_mul(e2,go);j.r3+=f_mul(e3,go);j.bent=f_to_q(f_length(j.r1,j.r2,j.r3));t1=q_mul(t1,f_to_q(keep));t2=q_mul(t2,f_to_q(keep));t3=q_mul(t3,f_to_q(keep));if(j.bent>j.turns){self.lets_go(j);return;}}
         t1+=q_mul(j.s1,f_to_q(w1))*CRASH_HZ*3/20;t2+=q_mul(j.s2,f_to_q(w2))*CRASH_HZ*3/20;t3+=q_mul(j.s3,f_to_q(w3))*CRASH_HZ*3/20;b.arm(q_to_f(t1)/LARGE,q_to_f(t2)/LARGE,q_to_f(t3)/LARGE);t1=b.h1*LARGE;t2=b.h2*LARGE;t3=b.h3*LARGE;if(j.a!=0&&!a.held){a.twist(t1,t2,t3);}if(!b.held){b.twist(-t1,-t2,-t3);}
     }
     void lets_go(Joint j){if(!j.on){return;}j.on=false;j.snap=self.ticks;if(j.a!=0){self.torn+=1;self.bang=q_max(self.bang,q_int(60));}}

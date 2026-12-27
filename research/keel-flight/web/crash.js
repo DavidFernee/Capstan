@@ -24,8 +24,8 @@ const Q4 = { of: (f, o) => [f[o], f[o + 1], f[o + 2], f[o + 3]], toward(a, b, t)
 
 // A sheet of a light building looks as the building did (land.js, HOUSE_F), seen from wherever it has got to.
 const SHEET_V = COMMON + `
-layout(location=0) in vec3 aAt; layout(location=1) in vec3 aOwn; uniform mat4 uView; uniform vec4 uKind; uniform vec3 uHue3; out vec3 vAt, vOwn; flat out vec3 vHue; flat out vec4 vSort;
-void main() { vAt = aAt; vOwn = aOwn; vHue = uHue3; vSort = uKind; gl_Position = uView * vec4(aAt, 1.); }`;
+layout(location=0) in vec3 aAt; layout(location=1) in vec3 aOwn; uniform mat4 uView; uniform vec4 uKind; uniform vec3 uHue3; uniform vec2 uSeat; out vec3 vAt, vOwn; flat out vec3 vHue; flat out vec4 vSort;
+void main() { vAt = aAt; vOwn = aOwn; vHue = uHue3; vSort = vec4(uKind.x, dice(uSeat), uKind.zw); gl_Position = uView * vec4(aAt, 1.); }`;
 const PATCHES = 7;
 
 // What stands within reach of a place on the land: trees, and buildings with the control tower and the power lines' towers among them.
@@ -72,7 +72,7 @@ class Crash {
       // Where her way takes her into it, if it does; one that she misses by a wing's length is left solid, and costs nothing.
       for (let t = -2; t < 90 && !at; t++) { const u = x + this.head[0] * t - h.x, w = z + this.head[2] * t - h.z, q = [u * cs + w * sn, -u * sn + w * cs]; if (Math.abs(q[0]) < h.hx + 7 && Math.abs(q[1]) < h.hz + 7) at = [u + this.head[0] * 7, w + this.head[2] * 7]; }
       if (h.i < 0 || !at || this.lights.length > 1) { R.c_shed(h.x - ox, h.z - oz, foot, h.hx, h.hz, a, h.tall * .87); continue; }
-      const l = C.homes, small = (l[h.i * 8 + 7] >> 8) & 255, eave = h.tall * (small ? .60 : .86), hue = [l[h.i * 8 + 6] & 255, (l[h.i * 8 + 6] >> 8) & 255, l[h.i * 8 + 7] & 255].map(v => (v / 255) ** 2), n = R.c_sheets(); R.c_light(h.x - ox, h.z - oz, foot, h.hx, h.hz, a, eave, h.tall, small, at[0] * cs + at[1] * sn, -at[0] * sn + at[1] * cs); this.lights.push({ i: h.i, x: h.x - ox, z: h.z - oz, foot, hx: h.hx, hz: h.hz, cs, sn, eave, tall: h.tall, small, hue, from: n, to: R.c_sheets() }); }
+      const l = C.homes, small = (l[h.i * 8 + 7] >> 8) & 255, eave = h.tall * (small ? .60 : .86), hue = [l[h.i * 8 + 6] & 255, (l[h.i * 8 + 6] >> 8) & 255, l[h.i * 8 + 7] & 255].map(v => (v / 255) ** 2), n = R.c_sheets(); R.c_light(h.x - ox, h.z - oz, foot, h.hx, h.hz, a, eave, h.tall, small, at[0] * cs + at[1] * sn, -at[0] * sn + at[1] * cs); this.lights.push({ i: h.i, seat: [l[h.i * 8] / 2, l[h.i * 8 + 1] / 2], x: h.x - ox, z: h.z - oz, foot, hx: h.hx, hz: h.hz, cs, sn, eave, tall: h.tall, small, hue, from: n, to: R.c_sheets() }); }
     this.broken = this.lights.map(b => b.i); { const n = R.c_sheets(), f = new Float32Array(R.memory.buffer, R.c_out(), n * 3); this.sheets = []; for (let i = 0; i < n; i++) this.sheets.push([f[i * 3], f[i * 3 + 1], f[i * 3 + 2]]); } this.bows = []; R.c_go();
     this.lie = PARTED * EACH + this.trees.length * EACH; this.rows = this.lie + this.sheets.length * EACH + DENTS; this.film = [this.kept()]; this.puffs = []; this.puffed = 0; this.t = 0; this.debt = 0; this.quiet = false; this.phase = 'live'; this.torn = 0; this.eye = null; this.spun = 0; const d = new Float32Array(R.memory.buffer, R.c_dents(), 1 + DENTS * 5); this.skins = []; for (let i = 0; i < Math.min(d[0], DENTS); i++) this.skins.push([d[1 + i * 5], d[2 + i * 5], d[3 + i * 5], d[4 + i * 5]]);
     // Nobody is in what is about to be broken: when she strikes hard, both have already left her.
@@ -114,7 +114,7 @@ class Crash {
           const low = down ? d === N - 1 : d === 0, high = down ? d === 0 : d === N - 1; let l = [u, y, v]; if (!roof && low && !awake) l = [u, y, v + (down ? 1.4 : -1.4)]; if (end && high) { const z = own(l)[2]; l = [u, y, v + (down ? -1 : 1) * (b.tall - b.eave) * Math.max(1 - Math.abs(z) / b.hz, 0)]; }
           at.push(V.add(turn(q, l), p)); seat.push(own([l[0], 0, l[2]])); }
         for (let c = 0; c < PATCHES; c++) for (let d = 0; d < PATCHES; d++) if (cell(c, d) !== 127) { const k = c * N + d; for (const e of [k, k + 1, k + N, k + N, k + 1, k + N + 1]) out.push(...at[e], ...seat[e]); } }
-      if (!out.length) continue; gl.uniform4f(g.u.uKind, b.small, dice(b.i), b.eave, roof); gl.uniform3fv(g.u.uHue3, b.hue); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, out.length / 6); }
+      if (!out.length) continue; gl.uniform4f(g.u.uKind, b.small, 0, b.eave, roof); gl.uniform2f(g.u.uSeat, ...b.seat); gl.uniform3fv(g.u.uHue3, b.hue); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, out.length / 6); }
     gl.bindVertexArray(null);
   }
   // Trees that have come loose are drawn by themselves; land.js leaves them out of the wood.
