@@ -1,0 +1,10 @@
+// The sound of C. P. E. Bach's C major as these hands play it.     scale_sound OUT.wav HANDS ROUNDS          HANDS 0 left, 1 right, 2 both; ROUNDS of practice first
+int round_of(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(3,4096,4200);if(a.len()!=3){return 2;}int hands=round_of(a[1],2);int rounds=round_of(a[2],60);if(hands<0||rounds<1){return 2;}
+    Pianist p=c_major(hands,rounds);int end=C_LASTS+1200;p.run(C_LASTS);List<int> l=silence_(end);List<int> r=silence_(end);Board_ d=board_(end);
+    // No pedal: each string sounds until its key comes up.
+    for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];if(b.at_<LEAD_IN-60){continue;}int until=p.rings(b.midi,b.at_+40,end);d.strike_(b.at_,b.midi,b.hard,until);}
+    d.sounds(l,r);
+    List<int> both=new List<int>();for(int i=0;i<l.len();i+=1){both.push((l[i]+r[i])/2);}in_room(both,p3(qn(31,10),qn(8,10),qn(1,1)),false,l,r);
+    int most=1;for(int i=0;i<l.len();i+=1){most=m_max(most,m_max(m_abs(l[i]),m_abs(r[i])));}for(int i=0;i<l.len();i+=1){l[i]=l[i]*4096/most*3400;r[i]=r[i]*4096/most*3400;}
+    if(arg_write(0,wave16_stereo(l,r,RATE_))!=0){println("the file could not be written");return 1;}println($"{p.struck} of {p.due} notes struck, {p.wrong} other keys grazed, {end/1000} seconds");return 0;}

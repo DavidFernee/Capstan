@@ -1,0 +1,115 @@
+// Keel cloth: complexion. What skin, eyes, lips, teeth and hair look like, worked out for each place on a face.
+//
+// #1219 lays a face out in parts and names them (lib/people/face: eyeball, lash, lid, tooth, lip, brow, and how thick hair grows), and leaves
+// the painting to its shader. This is that painting done in Capstan, after shaders/mesh.frag, for a renderer that has no shader.
+//
+// THE COLOUR OF SKIN IS MOSTLY NOT PAINTED. How it changes over a face follows from how much melanin and how much blood there is: light goes in, is turned about, is
+// partly drunk, and comes out. The figures are those that #1223's medical library gathered, taken here from the same sources and not from its
+// files, which its own rules keep apart from the game:
+//   scattering 46 (wavelength/500)^-1.421 per cm: S. L. Jacques, Phys. Med. Biol. 58 (2013) R37, Table 2
+//   haemoglobin: S. Prahl's compilation, omlc.org; melanosomes and bloodless tissue: J. Biomed. Opt. 25 (2020) 085003, Table 1
+//   how much comes back out: H. W. Jensen and others, A Practical Model for Subsurface Light Transport (2001), its diffusion term
+// How much blood lies under each part of a face is judged by eye. Not medical.
+export struct Tone { int melanin;List<int> table; }                                  // melanosomes, thousandths of the outer layer
+const int MELANIN_STEPS=40;const int BLOOD_STEPS=24;
+// e to the minus x; both 65536ths.
+export int dies_away(int x){if(x<=0){return 65536;}if(x>1000000){return 0;}int y=x*94548/65536;int k=y>>16;int f=y&65535;int g=f*f/65536;return (65536-f*45426/65536+g*15743/65536-g*f/65536*3338/65536)>>k;}
+// What part of the light comes back, 4096ths: melanin in thousandths, blood in ten-thousandths of the volume, wave 0 red, 1 green, 2 blue.
+export int comes_back(int melanin,int blood,int wave){
+    int scatter=3470;int red_=892;int plain=33;int dark=350;if(wave==1){scatter=4020;red_=17800;plain=46;dark=494;}if(wave==2){scatter=5100;red_=16100;plain=102;dark=865;}     // hundredths per cm; dark per cm
+    int drinks=plain*100+red_*blood/100;int away=drinks*1000/(scatter*100+drinks)*65536/1000;away=drinks*65536/(scatter*100+drinks);int root=m_isqrt(away*3*65536);
+    int out_=(65536-away)/2*(65536+dies_away(root*433/100))/65536*dies_away(root)/65536;int through=dies_away(dark*melanin/1000*65536/1000*18);
+    return m_min(out_*through/65536*135/100/16,3900);
+}
+// A skin as dark as a colour is: its melanin is found, and everything else follows.
+export Tone tone_of(int rgb){
+    int g=(rgb>>8)&255;int want=g*g/16;int lo=5;int hi=460;for(int i=0;i<10;i+=1){int mid=(lo+hi)/2;if(comes_back(mid,60,1)>want){lo=mid;}else{hi=mid;}}
+    // Three wavelengths cannot give every shade that #1219 lists, and give dark skin too orange. So all of it is leaned towards the listed colour.
+    List<int> lean=new List<int>();for(int w=0;w<3;w+=1){int c=(rgb>>(16-w*8))&255;int is=m_max(comes_back(lo,60,w),1);lean.push(m_clamp((c*c/16*1000/is*92+1000*8)/100,500,4000));}
+    Tone t=new Tone{melanin:lo,table:new List<int>()};for(int m=0;m<=MELANIN_STEPS;m+=1){for(int b=0;b<=BLOOD_STEPS;b+=1){for(int w=0;w<3;w+=1){t.table.push(comes_back(lo*(m*2+20)/60,b*20,w)*lean[w]/1000);}}}return t;   // from a third of it to one and two thirds
+}
+// much: melanin against the person's own, thousandths. blood: ten-thousandths.
+void of_flesh(Tone t,int much,int blood,Painted o){
+    int m=m_clamp((much*60/1000-20)*128,0,MELANIN_STEPS*256-1);m=m_clamp((much*60-20000)*128/1000,0,MELANIN_STEPS*256-1);int b=m_clamp(blood*256/20,0,BLOOD_STEPS*256-1);int i=m>>8;int f=m&255;int j=b>>8;int g=b&255;List<int> l=t.table;
+    int p=(i*(BLOOD_STEPS+1)+j)*3;int q=p+(BLOOD_STEPS+1)*3;o.r=((l[p]*(256-g)+l[p+3]*g)*(256-f)+(l[q]*(256-g)+l[q+3]*g)*f)>>16;o.g=((l[p+1]*(256-g)+l[p+4]*g)*(256-f)+(l[q+1]*(256-g)+l[q+4]*g)*f)>>16;o.b=((l[p+2]*(256-g)+l[p+5]*g)*(256-f)+(l[q+2]*(256-g)+l[q+5]*g)*f)>>16;
+}
+// What is found at a place. Light 4096ths; rough and shine as lib/draw has them; open: how much of the light gets in, 1024ths; soft: light spreads in it.
+export struct Painted { int r;int g;int b;int rough;int gloss;int open;bool soft;P3 n; }
+export Painted nothing_painted(){return new Painted{r:0,g:0,b:0,rough:7600,gloss:60,open:1024,soft:true,n:p3(0,0,0)};}
+void coloured(Painted o,int r,int g,int b){o.r=r;o.g=g;o.b=b;}
+void tinted_by(Painted o,int r,int g,int b){o.r=o.r*r/1000;o.g=o.g*g/1000;o.b=o.b*b/1000;}
+void towards(Painted o,int r,int g,int b,int part){o.r+=(r-o.r)*part/1024;o.g+=(g-o.g)*part/1024;o.b+=(b-o.b)*part/1024;}
+// 0 at a, 1024 at b, eased; a may be above b.
+int climbs(int a,int b,int x){int t=m_clamp((x-a)*1024/(b-a),0,1024);return t*t/1024*(3072-2*t)/1024;}
+// 1024 in the middle, falling away as a bell does: d and wide in the same measure.
+int bell(int d,int wide){int q=m_abs(d)*1024/wide;if(q>3600){return 0;}return dies_away(q*q/16)>>6;}
+int bell2(int a,int b,int wide){return bell(a,wide)*bell(b,wide)/1024;}
+const int IS_EYE=1;const int IS_LASH=2;const int IS_INSIDE=3;const int IS_TOOTH=4;const int IS_LOW_TOOTH=5;const int IS_NOSTRIL=6;const int IS_GUM=7;const int IS_LOW_GUM=8;const int IS_RIM=9;const int IS_BROW=10;
+// Where a feature was before faces were lengthened a little (lib/people/face: raise_features), hundredths of a millimetre.
+int as_laid(int y){int t=y/4;int g=t;for(int i=0;i<4;i+=1){g=t-(feature_raised(g)-g);}return y*5/2-(t-g)*10;}
+// The skin at a place on somebody. x y z: the rest pose, fortieths of a millimetre, x less than 0 in front; code: what #1219 says it is; v: what it
+// says more of it; n: which way it faces; foot: how much one sample covers, sixteenths of a millimetre; rgb: the skin's colour as listed.
+export void paint_skin(Painted o,Tone t,int rgb,int x4,int y4,int z4,int code,int v,int foot){
+    o.rough=7600;o.gloss=58;o.open=1024;o.soft=true;int x=x4*5/2;int z=z4*5/2;int y=y4*5/2;bool face_=y4>60200;if(y>158800){y=as_laid(y4);}int away=m_abs(z);int part=(code>>4)&15;bool named_=face_&&(code&3855)==514&&part>0;int id=jumble(rgb&4095,rgb>>12);
+    if(named_&&part==IS_EYE){eye_at(o,id,(rgb>>8)&255,x,y,z,code>>12);return;}
+    if(named_&&part==IS_LASH){coloured(o,60,45,36);o.gloss=20;o.rough=9000;o.soft=false;return;}
+    if(named_&&part==IS_BROW){o.gloss=30;o.rough=9000;o.soft=false;int g=(rgb>>8)&255;int r=(rgb>>16)&255;int b=rgb&255;coloured(o,r*r/24,g*g/24,b*b/24);return;}
+    if(named_&&(part==IS_TOOTH||part==IS_LOW_TOOTH)){int neck=1024-climbs(0,14000,v);coloured(o,2450,2230,1800);tinted_by(o,1000-neck/10,1000-neck*24/100,1000-neck*45/100);o.rough=2600;o.gloss=90;o.open=620;o.soft=false;return;}
+    if(named_&&(part==IS_GUM||part==IS_LOW_GUM)){of_flesh(t,500,440,o);tinted_by(o,700,560,560);o.rough=3400;o.gloss=80;o.open=380;return;}
+    if(named_&&part==IS_INSIDE&&v>40000){coloured(o,80,24,20);o.gloss=10;o.open=300;o.soft=false;return;}
+    // Skin. Blood and pigment lie in patches, small and large.
+    int big=smooth_lump(z4+x4/2+90000,y4+40000,640)-500;int mid=smooth_lump(z4-x4+30000,y4+9000,210)-500;int fine_=0;if(foot<14){fine_=smooth_lump(z4+x4+7000,y4,26)-500;}
+    int blood=58+big*30/1000+mid*18/1000;int much=1000+big*70/1000-mid*90/1000+fine_*40/1000;
+    if(named_&&part==IS_RIM){of_flesh(t,700,170+v/400,o);o.rough=3000;o.gloss=90;return;}
+    if(named_&&part==IS_NOSTRIL){of_flesh(t,1000,150,o);int k=1000-climbs(15000,60000,v)*85/100;tinted_by(o,k,k*8/10,k*75/100);o.open=1024-v/90;return;}
+    int hollow_=0;int lip=0;int lines=0;int crease=500;bool scalp=face_&&(code&4095)==514&&code>=4096;int old=0;if(scalp){old=climbs(26,74,(code>>12)*6);}
+    if(face_&&x<-1800){
+        // The blood is nearest the surface in the cheeks, the nose, the chin and the lids; the brow has least.
+        int cheek=bell2(away-4700,y-162000,2300);int nose=bell2(z,y-161300,1500);blood+=cheek*74/1024+nose*88/1024+bell2(z,y-154200,1500)*34/1024-climbs(167600,170500,y)*16/1024;
+        int lid=bell2(away-3180,y-165100,1500);blood+=lid*62/1024;much+=lid*210/1024+bell2(away-3180,y-163700,1100)*110/1024;
+        // Lips: above and below the line between them, each with its own curve; thinner skin, little pigment, much blood.
+        int down=y-158690-away*away/1000*26/1000;if(away<2550){int top=520-away*away/1000*520/6000-bell(away,400)*160/1024;int low=760-away*away/1000*760/5060;int up_=0;if(down>=0){up_=1024-climbs(top-100,top+140,down);}else{up_=1024-climbs(low-120,low+160,-down);}lip=up_*climbs(2550,2250,away)/1024;}
+        if(lip>0){crease=smooth_lump(z4*3+50000+m_sin(y4*7)/900,y4/4,11);blood+=lip*250/1024;much-=lip*430/1024;hollow_+=bell(down,60)*lip/1024*620/1024;}
+        // The lines that years leave: across the brow, at the corners of the eyes, from the nose to the mouth, under the eyes.
+        int wave_=smooth_lump(z4+20000,y4,560)-500;int level=y+wave_*42/100+away*away/7700;int fl=m_abs(level%920-460);int brow_=climbs(167700,168600,y)*climbs(172800,171200,y)/1024*climbs(5600,3400,away)/1024;lines+=climbs(330,460,fl)*brow_/1024*old/1024*75/100;
+        int fold=away-(2250+(160800-y)*62/100);lines+=bell(fold,150)*climbs(157800,159000,y)/1024*climbs(161400,160400,y)/1024*(190+old*62/100)/1024;
+        int bag=y-163950-(away-3200)*(away-3200)/11000;lines+=(bell(bag,110)+bell(bag+420,120)*7/10)*climbs(1900,1000,m_abs(away-3200))/1024*(30+old*62/100)/1024;
+        int cx=away-4700;int cy=y-165150;if(cx>0&&cx<2300){int rays=m_abs((cy*1000/m_max(cx+500,1)+wave_/6)%380);rays=m_abs(rays-190);lines+=climbs(120,186,rays)*climbs(2300,900,cx)/1024*climbs(1500,900,m_abs(cy))/1024*old/1024*60/100;}
+        lines=m_min(lines,1150);
+    }
+    if(face_&&code==514&&x>-4000&&away>5600){int k=m_min(v/64,1024);blood+=90+k*40/1024;hollow_=m_max(hollow_,k*62/100);}                                          // the ear, and the shadow in its folds
+    if(!face_&&y4<40000&&(code&15)>=4){blood+=34;much-=mid*50/1000;}                                                                                              // hands
+    of_flesh(t,much,m_clamp(blood,10,470),o);
+    if(lip>0){int k=880+crease*24/100;tinted_by(o,k,k-lip*60/1024,k-lip*60/1024);o.rough+=(4700-o.rough)*lip/1024;o.gloss+=lip*22/1024;}
+    if(lines>0){tinted_by(o,1000-lines*18/100,1000-lines*24/100,1000-lines*25/100);hollow_+=lines*20/100;}
+    if(named_&&part==IS_INSIDE){int k=1000-climbs(0,26000,v)*92/100;of_flesh(t,560,330,o);tinted_by(o,k,k*85/100,k*85/100);o.rough=4400;hollow_=300+v/90;}
+    // Under hair the roots show by the thousand, thinning out at the edge of it. The tone is in the high part of v, the thickness in the rest.
+    if(scalp){int tone=v/4096;int thick=m_clamp((v%4096-96)*1024*108/100/4096,0,1024);if(x<-1800&&y>161800&&y<167900&&away<5300){thick=0;}if(thick>0){int f=smooth_lump(z4+x4+60000,y4,24)-500;int cover=m_clamp(climbs(20,640,thick+f*(1024-m_abs(thick*2-1024))/2900)*94/100+thick/10,0,920);int q=tone*tone;towards(o,41+q*921/225,29+q*524/225,20+q*184/225,cover);o.rough+=(13000-o.rough)*cover/1024;o.gloss-=o.gloss*cover/1300;hollow_+=cover*climbs(460,870,thick)/1024*50/100;}}
+    o.open=m_clamp(1024-hollow_,150,1024);if(face_){int shiny=bell2(z,y-168800,2600)+bell2(z,y-161700,1300);o.rough-=shiny*900/1024;}o.rough+=big;
+    // Pores and the fine creases between them, seen only from close to.
+    if(foot<16){int k=(16-foot)*1000/16;if(lip>300){k=k/2;}int a=smooth_lump(z4+x4+500,y4+800,13)-500;int b=smooth_lump(z4+x4+4500,y4+100,13)-500;int c=smooth_lump(z4-x4+900,y4+300,34)-500;o.n=p3((a+c)*k*13/10000,(b+c)*k*13/10000,(b-a)*k*13/10000);if(lip>0){int e=(smooth_lump(z4*3+50030,y4/4,11)-crease)*lip/1024;o.n=p_add(o.n,0,0,e*3);}}
+}
+// An eye: the white, the iris with its fibres, the dark ring round it, and the pupil, in the shadow of the lid above.
+void eye_at(Painted o,int id,int pale,int x,int y,int z,int step){
+    int side=1;if(z<0){side=-1;}int qx=x+7140;int qy=y-165100;int qz=m_abs(z)-2900-step*40;P3 d=p_unit(p3(qx,qy,qz*side*100/122));P3 f=p_unit(p3(-16384,-500,(id%7-3)*90));
+    int along=dot3(d,f)/16384;P3 off=p3(d.x-f.x*along/16384,d.y-f.y*along/16384,d.z-f.z*along/16384);int ir=m_len(off)/4;                     // 4096 a radius of the ball
+    o.soft=false;o.rough=760;o.gloss=62;coloured(o,2360,2190,2010);if(along<0){return;}
+    int turn_=0;if(ir>8){int sum=m_max(m_abs(off.y)+m_abs(off.z),1);turn_=1024-off.y*1024/sum;if(off.z<0){turn_=4096-turn_;}}                       // round the pupil, 4096 to a turn, near enough
+    int vein=climbs(610,820,smooth_lump(turn_*5+id*20,ir/2+9000,260))*climbs(1900,3500,ir)/1024;int pink=climbs(2300,3900,ir)*30/100+vein*34/100;towards(o,2050,1240,1050,pink);
+    int rim=1958;int hole=640+id%5*22;if(ir<rim+140){
+        int r=360;int g=190;int b=84;int k=id%10;int m=id/10%10;r=300+m*32;g=150+m*20;b=66+m*9;if(k>=6&&k<8){r=470;g=676;b=840;}if(k>=8){r=310;g=290;b=170;}if(pale<0xA2){r=124+m*16;g=58+m*8;b=30+m*4;}
+        int fibre=smooth_lump(turn_*2+id*40,ir/6+5000,58)*6/10+smooth_lump(turn_*5+id*90,ir/3+800,70)*4/10;int glow=1000+bell(ir-hole-290,190)*560/1024;int dark=1024-climbs(rim-430,rim-40,ir)*72/100;int low=1000;if(off.y<0){low=1000-off.y*1000/16384*17/10;}
+        int s=(450+fibre*105/100)*glow/1000*dark/1024*low/1000;r=r*s/1000;g=g*s/1000;b=b*s/1000;int e=1024-climbs(rim-110,rim+100,ir);towards(o,r,g,b,e);int p=1024-climbs(hole-60,hole+60,ir);towards(o,14,12,12,p);}
+    int t=qz*1000/1500;int arch=m_max(1000-t*t/1000,0);int up=arch*40/100+qz*6/100;int lo=-arch*39/100+qz*6/100;int lit_=climbs(20,330,up-qy)*climbs(-40,150,qy-lo)/1024;tinted_by(o,330+lit_*650/1000,310+lit_*670/1000,310+lit_*670/1000);o.open=460+lit_*55/100;
+}
+// ---- hair ----
+// Each ribbon of #1219's hair stands for a lock of some forty hairs. across: 0 to 4096 from edge to edge; along: 0 at the root, 4096 at the tip.
+// Whether there is hair at a place on it: the hairs keep company in wisps, each of its own length, and draw to a point.
+export bool hair_there(int rgb,int across,int along,bool coarse){
+    int own=jumble(rgb&4095,rgb>>12)*37;int wisp=smooth_lump(across+own*9,own,560);int len=1720+wisp*2460/1000;if(coarse){len=2950+wisp*1147/1000;}len=len*(4096-m_abs(across*2-4096)*35/100)/4096;
+    int tip=1024-climbs(len-900,len+80,along);int edge=climbs(0,300,across)*climbs(4096,3796,across)/1024;int gap=smooth_lump(across*2+own,along/3+own*3,210)+jumble(across/90,own)/5;int most=1180-climbs(1700,4096,along)*46/100;return most*tip/1024*edge/1024>gap*82/100;
+}
+// How light a hair is there, thousandths of its lock's colour.
+export int hair_shade(int rgb,int across,int along){
+    int own=jumble(rgb&4095,rgb>>12)*37;int a=smooth_lump(across+own,along/9+own*3,170);int b=smooth_lump(across*3+own,along/14+own,190);return (720+a*56/100)*(780+b*44/100)/1000*(620+climbs(0,2200,along)*42/100)/1000;
+}

@@ -8,6 +8,11 @@
 #   research/keel/keel files people physics     the files those libraries are made of
 #   research/keel/keel together people physics  can these be used in one program?
 #   research/keel/keel tidy my.cap ...          opens out crowded code, one statement to a line; no word is changed
+#   research/keel/keel current [BRANCH]         are the people here the newest there are? Ask before drawing a picture for anybody
+#   research/keel/keel bodies [BRANCH]          which files draw somebody's skin themselves, instead of asking for a person
+#   research/keel/keel stale                    which programs have changed underneath since they were last built
+#   research/keel/keel rebuild [NAME ...]       makes those again, and checks each
+#   research/keel/keel lacks BRANCH             what a branch improved in the shared folders that has not come back here
 #   research/keel/keel merge BRANCH             merges a branch whose code is tidied, or not, without conflicts over spacing
 #
 # Build the compiler once first, with `make native`. This only finds files and hands them to the compiler: every rule is the compiler's.
@@ -15,6 +20,8 @@ set -eu
 from=$(pwd -P); cd "$(dirname "$0")/../.."; top=$(pwd -P)
 KEEL=research/keel
 CARDS=$KEEL/libraries
+PROGRAMS=${KEEL_PROGRAMS:-$KEEL/programs}
+STORE=${KEEL_STORE:-$top/build/keel-store}      # what is made once and used by many, and what was last built from what
 COMPILER="build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap"
 
 stop() { echo "keel: $*" >&2; exit 1; }
@@ -56,7 +63,9 @@ files_of() {
                 case " $leaves " in *" $(basename "$file" .cap) "*) ;; *) printf '%s\n' "$file" ;; esac
             done
         done
-        [ -n "$door" ] && printf '%s\n' "$door"
+        for one in $door; do printf '%s\n' "$one"; done
+        with=$(about "$1" with)          # other libraries this one stands on, by their cards
+        for one in $with; do files_of "$one" || exit 1; done
         exit 0
     )
 }
@@ -72,9 +81,66 @@ used_by() {
 }
 
 compile() {      # PROGRAM WHERE-TO
-    used=$(used_by "$1"); files=$(files_of_all $used)
+    used=$(used_by "$1") || exit 1
+    files=$(files_of_all $used) || exit 1
     # The compiler reads a file once however often it is named.
-    $COMPILER -o "$2" $files "$1"
+    if ! by_way_of_c $used; then
+        if said=$($COMPILER -o "$2" $files "$1" 2>&1); then return 0; fi
+        case "$said" in *"AST-node limit"*) ;; *) printf '%s\n' "$said" >&2; return 1 ;; esac
+    fi
+    # Too large: the compiler takes 250,000 parts of speech and no more. So what this program never uses is left out of a copy, and that is built.
+    # The other compiler has room for a little more, as it needs no runtime beside it. It makes C, which takes longer.
+    mkdir -p build; kept="build/keel-kept-$$"
+    slim=$(python3 -I research/keel-athletes/whittle.py "$kept" $files "$1") || return 1
+    if said=$($COMPILER -o "$2" $slim 2>&1) || {
+        case "$said" in *"AST-node limit"*) ;; *) printf '%s\n' "$said" >&2; false ;; esac &&
+        build/capstanc build --strict --release --root . -o "$2.c" $slim && ${CC:-cc} -O2 -std=gnu11 -w -Iruntime "$2.c" -o "$2" -lm && rm -f "$2.c"
+    }; then rm -rf "$kept"; else rm -rf "$kept"; return 1; fi
+}
+# Whether any of these libraries is too large for the native compiler: its card then says "by: c".
+by_way_of_c() { for library in "$@"; do [ "$(about "$library" by)" != c ] || return 0; done; return 1; }
+
+# The newest line of a list of published people: number | day | what is new.
+newest() { grep '^[0-9][0-9]* |' | head -1; }
+# Whether the people here, or on a branch, are the newest there are. The list they are held against is fetched at most once in ten minutes; without a network the last one fetched will do.
+current() {
+    mkdir -p "$STORE"; kept=$STORE/published; whose=${1:-}
+    if [ -z "$(find "$kept" -mmin -10 2>/dev/null)" ]; then
+        from_=$(sed -n 's/^branch: *//p' $KEEL/published 2>/dev/null)
+        if GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$from_" 2>/dev/null && git show "FETCH_HEAD:$KEEL/published" > "$kept.new" 2>/dev/null; then git log -1 --format=%H FETCH_HEAD -- $KEEL/published > "$kept.at"; mv "$kept.new" "$kept"
+        else rm -f "$kept.new"; [ -s "$kept" ] || { echo "cannot tell whether these are the newest people: the list of them could not be fetched"; return 2; }; fi
+    fi
+    if [ -n "$whose" ]; then have=$(git show "$whose:$KEEL/published" 2>/dev/null | newest || true); else have=$(newest < $KEEL/published); whose="this copy"; fi
+    have=${have%% |*}; last=$(newest < "$kept")
+    if [ "${have:-0}" -ge "${last%% |*}" ]; then echo "up to date: $whose has people number $have"; return 0; fi
+    echo "OUT OF DATE: $whose has people number ${have:-0}, and number ${last%% |*} is out. Merge $(cut -c1-9 "$kept.at") before drawing anybody. What it has not got:"
+    grep '^[0-9][0-9]* |' "$kept" | while IFS='|' read -r number day new; do [ $number -le "${have:-0}" ] || echo "   $(echo $number), of$day:$new"; done
+    return 1
+}
+# Files that colour or cut somebody's skin themselves, by the names of the functions that do.
+draws_skin='own_parts\(|own_colours\(|stock_of\(OF_SKIN'
+listed() { sed -n "s/^\([^#|]*[^ |]\) *| *$1 *|.*/\1/p" $KEEL/bodies; }
+bodies() {      # [BRANCH]
+    bad=0; found=$(git grep -lE "$draws_skin" ${1:+"$1"} -- 'research/*.cap' | sed "s#^${1:-}:##")
+    for file in $found; do
+        if listed shared | grep -qxF "$file"; then :; elif listed apart | grep -qxF "$file"; then echo "to be moved   $file: $(sed -n "s#^$file *| *apart *| *##p" $KEEL/bodies)"
+        else echo "ITS OWN SKIN  $file: ask for a person instead (person_for, anyone, moving_person), or say in $KEEL/bodies why not"; bad=1; fi
+    done; return "$bad"
+}
+
+# A program's card, in programs/: what it uses, and how it is made and checked.
+told() { sed -n "s/^$2: *//p" "$1"; }
+programs_named() { if [ $# -eq 0 ]; then ls "$PROGRAMS"/*; else for one in "$@"; do [ -f "$PROGRAMS/$one" ] || stop "there is no program called '$one'"; echo "$PROGRAMS/$one"; done; fi; }
+ready() { [ -e "$(told "$1" own)" ] || return 1; for library in $(told "$1" uses); do here "$library" || return 1; done; }
+# One number for everything a program is made from: its own files, its card, every file of every library it uses, and the compiler. When any of them changes, so does this.
+stamp_of() {
+    made_from=$(files_of_all $(told "$1" uses)) || exit 1
+    {
+        cat "$1"
+        find "$(told "$1" own)" -type f ! -path '*/build/*' | LC_ALL=C sort | while IFS= read -r file; do cat "$file"; done
+        printf '%s\n' "$made_from" | awk '!seen[$0]++' | while IFS= read -r file; do cat "$file"; done
+        for one in build/capstanc-native.bin build/capstanc.bin lib/native/rt.cap research/keel-athletes/whittle.py; do [ ! -f "$one" ] || cat "$one"; done
+    } | sha256sum | cut -d' ' -f1
 }
 
 case "${1:-help}" in
@@ -101,7 +167,12 @@ build)
 check)
     [ $# -eq 2 ] || stop "which program?"
     scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
-    program=$(from_top "$2"); compile "$program" "$scratch/program" && echo "no mistakes found in $2" ;;
+    program=$(from_top "$2")
+    if grep -qE "$draws_skin" "$program" && ! listed shared | grep -qxF "$program"; then stop "$program draws somebody's skin itself. Ask for a person instead: person_for, anyone or moving_person, who are always properly dressed"; fi
+    compile "$program" "$scratch/program" || exit 1; echo "no mistakes found in $2"
+    current > "$scratch/people" || cat "$scratch/people" ;;
+current) shift; current "$@" ;;
+bodies) shift; bodies "$@" ;;
 together)
     shift; [ $# -ge 2 ] || stop "name two libraries or more"
     scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
@@ -119,6 +190,36 @@ tidy)
         file=$(from_top "$file"); case "$file" in *.cap) ;; *) stop "$file is not Capstan" ;; esac
         python3 -I $KEEL/tidy.py "$file"; build/capstanfmt "$file"
     done ;;
+stale)
+    for card in $(programs_named); do
+        name=$(basename "$card")
+        if ready "$card"; then
+            if [ "$(cat "$STORE/built/$name" 2>/dev/null || true)" = "$(stamp_of "$card")" ]; then echo "up to date  $name"; else echo "to rebuild  $name"; fi
+        else echo "elsewhere   $name  (on $(told "$card" branch))"; fi
+    done ;;
+rebuild)
+    shift; mkdir -p "$STORE/built" "$STORE/said"; bad=0
+    for card in $(programs_named "$@"); do
+        name=$(basename "$card"); ready "$card" || { echo "elsewhere   $name  (on $(told "$card" branch))"; continue; }
+        now=$(stamp_of "$card"); [ "$(cat "$STORE/built/$name" 2>/dev/null || true)" != "$now" ] || { echo "up to date  $name"; continue; }
+        said=$STORE/said/$name; : > "$said"
+        # Nothing is marked as built unless it was made and its own check passed; until then what was there before stays marked with its old stamp.
+        if KEEL_STORE=$STORE sh -c "$(told "$card" make)" >> "$said" 2>&1 && KEEL_STORE=$STORE sh -c "$(told "$card" check)" >> "$said" 2>&1
+        then echo "$now" > "$STORE/built/$name"; echo "rebuilt     $name"
+        else echo "FAILED      $name: see $said"; tail -5 "$said"; bad=1; fi
+    done; exit "$bad" ;;
+lacks)
+    [ $# -eq 2 ] || stop "which branch?"
+    git rev-parse --verify --quiet "$2^{commit}" > /dev/null || stop "there is no branch $2 here; fetch it first"
+    # What a branch did to the shared folders that this copy does not have, under whoever looks after each folder.
+    found=0
+    while IFS='|' read -r folder class who; do
+        case $folder in ''|'#'*) continue ;; esac
+        folder=$(echo $folder)
+        lines=$(git log --no-merges --cherry-pick --right-only --format='    %h %s' "HEAD...$2" -- "$folder")
+        [ -z "$lines" ] || { found=1; echo "$folder ($(echo $class), looked after by: $(echo $who))"; printf '%s\n' "$lines"; }
+    done < "$KEEL/shared"
+    [ "$found" = 1 ] || echo "nothing: every change $2 made to the shared folders is here" ;;
 merge)
     [ $# -eq 2 ] || stop "which branch?"
     [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"

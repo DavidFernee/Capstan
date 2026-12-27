@@ -1,0 +1,132 @@
+// Keel athletes: veins. Where the veins of an arm and the back of a hand run, and how they lift the skin.
+//
+//   veins_under(h,clay,body,rig);      before the clay is moulded;   List<int> v=over_veins_(h,skin,per);   on the skin that was
+//
+// The largest part of what makes a skin somebody's own (hide.cap), and a file of its own so that a program near the compiler's size limit, whose
+// people are seen from across a field, can take plain_arms.cap in its place.
+// Blood in an arm's veins runs one way, from the hand to the shoulder, and so does every vein here. One starts at the hand, out of another vein, or up from the deep, thin; it only ever goes on up the
+// arm; and it ends in a wider one, slanting into it the way the blood goes, or dives. None crosses another. What is always there and where it goes, how the elbow is joined, and how often, are from people:
+//   the elbow       1,602 arms, Melaku and others 2022 (doi 10.5115/acb.21.217) and 800 more in the Anatomy Journal of Africa 7(2), 2018; four in five have both elbows alike
+//   the forearm     300 arms, as Anatomy Atlases gives them: up the back 82 in 100 have one that joins the thumb side's near the elbow; up the front 99 have one
+//   how wide        ultrasound of 12 adults (doi 10.1016/j.artres.2009.10.127), 2.9 to 5 mm across; what stands up under skin is drawn narrower, most of all in those whose veins show little
+// Nobody shows one from end to end: each comes up for a few centimetres and sinks again (`surfaced`), as photographs of ten athletes' and gym-goers' arms show; how long is judged from those.
+// The small ones between, how far each wanders and where exactly it joins are thrown from the person's number, so nobody has another's, nor the same on both arms.
+export const int ELBOW_SLANT=0;export const int ELBOW_FORK=1;export const int ELBOW_APART=2;export const int ELBOW_OVER=3;export const int ELBOW_TWICE=4;     // a slanting vein joins the two; the middle one forks to both; nothing joins them; the thumb side's crosses over and ends; two slanting ones
+export const int VEIN_HAND=-2;export const int VEIN_DEEP=-1;export const int NO_VEIN=-99999;
+export struct Vein_run { int from;int into;           // another vein of the arm, or VEIN_HAND or VEIN_DEEP
+    List<int> t;List<int> a;List<int> r;              // along: 2000 at the wrist, 1000 at the elbow, 0 at the shoulder; round, tenths of a degree, as in `out_`; half its width, hundredths of a millimetre
+    List<int> up;                                     // how much of it is up at the skin at each of those places, thousandths: see `surfaced`
+    // Nobody shows a vein from end to end. One comes up for a few centimetres, sinks under, and what shows farther on is as likely another. seed: this vein's; much: how freely this person's show, thousandths.
+    void surfaced(int seed,int much){self.up=new List<int>();int k=0;int from=self.t[0]+40-dice(seed,600)*360/1024;int long_=0;int low=0;int j=0;while(j<self.t.len()){int at_=self.t[j];
+            if(long_==0){long_=150+dice(seed,601+k*3)*(90+much*130/1000)/1024;low=m_max(dice(seed,602+k*3)*600/1024-300,0)*much/1000;}int gap=230-much*140/1000+dice(seed,603+k*3)*140/1024;
+            if(at_<from-long_-gap){from-=long_+gap;long_=0;k+=1;continue;}int in_=m_min(from-at_,at_-(from-long_));int e=m_clamp(in_*1024/45+300,0,1024);int full=1000-dice(seed,604+k*3)*380/1024;self.up.push(m_max(full*(e*e/1024*(3072-2*e)/1024)/1024,low));j+=1;}}
+    // Where another that shows comes in, this one shows too: a fork is seen whole, unless that would join two stretches into a long one.
+    void meets(int at_,int much){int low=at_-90;int high=at_+90;for(int j=0;j<self.t.len();j+=1){if(self.up[j]>300&&self.t[j]>=high&&self.t[j]<high+30){high=self.t[j];}}for(int j=self.t.len()-1;j>=0;j-=1){int k=self.t.len()-1-j;if(self.up[k]>300&&self.t[k]<=low&&self.t[k]>low-30){low=self.t[k];}if(self.up[j]>300&&self.t[j]>=high&&self.t[j]<high+30){high=self.t[j];}}if(high-low>480){return;}for(int j=0;j<self.t.len();j+=1){int d=m_abs(self.t[j]-at_);if(d<90){self.up[j]=m_max(self.up[j],much*m_min((90-d)*1024/45,1024)/1024);}}}
+    int upon(int at_,List<int> l){int n=self.t.len();if(at_>=self.t[0]){return l[0];}for(int k=1;k<n;k+=1){if(at_>=self.t[k]){return l[k]+(l[k-1]-l[k])*(at_-self.t[k])/m_max(self.t[k-1]-self.t[k],1);}}return l[n-1];}
+    int round(int at_){return self.upon(at_,self.a);}
+    int end(){return self.t[self.t.len()-1];}
+}
+export struct Arm_veins { int elbow;List<Vein_run> l;int seed;int thrown;
+    int sway(int at_,int t0,int t1){int pin=m_min(m_min(t0-at_,at_-t1)*10,1000);int k=self.thrown;return ((soft(at_*4+90000,k*9000+self.seed%9000*31+90000,1000)-512)*70+(soft(at_*12+90000,k*9000+self.seed%9000*37+500000,1000)-512)*78)/512*m_max(pin,0)/1000;}
+    // Through places on the arm (along, round, half width; from the hand up), smoothly.
+    int along(int from,int into,List<int> w){self.thrown+=1;Vein_run v=new Vein_run{from:from,into:into,t:new List<int>(),a:new List<int>(),r:new List<int>(),up:new List<int>()};int n=w.len()/3;int last=w[(n-1)*3];int j=0;int at_=w[0];
+        while(true){while(j<n-2&&at_<=w[(j+1)*3]){j+=1;}int o=j*3;int far=m_max(w[o]-w[o+3],1);int e=(w[o]-at_)*1024/far;int d=w[o+4]-w[o+1];int s0=d;int s1=d;if(j>0){s0=(w[o+4]-w[o-2])*far/m_max(w[o-3]-w[o+3],1);}if(j<n-2){s1=(w[o+7]-w[o+1])*far/m_max(w[o]-w[o+6],1);}
+            int e2=e*e/1024;int e3=e2*e/1024;v.t.push(at_);v.a.push(w[o+1]+(d*(3*e2-2*e3)+s0*(e3-2*e2+e)+s1*(e3-e2))/1024+self.sway(at_,w[0],last));v.r.push(w[o+2]+(w[o+5]-w[o+2])*e/1024);
+            if(at_<=last){break;}at_=m_max(at_-25,last);if(at_-last<12){at_=last;}}
+        self.l.push(v);return self.l.len()-1;}
+    // Up to one that is there and into it, leaving where it starts the way that runs and slanting in. off: a whole turn, for one that goes round the back.
+    Vein_run joining(int from,int into,int t0,int a0,int t1,int r0,int r1,int off){self.thrown+=1;Vein_run v=new Vein_run{from:from,into:into,t:new List<int>(),a:new List<int>(),r:new List<int>(),up:new List<int>()};int at_=t0;
+        while(true){int e=(t0-at_)*1024/m_max(t0-t1,1);int f=a0;int ease_=(e*e/1024+e)/2;if(from>=0){f=self.l[from].round(at_)+off;ease_=(e*e/1024*(3072-2*e)/1024+e)/2;}int g=self.l[into].round(at_);v.t.push(at_);v.a.push(f+(g-f)*ease_/1024+self.sway(at_,t0,t1)*m_min(t0-t1,400)/520*m_min(m_abs(g-f)+80,400)/440);v.r.push(r0+(r1-r0)*e/1024);if(at_<=t1){break;}at_=m_max(at_-25,t1);if(at_-t1<12){at_=t1;}}
+        return v;}
+    // Whether it keeps `gap` clear of every other one, on one side of each all the way.
+    bool clear(Vein_run v,int gap){int first=v.t[0];int last=v.end();for(int j=0;j<self.l.len();j+=1){Vein_run o=self.l[j];int side_=0;for(int at_=first;at_>=last;at_-=11){if(at_>o.t[0]||at_<o.end()){continue;}bool own=j==v.from||j==v.into;if(own&&(at_>first-15||at_<last+15)){continue;}int d=(v.round(at_)-o.round(at_)+9000)%3600-1800;if(!own&&m_abs(d)<gap){return false;}int now_=1;if(d<0){now_=-1;}if(m_abs(d)<900){if(side_!=0&&now_!=side_){return false;}side_=now_;}}}return true;}
+    // It ends no wider than what it runs into is there.
+    int join(Vein_run v){if(v.into>=0){Vein_run o=self.l[v.into];int most=o.upon(v.end(),o.r);for(int k=0;k<v.r.len();k+=1){v.r[k]=m_min(v.r[k],most);}}self.l.push(v);return self.l.len()-1;}
+}
+List<int> by_way_of_(List<int> l,int t,int a,int r){l.push(t);l.push(a);l.push(r);return l;}
+// One arm's veins. thumb, little, back: where round the wrist those of the hand arrive (back: NO_VEIN if none does). much: how many small ones, thousandths.
+export Arm_veins arm_veins(int seed,int i,int thumb,int little,int back,int much){int d=seed*7+i*3+11;int e_=dice(seed*7+11,210);if(i==1&&dice(seed*7+11,209)>819){e_=dice(d,210);}int elbow=ELBOW_SLANT;if(e_>=581){elbow=ELBOW_FORK;}if(e_>=758){elbow=ELBOW_APART;}if(e_>=906){elbow=ELBOW_OVER;}if(e_>=1011){elbow=ELBOW_TWICE;}
+    Arm_veins v=new Arm_veins{elbow:elbow,l:new List<Vein_run>(),seed:d,thrown:0};int c2=380+swing_(d,202,130);int c3=80+swing_(d,206,140);int b2=1380+swing_(d,203,110);int b3=1840+swing_(d,207,150);int m1=930+swing_(d,204,170);int up=swing_(d,208,110);
+    // the little finger's side: round to the front below the elbow, up beside the biceps, and through the deep skin half way up
+    int b=v.along(VEIN_HAND,VEIN_DEEP,by_way_of_(by_way_of_(by_way_of_(by_way_of_(by_way_of_(new List<int>(),1965,little,125),1560,b3,165),1070,b2,200),760,1430+up/2,215),470+swing_(d,218,70),1480+up/2,215));
+    // the thumb's side, and up the groove outside the biceps to the shoulder
+    int over=930+swing_(d,219,30);int c=0;if(elbow==ELBOW_OVER){c=v.along(VEIN_HAND,b,by_way_of_(by_way_of_(by_way_of_(by_way_of_(new List<int>(),1965,thumb,150),1600,c3,165),1150,c2,200),over,v.l[b].round(over),195));}else{c=v.along(VEIN_HAND,VEIN_DEEP,by_way_of_(by_way_of_(by_way_of_(by_way_of_(by_way_of_(new List<int>(),1965,thumb,150),1600,c3,165),1080,c2,195),820,520,150),250,630+up,130));}
+    int slant=-1;if(elbow==ELBOW_SLANT||elbow==ELBOW_TWICE){slant=v.join(v.joining(c,b,1125+swing_(d,221,45),0,900+swing_(d,222,45),165,190,0));}if(elbow==ELBOW_TWICE){v.join(v.joining(c,b,930,0,720,110,130,0));}
+    // up the middle of the front
+    if(dice(d,211)>10){int t0=1890-dice(d,223)*150/1024;int into=b;int t1=1050+swing_(d,224,40);if(elbow==ELBOW_FORK){t1=925;}if(elbow==ELBOW_OVER){into=c;t1=1010;}if(slant>=0&&dice(d,225)<512){into=slant;t1=(v.l[slant].t[0]+v.l[slant].end())/2+swing_(d,226,30);}
+        int mid=(t0+t1)/2+swing_(d,227,120);int a1=v.l[into].round(t1);int m=v.along(VEIN_DEEP,into,by_way_of_(by_way_of_(by_way_of_(by_way_of_(new List<int>(),t0,m1+swing_(d,228,120),45),mid,m1,85),t1+190,(m1*2+a1)/3,115),t1,a1,130));if(elbow==ELBOW_FORK){v.join(v.joining(m,c,1150+swing_(d,229,30),0,1000+swing_(d,230,30),110,135,0));}}
+    // up the back, and round to the thumb's side below the elbow; and a lesser one to the little finger's
+    if(back!=NO_VEIN){Vein_run w=v.joining(VEIN_HAND,c,1965,back,1190+dice(d,231)*300/1024,90,130,0);for(int j=0;j<6&&!v.clear(w,30);j+=1){w=v.joining(VEIN_HAND,c,1965,back,1190+dice(d,251+j)*400/1024,90,130,0);}v.join(w);}else if(dice(d,232)<840){Vein_run w=v.joining(VEIN_DEEP,c,1840-dice(d,233)*160/1024,-820+swing_(d,234,150),1190+dice(d,235)*160/1024,45,120,0);if(dice(d,236)<350){w=v.joining(b,c,1900,0,1200+dice(d,235)*160/1024,85,125,-3600);}if(v.clear(w,30)){v.join(w);}}
+    if(dice(d,237)<620){Vein_run w=v.joining(VEIN_DEEP,b,1640+swing_(d,238,90),2420+swing_(d,239,110),1290+swing_(d,240,80),40,95,0);if(v.clear(w,90)){v.join(w);}}
+    // from one to another, higher up
+    for(int k=0;k<2;k+=1){if(dice(d,241+k)*1000/1024>much+150){continue;}for(int j=0;j<8;j+=1){int o=300+k*40+j*4;int p=dice(d,o)*v.l.len()/1024;int q=dice(d,o+1)*v.l.len()/1024;int t0=1330+dice(d,o+2)*480/1024;int t1=t0-150-dice(d,o+3)*170/1024;if(p==q||t0>v.l[p].t[0]-60||t0<v.l[p].end()+60||t1<v.l[q].end()+40||t0>v.l[q].t[0]){continue;}int far=m_abs(v.l[p].round(t0)-v.l[q].round(t1));if(far<180||far>800){continue;}Vein_run w=v.joining(p,q,t0,0,t1,60+dice(d,o+3)*25/1024,85,0);if(v.clear(w,80)){v.join(w);break;}}}
+    // in the lean, long ones side by side up the forearm: photographs of athletes' arms show four to six there
+    for(int k=0;k<(much-400)/110;k+=1){for(int j=0;j<8;j+=1){int o=700+k*50+j*5;int q=dice(d,o)*v.l.len()/1024;int t1=1060+dice(d,o+1)*300/1024;int t0=m_min(t1+300+dice(d,o+2)*330/1024,1900);if(t1>v.l[q].t[0]-90||t1<v.l[q].end()+50){continue;}int off=230+dice(d,o+3)*330/1024;if(dice(d,o+4)<512){off=-off;}Vein_run w=v.joining(VEIN_DEEP,q,t0,v.l[q].round(m_min(t0,v.l[q].t[0]))+off,t1,55,95+dice(d,o+2)*50/1024,0);if(v.clear(w,85)){v.join(w);break;}}}
+    // one slanting over the biceps
+    if(dice(d,244)*1000/1024<much){for(int j=0;j<6;j+=1){int q=dice(d,950+j*3)/512;int t1=420+dice(d,951+j*3)*260/1024;if(t1<v.l[q].end()+50){continue;}int off=-620-dice(d,952+j*3)*200/1024;if(q==1){off=-off;}Vein_run w=v.joining(VEIN_DEEP,q,t1+170+dice(d,952+j*3)*130/1024,v.l[q].round(t1)+off,t1,45,90,0);if(v.clear(w,85)){v.join(w);break;}}}
+    // and small ones, up out of the deep
+    int small=3+much*8/1000+dice(d,243)*3/1024;for(int k=0;k<small;k+=1){for(int j=0;j<8;j+=1){int o=400+k*50+j*5;int q=dice(d,o)*v.l.len()/1024;int t1=1130+dice(d,o+1)*640/1024;if(k==0){t1=560+dice(d,o+1)*380/1024;}int long_=110+dice(d,o+2)*220/1024;if(t1>v.l[q].t[0]-90||t1<v.l[q].end()+50){continue;}int off=130+dice(d,o+3)*260/1024;if(dice(d,o+4)<512){off=-off;}
+            Vein_run w=v.joining(VEIN_DEEP,q,m_min(t1+long_,1900),v.l[q].round(t1)+off,t1,34,58+dice(d,o+2)*44/1024,0);if(v.clear(w,70)){v.join(w);break;}}}
+    for(int k=0;k<v.l.len();k+=1){v.l[k].surfaced(d*13+k*577,much);}int forks=0;for(int k=v.l.len()-1;k>1&&forks<4;k-=1){Vein_run w=v.l[k];int e=w.up[w.up.len()-1];if(w.into>=0&&e>500){v.l[w.into].meets(w.end(),e);forks+=1;}}
+    return v;}
+// The way out of a limb at an angle, tenths of a degree: 0 to the thumb's side, 900 to the front, which is the palm's, 1800 to the little finger's side, 2700 the back.
+P3 out_(P3 side_,P3 front,int tenths){int a=((tenths%3600+3600)%3600)*WHOLE_TURN/3600;int c=turn_cosine_(a)>>10;int s=turn_sine_(a)>>10;return one_long(p3((side_.x>>10)*c+(front.x>>10)*s,(side_.y>>10)*c+(front.y>>10)*s,(side_.z>>10)*c+(front.z>>10)*s));}
+// One vein is let down on to the finished flesh and pressed in until only its top stands out. l: along (thousandths of the limb), angle; pairs.
+struct Laying_ { OwnSkin h;Clay c;Rig r;int i;int per;int group;int seed;
+    // Where on the forearm or upper arm: along from the upper end, thousandths, and round it.
+    P3 axis(bool fore,int t){if(fore){return self.r.fore[self.i].put(0,-self.r.forearm*t/1000,0);}return self.r.upper[self.i].put(0,-self.r.arm*t/1000,0);}
+    P3 out(bool fore,int t,int tenths){int s=1-2*self.i;At_ f=self.r.upper[self.i];P3 side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);P3 front=f.z;if(fore){f=self.r.fore[self.i];side_=p3(f.x.x*s,f.x.y*s,f.x.z*s);front=f.z;At_ d=self.r.hand[self.i];P3 w=d.z;P3 half=amid_(side_,w,512);P3 g=p3(-d.x.x*s,-d.x.y*s,-d.x.z*s);P3 half2=amid_(front,g,512);     // the skin of the forearm turns with the wrist, more the nearer to it
+            if(t<500){side_=amid_(side_,half,t*1024/500);front=amid_(front,half2,t*1024/500);}else{side_=amid_(half,w,(t-500)*1024/500);front=amid_(half2,g,(t-500)*1024/500);}}
+        return out_(side_,front,tenths);}
+    void begin(){if(self.h.vein_new.len()==self.h.vein_at.len()){self.h.vein_new.push(true);}}
+    // Puts one place of a vein down: from outside, inwards along `out` until the flesh is met. shows_: how much of it does there, thousandths.
+    void down(P3 axis,P3 out,int from,int r,int shows_){int g=self.group;P3 at_=met_(self.c,g,axis,out,from);if(g>=HAND_L){P3 on=met_(self.c,ARM_L+self.i,axis,out,from);if(far_apart(on,axis)>far_apart(at_,axis)){at_=on;}}      // over the wrist it lies on whichever stands higher
+        if(far_apart(at_,axis)<5*self.per){return;}
+        int j=self.h.vein_at.len();int dives=700+soft(j*260+90000,self.seed%9000*70+90000,1000)*300/1024;self.put(at_,r,r*(200+self.h.veins*800/1000)/1000*(400+self.h.lean*600/1000)/1000*shows_/1000*dives/1000);}
+    // On the skin: half as wide as r, and how far it lifts it there.
+    void put(P3 at_,int r,int up){self.h.vein_at.push(at_);self.h.vein_r.push(r);self.h.vein_up.push(up);if(self.h.vein_new.len()<self.h.vein_at.len()){self.h.vein_new.push(false);}}
+    // Round the wrist, where a place on it is, tenths of a degree.
+    int round(P3 p){P3 v=less_from_(p,self.axis(true,965));P3 x=self.out(true,965,0);P3 y=self.out(true,965,900);return angle_of_(dot_20_(v,y),dot_20_(v,x))*3600/WHOLE_TURN;}
+    // One of the arm's, all along. It comes up from the deep thin, and goes down again where it ends in nothing.
+    void lay(Vein_run v,int size,bool met,P3 at_hand){self.begin();int n=v.t.len();if(met){int r=v.r[0]*size/1000*self.per/100;self.put(at_hand,r,r*(200+self.h.veins*800/1000)/1000*(400+self.h.lean*600/1000)/1000);}for(int k=0;k<n;k+=1){int t=v.t[k];bool fore=t>=1000;int u=t;if(fore){u=t-1000;}int shows_=v.up[k];if(v.from==VEIN_DEEP&&k<4){shows_=shows_*k/4;}if(v.into==VEIN_DEEP&&n-1-k<5){shows_=shows_*(n-1-k)/5;}
+        int thick=m_max(v.r[k]*size/1000*self.per/100*(90+soft(t*3+90000,self.seed%7000*41+90000,1000)*20/1024)/100,8);self.down(self.axis(fore,u),self.out(fore,u,v.a[k]),70*self.per,thick,shows_);}}
+}
+P3 less_from_(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
+int dot_20_(P3 a,P3 b){return a.x*(b.x>>4)+a.y*(b.y>>4)+a.z*(b.z>>4);}
+// The hand's first, and then the arm's, each from where one of the hand's arrives at the wrist.
+export void veins_under(OwnSkin h,Clay c,Physique b,Rig r){
+    if(h.veins<40){return;}int stout=c.stout;c.stout=1000;c.round_();int per=PER_MM*(b.tall*1000/1750)/1000;
+    for(int i=0;i<2;i+=1){
+        int d=h.seed*7+i*3+11;Laying_ l=new Laying_{h:h,c:c,r:r,i:i,per:per,group:ARM_L+i,seed:d};List<P3> ends=back_of_hand_(h,c,b,r,i,d,l);
+        int thumb=-240;int little=2140;int back=NO_VEIN;if(ends.len()>1){thumb=nearest_turn_(l.round(ends[0]),0);little=nearest_turn_(l.round(ends[1]),1800);}if(ends.len()>2){back=nearest_turn_(l.round(ends[2]),-900);}
+        Arm_veins v=arm_veins(h.seed,i,thumb,little,back,h.veins);int size=600+h.veins*400/1000;if(b.woman){size=size*85/100;}int e=0;
+        for(int j=0;j<v.l.len();j+=1){bool met=false;P3 at_hand=p3(0,0,0);if(v.l[j].from==VEIN_HAND&&e<ends.len()){int o=e;if(ends.len()>1&&e<2){o=1-e;}at_hand=ends[o];e+=1;met=true;}l.lay(v.l[j],size,met,at_hand);}
+        }
+    c.stout=stout;c.again(0);}
+int nearest_turn_(int a,int to){while(a-to>1800){a-=3600;}while(to-a>1800){a+=3600;}return a;}
+// The back of the hand, after Keel's hands: up from between the knuckles, an arch that gathers them, and two that leave by the wrist. The same
+// throws for the same number. Tenths of a millimetre of a usual hand: y from the wrist to the fingers is below nothing, z is to the thumb.
+struct Spot2_ { int y;int z; }
+Spot2_ s2_(int y,int z){return new Spot2_{y:y,z:z};}
+Spot2_ part2_(Spot2_ a,Spot2_ b,int e){return s2_(a.y+(b.y-a.y)*e/1024,a.z+(b.z-a.z)*e/1024);}
+List<P3> back_of_hand_(OwnSkin h,Clay c,Physique b,Rig r,int i,int d,Laying_ l){
+    int size=1000;if(b.woman){size=915;}int u=l.per*size/1000;At_ at_=r.hand[i];l.group=HAND_L+i*6;int s=1-2*i;int v=7+h.veins*5/1000;P3 up=p3(at_.x.x*s,at_.x.y*s,at_.x.z*s);
+    int arch=-400-dice(d,1)*110/1024;int lay=dice(d,2)%4;List<Spot2_> top=new List<Spot2_>();for(int k=0;k<3;k+=1){int z=130-k*168;top.push(s2_(arch-60+m_abs(k-1)*70+swing_(d,k+30,38),z*82/100+swing_(d,k+33,30)));}
+    Spot2_ left_=s2_(arch+110+swing_(d,40,40),178+swing_(d,41,18));Spot2_ right_=s2_(arch+95+swing_(d,42,40),-212+swing_(d,43,16));
+    for(int k=0;k<3;k+=1){int z=130-k*168;Spot2_ to=top[k];Spot2_ from=s2_(-775+m_abs(k-1)*24+swing_(d,k+44,20),z+swing_(d,k+47,16));if(lay==k+1){int o=k+1;if(k==2){o=1;}to=s2_((top[o].y*2-775)/3,(top[o].z*2+130-o*168)/3);}hand_vein_(l,at_,up,u,v*(62+dice(d,k+50)*40/1024)/100,from,to,30,d+k*100);}
+    hand_vein_(l,at_,up,u,v*88/100,top[0],top[1],24,d+400);hand_vein_(l,at_,up,u,v*(60+dice(d,51)*40/1024)/100,top[1],top[2],24,d+500);hand_vein_(l,at_,up,u,v,top[0],left_,16,d+600);hand_vein_(l,at_,up,u,v*94/100,top[2],right_,16,d+700);
+    List<P3> ends=new List<P3>();hand_vein_(l,at_,up,u,v*108/100,left_,s2_(-40,176),20,d+800);ends_at_(h,ends);hand_vein_(l,at_,up,u,v,right_,s2_(-40,-150),22,d+900);ends_at_(h,ends);if(lay==0||dice(d,52)>560){hand_vein_(l,at_,up,u,v*85/100,top[1],s2_(-60,-30+swing_(d,53,60)),40,d+1000);ends_at_(h,ends);}
+    int more=1+dice(d,54)%3;for(int k=0;k<more;k+=1){int e=dice(d,k+55);Spot2_ a=part2_(top[0],left_,e);Spot2_ q=part2_(top[2],right_,1023-e);if(k==1){a=part2_(top[1],s2_(-775,-38),e);q=part2_(top[(e%2)*2],s2_(-775,130-(e%2)*336),e*7/10);}if(k==2){a=part2_(left_,s2_(-40,176),e);q=s2_(-190+swing_(d,58,60),20+swing_(d,59,60));}hand_vein_(l,at_,up,u,v*(28+dice(d,k+60)*24/1024)/100,a,q,46,d+1100+k*100);}
+    l.group=ARM_L+i;return ends;}
+void ends_at_(OwnSkin h,List<P3> ends){if(h.vein_at.len()>0){ends.push(h.vein_at[h.vein_at.len()-1]);}}
+void hand_vein_(Laying_ l,At_ hand,P3 up,int u,int r,Spot2_ a,Spot2_ b,int stray,int seed){int dy=b.y-a.y;int dz=b.z-a.z;int far=m_max(whole_root_(dy*dy+dz*dz),1);int n=m_clamp(far/45,2,8);l.begin();for(int i=0;i<=n;i+=1){int e=i*1024/n;int off=(soft(e*3+90000+seed%9000*40,seed%7000*911+90000,900)-512)*stray*2/512*m_min(far,300)/300*m_min(e*(1024-e)/262,1000)/1000;int y=a.y+dy*i/n-dz*off/far;int z=a.z+dz*i/n+dy*off/far;l.down(hand.put(0,y*u/10,z*u/10),up,42*u,r*u/10*(90+dice(seed,20+i/3)*20/1024)/100,1000);}}
+// Lifts the skin over the veins, and says how near the middle of one each corner is, thousandths. A vein is a low smooth ridge: its middle is as far up as it shows, and it is gone a little past its own width.
+export List<int> over_veins_(OwnSkin h,Cast m,int per){List<int> o=new List<int>(m.near.len(),0);int n=h.vein_at.len();List<int> at_=new List<int>();List<P3> mid=new List<P3>();List<int> ball=new List<int>();
+    int j=0;while(j<n){int e=j+1;while(e<n&&!h.vein_new[e]){e+=1;}for(int a=j;a<e-1;a+=6){int z=m_min(a+6,e-1);P3 q=partly_to(h.vein_at[a],h.vein_at[z],512);int far=0;for(int k=a;k<=z;k+=1){far=m_max(far,far_apart(q,h.vein_at[k]));}at_.push(a);at_.push(z);mid.push(q);ball.push(far+7*per);}j=e;}
+    List<int> pos=m.f.pos;List<int> nor=m.f.nor;
+    for(int v=0;v<o.len();v+=1){int tag=m.near[v];if(tag<30||tag>=50){continue;}int c=v*3;int x=pos[c];int y=pos[c+1];int z=pos[c+2];int nx=nor[c];int ny=nor[c+1];int nz=nor[c+2];int best=0;int up=0;int sx=0;int sy=0;int sz=0;
+        for(int g=0;g<mid.len();g+=1){int dx=x-mid[g].x;int dy=y-mid[g].y;int dz=z-mid[g].z;if(dx*dx+dy*dy+dz*dz>ball[g]*ball[g]){continue;}for(int k=at_[g*2];k<at_[g*2+1];k+=1){P3 a=h.vein_at[k];P3 b=h.vein_at[k+1];int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int l=m_max(ux*ux+uy*uy+uz*uz,1);int e=m_clamp(((x-a.x)*ux+(y-a.y)*uy+(z-a.z)*uz)*1024/l,0,1024);int px=x-a.x-ux*e/1024;int py=y-a.y-uy*e/1024;int pz=z-a.z-uz*e/1024;
+                int off=(px*nx+py*ny+pz*nz)/16384;if(m_abs(off)>6*per){continue;}px-=off*nx/16384;py-=off*ny/16384;pz-=off*nz/16384;int far=whole_root_((px*px+py*py+pz*pz)*256);int r=h.vein_r[k]+(h.vein_r[k+1]-h.vein_r[k])*e/1024;int wide=(r*180/100+per*11/10)*16;if(far>=wide){continue;}
+                int q=far*1024/wide;int hump=(1048576-q*q)/1024;int tall=(h.vein_up[k]*(1024-e)+h.vein_up[k+1]*e)/64*hump/1024*hump/1024;best=m_max(best,hump*hump/1024*1000/1024*m_min(tall+m_min(tall,90),400)/400);if(tall>up){up=tall;int steep=(h.vein_up[k]*(1024-e)+h.vein_up[k+1]*e)/64*4*hump/1024*q/1024*16384/wide;int f=m_max(far/16,1);sx=px*steep/f;sy=py*steep/f;sz=pz*steep/f;}}}
+        o[v]=best;if(up>0){pos[c]=x+nx*up/16/16384;pos[c+1]=y+ny*up/16/16384;pos[c+2]=z+nz*up/16/16384;int ax=nx+sx;int ay=ny+sy;int az=nz+sz;int l=m_max(whole_root_(ax*ax+ay*ay+az*az),1);nor[c]=ax*16384/l;nor[c+1]=ay*16384/l;nor[c+2]=az*16384/l;}}
+    return o;}

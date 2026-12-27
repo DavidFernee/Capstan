@@ -10,6 +10,17 @@
 // Nobody can be asked for more than they have. An effort is a share of a person's own best, and their best comes only from
 // their body and their training, so there is nowhere to write a speed, a height or a strength.
 // Everything a KeelMotion gives has been through the limits of a body: no joint past where it stops, no limb through another.
+//
+// Somebody who has to make up their mind as they go is a KeelRunner:
+//
+//     KeelRunner run = ava.sets_off();
+//     run.heads_for(4000, 9000, KeelEffort.Hard);
+//     run.watches(-6000, 0);                                                          // running one way and looking another
+//     run.waits(1200);
+//     run.heads_for(0, 2000, KeelEffort.Steady);                                      // and now somewhere else
+//     run.waits(2000);
+//     KeelMotion all_of_it = run.so_far();
+//
 // Up is height, ahead is the way they face at the start, and across is to their left. Millimetres and milliseconds.
 
 export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound }
@@ -23,6 +34,14 @@ export enum KeelDrill {
     Sprint, TeeTest, Illinois, FiveOhFive, FiveTenFive, Box, Weave, Shuttle, BackAndGo, Zigzag
 }
 
+// Places in a team, and what else somebody can have trained for years to be. The netball ones are women.
+export enum KeelRole {
+    Beginner, Ruck, Midfielder, Wing, KeyForward, SmallForward, HalfBack, Defender, FastBowler, Batter, TennisPlayer,
+    Sprinter, DistanceRunner, FieldUmpire, GoalUmpire, BoundaryUmpire,
+    GoalShooter, GoalAttack, WingAttack, Centre, WingDefence, GoalDefence, Goalkeeper
+}
+export enum KeelSide { Left, Right }
+
 export opaque struct KeelAthlete {
     int number;
     Grown kind;
@@ -30,6 +49,7 @@ export opaque struct KeelAthlete {
     int kilograms;
     int years;
     Able able;
+    OwnWalk own;
 
     // Who they are. Say this first: changing a body begins that person again, untrained.
     KeelAthlete woman() {
@@ -61,39 +81,133 @@ export opaque struct KeelAthlete {
         return self;
     }
 
+    // The walk and the run their own muscles make for their own body, in place of the average of people measured. doors/strides.cap
+    // works them out: keel_own_strides(ava). Say it last, since training makes another body.
+    KeelAthlete strides(OwnWalk theirs) {
+        self.own = theirs;
+        return self;
+    }
+
     // What they can do now.
     int top_speed() { return self.able.top_speed(); }          // millimetres a second
     int leap() { return self.able.leap(); }                    // how far they rise off both feet, millimetres
     int weight() { return self.able.grams() / 1000; }          // kilograms
     Physique body() { return self.able.body(); }
 
+    // What they have just done and how it has left them. Running with sets_off() tires them; so does this, without working out a step.
+    int runs_for(int ms, KeelEffort effort) { return self.able.runs(keel_effort(effort), m_clamp(ms, 0, 7200000)); }      // gives how far, mm
+    void rests(int ms) {
+        self.able.rests(m_clamp(ms, 0, 7200000));
+    }
+    void sleeps() {
+        self.able.sleeps();
+    }
+    int puffing() { return self.able.puffing() / 10; }         // how hard they are breathing, per cent of the hardest they can
+    int breaths() { return self.able.breaths_a_minute(); }
+    int tired() { return self.able.tired() / 10; }             // per cent, from a whole game's running; a night's sleep takes it away
+    int sprint_left() { return self.able.in_hand() * 100 / m_max(self.able.reserve(), 1); }      // per cent; it comes back as they rest
+
     // One go at a move, as well as they can do it.
     KeelMotion plays(KeelMove move, KeelEffort effort) {
         Doing d = does(self.able, keel_movement(move), keel_effort(effort), self.number);
         Hit hit = d.hit();
-        return keel_motion(d.body(), d.movement(), d.strikes(), hit.speed, 0);
+        return keel_motion(d.body(), d.movement(), d.strikes(), hit.speed, 0, breath_of(self.able, d, keel_effort(effort)));
     }
     // Straight up off both feet, and down again.
     KeelMotion jumps(KeelEffort effort) {
         Physique b = self.able.body();
-        return keel_motion(b, jump_up(b, self.able.leap() * keel_effort(effort).thousandths() / 1000, 300), 0, 0, 0);
+        Movement m = jump_up(b, self.able.leap() * keel_effort(effort).thousandths() / 1000, 300);
+        return keel_motion(b, m, 0, 0, 0, breath_standing(self.able, m.lasts()));
     }
     // Running, and then off another way: 20 to 180 degrees to their left, or to their right if it is less than nothing.
     KeelMotion turns(int degrees, KeelEffort effort) {
         Physique b = self.able.body();
         Going g = keel_going(self.able, KeelEffort.FlatOut);
-        return keel_motion(b, cut_at(b, g, degrees, g.best * keel_effort(effort).thousandths() / 1000).m, 0, 0, 0);
+        return keel_ran(self.able, cut_at(b, g, degrees, g.best * keel_effort(effort).thousandths() / 1000).m, 0);
     }
     // From mark to mark, as keel_course() sets them out. They run through the last one and pull up beyond it.
     KeelMotion goes(KeelCourse way, KeelEffort effort) {
         Physique b = self.able.body();
         Course c = course(way.marks, keel_going(self.able, effort), false);
-        return keel_motion(b, round_it(b, c, false, self.number), 0, 0, c.over);
+        return keel_ran(self.able, round_it_as(b, c, false, self.number, self.own), c.over);
+    }
+    // From a stand, to go anywhere they are told, a little at a time. It tires them.
+    KeelRunner sets_off() {
+        Bearing b = new Bearing{face: 0, look: 0, most: self.able.top_speed(), round: false};
+        return new KeelRunner{who: self, ms: 0, x: 0, z: 0, vx: 0, vz: 0, to_x: 0, to_z: 0, share: 0, eyes: false, eye_x: 0,
+            eye_z: 0, how: b, going: 0, path: new List<P3>(), face: new List<int>(), look: new List<int>(), run_ms: 0};
     }
     // A drill, timed, with whatever was seen that no body can do. Ten seconds or so to work out.
     KeelSession drills(KeelDrill drill) {
         Session s = trained_on(self.able.body(), keel_going(self.able, KeelEffort.FlatOut), keel_drill(drill));
-        return new KeelSession{name: s.name, ms: s.ms, faults: s.faults(), said: s.says(6)};
+        return keel_session(s);
+    }
+    // A sport's own drill: any course, by a name of its own. Timed and looked over in the same way.
+    KeelSession drills_round(string name, KeelCourse way) {
+        return keel_session(trained_round(self.able.body(), keel_going(self.able, KeelEffort.FlatOut), name, way.marks, false));
+    }
+}
+
+// Somebody who is told where to go as they go. They face the way they run, or back and shuffle for a few steps to keep their
+// front to what they watch, as people do; and they get up to speed, turn and stop no harder than they can.
+export opaque struct KeelRunner {
+    KeelAthlete who;
+    int ms;
+    int x;               // thousandths of a millimetre
+    int z;
+    int vx;              // millimetres a second
+    int vz;
+    int to_x;
+    int to_z;
+    int share;           // of their best, thousandths
+    bool eyes;
+    int eye_x;
+    int eye_z;
+    Bearing how;
+    int going;           // tenths of a degree
+    List<P3> path;
+    List<int> face;
+    List<int> look;
+    int run_ms;
+
+    // Where to, and how hard. It can be changed at any moment, however fast they are going. They stop when they get there.
+    void heads_for(int across, int ahead, KeelEffort effort) {
+        self.to_x = m_clamp(across, -100000, 100000);
+        self.to_z = m_clamp(ahead, -100000, 100000);
+        self.share = keel_effort(effort).thousandths();
+    }
+    // What they keep an eye on: a ball, or an opponent. Say it again as it moves.
+    void watches(int across, int ahead) {
+        self.eyes = true;
+        self.eye_x = m_clamp(across, -200000, 200000);
+        self.eye_z = m_clamp(ahead, -200000, 200000);
+    }
+    void looks_ahead() {
+        self.eyes = false;
+    }
+    // Pulls up as soon as they can.
+    void stops() {
+        self.share = 0;
+    }
+    // So much time goes by: up to a minute at once, and five minutes in all.
+    void waits(int ms) {
+        int end = m_min(self.ms + m_clamp(ms, 0, 60000), 300000);
+        while (self.ms < end) { keel_goes_on(self); }
+    }
+
+    int across() { return self.x / 1000; }
+    int ahead() { return self.z / 1000; }
+    int speed() { return whole_root_(self.vx * self.vx + self.vz * self.vz); }
+    int clock() { return self.ms; }                            // milliseconds since they set off
+    bool is_there() { return whole_root_(keel_square(self.to_x - self.across()) + keel_square(self.to_z - self.ahead())) < 150; }
+
+
+    // Everything since they set off, to be drawn. It takes about as long to work out as it took them to run.
+    KeelMotion so_far() {
+        while (self.path.len() < 30) { keel_goes_on(self); }
+        List<int> front = keel_steadied(self.face, 14);
+        Course c = new Course{path: keel_evened(self.path), face: front, look: keel_seen_round(front, self.look), passed: new List<int>(), over: self.ms};
+        return keel_ran(self.who.able, round_it_as(self.who.able.body(), c, false, self.who.number, self.who.own), 0);
     }
 }
 
@@ -105,14 +219,48 @@ export opaque struct KeelMotion {
     int met;
     int speed;
     int there;
+    Breath air;
+    Physique whose;
+    int from_across;
+    int from_ahead;
+    int turned;
 
     int lasts() { return self.over; }                          // milliseconds
     // How they stand at a moment, for a person of the same body to be drawn in.
     Stance pose(int ms) { return self.how.at(m_clamp(ms, 0, self.over) / self.how.every()); }
+    // The same, begun from somewhere else: so far across and ahead, and facing so many degrees to the left of straight ahead.
+    KeelMotion from_place(int across, int ahead, int degrees) {
+        return new KeelMotion{how: self.how, path: self.path, over: self.over, met: self.met, speed: self.speed, there: self.there,
+            air: self.air, whose: self.whose, from_across: m_clamp(across, -200000, 200000),
+            from_ahead: m_clamp(ahead, -200000, 200000), turned: degrees % 360};
+    }
     // Where their hips are at a moment.
-    int across(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).x / PER_MM; }
-    int height(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).y / PER_MM; }
-    int ahead(int ms) { return self.path.hip_at(m_clamp(ms, 0, self.over)).z / PER_MM; }
+    int across(int ms) { return keel_hips_at(self, ms).x / PER_MM; }
+    int height(int ms) { return keel_hips_at(self, ms).y / PER_MM; }
+    int ahead(int ms) { return keel_hips_at(self, ms).z / PER_MM; }
+    // Where a hand is at a moment, the middle of its palm: for a ball that is carried, or a hand that is shaken.
+    int hand_across(KeelSide side, int ms) { return keel_palm_at(self, side, ms).x / PER_MM; }
+    int hand_height(KeelSide side, int ms) { return keel_palm_at(self, side, ms).y / PER_MM; }
+    int hand_ahead(KeelSide side, int ms) { return keel_palm_at(self, side, ms).z / PER_MM; }
+    // How full their chest is, per cent: 0 is where a quiet breath out ends, 100 is as full as it goes, and somebody puffing goes below 0.
+    int chest(int ms) { return self.air.air(m_clamp(ms, 0, self.over)) / 10; }
+
+    // How deep the two of them would be in each other at a moment, millimetres. A bump gives 20 or so; nothing should ever be drawn deeper.
+    int in_the_way(KeelMotion other, int ms) { return m_max(keel_deepest(keel_rods_at(self, ms), keel_rods_at(other, ms)) / PER_MM, 0); }
+    // How they stand at a moment with somebody else that close: arms, and a leg that is not stood on, give way. Ask it of each of them.
+    // What the limbs cannot make room for is left, so ask in_the_way() first and keep people's hips 450 millimetres apart.
+    Stance pose_beside(KeelMotion other, int ms) {
+        Stance mine = self.pose(ms);
+        Stance theirs = other.pose(ms);
+        for (int go = 0; go < 3; go += 1) {
+            List<BodyRod> here = keel_rods_in(self, mine, ms);
+            List<BodyRod> there = keel_rods_in(other, theirs, ms);
+            mine = keel_gives_way(self, mine, here, there);
+            theirs = keel_gives_way(other, theirs, there, here);
+        }
+        return mine;
+    }
+
     // When the ball is met or let go, and how fast the hand, foot, head or bat is then, millimetres a second. Nothing if there is no ball.
     int strikes_at() { return self.met; }
     int strikes_with() { return self.speed; }
@@ -153,6 +301,20 @@ export KeelAthlete keel_athlete(int number) {
     return keel_begins(m_clamp(number, 0, 1000000), Grown.Woman, 1700, 65, 24);
 }
 
+// Somebody who has trained for years for a place in a team, built as such people are. Different numbers are different people.
+export KeelAthlete keel_trained(KeelRole role, Grown kind, int number) {
+    number = m_clamp(number, 0, 1000000);
+    int place = keel_place(role);
+    if (place >= ROLES) { return keel_already(court_player(place - ROLES, number), Grown.Woman, number); }
+    return keel_already(key_athlete(kind, place, number), kind, number);
+}
+// So many of them, up to 60, no two alike.
+export List<KeelAthlete> keel_squad(KeelRole role, Grown kind, int first_number, int many) {
+    List<KeelAthlete> l = new List<KeelAthlete>();
+    for (int i = 0; i < m_clamp(many, 0, 60); i += 1) { l.push(keel_trained(role, kind, first_number + i)); }
+    return l;
+}
+
 // A course that begins where they stand.
 export KeelCourse keel_course() {
     KeelCourse empty = new KeelCourse{marks: new List<Mark>()};
@@ -162,12 +324,246 @@ export KeelCourse keel_course() {
 KeelAthlete keel_begins(int number, Grown kind, int tall, int kg, int years) {
     return new KeelAthlete{
         number: number, kind: kind, tall_mm: tall, kilograms: kg, years: years,
-        able: comer(adult_of(kind, tall, kg, years), number)
+        able: comer(adult_of(kind, tall, kg, years), number), own: no_walk_of_their_own()
     };
 }
-KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there) {
-    return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed,
-        there: there};
+// One hundredth of a second.
+void keel_goes_on(KeelRunner run) {
+    Going g = keel_going(run.who.able, KeelEffort.FlatOut);
+    // Somebody who has not planned a turn cannot use all the ground gives them.
+    g.turns = m_min(g.turns, 7600);
+    g.brakes = m_min(g.brakes, 7000);
+    int dx = run.to_x - run.x / 1000;
+    int dz = run.to_z - run.z / 1000;
+    int far = whole_root_(dx * dx + dz * dz);
+    int v = run.speed();
+    if (v > 150) {
+        run.going = way_to(run.vx, run.vz);
+    }
+    int wants = way_to(dx, dz);
+    int watching = run.how.face;
+    if (run.eyes) {
+        watching = way_to(run.eye_x - run.across(), run.eye_z - run.ahead());
+    } else {
+        if (far > 200) { watching = wants; }
+    }
+    int hope = g.best * run.share / 1000;
+    if (far < 120) { hope = 0; }
+    int towards = wants;
+    if (v > 700) { towards = run.going; }
+    if (far > 200 || v > 700) {
+        run.how = bearing(run.how, towards, watching, hope, far, g.best, run.ms, GT, run.who.number);
+    } else {
+        run.how = bearing(run.how, watching, watching, 0, 0, g.best, run.ms, GT, run.who.number);
+    }
+    // Slowly enough to stop there, and to come round onto it.
+    int want = m_min(hope, run.how.most * run.share / 1000);
+    want = m_min(want, whole_root_(g.brakes * m_max(far - 60, 0)));
+    int turn = m_abs(one_turn(wants - run.going));
+    if (v > 700 && turn > 100) {
+        int round = m_max(tenths_sine_(m_min(turn, 900)) >> 10, 1);
+        want = m_min(want, m_max(whole_root_(g.turns * far / 2 * 1024 / round * 9 / 10), 600));
+    }
+    int off = (run.how.look - run.how.face);
+    keel_pushes(run, g, dx * want / m_max(far, 1), dz * want / m_max(far, 1), v);
+    run.path.push(p3(run.x / 1000, 0, run.z / 1000));
+    run.face.push(run.how.face);
+    run.look.push(run.how.face + one_turn(off));
+    run.x += run.vx * GT;
+    run.z += run.vz * GT;
+    run.ms += GT;
+    run.run_ms += GT;
+    if (run.run_ms >= 200) {
+        int share = m_clamp(run.speed() * 1000 / m_max(run.who.able.top_speed(), 1), 50, 1000);
+        if (run.speed() < 200) { run.who.able.rests(run.run_ms); } else { int _far = run.who.able.runs(effort(share), run.run_ms); }
+        run.run_ms = 0;
+    }
+}
+// Towards the speed and the way they want, along the way they go and across it, by as much as a hundredth of a second allows.
+void keel_pushes(KeelRunner run, Going g, int want_x, int want_z, int v) {
+    int ux = 0;
+    int uz = 0;
+    int all_ = m_max(v, 1);
+    if (v > 300 || (want_x == 0 && want_z == 0)) {
+        ux = run.vx * 1024 / all_;
+        uz = run.vz * 1024 / all_;
+    } else {
+        int w = m_max(whole_root_(want_x * want_x + want_z * want_z), 1);
+        ux = want_x * 1024 / w;
+        uz = want_z * 1024 / w;
+    }
+    int ex = want_x - run.vx;
+    int ez = want_z - run.vz;
+    int along = (ex * ux + ez * uz) / 1024;
+    int aside = (ex * uz - ez * ux) / 1024;
+    int quicker = m_max((g.best - v) * GT / g.ready, 5);
+    along = m_clamp(along, 0 - g.brakes * GT / 1000, quicker);
+    int left = 1000 - m_min(m_abs(along) * 700 / m_max(g.brakes * GT / 1000, 1), 700);
+    int most = g.turns * GT / 1000 * left / 1000;
+    aside = m_clamp(aside, 0 - most, most);
+    run.vx += (along * ux + aside * uz) / 1024;
+    run.vz += (along * uz - aside * ux) / 1024;
+}
+P3 keel_placed(KeelMotion m, P3 a) {
+    P3 b = keel_turned(a, m.turned);
+    return p3(b.x + m.from_across * PER_MM, b.y, b.z + m.from_ahead * PER_MM);
+}
+P3 keel_hips_at(KeelMotion m, int ms) { return keel_placed(m, m.path.hip_at(m_clamp(ms, 0, m.over))); }
+// Arms, and a leg that is not stood on, out of the way of somebody else's body.
+Stance keel_gives_way(KeelMotion m, Stance p, List<BodyRod> mine, List<BodyRod> theirs) {
+    List<P3> pushes = new List<P3>(RODS_ * 2, p3(0, 0, 0));
+    bool any = false;
+    for (int i = 5; i < RODS_; i += 1) {
+        for (int j = 0; j < RODS_; j += 1) {
+            Nearing_ n = near_rods_(mine[i], theirs[j], p3(0, 0, 0));
+            int deep = mine[i].rad + theirs[j].rad - n.far;
+            if (deep <= 0) { continue; }
+            // Two limbs both give, so each goes half of the way and a little over. A trunk does not give.
+            int part = 600;
+            if (j < 5) { part = 1050; }
+            P3 by = keel_turned(moved_on_(p3(0, 0, 0), n.away, deep * part / 1000), 0 - m.turned);
+            any = true;
+            // Pushed near its top a limb has to swing further at its end.
+            P3 low = p3(by.x * 1024 / m_max(n.s, 400), by.y * 1024 / m_max(n.s, 400), by.z * 1024 / m_max(n.s, 400));
+            if (n.s < 700) { pushes[i * 2] = longer_push_(pushes[i * 2], by); }
+            pushes[i * 2 + 1] = longer_push_(pushes[i * 2 + 1], low);
+        }
+    }
+    if (!any) { return p; }
+    return yielding(m.whose, p, pushes, body_limits());
+}
+// Their bones at a moment, where they are before from_place.
+Rig keel_bones_at(KeelMotion m, int ms) { return keel_bones_in(m, m.pose(ms), ms); }
+Rig keel_bones_in(KeelMotion m, Stance p, int ms) {
+    Rig r = boned(m.whose, p);
+    P3 h = m.path.hip_at(m_clamp(ms, 0, m.over));
+    r.shift(h.x - r.pelvis.o.x, h.y - r.pelvis.o.y, h.z - r.pelvis.o.z);
+    return r;
+}
+P3 keel_palm_at(KeelMotion m, KeelSide side, int ms) {
+    int s = 0;
+    match (side) {
+        case Left {}
+        case Right { s = 1; }
+    }
+    return keel_placed(m, keel_bones_at(m, ms).hand[s].put(0, 0 - m.whose.tall * PER_MM * 45 / 1000, 0));
+}
+List<BodyRod> keel_rods_at(KeelMotion m, int ms) { return keel_rods_in(m, m.pose(ms), ms); }
+List<BodyRod> keel_rods_in(KeelMotion m, Stance p, int ms) {
+    List<BodyRod> l = body_rods_of(m.whose, keel_bones_in(m, p, ms));
+    List<BodyRod> o = new List<BodyRod>();
+    for (int i = 0; i < l.len(); i += 1) { o.push(new BodyRod{a: keel_placed(m, l[i].a), b: keel_placed(m, l[i].b), rad: l[i].rad}); }
+    return o;
+}
+KeelAthlete keel_already(Able able, Grown kind, int number) {
+    return new KeelAthlete{number: number, kind: kind, tall_mm: able.tall(), kilograms: able.grams() / 1000, years: able.years(), able: able,
+        own: no_walk_of_their_own()};
+}
+KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there, Breath air) {
+    return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed, there: there,
+        air: air, whose: b, from_across: 0, from_ahead: 0, turned: 0};
+}
+// A run, breathing in time with their feet.
+KeelMotion keel_ran(Able able, Movement m, int there) {
+    return keel_motion(able.body(), m, 0, 0, there, breath_running(able, m, m.lasts()));
+}
+KeelSession keel_session(Session s) { return new KeelSession{name: s.name, ms: s.ms, faults: s.faults(), said: s.says(6)}; }
+int keel_square(int a) { return a * a; }
+// Turned to the left, seen from above, by whole degrees.
+P3 keel_turned(P3 a, int degrees) {
+    if (degrees == 0) { return a; }
+    int c = tenths_cosine_(degrees * 10) >> 10;
+    int s = tenths_sine_(degrees * 10) >> 10;
+    return p3((a.x * c + a.z * s) >> 10, a.y, (a.z * c - a.x * s) >> 10);
+}
+int keel_deepest(List<BodyRod> one, List<BodyRod> two) {
+    int most = -1000000;
+    for (int i = 0; i < one.len(); i += 1) {
+        for (int j = 0; j < two.len(); j += 1) { most = m_max(most, deep_in(one[i], two[j])); }
+    }
+    return most;
+}
+// Nobody's speed changes all at once: evened out over an eighth of a second either way.
+List<P3> keel_evened(List<P3> raw) {
+    List<P3> l = new List<P3>();
+    for (int i = 0; i < raw.len(); i += 1) {
+        int x = 0;
+        int z = 0;
+        int by = 0;
+        int wide = m_min(12, m_min(i, raw.len() - 1 - i));     // where it begins and ends it stays
+        for (int k = 0 - wide; k <= wide; k += 1) {
+            P3 p = raw[i + k];
+            int w = wide + 1 - m_abs(k);
+            x += p.x * w;
+            z += p.z * w;
+            by += w;
+        }
+        l.push(p3(x / by, 0, z / by));
+    }
+    return l;
+}
+// Turning, the same: no sudden start and no sudden stop. Tenths of a degree, and the same turn all the way however often they go round.
+List<int> keel_steadied(List<int> raw, int wide) {
+    List<int> on = new List<int>();
+    int a = raw[0];
+    for (int i = 0; i < raw.len(); i += 1) {
+        a += one_turn(raw[i] - a);
+        on.push(a);
+    }
+    return keel_averaged(on, wide);
+}
+List<int> keel_averaged(List<int> on, int wide) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < on.len(); i += 1) {
+        int sum = 0;
+        int by = 0;
+        for (int k = 0 - wide; k <= wide; k += 1) {
+            int w = wide + 1 - m_abs(k);
+            sum += on[m_clamp(i + k, 0, on.len() - 1)] * w;
+            by += w;
+        }
+        l.push(sum / by);
+    }
+    return l;
+}
+// A head goes from one shoulder to the other past the front, and takes a third of a second or more over it.
+List<int> keel_seen_round(List<int> front, List<int> looks) {
+    List<int> off = new List<int>();
+    int a = 0;
+    for (int i = 0; i < looks.len(); i += 1) {
+        a += m_clamp((m_clamp(one_turn(looks[i] - front[i]), -950, 950) - a) / 4, -45, 45);
+        off.push(a);
+    }
+    List<int> even = keel_averaged(off, 8);
+    for (int i = 0; i < even.len(); i += 1) { even[i] = even[i] + front[i]; }
+    return even;
+}
+int keel_place(KeelRole role) {
+    match (role) {
+        case Beginner { return BEGINNER; }
+        case Ruck { return RUCK; }
+        case Midfielder { return MIDFIELDER; }
+        case Wing { return WING; }
+        case KeyForward { return KEY_FORWARD; }
+        case SmallForward { return SMALL_FORWARD; }
+        case HalfBack { return HALF_BACK; }
+        case Defender { return DEFENDER; }
+        case FastBowler { return FAST_BOWLER; }
+        case Batter { return BATTER; }
+        case TennisPlayer { return TENNIS_PLAYER; }
+        case Sprinter { return SPRINTER; }
+        case DistanceRunner { return DISTANCE_RUNNER; }
+        case FieldUmpire { return FIELD_UMPIRE; }
+        case GoalUmpire { return GOAL_UMPIRE; }
+        case BoundaryUmpire { return BOUNDARY_UMPIRE; }
+        case GoalShooter { return ROLES; }
+        case GoalAttack { return ROLES + 1; }
+        case WingAttack { return ROLES + 2; }
+        case Centre { return ROLES + 3; }
+        case WingDefence { return ROLES + 4; }
+        case GoalDefence { return ROLES + 5; }
+        case Goalkeeper { return ROLES + 6; }
+    }
 }
 // How they get about: up to speed in a time of their own, and pushing sideways and to stop in step with how fast they are,
 // between the two runners lib/errand was tried with (9.0 and 7.5 metres a second).
