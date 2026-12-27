@@ -364,7 +364,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed, and that nothing beneath a bonnet stands through it (`programs/road_checks.cap`) | 92 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
-| The same vehicles in motion: fuel and batteries, speed, braking, bends, hills, trailers (`programs/drive_checks.cap`) | 34 pass. |
+| The same vehicles in motion: fuel and batteries, speed, braking, bends, hills, trailers and drawn where the physics has them (`programs/drive_checks.cap`) | 35 pass. |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
