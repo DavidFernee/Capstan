@@ -7,6 +7,8 @@ Crash.ready = async function (rules, painter) {
 };
 // The buildings that are being broken, sheet by sheet: each a net that bows, with nothing where it has ripped open and ragged edges round the hole. First how many there are; then for each
 // what sort of house it is (4), its colour (3), how many corners, and for each corner where it is from the eye, and where it was on the building, in centimetres, in place of a way and a colour.
+// The number, 0 to 1, that the card's own dice give the house of this number while it stands: it chooses the walls and where the windows are, and they stay when the house breaks.
+const luck_ = i => { const m = Math.imul, v = [i, 9, 0].map(n => m(n, 1664525) + 1013904223 | 0), mix = () => { v[0] = v[0] + m(v[1], v[2]) | 0; v[1] = v[1] + m(v[2], v[0]) | 0; v[2] = v[2] + m(v[0], v[1]) | 0; }; mix(); v.forEach((n, k) => { v[k] = n ^ n >>> 16; }); mix(); return (v[0] >>> 8) / 16777215; };
 Crash.prototype.sheeted = function (eye) {
   const all = []; let count = 0; if (!this.sheets.length) return [0]; const N = PATCHES + 1;
   const bow = this.bows[this.now > 0 ? Math.min(Math.floor(this.now * KEPT / 4) + 1, this.bows.length - 1) : 0] || this.bows[0], rest = this.film[0], turn = ([w, x, y, z], [a, b, c]) => { const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), t = 2 * (x * b - y * a); return [a + w * u + y * t - z * v, b + w * v + z * u - x * t, c + w * t + x * v - y * u]; }, dice = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -24,7 +26,7 @@ Crash.prototype.sheeted = function (eye) {
       }
       for (let c = 0; c < PATCHES; c++) for (let d = 0; d < PATCHES; d++) if (cell(c, d) !== 127) { const k = c * N + d; for (const e of [k, k + 1, k + N, k + N, k + 1, k + N + 1]) for (const v of corners[e]) out.push(v); }
     }
-    if (out.length) { count++; all.push(...told_([b.small, dice(b.i), b.eave, roof, ...b.hue]), out.length / 5); for (const v of out) all.push(v); }
+    if (out.length) { count++; all.push(...told_([b.small, luck_(b.i), b.eave, roof, ...b.hue]), out.length / 5); for (const v of out) all.push(v); }
   }
   return [count, ...all];
 };

@@ -561,7 +561,7 @@ void fp_seated(FlightPicture s, List<int> l) {
 // things: what sort, which shape, the first of its joins or triangles, how many, four numbers for its sort, where it is (three ways, then its place from the eye), 1 if it is a limb that holds something,
 // how many dents; then for a limb twelve numbers for how what it holds has moved, and its shoulder and hand; and for each dent seven;
 // triangles on a plane, seven numbers each; and puffs, ten each. Last come sheets of broken buildings: how many buildings, and for each its sort and colour (7), how many corners, and five numbers a corner.
-const int FP_HEAD = 19;
+const int FP_HEAD = 25;
 const int FP_THING = 22;
 struct FpEye { int x; int y; int z; List<int> right; List<int> up; List<int> ahead; int lens_x; int lens_y; int high; bool outside; bool wreck; }
 void fp_row(KeelOrders o, int i, List<int> way, int scale, int more) { o.constant(i, dr_mul(way[0], scale), dr_mul(way[1], scale), dr_mul(way[2], scale), more); }
@@ -672,7 +672,13 @@ void fp_picture(FlightPicture s, int wide, int high, List<int> l) {
     // ---- made steady with the last picture; then the dust, which is gone too soon for that ----
     DrSight sight = new DrSight{x: fp_exact(e.x), y: fp_exact(e.y), z: fp_exact(e.z), right: e.right, up: e.up, ahead: e.ahead, lens_x: e.lens_x, lens_y: e.lens_y};
     DrPane pane = new DrPane{x: 0, y: 0, wide: wide, high: high, lens_x: e.lens_x, lens_y: e.lens_y};
-    dr_steadied(o, c, s.finish[0], pane, new DrDepths{near: FP_NEAR, far: FP_FAR, held_near: nearest, held_far: FP_CLOSE_FAR}, sight, 0);
+    List<DrSight> rides = new List<DrSight>();
+    if (!e.wreck) {
+        List<int> back = fp_way(l[18] << 8, l[19] << 8, l[20] << 8);
+        List<int> left = fp_crossed(back, fp_way(l[21] << 8, l[22] << 8, l[23] << 8));
+        rides.push(new DrSight{x: fp_exact(l[13]), y: fp_exact(l[14]), z: fp_exact(l[15]), right: left, up: fp_crossed(left, back), ahead: back, lens_x: DR_ONE, lens_y: DR_ONE});
+    }
+    dr_steadied(o, c, s.finish[0], pane, new DrDepths{near: FP_NEAR, far: FP_FAR, held_near: nearest, held_far: FP_CLOSE_FAR}, sight, rides, 0);
     if (l[puffs] > 0) {
         fp_shared(s, e, l);
         fp_view(o, e, FP_NEAR, FP_FAR, 0, 0);

@@ -2,7 +2,7 @@
 
 One way of drawing for every Capstan game, on the graphics card: light, shadow, skin, cloth, water and sky. It is step 1 of the plan for the Capstan Games Engine. A game says what there is and where; how it looks is decided here, in Capstan.
 
-**Status:** research. The Big Wet runs on it, on a trial page, and Flotsam is moving to it. It has been timed only on a computer without a graphics card, so nothing here says yet how fast it is on a real one.
+**Status:** research. The Big Wet and First Solo (`research/keel-flight`) run on it, each on a trial page, and Flotsam is moving to it. It has been timed only on a computer without a graphics card, so nothing here says yet how fast it is on a real one.
 
 ## For a game with a page
 
@@ -15,6 +15,10 @@ scene.draw(was, now, between, seconds);              // two of the game's lists,
 
 `make.sh OUT.wasm` makes the renderer; the page also needs `web/screen.js` and `web/scene.js`. A page that used keel-live's `live.js` can use `web/live.js` in its place: it is called in the same way, and also takes `scene`, the bytes of `scene.wasm`. `lib/scene.cap` says at its top what is in a game's list. `lib/sea.cap` adds open water, and `lib/people.cap` the shared people with 66 bones.
 
+## For a game in the open air
+
+`lib/land.cap` draws real country: satellite pictures laid over one another, from the whole district down to tiles 2 km wide, with heights, water, grass, houses and gums near and far. `research/keel-flight/lib/drawn.cap` shows how a game with its own look puts these together with its own shaders.
+
 ## For a shader of one's own
 
 `research/keel/examples/drawing.cap` is a whole one, and needs no graphics card. A shader is written as sums on `KeelTone`s, in thousandths.
@@ -26,7 +30,7 @@ scene.draw(was, now, between, seconds);              // two of the game's lists,
 
 ## Steadiness
 
-Each picture is taken from an eighth of a dot further on, and laid over those before it, moved to where things now are (`dr_steadied` in `lib/finish.cap`). That smooths edges and fine grain without more samples. A dot that has changed takes the new colour at once, as far as its neighbours allow. Things held close to the eye go with the screen. Rain, smoke and flashes are drawn after it, so they leave no trail. Two players each have their own.
+Each picture is taken from an eighth of a dot further on, and laid over those before it, moved to where things now are (`dr_steadied` in `lib/finish.cap`). That smooths edges and fine grain without more samples. A dot that has changed takes the new colour at once, as far as its neighbours allow. What is drawn in the close slice of the depths goes with the screen, as something held does, or with the one thing it is part of: `dr_steadied` takes that as `rides`, and First Solo gives the aeroplane, seen from its seat or from outside. Without it a thing that moves by itself leaves its thin parts half faded. What goes by fast is taken more from the new picture, so that ground rushing past stays sharp. Rain, smoke and flashes are drawn after it, so they leave no trail. Two players each have their own.
 
 What must last from one picture to the next has to be made before the first: `web/door.c` clears whatever a picture allocates.
 

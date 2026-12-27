@@ -167,7 +167,8 @@ export KeelShade dr_film_pixels(bool glows) {
 // grain that one picture can only have or not have comes out even, and nothing crawls. Kept as c / (1 + the greatest of c), so that one dazzling dot does
 // not outweigh the rest.
 // Constants: 0 this eye's part of the picture; 1, 3 near and far, as the hollows have them, and in 3 how much of it is new and
-// whether there are hollows; 2 one dot, and how many; 4 to 6 where a place is in the last picture (across, up, ahead); 7 to 9 this eye's right, up and ahead.
+// whether there are hollows; 2 one dot, and how many; 4 to 6 where a place is in the last picture (across, up, ahead); 7 to 9 this eye's right, up and ahead;
+// 10 to 12 as 4 to 6, for what is close and goes along with the eye or with the thing it rides in.
 KeelTone dr_packed_light(KeelTone c) { return c.over(c.x().most(c.y()).most(c.z()).at_least(0).add(1000)); }
 KeelTone dr_unpacked_light(KeelTone c) { KeelShade s = c.from_shade(); return c.over(s.number(1000).minus(c.x().most(c.y()).most(c.z())).at_least(1)); }
 // The last picture between its dots, without the softness of blending four: by Catmull and Rom's curve, in five looks.
@@ -199,7 +200,7 @@ export KeelShade dr_steady_pixels(bool hollows) {
     List<KeelSeen> see = new List<KeelSeen>();
     for (int i = 0; i < 3; i += 1) { see.push(KeelSeen.Flat); }
     if (hollows) { see.push(KeelSeen.Flat); }
-    KeelShade s = keel_pixels(1, 10, see);
+    KeelShade s = keel_pixels(1, 13, see);
     KeelTone zero = s.number(0);
     KeelTone one = s.number(1000);
     KeelTone half = s.constant(1);
@@ -258,12 +259,16 @@ export KeelShade dr_steady_pixels(bool hollows) {
     KeelTone n = here.by(2000).add(-1000);
     KeelTone p = s.constant(9).plus(s.constant(7).times(n.x()).times(half.z())).plus(s.constant(8).times(n.y()).times(half.w())).times(z);
     KeelTone whole = s.join(p.x(), p.y(), p.z(), one);
-    KeelTone w = s.constant(6).dot4(whole);
-    KeelTone then = dr_flat(s.constant(4).dot4(whole), s.constant(5).dot4(whole)).over(w.at_least(1)).by(500).add(500).mixed(here, near.under(DR_FRONT));
+    KeelTone close = near.under(DR_FRONT);
+    KeelTone w = s.constant(6).dot4(whole).mixed(s.constant(12).dot4(whole), close);
+    KeelTone then = dr_flat(s.constant(4).dot4(whole).mixed(s.constant(10).dot4(whole), close), s.constant(5).dot4(whole).mixed(s.constant(11).dot4(whole), close)).over(w.at_least(1)).by(500).add(500);
     KeelTone in = then.least(one.minus(then));
     KeelTone found = in.x().least(in.y()).above(0).times(w.above(1));
     KeelTone last = dr_curved(s, 2, dr_flat(pane.x().plus(then.x().times(pane.z())), pane.y().plus(then.y().times(pane.w()))), dot).most(low).least(high);
-    KeelTone o = last.mixed(mine, one.mixed(set.z(), found));
+    // What goes by fast is taken more from the new picture: it was seen from elsewhere, and more coarsely, in the old ones.
+    KeelTone gone = then.minus(here).times(pane.part("zwzw")).times(dot.part("zwzw"));
+    KeelTone fresh = set.z().most(dr_flat(gone.x(), gone.y()).length().ramp(2000, 20000).by(350));
+    KeelTone o = last.mixed(mine, one.mixed(fresh, found));
     s.colour(s.join(o.x(), o.y(), o.z(), one));
     return s;
 }
@@ -308,7 +313,7 @@ export DrCanvas dr_canvas_of(KeelOrders o, int wide, int high) {
     for (int i = 1; i < 6; i += 1) { glow.push(o.picture(KeelForm.BrightBare, dr_at_least_one(wide >> i), dr_at_least_one(high >> i), 1, 0, 1)); }
     List<KeelPicture> steady = new List<KeelPicture>();
     for (int i = 0; i < 2; i += 1) { steady.push(o.picture(KeelForm.Bright, wide, high, 1, 0, 1)); }
-    return new DrCanvas{wide: wide, high: high, colour: o.picture(KeelForm.BrightBare, wide, high, 1, 0, 1), depth: o.depth(wide, high), hollow: o.picture(KeelForm.Grey, wide >> 1, high >> 1, 1, 0, 1), glow: glow, steady: steady, turn: 0, last: new List<int>(2 * DR_SIGHT, 0)};
+    return new DrCanvas{wide: wide, high: high, colour: o.picture(KeelForm.BrightBare, wide, high, 1, 0, 1), depth: o.depth(wide, high), hollow: o.picture(KeelForm.Grey, wide >> 1, high >> 1, 1, 0, 1), glow: glow, steady: steady, turn: 0, last: new List<int>(4 * DR_SIGHT, 0)};
 }
 export void dr_canvas_gone(KeelOrders o, DrCanvas c) {
     o.forget_picture(c.colour); o.forget_picture(c.depth); o.forget_picture(c.hollow);
@@ -325,8 +330,9 @@ void dr_sight_row(KeelOrders o, int i, List<int> way, int lens, DrSight a, DrSig
     o.constant(i, dr_mul(way[0], lens), dr_mul(way[1], lens), dr_mul(way[2], lens), dr_mul(more, lens));
 }
 // Two eyes' own from the last picture are numbers in one list, made with the canvas: a program that begins its memory afresh for each picture keeps them.
+// The first two are eyes', the next two those of the things they ride in.
 const int DR_SIGHT = 15;                   // 1 if there is one; where it was (3); right, up, ahead (9); its lens (2)
-// Where this eye was in the last picture, unless there was none or it has leapt over 4 m since; and keeps where it is now.
+// Where this eye was in the last picture, unless there was none or it has leapt over 12 m since; and keeps where it is now.
 DrSight? dr_last_sight(DrCanvas c, int who, DrSight now) {
     int at = who * DR_SIGHT;
     List<int> l = c.last;
@@ -338,15 +344,31 @@ DrSight? dr_last_sight(DrCanvas c, int who, DrSight now) {
     for (int j = 0; j < 3; j += 1) { l[at + 4 + j] = now.right[j]; l[at + 7 + j] = now.up[j]; l[at + 10 + j] = now.ahead[j]; }
     int gone = 0;
     if (was) { gone = dr_far_off(then.x - now.x) + dr_far_off(then.y - now.y) + dr_far_off(then.z - now.z); }
-    if (was && gone < 4 * DR_ONE) { return then; }
+    if (was && gone < 12 * DR_ONE) { return then; }
     return none;
+}
+// A way as it is once what it was fixed to has turned from `was` to `now`.
+List<int> dr_brought_way(List<int> v, DrSight was, DrSight now) {
+    int a = dr_mul(v[0], was.right[0]) + dr_mul(v[1], was.right[1]) + dr_mul(v[2], was.right[2]);
+    int b = dr_mul(v[0], was.up[0]) + dr_mul(v[1], was.up[1]) + dr_mul(v[2], was.up[2]);
+    int c = dr_mul(v[0], was.ahead[0]) + dr_mul(v[1], was.ahead[1]) + dr_mul(v[2], was.ahead[2]);
+    List<int> l = new List<int>();
+    for (int i = 0; i < 3; i += 1) { l.push(dr_mul(now.right[i], a) + dr_mul(now.up[i], b) + dr_mul(now.ahead[i], c)); }
+    return l;
+}
+DrSight dr_brought(DrSight eye, DrSight was, DrSight now) {
+    List<int> off = new List<int>();
+    off.push(eye.x - was.x); off.push(eye.y - was.y); off.push(eye.z - was.z);
+    List<int> at = dr_brought_way(off, was, now);
+    return new DrSight{x: now.x + at[0], y: now.y + at[1], z: now.z + at[2], right: dr_brought_way(eye.right, was, now), up: dr_brought_way(eye.up, was, now), ahead: dr_brought_way(eye.ahead, was, now), lens_x: eye.lens_x, lens_y: eye.lens_y};
 }
 int dr_far_off(int a) { if (a < 0) { return -a; } return a; }
 // The next picture is another; eyes: how many this one had.
-export void dr_next_turn(DrCanvas c, int eyes) { c.turn = (c.turn + 1) % 8; for (int i = eyes; i < 2; i += 1) { c.last[i * DR_SIGHT] = 0; } }
+export void dr_next_turn(DrCanvas c, int eyes) { c.turn = (c.turn + 1) % 8; for (int i = eyes; i < 2; i += 1) { c.last[i * DR_SIGHT] = 0; c.last[(i + 2) * DR_SIGHT] = 0; } }
 // Once what is solid is drawn and settled, for each eye in turn: its hollows, and the last picture mixed in. What can be seen through, and falls or flies
 // too fast to be found again, is laid over it afterwards. who: 0, or 1 for the second of two eyes.
-export void dr_steadied(KeelOrders o, DrCanvas c, DrFinish p, DrPane e, DrDepths d, DrSight now, int who) {
+// rides: nothing where what is close is held and stays put on the screen; or the one thing, an aeroplane, say, that all of it is part of, seen from inside or out.
+export void dr_steadied(KeelOrders o, DrCanvas c, DrFinish p, DrPane e, DrDepths d, DrSight now, List<DrSight> rides, int who) {
     o.constant(0, e.x * DR_ONE / c.wide, e.y * DR_ONE / c.high, e.wide * DR_ONE / c.wide, e.high * DR_ONE / c.high);
     o.constant(1, exactly(d.near), exactly(d.far), dr_inverse(e.lens_x), dr_inverse(e.lens_y));
     if (p.hollows) {
@@ -365,6 +387,14 @@ export void dr_steadied(KeelOrders o, DrCanvas c, DrFinish p, DrPane e, DrDepths
     dr_sight_row(o, 4, then.right, then.lens_x, now, then);
     dr_sight_row(o, 5, then.up, then.lens_y, now, then);
     dr_sight_row(o, 6, then.ahead, DR_ONE, now, then);
+    DrSight held = now;
+    if (rides.len() > 0) {
+        // Where the eye was, had the thing it rides in been where it is now.
+        if (let was = dr_last_sight(c, who + 2, rides[0])) { if (fresh < DR_ONE) { held = dr_brought(then, was, rides[0]); } }
+    } else { c.last[(who + 2) * DR_SIGHT] = 0; }
+    dr_sight_row(o, 10, held.right, held.lens_x, now, held);
+    dr_sight_row(o, 11, held.up, held.lens_y, now, held);
+    dr_sight_row(o, 12, held.ahead, DR_ONE, now, held);
     o.constant(7, now.right[0], now.right[1], now.right[2], 0);
     o.constant(8, now.up[0], now.up[1], now.up[2], 0);
     o.constant(9, now.ahead[0], now.ahead[1], now.ahead[2], 0);

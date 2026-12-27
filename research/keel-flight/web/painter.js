@@ -87,7 +87,7 @@ class Painter {
       for (const [shape, m, inside, hold] of this.parts(s, her)) this.put(inside ? INSIDE_ : OUTSIDE_, shape, m, undefined, null, hold); if (!s.outside) this.screens(s, her);
       const hub = this.pins.whirl0; this.put(DISC, this.whole, M.mul(her, M.move(hub[0] / 1000, hub[1] / 1000, 0)), [0, 0, s.outside ? 550 : 55, 0]); this.put(GLASS, s.outside ? this.shapes.lid : this.shapes.clear, her, [0, 0, s.outside ? 200 : 12, 0]); if (!s.outside) this.head_up(s);
     }
-    const l = [...eye.map(sixteenths), ...V.unit(s.way).map(turned_), ...V.unit(s.over).map(turned_), Math.round(Math.tan(s.field / 2) * 1e6), (s.outside ? 1 : 0) | (wreck ? 2 : 0), thousandths(s.seconds), Math.round((eye[1] - C.height(eye[0], eye[2])) * 100), ...s.place.map(sixteenths), broken[0] ?? -1, broken[1] ?? -1, fallen.length, ...fallen, this.many].concat(this.things, [this.flats.length / 7], this.flats, [puffs.length / 10], puffs, sheets);
+    const l = [...eye.map(sixteenths), ...V.unit(s.way).map(turned_), ...V.unit(s.over).map(turned_), Math.round(Math.tan(s.field / 2) * 1e6), (s.outside ? 1 : 0) | (wreck ? 2 : 0), thousandths(s.seconds), Math.round((eye[1] - C.height(eye[0], eye[2])) * 100), ...s.place.map(sixteenths), broken[0] ?? -1, broken[1] ?? -1, ...V.unit(s.back).map(turned_), ...V.unit(s.up).map(turned_), fallen.length, ...fallen, this.many].concat(this.things, [this.flats.length / 7], this.flats, [puffs.length / 10], puffs, sheets);
     D.picture(w, h, this.give(0, l)); this.send(); if (D.stopped()) throw new Error('the picture stopped itself at ' + D.stopped());
   }
   // The gates: the next one bright, the one after it faint; and little rings that lead to it.
