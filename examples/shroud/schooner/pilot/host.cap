@@ -5,7 +5,7 @@
 // drawn layer is a Pixmap: rows from the top left with nothing between them, 0xAARRGGBB,
 // colour already multiplied by alpha. Tell it what happens with press, type, move and roll.
 
-export const int LAYER_CLOCK = 10;         // 0 to 4 are the programs' windows
+export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
 export const int LAYER_CARRY = 11;
 export const int LAYER_DRESS = 12;
 export const int LAYER_SHELF = 13;
@@ -38,7 +38,7 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     List<Pixmap> prints = new List<Pixmap>();
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, faces: faces_from(faces), covers: one};
     return s;
 }
 
@@ -78,6 +78,7 @@ export void draw(Screen s, int id) {
     if (id == AT_LETTERS) { draw_letters(s); }
     if (id == AT_DRAFTING) { draw_drafting(s); }
     if (id == AT_PHOTOS) { draw_photos(s); }
+    if (id == AT_GAMES) { draw_games(s); }
     if (id >= 0 && id < PROGRAMS) { d.wins[id].dirty = false; }
 }
 // Once every changed layer has been drawn.
@@ -110,6 +111,16 @@ export Tainted words_in(Screen s, int where) {
     if (where == 2) { return s.d.letter; }
     return s.d.talk.words;
 }
+// The games' pictures, SHEET_W by SHEET_H, for a screen that has the room to hold them. Without
+// this each game has a plain block and its name.
+export void show_covers(Screen s, Pixmap sheet) {
+    if (!has_covers(sheet)) { return; }
+    s.covers = sheet;
+    s.d.wins[AT_GAMES].dirty = true;
+}
+// The game whose own page was just asked for, or -1. Asking clears it.
+export int page_wanted(Screen s) { int n = s.d.game_wanted; s.d.game_wanted = -1; return n; }
+
 // The person's own picture, made small: it stands for itself in the sheet, and says whether
 // the clock needs dark figures. The full one goes straight to the screen.
 export void own_picture(Screen s, Pixmap small) {

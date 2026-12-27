@@ -14,9 +14,11 @@ const paint=()=>{const p=m.draw();pen.putImageData(new ImageData(new Uint8Clampe
  $('phone').hidden=m.where()!==SIGNIN};
 let due=false;const show=()=>{if(due)return;due=true;const slow=m.sea_due()&&m.where()!==OFF;if(slow){$('wait').textContent='Painting the harbour';$('wait').hidden=false}
  const go=()=>{due=false;paint();$('wait').hidden=true};slow?setTimeout(go,40):requestAnimationFrame(go)};
-const press=k=>{m.press(k);show()};
+// A game's own page opens beside this one. The addresses are put in when the page is built.
+const visit=()=>{const n=m.wanted();if(n<0)return;const to=PARTS.pages[n];if(!to){$('hear').textContent='Its page isn\u2019t linked from this copy';return}const a=document.createElement('a');a.href=to;a.target='_blank';a.rel='noopener noreferrer';a.hidden=true;document.body.append(a);a.click();a.remove()};
+const press=k=>{m.press(k);visit();show()};
 for(const b of document.querySelectorAll('[data-k]'))b.addEventListener('click',()=>press(+b.dataset.k));
-tv.addEventListener('click',e=>{const r=tv.getBoundingClientRect();m.touch(Math.floor((e.clientX-r.left)*1440/r.width),Math.floor((e.clientY-r.top)*810/r.height));show()});
+tv.addEventListener('click',e=>{const r=tv.getBoundingClientRect();m.touch(Math.floor((e.clientX-r.left)*1440/r.width),Math.floor((e.clientY-r.top)*810/r.height));visit();show()});
 const KEYS={ArrowUp:UP,ArrowDown:DOWN,ArrowLeft:LEFT,ArrowRight:RIGHT,Enter:OK,Backspace:BACK,Escape:BACK};
 const lit=k=>{const b=document.querySelector(`[data-k="${k}"]`);b.classList.add('down');setTimeout(()=>b.classList.remove('down'),120)};
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const on=document.activeElement;if((e.key==='Enter'||e.key===' ')&&on?.tagName==='BUTTON')return;
@@ -31,5 +33,6 @@ const fresh=()=>{if(m.where()!==OFF)m.press(POWER);m.press(POWER);m.signed_in()}
 const GO={call(){fresh();tap(650,730)},guide(){fresh();tap(120,730)},sign(){fresh();m.press(POWER);m.press(POWER)},who(){fresh();tap(720,20)}};
 for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>{GO[b.dataset.go]();show();tv.focus({preventScroll:true})};
 setInterval(()=>{if(!document.hidden&&m.second())show()},1000);
+try{const i=await createImageBitmap(new Blob([raw(PARTS.covers)],{type:'image/webp'})),t=document.createElement('canvas');t.width=i.width;t.height=i.height;const c=t.getContext('2d');c.drawImage(i,0,0);bytes().set(c.getImageData(0,0,i.width,i.height).data,m.covers_room());m.covers()}catch{}
 await new Promise(r=>setTimeout(r,30));paint();$('wait').hidden=true;window.television={m,press,show};
 })().catch(e=>{const w=document.getElementById('wait');w.hidden=false;w.textContent='The television stopped: '+e.message});

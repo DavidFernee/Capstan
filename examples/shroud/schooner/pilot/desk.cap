@@ -9,7 +9,8 @@ export const int AT_ALDIS = 1;
 export const int AT_LETTERS = 2;
 export const int AT_DRAFTING = 3;
 export const int AT_PHOTOS = 4;
-export const int PROGRAMS = 5;
+export const int AT_GAMES = 5;
+export const int PROGRAMS = 6;
 
 export const int MAY_READ = 0;
 export const int MAY_CHANGE = 1;
@@ -46,7 +47,10 @@ export const int ACT_DROP = 22;
 export const int ACT_CARRY = 23;
 export const int ACT_MAY = 24;
 export const int ACT_FRONT = 25;
-export const int ACT_FOUND = 26;
+export const int ACT_FOUND = 26;                 // 30 to 41 are Aldis's, in talk.cap
+export const int ACT_SHELF = 50;
+export const int ACT_GAME = 51;                  // -1 for all of them again
+export const int ACT_PLAY = 52;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
 export const int PICTURE_OWN = 5;
@@ -123,6 +127,12 @@ export struct Desk {
     int letter_caret;
     int drawing;            // what Drafting has on its table
     int photo;              // what Photographs was given, or -1
+    int game_shelf;
+    int game;               // the one being read about, or -1
+    int game_scroll;
+    int game_deep;
+    int game_was;           // how far down the wall of them was
+    int game_wanted;        // one whose page has just been asked for, or -1
     bool home_dirty;
     bool rail_dirty;
     bool sheet_dirty;
@@ -296,6 +306,7 @@ export struct Desk {
         int k = self.items[i].t.kind;
         if (prog == AT_DRAFTING) { return k == KIND_PLAN; }
         if (prog == AT_PHOTOS) { return k == KIND_PHOTO; }
+        if (prog == AT_GAMES) { return false; }          // nothing a person has can be given to it
         return k != KIND_LOCKER;
     }
 
@@ -342,6 +353,7 @@ export struct Desk {
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
         }
         talk_act(self, what, n);
+        games_act(self, what, n);
         self.act_sheet(what, n);
     }
 
@@ -358,7 +370,7 @@ export struct Desk {
 
     void act_sheet(int what, int n) {
         if (what == ACT_PICTURES) { self.raise_sheet(SHEET_PICTURE, 0); }
-        if (what == ACT_ASK && n >= 0 && n < PROGRAMS) {
+        if (what == ACT_ASK && n >= 0 && n < PROGRAMS && n != AT_GAMES) {
             self.raise_sheet(SHEET_GIVE, n);
             self.sheet_locker = 0;
             if (n == AT_PHOTOS) { self.sheet_locker = 4; }
@@ -401,6 +413,7 @@ export struct Desk {
 
     void roll(int prog, int layer_x, int by) {
         if (prog == AT_ALDIS) { talk_roll(self, by); }
+        if (prog == AT_GAMES) { games_roll(self, by); }
         if (prog != AT_FILES) { return; }
         Win v = self.wins[AT_FILES];
         bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
@@ -415,6 +428,7 @@ export string program_name(int p) {
     if (p == AT_ALDIS) { return "Aldis"; }
     if (p == AT_LETTERS) { return "Letters"; }
     if (p == AT_DRAFTING) { return "Drafting"; }
+    if (p == AT_GAMES) { return "Game Library"; }
     return "Photographs";
 }
 export string friend(int n) {
@@ -462,7 +476,7 @@ export Desk new_desk(int w, int h) {
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, sheet_may: 0,
-        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, game_shelf: SHELF_ALL, game: -1, game_scroll: 0, game_deep: 0, game_was: 0, game_wanted: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

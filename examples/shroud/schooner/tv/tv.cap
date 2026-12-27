@@ -36,7 +36,9 @@ export const int ON_CALL = 9;
 export const int ON_PROGRAM = 10;
 export const int ON_PLUGGED = 11;
 export const int ON_NOTHING = 12;       // the screen is off
-const int SCREENS = 13;
+export const int ON_GAMES = 13;
+export const int ON_GAME = 14;
+const int SCREENS = 15;
 const int ROWS = 8;
 
 export const int CALL_RINGING = 0;
@@ -91,6 +93,8 @@ export struct Tv {
     bool signed;
     int loud;                   // 0 to 20
     int loud_bar;               // seconds the loudness stays up
+    int game;                   // the one being read about
+    int game_wanted;            // one whose own page has just been asked for, or -1
 
     int col(int row) {
         int s = self.screen;
@@ -148,7 +152,7 @@ List<int> zeros(int n) {
 export Tv tv_open(int now) {
     Tv t = new Tv{screen: ON_HOME, row: 1, rows: zeros(SCREENS), cols: zeros(SCREENS * ROWS), back: zeros(SCREENS + 1), depth: 0,
         spots: zeros(SPOTS * SPOT), spot_count: 0, typed: zeros(TYPED_MAX), typed_len: 0, granted: zeros(GRANTS), call: CALL_RINGING,
-        program: BERTH_REEL, art: ART_REEF, title: 0, channel: 0, at: 0, held: false, bar: 0, cursor: now, now: now, signed: true, loud: 8, loud_bar: 0};
+        program: BERTH_REEL, art: ART_REEF, title: 0, channel: 0, at: 0, held: false, bar: 0, cursor: now, now: now, signed: true, loud: 8, loud_bar: 0, game: 0, game_wanted: -1};
     for (int i = 0; i < GRANTS; i += 1) { t.granted[i] = 1; }
     t.rows[ON_HOME] = 1;
     return t;
@@ -169,6 +173,7 @@ export int tv_rows(Tv t) {
     if (s == ON_WATCH) { return GRANTS + 1; }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { return 2; }
     if (s == ON_PLUGGED) { return 3; }
+    if (s == ON_GAMES) { return 2; }
     return 1;
 }
 
@@ -180,7 +185,8 @@ export int tv_cols(Tv t, int row) {
     if (s == ON_QUICK) { return set_values(QUICK_FIRST + row); }
     if (s == ON_SETTINGS) { return set_values(row); }
     if (s == ON_FIND) { if (row == 3) { return int_min(4, int_max(1, found(t).len())); } if (row == 2) { return 8; } return 10; }
-    if (s == ON_ASK) { return 2; }
+    if (s == ON_ASK || s == ON_GAME) { return 2; }
+    if (s == ON_GAMES) { return shelf_count(SHELF_PLAY + row); }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { return 4 - row; }
     if (s == ON_CALL) { if (t.call == CALL_RINGING) { return 2; } return 1; }
     return 1;
@@ -352,6 +358,7 @@ void choose(Tv t) {
         if (c == 2) { t.open(ON_PLUGGED); return; }
         if (c == BERTHS - 1) { t.open(ON_SETTINGS); return; }
         if (c == BERTH_ALDIS) { if (t.call == CALL_WAITING) { t.call = CALL_RINGING; } t.open(ON_CALL); return; }
+        if (c == BERTH_GAMES) { t.open(ON_GAMES); return; }
         t.program = c;
         t.open(ON_PROGRAM);
         return;
@@ -396,6 +403,8 @@ void choose(Tv t) {
     }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { start_title(t, reel_at(t.row, c)); return; }
     if (s == ON_PLUGGED) { return; }
+    if (s == ON_GAMES) { t.game = game_at(t.row, c); t.cols[ON_GAME * ROWS] = 0; t.open(ON_GAME); return; }
+    if (s == ON_GAME && c == 0) { t.game_wanted = t.game; return; }
     t.leave();
 }
 
@@ -416,6 +425,9 @@ export void tv_signed_in(Tv t) {
     if (t.screen == ON_NOTHING || t.signed) { return; }
     t.signed = true; t.depth = 0; t.screen = ON_HOME; t.row = 1;
 }
+
+// The game whose own page was just asked for, or -1. Asking clears it.
+export int tv_page_wanted(Tv t) { int n = t.game_wanted; t.game_wanted = -1; return n; }
 
 // A finger or pointer at (x, y), in points. The last thing drawn there is the one meant.
 export void tv_touch(Tv t, int x, int y) {

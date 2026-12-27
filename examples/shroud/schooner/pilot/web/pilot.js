@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14;
+const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,GAMES=5,SPEAK=32,SHEET=15,RAIL=14;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 const code=await WebAssembly.compile(raw('wasm'));
 const fresh=async()=>{const i=await WebAssembly.instantiate(code,{});if(i.exports._initialize)i.exports._initialize();i.exports.begin();return i.exports};
@@ -37,8 +37,10 @@ const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;byt
 const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:1200;if(n!==2)el.type='text';el.box=n;if(n===3)el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();did(SPEAK,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
 const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
- m.press(act,n);if(act===PICTURE)keep.put('picture',n);see();wait();
+ m.press(act,n);if(act===PICTURE)keep.put('picture',n);see();wait();visit(m.wanted());
  if(act===FOUND&&n===0){const f=live.get(FILES)?.els.get('26:1:0');f?.focus()}};
+// A game's own page opens beside this one. The addresses are put in when the page is built.
+const visit=n=>{if(n<0)return;const to=PARTS.pages[n];if(!to){shout('Its page isn\u2019t linked from this copy');return}const a=document.createElement('a');a.href=to;a.target='_blank';a.rel='noopener noreferrer';a.hidden=true;document.body.append(a);a.click();a.remove()};
 const paint=L=>{const o=m.draw(L.id),v=ints(),b=o>>2,p=v[b],w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.height!==h){L.see.width=w;L.see.height=h}
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4).slice(),w,h),0,0);
  const old=L.els,now=new Map(),many={};let q=b+2,after=L.see;
@@ -58,13 +60,14 @@ const see=()=>{let guard=0;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+97),n=v
  for(const L of live.values())for(const el of L.els.values())if(el.box){const k=m.holds(el.box),a=m.words(),t=text.decode(bytes().slice(a,a+k));if(el.value!==t)el.value=t}
  for(const[id,L]of live)if(!seen.has(id)){L.box.remove();live.delete(id);if(id===SHEET&&back?.isConnected)back.focus({preventScroll:true})}
  $('dim').hidden=!sheet;$('dim').style.zIndex=45;const rail=live.get(RAIL);const mic=rail?.els.get('5:0:0');const t=mic?mic.getAttribute('aria-label').split('.')[0]:'';if($('hear').textContent!==t)$('hear').textContent=t;paper()};
+const rolls=id=>id<=ALDIS||id===GAMES;
 const hands=L=>{const box=L.box;
  box.addEventListener('pointerdown',e=>{L.slid=false;if(e.button)return;const r=box.getBoundingClientRect(),x=(e.clientX-r.left)/scale,y=(e.clientY-r.top)/scale;if(L.id<10){m.press(25,L.id);see();const btn=e.target.tagName==='BUTTON';
    if(y<40&&!btn&&W>=700){dragging={L,dx:e.clientX/scale-L.x,dy:e.clientY/scale-L.y};box.setPointerCapture(e.pointerId)}
-   else if(e.pointerType!=='mouse'&&L.id<=ALDIS&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}});
+   else if(e.pointerType!=='mouse'&&rolls(L.id)&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}});
  box.addEventListener('pointermove',e=>{const d=dragging;if(!d||d.L!==L)return;if(d.roll){if(Math.abs(e.clientY-d.from)>8)L.slid=true;if(L.slid){m.roll(L.id,Math.round(d.x),Math.round((d.at-e.clientY)/scale));d.at=e.clientY;soon()}}else{m.move(L.id,Math.round(e.clientX/scale-d.dx),Math.round(e.clientY/scale-d.dy));soon()}});
  for(const n of['pointerup','pointercancel'])box.addEventListener(n,()=>{dragging=null});
- if(L.id<=ALDIS)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
+ if(rolls(L.id))box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
 let due=false;const soon=()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;see()})}};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&m.sheet()>0){e.preventDefault();did(17,0)}});
@@ -73,5 +76,7 @@ let last=new Date().getMinutes();setInterval(()=>{const n=new Date().getMinutes(
 // The picture chosen last time, on this computer only.
 const was=keep.get('picture'),own=keep.get('own');if(own)try{const i=new Image;i.src=own;await i.decode();take(i);m.press(19,0);m.press(PICTURE,was===null?0:+was);m.press(17,0)}catch{}
 else if(was!==null&&+was<OWN){m.press(19,0);m.press(PICTURE,+was);m.press(17,0)}
-see();$('wait').hidden=true;window.pilot={m,see,live,did};
+see();
+try{const i=await createImageBitmap(new Blob([raw('covers')],{type:'image/webp'})),t=document.createElement('canvas');t.width=i.width;t.height=i.height;const c=t.getContext('2d');c.drawImage(i,0,0);bytes().set(c.getImageData(0,0,i.width,i.height).data,m.own_room());m.covers();see()}catch{}
+$('wait').hidden=true;window.pilot={m,see,live,did};
 })().catch(e=>{const w=document.getElementById('wait');w.hidden=false;w.textContent='The pilot stopped: '+e.message});

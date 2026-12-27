@@ -9,7 +9,7 @@ needs `pip install ziglang`, and the stills need Pillow. None of this is in the 
 
 ## The screens
 
-Home, TV guide, playing, the panel for sound, picture and subtitles, find, plugged-in boxes, settings, who can see and hear, a
+Home, the [Game Library](../games/README.md) and a page for each game, TV guide, playing, the panel for sound, picture and subtitles, find, plugged-in boxes, settings, who can see and hear, a
 program's own screen, a video call, the question before a program gets the camera, signing in, and off.
 
 `tv.cap` holds what each button does and draws nothing. `screens.cap` draws. `stock.cap` is what is on. `art.cap` is the flat
@@ -30,6 +30,7 @@ none of Capstan's assurance.
 - **Each thing on the home screen says why it is there.** There is no advertising in the design and no kind of card for it.
 - **A plugged-in box sends picture and sound in** and gets no answer to anything else, including pressing the television's buttons.
 - **Signing in** follows the sign-in design: a square code for the phone, or a fingerprint key; never a password, code or PIN.
+- **A game opens only on OK, on its own page, with somebody signed in.**
 
 These are what the mock-up does and what the design asks for. Nothing here enforces them in a real system.
 

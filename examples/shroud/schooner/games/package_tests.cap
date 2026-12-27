@@ -1,0 +1,268 @@
+// Tests for package.cap, most of them hostile.   test.sh
+//
+// Where a damaged manifest is tried, its own digest is put on the list first. So these also
+// say what happens if the list itself is wrong: the reader still refuses.
+
+struct Draft {
+    string mark;
+    string name;
+    string maker;
+    int version;
+    int memory;
+    string notes;
+    int count;                  // -1 to say how many there are
+    List<string> parts;
+    List<int> sizes;
+    string after;
+}
+
+Draft draft() {
+    List<string> l = new List<string>(); l.push("program"); l.push("covers.webp"); l.push("sea-1.bin"); l.push("sea-10.bin");
+    List<int> n = new List<int>(); n.push(5); n.push(300); n.push(1); n.push(64);
+    return new Draft{mark: "capstan game 1\n", name: "Flotsam", maker: "Capstan", version: 3, memory: 64, notes: "Not for navigation.\nMap: nobody’s.", count: -1, parts: l, sizes: n, after: ""};
+}
+
+List<Tainted int> part_bytes(int i, int n) {
+    List<Tainted int> b = new List<Tainted int>();
+    for (int k = 0; k < n; k += 1) { b.push((k * 31 + i * 7 + 3) & 255); }
+    return b;
+}
+void put_number(List<Tainted int> b, Tainted int n, int bytes) { for (int i = bytes - 1; i >= 0; i -= 1) { b.push((n >> (i * 8)) & 255); } }
+void put_text(List<Tainted int> b, string s, int bytes) {
+    put_number(b, s.len(), bytes);
+    for (int i = 0; i < s.len(); i += 1) { b.push(s.at(i)); }
+}
+List<Tainted int> digest_of(SeachestModule m, List<Tainted int> b) {
+    match (seachest_digest(m, SEACHEST_SHA384, b)) {
+        case Ok(d, _approved) { return d; }
+        case Error(_why) { return new List<Tainted int>(); }
+    }
+}
+List<Tainted int> written(SeachestModule m, Draft d) {
+    List<Tainted int> b = new List<Tainted int>();
+    for (int i = 0; i < d.mark.len(); i += 1) { b.push(d.mark.at(i)); }
+    put_text(b, d.name, 1); put_text(b, d.maker, 1); put_number(b, d.version, 4); put_number(b, d.memory, 2); put_text(b, d.notes, 2);
+    int count = d.count; if (count < 0) { count = d.parts.len(); }
+    put_number(b, count, 2);
+    for (int i = 0; i < d.parts.len(); i += 1) {
+        put_text(b, d.parts[i], 1); put_number(b, d.sizes[i], 4);
+        List<Tainted int> h = digest_of(m, part_bytes(i, d.sizes[i]));
+        for (int k = 0; k < h.len(); k += 1) { b.push(h[k]); }
+    }
+    for (int i = 0; i < d.after.len(); i += 1) { b.push(d.after.at(i)); }
+    return b;
+}
+List<List<Tainted int>> list_of(List<Tainted int> digest) { List<List<Tainted int>> l = new List<List<Tainted int>>(); l.push(digest); return l; }
+
+// "" if it opens with its own digest listed, or else why not.
+string refused(SeachestModule m, List<Tainted int> b) {
+    match (open_package(m, b, list_of(digest_of(m, b)))) {
+        case Ok(_game) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+// The opened package, or nothing, so that a test that takes the first of it stops there.
+List<GamePackage> opened(SeachestModule m, List<Tainted int> b) {
+    List<GamePackage> l = new List<GamePackage>();
+    match (open_package(m, b, list_of(digest_of(m, b)))) {
+        case Ok(g) { l.push(g); }
+        case Error(why) { println(why); }
+    }
+    return l;
+}
+bool is_text(List<Tainted int> cps, string s) {
+    List<Tainted int> a = new List<Tainted int>(); put_words(a, cps, 2);
+    List<Tainted int> b = new List<Tainted int>(); put_text(b, s, 2);
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) { if (a[i] != b[i]) { return false; } }
+    return true;
+}
+
+test "a whole package opens, and says what was written" {
+    SeachestModule m = seachest_open(); Draft d = draft();
+    GamePackage g = opened(m, written(m, d))[0];
+    assert(is_text(package_name(g), "Flotsam")); assert(is_text(package_maker(g), "Capstan")); assert(is_text(package_notes(g), d.notes));
+    assert(package_version(g) == 3); assert(package_memory(g) == 64); assert(package_parts(g) == 4);
+    for (int i = 0; i < 4; i += 1) {
+        assert(is_text(part_name(g, i), d.parts[i])); assert(part_size(g, i) == d.sizes[i]);
+        match (open_part(m, g, i, part_bytes(i, d.sizes[i]))) { case Ok(b) { assert(b.len() == d.sizes[i]); } case Error(_why) { assert(false); } }
+    }
+}
+
+test "a package that isn't on the list, or has one bit changed, doesn't open" {
+    SeachestModule m = seachest_open();
+    List<Tainted int> b = written(m, draft());
+    List<List<Tainted int>> list = list_of(digest_of(m, b));
+    match (open_package(m, b, new List<List<Tainted int>>())) { case Ok(_g) { assert(false); } case Error(_why) { } }
+    match (open_package(m, b, list_of(new List<Tainted int>()))) { case Ok(_g) { assert(false); } case Error(_why) { } }
+    for (int i = 0; i < b.len(); i += 1) {
+        for (int bit = 0; bit < 8; bit += 1) {
+            b[i] = b[i] ^ (1 << bit);
+            match (open_package(m, b, list)) { case Ok(_g) { assert(false); } case Error(_why) { } }
+            b[i] = b[i] ^ (1 << bit);
+        }
+    }
+    match (open_package(m, b, list)) { case Ok(_g) { } case Error(_why) { assert(false); } }
+}
+
+test "changing what was handed in, or what was handed out, changes nothing that was checked" {
+    SeachestModule m = seachest_open();
+    List<Tainted int> b = written(m, draft());
+    GamePackage g = opened(m, b)[0];
+    for (int i = 0; i < b.len(); i += 1) { b[i] = 65; }
+    List<Tainted int> n = package_name(g); n[0] = 88;
+    List<Tainted int> pn = part_name(g, 0); pn[0] = 88;
+    assert(is_text(package_name(g), "Flotsam")); assert(is_text(part_name(g, 0), "program"));
+    List<Tainted int> p = part_bytes(1, 300);
+    match (open_part(m, g, 1, p)) {
+        case Ok(kept) { Tainted int was = kept[0]; p[0] = was ^ 255; assert(kept[0] == was); }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "a part that is changed, short, long or another one doesn't open" {
+    SeachestModule m = seachest_open();
+    GamePackage g = opened(m, written(m, draft()))[0];
+    List<Tainted int> p = part_bytes(1, 300);
+    for (int i = 0; i < 300; i += 1) {
+        p[i] = p[i] ^ 1;
+        match (open_part(m, g, 1, p)) { case Ok(_b) { assert(false); } case Error(_why) { } }
+        p[i] = p[i] ^ 1;
+    }
+    match (open_part(m, g, 1, part_bytes(1, 299))) { case Ok(_b) { assert(false); } case Error(_why) { } }
+    match (open_part(m, g, 1, part_bytes(1, 301))) { case Ok(_b) { assert(false); } case Error(_why) { } }
+    match (open_part(m, g, 1, part_bytes(2, 300))) { case Ok(_b) { assert(false); } case Error(_why) { } }
+    match (open_part(m, g, 4, p)) { case Ok(_b) { assert(false); } case Error(_why) { } }
+    match (open_part(m, g, -1, p)) { case Ok(_b) { assert(false); } case Error(_why) { } }
+}
+
+test "a manifest cut short anywhere, or with anything after it, is refused even if listed" {
+    SeachestModule m = seachest_open();
+    List<Tainted int> b = written(m, draft());
+    List<Tainted int> cut = new List<Tainted int>();
+    for (int i = 0; i < b.len(); i += 1) { assert(refused(m, cut) != ""); cut.push(b[i]); }
+    assert(refused(m, cut) == "");
+    cut.push(0); assert(refused(m, cut) == "something follows its last part");
+    Draft d = draft(); d.after = "network=yes\n"; assert(refused(m, written(m, d)) == "something follows its last part");
+}
+
+// Every field, just inside and just outside what is allowed.
+test "each limit holds at its edge" {
+    SeachestModule m = seachest_open(); string x = "x";
+    for (int i = 0; i < 6; i += 1) { x = x + x; }                               // 64
+    Draft d = draft(); d.mark = "capstan game 2\n"; assert(refused(m, written(m, d)) == "it isn't a game");
+    d = draft(); d.name = x.slice(0, 60); assert(refused(m, written(m, d)) == "");
+    d = draft(); d.name = x.slice(0, 61); assert(refused(m, written(m, d)) == "a length is too long");
+    d = draft(); d.name = ""; assert(refused(m, written(m, d)) != "");
+    d = draft(); d.maker = ""; assert(refused(m, written(m, d)) != "");
+    d = draft(); d.version = 0; assert(refused(m, written(m, d)) == "its version is nought");
+    d = draft(); d.version = 4294967295; assert(refused(m, written(m, d)) == "");
+    d = draft(); d.memory = 0; assert(refused(m, written(m, d)) != "");
+    d = draft(); d.memory = PACK_MEMORY_MOST; assert(refused(m, written(m, d)) == "");
+    d = draft(); d.memory = PACK_MEMORY_MOST + 1; assert(refused(m, written(m, d)) != "");
+    d = draft(); d.count = 0; assert(refused(m, written(m, d)) != "");
+    d = draft(); d.count = 3; assert(refused(m, written(m, d)) == "something follows its last part");
+    d = draft(); d.count = 5; assert(refused(m, written(m, d)) == "it stops part way");
+    d = draft(); d.count = 65535; assert(refused(m, written(m, d)) == "it has no parts, or too many");
+    d = draft(); d.sizes[2] = 0; assert(refused(m, written(m, d)) == "a part is empty, or too long");
+    d = draft(); d.notes = x; for (int i = 0; i < 5; i += 1) { d.notes = d.notes + d.notes; } assert(refused(m, written(m, d)) == "a length is too long");
+    d = draft(); d.notes = ""; assert(refused(m, written(m, d)) == "");
+    // A size over the limit, written straight into the last part's four bytes.
+    List<Tainted int> b = written(m, draft()); Tainted int at = b.len() - 52;
+    b[at] = 4; b[at + 1] = 0; b[at + 2] = 0; b[at + 3] = 0; assert(refused(m, b) == "");
+    b[at + 3] = 1; assert(refused(m, b) == "a part is empty, or too long");
+    b[at] = 255; assert(refused(m, b) == "a part is empty, or too long");
+    List<Tainted int> long_ = written(m, draft()); while (long_.len() <= 65536) { long_.push(0); }
+    assert(refused(m, long_) == "its manifest is too long");
+}
+
+test "part names can't climb out, repeat, hide or come out of order" {
+    SeachestModule m = seachest_open();
+    List<string> bad = new List<string>();
+    bad.push("../saves"); bad.push("a/b"); bad.push("a\\b"); bad.push("A"); bad.push("a b"); bad.push(""); bad.push("a\n"); bad.push("a\0b"); bad.push("é"); bad.push("c:a"); bad.push("program"); bad.push("a"); bad.push("covers.webp"); bad.push("sea-10.bin"); bad.push("sea-11.bin");
+    for (int i = 0; i < bad.len(); i += 1) { Draft d = draft(); d.parts[2] = bad[i]; assert(refused(m, written(m, d)) != ""); }
+    Draft d = draft(); d.parts[0] = "covers.a"; assert(refused(m, written(m, d)) == "its first part isn't the program");
+}
+
+test "words that could show as something else are refused" {
+    SeachestModule m = seachest_open();
+    List<int> bad = new List<int>();
+    bad.push(0); bad.push(7); bad.push(9); bad.push(10); bad.push(13); bad.push(27); bad.push(127); bad.push(0x85); bad.push(0xA0); bad.push(0xAD);
+    bad.push(0x200B); bad.push(0x200D); bad.push(0x200E); bad.push(0x2028); bad.push(0x202E); bad.push(0x2066); bad.push(0x2069); bad.push(0x3000); bad.push(0x3164); bad.push(0xFE0F); bad.push(0xFEFF); bad.push(0xFFFD); bad.push(0xE0041); bad.push(0x10FFFF);
+    for (int i = 0; i < bad.len(); i += 1) {
+        List<Tainted int> b = with_name(m, bad[i]);
+        assert(refused(m, b) != "");
+    }
+    assert(refused(m, with_name(m, 0xE9)) == ""); assert(refused(m, with_name(m, 0x2019)) == ""); assert(refused(m, with_name(m, 0x6F22)) == ""); assert(refused(m, with_name(m, 0x1F6A2)) == "");
+    Draft d = draft(); d.name = " Flotsam"; assert(refused(m, written(m, d)) != ""); d.name = "Flotsam "; assert(refused(m, written(m, d)) != "");
+    // Damaged UTF-8: a lone byte, a long way of writing "/", half of a pair, and one cut short.
+    assert(refused(m, with_bytes(m, 0xFF, 0x41, 0x41)) != ""); assert(refused(m, with_bytes(m, 0xC0, 0xAF, 0x41)) != "");
+    assert(refused(m, with_bytes(m, 0xED, 0xA0, 0x80)) != ""); assert(refused(m, with_bytes(m, 0x41, 0xE2, 0x80)) != "");
+}
+List<Tainted int> renamed(SeachestModule m, List<int> name) {
+    Draft d = draft(); d.name = "~"; List<Tainted int> a = written(m, d); List<Tainted int> b = new List<Tainted int>();
+    for (int i = 0; i < 15; i += 1) { b.push(a[i]); }
+    b.push(name.len()); for (int i = 0; i < name.len(); i += 1) { b.push(name[i]); }
+    for (int i = 17; i < a.len(); i += 1) { b.push(a[i]); }
+    return b;
+}
+List<Tainted int> with_bytes(SeachestModule m, int x, int y, int z) { List<int> l = new List<int>(); l.push(x); l.push(y); l.push(z); return renamed(m, l); }
+List<Tainted int> with_name(SeachestModule m, int c) {
+    List<int> l = new List<int>(); l.push(65);
+    if (c < 0x80) { l.push(c); }
+    if (c >= 0x80 && c < 0x800) { l.push(0xC0 | (c >> 6)); l.push(0x80 | (c & 63)); }
+    if (c >= 0x800 && c < 0x10000) { l.push(0xE0 | (c >> 12)); l.push(0x80 | ((c >> 6) & 63)); l.push(0x80 | (c & 63)); }
+    if (c >= 0x10000) { l.push(0xF0 | (c >> 18)); l.push(0x80 | ((c >> 12) & 63)); l.push(0x80 | ((c >> 6) & 63)); l.push(0x80 | (c & 63)); }
+    l.push(66);
+    return renamed(m, l);
+}
+
+void put_words(List<Tainted int> b, List<Tainted int> cps, int bytes) {
+    List<Tainted int> t = new List<Tainted int>();
+    for (int i = 0; i < cps.len(); i += 1) {
+        Tainted int c = cps[i];
+        if (c < 0x80) { t.push(c); }
+        if (c >= 0x80 && c < 0x800) { t.push(0xC0 | (c >> 6)); t.push(0x80 | (c & 63)); }
+        if (c >= 0x800 && c < 0x10000) { t.push(0xE0 | (c >> 12)); t.push(0x80 | ((c >> 6) & 63)); t.push(0x80 | (c & 63)); }
+        if (c >= 0x10000) { t.push(0xF0 | (c >> 18)); t.push(0x80 | ((c >> 12) & 63)); t.push(0x80 | ((c >> 6) & 63)); t.push(0x80 | (c & 63)); }
+    }
+    put_number(b, t.len(), bytes);
+    for (int i = 0; i < t.len(); i += 1) { b.push(t[i]); }
+}
+
+// Six thousand damaged manifests, each with its own digest listed. None stops the program, and any
+// that opens is exactly what writing out its contents again gives: no byte of it goes unread.
+test "damage at random never gets past, or leaves something unsaid" {
+    SeachestModule m = seachest_open(); int state = 41; int open_ = 0; int shut = 0;
+    List<Tainted int> good = written(m, draft());
+    for (int turn = 0; turn < 6000; turn += 1) {
+        List<Tainted int> b = new List<Tainted int>();
+        state = (state * 1103515245 + 12345) % 2147483648; int cut = (state >> 8) % 40; Tainted int from = (state >> 14) % good.len();
+        for (int i = 0; i < good.len(); i += 1) { if (cut == 0 && i == from) { continue; } b.push(good[i]); if (cut == 1 && i == from) { b.push(good[i]); } }
+        for (int k = 0; k < 1 + turn % 3; k += 1) {
+            state = (state * 1103515245 + 12345) % 2147483648; Tainted int at = (state >> 9) % 110;
+            if ((state >> 5) % 4 == 0) { at = (state >> 9) % b.len(); }
+            state = (state * 1103515245 + 12345) % 2147483648; b[at] = (state >> 11) & 255;
+        }
+        match (open_package(m, b, list_of(digest_of(m, b)))) {
+            case Error(_why) { shut += 1; }
+            case Ok(g) {
+                open_ += 1;
+                List<Tainted int> again = new List<Tainted int>();
+                for (int i = 0; i < 15; i += 1) { again.push(good[i]); }
+                put_words(again, package_name(g), 1); put_words(again, package_maker(g), 1);
+                Tainted int v = package_version(g); for (int i = 3; i >= 0; i -= 1) { again.push((v >> (i * 8)) & 255); }
+                Tainted int mem = package_memory(g); again.push(mem >> 8); again.push(mem & 255);
+                put_words(again, package_notes(g), 2); put_number(again, package_parts(g), 2);
+                for (int i = 0; i < package_parts(g); i += 1) {
+                    put_words(again, part_name(g, i), 1);
+                    Tainted int n = part_size(g, i); for (int k = 3; k >= 0; k -= 1) { again.push((n >> (k * 8)) & 255); }
+                    for (int k = 0; k < 48; k += 1) { again.push(b[again.len()]); }     // a digest is not given out
+                }
+                assert(again.len() == b.len());
+                for (int i = 0; i < b.len(); i += 1) { assert(again[i] == b[i]); }
+            }
+        }
+    }
+    assert(open_ > 300); assert(shut > 300);
+}

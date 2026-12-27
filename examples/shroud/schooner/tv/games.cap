@@ -1,0 +1,70 @@
+// The Game Library on the television: two rows of covers, and a page about each game. What
+// each game is comes from games/library.cap, which the desktop reads too.
+
+// The game at a place on the two rows, to play above and to watch below; -1 for nothing there.
+export int game_at(int row, int c) {
+    int k = 0;
+    for (int i = 0; i < GAMES; i += 1) {
+        if (!on_shelf(i, SHELF_PLAY + row)) { continue; }
+        if (k == c) { return i; }
+        k += 1;
+    }
+    return -1;
+}
+
+const int TILE_W = 214;
+const int TILE_H = 134;
+
+export void games_screen(Eye v, Pixmap covers) {
+    Pen p = v.p; Tv t = v.t;
+    v.under(); v.dim(0xD00A1A22);
+    int here = game_at(t.row, t.col(t.row));
+    Game g = game(here);
+    p.say(g.name, EDGE - 2, 146, SANS_BOLD, 560, PAPER, AT_LEFT);
+    int e = p.prose(g.about, EDGE, 192, 800, 32, SANS, 240, PAPER);
+    p.say("Press OK to read about it", EDGE, e + 12, SANS_BOLD, 210, LAMP, AT_LEFT);
+    v.said = "Game Library. " + shelf_name(SHELF_PLAY + t.row) + ". " + g.name + ". " + g.about + " Press OK to read about it.";
+    cover(p.cv, covers, here, 992, 78, 384, 240);
+    for (int row = 0; row < 2; row += 1) {
+        int y = 366 + row * 218;
+        p.say(shelf_name(SHELF_PLAY + row), EDGE, y, SANS_BOLD, 240, PAPER, AT_LEFT);
+        int n = shelf_count(SHELF_PLAY + row); int at = t.cols[ON_GAMES * 8 + row];
+        int first = clamp(at - 2, 0, n - 5);
+        for (int i = int_max(0, first - 1); i < n; i += 1) {
+            int x = EDGE + (i - first) * (TILE_W + 22);
+            if (x >= TV_WIDE) { break; }
+            int k = game_at(row, i);
+            if (x < 0) { p.cv.push_clip(rect(0, pts(y), pts(EDGE - 22), pts(TILE_H + 60))); }
+            cover(p.cv, covers, k, x, y + 14, TILE_W, TILE_H);
+            t.spot(x, y + 14, TILE_W, TILE_H + 28, row, i);
+            if (t.on(row, i)) { v.lamp(x, y + 14, TILE_W, TILE_H, 2); }
+            p.say(cut_to(p, game(k).name, TILE_W, SANS, 180), x, y + TILE_H + 42, SANS, 180, MIST, AT_LEFT);
+            if (x < 0) { p.cv.pop_clip(); }
+        }
+    }
+    tv_rail(v);
+}
+
+export void game_screen(Eye v, Pixmap covers) {
+    Pen p = v.p; Tv t = v.t; Game g = game(t.game);
+    v.under(); v.dim(0xD80A1A22);
+    cover(p.cv, covers, t.game, EDGE, 88, 624, 390);
+    int x = 730; int w = 646;
+    int y = p.prose(g.name, x, 128, w, 52, SANS_BOLD, 440, PAPER);
+    y = p.prose(g.about, x, y, w, 32, SANS, 240, PAPER);
+    y = p.prose("It isn’t packaged for Schooner yet, so this opens the page it runs on now, outside Schooner.", x, y + 8, w, 30, SANS, 220, WARN) - 6;
+    v.button("Open its page", 0, 0, x, y, 260, 64);
+    v.button("Back", 0, 1, x + 284, y, 150, 64);
+    if (t.col(0) == 0) { v.said = g.name + ". " + g.about + " Press OK to open its page, outside Schooner."; }
+    int a = p.prose(g.hands, EDGE, 562, 600, 30, SANS, 210, MIST);
+    p.say("Controls today", EDGE, 530, SANS_BOLD, 210, PAPER, AT_LEFT);
+    p.say("Schooner has no game controllers yet.", EDGE, a, SANS, 210, MIST, AT_LEFT);
+    int b = 530;
+    if (g.made != "") {
+        p.say("Please note", x, b, SANS_BOLD, 210, PAPER, AT_LEFT);
+        b = p.prose(g.made, x, b + 32, w, 28, SANS, 200, MIST) + 16;
+    }
+    p.say("Once it is packaged", x, b, SANS_BOLD, 210, PAPER, AT_LEFT);
+    p.prose("It runs alone, and has no way to reach the network, the camera, the microphone, another program or anything of yours.", x, b + 32, w, 28, SANS, 200, MIST);
+    tv_rail(v);
+}

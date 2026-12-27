@@ -65,6 +65,14 @@ API(own) void own(void) {
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
     cv_fn_own_picture(it(), m);
 }
+/* The games' covers come in the same way, once. */
+API(covers) void covers(void) {
+    int n = cv_g_SHEET_W * cv_g_SHEET_H; if ((size_t)n * 4 > room_) cap_stop(-7);
+    cv_St_Pixmap *m = cv_fn_blank(cv_g_SHEET_W, cv_g_SHEET_H);
+    for (int i = 0; i < n; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
+    cv_fn_show_covers(it(), m);
+}
+API(wanted) int wanted(void) { return (int)cv_fn_page_wanted(it()); }
 /* A full picture. Asked of a fresh copy of the module, so all it used goes with it. */
 API(harbour) uint8_t *harbour(int which, int w, int h, int u) { if (w < 1 || h < 1 || (int64_t)w * h > 10000000) cap_stop(-8); cv_St_Pixmap *m = cv_fn_harbour(which, w, h, u); uint8_t *o = cap_alloc((size_t)w * (size_t)h * 4); bytes(m, o); return o; }
 API(stopped) int stopped(void) { return cap_stopped_at; }

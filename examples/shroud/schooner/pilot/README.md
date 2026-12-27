@@ -18,6 +18,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   press; the rail says whether Aldis can hear or see you, and its Stop ends both. Sending a thing
   goes through the system's sheet, and stopping part way takes it back. Someone is ticked only once
   the person has compared their number. Nobody answers, and the numbers are invented.
+- **Games:** the [Game Library](../games/README.md), a wall of covers and a page for each. Nothing of
+  the person's can be given to it. A game opens its web page for now.
 - **Change the picture:** four harbours, one that follows the hour, or any picture of your own.
   The clock turns dark over a light picture.
 
@@ -28,7 +30,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
 | `harbour.cap`, `brush.cap` | The four harbours, worked out in whole numbers, once: `harbour(which, w, h, unit)` |
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
-| `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
+| `home.cap`, `lockers.cap`, `programs.cap`, `games.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
 | `host.cap` | Everything whoever shows the screens may call |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |
@@ -38,7 +40,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 `host.cap` is the whole boundary. It gives layers from back to front; each is drawn when asked
 into one shared area as rows from the top left, `0xAARRGGBB`, colour multiplied by alpha. It reads
 no file and no clock: fonts and Aldis's sample faces come as bytes (without faces it draws initials) and the time is
-told to it. Call `later` about ten times a second while it answers true: something is being sent. For a screen of one pixel to a
+told to it. Call `later` about ten times a second while it answers true: something is being sent. For the games' covers,
+call `show_covers` with the sheet's pixels; `page_wanted` says which game's page to open. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
 
 ## Limits
