@@ -1,0 +1,301 @@
+// Shroud: a stage, for menus made of things.
+//
+// Where a Ui lays out controls in rows and columns, a Stage has things that stand
+// anywhere: a switch on a panel, a word on a wall, a place on a map. It keeps what is
+// under the hand, what is being held and what each thing is set to, and turns a mouse, a
+// finger, keys and a gamepad into the same few acts. It draws nothing.
+//
+// Everything is made when the stage is built. stage_step and every input make nothing,
+// so a game may call them while it is running.
+
+export const int PROP_CHOICE = 1;        // pressed, and something happens
+export const int PROP_SWITCH = 2;        // pressed, and it changes over
+export const int PROP_DIAL = 3;          // turned between lo and hi
+
+export const int WAY_LEFT = 1;
+export const int WAY_RIGHT = 2;
+export const int WAY_UP = 3;
+export const int WAY_DOWN = 4;
+
+// How long after a stage opens a press is ignored, in sixtieths of a second: the button
+// that brought the player here must not also choose something (CWE-1021).
+const int STAGE_GUARD = 24;
+const int MAX_STAGE_ACTS = 16;
+export const int MAX_STAGE_PROPS = 64;
+
+// A value that follows another with a little life in it. Units are the caller's.
+export struct Spring {
+    int at;
+    int to;
+    int speed;      // 1/256 a step
+    int rest;       // what is left over from `at`, 1/256
+    int pull;       // 1/256: how hard it is drawn
+    int drag;       // 1/256: how fast it calms
+
+    void step() {
+        self.speed += (self.to - self.at) * self.pull - self.speed * self.drag / 256;
+        int go = self.speed + self.rest;
+        self.at += go >> 8;
+        self.rest = go & 255;
+    }
+
+    void set(int v) {
+        self.at = v;
+        self.to = v;
+        self.speed = 0;
+        self.rest = 0;
+    }
+}
+
+export Spring spring(int v, int pull, int drag) { return new Spring{at: v, to: v, speed: 0, rest: 0, pull: pull, drag: drag}; }
+
+export struct Prop {
+    int id;
+    int kind;
+    string name;        // what it is, read aloud and shown
+    string hint;        // what it does
+    int x;              // its middle, whole design pixels
+    int y;
+    int hw;             // half its width and height
+    int hh;
+    int value;
+    int lo;
+    int hi;
+    int drag;           // design pixels of dragging to one step of a dial
+    bool off;           // not to be used now
+    Spring warm;        // 0 to 256 as the hand comes to it
+
+    Prop range(int lo, int hi, int value) {
+        self.lo = lo;
+        self.hi = hi;
+        self.value = clamp(value, lo, hi);
+        return self;
+    }
+}
+
+export Prop prop(int id, int kind, string name, string hint, int x, int y, int hw, int hh) {
+    return new Prop{id: id, kind: kind, name: name, hint: hint, x: x, y: y, hw: hw, hh: hh, value: 0, lo: 0, hi: 1, drag: 22, off: false, warm: spring(0, 14, 90)};
+}
+
+export struct Stage {
+    List<Prop> props;
+    int focus;          // index into props, or -1
+    int held;           // the one a finger or button went down on, or -1
+    int px;             // the hand, design pixels
+    int py;
+    bool pointing;      // the hand is a mouse or finger, not keys
+    int held_x;
+    int held_value;
+    int age;
+    bool shut;          // takes no more input
+    List<int> acts;     // id and value of what was done, waiting to be read
+    int waiting;
+
+    int find(int x, int y) {
+        // The one whose middle is nearest among those under the point.
+        int best = -1;
+        int near = 0;
+        for (int i = 0; i < self.props.len(); i += 1) {
+            Prop p = self.props[i];
+            int dx = int_abs(x - p.x);
+            int dy = int_abs(y - p.y);
+            if (!p.off && dx <= p.hw && dy <= p.hh && (best < 0 || dx + dy < near)) {
+                best = i;
+                near = dx + dy;
+            }
+        }
+        return best;
+    }
+
+    void act(int id, int value) {
+        if (self.waiting >= MAX_STAGE_ACTS) { return; }
+        self.acts[self.waiting * 2] = id;
+        self.acts[self.waiting * 2 + 1] = value;
+        self.waiting += 1;
+    }
+
+    bool ready() { return !self.shut && self.age >= STAGE_GUARD; }
+
+    void change(int i, int value) {
+        Prop p = self.props[i];
+        int v = clamp(value, p.lo, p.hi);
+        if (v != p.value) {
+            p.value = v;
+            self.act(p.id, v);
+        }
+    }
+
+    void point(int x, int y) {
+        if (self.shut) { return; }
+        self.px = clamp(x, -4096, 8192);
+        self.py = clamp(y, -4096, 8192);
+        self.pointing = true;
+        if (self.held >= 0) {
+            Prop p = self.props[self.held];
+            if (p.kind == PROP_DIAL) { self.change(self.held, self.held_value + (self.px - self.held_x) / int_max(1, p.drag)); }
+            return;
+        }
+        int i = self.find(self.px, self.py);
+        if (i >= 0) { self.focus = i; }
+    }
+
+    void down(int x, int y) {
+        self.held = -1;
+        self.point(x, y);
+        int i = self.find(self.px, self.py);
+        if (i < 0 || !self.ready()) { return; }
+        self.held = i;
+        self.held_x = self.px;
+        self.held_value = self.props[i].value;
+    }
+
+    void up(int x, int y) {
+        int i = self.held;
+        if (i >= 0) {
+            self.point(x, y);
+            Prop p = self.props[i];
+            // A dial that was only tapped goes on a step, and round again from the end.
+            if (p.kind == PROP_DIAL) {
+                if (int_abs(self.px - self.held_x) < 6 && p.value == self.held_value) { self.turn_round(i); }
+            } else if (self.find(self.px, self.py) == i) { self.use(i); }
+        }
+        self.held = -1;
+    }
+
+    // The finger was taken away by something else: nothing is chosen.
+    void cancel() { self.held = -1; }
+
+    void turn_round(int i) {
+        Prop p = self.props[i];
+        if (p.value >= p.hi) { self.change(i, p.lo); } else { self.change(i, p.value + 1); }
+    }
+
+    void use(int i) {
+        Prop p = self.props[i];
+        if (p.off || !self.ready()) { return; }
+        if (p.kind == PROP_CHOICE) { self.act(p.id, 1); }
+        if (p.kind == PROP_SWITCH) { self.change(i, p.lo + p.hi - p.value); }
+        if (p.kind == PROP_DIAL) { self.turn_round(i); }
+    }
+
+    // Enter, Space or a gamepad's main button.
+    void press() {
+        self.pointing = false;
+        if (self.focus >= 0) { self.use(self.focus); }
+    }
+
+    void look_at(int id) {
+        for (int i = 0; i < self.props.len(); i += 1) {
+            if (self.props[i].id == id && !self.props[i].off && !self.shut) {
+                self.focus = i;
+                self.pointing = false;
+            }
+        }
+    }
+
+    // Arrows or a stick. Left and right turn a dial that is in hand; otherwise the hand
+    // goes to the nearest thing that way, and things straight ahead count as nearer.
+    void go(int way) {
+        if (self.shut) { return; }
+        self.pointing = false;
+        if (self.focus < 0) {
+            self.first();
+            return;
+        }
+        Prop from = self.props[self.focus];
+        if (from.kind == PROP_DIAL && way == WAY_LEFT && from.value > from.lo) {
+            self.change(self.focus, from.value - 1);
+            return;
+        }
+        if (from.kind == PROP_DIAL && way == WAY_RIGHT && from.value < from.hi) {
+            self.change(self.focus, from.value + 1);
+            return;
+        }
+        int best = -1;
+        int near = 0;
+        for (int i = 0; i < self.props.len(); i += 1) {
+            Prop p = self.props[i];
+            if (i == self.focus || p.off) { continue; }
+            int along = p.x - from.x;
+            int aside = int_abs(p.y - from.y);
+            if (way == WAY_LEFT) { along = -along; }
+            if (way == WAY_UP || way == WAY_DOWN) {
+                along = p.y - from.y;
+                aside = int_abs(p.x - from.x);
+                if (way == WAY_UP) { along = -along; }
+            }
+            // Within about seventy degrees of the way asked for.
+            if (along <= 0 || aside > along * 3) { continue; }
+            int far = along + aside * 2;
+            if (best < 0 || far < near) {
+                best = i;
+                near = far;
+            }
+        }
+        if (best >= 0) { self.focus = best; }
+    }
+
+    void first() {
+        for (int i = self.props.len() - 1; i >= 0; i -= 1) {
+            if (!self.props[i].off) { self.focus = i; }
+        }
+    }
+
+    // Every thing in turn, for a player who uses one key or a screen reader.
+    void next(bool back) {
+        int n = self.props.len();
+        if (n == 0 || self.shut) { return; }
+        self.pointing = false;
+        int i = self.focus;
+        if (i < 0 && back) { i = 0; }
+        for (int k = 0; k < n; k += 1) {
+            if (back) { i = (i + n - 1) % n; } else { i = (i + 1) % n; }
+            if (!self.props[i].off) {
+                self.focus = i;
+                return;
+            }
+        }
+    }
+
+    void step() {
+        self.age += 1;
+        for (int i = 0; i < self.props.len(); i += 1) {
+            Prop p = self.props[i];
+            p.warm.to = 0;
+            if (i == self.focus && !self.shut) { p.warm.to = 256; }
+            p.warm.step();
+        }
+    }
+
+    // What was done since the last look: 0 if nothing. took_value belongs to took_id.
+    int took_id() {
+        if (self.waiting == 0) { return 0; }
+        return self.acts[0];
+    }
+
+    int took_value() { return self.acts[1]; }
+
+    void took() {
+        if (self.waiting == 0) { return; }
+        self.waiting -= 1;
+        for (int i = 0; i < self.waiting * 2; i += 1) { self.acts[i] = self.acts[i + 2]; }
+    }
+
+    Prop named(int id) {
+        for (int i = 0; i < self.props.len(); i += 1) {
+            if (self.props[i].id == id) { return self.props[i]; }
+        }
+        println("shroud: the stage has no such prop");
+        exit(101);
+    }
+}
+
+export Stage new_stage(List<Prop> props) {
+    if (props.len() > MAX_STAGE_PROPS) {
+        println("shroud: too many props on one stage");
+        exit(101);
+    }
+    List<int> acts = new List<int>();
+    for (int i = 0; i < MAX_STAGE_ACTS * 2; i += 1) { acts.push(0); }
+    return new Stage{props: props, focus: -1, held: -1, px: -4096, py: -4096, pointing: false, held_x: 0, held_value: 0, age: 0, shut: false, acts: acts, waiting: 0};
+}
