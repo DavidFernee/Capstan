@@ -1,13 +1,30 @@
 // Keel athletes: a mat class. People dressed for yoga and Pilates, and the room they are in. Everybody is invented, made by the shared classes from their number, and barefoot.
 //
-//   Athlete a=on_the_mat(who,supple,paints());      a.placed=w.rig(a.b);  a.enter(camera);
+//   Athlete a=on_the_mat(who,supple,paints());      a.placed=w.rig(a.b);  enters(a,who,camera,paints);
 //
-// What they wear is cut from the body they have in the pose they are in (lib/suit), as close knit cloth is: a woman's in one piece from the shoulders to above the knee, a man's tights from the waist.
+// What they wear are garments of research/keel-wardrobe's (lib/stretch), cut to the person and carried into the pose they are in. Everybody has a top and something on the legs, always, and a woman a
+// bra beneath it, whatever becomes of the rest.
+//
 const List<int> KNITS_=knits_();
-List<int> knits_(){List<int> l=new List<int>();l.push(0x2B4A57);l.push(0x5B2E3C);l.push(0x3C4A38);l.push(0x25272E);l.push(0x1F5C57);l.push(0x3E3560);l.push(0x8A2F45);return l;}
+List<int> knits_(){List<int> l=new List<int>();l.push(0x16303B);l.push(0x3F1A28);l.push(0x26331F);l.push(0x17181D);l.push(0x43464D);l.push(0x241F3F);l.push(0x542018);return l;}
+const List<int> TOPS_=tops_();
+List<int> tops_(){List<int> l=new List<int>();l.push(0x8A7768);l.push(0x5F777E);l.push(0xA8A294);l.push(0x5E5A7C);l.push(0x32493F);return l;}
+// The legs first: whoever that number is wears long leggings, or in one of three short ones.
+List<Underwear> clothes_of_(bool woman,int who){List<Underwear> l=new List<Underwear>();int dark=KNITS_[who%KNITS_.len()];int light=TOPS_[(who/7)%TOPS_.len()];
+    if(who%3==1){l.push(cycling_shorts().coloured(dark,0,0));}else if(woman){l.push(leggings().coloured(dark,0,0));}else{l.push(mens_leggings().coloured(dark,0,0));}
+    if(!woman){l.push(close_tee().coloured(light,0,0));}else if(who%4==0){l.push(exercise_bra().coloured(dark,0,0));}else if(who%4==1){l.push(crop_top().coloured(light,0,0));}else{l.push(close_tank().coloured(light,0,0));}return l;}
 export const int FLOOR_UP=20;
 export Athlete on_the_mat(int who,int supple,Paints p){Physique b=build_of(who).limbered(supple);Athlete a=person_for(b,who,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,a.b.woman,who);}
-    a.bare=true;a.barefoot=true;a.suit=400;a.sweat=120;a.l.smile=30;int cloth=KNITS_[who%KNITS_.len()];a.under=p.kit(new Strip_{style:0,a:cloth,b:cloth,c:cloth,number:0,cloth:SUIT_CLOTH});return a;}
+    a.barefoot=true;a.sweat=120;a.l.smile=30;return a;}
+// Puts somebody in the picture as they lie, sit or stand now (`placed`, in `pose`), dressed.
+export void enters(Athlete a,int who,Camera_ c,Paints p){Physique b=a.b;List<Underwear> set=clothes_of_(b.woman,who);List<int> dye=new List<int>();a.worn=new List<Sewn>();
+    for(int i=0;i<set.len();i+=1){a.worn.push(underwear_on(set[i],b));dye.push(p.kit(new Strip_{style:0,a:set[i].g.ink[0],b:0,c:0,number:0,cloth:set[i].g.paint}));}
+    // worn into the pose where the bones are made, then taken with the bones to where they are put
+    dress_in(a.worn,b,a.pose,a.air,14);if(let put=a.placed){Rig made=rigged(b,a.pose);for(int i=0;i<set.len();i+=1){a.worn[i].carry(made,put);}}
+    a.bottoms=dye[0];a.top=dye[1];a.under=dye[0];a.sleeve=1;a.leg=0;a.whole=true;int from=c.l.len();a.enter(c);
+    // the plain clothes under these are the shared people's own, and these are worn in their place
+    List<Thing> kept=new List<Thing>();for(int i=0;i<c.l.len();i+=1){Carved q=c.l[i].f;bool plain=i>=from&&q.parts.len()>0&&q.parts[0].matter==OF_CLOTH&&(q.parts[0].which==dye[0]||q.parts[0].which==dye[1]);if(!plain){kept.push(c.l[i]);}}c.l=kept;
+    Felt f=under_them(b,a.rig);Glade? low=none;for(int i=0;i<set.len();i+=1){Carved m=sewn_stretch(set[i],a.worn[i],b,dye[i],f,low,0);low=glade(m);c.stand(m);}}
 // A boarded floor, a plain wall and a mat 1.8 m long, 610 mm wide and 5 mm thick, its top FLOOR_UP above nothing, since the camera has a ground of its own there. `along` for a pose that goes sideways.
 export void mat_room(Camera_ c,int rgb,bool along,int mid_x,int mid_z,int turn){Carved f=carved();int mat=f.part(OF_RUBBER,rgb,3);int wall=f.part(OF_PLAIN,0xCFC8BB,5);List<int> boards=new List<int>();boards.push(f.part(OF_PLAIN,0xB08A60,7));boards.push(f.part(OF_PLAIN,0xA67F56,7));boards.push(f.part(OF_PLAIN,0xBA9469,7));int skirt=f.part(OF_PLAIN,0xE6E1D8,4);
     int hx=305;int hz=900;if(along){hx=900;hz=305;}box_mm_(f,mat,mid_x,FLOOR_UP-3,mid_z,hx,3,hz);for(int i=-26;i<=26;i+=1){box_mm_(f,boards[(i*i+i*7+400)%3],i*122,FLOOR_UP-16,0,60,10,4200);}
