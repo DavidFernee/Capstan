@@ -25,10 +25,13 @@ export void went_over(Pianist p,Learnt l){List<Note_> n=p.parts[0].n;int c=n.len
 // Back to what worked best for each note.
 export void settled_on(Learnt l){for(int i=0;i<l.how.len();i+=1){int k=i*5;l.how[i]=l.kept[k];l.aim[i]=l.kept[k+1];l.deep[i]=l.kept[k+2];l.soon[i]=l.kept[k+3];l.clear_[i]=l.kept[k+4];}}
 export Pianist at_keys(Reading r,int hand,List<int> how,int into){List<Key_> k=hand_of_it(r,hand);List<Note_> n=new List<Note_>();for(int i=0;i<k.len();i+=1){Key_ o=k[i];play_note(n,READS_FROM+o.at_,o.midi,o.finger,o.long_);n[i].place=o.place;}
-    List<Note_> nothing=new List<Note_>();Pianist p=new_pianist_(n,nothing,hand,into);n=p.parts[0].n;for(int i=0;i<n.len();i+=1){n[i].want=key_speed(k[i].level);strikes_at(n[i],how[i]);}
+    List<Note_> nothing=new List<Note_>();Pianist p=new_pianist_(n,nothing,hand,into);n=p.parts[0].n;for(int i=0;i<n.len();i+=1){n[i].want=key_speed(k[i].level);strikes_at(n[i],how[i]*evens_(n,i)/100);if(n[i].finger==1){n[i].ahead+=THUMB_SOONER;}}
     // While a finger holds on, the arm may not go up to come down behind the next: that would lift the held key and strike it again. The next finger does it alone, going deeper.
     for(int i=0;i<n.len();i+=1){Note_ o=n[i];bool held=false;for(int j=m_max(i-8,0);j<i;j+=1){if(n[j].at_<o.at_-25&&n[j].at_+n[j].long_>o.at_-120){held=true;}}if(held&&o.drop>ARM_HELD){o.deep+=(o.drop-ARM_HELD)*DEEPER;o.drop=ARM_HELD;}}return p;}
-const int ARM_HELD=30;const int DEEPER=5;
+// Left alone, this hand's third and fourth fingers strike a tenth harder than they are asked, and its thumb a tenth softer, more so on a black key or coming from under the hand: it is asked for the difference, in hundredths.
+int evens_(List<Note_> n,int i){int f=n[i].finger;int by=100;if(f==1){by=108;if(is_black(n[i].midi)){by=130;}else if(i>0&&(n[i-1].finger==3||n[i-1].finger==4)&&n[i].at_-n[i-1].at_>25){by=122;}}else if(f==3){by=90;}else if(f==4){by=92;}else if(f==5){by=102;}return 100+(by-100)*EVENED/100;}
+const int EVENED=100;const int THUMB_SOONER=10;          // ms: and it is that much slower about it
+const int ARM_HELD=70;const int DEEPER=8;
 Pianist new_pianist_(List<Note_> n,List<Note_> nothing,int hand,int into){if(hand==1){return one_hand(nothing,n,400,into);}return one_hand(n,nothing,400,into);}
 // How it went: what was struck, brushed and let go, in one line.
 export string went(Pianist p){List<Note_> n=p.parts[0].n;int late=0;int off=0;int many=0;int held=0;int due=0;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(!o.done){continue;}many+=1;late+=m_abs(o.heard-o.at_);off+=m_abs(o.hit-o.want)*100/m_max(o.want,1);for(int k=0;k<p.presses.len();k+=1){Press_ q=p.presses[k];if(q.midi==o.midi&&m_abs(q.from-o.heard)<60){int to=q.to;if(to<0){to=p.t;}if(to<o.at_+o.written-60){held+=1;}due+=1;break;}}}
