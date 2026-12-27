@@ -30,6 +30,7 @@ const int FLAGS_SUB = 1;                    // a subtraction or comparison: ever
 const int FLAGS_ADD = 2;                    // an addition: the carry is the other way round
 const int FLAGS_LOGIC = 3;                  // zero and sign
 const int FLAGS_MUL = 4;                    // whether a product fits, and nothing else
+const int FLAGS_BOOL = 16;                  // a truth value just made: 16 and ARM's condition for it
 
 // One instruction.
 export void a_word(NGen g, int w) { for (int i = 0; i < 4; i += 1) { nb(g, (w >>> (8 * i)) & 255); } }
@@ -148,6 +149,9 @@ export void arm_op(NGen g, int op, int d, int m) {
     } else if (op == 33) {
         a_ddd(g, 3925868544, d, d, m);       // ands
         g.flags = FLAGS_LOGIC;
+    } else if (op == 133 && d == 0 && m == 0 && just_made_a_bool(g)) {
+        // the flags still say what the comparison said: see just_made_a_bool
+        g.flags = FLAGS_BOOL + (((a_word_at(g.code, g.code.len() - 4) >> 12) & 15) ^ 1);
     } else if (op == 133) {
         a_ddd(g, 3925868544, A_ZERO, d, m);
         g.flags = FLAGS_LOGIC;
@@ -201,7 +205,54 @@ export void arm_push(NGen g, int r) { a_push(g, a_reg(r)); }
 
 void a_push(NGen g, int t) { a_word(g, 4162817024 | (A_STACK << 5) | t); }      // str t, [x28, -8]!
 
-export void arm_pop(NGen g, int r) { a_pop(g, a_reg(r)); }
+export void arm_pop(NGen g, int r) {
+    if (r != RAX || !without_stack(g)) { a_pop(g, a_reg(r)); }
+}
+
+// native.cap keeps a left operand on the stack while it works out the right one in x0, then moves that to x1 and takes
+// the left one back:
+//     push x0; (the right operand); mov x1, x0; pop x0
+// Where the right operand only loads and adds, in x0 alone, it is worked out in x1 to begin with and the stack is
+// not needed. Nothing else may reach these instructions from elsewhere (g.joined), and none of them says where it is.
+bool without_stack(NGen g) {
+    int end = g.code.len() - 4;
+    if (end < 0 || a_word_at(g.code, end) != 2852127713) { return false; }       // mov x1, x0
+    int at = end - 4;
+    while (at >= g.joined && at >= end - 24) {
+        int w = a_word_at(g.code, at);
+        if (w == (4162817024 | (A_STACK << 5))) { break; }                       // push x0
+        if (!in_x0(w)) { return false; }
+        at -= 4;
+    }
+    if (at < g.joined || at < end - 24 || at + 4 == end || reads_x0(a_word_at(g.code, at + 4))) { return false; }
+    for (int i = at + 4; i < end; i += 4) {
+        int w = a_word_at(g.code, i);
+        if (reads_x0(w) && !is_movk(w)) { w = w | 32; }                             // from x1
+        a_set_word(g.code, i - 4, w | 1);                                         // to x1
+    }
+    for (int i = 0; i < 8; i += 1) { g.code.pop(); }
+    return true;
+}
+
+bool is_movk(int w) { return (w & 4286578688) == 4068474880; }
+
+// Whether an instruction only loads or adds, or puts a number, into x0, from x0, x27, x29 or no register.
+bool in_x0(int w) {
+    if ((w & 31) != 0) { return false; }
+    int number = w & 4286578688;
+    if (number == 3531603968 || number == 2457862144 || is_movk(w)) { return true; }        // movz, movn, movk
+    int from = (w >> 5) & 31;
+    if (from != 0 && from != A_DATA && from != 29) { return false; }
+    int scaled = w & 4290772992;
+    return scaled == 4181721088 || scaled == 960495616 || scaled == 3107979264              // ldr, ldrb, ldr w
+        || (w & 4292873216) == 4164943872 || number == 2432696320;                          // ldur, add
+}
+
+bool reads_x0(int w) {
+    int number = w & 4286578688;
+    if (number == 3531603968 || number == 2457862144) { return false; }
+    return is_movk(w) || ((w >> 5) & 31) == 0;
+}
 
 void a_pop(NGen g, int t) { a_word(g, 4164977664 | (A_STACK << 5) | t); }       // ldr t, [x28], 8
 
@@ -261,12 +312,24 @@ export void arm_shift_ri(NGen g, int ext, int reg, int n) {
     g.flags = FLAGS_NONE;
 }
 
+// Whether the last instruction is `cset x0, condition`. It leaves the flags as they were, so whether x0 is 0 need not
+// be asked again.
+bool just_made_a_bool(NGen g) {
+    int at = g.code.len() - 4;
+    return at >= g.joined && (a_word_at(g.code, at) & 4294905855) == 2594113504;
+}
+
 // ARM's number for a condition of native.cap, after the operation that set the flags.
 int a_condition(NGen g, int cc) {
     if (g.flags == FLAGS_MUL && cc <= CC_O + 1) { return 1 - cc; }               // whether the halves disagree
     if (g.flags == FLAGS_NONE || g.flags == FLAGS_MUL) {
         arm_error(g, "a condition");
         return 0;
+    }
+    if (g.flags >= FLAGS_BOOL) {
+        if (cc == CC_NE) { return g.flags - FLAGS_BOOL; }
+        if (cc != CC_E) { arm_error(g, "a condition"); }
+        return (g.flags - FLAGS_BOOL) ^ 1;
     }
     if (cc == CC_E) { return 0; }
     if (cc == CC_NE) { return 1; }
@@ -332,11 +395,13 @@ export void arm_bind(NGen g, int lab) {
     g.flags = FLAGS_NONE;
     if (!g.called[lab]) {
         g.lab_pos[lab] = g.code.len();
+        g.joined = g.code.len();
         return;
     }
     if (falls_through(g)) { a_word(g, 335544322); }                              // b +8
     g.lab_pos[lab] = g.code.len();
     a_push(g, A_LINK);
+    g.joined = g.code.len();
 }
 
 // Whether the last instruction goes on to the next.

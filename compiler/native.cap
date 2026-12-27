@@ -200,6 +200,7 @@ export struct NGen {
     // The same for a 64-bit ARM processor (native_arm.cap).
     bool arm;
     int flags;               // FLAGS_*: what last set the processor's flags
+    int joined;              // where code last could be reached from elsewhere: nothing before it is rewritten
     List<bool> called;       // labels that calls go to
     bool mac;                // for a Mac (native_mac.cap)
 }
@@ -4742,7 +4743,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
         kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
-        arm: arm, flags: FLAGS_NONE, called: new List<bool>(), mac: false};
+        arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false};
     if (layout > 2) { mac_layout(g, layout); } else if (layout > 0) { moving_layout(g, layout); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
