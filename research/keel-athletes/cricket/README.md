@@ -32,7 +32,9 @@ run what they can. The players are invented.
 - `lib/catching.cap`: somebody under a ball in the air: a few steps in, sideways or back, or, if it is further, turned and running with the eyes on it, by the
   athletes' shared footwork (`lib/footwork.cap`, `lib/bearing.cap`). They stop in time if they can, get the hands to it early, and draw them in with it: at the chest, over the
   head, down by the shins, over a shoulder or in one hand at full stretch. The arms go round the legs and trunk, never through them. A dropped ball falls off the hands.
-- `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another. They run the same way, keeping to their place between the wickets step by step; a planted foot moves 4 mm in a hundredth of a second at most.
+- `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another. The run is the athletes' shared one (`lib/footwork.cap`), from the feet the stroke left: a planted foot moves 5 mm in a hundredth of a second at most. Turning for a second they still stop at 15 to 17 m/s², where the ground gives 11.
+- `lib/striding.cap`: how a run begins from wherever a stroke has left the feet.
+- `lib/cricketer.cap`: cricketers' own builds, from the shared `built_for(IN_CRICKET, ...)`: bowlers taller than batters, both then trained for what they do.
 - `lib/keeping.cap`: the keeper: down as the ball is bowled, up as it pitches, a step across, both gloves round it and drawn back with it. A ball they cannot reach runs on for byes.
 - `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own
   flight is carried on to the stumps as if no pad had been there.

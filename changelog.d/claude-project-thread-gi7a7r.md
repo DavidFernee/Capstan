@@ -32,3 +32,5 @@
   who is after the ball, and a bowler who picks it up near the bat no longer winds up to throw. The people are the newest shared ones, whose toes bend.
   The bat keeps clear of the batter's legs in every stroke, fielders' hands stop on top of the grass, and a batter turning for a second run goes wide of
   whoever waits at the stumps.
+  The players are built as measured cricketers are, not as footballers, and the strokes were fitted again to those bodies. A batter's weight goes
+  over the front foot no harder than legs can push, and batters run between the wickets with the shared running all of Keel's athletes use.
