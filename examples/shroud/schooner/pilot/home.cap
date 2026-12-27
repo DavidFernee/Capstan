@@ -32,13 +32,19 @@ export void draw_clock(Screen s) {
 
 // ---- carry on -------------------------------------------------------------------------
 
-export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 846); }
-export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132; }
+// Room above and to the left of the cards, where the x of each stands just off its corner. On a phone the
+// cards reach the edge of the screen, so there it stays inside them.
+export int card_margin(Desk d) { if (d.narrow()) { return 0; } return 24; }
+const int CARD_GAP = 26;                    // wide enough that an x is clear of the card before it
+
+export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 858) + card_margin(d); }
+export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132 + card_margin(d); }
 
 // The next card, unless it has been put away; those left close up. Returns how many are drawn.
 int carry_card(Screen s, int at, int n, int item, Tainted name, Tainted line) {
     Desk d = s.d; if (d.put_by[n]) { return at; }
-    int w = (carry_w(d) - 28) / 3; int h = 132; int x = at * (w + 14); int y = 0;
+    int out = card_margin(d);
+    int w = (carry_w(d) - out - 2 * CARD_GAP) / 3; int h = 132; int x = out + at * (w + CARD_GAP); int y = out;
     if (d.narrow()) { w = carry_w(d); h = 78; x = 0; y = at * 88; }
     s.p.rounded(x, y, w, h, 10, 0xF2F5F7F3);
     int side = h - 20;
@@ -55,9 +61,11 @@ int carry_card(Screen s, int at, int n, int item, Tainted name, Tainted line) {
     s.spotting(x, y, w, h, ACT_CARRY, n, s.two("Carry on: {0}. {1}", name, line), false);
     // The x is only there to be pressed while it can be seen. A phone has no pointer to wait for.
     if (d.over == n || d.over == CARDS || d.narrow()) {
-        s.p.disc((x + 19) * 10, (y + 19) * 10, 125, WHITE); s.p.disc((x + 19) * 10, (y + 19) * 10, 110, INK_DARK);
-        icon(s.p, ICON_CLOSE, x + 9, y + 9, 20, WHITE, LANTERN);
-        s.spotting(x + 4, y + 4, 30, 30, ACT_PUT_BY, n, s.one("Put away: {0}. It stays in My things", name), false);
+        int cx = x - 9; int cy = y - 9; if (d.narrow()) { cx = x + 19; cy = y + 19; }
+        s.p.disc(cx * 10, cy * 10, 125, WHITE); s.p.disc(cx * 10, cy * 10, 110, INK_DARK);
+        icon(s.p, ICON_CLOSE, cx - 10, cy - 10, 20, WHITE, LANTERN);
+        // It reaches over the card's corner, so that the pointer never leaves the card on the way to it.
+        s.spotting(cx - 15, cy - 15, 30, 30, ACT_PUT_BY, n, s.one("Put away: {0}. It stays in My things", name), false);
     }
     return at + 1;
 }
