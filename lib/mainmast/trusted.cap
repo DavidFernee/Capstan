@@ -1,0 +1,130 @@
+// Mainmast: the sites that may be opened while only trusted ones are.
+//
+// The list is part of the program, so no page, and nothing a page says, can add to it. Each group
+// has a rule, and a site is here because it meets its group's rule, not because we like it.
+// Being here says whose site it is. It doesn't make a page safe: every limit on what a page can
+// do holds for these too.
+//
+// Checks: tests/mainmast/trusted.py. Where each address was checked: lib/mainmast/README.md.
+
+export const int REACH_BELOW = 0;           // the name, and every name that ends with a dot and it
+export const int REACH_EXACT = 1;           // that one name and no other
+
+export struct Trusted {
+    string at;                              // small letters, no www.
+    string name;
+    int reach;
+}
+
+export const int TRUST_GROUPS = 9;
+export string trust_group(int g) {
+    if (g == 0) { return "Governments"; } if (g == 1) { return "Schools"; } if (g == 2) { return "Australian news"; }
+    if (g == 3) { return "World news"; } if (g == 4) { return "Health and help"; } if (g == 5) { return "Banks"; }
+    if (g == 6) { return "Reference"; } if (g == 7) { return "How the web works"; }
+    return "Everyday services";
+}
+export string trust_rule(int g) {
+    if (g == 0) { return "Whole endings that only a government, or a body set up by treaty, can register."; }
+    if (g == 1) { return "A whole ending that only a recognised school or training body can register."; }
+    if (g == 2) { return "Published by a company on the regulator’s register of news businesses, or a public broadcaster."; }
+    if (g == 3) { return "Trusted by about half or more of the people asked in its own country, or a news agency."; }
+    if (g == 4) { return "Vouched for by a government health or family service, or by the health consumers’ body."; }
+    if (g == 5) { return "On the regulator’s register of banks."; }
+    if (g == 6) { return "Our own choice: long-standing museums, academies and works of reference."; }
+    if (g == 7) { return "Our own choice: the bodies that set the web’s rules or keep its shared parts."; }
+    return "Our own choice: services many Australians need, and the bodies that hear complaints about them.";
+}
+
+void list_site(List<Trusted> l, string at, string name) { l.push(new Trusted{at: at, name: name, reach: REACH_BELOW}); }
+
+export List<Trusted> trusted_in(int g) {
+    List<Trusted> l = new List<Trusted>();
+    if (g == 0) {
+        list_site(l, "gov.au", "Australia, every level"); list_site(l, "govt.nz", "New Zealand");
+        list_site(l, "gov.uk", "United Kingdom"); list_site(l, "nhs.uk", "UK health service");
+        list_site(l, "gov", "United States"); list_site(l, "europa.eu", "The European Union");
+        list_site(l, "int", "Treaty bodies, as the WHO"); list_site(l, "un.org", "United Nations");
+    }
+    if (g == 1) { list_site(l, "edu.au", "Australian schools, TAFEs and universities"); }
+    if (g == 2) {
+        list_site(l, "abc.net.au", "ABC"); list_site(l, "sbs.com.au", "SBS and NITV"); list_site(l, "aap.com.au", "Australian Associated Press");
+        list_site(l, "theage.com.au", "The Age"); list_site(l, "smh.com.au", "The Sydney Morning Herald"); list_site(l, "afr.com", "Australian Financial Review");
+        list_site(l, "brisbanetimes.com.au", "Brisbane Times"); list_site(l, "watoday.com.au", "WAtoday"); list_site(l, "nine.com.au", "Nine"); list_site(l, "9news.com.au", "9News");
+        list_site(l, "7news.com.au", "7NEWS"); list_site(l, "thewest.com.au", "The West Australian");
+        list_site(l, "theaustralian.com.au", "The Australian"); list_site(l, "news.com.au", "news.com.au"); list_site(l, "heraldsun.com.au", "Herald Sun");
+        list_site(l, "dailytelegraph.com.au", "The Daily Telegraph"); list_site(l, "couriermail.com.au", "The Courier-Mail"); list_site(l, "adelaidenow.com.au", "The Advertiser");
+        list_site(l, "themercury.com.au", "The Mercury"); list_site(l, "ntnews.com.au", "NT News"); list_site(l, "geelongadvertiser.com.au", "Geelong Advertiser");
+        list_site(l, "weeklytimesnow.com.au", "The Weekly Times"); list_site(l, "goldcoastbulletin.com.au", "Gold Coast Bulletin"); list_site(l, "cairnspost.com.au", "The Cairns Post");
+        list_site(l, "townsvillebulletin.com.au", "Townsville Bulletin"); list_site(l, "theguardian.com", "The Guardian"); list_site(l, "theconversation.com", "The Conversation");
+        list_site(l, "thenewdaily.com.au", "The New Daily"); list_site(l, "crikey.com.au", "Crikey"); list_site(l, "croakey.org", "Croakey Health Media");
+    }
+    if (g == 3) {
+        list_site(l, "bbc.com", "BBC"); list_site(l, "bbc.co.uk", "BBC in the United Kingdom"); list_site(l, "ft.com", "Financial Times"); list_site(l, "cbc.ca", "CBC, Canada");
+        list_site(l, "channelnewsasia.com", "CNA, Singapore"); list_site(l, "straitstimes.com", "The Straits Times, Singapore"); list_site(l, "tagesschau.de", "Tagesschau, Germany");
+        list_site(l, "spiegel.de", "Der Spiegel, Germany"); list_site(l, "lemonde.fr", "Le Monde, France"); list_site(l, "elpais.com", "El País, Spain");
+        list_site(l, "nhk.or.jp", "NHK, Japan"); list_site(l, "thehindu.com", "The Hindu, India"); list_site(l, "dailymaverick.co.za", "Daily Maverick, South Africa");
+        list_site(l, "reuters.com", "Reuters, news agency"); list_site(l, "apnews.com", "Associated Press, news agency"); list_site(l, "afp.com", "AFP, news agency");
+    }
+    if (g == 4) {
+        list_site(l, "lifeline.org.au", "Lifeline"); list_site(l, "beyondblue.org.au", "Beyond Blue"); list_site(l, "kidshelpline.com.au", "Kids Helpline"); list_site(l, "13yarn.org.au", "13YARN");
+        list_site(l, "suicidecallbackservice.org.au", "Suicide Call Back Service"); list_site(l, "1800respect.org.au", "1800RESPECT"); list_site(l, "mensline.org.au", "MensLine");
+        list_site(l, "headspace.org.au", "headspace"); list_site(l, "qlife.org.au", "QLife"); list_site(l, "butterfly.org.au", "Butterfly, eating disorders"); list_site(l, "panda.org.au", "PANDA, new parents");
+        list_site(l, "gamblinghelponline.org.au", "Gambling Help Online"); list_site(l, "ndh.org.au", "National Debt Helpline"); list_site(l, "counsellingonline.org.au", "Counselling Online, drugs");
+        list_site(l, "blueknot.org.au", "Blue Knot Foundation"); list_site(l, "fullstop.org.au", "Full Stop Australia"); list_site(l, "relationships.org.au", "Relationships Australia"); list_site(l, "rednose.org.au", "Red Nose");
+        list_site(l, "blackdoginstitute.org.au", "Black Dog Institute"); list_site(l, "sane.org", "SANE"); list_site(l, "orygen.org.au", "Orygen"); list_site(l, "adf.org.au", "Alcohol and Drug Foundation");
+        list_site(l, "healthdirect.org.au", "healthdirect"); list_site(l, "raisingchildren.net.au", "Raising Children Network"); list_site(l, "rch.org.au", "Royal Children’s Hospital");
+        list_site(l, "cancer.org.au", "Cancer Council"); list_site(l, "bcna.org.au", "Breast Cancer Network Australia"); list_site(l, "heartfoundation.org.au", "Heart Foundation"); list_site(l, "strokefoundation.org.au", "Stroke Foundation");
+        list_site(l, "diabetesaustralia.com.au", "Diabetes Australia"); list_site(l, "dementia.org.au", "Dementia Australia"); list_site(l, "kidney.org.au", "Kidney Health Australia"); list_site(l, "lungfoundation.com.au", "Lung Foundation");
+        list_site(l, "asthma.org.au", "Asthma Australia"); list_site(l, "nationalasthma.org.au", "National Asthma Council"); list_site(l, "allergyfacts.org.au", "Allergy and Anaphylaxis Australia"); list_site(l, "eczemasupport.org.au", "Eczema Support Australia");
+        list_site(l, "epilepsy.org.au", "Epilepsy Action Australia"); list_site(l, "haemochromatosis.org.au", "Haemochromatosis Australia"); list_site(l, "visionaustralia.org", "Vision Australia"); list_site(l, "jeanhailes.org.au", "Jean Hailes, women’s health");
+        list_site(l, "pathologytestsexplained.org.au", "Pathology Tests Explained"); list_site(l, "insideradiology.com.au", "InsideRadiology"); list_site(l, "mydr.com.au", "myDr"); list_site(l, "cochranelibrary.com", "Cochrane Library");
+    }
+    if (g == 5) {
+        list_site(l, "commbank.com.au", "Commonwealth Bank"); list_site(l, "westpac.com.au", "Westpac"); list_site(l, "nab.com.au", "NAB"); list_site(l, "anz.com.au", "ANZ"); list_site(l, "anz.com", "ANZ, online banking");
+        list_site(l, "macquarie.com.au", "Macquarie"); list_site(l, "bendigobank.com.au", "Bendigo Bank"); list_site(l, "suncorpbank.com.au", "Suncorp Bank"); list_site(l, "boq.com.au", "Bank of Queensland");
+        list_site(l, "stgeorge.com.au", "St.George"); list_site(l, "banksa.com.au", "BankSA"); list_site(l, "bankwest.com.au", "Bankwest"); list_site(l, "ing.com.au", "ING"); list_site(l, "hsbc.com.au", "HSBC Australia");
+        list_site(l, "ubank.com.au", "ubank"); list_site(l, "amp.com.au", "AMP"); list_site(l, "bankaust.com.au", "Bank Australia"); list_site(l, "beyondbank.com.au", "Beyond Bank"); list_site(l, "greatsouthernbank.com.au", "Great Southern Bank");
+        list_site(l, "peoplefirstbank.com.au", "People First Bank"); list_site(l, "greater.com.au", "Greater Bank"); list_site(l, "imb.com.au", "IMB"); list_site(l, "humebank.com.au", "Hume Bank"); list_site(l, "bankfirst.com.au", "Bank First");
+        list_site(l, "bankvic.com.au", "BankVic"); list_site(l, "defencebank.com.au", "Defence Bank"); list_site(l, "tmbank.com.au", "Teachers Mutual Bank"); list_site(l, "judo.bank", "Judo Bank");
+    }
+    if (g == 6) {
+        list_site(l, "wikipedia.org", "Wikipedia, which anyone can edit"); list_site(l, "wiktionary.org", "Wiktionary, which anyone can edit"); list_site(l, "britannica.com", "Britannica");
+        list_site(l, "khanacademy.org", "Khan Academy"); list_site(l, "gutenberg.org", "Project Gutenberg, free books"); list_site(l, "csiro.au", "CSIRO"); list_site(l, "science.org.au", "Australian Academy of Science");
+        list_site(l, "royalsociety.org", "The Royal Society"); list_site(l, "nature.com", "Nature"); list_site(l, "arxiv.org", "arXiv, papers not yet reviewed"); list_site(l, "cambridge.org", "Cambridge University Press");
+        list_site(l, "museumsvictoria.com.au", "Museums Victoria"); list_site(l, "britishmuseum.org", "The British Museum"); list_site(l, "metmuseum.org", "The Met, New York"); list_site(l, "si.edu", "Smithsonian Institution");
+    }
+    if (g == 7) {
+        list_site(l, "w3.org", "World Wide Web Consortium"); list_site(l, "ietf.org", "Internet Engineering Task Force"); list_site(l, "iana.org", "Internet Assigned Numbers Authority"); list_site(l, "icann.org", "ICANN");
+        list_site(l, "iso.org", "International Organization for Standardization"); list_site(l, "unicode.org", "Unicode"); list_site(l, "letsencrypt.org", "Let’s Encrypt"); list_site(l, "mozilla.org", "Mozilla");
+        list_site(l, "python.org", "Python"); list_site(l, "kernel.org", "Linux kernel"); list_site(l, "owasp.org", "OWASP, web security");
+    }
+    if (g == 8) {
+        list_site(l, "auspost.com.au", "Australia Post"); list_site(l, "redcross.org.au", "Australian Red Cross"); list_site(l, "stjohn.org.au", "St John Ambulance"); list_site(l, "salvationarmy.org.au", "The Salvation Army");
+        list_site(l, "vinnies.org.au", "St Vincent de Paul Society"); list_site(l, "racv.com.au", "RACV"); list_site(l, "choice.com.au", "CHOICE"); list_site(l, "telstra.com.au", "Telstra"); list_site(l, "optus.com.au", "Optus"); list_site(l, "nbnco.com.au", "nbn");
+        list_site(l, "qantas.com", "Qantas"); list_site(l, "virginaustralia.com", "Virgin Australia"); list_site(l, "afca.org.au", "Financial Complaints Authority"); list_site(l, "tio.com.au", "Telecommunications Ombudsman");
+        list_site(l, "ewov.com.au", "Energy and Water Ombudsman, Victoria"); list_site(l, "presscouncil.org.au", "Australian Press Council"); list_site(l, "icrc.org", "International Red Cross"); list_site(l, "unicef.org", "UNICEF");
+    }
+    return l;
+}
+
+// Whether a host, as read_address gives it, is that name or, where the entry reaches below, ends
+// with a dot and that name. The dot is what keeps evilgov.au apart from evil.gov.au.
+export bool reaches(Trusted t, List<Tainted int> host) {
+    int n = 0;
+    while (n < host.len()) { n += 1; }
+    int before = n - t.at.len();
+    if (before < 0 || t.at.len() == 0) { return false; }
+    for (int i = 0; i < t.at.len(); i += 1) { if (host[before + i] != t.at.at(i)) { return false; } }
+    if (before == 0) { return true; }
+    if (t.reach == REACH_EXACT) { return false; }
+    if (host[before - 1] == '.') { return true; }
+    return false;
+}
+// The group a host is in, or -1.
+export int trusted_group(List<Tainted int> host) {
+    for (int g = 0; g < TRUST_GROUPS; g += 1) {
+        List<Trusted> l = trusted_in(g);
+        for (int i = 0; i < l.len(); i += 1) { if (reaches(l[i], host)) { return g; } }
+    }
+    return -1;
+}

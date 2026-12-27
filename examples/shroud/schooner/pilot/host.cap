@@ -5,7 +5,7 @@
 // drawn layer is a Pixmap: rows from the top left with nothing between them, 0xAARRGGBB,
 // colour already multiplied by alpha. Tell it what happens with press, type, move and roll.
 
-export const int LAYER_CLOCK = 10;         // 0 to 4 are the programs' windows
+export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
 export const int LAYER_CARRY = 11;
 export const int LAYER_SHELF = 13;
 export const int LAYER_RAIL = 14;
@@ -92,11 +92,13 @@ void draw_only(Screen s, int id) {
     if (id == AT_LETTERS) { draw_letters(s); }
     if (id == AT_DRAFTING) { draw_drafting(s); }
     if (id == AT_PHOTOS) { draw_photos(s); }
+    if (id == AT_WEB) { draw_web(s); }
 }
 // Says that a layer no longer counts as changed. draw() does by itself. Whoever draws one in parts, with draw_part(), can
 // say it as soon as the first is drawn: if anything changes before the last one is, the layer counts as changed again.
 export void drawn(Screen s, int id) {
     if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = false; s.d.wins[id].band_front = s.d.front() == id; }
+    if (id == AT_WEB) { s.d.web.bar = false; }
     if (id >= LAYER_CLOCK) { s.d.due[id - LAYER_CLOCK] = false; }
 }
 // A window or a sheet before there is anything in it, to show at once while the rest is drawn. It still counts as changed.
@@ -133,12 +135,13 @@ export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.time_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
-// What was typed into the box to find something (1) the letter (2) a message (3), a picture (5) or in the menu (7).
+// What was typed into the box to find something (1) the letter (2) a message (3), a picture (5), an address (6) or in the menu (7).
 export void type(Screen s, int where, Tainted words, int caret) {
     if (words.len() > 4000) { return; }
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
     if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
     if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
+    if (where == WEB_BOX) { s.d.web.typed = words; s.d.web.caret = caret; s.d.wins[AT_WEB].dirty = true; }
     if (where == 7) { if (words != s.d.line.find) { s.d.line.scroll = 0; } s.d.line.find = words; s.d.line.caret = caret; s.d.sheet_dirty = true; }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
 }
@@ -147,9 +150,39 @@ export Tainted words_in(Screen s, int where) {
     if (where == 1) { return s.d.find; }
     if (where == 2) { return s.d.letter; }
     if (where == 5) { return s.d.asked; }
+    if (where == WEB_BOX) { return s.d.web.typed; }
     if (where == 7) { return s.d.line.find; }
     return s.d.talk.words;
 }
+// ---- the web ----
+//
+// What Mainmast's window wants shown in it. If `sees` is SEES_PAGE, whoever shows the screens gives
+// the page at `words` (or, with no address, the file of that name) to a program of that tab's own,
+// (only then, and only that page: this is where the list and the https rule bite)
+// tells web_report what it said, and lays its picture at x, y in the window.
+export struct WebView { int sees; int tab; int seq; int scroll; int x; int y; int w; int h; bool file; Tainted words; Tainted part; List<int> tabs; }
+// Draws no more of Mainmast's window than the bar beside the page. True if it has moved since it was last drawn.
+export bool web_bar(Screen s) {
+    Web w = s.d.web; Win v = s.d.wins[AT_WEB]; if (!w.bar) { return false; }
+    w.bar = false; draw_part(s, AT_WEB, w.view_w, web_top(), v.w - w.view_w, w.view_h); return true;
+}
+export WebView web_view(Screen s) {
+    Web w = s.d.web; Visit v = w.now(); Win at = s.d.wins[AT_WEB];
+    WebView o = new WebView{sees: web_sees(w, v), tab: w.tabs[w.tab].id, seq: v.seq, scroll: v.scroll, x: 0, y: web_top(), w: w.view_w, h: w.view_h, file: true, words: v.words, part: v.part, tabs: new List<int>()};
+    if (let _a = v.to) { o.file = false; }
+    if (!at.up || at.hidden) { o.sees = SEES_START; }
+    for (int i = 0; i < w.tabs.len(); i += 1) { Tab t = w.tabs[i]; if (web_sees(w, t.past[t.at]) != SEES_UNLISTED) { o.tabs.push(t.id); } }
+    return o;
+}
+export void web_report(Screen s, int seq, int sees, Tainted title, Tainted int deep, List<Tainted int> n) {
+    if (n.len() != REPORTS || title.len() > 1000) { return; }
+    for (int i = 0; i < REPORTS; i += 1) { n[i] = clamp_in(n[i], 0, 99999); }
+    web_told(s.d, seq, sees, new Report{here: sees == SEES_PAGE, title: title, deep: clamp_in(deep, 0, 1 << 20), n: n});
+}
+export void web_follow(Screen s, Tainted words) { if (words.len() <= 4000) { web_go(s.d, words, true); } }
+export void web_found(Screen s, Tainted int y) { web_part(s.d, y); }
+export void web_file(Screen s, Tainted name) { if (name.len() <= 400) { web_own(s.d, name); } }
+
 // What stands for harbour k in the sheet and among the photographs, once whoever shows the
 // screens has the picture itself.
 export void harbour_print(Screen s, int k, Pixmap small) {

@@ -137,4 +137,65 @@ API(bg_float) uint8_t *bg_float(int which, int d, int t) {
     int64_t w = b->cv_f_w * d, h = b->cv_f_h * d; cap_top = mark; cv_St_Pixmap *m = room_for(w, h); mark = cap_top; cv_fn_afloat_at(alive, which, m, d, t); cap_top = mark; bytes(m, shot); return shot;
 }
 API(bg_shore) uint8_t *bg_shore(int d) { cv_St_Living *l = the_living(); if (d < 1 || d > 3) cap_stop(-8); cv_St_Pixmap *m = room_for(l->cv_f_w * d, l->cv_f_hz * d); memset(m->cv_f_px->items, 0, (size_t)m->cv_f_px->len * sizeof(CapVal)); uintptr_t mark = cap_top; cv_fn_shore_fine(l, m, d); cap_top = mark; bytes(m, shot); return shot; }
+
+/* ---- the web. A site runs in a copy of the module of its own, one for each tab, and only the site_ functions are called there. */
+static int32_t hand_over(CapStr *w) { if (w->len > (int64_t)sizeof said) cap_stop(-7); memcpy(said, w->data, (size_t)w->len); return (int32_t)w->len; }
+static CapStr *given(int n) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); return cap_str_new(said, n); }
+static int32_t web_say[16 + 8];
+/* sees, tab, seq, scroll, x, y, w, h, whether a file, how many tabs, their numbers. The address is then where words() is. */
+API(web) int32_t *web(void) {
+    uintptr_t mark = cap_top; cv_St_WebView *v = cv_fn_web_view(it()); int32_t *o = web_say; int64_t a[] = {v->cv_f_sees, v->cv_f_tab, v->cv_f_seq, v->cv_f_scroll, v->cv_f_x, v->cv_f_y, v->cv_f_w, v->cv_f_h, v->cv_f_file, v->cv_f_tabs->len};
+    for (int i = 0; i < 10; i++) *o++ = (int32_t)a[i]; if (v->cv_f_tabs->len > 8) cap_stop(-7);
+    for (int64_t i = 0; i < v->cv_f_tabs->len; i++) *o++ = (int32_t)v->cv_f_tabs->items[i].i; o = web_say + 18; *o++ = hand_over(v->cv_f_words); cap_top = mark; return web_say;
+}
+/* The bar beside the page, in its place in `out`, if it has moved; else nought. Nothing else there is to be used. */
+API(web_bar) int web_bar(void) {
+    it(); uintptr_t mark = cap_top; int64_t was = kept(); int moved = cv_fn_web_bar(the);
+    if (moved) {
+        cv_St_Pixmap *m = the->cv_f_p->cv_f_cv->cv_f_pm; cv_St_WebView *v = cv_fn_web_view(the); int64_t w = m->cv_f_w, x = v->cv_f_w * cv_g_DOTS, y0 = v->cv_f_y * cv_g_DOTS, y1 = y0 + v->cv_f_h * cv_g_DOTS;
+        if ((size_t)(w * m->cv_f_h * 4) > room_ || x < 0 || x > w || y0 < 0 || y1 > m->cv_f_h) cap_stop(-7);
+        for (int64_t y = y0; y < y1; y++) bytes_of(m, out, (size_t)(y * w + x), (size_t)(y * w + w));
+    }
+    if (kept() == was) cap_top = mark; return moved ? (int)(uintptr_t)out : 0;
+}
+API(web_part) int web_part(void) { uintptr_t mark = cap_top; int n = hand_over(cv_fn_web_view(it())->cv_f_part); cap_top = mark; return n; }
+API(web_found) void web_found(int y) { cv_fn_web_found(it(), y); }
+API(web_follow) void web_follow(int n) { cv_fn_web_follow(it(), given(n)); }
+API(web_file) void web_file(int n) { cv_fn_web_file(it(), given(n)); }
+/* What a tab's program said of its page: eight counts left where web() leaves its answer, and the title where words() is. */
+API(web_report) void web_report(int seq, int sees, int deep, int n) {
+    CapList *l = cap_alloc(sizeof *l); l->len = l->cap = 8; l->items = cap_alloc(8 * sizeof(CapVal)); for (int i = 0; i < 8; i++) l->items[i].i = web_say[i];
+    cv_fn_web_report(it(), seq, sees, given(n > 400 ? 400 : n), deep, l);
+}
+static CapList *faces_; static cv_St_Site *site; static CapStr *coming; static uint8_t *site_out; static int32_t links_[2 + 200 * 5];
+static cv_St_Site *the_site(void) { if (!site) cap_stop(-6); return site; }
+API(site_room) char *site_room(int n) { if (n < 0) cap_stop(-8); coming = cap_alloc(sizeof(CapStr) + (size_t)n + 1); coming->len = n; return coming->data; }
+API(site_face) void site_face(void) { if (!faces_) { faces_ = cap_alloc(sizeof *faces_); faces_->cap = 8; faces_->items = cap_alloc(8 * sizeof(CapVal)); } if (faces_->len == 8 || !coming) cap_stop(-7); faces_->items[faces_->len++].p = coming; coming = 0; }
+API(site_open) int site_open(int n) { if (!faces_ || !coming) cap_stop(-6); CapStr *page = coming; coming = 0; site = cv_fn_open_site(faces_, given(n), page); return site != 0; }
+API(site_wants) int site_wants(int k) { return hand_over(cv_fn_site_wants(the_site(), k)); }
+API(site_sheet) void site_sheet(int k) { if (!coming) cap_stop(-6); cv_fn_site_sheet_in(the_site(), k, coming); coming = 0; }
+API(site_picture_wants) int site_picture_wants(int k) { return hand_over(cv_fn_site_picture_wants(the_site(), k)); }
+API(site_picture) void site_picture(int k) { if (!coming) cap_stop(-6); cv_fn_site_picture_in(the_site(), k, coming); coming = 0; }
+API(site_lay) int32_t *site_lay(int w, int h) {
+    cv_fn_site_lay(the_site(), w, h); site_out = cap_alloc((size_t)site->cv_f_shot->cv_f_px->len * 4); CapList *l = cv_fn_site_counts(site); if (l->len != 8) cap_stop(-7);
+    for (int i = 0; i < 8; i++) web_say[i] = (int32_t)(l->items[i].i > 99999 ? 99999 : l->items[i].i); web_say[8] = (int32_t)cv_fn_site_deep(site); web_say[9] = hand_over(cv_fn_site_title(site)); return web_say;
+}
+static int64_t site_kept(void) { int64_t n = 0; CapList *f = site->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n * 101 + site->cv_f_p->cv_f_pictures->cv_f_made; }
+/* The picture, then the links that show: number, x, y, w, h in points from the corner of what shows. */
+API(site_draw) int32_t *site_draw(int down) {
+    the_site(); uintptr_t mark = cap_top; int64_t was = site_kept(); cv_fn_site_draw(site, down); bytes(site->cv_f_shot, site_out);
+    /* The page's own pictures, laid over it as bytes: nothing here or above has read them. */
+    int64_t across = site->cv_f_shot->cv_f_w, high = site->cv_f_shot->cv_f_h; CapList *q = site->cv_f_p->cv_f_patches;
+    for (int64_t i = 0; i < q->len; i++) {
+        cv_St_Patch *a = q->items[i].p; int64_t x = a->cv_f_x, y = a->cv_f_y, w = a->cv_f_w, h = a->cv_f_h;
+        if (x < 0 || y < 0 || w < 1 || h < 1 || w > across - x || h > high - y || a->cv_f_dots->len != w * h * 4) cap_stop(-7);
+        for (int64_t j = 0; j < h; j++) memcpy(site_out + ((y + j) * across + x) * 4, a->cv_f_dots->data + j * w * 4, (size_t)w * 4);
+    }
+    CapList *l = site->cv_f_links; if (l->len > 200) cap_stop(-7); int32_t *o = links_; *o++ = (int32_t)(uintptr_t)site_out; *o++ = (int32_t)l->len;
+    for (int64_t i = 0; i < l->len; i++) { cv_St_Link *a = l->items[i].p; *o++ = (int32_t)a->cv_f_node; *o++ = (int32_t)(a->cv_f_x / 256); *o++ = (int32_t)(a->cv_f_y / 256 - down); *o++ = (int32_t)(a->cv_f_w / 256); *o++ = (int32_t)(a->cv_f_h / 256); }
+    if (site_kept() == was) cap_top = mark; return links_;
+}
+API(site_link) int site_link(int k) { uintptr_t mark = cap_top; int n = hand_over(cv_fn_site_link(the_site(), k)); cap_top = mark; return n; }
+API(site_label) int site_label(int k) { uintptr_t mark = cap_top; int n = hand_over(cv_fn_site_label(the_site(), k)); cap_top = mark; return n; }
+API(site_part) int site_part(int n) { return (int)cv_fn_site_part(the_site(), given(n)); }
 API(stopped) int stopped(void) { return cap_stopped_at; }

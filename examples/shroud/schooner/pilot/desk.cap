@@ -9,7 +9,8 @@ export const int AT_ALDIS = 1;
 export const int AT_LETTERS = 2;
 export const int AT_DRAFTING = 3;
 export const int AT_PHOTOS = 4;
-export const int PROGRAMS = 5;
+export const int AT_WEB = 5;
+export const int PROGRAMS = 6;
 
 export const int MAY_READ = 0;
 export const int MAY_CHANGE = 1;
@@ -132,6 +133,7 @@ export struct Desk {
     bool mic;               // whether Aldis can hear, and see
     bool cam;
     Talk talk;
+    Web web;
     int call_from;
     int sink;               // hundredths along the bench
     int letter_has;         // the thing attached, or -1
@@ -276,6 +278,7 @@ export struct Desk {
                 if (i == AT_LETTERS) { w = 720; h = 640; }
                 if (i == AT_DRAFTING) { w = 860; h = 600; }
                 if (i == AT_PHOTOS) { w = 800; h = 580; }
+                if (i == AT_WEB) { w = 1100; h = 750; }
                 v.w = int_min(w, self.w - 40); v.h = int_min(h, foot - top);
                 int free = self.w - v.w;
                 v.x = free / 2;
@@ -316,6 +319,7 @@ export struct Desk {
         int k = self.items[i].t.kind;
         if (prog == AT_DRAFTING) { return k == KIND_PLAN; }
         if (prog == AT_PHOTOS) { return k == KIND_PHOTO; }
+        if (prog == AT_WEB) { return false; }              // no site is ever given one of the person's things
         return k != KIND_LOCKER;
     }
 
@@ -367,6 +371,7 @@ export struct Desk {
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
         }
         talk_act(self, what, n);
+        web_act(self, what, n);
         menu_act(self, what, n);
         self.act_sheet(what, n);
     }
@@ -410,7 +415,7 @@ export struct Desk {
         if (what == ACT_TRY && self.sheet == SHEET_DESCRIBE) { self.describe(); self.sheet_dirty = true; self.home_dirty = true; }
         if (what == ACT_SHEET_NO && self.sheet == SHEET_DESCRIBE) { self.raise_sheet(SHEET_PICTURE, 0); return; }
         if (what == ACT_SHEET_NO) { self.sheet = SHEET_NONE; self.rail_dirty = true; }
-        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_DESCRIBE)) { self.settle(); }
+        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_DESCRIBE || self.sheet == SHEET_SITE || self.sheet == SHEET_LIST)) { self.settle(); }
     }
 
     // A mock-up of asking for a picture. Nothing is made: a few words choose among the
@@ -448,6 +453,7 @@ export struct Desk {
 
     void roll(int prog, int layer_x, int by) {
         if (prog == AT_ALDIS) { talk_roll(self, by); }
+        if (prog == AT_WEB) { web_roll(self, by); }
         if (prog != AT_FILES) { return; }
         Win v = self.wins[AT_FILES];
         bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
@@ -480,6 +486,7 @@ export string program_name(int p) {
     if (p == AT_ALDIS) { return "Aldis"; }
     if (p == AT_LETTERS) { return "Letters"; }
     if (p == AT_DRAFTING) { return "Drafting"; }
+    if (p == AT_WEB) { return "Mainmast"; }
     return "Photographs";
 }
 export string day_name(int n) {
@@ -522,7 +529,7 @@ export Desk new_desk(int w, int h) {
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), web: new_web(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

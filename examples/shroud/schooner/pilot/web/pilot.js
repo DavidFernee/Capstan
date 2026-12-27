@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,CARD=23,PUT_BY=42,OVER=43,CARDS=44,PROGRAMS=5;
+const WEB=5,WEBBOX=6,WEBGO=80,WEBFILE=87,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,CARD=23,PUT_BY=42,OVER=43,CARDS=44,PROGRAMS=6;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 // Two dots to a point, or on a plain screen one, which is a quarter of the work. It is settled when the page opens.
 const fine=devicePixelRatio*Math.max(innerWidth/1800,innerHeight/1200,1)>1.05,code=await WebAssembly.compile(raw(fine?'fine':'plain'));
@@ -76,9 +76,9 @@ const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssT
 // ---- the layers
 const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving(),wasCards=m.cards();
 const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;bytes().set(b,m.words());const on=document.activeElement===el;m.type(where,b.length,on?[...el.value.slice(0,el.selectionStart)].length:-1)};
-const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
+const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===5?120:n===WEBBOX?2000:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===WEBBOX?(el.blur(),did(WEBGO,0)):n===3?did(SPEAK,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
-const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
+const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}if(act===WEBFILE){$('page').click();return}
  m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);see();wait();
  if(act===FOUND&&n===0){const f=live.get(FILES)?.els.get('26:1:0');f?.focus()}};
 // What a press shows first is there at once, and the rest follows in strips, between which the next press is looked for.
@@ -118,6 +118,7 @@ const see=()=>{let opened=false;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+11
   L.px=x;L.py=y;L.z=i;L.w=w;L.h=h;L.box.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${id===RAIL?60:id===SHEET?50:10+i}`;L.box.inert=sheet&&id!==SHEET&&id!==RAIL;
   if(made&&id===SHEET)opened=true}
  for(const L of waits)if(!seen.has(L.id))waits.delete(L);
+ web();   // the page itself first: it is what moves
  if(waits.size)quiet=performance.now()+250;
  // On a slow machine what has never been drawn is shown empty first: its box is as plain as its frame.
  work(pace>10&&[...waits].some(L=>!L.els.size)?0:AT_ONCE);
@@ -137,10 +138,43 @@ const after=(seen=null,sheet=m.sheet()>0)=>{
 const hands=L=>{const box=L.box;
  box.addEventListener('pointerdown',e=>{L.slid=false;if(e.button)return;const r=box.getBoundingClientRect(),x=(e.clientX-r.left)/scale,y=(e.clientY-r.top)/scale;if(L.id<10){m.press(25,L.id);see();const btn=e.target.tagName==='BUTTON';
    if(y<40&&!btn&&W>=700){dragging={L,dx:e.clientX/scale-L.px,dy:e.clientY/scale-L.py};box.setPointerCapture(e.pointerId)}
-   else if(e.pointerType!=='mouse'&&L.id<=ALDIS&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}else if(e.pointerType!=='mouse'&&L.id===SHEET&&m.sheet()===9)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}});
+   else if(e.pointerType!=='mouse'&&(L.id<=ALDIS||L.id===WEB)&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}else if(e.pointerType!=='mouse'&&L.id===SHEET&&m.sheet()===9)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}});
  box.addEventListener('pointermove',e=>{const d=dragging;if(!d||d.L!==L)return;if(d.roll){if(Math.abs(e.clientY-d.from)>8)L.slid=true;if(L.slid){m.roll(L.id,Math.round(d.x),Math.round((d.at-e.clientY)/scale));d.at=e.clientY;soon()}}else{m.move(L.id,Math.round(e.clientX/scale-d.dx),Math.round(e.clientY/scale-d.dy));soon()}});
  for(const n of['pointerup','pointercancel'])box.addEventListener(n,()=>{dragging=null});
- if(L.id<=ALDIS||L.id===SHEET)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
+ if(L.id<=ALDIS||L.id===WEB||L.id===SHEET)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
+// ---- the web
+// Stands in for a network: a page or a style sheet comes from the few kept here, or from a file the person picked.
+// Each tab's page is read, laid out and drawn by a copy of the module made for it alone, thrown away with the page.
+const sites=new Map(),files=new Map(),put=(x,b)=>new Uint8Array(x.memory.buffer).set(b,x.site_room(b.length)),write=(x,s)=>{const b=pen.encode(s).slice(0,4000);new Uint8Array(x.memory.buffer).set(b,x.words());return b.length},hear=(x,n)=>{const a=x.words();return text.decode(new Uint8Array(x.memory.buffer).slice(a,a+n))};
+const page=a=>{const k=PAGES[a.split('?')[0]];return k===undefined?null:Array.isArray(k)?Uint8Array.from(atob(k[0]),c=>c.charCodeAt(0)):pen.encode(k)};
+const report=(seq,sees,x,r)=>{let n=0;if(x){const t=hear(x,r[9]);n=write(m,t)}const a=m.web()>>2;const v=ints();for(let i=0;i<8;i++)v[a+i]=r?r[i]:0;if(x)write(m,hear(x,r[9]));m.web_report(seq,sees,r?r[8]:0,n)};
+const load=async(v,key,address)=>{const s={key,x:null,links:[]};sites.get(v[1])?.links.forEach(e=>e.remove());sites.set(v[1],s);const seq=v[2],b=v[8]?files.get(address):page(address);
+ if(!b){report(seq,3);see();return}
+ try{const x=await fresh();for(let k=0;k<6;k++){put(x,raw('page'+k));x.site_face()}put(x,b);if(!x.site_open(v[8]?0:write(x,address)))throw Error('fonts');
+  for(let k=0,n;(n=x.site_wants(k))>0;k++){const c=page(hear(x,n));if(c){put(x,c);x.site_sheet(k)}}
+  for(let k=0,n;(n=x.site_picture_wants(k))>0;k++){const c=page(hear(x,n));if(c){put(x,c);x.site_picture(k)}}
+  const p=x.site_lay(v[6],v[7]);if(sites.get(v[1])!==s)return;s.x=x;report(seq,1,x,new Int32Array(x.memory.buffer,p,10).slice())}
+ catch(e){console.warn('site stopped',e);if(sites.get(v[1])!==s)return;report(seq,4)}see()};
+const web=()=>{const L=live.get(WEB),o=m.web()>>2,v=ints().slice(o,o+20),address=hear(m,v[18]),tabs=new Set(v.subarray(10,10+v[9]));for(const[t,s]of sites)if(!tabs.has(t)){s.links.forEach(e=>e.remove());sites.delete(t)}
+ for(const[t,s]of sites)if(t!==v[1]||v[0]!==1){s.links.forEach(e=>e.remove());s.links=[]}
+ if(L?.shot&&v[0]!==1){L.shot.style.display='none';L.of=null}if(!L||v[0]!==1)return;const key=[v[2],v[6],v[7]].join(),s=sites.get(v[1]);if(!s||s.key!==key){if(L.shot&&s?.key.split(',')[0]!==''+v[2]){L.shot.style.display='none';L.of=null}load(v,key,address);return}if(!s.x){if(L.shot&&L.of&&![...sites.values()].some(q=>q.x===L.of))L.shot.style.display='none';return}
+ const pn=m.web_part();if(pn&&!s.sought){s.sought=true;const y=s.x.site_part(write(s.x,hear(m,pn)));m.web_found(y);s.sought=false;soon();return}
+ // It lies on the window in a canvas of its own, so that neither is drawn for the other's sake.
+ if(L.of===s.x&&L.at===v[3])return;
+ const bar=L.see.width===L.w*DOTS?m.web_bar():0;if(bar)L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,bar,L.w*DOTS*L.h*DOTS*4),L.w*DOTS,L.h*DOTS),0,0,v[6]*DOTS,v[5]*DOTS,(L.w-v[6])*DOTS,v[7]*DOTS);
+ let p;try{p=s.x.site_draw(v[3])>>2}catch(e){console.warn('site stopped',e);report(v[2],4);soon();return}
+ L.of=s.x;L.at=v[3];
+ const i=new Int32Array(s.x.memory.buffer),w=v[6]*DOTS,h=v[7]*DOTS;if(!L.shot){L.shot=document.createElement('canvas');L.shot.setAttribute('aria-hidden','true');L.box.append(L.shot)}
+ const t=L.shot;if(t.width!==w||t.height!==h){t.width=w;t.height=h}
+ // Over the place the system left for it, and never past it: the lower corner stays round.
+ t.style.cssText=`display:block;position:absolute;left:${v[4]}px;top:${v[5]}px;width:${v[6]}px;height:${v[7]}px;border-bottom-right-radius:${W<700?0:11}px`;
+ t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(s.x.memory.buffer,i[p],w*h*4),w,h),0,0);
+ const focus=s.links.findIndex(e=>e===document.activeElement)>=0?document.activeElement.link:-1;s.links.forEach(e=>e.remove());s.links=[];
+ for(let k=0;k<i[p+1];k++){const[n,x,y,lw,lh]=i.subarray(p+2+k*5,p+7+k*5),top=Math.max(0,y),foot=Math.min(v[7],y+lh),right=Math.min(v[6],x+lw),left=Math.max(0,x);if(foot-top<4||right-left<2)continue;
+  const e=Object.assign(document.createElement('button'),{type:'button',link:n});e.className='link';e.style.cssText=`left:${v[4]+left}px;top:${v[5]+top}px;width:${right-left}px;height:${foot-top}px`;e.setAttribute('role','link');e.setAttribute('aria-label',hear(s.x,s.x.site_label(n)));
+  e.onclick=()=>{if(L.slid)return;m.web_follow(write(m,hear(s.x,s.x.site_link(n))));see()};L.box.append(e);s.links.push(e);if(n===focus)e.focus({preventScroll:true})}};
+$('page').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>8e6){shout('Please choose a page under 8 MB');return}files.set(f.name.slice(0,100),new Uint8Array(await f.arrayBuffer()));m.web_file(write(m,f.name.slice(0,100)));see()};
+addEventListener('keydown',e=>{if(e.target.box||m.sheet()>0||!live.has(WEB)||!e.target.closest?.('.layer')||e.target.closest('.layer')!==live.get(WEB).box)return;const h=live.get(WEB).h-200,by={ArrowDown:60,ArrowUp:-60,PageDown:h,PageUp:-h,Home:-1e6,End:1e6}[e.key];if(by){e.preventDefault();m.roll(WEB,0,by);soon()}});
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
 let due=false;
 // A card on the home screen shows its x while the mouse or the keyboard is on it; where nothing points, always.

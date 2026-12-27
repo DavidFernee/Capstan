@@ -1,0 +1,20 @@
+// Reads addresses, one a line, and says for each what Mainmast makes of it: refused and why
+// (a number, lib/mainmast/address.cap), or the address it would open. The first letter of a
+// line says whether it was typed (t) or is a link on https://site.example/a/b?c#d (l).
+Tainted written_out(List<Tainted int> l) {
+    List<Tainted> o = new List<Tainted>();
+    for (int i = 0; i < l.len(); i += 1) { if (l[i] < 0x80) { o.push(taint_char(l[i])); } else { o.push(taint("?")); } }
+    return join(o, "");
+}
+int main() {
+    Address base = read_address(letters("https://site.example/a/b?c#d"), none);
+    while (true) {
+        if (let s = read_line(9000)) {
+            List<Tainted int> l = utf8_decode(tainted_bytes(text_part(s, 1, s.len())));
+            Address a = read_address(l, none);
+            if (text_byte(s, 0) == 'l') { a = read_address(l, base); }
+            if (a.why == GO) { println(escape_log(written_out(address_words(a)))); } else { println($"no {a.why}"); }
+            flush();
+        } else { return 0; }
+    }
+}

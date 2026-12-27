@@ -1,6 +1,6 @@
 # Harbour at dusk: a pilot that works
 
-Schooner's home screen, its files and four small programs, to try by hand. Capstan draws every
+Schooner's home screen, its files, four small programs and a web browser, to try by hand. Capstan draws every
 screen with Shroud and decides everything that happens on them. `build.sh` makes one web page,
 `build/schooner-pilot.html` (needs `make build/capstanc` and `pip install ziglang pillow`).
 
@@ -23,6 +23,12 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   press; the rail says whether Aldis can hear or see you, and its Stop ends both. Sending a thing
   goes through the system's sheet, and stopping part way takes it back. Someone is ticked only once
   the person has compared their number. Nobody answers, and the numbers are invented.
+- **Mainmast**, the browser: tabs, back and forward, an address box, and "What it can do", which says
+  what every site is held to and what this one tried. Pages are read and drawn by `lib/mainmast`.
+  It starts with trusted sites only. The switch is on the system's own sheet, beside the list, and
+  turning it on puts away any open page that isn't listed. The pilot's own pages are let in one by one.
+  Schooner has no network, so there are five invented or kept sites in `sites/` and any saved page
+  you pick. No page can run a program, remember you, or bring in another site.
 - **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up just
   outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
   opening the thing again brings it back. The row is a widget: "Turn cards off", above its right end, or the same line
@@ -50,6 +56,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
+| `web_rules.cap`, `web.cap` | Mainmast's window: tabs, where each has been, which sites may be opened, what the person is told. `web_test.sh` checks the rules |
+| `site.cap`, `sites/` | One site's own program, which sees that page and nothing else, and the pages kept here |
 | `host.cap` | Everything whoever shows the screens may call |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |
 
@@ -123,6 +131,11 @@ draws everything at one dot to a point. `pack.py … coarse` makes smaller pictu
   has no decoder; Capstan sees a small copy. In Schooner that picture would come through the
   trusted picker and be checked first.
 - `web/capstan_rt.h` is a stand-in for the Capstan runtime and carries none of its assurance.
+- Mainmast's sites stand in for a network. Each tab's page is worked on by a fresh copy of the
+  WebAssembly module, thrown away with the page, so a page that stops its copy stops only its tab.
+  That stands in for a Schooner process and is no evidence about one. The copy also holds the desktop's
+  code, unused, and all copies take turns: a slow page still holds up the window. Limits of
+  what it can draw: `lib/mainmast/README.md`.
 - Windows can be moved but not resized. There is no sign-in, settings or notices.
 - Two programs the system doesn't know, with the same first letter, would have the same flag. That is not designed yet.
 - Not in the test suite.

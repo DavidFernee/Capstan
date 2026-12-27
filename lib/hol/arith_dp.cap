@@ -63,9 +63,9 @@ export ArithDP arith_dp_from(LemmaTheory lt) {
     return dp;
 }
 
-Thm? dp_ring(ArithDP dp, HolTerm goal) { return rw_prove_ord(dp.ring, dp.ac, goal); }
+export Thm? dp_ring(ArithDP dp, HolTerm goal) { return rw_prove_ord(dp.ring, dp.ac, goal); }
 
-Thm? dp_inst(ArithDP dp, string names, List<HolTerm> terms, Thm? th) {
+export Thm? dp_inst(ArithDP dp, string names, List<HolTerm> terms, Thm? th) {
     Tokens toks = tokenize(names);
     List<HolTerm> vars = new List<HolTerm>();
     for (int i = 0; i < toks.toks.len(); i += 1) { vars.push(hol_mk_var(toks.toks[i], hol_type_of(terms[i]))); }
@@ -73,22 +73,22 @@ Thm? dp_inst(ArithDP dp, string names, List<HolTerm> terms, Thm? th) {
     return none;
 }
 
-List<HolTerm> tl2(HolTerm a, HolTerm b) {
+export List<HolTerm> tl2(HolTerm a, HolTerm b) {
     List<HolTerm> l = new List<HolTerm>();
     l.push(a);
     l.push(b);
     return l;
 }
 
-List<HolTerm> tl3(HolTerm a, HolTerm b, HolTerm c) {
+export List<HolTerm> tl3(HolTerm a, HolTerm b, HolTerm c) {
     List<HolTerm> l = tl2(a, b);
     l.push(c);
     return l;
 }
 
-HolTerm? dp_plus(ArithDP dp, HolTerm a, HolTerm b) { return mk_comb(mk_comb(const_named(dp.ctx, "+"), a), b); }
+export HolTerm? dp_plus(ArithDP dp, HolTerm a, HolTerm b) { return mk_comb(mk_comb(const_named(dp.ctx, "+"), a), b); }
 
-Thm? dp_cong_le(ArithDP dp, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(dp.ctx, "<="), l), r); }
+export Thm? dp_cong_le(ArithDP dp, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(dp.ctx, "<="), l), r); }
 
 void dp_lemmas(ArithDP dp) {
     HolContext ctx = dp.ctx;
@@ -151,7 +151,7 @@ void dp_lemmas(ArithDP dp) {
 
 // ---- linear forms (untrusted) ----------------------------------------------------------
 
-bool is_app2(HolTerm t, string op) {
+export bool is_app2(HolTerm t, string op) {
     if (let f = hol_rator(t)) {
         if (let g = hol_rator(f)) { return hol_is_const(g) && hol_name(g) == op; }
     }
@@ -163,14 +163,14 @@ bool is_app1(HolTerm t, string op) {
     return false;
 }
 
-HolTerm arg1(HolTerm t) {
+export HolTerm arg1(HolTerm t) {
     if (let f = hol_rator(t)) {
         if (let x = hol_rand(f)) { return x; }
     }
     return t;
 }
 
-HolTerm arg2(HolTerm t) {
+export HolTerm arg2(HolTerm t) {
     if (let x = hol_rand(t)) { return x; }
     return t;
 }
@@ -178,7 +178,7 @@ HolTerm arg2(HolTerm t) {
 const int NUM_CAP = 1000000;
 
 // The value of a numeral term (0, SUC, BIT0, BIT1), or -1.
-int num_val(HolTerm t) {
+export int num_val(HolTerm t) {
     if (hol_is_const(t) && hol_name(t) == "0") { return 0; }
     if (hol_is_const(t) && hol_name(t) == "1") { return 1; }
     if (hol_is_comb(t)) {
@@ -250,14 +250,14 @@ Lin lin_of(HolTerm t) {
 }
 
 // e = R - L, the slack of L <= R.
-Lin slack(HolTerm l, HolTerm r) {
+export Lin slack(HolTerm l, HolTerm r) {
     Lin e = lin_new();
     lin_add_into(e, lin_of(r), 1);
     lin_add_into(e, lin_of(l), -1);
     return e;
 }
 
-int coef(Lin e, string k) {
+export int coef(Lin e, string k) {
     if (let v = e.co.get(k)) { return v; }
     return 0;
 }
@@ -302,7 +302,7 @@ export int gcd(int a, int b) {
 }
 
 // Fourier-Motzkin: multipliers giving a constraint with no atoms and a negative constant, or [].
-List<int> fm_search(List<Lin> base) {
+export List<int> fm_search(List<Lin> base) {
     List<Con> cs = new List<Con>();
     for (int i = 0; i < base.len(); i += 1) {
         List<int> lam = new List<int>();
@@ -367,7 +367,7 @@ List<int> fm_search(List<Lin> base) {
 // ---- turning facts into L <= R, and replaying a certificate --------------------------
 
 // From |- fact (an atom), the theorems |- L <= R it gives; others give none.
-void le_facts(ArithDP dp, Thm? th, List<Thm> out) {
+export void le_facts(ArithDP dp, Thm? th, List<Thm> out) {
     OrderTheory ot = dp.lt.nm.et.dt.ot;
     if (let c = concl_of(th)) {
         if (is_app2(c, "/\\")) {

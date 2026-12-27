@@ -1,0 +1,239 @@
+// Mainmast: the pictures on a page.
+//
+// Halyard opens a picture (lib/halyard/still.cap). What it gives is Bytes, whose numbers the
+// language never turns back into a size, a position or text, and none of them is put on the page's
+// canvas either. Where a picture goes, the canvas is cut away; what is drawn over it afterwards is
+// drawn over the hole; and the two are joined as bytes in a Patch, which whoever shows the page
+// lays on top. So the dots of a picture can choose colours, and nothing else.
+//
+// All that is learned of a picture outside its own dots is how wide and high it is, up to MOST_SIDE.
+
+const int MOST_SIDE = 8192;
+const int MOST_PICTURE_DOTS = 6000000;              // in one picture
+const int PAGE_DOTS = 24000000;             // in all of a page's
+const int MOST_FITTED = 48000000;           // read and written to make the copies at the size they are shown
+const int PICTURE_WORK = 268435456;
+export const int MOST_PAGE_PICTURES = 100;
+
+export const int FIT_FILL = 0;
+export const int FIT_CONTAIN = 1;
+export const int FIT_COVER = 2;
+
+// A picture the page wants from its own site. No other is ever wanted.
+export struct Shown {
+    List<Tainted int> address;
+    int w;                                  // nought by nought until it is here
+    int h;
+    Bytes dots;
+    bool clear;                             // some of it can be seen through
+    List<Fitted> fitted;
+}
+// The same at the size it is shown, its colours multiplied by how solid they are.
+export struct Fitted { int w; int h; Bytes dots; }
+export struct Pictures {
+    List<Shown> l;
+    List<int> of;                           // for each element of the page, its place in l, or -1
+    int room;                               // dots that may still be opened, and copied
+    int spare;
+    int made;                               // how many copies there are
+}
+export Pictures no_pictures(int nodes) { return new Pictures{l: new List<Shown>(), of: new List<int>(nodes, -1), room: PAGE_DOTS, spare: MOST_FITTED, made: 0}; }
+
+export void want_picture(Pictures p, int node, List<Tainted int> address) {
+    for (int i = 0; i < p.l.len(); i += 1) { if (same_letters(p.l[i].address, address)) { p.of[node] = i; return; } }
+    if (p.l.len() >= MOST_PAGE_PICTURES) { return; }
+    p.l.push(new Shown{address: address, w: 0, h: 0, dots: bytes(""), clear: false, fitted: new List<Fitted>()});
+    p.of[node] = p.l.len() - 1;
+}
+// The page is to be laid out anew, so the copies are too.
+export void forget_fitted(Pictures p) { p.spare = MOST_FITTED; for (int i = 0; i < p.l.len(); i += 1) { p.l[i].fitted = new List<Fitted>(); } }
+export bool picture_here(Pictures p, int node) { int k = p.of[node]; if (k < 0) { return false; } return p.l[k].w > 0; }
+
+// v held between 0 and most, as a number of ours.
+int counted(ByteInt v, int most) {
+    int n = 0; int step = 1 << 14;
+    while (step > 0) { if (n + step <= most) { if (n + step <= v) { n += step; } } step = step >> 1; }
+    return n;
+}
+// Opens the k-th. One that is too big, broken or of a kind Halyard doesn't know leaves its place as it was.
+export void open_picture(Pictures p, int k, Bytes b) {
+    if (k < 0 || k >= p.l.len()) { return; }
+    Shown s = p.l[k];
+    if (s.w > 0) { return; }
+    HalyardAllowance a = halyard_photo_allowance();
+    a.max_side = MOST_SIDE; a.max_pixels = int_min(MOST_PICTURE_DOTS, p.room); a.work = PICTURE_WORK;
+    DeadeyePictureResult r = deadeye_still(b, a);
+    if (let q = r.picture) {
+        int w = counted(q.width, MOST_SIDE); int h = counted(q.height, MOST_SIDE);
+        if (w == 0 || h == 0 || q.rgba.len() != w * h * 4) { return; }
+        s.w = w; s.h = h; s.dots = q.rgba; p.room -= w * h;
+        for (int i = 3; i < w * h * 4; i += 4) { if (q.rgba.at(i) != 255) { s.clear = true; break; } }
+    }
+}
+
+// ---- the size it is shown at ---------------------------------------------------------------------
+
+// Its dots at w by h: each new dot is the average of what it covers, or, where it grows, a blend of the nearest four.
+Bytes resized(Shown s, int w, int h) {
+    ByteBuffer o = byte_buffer(w * h * 4);
+    if (w <= s.w && h <= s.h) {
+        // Edges in 256ths of a dot of the original.
+        for (int y = 0; y < h; y += 1) {
+            int y0 = y * s.h * 256 / h; int y1 = int_max(y0 + 1, (y + 1) * s.h * 256 / h);
+            for (int x = 0; x < w; x += 1) {
+                int x0 = x * s.w * 256 / w; int x1 = int_max(x0 + 1, (x + 1) * s.w * 256 / w);
+                ByteInt r = 0; ByteInt g = 0; ByteInt b = 0; ByteInt a = 0; int all = 0;
+                int j = y0 / 256;
+                while (j * 256 < y1) {
+                    int tall = int_min(y1, j * 256 + 256) - int_max(y0, j * 256); int at = (j * s.w + x0 / 256) * 4; int i = x0 / 256;
+                    while (i * 256 < x1) {
+                        int m = tall * (int_min(x1, i * 256 + 256) - int_max(x0, i * 256)); all += m;
+                        ByteInt q = s.dots.at(at + 3) * m;
+                        r += s.dots.at(at) * q; g += s.dots.at(at + 1) * q; b += s.dots.at(at + 2) * q; a += q;
+                        at += 4; i += 1;
+                    }
+                    j += 1;
+                }
+                o.push(halyard_clamp(r / 255 / all)); o.push(halyard_clamp(g / 255 / all)); o.push(halyard_clamp(b / 255 / all)); o.push(halyard_clamp(a / all));
+            }
+        }
+        return o.freeze();
+    }
+    for (int y = 0; y < h; y += 1) { for (int x = 0; x < w; x += 1) { blend_at(s, o, x, y, w, h); } }
+    return o.freeze();
+}
+void blend_at(Shown s, ByteBuffer o, int x, int y, int w, int h) {
+    int fx = int_max(0, (2 * x + 1) * s.w * 128 / w - 128); int fy = int_max(0, (2 * y + 1) * s.h * 128 / h - 128);
+    int i = int_min(fx / 256, s.w - 1); int j = int_min(fy / 256, s.h - 1); int i2 = int_min(i + 1, s.w - 1); int j2 = int_min(j + 1, s.h - 1);
+    int u = fx % 256; int v = fy % 256;
+    ByteInt r = 0; ByteInt g = 0; ByteInt b = 0; ByteInt a = 0;
+    for (int k = 0; k < 4; k += 1) {
+        int m = (256 - u) * (256 - v); int at = (j * s.w + i) * 4;
+        if (k == 1) { m = u * (256 - v); at = (j * s.w + i2) * 4; } if (k == 2) { m = (256 - u) * v; at = (j2 * s.w + i) * 4; } if (k == 3) { m = u * v; at = (j2 * s.w + i2) * 4; }
+        ByteInt q = s.dots.at(at + 3) * m;
+        r += s.dots.at(at) * q; g += s.dots.at(at + 1) * q; b += s.dots.at(at + 2) * q; a += q;
+    }
+    o.push(halyard_clamp(r / 16711680)); o.push(halyard_clamp(g / 16711680)); o.push(halyard_clamp(b / 16711680)); o.push(halyard_clamp(a / 65536));
+}
+// The copy at that size, made the first time it is asked for; none if there is no room for one.
+Fitted? fitted(Pictures p, Shown s, int w, int h) {
+    for (int i = 0; i < s.fitted.len(); i += 1) { if (s.fitted[i].w == w && s.fitted[i].h == h) { return s.fitted[i]; } }
+    if (w > MOST_SIDE || h > MOST_SIDE || w * h + s.w * s.h > p.spare) { return none; }
+    p.spare -= w * h + s.w * s.h; p.made += 1;
+    Fitted f = new Fitted{w: w, h: h, dots: resized(s, w, h)};
+    s.fitted.push(f);
+    return f;
+}
+
+// ---- drawing -------------------------------------------------------------------------------------
+
+// A part of the canvas, in its dots, and what is to be seen there: red, green, blue and 255.
+export struct Patch { int x; int y; int w; int h; Bytes dots; }
+// A hole in the canvas, waiting for the picture to be put behind it.
+export struct Hole {
+    Shown s;
+    int x; int y; int w; int h;             // the hole
+    int px; int py; int pw; int ph;         // the whole picture, which may be larger
+    int left; int right; int top; int foot; int round;      // its box, and how round the corners are
+    List<Tainted int> under;                // what was there, if the picture can be seen through
+}
+// A number of the canvas's as one of ours, between lo and hi.
+int near(Tainted int v, int lo, int hi) {
+    if (v <= lo) { return lo; } if (v >= hi) { return hi; }
+    int n = lo; int step = 1 << 24;
+    while (step > 0) { if (n + step <= hi) { if (n + step <= v) { n += step; } } step = step >> 1; }
+    return n;
+}
+const int FAR_DOTS = 1 << 24;
+const int MOST_HOLES = 400;                 // in one drawing, and they may cover the canvas so many times over
+const int TIMES_OVER = 4;
+const int MOST_BELOW = 6;
+
+// How far in from its sides the picture begins, a row's distance from the box's top and foot being known.
+int corner(int round, int from_top, int from_foot) {
+    int up = int_max(round - from_top, round - from_foot);
+    if (up <= 0) { return 0; }
+    int in_ = 0; while (in_ < round && (round - in_) * (round - in_) + up * up > round * round) { in_ += 1; }
+    return in_;
+}
+
+// Cuts the place of a picture out of the canvas. The box is in 256ths of a dot, as is how round its corners are.
+// False if there are too many already.
+export bool cut_hole(Canvas cv, Shown s, int fit, Tainted int x, Tainted int y, Tainted int w, Tainted int h, Tainted int round, List<Hole> holes) {
+    int l = near(fx_round(x), -FAR_DOTS, FAR_DOTS); int t = near(fx_round(y), -FAR_DOTS, FAR_DOTS);
+    // Its size doesn't depend on where it is, so that a copy lasts as the page moves.
+    int r = l + near(fx_round(w), 0, FAR_DOTS); int b = t + near(fx_round(h), 0, FAR_DOTS);
+    if (r <= l || b <= t || s.w == 0) { return true; }
+    // The picture itself, inside its box or larger than it.
+    int px = l; int py = t; int pw = r - l; int ph = b - t;
+    bool wide = s.w * ph > s.h * pw;
+    if (fit != FIT_FILL) {
+        if (wide == (fit == FIT_CONTAIN)) { ph = int_max(1, pw * s.h / s.w); } else { pw = int_max(1, ph * s.w / s.h); }
+        px = l + (r - l - pw) / 2; py = t + (b - t - ph) / 2;
+    }
+    Rect c = cv.clip();
+    int wide_most = near(cv.pm.w, 0, FAR_DOTS); int high_most = near(cv.pm.h, 0, FAR_DOTS);
+    int x0 = int_max(int_max(l, px), near(c.x, 0, FAR_DOTS)); int x1 = int_min(int_min(r, px + pw), int_min(near(c.right(), 0, FAR_DOTS), wide_most));
+    int y0 = int_max(int_max(t, py), near(c.y, 0, FAR_DOTS)); int y1 = int_min(int_min(b, py + ph), int_min(near(c.bottom(), 0, FAR_DOTS), high_most));
+    if (x0 >= x1 || y0 >= y1) { return true; }
+    int all = (x1 - x0) * (y1 - y0);
+    for (int i = 0; i < holes.len(); i += 1) { all += holes[i].w * holes[i].h; }
+    if (holes.len() >= MOST_HOLES || all > wide_most * high_most * TIMES_OVER) { return false; }
+    int cr = near(fx_round(round), 0, int_min(r - l, b - t) / 2);
+    List<Tainted int> under = new List<Tainted int>(); Pixmap pm = cv.pm;
+    for (int j = y0; j < y1; j += 1) {
+        int in_ = corner(cr, j - t, b - 1 - j);
+        for (int i = x0; i < x1; i += 1) {
+            if (s.clear) { under.push(pm.px[j * wide_most + i]); }
+            if (i >= l + in_ && i < r - in_) { pm.px[j * wide_most + i] = 0; }
+        }
+    }
+    holes.push(new Hole{s: s, x: x0, y: y0, w: x1 - x0, h: y1 - y0, px: px, py: py, pw: pw, ph: ph, left: l, right: r, top: t, foot: b, round: cr, under: under});
+    return true;
+}
+
+ByteInt shade_of(ByteInt v, ByteInt of) { return (v * of + 127) / 255; }
+// A dot of the first of these that has one there, the topmost being first; white if none does.
+ByteInt below_it(List<Patch> l, int x, int y, int part) {
+    for (int i = 0; i < l.len(); i += 1) { Patch a = l[i]; if (x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h) { return a.dots.at(((y - a.y) * a.w + x - a.x) * 4 + part); } }
+    return 255;
+}
+// Puts the picture behind the hole, and behind whatever has been drawn over it since. The holes cut before it are filled already.
+export Patch fill_hole(Pictures p, Canvas cv, Hole o, List<Patch> done) {
+    List<Patch> beneath = new List<Patch>();
+    for (int i = done.len() - 1; i >= 0 && beneath.len() < MOST_BELOW; i -= 1) { Patch q = done[i]; if (q.x < o.x + o.w && o.x < q.x + q.w && q.y < o.y + o.h && o.y < q.y + q.h) { beneath.push(q); } }
+    ByteBuffer out = byte_buffer(o.w * o.h * 4); Pixmap pm = cv.pm; int across = near(pm.w, 0, FAR_DOTS);
+    // Too large to copy: each dot from the nearest of the original.
+    Bytes from = o.s.dots; int fw = o.s.w; bool copied = false;
+    if (let f = fitted(p, o.s, o.pw, o.ph)) { from = f.dots; fw = f.w; copied = true; }
+    for (int j = 0; j < o.h; j += 1) {
+        int in_ = corner(o.round, o.y + j - o.top, o.foot - 1 - o.y - j);
+        int row = (o.y + j) * across + o.x; int sy = o.y + j - o.py; if (!copied) { sy = sy * o.s.h / o.ph; }
+        if (copied && !o.s.clear && in_ == 0) {
+            bool bare = true;
+            for (int i = 0; i < o.w; i += 1) { if (pm.px[row + i] != 0) { bare = false; break; } }
+            if (bare) { int at = (sy * fw + o.x - o.px) * 4; out.append(from.slice(at, at + o.w * 4)); continue; }
+        }
+        for (int i = 0; i < o.w; i += 1) {
+            Tainted int over = pm.px[row + i]; Tainted int solid_ = (over >> 24) & 255;
+            if (solid_ == 255) { out.push((over >> 16) & 255); out.push((over >> 8) & 255); out.push(over & 255); out.push(255); continue; }
+            ByteInt show = 255 - solid_;
+            if (o.x + i < o.left + in_ || o.x + i >= o.right - in_) {
+                for (int k = 0; k < 3; k += 1) { out.push(halyard_clamp(shade_of(below_it(beneath, o.x + i, o.y + j, k), show) + ((over >> (16 - 8 * k)) & 255))); }
+                out.push(255); continue;
+            }
+            int sx = o.x + i - o.px; if (!copied) { sx = sx * o.s.w / o.pw; }
+            int at = (sy * fw + sx) * 4;
+            ByteInt a = from.at(at + 3); ByteInt r = from.at(at); ByteInt g = from.at(at + 1); ByteInt b = from.at(at + 2);
+            if (a < 255) {
+                if (!copied) { r = shade_of(r, a); g = shade_of(g, a); b = shade_of(b, a); }
+                Tainted int u = o.under[j * o.w + i]; ByteInt gone = 255 - ((u >> 24) & 255);          // there was another hole, or part of one
+                r += shade_of(shade_of(below_it(beneath, o.x + i, o.y + j, 0), gone) + ((u >> 16) & 255), 255 - a);
+                g += shade_of(shade_of(below_it(beneath, o.x + i, o.y + j, 1), gone) + ((u >> 8) & 255), 255 - a);
+                b += shade_of(shade_of(below_it(beneath, o.x + i, o.y + j, 2), gone) + (u & 255), 255 - a);
+            }
+            out.push(halyard_clamp(shade_of(r, show) + ((over >> 16) & 255))); out.push(halyard_clamp(shade_of(g, show) + ((over >> 8) & 255))); out.push(halyard_clamp(shade_of(b, show) + (over & 255))); out.push(255);
+        }
+    }
+    return new Patch{x: o.x, y: o.y, w: o.w, h: o.h, dots: out.freeze()};
+}

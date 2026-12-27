@@ -1,0 +1,1417 @@
+// Mainmast: building a page's tree (WHATWG HTML, section 13.2.6).
+//
+// Nodes live in one list and point at each other by number, so no walk of a tree needs to call
+// itself and no depth of nesting can use up the stack. Script never runs: <noscript> is read as
+// ordinary content. The number of nodes and the depth of nesting have limits, and a page that
+// goes past the first is cut short and says so.
+
+export const int NODE_DOCUMENT = 0;
+export const int NODE_DOCTYPE = 1;
+export const int NODE_ELEMENT = 2;
+export const int NODE_TEXT = 3;
+export const int NODE_COMMENT = 4;
+export const int NODE_CONTENT = 5;              // what a <template> holds, which is never shown
+
+export const int SPACE_HTML = 0;
+export const int SPACE_SVG = 1;
+export const int SPACE_MATH = 2;
+
+export const int MOST_NODES = 200000;
+export const int DEEPEST = 512;
+
+export struct Node {
+    int kind;
+    int space;
+    Tainted int name;
+    List<Tainted int> letters;          // the name; the words of text or a comment
+    List<Attr> attrs;
+    int parent;                         // each of these -1 for none
+    int first;
+    int last;
+    int before;
+    int after;
+    int content;                        // a template's
+}
+
+const int IN_START = 0;
+const int IN_BEFORE_HTML = 1;
+const int IN_BEFORE_HEAD = 2;
+const int IN_HEAD = 3;
+const int IN_HEAD_NOSCRIPT = 4;
+const int IN_AFTER_HEAD = 5;
+const int IN_BODY = 6;
+const int IN_TEXT = 7;
+const int IN_TABLE = 8;
+const int IN_TABLE_TEXT = 9;
+const int IN_CAPTION = 10;
+const int IN_COLGROUP = 11;
+const int IN_TABLE_BODY = 12;
+const int IN_ROW = 13;
+const int IN_CELL = 14;
+const int IN_SELECT = 15;
+const int IN_SELECT_IN_TABLE = 16;
+const int IN_TEMPLATE = 17;
+const int IN_AFTER_BODY = 18;
+const int IN_FRAMESET = 19;
+const int IN_AFTER_FRAMESET = 20;
+const int IN_AFTER_AFTER_BODY = 21;
+const int IN_AFTER_AFTER_FRAMESET = 22;
+
+export const int T_A = name_id("a");
+const int T_ADDRESS = name_id("address");
+const int T_APPLET = name_id("applet");
+const int T_AREA = name_id("area");
+const int T_ARTICLE = name_id("article");
+const int T_ASIDE = name_id("aside");
+export const int T_B = name_id("b");
+export const int T_BASE = name_id("base");
+const int T_BASEFONT = name_id("basefont");
+const int T_BGSOUND = name_id("bgsound");
+const int T_BIG = name_id("big");
+export const int T_BLOCKQUOTE = name_id("blockquote");
+export const int T_BODY = name_id("body");
+export const int T_BR = name_id("br");
+export const int T_BUTTON = name_id("button");
+export const int T_CAPTION = name_id("caption");
+const int T_CENTER = name_id("center");
+const int T_CODE = name_id("code");
+export const int T_COL = name_id("col");
+export const int T_COLGROUP = name_id("colgroup");
+export const int T_DD = name_id("dd");
+export const int T_DETAILS = name_id("details");
+const int T_DIALOG = name_id("dialog");
+const int T_DIR = name_id("dir");
+export const int T_DIV = name_id("div");
+const int T_DL = name_id("dl");
+export const int T_DT = name_id("dt");
+export const int T_EM = name_id("em");
+export const int T_EMBED = name_id("embed");
+export const int T_FIELDSET = name_id("fieldset");
+const int T_FIGCAPTION = name_id("figcaption");
+const int T_FIGURE = name_id("figure");
+export const int T_FONT = name_id("font");
+const int T_FOOTER = name_id("footer");
+export const int T_FORM = name_id("form");
+export const int T_FRAME = name_id("frame");
+const int T_FRAMESET = name_id("frameset");
+export const int T_H1 = name_id("h1");
+export const int T_H2 = name_id("h2");
+export const int T_H3 = name_id("h3");
+export const int T_H4 = name_id("h4");
+export const int T_H5 = name_id("h5");
+export const int T_H6 = name_id("h6");
+export const int T_HEAD = name_id("head");
+const int T_HEADER = name_id("header");
+const int T_HGROUP = name_id("hgroup");
+export const int T_HR = name_id("hr");
+export const int T_HTML = name_id("html");
+export const int T_I = name_id("i");
+export const int T_IFRAME = name_id("iframe");
+const int T_IMAGE = name_id("image");
+export const int T_IMG = name_id("img");
+export const int T_INPUT = name_id("input");
+const int T_KEYGEN = name_id("keygen");
+export const int T_LI = name_id("li");
+export const int T_LINK = name_id("link");
+const int T_LISTING = name_id("listing");
+const int T_MAIN = name_id("main");
+const int T_MALIGNMARK = name_id("malignmark");
+const int T_MARQUEE = name_id("marquee");
+const int T_MATH = name_id("math");
+const int T_MENU = name_id("menu");
+export const int T_META = name_id("meta");
+const int T_MGLYPH = name_id("mglyph");
+const int T_MI = name_id("mi");
+const int T_MN = name_id("mn");
+const int T_MO = name_id("mo");
+const int T_MS = name_id("ms");
+const int T_MTEXT = name_id("mtext");
+const int T_NAV = name_id("nav");
+const int T_NOBR = name_id("nobr");
+const int T_NOEMBED = name_id("noembed");
+const int T_NOFRAMES = name_id("noframes");
+export const int T_NOSCRIPT = name_id("noscript");
+export const int T_OBJECT = name_id("object");
+export const int T_OL = name_id("ol");
+const int T_OPTGROUP = name_id("optgroup");
+export const int T_OPTION = name_id("option");
+export const int T_P = name_id("p");
+const int T_PARAM = name_id("param");
+const int T_PLAINTEXT = name_id("plaintext");
+export const int T_PRE = name_id("pre");
+const int T_RB = name_id("rb");
+const int T_RP = name_id("rp");
+const int T_RT = name_id("rt");
+const int T_RTC = name_id("rtc");
+const int T_RUBY = name_id("ruby");
+const int T_S = name_id("s");
+export const int T_SCRIPT = name_id("script");
+const int T_SEARCH = name_id("search");
+const int T_SECTION = name_id("section");
+export const int T_SELECT = name_id("select");
+const int T_SMALL = name_id("small");
+export const int T_SOURCE = name_id("source");
+export const int T_SPAN = name_id("span");
+const int T_STRIKE = name_id("strike");
+export const int T_STRONG = name_id("strong");
+export const int T_STYLE = name_id("style");
+export const int T_SUB = name_id("sub");
+export const int T_SUMMARY = name_id("summary");
+export const int T_SUP = name_id("sup");
+export const int T_SVG = name_id("svg");
+export const int T_TABLE = name_id("table");
+export const int T_TBODY = name_id("tbody");
+export const int T_TD = name_id("td");
+export const int T_TEMPLATE = name_id("template");
+export const int T_TEXTAREA = name_id("textarea");
+export const int T_TFOOT = name_id("tfoot");
+export const int T_TH = name_id("th");
+export const int T_THEAD = name_id("thead");
+export const int T_TITLE = name_id("title");
+export const int T_TR = name_id("tr");
+const int T_TRACK = name_id("track");
+const int T_TT = name_id("tt");
+const int T_U = name_id("u");
+export const int T_UL = name_id("ul");
+const int T_VAR = name_id("var");
+const int T_WBR = name_id("wbr");
+const int T_XMP = name_id("xmp");
+const int T_DESC = name_id("desc");
+export const int T_VIDEO = name_id("video");
+export const int T_AUDIO = name_id("audio");
+
+export const int A_TYPE = name_id("type");
+const int A_ENCODING = name_id("encoding");
+const int A_COLOR = name_id("color");
+const int A_FACE = name_id("face");
+const int A_SIZE = name_id("size");
+
+Tainted bool is_heading(Tainted int n) { return n == T_H1 || n == T_H2 || n == T_H3 || n == T_H4 || n == T_H5 || n == T_H6; }
+Tainted bool is_table_part(Tainted int n) { return n == T_TBODY || n == T_TFOOT || n == T_THEAD; }
+Tainted bool is_table_frame(Tainted int n) { return n == T_TABLE || n == T_TR || is_table_part(n); }
+Tainted bool is_formatting(Tainted int n) {
+    return n == T_A || n == T_B || n == T_BIG || n == T_CODE || n == T_EM || n == T_FONT || n == T_I || n == T_NOBR || n == T_S || n == T_SMALL || n == T_STRIKE || n == T_STRONG || n == T_TT || n == T_U;
+}
+Tainted bool is_section(Tainted int n) {
+    return n == T_ADDRESS || n == T_ARTICLE || n == T_ASIDE || n == T_BLOCKQUOTE || n == T_CENTER || n == T_DETAILS || n == T_DIALOG || n == T_DIR || n == T_DIV || n == T_DL || n == T_FIELDSET || n == T_FIGCAPTION
+        || n == T_FIGURE || n == T_FOOTER || n == T_HEADER || n == T_HGROUP || n == T_MAIN || n == T_MENU || n == T_NAV || n == T_OL || n == T_P || n == T_SEARCH || n == T_SECTION || n == T_SUMMARY || n == T_UL;
+}
+Tainted bool ends_itself(Tainted int n) {       // implied end tags
+    return n == T_DD || n == T_DT || n == T_LI || n == T_OPTGROUP || n == T_OPTION || n == T_P || n == T_RB || n == T_RP || n == T_RT || n == T_RTC;
+}
+Tainted bool ends_itself_anywhere(Tainted int n) {
+    return ends_itself(n) || n == T_CAPTION || n == T_COLGROUP || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR;
+}
+Tainted bool is_head_part(Tainted int n) {
+    return n == T_BASE || n == T_BASEFONT || n == T_BGSOUND || n == T_LINK || n == T_META || n == T_NOFRAMES || n == T_SCRIPT || n == T_STYLE || n == T_TEMPLATE || n == T_TITLE;
+}
+Tainted bool is_html_special(Tainted int n) {
+    return (is_section(n) && n != T_DIALOG) || is_heading(n) || is_table_frame(n) || is_head_part(n) || n == T_APPLET || n == T_AREA || n == T_BODY || n == T_BR || n == T_BUTTON || n == T_CAPTION || n == T_COL || n == T_COLGROUP
+        || n == T_DD || n == T_DT || n == T_EMBED || n == T_FORM || n == T_FRAME || n == T_FRAMESET || n == T_HEAD || n == T_HR || n == T_HTML || n == T_IFRAME || n == T_IMG || n == T_INPUT || n == T_KEYGEN || n == T_LI
+        || n == T_LISTING || n == T_MARQUEE || n == T_NOEMBED || n == T_NOSCRIPT || n == T_OBJECT || n == T_PARAM || n == T_PLAINTEXT || n == T_PRE || n == T_SELECT || n == T_SOURCE || n == T_TD || n == T_TEXTAREA
+        || n == T_TH || n == T_TRACK || n == T_WBR || n == T_XMP;
+}
+// Tags that end any drawing or formula they are written in.
+Tainted bool leaves_foreign(Token t) {
+    Tainted int n = t.name;
+    if (n == T_FONT) { return has_attr(t, A_COLOR) || has_attr(t, A_FACE) || has_attr(t, A_SIZE); }
+    return n == T_B || n == T_BIG || n == T_BLOCKQUOTE || n == T_BODY || n == T_BR || n == T_CENTER || n == T_CODE || n == T_DD || n == T_DIV || n == T_DL || n == T_DT || n == T_EM || n == T_EMBED || is_heading(n)
+        || n == T_HEAD || n == T_HR || n == T_I || n == T_IMG || n == T_LI || n == T_LISTING || n == T_MENU || n == T_META || n == T_NOBR || n == T_OL || n == T_P || n == T_PRE || n == T_RUBY || n == T_S || n == T_SMALL
+        || n == T_SPAN || n == T_STRONG || n == T_STRIKE || n == T_SUB || n == T_SUP || n == T_TABLE || n == T_TT || n == T_U || n == T_UL || n == T_VAR;
+}
+bool has_attr(Token t, int name) { if (let _v = attr_of(t.attrs, name)) { return true; } return false; }
+
+const int SCOPE_PLAIN = 0;
+const int SCOPE_LIST = 1;
+const int SCOPE_BUTTON = 2;
+const int SCOPE_TABLE = 3;
+const int SCOPE_SELECT = 4;
+const int MARKER = -1;
+
+export struct Tree {
+    Reader r;
+    List<Node> nodes;                   // 0 is the document
+    int mode;
+    int back;                           // the mode to return to after text
+    List<int> open;
+    List<int> formats;                  // the active formatting elements, and markers
+    List<int> templates;                // their modes
+    int head;
+    int form;
+    bool frames_ok;
+    bool foster;
+    bool quirks;
+    bool skip_newline;
+    bool cut_short;
+    List<Tainted int> waiting;          // letters found in a table
+    int context;                        // the element a fragment is read for, or -1
+
+    // ---- nodes ----------------------------------------------------------------------
+
+    int make(int kind, int space, Tainted int name, List<Tainted int> letters, List<Attr> attrs) {
+        if (self.nodes.len() >= MOST_NODES) { self.cut_short = true; }
+        self.nodes.push(new Node{kind: kind, space: space, name: name, letters: letters, attrs: attrs, parent: -1, first: -1, last: -1, before: -1, after: -1, content: -1});
+        return self.nodes.len() - 1;
+    }
+    void detach(int n) {
+        Node x = self.nodes[n];
+        if (x.parent < 0) { return; }
+        Node p = self.nodes[x.parent];
+        if (x.before >= 0) { self.nodes[x.before].after = x.after; } else { p.first = x.after; }
+        if (x.after >= 0) { self.nodes[x.after].before = x.before; } else { p.last = x.before; }
+        x.parent = -1; x.before = -1; x.after = -1;
+    }
+    // Puts n into parent, before the child `next`, or last where that is -1.
+    void attach(int n, int parent, int next) {
+        self.detach(n);
+        Node x = self.nodes[n]; Node p = self.nodes[parent];
+        x.parent = parent; x.after = next;
+        if (next >= 0) { x.before = self.nodes[next].before; self.nodes[next].before = n; } else { x.before = p.last; p.last = n; }
+        if (x.before >= 0) { self.nodes[x.before].after = n; } else { p.first = n; }
+    }
+
+    // ---- the stack of open elements ---------------------------------------------------
+
+    int current() { return self.open[self.open.len() - 1]; }
+    Node now() { return self.nodes[self.current()]; }
+    int adjusted() { if (self.open.len() == 1 && self.context >= 0) { return self.context; } return self.current(); }
+    bool is_html(int n, int name) { if (self.nodes[n].space == SPACE_HTML && self.nodes[n].name == name) { return true; } return false; }
+    bool now_is(int name) { return self.is_html(self.current(), name); }
+    void pop() {
+        self.open.remove_at(self.open.len() - 1);
+    }
+    int place_of(int node) {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) { if (self.open[i] == node) { return i; } }
+        return -1;
+    }
+    bool is_open(int name) {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) { if (self.is_html(self.open[i], name)) { return true; } }
+        return false;
+    }
+    void pop_to(Tainted int name) {
+        while (self.open.len() > 1) {
+            Node x = self.now();
+            self.pop();
+            if (x.space == SPACE_HTML && x.name == name) { return; }
+        }
+    }
+    void pop_heading() {
+        while (self.open.len() > 1) {
+            Node x = self.now();
+            self.pop();
+            if (x.space == SPACE_HTML && is_heading(x.name)) { return; }
+        }
+    }
+    void close_down_to(int size) { while (self.open.len() > size) { self.pop(); } }
+    void imply_ends(Tainted int but) {
+        while (self.now().space == SPACE_HTML && ends_itself(self.now().name) && self.now().name != but) { self.pop(); }
+    }
+    void imply_all_ends() { while (self.now().space == SPACE_HTML && ends_itself_anywhere(self.now().name)) { self.pop(); } }
+
+    bool stops_scope(Node x, int scope) {
+        Tainted int n = x.name;
+        if (x.space == SPACE_MATH) { if (scope < SCOPE_TABLE && (n == T_MI || n == T_MO || n == T_MN || n == T_MS || n == T_MTEXT || n == NAME_ANNOTATION_XML)) { return true; } return scope == SCOPE_SELECT; }
+        if (x.space == SPACE_SVG) { if (scope < SCOPE_TABLE && (n == NAME_FOREIGN_OBJECT || n == T_DESC || n == T_TITLE)) { return true; } return scope == SCOPE_SELECT; }
+        if (scope == SCOPE_SELECT) { if (n == T_OPTGROUP || n == T_OPTION) { return false; } return true; }
+        if (n == T_HTML || n == T_TABLE || n == T_TEMPLATE) { return true; }
+        if (scope == SCOPE_TABLE) { return false; }
+        if (n == T_APPLET || n == T_CAPTION || n == T_TD || n == T_TH || n == T_MARQUEE || n == T_OBJECT) { return true; }
+        if (scope == SCOPE_LIST && (n == T_OL || n == T_UL)) { return true; }
+        if (scope == SCOPE_BUTTON && n == T_BUTTON) { return true; }
+        return false;
+    }
+    bool in_scope(Tainted int name, int scope) {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) {
+            Node x = self.nodes[self.open[i]];
+            if (x.space == SPACE_HTML && x.name == name) { return true; }
+            if (self.stops_scope(x, scope)) { return false; }
+        }
+        return false;
+    }
+    bool heading_in_scope() {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) {
+            Node x = self.nodes[self.open[i]];
+            if (x.space == SPACE_HTML && is_heading(x.name)) { return true; }
+            if (self.stops_scope(x, SCOPE_PLAIN)) { return false; }
+        }
+        return false;
+    }
+    bool node_in_scope(int node) {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) {
+            if (self.open[i] == node) { return true; }
+            if (self.stops_scope(self.nodes[self.open[i]], SCOPE_PLAIN)) { return false; }
+        }
+        return false;
+    }
+    void close_p() {
+        if (!self.in_scope(T_P, SCOPE_BUTTON)) { return; }
+        self.imply_ends(T_P);
+        self.pop_to(T_P);
+    }
+
+    // ---- putting things in the tree -----------------------------------------------------
+
+    int at_parent;                      // where place() says the next node goes
+    int at_next;
+    void place(int target) {
+        self.at_parent = target; self.at_next = -1;
+        Node t = self.nodes[target];
+        if (self.foster && t.space == SPACE_HTML && is_table_frame(t.name)) {
+            int table = -1; int template = -1;
+            for (int i = self.open.len() - 1; i >= 0; i -= 1) {
+                if (table < 0 && self.is_html(self.open[i], T_TABLE)) { table = i; }
+                if (template < 0 && self.is_html(self.open[i], T_TEMPLATE)) { template = i; }
+            }
+            if (template >= 0 && template > table) { self.at_parent = self.open[template]; }
+            else if (table < 0) { self.at_parent = self.open[0]; }
+            else if (self.nodes[self.open[table]].parent >= 0) { self.at_parent = self.nodes[self.open[table]].parent; self.at_next = self.open[table]; return; }
+            else { self.at_parent = self.open[table - 1]; }
+        }
+        if (self.nodes[self.at_parent].content >= 0) { self.at_parent = self.nodes[self.at_parent].content; }
+    }
+    int add(Token t, int space) {
+        if (self.open.len() >= DEEPEST) { self.pop(); }
+        int n = self.make(NODE_ELEMENT, space, t.name, t.letters, t.attrs);
+        self.place(self.current());
+        self.attach(n, self.at_parent, self.at_next);
+        self.open.push(n);
+        if (space == SPACE_HTML && t.name == T_TEMPLATE) { self.nodes[n].content = self.make(NODE_CONTENT, 0, 0, NO_LETTERS, NO_ATTRS); }
+        return n;
+    }
+    int add_html(Token t) { return self.add(t, SPACE_HTML); }
+    int add_named(string name) {
+        Token t = new_token(TOKEN_START);
+        t.letters = letters(name); t.name = name_id(name);
+        return self.add(t, SPACE_HTML);
+    }
+    void add_empty(Token t) { self.add(t, SPACE_HTML); self.pop(); }
+    void add_text(Tainted int c) {
+        self.place(self.current());
+        if (self.nodes[self.at_parent].kind == NODE_DOCUMENT) { return; }
+        int prev = self.nodes[self.at_parent].last;
+        if (self.at_next >= 0) { prev = self.nodes[self.at_next].before; }
+        if (prev >= 0 && self.nodes[prev].kind == NODE_TEXT) { self.nodes[prev].letters.push(c); return; }
+        List<Tainted int> l = new List<Tainted int>(); l.push(c);
+        int n = self.make(NODE_TEXT, 0, 0, l, NO_ATTRS);
+        self.attach(n, self.at_parent, self.at_next);
+    }
+    void add_comment(Token t, int parent) {
+        int n = self.make(NODE_COMMENT, 0, 0, t.letters, NO_ATTRS);
+        if (parent >= 0) { self.attach(n, parent, -1); return; }
+        self.place(self.current());
+        self.attach(n, self.at_parent, self.at_next);
+    }
+    void read_text(Token t, int how) {
+        self.add_html(t);
+        self.r.mode = how; self.r.last_start = t.letters;
+        self.back = self.mode; self.mode = IN_TEXT;
+    }
+
+    // ---- the active formatting elements ------------------------------------------------
+
+    void remember(int n) {
+        Node x = self.nodes[n];
+        int alike = 0; int earliest = -1;
+        for (int i = self.formats.len() - 1; i >= 0; i -= 1) {
+            if (self.formats[i] == MARKER) { break; }
+            if (same_element(self.nodes[self.formats[i]], x)) { alike += 1; earliest = i; }
+        }
+        if (alike >= 3) { self.formats.remove_at(earliest); }
+        if (self.formats.len() >= DEEPEST) { self.formats.remove_at(0); }
+        self.formats.push(n);
+    }
+    void rebuild_formats() {
+        int i = self.formats.len() - 1;
+        if (i < 0) { return; }
+        if (self.formats[i] == MARKER || self.place_of(self.formats[i]) >= 0) { return; }
+        while (i > 0) {
+            int e = self.formats[i - 1];
+            if (e == MARKER || self.place_of(e) >= 0) { break; }
+            i -= 1;
+        }
+        while (i < self.formats.len()) {
+            self.formats[i] = self.add(copy_token(self.nodes[self.formats[i]]), SPACE_HTML);
+            i += 1;
+        }
+    }
+    void clear_formats() {
+        while (self.formats.len() > 0) {
+            int e = self.formats[self.formats.len() - 1];
+            self.formats.remove_at(self.formats.len() - 1);
+            if (e == MARKER) { return; }
+        }
+    }
+    int format_place(int node) {
+        for (int i = self.formats.len() - 1; i >= 0; i -= 1) { if (self.formats[i] == node) { return i; } }
+        return -1;
+    }
+    void forget(int node) { int i = self.format_place(node); if (i >= 0) { self.formats.remove_at(i); } }
+
+    // The adoption agency: an end tag for formatting that closes out of order. False if it is
+    // to be treated as any other end tag.
+    bool adopt(Tainted int name) {
+        Node c = self.now();
+        if (c.space == SPACE_HTML && c.name == name && self.format_place(self.current()) < 0) { self.pop(); return true; }
+        for (int outer = 0; outer < 8; outer += 1) {
+            int fmt = -1;
+            for (int i = self.formats.len() - 1; i >= 0; i -= 1) {
+                if (self.formats[i] == MARKER) { break; }
+                if (self.nodes[self.formats[i]].name == name) { fmt = self.formats[i]; break; }
+            }
+            if (fmt < 0) { return outer > 0; }
+            int at = self.place_of(fmt);
+            if (at < 0) { self.forget(fmt); return true; }
+            if (!self.node_in_scope(fmt)) { return true; }
+            int furthest = -1;
+            for (int i = at + 1; i < self.open.len(); i += 1) { if (is_special(self.nodes[self.open[i]])) { furthest = i; break; } }
+            if (furthest < 0) { self.close_down_to(at); self.forget(fmt); return true; }
+            int block = self.open[furthest];
+            int above = self.open[at - 1];
+            int mark = self.format_place(fmt);
+            int last = block;
+            int k = furthest;
+            int inner = 0;
+            while (true) {
+                inner += 1;
+                k -= 1;
+                int node = self.open[k];
+                if (node == fmt) { break; }
+                int f = self.format_place(node);
+                if (inner > 3 && f >= 0) { self.formats.remove_at(f); if (f < mark) { mark -= 1; } f = -1; }
+                if (f < 0) { self.open.remove_at(k); continue; }
+                int copy = self.copy_of(node);
+                self.formats[f] = copy; self.open[k] = copy;
+                if (last == block) { mark = f + 1; }
+                self.attach(last, copy, -1);
+                last = copy;
+            }
+            self.detach(last);
+            bool was = self.foster; self.foster = true;
+            self.place(above);
+            self.foster = was;
+            self.attach(last, self.at_parent, self.at_next);
+            int fresh = self.copy_of(fmt);
+            while (self.nodes[block].first >= 0) { self.attach(self.nodes[block].first, fresh, -1); }
+            self.attach(fresh, block, -1);
+            int old = self.format_place(fmt);
+            self.formats.remove_at(old);
+            if (old < mark) { mark -= 1; }
+            self.formats.insert(mark, fresh);
+            self.open.remove_at(self.place_of(fmt));
+            self.open.insert(self.place_of(block) + 1, fresh);
+            if (self.cut_short) { return true; }
+        }
+        return true;
+    }
+    int copy_of(int n) { Node x = self.nodes[n]; return self.make(NODE_ELEMENT, x.space, x.name, x.letters, x.attrs); }
+
+    // ---- choosing the mode again ----------------------------------------------------------
+
+    void reset_mode() {
+        for (int i = self.open.len() - 1; i >= 0; i -= 1) {
+            int id = self.open[i];
+            bool last = i == 0;
+            if (last && self.context >= 0) { id = self.context; }
+            Node x = self.nodes[id];
+            Tainted int n = x.name;
+            if (x.space != SPACE_HTML) { n = 0; }
+            if (n == T_SELECT) {
+                for (int k = i - 1; k > 0 && !last; k -= 1) {
+                    if (self.is_html(self.open[k], T_TEMPLATE)) { break; }
+                    if (self.is_html(self.open[k], T_TABLE)) { self.mode = IN_SELECT_IN_TABLE; return; }
+                }
+                self.mode = IN_SELECT; return;
+            }
+            if ((n == T_TD || n == T_TH) && !last) { self.mode = IN_CELL; return; }
+            if (n == T_TR) { self.mode = IN_ROW; return; }
+            if (is_table_part(n)) { self.mode = IN_TABLE_BODY; return; }
+            if (n == T_CAPTION) { self.mode = IN_CAPTION; return; }
+            if (n == T_COLGROUP) { self.mode = IN_COLGROUP; return; }
+            if (n == T_TABLE) { self.mode = IN_TABLE; return; }
+            if (n == T_TEMPLATE) { self.mode = self.templates[self.templates.len() - 1]; return; }
+            if (n == T_HEAD && !last) { self.mode = IN_HEAD; return; }
+            if (n == T_BODY) { self.mode = IN_BODY; return; }
+            if (n == T_FRAMESET) { self.mode = IN_FRAMESET; return; }
+            if (n == T_HTML) { self.mode = IN_AFTER_HEAD; if (self.head < 0) { self.mode = IN_BEFORE_HEAD; } return; }
+            if (last) { self.mode = IN_BODY; return; }
+        }
+    }
+
+    // ---- drawings and formulas inside a page --------------------------------------------------
+
+    bool text_point(Node x) {
+        Tainted int n = x.name;
+        if (x.space == SPACE_MATH && (n == T_MI || n == T_MO || n == T_MN || n == T_MS || n == T_MTEXT)) { return true; }
+        return false;
+    }
+    bool html_point(Node x) {
+        Tainted int n = x.name;
+        if (x.space == SPACE_SVG && (n == NAME_FOREIGN_OBJECT || n == T_DESC || n == T_TITLE)) { return true; }
+        if (x.space == SPACE_MATH && n == NAME_ANNOTATION_XML) {
+            if (let v = attr_of(x.attrs, A_ENCODING)) { if (same_word_any_case(v, "text/html") || same_word_any_case(v, "application/xhtml+xml")) { return true; } }
+        }
+        return false;
+    }
+    bool is_foreign_text() {
+        if (self.open.len() == 0) { return false; }
+        Node x = self.nodes[self.adjusted()];
+        return x.space != SPACE_HTML && !self.text_point(x) && !self.html_point(x);
+    }
+    bool is_foreign_start(Token t) {
+        if (self.open.len() == 0) { return false; }
+        Node x = self.nodes[self.adjusted()];
+        if (x.space == SPACE_HTML || self.html_point(x)) { return false; }
+        if (self.text_point(x)) { if (t.name == T_MGLYPH || t.name == T_MALIGNMARK) { return true; } return false; }
+        if (x.space == SPACE_MATH && x.name == NAME_ANNOTATION_XML && t.name == T_SVG) { return false; }
+        return true;
+    }
+    bool in_foreign() { return self.open.len() > 0 && self.nodes[self.adjusted()].space != SPACE_HTML; }
+
+    // True if the tag is still to be read by the rules of the mode.
+    bool foreign_start(Token t) {
+        if (leaves_foreign(t)) {
+            while (self.open.len() > 1) {
+                Node x = self.now();
+                if (x.space == SPACE_HTML || self.text_point(x) || self.html_point(x)) { break; }
+                self.pop();
+            }
+            return true;
+        }
+        self.add(t, self.nodes[self.adjusted()].space);
+        if (t.closed) { self.pop(); }
+        return false;
+    }
+    bool foreign_end(Token t) {
+        if (t.name == T_BR || t.name == T_P) {
+            while (self.open.len() > 1) {
+                Node x = self.now();
+                if (x.space == SPACE_HTML || self.text_point(x) || self.html_point(x)) { break; }
+                self.pop();
+            }
+            return true;
+        }
+        for (int i = self.open.len() - 1; i > 0; i -= 1) {
+            Node x = self.nodes[self.open[i]];
+            if (x.space == SPACE_HTML) { return true; }
+            if (same_letters(x.letters, t.letters)) { self.close_down_to(i); return false; }
+        }
+        return false;
+    }
+
+    // ---- start tags ------------------------------------------------------------------------
+
+    void start(Token t) {
+        self.skip_newline = false;
+        self.flush_table_text();
+        if (self.is_foreign_start(t)) { if (!self.foreign_start(t)) { return; } }
+        while (self.start_in(t, self.mode)) { }
+    }
+
+    // One step. True if the tag is to be read again by the mode there is now.
+    bool start_in(Token t, int mode) {
+        Tainted int n = t.name;
+        if (mode == IN_START) { self.quirks = self.context < 0; self.mode = IN_BEFORE_HTML; return true; }
+        if (mode == IN_BEFORE_HTML) {
+            int root = 0;
+            if (n == T_HTML) { root = self.make(NODE_ELEMENT, SPACE_HTML, n, t.letters, t.attrs); } else { root = self.make(NODE_ELEMENT, SPACE_HTML, T_HTML, letters("html"), new List<Attr>()); }
+            self.attach(root, 0, -1); self.open.push(root); self.mode = IN_BEFORE_HEAD;
+            return !same_int(n, T_HTML);
+        }
+        if (mode == IN_BEFORE_HEAD) {
+            if (n == T_HTML) { return self.body_start(t); }
+            self.mode = IN_HEAD;
+            if (n == T_HEAD) { self.head = self.add_html(t); return false; }
+            self.head = self.add_named("head");
+            return true;
+        }
+        if (mode == IN_HEAD) { return self.head_start(t); }
+        if (mode == IN_HEAD_NOSCRIPT) {
+            if (n == T_HTML) { return self.body_start(t); }
+            if (n == T_BASEFONT || n == T_BGSOUND || n == T_LINK || n == T_META || n == T_NOFRAMES || n == T_STYLE) { return self.head_start(t); }
+            if (n == T_HEAD || n == T_NOSCRIPT) { return false; }
+            self.pop(); self.mode = IN_HEAD;
+            return true;
+        }
+        if (mode == IN_AFTER_HEAD) {
+            if (n == T_HTML) { return self.body_start(t); }
+            if (n == T_BODY) { self.add_html(t); self.frames_ok = false; self.mode = IN_BODY; return false; }
+            if (n == T_FRAMESET) { self.add_html(t); self.mode = IN_FRAMESET; return false; }
+            if (is_head_part(n)) {
+                self.open.push(self.head);
+                self.head_start(t);
+                int at = self.place_of(self.head);
+                if (at >= 0) { self.open.remove_at(at); }
+                return false;
+            }
+            if (n == T_HEAD) { return false; }
+            self.add_named("body"); self.mode = IN_BODY;
+            return true;
+        }
+        if (mode == IN_BODY) { return self.body_start(t); }
+        if (mode == IN_TABLE) { return self.table_start(t); }
+        if (mode == IN_CAPTION) {
+            if (n == T_CAPTION || n == T_COL || n == T_COLGROUP || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR) { return self.leave_caption(); }
+            return self.body_start(t);
+        }
+        if (mode == IN_COLGROUP) {
+            if (n == T_HTML) { return self.body_start(t); }
+            if (n == T_COL) { self.add_empty(t); return false; }
+            if (n == T_TEMPLATE) { return self.head_start(t); }
+            return self.leave_colgroup();
+        }
+        if (mode == IN_TABLE_BODY) {
+            if (n == T_TR) { self.clear_to(IN_TABLE_BODY); self.add_html(t); self.mode = IN_ROW; return false; }
+            if (n == T_TH || n == T_TD) { self.clear_to(IN_TABLE_BODY); self.add_named("tr"); self.mode = IN_ROW; return true; }
+            if (n == T_CAPTION || n == T_COL || n == T_COLGROUP || is_table_part(n)) { return self.leave_table_body(); }
+            return self.table_start(t);
+        }
+        if (mode == IN_ROW) {
+            if (n == T_TH || n == T_TD) { self.clear_to(IN_ROW); self.add_html(t); self.mode = IN_CELL; self.formats.push(MARKER); return false; }
+            if (n == T_CAPTION || n == T_COL || n == T_COLGROUP || is_table_part(n) || n == T_TR) { return self.leave_row(); }
+            return self.table_start(t);
+        }
+        if (mode == IN_CELL) {
+            if (n == T_CAPTION || n == T_COL || n == T_COLGROUP || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR) {
+                if (!self.in_scope(T_TD, SCOPE_TABLE) && !self.in_scope(T_TH, SCOPE_TABLE)) { return false; }
+                self.close_cell();
+                return true;
+            }
+            return self.body_start(t);
+        }
+        if (mode == IN_SELECT || mode == IN_SELECT_IN_TABLE) {
+            if (mode == IN_SELECT_IN_TABLE && (n == T_CAPTION || is_table_frame(n) || n == T_TD || n == T_TH)) { self.pop_to(T_SELECT); self.reset_mode(); return true; }
+            return self.select_start(t);
+        }
+        if (mode == IN_TEMPLATE) {
+            if (is_head_part(n)) { return self.head_start(t); }
+            int to = IN_BODY;
+            if (n == T_CAPTION || n == T_COLGROUP || is_table_part(n)) { to = IN_TABLE; }
+            if (n == T_COL) { to = IN_COLGROUP; }
+            if (n == T_TR) { to = IN_TABLE_BODY; }
+            if (n == T_TD || n == T_TH) { to = IN_ROW; }
+            self.templates[self.templates.len() - 1] = to;
+            self.mode = to;
+            return true;
+        }
+        if (mode == IN_AFTER_BODY || mode == IN_AFTER_AFTER_BODY) {
+            if (n == T_HTML) { return self.body_start(t); }
+            self.mode = IN_BODY;
+            return true;
+        }
+        if (n == T_HTML) { return self.body_start(t); }
+        if (mode == IN_FRAMESET) {
+            if (n == T_FRAMESET) { self.add_html(t); return false; }
+            if (n == T_FRAME) { self.add_empty(t); return false; }
+        }
+        if (n == T_NOFRAMES) { return self.head_start(t); }
+        return false;
+    }
+
+    bool head_start(Token t) {
+        Tainted int n = t.name;
+        if (n == T_HTML) { return self.body_start(t); }
+        if (n == T_BASE || n == T_BASEFONT || n == T_BGSOUND || n == T_LINK || n == T_META) { self.add_empty(t); return false; }
+        if (n == T_TITLE) { self.read_text(t, READ_RCDATA); return false; }
+        if (n == T_NOFRAMES || n == T_STYLE) { self.read_text(t, READ_RAWTEXT); return false; }
+        if (n == T_NOSCRIPT) { self.add_html(t); self.mode = IN_HEAD_NOSCRIPT; return false; }
+        if (n == T_SCRIPT) { self.read_text(t, READ_SCRIPT); return false; }
+        if (n == T_TEMPLATE) {
+            self.add_html(t);
+            self.formats.push(MARKER); self.frames_ok = false;
+            self.mode = IN_TEMPLATE; self.templates.push(IN_TEMPLATE);
+            return false;
+        }
+        if (n == T_HEAD) { return false; }
+        self.pop(); self.mode = IN_AFTER_HEAD;
+        return true;
+    }
+
+    bool body_start(Token t) {
+        Tainted int n = t.name;
+        if (n == T_HTML) {
+            if (self.is_open(T_TEMPLATE)) { return false; }
+            self.add_attrs(self.open[0], t);
+            return false;
+        }
+        if (is_head_part(n)) { return self.head_start(t); }
+        if (n == T_BODY) {
+            if (self.open.len() < 2 || self.is_open(T_TEMPLATE)) { return false; }
+            if (!self.is_html(self.open[1], T_BODY)) { return false; }
+            self.frames_ok = false;
+            self.add_attrs(self.open[1], t);
+            return false;
+        }
+        if (n == T_FRAMESET) {
+            if (self.open.len() < 2 || !self.frames_ok) { return false; }
+            if (!self.is_html(self.open[1], T_BODY)) { return false; }
+            self.detach(self.open[1]);
+            self.close_down_to(1);
+            self.add_html(t); self.mode = IN_FRAMESET;
+            return false;
+        }
+        if (is_section(n)) { self.close_p(); self.add_html(t); return false; }
+        if (is_heading(n)) {
+            self.close_p();
+            if (self.now().space == SPACE_HTML && is_heading(self.now().name)) { self.pop(); }
+            self.add_html(t);
+            return false;
+        }
+        if (n == T_PRE || n == T_LISTING) { self.close_p(); self.add_html(t); self.skip_newline = true; self.frames_ok = false; return false; }
+        if (n == T_FORM) {
+            bool inside = self.is_open(T_TEMPLATE);
+            if (self.form >= 0 && !inside) { return false; }
+            self.close_p();
+            int x = self.add_html(t);
+            if (!inside) { self.form = x; }
+            return false;
+        }
+        if (n == T_LI || n == T_DD || n == T_DT) {
+            self.frames_ok = false;
+            for (int i = self.open.len() - 1; i > 0; i -= 1) {
+                Node x = self.nodes[self.open[i]];
+                Tainted int m = x.name;
+                if (x.space == SPACE_HTML && ((n == T_LI && m == T_LI) || (n != T_LI && (m == T_DD || m == T_DT)))) { self.imply_ends(m); self.pop_to(m); break; }
+                if (is_special(x) && !(x.space == SPACE_HTML && (m == T_ADDRESS || m == T_DIV || m == T_P))) { break; }
+            }
+            self.close_p();
+            self.add_html(t);
+            return false;
+        }
+        if (n == T_PLAINTEXT) { self.close_p(); self.add_html(t); self.r.mode = READ_PLAINTEXT; return false; }
+        if (n == T_BUTTON) {
+            if (self.in_scope(T_BUTTON, SCOPE_PLAIN)) { self.imply_ends(0); self.pop_to(T_BUTTON); }
+            self.rebuild_formats();
+            self.add_html(t); self.frames_ok = false;
+            return false;
+        }
+        if (is_formatting(n)) {
+            if (n == T_A) {
+                for (int i = self.formats.len() - 1; i >= 0; i -= 1) {
+                    if (self.formats[i] == MARKER) { break; }
+                    int e = self.formats[i];
+                    if (self.nodes[e].name == T_A) {
+                        self.adopt(T_A);
+                        self.forget(e);
+                        int at = self.place_of(e);
+                        if (at >= 0) { self.open.remove_at(at); }
+                        break;
+                    }
+                }
+            }
+            self.rebuild_formats();
+            if (n == T_NOBR && self.in_scope(T_NOBR, SCOPE_PLAIN)) { self.adopt(T_NOBR); self.rebuild_formats(); }
+            self.remember(self.add_html(t));
+            return false;
+        }
+        if (n == T_APPLET || n == T_MARQUEE || n == T_OBJECT) { self.rebuild_formats(); self.add_html(t); self.formats.push(MARKER); self.frames_ok = false; return false; }
+        if (n == T_TABLE) {
+            if (!self.quirks) { self.close_p(); }
+            self.add_html(t); self.frames_ok = false; self.mode = IN_TABLE;
+            return false;
+        }
+        if (n == T_AREA || n == T_BR || n == T_EMBED || n == T_IMG || n == T_KEYGEN || n == T_WBR) { self.rebuild_formats(); self.add_empty(t); self.frames_ok = false; return false; }
+        if (n == T_INPUT) { self.rebuild_formats(); self.add_empty(t); if (!is_hidden_input(t)) { self.frames_ok = false; } return false; }
+        if (n == T_PARAM || n == T_SOURCE || n == T_TRACK) { self.add_empty(t); return false; }
+        if (n == T_HR) { self.close_p(); self.add_empty(t); self.frames_ok = false; return false; }
+        if (n == T_IMAGE) { t.name = T_IMG; t.letters = letters("img"); return true; }
+        if (n == T_TEXTAREA) { self.read_text(t, READ_RCDATA); self.skip_newline = true; self.frames_ok = false; return false; }
+        if (n == T_XMP) { self.close_p(); self.rebuild_formats(); self.frames_ok = false; self.read_text(t, READ_RAWTEXT); return false; }
+        if (n == T_IFRAME) { self.frames_ok = false; self.read_text(t, READ_RAWTEXT); return false; }
+        if (n == T_NOEMBED) { self.read_text(t, READ_RAWTEXT); return false; }
+        if (n == T_SELECT) {
+            self.rebuild_formats();
+            self.add_html(t); self.frames_ok = false;
+            int m = self.mode;
+            self.mode = IN_SELECT;
+            if (m == IN_TABLE || m == IN_CAPTION || m == IN_TABLE_BODY || m == IN_ROW || m == IN_CELL) { self.mode = IN_SELECT_IN_TABLE; }
+            return false;
+        }
+        if (n == T_OPTGROUP || n == T_OPTION) { if (self.now_is(T_OPTION)) { self.pop(); } self.rebuild_formats(); self.add_html(t); return false; }
+        if (n == T_RB || n == T_RTC) { if (self.in_scope(T_RUBY, SCOPE_PLAIN)) { self.imply_ends(0); } self.add_html(t); return false; }
+        if (n == T_RP || n == T_RT) { if (self.in_scope(T_RUBY, SCOPE_PLAIN)) { self.imply_ends(T_RTC); } self.add_html(t); return false; }
+        if (n == T_MATH || n == T_SVG) {
+            self.rebuild_formats();
+            int space = SPACE_SVG;
+            if (n == T_MATH) { space = SPACE_MATH; }
+            self.add(t, space);
+            if (t.closed) { self.pop(); }
+            return false;
+        }
+        if (n == T_CAPTION || n == T_COL || n == T_COLGROUP || n == T_FRAME || n == T_HEAD || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR) { return false; }
+        self.rebuild_formats();
+        self.add_html(t);
+        return false;
+    }
+    void add_attrs(int node, Token t) {
+        List<Attr> have = self.nodes[node].attrs;
+        for (int i = 0; i < t.attrs.len(); i += 1) {
+            bool there = false;
+            for (int k = 0; k < have.len(); k += 1) { if (same_letters(have[k].letters, t.attrs[i].letters)) { there = true; } }
+            if (!there && have.len() < MOST_ATTRS) { have.push(t.attrs[i]); }
+        }
+    }
+
+    // ---- tables ------------------------------------------------------------------------------
+
+    void clear_to(int mode) {
+        while (true) {
+            Node x = self.now();
+            if (x.space == SPACE_HTML) {
+                if (x.name == T_HTML || x.name == T_TEMPLATE) { return; }
+                if (mode == IN_TABLE && x.name == T_TABLE) { return; }
+                if (mode == IN_TABLE_BODY && is_table_part(x.name)) { return; }
+                if (mode == IN_ROW && x.name == T_TR) { return; }
+            }
+            self.pop();
+        }
+    }
+    bool leave_caption() {
+        if (!self.in_scope(T_CAPTION, SCOPE_TABLE)) { return false; }
+        self.imply_ends(0); self.pop_to(T_CAPTION); self.clear_formats(); self.mode = IN_TABLE;
+        return true;
+    }
+    bool leave_colgroup() { if (!self.now_is(T_COLGROUP)) { return false; } self.pop(); self.mode = IN_TABLE; return true; }
+    bool leave_table_body() {
+        if (!self.in_scope(T_TBODY, SCOPE_TABLE) && !self.in_scope(T_THEAD, SCOPE_TABLE) && !self.in_scope(T_TFOOT, SCOPE_TABLE)) { return false; }
+        self.clear_to(IN_TABLE_BODY); self.pop(); self.mode = IN_TABLE;
+        return true;
+    }
+    bool leave_row() {
+        if (!self.in_scope(T_TR, SCOPE_TABLE)) { return false; }
+        self.clear_to(IN_ROW); self.pop(); self.mode = IN_TABLE_BODY;
+        return true;
+    }
+    void close_cell() {
+        self.imply_ends(0);
+        while (self.open.len() > 1) {
+            Node x = self.now();
+            self.pop();
+            if (x.space == SPACE_HTML && (x.name == T_TD || x.name == T_TH)) { break; }
+        }
+        self.clear_formats(); self.mode = IN_ROW;
+    }
+    bool table_start(Token t) {
+        Tainted int n = t.name;
+        if (n == T_CAPTION) { self.clear_to(IN_TABLE); self.formats.push(MARKER); self.add_html(t); self.mode = IN_CAPTION; return false; }
+        if (n == T_COLGROUP) { self.clear_to(IN_TABLE); self.add_html(t); self.mode = IN_COLGROUP; return false; }
+        if (n == T_COL) { self.clear_to(IN_TABLE); self.add_named("colgroup"); self.mode = IN_COLGROUP; return true; }
+        if (is_table_part(n)) { self.clear_to(IN_TABLE); self.add_html(t); self.mode = IN_TABLE_BODY; return false; }
+        if (n == T_TD || n == T_TH || n == T_TR) { self.clear_to(IN_TABLE); self.add_named("tbody"); self.mode = IN_TABLE_BODY; return true; }
+        if (n == T_TABLE) { if (!self.in_scope(T_TABLE, SCOPE_TABLE)) { return false; } self.pop_to(T_TABLE); self.reset_mode(); return true; }
+        if (n == T_STYLE || n == T_SCRIPT || n == T_TEMPLATE) { return self.head_start(t); }
+        if (n == T_INPUT && is_hidden_input(t)) { self.add_empty(t); return false; }
+        if (n == T_FORM) {
+            if (self.is_open(T_TEMPLATE) || self.form >= 0) { return false; }
+            self.form = self.add_html(t); self.pop();
+            return false;
+        }
+        self.foster = true;
+        bool again = self.body_start(t);
+        self.foster = false;
+        return again;
+    }
+    void flush_table_text() {
+        if (self.mode != IN_TABLE_TEXT) { return; }
+        bool blank = true;
+        for (int i = 0; i < self.waiting.len(); i += 1) { if (!is_blank(self.waiting[i])) { blank = false; } }
+        self.mode = self.back;
+        self.foster = !blank;
+        for (int i = 0; i < self.waiting.len(); i += 1) { if (blank) { self.add_text(self.waiting[i]); } else { self.body_char(self.waiting[i]); } }
+        self.foster = false;
+        self.waiting = new List<Tainted int>();
+    }
+
+    bool select_start(Token t) {
+        Tainted int n = t.name;
+        if (n == T_HTML) { return self.body_start(t); }
+        if (n == T_OPTION) { if (self.now_is(T_OPTION)) { self.pop(); } self.add_html(t); return false; }
+        if (n == T_OPTGROUP || n == T_HR) {
+            if (self.now_is(T_OPTION)) { self.pop(); }
+            if (self.now_is(T_OPTGROUP)) { self.pop(); }
+            self.add_html(t);
+            if (n == T_HR) { self.pop(); }
+            return false;
+        }
+        if (n == T_SELECT) { if (self.in_scope(T_SELECT, SCOPE_SELECT)) { self.pop_to(T_SELECT); self.reset_mode(); } return false; }
+        if (n == T_INPUT || n == T_KEYGEN || n == T_TEXTAREA) {
+            if (!self.in_scope(T_SELECT, SCOPE_SELECT)) { return false; }
+            self.pop_to(T_SELECT); self.reset_mode();
+            return true;
+        }
+        if (n == T_SCRIPT || n == T_TEMPLATE) { return self.head_start(t); }
+        return false;
+    }
+
+    // ---- end tags ------------------------------------------------------------------------------
+
+    void end(Token t) {
+        self.skip_newline = false;
+        self.flush_table_text();
+        if (self.in_foreign()) { if (!self.foreign_end(t)) { return; } }
+        while (self.end_in(t, self.mode)) { }
+    }
+    bool end_in(Token t, int mode) {
+        Tainted int n = t.name;
+        Tainted bool plain = n == T_HEAD || n == T_BODY || n == T_HTML || n == T_BR;
+        if (mode == IN_START) { self.quirks = self.context < 0; self.mode = IN_BEFORE_HTML; return true; }
+        if (mode == IN_BEFORE_HTML) {
+            if (!plain) { return false; }
+            int root = self.make(NODE_ELEMENT, SPACE_HTML, T_HTML, letters("html"), new List<Attr>());
+            self.attach(root, 0, -1); self.open.push(root); self.mode = IN_BEFORE_HEAD;
+            return true;
+        }
+        if (mode == IN_BEFORE_HEAD) {
+            if (!plain) { return false; }
+            self.head = self.add_named("head"); self.mode = IN_HEAD;
+            return true;
+        }
+        if (mode == IN_HEAD) {
+            if (n == T_HEAD) { self.pop(); self.mode = IN_AFTER_HEAD; return false; }
+            if (n == T_TEMPLATE) { self.end_template(); return false; }
+            if (!plain) { return false; }
+            self.pop(); self.mode = IN_AFTER_HEAD;
+            return true;
+        }
+        if (mode == IN_HEAD_NOSCRIPT) {
+            if (n == T_NOSCRIPT) { self.pop(); self.mode = IN_HEAD; return false; }
+            if (n != T_BR) { return false; }
+            self.pop(); self.mode = IN_HEAD;
+            return true;
+        }
+        if (mode == IN_AFTER_HEAD) {
+            if (n == T_TEMPLATE) { self.end_template(); return false; }
+            if (!plain || n == T_HEAD) { return false; }
+            self.add_named("body"); self.mode = IN_BODY;
+            return true;
+        }
+        if (mode == IN_BODY) { return self.body_end(t); }
+        if (mode == IN_TEXT) { self.pop(); self.mode = self.back; return false; }
+        if (mode == IN_TABLE) { return self.table_end(t); }
+        if (mode == IN_CAPTION) {
+            if (n == T_CAPTION) { self.leave_caption(); return false; }
+            if (n == T_TABLE) { return self.leave_caption(); }
+            if (n == T_BODY || n == T_COL || n == T_COLGROUP || n == T_HTML || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR) { return false; }
+            return self.body_end(t);
+        }
+        if (mode == IN_COLGROUP) {
+            if (n == T_COLGROUP) { self.leave_colgroup(); return false; }
+            if (n == T_COL) { return false; }
+            if (n == T_TEMPLATE) { self.end_template(); return false; }
+            return self.leave_colgroup();
+        }
+        if (mode == IN_TABLE_BODY) {
+            if (is_table_part(n)) {
+                if (!self.in_scope(n, SCOPE_TABLE)) { return false; }
+                self.clear_to(IN_TABLE_BODY); self.pop(); self.mode = IN_TABLE;
+                return false;
+            }
+            if (n == T_TABLE) { return self.leave_table_body(); }
+            if (n == T_BODY || n == T_CAPTION || n == T_COL || n == T_COLGROUP || n == T_HTML || n == T_TD || n == T_TH || n == T_TR) { return false; }
+            return self.table_end(t);
+        }
+        if (mode == IN_ROW) {
+            if (n == T_TR) { self.leave_row(); return false; }
+            if (n == T_TABLE) { return self.leave_row(); }
+            if (is_table_part(n)) { if (!self.in_scope(n, SCOPE_TABLE)) { return false; } return self.leave_row(); }
+            if (n == T_BODY || n == T_CAPTION || n == T_COL || n == T_COLGROUP || n == T_HTML || n == T_TD || n == T_TH) { return false; }
+            return self.table_end(t);
+        }
+        if (mode == IN_CELL) {
+            if (n == T_TD || n == T_TH) {
+                if (!self.in_scope(n, SCOPE_TABLE)) { return false; }
+                self.imply_ends(0); self.pop_to(n); self.clear_formats(); self.mode = IN_ROW;
+                return false;
+            }
+            if (n == T_BODY || n == T_CAPTION || n == T_COL || n == T_COLGROUP || n == T_HTML) { return false; }
+            if (is_table_frame(n)) { if (!self.in_scope(n, SCOPE_TABLE)) { return false; } self.close_cell(); return true; }
+            return self.body_end(t);
+        }
+        if (mode == IN_SELECT || mode == IN_SELECT_IN_TABLE) {
+            if (mode == IN_SELECT_IN_TABLE && (n == T_CAPTION || is_table_frame(n) || n == T_TD || n == T_TH)) {
+                if (!self.in_scope(n, SCOPE_TABLE)) { return false; }
+                self.pop_to(T_SELECT); self.reset_mode();
+                return true;
+            }
+            if (n == T_OPTGROUP) {
+                if (self.now_is(T_OPTION) && self.open.len() > 1) { if (self.is_html(self.open[self.open.len() - 2], T_OPTGROUP)) { self.pop(); } }
+                if (self.now_is(T_OPTGROUP)) { self.pop(); }
+            }
+            if (n == T_OPTION && self.now_is(T_OPTION)) { self.pop(); }
+            if (n == T_SELECT && self.in_scope(T_SELECT, SCOPE_SELECT)) { self.pop_to(T_SELECT); self.reset_mode(); }
+            if (n == T_TEMPLATE) { self.end_template(); }
+            return false;
+        }
+        if (mode == IN_TEMPLATE) { if (n == T_TEMPLATE) { self.end_template(); } return false; }
+        if (mode == IN_AFTER_BODY) {
+            if (n == T_HTML) { if (self.context < 0) { self.mode = IN_AFTER_AFTER_BODY; } return false; }
+            self.mode = IN_BODY;
+            return true;
+        }
+        if (mode == IN_FRAMESET) {
+            if (n == T_FRAMESET && self.open.len() > 1) {
+                self.pop();
+                if (self.context < 0 && !self.now_is(T_FRAMESET)) { self.mode = IN_AFTER_FRAMESET; }
+            }
+            return false;
+        }
+        if (mode == IN_AFTER_FRAMESET) { if (n == T_HTML) { self.mode = IN_AFTER_AFTER_FRAMESET; } return false; }
+        if (mode == IN_AFTER_AFTER_BODY) { self.mode = IN_BODY; return true; }
+        return false;
+    }
+    bool table_end(Token t) {
+        Tainted int n = t.name;
+        if (n == T_TABLE) { if (self.in_scope(T_TABLE, SCOPE_TABLE)) { self.pop_to(T_TABLE); self.reset_mode(); } return false; }
+        if (n == T_BODY || n == T_CAPTION || n == T_COL || n == T_COLGROUP || n == T_HTML || is_table_part(n) || n == T_TD || n == T_TH || n == T_TR) { return false; }
+        if (n == T_TEMPLATE) { self.end_template(); return false; }
+        self.foster = true;
+        bool again = self.body_end(t);
+        self.foster = false;
+        return again;
+    }
+    void end_template() {
+        if (!self.is_open(T_TEMPLATE)) { return; }
+        self.imply_all_ends();
+        self.pop_to(T_TEMPLATE);
+        self.clear_formats();
+        self.templates.remove_at(self.templates.len() - 1);
+        self.reset_mode();
+    }
+    bool body_end(Token t) {
+        Tainted int n = t.name;
+        if (n == T_TEMPLATE) { self.end_template(); return false; }
+        if (n == T_BODY || n == T_HTML) {
+            if (!self.in_scope(T_BODY, SCOPE_PLAIN)) { return false; }
+            self.mode = IN_AFTER_BODY;
+            if (n == T_HTML) { return true; }
+            return false;
+        }
+        if (n == T_P) {
+            if (!self.in_scope(T_P, SCOPE_BUTTON)) { self.add_named("p"); }
+            self.close_p();
+            return false;
+        }
+        if (is_section(n) || n == T_BUTTON || n == T_LISTING || n == T_PRE) {
+            if (!self.in_scope(n, SCOPE_PLAIN)) { return false; }
+            self.imply_ends(0); self.pop_to(n);
+            return false;
+        }
+        if (n == T_FORM) {
+            if (!self.is_open(T_TEMPLATE)) {
+                int f = self.form;
+                self.form = -1;
+                if (f < 0) { return false; }
+                if (!self.node_in_scope(f)) { return false; }
+                self.imply_ends(0);
+                int at = self.place_of(f);
+                if (at >= 0) { self.open.remove_at(at); }
+                return false;
+            }
+            if (!self.in_scope(T_FORM, SCOPE_PLAIN)) { return false; }
+            self.imply_ends(0); self.pop_to(T_FORM);
+            return false;
+        }
+        if (n == T_LI) { if (self.in_scope(T_LI, SCOPE_LIST)) { self.imply_ends(T_LI); self.pop_to(T_LI); } return false; }
+        if (n == T_DD || n == T_DT) { if (self.in_scope(n, SCOPE_PLAIN)) { self.imply_ends(n); self.pop_to(n); } return false; }
+        if (is_heading(n)) { if (self.heading_in_scope()) { self.imply_ends(0); self.pop_heading(); } return false; }
+        if (is_formatting(n)) { if (!self.adopt(n)) { self.other_end(t); } return false; }
+        if (n == T_APPLET || n == T_MARQUEE || n == T_OBJECT) {
+            if (!self.in_scope(n, SCOPE_PLAIN)) { return false; }
+            self.imply_ends(0); self.pop_to(n); self.clear_formats();
+            return false;
+        }
+        if (n == T_BR) { Token br = new_token(TOKEN_START); br.name = T_BR; br.letters = letters("br"); return self.body_start(br); }
+        self.other_end(t);
+        return false;
+    }
+    void other_end(Token t) {
+        for (int i = self.open.len() - 1; i > 0; i -= 1) {
+            Node x = self.nodes[self.open[i]];
+            if (x.space == SPACE_HTML && same_letters(x.letters, t.letters)) {
+                self.imply_ends_but(t.letters);
+                self.close_down_to(int_min_of(i, self.open.len()));
+                return;
+            }
+            if (is_special(x)) { return; }
+        }
+    }
+    void imply_ends_but(List<Tainted int> but) {
+        while (self.now().space == SPACE_HTML && ends_itself(self.now().name) && !same_letters(self.now().letters, but)) { self.pop(); }
+    }
+
+    int open_root() { int n = self.nodes[0].first; while (n >= 0) { if (self.nodes[n].kind == NODE_ELEMENT) { return n; } n = self.nodes[n].after; } return -1; }
+
+    // ---- letters ----------------------------------------------------------------------------------
+
+    void letter(Tainted int c) {
+        if (self.skip_newline) { self.skip_newline = false; if (c == 10) { return; } }
+        if (self.is_foreign_text()) {
+            if (c == 0) { self.add_text(0xFFFD); return; }
+            if (!is_blank(c)) { self.frames_ok = false; }
+            self.add_text(c);
+            return;
+        }
+        while (true) {
+            int m = self.mode;
+            bool blank = false;
+            if (is_blank(c)) { blank = true; }
+            if (m == IN_BODY || m == IN_CAPTION || m == IN_CELL || m == IN_TEMPLATE) { self.body_char(c); return; }
+            if (m == IN_TEXT) { self.add_text(c); return; }
+            if (m == IN_TABLE || m == IN_TABLE_BODY || m == IN_ROW) {
+                Node x = self.now();
+                if (x.space == SPACE_HTML && (is_table_frame(x.name) || x.name == T_TEMPLATE)) { self.back = m; self.mode = IN_TABLE_TEXT; }
+                else { self.foster = true; self.body_char(c); self.foster = false; return; }
+                continue;
+            }
+            if (m == IN_TABLE_TEXT) { if (c != 0) { self.waiting.push(c); } return; }
+            if (m == IN_SELECT || m == IN_SELECT_IN_TABLE) { if (c != 0) { self.add_text(c); } return; }
+            if (m == IN_START || m == IN_BEFORE_HTML || m == IN_BEFORE_HEAD) {
+                if (blank) { return; }
+                if (m == IN_START) { self.quirks = self.context < 0; self.mode = IN_BEFORE_HTML; }
+                if (m == IN_BEFORE_HTML) {
+                    int root = self.make(NODE_ELEMENT, SPACE_HTML, T_HTML, letters("html"), new List<Attr>());
+                    self.attach(root, 0, -1); self.open.push(root); self.mode = IN_BEFORE_HEAD;
+                }
+                if (m == IN_BEFORE_HEAD) { self.head = self.add_named("head"); self.mode = IN_HEAD; }
+                continue;
+            }
+            if (m == IN_AFTER_BODY || m == IN_AFTER_AFTER_BODY) { if (blank) { self.body_char(c); return; } self.mode = IN_BODY; continue; }
+            if (m == IN_AFTER_AFTER_FRAMESET) { if (blank) { self.body_char(c); } return; }
+            if (blank) { self.add_text(c); return; }
+            if (m == IN_HEAD) { self.pop(); self.mode = IN_AFTER_HEAD; continue; }
+            if (m == IN_HEAD_NOSCRIPT) { self.pop(); self.mode = IN_HEAD; continue; }
+            if (m == IN_AFTER_HEAD) { self.add_named("body"); self.mode = IN_BODY; continue; }
+            if (m == IN_COLGROUP) { if (!self.leave_colgroup()) { return; } continue; }
+            return;
+        }
+    }
+    void body_char(Tainted int c) {
+        if (c == 0) { return; }
+        self.rebuild_formats();
+        self.add_text(c);
+        if (!is_blank(c)) { self.frames_ok = false; }
+    }
+
+    // ---- comments, doctypes and the end --------------------------------------------------------------
+
+    void comment(Token t) {
+        self.skip_newline = false;
+        self.flush_table_text();
+        int m = self.mode;
+        if (m == IN_START || m == IN_BEFORE_HTML || m == IN_AFTER_AFTER_BODY || m == IN_AFTER_AFTER_FRAMESET) { self.add_comment(t, 0); return; }
+        if (m == IN_AFTER_BODY) { self.add_comment(t, self.open[0]); return; }
+        self.add_comment(t, -1);
+    }
+    void doctype(Token t) {
+        self.skip_newline = false;
+        self.flush_table_text();
+        if (self.mode != IN_START) { return; }
+        List<Attr> ids = new List<Attr>();
+        ids.push(new Attr{name: 0, letters: NO_LETTERS, value: t.public_id}); ids.push(new Attr{name: 0, letters: NO_LETTERS, value: t.system_id});
+        if (!t.has_public && !t.has_system) { ids = new List<Attr>(); }
+        self.attach(self.make(NODE_DOCTYPE, 0, t.name, t.letters, ids), 0, -1);
+        self.quirks = old_doctype(t);
+        self.mode = IN_BEFORE_HTML;
+    }
+    void finish() {
+        self.flush_table_text();
+        while (true) {
+            if (self.mode == IN_TEXT) { self.pop(); self.mode = self.back; }
+            else if (self.mode < IN_BODY) {
+                Token t = new_token(TOKEN_START);
+                t.letters = letters("body"); t.name = T_BODY;
+                self.start_in(t, self.mode);
+            }
+            else if (self.templates.len() > 0 && self.is_open(T_TEMPLATE)) {
+                self.pop_to(T_TEMPLATE); self.clear_formats();
+                self.templates.remove_at(self.templates.len() - 1);
+                self.reset_mode();
+            }
+            else { return; }
+        }
+    }
+}
+
+int int_min_of(int a, int b) { if (a < b) { return a; } return b; }
+bool same_int(Tainted int a, int b) { if (a == b) { return true; } return false; }
+
+bool is_special(Node x) {
+    Tainted int n = x.name;
+    if (x.space == SPACE_HTML) { if (is_html_special(n)) { return true; } return false; }
+    if (x.space == SPACE_MATH) { if (n == T_MI || n == T_MO || n == T_MN || n == T_MS || n == T_MTEXT || n == NAME_ANNOTATION_XML) { return true; } return false; }
+    if (n == NAME_FOREIGN_OBJECT || n == T_DESC || n == T_TITLE) { return true; }
+    return false;
+}
+bool is_hidden_input(Token t) {
+    if (let v = attr_of(t.attrs, A_TYPE)) { if (same_word_any_case(v, "hidden")) { return true; } }
+    return false;
+}
+bool same_element(Node a, Node b) {
+    if (a.space != b.space || a.name != b.name || a.attrs.len() != b.attrs.len()) { return false; }
+    for (int i = 0; i < a.attrs.len(); i += 1) {
+        bool found = false;
+        for (int k = 0; k < b.attrs.len(); k += 1) { if (same_letters(a.attrs[i].letters, b.attrs[k].letters) && same_letters(a.attrs[i].value, b.attrs[k].value)) { found = true; } }
+        if (!found) { return false; }
+    }
+    return true;
+}
+Token copy_token(Node x) { Token t = new_token(TOKEN_START); t.name = x.name; t.letters = x.letters; t.attrs = x.attrs; return t; }
+
+// Doctypes that ask for the layout of old browsers.
+bool old_doctype(Token t) {
+    if (t.quirks || !same_word(t.letters, "html")) { return true; }
+    List<Tainted int> p = t.public_id;
+    if (same_word_any_case(p, "-//w3o//dtd w3 html strict 3.0//en//") || same_word_any_case(p, "-/w3c/dtd html 4.0 transitional/en") || same_word_any_case(p, "html")) { return true; }
+    if (same_word_any_case(t.system_id, "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd")) { return true; }
+    for (int i = 0; i < OLD_DOCTYPES.len(); i += 1) { if (starts_any_case(p, OLD_DOCTYPES[i])) { return true; } }
+    return !t.has_system && (starts_plain(p, "-//w3c//dtd html 4.01 frameset//") || starts_plain(p, "-//w3c//dtd html 4.01 transitional//"));
+}
+bool starts_plain(List<Tainted int> a, string s) { if (starts_any_case(a, s)) { return true; } return false; }
+const List<string> OLD_DOCTYPES = old_doctypes();
+List<string> old_doctypes() {
+    List<string> l = new List<string>();
+    l.push("+//silmaril//dtd html pro v0r11 19970101//"); l.push("-//as//dtd html 3.0 aswedit + extensions//"); l.push("-//advasoft ltd//dtd html 3.0 aswedit + extensions//");
+    l.push("-//ietf//dtd html"); l.push("-//metrius//dtd metrius presentational//"); l.push("-//microsoft//dtd internet explorer"); l.push("-//netscape comm. corp.//dtd"); l.push("-//o'reilly and associates//dtd html");
+    l.push("-//sq//dtd html 2.0 hotmetal + extensions//"); l.push("-//softquad software//dtd hotmetal pro"); l.push("-//softquad//dtd hotmetal pro"); l.push("-//spyglass//dtd html 2.0 extended//");
+    l.push("-//sun microsystems corp.//dtd hotjava"); l.push("-//w3c//dtd html 3"); l.push("-//w3c//dtd html 4.0 frameset//"); l.push("-//w3c//dtd html 4.0 transitional//");
+    l.push("-//w3c//dtd html experimental"); l.push("-//w3c//dtd w3 html"); l.push("-//w3o//dtd w3 html"); l.push("-//webtechs//dtd mozilla html");
+    return l;
+}
+const List<Tainted int> NO_LETTERS = new List<Tainted int>();
+const List<Attr> NO_ATTRS = new List<Attr>();
+
+// ---- reading a page ----------------------------------------------------------------------------------
+
+Tree new_tree(List<Tainted int> page, Entities names) {
+    List<Tainted int> src = new List<Tainted int>();
+    for (int i = 0; i < page.len(); i += 1) {
+        Tainted int c = page[i];
+        if (c == 13) { if (i + 1 < page.len() && page[i + 1] == 10) { continue; } c = 10; }
+        src.push(c);
+    }
+    Reader r = new Reader{src: src, p: 0, mode: READ_DATA, last_start: NO_LETTERS, names: names};
+    Tree t = new Tree{r: r, nodes: new List<Node>(), mode: IN_START, back: 0, open: new List<int>(), formats: new List<int>(), templates: new List<int>(), head: -1, form: -1, frames_ok: true, foster: false, quirks: false,
+        skip_newline: false, cut_short: false, waiting: new List<Tainted int>(), context: -1, at_parent: 0, at_next: -1};
+    t.make(NODE_DOCUMENT, 0, 0, NO_LETTERS, NO_ATTRS);
+    return t;
+}
+
+// A whole page.
+export Tree read_page(List<Tainted int> page, Entities names) {
+    Tree t = new_tree(page, names);
+    read_all(t);
+    return t;
+}
+// What would be inside an element of this name, as the test suite needs. Its root is <html>.
+export Tree read_fragment(List<Tainted int> page, Entities names, List<Tainted int> inside, int space, bool quirks) {
+    Tree t = new_tree(page, names);
+    t.context = t.make(NODE_ELEMENT, space, page_name(inside), inside, new List<Attr>());
+    t.quirks = quirks;
+    int root = t.make(NODE_ELEMENT, SPACE_HTML, T_HTML, letters("html"), new List<Attr>());
+    t.attach(root, 0, -1); t.open.push(root);
+    Tainted int n = t.nodes[t.context].name;
+    if (space == SPACE_HTML) {
+        t.r.last_start = inside;
+        if (n == T_TITLE || n == T_TEXTAREA) { t.r.mode = READ_RCDATA; }
+        if (n == T_STYLE || n == T_XMP || n == T_IFRAME || n == T_NOEMBED || n == T_NOFRAMES) { t.r.mode = READ_RAWTEXT; }
+        if (n == T_SCRIPT) { t.r.mode = READ_SCRIPT; }
+        if (n == T_PLAINTEXT) { t.r.mode = READ_PLAINTEXT; }
+        if (n == T_TEMPLATE) { t.templates.push(IN_TEMPLATE); }
+        if (n == T_FORM) { t.form = t.context; }
+    }
+    t.reset_mode();
+    read_all(t);
+    return t;
+}
+
+void read_all(Tree t) {
+    Reader r = t.r;
+    while (!r.done() && !t.cut_short) {
+        if (r.mode == READ_PLAINTEXT) { while (!r.done()) { t.letter(r.clean(r.src[r.p])); r.p += 1; } break; }
+        if (r.mode != READ_DATA) { read_raw(t); continue; }
+        Tainted int c = r.src[r.p];
+        if (c == '&') { refer(t); continue; }
+        if (c != '<') { t.letter(c); r.p += 1; continue; }
+        Tainted int d = r.peek(1);
+        if (is_letter(d)) {
+            r.p += 1;
+            if (let tag = r.tag(TOKEN_START)) { r.last_start = tag.letters; t.start(tag); }
+            continue;
+        }
+        if (d == '/') {
+            Tainted int e = r.peek(2);
+            if (is_letter(e)) { r.p += 2; if (let tag = r.tag(TOKEN_END)) { t.end(tag); } continue; }
+            if (e == '>') { r.p += 3; continue; }
+            if (e == NONE_LEFT) { t.letter('<'); t.letter('/'); r.p += 2; continue; }
+            r.p += 2;
+            t.comment(r.bogus_comment());
+            continue;
+        }
+        if (d == '!') {
+            r.p += 2;
+            if (r.peek(0) == '-' && r.peek(1) == '-') { r.p += 2; t.comment(r.comment()); continue; }
+            if (r.ahead_is("doctype")) { r.p += 7; t.doctype(r.doctype()); continue; }
+            if (t.in_foreign() && is_cdata(r)) { r.p += 7; read_cdata(t); continue; }
+            t.comment(r.bogus_comment());
+            continue;
+        }
+        if (d == '?') { r.p += 1; t.comment(r.bogus_comment()); continue; }
+        t.letter('<');
+        r.p += 1;
+    }
+    t.finish();
+}
+bool is_cdata(Reader r) { if (r.peek(0) == '[' && r.peek(1) == 'C' && r.peek(2) == 'D' && r.peek(3) == 'A' && r.peek(4) == 'T' && r.peek(5) == 'A' && r.peek(6) == '[') { return true; } return false; }
+void read_cdata(Tree t) {
+    Reader r = t.r;
+    while (!r.done()) {
+        if (r.peek(0) == ']' && r.peek(1) == ']' && r.peek(2) == '>') { r.p += 3; return; }
+        t.letter(r.src[r.p]); r.p += 1;
+    }
+}
+void refer(Tree t) {
+    List<Tainted int> l = new List<Tainted int>();
+    t.r.reference(l, false);
+    for (int i = 0; i < l.len(); i += 1) { t.letter(l[i]); }
+}
+
+// Text that ends only at its own end tag.
+void read_raw(Tree t) {
+    Reader r = t.r;
+    int stage = 0;                      // in a script: 1 inside <!--, 2 inside <script> in that
+    int dashes = 0;
+    while (!r.done()) {
+        Tainted int c = r.src[r.p];
+        if (c == '<' && stage < 2 && r.closes_text()) {
+            r.p += 2;
+            r.mode = READ_DATA;
+            if (let tag = r.tag(TOKEN_END)) { t.end(tag); }
+            return;
+        }
+        if (c == '&' && r.mode == READ_RCDATA) { refer(t); continue; }
+        if (r.mode == READ_SCRIPT) {
+            if (c == '<' && stage == 0 && r.peek(1) == '!' && r.peek(2) == '-' && r.peek(3) == '-') {
+                t.letter('<'); t.letter('!'); t.letter('-'); t.letter('-');
+                r.p += 4; stage = 1; dashes = 2;
+                continue;
+            }
+            if (c == '<' && ((stage == 1 && is_letter(r.peek(1))) || (stage == 2 && r.peek(1) == '/'))) {
+                int skip = stage;
+                int k = skip;
+                while (is_letter(r.peek(k))) { k += 1; }
+                Tainted int e = r.peek(k);
+                bool ends = false;
+                if (is_blank(e) || e == '/' || e == '>') { ends = true; }
+                bool script = false;
+                if (k - skip == 6 && small(r.peek(skip)) == 's' && small(r.peek(skip + 1)) == 'c' && small(r.peek(skip + 2)) == 'r' && small(r.peek(skip + 3)) == 'i' && small(r.peek(skip + 4)) == 'p' && small(r.peek(skip + 5)) == 't') { script = true; }
+                for (int i = 0; i < k; i += 1) { t.letter(r.clean(r.src[r.p + i])); }
+                r.p += k;
+                if (ends) { t.letter(e); r.p += 1; if (script) { stage = 3 - stage; } }
+                dashes = 0;
+                continue;
+            }
+            if (c == '-') { dashes += 1; } else { if (c == '>' && dashes >= 2 && stage > 0) { stage = 0; } dashes = 0; }
+        }
+        t.letter(r.clean(c));
+        r.p += 1;
+    }
+}

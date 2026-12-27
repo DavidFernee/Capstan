@@ -1,0 +1,80 @@
+// Mainmast: names of elements and attributes, as numbers.
+//
+// A page chooses its own names, and trusted text or a struct may not be picked by input
+// (SPEC, List<T>), so a name of up to eleven letters, digits and hyphens is packed, base 40,
+// into one labelled number. Packing is exact: two names have one number only if they are the
+// same name. Any other name packs to 0 and is compared letter by letter.
+
+export const int NAME_FOREIGN_OBJECT = -2;
+export const int NAME_ANNOTATION_XML = -3;
+
+Tainted int name_digit(Tainted int c) {
+    if (c >= 'a' && c <= 'z') { return c - 'a' + 1; }
+    if (c >= '0' && c <= '9') { return c - '0' + 27; }
+    if (c == '-') { return 37; }
+    return 0;
+}
+
+export Tainted int page_name(List<Tainted int> s) {
+    if (s.len() == 13 && same_word(s, "foreignobject")) { return NAME_FOREIGN_OBJECT; }
+    if (s.len() == 14 && same_word(s, "annotation-xml")) { return NAME_ANNOTATION_XML; }
+    if (s.len() > 11) { return 0; }
+    Tainted int v = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        Tainted int d = name_digit(s[i]);
+        if (d == 0) { return 0; }
+        v = v * 40 + d;
+    }
+    return v;
+}
+
+// The number of a name written in this program.
+export int name_id(string s) {
+    int v = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        int d = 37;
+        if (c >= 'a' && c <= 'z') { d = c - 'a' + 1; }
+        if (c >= '0' && c <= '9') { d = c - '0' + 27; }
+        v = v * 40 + d;
+    }
+    return v;
+}
+
+export Tainted bool same_word(List<Tainted int> a, string s) {
+    if (a.len() != s.len()) { return false; }
+    for (int i = 0; i < s.len(); i += 1) { if (a[i] != s.at(i)) { return false; } }
+    return true;
+}
+// The same, taking capitals for small letters in a.
+export Tainted bool same_word_any_case(List<Tainted int> a, string s) {
+    if (a.len() != s.len()) { return false; }
+    for (int i = 0; i < s.len(); i += 1) { if (small(a[i]) != s.at(i)) { return false; } }
+    return true;
+}
+export Tainted bool same_letters(List<Tainted int> a, List<Tainted int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) { if (a[i] != b[i]) { return false; } }
+    return true;
+}
+export Tainted bool starts_any_case(List<Tainted int> a, string s) {
+    if (a.len() < s.len()) { return false; }
+    for (int i = 0; i < s.len(); i += 1) { if (small(a[i]) != s.at(i)) { return false; } }
+    return true;
+}
+export List<Tainted int> letters(string s) {
+    List<Tainted int> l = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { l.push(s.at(i)); }
+    return l;
+}
+
+export Tainted int small(Tainted int c) { if (c >= 'A' && c <= 'Z') { return c + 32; } return c; }
+export Tainted bool is_letter(Tainted int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+export Tainted bool is_digit(Tainted int c) { return c >= '0' && c <= '9'; }
+export Tainted bool is_blank(Tainted int c) { return c == 32 || c == 10 || c == 9 || c == 12 || c == 13; }
+export Tainted int hex_value(Tainted int c) {
+    if (c >= '0' && c <= '9') { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
+    return -1;
+}

@@ -1,0 +1,44 @@
+// Mainmast: the capitals that SVG and MathML names have and HTML's reader loses.
+
+// Which attributes belong to another vocabulary: the test suite writes a space for the colon.
+export bool is_namespaced(int space, List<Tainted int> s) {
+    if (space == SPACE_HTML) { return false; }
+    for (int i = 0; i < NAMESPACED.len(); i += 1) { if (same_word(s, NAMESPACED[i])) { return true; } }
+    return false;
+}
+
+// A name as SVG or MathML writes it, given as HTML read it: all small letters.
+export List<Tainted int> foreign_element(int space, List<Tainted int> s) {
+    if (space != SPACE_SVG) { return s; }
+    return with_capitals(s, SVG_ELEMENTS);
+}
+export List<Tainted int> foreign_attribute(int space, List<Tainted int> s) {
+    if (space == SPACE_SVG) { return with_capitals(s, SVG_ATTRIBUTES); }
+    if (space == SPACE_MATH && same_word(s, "definitionurl")) { return letters("definitionURL"); }
+    return s;
+}
+// Every name is looked at and none is left early, so which word is found is the program's own.
+List<Tainted int> with_capitals(List<Tainted int> s, List<string> names) {
+    for (int i = 0; i < names.len(); i += 1) {
+        string w = names[i];
+        if (s.len() != w.len()) { continue; }
+        Tainted bool same = true;
+        for (int k = 0; k < w.len(); k += 1) { if (s[k] != small(w.at(k))) { same = false; } }
+        if (same) { return letters(w); }
+    }
+    return s;
+}
+const List<string> NAMESPACED = words_of("xlink:actuate xlink:arcrole xlink:href xlink:role xlink:show xlink:title xlink:type xml:lang xml:space xmlns:xlink");
+const List<string> SVG_ELEMENTS = words_of("altGlyph altGlyphDef altGlyphItem animateColor animateMotion animateTransform clipPath feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence foreignObject glyphRef linearGradient radialGradient textPath");
+const List<string> SVG_ATTRIBUTES = words_of("attributeName attributeType baseFrequency baseProfile calcMode clipPathUnits diffuseConstant edgeMode filterUnits glyphRef gradientTransform gradientUnits kernelMatrix kernelUnitLength keyPoints keySplines keyTimes lengthAdjust limitingConeAngle markerHeight markerUnits markerWidth maskContentUnits maskUnits numOctaves pathLength patternContentUnits patternTransform patternUnits pointsAtX pointsAtY pointsAtZ preserveAlpha preserveAspectRatio primitiveUnits refX refY repeatCount repeatDur requiredExtensions requiredFeatures specularConstant specularExponent spreadMethod startOffset stdDeviation stitchTiles surfaceScale systemLanguage tableValues targetX targetY textLength viewBox viewTarget xChannelSelector yChannelSelector zoomAndPan");
+
+export List<string> words_of(string s) {
+    List<string> l = new List<string>();
+    int from = 0;
+    for (int i = 0; i <= s.len(); i += 1) {
+        bool end = i == s.len();
+        if (!end) { end = s.at(i) == ' '; }
+        if (end) { if (i > from) { l.push(s.slice(from, i)); } from = i + 1; }
+    }
+    return l;
+}

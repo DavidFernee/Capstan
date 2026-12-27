@@ -78,11 +78,30 @@ static CapStr *cap_int_to_str(int64_t v) { char b[24]; int i = 24; uint64_t u = 
 static CapStr *cap_str_concat_int(CapStr *a, int64_t v, int64_t l) { return cap_str_concat(a, cap_int_to_str(v), l); }
 static CapStr *cap_char_str(int64_t c, int64_t l) { if (c < 0 || c > 255) cap_stop(l); char x = (char)c; return cap_str_new(&x, 1); }
 #define cap_taint_char cap_char_str
-/* A buffer for writing files, which a page never does. */
-typedef struct CapByteBuf { int64_t len; } CapByteBuf;
-static CapByteBuf *cap_byte_buffer(int64_t n, int64_t l) { (void)n; cap_stop(l); }
-static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t l) { (void)b; (void)v; cap_stop(l); }
-static CapStr *cap_bbuf_freeze(CapByteBuf *b) { (void)b; cap_stop(-9); }
+/* Bytes and ByteBuffer, as in the real runtime. The last block in the arena grows where it is. */
+#define CAP_BYTES_MAX ((int64_t)1 << 30)
+typedef struct CapByteBuf { int64_t len, cap; CapStr *s; } CapByteBuf;
+static CapStr *cap_bytes_of_list(CapList *l, int64_t n) { (void)n; for (int64_t i = 0; i < l->len; i++) if (l->items[i].i < 0 || l->items[i].i > 255) return NULL; CapStr *r = cap_alloc(sizeof(CapStr) + (size_t)l->len + 1); r->len = l->len; for (int64_t i = 0; i < l->len; i++) r->data[i] = (char)l->items[i].i; return r; }
+static CapStr *cap_bytes_of_text(CapStr *t) { return t; }
+static int64_t cap_bytes_len(CapStr *b) { return b->len; }
+static int64_t cap_bytes_at(CapStr *b, int64_t i, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len) cap_stop(l); return (unsigned char)b->data[i]; }
+static CapStr *cap_bytes_slice(CapStr *b, int64_t f, int64_t t, int64_t l) { if (f < 0 || t < f || t > b->len) cap_stop(l); return cap_str_new(b->data + f, t - f); }
+#define cap_bytes_eq cap_str_eq
+static CapByteBuf *cap_byte_buffer(int64_t n, int64_t l) { if (n < 0 || n > CAP_BYTES_MAX) cap_stop(l); CapByteBuf *b = cap_alloc(sizeof *b); b->s = cap_alloc(sizeof(CapStr) + (size_t)n + 1); b->cap = n; return b; }
+static void cap_bbuf_reserve(CapByteBuf *b, int64_t more, int64_t l) {
+    if (more <= b->cap - b->len) return;
+    if (more > CAP_BYTES_MAX - b->len) cap_stop(l);
+    int64_t c = b->cap < 4096 ? 4096 : b->cap; while (c < b->len + more) c = c > CAP_BYTES_MAX / 2 ? CAP_BYTES_MAX : c * 2;
+    size_t was = (sizeof(CapStr) + (size_t)b->cap + 1 + 15) & ~(size_t)15, now = sizeof(CapStr) + (size_t)c + 1;
+    if ((uintptr_t)b->s + was == cap_top) (void)cap_alloc(now - was); else { CapStr *n = cap_alloc(now); memcpy(n->data, b->s->data, (size_t)b->len); b->s = n; }
+    b->cap = c;
+}
+static int64_t cap_bbuf_len(CapByteBuf *b) { return b->len; }
+static int64_t cap_bbuf_at(CapByteBuf *b, int64_t i, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len) cap_stop(l); return (unsigned char)b->s->data[i]; }
+static void cap_bbuf_set(CapByteBuf *b, int64_t i, int64_t v, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len || v < 0 || v > 255) cap_stop(l); b->s->data[i] = (char)v; }
+static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t l) { if (v < 0 || v > 255) cap_stop(l); cap_bbuf_reserve(b, 1, l); b->s->data[b->len++] = (char)v; }
+static void cap_bbuf_append(CapByteBuf *b, CapStr *x, int64_t l) { cap_bbuf_reserve(b, x->len, l); memcpy(b->s->data + b->len, x->data, (size_t)x->len); b->len += x->len; }
+static CapStr *cap_bbuf_freeze(CapByteBuf *b) { CapStr *r = b->s; r->len = b->len; b->s = cap_alloc(sizeof(CapStr) + 1); b->len = b->cap = 0; return r; }
 /* Plain decimal only, as in the real runtime: no leading zeros, no "-0", nothing that overflows. */
 static int64_t *cap_validate_int(CapStr *t) {
     int64_t i = 0, v = 0; bool neg = false;
@@ -123,6 +142,12 @@ static void cap_list_set(CapList *l, int64_t i, CapVal v, int64_t n) { if ((uint
 #define cap_list_get_proved cap_list_get
 #define cap_list_set_proved cap_list_set
 static void *cap_list_pop_p(CapList *l) { if (!l->len) return NULL; void *p = l->items[--l->len].p; l->items[l->len].i = 0; return p; }
+static CapOptI cap_list_pop_oi(CapList *l) { return l->len ? cap_opt_some(l->items[--l->len].i) : CAP_OPT_NONE; }
+static CapList *cap_list_new_filled(int64_t n, CapVal v, int64_t l) { return cap_ilist_new_filled(n, v.i, l); }
+static CapVal cap_list_remove(CapList *l, int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); CapVal v = l->items[i]; l->len--; memmove(l->items + i, l->items + i + 1, (size_t)(l->len - i) * sizeof(CapVal)); return v; }
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t n) { if ((uint64_t)i > (uint64_t)l->len) cap_stop(n); cap_list_push(l, v); memmove(l->items + i + 1, l->items + i, (size_t)(l->len - 1 - i) * sizeof(CapVal)); l->items[i] = v; }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t n) { cap_list_insert(l, i, cap_vi(v), n); }
+#define cap_gc_root(x) ((void)(x))
 static void cap_list_sort_i(CapList *l) { for (int64_t i = 1; i < l->len; i++) { CapVal v = l->items[i]; int64_t j = i; while (j > 0 && l->items[j - 1].i > v.i) { l->items[j] = l->items[j - 1]; j--; } l->items[j] = v; } }
 static CapBList *cap_blist_new(void) { return cap_alloc(sizeof(CapBList)); }
 static void cap_blist_push(CapBList *l, bool v) { if (l->len == l->cap) { int64_t c = l->cap ? l->cap * 2 : 16; bool *n = cap_alloc((size_t)c); if (l->len) memcpy(n, l->items, (size_t)l->len); l->items = n; l->cap = c; } l->items[l->len++] = v; }

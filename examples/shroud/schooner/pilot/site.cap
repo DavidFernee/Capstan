@@ -1,0 +1,74 @@
+// The program that shows one site. Each tab has one of its own and nothing else is in it: it is
+// given a page's bytes and its address, and gives back a picture, where the links are, and counts.
+// It can't see the desk, another tab or anything of the person's, and it never fetches anything.
+
+export struct Site {
+    Page p;
+    List<Font> fonts;
+    Tainted title;
+    int w;                                  // the window it is shown in, in points
+    int h;
+    Pixmap shot;
+    List<Link> links;                       // those that show, once it has been drawn
+}
+
+export Site? open_site(List<Tainted> faces, Tainted address, Tainted bytes) {
+    List<Font> fonts = new List<Font>();
+    for (int i = 0; i < faces.len(); i += 1) { if (let f = font_load(faces[i])) { fonts.push(f); } }
+    if (fonts.len() != PAGE_FACES) { return none; }
+    List<bool> cut = new List<bool>();
+    Address? from = none;
+    if (address.len() > 0) { Address a = read_address(utf8_decode(tainted_bytes(address)), none); if (a.why == GO) { from = a; } }
+    Page p = open_page(read_letters(bytes, cut), new_entities(), from);
+    if (cut.len() > 0) { p.cut_short = true; }
+    return new Site{p: p, fonts: fonts, title: utf8_words(p.title), w: 0, h: 0, shot: new_pixmap(1, 1), links: new List<Link>()};
+}
+// The letters as text again. Every one came from utf8_decode, so each is a real letter.
+Tainted utf8_words(List<Tainted int> l) {
+    List<Tainted> s = new List<Tainted>();
+    for (int i = 0; i < l.len(); i += 1) {
+        Tainted int c = l[i];
+        if (c < 32) { continue; }
+        if (c < 0x80) { s.push(taint_char(c)); continue; }
+        if (c < 0x800) { s.push(taint_char(0xC0 | (c >> 6)) + taint_char(0x80 | (c & 63))); continue; }
+        if (c < 0x10000) { s.push(taint_char(0xE0 | (c >> 12)) + taint_char(0x80 | ((c >> 6) & 63)) + taint_char(0x80 | (c & 63))); }
+    }
+    return join(s, "");
+}
+export Tainted site_title(Site s) { return s.title; }
+// The style sheets it wants from its own site: the address of the k-th, or nothing.
+export Tainted site_wants(Site s, int k) { if (k < 0 || k >= s.p.kept.len()) { return taint(""); } return utf8_words(s.p.kept[k].address); }
+export void site_sheet_in(Site s, int k, Tainted bytes) { if (k >= 0 && k < s.p.kept.len()) { List<bool> cut = new List<bool>(); s.p.kept[k].letters = read_letters(bytes, cut); } }
+
+// The pictures it wants from its own site, in the same way; and the k-th of them, once it is here.
+export Tainted site_picture_wants(Site s, int k) { if (k < 0 || k >= s.p.pictures.l.len()) { return taint(""); } return utf8_words(s.p.pictures.l[k].address); }
+export void site_picture_in(Site s, int k, Bytes b) { open_picture(s.p.pictures, k, b); }
+
+export void site_lay(Site s, int w, int h) {
+    s.w = clamp(w, 1, 1800); s.h = clamp(h, 1, 1200);
+    lay_out_page(s.p, s.fonts, s.w, s.h);
+    s.shot = new_pixmap(s.w * DOTS, s.h * DOTS);
+}
+export Tainted int site_deep(Site s) { return s.p.deep / FX; }
+export List<Tainted int> site_counts(Site s) {
+    Asked a = s.p.asked; List<Tainted int> l = new List<Tainted int>();
+    l.push(a.scripts + a.handlers); l.push(a.hosts.len()); l.push(pictures_left_out(s.p)); l.push(a.frames + a.films + a.plug_ins); l.push(a.forms); l.push(a.style_asks);
+    if (a.moves_on) { l.push(1); } else { l.push(0); }
+    if (s.p.cut_short) { l.push(1); } else { l.push(0); }
+    return l;
+}
+// Draws what shows with the page rolled `down` points, into s.shot, and finds the links there.
+export void site_draw(Site s, int down) {
+    int at = clamp(down, 0, 1 << 20);
+    draw_page(s.p, new_canvas(s.shot), s.fonts, 0, 0, s.w * DOTS, s.h * DOTS, at * FX, DOTS, -1);
+    s.links = links_between(s.p, at * FX, (at + s.h) * FX, 200);
+}
+export Tainted site_link(Site s, int node) { if (node < 0 || node >= s.p.t.nodes.len()) { return taint(""); } return utf8_words(link_words(s.p, node)); }
+export Tainted site_label(Site s, int node) { if (node < 0 || node >= s.p.t.nodes.len()) { return taint(""); } return utf8_words(link_label(s.p, node)); }
+// How far down that part of the page is, in points; -1 if it has none of that name.
+export Tainted int site_part(Site s, Tainted name) {
+    if (name.len() == 0 || name == "top") { return 0; }
+    Tainted int y = part_at(s.p, utf8_decode(tainted_bytes(name)));
+    if (y < 0) { return -1; }
+    return max_in(0, y / FX - 12);
+}
