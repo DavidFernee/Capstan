@@ -110,18 +110,19 @@ export List<int> wild_pose(int t,int e,int n,int heading,int side,int wind,int w
 export int wild_bone(Game g,int who,int centi,int i){
     int c=m_clamp(centi,0,9);if(g.bent_at!=(g.time*10+c)*4+who){List<int> m=wild_pose(g.time*10+c,g.e,g.n,g.heading,g.side,g.wind,who);for(int k=0;k<POSE_SIZE;k+=1){g.bent[k]=m[k];}g.bent_at=(g.time*10+c)*4+who;}return g.bent[m_clamp(i,0,POSE_SIZE-1)];
 }
+// They come now and again, for a minute or so. Hundredths of a second into the visit, or since the last.
+export const int POD_EVERY=36000;export const int POD_STAYS=8000;
+export int pod_ride(int t){return (t+3000)%POD_EVERY;}
 export int wild_at(int t,int e,int n,int heading,int side,int wind,int who,int what){  // t in hundredths of a second
     if(who<3){
-        // The pod rides the bow for 45 seconds in every 100.
-        int cycle=(t+1500)%10000;int period=370+who*24;int p=(t+who*137)%period;int fly=150;
-        int up=-2600;int pitch=0;
-        if(cycle<4500&&p<fly){int u=p*1000/fly;up=-500+u*(1000-u)*76/10000;pitch=(500-u)*88;}
-        int ahead=9500+who*2600+(p*2400)/period;int out=(5200+who*1700)*-side;
+        // Three dolphins going the same way, some way off her beam. They keep under, and come up to breathe: the back rolls over and
+        // the fin shows for a second or two, three times running, and then they are down for half a minute. They do not leap.
+        int cycle=pod_ride(t);int k=(t+who*911)%4200;int one=k/520;int p=k%520;int fly=170;bool up_=cycle<POD_STAYS&&one<3&&p<fly;
+        int up=-2600;int pitch=0;if(up_){int u=p*1000/fly;up=-820+u*(1000-u)*25/10000;pitch=(500-u)*30;}
+        int ahead=5200-who*3900+g_sin(t*36/100+who*1300)*3;int out=(15500+who*2700+g_sin(t*36/170+who*700)*2)*-side;
         int fe=g_sin(heading);int fn=g_cos(heading);
         if(what==0){return e+(ahead*fe-out*fn)/1000;}if(what==1){return n+(ahead*fn+out*fe)/1000;}
-        if(what==6){ // splash: 1 to 3 just after she breaks out, and again as she goes in
-            if(cycle>=4500){return 0;}int a=p;if(p>=fly-8){a=p-fly+8;}if(a<27&&(p<27||p>=fly-8)){return 1+a/9;}return 0;}
-        if(what==2){return up;}if(what==3){return heading;}if(what==4){return pitch;}if(what==7){if(cycle<4500&&p<fly){return p*1000/fly;}return -1;}return 0;
+        if(what==2){return up;}if(what==3){return heading;}if(what==4){return pitch;}if(what==7){if(up_){return p*1000/fly;}return -1;}return 0;
     }
     // The albatross works back and forth across the wind, low then high.
     int a=(t*3600/2600)%3600;int b=(a*2)%3600;

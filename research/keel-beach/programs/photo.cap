@@ -1,0 +1,102 @@
+// A photograph of Whitehaven Beach. Rows can be shared out, so that several run at once; then develop joins them.
+//   photo VIEW WIDTH SAMPLES PART PARTS        writes part0.png ..., every PARTS-th row; tools/join.py joins them
+//   VIEW: 0 from the Hill Inlet lookout, 1 on the beach, 2 from the air, 3 a gull's view of the shallows, 4 ankle deep
+int number_(Tainted a, int most) {
+    for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } }
+    return -1;
+}
+RelPath part_name(int i) {
+    if (i == 0) { return "part0.png"; }
+    if (i == 1) { return "part1.png"; }
+    if (i == 2) { return "part2.png"; }
+    return "part3.png";
+}
+// Bright things roll off as they do on film.
+int film(int light, int exposure) {
+    int x = m_clamp(light * exposure / 1000, 0, 60000);
+    int a = x * (x * 251 / 100 + 31) / 1024;
+    int b = x * (x * 243 / 100 + 604) / 1024 + 143;
+    return m_clamp(a * 4095 / m_max(b, 1), 0, 4095);
+}
+// The screen's own curve, sRGB, for 4,096 steps of light.
+List<int> screen_curve() {
+    List<int> c = new List<int>();
+    for (int i = 0; i < 4096; i += 1) {
+        if (i < 13) {
+            c.push(i * 1292 * 255 / 409500);
+        } else {
+            c.push(m_clamp(q_to(q_mul(qn(1055, 1000), q_pow(qn(i, 4095), qn(10, 24))) - qn(55, 1000), 255), 0, 255));
+        }
+    }
+    return c;
+}
+int main() {
+    List<Tainted> a = args(5, 8, 40);
+    if (a.len() != 5) { return 2; }
+    int which = number_(a[0], 9);
+    int w = number_(a[1], 4000);
+    int h = w * 9 / 16;
+    int samples = number_(a[2], 64);
+    int part = number_(a[3], 4);
+    int parts = number_(a[4], 4000);
+    if (which < 0 || w < 16) { return 2; }
+    if (let here = host_start_directory("read,write,create")) {
+        if (let raw = dir_read(here, "whitehaven.place", 8000000)) {
+            if (let place = place_from(raw, 4105000, 4505000)) {
+                P3 sun = p_unit(p3(5200, 13400, -8200));
+                // Low water for the inlet, when its banks show; a little over half tide for the beach.
+                int tide = 300;
+                if (which == 0 || which == 2) { tide = -450; }
+                BeachSea sea_ = beach_sea(place, 260, tide);
+                Beach b = beach(place, sea_, water_light(whitehaven_water()), heaven(sun, 330, 250), sea(420, 2560));
+                b.ms = 41300;
+                BeachView v = beach_view(p3(0, 1700, 0), p3(0, 0, 1), 1000, w, h);
+                if (which == 0) { v = beach_view(p3(-820000, 190000, -2760000), p3(-700000, 0, -2130000), 1150, w, h); }
+                if (which == 1) {
+                    v = beach_view(p3(-15000, 4000, -20000), p3(27000, 1900, 52000), 1050, w, h);
+                }
+                if (which == 2) { v = beach_view(p3(150000, 360000, -3050000), p3(-470000, 0, -1700000), 1100, w, h); }
+                if (which == 3) { v = beach_view(p3(95000, 32000, 40000), p3(38000, 0, 110000), 1000, w, h); }
+                if (which == 4) {
+                    v = beach_view(p3(6000, 1900, 0), p3(10000, 200, 5000), 1000, w, h);
+                }
+                if (part == 0) { println($"sun {b.sun_r} {b.sun_g} {b.sun_b} sky {b.air_r} {b.air_g} {b.air_b} ground {place.ground(v.eye.x, v.eye.z)}"); }
+                // Set so that dry white sand in the sun is nearly, but not quite, as bright as paper.
+                int exposure = 1000 * 830 / m_max(38000 * (b.sun_g + b.air_g) / 65536, 1);
+                // And so that white paper in that light would be white, as a camera does.
+                int cool_r = exposure * (b.sun_g + b.air_g) / m_max(b.sun_r + b.air_r, 1);
+                int cool_b = exposure * (b.sun_g + b.air_g) / m_max(b.sun_b + b.air_b, 1);
+                List<int> curve = screen_curve();
+                Pixmap p = new_pixmap(w, (h - part + parts - 1) / parts);
+                for (int y = part; y < h; y += parts) {
+                    for (int x = 0; x < w; x += 1) {
+                        int r = 0;
+                        int g = 0;
+                        int bl = 0;
+                        for (int s = 0; s < samples; s += 1) {
+                            int k = y * w + x;
+                            int ox = 8;
+                            int oy = 8;
+                            if (samples > 1) {
+                                ox = (s * 16 / samples + dice(k, s) * 16 / samples / 1024);
+                                oy = ((s * 7) % samples * 16 / samples + dice(k, s + 50) * 16 / samples / 1024);
+                            }
+                            b.see(v, x * 16 + ox, y * 16 + oy, dice(k, s + 99));
+                            // One dazzling spark must not spoil a whole point.
+                            r += m_clamp(b.r, 0, 20000);
+                            g += m_clamp(b.g, 0, 20000);
+                            bl += m_clamp(b.b, 0, 20000);
+                        }
+                        r = r / samples;
+                        g = g / samples;
+                        bl = bl / samples;
+                        p.px[y / parts * w + x] = (255 << 24) | (curve[film(r, cool_r)] << 16) | (curve[film(g, exposure)] << 8) | curve[film(bl, cool_b)];
+                    }
+                }
+                if (!png_write(here, part_name(part), p)) { return 5; }
+                return 0;
+            }
+        }
+    }
+    return 1;
+}

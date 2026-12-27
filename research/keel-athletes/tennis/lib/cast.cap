@@ -1,0 +1,26 @@
+// Keel tennis: cast. The two players of a rally, made once and carried through it.
+//
+//   Actor x=actor(r,0,2000,10,paints);       takes a minute or two
+//   x.enter(camera,ms,true);                 as they are at that moment, racquet and all, about the place where they stand; true, for a film taken in order, lets what is soft swing since the last moment
+//   P3 a=x.stands(ms);                       where that is, mm, on the arena's floor
+//
+// `dressed` is the same person for a still: made afresh at that moment, so that their clothes hang as they would. Carried clothes go with the skin and do not swing; flesh does.
+export struct Actor { Rally r;int i;Borne w;int was;                             // was: the moment they were last at, ms, or -1
+    P3 stands(int ms){return stands_at(self.r,self.i,ms);}
+    // Soft parts lag behind the body as it goes over the court, so for that it is put where it is on it. A film begins with the half second before it, so that they are already on their way.
+    void sways_(Rig g,P3 hip,int by){g.shift(hip.x,0,hip.z);self.w.sway.live(self.w.b,g,by);g.shift(-hip.x,0,-hip.z);}
+    List<Carved> swayed_(Rig g,P3 hip,int ms){if(self.was<0||ms<=self.was){self.was=m_max(ms-520,0);self.w.sway=swaying();while(self.was<ms-20){self.was+=20;Moment m=self.r.stance(self.i,self.was);self.sways_(boned(self.w.b,here_(m)),m.hip,20);}}
+        int by=ms-self.was;self.was=ms;self.sways_(g,hip,by);return self.w.at_rig(g);}
+    void enter(Camera_ c,int ms,bool film){Moment m=self.r.stance(self.i,ms);Stance p=here_(m);Physique b=self.w.b;Lead l=held_by(self.r,self.i,b,m);Rig g=rigged(b,p);g.held=new List<Held>();g.held.push(handle_(l));lay_fingers(b,g);
+        List<Carved> f=self.w.at_rig(g);if(film){f=self.swayed_(g,m.hip,ms);}for(int k=0;k<f.len();k+=1){c.stand(f[k]);}c.stand(gear_of(RACQUET,l));}
+}
+export Actor actor(Rally r,int i,int coarse,int few,Paints p){Athlete a=plays(r,i,coarse,few,p);return new Actor{r:r,i:i,w:borne_of(a,p),was:-1};}
+// Nobody in particular, dressed for one end or the other, with the body the rally was worked out for.
+export Athlete plays(Rally r,int i,int coarse,int few,Paints p){int like=FLAT_SERVE;if(i==1){like=BACKHAND_DRIVE;}Athlete a=player_at(like,p).a;int tone=a.b.melanin;int own=a.b.own;a.b=r.who[i].b;a.b.melanin=tone;a.b.own=own;a.coarse=m_clamp(coarse,1000,6000);a.few=m_clamp(few,1,60);return a;}
+// For a still. Gives back who it is, posed.
+export Athlete dressed(Rally r,int i,int ms,int coarse,int few,Camera_ c,Paints p){Athlete a=plays(r,i,coarse,few,p);Moment m=r.stance(i,ms);a.pose=here_(m);Lead l=held_by(r,i,a.b,m);a.held=new List<Held>();a.held.push(handle_(l));a.enter(c);c.stand(gear_of(RACQUET,l));return a;}
+export P3 stands_at(Rally r,int i,int ms){Moment m=r.stance(i,ms);P3 a=about(p3(m.p.n[0],0,m.p.n[2]),r.who[i].end);return p3(a.z,0,-a.x);}
+Stance here_(Moment m){Stance p=stance_between(m.p,m.p,0,1);p.on=-1;p.up=m.p.up;p.n[0]=0;p.n[2]=0;return p;}
+Held handle_(Lead l){return new Held{mid:l.grip,along:one_long(l.along),rad:15*PER_MM,half:1500*PER_MM};}
+// The racquet as it lies in their own hand, wherever in the point it is.
+Lead held_by(Rally r,int i,Physique b,Moment m){int s=RIGHT_SIDE;if(r.who[i].left){s=LEFT_SIDE;}Rig g=boned(b,here_(m));int per=PER_MM*(b.tall*1000/1750)/1000;return new Lead{at:0,grip:g.hand[s].put((2*s-1)*(15*per+16*PER_MM),-80*per,0),along:m.l.along,face:m.l.face};}

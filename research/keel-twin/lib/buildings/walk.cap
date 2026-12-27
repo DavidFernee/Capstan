@@ -1,0 +1,19 @@
+// Keel library: buildings/walk. Whether a person can get there: somebody of ordinary size sets out from the street and goes wherever they can.
+//
+//   Walker w=walker(tree,lo,hi);   w.go();   w.been(place)
+//
+// They stand on whatever is under them, step up or down no more than 230 mm, need 1.75 m of height and 400 mm of width, and move a hand's
+// breadth at a time. Outside the building the ground is level, at nought. Furniture is as solid as walls.
+const int PACE=125;const int REACH_=200;const int STEP=230;const int TALL=1750;
+export struct Walker { Tree t;P3 lo;P3 hi;List<int> xs;List<int> ys;List<int> zs;List<int> seen;int mask;
+    int cells(){return self.xs.len();}
+    // What is underfoot at x z for somebody who was at y; far below if there is no room to stand.
+    int under(int x,int z,int y){Tree t=self.t;t.nearest(x,y+700,z,0,-1048576,0,100000);int f=0;if(t.hit>=0){f=y+700-t.at_;}if(f<0&&f> -400){f=0;}if(m_abs(f-y)>STEP){return -1000000;}if(t.blocked(x,f+240,z,0,1048576,0,TALL-240)){return -1000000;}
+        for(int h=0;h<2;h+=1){int up=f+480+h*900;for(int k=0;k<8;k+=1){if(t.blocked(x,up,z,m_cos(k*512)*64,0,m_sin(k*512)*64,REACH_)){return -1000000;}}}return f;}
+    // Each place is remembered by its square and its height to the nearest half metre.
+    bool fresh(int x,int z,int y){int key=((x/PACE+4096)*8192+(z/PACE+4096))*256+(y+3000)/500;int h=mix_hash(17,key)&self.mask;for(int i=0;i<=self.mask;i+=1){int v=self.seen[h];if(v==key){return false;}if(v<0){self.seen[h]=key;return true;}h=(h+1)&self.mask;}return false;}
+    void go(){int x0=self.lo.x/PACE*PACE-PACE*8;int x1=self.hi.x+PACE*8;int z0=self.lo.z/PACE*PACE-PACE*8;int z1=self.hi.z+PACE*8;self.stand_(x0,0,z0);int i=0;int most=self.mask/2;while(i<self.xs.len()&&self.xs.len()<most){int x=self.xs[i];int y=self.ys[i];int z=self.zs[i];i+=1;for(int k=0;k<4;k+=1){int nx=x;int nz=z;if(k==0){nx+=PACE;}if(k==1){nx-=PACE;}if(k==2){nz+=PACE;}if(k==3){nz-=PACE;}if(nx<x0||nx>x1||nz<z0||nz>z1){continue;}int f=self.under(nx,nz,y);if(f> -900000&&self.fresh(nx,nz,f)){self.stand_(nx,f,nz);}}}}
+    void stand_(int x,int y,int z){self.xs.push(x);self.ys.push(y);self.zs.push(z);}
+    bool been(P3 p){for(int i=0;i<self.xs.len();i+=1){if(m_abs(self.xs[i]-p.x)<600&&m_abs(self.zs[i]-p.z)<600&&m_abs(self.ys[i]-p.y)<300){return true;}}return false;}
+}
+export Walker walker(Tree t,P3 lo,P3 hi){return new Walker{t:t,lo:lo,hi:hi,xs:new List<int>(),ys:new List<int>(),zs:new List<int>(),seen:new List<int>(4194304,-1),mask:4194303};}

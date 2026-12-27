@@ -1,0 +1,44 @@
+// What can be measured of each move: that hands are on the ball while they hold it, that it never jumps, that nobody goes through the ground, and how fast it is struck.     checks       from the top of the repository
+int apart_(P3 a,P3 c){P3 v=less(a,c);return whole_root_(v.x*v.x+v.y*v.y+v.z*v.z)/PER_MM;}
+struct Tally { int good;int bad; 
+    void hold(string what,int got,int low,int high){if(got>=low&&got<=high){self.good+=1;}else{self.bad+=1;println($"  not so: {what}: {got}, wanted {low} to {high}");}} }
+// How far a palm is off the skin of the ball, mm: the ball is taken as round there, so up to the difference of its two halves is allowed.
+int palm_off_(Physique b,Rig r,int s,P3 c){int per=PER_MM*(b.tall*1000/1750)/1000;return apart_(r.hand[s].put((2*s-1)*15*per,-80*per,0),c)-OVAL_RAD;}
+void one_move_(Tally t,Physique b,int which){Footy f=footy(which);Played g=footy_played(b,f);string name=f.m.name;int off=0;int jump=0;int jump_at=0;int low=9999;int slip=0;int in_=0;int in_at=0;int toes=999;BallAt was=footy_ball(b,f,g,0);
+    for(int ms=0;ms<=f.m.lasts();ms+=10){Stance p=footy_at(b,f,g,ms);Rig r=boned(b,p);BallAt o=footy_ball(b,f,g,ms);
+        for(int s=0;s<2;s+=1){low=m_min(low,r.foot[s].put(0,-b.tall*46*PER_MM/1000,0).y/PER_MM);low=m_min(low,r.hand[s].o.y/PER_MM);if(o.how==BALL_BOTH||o.how==BALL_LEFT+s){int d=palm_off_(b,r,s,o.place);if(d>off){off=d;}}}
+        low=m_min(low,r.head.o.y/PER_MM);for(int s=0;s<2;s+=1){toes=m_min(toes,r.foot[s].put(0,-b.tall*20*PER_MM/1000,b.tall*106*PER_MM/1000).y/PER_MM);}
+        if(o.shown){int bar=-1;if(o.how<=BALL_RIGHT){bar=2;}else if(o.how==BALL_AWAY||o.how==BALL_COMING){bar=2;}int d=clear_of(b,p,r.pelvis.o,o.place,bar)/PER_MM;if(o.how==BALL_DROPPED||(f.m.with_!=BY_HAND&&m_abs(ms-f.m.strikes)<60)){d=0;}if(d<in_){in_=d;in_at=ms;}}
+        if(o.shown&&was.shown&&ms>0){P3 v=was.going;int fair=(m_abs(v.x)+m_abs(v.y)+m_abs(v.z))/100;v=o.going;fair=m_max(fair,(m_abs(v.x)+m_abs(v.y)+m_abs(v.z))/100);int d=apart_(o.place,was.place)-fair;if(d>jump){jump=d;jump_at=ms;}}was=o;}
+    t.hold($"{name}, a palm off the ball it holds, mm",off,-20,60);t.hold($"{name}, the ball's worst jump, mm, at {jump_at} ms",jump,0,90);t.hold($"{name}, the lowest of feet, hands and head, mm",low,-25,200);
+    t.hold($"{name}, how far the ball goes into her, mm, at {in_at} ms",-in_,0,45);t.hold($"{name}, the lowest her toes go, mm",toes,-30,999);
+    // The foot that carries her stays where it was put.
+    for(int ms=20;ms<=f.m.lasts();ms+=10){int on=f.m.on_at(ms);if((on!=0&&on!=1)||f.m.on_at(ms-20)!=on||f.path.len()>0){continue;}int least=9999;Rig a=boned(b,g.at(b,ms-10));Rig c=boned(b,g.at(b,ms));for(int k=0;k<2;k+=1){int z=b.tall*PER_MM*106/1000;if(k==1){z=-b.tall*PER_MM*39/1000;}int y=-b.tall*PER_MM*46/1000;least=m_min(least,apart_(a.foot[on].put(0,y,z),c.foot[on].put(0,y,z)));}slip=m_max(slip,least);}
+    t.hold($"{name}, the most a planted foot slips in a hundredth of a second, mm",slip,0,15);}
+// The takes read back as they were written, and nobody in one is under the ground.
+int under_(Rig r,int h){int l=r.head.o.y/PER_MM-85;for(int s=0;s<2;s+=1){l=m_min(l,m_min(r.hand[s].put(0,-h*108*PER_MM/1000,0).y,m_min(r.shin[s].o.y,m_min(r.fore[s].o.y,r.foot[s].o.y)))/PER_MM);}return l;}
+// The furthest any part of a limb swings from one row to the next, as the cosine, thousandths: more than a sixth of a turn would be a jerk, and between the rows it would go through her.
+int swings_(Movement m,int step){int least=1000;for(int ms=step;ms<=m.lasts();ms+=step){Stance a=m.posed(ms-step);Stance b=m.posed(ms);for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){P3 v=one_long(a.w(s,k));P3 w=one_long(b.w(s,k));least=m_min(least,dot_(v,w)*1000/WHOLE);}}}return least;}
+void take_(Tally t,string name,Tainted x){if(let p=pair_read(x)){int low=9999;for(int ms=0;ms<=p.lasts();ms+=20){low=m_min(low,m_min(under_(boned(p.first,p.a.at(p.first,ms)),p.first.tall),under_(boned(p.second,p.b.at(p.second,ms)),p.second.tall)));}t.hold($"{name}, how long it is, ms",p.lasts(),1200,5500);t.hold($"{name}, the lowest of a head, hand, elbow, knee or ankle, mm",low,-12,200);t.hold($"{name}, the furthest a limb swings between two rows, cosine, thousandths",m_min(swings_(p.a.m,p.step),swings_(p.b.m,p.step)),500,1000);}else{t.hold($"{name} can be read",0,1,1);}}
+void takes_(Tally t,Directory here){
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_front.csv",200000)){take_(t,"tackle_front",x);}else{t.hold("tackle_front.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_side.csv",200000)){take_(t,"tackle_side",x);}else{t.hold("tackle_side.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_behind.csv",200000)){take_(t,"tackle_behind",x);}else{t.hold("tackle_behind.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/bump.csv",200000)){take_(t,"bump",x);}else{t.hold("bump.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_spill.csv",200000)){take_(t,"tackle_spill",x);}else{t.hold("tackle_spill.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_handball_front.csv",200000)){take_(t,"tackle_handball_front",x);}else{t.hold("tackle_handball_front.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_handball_side.csv",200000)){take_(t,"tackle_handball_side",x);}else{t.hold("tackle_handball_side.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/mark_held.csv",200000)){take_(t,"mark_held",x);}else{t.hold("mark_held.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/mark_spoiled.csv",200000)){take_(t,"mark_spoiled",x);}else{t.hold("mark_spoiled.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_leap.csv",200000)){take_(t,"ruck_leap",x);}else{t.hold("ruck_leap.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_wrestle.csv",200000)){take_(t,"ruck_wrestle",x);}else{t.hold("ruck_wrestle.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_throw_in.csv",200000)){take_(t,"ruck_throw_in",x);}else{t.hold("ruck_throw_in.csv is there",0,1,1);}}
+int main(){Tally t=new Tally{good:0,bad:0};Physique b=drawn_for();
+    for(int i=0;i<FOOTY_MOVES;i+=1){one_move_(t,b,i);}
+    // The same moves on a small rover and on a tall ruck.
+    int before=t.bad;for(int i=0;i<FOOTY_MOVES;i+=2){one_move_(t,adult_of(Grown.Woman,1560,56,22).trained(760),i);one_move_(t,adult_of(Grown.Woman,1860,80,27).trained(760),i);}if(t.bad>before){println("  (the last of those on a woman of 1560 or 1860 mm)");}
+    P3 v=ball_leaves(footy(FOOTY_DROP_PUNT),18000);t.hold("a drop punt, the ball away, mm/s",whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),23300,26100);
+    // Elite women's drop punts: foot 18.0 m/s, give or take 1.2 (SOURCES.md). A set shot is taken a little easier.
+    t.hold("a drop punt, foot, mm/s",footy_played(b,footy(FOOTY_DROP_PUNT)).hit(b).speed,16800,19200);t.hold("a set shot, foot, mm/s",footy_played(b,footy(FOOTY_SET_SHOT)).hit(b).speed,16800,19200);
+    // Handballs: the fist at 9.8 for a true one and 10.4 for a long one, some 0.77 m up.
+    Hit h=footy_played(b,footy(FOOTY_HANDBALL)).hit(b);t.hold("a handball, fist, mm/s",h.speed,9000,11000);t.hold("a handball, how high it is struck, mm",h.place.y/PER_MM,650,950);
+    // A contested mark is taken well above her own standing reach's start: over her head and off the ground.
+    t.hold("a contested mark, how high, mm",footy_played(b,footy(FOOTY_CONTESTED_MARK)).hit(b).place.y/PER_MM,2150,2700);
+    if(let here=host_start_directory("read")){takes_(t,here);}else{t.hold("the takes can be reached",0,1,1);}
+    println($"{t.good} of {t.good+t.bad} hold");if(t.bad>0){return 1;}return 0;}
