@@ -6,9 +6,9 @@ CYCLE="$ENGINE $LIGHT $N/lib/upright.cap $N/lib/paper.cap $N/lib/cyclist.cap"
 # What a picture takes: the athletes' camera and bodies, then the bicycle. The engine is left out, since with it a program is past the compiler's limit
 # on size: a ride is worked out first, written down (programs/ride.cap) and then drawn.
 # The native compiler counts its own runtime towards that limit, so what no picture here uses is left out too: other sports, matches, and sheets of several pictures.
-UNUSED=""; for f in matches outline easel tape sports touch gait likeness scenes plays moves gear; do UNUSED="$UNUSED research/keel-athletes/lib/$f.cap"; done
-UNUSED="$UNUSED research/keel-athletes/holding/holding.cap research/keel-athletes/holding/three.cap research/keel-visage/lib/crowd.cap research/keel-visage/lib/feeling.cap"
-picture_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; DRAWN=""; for f in $PHOTO $N/lib/no_sport.cap $LIGHT $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $N/lib/saddled.cap; do case " $DRAWN $UNUSED " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
+UNUSED=""; for f in matches outline easel tape sports touch gait likeness scenes plays moves gear moments posing girths swung; do UNUSED="$UNUSED research/keel-athletes/lib/$f.cap"; done
+UNUSED="$UNUSED research/keel-athletes/holding/holding.cap research/keel-athletes/holding/ready.cap research/keel-athletes/holding/three.cap research/keel-visage/lib/crowd.cap research/keel-visage/lib/feeling.cap"
+picture_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; DRAWN=""; for f in $(N=research/keel-athletes; bare $PHOTO) $BYSPORT $N/lib/no_sport.cap $LIGHT $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $N/lib/saddled.cap; do case $f in */veins.cap) f=research/keel-athletes/lib/plain_arms.cap;; esac; case " $DRAWN $UNUSED " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }          # with no veins on the arms, which would take a picture past the limit
 WRITTEN="research/keel-athletes/lib/carry.cap research/keel-athletes/crowd/lib/bundle.cap $N/lib/written.cap"                # after $DRAWN: a rider and a bicycle written out for another program
 ABLE="research/keel-athletes/training/frame.cap research/keel-athletes/training/able.cap $N/lib/ability.cap"                  # after $DRAWN: what a body and its training can do on a bicycle
 # For a program that measures riders or writes them down and draws no picture: call after picture_sources. Those are close to the limit, so a stand-in takes the place of what draws.
