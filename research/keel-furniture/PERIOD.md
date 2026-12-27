@@ -222,6 +222,8 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 
 **What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. After five seconds some falls still creep by up to 44 mm a second. It has not been compared with a real fall.
 
+**Not right at present.** Since the engine's rule that nothing goes through anything, the smallest pieces are nudged for ever and do not lie still: 153 of 206 were quiet after 5.8 s, a fall takes some two minutes to work out where it took half a minute, and `programs/drop_checks` does not finish in 25 minutes. The numbers of pins above are from before that. The physics engine's keepers have the case.
+
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 
 **The other rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
