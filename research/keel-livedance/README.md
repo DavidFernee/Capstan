@@ -42,3 +42,15 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 - The page needs WebGPU: recent Chrome, Edge or Safari.
 
 She is an invented adult and nobody's likeness. She wears a close top and shorts under the costume. The music is made from physics (`#1369`), with no recording.
+
+## The class at the barre
+
+`class/` draws keel-studio's class the same way: five dancers, the pianist, the room and its mirror. The movement, people, room and music are keel-studio's.
+
+- **What Capstan works out beforehand.** `class_told` writes where every bone of a person is, 25 times a second through the 28.8 seconds; `class_room` writes the room and works out its light, which never changes.
+  `class/web/dancer.py` and `room.py` pack them, 7 MB a person and 2 MB for the room.
+- **What the graphics chip does.** It carries skin and clothes by the bones, throws shadows from the six windows and from the same six in the mirror, passes light from one part of a body to another, and draws the room twice, once behind the glass.
+- **Use.** `class/draft.sh class_told`, then in a folder with keel-studio's kept people `class_told WHO 40 26000` and `dancer.py FOLDER WHO OUT`. Serve `class/web`'s `index.html`, `page.js`, `class.js` and `light.js` beside what was packed and `minuet.mp3` (keel-studio's `sound.sh`).
+- **Checked** (27 December 2026). At one moment, half of all corners are within 0.04 mm of Capstan's own and none is more than 9 mm away; the garment worn underneath is drawn in 6 mm on purpose, so that it can't show through. Every 0.4 seconds of the class: no foot is in the floor. A hand is in the barre by 13 mm at most, where it grips.
+  Two pictures were held beside the film's by eye.
+- **What is wrong.** Skin shines more than in the film. A few specks show at the men's waists from far off. The skin tears a little at the base of a thumb when seen very close. The lid of the piano reflects the room from its middle and not from where the lid is. How fast it is on a real graphics chip has not been measured yet.

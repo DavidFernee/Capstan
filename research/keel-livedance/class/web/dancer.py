@@ -35,8 +35,24 @@ def under_hair(m, k, rest):
     """For each place on a hair: the corner of the skin nearest to it, whose light it has, and how much hair lies over it, 0 to 255: how far in it is from the outermost hair that way."""
     from scipy.spatial import cKDTree
     near = np.flatnonzero(rest[:, 1] > m[:, 1].min() - 3000); r, j = cKDTree(rest[near]).query(m[k]); mid = m.mean(0); v = m - mid; far = np.linalg.norm(v, axis=1); key = np.floor(v / np.maximum(far, 1)[:, None] * 8).astype(int) + 8; key = key @ np.array([289, 17, 1]); top = np.zeros(5000); np.maximum.at(top, key, far); deep = np.clip((top[key] - far)[k] / (10 * 32), 0, 1); return (near[j] | np.round(deep * 255).astype(int) << 16).astype(np.uint32)
+def scalped(skin, colour, hair, hairs):
+    """Skin with hair thick over it takes the hair's own dark, so that where hairs are left out it isn't a bald head that is seen. How much, by the hairs near each place."""
+    from scipy.spatial import cKDTree
+    t = cKDTree(hair[::3]); near = np.flatnonzero(t.query(skin, distance_upper_bound=12 * 32)[0] < 12 * 32); many = np.array([len(x) for x in t.query_ball_point(skin[near], 12 * 32)]); u = np.clip(many / max(np.percentile(many, 70), 1) * 1.5 - .35, 0, 1)[:, None] * .9; colour[near] = colour[near] * (1 - u) + hairs.mean(0) * .45 * u; return colour
+def tucked(d, deep=6 * 32):
+    """Where one garment is worn under another, the one beneath is drawn in, or its fewer and larger faces would show through."""
+    from scipy.spatial import cKDTree
+    of = {m: [t for t in d['items'] if t['parts'][0, 0] == m] for m in (JERSEY, HOSE)}
+    if not of[JERSEY] or not of[HOSE]: return
+    def against(ts, us):
+        p, n = (np.concatenate([u[k] for u in us]).astype(float) for k in ('pos', 'nor')); tree = cKDTree(p); o = []
+        for t in ts: r, j = tree.query(t['pos'], distance_upper_bound=20 * 32); near = np.isfinite(r); v = np.full(len(r), np.nan); m = np.zeros((len(r), 3)); m[near] = n[j[near]] / 16384; v[near] = ((t['pos'][near] - p[j[near]]) * m[near]).sum(1); o.append((v, m))
+        return o
+    off = against(of[JERSEY], of[HOSE]); inner, outer = (JERSEY, HOSE) if np.nanmedian(np.concatenate([v for v, _ in off])) < 0 else (HOSE, JERSEY); moved = 0
+    for t, (v, m) in zip(of[inner], off if inner == JERSEY else against(of[HOSE], of[JERSEY])): k = np.nan_to_num(v, nan=-1e9) > -deep; t['pos'] = np.where(k[:, None], t['pos'] - m * (np.nan_to_num(v) + deep)[:, None], t['pos']); t['under'] = True; moved += k.sum()
+    print('under:', inner, 'drawn in', moved)
 def main(folder, who, out):
-    d = F.person(folder, who); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); print('ready', len(pairs))
+    d = F.person(folder, who); tucked(d); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); print('ready', len(pairs))
     V, terms, count, gv, gcount, tris, wrong = [], [], [], [], [], [[], [], []], []; at = 0; rest_all, nor_all, area_all, col_all = [], [], [], []
     for i, t in enumerate(d['items']):
         if i == 0: continue
@@ -44,7 +60,7 @@ def main(folder, who, out):
         for c in range(3): matter[t['tri'][:, c]] = t['parts'][t['of'], 0]
         l = t['look'].astype(float); kind = np.array([KIND.get(x, 0) for x in range(100)])[matter]; X = None
         w = F.shares(t, F.BONES + 4) if m != HOSE and m != JERSEY else None
-        marks = np.c_[nor, np.sqrt(np.maximum(l[:, :3], 0) / 4096), P.follows(t['bone'], t['share'])]; cuts = [cut_of(pos, t['tri'], marks, mm * (.7 if i == 3 else 1)) for mm in CUTS]; keep = np.unique(np.concatenate(cuts)); new = np.full(len(pos), -1); new[keep] = np.arange(len(keep)); n = len(keep)
+        marks = np.c_[nor, np.sqrt(np.maximum(l[:, :3], 0) / 4096), P.follows(t['bone'], t['share'])]; cuts = [cut_of(pos, t['tri'], marks, mm * (.7 if i == 3 else 1.25 if t.get('under') else 1)) for mm in CUTS]; keep = np.unique(np.concatenate(cuts)); new = np.full(len(pos), -1); new[keep] = np.arange(len(keep)); n = len(keep)
         X = F.forms(d, i, base)[keep] if i != d['eyes'] else None; full = np.zeros((n, B, 4), np.float32)
         if X is None: side = (pos[keep][:, 0] < 0).astype(int); full[np.arange(n), EYES + side] = np.c_[pos[keep], np.ones(n)]
         else: full[:, :F.BONES + 4] = X
@@ -81,6 +97,7 @@ def main(folder, who, out):
     hips = mv['hips'].astype(float); go = np.round((pl - hips[:, None]) * .5); print('furthest from the hips', np.abs(go).max() / 16); assert np.abs(go).max() < 32768; s = mv['shut'] / 1024; by = np.zeros((n, THINGS), np.int16); by[:, :mv['by'].shape[1]] = np.clip(mv['by'], -32767, 32767); by[:, LIDS], by[:, LIDS + 1] = 4096 * s * (1 - s), 1024 * s * (2 * s - 1)
     # Hair: every strand a row of places along its middle, the strands in no order, so that any first part of them is thinner hair of the same shape.
     t = d['items'][0]; p = t['pos']; m = (p[0::2] + p[1::2]) / 2; wide = np.linalg.norm(p[0::2] - p[1::2], axis=1); a, b = t['tri'].min(1) // 2, t['tri'].max(1) // 2; link = np.zeros(len(m), bool); link[a[b == a + 1]] = True; ends = np.flatnonzero(~link); begins = np.r_[0, ends[:-1] + 1]; ok = ends - begins >= 2; all_ = ok.sum(); pick = np.random.default_rng(3).permutation(np.flatnonzero(ok))[:STRANDS]; rows = [np.arange(begins[s], ends[s] + 1) for s in pick]; many = np.array([len(r) for r in rows]); k = np.concatenate(rows); z = np.cumsum(many) - many; stay = P.thinned(m[k] / 32, z, z + many - 1, 1.5); many = np.add.reduceat(stay.astype(int), z); k = k[stay]; mid = np.round(d['head'][0]).astype(int); x = np.round((m[k] - mid) * 4); hair = np.stack([two(x[:, 0], x[:, 1]), two(x[:, 2], np.round(wide[k] * 16)), coloured(t['look'][0::2][k].astype(float)), under_hair(m, k, rest)], 1)
+    on = np.flatnonzero((V[:, 1] & 255) == KIND[SKIN]); V[on, 2] = coloured(scalped(rest[on], np.concatenate(col_all)[on].astype(float), m[k], t['look'][0::2][k][:, :3].astype(float)))
     meta = dict(who=int(who), corners=at, bones=B, things=THINGS, every=40, pivot=(pivot / 32000).tolist(), eye=(eye / 32000).tolist(), head=HEAD, mid=(mid / 32000).tolist(), strands=[int(len(many)), int(all_)], moments=n, eyes=EYES, frame=(d['head'][1:] / 1048576).tolist())
     boxed(f'{out}/dancer-{who}.bin', meta, dict(V=V, first=np.r_[0, np.cumsum(np.concatenate(count))].astype(np.uint32), terms=T, gfirst=np.r_[0, np.cumsum(np.concatenate(gcount))].astype(np.uint32), gives=G, ring_first=start.astype(np.uint32), ring=(e[:, 1] | e[:, 2] << 16).astype(np.uint32), cut0=np.concatenate(tris[0]).astype(np.uint32), cut1=np.concatenate(tris[1]).astype(np.uint32), cut2=np.concatenate(tris[2]).astype(np.uint32), spots=sp, near=near, hair=hair, long=many.astype(np.uint16), turns=np.round(q * 32767).astype(np.int16), places=go.astype(np.int16), hips=(hips / 32000).astype(np.float32), by=by))
     np.save(f'{folder}/rest-{who}.npy', rest); print('corners', at, 'spots', len(sp), 'hair points', len(k), 'of', all_, 'strands')
