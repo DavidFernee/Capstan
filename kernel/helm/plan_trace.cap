@@ -16,7 +16,7 @@ import "plan.cap";
 const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
-const int ROLES = 12;
+const int ROLES = 13;
 const int TRIES = 200;
 
 struct Random { int state; }
@@ -43,7 +43,8 @@ Role role_at(int n) {
     if (n == 8) { return Role.Network; }
     if (n == 9) { return Role.Screen; }
     if (n == 10) { return Role.Storage; }
-    return Role.App;
+    if (n == 11) { return Role.App; }
+    return Role.NetworkCard;
 }
 
 int role_number(Role role) {
@@ -190,6 +191,7 @@ int somewhere(Random r, Started s, Plan p, int field) {
     }
     if (below(r, 5) == 0) { return below(r, 50); }
     int cnode = s.kernel.pages[s.threads[below(r, s.threads.len())]].cnode;
+    if (cnode == OBJ_NONE) { return below(r, 50); }          // the change before this one gave the program another thread
     return cnode * OBJ_SLOTS + below(r, PLAN_REGISTERS + 2);
 }
 
@@ -236,7 +238,7 @@ void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: prog
 
 Plan empty_plan(Edition e, List<Role> roles) {
     Plan p = new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
     for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0}); }
@@ -252,6 +254,7 @@ int main() {
     for (int i = 0; i < all.len(); i += 1) {
         for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d))) { link(robot, i, door_at(d)); } }
         if (may_use(all[i], Door.Store)) { robot.areas.push(new PlanArea{program: i, owner: i + 1, blocks: 8}); }
+        if (may_use(all[i], Door.Internet)) { robot.sites.push(new PlanSite{program: i, name: "weather.example"}); }
     }
     robot.chip = 64;
     one_system(r, robot);
@@ -263,6 +266,7 @@ int main() {
     few.push(Role.Agent);
     Plan tv = empty_plan(Edition.Television, few);
     link(tv, 0, Door.Internet);
+    tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
     link(tv, 2, Door.Display);
     one_system(r, tv);
     for (int i = 0; i < 2; i += 1) {

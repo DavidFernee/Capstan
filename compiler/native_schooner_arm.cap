@@ -43,6 +43,10 @@ const int NK_TRNG_RND64 = 3288334419;       // 0xc4000053
 const int NK_CPU_ON = 3288334339;           // 0xc4000003
 const int NK_CPU_OFF = 2214592514;          // 0x84000002
 
+// Where the board shows the ports of its PCI bus, and where among them the network card gets a page for itself.
+const int NK_ARM_PORTS = 1056899072;        // 0x3eff0000
+const int NK_ARM_CARD = 1056903168;         // 0x3eff1000
+
 const int NK_ARM_CLASS = 64;                // vectors from here on: the processor's class of an exception
 
 // Where the kernel's memory begins: its places in memory are counted from there.
@@ -90,6 +94,7 @@ export void arm_kernel_entry(NGen g) {
     arm_no_cached(g);
     arm_first_map(g);                        // before the next: it clears the page that keeps the answer
     arm_find_memory(g, no_memory);
+    if (g.hosts && g.c.share.core == 0) { arm_find_card(g, no_memory); }
     arm_no_cached(g);
     arm_settings(g);
     int no_core = new_label(g);
@@ -159,7 +164,7 @@ void arm_at_least(NGen g, int bit, int least, int lacking) {
     jcc_l(g, CC_B, lacking);
 }
 
-// reg = the 4-byte number at [base + disp], whose highest byte comes first.
+// reg = the 4-byte number at [base + disp], whose highest byte comes first. For rax, rcx and rdx.
 void arm_big(NGen g, int reg, int base, int disp) {
     load32(g, reg, base, disp);
     if (reg == RAX) {
@@ -171,17 +176,17 @@ void arm_big(NGen g, int reg, int base, int disp) {
     }
 }
 
-// Read how much memory there is from the board's description (a flattened device tree): the `reg` of the
-// node memory@4... directly below the root, which must begin where memory does. Memory is then used to its end or to
-// most_memory, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
-void arm_find_memory(NGen g, int bad) {
+// rsi = the `reg` of a node directly below the root in the board's description (a flattened device tree), two numbers of 64
+// bits: where, and how much. The node's name begins with the characters in `name` and `more`. rdi = where the tree is. Go to
+// `missing` if there is no such node, and to `bad` for anything unexpected.
+void arm_find_node(NGen g, int name, int more, int missing, int bad) {
     int next = new_label(g);
     int node = new_label(g);
     int name_end = new_label(g);
     int property = new_label(g);
     int skip = new_label(g);
     int end_node = new_label(g);
-    int within = new_label(g);
+    int found = new_label(g);
     mov_ri(g, RDI, NK_ARM_RAM);              // the same for every core
     arm_big(g, RAX, RDI, 0);
     mov_ri(g, RCX, 3490578157);              // 0xd00dfeed
@@ -203,7 +208,7 @@ void arm_find_memory(NGen g, int bad) {
     mov_rr(g, R8, RDI);
     op_rr(g, 1, R8, RAX);                    // r8 = the names of properties
     mov_ri(g, R10, 0);                       // r10 = how deep
-    mov_ri(g, RBX, 0);                       // rbx = whether this is the memory's node
+    mov_ri(g, RBX, 0);                       // rbx = whether this is the node
 
     bind(g, next);
     op_rr(g, 57, RSI, R9);
@@ -219,6 +224,8 @@ void arm_find_memory(NGen g, int bad) {
     jcc_l(g, CC_E, end_node);
     alu_ri(g, 7, RAX, 4);
     jcc_l(g, CC_E, next);
+    alu_ri(g, 7, RAX, 9);                    // the tree's end
+    jcc_l(g, CC_E, missing);
     jmp_l(g, bad);
 
     bind(g, end_node);
@@ -233,11 +240,11 @@ void arm_find_memory(NGen g, int bad) {
     alu_ri(g, 7, R10, 2);
     jcc_l(g, CC_NE, name_end);
     load32(g, RAX, RSI, 0);
-    mov_ri(g, RCX, 1869440365);              // "memo"
+    mov_ri(g, RCX, name);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_NE, name_end);
     load32(g, RAX, RSI, 4);
-    mov_ri(g, RCX, 876640626);               // "ry@4"
+    mov_ri(g, RCX, more);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_NE, name_end);
     mov_ri(g, RBX, 1);
@@ -272,6 +279,20 @@ void arm_find_memory(NGen g, int bad) {
         alu_ri(g, 7, RAX, reg[i]);
         jcc_l(g, CC_NE, skip);
     }
+    jmp_l(g, found);
+
+    bind(g, skip);
+    op_rr(g, 1, RSI, RCX);
+    alu_ri(g, 0, RSI, 3);
+    jmp_l(g, next);
+    bind(g, found);
+}
+
+// Read how much memory there is: the `reg` of the node memory@4..., which must begin where memory does. Memory is then used
+// to its end or to most_memory, whichever comes first, and that end is recorded at NK_STATE + 8.
+void arm_find_memory(NGen g, int bad) {
+    int within = new_label(g);
+    arm_find_node(g, 1869440365, 876640626, bad, bad);     // "memo", "ry@4"
     arm_big(g, RAX, RSI, 0);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, bad);
@@ -300,14 +321,44 @@ void arm_find_memory(NGen g, int bad) {
     op_rr(g, 1, RAX, RCX);
     mov_ri(g, RCX, ram(g) + NK_STATE);
     store(g, RCX, 8, RAX);   // heap-store: scalar
-    int found = new_label(g);
-    jmp_l(g, found);
+}
 
-    bind(g, skip);
-    op_rr(g, 1, RSI, RCX);
-    alu_ri(g, 0, RSI, 3);
-    jmp_l(g, next);
-    bind(g, found);
+// Turn off every device on the board's PCI bus, so that none can reach memory by itself, and then turn on the ports of the
+// first network card of the one kind that never does (NE2000): NK_STATE + 16 = the page of memory that shows its registers.
+// The page has the ports of no other device: no other has any. Without such a bus or card there is nothing to do.
+void arm_find_card(NGen g, int bad) {
+    int over = new_label(g);
+    int next = new_label(g);
+    int off = new_label(g);
+    arm_find_node(g, 1701405552, 808464704, over, bad);    // "pcie", "@100"
+    arm_big(g, RAX, RSI, 0);
+    arm_big(g, RCX, RSI, 4);
+    shift_ri(g, 4, RAX, 32);
+    op_rr(g, 9, RCX, RAX);
+    mov_rr(g, RDI, RCX);                     // rdi = the settings of the bus's first device, 4 KiB for each
+    mov_ri(g, R8, 256);                      // 32 devices with 8 functions
+    mov_ri(g, R9, NK_ARM_CARD / 4096);       // r9 = the page, for the first card
+    bind(g, next);
+    load32(g, RCX, RDI, 0);
+    mov_ri(g, RAX, 0);
+    store32(g, RDI, 4, RAX);                 // heap-store: scalar
+    mov_ri(g, RAX, 2150174956);              // 0x802910ec: the kind of card
+    op_rr(g, 57, RCX, RAX);
+    jcc_l(g, CC_NE, off);
+    op_rr(g, 133, R9, R9);
+    jcc_l(g, CC_E, off);
+    mov_ri(g, RAX, NK_ARM_CARD - NK_ARM_PORTS);
+    store32(g, RDI, 16, RAX);                // heap-store: scalar
+    mov_ri(g, RAX, 1);                       // ports, but neither memory nor reaching memory by itself
+    store32(g, RDI, 4, RAX);                 // heap-store: scalar
+    mov_ri(g, RCX, ram(g) + NK_STATE);
+    store(g, RCX, NK_STATE_CARD, R9);   // heap-store: scalar
+    mov_ri(g, R9, 0);
+    bind(g, off);
+    alu_ri(g, 0, RDI, 4096);
+    alu_ri(g, 5, R8, 1);
+    jcc_l(g, CC_NE, next);
+    bind(g, over);
 }
 
 // Until the maps are on, what the kernel writes goes past the caches of a real processor, straight to memory. So
