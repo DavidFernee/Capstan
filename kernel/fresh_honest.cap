@@ -1,0 +1,19 @@
+// Fresh isolation test: an honest worker. Every cycle it does a known computation with checked
+// arithmetic and rests. If any attacker corrupted its memory or starved its budget, the result or the
+// count would be wrong. It finishes its work within the run and reports, then ends cleanly.
+import "helm/ask.cap";
+
+int main() {
+    int rounds = 0;
+    int bad = 0;
+    while (rounds < 150) {
+        int total = 0;
+        for (int i = 1; i <= 200; i += 1) { total += i * i; }
+        if (total != 2686700) { bad += 1; }
+        rounds += 1;
+        rest();
+    }
+    if (bad == 0) { println("honest: 150 rounds, every result correct"); }
+    else { println("honest: CORRUPTED, bad=" + int_to_str(bad)); }
+    return 0;
+}

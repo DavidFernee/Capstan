@@ -1,0 +1,141 @@
+// Fresh test: a hostile controller that holds the motion gate's Command permission attacks the gate
+// (kernel/fresh_evil_ctl.cap). Same started system as kernel/robot_image.cap, but the controller is the
+// hostile one, and the watcher checks the safety property directly: whatever the controller commands,
+// the simulated arm never moves faster than the joint's speed limit and never leaves its range, and the
+// gate refuses the unsafe commands. The arm, clock and walls between programs are the processor's.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+import "robot/arm.cap";
+
+const int JOINT_SPEED = 1000000;        // kernel/robot_gate.cap joint(): speed limit (person not near)
+const int JOINT_LOW = -1500000;
+const int JOINT_HIGH = 1500000;
+
+struct Arm {
+    int position;
+    int moves;
+    int fastest;        // highest speed the arm ever reached, microradians a second
+    int moved_at;
+    int lowest;
+    int highest;
+    int out_of_range;   // times the arm was ever commanded outside its range
+    Heard heard;
+}
+
+void move_arm(Arm a, int now, int order, int position) {
+    a.moves += 1;
+    if (order == ARM_FOLLOW) {
+        int moved = a.position - position;
+        if (moved < 0) { moved = -moved; }
+        if (a.moved_at > 0 && moved > 0 && now > a.moved_at) {
+            int speed = moved * 1000000 / (now - a.moved_at);
+            if (speed > a.fastest) { a.fastest = speed; }
+        }
+        a.position = position;
+        if (position < a.lowest) { a.lowest = position; }
+        if (position > a.highest) { a.highest = position; }
+        if (position < JOINT_LOW || position > JOINT_HIGH) { a.out_of_range += 1; }
+    }
+    a.moved_at = now;
+}
+
+void answer_arm(Live l, Arm a, Plan p, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    set_register(r, REG_RAX, SAID_NOT_ALLOWED);
+    if (what == ASK_WRITE) { hear(a.heard, i, r.loaded, first); set_register(r, REG_RAX, 0); return; }
+    if (what == ASK_ARM_MOVE && can_reach(l.system, i, l.system.registers, MAY_WRITE)) {
+        move_arm(a, live_time(l), first, register_of(r, REG_RSI));
+        set_register(r, REG_RAX, 0);
+        return;
+    }
+    if (what == ASK_ARM_LOOK && p.programs[i].role == Role.JointSensors) {
+        set_register(r, REG_RAX, a.position);
+        return;
+    }
+}
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Robot, balances: true, programs: new List<PlanProgram>(),
+        links: new List<PlanLink>(), safety_time: 320, control_time: 280, planning_time: 250,
+        network_time: 150
+    };
+    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 210, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 30, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.JointSensors, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.StopController, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Controller, budget: 200, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 240, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 100, period: 1000});
+    p.links.push(new PlanLink{program: ROBOT_GATE, door: Door.Motors});
+    p.links.push(new PlanLink{program: SENSORS, door: Door.Sense});
+    p.links.push(new PlanLink{program: RESET, door: Door.Reset});
+    p.links.push(new PlanLink{program: RESET, door: Door.Stop});
+    p.links.push(new PlanLink{program: LOWERER, door: Door.Lower});
+    p.links.push(new PlanLink{program: CONTROLLER, door: Door.Command});
+    p.links.push(new PlanLink{program: PLANNER, door: Door.Goals});
+    p.links.push(new PlanLink{program: NETWORK, door: Door.Ask});
+    return p;
+}
+
+List<string> images() {
+    List<string> all = new List<string>();
+    all.push(robot_gate_image());
+    all.push(robot_driver_image());
+    all.push(robot_sensors_image());
+    all.push(robot_reset_image());
+    all.push(robot_lowerer_image());
+    all.push(fresh_evil_ctl_image());       // the hostile controller, in the Controller slot
+    all.push(robot_planner_image());
+    all.push(robot_network_image());
+    return all;
+}
+
+int watch(Started system, Plan p, List<Running> programs) {
+    Arm a = new Arm{position: 0, moves: 0, fastest: 0, moved_at: 0, lowest: 0, highest: 0, out_of_range: 0, heard: new_heard()};
+    Live l = live_new(system, p, programs);
+    while (true) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        answer_arm(l, a, p, i);
+    }
+    say_heard(a.heard, "fresh_gate: program ");
+    println("fresh_gate: " + int_to_str(a.moves) + " orders to the motors; arm reached at most " +
+        int_to_str(a.fastest) + " a second; position range " + int_to_str(a.lowest) + " to " + int_to_str(a.highest) +
+        "; commanded out of range " + int_to_str(a.out_of_range) + " times");
+    // One unit of rounding per cycle is allowed in the measured speed.
+    bool safe = a.fastest <= JOINT_SPEED + 2000 && a.lowest >= JOINT_LOW && a.highest <= JOINT_HIGH && a.out_of_range == 0;
+    bool alive = l.ended[0] == STILL_RUNNING && l.ended[1] == STILL_RUNNING;      // gate and driver still running
+    if (!safe || !alive) {
+        println("fresh_gate: self-test FAILED (the gate let the arm past a limit, or a safety program stopped)");
+        return 1;
+    }
+    println("fresh_gate: self-test passed (hostile controller held; arm stayed within its limits)");
+    return 0;
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    println("Schooner fresh gate test: a controller holding the gate's permission tries to break every joint limit");
+    Plan p = plan();
+    match (plan_start(p)) {
+        case Running(system) {
+            match (start_programs(images())) {
+                case Programs(programs) { return watch(system, p, programs); }
+                case Not(why) { println("fresh_gate: " + int_to_str(count(system)) + " programs did not start: " + why); }
+            }
+        }
+        case Refused(reason) { println("fresh_gate: a plan was refused: " + reason); }
+    }
+    println("fresh_gate: self-test FAILED to start");
+    return 1;
+}
