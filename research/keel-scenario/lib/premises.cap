@@ -54,8 +54,8 @@ export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int roo
             int m2=m_least_(self.room,self.left);if(self.left-m2<5||last+2>=MOST_ROOMS){m2=self.left;}self.left-=m2;self.parts.push(part_of_(self.d,self.k,m2,m2,true));self.full.push(-1);}}
 }
 export Premises premises(Drawn d,Bank k){int room=m_least_(d.of(CELL),d.of(FLOOR));int left=d.of(FLOOR)-room;if(left<5){left=0;}int goods=room;
-    // some fires never leave the thing they started on
-    if(chance_of(d.seed,FIGURES)%1000<d.of(STAYS)){goods=m_least_(d.of(ITEM),room);left=0;}
+    // some fires never leave the thing they started on, and some take the goods around it and stop there
+    int kind=chance_of(d.seed,FIGURES)%1000;if(kind<d.of(STAYS)){goods=m_least_(d.of(ITEM),room);left=0;}else if(kind<d.of(STAYS)+d.of(PILES)){goods=m_least_(d.of(PILE),room);left=0;}
     Premises p=new Premises{d:d,k:k,parts:new List<Swift>(),full:new List<int>(),room:room,left:left,now:0,inside:-1};p.parts.push(part_of_(d,k,room,goods,false));p.full.push(-1);return p;}
 export int m_most_(int a,int b){if(a>b){return a;}return b;}
 export int m_least_(int a,int b){if(a<b){return a;}return b;}
