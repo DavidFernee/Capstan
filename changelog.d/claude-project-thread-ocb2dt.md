@@ -58,3 +58,4 @@
   about where `tools/hol_storage_check.py` reads from the source that an area lies.
 - Schooner: a program can use Seachest. Its test of the program that it is in now works wherever the kernel puts that; a changed
   program still stops. The kernel cannot use Seachest.
+- HOL: `lib/hol/power_cut.cap` proves that a power cut never spoils a save in Schooner's storage, whatever step it comes at.

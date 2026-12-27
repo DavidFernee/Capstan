@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Generate lib/hol/storage_ops.cap: where kernel/storage/areas.cap puts things on the chip, as HOL terms
-read from its source. lib/hol/storage.cap proves about these terms that no two areas ever meet.
+read from its source. lib/hol/storage.cap proves about these terms that no two areas ever meet, and
+lib/hol/power_cut.cap that a power cut never spoils a save.
 
 The terms are about area i, which begins at sector `first i` and has `len i` sectors of `sec` words:
   place    the word of the chip that offset o of the area is; o < len i * sec was checked
   sector   the sector of the chip that sector e of the area is; e < len i was checked
   next     where the area after it begins
   begin    where the first area begins
+  root     the word of the area where root s begins, with sectors of w words
+  cells    the word of the area where half h begins, with k sectors in each half
 
 They only say something about the running code because of what this tool refuses:
   - a source in which the chip is touched anywhere but in the functions named in TOUCHES. For an area that is
     done in three, each of which asks `area_place` or `area_sector` first and does nothing if the
     answer is -1. The rest touch only the heads, in the first two sectors, and are held to their text;
   - one in which an area could be made anywhere but in `lay_out`, or changed afterwards;
-  - one in which a request could use another area than that of the client who asks.
+  - one in which a request could use another area than that of the client who asks;
+  - one in which a save is written, or a root read, in any other way than lib/hol/power_cut.cap is about: the other root
+    loses its mark first and is erased; then the other half is erased and written; then the new root, all but its mark;
+    and its mark last. Between these the chip is told to settle.
 Each function that these rest on is compared word for word with the text here (comments and spacing aside), except for
 the four expressions that become the terms. So a change to one of them has to be read by a person, who changes this too.
 
@@ -35,7 +41,7 @@ class Refused(Exception):
     pass
 
 
-# What each function must be, with <name> where an expression is read into a term.
+# What each function must be, with <name> where an expression is read into a term, and TEXT for any string.
 TEXT = {
     "area_sectors": "{ return ROOT_SECTORS + 2 * a.half; }",
     "area_place": """{
@@ -81,6 +87,88 @@ TEXT = {
     "owned_at": """{
         for (int i = 0; i < owners.len(); i += 1) { if (owners[i].owner == owner) { return i; } }
         return -1; }""",
+    "half_sectors": "{ return (blocks * CELL_WORDS + shape.sector_words - 1) / shape.sector_words; }",
+    "cell_offset": "{ return <cells> + n * CELL_WORDS; }",
+    "check_word": """{
+        int sum = 1469598103934665603;
+        for (int i = 1; i < record.len() - 1; i += 1) { sum = wrapping_mul(sum ^ record[i], 1099511628211) ^ (sum >>> 29); }
+        return sum; }""",
+    "record_sound": "{ return record[0] == mark && record[record.len() - 1] == check_word(record); }",
+    "no_root": "{ return new SavedRoot{number: 0, slot: 1, half: 1, blocks: 0, key: new List<int>(KEY_WORDS, 0)}; }",
+    "read_root": """{
+        List<int> r = new List<int>();
+        for (int i = 0; i < ROOT_WORDS; i += 1) { r.push(area_word(s, a, <root> + i)); }
+        bool sound = record_sound(r, ROOT_MARK) && r[1] >= 1 && r[1] < STORE_MAX_NUMBER && (r[2] == 0 || r[2] == 1) &&
+            r[3] >= 0 && r[3] <= a.blocks;
+        if (!sound) { return no_root(); }
+        SavedRoot root = new SavedRoot{number: r[1], slot: slot, half: r[2], blocks: r[3], key: new List<int>()};
+        for (int i = 0; i < KEY_WORDS; i += 1) { root.key.push(r[4 + i]); }
+        return root; }""",
+    "last_root": """{
+        SavedRoot zero = read_root(s, a, 0);
+        SavedRoot one = read_root(s, a, 1);
+        if (one.number > zero.number) { return one; }
+        return zero; }""",
+    "clear_root": """{
+        if (area_word(s, a, <root>) == ROOT_MARK) { area_set(s, a, <root>, 0); }
+        s.chip.chip_settle();
+        area_erase(s, a, slot);
+        s.chip.chip_settle(); }""",
+    "write_root": """{
+        List<int> r = new List<int>();
+        r.push(ROOT_MARK);
+        r.push(root.number);
+        r.push(root.half);
+        r.push(root.blocks);
+        for (int i = 0; i < KEY_WORDS; i += 1) { r.push(root.key[i]); }
+        r.push(0);
+        r[ROOT_WORDS - 1] = check_word(r);
+        for (int i = 1; i < ROOT_WORDS; i += 1) { area_set(s, a, <root> + i, r[i]); }
+        s.chip.chip_settle();
+        area_set(s, a, <root>, ROOT_MARK);
+        s.chip.chip_settle(); }""",
+    "store_begin": """{
+        if (!known_client(s, who)) { return StoreAnswer.No(TEXT); }
+        Client c = s.clients[who];
+        if (c.last.number >= STORE_MAX_NUMBER - 1) { return StoreAnswer.No(TEXT); }
+        clear_root(s, c.area, 1 - c.last.slot);
+        int half = 1 - c.last.half;
+        for (int i = 0; i < c.area.half; i += 1) { area_erase(s, c.area, ROOT_SECTORS + half * c.area.half + i); }
+        c.saving = true;
+        c.next = 0;
+        return StoreAnswer.Did; }""",
+    "store_write": """{
+        if (!known_client(s, who)) { return StoreAnswer.No(TEXT); }
+        Client c = s.clients[who];
+        if (!c.saving) { return StoreAnswer.No(TEXT); }
+        if (n != c.next) { return StoreAnswer.No(TEXT); }
+        if (n >= c.area.blocks) { return StoreAnswer.No(TEXT); }
+        if (cell.len() != CELL_WORDS) { return StoreAnswer.No(TEXT); }
+        int at = cell_offset(s.shape, c.area, 1 - c.last.half, n);
+        for (int i = 0; i < CELL_WORDS; i += 1) { area_set(s, c.area, at + i, cell[i]); }
+        c.next += 1;
+        return StoreAnswer.Did; }""",
+    "store_read": """{
+        if (!known_client(s, who)) { return StoreAnswer.No(TEXT); }
+        Client c = s.clients[who];
+        if (c.last.number == 0) { return StoreAnswer.No(TEXT); }
+        if (n < 0 || n >= c.last.blocks) { return StoreAnswer.No(TEXT); }
+        if (cell.len() != CELL_WORDS) { return StoreAnswer.No(TEXT); }
+        int at = cell_offset(s.shape, c.area, c.last.half, n);
+        for (int i = 0; i < CELL_WORDS; i += 1) { cell[i] = area_word(s, c.area, at + i); }
+        return StoreAnswer.Did; }""",
+    "store_finish": """{
+        if (!known_client(s, who)) { return StoreAnswer.No(TEXT); }
+        Client c = s.clients[who];
+        if (!c.saving) { return StoreAnswer.No(TEXT); }
+        if (key.len() != KEY_WORDS) { return StoreAnswer.No(TEXT); }
+        s.chip.chip_settle();
+        SavedRoot root = new SavedRoot{number: c.last.number + 1, slot: 1 - c.last.slot, half: 1 - c.last.half, blocks: c.next, key: new List<int>()};
+        for (int i = 0; i < KEY_WORDS; i += 1) { root.key.push(key[i]); }
+        write_root(s, c.area, root);
+        c.saving = false;
+        c.last = root;
+        return StoreAnswer.Did; }""",
     "known_client": "{ return who >= 0 && who < s.clients.len(); }",
 }
 # Pieces that must be in a function, in this order.
@@ -109,8 +197,12 @@ TOUCHES = set(AREA) | set(HEAD)
 FOR_AN_AREA = {"read_root", "last_root", "clear_root", "write_root"}            # they are given it as `a`
 # What a name in the four expressions stands for.
 NAMES = {"a.first": "first i", "shape.sector_words": "sec", "offset": "o", "sector": "e", "area_sectors(a)": "len i", "+": "+", "*": "*"}
+# And in those of a save, where w and k are the words of a sector and the sectors of a half.
+SAVE_NAMES = {"shape.sector_words": "w", "s.shape.sector_words": "w", "a.half": "k", "half": "h", "slot": "s", "root.slot": "s",
+              "(": "(", ")": ")", "+": "+", "*": "*"}
+SAVE = ("root", "cells")
 
-TOKEN = re.compile(r"\s+|//[^\n]*|(<(?:place|sector|next|begin)>|\d+|\w+|\+=|==|!=|<=|>=|&&|\|\||[-+*/%<>=!&|^.,;:?(){}\[\]])")
+TOKEN = re.compile(r"\s+|//[^\n]*|(<(?:place|sector|next|begin|root|cells)>|\d+|\w+|\+=|==|!=|<=|>=|&&|\|\||[-+*/%<>=!&|^.,;:?(){}\[\]])")
 
 
 def tokens(text):
@@ -143,7 +235,7 @@ def term(name, toks, consts):
     text = "".join(toks)
     out = []
     while text:
-        for source, hol in sorted(NAMES.items(), key=lambda n: -len(n[0])):
+        for source, hol in sorted((SAVE_NAMES if name in SAVE else NAMES).items(), key=lambda n: -len(n[0])):
             if text.startswith(source):
                 out.append(hol)
                 text = text[len(source):]
@@ -161,9 +253,17 @@ def compare(name, found, expected, terms, consts):
     want, at = tokens(expected), 0
     for i, w in enumerate(want):
         if w[0] == "<" and len(w) > 2:
-            end = found.index(";", at)
-            terms[w[1:-1]] = term(w[1:-1], found[at:end], consts)
+            after = want[i + 1:i + 4]                       # the expression goes on until what has to follow it
+            end = next((e for e in range(at, len(found)) if found[e:e + len(after)] == after), None)
+            if end is None:
+                raise Refused(f"{name} is not what the proof is about, after: {' '.join(found[max(0, at - 6):at])}")
+            said = term(w[1:-1], found[at:end], consts)
+            if terms.setdefault(w[1:-1], said) != said:
+                raise Refused(f"{name} finds the {w[1:-1]} of an area in another place: {said}")
             at = end
+            continue
+        if at < len(found) and w == "TEXT" and found[at].startswith("STR_"):
+            at += 1
             continue
         if at >= len(found) or found[at] != w:
             raise Refused(f"{name} is not what the proof is about, near: {' '.join(found[max(0, at - 6):at + 6])}")
@@ -222,6 +322,8 @@ def read(src):
         holds(name, fns[name][1], pieces)
     if not (consts["HEAD_SECTORS"] == 2 and consts["HEAD_WORDS"] >= 1 and consts["ROOT_SECTORS"] == 2 and consts["BLANK"] == -1):
         raise Refused("the heads have another size than the proof is about")
+    if not (consts["ROOT_WORDS"] == 13 and consts["KEY_WORDS"] == 8 and consts["CELL_WORDS"] >= 1 and consts["HEAD_WORDS"] >= consts["ROOT_WORDS"]):
+        raise Refused("a root has another size than the proof is about")
 
     # The chip is touched nowhere else, and nobody else is handed it.
     for name, (_, toks) in fns.items():
@@ -287,8 +389,10 @@ def generate(root):
            "// Where area i of the storage lies on the chip, as HOL terms. The tool's first lines say what the names mean and",
            "// what it refuses; lib/hol/storage.cap uses the terms.", ""]
     said = {"begin": "The sector where the first area begins.", "next": "How many sectors after an area's first the next one begins.",
-            "place": "The word that offset o of the area is.", "sector": "The sector that sector e of the area is."}
-    for name in ("begin", "next", "place", "sector"):
+            "place": "The word that offset o of the area is.", "sector": "The sector that sector e of the area is.",
+            "root": "The word of the area where root s begins, with sectors of w words.",
+            "cells": "The word of the area where half h begins, with k sectors in each half."}
+    for name in ("begin", "next", "place", "sector", "root", "cells"):
         out += [f"// {said[name]}", f'export string storage_{name}() {{ return "{terms[name]}"; }}', ""]
     return "\n".join(out[:-1]) + "\n"
 

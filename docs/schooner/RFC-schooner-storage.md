@@ -126,12 +126,18 @@ In Capstan's own proof checker, from the service's source as a tool reads it, li
 **ST-1 and ST-2 are proved** (`lib/hol/storage.cap`), for any number of areas of any sizes and any offsets, and
 hold for erasing too. `tools/hol_storage_check.py` reads from `kernel/storage/areas.cap` where an area lies. It refuses a source in which the chip
 is reached for an area in any other way, an area is changed after it was made, or a request could use another area than
-that of the program that asks. 23 faults planted in the source were all refused. Doing this found one weakness: the store kept
-the chip's shape in a record that its caller could still change. It now keeps a copy. ST-3, ST-4 and ST-5 are not proved.
+that of the program that asks. 39 faults planted in the source were all refused. Doing this found one weakness: the store kept
+the chip's shape in a record that its caller could still change. It now keeps a copy.
 
-ST-4 rests on the device doing what it promised: that what it says is written is written, in that
-order. It also rests on a half-written root not checking out. ST-5 rests on no theorem about the cipher; it is about places and
-order. That nothing is stored unsealed is a matter of the tool's reading: the source has one place that writes blocks.
+**ST-4 is proved** (`lib/hol/power_cut.cap`): after any number of steps, each done or cut off, some save that was asked
+for is there whole, never an older one than the last finished, and it is the one that is read after a restart. The same
+tool refuses a source that writes a save in another order. The proof rests on three things about the chip: a power cut
+changes only the word or the sector that was being changed; what the chip says is there to stay is; and a sector
+whose erasing was cut off does not by chance begin with the mark. It needs nothing of the check word. Planning it
+found a weak spot that the tests had not: a mark that had been cut off was cleared before its sector was erased, and clearing it in part
+could have made it whole for a moment. Such a mark is now left alone. ST-3 and ST-5 are not proved. ST-5 is about places and order,
+not about the cipher. That nothing is stored unsealed is a matter of the tool's reading: the source has one place that
+writes blocks.
 
 Tests, besides: power cut after every single write of a save, with the last write torn at each word; a hostile
 program that sends every request with extreme numbers; a head and roots spoiled at every word; two
@@ -156,7 +162,7 @@ so that a block does not travel in messages, and later an IOMMU and a real disk.
 
 1. **ST-A** Seachest in a program that is moved: its self-test over the program as it was before. **Written and tested** on both processors.
 2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4). **Written and
-   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1 and ST-2 are proved; ST-4 and ST-5 are next.
+   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1, ST-2 and ST-4 are proved; ST-5 is not.
 3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. The tools that read the plan and the role table are run again.
 4. **ST-D** The flash driver, and an image that saves, restarts and reads in QEMU.
 5. **ST-E** The same on the MacBook.

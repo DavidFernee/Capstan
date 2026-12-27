@@ -138,9 +138,10 @@ SavedRoot last_root<T: Chip<T>>(Store<T> s, StoreArea a) {
     return zero;
 }
 
-// Make a slot hold no root. Its mark goes first, so that a sector that was erased in part is never one.
+// Make a slot hold no root. Its mark goes first, so that a sector that was erased in part is never one. A mark that was
+// cut off is left as it is: taking its last ones away could make it whole for a moment, over a root that is not.
 void clear_root<T: Chip<T>>(Store<T> s, StoreArea a, int slot) {
-    area_set(s, a, slot * s.shape.sector_words, 0);
+    if (area_word(s, a, slot * s.shape.sector_words) == ROOT_MARK) { area_set(s, a, slot * s.shape.sector_words, 0); }
     s.chip.chip_settle();
     area_erase(s, a, slot);
     s.chip.chip_settle();
