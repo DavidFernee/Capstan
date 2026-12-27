@@ -221,7 +221,7 @@ For each operation, state its atomicity class: no effect before success, prefix 
 
 ## 10. Concurrency and protocol semantics
 
-The current language has no threads; data races are absent from the current source model, not solved by a concurrency type system.
+*Update, 28 December 2026:* the language has actors (decisions D1–D29, #1044; built in #1355), whose rules are in [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). They share no memory, so a data race cannot be written. The two paragraphs below are kept as the requirements from before that decision.
 
 Any future concurrency design must start with structured task lifetimes, cancellation propagation, bounded task creation, queue/backpressure semantics, data ownership or synchronisation, and protocol/session state. Detached tasks, unbounded spawn, implicit shared mutation and unbounded retries are not admitted in Safe profile.
 

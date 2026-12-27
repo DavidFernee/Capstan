@@ -78,3 +78,5 @@
 - `Bytes` may be sent between actors, and an actor may read and build `Bytes`; they counted as waiting before.
 - The unused bytes of an optional number no longer carry what lay on the stack, which a message could copy into the
   heap of another actor. No program could read them.
+- Concurrency D1: the README, status page, design map and threat documents say what actors do, what is
+  tested, what is proved about models, and what is not claimed.

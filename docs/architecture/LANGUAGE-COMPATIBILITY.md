@@ -35,7 +35,7 @@ A feature being accepted by the existing compiler does not mean it is supported 
 | IO and process/SQL APIs | Runtime builtins with external effects | Excluded | Capability model, effect system, deterministic failure and resource contracts |
 | GC and heap limits | Runtime-managed memory and resource cap | Excluded | Allocation graph, roots, collector and heap-accounting semantics |
 | Closures/generics/Result | Planned language extensions | Not in current v0.1 core | Specify before implementation and add proof obligations |
-| Concurrency | Planned | Not in current core | Ownership, synchronisation and happens-before model |
+| Concurrency | Actors, in both backends (#1355); surface not yet stable | Not in current core | Model of actors, heaps and messages |
 
 ## 3. Compatibility decisions recorded
 
