@@ -51,7 +51,7 @@ export void halyard_put(ByteBuffer table, ByteInt at, ByteInt v) {
 // is used. Rare symbols get longer codes, and what room is left over shortens the ones that gain most, until
 // the code is complete. A symbol that is not used gets none.
 //! needs 0 <= first, first <= 288, 1 <= n, n <= 288
-void pack_lengths(ByteBuffer often, ByteBuffer lengths, int first, int n) {
+export void halyard_lengths(ByteBuffer often, ByteBuffer lengths, int first, int n) {
     ByteInt total = 0;
     //! keeps 0 <= total, total <= 4294967295 * i
     for (int i = 0; i < n; i += 1) { total += halyard_get(often, first + i); }
@@ -90,9 +90,9 @@ void pack_lengths(ByteBuffer often, ByteBuffer lengths, int first, int n) {
     }
 }
 
-// The codes for those lengths, as the format gives them out, first bit lowest: code * 16 + length.
+// The codes for those lengths, as the formats give them out: code * 16 + length. Turned, the first bit is lowest.
 //! needs 0 <= first, first <= 288, 1 <= n, n <= 288
-void pack_codes(ByteBuffer lengths, ByteBuffer codes, int first, int n) {
+export void halyard_codes(ByteBuffer lengths, ByteBuffer codes, int first, int n, bool turn) {
     ByteInt code = 0;
     //! keeps 0 <= code, code <= 65535
     for (int length = 1; length <= 15; length += 1) {
@@ -107,6 +107,7 @@ void pack_codes(ByteBuffer lengths, ByteBuffer codes, int first, int n) {
                     turned = ((turned * 2) & 65535) | (left & 1);
                     left = left >>> 1;
                 }
+                if (!turn) { turned = code; }
                 halyard_put(codes, first + i, turned * 16 + length);
                 code = (code + 1) & 65535;
             }
@@ -170,10 +171,10 @@ ByteInt pack_far_symbol(ByteInt distance) {
 void pack_block(PackBits b, ByteBuffer items, ByteInt n, ByteBuffer often, Tainted bool last) {
     ByteBuffer lengths = halyard_zeros(PACK_SYMBOLS * 4);
     ByteBuffer codes = halyard_zeros(PACK_SYMBOLS * 4);
-    pack_lengths(often, lengths, 0, 286);
-    pack_lengths(often, lengths, PACK_FAR, 30);
-    pack_codes(lengths, codes, 0, 286);
-    pack_codes(lengths, codes, PACK_FAR, 30);
+    halyard_lengths(often, lengths, 0, 286);
+    halyard_lengths(often, lengths, PACK_FAR, 30);
+    halyard_codes(lengths, codes, 0, 286, true);
+    halyard_codes(lengths, codes, PACK_FAR, 30, true);
     if (last) { pack_bits(b, 5, 3); } else { pack_bits(b, 4, 3); }
     // 286 and 30 symbols; then the lengths of the sixteen codes for lengths, always four bits each.
     pack_bits(b, 29, 5);

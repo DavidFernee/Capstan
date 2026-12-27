@@ -14,6 +14,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
 K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
+V = "lib/halyard/jpeg_write.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -79,8 +80,8 @@ BREAKS = [
     ("a sample put outside the plane", J, "if (at + c < plane.len()) { ", "if (at + c <= plane.len()) { "),
     ("a sample above 255", J, "plane.set(at + c, halyard_clamp(w.held[r * 8 + c] + 128))", "plane.set(at + c, w.held[r * 8 + c] + 128)"),
     ("a dot turned out of the picture", J, "first += down * (f.height - 1)", "first += down * f.height"),
-    ("a segment longer than the file", J, '            if (size > b.len() - data) { return deadeye_no_picture("truncated"); }\n', ""),
-    ("a segment with less than no length", J, '            if (size < 0) { return deadeye_no_picture("bad_header"); }\n', ""),
+    ("a segment longer than the file", J, '            if (size > b.len() - data) { return "truncated"; }\n', ""),
+    ("a segment with less than no length", J, '            if (size < 0) { return "bad_header"; }\n', ""),
     ("a scan that begins again at itself", J, "next = jpeg_next_marker(b, s.bits.at);", "next = at;"),
     ("a shift the format has not got", J, " || shift > 13 ", " "),
     ("a code changed after it is in the list", J, "{ codes[i] = code; }", "{ codes[i] = code; code.counts.push(1); }"),
@@ -131,6 +132,11 @@ BREAKS = [
     ("frames with no limit", M, "    if (out.len() > FLAC_WRITE_MOST - body.len()) { return false; }\n", ""),
     ("a sound of no channels", M, "s.channels < 1 || ", ""),
     ("a sound that says it is longer than any", M, "total > 1073000000 || ", ""),
+    ("a photograph written with no limit", V, "    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }\n    ByteInt hold", "    ByteInt hold"),
+    ("a run of zeros that never ends", V, "zeros -= 16; }", "zeros -= 0; }"),
+    ("a divisor that is not a byte", V, "if (v < 1 || v > 255) { v = 1; o.full = true; }", ""),
+    ("a code with more symbols of a length than a byte holds", V, "        if (n > 255) { n = 255; o.full = true; }\n", ""),
+    ("a level kept in a place that is not there", V, "o.last[which] = level;", "o.last[which + 1] = level;"),
     ("a compared picture shorter than the other", R, "    if (a.len() != b.len()) { return false; }\n", ""),
     ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
 ]

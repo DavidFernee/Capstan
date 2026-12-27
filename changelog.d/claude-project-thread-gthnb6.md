@@ -3,15 +3,16 @@
   and nothing else: names, places, text, profiles and anything after the end are left behind. What may be
   unpacked is worked out from the picture's size first, so a small file cannot become a large one.
 - **Halyard opens JPEG photos**, plain and progressive, grey and colour, the right way up
-  (`lib/halyard/jpeg_read.cap`). Place, time, maker and preview pictures in the file are left behind. Four inks,
+  (`lib/halyard/jpeg_read.cap`). Place, time, maker and preview pictures in the file are left behind. A grey photo whose header asks for shared-out blocks is
+  read as other programs read it. Four inks,
   twelve bits and arithmetic coding are refused. `lib/halyard/still.cap` opens any of the three kinds, and
   gives a picture's size from its header alone.
 - **Halyard opens GIF pictures** (`lib/halyard/gif_read.cap`); an animation gives its first.
 - **Halyard opens FLAC music** (`lib/halyard/flac_read.cap`), whole or a frame at a time, up to 24 bits and
   eight channels.
 - **Halyard rebuilds a picture or music from outside as a clean file** (`lib/halyard/rebuild.cap`): one strict form
-  of PNG or FLAC, written anew from what the file showed, and opened again and compared before it is given out.
+  of PNG, JPEG or FLAC, written anew from what the file showed, and opened again and compared before it is given out.
 - **No file can make the PNG, JPEG, GIF or FLAC decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 2,494 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 2,617 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.

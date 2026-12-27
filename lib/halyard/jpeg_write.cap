@@ -1,0 +1,289 @@
+// Deadeye: writes a photograph that came as JPEG as a JPEG file of one strict form, with nothing lost.
+//
+// A JPEG holds its picture as whole numbers (coefficients) for blocks of 8 by 8 samples. These are the
+// numbers of the file that was opened, packed anew with codes made here; no scan, table or code of the old
+// file is copied, so the picture is the same to the last pixel and the file is about as small.
+//
+// The form: SOI; for a photo held another way up, one Exif block with that number and nothing else; for
+// parts that are red, green and blue as they are, Adobe's mark; a table of divisors for each part; SOF0;
+// four codes (two if grey); one scan; EOI. Nothing else, before, between or after. Blocks that lie wholly
+// outside the picture are written empty. What lies outside it within a block at its edge is kept, since it
+// cannot be told apart from the rest of the block.
+//
+// A file whose numbers do not fit this form (none that a camera writes) gives none, and is kept as PNG.
+
+import "picture.cap";
+import "pack.cap";
+import "jpeg_read.cap";
+
+const int JPEG_WRITE_MOST = 1072000000;     // no more than this is written
+const int JPEG_CODE = 257;                  // places for one code's symbols, and one that is never used
+const int JPEG_BANDS = 514;                 // the codes for bands begin here, after the two for levels
+
+//! always 0 <= hold, hold <= 255, 0 <= count, count <= 7, last.len() == 3
+//! items last -32768 <= item, item <= 32767
+struct JpegOut {
+    ByteBuffer out;
+    ByteBuffer often;       // how often each symbol of each code is used
+    ByteBuffer codes;       // each symbol's code * 16 + its length
+    List<ByteInt> last;     // each part's last level, which the next one is counted from
+    ByteInt hold;           // bits not written yet, the last one lowest
+    ByteInt count;
+    bool counting;          // the first time through nothing is written, and symbols are counted
+    Tainted bool full;      // too long, or a number the form has no room for
+}
+
+//! needs 0 <= n, n <= 16, 0 <= v, v <= 65535
+void jpeg_give(JpegOut o, ByteInt v, ByteInt n) {
+    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+    ByteInt hold = (o.hold << n) | (v & ((1 << n) - 1));
+    ByteInt count = o.count + n;
+    //! keeps 0 <= count, count <= 23, o.out.len() <= start(o.out.len()) + 2 * k, k <= 2
+    for (int k = 0; k < 2; k += 1) {
+        if (count >= 8) {
+            count -= 8;
+            ByteInt c = (hold >>> count) & 255;
+            o.out.push(c);
+            if (c == 255) { o.out.push(0); }    // so that no byte of the scan looks like a marker
+        }
+    }
+    o.hold = hold & ((1 << (count & 7)) - 1) & 255;
+    o.count = count & 7;
+}
+
+// A symbol of the code that begins at place `code`, and the n bits after it.
+//! needs 0 <= code, code <= 771, 0 <= symbol, symbol <= 255, 0 <= n, n <= 16, 0 <= v, v <= 65535
+void jpeg_give_symbol(JpegOut o, int code, ByteInt symbol, ByteInt v, ByteInt n) {
+    if (o.counting) {
+        halyard_put(o.often, code + symbol, halyard_get(o.often, code + symbol) + 1);
+        return;
+    }
+    ByteInt c = halyard_get(o.codes, code + symbol);
+    jpeg_give(o, (c >>> 4) & 65535, c & 15);
+    jpeg_give(o, v, n);
+}
+
+// How many bits v takes, without its sign.
+//! needs -65535 <= v, v <= 65535
+//! gives 0 <= result, result <= 16
+ByteInt jpeg_bits(ByteInt v) {
+    ByteInt size = v;
+    if (v < 0) { size = -v; }
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 16
+    while (n < 16 && (1 << n) <= size) { n += 1; }
+    return n;
+}
+
+// v as the bits a file has for it: a number below 0 is written one lower, without its sign.
+//! needs -65535 <= v, v <= 65535, 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+ByteInt jpeg_spelled(ByteInt v, ByteInt n) {
+    if (v < 0) { return (v + (1 << n) - 1) & 65535; }
+    return v;
+}
+
+// One block: its level, counted from the last one's, and its bands, each after a count of zeros.
+//! needs 0 <= which, which <= 2, 0 <= at, at <= 1099511627776
+void jpeg_give_block(JpegOut o, ByteBuffer store, List<int> order, int which, ByteInt at) {
+    int own = 0;
+    if (which > 0) { own = JPEG_CODE; }
+    ByteInt level = jpeg_get(store, at);
+    ByteInt change = level - o.last[which];
+    o.last[which] = level;
+    ByteInt size = jpeg_bits(change);
+    if (size > 11) { o.full = true; return; }
+    jpeg_give_symbol(o, own, size, jpeg_spelled(change, size), size);
+    ByteInt zeros = 0;
+    //! keeps 0 <= zeros, zeros <= k
+    for (int k = 1; k < 64; k += 1) {
+        ByteInt v = jpeg_get(store, at + 2 * halyard_fixed(order, k, 63));
+        if (v == 0) {
+            zeros += 1;
+        } else {
+            //! keeps 0 <= zeros, zeros <= 64
+            while (zeros > 15) { jpeg_give_symbol(o, JPEG_BANDS + own, 240, 0, 0); zeros -= 16; }
+            size = jpeg_bits(v);
+            if (size > 10) { o.full = true; return; }
+            jpeg_give_symbol(o, JPEG_BANDS + own, ((zeros << 4) | size) & 255, jpeg_spelled(v, size), size);
+            zeros = 0;
+        }
+    }
+    if (zeros > 0) { jpeg_give_symbol(o, JPEG_BANDS + own, 0, 0, 0); }
+}
+
+// A block outside the picture: no change of level, and no bands.
+//! needs 0 <= which, which <= 2
+void jpeg_give_empty(JpegOut o, int which) {
+    int own = 0;
+    if (which > 0) { own = JPEG_CODE; }
+    jpeg_give_symbol(o, own, 0, 0, 0);
+    jpeg_give_symbol(o, JPEG_BANDS + own, 0, 0, 0);
+}
+
+// Every block of the picture, unit by unit.
+void jpeg_give_scan(JpegOut o, JpegFacts f, ByteBuffer store, List<int> order) {
+    for (int i = 0; i < 3; i += 1) { o.last[i] = 0; }
+    for (ByteInt y = 0; y < f.units_down; y += 1) {
+        for (ByteInt x = 0; x < f.units_across; x += 1) {
+            for (int which = 0; which < 3 && which < f.parts.len(); which += 1) {
+                JpegPart p = f.parts[which];
+                for (ByteInt v = 0; v < p.down_unit; v += 1) {
+                    for (ByteInt h = 0; h < p.across_unit; h += 1) {
+                        ByteInt down = y * p.down_unit + v;
+                        ByteInt across = x * p.across_unit + h;
+                        if (down * 8 < p.high && across * 8 < p.wide) {
+                            jpeg_give_block(o, store, order, which, p.first + (down * p.across + across) * 128);
+                        } else {
+                            jpeg_give_empty(o, which);
+                        }
+                    }
+                }
+            }
+        }
+        if (o.full) { return; }
+    }
+}
+
+// Makes the code whose symbols begin at place `code`, and writes it as a table.
+//! needs 0 <= code, code <= 771, 0 <= name, name <= 255
+void jpeg_give_code(JpegOut o, int code, ByteInt name) {
+    ByteBuffer often = halyard_zeros(JPEG_CODE * 4);
+    ByteBuffer lengths = halyard_zeros(JPEG_CODE * 4);
+    ByteBuffer codes = halyard_zeros(JPEG_CODE * 4);
+    ByteInt total = 1;
+    //! keeps 1 <= total, total <= 4294967295 * i + 1
+    for (int i = 0; i < 256; i += 1) { total += halyard_get(o.often, code + i); }
+    for (int i = 0; i < 256; i += 1) {
+        ByteInt n = halyard_get(o.often, code + i);
+        if (n > 0) { halyard_put(often, i, n * 32000 / total + 1); }
+    }
+    // The format keeps the code of all ones out of use. The place after the last symbol takes it.
+    halyard_put(often, 256, 1);
+    halyard_lengths(often, lengths, 0, JPEG_CODE);
+    halyard_codes(lengths, codes, 0, JPEG_CODE, false);
+    ByteInt spare = halyard_get(lengths, 256) & 15;
+    if (halyard_get(codes, 256) != ((1 << spare) - 1) * 16 + spare) { o.full = true; return; }
+    ByteInt many = 0;
+    //! keeps 0 <= many, many <= i
+    for (int i = 0; i < 256; i += 1) { if (halyard_get(lengths, i) > 0) { many += 1; } }
+    jpeg_give_plain(o, 0xFFC4);
+    jpeg_give_plain(o, 19 + many);
+    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+    o.out.push(name);
+    //! keeps o.out.len() <= 1072000001 + length, length <= 17
+    for (int length = 1; length <= 16; length += 1) {
+        ByteInt n = 0;
+        //! keeps 0 <= n, n <= i
+        for (int i = 0; i < 256; i += 1) { if (halyard_get(lengths, i) == length) { n += 1; } }
+        if (n > 255) { n = 255; o.full = true; }
+        o.out.push(n);
+    }
+    //! keeps o.out.len() <= start(o.out.len()) + 256 * length - 256
+    for (int length = 1; length <= 16; length += 1) {
+        //! keeps o.out.len() <= start(o.out.len()) + i, i <= 256
+        for (int i = 0; i < 256; i += 1) { if (halyard_get(lengths, i) == length) { o.out.push(i); } }
+    }
+    for (int i = 0; i < 256; i += 1) { halyard_put(o.codes, code + i, halyard_get(codes, i)); }
+}
+
+// Two bytes, as they are: only what is in the scan needs the care that jpeg_give takes.
+//! needs 0 <= v, v <= 65535
+void jpeg_give_plain(JpegOut o, ByteInt v) {
+    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+    o.out.push(v >>> 8);
+    o.out.push(v & 255);
+}
+
+// What comes before the scan, but for the codes.
+//! needs tables.len() == 512
+void jpeg_give_head(JpegOut o, JpegFacts f, Bytes tables, List<int> order) {
+    jpeg_give_plain(o, 0xFFD8);
+    if (f.held != 1) {
+        List<int> words = halyard_numbers("65505 34 17784 26982 0 19789 42 0 8 1 274 3 0 1");
+        for (int i = 0; i < words.len(); i += 1) { jpeg_give_plain(o, halyard_fixed(words, i, 65535)); }
+        jpeg_give_plain(o, f.held);
+        for (int i = 0; i < 3; i += 1) { jpeg_give_plain(o, 0); }
+    }
+    if (f.plain_colours) {
+        List<int> words = halyard_numbers("65518 14 16740 28514 25856 25600 0 0");
+        for (int i = 0; i < words.len(); i += 1) { jpeg_give_plain(o, halyard_fixed(words, i, 65535)); }
+    }
+    for (int which = 0; which < 3 && which < f.parts.len(); which += 1) {
+        JpegPart p = f.parts[which];
+        jpeg_give_plain(o, 0xFFDB);
+        jpeg_give_plain(o, 67);
+        if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+        o.out.push(which);
+        //! keeps o.out.len() <= 1072000001 + k
+        for (int k = 0; k < 64; k += 1) {
+            ByteInt v = halyard_be16(tables, p.table * 128 + 2 * halyard_fixed(order, k, 63));
+            if (v < 1 || v > 255) { v = 1; o.full = true; }
+            o.out.push(v);
+        }
+    }
+    int many = f.parts.len();
+    if (many < 1 || many > 3) { o.full = true; return; }
+    jpeg_give_plain(o, 0xFFC0);
+    jpeg_give_plain(o, 8 + 3 * many);
+    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+    o.out.push(8);
+    jpeg_give_plain(o, f.height);
+    jpeg_give_plain(o, f.width);
+    if (o.out.len() > JPEG_WRITE_MOST) { o.full = true; return; }
+    o.out.push(many);
+    ByteInt blocks = 0;
+    //! keeps 0 <= blocks, blocks <= 16 * which, o.out.len() <= 1072000001 + 3 * which
+    for (int which = 0; which < 3 && which < many; which += 1) {
+        JpegPart p = f.parts[which];
+        o.out.push(which + 1);
+        o.out.push(p.across_unit * 16 + p.down_unit);
+        o.out.push(which);
+        blocks += p.across_unit * p.down_unit;
+    }
+    if (blocks > 10) { o.full = true; }         // no unit may have more
+}
+
+// The file, or none if the picture's numbers do not fit the form.
+//! needs tables.len() == 512
+export Bytes? deadeye_jpeg_write(JpegFacts f, ByteBuffer store, Bytes tables) {
+    ByteBuffer out = byte_buffer(0);
+    List<int> order = jpeg_order();
+    //! items last -32768 <= item, item <= 32767
+    List<ByteInt> last = new List<ByteInt>();
+    last.push(0);
+    last.push(0);
+    last.push(0);
+    JpegOut o = new JpegOut{
+        out: out, often: halyard_zeros(JPEG_CODE * 16), codes: halyard_zeros(JPEG_CODE * 16), last: last,
+        hold: 0, count: 0, counting: true, full: false
+    };
+    jpeg_give_head(o, f, tables, order);
+    if (o.full) { return none; }
+    jpeg_give_scan(o, f, store, order);
+    if (o.full) { return none; }
+    int many = f.parts.len();
+    jpeg_give_code(o, 0, 0);
+    jpeg_give_code(o, JPEG_BANDS, 16);
+    if (many > 1) { jpeg_give_code(o, JPEG_CODE, 1); jpeg_give_code(o, JPEG_BANDS + JPEG_CODE, 17); }
+    jpeg_give_plain(o, 0xFFDA);
+    jpeg_give_plain(o, 6 + 2 * many);
+    if (o.full || out.len() > JPEG_WRITE_MOST) { return none; }
+    out.push(many);
+    //! keeps out.len() <= 1072000001 + 2 * which
+    for (int which = 0; which < 3 && which < many; which += 1) {
+        out.push(which + 1);
+        if (which == 0) { out.push(0); } else { out.push(17); }
+    }
+    out.push(0);
+    out.push(63);
+    out.push(0);
+    o.counting = false;
+    jpeg_give_scan(o, f, store, order);
+    if (o.count > 0) { jpeg_give(o, 127, 7); }      // ones to the end of the last byte
+    o.hold = 0;
+    o.count = 0;
+    jpeg_give_plain(o, 0xFFD9);
+    if (o.full) { return none; }
+    return out.freeze();
+}
