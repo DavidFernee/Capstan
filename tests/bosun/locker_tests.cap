@@ -20,6 +20,50 @@ test "rows: a transaction sees its own changes, and others see them only once it
     assert(bank_all(b, l) == "7=71;" && locker_position(l) == 1);
 }
 
+test "ranges: a list goes on after its last key, and never leaves its range" {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    LockerTxn<Books> t = locker_begin(l);
+    for (int i = -2; i < 5; i += 1) { t.put(bank_entry(b, i, i + 10)); }
+    List<Tainted> names = new List<Tainted>();
+    names.push(taint("a"));
+    names.push(taint("a") + taint_char(0));
+    names.push(taint("ab"));
+    names.push(taint("b"));
+    names.push(taint("c"));
+    for (int i = 0; i < names.len(); i += 1) {
+        t.put(b.by_owner.entry(names[i], new Account{id: i, owner: taint("x"), balance: i, closed: false}));
+    }
+    assert(bank_commit(t) == 1);
+    LockerView<Books> v = locker_view(l);
+    LockerRange<Books> some = b.accounts.between(-1, 4);
+    assert(bank_list(b, v.scan(some, 2)) == "-1=9;0=10;+");
+    assert(bank_list(b, v.scan(b.accounts.rest(some, 0), 2)) == "1=11;2=12;+");
+    assert(bank_list(b, v.scan(b.accounts.rest(some, 2), 2)) == "3=13;");
+    assert(bank_list(b, v.scan(b.accounts.rest(some, 3), 2)) == "");
+    // A last key from outside the range, or not there.
+    assert(bank_list(b, v.scan(b.accounts.rest(some, -2), 9)) == "-1=9;0=10;1=11;2=12;3=13;");
+    assert(bank_list(b, v.scan(b.accounts.rest(some, -9223372036854775807), 9)) == "-1=9;0=10;1=11;2=12;3=13;");
+    assert(bank_list(b, v.scan(b.accounts.rest(some, 9223372036854775807), 9)) == "");
+    assert(bank_list(b, v.scan(b.accounts.rest(b.accounts.all(), 9223372036854775807), 9)) == "");
+    assert(bank_list(b, v.scan(b.accounts.rest(b.accounts.between(4, -1), 1), 9)) == "");
+    assert(bank_list(b, v.scan(b.accounts.rest(b.accounts.rest(some, 1), -2), 9)) == "2=12;3=13;");
+    // Text, also where one key begins with another.
+    for (int i = 0; i < names.len(); i += 1) {
+        match (b.by_owner.rows(v.scan(b.by_owner.rest(b.by_owner.all(), names[i]), 9))) {
+            case Rows(rows, _more) {
+                assert(rows.len() == names.len() - 1 - i);
+                for (int j = 0; j < rows.len(); j += 1) { assert(rows[j].id == i + 1 + j); }
+            }
+            case Refused(_why) { assert(false); }
+        }
+    }
+    match (b.by_owner.rows(v.scan(b.by_owner.rest(b.by_owner.all(), taint("")), 9))) {
+        case Rows(_rows, _more) { assert(false); }
+        case Refused(why) { assert(why == "a key is empty"); }
+    }
+}
+
 test "ranges: keys are in the order of their numbers, negative ones first, and stay in their table" {
     Bank b = bank_open();
     Locker<Books> l = bank_locker(b);

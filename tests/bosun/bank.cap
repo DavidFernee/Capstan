@@ -49,10 +49,14 @@ export Bank bank_open() { return bank_with_key(|SeachestModule m| -> SeachestAea
 
 export Bank bank_with_key(fn(SeachestModule) -> SeachestAeadKey key) {
     SeachestModule m = seachest_open();
+    return bank_of(m, key(m));
+}
+
+export Bank bank_of(SeachestModule m, SeachestAeadKey key) {
     LockerDesign<Books> d = locker_design<Books>("bank");
     LockerTable<Books, int, Account> accounts = bank_table<int>(d, "accounts");
     LockerTable<Books, Tainted, Account> by_owner = bank_table<Tainted>(d, "by owner");
-    return new Bank{crypto: m, key: key(m), design: d, accounts: accounts, by_owner: by_owner};
+    return new Bank{crypto: m, key: key, design: d, accounts: accounts, by_owner: by_owner};
 }
 
 export Locker<Books> bank_locker(Bank b) {
