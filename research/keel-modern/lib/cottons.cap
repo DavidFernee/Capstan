@@ -1,0 +1,40 @@
+// Keel modern: cottons. What the cloths and buttons of this library look like close to, for the camera of research/keel-athletes.
+//
+// Its `kit_look` hands over any cloth numbered 40 or more. A place on the cloth comes as gx across the piece, gy up it and gz its distance from the nearest
+// seam or edge, 1/32 mm on somebody of 1750 mm. s.extra says which piece: 1000 and four times the piece and which front; 1900 is a button.
+//   40 poplin   41 chambray, white across blue   42 oxford   45 the shell of a sailing jacket   48 a drop of water   49 a button
+// s.seed says how wet it is there, thousandths.
+// Strip_: a the colour, b the second colour, style 0 plain, 1 stripes 6 mm apart, 2 a check of 24 mm. Judged by eye.
+export const int POPLIN=40;export const int CHAMBRAY=41;export const int OXFORD=42;export const int SHELL=45;export const int WATER=48;export const int SHIRT_BUTTON=49;
+export void modern_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){
+    if(c.cloth>=50){fabric_look(p,k,c,s,gx,gy,gz,foot,near);return;}
+    if(c.cloth==SHELL){shell_look(p,k,c,s,gx,gy,gz,foot,near);return;}if(c.cloth==WATER){water_look(p,k,c,gx,gy);return;}
+    if(c.cloth==SHIRT_BUTTON){button_look(p,k,c,gx,gy,gz);return;}
+    p.rgb(k,c.a);k.rough=880;k.shine=360;k.sheen=900;k.bump=70;k.through=150;int u=gx+8000000;int v=gy+8000000;int what=(s.extra-1000)/4;int front=(s.extra-1000)%4;
+    if(c.style==1&&u%192<44){p.rgb(k,c.b);}
+    if(c.style==2){int n=0;if(u%768<330){n+=1;}if(v%768<330){n+=1;}int r=k.r;int g=k.g;int b=k.b;p.rgb(k,c.b);k.r=(r*(2-n)+k.r*n)/2;k.g=(g*(2-n)+k.g*n)/2;k.b=(b*(2-n)+k.b*n)/2;}
+    if(c.cloth==CHAMBRAY){int r=k.r;int g=k.g;int b=k.b;int w=300+(soft(u*3,v/7,40)-512)*260/512+(soft(u/7,v*3,40)-512)*200/512;tint_to(k,3000,3050,3100,m_clamp(w,0,700));if(r+g+b<0){return;}}
+    // Threads are a little thick here and thin there, and cloth takes its colour a little unevenly.
+    int d=1000+(soft(u*2,v/9,34)-512)*50/512+(soft(u/9,v*2,34)-512)*50/512+(soft(u,v,2400)-512)*30/512;
+    if(near&&foot<14&&c.cloth!=POPLIN){d+=((u/10+v/10)%2)*70-35;}
+    times_(k,d,d,d);
+    // Water between the threads lets light go on in instead of scattering it back: wet cotton is darker and deeper in colour, has no bloom, and shines a little. It is
+    // drawn no clearer than dry: what is under it does not show through, whatever is asked for.
+    int wet=m_clamp(s.seed+(soft(u,v,260)-512)*160/512,0,1000);if(s.seed<20){wet=0;}if(wet>0){int x=1000-wet*360/1000;times_(k,x*(700+k.r*300/4096)/1000,x*(700+k.g*300/4096)/1000,x*(700+k.b*300/4096)/1000);k.rough-=wet*330/1000;k.shine+=wet*260/1000;k.sheen=k.sheen*(1000-wet)/1000;}
+    if(!near||foot>40){if(gz<70){times_(k,955,955,955);}return;}
+    // Two rows of stitches along bands, cuffs and collar, one along the other seams, each in a slight furrow; and the ridge of the cloth folded in beneath.
+    int row=190;if(what==1||what==2){row=96;}int off=m_abs(gz-row);int run=v;if(what==3){run=u+v;}if(what==2){run=u;}
+    if(off<16){if(off<7&&run%84>18){times_(k,1050,1050,1050);k.sheen=1400;}else{times_(k,820,820,820);}}
+    if(gz<14&&what!=1){times_(k,720,720,720);}
+    // Buttonholes, worked in the front that lies over: upright ones, and one along the collar's stand.
+    if(what==1&&front==2){for(int i=0;i<6;i+=1){int y=gy+(58+i*88)*PER_MM;if(m_abs(gx)<44&&m_abs(y)<230){if(m_abs(gx)<9&&m_abs(y)<190){times_(k,260,260,260);}else if((v/9)%2==0){times_(k,860,860,860);}else{times_(k,1040,1040,1040);}}}}
+}
+// Shell, or what is made to look like it: a pale disc that shines, with four holes and the thread across them. gx, gy from its middle.
+void button_look(Paints p,Look_ k,Strip_ c,int gx,int gy,int far){p.rgb(k,c.a);k.rough=210;k.shine=900;k.sheen=0;k.bump=0;k.through=120;int w=1000+(soft(gx*3+90000,gy*2+90000,90)-512)*120/512;times_(k,w,w*101/100,w*102/100);int ax=m_abs(gx)-28;int ay=m_abs(gy)-28;if(ax*ax+ay*ay<170){times_(k,150,150,150);}if(m_abs(ax)<8&&m_abs(gy)<30){p.rgb(k,c.b);k.rough=800;}}
+// Coated nylon in two colours: the body, and over the shoulders and hood; bands that send light back round each upper arm; taped seams that show as a low ridge.
+void shell_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){int what=(s.extra-1000)/4;p.rgb(k,c.a);k.rough=470;k.shine=640;k.sheen=0;k.bump=110;k.through=40;bool yoke=what==0&&gy>-150*PER_MM;if(what==3||what==2){p.rgb(k,c.b);}if(yoke||(what>=5&&gy>-150*PER_MM)){p.rgb(k,c.b);}
+    if(what>=5&&gy< -205*PER_MM&&gy> -245*PER_MM){k.r=2500;k.g=2520;k.b=2540;k.rough=300;k.shine=2600;int u=(gx+gy+8000000)%60;int v=(gx-gy+8000000)%60;if(near&&foot<30&&(u<5||v<5)){times_(k,800,800,800);}}
+    int d=1000+(soft(gx+8000000,gy+8000000,900)-512)*40/512;times_(k,d,d,d);if(!near||foot>40){return;}if((gx+8000000)%160<5||(gy+8000000)%160<5){times_(k,930,930,930);}      // a heavier thread every 5 mm, so that a tear stops
+    int off=m_abs(gz-200);if(off<14){times_(k,840,840,840);}if(gz<14){times_(k,700,700,700);}}
+// A drop: what is under it, a little deeper, brighter on the side away from the light, where the drop throws it. gx how far across it, gy how far down, thousandths.
+void water_look(Paints p,Look_ k,Strip_ c,int gx,int gy){p.rgb(k,c.a);int v=900+gy*300/1000;times_(k,v,v,v);k.rough=45;k.shine=900;k.sheen=0;k.bump=0;k.through=0;if(gx>2000){k.rough=80;}}

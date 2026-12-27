@@ -11,6 +11,24 @@ for card in "$K"/libraries/*; do
     name=$(basename "$card")
     for line in says home list guide branch; do grep -q "^$line: ." "$card" || fail "the card of $name has no '$line'"; done
     "$K/keel" list | grep -q "^  $name " || { echo "      $name is on a branch of its own"; continue; }
+    if waits=$(sed -n 's/^waits: *//p' "$card") && [ -n "$waits" ]; then      # known not to build here, and why; to be taken off the day it does
+        if files=$("$K/keel" files "$name" 2> /dev/null) && build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > /dev/null 2>&1
+        then fail "$name builds now: take 'waits' off its card"; else echo "WAITS: $name does not build here yet: $waits"; fi
+        continue
+    fi
+    if grep -q '^by: c$' "$card"; then      # its card says that it is too large for the native compiler: that must be so, and all that is wrong with it
+        if files=$("$K/keel" files "$name") && build/capstanc build --strict --release --root . -o "$scratch/nothing.c" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
+        then pass "$name builds from its card, by way of C"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
+        if build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1; then fail "$name now fits the native compiler: take 'by: c' off its card"
+        else grep -q 'exceeds AST-node limit' "$scratch/said" || { fail "$name does not build natively, and not for its size"; head -5 "$scratch/said"; }; fi
+        continue
+    fi
+    if grep -q '^by: need$' "$card"; then     # too large to build whole by either compiler: that must be so; `keel build` leaves out what a program does not need, and its example must build that way
+        if files=$("$K/keel" files "$name") && ! build/capstanc build --strict --release --root . -o "$scratch/nothing.c" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1 && grep -q 'exceeds AST-node limit' "$scratch/said"
+        then pass "$name is too large to build whole, and for no other reason"; else fail "$name: 'by: need' on its card is wrong"; head -5 "$scratch/said"; fi
+        if "$K/keel" build "$K/examples/$name.cap" "$scratch/$name" > "$scratch/said" 2>&1; then pass "the $name example builds with only what it needs"; else fail "the $name example"; head -5 "$scratch/said"; fi
+        continue
+    fi
     if files=$("$K/keel" files "$name") && build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
     then pass "$name builds from its card"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
 done
@@ -30,6 +48,14 @@ for file in "$K"/examples/*.cap "$K"/doors/*.cap $("$K/keel" files physics peopl
     [ "$(tr -d ' \n\t' < "$file" | fold -w1 | sort | uniq -c | cksum)" = "$(tr -d ' \n\t' < "$scratch/once.cap" | fold -w1 | sort | uniq -c | cksum)" ] || fail "tidying $file changes it"
 done
 [ "$bad" = 1 ] || pass "tidying changes no letter of any file, and tidying again changes nothing"
+
+# A program is made again when something it is made from changes, and only then; and one that fails its check is not marked as built.
+mkdir -p "$scratch/programs" "$scratch/own"; echo "one" > "$scratch/own/words"
+card() { printf 'says: a test\nuses: loose-garments\nown: %s\nmake: echo made >> %s/made; %s\ncheck: %s\n' "$scratch/own" "$scratch" "$1" "$2" > "$scratch/programs/trial"; }
+again() { KEEL_PROGRAMS=$scratch/programs KEEL_STORE=$PWD/$scratch/store "$K/keel" rebuild 2>&1 | head -1 | cut -d' ' -f1; }
+card true true; first=$(again); second=$(again); echo "two" > "$scratch/own/words"; third=$(again); card true false; fourth=$(again); fifth=$(again); card false true; sixth=$(again)
+if [ "$first $second $third $fourth $fifth $sixth" = "rebuilt up rebuilt FAILED FAILED FAILED" ] && [ "$(wc -l < "$scratch/made")" -eq 5 ]
+then pass "a program is made again only when what it is made from has changed, and is not marked as built if its making or its check fails"; else fail "rebuilding: $first $second $third $fourth $fifth $sixth"; fi
 
 # One side tidies a crowded file and changes its first line; the other, still crowded, changes its last. Joined, it has both changes and no conflict.
 crowded=$K/../keel-physics/lib/body.cap; { echo "// first"; cat "$crowded"; echo "// last"; } > "$scratch/was.cap"

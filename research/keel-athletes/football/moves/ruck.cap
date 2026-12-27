@@ -1,0 +1,75 @@
+// Keel Football: ruck work. The ball is thrown up, or in, and two tall women go for it with their bodies on each other.
+//
+//   Contest c=ruck(RUCK_LEAP,a,b,true);          the two of them (c.t.a, c.t.b), and the ball: c.ball_at(ms), c.hit_at, c.won
+//
+// As in tackling, once they touch nobody is carried: a leap is thrown off its line by the other's hip, and a push moves whoever is less braced.
+// In the women's game the umpire throws the ball up and never bounces it; neither ruck may block the other or hold on.
+export const int RUCK_LEAP=0;export const int RUCK_WRESTLE=1;export const int RUCK_THROW_IN=2;export const int RUCKS=3;
+const int THROWN_TO=3900;                                                       // mm: the top of the umpire's throw. Assumed
+export struct Contest { Bout t;int hit_at;bool won;P3 from_;P3 up_;P3 hit_place;P3 away;int first;    // when the ball is struck, ms, or -1; whether by the first of them; the throw, from where and how fast; where it is struck, and how it leaves, mm/s
+    P3 ball_at(int ms){if(self.hit_at<0||ms<self.hit_at){return flung_(self.from_,self.up_,ms);}return flung_(self.hit_place,self.away,ms-self.hit_at);} }
+export P3 flung_(P3 o,P3 v,int t){return p3(o.x+v.x*t/1000*PER_MM,m_max(o.y+v.y*t/1000*PER_MM-EARTH*PER_MM/2000*t/1000*t,OVAL_RAD*PER_MM),o.z+v.z*t/1000*PER_MM);}
+Stance short_(int k,int of_){Stance p=stance_between(standing_pose(),stride_(k),of_,100);return p;}
+// Three strides, off the left foot, the right knee up and the right hand to the ball: the left forearm keeps her off.
+Movement ruck_leap_(){Movement m=movement("a ruck leap",BY_HAND,RIGHT_SIDE,760);for(int k=0;k<4;k+=1){Stance p=short_(k,34);trunk(p,0,8+k*2,0,0,10+k*2,0,0,-10);m.beat(k*110,p,stride_on(k));}
+    Stance a=short_(4,26);trunk(a,-4,14,0,-8,16,0,0,-24);leg_(a,LEFT_SIDE,26,62,4,4);leg_(a,RIGHT_SIDE,10,70,-30,6);limb_ready_(a);m.beat(430,a,LEFT_SIDE);
+    Stance b=short_(5,26);trunk(b,-6,2,0,-14,2,-2,0,-30);leg_(b,LEFT_SIDE,-10,6,-50,2);leg_(b,RIGHT_SIDE,70,92,-20,8);armed_(b,RIGHT_SIDE,120,40,10,0,200);armed_(b,LEFT_SIDE,70,70,26,30,500);m.beat(530,b,IN_AIR);
+    Stance c=short_(5,26);trunk(c,-10,-2,0,-20,-2,-6,0,-26);leg_(c,LEFT_SIDE,-6,24,-60,4);leg_(c,RIGHT_SIDE,64,88,-30,10);armed_(c,RIGHT_SIDE,172,4,4,0,120);armed_(c,LEFT_SIDE,64,60,30,40,500);m.beat(740,c,IN_AIR);
+    Stance d=short_(0,40);trunk(d,0,10,0,4,12,0,0,0);leg_(d,LEFT_SIDE,14,24,-20,8);leg_(d,RIGHT_SIDE,24,30,-10,10);armed_(d,RIGHT_SIDE,70,50,20,10,240);armed_(d,LEFT_SIDE,40,60,24,10,300);m.beat(950,d,BOTH_FEET);
+    Stance e=standing_pose();trunk(e,0,26,0,0,30,0,0,16);leg_(e,LEFT_SIDE,44,78,0,14);leg_(e,RIGHT_SIDE,50,80,0,14);armed_(e,RIGHT_SIDE,30,60,30,10,260);armed_(e,LEFT_SIDE,30,60,30,10,260);m.beat(1110,e,BOTH_FEET);Stance h=standing_pose();trunk(h,0,8,0,0,12,0,0,8);leg_(h,LEFT_SIDE,16,24,0,12);leg_(h,RIGHT_SIDE,12,24,0,12);m.beat(1700,h,BOTH_FEET);return m;}
+void limb_ready_(Stance p){armed_(p,LEFT_SIDE,-30,60,20,0,300);armed_(p,RIGHT_SIDE,-34,50,20,0,300);}
+// Braced: feet wide and staggered, knees bent, a forearm up between them. deep: how low, thousandths.
+Stance braced_(int deep,bool over){Stance p=standing_pose();trunk(p,-16,14*deep/1000,0,-20,18*deep/1000,0,0,-22);leg_(p,LEFT_SIDE,46*deep/1000,60*deep/1000,0,20);leg_(p,RIGHT_SIDE,-12*deep/1000,38*deep/1000,-20,20);armed_(p,LEFT_SIDE,62,86,30,30,900);armed_(p,RIGHT_SIDE,50,70,20,0,240);if(over){trunk(p,-10,-2,0,-18,-2,-4,0,-30);armed_(p,RIGHT_SIDE,170,6,6,0,120);}return p;}
+export Contest ruck(int kind,Physique a,Physique b,bool first){if(kind==RUCK_LEAP){return leapt_(a,b,first);}return wrestled_(kind,a,b,first);}
+// A hand at the ball: it goes the way she wants it to, down to a rover, at about the speed of an open hand.
+void struck_(Contest c,Doll d,int hand,int ms,P3 way_){if(c.hit_at>=0){return;}P3 o=c.ball_at(ms);if(long_(less(o,d.finger_end(hand)))>(OVAL_RAD+70)*PER_MM){return;}c.hit_place=o;c.hit_at=ms;c.away=way_;}
+// A ruck taps to where there is room: of the ways near the one she wanted, the nearest that takes the ball clear of both of them, all the way down.
+Contest finds_room_(Contest c,int hand){if(c.hit_at<0){return c;}P3 want=c.away;int most= -(1<<40);P3 best=want;Doll a=c.t.a;Doll b=c.t.b;int from_=c.hit_at/SHOT_+1;
+    for(int i=0;i<24;i+=1){int deg=(i+1)/2*15;if(i%2==0){deg=-deg;}int s=turn_sine_(((deg+360)%360)*WHOLE_TURN/360);int co=turn_cosine_(((deg+360)%360)*WHOLE_TURN/360);c.away=p3((want.x*co+want.z*s)>>20,want.y,(want.z*co-want.x*s)>>20);int l=1<<40;
+        for(int k=from_;k<a.shots.len()&&l>most;k+=1){P3 o=c.ball_at(k*SHOT_);int ha=-1;int hb=-1;if(k<from_+4){if(c.won){ha=hand;}else{hb=hand;}}l=m_min(l,m_min(clear_of(a.b,a.shots[k],a.spots[k],o,ha),clear_of(b.b,b.shots[k],b.spots[k],o,hb)));}
+        if(l>most){most=l;best=c.away;}if(most>=0){break;}}
+    c.away=best;return c;}
+const int LEAP_LASTS_=2700;const int WRESTLE_LASTS_=3000;                        // ms
+// Both watch the ball the whole way, up, into the hand and away.
+void watch_(Contest c,int ms){P3 o=c.ball_at(ms);c.t.a.looks_at(o);c.t.b.looks_at(o);}
+void ruck_lands_(Contest c,List<Riser> l){int ms=c.t.a.shots.len()*SHOT_;l.push(settles_(c.t.a,ms));l.push(settles_(c.t.b,ms));}
+void goes_after_(Contest c,List<Riser> l,int i,int ms){Doll d=c.t.a;Doll o=c.t.b;if(i==1){d=c.t.b;o=c.t.a;}l[i].follows_(d,o,c.ball_at(ms),-1);}
+Contest leapt_(Physique a,Physique b,bool first){Movement m=ruck_leap_();Played ga=played(a,m);Played gb=played(b,m);int hit=850;floats_(ga);floats_(gb);P3 ra=ga.hip_at(hit);P3 rb=gb.hip_at(hit);int aside=-125*PER_MM;
+    // Set out so that at the top each is beside the ball, the right shoulder in.
+    int back=230*PER_MM;P3 oa=p3(aside,0,-ra.z-back);P3 ob=p3(-aside,0,rb.z+back);int late=30;Bout t=new_bout(a,m.posed(0),plus_(ga.hip_at(0),oa),b,turned_round(m.posed(0),180),plus_(across_field_(gb.hip_at(0)),ob));
+    int reach=a.tall*135/100;if(!first){reach=b.tall*135/100;}int at_top=1000*THROWN_TO/1000;int up=whole_root_(2*EARTH*(at_top-1900));int fall=whole_root_(2*(at_top-(reach+50))*1000000/EARTH);int thrown=hit-(up*1000/EARTH+fall);
+    Contest c=new Contest{t:t,hit_at:-1,won:first,from_:p3(0,0,0),up_:p3(0,0,0),hit_place:p3(0,0,0),away:p3(0,0,0),first:thrown};int v=up-EARTH*(-thrown)/1000;c.from_=p3(0,(1900*1000+up*(-thrown)-EARTH*(-thrown)/2000*(-thrown))/1000*PER_MM,0);c.up_=p3(0,v,0);
+    List<Riser> after=new List<Riser>();
+    for(int ms=0;ms<LEAP_LASTS_;ms+=10){if(ms%SHOT_==0){t.a.shoot();t.b.shoot();}watch_(c,ms);if(ms==1300){ruck_lands_(c,after);}if(ms==hit+240){c=finds_room_(c,RIGHT_SIDE);}int since=0;if(ms>0){since=10;}for(int i=0;i<2;i+=1){Doll d=t.a;Played g=ga;P3 o=oa;int deg=0;int when=ms;bool wins=first;if(after.len()==2){goes_after_(c,after,i,ms);continue;}if(i==1){d=t.b;g=gb;o=ob;deg=180;wins= !first;}if(!wins){when=m_max(ms-late,0);}
+            Stance go=m.posed(when);if(when>=870&&when<1300){armed_(go,LEFT_SIDE,10,50,20,0,300);armed_(go,RIGHT_SIDE,30,60,20,0,300);}d.tries(turned_round(go,deg),since);P3 h=g.hip_at(when);P3 n=g.hip_at(when+10);if(i==1){h=across_field_(h);n=across_field_(n);}
+            if(d.carried){d.hips_want=plus_(h,o);d.hips_going=p3((n.x-h.x)*100/PER_MM,(n.y-h.y)*100/PER_MM,(n.z-h.z)*100/PER_MM);if(when==0){d.hips_going=p3(0,0,0);}}
+            else{d.plants=when>860;d.upright=220;d.steadies(800);d.push_=560;d.stand=h.y/PER_MM;d.lifts=1700;if(when<930){d.lifts=0;}if(when<900){d.stand=m_min(d.stand,900);}d.vigour=1000;}
+            if(when>430&&when<900){P3 to=c.ball_at(m_max(hit,ms));to.z-=heading(deg,150).z*PER_MM;to.x+=heading(deg,120).z*PER_MM;if(!wins){to.y-=130*PER_MM;}d.arm_to(RIGHT_SIDE,to,one_long(p3(-heading(deg,16000).z,-4000,0)));}}
+        for(int i=0;i<HZ_/100;i+=1){t.tick_();if(t.met_at<0&&t.touching()){t.met_at=ms;t.a.carried=false;t.b.carried=false;}}
+        if(ms>1100){t.a.carried=false;t.b.carried=false;}
+        if(ms>=hit-60){if(first){struck_(c,t.a,RIGHT_SIDE,ms+10,p3(-3800,600,-3200));}else{struck_(c,t.b,RIGHT_SIDE,ms+10,p3(3800,600,3200));}}}
+    t.a.shoot();t.b.shoot();return finds_room_(c,RIGHT_SIDE);}
+// Off a braking last step nearly all her speed goes upwards: she goes on at about a metre a second.
+void floats_(Played g){int n=g.hips.len();int i0=510/g.step;P3 a=g.hips[i0];for(int i=i0+1;i<n;i+=1){int t=m_min((i-i0)*g.step,620);g.hips[i]=p3(g.hips[i].x,g.hips[i].y,a.z+t*PER_MM);}}
+P3 across_field_(P3 a){return p3(-a.x,a.y,-a.z);}
+// Body to body before the ball comes down, then up from where they stand. At a throw-in they are shoulder to shoulder, both facing the boundary.
+Contest wrestled_(int kind,Physique a,Physique b,bool first){bool in_=kind==RUCK_THROW_IN;int da=0;int db=180;P3 pa=p3(-130*PER_MM,0,-330*PER_MM);P3 pb=p3(130*PER_MM,0,330*PER_MM);if(in_){da=90;db=90;pa=p3(0,0,-260*PER_MM);pb=p3(0,0,260*PER_MM);}
+    Stance s=braced_(1000,false);armed_(s,LEFT_SIDE,10,40,20,0,300);armed_(s,RIGHT_SIDE,10,40,20,0,300);int ha=stood_(a,s);int hb=stood_(b,s);pa.y=ha;pb.y=hb;int taps=RIGHT_SIDE;Stance sa=s;if(in_){taps=LEFT_SIDE;sa=mirrored(s);}      // each goes up with the arm that is away from the other
+    Bout t=new_bout(a,turned_round(sa,da),pa,b,turned_round(s,db),pb);int hit=1230;int reach=a.tall*126/100;if(!first){reach=b.tall*126/100;}
+    Contest c=new Contest{t:t,hit_at:-1,won:first,from_:p3(0,0,0),up_:p3(0,0,0),hit_place:p3(0,0,0),away:p3(0,0,0),first:0};int up=whole_root_(2*EARTH*(THROWN_TO-1900));int side=0;if(in_){side=-6800;}
+    int near=100*PER_MM;if(first){near=-near;}            // no throw comes down dead between them: it falls a hand's breadth to the side of the one who gets it
+    // The throw is set so that the ball is at her reach at the moment she gets there.
+    int fall=whole_root_(2*(THROWN_TO-reach)*1000000/EARTH);int vy=-EARTH*fall/1000+EARTH*hit/1000;c.up_=p3(side,vy,0);c.from_=p3(-side*hit/1000*PER_MM,(reach-(vy*hit-EARTH*hit/2000*hit)/1000)*PER_MM,near);c.first=hit-fall-up*1000/EARTH;
+    List<Riser> after=new List<Riser>();
+    for(int ms=0;ms<WRESTLE_LASTS_;ms+=10){if(ms%SHOT_==0){t.a.shoot();t.b.shoot();}watch_(c,ms);if(ms==1620){ruck_lands_(c,after);}if(ms==hit+240){int by=taps;if(!first){by=RIGHT_SIDE;}c=finds_room_(c,by);}for(int i=0;i<2;i+=1){Doll d=t.a;Doll o=t.b;int deg=da;int high=ha;int meant=pa.x;if(after.len()==2){goes_after_(c,after,i,ms);continue;}if(i==1){d=t.b;o=t.a;deg=db;high=hb;meant=pb.x;}bool wins=(i==0)==first;d.carried=false;d.vigour=1000;d.upright=220;int when=ms;if(!wins){when=ms-90;}
+            d.plants=when>1250;bool jumps=when>=930&&when<1130;bool over=when>=960&&when<1330;Stance p=braced_(1000,false);if(ms<160){armed_(p,LEFT_SIDE,24,60,24,20,400);armed_(p,RIGHT_SIDE,14,50,20,0,300);}if(when>840&&when<930){p=braced_(1350,false);}if(over){p=braced_(150,true);}if(when>=1330){p=braced_(900,false);armed_(p,LEFT_SIDE,30,60,30,10,260);armed_(p,RIGHT_SIDE,30,60,30,10,260);}
+            if(i==0&&in_){p=mirrored(p);}d.tries(turned_round(p,deg),0);P3 to=less(o.frame(D_PELVIS).o,d.frame(D_PELVIS).o);to.y=0;to=one_long(p3(to.x*16,0,to.z*16));int hard=1100;if(wins){hard=1200;}if(ms>880){hard=0;}d.drive=p3((to.x>>10)*hard/1024,0,(to.z>>10)*hard/1024);d.push_=330;if(wins){d.push_=345;}if(when>1150){d.steadies(800);}
+            // She leans on the other no harder than she can keep her balance, and keeps her place under the ball.
+            else{int off=(d.frame(D_PELVIS).o.x-meant)/PER_MM;d.drive=p3(-off*4,0,d.drive.z/3);}
+            d.lifts=1700;d.stand=high/PER_MM;if(when>840&&when<930){d.stand=high/PER_MM-90;}if(jumps){d.stand=high/PER_MM+240;d.lifts=2150;if(wins){d.stand+=40;d.lifts=2400;}}
+            if(when>850&&when<1290){P3 at_=c.ball_at(m_max(hit,ms));if(!wins){P3 own=heading(deg,170);at_=p3(at_.x-own.x*PER_MM,at_.y-190*PER_MM,at_.z-own.z*PER_MM);}int hand=RIGHT_SIDE;int a_=1;if(i==0){hand=taps;if(in_){a_=-1;}}if(when>1040){P3 e=less(at_,d.finger_end(hand));int w=300*PER_MM;at_=p3(at_.x+m_clamp(e.x,-w,w),at_.y+m_clamp(e.y,-w,w),at_.z+m_clamp(e.z,-w,w));}            // she sees her hand is off it, and reaches as much further
+                d.arm_to(hand,at_,one_long(p3(-heading(deg,16000).z*a_,-4000,heading(deg,16000).x*a_)));}}
+        for(int i=0;i<HZ_/100;i+=1){t.tick_();if(t.met_at<0&&t.touching()){t.met_at=ms;}}
+        if(ms>hit-120){P3 way_=p3(-2600,400,-3600);if(in_){way_=p3(-3200,300,-3000);}if(first){struck_(c,t.a,taps,ms+10,way_);}else{struck_(c,t.b,RIGHT_SIDE,ms+10,way_);}}}
+    t.a.shoot();t.b.shoot();if(!first){taps=RIGHT_SIDE;}return finds_room_(c,taps);}
+export int stood_(Physique b,Stance p){Rig r=boned(b,p);int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.foot[s].put(0,-b.tall*PER_MM*46/1000,-b.tall*PER_MM*39/1000).y,r.foot[s].put(0,-b.tall*PER_MM*46/1000,b.tall*PER_MM*106/1000).y));}return r.pelvis.o.y-low;}

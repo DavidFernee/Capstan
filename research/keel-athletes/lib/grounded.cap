@@ -34,11 +34,8 @@ export void palm_down_(Stance p,int s,int x,int z){p.hand(s,x,3,z);p.palm(s,0,-1
 export int wrist_down_(Physique b){return b.tall*PER_MM*WRIST_HIGH/1000;}
 // A flat foot, its toes `out` degrees to its own side.
 export void sole_down_(Stance p,int s,int out){int a=1-2*s;p.foot(s,a*(whole_sine(out)>>10),0,whole_cosine(out)>>10);}
-// The rig stands people in shoes. A bare sole is this much higher in the same foot, thousandths of somebody's height (23 mm for 1.69 m, measured on the skin by floor/programs/floor_felt), so the ankle comes down by it.
-export const int BARE=13;
-export int bare_ankle_(Physique b){return ankle_high_(b)-b.tall*PER_MM*BARE/1000;}
-// How far above the floor the underside of one rod is. A foot's is its bare sole.
-export int under_of_(Physique b,List<BodyRod> l,int i){int y=m_min(l[i].a.y,l[i].b.y)-l[i].rad;if(i>5&&(i-5)%6==5){y+=b.tall*PER_MM*BARE/1000;}return y;}
+// How far above the floor the underside of one rod is.
+export int under_of_(Physique b,List<BodyRod> l,int i){return m_min(l[i].a.y,l[i].b.y)-l[i].rad;}
 // The two bones somebody sits on, with the flesh under them pressed flat.
 export BodyRod seat_of(Physique b,Rig r){int h=b.tall*PER_MM;return new BodyRod{a:r.pelvis.put(-h*40/1000,-h*25/1000,-h*18/1000),b:r.pelvis.put(h*40/1000,-h*25/1000,-h*18/1000),rad:h*36/1000*thick_(b)/1000};}
 // The lowest of a body, 1/32 mm, and which part it is.
@@ -63,7 +60,7 @@ void leg_part_way_(Stance p,int s,int high,int low,int knee,int out,int at,bool 
 // Every place where the body touches the floor, on it: what somebody has to keep their weight over. A back or a seat flattens under the weight, to about six tenths of its half thickness each way (ours).
 export List<P3> rests_on(Physique b,Rig r){List<P3> on=new List<P3>();BodyRod seat=seat_of(b,r);for(int e=0;e<2;e+=1){P3 q=seat.a;if(e==1){q=seat.b;}if(q.y-seat.rad<ON_THE_FLOOR*PER_MM){for(int k=0;k<2;k+=1){int soft=(1-2*k)*seat.rad;on.push(p3(q.x+soft/2,0,q.z+soft));on.push(p3(q.x+soft/2,0,q.z-soft));}}}List<BodyRod> l=body_rods_of(b,r);
     for(int i=0;i<RODS_;i+=1){for(int e=0;e<2;e+=1){P3 q=l[i].a;if(e==1){q=l[i].b;}if(q.y-m_min(l[i].a.y,l[i].b.y)+under_of_(b,l,i)<ON_THE_FLOOR*PER_MM){on.push(p3(q.x,0,q.z));if(i<3){int soft=l[i].rad*6/10;for(int k=0;k<2;k+=1){on.push(p3(q.x,0,q.z+(1-2*k)*soft));on.push(p3(q.x+(1-2*k)*soft,0,q.z));}}}}}
-    for(int s=0;s<2;s+=1){for(int e=0;e<3;e+=1){P3 q=sole_of(b,r,s,e);if(q.y+b.tall*PER_MM*BARE/1000<ON_THE_FLOOR*PER_MM*3/2){for(int k=0;k<2;k+=1){P3 w=along_by(q,r.foot[s].x,(1-2*k)*b.tall*PER_MM*22/1000);on.push(p3(w.x,0,w.z));}}}}
+    for(int s=0;s<2;s+=1){for(int e=0;e<3;e+=1){P3 q=sole_of(b,r,s,e);if(q.y<ON_THE_FLOOR*PER_MM*3/2){for(int k=0;k<2;k+=1){P3 w=along_by(q,r.foot[s].x,(1-2*k)*b.tall*PER_MM*22/1000);on.push(p3(w.x,0,w.z));}}}}
     return on;}
 // How far the weight's middle is outside all of those, mm: the furthest it is beyond any line that has them all on one side. Under nothing when it is inside, by so much.
 export int off_balance_(Physique b,Rig r){List<P3> on=rests_on(b,r);if(on.len()==0){return 9999;}P3 mid=weight_middle_(b,r,new List<P3>(),0);int worst=-(1<<40);

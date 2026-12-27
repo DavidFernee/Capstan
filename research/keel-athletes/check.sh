@@ -5,7 +5,15 @@
 set -eu
 cd "$(dirname "$0")/../.."; TOP=$PWD; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; }
+# A program is built whole; only one past the compiler's limit on size is built again without what it never uses.
+make_() {
+    out=$1; shift; rm -f "$N/build/$out"
+    if ! said=$(native_ "$@" 2>&1); then
+        case "$said" in *"AST-node limit"*) native_ $(python3 -I "$N/whittle.py" "$N/build/whittled/$out" "$@") || return 1;; *) echo "$out: $said"; return 1;; esac
+    fi
+    chmod 700 "$N/build/$out"
+}
 bad=0
 make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
@@ -23,7 +31,8 @@ make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/liftin
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
 make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watching.cap" "$N/floor/programs/floor_checks.cap"; "$N/build/floor_checks" || bad=1
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
-make_ mat $(python3 -I "$N/whittle.py" "$N/build/whittled" $ON_A_MAT "$N/floor/programs/mat.cap")
+make_ mat $ON_A_MAT "$N/floor/programs/mat.cap"
+make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
@@ -87,6 +96,24 @@ make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
 if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.cap; then echo "FAIL: lib/points.cap has the lines above, which research/keel-k7/lib/core/mesh.cap has not"; bad=1; fi
 make_ match $MATCHES "$N/programs/match.cap"
+make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
+make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $(leaving "scenes sports three" $LEAN_) $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
+# Two in contact, skin against skin: a tackle from the side, and a ruck contest.
+make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
+# A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
+make_ whole_match $ACTS_ "$N/football/game/match.cap"
+make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1044700 100 97 && ../../build/cast 8 1197200 60 97 && ../../build/cast 8 1044700 100 96 && ../../build/cast 8 1197200 60 96 ) || bad=1
+# The training drills whose movement is clean so far (football/training): 900000 and a drill's number in place of a match. 5, 7, 8 and 10 to 13 have faults still, listed in its README.
+( cd "$N/football/takes"; for k in 1 2 3 4 6 9; do ../../build/cast 90000$k 1000 180 96 || exit 1; done ) || bad=1
+make_ timed $ACTS_ "$N/football/training/timed.cap"; for k in 1 2 4; do ( cd "$N/football/takes"; ../../build/timed $k ) || bad=1; done
+make_ whistles $WHISTLES_ "$N/football/game/whistles.cap"
+make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
+make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"
+make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $SKILLED $POSSIBLE "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

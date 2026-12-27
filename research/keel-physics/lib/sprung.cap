@@ -1,0 +1,48 @@
+// Keel physics: sprung. How a plank pressed between two frames shares its bending with the bays beyond, when it ends near by, or when its fastenings stretch or are gone.
+//
+//   Bay b=bay_();   b.left.reach(1,2,3);   b.right.reach(1,0,0);      frames that hold it, counted from the nearer frame of the bay: on the right it ends at the next one
+//   b.work_out(q_int(3000));                                          a frame's fastenings hold 3,000 N and then stretch
+//
+// A plank pressed in at one bay lifts off the next frames out, and only its fastenings hold it there. While they hold, it is a beam over many frames. Once they stretch they go on pulling as hard
+// as they did, and no harder, and the plank bends on over to the frame beyond. So the give and the bending go up in three straight lines, broken where one side's fastenings begin to stretch and then the other's.
+// Checked by finite elements in programs/sprung_checks.cap's numbers: within a two-hundredth until the second frame out begins to stretch as well, and within 5% at three times the load that stretches the first.
+// Everything here is for a load half way between frames, with the bay's length, the plank's E I and the load all 1. Nothing allocates.
+const int ENDLESS=929887697;                      // 3.4641: 2 root 3, how stiffly a plank running on over many frames resists being turned at a frame
+export const int NONE=1<<50;                      // a load that never comes: 4,194,304 N, and any over it counts as that
+export struct Holding {
+    int first;int second;int third;               // bays out to the first, second and third frames that hold the plank; nought when there is none
+    int stiff;int bears;int then_;int lifts;      // resists turning; what the first bears for each unit of moment; resists once the first stretches; and how far the plank rises there for each unit of turn
+    int far_;                                     // working room
+    void reach(int a,int b,int c){self.first=a;self.second=b;self.third=c;}
+    // How stiffly a stretch of m bays resists being turned at its near end, held at its far end by a plank that resists with beyond there.
+    int turns(int m,int beyond){return q_int(4)/m-q_div(q_int(4)/(m*m),beyond+q_int(4)/m);}
+    // The same for a stretch to a hold past which come g more bays to another, or none (g is 0); past that one the plank ends or runs on. Leaves what the hold bears, and how far the plank turns there.
+    int over(int m,int g,bool ends){if(g<=0){self.far_=Q_ONE/2;self.bears=Q_ONE/m;return q_int(3)/m;}int beyond=0;if(!ends){beyond=ENDLESS;}int next=self.turns(g,beyond);int p=q_div(q_int(2)/m,next+q_int(4)/m);self.far_=p;int k=self.turns(m,next);
+        int c=q_div(q_mul(next,p),k);int on=0;if(!ends){on=q_div(q_mul(ENDLESS,q_div(q_int(2)/g,ENDLESS+q_int(4)/g)),next);}self.bears=(Q_ONE+c)/m+q_mul(c,(Q_ONE+on)/g);return k;}
+    void set_out(){self.stiff=0;self.bears=0;self.then_=0;self.lifts=0;if(self.first<=0){return;}self.lifts=self.first*Q_ONE;
+        if(self.second>0){int g=0;if(self.third>0){g=self.third-self.second;}self.then_=self.over(self.second,g,false);int x=self.first*Q_ONE/self.second;self.lifts=self.second*(q_mul(x,q_mul(Q_ONE-x,Q_ONE-x))+q_mul(self.far_,q_mul(q_mul(x,x),Q_ONE-x)));}
+        int h=0;if(self.second>0){h=self.second-self.first;}self.stiff=self.over(self.first,h,self.third<=0);}
+}
+export struct Bay {
+    Holding left;Holding right;
+    List<int> gives;List<int> bends;              // in each of the three lines: stiffness, and bending under the load, as shares of what they are in an endless plank well held
+    int stretch;int stretch_2;                    // newtons at which a fastening first stretches, and at which the other side's does; NONE if never
+    List<int> rises;                              // how far the plank then rises off the left hand frame and the right hand one, in each of the last two lines, for each unit more of load
+    int ma;int mb;                                // working room: the moments at the two frames for each unit of load
+    void hold_(int ka,int kb){self.ma=0;self.mb=0;int e=Q_ONE/16;if(ka==0&&kb==0){return;}if(ka==0){self.mb=q_div(e,q_div(Q_ONE,kb)+Q_ONE/3);return;}if(kb==0){self.ma=q_div(e,q_div(Q_ONE,ka)+Q_ONE/3);return;}
+        int p=q_div(Q_ONE,ka)+Q_ONE/3;int q=q_div(Q_ONE,kb)+Q_ONE/3;int d=q_mul(p,q)-Q_ONE/36;self.ma=q_div(q_mul(e,q-Q_ONE/6),d);self.mb=q_div(q_mul(e,p-Q_ONE/6),d);}
+    void line_(int n){int m=self.ma+self.mb;self.gives[n]=q_div(GIVE_K,Q_ONE/48-m/16);self.bends[n]=q_div(Q_ONE/4-m/2,MOMENT_K);}
+    void work_out(int holds){
+        self.left.set_out();self.right.set_out();int ka=self.left.stiff;int kb=self.right.stiff;self.stretch=NONE;self.stretch_2=NONE;for(int i=0;i<4;i+=1){self.rises[i]=0;}
+        self.hold_(ka,kb);for(int n=0;n<3;n+=1){self.line_(n);}
+        int la=NONE;int lb=NONE;int most_a=0;int most_b=0;if(ka>0){most_a=q_div(holds,self.left.bears);la=q_div(most_a,self.ma);}if(kb>0){most_b=q_div(holds,self.right.bears);lb=q_div(most_b,self.mb);}
+        if(la==NONE&&lb==NONE){return;}
+        int one=q_min(la,lb);if(one>=NONE){return;}self.stretch=one;int sa=q_mul(self.ma,one);int sb=q_mul(self.mb,one);bool a=la<=lb;bool b=lb<=la;
+        for(int n=1;n<3;n+=1){if(a){ka=self.left.then_;}if(b){kb=self.right.then_;}self.hold_(ka,kb);
+            for(int i=n;i<3;i+=1){self.line_(i);if(a){self.rises[(i-1)*2]=q_mul(self.left.lifts,Q_ONE/16-self.ma/3-self.mb/6);}if(b){self.rises[(i-1)*2+1]=q_mul(self.right.lifts,Q_ONE/16-self.mb/3-self.ma/6);}}
+            if(n==2||(a&&b)){return;}
+            if(!a&&self.left.stiff>0){self.stretch_2=q_min(one+q_div(q_max(most_a-sa,0),self.ma),NONE);a=true;}else if(!b&&self.right.stiff>0){self.stretch_2=q_min(one+q_div(q_max(most_b-sb,0),self.mb),NONE);b=true;}else{return;}}
+    }
+}
+Holding holding_(){return new Holding{first:0,second:0,third:0,stiff:0,bears:0,then_:0,lifts:0,far_:0};}
+export Bay bay_(){return new Bay{left:holding_(),right:holding_(),gives:new List<int>(3,Q_ONE),bends:new List<int>(3,Q_ONE),stretch:NONE,stretch_2:NONE,rises:new List<int>(4,0),ma:0,mb:0};}
