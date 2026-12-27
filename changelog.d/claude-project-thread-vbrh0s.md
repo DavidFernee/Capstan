@@ -10,3 +10,5 @@
   Her arms, hands, legs and feet no longer go through each other (`programs/mend` and `lib/apart_from`), low arms are held over the skirt, and the skirt lies over a raised leg.
   Her legs move the skirt aside and no longer fling it, and her bodice breathes with her.
   Her tutu tilts as one stiff disc and never blows up like a loose skirt, and her tights and ribbons stay whole when she flexes her foot.
+  Her hands trail her arms as a swan's feathers do, her two arms differ, her trunk leans and her hips give with each step (`lib/alive`, `programs/enliven`), after watching
+  professionals dance the solo. She wears stage make-up, footlights light her from below, and she has the shared people's newest face, knees and bra.

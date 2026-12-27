@@ -1,0 +1,34 @@
+// How far a sailing ship leans in a wind, the wind that puts her hatches under, and what leaning does to the load on her mast. Angles in degrees, winds m/s, weights kg, lengths metres.
+// Still water and steady wind, square to the ship. Any argument from 0 to 1,000,000 is safe.
+// Needs real.cap, load.cap, force.cap, change.cap, canvas.cap, rigging.cap and aloft.cap.
+
+// The share of a sail's push that is left as she leans: her cosine to the power 1.3, found in wind tunnel tests by the Wolfson Unit at Southampton and used in British and Canadian rules
+// (https://www.researchgate.net/publication/44956021_Stability_Criteria_for_Sailing_Vessels , seen in a search extract). Nought at 90 degrees and past it.
+export int leaning_keeps(int degrees_){int d=q_clamp(degrees_,0,q_int(90));int c=quick_cosine(radians_(d));if(c<=0||d>=q_int(90)){return 0;}return up(lg(c)*13/10);}
+// The push of a wind from the side on fore and aft sails, for wind_presses: 1.54 was used for the topsail schooner Pride of Baltimore II, against 1.0 to 1.2 for drag alone
+// (https://www.academia.edu/9113461/).
+export const int SIDE_SAIL=413390602;
+const int WEIGHT_=2632452565;                                             // 9.80665
+export struct Afloat {
+    int kilograms;int gm;                  // what she weighs, and her metacentric height: how stiffly she stands up when nearly upright
+    int lost_at;                           // the angle past which she no longer comes back
+    int floods_at;                         // the angle at which the sea gets in at her hatches: past it she is lost. Lying flat her sails catch no wind, so it is this and not lost_at that ends her
+    int listing;                           // how far she lies over to leeward with no wind, from weight on that side; 0 if she sits upright
+    int area;int arm;                      // the sail set, m2, and how far its middle is above the middle of her side under water
+    // What rights her at an angle, N m. ASSUMED: a half wave from nought upright to nought at lost_at, that starts as steeply as gm says; so it is greatest half way. Use her own curve if you have it.
+    int rights(int degrees_){if(degrees_<=0||degrees_>=self.lost_at){return 0;}int turn=q_div(degrees_,self.lost_at);int s=quick_sine(q_mul(turn,843314857));if(s<=0){return 0;}
+        return up(lg(self.kilograms)+lg(WEIGHT_)+lg(self.gm)+lg(radians_(q_min(self.lost_at,q_int(180))))-LN_PI+lg(s));}
+    int tips(int wind,int degrees_){return up(lg(wind_presses(qn(1225,1000),wind,SIDE_SAIL))+lg(self.area)+lg(self.arm)+lg(leaning_keeps(degrees_)));}
+    // What the weight on that side adds, N m.
+    int burdens(int degrees_){int c=quick_cosine(radians_(q_clamp(degrees_,0,q_int(90))));if(self.listing<=0||c<=0){return 0;}return up(lg(self.kilograms)+lg(WEIGHT_)+lg(self.gm)+lg(quick_sine(radians_(q_min(self.listing,q_int(90)))))+lg(c));}
+    int holds_at(int wind,int d){return q_min(self.tips(wind,d),FULL/2)+q_min(self.burdens(d),FULL/2);}
+    // How far she leans, or 180 if that puts her hatches under: the first angle at which what rights her is as much as what tips her.
+    int heels_to(int wind){int end_=q_clamp(q_min(self.lost_at,self.floods_at),0,q_int(180));if(self.holds_at(wind,0)<=0){return 0;}int was=0;int d=0;while(d<end_){d=q_min(d+Q_ONE,end_);if(self.rights(d)>=self.holds_at(wind,d)&&self.rights(d)>0){int lo=was;int hi=d;for(int i=0;i<20;i+=1){int x=lo+(hi-lo)/2;if(self.rights(x)>=self.holds_at(wind,x)){hi=x;}else{lo=x;}}return hi;}was=d;}return q_int(180);}
+    // The least steady wind that puts her hatches under; 1,000 if none under that does.
+    int floods_in(){int hi=q_int(1000);if(self.heels_to(hi)<q_int(180)){return hi;}int lo=0;for(int i=0;i<30;i+=1){int x=lo+(hi-lo)/2;if(self.heels_to(x)<q_int(180)){lo=x;}else{hi=x;}}return hi;}
+    // Knots squared for each degree of heel, as the Pride's crew reckon it. The greater, the stiffer she is.
+    int stiffness_ratio(int wind){int d=self.heels_to(wind);if(d<=0||d>=q_int(180)){return 0;}int k=up(lg(wind)+178420380);return up(2*lg(k)-lg(d));} }
+// The share of its strength that a part aloft uses when she leans as far as this wind sends her. The wind presses less, but the weight aloft, so many kilograms at the hounds, now hangs to one side.
+// The push at the hounds is for wind from the side. FULL if her hatches go under.
+export int heeled_use(Aloft r,Afloat s,int part,int wind,int aloft_kilograms){int d=s.heels_to(wind);if(d>=q_int(180)){return FULL;}int left_=leaning_keeps(d);int felt=up(lg(wind)+lg(left_)/2);
+    int push=q_min(up(lg(r.push(felt))+lg(SIDE_SAIL)-lg(SQUARE_SAIL)),FULL/2)+q_min(up(lg(aloft_kilograms)+lg(WEIGHT_)+lg(quick_sine(radians_(d)))),FULL/2);return r.used_with(part,felt,push);}

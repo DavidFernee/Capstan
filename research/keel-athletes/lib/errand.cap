@@ -27,25 +27,34 @@ const int WIDEST_=8000;
 int gap_(Mark a,Mark b){return whole_root_((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));}
 // Over a mark and off another way with no circle to run on: they all but stop on it, and a foot planted there turns them. What is left of their speed is what one step can turn.
 const int A_PLANT_=260;                                                    // ms a foot pushes as it turns them
-int over_it_(Going g,Mark b,int in_,List<int> ways,int i){if(b.side!=0||i>=ways.len()){return g.best;}int turn=m_abs(one_turn(ways[i]-in_));if(turn<100){return g.best;}return m_max(g.turns*A_PLANT_/1000*(1<<19)/m_max(m_abs(tenths_sine_(turn/2)),1),300);}
+int over_it_(Going g,Mark b,int in_,List<int> ways,int i){if(b.side!=0||i>=ways.len()){return g.best;}int turn=m_abs(one_turn(ways[i]-in_));if(turn<100){return g.best;}
+    // The same foot stops them as well, so there is less for it to turn: half of that at a right angle, and next to none of it turning right round.
+    return m_max(g.turns*A_PLANT_/1000*(1<<19)/m_max(m_abs(tenths_sine_(turn/2)),1)*m_max(1000-turn*52/100,60)/1000,300);}
+const int CHEST_COMES_ROUND_=400;const int BESIDE_IT_=900;                  // thousandths; mm
 export Course course(List<Mark> asked,Going g,bool lying){return course_from(asked,g,lying,300);}
 // The same, coming to the first mark already at so many mm/s.
 export Course course_from(List<Mark> asked,Going g,bool lying,int starts){List<Mark> marks=widened_(asked);Line_ l=new Line_{at_:new List<P3>(),way:new List<int>(),most:new List<int>(),mark:new List<int>(),front:new List<int>()};int n=marks.len();List<int> ways=new List<int>();for(int i=1;i<n;i+=1){ways.push(touching_(marks[i-1],marks[i]));}
     for(int i=1;i<n;i+=1){Mark a=marks[i-1];Mark b=marks[i];int w=ways[i-1];P3 p=off_it_(a,w);P3 q=off_it_(b,w);int far=long_flat_(less(q,p));int best=g.best;if(b.front!=AS_THEY_GO){best=g.best*share_of_best(w-b.front)/1000;}for(int d=0;d<far;d+=BIT_LONG_){l.go(p.x+(q.x-p.x)*d/m_max(far,1),p.z+(q.z-p.z)*d/m_max(far,1),w,best,0-1,b.front);}l.go(q.x,q.z,w,m_min(best,over_it_(g,b,w,ways,i)),i,b.front);
-        if(i+1<n&&b.side!=0){int turn=turned_at_(b,w,ways[i]);int most=whole_root_(g.turns*b.near);int each=m_max(BIT_LONG_*573000/m_max(b.near,1),1);for(int m=each;m<turn*1000;m+=each){int k=m/1000;P3 c=off_it_(b,w+k*b.side);l.go(c.x,c.z,w+k*b.side,m_min(most,g.best),0-1,b.front);}}}
+        if(i+1<n&&b.side!=0){int turn=turned_at_(b,w,ways[i]);int most=whole_root_(g.turns*9/10*b.near);int each=m_max(BIT_LONG_*573000/m_max(b.near,1),1);for(int m=each;m<turn*1000;m+=each){int k=m/1000;P3 c=off_it_(b,w+k*b.side);l.go(c.x,c.z,w+k*b.side,m_min(most,g.best),0-1,b.front);}}}
     // Past the last mark they go on, facing as they were, and pull up.
-    int end=l.at_.len()-1;P3 last=l.at_[end];int way=l.way[end];for(int d=BIT_LONG_;d<9000;d+=BIT_LONG_){l.go(last.x+((tenths_sine_(way)*d)>>20),last.z+((tenths_cosine_(way)*d)>>20),way,m_max(whole_root_(m_max(2*g.brakes*6/10*(9000-d),0)),200),0-1,marks[n-1].front);}
+    int end=l.at_.len()-1;P3 last=l.at_[end];int way=l.way[end];int on_=g.best;if(marks[n-1].front!=AS_THEY_GO){on_=g.best*share_of_best(way-marks[n-1].front)/1000;}for(int d=BIT_LONG_;d<9000;d+=BIT_LONG_){l.go(last.x+((tenths_sine_(way)*d)>>20),last.z+((tenths_cosine_(way)*d)>>20),way,m_clamp(whole_root_(m_max(2*g.brakes*6/10*(9000-d),0)),200,on_),0-1,marks[n-1].front);}
     // As fast as the next corner lets them be here, working back; and then as fast as they can get to it, working forward.
-    for(int i=l.at_.len()-2;i>=0;i-=1){int v=l.most[i+1];l.most[i]=m_min(l.most[i],whole_root_(v*v+2*g.brakes*BIT_LONG_));}
+    // Either side of a mark they turn back over, the chest is swinging round as well, and the same foot has that to turn: what is left for the hips is less.
+    List<int> left_=new List<int>(l.at_.len(),1000);for(int i=1;i<l.at_.len();i+=1){int k=l.mark[i];if(k<1||k+1>=n||marks[k].side!=0){continue;}int back=m_abs(one_turn(ways[k]-ways[k-1]));int less_=m_min(back,1800)*CHEST_COMES_ROUND_/1800;for(int j=m_max(i-BESIDE_IT_/BIT_LONG_,0);j<m_min(i+BESIDE_IT_/BIT_LONG_,l.at_.len());j+=1){left_[j]=m_min(left_[j],1000-less_);}}
+    for(int i=l.at_.len()-2;i>=0;i-=1){int v=l.most[i+1];l.most[i]=m_min(l.most[i],whole_root_(v*v+2*g.brakes*left_[i]/1000*BIT_LONG_));}
     Course c=new Course{path:new List<P3>(),face:new List<int>(),look:new List<int>(),passed:new List<int>(n,0),over:0};List<P3> raw=new List<P3>();List<int> way_=new List<int>();List<int> front_=new List<int>();int v=starts;int done=0;int ms=0;
     if(lying){while(ms<LIES+1050){int d=up_and_away(ms-LIES)*1000;raw.push(p3(l.at_[0].x*1000+((tenths_sine_(l.way[0])*d)>>20),0,l.at_[0].z*1000+((tenths_cosine_(l.way[0])*d)>>20)));way_.push(l.way[0]);front_.push(l.front[0]);done=d;ms+=GT;}v=2500;}
     int far=0;while(true){int i=done/1000/BIT_LONG_;if(i+1>=l.at_.len()){break;}while(far<=i){if(l.mark[far]>=0){c.passed[l.mark[far]]=ms;c.over=ms;}far+=1;}int part=done-i*1000*BIT_LONG_;P3 a=l.at_[i];P3 b=l.at_[i+1];raw.push(p3(a.x*1000+(b.x-a.x)*part/BIT_LONG_,0,a.z*1000+(b.z-a.z)*part/BIT_LONG_));way_.push(l.way[i]);front_.push(l.front[i]);
-        v=m_min(v+(g.best-v)*GT/g.ready,l.most[i]);if(v<=210&&c.over>0){break;}done+=v*GT;ms+=GT;}
+        v=m_min(v+(g.best-v)*GT/g.ready*left_[i]/1000,l.most[i]);if(v<=210&&c.over>0){break;}done+=v*GT;ms+=GT;}
     // Nobody goes from straight to round in no time: evened out over 0.12 s either way. Lying still they lie still.
-    int wide=12;for(int i=0;i<raw.len();i+=1){int x=0;int z=0;int by=0;for(int k=-wide;k<=wide;k+=1){P3 p=raw[m_clamp(i+k,0,raw.len()-1)];int w=wide+1-m_abs(k);x+=p.x*w;z+=p.z*w;by+=w;}c.path.push(p3(x/by/1000,0,z/by/1000));}
-    List<int> turned_=turns_ahead_(front_);int face=front_[0];int look=face;for(int i=0;i<raw.len();i+=1){face=turned_[i];look+=m_clamp(one_turn(front_[m_min(i+30,raw.len()-1)]-look)/8,-60,60);c.face.push(face);c.look.push(look);}return c;}
+    // Turning over a mark takes them as long as the foot planted there pushes.
+    List<int> evens=new List<int>(raw.len(),12);for(int k=1;k+1<n;k+=1){if(marks[k].side!=0){continue;}int back=m_abs(one_turn(ways[k]-ways[k-1]));int long_=12+m_clamp(back-300,0,600)*(A_PLANT_/GT-12)/600;int at_=c.passed[k]/GT;for(int i=m_max(at_-60,0);i<m_min(at_+61,raw.len());i+=1){evens[i]=m_max(evens[i],m_min(long_,12+(60-m_abs(i-at_))/2));}}
+    for(int i=0;i<raw.len();i+=1){int wide=evens[i];int x=0;int z=0;int by=0;for(int k=-wide;k<=wide;k+=1){P3 p=raw[m_clamp(i+k,0,raw.len()-1)];int w=wide+1-m_abs(k);x+=p.x*w;z+=p.z*w;by+=w;}c.path.push(p3(x/by/1000,0,z/by/1000));}
+    List<int> ways_on=unwound_(front_);List<int> turned_=turns_ahead_(front_);int face=front_[0];int look=face;for(int i=0;i<raw.len();i+=1){face=turned_[i];look+=m_clamp((ways_on[m_min(i+30,raw.len()-1)]-look)/8,-60,60);c.face.push(face);c.look.push(look);}return c;}
+// The same ways without going from half a turn one way to half a turn the other, so that the head and the hips turn back by the same side.
+List<int> unwound_(List<int> front){List<int> l=new List<int>();int a=front[0];for(int i=0;i<front.len();i+=1){a+=one_turn(front[i]-a);l.push(a);}return l;}
 // Which way they face as the way they go changes. Somebody turning back starts to turn before the foot that turns them is down, is side on over it, and comes the rest of the way round after: as much before as after.
-List<int> turns_ahead_(List<int> front){int n=front.len();List<int> all_=new List<int>();int a=front[0];for(int i=0;i<n;i+=1){a+=one_turn(front[i]-a);all_.push(a);}List<int> late=new List<int>();a=all_[0];for(int i=0;i<n;i+=1){a+=m_clamp((all_[i]-a)/6,-60,60);late.push(a);}
+List<int> turns_ahead_(List<int> front){int n=front.len();List<int> all_=unwound_(front);List<int> late=new List<int>();int a=all_[0];for(int i=0;i<n;i+=1){a+=m_clamp((all_[i]-a)/6,-60,60);late.push(a);}
     List<int> soon=new List<int>(n,0);a=all_[n-1];for(int i=n-1;i>=0;i-=1){a+=m_clamp((all_[i]-a)/6,-60,60);soon[i]=a;}List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push((late[i]+soon[i])/2);}return l;}
 export const int LIES=500;                                                 // ms they lie before they are told to go
 export Mark mark(int x,int z,int side,int near){return new Mark{x:x,z:z,side:side,near:near,front:AS_THEY_GO};}
@@ -60,10 +69,10 @@ export Movement round_it(Physique b,Course c,bool lying,int which){Tread t=tread
 // A change of direction by itself: in at a speed, off a foot planted wide, and away again. degrees: how far they turn, 20 to 180, left if it is more than nothing and right if it is less; comes: how fast they come, mm/s.
 //   TurnedOff c=cut_at(body,going,90,5000);   c.m, the movement; c.foot and c.plants, which foot turns them and when it lands, ms; c.leaves, when it leaves; c.slowest, how slow they were, mm/s
 export struct TurnedOff { Movement m;int foot;int plants;int leaves;int slowest; }
-export TurnedOff cut_at(Physique b,Going g,int degrees,int comes){int side=1;if(degrees>0){side=-1;}int turn=m_clamp(m_abs(degrees),20,180)*10;int v=m_min(comes,g.best);int near=300;int slow=whole_root_(g.turns*near);int in_=m_max((v*v-slow*slow)/(2*g.brakes),0)+v*6/10+1000;
+export TurnedOff cut_at(Physique b,Going g,int degrees,int comes){int side=1;if(degrees>0){side=-1;}int turn=m_clamp(m_abs(degrees),20,180)*10;int v=m_min(comes,g.best);int near=300;int slow=whole_root_(g.turns*9/10*near);int in_=m_max((v*v-slow*slow)/(2*g.brakes),0)+v*6/10+1000;
     List<Mark> l=new List<Mark>();int way=0-side*turn;for(int go=0;go<3;go+=1){l=new List<Mark>();l.push(mark(0,0,0,0));l.push(mark(0,in_,0-side,near));l.push(mark((tenths_sine_(way)*8000)>>20,in_+((tenths_cosine_(way)*8000)>>20),0,0));List<Mark> w=widened_(l);way-=one_turn(touching_(w[1],w[2])+side*turn);}
     Course c=course_from(l,g,false,v);int at_=c.passed[1];int want=0;if(degrees>0){want=1;}
-    // Off the outside foot, so the steps before it are timed for that one to come down as they turn.
+    // Off the outside foot, so the steps before it are timed for that one to come down as they turn, and for long enough to turn them.
     int best=1<<40;TurnedOff o=new TurnedOff{m:movement("a cut",BY_FOOT,want,0),foot:want,plants:0,leaves:0,slowest:v};int first=0;
-    for(int k=0;k<8;k+=1){Tread t=treads(c.path,c.face,GT,b,k);for(int j=0;j<t.feet[want].len();j+=1){Footstep_ f=t.feet[want][j];int off=m_abs((f.from_+f.to)/2-at_);if(off<best){best=off;first=k;o.plants=f.from_;o.leaves=f.to;}}for(int i=m_max(at_/GT-10,0);i<m_min(at_/GT+10,t.fast.len());i+=1){o.slowest=m_min(o.slowest,t.fast[i]);}}
+    for(int k=0;k<8;k+=1){Tread t=treads(c.path,c.face,GT,b,k);for(int j=0;j<t.feet[want].len();j+=1){Footstep_ f=t.feet[want][j];int off=m_abs((f.from_+f.to)/2-at_)+m_max(170-(f.to-f.from_),0);if(off<best){best=off;first=k;o.plants=f.from_;o.leaves=f.to;}}for(int i=m_max(at_/GT-10,0);i<m_min(at_/GT+10,t.fast.len());i+=1){o.slowest=m_min(o.slowest,t.fast[i]);}}
     o.m=round_it(b,c,false,first);o.m.name="a cut";return o;}

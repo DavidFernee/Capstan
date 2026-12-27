@@ -28,11 +28,16 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   (`leans` in `lib/tutu.cap`), and with nothing against it it lies level round her hips and trembles. It is not blown up like a loose skirt.
 - **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
+- **Her movement lives** (`lib/alive.cap`, `programs/enliven`). Six professionals dancing this solo were watched beside ours (the Swans for Relief film of 2020,
+  <https://vimeo.com/418674679>; nothing of it kept or traced). In a wing beat their hand comes last, hanging as the arm rises and left up behind as it sinks. Ours went ahead of the arm.
+  Now it follows about a quarter of a second behind, one arm is never quite like the other, the trunk leans and the head goes after it, and the hips give with each step. What goes
+  first and what follows is as watched; how far is ours, by eye. After `enliven` run `mend`.
+- **She is painted for the stage** (`lib/greasepaint.cap`): lined eyes, long lashes, shaded lids, rose lips. A follow spot, a broad fill and the footlights a house of 1929 had light her.
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.
   `lib/low_arms.cap`, from the live dancer, does only the arms over the skirt, quickly enough for a score that has just been typed.
-- **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
+- **Her shoulders and the crooks of her arms** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
 

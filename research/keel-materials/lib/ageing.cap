@@ -1,0 +1,36 @@
+// One bolt through a plank into a frame, growing old in the weather: the wood gets wet, it rots, the bolt rusts, and what the joint bears goes down. It puts trapped.cap, salt.cap, rot.cap, rust.cap and fasten.cap together.
+//
+//   Fastened f=new_fastened(q_int(820),q_int(820),qn(50,1000),qn(150,1000),qn(20,1000),q_int(310),true);         jarrah on jarrah, 50 mm and 150, a 20 mm iron bolt, the timbers square to one another
+//   f.lasts(class_lasts(rot_class("jarrah",false)));f.bolt.sour=timber_sour("jarrah");                            how long the timber holds out, and how sour it is
+//   f.frame.leaks=Q_ONE/2;f.day(s.rain,s.humidity,s.celsius);f.bears()/f.fresh                                   a day, and what it bears of what it bore new
+//
+// Lengths metres, densities kg/m3 in air, yield stress MPa, forces newtons. Any argument from 0 to 1,000,000 is safe; nothing is allocated once made. Needs all of the files above, and what they need.
+//
+// HOW MUCH WOOD ROT TAKES, per cent of its weight, by its days of rot. ASSUMED: 7.5 for each step of the test fields' scale, rot_rating in trapped.cap. A knife first finds rot when 5 to 10% has gone (https://www.researchgate.net/publication/227299446_Testing_and_evaluation_of_natural_durability_of_wood_in_above_ground_conditions_in_Europe_-_An_overview,
+// seen in a search extract), and that is about the first step; four of them, 30%, leave wood that bears next to nothing.
+export int rot_loses(int days){return 15*(rot_rating(days)-rot_rating(0))/2;}
+// WHAT THE WOOD ROUND A BOLT STILL BEARS, a share of when it was sound. Two tests set this curve: 5% of the weight gone, 0.85 left (Kent, 2004, in https://link.springer.com/article/10.1007/s00107-026-02460-y, seen in a search extract); and past 20%, 32 on average, 1.26 MPa of 18.3
+// (Sawata and Sasaki, 2018, https://eprints.lib.hokudai.ac.jp/repo/huscap/all/76234/Manuscript20180511%20Table2018%20Figure1-11%20.pdf). Brown rot in softwood; from 8 to 20% their pieces varied widely.
+export int rot_grips(int lost){int l=q_clamp(lost,0,q_int(100));if(l<=Q_ONE/1000){return Q_ONE;}return up(-up(q_mul(406795337,lg(l)-753877113)));}
+// How many times longer than the worst a timber holds out, by its class above ground, 1 to 4 from rot_class: CSIRO's rates in rot.cap over one another. ASSUMED to do for the days of rot too, and class 4 to be as spruce.
+export int class_lasts(int class_){if(class_==1){return qn(44,10);}if(class_==2){return qn(3548,1000);}if(class_==3){return qn(193,100);}return Q_ONE;}
+
+export struct Fastened { Nook plank;Nook frame;Rust bolt;                        // the plank where it lies on the frame; the end or side of the frame round the bolt; the bolt, which rusts by the wetter of the two
+    int lasts_;int beyond;                                                      // how many times longer than spruce the timber holds out; rust beyond what fresh water does, thousandths of a millimetre a year on days when it is wet, for salt: nought unless told
+    int g_plank;int g_frame;int wide_plank;int wide_frame;int thick;int yields;bool square;     // specific gravities; how much of each the bolt goes through; the bolt
+    int spoiled;                                                                // what lye has left of the wood's hold on the bolt, a share: all of it unless told, by lye_leaves in lye.cap
+    int salted;int fresh;                                                       // rust from beyond, so far; what it bore new
+    void lasts(int times){self.lasts_=q_clamp(times,Q_ONE/100,q_int(1000));}
+    void day(int rain,int humidity,int celsius){self.plank.day(rain,humidity,celsius);self.frame.day(rain,humidity,celsius);int u=q_max(self.plank.moist,self.frame.moist);self.bolt.day(u);if(u>=q_int(15)&&self.bolt.bare()){self.salted=q_min(self.salted+q_clamp(self.beyond,0,q_int(1000000))/365,FULL/2);}}
+    int rusted(){return q_min(self.bolt.deep(),FULL/2)+self.salted;}
+    int plank_grips(){return q_mul(rot_grips(rot_loses(q_div(self.plank.dose,self.lasts_))),q_clamp(self.spoiled,0,Q_ONE));}
+    int frame_grips(){return q_mul(rot_grips(rot_loses(q_div(self.frame.dose,self.lasts_))),q_clamp(self.spoiled,0,Q_ONE));}
+    // Pushed sideways, with so much of the plank's bearing and the frame's left, and so much of the bolt.
+    int bears_with(int plank_,int frame_,int left){int f=bolt_along(self.g_frame);if(self.square){f=q_min(bolt_across(self.g_frame,self.thick),f);}return pin_bears(q_mul(bolt_along(self.g_plank),plank_),q_mul(f,frame_),self.wide_plank,self.wide_frame,left,self.yields);}
+    int bears(){return self.bears_with(self.plank_grips(),self.frame_grips(),pin_left(self.thick,self.rusted()));}
+    // The same if the wood had only rotted, or the bolt had only rusted: which of them is to blame.
+    int if_only_rot(){return self.bears_with(self.plank_grips(),self.frame_grips(),self.thick);}
+    int if_only_rust(){return self.bears_with(Q_ONE,Q_ONE,pin_left(self.thick,self.rusted()));}
+}
+export Fastened new_fastened(int plank_density,int frame_density,int plank,int frame,int thick,int yields,bool square){int gp=q_min(gravity_of(plank_density),qn(15,10));int gf=q_min(gravity_of(frame_density),qn(15,10));
+    Fastened f=new Fastened{plank:new_nook(FLAT_JOINT,JOINT_DRIES,gp),frame:new_nook(END_JOINT,JOINT_DRIES,gf),bolt:new_rust(qn(45,10),true,STEADY),lasts_:Q_ONE,beyond:0,g_plank:gp,g_frame:gf,wide_plank:plank,wide_frame:frame,thick:thick,yields:yields,square:square,spoiled:Q_ONE,salted:0,fresh:0};f.fresh=f.bears_with(Q_ONE,Q_ONE,thick);return f;}

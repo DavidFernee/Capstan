@@ -1,0 +1,39 @@
+// Keel hands: pinch. Something light held between the pads of the thumb and the first two fingers: the stick of fairy floss, or a tuft pulled off it.
+//
+//   Pinched p=pinching(bones(1000,1000),1000,60,900);  p.pull=p3(...);  p.run(600);        a 6 mm stick, held as firmly as 900 thousandths
+//   p.hold()   the most that rubbing could keep from slipping, newtons;   p.thumb()   how hard the thumb presses
+//   Wish w=p.lies();                                                      the hand as it came to lie, for a body to wear (lib/worn)
+//
+// The hand starts as a trombone player's round the slide's brace (lib/slide): the thing lies along the line between the pads of the index and middle
+// fingers, and the thumb meets it from the other side. Muscles do the holding. The thing itself is loose between them: it goes whichever way it is
+// pressed harder, until thumb and fingers press alike, so that a grip which only one side makes is not mistaken for one.
+// Its slipping lengthways is not moved, only judged: what pulls on it must be less than `hold`.
+export struct Pinched { LivingHand h;Will k;Wish wish;Held_ thing;P3 face;P3 along;P3 pull;P3 at_;int thick;int t;          // face: from the thumb to the fingers; along: from the middle finger to the index; at_: the thing's middle: all in the palm's frame. pull: what drags on it, newtons
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){if(self.t%2==0){self.k.order(self.h,self.wish,2);}List<Held_> l=new List<Held_>();l.push(self.thing);self.h.live(l);
+        // Pushed about across the pinch as something in treacle would be: 20 mm a second for each newton.
+        int by=q_clamp(q_mul(v_dot(v_add(self.thing.push,self.pull),self.face),qn(2,100000)),-mm_(1),mm_(1));self.thing.a=v_on(self.thing.a,self.face,by);self.thing.b=v_on(self.thing.b,self.face,by);self.at_=v_on(self.at_,self.face,by);self.t+=1;}
+    int hold(){return self.thing.hold;}
+    int thumb(){return self.h.pushes(3);}
+    int finger(int f){return self.h.pushes(piece(f,2));}
+    // What the two sides differ by, newtons: nought when it lies still.
+    int uneven(){return q_abs(v_dot(v_add(self.thing.push,self.pull),self.face));}
+    // How far the thing is pressed into any part of the hand, metres. Flesh gives a millimetre or two.
+    int into(){return into_bar(self.h,self.thing);}
+    Wish lies(){return lying_as(self.h);}
+}
+// The deepest any part of a hand is in something it carries.
+export int into_bar(LivingHand h,Held_ t){Bones b=h.bones_();Laid l=h.laid_();P3 a=l.at_[0].put(t.a);P3 e=l.at_[0].put(t.b);int deep=0;for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];Seat_ s=l.at_[d.piece];Near_ n=nearest_(s.put(d.a),s.put(d.b),a,e);deep=q_max(deep,d.r+t.r-v_len(v_sub(n.p,n.q)));}return deep;}
+// A living hand's bends as a wish, wrist and all, so that a figure can be given the same hand.
+export Wish lying_as(LivingHand h){Wish w=at_rest();for(int j=0;j<BENDS;j+=1){w.n[j]=q_to(q_div(h.bend(j),deg_(1)),16);}return w;}
+export const int PAD_GIVES=20;                       // tenths of a millimetre further in that the pads are sent than the thing's skin, so that they press
+export P3 pad_under_(Bones b,Laid l,int f,int r){Seat_ s=l.at_[piece(f,2)];return v_on(v_on(s.o,s.y,-b.long_[piece(f,2)]*6/10),s.x,-b.thick[piece(f,2)]-r);}
+// thick: tenths of a millimetre, 20 to 200. firm: thousandths; how much the pads are sent past the skin goes with it.
+export Pinched pinching(Bones b,int strength,int thick,int firm){
+    thick=m_clamp(thick,20,200);firm=m_clamp(firm,300,3000);int r=mm_(thick)/2;int open_=thick/12;Laid l=laid_out();
+    Wish w=at_rest().wrist(-20,0).thumb(24,20,20,24).finger(INDEX,56-open_,2,40,14).finger(MIDDLE,58-open_,0,44,16).finger(RING,66,-3,62,26).finger(LITTLE,66,-8,62,26);
+    List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 one=pad_under_(b,l,INDEX,r);P3 two=pad_under_(b,l,MIDDLE,r);
+    P3 along=v_unit(v_sub(one,two));P3 mid=v_by(v_add(one,two),Q_ONE/2);P3 face=l.at_[piece(INDEX,2)].x;face=v_unit(v_on(face,along,-v_dot(face,along)));
+    Wish hold=w.again_();for(int f=0;f<2;f+=1){hold.n[knuckle(f)]=hold.n[knuckle(f)]+4*16;hold.n[middle(f)]=hold.n[middle(f)]+5*16;}Wish th=reaching(b,w,0,v_on(mid,face,-r-b.thick[3]+mm_(PAD_GIVES)));for(int j=2;j<6;j+=1){hold.n[j]=th.n[j];}hold.firm=firm;
+    Seat_ s=l.at_[0];P3 rel=v_sub(mid,s.o);P3 in_=p3(v_dot(rel,s.x),v_dot(rel,s.y),v_dot(rel,s.z));P3 d=p3(v_dot(along,s.x),v_dot(along,s.y),v_dot(along,s.z));P3 f2=p3(v_dot(face,s.x),v_dot(face,s.y),v_dot(face,s.z));Held_ bar=held_bar(v_on(in_,d,-mm_(1200)),v_on(in_,d,mm_(1200)),r);bar.carried=true;
+    return new Pinched{h:living_hand(b,strength,w.degrees()),k:will_(),wish:hold,thing:bar,face:f2,along:d,pull:p3(0,0,0),at_:in_,thick:thick,t:0};}
