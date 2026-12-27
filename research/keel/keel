@@ -165,8 +165,9 @@ build)
 check)
     [ $# -eq 2 ] || stop "which program?"
     scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
-    program=$(from_top "$2"); compile "$program" "$scratch/program" && echo "no mistakes found in $2"
+    program=$(from_top "$2")
     if grep -qE "$draws_skin" "$program" && ! listed shared | grep -qxF "$program"; then stop "$program draws somebody's skin itself. Ask for a person instead: person_for, anyone or moving_person, who are always properly dressed"; fi
+    compile "$program" "$scratch/program" || exit 1; echo "no mistakes found in $2"
     current > "$scratch/people" || cat "$scratch/people" ;;
 current) shift; current "$@" ;;
 bodies) shift; bodies "$@" ;;
