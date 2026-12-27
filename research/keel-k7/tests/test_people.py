@@ -7,7 +7,7 @@ run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, te
 def native(name, src):
     run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", K + f"build/{name}-native", *src); (ROOT / K / f"build/{name}-native").chmod(0o700); return K + f"build/{name}-native"
 SRC = [K + n for n in PEOPLE]; T = SRC + [K + "capstan/people_test.cap"]
-run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/people.c", *T); run("cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/people.c", "-o", K + "build/people-c")
+run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/people.c", *T); run("tools/capstan-cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/people.c", "-o", K + "build/people-c")
 a = run(native("people", T)); assert a == run(K + "build/people-c"), "native and C builds differ"; print("PASS: people identical in the native and C builds")
 rows = [[l.split()[0]] + [int(x) for x in l.split()[1:]] for l in a.splitlines()]; who = [r[1:] for r in rows if r[0] == "who"]
 assert all(w[1] == w[14] and w[13] == w[15] and w[12] == w[16] and w[17] == 0 for w in who); print("PASS: the same number always makes the same person")

@@ -1,0 +1,26 @@
+// Keel football: steps. Somebody whose hips are carried along, coming down from a mark or getting up out of a tackle, puts one foot and then the other where it is needed, and does not skate on both.
+//
+//   steps_for(body,list,may,40);        the list put right where it stands, at the moments that `may` lets it begin: only where a foot that is down is dragged, and for as long after that as it takes to have both feet back where they were asked to be
+//
+// A foot that is down stays there until it is LEFT_BEHIND, and then goes, if the other one is down, in STEP_MS to where it will be wanted. ASSUMED, by eye: those two, and how high it is carried.
+const int LEFT_BEHIND=150;const int TOO_FAR_=430;const int CARRIED_=70;const int STEP_MS=200;const int IS_LOW_=25;const int DRAGS_=24;const int KNEELS_=330;      // mm; and mm in one moment; hips lower than the last are not stood up from yet
+struct Sole_ { P3 ankle;P3 heel;P3 toe;int high; }
+struct Footed_ { int doing;P3 at_;P3 from_;P3 to;int since; }                   // doing: 0 as asked, 1 stood on, 2 on the way
+Sole_ sole_now_(Physique b,Rig r,int s){List<P3> q=soles_of_(b,r);return new Sole_{ankle:r.foot[s].o,heel:q[s*2],toe:q[s*2+1],high:m_min(q[s*2].y,q[s*2+1].y)/PER_MM};}
+int level_far_(P3 a,P3 c){return whole_root_((a.x-c.x)*(a.x-c.x)+(a.z-c.z)*(a.z-c.z))/PER_MM;}
+// How far a foot has gone: one that rolls or turns on its heel or its toe has not.
+int has_gone_(Sole_ a,Sole_ c){return m_min(level_far_(a.heel,c.heel),level_far_(a.toe,c.toe));}
+export void steps_for(Physique b,List<Stance> l,List<bool> may,int step){int n=l.len();List<List<Sole_>> q=new List<List<Sole_>>();List<bool> up=new List<bool>();for(int s=0;s<2;s+=1){q.push(new List<Sole_>());}for(int i=0;i<n;i+=1){Rig r=boned(b,l[i]);up.push(r.pelvis.o.y>KNEELS_*PER_MM*b.tall/1700);for(int s=0;s<2;s+=1){q[s].push(sole_now_(b,r,s));}}
+    // Where a foot that is down is dragged: three moments together, and not the one brush of a runner's.
+    List<bool> wrong=new List<bool>(n,false);for(int s=0;s<2;s+=1){int run_=0;for(int i=1;i<n;i+=1){if(q[s][i].high<IS_LOW_&&q[s][i-1].high<IS_LOW_&&up[i]&&has_gone_(q[s][i],q[s][i-1])>DRAGS_/2){run_+=1;}else{run_=0;}if(run_>=3){int all_=has_gone_(q[s][i],q[s][i-3]);if(all_>DRAGS_*2){for(int k=m_max(i-5,0);k<=m_min(i+2,n-1);k+=1){wrong[k]=may[k];}}}}}
+    int many=STEP_MS/step;int i=1;while(i<n){if(!wrong[i]||!up[i]){i+=1;continue;}List<Footed_> f=new List<Footed_>();for(int s=0;s<2;s+=1){int d=0;if(q[s][i-1].high<IS_LOW_){d=1;}P3 a=q[s][i-1].ankle;f.push(new Footed_{doing:d,at_:a,from_:a,to:a,since:0});}
+        while(i<n&&up[i]){bool any=wrong[i];for(int s=0;s<2;s+=1){Footed_ g=f[s];Footed_ o=f[1-s];Sole_ v=q[s][i];P3 a=v.ankle;int raise=0;
+                if(g.doing==1){int far=level_far_(a,g.at_);if(v.high>=IS_LOW_*2){g.doing=0;g.from_=p3(g.at_.x-a.x,0,g.at_.z-a.z);g.since=i;}else if((far>LEFT_BEHIND&&o.doing==1)||far>TOO_FAR_){g.doing=2;g.from_=g.at_;g.since=i;}}
+                if(g.doing==2){int k=i-g.since+1;P3 t=q[s][m_min(g.since+many+1,n-1)].ankle;int w=m_min(k*1024/many,1024);raise=CARRIED_*4*w/1024*(1024-w)/1024;w=(w*w/1024*(3072-2*w))/1024;g.at_=partly_to(g.from_,t,w);if(k>=many){g.doing=1;}}
+                else if(g.doing==0){int w=m_max(1024-(i-g.since)*1024/many,0);w=(w*w/1024*(3072-2*w))/1024;g.at_=p3(a.x+((g.from_.x*w)>>10),0,a.z+((g.from_.z*w)>>10));if(g.since==0){g.at_=a;}
+                    if(v.high<IS_LOW_){bool goes_on=has_gone_(q[s][m_min(i+1,n-1)],v)>DRAGS_&&o.doing==1&&wrong[i];if(goes_on){raise=m_max(IS_LOW_+8-v.high,0);}else{g.doing=1;}}}
+                int off=level_far_(g.at_,a);if(off>6||g.doing==2){any=true;}
+                if(off>2||raise>0){int hips=l[i].n[0];ankle_to_(b,l[i],s,p3(g.at_.x,a.y+raise*PER_MM,g.at_.z));l[i].n[0]=hips;}}
+            if(!any){break;}i+=1;}
+        i+=1;}
+}

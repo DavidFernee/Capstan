@@ -86,13 +86,12 @@ int strength_(PianoPart a,PianoPart b){string p=a.name;string q=b.name;
     if(p=="upper panel"||q=="upper panel"||p=="lower panel"||q=="lower panel"||p=="lid"||q=="lid"||p=="fall"||q=="fall"){if(p=="side"||q=="side"||p=="cheek"||q=="cheek"){return 1200;}return 0;}
     if(p=="side"||q=="side"||p=="cheek"||q=="cheek"||p=="toe"||q=="toe"||p=="key bed"||q=="key bed"){return -1;}
     return 0;}
+// One part of the piano put into the engine as a block, a little smaller than the part, so that neighbours do not start out touching.
+int laid_(World w,PianoPart p){int skin=12;Rigid b=solid_block(si(m_max(p.grams,LIGHTEST),1000),si(m_max(p.hx-skin,30),10000),si(m_max(p.hy-skin,30),10000),si(m_max(p.hz-skin,30),10000));b.grip=si(5,10);int n=w.add(b);return n;}
 // height: millimetres from the ground to its castors as it goes over.
 export Wreck dropped(int height,int seed){return dropped_so(height,seed,FOR_GAMES,480);}
 export Wreck dropped_so(int height,int seed,int fine,int hz){World w=world(hz);w.rest=true;w.slope(0,si(6,10));List<PianoPart> l=piano_parts(fine);List<Piece_> o=new List<Piece_>();int kg=0;
-    for(int i=0;i<l.len();i+=1){PianoPart p=l[i];kg+=p.grams;int skin=12;Rigid b=solid_block(si(m_max(p.grams,LIGHTEST),1000),si(m_max(p.hx-skin,30),10000),si(m_max(p.hy-skin,30),10000),si(m_max(p.hz-skin,30),10000));b.grip=si(5,10);int n=w.add(b);Carved f=p.f;if(p.staves>1){f=stave_(p);}o.push(new Piece_{part:p,body:n,f:f});}
-    // The engine keeps room for nine touches a body. Keys and hammers packed side by side want more while they all fly together, so it is
-    // given still weights that touch nothing, far under the road, only for the room they bring.
-    for(int i=0;i<900;i+=1){Rigid b=solid_block(F_ONE,F_ONE/20,F_ONE/20,F_ONE/20);b.held=true;b.put(si(i%30-15,1),-si(60,1),si(i/30-15,1));int n=w.add(b);if(n<0){break;}}
+    for(int i=0;i<l.len();i+=1){PianoPart p=l[i];kg+=p.grams;int n=laid_(w,p);Carved f=p.f;if(p.staves>1){f=stave_(p);}o.push(new Piece_{part:p,body:n,f:f});}
     return new Wreck{w:w,pieces:o,joints:new List<Joint_>(),kg:kg/1000,lands_at:0,hz:hz,clock_:0,parted:0,worst:0,from_ms:0,height:m_clamp(height,300,60000),seed:seed,landed:false,held_back:0};}
 // One stave of a board, its broken edges ragged along the grain and matching its neighbour's.
 Carved stave_(PianoPart p){Maker m=maker(ash_wood(),FOR_ROOMS);m.f.parts.push(new Stock_{matter:p.stock.matter,which:p.stock.which,seed:p.stock.seed,extra:0,flat:true});int n=40;int long_=p.hx;if(p.grain_==ALONG_Y){long_=p.hy;}if(p.grain_==ALONG_Z){long_=p.hz;}int half=p.hx;if(p.across==ALONG_Y){half=p.hy;}if(p.across==ALONG_Z){half=p.hz;}

@@ -15,7 +15,7 @@ head breadth 154.3 5.5 147.8 5.2; head length 199.5 7.0 189.8 7.4; head girth 57
 WANT = [(" ".join(w[:-4]), *map(float, w[-4:])) for w in (e.split() for l in SURVEY.splitlines() for e in l.split(";"))]
 run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, text=True).stdout; SRC = [K + n for n in ANATOMY]; B = K + "build/"
 run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", B + "anatomy-native", *SRC); (ROOT / B / "anatomy-native").chmod(0o700)
-run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", B + "anatomy.c", *SRC); run("cc", "-O2", "-std=gnu11", "-w", "-Iruntime", B + "anatomy.c", "-o", B + "anatomy-c")
+run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", B + "anatomy.c", *SRC); run("tools/capstan-cc", "-O2", "-std=gnu11", "-w", "-Iruntime", B + "anatomy.c", "-o", B + "anatomy-c")
 out = run(B + "anatomy-c", "0", "300"); assert out.startswith(run(B + "anatomy-native", "0", "30")), "native and C builds differ"; print("PASS: thirty bodies measure the same in the native and C builds")
 P = {w: [[int(x) / 10 for x in l.split()[1:]] for l in out.splitlines() if l[0] == w and l[1] == " "] for w in "mw"}; bad = []; M = {}
 print(f"{len(P['m'])} men and {len(P['w'])} women: mean and spread in mm, beside the survey's\n{'':30}{'men':>7}{'survey':>8}{'':8}{'spread':>7}{'survey':>7}   {'women':>7}{'survey':>8}{'':8}{'spread':>7}{'survey':>7}")

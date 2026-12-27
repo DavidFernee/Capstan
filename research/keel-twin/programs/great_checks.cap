@@ -69,4 +69,103 @@ void tall_and_barred(Marks t){Made m=manchester_unity();List<Soup> l=new List<So
     Made g=melbourne_gaol();List<Soup> k=new List<Soup>();k.push(g.s);if(let s=scene(k)){Tree q=tree(s);int f=GAOL_FLOOR;int wall_=top_at_(q,12000,-18700)-f;t.that(m_abs(wall_-GAOL_WALL)<=20,$"Old Melbourne Gaol: its wall {wall_} mm high; 6.5 m, {GAOL_WALL}");
         for(int tier=0;tier<GAOL_TIERS;tier+=1){int doors_=0;for(int e=-1;e<=1;e+=2){int was=0;for(int z=200;z<46200;z+=40){q.nearest(0,f+tier*3300+1300,z,e*1048576,0,0,900000);int d=q.at_;if(d<2300){continue;}if(d>2700&&was<=2700&&was>0){doors_+=1;}was=d;}}int want=GAOL_LOW*2;if(tier==1){want=GAOL_MID*2;}if(tier==2){want=GAOL_HIGH*2;}t.that(doors_==want,$"Old Melbourne Gaol: tier {tier+1}, {doors_} cell doors; {want} supposed, fewer and larger the higher up");}
         t.that(leaks_(q,-6800,500,6800,46000,f+10300)==0,"Old Melbourne Gaol: no rain through its roof");walked(t,"Old Melbourne Gaol",q,s,g);}else{t.that(false,"Old Melbourne Gaol");}}
-int main(){Marks t=new Marks{bad:0,good:0};cathedral(t);dome(t);remembrance(t);striped_cathedral(t);station(t);parliament(t);civic(t);later(t);crossing(t);tall_and_barred(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+// The Nicholas Building: its height, and its floors counted by rays up both fronts, beside the middle of a bay.
+void nine_floors(Marks t) {
+    Made m = nicholas_building();
+    List<Soup> l = new List<Soup>();
+    l.push(m.s);
+    if (let s = scene(l)) {
+        Tree q = tree(s);
+        int top = top_at_(q, 5300, 100);
+        t.that(m_abs(top - NICHOLAS_TOP) <= 20, $"Nicholas Building: its parapet {top} mm up; 132 ft, {NICHOLAS_TOP}");
+        for (int k = 0; k < 2; k += 1) {
+            int rows = 0;
+            int from = 0;
+            for (int y = 20; y < NICHOLAS_TOP; y += 20) {
+                if (k == 0) { q.nearest(5300, y, -9000, 0, 0, 1048576, 20000); } else { q.nearest(29500, y, 10800, -1048576, 0, 0, 20000); }
+                bool glass = q.hit >= 0 && q.at_ > 9340;
+                if (glass) { from += 20; }
+                if (!glass || y + 20 >= NICHOLAS_TOP) {
+                    if (from > 1100) { rows += 1; }
+                    from = 0;
+                }
+            }
+            string where = "Flinders Lane";
+            if (k == 1) { where = "Swanston Street"; }
+            t.that(rows == NICHOLAS_STOREYS, $"Nicholas Building: {rows} rows of windows on {where}; nine floors, {NICHOLAS_STOREYS}");
+        }
+        int glazed = 0;
+        for (int y = 1000; y < 38000; y += 100) {
+            q.nearest(19000, y, -9000, 0, 0, 1048576, 20000);
+            if (q.at_ > 9000) { glazed += 1; }
+            q.nearest(29500, y, 1500, -1048576, 0, 0, 20000);
+            if (q.at_ > 9000) { glazed += 1; }
+        }
+        t.that(glazed == 0, "Nicholas Building: the piers at its corner are solid all the way up, and stand forward");
+        t.that(leaks_(q, -20000, 500, 20000, 8800, 38200) == 0, "Nicholas Building: no rain through its roof");
+    } else { t.that(false, "Nicholas Building"); }
+}
+// The Rialto and the Winfield: their fronts, how deep they go, the lane between them, the fall of the ground, storeys and balconies.
+void two_on_collins_street(Marks t) {
+    Made m = rialto_and_winfield();
+    List<Soup> l = new List<Soup>();
+    l.push(m.s);
+    if (let s = scene(l)) {
+        Tree q = tree(s);
+        // At a place between two openings, over the third floor of the wings.
+        int y = 14500;
+        int z = 53950;
+        q.nearest(-90000, y, z, 1048576, 0, 0, 900000);
+        int west = q.at_ - 90000;
+        q.nearest(0, y, z, -1048576, 0, 0, 900000);
+        int wide = -q.at_ - west;
+        t.that(m_abs(wide - RIALTO_WIDE) <= 40, $"Rialto: {wide} mm wide; 67 ft, {RIALTO_WIDE}");
+        int lane = q.at_;
+        q.nearest(0, y, z, 1048576, 0, 0, 900000);
+        lane += q.at_;
+        t.that(m_abs(lane - RIALTO_LANE) <= 40, $"Rialto: {lane} mm from its wall to the Winfield's; 24 ft, {RIALTO_LANE}");
+        int near_ = q.at_;
+        q.nearest(90000, y, z, -1048576, 0, 0, 900000);
+        wide = 90000 - q.at_ - near_;
+        t.that(m_abs(wide - WINFIELD_WIDE) <= 40, $"Winfield: {wide} mm wide; 66 ft, {WINFIELD_WIDE}");
+        for (int k = 0; k < 2; k += 1) {
+            int x = -10900;
+            int long_ = RIALTO_LONG;
+            string who = "Rialto";
+            string feet = "320";
+            if (k == 1) {
+                x = 9800;
+                long_ = WINFIELD_LONG;
+                who = "Winfield";
+                feet = "318";
+            }
+            q.nearest(x, 15800, -40000, 0, 0, 1048576, 900000);
+            int from = q.at_ - 40000;
+            q.nearest(x, 15800, 140000, 0, 0, -1048576, 900000);
+            int deep = 140000 - q.at_ - from;
+            t.that(m_abs(deep - long_) <= 260, $"{who}: {deep} mm from street to street; {feet} ft, {long_}, and mouldings");
+            // Floors of the wing, by its balconies: down past their rails, outside the wall.
+            int e = k * 2 - 1;
+            int down = 60000;
+            int floors = 0;
+            for (int i = 0; i < 20; i += 1) {
+                q.nearest(e * (RIALTO_LANE / 2 - 900), down, 53400, 0, -1048576, 0, 900000);
+                down -= q.at_;
+                if (q.hit < 0 || down < 500) { break; }
+                floors += 1;
+                down -= 300;
+            }
+            t.that(floors + 1 == RIALTO_STOREYS, $"{who}: {floors} balconies and the lane, so {floors + 1} storeys; {RIALTO_STOREYS}");
+            q.nearest(e * (RIALTO_LANE / 2 - 3000), 12500, 53400, e * 1048576, 0, 0, 900000);
+            t.that(m_abs(3000 - q.at_ - RIALTO_BALCONY) <= 10, $"{who}: a balcony {3000 - q.at_} mm wide; 6 ft, {RIALTO_BALCONY}");
+            int x0 = -23700;
+            if (k == 1) { x0 = 4100; }
+            t.that(leaks_(q, x0, 14500, x0 + 19300, RIALTO_LONG - 1200, 28200) == 0, $"{who}: no rain through the roof of its wing");
+        }
+        q.nearest(-1000, 40000, -2000, 0, -1048576, 0, 900000);
+        int street = 40000 - q.at_;
+        q.nearest(0, 40000, 60000, 0, -1048576, 0, 900000);
+        t.that(m_abs(street - 40000 + q.at_ - RIALTO_STREET) <= 30, $"Rialto: Collins Street {street - 40000 + q.at_} mm over the lane's foot; 10.960 less 3.190 m, {RIALTO_STREET}");
+    } else { t.that(false, "Rialto and Winfield"); }
+}
+int main(){Marks t=new Marks{bad:0,good:0};cathedral(t);dome(t);remembrance(t);striped_cathedral(t);station(t);parliament(t);civic(t);later(t);crossing(t);tall_and_barred(t);nine_floors(t);two_on_collins_street(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

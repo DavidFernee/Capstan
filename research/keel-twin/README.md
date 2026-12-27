@@ -60,6 +60,7 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/flame` | A burning jet: seen through, shining on what is near, bending the air behind it. By eye |
 | `render/decals` | Roundels, letters and stencils on a painted skin, sharper than the paint drawings and never back to front |
+| `render/floods` | Floodlights: banks that light a field evenly, and how bright the sky is after sunset |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
@@ -479,6 +480,10 @@ What the checks say (`programs/emergency_checks.cap`, built once for the fire ve
 
 ![The Manchester Unity Building](images/manchester-unity.jpg)
 
+![The Nicholas Building](images/nicholas-building.jpg)
+
+![The Winfield, left, and the Rialto, from over Collins Street](images/rialto.jpg)
+
 ![The Old Melbourne Gaol](images/melbourne-gaol.jpg)
 
 ![Luna Park, St Kilda](images/luna-park.jpg)
@@ -495,7 +500,7 @@ What the checks say (`programs/emergency_checks.cap`, built once for the fire ve
 
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Sixty-nine are touched, forty-four of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Twenty-nine were described one by one: Luna Park's face, towers and Scenic Railway, Coop's Shot Tower, the Customs House (an outline), the Manchester Unity Building (its outside), the Old Melbourne Gaol (an outline), Princes Bridge, the Royal Arcade (an outline), St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Seventy-two are touched, forty-four of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Thirty-two were described one by one: Luna Park's face, towers and Scenic Railway, Coop's Shot Tower, the Customs House (an outline), the Manchester Unity Building, the Nicholas Building, the Rialto and the Winfield (their outsides), the Old Melbourne Gaol (an outline), Princes Bridge, the Royal Arcade (an outline), St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
@@ -707,11 +712,17 @@ People use them, in and out:
 | Truck cabs | `land/climb` | Climb the treads by the two grab tubes, open the door ahead of them, and in |
 | Buses | `land/walk_on` | Up the step, one door leaf or the other, and out by the same |
 
-`by_way(vehicle, footing, leaf, ...)` picks the right one, and `way_in` adds the few centimetres that suit that door. Those come from a search (`programs/kerbside_find`, written to `road/ways.cap`): the movement is the same for all cars, and up to 27 places in it shift by at most 320 mm until eight people from 158 to 186 cm fit. Nobody was measured or filmed for it. Getting out is getting in run backwards, except on buses.
+`by_way(vehicle, footing, leaf, ...)` picks the right one, and `way_in` adds the few centimetres that suit that door. Those come from a search (`programs/kerbside_find`, written to `road/ways.cap`): the movement is the same for all cars, and up to 35 places in it shift by at most 420 mm until eight people from 158 to 187 cm fit. Where one of the eight does not fit the way the others go, `own_way_` holds a way of their own. Nobody was measured or filmed for it. Getting out is getting in run backwards, except on buses.
 
-The people are those of [Keel's athletes](../keel-athletes/README.md), from head to foot, in their own clothes: `programs/kerbside_poses` writes the joints, `people/carried` poses one of them by the shared classes and writes the result down, and `programs/kerbside_photo` draws it. Nothing of them is copied here, so they improve as those classes do.
+The people are those of [Keel's athletes](../keel-athletes/README.md), from head to foot, in their own clothes: `programs/kerbside_poses` writes the joints, `people/carried` poses one of them by the shared classes and writes the result down, and `programs/kerbside_photo` draws it. Nothing of them is copied here, so they improve as those classes do. A body takes minutes to make and its movement a second: `people/carried NUMBER 1 ...` writes the movement again for a body that is there already.
 
-`programs/kerbside_checks` holds all eight, at every door, to the same limits as the boardings above. **Not finished: 134 of its 153 checks pass and 19 fail.** Every bus door passes, both ways, and most car doors, boots and bonnets. What fails is small and each is named by the program: one brush of a boot, shin, thigh, head or hand for some of the eight (the wagon's and utes' front doors, the sedan's and small SUV's back doors, the van's tailgate, the truck cabs); a hand up to 66 mm short of what it holds, mostly the shortest person at a truck's door or the wagon's bonnet; a hand at up to 3.5 m/s where 2.5 is allowed; and at the tray ute their weight 546 mm past their feet where 450 is allowed. The limits were not loosened to hide it, so `check.sh` reports these failures. Nobody works the trailers' doors or the tipper's tail gate yet, and no pictures of the people at the doors are here yet.
+A hand with far to go has more time: `slower` in `land/boarding` runs the clock slower for a while, for the whole person and the door together, so that no path changes. Stretching the moments of each limb by itself had put boots and doors out of step.
+
+`programs/kerbside_checks` holds all eight, at every door, to the same limits as the boardings above. **152 of its 153 checks pass and one fails**: at the four-wheel drive wagon's bonnet the shortest, 158 cm, is 52 mm short of the edge, which stands 1.78 m above the road when it is open. Standing on their toes would do it, and nobody here stands on their toes yet. The limits were not loosened to hide it, so `check.sh` reports it. Nobody works the trailers' doors or the tipper's tail gate yet.
+
+![Sixteen people at the doors, boots and bonnets of cars, utes, a van, trucks and buses](images/at-the-doors.jpg)
+
+Sixteen different people, each made by the shared classes. A body of theirs differs a little from the one the joints were worked out for, and a real one's limits are kept, so a wrist or an ankle can be up to 62 mm from where the joints had it. They stand with their knees a little bent, and their clothes are carried by the body and do not crease as they sit.
 
 ### Uniforms
 
