@@ -911,7 +911,16 @@ void fp_sheets(FlightPicture s, List<int> l, int at, FpPrograms p) {
         int a = k + 1 + i * 15;
         int tall = l[a + 14];
         rows.push(l[a + 9]); rows.push(l[a + 10]); rows.push(l[a + 11]); rows.push(l[a + 13] * 65536 / 1000);
-        for (int j = 0; j < 3; j += 1) { for (int q = 0; q < 3; q += 1) { rows.push((l[a + j * 3 + q] * tall / 1000) >> 4); } rows.push(0); }
+        // Turned about its own trunk as it was when it stood (fp_tree_row), and then laid as it lies.
+        int turn = l[a + 13] * (2 * DR_HALF_TURN / 1000);
+        int c = dr_cosine(turn);
+        int n = dr_sine(turn);
+        for (int q = 0; q < 3; q += 1) { rows.push(((dr_mul(l[a + q], c) + dr_mul(l[a + 6 + q], n)) * tall / 1000) >> 4); }
+        rows.push(0);
+        for (int q = 0; q < 3; q += 1) { rows.push((l[a + 3 + q] * tall / 1000) >> 4); }
+        rows.push(0);
+        for (int q = 0; q < 3; q += 1) { rows.push(((dr_mul(l[a + 6 + q], c) - dr_mul(l[a + q], n)) * tall / 1000) >> 4); }
+        rows.push(0);
     }
     KeelRows felled = o.rows(rows);
     o.look(DR_SEE_CLOSE + 1, s.spray);
