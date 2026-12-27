@@ -1,0 +1,173 @@
+// Mainmast: web addresses, and which of them a page may be fetched from.
+//
+// An address that comes out of read_address is https on the usual port, with a host of plain
+// letters, digits, hyphens and dots. What tricks people into the wrong site has no way to be
+// written: no name before an @, no bare number for a host, no letters of another alphabet, no
+// unusual port. Everything else is refused with a reason.
+
+export const int GO = 0;
+export const int NOT_AN_ADDRESS = 1;
+export const int NOT_WEB = 2;               // javascript:, data:, mailto:, file: and the rest
+export const int HAS_A_NAME = 3;            // someone@host
+export const int HAS_A_PORT = 4;
+export const int IS_A_NUMBER = 5;
+export const int OTHER_LETTERS = 6;
+export const int SAME_PAGE = 7;             // only a #part
+
+export struct Address {
+    int why;                                // GO, or the reason it was refused
+    bool raised;                            // it said http, and was made https
+    List<Tainted int> host;
+    List<Tainted int> path;                 // from the /, without the #part
+    List<Tainted int> part;
+}
+const int MOST_ADDRESS = 4096;
+const int MOST_HOST = 253;
+
+Address refused(int why) { return new Address{why: why, raised: false, host: NO_WORD, path: NO_WORD, part: NO_WORD}; }
+
+// An address as it is written in a page that came from `base`, or typed (base is none).
+export Address read_address(List<Tainted int> s, Address? base) {
+    List<Tainted int> l = new List<Tainted int>();
+    // As the URL standard: blanks around it, and tabs and new lines in it, are not part of it.
+    for (int i = 0; i < s.len(); i += 1) {
+        if (l.len() >= MOST_ADDRESS) { return refused(NOT_AN_ADDRESS); }
+        Tainted int c = s[i];
+        if (c == 9 || c == 10 || c == 13) { continue; }
+        if (c < 32 || c == 127) { return refused(NOT_AN_ADDRESS); }
+        l.push(c);
+    }
+    while (l.len() > 0) { if (l[l.len() - 1] != ' ') { break; } l.pop(); }
+    int at = 0;
+    while (at < l.len()) { if (l[at] != ' ') { break; } at += 1; }
+    if (at >= l.len()) { return refused(NOT_AN_ADDRESS); }
+    int name = scheme_end(l, at);
+    bool raised = false;
+    if (name > 0) {
+        if (starts_any_case(tail(l, at), "https:")) { at = name; } else if (starts_any_case(tail(l, at), "http:")) { at = name; raised = true; } else {
+            // localhost:80 reads as a scheme; so does example.com:443.
+            return refused(NOT_WEB);
+        }
+        if (!two_slashes(l, at)) { return refused(NOT_AN_ADDRESS); }
+        return with_host(l, at + 2, raised);
+    }
+    if (two_slashes(l, at)) { return with_host(l, at + 2, false); }
+    if (let b = base) {
+        Address a = new Address{why: GO, raised: false, host: b.host, path: NO_WORD, part: NO_WORD};
+        if (l[at] == '#') { a.why = SAME_PAGE; a.path = b.path; a.part = tail(l, at + 1); return a; }
+        List<Tainted int> p = new List<Tainted int>();
+        if (!is_slash(l[at])) {
+            int keep = 0; int end = int_of(b.path);
+            for (int i = 0; i < end; i += 1) { if (b.path[i] == '?') { if (l[at] == '?') { keep = i; } break; } if (b.path[i] == '/') { keep = i + 1; } if (l[at] == '?') { keep = i + 1; } }
+            for (int i = 0; i < keep; i += 1) { p.push(b.path[i]); }
+        }
+        for (int i = at; i < l.len(); i += 1) { if (l[i] == '#') { a.part = tail(l, i + 1); break; } p.push(l[i]); }
+        a.path = plain_path(p);
+        return a;
+    }
+    return with_host(l, at, false);
+}
+export List<Tainted int> tail(List<Tainted int> l, int from) { List<Tainted int> o = new List<Tainted int>(); for (int i = from; i < l.len(); i += 1) { o.push(l[i]); } return o; }
+bool is_slash(Tainted int c) { if (c == '/' || c == '\\') { return true; } return false; }
+bool two_slashes(List<Tainted int> l, int at) { if (at + 1 >= l.len()) { return false; } return is_slash(l[at]) && is_slash(l[at + 1]); }
+// Just past the colon of "name:", or 0.
+int scheme_end(List<Tainted int> l, int at) {
+    if (!is_letter(l[at])) { return 0; }
+    for (int i = at + 1; i < l.len(); i += 1) {
+        if (l[i] == ':') { return i + 1; }
+        if (!is_letter(l[i]) && !is_digit(l[i]) && l[i] != '+' && l[i] != '-' && l[i] != '.') { return 0; }
+    }
+    return 0;
+}
+Address with_host(List<Tainted int> l, int at, bool raised) {
+    List<Tainted int> host = new List<Tainted int>();
+    int i = at;
+    while (i < l.len()) {
+        if (is_slash(l[i]) || l[i] == '?' || l[i] == '#') { break; }
+        i += 1;
+    }
+    for (int k = at; k < i; k += 1) { if (l[k] == '@') { return refused(HAS_A_NAME); } }
+    for (int k = at; k < i; k += 1) {
+        Tainted int c = small(l[k]);
+        if (c == ':') { if (i - k == 4 && !raised) { if (l[k + 1] == '4' && l[k + 2] == '4' && l[k + 3] == '3') { break; } } if (i - k == 1) { break; } return refused(HAS_A_PORT); }
+        if (c > 126) { return refused(OTHER_LETTERS); }
+        if (!is_letter(c) && !is_digit(c) && c != '-' && c != '.') { return refused(NOT_AN_ADDRESS); }
+        host.push(c);
+    }
+    int why = host_fault(host);
+    if (why != GO) { return refused(why); }
+    Address a = new Address{why: GO, raised: raised, host: host, path: NO_WORD, part: NO_WORD};
+    List<Tainted int> p = new List<Tainted int>();
+    if (i >= l.len()) { p.push('/'); } else if (!is_slash(l[i])) { p.push('/'); }
+    while (i < l.len()) { if (l[i] == '#') { a.part = tail(l, i + 1); break; } p.push(l[i]); i += 1; }
+    a.path = plain_path(p);
+    return a;
+}
+int host_fault(List<Tainted int> h) {
+    int dots = 0; int label = 0; bool digits = true;
+    int n = 0;
+    while (n < h.len()) { n += 1; }
+    if (n == 0 || n > MOST_HOST) { return NOT_AN_ADDRESS; }
+    for (int i = 0; i < n; i += 1) {
+        if (h[i] == '.') { if (label == 0 || h[i - 1] == '-') { return NOT_AN_ADDRESS; } dots += 1; label = 0; digits = true; continue; }
+        if (label == 0 && h[i] == '-') { return NOT_AN_ADDRESS; }
+        if (!is_digit(h[i]) && !(label == 1 && h[i] == 'x')) { digits = false; }
+        label += 1;
+        if (label > 63) { return NOT_AN_ADDRESS; }
+    }
+    if (h[n - 1] == '-') { return NOT_AN_ADDRESS; }
+    if (digits) { return IS_A_NUMBER; }
+    if (dots == 0 || label == 0) { return NOT_AN_ADDRESS; }
+    // xn-- is how the letters of other alphabets are spelled in a host.
+    for (int i = 0; i + 3 < n; i += 1) {
+        if (h[i] == 'x' && h[i + 1] == 'n' && h[i + 2] == '-' && h[i + 3] == '-') { if (i == 0) { return OTHER_LETTERS; } if (h[i - 1] == '.') { return OTHER_LETTERS; } }
+    }
+    return GO;
+}
+// A path with its . and .. gone, and everything outside plain ASCII written as %XX.
+List<Tainted int> plain_path(List<Tainted int> s) {
+    List<List<Tainted int>> parts = new List<List<Tainted int>>();
+    List<Tainted int> now = new List<Tainted int>();
+    int i = 1;
+    bool folder = false;
+    while (i < s.len()) {
+        if (s[i] == '?') { break; }
+        if (is_slash(s[i])) { put_part(parts, now, true); now = new List<Tainted int>(); folder = true; } else { escape_into(now, s[i]); folder = false; }
+        i += 1;
+    }
+    if (!folder) { put_part(parts, now, false); } else { parts.push(new List<Tainted int>()); }
+    List<Tainted int> o = new List<Tainted int>();
+    if (parts.len() == 0) { o.push('/'); }
+    for (int k = 0; k < parts.len(); k += 1) { o.push('/'); for (int j = 0; j < parts[k].len(); j += 1) { o.push(parts[k][j]); } }
+    while (i < s.len()) { escape_into(o, s[i]); i += 1; }
+    return o;
+}
+void put_part(List<List<Tainted int>> parts, List<Tainted int> p, bool more) {
+    if (same_word(p, ".") || same_word_any_case(p, "%2e")) { if (!more) { parts.push(NO_WORD); } return; }
+    if (same_word(p, "..") || same_word_any_case(p, ".%2e") || same_word_any_case(p, "%2e.") || same_word_any_case(p, "%2e%2e")) { if (parts.len() > 0) { parts.pop(); } if (!more) { parts.push(NO_WORD); } return; }
+    parts.push(p);
+}
+void escape_into(List<Tainted int> o, Tainted int c) {
+    if (c < 0x80) { if (c <= 32 || c == '"' || c == '<' || c == '>' || c == '`' || c == '{' || c == '}' || c == '|' || c == '^' || c == '\\') { byte_into(o, c); } else { o.push(c); } return; }
+    if (c < 0x800) { byte_into(o, 0xC0 | (c >> 6)); byte_into(o, 0x80 | (c & 63)); return; }
+    if (c >= 0x10000) { byte_into(o, 0xF0 | (c >> 18)); byte_into(o, 0x80 | ((c >> 12) & 63)); } else { byte_into(o, 0xE0 | (c >> 12)); }
+    byte_into(o, 0x80 | ((c >> 6) & 63)); byte_into(o, 0x80 | (c & 63));
+}
+void byte_into(List<Tainted int> o, Tainted int b) { o.push('%'); o.push(hex_letter((b >> 4) & 15)); o.push(hex_letter(b & 15)); }
+Tainted int hex_letter(Tainted int d) { if (d < 10) { return '0' + d; } return 'A' + d - 10; }
+
+// The address as it is shown: always whole, always with its https.
+export List<Tainted int> address_words(Address a) {
+    List<Tainted int> o = letters("https://");
+    for (int i = 0; i < a.host.len(); i += 1) { o.push(a.host[i]); }
+    for (int i = 0; i < a.path.len(); i += 1) { o.push(a.path[i]); }
+    return o;
+}
+export string why_refused(int why) {
+    if (why == NOT_WEB) { return "That is not a web address. Pages open over https, and nothing else."; }
+    if (why == HAS_A_NAME) { return "There is an @ before the site’s name. That is how one site is dressed up as another."; }
+    if (why == HAS_A_PORT) { return "It asks for an unusual door. Sites are reached on the usual one, 443, and no other."; }
+    if (why == IS_A_NUMBER) { return "It is a bare number, not a site’s name, so nothing could prove whose site it is."; }
+    if (why == OTHER_LETTERS) { return "The site’s name uses letters of another alphabet, which can look just like ours. Not opened yet."; }
+    return "That isn’t a web address.";
+}

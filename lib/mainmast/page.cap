@@ -1,0 +1,345 @@
+// Mainmast: a web page, from its bytes to its picture.
+//
+// Nothing in a page is ever run, and nothing it asks for is fetched. What it asked for is counted,
+// so that a person can be shown it.
+
+export struct Asked {
+    int scripts;                            // programs, not run
+    int handlers;                           // onclick and the rest, not run
+    int pictures;
+    int frames;                             // pages inside the page
+    int forms;
+    int films;
+    int plug_ins;
+    int sheets;                             // style sheets kept elsewhere
+    int style_asks;                         // what its styles would fetch
+    bool moves_on;                          // it would send you to another page by itself
+    List<List<Tainted int>> hosts;          // other sites it names for any of these
+}
+export struct Page {
+    Tree t;
+    Sheet sheet;
+    Asked asked;
+    List<Tainted int> title;
+    Tainted int width;                      // laid out for this width and height, in pixels
+    Tainted int height;
+    Flow? flow;
+    Tainted int deep;                       // how far down it goes, in 256ths of a pixel
+    bool cut_short;
+    Tainted int ground;
+    List<Kept> kept;                        // the style sheets it wants, once they are here
+}
+// A style sheet of the page's own site, by the element that asks for it. No other is ever wanted.
+export struct Kept { int node; List<Tainted int> address; List<Tainted int> letters; }
+const int A_SRC = name_id("src");
+const int A_DATA = name_id("data");
+const int A_ACTION = name_id("action");
+const int A_REL = name_id("rel");
+const int A_MEDIA = name_id("media");
+const int A_HTTP_EQUIV = name_id("http-equiv");
+const int V_STYLESHEET = key("stylesheet");
+const int V_REFRESH = key("refresh");
+const int V_PRINT_ = key("print");
+const int MOST_HOSTS = 200;
+
+// The letters of a page's bytes, which are UTF-8 whatever the page says. Only the first eight
+// million bytes are read.
+const int MOST_BYTES = 8000000;
+const int AT_ONCE = 500000;
+export List<Tainted int> read_letters(Tainted bytes, List<bool> cut) {
+    List<Tainted int> l = new List<Tainted int>();
+    int at = 0;
+    while (at < bytes.len()) {
+        if (at >= MOST_BYTES) { cut.push(true); break; }
+        // Not between the bytes of one letter.
+        int to = at + AT_ONCE;
+        if (to < bytes.len()) { for (int k = 0; k < 3; k += 1) { if (text_byte(bytes, to) < 0x80 || text_byte(bytes, to) > 0xBF) { break; } to -= 1; } }
+        List<Tainted int> some = utf8_decode(tainted_bytes(text_part(bytes, at, min_in(to, bytes.len()))));
+        for (int i = 0; i < some.len(); i += 1) { l.push(some[i]); }
+        at = to;
+    }
+    return l;
+}
+export Page open_page(List<Tainted int> cps, Entities names, Address? from) {
+    Tree t = read_page(cps, names);
+    Asked a = new Asked{scripts: 0, handlers: 0, pictures: 0, frames: 0, forms: 0, films: 0, plug_ins: 0, sheets: 0, style_asks: 0, moves_on: false, hosts: new List<List<Tainted int>>()};
+    Page p = new Page{t: t, sheet: new_sheet(), asked: a, title: NO_WORD, width: 0, height: 0, flow: none, deep: 0, cut_short: t.cut_short, ground: WHITE_, kept: new List<Kept>()};
+    for (int i = 0; i < t.nodes.len(); i += 1) { count_asks(p, t.nodes[i], i, from); }
+    return p;
+}
+const int WHITE_ = 0xFFFFFFFF;
+
+void want_sheet(Page p, Node x, int node, Address? from) {
+    if (p.kept.len() >= 20) { return; }
+    if (let b = from) { if (let h = attr_of(x.attrs, A_HREF)) {
+        Address a = read_address(h, b);
+        if (a.why == GO) { if (same_letters(a.host, b.host)) { p.kept.push(new Kept{node: node, address: address_words(a), letters: NO_WORD}); } }
+    } }
+}
+void count_asks(Page p, Node x, int node, Address? from) {
+    if (x.kind != NODE_ELEMENT) { return; }
+    Asked a = p.asked;
+    for (int i = 0; i < x.attrs.len(); i += 1) { if (starts_any_case(x.attrs[i].letters, "on")) { a.handlers += 1; } }
+    int where = 0;
+    if (x.name == T_TITLE && p.title.len() == 0 && x.space == 0 && x.first >= 0) { p.title = one_line(p.t.nodes[x.first].letters); }
+    if (x.name == T_SCRIPT) { a.scripts += 1; where = A_SRC; }
+    if (x.name == T_IMG) { a.pictures += 1; where = A_SRC; }
+    if (x.name == T_IFRAME) { a.frames += 1; where = A_SRC; }
+    if (x.name == T_FORM) { a.forms += 1; where = A_ACTION; }
+    if (x.name == T_VIDEO || x.name == T_AUDIO) { a.films += 1; where = A_SRC; }
+    if (x.name == T_EMBED) { a.plug_ins += 1; where = A_SRC; }
+    if (x.name == T_OBJECT) { a.plug_ins += 1; where = A_DATA; }
+    if (x.name == T_LINK) { if (let r = attr_of(x.attrs, A_REL)) { if (word_key(r) == V_STYLESHEET) { a.sheets += 1; where = A_HREF; want_sheet(p, x, node, from); } } }
+    if (x.name == T_META) { if (let r = attr_of(x.attrs, A_HTTP_EQUIV)) { if (word_key(r) == V_REFRESH) { a.moves_on = true; } } }
+    if (where == 0) { return; }
+    if (let v = attr_of(x.attrs, where)) {
+        Address to = read_address(v, from);
+        if (to.why != GO || a.hosts.len() >= MOST_HOSTS) { return; }
+        if (let b = from) { if (same_letters(to.host, b.host)) { return; } }
+        for (int i = 0; i < a.hosts.len(); i += 1) { if (same_letters(a.hosts[i], to.host)) { return; } }
+        a.hosts.push(to.host);
+    }
+}
+List<Tainted int> one_line(List<Tainted int> s) {
+    List<Tainted int> l = new List<Tainted int>(); bool gap = false;
+    for (int i = 0; i < s.len() && l.len() < 200; i += 1) { if (is_blank(s[i])) { gap = true; continue; } if (gap && l.len() > 0) { l.push(' '); } gap = false; l.push(s[i]); }
+    return l;
+}
+
+// Lays the page out for a window this many pixels wide and high. The same size again costs nothing.
+export void lay_out_page(Page p, List<Font> fonts, Tainted int width, Tainted int height) {
+    if (let _f = p.flow) { if (p.width == width && p.height == height) { return; } }
+    p.width = width; p.height = height;
+    Sheet s = new_sheet();
+    read_sheet(s, letters(our_sheet()), true, width);
+    for (int i = 0; i < p.t.nodes.len(); i += 1) {
+        Node x = p.t.nodes[i];
+        if (x.kind != NODE_ELEMENT) { continue; }
+        if (x.name == T_LINK) { for (int k = 0; k < p.kept.len(); k += 1) { if (p.kept[k].node == i) { read_sheet(s, p.kept[k].letters, false, width); } } continue; }
+        if (x.name != T_STYLE || x.first < 0) { continue; }
+        if (let m = attr_of(x.attrs, A_MEDIA)) { if (word_key(m) == V_PRINT_) { continue; } }
+        read_sheet(s, p.t.nodes[x.first].letters, false, width);
+    }
+    p.sheet = s;
+    List<bool> cut = new List<bool>();
+    List<Style> styles = style_page(p.t, s, width, height, cut);
+    p.asked.style_asks = s.asks;
+    int n = p.t.nodes.len();
+    Flow f = new Flow{t: p.t, styles: styles, fonts: fonts, inks: new List<Ink>(), floats: new List<Room>(), late: new List<Late>(), least: new List<Tainted int>(n, -1), most: new List<Tainted int>(n, 0), numbers: new List<Tainted int>(n, 0), last_base: 0, has_base: false, page_w: width * FX, page_h: height * FX, cut_short: false};
+    p.flow = f;
+    int root = p.t.open_root();
+    if (root >= 0) {
+        if (f.show_of(root) != SHOW_NONE) {
+            Tainted int end = f.box(root, 0, f.joined(root, true, f.page_w, 0), f.page_w, -1, -1, 0) + f.joined(root, false, f.page_w, 0);
+            f.lay_late(0, 0, 0, f.page_w, f.page_h, 0);
+            p.deep = clamp_in(end, 0, MOST_LENGTH);
+        }
+        // The body's background, or the root's, is the whole page's.
+        p.ground = f.styles[root].back;
+        int b = p.t.nodes[root].first;
+        while (b >= 0 && p.ground == 0) { if (p.t.nodes[b].name == T_BODY) { p.ground = f.styles[b].back; } b = p.t.nodes[b].after; }
+    }
+    for (int i = 0; i < f.inks.len(); i += 1) { Ink k = f.inks[i]; if (k.kind == INK_WORDS || k.kind == INK_PICTURE) { p.deep = max_in(p.deep, clamp_in(k.y + k.h, 0, MOST_LENGTH)); } }
+    if (f.cut_short || s.cut_short || cut.len() > 0) { p.cut_short = true; }
+}
+
+// The link under a point of the page (256ths of a pixel from its top left), as its element, or -1.
+export int link_at(Page p, Tainted int x, Tainted int y) {
+    int found = -1;
+    if (let f = p.flow) {
+        for (int i = 0; i < f.inks.len(); i += 1) {
+            Ink k = f.inks[i];
+            if (k.link < 0) { continue; }
+            Tainted int top = k.y; Tainted int h = k.h;
+            if (k.kind == INK_WORDS) { top = k.y - k.style.size; h = k.style.size * 13 / 10; }
+            if (x >= k.x && x < k.x + k.w && y >= top && y < top + h) { found = k.link; }
+        }
+    }
+    return found;
+}
+// A link that can be seen, in 256ths of a pixel from the corner of the page.
+export struct Link { int node; Tainted int x; Tainted int y; Tainted int w; Tainted int h; }
+export List<Link> links_between(Page p, Tainted int top, Tainted int foot, int most) {
+    List<Link> l = new List<Link>();
+    if (let f = p.flow) {
+        for (int i = 0; i < f.inks.len() && l.len() < most; i += 1) {
+            Ink k = f.inks[i];
+            if (k.link < 0 || k.kind == INK_CLIP || k.kind == INK_UNCLIP || k.w <= 0) { continue; }
+            Tainted int y = k.y; Tainted int h = k.h;
+            if (k.kind == INK_WORDS) { y = k.y - k.style.size; h = k.style.size * 13 / 10; }
+            if (y >= foot || y + h <= top) { continue; }
+            // Joined to the last, if it is the same link on the same line.
+            if (l.len() > 0) {
+                Link z = l[l.len() - 1];
+                if (z.node == k.link && y < z.y + z.h && y + h > z.y) {
+                    Tainted int r = max_in(z.x + z.w, k.x + k.w); Tainted int b = max_in(z.y + z.h, y + h);
+                    z.x = min_in(z.x, k.x); z.y = min_in(z.y, y); z.w = r - z.x; z.h = b - z.y;
+                    continue;
+                }
+            }
+            l.push(new Link{node: k.link, x: k.x, y: y, w: k.w, h: h});
+        }
+    }
+    return l;
+}
+// What a link reads as, or what its picture is of.
+export List<Tainted int> link_label(Page p, int node) {
+    List<Tainted int> l = new List<Tainted int>();
+    int n = p.t.nodes[node].first; int seen = 0;
+    while (n >= 0 && seen < 1000 && l.len() < 200) {
+        seen += 1;
+        Node x = p.t.nodes[n];
+        if (x.kind == NODE_TEXT) { for (int i = 0; i < x.letters.len() && l.len() < 200; i += 1) { l.push(x.letters[i]); } }
+        if (x.name == T_IMG) { if (let a = attr_of(x.attrs, A_ALT)) { for (int i = 0; i < a.len() && l.len() < 200; i += 1) { l.push(a[i]); } } }
+        int next = x.first;
+        while (next < 0 && n != node) { next = p.t.nodes[n].after; if (next < 0) { n = p.t.nodes[n].parent; } }
+        n = next;
+    }
+    return one_line(l);
+}
+export List<Tainted int> link_words(Page p, int node) { if (let h = attr_of(p.t.nodes[node].attrs, A_HREF)) { return h; } return NO_WORD; }
+// How far down the element called this is, for a #part. -1 if there is none.
+export Tainted int part_at(Page p, List<Tainted int> name) {
+    if (let f = p.flow) {
+        for (int i = 0; i < p.t.nodes.len(); i += 1) {
+            Node x = p.t.nodes[i];
+            if (x.kind != NODE_ELEMENT) { continue; }
+            if (let v = attr_of(x.attrs, A_ID)) { if (same_letters(v, name)) { return first_ink_in(p, f, i); } }
+        }
+    }
+    return -1;
+}
+Tainted int first_ink_in(Page p, Flow f, int node) {
+    for (int i = 0; i < f.inks.len(); i += 1) {
+        Ink k = f.inks[i];
+        if (k.kind == INK_CLIP || k.kind == INK_UNCLIP) { continue; }
+        int n = k.node;
+        while (n >= 0) { if (n == node) { if (k.kind == INK_WORDS) { return k.y - k.style.size; } return k.y; } n = p.t.nodes[n].parent; }
+    }
+    return -1;
+}
+
+// ---- drawing -------------------------------------------------------------------------------------
+
+// Draws the part of the page from `down` in the window x, y, w, h (whole pixels of the canvas),
+// with `dots` canvas pixels to each of the page's.
+// A box of one colour. Most of a page is these, so the whole dots inside one that hides what is
+// under it are written straight in; its edges, and any other box, go the long way.
+void flat(Canvas cv, Rect r, Tainted int color) {
+    Tainted int x0 = fx_ceil(r.x); Tainted int x1 = fx_floor(r.x + r.w); Tainted int y0 = fx_ceil(r.y); Tainted int y1 = fx_floor(r.y + r.h);
+    if (cv.recording || cv.opacity != 255 || ((color >> 24) & 255) != 255 || x0 >= x1 || y0 >= y1) { cv.fill_rect(r, solid(color)); return; }
+    Rect c = cv.clip(); Pixmap pm = cv.pm;
+    Tainted int from = max_in(max_in(x0, c.x), 0); Tainted int upto = min_in(min_in(x1, c.right()), pm.w);
+    Tainted int foot = min_in(min_in(y1, c.bottom()), pm.h);
+    for (Tainted int y = max_in(max_in(y0, c.y), 0); y < foot; y += 1) {
+        Tainted int row = y * pm.w;
+        for (Tainted int x = from; x < upto; x += 1) { pm.px[row + x] = color; }
+    }
+    Paint p = solid(color); Tainted int a = x0 * FX; Tainted int b = y0 * FX; Tainted int d = x1 * FX; Tainted int e = y1 * FX;
+    if (b > r.y) { cv.fill_rect(rect(r.x, r.y, r.w, b - r.y), p); }
+    if (r.y + r.h > e) { cv.fill_rect(rect(r.x, e, r.w, r.y + r.h - e), p); }
+    if (a > r.x) { cv.fill_rect(rect(r.x, b, a - r.x, e - b), p); }
+    if (r.x + r.w > d) { cv.fill_rect(rect(d, b, r.x + r.w - d, e - b), p); }
+}
+
+export void draw_page(Page p, Canvas cv, List<Font> fonts, Tainted int x, Tainted int y, Tainted int w, Tainted int h, Tainted int down, Tainted int dots, int over_link) {
+    cv.push_clip(rect(x * FX, y * FX, w * FX, h * FX));
+    if (((p.ground >> 24) & 255) < 255) { flat(cv, rect(x * FX, y * FX, w * FX, h * FX), WHITE_); }
+    if (p.ground != 0) { flat(cv, rect(x * FX, y * FX, w * FX, h * FX), p.ground); }
+    if (let f = p.flow) {
+        PageBrush b = new PageBrush{cv: cv, fonts: fonts, x: x * FX, y: y * FX - down * dots, top: y * FX, foot: (y + h) * FX, left: x * FX, right: (x + w) * FX, dots: dots, hidden: 0, depth: 0};
+        for (int i = 0; i < f.inks.len(); i += 1) { b.ink(p, f.inks[i], over_link); }
+        while (b.depth > 0) { cv.pop_clip(); b.depth -= 1; }
+    }
+    cv.pop_clip();
+}
+export struct PageBrush {
+    Canvas cv;
+    List<Font> fonts;
+    Tainted int x; Tainted int y;           // the page's corner on the canvas
+    Tainted int top; Tainted int foot; Tainted int left; Tainted int right;
+    Tainted int dots;
+    int hidden;                             // clips skipped, being out of sight
+    int depth;
+
+    void ink(Page p, Ink k, int over_link) {
+        Tainted int x = self.x + k.x * self.dots; Tainted int y = self.y + k.y * self.dots; Tainted int w = k.w * self.dots; Tainted int h = k.h * self.dots;
+        if (k.kind == INK_UNCLIP) { if (self.hidden > 0) { self.hidden -= 1; } else if (self.depth > 0) { self.cv.pop_clip(); self.depth -= 1; } return; }
+        if (k.kind == INK_CLIP) {
+            if (self.hidden > 0 || y >= self.foot || y + h <= self.top || w <= 0 || h <= 0) { self.hidden += 1; return; }
+            self.cv.push_clip(rect(x, y, w, h)); self.depth += 1;
+            return;
+        }
+        if (self.hidden > 0) { return; }
+        if (k.kind == INK_WORDS) { self.words(k, x, y, over_link); return; }
+        if (y >= self.foot || y + h <= self.top || x >= self.right || x + w <= self.left) { return; }
+        Style s = k.style;
+        if (k.kind == INK_BOX) { self.box(s, x, y, w, h); }
+        if (k.kind == INK_BULLET) {
+            Paint c = solid(s.color);
+            if (s.bullet == BULLET_SQUARE) { self.cv.fill_rect(rect(x, y, w, h), c); }
+            else if (s.bullet == BULLET_CIRCLE) { self.cv.stroke_round_rect(rect(x, y, w, h), w / 2, max_in(FX, w / 7), c); }
+            else { self.cv.fill_round_rect(rect(x, y, w, h), w / 2, c); }
+        }
+        if (k.kind == INK_PICTURE) { self.no_picture(p, k, x, y, w, h); }
+        if (k.kind == INK_TICK) {
+            Tainted int r = 3 * FX * self.dots; bool on = node_has(p.t.nodes[k.node], A_CHECKED);
+            if (let v = attr_of(p.t.nodes[k.node].attrs, A_TYPE)) { if (word_key(v) == I_RADIO) { r = w / 2; } }
+            self.cv.fill_round_rect(rect(x, y, w, h), r, solid(0xFFFFFFFF));
+            self.cv.stroke_round_rect(rect(x, y, w, h), r, FX * self.dots, solid(0xFF6F7C82));
+            if (on) { self.cv.fill_round_rect(rect(x + w / 4, y + h / 4, w / 2, h / 2), r / 2, solid(0xFF1F5A5E)); }
+        }
+        if (k.kind == INK_ARROW) { self.cv.fill_path(new_path().move_to(x, y - h / 2).line_to(x + w, y - h / 2).line_to(x + w / 2, y + h / 2).close(), solid(s.color), FILL_NONZERO); }
+    }
+    void words(Ink k, Tainted int x, Tainted int y, int over_link) {
+        Style s = k.style;
+        Tainted int size = s.size * self.dots;
+        if (y - size * 2 >= self.foot || y + size <= self.top || size <= 0 || s.color == 0) { return; }
+        Font f = self.fonts[face_for(s)];
+        Tainted int pen = x;
+        for (int i = k.from; i < k.to; i += 1) {
+            Font q = font_with(self.fonts, f, k.letters[i]);
+            Tainted int a = glyph_advance(q, glyph_for(q, k.letters[i]), s.size) * self.dots;
+            if (pen + a + size >= self.left && pen - size <= self.right && k.letters[i] != ' ') { draw_glyphs(self.cv, q, size, k.letters, i, i + 1, pen, y, s.color); }
+            if (pen > self.right + size) { break; }
+            pen += a + s.track * self.dots;
+        }
+        Tainted int thick = max_in(FX * self.dots, size / 16);
+        if (s.under || (k.link >= 0 && k.link == over_link)) { flat(self.cv, rect(x, fx_round(y + size / 9) * FX, k.w * self.dots, fx_round(thick) * FX), s.color); }
+        if (s.strike) { flat(self.cv, rect(x, fx_round(y - size * 3 / 10) * FX, k.w * self.dots, fx_round(thick) * FX), s.color); }
+    }
+    void box(Style s, Tainted int x, Tainted int y, Tainted int w, Tainted int h) {
+        Tainted int r = min_in(s.radius * self.dots, min_in(w, h) / 2);
+        // Only what can be seen, so that a box a million pixels long costs no more than the window.
+        Tainted int t = max_in(y, self.top - r - 64 * FX); Tainted int u = min_in(y + h, self.foot + r + 64 * FX);
+        Tainted int l = max_in(x, self.left - r - 64 * FX); Tainted int m = min_in(x + w, self.right + r + 64 * FX);
+        if (s.back != 0) {
+            if (r > 0) { self.cv.fill_round_rect(rect(l, t, m - l, u - t), r, solid(s.back)); } else { flat(self.cv, rect(l, t, m - l, u - t), s.back); }
+        }
+        Tainted int e = s.edge[TOP];
+        if (e > 0 && s.edge[RIGHT] == e && s.edge[BOTTOM] == e && s.edge[LEFT] == e && s.edge_color[RIGHT] == s.edge_color[TOP] && s.edge_color[BOTTOM] == s.edge_color[TOP] && s.edge_color[LEFT] == s.edge_color[TOP] && r > 0) {
+            self.cv.stroke_round_rect(rect(l, t, m - l, u - t), r, e * self.dots, solid(s.edge_color[TOP]));
+            return;
+        }
+        Tainted int a = s.edge[TOP] * self.dots; Tainted int b = s.edge[BOTTOM] * self.dots; Tainted int c = s.edge[LEFT] * self.dots; Tainted int d = s.edge[RIGHT] * self.dots;
+        if (a > 0) { flat(self.cv, rect(l, y, m - l, a), s.edge_color[TOP]); }
+        if (b > 0) { flat(self.cv, rect(l, y + h - b, m - l, b), s.edge_color[BOTTOM]); }
+        if (c > 0) { flat(self.cv, rect(x, t, c, u - t), s.edge_color[LEFT]); }
+        if (d > 0) { flat(self.cv, rect(x + w - d, t, d, u - t), s.edge_color[RIGHT]); }
+    }
+    // Where a picture would be: its place and what the page says it shows.
+    void no_picture(Page p, Ink k, Tainted int x, Tainted int y, Tainted int w, Tainted int h) {
+        if (w < 8 * FX || h < 8 * FX) { return; }
+        Tainted int t = max_in(y, self.top - 64 * FX); Tainted int u = min_in(y + h, self.foot + 64 * FX);
+        Tainted int l = max_in(x, self.left - 64 * FX); Tainted int m = min_in(x + w, self.right + 64 * FX);
+        flat(self.cv, rect(l, t, m - l, u - t), 0xFFE6EAE9);
+        self.cv.stroke_round_rect(rect(l, t, m - l, u - t), 0, FX * self.dots, solid(0xFFC3CDCD));
+        if (let a = attr_of(p.t.nodes[k.node].attrs, A_ALT)) {
+            Font f = self.fonts[PAGE_SANS]; Tainted int size = min_in(13 * FX * self.dots, h * 7 / 10);
+            Tainted int pen = x + 8 * FX * self.dots; Tainted int base = y + h / 2 + size / 3;
+            self.cv.push_clip(rect(l, t, m - l, u - t));
+            for (int i = 0; i < a.len(); i += 1) { if (pen > min_in(m, self.right)) { break; } draw_glyphs(self.cv, f, size, a, i, i + 1, pen, base, 0xFF56666A); pen += glyph_advance(f, glyph_for(f, a[i]), size); }
+            self.cv.pop_clip();
+        }
+    }
+}

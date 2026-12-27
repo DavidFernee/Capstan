@@ -1,0 +1,1282 @@
+// Mainmast: where everything on a page goes (CSS 2.2 flow, floats and tables; flexbox and grid
+// in part).
+//
+// The result is a flat list of things to draw, in order, in 256ths of a pixel from the page's top
+// left corner. A box is laid out once, at its final width; anything that must be moved after
+// (centred, put on a baseline) is moved by shifting its stretch of the list. What a box would
+// like to be is measured once and kept, so nesting never multiplies the work.
+
+export const int INK_BOX = 1;               // background and borders, from the style
+export const int INK_WORDS = 2;
+export const int INK_BULLET = 3;
+export const int INK_CLIP = 4;
+export const int INK_UNCLIP = 5;
+export const int INK_PICTURE = 6;           // an image, or the place of one
+export const int INK_TICK = 7;              // a tick box or a radio button
+export const int INK_ARROW = 8;             // on a list to choose from
+
+export struct Ink {
+    int kind;
+    Tainted int x;
+    Tainted int y;                          // for words, the baseline
+    Tainted int w;
+    Tainted int h;
+    Style style;
+    List<Tainted int> letters;
+    int from;
+    int to;
+    int node;
+    int link;                               // the <a> it is in, or -1
+}
+export struct Room { Tainted int x; Tainted int y; Tainted int w; Tainted int h; int side; }     // taken by a float
+export struct Late { int node; Tainted int x; Tainted int y; int link; }                          // positioned, laid when its frame is done
+
+// A bit of a line: a word, a box, or the edge of an inline element.
+export struct Bit {
+    int kind;                               // 0 words, 1 a box, 2 an edge
+    List<Tainted int> letters;
+    int from;
+    int to;
+    Tainted int gap;                        // the space before it
+    Tainted int w;
+    Tainted int up;                         // above and below the baseline
+    Tainted int down;
+    Style style;
+    int node;
+    int link;
+    int span;                               // the inline element it is in, by place in Para.spans
+    int ink_from;                           // a box's own ink, laid at 0, 0
+    int ink_to;
+}
+export struct Span { Style style; int above; int node; bool shown; }
+
+const int DEEPEST_BOX = 600;
+export const int MOST_INK = 400000;
+
+export const int A_ALT = name_id("alt");
+const int A_COLSPAN = name_id("colspan");
+const int A_ROWSPAN = name_id("rowspan");
+const int A_VALUE = name_id("value");
+const int A_PLACEHOLDER = name_id("placeholder");
+const int A_START = name_id("start");
+const int A_ROWS = name_id("rows");
+const int A_SELECTED = name_id("selected");
+const int A_OPEN = name_id("open");
+
+export struct Para {
+    Tainted int left;                       // of the block, and its width
+    Tainted int width;
+    Tainted int x;                          // of this line, between the floats
+    Tainted int room;
+    Tainted int y;
+    List<Bit> bits;
+    Tainted int used;
+    int mark;                               // bits before this may stay when a line is broken
+    Tainted int used_at_mark;
+    bool space;                             // a space is waiting to be written, this wide
+    Tainted int space_w;
+    bool any;                               // whether anything has been written on this line
+    Style style;
+    List<Span> spans;
+    int span;
+    bool first;
+}
+
+export struct Flow {
+    Tree t;
+    List<Style> styles;
+    List<Font> fonts;
+    List<Ink> inks;
+    List<Room> floats;
+    List<Late> late;
+    List<Tainted int> least;                // measured widths by node; -1 for not yet
+    List<Tainted int> most;
+    List<Tainted int> numbers;              // of the items of a list, once written; 0 for not yet
+    Tainted int last_base;                  // where the last line written stood
+    bool has_base;
+    Tainted int page_w;
+    Tainted int page_h;                     // of the window
+    bool cut_short;
+
+    // ---- letters -------------------------------------------------------------------------------
+
+    Tainted int wide(List<Tainted int> l, int from, int to, Style s) {
+        Font f = self.fonts[face_for(s)];
+        Tainted int w = 0;
+        for (int i = from; i < to; i += 1) { Font g = font_with(self.fonts, f, l[i]); w += glyph_advance(g, glyph_for(g, l[i]), s.size) + s.track; }
+        return max_in(w, 0);
+    }
+    Tainted int lead_of(Style s) {
+        if (s.lead_kind == 1) { return s.size * s.lead / 1000; }
+        if (s.lead_kind == 2) { return s.lead; }
+        return max_in(font_line_height(self.fonts[face_for(s)], s.size), s.size * 5 / 4);
+    }
+    // How far above and below the baseline a line of this style reaches.
+    Tainted int up_of(Style s) { Font f = self.fonts[face_for(s)]; Tainted int a = font_ascent(f, s.size); Tainted int d = font_descent(f, s.size); return a + (self.lead_of(s) - a - d) / 2; }
+    Tainted int down_of(Style s) { return self.lead_of(s) - self.up_of(s); }
+
+    void ink(int kind, Tainted int x, Tainted int y, Tainted int w, Tainted int h, Style s, int node, int link) {
+        if (self.inks.len() >= MOST_INK) { self.cut_short = true; return; }
+        self.inks.push(new Ink{kind: kind, x: x, y: y, w: w, h: h, style: s, letters: NO_WORD, from: 0, to: 0, node: node, link: link});
+    }
+    void ink_words(List<Tainted int> l, int from, int to, Tainted int x, Tainted int y, Tainted int w, Style s, int node, int link) {
+        if (s.unseen || self.inks.len() >= MOST_INK) { return; }
+        self.inks.push(new Ink{kind: INK_WORDS, x: x, y: y, w: w, h: 0, style: s, letters: l, from: from, to: to, node: node, link: link});
+    }
+    void shift(int from, int to, Tainted int dx, Tainted int dy) {
+        if (dx == 0 && dy == 0) { return; }
+        for (int i = from; i < to; i += 1) { Ink k = self.inks[i]; k.x += dx; k.y += dy; }
+    }
+
+    // ---- small questions ------------------------------------------------------------------------------
+
+    int show_of(int n) {
+        Node x = self.t.nodes[n];
+        if (x.kind == NODE_TEXT) { return SHOW_INLINE; }
+        if (x.kind != NODE_ELEMENT) { return SHOW_NONE; }
+        return self.styles[n].show;
+    }
+    bool is_block(int n) {
+        int k = self.show_of(n);
+        if ((k == SHOW_FLEX || k == SHOW_GRID) && self.styles[n].in_line) { return false; }
+        return k != SHOW_NONE && k != SHOW_INLINE && k != SHOW_INLINE_BLOCK && k != SHOW_CONTENTS && k != SHOW_COLUMN;
+    }
+    bool own_context(Style s) { return s.clips || s.grows || s.columns > 1 || s.floats != 0 || s.position >= AT_ABSOLUTE || s.show == SHOW_FLEX || s.show == SHOW_GRID || s.show == SHOW_TABLE || s.show == SHOW_CELL || s.show == SHOW_INLINE_BLOCK; }
+    bool blank(int n) {
+        Node x = self.t.nodes[n];
+        if (x.kind != NODE_TEXT) { return false; }
+        if (self.styles[n].white >= WHITE_PRE) { return false; }
+        for (int i = 0; i < x.letters.len(); i += 1) { if (!is_blank(x.letters[i])) { return false; } }
+        return true;
+    }
+    // Drawn as one thing, whatever is inside it.
+    bool is_whole(int n) {
+        Tainted int k = self.t.nodes[n].name;
+        if (self.t.nodes[n].kind != NODE_ELEMENT) { return false; }
+        if (k == T_IMG || k == T_INPUT || k == T_SELECT || k == T_TEXTAREA || k == T_IFRAME || k == T_VIDEO || k == T_AUDIO || k == T_SVG || k == T_EMBED) { return true; }
+        return false;
+    }
+    Tainted int beside(Style s) { return s.edge[LEFT] + s.edge[RIGHT]; }
+
+    // ---- what a thing would like to be ------------------------------------------------------------------
+
+    void measure(int n, int depth) {
+        if (self.least[n] >= 0) { return; }
+        Node x = self.t.nodes[n];
+        Tainted int lo = 0; Tainted int hi = 0;
+        self.least[n] = 0; self.most[n] = 0;
+        if (depth > DEEPEST_BOX) { return; }
+        if (x.kind == NODE_TEXT) {
+            Style s = self.styles[n];
+            List<Tainted int> l = written(x.letters, s);
+            int from = 0; Tainted int line = 0;
+            for (int i = 0; i <= l.len(); i += 1) {
+                bool stop = false;
+                if (i >= l.len()) { stop = true; }
+                bool turn = false;
+                if (!stop) { if (l[i] == 10 && s.white >= WHITE_PRE) { turn = true; stop = true; } if (l[i] == ' ' || l[i] == 10) { stop = true; } }
+                if (!stop) { continue; }
+                Tainted int w = self.wide(l, from, i, s);
+                lo = max_in(lo, w); line += w;
+                if (!turn && i < l.len()) { line += self.wide(SPACE, 0, 1, s); }
+                hi = max_in(hi, line);
+                if (turn) { line = 0; }
+                from = i + 1;
+            }
+            if (s.white == WHITE_NOWRAP || s.white == WHITE_PRE) { lo = hi; }
+            self.least[n] = lo; self.most[n] = hi;
+            return;
+        }
+        if (self.show_of(n) == SHOW_NONE) { return; }
+        Style s = self.styles[n];
+        Tainted int around = s.margin[LEFT].px + s.margin[RIGHT].px;
+        Tainted int in_ = s.pad[LEFT].px + s.pad[RIGHT].px + self.beside(s);
+        if (s.show == SHOW_INLINE && !self.is_whole(n)) { in_ = s.pad[LEFT].px + s.pad[RIGHT].px; }
+        if (self.is_whole(n)) { lo = self.whole_w(n, s, 0) - in_; hi = lo; }
+        else if (!s.width.auto_ && s.width.share == 0 && s.show != SHOW_INLINE) { lo = s.width.px; if (s.border_box) { lo -= in_; } hi = lo; }
+        else {
+            self.measure_inside(n, s, depth);
+            lo = self.least[n]; hi = self.most[n];
+        }
+        if (!s.max_w.auto_ && s.max_w.share == 0) { Tainted int m = s.max_w.px; if (s.border_box) { m -= in_; } hi = min_in(hi, m); lo = min_in(lo, m); }
+        if (!s.min_w.auto_ && s.min_w.share == 0) { Tainted int m = s.min_w.px; if (s.border_box) { m -= in_; } hi = max_in(hi, m); lo = max_in(lo, m); }
+        self.least[n] = clamp_in(lo + in_ + around, 0, MOST_LENGTH); self.most[n] = clamp_in(hi + in_ + around, 0, MOST_LENGTH);
+    }
+    void measure_inside(int n, Style s, int depth) {
+        Tainted int lo = 0; Tainted int hi = 0; Tainted int line = 0;
+        if (s.show == SHOW_TABLE) {
+            Grid g = self.gather(n, depth);
+            for (int i = 0; i < g.cols; i += 1) { lo += g.least[i]; hi += g.most[i]; }
+            Tainted int gaps = gap_of(s) * (g.cols + 1);
+            self.least[n] = max_in(0, lo + gaps); self.most[n] = max_in(0, hi + gaps);
+            return;
+        }
+        int many = 0;
+        int c = self.t.nodes[n].first;
+        while (c >= 0) {
+            int k = self.show_of(c);
+            bool out = false;
+            if (self.t.nodes[c].kind == NODE_ELEMENT) { out = self.styles[c].position >= AT_ABSOLUTE; }
+            if (k != SHOW_NONE && !out && !(s.show == SHOW_FLEX && self.blank(c))) {
+                self.measure(c, depth + 1);
+                Tainted int a = self.least[c]; Tainted int b = self.most[c];
+                if (s.show == SHOW_FLEX && !s.down) {
+                    if (s.wraps) { lo = max_in(lo, a); } else { lo += a; if (many > 0) { lo += s.gap_x; } }
+                    line += b; if (many > 0) { line += s.gap_x; }
+                    many += 1;
+                } else if (self.is_block(c) || s.show == SHOW_FLEX || s.show == SHOW_GRID) {
+                    if (self.styles[c].floats != 0) { line += b; } else { hi = max_in(hi, max_in(line, b)); line = 0; }
+                    lo = max_in(lo, a);
+                } else {
+                    lo = max_in(lo, a); line += b;
+                    if (self.t.nodes[c].name == T_BR) { hi = max_in(hi, line); line = 0; }
+                }
+            }
+            c = self.t.nodes[c].after;
+        }
+        hi = max_in(hi, line);
+        if (s.show == SHOW_GRID && s.tracks.len() > 1) { lo = lo * s.tracks.len(); hi = hi * s.tracks.len(); }
+        if (s.white == WHITE_NOWRAP && s.show != SHOW_FLEX && s.show != SHOW_GRID) { lo = hi; }
+        self.least[n] = clamp_in(lo, 0, MOST_LENGTH); self.most[n] = clamp_in(hi, 0, MOST_LENGTH);
+    }
+
+    // The width, borders and padding included, of a picture or a box to fill in.
+    Tainted int whole_w(int n, Style s, Tainted int avail) {
+        Node x = self.t.nodes[n];
+        Tainted int in_ = s.pad[LEFT].px + s.pad[RIGHT].px + self.beside(s);
+        if (!s.width.auto_ && (s.width.share == 0 || avail > 0)) { if (s.border_box) { return max_in(s.width.of(avail), in_); } return s.width.of(avail) + in_; }
+        if (x.name == T_INPUT) {
+            Tainted int k = input_type(x);
+            if (k == I_CHECKBOX || k == I_RADIO) { return 14 * FX; }
+            if (k == I_SUBMIT || k == I_BUTTON || k == I_RESET) { List<Tainted int> l = self.input_words(x); return self.wide(l, 0, int_of(l), s) + in_; }
+            return 172 * FX;
+        }
+        if (x.name == T_SELECT) { List<Tainted int> l = self.chosen(n); return self.wide(l, 0, int_of(l), s) + in_ + 22 * FX; }
+        if (x.name == T_TEXTAREA) { return 260 * FX; }
+        if (x.name == T_IMG) {
+            if (!s.height.auto_ && s.height.share == 0) { return s.height.px + in_; }
+            if (let a = attr_of(x.attrs, A_ALT)) { if (a.len() > 0) { return min_in(self.wide(a, 0, int_of(a), s) + 20 * FX, 320 * FX) + in_; } return 0; }
+            return 24 * FX + in_;
+        }
+        if (x.name == T_SVG) { if (!s.height.auto_ && s.height.share == 0) { return s.height.px; } return 0; }
+        return 300 * FX + in_;
+    }
+    Tainted int whole_h(int n, Style s, Tainted int w) {
+        Node x = self.t.nodes[n];
+        Tainted int in_ = s.pad[TOP].px + s.pad[BOTTOM].px + s.edge[TOP] + s.edge[BOTTOM];
+        if (!s.height.auto_ && s.height.share == 0) { if (s.border_box) { return max_in(s.height.px, in_); } return s.height.px + in_; }
+        if (x.name == T_INPUT) { Tainted int k = input_type(x); if (k == I_CHECKBOX || k == I_RADIO) { return 14 * FX; } return self.lead_of(s) + in_; }
+        if (x.name == T_SELECT) { return self.lead_of(s) + in_; }
+        if (x.name == T_TEXTAREA) { Tainted int rows = 2; if (let v = attr_of(x.attrs, A_ROWS)) { rows = whole_number(v, 2, 1, 60); } return self.lead_of(s) * rows + in_; }
+        if (x.name == T_IMG) { if (w == 0) { return 0; } if (s.width.auto_) { return self.lead_of(s) + 6 * FX + in_; } return min_in(w * 2 / 3, 400 * FX); }
+        if (x.name == T_SVG) { return min_in(w, 200 * FX); }
+        if (x.name == T_AUDIO) { return 36 * FX; }
+        return 150 * FX + in_;
+    }
+    List<Tainted int> input_words(Node x) {
+        if (let v = attr_of(x.attrs, A_VALUE)) { if (v.len() > 0 && input_type(x) != I_PASSWORD) { return v; } }
+        Tainted int k = input_type(x);
+        if (k == I_SUBMIT) { return letters("Submit"); }
+        if (k == I_RESET) { return letters("Reset"); }
+        if (let v = attr_of(x.attrs, A_PLACEHOLDER)) { return v; }
+        return NO_WORD;
+    }
+    // The words of the option a list shows.
+    List<Tainted int> chosen(int n) {
+        int first = -1; int c = self.next_in(n, n);
+        while (c >= 0) {
+            if (self.t.nodes[c].name == T_OPTION) { if (first < 0) { first = c; } if (node_has(self.t.nodes[c], A_SELECTED)) { first = c; break; } }
+            c = self.next_in(c, n);
+        }
+        if (first < 0) { return NO_WORD; }
+        int w = self.t.nodes[first].first;
+        if (w < 0) { return NO_WORD; }
+        return written(self.t.nodes[w].letters, self.styles[n]);
+    }
+    int next_in(int at, int top) {
+        if (self.t.nodes[at].first >= 0) { return self.t.nodes[at].first; }
+        int n = at;
+        while (n != top) { if (self.t.nodes[n].after >= 0) { return self.t.nodes[n].after; } n = self.t.nodes[n].parent; }
+        return -1;
+    }
+    void lay_whole(int n, Style s, Tainted int x, Tainted int y, Tainted int w, Tainted int h, int link) {
+        if (w == 0 || h == 0 || s.unseen) { return; }
+        Node q = self.t.nodes[n];
+        Tainted int k = 0;
+        if (q.name == T_INPUT) { k = input_type(q); }
+        if (q.name == T_SVG) { return; }
+        if (k == I_CHECKBOX || k == I_RADIO) { self.ink(INK_TICK, x, y, w, h, s, n, link); return; }
+        if (q.name == T_IMG) { self.ink(INK_BOX, x, y, w, h, s, n, link); self.ink(INK_PICTURE, x + s.edge[LEFT], y + s.edge[TOP], w - self.beside(s), h - s.edge[TOP] - s.edge[BOTTOM], s, n, link); return; }
+        self.ink(INK_BOX, x, y, w, h, s, n, link);
+        List<Tainted int> l = NO_WORD;
+        if (q.name == T_INPUT) { l = self.input_words(q); }
+        if (q.name == T_SELECT) { l = self.chosen(n); }
+        if (q.name == T_TEXTAREA) { if (q.first >= 0) { l = written(self.t.nodes[q.first].letters, self.styles[q.first]); } else if (let v = attr_of(q.attrs, A_PLACEHOLDER)) { l = v; } }
+        if (q.name == T_IFRAME) { l = letters("A page inside this page, not loaded"); }
+        if (q.name == T_VIDEO) { l = letters("A film, not loaded"); }
+        if (q.name == T_AUDIO) { l = letters("A recording, not loaded"); }
+        if (q.name == T_EMBED) { l = letters("A plug-in, not loaded"); }
+        self.ink(INK_CLIP, x, y, w, h, s, n, link);
+        Tainted int inside = w - s.pad[LEFT].px - s.pad[RIGHT].px - self.beside(s);
+        Tainted int at = x + s.edge[LEFT] + s.pad[LEFT].px;
+        if (k == I_SUBMIT || k == I_BUTTON || k == I_RESET) { at += max_in(0, (inside - self.wide(l, 0, int_of(l), s)) / 2); }
+        Tainted int base = y + s.edge[TOP] + s.pad[TOP].px + self.up_of(s);
+        if (q.name == T_INPUT || q.name == T_SELECT) { base = y + (h - self.lead_of(s)) / 2 + self.up_of(s); }
+        // A few lines of writing, broken only where it breaks itself.
+        int from = 0;
+        for (int i = 0; i <= l.len(); i += 1) {
+            bool stop = false;
+                if (i >= l.len()) { stop = true; }
+            if (!stop) { if (l[i] == 10) { stop = true; } }
+            if (stop) { if (i > from) { self.ink_words(l, from, i, at, base, self.wide(l, from, i, s), s, n, link); } base += self.lead_of(s); from = i + 1; }
+        }
+        self.ink(INK_UNCLIP, x, y, w, h, s, n, link);
+        if (q.name == T_SELECT) { self.ink(INK_ARROW, x + w - 18 * FX, y + h / 2, 8 * FX, 5 * FX, s, n, link); }
+        self.last_base = y + (h - self.lead_of(s)) / 2 + self.up_of(s); self.has_base = true;
+    }
+
+    // ---- boxes ---------------------------------------------------------------------------------------------
+
+    // Lays a box whose outer corner is at x, y in a space `avail` wide, and gives the y of its
+    // lower border. `fixed` is the width it must have, borders included, or -1. Margins above and
+    // below are the caller's to deal with.
+    Tainted int box(int n, Tainted int x, Tainted int y, Tainted int avail, Tainted int fixed, int link, int depth) {
+        Style s = self.styles[n];
+        if (depth > DEEPEST_BOX) { self.cut_short = true; return y; }
+        Tainted int pad_l = s.pad[LEFT].of(avail); Tainted int pad_r = s.pad[RIGHT].of(avail); Tainted int pad_t = s.pad[TOP].of(avail); Tainted int pad_b = s.pad[BOTTOM].of(avail);
+        Tainted int in_ = pad_l + pad_r + self.beside(s);
+        Tainted int ml = s.margin[LEFT].of(avail); Tainted int mr = s.margin[RIGHT].of(avail);
+        bool whole = self.is_whole(n);
+        Tainted int w = fixed;
+        if (fixed < 0) {
+            bool fit = s.show == SHOW_TABLE || s.in_line || s.show == SHOW_INLINE_BLOCK || s.floats != 0 || s.position >= AT_ABSOLUTE;
+            if (whole) { w = self.whole_w(n, s, avail); }
+            else if (!s.width.auto_) { w = s.width.of(avail); if (!s.border_box) { w += in_; } }
+            else if (fit) { self.measure(n, depth); w = clamp_in(avail - ml - mr, self.least[n] - s.margin[LEFT].px - s.margin[RIGHT].px, self.most[n] - s.margin[LEFT].px - s.margin[RIGHT].px); }
+            else { w = avail - ml - mr; }
+            if (!s.max_w.auto_) { Tainted int m = s.max_w.of(avail); if (!s.border_box) { m += in_; } w = min_in(w, m); }
+            if (!s.min_w.auto_) { Tainted int m = s.min_w.of(avail); if (!s.border_box) { m += in_; } w = max_in(w, m); }
+        }
+        w = max_in(w, in_);
+        Tainted int bx = x + ml;
+        Tainted int spare = avail - ml - mr - w;
+        if (spare > 0 && s.floats == 0 && s.show != SHOW_INLINE_BLOCK && fixed < 0) {
+            if (s.margin[LEFT].auto_ && s.margin[RIGHT].auto_) { bx += spare / 2; }
+            else if (s.margin[LEFT].auto_) { bx += spare; }
+        }
+        int first_ink = self.inks.len();
+        int first_late = self.late.len();
+        if (whole) {
+            Tainted int h = self.whole_h(n, s, w);
+            self.lay_whole(n, s, bx, y, w, h, link);
+            return y + h;
+        }
+        bool drawn = has_box(s);
+        if (drawn) { self.ink(INK_BOX, bx, y, w, 0, s, n, link); }
+        int clip_at = -1;
+        if (s.clips) { clip_at = self.inks.len(); self.ink(INK_CLIP, bx, y, w, 0, s, n, link); }
+        Tainted int cx = bx + s.edge[LEFT] + pad_l; Tainted int cy = y + s.edge[TOP] + pad_t; Tainted int cw = max_in(0, w - in_);
+        int a = link;
+        if (self.t.nodes[n].name == T_A && node_has(self.t.nodes[n], A_HREF)) { a = n; }
+        if (s.show == SHOW_ITEM) { self.bullet(n, s, cx, cy, link); }
+        List<Room> was = self.floats;
+        bool own = self.own_context(s);
+        if (fixed >= 0) { own = true; }
+        if (own) { self.floats = new List<Room>(); }
+        Tainted int end = cy;
+        if (s.show == SHOW_TABLE) { end = self.table(n, s, cx, cy, cw, a, depth); }
+        else if (s.show == SHOW_FLEX) { if (s.down) { end = self.column(n, s, cx, cy, cw, a, depth); } else { end = self.row(n, s, cx, cy, cw, a, depth); } }
+        else if (s.show == SHOW_GRID) { end = self.grid(n, s, cx, cy, cw, a, depth); }
+        else if (s.columns > 1) { end = self.in_columns(n, s, cx, cy, cw, a, depth); }
+        else { end = self.inside(n, s, cx, cy, cw, a, depth); }
+        if (own) { end = max_in(end, self.below_floats(FLOAT_BOTH, end)); self.floats = was; }
+        Tainted int extra = s.edge[TOP] + s.edge[BOTTOM] + pad_t + pad_b;
+        Tainted int h = end - cy + extra;
+        if (!s.height.auto_ && s.height.share == 0 && !s.grows) { Tainted int k = s.height.px; if (!s.border_box) { k += extra; } if (s.show == SHOW_TABLE || s.show == SHOW_CELL) { h = max_in(h, k); } else { h = k; } }
+        if (!s.max_h.auto_ && s.max_h.share == 0 && !s.grows) { Tainted int k = s.max_h.px; if (!s.border_box) { k += extra; } h = min_in(h, k); }
+        if (!s.min_h.auto_ && s.min_h.share == 0) { Tainted int k = s.min_h.px; if (!s.border_box) { k += extra; } h = max_in(h, k); }
+        h = max_in(h, extra);
+        if (drawn && first_ink < self.inks.len()) { self.inks[first_ink].h = h; }
+        if (clip_at >= 0 && clip_at < self.inks.len()) { self.inks[clip_at].h = h; self.ink(INK_UNCLIP, 0, 0, 0, 0, s, n, link); }
+        if (s.position != AT_STATIC) { self.lay_late(first_late, bx + s.edge[LEFT], y + s.edge[TOP], w - self.beside(s), h - s.edge[TOP] - s.edge[BOTTOM], depth); }
+        if (s.position == AT_RELATIVE) {
+            Tainted int dx = 0; Tainted int dy = 0;
+            if (!s.offset[LEFT].auto_) { dx = s.offset[LEFT].of(avail); } else if (!s.offset[RIGHT].auto_) { dx = -s.offset[RIGHT].of(avail); }
+            if (!s.offset[TOP].auto_) { dy = s.offset[TOP].px; } else if (!s.offset[BOTTOM].auto_) { dy = -s.offset[BOTTOM].px; }
+            self.shift(first_ink, self.inks.len(), dx, dy);
+        }
+        return y + h;
+    }
+
+    // Everything waiting since `from`, in the frame x, y, w, h.
+    void lay_late(int from, Tainted int x, Tainted int y, Tainted int w, Tainted int h, int depth) {
+        List<Late> todo = new List<Late>();
+        while (self.late.len() > from) { todo.push(self.late[from]); self.late.remove_at(from); }
+        for (int i = 0; i < todo.len(); i += 1) {
+            Late l = todo[i];
+            Style s = self.styles[l.node];
+            bool left = !s.offset[LEFT].auto_; bool right = !s.offset[RIGHT].auto_;
+            Tainted int fixed = -1;
+            Tainted int around = s.margin[LEFT].of(w) + s.margin[RIGHT].of(w);
+            if (left && right && s.width.auto_ && !self.is_whole(l.node)) { fixed = max_in(0, w - s.offset[LEFT].of(w) - s.offset[RIGHT].of(w) - around); }
+            int ink = self.inks.len();
+            Tainted int top = y + s.offset[TOP].of(h) + s.margin[TOP].of(w);
+            if (s.offset[TOP].auto_) { top = l.y + s.margin[TOP].of(w); }
+            Tainted int at = l.x;
+            if (left) { at = x + s.offset[LEFT].of(w); }
+            Tainted int end = self.box(l.node, at, top, w, fixed, l.link, depth + 1);
+            Tainted int dx = 0; Tainted int dy = 0;
+            if (right && !left) { Tainted int bw = 0; if (ink < self.inks.len()) { bw = self.inks[ink].w; } if (!has_box(s) || self.is_whole(l.node)) { self.measure(l.node, depth); bw = self.most[l.node]; } dx = x + w - s.offset[RIGHT].of(w) - s.margin[RIGHT].of(w) - bw - (at + s.margin[LEFT].of(w)); }
+            if (s.offset[TOP].auto_ && !s.offset[BOTTOM].auto_) { dy = y + h - s.offset[BOTTOM].of(h) - end; }
+            self.shift(ink, self.inks.len(), dx, dy);
+        }
+    }
+
+    void bullet(int n, Style s, Tainted int x, Tainted int y, int link) {
+        if (s.bullet == BULLET_NONE || s.unseen) { return; }
+        Tainted int base = y + self.up_of(s);
+        if (s.bullet <= BULLET_SQUARE) { self.ink(INK_BULLET, x - s.size * 9 / 10, base - s.size * 9 / 20, s.size * 7 / 20, s.size * 7 / 20, s, n, link); return; }
+        Tainted int at = 1;
+        int p = self.t.nodes[n].parent;
+        if (p >= 0) { if (let v = attr_of(self.t.nodes[p].attrs, A_START)) { at = whole_number(v, 1, 0, 1000000); } }
+        int b = self.t.nodes[n].before;
+        while (b >= 0) { if (self.show_of(b) == SHOW_ITEM) { if (self.numbers[b] > 0) { at = self.numbers[b] + 1; break; } at += 1; } b = self.t.nodes[b].before; }
+        self.numbers[n] = at;
+        List<Tainted int> l = new List<Tainted int>();
+        if (s.bullet == BULLET_LETTERS && at > 0) { l.push('a' + (at - 1) % 26); } else { push_number(l, at); }
+        l.push('.');
+        Tainted int w = self.wide(l, 0, int_of(l), s);
+        self.ink_words(l, 0, int_of(l), x - w - s.size * 2 / 5, base, w, s, n, link);
+    }
+
+    // ---- floats ------------------------------------------------------------------------------------------------
+
+    Tainted int left_at(Tainted int y, Tainted int h, Tainted int x) {
+        Tainted int l = x;
+        for (int i = 0; i < self.floats.len(); i += 1) { Room r = self.floats[i]; if (r.side == FLOAT_LEFT && r.y < y + h && r.y + r.h > y) { l = max_in(l, r.x + r.w); } }
+        return l;
+    }
+    Tainted int right_at(Tainted int y, Tainted int h, Tainted int x) {
+        Tainted int l = x;
+        for (int i = 0; i < self.floats.len(); i += 1) { Room r = self.floats[i]; if (r.side == FLOAT_RIGHT && r.y < y + h && r.y + r.h > y) { l = min_in(l, r.x); } }
+        return l;
+    }
+    Tainted int below_floats(int side, Tainted int y) {
+        Tainted int b = y;
+        for (int i = 0; i < self.floats.len(); i += 1) { Room r = self.floats[i]; if (side == FLOAT_BOTH || r.side == side) { b = max_in(b, r.y + r.h); } }
+        return b;
+    }
+    // The top of the next float to end below y, or y.
+    Tainted int next_gap(Tainted int y) {
+        Tainted int b = 0; bool any = false;
+        for (int i = 0; i < self.floats.len(); i += 1) { Room r = self.floats[i]; Tainted int e = r.y + r.h; if (e > y && (!any || e < b)) { b = e; any = true; } }
+        if (any) { return b; }
+        return y;
+    }
+    void put_float(int n, Tainted int x, Tainted int y, Tainted int avail, int link, int depth) {
+        Style s = self.styles[n];
+        int ink = self.inks.len();
+        Tainted int mt = s.margin[TOP].of(avail);
+        Tainted int end = self.box(n, x, y + mt, avail, -1, link, depth + 1) + s.margin[BOTTOM].of(avail);
+        Tainted int w = self.laid_w(n, s, avail, depth);
+        Tainted int h = max_in(0, end - y);
+        Tainted int at = y;
+        if (s.clears != 0) { at = self.below_floats(s.clears, y); }
+        if (self.floats.len() > 0) { at = max_in(at, self.floats[self.floats.len() - 1].y); }
+        for (int tries = 0; tries < 200; tries += 1) {
+            Tainted int l = self.left_at(at, FX, x); Tainted int r = self.right_at(at, FX, x + avail);
+            if (r - l >= w) { break; }
+            Tainted int next = self.next_gap(at);
+            if (next == at) { break; }
+            at = next;
+        }
+        Tainted int fx_ = self.left_at(at, FX, x);
+        if (s.floats == FLOAT_RIGHT) { fx_ = self.right_at(at, FX, x + avail) - w; }
+        self.shift(ink, self.inks.len(), fx_ - x, at - y);
+        if (self.floats.len() < 2000) { self.floats.push(new Room{x: fx_, y: at, w: w, h: h, side: s.floats}); }
+    }
+    // How wide box() made something that shrinks to fit, margins included.
+    Tainted int laid_w(int n, Style s, Tainted int avail, int depth) {
+        Tainted int around = s.margin[LEFT].of(avail) + s.margin[RIGHT].of(avail);
+        Tainted int in_ = s.pad[LEFT].of(avail) + s.pad[RIGHT].of(avail) + self.beside(s);
+        Tainted int w = 0;
+        if (self.is_whole(n)) { w = self.whole_w(n, s, avail); }
+        else if (!s.width.auto_) { w = s.width.of(avail); if (!s.border_box) { w += in_; } }
+        else { self.measure(n, depth); w = clamp_in(avail - around, self.least[n] - s.margin[LEFT].px - s.margin[RIGHT].px, self.most[n] - s.margin[LEFT].px - s.margin[RIGHT].px); }
+        if (!s.max_w.auto_) { Tainted int m = s.max_w.of(avail); if (!s.border_box) { m += in_; } w = min_in(w, m); }
+        if (!s.min_w.auto_) { Tainted int m = s.min_w.of(avail); if (!s.border_box) { m += in_; } w = max_in(w, m); }
+        return max_in(w, in_) + around;
+    }
+
+    // ---- blocks and lines ------------------------------------------------------------------------------------------
+
+    // A margin that joins its first (or last) child's, where nothing keeps them apart.
+    Tainted int joined(int n, bool top, Tainted int avail, int depth) {
+        Style s = self.styles[n];
+        int side = BOTTOM;
+        if (top) { side = TOP; }
+        Tainted int m = s.margin[side].of(avail);
+        if (depth > 40 || !self.joins(s, top)) { return m; }
+        int c = self.edge_child(n, top);
+        if (c < 0) { return m; }
+        return max_in(m, self.joined(c, top, avail, depth + 1));
+    }
+    bool joins(Style s, bool top) {
+        if (s.show != SHOW_BLOCK && s.show != SHOW_ITEM) { return false; }
+        if (self.own_context(s)) { return false; }
+        if (top) { if (s.edge[TOP] == 0 && s.pad[TOP].px == 0 && s.pad[TOP].share == 0) { return true; } return false; }
+        if (s.edge[BOTTOM] == 0 && s.pad[BOTTOM].px == 0 && s.pad[BOTTOM].share == 0 && s.height.auto_) { return true; }
+        return false;
+    }
+    // The first or last child, if it is a block in the ordinary flow.
+    int edge_child(int n, bool top) {
+        int c = self.t.nodes[n].last;
+        if (top) { c = self.t.nodes[n].first; }
+        while (c >= 0) {
+            if (self.show_of(c) != SHOW_NONE && !self.blank(c)) {
+                if (!self.is_block(c)) { return -1; }
+                Style s = self.styles[c];
+                if (s.floats == 0 && s.position < AT_ABSOLUTE) { return c; }
+            }
+            if (top) { c = self.t.nodes[c].after; } else { c = self.t.nodes[c].before; }
+        }
+        return -1;
+    }
+
+    Tainted int inside(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        Flowing f = new Flowing{y: y, margin: 0, fresh: self.joins(s, true), para: none};
+        self.pour(n, s, f, x, w, link, depth);
+        self.finish_para(f);
+        // The last margin is outside this box if they join.
+        if (!self.joins(s, false)) { f.y += f.margin; }
+        return f.y;
+    }
+    // Newspaper columns: laid out as one, then cut between the things in it, never through one.
+    Tainted int in_columns(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        Tainted int gap = s.gap_x;
+        if (gap == 0) { gap = s.size; }
+        int many = s.columns;
+        while (many > 1 && (w - gap * (many - 1)) / many < s.column_w) { many -= 1; }
+        Tainted int cw = max_in(FX, (w - gap * (many - 1)) / many);
+        int from = self.inks.len();
+        Tainted int end = self.inside(n, s, x, y, cw, link, depth);
+        if (many == 1) { return end; }
+        // Where each child starts: at its first ink.
+        List<int> at = new List<int>(); List<Tainted int> top = new List<Tainted int>();
+        int last = -1;
+        for (int i = from; i < self.inks.len(); i += 1) {
+            int c = self.inks[i].node; int up = 0;
+            while (c >= 0 && up < 60) { if (self.t.nodes[c].parent == n) { break; } c = self.t.nodes[c].parent; up += 1; }
+            if (c == last) { continue; }
+            last = c;
+            Tainted int t = self.inks[i].y;
+            if (self.inks[i].kind == INK_WORDS) { t -= self.up_of(self.inks[i].style); }
+            at.push(i); top.push(t);
+        }
+        // The least height at which they all fit: tried from an even share up.
+        Tainted int tall = (end - y) / many;
+        for (int tries = 0; tries < 40; tries += 1) {
+            Tainted int start = y; int used = 1;
+            for (int i = 1; i < at.len(); i += 1) { Tainted int foot = end; if (i + 1 < at.len()) { foot = top[i + 1]; } if (foot - start > tall + FX * 4) { used += 1; start = top[i]; } }
+            if (used <= many) { break; }
+            tall += max_in(FX, (end - y) / 40);
+        }
+        Tainted int start = y; int col = 0; Tainted int deep = y;
+        for (int i = 0; i < at.len(); i += 1) {
+            Tainted int foot = end; int to = self.inks.len();
+            if (i + 1 < at.len()) { foot = top[i + 1]; to = at[i + 1]; }
+            if (i > 0 && foot - start > tall + FX * 4 && col + 1 < many) { col += 1; start = top[i]; }
+            self.shift(at[i], to, (cw + gap) * col, y - start);
+            deep = max_in(deep, y + foot - start);
+        }
+        return deep;
+    }
+    void finish_para(Flowing f) {
+        if (let p = f.para) {
+            self.break_line(p, true, true);
+            f.y = p.y;
+            f.para = none;
+        }
+    }
+    void pour(int n, Style s, Flowing f, Tainted int x, Tainted int w, int link, int depth) {
+        int c = self.t.nodes[n].first;
+        while (c >= 0) {
+            int next = self.t.nodes[c].after;
+            int k = self.show_of(c);
+            if (k == SHOW_NONE || k == SHOW_COLUMN || self.inks.len() >= MOST_INK || (is_details(self.t.nodes[n]) && self.t.nodes[c].name != T_SUMMARY)) { c = next; continue; }
+            Style cs = self.styles[c];
+            bool text = self.t.nodes[c].kind == NODE_TEXT;
+            if (!text && cs.position >= AT_ABSOLUTE) { self.late.push(new Late{node: c, x: x, y: f.y + f.margin, link: link}); c = next; continue; }
+            if (k == SHOW_CONTENTS) { if (depth < DEEPEST_BOX) { self.pour(c, s, f, x, w, link, depth + 1); } c = next; continue; }
+            if (!text && cs.floats != 0) {
+                Tainted int at = f.y + f.margin;
+                if (let p = f.para) { at = p.y; }
+                self.put_float(c, x, at, w, link, depth);
+                if (let p = f.para) { if (!p.any) { self.fit_line(p); } }
+                c = next; continue;
+            }
+            if (self.is_block(c)) { self.finish_para(f); self.block_child(c, cs, f, x, w, link, depth); c = next; continue; }
+            bool started = false;
+            if (let _p = f.para) { started = true; }
+            if (!started) {
+                if (self.blank(c)) { c = next; continue; }
+                f.y += f.margin; f.margin = 0; f.fresh = false;
+                Para p = new Para{left: x, width: w, x: x, room: w, y: f.y, bits: new List<Bit>(), used: 0, mark: 0, used_at_mark: 0, space: false, space_w: 0, any: false, style: s, spans: new List<Span>(), span: -1, first: true};
+                self.fit_line(p);
+                f.para = p;
+            }
+            if (let p = f.para) { self.inline(c, p, link, depth); }
+            c = next;
+        }
+    }
+    void block_child(int c, Style cs, Flowing f, Tainted int x, Tainted int w, int link, int depth) {
+        Tainted int top = self.joined(c, true, w, 0);
+        if (f.fresh) { top = 0; }           // it was joined to its parent's, which has been left
+        Tainted int gap = max_in(f.margin, top);
+        if (top < 0) { gap = f.margin + top; } if (f.margin < 0) { gap = f.margin + top; }
+        Tainted int at = f.y + gap;
+        if (cs.clears != 0) { at = max_in(at, self.below_floats(cs.clears, f.y)); }
+        Tainted int bx = x; Tainted int bw = w;
+        if (self.own_context(cs) && self.floats.len() > 0) {
+            // It may not run under a float: beside it if there is room, or below.
+            self.measure(c, depth);
+            for (int tries = 0; tries < 50; tries += 1) {
+                bx = self.left_at(at, FX, x); bw = self.right_at(at, FX, x + w) - bx;
+                if (bw >= self.least[c] && bw > 0) { break; }
+                Tainted int next = self.next_gap(at);
+                if (next == at) { break; }
+                at = next;
+            }
+        }
+        Tainted int end = self.box(c, bx, at, bw, -1, link, depth + 1);
+        // An empty box lets the margins through.
+        if (end == at && f.fresh) { f.margin = 0; return; }
+        f.y = end; f.fresh = false;
+        f.margin = self.joined(c, false, w, 0);
+    }
+
+    // The words and boxes of an inline element, or of one run of text.
+    void inline(int n, Para p, int link, int depth) {
+        Node x = self.t.nodes[n];
+        Style s = self.styles[n];
+        if (x.kind == NODE_TEXT) { self.words(n, written(x.letters, s), s, p, link); return; }
+        if (x.kind != NODE_ELEMENT || s.show == SHOW_NONE || depth > DEEPEST_BOX) { return; }
+        if (x.name == T_BR) { self.break_line(p, true, false); return; }
+        if (x.name == T_WBR_) { self.mark(p); return; }
+        if (s.position >= AT_ABSOLUTE) { self.late.push(new Late{node: n, x: p.x + p.used, y: p.y, link: link}); return; }
+        if (s.floats != 0) { self.put_float(n, p.left, p.y, p.width, link, depth); if (!p.any) { self.fit_line(p); } return; }
+        if ((s.show != SHOW_INLINE && s.show != SHOW_CONTENTS) || self.is_whole(n)) {
+            // A box in the line: laid out at nought, then put on the baseline.
+            int from = self.inks.len();
+            self.has_base = false;
+            List<Room> was = self.floats;
+            self.floats = new List<Room>();
+            Tainted int end = self.box(n, 0, 0, p.width, self.inline_w(n, s, p.width, depth), link, depth + 1);
+            self.floats = was;
+            Tainted int w = self.inline_w(n, s, p.width, depth) + s.margin[LEFT].of(p.width) + s.margin[RIGHT].of(p.width);
+            Tainted int mt = s.margin[TOP].of(p.width); Tainted int mb = s.margin[BOTTOM].of(p.width);
+            Tainted int base = end;
+            if (self.has_base && !s.clips && x.name != T_IMG) { base = self.last_base; }
+            Bit b = new Bit{kind: 1, letters: NO_WORD, from: 0, to: 0, gap: 0, w: w, up: base + mt, down: end - base + mb, style: s, node: n, link: link, span: p.span, ink_from: from, ink_to: self.inks.len()};
+            if (x.name == T_IMG && s.width.auto_ && base > 0) { b.up = base + mt - 5 * FX; b.down = 5 * FX + mb; }
+            if (s.raise_ == 3) { Tainted int h = b.up + b.down; b.up = h / 2 + p.style.size / 4; b.down = h - b.up; }
+            self.add(p, b);
+            self.mark(p);
+            return;
+        }
+        int a = link;
+        if (x.name == T_A && node_has(x, A_HREF)) { a = n; }
+        int was = p.span;
+        p.spans.push(new Span{style: s, above: was, node: n, shown: has_box(s)});
+        p.span = p.spans.len() - 1;
+        self.edge_bit(p, s, n, s.margin[LEFT].of(p.width) + s.pad[LEFT].of(p.width) + s.edge[LEFT]);
+        int c = x.first;
+        while (c >= 0) {
+            if (self.is_block(c) && self.styles[c].floats == 0 && self.styles[c].position < AT_ABSOLUTE) {
+                // A block inside an inline element breaks the line in two.
+                self.break_line(p, true, false);
+                Tainted int mt = self.styles[c].margin[TOP].of(p.width);
+                p.y = self.box(c, p.left, p.y + mt, p.width, -1, a, depth + 1) + self.styles[c].margin[BOTTOM].of(p.width);
+                self.fit_line(p);
+            } else { self.inline(c, p, a, depth + 1); }
+            c = self.t.nodes[c].after;
+        }
+        self.edge_bit(p, s, n, s.margin[RIGHT].of(p.width) + s.pad[RIGHT].of(p.width) + s.edge[RIGHT]);
+        p.span = was;
+    }
+    Tainted int inline_w(int n, Style s, Tainted int avail, int depth) { return self.laid_w(n, s, avail, depth) - s.margin[LEFT].of(avail) - s.margin[RIGHT].of(avail); }
+    void edge_bit(Para p, Style s, int n, Tainted int w) {
+        if (w == 0) { return; }
+        self.add(p, new Bit{kind: 2, letters: NO_WORD, from: 0, to: 0, gap: 0, w: w, up: self.up_of(s), down: self.down_of(s), style: s, node: n, link: -1, span: p.span, ink_from: 0, ink_to: 0});
+    }
+
+    void words(int n, List<Tainted int> l, Style s, Para p, int link) {
+        bool keep = s.white == WHITE_PRE || s.white == WHITE_PRE_WRAP;
+        int i = 0;
+        while (i < l.len()) {
+            if (l[i] == 10) { self.break_line(p, true, false); i += 1; continue; }
+            if (l[i] == ' ' && !keep) { if (!p.space) { p.space = p.any; p.space_w = self.wide(SPACE, 0, 1, s); } i += 1; if (s.white != WHITE_NOWRAP) { self.mark(p); } continue; }
+            int from = i;
+            if (l[i] == ' ') { while (i < l.len()) { if (l[i] != ' ') { break; } i += 1; } }
+            else { while (i < l.len()) { if (l[i] == ' ' || l[i] == 10) { break; } i += 1; if (l[i - 1] == '-' && !keep) { break; } } }
+            Tainted int w = self.wide(l, from, i, s);
+            // A word too long for any line is broken where it must be.
+            while (w > p.width && i - from > 1 && s.white != WHITE_NOWRAP && s.white != WHITE_PRE) {
+                if (p.used > p.room * 3 / 4) { self.break_line(p, false, false); }
+                int k = from + 1; Tainted int part = self.wide(l, from, k, s);
+                while (k < i) { Tainted int more = self.wide(l, k, k + 1, s); if (part + more > p.room - p.used - FX) { break; } part += more; k += 1; }
+                if (k >= i) { break; }
+                self.word(n, l, from, k, s, p, link);
+                self.break_line(p, false, false);
+                from = k;
+                w -= part;
+            }
+            self.word(n, l, from, i, s, p, link);
+            if (s.white == WHITE_PRE_WRAP || (i > from && l[i - 1] == '-' && s.white == WHITE_NORMAL)) { self.mark(p); }
+        }
+    }
+    void word(int n, List<Tainted int> l, int from, int to, Style s, Para p, int link) {
+        Tainted int up = self.up_of(s); Tainted int down = self.down_of(s);
+        if (s.raise_ == 1) { up += s.size / 2; down = max_in(0, down - s.size / 2); }
+        if (s.raise_ == -1) { down += s.size / 5; }
+        self.add(p, new Bit{kind: 0, letters: l, from: from, to: to, gap: 0, w: self.wide(l, from, to, s), up: up, down: down, style: s, node: n, link: link, span: p.span, ink_from: 0, ink_to: 0});
+    }
+    void mark(Para p) { p.mark = p.bits.len(); p.used_at_mark = p.used; }
+
+    void add(Para p, Bit b) {
+        if (p.space && p.bits.len() > 0) { b.gap = p.space_w; }
+        p.space = false;
+        if (p.used + b.gap + b.w > p.room && p.mark > 0 && b.w > 0 && p.style.white != WHITE_NOWRAP) {
+            self.break_line(p, false, false);
+            if (p.bits.len() == 0) { b.gap = 0; }
+        }
+        p.bits.push(b);
+        p.used += b.gap + b.w;
+        p.any = true;
+    }
+
+    // The room a new line has between the floats.
+    void fit_line(Para p) {
+        Tainted int h = self.lead_of(p.style);
+        for (int tries = 0; tries < 200; tries += 1) {
+            p.x = self.left_at(p.y, h, p.left);
+            p.room = self.right_at(p.y, h, p.left + p.width) - p.x;
+            if (p.room >= min_in(p.width, 40 * FX)) { break; }
+            Tainted int next = self.next_gap(p.y);
+            if (next == p.y) { break; }
+            p.y = next;
+        }
+        if (p.first) { p.x += p.style.indent; p.room -= p.style.indent; }
+        p.first = false;
+    }
+
+    // Writes the line there is. If it is not the end of the words, what came after the last
+    // place it could break goes on to the next line.
+    void break_line(Para p, bool all, bool end) {
+        List<Bit> rest = new List<Bit>();
+        int n = p.bits.len();
+        if (!all && p.mark > 0) { n = p.mark; }
+        for (int i = n; i < p.bits.len(); i += 1) { rest.push(p.bits[i]); }
+        if (n == 0 && !all) { return; }
+        Tainted int up = self.up_of(p.style); Tainted int down = self.down_of(p.style);
+        Tainted int w = 0; int gaps = 0; bool real = false;
+        for (int i = 0; i < n; i += 1) {
+            Bit b = p.bits[i];
+            up = max_in(up, b.up); down = max_in(down, b.down); w += b.gap + b.w;
+            if (b.gap > 0) { gaps += 1; }
+            if (b.kind != 2) { real = true; }
+        }
+        // Nothing on the last line takes no room, but a <br> with nothing before it does.
+        if (n > 0 || !end) {
+            Tainted int base = p.y + up;
+            Tainted int x = p.x; Tainted int spread = 0;
+            Tainted int spare = max_in(0, p.room - w);
+            if (p.style.align == SET_CENTER) { x += spare / 2; }
+            if (p.style.align == SET_END) { x += spare; }
+            if (p.style.align == SET_JUSTIFY && !all && gaps > 0 && spare < p.room / 3) { spread = spare / gaps; }
+            self.spans_of(p, n, x, spread, base);
+            int i = 0;
+            while (i < n) {
+                Bit b = p.bits[i];
+                x += b.gap;
+                if (b.gap > 0) { x += spread; }
+                if (b.kind == 1) { self.shift(b.ink_from, b.ink_to, x, base - b.up + b.style.margin[TOP].of(p.width)); x += b.w; i += 1; continue; }
+                if (b.kind == 2) { x += b.w; i += 1; continue; }
+                Tainted int at = base;
+                if (b.style.raise_ == 1) { at -= b.style.size / 2; } if (b.style.raise_ == -1) { at += b.style.size / 5; }
+                // Words that stand together in the page are drawn together.
+                int to = b.to; Tainted int run = b.w;
+                int k = i + 1;
+                while (k < n && spread == 0) {
+                    Bit c = p.bits[k];
+                    if (c.kind != 0 || c.node != b.node || c.from < to || c.from > to + 1) { break; }
+                    to = c.to; run += c.gap + c.w; k += 1;
+                }
+                self.ink_words(b.letters, b.from, to, x, at, run, b.style, b.node, b.link);
+                x += run;
+                i = k;
+            }
+            if (real || n == 0) { self.last_base = base; self.has_base = true; }
+            p.y += up + down;
+        }
+        p.bits = rest; p.used = 0; p.mark = 0; p.used_at_mark = 0; p.space = false; p.any = rest.len() > 0;
+        for (int i = 0; i < rest.len(); i += 1) { if (i == 0) { rest[0].gap = 0; } p.used += rest[i].gap + rest[i].w; }
+        self.fit_line(p);
+    }
+    // Backgrounds and borders of the inline elements on this line.
+    void spans_of(Para p, int n, Tainted int x0, Tainted int spread, Tainted int base) {
+        List<Tainted int> from = new List<Tainted int>(p.spans.len(), -1); List<Tainted int> to = new List<Tainted int>(p.spans.len(), -1);
+        bool any = false;
+        for (int i = 0; i < p.spans.len(); i += 1) { if (p.spans[i].shown) { any = true; } }
+        if (!any) { return; }
+        Tainted int x = x0;
+        for (int i = 0; i < n; i += 1) {
+            Bit b = p.bits[i];
+            x += b.gap;
+            if (b.gap > 0) { x += spread; }
+            int k = b.span; int hops = 0;
+            while (k >= 0 && hops < 40) { if (from[k] < 0) { from[k] = x; } to[k] = x + b.w; k = p.spans[k].above; hops += 1; }
+            x += b.w;
+        }
+        for (int i = 0; i < p.spans.len(); i += 1) {
+            if (!p.spans[i].shown || from[i] < 0) { continue; }
+            Style s = p.spans[i].style; Font f = self.fonts[face_for(s)];
+            Tainted int up = font_ascent(f, s.size) + s.pad[TOP].of(p.width) + s.edge[TOP]; Tainted int down = font_descent(f, s.size) + s.pad[BOTTOM].of(p.width) + s.edge[BOTTOM];
+            self.ink(INK_BOX, from[i], base - up, to[i] - from[i], up + down, s, p.spans[i].node, -1);
+        }
+    }
+
+    // ---- flex and grid ---------------------------------------------------------------------------------------------
+
+    List<int> items_of(int n, Tainted int x, Tainted int y, int link) {
+        List<int> l = new List<int>();
+        int c = self.t.nodes[n].first;
+        while (c >= 0) {
+            if (self.show_of(c) == SHOW_CONTENTS) { List<int> k = self.items_in(c); for (int i = 0; i < k.len(); i += 1) { l.push(k[i]); } }
+            else if (self.show_of(c) != SHOW_NONE && !self.blank(c)) {
+                if (self.t.nodes[c].kind == NODE_ELEMENT && self.styles[c].position >= AT_ABSOLUTE) { self.late.push(new Late{node: c, x: x, y: y, link: link}); } else { l.push(c); }
+            }
+            c = self.t.nodes[c].after;
+        }
+        if (self.styles[n].backward) { List<int> r = new List<int>(); for (int i = l.len() - 1; i >= 0; i -= 1) { r.push(l[i]); } return r; }
+        return l;
+    }
+    List<int> items_in(int n) {
+        List<int> l = new List<int>();
+        int c = self.t.nodes[n].first;
+        while (c >= 0) { if (self.show_of(c) != SHOW_NONE && !self.blank(c)) { l.push(c); } c = self.t.nodes[c].after; }
+        return l;
+    }
+    // One item, `w` wide with its margins. Gives the y below its lower margin.
+    Tainted int item(int n, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        if (self.t.nodes[n].kind == NODE_TEXT) {
+            Para p = new Para{left: x, width: w, x: x, room: w, y: y, bits: new List<Bit>(), used: 0, mark: 0, used_at_mark: 0, space: false, space_w: 0, any: false, style: self.styles[n], spans: new List<Span>(), span: -1, first: false};
+            self.inline(n, p, link, depth);
+            self.break_line(p, true, true);
+            return p.y;
+        }
+        Style s = self.styles[n];
+        if (s.show == SHOW_INLINE) { s.show = SHOW_BLOCK; }
+        Tainted int mt = s.margin[TOP].of(w); Tainted int mb = s.margin[BOTTOM].of(w);
+        Tainted int fixed = max_in(0, w - s.margin[LEFT].of(w) - s.margin[RIGHT].of(w));
+        return self.box(n, x, y + mt, w, fixed, link, depth + 1) + mb;
+    }
+    // Makes the boxes of one row of items one height, or sets them within it.
+    void settle_item(int n, int ink, int ink_to, Tainted int y, Tainted int end, Tainted int row_h, int how) {
+        Tainted int spare = row_h - (end - y);
+        if (spare <= 0) { return; }
+        int set = how;
+        bool element = self.t.nodes[n].kind == NODE_ELEMENT;
+        if (element) { if (self.styles[n].own != SET_UNSET) { set = self.styles[n].own; } }
+        if (set == SET_CENTER) { self.shift(ink, ink_to, 0, spare / 2); }
+        if (set == SET_END) { self.shift(ink, ink_to, 0, spare); }
+        if (set == SET_STRETCH && element && ink < ink_to) { if (self.inks[ink].kind == INK_BOX && self.inks[ink].node == n && self.styles[n].height.auto_ && !self.is_whole(n)) { self.inks[ink].h += spare; } }
+    }
+
+    Tainted int row(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        List<int> l = self.items_of(n, x, y, link);
+        List<Tainted int> base = new List<Tainted int>();
+        for (int i = 0; i < l.len(); i += 1) {
+            self.measure(l[i], depth);
+            Tainted int b = self.most[l[i]];
+            Style c = self.styles[l[i]];
+            if (self.t.nodes[l[i]].kind == NODE_ELEMENT) {
+                Length want = c.basis;
+                if (want.auto_) { want = c.width; }
+                if (!want.auto_ && !self.is_whole(l[i])) {
+                    b = want.of(w);
+                    Tainted int in_ = c.pad[LEFT].of(w) + c.pad[RIGHT].of(w) + self.beside(c);
+                    if (!c.border_box) { b += in_; } else { b = max_in(b, in_); }
+                    b += c.margin[LEFT].of(w) + c.margin[RIGHT].of(w);
+                }
+                if (!c.max_w.auto_) { b = min_in(b, c.max_w.of(w) + c.margin[LEFT].of(w) + c.margin[RIGHT].of(w)); }
+            }
+            base.push(b);
+        }
+        int at = 0; Tainted int top = y; 
+        while (at < l.len()) {
+            // As many as go on this line.
+            int to = at; Tainted int used = 0;
+            while (to < l.len()) {
+                Tainted int more = base[to];
+                if (to > at) { more += s.gap_x; }
+                if (s.wraps && to > at && used + more > w) { break; }
+                used += more; to += 1;
+            }
+            Tainted int spare = w - used;
+            // Growing and shrinking, twice, so that what one item cannot give the others do.
+            for (int pass = 0; pass < 2; pass += 1) {
+                Tainted int sum = 0;
+                for (int i = at; i < to; i += 1) { Style c = self.styles[l[i]]; if (self.t.nodes[l[i]].kind != NODE_ELEMENT) { continue; } if (spare > 0) { sum += c.grow; } else if (base[i] > self.floor_of(l[i], c)) { sum += c.shrink * (base[i] / FX) / 1000; } }
+                if (sum <= 0 || spare == 0) { break; }
+                Tainted int left = spare;
+                for (int i = at; i < to; i += 1) {
+                    Style c = self.styles[l[i]];
+                    if (self.t.nodes[l[i]].kind != NODE_ELEMENT) { continue; }
+                    Tainted int was = base[i];
+                    if (spare > 0) { base[i] = was + spare / 256 * c.grow / max_in(sum, 1000) * 256; if (!c.max_w.auto_) { base[i] = max_in(was, min_in(base[i], c.max_w.of(w) + c.margin[LEFT].of(w) + c.margin[RIGHT].of(w))); } }
+                    else if (was > self.floor_of(l[i], c)) { base[i] = max_in(self.floor_of(l[i], c), was + spare / 256 * (c.shrink * (was / FX) / 1000) / sum * 256); }
+                    left -= base[i] - was;
+                }
+                spare = left;
+            }
+            Tainted int lead = 0; Tainted int gap = s.gap_x; Tainted int autos = 0;
+            for (int i = at; i < to; i += 1) { Style c = self.styles[l[i]]; if (self.t.nodes[l[i]].kind == NODE_ELEMENT) { if (c.margin[LEFT].auto_) { autos += 1; } if (c.margin[RIGHT].auto_) { autos += 1; } } }
+            int many = to - at;
+            if (spare > 0 && autos == 0) {
+                int j = s.justify;
+                if (s.backward && j == SET_START) { j = SET_END; }
+                if (j == SET_CENTER) { lead = spare / 2; } if (j == SET_END) { lead = spare; }
+                if (j == SET_BETWEEN && many > 1) { gap += spare / (many - 1); }
+                if (j == SET_AROUND) { lead = spare / many / 2; gap += spare / many; }
+                if (j == SET_EVENLY) { lead = spare / (many + 1); gap += lead; }
+            }
+            Tainted int px = x + lead; Tainted int high = 0;
+            List<int> from = new List<int>(); List<int> upto = new List<int>(); List<Tainted int> ends = new List<Tainted int>();
+            for (int i = at; i < to; i += 1) {
+                Style c = self.styles[l[i]];
+                bool element = self.t.nodes[l[i]].kind == NODE_ELEMENT;
+                if (element && c.margin[LEFT].auto_ && spare > 0) { px += spare / autos; }
+                from.push(self.inks.len());
+                List<Room> was = self.floats;
+                self.floats = new List<Room>();
+                Tainted int end = self.item(l[i], px, top, base[i], link, depth);
+                self.floats = was;
+                ends.push(end); upto.push(self.inks.len());
+                high = max_in(high, end - top);
+                px += base[i] + gap;
+                if (element && c.margin[RIGHT].auto_ && spare > 0) { px += spare / autos; }
+            }
+            if (!s.height.auto_ && s.height.share == 0 && at == 0 && to == l.len()) { Tainted int h = s.height.px; if (s.border_box) { h -= s.pad[TOP].px + s.pad[BOTTOM].px + s.edge[TOP] + s.edge[BOTTOM]; } high = max_in(high, h); }
+            else if (!s.min_h.auto_ && s.min_h.share == 0 && at == 0 && to == l.len()) { Tainted int h = s.min_h.px; if (s.border_box) { h -= s.pad[TOP].px + s.pad[BOTTOM].px + s.edge[TOP] + s.edge[BOTTOM]; } high = max_in(high, h); }
+            for (int i = at; i < to; i += 1) { self.settle_item(l[i], from[i - at], upto[i - at], top, ends[i - at], high, s.items); }
+            top += high; at = to;
+            if (at < l.len()) { top += s.gap_y; }
+        }
+        return top;
+    }
+    Tainted int floor_of(int n, Style c) {
+        if (!c.min_w.auto_ && c.min_w.share == 0) { return c.min_w.px + c.margin[LEFT].px + c.margin[RIGHT].px; }
+        if (c.clips || c.grows) { return 0; }
+        return self.least[n];
+    }
+
+    Tainted int column(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        List<int> l = self.items_of(n, x, y, link);
+        Tainted int top = y;
+        for (int i = 0; i < l.len(); i += 1) {
+            Style c = self.styles[l[i]];
+            bool element = self.t.nodes[l[i]].kind == NODE_ELEMENT;
+            int how = s.items;
+            if (element) { if (c.own != SET_UNSET) { how = c.own; } }
+            Tainted int iw = w; Tainted int ix = x;
+            bool autos = element && (c.margin[LEFT].auto_ || c.margin[RIGHT].auto_);
+            if (how != SET_STRETCH || autos || (element && (!c.width.auto_ || !c.max_w.auto_ || self.is_whole(l[i])))) {
+                if (element) { iw = self.laid_w(l[i], c, w, depth); if (how == SET_STRETCH && !autos && c.width.auto_ && !self.is_whole(l[i])) { iw = min_in(w, c.max_w.of(w) + c.margin[LEFT].of(w) + c.margin[RIGHT].of(w)); } }
+                else { self.measure(l[i], depth); iw = min_in(w, self.most[l[i]]); }
+                if (how == SET_CENTER || (autos && c.margin[LEFT].auto_ && c.margin[RIGHT].auto_)) { ix = x + (w - iw) / 2; }
+                else if (how == SET_END || (autos && c.margin[LEFT].auto_)) { ix = x + w - iw; }
+            }
+            if (i > 0) { top += s.gap_y; }
+            List<Room> was = self.floats;
+            self.floats = new List<Room>();
+            top = self.item(l[i], ix, top, iw, link, depth);
+            self.floats = was;
+        }
+        return top;
+    }
+
+    Tainted int grid(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        List<int> l = self.items_of(n, x, y, link);
+        List<Tainted int> cols = new List<Tainted int>();
+        int count = s.tracks.len();
+        if (s.least_track > 0) { count = plain((w + s.gap_x) / (s.least_track + s.gap_x), 1, 48); }
+        if (count == 0) { count = 1; }
+        Tainted int left = w - s.gap_x * (count - 1); Tainted int parts = 0;
+        for (int i = 0; i < count; i += 1) {
+            if (s.least_track > 0 || s.tracks.len() == 0) { cols.push(0); parts += 1000; continue; }
+            Track k = s.tracks[i];
+            if (k.part > 0) { cols.push(0); parts += k.part; continue; }
+            Tainted int c = 0;
+            if (k.size.auto_) {
+                // As wide as what is in it, up to its even share.
+                for (int j = i; j < l.len(); j += count) { self.measure(l[j], depth); c = max_in(c, self.most[l[j]]); }
+                c = min_in(c, w / count);
+            } else { c = k.size.of(w); }
+            cols.push(c); left -= c;
+        }
+        for (int i = 0; i < count; i += 1) {
+            Tainted int part = 1000;
+            if (s.least_track == 0 && s.tracks.len() > 0) { part = s.tracks[i].part; }
+            if (part > 0) { cols[i] = max_in(0, left) / 16 * part / parts * 16; }
+        }
+        Tainted int top = y; int at = 0;
+        while (at < l.len()) {
+            int col = 0; Tainted int px = x; Tainted int high = 0; int first = at;
+            List<int> from = new List<int>(); List<int> upto = new List<int>(); List<Tainted int> ends = new List<Tainted int>();
+            while (at < l.len() && col < count) {
+                int span = 1;
+                if (self.t.nodes[l[at]].kind == NODE_ELEMENT) { span = plain(self.styles[l[at]].spans, 0, count); if (span == 0) { span = count; } }
+                if (col > 0 && col + span > count) { break; }
+                Tainted int iw = s.gap_x * (span - 1);
+                for (int i = 0; i < span; i += 1) { iw += cols[col + i]; }
+                from.push(self.inks.len());
+                List<Room> was = self.floats;
+                self.floats = new List<Room>();
+                Tainted int end = self.item(l[at], px, top, iw, link, depth);
+                self.floats = was;
+                ends.push(end); upto.push(self.inks.len());
+                high = max_in(high, end - top);
+                px += iw + s.gap_x; col += span; at += 1;
+            }
+            for (int i = first; i < at; i += 1) { self.settle_item(l[i], from[i - first], upto[i - first], top, ends[i - first], high, s.items); }
+            top += high;
+            if (at < l.len()) { top += s.gap_y; }
+        }
+        return top;
+    }
+
+    // ---- tables -------------------------------------------------------------------------------------------------------
+
+    Grid gather(int n, int depth) {
+        Grid g = new Grid{cells: new List<Cell>(), rows: new List<int>(), cols: 0, least: new List<Tainted int>(), most: new List<Tainted int>(), share: new List<Tainted int>()};
+        List<int> busy = new List<int>();       // rows each column is still taken for, by a cell above
+        int c = self.t.nodes[n].first;
+        while (c >= 0) {
+            int k = self.show_of(c);
+            if (k == SHOW_ROW) { self.gather_row(g, c, busy); }
+            if (k == SHOW_ROWS) { int r = self.t.nodes[c].first; while (r >= 0) { if (self.show_of(r) == SHOW_ROW) { self.gather_row(g, r, busy); } r = self.t.nodes[r].after; } }
+            c = self.t.nodes[c].after;
+        }
+        for (int i = 0; i < g.cols; i += 1) { g.least.push(0); g.most.push(0); g.share.push(0); }
+        // Cells one column wide say what a column needs; then wider ones ask for what is missing.
+        for (int pass = 0; pass < 2; pass += 1) {
+            for (int i = 0; i < g.cells.len(); i += 1) {
+                Cell q = g.cells[i];
+                if ((q.span == 1) != (pass == 0)) { continue; }
+                self.measure(q.node, depth + 1);
+                Tainted int lo = fx_ceil(self.least[q.node]) * FX; Tainted int hi = max_in(lo, fx_ceil(self.most[q.node]) * FX);
+                Length w = self.styles[q.node].width;
+                if (pass == 0) {
+                    g.least[q.col] = max_in(g.least[q.col], lo); g.most[q.col] = max_in(g.most[q.col], hi);
+                    if (!w.auto_ && w.share > 0) { g.share[q.col] = max_in(g.share[q.col], clamp_in(w.share, 0, 100000)); }
+                    continue;
+                }
+                Tainted int a = 0; Tainted int b = 0;
+                for (int j = 0; j < q.span; j += 1) { a += g.least[q.col + j]; b += g.most[q.col + j]; }
+                for (int j = 0; j < q.span; j += 1) { if (lo > a) { g.least[q.col + j] = g.least[q.col + j] + (lo - a) / q.span; } if (hi > b) { g.most[q.col + j] = g.most[q.col + j] + (hi - b) / q.span; } g.most[q.col + j] = max_in(g.most[q.col + j], g.least[q.col + j]); }
+            }
+        }
+        return g;
+    }
+    void gather_row(Grid g, int r, List<int> busy) {
+        if (g.rows.len() >= 20000) { self.cut_short = true; return; }
+        int row = g.rows.len();
+        g.rows.push(r);
+        int col = 0;
+        int c = self.t.nodes[r].first;
+        while (c >= 0) {
+            if (self.show_of(c) == SHOW_CELL) {
+                while (col < busy.len()) { if (busy[col] == 0) { break; } col += 1; }
+                int span = 1; int tall = 1;
+                if (let v = attr_of(self.t.nodes[c].attrs, A_COLSPAN)) { span = plain(whole_number(v, 1, 1, 100), 1, 100); }
+                if (let v = attr_of(self.t.nodes[c].attrs, A_ROWSPAN)) { tall = plain(whole_number(v, 1, 1, 1000), 1, 1000); }
+                if (col + span > 1000) { self.cut_short = true; break; }
+                while (busy.len() < col + span) { busy.push(0); }
+                for (int i = 0; i < span; i += 1) { busy[col + i] = int_max(busy[col + i], tall); }
+                g.cells.push(new Cell{node: c, row: row, col: col, span: span, tall: tall, ink: 0, ink_to: 0, end: 0});
+                col += span;
+                g.cols = int_max(g.cols, col);
+            }
+            c = self.t.nodes[c].after;
+        }
+        for (int i = 0; i < busy.len(); i += 1) { if (busy[i] > 0) { busy[i] -= 1; } }
+    }
+    Tainted int table(int n, Style s, Tainted int x, Tainted int y, Tainted int w, int link, int depth) {
+        Tainted int top = y;
+        int c = self.t.nodes[n].first;
+        while (c >= 0) { if (self.show_of(c) == SHOW_CAPTION) { Style k = self.styles[c]; top = self.box(c, x, top + k.margin[TOP].of(w), w, w, link, depth + 1) + k.margin[BOTTOM].of(w); } c = self.t.nodes[c].after; }
+        Grid g = self.gather(n, depth);
+        if (g.cols == 0) { return top; }
+        Tainted int gap = gap_of(s);
+        Tainted int room = max_in(0, w - gap * (g.cols + 1));
+        Tainted int lo = 0; Tainted int hi = 0;
+        for (int i = 0; i < g.cols; i += 1) { if (g.share[i] > 0) { g.most[i] = max_in(g.least[i], room / 100 * g.share[i] / 1000); } lo += g.least[i]; hi += g.most[i]; }
+        List<Tainted int> cw = new List<Tainted int>();
+        for (int i = 0; i < g.cols; i += 1) {
+            if (room >= hi && hi > 0) { cw.push(g.most[i] + (room - hi) / 256 * (g.most[i] / 16) / max_in(1, hi / 16) * 256); }
+            else if (room > lo && hi > lo) { cw.push(g.least[i] + (room - lo) / 256 * ((g.most[i] - g.least[i]) / 16) / max_in(1, (hi - lo) / 16) * 256); }
+            else { cw.push(g.least[i]); }
+        }
+        // What rounding left over goes to the last column, so that the rows reach the edge.
+        Tainted int took = 0;
+        for (int i = 0; i < g.cols; i += 1) { cw[i] = fx_floor(cw[i]) * FX; took += cw[i]; }     // whole points, so that no seam shows between two cells
+        if (hi > 0 && room > took && room - took < (16 + g.cols) * FX) { cw[g.cols - 1] = cw[g.cols - 1] + room - took; }
+        List<Tainted int> cx = new List<Tainted int>();
+        // Joined borders: where two cells both have a line between them, the lines fall on one another.
+        Tainted int side = gap; Tainted int down = gap;
+        if (s.collapse) {
+            for (int i = 0; i < g.cells.len(); i += 1) {
+                Style k = self.styles[g.cells[i].node];
+                if (k.edge[LEFT] > 0 && k.edge[RIGHT] > 0) { side = -FX; }
+                if (k.edge[TOP] > 0 && k.edge[BOTTOM] > 0) { down = -FX; }
+            }
+        }
+        Tainted int px = x + gap;
+        for (int i = 0; i < g.cols; i += 1) { cx.push(px); px += cw[i] + side; }
+        top += gap;
+        int at = 0; int open_from = 0;
+        List<Tainted int> row_y = new List<Tainted int>();
+        for (int r = 0; r < g.rows.len(); r += 1) {
+            row_y.push(top);
+            Style rs = self.styles[g.rows[r]];
+            int back = self.inks.len();
+            bool drawn = has_box(rs);
+            if (self.group_back(g.rows[r]) != 0) { drawn = true; }
+            if (drawn) { Style use = rs; if (rs.back == 0) { use = self.styles[self.t.nodes[g.rows[r]].parent]; } self.ink(INK_BOX, x, top, max_in(w, px - x), 0, use, g.rows[r], -1); }
+            Tainted int high = 0;
+            if (!rs.height.auto_ && rs.height.share == 0) { high = rs.height.px; }
+            int first = at;
+            while (at < g.cells.len()) {
+                Cell q = g.cells[at];
+                if (q.row != r) { break; }
+                Tainted int iw = side * (q.span - 1);
+                for (int j = 0; j < q.span; j += 1) { iw += cw[q.col + j]; }
+                q.ink = self.inks.len();
+                Style k = self.styles[q.node];
+                k.margin = new List<Length>(4, ZERO_LENGTH);
+                q.end = self.box(q.node, cx[q.col], top, iw, iw, link, depth + 1);
+                q.ink_to = self.inks.len();
+                if (q.tall == 1) { high = max_in(high, q.end - top); }
+                at += 1;
+            }
+            // Cells that began further up and end here.
+            for (int i = open_from; i < first; i += 1) { Cell q = g.cells[i]; if (q.tall > 1 && q.row + q.tall - 1 == r) { high = max_in(high, q.end - top); } }
+            for (int i = open_from; i < at; i += 1) {
+                Cell q = g.cells[i];
+                bool last = q.row + q.tall - 1 == r || (r == g.rows.len() - 1 && q.row + q.tall - 1 > r);
+                if (last) { self.settle_cell(q, row_y[q.row], top + high); }
+            }
+            while (open_from < at) { Cell q = g.cells[open_from]; if (q.row + q.tall - 1 > r) { break; } open_from += 1; }
+            if (drawn && back < self.inks.len()) { self.inks[back].h = high; }
+            top += high + down;
+        }
+        return top;
+    }
+    Tainted int group_back(int r) { int p = self.t.nodes[r].parent; if (p < 0) { return 0; } if (self.show_of(p) != SHOW_ROWS) { return 0; } return self.styles[p].back; }
+    void settle_cell(Cell q, Tainted int top, Tainted int foot) {
+        Tainted int spare = foot - q.end;
+        if (spare <= 0 || q.ink >= q.ink_to) { return; }
+        Style s = self.styles[q.node];
+        int from = q.ink;
+        if (self.inks[from].kind == INK_BOX && self.inks[from].node == q.node) { self.inks[from].h = foot - top; from += 1; }
+        if (s.raise_ == 3) { self.shift(from, q.ink_to, 0, spare / 2); }
+        if (s.raise_ == 4) { self.shift(from, q.ink_to, 0, spare); }
+    }
+}
+export struct Flowing { Tainted int y; Tainted int margin; bool fresh; Para? para; }
+export struct Cell { int node; int row; int col; int span; int tall; int ink; int ink_to; Tainted int end; }
+export struct Grid { List<Cell> cells; List<int> rows; int cols; List<Tainted int> least; List<Tainted int> most; List<Tainted int> share; }
+
+Tainted int gap_of(Style s) { if (s.collapse) { return 0; } return s.spacing; }
+bool is_details(Node x) { if (x.name == T_DETAILS && !node_has(x, A_OPEN)) { return true; } return false; }
+const List<Tainted int> SPACE = letters(" ");
+const int T_WBR_ = name_id("wbr");
+
+bool has_box(Style s) {
+    if (s.unseen) { return false; }
+    if (s.back != 0 || s.edge[0] != 0 || s.edge[1] != 0 || s.edge[2] != 0 || s.edge[3] != 0) { return true; }
+    return false;
+}
+// The typeface for a style, in the order Page's fonts are given.
+export int face_for(Style s) {
+    if (s.face == FACE_MONO) { return PAGE_MONO; }
+    if (s.italic) { return PAGE_ITALIC; }
+    if (s.face == FACE_SERIF) { if (s.bold) { return PAGE_SERIF_BOLD; } return PAGE_SERIF; }
+    if (s.bold) { return PAGE_BOLD; }
+    return PAGE_SANS;
+}
+export const int PAGE_SANS = 0;
+export const int PAGE_BOLD = 1;
+export const int PAGE_SERIF = 2;
+export const int PAGE_SERIF_BOLD = 3;
+export const int PAGE_ITALIC = 4;
+export const int PAGE_MONO = 5;
+export const int PAGE_FACES = 6;
+
+// The typeface to draw a letter in: the page's, or one of ours that has it.
+export Font font_with(List<Font> fonts, Font f, Tainted int c) {
+    if (c < 0x7F || glyph_for(f, c) != 0) { return f; }
+    if (glyph_for(fonts[PAGE_SANS], c) != 0) { return fonts[PAGE_SANS]; }
+    if (glyph_for(fonts[PAGE_MONO], c) != 0) { return fonts[PAGE_MONO]; }
+    return f;
+}
+
+// Text as it will be written: blanks run together unless they are to be kept, capitals changed.
+List<Tainted int> written(List<Tainted int> s, Style st) {
+    List<Tainted int> l = new List<Tainted int>();
+    Tainted bool gap = false; Tainted bool start = true;
+    for (int i = 0; i < s.len(); i += 1) {
+        Tainted int c = s[i];
+        if ((c >= 0x300 && c <= 0x36F) || c == 0xAD || c == 0x200B || c == 0xFEFF || c == 0x200C || c == 0x200D || c == 0x200E || c == 0x200F || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069)) { continue; }
+        if (c == 0xA0) { c = NO_BREAK; }
+        if (is_blank(c)) {
+            start = true;
+            if (st.white == WHITE_PRE || st.white == WHITE_PRE_WRAP) { if (c == 9) { for (int k = 0; k < 4; k += 1) { l.push(' '); } } else if (c == 10) { l.push(10); } else { l.push(' '); } continue; }
+            if (st.white == WHITE_PRE_LINE && c == 10) { l.push(10); gap = true; continue; }
+            if (!gap) { l.push(' '); }
+            gap = true;
+            continue;
+        }
+        gap = false;
+        if (st.caps == 1 || (st.caps == 3 && start)) { c = capital(c); }
+        if (st.caps == 2) { c = small(c); }
+        start = false;
+        l.push(c);
+    }
+    return l;
+}
+export const int NO_BREAK = 0xA0;
+Tainted int capital(Tainted int c) { if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)) { return c - 32; } return c; }
+
+const int I_CHECKBOX = key("checkbox");
+export const int I_RADIO = key("radio");
+const int I_SUBMIT = key("submit");
+const int I_BUTTON = key("button");
+const int I_RESET = key("reset");
+const int I_PASSWORD = key("password");
+Tainted int input_type(Node x) { if (let v = attr_of(x.attrs, A_TYPE)) { return word_key(v); } return 0; }
+
+Tainted int whole_number(List<Tainted int> s, int other, int least, int most) {
+    Tainted int v = 0; int n = 0;
+    for (int i = 0; i < s.len(); i += 1) { if (is_blank(s[i]) && n == 0) { continue; } if (!is_digit(s[i])) { break; } v = clamp_in(v * 10 + s[i] - '0', 0, most); n += 1; }
+    if (n == 0) { return other; }
+    return clamp_in(v, least, most);
+}
+void push_number(List<Tainted int> l, Tainted int v) {
+    if (v >= 10) { push_number(l, v / 10); }
+    l.push('0' + v % 10);
+}
+// A count, by counting.
+int plain(Tainted int v, int least, int most) { int i = least; while (i < most && i < v) { i += 1; } return i; }
+export int int_of(List<Tainted int> l) { int n = 0; while (n < l.len()) { n += 1; } return n; }

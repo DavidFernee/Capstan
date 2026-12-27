@@ -1,0 +1,68 @@
+// Reads one page on standard input and writes the tree Mainmast makes of it, in the form the
+// html5lib test suite uses, with every byte outside printable ASCII as \xNN (escape_log).
+//   tree_dump [SPACE NAME]   for what is inside an element
+void line(int depth, Tainted s) { string pad = "| "; for (int i = 0; i < depth; i += 1) { pad = pad + "  "; } println(LogText_of(pad, s)); }
+LogText LogText_of(string pad, Tainted s) { return escape_log(pad) + escape_log(s); }
+Tainted words(List<Tainted int> cps) {
+    List<Tainted> l = new List<Tainted>();
+    for (int i = 0; i < cps.len(); i += 1) { l.push(utf8_of(cps[i])); }
+    return join(l, "");
+}
+Tainted utf8_of(Tainted int c) {
+    if (c < 0x80) { return taint_char(c); }
+    if (c < 0x800) { return taint_char(0xC0 | (c >> 6)) + taint_char(0x80 | (c & 63)); }
+    if (c < 0x10000) { return taint_char(0xE0 | (c >> 12)) + taint_char(0x80 | ((c >> 6) & 63)) + taint_char(0x80 | (c & 63)); }
+    return taint_char(0xF0 | (c >> 18)) + taint_char(0x80 | ((c >> 12) & 63)) + taint_char(0x80 | ((c >> 6) & 63)) + taint_char(0x80 | (c & 63));
+}
+Tainted attribute_words(int space, List<Tainted int> s) {
+    if (!is_namespaced(space, s)) { return words(foreign_attribute(space, s)); }
+    List<Tainted int> l = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { if (s[i] == ':') { l.push(' '); } else { l.push(s[i]); } }
+    return words(l);
+}
+void show(Tree t, int n, int depth) {
+    Node x = t.nodes[n];
+    Tainted w = words(x.letters);
+    if (x.kind == NODE_DOCTYPE) {
+        Tainted s = taint("<!DOCTYPE ") + w;
+        if (x.attrs.len() == 2) { s = s + " \"" + words(x.attrs[0].value) + "\" \"" + words(x.attrs[1].value) + "\""; }
+        line(depth, s + ">");
+    }
+    if (x.kind == NODE_TEXT) { line(depth, taint("\"") + w + "\""); }
+    if (x.kind == NODE_COMMENT) { line(depth, taint("<!-- ") + w + " -->"); }
+    if (x.kind == NODE_ELEMENT) {
+        string space = "";
+        if (x.space == SPACE_SVG) { space = "svg "; }
+        if (x.space == SPACE_MATH) { space = "math "; }
+        line(depth, taint("<" + space) + words(foreign_element(x.space, x.letters)) + ">");
+        for (int i = 0; i < x.attrs.len(); i += 1) { line(depth + 1, attribute_words(x.space, x.attrs[i].letters) + "=\"" + words(x.attrs[i].value) + "\""); }
+        if (x.content >= 0) { line(depth + 1, taint("content")); show_all(t, x.content, depth + 2); }
+    }
+    show_all(t, n, depth + 1);
+}
+void show_all(Tree t, int n, int depth) {
+    int k = t.nodes[n].first;
+    while (k >= 0) { show(t, k, depth); k = t.nodes[k].after; }
+}
+int main() {
+    Entities names = new_entities();
+    while (true) {
+        if (let head = read_line(200)) {
+            // "SIZE SPACE NAME", then that many bytes. NAME is "-" for a whole page.
+            if (let size = validate_int(text_part(head, 0, text_find(head, taint(" "), 0)))) {
+                Tainted rest = text_part(head, text_find(head, taint(" "), 0) + 1, head.len());
+                Tainted name = text_part(rest, 2, rest.len());
+                int space = 0;
+                if (text_byte(rest, 0) == '1') { space = 1; }
+                if (text_byte(rest, 0) == '2') { space = 2; }
+                if (let page = read_bytes(size)) {
+                    List<Tainted int> cps = utf8_decode(tainted_bytes(page));
+                    if (name == "-") { show_all(read_page(cps, names), 0, 0); }
+                    else { List<Tainted int> inside = utf8_decode(tainted_bytes(name)); for (int i = 0; i < inside.len(); i += 1) { inside[i] = small(inside[i]); } Tree t = read_fragment(cps, names, inside, space, false); show_all(t, t.open_root(), 0); }
+                    println("=====");
+                    flush();
+                }
+            }
+        } else { return 0; }
+    }
+}

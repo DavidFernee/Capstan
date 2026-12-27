@@ -1,0 +1,40 @@
+// Draws the page on standard input.   shot OUT FONTS NAME WIDTH HEIGHT DOTS SIZE     (shot.py does the rest)
+int plain_number(Tainted s, int most) { if (let v = validate_int(s)) { int i = 0; while (i < most && i < v) { i += 1; } return i; } return 0; }
+void say(string what, Tainted int n) { println(what + " " + escape_log(taint_number(n))); }
+Tainted taint_number(Tainted int n) { if (n < 10) { return taint_char('0' + clamp_in(n, 0, 9)); } return taint_number(n / 10) + taint_char('0' + n % 10); }
+int main() {
+    List<Tainted> a = args(7, 4096, 16384);
+    if (a.len() != 7) { println("shot OUT FONTS NAME WIDTH HEIGHT DOTS SIZE"); return 1; }
+    int w = plain_number(a[3], 4000); int h = plain_number(a[4], 20000); int dots = plain_number(a[5], 3);
+    List<string> names = new List<string>();
+    names.push("Page-Sans.ttf"); names.push("Page-Bold.ttf"); names.push("Page-Serif.ttf"); names.push("Page-SerifBold.ttf"); names.push("Page-Italic.ttf"); names.push("Page-Mono.ttf");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) {
+        for (int i = 0; i < names.len(); i += 1) { if (let p = validate_name(names[i])) { if (let b = dir_read(d, p, 262144)) { if (let f = font_load(b)) { fonts.push(f); } } } }
+    }
+    if (fonts.len() != PAGE_FACES) { println("no fonts"); return 1; }
+    if (let size = validate_int(a[6])) {
+        if (let bytes = read_bytes(size)) {
+            Address from = read_address(letters("https://example.org/a/page.html"), none);
+            List<bool> cut = new List<bool>();
+            Page p = open_page(read_letters(bytes, cut), new_entities(), from);
+            lay_out_page(p, fonts, w, h);
+            say("deep", p.deep / FX); say("scripts", p.asked.scripts); say("handlers", p.asked.handlers); say("pictures", p.asked.pictures); say("hosts", p.asked.hosts.len()); say("style_asks", p.asked.style_asks);
+            say("nodes", p.t.nodes.len());
+            if (let f = p.flow) { say("inks", f.inks.len()); }
+            if (p.cut_short || cut.len() > 0) { println("cut short"); }
+            if (h == 0) { return 0; }
+            if (let out = host_arg_directory(0, "write,create")) {
+                int band = 400;
+                for (int k = 0; k * band < h; k += 1) {
+                    Pixmap pm = new_pixmap(w * dots, band * dots);
+                    draw_page(p, new_canvas(pm), fonts, 0, 0, w * dots, band * dots, k * band * FX, dots, -1);
+                    if (let n = validate_name($"shot-{k}.png")) { if (!png_write(out, n, pm)) { println("could not write"); return 1; } }
+                }
+            }
+            return 0;
+        }
+    }
+    println("could not read the page");
+    return 1;
+}

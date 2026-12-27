@@ -1,0 +1,372 @@
+// Mainmast: reading HTML into tokens (WHATWG HTML, section 13.2.5).
+//
+// The page is a list of code points, all of it untrusted. The reader never stops or refuses:
+// whatever the bytes are, it ends in one pass with the tokens the standard says they mean. It
+// has no way to run anything: a script is text like any other. Tokens go to the tree builder
+// (tree.cap) as they are read, because the tree decides how the next text is to be read.
+
+export struct Attr {
+    Tainted int name;                   // page_name(letters)
+    List<Tainted int> letters;
+    List<Tainted int> value;
+}
+
+export const int TOKEN_START = 1;
+export const int TOKEN_END = 2;
+export const int TOKEN_COMMENT = 3;
+export const int TOKEN_DOCTYPE = 4;
+
+export struct Token {
+    int kind;
+    Tainted int name;
+    List<Tainted int> letters;          // the name; a comment's text
+    List<Attr> attrs;
+    bool closed;                        // written <br/>
+    bool has_public;                    // a doctype's identifiers
+    bool has_system;
+    bool quirks;
+    List<Tainted int> public_id;
+    List<Tainted int> system_id;
+}
+
+export Token new_token(int kind) {
+    return new Token{kind: kind, name: 0, letters: new List<Tainted int>(), attrs: new List<Attr>(), closed: false, has_public: false, has_system: false, quirks: false,
+        public_id: new List<Tainted int>(), system_id: new List<Tainted int>()};
+}
+export List<Tainted int>? attr_of(List<Attr> attrs, int name) {
+    for (int i = 0; i < attrs.len(); i += 1) { if (attrs[i].name == name) { return attrs[i].value; } }
+    return none;
+}
+
+// How text is to be read; the tree chooses.
+export const int READ_DATA = 0;
+export const int READ_RCDATA = 1;               // title, textarea
+export const int READ_RAWTEXT = 2;              // style, iframe...
+export const int READ_SCRIPT = 3;
+export const int READ_PLAINTEXT = 4;
+
+export const int MOST_ATTRS = 512;              // on one element; the rest are dropped
+
+export const int NONE_LEFT = -1;                       // what peek gives past the end
+const int BAD_CHAR = 0xFFFD;
+
+export struct Reader {
+    List<Tainted int> src;
+    int p;
+    int mode;
+    List<Tainted int> last_start;       // the name that ends RCDATA, raw text or a script
+    Entities names;
+
+    Tainted int peek(Tainted int ahead) {
+        if (self.p + ahead >= self.src.len()) { return NONE_LEFT; }
+        return self.src[self.p + ahead];
+    }
+    bool done() { if (self.p >= self.src.len()) { return true; } return false; }
+    Tainted int clean(Tainted int c) { if (c == 0) { return BAD_CHAR; } return c; }
+
+    bool ahead_is(string s) {
+        for (int i = 0; i < s.len(); i += 1) { if (small(self.peek(i)) != s.at(i)) { return false; } }
+        return true;
+    }
+
+    // ---- tags ----------------------------------------------------------------------
+
+    // From the first letter of a tag's name. None if the page ends inside the tag.
+    Token? tag(int kind) {
+        Token t = new_token(kind);
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (c == NONE_LEFT) { return none; }
+            if (is_blank(c) || c == '/' || c == '>') { break; }
+            t.letters.push(self.clean(small(c)));
+            self.p += 1;
+        }
+        t.name = page_name(t.letters);
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (c == NONE_LEFT) { return none; }
+            if (is_blank(c)) { self.p += 1; continue; }
+            if (c == '>') { self.p += 1; return t; }
+            if (c == '/') {
+                self.p += 1;
+                if (self.peek(0) == '>') { t.closed = true; self.p += 1; return t; }
+                continue;
+            }
+            if (!self.attribute(t)) { return none; }
+        }
+    }
+
+    bool attribute(Token t) {
+        List<Tainted int> name = new List<Tainted int>();
+        List<Tainted int> value = new List<Tainted int>();
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (c == NONE_LEFT) { return false; }
+            if (is_blank(c) || c == '/' || c == '>') { break; }
+            if (c == '=' && name.len() > 0) { break; }
+            name.push(self.clean(small(c)));
+            self.p += 1;
+        }
+        while (is_blank(self.peek(0))) { self.p += 1; }
+        if (self.peek(0) == '=') {
+            self.p += 1;
+            while (is_blank(self.peek(0))) { self.p += 1; }
+            Tainted int q = self.peek(0);
+            if (q == '"' || q == '\'') {
+                self.p += 1;
+                while (true) {
+                    Tainted int c = self.peek(0);
+                    if (c == NONE_LEFT) { return false; }
+                    if (c == q) { self.p += 1; break; }
+                    self.value_char(c, value);
+                }
+            } else {
+                while (true) {
+                    Tainted int c = self.peek(0);
+                    if (c == NONE_LEFT) { return false; }
+                    if (is_blank(c) || c == '>') { break; }
+                    self.value_char(c, value);
+                }
+            }
+        }
+        if (t.attrs.len() >= MOST_ATTRS) { return true; }
+        Tainted int id = page_name(name);
+        for (int i = 0; i < t.attrs.len(); i += 1) {
+            if (t.attrs[i].name == id && (id != 0 || same_letters(t.attrs[i].letters, name))) { return true; }
+        }
+        t.attrs.push(new Attr{name: id, letters: name, value: value});
+        return true;
+    }
+    void value_char(Tainted int c, List<Tainted int> value) {
+        if (c == '&') { self.reference(value, true); return; }
+        value.push(self.clean(c));
+        self.p += 1;
+    }
+
+    // ---- character references --------------------------------------------------------
+
+    // At an ampersand: adds what it stands for, or the ampersand itself.
+    void reference(List<Tainted int> out, bool in_value) {
+        self.p += 1;
+        Tainted int c = self.peek(0);
+        if (c == '#') { self.number_reference(out); return; }
+        if (!is_letter(c) && !is_digit(c)) { out.push('&'); return; }
+        int n = self.names.longest(self.src, self.p);
+        if (n == 0) { out.push('&'); return; }
+        if (in_value && self.src[self.p + n - 1] != ';') {
+            Tainted int next = self.peek(n);
+            if (next == '=' || is_letter(next) || is_digit(next)) { out.push('&'); return; }
+        }
+        out.push(self.names.first);
+        if (self.names.second != 0) { out.push(self.names.second); }
+        self.p += n;
+    }
+    void number_reference(List<Tainted int> out) {
+        int at = 1;
+        bool hex = false;
+        if (small(self.peek(1)) == 'x') { hex = true; at = 2; }
+        Tainted int v = 0;
+        int digits = 0;
+        while (true) {
+            Tainted int c = self.peek(at);
+            Tainted int d = -1;
+            if (hex) { d = hex_value(c); } else if (is_digit(c)) { d = c - '0'; }
+            if (d < 0) { break; }
+            if (v <= 0x10FFFF) { if (hex) { v = v * 16 + d; } else { v = v * 10 + d; } }
+            digits += 1;
+            at += 1;
+        }
+        if (digits == 0) { out.push('&'); return; }
+        if (self.peek(at) == ';') { at += 1; }
+        self.p += at;
+        if (v == 0 || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF)) { v = BAD_CHAR; }
+        if (v >= 0x80 && v <= 0x9F) { v = OLD_WINDOWS[v - 0x80]; }
+        out.push(v);
+    }
+
+    // ---- comments and doctypes ---------------------------------------------------------
+
+    // After <!-- .
+    Token comment() {
+        Token t = new_token(TOKEN_COMMENT);
+        List<Tainted int> s = t.letters;
+        if (self.peek(0) == '>') { self.p += 1; return t; }
+        if (self.peek(0) == '-' && self.peek(1) == '>') { self.p += 2; return t; }
+        while (!self.done()) {
+            Tainted int c = self.src[self.p];
+            if (c != '-') { s.push(self.clean(c)); self.p += 1; continue; }
+            Tainted int d = self.peek(1);
+            if (d == NONE_LEFT) { self.p += 1; return t; }
+            if (d != '-') { s.push('-'); self.p += 1; continue; }
+            Tainted int e = self.peek(2);
+            if (e == '>') { self.p += 3; return t; }
+            if (e == NONE_LEFT) { self.p += 2; return t; }
+            if (e == '!') {
+                Tainted int f = self.peek(3);
+                if (f == '>') { self.p += 4; return t; }
+                if (f == NONE_LEFT) { self.p += 3; return t; }
+                s.push('-'); s.push('-'); s.push('!');
+                self.p += 3;
+                continue;
+            }
+            s.push('-');
+            self.p += 1;
+        }
+        return t;
+    }
+    Token bogus_comment() {
+        Token t = new_token(TOKEN_COMMENT);
+        while (!self.done()) {
+            Tainted int c = self.src[self.p];
+            self.p += 1;
+            if (c == '>') { break; }
+            t.letters.push(self.clean(c));
+        }
+        return t;
+    }
+
+    void blanks() { while (is_blank(self.peek(0))) { self.p += 1; } }
+    void to_close() {
+        while (!self.done()) {
+            Tainted int c = self.src[self.p];
+            self.p += 1;
+            if (c == '>') { return; }
+        }
+    }
+    // A quoted identifier. False if it was cut short, which ends the doctype.
+    bool quoted(List<Tainted int> out) {
+        Tainted int q = self.peek(0);
+        self.p += 1;
+        while (!self.done()) {
+            Tainted int c = self.src[self.p];
+            self.p += 1;
+            if (c == q) { return true; }
+            if (c == '>') { return false; }
+            out.push(self.clean(c));
+        }
+        return false;
+    }
+    // After <!DOCTYPE .
+    Token doctype() {
+        Token t = new_token(TOKEN_DOCTYPE);
+        self.blanks();
+        if (self.peek(0) == '>') { self.p += 1; t.quirks = true; return t; }
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (c == NONE_LEFT) { t.quirks = true; return t; }
+            if (c == '>') { self.p += 1; t.name = page_name(t.letters); return t; }
+            if (is_blank(c)) { break; }
+            t.letters.push(self.clean(small(c)));
+            self.p += 1;
+        }
+        t.name = page_name(t.letters);
+        self.blanks();
+        Tainted int c = self.peek(0);
+        if (c == '>') { self.p += 1; return t; }
+        if (c == NONE_LEFT) { t.quirks = true; return t; }
+        bool pub = self.ahead_is("public");
+        if (!pub && !self.ahead_is("system")) { t.quirks = true; self.to_close(); return t; }
+        self.p += 6;
+        self.blanks();
+        Tainted int q = self.peek(0);
+        if (q != '"' && q != '\'') { t.quirks = true; self.to_close(); return t; }
+        if (pub) {
+            t.has_public = true;
+            if (!self.quoted(t.public_id)) { t.quirks = true; return t; }
+            self.blanks();
+            q = self.peek(0);
+            if (q == '>') { self.p += 1; return t; }
+            if (q != '"' && q != '\'') { t.quirks = true; self.to_close(); return t; }
+        }
+        t.has_system = true;
+        if (!self.quoted(t.system_id)) { t.quirks = true; return t; }
+        self.blanks();
+        if (self.done()) { t.quirks = true; }
+        self.to_close();
+        return t;
+    }
+
+    // Whether the end tag that closes this text starts here, at '<'.
+    bool closes_text() {
+        if (self.peek(1) != '/') { return false; }
+        Tainted int n = self.last_start.len();
+        if (n == 0) { return false; }
+        for (int i = 0; i < n; i += 1) { if (small(self.peek(2 + i)) != self.last_start[i]) { return false; } }
+        Tainted int c = self.peek(2 + n);
+        if (is_blank(c) || c == '/' || c == '>') { return true; }
+        return false;
+    }
+}
+
+// What the numbers 0x80 to 0x9F meant in Windows' Western character set.
+const List<int> OLD_WINDOWS = old_windows();
+List<int> old_windows() {
+    List<int> l = new List<int>();
+    l.push(0x20AC); l.push(0x81); l.push(0x201A); l.push(0x192); l.push(0x201E); l.push(0x2026); l.push(0x2020); l.push(0x2021);
+    l.push(0x2C6); l.push(0x2030); l.push(0x160); l.push(0x2039); l.push(0x152); l.push(0x8D); l.push(0x17D); l.push(0x8F);
+    l.push(0x90); l.push(0x2018); l.push(0x2019); l.push(0x201C); l.push(0x201D); l.push(0x2022); l.push(0x2013); l.push(0x2014);
+    l.push(0x2DC); l.push(0x2122); l.push(0x161); l.push(0x203A); l.push(0x153); l.push(0x9D); l.push(0x17E); l.push(0x178);
+    return l;
+}
+
+// ---- the named character references -------------------------------------------------------
+
+// 2,231 names (entities.cap), sorted, one after another in one list of letters.
+export struct Entities {
+    List<int> text;
+    List<int> starts;                   // where each name starts in text; one more at the end
+    List<int> one;
+    List<int> two;
+    int first;                          // what longest() found
+    int second;
+
+    // The length of the longest name that the page has at p, or 0.
+    int longest(List<Tainted int> src, int p) {
+        int lo = 0;                     // names lo to hi - 1 agree with the page so far
+        int hi = self.one.len();
+        int best = 0;
+        int k = 0;
+        while (lo < hi && p + k < src.len()) {
+            Tainted int c = src[p + k];
+            int a = lo; int b = hi;
+            while (a < b) { int m = (a + b) / 2; if (self.letter(m, k) < c) { a = m + 1; } else { b = m; } }
+            lo = a;
+            b = hi;
+            while (a < b) { int m = (a + b) / 2; if (self.letter(m, k) <= c) { a = m + 1; } else { b = m; } }
+            hi = a;
+            k += 1;
+            if (lo < hi && self.starts[lo + 1] - self.starts[lo] == k) { best = k; self.first = self.one[lo]; self.second = self.two[lo]; }
+        }
+        return best;
+    }
+    int letter(int name, int k) {
+        int at = self.starts[name] + k;
+        if (at >= self.starts[name + 1]) { return -1; }
+        return self.text[at];
+    }
+}
+export Entities new_entities() {
+    Entities e = new Entities{text: new List<int>(), starts: new List<int>(), one: new List<int>(), two: new List<int>(), first: 0, second: 0};
+    List<string> rows = entity_rows();
+    for (int r = 0; r < rows.len(); r += 1) {
+        string s = rows[r];
+        int i = 0;
+        while (i < s.len()) {
+            e.starts.push(e.text.len());
+            while (s.at(i) != ' ') { e.text.push(s.at(i)); i += 1; }
+            i += 1;
+            int v = 0; int first = 0;
+            while (s.at(i) != ' ') {
+                int c = s.at(i);
+                if (c == '+') { first = v; v = 0; }
+                else if (c >= 'a') { v = v * 16 + c - 'a' + 10; }
+                else { v = v * 16 + c - '0'; }
+                i += 1;
+            }
+            i += 1;
+            if (first == 0) { e.one.push(v); e.two.push(0); } else { e.one.push(first); e.two.push(v); }
+        }
+    }
+    e.starts.push(e.text.len());
+    return e;
+}

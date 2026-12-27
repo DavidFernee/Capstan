@@ -1,0 +1,514 @@
+// Mainmast: which style rules an element meets, and what they come to.
+//
+// Lengths are in Shroud's units, 256 to a pixel, and all of them are held within MOST_LENGTH
+// either way. Matching has a budget of steps for the whole page: a sheet written to take for
+// ever stops being applied when it is spent, and the page says that it was cut short.
+
+export const int MOST_LENGTH = 0x10000000;      // about a million pixels
+const int OURS_BELOW = 0x4000000000000;       // keeps the browser's own rules under every page's
+const int MATCH_STEPS = 150000000;
+
+export struct Length {
+    bool auto_;                         // also "none" and "normal"
+    Tainted int px;                     // 256ths of a pixel
+    Tainted int share;                  // thousandths of a per cent, of whatever it is a share of
+
+    Tainted int of(Tainted int whole) {
+        return clamp_in(self.px + clamp_in(whole, 0, MOST_LENGTH) * self.share / 100000, -MOST_LENGTH, MOST_LENGTH);
+    }
+}
+export Length px_length(Tainted int v) { return new Length{auto_: false, px: clamp_in(v, -MOST_LENGTH, MOST_LENGTH), share: 0}; }
+export const Length NO_LENGTH = new Length{auto_: true, px: 0, share: 0};
+export const Length ZERO_LENGTH = new Length{auto_: false, px: 0, share: 0};
+
+export const int SHOW_NONE = 0;
+export const int SHOW_BLOCK = 1;
+export const int SHOW_INLINE = 2;
+export const int SHOW_INLINE_BLOCK = 3;
+export const int SHOW_ITEM = 4;                 // list-item
+export const int SHOW_TABLE = 5;
+export const int SHOW_ROWS = 6;
+export const int SHOW_ROW = 7;
+export const int SHOW_CELL = 8;
+export const int SHOW_FLEX = 9;
+export const int SHOW_GRID = 10;
+export const int SHOW_COLUMN = 11;
+export const int SHOW_CONTENTS = 12;
+export const int SHOW_CAPTION = 13;
+
+export const int FACE_SANS = 0;
+export const int FACE_SERIF = 1;
+export const int FACE_MONO = 2;
+
+export const int SET_START = 0;
+export const int SET_CENTER = 1;
+export const int SET_END = 2;
+export const int SET_JUSTIFY = 3;
+export const int SET_BETWEEN = 4;
+export const int SET_AROUND = 5;
+export const int SET_EVENLY = 6;
+export const int SET_STRETCH = 7;
+export const int SET_BASELINE = 8;
+export const int SET_UNSET = 9;
+
+export const int WHITE_NORMAL = 0;
+export const int WHITE_NOWRAP = 1;
+export const int WHITE_PRE = 2;
+export const int WHITE_PRE_WRAP = 3;
+export const int WHITE_PRE_LINE = 4;
+
+export const int FLOAT_NONE = 0;
+export const int FLOAT_LEFT = 1;
+export const int FLOAT_RIGHT = 2;
+export const int FLOAT_BOTH = 3;                // for clear
+
+export const int AT_STATIC = 0;
+export const int AT_RELATIVE = 1;
+export const int AT_ABSOLUTE = 2;
+export const int AT_FIXED = 3;
+
+export const int BULLET_NONE = 0;
+export const int BULLET_DISC = 1;
+export const int BULLET_CIRCLE = 2;
+export const int BULLET_SQUARE = 3;
+export const int BULLET_DECIMAL = 4;
+export const int BULLET_LETTERS = 5;
+
+export const int TOP = 0;
+export const int RIGHT = 1;
+export const int BOTTOM = 2;
+export const int LEFT = 3;
+
+// A track of a grid: a length, or a share of what is left.
+export struct Track { Length size; Tainted int part; }
+
+export struct Style {
+    int show;
+    Tainted int color;
+    Tainted int back;
+    Tainted int size;
+    int face;
+    bool bold;
+    bool italic;
+    int align;
+    bool under;
+    bool strike;
+    int lead_kind;                      // 0 normal, 1 a multiple (thousandths), 2 a length
+    Tainted int lead;
+    List<Length> margin;
+    List<Length> pad;
+    List<Tainted int> edge;             // widths
+    List<Tainted int> edge_color;
+    List<bool> edge_on;
+    Length width;
+    Length height;
+    Length min_w;
+    Length max_w;
+    Length min_h;
+    Length max_h;
+    int bullet;
+    int white;
+    int floats;
+    int clears;
+    int position;
+    List<Length> offset;
+    Tainted int radius;
+    int raise_;                         // -1 sub, 1 super, 2 top, 3 middle, 4 bottom
+    int caps;                           // 1 upper, 2 lower, 3 each word
+    Tainted int indent;
+    Tainted int track;                  // between letters
+    bool unseen;
+    bool border_box;
+    bool clips;
+    bool grows;                         // would scroll in place: shown whole instead
+    bool in_line;                       // a flex or grid box standing in a line of words
+    int columns;                        // newspaper columns, and the least width of one
+    Tainted int column_w;
+    bool down;                          // flex-direction: column
+    bool backward;
+    bool wraps;
+    int justify;
+    int items;
+    int own;                            // align-self
+    Tainted int gap_x;
+    Tainted int gap_y;
+    Tainted int grow;
+    Tainted int shrink;
+    Length basis;
+    List<Track> tracks;
+    Tainted int least_track;            // repeat(auto-fit, minmax(this, 1fr))
+    Tainted int spans;                  // columns; 0 for all
+    bool collapse;                      // border-collapse
+    Tainted int spacing;
+    Vars? vars;
+}
+export struct Vars {
+    int node;                           // whose they are
+    Vars? above;
+    List<Tainted int> keys;
+    List<List<CssToken>> values;
+}
+
+export List<Length> four(Length v) { return new List<Length>(4, v); }
+const Tainted int BLACK = 0xFF1B1B1B;
+
+export Style first_style() {
+    return new Style{show: SHOW_BLOCK, color: BLACK, back: 0, size: 16 * FX, face: FACE_SERIF, bold: false, italic: false, align: SET_START, under: false, strike: false, lead_kind: 0, lead: 0,
+        margin: four(ZERO_LENGTH), pad: four(ZERO_LENGTH), edge: new List<Tainted int>(4, 3 * FX), edge_color: new List<Tainted int>(4, 0), edge_on: new List<bool>(4, false),
+        width: NO_LENGTH, height: NO_LENGTH, min_w: NO_LENGTH, max_w: NO_LENGTH, min_h: NO_LENGTH, max_h: NO_LENGTH, bullet: BULLET_DISC, white: WHITE_NORMAL, floats: 0, clears: 0, position: 0, offset: four(NO_LENGTH), radius: 0, raise_: 0, caps: 0, indent: 0, track: 0,
+        unseen: false, border_box: false, clips: false, grows: false, in_line: false, columns: 1, column_w: 0, down: false, backward: false, wraps: false, justify: SET_START, items: SET_STRETCH, own: SET_UNSET, gap_x: 0, gap_y: 0, grow: 0, shrink: 1000, basis: NO_LENGTH, tracks: NO_TRACKS, least_track: 0, spans: 1,
+        collapse: false, spacing: 2 * FX, vars: none};
+}
+export const List<Track> NO_TRACKS = new List<Track>();
+// What an element starts with: what is inherited, and nothing else.
+export Style style_under(Style p) {
+    Style s = first_style();
+    s.show = SHOW_INLINE; s.color = p.color; s.size = p.size; s.face = p.face; s.bold = p.bold; s.italic = p.italic; s.align = p.align; s.lead_kind = p.lead_kind; s.lead = p.lead;
+    s.bullet = p.bullet; s.white = p.white; s.caps = p.caps; s.indent = p.indent; s.track = p.track; s.unseen = p.unseen; s.collapse = p.collapse; s.spacing = p.spacing; s.vars = p.vars;
+    s.under = p.under; s.strike = p.strike;
+    if (p.raise_ == 1 || p.raise_ == -1) { s.raise_ = p.raise_; }
+    return s;
+}
+
+export const int A_ID = name_id("id");
+const int A_CLASS = name_id("class");
+const int A_STYLE = name_id("style");
+export const int A_HREF = name_id("href");
+export const int A_CHECKED = name_id("checked");
+const int A_DISABLED = name_id("disabled");
+const int A_BGCOLOR = name_id("bgcolor");
+const int A_ALIGN = name_id("align");
+const int A_WIDTH = name_id("width");
+const int A_HEIGHT = name_id("height");
+export const int A_BORDER_ = name_id("border");
+const int A_CELLPADDING = name_id("cellpadding");
+const int A_CELLSPACING = name_id("cellspacing");
+const int A_VALIGN = name_id("valign");
+
+export struct Traits {                         // what selectors ask an element for
+    Tainted int id;
+    List<Tainted int> classes;
+}
+struct Found { int weight; int order; Rule rule; }
+
+export struct Styler {
+    Tree t;
+    Sheet sheet;
+    List<Traits> traits;
+    List<Style> styles;                 // by node
+    Tainted int width;                  // of the window, in pixels
+    Tainted int height;
+    int steps;
+    bool cut_short;
+
+    // ---- selectors ---------------------------------------------------------------------
+
+    bool fits(List<Compound> parts, int i, int node) {
+        self.steps -= 1;
+        if (self.steps < 0) { self.cut_short = true; return false; }
+        if (!self.fits_one(parts[i], node)) { return false; }
+        if (i == 0) { return true; }
+        int how = parts[i].stands;
+        Node x = self.t.nodes[node];
+        if (how == CHILD_OF || how == INSIDE) {
+            int a = x.parent;
+            while (a >= 0) {
+                if (self.t.nodes[a].kind != NODE_ELEMENT) { return false; }
+                if (self.fits(parts, i - 1, a)) { return true; }
+                if (how == CHILD_OF) { return false; }
+                a = self.t.nodes[a].parent;
+            }
+            return false;
+        }
+        int b = self.elder(node);
+        while (b >= 0) {
+            if (self.fits(parts, i - 1, b)) { return true; }
+            if (how == RIGHT_AFTER) { return false; }
+            b = self.elder(b);
+        }
+        return false;
+    }
+    int elder(int node) {
+        int b = self.t.nodes[node].before;
+        while (b >= 0) { self.steps -= 1; if (self.t.nodes[b].kind == NODE_ELEMENT) { return b; } b = self.t.nodes[b].before; }
+        return -1;
+    }
+    bool fits_one(Compound c, int node) {
+        Node x = self.t.nodes[node];
+        if (c.tag != x.name && c.letters.len() > 0) { return false; }
+        if (c.tag == 0 && c.letters.len() > 0) { if (!same_letters(c.letters, x.letters)) { return false; } }
+        for (int i = 0; i < c.tests.len(); i += 1) { if (!self.passes(c.tests[i], node, x)) { return false; } }
+        return true;
+    }
+    bool passes(SelectorTest k, int node, Node x) {
+        if (k.kind == TEST_CLASS) { return has_key(self.traits[node].classes, k.key); }
+        if (k.kind == TEST_ID) { if (self.traits[node].id == k.key) { return true; } return false; }
+        if (k.kind == TEST_ATTR) { return self.attribute(k, x); }
+        if (k.kind == TEST_NOT) { for (int i = 0; i < k.inner.len(); i += 1) { if (self.fits(k.inner[i].parts, k.inner[i].parts.len() - 1, node)) { return false; } } return true; }
+        if (k.kind == TEST_ANY_OF) { for (int i = 0; i < k.inner.len(); i += 1) { if (self.fits(k.inner[i].parts, k.inner[i].parts.len() - 1, node)) { return true; } } return false; }
+        if (k.kind == TEST_LINK) { if (x.name == T_A) { return node_has(x, A_HREF); } return false; }
+        if (k.kind == TEST_ROOT) { return node == self.t.open_root(); }
+        if (k.kind == TEST_CHECKED) { return node_has(x, A_CHECKED); }
+        if (k.kind == TEST_DISABLED) { return node_has(x, A_DISABLED); }
+        if (k.kind == TEST_EMPTY) {
+            int c = x.first;
+            while (c >= 0) { if (self.t.nodes[c].kind != NODE_COMMENT) { return false; } c = self.t.nodes[c].after; }
+            return true;
+        }
+        // nth: how many of its elders, or its youngers, there are.
+        int at = 1;
+        bool back = k.kind == TEST_NTH_LAST || k.kind == TEST_NTH_LAST_TYPE;
+        bool kin = k.kind == TEST_NTH_TYPE || k.kind == TEST_NTH_LAST_TYPE;
+        int c = x.before;
+        if (back) { c = x.after; }
+        while (c >= 0) {
+            self.steps -= 1;
+            if (self.steps < 0) { self.cut_short = true; return false; }
+            Node y = self.t.nodes[c];
+            if (y.kind == NODE_ELEMENT) { if (!kin) { at += 1; } else if (y.name == x.name && same_letters(y.letters, x.letters)) { at += 1; } }
+            if (back) { c = y.after; } else { c = y.before; }
+        }
+        if (k.a == 0) { if (k.b == at) { return true; } return false; }
+        Tainted int d = at - k.b;
+        if (d % k.a == 0 && d / k.a >= 0) { return true; }
+        return false;
+    }
+    bool attribute(SelectorTest k, Node x) {
+        Tainted int id = page_name(lowered(k.letters));
+        for (int i = 0; i < x.attrs.len(); i += 1) {
+            if (x.attrs[i].name != id) { continue; }
+            if (id == 0 && !same_letters(lowered(k.letters), x.attrs[i].letters)) { continue; }
+            List<Tainted int> v = x.attrs[i].value;
+            if (k.mark == 0) { return true; }
+            Tainted int n = v.len(); Tainted int m = k.value.len();
+            if (k.mark == '=') { if (same_letters(v, k.value)) { return true; } return false; }
+            if (m == 0 || m > n) { return false; }
+            if (k.mark == '^') { return holds(v, 0, k.value); }
+            if (k.mark == '$') { return holds(v, n - m, k.value); }
+            if (k.mark == '|') { if (n > m) { if (v[m] != '-') { return false; } } return holds(v, 0, k.value); }
+            for (int at = 0; at <= n - m; at += 1) {
+                self.steps -= 1;
+                if (self.steps < 0) { self.cut_short = true; return false; }
+                if (!holds(v, at, k.value)) { continue; }
+                if (k.mark == '*') { return true; }
+                bool ends = true;
+                if (at > 0) { if (!is_blank(v[at - 1])) { ends = false; } }
+                if (at + m < n) { if (!is_blank(v[at + m])) { ends = false; } }
+                if (k.mark == '~' && ends) { return true; }
+            }
+            return false;
+        }
+        return false;
+    }
+
+    // ---- the cascade ---------------------------------------------------------------------
+
+    void read_traits() {
+        for (int i = 0; i < self.t.nodes.len(); i += 1) {
+            Node x = self.t.nodes[i];
+            Traits k = new Traits{id: -1, classes: NO_WORD};
+            if (x.kind == NODE_ELEMENT) {
+                if (let v = attr_of(x.attrs, A_ID)) { k.id = exact_key(v); }
+                if (let v = attr_of(x.attrs, A_CLASS)) {
+                    k.classes = new List<Tainted int>();
+                    List<Tainted int> w = new List<Tainted int>();
+                    for (int j = 0; j < v.len(); j += 1) {
+                        if (!is_blank(v[j])) { w.push(v[j]); continue; }
+                        if (w.len() > 0) { k.classes.push(exact_key(w)); w = new List<Tainted int>(); }
+                    }
+                    if (w.len() > 0) { k.classes.push(exact_key(w)); }
+                }
+            }
+            self.traits.push(k);
+        }
+    }
+
+    // Every element's style, parents before children.
+    void run() {
+        self.read_traits();
+        Style top = first_style();
+        for (int i = 0; i < self.t.nodes.len(); i += 1) { self.styles.push(top); }
+        int n = self.t.open_root();
+        while (n >= 0) {
+            Node x = self.t.nodes[n];
+            bool enter = false;
+            if (x.kind == NODE_ELEMENT) {
+                Style p = top;
+                if (x.parent > 0) { p = self.styles[x.parent]; }
+                self.styles[n] = self.style_of(n, x, p);
+                enter = self.styles[n].show != SHOW_NONE && x.first >= 0;
+            } else if (x.parent > 0) { self.styles[n] = self.styles[x.parent]; }
+            if (enter) { n = x.first; continue; }
+            while (n >= 0 && self.t.nodes[n].after < 0) { n = self.t.nodes[n].parent; }
+            if (n >= 0) { n = self.t.nodes[n].after; }
+        }
+    }
+
+    Style style_of(int node, Node x, Style p) {
+        Style s = style_under(p);
+        if (x.space != SPACE_HTML && x.name != T_SVG) { s.show = SHOW_NONE; return s; }
+        List<Found> found = new List<Found>();
+        List<Rule> rules = self.sheet.rules;
+        for (int r = 0; r < rules.len(); r += 1) {
+            List<Selector> l = rules[r].selectors;
+            int best = -1;
+            for (int i = 0; i < l.len(); i += 1) {
+                if (l[i].weight > best && self.fits(l[i].parts, l[i].parts.len() - 1, node)) { best = l[i].weight; }
+            }
+            if (best < 0) { continue; }
+            if (rules[r].ours) { best -= OURS_BELOW; }
+            // In order of weight, then of place in the sheet.
+            Found f = new Found{weight: best, order: rules[r].order, rule: rules[r]};
+            int at = found.len();
+            while (at > 0) { if (found[at - 1].weight <= best) { break; } at -= 1; self.steps -= 1; }
+            found.insert(at, f);
+        }
+        List<Declaration> own = new List<Declaration>();
+        if (let v = attr_of(x.attrs, A_STYLE)) { own = read_declarations(self.sheet, v); }
+        // Custom properties first, since anything else may refer to them.
+        for (int i = 0; i < found.len(); i += 1) { self.customs(node, s, p, found[i].rule.says, false); }
+        self.customs(node, s, p, own, false);
+        for (int i = 0; i < found.len(); i += 1) { self.customs(node, s, p, found[i].rule.says, true); }
+        self.customs(node, s, p, own, true);
+        // The size of the letters next, since lengths may be in ems.
+        for (int pass = 0; pass < 2; pass += 1) {
+            bool hinted = false;
+            for (int i = 0; i < found.len(); i += 1) {
+                if (!found[i].rule.ours && !hinted) { hinted = true; self.hints(s, x, pass == 0); }
+                self.apply(s, p, found[i].rule.says, false, pass == 0);
+            }
+            if (!hinted) { self.hints(s, x, pass == 0); }
+            self.apply(s, p, own, false, pass == 0);
+            for (int i = 0; i < found.len(); i += 1) { self.apply(s, p, found[i].rule.says, true, pass == 0); }
+            self.apply(s, p, own, true, pass == 0);
+        }
+        for (int i = 0; i < 4; i += 1) { if (!s.edge_on[i]) { s.edge[i] = 0; } if (s.edge_color[i] == 0) { s.edge_color[i] = s.color; } }
+        if (s.floats != 0 || s.position >= AT_ABSOLUTE) { if (s.show == SHOW_INLINE || s.show == SHOW_INLINE_BLOCK) { s.show = SHOW_BLOCK; } s.in_line = false; }
+        // What stands in a flex or grid box is a box.
+        if (p.show == SHOW_FLEX || p.show == SHOW_GRID) { if (s.show == SHOW_INLINE || s.show == SHOW_INLINE_BLOCK) { s.show = SHOW_BLOCK; } s.in_line = false; }
+        return s;
+    }
+    void customs(int node, Style s, Style p, List<Declaration> l, bool important) {
+        for (int i = 0; i < l.len(); i += 1) {
+            if (!l[i].custom || l[i].important != important) { continue; }
+            bool fresh = true;
+            if (let v = s.vars) { fresh = v.node != node; }
+            if (fresh) { s.vars = new Vars{node: node, above: p.vars, keys: new List<Tainted int>(), values: new List<List<CssToken>>()}; }
+            if (let v = s.vars) { v.keys.push(l[i].property); v.values.push(l[i].value); }
+        }
+    }
+    void apply(Style s, Style p, List<Declaration> l, bool important, bool letters_only) {
+        for (int i = 0; i < l.len(); i += 1) {
+            Declaration d = l[i];
+            if (d.custom || d.important != important) { continue; }
+            bool about_letters = false;
+            if (d.property == P_FONT_SIZE || d.property == P_FONT) { about_letters = true; }
+            if (about_letters != letters_only && d.property != P_FONT) { continue; }
+            Tainted int size = s.size;
+            List<CssToken> v = d.value;
+            if (d.refers) { v = new List<CssToken>(); if (!self.expand(d.value, s.vars, v, 0)) { continue; } }
+            Setter w = new Setter{s: s, p: p, v: v, i: 0, width: self.width, height: self.height};
+            w.set(d.property);
+            if (!letters_only) { s.size = size; }        // settled the first time through
+        }
+    }
+    // Puts in what each var() stands for. What it comes to is bounded, however they nest.
+    bool expand(List<CssToken> v, Vars? vars, List<CssToken> out, int depth) {
+        if (depth > 8) { return false; }
+        int i = 0;
+        while (i < v.len()) {
+            CssToken t = v[i];
+            if (t.kind != CSS_FUNCTION || t.key != V_VAR) { out.push(t); i += 1; if (out.len() > 4000) { return false; } self.steps -= 1; continue; }
+            i += 1;
+            while (i < v.len() && v[i].kind == CSS_SPACE) { i += 1; }
+            if (i >= v.len()) { return false; }
+            Tainted int k = exact_key(v[i].letters);
+            i += 1;
+            List<CssToken> other = new List<CssToken>();
+            int open = 1; bool comma = false;
+            while (i < v.len()) {
+                if (opens(v[i])) { open += 1; }
+                if (closes(v[i])) { open -= 1; }
+                if (open == 0) { i += 1; break; }
+                if (comma) { other.push(v[i]); } else if (is_mark(v[i], ',')) { comma = true; }
+                i += 1;
+            }
+            bool found = false;
+            Vars? at = vars;
+            while (!found) {
+                if (let a = at) {
+                    self.steps -= 1;
+                    for (int j = a.values.len() - 1; j >= 0; j -= 1) { if (a.keys[j] == k) { found = true; if (!self.expand(a.values[j], vars, out, depth + 1)) { return false; } break; } }
+                    at = a.above;
+                } else { break; }
+            }
+            if (!found) { if (!comma) { return false; } if (!self.expand(other, vars, out, depth + 1)) { return false; } }
+        }
+        return true;
+    }
+
+    // What old attributes say: weaker than any rule of the page's, stronger than the browser's.
+    void hints(Style s, Node x, bool letters_only) {
+        if (letters_only || x.attrs.len() == 0) { return; }
+        Tainted int n = x.name;
+        if (n == T_FONT) { if (let v = attr_of(x.attrs, name_id("color"))) { if (let c = old_color(v)) { s.color = c; } } }
+        if (n == T_BODY || n == T_TABLE || n == T_TR || n == T_TD || n == T_TH) { if (let v = attr_of(x.attrs, A_BGCOLOR)) { if (let c = old_color(v)) { s.back = c; } } }
+        if (n == T_TABLE || n == T_TD || n == T_TH || n == T_IMG || n == T_IFRAME || n == T_COL || n == T_HR || n == T_VIDEO) {
+            if (let v = attr_of(x.attrs, A_WIDTH)) { if (let l = old_length(v)) { s.width = l; } }
+            if (let v = attr_of(x.attrs, A_HEIGHT)) { if (let l = old_length(v)) { s.height = l; } }
+        }
+        if (let v = attr_of(x.attrs, A_ALIGN)) {
+            Tainted int k = word_key(v);
+            if (n == T_TABLE || n == T_IMG) {
+                if (k == V_LEFT) { s.floats = FLOAT_LEFT; } if (k == V_RIGHT) { s.floats = FLOAT_RIGHT; }
+                if (k == V_CENTER && n == T_TABLE) { s.margin[LEFT] = NO_LENGTH; s.margin[RIGHT] = NO_LENGTH; }
+            } else { if (k == V_CENTER) { s.align = SET_CENTER; } if (k == V_RIGHT) { s.align = SET_END; } if (k == V_LEFT) { s.align = SET_START; } }
+        }
+        if (let v = attr_of(x.attrs, A_VALIGN)) { Tainted int k = word_key(v); if (k == V_TOP) { s.raise_ = 2; } if (k == V_BOTTOM) { s.raise_ = 4; } }
+        if (n == T_TABLE) {
+            if (let v = attr_of(x.attrs, A_CELLSPACING)) { if (let l = old_length(v)) { s.spacing = clamp_in(l.px, 0, 200 * FX); } }
+            if (let v = attr_of(x.attrs, A_BORDER_)) { if (let l = old_length(v)) { if (l.px > 0) { for (int i = 0; i < 4; i += 1) { s.edge[i] = FX; s.edge_on[i] = true; s.edge_color[i] = 0xFF9A9A9A; } } } }
+        }
+        if (n == T_TD || n == T_TH) {
+            // The table's own attributes speak for its cells.
+            int up = x.parent;
+            while (up >= 0) { if (self.t.nodes[up].kind != NODE_ELEMENT || self.t.nodes[up].name == T_TABLE) { break; } up = self.t.nodes[up].parent; }
+            if (up >= 0) { if (let v = attr_of(self.t.nodes[up].attrs, A_CELLPADDING)) { if (let l = old_length(v)) { s.pad = four(l); } } }
+        }
+    }
+}
+
+List<Tainted int> lowered(List<Tainted int> s) { List<Tainted int> l = new List<Tainted int>(); for (int i = 0; i < s.len(); i += 1) { l.push(small(s[i])); } return l; }
+export bool has_key(List<Tainted int> l, Tainted int k) { for (int i = 0; i < l.len(); i += 1) { if (l[i] == k) { return true; } } return false; }
+export bool node_has(Node x, int name) { if (let _v = attr_of(x.attrs, name)) { return true; } return false; }
+bool holds(List<Tainted int> v, Tainted int at, List<Tainted int> w) { for (int i = 0; i < w.len(); i += 1) { if (v[at + i] != w[i]) { return false; } } return true; }
+
+// width="50", width="50%"
+Length? old_length(List<Tainted int> v) {
+    CssReader r = new CssReader{src: v, p: 0};
+    CssToken t = r.next();
+    if (t.kind == CSS_SPACE) { t = r.next(); }
+    if (t.num < 0) { return none; }
+    if (t.kind == CSS_PERCENT) { return new Length{auto_: false, px: 0, share: t.num}; }
+    if (t.kind == CSS_NUMBER || t.kind == CSS_LENGTH) { return px_length(t.num * FX / 1000); }
+    return none;
+}
+Tainted int? old_color(List<Tainted int> v) {
+    if (v.len() == 6) {
+        bool hex = true;
+        for (int i = 0; i < 6; i += 1) { if (hex_value(v[i]) < 0) { hex = false; } }
+        if (hex) { return hex_color(v); }
+    }
+    List<CssToken> t = css_tokens(v);
+    if (t.len() == 0) { return none; }
+    if (t[0].kind == CSS_HASH) { return hex_color(t[0].letters); }
+    if (t[0].kind == CSS_IDENT) { return color_named(t[0].key); }
+    return none;
+}
+
+export List<Style> style_page(Tree t, Sheet sheet, Tainted int width, Tainted int height, List<bool> cut) {
+    Styler s = new Styler{t: t, sheet: sheet, traits: new List<Traits>(), styles: new List<Style>(), width: width, height: height, steps: MATCH_STEPS, cut_short: false};
+    s.run();
+    if (s.cut_short) { cut.push(true); }
+    return s.styles;
+}

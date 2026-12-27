@@ -1,0 +1,66 @@
+# Mainmast: a web page engine in Capstan
+
+The reading and drawing half of Schooner's browser, from
+[`MAINMAST-BROWSER-RFC.md`](../../docs/architecture/MAINMAST-BROWSER-RFC.md). It turns the bytes of
+an untrusted page into a picture. It has no third-party engine in it and no network: whoever calls
+it hands it bytes. To see it at work, build the pilot (`examples/shroud/schooner/pilot/build.sh`)
+and open Mainmast.
+
+## What it can show
+
+- Pages of words: articles, reference pages, documentation, notices. HTML is read by the standard's
+  own rules, broken pages included.
+- Their looks: CSS selectors, the cascade, custom properties, `calc`, media queries, blocks, floats,
+  tables, flex, grid, columns, absolute and relative placing, borders, rounded corners.
+- Links, and parts of a page (`#part`). `<details>` is shown as the page left it.
+- Latin, Greek and Cyrillic letters, in our own cut of three open typefaces (`fonts/`).
+
+## What it cannot show yet
+
+| Missing | What a page does without it |
+|---|---|
+| A network | Nothing can be fetched. The pilot opens pages kept inside it, and files the person picks |
+| Pictures | A grey box with the picture's description. Decoding belongs to Halyard, not here |
+| Forms | Boxes and buttons are drawn; none can be filled in |
+| Chinese, Japanese, Korean, Arabic, Hebrew, Indian scripts | Empty boxes. No right-to-left order |
+| Separate accents (U+0300 to U+036F) | Left out; ready-made letters such as é are drawn |
+| `::before` and `::after`, shadows, gradients, transforms, `z-index`, hover, sticky | Ignored |
+| Boxes that scroll by themselves | Shown whole |
+| Encodings other than UTF-8 | Wrong letters outside plain ASCII |
+
+Sites that are programs rather than pages (mail, maps, documents, most video) show little or nothing.
+
+## What it has no way to do
+
+There is nothing to switch off, because there is nothing there: no way to run a script or an event
+handler, no cookie or storage, no page inside a page, no fetching at all. `page.cap` only counts what
+a page asked for, so that the person can be told. Another site's style sheet is never asked for; the
+caller may supply the page's own site's.
+
+An address (`address.cap`) is https on the usual port with a plain host, or it is refused with a
+reason. A name before an `@`, a bare number, another alphabet, an odd port and every other scheme
+cannot be written as an `Address` that opens. Refusing every other alphabet is a blunt rule: it
+also shuts out honest sites with names in them.
+
+Every size, count and depth that a page chooses has a limit, in `html.cap`, `style.cap`, `flow.cap`
+and `page.cap`. A page over one is cut short and says so.
+
+## Files
+
+`names` and `entities` (made by `tools/mainmast/entities.py`), `html` (letters to tags), `tree` and
+`foreign` (tags to a tree), `css`, `values` and `style` (which rule wins), `ours` (the browser's own
+rules), `flow` (where everything goes), `page` (the whole of it, and drawing), `address`.
+
+## Tests, and what they show
+
+None is in the repository's test suite yet. The first two need files from elsewhere.
+
+| Test | Result, 27 December 2026 |
+|---|---|
+| `tests/mainmast/html5lib.py` | 1,686 of 1,686 trees as the standard has them; 6 tests older than today's standard are left out in the script, and those that need scripts are not run |
+| `tests/mainmast/hostile.py` | 63 pages made to hurt and 600 damaged real ones: none stopped it, slowest 3.5 seconds |
+| `tests/mainmast/address.py` | 40,000 made addresses against Node's reading of the URL standard: never a different host |
+| 130 saved pages from Mozilla's Readability tests | All open, none cut short, slowest 0.3 seconds. They are not kept here |
+
+Layout has only been compared by eye with Chromium. Passing says these pages did no harm, not that
+none can: a page can still hold its own program for seconds, which is why each site must have one of its own.

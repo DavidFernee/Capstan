@@ -1,0 +1,562 @@
+// Mainmast: reading style sheets (CSS Syntax 3, Selectors 4, Media Queries 4, in part).
+//
+// Like a page, a style sheet is untrusted: whatever it says, all it can come to is numbers that
+// change how the page itself is drawn, within limits. It loads nothing: @import and url() are
+// counted, for the person to see, and nothing is fetched. Every number is held between bounds
+// as it is read, so that no sum of sizes, however silly, can overflow later.
+
+export const int CSS_IDENT = 1;
+export const int CSS_FUNCTION = 2;          // the name; its "(" is part of it
+export const int CSS_AT = 3;
+export const int CSS_HASH = 4;
+export const int CSS_STRING = 5;
+export const int CSS_URL = 6;
+export const int CSS_NUMBER = 7;
+export const int CSS_PERCENT = 8;
+export const int CSS_LENGTH = 9;            // a number with a unit
+export const int CSS_SPACE = 10;
+export const int CSS_MARK = 11;             // any other character: key is the character
+export const int CSS_END = 12;
+
+export struct CssToken {
+    int kind;
+    Tainted int key;                        // word_key of the word or unit, or the character
+    List<Tainted int> letters;
+    Tainted int num;                        // thousandths
+}
+
+export const int MOST_NUM = 1000000000;            // a million, in thousandths
+export const int MOST_RULES = 40000;
+export const int MOST_CSS_TOKENS = 2000000;
+
+// A number for a word, small letters and capitals alike. Two words could share one, and all a
+// page would gain by finding a pair is another way to write something it may write anyway.
+export Tainted int word_key(List<Tainted int> s) {
+    Tainted int k = s.len();
+    for (int i = 0; i < s.len(); i += 1) { k = (k * 131 + small(s[i])) & 0x3FFFFFFFFFFFF; }
+    return k;
+}
+export Tainted int exact_key(List<Tainted int> s) {
+    Tainted int k = s.len();
+    for (int i = 0; i < s.len(); i += 1) { k = (k * 131 + s[i]) & 0x3FFFFFFFFFFFF; }
+    return k;
+}
+export int key(string s) {
+    int k = s.len();
+    for (int i = 0; i < s.len(); i += 1) { k = (k * 131 + s.at(i)) & 0x3FFFFFFFFFFFF; }
+    return k;
+}
+
+Tainted bool starts_word(Tainted int c) { return is_letter(c) || c == '_' || c >= 128; }
+Tainted bool in_word(Tainted int c) { return starts_word(c) || is_digit(c) || c == '-'; }
+
+export struct CssReader {
+    List<Tainted int> src;
+    int p;
+
+    Tainted int peek(int k) { if (self.p + k >= self.src.len()) { return -1; } return self.src[self.p + k]; }
+    bool escape_here(int k) { if (self.peek(k) == '\\' && self.peek(k + 1) != 10 && self.peek(k + 1) != -1) { return true; } return false; }
+    bool word_here(int k) {
+        if (self.peek(k) == '-') { if (starts_word(self.peek(k + 1)) || self.peek(k + 1) == '-' || self.escape_here(k + 1)) { return true; } return false; }
+        if (starts_word(self.peek(k)) || self.escape_here(k)) { return true; }
+        return false;
+    }
+    bool number_here() {
+        int k = 0;
+        if (self.peek(0) == '+' || self.peek(0) == '-') { k = 1; }
+        if (is_digit(self.peek(k)) || (self.peek(k) == '.' && is_digit(self.peek(k + 1)))) { return true; }
+        return false;
+    }
+    void escaped(List<Tainted int> out) {
+        self.p += 1;
+        if (hex_value(self.peek(0)) < 0) { out.push(self.peek(0)); self.p += 1; return; }
+        Tainted int v = 0;
+        for (int i = 0; i < 6; i += 1) { Tainted int h = hex_value(self.peek(0)); if (h < 0) { break; } v = v * 16 + h; self.p += 1; }
+        if (is_blank(self.peek(0))) { self.p += 1; }
+        if (v == 0 || v > 0x10FFFF || (v >= 0xD800 && v < 0xE000)) { v = 0xFFFD; }
+        out.push(v);
+    }
+    List<Tainted int> word() {
+        List<Tainted int> l = new List<Tainted int>();
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (in_word(c)) { l.push(c); self.p += 1; }
+            else if (self.escape_here(0)) { self.escaped(l); }
+            else { return l; }
+        }
+    }
+    CssToken number() {
+        bool minus = false;
+        if (self.peek(0) == '-') { minus = true; }
+        if (self.peek(0) == '-' || self.peek(0) == '+') { self.p += 1; }
+        Tainted int v = 0;
+        while (is_digit(self.peek(0))) { v = clamp_in(v * 10 + self.peek(0) - '0', 0, MOST_NUM / 1000); self.p += 1; }
+        v = v * 1000;
+        if (self.peek(0) == '.' && is_digit(self.peek(1))) {
+            self.p += 1;
+            int place = 100;
+            while (is_digit(self.peek(0))) { v += (self.peek(0) - '0') * place; place = place / 10; self.p += 1; }
+        }
+        // An exponent: rare, and only small ones mean anything within the bounds.
+        int sign = 0;
+        if (self.peek(1) == '+' || self.peek(1) == '-') { sign = 1; }
+        if (small(self.peek(0)) == 'e' && is_digit(self.peek(1 + sign))) {
+            bool down = false;
+            if (self.peek(1) == '-') { down = true; }
+            self.p += 1 + sign;
+            Tainted int e = 0;
+            while (is_digit(self.peek(0))) { e = clamp_in(e * 10 + self.peek(0) - '0', 0, 20); self.p += 1; }
+            for (int i = 0; i < e; i += 1) { if (down) { v = v / 10; } else { v = clamp_in(v * 10, 0, MOST_NUM); } }
+        }
+        v = clamp_in(v, 0, MOST_NUM);
+        if (minus) { v = -v; }
+        if (self.peek(0) == '%') { self.p += 1; return css_token(CSS_PERCENT, 0, NO_WORD, v); }
+        if (self.word_here(0)) { List<Tainted int> u = self.word(); return css_token(CSS_LENGTH, word_key(u), u, v); }
+        return css_token(CSS_NUMBER, 0, NO_WORD, v);
+    }
+    CssToken quoted() {
+        Tainted int q = self.peek(0);
+        self.p += 1;
+        List<Tainted int> l = new List<Tainted int>();
+        while (true) {
+            Tainted int c = self.peek(0);
+            if (c == -1 || c == 10) { break; }
+            if (c == q) { self.p += 1; break; }
+            if (c == '\\') {
+                if (self.peek(1) == 10) { self.p += 2; continue; }
+                if (self.peek(1) == -1) { self.p += 1; continue; }
+                self.escaped(l);
+                continue;
+            }
+            l.push(c); self.p += 1;
+        }
+        return css_token(CSS_STRING, 0, l, 0);
+    }
+    CssToken next() {
+        while (self.peek(0) == '/' && self.peek(1) == '*') {
+            self.p += 2;
+            while (self.p < self.src.len()) { if (self.peek(0) == '*' && self.peek(1) == '/') { self.p += 2; break; } self.p += 1; }
+        }
+        Tainted int c = self.peek(0);
+        if (c == -1) { return css_token(CSS_END, 0, NO_WORD, 0); }
+        if (is_blank(c)) { while (is_blank(self.peek(0))) { self.p += 1; } return css_token(CSS_SPACE, 0, NO_WORD, 0); }
+        if (c == '"' || c == '\'') { return self.quoted(); }
+        if (self.number_here()) { return self.number(); }
+        if (self.word_here(0)) {
+            List<Tainted int> w = self.word();
+            if (self.peek(0) != '(') { return css_token(CSS_IDENT, word_key(w), w, 0); }
+            self.p += 1;
+            if (!same_word_any_case(w, "url")) { return css_token(CSS_FUNCTION, word_key(w), w, 0); }
+            while (is_blank(self.peek(0))) { self.p += 1; }
+            List<Tainted int> u = new List<Tainted int>();
+            if (self.peek(0) == '"' || self.peek(0) == '\'') { u = self.quoted().letters; }
+            while (self.peek(0) != ')' && self.peek(0) != -1) { if (self.escape_here(0)) { self.escaped(u); } else { if (!is_blank(self.peek(0))) { u.push(self.peek(0)); } self.p += 1; } }
+            self.p += 1;
+            return css_token(CSS_URL, 0, u, 0);
+        }
+        if (c == '#' && (in_word(self.peek(1)) || self.escape_here(1))) { self.p += 1; List<Tainted int> w = self.word(); return css_token(CSS_HASH, exact_key(w), w, 0); }
+        if (c == '@' && self.word_here(1)) { self.p += 1; List<Tainted int> w = self.word(); return css_token(CSS_AT, word_key(w), w, 0); }
+        if (c == '<' && self.peek(1) == '!' && self.peek(2) == '-' && self.peek(3) == '-') { self.p += 4; return css_token(CSS_SPACE, 0, NO_WORD, 0); }
+        if (c == '-' && self.peek(1) == '-' && self.peek(2) == '>') { self.p += 3; return css_token(CSS_SPACE, 0, NO_WORD, 0); }
+        self.p += 1;
+        return css_token(CSS_MARK, c, NO_WORD, 0);
+    }
+}
+export const List<Tainted int> NO_WORD = new List<Tainted int>();
+export CssToken css_token(int kind, Tainted int k, List<Tainted int> l, Tainted int num) { return new CssToken{kind: kind, key: k, letters: l, num: num}; }
+
+export List<CssToken> css_tokens(List<Tainted int> src) {
+    CssReader r = new CssReader{src: src, p: 0};
+    List<CssToken> l = new List<CssToken>();
+    while (l.len() < MOST_CSS_TOKENS) {
+        CssToken t = r.next();
+        l.push(t);
+        if (t.kind == CSS_END) { return l; }
+    }
+    l.push(css_token(CSS_END, 0, NO_WORD, 0));
+    return l;
+}
+export bool is_mark(CssToken t, int c) { if (t.kind == CSS_MARK && t.key == c) { return true; } return false; }
+export bool opens(CssToken t) { return t.kind == CSS_FUNCTION || is_mark(t, '(') || is_mark(t, '[') || is_mark(t, '{'); }
+export bool closes(CssToken t) { return is_mark(t, ')') || is_mark(t, ']') || is_mark(t, '}'); }
+
+// ---- rules -------------------------------------------------------------------------------
+
+export struct Declaration {
+    Tainted int property;                   // word_key; exact_key for a --custom one
+    List<CssToken> value;                   // no blanks at the ends
+    bool important;
+    bool custom;
+    bool refers;                            // uses var()
+}
+export const int NEXT_TO_NOTHING = 0;       // how a compound stands to the one on its left
+export const int INSIDE = 1;
+export const int CHILD_OF = 2;
+export const int RIGHT_AFTER = 3;
+export const int AFTER = 4;
+
+export const int TEST_ID = 1;
+export const int TEST_CLASS = 2;
+export const int TEST_ATTR = 3;             // mark: 0 there is one, or = ~ | ^ $ *
+export const int TEST_NTH = 4;
+export const int TEST_NTH_LAST = 5;
+export const int TEST_NTH_TYPE = 6;
+export const int TEST_NTH_LAST_TYPE = 7;
+export const int TEST_NOT = 8;
+export const int TEST_ANY_OF = 9;
+export const int TEST_LINK = 10;
+export const int TEST_ROOT = 11;
+export const int TEST_EMPTY = 12;
+export const int TEST_CHECKED = 13;
+export const int TEST_DISABLED = 14;
+
+export struct SelectorTest {
+    int kind;
+    Tainted int key;
+    List<Tainted int> letters;
+    Tainted int mark;
+    List<Tainted int> value;
+    Tainted int a;                          // every a-th, from b
+    Tainted int b;
+    List<Selector> inner;
+}
+export struct Compound {
+    Tainted int tag;                        // page_name; 0 with no letters for any
+    List<Tainted int> letters;
+    List<SelectorTest> tests;
+    int stands;
+}
+export struct Selector {
+    List<Compound> parts;                   // left to right
+    int weight;
+}
+export struct Rule {
+    List<Selector> selectors;
+    List<Declaration> says;
+    int order;
+    bool ours;                              // the browser's own sheet, below any page's
+}
+export struct Sheet {
+    List<Rule> rules;
+    int asks;                               // @import, @font-face and url(): never fetched
+    bool cut_short;
+}
+
+struct SheetReader {
+    List<CssToken> t;
+    int p;
+    Sheet out;
+    bool ours;
+    Tainted int width;                      // of the window, in thousandths of a pixel
+
+    CssToken now() { return self.t[self.p]; }
+    bool ended() { return self.t[self.p].kind == CSS_END; }
+    void step() { if (!self.ended()) { self.p += 1; } }
+    void blanks() { while (self.now().kind == CSS_SPACE) { self.p += 1; } }
+    // Past whatever this token opens, or just past it.
+    void past() {
+        int depth = 0;
+        while (!self.ended()) {
+            CssToken t = self.now();
+            if (opens(t)) { depth += 1; }
+            if (closes(t)) { depth -= 1; }
+            self.p += 1;
+            if (depth <= 0) { return; }
+        }
+    }
+
+    void rules(int depth) {
+        while (!self.ended()) {
+            CssToken t = self.now();
+            if (t.kind == CSS_SPACE) { self.p += 1; continue; }
+            if (is_mark(t, '}')) { self.p += 1; if (depth > 0) { return; } continue; }
+            if (self.out.rules.len() >= MOST_RULES) { self.out.cut_short = true; return; }
+            if (t.kind == CSS_AT) { self.at_rule(depth); } else { self.rule(); }
+        }
+    }
+    void at_rule(int depth) {
+        CssToken name = self.now();
+        self.p += 1;
+        int from = self.p;
+        while (!self.ended() && !is_mark(self.now(), ';') && !is_mark(self.now(), '{') && !is_mark(self.now(), '}')) { if (opens(self.now())) { self.past(); } else { self.p += 1; } }
+        int to = self.p;
+        if (name.key == key("import") || name.key == key("font-face")) { self.out.asks += 1; }
+        if (is_mark(self.now(), ';')) { self.p += 1; return; }
+        if (!is_mark(self.now(), '{')) { return; }
+        bool enter = false;
+        if (name.key == key("media")) { enter = self.media(from, to); }
+        if (name.key == key("supports") || name.key == key("layer")) { enter = true; }
+        if (enter && depth < 8) { self.p += 1; self.rules(depth + 1); return; }
+        self.past();
+    }
+
+    // A media query: whether any of its comma-separated parts fits this window.
+    bool media(int from, int to) {
+        bool fits = true; bool not_ = false; bool any = false;
+        int i = from;
+        while (i <= to) {
+            CssToken t = self.t[i];
+            if (i == to || is_mark(t, ',')) { if (fits != not_) { any = true; } fits = true; not_ = false; i += 1; continue; }
+            if (t.kind == CSS_IDENT) {
+                if (t.key == key("not")) { not_ = true; }
+                else if (t.key != key("and") && t.key != key("only") && t.key != key("screen") && t.key != key("all")) { fits = false; }
+            }
+            if (is_mark(t, '(')) {
+                int k = i + 1;
+                while (k < to && self.t[k].kind == CSS_SPACE) { k += 1; }
+                CssToken f = self.t[k];
+                CssToken v = f;
+                while (k < to && !is_mark(self.t[k], ')')) { if (self.t[k].kind != CSS_SPACE) { v = self.t[k]; } k += 1; }
+                if (!self.feature(f, v)) { fits = false; }
+                i = k;
+            }
+            i += 1;
+        }
+        return any;
+    }
+    bool feature(CssToken f, CssToken v) {
+        Tainted int w = v.num;
+        if (v.key == key("em") || v.key == key("rem")) { w = w * 16; }
+        if (f.key == key("min-width")) { if (self.width >= w) { return true; } return false; }
+        if (f.key == key("max-width")) { if (self.width <= w) { return true; } return false; }
+        if (f.key == key("prefers-color-scheme") && v.key == key("light")) { return true; }
+        if (f.key == key("prefers-reduced-motion") && v.key == key("reduce")) { return true; }
+        if (f.key == key("hover") || f.key == key("pointer") || f.key == key("min-height") || f.key == key("color")) { return true; }
+        return false;
+    }
+
+    void rule() {
+        int from = self.p;
+        while (!self.ended() && !is_mark(self.now(), '{')) { if (opens(self.now())) { self.past(); } else { self.p += 1; } }
+        if (self.ended()) { return; }
+        SelectorReader s = new SelectorReader{t: self.t, p: from, to: self.p, depth: 0};
+        List<Selector>? sel = s.list();
+        self.p += 1;
+        List<Declaration> d = self.declarations();
+        if (let l = sel) { if (d.len() > 0) { self.out.rules.push(new Rule{selectors: l, says: d, order: self.out.rules.len(), ours: self.ours}); } }
+    }
+    // Up to and past the closing brace.
+    List<Declaration> declarations() {
+        List<Declaration> l = new List<Declaration>();
+        while (!self.ended()) {
+            CssToken t = self.now();
+            if (is_mark(t, '}')) { self.p += 1; return l; }
+            if (t.kind == CSS_SPACE || is_mark(t, ';')) { self.p += 1; continue; }
+            int from = self.p;
+            // To the end of this one; a block inside means a nested rule, which is passed over.
+            bool block = false;
+            while (!self.ended() && !is_mark(self.now(), ';') && !is_mark(self.now(), '}')) {
+                if (is_mark(self.now(), '{')) { block = true; self.past(); if (self.t[from].kind != CSS_IDENT || !self.is_custom(from)) { break; } continue; }
+                if (opens(self.now())) { self.past(); } else { self.p += 1; }
+            }
+            if (t.kind != CSS_IDENT || (block && !self.is_custom(from))) { continue; }
+            int i = from + 1;
+            while (self.t[i].kind == CSS_SPACE) { i += 1; }
+            if (!is_mark(self.t[i], ':')) { continue; }
+            i += 1;
+            Declaration d = new Declaration{property: t.key, value: new List<CssToken>(), important: false, custom: self.is_custom(from), refers: false};
+            if (d.custom) { d.property = exact_key(t.letters); }
+            while (i < self.p) {
+                CssToken v = self.t[i];
+                if (v.kind == CSS_FUNCTION && v.key == key("var")) { d.refers = true; }
+                if (v.kind == CSS_URL) { self.out.asks += 1; }
+                if (v.kind != CSS_SPACE || d.value.len() > 0) { d.value.push(v); }
+                i += 1;
+            }
+            drop_blanks(d.value);
+            int n = d.value.len();
+            if (n > 1) { if (d.value[n - 1].kind == CSS_IDENT && d.value[n - 1].key == key("important")) {
+                int k = n - 2;
+                while (k > 0 && d.value[k].kind == CSS_SPACE) { k -= 1; }
+                if (is_mark(d.value[k], '!')) { d.important = true; while (d.value.len() > k) { d.value.remove_at(d.value.len() - 1); } drop_blanks(d.value); }
+            } }
+            l.push(d);
+        }
+        return l;
+    }
+    bool is_custom(int i) { List<Tainted int> w = self.t[i].letters; if (w.len() > 2) { if (w[0] == '-' && w[1] == '-') { return true; } } return false; }
+}
+void drop_blanks(List<CssToken> l) { while (l.len() > 0) { if (l[l.len() - 1].kind != CSS_SPACE) { return; } l.remove_at(l.len() - 1); } }
+
+struct SelectorReader {
+    List<CssToken> t;
+    int p;
+    int to;
+    int depth;
+
+    bool at_end() { return self.p >= self.to; }
+    void blanks() { while (!self.at_end()) { if (self.t[self.p].kind != CSS_SPACE) { return; } self.p += 1; } }
+
+    // None if any part is not understood: the rule is then left out whole, as CSS says.
+    List<Selector>? list() {
+        List<Selector> l = new List<Selector>();
+        while (true) {
+            if (let s = self.one()) { l.push(s); } else { return none; }
+            if (self.at_end()) { return l; }
+            self.p += 1;                    // the comma
+        }
+    }
+    Selector? one() {
+        Selector s = new Selector{parts: new List<Compound>(), weight: 0};
+        int stands = NEXT_TO_NOTHING;
+        self.blanks();
+        while (true) {
+            if (let c = self.compound(s)) { c.stands = stands; s.parts.push(c); } else { return none; }
+            if (s.parts.len() > 32) { return none; }
+            int was = self.p;
+            self.blanks();
+            if (self.at_end()) { return s; }
+            CssToken t = self.t[self.p];
+            if (is_mark(t, ',')) { return s; }
+            stands = 0;
+            if (is_mark(t, '>')) { stands = CHILD_OF; }
+            if (is_mark(t, '+')) { stands = RIGHT_AFTER; }
+            if (is_mark(t, '~')) { stands = AFTER; }
+            if (stands != 0) { self.p += 1; self.blanks(); }
+            else { if (self.p == was) { return none; } stands = INSIDE; }
+        }
+    }
+    Compound? compound(Selector s) {
+        Compound c = new Compound{tag: 0, letters: NO_WORD, tests: new List<SelectorTest>(), stands: 0};
+        int from = self.p;
+        while (!self.at_end()) {
+            CssToken t = self.t[self.p];
+            if (t.kind == CSS_IDENT && self.p == from) {
+                for (int i = 0; i < t.letters.len(); i += 1) { t.letters[i] = small(t.letters[i]); }
+                c.letters = t.letters; c.tag = page_name(t.letters); s.weight += 1; self.p += 1; continue;
+            }
+            if (is_mark(t, '*') && self.p == from) { self.p += 1; continue; }
+            if (t.kind == CSS_HASH) { c.tests.push(test_of(TEST_ID, t)); s.weight += 1000000; self.p += 1; continue; }
+            if (is_mark(t, '.')) {
+                self.p += 1;
+                if (self.at_end()) { return none; }
+                if (self.t[self.p].kind != CSS_IDENT) { return none; }
+                SelectorTest k = test_of(TEST_CLASS, self.t[self.p]); k.key = exact_key(k.letters);
+                c.tests.push(k); s.weight += 1000; self.p += 1; continue;
+            }
+            if (is_mark(t, '[')) { if (let k = self.attribute()) { c.tests.push(k); s.weight += 1000; continue; } return none; }
+            if (is_mark(t, ':')) { if (let k = self.pseudo(s)) { c.tests.push(k); continue; } return none; }
+            break;
+        }
+        if (self.p == from) { return none; }
+        return c;
+    }
+    SelectorTest? attribute() {
+        self.p += 1; self.blanks();
+        if (self.at_end()) { return none; }
+        if (self.t[self.p].kind != CSS_IDENT) { return none; }
+        SelectorTest k = test_of(TEST_ATTR, self.t[self.p]);
+        self.p += 1; self.blanks();
+        if (self.at_end()) { return none; }
+        CssToken t = self.t[self.p];
+        if (is_mark(t, ']')) { self.p += 1; return k; }
+        if (t.kind != CSS_MARK) { return none; }
+        k.mark = t.key;
+        self.p += 1;
+        if (t.key != '=') { if (self.at_end()) { return none; } if (!is_mark(self.t[self.p], '=')) { return none; } self.p += 1; }
+        self.blanks();
+        if (self.at_end()) { return none; }
+        CssToken v = self.t[self.p];
+        if (v.kind != CSS_IDENT && v.kind != CSS_STRING) { return none; }
+        k.value = v.letters;
+        self.p += 1;
+        while (!self.at_end()) { self.p += 1; if (is_mark(self.t[self.p - 1], ']')) { return k; } }
+        return none;
+    }
+    SelectorTest? pseudo(Selector s) {
+        self.p += 1;
+        if (self.at_end()) { return none; }
+        CssToken t = self.t[self.p];
+        self.p += 1;
+        s.weight += 1000;
+        SelectorTest k = test_of(0, t);
+        if (t.kind == CSS_IDENT) {
+            if (t.key == key("first-child")) { k.kind = TEST_NTH; k.b = 1; }
+            if (t.key == key("last-child")) { k.kind = TEST_NTH_LAST; k.b = 1; }
+            if (t.key == key("first-of-type")) { k.kind = TEST_NTH_TYPE; k.b = 1; }
+            if (t.key == key("last-of-type")) { k.kind = TEST_NTH_LAST_TYPE; k.b = 1; }
+            if (t.key == key("link") || t.key == key("any-link")) { k.kind = TEST_LINK; }
+            if (t.key == key("root")) { k.kind = TEST_ROOT; }
+            if (t.key == key("empty")) { k.kind = TEST_EMPTY; }
+            if (t.key == key("checked")) { k.kind = TEST_CHECKED; }
+            if (t.key == key("disabled")) { k.kind = TEST_DISABLED; }
+            if (k.kind == 0) { return none; }
+            return k;
+        }
+        if (t.kind != CSS_FUNCTION) { return none; }
+        int from = self.p;
+        int depth = 1;
+        while (!self.at_end()) {
+            if (opens(self.t[self.p])) { depth += 1; }
+            if (closes(self.t[self.p])) { depth -= 1; }
+            self.p += 1;
+            if (depth == 0) { break; }
+        }
+        if (depth > 0) { return none; }
+        if (t.key == key("not") || t.key == key("is") || t.key == key("where")) {
+            if (self.depth >= 3) { return none; }
+            SelectorReader r = new SelectorReader{t: self.t, p: from, to: self.p - 1, depth: self.depth + 1};
+            if (let l = r.list()) {
+                k.kind = TEST_ANY_OF; k.inner = l;
+                if (t.key == key("not")) { k.kind = TEST_NOT; }
+                int most = 0;
+                for (int i = 0; i < l.len(); i += 1) { if (l[i].weight > most) { most = l[i].weight; } }
+                s.weight -= 1000;
+                if (t.key != key("where")) { s.weight += most; }
+                return k;
+            }
+            return none;
+        }
+        if (t.key == key("nth-child")) { k.kind = TEST_NTH; }
+        if (t.key == key("nth-last-child")) { k.kind = TEST_NTH_LAST; }
+        if (t.key == key("nth-of-type")) { k.kind = TEST_NTH_TYPE; }
+        if (t.key == key("nth-last-of-type")) { k.kind = TEST_NTH_LAST_TYPE; }
+        if (k.kind == 0) { return none; }
+        if (!nth(self.t, from, self.p - 1, k)) { return none; }
+        return k;
+    }
+}
+SelectorTest test_of(int kind, CssToken t) { return new SelectorTest{kind: kind, key: t.key, letters: t.letters, mark: 0, value: NO_WORD, a: 0, b: 0, inner: new List<Selector>()}; }
+
+// an+b, put together again from the letters its tokens came from.
+bool nth(List<CssToken> t, int from, int to, SelectorTest k) {
+    bool seen = false; bool minus = false;
+    for (int i = from; i < to; i += 1) {
+        CssToken x = t[i];
+        if (x.kind == CSS_SPACE || is_mark(x, '+')) { continue; }
+        if (is_mark(x, '-')) { minus = true; continue; }
+        seen = true;
+        if (x.kind == CSS_NUMBER) { k.b = x.num / 1000; if (minus) { k.b = -k.b; } continue; }
+        if (x.kind == CSS_IDENT && x.key == key("odd")) { k.a = 2; k.b = 1; continue; }
+        if (x.kind == CSS_IDENT && x.key == key("even")) { k.a = 2; k.b = 0; continue; }
+        // n, -n, 2n, and those run together with what follows: n-1, 2n-1
+        if (x.kind == CSS_LENGTH) { k.a = x.num / 1000; } else if (x.kind == CSS_IDENT) { k.a = 1; } else { return false; }
+        int at = 0;
+        List<Tainted int> l = x.letters;
+        if (l.len() > 1 && l[0] == '-') { k.a = -1; at = 1; }
+        if (at >= l.len()) { return false; }
+        if (small(l[at]) != 'n') { return false; }
+        at += 1;
+        if (at < l.len()) {
+            if (l[at] != '-') { return false; }
+            minus = true;
+            at += 1;
+            Tainted int v = 0; bool some = false;
+            while (at < l.len()) { if (!is_digit(l[at])) { return false; } v = clamp_in(v * 10 + l[at] - '0', 0, 1000000); some = true; at += 1; }
+            if (some) { k.b = -v; }
+        }
+    }
+    return seen;
+}
+
+export Sheet new_sheet() { return new Sheet{rules: new List<Rule>(), asks: 0, cut_short: false}; }
+// Adds what a style sheet says to `into`. `width` is the window's, in pixels.
+export void read_sheet(Sheet into, List<Tainted int> src, bool ours, Tainted int width) {
+    SheetReader r = new SheetReader{t: css_tokens(src), p: 0, out: into, ours: ours, width: width * 1000};
+    r.rules(0);
+}
+// What a style="" says.
+export List<Declaration> read_declarations(Sheet counts, List<Tainted int> src) {
+    SheetReader r = new SheetReader{t: css_tokens(src), p: 0, out: counts, ours: false, width: 0};
+    return r.declarations();
+}
