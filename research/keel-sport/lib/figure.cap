@@ -12,15 +12,13 @@ export struct Figured { Scene shape;List<int> room;int x;int z;int turn;int with
     bool beside(Figured o){return self.with_!=0&&self.with_==o.with_;}
     P3 end_(int k){List<int> l=self.room;int c=m_cos(self.turn);int s=m_sin(self.turn);return p3(self.x+(l[k]*c-l[k+2]*s)/16384,l[k+1],self.z+(l[k+2]*c+l[k]*s)/16384);}
 }
-int byte_of_(Tainted t,int i){return t.at(i);}
-int least_first_(Tainted t,int i,int n){int v=0;for(int k=0;k<n;k+=1){v=v|(byte_of_(t,i+k)<<(k*8));}return v;}
-export Figured? figure(Tainted t){int size=t.len();if(size<12||least_first_(t,0,4)!=0x3247464B){return none;}int n=least_first_(t,4,4);int m=least_first_(t,8,4);if(n<3||m<1||size<13+n*20+m*9){return none;}int many=least_first_(t,12+n*20+m*9,1);if(size!=13+n*20+m*9+many*20){return none;}
-    Scene s=no_scene_();s.lo=p3(1<<40,1<<40,1<<40);s.hi=p3(-(1<<40),-(1<<40),-(1<<40));int o=12;
-    for(int i=0;i<n;i+=1){int x=least_first_(t,o,3)-8388608;int y=least_first_(t,o+3,3)-8388608;int z=least_first_(t,o+6,3)-8388608;s.pos.push(x);s.pos.push(y);s.pos.push(z);s.lo=p3(m_min(s.lo.x,x),m_min(s.lo.y,y),m_min(s.lo.z,z));s.hi=p3(m_max(s.hi.x,x),m_max(s.hi.y,y),m_max(s.hi.z,z));
-        for(int k=0;k<3;k+=1){s.nor.push(least_first_(t,o+9+k*2,2)-32768);}int ink=least_first_(t,o+15,4)&1073741823;s.col.push((FLESH<<24)|((ink&1023)<<32)|(((ink>>10)&1023)<<42)|((ink>>20)<<52)|least_first_(t,o+19,1));s.tex.push(0);o+=20;}
-    for(int i=0;i<m*3;i+=1){int c=least_first_(t,o,3);if(c>=n){return none;}s.tri.push(c);o+=3;}
-    List<int> room=new List<int>();o+=1;for(int i=0;i<many;i+=1){for(int k=0;k<6;k+=1){room.push((least_first_(t,o+k*3,3)-8388608)/FIGURE_FINE);}room.push(least_first_(t,o+18,2)/FIGURE_FINE);o+=20;}
-    return new Figured{shape:s,room:room,x:0,z:0,turn:0,with_:0};}
+export Figured? figure(Tainted t){Received r=received(t);if(r.next(4)!=0x3247464B){return none;}int n=r.next(4);int m=r.next(4);if(n<3||m<1||r.left()<1+n*8+m*3){return none;}
+    Scene s=no_scene_();s.lo=p3(1<<40,1<<40,1<<40);s.hi=p3(-(1<<40),-(1<<40),-(1<<40));
+    for(int i=0;i<n;i+=1){int x=r.next(3)-8388608;int y=r.next(3)-8388608;int z=r.next(3)-8388608;s.pos.push(x);s.pos.push(y);s.pos.push(z);s.lo=p3(m_min(s.lo.x,x),m_min(s.lo.y,y),m_min(s.lo.z,z));s.hi=p3(m_max(s.hi.x,x),m_max(s.hi.y,y),m_max(s.hi.z,z));
+        for(int k=0;k<3;k+=1){s.nor.push(r.next(2)-32768);}int ink=r.next(4)&1073741823;s.col.push((FLESH<<24)|((ink&1023)<<32)|(((ink>>10)&1023)<<42)|((ink>>20)<<52)|r.next(1));s.tex.push(0);}
+    for(int i=0;i<m*3;i+=1){int c=r.next(3);if(c>=n){return none;}s.tri.push(c);}
+    List<int> room=new List<int>();int many=r.next(1);if(r.left()!=many*7){return none;}for(int i=0;i<many;i+=1){for(int k=0;k<6;k+=1){room.push((r.next(3)-8388608)/FIGURE_FINE);}room.push(r.next(2)/FIGURE_FINE);}
+    if(r.bad){return none;}return new Figured{shape:s,room:room,x:0,z:0,turn:0,with_:0};}
 // How far two pills are into each other, mm; nought or less if they are not. The nearest places of two lengths: Ericson, Real-Time Collision Detection, 5.1.9.
 int pills_in_(P3 a,P3 b,int ra,P3 c,P3 d,int rc){P3 u=p_sub(b,a);P3 v=p_sub(d,c);P3 w=p_sub(a,c);int uu=m_max(u.x*u.x+u.y*u.y+u.z*u.z,1);int vv=m_max(v.x*v.x+v.y*v.y+v.z*v.z,1);int uv=u.x*v.x+u.y*v.y+u.z*v.z;int uw=u.x*w.x+u.y*w.y+u.z*w.z;int vw=v.x*w.x+v.y*w.y+v.z*w.z;
     int den=uu*vv-uv*uv;int s=0;if(den>0){s=m_clamp((uv*vw-uw*vv)*1024/den,0,1024);}int t=(uv*s/1024+vw)*1024/vv;if(t<0){t=0;s=m_clamp(-uw*1024/uu,0,1024);}else if(t>1024){t=1024;s=m_clamp((uv-uw)*1024/uu,0,1024);}

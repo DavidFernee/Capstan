@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds Keel basketball with the native Capstan compiler (no C compiler, no other language) and runs what can be measured, side by side.
+# Builds Keel basketball with the native Capstan compiler and runs what can be measured, side by side.
 #   research/keel-athletes/basketball/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/basketball; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; rm -f "$N/build/$out"; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" "$N/programs/$out.cap"; chmod 700 "$N/build/$out"; }
+. research/keel/making.sh
+make_() { out=$1; shift; made "$N/build/$out" "$@" "$N/programs/$out.cap"; }              # one past the size limit is built without what it never uses
 (make_ hoop_checks $HOOPS; make_ laws_checks $REFEREE; make_ squad_checks $HOOPERS; make_ match_checks $GAME; make_ match_told $GAME; make_ match_sums $GAME) & one=$!
 (make_ move_checks $MOVES; make_ strip $SKETCHED; make_ play_checks $SETTLED; make_ play_strip $SETTLED; make_ drill_checks $DRILLED; make_ drill_strip $DRILLED; make_ drill_acting $TRAINED) & two=$!
 (make_ arena_checks $ARENA; make_ arena_photo $ARENA; make_ acting $ACTING; make_ figure $CAST; make_ player_photo $CAST) & three=$!

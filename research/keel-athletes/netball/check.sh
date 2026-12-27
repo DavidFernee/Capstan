@@ -4,8 +4,8 @@
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/netball; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; rm -f "$N/build/$out"; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@" "$N/programs/$out.cap"; chmod 700 "$N/build/$out"; }
-big_() { out=$1; shift; rm -f "$N/build/$out"; bin/capstan build "$@" "$N/programs/$out.cap" -o "$N/build/$out" --release --strict; }      # the whole people with a whole play is more than the native compiler takes, so these two, which only draw, go through C
+. research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@" "$N/programs/$out.cap"; }
+big_() { ONLY_C=1; make_ "$@"; ONLY_C=; }      # the whole people with a whole play is close to the most the compiler takes: these three, which only draw, go through C, and what they never use is left out first where they need it
 make_ goal_checks $THINGS
 make_ laws_checks $LAWS
 make_ squad_checks $SQUAD_

@@ -1,0 +1,14 @@
+// Keel cricket: cricketers. Built as measured cricketers are (lib/bysport of Keel athletes: height, weight, and how much of their muscle is in the arms, the seat, the thighs) and trained as
+// cricketers train. Nobody here is anybody real; `born` says which, and no two are the same.
+//
+//   Able p=cricketer(Grown.Man,FAST_BOWLER,7);
+//
+// Fast bowlers are taller than batters: about 1.88 m beside 1.80 in the men's game. Half of that is written here, so that a side with both in it averages what was measured. What the training
+// adds in weight is taken off before it starts, so that they weigh what cricketers weigh when it is done. A beginner is anybody.
+// The same body at another age.
+Physique adult_like_(Physique b,int years){Grown k=Grown.Man;if(b.woman){k=Grown.Woman;}Physique c=adult_of(k,b.tall,b.weight,years);b.age=c.age;return b;}
+export Able cricketer(Grown k,int role,int born){
+    if(role==BEGINNER){return key_athlete(k,BEGINNER,born);}bool w=k==Grown.Woman;Physique b=built_for(IN_CRICKET,k,born);bool bowls=role==FAST_BOWLER;int at_=b.weight*1000000/(b.tall*b.tall/100);b.tall-=15;int gain=7;if(bowls){b.tall+=40;gain=9;}if(w){gain-=1;}
+    b.weight=(at_*(b.tall*b.tall/100)+500000)/1000000-gain;b=adult_like_(b,19);int strong=220;if(w){strong=60;}b=b.trained(strong);Able p=comer(b,born);
+    if(bowls){p.played_before("fast bowling",THROWING,1300);p.trains(week().lifts(ALL_OVER,3).sprints(1).runs(2).drills("fast bowling",THROWING,6).drills("a cover drive",STRIKING,1),240);return p;}
+    p.played_before("a cover drive",STRIKING,1800);p.trains(week().lifts(ALL_OVER,2).sprints(1).runs(2).drills("a cover drive",STRIKING,9).drills("fast bowling",THROWING,1),240);return p;}

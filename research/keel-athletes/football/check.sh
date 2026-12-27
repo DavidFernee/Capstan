@@ -7,12 +7,16 @@ cd "$(dirname "$0")/../../.."; N=research/keel-athletes/football; mkdir -p "$N/b
 . "$N/sources.sh"
 make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 make_ checks $MOVES "$N/programs/checks.cap"
+make_ drill $DRILL "$N/programs/drill.cap"
 make_ strip $MOVES "$N/programs/strip.cap"
 make_ bouts $BOUTS "$N/programs/bouts.cap"
 make_ pair $BOUTS "$N/programs/pair.cap"
 make_ keep $BOUTS "$N/programs/keep.cap"
-make_ film $FILM "$N/programs/film.cap"
-"$N/build/bouts"
+# The film is past the compiler's limit on size, so it is built without what it never uses.
+make_ film $(python3 -I research/keel-athletes/whittle.py "$N/build/whittled" $FILM "$N/programs/film.cap")
+# The contests in eight parts at once: tackles of three kinds, rucks and bumps, the ball held in a tackle, marks, the ball got away in a tackle, more pairs of players.
+all_=""; for k in 0 1 2 3 4 5 6 7; do "$N/build/bouts" $k >"$N/build/bouts_$k.txt" & all_="$all_ $!"; done
+bad=0; for p in $all_; do wait "$p" || bad=1; done; cat "$N"/build/bouts_?.txt; [ $bad = 0 ]
 i=0
 for t in $TAKES; do
     "$N/build/keep" $i >"$N/build/$t.csv"
@@ -21,3 +25,4 @@ for t in $TAKES; do
     i=$((i + 1))
 done
 "$N/build/checks"
+( cd "$N/takes"; ../build/drill 99 )

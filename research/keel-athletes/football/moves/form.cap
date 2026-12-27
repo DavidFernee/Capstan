@@ -33,7 +33,7 @@ export void leg_(Stance p,int s,int thigh,int knee,int toes,int out){int a=1-2*s
 export void armed_(Stance p,int s,int raise,int elbow,int out,int in_,int curl){int a=1-2*s;int k=raise+elbow;p.upper_arm(s,a*out*10,-co_(raise),si_(raise));p.forearm(s,-a*in_*10,-co_(k),si_(k));p.hand(s,-a*in_*10,-co_(k),si_(k));p.palm(s,-a*1000,0,-a*in_);p.fingers(s,curl,120,curl*6/10);}
 export void trunk(Stance p,int py,int pl,int pr,int cy,int cl,int cr,int hy,int hl){p.pelvis(py,pl,pr);p.chest(cy,cl,cr);p.head(hy,hl,0);}
 export P3 way(int x,int y,int z){return one_long(p3(x*1000,y*1000,z*1000));}
-P3 mixed_(P3 a,int i,P3 b,int j){return p3((a.x*(i>>4)+b.x*(j>>4))>>16,(a.y*(i>>4)+b.y*(j>>4))>>16,(a.z*(i>>4)+b.z*(j>>4))>>16);}
+P3 scrambled_(P3 a,int i,P3 b,int j){return p3((a.x*(i>>4)+b.x*(j>>4))>>16,(a.y*(i>>4)+b.y*(j>>4))>>16,(a.z*(i>>4)+b.z*(j>>4))>>16);}
 // ---- hands to a place
 // The body arms are bent for: a woman of 1680 mm. A pose is only ways, so it goes on to any other.
 export Physique drawn_for(){return adult_of(Grown.Woman,1680,66,25).trained(760);}
@@ -51,7 +51,7 @@ export P3 before_chest(Physique b,Rig r,int x,int y,int z){int k=b.tall*PER_MM/1
 // Both hands to a ball at a place before her chest, one to either side; behind: how far round to the back of it, degrees; fingers: which way they point, in the world.
 export int grips(Stance p,int x,int y,int z,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);P3 c=before_chest(b,r,x,y,z);int off=0;for(int s=0;s<2;s+=1){off=m_max(off,one_hand(p,s,c,behind,fingers,curl));}return off;}
 int one_hand(Stance p,int s,P3 c,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int a=1-2*s;P3 l=r.chest.x;int w=dot_(l,fingers);l=one_long(p3(l.x-((fingers.x*w)>>20),l.y-((fingers.y*w)>>20),l.z-((fingers.z*w)>>20)));P3 f=across_both(l,fingers);if(dot_(f,r.chest.z)<0){f=less_(f);}
-    P3 out=one_long(mixed_(l,a*co_(behind)*1024,f,-1024*si_(behind)));int off=palm_to(b,p,s,along_by(c,out,OVAL_RAD*PER_MM),less_(out),fingers);p.fingers(s,curl,360,curl/3);return off;}
+    P3 out=one_long(scrambled_(l,a*co_(behind)*1024,f,-1024*si_(behind)));int off=palm_to(b,p,s,along_by(c,out,OVAL_RAD*PER_MM),less_(out),fingers);p.fingers(s,curl,360,curl/3);return off;}
 // Both hands to a ball on the ground: to her left of the hips and ahead of them, mm for a body of 1750 mm.
 export int grips_low(Stance p,int x,int z,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int k=b.tall*PER_MM/1750;int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.foot[s].put(0,-46*k*1750/1000,-60*k).y,r.foot[s].put(0,-46*k*1750/1000,180*k).y));}P3 c=p3(r.pelvis.o.x+x*k,low+OVAL_RAD*PER_MM+10*PER_MM,r.pelvis.o.z+z*k);int off=0;for(int s=0;s<2;s+=1){off=m_max(off,one_hand(p,s,c,behind,fingers,curl));}return off;}
 // One hand under a ball, or on it: face is which way the palm looks.
@@ -108,5 +108,5 @@ export int long_(P3 a){return whole_root_(a.x*a.x+a.y*a.y+a.z*a.z);}
 // How far a place is from the straight line between two others.
 export int off_bar_(P3 o,P3 a,P3 b){P3 v=less(b,a);P3 w=less(o,a);int vv=(v.x*v.x+v.y*v.y+v.z*v.z)>>10;int t=m_clamp((w.x*v.x+w.y*v.y+w.z*v.z)/m_max(vv,1),0,1024);return long_(p3(w.x-v.x*t/1024,w.y-v.y*t/1024,w.z-v.z*t/1024));}
 // How far the ball is from a player, 1/32 mm: less than nought if it is in her. `bar`: an arm not to count, since it is the one that hits it, or -1; 2 for neither arm, when she is holding it.
-export int clear_of(Physique b,Stance p,P3 hips,P3 ball,int bar){Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);P3 o=less(ball,d);int k=b.tall*PER_MM/1750;int l=long_(less(o,r.head.o))-100*k;l=m_min(l,off_bar_(o,r.pelvis.o,r.chest.o)-125*k);l=m_min(l,off_bar_(o,r.chest.o,r.chest.put(0,250*k,0))-115*k);
+export int ball_clears(Physique b,Stance p,P3 hips,P3 ball,int bar){Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);P3 o=less(ball,d);int k=b.tall*PER_MM/1750;int l=long_(less(o,r.head.o))-100*k;l=m_min(l,off_bar_(o,r.pelvis.o,r.chest.o)-125*k);l=m_min(l,off_bar_(o,r.chest.o,r.chest.put(0,250*k,0))-115*k);
     for(int s=0;s<2;s+=1){l=m_min(l,off_bar_(o,r.thigh[s].o,r.shin[s].o)-75*k);l=m_min(l,off_bar_(o,r.shin[s].o,r.foot[s].o)-50*k);l=m_min(l,off_bar_(o,r.foot[s].o,r.foot[s].put(0,-50*k,150*k))-40*k);if(s!=bar&&bar!=2){l=m_min(l,off_bar_(o,r.upper[s].o,r.fore[s].o)-45*k);l=m_min(l,off_bar_(o,r.fore[s].o,r.hand[s].put(0,-150*k,0))-38*k);}}return l-OVAL_RAD*PER_MM;}

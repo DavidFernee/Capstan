@@ -2,13 +2,21 @@
 // By themselves, for programs that work out how somebody moves and draw nobody.
 export Stance fitting_pose(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*80,-60,2);p.forearm(s,a*78,-60,12);p.hand(s,a*78,-60,12);p.thigh(s,a*17,-98,2);p.shin(s,a*15,-98,-2);}return p;}
 export const int BORNE_BONES=66;export const int IN_TOES=64;export const int SIDE_BONES=27;export const int FIRST_SIDE=10;export const int OF_HEAD_=9;
+// The toes were added after everything else, past both sides' bones. For whoever only asks which limb a bone belongs to, they are part of the foot.
+export int limbs_bone(int bone){if(bone<IN_TOES){return bone;}return FIRST_SIDE+(bone-IN_TOES)*SIDE_BONES+IN_FOOT;}
 export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
 // Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
-export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
+// Clothes are left to hang with the arms down, as they are most of the time: hung on arms held out, the shoulders of a shirt lie in folds that turn into puffs when the arms come down.
+export Stance arms_down(){Stance p=rest_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*36,-92,6);p.forearm(s,a*34,-92,22);p.hand(s,a*34,-92,22);}return p;}
+export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,1000,60);}return p;}
+// A finger's bones fold about the line across the palm, so that line says which way round each lies, however far it is shut: the way the palm faces does not, for past a right angle a bone points back along it, and the
+// bone was turned right round, which wrung the skin at the joint. A thumb folds about no line of the palm's, so each of its bones after the first is the one before, turned no more than it takes to point where it points.
+At_ knuckled_(P3 o,P3 down,P3 across_){P3 y=less_(down);P3 x=one_long(across_both(y,across_));return new At_{o:o,x:x,y:y,z:across_both(x,y)};}
+At_ bent_on_(At_ a,P3 o,P3 down){P3 y=less_(down);P3 t=across_both(a.y,y);int c=WHOLE+dot_(a.y,y);if(c<WHOLE/64){return hung_(o,down,a.x);}int k=dot_(t,a.x);P3 u=across_both(t,a.x);int q=c-WHOLE;P3 x=one_long(p3(((a.x.x*q)>>20)+u.x+t.x*k/c,((a.x.y*q)>>20)+u.y+t.y*k/c,((a.x.z*q)>>20)+u.z+t.z*k/c));return new At_{o:o,x:x,y:y,z:across_both(x,y)};}
 // Where each bone is, for a rig body_clay has been called with. Those at a joint are left as their parent: they mean something only as moves.
 export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l.push(r.waist);l.push(r.chest);for(int i=0;i<JOINTS_;i+=1){l.push(r.nape[i]);}l.push(r.head);
     for(int i=0;i<2;i+=1){At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];At_ t=r.thigh[i];At_ s=r.shin[i];At_ g=r.foot[i];l.push(u);l.push(u);l.push(f);l.push(f);l.push(d);l.push(d);l.push(t);l.push(t);l.push(s);l.push(s);l.push(g);l.push(g);
-        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
+        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];P3 down=one_long(less(r.rods[o+1],a));if(q<12){l.push(knuckled_(a,down,d.z));}else if(q==12){l.push(hung_(a,down,d.x));}else{l.push(bent_on_(l[l.len()-1],a,down));}}}
     l.push(r.toes[0]);l.push(r.toes[1]);return l;}
 // What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
 // Bones that no body could have are put right first, in `b` itself (lib/limits), so that a page or a game that carries the skin its own way draws nobody who could not be. `moves_even_if_no_body_could` does not, for fitting and for checks.
@@ -23,11 +31,12 @@ void pinned_(List<int> m,int o,P3 a,P3 b){m[o+9]=(b.x<<20)-m[o]*a.x-m[o+1]*a.y-m
 // Half way between the turns of two bones, about the joint where the second begins.
 void half_(List<int> m,int i,int one,int two,List<At_> p,List<At_> q){int o=i*12;int a=one*12;int b=two*12;P3 x=one_long(p3(m[a]+m[b],m[a+3]+m[b+3],m[a+6]+m[b+6]));P3 y=p3(m[a+1]+m[b+1],m[a+4]+m[b+4],m[a+7]+m[b+7]);P3 z=one_long(across_both(x,y));y=across_both(z,x);
     m[o]=x.x;m[o+3]=x.y;m[o+6]=x.z;m[o+1]=y.x;m[o+4]=y.y;m[o+7]=y.z;m[o+2]=z.x;m[o+5]=z.y;m[o+8]=z.z;pinned_(m,o,p[two].o,q[two].o);}
-// ---- where the fingers are, for a rig that nobody has been drawn with
+// What a pose asks for. In a hand left alone, neither spread nor shut nor reaching over the palm, the thumb lies in beside the first finger.
 const int THUMB_NEAR=26;                      // degrees nearer than Keel's hands have it
+// The hand of one side in this rig's pose, before it is flesh.
 // Which of the things held is in this hand: the one that passes nearest its palm.
 int nearest_held_(Rig r,int i){int best=0;int least=1<<40;P3 o=r.hand[i].o;for(int k=0;k<r.held.len();k+=1){Held h=r.held[k];P3 d=less(o,h.mid);int t=m_clamp((d.x*h.along.x+d.y*h.along.y+d.z*h.along.z)>>20,-h.half,h.half);P3 p=along_by(h.mid,h.along,t);int f=far_apart(p,o);if(f<least){least=f;best=k;}}return best;}
-export LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[nearest_held_(r,i)],r.hand[i],i);}return hand_posed(size,stout,w);}
+export LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;if(r.wishes.len()>i){return hand_posed(size,stout,r.wishes[i]);}Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[nearest_held_(r,i)],r.hand[i],i);}return hand_posed(size,stout,w);}
 Wish rested_(int curl,int fan,int thumb){Wish w=wished(curl,fan,thumb);int left_alone=m_clamp(1000-m_max(fan*10/7,m_max(m_max(curl,0)*10/7,thumb)),0,1000);w.n[THUMB_LIFT]=w.n[THUMB_LIFT]-THUMB_NEAR*16*left_alone/1000;w.n[THUMB_MID]=w.n[THUMB_MID]+10*16*left_alone/1000;return w;}
 // The bones of the fingers, two ends of each: fingers from the first, then the thumb, three from the knuckle out; and where each bends.
 export void fingers_laid_(Rig r,int i,LivingHand h){Bones b=h.bones_();Laid l=h.laid_();for(int f=0;f<5;f+=1){for(int k=0;k<3;k+=1){int p=piece(f%4,k);if(f==4){p=1+k;}Seat_ s=l.at_[p];int long_=b.long_[p];if(k==2){long_-=b.thick[p];}

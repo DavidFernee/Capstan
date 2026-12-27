@@ -162,13 +162,15 @@ bool let_hang_(Physique b,Stance p){bool any=false;
 const int UNSEEN_=2;                                                // what nobody would see, degrees
 // How deep the worst of one body's own parts are in each other, past what flesh gives, mm.
 export int inside_itself(Physique b,Rig r){List<BodyRod> l=body_rods_of(b,r);int most=0;for(int i=0;i<RODS_;i+=1){for(int j=i+1;j<RODS_;j+=1){if(!parts_joined_(i,j)&&!(i==7&&j==13)){most=m_max(most,deep_in(l[i],l[j])/PER_MM-20);}}}return most;}
-export Stance within_limits(Physique b,Stance asked,bool left_holds,bool right_holds,BodyLimits k){Stance p=stance_between(asked,asked,0,1);k.poses+=1;if(k.excuse!=""){return p;}for(int s=0;s<2;s+=1){p.n[76+s]=m_clamp(p.n[76+s],-TOES_DOWN*64,(TOES_UP+b.supple*15/1000)*64);}int moved=put_right_(b,p,left_holds,right_holds);bool eased=let_hang_(b,p);if(moved==0&&!eased){return p;}
+// How far a shoulder can be drawn out along its arm, thousandths of height. It goes 35 degrees forward of square (Rettig and others 2015, eight people), which on a collarbone of 160 mm is about 90 mm; what the rig gives an arm held out, and the end of the range, are left out.
+export const int DRAWN_OUT=35;
+export Stance within_limits(Physique b,Stance asked,bool left_holds,bool right_holds,BodyLimits k){Stance p=stance_between(asked,asked,0,1);k.poses+=1;if(k.excuse!=""){return p;}for(int s=0;s<2;s+=1){p.n[76+s]=m_clamp(p.n[76+s],-TOES_DOWN*64,(TOES_UP+b.supple*15/1000)*64);p.n[78+s]=m_clamp(p.n[78+s],0,b.tall*PER_MM*DRAWN_OUT/1000);}int moved=put_right_(b,p,left_holds,right_holds);bool eased=let_hang_(b,p);if(moved==0&&!eased){return p;}
     int most=degrees_apart_(p.frame_(1).z,asked.frame_(1).z);most=m_max(most,degrees_apart_(p.frame_(1).y,asked.frame_(1).y));int which=2;
     for(int s=0;s<2;s+=1){for(int e=0;e<7;e+=1){if(e==3){continue;}int by=degrees_apart_(one_long(p.w(s,e)),one_long(asked.w(s,e)));if(by>most){most=by;which=5+s*6+e-e/4;}}}
     if(most>UNSEEN_){k.mended+=1;if(most>k.most){k.most=most;k.worst=ROD_NAMES[which];k.at=k.poses-1;}}return p;}
 // ---- somebody given as bones, and not as a pose: a rower on a slide, a swimmer in the water, a dancer from a recording.
 // The angle of (along, across) in 64ths of a degree, -180 to 180.
-int fine_bearing_(int along,int across_){int x=m_abs(along);int y=m_abs(across_);if(x==0&&y==0){return 0;}int lo=0;int hi=WHOLE_TURN/4;while(hi-lo>1){int m=(lo+hi)/2;if(turn_sine_(m)*x<=turn_cosine_(m)*y){lo=m;}else{hi=m;}}int a=lo*360*64/WHOLE_TURN;if(along<0){a=180*64-a;}if(across_<0){a=-a;}return a;}
+export int fine_bearing_(int along,int across_){int x=m_abs(along);int y=m_abs(across_);if(x==0&&y==0){return 0;}int lo=0;int hi=WHOLE_TURN/4;while(hi-lo>1){int m=(lo+hi)/2;if(turn_sine_(m)*x<=turn_cosine_(m)*y){lo=m;}else{hi=m;}}int a=lo*360*64/WHOLE_TURN;if(along<0){a=180*64-a;}if(across_<0){a=-a;}return a;}
 // The turns that make a frame, as near as they come to those of another: past a quarter turn forward there are two ways to say the same.
 void turns_of_(Stance p,int o,At_ f,int near){int level=whole_root_(f.z.x*f.z.x+f.z.z*f.z.z);int lean=fine_bearing_(level,-f.z.y);int yaw=0;int roll=0;
     if(level<WHOLE/2000){yaw=fine_bearing_(f.x.x,-f.x.z);}else{yaw=fine_bearing_(f.z.z,f.z.x);P3 side=one_long(p3(f.z.z,0,-f.z.x));roll=fine_bearing_(dot_(f.x,side),dot_(f.y,side));}
@@ -202,4 +204,4 @@ export Stance yielding(Physique b,Stance asked,List<P3> pushes,BodyLimits k){Sta
             mid=and_to_(mid,longer_push_(pushes[o+1],pushes[o+2]));end_=and_to_(end_,longer_push_(longer_push_(pushes[o+3],pushes[o+4]),pushes[o+5]));mid=kept_long_(root,mid,up);for(int i=0;i<4;i+=1){mid=kept_long_(end_,mid,low);mid=kept_long_(root,mid,up);}end_=kept_long_(mid,end_,low);
             P3 u=one_long(less(mid,root));P3 g=one_long(less(end_,mid));set_way_(p,s,leg*4,u);set_way_(p,s,leg*4+1,g);if(leg==0){turned_with_(p,s,r.fore[s],g);}}}
     return within_limits(b,p,false,false,k);}
-P3 longer_push_(P3 a,P3 c){P3 o=p3(0,0,0);if(far_apart(a,o)>=far_apart(c,o)){return a;}return c;}
+export P3 longer_push_(P3 a,P3 c){P3 o=p3(0,0,0);if(far_apart(a,o)>=far_apart(c,o)){return a;}return c;}

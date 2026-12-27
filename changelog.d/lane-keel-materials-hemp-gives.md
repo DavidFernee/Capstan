@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library follows hemp rope as it slowly stretches under load, so shrouds let themselves out and need setting up again, and lets rope give back less work than it takes when a mast rolls.
