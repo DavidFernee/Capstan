@@ -1,0 +1,98 @@
+// capstan-ai: Capstan AI's command line (tools/ai/capstan_ai.cap). Run it through bin/capstan-ai.
+//
+//   capstan-ai score REPO              train on REPO's .cap files, report bits per byte on held-out files
+//   capstan-ai complete REPO PROMPT    continue the Capstan source in the file PROMPT
+//   capstan-ai propose REPO SCRATCH N  agent step: continue SCRATCH/task.cap in N different ways,
+//                                      written to SCRATCH/proposal-0.txt .. proposal-(N-1).txt for checking
+//
+// Capabilities: REPO is opened to read and list only; SCRATCH to read, write and create, and is the
+// only place this program writes. It starts no program, opens no network connection and reads no
+// secret. What the model writes is Tainted: it reaches the terminal and the proposal file only
+// escaped (escape_log: control bytes as \xNN and every backslash doubled, which reads back exactly),
+// and nothing it writes becomes a path, a command or source the compiler trusts.
+
+const int MAX_PROPOSAL = 4000;
+
+private NgramModel train_on(Directory repo, bool report) {
+    Corpus c = corpus_read(repo);
+    NgramModel m = ngram_new();
+    ngram_train(m, c.train);
+    if (report) {
+        println("files: " + int_to_str(c.train_files) + " to learn from, " + int_to_str(c.test_files) + " held out");
+        println(escape_log(taint("bytes: ") + int_to_str(c.train.len()) + taint(" to learn from, ") + int_to_str(c.held.len()) + taint(" held out")));
+        Tainted int bits = ngram_bits(m, c.held);
+        println(escape_log(taint("held-out bits per byte: ") + ai_q16_text(bits / c.held.len())));
+    }
+    return m;
+}
+
+// Writes proposal-N.txt into the scratch directory, the only place this program writes.
+private int write_proposal(Directory scratch, int n, LogText text) {
+    if (let name = validate_name(taint("proposal-" + int_to_str(n) + ".txt"))) {
+        return dir_write_log(scratch, name, text);
+    }
+    return -1;
+}
+
+private int usage() {
+    println("usage: capstan-ai score REPO | complete REPO PROMPT | propose REPO SCRATCH COUNT");
+    return 2;
+}
+
+int main() {
+    List<Tainted> a = args(8, 4096, 65536);
+    if (a.len() < 2) { return usage(); }
+    if (a[0] == "score") {
+        if (let repo = host_arg_directory(1, "read,list")) {
+            train_on(repo, true);
+            return 0;
+        }
+        println("capstan-ai: cannot open the repository");
+        return 1;
+    }
+    if (a[0] == "complete" && a.len() >= 3) {
+        if (let repo = host_arg_directory(1, "read,list")) {
+            if (let pd = host_arg_parent(2, "read")) {
+                if (let name = arg_name(2)) {
+                    if (let prompt = dir_read(pd, name, 1048576)) {
+                        NgramModel m = train_on(repo, false);
+                        List<Tainted int> more = ai_continue(m, ai_bytes(prompt), MAX_PROPOSAL, 0);
+                        println(escape_log(prompt + ai_text(more)));
+                        return 0;
+                    }
+                }
+            }
+        }
+        println("capstan-ai: cannot read the prompt");
+        return 1;
+    }
+    if (a[0] == "propose" && a.len() >= 4) {
+        int count = 0;
+        if (let n = validate_range(a[3], 1, 64)) { count = n; } else { return usage(); }
+        if (let repo = host_arg_directory(1, "read,list")) {
+            if (let scratch = host_arg_directory(2, "read,write,create")) {
+                if (let task = dir_read(scratch, "task.cap", 1048576)) {
+                    NgramModel m = train_on(repo, false);
+                    List<Tainted int> prompt = ai_bytes(task);
+                    int attempt = 0;
+                    while (attempt < count) {
+                        List<Tainted int> more = ai_continue(m, prompt, MAX_PROPOSAL, attempt);
+                        int w = write_proposal(scratch, attempt, escape_log(ai_text(more)));
+                        if (w != 0) {
+                            println("capstan-ai: cannot write proposal " + int_to_str(attempt) + ", error " + int_to_str(dir_error(scratch)));
+                            return 1;
+                        }
+                        attempt += 1;
+                    }
+                    println(int_to_str(count) + " proposals written");
+                    return 0;
+                }
+                println("capstan-ai: the scratch directory has no task.cap");
+                return 1;
+            }
+        }
+        println("capstan-ai: cannot open the repository or the scratch directory");
+        return 1;
+    }
+    return usage();
+}

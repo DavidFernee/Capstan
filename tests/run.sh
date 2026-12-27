@@ -679,6 +679,18 @@ else
   bad "checked native scalar record lowering" "$out"
 fi
 
+section "Capstan AI: whole-number helpers, generator and counting model (lib/ai)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
+  ok "lib/ai tests"
+else
+  bad "lib/ai tests" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/tools/ai/capstan_ai.cap" 2>&1)"; then
+  ok "capstan-ai command line checks"
+else
+  bad "capstan-ai command line checks" "$out"
+fi
+
 section "Checked production AST to candidate aggregate evaluator"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_checked_source_tests.cap" 2>&1)"; then
   ok "checked aggregate source leaf lowering and sealed invocation"

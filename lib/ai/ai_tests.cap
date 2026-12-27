@@ -1,0 +1,56 @@
+// Tests of Capstan AI's whole-number helpers and generator (lib/ai/).
+//   bin/capstan test lib/ai/corpus.cap lib/ai/fixed.cap lib/ai/ngram.cap lib/ai/generate.cap lib/ai/ai_tests.cap
+
+test "log2 in Q16 is exact on powers of two" {
+    assert(ai_log2_q16(1) == 0);
+    assert(ai_log2_q16(2) == 65536);
+    assert(ai_log2_q16(1024) == 10 * 65536);
+    assert(ai_log2_q16(1073741824) == 30 * 65536);
+}
+
+test "log2 in Q16 between powers of two" {
+    // log2(3) = 1.5849625..., so 103872.6... in Q16; rounded down.
+    assert(ai_log2_q16(3) == 103872);
+    // log2(10) = 3.3219280..., so 217705.7... in Q16.
+    assert(ai_log2_q16(10) == 217705);
+}
+
+test "bits of a probability" {
+    assert(ai_bits_q16(AI_ONE) == 0);
+    assert(ai_bits_q16(AI_ONE / 2) == 65536);
+    assert(ai_bits_q16(AI_ONE / 256) == 8 * 65536);
+}
+
+test "the random generator repeats for a seed" {
+    AiRandom a = ai_random(7);
+    AiRandom b = ai_random(7);
+    int i = 0;
+    while (i < 10) {
+        assert(ai_random_below(a, 1000) == ai_random_below(b, 1000));
+        i += 1;
+    }
+}
+
+test "held-out files are chosen by path" {
+    assert(corpus_held_out("lib/std/text.cap") == corpus_held_out("lib/std/text.cap"));
+}
+
+test "a model predicts what it was taught" {
+    NgramModel m = ngram_new_sized(4096, 1024);
+    List<Tainted int> seq = new List<Tainted int>();
+    int r = 0;
+    while (r < 50) {
+        seq.push(97); seq.push(98); seq.push(99);
+        r += 1;
+    }
+    ngram_train(m, seq);
+    List<Tainted int> prompt = new List<Tainted int>();
+    prompt.push(97); prompt.push(98);
+    List<Tainted int> ps = ngram_distribution(m, prompt);
+    assert(ps[99] > AI_ONE / 2);
+    Tainted int sum = 0;
+    int s = 0;
+    while (s < AI_SYMBOLS) { sum += ps[s]; s += 1; }
+    // The 257 probabilities sum to one, within rounding.
+    assert(sum > AI_ONE - 1000 && sum < AI_ONE + 1000);
+}
