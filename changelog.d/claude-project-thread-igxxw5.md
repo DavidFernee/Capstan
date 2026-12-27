@@ -18,3 +18,9 @@
 - Aldis: prekeys rotate (`aldis_prekeys_rotate`). The old signed and last-resort prekeys go on answering
   messages already on their way, with their own list of what they accepted, and every prekey is refused
   30 days after it expires (up to 180 in field mode) and then erased.
+- Aldis: only people you invited can reach you (P1, `lib/aldis/invitation.cap`, `contacts.cap`). An
+  invitation is for one person, works once and ends. The handshake now takes an admission that only an
+  open invitation can make, so a program cannot read a stranger's first message, and a refused one gives
+  no reason. The specification no longer has message requests, usernames to look up or group links. That
+  nobody becomes a contact without an invitation, and that each opens once, is proved for the state
+  machine down to its machine code (`docs/architecture/ALDIS-CONTACT.md`).

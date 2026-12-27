@@ -13,7 +13,8 @@ These were decided while drafting, so the work could continue; each can be chang
 - [ ] Ordinary group messages signed with ECDSA P-384 only until 2030, to avoid about 4.6 KB of
   ML-DSA signature per message; membership changes use hybrid signatures from the start.
 - [ ] Only admins can add members by default.
-- [ ] Invite links allowed only in unlabelled groups, expiring, and always needing admin approval.
+- [x] No group invite links: an admin adds only people who are their contacts, and each agrees first
+  (follows from P1, 27 December 2026).
 - [ ] Labelled groups default to OFFICIAL: Sensitive, matching the Anchor classification default.
 - [ ] Tree heads published hourly; apps require countersignatures from at least two independent
   auditors.
@@ -49,12 +50,15 @@ No one joins a group without a member's signed commit, and every change is shown
 no one can miss it. This answers the 2025 case of a journalist added in error to a group of
 officials, and the 2025 attacks that used doctored group invite links.
 
-**Adding members.** Only admins can add, by default. Each addition shows a full-width notice in the
+**Adding members.** Only admins can add, by default, and only people who are their contacts (P1). The
+person added sees the group's name and members and joins only if they agree; until then nothing said in
+it reaches them. Being in a group together does not make two people contacts: what a member says appears
+in the group and nowhere else, and they cannot write to or call another member directly. Each addition shows a full-width notice in the
 chat naming the new member and whether their key has been verified in person. The server cannot add
 anyone, because a commit without a valid member signature is rejected.
 
-**Invite links.** Allowed only in unlabelled groups, expire after a set time, and open a join request
-that an admin must approve. Links can never link a device (P2).
+**Invite links.** None. A link lets whoever finds it ask to reach the group, which P1 rules out. An
+admin invites the person as a contact first, with a one-time invitation.
 
 **Classification labels.** A group may carry a label, following the classification model already
 planned for Capstan's Anchor framework, with OFFICIAL: Sensitive as the default for a labelled

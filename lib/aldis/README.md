@@ -1,7 +1,7 @@
 # Aldis core library
 
 `lib/aldis/` is the cryptographic core of Aldis, the secure messenger written in Capstan. It
-implements P4, the hybrid handshake, P5, the ratchet, and P8, calls between two people, following the design record in
+implements P1's invitations, the only way anybody can reach a device, P4, the hybrid handshake, P5, the ratchet, and P8, calls between two people, following the design record in
 `research/aldis/` (`SPECIFICATION.md` and `drafts/p04-p05-session-setup-and-ratchet.md`,
 `drafts/p02-p08-device-linking-and-calls.md`), with
 HOL4 models in `research/aldis/hol4/`.
@@ -21,6 +21,9 @@ ML-DSA-87, AES-256-GCM, and SHA-384 with HMAC-SHA-384 and HKDF-SHA-384.
 | `schedule.cap` | The key schedule: `aldis_p4_kdf` (HOL4 `p4_sk`), `aldis_chain_step` and `aldis_chain` (HOL4 `chain`) |
 | `validate.cap` | Validation of received P-384 points and ML-KEM-1024 encapsulation keys |
 | `prekeys.cap` | Identities, signed key records, the prekey store, and bundles and their encoding |
+| `contact_state.cap` | P1: the life of an invitation, proved down to machine code ([ALDIS-CONTACT.md](../../docs/architecture/ALDIS-CONTACT.md)) |
+| `invitation.cap` | P1: invitations, their codes and parcels, and the admission P4 needs |
+| `contacts.cap` | P1, for apps: `aldis_contacts_invite`, `aldis_contacts_join`, `aldis_contacts_receive` |
 | `handshake.cap` | P4: `aldis_p4_initiate`, `aldis_p4_init_message`, `aldis_p4_receive`, `aldis_p4_accept` |
 | `ratchet.cap` | P5: sessions (`aldis_session_initiate`, `aldis_session_respond`), `aldis_encrypt`, `aldis_decrypt`, the root step, headers and the late-message window |
 | `agree.cap` | ECDH P-384 key agreement, through Seachest |
@@ -34,15 +37,28 @@ Build a program with the files listed explicitly; Capstan imports cannot climb t
 bin/capstan test --strict lib/seachest/api.cap lib/aldis/*.cap your_program.cap
 ```
 
+## How people meet
+
+```
+(invitation, code, parcel) = aldis_contacts_invite(contacts, now, lasts)        Bob; code goes to one person
+(Alice's session, knock)   = aldis_contacts_join(m, alice, invited, parcel, now, plaintext)
+Contact(Bob's session, Alice's identity, plaintext) = aldis_contacts_receive(contacts, knock, now, online)
+```
+
+`invited` is `aldis_invitation_read(m, code, now)`. `aldis_contacts_receive` gives `Nothing`, with no
+reason, for anything that did not come under an invitation still out. An app uses these three; what
+follows is what they are made of. `aldis_p4_receive` and `aldis_session_respond` take the
+`AldisAdmission` that `aldis_invitation_open` makes, never bytes from the network (decision A26).
+
 ## How P4 runs
 
 | Step | Alice | Bob |
 | --- | --- | --- |
-| 1 | | `aldis_identity_new`, `aldis_prekeys_new`; publishes `aldis_bundle_from_store` |
+| 1 | | `aldis_identity_new`, `aldis_prekeys_new`; seals `aldis_bundle_from_store` in an invitation's parcel |
 | 2 | Checks Bob's IKsig against key transparency (caller) | |
 | 3 | `aldis_p4_initiate(m, alice, bundle, now)` → SK, th = SHA-384(T), public values | |
 | 4 | `aldis_p4_init_message(pub, first)`, where `first` is the first P5 message | |
-| 5 | | `aldis_p4_receive(m, store, msg, now)` → SK, th, pending. The store is unchanged |
+| 5 | | `aldis_p4_receive(m, store, admission, now)` → SK, th, pending. The store is unchanged |
 | 6 | | The caller checks Alice's IKsig (`pending.pub.alice`) against key transparency, then decrypts `pending.first` |
 | 7 | | Only if that succeeds: `aldis_p4_accept(store, pending)` → the new store; the old one is spent. Otherwise `aldis_p4_reject(pending)`, which wipes what the message made |
 
@@ -55,7 +71,7 @@ with the first P5 message.
 
 ```
 (Alice's session, initial message) = aldis_session_initiate(m, alice, bundle, now, plaintext)
-(store', Bob's session, Alice's identity, plaintext) = aldis_session_respond(m, store, message, now, online)
+(store', Bob's session, Alice's identity, plaintext) = aldis_session_respond(m, store, admission, now, online)
 (session', message)   = aldis_encrypt(m, session, plaintext, now)
 (session', plaintext) = aldis_decrypt(m, session, message, now, online)
 ```
@@ -308,6 +324,17 @@ specification.
   - The next rotation erases the private keys past that point, one-time keys nobody used included,
     and keeps at most 30 retired pairs. A longer time costs forward secrecy: a seized device holds
     the retired keys.
+- **A26. Invitations.** David's rule of 27 December 2026 is that nobody can contact you unless you ask
+  for it. The rest is our choice, open to review:
+  - an invitation lasts 7 days unless another time is chosen, at most 30, and at most 100 are out at once;
+  - the secret in the code is an AES-256 key used directly, for one parcel and the guest's knocks, with
+    the label and the id as associated data, so a parcel cannot pass as a knock;
+  - Seachest counts sealing under an imported key as working but not approved. An approved form needs a
+    key made and handed over inside Seachest;
+  - the guest is identified only by having had the code. Check words are left to the app until P3 exists;
+  - somebody who copied a code and also sees the server's traffic can open the guest's knock and learn
+    the guest's public keys, but not what was said: that is under P4 and P5;
+  - open invitations are kept in memory. Saving them needs P10's storage.
 
 ## Tests
 
@@ -316,6 +343,9 @@ specification.
 - **Known answers:** the typed encoding, both forms of `aldis_p4_kdf`, the chain step and
   `chain 3`, SHA-384 of two transcripts, and a signed record's message. `check.py` recomputes each
   one with its own Python model, using hashlib and hmac, never Seachest.
+- **Invitations:** an invited person gets through once; a stranger with a perfect P4 message, one sealed
+  under another invitation, a changed, withdrawn, late or repeated one are all `Nothing`; two messages
+  under one invitation make one conversation; each invitation has one-time prekeys of its own.
 - **The handshake:**
   - round trips with and without an OPK, and under PQOPK and under PQLR;
   - deletion of the keys used, only on acceptance;

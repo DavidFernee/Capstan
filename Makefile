@@ -164,14 +164,15 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
 # (seachest_secret_import_for_test, made in tests/aldis/secrets_help.cap), and nothing else of
 # Seachest's test authority: pinned in the test table only, for the test services alone
 # (PRIV_SEACHEST_TEST_SERVICES), not Seachest's internals, clock or jitter controls.
-PRIV_SEACHEST_TEST_SERVICES = tests/aldis/secrets_help.cap tests/aldis/p4_agree.cap tests/aldis/p4_handshake.cap \
+PRIV_SEACHEST_TEST_SERVICES = tests/aldis/secrets_help.cap tests/aldis/p1_contacts.cap tests/aldis/p4_agree.cap tests/aldis/p4_handshake.cap \
                   tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap tests/aldis/p8_call.cap tests/aldis/p8_kat.cap \
                   tests/seachest/secrets/secrets.cap
 # What the Aldis known-answer tests run besides Seachest: pinned, in the test table only, as
 # dependencies without a privilege of their own (PRIV_DEPENDENCY), so that the tests keep their
 # Seachest test role under the closure rule (compiler/checker.cap, privilege_closure).
-PRIV_SEACHEST_TEST_DEPENDENCIES = lib/aldis/agree.cap lib/aldis/bytes.cap lib/aldis/call.cap lib/aldis/call_state.cap lib/aldis/encoding.cap \
-                  lib/aldis/handshake.cap lib/aldis/prekeys.cap lib/aldis/ratchet.cap \
+PRIV_SEACHEST_TEST_DEPENDENCIES = lib/aldis/agree.cap lib/aldis/bytes.cap lib/aldis/call.cap lib/aldis/call_state.cap \
+                  lib/aldis/contact_state.cap lib/aldis/contacts.cap lib/aldis/encoding.cap \
+                  lib/aldis/handshake.cap lib/aldis/invitation.cap lib/aldis/prekeys.cap lib/aldis/ratchet.cap \
                   lib/aldis/schedule.cap lib/aldis/validate.cap
 PRIV_TABLE      = build/privileged_table.cap
 # The CCAM v0.2-M validator's module pins (amendment 1, G2-4c), written by the same run of

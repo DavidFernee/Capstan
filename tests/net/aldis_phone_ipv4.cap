@@ -1,7 +1,8 @@
 // spec: builtins.host
 // One phone of an Aldis conversation, for tests/net/aldis_phones.py, which runs two of these as
 // separate processes and is the untrusted server between them. Usage:
-//     aldis_phone (alice | bob) SIGNALLING MEDIA
+//     aldis_phone bob SIGNALLING MEDIA
+//     aldis_phone alice SIGNALLING MEDIA CODE      CODE is the invitation Bob gave Alice
 // SIGNALLING is the server's TCP address and MEDIA its UDP address, each "[::1]:PORT".
 //
 // Production Seachest throughout: seachest_open(), operating system randomness, no test service.
@@ -131,13 +132,25 @@ AldisIdentity identity(SeachestModule m, int base) {
     }
 }
 
-void alice_meets(Phone p) {
-    match (aldis_bundle_decode(receive(p))) {
-        case Ok(bundle) {
-            match (aldis_session_initiate(p.m, identity(p.m, 1), bundle, NOW, with_kind(KIND_TEXT, aldis_text("Coffee at ten?")))) {
-                case Ok(s, first) {
+// The code Bob showed Alice, in hexadecimal.
+List<Tainted int> code_of(Tainted hex) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i + 1 < hex.len(); i += 2) { out.push((digit(hex.at(i)) << 4) | digit(hex.at(i + 1))); }
+    return out;
+}
+
+Tainted int digit(Tainted int c) {
+    if (c >= 'a') { return (c - 'a' + 10) & 15; }
+    return (c - '0') & 15;
+}
+
+void alice_meets(Phone p, Tainted code) {
+    match (aldis_invitation_read(p.m, code_of(code), NOW)) {
+        case Ok(invited) {
+            match (aldis_contacts_join(p.m, identity(p.m, 1), invited, receive(p), NOW, with_kind(KIND_TEXT, aldis_text("Coffee at ten?")))) {
+                case Ok(s, knock) {
                     p.session = s;
-                    send(p, first);
+                    send(p, knock);
                 }
                 case Error(why) { stop(why); }
             }
@@ -149,16 +162,20 @@ void alice_meets(Phone p) {
 void bob_meets(Phone p) {
     match (aldis_prekeys_new(p.m, identity(p.m, 11), 20, 1, 1, LATER)) {
         case Ok(store) {
-            match (aldis_bundle_from_store(store, 0, 0)) {
-                case Ok(bundle) { send(p, aldis_bundle_encode(bundle)); }
+            AldisContacts contacts = aldis_contacts_new(p.m, store);
+            match (aldis_contacts_invite(contacts, NOW, ALDIS_INVITATION_DEFAULT)) {
+                case Ok(_invitation, code, parcel) {
+                    send(p, code);          // to Alice in person: the script does not count it as the server's
+                    send(p, parcel);
+                }
                 case Error(why) { stop(why); }
             }
-            match (aldis_session_respond(p.m, store, receive(p), NOW, 0)) {
-                case Ok(_store, s, _peer, plaintext) {
+            match (aldis_contacts_receive(contacts, receive(p), NOW, 0)) {
+                case Contact(s, _peer, plaintext) {
                     p.session = s;
                     expect_text(p, body_of(plaintext, KIND_TEXT), "Coffee at ten?");
                 }
-                case Error(why) { stop(why); }
+                case Nothing { stop("nobody"); }
             }
         }
         case Error(why) { stop(why); }
@@ -251,9 +268,9 @@ void check_over(Phone p, AldisCall call) {
     }
 }
 
-void converse(Phone p, UdpChannel media) {
+void converse(Phone p, UdpChannel media, Tainted code) {
     if (p.name == "alice") {
-        alice_meets(p);
+        alice_meets(p, code);
         expect_text(p, hear(p, KIND_TEXT), "Yes. Call me?");
         AldisCall call = alice_calls(p);
         talk(p, call, media, "bob");
@@ -274,20 +291,22 @@ void converse(Phone p, UdpChannel media) {
 }
 
 int main() {
-    List<Tainted> a = args(4, 64, 256);
-    if (a.len() != 3) {
-        println("usage: aldis_phone (alice | bob) SIGNALLING MEDIA");
+    List<Tainted> a = args(5, 512, 1024);
+    if (a.len() < 3) {
+        println("usage: aldis_phone (alice | bob) SIGNALLING MEDIA [CODE]");
         return 2;
     }
     string name = "alice";
     if (a[0] == "bob") { name = "bob"; }
+    Tainted code = taint("");
+    if (a.len() > 3) { code = a[3]; }
     if (let clock = host_clock()) {
         if (let signalling = host_arg_address(1)) {
             if (let relay = host_arg_address(2)) {
                 if (let tcp = host_tcp4(signalling, 4194304, 1, "loopback")) {
                     if (let udp = host_udp4(relay, 4194304, 1, "loopback")) {
                         Phone p = new Phone{name: name, m: seachest_open(), session: none, server: tcp_connect(tcp, net_deadline_after(clock, WAIT_MS)), clock: clock, unread: taint("")};
-                        converse(p, udp_open(udp));
+                        converse(p, udp_open(udp), code);
                         println(name + " done");
                         return 0;
                     }

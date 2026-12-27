@@ -133,7 +133,7 @@ kernel's rules.
   `call_media_allowed` before it opens or seals a frame, and holds no keys before Accept. That is
   tested (`tests/aldis/p8_call.cap`), not proved.
 - **Replay and CI.** `aldis_call_tests.cap` and `aldis_call_e2e_tests.cap` are not yet in `HOL_LIBS`
-  in `tests/run.sh`, nor in the independent replay (`replay.cap`); those files belong to other lanes
+  in `tests/run.sh` (nor are the invitation proofs, [ALDIS-CONTACT.md](ALDIS-CONTACT.md)), nor in the independent replay (`replay.cap`); those files belong to other lanes
   (requested on #25). `call_state_corpus.py` is run by `tests/run.sh`. The corpus
   programs themselves are already picked up by `e2e_tv.py`, which takes every file in
   `tests/native/e2e/`.

@@ -197,8 +197,8 @@ def check_kats(model):
     return found, bad
 
 
-LIB = ["bytes", "encoding", "schedule", "agree", "validate", "prekeys", "handshake", "ratchet", "call_state", "call"]
-PROGRAMS = ["p4_agree.cap", "p4_kat.cap", "p4_handshake.cap", "p5_kat.cap", "p5_ratchet.cap", "p8_kat.cap", "p8_call.cap", "call_state_tests.cap"]
+LIB = ["bytes", "encoding", "schedule", "agree", "validate", "prekeys", "contact_state", "invitation", "handshake", "ratchet", "contacts", "call_state", "call"]
+PROGRAMS = ["p1_contacts.cap", "p4_agree.cap", "p4_kat.cap", "p4_handshake.cap", "p5_kat.cap", "p5_ratchet.cap", "p8_kat.cap", "p8_call.cap", "call_state_tests.cap"]
 
 
 def run_program(capstan, prog):

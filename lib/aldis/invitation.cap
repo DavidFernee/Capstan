@@ -1,0 +1,209 @@
+// Aldis P1: invitations (research/aldis/SPECIFICATION.md P1). Nobody can write to or call this
+// device unless its owner invited them.
+//
+//   inviter                                          guest
+//   aldis_invitation_new -> invitation (kept),
+//        code (handed to one person: shown as a square code, or sent some other way),
+//        parcel (left with the server under the invitation's id)
+//                                     code, parcel   aldis_invitation_read, aldis_invitation_bundle
+//                                                    P4 and P5: an initial message
+//                              <------- knock        aldis_invitation_knock
+//   aldis_invitation_open -> an admission, or none
+//   aldis_session_respond(.., admission, ..)         the only way a conversation begins here
+//
+// What a program cannot write, because only this file makes an admission and only from a knock that
+// opened under an invitation still out:
+//   - reading a stranger's first message: aldis_p4_receive and aldis_session_respond take an
+//     admission, not bytes from the network;
+//   - using an invitation twice, or after it was withdrawn or expired;
+//   - telling the owner or the sender about a refused knock: the result is none, with no reason.
+//
+// The code holds the invitation's id and 32-byte secret, when it ends, and the fingerprint of the
+// inviter's IKsig, so the guest knows whose keys the parcel must hold. The parcel is a prekey bundle
+// sealed under the secret: the server cannot read whose it is. Whoever has the code can use it
+// first, so the code is as private as the person makes it (SPECIFICATION.md P1 says what follows).
+
+const string ALDIS_LABEL_P1 = "Aldis-v1-P1-invitation";
+const string ALDIS_LABEL_P1_PARCEL = "Aldis-v1-P1-parcel";
+const string ALDIS_LABEL_P1_KNOCK = "Aldis-v1-P1-knock";
+const int ALDIS_INVITATION_ID_LEN = 16;
+const int ALDIS_INVITATION_SECRET_LEN = 32;
+export const int ALDIS_INVITATION_DEFAULT = 604800;    // 7 days, in seconds
+export const int ALDIS_INVITATION_MAX = 2592000;       // 30 days
+
+// The inviter's side of one invitation.
+export opaque struct AldisInvitation {
+    SeachestAeadKey key;
+    List<Tainted int> id;
+    int expiry;
+    int state;          // a code of contact_state.cap, changed only through contact_next
+}
+
+// A first message that came under an invitation. It is used at most once (aldis_admission_use).
+export opaque struct AldisAdmission {
+    AldisInvitation invitation;
+    List<Tainted int> message;
+}
+
+// The guest's side: what the code said.
+export opaque struct AldisInvited {
+    SeachestAeadKey key;
+    List<Tainted int> id;
+    Tainted int expiry;
+    List<Tainted int> inviter;      // SHA-384 fingerprint of the inviter's IKsig
+}
+
+export enum AldisInvitationResult { Ok(AldisInvitation invitation, List<Tainted int> code, List<Tainted int> parcel), Error(string reason) }
+export enum AldisInvitedResult { Ok(AldisInvited invited), Error(string reason) }
+
+private List<Tainted int> aldis_invitation_ad(string label, List<Tainted int> id) {
+    return aldis_concat(aldis_enc_label(label), aldis_enc(ALDIS_TAG_INVITATION_ID, id));
+}
+
+// An invitation for one person, ending `lasts` seconds from now, that offers this bundle.
+export AldisInvitationResult aldis_invitation_new(SeachestModule m, AldisBundle bundle, int now, int lasts) {
+    if (lasts < 1 || lasts > ALDIS_INVITATION_MAX) { return AldisInvitationResult.Error("P1: an invitation lasts at most 30 days"); }
+    match (seachest_random(m, ALDIS_INVITATION_ID_LEN + ALDIS_INVITATION_SECRET_LEN)) {
+        case Ok(drawn, _a) {
+            List<Tainted int> id = aldis_slice(drawn, 0, ALDIS_INVITATION_ID_LEN);
+            List<Tainted int> secret = aldis_slice(drawn, ALDIS_INVITATION_ID_LEN, drawn.len());
+            AldisInvitationResult out = aldis_invitation_with(m, bundle, id, secret, now + lasts);
+            aldis_wipe(drawn);
+            aldis_wipe(secret);
+            return out;
+        }
+        case Error(why) { return AldisInvitationResult.Error("P1: " + why); }
+    }
+}
+
+private AldisInvitationResult aldis_invitation_with(SeachestModule m, AldisBundle bundle, List<Tainted int> id, List<Tainted int> secret, int expiry) {
+    match (aldis_fingerprint(m, bundle.owner.sig_pub)) {
+        case Ok(fp) {
+            match (seachest_aead_key_import(m, secret)) {
+                case Ok(key, _a) {
+                    match (seachest_aead_seal(m, key, aldis_invitation_ad(ALDIS_LABEL_P1_PARCEL, id), aldis_bundle_encode(bundle))) {
+                        case Ok(parcel, _b) {
+                            List<Tainted int> code = aldis_enc_label(ALDIS_LABEL_P1);
+                            aldis_put(code, aldis_enc(ALDIS_TAG_INVITATION_ID, id));
+                            aldis_put(code, aldis_enc(ALDIS_TAG_INVITATION_SECRET, secret));
+                            aldis_put(code, aldis_enc(ALDIS_TAG_EXPIRY, aldis_u64(expiry)));
+                            aldis_put(code, aldis_enc(ALDIS_TAG_FINGERPRINT, fp));
+                            AldisInvitation made = new AldisInvitation{key: key, id: id, expiry: expiry, state: contact_next(CONTACT_NONE, CONTACT_EV_INVITE)};
+                            return AldisInvitationResult.Ok(made, aldis_enc(ALDIS_TAG_INVITATION, code), parcel);
+                        }
+                        case Error(why) {
+                            seachest_aead_key_zeroise(key);
+                            return AldisInvitationResult.Error("P1: " + why);
+                        }
+                    }
+                }
+                case Error(why) { return AldisInvitationResult.Error("P1: " + why); }
+            }
+        }
+        case Error(why) { return AldisInvitationResult.Error(why); }
+    }
+}
+
+// The name the parcel and the knock travel under. The server learns this and nothing of the owner's.
+export List<Tainted int> aldis_invitation_id(AldisInvitation i) { return aldis_copy(i.id); }
+
+private void aldis_invitation_event(AldisInvitation i, int event) {
+    i.state = contact_next(i.state, event);
+    if (contact_may_knock(i.state) == 0) { seachest_aead_key_zeroise(i.key); }
+}
+
+// Whether the invitation can still be used at `now`. One found past its end is erased.
+export bool aldis_invitation_is_open(AldisInvitation i, int now) {
+    if (now >= i.expiry) { aldis_invitation_event(i, CONTACT_EV_EXPIRE); }
+    return contact_may_knock(i.state) == 1;
+}
+
+// Take an invitation back: whoever holds its code can do nothing with it now.
+export void aldis_invitation_withdraw(AldisInvitation i) { aldis_invitation_event(i, CONTACT_EV_WITHDRAW); }
+
+// A message from the network, against one invitation. none for everything but a knock made with that
+// invitation's secret while it is out: nothing else is read, nothing is changed, no reason is given.
+export AldisAdmission? aldis_invitation_open(SeachestModule m, AldisInvitation i, List<Tainted int> knock, int now) {
+    if (!aldis_invitation_is_open(i, now)) { return none; }
+    AldisReader outer = aldis_reader(knock);
+    List<Tainted int> body = aldis_take(outer, ALDIS_TAG_KNOCK, 1, ALDIS_MAX_FIELD);
+    if (!aldis_done(outer)) { return none; }
+    AldisReader r = aldis_reader(body);
+    List<Tainted int> id = aldis_take(r, ALDIS_TAG_INVITATION_ID, ALDIS_INVITATION_ID_LEN, ALDIS_INVITATION_ID_LEN);
+    List<Tainted int> sealed = aldis_take(r, ALDIS_TAG_KNOCK_BODY, 1, ALDIS_MAX_FIELD);
+    if (!aldis_done(r)) { return none; }
+    if (!aldis_same(id, i.id)) { return none; }
+    match (seachest_aead_open(m, i.key, aldis_invitation_ad(ALDIS_LABEL_P1_KNOCK, i.id), sealed)) {
+        case Ok(message, _a) { return new AldisAdmission{invitation: i, message: message}; }
+        case Error(_why) { return none; }
+    }
+}
+
+// The initial message an admission let in, for P4 (handshake.cap).
+export List<Tainted int> aldis_admission_message(AldisAdmission a) { return aldis_copy(a.message); }
+
+// Is the invitation this message came under still unused and not withdrawn?
+export bool aldis_admission_stands(AldisAdmission a) { return contact_may_knock(a.invitation.state) == 1; }
+
+// Use the invitation up. P4 does so when it accepts the message (aldis_p4_accept).
+export void aldis_admission_use(AldisAdmission a) { aldis_invitation_event(a.invitation, CONTACT_EV_KNOCK); }
+
+// --- The guest ------------------------------------------------------------------------------------
+
+// Read a code somebody handed over.
+export AldisInvitedResult aldis_invitation_read(SeachestModule m, List<Tainted int> code, int now) {
+    AldisReader outer = aldis_reader(code);
+    List<Tainted int> body = aldis_take(outer, ALDIS_TAG_INVITATION, 1, 1024);
+    if (!aldis_done(outer)) { return AldisInvitedResult.Error("P1: not an invitation"); }
+    AldisReader r = aldis_reader(body);
+    aldis_take_label(r, ALDIS_LABEL_P1);
+    List<Tainted int> id = aldis_take(r, ALDIS_TAG_INVITATION_ID, ALDIS_INVITATION_ID_LEN, ALDIS_INVITATION_ID_LEN);
+    List<Tainted int> secret = aldis_take(r, ALDIS_TAG_INVITATION_SECRET, ALDIS_INVITATION_SECRET_LEN, ALDIS_INVITATION_SECRET_LEN);
+    Tainted int expiry = aldis_read_u64(aldis_take(r, ALDIS_TAG_EXPIRY, 8, 8), 0);
+    List<Tainted int> inviter = aldis_take(r, ALDIS_TAG_FINGERPRINT, ALDIS_HASH, ALDIS_HASH);
+    if (!aldis_done(r)) { return AldisInvitedResult.Error("P1: not an invitation"); }
+    if (expiry <= now) { return AldisInvitedResult.Error("P1: this invitation has ended"); }
+    match (seachest_aead_key_import(m, secret)) {
+        case Ok(key, _a) {
+            aldis_wipe(secret);
+            return AldisInvitedResult.Ok(new AldisInvited{key: key, id: id, expiry: expiry, inviter: inviter});
+        }
+        case Error(why) { return AldisInvitedResult.Error("P1: " + why); }
+    }
+}
+
+// The name to ask the server for the parcel by.
+export List<Tainted int> aldis_invited_id(AldisInvited i) { return aldis_copy(i.id); }
+
+// The bundle in the parcel, which must be the inviter's. P4 checks its signatures.
+export AldisBundleResult aldis_invitation_bundle(SeachestModule m, AldisInvited i, List<Tainted int> parcel) {
+    match (seachest_aead_open(m, i.key, aldis_invitation_ad(ALDIS_LABEL_P1_PARCEL, i.id), parcel)) {
+        case Ok(bytes, _a) {
+            match (aldis_bundle_decode(bytes)) {
+                case Ok(b) {
+                    match (aldis_fingerprint(m, b.owner.sig_pub)) {
+                        case Ok(fp) {
+                            if (!aldis_same(fp, i.inviter)) { return AldisBundleResult.Error("P1: these are not the inviter's keys"); }
+                            return AldisBundleResult.Ok(b);
+                        }
+                        case Error(why) { return AldisBundleResult.Error(why); }
+                    }
+                }
+                case Error(why) { return AldisBundleResult.Error(why); }
+            }
+        }
+        case Error(_why) { return AldisBundleResult.Error("P1: this parcel does not belong to the invitation"); }
+    }
+}
+
+// The guest's initial message (P4), sealed for the inviter.
+export AldisBytes aldis_invitation_knock(SeachestModule m, AldisInvited i, List<Tainted int> message) {
+    match (seachest_aead_seal(m, i.key, aldis_invitation_ad(ALDIS_LABEL_P1_KNOCK, i.id), message)) {
+        case Ok(sealed, _a) {
+            List<Tainted int> body = aldis_enc(ALDIS_TAG_INVITATION_ID, i.id);
+            aldis_put(body, aldis_enc(ALDIS_TAG_KNOCK_BODY, sealed));
+            return AldisBytes.Ok(aldis_enc(ALDIS_TAG_KNOCK, body));
+        }
+        case Error(why) { return AldisBytes.Error("P1: " + why); }
+    }
+}

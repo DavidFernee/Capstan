@@ -38,16 +38,46 @@ users as a short word list and a QR code.
 4. The server allocates a mailbox and adds the account to the key transparency log (P3). The phone
    confirms its own entry before the account is usable.
 
-**Usernames.** Optional, unique, and changeable. A username is found only by exact match, never by
-search or suggestion, and is mapped to the account in P3 so the server cannot redirect it.
+**Names.** The name a person goes by is part of their encrypted profile (P7), which only contacts can
+read. There are no usernames to look up: an exact-match lookup tells anybody who tries a name whether
+it is in use.
 
-**Finding people.** By username, by scanning a QR code in person, or by an invitation link (P6 rules
-apply). The address book is never uploaded, so the Intel SGX contact-discovery service Signal relies
-on is not needed.
+**Finding people.** Only by an invitation, handed over in person as a QR code or sent some other way.
+The address book is never uploaded, so the Intel SGX contact-discovery service Signal relies on is not
+needed.
 
-**Strangers.** A first message from someone not in your contacts arrives as a request: text only, no
-images, files or link previews, and no read receipt until you accept. Accounts that send many
-requests are slowed down by further proof-of-work.
+**Strangers.** Decided by David on 27 December 2026: "You won't be able to be contacted by untrusted
+people unless you specifically request." The invitation is the request. There are no message requests,
+and no setting that allows them.
+
+**Invitations** (`lib/aldis/invitation.cap`, `contacts.cap`). With `id` 16 random bytes and `s` 32:
+
+```
+code   = enc(INVITATION, "Aldis-v1-P1-invitation" || id || s || end time || SHA-384(IKsig))
+parcel = AES-256-GCM(s, ad = "Aldis-v1-P1-parcel" || id, prekey bundle)      left with the server, under id
+knock  = enc(KNOCK, id || AES-256-GCM(s, ad = "Aldis-v1-P1-knock" || id, P4 initial message))
+```
+
+1. The bundle in a parcel holds one-time prekeys that no other invitation has offered. If none are
+   left the phone makes more; it never falls back to the last-resort key.
+2. The guest refuses a parcel whose identity key does not have the fingerprint in the code, then checks
+   the bundle as P4 says.
+3. The inviter opens a knock only under an invitation that is still out. The invitation is used up when
+   the knock's own first P5 message has opened, at the same moment as the one-time prekeys. A damaged
+   or forged knock uses up nothing.
+4. A knock that fails anywhere gives the app one answer, "nothing", with no reason to show or to leak.
+
+**What the server must do** (not built: there is no server yet). Hold a parcel under its id until it is
+fetched or ends. Accept a knock for any id at all and answer the same way whether or not it exists.
+Never offer a bundle by account.
+
+**What this does not hide.** Whoever holds a live invitation knows the inviter exists: that is its
+purpose. The server sees that some id had a parcel, a fetch and a knock, and with P12's relays not whose
+they were. A person with your phone, or a contact who tells others about you, is outside this.
+
+**Organizations.** An organization on Schooner's signed list has its Aldis key in the list. Being
+listed does not let it write: the person chooses it, and the phone then sends it an invitation sealed to
+that key. That step is still to be designed.
 
 **Closing an account.** The primary device publishes a signed closure entry in P3, so contacts' apps
 stop sending to it and nobody can reuse the account.
@@ -61,7 +91,8 @@ network, and states plainly what remains visible.
 **Sealed sending.** The sender's identity travels only inside the encrypted envelope. To stop
 anonymous spam, each account holds a delivery secret that it shares only with its contacts, inside
 their encrypted sessions. The server keeps a SHA-384 hash of it and accepts an anonymous message
-only with the matching secret. A stranger's message request (P1) instead carries a proof of work.
+only with the matching secret. A knock (P1) is accepted for any invitation id, with one answer for all of
+them. Removing a contact replaces the delivery secret and gives the new one to everybody else.
 
 **Separate connections.** Phones fetch their own mail over one connection and send over a different,
 unauthenticated one, both through P12's relays. The server cannot tie a sent message to the sender's
@@ -313,6 +344,8 @@ The secret desk syncs only in person, over a cable, so it needs no network conne
 | # | Property | Statement |
 | --- | --- | --- |
 | P1.1 | No identifier required | Registration completes with nothing but key material and a proof of work |
+| P1.3 | Contact only by invitation | Without the owner's own invitation, no sequence of messages makes anybody a contact or has a first message read |
+| P1.4 | One invitation, one person | An invitation that was used, withdrawn or has ended lets nobody in |
 | P1.2 | Account ownership | No entry for an account reaches the log without its identity key's signature |
 | P7.1 | Sender anonymity | Given relayed connections, the server cannot link a sealed message to its sender's account |
 | P7.2 | Size hiding | Messages of different lengths within one size bucket are indistinguishable to the server |
