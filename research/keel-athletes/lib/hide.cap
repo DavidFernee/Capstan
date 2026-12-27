@@ -62,13 +62,13 @@ export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
         if(head){f.grain[o]=f.grain[o]+red;if(f.grain[o+1]<=0){f.grain[o+1]=m_min(f.grain[o+1]-brown,0);}continue;}
         red+=flush;int side_=tag%2;int s=1-2*side_;
         // Skin that is folded and rubbed at elbow, knee and knuckle is redder on pale people and browner on brown ones.
-        int rub=0;if(tag>=30&&tag<46){P3 e=h.now[H_FORE+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,-4*per,-34*per))*1000/(46*per),0);}if(tag>=50&&tag<70){P3 e=h.now[H_SHIN+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,0,44*per))*1000/(58*per),0);}
+        int rub=0;if(tag>=30&&tag<46){P3 e=h.now[H_FORE+side_].back(p);rub=m_max(1000-far_apart(e,p3(0,-4*per,-34*per))*1000/(46*per),0);}if(tag>=50&&tag<70){P3 e=h.now[H_SHIN+side_].back(p);rub=m_clamp((60*per-far_apart(e,p3(0,6*per,40*per)))*1000/(34*per),0,1000);}
         if(tag>=46&&tag<50){
             // The palm, and the front of the fingers, which face a place just off the middle of it.
             At_ d=h.now[bone];P3 c=d.put(-s*44*per,-84*per,0);P3 w=one_long(less(c,p));int face_=(f.nor[o]*(w.x>>6)+f.nor[o+1]*(w.y>>6)+f.nor[o+2]*(w.z>>6))>>14;palm=m_clamp((face_-1200)/8,0,1000);palm=palm*m_clamp((dot_(less(p,r.hand[side_].o),on[side_])+4*per)*1000/(20*per),0,1000)/1000;red+=palm*110/1000;
             int k=0;while(k<r.joints.len()){if(r.joint_of[k]==side_){int far=far_apart(p,r.joints[k]);int wide=13*per;if(k%3!=0){wide=9*per;}rub=m_max(rub,(1000-far*1000/wide)*(1000-palm)/1000);}k+=1;}
             if(q.y< -110*per){red+=60;}if(tag>=48){red+=260;palm=700;}}
-        red+=rub*h.ruddy/1000*(1100-deep)/1000*26/100;brown+=rub*deep/1000*150/1000;if(tag==60||tag==61){red+=40;}
+        red+=rub*h.ruddy/1000*(1100-deep)/1000*44/100;brown+=rub*(deep+120)/1000*150/1000;if(tag==60||tag==61){red+=40;}
         int e=vein[v]*(1000-palm)/1000*(250+m_min(h.veins,750))/1000;red-=e*470/1000;dark+=e*(62+m_max(700-deep,0)*70/700)/1000;
         f.grain[o]=red;if(palm>0){f.grain[o+1]=palm-brown*(1000-palm)/1000;}else{f.grain[o+1]=-brown;}f.grain[o+2]=dark;}
 }

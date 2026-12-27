@@ -22,3 +22,5 @@
   Ten styles that are not good enough yet are no longer given to anybody. A curly top with a fade no longer stops the program on some heads.
 - Research prototypes (`research/keel-hair/`, `research/keel-athletes/`): the newest people and the newest hair are in one place. Somebody made with
   `anyone` or `person_for` has this hair without a program choosing it, and long hair swings when they are carried by `lively`.
+- Research prototype (`research/keel-hair/`): hair goes under a hat. It is pressed into the room inside a cap, a beanie or a brimmed hat, none comes through
+  the cloth, a tail goes out by the opening in the back of a cap, and a hat sits higher on thick hair (`onto/under_hat.cap`).
