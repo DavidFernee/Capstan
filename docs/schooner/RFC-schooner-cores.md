@@ -106,8 +106,8 @@ on two cores at once. It can be added to C later, for the memory of that program
 
 ## 6. What still leaks
 
-- **The shared cache.** Cores share a large cache, and how full it is can be timed. Programs have no fine clock (only storage has
-  one), but a program can count its own work. The answer is to give each core its own colours of memory pages, so that they never share a
+- **The shared cache.** Cores share a large cache, and how full it is can be timed. Programs have no fine clock (only storage, the network program and
+  the approver have one), but a program can count its own work. The answer is to give each core its own colours of memory pages, so that they never share a
   part of the cache. It needs to know how the processor maps memory to its cache, which a virtual machine may hide.
 - **The memory's own speed.** Two cores that both read much slow each other. Nothing we know of closes that on common processors. For a
   robot it means that the motor core's times have to be measured with the other cores as busy as they can be.
