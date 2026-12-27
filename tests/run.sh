@@ -1283,6 +1283,12 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   else
     bad "launcher of result records (I03)" "$out"
   fi
+  # A direct image is published only with a record of what it was made from, every digest computed twice (X12).
+  if out="$($PY "$ROOT/tests/tools/ccam_binding.py" "$ROOT" "$ROOT/bin/capstan-test" 2>&1)"; then
+    ok "$out"
+  else
+    bad "binding records of direct images (I07)" "$out"
+  fi
 fi
 
 section "Capstan-native verification: freestanding Linux x86-64 native backend"

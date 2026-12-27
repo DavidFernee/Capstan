@@ -2,8 +2,12 @@
 # capstan-record: run a native image that reports its result as a record on descriptor 3, and give
 # that result, or say that there is none (interface I03, programme/native-compiler/G1-WP3-I03-CONTRACT.md).
 #
+#   capstan-record --binding RECORD [--deadline MS] IMAGE
 #   capstan-record --functions FILE --max-steps N [--deadline MS] IMAGE
 #
+# RECORD is the image's binding record (bin/capstan-test native --direct --direct-record --binding,
+# docs/architecture/CCAM-BINDING.md). It names the image by digest, so another image is refused, and
+# it gives the function table and the step limit. Without one:
 # FILE is the function table of the program the image was built from, one line per function in
 # order: its number of instructions, a space, and its name's bytes in hexadecimal. N is the step
 # limit the image was built with. MS is the wall-clock deadline, 5000 unless given, 1 to 3600000.
@@ -40,6 +44,7 @@ if not (sys.flags.isolated and sys.flags.no_site):
 
 import fcntl
 import hashlib
+import importlib.util
 import json
 import re
 import resource
@@ -122,6 +127,22 @@ def read_functions(path):
     if not 1 <= len(table) <= MAX_FUNCTIONS:
         fail("the function table must have 1 to %d functions" % MAX_FUNCTIONS)
     return table
+
+
+def read_binding(path):
+    """(record, function table, step limit) of a binding record whose own digests agree."""
+    tool = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "ccam_binding.py")
+    spec = importlib.util.spec_from_file_location("ccam_binding", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        record = module.read_published(path)
+    except (module.Refused, OSError) as e:
+        fail("the binding record is refused: %s" % e)
+    if not record["budget"]["reports_record"]:
+        fail("the binding record is of an image that reports no record (build it with --direct-record)")
+    table = [(len(f["instructions"]), f["name"].encode("ascii")) for f in record["ccam"]["functions"]]
+    return module, record, table, record["budget"]["max_steps"]
 
 
 def memory_file(name):
@@ -224,13 +245,14 @@ def run(image_bytes, deadline_ms):
 
 def main(argv):
     options = {}
-    while argv and argv[0] in ("--functions", "--max-steps", "--deadline"):
+    while argv and argv[0] in ("--binding", "--functions", "--max-steps", "--deadline"):
         if len(argv) < 2 or argv[0] in options:
             fail("%s needs one value, once" % argv[0])
         options[argv[0]] = argv[1]
         argv = argv[2:]
-    if len(argv) != 1 or argv[0].startswith("-") or "--functions" not in options or "--max-steps" not in options:
-        fail("usage: capstan-record --functions FILE --max-steps N [--deadline MS] IMAGE")
+    given = set(options) - {"--deadline"}
+    if len(argv) != 1 or argv[0].startswith("-") or given not in ({"--binding"}, {"--functions", "--max-steps"}):
+        fail("usage: capstan-record (--binding RECORD | --functions FILE --max-steps N) [--deadline MS] IMAGE")
 
     def number(option, normal, low, high):
         text = options.get(option, normal)
@@ -238,10 +260,15 @@ def main(argv):
             fail("%s must be %d to %d" % (option, low, high))
         return int(text)
 
-    max_steps = number("--max-steps", "", 0, MAX_STEPS)
     deadline_ms = number("--deadline", "5000", 1, 3600000)
-    functions = read_functions(options["--functions"])
     image = read_whole(argv[0], MAX_IMAGE, "the image")
+    if "--binding" in options:
+        module, bound, functions, max_steps = read_binding(options["--binding"])
+        if module.image_entry("published-image", image) != bound["published"]:
+            fail("the image is not the one the binding record names")
+    else:
+        max_steps = number("--max-steps", "", 0, MAX_STEPS)
+        functions = read_functions(options["--functions"])
     answer = {}
     try:
         answer = decode(run(image, deadline_ms), functions, max_steps)
@@ -252,6 +279,8 @@ def main(argv):
     except OSError as e:
         fail("cannot run the image (%s)" % e.strerror)
     answer["image_sha256"] = hashlib.sha256(image).hexdigest()
+    if "--binding" in options:
+        answer["binding_sha256"] = bound["binding_sha256"]
     print(json.dumps(answer, sort_keys=True))
     return code
 

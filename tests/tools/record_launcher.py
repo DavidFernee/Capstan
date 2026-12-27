@@ -82,6 +82,7 @@ CASES = [
     ("nothing written", GOOD, "", no("record_size")),
     ("47 bytes", GOOD[:47], WRITE, no("record_size")),
     ("a byte after the record", GOOD + b"\0", WRITE, no("record_framing")),
+    ("a second record after the first", GOOD + GOOD, WRITE, no("record_framing")),
     ("wrong magic", record(magic=b"CCAMRES1"), WRITE, no("record_framing")),
     ("wrong version", record(version=2), WRITE, no("record_framing")),
     ("name of 1,025 bytes", trap(2, b"m" * 1025), WRITE, no("record_framing")),

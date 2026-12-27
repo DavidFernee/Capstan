@@ -110,7 +110,8 @@ def main():
                   "compiler/privileged_pin.cap", "build/privileged_table.cap"]
         drivers = {
             "native_driver": common + ["verification/ccam_core.cap", "verification/ccam_calls.cap", "verification/ccam_lowering.cap",
-                                       "verification/ccam_native_x64.cap", "verification/ccam_direct_elf.cap", "tools/native_driver.cap"],
+                                       "verification/ccam_native_x64.cap", "verification/ccam_direct_elf.cap", "verification/ccam_binding.cap",
+                                       "tools/native_driver.cap"],
             "native_aggregate_driver": common + ["verification/ccam_aggregate_native_checked_entry.cap", "tools/native_aggregate_driver.cap"],
         }
         cc = CAPSTAN_LINK
