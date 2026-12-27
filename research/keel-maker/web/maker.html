@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Keel game maker</title>
+<meta name="claude:search" content="A game maker in a page. You type what game you want in plain words, such as a sunset harbour with crates to collect and sharks that chase you, and it makes a small 3D game to play at once. The game can then be changed with more words or by hand: place, light, weather, things and rules.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff4df,#10272d);--ink:light-dark(#17323a,#f6efe0);--soft:light-dark(#ffe3b3,#1b3b43);--line:light-dark(#d9b77c,#3d646d);--go:#d9441a;--teal:light-dark(#0f5a66,#8fdbe2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Nunito Sans',system-ui,sans-serif;overflow-x:clip}
+.all{display:grid;grid-template-columns:minmax(330px,410px) minmax(0,1fr);height:100%}
+aside{overflow-y:auto;padding:18px 18px 28px}
+h1,h2,button,.title{font-family:Fredoka,'Nunito Sans',system-ui,sans-serif}h1{font-size:32px;line-height:1.05;margin:0 0 12px;font-weight:600}h2{font-size:20px;margin:22px 0 8px;font-weight:600}
+textarea,select,input{font:inherit;font-size:16px;color:inherit;background:light-dark(#fff,#0b1d22);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;width:100%}
+textarea{min-height:92px;resize:vertical;display:block}
+button{font-size:16px;font-weight:500;color:var(--ink);background:var(--soft);border:0;border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button.go{background:var(--go);color:#fff}button:disabled{opacity:.45;cursor:default}
+:is(button,textarea,select,input,summary):focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.row button{flex:1 1 auto}
+#ideas button{font:600 14px/1.25 'Nunito Sans',system-ui,sans-serif;text-align:left;padding:8px 12px;flex:1 1 100%}
+#told{margin-top:12px}#told p{margin:4px 0}#heard{color:var(--teal)}#heard s{color:var(--go);text-decoration:underline wavy;text-underline-offset:3px}
+.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}label{font-weight:700;font-size:14px}label select,label input{font-weight:400;margin-top:2px}
+.thing{display:grid;grid-template-columns:44px 40px 44px minmax(0,1fr) 44px;gap:4px;align-items:center;padding:8px 0;border-top:1.5px solid var(--line)}.thing b{font-size:17px}.thing .n{text-align:center;font-weight:700}.thing button{padding:0;font-size:22px}
+.thing .how{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.thing select{padding:8px 4px 8px 8px}
+main{position:relative;background:#2a5c74;min-height:0;color:#fff}main canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;padding:12px;pointer-events:none;flex-wrap:wrap}.bar button{pointer-events:auto;background:#0f3f48e6;color:#fff}.bar .title{font-size:24px;margin-right:auto;text-shadow:0 1px 5px #000a}
+#touch{position:absolute;left:0;right:0;bottom:64px;display:none;gap:8px;padding:0 12px}#touch button{flex:1;min-height:64px;background:#0f3f48bf;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;padding:4px}
+@media(pointer:coarse){#touch{display:flex}#keys{display:none}}#keys{margin:6px 0 0;font-size:15px}
+#wait{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;background:#2a5c74}
+details{margin-top:18px}summary{cursor:pointer;font-weight:700;min-height:32px}#text{font:14px/1.45 ui-monospace,Menlo,monospace;min-height:230px;margin-top:6px}
+.small{font-size:14px;margin:8px 0 0}
+@media(max-width:760px){.all{display:flex;flex-direction:column;height:auto}main{order:-1;height:min(62dvh,560px);position:sticky;top:0;z-index:2;flex:none}aside{overflow:visible}.bar .title{font-size:20px;flex:1 1 100%}}
+@media(max-width:760px) and (pointer:coarse){.bar .title{position:absolute;left:12px;bottom:134px}}
+</style></head><body><div class="all">
+<aside>
+<h1>Game maker</h1>
+<label for="ask">What game would you like?</label>
+<textarea id="ask" maxlength="600" placeholder="Say where it is, who you are, what to collect and what to look out for"></textarea>
+<div class="row"><button id="new" class="go">Make a new game</button><button id="change">Change this game</button></div>
+<div id="told" role="status"><p id="heard"></p><p id="notes"></p><p id="tried"></p></div>
+<p id="keys">Arrow keys or WASD to move, <span id="space">space to jump</span>, C to change the view.</p>
+<h2>Try one of these</h2><div class="row" id="ideas"></div>
+<h2>Change it by hand</h2><div class="pairs" id="choices"></div>
+<h2>Things in it</h2><div id="things"></div>
+<label for="add">Add a thing<select id="add"></select></label>
+<details><summary>The game as text</summary><p class="small">This is the whole game. Copy it to keep or share it, or paste one here. Text that isn't a game in these words is refused.</p><textarea id="text" spellcheck="false" aria-label="The game as text"></textarea><div class="row"><button id="copy">Copy</button><button id="use">Use this text</button></div></details>
+<p class="small">Trial version. Your words are read by a fixed word list, not by an AI model yet, and they stay in this page.</p>
+</aside>
+<main><canvas id="scene"></canvas><canvas id="picture" tabindex="0" aria-label="The game"></canvas><div id="touch"></div>
+<div class="bar"><span class="title" id="title"></span><button id="undo" disabled>Undo</button><button id="pause">Pause</button><button id="again">Play again</button></div><div id="wait">Making the first game</div></main>
+</div><script>const WASM='@WASM@',SCENE='@SCENE@';
+@JS@</script></body></html>

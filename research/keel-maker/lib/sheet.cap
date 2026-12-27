@@ -1,0 +1,195 @@
+// Keel maker: sheet. What a game is, as a short page of plain words that anybody can read:
+//
+//     keel-sheet-1
+//     place sea
+//     light sunset
+//     ...
+//     seconds 90
+//     lives 3
+//     thing 12 crate stands collect normal
+//     thing 3 shark chases hurts giant
+//
+// Whoever writes one, a person, a language model or a stranger, it is read by `mk_sheet_from` and by nothing else. Every line has its place, every word is one of a fixed list
+// and every number has a least and a most; anything else and there is no sheet at all. So the worst that a sheet can be is a dull game: it cannot name a file, an
+// address or a program, because it has no words for them, and it cannot be too large to play.
+export const int MK_MOST_LINES = 10;        // kinds of thing
+export const int MK_MOST_EACH = 40;
+export const int MK_MOST_THINGS = 160;
+const int MK_LETTERS = 2000;                // a longer text is not looked at
+const string MK_HEAD = "keel-sheet-1";
+const int MK_ROW = 5;
+
+export opaque struct MkSheet {
+    List<int> chosen;                       // one of each list
+    int seconds;
+    int lives;
+    List<int> rows;                         // five to a kind of thing: which, how many, what it does, what it is for, how large
+
+    int long() { return self.seconds; }          // in seconds
+    int tries() { return self.lives; }
+    int has(int list) { return self.chosen[list]; }
+    // Chooses, and mends what cannot go together. False for something there is not.
+    bool choose(int list, int which) {
+        if (list < 0 || list >= MK_CHOICES || which < 0 || which >= mk_long(list)) { return false; }
+        self.chosen[list] = which;
+        if (list == MK_PLACE) { mk_fits(self); }
+        if (list == MK_PLAYER) {
+            if (which == MK_BOAT) { self.chosen[MK_PLACE] = MK_SEA; }
+            if (which == MK_BUGGY && self.chosen[MK_PLACE] == MK_SEA) { self.chosen[MK_PLACE] = MK_MEADOW; }
+        }
+        return true;
+    }
+    void lasts(int seconds) { self.seconds = gf_within(seconds, 10, 600); }
+    void gives(int lives) { self.lives = gf_within(lives, 1, 9); }
+
+    int lines() { return self.rows.len() / MK_ROW; }
+    int kind(int i) { return self.rows[i * MK_ROW]; }
+    int many(int i) { return self.rows[i * MK_ROW + 1]; }
+    int does(int i) { return self.rows[i * MK_ROW + 2]; }
+    int means(int i) { return self.rows[i * MK_ROW + 3]; }
+    int size(int i) { return self.rows[i * MK_ROW + 4]; }
+    // Where a kind of thing is on the sheet, or -1. No kind is on it twice.
+    int line_of(int kind) {
+        for (int i = 0; i < self.lines(); i += 1) { if (self.kind(i) == kind) { return i; } }
+        return -1;
+    }
+    int things() {
+        int n = 0;
+        for (int i = 0; i < self.lines(); i += 1) { n += self.many(i); }
+        return n;
+    }
+    // Those that are `means`.
+    int all_that(int means) {
+        int n = 0;
+        for (int i = 0; i < self.lines(); i += 1) { if (self.means(i) == means) { n += self.many(i); } }
+        return n;
+    }
+    // Puts a kind of thing on the sheet, or changes it there; none of it takes it off. False if there is no room.
+    bool put(int kind, int many, int does, int means, int size) {
+        if (kind < 0 || kind >= MK_KINDS || does < 0 || does >= 5 || means < 0 || means >= 5 || size < 0 || size >= 3) { return false; }
+        int at_ = self.line_of(kind);
+        if (many <= 0) {
+            if (at_ >= 0) { mk_take_off(self, at_); }
+            return true;
+        }
+        int before = 0;
+        if (at_ >= 0) { before = self.many(at_); }
+        int n = gf_least(gf_least(many, MK_MOST_EACH), MK_MOST_THINGS - self.things() + before);
+        if (n <= 0 || (at_ < 0 && self.lines() >= MK_MOST_LINES)) { return false; }
+        if (at_ < 0) {
+            at_ = self.lines();
+            for (int i = 0; i < MK_ROW; i += 1) { self.rows.push(0); }
+        }
+        self.rows[at_ * MK_ROW] = kind;
+        self.rows[at_ * MK_ROW + 1] = n;
+        self.rows[at_ * MK_ROW + 2] = does;
+        self.rows[at_ * MK_ROW + 3] = means;
+        self.rows[at_ * MK_ROW + 4] = size;
+        return true;
+    }
+
+    string text(MkWords w) {
+        List<string> l = new List<string>();
+        l.push(MK_HEAD);
+        for (int i = 0; i < MK_CHOICES; i += 1) { l.push(w.list_name(i) + " " + w.choice(i, self.chosen[i])); }
+        l.push($"seconds {self.seconds}");
+        l.push($"lives {self.lives}");
+        for (int i = 0; i < self.lines(); i += 1) {
+            l.push($"thing {self.many(i)} " + w.kind_name(self.kind(i), 1) + " " + w.choice(MK_DOES, self.does(i)) + " " + w.choice(MK_MEANS, self.means(i)) + " " + w.choice(MK_SIZE, self.size(i)));
+        }
+        l.push("");
+        return join(l, "\n");
+    }
+    // A name made of the sheet's own words: Midnight Sharks.
+    string title(MkWords w) {
+        int best = -1;
+        for (int i = 0; i < self.lines(); i += 1) {
+            if (best < 0 || mk_worth(self.means(i)) > mk_worth(self.means(best))) { best = i; }
+        }
+        string first = w.choice(MK_PLACE, self.chosen[MK_PLACE]);
+        if (self.chosen[MK_LIGHT] == 1) { first = "sunset"; }
+        if (self.chosen[MK_LIGHT] == 2) { first = "midnight"; }
+        string last = "drive";
+        if (self.chosen[MK_PLAYER] != MK_BUGGY) { last = "voyage"; }
+        if (best >= 0) { last = w.kind_name(self.kind(best), self.many(best)); }
+        return mk_capital(first) + " " + mk_capital(last);
+    }
+    // Different for different sheets, so that a saved game is not opened on another's.
+    int mark() {
+        int m = gf_mixed(self.seconds, self.lives);
+        for (int i = 0; i < MK_CHOICES; i += 1) { m = gf_mixed(m, self.chosen[i]); }
+        for (int i = 0; i < self.rows.len(); i += 1) { m = gf_mixed(m, self.rows[i]); }
+        return m & 0xFFFFFFFF;
+    }
+}
+string mk_capital(string s) { return text_ascii_upper_text(s.slice(0, 1)) + s.slice(1, s.len()); }
+int mk_worth(int means) {
+    if (means == MK_HURTS) { return 3; }
+    if (means == MK_TARGET) { return 2; }
+    if (means == MK_TO_COLLECT) { return 1; }
+    return 0;
+}
+int mk_long(int list) {
+    if (list == MK_PLACE || list == MK_GOAL) { return 4; }
+    if (list == MK_SHOOTS) { return 2; }
+    return 3;
+}
+void mk_fits(MkSheet s) {
+    if (s.chosen[MK_PLACE] == MK_SEA && s.chosen[MK_PLAYER] == MK_BUGGY) { s.chosen[MK_PLAYER] = MK_BOAT; }
+    if (s.chosen[MK_PLACE] != MK_SEA && s.chosen[MK_PLAYER] == MK_BOAT) { s.chosen[MK_PLAYER] = MK_BUGGY; }
+}
+void mk_take_off(MkSheet s, int line) {
+    List<int> kept = new List<int>();
+    for (int i = 0; i < s.rows.len(); i += 1) { if (i / MK_ROW != line) { kept.push(s.rows[i]); } }
+    s.rows = kept;
+}
+// A game with nothing in it yet.
+export MkSheet mk_sheet() {
+    List<int> l = new List<int>(MK_CHOICES, 0);
+    l[MK_PACE] = 1;
+    l[MK_HARD] = 1;
+    return new MkSheet{chosen: l, seconds: 120, lives: 3, rows: new List<int>()};
+}
+
+// A number of a sheet: plain, and within its limits.
+int mk_from(Tainted word, int least, int most) {
+    if (let n = validate_int(word)) { if (n >= least && n <= most) { return n; } }
+    return -1;
+}
+export MkSheet? mk_sheet_from(MkWords w, Tainted text) {
+    if (text.len() > MK_LETTERS) { return none; }
+    MkSheet s = mk_sheet();
+    if (let lines = text_split(text, 10, MK_CHOICES + MK_MOST_LINES + 4)) {
+        int n = lines.len();
+        if (n < MK_CHOICES + 4 || lines[0] != MK_HEAD || lines[n - 1] != "") { return none; }
+        for (int i = 0; i < MK_CHOICES + 2; i += 1) {
+            if (let words = text_split(lines[1 + i], ' ', 2)) {
+                if (words.len() != 2) { return none; }
+                if (i < MK_CHOICES) {
+                    int which = w.which(i, words[1]);
+                    if (words[0] != w.list_name(i) || which < 0) { return none; }
+                    s.chosen[i] = which;
+                } else if (i == MK_CHOICES) {
+                    s.seconds = mk_from(words[1], 10, 600);
+                    if (words[0] != "seconds" || s.seconds < 0) { return none; }
+                } else {
+                    s.lives = mk_from(words[1], 1, 9);
+                    if (words[0] != "lives" || s.lives < 0) { return none; }
+                }
+            } else { return none; }
+        }
+        bool afloat = s.chosen[MK_PLACE] == MK_SEA;
+        if ((afloat && s.chosen[MK_PLAYER] == MK_BUGGY) || (!afloat && s.chosen[MK_PLAYER] == MK_BOAT)) { return none; }
+        for (int i = MK_CHOICES + 3; i < n - 1; i += 1) {
+            if (let words = text_split(lines[i], ' ', 6)) {
+                if (words.len() != 6 || words[0] != "thing") { return none; }
+                int many = mk_from(words[1], 1, MK_MOST_EACH);
+                int kind = w.which_kind(words[2]);
+                if (many < 0 || kind < 0 || s.line_of(kind) >= 0 || s.things() + many > MK_MOST_THINGS) { return none; }
+                if (!s.put(kind, many, w.which(MK_DOES, words[3]), w.which(MK_MEANS, words[4]), w.which(MK_SIZE, words[5]))) { return none; }
+            } else { return none; }
+        }
+        return s;
+    }
+    return none;
+}

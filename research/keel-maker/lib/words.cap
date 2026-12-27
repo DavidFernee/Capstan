@@ -1,0 +1,177 @@
+// Keel maker: words. Every word that the game maker knows, in one place: for the sheet that says what a game is, and for what people ask in their own words.
+//
+//     MkWords w = mk_words();
+//     int code = w.means(word);                 // what a word from anybody stands for: a group times a hundred, and which; -1 if it is not known
+//     w.choice(MK_PLACE, 2)                     // "desert"
+//     w.kind_name(8, 3)                         // "sharks"
+//
+// A word from outside is only ever compared with these. What goes on from here is the number of the one it is the same as, never the word itself, so nothing that
+// somebody types can become part of a game, a page or a file.
+
+// ---- what a sheet can say, each one of a fixed list ----
+export const int MK_PLACE = 0;
+export const int MK_LIGHT = 1;
+export const int MK_WEATHER = 2;
+export const int MK_PLAYER = 3;
+export const int MK_PACE = 4;
+export const int MK_HARD = 5;
+export const int MK_GOAL = 6;
+export const int MK_SHOOTS = 7;
+export const int MK_CHOICES = 8;
+// and what each kind of thing in it does, is for, and how large it is
+export const int MK_DOES = 8;
+export const int MK_MEANS = 9;
+export const int MK_SIZE = 10;
+export const int MK_LISTS = 11;
+
+export const int MK_SEA = 0;
+export const int MK_MEADOW = 1;
+export const int MK_DESERT = 2;
+export const int MK_SNOW = 3;
+export const int MK_BOAT = 0;
+export const int MK_BUGGY = 1;
+export const int MK_PLANE = 2;
+export const int MK_COLLECT = 0;
+export const int MK_SURVIVE = 1;
+export const int MK_SCORE = 2;
+export const int MK_CLEAR = 3;
+export const int MK_STANDS = 0;
+export const int MK_WANDERS = 1;
+export const int MK_CHASES = 2;
+export const int MK_FLEES = 3;
+export const int MK_CROSSES = 4;
+export const int MK_TO_COLLECT = 0;
+export const int MK_HURTS = 1;
+export const int MK_BLOCKS = 2;
+export const int MK_SCENERY = 3;
+export const int MK_TARGET = 4;
+
+// ---- groups of what people say ----
+export const int MW_SMALL = 0;              // a word that changes nothing: the, and a hundred like it
+export const int MW_KIND = 1;               // 100 and the kind
+export const int MW_KINDS = 2;              // the same, said of more than one
+export const int MW_CHOICE = 3;             // 300 + ten times which list + which of it
+export const int MW_ROLE = 4;               // what is to be done about what follows
+export const int MW_DOES = 5;               // what something does
+export const int MW_CHASED = 6;             // what follows does it
+export const int MW_SIZE = 7;
+export const int MW_MANY = 8;               // 800 and how many
+export const int MW_RATHER = 9;             // more, fewer, faster ...
+export const int MW_NO = 10;
+export const int MW_UNIT = 11;
+export const int MW_AM = 12;                // the player is what follows
+export const int MW_TURNS = 13;             // a new part of what is said begins
+export const int MW_OTHER = 14;             // somebody else's: a rival, a pirate
+export const int MW_GOAL = 15;
+export const int MW_JOINS = 16;             // and
+
+export const int MK_KINDS = 28;
+export const int MK_CAR = 25;
+export const int MK_SHIP = 24;
+
+const string MK_LIST_WORDS = "sea meadow desert snow/day sunset night/clear rain fog/boat buggy plane/slow steady fast/easy fair hard/collect survive score clear/no yes/stands wanders chases flees crosses/collect hurts blocks scenery target/small normal giant";
+const string MK_LIST_NAMES = "place light weather player pace challenge goal shoots does means size";
+
+// One, several, what it does and is for if nobody says, half its width and its height in mm, how high it stands off the ground; and other words for it.
+const string MK_KIND_ROWS = "coin coins stands collect 700 1400 300 money treasure gold loot penny pennies/star stars stands collect 800 1600 500/gem gems stands collect 700 1500 400 jewel jewels diamond diamonds crystal crystals ruby rubies/crate crates stands collect 750 1100 0 box boxes parcel parcels cargo package packages present presents/barrel barrels stands collect 600 1300 0 keg kegs drum drums/apple apples stands collect 650 1200 300 fruit fruits food snack snacks orange oranges/duck ducks wanders collect 700 1100 0 duckling ducklings bird birds/sheep sheep wanders collect 800 1300 0 lamb lambs animal animals/shark sharks chases hurts 1100 1300 0/crab crabs crosses hurts 900 800 0/ghost ghosts chases hurts 900 2200 400 monster monsters spook spooks spirit spirits/ufo ufos wanders hurts 1600 1300 1200 alien aliens saucer saucers spaceship spaceships/snowman snowmen stands blocks 800 2100 0/rock rocks stands blocks 1700 1700 0 boulder boulders stone stones/tree trees stands blocks 700 6500 0/pine pines stands blocks 700 8000 0/palm palms stands blocks 500 6500 0/cactus cacti stands hurts 700 3200 0 cactuses/house houses stands blocks 3600 5200 0 hut huts cottage cottages village home homes farm farms/buoy buoys stands blocks 800 2600 0/lighthouse lighthouses stands blocks 3000 19000 0/balloon balloons wanders target 900 2900 1800/cone cones stands collect 500 1000 0/iceberg icebergs stands blocks 5000 5200 0/ship ships crosses hurts 2600 6000 0 boats ferry ferries pirates/car cars crosses hurts 1500 1700 0 truck trucks lorry lorries traffic van vans/fish fish flees collect 600 900 0 fishes/barrier barriers stands blocks 1500 1200 0 wall walls fence fences";
+
+// What people say, by group. Each row is a code and the words for it.
+const string MK_SAID = "0 the of in on at to is it its that this which who my your our their game me i we you us them they will can could should would please make makes made create build design give want wants need lets let have has had there around about for from into over under up down out off then so very really just all every each through across by if when how like good nice fun little bit simple new world level map place set also only style kind type player try trying must go goes going keep swimming moving round people children kids called something things thing them it's you're there's before after between near nearby here along against past"
+    + "/300 sea ocean bay harbour harbor water lake reef island islands river/301 meadow grass grassy field fields park country countryside hills green forest woods farmland bush/302 desert outback sand sandy dunes dune mars/303 snow snowy winter arctic antarctic ice icy christmas frozen/310 day daytime sunny morning daylight/311 sunset dusk evening dawn sunrise/312 night midnight dark moonlight moonlit nighttime/320 clear fine calm/321 rain rainy raining storm stormy wet/322 fog foggy mist misty"
+    + "/330 boat dinghy speedboat sailboat canoe/331 buggy ute jeep racer kart/332 plane aeroplane airplane aircraft jet biplane helicopter"
+    + "/340 slowly/342 fast quick quickly speedy/350 easy gentle/352 hard difficult tricky tough/371 gun guns cannon cannons laser lasers"
+    + "/400 collect collecting gather gathering pick grab find finding rescue rescuing save saving deliver catch catching eat eating herd get getting fetch delivering/401 avoid avoiding dodge dodging escape escaping beware evade evading/404 shoot shooting blast blasting pop popping destroy destroying zap zapping hit hitting smash smashing"
+    + "/500 stand standing stands still waiting waits parked/501 wander wandering wanders drift drifting drifts float floating floats swim swims roam roaming/502 chase chasing chases hunts hunting follow following follows attack attacking attacks/503 flee fleeing flees run runs running away runaway hide hiding scared/504 cross crossing crosses patrol patrolling patrols passing pass"
+    + "/602 chased hunted followed attacked/700 small tiny mini/702 giant huge big large enormous massive"
+    + "/801 one an single a/802 two couple pair both/803 three/804 four/805 five few some several/806 six/807 seven/808 eight/809 nine/810 ten/812 twelve dozen/815 fifteen/820 twenty lots many heaps plenty loads bunch/814 full/830 thirty/840 forty hundred hundreds"
+    + "/900 more extra another add adding/901 fewer less/902 faster quicker/903 slower/904 easier/905 harder/906 longer/907 shorter/908 bigger larger/909 smaller"
+    + "/1000 no without remove delete never none/1100 second seconds sec secs/1101 minute minutes min mins/1102 life lives hearts/1103 time timer clock"
+    + "/1201 am are be i'm you're im as being/1200 drive driving drives steer steering pilot piloting ride riding race racing play playing/1202 sail sailing sails row rowing/1203 fly flying flies"
+    + "/1300 with while but where/1400 other rival enemy enemies pirate evil angry hungry bad wild/1501 survive surviving last lasting alive/1502 points score highscore/1600 and or plus";
+
+export opaque struct MkWords {
+    List<string> word;
+    List<int> code;
+    List<List<string>> lists;
+    List<string> names;
+    List<string> one;
+    List<string> several;
+    List<int> facts;                     // five to a kind
+
+    int choices(int list) { return self.lists[list].len(); }
+    string choice(int list, int i) { return self.lists[list][i]; }
+    string list_name(int list) { return self.names[list]; }
+    // Which of a list a word is, or -1.
+    int which(int list, Tainted word) {
+        List<string> l = self.lists[list];
+        for (int i = 0; i < l.len(); i += 1) { if (word == l[i]) { return i; } }
+        return -1;
+    }
+    int which_kind(Tainted word) {
+        for (int i = 0; i < self.one.len(); i += 1) { if (word == self.one[i]) { return i; } }
+        return -1;
+    }
+    // `word` in small letters.
+    int means(Tainted word) {
+        for (int i = 0; i < self.word.len(); i += 1) { if (word == self.word[i]) { return self.code[i]; } }
+        return -1;
+    }
+    string kind_name(int kind, int many) {
+        if (many == 1) { return self.one[kind]; }
+        return self.several[kind];
+    }
+    int usually_does(int kind) { return self.facts[kind * 5]; }
+    int usually_means(int kind) { return self.facts[kind * 5 + 1]; }
+    int half_wide(int kind) { return self.facts[kind * 5 + 2]; }
+    int tall(int kind) { return self.facts[kind * 5 + 3]; }
+    int off_ground(int kind) { return self.facts[kind * 5 + 4]; }
+    int known() { return self.word.len(); }
+    string word_at(int i) { return self.word[i]; }
+}
+
+export List<string> mk_cut(string text, int at_) {
+    if (let l = text_split_text(text, at_, 2000)) { return l; }
+    return new List<string>();
+}
+int mk_find(List<string> l, string s) {
+    for (int i = 0; i < l.len(); i += 1) { if (l[i] == s) { return i; } }
+    return 0;
+}
+export int mk_number(string s) {
+    int n = 0;
+    for (int i = 0; i < s.len(); i += 1) { n = n * 10 + s.at(i) - '0'; }
+    return n;
+}
+export MkWords mk_words() {
+    MkWords w = new MkWords{word: new List<string>(), code: new List<int>(), lists: new List<List<string>>(), names: mk_cut(MK_LIST_NAMES, ' '), one: new List<string>(),
+        several: new List<string>(), facts: new List<int>()};
+    List<string> lists = mk_cut(MK_LIST_WORDS, '/');
+    for (int i = 0; i < lists.len(); i += 1) { w.lists.push(mk_cut(lists[i], ' ')); }
+    List<string> kinds = mk_cut(MK_KIND_ROWS, '/');
+    for (int k = 0; k < kinds.len(); k += 1) {
+        List<string> row = mk_cut(kinds[k], ' ');
+        w.one.push(row[0]);
+        w.several.push(row[1]);
+        w.facts.push(mk_find(w.lists[MK_DOES], row[2]));
+        w.facts.push(mk_find(w.lists[MK_MEANS], row[3]));
+        for (int i = 4; i < 7; i += 1) { w.facts.push(mk_number(row[i])); }
+        w.word.push(row[1]);
+        w.code.push(MW_KINDS * 100 + k);
+        w.word.push(row[0]);
+        w.code.push(MW_KIND * 100 + k);
+        for (int i = 7; i < row.len(); i += 1) {
+            w.word.push(row[i]);
+            string s = row[i];
+            if (s.at(s.len() - 1) == 's' || s == "traffic" || s == "village") { w.code.push(MW_KINDS * 100 + k); } else { w.code.push(MW_KIND * 100 + k); }
+        }
+    }
+    List<string> said = mk_cut(MK_SAID, '/');
+    for (int i = 0; i < said.len(); i += 1) {
+        List<string> row = mk_cut(said[i], ' ');
+        for (int j = 1; j < row.len(); j += 1) {
+            w.word.push(row[j]);
+            w.code.push(mk_number(row[0]));
+        }
+    }
+    return w;
+}

@@ -1,0 +1,19 @@
+// uses: game-maker
+// A game from a sentence: it is read, changed by another, written out, read back, and tried by the trial player.
+int main() {
+    MkWords words = mk_words();
+    MkAsk asked = mk_ask(words, mk_sheet(), taint("Catch the runaway sheep in a foggy meadow"), true);
+    MkAsk more = mk_ask(words, asked.sheet(), taint("make it night and add 5 sheep"), false);
+    string text = more.sheet().text(words);
+    println(more.sheet().title(words));
+    List<string> lines = mk_cut(text, 10);
+    for (int i = 0; i < lines.len(); i += 1) { println(lines[i]); }
+    if (let sheet = mk_sheet_from(words, taint(text))) {
+        KeelGame<MkMade> game = mk_game(words, sheet);
+        int ticks = mm_tried(game);
+        println($"the trial player got {game.rules().got} of them in {ticks / MM_TICKS} seconds");
+    }
+    if (let _bad = mk_sheet_from(words, taint(text + "thing 3 dragon chases hurts giant\n"))) { return 1; }
+    println("and a sheet with a dragon, which there is not, is refused");
+    return 0;
+}

@@ -1,0 +1,317 @@
+// Keel maker: asks. What somebody asks for in their own words, turned into a sheet.
+//
+//     MkAsk a = mk_ask(w, sheet, text, true);           // a new game; with false, a change to that one
+//     a.sheet()   a.changes()   a.understood(i)         // the sheet, how many things were done to it, and which of the words were known
+//
+// This is a reader of words, not a language model: it knows the few hundred words in words.cap and how they usually stand together, and passes over the rest. It is what the
+// maker does without a model, and what a model's own sheets are measured against. A model writes a sheet itself, and mk_sheet_from reads that.
+export const int MK_ASKED = 600;             // letters: what is longer is not read past here
+const int MA_SEVERAL = 5;
+const int MA_NUMBER = 5000;                  // the code of a number written in figures, and up
+
+export opaque struct MkAsk {
+    MkSheet made;
+    int done;
+    List<int> from;                          // where each word is, and what it was taken for
+    List<int> to;
+    List<int> code;
+    int full;                                // things there was no room for
+    int not_me;                              // what the player asked to be and cannot be yet, or -1
+
+    MkSheet sheet() { return self.made; }
+    int changes() { return self.done; }
+    int left_out() { return self.full; }
+    int cannot_be() { return self.not_me; }
+    int words() { return self.code.len(); }
+    int begins(int i) { return self.from[i]; }
+    int ends(int i) { return self.to[i]; }
+    // 0 a word that is not known, 1 one that changes nothing, 2 one that counted
+    int understood(int i) {
+        if (self.code[i] < 0) { return 0; }
+        if (self.code[i] < 100) { return 1; }
+        return 2;
+    }
+}
+
+// What has been heard so far and not yet used.
+struct Heard {
+    int role;                                // what is to be done about the things that follow
+    int many;                                // how many of the next thing
+    int does;
+    int size;
+    int rather;
+    bool no;
+    bool be;                                 // and is said to be it
+    bool am;                                 // the player is next
+    bool other;                              // somebody else's is next
+    List<int> group;                         // the things named since the last turn
+    bool goal; bool place; bool player; bool named; bool shot;
+}
+
+bool ma_letter(int c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '\''; }
+void ma_words(MkWords w, MkAsk a, Tainted text) {
+    int n = gf_least(text.len(), MK_ASKED);
+    Tainted low = text_ascii_lower(text.slice(0, n));
+    int i = 0;
+    while (i < n) {
+        if (!ma_letter(low.at(i))) {
+            // A full stop, or a semicolon, begins something else, as `with` does.
+            if (low.at(i) == '.' || low.at(i) == ';' || low.at(i) == '!') { ma_push(a, i, i + 1, MW_TURNS * 100); }
+            i += 1;
+            continue;
+        }
+        int k = i;
+        while (k < n && ma_letter(low.at(k))) { k += 1; }
+        Tainted word = low.slice(i, k);
+        int code = w.means(word);
+        if (code < 0) {
+            if (let number = validate_int(word)) { if (number >= 0 && number <= 999) { code = MA_NUMBER + number; } }
+        }
+        ma_push(a, i, k, code);
+        i = k;
+    }
+}
+void ma_push(MkAsk a, int from, int to, int code) {
+    a.from.push(from);
+    a.to.push(to);
+    a.code.push(code);
+}
+int ma_at(MkAsk a, int i) {
+    // The next word that says something.
+    for (int k = i; k < a.code.len(); k += 1) { if (a.code[k] >= 100) { return a.code[k]; } }
+    return 0;
+}
+void ma_turns(Heard h) {
+    h.role = -1;
+    h.does = -1;
+    h.many = 0;
+    h.size = -1;
+    h.rather = -1;
+    h.no = false;
+    h.am = false;
+    h.be = false;
+    h.other = false;
+    h.group = new List<int>();
+}
+
+// One kind of thing is named, with all that was said before it.
+void ma_thing(MkWords w, MkAsk a, Heard h, int kind, bool several, bool anew) {
+    MkSheet s = a.made;
+    int line = s.line_of(kind);
+    if (h.no) {
+        if (line >= 0) { a.done += 1; }
+        bool _gone = s.put(kind, 0, 0, 0, 0);
+        h.group = new List<int>();
+        return;
+    }
+    int means = w.usually_means(kind);
+    int does = w.usually_does(kind);
+    int size = 1;
+    int many = MA_SEVERAL;
+    if (line >= 0) {
+        means = s.means(line);
+        does = s.does(line);
+        size = s.size(line);
+        many = s.many(line);
+    } else {
+        if (means == MK_TO_COLLECT) { many = 10; }
+        if (means == MK_HURTS) { many = 3; if (does == MK_STANDS) { many = 10; } }
+        if (h.other) { means = MK_HURTS; }
+    }
+    // `collect barrels, and lots of rocks`: what usually stands in the way is only collected if it comes first.
+    if (h.role == MK_TO_COLLECT && (means != MK_BLOCKS || h.group.len() == 0)) { means = MK_TO_COLLECT; }
+    // Rocks and trees that are to be avoided stop you; what moves hurts.
+    if (h.role == MK_HURTS && means != MK_BLOCKS) { means = MK_HURTS; }
+    if (h.role == MK_TARGET) { means = MK_TARGET; h.shot = true; }
+    if (h.does >= 0) { does = h.does; if (does == MK_CHASES && h.role != MK_TO_COLLECT && h.role != MK_TARGET) { means = MK_HURTS; } }
+    if (h.size >= 0) { size = h.size; }
+    if (h.many > 0 && !(h.many == 1 && several)) { many = h.many; }
+    if (h.rather == 0 && line >= 0) { if (h.many > 1) { many = s.many(line) + h.many; } else { many = many * 2 + 1; } }
+    if (h.rather == 1) { many = gf_within(many / 2, 1, MK_MOST_EACH); }
+    if (h.rather == 8) { size = 2; }
+    if (h.rather == 9) { size = 0; }
+    if (h.rather == 2) { ma_harder(a, 1); }
+    if (h.rather == 3) { ma_harder(a, -1); }
+    if (s.put(kind, many, does, means, size)) { a.done += 1; h.named = true; h.group.push(kind); } else { a.full += 1; }
+    h.many = 0;
+    h.size = -1;
+    h.does = -1;
+    h.rather = -1;
+    h.other = false;
+}
+void ma_harder(MkAsk a, int by) {
+    if (a.made.choose(MK_HARD, gf_within(a.made.has(MK_HARD) + by, 0, 2))) { a.done += 1; }
+}
+// Something said after what it is about: `sharks that chase me`.
+void ma_group(MkAsk a, Heard h, int does, int size) {
+    MkSheet s = a.made;
+    for (int i = 0; i < h.group.len(); i += 1) {
+        int line = s.line_of(h.group[i]);
+        if (line < 0) { continue; }
+        // What stands still for good does not begin to move because its neighbour in the sentence does, unless it was the last named.
+        if (does >= 0 && i + 1 < h.group.len() && (s.means(line) == MK_BLOCKS || s.means(line) == MK_SCENERY || (does == MK_CHASES && s.means(line) != MK_HURTS))) { continue; }
+        int means = s.means(line);
+        int d = s.does(line);
+        int z = s.size(line);
+        if (does >= 0) { d = does; }
+        if (size >= 0) { z = size; }
+        if (does == MK_CHASES && means != MK_TARGET) { means = MK_HURTS; }
+        if (s.put(s.kind(line), s.many(line), d, means, z)) { a.done += 1; }
+    }
+}
+void ma_player(MkAsk a, Heard h, int which) {
+    if (a.made.choose(MK_PLAYER, which)) { a.done += 1; }
+    h.player = true;
+    if (which == MK_BOAT) { h.place = true; }
+    h.am = false;
+    h.many = 0;
+    h.rather = -1;
+}
+void ma_unit(MkAsk a, Heard h, int unit) {
+    MkSheet s = a.made;
+    int n = h.many;
+    h.many = 0;
+    if (unit == 2) {
+        if (h.rather == 0) { n = s.tries() + gf_within(n, 1, 9); }
+        if (h.rather == 1) { n = s.tries() - 1; }
+        if (n > 0) { s.gives(n); a.done += 1; }
+    } else if (n > 0 && unit < 2) {
+        if (unit == 1) { n = n * 60; }
+        if (h.rather == 0) { n += s.long(); }
+        s.lasts(n);
+        a.done += 1;
+    } else if (h.rather == 0 || h.rather == 1) {
+        if (h.rather == 0) { s.lasts(s.long() * 3 / 2); } else { s.lasts(s.long() * 2 / 3); }
+        a.done += 1;
+    }
+    h.rather = -1;
+}
+
+// ---- all of it ----
+export MkAsk mk_ask(MkWords w, MkSheet before, Tainted text, bool anew) {
+    MkAsk a = new MkAsk{made: before, done: 0, from: new List<int>(), to: new List<int>(), code: new List<int>(), full: 0, not_me: -1};
+    if (anew) { a.made = mk_sheet(); }
+    MkSheet s = a.made;
+    ma_words(w, a, text);
+    Heard h = new Heard{role: -1, many: 0, does: -1, size: -1, rather: -1, no: false, be: false, am: false, other: false, group: new List<int>(), goal: false, place: false,
+        player: false, named: false, shot: false};
+    for (int i = 0; i < a.code.len(); i += 1) {
+        int code = a.code[i];
+        if (code < 100) { continue; }
+        if (code >= MA_NUMBER) { h.many = code - MA_NUMBER; continue; }
+        int which = code % 100;
+        int sort = code / 100;
+        int next = ma_at(a, i + 1);
+        if (sort == MW_KIND || sort == MW_KINDS) {
+            bool several = sort == MW_KINDS;
+            // One boat or car, with nothing to be done about it, is what the player drives.
+            bool mine = !several && (which == MK_CAR || which == MK_SHIP) && !h.other && !h.no && h.role < 0 && h.many < 2 && h.does < 0
+                && (h.am || (!h.player && next / 100 != MW_DOES));
+            if (h.be && !several && !mine && h.role < 0 && h.does < 0) { a.not_me = which; } else if (mine && which == MK_CAR) { ma_player(a, h, MK_BUGGY); } else if (mine) { ma_player(a, h, MK_BOAT); } else { ma_thing(w, a, h, which, several, anew); }
+            h.am = false;
+            h.be = false;
+        } else if (sort == MW_CHOICE && which / 10 == MK_PLAYER) {
+            if (h.other || h.role == MK_HURTS || (h.player && !h.am && next / 100 == MW_DOES)) {
+                int kind = MK_SHIP;
+                if (which % 10 == MK_BUGGY) { kind = MK_CAR; }
+                ma_thing(w, a, h, kind, false, anew);
+            } else { ma_player(a, h, which % 10); }
+        } else if (sort == MW_CHOICE) {
+            int list = which / 10;
+            if (h.no) {
+                // `no rain`, `without guns`: back to how things are if nobody says.
+                if (s.has(list) == which % 10 && s.choose(list, 0)) { a.done += 1; }
+                h.no = false;
+            } else if (s.choose(list, which % 10)) {
+                a.done += 1;
+                if (list == MK_PLACE) { h.place = true; }
+                if (list == MK_SHOOTS) { h.shot = true; }
+            }
+        } else if (sort == MW_ROLE) {
+            // `find a lighthouse` begins again; `and catch` does too.
+            ma_turns(h);
+            h.role = which;
+            if (which == MK_TARGET) { h.shot = true; if (s.choose(MK_SHOOTS, 1)) { a.done += 1; } }
+        } else if (sort == MW_DOES) {
+            if (h.group.len() > 0) { ma_group(a, h, which, -1); } else { h.does = which; }
+        } else if (sort == MW_CHASED) {
+            ma_turns(h);
+            h.does = which;
+        } else if (sort == MW_SIZE) {
+            if (h.group.len() > 0 && next / 100 != MW_KIND && next / 100 != MW_KINDS) { ma_group(a, h, -1, which); } else { h.size = which; }
+        } else if (sort == MW_MANY) {
+            h.many = which;
+            if (next == MW_KINDS * 100 && which == 1) { h.many = 0; }
+        } else if (sort == MW_RATHER) {
+            bool about = next / 100 == MW_KIND || next / 100 == MW_KINDS || next / 100 == MW_UNIT || next / 100 == MW_MANY || next / 100 == MW_SIZE || next >= MA_NUMBER;
+            if (which == 0 && next == 905) { continue; }
+            if (about || which == 0) {
+                h.rather = which;
+            } else if (which == 2 || which == 3) {
+                int by = 5 - which * 2;
+                if (h.group.len() > 0) { ma_harder(a, by); } else if (s.choose(MK_PACE, gf_within(s.has(MK_PACE) + by, 0, 2))) { a.done += 1; }
+            } else if (which == 4) { ma_harder(a, -1); } else if (which == 5) { ma_harder(a, 1); }
+            else if (which == 6) { s.lasts(s.long() * 3 / 2); a.done += 1; } else if (which == 7) { s.lasts(s.long() * 2 / 3); a.done += 1; }
+            else if (which == 8) { ma_group(a, h, -1, 2); } else if (which == 9) { ma_group(a, h, -1, 0); }
+        } else if (sort == MW_NO) {
+            ma_turns(h);
+            h.no = true;
+        } else if (sort == MW_UNIT) {
+            ma_unit(a, h, which);
+        } else if (sort == MW_AM) {
+            if (h.group.len() > 0) { ma_turns(h); }
+            // To sail is to be in a boat, and to fly in a plane, unless something else is named next.
+            if (which >= 2 && !h.player && h.role != MK_HURTS) { ma_player(a, h, (which - 2) * MK_PLANE); }
+            h.am = true;
+            h.be = which == 1;
+        } else if (sort == MW_TURNS) {
+            ma_turns(h);
+        } else if (sort == MW_OTHER) {
+            h.other = true;
+        } else if (sort == MW_GOAL) {
+            h.goal = true;
+            if (s.choose(MK_GOAL, which)) { a.done += 1; }
+        }
+    }
+    if (anew && a.done > 0) { ma_fills(w, s, h); }
+    ma_goal(s, h);
+    return a;
+}
+
+// What nobody said, so that a new game is one that can be played, in a place that suits what is in it.
+void ma_fills(MkWords w, MkSheet s, Heard h) {
+    if (!h.place) {
+        int place = MK_MEADOW;
+        if (s.line_of(8) >= 0 || s.line_of(19) >= 0 || s.line_of(MK_SHIP) >= 0 || s.line_of(26) >= 0) { place = MK_SEA; }
+        if (s.line_of(17) >= 0) { place = MK_DESERT; }
+        if (s.line_of(12) >= 0 || s.line_of(15) >= 0) { place = MK_SNOW; }
+        if (h.player && s.has(MK_PLAYER) == MK_BUGGY && place == MK_SEA) { place = MK_MEADOW; }
+        int player = s.has(MK_PLAYER);
+        bool _p = s.choose(MK_PLACE, place);
+        if (h.player) { bool _q = s.choose(MK_PLAYER, player); }
+    } else if (!h.player && s.has(MK_PLACE) != MK_SEA) { bool _r = s.choose(MK_PLAYER, MK_BUGGY); }
+    if (s.all_that(MK_TO_COLLECT) == 0 && s.all_that(MK_TARGET) == 0 && !h.shot && s.has(MK_GOAL) != MK_SURVIVE) {
+        if (s.all_that(MK_HURTS) > 0) { bool _g = s.choose(MK_GOAL, MK_SURVIVE); if (s.long() == 120) { s.lasts(60); } } else { bool _c = s.put(0, 10, MK_STANDS, MK_TO_COLLECT, 1); }
+    }
+    // Something to look at, where nothing that stands was asked for.
+    if (s.all_that(MK_BLOCKS) > 0) { return; }
+    int place = s.has(MK_PLACE);
+    if (place == MK_SEA) { bool _a = s.put(19, 5, MK_STANDS, MK_BLOCKS, 1); bool _b = s.put(20, 1, MK_STANDS, MK_BLOCKS, 1); }
+    if (place == MK_MEADOW) { bool _a = s.put(14, 16, MK_STANDS, MK_BLOCKS, 1); bool _b = s.put(18, 3, MK_STANDS, MK_BLOCKS, 1); }
+    if (place == MK_DESERT) { bool _a = s.put(13, 10, MK_STANDS, MK_BLOCKS, 1); if (s.line_of(17) < 0) { bool _b = s.put(17, 12, MK_STANDS, MK_BLOCKS, 1); } }
+    if (place == MK_SNOW) { bool _a = s.put(15, 18, MK_STANDS, MK_BLOCKS, 1); }
+}
+// A goal that can be reached with what there is.
+void ma_goal(MkSheet s, Heard h) {
+    bool can_shoot = s.all_that(MK_TARGET) + s.all_that(MK_HURTS) > 0;
+    if (h.shot && !h.goal && s.has(MK_SHOOTS) == 1 && can_shoot && s.all_that(MK_TO_COLLECT) == 0) { bool _a = s.choose(MK_GOAL, MK_CLEAR); }
+    mk_can_be_won(s);
+}
+export void mk_can_be_won(MkSheet s) {
+    bool collects = s.all_that(MK_TO_COLLECT) > 0;
+    bool clears = s.has(MK_SHOOTS) == 1 && s.all_that(MK_TARGET) + s.all_that(MK_HURTS) > 0;
+    if (s.has(MK_GOAL) == MK_CLEAR && !clears) { bool _a = s.choose(MK_GOAL, MK_COLLECT); }
+    if ((s.has(MK_GOAL) == MK_COLLECT || s.has(MK_GOAL) == MK_SCORE) && !collects) {
+        if (clears) { bool _b = s.choose(MK_GOAL, MK_CLEAR); } else { bool _c = s.choose(MK_GOAL, MK_SURVIVE); }
+    }
+}
