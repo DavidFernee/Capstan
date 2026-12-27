@@ -1,0 +1,38 @@
+- Research prototype: Keel's physics engine crumples metal, with a train striking a car and railway cars compared with published crash tests, and a ship can be planked in any timber of the materials library.
+- Research prototype: Keel works out the sound of a struck bar from its material, size and the blow, with pitches within 5% of a measured steel bar, and the thud of trodden ground, and reads the forces where bodies touch.
+- Research prototype: nothing goes through anything in Keel's physics engine: every step ends with all bodies, held or loose, and the ground clear of each other to within 2 mm, and what is moved by hand stops at what it cannot push away. Sails and clothes can be kept clear of ropes, limbs and each other in the same way.
+- Research prototype: Keel's materials library has precious metals, gemstones, and silks, wools and cottons measured in a laboratory.
+- Research prototype: Keel's materials library has European oak, celery top pine and Monterey cypress, for the twins of tall ship replicas.
+- Research prototype: Keel's physics engine can stop a person of many pieces as one body, no longer stops on overflow when a thin rope whips over people, and has an accurate mode in which a thin steel tube folds: four of five published crush tests come within 25%.
+- Research prototype: Keel works out the sound of a propeller aircraft, of boots on concrete and gravel, of a room's echo and of thunder from what makes them, measured beside real recordings, none of which is used.
+- Research prototype: Keel's physics engine runs whole trains into one another, live: carriages couple, crush, climb, zigzag and leave the rails, and a train can strike a car or the buffers. Compared with two US crash tests, a collision in Melbourne and four car tests, misses included.
+- Research prototype: a crash test dummy struck by a tram's front, for safety research and not for games, set beside published tests at 5 to 20 km/h: 12 of 38 figures come within a quarter.
+- Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands, lips and lungs do, soft to loud, with a lighter setting for games that keeps up in a browser.
+- Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.
+- Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
+- Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.
+- Research prototype: in Keel's physics engine, things that meet too fast for one step to see keep between them the push they brought; before, something light could stop something heavy dead.
+- Research prototype: Keel's clarinet is tuned as a maker tunes one, to within 5 cents on the notes tried with the register key, and its holes open and close smoothly, without clicks.
+- Research prototype: a stopped string on Keel's violin now dies as quickly as a real one does under a fingertip, and the listener sits nearer, so that one note no longer blurs the next.
+- Research prototype: Keel works out a grand piano and an upright from their hammers, strings, dampers and board: loudness and tone follow the key's speed, with a sustain pedal, half pedalling and both kinds of left pedal.
+- Research prototype: `lib/apart.cap` lets any Keel game keep people, bats, balls and posts from going through each other, however fast they move, and says what had to be put right.
+- Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
+- Research prototype: Keel works out the sound of broken water, such as a swimmer's stroke, from the bubbles it shuts in, each ringing at the pitch of its size.
+- Research prototype: two blocks that overlap while turned at about 45 degrees now always touch in Keel's physics engine; about one such pair in several thousand sank into each other unseen until they were thrown apart.
+- Research prototype: Keel's clarinet no longer crackles: the player's sway, closing fingers and landing tongue made faint clicks.
+- Research prototype: a finger that only brushes a string of Keel's violin no longer makes it squeak, and the bow hisses about as much as a real one.
+- Research prototype: the reed of Keel's clarinet now pushes air as it moves and lands softly, so its high overtones fall away as a real player's do.
+- Research prototype: Keel's clarinet, violin and piano can play together in one room, and their sound is worked out four to five times faster, with no difference an ear could hear.
+- Research prototype: the notes of Keel's grand piano are more even from key to key, as a well kept one's are.
+- Research prototype: Keel's cello and viola now have the tone of real ones to within about 2 dB on average; the cello's deep notes had been far too weak.
+- Research prototype: Keel's grand piano is as bright as a real one, low notes and high, and its notes fall fast and then sing on. `play.sh` copies its input first, so that files on a shared drive play.
+- Research prototype: Keel's clarinet starts its high notes without dropping an octave, over a wider range of lip and breath, and plays any fingering of its 24 holes.
+- Research prototype: Keel's grand piano is matched to a real one ear by ear, so loud notes no longer leap out too bright, and its high notes sing on.
+- Research prototype: Keel's piano no longer clicks when the sustain pedal comes up or goes down: strings that only ring in sympathy now die away under their dampers.
+- Research prototype: Keel's grand piano is worked out about two and a half times as fast as it plays, on one core, and the sound programs take playing piped in as it happens.
+- Research prototype: soft notes on Keel's grand piano are as bright as a real one's, to about 3 dB.
+- Research prototype: in Keel's physics engine, things left inside each other when a joint gives way now work free and come to rest, where before they jammed for good, and pinned things no longer gather speed while they sleep.
+- Research prototype: a thin thing met at speed by something beside it no longer spins faster than Keel's physics engine can count, which stopped the program; and a heap of loose pieces packed tight on the ground, such as a fallen piano's keys and hammers, comes to rest sooner. Of six falls not used in making it, two still have a piece creeping more than 60 mm in the sixth second.
+- Research prototype: Keel's violin loses a bright edge that real violins do not have, wind players no longer pop as they first take up the reed, and the last note of a piece rings out in the hall instead of being cut.
+- Research prototype: Keel's cello has its full low E, its open strings die away as a real one's do, and violin, viola and cello are as loud beside each other as real ones; `play.sh` plays a string quartet, each in its own seat, bowed or plucked, with the cello's open strings tuned under the bow, and a second cello for quintets. A plucked note no longer starts with a knock.
+- Research prototype: Keel's concert hall gave its listener left and right the wrong way round; the first violin is now heard on the left.

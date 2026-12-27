@@ -1,0 +1,102 @@
+// Keel physics, orchestra: reeds. A clarinet, worked out from the air in its bore, its 24 holes and its reed. Nothing recorded.
+//
+//   Reeded c=clarinet();
+//   c.blows(breath,lips,tongue);                           kilopascals in the mouth; newtons of lip; tongue: 0 on the reed, Q_ONE off it
+//   c.covers(hole,open);                                   hole 1 is nearest the bell, 24 the register hole; open: 0 shut, Q_ONE open
+//   c.fingers(thumb,holes,at,register,g_sharp,low_e);      or as a hand gives it: how far each finger is lifted, mm, the six holes from holes[at]; the keys 0 to Q_ONE
+//   c.drew                                                what the last thousandth of a second took out of the lungs, cubic millimetres, for keel-athletes/lib/lungs
+//   c.run(out);                                            one thousandth of a second: pushes 48 pressures, pascals at a metre, for each listener by turns
+//   c.hears(ways);  c.sways=...;  c.eases();               as for the strings (strings.cap); eases before the first note: a quarter of the work
+//
+// Numbers are science/real's. Inside, pressure is in kilopascals and flow in litres a second.
+//
+// THE BORE is a row of slices of air, each pushed by its neighbours, with the loss at the walls (friction and heat, as the root of the pitch). The measured clarinet of
+// arXiv physics/0309051, table 3, gives the bore above the bell, and the place, radius and height of every hole. The bell is the paper's model of it, a catenary that opens by e in 85 mm.
+// THE HOLES are plugs of air that must be moved, that radiate, and that lose more the faster they go. A finger or pad close above squeezes them, which flattens the note as in life.
+// THE REED is a spring that the lips load and the breath closes, and it beats against the mouthpiece. The lips shut it further as they press: 4 newtons close it, and each
+// newton takes about 1.1 kPa off the breath a note needs to start, as was measured with a blowing machine (Li and others, University of New South Wales). Its width, spring and own swing are ours, chosen for tune and for speaking.
+// Three figures were chosen so that the second register starts as willingly as a real one's: the register tube 2 mm shorter than measured, half the air pushed by the reed's tip that was first supposed,
+// and twice the loss of quick air in the holes (edges lose from 1 to 3 times what a rounded one does; a guess). Holes 1 and 2 are moved 3 mm up and opened 5%, for tune.
+// The player's breath warms the air, most at the top: 32 degrees there and 22 at the bell. We suppose the thumb's ring lifts the small pad beside it (hole 17).
+// The sound comes from each open hole and the bell, each reaching the listener after its own way. The hiss is the breath's own, and how strong it is was set by ear of the numbers, not worked out.
+const int SHORT=180;                                                                          // tenths of a millimetre the mouthpiece is shorter than measured: it stands for the reed's give too
+const int AIR=314069484;                                                                       // 1.17 kg/m3
+const int GIVES=qn(85,1000);const int WIDE=qn(60,100);
+const int SWEEP=25;                                                                            // square millimetres of air the reed pushes along, for each millimetre its tip moves
+int circle_(int r){return q_mul(PI_,q_mul(r,r));}
+const int SEALED=134218;                                     // half a thousandth open: shut
+export struct Hole { int area;int long_;int r;int slice;int part;int keep;int back;int g;int rub;int raw;int flow;int slow;int open;int gave;int aim;
+    // How far it is open: a pad or finger close above is a squeeze the air must also be driven through.
+    // The push it has had so far does not change because it narrows, so its flow must, as the mass in the way grows: a hole that closes chokes its flow and does not cut it off.
+    void opens(int f,int rate){if(f==self.open){return;}self.open=f;int before=self.g;if(f<SEALED){return;}int l=self.long_+q_mul(q_div(Q_ONE-f,f),q_mul(self.r,qn(6,10)));self.g=q_div(1000*self.area,q_mul(l,AIR))/rate;self.rub=q_div(self.raw,q_mul(f,f));
+        if(self.flow!=0&&before>0){int u=q_mul(self.flow,q_div(self.g,before));self.gave+=u-self.flow;self.flow=u;}}
+    // A fingertip and a pad are soft: they give over the last fraction of a millimetre, and the hole seals over some thousandths of a second (supposed: two thirds of the way in one). At once would click.
+    void goes(int f){self.aim=f;}
+    void moves(int rate){int to=self.aim-self.open;if(to==0){return;}int f=self.aim;if(q_abs(to)>qn(1,1000)){f=self.open+to*1000/S_RATE;}self.opens(f,rate);}
+    // Driven by a push of p for one step; gives by how much its flow grew.
+    int blow(int p){int was=self.flow;if(self.open<SEALED){self.flow=0;self.slow=0;return -was;}int g=self.g;int u=q_div(was+times(g,p+times(self.back,self.slow)),Q_ONE+times(g,self.back+q_mul(self.rub,q_abs(was))));self.flow=u;self.slow+=times(self.keep,u-self.slow);return u-was;}
+}
+// A plug of air, millimetres. keep, back: how the open air outside pushes back, at first as a mass and for quick changes as a resistance.
+Hole plug_(int r,int l,bool bell,int rate){int s=circle_(r);int mass=qn(7,10);int res=qn(17,10);if(bell){mass=qn(6133,10000);res=qn(15,10);}int c=q_div(347000*res,q_mul(mass,r))/rate;int k=q_div(q_mul(347*AIR,res),s);
+    Hole h=new Hole{area:s,long_:l,r:r,slice:0,part:0,keep:q_div(c,Q_ONE+c),back:q_div(k,Q_ONE+c),g:0,rub:0,raw:q_div(q_int(1600),q_mul(s,s)),flow:0,slow:0,open:-1,gave:0,aim:0};h.opens(Q_ONE,rate);h.aim=Q_ONE;return h;}
+export struct Reeded { int rate;string bore;string spots;List<int> marks;int n;List<int> x;List<int> kp;List<int> ku;List<int> lo;List<int> el;List<int> lk;List<Hole> holes;
+    int bent;int going;int tip;int gap;int mouth;int breath;int lips;int tongue;int quick;int airy;int hush;int hush2;Lot lot;Lot chance;int sways;List<Drift> hand;
+    List<int> ways;List<int> late;List<int> loud;List<List<int>> ring;int at;int drew;     // drew: what went through the reed in the last thousandth of a second, cubic millimetres
+    void eases(){self.rate=S_RATE;self.cuts();}
+    // Cuts the bore in slices, each as near one step of sound as may be; longer at the coarse step, where the holes would otherwise shake it apart.
+    void cuts(){List<int> d=numbers_(self.bore);int np=d.len()/2;for(int i=1;i<np;i+=1){d[2*i]=d[2*i]-SHORT;}int l=d[2*np-2];int n=l*self.rate/3577320;if(self.rate==S_RATE){n=n*88/100;}self.n=n;int dx=qn(l,10*n);self.x=new List<int>(6*n,0);self.kp=new List<int>();self.ku=new List<int>();self.lo=new List<int>();self.el=new List<int>();self.lk=new List<int>();self.holes=new List<Hole>();List<int> r=new List<int>();
+        for(int i=0;i<n;i+=1){int x=dx/2+dx*i;int k=0;while(k<np-2&&x>qn(d[2*k+2],10)){k+=1;}int f=q_div(x-qn(d[2*k],10),qn(d[2*k+2]-d[2*k],10));r.push(qn(d[2*k+1],100)+(d[2*k+3]-d[2*k+1])*f/100);}
+        for(int i=0;i<n;i+=1){int room=q_mul(circle_(r[i]),dx);self.kp.push(q_div(q_int(140880000)/self.rate,room));if(i<n-1){int thin=Q_ONE+qn(5*n-10*i,300*n);self.ku.push(q_div(1000*q_mul(PI_,q_mul(r[i],r[i+1])),q_div(q_mul(AIR,dx),thin))/self.rate);self.lo.push(q_div(2*qn(1193352,100000),r[i]+r[i+1])*16/self.rate);}}
+        int x=130;for(int k=0;k<4;k+=1){self.el.push(Q_ONE-q_exp(-q_int(x)/self.rate));self.lk.push(q_sqrt(q_int(x))/16);x=x*10;}
+        self.marks=numbers_(self.spots);List<int> h=self.marks;for(int i=0;i*3+2<h.len();i+=1){Hole o=plug_(qn(h[3*i+1],100),qn(h[3*i+2],10)+qn(h[3*i+1],250),false,self.rate);int q=q_div(qn(h[3*i]-SHORT,10),dx)-Q_ONE/2;o.slice=q/Q_ONE;o.part=q%Q_ONE;o.opens(0,self.rate);o.aim=0;self.holes.push(o);
+            // The air in the hole, as far as the pad, is part of the bore's.
+            int air=q_mul(o.area,qn(h[3*i+2],10));int v=q_div(q_int(140880000)/self.rate,self.kp[o.slice])+q_mul(air,Q_ONE-o.part);self.kp[o.slice]=q_div(q_int(140880000)/self.rate,v);v=q_div(q_int(140880000)/self.rate,self.kp[o.slice+1])+q_mul(air,o.part);self.kp[o.slice+1]=q_div(q_int(140880000)/self.rate,v);}
+        self.holes.push(plug_(r[n-1],dx/2,true,self.rate));self.quick=2*PI_*2000/self.rate;self.airy=S_RATE*2/self.rate;self.hears(self.ways);}
+    void hears(List<int> ways){self.ways=ways;int m=ways.len()/3;int k=self.holes.len();self.late=new List<int>(m*k,0);self.loud=new List<int>(4*m*k,0);self.ring=new List<List<int>>();for(int d=0;d<m;d+=1){self.ring.push(new List<int>(1024,0));}self.leans(qn(75,100));}
+    // The clarinet points down and forward, `tilt` radians from straight down. How late and how loud each hole is to each listener.
+    // Late to a part of a sample, by a cubic over the four round it: whole samples made a click each time the player swayed far enough for one more.
+    void leans(int tilt){int s=q_sin(tilt);int c=q_cos(tilt);int k=self.holes.len();List<int> h=self.marks;for(int d=0;d<self.ring.len();d+=1){int x=self.ways[3*d];int z=self.ways[3*d+2];int along=times(x,s)-times(z,c);int faces=times(x,c)+times(z,s);
+            for(int i=0;i<k;i+=1){int far=qn(660,1000);int loud=Q_ONE;if(i<k-1){far=qn(h[3*i]-SHORT,10000);loud+=faces/4;}int t=(qn(75,100)-times(far,along))/345*S_RATE;int o=d*k+i;loud=q_mul(loud,qn(446909,100000));
+                self.late[o]=t/Q_ONE-1;int f=t%Q_ONE;int g=Q_ONE-f;int up=times(f,Q_ONE+f);int down_=times(g,Q_ONE+g);o=4*o;
+                self.loud[o]=-times(loud,times(f,down_)/6);self.loud[o+1]=times(loud,times(Q_ONE+f,down_)/2);self.loud[o+2]=times(loud,times(up,Q_ONE+g)/2);self.loud[o+3]=-times(loud,times(up,g)/6);}}}
+    void blows(int breath,int lips,int tongue){self.breath=breath;self.lips=lips;self.tongue=tongue;}
+    void covers(int hole,int open){self.holes[hole-1].goes(open);}
+    void lifts_(int hole,int mm){Hole h=self.holes[hole-1];h.goes(q_clamp(q_div(2*mm,h.r),0,Q_ONE));}
+    // What the fingers do to the holes: thumb, then left and right hand from the top. The ring keys, and the keys that stand open below the lowest finger, follow.
+    void fingers(int thumb,List<int> holes,int at,int register,int g_sharp,int low_e){self.lifts_(18,thumb);self.lifts_(16,holes[at]);self.lifts_(14,holes[at+1]);self.lifts_(11,holes[at+2]);self.lifts_(8,holes[at+3]);self.lifts_(6,holes[at+4]);self.lifts_(5,holes[at+5]);
+        int third=self.holes[13].aim;self.covers(12,third);self.covers(13,third);self.covers(17,self.holes[17].aim);self.covers(9,q_min(q_min(self.holes[4].aim,self.holes[5].aim),self.holes[7].aim));self.covers(24,register);self.covers(10,g_sharp);int low=q_mul(qn(7,10),Q_ONE-low_e);self.covers(1,low);self.covers(2,low);self.covers(3,low);}
+    // One step of the air, blown into at the top by `in_` litres a second.
+    // x: six numbers for each slice, side by side as they are written together: its pressure, the flow out of it, and four slower and slower copies of that flow, for what the wall takes.
+    void step(int in_){int n=self.n;List<int> x=self.x;List<int> ku=self.ku;List<int> lo=self.lo;int e0=self.el[0];int e1=self.el[1];int e2=self.el[2];int e3=self.el[3];int l0=self.lk[0];int l1=self.lk[1];int l2=self.lk[2];int l3=self.lk[3];
+        int next=x[0];int at=0;for(int i=0;i<n-1;i+=1){int v=x[at+1];int a=x[at+2];int b=x[at+3];int c=x[at+4];int d=x[at+5];int x0=v-a;int x1=v-b;int x2=v-c;int x3=v-d;x[at+2]=a+times(e0,x0);x[at+3]=b+times(e1,x1);x[at+4]=c+times(e2,x2);x[at+5]=d+times(e3,x3);int here=next;next=x[at+6];
+            x[at+1]=v+times(ku[i],here-next)-times(lo[i],times(l0,x0)+times(l1,x1)+times(l2,x2)+times(l3,x3));at+=6;}
+        int m=self.holes.len()-1;Hole end=self.holes[m];end.gave+=end.blow(x[at]);
+        for(int h=0;h<m;h+=1){Hole o=self.holes[h];if(o.open<SEALED&&o.flow==0){continue;}int j=6*o.slice;int p=x[j];o.gave+=o.blow(p+times(x[j+6]-p,o.part));}
+        List<int> kp=self.kp;int from=in_;int to=0;for(int i=0;i<n-1;i+=1){int j=6*i;to=x[j+1];x[j]=x[j]+times(kp[i],from-to);from=to;}x[at]=x[at]+times(kp[n-1],from-end.flow);
+        for(int h=0;h<m;h+=1){Hole o=self.holes[h];if(o.flow==0){continue;}int i=o.slice;int j=6*i;int f=times(o.flow,o.part);x[j]=x[j]-times(kp[i],o.flow-f);x[j+6]=x[j+6]-times(kp[i+1],f);}}
+    // The reed for one step, and what it lets through.
+    int reed(int rest){int p=self.mouth;int q=self.quick;int shut=rest-qn(36,1000);int was=self.bent;
+        int push=times(p-self.x[0],GIVES)-self.bent-self.going/2;
+        // The tongue is soft: it presses the reed all but shut and takes the ring out of it, the more the nearer it is, from half way to a quarter.
+        if(self.tip<Q_ONE/2){push+=times(q_min(2*(Q_ONE-2*self.tip),Q_ONE),5*(rest-qn(20,1000)-self.bent)-2*self.going);}
+        // It rolls down the curve of the mouthpiece: past six tenths of the way less and less of it is free to bend, and the air caught under it must be squeezed out. So it lands softly.
+        int near=self.bent-times(rest,qn(60,100));if(near>0){push-=6*times(near,near)+times(15*near,self.going);}
+        if(self.bent>shut){push-=30*(self.bent-shut)+2*self.going;}self.going+=times(q,push);self.bent+=times(q,self.going);
+        int h=q_max(rest-self.bent,0);h=q_sqrt(times(h,h)+qn(108,100000));int k=times(h,WIDE);int d=p-self.x[0]+times(self.kp[0],self.x[1]);int kk=times(k,k);int k2=times(kk,self.kp[0]);int f=(q_sqrt(times(k2,k2)+4*times(kk,q_abs(d)))-k2)/2;if(d<0){f=-f;}
+        // Breath through so narrow a slit breaks up, and hisses.
+        int wild=2*self.chance.next()-Q_ONE;self.hush+=(wild-self.hush)*35*self.airy/(80+20*self.airy);self.hush2+=(self.hush-self.hush2)*self.airy/50;
+        // As it closes it pushes air into the pipe, and as it opens it draws air out: at a clarinet's pitches that is as much as the breath that blows past it.
+        return f+(self.bent-was)*SWEEP/1000*(self.rate/1000)+times(f,times(self.hush-self.hush2,q_mul(q_div(q_abs(f),h),qn(533333,100000000))));}
+    void run(List<int> out){int breath=self.breath;int lips=self.lips;if(self.sways>0){int a=self.hand[0].next(self.lot);int v=self.hand[1].next(self.lot);int l=self.hand[2].next(self.lot);int t=self.hand[3].next(self.lot);
+            // Breath within one part in 100, lips a little over; the instrument moves.
+            breath=q_mul(breath,Q_ONE+q_mul(self.sways,a/100+v*48/10000));lips=q_mul(lips,Q_ONE+q_mul(self.sways,l*12/1000));self.leans(qn(75,100)+q_mul(self.sways,t*12/100));}
+        int rest=q_clamp(Q_ONE-lips/4,qn(5,100),Q_ONE);int k=self.holes.len();int ears=self.ring.len();int fine=self.rate/S_RATE;int through=0;
+        for(int s=0;s<S_RATE/1000;s+=1){for(int h=0;h<k;h+=1){self.holes[h].moves(self.rate);}for(int i=0;i<fine;i+=1){self.mouth+=(breath-self.mouth)*self.airy/250;self.tip+=(self.tongue-self.tip)*self.airy/100;self.gap+=(rest-self.gap)*self.airy/100;int f=self.reed(self.gap);through+=f/fine;self.step(f);}
+            for(int d=0;d<ears;d+=1){List<int> r=self.ring[d];for(int h=0;h<k;h+=1){int g=self.holes[h].gave;if(g!=0){int to=self.at+self.late[d*k+h];int o=4*(d*k+h);for(int j=0;j<4;j+=1){int e=(to+j)%1024;r[e]=r[e]+times(g,self.loud[o+j]);}}}out.push(r[self.at]);r[self.at]=0;}
+            for(int h=0;h<k;h+=1){self.holes[h].gave=0;}self.at=(self.at+1)%1024;}self.drew=q_to(through/(S_RATE/1000),1000);}
+}
+// Bore: tenths of a millimetre from the reed's tip, then hundredths of a millimetre from the middle. Holes: tenths along, hundredths across from the middle, tenths high.
+export Reeded clarinet(){List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);Reeded c=new Reeded{rate:2*S_RATE,bore:"0 740 1174 730 1176 780 1525 725 4925 727 5260 807 5495 907 5695 1061 5845 1215 6025 1451 6165 1679 6295 1931 6425 2228 6555 2578 6685 2988",
+        spots:"5400 610 44 5020 590 52 4729 610 50 4456 540 60 4131 485 89 3910 385 89 3695 395 61 3648 425 89 3489 355 65 3188 251 72 3082 395 74 2893 285 69 2871 270 68 2843 330 88 2705 230 69 2522 262 88 2413 250 68 2389 410 108 2304 240 64 2132 255 72 2029 270 71 1934 280 71 1669 235 71 1527 140 110",
+        marks:new List<int>(),n:0,x:new List<int>(),kp:new List<int>(),ku:new List<int>(),lo:new List<int>(),el:new List<int>(),lk:new List<int>(),holes:new List<Hole>(),bent:0,going:0,tip:Q_ONE,gap:Q_ONE,mouth:0,breath:0,lips:qn(15,10),tongue:Q_ONE,quick:0,airy:1,hush:0,hush2:0,lot:new Lot{seed:77},chance:new Lot{seed:7},sways:Q_ONE,hand:new List<Drift>(),ways:front,late:new List<int>(),loud:new List<int>(),ring:new List<List<int>>(),at:0,drew:0};
+    List<int> quick=numbers_("250 500 150 40");for(int i=0;i<4;i+=1){c.hand.push(drift(quick[i]));}c.cuts();return c;}
