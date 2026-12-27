@@ -5,7 +5,7 @@
 // The height is one rule used three times: by the picture, by the wheels that rest on it, and by the grass that grows out of it, so
 // that nothing floats or sinks. It is an invented place. Its noise is water/sea's painted lumps.
 export const int TOWN_FLAT=25;
-export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;int paved;bool loess;bool lawn;int apron;int mid;int townx;int townz;int pitch;Turf turf;                  // past: how far the ground has slid aft beneath a camera that travels with the vehicle; half: middle of each wheel rut from the centreline, wide: its width, mm
+export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;int paved;bool loess;bool lawn;int apron;int mid;int townx;int townz;int pitch;int wooded;Turf turf;                  // wooded: how much of the far hills is forest, thousandths; past: how far the ground has slid aft beneath a camera that travels with the vehicle; half: middle of each wheel rut from the centreline, wide: its width, mm
     // A sealed two-lane road along x, for anything that stands in the left lane (z about nought) facing -x. paved: half its width, mm; nought is no road, and more than 20 m a car park, without lines.
     int from_road_(int z){return m_abs(z+1750);}
     bool sealed(int z){return self.paved>0&&self.from_road_(z)<self.paved;}
@@ -32,9 +32,11 @@ export struct Country { Sea w;int half;int wide;int past;int r;int g;int b;int p
     // Soil, stones and dry grass; from far off, scrub.
     void soil(int x,int z,int foot){if(self.turf.laid){Turf t=self.turf;t.paint(self.w,x,z,foot);self.r=t.r;self.g=t.g;self.b=t.b;return;}if(self.loess){self.dust_(x-self.past,z,foot);return;}if(self.sealed(z)&&m_abs(x)<900000){self.bitumen_(x-self.past,z,foot);return;}x-=self.past;Sea w=self.w;int k=self.rut(z+self.sway(x));if(self.paved>0){k=1000-ramp_(self.paved,self.paved+700,self.from_road_(z));}int grass=ramp_(430,640,w.lumps(x+40000,z,7000)*6/10+w.lumps(x,z,1100)*4/10)*(1000-k*8/10)/1000;int t=760+w.lumps(x,z,420)*30/100+w.lumps(z,x,60)*18/100;
         int red=w.lumps(x,z+20000,3100)-500;self.r=1010-190*grass/1000+red*25/100;self.g=600+80*grass/1000+red*8/100;self.b=335+30*grass/1000;self.r=self.r*t/1000;self.g=self.g*t/1000;self.b=self.b*t/1000;if(foot<60){int s=w.lumps(x*3,z*3,150);if(s>690){int m=700+w.lumps(x,z,90)*7/10;self.r=self.r*m/1000;self.g=self.g*m/950;self.b=self.b*m/850;}}
-        int a=m_max(m_abs(x),m_abs(z));if(a>60000){int c=ramp_(25000,300000,a)*(500+w.lumps(x,z,38000)*7/10)/1000;c=m_min(c,1000);self.r+=(400-self.r)*c/1000;self.g+=(410-self.g)*c/1000;self.b+=(200-self.b)*c/1000;int far=a;if(far>80000){int bush_=ramp_(455,545,w.lumps(x,z,17000)*6/10+w.lumps(x,z+9000,70000)*4/10)*ramp_(80000,260000,far)/1000*78/100;self.r+=(135-self.r)*bush_/1000;self.g+=(175-self.g)*bush_/1000;self.b+=(85-self.b)*bush_/1000;}}}
+        int a=m_max(m_abs(x),m_abs(z));if(a>60000){int c=ramp_(25000,300000,a)*(500+w.lumps(x,z,38000)*7/10)/1000;c=m_min(c,1000);self.r+=(400-self.r)*c/1000;self.g+=(410-self.g)*c/1000;self.b+=(200-self.b)*c/1000;int far=a;if(far>80000){int bush_=ramp_(455,545,w.lumps(x,z,17000)*6/10+w.lumps(x,z+9000,70000)*4/10)*ramp_(80000,260000,far)/1000*78/100;self.r+=(135-self.r)*bush_/1000;self.g+=(175-self.g)*bush_/1000;self.b+=(85-self.b)*bush_/1000;}}
+        // Forest on the hills: one crown beside another, lit on top and dark between, with a clearing here and there.
+        if(self.wooded>0&&a>280000){int c=ramp_(280000,420000,a)*ramp_(300,380,w.lumps(x+70000,z,210000)*6/10+w.lumps(z,x,60000)*4/10)/1000*self.wooded/1000;int t2=560+w.lumps(x,z,9000)*50/100+w.lumps(z,x,32000)*40/100;self.r+=(150*t2/1000-self.r)*c/1000;self.g+=(262*t2/1000-self.g)*c/1000;self.b+=(96*t2/1000-self.b)*c/1000;}}
 }
-export Country land(Sea w,int half,int wide){return new Country{w:w,half:half,wide:wide,past:0,r:0,g:0,b:0,paved:0,loess:false,lawn:false,apron:0,mid:0,townx:0,townz:0,pitch:75000,turf:bare_ground()};}
+export Country land(Sea w,int half,int wide){return new Country{w:w,half:half,wide:wide,past:0,r:0,g:0,b:0,paved:0,loess:false,lawn:false,apron:0,mid:0,townx:0,townz:0,pitch:75000,wooded:0,turf:bare_ground()};}
 export Country loess(Sea w,int mid,int townx,int townz,int pitch){Country g=land(w,1000,300);g.loess=true;g.mid=mid;g.townx=townx;g.townz=townz;g.pitch=pitch;return g;}
 // Tussocks and loose stones round about, kept off the wheel track.
 export Soup strewn(Country g,int from,int to,int reach){Soup s=soup();

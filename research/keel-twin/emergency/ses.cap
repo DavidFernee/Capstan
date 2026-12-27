@@ -1,0 +1,66 @@
+// The rescue truck: a crew cab, and behind it a white body of lockers for road crashes, storms and floods.
+//
+//   rescue_truck(turned)   the whole of it: doors, shutters, trays that pull out, the great lid at her back, the cab that tilts off its engine
+//
+// Where each part comes from (emergency/RESCUE.md has the whole list):
+//   published       length, wheelbase, power and weight of the truck under her
+//   photographs     outline, doors, lockers, trays, bull bar, livery: two photographs from three-quarters, set to scale by both wheels, read to about 60 mm, and six more
+//   by eye          the cab's insides, the depth of the lockers, engine, tanks
+// Left out: the service's name, crest and telephone sign, the unit's name, the sponsor's sign, her registration.
+export const int SE_FRONT=1145;export const int SE_REAR=6685;const int SE_CAB=2560;export const int SE_END=8960;export const int SE_ORANGE=0xDA4A16;export const int SE_BLUE=0x1C5FAE;export const int SE_CRATE=0xD8431A;export const int SE_TOP=2810;
+export Rescue rescue_truck(int turned){Rescue e=rescue("Rescue truck",9145,2400,2950);Machine w=e.w;Tyre t=tyre("265/73R19");int r=t.radius();List<Band> b=new List<Band>();
+    Coach c=coach(0,SE_CAB);c.top=fine_curve("0 2430 160 2478 620 2520 2560 2526");c.belt=fine_curve("0 1650 2560 1650");c.half=fine_curve("0 1096 400 1108 2560 1112");c.sill=fine_curve("0 860 300 700 440 700 520 900 2560 900");c.flank=fine_curve("0 14 700 0 1240 10 1400 0 1660 0 1700 8");
+    c.nose=fine_curve("700 40 900 14 1180 0 1430 18 1560 40 2380 270 2440 300 2526 370");c.tail=fine_curve("0 0 2526 20");c.lean=66;c.plan_x=330;c.plan_z=220;c.lip=30;c.back_x=70;c.back_z=30;c.back_lip=20;c.corner=130;c.crown=30;c.bow=70;c.fade=800;c.back_fade=300;
+    Motor m=motor(c,WHITE_,ENAMEL,50);m.cab0=90;m.cab1=SE_CAB-50;m.floor=1020;m.lined=0xA9AAA6;int cab=w.swings_on(0,"engine cab tilt",p3(300,760,0),ACROSS_HER,4500);
+    arch_cut(m,SE_FRONT,r,r,softened(outline_of("620 -50 640 560 740 800 920 960 1080 1004 1220 1004 1390 950 1560 780 1640 560 1660 -50")),softened(outline_of("590 -50 610 570 716 822 906 990 1076 1036 1226 1036 1406 976 1584 796 1668 570 1690 -50")),TRIM,0x15171A,620);
+    se_nose_(m,b);se_livery_(b);
+    m.screen_ahead(rounded_off(outline_of("-1010 1590 1010 1590 960 2370 -960 2370"),100),46,-WIDE,760,false);
+    hung_door_by(m,"front door",rounded_off(outline_of("330 960 720 960 1010 1060 1300 1060 1300 2412 480 2412 330 1760"),40),rounded_off(outline_of("396 1660 760 1690 1206 1850 1206 2330 540 2330"),44),0,true,7600,56,1330);se_mirrors_(m);
+    hung_door_by(m,"rear door",rounded_off(outline_of("1350 1070 1620 930 2390 930 2390 2412 1350 2412"),40),rounded_off(outline_of("1440 1840 2300 1840 2300 2320 1440 2320"),60),0,true,7600,56,1330);
+    for(int q=0;q<2;q+=1){int k=q*2-1;word_(m.leaves[m.leaves.len()-2+q].plain,"RESCUE",p3(1870,1425,1116*k),p3(k,0,0),150,SE_BLUE);}
+    m.screen_ahead(rounded_off(outline_of("-700 1800 700 1800 700 2330 -700 2330"),60),40,SE_CAB-250,WIDE,true);
+    Soup q=m.plain;Soup room_=soup();cab_inside_(e,room_,-165,625,2);under_roof_(q,room_,2440);se_roof_(q);carry(w,cab,m,b);
+    Soup s=w.plain(0);se_bumper_(w);se_under_(s);se_body_(e,w);
+    Soup u=e.works;lorry_diesel(u,380,640,small_four());frame_under(u,220,8950,700,axles_(SE_FRONT,SE_REAR),r,370);tube(u,METAL,0x3A3D40,p3(1500,680,0),p3(SE_REAR-200,560,0),44,44,14,true);
+    int _a=e.tank("diesel",200,p3(2150,620,-760),330,250,TRIM,0x17181A);int _b=e.tank("AdBlue",19,p3(2620,700,640),150,150,PAINT,0x2E6FA8);
+    e.axle(t,SE_FRONT,1820,true,false,turned);e.axle(t,SE_REAR,1690,false,true,turned+90);e.base=SE_REAR-SE_FRONT;return e;}
+// Orange lines above and below two rows of squares, on the cab and again near her back; a broad orange band under the roof; blue words.
+void se_squares_(List<Band> b,int x0,int x1,int y0,int y1,int n){chequers(b,x0,x1,y0,y1,n,2,0,PAINT,SE_ORANGE,-1);}
+void se_livery_(List<Band> b){b.push(band(BESIDE,oblong(300,1742,2580,1792),0,PAINT,SE_ORANGE));b.push(band(BESIDE,oblong(300,1172,2580,1228),0,PAINT,SE_ORANGE));se_squares_(b,330,2550,1262,1712,13);b.push(band(BESIDE,oblong(1470,1380,2270,1610),0,PAINT,WHITE_));}
+// Her nose: orange between the corner lamps, a black bar to hold on to under the glass, slots for the cooler.
+void se_nose_(Motor m,List<Band> b){Soup s=m.plain;b.push(band(ALONG,wrapped(outline_of("-1090 1196 1090 1196 1090 1470 -1090 1470")),-1,PAINT,SE_ORANGE));
+    b.push(band(ALONG,wrapped(outline_of("-1000 1548 1000 1548 1000 1592 -1000 1592")),-1,PIANO,0x0E0F11));
+    // corner lamps: amber above, clear below, reaching round to her sides
+    m.headlamp(rounded_off(outline_of("760 960 1300 960 1300 1300 1010 1300 860 1180"),26),420,2,16);
+    for(int k=-1;k<=1;k+=2){for(int i=0;i<12;i+=1){int y=1010+i*22;P3 a=pu_side_(m.c,60,y,6,k);P3 d=pu_side_(m.c,190-i*3,y,5,k);P3 u=p3(0,8,0);quad(s,0,LAMP_PLASTIC,0xD9661A,p_sub(a,u),p_sub(d,u),p_add(d,0,8,0),p_add(a,0,8,0),0,0,9,9);}P3 v=pu_side_(m.c,430,1000,3,k);cushion(s,LAMP_PLASTIC,0xE07A10,v,50,20,9,0,12);}
+    m.grille(rounded_off(outline_of("-560 900 560 900 640 1010 700 1130 -700 1130 -640 1010"),30),70,16,TRIM,0x1C1E21);
+    // handle, wipers, jets
+    P3 h=pu_ahead_(m,0,1512,30);cushion(s,TRIM,0x15171A,h,16,20,420,0,14);for(int k=-1;k<=1;k+=2){P3 j=pu_ahead_(m,400*k,1512,8);box(s,TRIM,0x101113,j,26,18,26);}
+    for(int k=0;k<2;k+=1){int z=-720+k*820;P3 f=pu_ahead_(m,z,1610,34);P3 g=pu_ahead_(m,z+700,1740,18);tube(s,TRIM,0x0B0B0C,f,p_mix(f,g,54,100),14,9,8,true);tube(s,TRIM,0x08080A,p_mix(f,g,16,100),p_add(g,8,16,0),8,7,8,true);ball(s,TRIM,0x0B0B0C,f,24,24,24);}
+    word_(s,"RESCUE",pu_ahead_(m,690,1290,9),p3(0,0,1),110,SE_BLUE);}
+void se_mirrors_(Motor m){int n=m.leaves.len();for(int q=0;q<2;q+=1){int k=q*2-1;Soup s=m.leaves[n-2+q].loose;int z=1360*k;cushion(s,TRIM,0x1B1C1F,p3(210,2120,z),70,220,112,0,22);cushion(s,TRIM,0x1B1C1F,p3(215,1740,z),74,140,114,0,20);cushion(s,TRIM,0x1B1C1F,p3(260,1500,1290*k),56,90,66,0,18);
+        tube(s,TRIM,0x141517,p3(470,2370,1070*k),p3(230,2360,1330*k),16,16,12,true);tube(s,TRIM,0x141517,p3(230,2390,1330*k),p3(230,1470,1330*k),15,15,12,true);tube(s,TRIM,0x141517,p3(420,1480,1110*k),p3(230,1560,1330*k),16,16,12,true);
+        for(int i=0;i<2;i+=1){int y=2120-i*380;int h=184-i*70;quad(s,0,LOOKING_GLASS,0x9AA2A6,p3(283+i*8,y-h,z-90),p3(283+i*8,y-h,z+90),p3(283+i*8,y+h,z+90),p3(283+i*8,y+h,z-90),0,0,9,9);}}}
+void se_roof_(Soup s){int y=2520;light_bar(s,p3(640,y+96,0),760,0x1C3FC4,0xB3121A);for(int k=-1;k<=1;k+=2){box(s,TRIM,0x15171A,p3(640,y+26,520*k),60,30,26);cushion(s,LAMP_PLASTIC,0xE8EEF2,p3(420,y-6,900*k),70,34,46,0,14);}
+    for(int i=0;i<3;i+=1){P3 a=p3(1500+i*380,y,-500+i*460);tube(s,TRIM,0x15171A,a,p_add(a,0,26,0),26,18,14,true);tube(s,TRIM,0x15171A,p_add(a,0,26,0),p_add(a,50,330+i*90,0),4,3,6,false);}}
+// Aluminium: a deep bumper folded from plate, and three hoops of tube over it, with two driving lamps.
+void se_bumper_(Machine w){Coach c=coach(-185,545);c.top=fine_curve("-200 812 360 812");c.belt=fine_curve("-200 780 360 780");c.half=fine_curve("-200 1120 360 1140");c.sill=fine_curve("-200 372 60 372 360 470");c.nose=fine_curve("372 90 470 20 560 0 812 14");c.lean=60;c.plan_x=250;c.plan_z=330;c.lip=8;c.back_x=20;c.back_z=10;c.back_lip=0;c.corner=20;c.crown=2;c.bow=30;c.fade=200;c.back_fade=60;
+    int al=0xB9BDC0;Motor m=motor(c,al,ALLOY,40);m.cab0=0;m.cab1=10;Soup s=m.plain;List<Band> b=new List<Band>();m.headlamp(rounded_off(outline_of("560 520 960 540 960 690 560 690"),44),700,1,8);
+    b.push(band(ALONG,wrapped(rounded_off(outline_of("-420 590 420 590 420 760 -420 760"),30)),-1,TRIM,0x0C0D0E));for(int i=0;i<6;i+=1){tube(s,ALLOY,al,pu_ahead_(m,-400,606+i*28,4),pu_ahead_(m,400,606+i*28,4),5,5,8,true);}
+    for(int k=-1;k<=1;k+=2){P3 a=pu_ahead_(m,820*k,430,4);cushion(s,LAMP_PLASTIC,0xE07A10,a,8,16,56,0,12);tube(s,METAL,0x26282B,pu_ahead_(m,480*k,470,-20),pu_ahead_(m,480*k,470,30),30,30,14,true);
+        // the uprights that carry the bar
+        box(s,TRIM,0x101113,p3(-196,800,470*k),40,130,50);tube(s,ALLOY,al,p3(-190,760,420*k),p3(-150,1290,400*k),38,38,20,true);P3 g=p3(-150,1290,400*k);for(int i=1;i<=6;i+=1){int t=i*171;P3 d=p3(-150,1290+100*m_sin(t)/16384,(400-100*(16384-m_cos(t))/16384)*k);tube(s,ALLOY,al,g,d,38,38,20,true);g=d;}tube(s,ALLOY,al,g,p3(-150,1390,0),38,38,20,true);
+        // the outer hoops, which run round her corners and down
+        for(int j=0;j<2;j+=1){int y=1180-j*230;P3 p=p3(-165,y,430*k);P3 d=p3(-150,y,760*k);tube(s,ALLOY,al,p,d,34,34,18,true);p=d;for(int i=1;i<=6;i+=1){int t=i*171;d=p3(-150+260*(16384-m_cos(t))/16384,y-j*0,(760+230*m_sin(t)/16384)*k);tube(s,ALLOY,al,p,d,34,34,18,true);p=d;}if(j==0){tube(s,ALLOY,al,p,p3(90,800,1010*k),34,34,18,true);}else{ball(s,ALLOY,al,p,34,34,34);}}
+        // driving lamps and small flashing ones
+        P3 l=p3(-190,1100,205*k);tube(s,TRIM,0x15171A,p_add(l,90,0,0),l,60,112,30,true);tube(s,ALLOY,0xDDE1E4,p_add(l,60,0,0),p_add(l,-6,0,0),40,104,30,false);ball(s,LAMP_PLASTIC,0xD4DADE,p_add(l,40,0,0),14,34,34);ball(s,LENS,0xE8ECEE,l,18,102,102);tube(s,ALLOY,al,p_add(l,60,-100,0),p3(-150,850,205*k),16,16,10,true);
+        cushion(s,LAMP_PLASTIC,side_blue_(k),p3(-206,1010,560*k),10,18,60,0,12);cushion(s,LAMP_PLASTIC,side_blue_(k),p3(-150,850,880*k),16,22,60,0,12);}
+    tube(s,ALLOY,al,p3(-165,960,-430),p3(-165,960,430),34,34,18,true);m.plate(m.front_at(0,490)-8,490,-1);carry(w,0,m,b);}
+// Steps in yellow under her rear doors, small treads ahead of the wheels, the fuel tank, boxes on the frame.
+void se_under_(Soup s){for(int k=-1;k<=1;k+=2){yellow_tread_(s,p3(410,640,1050*k),190,16,70);box(s,TRIM,0x121315,p3(410,560,1020*k),200,70,60);
+        for(int i=0;i<2;i+=1){yellow_tread_(s,p3(1890,820-i*330,(1000+i*60)*k),190,14,100);}for(int i=0;i<2;i+=1){box(s,PAINT,pu_yellow(),p3(1700+i*380,650,1010*k),10,190,34);}tube(s,PAINT,pu_yellow(),p3(2120,500,1130*k),p3(2150,900,1090*k),13,13,10,true);box(s,TRIM,0x101113,p3(1690,560,960*k),12,240,150);
+        box(s,TRIM,0x101113,p3(7330,430,880*k),10,190,230);}
+    cushion(s,TRIM,0x15171A,p3(2340,640,-840),330,250,240,0,22);for(int i=0;i<2;i+=1){box(s,METAL,0x3A3D40,p3(2160+i*360,640,-1084),18,256,4);}tube(s,TRIM,0x0E0F10,p3(2220,880,-900),p3(2220,920,-900),50,50,20,true);
+    cushion(s,TRIM,0x1A1C1F,p3(2400,660,860),260,190,200,0,20);box(s,PAINT,0x2E6FA8,p3(2620,820,860),40,30,40);}
+// The shared cab was made for a higher roof: whatever of it would stand through this one is left out.
+void under_roof_(Soup into,Soup s,int y){Soup o=soup();o.next=s.next;for(int i=0;i<s.t.len();i+=18){if(m_max(s.t[i+4],m_max(s.t[i+9],s.t[i+14]))>y){continue;}for(int j=0;j<18;j+=1){o.t.push(s.t[i+j]);}}added(into,o);}

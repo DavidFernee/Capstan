@@ -56,11 +56,18 @@ Hours were not recorded for any of these. For the next ones, note them here: hou
 - **When shared people change size, motions made for them fail.** Run `boarding_checks` after any change to `crew_build` in keel-k7. Measure a free hand from the shoulder and not from the chest, a step from the leg, and a hand put down from the width of the shoulders: then the next change of size mostly looks after itself. And look at their backs: a shared shirt may carry another ship's name.
 - **Dress somebody before you call a movement right.** Joints can pass every check while the flesh sinks 4 cm into a seat and a helmet goes through the roof. `attired_report` finds both. Leave 5 cm more over a head that wears a helmet, and count a seated hip 16 cm above the seat.
 - **Test with rays before looking.** Rain falling through a roof found hairline cracks at the reading room's corners that no picture showed.
+- **Hang everything on `land/moving` from the start.** Nine emergency vehicles open, tilt, slide and raise through one list of parts, so one check tries every door of all nine, and a new vehicle needs no new code to open.
+- **Draw a tank from its litres.** `Rescue.tank` works out the length. The first ambulance had a tank inside a front wheel, and the check found it before anybody looked.
+- **Two printed limits can give a third figure.** The ladder platform's two reaches with two loads fix one overturning moment, and that says how far apart her feet must stand.
 - **One movement, many cars: write it from the car's own numbers and search for the rest.** `land/kerbside` is written from the seat, sill, handle, belt and roof edge, and fits a new car to within a few centimetres. `kerbside_find KIND LEAF 750` finds those in about two minutes, for all eight people at once. Search with the same fineness that the check uses: a search that looked ten times a second kept missing brushes that the check, at twenty, found.
 - **When everybody fails in the same place, the movement is wrong, not the numbers.** Every head brushed the roof edge until the neck was allowed to bend; then the search went three to ten times lower.
 - **To give somebody more time, slow the clock, not their limbs.** Stretching each limb's own moments shifts them against one another, and a boot that cleared the door no longer does. `Boarding.slower` slows everything at once.
 - **A mark on the way is not a hold.** A test that forgives a hand its brushes while it holds something must know a hold from a point passed. Ours did not, and hid eight small touches.
 - **People find what is wrong with a car.** Walking through a bus's doors found a painted stripe and an 8 mm strip across the doorway. Reaching for bonnets found them opening beyond a short person's reach.
+- **Read the curves off a drawing before drawing anything.** The ambulance's first nose was by eye and looked like another van. Forty points read off one page of the maker's drawing put right the nose, the glass and the doors in one go.
+- **Markings are most of what the eye knows a service vehicle by.** Bands are cut out of one another (`land/bodywork`), later ones on top, so they may be laid over each other in any number.
+- **Light the room.** A van's back looked wrong until its ceiling lamps were on (`strip_lamp`) and the eye was let open to the room (`indoors`). None of the fittings had changed.
+- **Nothing on a road is clean.** `worn_at(middle,half sizes,ROAD_FILM,much)` in `eye.worn` lays spray, rain runs and dust on a vehicle's outside and leaves her cabin alone. About 700 is a week without washing.
 - **A material is a number, and everybody draws from the same hundred.** Two lines of work had both used 62 to 71, one for weatherboard and cobbles and the other for skin, seats and grass. Nothing says so when they are built; a wall is just drawn as a face. Take a free number from the table below, and write it there.
 - **A clash that is renamed can still go wrong.** Horses and footballs each had a `HIDE`. With the horses' renamed, a check elsewhere still said `HIDE`, compiled, and looked for football leather on a horse. After renaming, search every folder for the old name, not only the files that would not build.
 - **Join crowded lines word by word.** Lines here are long, so two branches that change different words of one line look like a clash. Compare by word and most of those join themselves; what is left is what a person should choose.
@@ -79,6 +86,7 @@ Materials, as the renderer knows them. 0 to 39 are the K7's (`keel-k7/lib/materi
 | 76 | a floodlight's face | `lib/render/floods` |
 | 91 to 93 | theatres (draft pull request 1385) | theirs |
 | 95 | metal that glows with heat | `lib/render/flame` |
+| 120 to 126 | tread plate, reflective tape, concrete yard, mown verge, ribbed steel, bark, a lit lamp | `lib/render/coats` |
 | 78, 96 to 99 | free | |
 
 On 27 December 2026 these moved, to make room for people and kit: cobbles 62 to 70, weatherboard 63 to 71, pressed metal 64 to 72, shingles 65 to 73, logs 66 to 74, floated render 67 to 75, drop slabs 68 to 77, weld edges 69 to 79, red-hot metal 70 to 95 and sawn granite 71 to 94. A shader outside Capstan that has the old numbers written in it needs the new ones.

@@ -6,9 +6,9 @@
 // Drawing is done in two halves. This half only decides visibility: a row of samples at a time, each row's span worked out by
 // division so that nothing outside a triangle is ever visited, one comparison and at most two stores a sample. No colour, no
 // light. The other half (render/light) then colours each sample once, however many surfaces lay behind it.
-export struct Scene { List<int> pos;List<int> nor;List<int> col;List<int> tex;List<int> tri;P3 lo;P3 hi; }  // three ints a vertex, one of colour, one of place in the paint; three indices a triangle
+export struct Scene { List<int> pos;List<int> nor;List<int> col;List<int> tex;List<int> tri;P3 lo;P3 hi;List<int> beside;int reach; }  // beside, reach: see render/rounded, empty for edges left sharp; three ints a vertex, one of colour, one of place in the paint; three indices a triangle
 export Scene? scene(List<Soup> whole){
-    List<Soup> parts=divide(whole);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};
+    List<Soup> parts=divide(whole);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS),beside:new List<int>(),reach:0};
     for(int i=0;i<parts.len();i+=1){if(parts[i].t.len()==0){continue;}if(let m=compile_mesh(parts[i])){
         int base=s.pos.len()/3;int n=m.pos.len()/3;
         for(int k=0;k<n;k+=1){for(int c=0;c<3;c+=1){s.pos.push(m.pos[k*3+c]);}unfold(s.nor,m.attr[k*3]);s.col.push(m.attr[k*3+2]);s.tex.push(m.attr[k*3+1]);}
@@ -23,13 +23,13 @@ export void unfold(List<int> out_,int o){int a=o&65535;int b=(o>>16)&65535;if(a>
 export const int NEAR=700;                        // millimetres; anything nearer is not drawn
 export const int DEEP=1125899906842624;           // 2^50: a sample keeps DEEP over its distance, which runs straight across a flat triangle
 export const int EYE=1048576;                     // scale of the camera's axes
-export struct Lens { P3 eye;P3 right;P3 up;P3 ahead;int w;int h;int focal;bool flat;int wide;bool mirror; }   // flat: parallel rays, wide mm across; mirror: the world upside down in the sea
+export struct Lens { P3 eye;P3 right;P3 up;P3 ahead;int w;int h;int focal;bool flat;int wide;bool mirror;int iris;int focus; }   // iris: how wide the lens is open, mm, and focus: how far off things are sharp, mm (iris nought: all sharp), heeded by render/path; flat: parallel rays, wide mm across; mirror: the world upside down in the sea
 export P3 eye_unit(P3 a){int l=m_max(m_len(a),1);return p3(a.x*EYE/l,a.y*EYE/l,a.z*EYE/l);}
 export P3 eye_cross(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/EYE,(a.z*b.x-a.x*b.z)/EYE,(a.x*b.y-a.y*b.x)/EYE);}
 // fov: across the picture, in 1/4096 of a turn.
 export Lens lens(P3 eye,P3 target,int fov,int w,int h){
     P3 f=eye_unit(p_sub(target,eye));P3 over=p3(0,EYE,0);if(m_abs(f.y)>EYE*99/100){over=p3(EYE,0,0);}P3 r=eye_unit(eye_cross(f,over));P3 u=eye_cross(r,f);
-    return new Lens{eye:eye,right:r,up:u,ahead:f,w:w,h:h,focal:w*m_cos(fov/2)/(2*m_sin(fov/2)),flat:false,wide:0,mirror:false};
+    return new Lens{eye:eye,right:r,up:u,ahead:f,w:w,h:h,focal:w*m_cos(fov/2)/(2*m_sin(fov/2)),flat:false,wide:0,mirror:false,iris:0,focus:0};
 }
 export Lens flat_lens(P3 eye,P3 target,int wide,int w,int h){Lens l=lens(eye,target,400,w,h);l.flat=true;l.wide=wide;return l;}
 export struct Sight { Lens l;List<int> deep;List<int> which; }     // which: triangle, or -1 for nothing

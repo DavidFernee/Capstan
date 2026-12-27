@@ -103,10 +103,16 @@ export struct Eye {
         int u=(x*tx+z*tz)/16384;int v=(x*bx+y*by+z*bz)/16384;int seed=self.lot;if(seed<0){seed=0;}else{seed=self.estate.lots[seed].seed;}Walling f=self.cloth;        if(mat==PANE){f.room(u,v,(dx*tx+dz*tz)/16384,(dx*bx+dy*by+dz*bz)/16384,-(dx*nx+dy*ny+dz*nz)/16384,seed);}else if(worn_indoors(mat)){f.within(mat,u,v,r,g,b,dist,seed);}else{f.show(mat,u,v,y,r,g,b,dist,seed);}
         self.ar=f.r;self.ag=f.g;self.ab=f.b;self.rough=f.rough;self.f0=f.shine;if(f.tu!=0||f.tv!=0){self.face(nx+(tx*f.tu+bx*f.tv)/16384,ny+by*f.tv/16384,nz+(tz*f.tu+bz*f.tv)/16384);int k=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(k<400){self.face(self.nx-dx*(400-k)/16384,self.ny-dy*(400-k)/16384,self.nz-dz*(400-k)/16384);}}
     }
+    // Beside a hard edge the surface turns over towards its neighbour: see render/rounded.
+    void rounded(Scene s,int t,int x,int y,int z){int nx=self.nx;int ny=self.ny;int nz=self.nz;bool bent=false;
+        for(int k=0;k<3;k+=1){int o=t*9+k*3;if(s.beside[o]==0&&s.beside[o+1]==0&&s.beside[o+2]==0){continue;}int a=s.tri[t*3+k]*3;int b=s.tri[t*3+(k+1)%3]*3;int c=s.tri[t*3+(k+2)%3]*3;int ux=s.pos[b]-s.pos[a];int uy=s.pos[b+1]-s.pos[a+1];int uz=s.pos[b+2]-s.pos[a+2];int l=m_max(self.root.of(ux*ux+uy*uy+uz*uz),1);
+            int far=off_line(ux,uy,uz,l,x-s.pos[a],y-s.pos[a+1],z-s.pos[a+2],self.root);if(far>=s.reach*16){continue;}int r=m_min(s.reach*16,off_line(ux,uy,uz,l,s.pos[c]-s.pos[a],s.pos[c+1]-s.pos[a+1],s.pos[c+2]-s.pos[a+2],self.root)/3);if(far>=r){continue;}int w=(r-far)*1024/r;nx+=s.beside[o]*w/1024;ny+=s.beside[o+1]*w/1024;nz+=s.beside[o+2]*w/1024;bent=true;}
+        if(bent){self.face(nx,ny,nz);}}
     // The ship's surface at triangle t: its normal, colour, roughness.
     void skin_(int t,int wb,int wc,int x_,int y_,int z_,int dx,int dy,int dz,int dist){
         int x=x_;int y=y_;int z=z_;Scene s=self.s;if(self.lot>=0){s=self.estate.kinds[self.estate.lots[self.lot].kind];}if(self.now>=0){s=self.spins[self.now].s;if(self.spins[self.now].keeps){P3 b0=self.spins[self.now].before(x,y,z);x=b0.x;y=b0.y;z=b0.z;}}int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
         if(self.now>=0){P3 n=self.spins[self.now].out_of(self.nx,self.ny,self.nz);self.face(n.x,n.y,n.z);}
+        if(self.now<0&&self.lot<0&&s.beside.len()>0){self.rounded(s,t,x,y,z);}
         if(self.nx*dx+self.ny*dy+self.nz*dz>0){self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
         int rgb=s.col[a];int mat=(rgb>>24)&255;int r=self.lin[rgb&255];int g=self.lin[(rgb>>8)&255];int bl=self.lin[(rgb>>16)&255];self.rough=420;self.f0=655;self.through=false;self.glow=0;
         if(mat==GLOWING||mat==SHOWING){int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];Wardrobe k=self.kits;k.look(mat,rgb,rgb,rgb,wa,wb,wc,((ta&65535)*wa+(tb&65535)*wb+(tc&65535)*wc)/1024,(((ta>>16)&65535)*wa+((tb>>16)&65535)*wb+((tc>>16)&65535)*wc)/1024,0,1);self.ar=k.r;self.ag=k.g;self.ab=k.b;return;}
@@ -133,7 +139,7 @@ export struct Eye {
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
-        else if(mat>=ENAMEL&&mat<=LOOKING_GLASS){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
+        else if((mat>=ENAMEL&&mat<=LOOKING_GLASS)||(mat>=CHEQUER&&mat<=LAMPLIGHT)){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==ARMOUR||mat==WELD_EDGE){
@@ -145,23 +151,46 @@ export struct Eye {
             int q=self.fall(u,v,260);int q2=self.fall(u+16,v,260)-q;int q3=self.fall(u,v+16,260)-q;self.face(self.nx+q2*14-q3*5,self.ny+q3*14,self.nz+q2*6+q3*6);}
         else if(mat==TYRE){int dust=m_clamp(self.fall(x*2,y*2+z*2,300)*60/100+self.fall(x,y+z,60)*20/100-190,0,1000)*50/100;r+=(1080-r)*dust/1000;g+=(730-g)*dust/1000;bl+=(460-bl)*dust/1000;self.rough=880;self.f0=450;}
         else if(mat==HAIR){self.rough=430;self.f0=760;}else if(mat==METAL){self.rough=450;}else if(mat==PAINT||mat==LANTERN){self.rough=360;int f=900+self.fall(x,y+z,1500)*20/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}else{self.rough=850;self.f0=500;}
-        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&!(mat>=ENAMEL&&mat<=LOOKING_GLASS)&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-6000)/7,0,1000));}
+        self.ar=r;self.ag=g;self.ab=bl;if(self.age>0&&mat!=GLASS&&mat!=TINTED&&mat!=TYRE&&mat!=HAIR&&!(mat>=ENAMEL&&mat<=LOOKING_GLASS)&&(self.now<0||self.spins[self.now].keeps)&&dist<60000){self.weathered(mat,x,y,z,m_clamp(1000-(dist-6000)/7,0,1000));}if(self.worn.len()>0&&mat!=GLASS&&mat!=TINTED&&mat!=WINDOW_GLASS&&mat!=LENS&&mat!=LOOKING_GLASS&&!self.through){self.road_filmed(x,y,z,dist);}
     }
+    // Grey-brown spray, thickest low down and behind the wheels; thin runs where rain has carried it down; a dull bloom with dried drops on what lies flat.
+    void road_filmed(int x,int y,int z,int dist){for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];if(w.kind!=ROAD_FILM){continue;}int a=x-w.at_.x;int b=y-w.at_.y;int c=z-w.at_.z;int near=m_min(w.reach.x-m_abs(a),m_min(w.reach.y-m_abs(b),w.reach.z-m_abs(c)));if(near<-300||near>420){continue;}
+            if((self.nx/16*a+self.ny/16*b+self.nz/16*c)<0){continue;}int full=w.reach.y*2;int low=ramp_(full*46/100,full*9/100,y+(self.fall(x,z+y/3,900)-480)*4/10);int k=low*low/1000*(420+self.fall(x*2,y*3+z*2,210)*8/10)/1000*80/100;
+            if(self.ny>9000){k+=110+ramp_(560,760,self.fall(x*3,z*3,60))*70/1000;}
+            else{int run=ramp_(570,760,self.fall(x*7+z*5,y/5,150))*(300+self.fall(x,y/2+z,800)*7/10)/1000;int fine=ramp_(600,780,self.fall(x*16+z*16,y/4+4000,170));k+=(run*190/1000+fine*90/1000)*(1000-low/2)/1000+45;}
+            k=m_clamp(k*w.much/1000,0,800);self.toward(620,540,440,k);self.rough+=(760-self.rough)*m_min(k*2,900)/1000;self.metal=self.metal*(1000-k)/1000;}}
     // Finishes of road vehicles: lib/render/coats names them.
     void motor_finish(int mat,int r,int g,int b,int x,int y,int z){self.rough=600;self.f0=620;
         if(mat==ENAMEL||mat==FLAKE){self.rough=70;self.f0=700;
             // Flakes lie nearly flat in the paint: most of what gets through the lacquer comes off them as off a rough mirror of the paint's own colour.
             if(mat==FLAKE){int k=940+(self.fall(x*5+y*3,z*5+y*7,9)-500)/9;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.f0=760;self.metal=FLAKE_SHARE;}
-            int dust=ramp_(900,150,y)*(300+self.fall(x*2,y*2+z,240)*5/10)/1000*22/100;r+=(900-r)*dust/1000;g+=(760-g)*dust/1000;b+=(600-b)*dust/1000;self.rough+=dust;}
+            int dust=ramp_(900,150,y)*(300+self.fall(x*2,y*2+z,240)*5/10)/1000*12/100;r+=(900-r)*dust/1000;g+=(760-g)*dust/1000;b+=(600-b)*dust/1000;self.rough+=dust;self.drawn_sheet(x,y,z);}
         else if(mat==WINDOW_GLASS||mat==LENS){self.rough=30;self.f0=1200;self.through=true;self.pane=true;}
         else if(mat==PIANO){self.rough=60;self.f0=700;}
         else if(mat==TRIM){self.rough=560+self.fall(x*3,y*3+z*3,40)/8;self.f0=560;}
-        else if(mat==ALLOY){self.rough=300;self.f0=700;self.metal=850;}
+        else if(mat==ALLOY){int k=930+self.fall(x*2,y*2+z,170)*14/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=250+self.fall(x,y+z,330)*12/100;self.f0=700;self.metal=850;self.drawn_sheet(x,y,z);}
         else if(mat==LAMP_PLASTIC){self.rough=60;self.f0=900;int rib=self.fall(x*7,y*7+z*7,24);r=r*(760+rib/3)/1000;g=g*(760+rib/3)/1000;b=b*(760+rib/3)/1000;}
-        else if(mat==ROAD_TYRE){int k=850+self.fall(x*2+z,y*2,90)*30/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*14/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
+        else if(mat==ROAD_TYRE){int k=520+self.fall(x*2+z,y*2,90)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*8/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
         else if(mat==UPHOLSTERY){int k=880+self.fall(x*9+z*7,y*9,11)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=860;self.f0=420;}
         else if(mat==LOOKING_GLASS){self.rough=20;self.f0=14500;}
+        else if(mat==LAMPLIGHT){self.glow=-self.embers;}
+        else if(mat==CHEQUER){self.tread_plate(x,y,z);int k=900+self.fall(x*2,y*2+z*2,130)*20/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.f0=900;self.metal=900;}
+        else if(mat==TAPE){self.rough=240;self.f0=800;int k=960+self.fall(x*5,y*5+z*5,17)*8/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;}
+        else if(mat==PAD){int k=self.pad_tone(x,z);r=r*k/1000;g=g*k/1000;b=b*(k-8)/1000;self.rough=720+(k-900)/3;self.f0=560;}
+        else if(mat==RIBBED_STEEL){int u=x;if(m_abs(self.nx)>m_abs(self.nz)){u=z;}int lie=(u+7600000)%76;int up=self.co(lie*4096/76)/2;if(m_abs(self.nx)>m_abs(self.nz)){self.face(self.nx,self.ny,self.nz+up);}else{self.face(self.nx+up,self.ny,self.nz);}int k=930+self.fall(x+z,y/2,2600)*10/100-ramp_(560,800,self.fall((x+z)*3,y/5,500))*9/100-ramp_(500,0,y)*14/100;if((u+7600000)%762<4){k=k*75/100;}r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=330;self.f0=650;}
+        else if(mat==BARK){int old=ramp_(470,560,self.fall((x+z)*3,y/3,420)*6/10+self.fall(x*4+z*4,y,130)*4/10);r+=(r*48/100-r)*old/1000;g+=(g*46/100-g)*old/1000;b+=(b*46/100-b)*old/1000;int k=880+self.fall(x*5+z*5,y*2,40)*22/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=900;self.f0=300;}
+        else if(mat==VERGE){int k=700+self.fall(x,z,1700)*25/100+self.fall(z*2,x*2,70)*35/100;int dry=ramp_(430,700,self.fall(x+9000,z,4200)*6/10+self.fall(x,z,600)*4/10);r=(r+(r*17/10-r)*dry/1000)*k/1000;g=(g+(g*12/10-g)*dry/1000)*k/1000;b=b*k/1000;self.rough=900;self.f0=250;int q=self.fall(x,z,46);self.face(self.nx+(self.fall(x+9,z,46)-q)*18,self.ny,self.nz+(self.fall(x,z+9,46)-q)*18);}
         self.ar=r;self.ag=g;self.ab=b;}
+    // Pressed and folded sheet is never quite flat: what is mirrored in it bends a little from place to place.
+    void drawn_sheet(int x,int y,int z){int v=y+z;int q=self.fall(x,v,620);int a=self.fall(x+90,v,620)-q;int b=self.fall(x,v+90,620)-q;int p=self.fall(x+7000,v,150);a=a*2/5+(self.fall(x+7024,v,150)-p)/8;b=b*2/5+(self.fall(x+7000,v+24,150)-p)/8;self.face(self.nx+a,self.ny+b,self.nz+b);}
+    // Bars 30 mm long and 9 wide, one to each 38 mm square, leaning one way and then the other.
+    void tread_plate(int x,int y,int z){int ax=m_abs(self.nx);int ay=m_abs(self.ny);int az=m_abs(self.nz);int u=x;int v=y;int way=2;if(ay>=ax&&ay>=az){v=z;way=1;}else if(ax>az){u=z;way=0;}u+=760000;v+=760000;int i=u/38;int j=v/38;int p=(u%38)*2-37;int q=(v%38)*2-37;int along=(p+q)*7/10;int over=(p-q)*7/10;int lean=1;if(((i+j)&1)==1){int k=along;along=over;over=k;lean=-1;}
+        self.rough=430;int wide=9-m_abs(along)*m_abs(along)/110;if(m_abs(over)>=wide){return;}self.rough=250;int t=over*5200/m_max(wide,3);int du=t*7/10;int dv=-t*7/10*lean;if(lean<0){du=t*7/10;dv=t*7/10;}
+        if(way==2){self.face(self.nx+du,self.ny+dv,self.nz);}else if(way==1){self.face(self.nx+du,self.ny,self.nz+dv);}else{self.face(self.nx,self.ny+dv,self.nz+du);}}
+    // Broomed concrete: clouds from the pour, dark where wheels have gone in and out, drips of oil where engines have stood, and fine cracks.
+    int pad_tone(int x,int z){int t=600+self.fall(x,z,3400)*18/100+self.fall(z,x,760)*20/100+self.fall(x*3,z/3,60)*10/100+self.fall(x*2,z*2,11)*16/100+self.fall(z+400,x*2,140)*17/100-ramp_(560,700,self.fall(x+800,z,1300)*6/10+self.fall(z,x+100,310)*4/10)*13/100;int slab=((x+400000)/4000)*37+(z+400000)/4000;t+=dice(slab,61)*60/1023-30;
+        int lane=m_abs(m_abs(z+(self.fall(x,z,9000)-500)*4/10)-1010);t-=ramp_(420,120,lane)*(400+self.fall(x/4,z,340)*6/10)/1000*12/100;int oil=ramp_(610,760,self.fall(x+300,z*2+900,520))*ramp_(900,200,m_abs(z));t-=oil/1000*30/100;t-=ramp_(690,800,self.fall(x+5000,z+5000,1900))*16/100;
+        int c=m_abs(self.fall(x,z+x/7,2700)-500+(self.fall(x*2,z*2,170)-500)/14);if(c<2&&self.fall(z,x,5200)>560){t=t*55/100;}return m_max(t,200);}
     void toward(int r,int g,int b,int k){self.ar+=(r-self.ar)*k/1000;self.ag+=(g-self.ag)*k/1000;self.ab+=(b-self.ab)*k/1000;}
     void bared(int k,int bright){self.toward(430*bright/1000,390*bright/1000,345*bright/1000,k);self.rough+=(470-self.rough)*k/1000;self.f0+=(2400-self.f0)*k/1000;}
     // What use does to paint: lib/render/patina says which places are used.
@@ -174,7 +203,7 @@ export struct Eye {
             // Scratches along the way she goes, from scrub; and rain that has run down and dried.
             int line=self.fall(u/9,v*9,60);if(few>480){int k=ramp_(735,790,line)*(few-480)/700*self.age/1000*near/1000;self.toward(self.ar*3/2+160,self.ag*3/2+150,self.ab*3/2+130,m_clamp(k,0,450));}
             int run=ramp_(590,760,self.fall(u*6,v/5+z,420))*self.age/1000*26/100;if(m_abs(self.ny)<9000){self.toward(self.ar*62/100,self.ag*60/100,self.ab*56/100,run);}}
-        for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];int a=(x-w.at_.x)*1000/w.reach.x;if(m_abs(a)>1000){continue;}int b=(y-w.at_.y)*1000/w.reach.y;if(m_abs(b)>1000){continue;}int c=(z-w.at_.z)*1000/w.reach.z;if(m_abs(c)>1000){continue;}int in_=1000-(a*a+b*b+c*c)/1000;if(w.kind==SOOT){int aft=(a+1000)/2;int wide=330+aft*67/100;b=b*1000/wide;c=c*1000/wide;in_=(1000-(b*b+c*c)/1000)*(1000-aft*aft/1000)/1000*m_min(aft*12,1000)/1000;}if(in_<=0){continue;}in_=in_*w.much/1000;
+        for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];if(w.kind==ROAD_FILM){continue;}int a=(x-w.at_.x)*1000/w.reach.x;if(m_abs(a)>1000){continue;}int b=(y-w.at_.y)*1000/w.reach.y;if(m_abs(b)>1000){continue;}int c=(z-w.at_.z)*1000/w.reach.z;if(m_abs(c)>1000){continue;}int in_=1000-(a*a+b*b+c*c)/1000;if(w.kind==SOOT){int aft=(a+1000)/2;int wide=330+aft*67/100;b=b*1000/wide;c=c*1000/wide;in_=(1000-(b*b+c*c)/1000)*(1000-aft*aft/1000)/1000*m_min(aft*12,1000)/1000;}if(in_<=0){continue;}in_=in_*w.much/1000;
             if(w.kind==BOOTS){int n=self.fall(x*2+y,z*5+y,70)*5/10+self.fall(x*5,z*2+y*3,210)*5/10;self.toward(1000,690,430,in_*45/100);int k=ramp_(780,980,in_*62/100+n*62/100);self.bared(k*88/100,1050);}
             else if(w.kind==HANDS){int n=self.fall(x*3,y*3+z*3,120);int k=m_clamp(in_*(500+n)/1000,0,1000);self.toward(self.ar*55/100,self.ag*52/100,self.ab*48/100,k*8/10);self.rough+=(230-self.rough)*k/1000;self.bared(ramp_(900,1080,in_*7/10+n*7/10)*7/10,850);}
             else if(w.kind==SOOT){int n=self.fall(x/5,y*2+z*2,260)*6/10+self.fall(x/2,y*3+z*3,120)*4/10;int k=m_clamp(in_*(300+n*14/10)/1000,0,930);self.toward(62,56,50,k);self.rough+=(880-self.rough)*k/1000;}
@@ -344,6 +373,7 @@ export struct Eye {
             if(first){self.g7=d;
                 // Where blades are finer than the picture can show, the cleaner is told of the sward and not of the one blade met, or no grain would ever leave it.
                 if(self.leaf){int wide=d/focal;if(wide>5){int k=ramp_(5,60,wide)*92/100;Country g=self.land;g.soil(x,z,m_max(wide,20));self.g0=self.nx*(1000-k)/1000;self.g1=self.ny+(16384-self.ny)*k/1000;self.g2=self.nz*(1000-k)/1000;self.g3+=(g.r-self.g3)*k/1000;self.g4+=(g.g-self.g4)*k/1000;self.g5+=(g.b-self.g5)*k/1000;}}}}if(!self.pane){look=false;}
+            if(!sea&&self.glow<0){if(!spread){int hot=-self.glow*16;if(!first){hot=hot/10;}self.r+=self.ar*hot/1000*tr/65536;self.g+=self.ag*hot/1000*tg/65536;self.b+=self.ab*hot/1000*tb/65536;}return;}      // what a lit lamp throws on dull things comes from its flame
             if(!sea&&self.glow>0){int hot=self.glow*4;self.r+=self.ar*hot/1000*tr/65536;self.g+=self.ag*hot/1000*tg/65536;self.b+=self.ab*hot/1000*tb/65536;return;}
             bool lawn_=sea&&self.afar&&self.land.turf.grown(x,z);if(lawn_&&first){self.g0=0;self.g1=16384;self.g2=0;self.g3=self.land.r;self.g4=self.land.g;self.g5=self.land.b;}
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
@@ -362,7 +392,7 @@ export struct Eye {
             if(self.leaf&&nl<0){nl=-nl*7/10;ox=x-nx*off/16384;oy=y-ny*off/16384;oz=z-nz*off/16384;self.ar=self.ar*12/10;self.ab=self.ab*7/10;}bool lit=false;if(bank>=0){if(nl>0){lit=!self.hidden(ox,oy,oz,self.lamps.sx,self.lamps.sy,self.lamps.sz,self.lamps.far,bank);}if(lit){int k=self.lamps.all_*16384/m_max(nl,200);lr=k*98/100;lg=k;lb=k*104/100;}}else if(!self.by_night&&(nl>0||wet)){lit=!self.shaded(ox,oy,oz,lx*64,ly*64,lz*64);}
             // Each flame, from one place in it.
             if(!wet&&!self.through&&!self.pane&&depth<2){for(int i=0;i<self.flames.len();i+=1){Flame f=self.flames[i];f.lamp(self.chance(),self.chance());int px=f.x-ox;int py=f.y-oy;int pz=f.z-oz;int l2=px*px+py*py+pz*pz;if(l2>3600000000){continue;}int l=m_max(self.root.of(l2),1);int c=(nx*px+ny*py+nz*pz)/l;if(c<=0){continue;}
-                if(self.t.blocked(ox,oy,oz,px*EYE/l,py*EYE/l,pz*EYE/l,l-30)){continue;}int k=c*20861/65536;l2=m_max(l2,250000);self.r+=f.r/l2*k/16384*self.ar/4096*tr/65536;self.g+=f.g/l2*k/16384*self.ag/4096*tg/65536;self.b+=f.b/l2*k/16384*self.ab/4096*tb/65536;}}
+                int part=thrown_to(f,-px,-py,-pz,l);if(part<=0){continue;}if(self.t.blocked(ox,oy,oz,px*EYE/l,py*EYE/l,pz*EYE/l,l-30)){continue;}int k=c*20861/65536;k=k*part/1000;if(!sea&&hit>=0&&self.now<0&&self.lot<0&&((self.s.col[self.s.tri[hit*3]]>>24)&255)==TAPE){k=k*returned_(-(px*vx+py*vy+pz*vz)/l)/1000;}l2=m_max(l2,250000);self.r+=f.r/l2*k/16384*self.ar/4096*tr/65536;self.g+=f.g/l2*k/16384*self.ag/4096*tg/65536;self.b+=f.b/l2*k/16384*self.ab/4096*tb/65536;}}
             int graze=16384-nv;int g2=graze*graze/16384;int fr=self.f0+(16384-self.f0)*(g2*g2/16384*graze/16384)/16384;bool earth=sea&&self.dry&&self.field.len()>0&&!self.field[0].wet;if(earth){fr=self.f0*2/3+(fr-self.f0)*self.field[0].sheen/2600;}bool dusty=(sea&&self.dry&&(self.land.loess||(self.land.turf.sown&&!self.land.turf.grown(x,z))))||self.leaf||self.threads;if(dusty){fr=self.f0;}      // powdery soil, and rough grass past the mown field, have no sheen, however low the light
             if(lit&&!(wet&&!first)){int hx=lx-vx;int hy=ly-vy;int hz=lz-vz;int l=m_max(self.root.of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;int vh=m_max(-(vx*hx+vy*hy+vz*hz)/l,0);
                 int al=m_max(self.rough*self.rough/1000,18);if(wet){al=70;}int a2=m_max(al*al/61,8);int q=nh*nh/16384;int den=q*(a2-16384)/16384+16384;int dd=0;if(nh>0&&den>0){dd=a2*5215/m_max(den*den/16384,1);}          // GGX, 1/16384
@@ -410,6 +440,7 @@ export struct Eye {
     // brief: where the first so many samples of a pixel have met nothing but sky (or, on an airfield, already agree to 3 in 100), take no more there. Nought: always take them all.
     // A window of the picture only: columns left up to right, rows from up to to.
     List<int> gather_part(Lens l,int most,int left,int right,int from,int to){
+        if(l.iris>0){self.iris=l.iris*8;self.focus=l.focus;}
         self.find_windows();self.sunny=false;self.pix_at=-1;self.learn(160);if(self.suns.len()==0){self.suns=new List<int>(SUN_ROOMS*SUN_ROOM,0);}else{for(int i=0;i<SUN_ROOMS;i+=1){self.suns[i*SUN_ROOM]=0;}}self.sunny=true;List<int> out_=new List<int>();self.guide=new List<int>();if(self.cool){self.fineness=l.focal;}for(int y=from;y<to;y+=1){for(int x=left;x<right;x+=1){if(self.wanted.len()==l.w*l.h&&self.wanted[y*l.w+x]==0){for(int k=0;k<3;k+=1){out_.push(0);}for(int k=0;k<9;k+=1){self.guide.push(0);}continue;}int s0=0;int s1=0;int s2=0;int s3=0;int s4=0;int s5=0;int s6=0;int s7=0;int s8=0;int s9=0;int r=0;int g=0;int b=0;self.seed=y*l.w+x;self.have=false;int samples=most;self.look_out(l,x,y);
             for(int i=0;i<samples;i+=1){if(self.thrift>0&&i>=8&&i%4==0){int m=s8/i;if((s9/i-m*m)/i*1000<m*m/1000*self.thrift*self.thrift+1000){samples=i;continue;}}self.turn=i;self.dim=0;if(self.field.len()>0){self.field[0].set((dice(self.seed,91)*64+i*40503)&65535);}if(self.spins.len()>0){int when=(dice(self.seed,91)*64+i*40503)&65535;for(int k=0;k<self.spins.len();k+=1){self.spins[k].set(when);}if(self.dry){self.land.past=(self.run*when)>>16;}}int a=(((x*2-l.w)*32768+self.chance())*16)/l.focal;int c=(((l.h-y*2)*32768-self.chance())*16)/l.focal;
                 // a and c: how far across and up, in 1/2^20 of the way ahead
@@ -424,7 +455,7 @@ export struct Eye {
             int mean=s8/samples;int grain=m_max((s9/samples-mean*mean)/m_max(samples-1,1),0);if(s6<samples*200){grain=m_max(grain,mean*mean/2000);}u.push(grain);}}return out_;
     }
     // Exposure as a photographer would set it: from a quick look at the whole scene. Thousandths.
-    int meter(Lens l){Lens q=new Lens{eye:l.eye,right:l.right,up:l.up,ahead:l.ahead,w:l.w/16,h:l.h/16,focal:l.focal/16,flat:false,wide:0,mirror:false};List<int> a=self.gather(q,4,0,q.h);int s=0;int n=a.len()/3;if(self.indoors){int mr=1;int mg=1;int mb=1;for(int i=0;i<n;i+=1){mr+=m_min(a[i*3],8000);mg+=m_min(a[i*3+1],8000);mb+=m_min(a[i*3+2],8000);}self.warm_r=q_to(q_exp(q_mul(q_ln(q_div(mg,mr)),qn(62,100))),1000);self.warm_b=q_to(q_exp(q_mul(q_ln(q_div(mg,mb)),qn(62,100))),1000);}   // the eye, or a photographer, allows for most of the colour of the light
+    int meter(Lens l){Lens q=new Lens{eye:l.eye,right:l.right,up:l.up,ahead:l.ahead,w:l.w/16,h:l.h/16,focal:l.focal/16,flat:false,wide:0,mirror:false,iris:0,focus:0};List<int> a=self.gather(q,4,0,q.h);int s=0;int n=a.len()/3;if(self.indoors){int mr=1;int mg=1;int mb=1;for(int i=0;i<n;i+=1){mr+=m_min(a[i*3],8000);mg+=m_min(a[i*3+1],8000);mb+=m_min(a[i*3+2],8000);}self.warm_r=q_to(q_exp(q_mul(q_ln(q_div(mg,mr)),qn(62,100))),1000);self.warm_b=q_to(q_exp(q_mul(q_ln(q_div(mg,mb)),qn(62,100))),1000);}   // the eye, or a photographer, allows for most of the colour of the light
         for(int i=0;i<n;i+=1){s+=q_to(q_ln(qn((a[i*3]*213+a[i*3+1]*715+a[i*3+2]*72)/1000*52/100+1,1024)),1000);}
         int ev=m_clamp((-2050-s*1443/1000/n)*55/100,-900,1000);if(self.indoors){ev=m_clamp((-2050-s*1443/1000/n)*82/100,-900,7000);}return 520*q_to(q_exp(q_mul(qn(ev,1000),qn(6931,10000))),1000)/1000;}
     Pixmap develop(Lens l,List<int> light,int exposure,int from){
@@ -451,6 +482,10 @@ Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
     List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
     return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,iris:0,focus:0,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,pane:false,metal:0,plain_glass:false,indoors:false,warm_r:1000,warm_b:1000,high:false,dry:false,pattern:0,run:0,lamps:floods(1000,1000,false),by_night:false,lamp_:false,asked_all:false,all_ways:new List<int>(),all_got:new List<int>(),glow_:new List<int>(),seen_off:0,threads:false,leaf:false,sward:estate(),blade:false,afar:false,sharp:0,look_:new List<int>(),thrift:0,recall:false,known:new List<int>(),pix:new List<int>(),pix_at:-1,suns:new List<int>(),sunny:false,sun_k:12,beam_:new List<int>(12,0),by_sun_r:0,by_sun_g:0,by_sun_b:0,cell:-1,in_r:0,in_g:0,in_b:0,was_r:0,was_g:0,was_b:0,land:land(sea,1000,300),panes:new List<int>(),pane_sum:new List<int>(),panes_all:-1,asked:0,aimed:-1,win:new List<int>(),reach_:new List<int>(),reach_all:0,pane_of:new List<int>(),ax:0,ay:0,az:0,slope_:0,estate:estate(),cloth:walling(sea),kits:kit_bag(),lot:-1,flames:new List<Flame>(),field:new List<Airfield>(),coats:new List<Livery>(),fineness:0,steam:false,cool:false,rich:1000,brief:0,grain:10,embers:1000,glow:0,past:0,worn:new List<Worn>(),age:0,dust:new List<Puff>(),dust_r:0,dust_g:0,dust_b:0,clear_:1000,spins:new List<Spin>(),now:-1,hit:-1,at_:0,wb:0,wc:0,wanted:new List<int>(),guide:new List<int>(),g0:0,g1:0,g2:0,g3:0,g4:0,g5:0,g6:0,g7:0};
 }
+// How far a place is from a line, in sixteenths of a mm.
+int off_line(int ux,int uy,int uz,int l,int px,int py,int pz,Roots root){int cx=uy*pz-uz*py;int cy=uz*px-ux*pz;int cz=ux*py-uy*px;return root.of(cx*cx+cy*cy+cz*cz)*16/l;}
+// Reflective tape sends light back within a degree or so of where it came from: how many times as bright as white paint it looks, thousandths. c: how near the eye is to the lamp, 1/16384.
+int returned_(int c){return 1000+ramp_(16330,16383,c)*120;}
 // A disc on which equal room stands for equal solid angle: the way a place on it stands for, always a little above the level; and which of n places across it is the nearest to one part of a way, or by
 // chance the next. f: the root of one more than how high the way is.
 P3 off_disc(int qx,int qz,Roots root){int r2=(qx*qx+qz*qz)/16384;int up=m_max(16384-r2,400);int l=m_max(root.of(qx*qx+qz*qz),1);int across=root.of(268435456-up*up);if(r2<3){return p3(0,16384,0);}return p3(qx*across/l,up,qz*across/l);}

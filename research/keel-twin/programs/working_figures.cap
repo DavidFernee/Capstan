@@ -1,0 +1,13 @@
+// Writes emergency/working-figures.csv, one figure a line, once every line has been looked over:
+//   working_figures            writes working-figures.csv where it stands; says what is wrong and writes nothing if anything is
+int main(){
+    List<Working> l=working_figures();CsvText out_="vehicle,key,unit,low,value,high,kind,source\n";int bad=0;int guesses=0;
+    for(int i=0;i<l.len();i+=1){Working w=l[i];bool known=w.kind==PRINTED_||w.kind==BY_EYE_||w.kind==SUPPOSED_;
+        if(w.low<0||w.low>w.value||w.value>w.high||!known||w.who==""||w.key==""||w.unit==""||w.source==""){bad+=1;println($"FAIL: {w.who}, {w.key}: {w.low} {w.value} {w.high} {w.kind}");}
+        // A guess that admits no doubt is not one.
+        if(w.kind==SUPPOSED_){guesses+=1;if(w.low==w.high){bad+=1;println($"FAIL: {w.who}, {w.key}: a guess without a span");}}
+        for(int k=0;k<i;k+=1){if(l[k].who==w.who&&l[k].key==w.key){bad+=1;println($"FAIL: {w.who}, {w.key}: twice");}}
+        out_+=$"{escape_csv(w.who)},{escape_csv(w.key)},{escape_csv(w.unit)},{w.low},{w.value},{w.high},{escape_csv(w.kind)},{escape_csv(w.source)}\n";}
+    println($"{l.len()} figures, {guesses} of them guesses, {bad} faults");if(bad>0){return 1;}
+    if(let d=host_start_directory("write,create")){if(dir_write_csv(d,"working-figures.csv",out_)!=0){println("not written");return 2;}}
+    return 0;}
