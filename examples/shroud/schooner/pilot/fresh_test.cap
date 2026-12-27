@@ -25,7 +25,7 @@ Tainted int added_up(Screen s, int w, int h) {
 int found(List<Seen> l, int id) { for (int i = 0; i < l.len(); i += 1) { if (l[i].id == id) { return i; } } return -1; }
 
 // Every layer that changed is drawn and noted; every other must come out as it was noted.
-Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string after, bool sums) {
+Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string after, bool sums, int stay) {
     Tainted int bad = 0; List<Layer> now = layers(s);
     for (int i = 0; i < now.len(); i += 1) {
         Layer l = now[i]; int at = found(seen, l.id);
@@ -33,6 +33,7 @@ Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string aft
         Tainted int sum = added_up(s, l.w, l.h);
         Tainted int low = lines_sum(s, l.w, int_min(BAND, l.h), l.h, 1);
         bool usable = s.d.sheet == SHEET_NONE || l.id == LAYER_SHEET || l.id == LAYER_RAIL;
+        if (stay >= 0 && l.id != stay && l.id != LAYER_SHEET) { usable = false; }
         if (usable) { for (int k = 0; k < s.spots.len(); k += 1) { all.push(s.spots[k]); } }
         if (sums) { println($"{step} {l.id} {sum}"); }
         if (at < 0) { seen.push(new Seen{id: l.id, w: l.w, h: l.h, sum: sum, low: low}); continue; }
@@ -48,16 +49,18 @@ Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string aft
     return bad;
 }
 
-Tainted int walk(Screen s, int seed, int steps, bool sums) {
+// With `stay`, a program that is opened again whenever it isn't in front, and only it and the sheets are pressed.
+Tainted int walk(Screen s, int seed, int steps, bool sums, int stay) {
     Dice r = dice(seed); List<Seen> seen = new List<Seen>(); Tainted int bad = 0; string after = "the start"; put_time(s, 1122, 0, 27, 11);
     for (int i = 0; i < steps; i += 1) {
         List<Spot> all = new List<Spot>();
-        bad += look(s, seen, all, i, after, sums);
+        if (stay >= 0 && s.d.front() != stay && s.d.sheet == SHEET_NONE && r.below(2) == 0) { s.d.open(stay); after = after + ", then opened"; }
+        bad += look(s, seen, all, i, after, sums, stay);
         int k = r.below(20);
         if (k == 0) { after = "the time"; put_time(s, 1122 + i, 0, 27 + i % 4, 11); }
         else if (k == 1) { after = "moving"; move(s, s.d.front(), 60 + r.below(300), 40 + r.below(200)); }
         else if (k == 2) { after = "rolling"; roll(s, s.d.front(), 300, 40 + r.below(200)); }
-        else if (k == 3) { after = "typing"; int box = 1 + r.below(9); if (box != 4 && box != 6) { type(s, box, taint("wa"), 2); } }
+        else if (k == 3) { after = "typing"; int box = 1 + r.below(9); if (box != 6) { type(s, box, taint("wa"), 2); } }
         else if (k == 4) { after = "waiting"; bool more = later(s); if (more) { after = "waiting for more"; } }
         else if (k < 8 && s.d.front() >= 0 && s.d.sheet == SHEET_NONE) { int p = s.d.front(); after = $"closing {p}"; press(s, ACT_CLOSE, p); }
         else if (all.len() > 0) { Spot p = all[r.below(all.len())]; if (p.act != ACT_FOUND || p.n == 0) { after = $"{p.act} {p.n}"; press(s, p.act, p.n); } }
@@ -65,14 +68,40 @@ Tainted int walk(Screen s, int seed, int steps, bool sums) {
     return bad;
 }
 
+// Anchor from asking to undoing, which pressing at random seldom reaches: closed halfway, scrolled, accepted, put back, discarded.
+Tainted int asking(Screen s) {
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0;
+    s.d.open(AT_ANCHOR);
+    for (int round = 0; round < 4; round += 1) {
+        press(s, ACT_SIDE, 1); press(s, ACT_BLOCK, round); type(s, 4, taint("Why?"), 4);
+        bad += look(s, seen, all, step, "choosing", false, -1); step += 1;
+        press(s, ACT_ASKING, 0); if (round == 3) { press(s, ACT_CLOSE, AT_ANCHOR); }
+        bad += look(s, seen, all, step, "asking", false, -1); step += 1;
+        press(s, ACT_OPEN, AT_ANCHOR);
+        while (later(s)) { if (step % 5 == 0) { bad += look(s, seen, all, step, "waiting", false, -1); } step += 1; }
+        bad += look(s, seen, all, step, "an answer", false, -1); step += 1;
+        if (round < 3 && s.d.work.offer_by < 0) { println("WRONG: there is no answer to accept"); bad += 1; }
+        roll(s, AT_ANCHOR, 100, 4000);
+        bad += look(s, seen, all, step, "rolling", false, -1); step += 1;
+        if (round == 1) { press(s, ACT_DISCARD, 0); } else { press(s, ACT_ACCEPT, 0); }
+        bad += look(s, seen, all, step, "settling it", false, -1); step += 1;
+        press(s, ACT_UNDO, 0);
+        bad += look(s, seen, all, step, "undoing", false, -1); step += 1;
+    }
+    return bad;
+}
+
 int main() {
     List<Tainted> a = args(2, 4096, 8192); bool sums = false; if (a.len() == 2) { if (a[1] == "sums") { sums = true; } }
-    if (let d = host_arg_directory(0, "read")) { if (let sans = words_of(d, "Figtree-Medium")) { if (let bold = words_of(d, "Figtree-Bold")) { if (let prose = words_of(d, "Newsreader-Text")) {
+    if (let d = host_arg_directory(0, "read")) { if (let sans = words_of(d, "Figtree-Medium")) { if (let bold = words_of(d, "Figtree-Bold")) { if (let prose = words_of(d, "Newsreader-Text")) { if (let code = words_of(d, "JetBrainsMono-Regular")) {
         Tainted int bad = 0;
-        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { bad += walk(s, 11, 160, sums); }
-        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { bad += walk(s, 5, 120, sums); }
+        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 11, 160, sums, -1); }
+        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 5, 120, sums, -1); }
+        // Anchor by itself.
+        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); }
+        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); }
         if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
         println($"{bad} wrong"); return 1;
-    } } } }
+    } } } } }
     println("fresh-test FONTS: could not read the fonts"); return 1;
 }
