@@ -46,7 +46,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
 | `../icons.cap` | Our 29 small icons, drawn from points |
 | `papers.cap` | What stands for each document: its own first words, rows or colours |
-| `keepsakes/` | The programs' objects and three photographs, and how Keel draws them |
+| `../badges.cap` | The programs' marks |
+| `keepsakes/` | Three photographs, and how Keel draws them |
 | `living.cap`, [`BACKGROUNDS.md`](BACKGROUNDS.md) | The moving picture, and the format anyone's background is written in: data that can draw and do nothing else. `living_test.sh` checks it |
 | `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them; number 6 is the lighthouse keeper, made by the movie maker (pull request 1461) |
 | `harbour.cap`, `brush.cap` | The first still harbours, `harbour(which, w, h, unit)`, now used only for small prints |
@@ -67,17 +68,18 @@ told to it. Call `later` about ten times a second while it answers true: somethi
 gives Anchor letters of one width; without it the code is drawn in the ordinary ones. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
 
-## The programs' objects and the icons
+## The programs' marks and the icons
 
-A program's mark is an object the system keeps for the programs it knows (a sea chest, a signalling
-lamp, a sealed letter, dividers, a camera, a spyglass; an anchor; dice and a globe wait for the
-Game Library and Mainmast), chosen by the program's own signed name. Any other program gets the signal
-flag of its first letter. A program never supplies a picture of itself. `put_emblems` and `photo_print` in
-`host.cap` take the pictures; without them the flags and simple drawings are used.
+A program's mark is a porthole the system draws for the programs it knows: one brass rim, a colour of its own and one
+plain sign (a sea chest, words, a sealed letter, a set square and pencil, a print, an anchor; Find has a glass, and a die and
+a sail on a globe wait for the Game Library and Mainmast). It is chosen by the program's own signed name. Any other
+program gets the signal flag of its first letter. A program never supplies a picture of itself. `badge(pen, name, x, y, size)`
+in `../badges.cap` draws one at any size, and nothing has to be loaded for it. `photo_print` in `host.cap` takes the
+photographs; without them simple drawings are used.
 
 `keepsakes/keepsakes.cap` builds the way `harbour-scene/plates.cap` does, below. Run it as
-`keepsakes WHICH DOTS SAMPLES STRIP STRIPS`: 0 to 8 are the objects (we used 256 dots, 72 samples) and 9 to 11 the
-photographs (800, 36). Join the strips as `WHICH.png` and run `keepsakes/pack.py`.
+`keepsakes WHICH DOTS SAMPLES STRIP STRIPS`: 9 to 11 are the photographs (we used
+800 dots, 36 samples). 0 to 8 are modelled objects that stood for the programs before the portholes, and aren't used now. Join the strips as `WHICH.png` and run `keepsakes/pack.py`.
 
 All of it is our own drawing. The idea of choosing a thing, then an action, then a target is not new:
 Quicksilver and other launchers work that way. The signal line, the words, the look and the menu being

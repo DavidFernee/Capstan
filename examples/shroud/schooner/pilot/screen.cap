@@ -39,7 +39,6 @@ export struct Screen {
     Rect? part;                             // the only part of the layer that is wanted, in dots, or all of it
     List<Pixmap> prints;                    // the four harbours, small; the lighthouse keeper; then the person's own picture
     List<Pixmap> photos;                    // three more photographs, or none
-    List<Pixmap> emblems;                   // the programs' objects in a row, at three sizes; or none
     Pixmap faces;                           // Aldis's sample people, or one dot
 
     void start(int w, int h) {
@@ -268,31 +267,12 @@ export struct Screen {
         self.spot(x, y, w, h, act, n, label, false);
     }
 
-    // A program's mark. The system chooses it from the program's own signed name: an object it
-    // keeps for the programs it knows, and the signal flag of its first letter for any other. A
-    // program never supplies a picture of itself.
+    // A program's mark. The system chooses it from the program's own signed name: a porthole it draws
+    // for the programs it knows, and the signal flag of its first letter for any other. A program
+    // never supplies a picture of itself.
     void mark(int prog, int x, int y, int s) {
-        int k = emblem_of(program_name(prog));
-        if (k >= 0 && self.emblems.len() > 0) { self.emblem(k, x, y, s); return; }
-        if (prog == AT_FILES) { drawers(self.p, x, y, s); return; }
-        flag(self.p, program_flag(prog), x, y, s);
-    }
-
-    void emblem(int k, int x, int y, int s) {
-        int o = s * DOTS; int level = 0;
-        while (level + 1 < self.emblems.len()) { if (self.emblems[level + 1].h < o) { break; } level += 1; }
-        Pixmap a = self.emblems[level]; Pixmap pm = self.p.cv.pm; Rect c = self.p.cv.clip(); int side = EMBLEM >> level;
-        for (int j = 0; j < o; j += 1) {
-            int yy = y * DOTS + j; if (yy < c.y || yy >= c.bottom()) { continue; }
-            int fy = clamp((j * 2 + 1) * side * 128 / o - 128, 0, (side - 1) * 256 - 1); int ry = (fy >> 8) * EMBLEMS * side + k * side;
-            for (int i = 0; i < o; i += 1) {
-                int xx = x * DOTS + i; if (xx < c.x || xx >= c.right()) { continue; }
-                int fx_ = clamp((i * 2 + 1) * side * 128 / o - 128, 0, (side - 1) * 256 - 1); int at = ry + (fx_ >> 8);
-                Tainted int top = blend4(a.px[at], a.px[at + 1], fx_ & 255); Tainted int low = blend4(a.px[at + EMBLEMS * side], a.px[at + EMBLEMS * side + 1], fx_ & 255);
-                Tainted int dot = blend4(top, low, fy & 255); if (dot == 0) { continue; }
-                Tainted int to = yy * pm.w + xx; self.dots[to] = dot + thin(self.dots[to], 256 - ch_a(dot) * 256 / 255);
-            }
-        }
+        string name = program_name(prog);
+        if (!badge(self.p, name, x, y, s)) { flag(self.p, program_flag(prog), x, y, s); }
     }
 
     // The band over a window is the system's: whose it is, how what it shows is marked, and
@@ -317,19 +297,8 @@ export struct Screen {
     }
 }
 
-// Between two colours that have an alpha, t of 256.
-Tainted int blend4(Tainted int a, Tainted int b, int t) { return thin(a, 256 - t) + thin(b, t); }
-
 export const int HOUSE_PHOTO = 5;          // which of the lockers' things the first of the photographs stands for
 export const int PHOTOS = 3;
-export const int EMBLEM = 128;             // dots along one side of an object
-export const int EMBLEMS = 9;
-export const int EMBLEM_FIND = 5;
-int emblem_of(string name) {
-    if (name == "My things") { return 0; } if (name == "Aldis") { return 1; } if (name == "Letters") { return 2; } if (name == "Drafting") { return 3; }
-    if (name == "Photographs") { return 4; } if (name == "Anchor") { return 6; } if (name == "Game Library") { return 7; } if (name == "Mainmast") { return 8; }
-    return -1;
-}
 
 Tainted int thin(Tainted int c, Tainted int cover) {
     return ((ch_a(c) * cover / 256) << 24) | ((ch_r(c) * cover / 256) << 16) | ((ch_g(c) * cover / 256) << 8) | (ch_b(c) * cover / 256);
@@ -343,20 +312,6 @@ export Pixmap faces_from(Tainted raw) {
     List<Tainted int> b = tainted_bytes(raw);
     for (int i = 0; i < FACES_W * FACES_H; i += 1) { m.px[i] = 0xFF000000 | (b[i * 3] << 16) | (b[i * 3 + 1] << 8) | b[i * 3 + 2]; }
     return m;
-}
-
-// The lockers' own mark: a chest of drawers, one left a little open.
-export void drawers(Pen p, int x, int y, int s) {
-    int X = x * 10; int Y = y * 10; int u = s * 10;
-    p.area_t(X, Y, u, u, 0xFF6F4A22);
-    for (int i = 0; i < 3; i += 1) {
-        int dy = Y + u * (3 + i * 32) / 100;
-        int c = 0xFFBF8F52; int out = 0;
-        if (i == 1) { c = 0xFFD9AC6C; out = u * 4 / 100; }
-        p.area_t(X + u * 5 / 100 - out / 2, dy, u * 90 / 100 + out, u * 28 / 100, c);
-        p.area_t(X + u * 5 / 100 - out / 2, dy, u * 90 / 100 + out, int_max(5, u * 3 / 100), 0xFFE8C68F);
-        p.area_t(X + u * 38 / 100, dy + u * 11 / 100, u * 24 / 100, u * 6 / 100, 0xFF5A3A18);
-    }
 }
 
 export void origin_sign(Pen p, int from, int x, int y) {

@@ -36,7 +36,7 @@ Shroud's PNG bands edge to edge.
 In Horizon a program's mark is the signal flag of its first letter, drawn by the system from the
 name in its signed manifest, so a program cannot choose another's picture. Two programs with one
 initial still need telling apart; that is not designed yet. (The pilot has since moved on: see
-["The programs' objects"](pilot/README.md).)
+["The programs' marks"](pilot/README.md).)
 
 ## Not covered
 
