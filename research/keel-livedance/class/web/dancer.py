@@ -4,7 +4,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); 
 import numpy as np, meshoptimizer as mo, forms as F, pack as P
 from boxed import boxed, two, octa, coloured, looked
 SKIN, EYE, HAIR, NAIL, JERSEY, HOSE, SLIPPER = 1, 2, 3, 18, 70, 71, 72; KIND = {SKIN: 1, EYE: 2, HAIR: 3, HOSE: 4, JERSEY: 5}
-EYES = F.BONES + 4; B = EYES + 2; HEAD = 9; LIDS = 90; STRANDS = 5000; THINGS = 92; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
+EYES = F.ALL; B = EYES + 2; HEAD = 9; LIDS = 90; STRANDS = 5000; THINGS = 92; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
 def shut_to(p, by, about, eye, s):
     """The face with the lids so far shut, 1 for all the way: a lid goes round the eye and not through it (keel-swan's lib/acting)."""
     q = p + by * s; k = about > 0
@@ -14,7 +14,7 @@ def cut_of(pos, tri, marks, mm):
     size = np.ptp(pos, 0).max(); o = np.zeros(tri.size, np.uint32); f = np.ascontiguousarray(pos, np.float32); w = (P.WEIGHTS * mm * 32 / size).astype(np.float32); got = int(mo.simplify_with_attributes(o, tri.reshape(-1).astype(np.uint32), f, np.ascontiguousarray(marks, np.float32), w, target_index_count=12, target_error=mm * 32, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, len(pos)); return o2
 def giving(d):
     """What gives in the base's skin, thing by thing and bone by bone: [(thing, bone)] and [corner, that pair, 3]."""
-    t = d['base']; n = len(t['pos']); w = F.shares(t, F.BONES + 4); pairs = []; cols = []
+    t = d['base']; n = len(t['pos']); w = F.shares(t, F.ALL); pairs = []; cols = []
     for k, g in enumerate(t['gives']):
         if not len(g): continue
         o = np.zeros((n, 3), np.float32); np.add.at(o, g[:, 0] // 3, g[:, 1:4] / 16); u = w[g[:, 0] // 3]
@@ -59,11 +59,11 @@ def main(folder, who, out):
         pos, nor, m = t['pos'].astype(float), t['nor'] / 16384, t['parts'][0, 0]; matter = np.zeros(len(pos), int)
         for c in range(3): matter[t['tri'][:, c]] = t['parts'][t['of'], 0]
         l = t['look'].astype(float); kind = np.array([KIND.get(x, 0) for x in range(100)])[matter]; X = None
-        w = F.shares(t, F.BONES + 4) if m != HOSE and m != JERSEY else None
+        w = F.shares(t, F.ALL) if m != HOSE and m != JERSEY else None
         marks = np.c_[nor, np.sqrt(np.maximum(l[:, :3], 0) / 4096), P.follows(t['bone'], t['share'])]; cuts = [cut_of(pos, t['tri'], marks, mm * (.7 if i == 3 else 1.25 if t.get('under') else 1)) for mm in CUTS]; keep = np.unique(np.concatenate(cuts)); new = np.full(len(pos), -1); new[keep] = np.arange(len(keep)); n = len(keep)
         X = F.forms(d, i, base)[keep] if i != d['eyes'] else None; full = np.zeros((n, B, 4), np.float32)
         if X is None: side = (pos[keep][:, 0] < 0).astype(int); full[np.arange(n), EYES + side] = np.c_[pos[keep], np.ones(n)]
-        else: full[:, :F.BONES + 4] = X
+        else: full[:, :F.ALL] = X
         G = [np.zeros((n, 0, 3), np.float32)]; names = [np.zeros((0, 2), int)]
         if len(t['on'][0]):
             for k in range(0, len(pairs), 40): G.append(F.gives(d, i, bg[:, k:k + 40])[keep]); names.append(pairs[k:k + 40])
@@ -90,7 +90,7 @@ def main(folder, who, out):
     T = np.stack([(bone | (np.round(terms[:, 4] * 16384).astype(np.int64) & 65535) << 16).astype(np.uint32), two(np.round(c[:, 0]), np.round(c[:, 1])), two(np.round(c[:, 2]), np.zeros(len(c)))], 1); G = np.stack([two(np.round(gv[:, 2] * 16), np.round(gv[:, 3] * 16)), two(np.round(gv[:, 4] * 16), gv[:, 0].astype(int) | gv[:, 1].astype(int) << 8)], 1)
     tr = np.concatenate(tris[0]).reshape(-1, 3); ar = np.linalg.norm(np.cross(rest[tr[:, 1]] - rest[tr[:, 0]], rest[tr[:, 2]] - rest[tr[:, 0]]), axis=1) / 6; area = sum(np.bincount(tr[:, k], ar, at) for k in range(3)); sp, near = spots(rest, nor, area, np.concatenate(col_all))
     # Movement: the bones at every line of the class, as turns (four numbers) and places of their pivots from the hips.
-    n = len(mv['turn']); R, S = F.with_toes(d, mv['turn'], mv['shift'], mv['toes']); R, S = np.concatenate([R, np.repeat(R[:, HEAD:HEAD + 1], 2, 1)], 1), np.concatenate([S, np.repeat(S[:, HEAD:HEAD + 1], 2, 1)], 1); pl = np.einsum('nbij,bj->nbi', R, pivot) + S
+    n = len(mv['turn']); R, S = F.with_toes(d, mv['turn'], mv['shift'], mv['toes'], mv['arch']); R, S = np.concatenate([R, np.repeat(R[:, HEAD:HEAD + 1], 2, 1)], 1), np.concatenate([S, np.repeat(S[:, HEAD:HEAD + 1], 2, 1)], 1); pl = np.einsum('nbij,bj->nbi', R, pivot) + S
     from scipy.spatial.transform import Rotation
     U, _, Vt = np.linalg.svd(R.reshape(-1, 3, 3)); q = Rotation.from_matrix(U @ Vt).as_quat().reshape(n, B, 4)
     for k in range(1, n): q[k] *= np.where((q[k] * q[k - 1]).sum(1) < 0, -1, 1)[:, None]
