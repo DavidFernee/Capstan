@@ -12,7 +12,7 @@
 // THE KEYS. Real pianists let many keys go long before the next note, because the pedal is down for 80 to 100 parts of a hundred; where they do join two notes with the fingers alone, the keys
 // overlap by about 20 ms (the same recordings). So keys here overlap by that, and the pedal is changed with the harmony.
 export struct Reading { Phrasing solo;List<Key_> right;List<Key_> left;List<Press_on> foot;Clock_ clock;int ends;List<Phrase_> phrases; }
-struct Lead_ { int at_;int long_;int midi;bool solo; }
+export struct Lead_ { int at_;int long_;int midi;bool solo; }
 export struct Phrase_ { int from;int to;bool solo;int weight;int top;int middle; }          // ticks; how final its end is, thousandths; the tick of its highest note; the middle of its pitches
 export struct Clock_ { List<int> tick;List<int> us;          // microseconds
     int at(int t){int lo=0;int hi=self.tick.len()-1;while(lo+1<hi){int m=(lo+hi)/2;if(self.tick[m]<=t){lo=m;}else{hi=m;}}int long_=m_max(self.tick[hi]-self.tick[lo],1);return (self.us[lo]+(self.us[hi]-self.us[lo])*(t-self.tick[lo])/long_)/1000;}
@@ -23,14 +23,14 @@ List<Lead_> the_tune(Score s,int solo,int piano,int until){List<Lead_> l=new Lis
         if(next-heard>=s.bars[s.bar_of(heard)].long_){while(k<p.len()&&p[k].at_<heard){k+=1;}while(k<p.len()&&p[k].at_<next){Written o=p[k];while(k+1<p.len()&&p[k+1].at_==o.at_){k+=1;o=p[k];}k+=1;l.push(new Lead_{at_:o.at_,long_:m_min(o.long_,next-o.at_),midi:o.midi,solo:false});}}
         if(i<n.len()&&n[i].at_<until){if(!n[i].grace){l.push(new Lead_{at_:n[i].at_,long_:n[i].long_,midi:n[i].midi,solo:true});}heard=m_max(heard,n[i].at_+n[i].long_);}else{break;}}
     return l;}
-List<Phrase_> phrased(Score s,List<Lead_> l,int until){List<Phrase_> m=new List<Phrase_>();int first=0;
+export List<Phrase_> phrased(Score s,List<Lead_> l,int until){List<Phrase_> m=new List<Phrase_>();int first=0;
     for(int i=1;i<=l.len();i+=1){bool ends=i==l.len();if(!ends){int was=l[i-1].at_+l[i-1].long_;Bar b=s.bars[s.bar_of(l[i].at_)];int beat=TICKS*4/b.kind;int bars=s.bar_of(l[i].at_)-s.bar_of(l[first].at_);ends=l[i].at_-was>=beat||l[i].solo!=l[i-1].solo||(bars>=4&&l[i].at_==b.at_&&l[i-1].long_>=beat);}
         if(ends){int top=first;int sum=0;for(int j=first;j<i;j+=1){sum+=l[j].midi;if(l[j].midi>l[top].midi||(l[j].midi==l[top].midi&&l[j].long_>l[top].long_)){top=j;}}int to=l[i-1].at_+l[i-1].long_;int bar=s.bar_of(to-1)+1;int weight=350;if(bar%4==0){weight=600;}if(bar%8==0||i==l.len()){weight=1000;}
             // The line leads to its highest note, but not before a third of it is gone nor after five sixths.
             int from=l[first].at_;m.push(new Phrase_{from:from,to:to,solo:l[first].solo,weight:weight,top:m_clamp(l[top].at_,from+(to-from)/3,from+(to-from)*5/6),middle:sum/(i-first)});first=i;}}
     return m;}
 export const int FOR_DANCERS=-2;          // in place of a soloist: the piano alone, every beat exactly in time, since people move to it
-Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo,bool strict){Clock_ c=new Clock_{tick:new List<int>(),us:new List<int>()};int us=0;int k=0;int n=0;
+export Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo,bool strict){Clock_ c=new Clock_{tick:new List<int>(),us:new List<int>()};int us=0;int k=0;int n=0;
     for(int b=0;b<s.bars.len()&&s.bars[b].at_<until;b+=1){Bar r=s.bars[b];int beat=TICKS*4/r.kind;for(int t=r.at_;t<r.at_+r.long_;t+=beat){c.tick.push(t);c.us.push(us);n+=1;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}
             int bpm=tempo;if(bpm<=0){bpm=s.said_at(0,SAYS_TEMPO,t,72000);}int long_=60000000/bpm*1000/TICKS*beat;int by=1000;
             if(k<p.len()&&p[k].to>p[k].from){int x=m_clamp((t+beat/2-p[k].from)*1000/(p[k].to-p[k].from),0,1000);int d=x-400;by+=(GIVES+p[k].weight*GIVES_MORE/1000)*(d*d*4/1000-250)/1000;}
@@ -40,13 +40,16 @@ Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo,bool strict){Clock_ c=
     c.tick.push(until);c.us.push(us);return c;}
 const int GIVES=70;const int GIVES_MORE=100;          // thousandths of a beat, from its longest to its shortest in a phrase, and how much more when its end is final
 // How loud the tune is meant to be at a moment, thousandths.
-int swell_at(Score s,List<Phrase_> p,int t,int midi,int part){int k=0;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}Phrase_ o=p[k];int v=s.said_at(part,SAYS_LOUD,t,PLAIN_LOUD);if(!o.solo){v+=70;}
+export int swell_at(Score s,List<Phrase_> p,int t,int midi,int part){int k=0;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}Phrase_ o=p[k];int v=s.said_at(part,SAYS_LOUD,t,PLAIN_LOUD);if(!o.solo){v+=70;}v+=hairpin(s,part,t);
     int g=0;if(t<=o.top){g=eased_to((t-o.from)*1024/m_max(o.top-o.from,1),1024);}else{g=1024-eased_to((t-o.top)*1024/m_max(o.to-o.top,1),1024);}
     int grows=SWELL+o.weight*50/1000;v+=grows*(g-512)/1024*2;v+=m_clamp(midi-o.middle,-12,12)*8;Bar b=s.bars[s.bar_of(t)];if(t==b.at_){v+=35;}else if((t-b.at_)%(TICKS*4/b.kind)!=0){v-=30;}return m_clamp(v,60,1000);}
-const int PLAIN_LOUD=480;const int SWELL=120;
+// What a hairpin adds by now, or takes away: all of it by its end, and kept until the next loudness is marked.
+int hairpin(Score s,int part,int t){int from=-1;int way=0;int to=-1;for(int i=0;i<s.said.len();i+=1){Said_so o=s.said[i];if(o.part!=part){continue;}if(o.at_<=t){if(o.what==SAYS_LOUD){from=-1;to=-1;}else if(o.what==SAYS_GROWS){from=o.at_;to=-1;way=1;}else if(o.what==SAYS_FADES){from=o.at_;to=-1;way=-1;}else if(o.what==SAYS_STOPS&&from>=0&&to<0){to=o.at_;}}else if(from>=0&&to<0&&(o.what==SAYS_STOPS||o.what==SAYS_LOUD)){to=o.at_;}}
+    if(from<0){return 0;}if(to<=from){to=from+TICKS*2;}return way*HAIRPIN*m_clamp(t-from,0,to-from)/(to-from);}
+const int HAIRPIN=140;const int PLAIN_LOUD=480;const int SWELL=120;
 // Whether each note of a wind player's line is slurred to the one before. A part with slurs marked is played as marked; one with next to none, as old music and much typed music has it, is slurred by the
 // bar, each bar and each note said twice begun with the tongue, which is how it is taught.
-List<bool> slurred_(Score s,List<Written> n){int many=0;bool in_=false;List<bool> l=new List<bool>();for(int i=0;i<n.len();i+=1){l.push(in_&&i>0);if(n[i].opens){in_=true;}else if(n[i].closes){in_=false;}if(l[i]){many+=1;}}
+export List<bool> slurred_(Score s,List<Written> n){int many=0;bool in_=false;List<bool> l=new List<bool>();for(int i=0;i<n.len();i+=1){l.push(in_&&i>0);if(n[i].opens){in_=true;}else if(n[i].closes){in_=false;}if(l[i]){many+=1;}}
     if(many*6>=n.len()){return l;}for(int i=1;i<n.len();i+=1){if(l[i]){continue;}Written o=n[i];Written q=n[i-1];int rest=o.at_-q.at_-q.long_;Bar b=s.bars[s.bar_of(o.at_)];l[i]=rest<TICKS/8&&o.midi!=q.midi&&o.at_!=b.at_&&!q.short_&&!o.leans;}return l;}
 export Reading read_at_sight(Score s,int solo,int piano,int bars,int tempo){int until=s.ends;if(bars>0&&bars<s.bars.len()){until=s.bars[bars].at_;}
     List<Lead_> tune=the_tune(s,solo,piano,until);List<Phrase_> p=phrased(s,tune,until);Clock_ c=beaten(s,p,until,tempo,solo==FOR_DANCERS);
