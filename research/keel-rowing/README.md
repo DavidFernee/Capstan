@@ -33,14 +33,14 @@ Ours is first, theirs in brackets. No published figure has been changed to suit 
 
 | | speed, m/s | rises and falls by, m/s | mean pull on a pin, N | most pull, N |
 |---|---|---|---|---|
-| single, man | 4.64 (4.61) | 2.42 (2.27) | **211 (261)** | **357 (497)** |
-| single, woman | 4.20 (4.18) | 2.33 (2.14) | **151 (199)** | **282 (371)** |
+| single, man | 4.64 (4.61) | 2.42 (2.27) | **212 (261)** | **357 (497)** |
+| single, woman | 4.21 (4.18) | 2.33 (2.14) | **151 (199)** | **282 (371)** |
 | pair, men | 5.19 (4.97) | 2.62 (2.71) | 562 (503) | 940 (968) |
 | pair, women | 4.52 (4.32) | 2.25 (2.30) | 419 (367) | 756 (694) |
 
 Wrong still, and marked `NOT YET` by `check.sh`:
 
-- Scullers pull 19 to 24 in 100 too gently, over a drive that is too long: 0.85 to 0.96 s.
+- Scullers pull 18 to 24 in 100 too gently, over a drive that is too long: 0.85 to 0.96 s.
 - The hardest pull comes 0.13 to 0.16 s too early in three of the four boats.
 - Boats are slowest 0.02 to 0.15 s later than they should be, most of all the woman's single.
 - With one oar each they reach 39 to 42 degrees at the catch, where the pairs measured reached 48.8: further, and the near thigh goes into the chest. Sculling, they reach the 62 that was measured.
@@ -55,8 +55,10 @@ Supposed: how strong a back and a shoulder are for a body's size, how the effort
 Before racing they go on the rowing machine, then build a stroke from its end: arms only, arms and body, half slide, the whole of it. Every moment is asked of `lib/possible`, which knows
 what a body cannot do. It found, and we put right: short rowers folded themselves further than knees and hips go, so the body now sets how far forward each can reach; a sculler's hands went
 through each other where the handles cross, so the left goes over the right; a hand went into the belly at the finish.
-Sculling and on the machine nothing is left. With one oar each the near thigh presses up to 41 mm into the chest at the catch and 40 into the near forearm, where 20 is allowed for flesh. `lib/limits` only notes these and mends none, because
+Sculling and on the machine nothing is left. With one oar each the near thigh presses up to 41 mm into the chest at the catch, where 20 is allowed for flesh. `lib/limits` only notes these and mends none, because
 a rower's bones are placed on the handle and not posed. The outside elbow comes out wide at the finish and the wrist bends to keep the hand on the handle, which cleared the belly. How far knees, hips, chest and elbows go was found by trying.
+Going forward again the order is not the pull's: hands away, back over, and the knees last. Done in the pull's order the knees came up under the hands and pushed one up to 109 mm off the oar;
+now no hand is moved, and no thigh meets a forearm. How soon the back is over is supposed.
 Tried with one oar each: the near knee further out frees the chest and puts the thigh into the arm; more lean, or thighs further up, reaches further and presses harder.
 
 Each cox can call through a headset or an old-fashioned megaphone strapped to the head, whichever the visitor picks (`web/calls.js`). A call comes 0.16 s before the blades go in and another as the hands go away, off the same stroke the boat is moved by.

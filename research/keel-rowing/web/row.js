@@ -43,7 +43,7 @@ async function start() {
         l.push({ m: mesh['oar' + c.boat], at: M.mul(f, M.axes(X, y, zz, o)) }); blades.push([...M.put(f, V.plus(o, X, reach / 1000)), f[0] * -Math.sin(t) * a + f[8] * Math.cos(t), f[2] * -Math.sin(t) * a + f[10] * Math.cos(t)]);
       }
       const who = folk[c.who[i]]; if (!who) continue; const kind = sweep ? 1 : 0, seat = who.seats[kind], last = who.byKind[kind][0].length - 1, u = Math.max(0, Math.min(last - .001, (q.turn - seat[0]) / (seat[1] - seat[0]) * last)), k = Math.floor(u), g = u - k, p = who.byKind[kind], w = q.wet, near = [p[0][k], p[0][k + 1], p[1][k], p[1][k + 1]], part = [(1 - g) * (1 - w), g * (1 - w), (1 - g) * w, g * w], hip = near.reduce((s, x, j) => s + x.hip[2] * part[j], 0);
-      l.push({ m: mesh.slide, at: M.mul(f, thin(.065, z + hip)) }, { m: mesh.plate, at: M.mul(f, thin(.057, z + seat[2] / 32000)) }, { who, near, part, mirror: sweep ? side : 1, at: M.mul(f, M.at(0, 0, z)) });
+      l.push({ m: mesh.slide, at: M.mul(f, thin(.065, z + hip)) }, { m: mesh['plate' + c.boat], at: M.mul(f, M.at(0, .057, z + seat[2] / 32000)) }, { who, near, part, mirror: sweep ? side : 1, at: M.mul(f, M.at(0, 0, z)) });
     }
     if (c.cox && folk[c.cox]) { const p = folk[c.cox].byKind[2][0][0], h = p.hip; l.push({ who: folk[c.cox], near: [p, p, p, p], part: [1, 0, 0, 0], mirror: 1, at: M.mul(f, M.axes([-1, 0, 0], [0, 1, 0], [0, 0, -1], [h[0], .16 - h[1], pins[0] / 1000 + 1.5 + .36 + h[2]])) });
       const [x, y, z, wide, front, back] = folk[c.cox].head, at = l[l.length - 1].at, w = (wide + .003) / .08, d = (front - back + .006) / .204; l.push({ m: mesh[calls.by], at: M.mul(at, M.axes([w, 0, 0], [0, 1, 0], [0, 0, d], [x, y, z + front + .003 - .014 * d])) }); }

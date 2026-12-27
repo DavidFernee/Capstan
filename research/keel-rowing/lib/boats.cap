@@ -1,6 +1,6 @@
 // Keel rowing: boats. A shell, her riggers, her slides and her oars, to be drawn. Sizes are lib/shell's; how thick handles are is Concept2's. The shape of her sections, her decks, riggers, tracks and seats are ours, after the way such boats are put together, and in no maker's likeness: supposed.
 //
-//   Built_ s=hull_of(eight());  oar_of(eight())  slide_()  foot_plate()
+//   Built_ s=hull_of(eight());  oar_of(eight())  slide_()  foot_plate(eight())
 //
 // In the frame of the rowers, who face the stern: +z is the stern, y up from the water, x to their left, and nothing is half way between the first and last pins.
 export int pins_at(Shell b,int seat){return (b.seats-1)*b.between/2-seat*b.between;}           // seat 0 is the one nearest the stern, who sets the stroke
@@ -70,8 +70,8 @@ void slab_(Built_ s,int rgb,int x,int half,int low,int high,int near,int far){Li
     for(int i=0;i<8;i+=1){int e=1;if(i>3){e=-1;}int k=i;if(i>3){k=7-i;}int a=half;if(k==0||k==3){a=half-cut;}int u=low;if(k==1){u=low+cut;}if(k==2){u=high-cut;}if(k==3){u=high;}xs.push(x+e*a);us.push(u);}
     for(int k=0;k<3;k+=1){P3 a=on_plate_(xs[k],us[k],near);P3 b=on_plate_(xs[k+1],us[k+1],near);P3 c=on_plate_(xs[6-k],us[6-k],near);P3 d=on_plate_(xs[7-k],us[7-k],near);P3 w=less(on_plate_(0,0,far),on_plate_(0,0,near));s.quad(BT_INSIDE,rgb,a,b,c,d);s.quad(BT_INSIDE,rgb,plus(d,w),plus(c,w),plus(b,w),plus(a,w));}
     for(int i=0;i<8;i+=1){int j=(i+1)%8;s.quad(BT_INSIDE,rgb,on_plate_(xs[i],us[i],far),on_plate_(xs[j],us[j],far),on_plate_(xs[j],us[j],near),on_plate_(xs[i],us[i],near));}}
-export Built_ foot_plate(){Built_ s=built();for(int e=0;e<2;e+=1){int o=1-2*e;slab_(s,0x33373B,o*86,54,-212,96,8,14);for(int k=0;k<2;k+=1){int u=44-k*212;round_bar(s,BT_PAINTED,CARBON_,on_plate_(0,u,26),on_plate_(o*(196-k*62),u,26),12,12,10);if(k==0){round_bar(s,BT_PAINTED,METAL_,on_plate_(o*182,u,26),on_plate_(o*204,u,26),17,17,10);}
-        for(int j=0;j<2;j+=1){int x=o*(66+j*40);round_bar(s,BT_PAINTED,METAL_,on_plate_(x,u,7),on_plate_(x,u,26),5,5,8);}}}return s;}
+export Built_ foot_plate(Shell b){Built_ s=built();int rail=m_min(section_(b,pins_at(b,0),SECTION_-1).x,section_(b,pins_at(b,b.seats-1),SECTION_-1).x)-42;int feet=b.feet_out();int broad=54;if(feet<70){broad=48;}for(int e=0;e<2;e+=1){int o=1-2*e;slab_(s,0x33373B,o*feet,broad,-212,96,8,14);for(int k=0;k<2;k+=1){int u=44-k*212;round_bar(s,BT_PAINTED,CARBON_,on_plate_(0,u,26),on_plate_(o*(rail-6-k*(rail-6-feet-broad*8/10)),u,26),12,12,10);if(k==0){round_bar(s,BT_PAINTED,METAL_,on_plate_(o*(rail-18),u,26),on_plate_(o*(rail+2),u,26),17,17,10);}
+        for(int j=0;j<2;j+=1){int x=o*(feet-20+j*40);round_bar(s,BT_PAINTED,METAL_,on_plate_(x,u,7),on_plate_(x,u,26),5,5,8);}}}return s;}
 // What a coxswain calls through, either of them. The middle of the eyes is at nothing, the face towards +z; the page fits the band to each head. Half the head's width is 80 here, its front 14 and its back -190.
 int round_x_(int k,int n){return (80*turn_cosine_(WHOLE_TURN*k/n))>>20;}int round_z_(int k,int n){return -88+((102*turn_sine_(WHOLE_TURN*k/n))>>20);}
 void strap_(Built_ s,int rgb,int front,int back,int tall){int n=28;for(int k=0;k<n;k+=1){List<P3> q=new List<P3>();for(int j=0;j<2;j+=1){int z=round_z_(k+j,n);int y=back+(front-back)*(z+190)/204;q.push(p3(round_x_(k+j,n),y,z));}P3 up=p3(0,tall,0);s.quad(BT_PAINTED,rgb,q[0],q[1],plus(q[1],up),plus(q[0],up));}}
