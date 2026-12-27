@@ -24,6 +24,7 @@ scale changes along her. Take 60 mm as the error along her sides, 80 mm on her n
 | Diesel, AdBlue | 200 L and 19 L | See `fleet.cap` |
 | Cab tilts forward 45 degrees | how such trucks open; angle by eye | Guess |
 | Inside of the cab: five separate seats and a box between the front ones | how many seats is published; the rest as the pumper's | Maker's news page; guess |
+| Props, blocks and stepped wedges for steadying a car | that she carries gear of this kind | [A check list for these trucks](https://mitti.com/library/transport-and-logistics/vicses-rescue-truck-equipment-check) names steadying gear, ropes, signs and ladders, but not which locker holds what. Shapes and places are guesses |
 | Engine, frame, depth of the lockers | by eye | Guess |
 | How far the trays slide | 560 to 760 mm | Guess |
 
