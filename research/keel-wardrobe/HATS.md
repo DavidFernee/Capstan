@@ -20,11 +20,22 @@ After `a.enter(camera)`, because a hat is made to the head as it stands:
 
     c.stand(hat_on(a, kit, CAP));                                          // one cloth, from paints
     c.stand(hat_worn(a, hat_cut(TRUCKER), hat_cloths(crown, peak, trim))); // three; trim is the button, eyelets, thread and strap
-    hair = beneath_hat(hair, a, hat_cut(TRUCKER));                         // the hair without what would come through
+
+That is all. Either one presses the hair of whoever puts it on, where it is, so hair never comes through, and a hat that will not go down over big hair sits higher (`lib/hat_hair.cap`). `beanie_on` and the outfits of `research/keel-modern` do the same. Put it on again each time they enter a camera.
 
 `HatCut` is plain numbers (how tall, how long the peak is, how far it bends), so a new cut is a kind with one or two of them changed. `a.few` above 1 gives a light one for a crowd, without stitches, eyelets or sweatband. `programs/hatted.cap` shows all of it.
 
-`hat_room(hat_shape(a, cut))` gives the room inside as a table, for laying hair under a hat.
+For hair that a program draws or moves itself, `hat_room(hat_shape(a, cut))` gives the room inside as a table, and the hair library presses hair into it (`research/keel-hair/onto/under_hat.cap`):
+
+    HatShape w = hat_shape(a, cut);        HatRoom room = hat_room(w);
+    HatPress t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap);
+    int up = t.rides(hair, own.is_);
+    if (up > 4 * PER_MM) { w.lift(up);     t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap); }
+    c.stand(hat_worn_as(a, w, cloths));    c.stand(t.pressed(hair, goes_out_behind(own.cut_)));
+
+`HatRoom.strap` says how far up the strap across the opening goes: hair may swell and tails may come out only above it. `beneath_hat` is the older and quicker way: it leaves out what would come through.
+
+A list of files with people in it needs `under_hat.cap` and `lib/hat_hair.cap` beside `lib/hats.cap`, as `WARDROBE` in `research/keel-modern/sources.sh` has them; for people without hair, `bald` puts `lib/hat_no_hair.cap` there instead.
 
 ## What the figures rest on
 
@@ -32,6 +43,6 @@ A maker's measurements of a tall cap (sanmar.com/p/72788, read 26 December 2026)
 
 ## What it does not do yet
 
-Hair is gathered in under the edge by a simple rule, and what would come through is left out; big hair does not push a hat up. A hat does not move by itself on somebody running. By itself (`lib/headwear.cap`), a brim or peak is as soft as the crown.
+Hair that swings, on somebody running, is not pressed by itself; its program has to do as above for each picture. A hat does not move by itself on somebody running. By itself (`lib/headwear.cap`), a brim or peak is as soft as the crown.
 
-`programs/hat_stand.cap` photographs one on a plain head; `programs/hat_fits.cap` measures how much room there is between skin and cloth, all over, for a run of people.
+`programs/hat_stand.cap` photographs one on a plain head; `programs/hat_fits.cap` measures how much room there is between skin and cloth, all over, for a run of people. `programs/hat_hair.cap` counts the places of somebody's hair that are outside the cloth, in every kind.

@@ -30,7 +30,7 @@ calm() { kept_=""; for f in "$@"; do case "$f" in */keel-hair/onto/swings.cap) f
 PEOPLE=$(without "sports ready three moments scenes likeness tape girths outline")
 #   $(bald FILES...)  $(hairless "likeness")
 # The same with nobody's hair, for a program that dresses people and draws none of them.
-bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
+bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */under_hat.cap) ;; */hat_hair.cap) bald_="$bald_ ${f%hat_hair.cap}hat_no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 hairless() { bald $(without "$1 weather"); }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/no_timber.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }

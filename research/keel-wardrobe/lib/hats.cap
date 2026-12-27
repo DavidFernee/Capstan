@@ -2,7 +2,8 @@
 //
 //   c.stand(hat_on(a,kit,CAP));                                  a must have been entered: a hat is made to the head as it stands. kit: its cloth, from paints
 //   c.stand(hat_worn(a,hat_cut(TRUCKER),hat_cloths(k,p,t)));     the crown of one cloth, the peak of another, and the button, eyelets and thread of a third
-//   hair=beneath_hat(hair,a,hat_cut(TRUCKER));                   that hair without what would come through the hat: what lies inside the crown stays, and shows in the opening at the back
+// Either presses the hair of whoever puts it on, where it is (lib/hat_hair), so nothing has to be done to that.
+//   hair=beneath_hat(hair,a,hat_cut(TRUCKER));                   for hair of a program's own: that hair without what would come through the hat; what lies inside the crown stays, and shows in the opening at the back
 //
 // Sizes. A tall cap measured by its maker (sanmar.com/p/72788, read 26 December 2026) has a peak 70 mm long, 171 mm from the button down to it, and two front panels 187 mm across; bucket hats (sanmar.com 38788, 38789
 // and 7677) have brims of 51 to 60 mm. Where no maker gave a figure (the opening, the strap, the sweatband, the board in the peak, the sun hat's and the felt hat's brims) it is by eye.
@@ -258,6 +259,8 @@ export struct HatShape {
         int b = (soft(turn * 2 / 3 + 90000, d + 90000, 15 * per) - 512) * per * c.limp / 1000 * 3 / 1024 * e / 4096;
         return p3((si * r) >> 12, y + b, (co * r) >> 12);
     }
+    // Sets it higher on the head, 1/32 mm, for hair that takes up room.
+    void lift(int up) { self.f.o = along_by(self.f.o, self.f.y, up); }
     P3 put(P3 p) { return self.f.put(p.x, p.y, p.z); }
     // Is a place in the world inside the crown, clear of its cloth and of the strap?
     bool holds(P3 w) { return self.holds_(self.f.back(w)); }
@@ -499,6 +502,13 @@ int hat_gap_(HatCut c, P3 p) {
 }
 export Carved hat_worn(Athlete a, HatCut c, HatCloths k) {
     HatShape w = hat_shape(a, c);
+    // Their hair is pressed under it, and what will not go under lifts it.
+    w.lift(hair_gives_way(a, w.f, hat_room(w)));
+    return hat_worn_as(a, w, k);
+}
+// The same from a shape that is ready, with their hair left alone.
+export Carved hat_worn_as(Athlete a, HatShape w, HatCloths k) {
+    HatCut c = w.cut;
     Carved f = carved();
     int cloth = f.part(OF_CLOTH, k.crown, 0);
     int back = f.part(OF_CLOTH, k.back, 0);
@@ -801,9 +811,10 @@ void hat_strap_(HatSewn_ s, int trim) {
                 // The two halves lap in the middle.
                 if (side == 0) { x = -reach + (reach + 26 * per) * j / 24; } else { x = -26 * per + (reach + 26 * per) * j / 24; }
                 int y = per + i / 2 * tall;
-                int lift = 10 - side * 40;
-                if (i == 0 || i == 3) { lift -= 60; }
-                if (m_abs(x) > c.gap * per / 2) { lift -= 44; }
+                // Clear of the hair it holds in.
+                int lift = 50 - side * 32;
+                if (i == 0 || i == 3) { lift -= 26; }
+                if (m_abs(x) > c.gap * per / 2) { lift -= 84; }
                 P3 p = hat_behind_(w, x, y);
                 P3 o = one_long(p3(p.x, 0, p.z));
                 s.at_(along_by(p, o, lift), x, y);
@@ -816,7 +827,7 @@ void hat_strap_(HatSewn_ s, int trim) {
         for (int i = -4; i <= 4; i += 1) {
             P3 p = hat_behind_(w, i * 11 * per, per + tall / 2);
             P3 o = one_long(p3(p.x, 0, p.z));
-            if (m_abs(i) < 3) { s.turned_(part, along_by(p, o, 8), o, hat_list_("118 112 84 1"), hat_list_("0 34 52 54")); }
+            if (m_abs(i) < 3) { s.turned_(part, along_by(p, o, 48), o, hat_list_("118 112 84 1"), hat_list_("0 34 52 54")); }
         }
         return;
     }
@@ -836,7 +847,7 @@ void hat_strap_(HatSewn_ s, int trim) {
         if (i % 4 < 2) { sy = -1; }
         for (int e = 0; e < 4; e += 1) {
             int in_ = e / 2 * 80;
-            int lift = (e + 1) / 2 % 2 * 50;
+            int lift = 40 + (e + 1) / 2 % 2 * 50;
             P3 p = along_by(along_by(mid, x, sx * (9 * per - in_)), tall_way, sy * (tall / 2 + 2 * per - in_));
             s.at_(along_by(p, o, lift), 0, 0);
         }
@@ -1015,6 +1026,7 @@ export struct HatRoom {
     int tall;           // how high the top is inside, 1/16 mm
     int gap;            // half as wide as the opening at the back, 1/16 mm, 0 for none; its middle is way 32
     int gap_tall;
+    int strap;          // how far up from the edge the strap across the opening goes: it holds hair in as the crown does
 }
 export HatRoom hat_room(HatShape w) {
     int per = PER_MM;
@@ -1037,8 +1049,12 @@ export HatRoom hat_room(HatShape w) {
         }
     }
     int high = 0;
-    if (w.cut.gap > 0) { high = 48 * 16; }
-    return new HatRoom{out: out, tall: tall / 2, gap: w.cut.gap * 8, gap_tall: high};
+    int strap = 0;
+    if (w.cut.gap > 0) {
+        high = 48 * 16;
+        strap = 24 * 16;
+    }
+    return new HatRoom{out: out, tall: tall / 2, gap: w.cut.gap * 8, gap_tall: high, strap: strap};
 }
 export Carved hat_on(Athlete a, int kit, int which) { return hat_worn(a, hat_cut(which), hat_cloths(kit, kit, kit)); }
 // Hair, without what would come through a hat.
