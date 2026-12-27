@@ -2834,6 +2834,7 @@ if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then
 
 section "home: what the AI, a hand, a device and a finger may do in a house (lib/home/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/home/house.cap" "$ROOT/tests/home/house_tests.cap" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "home" "$out"; fi
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/home/house.cap" "$ROOT/lib/home/hub.cap" "$ROOT/tests/home/hub_tests.cap" 2>&1)"; then ok "whatever arrives at the house's doors, no lock opens and no money goes without the right finger: $(tail -1 <<<"$out")"; else bad "home (its messages)" "$out"; fi
 for home_case in "unlock:has no variant 'UnlockDoors'" "reach:CAP-PRIVATE" "end:expected HandEnd, found MateEnd" "finger:CAP-PRIVATE"; do
   if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/home/house.cap" "$ROOT/tests/home/refused_${home_case%%:*}.cap" 2>&1)"; then bad "home" "refused_${home_case%%:*}.cap compiled"
   elif [[ "$out" == *"${home_case#*:}"* ]]; then ok "what the AI may not do cannot be written (${home_case%%:*})"; else bad "home" "$out"; fi

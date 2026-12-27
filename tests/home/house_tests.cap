@@ -199,3 +199,79 @@ test "the record keeps the newest" {
     for (int i = 0; i < RECORD_MOST + 5; i += 1) { mate_light(m, ROOM_HALL, i % 100); }
     assert(record_count(h) == RECORD_MOST);
 }
+
+// ---- letting guests and devices in ----
+
+test "a guest is written down by anyone and let in only by an owner, for one door and not for long" {
+    House h = ht_house();
+    HandEnd e = hand_end(h);
+    int before = people_count(h);
+    assert(hand_ask(e, ASK_GUEST, 0) == HOME_NOTHING);
+    assert(hand_guest(e, "", DOOR_BACK, TODAY) == HOME_LIMIT);
+    assert(hand_guest(e, "Flo", 3, TODAY) == HOME_LIMIT);
+    assert(hand_guest(e, "Flo", DOOR_BACK, TODAY - 1) == HOME_LIMIT);
+    assert(hand_guest(e, "Flo", DOOR_BACK, TODAY + GUEST_DAYS + 1) == HOME_LIMIT);
+    assert(hand_guest(e, "Flo", DOOR_BACK, TODAY + 1) == HOME_WAITING);
+    assert(people_count(h) == before);
+    assert(ht_yes(h, ASK_GUEST, 0, CAT) == HOME_NOT_YOU);
+    assert(ht_yes(h, ASK_GUEST, 0, DOT) == HOME_NOT_YOU);
+    assert(ht_yes(h, ASK_GUEST, 0, EVE) == HOME_NOT_YOU);
+    assert(people_count(h) == before);
+    assert(ht_yes(h, ASK_GUEST, 0, BEN) == HOME_DID);
+    assert(people_count(h) == before + 1);
+    // One door, no approvals, and it ends by itself.
+    assert(may_say_yes(h, before, ASK_UNLOCK, DOOR_BACK));
+    assert(!may_say_yes(h, before, ASK_UNLOCK, DOOR_FRONT));
+    assert(!may_say_yes(h, before, ASK_ORDER, 0) && !may_say_yes(h, before, ASK_GUEST, 0) && !may_say_yes(h, before, ASK_DEVICE, 0));
+    for (int i = 0; i < 2 * 1440; i += 1) { minute_passes(h); }
+    assert(!may_say_yes(h, before, ASK_UNLOCK, DOOR_BACK));
+    assert(hand_ask(e, ASK_GUEST, 0) == HOME_NOTHING);
+}
+
+test "a yes to one guest does not let another in" {
+    House h = ht_house();
+    HandEnd e = hand_end(h);
+    int before = people_count(h);
+    assert(hand_guest(e, "Flo", DOOR_BACK, TODAY) == HOME_WAITING);
+    assert(hand_ask(e, ASK_GUEST, 0) == HOME_WAITING);
+    int ticket = -1;
+    if (let q = question_up(h)) { ticket = q.ticket; }
+    assert(hand_guest(e, "Mallory", DOOR_FRONT, TODAY + GUEST_DAYS) == HOME_WAITING);
+    assert(question_yes(h, ticket, finger_read(h, ANN)) == HOME_CHANGED);
+    assert(people_count(h) == before);
+}
+
+test "nothing a device says is used until a person lets it in, and then only as what it was let in as" {
+    House h = ht_house();
+    assert(device_claims(h, 7, 123456, SAYS_DOOR, DOOR_BACK) == HOME_WAITING);
+    if (let _e = device_let_in(h, 7)) { assert(false); }
+    assert(ht_yes(h, ASK_DEVICE, 7, DOT) == HOME_NOT_YOU && ht_yes(h, ASK_DEVICE, 7, EVE) == HOME_NOT_YOU);
+    if (let _e = device_let_in(h, 7)) { assert(false); }
+    assert(ht_yes(h, ASK_DEVICE, 7, CAT) == HOME_DID);
+    if (let e = device_let_in(h, 7)) { device_says(e, 0); assert(device_told(e) == 1); } else { assert(false); }
+    assert(!is_shut(h, DOOR_BACK) && is_shut(h, DOOR_FRONT));
+    // It can't turn into something else, and a second one can't speak for the same door.
+    assert(device_claims(h, 7, 123456, SAYS_SMOKE, 0) == HOME_LIMIT);
+    assert(device_claims(h, 7, 123456, SAYS_DOOR, DOOR_BACK) == HOME_DID);
+    assert(device_claims(h, 8, 654321, SAYS_DOOR, DOOR_BACK) == HOME_WAITING);
+    assert(ht_yes(h, ASK_DEVICE, 8, ANN) == HOME_NOTHING);
+    assert(device_claims(h, 9, 1, SAYS_DOOR, DOORS) == HOME_LIMIT && device_claims(h, 9, CODE_MOST + 1, SAYS_SMOKE, 0) == HOME_LIMIT && device_claims(h, -1, 1, SAYS_SMOKE, 0) == HOME_LIMIT);
+    // Forgotten, the door is not known to be shut, and the other may take its place.
+    assert(ht_yes(h, ASK_FORGET, 7, ANN) == HOME_DID);
+    if (let _e = device_let_in(h, 7)) { assert(false); }
+    assert(!is_shut(h, DOOR_BACK));
+    assert(ht_yes(h, ASK_DEVICE, 8, ANN) == HOME_DID);
+}
+
+test "a device that changes its story while it is being let in is not let in" {
+    House h = ht_house();
+    assert(device_claims(h, 3, 111111, SAYS_LIGHT, ROOM_HALL) == HOME_WAITING);
+    assert(hand_ask(hand_end(h), ASK_DEVICE, 3) == HOME_WAITING);
+    int ticket = -1;
+    if (let q = question_up(h)) { ticket = q.ticket; }
+    assert(device_claims(h, 3, 111111, SAYS_DOOR, DOOR_FRONT) == HOME_WAITING);
+    assert(question_yes(h, ticket, finger_read(h, ANN)) == HOME_ENDED);
+    if (let _e = device_let_in(h, 3)) { assert(false); }
+    for (int i = 0; i < CLAIMS_MOST + 5; i += 1) { device_claims(h, 20 + i, 5, SAYS_SMOKE, 0); }
+    assert(claim_count(h) == CLAIMS_MOST);
+}

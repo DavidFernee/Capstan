@@ -4,8 +4,8 @@ A working mock-up of the screens of a house that Schooner runs, one for the wall
 is connected. The people, prices and readings are invented. The design is [docs/schooner/HOME.md](../../../../docs/schooner/HOME.md).
 
 `sh web/build.sh` makes `build/schooner-home.html`, one page. `sh build.sh OUT` draws stills. `sh check.sh` does 48,000 random things,
-including ones no screen offers, and checks after each that no door was unlocked, order placed, camera watched or routine
-started without Yes and the right finger. All need `make build/capstanc`; the page needs `pip install ziglang`, and the stills need Pillow.
+including ones no screen offers, and checks after each that no door was unlocked, order placed, camera watched, routine
+started, or guest or device let in without Yes and the right finger. All need `make build/capstanc`; the page needs `pip install ziglang`, and the stills need Pillow.
 The rules' own tests are in the test suite; this mock-up is not.
 
 - `lib/home/house.cap` holds who may do what. Nothing here can go round it.

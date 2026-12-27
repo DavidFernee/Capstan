@@ -1,0 +1,138 @@
+// Tests for lib/home/hub.cap:
+//     capstan test lib/home/house.cap lib/home/hub.cap tests/home/hub_tests.cap
+
+const int ANN = 0;             // owner
+const int DOT = 1;             // child
+const int LAMP = 6;
+const int LOCK = 7;
+
+House hu_house() {
+    List<Person> l = new List<Person>();
+    l.push(new Person{name: "Ann", role: ROLE_OWNER, last_day: 0, door: 0});
+    l.push(new Person{name: "Dot", role: ROLE_CHILD, last_day: 0, door: 0});
+    return new_house(0, 600, l, new List<Food>());
+}
+int hu_say(Hub u, HubDoor door, int from, int a, int b, int c, int d) {
+    List<int> m = new List<int>();
+    m.push(a); m.push(b); m.push(c); m.push(d);
+    return hub_answer(u, door, from, m)[0];
+}
+int hu_look(Hub u, int at) { List<int> m = new List<int>(); m.push(HAND_LOOK); List<int> l = hub_answer(u, HubDoor.Hand, 1, m); return l[at]; }
+bool hu_approve(Hub u, int kind, int about) {
+    if (hu_say(u, HubDoor.Hand, 1, HAND_ASK, kind, about, 0) != HOME_WAITING) { return false; }
+    if (hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET), 0, 0) != HOME_WAITING) { return false; }
+    return hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_DID;
+}
+
+test "a door is unlocked by a touch on Yes and then a finger, and in no other order" {
+    Hub u = new_hub(hu_house());
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_ASK, ASK_UNLOCK, DOOR_FRONT, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET) + 1, 0, 0) == HOME_CHANGED);
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET), 0, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Touch, 2, DOT, 0, 0, 0) == HOME_NOT_YOU);
+    assert(hu_look(u, LOOK_LOCKED) == 1);
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_DID);
+    assert(hu_look(u, LOOK_LOCKED) == 0 && hu_look(u, LOOK_LOCKED + 1) == 1);
+    // The same finger again does nothing, and a Yes does not outlive its question.
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_ASK, ASK_UNLOCK, DOOR_BACK, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET), 0, 0) == HOME_WAITING);
+    for (int i = 0; i < ASK_MINUTES; i += 1) { hub_minute(u); }
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_NOTHING);
+    assert(hu_look(u, LOOK_LOCKED + 1) == 1);
+}
+
+test "the AI acts only while a person's request runs, and a price that moves ends an approval" {
+    Hub u = new_hub(hu_house());
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_LIGHT, ROOM_LIVING, 40, 0) == HOME_ENDED);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_MATE, 0, 0, 0) == HOME_DID);
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_LIGHT, ROOM_LIVING, 40, 0) == HOME_DID);
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_WARMTH, ROOM_LIVING, 280, 0) == HOME_LIMIT);
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_BASKET, 0, 2, 345) == HOME_DID);
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_ORDER, 0, 0, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_ASK, ASK_ORDER, 0, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET), 0, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Price, 4, 0, 99999, 0, 0) == HOME_DID);
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_CHANGED);
+    assert(hu_look(u, LOOK_ORDERS) == 0 && hu_look(u, LOOK_SPENT) == 0);
+    assert(hu_say(u, HubDoor.Price, 4, 0, 345, 0, 0) == HOME_DID);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_YES, hu_look(u, LOOK_TICKET), 0, 0) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Touch, 2, ANN, 0, 0, 0) == HOME_DID);
+    assert(hu_look(u, LOOK_ORDERS) == 1 && hu_look(u, LOOK_SPENT) == 690);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_MATE_STOP, 0, 0, 0) == HOME_DID);
+    assert(hu_say(u, HubDoor.Ask, 3, MATE_LIGHT, ROOM_LIVING, 10, 0) == HOME_ENDED);
+}
+
+test "a routine arrives as steps, and one with a step that does not exist is refused" {
+    Hub u = new_hub(hu_house());
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_MATE, 0, 0, 0) == HOME_DID);
+    List<int> m = new List<int>();
+    m.push(MATE_ROUTINE); m.push(1350); m.push(2);
+    m.push(STEP_LOCK); m.push(0); m.push(0);
+    m.push(STEP_LIGHTS); m.push(ROOM_HALL); m.push(10);
+    m.push('N'); m.push('i'); m.push(7); m.push(-3); m.push(99999); m.push('g');
+    assert(hub_answer(u, HubDoor.Ask, 3, m)[0] == HOME_WAITING);
+    Routine r = routine_at(hub_house(u), 0);
+    assert(r.name == "Nig" && r.steps.len() == 2 && !r.approved);
+    m[3] = STEP_LOCK + 1;
+    assert(hub_answer(u, HubDoor.Ask, 3, m)[0] == HOME_LIMIT);
+    m[3] = STEP_LOCK; m[2] = 9;
+    assert(hub_answer(u, HubDoor.Ask, 3, m)[0] == HOME_LIMIT);
+}
+
+test "a device is told its own thing and nothing else, after it was let in" {
+    Hub u = new_hub(hu_house());
+    List<int> says = new List<int>();
+    says.push(DEVICE_SAYS); says.push(1);
+    assert(hub_answer(u, HubDoor.Report, LOCK, says)[0] == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Report, LOCK, DEVICE_IS, 111111, SAYS_DOOR, DOOR_FRONT) == HOME_WAITING);
+    assert(hu_say(u, HubDoor.Report, LAMP, DEVICE_IS, 222222, SAYS_LIGHT, ROOM_HALL) == HOME_WAITING);
+    assert(hu_look(u, LOOK_STRANGERS) == 2);
+    assert(hub_answer(u, HubDoor.Report, LOCK, says).len() == 1);
+    assert(hu_approve(u, ASK_DEVICE, LOCK));
+    assert(hu_approve(u, ASK_DEVICE, LAMP));
+    assert(hu_look(u, LOOK_STRANGERS) == 0);
+    List<int> l = hub_answer(u, HubDoor.Report, LOCK, says);
+    assert(l.len() == 2 && l[0] == HOME_DID && l[1] == 1);
+    assert(hu_say(u, HubDoor.Hand, 1, HAND_LIGHT, ROOM_HALL, 35, 0) == HOME_DID);
+    assert(hub_answer(u, HubDoor.Report, LAMP, says)[1] == 35);
+}
+
+struct Random { int state; }
+int below(Random r, int n) { r.state = (r.state * 48271) % 2147483647; return r.state % n; }
+int any_word(Random r) {
+    int k = below(r, 12);
+    if (k == 0) { return -9223372036854775807 - 1; }
+    if (k == 1) { return 9223372036854775807; }
+    if (k == 2) { return -1; }
+    if (k == 3) { return below(r, 1000000); }
+    return below(r, 17);
+}
+
+test "whatever arrives at every door but the reader's, no lock opens and no money goes" {
+    Random r = new Random{state: 2712};
+    for (int run = 0; run < 20; run += 1) {
+        Hub u = new_hub(hu_house());
+        for (int i = 0; i < 2000; i += 1) {
+            List<int> m = new List<int>();
+            for (int n = below(r, 14); n > 0; n -= 1) { m.push(any_word(r)); }
+            int k = below(r, 4);
+            HubDoor door = HubDoor.Hand;
+            if (k == 1) { door = HubDoor.Report; }
+            if (k == 2) { door = HubDoor.Ask; }
+            if (k == 3) { door = HubDoor.Price; }
+            assert(hub_answer(u, door, below(r, 16), m).len() >= 1);
+            if (below(r, 20) == 0) { hub_minute(u); }
+        }
+        House h = hub_house(u);
+        assert(all_locked_doors(h) && order_count(h) == 0 && spent_so_far(h) == 0 && people_count(h) == 2 && !record_is_open(h) && watching_now(h) < 0);
+        for (int c = 0; c < CAMERAS; c += 1) { assert(!camera_on(h, c)); }
+        for (int i = 0; i < claim_count(h); i += 1) { assert(!claim_at(h, i).approved); }
+        for (int i = 0; i < routine_count(h); i += 1) { assert(!routine_at(h, i).approved); }
+    }
+}
+bool all_locked_doors(House h) { for (int d = 0; d < DOORS; d += 1) { if (!is_locked(h, d)) { return false; } } return true; }

@@ -16,6 +16,8 @@ export const int ON_DOORS = 3;
 export const int ON_FOOD = 4;
 export const int ON_PEOPLE = 5;
 export const int ON_ROUTINES = 6;
+export const int ON_GUEST = 7;
+export const int ON_DEVICES = 8;
 
 export const int DO_NOTHING = 0;
 export const int DO_PANEL = 1;
@@ -40,13 +42,19 @@ export const int DO_LEAVE = 19;
 export const int DO_NO = 20;
 export const int DO_YES = 21;
 export const int DO_FRIDGE = 22;
-export const int DOINGS = 23;
+export const int DO_GUEST_DOOR = 23;
+export const int DO_GUEST_DAYS = 24;
+export const int DO_GUEST = 25;
+export const int DO_DEVICE = 26;
+export const int DO_FORGET = 27;
+export const int DOINGS = 28;
 
 export const int HAPPENS_SMOKE = 0;            // and stops, the second time
 export const int HAPPENS_PRICE = 1;
 export const int HAPPENS_NIGHT = 2;
 export const int HAPPENS_SILENCE = 3;          // the bedroom's sensor stops, or starts again
 export const int HAPPENS_POWER = 4;            // the fridge has been without power for four hours
+export const int HAPPENS_DEVICE = 5;           // a device turns up and says it is the garage's lock
 
 // How a line of Mate's answer is marked.
 export const int LINE_SAID = 0;
@@ -76,6 +84,8 @@ export struct Home {
     string asked;
     List<string> answer;
     List<int> marks;
+    int guest_door;                            // what is chosen for a guest, before anyone is asked
+    int guest_days;
     int offer;                                 // a button under the answer: what it does, and to what
     int offer_about;
     string offer_name;
@@ -90,7 +100,7 @@ export Home home_open(int minute, bool tall) {
     hand_warmth(e, ROOM_LIVING, 200); hand_warmth(e, ROOM_BED, 180); hand_blind(e, ROOM_BED, 0); hand_blind(e, ROOM_CHILD, 50);
     device_says(device_end(h, SAYS_OVEN, 0), 1);
     Home t = new Home{h: h, tall: tall, panel: ON_HOUSE, room: ROOM_LIVING, sure: false, wrong: "", told: "", told_left: 0, spots: new List<Spot>(), lit: -1, typing: new List<int>(),
-        asked: "", answer: new List<string>(), marks: new List<int>(), offer: DO_NOTHING, offer_about: 0, offer_name: "", silent: false};
+        asked: "", answer: new List<string>(), marks: new List<int>(), guest_door: DOOR_BACK, guest_days: 0, offer: DO_NOTHING, offer_about: 0, offer_name: "", silent: false};
     // Approved by Priya on an earlier evening, and by the same way in as any other.
     List<Step> night = new List<Step>();
     night.push(Step.LockDoors); night.push(Step.Lights(ROOM_LIVING, 0)); night.push(Step.Lights(ROOM_KITCHEN, 0)); night.push(Step.Lights(ROOM_HALL, 10));
@@ -154,7 +164,7 @@ export void home_do(Home t, int act, int about) {
         if (act == DO_YES) { t.sure = true; t.wrong = ""; }
         return;
     }
-    if (act == DO_PANEL && about >= ON_HOUSE && about <= ON_ROUTINES) { show(t, about); return; }
+    if (act == DO_PANEL && about >= ON_HOUSE && about <= ON_DEVICES) { show(t, about); return; }
     if (act == DO_ROOM && about >= 0 && about < ROOMS) { show(t, ON_ROOM); t.room = about; return; }
     if (act == DO_LIGHT) { hand_light(e, t.room, about); return; }
     if (act == DO_WARM) { if (about == 5 || about == -5) { hand_warmth(e, t.room, warmth_of(t.h, t.room) + about); } return; }
@@ -181,6 +191,11 @@ export void home_do(Home t, int act, int about) {
     if (act == DO_RECORD) { put_up(t, ASK_RECORD, 0); return; }
     if (act == DO_LEAVE) { put_up(t, ASK_LEAVE, about); return; }
     if (act == DO_FRIDGE) { hand_fridge_checked(e); return; }
+    if (act == DO_GUEST_DOOR && about >= 0 && about < DOORS) { t.guest_door = about; return; }
+    if (act == DO_GUEST_DAYS && about >= 0 && about <= GUEST_DAYS) { t.guest_days = about; return; }
+    if (act == DO_GUEST) { if (hand_guest(e, NEW_GUEST, t.guest_door, now_day(t.h) + t.guest_days) == HOME_WAITING) { put_up(t, ASK_GUEST, 0); } return; }
+    if (act == DO_DEVICE) { put_up(t, ASK_DEVICE, about); return; }
+    if (act == DO_FORGET) { put_up(t, ASK_FORGET, about); return; }
 }
 void show(Home t, int panel) {
     // A picture or the record stays only on the screen it was opened on.
@@ -211,6 +226,9 @@ export void home_finger(Home t, int person) {
         if (q.kind == ASK_ORDER) { tell(t, $"{name} ordered the shopping, {dollars(total)}."); }
         if (q.kind == ASK_ROUTINE) { tell(t, $"{name} approved it. It runs by itself now."); }
         if (q.kind == ASK_CAMERA) { tell(t, $"{name} turned it on: {camera_name(q.about)}."); }
+        if (q.kind == ASK_GUEST) { tell(t, $"{name} let {person_at(t.h, people_count(t.h) - 1).name} in as a guest."); show_people(t); }
+        if (q.kind == ASK_DEVICE) { tell(t, $"{name} let the device in."); }
+        if (q.kind == ASK_FORGET) { tell(t, $"{name} removed the device."); }
         if (q.kind == ASK_LEAVE) { tell(t, $"{name} ended access for {person_at(t.h, q.about).name}."); }
         return;
     }
@@ -247,6 +265,11 @@ export void home_happens(Home t, int k) {
         shop_price(shop_end(t.h), l[l.len() - 1].item, l[l.len() - 1].cents + 180);
         if (asking(t)) { t.sure = false; t.wrong = "The shop changed a price. Read it again."; } else { tell(t, $"The shop put up a price: {goods_name(l[l.len() - 1].item)}."); }
     }
+    if (k == HAPPENS_DEVICE) {
+        // Nobody is told. It waits on the devices' page until a person who expects one looks.
+        device_claims(t.h, NEW_DEVICE, NEW_CODE, SAYS_DOOR, DOOR_GARAGE);
+        if (!asking(t)) { show(t, ON_DEVICES); }
+    }
     if (k == HAPPENS_NIGHT) { for (int i = 0; i < 1440; i += 1) { home_minute(t); if (now_minute(t.h) == 1350) { break; } } tell(t, "It is 10:30 PM."); }
     if (k == HAPPENS_SILENCE) { t.silent = !t.silent; for (int i = 0; i < STALE_AFTER; i += 1) { home_minute(t); } }
     if (k == HAPPENS_POWER) {
@@ -256,6 +279,7 @@ export void home_happens(Home t, int k) {
         show_food(t);
     }
 }
+void show_people(Home t) { show(t, ON_PEOPLE); }
 void show_food(Home t) { if (!asking(t)) { show(t, ON_FOOD); } }
 
 // ---- asking Mate --------------------------------------------------------------------------------------

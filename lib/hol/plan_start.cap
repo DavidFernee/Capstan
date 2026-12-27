@@ -25,7 +25,10 @@
 //     |- and so only the motion gate can send to the motor driver, only the reset control can reach
 //        the gate's reset, only the controller can command a movement, only the stop controller can
 //        lower, and only the motor driver holds the registers           (motors, reset, command, lower, registers)
+//     |- in a home, only the screen can speak as a hand in the house, only the reader can say whose
+//        finger it read, and only the network program can give a price          (hand, touch, price)
 //     |- and if it is a robot, its safety parts are there and connected                     (robot)
+//     |- and if it is a home, its screen and its reader are connected to its rules          (home)
 //
 // This is about the source, like authority_kernel.cap: it relies on the two tools' reading of it and on
 // the compiler. That `may_use` says the right thing is a decision, not a theorem.
@@ -41,7 +44,7 @@ export struct PlanStart {
     List<Thm> numbers;      // the choices and rights as numbers, which tell them apart
     List<Thm> doors;        // the doors alone as numbers, so that roles keep their names
     List<Thm> books;        // the three facts of BOOKS
-    List<Thm> passed;       // the parts of STARTS_SAFELY: counts, tables, roles, distinct, robot
+    List<Thm> passed;       // the parts of STARTS_SAFELY: counts, tables, roles, distinct, robot, home
     Thm? same_slot;         // own_slot has one answer
     Thm? inside;            // a slot that a thread owns has a number inside its table
     Thm? sound;
@@ -54,8 +57,12 @@ export struct PlanStart {
     Thm? reset;
     Thm? command;
     Thm? lower;
+    Thm? hand;
+    Thm? touch;
+    Thm? price;
     Thm? registers;
     Thm? robot;
+    Thm? home;
 }
 
 const string BOOKS = "BOOKS si inn ins inp k";
@@ -78,9 +85,18 @@ export PlanStart plan_start_theory() { return plan_start_from(authority_kernel_t
 
 // The same from a.within alone, the one theorem about the kernel's operations that is used here.
 export PlanStart plan_start_from(AuthorityKernel a) {
+    PlanStart p = plan_start_any(a);
+    plan_start_robots(p);
+    plan_start_homes(p);
+    return p;
+}
+
+// What holds of every edition. The rest is apart from it, because the second checker keeps every step in
+// memory: replay_plan_start_tests.cap has each part checked before it starts the next.
+export PlanStart plan_start_any(AuthorityKernel a) {
     PlanStart p = new PlanStart{
         a: a, numbers: new List<Thm>(), doors: new List<Thm>(), books: new List<Thm>(), passed: new List<Thm>(), same_slot: none, inside: none, sound: none, allowed: none, within: none, fit: none, stays: none, each: none,
-        motors: none, reset: none, command: none, lower: none, registers: none, robot: none
+        motors: none, reset: none, command: none, lower: none, hand: none, touch: none, price: none, registers: none, robot: none, home: none
     };
     ps_words(p);
     ps_slots(p);
@@ -89,13 +105,23 @@ export PlanStart plan_start_from(AuthorityKernel a) {
     ps_fit(p);
     ps_stays(p);
     ps_each(p);
+    return p;
+}
+
+export void plan_start_robots(PlanStart p) {
     p.motors = only_role(p, "DOOR_Motors", "ROLE_MotionGate");
     p.reset = only_role(p, "DOOR_Reset", "ROLE_ResetControl");
     p.command = only_role(p, "DOOR_Command", "ROLE_Controller");
     p.lower = only_role(p, "DOOR_Lower", "ROLE_StopController");
     ps_registers(p);
     ps_robot(p);
-    return p;
+}
+
+export void plan_start_homes(PlanStart p) {
+    p.hand = only_role(p, "DOOR_HouseHand", "ROLE_Screen");
+    p.touch = only_role(p, "DOOR_HouseTouch", "ROLE_PersonReader");
+    p.price = only_role(p, "DOOR_HousePrice", "ROLE_Network");
+    ps_home(p);
 }
 
 void choices(PlanStart p, string of, int from) {
@@ -397,7 +423,9 @@ Thm? only_program(PlanStart p, string role, Thm? is_role, List<Thm> i) {
     Thm? same = trans(is_role, sym(given(a, "ro j = " + role)));
     Thm? agent = not_from_numbers(p, role + " = ROLE_Agent");
     agent = eq_mp(sym(ap_not(ap_thm(ap_eq(p, is_role), ak(a, "ROLE_Agent")))), agent);
-    Thm? is_j = one_of(p, "i = j", thms(pair, same, agent, none));
+    Thm? device = not_from_numbers(p, role + " = ROLE_HouseDevice");
+    device = eq_mp(sym(ap_not(ap_thm(ap_eq(p, is_role), ak(a, "ROLE_HouseDevice")))), device);
+    Thm? is_j = one_of(p, "i = j", thms(pair, same, agent, device));
     return trans(sym(i[1]), ap_term(ak(a, "th"), is_j));
 }
 
@@ -528,4 +556,14 @@ void ps_robot(PlanStart p) {
     add_all(out, thms(disch(ak(a, "bal"), both_ends(p, "ROLE_StopController", "DOOR_Lower", "ROLE_MotionGate", lower)), none, none, none));
     List<string> from = texts(starts(), "ed = EDITION_Robot", "", "");
     p.robot = rule(a, "", from, all_of(out));
+}
+
+// ---- A home's rules, screen and reader ----
+
+void ps_home(PlanStart p) {
+    AuthorityKernel a = p.a;
+    Thm? safe = one_of(p, world("HOME_IS_SAFE"), thms(p.passed[5], given(a, "ed = EDITION_Home"), none, none));
+    List<Thm> parts = parts_of(opened(p, "HOME_IS_SAFE", safe));
+    List<Thm> out = thms(both_ends(p, "ROLE_Screen", "DOOR_HouseHand", "ROLE_HouseRules", parts[0]), both_ends(p, "ROLE_PersonReader", "DOOR_HouseTouch", "ROLE_HouseRules", parts[1]), none, none);
+    p.home = rule(a, "", texts(starts(), "ed = EDITION_Home", "", ""), all_of(out));
 }

@@ -54,6 +54,11 @@ export const int RECORD_MOST = 200;
 export const int STEPS_MOST = 8;
 export const int BASKET_MOST = 40;
 export const int COUNT_MOST = 20;
+export const int PEOPLE_MOST = 20;
+export const int GUEST_DAYS = 31;              // the longest a guest is let in for at once
+export const int NAME_MOST = 24;               // letters
+export const int CLAIMS_MOST = 16;             // devices
+export const int CODE_MOST = 999999;
 
 export const int ROLE_OWNER = 0;
 export const int ROLE_RESIDENT = 1;
@@ -86,6 +91,9 @@ export const int ASK_CAMERA = 3;               // turn on which camera
 export const int ASK_WATCH = 4;
 export const int ASK_RECORD = 5;
 export const int ASK_LEAVE = 6;                // end whose access
+export const int ASK_GUEST = 7;                // let the guest who was written down in
+export const int ASK_DEVICE = 8;               // let which device in
+export const int ASK_FORGET = 9;               // stop believing which device
 
 // Everything a routine can be made of. Nothing here unlocks, spends, watches or tells anyone.
 export data enum Step { Lights(int room, int level), Blinds(int room, int open), Warmth(int room, int tenths), LockDoors }
@@ -110,6 +118,15 @@ export struct Food {
     bool guessed;                              // how much is left is a guess
 }
 export struct Line { int item; int count; int cents; }
+// A device that says what it is. Until a person has let it in, nothing it says is used.
+export struct Claim {
+    int slot;                                  // which device, by Schooner's own count: it cannot say another
+    int code;                                  // six digits, which the device or its box shows too
+    int kind;                                  // what it says it is: one of the SAYS_ numbers
+    int which;                                 // and where
+    bool approved;
+    int by;
+}
 export struct HomeEvent { int day; int minute; int by; string what; }
 export struct Question { int kind; int about; int ticket; }
 
@@ -132,6 +149,9 @@ export opaque struct House {
     int fridge_warm;                           // minutes above 5 degrees
     List<Person> people;
     List<Routine> routines;
+    List<Claim> claims;
+    Person guest;                              // written down, and let in only by an owner's finger
+    bool guest_waiting;
     List<Food> food;
     List<Line> basket;
     bool order_waiting;
@@ -165,7 +185,7 @@ export House new_house(int day, int minute, List<Person> people, List<Food> food
     for (int i = 0; i < ROOMS; i += 1) { degrees.push(190); }
     return new House{day: day, minute: minute, lights: home_ints(ROOMS, 0), blinds: home_ints(ROOMS, 100), warmth: home_ints(ROOMS, 190), degrees: degrees, heard: home_ints(ROOMS, 0),
         locked: home_bools(DOORS, true), shut: home_bools(DOORS, true), cameras: home_bools(CAMERAS, false), oven: false, smoke: false, leak: false, water: true, fridge: 38, fridge_warm: 0,
-        people: people, routines: new List<Routine>(), food: food, basket: new List<Line>(), order_waiting: false, orders: 0, spent: 0, record: new List<HomeEvent>(), record_open: false, watching: -1,
+        people: people, routines: new List<Routine>(), claims: new List<Claim>(), guest: new Person{name: "", role: ROLE_GUEST, last_day: 0, door: 0}, guest_waiting: false, food: food, basket: new List<Line>(), order_waiting: false, orders: 0, spent: 0, record: new List<HomeEvent>(), record_open: false, watching: -1,
         ask: -1, about: 0, ask_left: 0, look_left: 0, ticket: 0, errand: 0, errand_left: 0, touches: 0, touch_used: 0};
 }
 
@@ -225,6 +245,10 @@ export Routine routine_at(House h, int i) {
     for (int k = 0; k < r.steps.len(); k += 1) { steps.push(r.steps[k]); }
     return new Routine{name: r.name, at: r.at, steps: steps, approved: r.approved, by: r.by};
 }
+export int claim_count(House h) { return h.claims.len(); }
+export Claim claim_at(House h, int i) { Claim c = h.claims[i]; return new Claim{slot: c.slot, code: c.code, kind: c.kind, which: c.which, approved: c.approved, by: c.by}; }
+export bool guest_is_waiting(House h) { return h.guest_waiting; }
+export Person guest_written(House h) { return new Person{name: h.guest.name, role: ROLE_GUEST, last_day: h.guest.last_day, door: h.guest.door}; }
 export int order_count(House h) { return h.orders; }
 export int spent_so_far(House h) { return h.spent; }
 export bool order_is_waiting(House h) { return h.order_waiting; }
@@ -375,6 +399,15 @@ export int hand_routine_stop(HandEnd e, int k) {
     close_question(e.h);                       // the numbers after it have moved
     return HOME_DID;
 }
+// Writes a guest down: one door, until one day. An owner's finger lets them in.
+export int hand_guest(HandEnd e, string name, int door, int last_day) {
+    House h = e.h;
+    if (name.len() < 1 || name.len() > NAME_MOST || !is_door(door) || last_day < h.day || last_day > h.day + GUEST_DAYS || h.people.len() >= PEOPLE_MOST) { return HOME_LIMIT; }
+    h.guest = new Person{name: name, role: ROLE_GUEST, last_day: last_day, door: door};
+    h.guest_waiting = true;
+    if (h.ask == ASK_GUEST) { h.ticket += 1; }
+    return HOME_WAITING;
+}
 // Puts up a question that a finger can answer. It grants nothing, and there is one at a time.
 export int hand_ask(HandEnd e, int kind, int about) {
     House h = e.h;
@@ -386,6 +419,9 @@ export int hand_ask(HandEnd e, int kind, int about) {
     if (kind == ASK_CAMERA) { real = is_camera(about) && !h.cameras[about]; }
     if (kind == ASK_WATCH) { real = is_camera(about) && h.cameras[about]; }
     if (kind == ASK_LEAVE) { real = about >= 0 && about < h.people.len() && h.people[about].role != ROLE_GONE; }
+    if (kind == ASK_GUEST) { real = h.guest_waiting; }
+    if (kind == ASK_DEVICE) { real = claim_is(h, about, false) && !place_taken(h, about); }
+    if (kind == ASK_FORGET) { real = claim_is(h, about, true); }
     if (!real) { return HOME_NOTHING; }
     h.ask = kind; h.about = about; h.ticket += 1; h.ask_left = ASK_MINUTES;
     return HOME_WAITING;
@@ -439,6 +475,7 @@ export bool may_say_yes(House h, int person, int kind, int about) {
         // Nobody removes another owner from a screen: that is by agreement, or a reset at the hub.
         return p.role == ROLE_OWNER && role != ROLE_OWNER;
     }
+    if (kind == ASK_GUEST) { return p.role == ROLE_OWNER; }
     if (p.role == ROLE_OWNER || p.role == ROLE_RESIDENT) { return true; }
     if (p.role == ROLE_GUEST) { return kind == ASK_UNLOCK && about == p.door && h.day <= p.last_day; }
     return false;
@@ -463,6 +500,26 @@ export int question_yes(House h, int ticket, Finger f) {
     if (kind == ASK_CAMERA) { h.cameras[about] = true; note(h, f.person, $"{camera_name(about)} turned on"); }
     if (kind == ASK_WATCH) { h.watching = about; h.look_left = LOOK_MINUTES; note(h, f.person, $"Watched: {camera_name(about)}"); }
     if (kind == ASK_RECORD) { h.record_open = true; h.look_left = LOOK_MINUTES; note(h, f.person, "Read the record"); }
+    if (kind == ASK_GUEST) {
+        h.people.push(h.guest);
+        h.guest_waiting = false;
+        note(h, f.person, $"Let {h.guest.name} in as a guest: {door_name(h.guest.door)}");
+    }
+    if (kind == ASK_DEVICE) {
+        Claim c = h.claims[claim_of(h, about)];
+        c.approved = true; c.by = f.person;
+        note(h, f.person, $"Let a device in: {device_name(c.kind, c.which)}");
+    }
+    if (kind == ASK_FORGET) {
+        Claim c = h.claims[claim_of(h, about)];
+        List<Claim> l = new List<Claim>();
+        for (int i = 0; i < h.claims.len(); i += 1) { if (h.claims[i].slot != about) { l.push(h.claims[i]); } }
+        h.claims = l;
+        note(h, f.person, $"Stopped believing a device: {device_name(c.kind, c.which)}");
+        // Nobody can say now that the door is shut, or how warm the room is.
+        if (c.kind == SAYS_DOOR) { h.shut[c.which] = false; }
+        if (c.kind == SAYS_DEGREES) { h.heard[c.which] = STALE_AFTER; }
+    }
     if (kind == ASK_LEAVE) {
         note(h, f.person, $"Ended access for {h.people[about].name}");
         List<Person> l = new List<Person>();
@@ -484,6 +541,8 @@ export const int SAYS_OVEN = 2;                // 1 when on
 export const int SAYS_SMOKE = 3;               // 1 for smoke
 export const int SAYS_LEAK = 4;
 export const int SAYS_FRIDGE = 5;              // tenths of a degree
+export const int SAYS_CAMERA = 6;              // which camera; what it says is not used
+export const int SAYS_LIGHT = 7;               // which room; the same
 
 export DeviceEnd device_end(House h, int kind, int which) { return new DeviceEnd{h: h, kind: kind, which: which}; }
 
@@ -509,6 +568,71 @@ export void device_says(DeviceEnd e, Tainted int v) {
         if (yes && !h.leak) { h.water = false; note(h, BY_HOUSE, "Leak: water turned off"); }
         h.leak = yes;
     }
+}
+
+// What the house wants of the device, which is all that a device is ever told: whether a door is to be locked, how
+// warm its room is to be, how bright its light, whether its camera may see, and 0 or 1 for the water and the oven.
+export int device_told(DeviceEnd e) {
+    House h = e.h;
+    if (e.kind == SAYS_DEGREES && is_room(e.which)) { return h.warmth[e.which]; }
+    if (e.kind == SAYS_LIGHT && is_room(e.which)) { return h.lights[e.which]; }
+    bool yes = false;
+    if (e.kind == SAYS_DOOR && is_door(e.which)) { yes = h.locked[e.which]; }
+    if (e.kind == SAYS_CAMERA && is_camera(e.which)) { yes = h.cameras[e.which]; }
+    if (e.kind == SAYS_OVEN) { yes = h.oven; }
+    if (e.kind == SAYS_LEAK) { yes = h.water; }
+    if (yes) { return 1; }
+    return 0;
+}
+
+export string device_name(int kind, int which) {
+    if (kind == SAYS_DEGREES) { return $"{room_name(which)} thermometer"; }
+    if (kind == SAYS_LIGHT) { return $"{room_name(which)} light"; }
+    if (kind == SAYS_DOOR) { return $"{door_name(which)} lock"; }
+    if (kind == SAYS_CAMERA) { return camera_name(which); }
+    if (kind == SAYS_OVEN) { return "Oven"; }
+    if (kind == SAYS_SMOKE) { return "Smoke alarm"; }
+    if (kind == SAYS_LEAK) { return "Water valve"; }
+    return "Fridge";
+}
+bool device_real(int kind, int which) {
+    if (kind == SAYS_DEGREES || kind == SAYS_LIGHT) { return is_room(which); }
+    if (kind == SAYS_DOOR) { return is_door(which); }
+    if (kind == SAYS_CAMERA) { return is_camera(which); }
+    return kind >= SAYS_OVEN && kind <= SAYS_FRIDGE && which == 0;
+}
+int claim_of(House h, int slot) { for (int i = 0; i < h.claims.len(); i += 1) { if (h.claims[i].slot == slot) { return i; } } return -1; }
+bool claim_is(House h, int slot, bool approved) { int i = claim_of(h, slot); return i >= 0 && h.claims[i].approved == approved; }
+// Whether another device is already believed about the same thing, so that a second can't argue with it.
+bool place_taken(House h, int slot) {
+    int i = claim_of(h, slot);
+    for (int k = 0; k < h.claims.len(); k += 1) { if (k != i && h.claims[k].approved && h.claims[k].kind == h.claims[i].kind && h.claims[k].which == h.claims[i].which) { return true; } }
+    return false;
+}
+
+// Schooner passes on what the device in this slot says it is. Once it has been let in, it stays what it was let in as.
+export int device_claims(House h, int slot, int code, int kind, int which) {
+    if (slot < 0 || code < 0 || code > CODE_MOST || !device_real(kind, which)) { return HOME_LIMIT; }
+    int i = claim_of(h, slot);
+    if (i < 0) {
+        if (h.claims.len() >= CLAIMS_MOST) { return HOME_LIMIT; }
+        h.claims.push(new Claim{slot: slot, code: code, kind: kind, which: which, approved: false, by: BY_HOUSE});
+        return HOME_WAITING;
+    }
+    Claim c = h.claims[i];
+    bool same = c.code == code && c.kind == kind && c.which == which;
+    if (c.approved) { if (same) { return HOME_DID; } return HOME_LIMIT; }
+    if (!same) {
+        c.code = code; c.kind = kind; c.which = which;
+        if (h.ask == ASK_DEVICE && h.about == slot) { close_question(h); }
+    }
+    return HOME_WAITING;
+}
+// The end of a device that a person let in, and of no other.
+export DeviceEnd? device_let_in(House h, int slot) {
+    int i = claim_of(h, slot);
+    if (i < 0 || !h.claims[i].approved) { return none; }
+    return new DeviceEnd{h: h, kind: h.claims[i].kind, which: h.claims[i].which};
 }
 
 export ShopEnd shop_end(House h) { return new ShopEnd{h: h}; }

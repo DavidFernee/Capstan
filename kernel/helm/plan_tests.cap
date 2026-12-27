@@ -14,10 +14,14 @@ Role role_at(int n) {
     if (n == 6) { return Role.Agent; }
     if (n == 7) { return Role.Network; }
     if (n == 8) { return Role.Screen; }
-    return Role.StopController;
+    if (n == 9) { return Role.StopController; }
+    if (n == 10) { return Role.HouseRules; }
+    if (n == 11) { return Role.HouseDevice; }
+    return Role.PersonReader;
 }
 
-const int ROLES = 10;
+const int ROLES = 10;                   // the first of them, which a robot can have
+const int ALL_ROLES = 13;
 
 Plan empty_plan(Edition e) {
     return new Plan{
@@ -48,6 +52,27 @@ Plan robot_in(Edition e) {
     return p;
 }
 
+// A home: its rules, a screen, a reader of fingers, the AI, the shop's prices and two devices.
+Plan home() {
+    Plan p = empty_plan(Edition.Home);
+    List<Role> roles = new List<Role>();
+    roles.push(Role.HouseRules);
+    roles.push(Role.Screen);
+    roles.push(Role.PersonReader);
+    roles.push(Role.Agent);
+    roles.push(Role.Network);
+    roles.push(Role.HouseDevice);
+    roles.push(Role.HouseDevice);
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0}); }
+    link(p, 1, Door.HouseHand);
+    link(p, 2, Door.HouseTouch);
+    link(p, 3, Door.HouseAsk);
+    link(p, 4, Door.HousePrice);
+    link(p, 5, Door.HouseReport);
+    link(p, 6, Door.HouseReport);
+    return p;
+}
+
 string started(Plan p) {
     match (plan_start(p)) {
         case Running(s) {
@@ -75,12 +100,13 @@ test "a sound robot starts, and so do a television and a device" {
 test "only the listed programs may use each door" {
     // Written out here on its own, so that a change to the rule has to be made twice. Rows are
     // doors in the order of `door_at`; columns are roles in the order of `role_at`.
-    string table = "1000000000" + "0000100000" + "0010000000" + "0111111111" + "0001000000" +
-        "0000010000" + "0000001110" + "0000011010" + "0000011000" + "0000000001";
+    string table = "1000000000000" + "0000100000000" + "0010000000000" + "0111111111111" + "0001000000000" +
+        "0000010000000" + "0000001110000" + "0000011010000" + "0000011000000" + "0000000001000" +
+        "0000000010000" + "0000000000001" + "0000000000010" + "0000001000000" + "0000000100000";
     for (int d = 0; d < PLAN_DOORS; d += 1) {
         assert(door_number(door_at(d)) == d);
-        for (int r = 0; r < ROLES; r += 1) {
-            assert(may_use(role_at(r), door_at(d)) == (table.at(d * ROLES + r) == '1'));
+        for (int r = 0; r < ALL_ROLES; r += 1) {
+            assert(may_use(role_at(r), door_at(d)) == (table.at(d * ALL_ROLES + r) == '1'));
         }
     }
 }
@@ -95,10 +121,55 @@ test "a plan that joins what must be kept apart is refused, for every role and d
             if (!may_use(role_at(r), door_at(d))) {
                 assert(why == "a program is linked to a door its role may not use");
                 refused += 1;
-            } else { assert(why == "" || why == "a link is given twice"); }
+            } else { assert(why == "" || why == "a link is given twice" || (d >= 10 && why == "a link leads to a service that is not there")); }
         }
     }
-    assert(refused == 77);
+    assert(refused == 124);
+}
+
+test "a home starts, and nothing in it is joined that must be kept apart" {
+    assert(started(home()) == "");
+    int refused = 0;
+    for (int i = 0; i < home().programs.len(); i += 1) {
+        for (int d = 0; d < PLAN_DOORS; d += 1) {
+            Plan p = home();
+            link(p, i, door_at(d));
+            string why = started(p);
+            if (!may_use(p.programs[i].role, door_at(d))) {
+                assert(why == "a program is linked to a door its role may not use");
+                refused += 1;
+            } else if (door_at(d) == Door.Display) {
+                assert(why == "");          // the AI's answer goes to the screen
+            } else { assert(why == "a link is given twice" || why == "a link leads to a service that is not there" || why == "nothing in a house may use the internet for itself"); }
+        }
+    }
+    assert(refused == 86);
+    // A home's roles are for homes, a robot's are not, and only devices and the AI may be many.
+    Plan elsewhere = home();
+    assert(elsewhere.edition == Edition.Home);
+    elsewhere.edition = Edition.Devices;
+    assert(started(elsewhere) == "only a home has this role");
+    Plan ruleless = home();
+    while (ruleless.links.len() > 0) { PlanLink _link = ruleless.links.remove_at(0); }
+    ruleless.programs[0].role = Role.HouseDevice;
+    assert(started(ruleless) == "a home needs its rules");
+    Plan mute = home();
+    PlanLink _hand = mute.links.remove_at(0);
+    assert(started(mute) == "a person must be able to tell the home what to do");
+    Plan anyone = home();
+    PlanLink _touch = anyone.links.remove_at(1);
+    assert(started(anyone) == "a home needs a reader that says whose finger it read");
+    Plan moves = home();
+    moves.programs[3].role = Role.Controller;
+    assert(started(moves) == "only a robot has this role");
+    for (int i = 0; i < 5; i += 1) {
+        Plan twice = home();
+        while (twice.links.len() > 2) { PlanLink _link = twice.links.remove_at(2); }
+        twice.programs[6].role = twice.programs[i].role;
+        string why = "a role is filled twice";
+        if (twice.programs[i].role == Role.Agent) { why = ""; }
+        assert(started(twice) == why);
+    }
 }
 
 test "a robot without any one of its safety parts is refused" {

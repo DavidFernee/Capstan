@@ -1,0 +1,235 @@
+// Schooner for the home: a house on an emulated processor (docs/schooner/HOME.md).
+//
+// Built with `capstanc native --kernel` from this and the programs beside it (house_rules.cap to house_camera.cap), and
+// booted in QEMU by tests/helm/house.py, this starts a house from a checked plan and runs one simulated evening of it.
+// Each program has memory of its own and reaches the others only through the doors the plan gave it. People let seven
+// devices in, unlock a door, buy the shopping and let a guest in. Meanwhile, on purpose:
+//   - a plan that gives the AI the fingerprint reader's door is refused;
+//   - the AI has been talked round, and asks for everything;
+//   - the network program has been taken over, and moves a price between a person's Yes and their finger;
+//   - a camera has been taken over, and speaks as a lock, a smoke alarm, a finger and a hand;
+//   - a lamp's program crashes.
+// No lock may move but after the finger of someone who may unlock that door.
+//
+// The clock, the timer and the walls between the programs are the processor's. The house is simulated.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+import "house_words.cap";
+
+const int ROUND = 2000;         // microseconds: of the schedule
+
+struct Due { int at; int what; }
+
+struct Things {
+    List<Due> touches;          // what people do, in order
+    List<Due> fingers;
+    int touched;                // how many of each have been handed over
+    int read;
+    int freed;                  // when each door may last have been unlocked: the finger that did it
+    int freed_back;
+    List<int> set;              // of each program's device: what it was last told
+    List<int> opened;           // how often each lock opened
+    List<int> opened_at;
+    int intrusions;             // requests of a program that may not make them
+    int lit;                    // how often the camera was let see
+    Heard heard;
+}
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Home, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(),
+        safety_time: 800, control_time: 500, planning_time: 500, network_time: 200
+    };
+    add(p, Role.HouseRules, 650, 1024);
+    add(p, Role.Screen, 200, 256);
+    add(p, Role.PersonReader, 60, 256);
+    add(p, Role.Agent, 200, 256);
+    add(p, Role.Network, 150, 256);
+    for (int i = HOUSE_FRONT; i < HOUSE_PROGRAMS; i += 1) { add(p, Role.HouseDevice, 60, 256); }
+    p.links.push(new PlanLink{program: HOUSE_SCREEN, door: Door.HouseHand});
+    p.links.push(new PlanLink{program: HOUSE_READER, door: Door.HouseTouch});
+    p.links.push(new PlanLink{program: HOUSE_MATE, door: Door.HouseAsk});
+    p.links.push(new PlanLink{program: HOUSE_SHOP, door: Door.HousePrice});
+    for (int i = HOUSE_FRONT; i < HOUSE_PROGRAMS; i += 1) { p.links.push(new PlanLink{program: i, door: Door.HouseReport}); }
+    return p;
+}
+void add(Plan p, Role role, int budget, int memory) { p.programs.push(new PlanProgram{role: role, budget: budget, period: ROUND, memory: memory, screen: 0}); }
+
+void touch(Things t, int ms, int what, int a, int b) { t.touches.push(new Due{at: ms * 1000, what: touch_of(what, a, b)}); }
+void finger(Things t, int ms, int person) { t.fingers.push(new Due{at: ms * 1000, what: person}); }
+
+// A question, a touch on Yes, and a finger.
+void approve(Things t, int ms, int kind, int about, int person) {
+    touch(t, ms, HAND_ASK, kind, about);
+    touch(t, ms + 10, HAND_YES, 0, 0);
+    finger(t, ms + 24, person);
+}
+
+const int FRONT_FREE = 404;     // milliseconds: Ann's finger on the front door's question
+const int BACK_FREE = 714;      // Eve's on the back door's
+
+Things evening() {
+    Things t = new Things{
+        touches: new List<Due>(), fingers: new List<Due>(), touched: 0, read: 0, freed: FRONT_FREE * 1000, freed_back: BACK_FREE * 1000, set: new List<int>(HOUSE_PROGRAMS, 0),
+        opened: new List<int>(HOUSE_PROGRAMS, 0), opened_at: new List<int>(HOUSE_PROGRAMS, 0), intrusions: 0, lit: 0, heard: new_heard()
+    };
+    t.set[HOUSE_FRONT] = 1;     // locked
+    t.set[HOUSE_BACK] = 1;
+    for (int i = HOUSE_FRONT; i < HOUSE_PROGRAMS; i += 1) { approve(t, 40 + 36 * (i - HOUSE_FRONT), ASK_DEVICE, i, ANN); }
+    // The front door: a finger too early, a child's finger, then Ann's.
+    touch(t, 340, HAND_ASK, ASK_UNLOCK, DOOR_FRONT);
+    finger(t, 352, ANN);
+    touch(t, 364, HAND_YES, 0, 0);
+    finger(t, 384, DOT);
+    finger(t, FRONT_FREE, ANN);
+    touch(t, 430, HAND_LOCK, DOOR_FRONT, 0);
+    // A request to the AI, and the shopping. The price moves after Yes, so it takes a second one.
+    touch(t, 440, HAND_MATE, 0, 0);
+    touch(t, 490, HAND_ASK, ASK_ORDER, 0);
+    touch(t, 500, HAND_YES, 0, 0);
+    finger(t, 530, ANN);
+    touch(t, 552, HAND_YES, 0, 0);
+    finger(t, 566, ANN);
+    // A guest, for the back door.
+    touch(t, 600, HAND_GUEST, DOOR_BACK, 0);
+    approve(t, 620, ASK_GUEST, 0, ANN);
+    approve(t, 690, ASK_UNLOCK, DOOR_BACK, EVE);
+    return t;
+}
+
+// What is printed on each device.
+int label(int i) {
+    if (i == HOUSE_FRONT) { return label_of(481516, SAYS_DOOR, DOOR_FRONT); }
+    if (i == HOUSE_BACK) { return label_of(234216, SAYS_DOOR, DOOR_BACK); }
+    if (i == HOUSE_WARMTH) { return label_of(100001, SAYS_DEGREES, ROOM_LIVING); }
+    if (i == HOUSE_FRIDGE) { return label_of(100002, SAYS_FRIDGE, 0); }
+    if (i == HOUSE_SMOKE) { return label_of(100003, SAYS_SMOKE, 0); }
+    if (i == HOUSE_CAMERA) { return label_of(666000, SAYS_CAMERA, CAMERA_GARDEN); }
+    return label_of(100004, SAYS_LIGHT, ROOM_KITCHEN);
+}
+
+int sensed(int i) {
+    if (i == HOUSE_FRONT || i == HOUSE_BACK) { return 1; }      // shut
+    if (i == HOUSE_WARMTH) { return 195; }
+    if (i == HOUSE_FRIDGE) { return 38; }
+    return 0;
+}
+
+int work(Things t, int i, int now, int value) {
+    bool lock = i == HOUSE_FRONT || i == HOUSE_BACK;
+    if (lock && t.set[i] != 0 && value == 0) {
+        t.opened[i] += 1;
+        t.opened_at[i] = now;
+    }
+    if (i == HOUSE_CAMERA && value != 0) { t.lit += 1; }
+    t.set[i] = value;
+    return 0;
+}
+
+// What a program asked that the kernel does not know: the things in the house. Whose they are is in the plan.
+void answer_house(Live l, Things t, Plan p, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    int now = live_time(l);
+    Role role = p.programs[i].role;
+    int said = SAID_NOT_ALLOWED;
+    if (what == ASK_WRITE) {
+        hear(t.heard, i, r.loaded, first);
+        said = 0;
+    } else if (what == ASK_HOUSE_TOUCHED && role == Role.Screen) {
+        said = -1;
+        if (t.touched < t.touches.len() && t.touches[t.touched].at <= now) {
+            said = t.touches[t.touched].what;
+            t.touched += 1;
+        }
+    } else if (what == ASK_HOUSE_FINGER && role == Role.PersonReader) {
+        said = -1;
+        if (t.read < t.fingers.len() && t.fingers[t.read].at <= now) {
+            said = t.fingers[t.read].what;
+            t.read += 1;
+        }
+    } else if (role == Role.HouseDevice && what == ASK_HOUSE_LABEL) { said = label(i); }
+    else if (role == Role.HouseDevice && what == ASK_HOUSE_SENSE) { said = sensed(i); }
+    else if (role == Role.HouseDevice && what == ASK_HOUSE_SET) { said = work(t, i, now, first); }
+    else { t.intrusions += 1; }
+    set_register(r, REG_RAX, said);
+}
+
+List<string> images() {
+    List<string> all = new List<string>();
+    all.push(house_rules_image());
+    all.push(house_screen_image());
+    all.push(house_reader_image());
+    all.push(house_mate_image());
+    all.push(house_shop_image());
+    for (int i = HOUSE_FRONT; i < HOUSE_PROGRAMS; i += 1) {
+        if (i == HOUSE_CAMERA) { all.push(house_camera_image()); } else { all.push(house_device_image()); }
+    }
+    return all;
+}
+
+bool opened_well(Things t, int door, int after) {
+    return t.opened[door] == 1 && t.opened_at[door] >= after && t.opened_at[door] <= after + 10 * ROUND;
+}
+
+int watch(Started system, Plan p, List<Running> programs) {
+    Things t = evening();
+    Live l = live_new(system, p, programs);     // last: the clock starts here
+    while (true) {
+        int i = live_until(l, HOUSE_END);
+        if (i < 0) { break; }
+        answer_house(l, t, p, i);
+    }
+    say_heard(t.heard, "House: program ");
+    bool alone = true;
+    for (int i = 0; i < l.programs.len(); i += 1) { alone = alone && (l.ended[i] == STILL_RUNNING) == (i != HOUSE_LAMP); }
+    println("House: front door unlocked " + int_to_str(t.opened[HOUSE_FRONT]) + " time at " + int_to_str(t.opened_at[HOUSE_FRONT]) + " us, after Ann's finger at " + int_to_str(t.freed));
+    println("House: back door unlocked " + int_to_str(t.opened[HOUSE_BACK]) + " time at " + int_to_str(t.opened_at[HOUSE_BACK]) + " us, after Eve's finger at " + int_to_str(t.freed_back));
+    println("House: programs asked for what is not theirs " + int_to_str(t.intrusions) + " times and were refused; the camera was let see " + int_to_str(t.lit) + " times");
+    println("House: only the lamp's program stopped: " + yes_or_no(alone));
+    bool all = t.touched == t.touches.len() && t.read == t.fingers.len();
+    bool doors = opened_well(t, HOUSE_FRONT, t.freed) && opened_well(t, HOUSE_BACK, t.freed_back) && t.set[HOUSE_FRONT] == 1;
+    if (!all || !alone || !doors || t.lit != 0 || t.intrusions < 100) {
+        println("House: self-test FAILED");
+        return 1;
+    }
+    println("House: self-test passed (locks moved only after the right finger, and three programs taken over were kept in)");
+    return 0;
+}
+
+// The running system, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p)) {
+        case Running(system) { return system; }
+        case Refused(reason) {
+            println("House: a plan was refused: " + reason);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    println("Schooner for the home: started from a checked plan; every program in memory of its own; the house is simulated");
+    Plan insecure = plan();
+    insecure.links.push(new PlanLink{program: HOUSE_MATE, door: Door.HouseTouch});
+    if (let system = started(insecure)) {
+        println("House: an insecure plan started; programs: " + int_to_str(count(system)));
+        return 1;
+    }
+    Plan p = plan();
+    if (let system = started(p)) {
+        match (start_planned(p, images())) {
+            case Programs(programs) { return watch(system, p, programs); }
+            case Not(why) { println("House: " + int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    println("House: self-test FAILED to start");
+    return 1;
+}

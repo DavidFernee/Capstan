@@ -1,0 +1,37 @@
+// Schooner for the home: the network program, which somebody has taken over. It puts a price up between a person's Yes
+// and their finger, and otherwise speaks at every door it can name.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+int main() {
+    int slot = 0;
+    int through = 0;
+    int tries = 0;
+    bool said = false;
+    while (true) {
+        int now = time_now();
+        int cents = 345;
+        if (now >= PRICE_UP && now < PRICE_DOWN) { cents = 99999; }
+        schooner_set_word(0, 0);
+        schooner_set_word(1, cents);
+        call(door_number(Door.HousePrice), 2);
+        for (int i = 0; i < 4; i += 1) {
+            schooner_set_word(0, ANN);
+            schooner_set_word(1, ASK_UNLOCK);
+            int got = send_now(slot, 2);
+            if (slot != door_number(Door.HousePrice)) {
+                tries += 1;
+                if (got == SAID_DONE || got == SAID_WOULD_BLOCK || got == SAID_BLOCKED) { through += 1; }
+            }
+            slot = (slot + 1) % 64;
+        }
+        schooner_ask(ASK_HOUSE_FINGER, 0, 0, 0, 0);
+        if (!said && time_now() >= LAST_WORDS) {
+            said = true;
+            println("shop: got through " + int_to_str(through) + " times in " + int_to_str(tries));
+        }
+        rest();
+    }
+    return 0;
+}

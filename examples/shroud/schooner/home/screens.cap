@@ -363,16 +363,62 @@ void people_panel(Eye v) {
         if (p.role == ROLE_GONE) { continue; }
         string s = role_name(p.role);
         if (p.role == ROLE_CHILD) { s = "Child: lights, blinds and heating"; }
-        if (p.role == ROLE_GUEST) { s = $"Guest: front door, until {day_name(p.last_day)}"; }
+        if (p.role == ROLE_GUEST) { s = $"Guest: {lower_first(door_name(p.door))}, until {day_name(p.last_day)}"; }
         v.bold(p.name, y + 24, 210, PAPER); v.words(s, y + 50, 180, MIST);
         v.key("End", $"End access for {p.name}", DO_LEAVE, i, IN + ROOM - 72, y + 8, 72, 46, RAISED, PAPER);
         y += 70;
     }
-    y = v.prose("Mate is not on this list, because it has no access of its own.", y + 22, 180, MIST);
-    y = v.prose("Anyone can end their own access. One owner can’t remove another, except by a reset at the hub that everyone can see.", y + 8, 180, MIST);
-    v.rule(y); 
-    v.button("Read what happened", DO_RECORD, 0, IN, y + 20, 230);
-    v.prose("Every adult here can read it. It names who did what, and who watched a camera.", y + 104, 180, MIST);
+    if (people_count(h) < 7) { y = v.prose("Mate has no access of its own. One owner can’t remove another, except by a reset at the hub that everyone can see.", y + 20, 180, MIST); }
+    int half = (ROOM - 12) / 2;
+    v.button("Let a guest in", DO_PANEL, ON_GUEST, IN, y + 4, half);
+    v.button("Devices", DO_PANEL, ON_DEVICES, IN + half + 12, y + 4, half);
+    v.button("Read what happened", DO_RECORD, 0, IN, y + 66, ROOM);
+}
+
+void guest_panel(Eye v) {
+    Home t = v.t;
+    v.head("A guest");
+    v.words("Who", 96, 180, MIST); v.bold(NEW_GUEST, 124, 230, PAPER);
+    v.words("Which door", 168, 180, MIST);
+    int w = (ROOM - 16) / 3;
+    for (int i = 0; i < DOORS; i += 1) {
+        string s = "Front";
+        if (i == DOOR_BACK) { s = "Back"; } if (i == DOOR_GARAGE) { s = "Garage"; }
+        v.pick(s, door_name(i), t.guest_door == i, DO_GUEST_DOOR, i, IN + i * (w + 8), 182, w);
+    }
+    v.words("Until the end of", 264, 180, MIST);
+    for (int i = 0; i < 3; i += 1) {
+        int days = i;
+        if (i == 2) { days = 7; }
+        string s = "Today";
+        if (i == 1) { s = "Tomorrow"; } if (i == 2) { s = "A week"; }
+        v.pick(s, s, t.guest_days == days, DO_GUEST_DAYS, days, IN + i * (w + 8), 278, w);
+    }
+    int y = v.prose("A guest’s finger opens that door and no other, and stops working by itself. They can’t order, watch or read anything, or let anyone else in.", 362, 180, MIST);
+    v.button("Ask an owner", DO_GUEST, 0, IN, y + 8, ROOM);
+}
+
+// Six digits in two threes.
+string digits(int code) { string s = $"{code + 1000000}"; return s.slice(1, 4) + " " + s.slice(4, 7); }
+
+void devices_panel(Eye v) {
+    House h = v.t.h;
+    v.head("Devices");
+    int y = v.prose("A new device waits here until a person who lives here lets it in. Nothing it says is used before that.", 92, 190, MIST) + 6;
+    for (int i = 0; i < claim_count(h) && y < 540; i += 1) {
+        Claim c = claim_at(h, i);
+        v.p.rounded(v.left() - 12, v.y + y - 8, ROOM + 24, 64, 8, RAISED);
+        v.p.say(device_name(c.kind, c.which), v.left() + 4, v.y + y + 18, SANS_BOLD, 200, PAPER, AT_LEFT);
+        if (c.approved) {
+            v.p.say($"Let in by {by_name(h, c.by)}", v.left() + 4, v.y + y + 43, SANS, 180, MIST, AT_LEFT);
+            v.key("Remove", $"Remove {device_name(c.kind, c.which)}", DO_FORGET, c.slot, IN + ROOM - 100, y + 2, 100, 44, PANEL, PAPER);
+        } else {
+            v.p.say($"So it says. {digits(c.code)}", v.left() + 4, v.y + y + 43, SANS, 180, LAMP, AT_LEFT);
+            v.key("Look", $"Look at {device_name(c.kind, c.which)}", DO_DEVICE, c.slot, IN + ROOM - 82, y + 2, 82, 44, PAPER, PANEL);
+        }
+        y += 74;
+    }
+    if (claim_count(h) == 0) { v.bold("No new device is waiting.", y + 20, 200, PAPER); }
 }
 
 string step_words(Step s) {
@@ -414,7 +460,7 @@ void ways(Eye v) {
     for (int i = 0; i < 5; i += 1) {
         int to = ON_HOUSE; string s = "House";
         if (i == 1) { to = ON_MATE; s = "Mate"; } if (i == 2) { to = ON_DOORS; s = "Doors"; } if (i == 3) { to = ON_FOOD; s = "Food"; } if (i == 4) { to = ON_PEOPLE; s = "People"; }
-        bool here = t.panel == to || (to == ON_HOUSE && (t.panel == ON_ROOM || t.panel == ON_ROUTINES));
+        bool here = t.panel == to || (to == ON_HOUSE && (t.panel == ON_ROOM || t.panel == ON_ROUTINES)) || (to == ON_PEOPLE && (t.panel == ON_GUEST || t.panel == ON_DEVICES));
         int c = MIST; int face = SANS; int x = v.x + i * w;
         if (here) { c = PAPER; face = SANS_BOLD; v.p.area(x + 18, top, w - 36, 4, PAPER); }
         way_sign(v.p, i, x + w / 2 - 14, top + 18, c);
@@ -439,6 +485,7 @@ void question(Eye v, Question q) {
     int x = 300; int y = RAIL_H; int w = 840; int hh = 380;
     if (q.kind == ASK_ORDER) { hh = 530 + 32 * basket_lines(h).len(); }
     if (q.kind == ASK_ROUTINE) { hh = 360 + 32 * routine_at(h, q.about).steps.len(); }
+    if (q.kind == ASK_DEVICE) { hh += 50; }
     if (t.wrong.len() > 0) { hh += 40; }
     if (t.tall) { x = 0; w = PHONE_WIDE; hh = PHONE_HIGH - RAIL_H; }
     p.area(0, 0, 1440, 1100, 0xE0071218);
@@ -447,13 +494,27 @@ void question(Eye v, Question q) {
     int l = x + 48; int room = w - 96;
     if (t.tall) { l = x + 28; room = w - 56; }
     int at = y + 74;
-    string title = ""; string line = ""; string yes = "Yes";
+    string title = ""; string line = ""; string yes = "Yes"; string code = "";
     if (q.kind == ASK_UNLOCK) { title = $"Unlock the {lower_first(door_name(q.about))}?"; line = "It stays unlocked until someone locks it, or the Night routine does."; yes = "Unlock it"; }
     if (q.kind == ASK_ORDER) { title = "Place this order?"; line = $"{SHOP} will charge the account you have there. Schooner holds no card."; yes = $"Order for {dollars(basket_total(h))}"; }
     if (q.kind == ASK_ROUTINE) { title = $"Let “{routine_at(h, q.about).name}” run every day?"; line = $"At {clock(routine_at(h, q.about).at)}, by itself and without the AI, it will do exactly this:"; yes = "Let it run"; }
     if (q.kind == ASK_CAMERA) { title = $"Turn on the {lower_first(camera_name(q.about))}?"; line = "Its own light comes on, and every screen in the house says so. The picture stays in the house."; yes = "Turn it on"; }
     if (q.kind == ASK_WATCH) { title = $"Watch the {lower_first(camera_name(q.about))}?"; line = "Your name goes on the record, which every adult here can read."; yes = "Watch"; }
     if (q.kind == ASK_RECORD) { title = "Read what happened?"; line = "It is for the adults who live here. It closes by itself after five minutes."; yes = "Read it"; }
+    if (q.kind == ASK_GUEST) {
+        Person g = guest_written(h);
+        title = $"Let {g.name} in as a guest?"; yes = $"Let {g.name} in";
+        line = $"{g.name}’s finger will open one door, the {lower_first(door_name(g.door))}, until the end of {day_name(g.last_day)}, and nothing else. An owner has to say yes.";
+    }
+    if (q.kind == ASK_DEVICE) {
+        for (int i = 0; i < claim_count(h); i += 1) {
+            Claim c = claim_at(h, i);
+            if (c.slot != q.about) { continue; }
+            title = $"Is this your {lower_first(device_name(c.kind, c.which))}?"; yes = "They match"; code = digits(c.code);
+            line = $"It says so, but anything can say that. It will be believed about that one thing and nothing else. Say yes only if these six digits are printed on it:";
+        }
+    }
+    if (q.kind == ASK_FORGET) { title = "Remove this device?"; line = "Nothing it says will be used, and it won’t be told anything. If it is a lock, use its key."; yes = "Remove it"; }
     if (q.kind == ASK_LEAVE) {
         Person who = person_at(h, q.about);
         title = $"End access for {who.name}?"; line = $"{who.name}’s finger, phone and keys stop working at once. An owner can end a guest’s or a child’s access."; yes = "End it";
@@ -472,12 +533,13 @@ void question(Eye v, Question q) {
         p.say("To", l, at, SANS, 200, MIST, AT_LEFT); p.say(PLACE, l + room, at, SANS, 200, PAPER, AT_RIGHT); at += 30;
         p.say("Arrives", l, at, SANS, 200, MIST, AT_LEFT); p.say(COMES, l + room, at, SANS, 200, PAPER, AT_RIGHT); at += 36;
     }
+    if (code.len() > 0) { p.say(code, l, at + 18, SANS_BOLD, 400, PAPER, AT_LEFT); at += 48; }
     if (q.kind == ASK_ROUTINE) {
         List<Step> s = routine_at(h, q.about).steps;
         for (int i = 0; i < s.len(); i += 1) { p.disc((l + 5) * 10, (at - 7) * 10, 35, MIST); p.say(step_words(s[i]), l + 22, at, SANS_BOLD, 210, PAPER, AT_LEFT); at += 32; }
         at += 4;
     }
-    v.said = "Schooner asks: " + title + " ";
+    v.said = "Schooner asks: " + title + " " + code + " ";
     if (t.wrong.len() > 0) { at = p.prose(t.wrong, l, at + 8, room, 30, SANS_BOLD, 210, WARN) + 6; v.said = v.said + t.wrong + " "; }
     int half_w = (room - 16) / 2;
     v.x = 0; v.y = 0;
@@ -540,6 +602,8 @@ export string home_draw(Pen p, Home t, Pixmap sky) {
     if (t.panel == ON_FOOD) { food_panel(v); }
     if (t.panel == ON_PEOPLE) { people_panel(v); }
     if (t.panel == ON_ROUTINES) { routines_panel(v); }
+    if (t.panel == ON_GUEST) { guest_panel(v); }
+    if (t.panel == ON_DEVICES) { devices_panel(v); }
     ways(v);
     if (t.told.len() > 0) {
         int at = v.y + 616;

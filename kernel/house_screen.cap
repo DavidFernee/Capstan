@@ -1,0 +1,50 @@
+// Schooner for the home: the screen. It passes on what a person touched, and draws nothing here. A Yes carries the
+// number of the question that was on the screen when it was touched, so a yes to one question is never a yes to another.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+int tell(int count) {
+    if (call(door_number(Door.HouseHand), count) != SAID_DONE) { return -1; }
+    return schooner_word(0);
+}
+
+int look(int at) {
+    schooner_set_word(0, HAND_LOOK);
+    if (tell(1) != HOME_DID) { return -1; }
+    return schooner_word(at);
+}
+
+void write_guest() {
+    string name = "Eve";
+    for (int i = 0; i < name.len(); i += 1) { schooner_set_word(3 + i, name.at(i)); }
+}
+
+int main() {
+    bool said = false;
+    while (true) {
+        int touch = schooner_ask(ASK_HOUSE_TOUCHED, 0, 0, 0, 0);
+        if (touch >= 0) {
+            int what = touch / 10000;
+            int a = touch / 100 % 100;
+            int count = 3;
+            if (what == HAND_YES) { a = look(LOOK_TICKET); }
+            schooner_set_word(0, what);
+            schooner_set_word(1, a);
+            schooner_set_word(2, touch % 100);
+            if (what == HAND_GUEST) {
+                write_guest();
+                count = 6;
+            }
+            int got = tell(count);
+            if (got != HOME_DID && got != HOME_WAITING) { println("screen: touch " + int_to_str(touch) + " came to " + int_to_str(got)); }
+        }
+        if (!said && time_now() >= LAST_WORDS) {
+            said = true;
+            println("screen: orders " + int_to_str(look(LOOK_ORDERS)) + " for " + int_to_str(look(LOOK_SPENT)) + " cents, front locked " + int_to_str(look(LOOK_LOCKED)) +
+                ", back locked " + int_to_str(look(LOOK_LOCKED + DOOR_BACK)) + ", living room light " + int_to_str(look(LOOK_LIGHTS)));
+        }
+        rest();
+    }
+    return 0;
+}

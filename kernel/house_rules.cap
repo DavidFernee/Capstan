@@ -1,0 +1,45 @@
+// Schooner for the home: the house's rules as a program of its own. lib/home/house.cap decides, and lib/home/hub.cap
+// says what a message means; this passes messages to them. Which door a message came through, and who sent it, is the
+// kernel's word and not the sender's.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+Hub open_house() {
+    List<Person> people = new List<Person>();
+    people.push(new Person{name: "Ann", role: ROLE_OWNER, last_day: 0, door: 0});
+    people.push(new Person{name: "Dot", role: ROLE_CHILD, last_day: 0, door: 0});
+    return new_hub(new_house(0, 1140, people, new List<Food>()));
+}
+
+// Take one message from a door, if one waits there, and answer it.
+bool serve(Hub u, HubDoor door, int slot) {
+    if (receive_now(slot) != SAID_DONE) { return false; }
+    List<int> m = new List<int>();
+    int count = schooner_word(MESSAGE_COUNT);
+    for (int i = 0; i < count && i < MESSAGE_MOST; i += 1) { m.push(schooner_word(i)); }
+    // The badge is the program's number in the plan and one more.
+    List<int> l = hub_answer(u, door, schooner_word(MESSAGE_BADGE) - 1, m);
+    for (int i = 0; i < l.len(); i += 1) { schooner_set_word(i, l[i]); }
+    reply(l.len());
+    return true;
+}
+
+int main() {
+    Hub u = open_house();
+    int minutes = 0;
+    while (true) {
+        serve(u, HubDoor.Hand, door_number(Door.HouseHand));
+        serve(u, HubDoor.Touch, door_number(Door.HouseTouch));
+        serve(u, HubDoor.Ask, door_number(Door.HouseAsk));
+        serve(u, HubDoor.Price, door_number(Door.HousePrice));
+        // Each device waits for its answer, so there is at most one message from each.
+        for (int i = HOUSE_FRONT; i < HOUSE_PROGRAMS; i += 1) { if (!serve(u, HubDoor.Report, door_number(Door.HouseReport))) { break; } }
+        if (time_now() / HOUSE_MINUTE > minutes) {
+            minutes += 1;
+            hub_minute(u);
+        }
+        rest();
+    }
+    return 0;
+}
