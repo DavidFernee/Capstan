@@ -113,7 +113,7 @@ void main() { vec3 w = vAt + uEye; vec2 p = w.xz; if (abs(p.x - 17.5) < 9.98 && 
   else { vec3 n2 = n; float r2 = rough; c = stuff(p, 0., 3., n, rough, near) * vec3(1.25, 1.2, 1.14) * (.78 + .36 * big); c *= 1. - .22 * smoothstep(.66, .82, drift(p * .9 + 40.)); vec3 pave = stuff(p, 1., 2.4, n2, r2, near) * (.86 + .28 * big); float k = smoothstep(.45, .55, q.r); c = mix(c, pave, k); n = normalize(mix(n, n2, k)); rough = mix(rough, r2, k); float edge = q.g + (lumps(p * 5.) - .5) * .25; if (edge > .5) { c = stuff(p, 2., 3.2, n, rough, near) * vec3(.60, .86, .40) * (.72 + .55 * mid); if (!in_) c *= .8 + .3 * big; } c *= 1. - .62 * q.b; }
   // The streets of the town (town.js, STREET): how far from the middle of the nearest, each way.
   if (town) { vec2 s = vec2(abs(mod(p.x + 42., 84.) - 42.), abs(mod(p.y - 198. + 26., 52.) - 26.)); float a = min(s.x, s.y), px = max(fwidth(a), .01), road = clamp((4.1 - a) / px + .5, 0., 1.), path = clamp((6.6 - a) / px + .5, 0., 1.); vec3 n3 = n; float r3 = rough; vec3 tar = stuff(p, 0., 3., n3, r3, near) * (.75 + .3 * big), flag = stuff(p, 1., 2.4, n3, r3, near) * vec3(1.05, 1.02, .98), yard = mix(stuff(p, 2., 3.2, n3, r3, near) * vec3(.62, .82, .42), flag * .8, smoothstep(.42, .58, drift(p * .11 + 3.)));
-    c = mix(mix(yard * (.7 + .5 * mid), flag, path), tar, road); float along = s.x < s.y ? p.y : p.x, line = clamp((.07 - abs(a)) / px + .5, 0., 1.) * step(fract(along / 9.), .4) * step(8., max(s.x, s.y)); c = mix(c, vec3(.6), line * .7); n = normalize(mix(vec3(0, 1, 0), n3, .6)); rough = .9; }
+    c = mix(mix(yard * (.7 + .5 * mid), flag, path), tar, road); float along = s.x < s.y ? p.y : p.x, line = clamp((.07 - abs(a)) / px + .5, 0., 1.) * step(fract(along / 9.), .4) * step(8., max(s.x, s.y)); c = mix(c, vec3(.6), line * .7); n = normalize(mix(vec3(0, 1, 0), n3, .6)); rough = .9;  }
   // Drops, and paper trodden flat, for a fair is never clean.
   vec2 dc = floor(p * 5.), dq = fract(p * 5.) - .5; float da = chance(dc + 5.) * 6.28; dq = vec2(dq.x * cos(da) - dq.y * sin(da), dq.x * sin(da) + dq.y * cos(da)); float drop = step(.9972, chance(dc)) * step(abs(dq.x) * 1.6 + lumps(p * 60.) * .12, .24) * step(abs(dq.y), .19) * near * step(-9., p.y) * step(q.g, .4); c = mix(c, vec3(.62, .58, .55) * (.6 + .4 * chance(dc + 3.)), drop * .7);
   oOut = vec4(hazed(seen(vAt, n, g, c, rough, vec3(.035), 1. - .5 * q.b), vAt), 1.); }`;
@@ -131,7 +131,7 @@ float band(float x, float a, float b, float w) { return clamp((x - a) / w + .5, 
 void main() {
   float d = length(vAt); vec3 g = normalize(vLook), e = normalize(-vAt), c = vHue, n = g; if (uLeafy == 0 && dot(g, e) < 0.) { g = -g; n = g; }
   if (uLeafy == 1) { // Leaves: clumps that let the sky through at the edge of the crown.
-    float edge = abs(dot(g, e)), z = lumps(vOwn.xy * 2.6 + vOwn.z * 1.9 + vLuck * 50.) * .6 + lumps(vOwn.zy * 7. + vOwn.x * 5.) * .4; float gone = smoothstep(.62, .0, edge) * .75; if (d < 420. && z < gone) discard; if (uFlat > .5) { oOut = vec4(vec3(.42), 1.); return; }
+    float edge = abs(dot(g, e)), z = lumps(vOwn.xy * 2.6 + vOwn.z * 1.9 + vLuck * 50.) * .45 + lumps(vOwn.zy * 6. + vOwn.x * 5.) * .3 + lumps(vOwn.xy * 15. + vOwn.z * 11.) * .25; float gone = smoothstep(.75, .0, edge) * .72 + .16; if (d < 420. && z < gone) discard; if (uFlat > .5) { oOut = vec4(vec3(.42), 1.); return; }
     float deep = smoothstep(.25, .75, z); n = normalize(g + (vec3(chance(floor(vOwn.xy * 9.)), chance(floor(vOwn.yz * 9.) + 3.), chance(floor(vOwn.zx * 9.) + 7.)) - .5) * 1.1 * exp(-d / 160.)); c *= mix(.5, 1.35, deep) * mix(.62, 1.1, smoothstep(-.8, .7, g.y)); vec3 o = seen(vAt, n, g, c, .8, vec3(.02), mix(.55, 1., smoothstep(-.8, .4, g.y))); o += c * vec3(1., 1.15, .4) * uSunlight * max(dot(-n, uSun), 0.) * .25; oOut = vec4(hazed(o, vAt), 1.); return; }
   if (uFlat > .5) { oOut = vec4(vec3(.42), 1.); return; }
   float rough = .85, open = mix(.62, 1., smoothstep(0., 3.5, vOwn.y)), lit = 0.; vec3 f0 = vec3(.04); bool wall = abs(vSide.y) < .5;
@@ -157,6 +157,7 @@ void main() {
       n = normalize(mix(g, g + (vec3(chance(id + vLuck), chance(id + 5. + vLuck), chance(id + 9.)) - .5) * .05, pane)); lit = pane * step(.52, fract(which * 7.7 + vLuck * 3.)) * uLit; } }
   else if (vKind == 9 || vKind == 11) c *= .8 + .35 * drift(vOwn.xz * 1.3 + vOwn.y);
   vec3 o = seen(vAt, n, g, c, rough, f0, open); if (vKind == 13 && vPart == 4) o += vec3(.25, .01, .005) * uLit * .3; o += lit * mix(vec3(1.0, .62, .28), vec3(.85, .82, .72), step(.6, fract(vLuck * 9.7))) * (.35 + .5 * vLuck) * .9;
+  if (vKind == 8) o += vec3(1., .74, .42) * uLit * (vLook.y < .5 ? 9. : 2.);
   oOut = vec4(hazed(o, vAt * vFar), 1.); }`;
 // ---- the sky ----
 const SKY_V = TOP_ + `out vec2 vIn; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; vIn = p; gl_Position = vec4(p, .999999, 1.); }`;

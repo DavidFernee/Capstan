@@ -15,6 +15,7 @@ That gives `PEOPLE/3104.klp`, `3104.webp` and `3104-slope.webp`. HOME and OTHER 
 | --- | --- |
 | `programs/whole.cap` | writes a shared person out once, as fine as they are made |
 | `lay.py` | makes the light shape and lays the fine person's looks on it |
+| `programs/uniform.cap` | clothes for somebody at work, in the colours asked for, instead of their own |
 | `people.sh` | many at once |
 | `web/figures.js` | reads the files and draws any number of them with WebGL 2, on 66 bones |
 | `web/look.html` | shows one, from any side, at any size |
@@ -23,4 +24,4 @@ That gives `PEOPLE/3104.klp`, `3104.webp` and `3104-slope.webp`. HOME and OTHER 
 
 Needs: Python 3 with numpy, scipy, scikit-image, Pillow, trimesh, embreex, xatlas, fast-simplification, pymeshlab and meshoptimizer.
 
-Known limits: hair is one closed shape with its strands painted on, and some single locks. Clothes follow the body but don't swing. A light person takes about seven minutes of one core to make, and the whole one up to 6 GB of memory. Not made yet: a face for each feeling, one size finer than the first, and one program that takes who, what they wear and what they do together.
+Known limits: hair is one closed shape with its strands painted on, and tufts and single locks over it; braids and locs have not been looked at. Clothes follow the body but don't swing. Each garment is made again as one closed skin, 3 mm fine, so what is thinner or smaller than that (a drawstring, a lace) is only in the picture. Give `people.sh` how your people hold themselves (`WAYS`), and what would come through their clothes in any of those poses is left out; without it only standing is looked after. A light person takes about seven minutes of one core to make, and the whole one up to 6 GB of memory. Not made yet: a face for each feeling, one size finer than the first, and one program that takes who, what they wear and what they do together.

@@ -49,7 +49,9 @@ class Painter {
   // Everybody comes with their two smallest sizes; the rest, and their pictures, once the park is open (`closer`).
   people(F) {
     const gl = this.gl, i = F.index, rows = i.people.length * i.poses.length, wide = FIGURES.BONES * 12; this.poses = i.poses.length; this.figures = new Figures(gl, { side: this.small ? 512 : 1024, most: i.people.length, fine: this.card.fine }); for (const p of i.people) this.figures.add(Figures.read(new Uint8Array(F.buffer, F.base + p.at, p.n)));
-    const packed = new Int16Array(F.buffer.slice(F.base + i.bones, F.base + i.bones + rows * wide * 2)); this.figures.moves(Float32Array.from(packed, (v, k) => v / (k % 4 === 3 ? 8192 : 16384)), rows); }
+    const n = rows * wide, one = i.poses.length * wide, packed = new Int16Array(n), low = new Uint8Array(F.buffer, F.base + i.bones, n), high = new Uint8Array(F.buffer, F.base + i.bones + n, n);
+    for (let k = 0; k < n; k++) packed[k] = (low[k] | high[k] << 8) + (k < one ? 0 : packed[k % one]);          // everybody's ways as they differ from the first person's
+    this.figures.moves(Float32Array.from(packed, (v, k) => v / (k % 4 === 3 ? 8192 : 16384)), rows); }
   // The whole of one person: how long the three parts are, then the shape, packed, and the two pictures (people/pack_fair.py).
   async closer(who, bytes) {
     const [a, b, c] = new Uint32Array(bytes.slice(0, 12).buffer), part = (at, n) => new Blob([bytes.subarray(at, at + n)]), pic = (at, n) => createImageBitmap(new Blob([bytes.subarray(at, at + n)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
