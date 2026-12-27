@@ -1,0 +1,34 @@
+// Keel scenario: hall. A fire on the floor of one big hall, and the water that lands on it, a second at a time.
+//
+//   Hall h=hall(d);   h.second(litres);   h.alight  h.reached (mm2)   h.megawatts()
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire.
+//
+// The fire spreads outwards from one place at a steady walk, so its area grows as the square of time, as design rules have it: `grows` is
+// the seconds it takes to reach 1 MW. Each square metre burns until its fuel is spent. Every `per_m2` litres that arrive put one square metre out.
+// Much is left out: smoke, the roof opening, air running short, collapse, wind, fire jumping a gap, and whether a jet can reach.
+const int M2=1000000;
+export struct Hall { int cell;int floor;int holds;int heat;int per;int lasts;int speed;List<int> seen;int reached;int alight;int drowned;int full;int now;
+    // reached: all the floor the fire has come to; drowned: what water has put out of the part that would still burn.
+    void second(int litres){
+        int t=self.now;int spent=0;if(t>=self.lasts){spent=self.seen[t-self.lasts];}int could=m_most_(self.reached-spent,0);
+        // the edge moves on, as much of it as is still alight
+        int room=self.cell;if(self.full>=0&&t-self.full>self.holds){room=self.floor;}int grown=0;
+        if(could>0&&self.reached<room){int edge=int_root(self.reached*12566/1000);grown=edge*self.speed/1000*(self.alight/1000)/m_most_(could/1000,1);grown=m_least_(grown,room-self.reached);}
+        self.seen.push(self.reached);self.reached+=grown;if(self.full<0&&self.reached>=self.cell){self.full=t;}
+        // what has burnt out takes its share of the drowned part with it
+        int after=0;if(t+1>=self.lasts){after=self.seen[t+1-self.lasts];}int next=m_most_(self.reached-after,0);
+        if(could>0){self.drowned=self.drowned*(m_most_(could-(after-spent),0)/1000)/m_most_(could/1000,1);}
+        self.drowned=m_least_(self.drowned+litres*M2/self.per,next);self.alight=next-self.drowned;self.now=t+1;}
+    int first_past(int area){int a=0;int b=self.seen.len();while(a<b){int m=(a+b)/2;if(self.seen[m]>=area){b=m;}else{a=m+1;}}return a;}
+    int megawatts_10(){return self.alight/M2*self.heat/100;}          // tenths
+    // Heskestad's height of flame over a round fire, dm: 0.235 Q^(2/5) - 1.02 D, Q in kW, D in m. Not good for a fire as wide as a hall, where it gives nought.
+    int flame_dm(){int kw=self.alight/1000*self.heat/1000;int across=int_root(self.alight*4000/3142);return m_most_(235*fifth_root_(kw*kw)/10000-102*across/10000,0);}
+}
+// The fifth root, a hundred times over, by halving.
+int fifth_root_(int n){int a=0;int b=400000;while(a<b){int m=(a+b+1)/2;if(m*m/10000*m/100*m/100*m/100<=n){a=m;}else{b=m-1;}}return a;}
+export int m_most_(int a,int b){if(a>b){return a;}return b;}
+export int m_least_(int a,int b){if(a<b){return a;}return b;}
+// How fast its edge walks, micrometres a second: area = pi (speed t)^2, and heat x area = 1 MW at t = grows.
+export int edge_speed(int heat,int grows){return int_root(1000000000000000/m_most_(heat,1)*1000/3142)/m_most_(grows,1);}
+export Hall hall(Drawn d){return new Hall{cell:m_least_(d.of(CELL),d.of(FLOOR))*M2,floor:d.of(FLOOR)*M2,holds:d.of(WALL_HOLDS)*60,heat:d.of(HEAT),per:d.of(PER_M2),lasts:m_most_(d.of(FUEL)*1000/d.of(HEAT),1),speed:edge_speed(d.of(HEAT),d.of(GROWS)),seen:new List<int>(),reached:M2/10,alight:M2/10,drowned:0,full:-1,now:0};}

@@ -1,0 +1,32 @@
+// Keel scenario: a scenario is data. A table gives each figure a low, a likely and a high value, and says whether it was published or guessed.
+//
+//   Scenario? s=scenario(text);      Drawn d=s.draw(17);      d.of(FLOOR)
+//
+// draw(seed) picks one value for each figure, likeliest in the middle, never outside low..high. The same seed always gives the same values.
+// Whole numbers only, so a run comes out the same on every machine.
+export const int FLOOR=0;export const int CELL=1;export const int WALL_HOLDS=2;export const int FUEL=3;export const int HEAT=4;export const int GROWS=5;export const int FOUND=6;export const int CALL=7;export const int TRAVEL=8;export const int APART=9;
+export const int FIRST_TRUCKS=10;export const int MORE_TRUCKS=11;export const int ASK_EVERY=12;export const int MOST_TRUCKS=13;export const int SET_UP=14;export const int JETS=15;export const int JET_FLOW=16;export const int TANK=17;export const int HYDRANT_AFTER=18;export const int HYDRANTS=19;
+export const int HYDRANT_FLOW=20;export const int MAIN_FLOW=21;export const int OPEN_AFTER=22;export const int OPEN_FLOW=23;export const int PER_M2=24;export const int HYDRANT_PRESSURE=25;export const int PUMP_PRESSURE=26;export const int IDLE=27;export const int RATED_POWER=28;export const int BATTERY=29;
+export const int START_CHARGE=30;export const int DRIVE=31;export const int PER_KM=32;export const int DIESEL_MINUTES=33;export const int FIGURES=34;
+export List<string> figure_names(){return worded_("floor cell wall_holds fuel heat grows found call travel apart first_trucks more_trucks ask_every most_trucks set_up jets jet_flow tank hydrant_after hydrants hydrant_flow main_flow open_after open_flow per_m2 hydrant_pressure pump_pressure idle rated_power battery start_charge drive per_km diesel_minutes ");}
+List<string> worded_(string s){List<string> l=new List<string>();int from=0;for(int i=0;i<s.len();i+=1){if(s.slice(i,i+1)==" "){l.push(s.slice(from,i));from=i+1;}}return l;}
+export const int SCENARIO_MOST=262144;const int VALUE_MOST=1000000000;
+export int int_root(int n){if(n<=0){return 0;}int x=1<<((64-count_zeros_(n))/2+1);int y=(x+n/x)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+int count_zeros_(int n){int k=0;int v=n;while(v>0&&k<64){v=v>>1;k+=1;}return 64-k;}
+// 20 bits by chance, from a seed and which figure it is for.
+export int chance_of(int seed,int which){int h=wrapping_mul(seed^0x5BD1E995,0x2545F4914F6CDD1D);h=h^(h>>>31);h=wrapping_mul(h^which,0x2545F4914F6CDD1D);h=h^(h>>>29);h=wrapping_mul(h,0x2545F4914F6CDD1D);return (h>>>40)&1048575;}
+export struct Drawn { List<int> v;int of(int which){return self.v[which];} }
+export struct Scenario { List<int> low;List<int> mid;List<int> high;
+    // Likeliest at mid, falling away in a straight line to low and high.
+    int one(int which,int u){int a=self.low[which];int m=self.mid[which];int b=self.high[which];if(a>=b){return m;}int w=b-a;if(u<(m-a)*1048576/w){return a+int_root(w*(m-a)/1024*u/1024);}return b-int_root(w*(b-m)/1024*(1048575-u)/1024);}
+    Drawn draw(int seed){List<int> v=new List<int>();for(int i=0;i<FIGURES;i+=1){v.push(self.one(i,chance_of(seed,i)));}return new Drawn{v:v};}
+    void set(int which,int low,int mid,int high){self.low[which]=low;self.mid[which]=mid;self.high[which]=high;}
+}
+// Reads the table. None if a figure is missing, given twice, out of order or not a whole number.
+export Scenario? scenario(Tainted t){List<string> names=figure_names();List<int> low=new List<int>(FIGURES,-1);List<int> mid=new List<int>(FIGURES,-1);List<int> high=new List<int>(FIGURES,-1);int n=t.len();int i=0;int row=0;
+    while(i<n){int end=i;while(end<n&&t.at(end)!=10){end+=1;}List<int> cut=new List<int>();cut.push(i-1);for(int k=i;k<end;k+=1){if(t.at(k)==44){cut.push(k);}}cut.push(end);
+        if(end>i&&row>0){if(cut.len()<6){return none;}int which=-1;for(int f=0;f<FIGURES;f+=1){if(t.slice(i,cut[1])==names[f]){which=f;}}if(which<0||low[which]>=0){return none;}
+            int a=whole_in_(t,cut[2]+1,cut[3]);int m=whole_in_(t,cut[3]+1,cut[4]);int b=whole_in_(t,cut[4]+1,cut[5]);if(a<0||m<a||b<m){return none;}low[which]=a;mid[which]=m;high[which]=b;}
+        row+=1;i=end+1;}
+    for(int f=0;f<FIGURES;f+=1){if(low[f]<0){return none;}}return new Scenario{low:low,mid:mid,high:high};}
+int whole_in_(Tainted t,int from,int to){if(from>=to){return -1;}int v=0;for(int i=from;i<to;i+=1){int c=t.at(i);if(c<48||c>57||v>VALUE_MOST){return -1;}v=v*10+c-48;}return v;}
