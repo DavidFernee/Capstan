@@ -1,0 +1,587 @@
+// Shanty: the bands of an Opus frame, in order (RFC 6716, sections 4.3.4 and 4.3.5, and RFC 8251, section 9).
+//
+// A band is read as one shape, or for two channels as their middle and their difference. Whatever of its
+// share a piece leaves over goes to the pieces after it.
+
+import "opus_shape.cap";
+
+// ---- halving --------------------------------------------------------------------------
+
+// How a piece is divided between its two halves, or a band between its middle and its difference.
+//! always 0 <= angle, angle <= 16384, 0 <= first, first <= 32768, 0 <= second, second <= 32768
+//! always 0 - 1099511627776 <= tilt, tilt <= 1099511627776, 0 <= turned, turned <= 1
+struct OpusSplit {
+    ByteInt angle;          // 0 for all of it in the first, 16384 for all in the second
+    ByteInt first;          // the loudness of each, in units of 1/32768
+    ByteInt second;
+    ByteInt tilt;           // how many more bits the second should have
+    ByteInt turned;         // 1 if the difference is upside down
+}
+
+// x times y in units of 1/32768.
+//! needs 0 - 1048576 <= x, x <= 1048576, 0 - 1048576 <= y, y <= 1048576
+//! gives 0 - 33554432 <= result, result <= 33554433
+ByteInt opus_times(ByteInt x, ByteInt y) { return (x * y + 16384) >> 15; }
+
+// The cosine that every decoder has to work out alike, for x of 16384 parts of a quarter turn.
+//! needs 0 <= x, x <= 16384
+//! gives 0 <= result, result <= 32768
+ByteInt opus_same_cosine(ByteInt x) {
+    ByteInt square = opus_between(0, 32768, (4096 + x * x) >> 13);
+    ByteInt v = opus_between(-32768, 32768, opus_times(square, -626) + 8277);
+    v = opus_between(-32768, 32768, opus_times(square, v) - 7651);
+    v = opus_times(square, v) + 32767 - square;
+    return opus_between(0, 32768, v + 1);
+}
+
+// The same for how many more bits one part should have than the other, by the logarithm of their ratio.
+//! needs 1 <= b, b <= 32768, 1 <= a, a <= 32768
+//! gives 0 - 1048576 <= result, result <= 1048576
+ByteInt opus_same_ratio(ByteInt b, ByteInt a) {
+    ByteInt da = opus_digits(a);
+    ByteInt db = opus_digits(b);
+    ByteInt x = opus_between(0, 65535, a << (opus_between(0, 15, 15 - da)));
+    ByteInt y = opus_between(0, 65535, b << (opus_between(0, 15, 15 - db)));
+    ByteInt v = (db - da) * 2048;
+    v += opus_times(y, opus_between(-65536, 65536, opus_times(y, -2597) + 7932));
+    v -= opus_times(x, opus_between(-65536, 65536, opus_times(x, -2597) + 7932));
+    return opus_between(-1048576, 1048576, v);
+}
+
+// How finely the angle is told, 1 for not at all.
+//! needs 1 <= n, n <= 176, 0 - 1024 <= cap, cap <= 1024, 0 - 1024 <= more, more <= 1024, 0 - 1099511627776 <= bits, bits <= 1099511627776
+//! gives 1 <= result, result <= 256
+ByteInt opus_fineness(int n, ByteInt bits, ByteInt more, ByteInt cap, bool two) {
+    int by = 2 * n - 1;
+    if (two && n == 2) { by -= 1; }
+    ByteInt eighths = (bits + by * more) / opus_between(1, 1000, by);
+    if (bits - cap - 32 < eighths) { eighths = bits - cap - 32; }
+    if (eighths > 64) { eighths = 64; }
+    if (eighths < 4) { return 1; }
+    int part = opus_small(eighths & 7, 7);
+    ByteInt v = opus_int(halyard_numbers("16384 17866 19483 21247 23170 25267 27554 30048"), part, 32767);
+    v = v >>> (14 - (opus_between(0, 64, eighths) >>> 3));
+    return opus_between(1, 256, ((v + 1) >>> 1) * 2);
+}
+
+// The angle, in steps of `fine`.
+//! needs 2 <= fine, fine <= 256
+//! gives 0 <= result, result <= 256
+ByteInt opus_read_angle(OpusShape s, ByteInt fine, bool two, int n, int blocks) {
+    ByteInt half = fine >>> 1;
+    if (two && n > 2) {
+        // Up to the half three times as likely as past it.
+        ByteInt whole = 3 * (half + 1) + half;
+        ByteInt got = opus_look(s.bits, whole);
+        if (got < (half + 1) * 3) {
+            ByteInt x = opus_between(0, half, got / 3);
+            opus_take(s.bits, 3 * x, 3 * x + 3, whole);
+            return x;
+        }
+        opus_take(s.bits, got, got + 1, whole);
+        return opus_between(0, 256, half + 1 + (got - (half + 1) * 3));
+    }
+    if (two || blocks > 1) { return opus_between(0, 256, opus_even(s.bits, fine + 1)); }
+    // The nearer to the half, the likelier.
+    ByteInt whole = (half + 1) * (half + 1);
+    ByteInt got = opus_look(s.bits, whole);
+    ByteInt x = 0;
+    ByteInt low = 0;
+    ByteInt high = 0;
+    if (got < ((half * (half + 1)) >>> 1)) {
+        x = opus_between(0, 256, (opus_root(8 * got + 1) - 1) >> 1);
+        low = (x * (x + 1)) >>> 1;
+        high = low + x + 1;
+    } else {
+        x = opus_between(0, fine, (2 * (fine + 1) - opus_root(8 * (whole - got - 1) + 1)) >> 1);
+        low = whole - (((fine + 1 - x) * (fine + 2 - x)) >>> 1);
+        high = low + fine + 1 - x;
+    }
+    low = opus_between(0, whole, low);
+    opus_take(s.bits, low, opus_between(low, whole, high), whole);
+    return opus_between(0, 256, x);
+}
+
+// Works out the rest of a split from its angle.
+//! needs 1 <= n, n <= 176, 0 <= angle, angle <= 16384, 0 <= turned, turned <= 1
+OpusSplit opus_split_of(ByteInt angle, int n, ByteInt turned) {
+    if (angle < 1) { return new OpusSplit{angle: 0, first: 32768, second: 0, tilt: -16384, turned: turned}; }
+    if (angle > 16383) { return new OpusSplit{angle: 16384, first: 0, second: 32768, tilt: 16384, turned: turned}; }
+    ByteInt a = opus_between(1, 32768, opus_same_cosine(angle));
+    ByteInt b = opus_between(1, 32768, opus_same_cosine(16384 - angle));
+    return new OpusSplit{angle: angle, first: a, second: b, tilt: opus_times((n - 1) * 128, opus_same_ratio(b, a)), turned: turned};
+}
+
+// Reads how a piece of n tones each way is divided. `length` is that of the halves, `blocks` that of the whole.
+//! needs 1 <= n, n <= 176, 0 <= band, band <= 20, 0 - 1 <= length, length <= 3, 0 - 1099511627776 <= bits, bits <= 1099511627776
+OpusSplit opus_read_split(OpusShape s, int band, int n, ByteInt bits, int length, int blocks, bool two, Tainted bool one) {
+    ByteInt cap = opus_int(s.tables.widths, band, 64) + length * 8;
+    ByteInt more = (cap >> 1) - 4;
+    if (two && n == 2) { more = (cap >> 1) - 16; }
+    ByteInt fine = opus_fineness(n, bits, more, cap, two);
+    if (one) { fine = 1; }
+    if (fine >= 2) { return opus_split_of(opus_between(0, 16384, opus_read_angle(s, fine, two, n, blocks) * 16384 / fine), n, 0); }
+    ByteInt turned = 0;
+    if (two && bits > 16) { if (s.left > 16) { turned = opus_yes(s.bits, 2); } }
+    return opus_split_of(0, n, turned);
+}
+
+// The first part's bits.
+//! needs 0 - 1099511627776 <= bits, bits <= 1099511627776, 0 - 1099511627776 <= tilt, tilt <= 1099511627776
+//! gives 0 <= result, result <= 1099511627776
+ByteInt opus_first_bits(ByteInt bits, ByteInt tilt) {
+    ByteInt v = (bits - tilt) / 2;
+    if (v > bits) { v = bits; }
+    return opus_between(0, 1099511627776, v);
+}
+
+// ---- a band's halves, last in first out -----------------------------------------------
+
+// Puts a piece on the pile: where, how many tones and blocks, the length, and where it may borrow.
+//! needs 0 <= n, n <= 7
+//! gives s.jobs.len() == 64
+void opus_pile(OpusShape s, int n, int at, int tones, int blocks, int length, int lent) {
+    s.jobs[n * 8] = at;
+    s.jobs[n * 8 + 1] = tones;
+    s.jobs[n * 8 + 2] = blocks;
+    s.jobs[n * 8 + 3] = length;
+    s.jobs[n * 8 + 4] = lent;
+}
+
+// And its bits, loudness, marks and where they go. A piece that waits for its other half has what that was given and
+// what was left before it.
+//! needs 0 <= n, n <= 7
+void opus_pile_more(OpusShape s, int n, ByteInt bits, ByteInt gain, ByteInt mask, ByteInt up, ByteInt gave, ByteInt before) {
+    opus_put(s.wanted, n * 8, bits);
+    opus_put(s.wanted, n * 8 + 1, gain);
+    opus_put(s.wanted, n * 8 + 2, mask);
+    opus_put(s.wanted, n * 8 + 3, up);
+    opus_put(s.wanted, n * 8 + 4, gave);
+    opus_put(s.wanted, n * 8 + 5, before);
+}
+
+// What a piece gets back of what its other half was given and did not use.
+//! needs 0 - 1099511627776 <= gave, gave <= 1099511627776, 0 - 1099511627776 <= before, before <= 1099511627776
+//! gives 0 <= result, result <= 4398046511104
+ByteInt opus_back(OpusShape s, ByteInt gave, ByteInt before) {
+    ByteInt v = gave - (before - s.left);
+    if (v > 24) { return v - 24; }
+    return 0;
+}
+
+//! needs 0 <= n, n <= 7
+//! gives 0 - 1 <= result, result <= 1920
+int opus_job(OpusShape s, int n, int which) {
+    if (which < 0 || which > 7) { return 0; }
+    int v = s.jobs[n * 8 + which];
+    if (v < -1 || v > 1920) { return 0; }
+    return v;
+}
+
+// Takes the top piece off the pile, and halves it until it is small enough for its bits. Gives how many are on the
+// pile then; the marks of the piece that was read go into `marks`.
+//! needs 0 <= n, n <= 6, 0 <= band, band <= 20
+//! gives 0 <= result, result <= 7
+int opus_do_job(OpusShape s, int n, int band, List<ByteInt> marks) {
+    int at = opus_job(s, n, 0);
+    int tones = opus_job(s, n, 1);
+    int blocks = opus_job(s, n, 2);
+    int length = opus_job(s, n, 3);
+    int lent = opus_job(s, n, 4);
+    if (at < 0 || tones < 2 || tones > 176 || blocks < 1 || blocks > 16 || length < -1 || length > 3 || lent > 192) { return n; }
+    ByteInt gave = opus_get(s.wanted, n * 8 + 4, 1099511627776);
+    ByteInt bits = opus_get(s.wanted, n * 8, 1099511627776);
+    if (gave >= 0) { bits += opus_back(s, gave, opus_get(s.wanted, n * 8 + 5, 1099511627776)); }
+    bits = opus_between(-1099511627776, 1099511627776, bits);
+    ByteInt gain = opus_between(0, 1073741824, opus_get(s.wanted, n * 8 + 1, 1073741824));
+    ByteInt mask = opus_get(s.wanted, n * 8 + 2, 65535) & 65535;
+    ByteInt up = opus_get(s.wanted, n * 8 + 3, 16) & 15;
+    ByteInt place = opus_costs_of(s, band, length);
+    ByteInt most = opus_cost(s, place, opus_entry(s.tables.costs, place, 100)) + 11;
+    if (length < 0 || bits <= most || tones <= 2 || n > 5) {
+        ByteInt got = opus_piece(s, at, tones, blocks, lent, mask, gain, place, bits);
+        opus_put(marks, 0, (opus_get(marks, 0, 65535) | (got << up)) & 65535);
+        return n;
+    }
+    return opus_halve(s, n, band, at, tones / 2, blocks, length - 1, lent, bits, gain, mask, up);
+}
+
+// Halves a piece: both halves go on the pile, the one with more bits on top.
+//! needs 0 <= pile, pile <= 5, 0 <= band, band <= 20, 0 <= at, at <= 1920, 1 <= n, n <= 88, 1 <= whole, whole <= 16, 0 - 1 <= length, length <= 2, 0 - 1 <= lent, lent <= 192
+//! needs 0 - 1099511627776 <= given, given <= 1099511627776, 0 <= gain, gain <= 1073741824, 0 <= mask, mask <= 65535, 0 <= up, up <= 15
+//! gives 0 <= result, result <= 7
+int opus_halve(OpusShape s, int pile, int band, int at, int n, int whole, int length, int lent, ByteInt given, ByteInt gain, ByteInt mask, ByteInt up) {
+    ByteInt has = mask;
+    if (whole == 1) { has = (has & 1) | (has << 1); }
+    int blocks = (whole + 1) / 2;
+    ByteInt before = opus_used_finely(s.bits);
+    OpusSplit t = opus_read_split(s, band, n, given, length, whole, false, false);
+    ByteInt cost = opus_used_finely(s.bits) - before;
+    ByteInt bits = opus_between(-1099511627776, 1099511627776, given - cost);
+    s.left = opus_between(-1099511627776, 1099511627776, s.left - cost);
+    ByteInt ones = (1 << blocks) - 1;
+    if (t.angle < 1) { has = has & ones; }
+    if (t.angle > 16383) { has = has & (ones << blocks); }
+    ByteInt tilt = t.tilt;
+    if (whole > 1 && t.angle > 0 && t.angle < 16384) {
+        // A sound is heard less just before a loud one than just after it.
+        if (t.angle > 8192) { tilt -= tilt >> (4 - length); } else { tilt = opus_between(-1099511627776, 0, tilt + ((n * 8) >> (5 - length))); }
+    }
+    ByteInt one = opus_first_bits(bits, opus_between(-1099511627776, 1099511627776, tilt));
+    ByteInt two = opus_between(-1099511627776, 1099511627776, bits - one);
+    ByteInt gain_one = opus_between(0, 1073741824, (gain * t.first) >>> 15);
+    ByteInt gain_two = opus_between(0, 1073741824, (gain * t.second) >>> 15);
+    ByteInt mask_two = (has >>> blocks) & 65535;
+    int lent_two = -1;
+    if (lent >= 0) { lent_two = lent + n; }
+    ByteInt up_two = up + (whole >>> 1);
+    if (one >= two) {
+        ByteInt gave = one;
+        if (t.angle < 1) { gave = -1; }             // then the other half has nothing to add to
+        opus_pile(s, pile, at + n, n, blocks, length, lent_two);
+        opus_pile_more(s, pile, two, gain_two, mask_two, up_two, gave, s.left);
+        opus_pile(s, pile + 1, at, n, blocks, length, lent);
+        opus_pile_more(s, pile + 1, one, gain_one, has & 65535, up, -1, 0);
+    } else {
+        ByteInt gave = two;
+        if (t.angle > 16383) { gave = -1; }
+        opus_pile(s, pile, at, n, blocks, length, lent);
+        opus_pile_more(s, pile, one, gain_one, has & 65535, up, gave, s.left);
+        opus_pile(s, pile + 1, at + n, n, blocks, length, lent_two);
+        opus_pile_more(s, pile + 1, two, gain_two, mask_two, up_two, -1, 0);
+    }
+    return pile + 2;
+}
+
+// ---- one channel of a band ------------------------------------------------------------
+
+// Which pairs of blocks have any sound, for each of four pairs.
+//! needs 0 <= mask, mask <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt opus_joined(ByteInt mask) {
+    ByteInt out = 0;
+    //! keeps 0 <= out, out <= 65535
+    for (int i = 0; i < 8; i += 1) { if (((mask >>> (2 * i)) & 3) != 0) { out = (out | (1 << i)) & 65535; } }
+    return out;
+}
+
+// And back: both of a pair if the one they were made from has any.
+//! needs 0 <= mask, mask <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt opus_parted(ByteInt mask) {
+    ByteInt out = 0;
+    //! keeps 0 <= out, out <= 65535
+    for (int i = 0; i < 8; i += 1) { if (((mask >>> i) & 1) != 0) { out = (out | (3 << (2 * i))) & 65535; } }
+    return out;
+}
+
+// One tone alone: loud or loud upside down.
+//! needs 0 <= at, at <= 1920
+void opus_single(OpusShape s, int at) {
+    ByteInt v = 16777216;
+    if (s.left >= 8) {
+        if (opus_plain(s.bits, 1) == 1) { v = -v; }
+        s.left -= 8;
+    }
+    opus_put(s.shape, at, v);
+}
+
+// Reads the shape of n tones at place `at` for one channel. It may borrow from place `from` of what is kept, and is
+// itself kept at `keep`, where those are not -1. Gives which blocks have any sound.
+//! needs 0 <= band, band <= 20, 0 <= at, at <= 1920, 2 <= n, n <= 176, 1 <= whole, whole <= 8, 0 - 3 <= change, change <= 3, 0 <= length, length <= 3
+//! needs 0 - 1 <= from, from <= 1920, 0 - 1 <= keep, keep <= 1920, 0 <= mask, mask <= 65535, 0 <= gain, gain <= 1073741824, 0 - 1099511627776 <= bits, bits <= 1099511627776
+//! gives 0 <= result, result <= 65535
+ByteInt opus_channel(OpusShape s, int band, int at, int n, ByteInt bits, int whole, int change, int from, int keep, int length, ByteInt mask, ByteInt gain) {
+    int blocks = whole;
+    ByteInt has = mask;
+    int lent = -1;
+    if (from >= 0) {
+        lent = 0;
+        for (int i = 0; i < n; i += 1) { opus_put(s.lent, i, opus_get(s.kept, from + i, 67108864)); }
+    }
+    // Fewer blocks with finer tones, or more blocks with coarser ones.
+    int joined = 0;
+    int parted = 0;
+    //! keeps 1 <= blocks, blocks <= 8, joined == i, 0 <= has, has <= 65535
+    for (int i = 0; i < 3; i += 1) {
+        if (i < change) {
+            if (lent >= 0) { opus_sum_pairs(s.lent, 0, n >>> i, 1 << i); }
+            has = opus_joined(has);
+            joined += 1;
+            blocks = blocks / 2;
+            if (blocks < 1) { blocks = 1; }
+        } else { break; }
+    }
+    //! keeps 1 <= blocks, blocks <= 16, parted <= i, 0 <= parted, 0 <= has, has <= 65535
+    for (int i = 0; i < 3; i += 1) {
+        if (i < -change && blocks <= 8) {
+            if ((n / blocks) % 2 == 0) {
+                if (lent >= 0) { opus_sum_pairs(s.lent, 0, n / blocks, blocks); }
+                has = (has | (has << blocks)) & 65535;
+                blocks = blocks * 2;
+                parted += 1;
+            }
+        }
+    }
+    int rows = 1;
+    if (joined == 1) { rows = 2; }
+    if (joined == 2) { rows = 4; }
+    if (joined == 3) { rows = 8; }
+    int sorted = blocks * rows;
+    if (sorted > 16) { sorted = 16; }
+    int each = n / sorted;
+    if (blocks > 1 && lent >= 0) { opus_sort(s, s.lent, 0, each, sorted, whole == 1, false); }
+    List<ByteInt> marks = opus_zeros(1);
+    opus_pile(s, 0, at, n, blocks, length, lent);
+    opus_pile_more(s, 0, bits, gain, has, 0, -1, 0);
+    int pile = 1;
+    //! keeps 0 <= pile, pile <= 7
+    for (int i = 0; i < 64; i += 1) { if (pile > 0) { pile = opus_do_job(s, pile - 1, band, marks); } }
+    ByteInt got = opus_get(marks, 0, 65535) & 65535;
+    if (blocks > 1) { opus_sort(s, s.shape, at, each, sorted, whole == 1, true); }
+    //! keeps 1 <= blocks, blocks <= 16, 0 <= got, got <= 65535
+    for (int i = 0; i < parted; i += 1) {
+        blocks = blocks / 2;
+        if (blocks < 1) { blocks = 1; }
+        got = (got | (got >>> blocks)) & 65535;
+        opus_sum_pairs(s.shape, at, n / blocks, blocks);
+    }
+    //! keeps 0 <= got, got <= 65535
+    for (int i = 0; i < 3; i += 1) {
+        if (i < joined) {
+            got = opus_parted(got);
+            opus_sum_pairs(s.shape, at, n >>> i, 1 << i);
+        }
+    }
+    if (keep >= 0) {
+        ByteInt size = opus_root(n * 1099511627776);            // the root of n, in units of 1/2^20
+        for (int i = 0; i < n; i += 1) { opus_put(s.kept, keep + i, (opus_get(s.shape, at + i, 67108864) * size) >> 24); }
+    }
+    return got & ((1 << whole) - 1);
+}
+
+// ---- two channels ---------------------------------------------------------------------
+
+// Turns the middle and the difference, n tones from `at` and from 960 later, into left and right.
+//! needs 0 <= at, at <= 960, 0 <= n, n <= 176, 0 <= loud, loud <= 32768
+void opus_left_right(OpusShape s, int at, int n, ByteInt loud) {
+    ByteInt across = 0;
+    ByteInt side = 0;
+    //! keeps 0 - 4503599627370496 * i <= across, across <= 4503599627370496 * i, 0 <= side, side <= 4503599627370496 * i, i <= n
+    for (int i = 0; i < n; i += 1) {
+        ByteInt a = opus_get(s.shape, at + i, 67108864);
+        ByteInt b = opus_get(s.shape, at + 960 + i, 67108864);
+        across += a * b;
+        side += b * b;
+    }
+    across = (across >> 15) * loud;
+    ByteInt middle = loud * loud * 262144;                      // in units of 1/2^48, as the others
+    ByteInt left = opus_between(0, 2305843009213693952, middle + side - 2 * across);
+    ByteInt right = opus_between(0, 2305843009213693952, middle + side + 2 * across);
+    if (left < 168884986026 || right < 168884986026) {
+        for (int i = 0; i < n; i += 1) { opus_put(s.shape, at + 960 + i, opus_get(s.shape, at + i, 67108864)); }
+        return;
+    }
+    left = opus_between(1, 2147483648, opus_root(left));
+    right = opus_between(1, 2147483648, opus_root(right));
+    for (int i = 0; i < n; i += 1) {
+        ByteInt a = (opus_get(s.shape, at + i, 67108864) * loud) >> 15;
+        ByteInt b = opus_get(s.shape, at + 960 + i, 67108864);
+        opus_put(s.shape, at + i, (a - b) * 16777216 / left);
+        opus_put(s.shape, at + 960 + i, (a + b) * 16777216 / right);
+    }
+}
+
+// Two tones in two channels: the difference is the middle turned by a quarter, one way or the other.
+//! needs 0 <= band, band <= 20, 0 <= at, at <= 960, 1 <= blocks, blocks <= 8, 0 - 3 <= change, change <= 3, 0 <= length, length <= 3
+//! needs 0 - 1 <= from, from <= 1920, 0 - 1 <= keep, keep <= 1920, 0 <= mask, mask <= 65535, 0 - 1099511627776 <= bits, bits <= 1099511627776
+//! gives 0 <= result, result <= 65535
+ByteInt opus_two_tones(OpusShape s, OpusSplit t, int band, int at, ByteInt bits, int blocks, int change, int from, int keep, int length, ByteInt mask) {
+    ByteInt share = bits;
+    bool sure = true;
+    if (t.angle > 0 && t.angle < 16384) { sure = false; }
+    ByteInt sign = 1;
+    if (!sure) {
+        share = opus_between(-1099511627776, 1099511627776, share - 8);
+        s.left = opus_between(-1099511627776, 1099511627776, s.left - 8);
+        if (opus_plain(s.bits, 1) == 1) { sign = -1; }
+    }
+    int here = at;
+    int there = at + 960;
+    if (t.angle > 8192) { here = at + 960; there = at; }
+    ByteInt got = opus_channel(s, band, here, 2, share, blocks, change, from, keep, length, mask, 1073741824);
+    opus_put(s.shape, there, -sign * opus_get(s.shape, here + 1, 67108864));
+    opus_put(s.shape, there + 1, sign * opus_get(s.shape, here, 67108864));
+    for (int i = 0; i < 2; i += 1) {
+        ByteInt a = (opus_get(s.shape, at + i, 67108864) * t.first) >> 15;
+        ByteInt b = (opus_get(s.shape, at + 960 + i, 67108864) * t.second) >> 15;
+        opus_put(s.shape, at + i, a - b);
+        opus_put(s.shape, at + 960 + i, a + b);
+    }
+    return got;
+}
+
+// Reads a band of both channels together. `one` is for a band that has one shape for both.
+//! needs 0 <= band, band <= 20, 0 <= at, at <= 960, 2 <= n, n <= 176, 1 <= blocks, blocks <= 8, 0 - 3 <= change, change <= 3, 0 <= length, length <= 3
+//! needs 0 - 1 <= from, from <= 1920, 0 - 1 <= keep, keep <= 1920, 0 <= mask, mask <= 65535, 0 - 1099511627776 <= given, given <= 1099511627776
+//! gives 0 <= result, result <= 65535
+ByteInt opus_both(OpusShape s, int band, int at, int n, ByteInt given, int blocks, int change, int from, int keep, int length, ByteInt mask, Tainted bool one) {
+    ByteInt before = opus_used_finely(s.bits);
+    OpusSplit t = opus_read_split(s, band, n, given, length, blocks, true, one);
+    ByteInt cost = opus_used_finely(s.bits) - before;
+    ByteInt bits = opus_between(-1099511627776, 1099511627776, given - cost);
+    s.left = opus_between(-1099511627776, 1099511627776, s.left - cost);
+    ByteInt got = 0;
+    if (n == 2) {
+        got = opus_two_tones(s, t, band, at, bits, blocks, change, from, keep, length, mask);
+    } else {
+        ByteInt has = mask & ((1 << blocks) - 1);
+        if (t.angle > 16383) { has = 0; }
+        ByteInt first = opus_first_bits(bits, t.tilt);
+        ByteInt second = opus_between(-1099511627776, 1099511627776, bits - first);
+        ByteInt loud = opus_between(0, 1073741824, t.second * 32768);
+        ByteInt left = s.left;
+        if (first >= second) {
+            got = opus_channel(s, band, at, n, first, blocks, change, from, keep, length, has, 1073741824);
+            if (t.angle > 0) { second = opus_between(-1099511627776, 1099511627776, second + opus_back(s, first, left)); }
+            got = got | opus_channel(s, band, at + 960, n, second, blocks, change, -1, -1, length, 0, loud);
+        } else {
+            got = opus_channel(s, band, at + 960, n, second, blocks, change, -1, -1, length, 0, loud);
+            if (t.angle < 16384) { first = opus_between(-1099511627776, 1099511627776, first + opus_back(s, second, left)); }
+            got = got | opus_channel(s, band, at, n, first, blocks, change, from, keep, length, has, 1073741824);
+        }
+        opus_left_right(s, at, n, t.first);
+    }
+    if (t.turned == 1) { for (int i = 0; i < n; i += 1) { opus_put(s.shape, at + 960 + i, -opus_get(s.shape, at + 960 + i, 67108864)); } }
+    return got & 65535;
+}
+
+// ---- all bands ------------------------------------------------------------------------
+
+// What is known of a frame before its bands are read.
+//! always shares.len() == 21, changes.len() == 21, marks.len() == 42
+export struct OpusPlan {
+    List<ByteInt> shares;   // eighths of a bit for each band
+    List<ByteInt> changes;  // how many times its blocks are joined, or parted if below 0
+    List<ByteInt> marks;    // which of its blocks have any sound, for each channel
+    ByteInt coded;          // the bands from here on have no bits
+    ByteInt one_from;       // the bands from here on have one shape for both channels
+    ByteInt apart;          // 1 if the bands before that are read a channel at a time
+    ByteInt spare;          // eighths of a bit not given to any band
+    ByteInt total;          // eighths of a bit in the frame
+}
+
+// Where band `band` begins, in tones.
+//! needs 0 <= length, length <= 3
+//! gives 0 <= result, result <= 800
+export int opus_begins(OpusShape s, int band, int length) {
+    int v = opus_int(s.tables.edges, band, 100);
+    if (length == 1) { return v * 2; }
+    if (length == 2) { return v * 4; }
+    if (length == 3) { return v * 8; }
+    return v;
+}
+
+// Which blocks of the bands that lend have any sound: those with tones from `low` up to `high`.
+//! needs 0 <= channel, channel <= 1, 0 <= length, length <= 3
+//! gives 0 <= result, result <= 65535
+ByteInt opus_lenders(OpusShape s, OpusPlan p, int channel, int length, int low, int high, int before) {
+    ByteInt mask = 0;
+    //! keeps 0 <= mask, mask <= 65535
+    for (int i = 0; i < 21; i += 1) {
+        if (i < before && opus_begins(s, i + 1, length) > low && opus_begins(s, i, length) < high) {
+            mask = mask | (opus_get(p.marks, channel * 21 + i, 65535) & 65535);
+        }
+    }
+    return mask;
+}
+
+// Lets the second band borrow all it needs of the first, by repeating the end of what the first keeps.
+//! needs 0 <= at, at <= 1920, 0 <= n, n <= 176, 0 <= more, more <= 176
+void opus_repeat(OpusShape s, int at, int n, int more) {
+    for (int i = 0; i < more; i += 1) { opus_put(s.kept, at + n + i, opus_get(s.kept, at + n - more + i, 67108864)); }
+}
+
+// Reads the bands from `first` to before `past`.
+//! needs 0 <= first, first <= 20, past <= 21, 0 <= length, length <= 3, 0 <= p.total, p.total <= 1099511627776
+export void opus_all_bands(OpusShape s, OpusPlan p, int first, int past, int length, bool short, bool two) {
+    int blocks = 1;
+    if (short && length == 1) { blocks = 2; }
+    if (short && length == 2) { blocks = 4; }
+    if (short && length == 3) { blocks = 8; }
+    ByteInt spare = opus_between(-1099511627776, 1099511627776, p.spare);
+    ByteInt apart = p.apart;
+    int lender = 0;
+    ByteInt moving = 1;
+    int start = opus_begins(s, first, length);
+    //! keeps 0 <= lender, lender <= 20, 0 - 1099511627776 <= spare, spare <= 1099511627776
+    for (int band = 0; band < 21; band += 1) {
+        if (band >= first && band < past) {
+            int at = opus_begins(s, band, length);
+            int n = opus_begins(s, band + 1, length) - at;
+            if (n < 1 || n > 176) { return; }
+            ByteInt used = opus_used_finely(s.bits);
+            if (band != first) { spare -= used; }
+            s.left = opus_between(-1099511627776, 1099511627776, p.total - used - 1);
+            ByteInt share = opus_get(p.shares, band, 1048576);
+            ByteInt bits = 0;
+            if (band < p.coded) {
+                ByteInt over = opus_between(1, 3, p.coded - band);
+                bits = opus_between(0, 16383, share + spare / over);
+                if (bits > s.left + 1) { bits = opus_between(0, 16383, s.left + 1); }
+            }
+            if ((at - n >= start || band == first + 1) && (moving == 1 || lender == 0)) { lender = band; }
+            if (band == first + 1) {
+                int width = at - start;
+                int more = n - width;
+                if (more > 0 && width <= 176) {
+                    opus_repeat(s, start, width, more);
+                    opus_repeat(s, 960 + start, width, more);
+                }
+            }
+            int change = opus_small(opus_get(p.changes, band, 3), 3) - opus_small(-opus_get(p.changes, band, 3), 3);
+            ByteInt mask = (1 << blocks) - 1;
+            ByteInt mask_two = mask;
+            int from = -1;
+            int from_two = -1;
+            if (lender != 0 && (s.spread != 3 || blocks > 1 || change < 0)) {
+                from = opus_begins(s, lender, length) - n;
+                if (from < start) { from = start; }
+                from_two = from + 960;
+                mask = opus_lenders(s, p, 0, length, from, from + n, band);
+                mask_two = mask;
+                if (two) { mask_two = opus_lenders(s, p, 1, length, from, from + n, band); }
+            }
+            if (apart == 1 && band >= p.one_from) {
+                apart = 0;
+                for (int i = start; i < at; i += 1) {
+                    if (i <= 960) { opus_put(s.kept, i, (opus_get(s.kept, i, 67108864) + opus_get(s.kept, i + 960, 67108864)) >> 1); }
+                }
+            }
+            if (n == 1) {
+                opus_single(s, at);
+                opus_put(s.kept, at, opus_get(s.shape, at, 67108864) >> 4);
+                mask = 1;
+                mask_two = 1;
+                if (two) {
+                    opus_single(s, at + 960);
+                    opus_put(s.kept, at + 960, opus_get(s.shape, at + 960, 67108864) >> 4);
+                }
+            } else if (two && apart == 1) {
+                mask = opus_channel(s, band, at, n, bits / 2, blocks, change, from, at, length, mask, 1073741824);
+                mask_two = opus_channel(s, band, at + 960, n, bits / 2, blocks, change, from_two, at + 960, length, mask_two, 1073741824);
+            } else if (two) {
+                mask = opus_both(s, band, at, n, bits, blocks, change, from, at, length, mask | mask_two, band >= p.one_from);
+                mask_two = mask;
+            } else {
+                mask = opus_channel(s, band, at, n, bits, blocks, change, from, at, length, mask, 1073741824);
+                mask_two = mask;
+            }
+            opus_put(p.marks, band, mask);
+            opus_put(p.marks, 21 + band, mask_two);
+            spare = opus_between(-1099511627776, 1099511627776, spare + share + used);
+            moving = 0;
+            if (bits > n * 8) { moving = 1; }
+        }
+    }
+}

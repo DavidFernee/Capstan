@@ -1,0 +1,46 @@
+// Shanty: Opus sound, packet by packet (RFC 6716).
+
+import "opus_tones.cap";
+
+export opaque struct Opus {
+    OpusTones tones;
+    int speakers;
+    ByteBuffer out;
+    ByteInt moments;
+    string wrong;
+}
+
+export Opus opus_open(bool two) {
+    int speakers = 1;
+    if (two) { speakers = 2; }
+    return new Opus{tones: opus_tones_new(), speakers: speakers, out: byte_buffer(0), moments: 0, wrong: ""};
+}
+
+void opus_frame(Opus o, Bytes data, ByteInt from, ByteInt end, ByteInt config, int channels) {
+    int size = opus_small(config & 3, 3);
+    int past = 21;
+    if (config < 28) { past = 19; }
+    if (config < 24) { past = 17; }
+    if (config < 20) { past = 13; }
+    opus_bits_begin(o.tones.s.bits, data, from, end);
+    opus_tones_frame(o.tones, end - from, 0, past, size, channels, o.speakers);
+    int n = 120 << size;
+    for (int i = 0; i < n; i += 1) {
+        for (int c = 0; c < o.speakers; c += 1) {
+            ByteInt v = opus_between(-32768, 32767, (opus_moment(o.tones, c, i) + 2048) >> 12);
+            o.out.push(v & 255);
+            o.out.push((v >> 8) & 255);
+        }
+    }
+    o.moments += n;
+}
+
+export void opus_packet(Opus o, Bytes data) {
+    if (data.len() < 1) { return; }
+    ByteInt toc = data.at(0);
+    int channels = 1;
+    if ((toc & 4) != 0) { channels = 2; }
+    if ((toc & 3) == 0) { opus_frame(o, data, 1, data.len(), toc >>> 3, channels); }
+}
+
+export Bytes opus_samples(Opus o) { return o.out.freeze(); }

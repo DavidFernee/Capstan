@@ -1,0 +1,320 @@
+// Shanty: the shape of an Opus frame's tones, band by band (RFC 6716, section 4.3.4).
+//
+// A band is a list of tones whose squares add up to 1: its shape, with its loudness kept apart. A shape
+// is a number of equal pulses shared among the tones, and which way of sharing them is one large number.
+// A band with many bits is halved, and halved again, each half with its part of the loudness. A band
+// with no bits borrows the shape of a lower one, or is given noise.
+//
+// Shapes are in units of 1/2^24, what is kept for lower bands to lend in units of 1/2^20.
+
+import "opus_bits.cap";
+
+export const int OPUS_SHAPE = 67108864;         // no tone of a shape is larger than this, 4 in its units
+export const int OPUS_BANDS = 21;
+
+//! always shape.len() == 1920, kept.len() == 1920, lent.len() == 192, moved.len() == 192, pulses.len() == 192, row.len() == 192
+//! always jobs.len() == 64, wanted.len() == 64, 0 - 1099511627776 <= left, left <= 1099511627776, 0 <= seed, seed <= 4294967295
+export struct OpusShape {
+    OpusBits bits;
+    OpusTables tables;
+    List<ByteInt> shape;    // the frame's tones, 960 for each channel
+    List<ByteInt> kept;     // the same as lower bands lend them
+    List<ByteInt> lent;     // the piece of them this band borrows
+    List<ByteInt> moved;
+    List<ByteInt> pulses;
+    List<ByteInt> row;      // how many ways there are, for one number of tones
+    List<int> jobs;         // halves of a band still to be read: where, how many tones and blocks, which length, which lent
+    List<ByteInt> wanted;   // and their bits, loudness and marks
+    ByteInt left;           // eighths of a bit left in the frame
+    ByteInt seed;           // the noise
+    ByteInt spread;         // how much a shape is spread over its band
+}
+
+export OpusShape opus_shape() {
+    List<int> jobs = new List<int>();
+    //! keeps jobs.len() == i, i <= 64
+    for (int i = 0; i < 64; i += 1) { jobs.push(0); }
+    return new OpusShape{
+        bits: opus_bits(), tables: opus_tables(), shape: opus_zeros(1920), kept: opus_zeros(1920), lent: opus_zeros(192), moved: opus_zeros(192),
+        pulses: opus_zeros(192), row: opus_zeros(192), jobs: jobs, wanted: opus_zeros(64), left: 0, seed: 0, spread: 0
+    };
+}
+
+//! gives 0 <= result, result <= 4294967295
+export ByteInt opus_noise(OpusShape s) {
+    s.seed = (s.seed * 1664525 + 1013904223) & 4294967295;
+    return s.seed;
+}
+
+// ---- pulses ---------------------------------------------------------------------------
+
+// The number of ways to share k pulses among n tones is row[k] + row[k + 1], where each entry of a row
+// is the sum of the one before it and the two above them. This makes the row for n.
+//! needs 1 <= k, k <= 176, 2 <= n, n <= 176
+void opus_ways(OpusShape s, int n, int k) {
+    opus_put(s.row, 0, 0);
+    for (int i = 1; i < k + 2; i += 1) { opus_put(s.row, i, 1); }
+    for (int turn = 1; turn < n; turn += 1) {
+        ByteInt above = 0;
+        ByteInt before = 0;
+        //! keeps 0 <= above, above <= 4294967295, 0 <= before, before <= 4294967295
+        for (int i = 1; i < k + 2; i += 1) {
+            ByteInt here = opus_get(s.row, i, 4294967295) & 4294967295;
+            before = (before + here + above) & 4294967295;
+            above = here;
+            opus_put(s.row, i, before);
+        }
+    }
+}
+
+// From the row for a number of tones to the row for one fewer.
+//! needs 1 <= k, k <= 176
+void opus_fewer_ways(OpusShape s, int k) {
+    ByteInt above = 0;
+    ByteInt before = 0;
+    //! keeps 0 <= above, above <= 4294967295, 0 <= before, before <= 4294967295
+    for (int i = 0; i < k + 2; i += 1) {
+        ByteInt here = opus_get(s.row, i, 4294967295) & 4294967295;
+        before = (here - above - before) & 4294967295;
+        if (i == 0) { before = 0; }
+        above = here;
+        opus_put(s.row, i, before);
+    }
+}
+
+// Reads how k pulses are shared among n tones. Gives the sum of their squares.
+//! needs 1 <= k, k <= 176, 2 <= n, n <= 176
+//! gives 1 <= result, result <= 1099511627776
+ByteInt opus_read_pulses(OpusShape s, int n, int k) {
+    opus_ways(s, n, k);
+    ByteInt all = (opus_get(s.row, k, 4294967295) & 4294967295) + (opus_get(s.row, k + 1, 4294967295) & 4294967295);
+    ByteInt which = opus_even(s.bits, opus_between(1, 4294967295, all));
+    ByteInt sum = 0;
+    int left = k;
+    //! keeps 0 <= left, left <= k, 0 <= which, which <= 4294967295, 0 <= sum, sum <= 65536 * i, i <= n
+    for (int i = 0; i < n; i += 1) {
+        ByteInt minus = opus_get(s.row, left + 1, 4294967295);
+        Tainted bool below = which >= minus;
+        if (below) { which = opus_between(0, 4294967295, which - minus); }
+        int had = left;
+        // The pulses left for the tones after this one: the most whose ways are not past the number.
+        for (int turn = 0; turn < had; turn += 1) {
+            if (left > 0) { if (opus_get(s.row, left, 4294967295) > which) { left -= 1; } }
+        }
+        which = opus_between(0, 4294967295, which - opus_get(s.row, left, 4294967295));
+        ByteInt here = opus_between(0, 176, had - left);
+        sum += here * here;
+        if (below) { here = -here; }
+        opus_put(s.pulses, i, here);
+        opus_fewer_ways(s, k);
+    }
+    return opus_between(1, 1099511627776, sum);
+}
+
+// ---- turning and mixing tones ---------------------------------------------------------
+
+//! needs 0 - 1073741824 <= a, a <= 1073741824, 0 - 1073741824 <= b, b <= 1073741824
+void opus_turn_pair(List<ByteInt> x, int at, int apart, ByteInt a, ByteInt b) {
+    ByteInt v = opus_get(x, at, 67108864);
+    ByteInt w = opus_get(x, at + apart, 67108864);
+    opus_put(x, at + apart, (a * w + b * v + 536870912) >> 30);
+    opus_put(x, at, (a * v - b * w + 536870912) >> 30);
+}
+
+// Turns each tone with the one `apart` places on, up the band and then down.
+//! needs 0 <= at, at <= 1920, 0 <= n, n <= 960, 1 <= apart, apart <= 960
+//! needs 0 - 1073741824 <= a, a <= 1073741824, 0 - 1073741824 <= b, b <= 1073741824
+void opus_turn_all(List<ByteInt> x, int at, int n, int apart, ByteInt a, ByteInt b) {
+    for (int i = 0; i < n - apart; i += 1) { opus_turn_pair(x, at + i, apart, a, b); }
+    for (int i = n - 2 * apart - 1; i >= 0; i -= 1) { opus_turn_pair(x, at + i, apart, a, b); }
+}
+
+// Spreads a shape of few pulses over its band, so that it does not ring.
+//! needs 0 <= at, at <= 1920, 2 <= n, n <= 176, 1 <= k, k <= 176, 1 <= blocks, blocks <= 16
+void opus_spread(OpusShape s, int at, int n, int k, int blocks) {
+    int much = 15;
+    if (s.spread == 2) { much = 10; }
+    if (s.spread == 3) { much = 5; }
+    if (s.spread == 0 || 2 * k >= n) { return; }
+    ByteInt gain = n * 1073741824 / opus_between(1, 65536, n + much * k);
+    ByteInt angle = opus_between(0, 1073741824, (gain * gain) >> 31);
+    ByteInt a = opus_sine(1073741824 - angle);
+    ByteInt b = opus_sine(angle);
+    int far = 0;
+    if (n >= 8 * blocks) {
+        far = 1;
+        //! keeps 1 <= far, far <= i + 1, i <= 16
+        for (int i = 0; i < 16; i += 1) {
+            if ((far * far + far) * blocks + blocks / 4 < n) { far += 1; }
+        }
+    }
+    int each = n / blocks;
+    for (int i = 0; i < blocks; i += 1) {
+        if (i <= 15 && each <= 176) {
+            if (far > 0) { opus_turn_all(s.shape, at + i * each, each, far, b, a); }
+            opus_turn_all(s.shape, at + i * each, each, 1, a, b);
+        }
+    }
+}
+
+// Two neighbours become their sum and difference, over the root of 2: `apart` rows of n between them.
+//! needs 0 <= at, at <= 1920, 0 <= n, n <= 176, 1 <= apart, apart <= 16
+export void opus_sum_pairs(List<ByteInt> x, int at, int n, int apart) {
+    int half = n / 2;
+    for (int i = 0; i < apart; i += 1) {
+        for (int j = 0; j < half; j += 1) {
+            if (i <= 15 && j <= 87) { opus_turn_pair_back(x, at + apart * 2 * j + i, apart); }
+        }
+    }
+}
+
+void opus_turn_pair_back(List<ByteInt> x, int at, int apart) {
+    ByteInt v = opus_get(x, at, 67108864) * 759250125;
+    ByteInt w = opus_get(x, at + apart, 67108864) * 759250125;
+    opus_put(x, at, (v + w + 536870912) >> 30);
+    opus_put(x, at + apart, (v - w + 536870912) >> 30);
+}
+
+// Which row the block numbered i of `blocks` goes to when a long block's tones are put in order of time.
+//! needs 0 <= i, i <= 15
+//! gives 0 <= result, result <= 15
+int opus_row(int i, int blocks, bool long) {
+    if (!long) { return i; }
+    if (blocks == 2) { return opus_int(halyard_numbers("1 0"), i, 15); }
+    if (blocks == 4) { return opus_int(halyard_numbers("3 0 2 1"), i, 15); }
+    if (blocks == 8) { return opus_int(halyard_numbers("7 0 4 3 6 1 5 2"), i, 15); }
+    if (blocks == 16) { return opus_int(halyard_numbers("15 0 8 7 12 3 11 4 14 1 9 6 13 2 10 5"), i, 15); }
+    return i;
+}
+
+// Puts the tones of `blocks` blocks, which lie side by side, one block after another, or back again.
+//! needs 0 <= at, at <= 1920, 0 <= each, each <= 176, 1 <= blocks, blocks <= 16
+export void opus_sort(OpusShape s, List<ByteInt> x, int at, int each, int blocks, bool long, bool back) {
+    for (int i = 0; i < blocks; i += 1) {
+        if (i <= 15) {
+            int row = opus_row(i, blocks, long);
+            for (int j = 0; j < each; j += 1) {
+                if (j <= 175) {
+                    int mixed = j * blocks + i;
+                    int sorted = row * each + j;
+                    if (back) { opus_put(s.moved, mixed, opus_get(x, at + sorted, 67108864)); } else { opus_put(s.moved, sorted, opus_get(x, at + mixed, 67108864)); }
+                }
+            }
+        }
+    }
+    for (int i = 0; i < each * blocks; i += 1) { if (i <= 191) { opus_put(x, at + i, opus_get(s.moved, i, 67108864)); } }
+}
+
+// Makes the squares of n tones add up to the square of `gain`, whatever units they were in.
+//! needs 0 <= at, at <= 1920, 0 <= n, n <= 176, 0 <= gain, gain <= 1073741824
+export void opus_make_whole(List<ByteInt> x, int at, int n, ByteInt gain) {
+    ByteInt sum = 0;
+    //! keeps 0 <= sum, sum <= 4503599627370496 * i, i <= n
+    for (int i = 0; i < n; i += 1) {
+        ByteInt v = opus_get(x, at + i, 67108864);
+        sum += v * v;
+    }
+    ByteInt size = opus_root(sum);
+    if (size < 1) { return; }
+    ByteInt gained = gain >>> 6;                    // in units of a shape
+    for (int i = 0; i < n; i += 1) { opus_put(x, at + i, opus_get(x, at + i, 67108864) * gained / size); }
+}
+
+// ---- one piece of a band --------------------------------------------------------------
+
+// The cost in eighths of a bit of `entry` in the list of costs from `place`.
+//! gives 0 <= result, result <= 256
+export ByteInt opus_cost(OpusShape s, ByteInt place, ByteInt entry) {
+    if (entry < 1) { return 0; }
+    if (place < 0 || place > 1000 || entry > 100) { return 0; }
+    return opus_entry(s.tables.costs, place + entry, 255) + 1;
+}
+
+// Where a band's costs are listed, for a length of block from -1, half the shortest, to 3.
+//! needs 0 <= band, band <= 20, 0 - 1 <= length, length <= 3
+//! gives 0 <= result, result <= 999
+export ByteInt opus_costs_of(OpusShape s, int band, int length) { return opus_int(s.tables.cost_places, (length + 1) * 21 + band, 999); }
+
+// The entry whose cost is nearest to the bits there are.
+//! needs 0 <= place, place <= 999, 0 - 1099511627776 <= bits, bits <= 1099511627776
+//! gives 0 <= result, result <= 100
+ByteInt opus_best_entry(OpusShape s, ByteInt place, ByteInt bits) {
+    ByteInt low = 0;
+    ByteInt high = opus_entry(s.tables.costs, place, 100);
+    //! keeps 0 <= low, low <= 100, 0 <= high, high <= 100
+    for (int i = 0; i < 6; i += 1) {
+        ByteInt middle = (low + high + 1) >>> 1;
+        if (opus_cost(s, place, middle) >= bits) { high = middle; } else { low = middle; }
+    }
+    if (bits - opus_cost(s, place, low) <= opus_cost(s, place, high) - bits) { return low; }
+    return high;
+}
+
+// The shape of a piece without pulses: what a lower band lends, or noise, or nothing. Gives which blocks have any sound.
+//! needs 0 <= at, at <= 1920, 2 <= n, n <= 176, 1 <= blocks, blocks <= 16, 0 <= mask, mask <= 65535, 0 <= gain, gain <= 1073741824, 0 - 1 <= lent, lent <= 192
+//! gives 0 <= result, result <= 65535
+ByteInt opus_borrow(OpusShape s, int at, int n, int blocks, int lent, ByteInt mask, ByteInt gain) {
+    ByteInt whole = (1 << blocks) - 1;
+    ByteInt some = mask & whole & 65535;
+    if (some == 0) {
+        for (int i = 0; i < n; i += 1) { opus_put(s.shape, at + i, 0); }
+        return 0;
+    }
+    if (lent < 0) {
+        for (int i = 0; i < n; i += 1) {
+            ByteInt v = opus_noise(s);
+            if (v >= 2147483648) { v -= 4294967296; }
+            opus_put(s.shape, at + i, (v >> 20) * 4096);
+        }
+        some = whole & 65535;
+    } else {
+        for (int i = 0; i < n; i += 1) {
+            ByteInt little = -4096;                 // 1/256, far quieter than what is lent
+            if ((opus_noise(s) & 32768) != 0) { little = 4096; }
+            opus_put(s.shape, at + i, opus_get(s.lent, lent + i, 67108864) + little);
+        }
+    }
+    opus_make_whole(s.shape, at, n, gain);
+    return some;
+}
+
+// A shape of k pulses. Gives which blocks have any.
+//! needs 0 <= at, at <= 1920, 2 <= n, n <= 176, 1 <= k, k <= 176, 1 <= blocks, blocks <= 16, 0 <= gain, gain <= 1073741824
+//! gives 0 <= result, result <= 65535
+ByteInt opus_pulsed(OpusShape s, int at, int n, int k, int blocks, ByteInt gain) {
+    ByteInt sum = opus_read_pulses(s, n, k);
+    ByteInt one = opus_root(1152921504606846976 / sum);     // 2^30 over the root of the sum
+    one = (opus_between(0, 1073741824, one) * gain) >>> 30;
+    for (int i = 0; i < n; i += 1) { opus_put(s.shape, at + i, (opus_get(s.pulses, i, 255) * one + 32) >> 6); }
+    opus_spread(s, at, n, k, blocks);
+    if (blocks <= 1) { return 1; }
+    int each = n / blocks;
+    ByteInt mask = 0;
+    //! keeps 0 <= mask, mask <= 65535
+    for (int i = 0; i < blocks; i += 1) {
+        if (i <= 15) {
+            for (int j = 0; j < each; j += 1) {
+                if (j <= 175) { if (opus_get(s.pulses, i * each + j, 255) != 0) { mask = (mask | (1 << i)) & 65535; } }
+            }
+        }
+    }
+    return mask;
+}
+
+// A piece that is not halved.
+//! needs 0 <= at, at <= 1920, 2 <= n, n <= 176, 1 <= blocks, blocks <= 16, 0 <= mask, mask <= 65535, 0 <= gain, gain <= 1073741824, 0 - 1 <= lent, lent <= 192
+//! needs 0 <= place, place <= 999, 0 - 1099511627776 <= bits, bits <= 1099511627776
+//! gives 0 <= result, result <= 65535
+export ByteInt opus_piece(OpusShape s, int at, int n, int blocks, int lent, ByteInt mask, ByteInt gain, ByteInt place, ByteInt bits) {
+    ByteInt entry = opus_best_entry(s, place, bits);
+    ByteInt left = s.left;
+    //! keeps 0 <= entry, entry <= 100
+    for (int i = 0; i < 100; i += 1) {
+        if (entry > 0) { if (left - opus_cost(s, place, entry) < 0) { entry -= 1; } }
+    }
+    s.left = opus_between(-1099511627776, 1099511627776, left - opus_cost(s, place, entry));
+    if (entry < 1) { return opus_borrow(s, at, n, blocks, lent, mask, gain); }
+    ByteInt k = entry;
+    if (entry >= 8) { k = (8 + (entry & 7)) << ((opus_between(8, 63, entry) >>> 3) - 1); }
+    return opus_pulsed(s, at, n, opus_small(opus_between(1, 176, k), 176), blocks, gain);
+}

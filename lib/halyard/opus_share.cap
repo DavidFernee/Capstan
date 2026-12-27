@@ -1,0 +1,331 @@
+// Shanty: how the bits of an Opus frame are shared among its bands (RFC 6716, section 4.3.3).
+//
+// A decoder works out the shares by itself, from the length of the frame and a few hints in it. Every
+// decoder has to come to exactly the same shares, or it reads the rest of the frame wrongly.
+
+import "opus_bands.cap";
+
+// The numbers of one frame's sharing.
+//! always low.len() == 21, step.len() == 21, least.len() == 21, most.len() == 21, extra.len() == 21, fine.len() == 21, last.len() == 21
+//! always 1 <= channels, channels <= 2, 0 <= length, length <= 3, 0 <= first, first <= 20, first < past, past <= 21
+export struct OpusShares {
+    OpusShape s;
+    OpusPlan plan;
+    int first;
+    int past;
+    int length;
+    int channels;
+    List<ByteInt> low;
+    List<ByteInt> step;
+    List<ByteInt> least;    // below this a band is not worth its shape
+    List<ByteInt> most;
+    List<ByteInt> extra;    // what the frame asks to be added to a band
+    List<ByteInt> fine;     // bits for its loudness, for each channel
+    List<ByteInt> last;     // 1 if its loudness may have one of the bits left at the end
+}
+
+//! needs 0 <= first, first <= 20, first < past, past <= 21, 0 <= length, length <= 3, 1 <= channels, channels <= 2
+export OpusShares opus_shares_of(OpusShape s, int first, int past, int length, int channels) {
+    OpusPlan plan = new OpusPlan{shares: opus_zeros(21), changes: opus_zeros(21), marks: opus_zeros(42), coded: 0, one_from: 0, apart: 0, spare: 0, total: 0};
+    OpusShares q = new OpusShares{
+        s: s, plan: plan, first: first, past: past, length: length, channels: channels, low: opus_zeros(21), step: opus_zeros(21),
+        least: opus_zeros(21), most: opus_zeros(21), extra: opus_zeros(21), fine: opus_zeros(21), last: opus_zeros(21)
+    };
+    for (int band = 0; band < 21; band += 1) {
+        opus_put(q.most, band, (opus_int(s.tables.most, 21 * (2 * length + channels - 1) + band, 255) + 64) * channels * opus_tones(q, band) / 4);
+    }
+    return q;
+}
+
+// How many tones a band has, and in the shortest frame.
+//! needs 0 <= band, band <= 20
+//! gives 0 <= result, result <= 800
+int opus_tones(OpusShares q, int band) {
+    int n = opus_begins(q.s, band + 1, q.length) - opus_begins(q.s, band, q.length);
+    if (n < 0) { return 0; }
+    return n;
+}
+
+//! needs 0 <= band, band <= 21, 0 <= from, from <= 21
+//! gives 0 <= result, result <= 100
+int opus_width(OpusShares q, int from, int band) {
+    int n = opus_int(q.s.tables.edges, band, 100) - opus_int(q.s.tables.edges, from, 100);
+    if (n < 0) { return 0; }
+    return n;
+}
+
+// Reads which bands get more than their share. `total` is how many eighths of a bit the frame has.
+//! needs 0 <= total, total <= 1099511627776
+//! gives 0 <= result, result <= total
+export ByteInt opus_read_extra(OpusShares q, ByteInt total) {
+    ByteInt left = total;
+    ByteInt used = opus_used_finely(q.s.bits);
+    ByteInt first = 6;                              // how unlikely the first yes for a band is
+    //! keeps 0 <= left, left <= total, 2 <= first, first <= 6
+    for (int band = 0; band < 21; band += 1) {
+        if (band >= q.first && band < q.past) {
+            int n = opus_tones(q, band) * q.channels;
+            int step = 48;
+            if (n > step) { step = n; }
+            if (n * 8 < step) { step = n * 8; }
+            ByteInt chance = first;
+            ByteInt extra = 0;
+            ByteInt most = opus_get(q.most, band, 1048576);
+            ByteInt going = 1;
+            //! keeps 0 <= left, left <= total, 1 <= chance, chance <= 6, 0 <= extra, extra <= 1048576
+            for (int turn = 0; turn < 2048; turn += 1) {
+                if (going == 1) {
+                    if (used + chance * 8 < left && extra < most) {
+                        ByteInt yes = opus_yes(q.s.bits, chance);
+                        used = opus_used_finely(q.s.bits);
+                        if (yes == 1) {
+                            extra = opus_between(0, 1048576, extra + step);
+                            left = opus_between(0, left, left - step);
+                            chance = 1;
+                        } else { going = 0; }
+                    } else { going = 0; }
+                } else { break; }
+            }
+            opus_put(q.extra, band, extra);
+            if (extra > 0 && first > 2) { first -= 1; }
+        }
+    }
+    return left;
+}
+
+// A band's share by row `row` of the table, tilted by `tilt`.
+//! needs 0 <= band, band <= 20, 0 - 1048576 <= tilt, tilt <= 1048576
+//! gives 0 <= result, result <= 2097152
+ByteInt opus_row_share(OpusShares q, int row, int band, ByteInt tilt) {
+    ByteInt v = opus_tones(q, band) * q.channels * opus_int(q.s.tables.shares, row * 21 + band, 200) / 4;
+    if (v < 1) { return 0; }
+    return opus_between(0, 2097152, v + tilt);
+}
+
+// What all bands together take: with share low + step * part / 64 for each.
+//! needs 0 <= part, part <= 64
+//! gives 0 <= result, result <= 1099511627776
+ByteInt opus_take_up(OpusShares q, ByteInt part, bool write) {
+    ByteInt sum = 0;
+    ByteInt least = q.channels * 8;
+    ByteInt begun = 0;
+    //! keeps 0 <= sum, sum <= 1048576 * (20 - back)
+    for (int back = 20; back >= 0; back -= 1) {
+        if (back >= q.first && back < q.past) {
+            ByteInt v = opus_get(q.low, back, 16777216) + ((opus_get(q.step, back, 16777216) * part) >> 6);
+            if (v >= opus_get(q.least, back, 1048576)) { begun = 1; }
+            if (begun == 0) { if (v >= least) { v = least; } else { v = 0; } }
+            ByteInt most = opus_get(q.most, back, 1048576);
+            if (v > most) { v = most; }
+            v = opus_between(0, 1048576, v);
+            sum += v;
+            if (write) { opus_put(q.plan.shares, back, v); }
+        }
+    }
+    return sum;
+}
+
+//! needs 0 <= tilt, tilt <= 10, 0 <= total, total <= 1099511627776
+void opus_choose_rows(OpusShares q, ByteInt tilt, ByteInt total) {
+    List<ByteInt> tilts = opus_zeros(21);
+    for (int band = 0; band < 21; band += 1) {
+        int n = opus_tones(q, band);
+        int width = opus_width(q, band, band + 1);
+        ByteInt least = 3 * n * 8 / 16;
+        if (least < q.channels * 8) { least = q.channels * 8; }
+        opus_put(q.least, band, least);
+        ByteInt t = (q.channels * width * (tilt - 5 - q.length) * (q.past - band - 1) * (1 << (q.length + 3))) >> 6;
+        if (n == 1) { t -= q.channels * 8; }
+        opus_put(tilts, band, t);
+    }
+    // The highest row that all bands together can afford, and the next.
+    int low = 1;
+    int high = 10;
+    //! keeps 1 <= low, low <= 11, 0 <= high, high <= 10
+    for (int turn = 0; turn < 4; turn += 1) {
+        if (low <= high) {
+            int middle = (low + high) / 2;
+            for (int band = 0; band < 21; band += 1) {
+                opus_put(q.low, band, opus_row_share(q, middle, band, opus_get(tilts, band, 1048576)) + opus_get(q.extra, band, 1048576));
+                opus_put(q.step, band, 0);
+            }
+            if (opus_take_up(q, 0, false) > total) { high = middle - 1; } else { low = middle + 1; }
+        }
+    }
+    high = low;
+    low = low - 1;
+    for (int band = 0; band < 21; band += 1) {
+        ByteInt t = opus_get(tilts, band, 1048576);
+        ByteInt extra = opus_get(q.extra, band, 1048576);
+        ByteInt a = opus_row_share(q, low, band, t);
+        ByteInt b = opus_get(q.most, band, 1048576);
+        if (high <= 10) { b = opus_row_share(q, high, band, t); } else if (b > 0) { b = opus_between(0, 2097152, b + t); }
+        if (low > 0) { a += extra; }
+        b += extra;
+        opus_put(q.low, band, a);
+        opus_put(q.step, band, opus_between(0, 16777216, b - a));
+    }
+}
+
+// Bits kept for saying from which band on both channels have one shape, by how many bands there are.
+//! needs 0 <= n, n <= 21
+//! gives 0 <= result, result <= 37
+ByteInt opus_kept_for(int n) { return opus_int(halyard_numbers("0 8 13 16 19 21 23 24 26 27 28 29 30 31 32 32 33 34 34 35 36 36 37 37"), n, 37); }
+
+// What is still to be given out, while the sharing goes on.
+struct OpusPurse {
+    ByteInt total;
+    ByteInt given;
+    ByteInt one_kept;       // for saying from where on both channels have one shape
+    ByteInt apart_kept;     // for saying whether the others are read apart
+    ByteInt stop_kept;      // for saying that no more bands are left out
+}
+
+// Leaves out bands from the top while the frame says so. Gives the band after the last one that is kept.
+//! needs 0 <= stop, stop <= 20
+//! gives 1 <= result, result <= 21
+int opus_leave_out(OpusShares q, OpusPurse w, int stop) {
+    int coded = q.past;
+    ByteInt floor = q.channels * 8;
+    //! keeps 1 <= coded, coded <= 21
+    for (int turn = 0; turn < 21; turn += 1) {
+        int band = coded - 1;
+        if (band <= stop) {
+            w.total = opus_between(-1099511627776, 1099511627776, w.total + w.stop_kept);
+            return coded;
+        }
+        ByteInt left = opus_between(-1099511627776, 1099511627776, w.total - w.given);
+        int wide = opus_width(q, q.first, coded);
+        ByteInt each = left / opus_between(1, 100, wide);
+        ByteInt rest = left - wide * each - opus_width(q, q.first, band);
+        if (rest < 0) { rest = 0; }
+        ByteInt has = opus_get(q.plan.shares, band, 1048576);
+        ByteInt bits = has + each * opus_width(q, band, coded) + rest;
+        ByteInt need = opus_get(q.least, band, 1048576);
+        if (need < floor + 8) { need = floor + 8; }
+        if (bits >= need) {
+            if (opus_yes(q.s.bits, 1) == 1) { return coded; }
+            w.given = opus_between(-1099511627776, 1099511627776, w.given + 8);
+            bits -= 8;
+        }
+        ByteInt kept = 0;
+        if (w.one_kept > 0) { kept = opus_kept_for(band - q.first); }
+        w.given = opus_between(-1099511627776, 1099511627776, w.given - has - opus_between(0, 64, w.one_kept) + kept);
+        w.one_kept = kept;
+        if (bits >= floor) {
+            w.given = opus_between(-1099511627776, 1099511627776, w.given + floor);
+            opus_put(q.plan.shares, band, floor);
+        } else {
+            opus_put(q.plan.shares, band, 0);
+        }
+        coded = band;
+    }
+    return coded;
+}
+
+// Divides a band's share between its loudness and its shape. Gives what is over, for the next band.
+//! needs 0 <= band, band <= 20, 0 <= over, over <= 1099511627776
+//! gives 0 <= result, result <= 1099511627776
+ByteInt opus_fine_share(OpusShares q, int band, ByteInt over) {
+    int n = opus_tones(q, band);
+    int c = q.channels;
+    ByteInt has = opus_between(0, 1099511627776, opus_get(q.plan.shares, band, 1099511627776) + over);
+    ByteInt fine = 0;
+    ByteInt last = 1;
+    ByteInt most = c * 8;
+    if (n > 1) { most = opus_get(q.most, band, 1048576); }
+    ByteInt extra = opus_between(0, 1099511627776, has - most);
+    has -= extra;
+    if (n > 1) {
+        int parts = c * n;
+        if (c == 2 && n > 2 && q.plan.apart != 1 && band < q.plan.one_from) { parts += 1; }
+        int worth = parts * (opus_int(q.s.tables.widths, band, 64) + q.length * 8);
+        ByteInt offset = worth / 2 - parts * 21;
+        if (n == 2) { offset += parts * 2; }
+        if (has + offset < parts * 16) { offset += worth >>> 2; } else if (has + offset < parts * 24) { offset += worth >>> 3; }
+        fine = opus_between(0, 1099511627776, has + offset + parts * 4) / opus_between(1, 65536, parts * 8);
+        if (c * fine > (has >>> 3)) { fine = (has >>> 3) / c; }
+        if (fine > 8) { fine = 8; }
+        last = 0;
+        if (fine * parts * 8 >= has + offset) { last = 1; }
+        has = opus_between(0, 1099511627776, has - c * fine * 8);
+    }
+    if (extra > 0) {
+        ByteInt more = (extra >>> 3) / c;
+        if (more > 8 - fine) { more = 8 - fine; }
+        fine += more;
+        ByteInt took = more * c * 8;
+        last = 0;
+        if (took >= extra - over) { last = 1; }
+        extra -= took;
+    }
+    opus_put(q.plan.shares, band, has);
+    opus_put(q.fine, band, fine);
+    opus_put(q.last, band, last);
+    return opus_between(0, 1099511627776, extra);
+}
+
+// Shares `total` eighths of a bit out, reading the hints the frame has about it.
+//! needs 0 <= tilt, tilt <= 10, 0 <= total, total <= 1099511627776
+export void opus_share_out(OpusShares q, ByteInt tilt, ByteInt total) {
+    OpusPurse w = new OpusPurse{total: total, given: 0, one_kept: 0, apart_kept: 0, stop_kept: 0};
+    if (w.total >= 8) { w.stop_kept = 8; w.total -= 8; }
+    if (q.channels == 2) {
+        ByteInt kept = opus_kept_for(q.past - q.first);
+        if (kept <= w.total) {
+            w.one_kept = kept;
+            w.total -= kept;
+            if (w.total >= 8) { w.apart_kept = 8; w.total -= 8; }
+        }
+    }
+    opus_choose_rows(q, tilt, opus_between(0, 1099511627776, w.total));
+    ByteInt low = 0;
+    ByteInt high = 64;
+    //! keeps 0 <= low, low <= 64, 0 <= high, high <= 64
+    for (int turn = 0; turn < 6; turn += 1) {
+        ByteInt middle = (low + high) >>> 1;
+        if (opus_take_up(q, middle, false) > w.total) { high = middle; } else { low = middle; }
+    }
+    w.given = opus_take_up(q, low, true);
+    int stop = q.first;
+    for (int band = 0; band < 21; band += 1) { if (band >= q.first && band < q.past) { if (opus_get(q.extra, band, 1048576) > 0) { stop = band; } } }
+    int coded = opus_leave_out(q, w, stop);
+    q.plan.coded = coded;
+    q.plan.one_from = 0;
+    if (w.one_kept > 0) { q.plan.one_from = q.first + opus_even(q.s.bits, opus_between(1, 22, coded + 1 - q.first)); }
+    if (q.plan.one_from <= q.first) { w.total = opus_between(-1099511627776, 1099511627776, w.total + w.apart_kept); w.apart_kept = 0; }
+    q.plan.apart = 0;
+    if (w.apart_kept > 0) { q.plan.apart = opus_yes(q.s.bits, 1); }
+    // What is left goes to all bands by their width.
+    int wide = opus_width(q, q.first, coded);
+    ByteInt left = opus_between(-1099511627776, 1099511627776, w.total - w.given);
+    ByteInt each = left / opus_between(1, 100, wide);
+    left -= wide * each;
+    ByteInt over = 0;
+    //! keeps 0 <= over, over <= 1099511627776, 0 - 1125899906842624 <= left, left <= 1125899906842624
+    for (int band = 0; band < 21; band += 1) {
+        if (band >= q.first && band < coded) {
+            int width = opus_width(q, band, band + 1);
+            ByteInt more = left;
+            if (more > width) { more = width; }
+            opus_put(q.plan.shares, band, opus_get(q.plan.shares, band, 1048576) + each * width + more);
+            left = opus_between(-1125899906842624, 1125899906842624, left - more);
+        }
+    }
+    for (int band = 0; band < 21; band += 1) { if (band >= q.first && band < coded) { over = opus_fine_share(q, band, over); } }
+    q.plan.spare = over;
+    for (int band = 0; band < 21; band += 1) {
+        if (band >= coded && band < q.past) {
+            ByteInt fine = (opus_get(q.plan.shares, band, 1048576) >> 3) / q.channels;
+            opus_put(q.fine, band, fine);
+            opus_put(q.plan.shares, band, 0);
+            opus_put(q.last, band, opus_is(fine < 1));
+        }
+    }
+}
+
+//! gives 0 <= result, result <= 1
+ByteInt opus_is(Tainted bool yes) {
+    if (yes) { return 1; }
+    return 0;
+}
