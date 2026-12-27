@@ -122,7 +122,7 @@ void face_coloured_(FacePaper_ p,Looks_ k,bool open,int smile){int dark=m_clamp(
     List<int> gap=marks_of("78 191 80 81 82 13 312 311 310 415 308");if(open){p.line(marks_of(UPPER_LINE_),false,false,20,620,470,520,0);p.line(marks_of(LOWER_LINE_),false,false,20,720,560,600,0);}else{p.line(gap,false,false,22,420,280,350,0);p.line(gap,false,false,30,1000,1000,1000,300);}
     p.line(marks_of("107 66 105 63 53 52 65 55"),true,true,44,760,740,740,0);p.line(marks_of("336 296 334 293 283 282 295 285"),true,true,44,760,740,740,0);
     int hole=0;for(int e=0;e<2;e+=1){List<int> l=marks_of("60 75 20 242 97");if(e==1){l=marks_of("290 305 250 462 326");}hole=l[1];p.about(hole,0,0,6,3,1000,160,100,120);p.about(l[2],0,0,5,3,900,200,130,150);}
-    p.line(marks_of("33 246 161 160 159 158 157 173 133"),false,false,17,200,160,160,0);p.line(marks_of("263 466 388 387 386 385 384 398 362"),false,false,17,200,160,160,0);
+    p.line(marks_of("33 246 161 160 159 158 157 173 133"),false,false,25,200,160,160,0);p.line(marks_of("263 466 388 387 386 385 384 398 362"),false,false,25,200,160,160,0);
     p.line(marks_of("33 7 163 144 145 153 154 155"),false,false,12,840,800,820,0);p.line(marks_of("263 249 390 373 374 380 381 382"),false,false,12,840,800,820,0);
 }
 const string UPPER_LINE_="78 191 80 81 82 13 312 311 310 415 308";
@@ -172,11 +172,11 @@ export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=ne
 // The brows, hair by hair. Each grows from the skin between the brow's upper edge and its lower: upwards at the inner end, then outwards, and at the last downwards, those
 // below leaning up and those above leaning down so that they meet in a ridge. `full`: hundredths of the usual.
 export Carved brows_on_sheet(FaceSheet s,At_ h,int u,int rgb,int full,int thick,int seed){Carved o=carved();int part=o.part(OF_HAIR,rgb,7);if(s.brow.len()<40){return o;}
-    for(int e=0;e<2;e+=1){int from=e*20;int many=m_clamp(430*full/100*(120+thick)/120,120,760);for(int k=0;k<many;k+=1){int roll=dice(seed*31+k*2+e,3);int t=roll*roll/1024;t=(roll*7+t*3)/10*4;int i=m_min(t/1024,3);int f=t-i*1024;
+    for(int e=0;e<2;e+=1){int from=e*20;int many=m_clamp(430*full/100*(120+thick)/120,120,760);for(int k=0;k<many;k+=1){int roll=dice(seed*31+k*2+e,3);int t=(roll*7+roll*roll/1024*3)/10*4;int i=m_min(t/1024,3);int f=t-i*1024;
         int ux=s.brow[from+i*2]*(1024-f)+s.brow[from+i*2+2]*f;int uy=s.brow[from+i*2+1]*(1024-f)+s.brow[from+i*2+3]*f;int lx=s.brow[from+10+i*2]*(1024-f)+s.brow[from+12+i*2]*f;int ly=s.brow[from+11+i*2]*(1024-f)+s.brow[from+13+i*2]*f;
         int up=512+((dice(k*3+e,7)+dice(k*3+e,8)-1023)*(500+thick*3)/1024)*(4096-m_max(t-2400,0)*3/4)/4096;int x=(lx+(ux-lx)/1024*up)/16;int y=(ly+(uy-ly)/1024*up)/16;         // 1/1024 of a dot
         int ax=s.brow[from+8]-s.brow[from];int ay=s.brow[from+9]-s.brow[from+1];int al=m_max(whole_root_(ax*ax+ay*ay),1);int bx=(ux-lx)/1024;int by=(uy-ly)/1024;int bl=m_max(whole_root_(bx*bx+by*by),1);
-        int turn=m_clamp(72-t*24/1024,-22,72)-(up-512)*52/1024+(dice(k,11)-512)*26/1024;int cs=turn_cosine_((turn*WHOLE_TURN/360)&65535)>>10;int sn=turn_sine_((turn*WHOLE_TURN/360)&65535)>>10;int dx=ax*cs/al+bx*sn/bl;int dy=ay*cs/al+by*sn/bl;int long_=(5+dice(k,13)*5/1024)*1024-m_max(t-2600,0);int first=o.pos.len()/3;int thin=6+dice(k,17)*5/1024;
+        int turn=m_clamp(72-t*24/1024,-22,72)-(up-512)*52/1024+(dice(k,11)-512)*26/1024;int cs=turn_cosine_((turn*WHOLE_TURN/360)&65535)>>10;int sn=turn_sine_((turn*WHOLE_TURN/360)&65535)>>10;int dx=ax*cs/al+bx*sn/bl;int dy=ay*cs/al+by*sn/bl;int long_=(5+dice(k,13)*5/1024)*1024-m_max(t-2600,0);int first=o.pos.len()/3;int thin=3+dice(k,17)*4/1024-m_max(t-2600,0)/900;
         for(int j=0;j<=4;j+=1){int w=j*256;int px=x+dx*long_/1024*w/1024+ax*(w*w/1024)*2/al;int py=y+dy*long_/1024*w/1024+ay*(w*w/1024)*2/al;P3 q=place_between_(s,px,py);P3 n=one_long(p3(q.x,q.y+20*PER_MM*256,q.z));int lift=(w*(1024-w)/1024*3/1024+(w*w/1024)*5/1024+2)*256;q=p3((q.x+(((n.x>>10)*lift)>>10))*u/PER_MM/256,(q.y+(((n.y>>10)*lift)>>10))*u/PER_MM/256,(q.z+(((n.z>>10)*lift)>>10))*u/PER_MM/256);
             P3 c=one_long(p3(-dy,dx,0));int half=(5-j)*thin/2;for(int g=0;g<2;g+=1){int off=(g*2-1)*half;P3 a=h.put(q.x+(((c.x>>10)*off)>>13),q.y+(((c.y>>10)*off)>>13),q.z);P3 nn=h.way(n.x>>10,n.y>>10,n.z>>10);o.pos.push(a.x);o.pos.push(a.y);o.pos.push(a.z);o.nor.push(nn.x>>6);o.nor.push(nn.y>>6);o.nor.push(nn.z>>6);o.grain.push(0);o.grain.push(0);o.grain.push(0);}
             if(j>0){int a=first+j*2;o.face_(part,a-2,a-1,a,false);o.face_(part,a-1,a+1,a,false);}}}}
