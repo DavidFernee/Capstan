@@ -49,7 +49,7 @@ make_ swim_trial $SKILLED $SWIMMING "$N/swimming/programs/trial.cap"
 make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap"
 # What the page in swimming/web is made with: nobody is drawn, so one has no hair and neither has grass.
 make_ page_clips $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays moments girths ready anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/lib/told.cap" "$N/swimming/programs/page_clips.cap"
-make_ page_skin $(boatless "touch feeling crowd gait outline three sports likeness tape scenes plays oval moments girths ready holding") "$N/lib/no_grass.cap" "$N/training/frame.cap" "$N/training/able.cap" $(printf '%s\n' $STROKES | grep -v "splash\|wake\|swum") "$N/swimming/lib/dressed.cap" "$N/lib/sender.cap" "$N/lib/skins.cap" "$N/swimming/programs/page_skin.cap"
+make_ page_skin $(boatless $(without "touch feeling crowd gait outline three sports likeness tape scenes plays oval moments girths ready holding")) "$N/lib/no_grass.cap" "$N/training/frame.cap" "$N/training/able.cap" $(printf '%s\n' $STROKES | grep -v "splash\|wake\|swum") "$N/swimming/lib/dressed.cap" "$N/lib/sender.cap" "$N/lib/skins.cap" "$N/swimming/programs/page_skin.cap"
 # In the sea of research/keel-beach.
 SEA=$(N=research/keel-beach; . "$N/sources.sh"; echo $SEA) ; OPEN="$SEA $N/swimming/lib/shore.cap $N/swimming/lib/open_water.cap"
 make_ sea_checks $SKILLED $POSSIBLE $SWIMMING $OPEN "$N/swimming/programs/sea_checks.cap"; (cd research/keel-beach/places; "$TOP/$N/build/sea_checks") || bad=1

@@ -9,7 +9,7 @@ make_ clips $D $P/lib/told.cap $P/programs/page_clips.cap &
 make_ sea $D $P/lib/told.cap $B $P/lib/shore.cap $P/lib/open_water.cap $P/programs/page_sea.cap &
 make_ land $B lib/shroud/geom.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/color.cap lib/shroud/png.cap $P/lib/shore.cap $P/programs/page_land.cap &
 make_ heard $SKILLED $POSSIBLE $SWIMMING $B $P/lib/shore.cap $P/lib/open_water.cap $P/programs/heard.cap & wait
-make_ skin $(boatless "touch feeling crowd gait outline three sports likeness tape scenes plays oval playing ready holding") $L/no_grass.cap $N/training/frame.cap $N/training/able.cap $(printf '%s\n' $STROKES | grep -v "splash\|wake\|swum") $P/lib/dressed.cap $L/sender.cap $L/skins.cap $P/programs/page_skin.cap
+make_ skin $(boatless $(without "touch feeling crowd gait outline three sports likeness tape scenes plays oval playing ready holding")) $L/no_grass.cap $N/training/frame.cap $N/training/able.cap $(printf '%s\n' $STROKES | grep -v "splash\|wake\|swum") $P/lib/dressed.cap $L/sender.cap $L/skins.cap $P/programs/page_skin.cap
 HEAR=; K=research/keel-physics; if [ -f $K/programs/plash_sound.cap ]; then HEAR=1; make_ sound $(N=$K; . $K/sources.sh; echo $T/science/real.cap $PLASH $K/lib/orchestra/player.cap $K/lib/orchestra/hall.cap) $K/programs/plash_sound.cap; else echo "no sound: keel-physics' programs/plash_sound is not here"; fi
 cp "$PLACE/whitehaven.place" "$WORK"; (cd "$WORK"; ./land); cd "$PLACE"; {
 for w in $SEAS; do echo "$WORK/skin $w 3000 480 120 1 > $WORK/s$w.kns"; echo "$WORK/sea $w 0 > $WORK/c$w-3.ksw"; echo "$WORK/sea $w 1 > $WORK/w$w.bin"; done
