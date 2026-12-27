@@ -1,0 +1,59 @@
+// Keel wardrobe: close dress. One call that puts stretch clothes, and loose ones over them, on somebody in whatever pose they are in.
+//
+//   List<Layer> on=new List<Layer>();  on.push(Layer.Close(leggings()));  on.push(Layer.Close(exercise_bra()));  on.push(Layer.Loose(class_vest()));
+//   a.pose=...;  dressed_closely(a,on,paints,0);  a.enter(camera);
+//
+// The legs come first, then what is next to the skin, then what is over it: lib/stretch has the close ones, lib/over_dancewear and lib/shirts the loose. With nothing loose, wears_close(a,set,paints) takes a list of Underwear.
+// For one pose after another cut once:   CloseDress d=cut_closely(a.b,on,paints);   a.pose=...;  puts_on(d,a,0);  a.enter(camera);   a.pose=...;  puts_on(d,a,0);  ...
+//
+// The clothes are cut to the person, carried into the pose and from there to where they are `placed`. What is elastic at its edges is drawn on to the skin there; a tank's or a T-shirt's hem is not, and hangs.
+// Nobody is undressed: briefs stay beneath whatever is given, and so does the bra every woman wears, unless a sports bra, a crop top or a leotard given here covers her instead.
+//
+// The body as cloth feels it, at half the usual spacing: over a shoulder blade the usual one lets what is beneath come through.
+export Felt close_under_(Physique b,Rig now){P3 o=now.waist.o;return felt(clothed_clay(b,now,false),p3(o.x-36000,o.y-40000,o.z-36000),p3(o.x+36000,o.y+34000,o.z+36000),144);}
+// The elastic in the edges of leggings, close shorts and bras draws them on to the skin. Without it a hem stands off wherever the cloth is pulled straight over a hollow, as it is from the seat to the back of a lifted thigh.
+// `reach`: how far up from an edge it is felt, less and less.
+void gripped_(Athlete a,Physique b,List<bool> elastic){int reach=120*PER_MM*PIN;Felt f=close_under_(b,rigged(b,a.pose));for(int g=0;g<a.worn.len();g+=1){if(g>=elastic.len()||!elastic[g]){continue;}Sewn s=a.worn[g];List<int> tri=s.cast.f.tri;Table_ seen=pairs_(tri.len()*2);List<int> far=new List<int>(s.points(),reach);
+    for(int pass=0;pass<2;pass+=1){for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);if(pass==0){seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}else if(seen.find(lo,hi)==1){far[i]=0;far[j]=0;}}}
+    for(int k=0;k<24;k+=1){for(int e=0;e<s.threads;e+=1){int i=s.ea[e];int j=s.eb[e];int l=s.len[e];if(far[i]+l<far[j]){far[j]=far[i]+l;}if(far[j]+l<far[i]){far[i]=far[j]+l;}}}
+    for(int k=0;k<30;k+=1){s.live(f,a.air,16,980);for(int i=0;i<far.len();i+=1){if(far[i]>=reach){continue;}int o=i*3;f.feel(s.x[o]/PIN,s.x[o+1]/PIN,s.x[o+2]/PIN);int out=f.d-s.off;if(out<=0||out>90*PER_MM){continue;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int in_=out*PIN*(k+2)/32*((reach-far[i])/PIN)/(reach/PIN);
+            s.x[o]=s.x[o]-f.gx*in_/l;s.x[o+1]=s.x[o+1]-f.gy*in_/l;s.x[o+2]=s.x[o+2]-f.gz*in_/l;for(int c=0;c<3;c+=1){s.old_[o+c]=s.x[o+c];}}
+        s.under=none;if(g>0&&k%2==1){s.over(f,a.worn[g-1].plain());}}}}
+// Whoever moves pulls their shirt straight again. Raised arms have lifted it and its own weight may have slid it along a sloping back: it is drawn down the trunk to the hips, no further than it is long, and let go.
+const int TUG=30000;      // mm/s^2, three times the cloth's weight: by eye
+export void pulled_straight(Sewn g,Physique b,Stance p,P3 air){Rig r=rigged(b,p);Felt f=under_them(b,r);P3 up=r.waist.y;P3 to=p3(air.x-((up.x*TUG)>>20),air.y-((up.y*TUG)>>20),air.z-((up.z*TUG)>>20));for(int k=0;k<30;k+=1){g.live(f,to,24,980);}for(int k=0;k<40;k+=1){g.live(f,air,24,988);}}
+// What holds a bust as a bra does.
+bool supports_(Underwear w){if(let _h=w.top){if(let _l=w.low){return true;}return w.g.name=="sports bra"||w.g.name=="crop top";}return false;}
+int dyed_(Paints p,int a,int b,int c,int paint){return p.kit(new Strip_{style:0,a:a,b:b,c:c,number:0,cloth:paint});}
+// As it was cut, ready to be put on again.
+Sewn fresh_(Sewn s){return new Sewn{cast:s.cast,fit:s.fit,x:same_again_(s.x),old_:same_again_(s.old_),rest:s.rest,ea:s.ea,eb:s.eb,len:s.len,threads:s.threads,bone:s.bone,share:s.share,held:s.held,hang:same_again_(s.hang),off:s.off,stiff:s.stiff,under:none};}
+List<int> same_again_(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+export enum Layer { Close(Underwear u), Loose(PlainGarment g) }
+// What somebody has been cut. next: as many pieces as there are layers.
+export struct CloseDress { Physique b;List<Layer> layers;List<Sewn> next;List<int> dyes;List<bool> loose; }
+Sewn cut_layer_(Physique b,Layer l,int under){match(l){case Close(u){Sewn s=underwear_on(u,b);if(under>0){s.off=20+under*50;}return s;}case Loose(g){Sewn s=loose_on(b,g);s.off=70+under*50;return s;}}}
+bool hangs_loose_(Layer l){match(l){case Close(_u){return false;}case Loose(_g){return true;}}}
+// Whether it is for the trunk, and whether elastic draws its edges in.
+bool a_top_(Layer l){match(l){case Close(u){if(let _h=u.top){return true;}return false;}case Loose(g){return g.cut.kind==CutKind.Top;}}}
+bool holds_(Layer l){match(l){case Close(u){return supports_(u);}case Loose(_g){return false;}}}
+int dyed_layer_(Paints p,Layer l){match(l){case Close(u){return dyed_(p,u.g.ink[0],0,0,u.g.paint);}case Loose(g){return dyed_(p,g.ink[0],g.ink[1],g.ink[2],g.paint);}}}
+Carved finished_(Layer l,Sewn s,Physique b,int dye,Felt f,Glade? low,int thin){match(l){case Close(u){return sewn_stretch(u,s,b,dye,f,low,thin);}case Loose(g){return s.sewn(dye,g.cut.kind==CutKind.Top,f,low,thin>0);}}}
+export CloseDress cut_closely(Physique b,List<Layer> on,Paints p){List<Sewn> next=new List<Sewn>();List<int> dyes=new List<int>();List<bool> loose=new List<bool>();int tops=0;
+    for(int i=0;i<on.len();i+=1){Layer l=on[i];bool out_=hangs_loose_(l);int under=0;if(out_||a_top_(l)){tops+=1;under=tops;}next.push(cut_layer_(b,l,under));dyes.push(dyed_layer_(p,l));loose.push(out_);}
+    return new CloseDress{b:b,layers:on,next:next,dyes:dyes,loose:loose};}
+// thin: in about how many corners each close piece is, for a film or a live page, or 0 for all there are.
+export void puts_on(CloseDress d,Athlete a,int thin){Physique b=d.b;List<Sewn> close=new List<Sewn>();List<Sewn> over_=new List<Sewn>();List<bool> elastic=new List<bool>();List<bool> top=new List<bool>();
+    for(int i=0;i<d.layers.len();i+=1){Layer l=d.layers[i];Sewn s=fresh_(d.next[i]);if(d.loose[i]){over_.push(s);top.push(a_top_(l));}else{close.push(s);elastic.push(!a_top_(l)||holds_(l));}}
+    int n=close.len();if(n==0){return;}a.worn=close;dress_in(close,b,a.pose,a.air,14);gripped_(a,b,elastic);
+    if(over_.len()>0){dress_in(over_,b,a.pose,a.air,14);for(int i=0;i<over_.len();i+=1){if(top[i]){pulled_straight(over_[i],b,a.pose,a.air);}}}
+    if(let put=a.placed){Rig made=rigged(b,a.pose);for(int i=0;i<n;i+=1){close[i].carry(made,put);}for(int i=0;i<over_.len();i+=1){over_[i].carry(made,put);}}
+    Rig r=a.where();Felt f=close_under_(b,r);Glade? low=none;a.clothes=new List<Carved>();a.own_tops=new List<Carved>();
+    for(int i=0;i<d.layers.len();i+=1){Layer l=d.layers[i];Sewn s=close[0];if(i<n){s=close[i];}else{s=over_[i-n];lies_over(s,f,6+(i-n)*3);if(let under=low){over_hollows(s,under,r,4);}}
+        Carved m=finished_(l,s,b,d.dyes[i],f,low,thin);if(holds_(l)){a.own_tops.push(m);}a.clothes.push(m);low=beneath_all(a.clothes);}
+    // One loose thing under another is only seen past its hem. Beneath, its band would come through where the upper one folds over it.
+    for(int i=n;i+1<a.clothes.len();i+=1){a.clothes[i]=beneath_(a.clothes[i],f,glade(a.clothes[i+1]),r.pelvis.y);}
+    a.under=d.dyes[n-1];a.sleeve=1;a.leg=0;a.whole=true;while(a.worn.len()<2){a.worn.push(a.worn[0]);}}
+// For one pose. on: at least one of them close, and all the close ones before the loose.
+export void dressed_closely(Athlete a,List<Layer> on,Paints p,int thin){CloseDress d=cut_closely(a.b,on,p);puts_on(d,a,thin);}
+// Nothing loose. set: the legs first.
+export void wears_close(Athlete a,List<Underwear> set,Paints p){List<Layer> on=new List<Layer>();for(int i=0;i<set.len();i+=1){Underwear u=set[i];on.push(Layer.Close(u));}dressed_closely(a,on,p,0);}

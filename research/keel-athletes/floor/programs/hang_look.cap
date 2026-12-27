@@ -1,0 +1,17 @@
+// How far a loose class top stands off the body, mm, and where its hem is, before anybody is drawn. The scans it is to be set beside are in floor/README.md. A few minutes.
+//     hang_look WHO TOP POSE      0 a woman, 1 a man, or anybody by number; 0 a T-shirt, 1 a vest; 0 standing, 1 downward dog
+void gap_line_(Sewn s,Felt f,Rig r,int tall,string what,int a,int c,bool front){int n=0;int sum=0;int most=0;int low=99999;
+    for(int i=0;i<s.points();i+=1){int o=i*3;P3 v=p3(s.x[o]/PIN,s.x[o+1]/PIN,s.x[o+2]/PIN);P3 q=r.pelvis.back(v);int y=q.y*1000/(tall*PER_MM);if(y<a||y>c||m_abs(q.x)>90*PER_MM||(q.z>0)!=front){continue;}f.feel(v.x,v.y,v.z);n+=1;int d=f.d*10/PER_MM;sum+=d;most=m_max(most,d);low=m_min(low,d);}
+    if(n>0){println($"   {what}: {sum/n/10}.{m_abs(sum/n)%10} mm off, from {low/10} to {most/10}");}else{println($"   {what}: no cloth there");}}
+// The lowest cloth in each of five strips across the middle: the lowest of those and the highest. x: places, `per` to 1/32 mm.
+void hem_line_(List<int> x,int per,Rig r,bool front,string what){int low=99999;int high=-99999;for(int k=-2;k<=2;k+=1){int here=99999;for(int i=0;i<x.len();i+=3){P3 q=r.pelvis.back(p3(x[i]/per,x[i+1]/per,x[i+2]/per));if((q.z>0)==front&&m_abs(q.x-k*36*PER_MM)<18*PER_MM){here=m_min(here,q.y/PER_MM);}}low=m_min(low,here);high=m_max(high,here);}println($"   hem, {what}: {low} to {high} mm above the hip joints");}
+int whole_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+Physique body_(int who){if(who>1){return build_of(who).limbered(600);}if(who==1){return adult_of(Grown.Man,1790,81,45).trained(400);}return adult_of(Grown.Woman,1680,62,34).trained(500);}
+PlainGarment top_of_(int which){if(which==1){return class_vest();}return class_tee();}
+Stance in_pose_(Physique b,int dog){if(dog==1){return within_limits(b,yoga_at(b,YOGA_DOG).p,false,false,body_limits());}return standing_pose();}
+int main(){List<Tainted> l=args(3,6,12);if(l.len()!=3){return 2;}int who=whole_(l[0],999999);int which=whole_(l[1],1);int dog=whole_(l[2],1);if(who<0||which<0||dog<0){return 2;}
+    Physique b=body_(who);PlainGarment g=top_of_(which);Stance p=in_pose_(b,dog);Rig r=rigged(b,p);Sewn w=loose_on(b,g);w.off=170;List<Sewn> worn=new List<Sewn>();worn.push(w);dress_in(worn,b,p,p3(0,-9800,0),14);println("as it fell");hem_line_(w.x,PIN,r,true,"front");hem_line_(w.x,PIN,r,false,"back");pulled_straight(w,b,p,p3(0,-9800,0));Felt f=close_under_(b,r);
+    println($"{g.name}");hem_line_(w.x,PIN,r,true,"front");hem_line_(w.x,PIN,r,false,"back");
+    gap_line_(w,f,r,b.tall,"chest, front",190,220,true);gap_line_(w,f,r,b.tall,"waist, front",85,115,true);gap_line_(w,f,r,b.tall,"belly",40,70,true);
+    gap_line_(w,f,r,b.tall,"shoulder blades",220,260,false);gap_line_(w,f,r,b.tall,"small of the back",85,115,false);gap_line_(w,f,r,b.tall,"seat",10,40,false);
+    return 0;}
