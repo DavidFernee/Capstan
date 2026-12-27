@@ -1,0 +1,65 @@
+// A program that uses the network, for tests/helm/internet.py, whose servers know what is asked here. It prints what became of each request.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+const int MOST = 300000;
+
+int sum_of(Bytes b) {
+    ByteInt s = 0;
+    for (ByteInt i = 0; i < b.len(); i += 1) { s = (s * 31 + b.at(i)) & 16777215; }
+    if (let n = validate_int(int_to_str(word_of(s)))) { return n; }
+    return 0;
+}
+
+InternetAnswer wait_for_it() {
+    InternetAnswer a = internet_look();
+    while (a.said == INTERNET_WAIT) {
+        rest();
+        a = internet_look();
+    }
+    return a;
+}
+
+void fetch(string what, int way, string site, string path, int kind, Bytes body, int most) {
+    int said = internet_ask(way, bytes_of_text(site), bytes_of_text(path), kind, body, most);
+    if (said != INTERNET_DONE) {
+        println(what + ": not taken, " + int_to_str(said));
+        return;
+    }
+    InternetAnswer a = wait_for_it();
+    if (a.said != INTERNET_DONE) {
+        println(what + ": nothing, " + escape_log(text_or_none(a.why)));
+        return;
+    }
+    if (let b = internet_take(a.bytes)) {
+        println(what + ": " + int_to_str(a.status) + ", " + int_to_str(a.bytes) + " bytes, sum " + int_to_str(sum_of(b)));
+    } else { println(what + ": the answer could not be taken"); }
+}
+
+Tainted text_or_none(Bytes b) {
+    if (let t = text_of_bytes(b)) { return t; }
+    return taint("?");
+}
+
+int main() {
+    Bytes nothing = bytes("");
+    ByteBuffer letter = byte_buffer(0);
+    for (int i = 0; i < 5000; i += 1) { letter.push(i & 255); }
+    fetch("page", WAY_GET, "weather.example", "/today?place=here", BODY_NONE, nothing, MOST);
+    fetch("again", WAY_GET, "weather.example", "/today?place=here", BODY_NONE, nothing, MOST);
+    fetch("letter", WAY_POST, "weather.example", "/echo", BODY_BYTES, letter.freeze(), MOST);
+    fetch("head", WAY_HEAD, "weather.example", "/today", BODY_NONE, nothing, MOST);
+    fetch("long", WAY_GET, "weather.example", "/long", BODY_NONE, nothing, MOST);
+    fetch("too long", WAY_GET, "weather.example", "/long", BODY_NONE, nothing, 1000);
+    fetch("another's certificate", WAY_GET, "impostor.example", "/", BODY_NONE, nothing, MOST);
+    fetch("an unknown authority", WAY_GET, "stranger.example", "/", BODY_NONE, nothing, MOST);
+    fetch("cut short", WAY_GET, "weather.example", "/cut", BODY_NONE, nothing, MOST);
+    fetch("no such name", WAY_GET, "gone.example", "/", BODY_NONE, nothing, MOST);
+    fetch("an address inside", WAY_GET, "inside.example", "/", BODY_NONE, nothing, MOST);
+    fetch("a closed door", WAY_GET, "shut.example", "/", BODY_NONE, nothing, MOST);
+    fetch("not on the list", WAY_GET, "news.example", "/", BODY_NONE, nothing, MOST);
+    fetch("a path that is two lines", WAY_GET, "weather.example", "/a HTTP/1.1\r\nhost: news.example", BODY_NONE, nothing, MOST);
+    println("user is done");
+    return 0;
+}

@@ -214,6 +214,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/front.py" "$ROOT" "$C" arm >"$tmp/front.out" 2>&1; then pass; else fail "more time for the app in front on ARM: $(tail -25 "$tmp/front.out")"; fi
         if $PY "$ROOT/tests/helm/cores.py" "$ROOT" "$C" >"$tmp/cores.out" 2>&1; then pass; else fail "two cores on ARM: $(tail -25 "$tmp/cores.out")"; fi
         if $PY "$ROOT/tests/helm/network.py" "$ROOT" "$C" >"$tmp/network.out" 2>&1; then pass; else fail "the network card on ARM: $(tail -25 "$tmp/network.out")"; fi
+        if $PY "$ROOT/tests/helm/internet.py" "$ROOT" "$C" >"$tmp/internet.out" 2>&1; then pass; else fail "a page through the network program on ARM: $(tail -25 "$tmp/internet.out")"; fi
         if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
     else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi

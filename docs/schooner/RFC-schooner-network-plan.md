@@ -60,15 +60,39 @@ to ask for a card without one.
   `compiler/native_schooner_arm.cap` and `compiler/native_schooner.cap`. They are tested, not proved. They look at the first of the
   board's buses only, and not behind bridges: QEMU's board has none.
 - NP-5 is a rule of the card's program, not of the kernel. If that program were taken over, frames of other kinds could pass.
-- That the network program keeps each program to its sites will be that program's own duty. The kernel only makes sure that it knows whose request it has.
+- That the network program keeps each program to its sites is that program's own duty (`site_for` in `kernel/network_stack.cap`), tested
+  and not proved. The kernel only makes sure that it knows whose request it has.
 - The two programs share the clock and the processor. The network program gets the fine clock, which Seachest needs to draw chance
   from; so it could measure others through what they share in the processor. It runs in a slot of its own.
 - Frames that come are fetched when the network program asks. If it does not ask, the card's memory fills up and frames are lost.
 
-## 6. What is not there yet
+## 6. The network program
 
-- **The network program.** Its protocols are pull request #1465. The one in `kernel/network_test_stack.cap` only tests the way to the card.
-- **Its own address, and the router's.** NW-D2's networks give them authenticated or in a table set up beforehand. The plan has no place for such a table yet.
+`kernel/network_stack.cap` is built on `lib/net` (pull request #1465; what is proved of it is in
+[SECURITY-PROOF.md](../net/SECURITY-PROOF.md)). A program asks with `kernel/helm/internet.cap`: which site, which page, what to send, and
+how long an answer may be. It gets the answer when it is whole and came sealed from that site, or a reason. There is no word for a port, an
+address, a header or an insecure connection, so none can be asked for.
+
+- **The site** is looked for among those that the plan gives to whoever has the request's badge, and the plan's own copy of the name is
+  what is used from there on.
+- **The name's address** is asked of the directory, over HTTPS like anything else. Only a public IPv6 address is used, so a
+  directory that lies cannot lead a program to a machine inside. A program's last name is kept for five minutes, for that program alone, so
+  another cannot see by a quick answer that it was asked for.
+- **What a program can use up is limited:** one request at a time, 1 MiB of answer, 60 seconds; four programs wait at one time, and a
+  fifth is told to ask again. That much a program can learn of the others.
+
+`tests/helm/internet.py` is a router, a directory and five sites. Two programs with sites of their own fetch pages, one of them of 120,000
+bytes, while frames are lost, damaged and forged. A certificate for another name or from an unknown authority, an answer that is cut
+short, an address inside and a request with a second line in its path each give a reason and no answer. Sites of the other program,
+however spelled, and every request with one word spoiled are refused. Only TCP to port 443 leaves the board.
+
+It is slow in the emulator: a new connection takes seconds there, nearly all of it arithmetic with keys.
+
+## 7. What is not there yet
+
+- **The machine's own address, the router's and the directory's.** NW-D2's networks give them authenticated or in a table set up beforehand.
+  The plan has no place for them yet: `NetworkTable` in `kernel/helm/network_table.cap` says which fields it needs, and until then the
+  table is built into the network program.
 - **The date.** Certificates need it, and Schooner has none. A date taken from the network without proof would let old certificates pass.
 - **A PC.** The card's ports are reached by special instructions there. A plan with a card is refused on a PC.
 - **The browser.** It opens sites that no plan can name. That needs a rule of its own, which is David's to decide: until then a browser is a

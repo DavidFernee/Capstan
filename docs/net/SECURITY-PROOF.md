@@ -20,8 +20,10 @@ sender. The proof is about everything that can be sent, not about what was tried
 | Certificates | `lib/net/certificate.cap` | whether a chain of certificates belongs to a host, now, under a root |
 | TLS | `lib/net/tls.cap` | TLS 1.3, for the side that calls |
 | Web requests | `lib/net/http.cap` | HTTP/1.1 requests and answers |
+| A request and its answer | `lib/net/exchange.cap` | the parts above joined, over packets, for a machine that has no other TCP: port 443, public addresses |
 | Keys | `lib/net/tls_keys.cap` | the way to Seachest, which keeps every key; **outside the proof** |
 | A client for Linux | `lib/net/https.cap` | the same parts over the machine's own TCP; **outside the proof** |
+| Schooner's network program | `kernel/network_stack.cap` | carries programs' requests to the sites the plan gives them; **outside the proof** |
 | Roots | `lib/net/roots.cap` | 38 authorities from Mozilla's list, those with P-256 or P-384 keys |
 
 What cannot be said with the library: IPv4, plain HTTP, a server, TLS before 1.3, any cipher but
@@ -76,7 +78,7 @@ reader and the same proof kernel:
 2. `lib/hol/net_tests.cap` has the kernel prove every one. A statement that cannot be proved fails the test.
 3. What is true of a connection between calls is written beside its struct (`always`), and shown to hold
    when it is made and after every change. The structs are `opaque`, so no other code can make or change one.
-4. `tests/hol_net_mutants.py` breaks the library on purpose in 68 ways, one at a time. Each must be refused.
+4. `tests/hol_net_mutants.py` breaks the library on purpose in 71 ways, one at a time. Each must be refused.
 
 **What is trusted.** The kernel checks the statements, not that they are the right ones: that is the reading.
 For `tls_keys.cap` the reading takes what its notes promise as given (how long what comes back can be), since
@@ -84,7 +86,7 @@ Seachest is written in a wider part of the language than the reading knows.
 
 ## Where it stands
 
-"Proved" is for the source: 127 functions, 1,222 different statements.
+"Proved" is for the source: 141 functions, 1,226 different statements.
 
 | Part | NP-1 | NP-2 | NP-3 | NP-4 | NP-5 |
 |---|---|---|---|---|---|
@@ -94,7 +96,8 @@ Seachest is written in a wider part of the language than the reading knows.
 | Certificates | proved | in part | proved | by the reading | - |
 | TLS | proved | proved | proved, for each call | by the reading | in part |
 | Web requests | proved | in part | proved, for each call | by the reading | - |
-| Keys, the Linux client, the roots | not proved | not proved | not proved | not proved | not proved |
+| A request and its answer | proved | proved | proved, for each call | by the reading | - |
+| Keys, the Linux client, Schooner's program, the roots | not proved | not proved | not proved | not proved | not proved |
 
 - **NP-1** takes for granted that there is memory for the buffers.
 - **NP-2, in part.** Every buffer has a proved limit. How many headers and certificates a list holds follows from
@@ -120,6 +123,9 @@ All against programs on the same machine, never against anyone else's.
   one bit changed were never believed.
 - **Whole pages on Linux:** five from Python's own HTTPS server come as they were sent, up to 200,000 bytes, and four wrong
   ones are refused (`tests/net/page.py`).
+- **Whole pages on Schooner:** a program asks for them through the network program and the card's, on QEMU's ARM board; the other
+  end is a router, a directory of names and five sites in the test (`tests/helm/internet.py`, which is in the test suite). Answers of up
+  to 120,000 bytes come as they were sent, with one frame in 13 lost and forged or damaged ones between.
 - **Seachest's part:** against a server written from the standards in `tests/seachest/tls/check.py`.
 - **Web answers:** 300 agree with h11; 3,000 damaged ones never stopped the parser.
 - **Roots:** all 38 agree with the `cryptography` package's reading of the certificates.

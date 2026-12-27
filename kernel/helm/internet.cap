@@ -1,0 +1,142 @@
+// Schooner: how a program asks the network program for something from a site (docs/schooner/RFC-schooner-network-plan.md).
+//
+// A program asks for one thing at a time: a way, one of its sites, a path, and perhaps a body. It gets the whole answer or a reason,
+// and never a packet, a connection, an address, a certificate or a header. Whose request it is follows from the badge, which the
+// kernel sets. Every message is answered at once, so a slow site holds up nobody: a program asks again until its answer is there.
+import "ask.cap";
+import "plan.cap";
+
+export const int INTERNET_ASK = 1;          // way, bytes of the site, of the path and of the body, the longest answer, the body's kind; site and path
+export const int INTERNET_BODY = 2;         // where this part of the body begins, its bytes; the bytes. The request goes out after the last
+export const int INTERNET_LOOK = 3;         // answer: INTERNET_DONE, the status and the bytes of the body; or INTERNET_NOTHING, bytes of the reason, the reason
+export const int INTERNET_TAKE = 4;         // from where. Answer: INTERNET_DONE, how many bytes; the bytes
+export const int INTERNET_FORGET = 5;       // the request and its answer
+
+export const int INTERNET_DONE = 0;
+export const int INTERNET_WAIT = 1;         // not there yet
+export const int INTERNET_NOTHING = 2;      // there will be no answer
+export const int INTERNET_REFUSED = 3;      // no such request, or not allowed: a site that the plan does not give this program is one
+export const int INTERNET_BUSY = 4;         // too many at once: ask again later
+export const int INTERNET_NO_DOOR = 5;      // the plan does not let this program ask
+
+export const int WAY_GET = 1;
+export const int WAY_HEAD = 2;
+export const int WAY_POST = 3;
+
+export const int BODY_NONE = 0;             // what the site is told that the body is
+export const int BODY_JSON = 1;
+export const int BODY_BYTES = 2;
+
+export const int INTERNET_LONGEST_BODY = 65536;
+export const int INTERNET_LONGEST_ANSWER = 1048576;
+export const int INTERNET_LONGEST_PATH = 780;
+export const int INTERNET_ASK_WORDS = 7;    // where the bytes begin in INTERNET_ASK
+export const int INTERNET_PART_WORDS = 3;   // ... in INTERNET_BODY, and in the answers to INTERNET_TAKE and INTERNET_LOOK
+export const int INTERNET_PART = 936;       // bytes in one message, after them
+
+// ---- Bytes in messages: eight to a word, the first lowest ----
+
+// A number below 2^32 that was worked out from bytes, for a message.
+export Tainted int word_of(ByteInt n) {
+    Tainted int w = 0;
+    for (int i = 24; i >= 0; i -= 8) { w = (w << 8) | text_byte(taint_char((n >>> i) & 255), 0); }
+    return w;
+}
+
+// Put bytes from..to of b in the message from word `at` on. Returns how many words that took.
+export int put_bytes(int at, Bytes b, ByteInt from, ByteInt to) {
+    int words = 0;
+    for (ByteInt p = from; p < to; p += 8) {
+        Tainted int w = 0;
+        for (ByteInt k = 7; k >= 0; k -= 1) {
+            w = wrapping_shl(w, 8);
+            if (p + k < to) { w = w | text_byte(taint_char(b.at(p + k)), 0); }
+        }
+        schooner_set_word(at + words, w);
+        words += 1;
+    }
+    return words;
+}
+
+// The first so many bytes of the message from word `at` on.
+export Bytes get_bytes(int at, int count) {
+    ByteBuffer out = byte_buffer(0);
+    for (int i = 0; i < count; i += 1) { out.push((schooner_word(at + i / 8) >>> (8 * (i % 8))) & 255); }
+    return out.freeze();
+}
+
+// ---- For a program ----
+
+int ask_internet(int words) {
+    if (call(door_number(Door.Internet), words) != SAID_DONE) { return INTERNET_NO_DOOR; }
+    return schooner_word(0);
+}
+
+// Ask site for path. Only WAY_POST has a body. Then use internet_look until it is not INTERNET_WAIT.
+export int internet_ask(int way, Bytes site, Bytes path, int kind, Bytes body, int most) {
+    if (site.len() > PLAN_LONGEST_SITE || path.len() > INTERNET_LONGEST_PATH || body.len() > INTERNET_LONGEST_BODY) { return INTERNET_REFUSED; }
+    ByteBuffer both = byte_buffer(0);
+    both.append(site);
+    both.append(path);
+    Bytes names = both.freeze();
+    schooner_set_word(0, INTERNET_ASK);
+    schooner_set_word(1, way);
+    schooner_set_word(2, word_of(site.len()));
+    schooner_set_word(3, word_of(path.len()));
+    schooner_set_word(4, word_of(body.len()));
+    schooner_set_word(5, most);
+    schooner_set_word(6, kind);
+    int said = ask_internet(INTERNET_ASK_WORDS + put_bytes(INTERNET_ASK_WORDS, names, 0, names.len()));
+    ByteInt sent = 0;
+    while (said == INTERNET_DONE && sent < body.len()) {
+        ByteInt to = sent + INTERNET_PART;
+        if (to > body.len()) { to = body.len(); }
+        schooner_set_word(0, INTERNET_BODY);
+        schooner_set_word(1, word_of(sent));
+        schooner_set_word(2, word_of(to - sent));
+        said = ask_internet(INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, body, sent, to));
+        sent = to;
+    }
+    return said;
+}
+
+// said: INTERNET_WAIT, or INTERNET_DONE with the site's status and how long the body is, or something else with the reason.
+export struct InternetAnswer {
+    int said;
+    int status;
+    int bytes;
+    Bytes why;
+}
+
+export InternetAnswer internet_look() {
+    schooner_set_word(0, INTERNET_LOOK);
+    InternetAnswer a = new InternetAnswer{said: ask_internet(1), status: 0, bytes: 0, why: bytes("")};
+    if (a.said == INTERNET_DONE) {
+        a.status = schooner_word(1);
+        a.bytes = schooner_word(2);
+    }
+    if (a.said == INTERNET_NOTHING) {
+        int long = schooner_word(1);
+        if (long > 0 && long <= INTERNET_PART) { a.why = get_bytes(INTERNET_PART_WORDS, long); }
+    }
+    return a;
+}
+
+// The body of the answer, which stays where it is until the next request or internet_forget.
+export Bytes? internet_take(int whole) {
+    ByteBuffer out = byte_buffer(0);
+    while (out.len() < whole) {
+        schooner_set_word(0, INTERNET_TAKE);
+        schooner_set_word(1, word_of(out.len()));
+        if (ask_internet(2) != INTERNET_DONE) { return none; }
+        int count = schooner_word(1);
+        if (count < 1 || count > INTERNET_PART) { return none; }
+        out.append(get_bytes(INTERNET_PART_WORDS, count));
+    }
+    return out.freeze();
+}
+
+export void internet_forget() {
+    schooner_set_word(0, INTERNET_FORGET);
+    ask_internet(1);
+}

@@ -1,0 +1,102 @@
+// The whole way from a program to a site (docs/schooner/RFC-schooner-network-plan.md): the image that tests/helm/internet.py builds and boots on a
+// board with a card, whose other end is the test. Two programs have sites of their own.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int CARD = 0;
+const int STACK = 1;
+const int USER = 2;
+const int OTHER = 3;
+const int END = 600000000;              // microseconds
+const int SEACHEST_PAGES = 100000;      // the network program's memory: Seachest's noise source alone uses 64 MiB
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(),
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 1800, network_time: 8000, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.NetworkCard, budget: 1200, period: 10000, memory: 1024, screen: 0, window: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 6200, period: 10000, memory: SEACHEST_PAGES, screen: 0, window: 0});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 600, period: 10000, memory: 4096, screen: 0, window: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 600, period: 10000, memory: 4096, screen: 0, window: 0});
+    p.links.push(new PlanLink{program: STACK, door: Door.Wire});
+    p.links.push(new PlanLink{program: USER, door: Door.Internet});
+    p.links.push(new PlanLink{program: OTHER, door: Door.Internet});
+    p.sites.push(new PlanSite{program: USER, name: "weather.example"});
+    p.sites.push(new PlanSite{program: OTHER, name: "news.example"});
+    p.sites.push(new PlanSite{program: USER, name: "impostor.example"});
+    p.sites.push(new PlanSite{program: USER, name: "stranger.example"});
+    p.sites.push(new PlanSite{program: USER, name: "gone.example"});
+    p.sites.push(new PlanSite{program: USER, name: "inside.example"});
+    p.sites.push(new PlanSite{program: USER, name: "shut.example"});
+    return p;
+}
+
+string name_of(int i) {
+    if (i == CARD) { return "card"; }
+    if (i == STACK) { return "stack"; }
+    if (i == USER) { return "user"; }
+    return "other";
+}
+
+// Until the two programs that ask have ended, or one of the others has.
+void watch(Live l) {
+    List<bool> told = new List<bool>(l.programs.len(), false);
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        if (i >= 0) {
+            Running r = l.programs[i];
+            int first = register_of(r, REG_RDI);
+            if (register_of(r, REG_RAX) == 1) {
+                say(name_of(i), program_text(r.loaded, first));
+                flush();                    // the test looks at the board while it runs
+            }
+            set_register(r, REG_RAX, 0);
+        }
+        bool all = true;
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING && !told[k]) {
+                println(name_of(k) + " stopped: " + int_to_str(l.ended[k]));
+                told[k] = true;
+            }
+            all = all && (told[k] || k == CARD || k == STACK);
+        }
+        if (all || told[CARD] || told[STACK]) { return; }
+    }
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(network_card_image());
+    images.push(network_stack_image());
+    images.push(internet_test_user_image());
+    images.push(internet_test_other_image());
+    if (let system = started(p)) {
+        match (start_planned(p, images)) {
+            case Programs(programs) {
+                watch(live_new(system, p, programs));
+                println("internet image: done");
+                return 0;
+            }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

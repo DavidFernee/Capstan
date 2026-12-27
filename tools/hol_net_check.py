@@ -78,7 +78,7 @@ class Follower(reader.Follower):
 reader.Program, reader.Follower = Program, Follower
 reader.Solver.hops = 16      # a header is written a number at a time
 reader.FILES = ["lib/net/wire.cap", "lib/net/packet.cap", "lib/net/tcp.cap", "lib/net/names.cap", "lib/net/tls_keys.cap", "lib/net/certificate.cap",
-                "lib/net/tls.cap", "lib/net/http.cap"]
+                "lib/net/tls.cap", "lib/net/http.cap", "lib/net/exchange.cap"]
 reader.ENTRIES = ["net_packet_open", "net_neighbour_answer", "net_datagram_open", "net_datagram_frame", "net_segment_open", "net_segment_frame",
                   "net_tcp_open", "net_tcp_is_open", "net_tcp_is_over", "net_tcp_why", "net_tcp_say", "net_tcp_end", "net_tcp_drop", "net_tcp_take",
                   "net_tcp_heard_all", "net_tcp_arrived", "net_tcp_next",
@@ -86,7 +86,9 @@ reader.ENTRIES = ["net_packet_open", "net_neighbour_answer", "net_datagram_open"
                   "net_tls_open", "net_tls_is_open", "net_tls_is_over", "net_tls_why", "net_tls_heard_all", "net_tls_next", "net_tls_say", "net_tls_end",
                   "net_tls_line_closed", "net_tls_take", "net_tls_arrived",
                   "net_http_request", "net_http_open", "net_http_is_whole", "net_http_is_wrong", "net_http_why", "net_http_status", "net_http_take",
-                  "net_http_header", "net_http_arrived", "net_http_line_closed"]
+                  "net_http_header", "net_http_arrived", "net_http_line_closed",
+                  "net_exchange_open", "net_exchange_to", "net_exchange_is_whole", "net_exchange_is_refused", "net_exchange_why", "net_exchange_is_closed",
+                  "net_exchange_drop", "net_exchange_status", "net_exchange_take", "net_exchange_arrived", "net_exchange_next"]
 reader.OUT = "lib/hol/net_checks.cap"
 reader.HEADER = """// Every statement that must be true for the network library never to fail, on anything it is sent.
 //

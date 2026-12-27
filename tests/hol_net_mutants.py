@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-W, P, T, N, C, S, H = ("lib/net/" + f + ".cap" for f in ("wire", "packet", "tcp", "names", "certificate", "tls", "http"))
+W, P, T, N, C, S, H, E = ("lib/net/" + f + ".cap" for f in ("wire", "packet", "tcp", "names", "certificate", "tls", "http", "exchange"))
 BREAKS = [
     ("a piece compared past the end", W, "if (at > b.len() || part.len() > b.len() - at) { return false; }", "if (at > b.len()) { return false; }"),
     ("a frame too short for its headers", P, 'if (frame.len() < 54) { return net_no_packet("short"); }', ""),
@@ -81,6 +81,9 @@ BREAKS = [
     ("a length of any size", H, "        if (n > 268435456) { return -1; }\n", ""),
     ("a piece of any size", H, '        if (n > 268435456) { http_wrong(h, "longer than allowed"); return; }\n', ""),
     ("answers before the answer, for ever", H, "h.status == 101 || h.early >= 8", "h.status == 101"),
+    ("a request sent past its end", E, "net_least(e.say.len(), e.said + EXCHANGE_PIECE)", "e.said + EXCHANGE_PIECE"),
+    ("a piece of a request that starts after its end", E, "if (to > e.said) { if (net_tls_say(e.talk, e.say.slice(e.said, to))) { e.said = to; } }", "if (net_tls_say(e.talk, e.say.slice(to, e.said))) { e.said = to; }"),
+    ("a request in a state that there is not", E, "    e.phase = 3;", "    e.phase = 4;"),
 ]
 
 

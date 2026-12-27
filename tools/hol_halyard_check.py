@@ -1538,7 +1538,9 @@ class Follower:
             if v != NONE:
                 st.env[x[1]] = v if v[0] == "obj" else self.fresh(st, v[1], x[1])
                 t = st.env[x[1]][2]
-                if t not in FIXED and x[2][0] != "call":
+                # What a call gives is shared with nothing (see `shared` in function), and so is a part of it that is taken at once.
+                fresh = x[2][0] == "call" or x[2][0] == "field" and x[2][1][0] == "call"
+                if t not in FIXED and not fresh:
                     if t not in self.p.structs:
                         raise Refused(f"{line}: a second name for a value that can change")
                     self.listed.add(t)      # a second name is harmless for a struct that nothing ever changes: see frozen
