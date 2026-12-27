@@ -22,6 +22,7 @@ export Lightened lighten(Soup s,Coarse c){
             int a=found*4;sum[a]=sum[a]+s.t[q];sum[a+1]=sum[a+1]+s.t[q+1];sum[a+2]=sum[a+2]+s.t[q+2];sum[a+3]=sum[a+3]+1;cells.push(found);if(mat==LIVING){add_tone(tone,found*9,s.paint[s.t[o+2]+k*2],s.paint[s.t[o+2]+k*2+1]);}}}
     Soup out_=soup();out_.bad=s.bad;List<int> was=new List<int>();List<int> had=new List<int>(size,-1);List<int> tris=new List<int>();int piece=0;
     int i=0;while(i<n){int o=i*18;int mat=s.t[o+1];
+        if(mat==LAID){int run=lengths_of(s,i,n);if(run>0){rope_again(out_,was,s,i,run,c.slender);i+=run*ROPE_LENGTH;continue;}}
         if(piecemeal(mat)){
             // A piece runs on for as long as each triangle touches the one before it.
             int j=i+1;while(j<n&&s.t[j*18+1]==mat&&touches(s,j-1,j)){j+=1;}int keep=c.leaves;if(mat==HAIR){keep=c.hair;}
@@ -34,6 +35,37 @@ export Lightened lighten(Soup s,Coarse c){
                 for(int k=0;k<3;k+=1){int e=cells[i*3+k]*4;for(int j=0;j<3;j+=1){out_.t.push(sum[e+j]/sum[e+3]);}if(mat==LIVING||(made&&mat==CLOTH&&(s.t[o+6+k*5]!=257||s.t[o+7+k*5]==0))){out_.t.push(tone[cells[i*3+k]*9+7]);out_.t.push(tone[cells[i*3+k]*9+8]);}else{out_.t.push(s.t[o+6+k*5]);out_.t.push(s.t[o+7+k*5]);}}}}
         i+=1;}
     return new Lightened{soup:out_,was:was};
+}
+// Rope, as rope_in lays it: each length six sides of two triangles. Gathered into cells a thin one would shrink to a line and be gone, and
+// with it every ratline she has. So it is drawn again as rope: in fewer lengths where it hangs almost straight, and three-sided if it is fine.
+const int ROPE_LENGTH=12;
+P3 end_at(Soup s,int tri_,int k){int q=tri_*18+3+k*5;return p3(s.t[q],s.t[q+1],s.t[q+2]);}
+bool same_place(P3 a,P3 b){return a.x==b.x&&a.y==b.y&&a.z==b.z;}
+// The heart of the rope at the near end of a length, or at its far end.
+P3 heart(Soup s,int at,bool far){if(far){return p_mix(end_at(s,at+1,2),end_at(s,at+7,2),1,2);}return p_mix(end_at(s,at,0),end_at(s,at+6,0),1,2);}
+bool rope_length(Soup s,int at,int n){
+    if(at+ROPE_LENGTH>n){return false;}int v=s.t[at*18+7];int across=m_len(p_sub(end_at(s,at,0),end_at(s,at+6,0)));
+    if(v<16||m_abs(across-m_max(v/16,10)*2)>4){return false;}
+    for(int k=0;k<ROPE_LENGTH;k+=1){int o=(at+k)*18;if(s.t[o+1]!=LAID||s.t[o+2]!=s.t[at*18+2]){return false;}for(int j=0;j<3;j+=1){if(s.t[o+7+j*5]!=v){return false;}}}
+    for(int k=0;k<6;k+=1){int next=(k+1)%6;if(!same_place(end_at(s,at+k*2,1),end_at(s,at+next*2,0))||!same_place(end_at(s,at+k*2,0),end_at(s,at+k*2+1,0))||!same_place(end_at(s,at+k*2,2),end_at(s,at+next*2+1,2))){return false;}}
+    return true;
+}
+// How many lengths there are here of one rope, each beginning where the last one ended.
+int lengths_of(Soup s,int at,int n){
+    if(!rope_length(s,at,n)){return 0;}int run=1;
+    while(rope_length(s,at+run*ROPE_LENGTH,n)&&s.t[(at+run*ROPE_LENGTH)*18+7]==s.t[at*18+7]&&m_len(p_sub(heart(s,at+(run-1)*ROPE_LENGTH,true),heart(s,at+run*ROPE_LENGTH,false)))<3){run+=1;}
+    return run;
+}
+void rope_again(Soup to,List<int> was,Soup s,int at,int run,int slender){
+    int by=1;if(s.t[at*18+7]/8<=slender){by=2;}int from=0;
+    while(from<run){
+        // As far on as one straight length can go without leaving the rope by a third of a cell.
+        int end=from+1;bool more=true;while(more&&end<run){P3 a=heart(s,at+from*ROPE_LENGTH,false);P3 b=heart(s,at+end*ROPE_LENGTH,true);
+            for(int k=from+1;k<=end;k+=1){if(m_len(p_sub(heart(s,at+k*ROPE_LENGTH,false),p_mix(a,b,k-from,end+1-from)))*3>slender){more=false;}}if(more){end+=1;}}
+        int first=at+from*ROPE_LENGTH;int last=at+(end-1)*ROPE_LENGTH;int g=s.t[first*18];int turns=0;for(int k=from;k<end;k+=1){int o=(at+k*ROPE_LENGTH)*18;turns+=s.t[o+16]-s.t[o+11];}
+        for(int k=0;k<6;k+=by){int next=k+by;int o=(first+k*2)*18;int u0=s.t[o+6];int u1=u0+by*64;int v=s.t[o+7];P3 a=end_at(s,first+k*2,0);P3 b=end_at(s,first+next%6*2,0);P3 c=end_at(s,last+next%6*2+1,2);P3 d=end_at(s,last+k*2+1,2);
+            tri(to,g,LAID,s.t[o+2],a,u0,v,b,u1,v,c,m_min(u1+turns,65535),v);tri(to,g,LAID,s.t[o+2],a,u0,v,c,m_min(u1+turns,65535),v,d,m_min(u0+turns,65535),v);was.push(first);was.push(first);}
+        from=end;}
 }
 // How finely skin is kept: the head and the hands as they are given, eyes finer, and arms and legs half as fine.
 int skin_cell(int w,int u,int y){int part=(u>>4)&15;int bone=u&15;if(part>0){return m_max(w*2/3,1)+part;}if(bone>2&&((bone!=4&&bone!=6)||y>38400)){return w*2;}return w;}
