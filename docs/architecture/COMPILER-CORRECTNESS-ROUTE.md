@@ -42,7 +42,7 @@ right. Time, power and side channels are outside the claim.
 | Meaning of CCAM v0.1 (whole numbers, true and false, calls, limits) | `Ccam.lean`; the evaluator's own source is proved to follow it, given that it returns | a model of one frame, without calls (`lib/hol/ccam.cap`) |
 | Source to CCAM | nothing | a placement relation for a subset, not yet the lowering's own function ([CCAM-CORRESPONDENCE.md](CCAM-CORRESPONDENCE.md)) |
 | CCAM v0.1 to x86-64 instructions | every valid program ([LEAN-COMPILER-PROOF.md](LEAN-COMPILER-PROOF.md)) | expressions, statements and one function of an earlier source subset (theorems 1 to 6) |
-| The emitter's own code | tested, not proved | tested, not proved |
+| The scalar emitter's own code (`ccam_native_x64.cap`) | its source writes the assembly of the proved compiler, given that it returns; `_start` and the exit code as text only | tested, not proved |
 | Instructions to bytes | nothing | the encoding of the model's code; for one function of one program the bytes are proved equal to the production compiler's ([the record](../../verification/artifacts/a871/EVIDENCE.json)) |
 | Memory, strings, structs, lists, the collector | models of parts, joined to no compiler | nothing |
 | Actors, files, network | nothing | nothing |
@@ -55,7 +55,7 @@ that is proved today.
 | Step | What it proves | Rests on | Size | Lane |
 |---|---|---|---|---|
 | 0 | The machine code record is about today's compiler, and a check keeps it so | nothing | done with this page | Lean proofs |
-| 1 | The scalar emitter's own source (`verification/ccam_native_x64.cap`) gives what the proved `compile` gives | `source_export.cap` learning `int_to_str`, `join` and building text | M | Lean proofs |
+| 1 | The scalar emitter's own source (`verification/ccam_native_x64.cap`) gives what the proved `compile` gives | nothing | done: `emitter_correct`, given that the emitter returns | Lean proofs |
 | 2 | The direct route (`verification/ccam_direct_elf.cap`) down to the bytes of the file: decoding, `_start`, the result record, the exit status. It needs no assembler or linker | 1's method; contracts I03 and I06 | M | Lean proofs |
 | 3 | The reader of CCAM files gives the program that the file says, and the validator always returns | the G2 thread's decoder | S | Lean proofs, with G2 |
 | 4 | The scalar lowering's own source keeps the meaning. With 1 to 3: **a theorem from scalar source to a running file** | a Lean meaning for scalar source, compared with HOL's | M | Lean proofs |

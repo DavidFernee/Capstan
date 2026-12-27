@@ -1,7 +1,7 @@
 /-!
-# The part of Capstan that the CCAM evaluator is written in
+# The part of Capstan that the CCAM evaluator and the scalar emitter are written in
 
-Syntax trees and their meaning. `Source/EvaluatorSource.lean` holds the trees of the evaluator's own
+Syntax trees and their meaning. `Source/EvaluatorSource.lean` holds the trees of their own
 functions, written by `source_export.cap` with the compiler's own lexer and parser. The meaning
 follows `spec/`: sections 12.3 and 13.2 (left to right, each operand once), 13.6 (arithmetic is
 exact, and stops outside 64 bits), 13.8, 13.9 and 15.3. Structs, lists and maps are references.
@@ -10,7 +10,7 @@ exact, and stops outside 64 bits), 13.8, 13.9 and 15.3. Structs, lists and maps 
 A theorem that a function returns a value therefore also says that none of this happens.
 
 A Capstan string is a string of bytes. Here it is a `String` with one character, U+0000 to U+00FF,
-for each byte; the exporter refuses literals that are not plain ASCII.
+for each byte; the exporter refuses literals that are not ASCII.
 
 What is left out: memory exhaustion and the stack limit. `len` is an unbounded natural number; every list a program can build is
 shorter than 2^63.
@@ -32,6 +32,10 @@ inductive Prim where
   | slice
   /-- `char_str(c)` -/
   | charStr
+  /-- `int_to_str(n)`: decimal, with a minus sign and no leading zeros. -/
+  | intToStr
+  /-- `join(l, sep)` of a list of strings. -/
+  | join
   /-- `new Map<T>()` -/
   | newMap
   /-- `m.has(k)` -/
@@ -232,6 +236,14 @@ def mapPut : Option Obj → String → Val → R Obj
   | some (.map kvs), k, v => .ok (.map ((set kvs k v).getD (kvs ++ [(k, v)])))
   | _, _, _ => .error .stuck
 
+/-- The strings of a list of strings. -/
+def strings : List Val → R (List String)
+  | [] => .ok []
+  | .str s :: vs => do
+      let ss ← strings vs
+      .ok (s :: ss)
+  | _ => .error .stuck
+
 def prim (p : Prim) (vs : List Val) (h : Heap) : R (Val × Heap) :=
   match p, vs with
   | .at, [.str s, .int i] =>
@@ -245,6 +257,11 @@ def prim (p : Prim) (vs : List Val) (h : Heap) : R (Val × Heap) :=
       else .error .bounds
   | .charStr, [.int c] =>
       if 0 ≤ c ∧ c ≤ 255 then .ok (.str ⟨[Char.ofNat c.toNat]⟩, h) else .error .badByte
+  | .intToStr, [.int n] => .ok (.str (toString n), h)
+  | .join, [l, .str sep] => do
+      let xs ← getList h l
+      let ss ← strings xs
+      .ok (.str (sep.intercalate ss), h)
   | .newMap, [] => .ok (.ref h.length, h ++ [.map []])
   | .has, [.ref a, .str k] => do
       let b ← mapHas h[a]? k

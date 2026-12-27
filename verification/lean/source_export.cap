@@ -1,4 +1,4 @@
-// The CCAM evaluator's own functions as Lean syntax trees.
+// The CCAM evaluator's and the scalar x86-64 emitter's own functions as Lean syntax trees.
 //
 //     capstan run compiler/ast.cap compiler/lexer.cap compiler/parser.cap \
 //         verification/lean/source_export.cap -- FILE.cap ...
@@ -14,6 +14,7 @@ List<string> sx_roots() {
     List<string> out = new List<string>();
     out.push("ccam_call_machine_step");
     out.push("ccam_call_machine_create");
+    out.push("ccam_x64_emit_linux_elf");
     return out;
 }
 
@@ -47,13 +48,30 @@ Node? sx_find(Export x, int kind, string name) {
     return found;
 }
 
-// Text that means the same in a Capstan and a Lean string literal.
+// The lexer keeps a string literal in the form escape_c() gives. Its \", \\ and \012 (a line feed) are
+// written for Lean; any other escape is refused.
 string sx_text(Export x, string s) {
-    for (int i = 0; i < s.len(); i += 1) {
+    List<string> out = new List<string>();
+    int i = 0;
+    while (i < s.len()) {
         int c = s.at(i);
-        if (c < 32 || c > 126 || c == '"' || c == 92) { sx_fail(x, s, "a string outside plain ASCII"); }
+        int n = 1;
+        if (c < 32 || c > 126 || c == '"') { sx_fail(x, s, "a string outside ASCII"); }
+        if (c == 92) {
+            n = 2;
+            bool line_feed = i + 4 <= s.len() && s.slice(i, i + 4) == "\\012";
+            if (line_feed) { n = 4; }
+            if (!line_feed && (i + 2 > s.len() || (s.at(i + 1) != '"' && s.at(i + 1) != 92))) {
+                sx_fail(x, s, "an escape outside the subset");
+                return "";
+            }
+            if (line_feed) { out.push("\\n"); } else { out.push(s.slice(i, i + 2)); }
+        } else {
+            out.push(s.slice(i, i + 1));
+        }
+        i += n;
     }
-    return "\"" + s + "\"";
+    return "\"" + join(out, "") + "\"";
 }
 
 string sx_list(List<string> parts) { return "[" + join(parts, ", ") + "]"; }
@@ -122,8 +140,12 @@ string sx_expr(Export x, Node e) {
         return "(.prim " + p + " " + sx_args(x, e) + ")";
     }
     if (e.k == N_NEWMAP && e.kids.len() == 0) { return "(.prim .newMap [])"; }
-    if (e.k == N_CALL && e.s == "char_str" && e.s3 == "" && !sx_has(x.names, e.s)) {
-        return "(.prim .charStr " + sx_args(x, e) + ")";
+    if (e.k == N_CALL && e.s3 == "" && !sx_has(x.names, e.s)) {
+        string p = "";
+        if (e.s == "char_str") { p = ".charStr"; }
+        if (e.s == "int_to_str") { p = ".intToStr"; }
+        if (e.s == "join") { p = ".join"; }
+        if (p != "") { return "(.prim " + p + " " + sx_args(x, e) + ")"; }
     }
     if (e.k == N_CALL) {
         if (e.s3 != "" || sx_has(x.names, e.s)) { sx_fail(x, e.s, "a call of something other than a function"); }
@@ -236,7 +258,8 @@ string sx_table(string name, string type_name, string prefix, List<string> xs) {
     return out + "\n  | _ => none\n";
 }
 
-// println writes one line and escapes a line break inside it.
+// println writes one line, escapes a line break inside it and doubles every backslash;
+// check_evaluator_source.py makes the backslashes single again.
 void sx_print(string text) {
     int start = 0;
     for (int i = 0; i < text.len(); i += 1) {
@@ -294,7 +317,7 @@ int main() {
     }
     println("import CapstanVerification.Source.Lang");
     println("");
-    println("/-! Written by `source_export.cap` from the CCAM evaluator's Capstan source. Do not edit:");
+    println("/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitter. Do not edit:");
     println("`check_evaluator_source.py --write` writes it again. -/");
     println("");
     println("namespace CapstanVerification.Source.Evaluator");

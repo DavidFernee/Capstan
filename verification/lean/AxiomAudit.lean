@@ -43,6 +43,7 @@ import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
 import CapstanVerification.Compiler.Example
 import CapstanVerification.Source.OneFrame
+import CapstanVerification.Source.Emitter
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -617,6 +618,15 @@ import CapstanVerification.Source.OneFrame
 #print axioms CapstanVerification.Source.flow_ok
 #print axioms CapstanVerification.Source.multi_ok
 #print axioms CapstanVerification.Source.decode_valid
+#print axioms CapstanVerification.Compiler.resolve_lines
+#print axioms CapstanVerification.Compiler.lines_placed
+#print axioms CapstanVerification.Compiler.labels_once
+#print axioms CapstanVerification.Compiler.Lab.text_inj
+#print axioms CapstanVerification.Source.callN_mono
+#print axioms CapstanVerification.Source.emit_instruction_ok
+#print axioms CapstanVerification.Source.emit_function_ok
+#print axioms CapstanVerification.Source.emit_ok
+#print axioms CapstanVerification.Source.emitter_correct
 #print axioms CapstanVerification.Source.validator_sound
 #print axioms CapstanVerification.Source.copy_function_ok
 #print axioms CapstanVerification.Source.create_sound

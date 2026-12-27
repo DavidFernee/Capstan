@@ -13,11 +13,12 @@ proofs, and it does not by itself change the status of any requirement.
 1. `verification/lean/source_export.cap` reads the evaluator with the compiler's own lexer and parser,
    and writes its functions as syntax trees in `Source/EvaluatorSource.lean`. It takes
    `ccam_call_machine_step`, `ccam_validate_multi_function`, `ccam_call_machine_create` and every
-   function that they reach. It refuses any construct it does not know.
+   function that they reach. It refuses any construct it does not know. It takes the code generator,
+   `ccam_x64_emit_linux_elf`, too; the [compiler proof](LEAN-COMPILER-PROOF.md) says what is proved of it.
 2. `Source/Lang.lean` gives the trees a meaning, from the specification.
 3. The theorems are about those trees under that meaning.
 
-The generated file records the git blob ids of the two source files. `tests/run.sh` writes the trees
+The generated file records the git blob ids of the source files. `tests/run.sh` writes the trees
 again and fails if they or the ids differ, so the theorems cannot be left behind by a change to the
 evaluator. After a change, run `check_evaluator_source.py --write` and `lake build`: the build fails in
 the proofs that the change affects.

@@ -38,10 +38,10 @@ TOOL = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
         "verification/lean/source_export.cap"]
 SOURCES = ["verification/ccam_core.cap", "verification/ccam_calls.cap",
            "verification/ccam_memory_unwind_model.cap", "verification/ccam_memory_store_model.cap",
-           "verification/ccam_memory_reservation.cap"]
+           "verification/ccam_memory_reservation.cap", "verification/ccam_native_x64.cap"]
 
-# The files that hold the evaluator; the others hold only the memory manager's unwinding.
-PINNED = SOURCES[:2]
+# The files that hold the evaluator and the emitter; the others hold only the memory manager's unwinding.
+PINNED = [SOURCES[0], SOURCES[1], SOURCES[5]]
 TESTS = ROOT / "verification/ccam_lean_evaluator_tests.cap"
 TESTS_ARGS = (3, 1)
 BATCH = 20
@@ -56,6 +56,8 @@ MUTATIONS = [
     ("verification/ccam_core.cap", "if (!reg.initialized) {", "if (reg.initialized) {"),
     ("verification/ccam_calls.cap", "if (seen[site.instruction_index]) {",
      "if (!seen[site.instruction_index]) {"),
+    ("verification/ccam_native_x64.cap", "    jo .Lcap_trap_overflow", "    jc .Lcap_trap_overflow"),
+    ("verification/ccam_native_x64.cap", "(register_count + register_index + 1) * 8", "(register_count + register_index) * 8"),
 ]
 
 
@@ -71,7 +73,8 @@ def export(sources):
     if run.returncode != 0:
         print((run.stdout + run.stderr)[-2000:])
         return None
-    return run.stdout
+    # println doubles every backslash of text made at run time.
+    return run.stdout.replace("\\\\", "\\")
 
 
 def with_ids(module):
