@@ -207,6 +207,18 @@ commits, pushes or merges.
 Honestly: our own small model will not reach step 1 by itself; the free helper models on the
 MacBook may, which is why the exercises are scored with and without them and the scores say which.
 
+## The aim: code better than any other model
+
+David's aim (27 December 2026): "let's make it code better than any other model, except, perhaps,
+you, Claude". It is an aim, not a claim. Today our own model passes 0 of the exercises alone; the
+free Qwen2.5-Coder 7B, as its helper, passed all of the first eight. In general coding the large
+models are many orders of magnitude ahead. The realistic target on our machines is to be the best
+at writing secure Capstan, which no other model has learned from its source and which the compiler
+judges exactly. Measured nightly: the same exercises given to our model alone, our model with each
+helper, and each free model alone, reporting passes, attempts and security refusals side by side.
+It is met for Capstan when our model alone beats every free model alone on exercises it never
+trained on; that needs the transformer stage at least, and many more exercises than twelve.
+
 ## Stage 1a: the first neural model
 
 The stage 1a model trains in Capstan, in whole numbers, and gives the same weights for the same
