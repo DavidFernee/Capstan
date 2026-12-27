@@ -105,7 +105,7 @@ current() {
     mkdir -p "$STORE"; kept=$STORE/published; whose=${1:-}
     if [ -z "$(find "$kept" -mmin -10 2>/dev/null)" ]; then
         from_=$(sed -n 's/^branch: *//p' $KEEL/published 2>/dev/null)
-        if GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$from_" 2>/dev/null && git show "FETCH_HEAD:$KEEL/published" > "$kept.new" 2>/dev/null; then git rev-parse FETCH_HEAD > "$kept.at"; mv "$kept.new" "$kept"
+        if GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$from_" 2>/dev/null && git show "FETCH_HEAD:$KEEL/published" > "$kept.new" 2>/dev/null; then git log -1 --format=%H FETCH_HEAD -- $KEEL/published > "$kept.at"; mv "$kept.new" "$kept"
         else rm -f "$kept.new"; [ -s "$kept" ] || { echo "cannot tell whether these are the newest people: the list of them could not be fetched"; return 2; }; fi
     fi
     if [ -n "$whose" ]; then have=$(git show "$whose:$KEEL/published" 2>/dev/null | newest || true); else have=$(newest < $KEEL/published); whose="this copy"; fi
