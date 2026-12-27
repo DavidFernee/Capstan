@@ -1,0 +1,392 @@
+// Halyard: DEFLATE (RFC 1951) inside its zlib wrapper (RFC 1950), the packing PNG uses.
+//
+// The caller says exactly how many bytes must come out, so a small file cannot unpack into a large
+// one (CWE-409): anything longer or shorter is refused. The codes are kept in tables filled in
+// order, never by writing to a place the file chose.
+
+import "picture.cap";
+
+const int INFLATE_FAST = 9;              // codes this short are found in one look
+const int INFLATE_BLOCK_WORK = 8192;     // what setting up one block's codes costs, about
+
+//! always 0 <= at, at <= end, end <= data.len(), 0 <= hold, hold <= 72057594037927935, 0 <= count, count <= 56
+struct InflateBits {
+    Bytes data;
+    ByteInt at;
+    ByteInt end;
+    ByteInt hold;       // bits read and not used yet, the next one lowest
+    ByteInt count;
+    Tainted bool ran_out;
+}
+
+// One Huffman code. sorted holds the symbols by length, then by number, as the format orders them.
+//! always counts.len() <= 16, fast.len() <= 512
+struct InflateCode {
+    List<ByteInt> counts;       // how many codes have each length, 0 to 15
+    List<ByteInt> sorted;
+    List<ByteInt> fast;         // by the next 9 bits: length * 4096 + symbol, or 0 for a longer code
+    Tainted bool ok;
+}
+
+export struct InflateResult {
+    Bytes? data;
+    string error;
+}
+
+InflateResult inflate_error(string why) { return new InflateResult{data: none, error: why}; }
+
+void inflate_fill(InflateBits b) {
+    while (b.count <= 48 && b.at < b.end) {
+        b.hold = b.hold | (b.data.at(b.at) << b.count);
+        b.at += 1;
+        b.count += 8;
+    }
+}
+
+//! needs n >= 0
+//! gives b.count <= was(b.count)
+void inflate_drop(InflateBits b, ByteInt n) {
+    if (n > b.count) { b.ran_out = true; b.hold = 0; b.count = 0; return; }
+    b.hold = b.hold >>> n;
+    b.count -= n;
+}
+
+// The next n bits, up to 16 of them.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+ByteInt inflate_take(InflateBits b, ByteInt n) {
+    if (b.count < n) { inflate_fill(b); }
+    ByteInt v = b.hold & ((1 << n) - 1);
+    inflate_drop(b, n);
+    return v;
+}
+
+//! needs 0 <= v, 0 <= bits, bits <= 16
+//! gives 0 <= result
+int inflate_turned(int v, int bits) {
+    int r = 0;
+    for (int i = 0; i < bits && r < 65536; i += 1) { r = (r << 1) | ((v >>> i) & 1); }
+    return r;
+}
+
+//! gives result.len() == 512
+List<int> inflate_turns() {
+    List<int> t = new List<int>();
+    //! keeps t.len() == i
+    for (int i = 0; i < (1 << INFLATE_FAST); i += 1) { t.push(inflate_turned(i, INFLATE_FAST)); }
+    return t;
+}
+
+// A code from the length of each symbol's code. Lengths that give two symbols the same code are
+// refused. So are lengths that leave codes unused, but for the one case encoders do write: a
+// single symbol, one bit long.
+//! needs 0 <= from, from <= to, to <= 1000, to <= lengths.len(), turns.len() == 512
+InflateCode inflate_code(List<ByteInt> lengths, int from, int to, List<int> turns) {
+    InflateCode c = new InflateCode{
+        counts: new List<ByteInt>(), sorted: new List<ByteInt>(), fast: new List<ByteInt>(), ok: true
+    };
+    List<ByteInt> in_order = new List<ByteInt>();
+    ByteInt room = 1;
+    c.counts.push(0);
+    //! keeps c.counts.len() == len, 0 <= room, room <= 65536
+    for (int len = 1; len < 16; len += 1) {
+        ByteInt n = 0;
+        //! keeps n <= s - from
+        for (int s = from; s < to; s += 1) {
+            if (lengths[s] == len) {
+                n += 1;
+                c.sorted.push(s - from);
+                if (len <= INFLATE_FAST && in_order.len() < (1 << INFLATE_FAST)) {
+                    int share = 1 << (INFLATE_FAST - len);
+                    for (int k = 0; k < share; k += 1) {
+                        in_order.push(len * 4096 + s - from);
+                    }
+                }
+            }
+        }
+        c.counts.push(n);
+        room = room * 2 - n;
+        if (room < 0 || room > 65536) { c.ok = false; return c; }
+    }
+    if (room > 0 && !(c.sorted.len() == 0 || (c.sorted.len() == 1 && halyard_look(c.counts, 1) == 1))) { c.ok = false; }
+    while (in_order.len() < (1 << INFLATE_FAST)) { in_order.push(0); }
+    //! keeps c.fast.len() == i
+    for (int i = 0; i < (1 << INFLATE_FAST); i += 1) { c.fast.push(halyard_look(in_order, turns[i])); }
+    return c;
+}
+
+// The next symbol, or -1 when no code matches or the data ends.
+ByteInt inflate_symbol(InflateBits b, InflateCode c) {
+    if (b.count < 15) { inflate_fill(b); }
+    ByteInt e = halyard_look(c.fast, b.hold & ((1 << INFLATE_FAST) - 1));
+    if (e > 0) {
+        inflate_drop(b, e >>> 12);
+        return e & 4095;
+    }
+    ByteInt code = 0;
+    ByteInt first = 0;
+    ByteInt index = 0;
+    //! keeps 0 <= code, code <= 131072, 0 <= first, first <= 131072, 0 <= index, index <= 1048576
+    for (int len = 1; len < 16; len += 1) {
+        code = code | ((b.hold >>> (len - 1)) & 1);
+        ByteInt n = halyard_look(c.counts, len);
+        if (code < first || n < 0 || n > 65536 || code > 65535 || first > 65535 - n || index > 1048576 - n) { return -1; }
+        if (code - first < n) {
+            inflate_drop(b, len);
+            return halyard_look(c.sorted, index + code - first);
+        }
+        index += n;
+        first = (first + n) << 1;
+        code = code << 1;
+    }
+    return -1;
+}
+
+//! always turns.len() == 512
+struct InflateTables {
+    List<int> length_base;
+    List<int> length_extra;
+    List<int> far_base;
+    List<int> far_extra;
+    List<int> order;
+    List<int> turns;
+}
+
+InflateTables inflate_tables() {
+    return new InflateTables{
+        length_base: halyard_numbers("3 4 5 6 7 8 9 10 11 13 15 17 19 23 27 31 35 43 51 59 67 83 99 115 131 163 195 227 258"),
+        length_extra: halyard_numbers("0 0 0 0 0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 0"),
+        far_base: halyard_numbers("1 2 3 4 5 7 9 13 17 25 33 49 65 97 129 193 257 385 513 769 1025 1537 2049 3073 4097 6145 8193 12289 16385 24577"),
+        far_extra: halyard_numbers("0 0 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9 10 10 11 11 12 12 13 13"),
+        order: halyard_numbers("16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15"),
+        turns: inflate_turns()
+    };
+}
+
+// A block's symbols, until its end mark. "" if all is well.
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
+string inflate_symbols(InflateBits b, InflateTables t, InflateCode words, InflateCode fars, ByteBuffer out, ByteInt want) {
+    //! keeps out.len() <= want
+    //! falls want - out.len()
+    while (true) {
+        ByteInt s = inflate_symbol(b, words);
+        if (b.ran_out) { return "truncated"; }
+        if (s < 0) { return "bad_code"; }
+        if (s < 256) {
+            if (out.len() >= want) { return "too_long"; }
+            out.push(s);
+        } else if (s == 256) {
+            return "";
+        } else {
+            if (s > 285) { return "bad_code"; }
+            ByteInt n = halyard_fixed(t.length_base, s - 257, 258) + inflate_take(b, halyard_fixed(t.length_extra, s - 257, 5));
+            ByteInt f = inflate_symbol(b, fars);
+            if (f < 0 || f > 29) { return "bad_code"; }
+            ByteInt far = halyard_fixed(t.far_base, f, 24577) + inflate_take(b, halyard_fixed(t.far_extra, f, 13));
+            if (b.ran_out) { return "truncated"; }
+            if (n < 1 || far < 1 || far > out.len()) { return "bad_distance"; }
+            if (n > want - out.len()) { return "too_long"; }
+            ByteInt from = out.len() - far;
+            //! keeps i <= n, out.len() == from + far + i, from + far + n <= want
+            for (ByteInt i = 0; i < n; i += 1) { out.push(out.at(from + i)); }
+        }
+    }
+}
+
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
+string inflate_dynamic(InflateBits b, InflateTables t, ByteBuffer out, ByteInt want) {
+    ByteInt words = inflate_take(b, 5) + 257;
+    ByteInt fars = inflate_take(b, 5) + 1;
+    ByteInt given = inflate_take(b, 4) + 4;
+    if (words > 286 || fars > 30) { return "bad_lengths"; }
+    // The 19 lengths come in an order of their own: put them by symbol, reading the order backwards.
+    List<ByteInt> came = new List<ByteInt>();
+    //! keeps came.len() == i
+    for (int i = 0; i < 19; i += 1) {
+        ByteInt v = 0;
+        if (i < given) { v = inflate_take(b, 3); }
+        came.push(v);
+    }
+    List<ByteInt> small = new List<ByteInt>();
+    for (int s = 0; s < 19; s += 1) {
+        for (int j = 0; j < 19; j += 1) { if (halyard_fixed(t.order, j, 18) == s && small.len() == s) { small.push(came[j]); } }
+    }
+    if (small.len() != 19) { return "bad_lengths"; }
+    InflateCode code = inflate_code(small, 0, 19, t.turns);
+    if (!code.ok || code.sorted.len() == 0) { return "bad_lengths"; }
+    List<ByteInt> told = new List<ByteInt>();
+    //! keeps told.len() <= words + fars
+    while (told.len() < words + fars) {
+        ByteInt s = inflate_symbol(b, code);
+        if (b.ran_out) { return "truncated"; }
+        if (s < 0) { return "bad_code"; }
+        if (s < 16) {
+            told.push(s);
+        } else {
+            ByteInt again = 0;
+            ByteInt times = 0;
+            if (s == 16) {
+                if (told.len() == 0) { return "bad_lengths"; }
+                again = halyard_look(told, told.len() - 1);
+                times = 3 + inflate_take(b, 2);
+            } else if (s == 17) {
+                times = 3 + inflate_take(b, 3);
+            } else {
+                times = 11 + inflate_take(b, 7);
+            }
+            if (times > words + fars - told.len()) { return "bad_lengths"; }
+            //! keeps i <= times, told.len() == start(told.len()) + i
+            for (ByteInt i = 0; i < times; i += 1) { told.push(again); }
+        }
+    }
+    // Each code gets a full list, with 0 for the symbols the block leaves out.
+    List<ByteInt> both = new List<ByteInt>();
+    //! keeps both.len() == i
+    for (int i = 0; i < 286; i += 1) {
+        if (i < words) { both.push(halyard_look(told, i)); } else { both.push(0); }
+    }
+    //! keeps both.len() == 286 + i
+    for (int i = 0; i < 30; i += 1) {
+        if (i < fars) { both.push(halyard_look(told, words + i)); } else { both.push(0); }
+    }
+    if (both[256] == 0) { return "bad_lengths"; }
+    InflateCode first = inflate_code(both, 0, 286, t.turns);
+    InflateCode second = inflate_code(both, 286, 316, t.turns);
+    if (!first.ok || !second.ok) { return "bad_lengths"; }
+    return inflate_symbols(b, t, first, second, out, want);
+}
+
+//! needs out.len() <= want, want <= 1073741824
+//! gives out.len() <= want
+string inflate_stored(InflateBits b, ByteBuffer out, ByteInt want) {
+    inflate_drop(b, b.count & 7);
+    ByteInt n = inflate_take(b, 16);
+    ByteInt check = inflate_take(b, 16);
+    if (b.ran_out) { return "truncated"; }
+    if (n + check != 65535 || (n & check) != 0) { return "bad_stored_length"; }
+    if (n > want - out.len()) { return "too_long"; }
+    ByteInt from = b.at - b.count / 8;
+    if (from < 0 || n > b.end - from) { return "truncated"; }
+    out.append(b.data.slice(from, from + n));
+    b.at = from + n;
+    b.hold = 0;
+    b.count = 0;
+    return "";
+}
+
+//! gives 0 <= result
+export ByteInt halyard_adler32(Bytes b) {
+    ByteInt s1 = 1;
+    ByteInt s2 = 0;
+    //! keeps 0 <= s1, s1 <= 65520, 0 <= s2, s2 <= 65520
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        s1 += b.at(i);
+        if (s1 >= 65521) { s1 -= 65521; }
+        s2 += s1;
+        if (s2 >= 65521) { s2 -= 65521; }
+    }
+    return (s2 << 16) | s1;
+}
+
+// Unpacks data, which must hold exactly `want` bytes when it is unpacked.
+export InflateResult halyard_inflate(Bytes data, ByteInt want, HalyardAllowance allowance) {
+    if (data.len() < 6) { return inflate_error("truncated"); }
+    ByteInt head = halyard_be16(data, 0);
+    if ((head >>> 8) % 16 != 8 || (head >>> 12) > 7 || head % 31 != 0) { return inflate_error("not_zlib"); }
+    if ((head & 32) != 0) { return inflate_error("needs_dictionary"); }
+    if (want < 0 || want > HALYARD_MOST_BYTES) { return inflate_error("too_large"); }
+    if (!halyard_spend(allowance, want + data.len())) { return inflate_error("too_much_work"); }
+    InflateBits b = new InflateBits{data: data, at: 2, end: data.len() - 4, hold: 0, count: 0, ran_out: false};
+    InflateTables t = inflate_tables();
+    ByteBuffer out = byte_buffer(0);
+    List<ByteInt> plain = new List<ByteInt>();
+    //! keeps plain.len() == i
+    for (int i = 0; i < 318; i += 1) {
+        ByteInt len = 8;
+        if (i >= 144) { len = 9; }
+        if (i >= 256) { len = 7; }
+        if (i >= 280) { len = 8; }
+        if (i >= 288) { len = 5; }
+        plain.push(len);
+    }
+    plain.push(5);
+    plain.push(5);
+    InflateCode plain_words = inflate_code(plain, 0, 288, t.turns);
+    InflateCode plain_fars = inflate_code(plain, 288, 320, t.turns);
+    Tainted bool last = false;
+    //! keeps out.len() <= want, b.end == data.len() - 4
+    //! falls allowance.work
+    while (!last) {
+        if (!halyard_spend(allowance, INFLATE_BLOCK_WORK)) { return inflate_error("too_much_work"); }
+        last = inflate_take(b, 1) == 1;
+        ByteInt kind = inflate_take(b, 2);
+        if (b.ran_out) { return inflate_error("truncated"); }
+        string why = "bad_block";
+        if (kind == 0) { why = inflate_stored(b, out, want); }
+        if (kind == 1) { why = inflate_symbols(b, t, plain_words, plain_fars, out, want); }
+        if (kind == 2) { why = inflate_dynamic(b, t, out, want); }
+        if (why != "") { return inflate_error(why); }
+    }
+    if (out.len() != want) { return inflate_error("too_short"); }
+    Bytes done = out.freeze();
+    //! claims done.len() == want
+    ByteInt sum = b.at - b.count / 8;
+    if (sum < 0 || halyard_adler32(done) != halyard_be32(data, sum)) { return inflate_error("bad_checksum"); }
+    return new InflateResult{data: done, error: ""};
+}
+
+Bytes inflate_test_data(List<int> values) {
+    if (let b = bytes_of_list(values)) { return b; }
+    return bytes("");
+}
+
+string inflate_test(List<int> values, int want) {
+    return halyard_inflate(inflate_test_data(values), want, halyard_photo_allowance()).error;
+}
+
+// "abcabcabcabc" as zlib packs it: one block of fixed codes, four letters and a copy of eight.
+List<int> inflate_test_abc() { return halyard_numbers("120 156 75 76 74 78 132 33 0 29 224 4 153"); }
+
+test "Halyard unpacks a copy that overlaps what it writes" {
+    InflateResult r = halyard_inflate(inflate_test_data(inflate_test_abc()), 12, halyard_photo_allowance());
+    assert(r.error == "");
+    if (let b = r.data) { assert(b == bytes("abcabcabcabc")); } else { assert(false); }
+}
+
+test "Halyard unpacks a stored block, and refuses a wrong length in it" {
+    List<int> v = halyard_numbers("120 1 1 3 0 252 255 97 98 99 2 77 1 39");
+    assert(inflate_test(v, 3) == "");
+    v[5] = 253;
+    assert(inflate_test(v, 3) == "bad_stored_length");
+}
+
+test "Halyard never gives more or less than was asked for" {
+    assert(inflate_test(inflate_test_abc(), 11) == "too_long");
+    assert(inflate_test(inflate_test_abc(), 13) == "too_short");
+}
+
+test "Halyard refuses packed data cut short anywhere" {
+    List<int> whole = inflate_test_abc();
+    for (int n = 0; n < whole.len(); n += 1) {
+        List<int> part = new List<int>();
+        for (int i = 0; i < n; i += 1) { part.push(whole[i]); }
+        assert(inflate_test(part, 12) != "");
+    }
+}
+
+test "Halyard refuses a changed checksum, header, block kind and distance" {
+    List<int> v = inflate_test_abc();
+    v[12] = 152;
+    assert(inflate_test(v, 12) == "bad_checksum");
+    assert(inflate_test(halyard_numbers("121 156 75 76 74 78 132 33 0 29 224 4 153"), 12) == "not_zlib");
+    assert(inflate_test(halyard_numbers("120 156 7 0 0 0 0 1"), 1) == "bad_block");
+    // A copy from three back when only one letter has been written.
+    assert(inflate_test(halyard_numbers("120 156 75 4 34 0 0 0 0 1"), 12) == "bad_distance");
+}
+
+test "Halyard stops at its allowance" {
+    HalyardAllowance a = new HalyardAllowance{max_side: 1, max_pixels: 1, work: 8000};
+    assert(halyard_inflate(inflate_test_data(inflate_test_abc()), 12, a).error == "too_much_work");
+}

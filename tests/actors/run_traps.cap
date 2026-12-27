@@ -1,0 +1,33 @@
+// spec: concurrency.actors
+// run: 101 integer overflow in *
+// Concurrency P6: eight actors fail a check at about the same time. The program stops once, for one of them.
+actor struct Bad {
+    new () {}
+    behaviour go(int n) {
+        int x = n;
+        for (int i = 0; i < 100000; i += 1) { x = x * 3; }
+        if (x == 1) { stop(); }
+    }
+}
+
+actor struct Main {
+    new (Budget budget) {
+        for (int i = 1; i <= 8; i += 1) {
+            if (let b = budget.take_for(Bad)) {
+                match (spawn Bad() with b) {
+                    case Spawned(link) {
+                        if (let c = link.credit()) {
+                            match (c.go(i)) {
+                                case Sent {}
+                                case Refused(credit, _kept, _why) { credit.give_back(); }
+                            }
+                        }
+                        link.release();
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        budget.give_back();
+    }
+}

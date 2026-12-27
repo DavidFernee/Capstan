@@ -1,0 +1,14 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the areas of the storage are re-derived by the
+// checker that shares no code with the proof kernel, and what it derived is the proof kernel's statement.
+import "storage.cap";
+import "checkpoint.cap";
+
+test "replay: no two areas of the storage ever meet" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    StorageProof g = storage_proof();
+    if (let th = g.inside) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "inside") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.owners) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "owners") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.erased) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "erased") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

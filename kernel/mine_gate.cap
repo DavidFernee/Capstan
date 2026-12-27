@@ -1,0 +1,105 @@
+// Schooner for Robots, Mine Clearance: the program between everything else and the motors. The rules are in
+// robot/mine_clearance.cap; this passes messages to it and its orders to the motor driver. A message comes
+// through a door, and the door says who may have sent it, so what a person may ask no program can.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/arm.cap";
+import "robot/clearing_arm.cap";
+import "robot/mine_clearance.cap";
+import "robot/mine_scene.cap";
+import "robot/motion_gate.cap";
+
+// What every message is read into, made once, so that a cycle leaves next to nothing for the collector.
+struct MineRead { List<int> positions; List<int> speeds; List<int> said; string why; }
+
+int mine_answer(MineRead r, GateAnswer a) {
+    match (a) {
+        case Accepted { return 1; }
+        case Refused(why) {
+            // once for each reason in a row: the serial port is slow
+            if (why != r.why) { println("refused: " + why); }
+            r.why = why;
+            return 0;
+        }
+    }
+}
+
+int from_controller(Clearance m, MineRead r, int now) {
+    int what = schooner_word(0);
+    int who = schooner_word(MESSAGE_BADGE);
+    if (what == WORD_MOVE) {
+        for (int i = 0; i < ARM_JOINTS; i += 1) {
+            r.positions[i] = schooner_word(1 + i);
+            r.speeds[i] = schooner_word(1 + ARM_JOINTS + i);
+        }
+        return mine_answer(r, clearance_command(m, now, who, r.positions, r.speeds));
+    }
+    if (what == WORD_MARK) { return mine_answer(r, clearance_mark(m, now, who, schooner_word(1), schooner_word(2))); }
+    if (what == WORD_HAND_OVER) {
+        for (int i = 0; i < SAID_THINGS; i += 1) { r.said[i] = schooner_word(1 + i); }
+        return mine_answer(r, clearance_hand_over(m, now, who, r.said));
+    }
+    return 1;
+}
+
+int from_person(Clearance m, MineRead r, int now) {
+    int what = schooner_word(0);
+    if (what == WORD_START) { return mine_answer(r, clearance_reset(m, now)); }
+    if (what == WORD_DEALT_WITH) { return mine_answer(r, clearance_dealt_with(m, now, schooner_word(1))); }
+    int which = clearance_read_next(m);
+    for (int i = 0; i < RECORD_WORDS; i += 1) { schooner_set_word(1 + i, clearance_record(m, which, i)); }
+    return which;
+}
+
+bool waits_at(Door door) { return receive_now(door_number(door)) == SAID_DONE; }
+
+int main() {
+    MineRead r = new MineRead{positions: new List<int>(ARM_JOINTS, 0), speeds: new List<int>(ARM_JOINTS, 0), said: new List<int>(SAID_THINGS, 0), why: ""};
+    // The kernel gives each program a badge one more than its number.
+    if (let m = clearance_new(MINE_CONTROLLER + 1)) {
+        while (true) {
+            if (waits_at(Door.Stop)) {
+                clearance_stop(m, time_now());
+                schooner_set_word(0, 1);
+                reply(1);
+            }
+            if (waits_at(Door.Sense)) {
+                int now = time_now();
+                for (int i = 0; i < ARM_JOINTS; i += 1) { r.positions[i] = schooner_word(i); }
+                int force = schooner_word(LOOK_FORCE);
+                clearance_people(m, now, schooner_word(LOOK_PERSON) != 0);
+                schooner_set_word(0, mine_answer(r, clearance_sense(m, now, r.positions, force)));
+                reply(1);
+            }
+            if (waits_at(Door.Reset)) {
+                schooner_set_word(0, from_person(m, r, time_now()));
+                reply(1 + RECORD_WORDS);
+            }
+            if (waits_at(Door.Command)) {
+                schooner_set_word(0, from_controller(m, r, time_now()));
+                schooner_set_word(1, clearance_finds(m));
+                for (int i = 0; i < ARM_JOINTS; i += 1) { schooner_set_word(2 + i, clearance_measured(m, i)); }
+                reply(2 + ARM_JOINTS);
+            }
+            int now = time_now();
+            for (int i = 0; i < ARM_JOINTS; i += 1) {
+                int order = ARM_OFF;
+                int at = 0;
+                match (clearance_output(m, now, i)) {
+                    case Follow(position, _speed, _torque) {
+                        order = ARM_FOLLOW;
+                        at = position;
+                    }
+                    case Halt(_torque) { order = ARM_HALT; }
+                    case Unpowered {}
+                }
+                schooner_set_word(2 * i, order);
+                schooner_set_word(2 * i + 1, at);
+            }
+            send_now(door_number(Door.Motors), 2 * ARM_JOINTS);
+            rest();
+        }
+    }
+    println("the gate refused its limits");
+    return 1;
+}

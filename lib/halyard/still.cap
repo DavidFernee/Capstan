@@ -1,0 +1,31 @@
+// Deadeye: opens a still picture of any kind it knows, by what the file begins with and never by its name.
+//
+//     DeadeyePictureResult r = deadeye_still(b, halyard_photo_allowance());
+//     if (let p = r.picture) { ... p.width, p.height, p.rgba ... } else { ... r.error ... }
+
+import "picture.cap";
+import "png_read.cap";
+import "jpeg_read.cap";
+import "gif_read.cap";
+
+export DeadeyePictureResult deadeye_still(Bytes b, HalyardAllowance allowance) {
+    if (deadeye_is_png(b)) { return deadeye_png(b, allowance); }
+    if (deadeye_is_jpeg(b)) { return deadeye_jpeg(b, allowance); }
+    if (deadeye_is_gif(b)) { return deadeye_gif(b, allowance); }
+    return deadeye_no_picture("unknown_kind");
+}
+
+// Its size from the header alone, in no more time than the header takes. 0 by 0 if it does not say.
+export DeadeyeSize deadeye_still_size(Bytes b) {
+    if (deadeye_is_png(b)) { return deadeye_png_size(b); }
+    if (deadeye_is_gif(b)) { return deadeye_gif_size(b); }
+    return deadeye_jpeg_size(b);
+}
+
+test "what is not a picture is refused, and has no size" {
+    Bytes b = bytes("MZ and then a program");
+    assert(deadeye_still(b, halyard_photo_allowance()).error == "unknown_kind");
+    DeadeyeSize s = deadeye_still_size(b);
+    assert(s.width == 0 && s.height == 0);
+    assert(deadeye_still(bytes(""), halyard_photo_allowance()).error == "unknown_kind");
+}

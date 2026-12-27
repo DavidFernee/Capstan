@@ -1,0 +1,26 @@
+// The definitions and theorems are pinned as the kernel prints them, with the number of hypotheses
+// first: a theorem's meaning is its statement and the definitions it names.
+import "authority.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "the words of the theorems mean what the file says" {
+    Authority a = authority_theory();
+    assert(show(a.calm_def) == "0 |- (CALM = (\\w. (\\h. (! (\\p. (! (\\o. (! (\\b. (! (\\r. ((==> ((((h p) o) b) r)) (~ (w r))))))))))))))");
+    assert(show(a.derived_def) == "0 |- (DERIVED = (\\z. (\\h. (\\t. (! (\\p. (! (\\o. (! (\\b. (! (\\r. ((==> ((((t p) o) b) r)) (? (\\c. ((/\\ ((((h p) o) c) r)) ((\\/ (c = z)) (b = c))))))))))))))))))");
+    assert(show(a.step_def) == "0 |- (STEP = (\\w. (\\z. (\\h. (\\t. ((==> ((CALM w) h)) (((DERIVED z) h) t)))))))");
+    assert(show(a.reach_def) == "0 |- (REACH = (\\w. (\\z. (\\h. (\\s. (! (\\Q. ((==> ((/\\ (Q h)) (! (\\h'. (! (\\t. ((==> ((/\\ (Q h')) ((((STEP w) z) h') t))) (Q t)))))))) (Q s)))))))))");
+    assert(show(a.within_def) == "0 |- (WITHIN = (\\ok. (\\h. (! (\\p. (! (\\o. (! (\\b. (! (\\r. ((==> ((((h p) o) b) r)) ((((ok p) o) b) r)))))))))))))");
+    assert(show(a.fit_def) == "0 |- (FIT = (\\w. (\\z. (\\ok. ((/\\ (! (\\p. (! (\\o. (! (\\b. (! (\\r. ((==> ((((ok p) o) b) r)) (~ (w r)))))))))))) (! (\\p. (! (\\o. (! (\\b. (! (\\r. ((==> ((((ok p) o) z) r)) ((((ok p) o) b) r)))))))))))))))");
+}
+
+test "authority that starts within each role stays there, and only one program reaches the motors" {
+    Authority a = authority_theory();
+    assert(show(a.stays) == "0 |- (! (\\w. (! (\\z. (! (\\ok. (! (\\h. (! (\\t. ((==> (((FIT w) z) ok)) ((==> ((WITHIN ok) h)) ((==> ((((STEP w) z) h) t)) ((WITHIN ok) t))))))))))))))");
+    assert(show(a.start) == "0 |- (! (\\w. (! (\\z. (! (\\h. ((((REACH w) z) h) h)))))))");
+    assert(show(a.within) == "0 |- (! (\\w. (! (\\z. (! (\\ok. (! (\\h. (! (\\s. ((==> (((FIT w) z) ok)) ((==> ((WITHIN ok) h)) ((==> ((((REACH w) z) h) s)) ((WITHIN ok) s))))))))))))))");
+    assert(show(a.only) == "0 |- (! (\\w. (! (\\z. (! (\\ok. (! (\\h. (! (\\s. (! (\\g. (! (\\m. (! (\\r. ((==> (((FIT w) z) ok)) ((==> ((WITHIN ok) h)) ((==> (! (\\p. (! (\\b. ((==> ((((ok p) m) b) r)) (p = g))))))) ((==> ((((REACH w) z) h) s)) (! (\\p. (! (\\b. ((==> ((((s p) m) b) r)) (p = g))))))))))))))))))))))))))");
+}

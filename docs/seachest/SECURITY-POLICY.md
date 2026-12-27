@@ -224,6 +224,7 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Encapsulate or decapsulate to a secret | `seachest_kem_encapsulate_secret`, `seachest_kem_decapsulate_secret` | as encapsulate and decapsulate | as they are; derived key: G (a secret, which stays in the module) |
 | Secrets from secrets | `seachest_hkdf_secrets`, `seachest_hmac_secret` | HKDF, HMAC | secrets: E, G (stay in the module) |
 | AEAD key from a secret | `seachest_aead_key_from_secret`, `seachest_aead_key_derive` | none; HKDF | secret: E; AES key: G or W (stays in the module) |
+| TLS 1.3 client keys | `seachest_tls_start`, `seachest_tls_share`, `seachest_tls_agree`, `seachest_tls_server_finished`, `seachest_tls_finished`, `seachest_tls_application`, `seachest_tls_update`, `seachest_tls_update_due`, `seachest_tls_seal`, `seachest_tls_open`, `seachest_tls_close` | KAS-ECC-SSC, ML-KEM, HKDF, HMAC, AES-256-GCM, CTR_DRBG; not approved | private keys: G, E, Z; shared secrets: G, Z; traffic secrets, AES keys and IVs: G, E, Z (stay in the module) |
 | Copy or zeroise a secret | `seachest_secret_copy`, `seachest_secret_zeroise` | none | secret: R, W; Z |
 
 ## 5. Software/firmware security
@@ -294,6 +295,7 @@ No claim is made. For information:
 | Shared secrets Z (ECDH) and T (ML-KEM) | CSP | key establishment | never output: only into the KDF | transient | after the KDF |
 | Derived keys | CSP | KDF, HKDF, PBKDF2 | output to the caller | caller | caller's responsibility |
 | Secrets of a session (key-establishment outputs and what HKDF and HMAC derive from them) | CSP | KDF, HKDF, HMAC | never output | opaque secret value, held in its session | `seachest_secret_zeroise`; `seachest_session_close`; `seachest_zeroise` |
+| Keys of a TLS 1.3 connection (master and traffic secrets, AES keys, IVs) | CSP | HKDF | never output | opaque connection value; held as secrets of a session of its own | on a new key; `seachest_tls_close`; any refusal; `seachest_zeroise` |
 | Passwords and PBKDF2 intermediate values | CSP | entered by the caller | never output | transient | after use |
 | Public keys (ECDSA, ECDH, ML-KEM, ML-DSA) | PSP | with their private keys | output | opaque key value | with the key |
 

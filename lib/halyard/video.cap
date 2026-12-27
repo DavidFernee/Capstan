@@ -1,0 +1,125 @@
+// Halyard: what the video decoders share: places in buffers that are always checked, and rows of samples.
+//
+// A decoder for film works out most places from what the file says. Every one goes through the functions
+// here: reading a place there is not gives 0, writing to one does nothing. So a file can spoil a picture,
+// and cannot reach anything else or stop the program.
+
+import "picture.cap";
+
+export const int VIDEO_FAR = 1099511627776;     // no place worked out in a picture is as far as this
+
+// The byte at a place, or 0 for a place there is not.
+//! gives 0 <= result, result <= 255
+export ByteInt video_at(ByteBuffer b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// Puts a byte at a place there is. A number that is not a byte is not written.
+//! gives b.len() == was(b.len())
+export void video_set(ByteBuffer b, ByteInt at, ByteInt v) {
+    if (at < 0 || at >= b.len() || v < 0 || v > 255) { return; }
+    b.set(at, v);
+}
+
+// Puts a sample there, as near to v as a byte can be.
+//! gives b.len() == was(b.len())
+export void video_dot(ByteBuffer b, ByteInt at, ByteInt v) {
+    if (at < 0 || at >= b.len()) { return; }
+    if (v < 0) { b.set(at, 0); } else if (v > 255) { b.set(at, 255); } else { b.set(at, v); }
+}
+
+// Number `at` of a table of numbers of two bytes, or 0.
+//! gives 0 <= result, result <= 65535
+export ByteInt video_wide(ByteBuffer b, ByteInt at) {
+    if (at < 0 || at >= b.len() / 2) { return 0; }
+    return (b.at(at * 2) << 8) | b.at(at * 2 + 1);
+}
+
+// The same for numbers that may be below 0.
+//! gives -32768 <= result, result <= 32767
+export ByteInt video_signed(ByteBuffer b, ByteInt at) {
+    ByteInt v = video_wide(b, at);
+    if (v >= 32768) { return v - 65536; }
+    return v;
+}
+
+// Puts the lowest two bytes of v there.
+//! gives b.len() == was(b.len())
+export void video_set_wide(ByteBuffer b, ByteInt at, ByteInt v) {
+    if (at < 0 || at >= b.len() / 2) { return; }
+    b.set(at * 2, (v >>> 8) & 255);
+    b.set(at * 2 + 1, v & 255);
+}
+
+// v as two bytes keep it.
+//! gives -32768 <= result, result <= 32767
+export ByteInt video_kept(ByteInt v) {
+    ByteInt u = v & 65535;
+    if (u >= 32768) { return u - 65536; }
+    return u;
+}
+
+// v, or the nearest there is between two others.
+//! needs least <= most
+//! gives least <= result, result <= most
+export ByteInt video_between(ByteInt least, ByteInt most, ByteInt v) {
+    if (v < least) { return least; }
+    if (v > most) { return most; }
+    return v;
+}
+
+//! gives result <= a, result <= b
+export ByteInt video_less(ByteInt a, ByteInt b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+// v, or `most` if v is more.
+//! needs 0 <= v, 0 <= most
+//! gives 0 <= result, result <= v, result <= most
+export ByteInt video_at_most(ByteInt v, ByteInt most) {
+    if (v < most) { return v; }
+    return most;
+}
+
+// 1 for yes and 0 for no.
+//! gives 0 <= result, result <= 1
+export ByteInt video_is(Tainted bool yes) {
+    if (yes) { return 1; }
+    return 0;
+}
+
+// n bytes, all of them v.
+//! needs 0 <= n, n <= 1073741824, 0 <= v, v <= 255
+//! gives result.len() == n
+export ByteBuffer video_room(ByteInt n, int v) {
+    ByteBuffer b = byte_buffer(0);
+    //! keeps b.len() == i, i <= n
+    for (ByteInt i = 0; i < n; i += 1) { b.push(v); }
+    return b;
+}
+
+// Writes v over the n bytes from a place.
+//! needs 0 - 1099511627776 <= at, at <= 1099511627776, n <= 1099511627776
+export void video_fill(ByteBuffer b, ByteInt at, ByteInt n, int v) {
+    for (ByteInt i = 0; i < n; i += 1) { video_set(b, at + i, v); }
+}
+
+// Adds the numbers in a line of them to a table, one byte each.
+export void video_add(ByteBuffer out, string words) {
+    List<int> v = halyard_numbers(words);
+    for (int i = 0; i < v.len(); i += 1) {
+        int n = v[i];
+        if (n >= 0 && n <= 255 && out.len() < 65536) { out.push(n); }
+    }
+}
+
+// The same with two bytes each.
+export void video_add_wide(ByteBuffer out, string words) {
+    List<int> v = halyard_numbers(words);
+    for (int i = 0; i < v.len(); i += 1) {
+        int n = v[i];
+        if (n >= 0 && n <= 65535 && out.len() < 65536) { out.push(n >>> 8); out.push(n & 255); }
+    }
+}

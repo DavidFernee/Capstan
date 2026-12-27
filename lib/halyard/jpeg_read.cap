@@ -1,0 +1,1014 @@
+// Deadeye: JPEG pictures (ITU-T T.81), plain and progressive, grey or colour, eight bits a sample.
+//
+// What comes out is pixels and nothing else. Of everything a camera writes beside the picture, one
+// number is used, which way up it was held (Exif orientation); place, time, maker, preview pictures and
+// anything after the end are left behind. Colour profiles are not applied: the numbers are given as
+// sRGB. Arithmetic coding, twelve-bit samples, lossless files and four inks are refused.
+//
+// Every scan first fills one store of coefficients, two bytes each, whose size is worked out from the
+// header. Nothing a scan says can make it longer.
+
+import "picture.cap";
+import "inflate.cap";
+
+const int JPEG_LEAST = -32768;          // what two bytes of the store can hold
+const int JPEG_MOST = 32767;
+const int JPEG_FAST = 9;                        // codes this short are found in one look
+const int JPEG_MOST_WORKED = 1099511627776;     // no number between the two passes of a transform is larger
+
+//! always 0 <= at, at <= data.len(), 0 <= hold, hold <= 72057594037927935, 0 <= count, count <= 56
+struct JpegBits {
+    Bytes data;
+    ByteInt at;
+    ByteInt hold;       // the last bits read, the newest lowest
+    ByteInt count;      // how many of them are not used yet
+    Tainted bool ran_out;
+}
+
+// One Huffman code: how many codes have each length, the symbols in order, and a table by the next
+// 9 bits that holds length * 256 + symbol, or 0 for a longer code or none.
+struct JpegCode {
+    List<ByteInt> counts;
+    List<ByteInt> symbols;
+    List<ByteInt> fast;
+}
+
+// One of the picture's parts (brightness, or one of two colours), in blocks of 8 by 8 samples.
+//! always 1 <= across_unit, across_unit <= 4, 1 <= down_unit, down_unit <= 4, 0 <= table, table <= 3
+//! always 1 <= across, across <= 65540, 1 <= down, down <= 65540, 1 <= wide, wide <= 65535, 1 <= high, high <= 65535
+//! always 0 <= first, first <= 1073741824
+export struct JpegPart {
+    ByteInt name;
+    ByteInt across_unit;    // blocks across and down in each unit of an interleaved scan
+    ByteInt down_unit;
+    ByteInt table;
+    ByteInt across;         // blocks kept, whole units
+    ByteInt down;
+    ByteInt wide;           // samples that belong to the picture
+    ByteInt high;
+    ByteInt first;          // where its coefficients begin in the store
+}
+
+//! always 1 <= width, width <= 65535, 1 <= height, height <= 65535, width * height <= 67108864
+//! always 1 <= most_across, most_across <= 4, 1 <= most_down, most_down <= 4, 1 <= units_across, units_across <= 16384
+//! always 1 <= units_down, units_down <= 16384, 0 <= restart, restart <= 65535, parts.len() <= 3
+//! always 1 <= held, held <= 8
+export struct JpegFacts {
+    ByteInt width;
+    ByteInt height;
+    ByteInt most_across;
+    ByteInt most_down;
+    ByteInt units_across;
+    ByteInt units_down;
+    Tainted bool progressive;
+    List<JpegPart> parts;
+    Tainted bool plain_colours;     // red, green and blue as they are
+    ByteInt restart;                // units between restarts, or 0
+    ByteInt held;                   // which way up, 1 to 8 as Exif numbers them
+}
+
+// What one scan carries.
+//! always 0 <= from, from <= 63, 0 <= to, to <= 63, 0 <= shift, shift <= 13, 0 <= run, run <= 131072, last.len() == 3
+//! items last -32768 <= item, item <= 32767
+struct JpegScan {
+    JpegBits bits;
+    ByteBuffer store;       // coefficients, two bytes each, high byte first
+    List<int> order;        // where the k-th coefficient of a block belongs
+    List<ByteInt> last;     // each part's last level, which the next one is counted from
+    ByteInt from;
+    ByteInt to;
+    ByteInt shift;
+    Tainted bool again;     // a scan that adds one bit to what is there
+    ByteInt run;            // blocks still to come with nothing more in this band
+}
+
+// ---- bits -----------------------------------------------------------------------------
+
+// Reads up to the next marker and no further.
+void jpeg_fill(JpegBits b) {
+    while (b.count <= 48 && b.at < b.data.len()) {
+        ByteInt c = b.data.at(b.at);
+        if (c == 255) {
+            if (b.at + 1 >= b.data.len()) { return; }
+            if (b.data.at(b.at + 1) != 0) { return; }
+            b.at += 1;
+        }
+        b.at += 1;
+        b.hold = ((b.hold & 0xFFFFFFFFFFFF) << 8) | c;
+        b.count += 8;
+    }
+}
+
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+ByteInt jpeg_take(JpegBits b, ByteInt n) {
+    if (b.count < n) { jpeg_fill(b); }
+    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }
+    b.count -= n;
+    return (b.hold >>> b.count) & ((1 << n) - 1);
+}
+
+// The next 16 bits without taking them, with zeros after the last.
+//! gives 0 <= result, result <= 65535
+ByteInt jpeg_ahead(JpegBits b) {
+    if (b.count < 16) { jpeg_fill(b); }
+    if (b.count >= 16) { return (b.hold >>> (b.count - 16)) & 65535; }
+    return ((b.hold & 65535) << (16 - b.count)) & 65535;
+}
+
+// ---- codes ----------------------------------------------------------------------------
+
+JpegCode jpeg_no_code() {
+    return new JpegCode{counts: new List<ByteInt>(), symbols: new List<ByteInt>(), fast: new List<ByteInt>()};
+}
+
+// The code that 16 counts and then the symbols describe. None if they ask for more codes than there are.
+//! needs 0 <= at, at + 16 + total <= b.len(), 0 <= total, total <= 256
+JpegCode? jpeg_code(Bytes b, ByteInt at, ByteInt total) {
+    List<ByteInt> counts = new List<ByteInt>();
+    List<ByteInt> symbols = new List<ByteInt>();
+    List<ByteInt> fast = new List<ByteInt>();
+    ByteInt room = 1;
+    ByteInt next = 0;
+    counts.push(0);
+    //! keeps 0 <= room, room <= 65536, 0 <= next, next <= total
+    for (int len = 1; len <= 16; len += 1) {
+        ByteInt n = b.at(at + len - 1);
+        room = room * 2 - n;
+        if (room < 0 || room > 65536 || n > total - next) { return none; }
+        counts.push(n);
+        //! keeps next == start(next) + i, i <= n
+        for (ByteInt i = 0; i < n; i += 1) {
+            ByteInt symbol = b.at(at + 16 + next);
+            next += 1;
+            symbols.push(symbol);
+            if (len <= JPEG_FAST) {
+                int share = 1 << (JPEG_FAST - len);
+                for (int k = 0; k < share; k += 1) { fast.push(len * 256 + symbol); }
+            }
+        }
+    }
+    return new JpegCode{counts: counts, symbols: symbols, fast: fast};
+}
+
+// The next symbol, or -1 when no code matches or the data ends.
+//! gives -1 <= result, result <= 255
+ByteInt jpeg_symbol(JpegBits b, JpegCode c) {
+    ByteInt ahead = jpeg_ahead(b);
+    ByteInt e = halyard_look(c.fast, ahead >>> (16 - JPEG_FAST));
+    ByteInt length = 0;
+    ByteInt symbol = -1;
+    if (e >= 256) {
+        length = e >>> 8;
+        symbol = e & 255;
+    } else {
+        ByteInt first = 0;
+        ByteInt index = 0;
+        //! keeps 0 <= first, first <= 131072, 0 <= index, index <= 1048576, 0 <= length, -1 <= symbol, symbol <= 255
+        for (int len = 1; len <= 16 && length == 0; len += 1) {
+            ByteInt n = halyard_look(c.counts, len);
+            ByteInt code = ahead >>> (16 - len);
+            if (code < first || n < 0 || n > 65536 || first > 65536 - n || index > 1048576 - n) { return -1; }
+            if (code - first < n) {
+                length = len;
+                symbol = halyard_look(c.symbols, index + code - first) & 255;
+            }
+            index += n;
+            first = (first + n) << 1;
+        }
+    }
+    if (length < 1) { return -1; }
+    if (length > b.count) { b.ran_out = true; return -1; }
+    b.count -= length;
+    return symbol;
+}
+
+// The signed number that `size` bits spell: those that begin with 0 are below 0.
+//! needs 0 <= size, size <= 16
+//! gives -65535 <= result, result <= 65535
+ByteInt jpeg_signed(JpegBits b, ByteInt size) {
+    if (size == 0) { return 0; }
+    ByteInt v = jpeg_take(b, size);
+    ByteInt whole = 1 << size;
+    if (v * 2 < whole) { return v - whole + 1; }
+    return v;
+}
+
+// ---- the store of coefficients --------------------------------------------------------
+
+//! gives -32768 <= result, result <= 32767
+export ByteInt jpeg_get(ByteBuffer store, ByteInt at) {
+    if (at < 0 || at > store.len() - 2) { return 0; }
+    ByteInt u = (store.at(at) << 8) | store.at(at + 1);
+    if (u >= 32768) { return u - 65536; }
+    return u;
+}
+
+void jpeg_put(ByteBuffer store, ByteInt at, ByteInt v) {
+    if (at < 0 || at > store.len() - 2 || v < JPEG_LEAST || v > JPEG_MOST) { return; }
+    ByteInt u = v;
+    if (v < 0) { u = v + 65536; }
+    store.set(at, u >>> 8);
+    store.set(at + 1, u & 255);
+}
+
+// ---- one block of one scan ------------------------------------------------------------
+// block is where the block begins in the store. Each gives "" or what is wrong.
+
+//! needs 0 <= which, which <= 2, 0 <= block, block <= 1099511627776
+string jpeg_level(JpegScan s, JpegCode c, int which, ByteInt block) {
+    if (s.again) {
+        if (jpeg_take(s.bits, 1) == 1) { jpeg_put(s.store, block, jpeg_get(s.store, block) + (1 << s.shift)); }
+        return "";
+    }
+    ByteInt size = jpeg_symbol(s.bits, c);
+    if (size < 0 || size > 15) { return "bad_code"; }
+    ByteInt level = s.last[which] + jpeg_signed(s.bits, size);
+    if (level < JPEG_LEAST || level > JPEG_MOST) { return "bad_level"; }
+    s.last[which] = level;
+    jpeg_put(s.store, block, level * (1 << s.shift));
+    return "";
+}
+
+// The coefficients from `k` on, each after a count of zeros.
+//! needs 0 <= k, k <= 64, 0 <= block, block <= 1099511627776
+string jpeg_band(JpegScan s, JpegCode c, ByteInt k, ByteInt block) {
+    if (s.run > 0) { s.run -= 1; return ""; }
+    ByteInt at = k;
+    //! keeps at <= 80
+    while (at <= s.to) {
+        ByteInt symbol = jpeg_symbol(s.bits, c);
+        if (symbol < 0) { return "bad_code"; }
+        ByteInt zeros = symbol >>> 4;
+        ByteInt size = symbol & 15;
+        if (size == 0) {
+            if (zeros < 15) {
+                s.run = (1 << zeros) - 1 + jpeg_take(s.bits, zeros);
+                return "";
+            }
+            at += 16;
+        } else {
+            at += zeros;
+            if (at > s.to) { return "bad_band"; }
+            ByteInt v = jpeg_signed(s.bits, size);
+            jpeg_put(s.store, block + 2 * halyard_fixed(s.order, at, 63), v * (1 << s.shift));
+            at += 1;
+        }
+    }
+    return "";
+}
+
+// One more bit for a coefficient that is not 0.
+//! needs -32768 <= v, v <= 32767
+void jpeg_sharpen(JpegScan s, ByteInt at, ByteInt v) {
+    if (jpeg_take(s.bits, 1) == 1) {
+        if (v > 0) { jpeg_put(s.store, at, v + (1 << s.shift)); } else { jpeg_put(s.store, at, v - (1 << s.shift)); }
+    }
+}
+
+// The same band again: one more bit for each coefficient that is there, and new ones among the zeros.
+//! needs 0 <= block, block <= 1099511627776
+string jpeg_band_again(JpegScan s, JpegCode c, ByteInt block) {
+    ByteInt at = s.from;
+    Tainted bool rest = s.run > 0;
+    //! keeps 0 <= at, at <= 64
+    for (int turn = 0; turn < 64 && at <= s.to && !rest; turn += 1) {
+        ByteInt symbol = jpeg_symbol(s.bits, c);
+        if (symbol < 0) { return "bad_code"; }
+        ByteInt zeros = symbol >>> 4;
+        ByteInt size = symbol & 15;
+        ByteInt fresh = 0;
+        if (size > 1) { return "bad_code"; }
+        if (size == 1) {
+            fresh = -(1 << s.shift);
+            if (jpeg_take(s.bits, 1) == 1) { fresh = 1 << s.shift; }
+        } else if (zeros < 15) {
+            s.run = (1 << zeros) + jpeg_take(s.bits, zeros);
+            rest = true;
+        }
+        Tainted bool placed = rest;
+        //! keeps 0 <= at, at <= 64, 0 <= zeros
+        while (at <= s.to && !placed) {
+            ByteInt place = block + 2 * halyard_fixed(s.order, at, 63);
+            ByteInt v = jpeg_get(s.store, place);
+            if (v != 0) {
+                jpeg_sharpen(s, place, v);
+            } else if (zeros > 0) {
+                zeros -= 1;
+            } else {
+                if (fresh != 0) { jpeg_put(s.store, place, fresh); }
+                placed = true;
+            }
+            at += 1;
+        }
+    }
+    if (s.run > 0) {
+        //! keeps 0 <= at
+        while (at <= s.to) {
+            ByteInt place = block + 2 * halyard_fixed(s.order, at, 63);
+            ByteInt v = jpeg_get(s.store, place);
+            if (v != 0) { jpeg_sharpen(s, place, v); }
+            at += 1;
+        }
+        s.run -= 1;
+    }
+    return "";
+}
+
+//! needs 0 <= which, which <= 2, 0 <= block, block <= 1099511627776
+string jpeg_block(JpegScan s, JpegCode level, JpegCode band, int which, ByteInt block) {
+    ByteInt k = s.from;
+    if (k == 0) {
+        string why = jpeg_level(s, level, which, block);
+        if (why != "") { return why; }
+        k = 1;
+    }
+    if (s.to == 0) { return ""; }
+    if (s.again) { return jpeg_band_again(s, band, block); }
+    return jpeg_band(s, band, k, block);
+}
+
+// ---- a whole scan ---------------------------------------------------------------------
+
+// Goes past the marker that ends a stretch between restarts. False if it is not the one expected.
+//! needs 0 <= number, number <= 7
+Tainted bool jpeg_restart(JpegScan s, ByteInt number) {
+    ByteInt at = s.bits.at;
+    s.bits.hold = 0;
+    s.bits.count = 0;
+    if (at + 2 > s.bits.data.len() || s.bits.data.at(at) != 255 || s.bits.data.at(at + 1) != 208 + number) { return false; }
+    s.bits.at = at + 2;
+    for (int i = 0; i < 3; i += 1) { s.last[i] = 0; }
+    s.run = 0;
+    return true;
+}
+
+// The scan's own blocks: with one part, that part's; with more, whole units of them all.
+string jpeg_scan(JpegFacts f, JpegScan s, List<int> chosen, List<JpegCode> levels, List<JpegCode> bands, HalyardAllowance allowance) {
+    if (chosen.len() < 1 || levels.len() != chosen.len() || bands.len() != chosen.len()) { return "bad_scan"; }
+    bool alone = chosen.len() == 1;
+    ByteInt across = f.units_across;
+    ByteInt down = f.units_down;
+    int one = chosen[0];
+    if (one < 0 || one >= f.parts.len()) { return "bad_scan"; }
+    if (alone) {
+        across = (f.parts[one].wide + 7) / 8;
+        down = (f.parts[one].high + 7) / 8;
+    }
+    if (!halyard_spend(allowance, across * down * 32)) { return "too_much_work"; }
+    ByteInt left = f.restart;
+    ByteInt number = 0;
+    //! keeps 0 <= left, 0 <= number, number <= 7
+    for (ByteInt y = 0; y < down; y += 1) {
+        //! keeps 0 <= left, 0 <= number, number <= 7
+        for (ByteInt x = 0; x < across; x += 1) {
+            if (f.restart > 0) {
+                if (left < 1) {
+                    if (!jpeg_restart(s, number)) { return "bad_restart"; }
+                    number = (number + 1) & 7;
+                    left = f.restart;
+                }
+                left -= 1;
+            }
+            for (int i = 0; i < chosen.len(); i += 1) {
+                int which = chosen[i];
+                if (which < 0 || which >= f.parts.len()) { return "bad_scan"; }
+                JpegPart p = f.parts[which];
+                ByteInt high = 1;
+                ByteInt wide = 1;
+                if (!alone) { high = p.down_unit; wide = p.across_unit; }
+                for (ByteInt v = 0; v < high; v += 1) {
+                    for (ByteInt h = 0; h < wide; h += 1) {
+                        ByteInt block = p.first + ((y * high + v) * p.across + x * wide + h) * 128;
+                        string why = jpeg_block(s, levels[i], bands[i], which, block);
+                        if (s.bits.ran_out) { return "truncated"; }
+                        if (why != "") { return why; }
+                    }
+                }
+            }
+        }
+    }
+    return "";
+}
+
+// ---- what comes before a scan ---------------------------------------------------------
+
+//! needs 1 <= part, 1 <= part, 1 <= whole, whole <= 4, part <= 4, 1 <= size, size <= 65535
+//! gives 1 <= result, result <= 65535
+ByteInt jpeg_share(ByteInt size, ByteInt part, ByteInt whole) {
+    ByteInt n = (size * part + whole - 1) / whole;
+    if (n < 1) { return 1; }
+    if (n > 65535) { return 65535; }
+    return n;
+}
+
+// The header of the picture: its size and parts. Makes the store that its scans fill.
+//! needs 0 <= at, 0 <= size, at + size <= b.len()
+string jpeg_frame(JpegFacts f, ByteBuffer store, Bytes b, ByteInt at, ByteInt size, Tainted bool progressive, HalyardAllowance allowance) {
+    if (f.parts.len() > 0) { return "bad_order"; }
+    if (size < 9 || b.at(at) != 8) { return "unsupported_depth"; }
+    ByteInt height = halyard_be16(b, at + 1);
+    ByteInt width = halyard_be16(b, at + 3);
+    ByteInt count = b.at(at + 5);
+    if (count != 1 && count != 3) { return "unsupported_colours"; }
+    if (size != 6 + count * 3) { return "bad_header"; }
+    if (!deadeye_size_allowed(allowance, width, height)) { return "too_large"; }
+    ByteInt most_across = 1;
+    ByteInt most_down = 1;
+    //! keeps 1 <= most_across, most_across <= 4, 1 <= most_down, most_down <= 4
+    for (int i = 0; i < 3; i += 1) {
+        if (i < count) {
+            ByteInt across = b.at(at + 7 + i * 3) >>> 4;
+            ByteInt down = b.at(at + 7 + i * 3) & 15;
+            if (across < 1 || across > 4 || down < 1 || down > 4 || b.at(at + 8 + i * 3) > 3) { return "bad_header"; }
+            if (across > most_across) { most_across = across; }
+            if (down > most_down) { most_down = down; }
+        }
+    }
+    if (count == 1) { most_across = 1; most_down = 1; }
+    ByteInt units_across = (width + most_across * 8 - 1) / (most_across * 8);
+    ByteInt units_down = (height + most_down * 8 - 1) / (most_down * 8);
+    if (units_across < 1 || units_across > 16384 || units_down < 1 || units_down > 16384) { return "too_large"; }
+    ByteInt first = 0;
+    //! keeps 0 <= first, first <= 1073741824, f.parts.len() <= i
+    for (int i = 0; i < 3; i += 1) {
+        if (i < count) {
+            ByteInt part_across = b.at(at + 7 + i * 3) >>> 4;
+            ByteInt part_down = b.at(at + 7 + i * 3) & 15;
+            ByteInt table = b.at(at + 8 + i * 3);
+            if (part_across < 1 || part_across > 4 || part_down < 1 || part_down > 4 || table > 3) { return "bad_header"; }
+            if (count == 1) { part_across = 1; part_down = 1; }
+            ByteInt across = units_across * part_across;
+            ByteInt down = units_down * part_down;
+            f.parts.push(new JpegPart{
+                name: b.at(at + 6 + i * 3), across_unit: part_across, down_unit: part_down, table: table, across: across, down: down,
+                wide: jpeg_share(width, part_across, most_across), high: jpeg_share(height, part_down, most_down), first: first
+                });
+            first += across * down * 128;
+            if (first > HALYARD_MOST_BYTES) { return "too_large"; }
+        }
+    }
+    if (store.len() != 0) { return "bad_order"; }
+    if (!halyard_spend(allowance, first + width * height * 8)) { return "too_much_work"; }
+    halyard_add_zeros(store, first);
+    f.width = width;
+    f.height = height;
+    f.most_across = most_across;
+    f.most_down = most_down;
+    f.units_across = units_across;
+    f.units_down = units_down;
+    f.progressive = progressive;
+    return "";
+}
+
+// One or more tables of divisors, kept by where each belongs in a block.
+//! needs 0 <= at, 0 <= size, at + size <= b.len(), tables.len() == 512
+string jpeg_tables(ByteBuffer tables, List<int> order, Bytes b, ByteInt at, ByteInt size) {
+    ByteInt from = at;
+    ByteInt end = at + size;
+    //! keeps at <= from, from <= end
+    //! falls end - from
+    while (from < end) {
+        ByteInt table = b.at(from) & 15;
+        ByteInt wide = b.at(from) >>> 4;        // 1 for two bytes a divisor
+        ByteInt long = 65;
+        if (wide > 0) { long = 129; }
+        if (table > 3 || wide > 1 || end - from < long) { return "bad_table"; }
+        for (int k = 0; k < 64; k += 1) {
+            ByteInt v = 0;
+            if (wide > 0) { v = halyard_be16(b, from + 1 + k * 2); } else { v = b.at(from + 1 + k); }
+            ByteInt to = table * 128 + 2 * halyard_fixed(order, k, 63);
+            tables.set(to, v >>> 8);
+            tables.set(to + 1, v & 255);
+        }
+        from += long;
+    }
+    return "";
+}
+
+// One or more codes: slots 0 to 3 are for levels, 4 to 7 for bands.
+//! needs 0 <= at, 0 <= size, at + size <= b.len()
+string jpeg_codes(List<JpegCode> codes, Bytes b, ByteInt at, ByteInt size) {
+    ByteInt from = at;
+    ByteInt end = at + size;
+    //! keeps at <= from, from <= end
+    //! falls end - from
+    while (from < end) {
+        if (end - from < 17) { return "bad_codes"; }
+        ByteInt kind = b.at(from) >>> 4;
+        ByteInt slot = (b.at(from) & 15) + kind * 4;
+        if (kind > 1 || (b.at(from) & 15) > 3) { return "bad_codes"; }
+        ByteInt total = 0;
+        //! keeps 0 <= total, total <= 256
+        for (int i = 0; i < 16; i += 1) {
+            total += b.at(from + 1 + i);
+            if (total > 256) { return "bad_codes"; }
+        }
+        if (total > end - from - 17) { return "bad_codes"; }
+        if (let code = jpeg_code(b, from + 1, total)) {
+            for (int i = 0; i < codes.len(); i += 1) { if (i == slot) { codes[i] = code; } }
+        } else {
+            return "bad_codes";
+        }
+        from += 17 + total;
+    }
+    return "";
+}
+
+// The code in a slot, or one with no codes.
+JpegCode jpeg_pick(List<JpegCode> codes, ByteInt slot) {
+    for (int i = 0; i < codes.len(); i += 1) { if (i == slot) { return codes[i]; } }
+    return jpeg_no_code();
+}
+
+//! needs 0 <= at, at <= end, end <= b.len()
+//! gives 0 <= result, result <= 65535
+ByteInt jpeg_exif_two(Bytes b, ByteInt at, ByteInt end, Tainted bool little) {
+    if (at + 2 > end) { return 0; }
+    if (little) { return b.at(at) | (b.at(at + 1) << 8); }
+    return halyard_be16(b, at);
+}
+
+// Which way up the camera was held, 1 to 8 as Exif numbers them. 1, upright, if it does not say.
+//! needs 0 <= at, 0 <= size, at + size <= b.len()
+//! gives 1 <= result, result <= 8
+ByteInt jpeg_held(Bytes b, ByteInt at, ByteInt size) {
+    if (size < 14 || halyard_be32(b, at) != 0x45786966 || halyard_be16(b, at + 4) != 0) { return 1; }
+    ByteInt base = at + 6;
+    ByteInt end = at + size;
+    Tainted bool little = b.at(base) == 'I';
+    ByteInt high = jpeg_exif_two(b, base + 4, end, little);
+    ByteInt low = jpeg_exif_two(b, base + 6, end, little);
+    ByteInt list = low;
+    if (little) { list = high; high = low; }
+    if (high != 0 || list > end - base) { return 1; }
+    ByteInt from = base + list;
+    ByteInt count = jpeg_exif_two(b, from, end, little);
+    from += 2;
+    //! keeps 0 <= from, from <= end + 2
+    for (ByteInt i = 0; i < count && from + 12 <= end; i += 1) {
+        if (jpeg_exif_two(b, from, end, little) == 0x0112) {
+            ByteInt v = jpeg_exif_two(b, from + 8, end, little);
+            if (v >= 1 && v <= 8) { return v; }
+            return 1;
+        }
+        from += 12;
+    }
+    return 1;
+}
+
+// ---- from coefficients to samples -----------------------------------------------------
+//
+// A block's samples are sums of cosines. Each pass does eight sums of eight; the numbers are
+// cos(k * pi / 16) * sqrt(2) * 8192, to the nearest, so that two passes leave 8 * 8192 * 8192 to divide by.
+
+const int JPEG_COS_1 = 11363;
+const int JPEG_COS_2 = 10703;
+const int JPEG_COS_3 = 9633;
+const int JPEG_COS_4 = 8192;
+const int JPEG_COS_5 = 6437;
+const int JPEG_COS_6 = 4433;
+const int JPEG_COS_7 = 2260;
+
+//! always held.len() == 64
+//! items held -1099511627776 <= item, item <= 1099511627776
+struct JpegWork { List<ByteInt> held; }
+
+// No picture made by an encoder comes near the limit.
+//! gives -1099511627776 <= result, result <= 1099511627776
+ByteInt jpeg_kept(ByteInt v) {
+    if (v < -JPEG_MOST_WORKED) { return -JPEG_MOST_WORKED; }
+    if (v > JPEG_MOST_WORKED) { return JPEG_MOST_WORKED; }
+    return v;
+}
+
+// Four numbers, each times one of the cosines, added up.
+//! needs -1099511627776 <= a, a <= 1099511627776, -1099511627776 <= b, b <= 1099511627776
+//! needs -1099511627776 <= c, c <= 1099511627776, -1099511627776 <= d, d <= 1099511627776
+//! needs -11363 <= by_a, by_a <= 11363, -11363 <= by_b, by_b <= 11363, -11363 <= by_c, by_c <= 11363, -11363 <= by_d, by_d <= 11363
+//! gives -72057594037927936 <= result, result <= 72057594037927936
+ByteInt jpeg_four(ByteInt a, int by_a, ByteInt b, int by_b, ByteInt c, int by_c, ByteInt d, int by_d) {
+    return a * by_a + b * by_b + c * by_c + d * by_d;
+}
+
+// Eight numbers of a block, from place `at` and `step` apart, become the eight they stand for.
+//! needs 0 <= at, 1 <= step, at + 7 * step <= 63, step <= 8, 1 <= shift, shift <= 19
+void jpeg_pass(JpegWork w, int at, int step, int shift) {
+    ByteInt x0 = w.held[at];
+    ByteInt x1 = w.held[at + step];
+    ByteInt x2 = w.held[at + 2 * step];
+    ByteInt x3 = w.held[at + 3 * step];
+    ByteInt x4 = w.held[at + 4 * step];
+    ByteInt x5 = w.held[at + 5 * step];
+    ByteInt x6 = w.held[at + 6 * step];
+    ByteInt x7 = w.held[at + 7 * step];
+    int half = 1 << (shift - 1);
+    ByteInt sum = jpeg_four(x0, JPEG_COS_4, x4, JPEG_COS_4, half, 1, 0, 0);
+    ByteInt less = jpeg_four(x0, JPEG_COS_4, x4, -JPEG_COS_4, half, 1, 0, 0);
+    ByteInt far = jpeg_four(x2, JPEG_COS_2, x6, JPEG_COS_6, 0, 0, 0, 0);
+    ByteInt near = jpeg_four(x2, JPEG_COS_6, x6, -JPEG_COS_2, 0, 0, 0, 0);
+    ByteInt odd_0 = jpeg_four(x1, JPEG_COS_1, x3, JPEG_COS_3, x5, JPEG_COS_5, x7, JPEG_COS_7);
+    ByteInt odd_1 = jpeg_four(x1, JPEG_COS_3, x3, -JPEG_COS_7, x5, -JPEG_COS_1, x7, -JPEG_COS_5);
+    ByteInt odd_2 = jpeg_four(x1, JPEG_COS_5, x3, -JPEG_COS_1, x5, JPEG_COS_7, x7, JPEG_COS_3);
+    ByteInt odd_3 = jpeg_four(x1, JPEG_COS_7, x3, -JPEG_COS_5, x5, JPEG_COS_3, x7, -JPEG_COS_1);
+    w.held[at] = jpeg_kept((sum + far + odd_0) >> shift);
+    w.held[at + 7 * step] = jpeg_kept((sum + far - odd_0) >> shift);
+    w.held[at + step] = jpeg_kept((less + near + odd_1) >> shift);
+    w.held[at + 6 * step] = jpeg_kept((less + near - odd_1) >> shift);
+    w.held[at + 2 * step] = jpeg_kept((less - near + odd_2) >> shift);
+    w.held[at + 5 * step] = jpeg_kept((less - near - odd_2) >> shift);
+    w.held[at + 3 * step] = jpeg_kept((sum - far + odd_3) >> shift);
+    w.held[at + 4 * step] = jpeg_kept((sum - far - odd_3) >> shift);
+}
+
+// One block of coefficients, times its divisors, as samples in its place in the plane.
+//! needs 0 <= block, block <= 1099511627776, 0 <= table, table <= 3, tables.len() == 512
+//! needs 0 <= to, to <= 1099511627776, 1 <= stride, stride <= 524320
+void jpeg_samples(JpegWork w, ByteBuffer store, ByteInt block, Bytes tables, ByteInt table, ByteBuffer plane, ByteInt to, ByteInt stride) {
+    for (int c = 0; c < 8; c += 1) {
+        Tainted bool flat = true;
+        for (int r = 0; r < 8; r += 1) {
+            int k = r * 8 + c;
+            ByteInt v = jpeg_get(store, block + 2 * k);
+            if (v != 0) {
+                v = v * halyard_be16(tables, table * 128 + 2 * k);
+                if (r > 0) { flat = false; }
+            }
+            w.held[k] = v;
+        }
+        if (flat) {
+            ByteInt same = jpeg_kept(w.held[c] * 8);
+            for (int r = 0; r < 8; r += 1) { w.held[r * 8 + c] = same; }
+        } else {
+            jpeg_pass(w, c, 8, 10);
+        }
+    }
+    for (int r = 0; r < 8; r += 1) {
+        jpeg_pass(w, r * 8, 1, 19);
+        ByteInt at = to + r * stride;
+        for (int c = 0; c < 8; c += 1) {
+            if (at + c < plane.len()) { plane.set(at + c, halyard_clamp(w.held[r * 8 + c] + 128)); }
+        }
+    }
+}
+
+// Part `which`, a sample for each pixel of the picture. Parts kept at half the detail are drawn out
+// smoothly, three quarters from the nearer sample and one from the farther.
+//! needs 0 <= which, which < f.parts.len(), tables.len() == 512
+//! gives result.len() <= 1073741824
+Bytes jpeg_part(JpegFacts f, ByteBuffer store, Bytes tables, int which) {
+    JpegPart p = f.parts[which];
+    ByteInt stride = p.across * 8;
+    ByteInt size = stride * p.down * 8;
+    if (size > HALYARD_MOST_BYTES) { return bytes(""); }
+    ByteBuffer plane = halyard_zeros(size);
+    //! items held -1099511627776 <= item, item <= 1099511627776
+    List<ByteInt> held = new List<ByteInt>();
+    //! keeps held.len() == i
+    for (int i = 0; i < 64; i += 1) { held.push(0); }
+    JpegWork w = new JpegWork{held: held};
+    for (ByteInt y = 0; y < p.down; y += 1) {
+        for (ByteInt x = 0; x < p.across; x += 1) {
+            jpeg_samples(w, store, p.first + (y * p.across + x) * 128, tables, p.table, plane, y * 8 * stride + x * 8, stride);
+        }
+    }
+    Bytes near = plane.freeze();
+    ByteInt by_x = f.most_across / p.across_unit;
+    ByteInt by_y = f.most_down / p.down_unit;
+    if (by_x < 1) { by_x = 1; }
+    if (by_y < 1) { by_y = 1; }
+    ByteBuffer out = byte_buffer(0);
+    //! keeps out.len() == y * f.width, y <= f.height
+    for (ByteInt y = 0; y < f.height; y += 1) {
+        ByteInt row = jpeg_within(y / by_y, p.high) * stride;
+        ByteInt other = row;
+        if (by_y == 2) { other = jpeg_within(y / 2 - 1 + (y % 2) * 2, p.high) * stride; }
+        //! keeps out.len() == start(out.len()) + x, x <= f.width
+        for (ByteInt x = 0; x < f.width; x += 1) {
+            if (by_x == 1 && by_y == 1) {
+                out.push(halyard_byte(near, row + x));
+            } else {
+                ByteInt at = jpeg_within(x / by_x, p.wide);
+                ByteInt v = (halyard_byte(near, row + at) * 3 + halyard_byte(near, other + at)) * 4;
+                if (by_x == 2) {
+                    ByteInt side = jpeg_within(x / 2 - 1 + (x % 2) * 2, p.wide);
+                    v = v / 4 * 3 + halyard_byte(near, row + side) * 3 + halyard_byte(near, other + side);
+                }
+                out.push(halyard_clamp((v + 8) / 16));
+            }
+        }
+    }
+    return out.freeze();
+}
+
+// n held between 0 and most - 1.
+//! needs 1 <= most, most <= 65535
+//! gives 0 <= result, result <= 65534
+ByteInt jpeg_within(ByteInt n, ByteInt most) {
+    if (n < 0) { return 0; }
+    if (n >= most) { return most - 1; }
+    return n;
+}
+
+// The picture, turned the right way up.
+//! needs tables.len() == 512
+export DeadeyePictureResult jpeg_picture(JpegFacts f, ByteBuffer store, Bytes tables) {
+    ByteInt held = f.held;
+    ByteInt pixels = f.width * f.height;
+    if (f.parts.len() < 1) { return deadeye_no_picture("no_picture_data"); }
+    bool colour = f.parts.len() == 3;
+    Bytes ys = jpeg_part(f, store, tables, 0);
+    Bytes us = bytes("");
+    Bytes vs = bytes("");
+    if (colour) { us = jpeg_part(f, store, tables, 1); vs = jpeg_part(f, store, tables, 2); }
+    // The first pixel's place, and how far on the next one across and the next one down are.
+    ByteInt first = 0;
+    ByteInt across = 1;
+    ByteInt down = f.width;
+    if (held > 4) { across = f.height; down = 1; }
+    if (held == 2 || held == 3 || held == 7 || held == 8) { first += across * (f.width - 1); across = -across; }
+    if (held == 3 || held == 4 || held == 6 || held == 7) { first += down * (f.height - 1); down = -down; }
+    ByteBuffer rgba = halyard_zeros(pixels * 4);
+    //! keeps rgba.len() == pixels * 4
+    for (ByteInt y = 0; y < f.height; y += 1) {
+        //! keeps rgba.len() == pixels * 4
+        for (ByteInt x = 0; x < f.width; x += 1) {
+            ByteInt n = y * f.width + x;
+            ByteInt r = halyard_byte(ys, n);
+            ByteInt g = r;
+            ByteInt b = r;
+            if (colour) {
+                ByteInt u = halyard_byte(us, n);
+                ByteInt v = halyard_byte(vs, n);
+                if (f.plain_colours) {
+                    g = u;
+                    b = v;
+                } else {
+                    // 1.402, 0.344136, 0.714136 and 1.772, times 65536
+                    ByteInt bright = r * 65536 + 32768;
+                    r = halyard_clamp((bright + (v - 128) * 91881) >> 16);
+                    g = halyard_clamp((bright - (u - 128) * 22554 - (v - 128) * 46802) >> 16);
+                    b = halyard_clamp((bright + (u - 128) * 116130) >> 16);
+                }
+            }
+            ByteInt to = (first + x * across + y * down) * 4;
+            rgba.set(to, r);
+            rgba.set(to + 1, g);
+            rgba.set(to + 2, b);
+            rgba.set(to + 3, 255);
+        }
+    }
+    if (held > 4) { return deadeye_picture(f.height, f.width, rgba.freeze()); }
+    return deadeye_picture(f.width, f.height, rgba.freeze());
+}
+
+// ---- the file -------------------------------------------------------------------------
+
+//! yes b.len() >= 3
+export Tainted bool deadeye_is_jpeg(Bytes b) { return b.len() >= 3 && b.at(0) == 255 && b.at(1) == 216 && b.at(2) == 255; }
+
+// The place of the next marker from `at` on, or the end.
+//! needs 0 <= at, at <= b.len()
+//! gives result >= was(at), result <= b.len()
+ByteInt jpeg_next_marker(Bytes b, ByteInt at) {
+    ByteInt to = at;
+    while (b.len() - to > 1) {
+        ByteInt after = b.at(to + 1);
+        if (b.at(to) == 255 && after != 0 && after != 255 && (after < 208 || after > 215)) { return to; }
+        to += 1;
+    }
+    return b.len();
+}
+
+// The way up counts: a photo held sideways is as wide as it will be shown.
+export DeadeyeSize deadeye_jpeg_size(Bytes b) {
+    ByteInt at = 2;
+    ByteInt held = 1;
+    if (!deadeye_is_jpeg(b)) { return new DeadeyeSize{width: 0, height: 0}; }
+    //! keeps 2 <= at, 1 <= held, held <= 8
+    while (b.len() - at >= 4) {
+        ByteInt kind = b.at(at + 1);
+        ByteInt size = halyard_be16(b, at + 2) - 2;
+        if (b.at(at) != 255 || size < 0 || size > b.len() - at - 4) { return new DeadeyeSize{width: 0, height: 0}; }
+        if (kind == 192 || kind == 193 || kind == 194) {
+            if (size < 5) { return new DeadeyeSize{width: 0, height: 0}; }
+            ByteInt height = halyard_be16(b, at + 5);
+            ByteInt width = halyard_be16(b, at + 7);
+            if (held > 4) { return new DeadeyeSize{width: height, height: width}; }
+            return new DeadeyeSize{width: width, height: height};
+        }
+        if (kind == 225 && held == 1) { held = jpeg_held(b, at + 4, size); }
+        at += size + 4;
+    }
+    return new DeadeyeSize{width: 0, height: 0};
+}
+
+// A picture not read yet.
+export JpegFacts jpeg_nothing() {
+    return new JpegFacts{
+        width: 1, height: 1, most_across: 1, most_down: 1, units_across: 1, units_down: 1, progressive: false,
+        parts: new List<JpegPart>(), plain_colours: false, restart: 0, held: 1
+    };
+}
+
+// The place in a block of each coefficient, in the order a file has them.
+export List<int> jpeg_order() {
+    return halyard_numbers("0 1 8 16 9 2 3 10 17 24 32 25 18 11 4 5 12 19 26 33 40 48 41 34 27 20 13 6 7 14 21 28 35 42 49 56 57 50 43 36 29 22 15 23 30 37 44 51 58 59 52 45 38 31 39 46 53 60 61 54 47 55 62 63");
+}
+
+// Fills the facts, the four tables of 64 divisors (two bytes each) and the store. Gives "" or what is wrong.
+//! needs tables.len() == 512
+export string jpeg_open(Bytes b, JpegFacts f, ByteBuffer tables, ByteBuffer store, HalyardAllowance allowance) {
+    if (!deadeye_is_jpeg(b)) { return "not_jpeg"; }
+    if (!halyard_spend(allowance, b.len() * 2)) { return "too_much_work"; }
+    List<int> order = jpeg_order();
+    List<JpegCode> codes = new List<JpegCode>();
+    for (int i = 0; i < 8; i += 1) { codes.push(jpeg_no_code()); }
+    Tainted bool scanned = false;
+    ByteInt at = 2;
+    //! keeps 2 <= at, at <= b.len(), tables.len() == 512
+    //! falls b.len() - at
+    while (true) {
+        if (b.len() - at < 2) { return "truncated"; }
+        if (b.at(at) != 255) { return "bad_order"; }
+        ByteInt kind = b.at(at + 1);
+        if (kind == 217) {
+            if (!scanned) { return "no_picture_data"; }
+            return "";
+        }
+        if (kind == 255) {
+            at += 1;                    // filling before a marker
+        } else {
+            if (b.len() - at < 4) { return "truncated"; }
+            ByteInt size = halyard_be16(b, at + 2) - 2;
+            ByteInt data = at + 4;
+            if (size < 0) { return "bad_header"; }
+            if (size > b.len() - data) { return "truncated"; }
+            ByteInt next = data + size;
+            string why = "";
+            if (kind == 192 || kind == 193 || kind == 194) {
+                why = jpeg_frame(f, store, b, data, size, kind == 194, allowance);
+            } else if (kind == 196) {
+                why = jpeg_codes(codes, b, data, size);
+            } else if (kind == 219) {
+                if (scanned) { return "bad_order"; }
+                why = jpeg_tables(tables, order, b, data, size);
+            } else if (kind == 221) {
+                if (size != 2) { return "bad_header"; }
+                f.restart = halyard_be16(b, data);
+            } else if (kind == 225) {
+                if (f.held == 1) { f.held = jpeg_held(b, data, size); }
+            } else if (kind == 238) {
+                // Adobe's mark: 0 as the last byte says the parts are red, green and blue.
+                if (size >= 12 && halyard_be32(b, data) == 0x41646F62 && b.at(data + 4) == 'e') { f.plain_colours = b.at(data + 11) == 0; }
+            } else if (kind == 218) {
+                // Which parts, and with which codes.
+                if (f.parts.len() < 1) { return "bad_order"; }
+                if (size < 6) { return "bad_scan"; }
+                ByteInt count = b.at(data);
+                if (count < 1 || count > 3 || size != 4 + count * 2) { return "bad_scan"; }
+                List<int> chosen = new List<int>();
+                List<JpegCode> levels = new List<JpegCode>();
+                List<JpegCode> bands = new List<JpegCode>();
+                for (int i = 0; i < 3; i += 1) {
+                    for (int j = 0; j < f.parts.len(); j += 1) {
+                        if (i < count && f.parts[j].name == b.at(data + 1 + i * 2)) {
+                            chosen.push(j);
+                            levels.push(jpeg_pick(codes, b.at(data + 2 + i * 2) >>> 4));
+                            bands.push(jpeg_pick(codes, 4 + (b.at(data + 2 + i * 2) & 15)));
+                        }
+                    }
+                }
+                if (chosen.len() != count) { return "bad_scan"; }
+                ByteInt from = b.at(next - 3);
+                ByteInt to = b.at(next - 2);
+                ByteInt before = b.at(next - 1) >>> 4;
+                ByteInt shift = b.at(next - 1) & 15;
+                if (from > to || to > 63 || shift > 13 || (from == 0 && to > 0 && f.progressive) || (from > 0 && count > 1)) { return "bad_scan"; }
+                if (!f.progressive && (from != 0 || to != 63 || before != 0 || shift != 0)) { return "bad_scan"; }
+                if (before != 0 && before != shift + 1) { return "bad_scan"; }
+                //! items last -32768 <= item, item <= 32767
+                List<ByteInt> last = new List<ByteInt>();
+                last.push(0);
+                last.push(0);
+                last.push(0);
+                JpegScan s = new JpegScan{
+                    bits: new JpegBits{data: b, at: next, hold: 0, count: 0, ran_out: false}, store: store, order: order, last: last,
+                    from: from, to: to, shift: shift, again: before != 0, run: 0
+                };
+                why = jpeg_scan(f, s, chosen, levels, bands, allowance);
+                scanned = true;
+                if (s.bits.at < next) { return "bad_scan"; }
+                next = jpeg_next_marker(b, s.bits.at);
+            } else if (kind != 254 && (kind < 224 || kind > 239)) {
+                return "unsupported_kind";
+            }
+            if (why != "") { return why; }
+            at = next;
+        }
+    }
+}
+
+export DeadeyePictureResult deadeye_jpeg(Bytes b, HalyardAllowance allowance) {
+    JpegFacts f = jpeg_nothing();
+    ByteBuffer tables = halyard_zeros(512);
+    ByteBuffer store = byte_buffer(0);
+    string why = jpeg_open(b, f, tables, store, allowance);
+    if (why != "") { return deadeye_no_picture(why); }
+    return jpeg_picture(f, store, tables.freeze());
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// The pictures are made up: red, green and blue side by side, 8 dots each, half as bright
+// below, each square growing lighter towards its lower right.
+
+// Is the dot at (x, y) this colour, but for rounding?
+Tainted bool jpeg_test_dot(DeadeyePictureResult result, int x, int y, int r, int g, int b) {
+    if (let p = result.picture) {
+        int at = (y * 24 + x) * 4;
+        if (p.width != 24) { at = (y * 16 + x) * 4; }
+        ByteInt off_r = p.rgba.at(at) - r;
+        ByteInt off_g = p.rgba.at(at + 1) - g;
+        ByteInt off_b = p.rgba.at(at + 2) - b;
+        return off_r >= -8 && off_r <= 8 && off_g >= -8 && off_g <= 8 && off_b >= -8 && off_b <= 8 && p.rgba.at(at + 3) == 255;
+    }
+    return false;
+}
+
+Tainted bool jpeg_test_flag(DeadeyePictureResult r) {
+    return r.error == "" && jpeg_test_dot(r, 1, 1, 209, 49, 49) && jpeg_test_dot(r, 6, 5, 250, 90, 90) && jpeg_test_dot(r, 10, 3, 62, 202, 82) &&
+        jpeg_test_dot(r, 20, 3, 72, 92, 242) && jpeg_test_dot(r, 3, 12, 131, 51, 51) && jpeg_test_dot(r, 12, 12, 56, 126, 66) && jpeg_test_dot(r, 22, 14, 74, 84, 159);
+}
+
+Bytes jpeg_test_plain() {
+    return halyard_test_bytes("ffd8ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc00011080010001803011100021101031101ffc40017000100030000000000000000000000000007050608ffc4001c100001040301000000000000000000000006002332a101111203ffc400190101000203000000000000000000000000080709040506ffc4001811010101010100000000000000000000000001021131ffda000c03010002110311003f0088121bd719cf9d28dcd5f0c0223706e969d514ce42437ae1ba565dad4cced4cc37111b837481c52ae0223706e9610883a111b8374930ecdfffd9");
+}
+
+Bytes jpeg_test_again() {
+    return halyard_test_bytes("ffd8ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc20011080010001803011100021101031101ffc400160001010100000000000000000000000000060704ffc40017010101010100000000000000000000000006050704ffdd00040001ffda000c03010002100310000001c66f6affd0483f2fffd13bb3c2ffd29ccd6bffd3231cbfffd49734e0ffc4001510010100000000000000000000000000000400ffda000801010001050221afffd021afffd121afffd221afffd321afffd421afffc40014110100000000000000000000000000000000ffda0008010301013f017fffd07fffd17fffd27fffd37fffd47fffc400161101010100000000000000000000000000000111ffda0008010201013f017fffd07fffd1b71fffd27fffd37fffd47fffc4001510010100000000000000000000000000000031ffda0008010100063f028fffd08fffd18fffd28fffd38fffd48fffc4001510010100000000000000000000000000000031ffda0008010100013f2181ffd091ffd181ffd291ffd391ffd491ffda000c03010002000300000010bfffd09fffd11fffd27fffd31fffd4bfffc4001511010100000000000000000000000000000031ffda0008010301013f108fffd07fffd17fffd27fffd37fffd47fffc400161101010100000000000000000000000000000111ffda0008010201013f107fffd07fffd1846d7fffd27fffd37fffd47fffc4001910000300030000000000000000000000000011f101a1d1ffda0008010100013f1053e743ffd0847fffd15723ffd2847fffd3847fffd4847fffd9");
+}
+
+Bytes jpeg_test_turned() {
+    return halyard_test_bytes("ffd8ffe000104a46494600010100000100010000ffe100224578696600004d4d002a00000008000101120003000000010006000000000000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc00011080010001803011100021101031101ffc40017000100030000000000000000000000000007050608ffc4001c100001040301000000000000000000000006002332a101111203ffc400190101000203000000000000000000000000080709040506ffc4001811010101010100000000000000000000000001021131ffda000c03010002110311003f0088121bd719cf9d28dcd5f0c0223706e969d514ce42437ae1ba565dad4cced4cc37111b837481c52ae0223706e9610883a111b8374930ecdfffd9");
+}
+
+Bytes jpeg_test_grey() {
+    return halyard_test_bytes("ffd8ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffc2000b080010001801011100ffc40017000100030000000000000000000000000006040507ffda000801010000000186c339377073ffc4001510010100000000000000000000000000000400ffda000801010001050221a21a21a21a21a21affc4001510010100000000000000000000000000000031ffda0008010100063f02888888ffc4001510010100000000000000000000000000000031ffda0008010100013f2181220489123fffda0008010100000010c7ffc4001910000300030000000000000000000000000011f101a1d1ffda0008010100013f1053e74210ae44221108ffd9");
+}
+
+Bytes jpeg_test_rgb() {
+    return halyard_test_bytes("ffd8ffee000e41646f626500640000000000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffc00011080010001803521100471100421100ffc400190001010100030000000000000000000000080900050607ffc4001e10000105010003010000000000000000000600012332a10203041105ffda000c03520047004200003f00a262638dcb70efc7c66468111ba4788d0223748f1455111ba478abb088dd23c5dd8446e91e2c223748f14bf111ba478ac60c7e0f1ebf8f9f277c7c664a0111ba478bc50446e91e2810223748f10a8446e91e25d888dd23c5cd888dd23c58446e91e22f888dd23c4c8111ba478bffd9");
+}
+
+test "a plain JPEG, a progressive one with restarts, and one of red, green and blue parts open alike" {
+    assert(jpeg_test_flag(deadeye_jpeg(jpeg_test_plain(), halyard_photo_allowance())));
+    assert(jpeg_test_flag(deadeye_jpeg(jpeg_test_again(), halyard_photo_allowance())));
+    assert(jpeg_test_flag(deadeye_jpeg(jpeg_test_rgb(), halyard_photo_allowance())));
+}
+
+test "a grey JPEG has the same number three times" {
+    DeadeyePictureResult r = deadeye_jpeg(jpeg_test_grey(), halyard_photo_allowance());
+    assert(jpeg_test_dot(r, 3, 3, 115, 115, 115));
+    assert(jpeg_test_dot(r, 20, 12, 72, 72, 72));
+}
+
+test "a photo held sideways comes out upright, and nothing else in its notes is read" {
+    // 6: the camera's left side was up, so what is stored on the left belongs at the top.
+    DeadeyePictureResult r = deadeye_jpeg(jpeg_test_turned(), halyard_photo_allowance());
+    if (let p = r.picture) { assert(p.width == 16 && p.height == 24); } else { assert(false); }
+    DeadeyeSize size = deadeye_jpeg_size(jpeg_test_turned());
+    assert(size.width == 16 && size.height == 24);
+    assert(jpeg_test_dot(r, 12, 3, 227, 67, 67));
+    assert(jpeg_test_dot(r, 12, 12, 72, 212, 92));
+    assert(jpeg_test_dot(r, 3, 1, 121, 41, 41));
+    assert(jpeg_test_dot(r, 3, 20, 56, 66, 141));
+}
+
+test "a JPEG cut short anywhere is refused, never shown in part" {
+    Bytes plain = jpeg_test_plain();
+    Bytes again = jpeg_test_again();
+    for (int n = 0; n < 2000; n += 1) {
+        if (n < plain.len()) { assert(deadeye_jpeg(plain.slice(0, n), halyard_photo_allowance()).error != ""); }
+        if (n < again.len()) { assert(deadeye_jpeg(again.slice(0, n), halyard_photo_allowance()).error != ""); }
+    }
+}
+
+test "a JPEG with any one byte changed gives a picture of its size or a reason, and never stops" {
+    Bytes whole = jpeg_test_again();
+    for (int n = 0; n < whole.len(); n += 1) {
+        ByteBuffer changed = byte_buffer(0);
+        changed.append(whole.slice(0, n));
+        changed.push(255 - whole.at(n));
+        changed.append(whole.slice(n + 1, whole.len()));
+        DeadeyePictureResult r = deadeye_jpeg(changed.freeze(), halyard_photo_allowance());
+        if (let p = r.picture) { assert(r.error == "" && p.rgba.len() == p.width * p.height * 4); } else { assert(r.error != ""); }
+    }
+}
+
+test "a JPEG larger than is allowed is refused before there is room made for it" {
+    HalyardAllowance small = new HalyardAllowance{max_side: 23, max_pixels: 1000, work: 1000000};
+    assert(deadeye_jpeg(jpeg_test_plain(), small).error == "too_large");
+    HalyardAllowance idle = new HalyardAllowance{max_side: 100, max_pixels: 1000, work: 3000};
+    assert(deadeye_jpeg(jpeg_test_plain(), idle).error == "too_much_work");
+}

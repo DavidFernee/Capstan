@@ -1,0 +1,40 @@
+// The browser's window for one approved site, for tests/helm/internet.py. Each start tries every site and gets at most one.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+const int ROUNDS = 200;                 // of asking, while nothing is approved
+
+int main() {
+    List<string> all = new List<string>();
+    all.push("two.example");
+    all.push("weather.example");
+    all.push("parks.example");
+    all.push("www.parks.example");
+    all.push("www.one.example");
+    all.push("one.example");
+    int left = internet_look().said;    // an earlier start's request or answer
+    string site = "";
+    int more = 0;
+    for (int n = 0; n < ROUNDS && site == ""; n += 1) {
+        for (int i = 0; i < all.len(); i += 1) {
+            if (internet_ask(WAY_GET, bytes_of_text(all[i]), bytes("/visit"), BODY_NONE, bytes(""), 1000) == INTERNET_DONE) {
+                if (site != "") { more += 1; }
+                site = all[i];
+            }
+        }
+        rest();
+    }
+    string found = "nothing";
+    if (site != "") {
+        InternetAnswer a = internet_look();
+        while (a.said == INTERNET_WAIT) {
+            rest();
+            a = internet_look();
+        }
+        found = site + ", " + int_to_str(a.status) + ", " + int_to_str(a.bytes);
+    }
+    println("visit: " + found + "; more " + int_to_str(more) + ", left " + int_to_str(left));
+    while (true) { rest(); }
+    return 0;
+}

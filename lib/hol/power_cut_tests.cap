@@ -1,0 +1,26 @@
+// The definitions and theorems about a power cut, pinned as the kernel prints them, with the number of hypotheses first.
+import "power_cut.cap";
+
+string cut_show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "a power cut never spoils a save" {
+    // One test, because the theorems take a while to prove.
+    CutProof g = cut_proof();
+    AuthorityKernel a = g.a;
+    assert(cut_show(definition(a, "CUT_SEES")) == "0 |- (CUT_SEES = (\\ok. (\\mark. ((/\\ (! (\\r. ((==> (ok r)) ((/\\ ((r 0) = mark)) ((/\\ ((<= 1) (r 1))) ((<= (r (BIT0 (BIT1 0)))) 1))))))) (! (\\r. (! (\\q. ((==> (! (\\i. ((==> ((< i) (BIT1 (BIT0 (BIT1 (BIT1 0)))))) ((r i) = (q i)))))) ((==> (ok r)) (ok q)))))))))))");
+    assert(cut_show(definition(a, "CUT_HALF")) == "0 |- (CUT_HALF = (\\w. (\\k. (\\h. ((* ((+ (BIT0 (BIT1 0))) ((* h) k))) w)))))");
+    assert(cut_show(definition(a, "CUT_SLOT")) == "0 |- (CUT_SLOT = (\\w. (\\s. ((* s) w))))");
+    assert(cut_show(definition(a, "CUT_SLOTS")) == "0 |- (CUT_SLOTS = (\\w. (\\A. (\\B. ((\\/ ((/\\ (A = ((CUT_SLOT w) 0))) (B = ((CUT_SLOT w) 1)))) ((/\\ (A = ((CUT_SLOT w) 1))) (B = ((CUT_SLOT w) 0))))))))");
+    assert(cut_show(definition(a, "CUT_KEPT")) == "0 |- (CUT_KEPT = (\\ok. (\\w. (\\k. (\\m. (\\A. (\\B. (\\r. (\\C. ((/\\ (((CUT_SLOTS w) A) B)) ((/\\ (ok r)) ((/\\ (! (\\i. ((==> ((< i) (BIT1 (BIT0 (BIT1 (BIT1 0)))))) ((m ((+ A) i)) = (r i)))))) ((/\\ (! (\\j. ((==> ((< j) ((* k) w))) ((m ((+ (((CUT_HALF w) k) (r (BIT0 (BIT1 0))))) j)) = (C j)))))) ((==> (ok (\\i. (m ((+ B) i))))) ((< (m ((+ B) 1))) (r 1))))))))))))))))");
+    assert(cut_show(definition(a, "CUT_CLEAR")) == "0 |- (CUT_CLEAR = (\\mark. (\\m. (\\B. (\\t. ((/\\ ((m B) = mark)) (! (\\x. ((==> (~ (x = B))) ((t x) = (m x)))))))))))");
+    assert(cut_show(definition(a, "CUT_FILL")) == "0 |- (CUT_FILL = (\\mark. (\\w. (\\k. (\\m. (\\B. (\\Y. (\\t. ((/\\ (~ ((t B) = mark))) (! (\\x. ((==> (~ ((/\\ ((<= B) x)) ((< x) ((+ B) w))))) ((==> (~ ((/\\ ((<= Y) x)) ((< x) ((+ Y) ((* k) w)))))) ((t x) = (m x)))))))))))))))");
+    assert(cut_show(definition(a, "CUT_LAST")) == "0 |- (CUT_LAST = (\\ok. (\\w. (\\k. (\\m. (\\B. (\\r. (\\t. (\\q. (\\D. ((/\\ (! (\\x. ((==> (~ (x = B))) ((t x) = (m x)))))) ((/\\ (ok q)) ((/\\ (((+ (q (BIT0 (BIT1 0)))) (r (BIT0 (BIT1 0)))) = 1)) ((/\\ ((q 1) = ((+ (r 1)) 1))) ((/\\ (! (\\i. ((==> ((< 0) i)) ((==> ((< i) (BIT1 (BIT0 (BIT1 (BIT1 0)))))) ((m ((+ B) i)) = (q i))))))) (! (\\j. ((==> ((< j) ((* k) w))) ((m ((+ (((CUT_HALF w) k) (q (BIT0 (BIT1 0))))) j)) = (D j))))))))))))))))))))");
+    assert(cut_show(definition(a, "CUT_STEP")) == "0 |- (CUT_STEP = (\\ok. (\\mark. (\\w. (\\k. (\\Q. (\\m. (\\B. (\\r. (\\t. ((\\/ ((((CUT_CLEAR mark) m) B) t)) ((\\/ (? (\\g. ((/\\ (((+ g) (r (BIT0 (BIT1 0)))) = 1)) (((((((CUT_FILL mark) w) k) m) B) (((CUT_HALF w) k) g)) t))))) (? (\\q. (? (\\D. ((/\\ ((Q q) D)) (((((((((CUT_LAST ok) w) k) m) B) r) t) q) D))))))))))))))))))");
+    assert(cut_show(definition(a, "CUT_READS")) == "0 |- (CUT_READS = (\\ok. (\\m. (\\S. (\\n. ((\\/ ((/\\ (ok (\\i. (m ((+ S) i))))) (n = (m ((+ S) 1))))) ((/\\ (~ (ok (\\i. (m ((+ S) i)))))) (n = 0))))))))");
+    assert(cut_show(g.step) == "0 |- (! (\\ok. (! (\\mark. (! (\\w. (! (\\k. (! (\\Q. (! (\\m. (! (\\A. (! (\\B. (! (\\r. (! (\\C. (! (\\t. ((==> ((CUT_SEES ok) mark)) ((==> ((<= (BIT1 (BIT0 (BIT1 (BIT1 0))))) w)) ((==> ((((((((CUT_KEPT ok) w) k) m) A) B) r) C)) ((==> (((((((((CUT_STEP ok) mark) w) k) Q) m) B) r) t)) ((\\/ ((((((((CUT_KEPT ok) w) k) t) A) B) r) C)) (? (\\q. (? (\\D. ((/\\ ((Q q) D)) ((/\\ ((q 1) = ((+ (r 1)) 1))) ((((((((CUT_KEPT ok) w) k) t) B) A) q) D))))))))))))))))))))))))))))))))))");
+    assert(cut_show(g.always) == "0 |- (! (\\ok. (! (\\mark. (! (\\w. (! (\\k. (! (\\Q. (! (\\M. (! (\\n. ((==> ((CUT_SEES ok) mark)) ((==> ((<= (BIT1 (BIT0 (BIT1 (BIT1 0))))) w)) ((==> (? (\\A. (? (\\B. (? (\\r. (? (\\C. ((/\\ ((Q r) C)) ((/\\ ((<= n) (r 1))) ((((((((CUT_KEPT ok) w) k) (M 0)) A) B) r) C)))))))))))) ((==> (! (\\e. (! (\\A. (! (\\B. (! (\\r. (! (\\C. ((==> ((((((((CUT_KEPT ok) w) k) (M e)) A) B) r) C)) (((((((((CUT_STEP ok) mark) w) k) Q) (M e)) B) r) (M (SUC e))))))))))))))) (! (\\n'. (? (\\A. (? (\\B. (? (\\r. (? (\\C. ((/\\ ((Q r) C)) ((/\\ ((<= n) (r 1))) ((((((((CUT_KEPT ok) w) k) (M n')) A) B) r) C)))))))))))))))))))))))))))))))");
+    assert(cut_show(g.taken) == "0 |- (! (\\ok. (! (\\mark. (! (\\w. (! (\\k. (! (\\m. (! (\\A. (! (\\B. (! (\\r. (! (\\C. (! (\\h. (! (\\g. ((==> ((CUT_SEES ok) mark)) ((==> ((((((((CUT_KEPT ok) w) k) m) A) B) r) C)) ((==> ((((CUT_READS ok) m) A) h)) ((==> ((((CUT_READS ok) m) B) g)) ((< g) h)))))))))))))))))))))))))))");
+}

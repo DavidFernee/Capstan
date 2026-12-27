@@ -1,0 +1,515 @@
+// The kernel's own memory map: nothing that the kernel can write is something it can run
+// (docs/schooner/RFC-schooner-robot.md section 6, theorem PC-6).
+//
+// The map is made by code that the compiler writes, which no proof here reads. So the kernel reads back what
+// was made before it starts a program (kernel/helm/home.cap, `home_safe`), and starts none unless that
+// passes. tools/hol_home_check.py reads that function and all it calls into the terms this file uses, and
+// refuses a source in which a program could start without it. So what is proved here of a map that passes is
+// true of the kernel's map whenever a program has started, however the map was made.
+//
+// The names of the terms are explained at the top of the tool. In the statements W is all of them:
+//
+//     HOME_BITS       what the processor makes of an entry, for every page up to mx: one that leads to a table
+//                     is followed (fo) and one that gives a large page is not; if the kernel can write (wr) a page
+//                     given for use u, u is one of HOME_WRITES, and if it can run it (rn), one of HOME_RUNS;
+//                     and no program can use it (us). The tool works this out from the constants of the source,
+//                     for both processors
+//     HOME_LAYOUT     the order in which the parts lie in memory: tf is the first page of the tables, and an entry
+//                     at level l gives sp l pages. The tool works this out too
+//     HOME_WALK en pg es fo r l p
+//                     the processor, walking the map that starts from the table in page r, reads the table in
+//                     page p with l tables left to read. This is the smallest relation that holds of r with 4
+//                     tables left and goes on through every entry that is followed
+//     HOME_GIVES en pg es fo sp r x q
+//                     such a walk ends at the entry x, and page q is one of those that x gives
+//
+//     |- HOME_BITS ==> HOME_LAYOUT ==> HOME_SAFE W ==> if the kernel can write a page through any entry, then
+//        there is no entry through which it can run it                                       (dep)
+//     |- ... ==> no page that the map gives is one of the map's own tables                   (fixed)
+//     |- ... ==> no program can read, write or run anything through it                       (closed)
+//     |- ... ==> every page that the map gives is a device's, lies from cs up to de, or is one of the boxes of this core
+//        or of another                                                                       (within)
+//     |- ... ==> if the kernel can write it, it is not one of another core's boxes           (alone)
+//
+// de is where the part of memory that this kernel may use ends. With a kernel on each core (RFC-schooner-cores.md) one's part
+// ends before the next one's boxes and cs, so by `within` no page of memory is in the maps of two kernels but the boxes, in
+// which a core tells the others something, and by `alone` one core only writes each of those. The devices are in all of them.
+//
+// `fixed` is why this stays so: the kernel has no address for its own tables, so nothing it does later can
+// change them.
+//
+// This is about the source, like space.cap: it relies on the tool's reading of it, on the compiler, on the copy
+// that the kernel's start leaves being what the processor reads, and on a processor that does what its
+// manual says. tests/helm/kernel_places.py compares that copy with the tables that the emulated
+// processors use.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "authority_kernel.cap";
+import "facts.cap";
+import "home_check.cap";
+import "space.cap";
+
+export struct HomeProof {
+    SpaceProof s;           // for its small steps
+    List<Thm> uses;         // the uses as numbers, which tell them apart
+    List<Thm> bits;
+    List<Thm> layout;
+    Thm? walk;              // every table that the processor reads is one of the kernel's, at its own level
+    Thm? kind;              // what the map gives has one of the uses, in its place
+    Thm? dep;
+    Thm? fixed;
+    Thm? closed;
+    Thm? within;
+    Thm? alone;
+}
+
+const string HBITS = "HOME_BITS mk pg lt ta nt fo wr rn us mx";
+const string HLAYOUT = "HOME_LAYOUT lv ta nt st bl cs ce ga cx sg ls ds de dv ve bo bx nc tf sp mx";
+const string FOUR = "(SUC (SUC (SUC (SUC 0))))";
+const string READS = "HOME_WALK en pg es fo (ta st) l p";
+const string GIVES = "HOME_GIVES en pg es fo sp (ta st)";
+const string OF_CORE = "SUC c <= nc /\\ bx c <= q /\\ SUC q <= bx c + bl";
+const int LAST_KIND = 5;            // of the uses, from 0
+const string OURS = "(?t. SUC t <= nt /\\ p = ta t /\\ l = lv t)";
+
+string home_world(string name) { return name + " " + HOME_WORLD; }
+
+string home_kind(string x, string q) {
+    string is = x + " = mk (pg " + x + ") ";
+    return "((" + is + "HOME_Code /\\ cs <= " + q + " /\\ SUC " + q + " <= ce) \\/ (" + is + "HOME_Constants /\\ (" + q + " = ga \\/ " + q + " = sg)) \\/ (" + is + "HOME_Data /\\ (" + q +
+        " = cx \\/ " + q + " = ls)) \\/ (" + is + "HOME_Block /\\ (ds <= " + q + " /\\ SUC " + q + " <= de \\/ bo <= " + q + " /\\ SUC " + q + " <= bo + bl)) \\/ (" + is + "HOME_Boxes /\\ (?c. SUC c <= nc /\\ bx c <= " + q +
+        " /\\ SUC " + q + " <= bx c + bl)) \\/ (" + is + "HOME_Device /\\ dv <= " + q + " /\\ SUC " + q + " <= ve))";
+}
+
+export HomeProof home_proof() {
+    AuthorityKernel a = authority_kernel_words();
+    HomeProof h = new HomeProof{
+        s: space_begun(a), uses: new List<Thm>(), bits: new List<Thm>(), layout: new List<Thm>(), walk: none, kind: none, dep: none, fixed: none, closed: none, within: none, alone: none
+    };
+    home_words(h);
+    home_walk(h);
+    home_kinds(h);
+    home_theorems(h);
+    return h;
+}
+
+void home_words(HomeProof h) {
+    AuthorityKernel a = h.s.a;
+    ctx_vars(a.ctx, "en mk", "num -> num -> num");
+    ctx_vars(a.ctx, "pg lt ta lv md sp bx", "num -> num");
+    ctx_vars(a.ctx, "wr rn us fo", "num -> bool");
+    ctx_vars(a.ctx, "P", "num -> num -> bool");
+    ctx_vars(a.ctx, "t u l k nt es bl st sh wl wn cs ce ga cx sg ls ds de dv ve bo nc c tf mx " + HOME_NUMBERS, "num");
+    List<string> uses = home_uses();
+    for (int i = 0; i < uses.len(); i += 1) {
+        define(a, uses[i], numeral(i));
+        add_all(h.uses, thms(definition(a, uses[i]), none, none, none));
+    }
+    add_all(h.uses, a.rw);
+    add_all(h.s.uses, h.uses);
+    define(a, "HOME_WRITES", home_writes());
+    define(a, "HOME_RUNS", home_runs());
+    List<SpaceCheck> checks = home_checks();
+    for (int i = 0; i < checks.len(); i += 1) { define(a, checks[i].name, "\\" + checks[i].params + ". " + checks[i].says); }
+    define(a, "HOME_BITS", "\\mk pg lt ta nt fo wr rn us mx. (!t. SUC t <= nt ==> fo (lt (ta t)) /\\ pg (lt (ta t)) = ta t) /\\ (!p. SUC p <= mx ==> ~(fo (mk p HOME_Block)) /\\ ~(fo (mk p HOME_Boxes)) /\\ ~(fo (mk p HOME_Device))) /\\ (!p u. SUC p <= mx ==> ~(us (mk p u)) /\\ (wr (mk p u) ==> HOME_WRITES u) /\\ (rn (mk p u) ==> HOME_RUNS u))");
+    define(a, "HOME_LAYOUT", "\\lv ta nt st bl cs ce ga cx sg ls ds de dv ve bo bx nc tf sp mx. lv st = " + FOUR + " /\\ SUC st <= nt /\\ sp (SUC 0) = SUC 0 /\\ sp (SUC (SUC 0)) = bl /\\ SUC 0 <= bl /\\ ve <= bo /\\ bo + bl <= cs /\\ cs <= ce /\\ ce <= ga /\\ SUC ga <= cx /\\ SUC cx <= sg /\\ SUC sg <= ls /\\ SUC ls <= tf /\\ tf + nt <= ds /\\ ds <= de /\\ de <= mx /\\ (!t. SUC t <= nt ==> tf <= ta t /\\ SUC (ta t) <= tf + nt) /\\ (!c. SUC c <= nc ==> bx c + bl <= mx /\\ ve <= bx c /\\ (bx c = bo \\/ bx c + bl <= bo \\/ de <= bx c))");
+    define(a, "HOME_WALK", "\\en pg es fo r l p. !P. P " + FOUR + " r /\\ (!k q e. P (SUC k) q /\\ ~(k = 0) /\\ SUC e <= es /\\ ~(en q e = 0) /\\ fo (en q e) ==> P k (pg (en q e))) ==> P l p");
+    define(a, "HOME_GIVES", "\\en pg es fo sp r x q. ?l p e. HOME_WALK en pg es fo r l p /\\ SUC e <= es /\\ x = en p e /\\ ~(x = 0) /\\ (l = SUC 0 \\/ ~(fo x)) /\\ pg x <= q /\\ SUC q <= pg x + sp l");
+    h.bits = parts_of(unfolded(a, "HOME_BITS", HBITS));
+    h.layout = parts_of(unfolded(a, "HOME_LAYOUT", HLAYOUT));
+}
+
+// |- goal, by arithmetic from these facts and from where things are in memory
+Thm? placed(HomeProof h, string goal, List<Thm> facts) {
+    List<Thm> all = new List<Thm>();
+    for (int i = 4; i < 16; i += 1) { all.push(h.layout[i]); }
+    add_all(all, facts);
+    return sum(h.s, goal, all);
+}
+
+// |- what an entry of the kernel's table t must be, opened
+Thm? home_allowed(HomeProof h, string height, string entry, Thm? is) {
+    return eq_mp(meaning(h.s.a, "HOME_ENTRY HOME_SMALL HOME_LEADS HOME_LARGE HOME_TOLD", home_world("HOME_ENTRY") + " (" + height + ") (" + entry + ")"), is);
+}
+
+Thm? home_never(Thm? no, Thm? yes) { return eq_mp(eqf_intro(no), yes); }
+
+// |- a table that the processor reads is one of the kernel's, at its own level
+void home_walk(HomeProof h) {
+    AuthorityKernel a = h.s.a;
+    List<Thm> safe = parts_of(unfolded(a, "HOME_SAFE", home_world("HOME_SAFE")));
+    string next = "(?t. SUC t <= nt /\\ pg (en q e) = ta t /\\ k = lv t)";
+    string mine = "(?t. SUC t <= nt /\\ q = ta t /\\ SUC k = lv t)";
+    List<string> from = texts("~(k = 0)", "SUC e <= es", "~(en q e = 0)", "fo (en q e)");
+    Thm? some = given(a, mine);
+    List<Thm> t = parts_of(sp_named(h.s, some, "t"));
+    Thm? entry = mp(at(a, "e", mp(at(a, "t", safe[2]), t[0])), given(a, from[1]));
+    string x = "en q e";
+    entry = eq_mp(sym(rewrite_with(thms(t[1], t[2], none, none), ak(a, home_world("HOME_ENTRY") + " (SUC k) (en q e)"))), entry);
+    entry = home_allowed(h, "SUC k", x, entry);
+    Thm? out = none;
+    if (let one = or_sides(entry)) {
+        Thm? empty = contr(ak(a, next), home_never(given(a, from[2]), hol_assume(one.var)));
+        if (let two = or_sides(hol_assume(one.body))) {
+            Thm? last = sum(h.s, "k = 0", thms(conjunct1(hol_assume(two.var)), none, none, none));
+            last = contr(ak(a, next), home_never(given(a, from[0]), last));
+            Thm? rest = conjunct2(hol_assume(two.body));
+            if (let three = or_sides(rest)) {
+                Thm? leads = hol_assume(three.var);
+                List<Thm> i = parts_of(sp_named(h.s, leads, "u"));       // SUC u <= nt, lv u + SUC 0 = SUC k, en q e = lt (ta u)
+                Thm? open = mp(at(a, "u", h.bits[0]), i[0]);
+                Thm? to = trans(ap_term(ak(a, "pg"), i[2]), conjunct2(open));
+                Thm? level = sum(h.s, "k = lv u", thms(i[1], none, none, none));
+                Thm? here = exists_intro(ak(a, next), ak(a, "u"), conj(i[0], conj(to, level)));
+                here = sp_chosen(h.s, leads, "u", here);
+                Thm? large = contr(ak(a, next), home_never(home_not_followed(h, x, hol_assume(three.body)), given(a, from[3])));
+                out = disj_cases(entry, empty, disj_cases(hol_assume(one.body), last, disj_cases(rest, here, large)));
+            }
+        }
+    }
+    string all = mine + " /\\ ~(k = 0) /\\ SUC e <= es /\\ ~(en q e = 0) /\\ fo (en q e)";
+    Thm? step = disch(ak(a, mine), sp_chosen(h.s, some, "t", out));
+    List<Thm> had = parts_of(given(a, all));
+    for (int i = from.len() - 1; i >= 0; i -= 1) { step = disch(ak(a, from[i]), step); }
+    for (int i = 1; i < 5; i += 1) { step = mp(step, had[i]); }
+    step = rule(a, "k q e", texts(all, "", "", ""), mp(step, had[0]));
+    string start = "(?t. SUC t <= nt /\\ ta st = ta t /\\ " + FOUR + " = lv t)";
+    Thm? first = exists_intro(ak(a, start), ak(a, "st"), conj(h.layout[1], conj(hol_refl(ak(a, "ta st")), sym(h.layout[0]))));
+    Thm? any = unfolded(a, "HOME_WALK", READS);
+    any = beta_all(spec(ak(a, "\\l p. " + OURS), any));
+    h.walk = rule(a, "l p", texts(READS, "", "", ""), mp(any, conj(first, step)));
+}
+
+// The four ways to be a large page, each assumed: within this kernel's part, its own boxes, a device, or another core's
+// boxes. Each is what its place must be, as facts, and then the entry itself.
+export struct LargePage {
+    Thm? whole;                 // |- the first way or the rest,
+    Thm? after;                 // ... the second or the rest,
+    Thm? last;                  // ... and the third or the fourth
+    List<Thm> block;            // ds <= pg x, pg x + bl <= de, x = mk ..
+    List<Thm> own;              // pg x = bo, x = mk ..
+    List<Thm> device;           // dv <= pg x, pg x + bl <= ve, x = mk ..
+    Thm? told;                  // ?c. SUC c <= nc /\ pg x = bx c
+    Thm? boxes;                 // x = mk ..
+}
+
+LargePage? home_large_page(Thm? large) {
+    Thm? whole = conjunct2(large);
+    if (let one = or_sides(whole)) {
+        Thm? after = conjunct2(hol_assume(one.body));
+        if (let two = or_sides(after)) {
+            Thm? last = conjunct2(hol_assume(two.body));
+            if (let three = or_sides(last)) {
+                Thm? other = conjunct2(hol_assume(three.body));
+                return new LargePage{
+                    whole: whole, after: after, last: last, block: parts_of(hol_assume(one.var)), own: parts_of(hol_assume(two.var)), device: parts_of(hol_assume(three.var)),
+                    told: conjunct1(other), boxes: conjunct2(other)
+                };
+            }
+        }
+    }
+    return none;
+}
+
+// |- what all four ways lead to
+Thm? home_all_large(LargePage l, Thm? block, Thm? own, Thm? device, Thm? boxes) {
+    return disj_cases(l.whole, block, disj_cases(l.after, own, disj_cases(l.last, device, boxes)));
+}
+
+// |- ~(fo x), from what a large page must be
+Thm? home_not_followed(HomeProof h, string x, Thm? large) {
+    if (let l = home_large_page(conjunct2(large))) {
+        string low = "SUC (pg (" + x + ")) <= mx";
+        Thm? block = home_unfollowed(h, x, placed(h, low, thms(l.block[1], none, none, none)), l.block[2], 0);
+        Thm? own = home_unfollowed(h, x, placed(h, low, thms(l.own[0], none, none, none)), l.own[1], 0);
+        Thm? device = home_unfollowed(h, x, placed(h, low, thms(l.device[1], none, none, none)), l.device[2], 2);
+        List<Thm> told = parts_of(sp_named(h.s, l.told, "c"));
+        Thm? bound = conjunct1(mp(at(h.s.a, "c", h.layout[17]), told[0]));
+        Thm? boxes = home_unfollowed(h, x, sp_chosen(h.s, l.told, "c", placed(h, low, thms(told[1], bound, none, none))), l.boxes, 1);
+        return home_all_large(l, block, own, device, boxes);
+    }
+    return none;
+}
+
+// |- ~(fo x), from |- SUC (pg x) <= mx and |- x = mk (pg x) the use
+Thm? home_unfollowed(HomeProof h, string x, Thm? small, Thm? is, int which) {
+    AuthorityKernel a = h.s.a;
+    List<Thm> all = parts_of(mp(spec(ak(a, "pg (" + x + ")"), h.bits[1]), small));
+    Thm? same = ap_term(ak(a, "fo"), is);
+    return not_intro(disch(ak(a, "fo (" + x + ")"), home_never(all[which], eq_mp(same, given(a, "fo (" + x + ")")))));
+}
+
+// |- one of the six cases of home_kind, from its number and what it says
+Thm? home_case(HomeProof h, int n, Thm? th) {
+    HolTerm? whole = ak(h.s.a, home_kind("x", "q"));
+    Thm? out = none;
+    List<HolTerm> left = new List<HolTerm>();
+    HolTerm? rest = whole;
+    for (int i = 0; i < LAST_KIND; i += 1) {
+        if (let r = rest) {
+            if (let two = dest_binop(or_const(), r)) {
+                left.push(two.var);
+                rest = two.body;
+            }
+        }
+    }
+    out = th;
+    if (n < LAST_KIND) {
+        // the disjunction of all the later cases
+        HolTerm? after = whole;
+        for (int i = 0; i <= n; i += 1) {
+            if (let r = after) {
+                if (let two = dest_binop(or_const(), r)) { after = two.body; }
+            }
+        }
+        if (let r = after) { out = disj1(th, r); }
+    }
+    int top = n - 1;
+    if (n == LAST_KIND) { top = LAST_KIND - 1; }
+    for (int i = top; i >= 0; i -= 1) { out = disj2(left[i], out); }
+    return out;
+}
+
+void home_kinds(HomeProof h) {
+    AuthorityKernel a = h.s.a;
+    string gives = GIVES + " x q";
+    Thm? some = unfolded(a, "HOME_GIVES", gives);
+    // the walk, SUC e <= es, x = en p e, ~(x = 0), l = SUC 0 \/ ~(fo x), pg x <= q, SUC q <= pg x + sp l
+    List<Thm> w = parts_of(sp_named(h.s, some, "l p e"));
+    Thm? table = mp(at(a, "l p", h.walk), w[0]);
+    List<Thm> t = parts_of(sp_named(h.s, table, "t"));
+    Thm? safe = parts_of(unfolded(a, "HOME_SAFE", home_world("HOME_SAFE")))[2];
+    Thm? entry = mp(at(a, "e", mp(at(a, "t", safe), t[0])), w[1]);
+    entry = eq_mp(sym(rewrite_with(thms(w[2], t[1], t[2], none), ak(a, home_world("HOME_ENTRY") + " l x"))), entry);
+    entry = home_allowed(h, "l", "x", entry);
+    HolTerm goal = ak(a, home_kind("x", "q"));
+    Thm? out = none;
+    if (let one = or_sides(entry)) {
+        Thm? empty = contr(goal, home_never(w[3], hol_assume(one.var)));
+        if (let two = or_sides(hol_assume(one.body))) {
+            Thm? last = home_small_kind(h, hol_assume(two.var), w);
+            Thm? before = hol_assume(two.body);
+            if (let three = or_sides(conjunct2(before))) {
+                Thm? leads = hol_assume(three.var);
+                List<Thm> i = parts_of(sp_named(h.s, leads, "u"));
+                Thm? open = conjunct1(mp(at(a, "u", h.bits[0]), i[0]));
+                open = eq_mp(sym(ap_term(ak(a, "fo"), i[2])), open);
+                Thm? wrong = none;
+                if (let ends = or_sides(w[4])) { wrong = disj_cases(w[4], home_never(conjunct1(before), hol_assume(ends.var)), home_never(hol_assume(ends.body), open)); }
+                Thm? here = sp_chosen(h.s, leads, "u", contr(goal, wrong));
+                out = disj_cases(entry, empty, disj_cases(hol_assume(one.body), last, disj_cases(conjunct2(before), here, home_large_kind(h, hol_assume(three.body), w))));
+            }
+        }
+    }
+    h.kind = rule(a, "x q", texts(gives, "", "", ""), sp_chosen(h.s, some, "l p e", sp_chosen(h.s, table, "t", out)));
+}
+
+Thm? home_small_kind(HomeProof h, Thm? small, List<Thm> w) {
+    AuthorityKernel a = h.s.a;
+    Thm? one = trans(ap_term(ak(a, "sp"), conjunct1(small)), h.layout[2]);
+    Thm? page = sum(h.s, "pg x = q", thms(w[5], w[6], one, none));
+    Thm? is = conjunct2(small);
+    if (let two = or_sides(is)) {
+        List<Thm> code = parts_of(hol_assume(two.var));
+        Thm? low = sum(h.s, "cs <= q", thms(code[0], page, none, none));
+        Thm? high = sum(h.s, "SUC q <= ce", thms(code[1], page, none, none));
+        Thm? runs = home_case(h, 0, conj(code[2], conj(low, high)));
+        Thm? others = conjunct2(hol_assume(two.body));
+        if (let kinds = or_sides(others)) {
+            Thm? reads = hol_assume(kinds.var);
+            Thm? writes = conjunct2(hol_assume(kinds.body));
+            Thm? constants = home_case(h, 1, conj(conjunct2(reads), home_moved(h, page, conjunct1(reads))));
+            Thm? data = home_case(h, 2, conj(conjunct2(writes), home_moved(h, page, conjunct1(writes))));
+            return disj_cases(is, runs, disj_cases(others, constants, data));
+        }
+    }
+    return none;
+}
+
+// |- q = one \/ q = two, from pg x = q and |- pg x = one \/ pg x = two
+Thm? home_moved(HomeProof h, Thm? page, Thm? either) { return rewrite_rule(thms(page, none, none, none), either); }
+
+Thm? home_large_kind(HomeProof h, Thm? large, List<Thm> w) {
+    AuthorityKernel a = h.s.a;
+    Thm? size = trans(ap_term(ak(a, "sp"), conjunct1(large)), h.layout[3]);
+    if (let l = home_large_page(conjunct2(large))) {
+        Thm? both = conj(sum(h.s, "ds <= q", thms(l.block[0], w[5], none, none)), sum(h.s, "SUC q <= de", thms(l.block[1], w[6], size, none)));
+        Thm? block = home_case(h, 3, conj(l.block[2], disj1(both, ak(a, "bo <= q /\\ SUC q <= bo + bl"))));
+        both = conj(sum(h.s, "bo <= q", thms(l.own[0], w[5], none, none)), sum(h.s, "SUC q <= bo + bl", thms(l.own[0], w[6], size, none)));
+        Thm? own = home_case(h, 3, conj(l.own[1], disj2(ak(a, "ds <= q /\\ SUC q <= de"), both)));
+        List<Thm> told = parts_of(sp_named(h.s, l.told, "c"));
+        both = conj(sum(h.s, "bx c <= q", thms(told[1], w[5], none, none)), sum(h.s, "SUC q <= bx c + bl", thms(told[1], w[6], size, none)));
+        Thm? some = exists_intro(ak(a, "?c. " + OF_CORE), ak(a, "c"), conj(told[0], both));
+        Thm? boxes = home_case(h, 4, conj(l.boxes, sp_chosen(h.s, l.told, "c", some)));
+        both = conj(sum(h.s, "dv <= q", thms(l.device[0], w[5], none, none)), sum(h.s, "SUC q <= ve", thms(l.device[1], w[6], size, none)));
+        return home_all_large(l, block, own, home_case(h, LAST_KIND, conj(l.device[2], both)), boxes);
+    }
+    return none;
+}
+
+// The six cases of what the map gives, each assumed: the entry, and where its page is.
+List<Thm> home_cases(HomeProof h, string x, string q) {
+    List<Thm> out = new List<Thm>();
+    Thm? rest = given(h.s.a, home_kind(x, q));
+    for (int i = 0; i < LAST_KIND; i += 1) {
+        if (let two = or_sides(rest)) {
+            add_all(out, thms(hol_assume(two.var), none, none, none));
+            rest = hol_assume(two.body);
+        }
+    }
+    add_all(out, thms(rest, none, none, none));
+    return out;
+}
+
+// |- goal, from the cases in turn and |- goal under each of them
+Thm? home_every(HomeProof h, string x, string q, List<Thm> each) {
+    Thm? out = each[LAST_KIND];
+    List<Thm> whole = new List<Thm>();
+    Thm? rest = given(h.s.a, home_kind(x, q));
+    for (int i = 0; i < LAST_KIND; i += 1) {
+        add_all(whole, thms(rest, none, none, none));
+        if (let two = or_sides(rest)) { rest = hol_assume(two.body); }
+    }
+    for (int i = LAST_KIND - 1; i >= 0; i -= 1) { out = disj_cases(whole[i], each[i], out); }
+    return mp(disch(ak(h.s.a, home_kind(x, q)), out), mp(at(h.s.a, x + " " + q, h.kind), given(h.s.a, GIVES + " " + x + " " + q)));
+}
+
+// |- ~(us x) /\ (wr x ==> ..) /\ (rn x ==> ..) under case n: the page is one that BITS speaks of
+List<Thm> home_means(HomeProof h, string x, List<Thm> cases, int n, Thm? small) {
+    AuthorityKernel a = h.s.a;
+    List<string> uses = home_uses();
+    Thm? bits = mp(spec(ak(a, uses[n]), spec(ak(a, "pg " + x), h.bits[2])), small);
+    return parts_of(rewrite_rule(thms(sym(conjunct1(cases[n])), none, none, none), bits));
+}
+
+void home_theorems(HomeProof h) {
+    AuthorityKernel a = h.s.a;
+    List<string> before = texts(HBITS, HLAYOUT, home_world("HOME_SAFE"), "");
+    // An entry names the first page that it gives, so if one of those is within bounds, it is too.
+    Thm? least = parts_of(sp_named(h.s, unfolded(a, "HOME_GIVES", GIVES + " x q"), "l p e"))[5];
+    least = rule(a, "x q", texts(GIVES + " x q", "", "", ""), sp_chosen(h.s, unfolded(a, "HOME_GIVES", GIVES + " x q"), "l p e", least));
+
+    string of_part = "(ds <= q /\\ SUC q <= de \\/ bo <= q /\\ SUC q <= bo + bl)";
+    string device = "dv <= q /\\ SUC q <= ve";
+    string can_write = "(q = cx \\/ q = ls) \\/ " + of_part + " \\/ (" + device + ")";
+    List<Thm> written = new List<Thm>();
+    List<Thm> run = new List<Thm>();
+    List<Thm> unused = new List<Thm>();
+    List<Thm> apart = new List<Thm>();
+    List<Thm> mine = new List<Thm>();
+    string own = "cs <= q /\\ SUC q <= de";
+    List<Thm> x = home_cases(h, "x", "q");
+    List<Thm> y = home_cases(h, "y", "q");
+    Thm? table = mp(at(a, "t", h.layout[16]), given(a, "SUC t <= nt"));
+    string boxes = "bo <= q /\\ SUC q <= bo + bl";
+    string told = "?c. " + OF_CORE;
+    string shared = "(" + boxes + ") \\/ (" + told + ")";
+    for (int n = 0; n <= LAST_KIND; n += 1) {
+        List<Thm> mean = home_means(h, "x", x, n, home_bound(h, "x", x[n], n, least));
+        add_all(unused, thms(mean[0], none, none, none));
+        Thm? writes = eq_mp(meaning(a, "HOME_WRITES", "HOME_WRITES " + home_uses()[n]), mp(mean[1], given(a, "wr x")));
+        Thm? place = conjunct2(x[n]);
+        Thm? here = contr(ak(a, can_write), rewrite_rule(h.uses, writes));
+        if (n == 2) { here = disj1(place, ak(a, of_part + " \\/ (" + device + ")")); }
+        if (n == 3) { here = disj2(ak(a, "q = cx \\/ q = ls"), disj1(place, ak(a, device))); }
+        if (n == LAST_KIND) { here = disj2(ak(a, "q = cx \\/ q = ls"), disj2(ak(a, of_part), place)); }
+        add_all(written, thms(here, none, none, none));
+        if (n == LAST_KIND) {
+            here = disj1(place, ak(a, "(" + own + ") \\/ " + shared));
+        } else if (n == 4) {
+            here = disj2(ak(a, device), disj2(ak(a, own), disj2(ak(a, boxes), place)));
+        } else {
+            here = none;
+            if (n == 3) {
+                if (let two = or_sides(place)) {
+                    Thm? part = home_in_part(h, hol_assume(two.var), own, shared, device);
+                    here = disj_cases(place, part, disj2(ak(a, device), disj2(ak(a, own), disj1(hol_assume(two.body), ak(a, told)))));
+                }
+            } else {
+                here = home_in_part(h, place, own, shared, device);
+            }
+        }
+        add_all(mine, thms(here, none, none, none));
+        mean = home_means(h, "y", y, n, home_bound(h, "y", y[n], n, least));
+        Thm? runs = eq_mp(meaning(a, "HOME_RUNS", "HOME_RUNS " + home_uses()[n]), mp(mean[2], given(a, "rn y")));
+        if (n == 0) { add_all(run, thms(conjunct2(y[0]), none, none, none)); } else { add_all(run, thms(contr(ak(a, "cs <= q /\\ SUC q <= ce"), rewrite_rule(h.uses, runs)), none, none, none)); }
+        Thm? not_table = home_somewhere(h, place, thms(given(a, "q = ta t"), conjunct1(table), conjunct2(table), none));
+        add_all(apart, thms(not_intro(disch(ak(a, "q = ta t"), not_table)), none, none, none));
+    }
+    Thm? w = home_every(h, "x", "q", written);
+    Thm? r = home_every(h, "y", "q", run);
+    Thm? never = not_intro(disch(ak(a, "rn y"), home_somewhere(h, w, parts_of(r))));
+    List<string> from = texts(before[0], before[1], before[2], GIVES + " x q");
+    from.push(GIVES + " y q");
+    from.push("wr x");
+    h.dep = rule(a, "x y q", from, never);
+    h.closed = rule(a, "x q", texts(before[0], before[1], before[2], GIVES + " x q"), home_every(h, "x", "q", unused));
+    h.within = rule(a, "x q", texts(before[0], before[1], before[2], GIVES + " x q"), home_every(h, "x", "q", mine));
+    from = texts(before[0], before[1], before[2], GIVES + " x q");
+    from.push("SUC t <= nt");
+    h.fixed = rule(a, "x q t", from, home_every(h, "x", "q", apart));
+    from = texts(before[0], before[1], before[2], GIVES + " x q");
+    from.push("wr x");
+    from.push("SUC c <= nc");
+    from.push("~(bx c = bo)");
+    h.alone = rule(a, "x q c", from, not_intro(disch(ak(a, "bx c <= q /\\ SUC q <= bx c + bl"), home_not_told(h, w))));
+}
+
+// |- the page is a device's, in this kernel's part or in boxes: the second of them
+Thm? home_in_part(HomeProof h, Thm? place, string own, string shared, string device) {
+    AuthorityKernel a = h.s.a;
+    Thm? both = conj(home_place(h, "cs <= q", place, new List<Thm>()), home_place(h, "SUC q <= de", place, new List<Thm>()));
+    return disj2(ak(a, device), disj1(both, ak(a, shared)));
+}
+
+// |- F, as a page that the kernel can write would be one of another core's boxes
+Thm? home_not_told(HomeProof h, Thm? w) {
+    AuthorityKernel a = h.s.a;
+    List<Thm> lies = parts_of(mp(at(a, "c", h.layout[17]), given(a, "SUC c <= nc")));
+    List<Thm> facts = parts_of(given(a, "bx c <= q /\\ SUC q <= bx c + bl"));
+    facts.push(lies[1]);
+    if (let either = or_sides(lies[2])) {
+        Thm? same = home_never(given(a, "~(bx c = bo)"), hol_assume(either.var));
+        if (let sides = or_sides(hol_assume(either.body))) {
+            List<Thm> behind = thms(hol_assume(sides.body), none, none, none);
+            add_all(behind, facts);
+            add_all(facts, thms(hol_assume(sides.var), none, none, none));
+            return disj_cases(lies[2], same, disj_cases(hol_assume(either.body), home_place(h, "F", w, facts), home_place(h, "F", w, behind)));
+        }
+    }
+    return none;
+}
+
+// |- SUC (pg x) <= mx, from where a page that it gives is
+Thm? home_bound(HomeProof h, string x, Thm? is, int n, Thm? least) {
+    Thm? first = mp(at(h.s.a, x + " q", least), given(h.s.a, GIVES + " " + x + " q"));
+    return home_place(h, "SUC (pg " + x + ") <= mx", conjunct2(is), thms(first, none, none, none));
+}
+
+// |- F, as the page would be in two places
+Thm? home_somewhere(HomeProof h, Thm? place, List<Thm> facts) { return home_place(h, "F", place, facts); }
+
+// |- goal by arithmetic, for each place that `place` leaves open
+Thm? home_place(HomeProof h, string goal, Thm? place, List<Thm> facts) {
+    if (let two = or_sides(place)) { return disj_cases(place, home_place(h, goal, hol_assume(two.var), facts), home_place(h, goal, hol_assume(two.body), facts)); }
+    List<Thm> all = parts_of(place);
+    if (home_is_some(place)) {
+        // the boxes of a core c
+        List<Thm> of = parts_of(sp_named(h.s, place, "c"));
+        List<Thm> lies = parts_of(mp(at(h.s.a, "c", h.layout[17]), of[0]));
+        add_all(of, facts);
+        of.push(lies[0]);
+        of.push(lies[1]);
+        return sp_chosen(h.s, place, "c", home_place(h, goal, lies[2], of));
+    }
+    add_all(all, facts);
+    return placed(h, goal, all);
+}
+
+bool home_is_some(Thm? th) {
+    if (let t = concl_of(th)) {
+        if (let quantifier = hol_rator(t)) { return hol_is_const(quantifier) && hol_name(quantifier) == "?"; }
+    }
+    return false;
+}

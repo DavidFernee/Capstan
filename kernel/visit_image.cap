@@ -1,0 +1,129 @@
+// The window for one approved site at a time, started afresh for each (docs/schooner/RFC-schooner-robot.md section 9.4):
+// tests/helm/visit.py boots this.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+
+const int END = 14000000;               // microseconds
+const int ASK_PRINT = 1;
+const int PRESS = 33;                   // what the test's programs ask: the person presses a key and lets it go. Who is told of it?
+const int LOOK = 34;                    // the display shows what it is to show: whose screen is that?
+const int SECOND = 1000000;
+const int VISITOR = 2;
+const int APPROVER = 4;
+const int SECRET = 770000000;           // what the visitor leaves in its memory, with its site added
+const int SITE = 100;                   // the site before the first
+
+PlanProgram program(Role role) { return new PlanProgram{role: role, budget: 1000, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}; }
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 5000, network_time: 4800, front_time: 0
+    };
+    p.programs.push(program(Role.Screen));
+    p.programs.push(program(Role.Network));
+    p.programs.push(program(Role.Visitor));
+    p.programs.push(program(Role.Agent));
+    p.programs.push(program(Role.Approver));
+    p.links.push(new PlanLink{program: 0, door: Door.Consent});
+    p.links.push(new PlanLink{program: APPROVER, door: Door.Approve});
+    p.links.push(new PlanLink{program: 2, door: Door.Internet});
+    p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 0x53};
+    return p;
+}
+
+bool is_new(List<int> seen, int n) {
+    for (int i = 0; i < seen.len(); i += 1) { if (seen[i] == n) { return false; } }
+    return true;
+}
+
+// How often the visitor's memory holds what this start of it left there, or, not `own`, what another did. A word in sixteen is looked at.
+int left_there(Running v, int start, bool own) {
+    int found = 0;
+    for (int page = v.loaded.data_first; page < program_end(v.loaded); page += 1) {
+        for (int w = 0; w < 512; w += 16) {
+            int word = machine_read(page, w);
+            if (word > SECRET + SITE && word < SECRET + 2 * SITE && (word == SECRET + SITE + start) == own) { found += 1; }
+        }
+    }
+    return found;
+}
+
+void watch(Started system, Plan p, List<Running> programs) {
+    Live l = live_new(system, p, programs);
+    List<int> places = new List<int>();             // where the visitor's code was, start after start
+    int starts = 0;
+    int shown = 0;                                  // when the approver's screen was last on the display for the first time
+    int since = 0;
+    int hasty = 0;                                  // presses that it was told of within a second of that
+    int twice = 0;
+    int kept = 0;                                   // starts that left something in their memory
+    int found = 0;                                  // and what was there of another start
+    int said_all = 0;                               // programs that have said how it went
+    while (said_all < 4 && live_time(l) < END) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        Running r = live_program(l, i);
+        int asked = register_of(r, REG_RAX);
+        if (asked == ASK_PRINT) {
+            said_all += 1;
+            println(program_text(r.loaded, register_of(r, REG_RDI)).slice(0, register_of(r, REG_RDI) - 1));
+        }
+        int said = 0;
+        if (asked == LOOK) {
+            said = live_shown(l);
+            live_seen(l, said);
+            if (said != shown) { since = live_time(l); }
+            shown = said;
+        }
+        if (asked == PRESS && i == APPROVER) {
+            Running v = live_program(l, VISITOR);
+            int at = v.maps.places[v.number][0];
+            if (left_there(v, starts, true) > 0) { kept += 1; }
+            found += left_there(v, starts, false);
+            starts += 1;
+            if (!is_new(places, at)) { twice += 1; }
+            places.push(at);
+            if (live_time(l) - since < SECOND) { hasty += 1; }
+        }
+        if (asked == PRESS) {
+            said = live_key(l, 30, true);
+            if (live_key(l, 30, false) != said) { hasty += 1; }
+        }
+        set_register(r, REG_RAX, said);
+    }
+    println("visitor: " + int_to_str(starts) + " places, " + int_to_str(twice) + " twice; last stopped by " + int_to_str(l.last_stop[VISITOR]));
+    println("memory: " + int_to_str(kept) + " starts left something, and " + int_to_str(found) + " words of it met another");
+    println("person: " + int_to_str(hasty) + " presses counted too early");
+    println("late by " + int_to_str(l.latest) + " at most");
+}
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(visit_desktop_image());
+    images.push(visit_network_image());
+    images.push(visit_visitor_image());
+    images.push(visit_steady_image());
+    images.push(visit_approver_image());
+    match (plan_start(p, 0)) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    watch(system, p, programs);
+                    println("visit image: done");
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+int count(Started system) { return system.threads.len(); }

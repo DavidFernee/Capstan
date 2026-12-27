@@ -1,0 +1,48 @@
+// Schooner for robots: how the stop controller lowers a robot (docs/schooner/RFC-schooner-robot.md
+// section 5). kernel/robot_lowerer.cap passes what this decides to the motion gate, and the gate's
+// answers back to it.
+//
+// The gate halts the joints when a lowering goes quiet for a few milliseconds, or when a step comes at a
+// time that makes it too fast or too sudden. On a real machine a round now and then comes late or is
+// lost, so this has to go on from there: it never asks for a longer step than one round allows, it
+// starts again from rest after a refusal, and it takes the joints over again if the gate has let go.
+// Otherwise the robot would hang where it was until its power went.
+
+export const int LOWER_SPEED = 200000;          // microradians a second
+const int LOWER_GAIN = 10000;                   // how much faster each step may be than the last
+
+export struct Lowering {
+    bool taken;         // whether the gate is thought to have given it the joints
+    int asked;          // the position asked for
+    int target;         // the last position that the gate accepted
+    int speed;
+    int round;          // microseconds: the shortest time between two steps
+}
+
+export Lowering new_lowering(int round) { return new Lowering{taken: false, asked: 0, target: 0, speed: 0, round: round}; }
+
+// Whether to ask for a step, to `asked`, or first to take the joints over.
+export bool lowering_step(Lowering l) {
+    if (!l.taken) { return false; }
+    int next = l.target;
+    int most = l.speed * l.round / 1000000;
+    if (next > most) { next -= most; } else if (next < -most) { next += most; } else { next = 0; }
+    l.asked = next;
+    return true;
+}
+
+// The gate's answer to that, and where it last saw the joint. After a refusal it is not known whether the gate
+// still lends the joints, so the next thing is to ask for them, which it refuses if they are lent already.
+export void lowering_told(Lowering l, bool stepped, bool accepted, int measured) {
+    if (stepped && accepted) {
+        l.target = l.asked;
+        if (l.speed < LOWER_SPEED) { l.speed += LOWER_GAIN; }
+        return;
+    }
+    l.speed = LOWER_GAIN;
+    if (!stepped && accepted) {
+        l.target = measured;
+        l.speed = 0;
+    }
+    l.taken = !stepped;
+}

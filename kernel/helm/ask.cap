@@ -1,0 +1,95 @@
+// Schooner: what a program can ask of the kernel (RFC-schooner-robot.md, RB-2).
+//
+// In a program (`capstanc native --program`) the bodies of the schooner_... functions are replaced by the
+// code in compiler/native_schooner.cap. Anywhere else they stop the program. A message lies in a buffer
+// at a place the kernel knows, so a program never gives the kernel an address.
+
+export const int MESSAGE_WORDS = 128;
+
+int only_in_a_program() {
+    println("capstan: this function exists only in a program for Schooner");
+    exit(1);
+}
+
+// Word i of the message buffer. A word outside it stops the program. What a program says may be anything.
+export int schooner_word(int i) { return only_in_a_program(); }
+
+export int schooner_set_word(int i, Tainted int value) { return only_in_a_program(); }
+
+// Show two pixels, the first in the low half, as word i of the program's screen. A word outside it stops the program,
+// and so does any if it has no screen. For the sound program these are the pages that the sound chip plays (kernel/helm/play.cap).
+export int schooner_show(int i, Tainted int pixels) { return only_in_a_program(); }
+
+// Word i of the flash chip, 32 bits, for the one program that has it. A word outside it stops the program. To write there
+// is to tell the chip something: what it does then is its own affair (kernel/storage/flash.cap).
+export int schooner_chip(int i) { return only_in_a_program(); }
+
+export int schooner_set_chip(int i, Tainted int value) { return only_in_a_program(); }
+
+// Register i of the network card, 0 to 31, for the one program that has it: 8 bits, but 32 for number 16, through which
+// frames go. Any other number stops the program.
+export int schooner_card(int i) { return only_in_a_program(); }
+
+export int schooner_set_card(int i, Tainted int value) { return only_in_a_program(); }
+
+// Ask the kernel for something, with up to four numbers. Returns its answer.
+export int schooner_ask(int what, int a, int b, int c, int d) { return only_in_a_program(); }
+
+// What can be asked. The runtime uses the first four for itself. A `slot` is a place in the program's own
+// table of capabilities, which the kernel checks: it is all that a program can name.
+export const int ASK_WRITE = 1;
+export const int ASK_CHANCE = 2;
+export const int ASK_END = 3;
+export const int ASK_CLOCK = 4;             // nanoseconds, only for the storage and the network program: Seachest makes keys there
+export const int ASK_REST = 16;             // until its next period
+export const int ASK_TIME = 17;             // microseconds from the start to when this round of the schedule began
+export const int ASK_SEND = 18;             // slot, words, whether it wants an answer, whether to wait
+export const int ASK_RECEIVE = 19;          // slot, whether to wait
+export const int ASK_REPLY = 20;            // words
+export const int ASK_SIGNAL = 21;           // slot
+export const int ASK_WAIT = 22;             // slot, whether to wait
+export const int ASK_STORAGE = 23;          // once, for the storage program: who saves, how much, and the key. See `storage_words`
+export const int ASK_FRONT = 24;            // only from the desktop: the app, by its badge, that has the front time from the next round on, or 0
+export const int ASK_SITE = 25;             // number, for the network program: a site of the plan. See `site_words`; SAID_BAD_ARGUMENT after the last
+export const int ASK_PLACE = 26;            // for the network program: where the machine is on its network. See `place_words`
+export const int ASK_AFRESH = 27;           // only from the approver, once for each press: start the visitor afresh. Word 0 of the message then says how often it was
+export const int ASK_PLAYED = 28;           // for the sound program: which moment of its pages the sound chip had come to when this round of the schedule began, or -1
+export const int ASK_ATTEND = 29;           // only from the approver: ATTEND_TAKE, to have the person's screen and all that they press, for a minute at most,
+export const int ATTEND_TAKE = 0;           // ... and once for each press that the desktop was given;
+export const int ATTEND_GIVE_BACK = 1;
+export const int ATTEND_COUNTS = 2;         // ... whether what is pressed counts for it now (helm/attention.cap)
+export const int ASK_OWN = 32;              // from here on, what a system adds
+
+// The kernel's answers: KResult in objects.cap, in its order.
+export const int SAID_DONE = 0;
+export const int SAID_BLOCKED = 1;
+export const int SAID_WOULD_BLOCK = 2;
+export const int SAID_NO_CAPABILITY = 5;
+export const int SAID_NOT_ALLOWED = 6;
+export const int SAID_BAD_ARGUMENT = 7;
+export const int SAID_CANCELLED = 14;           // the program that was asked has stopped: whether it did what it was asked is not known
+export const int SAID_NO_SUCH_REQUEST = -1;
+
+export const int MESSAGE_MOST = 120;        // words in one message
+export const int MESSAGE_COUNT = 120;       // after them: how many came, and from whom
+export const int MESSAGE_BADGE = 121;
+export const int MESSAGE_START = 122;       // and how often the program it came from was started again before it sent this: what one start was granted is not the next one's
+
+export void rest() { schooner_ask(ASK_REST, 0, 0, 0, 0); }
+
+// Only for the desktop, and only once for each time that the person presses something.
+export int bring_forward(int badge) { return schooner_ask(ASK_FRONT, badge, 0, 0, 0); }
+
+export int time_now() { return schooner_ask(ASK_TIME, 0, 0, 0, 0); }
+
+// Send the first `words` words of the buffer to a service and wait for its answer, which then lies there.
+export int call(int slot, int words) { return schooner_ask(ASK_SEND, slot, words, 1, 1); }
+
+// Send them to a service that is waiting for them, or to nobody.
+export int send_now(int slot, int words) { return schooner_ask(ASK_SEND, slot, words, 0, 0); }
+
+export int receive(int slot) { return schooner_ask(ASK_RECEIVE, slot, 1, 0, 0); }
+
+export int receive_now(int slot) { return schooner_ask(ASK_RECEIVE, slot, 0, 0, 0); }
+
+export int reply(int words) { return schooner_ask(ASK_REPLY, words, 0, 0, 0); }

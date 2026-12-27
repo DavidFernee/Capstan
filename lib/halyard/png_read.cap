@@ -1,0 +1,419 @@
+// Deadeye: PNG pictures (ISO/IEC 15948), every colour type and depth, interlaced or not.
+//
+// What comes out is pixels and nothing else. Names, places, dates, text, profiles and any bytes
+// after the end are left behind. A chunk that a decoder must understand and this one does not, a
+// wrong checksum, or a part out of its order refuses the whole file. Sixteen-bit samples are
+// rounded to eight. Colour profiles and gamma are not applied: the numbers are given as sRGB.
+
+import "picture.cap";
+import "inflate.cap";
+
+const int PNG_IHDR = 0x49484452;
+const int PNG_PLTE = 0x504C5445;
+const int PNG_TRNS = 0x74524E53;
+const int PNG_IDAT = 0x49444154;
+const int PNG_IEND = 0x49454E44;
+
+const int PNG_GREY = 0;
+const int PNG_RGB = 2;
+const int PNG_INDEXED = 3;
+const int PNG_GREY_ALPHA = 4;
+const int PNG_RGB_ALPHA = 6;
+
+//! always 1 <= width, width <= 65535, 1 <= height, height <= 65535, width * height <= 67108864
+//! always 1 <= depth, depth <= 16, 1 <= channels, channels <= 4
+struct PngFacts {
+    ByteInt width;
+    ByteInt height;
+    ByteInt depth;
+    ByteInt kind;
+    ByteInt channels;
+    Tainted bool interlaced;
+    Bytes palette;          // red, green, blue for each entry
+    Bytes clear;            // the tRNS chunk, or nothing
+}
+
+//! gives result.len() == 256
+export List<int> png_read_crc_table() {
+    List<int> t = new List<int>();
+    //! keeps t.len() == n
+    for (int n = 0; n < 256; n += 1) {
+        int c = n;
+        for (int k = 0; k < 8; k += 1) {
+            if ((c & 1) != 0) { c = 0xEDB88320 ^ (c >>> 1); } else { c = c >>> 1; }
+        }
+        t.push(c);
+    }
+    return t;
+}
+
+//! needs table.len() == 256, 0 <= from, to <= b.len()
+export ByteInt png_read_crc(List<int> table, Bytes b, ByteInt from, ByteInt to) {
+    ByteInt c = 0xFFFFFFFF;
+    for (ByteInt i = from; i < to; i += 1) { c = table[(c ^ b.at(i)) & 255] ^ (c >>> 8); }
+    return c ^ 0xFFFFFFFF;
+}
+
+//! gives 1 <= result, result <= 4
+ByteInt png_channels(ByteInt kind) {
+    if (kind == PNG_RGB) { return 3; }
+    if (kind == PNG_GREY_ALPHA) { return 2; }
+    if (kind == PNG_RGB_ALPHA) { return 4; }
+    return 1;
+}
+
+//! yes 1 <= depth, depth <= 16
+Tainted bool png_depth_allowed(ByteInt kind, ByteInt depth) {
+    if (kind == PNG_GREY) { return depth == 1 || depth == 2 || depth == 4 || depth == 8 || depth == 16; }
+    if (kind == PNG_INDEXED) { return depth == 1 || depth == 2 || depth == 4 || depth == 8; }
+    if (kind == PNG_RGB || kind == PNG_GREY_ALPHA || kind == PNG_RGB_ALPHA) { return depth == 8 || depth == 16; }
+    return false;
+}
+
+// One pass over the picture: every dx-th pixel from x0 of every dy-th row from y0. A plain
+// picture is one pass that takes them all; an interlaced one is seven (Adam7).
+//! always 0 <= x0, x0 < dx, dx <= 8, 0 <= y0, y0 < dy, dy <= 8
+struct PngPass { int x0; int y0; int dx; int dy; }
+
+//! gives result.len() <= 7
+List<PngPass> png_passes(Tainted bool interlaced) {
+    List<PngPass> p = new List<PngPass>();
+    if (!interlaced) {
+        p.push(new PngPass{x0: 0, y0: 0, dx: 1, dy: 1});
+        return p;
+    }
+    p.push(new PngPass{x0: 0, y0: 0, dx: 8, dy: 8});
+    p.push(new PngPass{x0: 4, y0: 0, dx: 8, dy: 8});
+    p.push(new PngPass{x0: 0, y0: 4, dx: 4, dy: 8});
+    p.push(new PngPass{x0: 2, y0: 0, dx: 4, dy: 4});
+    p.push(new PngPass{x0: 0, y0: 2, dx: 2, dy: 4});
+    p.push(new PngPass{x0: 1, y0: 0, dx: 2, dy: 2});
+    p.push(new PngPass{x0: 0, y0: 1, dx: 1, dy: 2});
+    return p;
+}
+
+//! gives 0 <= result, result <= 65542
+ByteInt png_pass_width(PngFacts f, PngPass p) { return (f.width + p.dx - 1 - p.x0) / p.dx; }
+//! gives 0 <= result, result <= 65542
+ByteInt png_pass_height(PngFacts f, PngPass p) { return (f.height + p.dy - 1 - p.y0) / p.dy; }
+//! needs 0 <= width, width <= 65542
+//! gives 0 <= result, result <= 524336
+ByteInt png_row_bytes(PngFacts f, ByteInt width) { return (width * f.channels * f.depth + 7) / 8; }
+
+//! needs 0 <= a, a <= 255, 0 <= b, b <= 255, 0 <= c, c <= 255
+//! gives 0 <= result, result <= 255
+export ByteInt png_nearest(ByteInt a, ByteInt b, ByteInt c) {
+    ByteInt pa = b - c;
+    ByteInt pb = a - c;
+    ByteInt pc = pa + pb;
+    if (pa < 0) { pa = -pa; }
+    if (pb < 0) { pb = -pb; }
+    if (pc < 0) { pc = -pc; }
+    if (pa <= pb && pa <= pc) { return a; }
+    if (pb <= pc) { return b; }
+    return c;
+}
+
+// Undoes the row filters of one pass. Rows go into `out` one after another without their filter
+// bytes. False if a row names a filter that does not exist.
+//! needs 0 <= from, 0 <= row, 0 <= rows, 1 <= back, from + rows * row + rows <= raw.len(), out.len() + rows * row <= 1073741824
+//! yes out.len() == was(out.len()) + rows * row
+Tainted bool png_unfilter(Bytes raw, ByteInt from, ByteInt row, ByteInt rows, ByteInt back, ByteBuffer out) {
+    ByteInt at = from;
+    //! keeps at == from + y * row + y, out.len() == start(out.len()) + y * row, y <= rows
+    for (ByteInt y = 0; y < rows; y += 1) {
+        ByteInt filter = raw.at(at);
+        at += 1;
+        ByteInt begin = out.len();
+        if (filter == 0) {
+            out.append(raw.slice(at, at + row));
+        } else if (filter == 1) {
+            //! keeps out.len() == begin + x, x <= row
+            for (ByteInt x = 0; x < row; x += 1) {
+                ByteInt a = 0;
+                if (x >= back) { a = out.at(begin + x - back); }
+                out.push((raw.at(at + x) + a) & 255);
+            }
+        } else if (filter == 2) {
+            //! keeps out.len() == begin + x, x <= row
+            for (ByteInt x = 0; x < row; x += 1) {
+                ByteInt b = 0;
+                if (y > 0) { b = out.at(begin + x - row); }
+                out.push((raw.at(at + x) + b) & 255);
+            }
+        } else if (filter == 3 || filter == 4) {
+            //! keeps out.len() == begin + x, x <= row
+            for (ByteInt x = 0; x < row; x += 1) {
+                ByteInt a = 0;
+                ByteInt b = 0;
+                ByteInt c = 0;
+                if (x >= back) { a = out.at(begin + x - back); }
+                if (y > 0) { b = out.at(begin + x - row); }
+                if (y > 0 && x >= back) { c = out.at(begin + x - row - back); }
+                ByteInt guess = (a + b) / 2;
+                if (filter == 4) { guess = png_nearest(a, b, c); }
+                out.push((raw.at(at + x) + guess) & 255);
+            }
+        } else {
+            return false;
+        }
+        at += row;
+    }
+    return true;
+}
+
+// Sample n of the row that begins at `row`, at the file's own depth. One the row has not got is 0.
+//! needs 0 <= row, row <= 1099511627776, 0 <= n, n <= 1048576, 1 <= depth, depth <= 16
+//! gives 0 <= result, result <= 65535
+ByteInt png_sample(Bytes px, ByteInt row, ByteInt n, ByteInt depth) {
+    if (depth == 8) {
+        if (row + n >= px.len()) { return 0; }
+        return px.at(row + n);
+    }
+    if (depth == 16) {
+        if (row + n * 2 + 2 > px.len()) { return 0; }
+        return halyard_be16(px, row + n * 2);
+    }
+    ByteInt bit = n * depth;
+    ByteInt lower = 8 - depth - bit % 8;        // the bits of the byte that come after the sample
+    if (lower < 0 || row + bit / 8 >= px.len()) { return 0; }
+    return (px.at(row + bit / 8) >>> lower) & ((1 << depth) - 1);
+}
+
+// The same share of 255 as v is of the most this depth can say, to the nearest.
+//! needs 0 <= v, v <= 65535, 1 <= depth, depth <= 16
+//! gives 0 <= result, result <= 255
+ByteInt png_to_eight(ByteInt v, ByteInt depth) {
+    if (depth == 8) { return v & 255; }
+    ByteInt most = (1 << depth) - 1;
+    ByteInt near = (v * 255 + most / 2) / most;
+    if (near > 255) { return 255; }
+    return near;
+}
+
+// Puts one pass's pixels in their places. False if a pixel names a colour the palette has not got.
+//! needs 0 <= from, from <= 1073741824, 0 <= wide, wide <= 65542, 0 <= high, high <= 65542
+Tainted bool png_place(PngFacts f, PngPass p, Bytes px, ByteInt from, ByteInt wide, ByteInt high, ByteBuffer rgba) {
+    ByteInt row = png_row_bytes(f, wide);
+    ByteInt colours = f.palette.len() / 3;
+    Tainted bool grey = f.kind == PNG_GREY || f.kind == PNG_GREY_ALPHA;
+    // A colour to leave out: two bytes of grey, or six of red, green and blue.
+    Tainted bool grey_key = grey && f.clear.len() >= 2;
+    Tainted bool colour_key = !grey && f.clear.len() >= 6;
+    for (ByteInt y = 0; y < high; y += 1) {
+        ByteInt begin = from + y * row;
+        ByteInt to = ((p.y0 + y * p.dy) * f.width + p.x0) * 4;
+        for (ByteInt x = 0; x < wide; x += 1) {
+            ByteInt n = x * f.channels;
+            ByteInt r = png_sample(px, begin, n, f.depth);
+            ByteInt g = r;
+            ByteInt b = r;
+            ByteInt a = 255;
+            if (f.kind == PNG_INDEXED) {
+                if (r >= colours) { return false; }
+                if (r < f.clear.len()) { a = f.clear.at(r); }
+                ByteInt entry = r * 3;
+                r = f.palette.at(entry);
+                g = f.palette.at(entry + 1);
+                b = f.palette.at(entry + 2);
+            } else {
+                if (!grey) {
+                    g = png_sample(px, begin, n + 1, f.depth);
+                    b = png_sample(px, begin, n + 2, f.depth);
+                }
+                if (grey_key && r == halyard_be16(f.clear, 0)) { a = 0; }
+                if (colour_key && r == halyard_be16(f.clear, 0) && g == halyard_be16(f.clear, 2) && b == halyard_be16(f.clear, 4)) { a = 0; }
+                if (f.kind == PNG_GREY_ALPHA) { a = png_to_eight(png_sample(px, begin, n + 1, f.depth), f.depth); }
+                if (f.kind == PNG_RGB_ALPHA) { a = png_to_eight(png_sample(px, begin, n + 3, f.depth), f.depth); }
+                r = png_to_eight(r, f.depth);
+                g = png_to_eight(g, f.depth);
+                b = png_to_eight(b, f.depth);
+            }
+            if (to < 0 || to > rgba.len() - 4) { return false; }
+            rgba.set(to, r);
+            rgba.set(to + 1, g);
+            rgba.set(to + 2, b);
+            rgba.set(to + 3, a);
+            to += p.dx * 4;
+        }
+    }
+    return true;
+}
+
+DeadeyePictureResult png_pixels(PngFacts f, Bytes packed, HalyardAllowance allowance) {
+    List<PngPass> passes = png_passes(f.interlaced);
+    ByteInt want = 0;
+    //! keeps 0 <= want, want <= 1073741824
+    for (int i = 0; i < passes.len(); i += 1) {
+        ByteInt wide = png_pass_width(f, passes[i]);
+        if (wide > 0) { want += png_pass_height(f, passes[i]) * (1 + png_row_bytes(f, wide)); }
+        if (want > HALYARD_MOST_BYTES) { return deadeye_no_picture("too_large"); }
+    }
+    if (!halyard_spend(allowance, want * 2 + f.width * f.height * 4)) { return deadeye_no_picture("too_much_work"); }
+    InflateResult unpacked = halyard_inflate(packed, want, allowance);
+    if (let raw = unpacked.data) {
+        ByteBuffer rows = byte_buffer(0);
+        ByteInt back = (f.channels * f.depth + 7) / 8;
+        ByteInt at = 0;
+        //! keeps 0 <= at, at <= raw.len(), rows.len() <= at
+        for (int i = 0; i < passes.len(); i += 1) {
+            ByteInt row = png_row_bytes(f, png_pass_width(f, passes[i]));
+            ByteInt high = png_pass_height(f, passes[i]);
+            if (row > 0) {
+                if (high * (1 + row) > raw.len() - at) { return deadeye_no_picture("too_short"); }
+                if (!png_unfilter(raw, at, row, high, back, rows)) { return deadeye_no_picture("bad_filter"); }
+                at += high * (1 + row);
+            }
+        }
+        Bytes px = rows.freeze();
+        ByteBuffer rgba = halyard_zeros(f.width * f.height * 4);
+        at = 0;
+        //! keeps 0 <= at, at <= px.len(), rgba.len() == f.width * f.height * 4
+        for (int i = 0; i < passes.len(); i += 1) {
+            ByteInt wide = png_pass_width(f, passes[i]);
+            ByteInt high = png_pass_height(f, passes[i]);
+            if (wide > 0) {
+                if (!png_place(f, passes[i], px, at, wide, high, rgba)) { return deadeye_no_picture("bad_palette_index"); }
+                at += high * png_row_bytes(f, wide);
+                if (at > px.len()) { return deadeye_no_picture("too_short"); }
+            }
+        }
+        return deadeye_picture(f.width, f.height, rgba.freeze());
+    }
+    return deadeye_no_picture(unpacked.error);
+}
+
+// "" if the first chunk describes a picture this file may hold.
+//! needs 0 <= at, at + 13 <= b.len()
+string png_header(PngFacts f, Bytes b, ByteInt at, HalyardAllowance allowance) {
+    ByteInt width = halyard_be32(b, at);
+    ByteInt height = halyard_be32(b, at + 4);
+    ByteInt depth = b.at(at + 8);
+    ByteInt kind = b.at(at + 9);
+    if (!png_depth_allowed(kind, depth) || b.at(at + 10) != 0 || b.at(at + 11) != 0 || b.at(at + 12) > 1) {
+        return "bad_header";
+    }
+    if (!deadeye_size_allowed(allowance, width, height)) { return "too_large"; }
+    f.width = width;
+    f.height = height;
+    f.depth = depth;
+    f.kind = kind;
+    f.channels = png_channels(kind);
+    f.interlaced = b.at(at + 12) == 1;
+    return "";
+}
+
+Tainted bool png_clear_allowed(PngFacts f, ByteInt len) {
+    if (f.kind == PNG_GREY) { return len == 2; }
+    if (f.kind == PNG_RGB) { return len == 6; }
+    return f.kind == PNG_INDEXED && len > 0 && len <= f.palette.len() / 3;
+}
+
+//! yes 8 <= b.len()
+export Tainted bool deadeye_is_png(Bytes b) {
+    return b.len() >= 8 && halyard_be32(b, 0) == 0x89504E47 && halyard_be32(b, 4) == 0x0D0A1A0A;
+}
+
+export DeadeyeSize deadeye_png_size(Bytes b) {
+    if (!deadeye_is_png(b) || b.len() < 24) { return new DeadeyeSize{width: 0, height: 0}; }
+    return new DeadeyeSize{width: halyard_be32(b, 16), height: halyard_be32(b, 20)};
+}
+
+export DeadeyePictureResult deadeye_png(Bytes b, HalyardAllowance allowance) {
+    if (!deadeye_is_png(b)) { return deadeye_no_picture("not_png"); }
+    if (!halyard_spend(allowance, b.len() * 2)) { return deadeye_no_picture("too_much_work"); }
+    List<int> table = png_read_crc_table();
+    PngFacts f = new PngFacts{
+        width: 1, height: 1, depth: 1, kind: 0, channels: 1, interlaced: false, palette: bytes(""), clear: bytes("")
+    };
+    ByteBuffer packed = byte_buffer(0);
+    Tainted bool started = false;       // IHDR has come
+    Tainted bool closed = false;        // something has come after the picture data
+    ByteInt at = 8;
+    //! keeps 8 <= at, at <= b.len(), packed.len() <= at
+    //! falls b.len() - at
+    while (true) {
+        if (b.len() - at < 12) { return deadeye_no_picture("truncated"); }
+        ByteInt len = halyard_be32(b, at);
+        ByteInt name = halyard_be32(b, at + 4);
+        ByteInt data = at + 8;
+        if (len > b.len() - at - 12) { return deadeye_no_picture("truncated"); }
+        if (png_read_crc(table, b, at + 4, data + len) != halyard_be32(b, data + len)) { return deadeye_no_picture("bad_checksum"); }
+        if (started == (name == PNG_IHDR)) { return deadeye_no_picture("bad_order"); }
+        if (name == PNG_IHDR) {
+            if (len != 13) { return deadeye_no_picture("bad_header"); }
+            string why = png_header(f, b, data, allowance);
+            if (why != "") { return deadeye_no_picture(why); }
+            started = true;
+        } else if (name == PNG_IDAT) {
+            if (closed) { return deadeye_no_picture("bad_order"); }
+            packed.append(b.slice(data, data + len));
+        } else if (name == PNG_IEND) {
+            if (packed.len() == 0) { return deadeye_no_picture("no_picture_data"); }
+            if (f.kind == PNG_INDEXED && f.palette.len() == 0) { return deadeye_no_picture("no_palette"); }
+            return png_pixels(f, packed.freeze(), allowance);
+        } else {
+            if (packed.len() > 0) { closed = true; }
+            if (name == PNG_PLTE) {
+                Tainted bool wrong = f.kind == PNG_GREY || f.kind == PNG_GREY_ALPHA || len == 0 || len > 768 || len % 3 != 0;
+                if (f.kind == PNG_INDEXED && len / 3 > (1 << f.depth)) { wrong = true; }
+                if (wrong) { return deadeye_no_picture("bad_palette"); }
+                if (closed || f.palette.len() > 0 || f.clear.len() > 0) { return deadeye_no_picture("bad_order"); }
+                f.palette = b.slice(data, data + len);
+            } else if (name == PNG_TRNS) {
+                if (closed || f.clear.len() > 0) { return deadeye_no_picture("bad_order"); }
+                if (!png_clear_allowed(f, len)) { return deadeye_no_picture("bad_transparency"); }
+                f.clear = b.slice(data, data + len);
+            } else if ((name & 0x20000000) == 0) {
+                return deadeye_no_picture("unknown_chunk");
+            }
+        }
+        at = data + len + 4;
+    }
+}
+
+string png_test(string hex) { return deadeye_png(halyard_test_bytes(hex), halyard_photo_allowance()).error; }
+
+Tainted bool png_test_gives(string hex, string pixels) {
+    DeadeyePictureResult r = deadeye_png(halyard_test_bytes(hex), halyard_photo_allowance());
+    if (let p = r.picture) { return r.error == "" && p.rgba == halyard_test_bytes(pixels); }
+    return false;
+}
+
+const string PNG_TEST_RGB = "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73000000154944415478da63fccfc0c0f89f81898101c8f80f001b190401bd4114180000000049454e44ae426082";
+
+test "Deadeye opens a PNG in full colour, undoing its row filters" {
+    DeadeyePictureResult r = deadeye_png(halyard_test_bytes(PNG_TEST_RGB), halyard_photo_allowance());
+    if (let p = r.picture) {
+        assert(p.width == 2 && p.height == 2);
+        assert(p.rgba == halyard_test_bytes("ff0000ff00ff00ffff00ffff00ffffff"));
+    } else { assert(false); }
+}
+
+test "Deadeye opens a PNG with a palette and see-through colours, and refuses a colour that is not there" {
+    assert(png_test_gives("89504e470d0a1a0a0000000d4948445200000003000000010203000000668efc2700000006504c54450a141e28323cd51bb4e90000000174524e5307de824dc50000000a4944415478da631000000012001108debdc30000000049454e44ae426082", "0a141e0728323cff0a141e07"));
+    assert(png_test("89504e470d0a1a0a0000000d4948445200000003000000010203000000668efc2700000006504c54450a141e28323cd51bb4e90000000a4944415478da6330000000320031c440e2770000000049454e44ae426082") == "bad_palette_index");
+}
+
+test "Deadeye refuses a PNG chunk it must understand, and drops one it need not and what follows the end" {
+    assert(png_test("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55000000014556494c78c50e3f120000000a4944415478da63e00400000b000a6ea3941f0000000049454e44ae426082") == "unknown_chunk");
+    assert(png_test_gives("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b55000000016556496c78914b34b40000000a4944415478da63e00400000b000a6ea3941f0000000049454e44ae4260826d6f7265", "090909ff"));
+}
+
+test "Deadeye refuses a PNG that is too large before unpacking it, and a filter that does not exist" {
+    assert(png_test("89504e470d0a1a0a0000000d4948445200004e2000004e200800000000c61b19e5000000094944415478da63000000010001b10db6930000000049454e44ae426082") == "too_large");
+    assert(png_test("89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a4944415478da63e504000015000f5a49c14d0000000049454e44ae426082") == "bad_filter");
+}
+
+test "Deadeye refuses a PNG cut short anywhere, and one with any one byte changed in its header" {
+    Bytes whole = halyard_test_bytes(PNG_TEST_RGB);
+    for (ByteInt n = 0; n < whole.len(); n += 1) {
+        assert(deadeye_png(whole.slice(0, n), halyard_photo_allowance()).error != "");
+    }
+    for (int i = 0; i < 33; i += 1) {
+        ByteBuffer b = byte_buffer(0);
+        b.append(whole);
+        b.set(i, b.at(i) ^ 1);
+        assert(deadeye_png(b.freeze(), halyard_photo_allowance()).error != "");
+    }
+}

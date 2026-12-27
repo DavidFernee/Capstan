@@ -1,0 +1,457 @@
+// Halyard: decodes VP9 film (the published specification, version 0.6, profile 0), one packet at a time.
+//
+// Eight bits a sample and colours at half size, which is how film on the web is made. A film may change
+// size, up to VP9_MOST_SIDE a side. Every place in the pictures it remembers goes through video.cap, so what a
+// file says can spoil the picture and nothing else.
+
+import "picture.cap";
+import "inflate.cap";
+import "pack.cap";
+import "video.cap";
+import "vp9_tables.cap";
+import "vp9_bits.cap";
+import "vp9_head.cap";
+import "vp9_block.cap";
+import "vp9_smooth.cap";
+
+const int VP9_MOST_ROOM = 16777216;     // samples of brightness in a picture's room
+const int VP9_LARGE_HEIGHT = 720;       // from this on, colours are most often made as for high definition
+const int VP9_PICTURES = 9;             // one for each place that keeps one, and the one being made
+
+// Makes room for pictures of this size. Those that are kept move to where they belong in the larger room.
+//! needs 1 <= width, width <= 16384, 1 <= height, height <= 16384
+string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
+    ByteInt wide = ((width + 63) >>> 6) * 64;
+    ByteInt high = ((height + 63) >>> 6) * 64;
+    ByteInt old_wide = d.wide_room;
+    ByteInt old_high = d.high_room;
+    if (wide <= old_wide && high <= old_high) { return ""; }
+    if (wide < old_wide) { wide = old_wide; }
+    if (high < old_high) { high = old_high; }
+    ByteInt all = wide * high;
+    if (all > VP9_MOST_ROOM) { return "too_large"; }
+    ByteInt need = (all + (all >>> 1)) * VP9_PICTURES;
+    vp9_grow(d.frames, need);
+    ByteInt old = old_wide * old_high;
+    // From the last sample to the first, so that none is written over before it has moved.
+    //! keeps 0 <= i, i <= 9
+    //! falls i
+    for (int i = VP9_PICTURES; i > 0; i -= 1) {
+        ByteInt from = (old + (old >>> 1)) * (i - 1);
+        ByteInt to = (all + (all >>> 1)) * (i - 1);
+        vp9_move(d.frames, from + old + (old >>> 2), old_wide >>> 1, to + all + (all >>> 2), wide >>> 1, old_high >>> 1);
+        vp9_move(d.frames, from + old, old_wide >>> 1, to + all, wide >>> 1, old_high >>> 1);
+        vp9_move(d.frames, from, old_wide, to, wide, old_high);
+    }
+    d.wide_room = wide;
+    d.high_room = high;
+    return "";
+}
+
+// Makes a buffer n bytes long, if it is shorter.
+//! needs n <= 1073741824
+void vp9_grow(ByteBuffer b, ByteInt n) {
+    ByteInt start = b.len();
+    //! keeps b.len() == i
+    for (ByteInt i = start; i < n; i += 1) { b.push(0); }
+}
+
+// Moves `high` rows of `wide` samples on in the buffer, to rows that are at least as long.
+//! needs 0 <= at, at <= 4294967296, 0 <= wide, wide <= 16384, 0 <= to, to <= 4294967296, 0 <= stride, stride <= 16384, 0 <= high, high <= 16384
+void vp9_move(ByteBuffer frames, ByteInt at, ByteInt wide, ByteInt to, ByteInt stride, ByteInt high) {
+    //! keeps 0 <= i, i <= high
+    //! falls i
+    for (ByteInt i = high; i > 0; i -= 1) {
+        ByteInt a = at + (i - 1) * wide;
+        ByteInt b = to + (i - 1) * stride;
+        //! keeps 0 <= j, j <= wide
+        //! falls j
+        for (ByteInt j = wide; j > 0; j -= 1) { video_set(frames, b + j - 1, video_at(frames, a + j - 1)); }
+    }
+}
+
+// A picture that no place keeps.
+//! gives 0 <= result, result <= 8
+ByteInt vp9_free_picture(Vp9 d) {
+    for (int i = 0; i < VP9_PICTURES; i += 1) {
+        Tainted bool used = false;
+        for (int k = 0; k < 8; k += 1) {
+            if (video_at(d.places, k) == i + 1) { used = true; }
+        }
+        if (!used) { return i; }
+    }
+    return 0;
+}
+
+// What the header's size means for what is remembered of the frame before.
+void vp9_settle(Vp9 d) {
+    Tainted bool same = d.started && d.head.width == d.last_width && d.head.height == d.last_height;
+    if (!same) {
+        ByteInt squares = d.head.cols * d.head.rows;
+        if (d.cells < squares && squares <= 4194304) { d.cells = squares; }
+        vp9_grow(d.squares, d.cells * 96);
+        vp9_grow(d.maps, d.cells * 2);
+        video_fill(d.squares, 0, d.cells * 96, 0);
+        video_fill(d.maps, 0, d.cells * 2, 0);
+        d.squares_now = 0;
+        d.squares_before = d.cells;
+        d.maps_now = 0;
+        d.maps_before = d.cells;
+    }
+    d.same_motion = same && d.last_shown && !d.head.strict && !d.head.alone;
+    d.last_width = d.head.width;
+    d.last_height = d.head.height;
+    d.last_shown = d.head.shown;
+    d.started = true;
+}
+
+// How much each segment's coefficients are multiplied by.
+void vp9_steps_of(Vp9 d, Vp9Tile t) {
+    for (int i = 0; i < 8; i += 1) {
+        ByteInt step = d.head.step;
+        if (vp9_segment_has(d, i, 0)) {
+            step = vp9_segment_number(d, i, 0);
+            if (!d.head.segment_plain) { step += d.head.step; }
+            step = video_between(0, 255, step);
+        }
+        video_set_wide(t.steps, i * 4, video_wide(d.wide, VP9_DC + video_between(0, 255, step + d.head.step_first)));
+        video_set_wide(t.steps, i * 4 + 1, video_wide(d.wide, VP9_AC + step));
+        video_set_wide(t.steps, i * 4 + 2, video_wide(d.wide, VP9_DC + video_between(0, 255, step + d.head.step_colour_first)));
+        video_set_wide(t.steps, i * 4 + 3, video_wide(d.wide, VP9_AC + video_between(0, 255, step + d.head.step_colour)));
+    }
+}
+
+// Where tile n of 2 to the `log` begins, in squares, of `squares`.
+//! needs 0 <= n, n <= 64, 0 <= squares, squares <= 2048, 0 <= log, log <= 6
+//! gives 0 <= result, result <= 2048
+ByteInt vp9_tile_start(int n, ByteInt squares, ByteInt log) {
+    ByteInt at = ((n * ((squares + 7) >>> 3)) >>> log) * 8;
+    if (at > squares) { return squares; }
+    return at;
+}
+
+// Reads one tile, whose data is from `at` to `end`.
+//! needs 0 <= at, at <= 1073741824, 0 <= end, end <= 1073741824, 0 <= top, top <= 2048, 0 <= bottom, bottom <= 2048
+void vp9_read_tile(Vp9Tile t, Bytes data, ByteInt at, ByteInt end, ByteInt top, ByteInt bottom) {
+    Vp9Bits b = t.b;
+    vp9_bits_begin(b, data, at, end);
+    for (int row = 0; row <= 2040; row += 8) {
+        if (row >= top && row < bottom && !t.broken) {
+            video_fill(t.left_marks, 0, 48, 0);
+            video_fill(t.left_parts, 0, 8, 0);
+            video_fill(t.left_guess, 0, 8, 0);
+            for (int col = 0; col <= 2040 && col < t.to; col += 8) {
+                if (col >= t.from) { vp9_large_square(t, row, col); }
+            }
+            if (!vp9_bits_good(b)) { t.broken = true; }
+        }
+    }
+}
+
+// Reads all the tiles, which are from `from` to `end` of the data.
+//! needs 0 <= from, from <= 1073741824, 0 <= end, end <= 1073741824
+string vp9_read_tiles(Vp9 d, Vp9Tile t, Bytes data, ByteInt from, ByteInt end) {
+    ByteInt at = from;
+    ByteInt down = 1 << d.head.tiles_down;
+    ByteInt across = 1 << d.head.tiles_across;
+    //! keeps 0 <= at, at <= 1073741824
+    for (int i = 0; i < 8 && i < down; i += 1) {
+        //! keeps 0 <= at, at <= 1073741824
+        for (int j = 0; j < 64 && j < across; j += 1) {
+            ByteInt stop = end;
+            if (i + 1 < down || j + 1 < across) {
+                if (at + 4 > end || end > data.len()) { return "truncated"; }
+                ByteInt size = (data.at(at) << 24) | (data.at(at + 1) << 16) | (data.at(at + 2) << 8) | data.at(at + 3);
+                at += 4;
+                if (size > end - at) { return "truncated"; }
+                stop = at + size;
+            }
+            if (stop <= at) { return "truncated"; }
+            t.from = vp9_tile_start(j, d.head.cols, d.head.tiles_across);
+            t.to = vp9_tile_start(j + 1, d.head.cols, d.head.tiles_across);
+            vp9_read_tile(t, data, at, stop, vp9_tile_start(i, d.head.rows, d.head.tiles_down), vp9_tile_start(i + 1, d.head.rows, d.head.tiles_down));
+            if (t.broken) { return "bad_block"; }
+            at = stop;
+        }
+    }
+    return "";
+}
+
+// A film as it is read, and the picture there is to show: which of those kept, and its size, or a size of 0
+// for none.
+//! always 0 <= picture, picture <= 255, 0 <= width, width <= 16384, 0 <= height, height <= 16384
+export opaque struct Vp9Film {
+    Vp9Tile tile;
+    ByteBuffer parts;           // how colour differences go into red, green and blue
+    ByteInt picture;
+    ByteInt width;
+    ByteInt height;
+}
+
+// A film of which nothing has been read yet.
+export Vp9Film vp9_film() {
+    ByteBuffer parts = byte_buffer(0);
+    video_add_wide(parts, "409 100 208 516 459 55 136 541 430 48 167 548 359 88 183 454 403 48 120 475 377 42 146 482");
+    return new Vp9Film{tile: vp9_tile(), parts: parts, picture: 0, width: 0, height: 0};
+}
+
+string vp9_show_again(Vp9Film film) {
+    Vp9 d = film.tile.d;
+    ByteInt p = video_at(d.places, d.head.which) - 1;
+    if (p < 0) { return "no_reference"; }
+    ByteInt width = halyard_get(d.shapes, p * 2);
+    ByteInt height = halyard_get(d.shapes, p * 2 + 1);
+    if (width < 1 || height < 1 || width > VP9_MOST_SIDE || height > VP9_MOST_SIDE) { return "no_reference"; }
+    film.picture = p;
+    film.width = width;
+    film.height = height;
+    d.last_shown = true;
+    return "";
+}
+
+// Decodes the frame that is from `at` to `end` of the data. Gives "" or what is wrong.
+//! needs 0 <= at, at <= 1073741824, 0 <= end, end <= 1073741824
+string vp9_frame(Vp9Film film, Bytes data, ByteInt at, ByteInt end) {
+    Vp9Tile t = film.tile;
+    Vp9 d = film.tile.d;
+    Vp9Plain plain = new Vp9Plain{data: data, at: at * 8, ran_out: false};
+    string why = vp9_head(d, plain);
+    if (why != "") { return why; }
+    if (d.head.again) { return vp9_show_again(film); }
+    ByteInt first = (plain.at + 7) >>> 3;
+    ByteInt rest = first + d.head.next;
+    if (first > end || rest > end || end > data.len()) { return "truncated"; }
+    if (d.head.width * d.head.height > VP9_MOST_PIXELS) { return "too_large"; }
+    why = vp9_make_room(d, d.head.width, d.head.height);
+    if (why != "") { return why; }
+    vp9_settle(d);
+    Vp9Bits b = t.b;
+    vp9_bits_begin(b, data, first, rest);
+    vp9_chances(d, b);
+    if (!vp9_bits_good(b)) { return "bad_header"; }
+    ByteInt all = d.wide_room * d.high_room;
+    ByteInt picture = vp9_free_picture(d);
+    ByteInt base = picture * (all + (all >>> 1));
+    if (base > HALYARD_MOST_BYTES) { return "too_large"; }
+    vp9_begin(t, base);
+    vp9_steps_of(d, t);
+    why = vp9_read_tiles(d, t, data, rest, end);
+    if (why != "") { return why; }
+    vp9_smooth(d, base);
+    vp9_learn(d);
+    halyard_put(d.shapes, picture * 2, d.head.width);
+    halyard_put(d.shapes, picture * 2 + 1, d.head.height);
+    for (int i = 0; i < 8; i += 1) {
+        if (((d.head.refresh >>> i) & 1) == 1) { video_set(d.places, i, picture + 1); }
+    }
+    ByteInt squares = d.squares_before;
+    d.squares_before = d.squares_now;
+    d.squares_now = squares;
+    if (d.head.segments && d.head.segment_map) {
+        ByteInt maps = d.maps_before;
+        d.maps_before = d.maps_now;
+        d.maps_now = maps;
+    }
+    if (d.head.shown) {
+        film.picture = picture;
+        film.width = d.head.width;
+        film.height = d.head.height;
+    }
+    return "";
+}
+
+// Decodes a packet: one frame, or up to eight in a row with a list of their lengths at the end. Gives "" or
+// what is wrong.
+export string vp9_packet(Vp9Film film, Bytes data) {
+    film.width = 0;
+    film.height = 0;
+    if (data.len() < 1 || data.len() > HALYARD_MOST_BYTES) { return "truncated"; }
+    ByteInt last = data.at(data.len() - 1);
+    ByteInt each = ((last >>> 3) & 3) + 1;
+    ByteInt frames = (last & 7) + 1;
+    ByteInt list = 2 + each * frames;
+    if ((last >>> 5) != 6 || data.len() < list) { return vp9_frame(film, data, 0, data.len()); }
+    if (data.at(data.len() - list) != last) { return vp9_frame(film, data, 0, data.len()); }
+    ByteInt at = 0;
+    ByteInt end = data.len() - list;
+    //! keeps 0 <= at, at <= end
+    for (int i = 0; i < 8 && i < frames; i += 1) {
+        ByteInt size = 0;
+        //! keeps 0 <= size, size <= 4294967295
+        for (int k = 0; k < 4 && k < each; k += 1) { size = size | (video_byte(data, end + 1 + i * each + k) << (8 * k)); }
+        if (size > end - at) { return "truncated"; }
+        if (size > 0) {
+            string why = vp9_frame(film, data, at, at + size);
+            if (why != "") { return why; }
+        }
+        at += size;
+    }
+    return "";
+}
+
+// The byte at a place of the data, or 0.
+//! gives 0 <= result, result <= 255
+ByteInt video_byte(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// ---- what there is to show ------------------------------------------------------------
+
+// The size of the picture to show, or 0 for none.
+//! gives 0 <= result, result <= 16384
+export ByteInt vp9_film_width(Vp9Film film) { return film.width; }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt vp9_film_height(Vp9Film film) { return film.height; }
+
+// How much of each colour difference goes into red, green (twice) and blue, in units of 1/256.
+//! needs 0 <= way, way <= 3
+//! gives 0 <= result, result <= 1023
+ByteInt vp9_colour_part(ByteBuffer parts, ByteInt colours, Tainted bool full, int way) {
+    int at = way;
+    if (colours == 2 || colours == 4) { at += 4; }
+    if (colours == 5) { at += 8; }
+    if (full) { at += 12; }
+    return video_wide(parts, at) & 1023;
+}
+
+// Writes the picture to show into `out`, which is made longer if it has to be: red, green, blue and 255 for
+// each sample, row by row. Nothing is written if there is none.
+export void vp9_film_rgba(Vp9Film film, ByteBuffer out) {
+    Vp9 d = film.tile.d;
+    ByteInt width = film.width;
+    ByteInt height = film.height;
+    ByteInt wide = d.wide_room;
+    ByteInt all = wide * d.high_room;
+    if (width * height > VP9_MOST_PIXELS) { return; }
+    vp9_grow(out, width * height * 4);
+    ByteInt base = film.picture * (all + (all >>> 1));
+    // A film that does not say how its colours were made is taken to follow the habit for its size.
+    ByteInt colours = d.head.colours;
+    if (colours == 0 && height >= VP9_LARGE_HEIGHT) { colours = 2; }
+    Tainted bool full = d.head.full;
+    ByteInt red = vp9_colour_part(film.parts, colours, full, 0);
+    ByteInt green = vp9_colour_part(film.parts, colours, full, 1);
+    ByteInt green_more = vp9_colour_part(film.parts, colours, full, 2);
+    ByteInt blue = vp9_colour_part(film.parts, colours, full, 3);
+    int times = 298;
+    int least = 16;
+    if (full) { times = 256; least = 0; }
+    for (ByteInt y = 0; y < height; y += 1) {
+        ByteInt line = base + y * wide;
+        ByteInt colour = base + all + (y >>> 1) * (wide >>> 1);
+        ByteInt to = y * width * 4;
+        for (ByteInt x = 0; x < width; x += 1) {
+            ByteInt v = (video_at(d.frames, line + x) - least) * times + 128;
+            ByteInt b = video_at(d.frames, colour + (x >>> 1)) - 128;
+            ByteInt r = video_at(d.frames, colour + (all >>> 2) + (x >>> 1)) - 128;
+            video_dot(out, to + x * 4, (v + red * r) >> 8);
+            video_dot(out, to + x * 4 + 1, (v - green * b - green_more * r) >> 8);
+            video_dot(out, to + x * 4 + 2, (v + blue * b) >> 8);
+            video_set(out, to + x * 4 + 3, 255);
+        }
+    }
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// Two invented clips of 80 by 56 samples, written by an independent encoder. What every picture must be is
+// from an independent decoder, as the Adler-32 of its three planes.
+
+List<string> vp9_test_learns() {
+    List<string> v = new List<string>();
+    v.push("824983420004f003743638241c19680000807cad06bff5a000007fb1e6cdc901f94ec549633f4254d59b87231bc8678e1d9d4c875190584f06c3ed08f75c620798fd7cd36f543b0643a54792df54e3154e5525bedae18febfa4d68439968b5158743b1c5c88fbe26ef0da23024b81c94bc8dad17f699137a6d3808fc6ec7ee3a32973fc01e4632893c79b2756272b53d3e44dd38426fd81dc516f9ef4f3a30755f03fe3e0dfbf87c48e9ba4c91f1fa0143e45b88af0cf98c926db61a283231fa38c2292f4751e349eace417778410fb7fe0929a5ad32263668169543ed308d56bd3f8b3b3361d0c94844036632e096ab08d795604e2fee3a908199aef71ad64428a29f51af79445966ff0f7df36f7a2afcb4c2572a8b22b555063e143a0cbc6966a5755317321d2525396f73009a8eb9ba16d6334923390dcf52d0f3e58bfeae4b506baf942e317d5a2c7eaa53660223ad984db4281533687fe06dad836fccca957f97f2bda94832d66ea7cf42ac6e6916bbbb4b362679b16eaa85416894aa84c064fa90a08125d6f786f1da87fd00b6ed812297d1dc45a8c35a34230f201782c484f98751c7c94e36aef3ac7b1a229910274f908fceb52102ec397f3d47d695b0b562f29fc830c623d4ff5e343fe81a889eeaea2995608be5efb1bb7dfe245028c7fa8da69d0e0bb820e88c870ed24771d1cddcc006c3e3e043752acf9d81b4");
+    v.push("860040929898568000037000007fbe6fffcfb3c5d91007fe108768c409311b5389379e74a52ad7b1c30183afd96967f4cec01b50dd84ee807f8e9389cd66fcad294f8f7c11e7b022b53e72b96c5b23e82558937ef000561b8980");
+    v.push("860040929840568000037000007e7ad4180f29be5cf3ea7c3c43bbc06f1ea77cf474578793b74cafedd761e3980ff77813cce4081cef90c557a0e3319be72992056e652e8e5eb252b1fdab2fdf9e7f80");
+    v.push("860040929848568000036000007f7cbcb0939185343994aff3b018cb326469cb43798257420ecb14a20c3a482c68faf0f8ca81211e71dbe6d3bee2adf013e653c8100614f186269f178cc99c78a72f2286d0485800");
+    v.push("860040929834568000036000007ef59bbbe8fc90c2c4b6056521c2af52c30062a80dd55e6d879790e57068f54d4eca5fe412e61cff62d18de5836ce2bc7e3ac71fd952e17bb3dbd9b70b5c2d5d127e70b879acd6b502f51877e9ee97d758ee918be09f68750e1c1af62579baed692dea97e9b32000");
+    v.push("86004092881c568000037000007fb0ea978da563f5ba7062d9d953869e184a788bd53209831b84880587242ec09694c86511ee4c53a2f93acaa90eeea332db030233bb26bdecf67d5523059b1b8c2a13382a82b3388a5b9d9ef0fa24fe68621c2c31d1c8e893f97196f93aee0ed800");
+    v.push("860040928804568000037000007e5398bcee729e790bd28540db639e1fd3b510968923920a0a1afde95b75ff0d62290ccfdb78a9efe51b3204fe44689d6899b206dbd9d41c44fdc070b5b5992da34f91772c84b28f54c48cbc921b575395cdd97a2e66965b79e68fddc4ebd140");
+    v.push("860040929830568000037000007b94d4e9d7f921ab07c40f2320f80ba611e36a2e4b9f7d43eb98442ba221098b78752d838d43e4b6f12f2c10e5b425d9dade94cc01479e7f22f98f9af1e18716585f43a37c33c34afba56d19eb9e33fa7260");
+    return v;
+}
+
+List<string> vp9_test_hides() {
+    List<string> v = new List<string>();
+    v.push("834983420004f0037100e0907066e00000c07000007e4d793261dff30f7f5dd3d31490894db18c7457ef80d0e42372bd7b857b71ea247d86967079b0b02ff155a6bec8139177aed150eccfdf16134aacc2cf129f02878a7fa119e2f96bb1d3f3e26b9529ba30426320c1ebe785dd32d55a7d2fcf2029333af2a1e8f08ea4eccbbb9ee50597fd28d2ad214bed3ba881d19b747a117599151ac26b0090fbabda0558de308f2d281565e1192d8b26f8df8f3328cab9c14e8a9fc8c0a7e024a1bd7a8d56f5485ff06e06741c063b743859726b99536e6d6cbd38cd20e29f466d15ce10ef4f3b235b0661adf4ed37225957e0c85a443c554d3036177f9f5131173816fe1ff9296e34fcfb86d11f563f929ef5e29cf337a775edc867890b41e52d493960800018b4a442e700");
+    v.push("87010249181c120e0cdc0000187000007fc53f8bfed08870bd22ba5abfc7f8c67f0a0d29cd3fd22182cb3dd108403529ad9ae3c257e3ebf180");
+    v.push("870102480007048383370000062000005d84e9e5f56d9ee3a2467e544b121af67a8704b0");
+    v.push("8701024800070483833700000670000019421f31e755f1e813576f7374f8a8d973007d9037e6000291a9e4f32fbaeea8db120ed8ea36f480");
+    v.push("84c93068570009e006ec7070483833800000607000007f8ef57aae01c66fff00c555603ec107ce375ef3e52fd293b16ccd509c9b20e8db39414fef9b6d06af112d000f72accbfa46f238ec177999a59efb8dce52c2a261c9f51223cf34310dd59e649b488c0a4525e9dc6fb9cfc75e1eaac396973bb82690ddc91a1dd83504ad8b3f6e40e6cdaa8787bb0ccfeb09507818d9e30d88ac8b87888d2e9f70dbe0e37fab13caa5f79ba9a9f40db7ad378eec18396744b5e81ec242758e4077c7bb1eed07d28504b1c2619d1b30d24f8445a8a1129d7a1fc50053659aca889bba54f31884673bfcfa8a5192d8d3d7363182a5c1536bd72c9f4c7aa1b76eefa3dd859865cf50e09bff8a7cb1edfb46d400");
+    v.push("8b");
+    v.push("88");
+    v.push("870102480007048383370000066000007a321c8685777417cfd5b760be04a307c173a25eaf11b04a8e309ddcd08b60c0c1e404ea4fcc2da8");
+    return v;
+}
+
+// The Adler-32 of the picture to show, or 0 for none.
+ByteInt vp9_test_sum(Vp9Film film) {
+    Vp9 d = film.tile.d;
+    ByteBuffer planes = byte_buffer(0);
+    ByteInt all = d.wide_room * d.high_room;
+    ByteInt base = film.picture * (all + (all >>> 1));
+    if (film.width == 0) { return 0; }
+    for (int plane = 0; plane < 3; plane += 1) {
+        ByteInt part = video_is(plane > 0);
+        ByteInt from = base;
+        if (plane > 0) { from = base + all + (plane - 1) * (all >>> 2); }
+        for (ByteInt y = 0; y < ((film.height + part) >>> part); y += 1) {
+            for (ByteInt x = 0; x < ((film.width + part) >>> part); x += 1) { planes.push(video_at(d.frames, from + y * (d.wide_room >>> part) + x)); }
+        }
+    }
+    return halyard_adler32(planes.freeze());
+}
+
+// Whether the clip's pictures have these sums, in order, each as its two halves.
+bool vp9_test_right(List<string> clip, List<int> sums) {
+    Vp9Film film = vp9_film();
+    int next = 0;
+    for (int i = 0; i < clip.len(); i += 1) {
+        if (vp9_packet(film, halyard_test_bytes(clip[i])) != "") { return false; }
+        if (vp9_film_width(film) > 0) {
+            if (next + 1 >= sums.len() || vp9_film_width(film) != 80 || vp9_film_height(film) != 56 || vp9_test_sum(film) != sums[next] * 65536 + sums[next + 1]) { return false; }
+            next += 2;
+        }
+    }
+    return next == sums.len();
+}
+
+test "VP9 frames that learn from one another, hidden ones too, open exactly" { assert(vp9_test_right(vp9_test_learns(), halyard_numbers("33585 49383 46855 46505 5980 46642 38022 44364 21055 43961 46808 42558 13240 41311 8691 39324"))); }
+
+test "VP9 frames that use no others and are shown later open exactly" { assert(vp9_test_right(vp9_test_hides(), halyard_numbers("35037 51189 17778 50105 2174 51294 45064 46103 45470 47646 45064 46103 44514 49293"))); }
+
+test "a VP9 clip cut short or changed anywhere never stops the program" {
+    List<string> clip = vp9_test_hides();
+    int refused = 0;
+    for (int round = 0; round < 24; round += 1) {
+        Vp9Film film = vp9_film();
+        ByteBuffer rgba = byte_buffer(0);
+        for (int i = 0; i < clip.len(); i += 1) {
+            Bytes whole = halyard_test_bytes(clip[i]);
+            ByteBuffer changed = byte_buffer(0);
+            for (int j = 0; j < whole.len() && (round >= 4 || j < whole.len() - round * 9); j += 1) {
+                if (round >= 4 && (j * 7 + i * 3) % 41 == round) { changed.push((whole.at(j) + round * 29) & 255); } else { changed.push(whole.at(j)); }
+            }
+            if (vp9_packet(film, changed.freeze()) != "") { refused += 1; }
+            vp9_film_rgba(film, rgba);
+        }
+    }
+    assert(refused > 20);
+}
+
+test "a VP9 picture comes out in red, green and blue" {
+    Vp9Film film = vp9_film();
+    ByteBuffer rgba = byte_buffer(0);
+    vp9_film_rgba(film, rgba);
+    assert(rgba.len() == 0);
+    assert(vp9_packet(film, halyard_test_bytes(vp9_test_learns()[0])) == "");
+    vp9_film_rgba(film, rgba);
+    assert(rgba.len() == 80 * 56 * 4 && rgba.at(3) == 255);
+}
+
+test "VP9 refuses a picture larger than it will make room for" {
+    // A key frame's header that says 16384 by 16384.
+    assert(vp9_packet(vp9_film(), halyard_test_bytes("824983420fffcfffc000000000000000")) == "too_large");
+    assert(vp9_packet(vp9_film(), bytes("")) == "truncated");
+}

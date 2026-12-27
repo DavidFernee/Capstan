@@ -1,0 +1,64 @@
+// spec: concurrency.actors
+// Two actors work and set timers, on several workers, while one of them waits for a peer that says nothing. What
+// a poll() that found nothing left behind once stopped the native runtime, because it was read when the stream's
+// actor was at work (found in the review of #1355). tests/net/actors.py runs it with four workers.
+T given<T>(T? it) {
+    if (let found = it) { return found; }
+    return given(it);
+}
+int spin(int n) {
+    int s = 0;
+    for (int i = 0; i < n; i += 1) { s = (s + i) & 65535; }
+    return s;
+}
+actor struct Main limits { io: 9, replies: 9 } {
+    MonotonicClock clock;
+    TcpAuthority auth;
+    TcpStream s;
+    int n;
+    int x;
+    new (Budget b) {
+        set_exit_status(9);
+        self.n = 0;
+        self.x = 0;
+        self.clock = given<MonotonicClock>(host_clock());
+        self.auth = given<TcpAuthority>(host_tcp(given<NetAddress>(host_arg_address(0)), 1 << 40, 1, "loopback"));
+        self.s = tcp_open(self.auth);
+        self.started(start_tcp_connect(self.s, net_deadline_after(self.clock, 5000), reply_to(connected)));
+        Budget? part = b.take_for(Other);
+        if (let p = part) {
+            if (let c = host_clock()) {
+                match (spawn Other(c) with p) {
+                    case Spawned(l) { l.release(); }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            } else { p.give_back(); }
+        }
+        b.give_back();
+    }
+    void started(StartOutcome o) { if (o != StartOutcome.Started) { set_exit_status(8); } }
+    behaviour connected(Answer<int> a) {
+        self.started(start_tcp_receive(self.s, 64, net_deadline_after(self.clock, 60000), reply_to(got)));
+        self.started(start_timer(self.clock, 1, reply_to(tick)));
+    }
+    behaviour tick(Answer<int> _a) {
+        self.x = spin(300000);
+        self.n += 1;
+        if (self.n == 1500) { set_exit_status(0); stop(); }
+        self.started(start_timer(self.clock, 1, reply_to(tick)));
+    }
+    behaviour got(Answer<NetBytes> _a) { set_exit_status(7); }
+}
+actor struct Other limits { io: 9, replies: 9 } {
+    MonotonicClock clock;
+    int n;
+    int x;
+    new (MonotonicClock c) { self.clock = c; self.n = 0; self.x = 0; self.go(); }
+    void go() { if (start_timer(self.clock, 1, reply_to(tick)) != StartOutcome.Started) { self.x = 1; } }
+    behaviour tick(Answer<int> _a) {
+        self.x = spin(200000);
+        self.n += 1;
+        if (self.n == 2000) { stop(); }
+        self.go();
+    }
+}

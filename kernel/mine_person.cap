@@ -1,0 +1,42 @@
+// Schooner for Robots, Mine Clearance: the panel that a person stands at. In the test the person starts the
+// robot, reads the record of what it found, comes to the place, says that it is dealt with, goes away, and
+// starts the robot again.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/mine_clearance.cap";
+import "robot/mine_scene.cap";
+
+int press(int what, int which) {
+    schooner_set_word(0, what);
+    schooner_set_word(1, which);
+    if (call(door_number(Door.Reset), 2) != SAID_DONE) { return -1; }
+    return schooner_word(0);
+}
+
+void pause(int cycles) { for (int i = 0; i < cycles; i += 1) { rest(); } }
+
+int main() {
+    // not before the sensors have reported
+    pause(4);
+    if (press(WORD_START, 0) != 1) { println("the robot did not start"); }
+    int which = press(WORD_READ, 0);
+    bool whole = false;
+    while (!whole) {
+        pause(20);
+        int next = press(WORD_READ, 0);
+        if (next >= 0) {
+            which = next;
+            whole = schooner_word(1 + RECORD_COMPLETE) == 1;
+        }
+    }
+    println("find " + int_to_str(which) + " at " + int_to_str(schooner_word(1 + RECORD_X) / 1000) + ", " + int_to_str(schooner_word(1 + RECORD_Z) / 1000) +
+        " mm; touched " + int_to_str(schooner_word(1 + RECORD_TOUCHED)) + "; " + int_to_str(schooner_word(1 + SAID_WIDTH) / 1000) + " mm wide, top " +
+        int_to_str(schooner_word(1 + SAID_DEPTH) / 1000) + " mm down");
+    if (press(WORD_START, 0) == 1) { println("the robot started beside a find that nobody had dealt with"); }
+    while (press(WORD_DEALT_WITH, which) != 1) { pause(20); }
+    println("dealt with");
+    while (press(WORD_START, 0) != 1) { pause(20); }
+    println("started again");
+    while (true) { rest(); }
+    return 0;
+}

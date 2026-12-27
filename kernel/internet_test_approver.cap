@@ -1,0 +1,61 @@
+// The approver, for tests/helm/internet.py: a person approves one site after the other for the visitor, which is started afresh for each.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+const int PRESS = 33;                   // to the test's kernel: the person presses something
+const int VISITS = 34;                  // ... and: how many starts of the visitor have said that they are done?
+
+int odd(int said, int wanted) {
+    if (said == wanted) { return 0; }
+    return 1;
+}
+
+int approve(int start, string site) { return internet_approve(start, bytes_of_text(site)); }
+
+// Start the visitor afresh. Returns which start it is.
+int afresh() {
+    schooner_ask(PRESS, 0, 0, 0, 0);                                    // this one is the desktop's, for which it asks
+    if (schooner_ask(ASK_ATTEND, ATTEND_TAKE, 0, 0, 0) != SAID_DONE) { return -1; }
+    while (schooner_ask(ASK_ATTEND, ATTEND_COUNTS, 0, 0, 0) != SAID_DONE) { rest(); }
+    schooner_ask(PRESS, 0, 0, 0, 0);                                    // and this one says yes
+    int start = schooner_ask(ASK_AFRESH, 0, 0, 0, 0);
+    int which = schooner_word(0);
+    if (start != SAID_DONE || schooner_ask(ASK_ATTEND, ATTEND_GIVE_BACK, 0, 0, 0) != SAID_DONE) { return -1; }
+    return which;
+}
+
+void wait_for(int visits) { while (schooner_ask(VISITS, 0, 0, 0, 0) < visits) { rest(); } }
+
+int main() {
+    int wrong = 0;
+    // The first start is given nothing: a listed site, no names, and messages longer or shorter than what they say.
+    wrong += odd(approve(0, "www.parks.example"), INTERNET_REFUSED);
+    wrong += odd(approve(0, "parks.example"), INTERNET_REFUSED);
+    wrong += odd(approve(0, "*.example"), INTERNET_REFUSED);
+    wrong += odd(approve(0, "ONE.example"), INTERNET_REFUSED);
+    schooner_set_word(0, 0);
+    schooner_set_word(1, 11);
+    int words = put_bytes(APPROVE_WORDS, bytes("one.example"), 0, 11);
+    if (call(door_number(Door.Approve), APPROVE_WORDS + words + 1) == SAID_DONE) { wrong += odd(schooner_word(0), INTERNET_REFUSED); }
+    schooner_set_word(0, 0);
+    schooner_set_word(1, 4000000000);
+    if (call(door_number(Door.Approve), 5) == SAID_DONE) { wrong += odd(schooner_word(0), INTERNET_REFUSED); }
+    wait_for(1);
+    wrong += odd(afresh(), 1);
+    wrong += odd(approve(1, "one.example"), INTERNET_DONE);
+    wait_for(2);
+    wrong += odd(approve(1, "two.example"), INTERNET_REFUSED);          // this start had its site
+    wrong += odd(afresh(), 2);
+    wrong += odd(approve(1, "one.example"), INTERNET_REFUSED);          // that start is over
+    wrong += odd(approve(2, "two.example"), INTERNET_DONE);
+    wait_for(3);
+    wrong += odd(afresh(), 3);
+    wrong += odd(approve(3, "one.example"), INTERNET_DONE);
+    for (int i = 0; i < 20; i += 1) { rest(); }                         // it asks now
+    wrong += odd(afresh(), 4);                                          // and its next start has neither the site nor the answer
+    wait_for(4);
+    println("approver: " + int_to_str(wrong) + " odd");
+    println("approver is done");
+    return 0;
+}

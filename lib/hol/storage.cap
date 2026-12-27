@@ -1,0 +1,217 @@
+// No two areas of the storage ever meet (docs/schooner/RFC-schooner-storage.md section 6, ST-1 and ST-2).
+//
+// kernel/storage/areas.cap keeps one saved thing for each program on a flash chip. tools/hol_storage_check.py reads from it
+// where area i lies, and refuses a source in which the chip is reached for an area in any other way. Here area i begins
+// at sector `first i` and has `len i` sectors of `sec` words, there are `n` areas and `cap` sectors, and
+//
+//     STORE_LAID first len n cap    each area begins where the one before it ends, and the last ends on the chip
+//     STORE_WORD first sec i o      the word that offset o of area i is
+//     STORE_SECTOR first i e        the sector that sector e of area i is
+//
+//     |- every word of an area is on the chip, and past the two sectors that say who owns which area     (inside)
+//     |- a word of one area is never a word of another                                                   (apart)
+//     |- and so two owners never reach the same word, whatever offsets they give                         (owners)
+//     |- each word of a sector that is erased for an area is a word of that area                         (erased)
+//
+// Numbers here have no upper limit. In the program an overflow stops it, so it never gives a wrong place.
+// Not proved here: that a save survives a power cut, which is tested, and what the compiler makes of the source.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "arith_dp.cap";
+import "authority_kernel.cap";
+import "storage_ops.cap";
+
+export struct StorageProof {
+    AuthorityKernel a;
+    ArithDP dp;
+    Thm? grows;             // m <= n ==> m * sec <= n * sec
+    Thm? one;               // what STORE_LAID says of area i
+    Thm? above;             // no area begins before the first
+    Thm? order;             // an area ends before a later one begins
+    Thm? inside;
+    Thm? apart;
+    Thm? owners;
+    Thm? erased;
+}
+
+const string STO_LAID = "STORE_LAID first len n cap";
+
+export StorageProof storage_proof() {
+    AuthorityKernel a = authority_kernel_words();
+    StorageProof g = new StorageProof{
+        a: a, dp: arith_dp_from(a.num), grows: none, one: none, above: none, order: none, inside: none, apart: none, owners: none, erased: none
+    };
+    ctx_vars(a.ctx, "first len own wish pos", "num -> num");
+    ctx_vars(a.ctx, "sec cap", "num");
+    define(a, "STORE_LAID", "\\first len n cap. first 0 = " + storage_begin() + " /\\ (!i. i < n ==> first (SUC i) = first i + (" + storage_next() + ") /\\ first (SUC i) <= cap)");
+    define(a, "STORE_WORD", "\\first sec i o. " + storage_place());
+    define(a, "STORE_SECTOR", "\\first i e. " + storage_sector());
+    sto_grows(g);
+    sto_one(g);
+    sto_above(g);
+    sto_order(g);
+    sto_inside(g);
+    sto_apart(g);
+    sto_owners(g);
+    sto_erased(g);
+    return g;
+}
+
+// |- goal, which follows from the facts by linear arithmetic
+Thm? sto_so(StorageProof g, List<Thm> facts, string goal) {
+    HolTerm out = ak(g.a, goal);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { if (let t = mk_imp(hol_concl(facts[i]), out)) { out = t; } }
+    Thm? th = arith_prove(g.dp, out);
+    for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+    return th;
+}
+
+// |- s, from |- p ==> s and |- ~p ==> s
+Thm? sto_either(StorageProof g, string p, Thm? yes, Thm? no) {
+    return disj_cases(spec(ak(g.a, p), excluded_middle()), yes, no);
+}
+
+// |- s = s with each (x + y) * z as x * z + y * z, which the linear arithmetic does not do by itself
+Thm? sto_spread(StorageProof g, string s) {
+    return rewrite_with(thms(g.a.num.nm.et.dt.ot.at.right_distrib, none, none, none), ak(g.a, s));
+}
+
+void sto_grows(StorageProof g) {
+    AuthorityKernel a = g.a;
+    Thm? there = eq_mp(spec(ak(a, "n"), spec(ak(a, "m"), a.num.le_exists)), given(a, "m <= n"));
+    Thm? eq = given(a, "n = m + d");
+    Thm? less = eq_mp(sym(sto_spread(g, "m * sec <= (m + d) * sec")), sto_so(g, new List<Thm>(), "m * sec <= m * sec + d * sec"));
+    HolTerm le = ak(a, "m * sec <= n * sec");
+    Thm? swapped = rewrite_with(thms(eq, none, none, none), le);
+    g.grows = rule(a, "m n sec", texts("m <= n", "", "", ""), choose(ak(a, "d"), there, eq_mp(sym(swapped), less)));
+}
+
+void sto_one(StorageProof g) {
+    AuthorityKernel a = g.a;
+    Thm? laid = unfolded(a, "STORE_LAID", STO_LAID);
+    g.one = rule(a, "first len n cap i", texts(STO_LAID, "i < n", "", ""), mp(at(a, "i", conjunct2(laid)), given(a, "i < n")));
+}
+
+// What STORE_LAID says of area `i`, given that it is one.
+List<Thm> sto_area(StorageProof g, string i, Thm? is) {
+    return parts_of(mp(mp(spec(ak(g.a, i), at(g.a, "first len n cap", g.one)), given(g.a, STO_LAID)), is));
+}
+
+// |- !j. body, by induction, from |- body at 0 and body |- body at SUC j
+Thm? sto_induct(StorageProof g, string body, Thm? base, Thm? next) {
+    AuthorityKernel a = g.a;
+    NumTheory nt = a.num.nm.et.dt.ot.at.nt;
+    Thm? ind = beta_all(spec(ak(a, "\\j. " + body), nt.induction));
+    return mp(ind, conj(base, gen(ak(a, "j"), disch(ak(a, body), next))));
+}
+
+void sto_above(StorageProof g) {
+    AuthorityKernel a = g.a;
+    string begin = storage_begin();
+    Thm? first = conjunct1(unfolded(a, "STORE_LAID", STO_LAID));
+    Thm? base = disch(ak(a, "0 <= n"), sto_so(g, thms(first, none, none, none), begin + " <= first 0"));
+    string body = "j <= n ==> " + begin + " <= first j";
+    Thm? inn = given(a, "SUC j <= n");
+    Thm? was = mp(given(a, body), sto_so(g, thms(inn, none, none, none), "j <= n"));
+    List<Thm> area = sto_area(g, "j", sto_so(g, thms(inn, none, none, none), "j < n"));
+    if (area.len() != 2) { return; }
+    Thm? next = disch(ak(a, "SUC j <= n"), sto_so(g, thms(was, area[0], none, none), begin + " <= first (SUC j)"));
+    g.above = rule(a, "first len n cap", texts(STO_LAID, "", "", ""), sto_induct(g, body, base, next));
+}
+
+void sto_order(StorageProof g) {
+    AuthorityKernel a = g.a;
+    string body = "i < j ==> j <= n ==> first i + len i <= first j";
+    Thm? base = disch(ak(a, "i < 0"), disch(ak(a, "0 <= n"), sto_so(g, thms(given(a, "i < 0"), none, none, none), "first i + len i <= first 0")));
+    Thm? less = given(a, "i < SUC j");
+    Thm? inn = given(a, "SUC j <= n");
+    List<Thm> area = sto_area(g, "j", sto_so(g, thms(inn, none, none, none), "j < n"));
+    if (area.len() != 2) { return; }
+    string goal = "first i + len i <= first (SUC j)";
+    Thm? was = mp(mp(given(a, body), given(a, "i < j")), sto_so(g, thms(inn, none, none, none), "j <= n"));
+    Thm? before = sto_so(g, thms(was, area[0], none, none), goal);
+    Thm? is = sto_so(g, thms(less, given(a, "~(i < j)"), none, none), "i = j");
+    Thm? last = eq_mp(sym(rewrite_with(thms(is, none, none, none), ak(a, goal))), sto_so(g, thms(area[0], none, none, none), "first j + len j <= first (SUC j)"));
+    Thm? next = disch(ak(a, "i < SUC j"), disch(ak(a, "SUC j <= n"), sto_either(g, "i < j", before, last)));
+    g.order = rule(a, "first len n cap i", texts(STO_LAID, "", "", ""), sto_induct(g, body, base, next));
+}
+
+// |- x * sec <= y * sec, multiplied out, from |- x <= y
+Thm? sto_times(StorageProof g, string x, string y, Thm? le) {
+    AuthorityKernel a = g.a;
+    Thm? th = mp(at(a, "sec", spec(ak(a, y), spec(ak(a, x), g.grows))), le);
+    return eq_mp(sto_spread(g, "(" + x + ") * sec <= (" + y + ") * sec"), th);
+}
+
+string sto_word(string i, string o) { return "STORE_WORD first sec " + i + " " + o; }
+
+void sto_inside(StorageProof g) {
+    AuthorityKernel a = g.a;
+    string begin = storage_begin();
+    Thm? is = given(a, "i < n");
+    List<Thm> area = sto_area(g, "i", is);
+    if (area.len() != 2) { return; }
+    Thm? low = mp(at(a, "i", mp(at(a, "first len n cap", g.above), given(a, STO_LAID))), sto_so(g, thms(is, none, none, none), "i <= n"));
+    Thm? from = sto_times(g, begin, "first i", low);
+    Thm? to = sto_times(g, "first i + len i", "cap", sto_so(g, thms(area[0], area[1], none, none), "first i + len i <= cap"));
+    Thm? off = given(a, "o < len i * sec");
+    string place = storage_place();
+    Thm? both = conj(sto_so(g, thms(from, none, none, none), begin + " * sec <= " + place), sto_so(g, thms(to, off, none, none), place + " < cap * sec"));
+    string goal = begin + " * sec <= " + sto_word("i", "o") + " /\\ " + sto_word("i", "o") + " < cap * sec";
+    g.inside = rule(a, "first len n cap sec i o", texts(STO_LAID, "i < n", "o < len i * sec", ""), folded(a, "STORE_WORD", goal, both));
+}
+
+// |- the word of area `x` at `o` comes before that of area `y` at `p`, from |- x < y
+Thm? sto_before(StorageProof g, string x, string o, string y, string p, Thm? less) {
+    AuthorityKernel a = g.a;
+    Thm? all = at(a, y, mp(at(a, "first len n cap " + x, g.order), given(a, STO_LAID)));
+    Thm? le = mp(mp(all, less), sto_so(g, thms(given(a, y + " < n"), none, none, none), y + " <= n"));
+    Thm? far = sto_times(g, "first " + x + " + len " + x, "first " + y, le);
+    return sto_so(g, thms(far, given(a, o + " < len " + x + " * sec"), none, none), "(first " + x + " * sec + " + o + ") < (first " + y + " * sec + " + p + ")");
+}
+
+void sto_apart(StorageProof g) {
+    AuthorityKernel a = g.a;
+    string same_place = sto_word("i", "o") + " = " + sto_word("j", "p");
+    Thm? met = unfolded(a, "STORE_WORD", same_place);
+    Thm? up = sto_so(g, thms(sto_before(g, "i", "o", "j", "p", given(a, "i < j")), met, none, none), "F");
+    Thm? is = sto_so(g, thms(given(a, "~(i < j)"), given(a, "~(j < i)"), none, none), "i = j");
+    Thm? down = sto_so(g, thms(sto_before(g, "j", "p", "i", "o", given(a, "j < i")), met, none, none), "F");
+    Thm? never = sto_either(g, "i < j", up, sto_either(g, "j < i", down, mp(not_elim(given(a, "~(i = j)")), is)));
+    List<string> from = texts(STO_LAID, "i < n", "j < n", "o < len i * sec");
+    from.push("p < len j * sec");
+    from.push("~(i = j)");
+    g.apart = rule(a, "first len n cap sec i j o p", from, not_intro(disch(ak(a, same_place), never)));
+}
+
+// Client x asked for owner `wish x`, and has the area at `pos x`, whose owner is that one.
+void sto_owners(StorageProof g) {
+    AuthorityKernel a = g.a;
+    Thm? is = given(a, "pos x = pos y");
+    Thm? mine = given(a, "own (pos x) = wish x");
+    Thm? theirs = given(a, "own (pos y) = wish y");
+    Thm? one = trans(trans(sym(mine), ap_term_opt(ak(a, "own"), is)), theirs);
+    Thm? differ = not_intro(disch(ak(a, "pos x = pos y"), mp(not_elim(given(a, "~(wish x = wish y)")), one)));
+    Thm? all = at(a, "first len n cap sec", g.apart);
+    all = spec(ak(a, "p"), spec(ak(a, "o"), spec(ak(a, "pos y"), spec(ak(a, "pos x"), all))));
+    List<string> from = texts(STO_LAID, "pos x < n", "pos y < n", "o < len (pos x) * sec");
+    from.push("p < len (pos y) * sec");
+    for (int i = 0; i < from.len(); i += 1) { all = mp(all, given(a, from[i])); }
+    all = mp(all, differ);
+    from.push("own (pos x) = wish x");
+    from.push("own (pos y) = wish y");
+    from.push("~(wish x = wish y)");
+    g.owners = rule(a, "first len n cap sec own wish pos x y o p", from, all);
+}
+
+void sto_erased(StorageProof g) {
+    AuthorityKernel a = g.a;
+    Thm? word = given(a, "q < sec");
+    Thm? to = sto_times(g, "e + 1", "len i", sto_so(g, thms(given(a, "e < len i"), none, none, none), "e + 1 <= len i"));
+    Thm? within = sto_so(g, thms(to, word, none, none), "e * sec + q < len i * sec");
+    string spot = "(" + storage_sector() + ") * sec + q = first i * sec + (e * sec + q)";
+    Thm? is = eq_mp(sym(sto_spread(g, spot)), sto_so(g, new List<Thm>(), "first i * sec + e * sec + q = first i * sec + (e * sec + q)"));
+    string goal = "STORE_SECTOR first i e * sec + q = " + sto_word("i", "(e * sec + q)") + " /\\ e * sec + q < len i * sec";
+    g.erased = rule(a, "first len sec i e q", texts("e < len i", "q < sec", "", ""), folded(a, "STORE_WORD STORE_SECTOR", goal, conj(is, within)));
+}

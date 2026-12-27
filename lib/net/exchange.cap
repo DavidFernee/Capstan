@@ -1,0 +1,143 @@
+// One request to a site and its answer, over packets: TCP, TLS and HTTP joined, for a machine that has no
+// other TCP (Schooner). On Linux https.cap does the same over the machine's own.
+//
+// Nothing here reads a clock or a card. The caller hands in each segment that arrives and asks for the next to
+// send until there is none:
+//
+//     net_exchange_open(...)                                // a request, already written by net_http_request()
+//     net_exchange_arrived(e, segment, now_ms);
+//     if (let s = net_exchange_next(e, now_ms).segment) { ... send it to net_exchange_to(e) ... }
+//     net_exchange_is_whole(e), net_exchange_is_refused(e)
+//
+// The answer is given only when it is whole and came sealed from the site that was asked for.
+
+import "wire.cap";
+import "packet.cap";
+import "tcp.cap";
+import "names.cap";
+import "certificate.cap";
+import "tls.cap";
+import "http.cap";
+
+const int EXCHANGE_PORT = 443;                          // there is no other (NW-D1)
+const int EXCHANGE_PIECE = 16384;
+
+// phase: 1 on its way, 2 whole, 3 refused.
+//! always 1 <= phase, phase <= 3, 0 <= said, said <= say.len()
+export opaque struct NetExchange {
+    ByteInt phase;
+    Bytes to;
+    NetTcp line;
+    NetTls talk;
+    NetHttp answer;
+    Bytes say;
+    ByteInt said;               // how much of it was handed to TLS
+    Bytes carry;                // what TLS wants sent, and TCP has no room for yet
+    string why;
+}
+
+export struct NetExchangeResult { NetExchange? exchange; }
+
+// to: one of host's addresses, 16 bytes; only one on the public internet is taken. here: a port of this machine; first: 32
+// random bits. now: the date, as net_date() gives it. most: the longest answer allowed; bare: an answer to HEAD.
+export NetExchangeResult net_exchange_open(SeachestModule m, Bytes host, List<NetRoot> roots, ByteInt now, Bytes to, ByteInt here, ByteInt first, Bytes say, ByteInt most, Tainted bool bare) {
+    if (to.len() != 16 || !net_address_public(to)) { return new NetExchangeResult{exchange: none}; }
+    if (let line = net_tcp_open(here, EXCHANGE_PORT, first).tcp) {
+        if (let talk = net_tls_open(m, host, roots, now).tls) {
+            if (let answer = net_http_open(most, bare).http) {
+                NetExchange e = new NetExchange{phase: 1, to: to, line: line, talk: talk, answer: answer, say: say, said: 0, carry: bytes(""), why: ""};
+                return new NetExchangeResult{exchange: e};
+            }
+        }
+    }
+    return new NetExchangeResult{exchange: none};
+}
+
+export Bytes net_exchange_to(NetExchange e) { return e.to; }
+export Tainted bool net_exchange_is_whole(NetExchange e) { return e.phase == 2; }
+export Tainted bool net_exchange_is_refused(NetExchange e) { return e.phase == 3; }
+export string net_exchange_why(NetExchange e) { return e.why; }
+
+// Whether the connection itself is over: until then a last word may still have to be sent.
+export Tainted bool net_exchange_is_closed(NetExchange e) { return net_tcp_is_over(e.line); }
+
+// Gives it up. The other side is not told.
+export void net_exchange_drop(NetExchange e) {
+    if (e.phase == 1) { exchange_refuse(e, "given up"); }
+    net_tcp_drop(e.line);
+}
+
+// What was answered: 0 and nothing before it is whole. The body is given once.
+export ByteInt net_exchange_status(NetExchange e) {
+    if (e.phase != 2) { return 0; }
+    return net_http_status(e.answer);
+}
+
+export Bytes net_exchange_take(NetExchange e) {
+    if (e.phase != 2) { return bytes(""); }
+    return net_http_take(e.answer);
+}
+
+// What the header of this name (small letters) says, as the site wrote it, once the answer is whole.
+export NetHeaderFound net_exchange_header(NetExchange e, Bytes name) {
+    if (e.phase != 2) { return new NetHeaderFound{found: false, value: bytes("")}; }
+    return net_http_header(e.answer, name);
+}
+
+// A segment from port 443 of e.to to this connection's port. Any other is ignored.
+export void net_exchange_arrived(NetExchange e, NetSegment s, ByteInt now) {
+    net_tcp_arrived(e.line, s, now);
+    exchange_hear(e);
+    exchange_say(e);
+}
+
+// The next segment to send now, if there is one.
+export NetSegmentResult net_exchange_next(NetExchange e, ByteInt now) {
+    exchange_hear(e);
+    exchange_say(e);
+    return net_tcp_next(e.line, now);
+}
+
+void exchange_refuse(NetExchange e, string why) {
+    e.phase = 3;
+    e.why = why;
+}
+
+// Takes what came through TCP, TLS and HTTP.
+void exchange_hear(NetExchange e) {
+    if (e.phase != 1) { return; }
+    Bytes got = net_tcp_take(e.line);
+    if (got.len() > 0) { net_tls_arrived(e.talk, got); }
+    if (net_tcp_is_over(e.line) || net_tcp_heard_all(e.line)) { net_tls_line_closed(e.talk); }
+    net_http_arrived(e.answer, net_tls_take(e.talk));
+    if (net_tls_heard_all(e.talk)) { net_http_line_closed(e.answer, true); }
+    if (net_http_is_whole(e.answer)) {
+        e.phase = 2;
+        net_tls_end(e.talk);
+        return;
+    }
+    if (net_http_is_wrong(e.answer)) {
+        exchange_refuse(e, net_http_why(e.answer));
+        net_tls_end(e.talk);
+        return;
+    }
+    if (net_tcp_is_over(e.line) && net_tcp_why(e.line) != "") {
+        exchange_refuse(e, net_tcp_why(e.line));
+        return;
+    }
+    if (net_tls_is_over(e.talk)) {
+        exchange_refuse(e, net_tls_why(e.talk));
+        if (net_tls_why(e.talk) == "") { exchange_refuse(e, "cut short"); }
+    }
+}
+
+// Hands on what is to be said, as there is room.
+void exchange_say(NetExchange e) {
+    if (e.phase == 1 && e.carry.len() == 0 && e.said < e.say.len() && net_tls_is_open(e.talk)) {
+        ByteInt to = net_least(e.say.len(), e.said + EXCHANGE_PIECE);
+        if (to > e.said) { if (net_tls_say(e.talk, e.say.slice(e.said, to))) { e.said = to; } }
+    }
+    if (e.carry.len() == 0) { e.carry = net_tls_next(e.talk); }
+    if (e.carry.len() > 0) { if (net_tcp_say(e.line, e.carry)) { e.carry = bytes(""); } }
+    if (e.phase != 1 && e.carry.len() == 0) { net_tcp_end(e.line); }
+}

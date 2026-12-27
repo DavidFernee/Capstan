@@ -108,9 +108,23 @@ export HolTerm? open_with(HolTerm t, HolTerm v) {
     return none;
 }
 
+// False only where match_tm would say no because of the constants at the head: most rules, most of
+// the time, and finding it out here costs nothing.
+bool may_match(HolTerm p, HolTerm t) {
+    if (hol_is_const(p)) { return hol_is_const(t) && hol_name(p) == hol_name(t); }
+    if (hol_is_comb(p)) {
+        if (!hol_is_comb(t)) { return false; }
+        if (let pf = hol_rator(p)) {
+            if (let tf = hol_rator(t)) { return may_match(pf, tf); }
+        }
+    }
+    return true;
+}
+
 // Instantiate an equation |- l = r so that its left side becomes t: |- t = r'.
 export Thm? rewr_conv(Thm eqn, HolTerm t) {
     if (let l = lhs_of(hol_concl(eqn))) {
+        if (!may_match(l, t)) { return none; }
         List<HolTerm> pvars = new List<HolTerm>();
         List<HolTerm> fl = hol_frees(l);
         for (int i = 0; i < fl.len(); i += 1) {
@@ -134,7 +148,17 @@ export Thm? rewr_conv(Thm eqn, HolTerm t) {
     return none;
 }
 
-bool thm_mentions_hyp(Thm th, HolTerm v) {
+// th with the variables pvars of p instantiated so that p becomes t; none if they do not match.
+export Thm? match_inst(HolTerm p, HolTerm t, List<HolTerm> pvars, Thm th) {
+    Subst s = empty_subst();
+    if (!match_tm(p, t, pvars, s)) { return none; }
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int j = 0; j < s.vars.len(); j += 1) { vars.push(hol_mk_var(hol_name(s.vars[j]), hol_ty_subst(s.tynames, s.tys, hol_type_of(s.vars[j])))); }
+    if (let typed = hol_inst_type(s.tynames, s.tys, th)) { return hol_inst(vars, s.terms, typed); }
+    return none;
+}
+
+export bool thm_mentions_hyp(Thm th, HolTerm v) {
     for (int i = 0; i < hol_hyp_count(th); i += 1) {
         if (let h = hol_hyp(th, i)) {
             if (hol_free_in(v, h)) { return true; }
@@ -222,7 +246,7 @@ int tm_size(HolTerm t) {
     return n;
 }
 
-int str_cmp(string a, string b) {
+export int str_cmp(string a, string b) {
     int n = a.len();
     if (b.len() < n) { n = b.len(); }
     for (int i = 0; i < n; i += 1) {
@@ -259,6 +283,7 @@ export int tm_cmp(HolTerm a, HolTerm b) {
     if (ka <= 1) {
         int c = str_cmp(hol_name(a), hol_name(b));
         if (c != 0) { return c; }
+        if (hol_ty_eq(hol_type_of(a), hol_type_of(b))) { return 0; }
         return str_cmp(hol_ty_string(hol_type_of(a)), hol_ty_string(hol_type_of(b)));
     }
     if (ka == 2) {
@@ -400,3 +425,6 @@ export Thm? rewrite_rule(List<Thm> eqns, Thm? th) {
 
 // |- t = t' with every beta-redex in t reduced.
 export Thm? beta_norm(HolTerm t) { return rewrite_with(new List<Thm>(), t); }
+
+// A theorem with every beta-redex in it reduced.
+export Thm? beta_all(Thm? th) { return rewrite_rule(new List<Thm>(), th); }

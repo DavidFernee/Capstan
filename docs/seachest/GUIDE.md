@@ -478,6 +478,25 @@ as a secret in a program: `seachest_secret_import_for_test` exists for Seachest'
 known-answer tests and is refused without `--seachest-tests` (CWE-489), so a hard-coded key
 can never become a secret (CWE-321).
 
+### TLS 1.3, the client's keys
+
+A program that wants a web page uses the network library (`lib/net/`), which calls these services; it does
+not call them itself. They hold one connection's keys, for TLS 1.3 with AES-256-GCM and SHA-384 only
+(RFC 9846), and go one way:
+
+1. `seachest_tls_start(m)` makes a fresh key for each group, and `seachest_tls_share(t, group)` gives the public
+   part: `SEACHEST_TLS_HYBRID` (P-384 with ML-KEM-1024), `SEACHEST_TLS_P384` or `SEACHEST_TLS_P256`.
+2. `seachest_tls_agree` takes the server's share and the messages so far.
+3. `seachest_tls_server_finished` says whether the server's Finished is right.
+4. `seachest_tls_finished` gives the client's. **Check the server's certificate and signature before this step**:
+   Seachest does not know whom it is talking to.
+5. `seachest_tls_application` moves both directions to the application's keys. `seachest_tls_update` moves one on
+   again, and `seachest_tls_update_due` says when this side must.
+
+`seachest_tls_seal` and `seachest_tls_open` protect and open one record at a time. A step out of its turn, a wrong
+value or a record that is not the next one ends the connection and wipes its keys; so does
+`seachest_tls_close`. No result is ever `approved`: this key schedule has not been registered for testing.
+
 ## What you cannot do, by design
 
 - **Read a key's bytes.** Keys are `opaque`. To move a key between processes, agree a new
@@ -505,6 +524,7 @@ can never become a secret (CWE-321).
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
 | `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call, info up to 1024 bytes; 8,192 live per session, 65,536 per handle, 32 of them set aside for each open session |
+| TLS record; messages of a handshake | up to 16,640 bytes inside a record; 1 MiB; 2^24 records under one key |
 | Signature context | up to 255 bytes |
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |

@@ -1,0 +1,141 @@
+// Halyard: how VP9 spells its numbers (the published specification, version 0.6, section 9).
+//
+// A frame begins with plain bits. The rest is one long number, from which yes and no are read with a
+// chance for each. Past the end there are only zeros, so there is always a next answer.
+
+import "video.cap";
+import "vp9_tables.cap";
+
+// ---- plain bits -----------------------------------------------------------------------
+
+//! always 0 <= at, at <= 8589934592
+export struct Vp9Plain {
+    Bytes data;
+    ByteInt at;             // in bits
+    Tainted bool ran_out;
+}
+
+// The next n bits as a number, the first one highest.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+export ByteInt vp9_plain(Vp9Plain b, int n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 65535
+    for (int i = 0; i < n; i += 1) {
+        ByteInt place = b.at >>> 3;
+        ByteInt bit = 0;
+        if (b.at < 8589934592 && place < b.data.len()) {
+            bit = (b.data.at(place) >>> (7 - (b.at & 7))) & 1;
+            b.at += 1;
+        } else {
+            b.ran_out = true;
+        }
+        v = ((v * 2) & 65535) | bit;
+    }
+    return v;
+}
+
+// A number of n bits and then its sign.
+//! needs 0 <= n, n <= 16
+//! gives -65535 <= result, result <= 65535
+export ByteInt vp9_plain_signed(Vp9Plain b, int n) {
+    ByteInt v = vp9_plain(b, n);
+    if (vp9_plain(b, 1) == 1) { return -v; }
+    return v;
+}
+
+// ---- answers with chances -------------------------------------------------------------
+
+// `value` holds what is read and not used: 8 bits and then `count` more.
+//! always 0 <= at, at <= 2147483648, 0 <= end, end <= 1073741824, 0 <= value, value <= 72057594037927935
+//! always 0 <= less, less <= 255, 0 <= count, count <= 48, 0 <= missing, missing <= 1073741832
+export struct Vp9Bits {
+    Bytes data;
+    ByteBuffer small;       // the fixed tables
+    ByteInt at;
+    ByteInt end;
+    ByteInt value;
+    ByteInt less;           // the range, less one
+    ByteInt count;
+    ByteInt missing;        // how many bits were made up as 0, because the data had ended
+    ByteInt mark;           // the first answer, which has to be 0
+}
+
+//! needs b.count <= 48
+//! gives b.count >= 8
+void vp9_fill(Vp9Bits b) {
+    //! falls 48 - b.count
+    while (b.count <= 40) {
+        ByteInt c = 0;
+        if (b.at < b.end && b.at < b.data.len()) { c = b.data.at(b.at); b.at += 1; } else if (b.missing < 1073741824) { b.missing += 8; }
+        b.value = ((b.value & 0xFFFFFFFFFFFF) << 8) | c;
+        b.count += 8;
+    }
+}
+
+// The next answer, 0 or 1. p of 256 is the chance that it is 0.
+//! needs 0 <= p, p <= 255
+//! gives 0 <= result, result <= 1
+export ByteInt vp9_bool(Vp9Bits b, ByteInt p) {
+    if (b.count < 8) { vp9_fill(b); }
+    ByteInt split = (b.less * p) >>> 8;             // the lower part of the range, less one
+    ByteInt whole = (split + 1) << b.count;
+    ByteInt less = split;
+    ByteInt answer = 0;
+    if (b.value >= whole) {
+        b.value -= whole;
+        less = (b.less - split - 1) & 255;
+        answer = 1;
+    }
+    ByteInt shift = video_at(b.small, VP9_NORM + less) & 7;
+    b.less = (((less + 1) << shift) - 1) & 255;
+    b.count -= shift;
+    return answer;
+}
+
+// A number of n bits, each as likely 0 as 1.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+export ByteInt vp9_literal(Vp9Bits b, int n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 65535
+    for (int i = 0; i < n; i += 1) { v = ((v * 2) & 65535) | vp9_bool(b, 128); }
+    return v;
+}
+
+// A reader with nothing to read yet.
+export Vp9Bits vp9_bits() {
+    return new Vp9Bits{data: bytes(""), small: vp9_small_tables(), at: 0, end: 0, value: 0, less: 254, count: 0, missing: 0, mark: 0};
+}
+
+// Begins the part of the data from `at` to `end`.
+//! needs 0 <= at, at <= 1073741824, 0 <= end, end <= 1073741824
+export void vp9_bits_begin(Vp9Bits b, Bytes data, ByteInt at, ByteInt end) {
+    b.data = data;
+    b.at = at;
+    b.end = end;
+    b.value = 0;
+    b.less = 254;
+    b.count = 0;
+    b.missing = 0;
+    vp9_fill(b);
+    b.count -= 8;                                   // the first 8 bits are the value itself
+    b.mark = vp9_bool(b, 128);
+}
+
+// Whether the answers came from real data, all of them.
+export Tainted bool vp9_bits_good(Vp9Bits b) { return b.mark == 0 && b.missing <= b.count; }
+
+// Follows a tree of answers. `tree` is its place in the fixed tables, `first` the first of its chances in `chances`.
+//! needs 0 <= tree, tree <= 65535, 0 <= first, first <= 65535
+//! gives 0 <= result, result <= 127
+export ByteInt vp9_tree(Vp9Bits b, int tree, ByteBuffer chances, ByteInt first) {
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 127
+    for (int turn = 0; turn < 12; turn += 1) {
+        ByteInt chance = video_at(chances, first + (n >>> 1));
+        n = video_at(b.small, tree + n + vp9_bool(b, chance));
+        if (n >= 128) { return n - 128; }
+    }
+    return 0;
+}

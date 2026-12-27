@@ -1,0 +1,25 @@
+// The tunes of tests/helm/sound.py, which knows them too. Whole numbers only, so that every moment can be compared.
+export const int TUNE_MOMENTS = 72000;          // a second and a half
+export const int TUNE_NOTE = 6000;              // moments
+
+// Hertz of note n: a chord taken apart, up and down again, and under it a bass at half the pace.
+export int tune_note(int n) {
+    int k = n % 6;
+    if (k == 0) { return 262; }
+    if (k == 1 || k == 5) { return 330; }
+    if (k == 2 || k == 4) { return 392; }
+    return 523;
+}
+
+export int tune_bass(int n) {
+    if (n / 2 % 2 == 0) { return 131; }
+    return 98;
+}
+
+// Moment i of a note of this pitch: a triangle that fades away.
+export int tune_moment(int hertz, int i) {
+    int phase = i * hertz * 65536 / 48000 % 65536;
+    if (phase > 32768) { phase = 65536 - phase; }
+    int fades = TUNE_NOTE - i % TUNE_NOTE;
+    return (phase - 16384) * fades / TUNE_NOTE * 5 / 8;
+}

@@ -1,0 +1,24 @@
+// Shanty: what every sound decoder gives back. Its numbers are ByteInt, as a picture's are (picture.cap).
+
+// Samples from the start, the channels of each moment side by side, each a number from below 0 to
+// above it, lowest byte first. They fill their two or three bytes whatever the file's own depth was.
+export struct ShantySound {
+    ByteInt rate;           // moments a second
+    ByteInt channels;
+    ByteInt width;          // bytes a sample: 2, or 3 for what was deeper than 16 bits
+    ByteInt moments;
+    Bytes samples;
+}
+
+// Either a sound or the reason there is none.
+export struct ShantySoundResult {
+    ShantySound? sound;
+    string error;
+}
+
+export ShantySoundResult shanty_no_sound(string why) { return new ShantySoundResult{sound: none, error: why}; }
+
+export ShantySoundResult shanty_sound(ByteInt rate, ByteInt channels, ByteInt width, ByteInt moments, Bytes samples) {
+    ShantySound s = new ShantySound{rate: rate, channels: channels, width: width, moments: moments, samples: samples};
+    return new ShantySoundResult{sound: s, error: ""};
+}
