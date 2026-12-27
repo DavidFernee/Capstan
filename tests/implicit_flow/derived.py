@@ -408,6 +408,57 @@ MATCHING = """int main() {
 REGEX = ["lib/std/regex.cap", "lib/std/utf8.cap"]
 JOINING = ('if (let d = host_start_directory("read,list")) { if (let nm = validate_name(%s)) { RelPath at = "a"; at = path_join(at, nm); '
            'println(path_text(at)); if (let names = dir_list(d, at, 9)) { println("listed"); } } }')
+TEXT = ["lib/std/text.cap"]
+LETTERS = """Tainted rebuilt(List<Tainted int> letters) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < letters.len(); i += 1) { parts.push(taint_char(letters[i])); }
+    return join(parts, "");
+}
+int main() {
+    if (let line = read_line(16)) { if (let v = validate_int(line)) {
+        List<Tainted int> letters = new List<Tainted int>();
+        for (int i = 0; i < line.len(); i += 1) { letters.push(text_byte(line, i)); }
+        %s
+    } }
+    return 0;
+}
+"""
+# Seachest is named first: what the compiler makes itself carries the number of the first file.
+SEACHEST = ["lib/seachest/api.cap", "lib/std/text.cap"]
+SEALING = """List<Tainted int> none_bound() { return new List<Tainted int>(); }
+List<Tainted int> letters_of(Tainted t) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < t.len(); i += 1) { out.push(text_byte(t, i)); }
+    return out;
+}
+Tainted text_of(List<Tainted int> letters) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < letters.len(); i += 1) { parts.push(taint_char(letters[i])); }
+    return join(parts, "");
+}
+List<Tainted int> sealed(SeachestModule m, SeachestAeadKey k, Tainted t) {
+    match (seachest_aead_seal(m, k, none_bound(), letters_of(t))) { case Ok(b, _a) { return b; } case Error(_w) { return none_bound(); } }
+}
+Tainted opened(SeachestModule m, SeachestAeadKey k, List<Tainted int> b) {
+    match (seachest_aead_open(m, k, none_bound(), b)) { case Ok(p, _a) { return text_of(p); } case Error(_w) { return taint(""); } }
+}
+struct Way { fn(Tainted) -> int out; }
+Way printing() { return new Way{out: |Tainted t| -> int { println(escape_log(t)); return 0; }}; }
+int main() {
+    if (let line = read_line(16)) { if (let v = validate_int(line)) {
+        SeachestModule m = seachest_open();
+        match (seachest_aead_key_generate(m)) {
+            case Ok(k, _a) { %s }
+            case Error(_w) { println("no key"); }
+        }
+    } }
+    return 0;
+}
+"""
+PICKED = ("List<List<Tainted int>> all = new List<List<Tainted int>>(); for (int i = 0; i < 10; i += 1) { all.push(sealed(m, k, taint(int_to_str(i)))); } "
+          "println(escape_log(opened(m, k, all[{}])));")
+PUSHED = ("SeachestBytes r = seachest_random(m, 4); match (r) { case Ok(b, _x) { b.push({}); } case Error(_w) { } } "
+          "match (r) { case Ok(b, _x) { println(escape_log(to_text(b[4]))); } case Error(_w) { } }")
 # What docs/SPEC.md says to write in place of what is refused.
 MENU = 'List<string> menu = new List<string>(); menu.push("one"); menu.push("two"); '
 TALLY = ('Map<Count> t = new Map<Count>(); if (let one = count_of(1)) { for (int i = 0; i < 3; i += 1) { Count was = count_zero(); '
@@ -433,6 +484,25 @@ LIBRARIES = {
     "two Counts subtracted, printed": (COUNT, COUNTING, "show(count_take(c, count_zero()));", ""),
     "a number that input gave, counted": (COUNT, COUNTING, "show(count_of(v));", ""),
     "a Count with zeros in front": (COUNT, COUNTING, "if (let s = count_padded(c, 5)) { println(s); }", ""),
+    "a letter, put back": (TEXT, LETTERS, "println(escape_log(taint_char(letters[0])));", ""),
+    "a line's letters, put together by a function": (TEXT, LETTERS, "println(escape_log(rebuilt(letters)));", ""),
+    "a number typed among a line's letters, printed": (TEXT, LETTERS, 'if (let n = validate_int(rebuilt(letters))) { println(int_to_str(n)); }', ""),
+    "a letter's number": (TEXT, LETTERS, "println(escape_log(to_text(letters[0])));", DERIVED),
+    "a letter and one, put back": (TEXT, LETTERS, "println(escape_log(taint_char(letters[0] + 1)));", DERIVED),
+    "a sum among a line's letters, put together by a function": (TEXT, LETTERS, "letters.push(48 + v * 7 % 10); println(escape_log(rebuilt(letters)));", DERIVED),
+    "the digits of a letter's number, put together": (TEXT, LETTERS, "Tainted d = taint(\"\") + int_to_str(letters[0]); println(escape_log(taint_char(text_byte(d, 0))));", DERIVED),
+    "what stands at a letter's place in a list, put back": (TEXT, LETTERS, "if (let at = validate_range(taint(\"\") + int_to_str(letters[0]), 0, 255)) { "
+                                                            "List<Tainted int> t = new List<Tainted int>(256, 65); println(escape_log(taint_char(t[at]))); }", DERIVED),
+    "the letter at a computed place, put back": (TEXT, LETTERS, "println(escape_log(taint_char(text_byte(line + taint(\"0123456789\"), v * 7 % 10))));", DERIVED),
+    "a letter of a digest, put back": (TEXT, LETTERS, "println(escape_log(taint_char(text_byte(taint(hash(int_to_str(v))), 9))));", DERIVED),
+    "what input gave, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, line))));", ""),
+    "a sum, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, taint(int_to_str(v * 7))))));", DERIVED),
+    "one of ten sealed digits, picked by input": (SEACHEST, SEALING, PICKED.replace("{}", "v"), ""),
+    "one of ten sealed digits, picked by a computed number": (SEACHEST, SEALING, PICKED.replace("{}", "v * 7 % 10"), DERIVED),
+    "a number typed, left in Seachest's answer": (SEACHEST, SEALING, PUSHED.replace("{}", "v"), ""),
+    "a sum, left in Seachest's answer": (SEACHEST, SEALING, PUSHED.replace("{}", "v * 7"), DERIVED),
+    "what input gave, printed by a function kept in a struct": (SEACHEST, SEALING, "fn(Tainted) -> int out = printing().out; println(int_to_str(out(line)));", ""),
+    "a sum, printed by a function kept in a struct": (SEACHEST, SEALING, "fn(Tainted) -> int out = printing().out; println(int_to_str(out(taint(int_to_str(v * 7)))));", DERIVED),
     "a product, counted": (COUNT, COUNTING, "show(count_of(v * 3));", DERIVED),
     "a remainder, counted": (COUNT, COUNTING, "show(count_of(v % 10));", DERIVED),
     "a letter, counted": (COUNT, COUNTING, "show(count_of(int_to_str(v).at(0)));", DERIVED),

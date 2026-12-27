@@ -437,6 +437,12 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     in a list or in a map gives that digit back as the program's own text. It holds for text that input gave too, for
     the digits may be joined to it. The cost: a record that is kept under the plain digest of a token can be found but
     not shown; `seachest_cmac()` makes a key that has no such mark.
+  - *A letter put back is input* (recorded for review). `taint_char(text_byte(t, i))` is a letter of `t` again. Without
+    this a program could show nothing that had once been a list of bytes, such as what it had encrypted and opened: Bosun's Locker
+    could never have shown a row. The checker keeps a mark of its own for such a number (`CH_BYTE`), which
+    `taint_char()` turns back and everything else turns into a sum.
+  - *What a program opens is derived if it seals a sum anywhere* (recorded for review). Otherwise sealing a digest and
+    opening it again would have taken its mark off.
   - *What is written through a picked record or collection is derived* (recorded for review). `cells[d].n = 1` marks the
     field in every record of the type, since fields have one mark for the program. A length stays unmarked.
   - *All maps of one type share the marks of their keys* (recorded for review), so that a map is followed under every

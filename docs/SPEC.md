@@ -1277,6 +1277,11 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
   that `at()` gives of such text or bytes; and `hash()`, `seachest_digest()`, `seachest_sha256()`,
   `seachest_hkdf()` and `seachest_kdf()` of such data. So is whatever is made of a derived value: text it is
   formatted into, a field, an element, a key of a map, a closure, another sum.
+- A letter that `text_byte()` reads as a number and `taint_char()` writes again is that letter of the input, and not
+  derived. A text may so be taken apart, kept as a list of bytes, and put together again, whole or in another order. The number
+  itself is derived, and whatever else is done with it stays so: a sum with it, a digit of it, what stands at its place.
+- What `seachest_aead_open()` gives is input. If the program seals a sum or a digest anywhere, everything that it opens is
+  derived, since it may be that sum; so keep what is to be shown in decimal text, or as a `Count`, when it is sealed.
 - What stands at a derived place, or under a derived key, is derived, whatever holds it: `"0123456789".slice(d, d + 1)`,
   `list[d]` and `map.get(k)` would write a digest out a digit at a time. So is what is left of a collection after
   something was written at, or taken from, such a place, and what is written through a record, a list or a map that
