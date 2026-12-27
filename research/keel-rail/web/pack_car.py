@@ -10,6 +10,8 @@ STUFF = {80: 81, 82: 56, 83: 81, 84: 81, 90: 6, 86: 6}     # to what web/shaders
 def simplified(p, f, off):
     V, Z = ctypes.c_void_p, ctypes.c_size_t; go = lib.meshopt_simplify; go.argtypes = [V, V, Z, V, Z, Z, Z, ctypes.c_float, ctypes.c_uint, V]; go.restype = Z
     src, q, out = f.astype(np.uint32).ravel().copy(), p.astype(np.float32).copy(), np.zeros(f.size, np.uint32); err = ctypes.c_float(); n = go(out.ctypes.data, src.ctypes.data, src.size, q.ctypes.data, len(q), 12, 0, off, 4, ctypes.byref(err)); return out[:n].reshape(-1, 3)      # 4: the error is in the units of the places
+def packed(w):
+    w = w / abs(w).sum(); u, v = (w[0], w[2]) if w[1] >= 0 else ((1 - abs(w[2])) * (1 if w[0] >= 0 else -1), (1 - abs(w[0])) * (1 if w[2] >= 0 else -1)); return (round(u * 32767) & 65535) | (round(v * 32767) & 65535) << 16
 def light(t, name, near_=4., far_=9.):
     key = t[:, 0] << 24 | t[:, 5]; rows = []
     for k in np.unique(key):
@@ -21,7 +23,9 @@ def light(t, name, near_=4., far_=9.):
         face = np.cross(at[f[:, 1]] - at[f[:, 0]], at[f[:, 2]] - at[f[:, 0]]).astype(float); face /= np.linalg.norm(face, axis=1)[:, None] + 1e-9
         for g, n in zip(f, face):
             line = [STUFF.get(int(stuff), int(stuff)) if stuff < 1000 else leaf(int(stuff))]
-            for q in g: own = near[start[q]:start[q + 1] if q + 1 < len(at) else None]; line += [*at[q], c[own[np.argmax(abs(way[own] @ n))], 3], int(k & 0xFFFFFF)]
+            # Mirrored halves are wound opposite ways, so the three are turned to one side: a flat whose corners face opposite ways would shade black where they meet. A corner that nothing
+            # there agrees with takes the flat's own way.
+            for q in g: own = near[start[q]:start[q + 1] if q + 1 < len(at) else None]; w = way[own[np.argmax(abs(way[own] @ n))]]; line += [*at[q], packed(n if abs(w @ n) < .6 else w if w @ n >= 0 else -w), int(k & 0xFFFFFF)]
             rows.append(' '.join(map(str, line)))
     print(name, len(t), 'to', len(rows)); return f'shape {name} {len(rows)}\n' + '\n'.join(rows) + '\n'
 # A leaf of the bus's doors: 200 on for the front one of a pair and 210 on for the back one, and then which of these it is made of, as web/shaders.js slides them.
@@ -47,7 +51,8 @@ def main(printed, out):
     for k in range(3): q[:, 1 + 5 * k:4 + 5 * k] -= middle
     pieces['bus_steer'] = '\n'.join(' '.join(map(str, r)) for r in q)
     for name, rest in pieces.items():
-        t = np.array([l.split() for l in rest.split('\n') if l and l[0] != '/'], dtype=np.int64); t = t[~((t[:, 5] == 0xE08A1A) & (t[:, 2] > 2600))]; s = light(t, name, *((1., 1.5) if name == 'bus_steer' else (4., 10.)))
+        t = np.array([l.split() for l in rest.split('\n') if l and l[0] != '/'], dtype=np.int64); t = t[~((t[:, 5] == 0xE08A1A) & (t[:, 2] > 2600))];
+        s = light(t, name, *((1., 1.5) if name == 'bus_steer' else (4., 10.)))
         if name == 'bus': more = board('TRAIN REPLACEMENT', int(sys.argv[3]) if len(sys.argv) > 3 else -6, 2795, 1500); n = int(s.split()[2]); s = f'shape bus {n + len(more)}\n' + s.split('\n', 1)[1] + '\n'.join(' '.join(map(str, r)) for r in more) + '\n'
         parts.append(s)
     open(out, 'w').write(''.join(parts))

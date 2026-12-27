@@ -6,6 +6,13 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 The Mernda line is there too, all 25 stations of it, about 35 km. It is cut in five legs (to Clifton Hill, Preston, Keon Park, Epping and Mernda); the page fetches the next while the train nears
 the end of one, and changes over while it stands at that platform. A drive may start at any of the five.
 
+Some days buses replace trains on part of the Mernda line. The train ends where the works begin, the player drives the bus past them by real streets (32 km of them, Clifton Hill to Mernda) and takes the
+next train on. How often depends on the Premier chosen on the menu; [SOURCES.md](SOURCES.md) says how that is worked out and what of it is invented. A bus can also be driven from the start.
+
+- `lib/bus.cap`: the bus: its motion on a street, kerbs, stops, doors and a driver. `programs/bus_checks.cap` checks it. `web/world/roads.py` finds its way, `web/bus.js` is its cab, stops and passengers, and
+  `programs/bake_bus.cap` prints it for `web/pack_car.py`.
+- `web/test/bus.mjs ADDRESS [LEG...]` drives the bus along each leg: stops, lane, comfort, ground under the wheels, nothing in the way. `web/test/shut.mjs ADDRESS` goes by train, bus and train again, and tries each
+  Premier ten thousand times. `ADDRESS?leg=2&shut=3` shuts one leg by hand.
 - `lib/driving.cap`: how the train moves and every rule of the game, in Capstan with fixed-point numbers. `programs/checks.cap` checks it.
 - `lib/wreck.cap`: what happens when the train reaches the train in front, or a car on the line. The physics is `lib/pileup.cap` and `lib/crumple.cap`, copied unchanged from `keel-physics`
   (#1358, at 623449c1b; its CRASH.md says how it does against real crash tests). `web/crash.js` shows what they work out: crushed ends, dust, bits, and the same again slowly.
@@ -43,6 +50,8 @@ The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2
 When the shared people change, run `people/passengers.sh TREE BUILT DIR/people` from a checkout of them (with this branch's `research/keel-people/lay.py`, which is newer than people number 3's), then `web/people.py DIR/people build/page`.
 
 ## What it does not do
+
+The streets have parked cars but no moving traffic, and no traffic lights to stop for. A bus can climb a kerb but does not crash.
 
 How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
 falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length and follow a US crash test of an older carriage (SOURCES.md); how long a fold is, is supposed. After a hard crash the carriages are drawn empty. There is no
