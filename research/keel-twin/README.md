@@ -234,7 +234,7 @@ Six machines that beat the ground ahead of a clearance team (DOK-ING MV-4, Bozen
 
 **How well the flail model does: moderately.** Nothing in it was fitted. Of 22 rates that makers or the catalogue claim, it comes within 35 per cent of 14. In heavy soil it lets small machines go far too fast (Digger 2 by 278 per cent), and it gives the Bozena 5 less than half of its claim in light soil, which would need a bite of 61 mm a turn. Hand sums against some of the claims were done before it was written.
 
-**The same hectare**, light soil, 200 mm deep: from 6.1 hours (D-250) to 7.7 (Aardvark), or 1,290 to 1,630 m2 an hour over all. The small robots with [the robot library's](../keel-robot/README.md) arm search 9 to 11 m2 an hour where nothing is found, and 8.6 to 10.2 with 900 signals in the hectare. The arm sets that pace and not the robot: it alone would do 12.8.
+**The same hectare**, light soil, 200 mm deep: from 6.1 hours (D-250) to 7.7 (Aardvark), or 1,290 to 1,630 m2 an hour over all. The small robots with [the robot library's](../keel-robot/README.md) arm search 9 to 11 m2 an hour where nothing is found, and 8.4 to 9.9 with 900 signals in the hectare, each taking the arm about 7 minutes. The arm sets that pace and not the robot: it alone would do 12.8.
 
 **These two rates are not alike.** Ground a flail has been over is not cleared until another method has been over it too. A flail gets it ready; it does not finish it.
 
