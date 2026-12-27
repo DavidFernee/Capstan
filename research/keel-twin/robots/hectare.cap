@@ -1,0 +1,135 @@
+// Digital twins: robots/hectare. The same hundred metres by a hundred, worked by each machine in turn, hour by hour.
+//
+//   Shift a=beats(m,SOIL_LIGHT);        a machine that beats the ground, lane after lane, with its turns, its fuel and its worn hammers
+//   Shift b=searches(r,HECTARE);        a robot that carries the robot library's arm, detector and blade, and looks into every signal
+//   b.rate m2 an hour    b.minutes    b.fills    b.moving b.working b.signals b.tending   minutes of each
+//
+// THESE TWO RATES ARE NOT ALIKE. Ground a flail has been over is not cleared: published practice sends another method over it afterwards (GICHD, A Handbook of
+// Mechanical Demining, 2009). A search as the robot library does it ends with ground in which the detector hears nothing. So the first is never to be
+// put beside the second as if it were the faster of two ways to do one thing.
+//
+// THE FIELD is level, dry and open. It holds 9 signals in 100 m2, nearly all scrap, which is what the worldwide estimate takes: a real field may hold a
+// tenth of that or ten times as many. What lies there is a signal and nothing more.
+//
+// THE ARM's figures were measured by the robot library's own simulation (research/keel-robot, lib/clearance, 27 December 2026, before its last checks): 42 seconds for each strip
+// of 15 cm across a lane 1 m wide, and 5 minutes from marking a signal to laying it bare. There the robot's body is simply where it is wanted. Here it has to get there.
+export const int HECTARE_SIDE = 100;                   // metres
+export const int HECTARE_SIGNALS = 900;
+export const int ARM_STRIP_SECONDS = 42;
+export const int ARM_STRIP_MM = 150;
+export const int ARM_SIGNAL_SECONDS = 300;
+const int ROBOT_OVERLAP = 300;                         // mm: two neighbouring lanes of a flail, steered by eye; supposed
+const int ROBOT_TURNS_IN = 60;                         // seconds at the end of a lane; supposed
+const int ROBOT_FILLS_IN = 1200;                       // seconds to fill a tank; supposed
+const int ROBOT_SWAPS_IN = 600;                        // seconds to change a battery, the same for every robot; supposed
+const int ROBOT_HAMMER_IN = 180;                       // seconds to change one hammer: the handbook says minutes
+const int ROBOT_SETTLES = 1;                           // seconds for a body to stand still before the arm moves; supposed
+// moving, working, signals, tending: minutes
+export struct Shift {
+    int rate;
+    int minutes;
+    int fills;
+    int moving;
+    int working;
+    int signals;
+    int tending;
+    int litres;
+}
+// How long a hammer lasts, hours. The handbook: 18 in hard ground, and 6 to 80 as users told it.
+int hammer_lasts_(int soil) {
+    if (soil == SOIL_LIGHT) { return 80; }
+    if (soil == SOIL_MEDIUM) { return 40; }
+    return 18;
+}
+export Shift beats(Clearer m, int soil, int deep) {
+    Pace p = flails(m, digging(soil), deep);
+    int step = m.width - ROBOT_OVERLAP;
+    int lanes = (HECTARE_SIDE * 1000 - ROBOT_OVERLAP + step - 1) / step;
+    int along = HECTARE_SIDE * 1000 / robot_more(p.speed, 1);
+    int left = m.tank * 36000 / robot_more(m.fuel, 1);                                 // seconds of work in the tank
+    int full = left;
+    int hammers = m.hammers;
+    if (hammers == 0) { hammers = m.width / 50; }
+    int worn = 0;
+    int work = 0;
+    int moving = 0;
+    int tending = 0;
+    int fills = 0;
+    for (int i = 0; i < lanes; i += 1) {
+        if (left < along + ROBOT_TURNS_IN) {
+            tending += ROBOT_FILLS_IN;
+            left = full;
+            fills += 1;
+        }
+        work += along;
+        moving += ROBOT_TURNS_IN;
+        left -= along + ROBOT_TURNS_IN;
+        worn += along;
+        if (worn > hammer_lasts_(soil) * 3600) {
+            worn = 0;
+            tending += hammers * ROBOT_HAMMER_IN;
+        }
+    }
+    // Wear that has not yet come to a change is charged for as far as it has gone.
+    tending += hammers * ROBOT_HAMMER_IN * worn / (hammer_lasts_(soil) * 3600);
+    int all = work + moving + tending;
+    return new Shift{rate: HECTARE_SIDE * HECTARE_SIDE * 3600 / all, minutes: all / 60, fills: fills,
+        moving: moving / 60,
+        working: work / 60, signals: 0, tending: tending / 60, litres: (work + moving) * m.fuel / 36000};
+}
+// Seconds for its body to go half a metre sideways and settle, twice for each strip. Legs step sideways. Wheels that cannot must turn, go, and turn back.
+export int robot_shifts(Searcher r) {
+    int speed = robot_less(r.quickest / 2, 500);                                       // near a tape line nobody hurries: supposed
+    int t = 500 / speed + ROBOT_SETTLES;
+    if (!r.legs) { t += 4; }                                                           // two quarter turns, at 45 degrees a second: supposed
+    return t;
+}
+export Shift searches(Searcher r, int signals) {
+    int strips = HECTARE_SIDE * 1000 / ARM_STRIP_MM + 1;
+    int left = r.runs * 60;
+    int fill = ROBOT_SWAPS_IN;                                                         // charged batteries are waiting, for all alike
+    int work = 0;
+    int moving = 0;
+    int found = 0;
+    int tending = 0;
+    int fills = 0;
+    int due = 0;
+    for (int lane = 0; lane < HECTARE_SIDE; lane += 1) {
+        for (int i = 0; i < strips; i += 1) {
+            int t = ARM_STRIP_SECONDS;
+            int go = robot_shifts(r) * 2;
+            int dig = 0;
+            due += signals;
+            while (due >= HECTARE_SIDE * strips) {
+                due -= HECTARE_SIDE * strips;
+                dig += ARM_SIGNAL_SECONDS;
+            }
+            if (left < t + go + dig) {
+                // back to the start of the lane and out again, over ground it has searched
+                int walk = i * ARM_STRIP_MM * 2 / robot_less(r.quickest / 2, 1000);
+                moving += walk;
+                tending += fill;
+                left = r.runs * 60;
+                fills += 1;
+            }
+            work += t;
+            moving += go;
+            found += dig;
+            left -= t + go + dig;
+        }
+    }
+    int all = work + moving + found + tending;
+    return new Shift{rate: HECTARE_SIDE * HECTARE_SIDE * 36000 / all, minutes: all / 60, fills: fills,
+        moving: moving / 60, working: work / 60,
+        signals: found / 60, tending: tending / 60, litres: 0};                         // rate in tenths of a m2 an hour
+}
+// Joules for each metre and each kilogram that a walking robot takes, thousandths, all told: from the B2's published 15 km in 4 hours with 20 kg on a 2,250 Wh battery.
+export int stride_cost() {
+    Searcher b = searcher(SEARCH_B2);
+    return b.watt_hours * 3600 / 15 / ((b.grams + 20000) / 1000);
+}
+// And so how many minutes another would walk at such a speed.
+export int walks_for(Searcher r, int mms) {
+    int watts = stride_cost() * (r.grams / 100) / 10 * mms / 1000000;
+    return r.watt_hours * 60 / robot_more(watts, 1);
+}

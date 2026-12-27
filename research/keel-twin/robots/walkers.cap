@@ -1,0 +1,304 @@
+// Digital twins: robots/walkers. The outside of four small robots that could carry a detector, and of the robot library's own, each with the same arm.
+//
+//   Worker k=worker(CLEARERS_BODY+SEARCH_SPOT,WHIRL_HANGS);        any of the eleven, standing still: 0..5 machines, 6..9 robots, 10 the library's
+//   Worker k=walker(SEARCH_SPOT,stands_by());   Carriage p=stands_by();   p.reach=p3(...)  p.stride=...      in the middle of a step, or of a sweep
+//
+// Length, breadth, height and weight are published (robots/register). Shapes, and how long each part of a leg is, are by eye from photographs, which
+// were looked at and not copied. No name, badge or marking. The arm is the robot library's: 280 and 250 mm, a tool whose edge is 450 mm on from the
+// wrist, a flat blade and a detector's ring beside it (research/keel-robot). None of these robots is sold with it: putting it on them is our supposition.
+export const int CLEARERS_BODY = 6;                    // how far on the robots begin
+export const int LIBRARY_BODY = 10;
+export const int WORKERS = 11;
+const int ROBOT_ARM_UPPER = 280;
+const int ROBOT_ARM_FORE = 250;
+const int ROBOT_ARM_TOOL = 450;
+export struct Carriage {
+    int stride;                                        // where in a step, 1/4096; legs at opposite corners go together
+    int paces;                                         // how long the step is, mm; nought when it stands
+    int aside;                                         // the same, when it steps to its side
+    P3 reach;                                          // where the detector's middle is held: x back from the robot's front, y up, z to a side
+    int turns;                                         // of its wheels, 1/4096
+}
+export Carriage stands_by() {
+    return new Carriage{stride: 0, paces: 0, aside: 0, reach: p3(-330, 45, 0), turns: 0};
+}
+// Where a joint lies between two links, a and b long, from one end to the other, bent towards a side.
+export P3 robot_knee(P3 from, P3 to, int a, int b, P3 side) {
+    P3 u = p_unit(p_sub(to, from));
+    int d = m_clamp(m_len(p_sub(to, from)), m_abs(a - b) + 1, a + b - 1);
+    int along = (a * a - b * b + d * d) / (2 * d);
+    int off = m_isqrt(m_max(a * a - along * along, 0));
+    int dot = (side.x * u.x + side.y * u.y + side.z * u.z) / 16384;
+    P3 v = p_unit(p3(side.x - u.x * dot / 16384, side.y - u.y * dot / 16384, side.z - u.z * dot / 16384));
+    return robot_off(robot_off(from, u, along), v, off);
+}
+// A body with rounded corners: at each place x, the middle's height y, and half its height and breadth, mm.
+void robot_pod(Soup s, int mat, int rgb, string table, int z) {
+    List<int> q = nums(table);
+    int g = group(s);
+    int round_ = 28;
+    List<P3> last = new List<P3>();
+    for (int i = 0; i + 3 < q.len(); i += 4) {
+        List<P3> ring = new List<P3>();
+        for (int k = 0; k < round_; k += 1) {
+            int c = m_cos(k * 4096 / round_);
+            int e = m_sin(k * 4096 / round_);
+            // the fourth root rounds a square's corners
+            int f = m_isqrt(m_isqrt((c * c / 16384 * c / 16384 * c + e * e / 16384 * e / 16384 * e) / 16384 * 262144) * 16);
+            if (f < 1) { f = 1; }
+            ring.push(p3(q[i], q[i + 1] + q[i + 2] * e / f * 1024 / 16384, z + q[i + 3] * c / f * 1024 / 16384));
+        }
+        P3 m = p3(q[i], q[i + 1], z);
+        for (int k = 0; k < round_; k += 1) {
+            int n = (k + 1) % round_;
+            if (last.len() > 0) { quad(s, g, mat, rgb, last[k], ring[k], ring[n], last[n], 0, 0, 9, 9); }
+            if (i == 0 || i + 7 >= q.len()) { tri(s, 0, mat, rgb, m, 0, 0, ring[k], 0, 0, ring[n], 0, 0); }
+        }
+        last = ring;
+    }
+}
+// How one robot's legs go: hips from the front, their height and distance from the middle, the two links, and which way each pair's knees point.
+struct Legs {
+    int front;
+    int rear;
+    int high;
+    int out;
+    int foot;
+    int upper;
+    int lower;
+    int fore_knee;
+    int hind_knee;
+    int thick;
+    int thin;
+    int shin;
+    int upper_rgb;
+    int lower_rgb;
+    int motor;
+}
+void robot_legs(Soup s, Legs l, Carriage p) {
+    for (int i = 0; i < 4; i += 1) {
+        int side = 1 - i % 2 * 2;
+        int x = l.front;
+        int knee_way = l.fore_knee;
+        if (i > 1) { x = l.rear; knee_way = l.hind_knee; }
+        // Half of each step on the ground, going straight back; the other half in the air, coming forward.
+        int t = (p.stride + (i / 2 + i) % 2 * 2048) & 4095;
+        int part = 1024 - t;                                                           // of half a step, 1/2048
+        int fy = 0;
+        if (t >= 2048) {
+            part = t - 3072;
+            fy = (m_abs(p.paces) + m_abs(p.aside)) / 4 * m_sin(t - 2048) / 16384;
+        }
+        int fx = p.paces * part / 2048;
+        int fz = p.aside * part / 2048;
+        P3 hip = p3(x, l.high, l.out * side);
+        P3 foot = p3(x - fx, l.shin + fy, l.foot * side + fz);
+        P3 knee = robot_knee(hip, foot, l.upper, l.lower, p3(knee_way * 16384, 0, 0));
+        turned_z(s, METAL, 0x26282B, hip, nums("0 -1000 900 -1000 1000 -850 1000 850 900 1000 500 1100 0 1100"),
+            l.motor, l.thick * 12 / 10 * side, 28);
+        tube(s, PAINT, l.upper_rgb, hip, p_mix(hip, knee, 30, 100), l.thick, l.thick * 108 / 100, 22, true);
+        tube(s, PAINT, l.upper_rgb, p_mix(hip, knee, 30, 100), knee, l.thick * 108 / 100, l.thick * 72 / 100, 22, true);
+        ball(s, PAINT, 0x1D1E20, knee, l.thick * 78 / 100, l.thick * 78 / 100, l.thick * 70 / 100);
+        tube(s, PAINT, l.lower_rgb, knee, p_mix(knee, foot, 35, 100), l.thin * 12 / 10, l.thin, 18, false);
+        tube(s, PAINT, l.lower_rgb, p_mix(knee, foot, 35, 100), foot, l.thin, l.thin * 70 / 100, 18, false);
+        ball(s, TYRE, 0x1A1A1B, foot, l.shin * 11 / 10, l.shin, l.shin);
+    }
+}
+// The library's arm on whatever carries it: a turning base, two links, a wrist, the blade, and the detector's ring held over the ground.
+void robot_arm(Soup s, P3 base, P3 aim) {
+    int blue = 0x2D5B8C;
+    int steel = 0x9DA3A8;
+    int ink = 0x1D1F22;
+    P3 shoulder = p_add(base, 0, 70, 0);
+    tube(s, PAINT, ink, base, p_add(base, 0, 34, 0), 72, 66, 28, true);
+    tube(s, METAL, steel, p_add(base, 0, 34, 0), shoulder, 54, 50, 24, true);
+    P3 flat = p_unit(p3(aim.x - shoulder.x, 0, aim.z - shoulder.z));
+    // The tool leans as far as it must for the wrist to be within reach.
+    P3 wrist = p3(0, 0, 0);
+    for (int lean = 60; lean >= 5; lean -= 5) {
+        int c = m_cos(lean * 4096 / 360);
+        int e = m_sin(lean * 4096 / 360);
+        wrist = p3(aim.x - flat.x * e / 16384 * ROBOT_ARM_TOOL / 16384, aim.y + ROBOT_ARM_TOOL * c / 16384,
+            aim.z - flat.z * e / 16384 * ROBOT_ARM_TOOL / 16384);
+        if (m_len(p_sub(wrist, shoulder)) < ROBOT_ARM_UPPER + ROBOT_ARM_FORE - 8
+            && (wrist.x - shoulder.x) * flat.x + (wrist.z - shoulder.z) * flat.z > 0) {
+            break;
+        }
+    }
+    P3 elbow = robot_knee(shoulder, wrist, ROBOT_ARM_UPPER, ROBOT_ARM_FORE, p3(0, 16384, 0));
+    P3 across = p3(-flat.z, 0, flat.x);
+    tube(s, PAINT, ink, robot_off(shoulder, across, -62), robot_off(shoulder, across, 62), 50, 50, 24, true);
+    tube(s, PAINT, blue, shoulder, elbow, 40, 34, 20, true);
+    tube(s, PAINT, ink, robot_off(elbow, across, -52), robot_off(elbow, across, 52), 42, 42, 24, true);
+    tube(s, PAINT, blue, elbow, wrist, 33, 27, 20, true);
+    ball(s, PAINT, ink, wrist, 36, 36, 36);
+    P3 u = p_unit(p_sub(aim, wrist));
+    tube(s, PAINT, ink, wrist, robot_off(wrist, u, 110), 32, 28, 18, true);
+    // blade, 6 cm broad, and the pole with the ring
+    P3 b0 = robot_off(robot_off(wrist, u, 100), across, 46);
+    P3 b1 = robot_off(robot_off(wrist, u, ROBOT_ARM_TOOL - 70), across, 46);
+    P3 e0 = robot_off(b0, across, 60);
+    P3 e1 = robot_off(b1, across, 60);
+    quad(s, 0, METAL, 0xC4C8CA, b0, b1, e1, e0, 0, 0, 9, 9);
+    P3 thick = p3(flat.x * 5 / 16384, 5, flat.z * 5 / 16384);
+    quad(s, 0, METAL, 0xC4C8CA, p_add(b0, thick.x, thick.y, thick.z), p_add(b1, thick.x, thick.y, thick.z),
+        p_add(e1, thick.x, thick.y, thick.z), p_add(e0, thick.x, thick.y, thick.z), 0, 0, 9, 9);
+    tube(s, PAINT, ink, robot_off(wrist, u, 90), robot_off(b0, across, 30), 16, 16, 10, true);
+    tube(s, PAINT, 0xD8DADC, robot_off(wrist, u, 100), p_add(aim, 0, 14, 0), 13, 12, 14, true);
+    int n = 36;
+    for (int i = 0; i < n; i += 1) {
+        int a = i * 4096 / n;
+        int c = (i + 1) * 4096 / n;
+        P3 p0 = p3(aim.x + 105 * m_cos(a) / 16384, aim.y, aim.z + 105 * m_sin(a) / 16384);
+        P3 p1 = p3(aim.x + 105 * m_cos(c) / 16384, aim.y, aim.z + 105 * m_sin(c) / 16384);
+        tube(s, PAINT, 0xE4B21C, p0, p1, 14, 14, 10, false);
+    }
+    for (int i = 0; i < 2; i += 1) {
+        P3 r = p3(105 - 105 * i, 0, 105 * i);
+        tube(s, PAINT, 0xE4B21C, p_add(aim, -r.x, 0, -r.z), p_add(aim, r.x, 0, r.z), 9, 9, 8, false);
+    }
+}
+// Yellow and black, with long flat flanks and both pairs of knees pointing back.
+P3 shape_spot(Soup s, Carriage p) {
+    robot_pod(s, PAINT, 0x202225, "4 530 48 60 26 528 72 88 120 522 80 96 180 522 70 80 250 522 66 74", 0);
+    robot_pod(s, PAINT, 0xE0A90E, "150 540 58 84 190 542 62 88 880 542 62 88 930 540 58 84", 0);
+    robot_pod(s, PAINT, 0x202225, "840 522 66 74 930 522 74 84 1040 528 76 92 1080 530 66 80 1100 530 44 58", 0);
+    box(s, PAINT, 0x17181A, p3(540, 604, 0), 330, 5, 52);
+    for (int i = -1; i <= 1; i += 2) {
+        box(s, METAL, 0x55585C, p3(540, 607, 40 * i), 320, 3, 5);
+        box(s, PAINT, 0x17181A, p3(540, 512, 87 * i), 300, 10, 4);
+        box(s, GLASS, 0x0B0E12, p3(420, 540, 88 * i), 60, 16, 4);
+    }
+    box(s, GLASS, 0x0B0E12, p3(6, 545, 0), 6, 18, 40);
+    box(s, GLASS, 0x0B0E12, p3(10, 505, 0), 8, 12, 46);
+    for (int i = -1; i <= 1; i += 2) {
+        for (int k = 0; k < 2; k += 1) {
+            tube(s, METAL, 0x2A2C30, p3(150 + k * 690, 525, 100 * i), p3(290 + k * 690, 525, 100 * i), 58, 58, 26, true);
+        }
+    }
+    robot_legs(s, new Legs{front: 250, rear: 834, high: 520, out: 179, foot: 175, upper: 320, lower: 345, fore_knee: 1,
+        hind_knee: 1, thick: 54, thin: 26, shin: 34,
+        upper_rgb: 0xE0A90E, lower_rgb: 0x1B1C1E, motor: 60}, p);
+    return p3(210, 606, 0);
+}
+// Black and red, big round drives at each hip and knee, knees pointing in towards each other, and its sensors on top.
+P3 shape_anymal(Soup s, Carriage p) {
+    robot_pod(s, PAINT, 0x2A2C30, "60 610 60 90 110 610 92 118 820 610 92 118 870 610 60 90", 0);
+    robot_pod(s, PAINT, 0xB3211B, "0 620 60 74 50 620 92 108 140 622 98 124 260 640 84 112 670 640 84 112 790 622 98 124 880 620 92 108 930 620 60 74", 0);
+    for (int e = 0; e < 2; e += 1) {
+        int x = 20 + e * 890;
+        for (int i = -1; i <= 1; i += 2) {
+            tube(s, GLASS, 0x0B0E12, p3(x - 8 + e * 16, 636, 38 * i), p3(x + 20 - e * 40, 636, 38 * i), 22, 22, 18, true);
+        }
+        box(s, GLASS, 0x0B0E12, p3(x, 590, 0), 6, 14, 46);
+    }
+    for (int i = -1; i <= 1; i += 2) { robot_slots_mm(s, 330, 600, 620, 660, 113 * i, 3); }
+    // the turning laser in its cage, behind; a camera head before it
+    tube(s, PAINT, 0x202225, p3(730, 720, 0), p3(730, 752, 0), 76, 70, 28, true);
+    tube(s, GLASS, 0x101318, p3(730, 752, 0), p3(730, 812, 0), 52, 52, 28, true);
+    tube(s, METAL, 0xB8BCC0, p3(730, 812, 0), p3(730, 826, 0), 56, 50, 28, true);
+    for (int i = 0; i < 4; i += 1) {
+        int cx = 78 - i % 2 * 156;
+        int cz = 72 - i / 2 * 144;
+        tube(s, METAL, 0xB8BCC0, p3(730 + cx, 710, cz), p3(730 + cx, 854, cz), 7, 7, 8, true);
+    }
+    for (int i = -1; i <= 1; i += 2) { tube(s, METAL, 0xB8BCC0, p3(652, 854, 72 * i), p3(808, 854, 72 * i), 7, 7, 8, true); }
+    box(s, PAINT, 0xC9CCCF, p3(560, 812, 0), 48, 76, 66);
+    tube(s, PAINT, 0x202225, p3(560, 712, 0), p3(560, 736, 0), 60, 54, 24, true);
+    tube(s, GLASS, 0x0B0E12, p3(514, 830, 26), p3(504, 830, 26), 24, 24, 20, true);
+    tube(s, GLASS, 0x0B0E12, p3(514, 780, -22), p3(504, 780, -22), 18, 18, 20, true);
+    robot_legs(s, new Legs{front: 150, rear: 780, high: 590, out: 179, foot: 190, upper: 330, lower: 345, fore_knee: 1,
+        hind_knee: -1, thick: 66, thin: 24, shin: 36,
+        upper_rgb: 0x2F3237, lower_rgb: 0xB4B8BC, motor: 78}, p);
+    return p3(230, 724, 0);
+}
+// Slots in a side, mm.
+void robot_slots_mm(Soup s, int x0, int x1, int y0, int y1, int z, int n) {
+    for (int i = 0; i < n; i += 1) {
+        box(s, CLOTH, 0x101110, p3((x0 + x1) / 2, y0 + (y1 - y0) * i / robot_more(n - 1, 1), z), (x1 - x0) / 2, 7, 4);
+    }
+}
+// Bare grey metal, round drives standing out at the shoulders, long thin shins, both pairs of knees pointing back.
+P3 shape_b2(Soup s, Carriage p) {
+    robot_pod(s, PAINT, 0x9A9EA4, "4 556 40 44 24 556 62 70 90 556 72 84 160 556 64 80 240 560 60 88 860 560 60 88 940 556 64 80 1040 556 68 80 1080 556 58 68 1098 556 36 42", 0);
+    box(s, PAINT, 0x7E8288, p3(550, 622, 0), 290, 6, 74);
+    for (int i = -1; i <= 1; i += 2) {
+        robot_slots_mm(s, 400, 690, 548, 580, 88 * i, 2);
+        box(s, METAL, 0x5A5E64, p3(550, 634, 66 * i), 270, 6, 8);
+        for (int k = 0; k < 2; k += 1) {
+            tube(s, METAL, 0x5C6066, p3(100 + k * 690, 560, 98 * i), p3(200 + k * 690, 560, 98 * i), 62, 62, 28, true);
+            tube(s, METAL, 0xAEB2B8, p3(80 + k * 690, 560, 98 * i), p3(100 + k * 690, 560, 98 * i), 48, 58, 28, true);
+        }
+    }
+    box(s, GLASS, 0x0B0E12, p3(8, 566, 0), 8, 24, 32);
+    tube(s, PAINT, 0x202225, p3(1000, 616, 40), p3(1030, 638, 60), 6, 4, 8, true);
+    robot_legs(s, new Legs{front: 190, rear: 838, high: 558, out: 170, foot: 165, upper: 350, lower: 350, fore_knee: 1,
+        hind_knee: 1, thick: 42, thin: 23, shin: 32,
+        upper_rgb: 0xA4A8AE, lower_rgb: 0x9A9EA4, motor: 62}, p);
+    return p3(250, 628, 0);
+}
+// Four fat tyres, a yellow box between them, a black deck and a bumper at each end.
+P3 shape_husky(Soup s, Carriage p) {
+    robot_pod(s, PAINT, 0xD9A90F, "78 236 66 180 150 250 108 196 840 250 108 196 912 236 66 180", 0);
+    box(s, PAINT, 0x1D1F22, p3(495, 380, 0), 400, 10, 250);
+    box(s, PAINT, 0x1D1F22, p3(495, 340, 0), 330, 32, 188);
+    box(s, METAL, 0x5C6066, p3(495, 388, 0), 180, 2, 60);
+    for (int e = 0; e < 2; e += 1) {
+        int x = 18 + e * 954;
+        int in_ = 90 - e * 180;
+        tube(s, PAINT, 0x17181A, p3(x, 235, -210), p3(x, 235, 210), 17, 17, 16, true);
+        for (int i = -1; i <= 1; i += 2) {
+            tube(s, PAINT, 0x17181A, p3(x, 235, 208 * i), p3(x + in_, 200, 160 * i), 16, 16, 14, true);
+            road_wheel(s, p3(239 + e * 512, 166, 277 * i), 166, 114, 82, i, (p.turns + e * 300) & 4095);
+        }
+    }
+    return p3(190, 390, 0);
+}
+// The robot library has no body: its simulation gives the arm a place to stand. This plain cart is a stand-in, so that there is something to look at.
+P3 shape_library(Soup s, Carriage p) {
+    robot_pod(s, PAINT, 0xD6D8DA, "20 190 60 150 60 200 92 178 640 200 92 178 680 190 60 150", 0);
+    box(s, PAINT, 0x2D5B8C, p3(350, 296, 0), 270, 6, 150);
+    for (int e = 0; e < 2; e += 1) {
+        for (int i = -1; i <= 1; i += 2) { road_wheel(s, p3(150 + e * 400, 120, 245 * i), 120, 90, 62, i, (p.turns + e * 300) & 4095); }
+    }
+    tube(s, PAINT, 0x1D1F22, p3(520, 300, 0), p3(520, 620, 0), 18, 16, 14, true);
+    robot_mast(s, p3(520, 600, 0), 130, true);
+    return p3(140, 302, 0);
+}
+export Worker walker(int i, Carriage p) {
+    Soup s = soup();
+    P3 base = p3(0, 0, 0);
+    int foot = 180;
+    if (i == SEARCH_SPOT) { base = shape_spot(s, p); }
+    if (i == SEARCH_ANYMAL) { base = shape_anymal(s, p); }
+    if (i == SEARCH_B2) { base = shape_b2(s, p); }
+    if (i == SEARCH_HUSKY) {
+        base = shape_husky(s, p);
+        foot = 277;
+    }
+    if (i == SEARCHERS) {
+        base = shape_library(s, p);
+        foot = 245;
+    }
+    // Their wheels have black hubs, where a lorry's are painted.
+    List<int> t = s.t;
+    for (int o = 0; o < t.len(); o += 18) {
+        if (t[o + 1] == ARMOUR) {
+            t[o + 1] = PAINT;
+            t[o + 2] = 0x1B1C1E;
+        }
+    }
+    List<P3> b = robot_bounds(s);
+    Soup arm = soup();
+    robot_arm(arm, base, p.reach);
+    List<P3> c = robot_bounds(arm);
+    List<Soup> parts = new List<Soup>();
+    parts.push(s);
+    parts.push(arm);
+    return new Worker{parts: parts, flail: soup(), axle: p3(0, 0, 0), length: b[1].x - b[0].x, broad: b[1].z - b[0].z,
+        height: b[1].y - b[0].y, over: b[1].x - m_min(b[0].x, c[0].x), foot: foot};
+}
+export Worker worker(int i, int how) {
+    if (i < CLEARERS_BODY) { return machine(i, how); }
+    return walker(i - CLEARERS_BODY, stands_by());
+}

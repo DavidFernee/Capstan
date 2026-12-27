@@ -1,0 +1,68 @@
+// Digital twins: robots/rotor. How fast a flail can work through soil, from its size, its engine and the ground.
+//
+//   Pace p=flails(m,digging(SOIL_LIGHT),200);      p.speed mm/s   p.turns a minute   p.area m2 an hour   p.held why no faster
+//
+// THE MODEL. Three things hold a flail back, and the driver picks the turning speed at which the machine goes fastest:
+//   1. Bite. The machine may go on by only so much in one turn, or ground between two blows is left whole. A paper on the design of the
+//      heavier MV-20 gives 15 to 30 mm a turn: 30 for the most ground, 15 for the finest. Taken here: 30 in light soil, 22 in medium, 15 in heavy.
+//   2. Power. Soil has to be cut, which costs so much for each cubic metre (its cutting resistance: 25, 95 and 175 kN/m2 for soil classes I to
+//      III, from a paper on the design of flails), and it is thrown out at the speed of the hammers' tips, which costs half its density times that speed squared. The
+//      second is nearly always far more, and is why a big flail turns slowly.
+//   3. What the maker says is the most speed it works at.
+// Of the engine's power 82 parts in 100 reach the tool: the one machine whose makers print both figures (Digger 2: 85 of 104 kW).
+//
+// NOTHING WAS FITTED to the rates it is held against. Which of 15 to 30 mm goes with which soil is our reading. Left out: the hammers' wind, stones, roots,
+// wet clay, blunt hammers, and the mound of loose soil the machine drives over.
+export const int SOIL_LIGHT = 0;
+export const int SOIL_MEDIUM = 1;
+export const int SOIL_HEAVY = 2;
+export const int SOILS = 3;
+const int ROBOT_REACHES_TOOL = 82;                     // per cent
+// N/m2; mm a turn; kg/m3; resistance to rolling, thousandths of the weight
+export struct Digging {
+    string name;
+    int cut;
+    int bite;
+    int dense;
+    int rolls;
+}
+export Digging digging(int soil) {
+    if (soil == SOIL_LIGHT) { return new Digging{name: "light", cut: 25000, bite: 30, dense: 1600, rolls: 100}; }
+    if (soil == SOIL_MEDIUM) { return new Digging{name: "medium", cut: 95000, bite: 22, dense: 1700, rolls: 80}; }
+    return new Digging{name: "heavy", cut: 175000, bite: 15, dense: 1800, rolls: 60};
+}
+// Tip speed, mm/s, of a tool so far across, mm, at so many turns a minute.
+export int tip_speed(int across, int turns) { return across * turns * 31416 / 600000; }
+// Joules to cut and throw out one cubic metre.
+export int robot_toil(Digging d, int tip) { return d.cut + d.dense * (tip / 10) / 200 * (tip / 10) / 100; }
+export struct Pace {
+    int speed; int turns; int area; string held;
+    int watts;                                         // at the tool
+}
+export Pace flails(Clearer m, Digging d, int deep) {
+    int power = m.kilowatts * 10 * ROBOT_REACHES_TOOL;                                 // watts
+    Pace best = new Pace{speed: 0, turns: 0, area: 0, held: "power", watts: 0};
+    for (int turns = m.quickest; turns >= robot_more(m.slowest, 60); turns -= 5) {
+        int toil = robot_toil(d, tip_speed(m.across, turns));
+        int each = m.width * deep / 1000 * toil / 1000000 + m.kg * 981 / 100 * d.rolls / 1000000;             // watts for each mm/s
+        int by_power = power / robot_more(each, 1);
+        int by_bite = d.bite * turns / 60;
+        int speed = robot_less(by_power, by_bite);
+        string held = "bite";
+        if (by_power < by_bite) { held = "power"; }
+        if (m.working > 0 && speed > m.working) { speed = m.working; held = "its makers"; }
+        if (speed >= best.speed) {
+            best = new Pace{speed: speed, turns: turns, area: speed * m.width * 36 / 10000, held: held, watts: each * speed};
+        }
+    }
+    return best;
+}
+export int robot_more(int a, int b) { if (a > b) { return a; } return b; }
+export int robot_less(int a, int b) { if (a < b) { return a; } return b; }
+export int robot_apart(int a, int b) { if (a > b) { return a - b; } return b - a; }
+// What the machine claims in this soil, m2 an hour; 0 if it claims nothing.
+export int claimed(Clearer m, int soil) {
+    if (soil == SOIL_LIGHT) { return m.light; }
+    if (soil == SOIL_MEDIUM) { return m.medium; }
+    return m.heavy;
+}

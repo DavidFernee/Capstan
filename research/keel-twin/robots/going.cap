@@ -1,0 +1,170 @@
+// Digital twins: robots/going. The machines in the physics engine: a tracked body that drives, climbs and turns on its own motors, and a
+// flail's hammers swung round on their chains. Whether an engine that knows nothing of these machines makes them behave as they should.
+//
+//   Crawler c=crawler(w,m,angle,grip);   c.drives(speed);   w.run(480);   c.gone(w)
+//   Whirl h=whirl(m,hammer_grams,480);   h.turns_at(600);   h.runs(960);   h.reach()   h.flies()
+//
+// A track is stood in for by five driven wheels a side, all turning together, which is what a track does for its rollers. The weight sits at half the
+// machine's height, which is supposed; so are the wheels' sizes and weights. On its tracks a machine slides when the slope is steeper than its grip, whatever it weighs.
+const int CRAWLER_WHEELS = 5;                          // a side
+export struct Crawler {
+    World w; int hull; List<Joint> hubs; int wheel;    // which body; the wheels' hinges, left then right; radius, mm
+    int from_x; int from_y;
+    void drives(int mms) { self.steers(mms, mms); }
+    void steers(int left, int right) {
+        for (int i = 0; i < self.hubs.len(); i += 1) {
+            int v = left;
+            if (i >= CRAWLER_WHEELS) { v = right; }
+            Joint j = self.hubs[i];
+            j.motor(si(v, self.wheel), q_int(200000));
+        }
+    }
+    // How far it has got from where it was put, up the slope, mm.
+    int gone() {
+        Rigid b = self.w.bodies[self.hull];
+        int far = f_length(b.x() - self.from_x, b.y() - self.from_y, 0);
+        if (b.x() > self.from_x) { far = -far; }
+        return f_to(far, 1000);
+    }
+    // Upright: how much of its own up still points up, thousandths.
+    int upright() { Rigid b = self.w.bodies[self.hull]; return f_to(b.m22, 1000); }
+    int heading() { Rigid b = self.w.bodies[self.hull]; return f_to(f_angle(b.m31, b.m11), 1000); }
+}
+// On a slope of so many degrees, which it faces up; grip in hundredths.
+export Crawler crawler(World w, Clearer m, int degrees, int grip) {
+    int angle = si(degrees * 31416, 1800000);
+    w.slope(angle, si(grip, 100));
+    int c = q_to_f(q_cos(f_to_q(angle)));
+    int s = q_to_f(q_sin(f_to_q(angle)));
+    int radius = m.height / 5;                                                       // supposed
+    int half = m.length / 2 - radius;
+    int side = m.broad / 2 - 150;
+    int each = m.kg / 100;
+    int up = m.height / 2;                                                            // of its weight, over the ground
+    Rigid hull = solid_block(si(m.kg - each * CRAWLER_WHEELS * 2, 1), si(m.length, 2000),
+        si(m.height - radius * 2, 2400), si(m.broad - 700, 2000));
+    hull.put(f_mul(s, si(up, 1000)), f_mul(c, si(up, 1000)), 0);
+    hull.turned(0, 0, F_ONE, -angle);
+    int h = w.add(hull);
+    List<Joint> hubs = new List<Joint>();
+    for (int lr = -1; lr <= 1; lr += 2) {
+        for (int i = 0; i < CRAWLER_WHEELS; i += 1) {
+            int along = -half + half * 2 * i / (CRAWLER_WHEELS - 1);
+            Rigid d = solid_drum(si(each, 1), si(radius, 1000), si(140, 1000));
+            int x = f_mul(c, si(along, 1000)) + f_mul(s, si(radius, 1000));
+            int y = f_mul(c, si(radius, 1000)) - f_mul(s, si(along, 1000));
+            d.grip = si(grip, 100);
+            d.put(x, y, si(side * lr, 1000));
+            int k = w.add(d);
+            hubs.push(w.hinge(h, k, x, y, si(side * lr, 1000), 0, 0, F_ONE));
+        }
+    }
+    Rigid b = w.bodies[h];
+    return new Crawler{w: w, hull: h, hubs: hubs, wheel: radius, from_x: b.x(), from_y: b.y()};
+}
+// The steepest slope, degrees, that it can still climb on such a grip: tried in the engine, a degree at a time.
+export int steepest(Clearer m, int grip, int from, int to) {
+    int best = 0;
+    for (int d = from; d <= to; d += 1) {
+        World w = world(240);
+        Crawler c = crawler(w, m, d, grip);
+        c.drives(300);
+        w.load();
+        w.run(360);
+        int first = c.gone();
+        w.run(240);
+        if (c.gone() - first > 60 && c.upright() > 0) { best = d; } else { return best; }
+    }
+    return best;
+}
+
+export struct Whirl {
+    World w; Joint hub; List<int> heads; int count; int grams; int across;
+    void turns_at(int turns) { self.hub.motor(si(turns * 31416, 300000), q_int(150)); }
+    void runs(int steps) { self.w.run(steps); }
+    int turning() { Rigid d = self.w.bodies[1]; return f_to(f_abs(d.wz), 1000); }                                  // thousandths of a radian a second
+    // How far out the middle of the nearest hammer is, mm.
+    int reach() {
+        int r = 1 << 40;
+        for (int i = 0; i < self.heads.len(); i += 1) {
+            Rigid b = self.w.bodies[self.heads[i]];
+            r = f_least(r, f_length(b.x(), b.y(), 0));
+        }
+        return f_to(r, 1000);
+    }
+    // What hammers' speed is, mm/s.
+    int flies() { Rigid b = self.w.bodies[self.heads[0]]; return f_to(f_length(b.vx, b.vy, b.vz), 1000); }
+}
+// One slice of a rotor, clear of the ground: a drum on a held axle, and four hammers each on its chain, taken as one stiff link.
+export Whirl whirl(Clearer m, int grams, int hz) {
+    World w = world(hz);
+    int drum = m.across / 5;                                                         // radius: the axle, supposed
+    int head = 40;
+    int link = m.across / 2 - drum - head * 2;
+    Rigid axle = solid_drum(si(60, 1), si(drum, 1000), si(100, 1000));
+    int hub = w.add(axle);
+    Joint j = w.hinge(0, hub, 0, 0, 0, 0, 0, F_ONE);
+    List<int> heads = new List<int>();
+    for (int i = 0; i < 4; i += 1) {
+        int cx = 0;
+        int cy = 0;
+        if (i == 0) { cx = 1; }
+        if (i == 1) { cy = 1; }
+        if (i == 2) { cx = -1; }
+        if (i == 3) { cy = -1; }
+        int last = hub;
+        int at_ = drum;
+        for (int k = 0; k < 2; k += 1) {
+            int long_ = link;
+            Rigid r = solid_block(si(link * 3, 1000), si(link, 2100), si(20, 1000), si(20, 1000));       // 3 kg a metre, as for a 13 mm chain: supposed
+            if (k == 1) {
+                r = solid_ball(si(grams, 1000), si(head, 1000));
+                long_ = head * 2;
+            }
+            int mid = at_ + long_ / 2;
+            r.crew = 1;
+            r.put(si(cx * mid, 1000), si(cy * mid, 1000), 0);
+            if (cy != 0) { r.turned(0, 0, F_ONE, si(15708, 10000)); }
+            int b = w.add(r);
+            Joint knee = w.hinge(last, b, si(cx * at_, 1000), si(cy * at_, 1000), 0, 0, 0, F_ONE);
+            knee.spring(0, qn(2, 10), 0);                                          // links rub: supposed, and small
+            last = b;
+            at_ += long_;
+        }
+        heads.push(last);
+    }
+    axle.crew = 1;
+    w.load();
+    return new Whirl{w: w, hub: j, heads: heads, count: 4, grams: grams, across: m.across};
+}
+// The model of a flail says that soil leaves at the speed of the hammers' tips. Tried here with one hammer on its chain and one clod, no spring in either: how fast the
+// clod goes off, thousandths of the tip's speed, when an axle that keeps its turning drives the hammer through it.
+export int clod_leaves(Clearer m, int turns, int hammer_grams, int clod_grams) {
+    World w = world(1920);
+    w.gravity(0, 0, 0);
+    int head = 40;
+    int link = m.across / 2 - head * 2;
+    int rate = si(turns * 31416, 300000);
+    Rigid chain = solid_block(si(link * 3, 1000), si(link, 2100), si(20, 1000), si(20, 1000));
+    chain.crew = 1;
+    chain.put(si(link, 2000), 0, 0);
+    chain.spinning(0, 0, rate);
+    chain.moving(0, f_mul(rate, si(link, 2000)), 0);
+    int a = w.add(chain);
+    Joint axle = w.hinge(0, a, 0, 0, 0, 0, 0, F_ONE);
+    axle.motor(rate, q_int(5000));
+    Rigid hammer = solid_ball(si(hammer_grams, 1000), si(head, 1000));
+    hammer.crew = 1;
+    hammer.put(si(link + head, 1000), 0, 0);
+    hammer.spinning(0, 0, rate);
+    hammer.moving(0, f_mul(rate, si(link + head, 1000)), 0);
+    int b = w.add(hammer);
+    Joint _j = w.hinge(a, b, si(link, 1000), 0, 0, 0, 0, F_ONE);
+    Rigid clod = solid_ball(si(clod_grams, 1000), si(head, 1000));
+    clod.put(si(link + head - 10, 1000), si(130, 1000), 0);
+    int c = w.add(clod);
+    w.load();
+    w.run(48);
+    Rigid went = w.bodies[c];
+    return f_to(f_div(f_length(went.vx, went.vy, went.vz), f_mul(rate, si(link + head, 1000))), 1000);
+}
