@@ -26,8 +26,8 @@ export struct Hall { int wide;int deep;int high;int low;int top;List<int> ways;L
             int dx=x-ix;int dy=y-iy;int dz=z-iz;int r=q_sqrt(q_mul(dx,dx)+q_mul(dy,dy)+q_mul(dz,dz));near=q_min(near,r);int ux=q_div(dx,r);int uy=q_div(dy,r);int uz=q_div(dz,r);
             // The way it left the player: the mirror's, turned back.
             int lx=ux;int ly=uy;int lz=uz;if(w==1||w==2){lx=-lx;}if(w==3||w==4){ly=-ly;}if(w==5||w==6){lz=-lz;}if(self.ears==WAYS_||w==0||w==3||w==6){self.ways.push(lx);self.ways.push(ly);self.ways.push(lz);}
-            // Two microphones 17 cm apart, turned 55 degrees out, that hear best in front of them.
-            for(int e=0;e<2;e+=1){int side=1;if(e==1){side=-1;}int far=r+uy*side*85/1000;int faces=q_mul(ux,qn(574,1000))-q_mul(uy,qn(819,1000))*side;int g=q_div(Q_ONE/2+faces/2,far);if(w>0){g=q_mul(g,back);}self.late.push(q_to(q_div(far,q_int(345)),S_RATE));self.loud.push(g);}}
+            // Two microphones 17 cm apart, turned 55 degrees out, that hear best in front of them. The left one first: it is on the player's right, for the listener looks back at the player.
+            for(int e=0;e<2;e+=1){int side=-1;if(e==1){side=1;}int far=r+uy*side*85/1000;int faces=q_mul(ux,qn(574,1000))-q_mul(uy,qn(819,1000))*side;int g=q_div(Q_ONE/2+faces/2,far);if(w>0){g=q_mul(g,back);}self.late.push(q_to(q_div(far,q_int(345)),S_RATE));self.loud.push(g);}}
         // The fade: mean square 16 pi over what the walls take, of the straight sound's at a metre; shared by two ears that each hear a third of it. What has faded before the delays first answer is left to the first echoes.
         self.wait=q_to(q_div(near,q_int(345)),S_RATE)+576;int sum=self.shout_();int gone=0;for(int i=0;i<LINES;i+=1){gone+=self.long_[i]/LINES;}gone=q_exp(-q_div(qn(13816*(self.wait+gone)/S_RATE,1000),self.low));self.fade=q_sqrt(q_div(q_mul(q_div(16*PI_,takes)/3,gone),sum));}
     // A recital: a piano in the middle of the stage, a player standing in the bend of its side, and one pair of microphones for both, some two metres before the player. What each plays, heard so and added up, is the two in one room.

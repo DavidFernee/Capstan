@@ -60,9 +60,14 @@ int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(wo
     List<int> a=bowed(violin(),1,qn(3,10),qn(8,10),100);List<int> b=bowed(violin(),1,qn(3,10),qn(8,10),100);bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same bow stroke twice is the same to the last bit");
     // The hall: one clap, and how long the later sound takes to fall by 30 dB, doubled.
     Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),q_int(2));h.sits(q_int(7),q_int(9),qn(14,10),qn(115,10),q_int(10),qn(26,10));List<int> dry=new List<int>();List<int> out=new List<int>();for(int ms=0;ms<2000;ms+=1){for(int i=0;i<336;i+=1){int x=0;if(ms==0&&i<7){x=q_int(16);}dry.push(x);}h.run(dry,out);}
+    sides(t);
     List<int> left=new List<int>();int i2=0;while(i2<out.len()){left.push(out[i2]*64);i2+=2;}int e1=loud(left,14400,4800);int e2=loud(left,62400,4800);int sixty=q_div(q_mul(q_int(1),qn(6907755,1000000)),q_ln(q_div(e1,e2)));t.that(q_abs(sixty-q_int(2))<qn(2,10),$"the hall takes {q_to(sixty,100)} hundredths of a second to fade by 60 dB; asked for 200");
     // The same hall, all at once: a second of noise that goes each way by itself, step by step and by its echoes.
     Hall k=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));k.stands_by_piano();Echo all_=k.echoes();Lot luck=new Lot{seed:3};dry.clear();out.clear();List<int> once=new List<int>();List<int> twice=new List<int>();
     for(int ms=0;ms<1000;ms+=1){for(int i=0;i<336;i+=1){int x=0;if(ms<700){x=luck.next()-Q_ONE/2;}dry.push(x);twice.push(x);}k.run(dry,out);all_.takes(twice,once);}all_.ends(once);
     int far=0;for(int i=0;i<out.len()&&i<once.len();i+=1){far=q_max(far,q_abs(out[i]-once[i]));}t.that(once.len()==out.len()&&far<Q_ONE/100000,$"a hall heard all at once is the hall heard step by step: at most {q_to(far,1000000000)} billionths of a pascal apart, where the noise is some tenths of one");
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+// Which side a player is heard on: a listener before a quartet has the first violin on the left and the cello on the right.
+void sides(Tester t){List<int> more=new List<int>();for(int who=0;who<4;who+=3){Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));h.sits_in_quartet(who);List<int> dry=new List<int>();List<int> out=new List<int>();for(int ms=0;ms<12;ms+=1){for(int i=0;i<336;i+=1){int x=0;if(ms==0&&i<7){x=q_int(16);}dry.push(x);}h.run(dry,out);}
+        int l=0;int r=0;for(int i=0;i<out.len();i+=2){l=q_max(l,q_abs(out[i]));r=q_max(r,q_abs(out[i+1]));}more.push(q_div(l,r));}
+    t.that(more[0]>qn(12,10)&&more[1]<qn(8,10),$"a quartet from the front: the first violin is {q_to(more[0],100)} hundredths as loud on the left as on the right, the cello {q_to(more[1],100)}");}
