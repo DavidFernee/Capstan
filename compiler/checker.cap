@@ -17473,6 +17473,7 @@ struct SelfUse {
 struct Parents {
     Checker c;
     Map<SelfUse> uses;      // method -> what it does with its receiver
+    Map<Node> keepers;      // method -> where it, or a method it calls on its receiver, keeps the receiver
     Map<int> makers;        // function -> 1 if every result is new, 0 if not or not yet known
 }
 
@@ -17512,30 +17513,52 @@ void self_use(Parents p, Node fn, SelfUse u, Node n, bool kept_here) {
 }
 
 // Where method `name`, or a method it calls on its receiver, keeps the receiver; none if nowhere.
+// Each method is read once: those reached here for the first time are followed together, and what
+// one of them keeps is kept by every method that calls it on its own receiver.
 Node? keeps_self(Parents p, string name) {
-    List<string> todo = new List<string>();
-    Map<int> seen = new Map<int>();
-    todo.push(name);
-    seen.set(name, 1);
-    for (int i = 0; i < todo.len(); i += 1) {
-        if (let fn = p.c.fns.get(todo[i])) {
-            if (!p.uses.has(fn.s)) {
-                SelfUse made = new SelfUse{keeps: false, kept: none, calls: new List<string>()};
-                self_use(p, fn, made, fn.kids[fn.n], true);
-                p.uses.set(fn.s, made);
+    List<string> fresh = new List<string>();
+    Map<List<string>> callers = new Map<List<string>>();
+    List<string> keeping = new List<string>();
+    read_self_use(p, name, fresh);
+    for (int i = 0; i < fresh.len(); i += 1) {
+        if (let u = p.uses.get(fresh[i])) {
+            if (let at = u.kept) {
+                p.keepers.set(fresh[i], at);
+                keeping.push(fresh[i]);
             }
-            if (let u = p.uses.get(fn.s)) {
-                if (let at = u.kept) { return at; }
-                for (int j = 0; j < u.calls.len(); j += 1) {
-                    if (!seen.has(u.calls[j])) {
-                        seen.set(u.calls[j], 1);
-                        todo.push(u.calls[j]);
-                    }
+            for (int j = 0; j < u.calls.len(); j += 1) {
+                string m = u.calls[j];
+                if (p.keepers.has(m)) { keeping.push(m); }
+                read_self_use(p, m, fresh);
+                List<string> from = new List<string>();
+                if (let known = callers.get(m)) { from = known; }
+                from.push(fresh[i]);
+                callers.set(m, from);
+            }
+        }
+    }
+    for (int k = 0; k < keeping.len(); k += 1) {
+        if (let at = p.keepers.get(keeping[k])) {
+            if (let from = callers.get(keeping[k])) {
+                for (int c = 0; c < from.len(); c += 1) {
+                    if (p.keepers.has(from[c])) { continue; }
+                    p.keepers.set(from[c], at);
+                    keeping.push(from[c]);
                 }
             }
         }
     }
-    return none;
+    return p.keepers.get(name);
+}
+
+void read_self_use(Parents p, string name, List<string> fresh) {
+    if (p.uses.has(name)) { return; }
+    if (let fn = p.c.fns.get(name)) {
+        SelfUse made = new SelfUse{keeps: false, kept: none, calls: new List<string>()};
+        self_use(p, fn, made, fn.kids[fn.n], true);
+        p.uses.set(name, made);
+        fresh.push(name);
+    }
 }
 
 // Is every value of e an object made there and then, which nothing else holds?
@@ -17611,7 +17634,7 @@ string guard_passed(Checker c, Node n, Node g) {
 }
 
 void check_parents(Checker c, List<Node> decls) {
-    Parents p = new Parents{c: c, uses: new Map<SelfUse>(), makers: new Map<int>()};
+    Parents p = new Parents{c: c, uses: new Map<SelfUse>(), keepers: new Map<Node>(), makers: new Map<int>()};
     for (int i = 0; i < decls.len(); i += 1) {
         // A call of `$self$C__m` is checked where it is written.
         if (starts_with(decls[i].s, "$self$")) { continue; }

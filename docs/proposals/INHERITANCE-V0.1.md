@@ -336,6 +336,6 @@ are charged to the limit of 250,000 syntax nodes.
 | 3, accepted mixtures | `tests/accept/extends_mixture.cap` |
 | 4, two files | `tests/accept/extends_two_files.cap`, both backends. **Not yet in the CCAM corpus**, which arrives with #1398 |
 | 5, authorisation | `tests/inheritance/authorisation.py`: R1, R2, R3, L1 and L2, inherited and held |
-| 7, Lean | **Not yet written** |
+| 7, Lean | Both statements proved in the thread that proves the compiler, on #1399 (`Inheritance.lean`, `LEAN-INHERITANCE-PROOF.md`), of these rules and not of the checker's code. It leaves out generics, interfaces, enums, actors, labels and what `offering` hides |
 | 8, weaknesses | `tests/cwe/atlas.py` tests CWE-1055 and CWE-1074; `tests/cwe/catalogue.csv` says that CWE-1062 and CWE-1086 can now be written, and why neither is a safety property |
 | Size limit, stage 0 | `tests/inheritance/limits.py` |
