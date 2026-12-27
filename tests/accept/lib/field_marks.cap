@@ -1,0 +1,42 @@
+// A module whose struct shows one field and keeps the rest (tests/accept/field_marks.cap).
+struct Entry {
+    int amount;     // private, and only this file names Entry at all
+}
+
+export struct Account {
+    List<Entry> entries;
+    private int total;      // `private` states the default
+    public string owner;
+
+    void add(int amount) {
+        self.entries.push(new Entry{amount: amount});
+        self.total += amount;
+    }
+
+    int balance() { return self.total; }
+}
+
+export Account open_account(string owner) {
+    return new Account{entries: new List<Entry>(), total: 0, owner: owner};
+}
+
+export int entry_count(Account a) { return a.entries.len(); }
+
+export struct Point {
+    public int x;
+    public int y;
+}
+
+export struct Labelled<T> {
+    int uses;
+    public T value;
+
+    T use() {
+        self.uses += 1;
+        return self.value;
+    }
+
+    int used() { return self.uses; }
+}
+
+export Labelled<T> label<T>(T value) { return new Labelled<T>{uses: 0, value: value}; }

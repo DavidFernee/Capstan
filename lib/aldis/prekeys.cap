@@ -19,56 +19,56 @@ const string ALDIS_LABEL_PREKEY = "Aldis-v1-P4-prekey";
 
 // A published public key with its signed record.
 export struct AldisSignedKey {
-    int role;           // the key's tag: ALDIS_TAG_IK_DH, _IK_KEM, _SPK, _OPK, _PQOPK or _PQLR
-    Tainted int id;
-    Tainted int expiry;
-    List<Tainted int> key;
-    List<Tainted int> sig;
+    public int role;           // the key's tag: ALDIS_TAG_IK_DH, _IK_KEM, _SPK, _OPK, _PQOPK or _PQLR
+    public Tainted int id;
+    public Tainted int expiry;
+    public List<Tainted int> key;
+    public List<Tainted int> sig;
 }
 
 // What everyone may know about an identity.
 export struct AldisPublicIdentity {
-    List<Tainted int> sig_pub;  // IKsig: hybrid ECDSA P-384 + ML-DSA-87 public key
-    AldisSignedKey dh;          // IKdh
-    AldisSignedKey kem;         // IKkem
+    public List<Tainted int> sig_pub;  // IKsig: hybrid ECDSA P-384 + ML-DSA-87 public key
+    public AldisSignedKey dh;          // IKdh
+    public AldisSignedKey kem;         // IKkem
 }
 
 // An identity's private keys, held by its device.
 export struct AldisIdentity {
     SeachestSigningKey sig;
-    SeachestKemKey dh;
-    SeachestKemKey kem;
-    AldisPublicIdentity pub;
+    public SeachestKemKey dh;
+    public SeachestKemKey kem;
+    public AldisPublicIdentity pub;
 }
 
 // A published prekey and its private half.
 export struct AldisPrekey {
-    AldisSignedKey rec;
-    SeachestKemKey key;
+    public AldisSignedKey rec;
+    public SeachestKemKey key;
 }
 
 // Bob's private prekey state: what P4 needs to answer initial messages.
 export struct AldisPrekeyStore {
-    AldisIdentity owner;
-    AldisPrekey spk;
-    List<AldisPrekey> opks;
-    List<AldisPrekey> pqopks;
-    AldisPrekey pqlr;
+    public AldisIdentity owner;
+    public AldisPrekey spk;
+    public List<AldisPrekey> opks;
+    public List<AldisPrekey> pqopks;
+    public AldisPrekey pqlr;
     // SHA-384(EK_A || ct) of every initial message accepted under PQLR, kept until PQLR is
     // rotated, so such a message is accepted at most once.
-    List<List<Tainted int>> pqlr_seen;
+    public List<List<Tainted int>> pqlr_seen;
     // A newer store has replaced this one (aldis_p4_accept). It answers nothing more: it does not
     // list the message that was accepted, and would accept it again.
-    bool spent;
+    public bool spent;
 }
 
 // What the server hands Alice: Bob's identity, SPK, one OPK if any remain, and one PQOPK or,
 // when none remain, PQLR.
 export struct AldisBundle {
-    AldisPublicIdentity owner;
-    AldisSignedKey spk;
-    AldisSignedKey? opk;
-    AldisSignedKey pq;
+    public AldisPublicIdentity owner;
+    public AldisSignedKey spk;
+    public AldisSignedKey? opk;
+    public AldisSignedKey pq;
 }
 
 export enum AldisIdentityResult { Ok(AldisIdentity identity), Error(string reason) }
