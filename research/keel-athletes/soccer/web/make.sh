@@ -7,7 +7,9 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd); mkdir -p "${1:?where to}"; out=$(cd "$1" && pwd); what=${2:-all}; work=$out.work; mkdir -p "$work/skins"
 cd "$root"; N=research/keel-athletes; . $N/soccer/sources.sh; S=$N/soccer
-built() { to=$1; shift; CC=clang bin/capstan build "$@" -o "$work/$to" --release --strict; }
+# A program too large for the compiler is built again without what it never uses, as research/keel/making.sh does it.
+built() { to=$1; shift; CC=clang bin/capstan build "$@" -o "$work/$to" --release --strict 2> "$work/$to.log" && return 0; grep -q "AST-node limit" "$work/$to.log" || { cat "$work/$to.log" >&2; return 1; }
+    slim_=$(python3 -I research/keel-athletes/whittle.py "build/whittled/soccer_$to" "$@"); CC=clang bin/capstan build $slim_ -o "$work/$to" --release; }
 if [ "$what" != game ]; then built skin $SOCCER_SKIN_ $S/programs/skin.cap
     # SIDE WHO, and as netball/web/make.sh has them for whoever is a long way off
     for t in 3 4; do for p in 0 1 2 3 4 5 6 7 8 9 10; do echo "$t $p"; done; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 3000 25 400 60 160 > \"$work/skins/f\$0\$1.kns\""

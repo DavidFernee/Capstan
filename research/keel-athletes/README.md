@@ -74,6 +74,8 @@ Swaying w=swaying();   w.live(b,r,17);                               // before e
 Girths g=girths(b);Girths e=expected(b);                             // what a tape finds, and what it finds on the average person
 ```
 
+**A woman always wears a bra.** It is a rule of the body and not of the clothes: every woman is made in the shape a bra holds her in, and `enter` puts one on her under a shirt, a singlet or nothing. A swimsuit has its own. `a.b.bra` chooses which before she is weighed or drawn: `SPORTS_BRA` (nobody need say), `EVERYDAY_BRA`, `LEOTARD_BRA` or `RACING_BRA`; any other number is a sports bra, and there is none for going without. Each lifts, gathers and flattens by its own amount and lets her move by a third to a half of what she would. Of 124 women scanned without and with two moulded bras ([PMC10002063](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10002063/)), the fullest point came up 12 and 22 mm and the two came 17 and 21 mm nearer to each other; the everyday bra here does the middle of that, and the rest is set by eye. Clothes go straight across from the fullest part of one side to the other (`clothed_clay`), within 4 mm, where the skin between goes in 21 to 33. Checked by `bra_checks` on three women standing, on the back, bent forward and upside down.
+
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
 
 **Dancers.** Muscle on a leg used to stop short, so a thigh was thinnest above the knee instead of at it, on everybody. The two heads beside the straight muscle, and the hamstrings, now run to the knee, and every thigh tapers all the way. `long_` in a `Physique` says how evenly a leg's muscle is carried along it: 0 usual, 1000 a ballerina, 500 a man who dances. Their builds are held to measured dancers; how much `long_` changes a shape is by eye.
@@ -101,8 +103,8 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 | Chest | Down from the collarbone, across from the breastbone, a lower edge that rises to the arm | Drawn up and thinned by a raised arm, bunched by arms crossed in front |
 | Trapezius | From skull, between the blades and low spine to the point of the shoulder | Rises with the arm and with the work of the neck |
 | Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm; stands out down the whole flank when it pulls, as at the end of a rower's stroke |
-| Over the shoulder blade | Two bars and the blade | The blade slides after the arm and turns as it goes up |
-| Long muscles of the back | Two ridges and a furrow | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
+| Over the shoulder blade | Two bars and the blade, which shows under the skin of anybody lean: its flat stands up, a hollow runs down its inner edge and under its tip (`lib/blade`) | The blade slides after the arm and turns as it goes up, 50 degrees by the time the arm is upright, as bone pins in eight people found ([McClure and others 2001](https://doi.org/10.1067/mse.2001.112954), found with PubMed, not read in full), so its tip swings out to the flank. Where it lies and how far it stands up are judged by eye from film of one consenting adult. On people carried by their bones it turns too: every corner over it goes in or out by what the blade does there in that pose, and a shirt close to the skin rides over it |
+| Long muscles of the back | Two ridges and a furrow from the pelvis to the neck | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
 | Straight muscle of the belly | Two to four uneven rows of round bellies between tendons that wander, an outer edge | Bunches bowed, flattens arched |
 | Slanting muscle, serratus | Full above the hip bone; four staggered fingers down the ribs | Follow the trunk only |
 | Shoulder, three parts | Front, side, back | Each fattens as the arm goes its way |
@@ -168,7 +170,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
 | `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
 | `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
-| `lib/hide`, `lib/veins`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
+| `lib/hide`, `lib/veins`, `lib/blade`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
 
@@ -340,6 +342,9 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | 200 people | 49 show their abs, 43 the teeth of the serratus and 115 neither |
 | Two lean women, a heavy woman and a lean man without a shirt | Skin under the top and the close shorts never stands as high as the cloth does |
 | Calves trained by a quarter | Calves grow; arms and chest stay as they were |
+| The shoulder blade, a man and a woman | It turns 49 degrees from arms down to arms up and 23 to level; its tip goes from 77 mm from the spine to 110 |
+| The shoulder blade of somebody carried | Nothing moves in the pose they were made in; the lower half of the hollow along it goes from 12 mm further out than the upper to 65 on a man as the arms go up; lowered again, all is as it was |
+| A straight arm swung up by the side, by the front and between, to 160 degrees | The upper arm turns about itself by 3 degrees at most for one of lift. It used to turn right over as it passed level, which tore the skin of a carried shoulder |
 | The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.8 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
 
 `programs/vein_checks` has 11 and `programs/wrist_checks` 16:
@@ -424,7 +429,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,606 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,623 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 

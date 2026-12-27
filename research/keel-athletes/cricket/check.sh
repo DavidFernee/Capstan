@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/cricket; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+. research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 big_() { out=$1; shift; bin/capstan build "$@" -o "$N/build/$out" --release --strict; }      # two that draw whole people are more than the native compiler takes (250,000 nodes) in this branch, so they go through C
 make_ wicket_checks $WICKET "$N/programs/wicket_checks.cap"
 make_ laws_checks $LAWS "$N/programs/laws_checks.cap"
