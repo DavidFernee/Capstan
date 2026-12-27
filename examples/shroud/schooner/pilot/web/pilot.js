@@ -112,12 +112,13 @@ const hands=L=>{const box=L.box;
 // Stands in for a network: a page or a style sheet comes from the few kept here, or from a file the person picked.
 // Each tab's page is read, laid out and drawn by a copy of the module made for it alone, thrown away with the page.
 const sites=new Map(),files=new Map(),put=(x,b)=>new Uint8Array(x.memory.buffer).set(b,x.site_room(b.length)),write=(x,s)=>{const b=pen.encode(s).slice(0,4000);new Uint8Array(x.memory.buffer).set(b,x.words());return b.length},hear=(x,n)=>{const a=x.words();return text.decode(new Uint8Array(x.memory.buffer).slice(a,a+n))};
-const page=a=>{const k=PAGES[a.split('?')[0]];return k===undefined?null:pen.encode(k)};
+const page=a=>{const k=PAGES[a.split('?')[0]];return k===undefined?null:Array.isArray(k)?Uint8Array.from(atob(k[0]),c=>c.charCodeAt(0)):pen.encode(k)};
 const report=(seq,sees,x,r)=>{let n=0;if(x){const t=hear(x,r[9]);n=write(m,t)}const a=m.web()>>2;const v=ints();for(let i=0;i<8;i++)v[a+i]=r?r[i]:0;if(x)write(m,hear(x,r[9]));m.web_report(seq,sees,r?r[8]:0,n)};
 const load=async(v,key,address)=>{const s={key,x:null,links:[]};sites.get(v[1])?.links.forEach(e=>e.remove());sites.set(v[1],s);const seq=v[2],b=v[8]?files.get(address):page(address);
  if(!b){report(seq,3);see();return}
  try{const x=await fresh();for(let k=0;k<6;k++){put(x,raw('page'+k));x.site_face()}put(x,b);if(!x.site_open(v[8]?0:write(x,address)))throw Error('fonts');
   for(let k=0,n;(n=x.site_wants(k))>0;k++){const c=page(hear(x,n));if(c){put(x,c);x.site_sheet(k)}}
+  for(let k=0,n;(n=x.site_picture_wants(k))>0;k++){const c=page(hear(x,n));if(c){put(x,c);x.site_picture(k)}}
   const p=x.site_lay(v[6],v[7]);if(sites.get(v[1])!==s)return;s.x=x;report(seq,1,x,new Int32Array(x.memory.buffer,p,10).slice())}
  catch(e){console.warn('site stopped',e);if(sites.get(v[1])!==s)return;report(seq,4)}see()};
 const web=()=>{const L=live.get(WEB),o=m.web()>>2,v=ints().slice(o,o+20),address=hear(m,v[18]),tabs=new Set(v.subarray(10,10+v[9]));for(const[t,s]of sites)if(!tabs.has(t)){s.links.forEach(e=>e.remove());sites.delete(t)}

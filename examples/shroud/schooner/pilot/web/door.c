@@ -152,14 +152,23 @@ API(site_face) void site_face(void) { if (!faces_) { faces_ = cap_alloc(sizeof *
 API(site_open) int site_open(int n) { if (!faces_ || !coming) cap_stop(-6); CapStr *page = coming; coming = 0; site = cv_fn_open_site(faces_, given(n), page); return site != 0; }
 API(site_wants) int site_wants(int k) { return hand_over(cv_fn_site_wants(the_site(), k)); }
 API(site_sheet) void site_sheet(int k) { if (!coming) cap_stop(-6); cv_fn_site_sheet_in(the_site(), k, coming); coming = 0; }
+API(site_picture_wants) int site_picture_wants(int k) { return hand_over(cv_fn_site_picture_wants(the_site(), k)); }
+API(site_picture) void site_picture(int k) { if (!coming) cap_stop(-6); cv_fn_site_picture_in(the_site(), k, coming); coming = 0; }
 API(site_lay) int32_t *site_lay(int w, int h) {
     cv_fn_site_lay(the_site(), w, h); site_out = cap_alloc((size_t)site->cv_f_shot->cv_f_px->len * 4); CapList *l = cv_fn_site_counts(site); if (l->len != 8) cap_stop(-7);
     for (int i = 0; i < 8; i++) web_say[i] = (int32_t)(l->items[i].i > 99999 ? 99999 : l->items[i].i); web_say[8] = (int32_t)cv_fn_site_deep(site); web_say[9] = hand_over(cv_fn_site_title(site)); return web_say;
 }
-static int64_t site_kept(void) { int64_t n = 0; CapList *f = site->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
+static int64_t site_kept(void) { int64_t n = 0; CapList *f = site->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n * 101 + site->cv_f_p->cv_f_pictures->cv_f_made; }
 /* The picture, then the links that show: number, x, y, w, h in points from the corner of what shows. */
 API(site_draw) int32_t *site_draw(int down) {
     the_site(); uintptr_t mark = cap_top; int64_t was = site_kept(); cv_fn_site_draw(site, down); bytes(site->cv_f_shot, site_out);
+    /* The page's own pictures, laid over it as bytes: nothing here or above has read them. */
+    int64_t across = site->cv_f_shot->cv_f_w, high = site->cv_f_shot->cv_f_h; CapList *q = site->cv_f_p->cv_f_patches;
+    for (int64_t i = 0; i < q->len; i++) {
+        cv_St_Patch *a = q->items[i].p; int64_t x = a->cv_f_x, y = a->cv_f_y, w = a->cv_f_w, h = a->cv_f_h;
+        if (x < 0 || y < 0 || w < 1 || h < 1 || w > across - x || h > high - y || a->cv_f_dots->len != w * h * 4) cap_stop(-7);
+        for (int64_t j = 0; j < h; j++) memcpy(site_out + ((y + j) * across + x) * 4, a->cv_f_dots->data + j * w * 4, (size_t)w * 4);
+    }
     CapList *l = site->cv_f_links; if (l->len > 200) cap_stop(-7); int32_t *o = links_; *o++ = (int32_t)(uintptr_t)site_out; *o++ = (int32_t)l->len;
     for (int64_t i = 0; i < l->len; i++) { cv_St_Link *a = l->items[i].p; *o++ = (int32_t)a->cv_f_node; *o++ = (int32_t)(a->cv_f_x / 256); *o++ = (int32_t)(a->cv_f_y / 256 - down); *o++ = (int32_t)(a->cv_f_w / 256); *o++ = (int32_t)(a->cv_f_h / 256); }
     if (site_kept() == was) cap_top = mark; return links_;

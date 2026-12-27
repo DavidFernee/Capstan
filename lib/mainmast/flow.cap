@@ -82,6 +82,7 @@ export struct Para {
     bool first;
 }
 
+bool to_edge(Bit b) { return b.kind == 1 && (b.style.raise_ == 2 || b.style.raise_ == 4); }
 export struct Flow {
     Tree t;
     List<Style> styles;
@@ -97,6 +98,7 @@ export struct Flow {
     Tainted int page_w;
     Tainted int page_h;                     // of the window
     bool cut_short;
+    Pictures pictures;
 
     // ---- letters -------------------------------------------------------------------------------
 
@@ -192,7 +194,7 @@ export struct Flow {
         Tainted int around = s.margin[LEFT].px + s.margin[RIGHT].px;
         Tainted int in_ = s.pad[LEFT].px + s.pad[RIGHT].px + self.beside(s);
         if (s.show == SHOW_INLINE && !self.is_whole(n)) { in_ = s.pad[LEFT].px + s.pad[RIGHT].px; }
-        if (self.is_whole(n)) { lo = self.whole_w(n, s, 0) - in_; hi = lo; }
+        if (self.is_whole(n)) { lo = self.whole_w(n, s, 0) - in_; hi = lo; if (picture_here(self.pictures, n) && s.max_w.share > 0) { lo = 0; } }
         else if (!s.width.auto_ && s.width.share == 0 && s.show != SHOW_INLINE) { lo = s.width.px; if (s.border_box) { lo -= in_; } hi = lo; }
         else {
             self.measure_inside(n, s, depth);
@@ -254,6 +256,12 @@ export struct Flow {
         if (x.name == T_SELECT) { List<Tainted int> l = self.chosen(n); return self.wide(l, 0, int_of(l), s) + in_ + 22 * FX; }
         if (x.name == T_TEXTAREA) { return 260 * FX; }
         if (x.name == T_IMG) {
+            if (picture_here(self.pictures, n)) {
+                Shown q = self.pictures.l[self.pictures.of[n]]; Tainted int w = q.w * FX;
+                if (!s.height.auto_ && s.height.share == 0) { w = clamp_in(s.height.px, 0, MOST_LENGTH) * q.w / q.h; }
+                else if (!s.max_h.auto_ && s.max_h.share == 0) { w = min_in(w, clamp_in(s.max_h.px, 0, MOST_LENGTH) * q.w / q.h); }
+                return clamp_in(w, 0, MOST_LENGTH) + in_;
+            }
             if (!s.height.auto_ && s.height.share == 0) { return s.height.px + in_; }
             if (let a = attr_of(x.attrs, A_ALT)) { if (a.len() > 0) { return min_in(self.wide(a, 0, int_of(a), s) + 20 * FX, 320 * FX) + in_; } return 0; }
             return 24 * FX + in_;
@@ -268,6 +276,7 @@ export struct Flow {
         if (x.name == T_INPUT) { Tainted int k = input_type(x); if (k == I_CHECKBOX || k == I_RADIO) { return 14 * FX; } return self.lead_of(s) + in_; }
         if (x.name == T_SELECT) { return self.lead_of(s) + in_; }
         if (x.name == T_TEXTAREA) { Tainted int rows = 2; if (let v = attr_of(x.attrs, A_ROWS)) { rows = whole_number(v, 2, 1, 60); } return self.lead_of(s) * rows + in_; }
+        if (picture_here(self.pictures, n)) { Shown q = self.pictures.l[self.pictures.of[n]]; return clamp_in((w - s.pad[LEFT].px - s.pad[RIGHT].px - self.beside(s)) * q.h / q.w, 0, MOST_LENGTH) + in_; }
         if (x.name == T_IMG) { if (w == 0) { return 0; } if (s.width.auto_) { return self.lead_of(s) + 6 * FX + in_; } return min_in(w * 2 / 3, 400 * FX); }
         if (x.name == T_SVG) { return min_in(w, 200 * FX); }
         if (x.name == T_AUDIO) { return 36 * FX; }
@@ -306,7 +315,7 @@ export struct Flow {
         if (q.name == T_INPUT) { k = input_type(q); }
         if (q.name == T_SVG) { return; }
         if (k == I_CHECKBOX || k == I_RADIO) { self.ink(INK_TICK, x, y, w, h, s, n, link); return; }
-        if (q.name == T_IMG) { self.ink(INK_BOX, x, y, w, h, s, n, link); self.ink(INK_PICTURE, x + s.edge[LEFT], y + s.edge[TOP], w - self.beside(s), h - s.edge[TOP] - s.edge[BOTTOM], s, n, link); return; }
+        if (q.name == T_IMG) { self.ink(INK_BOX, x, y, w, h, s, n, link); self.ink(INK_PICTURE, x + s.edge[LEFT] + s.pad[LEFT].px, y + s.edge[TOP] + s.pad[TOP].px, w - self.beside(s) - s.pad[LEFT].px - s.pad[RIGHT].px, h - s.edge[TOP] - s.edge[BOTTOM] - s.pad[TOP].px - s.pad[BOTTOM].px, s, n, link); return; }
         self.ink(INK_BOX, x, y, w, h, s, n, link);
         List<Tainted int> l = NO_WORD;
         if (q.name == T_INPUT) { l = self.input_words(q); }
@@ -368,6 +377,7 @@ export struct Flow {
         int first_late = self.late.len();
         if (whole) {
             Tainted int h = self.whole_h(n, s, w);
+            if (!s.max_h.auto_ && s.max_h.share == 0 && self.t.nodes[n].name == T_IMG) { h = min_in(h, max_in(s.max_h.px, 0)); }
             self.lay_whole(n, s, bx, y, w, h, link);
             return y + h;
         }
@@ -678,7 +688,7 @@ export struct Flow {
             Tainted int base = end;
             if (self.has_base && !s.clips && x.name != T_IMG) { base = self.last_base; }
             Bit b = new Bit{kind: 1, letters: NO_WORD, from: 0, to: 0, gap: 0, w: w, up: base + mt, down: end - base + mb, style: s, node: n, link: link, span: p.span, ink_from: from, ink_to: self.inks.len()};
-            if (x.name == T_IMG && s.width.auto_ && base > 0) { b.up = base + mt - 5 * FX; b.down = 5 * FX + mb; }
+            if (x.name == T_IMG && s.width.auto_ && base > 0 && !picture_here(self.pictures, n)) { b.up = base + mt - 5 * FX; b.down = 5 * FX + mb; }
             if (s.raise_ == 3) { Tainted int h = b.up + b.down; b.up = h / 2 + p.style.size / 4; b.down = h - b.up; }
             self.add(p, b);
             self.mark(p);
@@ -782,9 +792,15 @@ export struct Flow {
         Tainted int w = 0; int gaps = 0; bool real = false;
         for (int i = 0; i < n; i += 1) {
             Bit b = p.bits[i];
-            up = max_in(up, b.up); down = max_in(down, b.down); w += b.gap + b.w;
+            if (!to_edge(b)) { up = max_in(up, b.up); down = max_in(down, b.down); }
+            w += b.gap + b.w;
             if (b.gap > 0) { gaps += 1; }
             if (b.kind != 2) { real = true; }
+        }
+        // What stands at the top or the foot of the line makes room for itself after the rest has.
+        for (int i = 0; i < n; i += 1) {
+            Bit b = p.bits[i]; Tainted int more = b.up + b.down - up - down;
+            if (to_edge(b) && more > 0) { if (b.style.raise_ == 2) { down += more; } else { up += more; } }
         }
         // Nothing on the last line takes no room, but a <br> with nothing before it does.
         if (n > 0 || !end) {
@@ -800,7 +816,11 @@ export struct Flow {
                 Bit b = p.bits[i];
                 x += b.gap;
                 if (b.gap > 0) { x += spread; }
-                if (b.kind == 1) { self.shift(b.ink_from, b.ink_to, x, base - b.up + b.style.margin[TOP].of(p.width)); x += b.w; i += 1; continue; }
+                if (b.kind == 1) {
+                    Tainted int top = base - b.up;
+                    if (to_edge(b)) { top = p.y; if (b.style.raise_ == 4) { top += up + down - b.up - b.down; } }
+                    self.shift(b.ink_from, b.ink_to, x, top + b.style.margin[TOP].of(p.width)); x += b.w; i += 1; continue;
+                }
                 if (b.kind == 2) { x += b.w; i += 1; continue; }
                 Tainted int at = base;
                 if (b.style.raise_ == 1) { at -= b.style.size / 2; } if (b.style.raise_ == -1) { at += b.style.size / 5; }

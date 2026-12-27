@@ -10,5 +10,7 @@ for k, n in enumerate(('Sans', 'Bold', 'Serif', 'SerifBold', 'Italic', 'Mono')):
 pages = {f'https://{f.relative_to(sites).as_posix()}': f.read_text(encoding='utf-8') for f in sorted(sites.rglob('*')) if f.suffix in ('.html', '.css', '.page')}
 pages = {k.removesuffix('.page').removesuffix('/index') + ('/' if k.endswith('/index.page') else ''): v for k, v in pages.items()}
 keep = web.parent / 'keepsakes'; parts |= {f'photo{k}': b64(keep / f'photo-{k}.webp') for k in range(3)}
+# Their pictures, as bytes.
+pages |= {f'https://{f.relative_to(sites).as_posix()}': [b64(f)] for f in sorted(sites.rglob('*')) if f.suffix in ('.png', '.jpg', '.gif')}
 page = (web / 'page.html').read_text(encoding='utf-8')
 out.write_text(page.replace('{/*PARTS*/}', json.dumps(parts)).replace('{/*PAGES*/}', json.dumps(pages).replace('</', '<\\/').replace('<!--', '<\\u0021--')).replace('/*PILOT*/', (web / 'pilot.js').read_text(encoding='utf-8')), encoding='utf-8')

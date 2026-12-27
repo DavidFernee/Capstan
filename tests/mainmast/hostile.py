@@ -1,6 +1,6 @@
 """Pages made to hurt: each must be read, laid out and drawn within SECONDS, without stopping the program.
    hostile.py [REAL_PAGES_FOLDER]     (needs build/shot; real pages, if given, are also damaged at random)"""
-import glob, os, random, subprocess, sys, tempfile, time
+import glob, os, random, struct, subprocess, sys, tempfile, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); SECONDS = 10
 big = 10**30
@@ -29,11 +29,36 @@ P = {
  'pictures': '<img width=99999999 height=99999999 alt="' + 'x' * 100000 + '">' + '<img alt=x>' * 30000, 'text areas': '<textarea rows=99999999>' + 'x\n' * 300000, 'list start': '<ol start=99999999999999999999>' + '<li>x' * 9, 'long list': '<ol>' + '<li>x' * 60000,
  'clips': '<style>div{overflow:hidden;height:9px}</style>' + '<div>' * 500 + 'x' + '</div><p>y' * 500, 'hosts': ''.join(f'<img src=https://a{i}.example/>' for i in range(60000)),
 }
+# Pages with a picture: each is (page, picture), the picture being given for every one the page wants.
+def png(w, h, kind=6, rows=None, fault=0):
+    part = lambda n, d: struct.pack('>I', len(d)) + n + d + struct.pack('>I', zlib.crc32(n + d) ^ fault)
+    wide = {0: 1, 2: 3, 6: 4}[kind]; rows = rows if rows is not None else b''.join(b'\0' + bytes((x * 7 + y * 3) & 255 for x in range(w * wide)) for y in range(h))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, kind, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b'')
+def flat(w, h): return png(w, h, 0, (b'\0' + b'\x55' * w) * h)
+small = png(40, 30); photo = flat(3000, 1990); sites = ''.join(f'<img src=/{i} width={i + 1} height={i % 97 + 1}>' for i in range(300))
+PICTURES = {
+ 'one big': ('<img src=/a width=500>', photo), 'too wide': ('<img src=/a>', flat(8193, 2)), 'too many dots': ('<img src=/a>', flat(3000, 2001)), 'says it is huge': ('<img src=/a>', png(2**31 - 1, 2**31 - 1, 0, b'')), 'nought': ('<img src=/a>', png(0, 0, 0, b'')),
+ 'bomb': ('<img src=/a>', png(100, 100, 0, b'\0' * 60000000)), 'cut': ('<img src=/a>', small[:-40]), 'wrong sums': ('<img src=/a>', png(40, 30, fault=1)), 'not a picture': ('<img src=/a>', b'<svg onload=x>' * 900), 'no bytes': ('<img src=/a>', b''),
+ 'a hundred big': (''.join(f'<img src=/{i} width={i + 5}>' for i in range(300)), photo), 'one in many sizes': (''.join(f'<img src=/a width={i % 599 + 1}>' for i in range(30000)), photo), 'small in many sizes': (''.join(f'<img src=/a width={i % 599 + 1} height={i % 211}>' for i in range(30000)), small),
+ 'heaped': ('<style>img{position:absolute;left:0;top:0;width:600px;height:800px;border-radius:50%}</style>' + '<img src=/a>' * 60000, small), 'heaped, little': ('<style>img{position:absolute;left:0;top:0}</style>' + '<img src=/a>' * 60000, small),
+ 'stretched': ('<img src=/a style="width:99999999px;height:1px"><img src=/a style="width:3px;height:99999999px"><img src=/a style="width:99999999px;height:99999999px;object-fit:cover;border-radius:99999999px">', small),
+ 'thin': ('<style>img{width:600px;height:700px;object-fit:cover}</style><img src=/a>', flat(8192, 1)), 'thin, fitted': ('<style>img{width:1px;height:700px;object-fit:contain}</style><img src=/a>', flat(1, 8192)),
+ 'far off': ('<style>img{position:absolute;left:-99999999px;top:-99999999px;width:199999999px;height:199999999px}</style><img src=/a><img src=/a style="object-fit:contain">', small), 'clipped': ('<style>div{overflow:hidden;width:90%;height:90px;border-radius:20px}</style>' + '<div><img src=/a>' * 300, small),
+ 'every size': ('<style>*{margin:-9px;transform:scale(9)}</style>' + sites, small),
+}
+def damaged_pictures(count):
+    dice = random.Random(9)
+    for n in range(count):
+        d = bytearray(small)
+        for _ in range(dice.randrange(1, 6)): d[dice.randrange(8, len(d))] = dice.randrange(256)
+        yield f'damaged picture {n}', ('<img src=/a width=77><img src=/a style="width:50px;height:50px;object-fit:cover">', bytes(d))
 def run(name, page):
+    picture = None
+    if isinstance(page, tuple): page, picture = page
     data = page if isinstance(page, bytes) else page.encode('utf-8', 'surrogatepass')
     with tempfile.TemporaryDirectory() as folder:
         t = time.time()
-        try: r = subprocess.run([TOP + '/bin/capstan-launch', TOP + '/build/shot', folder, TOP + '/lib/mainmast/fonts', 'shot', '600', '800', '1', str(len(data))], input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SECONDS)
+        try: r = subprocess.run([TOP + '/bin/capstan-launch', TOP + '/build/shot', folder, TOP + '/lib/mainmast/fonts', 'shot', '600', '800', '1', str(len(data))] + ([str(len(picture))] if picture is not None else []), input=data + (picture or b''), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SECONDS)
         except subprocess.TimeoutExpired: return name, SECONDS, 'too slow'
         out = r.stdout.decode(errors='replace').replace('\n', ' ')
         return name, time.time() - t, '' if r.returncode == 0 and len(os.listdir(folder)) == 2 else f'stopped, {r.returncode}: {out[-160:]}'
@@ -50,7 +75,7 @@ def damaged(folder, count):
             if k == 4: d[i:j] = bytes(reversed(d[i:j]))
         yield f'damaged {n}', bytes(d)
 def main():
-    work = list(P.items()) + (list(damaged(sys.argv[1], int((sys.argv[2:] or ['300'])[0]))) if len(sys.argv) > 1 else [])
+    work = list(P.items()) + list(PICTURES.items()) + list(damaged_pictures(100)) + (list(damaged(sys.argv[1], int((sys.argv[2:] or ['300'])[0]))) if len(sys.argv) > 1 else [])
     with ThreadPoolExecutor(os.cpu_count()) as pool: done = list(pool.map(lambda w: run(*w), work))
     bad = [d for d in done if d[2]]
     for name, took, why in bad: print(f'{name}: {why} ({took:.1f} s)')

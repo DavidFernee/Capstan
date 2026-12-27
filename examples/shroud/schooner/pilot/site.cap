@@ -40,6 +40,10 @@ export Tainted site_title(Site s) { return s.title; }
 export Tainted site_wants(Site s, int k) { if (k < 0 || k >= s.p.kept.len()) { return taint(""); } return utf8_words(s.p.kept[k].address); }
 export void site_sheet_in(Site s, int k, Tainted bytes) { if (k >= 0 && k < s.p.kept.len()) { List<bool> cut = new List<bool>(); s.p.kept[k].letters = read_letters(bytes, cut); } }
 
+// The pictures it wants from its own site, in the same way; and the k-th of them, once it is here.
+export Tainted site_picture_wants(Site s, int k) { if (k < 0 || k >= s.p.pictures.l.len()) { return taint(""); } return utf8_words(s.p.pictures.l[k].address); }
+export void site_picture_in(Site s, int k, Bytes b) { open_picture(s.p.pictures, k, b); }
+
 export void site_lay(Site s, int w, int h) {
     s.w = clamp(w, 1, 1800); s.h = clamp(h, 1, 1200);
     lay_out_page(s.p, s.fonts, s.w, s.h);
@@ -48,7 +52,7 @@ export void site_lay(Site s, int w, int h) {
 export Tainted int site_deep(Site s) { return s.p.deep / FX; }
 export List<Tainted int> site_counts(Site s) {
     Asked a = s.p.asked; List<Tainted int> l = new List<Tainted int>();
-    l.push(a.scripts + a.handlers); l.push(a.hosts.len()); l.push(a.pictures); l.push(a.frames + a.films + a.plug_ins); l.push(a.forms); l.push(a.style_asks);
+    l.push(a.scripts + a.handlers); l.push(a.hosts.len()); l.push(pictures_left_out(s.p)); l.push(a.frames + a.films + a.plug_ins); l.push(a.forms); l.push(a.style_asks);
     if (a.moves_on) { l.push(1); } else { l.push(0); }
     if (s.p.cut_short) { l.push(1); } else { l.push(0); }
     return l;
