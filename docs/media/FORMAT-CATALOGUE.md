@@ -11,7 +11,8 @@
 |---|---|---|---|
 | WAV/RIFF | PCM format tag 1 only; 8/16/24/32-bit integer, 1–8 channels, 1–384 kHz | Offline PCM ingest | Capstan prototype in `lib/halyard/shanty.cap`; 8 MiB/1,024-chunk bound; 9 tests; not fuzzed or release-assured |
 | Other PCM containers | RF64, WAVE64, AIFF, AU, CAF | Uncompressed and archival audio | Target |
-| Lossless | FLAC, ALAC, WavPack, Monkey's Audio | Archival, production | Target |
+| FLAC | RFC 9639, 4 to 24 bits, 1 to 8 channels, whole or a frame at a time; tags and pictures left behind; MD5 not checked | Archival, production | Capstan prototype in `lib/halyard/flac_read.cap`; checked against made pieces and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| Other lossless | ALAC, WavPack, Monkey's Audio | Archival, production | Target |
 | Lossy | MP3, AAC, Vorbis, Opus | Consumer and streaming | Target |
 | Broadcast/pro | BWF, ADM metadata, AC-3, E-AC-3, DTS | Broadcast and delivery | Target |
 | High-resolution | DSD/DSF/DFF, DXD | Specialist audio | Target |
@@ -28,7 +29,10 @@
 | Open/legacy video | VP8, VP9, Theora, MPEG-1/2, Cinepak, Indeo, RealVideo | Compatibility and archival | Target |
 | Production | ProRes, DNxHD, DNxHR, JPEG 2000 | Editing and mastering | Target |
 | BMP | Strict BI_RGB 24-bit BGR / 32-bit BGRx BITMAPINFOHEADER profile | Still-image ingest | Capstan prototype in `lib/halyard/deadeye.cap`; 16 MiB/2,097,152-pixel bound; 6 tests; not fuzzed or release-assured |
-| Other still images | PNG, JPEG, GIF, TIFF, WebP, AVIF, JPEG XL | Image ingest | Target |
+| PNG | Every colour type and depth of ISO/IEC 15948, interlaced or not; 16-bit samples rounded to 8; colour profiles not applied | Still-image ingest | Capstan prototype in `lib/halyard/png_read.cap`; checked against made pictures and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| JPEG | Baseline and progressive, 8 bits, grey, YCbCr or RGB; Exif orientation applied; four inks, 12 bits, arithmetic coding and lossless refused; colour profiles not applied | Still-image ingest | Capstan prototype in `lib/halyard/jpeg_read.cap`; checked against made pictures and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| GIF | GIF87a and GIF89a, the first picture of an animation, see-through colour, interlaced or not | Still-image ingest | Capstan prototype in `lib/halyard/gif_read.cap`; checked against made pictures and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| Other still images | TIFF, WebP, AVIF, JPEG XL | Image ingest | Target |
 | High-dynamic-range | OpenEXR, Radiance HDR, DPX | VFX, cinema and scientific imagery | Target |
 | Animation | GIF, APNG, animated WebP/AVIF | Animated images | Target |
 | Streaming | HLS, MPEG-DASH, fragmented MP4, low-latency profiles | Live and on-demand | Target |

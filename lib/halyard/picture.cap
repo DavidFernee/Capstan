@@ -1,0 +1,189 @@
+// Deadeye: what every still-picture decoder gives back, and what it may use.
+//
+// A decoder reads Bytes and gives Bytes. Every number it computes from a file is a ByteInt, which
+// the language never turns into an int, a list position to write to, or text (docs/SPEC.md,
+// ByteInt). So a file can choose colours, and nothing else.
+//
+// Lines that begin //! are for the proof (docs/media/SECURITY-PROOF.md): what a function needs and
+// gives, and what stays true in a loop. tools/hol_halyard_check.py reads them, and every one is proved.
+
+export const int HALYARD_MOST_BYTES = 1073741824;   // the longest Bytes there can be
+export const int PICTURE_MOST_SIDE = 65535;
+export const int PICTURE_MOST_PIXELS = 67108864;
+
+// What one decode may use. The caller sets it; the decoder stops with "too_much_work" or
+// "too_large" when it runs out, and never asks for more.
+export struct HalyardAllowance {
+    int max_side;       // the longest side, in pixels
+    int max_pixels;     // width times height, before the memory for them is taken
+    ByteInt work;       // about one unit for each byte or sample handled; it only goes down
+}
+
+// For photographs: up to 48 million pixels, and work that takes seconds at most.
+export HalyardAllowance halyard_photo_allowance() {
+    return new HalyardAllowance{max_side: 16384, max_pixels: 50331648, work: 2147483648};
+}
+
+// For music: work for some ten hours of it.
+export HalyardAllowance halyard_music_allowance() { return new HalyardAllowance{max_side: 0, max_pixels: 0, work: 274877906944}; }
+
+// Takes units from the allowance: false, and nothing taken, if they are not there.
+//! gives a.work <= was(a.work)
+//! yes a.work == was(a.work) - units, a.work >= 0
+export Tainted bool halyard_spend(HalyardAllowance a, ByteInt units) {
+    if (units < 0 || units > a.work) { return false; }
+    a.work -= units;
+    return true;
+}
+
+// Rows from the top, each pixel red, green, blue, alpha, one byte each. Alpha is not multiplied in.
+export struct DeadeyePicture {
+    ByteInt width;
+    ByteInt height;
+    Bytes rgba;
+}
+
+// Either a picture or the reason there is none, never both and never part of a picture.
+export struct DeadeyePictureResult {
+    DeadeyePicture? picture;
+    string error;
+}
+
+// How large a picture says it is, read from its header alone: 0 by 0 if it does not say. A place can be
+// kept for a picture before it is opened. It is a claim: what opens may turn out to be nothing.
+//! always 0 <= width, width <= 4294967295, 0 <= height, height <= 4294967295
+export struct DeadeyeSize {
+    ByteInt width;
+    ByteInt height;
+}
+
+//! needs rgba.len() == width * height * 4, width >= 1, height >= 1
+export DeadeyePictureResult deadeye_picture(ByteInt width, ByteInt height, Bytes rgba) {
+    DeadeyePicture p = new DeadeyePicture{width: width, height: height, rgba: rgba};
+    return new DeadeyePictureResult{picture: p, error: ""};
+}
+
+export DeadeyePictureResult deadeye_no_picture(string why) {
+    return new DeadeyePictureResult{picture: none, error: why};
+}
+
+// Never more than the most there can be, whatever the allowance says.
+//! yes 1 <= width, 1 <= height, width <= 65535, height <= 65535, width * height <= 67108864
+export Tainted bool deadeye_size_allowed(HalyardAllowance a, ByteInt width, ByteInt height) {
+    return width > 0 && height > 0 && width <= PICTURE_MOST_SIDE && height <= PICTURE_MOST_SIDE &&
+        width <= a.max_side && height <= a.max_side &&
+        width <= PICTURE_MOST_PIXELS / height && width <= a.max_pixels / height;
+}
+
+// Adds n zero bytes. The caller has already checked n against its allowance.
+//! needs 0 <= n, out.len() + n <= 1073741824
+//! gives out.len() == was(out.len()) + n
+export void halyard_add_zeros(ByteBuffer out, ByteInt n) {
+    ByteBuffer block = byte_buffer(4096);
+    //! keeps block.len() == i
+    for (int i = 0; i < 4096; i += 1) { block.push(0); }
+    Bytes zeros = block.freeze();
+    ByteInt left = n;
+    //! keeps left >= 0, out.len() + left == start(out.len()) + n, zeros.len() == 4096
+    while (left >= 4096) { out.append(zeros); left -= 4096; }
+    if (left > 0) { out.append(zeros.slice(0, left)); }
+}
+
+//! needs 0 <= n, n <= 1073741824
+//! gives result.len() == n
+export ByteBuffer halyard_zeros(ByteInt n) {
+    ByteBuffer out = byte_buffer(0);
+    halyard_add_zeros(out, n);
+    return out;
+}
+
+//! needs at >= 0, at + 2 <= b.len()
+//! gives 0 <= result, result <= 65535
+export ByteInt halyard_be16(Bytes b, ByteInt at) { return (b.at(at) << 8) | b.at(at + 1); }
+
+//! needs at >= 0, at + 4 <= b.len()
+//! gives 0 <= result, result <= 4294967295
+export ByteInt halyard_be32(Bytes b, ByteInt at) {
+    return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
+}
+
+// What a list holds at a place, or 0 for a place it has not got.
+export ByteInt halyard_look(List<ByteInt> list, ByteInt at) {
+    if (at < 0 || at >= list.len()) { return 0; }
+    return list[at];
+}
+
+// The numbers in a line of them.
+export List<int> halyard_numbers(string words) {
+    List<int> out = new List<int>();
+    int n = 0;
+    for (int i = 0; i < words.len(); i += 1) {
+        int c = words.at(i);
+        if (c == ' ' || n > 100000) { out.push(n); n = 0; } else if (c >= '0') { n = n * 10 + c - '0'; }
+    }
+    out.push(n);
+    return out;
+}
+
+// Entry `at` of a table of the format, or 0 for one it has not got.
+//! needs 0 <= most, most <= 65535
+//! gives 0 <= result, result <= most
+export ByteInt halyard_fixed(List<int> table, ByteInt at, int most) {
+    if (at < 0 || at >= table.len()) { return 0; }
+    ByteInt v = table[at];
+    if (v < 0 || v > most) { return 0; }
+    return v;
+}
+
+// The byte at a place, or 0 for a place there is not.
+//! gives 0 <= result, result <= 255
+export ByteInt halyard_byte(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// v held between 0 and 255.
+//! gives 0 <= result, result <= 255
+export ByteInt halyard_clamp(ByteInt v) {
+    if (v < 0) { return 0; }
+    if (v > 255) { return 255; }
+    return v;
+}
+
+test "Halyard spends an allowance once, and refuses what is not there" {
+    HalyardAllowance a = new HalyardAllowance{max_side: 10, max_pixels: 50, work: 5};
+    assert(halyard_spend(a, 3));
+    assert(!halyard_spend(a, 3));
+    assert(!halyard_spend(a, -1));
+    assert(halyard_spend(a, 2));
+    assert(a.work == 0);
+}
+
+test "Deadeye checks a picture's size without multiplying it" {
+    HalyardAllowance a = new HalyardAllowance{max_side: 10, max_pixels: 50, work: 5};
+    assert(deadeye_size_allowed(a, 10, 5));
+    assert(!deadeye_size_allowed(a, 10, 6));
+    assert(!deadeye_size_allowed(a, 11, 1));
+    assert(!deadeye_size_allowed(a, 0, 1));
+    assert(!deadeye_size_allowed(a, 4611686018427387904, 4));
+}
+
+test "Halyard makes exactly the zeros asked for" {
+    assert(halyard_zeros(0).len() == 0);
+    assert(halyard_zeros(4097).len() == 4097);
+}
+
+// The bytes that a line of hexadecimal digits spells, for the tests of the decoders.
+export Bytes halyard_test_bytes(string hex) {
+    List<int> v = new List<int>();
+    for (int i = 0; i + 1 < hex.len(); i += 2) {
+        int n = 0;
+        for (int j = i; j < i + 2; j += 1) {
+            int c = hex.at(j);
+            if (c >= 'a') { n = n * 16 + c - 'a' + 10; } else { n = n * 16 + c - '0'; }
+        }
+        v.push(n);
+    }
+    if (let b = bytes_of_list(v)) { return b; }
+    return bytes("");
+}

@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Breaks Halyard's decoders on purpose, one small change at a time: tools/hol_halyard_check.py must refuse each.
+
+A reader that found nothing wrong with a decoder that can fail would prove nothing. Every change here
+lets some file read or write outside, overflow, divide by zero, unpack more than was agreed or never
+finish, or takes away a promise that others lean on. `python3 -I tests/hol_halyard_mutants.py`.
+"""
+import importlib.util
+import multiprocessing
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
+BREAKS = [
+    ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
+    ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
+    ("a copy from before the start", I, "if (n < 1 || far < 1 || far > out.len())", "if (n < 1 || far < 1)"),
+    ("a copy from what is not written yet", I, "if (n < 1 || far < 1 || far > out.len())", "if (n < 1 || far > out.len())"),
+    ("more unpacked than was agreed, by a copy", I, 'if (n > want - out.len()) { return "too_long"; }\n            ByteInt from', "ByteInt from"),
+    ("more unpacked than was agreed, by one byte", I, "if (out.len() >= want)", "if (out.len() > want)"),
+    ("more unpacked than was agreed, by a stored block", I, 'if (n > want - out.len()) { return "too_long"; }\n    ByteInt from', "ByteInt from"),
+    ("a stored block that runs past the data", I, "if (from < 0 || n > b.end - from)", "if (from < 0)"),
+    ("reading bits past the end", I, "b.count <= 48 && b.at < b.end", "b.count <= 48"),
+    ("more bits held than a number has", I, "b.count <= 48 && b.at < b.end", "b.count <= 60 && b.at < b.end"),
+    ("codes that fill more than there is", I, "if (room < 0 || room > 65536)", "if (room > 65536)"),
+    ("unpacking that never ends", I, 'if (!halyard_spend(allowance, INFLATE_BLOCK_WORK)) { return inflate_error("too_much_work"); }', ""),
+    ("too short a result let through", I, 'if (out.len() != want) { return inflate_error("too_short"); }', ""),
+    ("an allowance that goes below 0", P, "if (units < 0 || units > a.work)", "if (units < 0)"),
+    ("an allowance that a file can raise", P, "if (units < 0 || units > a.work)", "if (units > a.work)"),
+    ("a size multiplied with no limit", P, "width <= PICTURE_MOST_PIXELS / height && ", ""),
+    ("a division by a height of 0", P, "width > 0 && height > 0 &&", "width > 0 &&"),
+    ("a chunk longer than the file", N, 'if (len > b.len() - at - 12) { return deadeye_no_picture("truncated"); }', ""),
+    ("a header with no room for it", N, 'if (len != 13) { return deadeye_no_picture("bad_header"); }', ""),
+    ("a palette entry that is not there", N, "if (r >= colours) { return false; }", ""),
+    ("a palette entry one past the end", N, "if (r >= colours) { return false; }", "if (r > colours) { return false; }"),
+    ("a pixel placed outside the picture", N, "if (to < 0 || to > rgba.len() - 4) { return false; }", ""),
+    ("a row above the first", N, "if (y > 0) { b = out.at(begin + x - row); }", "b = out.at(begin + x - row);"),
+    ("a pixel before the row", N, "if (x >= back) { a = out.at(begin + x - back); }", "a = out.at(begin + x - back);"),
+    ("rows that run past what was unpacked", N, 'if (high * (1 + row) > raw.len() - at) { return deadeye_no_picture("too_short"); }', ""),
+    ("a colour above 255", N, "if (near > 255) { return 255; }", ""),
+    ("a sample past the end of its row", N, "if (row + n >= px.len()) { return 0; }", ""),
+    ("a shift below 0", N, "if (lower < 0 || row", "if (row"),
+    ("a depth no picture has", N, "if (!png_depth_allowed(kind, depth) || ", "if ("),
+    ("a transparent colour too short to compare", N, "f.clear.len() >= 6", "f.clear.len() >= 2"),
+    ("the same chunk for ever", N, "at = data + len + 4;", "at = data - 8;"),
+    ("a picture of another size than it says", N, "halyard_zeros(f.width * f.height * 4)", "halyard_zeros(f.width * f.height * 3)"),
+    ("a function that calls itself", P, "    return list[at];", "    return halyard_look(list, at);"),
+    ("a call out of the decoder", N, "    f.kind = kind;", "    f.kind = kind;\n    println(\"x\");"),
+    ("a promise nobody keeps", N, "//! gives 1 <= result, result <= 4\n", "//! gives 2 <= result, result <= 4\n"),
+    ("a need nobody meets", I, "to <= 1000, to <= lengths.len()", "to <= 300, to <= lengths.len()"),
+    ("bits read past the end of a photo", J, "b.count <= 48 && b.at < b.data.len()", "b.count <= 48"),
+    ("a byte looked at past the end", J, "            if (b.at + 1 >= b.data.len()) { return; }\n", ""),
+    ("more bits held than a number has", J, "b.count <= 48 && b.at", "b.count <= 56 && b.at"),
+    ("bits taken that are not there", J, "    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }\n", ""),
+    ("a code longer than the bits that are left", J, "    if (length > b.count) { b.ran_out = true; return -1; }\n", ""),
+    ("more symbols than the file has", J, " || n > total - next)", ")"),
+    ("a code's first number that grows for ever", J, " || first > 65536 - n", ""),
+    ("a coefficient put before the store", J, "    if (at < 0 || at > store.len() - 2 || v <", "    if (at > store.len() - 2 || v <"),
+    ("a coefficient put half outside the store", J, "    if (at < 0 || at > store.len() - 2 || v <", "    if (at < 0 || at > store.len() - 1 || v <"),
+    ("a coefficient too large for two bytes", J, " || v > JPEG_MOST)", ")"),
+    ("a level that adds up without end", J, '    if (level < JPEG_LEAST || level > JPEG_MOST) { return "bad_level"; }\n', ""),
+    ("a part the picture has not got", J, "if (which < 0 || which >= f.parts.len())", "if (which < 0)"),
+    ("a first part the picture has not got", J, "if (one < 0 || one >= f.parts.len())", "if (one < 0)"),
+    ("a scan with fewer codes than parts", J, " || bands.len() != chosen.len()", ""),
+    ("a part of no width", J, "if (part_across < 1 || part_across > 4", "if (part_across > 4"),
+    ("a second header", J, '    if (f.parts.len() > 0) { return "bad_order"; }\n', ""),
+    ("a store larger than can be", J, '            if (first > HALYARD_MOST_BYTES) { return "too_large"; }\n', ""),
+    ("a header shorter than its parts", J, '    if (size != 6 + count * 3) { return "bad_header"; }\n', ""),
+    ("a fifth table of divisors", J, "table > 3 || wide > 1 ||", "wide > 1 ||"),
+    ("a table that runs past its end", J, " || end - from < long)", ")"),
+    ("symbols that run past their end", J, " if (total > end - from - 17) { return \"bad_codes\"; }", ""),
+    ("an Exif entry past the end", J, "    if (at + 2 > end) { return 0; }\n", ""),
+    ("a sum of cosines with no limit", J, "    if (v > JPEG_MOST_WORKED) { return JPEG_MOST_WORKED; }\n", ""),
+    ("an item its list may not hold", J, "ByteInt same = jpeg_kept(w.held[c] * 8);", "ByteInt same = w.held[c] * 8;"),
+    ("an item put past the end of its list", J, "w.held[r * 8 + c] = same;", "w.held[r * 8 + c + 1] = same;"),
+    ("a sample put outside the plane", J, "if (at + c < plane.len()) { ", "if (at + c <= plane.len()) { "),
+    ("a sample above 255", J, "plane.set(at + c, halyard_clamp(w.held[r * 8 + c] + 128))", "plane.set(at + c, w.held[r * 8 + c] + 128)"),
+    ("a dot turned out of the picture", J, "first += down * (f.height - 1)", "first += down * f.height"),
+    ("a segment longer than the file", J, '            if (size > b.len() - data) { return deadeye_no_picture("truncated"); }\n', ""),
+    ("a segment with less than no length", J, '            if (size < 0) { return deadeye_no_picture("bad_header"); }\n', ""),
+    ("a scan that begins again at itself", J, "next = jpeg_next_marker(b, s.bits.at);", "next = at;"),
+    ("a shift the format has not got", J, " || shift > 13 ", " "),
+    ("a code changed after it is in the list", J, "{ codes[i] = code; }", "{ codes[i] = code; code.counts.push(1); }"),
+    ("a string from before the first dot", G, "if (from < 0 || from >= out.len()", "if (from >= out.len()"),
+    ("a string from what is not written yet", G, "if (from < 0 || from >= out.len() ||", "if (from < 0 ||"),
+    ("a string longer than the picture", G, "                if (long > want - out.len()) { long = want - out.len(); }\n", ""),
+    ("a code longer than twelve bits", G, " && width < 12) { width += 1; }", ") { width += 1; }"),
+    ("a code more than there is room for", G, "if (before_long > 0 && next + clear + 2 < GIF_CODES)", "if (before_long > 0)"),
+    ("codes that begin again for ever", G, "        count -= width;\n", ""),
+    ("packed dots past the end", G, '            if (at >= b.len()) { return "truncated"; }\n', ""),
+    ("a small block past the end", G, "if (long == 0 || long >= b.len() - to) { return out.freeze(); }", "if (long == 0) { return out.freeze(); }"),
+    ("a run of blocks that stands still", G, "        to += 1 + long;\n    }\n    return to;", "        to += long - long;\n    }\n    return to;"),
+    ("colours past the end of the file", G, '        if (many * 3 >= b.len() - from) { return deadeye_no_picture("truncated"); }\n', ""),
+    ("a colour that is not there", G, 'if (colour >= many) { return deadeye_no_picture("bad_colour"); }', ""),
+    ("a dot off the side of the screen", G, " && over < screen_wide)", ")"),
+    ("a dot below the screen", G, " && down < screen_high", ""),
+    ("dots of no bits", G, "if (least < 1 || least > 8)", "if (least > 8)"),
+    ("music read past its end", F, "while (b.count <= 48 && b.at < b.data.len())", "while (b.count <= 48)"),
+    ("music's bits taken that are not there", F, "    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }\n", ""),
+    ("a run of zeros with no end", F, "        if (b.count < 1) { b.ran_out = true; return n; }\n", ""),
+    ("a sample too large for its place", F, "    if (v < -limit || v >= limit) { return false; }\n", ""),
+    ("a guess from before the channel's place", F, " || each < order) {", ") {"),
+    ("a weight too large", F, '                if (weight < -16384 || weight > 16383) { return "bad_channel"; }\n', ""),
+    ("a difference with no limit", F, "    if (u > 8589934591) { b.ran_out = true; return 0; }\n", ""),
+    ("all of a sample's bits left out", F, '    if (wasted >= depth) { return "bad_channel"; }\n', ""),
+    ("a frame longer than there is room for", F, "    if (n < 0 || n > 65535) { return 0; }\n", ""),
+    ("a second channel that is not there", F, '        if (s.channels != 2) { return flac_stop(s, "bad_frame"); }\n', ""),
+    ("a ninth channel", F, "channels = ((facts >>> 9) & 7) + 1;", "channels = ((facts >>> 9) & 7) + 2;"),
+    ("a depth of more bits than fit", F, 'if (depth < 4 || depth > 24) { why = "unsupported_depth"; depth = 16; }', ""),
+    ("notes that run past the end", F, "        if (size > b.len() - at - 4) { return -1; }\n", ""),
+    ("the same frame for ever", F, "    if (after <= s.at || after > s.data.len())", "    if (after > s.data.len())"),
+    ("a whole piece with no limit", F, " || out.len() > FLAC_MOST_BYTES)", ")"),
+    ("a file part way through that anyone may change", F, "export opaque struct ShantyFlac", "export struct ShantyFlac"),
+    ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
+]
+
+
+spec = importlib.util.spec_from_file_location("check", os.path.join(ROOT, "tools/hol_halyard_check.py"))
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+texts = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in check.FILES}
+
+
+def refuses(which):
+    """(is this change refused, what to say of it)"""
+    name, path, old, new = BREAKS[which]
+    if old not in texts[path]:
+        return False, f"FAIL {name}: the text to change is not there"
+    try:
+        # The function that was changed first: it is nearly always there that it shows.
+        heads = [(m.start(), m.group(1)) for m in re.finditer(r"^(?:export )?(?:Tainted )?[\w<>]+\??\s(\w+)\(", texts[path], re.M)]
+        at = texts[path].index(old)
+        inside = [n for where, n in heads if where <= at][-1:]
+        check.follow(list(dict(texts, **{path: texts[path].replace(old, new, 1)}).items()), inside)
+    except check.Refused as e:
+        return True, f"refused: {name}: {str(e).splitlines()[0]}"
+    return False, f"FAIL {name}: accepted"
+
+
+def main():
+    sys.setrecursionlimit(20000)
+    check.follow(list(texts.items()))       # whole, it is accepted
+    missed = 0
+    with multiprocessing.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
+        said = pool.map(refuses, range(len(BREAKS)))
+    for good, text in said:
+        missed += not good
+        if not good or "-v" in sys.argv:
+            print(text)
+    print(f"{len(BREAKS) - missed} of {len(BREAKS)} broken decoders refused")
+    return 1 if missed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
