@@ -45,7 +45,7 @@ swimmers=""; for i in 0 1 2 3 4 5 6 7 8 9; do "$N/build/swim_checks" $i > "$N/bu
 for i in $swimmers; do wait "$i" || bad=1; done; cat "$N"/build/swim_[0-9].txt
 make_ swim_trial $SKILLED $SWIMMING "$N/swimming/programs/trial.cap"
 python3 -I "$N/swimming/cuts.py" --check || bad=1
-make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap"
+make_ swims $(python3 -I "$N/whittle.py" "$N/build/whittled_swims" $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap")
 # What the page in swimming/web is made with: nobody is drawn, so one has no hair and neither has grass.
 make_ page_clips $(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays anyone oval") "$N/lib/no_grass.cap" $POSSIBLE "$N/training/frame.cap" "$N/training/able.cap" $SWIMMING "$N/lib/sender.cap" "$N/swimming/lib/told.cap" "$N/swimming/programs/page_clips.cap"
 make_ page_skin $(without "touch feeling crowd gait outline three sports likeness tape scenes plays oval holding catalogue") "$N/swimming/lib/cuts.cap" "$N/lib/no_grass.cap" "$N/training/frame.cap" "$N/training/able.cap" $(printf '%s\n' $STROKES | grep -v "splash\|wake\|swum") "$N/swimming/lib/dressed.cap" "$N/lib/sender.cap" "$N/lib/skins.cap" "$N/swimming/programs/page_skin.cap"
