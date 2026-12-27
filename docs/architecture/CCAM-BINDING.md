@@ -38,7 +38,7 @@ The plain SHA-256 of a source is the one the checker itself uses to decide what 
 
 One line of JSON in one spelling: the keys in a fixed order, no white space. A key given twice, an unknown or missing field or any other spelling is refused. It holds the program as a CCAM document, which `verification/ccam_decode.cap` reads.
 
-`bin/capstan-record --binding RECORD IMAGE` takes the function table and the step limit from the record, and refuses an image the record does not name.
+`bin/capstan-record --binding RECORD IMAGE` takes the function table and the step limit from the record. It first checks every part of the record against its digest, and refuses an image the record does not name. It does not look at the sources; `tools/ccam_binding.py verify` does.
 
 ## What it does not say
 

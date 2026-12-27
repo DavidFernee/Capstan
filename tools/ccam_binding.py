@@ -143,18 +143,11 @@ def repository_files():
     return found
 
 
-def check_sources(record, root):
+def check_sources(record):
     files = record["sources"]
     need(shaped(files, [{"path": str, "sha256": str}]) and files, "the list of sources is malformed")
     paths = [f["path"] for f in files]
     need(len(set(paths)) == len(paths), "a source is listed twice")
-    for f in files:
-        try:
-            plain = hashlib.sha256(read_beneath(root, f["path"])).hexdigest()
-        except OSError as e:
-            raise Refused("source %s cannot be read (%s)" % (f["path"], e.strerror))
-        need(digest("source-file", [f["path"], plain]) == f["sha256"],
-             "source %s is not the file that was compiled" % f["path"])
     need(digest("sources", [f["sha256"] for f in files]) == record["sources_sha256"], "the sources' digest is wrong")
     return paths
 
@@ -172,18 +165,6 @@ def check_imports(record, paths):
     need(digest("imports", manifest) == record["imports_sha256"], "the import manifest's digest is wrong")
 
 
-def check_checker(record):
-    need(type(record["checker"]) is str, "the checker's identity is malformed")
-    pins = record["checker"].split(",")
-    need(pins == sorted(pins) and all(re.fullmatch("[0-9a-f]{64}", p) for p in pins), "the checker's identity is malformed")
-    found = repository_files()
-    need(all(p in found for p in pins), "the checker has a source file that is not in this repository")
-    for path in CHECKER:
-        need(hashlib.sha256(read_file(os.path.join(ROOT, path))).hexdigest() in pins,
-             "the checker was not built from this repository's %s" % path)
-    need(digest("checker", [record["checker"]]) == record["checker_sha256"], "the checker's digest is wrong")
-
-
 def check_program(record):
     """The CCAM document's digest, and its shape as far as the record launcher uses it. Whether it is a
     valid program is for verification/ccam_decode.cap, which reads this same document."""
@@ -199,17 +180,19 @@ def check_program(record):
     need(len(set(names)) == len(names) and ccam["entry"] in names, "the CCAM program is malformed")
 
 
-def check(record, root):
-    paths = check_sources(record, root)
-    check_imports(record, paths)
+def check_itself(record):
+    """Every part of a record against the digest it states for that part, and the digests of digests. It
+    needs no file, so everyone who reads a record does it, the launcher included."""
+    need(all(type(record[k]) is str for k in record if k.endswith("_sha256")), "a digest is malformed")
+    check_imports(record, check_sources(record))
     options = record["options"]
     need(shaped(options, {"strict": bool, "release": bool, "keep_checks": bool}), "the options are malformed")
     need(digest("options", [yes(v) for v in options.values()]) == record["options_sha256"], "the options' digest is wrong")
-    check_checker(record)
-    contract = hashlib.sha256(read_file(os.path.join(ROOT, CONTRACT))).hexdigest()
-    need(record["profile"] == dict(PROFILE, contract_file_sha256=contract),
-         "the profile is not %(contract)s, layout %(layout)s, %(address)s address, with " % PROFILE
-         + "this repository's text of the contract (verification/ccam_binding.cap, BINDING_CONTRACT_SHA256)")
+    need(type(record["checker"]) is str, "the checker's identity is malformed")
+    pins = record["checker"].split(",")
+    need(pins == sorted(pins) and all(re.fullmatch("[0-9a-f]{64}", p) for p in pins), "the checker's identity is malformed")
+    need(digest("checker", [record["checker"]]) == record["checker_sha256"], "the checker's digest is wrong")
+    need(shaped(record["profile"], dict.fromkeys([*PROFILE, "contract_file_sha256"], str)), "the profile is malformed")
     need(digest("profile", list(record["profile"].values())) == record["profile_sha256"], "the profile's digest is wrong")
     need(digest("checked-program", [record[k] for k in ("sources_sha256", "imports_sha256", "options_sha256",
                                                         "checker_sha256", "profile_sha256")])
@@ -221,6 +204,26 @@ def check(record, root):
     need(digest("budget", [str(budget["max_steps"]), str(budget["max_call_depth"]), yes(budget["reports_record"])])
          == record["budget_sha256"], "the budget's digest is wrong")
     need(shaped(record["emitted"], {"size": int, "sha256": str}), "the emitter's image is malformed")
+
+
+def check_files(record, root):
+    """The record against the sources under root and against this repository's checker and contract."""
+    for f in record["sources"]:
+        try:
+            plain = hashlib.sha256(read_beneath(root, f["path"])).hexdigest()
+        except OSError as e:
+            raise Refused("source %s cannot be read (%s)" % (f["path"], e.strerror))
+        need(digest("source-file", [f["path"], plain]) == f["sha256"],
+             "source %s is not the file that was compiled" % f["path"])
+    pins, found = record["checker"].split(","), repository_files()
+    need(all(p in found for p in pins), "the checker has a source file that is not in this repository")
+    for path in CHECKER:
+        need(hashlib.sha256(read_file(os.path.join(ROOT, path))).hexdigest() in pins,
+             "the checker was not built from this repository's %s" % path)
+    contract = hashlib.sha256(read_file(os.path.join(ROOT, CONTRACT))).hexdigest()
+    need(record["profile"] == dict(PROFILE, contract_file_sha256=contract),
+         "the profile is not %(contract)s, layout %(layout)s, %(address)s address, with " % PROFILE
+         + "this repository's text of the contract (verification/ccam_binding.cap, BINDING_CONTRACT_SHA256)")
 
 
 def whole(record):
@@ -246,7 +249,8 @@ def startup():
 
 def publish(path, root, compiler, image):
     record = load_record(path, DRIVER_KEYS)
-    check(record, root)
+    check_itself(record)
+    check_files(record, root)
     need(image_entry("emitted-image", read_file(image)) == record["emitted"], "the image is not the one the emitter returned")
     tool = startup()
     try:
@@ -264,10 +268,8 @@ def publish(path, root, compiler, image):
 def read_published(path):
     """A finished record whose own parts agree, for a caller that has the image but not the sources."""
     record = load_record(path, DRIVER_KEYS + PUBLISHED_KEYS)
-    need(shaped(record["published"], {"size": int, "sha256": str}) and shaped(record["emitted"], {"size": int, "sha256": str})
-         and all(type(record[k]) is str for k in DRIVER_KEYS + PUBLISHED_KEYS if k.endswith("_sha256")),
-         "the record is malformed")
-    check_program(record)
+    check_itself(record)
+    need(shaped(record["published"], {"size": int, "sha256": str}), "the published image is malformed")
     need(whole(record) == record["binding_sha256"], "the binding's digest is wrong")
     return record
 
@@ -284,7 +286,7 @@ def emitted_part(data, size):
 
 def verify(path, root, compiler, image):
     record = read_published(path)
-    check(record, root)
+    check_files(record, root)
     if compiler:
         need(compiler_binary(compiler) == record["compiler_binary_sha256"], "the compiler is not the one that was used")
     data = read_file(image)

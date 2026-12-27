@@ -128,7 +128,12 @@ def main(root, capstan):
         refused("another program's image", "the image is not the one", tool_run("verify", base, work / "base", work / "steps.elf"))
         refused("a finished record published again", "fields are not the ones", tool_run("publish", base, work / "base", elf, compiler))
 
-        def altered(change, redo=()):
+        launcher = os.path.join(root, "bin", "capstan-record")
+
+        def launch(binding, elf_file):
+            return subprocess.run([launcher, "--binding", str(binding), str(elf_file)], capture_output=True, text=True, timeout=60)
+
+        def altered(change, redo=(), inside=True):
             """The record with one change, and the digests in `redo` computed again to hide it."""
             new = copy.deepcopy(record)
             change(new)
@@ -136,6 +141,10 @@ def main(root, capstan):
                 part(new)
             path = work / "altered.json"
             path.write_text(tool.canonical(new) + "\n")
+            # The launcher reads the same record without the sources: what is wrong inside it, it must see too.
+            launched = launch(path, elf)
+            if inside:
+                check(launched.returncode == 2 and not launched.stdout, "launching with an altered record", launched.stdout)
             return tool_run("verify", path, work / "base", elf)
 
         def redo_checked(r):
@@ -156,41 +165,68 @@ def main(root, capstan):
             return change
 
         zero = "0" * 64
+        def redo_part(key, kind, fields):
+            def redo(r):
+                r[key] = tool.digest(kind, fields(r))
+            return redo
+
+        redo_sources = redo_part("sources_sha256", "sources", lambda r: [s["sha256"] for s in r["sources"]])
+        redo_checker = redo_part("checker_sha256", "checker", lambda r: [r["checker"]])
+        redo_profile = redo_part("profile_sha256", "profile", lambda r: list(r["profile"].values()))
+        outer = (redo_checked, redo_whole)
+
+        # A part changed, with none or some of the digests over it computed again.
         for what, reason, change, redo in [
-            ("a source's digest", "main.cap is not the file", put(zero, "sources", 0, "sha256"), ()),
-            ("the sources' digest", "the sources' digest", put(zero, "sources_sha256"), (redo_checked, redo_whole)),
-            ("a source left out", "does not name exactly", lambda r: (r["sources"].pop(), r["imports"]["declared"].pop(),
-             put(tool.digest("sources", [s["sha256"] for s in r["sources"]]), "sources_sha256")(r)), (redo_checked, redo_whole)),
+            ("a source's digest", "the sources' digest", put(zero, "sources", 0, "sha256"), ()),
+            ("the sources' digest", "the sources' digest", put(zero, "sources_sha256"), outer),
+            ("a source left out", "does not name exactly",
+             lambda r: (r["sources"].pop(), r["imports"]["declared"].pop()), (redo_sources, *outer)),
             ("an import left out", "the import manifest's digest", lambda r: r["imports"]["declared"].pop(), ()),
             ("an import from no file", "the import manifest is malformed", put(3, "imports", "declared", 0, 0), ()),
             ("an option", "the options' digest", put(True, "options", "strict"), ()),
             ("an option of another type", "the options are malformed", put(1, "options", "strict"), ()),
-            ("an unknown checker file", "not in this repository", lambda r: put(",".join(sorted(r["checker"].split(",") + [zero])), "checker")(r), ()),
-            ("a checker without one of its files", "was not built from this repository's compiler/checker.cap",
-             lambda r: put(",".join(p for p in r["checker"].split(",") if p != hashlib.sha256(
-                 (Path(root) / "compiler" / "checker.cap").read_bytes()).hexdigest()), "checker")(r), ()),
-            ("the checker's digest", "the checker's digest", put(zero, "checker_sha256"), (redo_checked, redo_whole)),
-            ("another layout", "the profile is not", put("P", "profile", "layout"), ()),
-            ("a conforming address form", "the profile is not", put("relative", "profile", "address"), ()),
-            ("another contract text", "the profile is not", put(zero, "profile", "contract_file_sha256"), ()),
-            ("the profile's digest", "the profile's digest", put(zero, "profile_sha256"), (redo_checked, redo_whole)),
+            ("the checker's list", "the checker's digest", lambda r: put(r["checker"][65:], "checker")(r), ()),
+            ("the checker's list out of order", "the checker's identity is malformed",
+             lambda r: put(r["checker"][65:] + "," + r["checker"][:64], "checker")(r), ()),
+            ("the checker's digest", "the checker's digest", put(zero, "checker_sha256"), outer),
+            ("another layout", "the profile's digest", put("P", "profile", "layout"), ()),
+            ("a profile of another type", "the profile is malformed", put(1, "profile", "layout"), ()),
+            ("the profile's digest", "the profile's digest", put(zero, "profile_sha256"), outer),
             ("the checked program's digest", "the checked program's digest", put(zero, "checked_program_sha256"), (redo_whole,)),
+            ("a digest that is no text", "a digest is malformed", put(None, "checked_program_sha256"), ()),
             ("the CCAM program", "the CCAM program's digest", put("bool", "ccam", "functions", 0, "return_type"), (redo_whole,)),
             ("the CCAM program and its digest", "the binding's digest", put("bool", "ccam", "functions", 0, "return_type"), (redo_program,)),
-            ("the budget", "the budget's digest", put(5, "budget", "max_steps"), ()),
+            ("the budget", "the budget's digest", put(9_999_999, "budget", "max_steps"), ()),
+            ("the budget, with the whole digest", "the budget's digest", put(9_999_999, "budget", "max_steps"), (redo_whole,)),
             ("a budget over the ceiling", "the budget is malformed", put(10_000_001, "budget", "max_steps"), ()),
             ("another call depth", "the budget is malformed", put(17, "budget", "max_call_depth"), ()),
             ("a true/false budget", "the budget is malformed", put(True, "budget", "max_steps"), ()),
-            ("the emitter's image", "does not hold the emitter's image", put(zero, "emitted", "sha256"), (redo_whole,)),
-            ("the emitter's image's size", "does not hold the emitter's image",
-             lambda r: put(r["emitted"]["size"] - 1, "emitted", "size")(r), (redo_whole,)),
-            ("the published image", "the image is not the one", put(zero, "published", "sha256"), (redo_whole,)),
+            ("a budget in letters", "the budget is malformed", put("x", "budget", "max_steps"), ()),
+            ("the emitter's image", "the binding's digest", put(zero, "emitted", "sha256"), ()),
+            ("the published image", "the binding's digest", put(zero, "published", "sha256"), ()),
             ("the compiler's binary", "the binding's digest", put(zero, "compiler_binary_sha256"), ()),
             ("another version", "version is not known", put("capstan-binding/0.2.0", "schema"), ()),
             ("an extra field", "fields are not the ones", put(1, "extra"), ()),
             ("a missing field", "fields are not the ones", lambda r: r.pop("budget"), ()),
         ]:
             refused(what, reason, altered(change, redo))
+        # A record that agrees with itself, against the files and the image it names.
+        for what, reason, change, redo in [
+            ("another source", "main.cap is not the file", put(zero, "sources", 0, "sha256"), (redo_sources, *outer)),
+            ("an unknown checker file", "not in this repository",
+             lambda r: put(",".join(sorted(r["checker"].split(",") + [zero])), "checker")(r), (redo_checker, *outer)),
+            ("a checker without one of its files", "was not built from this repository's compiler/checker.cap",
+             lambda r: put(",".join(p for p in r["checker"].split(",") if p != hashlib.sha256(
+                 (Path(root) / "compiler" / "checker.cap").read_bytes()).hexdigest()), "checker")(r), (redo_checker, *outer)),
+            ("another layout throughout", "the profile is not", put("P", "profile", "layout"), (redo_profile, *outer)),
+            ("a conforming address form", "the profile is not", put("relative", "profile", "address"), (redo_profile, *outer)),
+            ("another contract text", "the profile is not", put(zero, "profile", "contract_file_sha256"), (redo_profile, *outer)),
+            ("another emitter's image", "does not hold the emitter's image", put(zero, "emitted", "sha256"), (redo_whole,)),
+            ("the emitter's image's size", "does not hold the emitter's image",
+             lambda r: put(r["emitted"]["size"] - 1, "emitted", "size")(r), (redo_whole,)),
+            ("another published image", "the image is not the one", put(zero, "published", "sha256"), (redo_whole,)),
+        ]:
+            refused(what, reason, altered(change, redo, inside=False))
         for what, text in [("a key twice", record_text.replace(b'{"schema"', b'{"schema":"x","schema"', 1)),
                            ("a space", record_text.replace(b":", b": ", 1)), ("no newline", record_text[:-1]),
                            ("not JSON", b"{\n"), ("nesting", b"[" * 200000)]:
@@ -230,11 +266,6 @@ def main(root, capstan):
         refused("publishing another image", "not the one the emitter returned", r)
 
         # The record launcher takes the function table and the budget from the record.
-        launcher = os.path.join(root, "bin", "capstan-record")
-
-        def launch(binding, elf_file):
-            return subprocess.run([launcher, "--binding", str(binding), str(elf_file)], capture_output=True, text=True, timeout=60)
-
         r = launch(base, elf)
         answer = json.loads(r.stdout or "{}")
         check(r.returncode == 0 and answer.get("result") == "return" and answer.get("value") == VALUE
