@@ -48,17 +48,17 @@ export Shape_ shape_of(Physique b){Rig r=rigged(b,toes_down());lay_fingers(b,r);
 //   Which way: two limbs that cross are told apart by which was in front, or above, in the second and a half round about (six for two arms, that cross and flutter), and go back to that side even from beyond each other's middle.
 //   Arms: elbow and wrist are carried out of the way over half a second before and after. An arm gives way to a leg; two arms share it.
 //   Legs: a foot that is down has its place moved for as long as it stands there, so that it still does not slide. One in the air goes round.
-const int GIVES=5;const int OVER_NET=45;const int BEFORE=25;const int ABOUT_THEN=38;const int FOR_ARMS=160;                      // mm that skin gives; moments, a fiftieth of a second each
-struct Pushes_ { List<int> l;
+const int GIVES=5;export const int OVER_NET=45;export const int BEFORE=25;const int ABOUT_THEN=38;const int FOR_ARMS=160;                      // mm that skin gives; moments, a fiftieth of a second each
+export struct Pushes_ { List<int> l;
     P3 at_(int i){return p3(self.l[i*3],self.l[i*3+1],self.l[i*3+2]);}
     void most(int i,P3 way_,int by){P3 a=along_by(p3(0,0,0),way_,by);P3 was=self.at_(i);if(a.x*a.x+a.y*a.y+a.z*a.z>was.x*was.x+was.y*was.y+was.z*was.z){self.put_(i,a);}}
     void put_(int i,P3 a){self.l[i*3]=a.x;self.l[i*3+1]=a.y;self.l[i*3+2]=a.z;}
     // The same, begun before and let go after: `wide` moments to either side, sixty-fourths of each push.
     P3 spread(int i,int n,int wide){int x=0;int y=0;int z=0;int all_=0;int top=0;for(int e=-wide;e<=wide;e+=1){int j=i+e;if(j<0||j>=n){continue;}P3 a=self.at_(j);if(a.x==0&&a.y==0&&a.z==0){continue;}int w=slow_in_((wide+1-m_abs(e))*1024/(wide+1));x+=a.x*w;y+=a.y*w;z+=a.z*w;all_+=w;top=m_max(top,w);}if(all_==0){return p3(0,0,0);}return p3(x/all_*top/1024,y/all_*top/1024,z/all_*top/1024);}
 }
-Pushes_ no_pushes_(int n){return new Pushes_{l:new List<int>(n*3,0)};}
-Pushes_ half_of_(Pushes_ p,int n,int s){List<int> l=new List<int>();for(int i=s*n*3;i<(s+1)*n*3;i+=1){l.push(p.l[i]);}return new Pushes_{l:l};}
-void way_put_(Dance d,int i,int s,int k,P3 v){int o=i*MOMENT+13+s*27+k*3;d.n[o]=(v.x*64000)>>20;d.n[o+1]=(v.y*64000)>>20;d.n[o+2]=(v.z*64000)>>20;}
+export Pushes_ no_pushes_(int n){return new Pushes_{l:new List<int>(n*3,0)};}
+export Pushes_ half_of_(Pushes_ p,int n,int s){List<int> l=new List<int>();for(int i=s*n*3;i<(s+1)*n*3;i+=1){l.push(p.l[i]);}return new Pushes_{l:l};}
+export void way_put_(Dance d,int i,int s,int k,P3 v){int o=i*MOMENT+13+s*27+k*3;d.n[o]=(v.x*64000)>>20;d.n[o+1]=(v.y*64000)>>20;d.n[o+2]=(v.z*64000)>>20;}
 P3 both_added_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 // One go. Says how many moments still had something in something else, and how deep.
 int parted_once_(Dance d,Physique b,List<Fit> fit,Shape_ k){int n=d.moments();Dance e=new Dance{n:new List<int>(),mend:new List<int>(),rate:d.rate};for(int i=0;i<d.n.len();i+=1){e.n.push(d.n[i]);}e.on(b,fit);
@@ -90,7 +90,7 @@ int parted_once_(Dance d,Physique b,List<Fit> fit,Shape_ k){int n=d.moments();Da
         i=0;while(i<n){if(d.n[i*MOMENT+o]!=DOWN_NOT){i+=1;continue;}int j=i;while(j<n&&d.n[j*MOMENT+o]==DOWN_NOT){j+=1;}for(int c=i;c<j;c+=1){int near_=1<<20;if(i>0){near_=c-i+1;}if(j<n){near_=m_min(near_,j-c);}P3 q=ft.spread(c,n,8);if(q.x==0&&q.y==0&&q.z==0){continue;}int w=slow_in_(near_*1024/6);Rig r=rigs[c];Moment m=d.line(c);P3 th=m.way_at(s,4);P3 sh=m.way_at(s,5);P3 kn=along_by(p3(0,0,0),th,r.leg);P3 an=along_by(kn,sh,r.shank);q=p3(q.x*w/1024,q.y*w/1024,q.z*w/1024);
                 P3 kn2=kept_long_(p3(0,0,0),p3(kn.x+q.x/2,kn.y+q.y/2,kn.z+q.z/2),r.leg);way_put_(d,c,s,4,one_long(kn2));way_put_(d,c,s,5,one_long(less(both_added_(an,q),kn2)));}i=j;}}
     println($"{bad} moments, {worst/k.per} mm; near trunk or head {bad_trunk}, in the skirt {in_net}");return bad;}
-P3 along_part_(P3 a,P3 by){return p3(a.x+by.x*3/4,a.y+by.y*3/4,a.z+by.z*3/4);}
+export P3 along_part_(P3 a,P3 by){return p3(a.x+by.x*3/4,a.y+by.y*3/4,a.z+by.z*3/4);}
 export int parted(Dance d,Physique b,List<Fit> fit,Shape_ k,int goes){int bad=0;for(int i=0;i<goes;i+=1){bad=parted_once_(d,b,fit,k);if(bad==0){break;}}return bad;}
 // A dance as text again, the same as dance_from takes.
 export List<string> dance_lines(Dance d){List<string> l=new List<string>();int n=d.moments();for(int i=0;i<n;i+=1){List<string> w=new List<string>();for(int c=0;c<MOMENT;c+=1){int by=finer_(c);int v=d.n[i*MOMENT+c];int half=by/2;if(v<0){half=-half;}w.push($"{(v+half)/by}");}l.push(join(w," "));}return l;}
