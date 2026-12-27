@@ -320,6 +320,13 @@ def dressed(path):
     rise = np.where(silk, level, rise)
     # the silks are tucked in: they come down inside the band of the breeches, and what is further down is not seen
     kind[silk & (rise < waist - 14)] = 0
+    # nor is what has worked out over a thigh, where the hip folds: it is pushed back in
+    thigh = np.zeros(len(p0))
+    sat = np.nonzero(suit)[0]
+    thigh[silk] = leg[sat[cKDTree(p0[sat]).query(p0[silk])[1]]]
+    for _ in range(12):
+        thigh[silk] = (sheet @ thigh)[silk]
+    kind[silk & (thigh > .35) & (rise < waist + 110)] = 0
     # and end at the foot of the neck, where a collar stands
     root, nape = p0[suit & (bone == 3)].mean(0), p0[suit & np.isin(bone, (4, 5))].mean(0)
     to_head = o + np.array([0, -40, 0]) @ axes - (root + nape) / 2
