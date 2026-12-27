@@ -20,27 +20,29 @@ export Wish flat_open(){return at_rest().wrist(-8,0).thumb(-12,20,2,0).finger(0,
 export Wish fist(){return at_rest().wrist(-18,-4).thumb(44,30,46,66).finger(0,90,0,101,56).finger(1,88,0,101,64).finger(2,89,0,101,66).finger(3,90,0,101,64).firmly(1500);}
 // Part of the way from one wish to another, i of n, starting and stopping gently.
 export Wish between_(Wish a,Wish b,int i,int n){int t=m_clamp(i,0,n)*4096/m_max(n,1);int e=t*t/4096*(12288-2*t)/4096;Wish w=a.again_();for(int j=0;j<BENDS;j+=1){w.n[j]=a.n[j]+(b.n[j]-a.n[j])*e/4096;}w.firm=a.firm+(b.firm-a.firm)*e/4096;return w;}
-export struct Will { List<int> want;List<int> last;List<int> each;List<int> left;
-    Will twin(){return new Will{want:same_numbers(self.want),last:same_numbers(self.last),each:same_numbers(self.each),left:same_numbers(self.left)};}
+export struct Will { List<int> want;List<int> last;List<int> each;List<int> left;bool keys;          // keys: hands held as a pianist holds them
+    Will twin(){return new Will{want:same_numbers(self.want),last:same_numbers(self.last),each:same_numbers(self.each),left:same_numbers(self.left),keys:self.keys};}
     void order(LivingHand h,Wish w,int every){         // every: how many milliseconds since the last order
         int n=BENDS;int ms=h.sinews_();List<int> t=self.left;
-        for(int j=0;j<n;j+=1){int aim=deg_(1)*w.n[j]/16;int hurry=0;if(self.last[j]!=NEVER){hurry=q_clamp((aim-self.last[j])*1000/every,-20*Q_ONE,20*Q_ONE);}self.last[j]=aim;int k=q_mul(firm_(j),Q_ONE*w.firm/1000);int d=q_mul(firm_(j),qn(18,1000));if(j>=THUMB_SWING&&j<=THUMB_END){d=d*THUMB_STEADY;}
-            int far=deg_(45);if(j>=6&&(j-6)%4==1){far=deg_(STRAINS_SIDEWAYS);}int off=q_clamp(aim-h.bend(j),-far,far);          // the small muscles that spread a finger also bend its knuckle and straighten it: straining for a spread it cannot reach spoils its whole shape
+        for(int j=0;j<n;j+=1){int aim=deg_(1)*w.n[j]/16;int hurry=0;if(self.last[j]!=NEVER){hurry=q_clamp((aim-self.last[j])*1000/every,-20*Q_ONE,20*Q_ONE);}self.last[j]=aim;int k=q_mul(firm_(j,self.keys),Q_ONE*w.firm/1000);int d=q_mul(firm_(j,self.keys),qn(18,1000));if(self.keys&&j>=THUMB_SWING&&j<=THUMB_END){d=d*THUMB_STEADY;}
+            int far=deg_(45);int off=q_clamp(aim-h.bend(j),-far,far);
             t[j]=q_mul(k,off)+q_mul(d,hurry-h.speed(j))-h.idle_(j);self.want[j]=t[j];}
         List<int> f=self.each;for(int m=0;m<ms;m+=1){f[m]=h.could(m);}
         // Start from what was told last time, and settle one muscle after another.
         for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int u=q_mul(h.told_(m),f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}
         List<int> told=new List<int>();for(int m=0;m<ms;m+=1){told.push(h.told_(m));}
-        for(int r=0;r<24;r+=1){for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int up=-q_mul(EFFORT,told[m]);int down=EFFORT;for(int i=0;i<s.on.len();i+=1){int j=s.on[i];int g=q_mul(h.arm(m,i),f[m]);int gw=q_mul(g,care_(j));up+=q_mul(gw,t[j]);down+=q_mul(gw,g);}
+        for(int r=0;r<24;r+=1){for(int m=0;m<ms;m+=1){Sinew s=h.sinew(m);int up=-q_mul(EFFORT,told[m]);int down=EFFORT;for(int i=0;i<s.on.len();i+=1){int j=s.on[i];int g=q_mul(h.arm(m,i),f[m]);int gw=q_mul(g,care_(j,self.keys));up+=q_mul(gw,t[j]);down+=q_mul(gw,g);}
             int to=q_clamp(told[m]+q_div(up,down),qn(1,100),Q_ONE);int by=to-told[m];if(by==0){continue;}told[m]=to;int u=q_mul(by,f[m]);for(int i=0;i<s.on.len();i+=1){t[s.on[i]]=t[s.on[i]]-q_mul(h.arm(m,i),u);}}}
         for(int m=0;m<ms;m+=1){h.nerve(m,told[m]);}}
 }
-// A thumb set loosely swings: struck again within a quarter of a second it was still on its way back from the last, its end joint folding, and it
-// brushed the key instead of pressing it. So it is held twice as steady as a finger, and its end joint is minded above all.
-const int THUMB_STEADY=2;const int STRAINS_SIDEWAYS=45;const int NEVER=1<<60;const int EFFORT=800000;      // effort: about three thousandths
-export Will will_(){return new Will{want:new List<int>(BENDS,0),last:new List<int>(BENDS,NEVER),each:new List<int>(SINEWS,0),left:new List<int>(BENDS,0)};}
-int firm_(int j){if(j<2){return 16*Q_ONE;}if(j<4){return qn(55,10);}if(j==THUMB_MID){return qn(20,10);}if(j<6){return qn(6,10);}int k=(j-6)%4;if(k==0){return qn(16,10);}if(k==1){return qn(16,10);}if(k==2){return qn(10,10);}return qn(80,100);}
-int care_(int j){if(j<2){return Q_ONE;}if(j<4){return 4*Q_ONE;}int k=(j-6)%4;if(j==THUMB_END){return 32*Q_ONE;}if(j<6||k==2){return 8*Q_ONE;}if(k==3){return 8*Q_ONE;}return 6*Q_ONE;}
+const int NEVER=1<<60;const int EFFORT=800000;      // effort: about three thousandths
+export Will will_(){return new Will{want:new List<int>(BENDS,0),last:new List<int>(BENDS,NEVER),each:new List<int>(SINEWS,0),left:new List<int>(BENDS,0),keys:false};}
+// As a pianist's hands are held: end joints and sideways spread firmer, and the thumb firmest. A thumb set loosely swings: struck again within a quarter of a second it was still
+// on its way back from the last, its end joint folding, and it brushed the key instead of pressing it. So it is held twice as steady, and its end joint is minded above all.
+export Will will_at_keys(){Will k=will_();k.keys=true;return k;}
+const int THUMB_STEADY=2;
+int firm_(int j,bool keys){if(j<2){return 16*Q_ONE;}if(j<4){if(keys){return qn(55,10);}return qn(22,10);}if(j==THUMB_MID){if(keys){return 2*Q_ONE;}return qn(9,10);}if(j<6){return qn(6,10);}int k=(j-6)%4;if(k==0){return qn(16,10);}if(k==1){if(keys){return qn(16,10);}return qn(9,10);}if(k==2){return qn(10,10);}if(keys){return qn(80,100);}return qn(15,100);}
+int care_(int j,bool keys){if(j<2){return Q_ONE;}if(j<4){return 4*Q_ONE;}int k=(j-6)%4;if(j==THUMB_END){if(keys){return 32*Q_ONE;}return 4*Q_ONE;}if(j<6||k==2){return 8*Q_ONE;}if(k==3){if(keys){return 8*Q_ONE;}return 3*Q_ONE;}return 6*Q_ONE;}
 // The bends that bring a fingertip nearest to a place, found by small steps from a wish. This changes a wish, never a hand.
 export Wish reaching(Bones b,Wish w0,int digit,P3 to){Wish w=w0.again_();Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}List<int> c=new List<int>();if(digit==0){c.push(2);c.push(3);c.push(4);c.push(5);}else{int f=digit-1;c.push(knuckle(f));c.push(spread(f));c.push(middle(f));c.push(end_(f));}
     // Damped least squares: the smallest change of the joints that closes the gap, middle joints a little less willing than knuckles.
