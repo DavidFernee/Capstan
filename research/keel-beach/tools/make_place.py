@@ -183,11 +183,26 @@ def main(folder, out):
     code = np.zeros((N, N), "u1")
     code[~sea] = cKDTree(palette).query(shades)[1] + 1
 
-    head = f"KEELPLACE1 {N} {N} 10000 {EAST} {NORTH}\n".encode().ljust(64)
-    colors = np.vstack([[[0, 0, 0]], np.round(palette**2 * 65535)]).astype(">u2")
-    heights = np.clip(np.round((high + 100) / 0.02), 0, 65535).astype(">u2")
-    with open(out, "wb") as f:
-        f.write(head + colors.tobytes() + heights.tobytes() + code.tobytes())
+    colors = np.vstack([[[0, 0, 0]], np.round(palette**2 * 65535)]).astype(int)
+    heights = np.clip(np.round((high + 100) / 0.02), 0, 65535).astype(int)
+    write(out, colors, heights, code)
+
+
+def write(out, colors, heights, code):
+    """Whole numbers as text, which is all that a Capstan program takes from a file: lib/place.cap reads them."""
+    def line(numbers):
+        return " ".join(map(str, numbers)) + "\n"
+    with open(out, "w") as f:
+        f.write(f"# Keel place 2: {N} by {N} cells of 10 m; corner {EAST} east, {NORTH} north, UTM zone 55 south\n")
+        f.write("# Then 256 colors, red green blue. Then heights, 1/50 m above -100 m, each less the one to its west.\n")
+        f.write("# Then color numbers in runs: color + 256 times how many more cells have it.\n")
+        f.write(line([N, 10000]))
+        f.write(line(colors.ravel()))
+        for row in heights:
+            f.write(line(np.diff(row, prepend=0)))
+        for row in code:
+            starts = np.flatnonzero(np.diff(row.astype(int), prepend=-1))
+            f.write(line(row[starts].astype(int) + 256 * (np.diff(starts, append=N) - 1)))
 
 
 if __name__ == "__main__":

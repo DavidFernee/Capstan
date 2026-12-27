@@ -25,7 +25,7 @@ It covers the bust or the seat, to within 6 mm at every place tried; it has the 
 
 ## Known faults
 
-- Straps press as hard as they are pulled: by their own elastic and by a share of the breasts' weight (`lib/strap_load`, with its sources). They sink 2 to 7 mm where the shoulder bends and hardly at all where they run straight, and the skin beside them rises (`keel-athletes/lib/pressed`). How soft a shoulder is has not been measured by anybody we found; a forearm's figure stands in for it.
+- Straps press as hard as they are pulled: by their own elastic and by a share of the breasts' weight (`lib/strap_load`, with its sources). They sink about 3 mm where the shoulder bends on an average build, and never more than 7, and hardly at all where they run straight, and the skin beside them rises (`keel-athletes/lib/pressed`). How soft a shoulder is has not been measured by anybody we found; a forearm's figure stands in for it.
 - The slider and ring lie on the strap: it is not drawn double between them, and no skin shows through the ring.
 - A strap lies on the skin all the way: it does not yet go straight across the hollow above the collarbone, as a tight strap does.
 - Hooks, sliders, wires, zips and seams are in the weight and not in the shape.
