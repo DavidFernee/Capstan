@@ -1,0 +1,35 @@
+// Keel gymnastics: limber. What every session has some of: a bridge pushed up from lying on the back, a split slid down into with the hands on the floor, and a jump into a split.
+//
+//   Done d=bridge(b,can,sprung_floor(),q,5000);     Done d=split_down(b,can,q,5000);     Done d=split_jump(b,can,sprung_floor(),q,3000);
+//
+// Only somebody who has stretched for years can do any of them: the joints stop where that body's do (../../lib/limits), whatever is asked for.
+// ---- the bridge. They lie on their back with the knees up and the hands flat by the ears, and push. The hands and feet stay where they were put down, because the floor grips them.
+// Numbers: how the 0 hips and 1 knees are bent lying down, and 2 the arms raised and 3 the elbows bent; 4 how long the push takes, ms; then 5 the hips, 6 knees, 7 back, 8 arms, 9 elbows, 10 wrists and 11 feet at the top; and 12 to 17 the same but the feet half way up. Under nothing is bent back.
+export const int BRIDGE_NUMBERS=18;
+export List<int> first_bridge(){List<int> q=new List<int>();six_more_(q,55,115,135,135,1500,-35);six_more_(q,60,-60,178,10,80,20);six_more_(q,10,90,-30,160,80,85);return q;}
+// The wrists give out before anything else: no more than 84 degrees.
+Joints bridging_(int nod,int hip,int knee,int back,int arm,int elbow,int wrist,int foot){return straight().both(HIP,hip).both(KNEE,knee).with(CURL,back).with(NOD,nod).both(RAISE,arm).both(WIDE,12).both(ELBOW,elbow).both(WRIST,m_clamp(wrist,-75,84)).both(POINT,foot).both(APART,9);}
+export Done bridge(Physique b,Limits can,Pad on,List<int> q,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints a=bridging_(40,q[0],q[1],0,q[2],q[3],82,q[0]-q[1]+90);Joints half=bridging_(-10,q[12],q[13],q[14],q[15],q[16],q[17],(q[0]-q[1]+90+q[11])/2);Joints top=bridging_(-20,q[5],q[6],q[7],q[8],q[9],q[10],q[11]);
+    At_ f=tipped(-90*D);Moment_ m=shape_at_(b,a);int low=9000*PER_MM;for(int e=0;e<TOUCHES;e+=1){low=m_min(low,out_of_(f,less(m.ends[e],m.mid)).y);}
+    int t=500;Plan p=plan();p.key(0,a);p.key(t,a);p.key(t+m_max(q[4],300)/2,half);p.key(t+m_max(q[4],300),top);p.key(20000,top);Going g=going(b,p,l,p3(0,on.low*PER_MM-low,0),p3(0,0,0),f,p3(0,0,0));can.hold(g);g.stretches();
+    while(g.us<ms*1000){g.step();}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
+// ---- the split, as it is taught: from kneeling on one knee with the other foot in front and a hand on the floor each side. The front foot slides away until both thighs lie along the floor, and the hands carry some of them all the way down. (From standing, with nothing to hold, ours fell over sideways half way.)
+// The feet are on cloths on a smooth floor, as they are in a gymnasium for this; on the sprung floor they would grip.
+// Numbers: three shapes of seven, 0 to 6 to begin, 7 to 13 half way and 14 to 20 at the end: the front thigh and knee, the back thigh and knee, the back, how far the arms are forward and how bent the elbows. Then 21 how far the body leans forward to begin, 22 how long it takes, ms, 23 how far out the arms are, 24 how the front foot and 25 the back one are held at the end.
+export const int SPLIT_NUMBERS=26;
+export List<int> first_split(){List<int> q=new List<int>();six_more_(q,110,60,45,85,10,50);six_more_(q,8,110,20,-10,45,-10);six_more_(q,35,8,160,1,-58,1);six_more_(q,-48,7,14,50,2400,24);q.push(25);q.push(55);return q;}
+export Pad cloths_underfoot(){return new Pad{name:"smooth floor",from_:-30000,to:30000,low:0,high:0,stiff:45000,damp:340,rub:110};}
+Joints split_(List<int> q,int o,int foot,int other){return straight().with(HIP,q[o]).with(KNEE,q[o+1]).with(HIP+1,q[o+2]).with(KNEE+1,q[o+3]).with(CURL,q[o+4]).both(RAISE,q[o+5]).both(ELBOW,q[o+6]).both(WIDE,q[23]).both(WRIST,60).with(POINT,foot).with(POINT+1,other);}
+export Done split_down(Physique b,Limits can,List<int> q,int ms){List<Pad> l=new List<Pad>();Pad on=cloths_underfoot();l.push(on);Joints a=split_(q,0,0,55);Joints half=split_(q,7,q[24]/2,55);Joints low_=split_(q,14,q[24],q[25]);
+    At_ f=tipped(q[21]*D);Moment_ m=shape_at_(b,a);int low=9000*PER_MM;for(int e=0;e<TOUCHES;e+=1){low=m_min(low,out_of_(f,less(m.ends[e],m.mid)).y);}
+    int t=500;Plan p=plan();p.key(0,a);p.key(t,a);p.key(t+m_max(q[22],600)/2,half);p.key(t+m_max(q[22],600),low_);p.key(20000,low_);Going g=going(b,p,l,p3(0,-low,0),p3(0,0,0),f,p3(0,0,0));can.hold(g);g.stretches();
+    while(g.us<ms*1000){g.step();}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
+// How far apart the thighs are, degrees, at a moment.
+export int thighs_apart(Going g,int us){Rig r=g.rig(us);return degrees_apart_(r.thigh[0].y,r.thigh[1].y);}
+// ---- the split jump. Both feet leave the floor together, the legs open and close again in the air, and both land.
+// Numbers: 0 to 4 the jump, as in lib/training; 5 when the legs are open, ms after leaving the floor, 6 when they begin to close and 7 when they are closed; 8 the thigh in front, 9 the one behind and 10 the back while they are open; 11 to 18 the landing (lib/routine), 19 to 24 how they keep their balance in it and 25 to 30 before they jump, standing with the heels down.
+export const int SPLIT_JUMP_NUMBERS=31;
+export List<int> first_split_jump(List<int> jumps,List<int> steady){List<int> q=new List<int>();for(int i=0;i<5;i+=1){q.push(jumps[i]);}six_more_(q,210,260,430,110,-50,-20);six_more_(q,20,25,200,10,300,0);q.push(0);q.push(90);for(int i=0;i<12;i+=1){q.push(steady[i%6]);}return q;}
+export Done split_jump(Physique b,Limits can,Pad on,List<int> q,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints s=upright().both(RAISE,20).both(WIDE,70).both(ELBOW,95).both(POINT,-8);Placed w=set_down(b,s,TOES,p3(0,on.low*PER_MM,0),84*D);int t=600;Plan p=plan();p.key(0,s);p.key(t+500,s);p.key(t+740,s.both(RAISE,80).both(ELBOW,10));p.key(9000,s.both(RAISE,80).both(ELBOW,10));
+    Aim a=aim_(q[0],q[1],700,0);a.keen=new List<int>();for(int i=25;i<31;i+=1){a.keen.push(q[i]);}List<Stage> z=new List<Stage>();z.push(new Stage{when_:AT_ONCE,does:p,by:can.legs(a.leaps(q[0],t,q[2],q[3],q[4]))});Joints open=straight().with(HIP,q[8]).with(HIP+1,q[9]).with(CURL,q[10]).both(RAISE,95).both(WIDE,80);Plan f=plan();f.key(m_max(q[5],90),open);int from_=m_max(q[6],q[5]+20);f.key(from_,open);make_ready_(f,q,11,m_max(q[7],from_+90));z.push(by_plan_(OFF,f));z.push(landing_(can,q,11,19));
+    Going g=going(b,plan(),l,w.mid,p3(0,0,0),w.f,p3(0,0,0));can.hold(g);g.stretches();return perform(g,z,ms);}

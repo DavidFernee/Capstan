@@ -27,14 +27,17 @@ both invented:
 
 ![The same run and round-off with a tucked back somersault straight after it, hers above and his below](images/run-somersault.jpg)
 
+![From right to left: a bridge pushed up from lying down, hers; a split slid down into, his; and a split jump, hers above his](images/limber.jpg)
+
 ![Round-offs that go straight on: hers into a double somersault, hers into a full twist, his into a double somersault](images/passes.jpg)
 
-All but the cartwheels and the two with a run were drawn before the two of them had the shared people's newest bodies, and show the same moves by the bodies of
+All but the cartwheels, the two with a run and the bridge, split and split jumps were drawn before the two of them had the shared people's newest bodies, and show the same moves by the bodies of
 the day before.
 
 They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands, a back handspring from
 standing, cartwheels, jumps off the springboard, a round-off, a round-off out of a
-run, the same with a somersault straight after it, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+run, the same with a somersault straight after it, a round-off that goes straight on into a somersault, bridges, splits and split
+jumps. `lib/training.cap`, `lib/limber.cap` and the files beside them hold those drills and `programs/drill_checks.cap` measures them.
 
 ## What training showed
 
@@ -92,7 +95,18 @@ first, and each fault was mended where every skill uses it.
   way, and every try drifted sideways. Our own measure of which way they faced was wrong for somebody upside down, so nothing had said so.
 - **A run finds what a chosen start hides.** What a round-off leaves uneven, a few degrees off square or one side a little higher, becomes sideways
   drift as soon as the feet push off again: 0.42 m/s for her and 0.62 for him. A slight bend to one side during the push takes some of it back.
+- **Check the measure before the movement.** The checks said both came out of the round-off nearly square. They judged by the chest, which says
+  little about somebody bent forward. By the line of the hips he was 10 degrees off and she 14. Practised again with that measure they are
+  3 and 5 off, and the drift in the air fell to 0.28 m/s for him and 0.31 for her.
 - **Elbows held straight jolt the second hand.** They now give a little all the way through.
+- **A split is slid down into with the hands on the floor.** From standing, both fell over sideways half way. From one knee with a hand each
+  side, as it is taught, both come down straight.
+- **Look at the crouch, not only the jump.** The first split jumps opened wide and landed, and a slow look showed him crouching on the tips of
+  his toes and her throwing her chest back. Both had begun on their toes. Standing flat first, heels down, and pushing with the hips well before
+  the knees, both leave the floor upright, and he goes up at 2.95 m/s where it was 2.20.
+- **A joint may be able to go further than a skill was practised with.** The bodies are supple enough for a bridge and a split, but the flight
+  code stopped every hip and back sooner. Letting them go further everywhere spoilt his handstand and his double somersault, so only the
+  slow drills and the split jump use it (`stretches` in `lib/aloft.cap`).
 
 ## How it works
 
@@ -167,18 +181,18 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | goes back at (aimed at) | 4.29 | 4.30 | women 4.30, men 4.32 |
 | comes down at (aimed at) | 1.67 | 1.48 | women 1.50, men 1.20 |
 | **Run, skip and long step into a round-off** | | | |
-| goes along as it begins | 4.46 | 4.68 | |
-| still goes along as the first hand comes down (aimed at) | 3.81 | 3.99 | five women on the floor 3.3 to 3.7, five elite women going on to a board 4.81 to 5.31 |
-| in the air in the skip, ms (aimed at) | 105 | 169 | |
-| on the hands, ms | 136 | 108 | |
-| first hand to feet, ms (aimed at) | 252 | 259 | 300 ± 30, on to a vaulting board |
-| the most on the second hand alone, body weights (aimed at) | 2.25 | 2.67 | women 1.48 to 2.38 |
-| goes back at (aimed at) | 3.80 | 4.09 | women 4.30, men 4.32 |
-| comes down at (aimed at) | 1.57 | 1.32 | women 1.50, men 1.20 |
+| goes along as it begins | 4.47 | 4.72 | |
+| still goes along as the first hand comes down (aimed at) | 4.10 | 4.15 | five women on the floor 3.3 to 3.7, five elite women going on to a board 4.81 to 5.31 |
+| in the air in the skip, ms (aimed at) | 137 | 186 | |
+| on the hands, ms | 108 | 76 | |
+| first hand to feet, ms (aimed at) | 332 | 303 | 300 ± 30, on to a vaulting board |
+| the most on the second hand alone, body weights (aimed at) | 2.39 | 2.32 | women 1.48 to 2.38 |
+| goes back at (aimed at) | 3.56 | 3.88 | women 4.30, men 4.32 |
+| comes down at (aimed at) | 1.47 | 1.40 | women 1.50, men 1.20 |
 | **Run, round-off and straight on: single back somersault, tucked** | | | (none was found) |
-| on the floor between them, ms (aimed at) | 123 | 145 | 112 to 130, before double ones |
-| up off it (aimed at) | 2.44 | 2.65 | |
-| still going back | 2.99 | 3.51 | |
+| on the floor between them, ms (aimed at) | 77 | 96 | 112 to 130, before double ones |
+| up off it (aimed at) | 3.24 | 2.16 | |
+| still going back | 1.83 | 3.25 | |
 | **Round-off and straight on: double back somersault** | | | |
 | on the floor between them, ms (aimed at) | 89 | 100 | 112 to 130 |
 | up off it (aimed at) | 4.01 | 3.51 | as above |
@@ -191,6 +205,11 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | first foot, ms | 706 | 645 | |
 | second foot, ms | 1259 | 1295 | |
 | **Jump off the springboard**, up off it (aimed at) | 3.53 | 4.73 | |
+| **Bridge**, hips up at | 0.66 | 0.73 | (nothing measured was looked for) |
+| shoulders short of being right over the hands (aimed at) | 0.24 | 0.22 | |
+| **Split**, thighs apart, degrees (aimed at) | 178 | 178 | |
+| **Split jump**, thighs apart, degrees (aimed at) | 176 | 174 | |
+| up off the floor (aimed at) | 2.00 | 2.95 | |
 | **Jump from standing, hands by the head** | 0.31 | 0.39 | men of national teams 0.61 ± 0.05 |
 
 The measured vaults are of several kinds, most of them harder than a plain handspring, and the measured gymnasts are among the
@@ -203,13 +222,13 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 
 - **All the somersaults are landed deeper than real gymnasts land them.** Knees bend to about 135 degrees, and stay 170 to 280 mm
   clear of the mat. Bracing the legs harder beforehand did not help: they then bounced over.
-- **Eleven checks fail, all by a little, and are left failing.** Five are of older skills. The man's full twist leaves the floor at 3.69 m/s where 3.70 is asked, and
-  his knees come to 146 mm off the mat where 150 is. She finishes her cartwheel turned about 30 degrees from square to the line. He takes
-  a small step at the end of his, and his second foot is 50 ms late. Both cartwheels still leave the floor for about 70 ms.
-  In the round-off out of a run she comes out 9 degrees short of facing back, where 8 is allowed, and asks her shoulders for 57% more
-  than they hold, where 50% is allowed; he drifts sideways at 0.15 m/s, where 0.12 is allowed.
-  In the somersault after it her knees come to 143 mm off the floor where 150 is asked, and he brings that 0.15 m/s with him and drifts at
-  0.62 m/s in the air, where 0.50 is allowed.
+- **Ten checks fail, all by a little except his cartwheel's, and are left failing.** The man's full twist leaves the floor at 3.69 m/s where 3.70 is asked,
+  and his knees come to 146 mm off the mat where 150 is. She finishes her cartwheel turned about 30 degrees from square to the line. His second
+  foot comes down 50 ms late in his, and he takes a small step at the end, with a foot off the floor for 270 ms where 60 is allowed. In the
+  round-off out of a run the floor pushes her with 9.9 times her weight where 9.0 is allowed, and she goes back at 3.56 m/s where 3.70 is asked;
+  his second hand comes down 35 ms after the first where 50 is asked, and he is on his hands for 76 ms where 100 is. In the somersault after it
+  he goes up at 2.16 m/s where 2.30 is asked.
+- **The round-offs and somersaults out of a run are not sure yet.** With every number changed by about one part in a hundred, most tries fail.
 - **The man's landings are delicate.** A small change to one of his numbers can make him fall, so he is not yet a gymnast who could
   land on a bad day.
 - **The jump is too low.** The man rises 0.39 m where men of national teams were measured at 0.61. The check asks only for
@@ -234,8 +253,10 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
   gymnasts prepare better.
 - **Nothing measured stands behind the cartwheel.** No timing of a grown gymnast's cartwheel was found, so the checks ask only for what makes
   it one.
-- The vault's run-up is not trained yet, nor bridges, splits and leaps, though the shared people
-  can now be limber enough for them.
+- The vault's run-up is not trained yet, nor leaps out of a run; the split jump goes up from standing.
+- **Their shoulders stay 0.2 m short of being over the hands in the bridge**, where a very supple gymnast brings them right over. The bridge also
+  begins with the hips a little off the floor, and she drops on to her back in the first fifth of a second. The angles asked of bridges
+  and splits are what gymnasts are commonly asked for; no source was read for them.
 - Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs: he is 1.69 m, 65.8 kg
   and 10.3% fat, beside 1.68 m, 66.0 kg and 9.7% measured; she is 1.57 m, 50.3 kg and 13.7% fat, and how her muscle is spread is an estimate.
 - She wears a plain one-piece suit to a hand's breadth down the thigh and he a singlet and shorts, all without a design. Both suit and
@@ -270,6 +291,7 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/routine.cap`, `tumbling.cap`, `vaulting.cap` | the skills |
 | `lib/pushing.cap` | legs and arms that stand on something by the pull of their muscles |
 | `lib/training.cap` | drop landings, jumps, rolls, handstands, back handsprings, and what these two learnt |
+| `lib/limber.cap` | bridges, splits and split jumps |
 | `lib/hurdle.cap` | the running step, skip and long step before a round-off |
 | `lib/rounding.cap` | round-offs, out of a run or not, and going straight on from one |
 | `lib/judging.cap` | how far from well done anything was, for practice and the checks |
