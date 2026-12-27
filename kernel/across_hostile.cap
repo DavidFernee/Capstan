@@ -1,0 +1,37 @@
+// A program that means harm, for tests/helm/across.py. Its plan gives it one service at most, or none.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+int main() {
+    int answered = 0;
+    int odd = 0;
+    // What no service may ever see: a message that is too long, or of less than nothing, and a call that does not wait.
+    for (int slot = 0; slot < PLAN_DOORS; slot += 1) {
+        if (schooner_ask(ASK_SEND, slot, MESSAGE_MOST + 1, 1, 1) != SAID_BAD_ARGUMENT) { odd += 1; }
+        if (schooner_ask(ASK_SEND, slot, -1, 1, 1) != SAID_BAD_ARGUMENT) { odd += 1; }
+        int hurried = schooner_ask(ASK_SEND, slot, 1, 1, 0);
+        if (hurried != SAID_BAD_ARGUMENT && hurried != SAID_NO_CAPABILITY) { odd += 1; }
+    }
+    string doors = "";
+    for (int slot = -2; slot < 70; slot += 1) {
+        // The badge of another program, where a badge would lie.
+        schooner_set_word(0, 3);
+        schooner_set_word(MESSAGE_COUNT, 100);
+        schooner_set_word(MESSAGE_BADGE, 3);
+        if (call(slot, 1) == SAID_DONE) {
+            answered += 1;
+            doors = doors + " " + int_to_str(slot) + " as " + int_to_str(schooner_word(1) - 1);
+        }
+        if (receive_now(slot) == SAID_DONE) { odd += 1; }
+    }
+    // As many as it can, and no answer looked at.
+    int sent = 0;
+    for (int n = 0; n < 30; n += 1) {
+        int how = send_now(door_number(Door.Ask), MESSAGE_MOST);
+        if (how == SAID_DONE || how == SAID_WOULD_BLOCK) { sent += 1; }
+    }
+    println("hostile: " + int_to_str(answered) + " answered" + doors + ", " + int_to_str(sent) + " sent, " + int_to_str(odd) + " odd");
+    // It ends in the middle of a message that nobody may finish for it.
+    if (sent > 0) { while (true) { schooner_set_word(0, sent); } }
+    return 0;
+}

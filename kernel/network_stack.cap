@@ -5,15 +5,15 @@
 // Which sites a program may reach follows from the badge on its request, which the kernel sets, and from the plan. The name that is
 // looked up and that the certificate must have is the plan's own copy, not the program's. A program is told nothing of the others.
 //
-// Names are asked of the one directory in network_table.cap, over HTTPS (RFC 8484), whose address is written there.
+// Names are asked of the one directory that the plan names, over HTTPS (RFC 8484), at the address that the plan gives.
 //
 // Built with lib/net/{wire,packet,tcp,names,tls_keys,certificate,tls,http,exchange}.cap, lib/std/text.cap, lib/seachest/api.cap and a file that
-// gives network_table() and network_roots(): the last is whose word is taken for who a site is.
+// gives network_roots(), whose word is taken for who a site is, and network_date(), the date when the machine started in seconds since 1970. That
+// date is set by hand: Schooner has no other yet.
 import "helm/ask.cap";
 import "helm/plan.cap";
 import "helm/wire.cap";
 import "helm/internet.cap";
-import "helm/network_table.cap";
 
 const int MOST_AT_ONCE = 4;                 // programs that wait for an answer at one time: each connection may keep some megabytes
 const int LONGEST = 60000;                  // milliseconds for an answer, looking up the name included
@@ -48,9 +48,13 @@ struct Asker {
 
 struct Ending { NetExchange exchange; int badge; int port; ByteInt until; }
 
+// Where the machine is, as the plan says: addresses of 16 bytes, the router's card of 6.
+struct Place { Bytes own; Bytes router_card; Bytes directory; Bytes directory_address; }
+
 struct Stack {
     SeachestModule module;
-    NetworkTable table;
+    Place place;
+    ByteInt date;                           // when the machine started, in seconds since 1970
     List<NetRoot> roots;
     Bytes card;
     List<Site> sites;
@@ -101,7 +105,7 @@ void begin(Stack s, Asker a, Bytes host, Bytes to, Bytes say, int most, bool bar
             case Ok(chance, _approved) {
                 int port = 49152 + number_of(chance, 0, 2) % 16384;
                 if (!port_free(s, port)) { continue; }
-                ByteInt today = net_date(s.table.date + time_now() / 1000000);
+                ByteInt today = net_date(s.date + time_now() / 1000000);
                 a.running = net_exchange_open(s.module, host, s.roots, today, to, port, number_of(chance, 2, 6), say, most, bare).exchange;
                 a.port = port;
                 return;
@@ -133,8 +137,8 @@ void look_up(Stack s, Asker a) {
         List<NetHeader> more = new List<NetHeader>();
         more.push(new NetHeader{name: bytes("content-type"), value: bytes("application/dns-message")});
         more.push(new NetHeader{name: bytes("accept"), value: bytes("application/dns-message")});
-        if (let say = net_http_request(bytes("POST"), s.table.directory, bytes("/dns-query"), more, question)) {
-            begin(s, a, s.table.directory, s.table.directory_address, say, 65535, false);
+        if (let say = net_http_request(bytes("POST"), s.place.directory, bytes("/dns-query"), more, question)) {
+            begin(s, a, s.place.directory, s.place.directory_address, say, 65535, false);
             if (let _e = a.running) { return; }
         }
     }
@@ -225,7 +229,7 @@ bool send_all(Stack s, NetExchange e) {
     bool any = false;
     for (int n = 0; n < 64; n += 1) {
         if (let g = net_exchange_next(e, now_ms()).segment) {
-            send_frame(net_segment_frame(s.card, s.table.router_card, s.table.own, net_exchange_to(e), g));
+            send_frame(net_segment_frame(s.card, s.place.router_card, s.place.own, net_exchange_to(e), g));
             any = true;
         } else { return any; }
     }
@@ -234,8 +238,8 @@ bool send_all(Stack s, NetExchange e) {
 
 // Hand a frame to the connection that it is for, if there is one. Anything else gets no answer, but for a router that asks for this machine.
 void take_frame(Stack s, Bytes frame) {
-    if (let p = net_packet_open(frame, s.card, s.table.router_card, s.table.own).packet) {
-        send_frame(net_neighbour_answer(p, s.card, s.table.router_card, s.table.own));
+    if (let p = net_packet_open(frame, s.card, s.place.router_card, s.place.own).packet) {
+        send_frame(net_neighbour_answer(p, s.card, s.place.router_card, s.place.own));
         if (let g = net_segment_open(p).segment) {
             if (g.from_port != 443) { return; }
             for (int i = 0; i < s.askers.len(); i += 1) {
@@ -414,6 +418,27 @@ bool turn(Stack s) {
     return any;
 }
 
+// The last so many bytes of n, the highest first.
+void put_number(ByteBuffer out, int n, int count) {
+    for (int i = count - 1; i >= 0; i -= 1) { out.push((n >>> (8 * i)) & 255); }
+}
+
+Bytes address_of(int high, int low) {
+    ByteBuffer out = byte_buffer(16);
+    put_number(out, high, 8);
+    put_number(out, low, 8);
+    return out.freeze();
+}
+
+Place? place_now() {
+    if (let p = place_of_plan()) {
+        ByteBuffer router = byte_buffer(6);
+        put_number(router, p.router, 6);
+        return new Place{own: address_of(p.own_high, p.own_low), router_card: router.freeze(), directory: bytes_of_text(p.directory), directory_address: address_of(p.directory_high, p.directory_low)};
+    }
+    return none;
+}
+
 Stack? open_stack() {
     int own = 0;
     if (let found = wire_look()) { own = found; } else {
@@ -427,7 +452,12 @@ Stack? open_stack() {
         println("network: Seachest does not work: " + seachest_status(m).reason);
         return none;
     }
-    Stack s = new Stack{module: m, table: network_table(), roots: network_roots(), card: card.freeze(), sites: new List<Site>(), askers: new List<Asker>(), endings: new List<Ending>()};
+    Place place = new Place{own: bytes(""), router_card: bytes(""), directory: bytes(""), directory_address: bytes("")};
+    if (let p = place_now()) { place = p; } else {
+        println("network: the plan does not say where the machine is");
+        return none;
+    }
+    Stack s = new Stack{module: m, place: place, date: network_date(), roots: network_roots(), card: card.freeze(), sites: new List<Site>(), askers: new List<Asker>(), endings: new List<Ending>()};
     for (int n = 0; n < PLAN_MOST_SITES; n += 1) {
         if (let site = site_of_plan(n)) {
             s.sites.push(site);

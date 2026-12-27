@@ -16,6 +16,7 @@ export const int HOME_TABLES = 30;
 export const int HOME_COPY = 32;            // where their copy is, from the first of the pages for programs
 
 // Pages, counted from where memory begins. compiler/native_schooner.cap decides them.
+const int HOME_BOXES = 512;                 // a large page for what this core tells the others: docs/schooner/RFC-schooner-cores.md
 const int HOME_CODE = 1024;                 // the kernel's code
 const int HOME_CODE_END = 4096;
 const int HOME_GATES = 4100;                // the processor's tables: to read
@@ -47,12 +48,14 @@ export enum HomeUse {
     Constants,      // read
     Data,           // read and write
     Block,          // the same for a large page
+    Boxes,          // read, a large page: what another core tells this one
     Device          // the same for a large page of a device, never cached
 }
 
 // The kernel's tables, as they were made. `memory` is the page where its memory begins, and `most` how many pages it may use:
-// on a machine with a kernel on each core, no more than its own core's part (docs/schooner/RFC-schooner-cores.md).
-export struct Home { Processor processor; int memory; int most; List<int> words; }
+// on a machine with a kernel on each core, no more than its own core's part (docs/schooner/RFC-schooner-cores.md). The parts follow one
+// another from `start`, and `cores` is how many of them have boxes: none if there is one core.
+export struct Home { Processor processor; int memory; int most; int start; int cores; List<int> words; }
 
 // How many tables the processor reads from this one on: 4 where the map starts, 1 for the last.
 int home_level(int table) {
@@ -78,6 +81,7 @@ int home_x86(HomeUse use) {
         case Constants { return PRESENT | NEVER_RUN; }
         case Data { return PRESENT | WRITABLE | NEVER_RUN; }
         case Block { return PRESENT | WRITABLE | X86_LARGE | NEVER_RUN; }
+        case Boxes { return PRESENT | X86_LARGE | NEVER_RUN; }
         case Device { return PRESENT | WRITABLE | UNCACHED | X86_LARGE | NEVER_RUN; }
     }
 }
@@ -88,6 +92,7 @@ int home_arm(HomeUse use) {
         case Constants { return ARM_LEADS | ARM_ORDINARY | ARM_READ_ONLY | ARM_KERNEL_NEVER_RUNS; }
         case Data { return ARM_LEADS | ARM_ORDINARY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
         case Block { return ARM_BLOCK | ARM_ORDINARY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
+        case Boxes { return ARM_BLOCK | ARM_ORDINARY | ARM_READ_ONLY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
         case Device { return ARM_BLOCK | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
     }
 }
@@ -128,13 +133,23 @@ bool home_small(Home home, int entry) {
     return false;
 }
 
-// Whether an entry is one of the kernel's large pages: memory that it reads and writes, or a device.
+// Where the boxes of a core are.
+export int home_boxes(Home home, int core) { return home.start + core * home.most + HOME_BOXES; }
+
+// Whether this is where the boxes of one of the cores are.
+bool home_told(Home home, int page) {
+    for (int core = 0; core < home.cores; core += 1) { if (page == home_boxes(home, core)) { return true; } }
+    return false;
+}
+
+// Whether an entry is one of the kernel's large pages: memory that it reads and writes, what another core tells it, or a device.
 bool home_large(Home home, int entry) {
     int page = page_of(entry);
     if (page % HOME_BLOCK != 0) { return false; }
     if (page >= home.memory + HOME_DATA && page + HOME_BLOCK <= home.memory + home.most) { return home_gives(home, entry, HomeUse.Block); }
+    if (page == home.memory + HOME_BOXES) { return home_gives(home, entry, HomeUse.Block); }
     if (page >= home_devices(home.processor) && page + HOME_BLOCK <= home_devices_end(home.processor)) { return home_gives(home, entry, HomeUse.Device); }
-    return false;
+    return home_told(home, page) && home_gives(home, entry, HomeUse.Boxes);
 }
 
 bool home_entry(Home home, int height, int entry) {
@@ -157,7 +172,9 @@ export bool home_safe(Home home) {
 
 // The copy that the kernel's start left.
 export Home home_map(Processor processor) {
-    Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), words: new List<int>()};
+    int cores = machine_cores();
+    if (cores == 1) { cores = 0; }
+    Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), start: memory_first() - machine_core() * machine_share(), cores: cores, words: new List<int>()};
     int from = first_frame() + HOME_COPY;
     for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < SPACE_ENTRIES; e += 1) { home.words.push(machine_read(from + t, e)); } }
     return home;

@@ -28,6 +28,16 @@ the wire. There is no word for "any site", for all sites below a name, for an ad
 The kernel tells the list to the network program alone, one site at a time (`ASK_SITE`), each with the badge that the kernel itself
 puts on that program's requests. A program cannot choose its badge, so it cannot ask in another's name.
 
+### 2.1 Where the machine is
+
+`Plan.network` says where the machine is on its network (`PlanNetwork` in `kernel/helm/plan.cap`): its own IPv6 address, the router's card, and
+the name and the address of the directory that is asked where a site is. The network program alone can ask the kernel for it
+(`place_of_plan` in `kernel/helm/wire.cap`), and nothing that comes over the wire changes it.
+
+A plan with sites and no such place is refused, and so is one with a place and no sites. The two addresses must be those of single
+machines, on the internet (`2000::/3`) or on a network of one's own (`fd00::/8`), and not the same; the router's card that of one card; and the
+directory's name a whole name, as a site's. The date is not here: the last section says why it is still open.
+
 ## 3. The rules, and how far each is shown
 
 | | Rule | Shown by |
@@ -93,10 +103,8 @@ It is slow in the emulator: a new connection takes seconds there, nearly all of 
 
 ## 7. What is not there yet
 
-- **The machine's own address, the router's and the directory's.** NW-D2's networks give them authenticated or in a table set up beforehand.
-  The plan has no place for them yet: `NetworkTable` in `kernel/helm/network_table.cap` says which fields it needs, and until then the
-  table is built into the network program.
-- **The date.** Certificates need it, and Schooner has none. A date taken from the network without proof would let old certificates pass.
+- **The date.** Certificates need it, and Schooner has none. For now it is built into the network program by hand
+  (`network_date`). A date taken from the network without proof would let old certificates pass.
 - **A PC.** The card's ports are reached by special instructions there. A plan with a card is refused on a PC.
 - **The browser.** It opens sites that no plan can name. That needs a rule of its own, which is David's to decide: until then a browser is a
   program with a list like any other.

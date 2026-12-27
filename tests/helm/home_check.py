@@ -19,14 +19,14 @@ from kernel_ops import spread  # noqa: E402
 from space_check import parse  # noqa: E402
 
 PAGE, NX, PXN, UXN = 4096, 1 << 63, 1 << 53, 1 << 54
-# by use: code, constants, data, a large page of data, one of a device. x86: present 1, writable 2, uncached 24, large 128.
+# by use: code, constants, data, a large page of data, one of boxes, one of a device. x86: present 1, writable 2, uncached 24, large 128.
 # ARM: a page 3 or a large page 1, ordinary memory 4, read only 128, shared 3 << 8, used 1 << 10, its map's own 1 << 11
 ARM = 1 << 10 | UXN
-BITS = {0: [1, 1 | NX, 3 | NX, 131 | NX, 155 | NX],
-        1: [ARM | 3 | 4 | 3 << 8 | 128, ARM | 3 | 4 | 3 << 8 | 128 | PXN, ARM | 3 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 1 << 11 | PXN]}
+BITS = {0: [1, 1 | NX, 3 | NX, 131 | NX, 129 | NX, 155 | NX],
+        1: [ARM | 3 | 4 | 3 << 8 | 128, ARM | 3 | 4 | 3 << 8 | 128 | PXN, ARM | 3 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 4 | 3 << 8 | 128 | 1 << 11 | PXN, ARM | 1 | 1 << 11 | PXN]}
 LEVELS = [3, 2, 1, 2] + [1] * 7 + [4] + [3, 2] * 4 + [3] + [2] * 9
 NUMBERS = {"nt": 30, "es": 512, "bl": 512, "st": 11, "sh": 0, "wl": 30 * 512, "wn": 30 * 512}
-PLACES = {"cs": 1024, "ce": 4096, "ga": 4100, "cx": 4101, "sg": 4102, "ls": 4103, "ds": 16384}
+PLACES = {"bo": 512, "cs": 1024, "ce": 4096, "ga": 4100, "cx": 4101, "sg": 4102, "ls": 4103, "ds": 16384}
 DEVICES = {0: {"dv": 0, "ve": 0}, 1: {"dv": 32768, "ve": 37376}}
 
 
@@ -40,10 +40,10 @@ class Checks:
         self.functions = {}
         for name, params, text in re.findall(r'new SpaceCheck\{name: "(\w+)", params: "(.*?)", says: "(.*?)"\}', src):
             self.functions[name] = (params.split(), self.made(parse(text)))
-        for name, right in (("writes", [2, 3, 4]), ("runs", [0])):
+        for name, right in (("writes", [2, 3, 5]), ("runs", [0])):
             term = parse(re.search(rf'^export string home_{name}\(\) \{{ return "(.*)"; \}}$', src, re.M).group(1))
             says = self.made(term[3])
-            assert [u for u in range(5) if says({"u": u})] == right, f"home_{name} says something else"
+            assert [u for u in range(6) if says({"u": u})] == right, f"home_{name} says something else"
 
     def made(self, e):
         if e[0] == "bind":
@@ -74,7 +74,7 @@ class Checks:
                 values = tuple(a(env) for _, a in given)
                 if not values:
                     return f(env)
-                key = (name, env["arm"], env["memory"], env["de"]) + values         # nothing else decides it but where things are
+                key = (name, env["arm"], env["memory"], env["de"], env["nc"]) + values         # nothing else decides it but where things are
                 if key not in env["known"]:
                     env["known"][key] = f({**env, **dict(zip([p for p, _ in given], values))})
                 return env["known"][key]
@@ -85,6 +85,7 @@ class Checks:
                 "pg": lambda env: (f[0](env) >> 12) & ((1 << 40) - 1),
                 "ta": lambda env: env["memory"] + 4104 + f[0](env),
                 "lv": lambda env: LEVELS[f[0](env)],
+                "bx": lambda env: env["start"] + f[0](env) * env["most"] + 512,
                 "md": lambda env: f[0](env) % 512,
                 "lt": lambda env: f[0](env) * PAGE + 3,
                 "mk": lambda env: f[0](env) * PAGE + BITS[env["arm"]][f[1](env)]}[name]
@@ -102,8 +103,8 @@ def main():
         kind, *words = line.split() if not line.startswith("answer") else (kind, line.split()[1])
         numbers = [int(w) for w in words]
         if line.startswith("map"):
-            arm, memory, most = numbers
-            env = {**NUMBERS, **{n: memory + p for n, p in PLACES.items()}, "de": memory + most, **DEVICES[arm], "arm": arm, "memory": memory, "known": known, "en": {}}
+            arm, memory, most, start, cores = numbers
+            env = {**NUMBERS, **{n: memory + p for n, p in PLACES.items()}, "de": memory + most, **DEVICES[arm], "arm": arm, "memory": memory, "start": start, "most": most, "nc": cores, "known": known, "en": {}}
             now = env
         elif line.startswith("set"):
             table, entry, value = numbers
