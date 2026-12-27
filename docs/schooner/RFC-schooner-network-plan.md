@@ -97,8 +97,7 @@ to ask for a card without one.
 - Frames that come are fetched when the network program asks. If it does not ask, the card's memory fills up and frames are lost.
 
 - **Whoever takes the approver over could approve a site that nobody approved.** The kernel knows that the person saw its screen and pressed something, not what for.
-  It is small and hears from the desktop alone. The message on `Approve` leaves room for a signed statement from what the person signs in with (#1448, §9a),
-  which the network program can then check for itself.
+  It is small and hears from the desktop alone.
 - An entry with `below` trusts whoever hands out the names below it. One such as `com.au` would let in anybody who buys a name there, and the plan does not
   know which names are sold like that. A name of one part, such as `com`, is refused, but for `gov` and `int`:
   their registries give names only to governments of the United States and to bodies that treaties have founded. That is why only the browser can have such an entry.
