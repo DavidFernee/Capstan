@@ -25,6 +25,13 @@ collector puts one is not part of the statement.
   3. With the full collection that precedes "heap exhausted" taken out of either runtime, the
      bound fails (CONTROLS), so the test can tell.
 
+  4. The three facts the native bound rests on are checked inside the runtime, block by block, in
+     a copy of rt.cap with CHECKS added: after each full collection every dead run is one block or
+     under 4,096 bytes, no dead run is left at the end, and the blocks add up exactly; no block is
+     given with more than 16 spare bytes; and wherever the program does stop, at limits below the
+     one that guarantees it, L, B and s counted there are over the limit by the formula. Each
+     check has a control: the runtime with that fact broken must be reported (BROKEN).
+
 --search also prints the smallest limit at which each list runs, to show how close the bound is.
 
 Not covered: actors' heaps (they have quotas), CAPSTAN_GC_VERIFY (it keeps dead blocks) and a
@@ -238,15 +245,162 @@ CONTROLS = {
 }
 
 
-def build(capstanc, tmp, name, steps, rt=RT, runtime=os.path.join(ROOT, "runtime")):
+CHECK_CODE = """
+// Added by tests/gc/heap_guarantee.py. what: 0 after a full collection, else the block asked for
+// when the heap is about to be reported exhausted.
+void rt_test_heap(int what) {
+    int base = rt_word(RT_D_HEAP_BASE);
+    int end = rt_word(RT_D_HEAP);
+    int free = rt_word(RT_D_FREE_DESC);
+    int live = 0;
+    int blocks = 0;
+    int run = 0;
+    int pieces = 0;
+    int p = base;
+    if ((base & 7) != 0 || (end & 7) != 0) { rt_panic("TEST: the heap is not aligned", "CWE-787", 0); }
+    while (p < end) {
+        int size = rt_hword(p + 8);
+        if (size < 24 || (size & 7) != 0 || size > end - p) { rt_panic("TEST: a block of a wrong size", "CWE-787", 0); }
+        if (rt_hword(p) == free) {
+            run += size;
+            pieces += 1;
+        } else {
+            if (run >= 4096 && pieces != 1) { rt_panic("TEST: a long dead run in pieces", "CWE-787", 0); }
+            run = 0;
+            pieces = 0;
+            live += size;
+            blocks += 1;
+        }
+        p += size;
+    }
+    if (p != end) { rt_panic("TEST: the blocks do not add up", "CWE-787", 0); }
+    if (run != 0) { rt_panic("TEST: a dead run left at the end", "CWE-787", 0); }
+    if (live != rt_word(RT_D_LIVE)) { rt_panic("TEST: the live bytes do not add up", "CWE-787", 0); }
+    if (what > 0) {
+        int gap = 4088;
+        if (what - 8 > gap) { gap = what - 8; }
+        if (live + blocks * gap + what <= rt_word(RT_D_HEAP_END) - base) { rt_panic("TEST: stopped within the bound", "CWE-787", 0); }
+    }
+}
+
+void rt_test_fit(int block, int size) {
+    int spare = rt_hword(block + 8) - size;
+    if (spare < 0 || spare > 16) { rt_panic("TEST: a block with more than 16 spare bytes", "CWE-787", 0); }
+}
+
+int rt_gc_alloc("""
+
+# (text of rt.cap, how often it occurs, what the copy has instead)
+CHECKS = [
+    ("\nint rt_gc_alloc(", 1, CHECK_CODE),
+    ("    if (b != 0) { return rt_init_block(b, rt_hword(b + 8), desc); }\n", 2,
+     "    if (b != 0) { rt_test_fit(b, size); return rt_init_block(b, rt_hword(b + 8), desc); }\n"),
+    ("    rt_heap_exhausted();\n    return 0;\n", 1, "    rt_test_heap(size);\n    rt_heap_exhausted();\n    return 0;\n"),
+    ("    rt_sweep(rt_word(RT_D_GEN) == 0, near_limit);\n", 1,
+     "    rt_sweep(rt_word(RT_D_GEN) == 0, near_limit);\n    if (full) { rt_test_heap(0); }\n"),
+]
+
+# what is broken -> (text of rt.cap, what replaces it, the check that must report it)
+BROKEN = {
+    "long runs stay in pieces": ("if (p - run >= 4096 || (merge", "if ((merge", "a long dead run in pieces"),
+    "the last run stays": ("    if (run != 0) { rt_set_word(RT_D_HEAP, run); }\n",
+                           "    if (run != 0) { rt_free_block(run, end - run); }\n", "a dead run left at the end"),
+    "blocks are not cut": ("    if (got - size >= RT_MIN_BLOCK) {", "    if (got - size >= 65536) {",
+                           "a block with more than 16 spare bytes"),
+    "the search gives up": ("    while (best == 0 && cur != 0) {", "    while (best == 0 && cur != 0 && seen < 0) {",
+                            "stopped within the bound"),
+}
+
+
+def holes(count):
+    """One free block of 8 MB behind `count` smaller ones in the list the search walks."""
+    steps = [(SLOTS - 1, 1000000, 1), (0, 1, 1)]
+    for k in range(1, count):
+        steps += [(k, 600, 1), (count + k, 1, 1)]
+    steps += [(k, 0, 1) for k in range(1, count)] + [(SLOTS - 1, 0, 1), (SLOTS - 2, 4900, 1)]
+    return steps
+
+
+# Limits that leave the last request of holes() too little room above the blocks: only the 8 MB
+# block can serve it, and by the formula it has to.
+HOLES = range(8060000, 8360000, 30000)
+
+
+def checked(capstanc, tmp, failures):
+    """Part 4. Returns how many runs were checked, and how many of them stopped."""
+    text = open(RT).read()
+    for old, times, new in CHECKS:
+        if text.count(old) != times:
+            failures.append(f"checks: {old.strip()!r} occurs {text.count(old)} times in rt.cap, not {times}")
+            return 0, 0
+        text = text.replace(old, new)
+
+    def runtime(name, content):
+        copy = os.path.join(tmp, "rt " + name)
+        shutil.copytree(os.path.dirname(RT), copy)
+        path = os.path.join(copy, "rt.cap")
+        with open(path, "w") as f:
+            f.write(content)
+        return path
+
+    rt, runs, stops = runtime("checked", text), 0, 0
+    cases = {**WITHIN, "holes": holes(40)}
+    for name, steps in cases.items():
+        need, _, most, want = follow(steps)
+        exe, err = build(capstanc, tmp, "checked " + name, steps, rt=rt, only_native=True)
+        if err:
+            failures.append(f"checks, {name}: {err}")
+            continue
+        # From the limit that guarantees the program down to one that cannot hold what it reaches,
+        # and odd ones, which are not a multiple of the 8 bytes blocks are.
+        limits = {need, need - 1, most * 2 + 3, most * 3 // 2, most * 5 // 4 + 5, most, most // 2 + 1}
+        for limit in sorted(limits.union(HOLES if name == "holes" else ())):
+            rc, out, err = run(exe["native"], limit)
+            stopped = rc == 101 and "CWE-400" in err
+            if "TEST:" in err or not (stopped or (rc == 0 and out == want)) or (stopped and limit == need):
+                failures.append(f"checks, {name} at {limit} bytes: status {rc}, {out!r} {err.strip()[-200:]!r}")
+            runs += 1
+            stops += stopped
+    if not 0 < stops < runs:
+        failures.append(f"checks: {stops} of {runs} runs stopped; some should and some should not")
+    for name, (old, new, report) in BROKEN.items():
+        if text.count(old) != 1:
+            failures.append(f"broken, {name}: its text occurs {text.count(old)} times in rt.cap, not once")
+            continue
+        changed = runtime(name, text.replace(old, new))
+        found = []
+        for case in ("holes", "doubling", "random 0"):
+            need = follow(cases[case])[0]
+            exe, err = build(capstanc, tmp, "broken", cases[case], rt=changed, only_native=True)
+            if err:
+                found.append(err)
+                break
+            for limit in (*(HOLES if case == "holes" else ()), need, need // 2, need // 4):
+                rc, _, err = run(exe["native"], limit)
+                found.append(f"{rc} {err.strip()[-100:]}")
+                if "TEST: " + report in err:
+                    break
+            else:
+                continue
+            break
+        else:
+            failures.append(f"broken, {name}: not reported as {report!r}: {found}")
+            continue
+        if "TEST: " + report not in found[-1]:
+            failures.append(f"broken, {name}: {found[-1]}")
+    return runs, stops
+
+
+def build(capstanc, tmp, name, steps, rt=RT, runtime=os.path.join(ROOT, "runtime"), only_native=False):
     text = "".join(f"{s:04}{n:08}{t:04}" for s, n, t in steps)
     base = os.path.join(tmp, re.sub(r"\W+", "_", name))
     with open(base + ".cap", "w") as f:
         f.write(PROGRAM.replace("STEPS", text))
     cc = os.environ.get("CC", os.path.join(ROOT, "tools/capstan-cc"))
-    for cmd in ([capstanc, "native", "-o", base + ".native", "--rt", rt, base + ".cap"],
+    commands = [[capstanc, "native", "-o", base + ".native", "--rt", rt, base + ".cap"],
                 [capstanc, "build", "-o", base + ".c", base + ".cap"],
-                [cc, "-O2", "-std=gnu11", "-w", "-I" + runtime, base + ".c", "-o", base + ".C"]):
+                [cc, "-O2", "-std=gnu11", "-w", "-I" + runtime, base + ".c", "-o", base + ".C"]]
+    for cmd in commands[:1] if only_native else commands:
         b = subprocess.run(cmd, capture_output=True, text=True)
         if b.returncode != 0:
             return None, "build failed: " + (b.stdout + b.stderr)[:400]
@@ -320,10 +474,11 @@ def main():
             rc, out, err = run(exes[kind], need)
             if rc != 101 or "CWE-400" not in err:
                 failures.append(f"control, {kind}: without the last full collection it should stop at {need} bytes: status {rc}, {out!r}")
+        runs, stops = checked(capstanc, tmp, failures)
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"heap guarantee: {within} runs at exactly the limit that guarantees them; size alone does not ({', '.join(beyond)} bytes reachable, and stops)")
+    print(f"heap guarantee: {within} runs at exactly the limit that guarantees them; size alone does not ({', '.join(beyond)} bytes reachable, and stops); {runs} more with every block checked, {stops} of which stopped, each beyond the formula; {len(BROKEN)} broken runtimes reported")
     return 0
 
 
