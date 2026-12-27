@@ -1,0 +1,185 @@
+// How the menu looks: a signal line strung under the system's rail, what has been chosen so
+// far hanging from it, the same thing said in words, and below that what can come next.
+
+export int menu_w(Desk d) { if (d.narrow()) { return d.w; } return int_min(940, d.w - 40); }
+export int menu_h(Desk d) { int most = d.h - RAIL_H - 12; if (d.line.kind == HANG_NONE) { if (d.narrow()) { return int_min(690, most); } return int_min(620, most); }
+    // After the first step it is only as tall as what it offers.
+    int room = 384; if (line_ready(d)) { if (d.narrow()) { room = 480; } }
+    else { int cols = 3; if (d.narrow()) { cols = 1; if (d.w >= 512) { cols = 2; } room = 280; } else { if (menu_w(d) < 720) { cols = 2; } room = 262; } room += (offered(d).len() + cols - 1) / cols * 72; }
+    return int_min(int_min(690, most), room); }
+
+int line_h(Desk d) { if (d.narrow()) { return 104; } return 138; }
+// Where the line hangs, in tenths, at x points along a sheet w wide.
+int sag(int x, int w) { return 150 + 560 * x / w * (w - x) / w; }
+
+export void draw_menu(Screen s) {
+    Desk d = s.d; Halyard y = d.line; int w = menu_w(d); int h = menu_h(d); int top = line_h(d);
+    white_base(s, w, h);
+    s.flood(6, 0, w - 12, top, 0xFFE6F0F3);
+    s.p.area(6, top, w - 12, 1, RULE);
+    for (int i = 0; i < 40; i += 1) { int a = 6 + (w - 12) * i / 40; int b = 6 + (w - 12) * (i + 1) / 40; s.p.line(a * 10, sag(a, w), b * 10 + 4, sag(b, w), 20, 0xFF8A6B3C); }
+    int gap = 22; int edge = 30; if (d.narrow()) { gap = 10; edge = 16; }
+    int fw = int_min(280, (w - 2 * edge - 2 * gap) / 3); int fh = top - 40; if (d.narrow()) { fh = top - 36; }
+    int up = 0; if (y.kind != HANG_NONE) { up = 1; if (y.verb != DO_NONE) { up = 2; if (y.with >= 0) { up = 3; } } }
+    int most = 3; if (y.verb != DO_NONE && !wants_more(y.verb)) { most = 2; }
+    for (int i = 0; i < most; i += 1) {
+        int x = edge + i * (fw + gap); int t = 28;
+        for (int k = 0; k < 2 && i <= up; k += 1) { int rx = x + 10 + k * (fw - 20); s.p.line(rx * 10, sag(rx, w), rx * 10, t * 10 + 20, 12, 0xFF8A6B3C); s.p.disc(rx * 10, sag(rx, w), 26, BRASS); }
+        if (i < up) { flown(s, i, x, t, fw, fh); }
+        else {
+            string hint = "What"; if (i == 1) { hint = "What to do"; } if (i == 2) { hint = "Who with"; if (y.verb == DO_GIVE || y.verb == DO_POST) { hint = "Which thing"; } }
+            int c = 0xFFB9C8CD; int ink = 0xFF7B8E96; if (i == up) { c = 0xFF6F9AA6; ink = NAVY; }
+            for (int k = 0; k < 2; k += 1) { s.p.dashes(x * 10, (t + k * fh) * 10, (x + fw) * 10, (t + k * fh) * 10, 14, 50, 40, c); s.p.dashes((x + k * fw) * 10, t * 10, (x + k * fw) * 10, (t + fh) * 10, 14, 50, 40, c); }
+            s.p.say(hint, x + fw / 2, t + fh / 2 + 5, SANS_BOLD, 142, ink, AT_MIDDLE);
+        }
+    }
+    below(s, w, h, top);
+}
+
+// One of what hangs on the line. Pressing it is how to choose it again.
+void flown(Screen s, int i, int x, int t, int w, int h) {
+    Desk d = s.d; Halyard y = d.line; Pen p = s.p; bool small = d.narrow();
+    if (i == 1) {
+        string word = verb_word(y.verb);
+        Path tail = new_path().move_to(pts(x), pts(t)).line_to(pts(x + w), pts(t)).line_to(pts(x + w - 16), pts(t + h / 2)).line_to(pts(x + w), pts(t + h)).line_to(pts(x), pts(t + h)).close();
+        p.fill(tail, NAVY);
+        if (small) { icon(p, icon_of(y.verb), x + (w - 16) / 2 - 14, t + 8, 28, WHITE, LANTERN); p.say(word, x + (w - 14) / 2, t + h - 10, SANS_BOLD, 134, WHITE, AT_MIDDLE); }
+        else { icon(p, icon_of(y.verb), x + 18, t + h / 2 - 21, 42, WHITE, LANTERN); p.say(word, x + 74, t + h / 2 + 7, SANS_BOLD, 200, WHITE, AT_LEFT); }
+        s.spot(x, t, w, h, ACT_LOWER_TO, 1, $"{word}. Press to choose again", false);
+        return;
+    }
+    int kind = y.kind; int which = y.what;
+    if (i == 2) { which = y.with; kind = HANG_PROGRAM; if (y.verb == DO_SEND) { kind = HANG_PERSON; } if (y.verb == DO_GIVE || y.verb == DO_POST) { kind = HANG_THING; } }
+    string name = hung_name(d, kind, which);
+    p.area_t(x * 10 + 14, t * 10 + 24, w * 10, h * 10, 0x30102A34);
+    s.flood(x, t, w, h, WHITE);
+    if (small || kind == HANG_THING) {
+        if (kind == HANG_THING) { s.likeness(which, x, t, w, h - 26); }
+        else { int k = h - 34; stands_for(s, kind, which, x + w / 2 - k / 2, t + 5, k); }
+        int room = w - 16; Tainted int wide = p.wide(name, SANS_BOLD, 134);
+        if (wide <= room) { p.say(name, x + w / 2, t + h - 9, SANS_BOLD, 134, NAVY, AT_MIDDLE); } else { s.fit(name, x + 8, t + h - 9, room, SANS_BOLD, 134, NAVY); }
+    } else {
+        stands_for(s, kind, which, x + 14, t + h / 2 - 32, 64);
+        p.prose(name, x + 92, t + h / 2 - 2 + 8 * (1 - int_min(1, name.len() / 12)), w - 98, 20, SANS_BOLD, 160, NAVY);
+    }
+    p.outline(x, t, w, h, 0, 10, 0xFFA9BCC2);
+    s.spot(x, t, w, h, ACT_LOWER_TO, i, $"{name}. Press to choose again", false);
+}
+
+string verb_word(int v) {
+    if (v == DO_READ) { return "Read"; } if (v == DO_CHANGE) { return "Change"; } if (v == DO_SEND || v == DO_POST) { return "Send"; } if (v == DO_TAKE || v == DO_EMPTY) { return "Take back"; }
+    if (v == DO_GIVE) { return "Give"; } if (v == DO_CALL) { return "Call"; }
+    return "Do";
+}
+string hung_name(Desk d, int kind, int which) {
+    if (kind == HANG_THING) { return d.items[which].t.name; }
+    if (kind == HANG_PROGRAM) { return program_name(which); }
+    return contact_name(which);
+}
+void stands_for(Screen s, int kind, int which, int x, int y, int size) {
+    if (kind == HANG_THING) { s.likeness(which, x, y + size / 10, size, size * 8 / 10); s.p.outline(x, y + size / 10, size, size * 8 / 10, 0, 7, 0xFFB4C3C2); return; }
+    if (kind == HANG_PROGRAM) { s.mark(which, x, y, size); return; }
+    if (kind == HANG_PERSON) { avatar(s, which, x, y, size); return; }
+    s.p.rounded(x, y, size, size, size / 4, 0xFFE8F0F1);
+    icon(s.p, which, x + size / 6, y + size / 6, size - size / 3, NAVY, BRASS);
+}
+
+// The sentence, the box to type in, and what can come next.
+void below(Screen s, int w, int h, int top) {
+    Desk d = s.d; Halyard y = d.line; bool ready = line_ready(d); bool one = d.narrow(); bool typed = false; if (y.find.len() > 0) { typed = true; }
+    int x = 30; if (one) { x = 16; }
+    int side = 0; if (!one) { side = 250; }
+    int e = s.p.prose(sentence(d), x, top + 36, w - 2 * x - side, 26, SANS_BOLD, 220, NAVY);
+    e = s.p.prose(outcome(d), x, e - 2, w - 2 * x - side, 20, SANS, 146, GREY);
+    int yb = top + 20; int bx = w - x;
+    if (one) { yb = e - 6; }
+    if (ready) {
+        s.button("Do it", bx - 116, yb, 116, 44, LANTERN, INK_DARK, ACT_DO, 0);
+        s.ring_button("Go back", "Go back a step", bx - 222, yb, 96, 44, NAVY, ACT_LOWER, 0);
+        int py = int_max(e, yb + 44) + 26;
+        promise(s, x, py, w - 2 * x);
+        return;
+    }
+    int fw = 230; int fx_ = bx - fw; if (one) { fx_ = x; fw = w - 2 * x; }
+    if (y.kind != HANG_NONE) { if (one) { fw -= 92; } else { fw -= 84; fx_ = bx - fw - 92; } s.ring_button("Go back", "Go back a step", bx - 84, yb, 84, 38, NAVY, ACT_LOWER, 0); }
+    s.p.rounded(fx_, yb, fw, 38, 8, WHITE); s.p.outline(fx_, yb, fw, 38, 8, 12, 0xFF6F8B94);
+    List<Tainted int> cps = utf8_decode(tainted_bytes(y.find));
+    icon(s.p, ICON_FIND, fx_ + 9, yb + 9, 20, GREY, 0);
+    if (cps.len() == 0) { s.p.say("Type a name", fx_ + 37, yb + 24, SANS, 146, 0xFF5B727B, AT_LEFT); }
+    s.field_text(cps, y.caret, fx_ + 36, yb + 24, fw - 46, 0xFF15262D);
+    s.spot(fx_, yb, fw, 38, ACT_FOUND, 7, "Type a name, or choose below", false);
+
+    int y0 = int_max(e, yb + 40) + 4; int foot = h - 10;
+    int across = 6; if (one) { across = 5; }
+    List<Choice> l = showing(d, across);
+    s.within(0, y0, w, foot - y0);
+    int end = 0;
+    if (l.len() == 0) { s.p.say("Nothing here has that in its name.", x, y0 + 32, SANS, 150, GREY, AT_LEFT); }
+    else if (y.kind == HANG_NONE && !typed) { end = in_rows(s, l, x, y0 + 8 - y.scroll, w - 2 * x, across); }
+    else { end = in_tiles(s, l, x, y0 + 8 - y.scroll, w - 2 * x, typed); }
+    s.without();
+    y.deep = int_max(0, end + y.scroll - foot);
+    if (y.deep > 0) { int long_ = (foot - y0) * (foot - y0) / (foot - y0 + y.deep); s.p.rounded(w - 13, y0 + (foot - y0 - long_) * int_min(y.scroll, y.deep) / y.deep, 4, long_, 2, 0xFFB3C2C2); }
+}
+
+// A row for each sort of thing, so that the first screen can be taken in at once.
+int in_rows(Screen s, List<Choice> l, int x, int y, int w, int across) {
+    bool one = s.d.narrow(); int lead = 104; int size = 52; int rise = 92;
+    if (one) { lead = 0; size = 40; rise = 90; }
+    int cell = (w - lead) / across; string row = ""; int k = 0; int at = y - rise;
+    for (int i = 0; i < l.len(); i += 1) {
+        Choice c = l[i];
+        if (c.row != row) {
+            row = c.row; k = 0; at += rise;
+            if (one) { s.p.say(row, x, at + 14, SANS_BOLD, 130, GREY, AT_LEFT); }
+            else { s.p.say(row, x, at + 40, SANS_BOLD, 146, NAVY, AT_LEFT); if (i > 0) { s.p.area_t(x * 10, at * 10 - 50, w * 10, 7, RULE); } }
+        }
+        int cx = x + lead + k * cell; int t = at + 4; if (one) { t = at + 21; }
+        stands_for(s, c.kind, c.which, cx + (cell - size) / 2, t, size);
+        string name = c.name; int f = 128; if (one) { f = 114; if (name == "Photographs") { name = "Photos"; } if (c.kind == HANG_PERSON) { name = first_name(c.which); } if (c.n == DO_HOME && c.kind == HANG_NONE) { name = "Home"; } if (c.n == DO_PICTURE && c.kind == HANG_NONE) { name = "Picture"; } }
+        int room = cell - 4; Tainted int wide = s.p.wide(name, SANS_BOLD, f);
+        if (wide <= room) { s.p.say(name, cx + cell / 2, t + size + 16, SANS_BOLD, f, NAVY, AT_MIDDLE); } else { s.fit(name, cx + 2, t + size + 16, room, SANS_BOLD, f, NAVY); }
+        s.spot(cx + 1, t - 3, cell - 2, size + 26, c.act, c.n, $"{c.name}. {c.line}", false);
+        k += 1;
+    }
+    return at + rise;
+}
+
+int in_tiles(Screen s, List<Choice> l, int x, int y, int w, bool typed) {
+    int cols = 3; if (w < 660) { cols = 2; } if (w < 480) { cols = 1; }
+    int gap = 12; int cw = (w - gap * (cols - 1)) / cols; int rise = 72;
+    for (int i = 0; i < l.len(); i += 1) {
+        Choice c = l[i]; int cx = x + i % cols * (cw + gap); int t = y + i / cols * rise;
+        s.p.rounded(cx, t, cw, 62, 9, 0xFFF3F7F7);
+        // What pressing Enter would choose.
+        if (typed && i == 0) { s.p.outline(cx, t, cw, 62, 9, 20, BRASS); } else { s.p.outline(cx, t, cw, 62, 9, 8, 0xFFD3DEDF); }
+        stands_for(s, c.kind, c.which, cx + 10, t + 9, 44);
+        s.fit(c.name, cx + 66, t + 28, cw - 74, SANS_BOLD, 150, NAVY);
+        s.fit(c.line, cx + 66, t + 47, cw - 74, SANS, 130, GREY);
+        s.spot(cx, t, cw, 62, c.act, c.n, $"{c.name}. {c.line}", false);
+    }
+    return y + (l.len() + cols - 1) / cols * rise;
+}
+
+// Before it is done: who can open the thing now, and who will be able to.
+void promise(Screen s, int x, int y, int w) {
+    Desk d = s.d; Halyard k = d.line; int item = -1; int gains = -1; int loses = -1; int v = k.verb;
+    if (v == DO_READ || v == DO_CHANGE) { item = k.what; gains = k.with; } if (v == DO_GIVE) { item = k.with; gains = k.what; } if (v == DO_TAKE) { item = k.what; loses = k.with; }
+    if (item < 0) { return; }
+    s.p.area(x, y - 14, w, 1, RULE);
+    s.p.say($"Afterwards, {d.items[item].t.name} can be opened by", x, y + 14, SANS_BOLD, 146, NAVY, AT_LEFT);
+    int cw = 150; if (d.narrow()) { cw = w / 3; } int cx = x; int t = y + 30;
+    s.p.rounded(cx, t, 44, 44, 11, 0xFFE8F0F1); icon(s.p, ICON_PERSON, cx + 7, t + 7, 30, NAVY, BRASS);
+    s.p.say("You", cx, t + 62, SANS_BOLD, 134, NAVY, AT_LEFT); cx += cw;
+    for (int p = 1; p < PROGRAMS; p += 1) {
+        if ((!d.holds(p, item) && p != gains) || p == loses) { continue; }
+        if (cx + cw > x + w + 8) { cx = x; t += 90; }
+        s.mark(p, cx, t, 44); s.fit(program_name(p), cx, t + 62, cw - 6, SANS_BOLD, 134, NAVY);
+        string may = "Reads it"; if ((p == gains && v == DO_CHANGE) || (p != gains && d.may_change(p, item))) { may = "Changes it"; }
+        string mark = may; int c = GREY; if (p == gains) { mark = $"New: {may}"; if (d.holds(p, item)) { mark = $"Now only {may}"; } c = 0xFF1F6B4A; }
+        s.fit(mark, cx, t + 80, cw - 6, SANS_BOLD, 126, c); cx += cw;
+    }
+    if (loses >= 0) { if (cx + cw > x + w + 8) { cx = x; t += 90; } s.p.rounded(cx, t, 44, 44, 11, 0xFFF6E6DE); icon(s.p, ICON_CLOSE, cx + 7, t + 7, 30, RUST, RUST); s.fit($"Not {program_name(loses)}", cx, t + 62, cw - 6, SANS_BOLD, 134, RUST); }
+}
+
+export void menu_roll(Desk d, int by) { d.line.scroll = clamp(d.line.scroll + by, 0, d.line.deep); d.sheet_dirty = true; }

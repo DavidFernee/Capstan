@@ -1,0 +1,324 @@
+// The signal line: Schooner's menu, apart from how it looks.
+//
+// Instead of lists of commands, the person builds one plain sentence, a flag at a time: what,
+// then what to do with it, then who with. Each step offers only what is possible, and says
+// what will be different afterwards, so the menu is also where permission is given. Something
+// that hands a thing to a program, sends it away or starts to listen waits for one more press.
+//
+// A press counts only if the menu is offering it at that moment: nothing can reach an
+// action by its number. No program can open the menu, see it or learn what is on it.
+
+export const int ACT_MENU = 60;            // open it, with nothing on the line
+export const int ACT_MENU_FOR = 61;        // open it for one thing
+export const int ACT_HANG = 62;            // kind * 1000 + which
+export const int ACT_VERB = 63;
+export const int ACT_WITH = 64;
+export const int ACT_LOWER = 65;           // take the last one down again
+export const int ACT_DO = 66;
+export const int ACT_FIRST = 67;           // whatever is offered first
+export const int ACT_LOWER_TO = 68;        // take down all but this many
+
+export const int HANG_NONE = -1;
+export const int HANG_THING = 0;
+export const int HANG_PROGRAM = 1;
+export const int HANG_PERSON = 2;
+
+export const int DO_NONE = -1;
+export const int DO_SHOW = 0;
+export const int DO_READ = 1;
+export const int DO_CHANGE = 2;
+export const int DO_SEND = 3;
+export const int DO_TAKE = 4;
+export const int DO_OPEN = 5;
+export const int DO_AWAY = 6;
+export const int DO_SHUT = 7;
+export const int DO_GIVE = 8;
+export const int DO_EMPTY = 9;
+export const int DO_WRITE = 10;
+export const int DO_CALL = 11;
+export const int DO_POST = 12;
+export const int DO_CHECK = 13;
+export const int DO_HOME = 14;
+export const int DO_PICTURE = 15;
+export const int DO_MOVE = 16;
+export const int DO_HUSH = 17;
+
+export struct Halyard {
+    int kind;               // what hangs first, or HANG_NONE
+    int what;
+    int verb;
+    int with;               // a program, a person or a thing, by the verb; or -1
+    Tainted find;
+    int caret;
+    int scroll;
+    int deep;
+
+    void bare() { self.kind = HANG_NONE; self.what = -1; self.verb = DO_NONE; self.with = -1; self.fresh(); }
+    void fresh() { self.find = taint(""); self.caret = -1; self.scroll = 0; }
+}
+export Halyard new_halyard() { return new Halyard{kind: HANG_NONE, what: -1, verb: DO_NONE, with: -1, find: taint(""), caret: -1, scroll: 0, deep: 0}; }
+
+// One thing that can be pressed now.
+export struct Choice {
+    int act;
+    int n;
+    string name;
+    string line;
+    int kind;               // what stands for it: a thing, a program, a person, or HANG_NONE for an icon
+    int which;
+    string row;             // the heading it goes under
+}
+
+export int icon_of(int verb) {
+    if (verb == DO_SHOW) { return ICON_SHOW; } if (verb == DO_READ) { return ICON_EYE; } if (verb == DO_CHANGE) { return ICON_PENCIL; }
+    if (verb == DO_SEND || verb == DO_POST) { return ICON_SEND; } if (verb == DO_TAKE || verb == DO_EMPTY) { return ICON_TAKE; } if (verb == DO_OPEN) { return ICON_OPEN; }
+    if (verb == DO_AWAY) { return ICON_AWAY; } if (verb == DO_SHUT) { return ICON_CLOSE; } if (verb == DO_GIVE) { return ICON_GIVE; } if (verb == DO_WRITE) { return ICON_WRITE; }
+    if (verb == DO_CALL) { return ICON_CALL; } if (verb == DO_CHECK) { return ICON_CHECK; } if (verb == DO_HOME) { return ICON_HOME; } if (verb == DO_PICTURE) { return ICON_PICTURE; }
+    if (verb == DO_HUSH) { return ICON_HUSH; }
+    return ICON_WAVES;
+}
+
+// Which verbs need somebody or something after them.
+export bool wants_more(int verb) { return verb == DO_READ || verb == DO_CHANGE || verb == DO_SEND || verb == DO_TAKE || verb == DO_GIVE || verb == DO_POST; }
+// Which wait to be told to go ahead: those that give, send, take away or listen.
+export bool wants_yes(int verb) { return wants_more(verb) || verb == DO_EMPTY || verb == DO_CALL; }
+
+export string until_of(int prog) {
+    if (prog == AT_LETTERS) { return "until you close the letter"; }
+    if (prog == AT_PHOTOS) { return "until you close it"; }
+    if (prog == AT_ALDIS) { return "to send it"; }
+    return "";
+}
+
+int held_count(Desk d, int prog) { int n = 0; for (int i = 0; i < d.grants.len(); i += 1) { if (d.grants[i].prog == prog) { n += 1; } } return n; }
+string things_word(int n) { if (n == 1) { return "one thing"; } return $"{n} things"; }
+
+void offer(List<Choice> l, int act, int n, string name, string line, int kind, int which, string row) {
+    l.push(new Choice{act: act, n: n, name: name, line: line, kind: kind, which: which, row: row});
+}
+void offer_verb(List<Choice> l, int verb, string name, string line) { offer(l, ACT_VERB, verb, name, line, HANG_NONE, icon_of(verb), ""); }
+
+// Everything that can be done next, whatever has been typed.
+export List<Choice> offered(Desk d) {
+    List<Choice> l = new List<Choice>(); Halyard y = d.line;
+    if (y.kind == HANG_NONE) { first_choices(d, l); return l; }
+    if (y.verb == DO_NONE) {
+        if (y.kind == HANG_THING) { thing_verbs(d, l, y.what); }
+        if (y.kind == HANG_PROGRAM) { program_verbs(d, l, y.what); }
+        if (y.kind == HANG_PERSON) { person_verbs(d, l, y.what); }
+        return l;
+    }
+    if (y.with < 0 && wants_more(y.verb)) { with_choices(d, l); }
+    return l;
+}
+
+void offer_thing(Desk d, List<Choice> l, int i, int act, int n, string row) {
+    Thing t = d.items[i].t;
+    offer(l, act, n, t.name, $"{kind_word(t.kind)}, {locker_name(d.items[i].locker)}", HANG_THING, i, row);
+}
+
+void first_choices(Desk d, List<Choice> l) {
+    // The six opened last, then the rest.
+    List<bool> had = new List<bool>(d.items.len(), false);
+    for (int day = 0; day < 400 && l.len() < d.items.len(); day += 1) {
+        for (int i = 0; i < d.items.len(); i += 1) { if (!had[i] && d.items[i].t.days == day) { had[i] = true; offer_thing(d, l, i, ACT_HANG, HANG_THING * 1000 + i, "Things"); } }
+    }
+    for (int i = 0; i < PROGRAMS; i += 1) {
+        string line = "Not running"; if (d.wins[i].up) { line = "Running"; }
+        offer(l, ACT_HANG, HANG_PROGRAM * 1000 + i, program_name(i), line, HANG_PROGRAM, i, "Programs");
+    }
+    for (int i = 0; i < CONTACTS; i += 1) { offer(l, ACT_HANG, HANG_PERSON * 1000 + i, contact_name(i), "In Aldis", HANG_PERSON, i, "People"); }
+    if (d.mic || d.cam) { offer(l, ACT_VERB, DO_HUSH, "Stop listening", "Turns the microphone and camera off", HANG_NONE, ICON_HUSH, "This screen"); }
+    offer(l, ACT_VERB, DO_HOME, "Home screen", "Puts every window away", HANG_NONE, ICON_HOME, "This screen");
+    offer(l, ACT_VERB, DO_PICTURE, "Change picture", "What is behind everything", HANG_NONE, ICON_PICTURE, "This screen");
+    if (d.moving) { offer(l, ACT_VERB, DO_MOVE, "Keep it still", "The picture stops moving", HANG_NONE, ICON_STILL, "This screen"); }
+    else { offer(l, ACT_VERB, DO_MOVE, "Let it move", "The picture moves again", HANG_NONE, ICON_WAVES, "This screen"); }
+}
+
+void thing_verbs(Desk d, List<Choice> l, int i) {
+    offer_verb(l, DO_SHOW, "Show it in My things", "Who can open it, and its history");
+    offer_verb(l, DO_READ, "Let a program read it", "You choose which one");
+    if (can_be_changed(d.items[i].t.kind)) { offer_verb(l, DO_CHANGE, "Let a program change it", "Old versions are kept"); }
+    offer_verb(l, DO_SEND, "Send someone a copy", "Sealed, by Aldis");
+    int n = 0; for (int p = 0; p < PROGRAMS; p += 1) { if (d.holds(p, i)) { n += 1; } }
+    if (n == 1) { offer_verb(l, DO_TAKE, "Take it back", "One program can open it"); }
+    if (n > 1) { offer_verb(l, DO_TAKE, "Take it back", $"{n} programs can open it"); }
+}
+
+void program_verbs(Desk d, List<Choice> l, int p) {
+    Win v = d.wins[p]; int n = held_count(d, p);
+    if (!v.up || v.hidden || d.front() != p) { offer_verb(l, DO_OPEN, "Open", "It starts with only what you gave it"); }
+    if (v.up && !v.hidden) { offer_verb(l, DO_AWAY, "Put it away", "It keeps running"); }
+    if (v.up) {
+        string line = "It stops running";
+        if (p == AT_LETTERS && d.letter_has >= 0) { line = $"It loses {d.items[d.letter_has].t.name}"; }
+        if (p == AT_PHOTOS && d.photo >= 0) { line = $"It loses {d.items[d.photo].t.name}"; }
+        offer_verb(l, DO_SHUT, "Close it", line);
+    }
+    if (p != AT_FILES) { offer_verb(l, DO_GIVE, "Give it one thing", "To read, and nothing else"); }
+    if (n > 0) { offer_verb(l, DO_EMPTY, "Take everything back", $"It can open {things_word(n)} now"); }
+}
+
+void person_verbs(Desk d, List<Choice> l, int n) {
+    string who = first_name(n); if (is_group(n)) { who = "them"; }
+    offer_verb(l, DO_WRITE, $"Write to {who}", "A sealed message");
+    if (d.talk.call < 0) { offer_verb(l, DO_CALL, $"Call {who}", "Sound only until you press the camera"); }
+    offer_verb(l, DO_POST, $"Send {who} a thing", "A copy, from your lockers");
+    if (!is_group(n) && !d.talk.checked[n]) { offer_verb(l, DO_CHECK, $"Check it’s really {who}", "Compare a number together"); }
+}
+
+void with_choices(Desk d, List<Choice> l) {
+    Halyard y = d.line; int v = y.verb;
+    if (v == DO_READ || v == DO_CHANGE || v == DO_TAKE) {
+        for (int p = AT_ALDIS; p < PROGRAMS; p += 1) {
+            bool has = d.holds(p, y.what); string line = "To send it to someone";
+            if (p == AT_LETTERS) { line = "To attach it to your letter"; } if (p == AT_DRAFTING) { line = "To look at it"; } if (p == AT_PHOTOS) { line = "To look at it"; } if (p == AT_ANCHOR) { line = "To look at the code"; }
+            if (v == DO_TAKE) {
+                if (!has) { continue; }
+                line = "It can read it now"; if (d.may_change(p, y.what)) { line = "It can read and change it now"; }
+            } else {
+                if (!d.suits(p, y.what)) { continue; }
+                if (v == DO_CHANGE) { if ((p != AT_DRAFTING && p != AT_ANCHOR) || d.may_change(p, y.what)) { continue; } line = "To draw on it"; if (p == AT_ANCHOR) { line = "To work on the code"; } }
+                if (v == DO_READ && has) { if (!d.may_change(p, y.what)) { continue; } line = "It can change it now: this stops that"; }
+            }
+            offer(l, ACT_WITH, p, program_name(p), line, HANG_PROGRAM, p, "");
+        }
+    }
+    if (v == DO_SEND) { for (int n = 0; n < CONTACTS; n += 1) { string line = "Checked"; if (is_group(n)) { line = "Everyone in it"; } else if (!d.talk.checked[n]) { line = "Not checked yet"; } offer(l, ACT_WITH, n, contact_name(n), line, HANG_PERSON, n, ""); } }
+    if (v == DO_GIVE || v == DO_POST) {
+        int p = AT_ALDIS; if (v == DO_GIVE) { p = y.what; }
+        for (int i = 0; i < d.items.len(); i += 1) { if (d.suits(p, i) && (v == DO_POST || !d.holds(p, i))) { offer_thing(d, l, i, ACT_WITH, i, ""); } }
+    }
+}
+
+// Those of them with what was typed in their name. With nothing typed and nothing on the line,
+// each row keeps to what fits across.
+export List<Choice> showing(Desk d, int across) {
+    List<Choice> all = offered(d); List<Choice> l = new List<Choice>(); List<Tainted int> want = tainted_bytes(d.line.find);
+    bool typed = false; if (want.len() > 0) { typed = true; }
+    string row = ""; int n = 0;
+    for (int i = 0; i < all.len(); i += 1) {
+        Choice c = all[i];
+        if (c.row != row) { row = c.row; n = 0; }
+        if (typed) { if (has_words(c.name, want)) { l.push(c); } continue; }
+        n += 1;
+        if (d.line.kind != HANG_NONE || n <= across) { l.push(c); }
+    }
+    return l;
+}
+export bool line_ready(Desk d) { Halyard y = d.line; return y.verb != DO_NONE && (y.with >= 0 || !wants_more(y.verb)); }
+
+// ---- the sentence, and what will be different -------------------------------------------
+
+export string sentence(Desk d) {
+    Halyard y = d.line; int v = y.verb;
+    if (y.kind == HANG_NONE) { return "What would you like to do?"; }
+    if (y.kind == HANG_THING) {
+        string it = d.items[y.what].t.name;
+        if (v == DO_NONE) { return $"{it}: what about it?"; }
+        if (v == DO_SEND) { if (y.with < 0) { return $"Send a copy of {it} to whom?"; } return $"Send {contact_name(y.with)} a copy of {it}"; }
+        if (v == DO_TAKE) { if (y.with < 0) { return $"Take {it} back from which one?"; } return $"Take {it} back from {program_name(y.with)}"; }
+        string may = "read"; if (v == DO_CHANGE) { may = "read and change"; }
+        if (y.with < 0) { return $"Let which program {may} {it}?"; }
+        return $"Let {program_name(y.with)} {may} {it}";
+    }
+    if (y.kind == HANG_PROGRAM) {
+        string p = program_name(y.what);
+        if (v == DO_GIVE) { if (y.with < 0) { return $"Let {p} read what?"; } return $"Let {p} read {d.items[y.with].t.name}"; }
+        if (v == DO_EMPTY) { return $"Take everything back from {p}"; }
+        return $"{p}: what about it?";
+    }
+    string who = contact_name(y.what);
+    if (v == DO_CALL) { return $"Call {who}"; }
+    if (v == DO_POST) { if (y.with < 0) { return $"Send {who} what?"; } return $"Send {who} a copy of {d.items[y.with].t.name}"; }
+    return $"{who}: what about them?";
+}
+
+string sent_line(Desk d, int who) {
+    if (is_group(who)) { return $"Everyone in {contact_name(who)} gets a copy. It can’t be taken back once sent."; }
+    if (!d.talk.checked[who]) { return $"You haven’t checked it’s really {first_name(who)}. A copy can’t be taken back once sent."; }
+    return $"{first_name(who)} gets a copy, and nobody else. It can’t be taken back once sent.";
+}
+
+export string outcome(Desk d) {
+    Halyard y = d.line; int v = y.verb;
+    if (!line_ready(d)) {
+        if (y.kind == HANG_NONE) { return "Pick something below, or type its name."; }
+        return "Only what is possible is shown.";
+    }
+    if (v == DO_READ || v == DO_GIVE) {
+        int p = y.with; if (v == DO_GIVE) { p = y.what; }
+        string until = until_of(p); if (until == "") { until = "until you take it back"; }
+        return $"It can read it {until}. It can’t change it, and no other program is told.";
+    }
+    if (v == DO_CHANGE) { return "It can read and change it until you take it back. Old versions are kept."; }
+    if (v == DO_SEND) { return sent_line(d, y.with); }
+    if (v == DO_POST) { return sent_line(d, y.what); }
+    if (v == DO_TAKE) { return "It can’t open it from this moment."; }
+    if (v == DO_EMPTY) { return $"It loses {things_word(held_count(d, y.what))} from this moment."; }
+    if (v == DO_CALL) { return "Aldis can hear you until the call ends. The camera stays off."; }
+    return "";
+}
+
+// ---- what a press does ------------------------------------------------------------------
+
+export void open_menu(Desk d) { d.line.bare(); d.raise_sheet(SHEET_MENU, 0); }
+
+export void menu_act(Desk d, int what, int n) {
+    Halyard y = d.line;
+    if (what == ACT_MENU) { if (d.sheet == SHEET_MENU) { d.lower_sheet(); } else { open_menu(d); } return; }
+    if (what == ACT_MENU_FOR && n >= 0 && n < d.items.len()) { open_menu(d); y.kind = HANG_THING; y.what = n; return; }
+    if (d.sheet != SHEET_MENU) { return; }
+    d.sheet_dirty = true;
+    if (what == ACT_LOWER) {
+        if (y.with >= 0) { y.with = -1; } else if (y.verb != DO_NONE) { y.verb = DO_NONE; } else if (y.kind != HANG_NONE) { y.kind = HANG_NONE; } else { d.lower_sheet(); }
+        y.fresh(); return;
+    }
+    if (what == ACT_LOWER_TO) { if (n < 3) { y.with = -1; } if (n < 2) { y.verb = DO_NONE; } if (n < 1) { y.kind = HANG_NONE; } y.fresh(); return; }
+    if (what == ACT_DO) { if (line_ready(d)) { carry_out(d); } return; }
+    if (what == ACT_FIRST) {
+        if (line_ready(d)) { carry_out(d); return; }
+        List<Choice> l = showing(d, 1); if (y.find.len() > 0 && l.len() > 0) { menu_act(d, l[0].act, l[0].n); }
+        return;
+    }
+    if (what != ACT_HANG && what != ACT_VERB && what != ACT_WITH) { return; }
+    List<Choice> l = offered(d); bool there = false;
+    for (int i = 0; i < l.len(); i += 1) { if (l[i].act == what && l[i].n == n) { there = true; } }
+    if (!there) { return; }
+    if (what == ACT_HANG) { y.kind = n / 1000; y.what = n % 1000; }
+    if (what == ACT_VERB) { y.verb = n; }
+    if (what == ACT_WITH) { y.with = n; }
+    y.fresh();
+    if (line_ready(d) && !wants_yes(y.verb)) { carry_out(d); }
+}
+
+// Hands one thing to one program, as the person has just said.
+void hand_over(Desk d, int item, int prog, int may) { d.give(item, prog, may, until_of(prog)); d.open(prog); }
+void send_copy(Desk d, int item, int who) {
+    d.write_down(item, $"You sent a copy to {contact_name(who)}");
+    d.talk.said.push(new Said{who: who, mine: true, words: taint($"I’ve sent you a copy of {d.items[item].t.name}."), item: -1, when: d.hands()});
+    d.stale_all();
+}
+
+void carry_out(Desk d) {
+    Halyard y = d.line; int v = y.verb; int a = y.what; int b = y.with;
+    d.lower_sheet(); y.bare();
+    if (v == DO_SHOW) { d.locker = d.items[a].locker; d.picked = a; d.find = taint(""); d.scroll = 0; d.scroll_side = 0; d.wins[AT_FILES].dirty = true; d.open(AT_FILES); }
+    if (v == DO_READ) { hand_over(d, a, b, MAY_READ); }
+    if (v == DO_CHANGE) { hand_over(d, a, b, MAY_CHANGE); }
+    if (v == DO_GIVE) { hand_over(d, b, a, MAY_READ); }
+    if (v == DO_SEND) { send_copy(d, a, b); }
+    if (v == DO_POST) { send_copy(d, b, a); }
+    if (v == DO_TAKE) { d.take(a, b, $"You took it back from {program_name(b)}"); }
+    if (v == DO_EMPTY) { for (int i = 0; i < d.items.len(); i += 1) { if (d.holds(a, i)) { d.take(i, a, $"You took it back from {program_name(a)}"); } } }
+    if (v == DO_OPEN) { d.open(a); }
+    if (v == DO_AWAY) { d.act(ACT_HIDE, a); }
+    if (v == DO_SHUT) { d.close(a); }
+    if (v == DO_WRITE) { d.open(AT_ALDIS); talk_act(d, ACT_TALK, a); }
+    if (v == DO_CALL) { d.open(AT_ALDIS); talk_act(d, ACT_CALL, a); }
+    if (v == DO_CHECK) { d.open(AT_ALDIS); talk_act(d, ACT_CHECK, a); }
+    if (v == DO_HOME) { d.act(ACT_HOME, 0); }
+    if (v == DO_PICTURE) { d.raise_sheet(SHEET_PICTURE, 0); }
+    if (v == DO_MOVE) { d.moving = !d.moving; }
+    if (v == DO_HUSH) { d.hush(); }
+}

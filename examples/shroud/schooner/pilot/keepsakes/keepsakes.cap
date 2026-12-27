@@ -1,0 +1,194 @@
+// The objects that stand for Schooner's own programs, and three sample photographs, followed light by light in
+// Keel's reference renderer (research/keel-twin/lib/render/path). Every one is our own: drawn from what sailors, clerks and
+// surveyors really used, and from no other system's icons.
+//
+//   keepsakes WHICH DOTS SAMPLES STRIP STRIPS        writes plateN.png, rows of one picture, N being the strip
+//
+// WHICH: 0 sea chest, 1 signalling lamp, 2 sealed letter and quill, 3 dividers on a drawing, 4 bellows camera, 5 spyglass,
+// 6 anchor, 7 dice, 8 globe; and photographs: 9 a front door, 10 a garden in spring, 11 a roof. DOTS: how many across.
+//
+// An object is about 10,000 units across, so whole numbers are fine enough. The light always comes over the viewer's left shoulder.
+const int HIGH=14000;
+// Right, up and away from the viewer. The renderer's x runs the other way.
+P3 at3(int x,int y,int z){return p3(-x,y+HIGH,z);}
+P3 on_ring(P3 c,P3 u,P3 v,int a,int r){int k=m_cos(a);int s=m_sin(a);return p3(c.x+(u.x*k+v.x*s)/16384*r/1000,c.y+(u.y*k+v.y*s)/16384*r/1000,c.z+(u.z*k+v.z*s)/16384*r/1000);}
+P3 part_way(P3 a,P3 b,int t){return p3(a.x+(b.x-a.x)*t/1000,a.y+(b.y-a.y)*t/1000,a.z+(b.z-a.z)*t/1000);}
+P3 plus(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+P3 less(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
+P3 way3(int x,int y,int z){return p3(-x,y,z);}
+
+// A block about c, reaching a, b and d either way from it.
+void block(Soup s,int mat,int rgb,P3 c,P3 a,P3 b,P3 d){
+    for(int k=0;k<3;k+=1){P3 u=a;P3 v=b;P3 w=d;if(k==1){u=b;v=d;w=a;}if(k==2){u=d;v=a;w=b;}for(int q=0;q<2;q+=1){P3 o=plus(c,w);if(q==1){o=less(c,w);}
+        P3 e=less(less(o,u),v);P3 f=less(plus(o,u),v);P3 g=plus(plus(o,u),v);P3 h=plus(less(o,u),v);int gr=group(s);if(q==0){quad(s,gr,mat,rgb,e,f,g,h,0,0,4000,4000);}else{quad(s,gr,mat,rgb,h,g,f,e,0,0,4000,4000);}}}
+}
+// Something turned on a lathe about the line from a, along the way w: pairs of how far along and how wide, in units.
+void turned(Soup s,int mat,int rgb,P3 a,P3 w,P3 u,P3 v,List<int> p,int sides){
+    int g=group(s);for(int i=0;i+3<p.len();i+=2){P3 c=p3(a.x+w.x*p[i]/1000,a.y+w.y*p[i]/1000,a.z+w.z*p[i]/1000);P3 d=p3(a.x+w.x*p[i+2]/1000,a.y+w.y*p[i+2]/1000,a.z+w.z*p[i+2]/1000);
+        for(int k=0;k<sides;k+=1){int x=4096*k/sides;int y=4096*(k+1)/sides;quad(s,g,mat,rgb,on_ring(c,u,v,x,p[i+1]),on_ring(c,u,v,y,p[i+1]),on_ring(d,u,v,y,p[i+3]),on_ring(d,u,v,x,p[i+3]),x*4,p[i],y*4,p[i+2]);}}
+}
+List<int> pairs(string t){List<int> l=new List<int>();int n=0;int sign=1;for(int i=0;i<=t.len();i+=1){if(i==t.len()||t.at(i)==32){l.push(n*sign);n=0;sign=1;}else if(t.at(i)==45){sign=-1;}else{n=n*10+t.at(i)-48;}}return l;}
+// A ring of wire: centre, two directions a thousand long, radius and thickness; from and to in 4096ths of a turn.
+void hoop3(Soup s,int mat,int rgb,P3 c,P3 u,P3 v,int r,int thick_,int from,int to){int n=m_max((to-from)*40/4096,4);for(int i=0;i<n;i+=1){tube(s,mat,rgb,on_ring(c,u,v,from+(to-from)*i/n,r),on_ring(c,u,v,from+(to-from)*(i+1)/n,r),thick_,thick_,10,false);ball(s,mat,rgb,on_ring(c,u,v,from+(to-from)*i/n,r),thick_,thick_,thick_);}}
+
+const int GOLD=0xC9963C;const int OAK=0x8A5A2E;const int COALY=0x23282B;
+
+void chest(Soup s){
+    P3 x=way3(1000,0,0);P3 y=way3(0,1000,0);P3 z=way3(0,0,1000);int n=5;
+    // Planks, a shade different each; the sides lean in a little.
+    for(int i=0;i<n;i+=1){int lo=-3300+i*820;int in_=i*60;int c=mixed3(0x80512A,0x9A6836,dice(i,5));block(s,TIMBER,c,at3(0,lo+400,0),way3(4700-in_,0,0),way3(0,395,0),way3(0,0,3000-in_));}
+    // The lid: a low arch of staves.
+    for(int i=0;i<9;i+=1){int a=i*2048/9+114;P3 c=at3(0,850+1500*m_sin(a)/16384,-2900*m_cos(a)/16384);P3 up=way3(0,m_sin(a)*210/16384,-m_cos(a)*330/16384);P3 on=way3(0,m_cos(a)*330/16384,m_sin(a)*620/16384);block(s,TIMBER,mixed3(0x8A5A2E,0xA8743E,dice(i,9)),c,way3(4750,0,0),on,up);}
+    for(int k=-1;k<=1;k+=2){for(int i=0;i<9;i+=1){int a=i*2048/9+114;P3 c=at3(k*2900,850+1740*m_sin(a)/16384,-3180*m_cos(a)/16384);block(s,BRASS,GOLD,c,way3(420,0,0),way3(0,m_cos(a)*340/16384,m_sin(a)*640/16384),way3(0,m_sin(a)*90/16384,-m_cos(a)*90/16384));}
+        block(s,BRASS,GOLD,at3(k*2900,-1300,-2990),way3(420,0,0),way3(0,2050,60),way3(0,0,90));
+        // Rope beckets at the ends.
+        hoop3(s,LAID,0xCDB88C,at3(k*4820,-600,0),way3(0,0,1000),way3(k*350,-1000,0),1150,190,0,2048);block(s,TIMBER,OAK,at3(k*4800,-500,0),way3(230,0,0),way3(0,260,0),way3(0,0,1500));}
+    block(s,BRASS,GOLD,at3(0,650,-3030),way3(850,0,0),way3(0,800,0),way3(0,0,110));tube(s,BRASS,0xE0B050,at3(0,850,-3100),at3(0,850,-3260),330,330,20,true);block(s,PAINT,0x181410,at3(0,600,-3200),way3(80,0,0),way3(0,330,0),way3(0,0,90));
+    block(s,TIMBER,0x6A421F,at3(0,-3350,0),way3(4900,0,0),way3(0,260,0),way3(0,0,3200));if(x.x+y.y+z.z>99999){box(s,PAINT,0,x,1,1,1);}
+}
+void signal_lamp(Soup s){
+    // The drum looks out to the left and towards us.
+    P3 w=way3(-600,60,-800);P3 u=way3(800,0,-600);P3 v=way3(36,998,48);P3 a=at3(1300,1300,1700);
+    turned(s,PAINT,0x39464A,a,w,u,v,pairs("-900 0 -900 900 -600 1900 0 2700 900 3050 3300 3150"),40);
+    turned(s,BRASS,GOLD,a,w,u,v,pairs("3200 3150 3200 3420 3900 3420 3900 3050 3450 2950"),40);
+    turned(s,PAINT,0xFFE9A8,a,w,u,v,pairs("3380 3000 3420 2000 3440 0"),40);
+    // Shutters, half open, across the light.
+    for(int i=-2;i<=2;i+=1){int h=i*1080;int half=m_isqrt(m_max(2900*2900-h*h,0));P3 c=p3(a.x+w.x*37/10+v.x*h/1000,a.y+w.y*37/10+v.y*h/1000,a.z+w.z*37/10+v.z*h/1000);block(s,PAINT,0x2A3336,c,p3(u.x*half/1000,u.y*half/1000,u.z*half/1000),way3(-120,210,-160),way3(20,20,20));}
+    // Sight, grip, trigger and lead.
+    tube(s,PAINT,0x39464A,p3(a.x+w.x*3/10,a.y+3500,a.z+w.z*3/10),p3(a.x+w.x*28/10,a.y+3650,a.z+w.z*28/10),300,300,18,true);block(s,PAINT,0x39464A,p3(a.x+w.x*12/10,a.y+3150,a.z+w.z*12/10),way3(150,0,0),way3(0,330,0),way3(0,0,150));
+    P3 g=p3(a.x+w.x*8/10,a.y-2800,a.z+w.z*8/10);P3 h=p3(g.x-w.x*8/10,g.y-3500,g.z-w.z*8/10);tube(s,TIMBER,0x7A4A24,g,h,760,620,18,true);tube(s,BRASS,GOLD,h,p3(h.x-w.x*5/100,h.y-240,h.z-w.z*5/100),700,700,18,true);
+    block(s,BRASS,GOLD,p3(g.x+w.x*95/100,g.y-900,g.z+w.z*95/100),way3(-60,60,-80),way3(60,520,80),way3(110,0,-80));
+    List<P3> l=new List<P3>();for(int i=0;i<=14;i+=1){l.push(at3(3000+m_sin(i*230)*1500/16384+i*70,-5200-m_sin(i*150)*300/16384,2600-i*250));}if(l.len()>0){tube(s,PAINT,COALY,h,p3(h.x,h.y-500,h.z),220,220,10,true);}
+}
+void letter_and_quill(Soup s){
+    // An envelope leaning back, its flap towards us, sealed.
+    P3 u=way3(4700,300,0);P3 v=way3(-190,2950,1150);P3 n=way3(20,-60,150);P3 c=at3(-300,-1300,0);int paper=0xF4EDDC;
+    block(s,PAINT,paper,c,u,v,n);P3 f=less(c,p3(n.x*12/10,n.y*12/10,n.z*12/10));
+    P3 tl=plus(less(f,u),v);P3 tr=plus(plus(f,u),v);P3 bl=less(less(f,u),v);P3 br=less(plus(f,u),v);P3 out_=way3(0,60,-260);P3 mid=plus(part_way(tl,br,470),way3(0,90,-420));P3 mid2=plus(part_way(bl,tr,430),way3(0,40,-200));
+    int g=group(s);tri(s,g,PAINT,0xE6DCC4,bl,0,0,br,1,0,mid2,0,1);g=group(s);tri(s,g,PAINT,0xEFE6D2,plus(bl,out_),0,0,mid2,0,1,tl,1,0);g=group(s);tri(s,g,PAINT,0xEFE6D2,br,0,0,tr,1,0,mid2,0,1);
+    g=group(s);tri(s,g,PAINT,0xFBF6EA,tl,0,0,mid,1,0,tr,0,1);g=group(s);tri(s,g,PAINT,0xCFC3A8,plus(tl,way3(0,-260,-20)),0,0,plus(mid,way3(0,-330,60)),1,0,plus(tr,way3(0,-260,-20)),0,1);
+    P3 q=plus(mid,way3(0,60,0));P3 su=way3(1000,60,0);P3 sv=way3(-60,900,370);P3 sw=way3(20,350,-930);turned(s,PAINT,0xA6231C,q,sw,su,sv,pairs("-200 1150 60 1180 260 1020 330 820 230 760 230 0"),30);
+    tri(s,group(s),PAINT,0xC23A2E,plus(q,way3(-60,520,-250)),0,0,plus(q,way3(-60,-250,-420)),1,0,plus(q,way3(-460,-250,-420)),0,1);tri(s,group(s),PAINT,0xC23A2E,plus(q,way3(40,430,-270)),0,0,plus(q,way3(40,-250,-420)),1,0,plus(q,way3(430,-250,-420)),0,1);
+    // The quill, laid across in front: a shaft with a vane either side that bends.
+    P3 a=at3(-3300,-4300,-2600);int gl=group(s);int gr=group(s);P3 last=a;P3 le=a;P3 ri=a;
+    for(int i=0;i<=22;i+=1){int t=i*1000/22;P3 m=at3(-3300+8300*t/1000,-4300+7900*t/1000+1500*t/1000*(1000-t)/1000,-2600+600*t/1000);int wide=0;if(t>230){int k=(t-230)*1000/770;wide=m_isqrt(m_max(k*(1060-k),0)*4)*900/1000;}
+        P3 l=plus(m,way3(-wide*80/100,wide*75/100-wide*30/100,-60));P3 r=plus(m,way3(wide*55/100,-wide*70/100,-60));if(i>0){tube(s,PAINT,0xEBD9A6,last,m,150-t*110/1000,145-t*110/1000,8,false);if(t>230){int c1=mixed3(0x2F6E86,0x174A62,dice(i,3));quad(s,gl,CLOTH,c1,last,m,l,le,0,0,1,1);quad(s,gr,CLOTH,mixed3(0x3E86A0,0x24607A,dice(i,4)),ri,r,m,last,0,0,1,1);}}last=m;le=l;ri=r;}
+    tube(s,PAINT,0x1A2026,a,at3(-3700,-4680,-2630),110,20,8,true);
+}
+void dividers(Soup s){
+    // A sheet of drawing lying back, and a pair of dividers walking across it.
+    P3 u=way3(4700,0,0);P3 v=way3(0,1500,3900);P3 n=way3(0,110,-45);P3 c=at3(0,-2900,600);block(s,PAINT,0x1D5C86,c,u,v,n);
+    P3 o=plus(c,p3(n.x*11/10,n.y*11/10,n.z*11/10));
+    for(int i=0;i<9;i+=1){int x0=-900;int y0=-900;int x1=900;int y1=-900;if(i==1){x0=-900;y0=-900;x1=-900;y1=880;}if(i==2){x0=-900;y0=880;x1=900;y1=880;}if(i==3){x0=900;y0=-900;x1=900;y1=880;}if(i==4){x0=-900;y0=100;x1=-150;y1=100;}if(i==5){x0=-150;y0=100;x1=-150;y1=880;}if(i==6){x0=250;y0=-900;x1=250;y1=-200;}if(i==7){x0=250;y0=-200;x1=560;y1=-200;}if(i==8){x0=-600;y0=-500;x1=-100;y1=-500;}
+        P3 a=p3(o.x+u.x*x0/1000,o.y+v.y*y0/1000,o.z+v.z*y0/1000);P3 b=p3(o.x+u.x*x1/1000,o.y+v.y*y1/1000,o.z+v.z*y1/1000);tube(s,PAINT,0xF2F6F4,a,b,75,75,6,true);}
+    P3 top=at3(500,4300,-300);P3 p=at3(-2500,-3300,-900);P3 q=at3(3300,-2700,300);
+    for(int k=0;k<2;k+=1){P3 e=p;if(k==1){e=q;}P3 m=part_way(top,e,560);tube(s,BRASS,GOLD,top,m,430,330,16,true);ball(s,BRASS,GOLD,m,400,400,400);tube(s,METAL,0xC8D0D2,m,e,250,30,14,true);}
+    P3 fu=way3(1000,0,0);P3 fv=way3(0,1000,0);P3 fw=way3(0,0,1000);turned(s,BRASS,0xD9A648,plus(top,way3(0,0,-700)),fw,fu,fv,pairs("0 0 0 700 120 820 1280 820 1400 700 1400 0"),32);turned(s,BRASS,GOLD,plus(top,way3(0,0,-860)),fw,fu,fv,pairs("0 0 0 300 200 330"),20);
+    tube(s,BRASS,GOLD,plus(top,way3(0,700,0)),plus(top,way3(0,1500,0)),200,260,14,true);
+}
+void camera(Soup s){
+    // A folding camera: leather body, red bellows, brass lens. It looks to the left and towards us.
+    P3 w=way3(-620,0,-785);P3 u=way3(785,0,-620);P3 v=way3(0,1000,0);P3 a=at3(2000,300,1900);
+    block(s,CLOTH,0x2B2523,a,p3(u.x*34/10,0,u.z*34/10),way3(0,3500,0),p3(w.x*11/10,0,w.z*11/10));
+    block(s,BRASS,GOLD,plus(a,p3(w.x*11/10,0,w.z*11/10)),p3(u.x*35/10,0,u.z*35/10),way3(0,3600,0),p3(w.x/8,0,w.z/8));
+    block(s,CLOTH,0x2B2523,plus(a,p3(w.x*12/10,0,w.z*12/10)),p3(u.x*32/10,0,u.z*32/10),way3(0,3300,0),p3(w.x/8,0,w.z/8));
+    for(int i=0;i<9;i+=1){int f=1350+i*380;int half=2700-i*130;int c=0x8E2A20;if(i%2==1){half-=330;c=0x5C1712;}block(s,CLOTH,c,plus(a,p3(w.x*f/1000,-100,w.z*f/1000)),p3(u.x*half/1000,0,u.z*half/1000),way3(0,half,0),p3(w.x*19/100,0,w.z*19/100));}
+    // The bed it runs on, the board that holds the lens, and the lens.
+    block(s,TIMBER,0x9A6232,plus(a,p3(w.x*35/10,-3350,w.z*35/10)),p3(u.x*26/10,0,u.z*26/10),way3(0,170,0),p3(w.x*27/10,0,w.z*27/10));for(int k=-1;k<=1;k+=2){tube(s,BRASS,GOLD,plus(a,p3(w.x*13/10+u.x*2*k,-3100,w.z*13/10+u.z*2*k)),plus(a,p3(w.x*6+u.x*2*k,-3100,w.z*6+u.z*2*k)),110,110,8,true);}
+    P3 b=plus(a,p3(w.x*49/10,-100,w.z*49/10));block(s,TIMBER,0x9A6232,b,p3(u.x*18/10,0,u.z*18/10),way3(0,1900,0),p3(w.x/6,0,w.z/6));block(s,TIMBER,0x9A6232,plus(b,way3(0,-2400,0)),p3(u.x*8/10,0,u.z*8/10),way3(0,800,0),p3(w.x/7,0,w.z/7));
+    turned(s,BRASS,0xD9A648,b,w,u,v,pairs("100 1500 500 1500 520 1300 1300 1300 1320 1480 1600 1480 1600 1180 1250 1050"),36);turned(s,GLASS,0x16303C,b,w,u,v,pairs("1240 1080 1400 600 1450 0"),30);
+    // Handle.
+    hoop3(s,CLOTH,0x4A2E1C,plus(a,way3(0,3400,0)),p3(u.x,u.y,u.z),v,1300,190,0,2048);
+}
+void spyglass(Soup s){
+    P3 a=at3(-3800,-3300,900);P3 b=at3(3900,3600,-1500);int len=m_len(less(b,a));P3 w=p3((b.x-a.x)*1000/len,(b.y-a.y)*1000/len,(b.z-a.z)*1000/len);P3 u=way3(669,-743,0);P3 v=p_cross1000(w,u);
+    turned(s,BRASS,GOLD,a,w,u,v,pairs("0 0 0 650 90 900 420 900 480 740 1000 700 3200 700"),36);turned(s,BRASS,0xD9A648,a,w,u,v,pairs("3150 1000 3200 1090 3500 1090 3550 960 5300 960"),36);
+    turned(s,BRASS,GOLD,a,w,u,v,pairs("5250 1300 5300 1420 5650 1420 5700 1300"),40);turned(s,TIMBER,0x5E2C1C,a,w,u,v,pairs("5690 1300 5700 1330 9300 1430"),40);for(int i=0;i<2;i+=1){int f=6700+i*1300;List<int> l=new List<int>();l.push(f);l.push(1380);l.push(f+20);l.push(1480);l.push(f+200);l.push(1490);l.push(f+220);l.push(1380);turned(s,BRASS,GOLD,a,w,u,v,l,40);}
+    turned(s,BRASS,0xD9A648,a,w,u,v,pairs("9250 1450 9300 1690 10100 1720 10150 1600 10150 1450 9900 1420"),40);turned(s,GLASS,0x5C98B0,a,w,u,v,pairs("9950 1430 10080 800 10110 0"),30);
+}
+P3 p_cross1000(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/1000,(a.z*b.x-a.x*b.z)/1000,(a.x*b.y-a.y*b.x)/1000);}
+void anchor3(Soup s){
+    int iron=0x34434C;tube(s,PAINT,iron,at3(0,-3900,0),at3(0,3300,0),520,400,18,true);
+    // Arms: an arc, thickest at the crown, with a palm at each end.
+    P3 last=at3(0,-4100,0);for(int k=-1;k<=1;k+=2){last=at3(0,-4100,0);for(int i=1;i<=12;i+=1){int t=i*62;P3 c=at3(k*4300*m_sin(t)/16384,-4100+5400*(16384-m_cos(t))/16384*13/10,0);tube(s,PAINT,iron,last,c,560-i*20,560-i*20-20,14,false);ball(s,PAINT,iron,c,540-i*20,540-i*20,540-i*20);last=c;}
+        P3 tip=at3(k*4300,-900,0);int g=group(s);P3 a=at3(k*2500,-1500,-150);P3 b=at3(k*4500,-3000,-150);P3 z=way3(0,0,900);tri(s,g,PAINT,iron,plus(tip,way3(k*100,500,0)),0,0,plus(a,z),1,0,less(a,z),0,1);g=group(s);tri(s,g,PAINT,iron,plus(tip,way3(k*100,500,0)),0,0,plus(b,z),1,0,plus(a,z),0,1);g=group(s);tri(s,g,PAINT,iron,plus(tip,way3(k*100,500,0)),0,0,less(a,z),1,0,less(b,z),0,1);g=group(s);tri(s,g,PAINT,iron,plus(tip,way3(k*100,500,0)),0,0,less(b,z),1,0,plus(b,z),0,1);g=group(s);quad(s,g,PAINT,iron,plus(a,z),plus(b,z),less(b,z),less(a,z),0,0,1,1);}
+    // The stock is timber, banded; the ring is brass, with a line made fast.
+    block(s,TIMBER,OAK,at3(0,2300,0),way3(3000,0,0),way3(0,430,0),way3(0,0,430));for(int k=-1;k<=1;k+=2){block(s,BRASS,GOLD,at3(k*1000,2300,0),way3(170,0,0),way3(0,490,0),way3(0,0,490));block(s,BRASS,GOLD,at3(k*2500,2300,0),way3(170,0,0),way3(0,490,0),way3(0,0,490));}
+    hoop3(s,BRASS,GOLD,at3(0,4200,0),way3(1000,0,0),way3(0,1000,0),900,210,0,4096);
+    List<P3> l=new List<P3>();for(int i=0;i<=40;i+=1){int a=i*160;int y=4000-i*190;l.push(at3(m_sin(a+400)*1500/16384+i*8,y,-m_cos(a+400)*1150/16384));}for(int i=0;i+1<l.len();i+=1){tube(s,LAID,0xE2D2AC,l[i],l[i+1],230,230,10,false);ball(s,LAID,0xE2D2AC,l[i],230,230,230);}
+}
+void pip(Soup s,P3 c,P3 u,P3 v,P3 n,int a,int b){turned(s,PAINT,0x16323E,plus(c,p3((u.x*a+v.x*b)/1000,(u.y*a+v.y*b)/1000,(u.z*a+v.z*b)/1000)),n,u,v,pairs("20 330 60 330 70 0"),18);}
+void die(Soup s,P3 c,int turn,int half,int rgb){
+    int k=m_cos(turn);int z=m_sin(turn);P3 u=way3(k*1000/16384,0,z*1000/16384);P3 w=way3(-z*1000/16384,0,k*1000/16384);P3 v=way3(0,1000,0);int h=half;int e=260;
+    block(s,PAINT,rgb,c,p3(u.x*h/1000,0,u.z*h/1000),p3(0,h-e,0),p3(w.x*(h-e)/1000,0,w.z*(h-e)/1000));block(s,PAINT,rgb,c,p3(u.x*(h-e)/1000,0,u.z*(h-e)/1000),p3(0,h,0),p3(w.x*(h-e)/1000,0,w.z*(h-e)/1000));block(s,PAINT,rgb,c,p3(u.x*(h-e)/1000,0,u.z*(h-e)/1000),p3(0,h-e,0),p3(w.x*h/1000,0,w.z*h/1000));
+    for(int i=0;i<12;i+=1){int a=1;if(i%2==1){a=-1;}int b=1;if(i/2%2==1){b=-1;}int f=h-e;P3 p=c;P3 q=c;P3 ua=p3(u.x*f/1000,0,u.z*f/1000);P3 va=p3(0,f,0);P3 wa=p3(w.x*f/1000,0,w.z*f/1000);
+        if(i<4){P3 m=plus(c,p3(va.x*a+wa.x*b,va.y*a+wa.y*b,va.z*a+wa.z*b));p=less(m,ua);q=plus(m,ua);}else if(i<8){P3 m=plus(c,p3(ua.x*a+wa.x*b,ua.y*a+wa.y*b,ua.z*a+wa.z*b));p=less(m,va);q=plus(m,va);}else{P3 m=plus(c,p3(ua.x*a+va.x*b,ua.y*a+va.y*b,ua.z*a+va.z*b));p=less(m,wa);q=plus(m,wa);}
+        tube(s,PAINT,rgb,p,q,e,e,16,false);ball(s,PAINT,rgb,p,e,e,e);ball(s,PAINT,rgb,q,e,e,e);}
+    int d=h*52/100;P3 top=plus(c,p3(0,h,0));P3 fr=less(c,p3(w.x*h/1000,0,w.z*h/1000));P3 sd=less(c,p3(u.x*h/1000,0,u.z*h/1000));P3 nw=way3(z*1000/16384,0,-k*1000/16384);P3 nu=p3(-u.x,0,-u.z);
+    for(int i=-1;i<=1;i+=2){for(int j=-1;j<=1;j+=2){pip(s,top,u,w,v,i*d,j*d);}pip(s,fr,u,v,nw,i*d,i*d);pip(s,sd,w,v,nu,i*d,-i*d);}pip(s,top,u,w,v,0,0);pip(s,fr,u,v,nw,0,0);
+}
+void dice3(Soup s){die(s,at3(-1500,-1900,700),500,2300,0xF3EBD8);die(s,at3(2700,-2400,-2300),-330,1800,0xC23A2E);}
+void globe3(Soup s){
+    P3 c=at3(0,900,0);int r=3500;ball(s,PAINT,0x1F6690,c,r,r,r);
+    // Land: our own scatter of caps, no map traced. Lines of latitude and longitude in brass wire.
+    P3 ax=way3(390,921,0);P3 u=way3(921,-390,0);P3 v=way3(0,0,1000);
+    for(int i=0;i<=5;i+=1){int a=-1024+(i+1)*2048/7;P3 o=p3(c.x+ax.x*m_sin(a)/16384*r/1000,c.y+ax.y*m_sin(a)/16384*r/1000,c.z+ax.z*m_sin(a)/16384*r/1000);hoop3(s,BRASS,GOLD,o,u,v,r*m_cos(a)/16384+10,55,0,4096);}
+    for(int i=0;i<6;i+=1){int a=i*2048/6;P3 e=p3((u.x*m_cos(a)+v.x*m_sin(a))/16384,(u.y*m_cos(a)+v.y*m_sin(a))/16384,(u.z*m_cos(a)+v.z*m_sin(a))/16384);hoop3(s,BRASS,GOLD,c,e,ax,r+10,55,0,4096);}
+    int g=group(s);int n=72;int m=36;for(int j=2;j<m-2;j+=1){for(int i=0;i<n;i+=1){int a=4096*i/n;int b=-1024+2048*j/m;if(drift(100000+m_cos(a)*m_cos(b)/16384*4,100000+m_sin(b)*4+m_sin(a)*m_cos(b)/16384*3,26000)<560){continue;}int a2=4096*(i+1)/n;int b2=-1024+2048*(j+1)/m;quad(s,g,PAINT,mixed3(0x5F9455,0x9CB266,drift(i*3000,j*3000,14000)),ball_at(c,u,v,ax,a,b,r+45),ball_at(c,u,v,ax,a2,b,r+45),ball_at(c,u,v,ax,a2,b2,r+45),ball_at(c,u,v,ax,a,b2,r+45),0,0,1,1);}}
+    hoop3(s,BRASS,GOLD,c,u,ax,r+520,210,1024,3072+300);ball(s,BRASS,0xD9A648,p3(c.x+ax.x*42/10,c.y+ax.y*42/10,c.z),380,380,380);
+    P3 base=at3(0,-4600,0);P3 bu=way3(1000,0,0);P3 bw=way3(0,1000,0);turned(s,TIMBER,0x6E3E1E,base,bw,bu,v,pairs("0 0 0 2500 260 2600 480 2400 620 1500 900 700 1200 520 1500 460"),40);
+}
+P3 ball_at(P3 c,P3 u,P3 v,P3 w,int a,int b,int r){int k=m_cos(b);int s=m_sin(b);int x=k*m_cos(a)/16384;int y=k*m_sin(a)/16384;return p3(c.x+(u.x*x+v.x*y+w.x*s)/16384*r/1000,c.y+(u.y*x+v.y*y+w.y*s)/16384*r/1000,c.z+(u.z*x+v.z*y+w.z*s)/16384*r/1000);}
+int mixed3(int a,int b,int t){int k=m_clamp(t,0,1000);int r=((a>>16)&255)+(((b>>16)&255)-((a>>16)&255))*k/1000;int g=((a>>8)&255)+(((b>>8)&255)-((a>>8)&255))*k/1000;int u=(a&255)+((b&255)-(a&255))*k/1000;return (r<<16)|(g<<8)|u;}
+
+// ---- photographs, in mm
+
+void tree3(Soup s,int x,int z,int trunk,int r,int leaf,int leaf2){tube(s,TIMBER,0x5A4330,p3(-x,0,z),p3(-x,trunk+r/2,z),r/12,r/18,10,false);for(int i=0;i<210;i+=1){int a=dice(i,x)*4;int up=dice(i,x+5)*1000/1023;int w=r*m_isqrt(m_max((1000-(2*up-1000)*(2*up-1000)/1000)*1000,0))/1000*(60+dice(i,x+3)*40/1023)/100;int q=r*(13+dice(i,x+8)*9/1023)/100;ball(s,FOLIAGE,mixed3(leaf,leaf2,dice(i,x+11)),p3(-x+w*m_cos(a)/16384,trunk+r*up/1000*17/10,z+w*m_sin(a)/16384),q,q*85/100,q);}}
+void front_door(Soup s){
+    block(s,MASONRY,0xD9D0BE,p3(0,3000,400),way3(9000,0,0),way3(0,3000,0),way3(0,0,300));block(s,MASONRY,0xA8A296,p3(0,90,-700),way3(1300,0,0),way3(0,90,0),way3(0,0,800));box(s,ROAD,0x8B877C,p3(0,-120,-5000),9000,120,5200);
+    box(s,PAINT,0xF6F3EA,p3(0,1350,90),760,1270,60);box(s,PAINT,0x1C5A5E,p3(0,1200,40),480,1010,60);for(int i=0;i<4;i+=1){int x=-230+i%2*460;int y=700+i/2*900;box(s,PAINT,0x22686C,p3(x,y,-24),170,340,14);}box(s,GLASS,0xE8C880,p3(0,2420,40),480,130,40);
+    ball(s,BRASS,GOLD,p3(-390,1150,-70),45,45,45);tube(s,BRASS,GOLD,p3(0,1690,-60),p3(0,1560,-80),70,70,16,true);box(s,BRASS,GOLD,p3(0,1130,-36),150,32,14);
+    for(int k=-1;k<=1;k+=2){tube(s,MASONRY,0xB4613E,p3(k*1350,0,-500),p3(k*1350,520,-500),250,330,24,true);tree3(s,k*1350,-500,1000,430,0x2F5A2C,0x5C8840);box(s,PAINT,0xF6F3EA,p3(k*3300,1900,90),900,1000,60);box(s,GLASS,0x2A3A40,p3(k*3300,1900,40),800,900,30);box(s,PAINT,0xF6F3EA,p3(k*3300,1900,0),25,900,20);box(s,PAINT,0xF6F3EA,p3(k*3300,1950,0),800,25,20);tube(s,METAL,0x20282A,p3(k*900,2250,60),p3(k*900,2250,-160),25,25,8,true);box(s,PAINT,0xFFE2A0,p3(k*900,2120,-160),90,150,90);box(s,METAL,0x20282A,p3(k*900,2300,-160),120,25,120);}
+    for(int i=0;i<13;i+=1){box(s,MASONRY,0xCFC5B2,p3(0,3180+i%2*70,40-i%2*30),1000-i%2*100,40,120);}
+}
+void garden(Soup s){
+    box(s,GRASS,0x5E8A3C,p3(0,-300,14000),40000,300,24000);for(int i=0;i<16;i+=1){int z=-6500+i*1150;box(s,MASONRY,0xCDBFA2,p3(-(m_sin(i*170)*900/16384),20,z),640,30,430);}
+    tree3(s,3600,4600,1700,1750,0xF2B8C8,0xFFE4EA);tree3(s,-7200,13000,2600,2600,0x3C6A30,0x74984A);tree3(s,8600,15000,2600,3000,0x33602C,0x688F44);tree3(s,-1500,17500,2200,2300,0x406E34,0x7DA052);
+    for(int i=0;i<30;i+=1){for(int k=0;k<9;k+=1){ball(s,FOLIAGE,mixed3(0x2F5A2C,0x5F8A44,dice(i,k)),p3(-13000+i*900+dice(i,k+20)*900/1023,300+dice(i,k+30)*1000/1023,11000+dice(i,k+40)*500/1023),420,400,380);}}
+    for(int i=0;i<230;i+=1){int x=-5200+dice(i,1)*3600/1023;int z=-3600+dice(i,2)*8200/1023;if(i%3==0){x=1500+dice(i,1)*2200/1023;}int h=240+dice(i,4)*190/1023;int c=0xE9B92E;if(i%4==1){c=0xCF3B2E;}if(i%4==2){c=0xF6F3F0;}if(i%4==3){c=0x8C4FA0;}tube(s,PAINT,0x3E6E2E,p3(-x,0,z),p3(-x,h,z),12,10,5,false);ball(s,CLOTH,c,p3(-x,h+45,z),62,70,62);}
+    for(int k=0;k<2;k+=1){box(s,TIMBER,OAK,p3(-3500-k*0,430+k*430,3300+k*260),800,40-k*0,220-k*190);}for(int k=-1;k<=1;k+=2){box(s,TIMBER,OAK,p3(-3500+k*700,420,3440),45,420,230);}
+}
+void roof(Soup s){
+    int c0=0x9A4A34;for(int j=0;j<17;j+=1){for(int i=0;i<30;i+=1){int x=-4350+i*300+j%2*150;P3 c=p3(-x,j*190,j*260);block(s,MASONRY,mixed3(c0,0x6E3226,dice(i+j*40,2)),c,way3(142,0,0),way3(0,115,165),way3(0,24,-17));}}
+    tube(s,MASONRY,0x7A3A2A,p3(4700,3270,4450),p3(-4700,3270,4450),130,130,14,true);
+    for(int j=0;j<13;j+=1){for(int i=0;i<4;i+=1){box(s,MASONRY,mixed3(0xA05A42,0x7C3E2E,dice(i+j*9,6)),p3(-1500-i*300-j%2*110,2300+j*130,3350),140,58,420);}}box(s,MASONRY,0xB8AFA0,p3(-2010,4020,3350),780,70,520);for(int k=0;k<2;k+=1){tube(s,MASONRY,0xB4613E,p3(-1650-k*700,4080,3350),p3(-1650-k*700,4650,3350),190,160,16,true);}
+    for(int k=-1;k<=1;k+=2){tube(s,BARE_ALLOY,0xB8C0C2,p3(1700+k*230,-300,-500),p3(1700+k*230,3150,4180),38,38,10,true);}for(int i=0;i<13;i+=1){tube(s,BARE_ALLOY,0xB8C0C2,p3(1470,-150+i*255,-300+i*345),p3(1930,-150+i*255,-300+i*345),26,26,8,true);}
+}
+
+int number(Tainted a,int least,int most){if(let v=validate_range(a,least,most)){return v;}return least;}
+int main(){
+    List<Tainted> a=args(5,8,40);if(a.len()!=5){return 2;}int which=number(a[0],0,11);int wide=number(a[1],16,1600);int n=number(a[2],1,512);int strip=number(a[3],0,7);int of_=number(a[4],1,8);
+    Soup s=soup();bool object=which<9;
+    if(which==0){chest(s);}if(which==1){signal_lamp(s);}if(which==2){letter_and_quill(s);}if(which==3){dividers(s);}if(which==4){camera(s);}if(which==5){spyglass(s);}if(which==6){anchor3(s);}if(which==7){dice3(s);}if(which==8){globe3(s);}if(which==9){front_door(s);}if(which==10){garden(s);}if(which==11){roof(s);}
+    // Round to the right of it by `turn`, and above it by `over`; how far off, what is looked at, and half of what is seen across.
+    int turn=0;int over=170;int off=60000;P3 to=p3(0,HIGH,0);int half=5900;int tall=wide;
+    if(which==0){turn=280;over=230;to=p3(0,HIGH-600,0);half=6300;}if(which==3){over=250;turn=120;}if(which==6){turn=250;over=60;}if(which==7){over=330;turn=0;to=p3(-300,HIGH-1600,0);half=5400;}if(which==8){over=130;to=p3(0,HIGH+100,0);}if(which==5){over=60;}if(which==2){to=p3(-300,HIGH-500,0);}
+    if(!object){tall=wide*5/8;off=9000;}
+    if(which==9){to=p3(0,1500,0);half=2600;over=20;turn=100;}if(which==10){to=p3(0,1500,3000);half=4600;over=110;off=11000;}if(which==11){to=p3(200,2350,2600);half=2900;over=60;turn=230;}
+    // The ground stands clear of the renderer's sea.
+    if(!object){to.y+=4000;for(int i=0;i<s.t.len();i+=18){for(int q=0;q<3;q+=1){s.t[i+4+q*5]=s.t[i+4+q*5]+4000;}}}
+    int co=m_cos(over);int so=m_sin(over);int c=m_cos(turn);int k=m_sin(turn);P3 at_=p3(to.x-off*k/16384*co/16384,to.y+off*so/16384,to.z-off*c/16384*co/16384);
+    P3 sun=p_unit(p3(9500*c/16384+(-9500)*k/16384,11500,-9500*c/16384-9500*k/16384));Heaven sky=heaven(sun,150,300);List<Soup> parts=divide_one(s);
+    int f=wide*off/half/2;Lens z=lens(at_,to,400,wide,tall);z.focal=f;
+    if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){if(let sc=scene(parts)){
+        int t0=clock_now_ms(clock);Eye e=aloft(sc,plain(),sky,sea(240,900));e.high=false;int from=tall*strip/of_;int until=tall*(strip+1)/of_;Pixmap p=new_pixmap(wide,until-from);int ex=430;if(!object){ex=330;}
+        for(int y=from;y<until;y+=1){for(int x=0;x<wide;x+=1){int r=0;int g=0;int b=0;int hit=0;e.seed=y*wide+x;
+            for(int i=0;i<n;i+=1){e.turn=i;e.dim=0;e.have=false;int across=(((x*2-wide)*32768+e.chance())*16)/f;int high=(((tall-y*2)*32768-e.chance())*16)/f;
+                int dx=z.ahead.x+(z.right.x/16*across+z.up.x/16*high)/65536;int dy=z.ahead.y+(z.right.y/16*across+z.up.y/16*high)/65536;int dz=z.ahead.z+(z.right.z/16*across+z.up.z/16*high)/65536;int len=m_max(e.root.of(dx/16*(dx/16)+dy/16*(dy/16)+dz/16*(dz/16)),1);dx=dx*65536/len;dy=dy*65536/len;dz=dz*65536/len;
+                e.seek(at_.x,at_.y,at_.z,dx,dy,dz);if(e.hit<0){continue;}e.follow(at_.x,at_.y,at_.z,dx,dy,dz,f);if(e.g6!=2000){continue;}hit+=1;r+=m_min(e.r,60000);g+=m_min(e.g,60000);b+=m_min(e.b,60000);}
+            if(hit>0){r=r/hit*ex/1000;g=g/hit*ex/1000;b=b/hit*ex/1000;int al=hit*255/n;p.px[(y-from)*wide+x]=(al<<24)|((e.tone(r,0)*al/255)<<16)|((e.tone(g,0)*al/255)<<8)|(e.tone(b,0)*al/255);}}}
+        println($"{which}: {s.t.len()/18} triangles in {clock_now_ms(clock)-t0} ms");
+        bool ok=false;if(strip==0){ok=png_write(dir,"plate0.png",p);}if(strip==1){ok=png_write(dir,"plate1.png",p);}if(strip==2){ok=png_write(dir,"plate2.png",p);}if(strip==3){ok=png_write(dir,"plate3.png",p);}if(ok){return 0;}return 4;}println("no scene");return 3;}}
+    return 3;
+}
+List<Soup> divide_one(Soup s){List<Soup> l=new List<Soup>();l.push(s);return l;}

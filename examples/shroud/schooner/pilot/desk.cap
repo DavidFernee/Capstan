@@ -18,11 +18,11 @@ export const int MAY_CHANGE = 1;
 export const int SHEET_NONE = 0;
 export const int SHEET_PICTURE = 1;
 export const int SHEET_GIVE = 2;           // a program has asked for one thing
-export const int SHEET_LET = 3;            // the person is offering a thing to a program
-export const int SHEET_SEND = 4;
 export const int SHEET_HELPERS = 5;        // which assistants may be asked
 export const int SHEET_TURN = 6;           // turning one on
 export const int SHEET_POST = 7;           // every word that would leave the computer
+export const int SHEET_DESCRIBE = 8;       // a mock-up: a picture asked for in words
+export const int SHEET_MENU = 9;           // the signal line: menu.cap
 
 // What can be pressed. The number after it says which one.
 export const int ACT_OPEN = 1;
@@ -48,9 +48,11 @@ export const int ACT_CALL = 20;
 export const int ACT_SINK = 21;
 export const int ACT_DROP = 22;
 export const int ACT_CARRY = 23;
-export const int ACT_MAY = 24;
 export const int ACT_FRONT = 25;
 export const int ACT_FOUND = 26;
+export const int ACT_MOVING = 27;          // 1: the picture moves; 0: it keeps still
+export const int ACT_DESCRIBE = 28;
+export const int ACT_TRY = 29;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
 export const int PICTURE_OWN = 5;
@@ -113,8 +115,13 @@ export struct Desk {
     int sheet_for;
     int sheet_locker;
     int sheet_pick;
-    int sheet_may;
+    Halyard line;           // the menu
     int picture;
+    bool moving;            // whether the picture may move
+    int calm;               // how ruffled its water is, of 100: 100 is as it was made
+    Tainted asked;          // what was typed to describe a picture
+    int asked_caret;
+    string answer;          // and what came of it
     bool own_ready;
     bool own_light;         // whether it is light behind the clock
     bool mic;               // whether Aldis can hear, and see
@@ -353,8 +360,9 @@ export struct Desk {
         }
         talk_act(self, what, n);
         // Yes and no on an assistant's sheet are settled in anchor_act, and nowhere else.
-        bool theirs = self.sheet >= SHEET_HELPERS && (what == ACT_SHEET_YES || what == ACT_SHEET_NO);
+        bool theirs = assistant_sheet(self.sheet) && (what == ACT_SHEET_YES || what == ACT_SHEET_NO);
         anchor_act(self, what, n);
+        menu_act(self, what, n);
         if (!theirs) { self.act_sheet(what, n); }
         anchor_tidy(self);
     }
@@ -366,9 +374,11 @@ export struct Desk {
     }
 
     void raise_sheet(int which, int for_) {
-        self.sheet = which; self.sheet_for = for_; self.sheet_pick = -1; self.sheet_may = MAY_READ;
+        self.sheet = which; self.sheet_for = for_; self.sheet_pick = -1;
         self.sheet_dirty = true; self.rail_dirty = true;
     }
+
+    void lower_sheet() { self.sheet = SHEET_NONE; self.rail_dirty = true; }
 
     void act_sheet(int what, int n) {
         if (what == ACT_PICTURES) { self.raise_sheet(SHEET_PICTURE, 0); }
@@ -378,18 +388,40 @@ export struct Desk {
             if (n == AT_PHOTOS) { self.sheet_locker = 4; }
             if (n == AT_ANCHOR) { self.sheet_locker = 1; }
         }
-        if (what == ACT_LET && self.picked >= 0) { self.raise_sheet(SHEET_LET, self.picked); }
-        if (what == ACT_SEND && self.picked >= 0) { self.raise_sheet(SHEET_SEND, self.picked); }
+        // Offering a thing to a program, or sending it, is the menu with that much already said.
+        if (what == ACT_LET && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); if (!can_be_changed(self.items[self.picked].t.kind)) { menu_act(self, ACT_VERB, DO_READ); } }
+        if (what == ACT_SEND && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); menu_act(self, ACT_VERB, DO_SEND); }
         if (self.sheet == SHEET_NONE) { return; }
         if (what == ACT_SHEET_LOCKER) { self.sheet_locker = n; self.sheet_pick = -1; self.sheet_dirty = true; }
         if (what == ACT_SHEET_PICK) { self.sheet_pick = n; self.sheet_dirty = true; }
-        if (what == ACT_MAY) { self.sheet_may = n; self.sheet_dirty = true; }
         if (what == ACT_PICTURE && n >= 0 && n <= PICTURE_OWN) {
             if (n != PICTURE_OWN || self.own_ready) { self.picture = n; }
             self.sheet_dirty = true; self.home_dirty = true;
         }
+        if (what == ACT_MOVING) { self.moving = n == 1; self.sheet_dirty = true; }
+        if (what == ACT_DESCRIBE) { self.answer = ""; self.raise_sheet(SHEET_DESCRIBE, 0); }
+        if (what == ACT_TRY && self.sheet == SHEET_DESCRIBE) { self.describe(); self.sheet_dirty = true; self.home_dirty = true; }
+        if (what == ACT_SHEET_NO && self.sheet == SHEET_DESCRIBE) { self.raise_sheet(SHEET_PICTURE, 0); return; }
         if (what == ACT_SHEET_NO) { self.sheet = SHEET_NONE; self.rail_dirty = true; }
-        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE)) { self.settle(); }
+        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_DESCRIBE)) { self.settle(); }
+    }
+
+    // A mock-up of asking for a picture. Nothing is made: a few words choose among the
+    // harbours there already are. Capstan AI is to take this place.
+    void describe() {
+        List<Tainted int> said = tainted_bytes(self.asked); int to = -1; int calm = -1; string how = "";
+        if (says_one("night moon moonlight", said)) { to = NIGHT; }
+        if (says_one("midday noon", said)) { to = MIDDAY; }
+        if (says_one("dawn sunrise morning", said)) { to = FIRST_LIGHT; }
+        if (says_one("dusk sunset evening", said)) { to = DUSK; }
+        if (says_one("calm still flat", said)) { calm = 45; how = "calm water"; }
+        if (says_one("windy rough breezy", said)) { calm = 190; how = "wind on the water"; }
+        if (to < 0 && calm < 0) { self.answer = "None of those words is one it knows yet, so nothing changed."; return; }
+        if (to >= 0) { self.picture = to; }
+        if (calm >= 0) { self.calm = calm; }
+        string which = "the picture you had"; if (to >= 0) { which = harbour_name(to); }
+        if (how.len() > 0) { which = $"{which}, with {how}"; }
+        self.answer = $"Chose {which}. Nothing new was drawn.";
     }
 
     // The person has chosen: this is the only place a program comes to hold anything.
@@ -402,15 +434,6 @@ export struct Desk {
             if (self.sheet_for == AT_ANCHOR) { self.give(pick, AT_ANCHOR, MAY_CHANGE, ""); }
             if (self.sheet_for == AT_ALDIS) { self.give(pick, AT_ALDIS, MAY_READ, "to send it"); start_send(self, pick); }
         }
-        if (self.sheet == SHEET_LET && pick < PROGRAMS && self.suits(pick, self.sheet_for)) {
-            string until = "";
-            if (pick == AT_LETTERS) { until = "until you close the letter"; }
-            if (pick == AT_PHOTOS) { until = "until you close it"; }
-            if (pick == AT_ALDIS) { until = "to send it"; }
-            self.give(self.sheet_for, pick, self.sheet_may, until);
-            self.open(pick);
-        }
-        if (self.sheet == SHEET_SEND) { self.write_down(self.sheet_for, $"You sent a copy to {friend(pick)}"); self.stale_all(); }
         self.sheet = SHEET_NONE;
         self.rail_dirty = true;
     }
@@ -427,6 +450,24 @@ export struct Desk {
     }
 }
 
+export string harbour_name(int k) {
+    if (k == DUSK) { return "harbour at dusk"; } if (k == FIRST_LIGHT) { return "first light"; } if (k == MIDDAY) { return "midday"; }
+    return "moonrise";
+}
+// Whether what was typed holds any of these words, given in small letters with a space between.
+bool says_one(string words, List<Tainted int> said) {
+    int from = 0;
+    for (int i = 0; i <= words.len(); i += 1) {
+        if (i < words.len()) { if (words.at(i) != 32) { continue; } }
+        for (int j = 0; j + i - from <= said.len(); j += 1) {
+            bool same = true;
+            for (int k = from; k < i; k += 1) { Tainted int c = said[j + k - from]; if (c >= 65 && c <= 90) { c += 32; } if (c != words.at(k)) { same = false; break; } }
+            if (same) { return true; }
+        }
+        from = i + 1;
+    }
+    return false;
+}
 export string program_name(int p) {
     if (p == AT_FILES) { return "My things"; }
     if (p == AT_ALDIS) { return "Aldis"; }
@@ -441,11 +482,9 @@ export string program_flag(int p) {
     if (p == AT_ANCHOR) { return "N"; }
     return program_name(p).slice(0, 1);
 }
-export string friend(int n) {
-    if (n == 0) { return contact_name(0); }
-    if (n == 1) { return "Sam Okafor"; }
-    return "Priya Nair";
-}
+export bool assistant_sheet(int sheet) { return sheet == SHEET_HELPERS || sheet == SHEET_TURN || sheet == SHEET_POST; }
+// The kinds that a program here can change, and not only read.
+export bool can_be_changed(int kind) { return kind == KIND_PLAN || kind == KIND_CODE; }
 export string day_name(int n) {
     if (n == 0) { return "Sunday"; } if (n == 1) { return "Monday"; } if (n == 2) { return "Tuesday"; } if (n == 3) { return "Wednesday"; }
     if (n == 4) { return "Thursday"; } if (n == 5) { return "Friday"; }
@@ -486,8 +525,8 @@ export Desk new_desk(int w, int h) {
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
     Helpers helpers = new_helpers();
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
-        locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, sheet_may: 0,
-        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
+        locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

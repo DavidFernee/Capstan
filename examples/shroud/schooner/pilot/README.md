@@ -8,6 +8,11 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 
 ## What can be done
 
+- **The menu**, a signal line: press Menu or Escape, or press a thing or a program with the right button. Instead of lists
+  of commands it builds one plain sentence, a flag at a time: what, what to do, who with. Only what
+  is possible is offered. Before anything is given, sent, taken back or switched on, it says what
+  will be different and shows who will be able to open the thing afterwards, then waits for "Do it".
+  Type to find; Enter takes the first, Backspace takes the last flag down, arrows move about.
 - **My things:** lockers, where things came from, finding by name, pictures or a list. Each thing
   shows who can open it, its marking, its checked kind and its history.
 - **Take back** what a program holds, and see the program lose it at once.
@@ -24,15 +29,24 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   and goes only when the person presses Send. An answer is a suggested change, shown in the code, to
   accept or discard; Undo puts it back. **No assistant is connected:** the answers are samples, the
   same whatever is asked, nothing is sent and no key is asked for.
-- **Change the picture:** four harbours, one that follows the hour, or any picture of your own.
-  The clock turns dark over a light picture.
+- **Change the picture:** four harbours that move, one that follows the hour, or your own picture,
+  GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
+  set to show less motion. The clock turns dark over a light picture.
+- **Describe one:** a mock-up. Capstan AI can't draw yet; for now a few words choose from the
+  harbours already here and how windy it is.
 
 ## What is where
 
 | File | What it does |
 |---|---|
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
-| `harbour.cap`, `brush.cap` | The four harbours, worked out in whole numbers, once: `harbour(which, w, h, unit)` |
+| `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
+| `../icons.cap` | Our 29 small icons, drawn from points |
+| `papers.cap` | What stands for each document: its own first words, rows or colours |
+| `keepsakes/` | The programs' objects and three photographs, and how Keel draws them |
+| `living.cap`, [`BACKGROUNDS.md`](BACKGROUNDS.md) | The moving picture, and the format anyone's background is written in: data that can draw and do nothing else. `living_test.sh` checks it |
+| `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them |
+| `harbour.cap`, `brush.cap` | The first still harbours, `harbour(which, w, h, unit)`, now used only for small prints |
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
@@ -50,6 +64,37 @@ told to it. Call `later` about ten times a second while it answers true: somethi
 gives Anchor letters of one width; without it the code is drawn in the ordinary ones. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
 
+## The programs' objects and the icons
+
+A program's mark is an object the system keeps for the programs it knows (a sea chest, a signalling
+lamp, a sealed letter, dividers, a camera, a spyglass; an anchor; dice and a globe wait for the
+Game Library and Mainmast), chosen by the program's own signed name. Any other program gets the signal
+flag of its first letter. A program never supplies a picture of itself. `put_emblems` and `photo_print` in
+`host.cap` take the pictures; without them the flags and simple drawings are used.
+
+`keepsakes/keepsakes.cap` builds the way `harbour-scene/plates.cap` does, below. Run it as
+`keepsakes WHICH DOTS SAMPLES STRIP STRIPS`: 0 to 8 are the objects (we used 256 dots, 72 samples) and 9 to 11 the
+photographs (800, 36). Join the strips as `WHICH.png` and run `keepsakes/pack.py`.
+
+All of it is our own drawing. The idea of choosing a thing, then an action, then a target is not new:
+Quicksilver and other launchers work that way. The signal line, the words, the look and the menu being
+where permission is given were worked out here. Nobody has cleared it against patents.
+
+## The moving harbour
+
+Keel's path tracer draws the parts once, ahead of time: the sky, the shore, a schooner and a ketch, at
+dusk, first light, midday and moonrise. `living.cap` then moves them in whole numbers: clouds drift,
+the sea is worked out row by row and mirrors what stands above it, the ships roll at anchor and the
+lamps glow. The schooner is Derwent Hunter and the ketch Rhona H, from the tall ships in PR #1377.
+
+To draw the parts again, put `harbour-scene/plates.cap` in `research/keel-twin` on that pull request's branch and
+build it with that directory's files. Run it as `plates WHAT LIGHT SCALE SAMPLES STRIP STRIPS` for
+each WHAT from 0 to 3, join the strips as `WHAT-LIGHT.png`, and run `harbour-scene/pack.py`. A set of four
+takes about ten minutes on four cores. `living/N-print.webp` are small stills of the result.
+
+On a program that draws into one area, such as Schooner's first desktop, `living_all(l, out, t)`
+draws everything at one dot to a point. `pack.py … coarse` makes smaller pictures for it.
+
 ## Limits
 
 - Aldis here is a picture of the program, not the program: it has no keys, no network and none of
@@ -61,7 +106,7 @@ point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
   trusted picker and be checked first.
 - `web/capstan_rt.h` is a stand-in for the Capstan runtime and carries none of its assurance.
 - Windows can be moved but not resized. There is no sign-in, settings or notices.
-- A program flies the first letter of its name that no program already there has: Aldis has A, so Anchor
-  has N. What happens when every letter is taken is not designed yet.
+- Without its picture, a program flies the first letter of its name that no program already there has:
+  Aldis has A, so Anchor has N. What happens when every letter is taken is not designed yet.
 - Anchor can't be typed in, and can't check or run anything: Schooner has no compiler yet.
 - Not in the test suite.

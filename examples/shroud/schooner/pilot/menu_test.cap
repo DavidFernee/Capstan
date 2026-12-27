@@ -1,0 +1,61 @@
+// The menu's rules: nothing is given, sent or switched on until the person says so, and a
+// press for anything the menu isn't offering does nothing. The same for assistants.   sh menu_test.sh
+
+int wrong(bool right, string what) { if (right) { return 0; } println($"WRONG: {what}"); return 1; }
+bool offers(Desk d, int act, int n) { List<Choice> l = offered(d); for (int i = 0; i < l.len(); i += 1) { if (l[i].act == act && l[i].n == n) { return true; } } return false; }
+
+int main() {
+    int bad = 0; Desk d = new_desk(1280, 800);
+    int held = d.grants.len();
+    // The water bill, read by Letters.
+    menu_act(d, ACT_MENU, 0); bad += wrong(d.sheet == SHEET_MENU, "it opens");
+    menu_act(d, ACT_DO, 0); bad += wrong(d.sheet == SHEET_MENU && d.grants.len() == held, "an empty line does nothing");
+    menu_act(d, ACT_VERB, DO_READ); bad += wrong(d.line.verb == DO_NONE, "no verb before there is a thing");
+    menu_act(d, ACT_HANG, 23); menu_act(d, ACT_VERB, DO_READ); menu_act(d, ACT_WITH, AT_LETTERS);
+    bad += wrong(sentence(d) == "Let Letters read Water bill", "the sentence");
+    bad += wrong(!d.holds(AT_LETTERS, 23), "nothing is given before it is told to");
+    menu_act(d, ACT_DO, 0); bad += wrong(d.holds(AT_LETTERS, 23) && !d.may_change(AT_LETTERS, 23), "then read, and no more");
+    bad += wrong(d.grants.len() == held + 1 && d.sheet == SHEET_NONE, "one thing to one program");
+    d.close(AT_LETTERS); bad += wrong(!d.holds(AT_LETTERS, 23), "and it goes with the letter");
+    // What isn't possible isn't offered, and pressing it anyway does nothing.
+    menu_act(d, ACT_MENU_FOR, 5); bad += wrong(!offers(d, ACT_VERB, DO_CHANGE), "a photograph can't be changed");
+    menu_act(d, ACT_VERB, DO_CHANGE); bad += wrong(d.line.verb == DO_NONE, "not even by its number");
+    bad += wrong(!offers(d, ACT_VERB, DO_TAKE), "nothing to take back");
+    menu_act(d, ACT_VERB, DO_READ); bad += wrong(!offers(d, ACT_WITH, AT_DRAFTING) && !offers(d, ACT_WITH, AT_FILES), "Drafting opens drawings only");
+    menu_act(d, ACT_WITH, AT_DRAFTING); menu_act(d, ACT_DO, 0); bad += wrong(d.grants.len() == held, "so it gets nothing");
+    menu_act(d, ACT_WITH, 999); menu_act(d, ACT_HANG, -5); menu_act(d, ACT_HANG, 99999); menu_act(d, ACT_MENU_FOR, 999); bad += wrong(d.line.kind == HANG_THING && d.line.what == 5 && d.line.with < 0, "numbers that stand for nothing");
+    // Steps back.
+    menu_act(d, ACT_LOWER, 0); bad += wrong(d.line.verb == DO_NONE, "one back"); menu_act(d, ACT_LOWER, 0); bad += wrong(d.line.kind == HANG_NONE, "two"); menu_act(d, ACT_LOWER, 0); bad += wrong(d.sheet == SHEET_NONE, "and away");
+    menu_act(d, ACT_HANG, 23); bad += wrong(d.line.kind == HANG_NONE, "nothing hangs when it is shut");
+    // The microphone waits; the camera isn't touched.
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_HANG, 2000); menu_act(d, ACT_VERB, DO_CALL); bad += wrong(!d.mic, "it can't hear yet");
+    menu_act(d, ACT_DO, 0); bad += wrong(d.mic && !d.cam, "sound only");
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_HUSH); bad += wrong(!d.mic && d.sheet == SHEET_NONE, "and off again at once");
+    // Taking back, from one and from all.
+    menu_act(d, ACT_MENU_FOR, 0); menu_act(d, ACT_VERB, DO_TAKE); menu_act(d, ACT_WITH, AT_ALDIS); bad += wrong(d.holds(AT_ALDIS, 0), "still held"); menu_act(d, ACT_DO, 0);
+    bad += wrong(!d.holds(AT_ALDIS, 0) && d.holds(AT_DRAFTING, 0), "only the one named");
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_HANG, 1000 + AT_DRAFTING); menu_act(d, ACT_VERB, DO_EMPTY); menu_act(d, ACT_DO, 0); bad += wrong(d.grants.len() == 1 && d.holds(AT_ANCHOR, TIDE_CLOCK), "everything of its own, and nothing of Anchor's");
+    // A copy is written in the thing's history and gives no program anything.
+    int notes = d.notes.len(); menu_act(d, ACT_MENU_FOR, 3); menu_act(d, ACT_VERB, DO_SEND); menu_act(d, ACT_WITH, 2); bad += wrong(d.notes.len() == notes && outcome(d).slice(0, 7) == "You hav", "it says James isn't checked");
+    menu_act(d, ACT_DO, 0); bad += wrong(d.notes.len() == notes + 1 && d.grants.len() == 1, "a copy leaves nothing held");
+    // Enter chooses only from what was typed.
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_FIRST, 0); bad += wrong(d.line.kind == HANG_NONE, "Enter on an empty box");
+    d.line.find = taint("TIDE"); menu_act(d, ACT_FIRST, 0); bad += wrong(d.line.kind == HANG_THING && d.items[d.line.what].t.name == "Tide times", "typed");
+    d.lower_sheet();
+    // Code goes to Anchor to be changed, and to nothing else.
+    d.take(TIDE_CLOCK, AT_ANCHOR, ""); menu_act(d, ACT_MENU_FOR, TIDE_CLOCK); menu_act(d, ACT_VERB, DO_CHANGE);
+    bad += wrong(offers(d, ACT_WITH, AT_ANCHOR) && offered(d).len() == 1, "Anchor, and only Anchor, may change code");
+    menu_act(d, ACT_WITH, AT_ANCHOR); menu_act(d, ACT_DO, 0); bad += wrong(d.may_change(AT_ANCHOR, TIDE_CLOCK), "and then it may");
+    // An assistant is turned on only from the sheet that says so, and nothing is sent without Send.
+    d.act(ACT_TURN, HELP_CLAUDE * 2 + 1); d.act(ACT_SHEET_YES, 0); bad += wrong(!is_on(d.helpers, HELP_CLAUDE), "not without its sheet");
+    d.act(ACT_MENU, 0); d.act(ACT_TURN, HELP_CLAUDE * 2 + 1); d.act(ACT_SHEET_YES, 0); d.lower_sheet(); bad += wrong(!is_on(d.helpers, HELP_CLAUDE), "nor from the menu");
+    d.act(ACT_HELPERS, 0); d.act(ACT_TURN, HELP_CLAUDE * 2 + 1); bad += wrong(d.sheet == SHEET_TURN && !is_on(d.helpers, HELP_CLAUDE), "asked first");
+    d.act(ACT_SHEET_YES, 0); d.act(ACT_SHEET_YES, 0); bad += wrong(is_on(d.helpers, HELP_CLAUDE) && !is_on(d.helpers, HELP_CHATGPT) && d.sheet == SHEET_NONE, "then on, and only that one");
+    int left = sends_left(d.helpers);
+    d.work.words = taint("Why?"); d.act(ACT_ASKING, 0); bad += wrong(d.sheet == SHEET_POST && !anchor_later(d), "it waits on the sheet");
+    d.act(ACT_MENU, 0); bad += wrong(reply_state(d.work.end) != REPLY_WAITING && sends_left(d.helpers) == left, "opening the menu sends nothing");
+    d.act(ACT_SHEET_YES, 0); d.lower_sheet(); bad += wrong(reply_state(d.work.end) != REPLY_WAITING && sends_left(d.helpers) == left, "nor does a yes meant for something else");
+    d.act(ACT_ASKING, 0); d.act(ACT_SHEET_YES, 0); bad += wrong(reply_state(d.work.end) == REPLY_WAITING && sends_left(d.helpers) == left - 1, "Send sends it, once");
+    if (bad == 0) { println("menu: every check passed"); return 0; }
+    println($"menu: {bad} wrong"); return 1;
+}

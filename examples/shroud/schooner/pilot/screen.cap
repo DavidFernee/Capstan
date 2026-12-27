@@ -37,6 +37,8 @@ export struct Screen {
     int lo;                                 // spots are cut off above and below these
     int hi;
     List<Pixmap> prints;                    // the four harbours, small; then the person's own picture
+    List<Pixmap> photos;                    // three more photographs, or none
+    List<Pixmap> emblems;                   // the programs' objects in a row, at three sizes; or none
     Pixmap faces;                           // Aldis's sample people, or one dot
 
     void start(int w, int h) {
@@ -80,15 +82,18 @@ export struct Screen {
     // A photograph, cut to fill the space.
     void picture(int which, int x, int y, int w, int h) {
         if (which >= self.prints.len()) { self.flood(x, y, w, h, 0xFF29424C); return; }
-        Pixmap a = self.prints[which];
+        // The harbours are cut to keep the ship.
+        int keep = 50; if (which < HARBOURS) { keep = 86; }
+        self.print(self.prints[which], keep, x, y, w, h);
+    }
+    // The same for any photograph; what is cut off its sides comes `keep` of a hundred from the left.
+    void print(Pixmap a, int keep, int x, int y, int w, int h) {
         Pixmap pm = self.p.cv.pm;
         Rect c = self.p.cv.clip();
         int ow = w * DOTS; int oh = h * DOTS;
         Tainted int cw = a.w; Tainted int ch = a.h;
         if (a.w * oh > a.h * ow) { cw = a.h * ow / oh; } else { ch = a.w * oh / ow; }
-        Tainted int sx = (a.w - cw) / 2; Tainted int sy = (a.h - ch) / 2;
-        // The harbours are cut to keep the ship.
-        if (which < HARBOURS) { sx = (a.w - cw) * 86 / 100; }
+        Tainted int sx = (a.w - cw) * keep / 100; Tainted int sy = (a.h - ch) / 2;
         for (int j = 0; j < oh; j += 1) {
             int yy = y * DOTS + j;
             if (yy < c.y || yy >= c.bottom()) { continue; }
@@ -157,6 +162,12 @@ export struct Screen {
         if (item == 0) { self.kitchen(x, y, w, h, 0); return; }
         if (it.look == 90) { self.sail_plan(x, y, w, h); return; }
         if (it.t.kind == KIND_CODE) { code_sheet(self, x, y, w, h); return; }
+        if ((it.t.kind == KIND_PHOTO || it.t.kind == KIND_FILM) && it.look >= HOUSE_PHOTO && it.look - HOUSE_PHOTO < self.photos.len()) {
+            self.print(self.photos[it.look - HOUSE_PHOTO], 50, x, y, w, h);
+            if (it.t.kind == KIND_FILM) { int mid = x * 10 + w * 5; int cy = y * 10 + h * 5; int r = int_min(h, 200) * 17 / 10; self.p.disc(mid, cy, r, 0xD0081820); self.p.fill(shape("M -40 -60 L 65 0 L -40 60 Z", mid, cy, r * 8 / 10), WHITE); }
+            return;
+        }
+        if (paper(self.p, it.t.name, it.t.kind, x, y, w, h)) { return; }
         preview(self.p, it.t.kind, it.look, x, y, w, h);
     }
 
@@ -226,6 +237,17 @@ export struct Screen {
         draw_glyphs(self.p.cv, f, tenths(size), dots, 0, dots.len(), pen, pts(y), color);
     }
 
+    // What has been typed into a box one line high, sliding so that the caret stays in sight; no caret if it is below nought.
+    void field_text(List<Tainted int> cps, int caret, int x, int y, int w, int ink) {
+        Font f = self.fonts[SANS]; Canvas cv = self.p.cv;
+        cv.push_clip(rect(pts(x), pts(y - 24), pts(w), pts(36)));
+        Tainted int before = text_width(f, tenths(150), cps, 0, clamp_in(caret, 0, cps.len()));
+        Tainted int slide = max_in(0, before - pts(w - 12));
+        draw_glyphs(cv, f, tenths(150), cps, 0, cps.len(), pts(x + 1) - slide, pts(y), ink);
+        if (caret >= 0) { cv.fill_rect(rect(pts(x + 1) - slide + before, pts(y - 15), 3 * FX, pts(20)), solid(0xFFC2541E)); }
+        cv.pop_clip();
+    }
+
     // ---- buttons ----------------------------------------------------------------------
 
     void button(string s, int x, int y, int w, int h, int fill, int ink, int act, int n) {
@@ -239,9 +261,31 @@ export struct Screen {
         self.spot(x, y, w, h, act, n, label, false);
     }
 
+    // A program's mark. The system chooses it from the program's own signed name: an object it
+    // keeps for the programs it knows, and the signal flag of its first letter for any other. A
+    // program never supplies a picture of itself.
     void mark(int prog, int x, int y, int s) {
+        int k = emblem_of(program_name(prog));
+        if (k >= 0 && self.emblems.len() > 0) { self.emblem(k, x, y, s); return; }
         if (prog == AT_FILES) { drawers(self.p, x, y, s); return; }
         flag(self.p, program_flag(prog), x, y, s);
+    }
+
+    void emblem(int k, int x, int y, int s) {
+        int o = s * DOTS; int level = 0;
+        while (level + 1 < self.emblems.len()) { if (self.emblems[level + 1].h < o) { break; } level += 1; }
+        Pixmap a = self.emblems[level]; Pixmap pm = self.p.cv.pm; Rect c = self.p.cv.clip(); int side = EMBLEM >> level;
+        for (int j = 0; j < o; j += 1) {
+            int yy = y * DOTS + j; if (yy < c.y || yy >= c.bottom()) { continue; }
+            int fy = clamp((j * 2 + 1) * side * 128 / o - 128, 0, (side - 1) * 256 - 1); int ry = (fy >> 8) * EMBLEMS * side + k * side;
+            for (int i = 0; i < o; i += 1) {
+                int xx = x * DOTS + i; if (xx < c.x || xx >= c.right()) { continue; }
+                int fx_ = clamp((i * 2 + 1) * side * 128 / o - 128, 0, (side - 1) * 256 - 1); int at = ry + (fx_ >> 8);
+                Tainted int top = blend4(a.px[at], a.px[at + 1], fx_ & 255); Tainted int low = blend4(a.px[at + EMBLEMS * side], a.px[at + EMBLEMS * side + 1], fx_ & 255);
+                Tainted int dot = blend4(top, low, fy & 255); if (dot == 0) { continue; }
+                Tainted int to = yy * pm.w + xx; self.dots[to] = dot + thin(self.dots[to], 256 - ch_a(dot) * 256 / 255);
+            }
+        }
     }
 
     // The band over a window is the system's: whose it is, how what it shows is marked, and
@@ -266,7 +310,21 @@ export struct Screen {
     }
 }
 
-Tainted int thin(Tainted int c, int cover) {
+// Between two colours that have an alpha, t of 256.
+Tainted int blend4(Tainted int a, Tainted int b, int t) { return thin(a, 256 - t) + thin(b, t); }
+
+export const int HOUSE_PHOTO = 5;          // which of the lockers' things the first of the photographs stands for
+export const int PHOTOS = 3;
+export const int EMBLEM = 128;             // dots along one side of an object
+export const int EMBLEMS = 9;
+export const int EMBLEM_FIND = 5;
+int emblem_of(string name) {
+    if (name == "My things") { return 0; } if (name == "Aldis") { return 1; } if (name == "Letters") { return 2; } if (name == "Drafting") { return 3; }
+    if (name == "Photographs") { return 4; } if (name == "Anchor") { return 6; } if (name == "Game Library") { return 7; } if (name == "Mainmast") { return 8; }
+    return -1;
+}
+
+Tainted int thin(Tainted int c, Tainted int cover) {
     return ((ch_a(c) * cover / 256) << 24) | ((ch_r(c) * cover / 256) << 16) | ((ch_g(c) * cover / 256) << 8) | (ch_b(c) * cover / 256);
 }
 
