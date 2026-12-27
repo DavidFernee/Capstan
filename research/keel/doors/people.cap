@@ -93,11 +93,6 @@ export struct KeelPerson {
     Pixmap photo(KeelCare care) {
         Paints paints = paints();
         Athlete a = self.athlete(paints);
-        int wide = 440;
-        int samples = 4;
-        if (care == KeelCare.Quick) { a.coarse = 2000; }
-        if (care == KeelCare.Good) { wide = 640; samples = 16; }
-        if (care == KeelCare.Fine) { wide = 880; samples = 48; }
         // A movement takes them across the ground, so the camera follows; a jump is seen leaving it, so its height does not.
         int across = 0;
         int along = 60;
@@ -105,10 +100,7 @@ export struct KeelPerson {
             across = moment.n[0];
             along = moment.n[2];
         }
-        Camera_ camera = view_(paints, mm3(across, a.b.tall / 2, along), -40, 9500, 1000, 175, 6);
-        a.enter(camera);
-        if (care != KeelCare.Quick) { grassed(camera); }
-        return camera.take(wide, wide * 5 / 4, samples);
+        return keel_photo_of(a, paints, care, across, along);
     }
 
     bool chose_a_body() {
@@ -116,6 +108,19 @@ export struct KeelPerson {
         return self.sex != NOT_SAID || self.tall_mm != NOT_SAID || self.kilograms != NOT_SAID || self.years != NOT_SAID
             || self.fitness != NOT_SAID;
     }
+}
+
+// The same photograph of somebody who has been made and dressed already, with the camera on a place so far across and ahead, mm.
+export Pixmap keel_photo_of(Athlete a, Paints paints, KeelCare care, int across, int ahead) {
+    int wide = 440;
+    int samples = 4;
+    if (care == KeelCare.Quick) { a.coarse = 2000; }
+    if (care == KeelCare.Good) { wide = 640; samples = 16; }
+    if (care == KeelCare.Fine) { wide = 880; samples = 48; }
+    Camera_ camera = view_(paints, mm3(across, a.b.tall / 2, ahead), -40, 9500, 1000, 175, 6);
+    a.enter(camera);
+    if (care != KeelCare.Quick) { grassed(camera); }
+    return camera.take(wide, wide * 5 / 4, samples);
 }
 
 // Somebody. The same number is always the same person.

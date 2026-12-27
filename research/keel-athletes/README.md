@@ -143,6 +143,26 @@ Making somebody takes about two minutes on one core. `moving_person(a,paints)` d
 
 Loose cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
 
+## Clothes
+
+Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`, `lib/cloth_limbs`, `lib/cloth_moving`):
+
+1. It stays outside the skin, and garments stay in the order they were put on: shorts first, then a shirt.
+2. A hand or a forearm presses cloth in and takes the cloth about it along, so it makes a dent and not a hole. It never goes through.
+3. A raised thigh pushes cloth aside: a shirt lies over it, and the leg of a pair of shorts hangs from it, close on top and loose below.
+4. Skin and shorts that something covers lie 8 mm further in, and close to the hips, so there is nothing to come through with. This fades out before any edge one can look in at.
+5. A shirt hangs from the hips in one piece, so its hem does not tear over a raised thigh. Where a fold still dips into what is under it, that gives way inward as far as the body lets it, and what might still show through is not drawn: a bit of shorts goes undrawn only while the shirt covers it well. No thread is drawn out to more than twice its length and 1 mm.
+6. Knit worn close folds where a joint bends, at the hip, seat, knee, elbow, armpit, ankle and waist, and is smooth again when it straightens (`lib/creases`). `moving_person` gives these to whatever lies on the skin with nothing loose over it. Where they lie, how high they stand and how soon they come is set by eye.
+7. Close cloth shares the pull with the cloth beside it, so it stretches across a hip and does not tear there. What lies on other close cloth, a leotard on tights, is held to it, as far off it as it was put on. Tights under a leotard, and skin under both, are not drawn further than about 12 mm in from the edge, and in that last strip the edge presses in what is under it, as elastic does.
+
+A program that carries close clothes itself gets rules 6 and 7 from `lib/layered`, which is in none of the shared lists, since only dancers and the like wear one close thing over another: name it after `lib/borne`. First `shares_evened(l[i],CREASE_PULL)` for each piece worn close, then `find_what_gives(b,rest,l)` for all of them, then `on=held_close(b,rest,l,close,seed)`, where `close` says which of `l` they are, innermost first; and in each pose, once all has been carried, `ride_on(on,o)`.
+
+- **In a still**, `enter` hangs the clothes by these rules. **Moving**, `moving_person` measures once what there is to keep and `at_rig` keeps to it in every pose. `w.clothes.off=true` leaves it out, to see the difference.
+- **A garment that swings by itself**, such as a tutu, keeps its own points off the body with `cloth_leg`, `cloth_arm` and `cloth_hand`: `l.keep(x,y,z,more)` says where a point has to go. A push is not speed: a cloth that takes it for speed is flung. An arm always counts as over a skirt, however low it hangs when the skirt first settles; pass 1 for `was` to `cloth_side` where it begins under what is worn, as under a cloak.
+- **Only cloth from `lib/tailor` is dented smoothly**, as its corners are drawn between those of a coarser cloth. Other garments are kept out corner by corner.
+
+What it cost before rule 5 and 6 came in, on one core through the C back end, for a whole person whose shirt and shorts have 650,000 corners: 59 thousandths of a second to pose them without the rules, 114 with them, and 205 when a hand presses on cloth. It grows with the number of corners, so people made lighter for a crowd or a game pay less; that has not been timed. What there is to keep takes 2 to 3 seconds to find, once.
+
 ## Meeting other things
 
 `touch_of(clay,place,reach)` in `lib/touch` says how far any place is from somebody's skin, which way is out, and which part is nearest. `rounds_of` gives 70 rounded pieces that cover the same body, always in the same order, for a physics engine; `rounds_at` carries them to another pose. Neither moves anybody: that is for whoever keeps bodies and things apart.
@@ -309,6 +329,8 @@ According to PubMed, where most of these papers were found.
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
+| A man and a woman in shirt and shorts, carried into six poses | On their feet, shorts come through the shirt in 183 places at the most on the man and 308 on the woman (1,108 and 1,401 without the rules); sitting, in 676 and 829 (2,343 and 3,425). Hems and cuffs are torn at 1 and 5 edges, all poses together (10 and 13). The check asks for none on their feet and few sitting, so it fails on these |
+| A leotard's shape over tights on one woman, standing, in a deep plié and with a leg up (`layered_checks`) | The tights come through in 0, 0 and 16 places (20, 61 and 208 without the rules) |
 | Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:
@@ -436,6 +458,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
+- **Cloth.** Folds of one garment still cross each other, between the legs of a pair of shorts above all, and in up to two and a half times as many places as without the rules; it does not show at the size of a whole figure. Close under an arm, cloth still meets skin, and with hands on hips a woman's shirt is in her forearms at a few more places than without the rules (180 against 172, six poses together). With both arms up, the cloth in front of the shoulders stands off in a flap. Carried cloth does not swing. In the crease of a raised thigh, and in the lap of someone sitting, shorts still come through a shirt near its hem, a quarter to a third as often as without the rules. `cloth_checks` fail on these: 3 of 5 pass for the man, 2 of 5 for the woman.
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
