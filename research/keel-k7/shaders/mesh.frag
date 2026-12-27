@@ -412,9 +412,9 @@ void main(){
         // It hangs in soft flutes from the chest, is drawn from the armpit towards the far hip, and crumples where the body bends.
         float flute=n12(vec2(vL.x*21.+y*1.7,vL.z*23.-y*1.3)),drag=n12(vec2((y-w*1.15)*21.+sd*4.,(y+w)*3.4+vL.x*9.)),bent=n12(vec2(y*27.+vL.z*7.+vL.x*5.,vL.x*11.-vL.z*9.));
         float pit=smoothstep(.05,.13,w)*smoothstep(1.08,1.22,y)*smoothstep(1.42,1.36,y),waist=exp(-pow((y-1.07)/.055,2.));
-        float h=arm?n12(vec2(sin(an)*1.3+sd*5.,y*26.+cos(an)*1.1))*.0060:flute*.016*up+drag*.0085*pit+bent*.0065*waist;
+        float h=arm?n12(vec2(sin(an)*1.3+sd*5.,y*26.+cos(an)*1.1))*.0060:flute*.026*up+drag*.0095*pit+bent*.0065*waist;
         N=bump(N,h,1.);N=bump(N,cell*.00022,knit);alb*=mix(1.,.84+.18*cell,knit);cavity=mix(1.,.80+.24*(arm?h/.006:mix(mix(flute,bent,waist),drag,pit)),.75);
-        alb+=alb*.22*pow(1.-abs(dot(N,V)),2.5);rough=.92; // the loose fibres of cotton catch the light at the edges
+        alb+=alb*.22*pow(1.-abs(dot(N,V)),2.5);rough=.92;spec=.35;trans=.06; // the loose fibres of cotton catch the light at the edges
       }else if((int(vC.b*255.+.5)&3)==2){ // a polo: honeycomb pique, a placket to the third button. The crew's is tipped in gold and white
         bool crew=(int(vC.g*255.+.5)&3)==1;
         vec2 k=g/vec2(.0021,.0018);k.x+=.5*mod(floor(k.y),2.);vec2 f=fract(k)-.5;float cell=smoothstep(.16,.44,length(f));alb*=mix(1.,.80+.24*cell,nr);N=bump(N,cell*.00030*nr,1.);float hang=fbm(vec2(vL.z*9.+vL.x*5.,y*3.1+vL.x*4.)+4.);N=bump(N,hang*.010,.9);alb*=.95+.08*hang;

@@ -111,9 +111,9 @@ void on_the_back(Soup s,Person k,string word,int y,int high,int arch){
 }
 // Seen from behind, his left is on the left: z falls as the word goes on.
 P3 stitch(Body b,int x,int y,int high,int wide,int arch,int a,int c){int z=-(x+(a+c*180/1000)*high/1000);int h=y+c*high/1000+arch-arch*(z*2)/m_max(wide,1)*(z*2)/m_max(wide,1);if(let m=b.made){if(let _g=m.shirt){int on=m.out_through(p3(0,h,z),p3(16384,0,0),3200);if(on>0){return p3((on+14)*4,h*4,z*4);}}}int out_=to_skin(b,0,h,z,16384,0,3600);return p3((out_+138)*4,h*4,z*4);}
-// The tail of a shirt rides on the thighs as the trousers do, share for share, or a knee that is lifted would come through it. In the middle it lies across both.
+// The tail of a shirt rides on the thighs as the trousers do, share for share, or a knee that is lifted would come through it. In the middle, where it lies across both, less.
 void goes_with_the_thigh(Soup s,int at_,int y,int z){
-    if(y>9850){return;}int w=250*(9850-y)/400;if(y<9450){w=250+400*(9450-y)/550;}if(y<8900){w=m_min(650+374*(8900-y)/700,1024);}w=w*m_min(m_abs(z),250)/250;int thigh=7;if(z<0){thigh=10;}
+    if(y>9850){return;}int w=250*(9850-y)/400;if(y<9450){w=250+400*(9450-y)/550;}if(y<8900){w=m_min(650+374*(8900-y)/700,1024);}w=w*(640+m_min(m_abs(z),900)*4/10)/1000;int thigh=7;if(z<0){thigh=10;}
     s.t[at_+3]=thigh*256;s.t[at_+4]=m_min(w*64,65535);
 }
 // A shirt's tail lies over the trousers: they are left out where it hides them, and near its hem it hangs outside whatever of them stands out furthest that way. Tenths.
@@ -122,11 +122,30 @@ void tail_out(Soup s,int from,int to,int trousers){
     int low=1<<30;for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){low=m_min(low,s.t[i+4+c*5]);}}int base=low-300;List<int> out_=new List<int>(TAIL_LEVELS*TAIL_ROUND,0);
     for(int i=0;i<s.t.len();i+=18){if((i>=from&&i<to)||s.t[i+1]!=CLOTH||s.t[i+2]!=trousers){continue;}int least=1<<30;for(int c=0;c<3;c+=1){least=m_min(least,s.t[i+4+c*5]);}
         for(int c=0;c<3;c+=1){for(int e=1;e<=2;e+=1){int a=i+3+c*5;int b=i+3+(c+e)%3*5;int x=(s.t[a]*2+s.t[b])/3;int y=(s.t[a+1]*2+s.t[b+1])/3;int z=(s.t[a+2]*2+s.t[b+2])/3;int l=(y-base)/100;if(y<base||l>=TAIL_LEVELS){continue;}int far=m_isqrt(x*x+z*z);int w=turn_to(x,z)*TAIL_ROUND/4096;for(int d=-1;d<=1;d+=1){for(int f=-1;f<=1;f+=1){int l2=l+f;if(l2<0||l2>=TAIL_LEVELS){continue;}int j=l2*TAIL_ROUND+(w+d+TAIL_ROUND)%TAIL_ROUND;out_[j]=m_max(out_[j],far);}}}}
-        if(least>low+450){for(int c=0;c<3;c+=1){for(int q=0;q<3;q+=1){s.t[i+3+c*5+q]=s.t[i+3+q];}}}}
+        if(least>low+280){for(int c=0;c<3;c+=1){for(int q=0;q<3;q+=1){s.t[i+3+c*5+q]=s.t[i+3+q];}}}}
     for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){int a=i+3+c*5;int x=s.t[a];int y=s.t[a+1];int z=s.t[a+2];int l=(y-base)*1024/100-512;if(l>=(TAIL_LEVELS-1)*1024){continue;}l=m_max(l,0);int turn=turn_to(x,z)*TAIL_ROUND-2048;int w=(turn+4096*TAIL_ROUND)/4096;int part=(turn+4096*TAIL_ROUND)%4096;int l0=l/1024;int up=l%1024;
         int one=out_[l0*TAIL_ROUND+w%TAIL_ROUND]*(4096-part)/4096+out_[l0*TAIL_ROUND+(w+1)%TAIL_ROUND]*part/4096;int two=out_[(l0+1)*TAIL_ROUND+w%TAIL_ROUND]*(4096-part)/4096+out_[(l0+1)*TAIL_ROUND+(w+1)%TAIL_ROUND]*part/4096;int need=(one*(1024-up)+two*up)/1024+45;
         goes_with_the_thigh(s,a,y,z);
         int far=m_max(m_isqrt(x*x+z*z),1);int fade=m_clamp((low+1900-y)*1024/1000,0,1024);if(need>far&&need>45){int r=far+(need-far)*fade/1024;s.t[a]=x*r/far;s.t[a+2]=z*r/far;}}}
+}
+// Cloth does not follow a body into its hollows. Below the arms a shirt hangs from the chest to where the hips stand out, and goes straight across from one side of
+// the seat to the other, though it is drawn in a little. The sleeves are left alone.
+const int FALL_LEVELS=24;const int FALL_EACH=160;const int DRAWN_IN=700;       // how far it goes towards hanging straight, thousandths
+bool of_a_sleeve(int code){int a=code&15;int b=(code>>8)&15;return (a>=3&&a<=6)||(b>=3&&b<=6);}
+void hangs_straight(Soup s,int from,int to){
+    int low=1<<30;for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){low=m_min(low,s.t[i+4+c*5]);}}int n=FALL_LEVELS*TAIL_ROUND;List<int> is_=new List<int>(n,0);
+    for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){int a=i+3+c*5;int l=(s.t[a+1]-low)/FALL_EACH;if(l>=FALL_LEVELS||of_a_sleeve(s.t[a+3])){continue;}int j=l*TAIL_ROUND+turn_to(s.t[a],s.t[a+2])*TAIL_ROUND/4096;is_[j]=m_max(is_[j],m_isqrt(s.t[a]*s.t[a]+s.t[a+2]*s.t[a+2]));}}
+    // Where no corner fell its neighbours say how far out it is.
+    for(int pass=0;pass<4;pass+=1){List<int> was=new List<int>();for(int j=0;j<n;j+=1){was.push(is_[j]);}for(int j=0;j<n;j+=1){if(was[j]>0){continue;}int l=j/TAIL_ROUND;int w=j%TAIL_ROUND;int a=was[l*TAIL_ROUND+(w+1)%TAIL_ROUND];int b=was[l*TAIL_ROUND+(w+TAIL_ROUND-1)%TAIL_ROUND];if(a>0&&b>0){is_[j]=(a+b)/2;}else{is_[j]=m_max(a,b);}}}
+    List<int> want=new List<int>();for(int j=0;j<n;j+=1){want.push(is_[j]);}
+    for(int l=0;l<FALL_LEVELS;l+=1){for(int w=0;w<TAIL_ROUND;w+=1){int most=is_[l*TAIL_ROUND+w];for(int d=1;d<=9;d+=1){for(int e=1;e<=9;e+=1){int a=is_[l*TAIL_ROUND+(w+TAIL_ROUND-d)%TAIL_ROUND];int b=is_[l*TAIL_ROUND+(w+e)%TAIL_ROUND];
+        int under=(a*m_sin(d*4096/TAIL_ROUND)+b*m_sin(e*4096/TAIL_ROUND))/16384;if(under>0){most=m_max(most,a*b/under*m_sin((d+e)*4096/TAIL_ROUND)/16384);}}}want[l*TAIL_ROUND+w]=most;}}
+    List<int> hung=new List<int>();for(int j=0;j<n;j+=1){hung.push(want[j]);}
+    for(int l=1;l<FALL_LEVELS-1;l+=1){for(int w=0;w<TAIL_ROUND;w+=1){int most=want[l*TAIL_ROUND+w];for(int d=0;d<l;d+=1){for(int e=l+1;e<FALL_LEVELS;e+=1){int a=want[d*TAIL_ROUND+w];int b=want[e*TAIL_ROUND+w];if(b>0){most=m_max(most,a+(b-a)*(l-d)/(e-d));}}}hung[l*TAIL_ROUND+w]=most;}}
+    for(int i=from;i<to;i+=18){for(int c=0;c<3;c+=1){int a=i+3+c*5;if(of_a_sleeve(s.t[a+3])){continue;}int x=s.t[a];int z=s.t[a+2];int up=m_max((s.t[a+1]-low)*1024/FALL_EACH-512,0);if(up>=(FALL_LEVELS-1)*1024){continue;}int l=up/1024;up=up%1024;
+        int turn=(turn_to(x,z)*TAIL_ROUND-2048+4096*TAIL_ROUND);int w=turn/4096;int part=turn%4096;int more=0;
+        for(int d=0;d<2;d+=1){for(int e=0;e<2;e+=1){int j=(l+d)*TAIL_ROUND+(w+e)%TAIL_ROUND;int share=(1024-up)*(1-d)+up*d;share=share*((4096-part)*(1-e)+part*e)/4096;more+=m_max(hung[j]-is_[j],0)*share/1024;}}
+        int far=m_max(m_isqrt(x*x+z*z),1);int r=far+more*DRAWN_IN/1000;s.t[a]=x*r/far;s.t[a+2]=z*r/far;}}
 }
 export void torso(Soup s,Person k){
     Body bd=flesh(k.build,TRUNK);Body limb=flesh(k.build,LIMBS);
@@ -184,7 +203,7 @@ export void torso(Soup s,Person k){
         t=new List<int>();ring(t,76,12,side*110,38,12,ft,0);ring(t,10,11,side*111,48,11,ft,0);ring(t,-60,12,side*113,53,12,ft,0);ring(t,-150,14,side*119,52,12,ft,0);ring(t,-206,18,side*123,20,10,ft,0);loft(s,CLOTH,0x15120E,t,14,false,2,0,0);
         int laces=s.t.len();for(int i=0;i<4;i+=1){P3 a=p3(-420-i*190,1000-i*62,side*(1130+i*10));tube(s,CLOTH,0x8A7B5C,p_add(a,0,0,-200),p_add(a,-60,-14,200),17,17,6,true);}bind_from(s,laces,ft);
     }
-    if(shirt1>shirt0){tail_out(s,shirt0,shirt1,k.wears.trousers);}
+    if(shirt1>shirt0){tail_out(s,shirt0,shirt1,k.wears.trousers);hangs_straight(s,shirt0,shirt1);}
     if(k.wears.vest!=0){if(let m=k.build.made){m.wearing(true);}int from=s.t.len();lifejacket(s,k,top,cut_);marked_as(s,from,A_LIFEJACKET);}
     if(let m=k.build.made){m.wearing(false);}
 }

@@ -76,13 +76,15 @@ export void goes_with(List<int> to,int bone,int w){
     if(k==0){one=1;two=arm;}else if(k==1){one=arm;two=arm;}else if(k==2){one=arm;}else if(k==6){one=0;two=leg;}else if(k==7){one=leg;two=leg;}else if(k==8){one=leg;two=leg+1;}else if(k==9){one=leg+1;two=leg+1;}else if(k==10){one=leg+1;two=leg+2;}else if(k==11){one=leg+2;two=leg+2;}
     to[one]=to[one]+w/2;to[two]=to[two]+w-w/2;
 }
+// The turned-down part of a collar lies on the shoulders with nothing to spare, and they would come through it as an arm goes up: it is let out by 3 mm. Fortieths of a millimetre.
+P3 clear_of_the_shoulders(P3 p){int far=m_max(m_isqrt(p.x*p.x+p.z*p.z),1);return p3(p.x+p.x*100/far,p.y+70,p.z+p.z*100/far);}
 export Garment? worn_from(Tainted t,Made m){
     Numbers f=new Numbers{t:t,i:0,ended:false};int n=f.next(MOST_CORNERS);int tris=f.next(MOST_CORNERS*2);int _tall=f.next(4000);if(n<3||tris<1){return none;}
     Garment o=new Garment{at_:new List<int>(),code:new List<int>(),along_:new List<int>(),tri:new List<int>(),piece:new List<int>(),edge:new List<int>()};P3 hip=m.hips;List<int> here_=new List<int>();
     for(int i=0;i<n;i+=1){P3 p=f.place(80000);P3 v=f.place(16384);int _own=f.next(0xFFFFFF);int piece=m_clamp(f.next(6),0,6);int _wet=f.next(1000);int high=f.next(40000);
         List<int> on=new List<int>(13,0);for(int g=0;g<4;g+=1){int bone=f.next(63);int share=f.next(1024);if(share>0&&bone>=0){goes_with(on,bone,share);}}int across=f.next(40000);int edge=m_max(f.next(99999),0);if(piece==5&&(high>-4800||m_abs(across)<8000)){edge=99999;}
         int b0=0;for(int g=0;g<13;g+=1){if(on[g]>on[b0]){b0=g;}}int first=m_max(on[b0],1);on[b0]=-1;int b1=0;for(int g=0;g<13;g+=1){if(on[g]>on[b1]){b1=g;}}int second=m_max(on[b1],0);int w=second*1024/(first+second);if(w<6){w=0;b1=b0;}
-        P3 q=p3(hip.x-p.z,hip.y+p.y,hip.z+p.x);here_.push(q.x);here_.push(q.y);here_.push(q.z);Undone u=at_rest_(m.held,b0,b1,w,q,p3(-v.z/64,v.y/64,v.x/64));o.at_.push(u.at_.x);o.at_.push(u.at_.y);o.at_.push(u.at_.z);o.code.push(b0+b1*256);o.along_.push(w*64);o.piece.push(piece);o.edge.push(edge);}
+        P3 q=p3(hip.x-p.z,hip.y+p.y,hip.z+p.x);here_.push(q.x);here_.push(q.y);here_.push(q.z);Undone u=at_rest_(m.held,b0,b1,w,q,p3(-v.z/64,v.y/64,v.x/64));P3 to=u.at_;if(piece==IS_LEAF_){to=clear_of_the_shoulders(to);}o.at_.push(to.x);o.at_.push(to.y);o.at_.push(to.z);o.code.push(b0+b1*256);o.along_.push(w*64);o.piece.push(piece);o.edge.push(edge);}
     for(int i=0;i<tris;i+=1){int a=f.next(1<<30);int b=f.next(1<<30);int c=f.next(1<<30);if(m_min(a,m_min(b,c))<0||m_max(a,m_max(b,c))>=n){return none;}o.tri.push(a);o.tri.push(b);o.tri.push(c);}
     if(f.ended){return none;}List<bool> hides=beneath(m.stood,m.faced_,here_,o.tri,o.piece,1280);m.hid=new List<int>();for(int i=0;i<hides.len();i+=1){int one=0;if(hides[i]){one=1;}m.hid.push(one);}return o;                       // the skin it hides, in the pose it was hung in
 }
