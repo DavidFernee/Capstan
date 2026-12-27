@@ -14,3 +14,5 @@
   professionals dance the solo. She wears stage make-up, footlights light her from below, and she has the shared people's newest face, knees and bra.
   Her make-up is lighter, her lips smaller and her eyes further open, so that they read from the stalls.
   Her feet pass one before the other as she runs on pointe. Her hips are narrower, her shoulder blades slide under skin and bodice, and her tights fold a little where a knee closes.
+  The main lamp stands to one side of her, so her face and body have shape. No net or feather is drawn inside a leg (`programs/hems` measures it), a kneeling knee slides without a jump, and
+  on pointe her ankles stand over the tips of her shoes. She has a dancer's hands, with the thumb tucked in and fingers that trail the hand.
