@@ -8,7 +8,7 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
 - `lib/shell`: the boats and the rowing machine. `lib/seated`: a person's body sitting in one, from the catch to the finish. `lib/stroke`: the pull, the blades and the water, a thousandth of a second at a time.
 - `lib/rowers`, `lib/kit`: sixteen invented people from Keel's shared bodies, a different one in every seat, in one-piece suits of our own colours. No club's name, crest, colours or rowers. Their builds are held to a national team's tape measurements
   (`programs/builds`, 47 heavyweights, <https://www.frontiersin.org/articles/10.3389/fspor.2023.1115336>): arms, thighs and calves come within 5 in 100, and the shared body's chest is still 15 to 27 in 100 too big round. No thickness of the lats was found, so ours are taken with the rest of the back; they stand out as the arms pull (keel-athletes `lib/swell`), by an amount set by eye.
-- `lib/boathouses`, `lib/university`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
+- `lib/boathouses`, `lib/university`, `lib/yarra`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
 ## The water
 
@@ -64,7 +64,7 @@ The page has the same drills, with a pause and square blades. The speed of each 
 ## The river
 
 The river, trees, paths, other buildings and the city's towers are cut from Overture's open maps (16 December 2026). The boathouses' sizes come from there too, and what they look like from the City of Melbourne's
-South Yarra Heritage Review (GML Heritage, 2024), volume 4, looked at and not copied. Their heights and backs are supposed, but for the University's: `lib/university` makes that one all the way round from a photograph of each end, and says at its head what was measured, what was read off photographs and what is guessed. Princes Bridge is the digital twins' own, from `research/keel-twin`.
+South Yarra Heritage Review (GML Heritage, 2024), volume 4, looked at and not copied. Their heights and backs are supposed, but for the University's and Yarra Yarra's: `lib/university` and `lib/yarra` make those all the way round from a photograph of each end, and say at their heads what was measured, what was read off photographs and what is guessed. Princes Bridge is the digital twins' own, from `research/keel-twin`.
 The bends of the river are followed at a steady place to starboard of the middle, which is our choice and not the river's traffic code.
 
 Getting away from rest is a guess, brought up to pace over four strokes. `web/test/water.js` rows all four boats for forty minutes and requires that no oar goes over a bank and no two boats touch.
