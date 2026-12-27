@@ -118,7 +118,7 @@ A provider is accepted only if:
 
 ## 8. Coercion, accessibility and missing hardware
 
-- **Coercion.** A "lockdown" gesture immediately makes the hardware security key compulsory for the next unlock, so a biometric alone no longer opens the machine.
+- **Coercion.** A "lockdown" gesture immediately makes the hardware security key compulsory for the next unlock, so a biometric alone no longer opens the machine. A [silent call for help](RFC-schooner-duress.md) is proposed beside it.
 - **People who cannot use a biometric.** Schooner has no fallback for them. David decided on 27 December 2026 that there is no PIN anywhere, including one checked only inside a security key (PH-D2). [Phone sign-in](RFC-schooner-phone-signin.md) §8 records what this costs.
 - **Machines without a biometric sensor.** A biometric FIDO2 authenticator (a key with its own fingerprint reader) can supply the biometric. *Open question Q1.*
 - **Machines without a hardware root of trust.** Not supported. The installer refuses them (§4, stage 2).

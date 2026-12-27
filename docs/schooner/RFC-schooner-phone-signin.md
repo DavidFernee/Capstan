@@ -299,8 +299,8 @@ any two of three recover, and no single one does.
 
 | Lost | What still works | Next step |
 |---|---|---|
-| Phone | The machine's own sign-in and the security key | Remove the phone, enrol the new one |
-| Security key | The machine's own sign-in and the phone | Enrol a new key at once |
+| Phone | The machine's own sign-in and the security key | Remove the phone at once and enrol the new one, which takes a day |
+| Security key | The machine's own sign-in and the phone | Remove the old key at once and enrol a new one, which takes a day |
 | Machine | Its data stays locked | Recover onto a new one with the phone and the security key |
 | Two at once | Usually nothing | The data may be lost for good; the installer says so |
 
@@ -330,6 +330,8 @@ proposed. None of it is built or covered by the proof in §4.5.**
 - **Who is first (PH-D4).** The person enrolled by the installer has the mark. They can give it to somebody
   else, which is itself an administrator action. The cost, which David accepted: if they are away and have
   given it to nobody, nobody can approve.
+- **Adding a way to sign in, or an administrator, takes a day** (DU-D4, [silent call for help](RFC-schooner-duress.md) §5).
+  Removing one is immediate.
 - **Changing a setting is an administrator action.** David said on 27 December 2026 that some settings may be
   made friendlier later, "but it'll be admins". *Proposed:* an administrator chooses only among settings
   Schooner ships, and every one of those has to be safe. None turns off a factor, adds a password or PIN, or
