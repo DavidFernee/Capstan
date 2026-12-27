@@ -146,6 +146,15 @@ The database is the highest start and the commits after it.
 name only if the name is free, and flushes the directory. So a commit's file is whole or not there,
 and `locker_open_in()` never gives `Torn`. `Applied` is said only after all of that.
 
+**A program killed before the flush.** What the next program sees need not be on the disk: the name
+of a commit or of a shortened log can be there while its directory was never flushed, because the
+program that made it was killed in between. A power cut would then take back a commit that the next
+program had already shown, or leave the removal of the old files but not the start that replaces
+them. So an opening flushes `starts` and `commits` after it has read them, and before it removes
+anything or answers, by making and removing `flush.log` there. Making a database does the same in
+the directory that holds the three, with a directory named `flush`. A crash may leave either, and
+the next flush removes it.
+
 **A failure.** An error can come after the file has its name, so an error does not say that the
 commit is not there. The answer is then `Unknown`, and that `Locker` takes no more commits. Opening
 the database again shows which it was.
@@ -171,8 +180,24 @@ shortened after 4,096 commits, to keep the number of files down.
   moment and replaced. Every commit reported as applied must be there, with no update lost.
 
 Nine faults put into the module on purpose (such as looking for the claim before the commit, removing
-the old files first, or allowing files to be written over) are each caught by one or both. No test
-cuts the power: that a flushed file survives it is what the file system and the disk promise.
+the old files first, or allowing files to be written over) are each caught by one or both.
+
+`tests/bosun/power_cut.py` (Linux only) records every system call by which real programs change the
+directory, and works out what a power cut after each could leave. It takes no more for granted than
+POSIX does: what was written to a file, and each change of a name, is on the disk only once the file
+or the directory was flushed, and before that may be there or not, in any combination. Programs are
+also killed at each moment when something was not flushed, with another program after them, and the
+opening of a database that a cut left is itself cut. Each of the some 3,300 different results must
+open, with every commit that was reported or shown, and take another commit. It passes with the C
+and the native back end. It found the fault that the flush at opening now closes: a commit or the
+whole database could be lost when a program was killed between the name and the flush, another opened
+the database, and then the power went. Six faults put in on purpose (each of the three flushes left
+out, a file or a directory not flushed by the runtime, old files removed before the flush) are each
+caught.
+
+This plays the disk; no real machine was switched off. That a flushed file survives is what the file
+system and the drive promise. After a flush that failed, Linux may report the next one as good
+although the data is gone, and nothing here can tell.
 
 ## 6. What has to wait
 

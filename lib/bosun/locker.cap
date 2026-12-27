@@ -886,6 +886,10 @@ bool lk_replay(LkStore l, Tainted body, int position) {
 // there. If it is, no other opening has begun to read, so each that does will find the commit. If
 // it is gone, another may have read before the commit was there, and the answer is Unknown.
 //
+// What a program sees in a directory need not be on the disk: whoever made it may have been killed
+// before the directory was flushed, and a power cut would then take it back. So an opening flushes
+// starts/ and commits/ after it has read them, and before it removes anything or gives an answer.
+//
 // Shortening makes the new start first and removes the commits and the start before it after
 // that. A program that lost the database may leave a commit or a start behind that is older than
 // the highest start; it is never read, and is removed when the database is next opened.
@@ -896,6 +900,7 @@ const string LK_OPENERS = "openers";
 const int LK_MAX_FILES = 4096;        // commits kept since the start, before the log is shortened
 const int LK_MAX_NAMES = 1048576;     // names read from one directory
 const int LK_NOT_FOUND = -21;
+const string LK_FLUSH = "flush.log";  // made and removed to flush a directory; a crash may leave one
 const string LK_DIGITS = "0123456789abcdef";
 const string LK_UNFINISHED = ".capstan-";    // how the runtime names a file it has not finished
 const string LK_TAKEN = "another program has opened the database";
@@ -984,6 +989,18 @@ int lk_left(LkDevice dev, string path) {
     int gone = remove(path);
     if (gone == 0 || gone == LK_NOT_FOUND) { return 0; }
     return 1;
+}
+
+// Have everything now in a directory be on the disk. Making a file there flushes the directory, and
+// so does removing one, which is what is left to do when a crash or another opening left the file.
+bool lk_flushed(LkDevice dev, string at) {
+    fn(string, string, Tainted) -> int make = dev.make;
+    fn(string) -> int remove = dev.remove;
+    for (int i = 0; i < 4; i += 1) {
+        if (make(at, LK_FLUSH, taint("flush")) == 0) { return lk_left(dev, at + "/" + LK_FLUSH) == 0; }
+        if (remove(at + "/" + LK_FLUSH) == 0) { return true; }
+    }
+    return false;
 }
 
 // Whether this opening still has the database. A database in memory has no others.
@@ -1131,6 +1148,7 @@ string lk_load(LkStore l, LkDevice dev) {
             if (fault != "") { return fault; }
             if (l.log_bytes != bytes) { return "the log is damaged"; }
             if (l.start != start || l.position != next - 1) { return "a file has another one's name"; }
+            if (!lk_flushed(dev, LK_STARTS) || !lk_flushed(dev, LK_COMMITS)) { return "the disk refused a file"; }
             // Left by a crash, or by a program that had lost the database.
             int left = lk_sweep(dev, LK_STARTS) + lk_sweep(dev, LK_COMMITS);
             for (int i = 0; i < commits.len() && commits[i] <= start; i += 1) {
@@ -1182,6 +1200,16 @@ LockerOpened<D> lk_open_on<D>(
     return LockerOpened<D>.Ready(new Locker<D>{s: l});
 }
 
+// The same for the directory that holds the three: another program may have made them, and been
+// killed before they were on the disk.
+bool lk_home_flushed(Directory home) {
+    for (int i = 0; i < 4; i += 1) {
+        if (dir_make(home, "flush") == 0) { return dir_remove_dir(home, "flush") == 0; }
+        if (dir_remove_dir(home, "flush") == 0) { return true; }
+    }
+    return false;
+}
+
 // A new, empty database in a directory of its own, given with the rights read, write, create and
 // list. Refused if it already holds one.
 export LockerCreated<D> locker_create_in<D>(
@@ -1189,7 +1217,10 @@ export LockerCreated<D> locker_create_in<D>(
 ) {
     // One that is already there is found there: lk_disk() opens all three.
     int made = dir_make(home, LK_STARTS) + dir_make(home, LK_COMMITS) + dir_make(home, LK_OPENERS);
-    if (let dev = lk_disk(home)) { return lk_create_on(m, key, design, dev); }
+    if (let dev = lk_disk(home)) {
+        if (!lk_home_flushed(home)) { return LockerCreated<D>.Refused("the disk refused a directory"); }
+        return lk_create_on(m, key, design, dev);
+    }
     if (made != 0) { return LockerCreated<D>.Refused("the directory cannot be used"); }
     return LockerCreated<D>.Refused("the directory cannot be read, written, created in and listed");
 }

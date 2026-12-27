@@ -8,3 +8,8 @@
   interleaving of small transactions against the independent history checker, damages the log at
   every byte, fails and interrupts every disk operation, kills programs that share a database, and
   checks that 24 misuses do not compile.
+- Bosun's Locker: a commit, or the whole database, could be lost when a program was killed between
+  naming a file and flushing its directory, another program then opened the database, and the power
+  went after that. Opening and making a database now flush what they found before they answer or
+  remove anything. New: `tests/bosun/power_cut.py`, which records what real programs do to the disk
+  and opens every disk that a power cut could leave (Linux).
