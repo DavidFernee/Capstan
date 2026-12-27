@@ -69,7 +69,7 @@ photographs (800, 36). Join the strips as `WHICH.png` and run `keepsakes/pack.py
 
 All of it is our own drawing. The idea of choosing a thing, then an action, then a target is not new:
 Quicksilver and other launchers work that way. The signal line, the words, the look and the menu being
-where permission is given were worked out here. No search of patents has been made.
+where permission is given were worked out here. Nobody has cleared it against patents.
 
 ## The moving harbour
 
