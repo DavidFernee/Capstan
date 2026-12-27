@@ -65,15 +65,20 @@ export int kept(Looks_ w,int habit){return worn(w)*(45+habit*85/100)/100*(100+ag
 int temple(int f){
     if(f>=610){return 690+(f-610);}if(f>=540){return 500+(f-540)*190/70;}if(f>=470){return 270+(f-470)*230/70;}if(f>=400){return 60+(f-400)*3;}if(f>=330){return -60+(f-330)*120/70;}return -60-(330-f)*2;
 }
+// The same with a squarer corner: seen from the side the edge goes straight up from before the ear, and meets the line over the brow at a corner,
+// about 100 mm apart from the other, instead of leaning in all the way up.
+int squarer_temple(int f){
+if(f>=470){return 790+(f-470);}if(f>=445){return 330+(f-445)*460/25;}if(f>=430){return 120+(f-430)*14;}return temple(f);
+}
 // How far within the hairline a place on the scalp is, in tenths of a millimetre; under nothing outside it. The line is a
 // shallow arch over the brow, round at the temples, down before the ear, round it and to the nape.
 export int within_hair(Mane mn,int seed,Spot p,int f,int py,int pz){
     int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style>=FALLING;int out_=fx_max(pz-250,0);int line=790+pz*4/100-out_*out_*14/10000;
     // Under long hair the line is rounder: about 58 mm up from between the brows at the middle, as measured in women.
     // On short hair it runs nearly level and turns a corner above the temple, squarer on some than on others: one round arch from ear to ear looks like a wig.
-    int square=0;if(!long_){square=fx_clamp(fx_noise(seed*977+311,seed*61+77,4099,9,7+seed)*70/ONE_+60,0,100);out_=fx_max(pz-250-square*2,0);line=790+pz*4/100-out_*out_*14/10000;}
+    int square=0;if(!long_){square=fx_clamp(fx_noise(seed*977+311,seed*61+77,4099,9,7+seed)*60/ONE_+70,20,100);out_=fx_max(pz-250-square*2,0);line=790+pz*4/100-out_*out_*14/10000;}
     if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000+mn.high;
-    if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max(temple(f-gone/2)+square*fx_clamp(f-gone/2-430,0,110)/110,low));}
+    if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max((temple(f-gone/2)*(100-square)+squarer_temple(f-gone/2)*square)/100,low));}
     else{line=130;if(f>-130&&pz<700){line=-60;if(long_){line=20;}}}
     if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
     int in_=py-line+fx_noise(p.x,p.y,p.z,12,7+seed)*40/ONE_+fx_noise(p.x,p.y,p.z,14,9+seed)*50/ONE_;if(f>560&&pz<460){in_=in_*8/10;}return in_;
@@ -227,7 +232,8 @@ Putty worked_(Face_ h,bool necked){
     s.egg(spot(-330,-330,0),spot(470,560,500),0,0,0,240);
     for(int i=1;i>=-1;i-=2){
         // The temple is filled by the muscle that closes the jaw, so that skull, brow and cheekbone run into each other there; the forehead is broad and turns the corner slowly.
-        s.egg(h.fixed(330,70,(560+sk/2+sw/2)*i),spot(420,330,118),-60*i,0,0,230);s.egg(h.fixed(600,300+q.crown/4,(330+sk/4)*i),spot(240,300,230),0,0,0,260);
+        s.egg(h.fixed(330,70,(560+sk/2+sw/2)*i),spot(420,330,118),-60*i,0,0,230);s.egg(h.fixed(590,370+q.crown/4,(335+sk/4)*i),spot(240,350,232),0,0,0,240);          // the forehead's own two swellings: without them it narrows upwards like an egg, and the hair can only begin in an arch
+        
         // Cheekbone. The arch from the ear lies buried under flesh; what shows is the pad over the front of it, fullest below the outer
         // corner of the eye, and from there the side of the face runs down to the jaw without a waist, unless somebody is gaunt.
         int thin_=q.hollow+fx_max(-fat,0)/2;
