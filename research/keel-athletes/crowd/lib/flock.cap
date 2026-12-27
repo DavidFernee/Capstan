@@ -64,6 +64,13 @@ bool hair_round_(List<int> l,P3 d){int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/
 void under_hair_(Flock_ f,Flock_ of,P3 mid){int n=6*ROUND_HEAD*ROUND_HEAD;List<int> l=new List<int>(n*5,0);
     for(int v=0;v<of.of_.len();v+=1){if(!of.hair[v]){continue;}P3 d=p3(of.pos[v*3]-mid.x,of.pos[v*3+1]-mid.y,of.pos[v*3+2]-mid.z);int k=facing_(d)*5;l[k]=l[k]+1;for(int q=0;q<3;q+=1){l[k+1+q]=l[k+1+q]+((of.ink[v]>>(q*10))&1023);}l[k+4]=m_max(l[k+4],whole_root_(d.x*d.x+d.y*d.y+d.z*d.z));}
     for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.hair[v]){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int k=facing_(d)*5;int m=l[k];if(m<3||!hair_round_(l,d)||l[k+4]<whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)+2*PER_MM){continue;}f.ink[v]=(l[k+1]/m*7/8)|((l[k+2]/m*7/8)<<10)|((l[k+3]/m*7/8)<<20);f.of_[v]=0;}}
+// Seen from near, where there are too few hairs still to hide a scalp as a whole head of them would: it takes some of their colour, the more of them there are over it and all round it, so that no edge shows.
+void shaded_scalp_(Flock_ f,Flock_ of,P3 mid){List<int> l=new List<int>(6*ROUND_HEAD*ROUND_HEAD,0);List<int> all_=new List<int>(4,0);
+    for(int v=0;v<of.of_.len();v+=1){if(!of.hair[v]){continue;}int k=facing_(p3(of.pos[v*3]-mid.x,of.pos[v*3+1]-mid.y,of.pos[v*3+2]-mid.z));l[k]=l[k]+1;all_[3]=all_[3]+1;for(int q=0;q<3;q+=1){all_[q]=all_[q]+((of.ink[v]>>(q*10))&1023);}}
+    if(all_[3]<200){return;}
+    for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.hair[v]||f.bone[v*4]!=OF_HEAD_){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/9;int much=m_min(l[facing_(d)],8);
+        for(int c=0;c<6;c+=1){int by=far;if(c%2==1){by=-far;}P3 e=p3(d.x,d.y,d.z);if(c<2){e.x+=by;}else if(c<4){e.y+=by;}else{e.z+=by;}much+=m_min(l[facing_(e)],8);}
+        much=m_max(much-20,0)*680/36;if(much==0){continue;}int ink=0;for(int q=0;q<3;q+=1){int was=(f.ink[v]>>(q*10))&1023;int to=m_min(all_[q]/all_[3]*3/4,was);ink=ink|((was+(to-was)*much/1024)<<(q*10));}f.ink[v]=ink;}}
 export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_of(how);}return n*GAZES;}
 // Whether any of it is above where a hat's edge goes: the skin of the head, and its hair, but not brows, lashes or a beard.
 bool tops_out_(Carved f,At_ line){for(int i=0;i<f.pos.len();i+=3){if(line.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2])).y>20*PER_MM){return true;}}return false;}
@@ -120,6 +127,7 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
     for(int rung=0;rung<DETAILS;rung+=1){int by=width_at(rung);
         // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
+        if(rung==0){shaded_scalp_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){shaded_scalp_(faces[k],body,r.head.o);}}
         if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=combed(eased_flock(faces[k],by*4/5,far,m_max(most/4,face_most_(rung)),rung<2),hairs_at_(rung)/4,rows_at_(rung));}
         send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
