@@ -1,0 +1,55 @@
+// Keel game: clock. Turns the time that goes by on a screen, which is never even, into equal ticks of the game.
+//
+//     KeelClock clock = keel_clock(60);             // ticks a second
+//     int ticks = clock.pass(16700);                // so many millionths of a second went by: this many ticks are due
+//     clock.part()                                  // how far on towards the next, 0 to 999, for drawing between two ticks
+//
+// The game's own rules never see this clock. They are told only that a tick has gone by, so a slow machine and a quick one play the same game.
+
+// A machine that cannot keep up owes at most this many ticks at once; what is past that is let go, and the game runs slow instead of stopping.
+const int GF_CATCH_UP = 5;
+const int GF_SECOND = 100000000;       // a second, in millionths, times the pace in hundredths
+
+export opaque struct KeelClock {
+    int rate;
+    int owed;
+    int pace;
+    bool stopped;
+
+    int pass(int millionths) {
+        if (self.stopped) { return 0; }
+        self.owed += gf_within(millionths, 0, 1000000) * self.pace * self.rate;
+        int due = self.owed / GF_SECOND;
+        self.owed = self.owed % GF_SECOND;
+        // Played quickly, more are due in the same time.
+        int most = GF_CATCH_UP * ((self.pace + 99) / 100);
+        if (due > most) {
+            due = most;
+            self.owed = 0;
+        }
+        return due;
+    }
+    int part() { return self.owed * 1000 / GF_SECOND; }
+    int ticks_a_second() { return self.rate; }
+
+    void pause() { self.stopped = true; }
+    void go_on() { self.stopped = false; }
+    bool paused() { return self.stopped; }
+    // Per cent of the ordinary pace, 10 to 800: for watching a replay slowly or quickly.
+    void at_pace(int percent) { self.pace = gf_within(percent, 10, 800); }
+}
+
+// So many ticks a second, 1 to 240.
+export KeelClock keel_clock(int ticks_a_second) {
+    return new KeelClock{rate: gf_within(ticks_a_second, 1, 240), owed: 0, pace: 100, stopped: false};
+}
+
+export int gf_within(int n, int least, int most) {
+    if (n < least) { return least; }
+    if (n > most) { return most; }
+    return n;
+}
+export int gf_size(int n) {
+    if (n < 0) { return -n; }
+    return n;
+}

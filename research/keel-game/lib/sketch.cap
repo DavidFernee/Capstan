@@ -1,0 +1,135 @@
+// Keel game: sketch. Plain shapes, enough to see a game and play it before it is drawn properly.
+//
+//     sketch.looks_through(game.rules().eye);                           // a KeelCamera
+//     sketch.block(x, y, z, face, 12000, 5000, 4000, 0xE8E4D8);         // where, which way, how long, wide and high; what colour
+//     sketch.floor(x, z, 800, 800, y, 0x2A5C74)
+//     sketch.words(-900, 900, 60, 0xFFFFFF, "Three crates");            // on the picture itself
+//
+// On the picture, places are in thousandths of half its height from the middle, up and to the right. In the world they are millimetres.
+// The engine's shared drawing is a separate piece of work. This is not it.
+// numbers to a shape: how far off, colour, how many corners (nought: words), then four corners or a place, a size and which words
+export const int KEEL_SHAPE = 11;
+const int GF_MOST_SHAPES = 4000;
+const int GF_NEAR = 300;
+
+export opaque struct KeelSketch {
+    List<int> shapes;
+    List<string> said;
+    List<int> from;            // the camera: its place, its three axes, its lens
+
+    void clear() {
+        self.shapes = new List<int>();
+        self.said = new List<string>();
+    }
+    List<int> all() { return self.shapes; }
+    int sayings() { return self.said.len(); }
+    string saying(int i) { return self.said[i]; }
+
+    void looks_through(KeelCamera eye) {
+        for (int i = 0; i < 3; i += 1) {
+            self.from[i] = eye.eye(i);
+            self.from[3 + i] = eye.right(i);
+            self.from[6 + i] = eye.top(i);
+            self.from[9 + i] = eye.ahead(i);
+        }
+        self.from[12] = eye.lens();
+    }
+
+    // Four corners in the world, going round. Left out if any of it is behind the camera.
+    void flat(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, int cz, int dx, int dy, int dz,
+        int colour) {
+        if (self.shapes.len() >= GF_MOST_SHAPES * KEEL_SHAPE) { return; }
+        int fa = gf_along(self, 9, ax, ay, az);
+        int fb = gf_along(self, 9, bx, by, bz);
+        int fc = gf_along(self, 9, cx, cy, cz);
+        int fd = gf_along(self, 9, dx, dy, dz);
+        if (gf_least(gf_least(fa, fb), gf_least(fc, fd)) < GF_NEAR) { return; }
+        List<int> s = self.shapes;
+        s.push((fa + fb + fc + fd) / 4);
+        s.push(colour);
+        s.push(4);
+        gf_corner(self, ax, ay, az, fa);
+        gf_corner(self, bx, by, bz, fb);
+        gf_corner(self, cx, cy, cz, fc);
+        gf_corner(self, dx, dy, dz, fd);
+    }
+    // A level patch, its middle at x and z.
+    void floor(int x, int z, int wide, int deep, int y, int colour) {
+        int w = wide / 2;
+        int d = deep / 2;
+        self.flat(x - w, y, z - d, x + w, y, z - d, x + w, y, z + d, x - w, y, z + d, colour);
+    }
+    // A block standing on y, its nose along `face`. Its sides are darker than its top.
+    void block(int x, int y, int z, int face, int long_, int wide, int high, int colour) {
+        self.wedge(x, y, z, face, long_, wide, wide, high, colour);
+    }
+    // The same, narrower or wider at its nose: a boat, or an arrow.
+    void wedge(int x, int y, int z, int face, int long_, int wide, int nose, int high, int colour) {
+        int fx = keel_sin(face) * long_ / 2 / KEEL_ONE;
+        int fz = keel_cos(face) * long_ / 2 / KEEL_ONE;
+        int sx = keel_cos(face);
+        int sz = -keel_sin(face);
+        List<int> px = new List<int>();
+        List<int> pz = new List<int>();
+        for (int i = 0; i < 4; i += 1) {
+            int end = 1;
+            int half = nose / 2;
+            if (i > 1) {
+                end = -1;
+                half = wide / 2;
+            }
+            if (i == 0 || i == 3) { half = -half; }
+            px.push(x + fx * end + sx * half / KEEL_ONE);
+            pz.push(z + fz * end + sz * half / KEEL_ONE);
+        }
+        for (int i = 0; i < 4; i += 1) {
+            int k = (i + 1) % 4;
+            // Only the sides that are turned to the camera.
+            int out = (px[k] - px[i]) * (self.from[2] - pz[i]) - (pz[k] - pz[i]) * (self.from[0] - px[i]);
+            if (out > 0) {
+                self.flat(px[i], y, pz[i], px[k], y, pz[k], px[k], y + high, pz[k], px[i], y + high, pz[i],
+                    gf_shade(colour, 58 + i % 2 * 18));
+            }
+        }
+        if (self.from[1] > y + high) {
+            self.flat(px[0], y + high, pz[0], px[1], y + high, pz[1], px[2], y + high, pz[2], px[3], y + high, pz[3], colour);
+        }
+    }
+
+    // On the picture. how: -1 begins at x, 0 has its middle there, 1 ends there.
+    void words(int x, int y, int size, int how, int colour, string text) {
+        if (self.shapes.len() >= GF_MOST_SHAPES * KEEL_SHAPE) { return; }
+        List<int> s = self.shapes;
+        s.push(0);
+        s.push(colour);
+        s.push(0);
+        s.push(x);
+        s.push(y);
+        s.push(size);
+        s.push(how);
+        s.push(self.said.len());
+        for (int i = 8; i < KEEL_SHAPE; i += 1) { s.push(0); }
+        self.said.push(text);
+    }
+}
+export KeelSketch keel_sketch() {
+    List<int> from = new List<int>(13, 0);
+    from[12] = 1000;
+    return new KeelSketch{shapes: new List<int>(), said: new List<string>(), from: from};
+}
+// How far something is from the camera, along one of its axes.
+int gf_along(KeelSketch s, int k, int x, int y, int z) {
+    List<int> f = s.from;
+    return (gf_within(x - f[0], -100000000, 100000000) * f[k] + gf_within(y - f[1], -100000000, 100000000) * f[k + 1] +
+        gf_within(z - f[2], -100000000, 100000000) * f[k + 2]) / KEEL_ONE;
+}
+void gf_corner(KeelSketch s, int x, int y, int z, int far) {
+    s.shapes.push(gf_within(gf_along(s, 3, x, y, z) * s.from[12] / far, -100000, 100000));
+    s.shapes.push(gf_within(gf_along(s, 6, x, y, z) * s.from[12] / far, -100000, 100000));
+}
+export int gf_shade(int colour, int percent) {
+    int r = ((colour >> 16) & 255) * percent / 100;
+    int g = ((colour >> 8) & 255) * percent / 100;
+    int b = (colour & 255) * percent / 100;
+    return (r * 256 + g) * 256 + b;
+}

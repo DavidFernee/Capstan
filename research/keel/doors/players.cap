@@ -2,7 +2,7 @@
 //
 //     KeelPlayer wing = keel_player(keel_athlete(7).woman().tall(1720).trains(KeelTraining.Sprinting, 100), 7)
 //         .called("wing")
-//         .wearing(0x7A1F2B, 0x20242C);                   // the team's colours, 0xRRGGBB
+//         .wears(keel_kit(KeelUniform.Guernsey, 0x1E5A5E, 0xF2E3C6, 0x1E3437).numbered(14));      // doors/kits.cap
 //     KeelMotion kick = wing.athlete().plays(KeelMove.DropPunt, KeelEffort.FlatOut);
 //     Pixmap picture = wing.photo(kick, 500, KeelCare.Quick);
 //
@@ -10,6 +10,10 @@
 //   person    who they are and how they look: body, face, skin, hair, clothes          doors/people.cap
 //   athlete   what their body and training let them do, and how they move              doors/athletes.cap
 //   player    their place in a team and its colours, and the moves of one sport        this file, and one for each sport
+// A whole team at once, numbered from 1, no two alike:
+//
+//     List<KeelPlayer> team = keel_team(keel_squad(KeelRole.Midfielder, Grown.Woman, 300, 18), ours, 300);
+//
 // A game asks for players and for nothing below them. It makes no body, face, hair, clothes or way of running of its own, so
 // when any of those is made better the game only has to be built again.
 
@@ -17,23 +21,40 @@ export opaque struct KeelPlayer {
     KeelAthlete who;
     int number;
     string position;
-    int top;
-    int shorts;
+    KeelKit kit;
 
-    KeelPlayer called(string position) { return new KeelPlayer{who: self.who, number: self.number, position: position, top: self.top, shorts: self.shorts}; }
-    KeelPlayer wearing(int top, int shorts) {
-        return new KeelPlayer{who: self.who, number: self.number, position: self.position, top: top & 0xFFFFFF, shorts: shorts & 0xFFFFFF};
-    }
+    KeelPlayer called(string position) { return new KeelPlayer{who: self.who, number: self.number, position: position, kit: self.kit}; }
+    KeelPlayer wears(KeelKit kit) { return new KeelPlayer{who: self.who, number: self.number, position: self.position, kit: kit}; }
 
     string plays_at() { return self.position; }
     // The levels beneath: what they can do, and how they look. The person has the athlete's own body, as training has left it.
     KeelAthlete athlete() { return self.who; }
-    KeelPerson person() { return keel_person_of(self.who.body(), self.number).wearing(self.top, self.shorts); }
+    KeelPerson person() { return keel_person_of(self.who.body(), self.number); }
+    // The whole of them, dressed to play, for a game that draws them itself.
+    Athlete dressed(Paints paints) {
+        Athlete a = self.person().athlete(paints);
+        if (!wears_kit(a, self.kit.garments(), paints)) { println("keel: part of this kit cannot be played in, and was left out"); }
+        return a;
+    }
     // A photograph of one moment of something they do, so many milliseconds in. It takes minutes.
-    Pixmap photo(KeelMotion doing, int ms, KeelCare care) { return self.person().standing_as(doing.pose(ms)).photo(care); }
+    Pixmap photo(KeelMotion doing, int ms, KeelCare care) {
+        Paints paints = paints();
+        Athlete a = self.dressed(paints);
+        Stance moment = doing.pose(ms);
+        a.pose = moment;
+        return keel_photo_of(a, paints, care, moment.n[0], moment.n[2]);
+    }
 }
 
 // Somebody who plays. The number says whose face, hair and skin they have; the same number is the same person.
 export KeelPlayer keel_player(KeelAthlete who, int number) {
-    return new KeelPlayer{who: who, number: m_clamp(number, 0, 1000000), position: "", top: 0x2E5E8C, shorts: 0x20242C};
+    KeelKit plain = keel_kit(KeelUniform.ShirtAndShorts, 0x2E5E8C, 0xE7E2D3, 0x20242C);
+    return new KeelPlayer{who: who, number: m_clamp(number, 0, 1000000), position: "", kit: plain};
+}
+
+// A team in one kit, numbered from 1. Their faces go on from the number given, so two teams with numbers of their own share nobody.
+export List<KeelPlayer> keel_team(List<KeelAthlete> squad, KeelKit kit, int first_number) {
+    List<KeelPlayer> team = new List<KeelPlayer>();
+    for (int i = 0; i < squad.len(); i += 1) { team.push(keel_player(squad[i], first_number + i).wears(kit.numbered(i + 1))); }
+    return team;
 }

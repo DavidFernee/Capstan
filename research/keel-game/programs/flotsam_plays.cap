@@ -1,0 +1,55 @@
+// Plays Flotsam from end to end, saves it, shows its replay and spoils both.
+int main() {
+    KeelGame<Flotsam> g = flotsam_game();
+    if (g.controls().mistake() != "") { return 1; }
+    g.begin(41, 1);
+    string middle = "";
+    int away = 0;
+    for (int t = 0; t < 7300; t += 1) {
+        // Rows for the nearest crate, as somebody would.
+        Flotsam f = g.rules();
+        KeelWorld w = f.world;
+        int crate = w.nearest(CRATE, w.across(f.boat), w.back(f.boat), 200000, 0);
+        int dx = w.across(crate) - w.across(f.boat);
+        int dz = w.back(crate) - w.back(f.boat);
+        int face = w.faces(f.boat);
+        int aside = dx * keel_cos(face) - dz * keel_sin(face);
+        int ahead = dx * keel_sin(face) + dz * keel_cos(face);
+        g.controls().on_screen(0, F_ROW, 0);
+        g.controls().on_screen(0, F_TURN, 0);
+        if (ahead > gf_size(aside)) { g.controls().on_screen(0, F_ROW, 1000); }
+        if (aside > 0) { g.controls().on_screen(0, F_TURN, 700); } else { g.controls().on_screen(0, F_TURN, -700); }
+        if (t % 900 == 899) { g.controls().on_screen(0, F_VIEW, 1000); } else { g.controls().on_screen(0, F_VIEW, 0); }
+        g.step();
+        away = gf_size(w.across(f.boat)) + away;
+        if (t == 3000) { if (let text = g.saved()) { middle = text; } }
+    }
+    KeelSketch s = keel_sketch();
+    flotsam_show(g, s);
+    if (g.rules().crates < 8 || s.all().len() < 500 * KEEL_SHAPE / 2) {
+        println($"FAIL: {g.rules().crates} crates, {s.all().len() / KEEL_SHAPE} shapes");
+        return 2;
+    }
+    println($"PASS: rowed for two minutes, {g.rules().crates} crates");
+    if (let end = g.saved()) {
+        if (let tape = g.taped()) {
+            keel_hands_over(g);
+            KeelGame<Flotsam> again = flotsam_game();
+            if (again.watch(taint(tape)) != KeelOpened.Done) { return 3; }
+            while (again.replay() == KeelShown.Going) { again.step(); }
+            if (let same = again.saved()) {
+                if (same != end || again.replay() != KeelShown.Same) { return 4; }
+            }
+            println($"PASS: its replay, {tape.len()} letters long, is the same game to the last number");
+            if (again.load(taint(middle)) != KeelOpened.Done) { return 5; }
+            if (!keel_withstands(again, middle, false, "9", 2) || !keel_withstands(again, middle, false, "-", 3)
+                || !keel_withstands(again, middle, false, "", 3)) {
+                return 6;
+            }
+            if (!keel_withstands(again, tape, true, "7", 41) || !keel_withstands(again, tape, true, "", 41)) { return 7; }
+            println("PASS: spoiled saves and replays are refused, or are games that can be played");
+            return 0;
+        }
+    }
+    return 8;
+}
