@@ -5,11 +5,12 @@
 // how many triangles, four bytes each; each corner's place, as the hub's, its slope, three numbers of two bytes with 2^15 added, and its colour, four bytes: red, green, blue and a material of render/coats, 255 for the paint a team has its own of; then the triangles, three
 // bytes a corner. Places are 1/32 mm from the ground a metre behind the front of the vehicle; +z is forward and +x the driver's left.
 const int PER=32;const int PAINTED=255;
-struct Out_ { StandardOutput to;List<string> code;string part;int held;int bad;
-    void byte_(int b){self.part+=self.code[b&255];self.held+=1;if(self.held>=900){self.flush_();}}
-    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
+// As keel-athletes' lib/sender does it: numbers in a text, which lib/figures' `received` reads again. A program may not send out bytes that it worked out.
+struct Out_ { StandardOutput to;int bad;
+    void byte_(int b){self.bytes(b,1);}
+    void bytes(int v,int n){println($"{v&((1<<(n*8))-1)}");}
     void place(P3 p){self.bytes(p.x+8388608,3);self.bytes(p.y+8388608,3);self.bytes(p.z+8388608,3);}
-    void flush_(){if(self.held>0&&stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";self.held=0;} }
+    void flush_(){if(stdout_write(self.to,"")!=0){self.bad=1;}} }
 // Corners alike in place, colour and the way they face, made one.
 Scene fewer_(Scene s,int cell){if(cell<1){return s;}int n=s.col.len();int room=1;while(room<n*2){room=room*2;}List<int> at_=new List<int>(room,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> col=new List<int>();List<int> to=new List<int>();
     for(int i=0;i<n;i+=1){int x=s.nor[i*3];int y=s.nor[i*3+1];int z=s.nor[i*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(s.nor[i*3+way_]<0){way_+=3;}int c=s.col[i];
@@ -23,7 +24,7 @@ void part_(Out_ o,int what,P3 hub,Scene whole,int cell,int hand,int rgb,int fini
     for(int i=0;i<n;i+=1){P3 p=as_race_(s.pos[i*3]+hub.x-1000,s.pos[i*3+1]+hub.y,s.pos[i*3+2]+hub.z,hand);P3 u=as_race_(s.nor[i*3],s.nor[i*3+1],s.nor[i*3+2],hand);o.place(p3(p.x*PER,p.y*PER,p.z*PER));o.bytes(u.x+32768,2);o.bytes(u.y+32768,2);o.bytes(u.z+32768,2);o.bytes(which_paint_(s.col[i],rgb,finish_),4);}
     for(int t=0;t+2<s.tri.len();t+=3){o.bytes(s.tri[t],3);if(hand<0){o.bytes(s.tri[t+2],3);o.bytes(s.tri[t+1],3);}else{o.bytes(s.tri[t+1],3);o.bytes(s.tri[t+2],3);}}}
 int main(){List<Tainted> a=args(3,8,24);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=3||n[0]<0||n[0]>=KINDS||n[1]<0||n[1]>400){return 2;}int hand=1;if(n[2]==1){hand=-1;}
-    if(let to=host_stdout()){Out_ o=new Out_{to:to,code:new List<string>(),part:"",held:0,bad:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}Built b=vehicle_of(n[0],200);List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);
+    if(let to=host_stdout()){Out_ o=new Out_{to:to,bad:0};Built b=vehicle_of(n[0],200);List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);
         Scene? body=none;bool sleek=false;for(int i=0;i<fair.len();i+=1){if(fair[i].t.len()>0){sleek=true;}}if(sleek){body=fair_scene(fair,plain);}else{body=scene(plain);}
         if(let s=body){o.bytes(0x3148564B,4);o.bytes(b.z.length,2);o.bytes(b.z.width,2);o.bytes(b.z.height,2);o.bytes(b.z.base,2);P3 eye=as_race_(b.m.eye_x-1000,b.m.eye_y,b.m.eye_z,hand);o.place(p3(eye.x*PER,eye.y*PER,eye.z*PER));o.byte_(1+b.wheels.len());part_(o,0,p3(0,0,0),s,n[1],hand,b.m.rgb,b.m.finish_);
             for(int i=0;i<b.wheels.len();i+=1){List<Soup> w=new List<Soup>();w.push(b.wheels[i]);if(let q=scene(w)){part_(o,1,b.hubs[i],q,n[1],hand,b.m.rgb,b.m.finish_);}else{return 4;}}o.flush_();return o.bad*3;}return 4;}return 5;}

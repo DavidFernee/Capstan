@@ -1,0 +1,33 @@
+// expect: error[CWE-252]: 'm' may hold, passed with it to put_map(), the Saved that save() returned
+// spec: types.enum types.map types.struct types.optional decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A map can take a result passed with it, and so can an optional struct, in a field (B1 and B2 of
+// #1188). Neither is read afterwards.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct Box {
+    Saved s;
+}
+void put_map(Map<Saved> m, Saved v) {
+    if (!m.has("k")) { m.set("k", v); }
+}
+void put_opt_box(Box? ob, Saved v) {
+    if (let b = ob) { b.s = v; }
+}
+int main() {
+    Map<Saved> m = new Map<Saved>();
+    put_map(m, save(-1));
+    Box? ob = new Box{s: Saved.Written};
+    put_opt_box(ob, save(-2));
+    return 0;
+}

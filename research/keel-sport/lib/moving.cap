@@ -16,8 +16,8 @@ export struct Swell { int things;List<int> weights;List<int> whose;List<int> by;
 }
 int within_(int v){return m_clamp(v,-1048575,1048575);}
 // The part of a file that says so, after the body: nothing if it is not there, and the reader is bad if it is wrong.
-Swell swell_in_(Reader r,int poses,int corners){Swell w=new Swell{things:0,weights:new List<int>(),whose:new List<int>(),by:new List<int>(),tilt:new List<int>()};if(r.bad||r.at_==r.t.len()){return w;}if(r.next(4)!=0x3156474B){r.bad=true;return w;}int things=r.next(2);if(things>255||r.at_+poses*things*2+4>r.t.len()){r.bad=true;return w;}
-    w.things=things;for(int i=0;i<poses*things;i+=1){w.weights.push(r.next(2)-32768);}int n=r.next(4);if(r.at_+n*16!=r.t.len()){r.bad=true;return w;}
+Swell swell_in_(Reader r,int poses,int corners){Swell w=new Swell{things:0,weights:new List<int>(),whose:new List<int>(),by:new List<int>(),tilt:new List<int>()};if(r.bad||r.left()==0){return w;}if(r.next(4)!=0x3156474B){r.bad=true;return w;}int things=r.next(2);if(things>255||poses*things+1>r.left()){r.bad=true;return w;}
+    w.things=things;for(int i=0;i<poses*things;i+=1){w.weights.push(r.next(2)-32768);}int n=r.next(4);if(n*8!=r.left()){r.bad=true;return w;}
     for(int i=0;i<n;i+=1){int c=r.next(3);int k=r.next(1);if(c>=corners||k>=things){r.bad=true;return w;}w.whose.push(c|(k<<24));int x=r.next(2)-32768;int y=r.next(2)-32768;int z=r.next(2)-32768;w.by.push(packed_(x,y,z));x=r.next(2)-32768;y=r.next(2)-32768;z=r.next(2)-32768;w.tilt.push(packed_(x,y,z));}return w;}
 export struct Mover { Husk body;List<int> moves;int before;int step;int many;List<P3> ball;List<P3> along;List<bool> shown;int strays;int x;int z;int turn;int met;Swell swell;     // met: when the ball is met, ms
     int moment(int ms){int a=ms-self.met;if(a<0){a-=self.step/2;}else{a+=self.step/2;}return m_clamp(self.before+a/self.step,0,self.many-1);}
@@ -30,7 +30,7 @@ export struct Mover { Husk body;List<int> moves;int before;int step;int many;Lis
 export Mover? mover(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x314D464B){return none;}int many=r.next(2);int before=r.next(2);int step=r.next(2);if(many<1||before>=many||step<1){return none;}
     Mover m=new Mover{body:no_husk(),moves:new List<int>(),before:before,step:step,many:many,ball:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),strays:0,x:0,z:0,turn:0,met:0,swell:new Swell{things:0,weights:new List<int>(),whose:new List<int>(),by:new List<int>(),tilt:new List<int>()}};
     for(int i=0;i<many;i+=1){moves_in(r,m.moves,1);if(r.bad){return none;}m.shown.push(r.next(1)==1);m.ball.push(r.place());int x=r.next(4)-2147483648;int y=r.next(4)-2147483648;int z=r.next(4)-2147483648;m.along.push(p3(x/64,y/64,z/64));}
-    m.strays=r.next(2);husk_in(r,m.body);m.swell=swell_in_(r,many,m.body.col.len());if(r.bad||r.at_!=t.len()||m.body.col.len()<3){return none;}return m;}
+    m.strays=r.next(2);husk_in(r,m.body);m.swell=swell_in_(r,many,m.body.col.len());if(r.bad||r.left()!=0||m.body.col.len()<3){return none;}return m;}
 // Where a ball is, mm, and which way its long axis lies, of 16384.
 export struct Flying { P3 at_;P3 along;bool shown; }
 // Where a kicked ball is, ms after it leaves the boot. lies: how upright it lay there, of 16384.
@@ -60,7 +60,7 @@ export struct Path_ { List<P3> at_;List<P3> along;List<bool> shown;int step;int 
     Flying when(int ms){int t=m_clamp(ms-self.met,0,(self.at_.len()-1)*self.step);int i=m_min(t/self.step,self.at_.len()-1);int k=m_min(i+1,self.at_.len()-1);int f=t%self.step;P3 a=self.at_[i];P3 c=self.at_[k];int s=self.step;return new Flying{at_:p3(self.x+a.x+(c.x-a.x)*f/s,a.y+(c.y-a.y)*f/s,self.z+a.z+(c.z-a.z)*f/s),along:self.along[i],shown:self.shown[i]};}
 }
 export Path_? ball_path(Tainted t){Reader r=reader_of(t);if(r.next(4)!=0x3142464B){return none;}int many=r.next(2);int step=r.next(2);if(many<1||step<1){return none;}Path_ p=new Path_{at_:new List<P3>(),along:new List<P3>(),shown:new List<bool>(),step:step,x:0,z:0,met:0};
-    for(int i=0;i<many;i+=1){p.shown.push(r.next(1)==1);P3 a=r.place();p.at_.push(p3(a.x/FIGURE_FINE,a.y/FIGURE_FINE,a.z/FIGURE_FINE));int x=r.next(4)-2147483648;int y=r.next(4)-2147483648;int z=r.next(4)-2147483648;p.along.push(p3(x/64,y/64,z/64));if(r.bad){return none;}}if(r.at_!=t.len()){return none;}return p;}
+    for(int i=0;i<many;i+=1){p.shown.push(r.next(1)==1);P3 a=r.place();p.at_.push(p3(a.x/FIGURE_FINE,a.y/FIGURE_FINE,a.z/FIGURE_FINE));int x=r.next(4)-2147483648;int y=r.next(4)-2147483648;int z=r.next(4)-2147483648;p.along.push(p3(x/64,y/64,z/64));if(r.bad){return none;}}if(r.left()!=0){return none;}return p;}
 // `marks` has somebody mark what the last of them to have the ball kicks, `far` mm away: she faces the kick, and is timed and placed as `kicked` does it. The kick is when the ball goes out of sight in the kicker's file.
 export struct Play { Path_ path;List<Mover> l;List<int> has;List<int> kick;List<Pass> flight;          // kick: when the ball that each marks was kicked, or NEVER_HAS_IT; flight: its way there, one for each kick, in turn
     bool marks(Mover b,int far){int k=-1;for(int i=0;i<self.l.len();i+=1){if(self.has[i]!=NEVER_HAS_IT&&(k<0||self.has[i]>=self.has[k])){k=i;}}if(k<0){return false;}Mover a=self.l[k];int last=a.many-1;while(last>=0&&!a.shown[last]){last-=1;}if(last<a.before||last==a.many-1){return false;}

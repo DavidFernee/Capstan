@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/../.."; M=research/keel-modern; mkdir -p "$M/build"
 . "$M/sources.sh"
-make_() { out=$1; shift; build/capstanc build --release -o "$M/build/$out.c" "$@"; cc -O3 -std=gnu11 -w -Iruntime "$M/build/$out.c" -o "$M/build/$out" -lm; }
+. research/keel/making.sh; ONLY_C=1; make_() { out=$1; shift; made "$M/build/$out" "$@"; }
 for p in checks photo hang rack worn chosen; do make_ $p $MODERN "$M/programs/$p.cap" & done; wait
 make_ handed $HANDED "$M/programs/handed.cap" & make_ packed $PACKED "$M/programs/packed.cap" & make_ seated $SEATED "$M/programs/seated.cap" & wait
 bad=0; T=$(mktemp -d)
@@ -26,7 +26,7 @@ if [ "$said" = "not an outfit" ]; then echo "PASS: half an outfit is refused"; e
 rm -rf "$T"
 for f in "$M"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
-    if said=$(build/capstanc build --release -o "$M/build/refused.c" $MODERN "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
+    if said=$(build/capstanc build --release -o "$M/build/refused.c" $(python3 -I "$N/whittle.py" "$M/build/whittled/refused" $MODERN "$f") 2>&1); then echo "FAIL: accepted: $f"; bad=1
     elif printf '%s' "$said" | grep -Eq "$want"; then echo "PASS: the compiler refuses to $(basename "$f" .cap | tr _ ' ')"
     else echo "FAIL: refused for another reason: $f"; printf '%s\n' "$said" | head -3; bad=1; fi
 done

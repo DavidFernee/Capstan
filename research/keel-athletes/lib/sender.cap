@@ -1,12 +1,14 @@
-// Keel athletes: sender. Bytes sent out of a program a few at a time, for everything that writes people down (carry.cap, crowd/lib/bundle.cap, football).
+// Keel athletes: sender. Numbers sent out of a program, for another to read: everything that writes people down uses it (carry.cap, crowd/lib/bundle.cap, football, keel-modern).
 //
-//   Sender o=sender(out);   o.byte_(v);   o.bytes(v,4);   send_place_(o,p);   o.flush_();        the least byte first; o.bad: 1 if it could not all be sent
-// bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
-export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
-    void byte_(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.flush_();}}}
-    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
-    void flush_(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";}}
+//   Sender o=sender(out);   o.byte_(v);   o.bytes(v,4);   send_place_(o,p);   o.flush_();        o.bad: 1 if it could not all be sent
+//
+// They go as text, thirty-two to a line and what is over one to a line, because a program may send out numbers and may not send out bytes that it worked out: nobody can then choose what the next program reads. byte_ and bytes keep what
+// one byte, or so many, would hold. lib/figures' `received` reads them again, in the same order. bytes_of.py makes them bytes, for a program that is not ours.
+export struct Sender { StandardOutput to;List<int> held;int bad;
+    void byte_(int v){self.bytes(v,1);}
+    void bytes(int v,int n){self.held.push(v&((1<<(n*8))-1));if(self.held.len()==32){List<int> l=self.held;self.held=new List<int>();println($"{l[0]} {l[1]} {l[2]} {l[3]} {l[4]} {l[5]} {l[6]} {l[7]} {l[8]} {l[9]} {l[10]} {l[11]} {l[12]} {l[13]} {l[14]} {l[15]} {l[16]} {l[17]} {l[18]} {l[19]} {l[20]} {l[21]} {l[22]} {l[23]} {l[24]} {l[25]} {l[26]} {l[27]} {l[28]} {l[29]} {l[30]} {l[31]}");}}
+    void flush_(){for(int i=0;i<self.held.len();i+=1){println($"{self.held[i]}");}self.held=new List<int>();if(stdout_write(self.to,"")!=0){self.bad=1;}}
 }
-export Sender sender(StandardOutput to){Sender s=new Sender{to:to,part:"",bit:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){s.code.push(char_str(i));}return s;}
-// A place, 1/32 mm: three bytes each way, with 2^23 added.
+export Sender sender(StandardOutput to){return new Sender{to:to,held:new List<int>(),bad:0};}
+// A place, 1/32 mm: three numbers, with 2^23 added.
 export void send_place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}

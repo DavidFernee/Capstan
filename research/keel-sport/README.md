@@ -33,7 +33,7 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/cricket` | **The same oval in summer**: posts out; square, pitch, creases, circle, rope and sight screens in; and football back again |
 | `lib/figure` | **Players from Keel's athletes**, read from the files that library writes, and moved apart until nobody is inside anybody else |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
-| `lib/bodies` | Somebody from Keel's athletes who can move: a shape at rest, and where each of 64 bones carries it |
+| `lib/bodies` | Somebody from Keel's athletes who can move: a shape at rest, and where each of 66 bones carries it |
 | `lib/moving` | A kick from one footballer to another: she runs in and kicks, the ball flies, the other runs, leaps and marks it; and several players at once, with a ball that goes from one to another |
 | `lib/filming` | What the programs that draw a film share |
 | `lib/scenes` | A film of a still place with many things moving in it: only what moves is traced again. The idea is #1249's |
@@ -67,7 +67,7 @@ Each ground knows its latitude and longitude and which way it faces, so the sun 
 
 ![A tackle on the wing](images/tackle.jpg)
 
-`programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark held, one punched away (`spoil.txt`), a ball-up in the centre and a tackle on the wing. Two in a tackle, a ruck contest or a contested mark come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
+`programs/match.sh LIST OUT.png W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands. `plays/` has a contested mark held, one punched away (`spoil.txt`), a ball-up in the centre and a tackle on the wing. Two in a tackle, a ruck contest or a contested mark come from one piece of work in keel-physics (`football/takes`): give both the same place and turn, as moves 200 and 300 upwards, and they are kept as they were worked out. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
 
 `programs/film.sh OUT.mp4 W H SAMPLES PLATE` films one kick and one mark. Each player is made once and carried from picture to picture by her bones, at the speed her own training allows; the ball flies by `lib/ball`'s rule, and she who marks it starts her run so that her hands are where it comes. What does not move is traced once.
 
@@ -125,7 +125,7 @@ Each is drawn with as much detail as can be seen: up to some 400,000 triangles b
 
 ## Speed
 
-`programs/frame.sh OUT.ppm VENUE CAMERA W H SAMPLES` makes a picture with every processor: each traces a strip of it.
+`programs/frame.sh OUT.png VENUE CAMERA W H SAMPLES` makes a picture with every processor: each traces a strip of it.
 
 One thread, C back end, 320 by 180, Stadium Australia, in millionths of a second for each sample. The machine is shared and its speed wanders by a third, so these are the least of two runs:
 

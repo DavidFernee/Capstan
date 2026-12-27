@@ -19,18 +19,33 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 
 | file | what is in it |
 |---|---|
-| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
+| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`, and for what opens down the front `fit`, `long_sleeves`, `collar_up`, `tucked`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
 | `lib/shirts.cap` | `t_shirt`, `singlet`, `long_sleeved_top`, `jumper`, `sweatshirt`, `shirt`, `short_sleeved_shirt`, `polo` |
 | `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
 | `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
 | `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
+| `lib/sports.cap` | `playing_singlet`, `playing_shirt`, `training_top`, `playing_shorts`, `long_playing_shorts`, `playing_vest` (basketball), `playing_dress` and `under_dress_shorts` (netball), `guernsey` and `close_playing_shorts` (women's football); `numbered(7)` puts a number on the back |
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
-| `lib/headwear.cap` | `cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves; `lib/hats.cap` draws them on a person |
+| `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
+| `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
+| `lib/stretch.cap` | close clothes for ballet, yoga and the gym: `leotard` (five kinds), `tights`, `leggings`, `mens_leggings`, `cycling_shorts`, `exercise_bra`, `crop_top`, `close_tank`, `close_tee` |
+| `lib/stretch_look.cap` | how cotton jersey, nylon with elastane, ribbed knit and satin take light |
+
+Stretch clothes are cut and worn as underwear is, and `sewn_stretch` finishes them: turned hems 8 mm deep, a waistband of 34 mm, a thickness, and a place on the knit for every corner, so that the ribs run down each piece and turn at its seams. `programs/stretched.cap` shows them on a plain form and
+`programs/danced.cap` on people. They are heavy, about a million triangles a piece, and are not yet garments that `dress` or `wears_kit` can take.
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
-The cutting itself is still in `research/keel-modern`, and its names go on working.
+## On somebody
+
+A kit, a uniform or an outfit is a list of these garments, and nothing else. There are two ways to put a list on:
+
+- `wears_kit(a,list,p)`, in `lib/kit.cap`, for a top or a playing dress, and something on the legs. It is small: a whole game with its athletes has room for it. In a program's list of files, take `$NAMED` from `research/keel-modern/sources.sh`, then `lib/kit.cap`.
+- `dress(a,outfit_of(list),p)`, in `research/keel-modern/lib/dressing.cap`, for anything, jackets and dresses too.
+
+What is pulled on is cut in `research/keel-athletes/lib/tailor.cap` and what opens down the front in `research/keel-modern/lib/shirt.cap`. The sports that call `cut_top`, `cut_shorts`, `cut_vest`, `cut_guernsey` and `close_shorts` are given the same cuts, so a better cut reaches everybody.
+By itself, for physics, a garment is laid out by `lib/by_itself.cap`.
 
 ## What the figures rest on
 
@@ -41,6 +56,6 @@ What seams, pockets and buttons add, how far a cloth may be drawn, and the sizes
 
 Women keep at least a bra and close shorts on under whatever they wear. The cuts belong to nobody, and there are no logos.
 
-A brim is as soft as the crown, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
+A brim is as soft as the crown, a cap by itself weighs about 30 g because the board in its peak and its sweatband are left out, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
 
-`check.sh` cuts twenty-eight garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans.
+`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one.

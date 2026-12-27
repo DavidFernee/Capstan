@@ -4,17 +4,24 @@
 //
 // lib/carry writes somebody in one pose. Here they are written once, at rest, with the bones that each corner follows, then where every bone goes for each thing they do and each way they look.
 //
-// THE FILE. The least byte comes first throughout; places are 1/32 mm, three bytes each with 2^23 added. "KFN1"; a byte, 1 for a woman; how many poses, two bytes; for each a list of 64 bones, and for each bone the nine
+// THE FILE. Numbers, one after another, as text (keel-athletes lib/sender); the bytes given for each say how large it may be; places are 1/32 mm, three bytes each with 2^23 added. Two parts, with a line between them that begins with #, and keel-sport's programs/crowd.sh makes a file of each. First "KFN2" and the finest detail: a body and FACES faces.
+// Then "KFN1"; a byte, 1 for a woman; how many poses, two bytes; for each a list of 66 bones, and for each bone the nine
 // numbers of its turn and the three of its shift, four bytes each with 2^31 added: turns 1/2^20, shifts 1/256. The poses go by manner, then by moment (six for those who do not keep still, one for
 // the rest), then by the GAZES ways of looking. Then where the right wrist, the right elbow and the left wrist are at rest. Then which of FACES faces goes with each manner, a byte for each; then
-// DETAILS degrees of detail, from the finest: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
+// the other degrees of detail, DETAILS with the finest, from the finer to the coarser: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
 // triangles, four bytes each; the corners, 28 bytes: place; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes, and then a bit for hair; what it is made of, one byte
 // (0 as its light says, 1 a top, 2 trousers, 3 a hat, whose colours the seat gives, 4 skin, 5 cloth that keeps its own colour); four bones; and their shares, of 255; and the triangles, three bytes to a corner.
 export const int GAZES=5;                         // ways the head is turned
 export const int GAZE_STEP=25;                    // and how far apart, degrees
 export const int DETAILS=5;
 export const int FACES=7;
-export int width_at(int rung){if(rung==0){return 5*PER_MM;}if(rung==1){return 11*PER_MM;}if(rung==2){return 22*PER_MM;}if(rung==3){return 45*PER_MM;}return 96*PER_MM;}
+// How far out of its place anything may be at each detail, 1/32 mm; how long a side may get, mm; and how many hairs there are, and steps along each.
+export int width_at(int rung){if(rung==0){return PER_MM/2;}if(rung==1){return PER_MM*5/4;}if(rung==2){return 3*PER_MM;}if(rung==3){return 9*PER_MM;}return 26*PER_MM;}
+int longest_at_(int rung){if(rung==0){return 30*PER_MM;}if(rung==1){return 60*PER_MM;}if(rung==2){return 100*PER_MM;}return 260*PER_MM;}
+// A face is written once for each feeling, so its triangles are held to a number: the most needless go first.
+int face_most_(int rung){if(rung==0){return 44000;}if(rung==1){return 16000;}return 0;}
+int hairs_at_(int rung){if(rung==0){return 9000;}if(rung==1){return 3500;}if(rung==2){return 1200;}if(rung==3){return 350;}return 60;}
+int rows_at_(int rung){if(rung==0){return 9;}if(rung==1){return 5;}if(rung==2){return 3;}return 2;}
 // Whose face stands for several ways of sitting that feel much the same.
 export int face_for(int how){if(how==LEANING||how==CHIN_IN_HAND){return 1;}if(how==CLAPPING||how==ON_FEET||how==HOLDING_CUP||how==FILMING){return 2;}if(how==RISING){return 3;}if(how==CHEERING||how==FIST_UP||how==ARMS_UP){return 4;}if(how==HANDS_ON_HEAD){return 5;}if(how==SLUMPED){return 6;}return 0;}
 int shown_by_(int face){if(face==1){return LEANING;}if(face==2){return CLAPPING;}if(face==3){return RISING;}if(face==4){return CHEERING;}if(face==5){return HANDS_ON_HEAD;}if(face==6){return SLUMPED;}return UPRIGHT;}
@@ -34,10 +41,13 @@ Carved hat_(Clay q,Sculptor s,int kit,bool brim){
 Borne_ under_hat_(Borne_ w,At_ h){Carved f=w.f;Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){int v=f.tri[t*3]*3;if(h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2])).y>0){continue;}for(int q=0;q<3;q+=1){o.tri.push(f.tri[t*3+q]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:w.bone,share:w.share,stood:w.stood,out:w.out,gives:w.gives,moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
 // ---- all of somebody ----
 // A face that feels something, on the head of somebody at rest: skin, eyes, what is inside the mouth, brows and beard.
+const int FACE_CELL_=40;                          // 1.25 mm: lids, lips and nostrils are torn by anything much coarser; what is not needed is eased away afterwards
 List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
     Physique b=a.b;Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;OwnSkin own=hide_of(b,l.seed,r);int mine=c.paints.hides.len();c.paints.hides.push(own);Sculptor s=headed(q,b,r,l,a.mane_());P3 h=r.head.o;
-    Cast face=trimmed_by(q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);if(let own_=a.hairdo){int dark=a.shadow;if(b.woman){dark=0;}roots_painted(face,s,own_.cut_,natural_brows(),dark);}own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
-    List<Borne_> o=new List<Borne_>();o.push(borne_by(sh,face.f));o.push(borne_whole(eyes_of(s,a.eyes),OF_HEAD_));int from=c.l.len();show_mouth(c,s);for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(face_hair(face,s,q,a.hair,a.grey,l.seed,a.beard),OF_HEAD_));return o;}
+    Cast face=trimmed_by(q.mould(FACE_CELL_,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);Brows brow=natural_brows();int dark=a.shadow;if(b.woman){dark=0;}if(let own_=a.hairdo){brow=own_.brows;roots_painted(face,s,own_.cut_,brow,dark);}int stubble=0;if(dark>420&&a.beard==0){stubble=m_min((dark-300)/40,9);}own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
+    // Everything on it is then moved to where that face was measured to be, as a whole person's is (lib/person): the skin last, for hair and brows are rooted in it as it was made.
+    List<Borne_> o=new List<Borne_>();Carved balls=eyes_of(s,a.eyes);settled_eyes(balls,s);int from=c.l.len();show_mouth(c,s);Carved lashes=lashes_and_beard(face,s,q,a.hair,a.grey,l.seed,a.beard);settled(lashes,s,false);Carved brows=face_hair_on(face,s,q,brow,stubble,a.hair,a.grey/10,l.seed);settled(brows,s,false);settled(face.f,s,true);
+    o.push(borne_by(sh,face.f));o.push(borne_whole(balls,OF_HEAD_));for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(lashes,OF_HEAD_));o.push(borne_whole(brows,OF_HEAD_));o.push(borne_whole(face_hair_on(face,s,q,natural_brows(),0,a.hair,a.grey/10,l.seed),OF_HEAD_));return o;}
 // ---- what is covered ----
 // Skin that a top or trousers are meant to cover takes their colour, and scalp under hair the hair's. Cloth is drawn at rest with the arms down, when under each arm there is no room for any; and it and what
 // is under it are thinned, each in its own way. Without this an arm held up shows bare ribs, and a head from behind is a patchwork. The collar comes in
@@ -45,14 +55,23 @@ List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
 List<Edge_> top_of_(Athlete a,Rig r,int per){Physique b=a.b;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int in_=b.shoulder*b.tall/2000*PER_MM-16*per;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:r.pelvis,g:r.pelvis,a:(a.hem+16)*per,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:r.chest,g:r.chest,a:(a.neck-a.ease-5)*per,b:sy+26*per,c:0,d:-52*per,r:0});l.push(new Edge_{kind:0,f:r.neck,g:r.neck,a:0,b:0,c:0,d:0,r:0});
     for(int i=0;i<2;i+=1){int s=1-2*i;int long_=(a.sleeve-16)*per;if(a.sleeve>330){l.push(new Edge_{kind:3,f:r.fore[i],g:r.chest,a:-(long_-r.arm),b:in_,c:4,d:s,r:0});}else{l.push(new Edge_{kind:3,f:r.upper[i],g:r.chest,a:-long_,b:in_,c:3,d:s,r:0});}}return l;}
 List<Edge_> trousers_of_(Athlete a,Rig r,int per){List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:r.pelvis,g:r.pelvis,a:80*per,b:0,c:0,d:0,r:0});for(int i=0;i<2;i+=1){int s=1-2*i;int long_=(a.leg-16)*per;if(long_>r.leg){l.push(new Edge_{kind:3,f:r.shin[i],g:r.pelvis,a:-(long_-r.leg),b:0,c:8,d:s,r:0});}else{l.push(new Edge_{kind:3,f:r.thigh[i],g:r.pelvis,a:-long_,b:0,c:8,d:s,r:0});}}return l;}
-bool of_a_hand_(Flock_ f,int v){int b=f.bone[v*4]-FIRST_SIDE;if(b<0){return false;}b=b%SIDE_BONES;return b==IN_PALM||b>=IN_FINGERS;}
+bool of_a_hand_(Flock_ f,int v){int b=f.bone[v*4]-FIRST_SIDE;if(b<0||b>=IN_TOES-FIRST_SIDE){return false;}b=b%SIDE_BONES;return b==IN_PALM||b>=IN_FINGERS;}
 void clothe_(Flock_ f,Athlete a,Rig r){Physique b=a.b;int per=PER_MM*(b.tall*1000/1750)/1000;List<Edge_> t=top_of_(a,r,per);List<Edge_> l=trousers_of_(a,r,per);for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.bone[v*4]==OF_HEAD_||of_a_hand_(f,v)){continue;}P3 p=p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]);if(cut_at_(t,p)<0){f.of_[v]=1;f.ink[v]=0;}else if(cut_at_(l,p)<0){f.of_[v]=2;f.ink[v]=0;}}}
 // Directions from the middle of the head, in squares of a cube round it, 1/24 of its width each; for each the hair that is there: how many of its corners, their colours, and how far out they go.
 const int ROUND_HEAD=24;
 int facing_(P3 d){int x=m_abs(d.x);int y=m_abs(d.y);int z=m_abs(d.z);int f=0;int m=x;int u=d.y;int v=d.z;if(y>m){f=2;m=y;u=d.x;v=d.z;}if(z>m){f=4;m=z;u=d.x;v=d.y;}if((f==0&&d.x<0)||(f==2&&d.y<0)||(f==4&&d.z<0)){f+=1;}m=m_max(m,1);int i=m_clamp((u+m)*ROUND_HEAD/(2*m),0,ROUND_HEAD-1);int j=m_clamp((v+m)*ROUND_HEAD/(2*m),0,ROUND_HEAD-1);return (f*ROUND_HEAD+i)*ROUND_HEAD+j;}
+// Only well inside it: at the hairline the head is already painted with roots, and squares of one colour would make steps there.
+bool hair_round_(List<int> l,P3 d){int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/9;for(int c=0;c<6;c+=1){int by=far;if(c%2==1){by=-far;}P3 e=p3(d.x,d.y,d.z);if(c<2){e.x+=by;}else if(c<4){e.y+=by;}else{e.z+=by;}if(l[facing_(e)*5]<3){return false;}}return true;}
 void under_hair_(Flock_ f,Flock_ of,P3 mid){int n=6*ROUND_HEAD*ROUND_HEAD;List<int> l=new List<int>(n*5,0);
     for(int v=0;v<of.of_.len();v+=1){if(!of.hair[v]){continue;}P3 d=p3(of.pos[v*3]-mid.x,of.pos[v*3+1]-mid.y,of.pos[v*3+2]-mid.z);int k=facing_(d)*5;l[k]=l[k]+1;for(int q=0;q<3;q+=1){l[k+1+q]=l[k+1+q]+((of.ink[v]>>(q*10))&1023);}l[k+4]=m_max(l[k+4],whole_root_(d.x*d.x+d.y*d.y+d.z*d.z));}
-    for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.hair[v]){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int k=facing_(d)*5;int m=l[k];if(m<3||l[k+4]<whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)+2*PER_MM){continue;}f.ink[v]=(l[k+1]/m*7/8)|((l[k+2]/m*7/8)<<10)|((l[k+3]/m*7/8)<<20);f.of_[v]=0;}}
+    for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.hair[v]){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int k=facing_(d)*5;int m=l[k];if(m<3||!hair_round_(l,d)||l[k+4]<whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)+2*PER_MM){continue;}f.ink[v]=(l[k+1]/m*7/8)|((l[k+2]/m*7/8)<<10)|((l[k+3]/m*7/8)<<20);f.of_[v]=0;}}
+// Seen from near, where there are too few hairs still to hide a scalp as a whole head of them would: it takes some of their colour, the more of them there are over it and all round it, so that no edge shows.
+void shaded_scalp_(Flock_ f,Flock_ of,P3 mid,int each){List<int> l=new List<int>(6*ROUND_HEAD*ROUND_HEAD,0);List<int> all_=new List<int>(4,0);
+    for(int v=0;v<of.of_.len();v+=1){if(!of.hair[v]){continue;}int k=facing_(p3(of.pos[v*3]-mid.x,of.pos[v*3+1]-mid.y,of.pos[v*3+2]-mid.z));l[k]=l[k]+each;all_[3]=all_[3]+1;for(int q=0;q<3;q+=1){all_[q]=all_[q]+((of.ink[v]>>(q*10))&1023);}}
+    if(all_[3]<200){return;}
+    for(int v=0;v<f.of_.len();v+=1){if(f.of_[v]!=SKIN_KIND||f.hair[v]||f.bone[v*4]!=OF_HEAD_){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z)/9;int much=m_min(l[facing_(d)],8);
+        for(int c=0;c<6;c+=1){int by=far;if(c%2==1){by=-far;}P3 e=p3(d.x,d.y,d.z);if(c<2){e.x+=by;}else if(c<4){e.y+=by;}else{e.z+=by;}much+=m_min(l[facing_(e)],8);}
+        much=m_max(much-20,0)*680/36;if(much==0){continue;}int ink=0;for(int q=0;q<3;q+=1){int was=(f.ink[v]>>(q*10))&1023;int to=m_min(all_[q]/all_[3]*3/4,was);ink=ink|((was+(to-was)*much/1024)<<(q*10));}f.ink[v]=ink;}}
 export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_of(how);}return n*GAZES;}
 // Whether any of it is above where a hat's edge goes: the skin of the head, and its hair, but not brows, lashes or a beard.
 bool tops_out_(Carved f,At_ line){for(int i=0;i<f.pos.len();i+=3){if(line.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2])).y>20*PER_MM){return true;}}return false;}
@@ -63,10 +82,34 @@ export bool whole_outfit(Unfolded? u){if(let w=u){return w.tri.len()>0;}return f
 const int CLOTH_OWN_=5;
 bool own_clothes_(Carved f,Athlete a){return f.parts[0].matter==OF_CLOTH&&(f.parts[0].which==a.top||f.parts[0].which==a.bottoms);}
 // The skin that goes under it is drawn in a little, but never that of the head, hands or feet, which nothing here covers.
-void under_cloth_(Unfolded u,Borne_ w){Carved f=w.f;List<int> pos=new List<int>();List<int> nor=new List<int>();List<int> whose=new List<int>();for(int i=0;i<f.pos.len()/3;i+=1){if(bare_there_(w.bone[i*4])){continue;}whose.push(i*3);for(int c=0;c<3;c+=1){pos.push(f.pos[i*3+c]);nor.push(f.nor[i*3+c]);}}
-    tucked_in(u,pos,nor,10*PER_MM);for(int i=0;i<whose.len();i+=1){for(int c=0;c<3;c+=1){f.pos[whose[i]+c]=pos[i*3+c];}}}
-bool bare_there_(int b){if(b==OF_HEAD_){return true;}if(b<FIRST_SIDE){return false;}int k=(b-FIRST_SIDE)%SIDE_BONES;return k==IN_WRIST||k==IN_PALM||k>=IN_ANKLE;}
+// Which skin that is, is looked at with the arms down, as the clothes hung: held out, a sleeve or what is under the arm may stand anywhere.
+List<int> borne_along_(List<int> l,List<int> bone,List<int> share,List<int> m,bool turn){List<int> o=new List<int>();for(int i=0;i<l.len()/3;i+=1){for(int c=0;c<3;c+=1){int s=0;for(int e=0;e<4;e+=1){int w=share[i*4+e];if(w==0){continue;}int b=bone[i*4+e]*12;int v=m[b+c*3]*l[i*3]+m[b+c*3+1]*l[i*3+1]+m[b+c*3+2]*l[i*3+2];if(!turn){v+=m[b+9+c];}s+=(v>>10)*w;}o.push(s>>20);}}return o;}
+const int DEEP_TRUNK_=90*PER_MM;
+// How far out from the spine the cloth hangs, at each height and each way round: 12 mm and a 64th of the way. In an armpit or a navel no cloth is in front of the skin, but it is under the dress all the same.
+const int WAYS_ROUND_=64;const int RING_=12*PER_MM;const int RINGS_=170;
+int way_round_(int x,int y,int z){int way=0;int ax=m_abs(x);int az=m_abs(z);int t=0;if(ax+az>0){t=ax*(WAYS_ROUND_/4)/(ax+az);}way=t;if(z<0){way=WAYS_ROUND_/2-1-t;}if(x<0){way=WAYS_ROUND_-1-way;}return m_clamp(y/RING_,0,RINGS_-1)*WAYS_ROUND_+m_clamp(way,0,WAYS_ROUND_-1);}
+List<int> hangs_out_(Unfolded u){List<int> l=new List<int>(RINGS_*WAYS_ROUND_,0);for(int t=0;t+2<u.tri.len();t+=3){int a=u.tri[t]*3;int b=u.tri[t+1]*3;int c=u.tri[t+2]*3;int long_=0;for(int q=0;q<3;q+=1){long_=m_max(long_,m_max(m_abs(u.pos[a+q]-u.pos[b+q]),m_max(m_abs(u.pos[b+q]-u.pos[c+q]),m_abs(u.pos[a+q]-u.pos[c+q]))));}
+        int m=long_/(8*PER_MM)+1;for(int i=0;i<=m;i+=1){for(int j=0;i+j<=m;j+=1){int k=m-i-j;int x=(u.pos[a]*i+u.pos[b]*j+u.pos[c]*k)/m;int y=(u.pos[a+1]*i+u.pos[b+1]*j+u.pos[c+1]*k)/m;int z=(u.pos[a+2]*i+u.pos[b+2]*j+u.pos[c+2]*k)/m;int g=way_round_(x,y,z);l[g]=m_max(l[g],whole_root_(x*x+z*z));}}}return l;}
+void under_cloth_(Unfolded u,Borne_ w,List<int> down){Carved f=w.f;List<int> pos=borne_along_(f.pos,w.bone,w.share,down,false);List<int> nor=borne_along_(f.nor,w.bone,w.share,down,true);List<int> kept=u.pos;u.pos=borne_along_(u.pos,u.bone,u.share,down,false);
+    // An arm by the cloth that goes with that arm, and the rest by what goes with the rest: at rest a hand hangs beside a hip, and its forearm is not under the trousers.
+    int n=f.pos.len()/3;List<bool> covered=new List<bool>(n,false);List<bool> may=new List<bool>(n,false);
+    for(int arm=0;arm<3;arm+=1){List<bool> which=new List<bool>();for(int i=0;i<u.kind.len();i+=1){bool on=false;int much=0;for(int e=0;e<4;e+=1){if(whose_arm_(u.bone[i*4+e])==arm){much+=u.share[i*4+e];}}on=much>60&&(arm==0||much>=512);which.push(on);}
+        List<bool> l=under_it(u,which,pos,nor);
+        // Round the armpit the skin is shared, and either cloth will do.
+        for(int i=0;i<n;i+=1){int part=0;for(int e=0;e<4;e+=1){if(whose_arm_(w.bone[i*4+e])==arm){part+=w.share[i*4+e];}}bool mine=whose_arm_(w.bone[i*4])==arm;if(mine){may[i]=!bare_there_(w.bone[i*4]);}if(l[i]&&(mine||part>=80)){covered[i]=true;}}}
+    List<int> out_=hangs_out_(u);for(int i=0;i<n;i+=1){int b=limbs_bone(w.bone[i*4]);if(b>=FIRST_SIDE||b==OF_HEAD_){continue;}int x=pos[i*3];int z=pos[i*3+2];if(out_[way_round_(x,pos[i*3+1],z)]>whole_root_(x*x+z*z)-4*PER_MM){covered[i]=true;}}
+    u.pos=kept;
+    // Skin that far under cloth is never seen, not even up a sleeve, and there is more of it than of what is. On the trunk less far will do: an arm that comes down takes the cloth beside it along, and what is left standing there would be outside.
+    List<int> far=drawn_in(covered,may,f.pos,f.nor,f.tri,14*PER_MM);List<int> tri=new List<int>();List<int> of=new List<int>();for(int t=0;t<f.of_.len();t+=1){bool deep=true;for(int e=0;e<3;e+=1){int v=f.tri[t*3+e];int need=DEEP_UNDER;if(whose_arm_(w.bone[v*4])==0){need=DEEP_TRUNK_;}deep=deep&&may[v]&&far[v]>=need;}if(deep){continue;}for(int e=0;e<3;e+=1){tri.push(f.tri[t*3+e]);}of.push(f.of_[t]);}f.tri=tri;f.of_=of;}
+int whose_arm_(int bone){int b=limbs_bone(bone);if(b<FIRST_SIDE||b>=IN_TOES){return 0;}int k=(b-FIRST_SIDE)%SIDE_BONES;if(k>=IN_HIP&&k<IN_FINGERS){return 0;}return 1+(b-FIRST_SIDE)/SIDE_BONES;}
+bool on_foot_(Borne_ w){int b=limbs_bone(w.bone[0]);int k=(b-FIRST_SIDE)%SIDE_BONES;return b>=FIRST_SIDE&&(b>=IN_TOES||(k>=IN_ANKLE&&k<=IN_FOOT))&&w.f.parts[0].matter!=OF_SKIN&&w.f.parts[0].matter!=OF_CLOTH;}
+bool bare_there_(int bone){int b=limbs_bone(bone);if(b==OF_HEAD_||b>=IN_TOES){return true;}if(b<FIRST_SIDE){return false;}int k=(b-FIRST_SIDE)%SIDE_BONES;return k==IN_WRIST||k==IN_PALM||k>=IN_ANKLE;}
 bool goes_over_(Unfolded? u,int tall){int over=0;if(let c=u){for(int i=1;i<c.pos.len();i+=3){if(c.pos[i]>(tall-40)*PER_MM){over+=1;}}}return over>40;}
+// How far out from the middle of the head its hat comes, looking each way; 0 where there is none of it. Only what is above the line a hat goes round by: glasses are worn on a head too.
+List<int> hat_round_(Unfolded? u,At_ line,P3 mid){List<int> l=new List<int>(6*ROUND_HEAD*ROUND_HEAD,0);if(let w=u){for(int t=0;t+2<w.tri.len();t+=3){List<P3> c=new List<P3>();for(int q=0;q<3;q+=1){int v=w.tri[t+q];P3 at_=p3(w.pos[v*3],w.pos[v*3+1],w.pos[v*3+2]);if(w.bone[v*4]==OF_HEAD_&&line.back(at_).y> -15*PER_MM){c.push(less(at_,mid));}}if(c.len()<3){continue;}
+        int m=m_max(far_apart(c[0],c[1]),m_max(far_apart(c[1],c[2]),far_apart(c[0],c[2])))/(2*PER_MM)+1;for(int a=0;a<=m;a+=1){for(int b=0;a+b<=m;b+=1){int o=m-a-b;P3 d=p3((c[0].x*a+c[1].x*b+c[2].x*o)/m,(c[0].y*a+c[1].y*b+c[2].y*o)/m,(c[0].z*a+c[1].z*b+c[2].z*o)/m);int k=facing_(d);int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);if(l[k]==0||far<l[k]){l[k]=far;}}}}}return l;}
+// A hat is cut to a head of that size, and the head that wears it has its own shape and its hair: whatever comes through it is pressed in under it, as a hat does.
+void under_hat_pressed_(Flock_ f,List<int> hat,P3 mid){for(int v=0;v<f.of_.len();v+=1){if((f.of_[v]!=SKIN_KIND&&!f.hair[v])||f.bone[v*4]!=OF_HEAD_){continue;}P3 d=p3(f.pos[v*3]-mid.x,f.pos[v*3+1]-mid.y,f.pos[v*3+2]-mid.z);int in_=hat[facing_(d)];if(in_==0){continue;}in_-=5*PER_MM/2;int far=m_max(whole_root_(d.x*d.x+d.y*d.y+d.z*d.z),1);if(far<=in_||far>in_+28*PER_MM){continue;}f.pos[v*3]=mid.x+d.x*in_/far;f.pos[v*3+1]=mid.y+d.y*in_/far;f.pos[v*3+2]=mid.z+d.z*in_/far;}}
 // Whether it has something for the head: then they need no other hat, and the hair that would be in it is left out.
 bool covers_head_(Unfolded u,At_ line){int over=0;for(int i=0;i<u.pos.len();i+=3){if(line.back(p3(u.pos[i],u.pos[i+1],u.pos[i+2])).y>40*PER_MM){over+=1;}}return over>40;}
 // Which corners hang together: a jacket, the shirt under it and a scarf each get a number of their own, from one, so that thinning never knots two layers into one. Corners in one place count as joined, for a seam has two.
@@ -76,22 +119,40 @@ List<int> pieces_of_(Unfolded u){int n=u.kind.len();List<int> up=new List<int>()
     List<int> o=new List<int>();List<int> name=new List<int>(n,0);int many=0;for(int i=0;i<n;i+=1){int r=foremost_(up,i);if(name[r]==0){many+=1;name[r]=many;}o.push(m_min(name[r],255));}return o;}
 void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of_(u);for(int i=0;i<on.len();i+=1){o.piece.push(on[i]);}for(int i=0;i<u.pos.len();i+=1){o.pos.push(u.pos[i]);o.nor.push(u.nor[i]);}for(int i=0;i<u.kind.len();i+=1){o.ink.push(u.ink[i]);int kind=u.kind[i];if(kind==0){kind=CLOTH_OWN_;}o.of_.push(kind);o.hair.push(false);}for(int i=0;i<u.bone.len();i+=1){o.bone.push(u.bone[i]);o.share.push(u.share[i]);}for(int i=0;i<u.tri.len();i+=1){o.tri.push(u.tri[i]+base);}}
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
-const int FAR_ONES_=1450;
-const int WHOLE_HAIR_=2;                           // in so many of the nearest details hair is in strands: knotted together within a cell, it is a slab
+const int FAR_ONES_=1100;                          // triangles across the ground, but for the hair
+// A face with no more than that detail needs.
+Flock_ face_at_(Flock_ f,int rung){int most=face_most_(rung);if(rung==DETAILS-1){most=m_max(FAR_ONES_/4,most);}return combed(eased_flock(f,width_at(rung)*4/5,longest_at_(rung),most,rung<2),hairs_at_(rung)/4,rows_at_(rung));}
+// Of a whole head of hair a long one alone is several gigabytes, and nine in ten of its hairs would be left out again: only one in so many is drawn to begin with.
+const int FEW_HAIRS_=4;
+// Such a hair is drawn as wide as all those it stands for. `combed` makes a hair stand for others by the root of how many, or they turn to straw: so these are made as wide as that.
+void narrowed_(Carved f,int few){int n=f.pos.len()/3;List<bool> on=new List<bool>(n,false);for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int d=f.tri[t+2];if(b==a+1&&d==a+2&&d+1<n){on[a]=true;on[d]=true;}}
+    int by=whole_root_(1048576/few);for(int v=0;v+1<n;v+=1){if(!on[v]){continue;}for(int q=0;q<3;q+=1){int a=f.pos[v*3+q];int b=f.pos[v*3+3+q];f.pos[v*3+q]=(a+b)/2+(a-b)*by/2048;f.pos[v*3+3+q]=(a+b)/2+(b-a)*by/2048;}}}
 export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
-    Athlete a=fan(n,woman,p);a.coarse=2600;a.few=6;
+    Athlete a=fan(n,woman,p);a.coarse=1700;
+    // Skin that their own plain jumper and trousers hide is left out, and an outfit may be shorter than those: so whoever has one is made without them.
+    if(whole_outfit(clothes)){a.bare=true;a.sleeve=0;a.leg=190;a.few=FEW_HAIRS_;
+        // What is worn beneath is near their own colour, as most of it is: black showed at every neck and armhole.
+        int pale=m_clamp(900-a.b.melanin,250,820);int beneath=((214*pale/820)<<16)|((178*pale/820)<<8)|(152*pale/820);a.under=kit_(p,0,beneath,beneath,beneath,0,0);}
     // Nobody wears a hat over long loose hair: it is tied first, or it would be cut off at the brim.
     if(hatted||(goes_over_(clothes,a.b.tall))){if(let h=a.hairdo){a.hairdo=tied_for_sport(h,woman,n);}}MovingPerson w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
     // What borne_of made, but for its face, which is made again below with each feeling: the head's skin, the eyes, the mouth, brows, lashes and beard. The hair of the head stays.
-    Flock_ body=flock_();Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);bool dressed=false;bool hooded=false;if(let u=clothes){dressed=true;hooded=covers_head_(u,line);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_SKIN&&!tops_out_(f,line)){under_cloth_(u,w.l[i]);}}outfit_in_(body,u);}
-    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||of_the_face_(f,line)||(dressed&&own_clothes_(f,a))||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if((hatted||hooded)&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
+    Flock_ body=flock_();Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);bool dressed=false;bool hooded=false;if(let u=clothes){dressed=true;Rig low_=rigged(a.b,arms_down());lay_fingers(a.b,low_);List<int> down=moves_between(r,low_);hooded=covers_head_(u,line);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&((f.parts[0].matter==OF_SKIN&&!tops_out_(f,line))||(f.parts[0].matter==OF_CLOTH&&!own_clothes_(f,a)))){under_cloth_(u,w.l[i],down);}}outfit_in_(body,u);}
+    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||of_the_face_(f,line)||(dressed&&own_clothes_(f,a))||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if((hatted||hooded)&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}if(f.parts[0].matter==OF_HAIR&&a.few>1){narrowed_(one.f,a.few);}
+        // A shoe has eyelets, laces and treads, and is further from any eye than all the rest of them.
+        if(on_foot_(one)){Flock_ shoe=flock_();gather_in_(shoe,one,c,r.head.o,a.top,a.bottoms,hat);flock_in(body,eased_flock(shoe,PER_MM*3/2,longest_at_(0),0,true));continue;}
+        gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
     if(hatted&&!hooded){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
-    List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}faces.push(f);}
-    if(!dressed){clothe_(body,a,r);}under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}
+    List<int> brim_=new List<int>();if(hooded){brim_=hat_round_(clothes,line,r.head.o);under_hat_pressed_(body,brim_,r.head.o);}List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}
+        // Made light at once: seven of them whole are more than a machine should have to hold.
+        if(hooded){under_hat_pressed_(f,brim_,r.head.o);}shaded_scalp_(f,body,r.head.o,m_max(a.few,1));faces.push(face_at_(f,0));}
+    if(!dressed){clothe_(body,a,r);}
+    // The finest detail is most of what there is, and only whoever is beside a camera is seen so close: it goes first, by itself, and programs/apart.sh keeps it in a file of its own.
+    int near=width_at(0);shaded_scalp_(body,body,r.head.o,m_max(a.few,1));body=combed(eased_flock(body,near,longest_at_(0),0,true),hairs_at_(0),rows_at_(0));o.bytes(0x324E464B,4);send_flock_(o,body);for(int k=0;k<faces.len();k+=1){send_flock_(o,faces[k]);}o.flush_();println("# from further off");
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
     for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
-    for(int rung=0;rung<DETAILS;rung+=1){int cell=width_at(rung);if(rung<WHOLE_HAIR_){int hairs=9000;int rows=12;if(rung==1){hairs=3500;rows=6;}body=combed(thinned_but_hair(body,cell),hairs,rows);for(int k=0;k<faces.len();k+=1){faces[k]=combed(thinned_but_hair(faces[k],cell*3/5),hairs/4,rows);}}else{body=thinned_to(body,cell,rung<3);for(int k=0;k<faces.len();k+=1){faces[k]=thinned_to(faces[k],cell,rung<3);}}
-        // A coat with much stuffing in it has more corners than most: across the ground nobody is worth more than FAR_ONES_ triangles.
-        if(rung==DETAILS-1){for(int more=0;more<6&&(body.tri.len()+faces[0].tri.len())/3>FAR_ONES_;more+=1){cell=cell*9/8;body=thinned_to(body,cell,false);}}send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
+    for(int rung=1;rung<DETAILS;rung+=1){int by=width_at(rung);
+        // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
+        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
+        send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
