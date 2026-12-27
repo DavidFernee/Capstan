@@ -9,13 +9,14 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   from, and the shared `person_from` and `person_of_both` choose face, skin, hair and eyes that belong together; none of those is set by hand here. Only what a ballet class needs is added, in
   `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). What
   any dancer needs who is made once and then carried by their bones is `keel-swan`'s `lib/carried.cap`. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
-- **What they wear** (`lib/studiocloth.cap`): leotards of a warp knit with bound edges, tights so fine that skin shows through where one looks straight at them,
+- **What they wear**: the leotards, T-shirts and leg warmers of `research/keel-wardrobe`, cut and sewn to each dancer and then carried on the body as skin is (`lib/garments.cap`), so that what is made
+  better there is better here. Ours (`lib/studiocloth.cap`) are tights so fine that skin shows through where one looks straight at them, the pianist's and the teacher's jersey and trousers,
   and slippers (`lib/slipper.cap`) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
   turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written, and a movement fills the music it is given instead of arriving and waiting.
 - **The feet** (`lib/sole.cap`) press into the floor and through it. A leg that slides out stays straight, and how far out it is says how far its foot has had to point: the heel leaves first, then the ball,
-  and the toes straighten last, until only their tips touch; it closes by the same way. The foot bends between its own bones as well as at the ankle, and the slipper with it. The weight goes over
+  and the toes straighten last, until only their tips touch; it closes by the same way. The foot bends between its own bones as well as at the ankle, and the slipper with it. A dancer's foot is long and low, so the shared foot is brought to that shape with everything on it (`long_and_low`), its sizes by eye. The weight goes over
   the other foot first, and comes part of the way back at each closing. `plie_and_tendu` in `lib/barre.cap` is these two exercises by themselves, sixteen bars, which `rehearsal` draws.
 - **On the floor** the same dancers do the class again away from the barre (`floor_class`, shots 8 and 9): both arms go through their positions, and the hips go
   over the foot that is stood on before the other leaves the floor. The barre is no longer there to hold anybody up, so where the weight is gets worked out from the body.
@@ -23,7 +24,7 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film.
 - **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
   of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
-  round those hands.
+  round those hands. What is in `sample/minuet.txt` now was played again by the hands thread, with joined notes and the pedal; it begins 1.4 s in.
 - **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
 - **Her voice** (`lib/voice.cap`) is worked out too: air from the lungs, folds that open and shut, a throat and mouth shaped for each French
   vowel, and a nose. It has no recording and is nobody's voice. `lib/calls.cap` says what she calls and when; `sound.sh HANDS SOUND barre` (or
@@ -50,8 +51,8 @@ measures how one dancer moves.
     heads WHO NUMBER                                         the face a number gives somebody, down to the neck, to choose by
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
 
-They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
-`kept-N-more.txt`; delete those when the code that makes them changes. A whole class takes about 9 GB of memory.
+They want `sample/minuet.txt` beside them as `minuet.txt`. `make WHO 1500` makes each person, in about six minutes and
+6 GB of memory, and keeps them in `kept-N.txt` and `kept-N-more.txt`, which the others read; make them again when the code that makes them changes.
 
 `practise` and `record` need the hands library as it is on #1312, and `sound.sh` that and the sound library of #1247.
 
@@ -75,38 +76,38 @@ How they move, beside what was measured of dancers (`steps`, 27 December 2026, a
 | Toes at the top of a rise | 62° | about 62 to 64° ([Aalborg](https://projekter.aau.dk/projekter/files/334639504/10203_Article.pdf)) |
 | Knees while the leg is out | straight, within 1° of how they stand | taught so |
 | The fastest a heel goes in a tendu, and toes | 0.5 and 0.65 m/s | not found |
-| A ballerina's hips, 1619 mm and 49 kg | 848 mm round | 839, SD 19, ten women of the Cuban National Ballet |
+| The first dancer's hips, 1665 mm and 52 kg, over tights and leotard | 861 mm round | 839, SD 19, ten women of the Cuban National Ballet |
 
-What was measured of the class before the feet were made again, all five dancers, 50 times a second (what has been measured since is above, or marked):
+What was measured of the class, 50 times a second. The rows about feet and arms are of all five dancers as they are now (27 December 2026); the shake and the sudden changes of speed are of the class before the feet were made again:
 
 | What | Found |
 |---|---|
-| Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
-| A foot on the floor, how far it is off it or in it | 0.2 mm (since, the first dancer) |
+| Notes of the minuet struck by the simulated hands | all 101, with the opening chord; the right hand touches 2 keys it should not |
+| A foot on the floor, how far it is off it or in it | 0.2 mm |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
-| The working arm, how near either leg, pliés and tendus | 155 mm clear (since, the first dancer) |
-| The working foot, how near the leg stood on, as it is drawn up it | touches, 1 mm in at most |
+| The working arm, how near either leg | 154 mm clear in pliés and tendus, 156 mm at the barre, 64 mm on the floor |
+| The working foot, how near the leg stood on, as it is drawn up it | 1 mm clear at the nearest |
 
 ## What is wrong
 
 Worst first, as we see it:
 
-- What they wear looks like a second skin: it has no thickness at its edges that catches the eye, few seams, and does not crease where a body bends.
-- Faces are still, and some look worried or stern: brows are high and mouths turn down. Nobody looks where they are going to move, only where their head is turned.
+- From behind the barre a man's buttock stands out as a round knob, with too sharp a step into the thigh.
+- Tights have no seams or hems. They and leotards fold where a joint closes (keel-athletes' `lib/creases.cap`).
+- Faces are still. Close to, the corners of the eyes are too pink and an iris is one flat colour; both are the shared face's.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
 - Hair drawn back for a bun looks like a cap from in front.
-- They have been held to measurements and to how the steps are taught, not yet to photographs or films of real dancers side by side.
+- They have been held beside film of one real company's morning class by eye only, which showed the bent standing knees and thick feet mended since.
 - One note of the left hand is missed, and its first chord is played as a single note: chords are what the hands do least well.
 - The faces and hair are as good as the shared ones are, and will follow them.
-- Skirts, wraps and pointe shoes are not made. Cloth lies on the body and does not swing.
+- Nobody wears a skirt, loose trousers or pointe shoes. Cloth lies on the body and does not swing.
 - The pianist reads, breathes and plays, but does not pedal.
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
 - The teacher's voice has only been measured, not judged by ear. How loud she is beside the piano, how much of her the walls get, and how long her consonants last are assumed.
-- A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
-  the chest, and evening its creases alone were each tried and looked no better.
+- A leotard's straps go as one with their turned edges and lie on a lifted shoulder (`sewn_as_one` in `lib/clinging.cap`), but their edges are still a little rough at its very top.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
   when it is lifted high to the side; forward means little for a leg out there, and every other joint of all five stays within its limits.
 - The knee of a leg held high is a little too square under tights.

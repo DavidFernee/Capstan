@@ -14,3 +14,7 @@ void together(float *x, long n, long k, I tri, long tris, const float *by, int s
         for (long i = 0; i < n; i++) if (many[i] > 0 && by[i] > 0) { float w = 1 / many[i], *o = x + i * k, *q = s + i * k; for (long c = 0; c < k; c++) o[c] += (q[c] * w - o[c]) * by[i]; } }
     free(s); free(many);
 }
+/* A strap's threads, pairs of corners, give by so much and no more: whatever is stretched past `most` is drawn in from both ends, one thread after another. */
+void strapped(float *p, I tie, const float *most, long m, int times) {
+    for (int t = 0; t < times; t++) for (long i = 0; i < m; i++) { float *a = p + tie[i * 2] * 3, *b = p + tie[i * 2 + 1] * 3, x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], s = x * x + y * y + z * z; if (s <= most[i] * most[i]) continue; s = __builtin_sqrtf(s); s = (s - most[i]) / s / 2; a[0] += x * s; a[1] += y * s; a[2] += z * s; b[0] -= x * s; b[1] -= y * s; b[2] -= z * s; }
+}

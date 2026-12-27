@@ -10,7 +10,7 @@
 //
 // For cloth, grain says where on it a place is: across, along, and how far in from the nearest edge, 1/32 mm.
 // Numbers from 70, so that keel-swan's own cloths, which end at 50 now, can grow without meeting them.
-export const int OF_LEOTARD=70;export const int OF_HOSE=71;export const int OF_SLIPPER=72;export const int OF_MIRROR=73;export const int OF_WALL=74;export const int OF_WOODWORK=75;export const int OF_LACQUER=76;export const int OF_GILT=77;export const int OF_KEYS=78;export const int OF_FELT=79;export const int OF_CHROME=80;export const int OF_WINDOW=81;export const int OF_PAGE=82;
+export const int OF_LEOTARD=70;export const int OF_HOSE=71;export const int OF_SLIPPER=72;export const int OF_MIRROR=73;export const int OF_WALL=74;export const int OF_WOODWORK=75;export const int OF_LACQUER=76;export const int OF_GILT=77;export const int OF_KEYS=78;export const int OF_FELT=79;export const int OF_CHROME=80;export const int OF_WINDOW=81;export const int OF_PAGE=82;export const int OF_STRETCH=83;      // keel-wardrobe's close knits (lib/garments)
 export const int OF_CANVAS_=1;                    // a slipper's `extra`: canvas and not leather
 export const int WALE=14;export const int COURSE=11;
 void set_(Look_ k,int rough,int shine,int sheen,int bump){k.rough=rough;k.shine=shine;k.sheen=sheen;k.bump=bump;}
@@ -32,7 +32,7 @@ int loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_ab
 // How much of what is smaller than a dot of the picture is still to be seen, of 1024.
 int seen_(int foot,int cell){return m_clamp((cell*7/8-foot)*1024/m_max(cell*5/8,1),0,1024);}
 export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int py,int pz,int foot,bool near,int see){
-    int m=s.matter;p.rgb(k,s.which);int u=g0+4000000;int v=g1+4000000;
+    int m=s.matter;if(m==OF_STRETCH){stretch_look(p,k,strip_of_stretch(s.which),s,g0,g1,g2,foot,near);return;}p.rgb(k,s.which);int u=g0+4000000;int v=g1+4000000;
     if(m==OF_LEOTARD){
         set_(k,820,340,3400,260);k.through=30;int far=(soft(u,v/2,900)-512)*44/512;times_all_(k,1000+far);
         int pull=(soft(u/3,v,150)-512)*30/512+(soft(u,v/12,46)-512)*46/512;times_all_(k,1000+pull);
@@ -50,7 +50,7 @@ export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,in
     if(m==OF_SLIPPER){ // here grain is a place in the foot's own frame, x across, y up and z towards the toes, with 90000 added
         int x=g0-90000;int y=g1-90000;int z=g2-90000;bool canvas=s.extra%2==OF_CANVAS_;int big=s.seed;                  // seed: the length of the foot
         int side=s.extra/2;int under=-y*1000/m_max(big,1);int patch=patch_in(x,y,z,big,side);
-        if(patch>0){p.rgb(k,0x9A8674);set_(k,960,150,900,420);int nap=(soft(g0*3,g2*3,40)-512)*70/512+(soft(g0,g2,300)-512)*70/512;times_all_(k,1000+nap);if(patch<14){times_all_(k,820);}else if(m_abs(patch-52)<6&&near){times_all_(k,700+(g0+g2)%60*3);}int worn=soft(g0,g2,520);if(worn>520){times_all_(k,1000-(worn-520)*2/3);}return;}
+        if(patch>0){times_all_(k,860);set_(k,960,150,900,420);int nap=(soft(g0*3,g2*3,40)-512)*70/512+(soft(g0,g2,300)-512)*70/512;times_all_(k,1000+nap);if(patch<14){times_all_(k,820);}else if(m_abs(patch-52)<6&&near){times_all_(k,700+(g0+g2)%60*3);}int worn=soft(g0,g2,520);if(worn>520){times_all_(k,1000-(worn-520)*2/3);}return;}
         if(patch>-16){times_all_(k,640);}
         if(canvas){set_(k,900,240,700,260);if(near&&foot<16){int a=(g0+g2/9)%20;int b=g2%20;bool over=((g0/20+g2/20)&1)==0;int d=m_abs(a-10);if(over){d=m_abs(b-10);}times_all_(k,1080-d*17);}int far=(soft(g0,g2,400)-512)*50/512;times_all_(k,1000+far);}
         else{set_(k,430,560,0,330);int grain_=(soft(g0*2,g2*2+g1,34)-512)*60/512;if(near){times_all_(k,1000+grain_);}int far=(soft(g0,g2,700)-512)*60/512;times_all_(k,1000+far);
