@@ -11,6 +11,8 @@ export const int AT_DRAFTING = 3;
 export const int AT_PHOTOS = 4;
 export const int AT_WEB = 5;
 export const int PROGRAMS = 6;
+export const int AT_OTHER = 6;             // not a program but a second window of Mainmast's, for sites off the list. It is there only once an administrator has agreed
+export const int WINDOWS = 7;
 
 export const int MAY_READ = 0;
 export const int MAY_CHANGE = 1;
@@ -134,6 +136,8 @@ export struct Desk {
     bool cam;
     Talk talk;
     Web web;
+    Web other;                              // the untrusted window's: nothing in either ever goes into the other
+    WebAsk web_ask;
     int call_from;
     int sink;               // hundredths along the bench
     int letter_has;         // the thing attached, or -1
@@ -258,6 +262,7 @@ export struct Desk {
         if (prog == AT_LETTERS && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "Letters lost it when you closed the letter"); }
         if (prog == AT_PHOTOS && self.photo >= 0) { self.take(self.photo, AT_PHOTOS, "Photographs lost it when you closed it"); }
         if (prog == AT_ALDIS) { talk_closed(self); }
+        if (prog == AT_OTHER) { other_closed(self); }
     }
     void hush() {
         self.mic = false; self.cam = false;
@@ -268,7 +273,7 @@ export struct Desk {
     // Where each window goes at first, from the size of the screen.
     void lay_out() {
         int top = 48; int foot = self.h - 116;
-        for (int i = 0; i < PROGRAMS; i += 1) {
+        for (int i = 0; i < WINDOWS; i += 1) {
             Win v = self.wins[i];
             if (self.narrow()) {
                 v.x = 0; v.y = 38; v.w = self.w; v.h = self.h - 38 - 84;
@@ -279,6 +284,7 @@ export struct Desk {
                 if (i == AT_DRAFTING) { w = 860; h = 600; }
                 if (i == AT_PHOTOS) { w = 800; h = 580; }
                 if (i == AT_WEB) { w = 1100; h = 750; }
+                if (i == AT_OTHER) { w = 1000; h = 700; }
                 v.w = int_min(w, self.w - 40); v.h = int_min(h, foot - top);
                 int free = self.w - v.w;
                 v.x = free / 2;
@@ -326,18 +332,19 @@ export struct Desk {
     // ---- what a press does ----------------------------------------------------------
 
     void act(int what, int n) {
-        if (what == ACT_OPEN && n >= 0 && n < PROGRAMS) {
+        // Bringing the untrusted window back is a press like any other; raising it is not.
+        if (what == ACT_OPEN && n >= 0 && (n < PROGRAMS || (n == AT_OTHER && self.wins[AT_OTHER].up))) {
             if (self.front() == n) { self.act(ACT_HIDE, n); return; }
             self.open(n);
         }
-        if (what == ACT_FRONT && n >= 0 && n < PROGRAMS) { self.to_front(n); }
-        if (what == ACT_CLOSE && n >= 0 && n < PROGRAMS) { self.close(n); }
-        if (what == ACT_HIDE && n >= 0 && n < PROGRAMS) {
+        if (what == ACT_FRONT && n >= 0 && n < WINDOWS) { self.to_front(n); }
+        if (what == ACT_CLOSE && n >= 0 && n < WINDOWS) { self.close(n); }
+        if (what == ACT_HIDE && n >= 0 && n < WINDOWS) {
             self.wins[n].hidden = true;
             self.shelf_dirty = true;
         }
         if (what == ACT_HOME) {
-            for (int i = 0; i < PROGRAMS; i += 1) { if (self.wins[i].up) { self.wins[i].hidden = true; } }
+            for (int i = 0; i < WINDOWS; i += 1) { if (self.wins[i].up) { self.wins[i].hidden = true; } }
             self.sheet = SHEET_NONE;
             self.shelf_dirty = true; self.rail_dirty = true;
         }
@@ -453,7 +460,7 @@ export struct Desk {
 
     void roll(int prog, int layer_x, int by) {
         if (prog == AT_ALDIS) { talk_roll(self, by); }
-        if (prog == AT_WEB) { web_roll(self, by); }
+        if (prog == AT_WEB || prog == AT_OTHER) { web_roll(self, web_in(self, prog), by); }
         if (prog != AT_FILES) { return; }
         Win v = self.wins[AT_FILES];
         bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
@@ -487,6 +494,7 @@ export string program_name(int p) {
     if (p == AT_LETTERS) { return "Letters"; }
     if (p == AT_DRAFTING) { return "Drafting"; }
     if (p == AT_WEB) { return "Mainmast"; }
+    if (p == AT_OTHER) { return "Untrusted window"; }
     return "Photographs";
 }
 export string day_name(int n) {
@@ -526,10 +534,10 @@ void put(Desk d, int locker, string name, int kind, int look, int from, string s
 
 export Desk new_desk(int w, int h) {
     List<Win> wins = new List<Win>(); List<int> order = new List<int>();
-    for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
+    for (int i = 0; i < WINDOWS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), web: new_web(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), web: new_web(AT_WEB, 0), other: new_web(AT_OTHER, 1 << 28), web_ask: no_ask(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

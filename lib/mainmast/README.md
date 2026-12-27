@@ -50,15 +50,14 @@ also shuts out honest sites with names in them.
 
 ## Trusted sites
 
-`trusted.cap` is the list of sites that may be opened while only trusted ones are, which is how a
-browser starts. It is part of the program: nothing a page says can add to it. Each of its nine
+`trusted.cap` is the list of sites that a browser's ordinary window may open. It is part of the program: nothing a page says can add to it. Each of its nine
 groups gives the rule a site must meet. Whether an address is on it is asked of the host that
 `address.cap` read, from its end and on a dot, so `gov.au.evil.example` and `evilgov.au` are not in
 `gov.au`.
 
-- The caller keeps the switch, and must ask again each time a page is shown, not only when it is
-  opened. The pilot does (`web_sees` in `web_rules.cap`).
-- Turning it off lets any site be opened. It changes nothing else: an address is still https or nothing.
+- The caller must ask each time a page is shown, not only when it is opened. The pilot does (`web_sees`
+  in `web_rules.cap`), and has no switch: another site needs an administrator and opens in a window apart.
+- That changes nothing else: an address is still https or nothing.
 - Being on the list says whose site it is, not that it is safe. Names under a government's have been
   taken over by strangers, and schools let students publish.
 - Never add a place that carries strangers' pages under its own name (`github.io`, `sites.google.com`).

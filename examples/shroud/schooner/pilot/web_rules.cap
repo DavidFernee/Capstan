@@ -16,21 +16,28 @@ export const int ACT_WEB_FILE = 87;         // a page saved on this computer, wh
 export const int ACT_WEB_LINK = 88;         // a link on a page: whoever shows the screen asks the site what it says
 export const int ACT_WEB_ASKED = 89;        // what can this site do?
 
-export const int ACT_WEB_LIST = 90;         // the trusted sites, and the switch that keeps to them
-export const int ACT_WEB_ONLY = 91;         // 1: trusted sites only; 0: any site
+export const int ACT_WEB_LIST = 90;         // the green shield: the trusted sites
+export const int ACT_WEB_OTHER = 91;        // ask an administrator: 0 for the site this window won't open, 1 for any
 export const int ACT_WEB_GROUP = 92;        // show that group of them
 export const int ACT_WEB_MORE = 93;         // and that page of it
+export const int ACT_WEB_HOW_MANY = 94;     // on the administrator's sheet: 0 that site only, 1 any
+export const int ACT_WEB_AGREE = 95;        // stands in for the fingerprint or face: 1 an administrator's, 0 somebody else's
+export const int ACT_WEB_LISTED = 96;       // from the untrusted window: that trusted site's first page, in the normal one
+export const int OTHER = 1000;              // added to the number of any of these pressed in the untrusted window
 
 export const int SHEET_SITE = 10;
 export const int SHEET_LIST = 11;
+export const int SHEET_OTHER = 12;          // an administrator is asked
 export const int WEB_BOX = 6;               // the address box, for type() and words_in()
+export const int OTHER_BOX = 8;             // and the untrusted window's
 
 export const int SEES_START = 0;
 export const int SEES_PAGE = 1;
 export const int SEES_REFUSED = 2;
 export const int SEES_NOTHING = 3;          // an address that is fine, but there is no network
 export const int SEES_STOPPED = 4;          // the site's own program came to a stop
-export const int SEES_UNLISTED = 5;         // an address that is fine, but not one of the trusted sites
+export const int SEES_UNLISTED = 5;         // an address that is fine, but not one this window may open
+export const int SEES_LISTED = 6;           // a trusted site, asked for in the untrusted window
 
 const int MOST_TABS = 6;
 const int MOST_VISITS = 60;
@@ -63,9 +70,17 @@ export struct Visit {
     Tainted part;                           // the #part still to be found, if any
     Report report;
 }
+// What an administrator is being asked. The address was taken when the sheet came up, and is the one that opens.
+export struct WebAsk { Address? to; bool any; bool wrong; }
+export WebAsk no_ask() { return new WebAsk{to: none, any: false, wrong: false}; }
 export struct Tab { int id; List<Visit> past; int at; }
 
+// There are two: the normal window's, which opens trusted sites and has no way to open any other, and the
+// untrusted window's, which opens what an administrator let in and no trusted site.
 export struct Web {
+    int at;                                 // AT_WEB or AT_OTHER
+    bool any;                               // the untrusted one only: an administrator let any site in
+    List<List<Tainted int>> let_in;         // or these, each by its whole name
     bool bar;                               // the page has moved: the window is as it was but for the bar beside it
     List<Tab> tabs;
     int tab;                                // by place
@@ -74,7 +89,6 @@ export struct Web {
     int caret;
     int view_w;                             // the page's part of the window, found when it is drawn
     int view_h;
-    bool only;                              // trusted sites only, unless the person says otherwise
     int group;                              // which part of the list the sheet shows
     int page;
 
@@ -93,14 +107,25 @@ export bool web_trusted(List<Tainted int> host) {
     for (int i = 0; i < l.len(); i += 1) { if (reaches(l[i], host)) { return true; } }
     return false;
 }
-// What is really shown for a visit. It is asked each time and never kept, so that turning the switch
-// on covers every page already open, in every tab, and every one gone back to.
+// What is really shown for a visit, asked each time and never kept. This is where each window keeps to its own sites.
 export int web_sees(Web w, Visit v) {
-    if (w.only && !v.trusted && v.sees != SEES_REFUSED) { return SEES_UNLISTED; }
-    return v.sees;
+    if (v.sees == SEES_START || v.sees == SEES_REFUSED) { return v.sees; }
+    if (w.at == AT_WEB) { if (v.trusted) { return v.sees; } return SEES_UNLISTED; }
+    if (let a = v.to) {
+        if (web_trusted(a.host)) { return SEES_LISTED; }
+        if (web_let(w, a.host)) { return v.sees; }
+    }
+    return SEES_UNLISTED;
 }
-export Web new_web() {
-    Web w = new Web{bar: false, tabs: new List<Tab>(), tab: 0, seq: 0, typed: taint(""), caret: -1, view_w: 0, view_h: 0, only: true, group: 0, page: 0};
+bool web_let(Web w, List<Tainted int> host) {
+    if (w.any) { return true; }
+    for (int i = 0; i < w.let_in.len(); i += 1) { if (same_letters(w.let_in[i], host)) { return true; } }
+    return false;
+}
+export Web web_in(Desk d, int at) { if (at == AT_OTHER) { return d.other; } return d.web; }
+// `seq` is past every number used before, so that no program of a tab that is gone can speak for a new one.
+export Web new_web(int at, int seq) {
+    Web w = new Web{at: at, any: false, let_in: new List<List<Tainted int>>(), bar: false, tabs: new List<Tab>(), tab: 0, seq: seq, typed: taint(""), caret: -1, view_w: 0, view_h: 0, group: 0, page: 0};
     add_tab(w);
     return w;
 }
@@ -125,16 +150,15 @@ Tainted plain_words(List<Tainted int> l) {
 }
 
 // Follows words that should be an address: typed, or said by a link on a page. This is the only way anywhere.
-export void web_go(Desk d, Tainted words, bool from_page) {
-    Web w = d.web;
+export void web_go(Desk d, Web w, Tainted words, bool from_page) {
     Address? base = none;
     // Only a page that is showing has links to press.
     if (from_page) { if (web_sees(w, w.now()) != SEES_PAGE) { return; } base = w.now().to; }
     List<Tainted int> l = utf8_decode(tainted_bytes(words));
     // A page the person picked has no address, but its own parts can still be gone to.
-    if (from_page && l.len() > 0) { bool addressed = false; if (let b = base) { addressed = b.why == GO; } if (l[0] == '#' && !addressed) { w.now().part = plain_words(tail(l, 1)); d.wins[AT_WEB].dirty = true; return; } }
+    if (from_page && l.len() > 0) { bool addressed = false; if (let b = base) { addressed = b.why == GO; } if (l[0] == '#' && !addressed) { w.now().part = plain_words(tail(l, 1)); d.wins[w.at].dirty = true; return; } }
     Address a = read_address(l, base);
-    d.wins[AT_WEB].dirty = true;
+    d.wins[w.at].dirty = true;
     if (a.why == SAME_PAGE) { w.now().part = plain_words(a.part); return; }
     if (a.why != GO) { visit(w, new_visit(w, SEES_REFUSED, words, none, a.why)); return; }
     Visit v = new_visit(w, SEES_PAGE, plain_words(address_words(a)), a, GO);
@@ -148,37 +172,74 @@ export void web_own(Desk d, Tainted name) {
     visit(d.web, new_visit(d.web, SEES_PAGE, name, none, GO));
 }
 
-export void web_act(Desk d, int what, int n) {
-    if (what < ACT_WEB_GO || what > ACT_WEB_MORE) { return; }
-    Web w = d.web; Tab t = w.tabs[w.tab];
-    d.wins[AT_WEB].dirty = true;
-    if (what == ACT_WEB_GO) { if (w.typed.len() > 0) { web_go(d, w.typed, false); } }
+export void web_act(Desk d, int what, int number) {
+    if (what < ACT_WEB_GO || what > ACT_WEB_LISTED) { return; }
+    Web w = d.web; int n = number;
+    if (n >= OTHER) { n -= OTHER; w = d.other; if (!d.wins[AT_OTHER].up) { return; } }
+    Tab t = w.tabs[w.tab]; bool normal = w.at == AT_WEB;
+    d.wins[w.at].dirty = true;
+    if (what == ACT_WEB_GO) { if (w.typed.len() > 0) { web_go(d, w, w.typed, false); } }
     if (what == ACT_WEB_BACK && t.at > 0) { t.at -= 1; w.typed = w.now().words; }
     if (what == ACT_WEB_ON && t.at + 1 < t.past.len()) { t.at += 1; w.typed = w.now().words; }
     if (what == ACT_WEB_TAB && n >= 0 && n < w.tabs.len()) { w.tab = n; w.typed = w.now().words; }
     if (what == ACT_WEB_NEW && w.tabs.len() < MOST_TABS) { add_tab(w); }
     if (what == ACT_WEB_SHUT && n >= 0 && n < w.tabs.len()) {
         w.tabs.remove_at(n);
-        if (w.tabs.len() == 0) { add_tab(w); }
+        if (w.tabs.len() == 0) { if (!normal) { d.close(AT_OTHER); return; } add_tab(w); }
         if (w.tab > n || w.tab >= w.tabs.len()) { w.tab = int_max(0, w.tab - 1); }
         w.typed = w.now().words;
     }
-    if (what == ACT_WEB_KEPT && n >= 0 && n < WEB_KEPT) { web_go(d, taint(kept_address(n)), false); }
-    if (what == ACT_WEB_ASKED && web_sees(w, w.now()) == SEES_PAGE) { d.raise_sheet(SHEET_SITE, 0); d.sheet_pick = 0; }
-    if (what == ACT_WEB_LIST) { w.group = 0; w.page = 0; d.raise_sheet(SHEET_LIST, 0); d.sheet_pick = 0; }
-    // These are on the system's sheet, and are nothing without it.
+    if (what == ACT_WEB_KEPT && normal && n >= 0 && n < WEB_KEPT) { web_go(d, w, taint(kept_address(n)), false); }
+    if (what == ACT_WEB_ASKED && web_sees(w, w.now()) == SEES_PAGE) { d.raise_sheet(SHEET_SITE, w.at); d.sheet_pick = 0; }
+    if (what == ACT_WEB_LIST && normal) { w.group = 0; w.page = 0; d.raise_sheet(SHEET_LIST, 0); d.sheet_pick = 0; }
+    if (what == ACT_WEB_LISTED && !normal && web_sees(w, w.now()) == SEES_LISTED) { if (let a = w.now().to) {
+        // Only the name goes over, so that the untrusted window can't choose what is asked of a trusted site.
+        Web o = d.web; if (o.now().sees != SEES_START && o.tabs.len() < MOST_TABS) { add_tab(o); }
+        web_go(d, o, plain_words(joined_letters(letters("https://"), a.host)), false); d.open(AT_WEB);
+    } }
+    if (what == ACT_WEB_OTHER) {
+        d.web_ask = no_ask();
+        if (n == 0 && web_sees(w, w.now()) == SEES_UNLISTED) { d.web_ask.to = w.now().to; }
+        d.web_ask.any = true; if (let _a = d.web_ask.to) { d.web_ask.any = false; }
+        d.raise_sheet(SHEET_OTHER, 0); return;
+    }
+    // These are on the system's sheets, and are nothing without them.
+    if (d.sheet == SHEET_OTHER) {
+        d.sheet_dirty = true;
+        if (d.web_ask.wrong) { return; }           // this person can't agree to it, and the sheet has nothing left to press but its way out
+        if (what == ACT_WEB_HOW_MANY) { if (let _a = d.web_ask.to) { d.web_ask.any = n == 1; } }
+        if (what == ACT_WEB_AGREE && n == 1) { let_others_in(d); }
+        else if (what == ACT_WEB_AGREE) { d.web_ask.wrong = true; }
+    }
     if (d.sheet != SHEET_LIST) { return; }
-    if (what == ACT_WEB_ONLY) { w.only = n != 0; d.sheet_dirty = true; d.wins[AT_WEB].dirty = true; }
     if (what == ACT_WEB_GROUP && n >= 0 && n < TRUST_GROUPS) { w.group = n; w.page = 0; d.sheet_dirty = true; }
     if (what == ACT_WEB_MORE && n >= 0 && n < 99) { w.page = n; d.sheet_dirty = true; }
 }
-// The site says how far down that part is; it can move the page only within itself.
-export void web_part(Desk d, Tainted int y) {
-    Visit v = d.web.now(); v.part = taint("");
-    if (y >= 0) { v.scroll = 0; int to = 0; int step = 1 << 20; while (step > 0) { if (to + step <= y) { to += step; } step = step >> 1; } web_roll(d, to); }
+List<Tainted int> joined_letters(List<Tainted int> a, List<Tainted int> b) { List<Tainted int> l = new List<Tainted int>(); for (int i = 0; i < a.len(); i += 1) { l.push(a[i]); } for (int i = 0; i < b.len(); i += 1) { l.push(b[i]); } return l; }
+// An administrator has agreed, once, to what the sheet says. Nothing else raises the untrusted window or adds to what it opens.
+void let_others_in(Desk d) {
+    WebAsk q = d.web_ask; d.web_ask = no_ask();
+    if (!d.wins[AT_OTHER].up) { other_closed(d); }
+    Web o = d.other; if (q.any) { o.any = true; }
+    if (let a = q.to) {
+        if (!q.any) { o.let_in.push(a.host); }
+        bool here = false; if (let b = o.now().to) { if (same_letters(a.host, b.host)) { here = true; } }
+        if (!here) {
+            if (o.now().sees != SEES_START && o.tabs.len() < MOST_TABS) { add_tab(o); }
+            Visit v = new_visit(o, SEES_PAGE, plain_words(address_words(a)), a, GO); v.part = plain_words(a.part); visit(o, v);
+        }
+    }
+    d.lower_sheet(); d.wins[AT_OTHER].dirty = true; d.open(AT_OTHER);
 }
-export void web_roll(Desk d, int by) {
-    Web w = d.web; Visit v = w.now();
+// It forgets where it has been, and what was agreed.
+export void other_closed(Desk d) { d.other = new_web(AT_OTHER, d.other.seq + 1); d.wins[AT_OTHER].dirty = true; }
+// The site says how far down that part is; it can move the page only within itself.
+export void web_part(Desk d, Web w, Tainted int y) {
+    Visit v = w.now(); v.part = taint("");
+    if (y >= 0) { v.scroll = 0; int to = 0; int step = 1 << 20; while (step > 0) { if (to + step <= y) { to += step; } step = step >> 1; } web_roll(d, w, to); }
+}
+export void web_roll(Desk d, Web w, int by) {
+    Visit v = w.now();
     if (web_sees(w, v) != SEES_PAGE || !v.report.here) { return; }
     int deep = 0; int step = 1 << 20;
     while (step > 0) { if (deep + step <= v.report.deep - w.view_h) { deep += step; } step = step >> 1; }
@@ -186,13 +247,13 @@ export void web_roll(Desk d, int by) {
     if (to != v.scroll) { v.scroll = to; w.bar = true; }
 }
 // What became of the page a tab wants.
-export void web_told(Desk d, int seq, int sees, Report r) {
-    for (int i = 0; i < d.web.tabs.len(); i += 1) { for (int k = 0; k < d.web.tabs[i].past.len(); k += 1) {
-        Visit v = d.web.tabs[i].past[k];
+export void web_told(Desk d, Web w, int seq, int sees, Report r) {
+    for (int i = 0; i < w.tabs.len(); i += 1) { for (int k = 0; k < w.tabs[i].past.len(); k += 1) {
+        Visit v = w.tabs[i].past[k];
         if (v.seq != seq) { continue; }
         if (sees == SEES_PAGE || sees == SEES_NOTHING || sees == SEES_STOPPED) { v.sees = sees; }
         v.report = r;
-        d.wins[AT_WEB].dirty = true; d.sheet_dirty = true;
+        d.wins[w.at].dirty = true; d.sheet_dirty = true;
     } }
 }
 
@@ -205,9 +266,10 @@ export string kept_address(int n) {
     if (n == 3) { return "https://tricks.example/"; }
     return "https://rough.example/";
 }
+// Those that open in the normal window. The last is left out on purpose, to try an administrator's approval on.
 List<Trusted> kept_sites() {
     List<Trusted> l = new List<Trusted>(); List<string> s = new List<string>();
-    s.push("tides.example"); s.push("courier.example"); s.push("davidfernee.github.io"); s.push("tricks.example"); s.push("rough.example");
+    s.push("tides.example"); s.push("courier.example"); s.push("davidfernee.github.io"); s.push("tricks.example");
     for (int i = 0; i < s.len(); i += 1) { l.push(new Trusted{at: s[i], name: kept_name(i), reach: REACH_EXACT}); }
     return l;
 }
@@ -220,5 +282,5 @@ export string kept_line(int n) {
     if (n == 1) { return "A newspaper full of things that watch you"; }
     if (n == 2) { return "Real pages, kept from the real site"; }
     if (n == 3) { return "Links made to fool you, and what happens"; }
-    return "Built to freeze or break a browser";
+    return "Not a trusted site, and built to break one";
 }

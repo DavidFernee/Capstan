@@ -28,7 +28,7 @@ int found(List<Seen> l, int id) { for (int i = 0; i < l.len(); i += 1) { if (l[i
 Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string after, bool sums) {
     Tainted int bad = 0; List<Layer> now = layers(s);
     for (int i = 0; i < now.len(); i += 1) {
-        Layer l = now[i]; int at = found(seen, l.id); if (l.id == AT_WEB && s.d.web.bar) { l.changed = true; l.band = false; }
+        Layer l = now[i]; int at = found(seen, l.id); if ((l.id == AT_WEB && s.d.web.bar) || (l.id == AT_OTHER && s.d.other.bar)) { l.changed = true; l.band = false; }
         draw(s, l.id);
         Tainted int sum = added_up(s, l.w, l.h);
         Tainted int low = lines_sum(s, l.w, int_min(BAND, l.h), l.h, 1);
@@ -57,12 +57,12 @@ Tainted int walk(Screen s, int seed, int steps, bool sums) {
         if (k == 0) { after = "the time"; put_time(s, 1122 + i, 0, 27, 11); }
         else if (k == 1) { after = "moving"; move(s, s.d.front(), 60 + r.below(300), 40 + r.below(200)); }
         else if (k == 2) { after = "rolling"; roll(s, s.d.front(), 300, 40 + r.below(200)); }
-        else if (k == 3) { after = "typing"; int box = 1 + r.below(7); if (box != 4) { type(s, box, taint("wa"), 2); } }
+        else if (k == 3) { after = "typing"; int box = 1 + r.below(8); if (box != 4) { type(s, box, taint("wa"), 2); } }
         else if (k == 4) { after = "waiting"; bool more = later(s); if (more) { after = "waiting for more"; } }
         else if (k == 8) {
-            after = "a page coming"; WebView w = web_view(s); List<Tainted int> counts = new List<Tainted int>();
+            after = "a page coming"; int at = AT_WEB + r.below(2); WebView w = web_view(s, at); List<Tainted int> counts = new List<Tainted int>();
             for (int j = 0; j < 8; j += 1) { counts.push(j); }
-            web_report(s, w.seq, 1, taint("A page"), 900 + r.below(3000), counts);
+            web_report(s, at, w.seq, 1, taint("A page"), 900 + r.below(3000), counts);
         }
         else if (k < 8 && s.d.front() >= 0 && s.d.sheet == SHEET_NONE) { int p = s.d.front(); after = $"closing {p}"; press(s, ACT_CLOSE, p); }
         else if (all.len() > 0) { Spot p = all[r.below(all.len())]; if (p.act != ACT_FOUND || p.n == 0) { after = $"{p.act} {p.n}, {p.label}"; press(s, p.act, p.n); } }

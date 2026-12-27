@@ -25,9 +25,15 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   the person has compared their number. Nobody answers, and the numbers are invented.
 - **Mainmast**, the browser: tabs, back and forward, an address box, and "What it can do", which says
   what every site is held to and what this one tried. Pages are read and drawn by `lib/mainmast`.
-  It starts with trusted sites only. The switch is on the system's own sheet, beside the list, and
-  turning it on puts away any open page that isn't listed. The pilot's own pages are let in one by one.
-  Schooner has no network, so there are five invented or kept sites in `sites/` and any saved page
+  A green shield says what its window keeps to: trusted sites only, with no switch. Pressing it shows the
+  list. The pilot's own pages are let in one by one, all but "A page that fights back".
+- **The untrusted window:** another site opens only when an administrator agrees on the system's sheet,
+  for that site or for any, and then in a window of its own, rust-coloured, with a warning that stays. No trusted site
+  opens in it, neither window passes anything to the other, and closing it forgets where it has been and
+  what was agreed. There is no fingerprint reader here: two buttons stand in for an administrator's
+  finger and somebody else's. The real step is proposed in #1448 and not built. Both windows are run by one
+  program here; keeping them truly apart is for Schooner's processes.
+- **Its pages:** Schooner has no network, so there are five invented or kept sites in `sites/` and any saved page
   you pick. No page can run a program, remember you, or bring in another site.
 - **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up just
   outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
@@ -56,7 +62,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
-| `web_rules.cap`, `web.cap` | Mainmast's window: tabs, where each has been, which sites may be opened, what the person is told. `web_test.sh` checks the rules |
+| `web_rules.cap`, `web.cap` | Mainmast's window: tabs, where each has been, which sites may be opened, what the person is told, and the untrusted window. `web_test.sh` checks the rules |
 | `site.cap`, `sites/` | One site's own program, which sees that page and nothing else, and the pages kept here |
 | `host.cap` | Everything whoever shows the screens may call |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |

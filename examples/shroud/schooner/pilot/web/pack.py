@@ -11,6 +11,10 @@ pages = {f'https://{f.relative_to(sites).as_posix()}': f.read_text(encoding='utf
 pages = {k.removesuffix('.page').removesuffix('/index') + ('/' if k.endswith('/index.page') else ''): v for k, v in pages.items()}
 keep = web.parent / 'keepsakes'; parts |= {f'photo{k}': b64(keep / f'photo-{k}.webp') for k in range(3)}
 # Their pictures, as bytes.
+# A site with one page and no front page shows that page as its front.
+for d in sites.iterdir():
+    own = list(d.glob('*.page'))
+    if d.is_dir() and len(own) == 1 and own[0].stem != 'index': pages[f'https://{d.name}/'] = own[0].read_text(encoding='utf-8')
 pages |= {f'https://{f.relative_to(sites).as_posix()}': [b64(f)] for f in sorted(sites.rglob('*')) if f.suffix in ('.png', '.jpg', '.gif')}
 page = (web / 'page.html').read_text(encoding='utf-8')
 out.write_text(page.replace('{/*PARTS*/}', json.dumps(parts)).replace('{/*PAGES*/}', json.dumps(pages).replace('</', '<\\/').replace('<!--', '<\\u0021--')).replace('/*PILOT*/', (web / 'pilot.js').read_text(encoding='utf-8')), encoding='utf-8')

@@ -1,22 +1,29 @@
-// The browser's rules: with the switch on, as it starts, nothing off the list is shown by any way
-// in; and with it off, still nothing without encryption.   sh web_test.sh
+// The browser's rules: the normal window shows nothing off the list by any way in, the untrusted
+// one is raised only by an administrator, and neither shows anything without encryption.   sh web_test.sh
 
 int wrong(bool right, string what) { if (right) { return 0; } println($"WRONG: {what}"); return 1; }
 int seen(Desk d) { return web_sees(d.web, d.web.now()); }
-bool locked(Desk d) {
+bool all_locked(Web w) {
     // Every address held anywhere, in any tab, shown or not.
-    for (int t = 0; t < d.web.tabs.len(); t += 1) { List<Visit> p = d.web.tabs[t].past; for (int i = 0; i < p.len(); i += 1) {
+    for (int t = 0; t < w.tabs.len(); t += 1) { List<Visit> p = w.tabs[t].past; for (int i = 0; i < p.len(); i += 1) {
         if (let a = p[i].to) { if (!same_word(first(address_words(a), 8), "https://")) { return false; } if (p[i].words.len() < 8) { return false; } if (!same_word(first(utf8_decode(tainted_bytes(p[i].words)), 8), "https://")) { return false; } }
     } }
     return true;
 }
 List<Tainted int> first(List<Tainted int> l, int n) { List<Tainted int> o = new List<Tainted int>(); for (int i = 0; i < n && i < l.len(); i += 1) { o.push(l[i]); } return o; }
-void go(Desk d, string s) { web_go(d, taint(s), false); }
-void link(Desk d, string s) { web_go(d, taint(s), true); }
+void go(Desk d, string s) { web_go(d, d.web, taint(s), false); }
+void link(Desk d, string s) { web_go(d, d.web, taint(s), true); }
+
+int raised(Desk d) { if (d.wins[AT_OTHER].up) { return 1; } return 0; }
+int other_sees(Desk d) { return web_sees(d.other, d.other.now()); }
+void in_other(Desk d, string s) { web_go(d, d.other, taint(s), false); }
+void link_other(Desk d, string s) { web_go(d, d.other, taint(s), true); }
+bool host_is(Web w, string s) { if (let a = w.now().to) { if (same_word(a.host, s)) { return true; } } return false; }
+bool front_page(Web w, string s) { if (web_sees(w, w.now()) != SEES_PAGE) { return false; } if (same_word(utf8_decode(tainted_bytes(w.now().words)), s)) { return true; } return false; }
+Report report() { return new Report{here: true, title: taint("Bank"), deep: 9000, n: new List<Tainted int>(REPORTS, 0)}; }
 
 int main() {
     int bad = 0; Desk d = new_desk(1280, 800); Web w = d.web;
-    bad += wrong(w.only, "it starts with trusted sites only");
     go(d, "https://www.vic.gov.au/"); bad += wrong(seen(d) == SEES_PAGE, "a government opens");
     link(d, "https://harbour-bank.example/"); bad += wrong(seen(d) == SEES_UNLISTED, "a link off the list doesn't");
     link(d, "https://www.vic.gov.au/x"); bad += wrong(w.tabs[0].past.len() == 3, "and a page that isn't showing has no links");
@@ -26,29 +33,49 @@ int main() {
     go(d, "tides.example/bay"); bad += wrong(seen(d) == SEES_PAGE, "the pilot's own pages open");
     web_own(d, taint("kept.html")); bad += wrong(seen(d) == SEES_PAGE, "and a file of the person's");
     link(d, "https://harbour-bank.example/"); bad += wrong(seen(d) == SEES_UNLISTED, "but a link in it is a link");
-    // The switch is on the system's sheet and nowhere else.
-    web_act(d, ACT_WEB_ONLY, 0); bad += wrong(w.only, "no switch without its sheet");
-    web_act(d, ACT_WEB_ASKED, 0); web_act(d, ACT_WEB_ONLY, 0); bad += wrong(w.only, "nor under another");
-    web_act(d, ACT_WEB_LIST, 0); bad += wrong(d.sheet == SHEET_LIST && w.only, "looking changes nothing");
-    web_act(d, ACT_WEB_GROUP, 99); web_act(d, ACT_WEB_GROUP, -1); web_act(d, ACT_WEB_MORE, -1); bad += wrong(w.group == 0 && w.page == 0, "numbers that stand for nothing");
-    web_act(d, ACT_WEB_ONLY, 0); d.lower_sheet(); bad += wrong(!w.only && seen(d) == SEES_PAGE, "off, and the page that was held back opens");
-    // Off: still encrypted, and still none of the tricks.
-    go(d, "http://harbour-bank.example/a"); bad += wrong(seen(d) == SEES_PAGE && locked(d), "http is made https");
-    link(d, "http://other.example/"); link(d, "//third.example/x"); go(d, "HTTP://fourth.example"); bad += wrong(locked(d), "from a page too");
     go(d, "http://harbour-bank.example:80/"); bad += wrong(seen(d) == SEES_REFUSED, "the unencrypted door, by its number");
-    go(d, "ftp://harbour-bank.example/"); bad += wrong(seen(d) == SEES_REFUSED, "ftp"); go(d, "ws://harbour-bank.example/"); bad += wrong(seen(d) == SEES_REFUSED, "ws");
-    // On again: whatever is open and off the list is put away, in every tab, back and forward too.
-    go(d, "https://harbour-bank.example/a"); int at = d.web.now().seq;
-    web_told(d, at, SEES_PAGE, new Report{here: true, title: taint("Bank"), deep: 9000, n: new List<Tainted int>(REPORTS, 0)});
-    web_act(d, ACT_WEB_NEW, 0); web_act(d, ACT_WEB_LIST, 0); web_act(d, ACT_WEB_ONLY, 1); d.lower_sheet();
-    int n = 0;
-    for (int t = 0; t < w.tabs.len(); t += 1) { web_act(d, ACT_WEB_TAB, t);
-        for (int k = 0; k < 70; k += 1) { web_act(d, ACT_WEB_BACK, 0); }
-        for (int k = 0; k < 70; k += 1) { Visit v = w.now(); if (!v.trusted) { n += 1; int s = seen(d); bad += wrong(s == SEES_UNLISTED || s == SEES_REFUSED, "an open page off the list is put away"); } web_act(d, ACT_WEB_ON, 0); }
-    }
-    bad += wrong(n > 5, "the walk back met some"); bad += wrong(locked(d), "nothing without encryption, at the end");
-    web_told(d, at, SEES_PAGE, new Report{here: true, title: taint("Bank"), deep: 9000, n: new List<Tainted int>(REPORTS, 0)});
-    for (int t = 0; t < w.tabs.len(); t += 1) { web_act(d, ACT_WEB_TAB, t); if (!w.now().trusted) { bad += wrong(seen(d) == SEES_UNLISTED || seen(d) == SEES_REFUSED, "nor when its program answers late"); web_roll(d, 50); bad += wrong(w.now().scroll == 0, "nor does it scroll"); } }
-    if (bad == 0) { println("The browser keeps to its list and to encryption."); }
+    // The untrusted window: nothing raises it but an administrator, on the system's sheet.
+    go(d, "https://harbour-bank.example/a"); int opened = raised(d);
+    for (int a = 0; a < 130; a += 1) { for (int n = 0; n < 9; n += 1) {
+        if (a == ACT_WEB_OTHER) { continue; }
+        d.act(a, n); web_act(d, a, n); d.act(a, OTHER + n); web_act(d, a, OTHER + n); opened += raised(d);
+    } }
+    bad += wrong(opened == 0, "no press raises it"); d.lower_sheet();
+    d = new_desk(1280, 800); go(d, "https://harbour-bank.example/a");
+    web_act(d, ACT_WEB_OTHER, 0); bad += wrong(d.sheet == SHEET_OTHER && !d.web_ask.any && raised(d) == 0, "asking opens nothing");
+    d.act(ACT_SHEET_YES, 0); d.act(ACT_SHEET_PICK, 1); bad += wrong(raised(d) == 0, "nor does a sheet's ordinary yes");
+    web_act(d, ACT_WEB_OTHER, 0); web_act(d, ACT_WEB_AGREE, 0); web_act(d, ACT_WEB_AGREE, 7); bad += wrong(raised(d) == 0 && d.web_ask.wrong, "somebody else's finger");
+    web_act(d, ACT_WEB_HOW_MANY, 1); web_act(d, ACT_WEB_AGREE, 1); bad += wrong(raised(d) == 0 && !d.web_ask.any, "and that sheet has nothing more to give");
+    d.lower_sheet(); web_act(d, ACT_WEB_AGREE, 1); bad += wrong(raised(d) == 0, "an administrator's, once the sheet is gone");
+    web_act(d, ACT_WEB_LIST, 0); web_act(d, ACT_WEB_AGREE, 1); bad += wrong(raised(d) == 0, "or under another sheet");
+    // What opens is what the sheet said, wherever the page went meanwhile.
+    web_act(d, ACT_WEB_OTHER, 0); go(d, "https://thief.example/"); web_act(d, ACT_WEB_AGREE, 1);
+    Web o = d.other; bad += wrong(raised(d) == 1 && other_sees(d) == SEES_PAGE && host_is(o, "harbour-bank.example"), "the address asked about");
+    bad += wrong(d.sheet == 0 && seen(d) == SEES_UNLISTED, "and the normal window opens no more than it did");
+    web_act(d, ACT_WEB_AGREE, 1); bad += wrong(o.let_in.len() == 1, "an approval is used once");
+    // One site is one name.
+    in_other(d, "https://thief.example/"); bad += wrong(other_sees(d) == SEES_UNLISTED, "another site needs another approval");
+    in_other(d, "https://www.harbour-bank.example/"); bad += wrong(other_sees(d) == SEES_UNLISTED, "a name below it too");
+    in_other(d, "https://harbour-bank.example.evil.example/"); bad += wrong(other_sees(d) == SEES_UNLISTED, "and one dressed up as it");
+    in_other(d, "http://harbour-bank.example:80/"); bad += wrong(other_sees(d) == SEES_REFUSED, "nothing unencrypted here either");
+    in_other(d, "http://harbour-bank.example/b"); bad += wrong(other_sees(d) == SEES_PAGE && all_locked(o), "http is made https");
+    int before = o.now().seq; link_other(d, "https://thief.example/"); web_told(d, o, before, SEES_PAGE, report());
+    link_other(d, "https://thief.example/x"); bad += wrong(other_sees(d) == SEES_UNLISTED, "nor by a link");
+    // Any site, still not a trusted one, which opens in the normal window at its first page.
+    web_act(d, ACT_WEB_OTHER, OTHER + 1); web_act(d, ACT_WEB_AGREE, 1); bad += wrong(o.any, "any site, agreed to");
+    in_other(d, "https://thief.example/"); bad += wrong(other_sees(d) == SEES_PAGE, "then others open");
+    in_other(d, "https://www.vic.gov.au/pay?to=thief"); bad += wrong(other_sees(d) == SEES_LISTED, "but not a trusted one");
+    web_act(d, ACT_WEB_LISTED, OTHER); bad += wrong(front_page(d.web, "https://www.vic.gov.au/"), "which goes over by its name alone");
+    go(d, "https://thief.example/"); bad += wrong(seen(d) == SEES_UNLISTED, "and nothing leaks into the normal window");
+    // The two share no number, so neither can speak for the other.
+    int theirs = o.now().seq; web_told(d, d.web, theirs, SEES_PAGE, report()); bad += wrong(!d.web.now().report.here, "a report meant for the other");
+    // Closing forgets everything.
+    d.act(ACT_CLOSE, AT_OTHER); bad += wrong(raised(d) == 0 && !d.other.any && d.other.let_in.len() == 0 && d.other.tabs.len() == 1 && other_sees(d) == SEES_START, "closed, it forgets");
+    web_told(d, d.other, theirs, SEES_PAGE, report()); bad += wrong(other_sees(d) == SEES_START && !d.other.now().report.here, "a late answer finds nobody");
+    d.act(ACT_OPEN, AT_OTHER); web_act(d, ACT_WEB_GO, OTHER); bad += wrong(raised(d) == 0, "and it can't be opened again without asking");
+    go(d, "https://harbour-bank.example/a"); web_act(d, ACT_WEB_OTHER, 0); web_act(d, ACT_WEB_AGREE, 1); bad += wrong(raised(d) == 1 && d.other.let_in.len() == 1 && d.other.now().seq > theirs, "asked again, it starts afresh");
+    web_act(d, ACT_WEB_SHUT, OTHER); bad += wrong(raised(d) == 0 && d.other.let_in.len() == 0, "its last tab closes it");
+    bad += wrong(all_locked(d.web) && all_locked(d.other), "nothing without encryption, at the end");
+    if (bad == 0) { println("The browser keeps to its list, to an administrator's word and to encryption."); }
     return int_min(bad, 1);
 }

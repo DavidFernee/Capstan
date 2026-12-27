@@ -143,29 +143,29 @@ static int32_t hand_over(CapStr *w) { if (w->len > (int64_t)sizeof said) cap_sto
 static CapStr *given(int n) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); return cap_str_new(said, n); }
 static int32_t web_say[16 + 8];
 /* sees, tab, seq, scroll, x, y, w, h, whether a file, how many tabs, their numbers. The address is then where words() is. */
-API(web) int32_t *web(void) {
-    uintptr_t mark = cap_top; cv_St_WebView *v = cv_fn_web_view(it()); int32_t *o = web_say; int64_t a[] = {v->cv_f_sees, v->cv_f_tab, v->cv_f_seq, v->cv_f_scroll, v->cv_f_x, v->cv_f_y, v->cv_f_w, v->cv_f_h, v->cv_f_file, v->cv_f_tabs->len};
+API(web) int32_t *web(int at) {
+    uintptr_t mark = cap_top; cv_St_WebView *v = cv_fn_web_view(it(), at); int32_t *o = web_say; int64_t a[] = {v->cv_f_sees, v->cv_f_tab, v->cv_f_seq, v->cv_f_scroll, v->cv_f_x, v->cv_f_y, v->cv_f_w, v->cv_f_h, v->cv_f_file, v->cv_f_tabs->len};
     for (int i = 0; i < 10; i++) *o++ = (int32_t)a[i]; if (v->cv_f_tabs->len > 8) cap_stop(-7);
     for (int64_t i = 0; i < v->cv_f_tabs->len; i++) *o++ = (int32_t)v->cv_f_tabs->items[i].i; o = web_say + 18; *o++ = hand_over(v->cv_f_words); cap_top = mark; return web_say;
 }
 /* The bar beside the page, in its place in `out`, if it has moved; else nought. Nothing else there is to be used. */
-API(web_bar) int web_bar(void) {
-    it(); uintptr_t mark = cap_top; int64_t was = kept(); int moved = cv_fn_web_bar(the);
+API(web_bar) int web_bar(int at) {
+    it(); uintptr_t mark = cap_top; int64_t was = kept(); int moved = cv_fn_web_bar(the, at);
     if (moved) {
-        cv_St_Pixmap *m = the->cv_f_p->cv_f_cv->cv_f_pm; cv_St_WebView *v = cv_fn_web_view(the); int64_t w = m->cv_f_w, x = v->cv_f_w * cv_g_DOTS, y0 = v->cv_f_y * cv_g_DOTS, y1 = y0 + v->cv_f_h * cv_g_DOTS;
+        cv_St_Pixmap *m = the->cv_f_p->cv_f_cv->cv_f_pm; cv_St_WebView *v = cv_fn_web_view(the, at); int64_t w = m->cv_f_w, x = v->cv_f_w * cv_g_DOTS, y0 = v->cv_f_y * cv_g_DOTS, y1 = y0 + v->cv_f_h * cv_g_DOTS;
         if ((size_t)(w * m->cv_f_h * 4) > room_ || x < 0 || x > w || y0 < 0 || y1 > m->cv_f_h) cap_stop(-7);
         for (int64_t y = y0; y < y1; y++) bytes_of(m, out, (size_t)(y * w + x), (size_t)(y * w + w));
     }
     if (kept() == was) cap_top = mark; return moved ? (int)(uintptr_t)out : 0;
 }
-API(web_part) int web_part(void) { uintptr_t mark = cap_top; int n = hand_over(cv_fn_web_view(it())->cv_f_part); cap_top = mark; return n; }
-API(web_found) void web_found(int y) { cv_fn_web_found(it(), y); }
-API(web_follow) void web_follow(int n) { cv_fn_web_follow(it(), given(n)); }
+API(web_part) int web_part(int at) { uintptr_t mark = cap_top; int n = hand_over(cv_fn_web_view(it(), at)->cv_f_part); cap_top = mark; return n; }
+API(web_found) void web_found(int at, int y) { cv_fn_web_found(it(), at, y); }
+API(web_follow) void web_follow(int at, int n) { cv_fn_web_follow(it(), at, given(n)); }
 API(web_file) void web_file(int n) { cv_fn_web_file(it(), given(n)); }
 /* What a tab's program said of its page: eight counts left where web() leaves its answer, and the title where words() is. */
-API(web_report) void web_report(int seq, int sees, int deep, int n) {
+API(web_report) void web_report(int at, int seq, int sees, int deep, int n) {
     CapList *l = cap_alloc(sizeof *l); l->len = l->cap = 8; l->items = cap_alloc(8 * sizeof(CapVal)); for (int i = 0; i < 8; i++) l->items[i].i = web_say[i];
-    cv_fn_web_report(it(), seq, sees, given(n > 400 ? 400 : n), deep, l);
+    cv_fn_web_report(it(), at, seq, sees, given(n > 400 ? 400 : n), deep, l);
 }
 static CapList *faces_; static cv_St_Site *site; static CapStr *coming; static uint8_t *site_out; static int32_t links_[2 + 200 * 5];
 static cv_St_Site *the_site(void) { if (!site) cap_stop(-6); return site; }
