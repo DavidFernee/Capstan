@@ -4,15 +4,15 @@
 //   Stance p=r.at(ms);  Lead l=r.bat_at(ms);         ms by the same clock as `legs`; before the first of them, only as they were
 //
 // The bat goes with the hand from first to last: however the arm swings, it is never let go of or slid through the fingers.
-const int LEAN_IN=2300;const int REACHES_BY=900;                                    // mm before they are home: when they begin to go down for the crease, and when they are right down
-export const int SETTLES=380;const int COMES_UP=400;const int EASES_UP=5500;                     // ms: out of the stroke and into the run; up again once home; and how hard they pull up, mm/s2
+const int LEAN_IN=3200;const int REACHES_BY=900;                                    // mm before they are home: when they begin to go down for the crease, and when they are right down
+export const int SETTLES=380;const int COMES_UP=600;const int EASES_UP=5500;                     // ms: out of the stroke and into the run; up again once home; and how hard they pull up, mm/s2
 // A turn: for as long after the bat is over the crease as TURNS_AT, ms, the hips are still coming to a stop, `bat_reaches_` mm nearer the middle than they would be running through, for the arm and the bat reach the rest; and PULLS_IN, mm/s2, is the most
 // they slow by. So two take what men were measured to take (SOURCES.md), and nobody turns at a speed no foot could stop.
-const int TURNS_AT=180;const int PULLS_IN=7000;const int NEAR_IT=15;
-const int OVER_HIPS_=20;const int OVER_BACK_=38;const int HOME_FIRST_=20;const int ROUND_IN_=600;             // degrees further over, reaching, from the hips and at the chest; ms after the bat is home that they begin to turn, and how long they take
+const int TURNS_AT=300;const int PULLS_IN=4000;const int NEAR_IT=15;
+const int OVER_HIPS_=23;const int OVER_BACK_=42;const int HOME_FIRST_=20;const int ROUND_IN_=900;             // degrees further over, reaching, from the hips and at the chest; ms after the bat is home that they begin to turn, and how long they take
 const int STILL_=300;const int EVENS_=10;const int PULLED_UP=1500;                                         // ms they are taken to have stood there before; steps of GT either way; ms they are followed for after that
 const int STANDS=500;                                                               // ms after they are home before they come to a stand
-const int DOWN_BY=170;const int CURVES=30;    // mm lower at the hips, reaching for the crease, and curving out into their lane
+const int DOWN_BY=112;const int CURVES=30;    // mm lower at the hips, reaching for the crease, and curving out into their lane
 const int OUT_BY=5200;                                                              // mm down the pitch by which they are in their own lane beside it
 // Where the right hand has the bat, from between the shoulders, for somebody facing +z: ahead of them, blade low and turned out from the legs, swinging less than an empty arm would; and reaching down for the crease.
 // back: 1024 when the right foot is down and the right arm back. low: 0 running, 1024 right down.
@@ -30,7 +30,7 @@ export struct Trip_ { int from;int to;int z0;int z1;List<int> speeds;bool slides
 // How far somebody has come by every STEP, mm, at so many thousandths of what they can do, over `lasts` ms; and stopping by the end of it, if they are to turn there.
 List<int> gets_along_(List<int> speeds,int share,int far,int lasts,bool stops){List<int> l=new List<int>();l.push(0);int s=0;for(int t=STEP;t<=lasts;t+=STEP){int i=m_min(t/STEP,speeds.len()-1);int v=(speeds[i]-speeds[i-1])*1000/STEP*share/1000;if(stops){v=m_min(v,whole_root_(2*PULLS_IN*m_max(far-s/1000,0)));}s+=v*STEP;l.push(s/1000);}return l;}
 // How much sooner than the crease somebody of this height can stop and still get the end of the bat over it, mm.
-int bat_reaches_(Physique b){return b.tall-1660;}
+int bat_reaches_(Physique b){return b.tall-1850;}
 export int easy_(int a,int n){int u=m_clamp(a,0,n)*1024/m_max(n,1);return (3*u*u-2*((u*u)>>10)*u)>>10;}
 export struct Runner_ { Physique b;Stance first;In_hand bat;Played? ran;List<Trip_> legs;int lane;int x0;List<int> zs;Mended_ right;     // ran: the whole of it, footfall by footfall, from when they set off
     int leg_(int ms){int k=0;while(k+1<self.legs.len()&&self.legs[k+1].from<=ms){k+=1;}return k;}
