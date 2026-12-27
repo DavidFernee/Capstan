@@ -101,6 +101,25 @@ The first run of fires 1 and 2 failed badly: 42 MW at its height, and a corridor
 
 Still wrong: the corridor by the flat's door is 130 to 300 C too cool. Each room's smoke has one temperature here, so a jet of flame crossing the living room to the corridor is mixed into all of it.
 
+### Hoses through the window, scored blind
+
+Fires 6, 7 and 8 in the same flat, with the fan at 1,500 rpm. The water put in was what the report collected indoors from each nozzle, 1.9 to 6.0 l/s. The shares of it that boil and that reach what burns are the ASSUMED ones above. The results were read only after ours had been printed, and nothing was changed after.
+
+| | Real | Ours |
+|---|---|---|
+| 6: height before water | 17 MW | 17.0 |
+| 6: a sprinkler at the window, 25 s | little effect | **17 falls to 8** |
+| 6: a fog spray across the window | falls to just over 10 MW | 8 to 11 |
+| 6: a fog spray into the window | 16 MW for 30 s, then falls sharply | **12, and stays there** |
+| 7: height once the flat's door is opened | 22 MW | 21.7 |
+| 7: a solid stream at the bedroom ceiling | 16 MW falls to 6 | 18 falls to 9, **then back to 12** |
+| 8: height before water | 32 MW, some of it smoke burning in the hood | **17** |
+| 8: a solid stream at the bedroom ceiling | 12 MW after 28 s, then little change | 9 after 22 s, then 10 to 12 |
+| 7 and 8: heat lost in the first 30 s of water | over 40% | about 45% |
+| 7: living room, a minute into the water | below 400 C | **about 1,100 C** |
+
+So the first half minute of a hose is about right, and the bedroom goes out. **What comes after is wrong**: ours lets the living room take over and burn hot, where the real one mostly cooled. A small spray does too much. Fire 8 burnt nearly twice as hard as the same flat in fires 5 and 6, and we do not get that.
+
 ## Two checks asked for by the people running scenarios
 
 - **A big hall with its roof open burns very fiercely.** 2,000 m2 with 100 m2 of doors and a 200 m2 hole over an 8 m room holds 1,000 to 1,150 MW inside. That needs about 360 kg/s of air, or 3 m/s through the doors, which the draught of a hot hall that high can draw. Kawagoe's rule for wood fires would give 312 MW for the doors, but it is for walls with windows, not open roofs. The gas soon reaches our 1,227 C cap, so the heat is more likely too high than too low, and no test this big was found to check it.
