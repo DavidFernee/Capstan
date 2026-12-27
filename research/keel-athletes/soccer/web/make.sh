@@ -3,7 +3,7 @@
 #
 #   web/make.sh OUT [people|game|all]          people: the twenty-two and the referee as they are now; game: the rules, how everybody moves, and the page itself
 #
-# Then serve OUT. The people take about ten minutes on four cores, the game one. Needs clang that can write WebAssembly, and python3 with numpy for pack.py. The crowd's two pictures come from crowd.py beside this, if the folder CROWD names holds the twenty-four people keel-athletes/crowd writes.
+# Then serve OUT. The people take about ten minutes on four cores, the game one. Needs clang that can write WebAssembly, and python3 with numpy for pack.py. The crowd's two pictures, crowd.webp and slopes.webp, come from crowd.py beside this, if the folder CROWD names holds the twenty-four people keel-athletes/crowd writes.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd); mkdir -p "${1:?where to}"; out=$(cd "$1" && pwd); what=${2:-all}; work=$out.work; mkdir -p "$work/skins"
 stand=${CROWD:-}; cd "$root"; N=research/keel-athletes; . $N/soccer/sources.sh; S=$N/soccer

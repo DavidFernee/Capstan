@@ -1,55 +1,61 @@
 #!/usr/bin/env python3
-"""Small pictures of Keel's crowd (crowd_N.kfn, by keel-athletes/crowd/lib/flock.cap, twenty-four people in the fashion library's clothes), for the page to fill its stands with.
+"""Small pictures of Keel's crowd (crowd_N.kfn, by keel-athletes/crowd/lib/flock.cap), for the page to fill its stands with.
 
-  crowd.py FIGURES OUT        writes OUT/crowd.png (what is seen; clear where nobody is) and OUT/tops.png (red: plain cloth and hats, which every seat colours;
-                              green: anything else worn above the waist, which a supporter's seat turns to their side's colour)
+  crowd.py FIGURES OUT        writes OUT/crowd.webp (what colour, in even light, and where nobody is) and OUT/slopes.webp (red, green: which way each bit faces, to the side and up;
+                              blue: worn above the waist, which a supporter's seat turns to their side's colour)
 
-Twenty-four people across and five things they do down: sitting two ways, clapping at two moments, and arms up. Lit from above and in front. After netball/web/crowd.py, whose twelve wore one plain top each.
+A row for each person, as many as FIGURES has, up to twenty-four. Along it, twelve things they do, each from four sides: the front, 55 degrees round, 110 round, and behind. Nothing is lit here: the page lights them,
+so that whoever sits in the shade of a roof is in shade, and the sun is on the side it is on. From a little above, as most of a crowd is seen.
 """
-import sys, numpy as np
+import sys, os, numpy as np
 from multiprocessing import Pool
 from PIL import Image
 FIG, OUT = sys.argv[1:3]
 MOMENTS = 6; KEEP = {4, 8, 10, 11, 12}          # clapping, arms up, getting up, cheering and a fist up have six moments, the rest one
-PEOPLE, ACROSS, DOWN, SS, HIGH, WIDE = 24, 80, 128, 3, 2000, 1250          # the last two: what one picture takes in, mm
-POSES = ((1, 0, 0), (0, 0, 1), (4, 0, 2), (4, 3, 2), (11, 2, 4))          # what they do, at which moment, with which face
+CW, CH, SS, HIGH, WIDE, PAD = 80, 112, 3, 2080, 1360, 60          # a picture; how much finer it is worked out; what it takes in, mm; how far below the feet it starts
+# what they do, at which moment, looking which way (0 to 4, 2 straight on), with which face
+POSES = ((0, 0, 2, 1), (1, 0, 1, 0), (2, 0, 3, 0), (3, 0, 2, 1), (14, 0, 2, 6), (5, 0, 2, 2), (4, 0, 2, 2), (4, 3, 2, 2), (8, 2, 2, 4), (11, 2, 2, 4), (9, 0, 2, 2), (13, 0, 2, 5))
+SIDES, DOWNWARD, RUNG = (0, 55, 110, 180), 12, 1
 ABOVE = set(range(1, 9)) | set(range(10, 16)) | set(range(37, 43))          # bones of the trunk over the pelvis, and of the arms
-def figure(path):
-    b = np.fromfile(path, dtype=np.uint8); assert bytes(b[:4]) == b'KFN1'; poses = int(b[5]) | int(b[6]) << 8; o = 7
-    m = b[o:o + poses * 64 * 48].view('<u4').astype(np.int64).reshape(poses, 64, 12) - 2**31; o += poses * 64 * 48 + 27 + 16; parts = []
-    for rung in range(5):
-        for k in range(1 + (7 if rung < 3 else 1)):
-            n, t = (int(x) for x in b[o:o + 8].view('<u4')); o += 8; c = b[o:o + n * 28].reshape(n, 28); o += n * 28; tri = b[o:o + t * 9].reshape(t, 3, 3).astype(np.int64); o += t * 9
-            parts.append((rung, k, c, tri[:, :, 0] | tri[:, :, 1] << 8 | tri[:, :, 2] << 16))
-    assert o == len(b); return m, parts
-def place(c, a): c = c.astype(np.int64); return (c[:, a] | c[:, a + 1] << 8 | c[:, a + 2] << 16) - 2**23
-def person(f):
-    m, parts = figure(f'{FIG}/crowd_{f}.kfn'); begins, at = {}, 0; seen = Image.new('RGBA', (ACROSS, 5 * DOWN)); tops = Image.new('RGB', seen.size)
+def figure(path):          # all of it is numbers, as flock.cap says: how many of each comes before them
+    v = np.fromstring(open(path).read(), dtype=np.int64, sep=' '); assert v[0] == int.from_bytes(b'KFN1', 'little'); poses, bones, o = int(v[2]), 66, 3; m = v[o:o + poses * bones * 12].reshape(poses, bones, 12) - 2**31; o += poses * bones * 12 + 9 + 16; parts = []
+    for rung in range(1, 5):          # the finest is in the other file
+        for k in range(1 + (7 if rung < 3 else 1)): n, t = int(v[o]), int(v[o + 1]); o += 2; c = v[o:o + n * 16].reshape(n, 16); o += n * 16; tri = v[o:o + t * 3].reshape(t, 3); o += t * 3; parts.append((rung, k, c, tri))
+    assert o == len(v), f'{o} numbers read of {len(v)}'; return m, parts
+def person(path):
+    m, parts = figure(path); begins, at = {}, 0; W, H = CW * SS, CH * SS; row = np.zeros((CH, CW * 4 * len(POSES), 4), np.uint8); slopes = np.zeros((CH, row.shape[1], 3), np.uint8)
     for how in range(16): begins[how] = at; at += MOMENTS if how in KEEP else 1
     assert at * 5 == len(m)
-    for row, (how, step, want) in enumerate(POSES):
-        mm = m[(begins[how] + step) * 5 + 2].astype(np.float64); h, w = DOWN * SS, ACROSS * SS; big = np.zeros((h, w, 4), np.float32); depth = np.full((h, w), -1e9, np.float32); mask = np.zeros((h, w, 3), np.float32)
+    for col, (how, step, gaze, want) in enumerate(POSES):
+        mm = m[(begins[how] + step) * 5 + gaze].astype(np.float64); P, N, C, K, T, base = [], [], [], [], [], 0
         for rung, k, c, tri in parts:
-            if rung != 2 or (k and k - 1 != want): continue
-            p = np.stack([place(c, a) for a in (0, 3, 6)], 1) / 32.0; nor = c[:, 9:15].copy().view('<u2').astype(np.float64) - 32768; ink = c[:, 15:19].copy().view('<u4')[:, 0]; kind = c[:, 19]; bones = c[:, 20:24]; share = c[:, 24:28] / 255.0
-            q = np.zeros_like(p); d = np.zeros_like(p)
-            for e in range(4):
-                M = mm[bones[:, e]]; R = M[:, :9].reshape(-1, 3, 3) / 2**20; T = M[:, 9:] / 256 / 32; q += share[:, e:e + 1] * (np.einsum('nij,nj->ni', R, p) + T); d += share[:, e:e + 1] * np.einsum('nij,nj->ni', R, nor)
-            d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6); rgb = np.stack([(ink >> s) & 1023 for s in (0, 10, 20)], 1) / 1023.0
-            rgb = np.where(np.isin(kind, (1, 3))[:, None], .55, rgb) * (.30 + .16 * d[:, 1:2] + .75 * np.maximum(d @ np.array([.25, .72, .65]), 0)[:, None])
-            y = (1 - (q[:, 1] + 20) / HIGH) * h; x = (q[:, 0] / WIDE + .5) * w
-            for t in tri[np.abs((y[tri[:, 1]] - y[tri[:, 2]]) * (x[tri[:, 0]] - x[tri[:, 2]]) + (x[tri[:, 2]] - x[tri[:, 1]]) * (y[tri[:, 0]] - y[tri[:, 2]])) > 1e-6]:
-                X, Y, Z = x[t], y[t], q[t, 2]; x0, x1, y0, y1 = int(max(X.min(), 0)), int(min(X.max() + 1, w - 1)), int(max(Y.min(), 0)), int(min(Y.max() + 1, h - 1))
-                if x1 < x0 or y1 < y0: continue
-                den = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); gy, gx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
-                u = ((Y[1] - Y[2]) * (gx - X[2]) + (X[2] - X[1]) * (gy - Y[2])) / den; v = ((Y[2] - Y[0]) * (gx - X[2]) + (X[0] - X[2]) * (gy - Y[2])) / den; r = 1 - u - v; z = u * Z[0] + v * Z[1] + r * Z[2]; s = depth[y0:y1 + 1, x0:x1 + 1]
-                ok = (u >= -.01) & (v >= -.01) & (r >= -.01) & (z > s)
-                if ok.any(): s[ok] = z[ok]; big[y0:y1 + 1, x0:x1 + 1][ok] = np.concatenate([u[ok][:, None] * rgb[t[0]] + v[ok][:, None] * rgb[t[1]] + r[ok][:, None] * rgb[t[2]], np.ones((ok.sum(), 1))], 1); mask[y0:y1 + 1, x0:x1 + 1][ok] = (kind[t[0]] in (1, 3), kind[t[0]] == 5 and int(bones[t[0], np.argmax(share[t[0]])]) in ABOVE, 0)
-        a = big.reshape(DOWN, SS, ACROSS, SS, 4).mean((1, 3)); al = a[..., 3:]; rgb = np.clip(a[..., :3] / np.maximum(al, 1e-3), 0, 1) ** (1 / 2.2)
-        seen.paste(Image.fromarray((np.concatenate([rgb, al], 2) * 255).astype(np.uint8), 'RGBA'), (0, row * DOWN)); tops.paste(Image.fromarray((mask.reshape(DOWN, SS, ACROSS, SS, 3).mean((1, 3)) * 255).astype(np.uint8)), (0, row * DOWN))
-    return seen, tops
+            if rung != RUNG or (k and k - 1 != want): continue
+            p = (c[:, :3] - 2**23) / 32.0; nor = c[:, 3:6] - 32768.0; ink, kind, bones, share = c[:, 6], c[:, 7], c[:, 8:12], c[:, 12:16] / 255.0; q = np.zeros_like(p); d = np.zeros_like(p)
+            for e in range(4): M = mm[bones[:, e]]; R = M[:, :9].reshape(-1, 3, 3) / 2**20; q += share[:, e:e + 1] * (np.einsum('nij,nj->ni', R, p) + M[:, 9:] / 256 / 32); d += share[:, e:e + 1] * np.einsum('nij,nj->ni', R, nor)
+            rgb = np.stack([(ink >> s) & 1023 for s in (0, 10, 20)], 1) / 1023.0; most = bones[np.arange(len(c)), share.argmax(1)]
+            P.append(q); N.append(d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)); C.append(np.where(np.isin(kind, (1, 3))[:, None], .3, rgb)); K.append(np.isin(kind, (1, 5)) & np.isin(most, list(ABOVE))); T.append(tri + base); base += len(c)
+        P, N, C, K, T = np.concatenate(P), np.concatenate(N), np.concatenate(C), np.concatenate(K).astype(np.float64), np.concatenate(T)
+        for v, deg in enumerate(SIDES):
+            a, dn = np.radians(-deg), np.radians(DOWNWARD); turn = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]); p = P @ turn.T; n = N @ turn.T
+            x = (p[:, 0] / WIDE + .5) * W; y = (1 - (p[:, 1] * np.cos(dn) - p[:, 2] * np.sin(dn) + PAD) / HIGH) * H; z = p[:, 1] * np.sin(dn) + p[:, 2] * np.cos(dn)
+            # Every triangle is dotted closely enough that no dot of the picture is missed, and the nearest dot is kept.
+            X, Y = x[T], y[T]; side = np.maximum(np.ptp(X, axis=1), np.ptp(Y, axis=1)); level = np.clip(np.ceil(side * 1.25), 1, 40).astype(int); best = np.full(W * H, -1e9); val = np.zeros((W * H, 7))
+            for L in np.unique(level):
+                t = T[level == L]; u, w = np.meshgrid(np.arange(L + 1), np.arange(L + 1)); ok = u + w <= L; u, w = u[ok] / L, w[ok] / L; s = np.stack([1 - u - w, u, w], 1)
+                px = np.rint(x[t] @ s.T).astype(int).ravel(); py = np.rint(y[t] @ s.T).astype(int).ravel(); pz = (z[t] @ s.T).ravel(); ok = (px >= 0) & (px < W) & (py >= 0) & (py < H); where = np.nonzero(ok)[0]; ix = py[where] * W + px[where]; pz = pz[where]; order = np.argsort(pz, kind='stable'); ix, where, pz = ix[order], where[order], pz[order]
+                last = np.full(W * H, -1); last[ix] = np.arange(len(ix)); hit = np.nonzero(last >= 0)[0]; k = last[hit]; near = pz[k] > best[hit]; hit, k = hit[near], k[near]; best[hit] = pz[k]; f = where[k]; tt, ss = t[f // len(s)], s[f % len(s)][:, :, None]
+                val[hit] = np.concatenate([(C[tt] * ss).sum(1), (n[tt] * ss).sum(1)[:, :2] * np.where(((n[tt] * ss).sum(1)[:, 2:]) < -.15, -1, 1), (K[tt][:, :, None] * ss).sum(1), np.ones((len(hit), 1))], 1)
+            g = val.reshape(CH, SS, CW, SS, 7).mean((1, 3)); al = g[..., 6:]; f = g[..., :6] / np.maximum(al, 1e-3)
+            # Colour is spread a little past the edges, so that nothing dark or white is mixed in from outside when the picture is made smaller.
+            full = al[..., 0] > .05
+            for _ in range(4):
+                some = np.zeros_like(f); many = np.zeros(full.shape)
+                for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): sh = np.roll(full, (dy, dx), (0, 1)); some += np.roll(f, (dy, dx), (0, 1)) * sh[..., None]; many += sh
+                new = ~full & (many > 0); f[new] = some[new] / many[new][:, None]; full |= new
+            at_x = (col * 4 + v) * CW; row[:, at_x:at_x + CW, :3] = np.clip(f[..., :3], 0, 1) ** (1 / 2.2) * 255; row[:, at_x:at_x + CW, 3] = al[..., 0] * 255; slopes[:, at_x:at_x + CW, :2] = np.clip(f[..., 3:5] * .5 + .5, 0, 1) * 255; slopes[:, at_x:at_x + CW, 2] = np.clip(f[..., 5], 0, 1) * 255
+    return row, slopes
 if __name__ == '__main__':
-    colour = Image.new('RGBA', (PEOPLE * ACROSS, 5 * DOWN)); tops = Image.new('RGB', colour.size)
-    with Pool(4) as pool:
-        for f, (a, b) in enumerate(pool.imap(person, range(PEOPLE))): colour.paste(a, (f * ACROSS, 0)); tops.paste(b, (f * ACROSS, 0))
-    colour.save(f'{OUT}/crowd.png'); tops.save(f'{OUT}/tops.png')
+    who = [f'{FIG}/crowd_{i}.kfn' for i in range(24)]; who = [f for f in who if os.path.exists(f)]
+    with Pool(4) as pool: made = pool.map(person, who, 1)
+    while len(made) < 24: made.append(made[len(made) - len(who)])          # fewer than twenty-four: they come again
+    Image.fromarray(np.concatenate([a for a, _ in made]), 'RGBA').save(f'{OUT}/crowd.webp', quality=86, alpha_quality=90, method=4, exact=True); Image.fromarray(np.concatenate([b for _, b in made])).save(f'{OUT}/slopes.webp', quality=88, method=4)

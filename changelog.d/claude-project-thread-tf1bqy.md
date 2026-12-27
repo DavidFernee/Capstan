@@ -9,6 +9,11 @@
   and slow motion; and every pose kept to what a body can do.
 - Keel athletes: a foot whose heel goes up over its toes is no longer turned upside down.
 - Keel soccer: a crowd of twenty-four people in the fashion library's clothes, some in each side's colours.
+- Keel soccer: a stadium with stairs, rails, ways in, roofs, lamps, screens that show the score, houses, trees and
+  hills outside, and seats that stay empty; its crowd made again from twenty-four newly made people, lit by the sun
+  and shade they sit in.
+- Keel soccer: a push off a foot builds up, a trunk leans and comes back as something heavy does, and no bone is
+  whipped from one movement to the next; the referee's whistle hand no longer turns away from the lips.
 - Keel soccer: nobody goes through themselves, knees, elbows and ankles stop where real ones do, planted feet
   stay put, and checks hold all of it; and runs timed to meet a cross with the head.
 - Keel athletes: a top written out for a page to move shares its pull along the cloth, so that a sleeve no longer

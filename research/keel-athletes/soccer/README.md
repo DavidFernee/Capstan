@@ -61,7 +61,9 @@ Three minutes of each drill with a ball. No figures were found for how many shou
 
 The second seven showed more. After a tackle two people stood through each other, face to face: people now take more room in front than to the side. In a throw the front foot came off the ground, which Law 15 forbids. A keeper dived for a shot eight metres away. Whoever won a ball stood still with it.
 
-`check.sh game` holds it to: the ball agreeing with keel-sport's, never gaining, and staying in the net; the net settling back to within 140 mm; six matches with believable numbers of shots and goals; the drills' times and counts above, nobody running over a hat, and nobody standing in somebody else; planted feet that hold; no hips that jump.
+Measured step by step, the drills showed heads thrown up to 320 mm further in one fiftieth of a second than in the one before, when somebody set off, turned or bumped. Three things mended it, and they hold for any body that is moved by blending: a push off a foot builds up over 60 ms and does not start whole; a lean follows the push as a damped weight does, with the push limited before it and not the lean after it; and how fast a bone turns can only grow so much from step to step, least of all in the trunk. A hand or a foot that is to point exactly the other way needs a half turn chosen for it, or it stays as it was.
+
+`check.sh game` holds it to: the ball agreeing with keel-sport's, never gaining, and staying in the net; the net settling back to within 140 mm; six matches with believable numbers of shots and goals; the drills' times and counts above, nobody running over a hat, and nobody standing in somebody else; planted feet that hold; no hips that jump, and no heads or hands that are flung.
 
 ## Limits
 
