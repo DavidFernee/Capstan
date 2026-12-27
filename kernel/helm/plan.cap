@@ -45,10 +45,12 @@ export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Di
 export const int PLAN_DOORS = 13;
 export const int PLAN_MAX_PROGRAMS = 16;
 export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
+export const int PLAN_MOST_CORES = 4;
 export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
 export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
 export const int PLAN_MOST_SITES = 64;
-export const int PLAN_LONGEST_SITE = 120;      // characters
+export const int PLAN_LONGEST_SITE = 120;       // characters
+const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
 const int ROOT = 2;                         // the root thread's page, after its table
@@ -61,8 +63,9 @@ const int FIRST_PROGRAM = 24;
 // A program, and what it gets: time, in microseconds of each period, and memory beside its code and its stack, in pages
 // of 4 KiB. Both must be said: there is no default, and no word for as much as it wants. Only the screen has pages
 // that the display shows, and only an app has a window: so many pages of picture, which it draws and the screen program
-// reads. There is no word for who else may look (docs/schooner/RFC-schooner-windows.md).
-export struct PlanProgram { Role role; int budget; int period; int memory; int screen; int window; }
+// reads. There is no word for who else may look (docs/schooner/RFC-schooner-windows.md). A program stays on its core, counted from 0
+// (docs/schooner/RFC-schooner-cores.md).
+export struct PlanProgram { Role role; int budget; int period; int memory; int screen; int window; int core; }
 
 export struct PlanLink { int program; Door door; }
 
@@ -74,6 +77,18 @@ export struct PlanArea { int program; int owner; int blocks; }
 // docs/schooner/RFC-schooner-networking.md). There is no word for any site, for all below a name, or for an address.
 export struct PlanSite { int program; string name; }
 
+// Where the machine is on its network, as numbers in the order in which they are written: the two halves of an IPv6 address, and
+// the six bytes of a card's. Every frame goes to the router's card. The directory is the one that says where a site is, and is asked
+// over HTTPS under its name. It is set up beforehand: nothing that comes over the wire changes it.
+export struct PlanNetwork {
+    int own_high;               // this machine
+    int own_low;
+    int router;                 // the router's card
+    string directory;
+    int directory_high;
+    int directory_low;
+}
+
 export struct Plan {
     Edition edition;
     bool balances;              // whether it would fall without power
@@ -82,6 +97,7 @@ export struct Plan {
     List<PlanArea> areas;       // one for each program that is linked to the storage
     int chip;                   // pages of the flash chip that the storage holds, or 0
     List<PlanSite> sites;       // one or more for each program that is linked to the network
+    PlanNetwork? network;       // where the machine is, if a program is linked to the network
     int safety_time;            // the slots of the frame, in microseconds; see `domain_of`
     int control_time;
     int planning_time;
@@ -291,6 +307,20 @@ bool has_site(Plan p, int program) {
     return false;
 }
 
+// Whether the first half of an address is that of one machine: on the internet (2000::/3) or on a network of one's own (fd00::/8).
+// All else is for many at once, for this machine itself, for a neighbour, or an old address in disguise.
+bool is_one_machine(int high) { return (high >>> 61) == 1 || (high >>> 56) == 253; }
+
+// The reason where the machine is on its network is refused, or "".
+string place_fault(PlanNetwork n) {
+    if (!is_one_machine(n.own_high)) { return "the machine has no such address"; }
+    if (!is_one_machine(n.directory_high)) { return "the directory has no such address"; }
+    if (n.own_high == n.directory_high && n.own_low == n.directory_low) { return "the machine is given as its own directory"; }
+    if (n.router < 1 || n.router >= CARD_ADDRESSES || (n.router >>> 40) % 2 == 1) { return "the router's card has no such address"; }
+    if (!is_site(n.directory)) { return "the directory has no such name"; }
+    return "";
+}
+
 // The reason a plan's network is refused, or "". The links were checked before.
 string network_fault(Plan p) {
     if (count_of(p, Role.NetworkCard) > 0 && !linked(p, Role.Network, Door.Wire)) { return "a network card needs the network program, linked to it"; }
@@ -306,6 +336,48 @@ string network_fault(Plan p) {
     }
     for (int j = 0; j < p.links.len(); j += 1) {
         if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program)) { return "a program that uses the network has no site"; }
+    }
+    if (let n = p.network) {
+        if (p.sites.len() == 0) { return "a place on the network is given to a plan that reaches no site"; }
+        return place_fault(n);
+    }
+    if (p.sites.len() > 0) { return "sites are given without the machine's place on the network"; }
+    return "";
+}
+
+// How many processor cores a plan needs.
+export int cores_of(Plan p) {
+    int cores = 1;
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].core >= cores) { cores = p.programs[i].core + 1; } }
+    return cores;
+}
+
+bool is_used(Plan p, int core) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].core == core) { return true; } }
+    return false;
+}
+
+// Whether a program in this role holds a device that the first core's kernel sets up.
+bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen; }
+
+// The reason a plan's cores are refused, or "". On a robot with several, nothing that thinks, or that the network reaches,
+// takes time from the core that moves it.
+string cores_fault(Plan p) {
+    int moves = -1;
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        PlanProgram g = p.programs[i];
+        if (g.core < 0 || g.core >= PLAN_MOST_CORES) { return "there is no such core"; }
+        if (g.core > 0 && holds_device(g.role)) { return "a program with a device is not on the first core"; }
+        if (g.core > 0 && g.role == Role.App && g.window > 0) { return "an app with a window is not on the desktop's core"; }
+        if (robots_only(g.role)) {
+            if (moves >= 0 && g.core != moves) { return "a robot's programs that move it are on different cores"; }
+            moves = g.core;
+        }
+    }
+    for (int core = 0; core < cores_of(p); core += 1) { if (!is_used(p, core)) { return "a core has no program"; } }
+    if (moves < 0 || cores_of(p) == 1) { return ""; }
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].core == moves && !robots_only(p.programs[i].role)) { return "a robot's core for moving has another program"; }
     }
     return "";
 }
@@ -348,12 +420,13 @@ export string plan_fault(Plan p) {
     if (p.front_time < 0) { return "there is no such time"; }
     if (p.front_time > 0 && count_of(p, Role.App) == 0) { return "nothing can come to the front of a system without apps"; }
     string fault = network_fault(p);
+    if (fault == "") { fault = cores_fault(p); }
     if (fault != "") { return fault; }
     return storage_fault(p);
 }
 
-// The schedule, or none if any program could miss its deadline.
-Scheduler? timetable(Plan p) {
+// The schedule of one core, or none if any program there could miss its deadline.
+Scheduler? timetable(Plan p, int core) {
     List<SchedSlot> slots = new List<SchedSlot>();
     slots.push(new SchedSlot{domain: 0, length: p.safety_time});
     slots.push(new SchedSlot{domain: 1, length: p.control_time});
@@ -363,6 +436,7 @@ Scheduler? timetable(Plan p) {
     if (let s = sched_new(slots, 4, 10)) {
         for (int i = 0; i < p.programs.len(); i += 1) {
             PlanProgram g = p.programs[i];
+            if (g.core != core) { continue; }
             match (sched_admit(s, domain_of(g.role), priority_of(g.role), g.budget, g.period, g.period)) {
                 case Admitted(_thread) {}
                 case Refused(_reason) { return none; }
@@ -371,6 +445,12 @@ Scheduler? timetable(Plan p) {
         return s;
     }
     return none;
+}
+
+// Whether no program could miss its deadline, on any core.
+bool all_keep_time(Plan p) {
+    for (int core = 0; core < PLAN_MOST_CORES; core += 1) { if (let _schedule = timetable(p, core)) {} else { return false; } }
+    return true;
 }
 
 // Give program `i` its thread, its table and the doors its role serves or its links name. Doors it
@@ -538,11 +618,14 @@ export bool starts_safely(Started s, Plan p) {
     return true;
 }
 
-// The only way from a plan to a running system.
-export Start plan_start(Plan p) {
+// The only way from a plan to a running system. Each core's kernel starts the whole plan, so that all of them have the same
+// records of who may do what, and runs the programs of its own core alone (docs/schooner/RFC-schooner-cores.md section 4).
+export Start plan_start(Plan p, int core) {
     string fault = plan_fault(p);
     if (fault != "") { return Start.Refused(fault); }
-    if (let schedule = timetable(p)) {
+    if (core < 0 || core >= PLAN_MOST_CORES) { return Start.Refused("there is no such core"); }
+    if (!all_keep_time(p)) { return Start.Refused("a program could miss its deadline"); }
+    if (let schedule = timetable(p, core)) {
         if (let k = kernel_new(PAGES, ROOT_TABLE)) {
             for (int d = 0; d < PLAN_DOORS; d += 1) {
                 if (k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, FIRST_DOOR + d) != KResult.Done) { return Start.Refused("no memory for the doors"); }

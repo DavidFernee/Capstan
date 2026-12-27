@@ -330,9 +330,13 @@ export void emit_kernel_move(NGen g) {
     shift_ri(g, 4, R12, 9);
     store(g, R14, NKW_FRAMES, R12);   // heap-store: scalar
     if (g.arm) {
-        mov_ri(g, R12, NK_ARM_DEVICE_BLOCKS);
+        mov_ri(g, R12, arm_device_places(g));
         private_place(g, NK_DEVICES_PART, NK_ARM_DEVICES);
         mov_rr(g, R11, RAX);
+        mov_rr(g, RDI, R10);
+        shift_ri(g, 4, RDI, 3);
+        alu_ri(g, 0, RDI, ram(g) + NK_PARTS + 8192 * NK_DEVICES_PART + 4096);
+        arm_place_boxes(g);
     }
     load(g, R12, R14, NKW_DATA_BIG);
     private_place(g, 2, NX_DATA_BASE);
@@ -845,7 +849,7 @@ void frame_in_memory(NGen g, int i, int n) {
 }
 
 // rax += 8 * argument i of n, which must be 0 to below - 1.
-void add_word(NGen g, int i, int n, int below) {
+export void add_word(NGen g, int i, int n, int below) {
     load(g, RCX, RBP, arg_disp(i, n));
     alu_ri(g, 7, RCX, below);
     jcc_l(g, CC_AE, rt_label(g, "machine_bad"));
@@ -877,9 +881,9 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card" || name == "machine_core" || name == "machine_cores") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
-    if (name == "machine_read") { return 2; }
+    if (name == "machine_read" || name == "machine_box" || name == "machine_set_box") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
     return -1;
 }
@@ -950,6 +954,12 @@ void emit_kernel_function(NGen g, string name) {
         mov_ri(g, RAX, ram(g) / 4096);
     } else if (name == "machine_share") {
         mov_ri(g, RAX, most_memory(g) / 4096);
+    } else if (name == "machine_core") {
+        mov_ri(g, RAX, g.c.share.core);
+    } else if (name == "machine_cores") {
+        mov_ri(g, RAX, g.c.share.cores);
+    } else if (name == "machine_box" || name == "machine_set_box") {
+        if (g.arm) { arm_box(g, name == "machine_set_box"); } else { jmp_l(g, rt_label(g, "machine_bad")); }     // one core
     } else if (name == "machine_card") {
         kernel_words(g, RAX);
         load(g, RAX, RAX, NKW_CARD);
@@ -1542,7 +1552,7 @@ void emit_card(NGen g, int n, int ok) {
     if (n == 2) { load(g, RAX, RBP, arg_disp(1, 2)); }
     alu_ri(g, 7, RCX, NP_CARD_FRAMES);
     jcc_l(g, CC_E, wide);
-    if (n == 2) { storeb(g, RDX, 0, RAX); } else { loadb(g, RAX, RDX, 0); }   // heap-store: scalar
+    if (n == 2) { storeb(g, RDX, 0, RAX); } else { loadb(g, RAX, RDX, 0); }   // heap-copy: nonheap (the card)
     jmp_l(g, over);
     bind(g, wide);
     if (n == 2) { store32(g, RDX, 0, RAX); } else { load32(g, RAX, RDX, 0); }   // heap-store: scalar

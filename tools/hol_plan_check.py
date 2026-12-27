@@ -401,7 +401,7 @@ def one_way(root, src):
     """A system runs only if plan_start hands it out, and that happens in one place."""
     if src.count(LAST) != 1 or src.count("Start.Running(") != 1:
         raise Refused("a running system must be handed out once, straight after starts_safely")
-    start = src[src.index("export Start plan_start(Plan p) {"):]
+    start = src[src.index("export Start plan_start(Plan p, int core) {"):]
     if start.index(LAST) > start.index("\n}\n") or not re.search(r"\bStarted s = new Started\{", start) or re.search(r"\bp(\.\w+)* = ", start):
         raise Refused("plan_start has changed shape")
     for path in sorted(glob.glob(os.path.join(root, "kernel", "**", "*.cap"), recursive=True)):

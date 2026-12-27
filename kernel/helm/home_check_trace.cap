@@ -2,8 +2,10 @@
 // places, printed for tests/helm/home_check.py. That holds the answers against lib/hol/home_check.cap: the
 // terms the proofs of lib/hol/home.cap are about.
 //
-//     map ARM MEMORY MOST         what follows is a map made as compiler/native_schooner.cap makes it; ARM is 0 or 1, and the
-//                                 kernel may use MOST pages from page MEMORY on
+//     map ARM MEMORY MOST START CORES
+//                                 what follows is a map made as compiler/native_schooner.cap makes it; ARM is 0 or 1, and the
+//                                 kernel may use MOST pages from page MEMORY on. The parts of the cores follow one another from
+//                                 page START, and CORES of them have boxes
 //     set TABLE ENTRY VALUE       its entries; one that is not printed is 0
 //     try TABLE ENTRY VALUE ...   the same map with these changed, ...
 //     hole TABLE ENTRY VALUE ...  ... or with a hole that must be refused
@@ -12,6 +14,7 @@
 import "home.cap";
 import "space.cap";
 
+const int BOX_TABLE = 19;            // the last table of the devices' part
 const int TRIES = 250;
 const int ENTRIES = 512;
 const int GIB = 262144;             // in pages
@@ -31,6 +34,8 @@ struct Made {
 }
 
 int memory(Made m) { return m.home.memory; }
+
+int page_in(int entry) { return (entry >> 12) & 1099511627775; }
 
 int at(int page, int bits) { return page * 4096 + bits; }
 
@@ -67,6 +72,24 @@ void private_part(Made m, Random r, int part, int page, int blocks, int device) 
     }
 }
 
+// The boxes of each core, behind the devices: its own to write, the others' to read.
+void boxes(Made m) {
+    int entry = beside_devices(m);
+    for (int core = 0; core < m.home.cores; core += 1) {
+        int bits = 3973 + ARM_NONE_RUNS;
+        if (home_boxes(m.home, core) == memory(m) + 512) { bits = 3845 + ARM_NONE_RUNS; }
+        put(m, BOX_TABLE, entry + core, at(home_boxes(m.home, core), bits));
+    }
+}
+
+// The first of the entries in front of the devices or behind them that nothing uses, with room for the boxes.
+int beside_devices(Made m) {
+    int used = 0;
+    while (get(m, BOX_TABLE, used) == 0) { used += 1; }
+    if (used > 8) { return 0; }
+    return used + 10;
+}
+
 // For a kernel with a processor of its own, or for the second of a board with a kernel on each core, which has 1 GiB.
 Made made(Random r, bool arm, bool second) {
     Processor on = Processor.X86;
@@ -76,11 +99,14 @@ Made made(Random r, bool arm, bool second) {
         first = GIB;
     }
     int most = 8 * GIB;
+    int start = first;
+    int cores = 0;
     if (second) {
         first += GIB;
         most = GIB;
+        cores = 3;
     }
-    Made m = new Made{arm: arm, home: new Home{processor: on, memory: first, most: most, words: new List<int>(HOME_TABLES * ENTRIES, 0)}};
+    Made m = new Made{arm: arm, home: new Home{processor: on, memory: first, most: most, start: start, cores: cores, words: new List<int>(HOME_TABLES * ENTRIES, 0)}};
     put(m, 11, 0, table_at(m, 0));
     int shut = 2 + below(r, 200);
     put(m, 0, shut, table_at(m, 3));
@@ -107,6 +133,7 @@ Made made(Random r, bool arm, bool second) {
     private_part(m, r, 1, 16384, 96, 0);
     private_part(m, r, 2, 65536, 1 + below(r, 3), 0);
     if (arm) { private_part(m, r, 3, 0, 9, 32768); }
+    if (second) { boxes(m); }
     private_part(m, r, 4, 131072, 20 + below(r, (most - 131072) / ENTRIES - 19), 0);
     return m;
 }
@@ -178,6 +205,13 @@ void holes(Made m, Random r) {
     hole(m, 11, 300, table_at(m, 11));                                                      // a map that leads to itself
     hole(m, 15, 0, block(m, m.home.most));                                                  // memory behind its part
     if (m.arm) { hole(m, 15, 0, block(m, -512)); }                                          // ... and in front of it
+    if (m.home.cores > 0) {
+        int others = 0;
+        while (get(m, BOX_TABLE, others) == 0 || home_boxes(m.home, 0) != page_in(get(m, BOX_TABLE, others))) { others += 1; }
+        hole(m, BOX_TABLE, others, get(m, BOX_TABLE, others) ^ 128);                        // another core's boxes, to write
+        hole(m, BOX_TABLE, others, get(m, BOX_TABLE, others) ^ 9007199254740992);           // ... or to run
+        hole(m, 15, 0, at(home_boxes(m.home, m.home.cores), 3973 + ARM_NONE_RUNS));         // boxes of a core that there is not
+    }
     hole(m, 0, 511, code(m, 1024));                                                         // a page of 1 GiB
     hole(m, 11, 0, 0);                                                                      // nothing of what programs' maps show
 }
@@ -186,7 +220,7 @@ void main() {
     Random r = new Random{state: 20261227};
     for (int n = 0; n < 6; n += 1) {
         Made m = made(r, n % 2 == 1 || n == 4, n > 3);
-        println("map " + int_to_str(if_arm(m, 1, 0)) + " " + int_to_str(m.home.memory) + " " + int_to_str(m.home.most));
+        println("map " + int_to_str(if_arm(m, 1, 0)) + " " + int_to_str(m.home.memory) + " " + int_to_str(m.home.most) + " " + int_to_str(m.home.start) + " " + int_to_str(m.home.cores));
         for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < ENTRIES; e += 1) { if (get(m, t, e) != 0) { println("set" + said(t, e, get(m, t, e))); } } }
         answer(m);
         holes(m, r);
