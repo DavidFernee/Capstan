@@ -1,0 +1,23 @@
+// expect: start_dir_make() answers the actor that calls it, so its last argument is written reply_to(behaviour)
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    if (given.len() > 1) { self.n = 2; }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour make(Reply<int> r) {
+        if (start_dir_make(self.d, "a", r) != StartOutcome.Started) { self.n = 1; }
+    }
+    behaviour done(Answer<int> _a) {}
+}

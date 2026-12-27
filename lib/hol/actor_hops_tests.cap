@@ -1,0 +1,21 @@
+import "actor_hops.cap";
+
+test "actors: the messages that one event can cause are bounded, so a system without news comes to rest" {
+    ActorHops t = actor_hops();
+    HolContext c = t.ctx;
+    // what is said
+    assert(states(c, t.cost, "(!K. COST 0 K = SUC 0) /\\ (!h K. COST (SUC h) K = SUC (COST h K + K * SUC (COST h K)))"));
+    assert(states(c, t.work, "(!K. WORK NIL K = 0) /\\ (!h l K. WORK (CONS h l) K = COST h K + WORK l K)"));
+    assert(states(c, t.below, "(!g. BELOW NIL g = T) /\\ (!h l g. BELOW (CONS h l) g = (h <= g /\\ BELOW l g))"));
+    assert(states(c, t.handle_def, "HANDLE = (\\K l t r u. ?pre h post new. (l = APPEND pre (CONS h post) /\\ r = APPEND pre (APPEND new post)) /\\ ((BELOW new 0 /\\ LENGTH new + u <= t) \\/ ?g. h = SUC g /\\ BELOW new g /\\ LENGTH new <= K /\\ u <= t + K))"));
+    assert(states(c, t.rest_def, "REST = (\\l t r u. (?pre h post. l = APPEND pre (CONS h post) /\\ r = APPEND pre post /\\ u <= t) \\/ (?pre h post g. l = APPEND pre (CONS h post) /\\ r = APPEND pre (CONS g post) /\\ g <= h /\\ u <= t) \\/ (?pre post. l = APPEND pre post /\\ r = APPEND pre (CONS 0 post) /\\ SUC u <= t) \\/ (r = l /\\ u <= t))"));
+    assert(states(c, t.runs_def, "RUNS = (\\K n l t r u. !P. P 0 l t /\\ (!n a s b q. P n a s ==> HANDLE K a s b q ==> P (SUC n) b q) /\\ (!n a s b q. P n a s ==> REST a s b q ==> P n b q) ==> P n r u)"));
+    // and proved
+    assert(states(c, t.work_append, "!r K l. WORK (APPEND l r) K = WORK l K + WORK r K"));
+    assert(states(c, t.cost_mono, "!K g h. g <= h ==> COST g K <= COST h K"));
+    assert(states(c, t.below_work, "!K g l. BELOW l g ==> WORK l K <= LENGTH l * COST g K"));
+    assert(states(c, t.handled, "HANDLE K l t r u ==> SUC (WORK r K + u) <= WORK l K + t"));
+    assert(states(c, t.rested, "REST l t r u ==> WORK r K + u <= WORK l K + t"));
+    assert(states(c, t.bound, "RUNS K n l t r u ==> n + WORK r K + u <= WORK l K + t"));
+    assert(states(c, t.event, "RUNS K n (CONS h NIL) 0 r u ==> n <= COST h K"));
+}

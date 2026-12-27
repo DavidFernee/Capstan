@@ -101,7 +101,25 @@ const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
 const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
 const int ND_MERGED = 5048;                // rt.cap RT_D_MERGED: the last sweep merged runs into small blocks
-const int ND_FIXED_END = 5056;
+const int ND_ACTORS = 5056;                // rt.cap RT_D_ACTORS: the actor runtime's own memory, or 0
+// The actor runtime's words (lib/native/rt.cap, RT_D_*), all 0 in a program without actors.
+const int ND_QUOTA = 5064;                 // bytes the heap in use may hold, or 0: no limit but its end
+const int ND_SINCE = 5072;                 // ND_ALLOCATED when ND_LIVE was counted
+const int ND_STEPS = 5080;                 // the steps left to the handler that runs
+const int ND_STOPPING = 5088;              // nonzero: it called stop()
+const int ND_ACTING = 5096;                // the record of the actor whose handler runs, or 0
+// Each thread of a program with actors has its own copy of all these words (words_base). These describe it:
+const int ND_SELF = 5104;                  // the copy's own address
+const int ND_WORKER = 5112;                // the record of the worker that runs on it
+const int ND_TID = 5120;                   // nonzero until the thread has ended: the kernel clears it
+const int ND_NATURAL = 5128;               // rt.cap RT_D_NATURAL: what ND_TRIGGER would be without ND_QUOTA
+const int ND_ROOT = 5136;                  // the one reference that keeps an actor's fields
+const int ND_HELD = 5144;                  // the streams it has given the runtime
+const int ND_USING = 5152;                 // the record of the heap in use
+// Used only in the first copy, at NX_DATA_BASE, as the output and input buffers, the map key and Seachest's words are:
+const int ND_OUT_LOCK = 5160;              // whose turn it is to print: 0 nobody's, 1 taken, 2 taken and wanted
+const int ND_ENDING = 5168;                // the thread that ends the program, by its copy's address
+const int ND_FIXED_END = 5184;
 const int NX_MIN_BLOCK = 24;               // rt.cap RT_MIN_BLOCK: a header and one payload word
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
@@ -188,6 +206,8 @@ export struct NGen {
     int k_note;              // code offset of the PVH note
     int k_entry;             // code offset of the 32-bit entry
     int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
+    bool actors;             // the actor runtime is part of the program (nx_needs_actors)
+    bool steps;              // the program declares an actor: its functions charge steps (nx_step)
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -434,6 +454,53 @@ void imul_rr(NGen g, int dst, int src) {
     nb(g, 15);
     nb(g, 175);
     modrm(g, 3, dst, src);
+}
+
+// lock cmpxchg [base], src: if the word is rax it becomes src; rax becomes the word that was there.
+// These three address memory without a displacement, so base must not be rsp, rbp, r12 or r13.
+void lock_cmpxchg(NGen g, int base, int src) {
+    nb(g, 240);
+    rex(g, 1, src, 0, base);
+    nb(g, 15);
+    nb(g, 177);
+    modrm(g, 0, src, base);
+}
+
+// lock xadd [base], src: the word becomes the sum, src the word that was there.
+void lock_xadd(NGen g, int base, int src) {
+    nb(g, 240);
+    rex(g, 1, src, 0, base);
+    nb(g, 15);
+    nb(g, 193);
+    modrm(g, 0, src, base);
+}
+
+// xchg [base], src: the processor locks this one without a prefix.
+void xchg_mr(NGen g, int base, int src) {
+    rex(g, 1, src, 0, base);
+    nb(g, 135);
+    modrm(g, 0, src, base);
+}
+
+// reg = the address of the fixed words that this thread uses: one place, or in a program with actors
+// the thread's own copy, which begins at fs:[0] (emit_start, rt_actor_thread).
+void words_base(NGen g, int reg) {
+    if (!g.actors) {
+        mov_ri(g, reg, NX_DATA_BASE);
+        return;
+    }
+    nb(g, 100);                                 // mov reg, fs:[ND_SELF]
+    rex(g, 1, reg, 0, 0);
+    nb(g, 139);
+    modrm(g, 0, reg, 4);
+    nb(g, 37);
+    nb32(g, ND_SELF);
+}
+
+void mfence(NGen g) {
+    nb(g, 15);
+    nb(g, 174);
+    nb(g, 240);
 }
 
 // 0xF7 /ext: 2 not, 3 neg, 6 div, 7 idiv
@@ -705,7 +772,7 @@ void emit_alloc(NGen g) {
     jcc_l(g, CC_AE, sized);
     mov_ri(g, RDI, NX_MIN_BLOCK);
     bind(g, sized);
-    mov_ri(g, R8, NX_DATA_BASE);
+    words_base(g, R8);
     load(g, RAX, R8, ND_STRESS);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, slow);
@@ -796,7 +863,9 @@ void emit_stack_overflow(NGen g) {
     mov_ri(g, RSI, d_string(g, msg) + 8);
     mov_ri(g, RDX, msg.len());
     mov_ri(g, RDI, 2);
+    only_thread(g);
     call_l(g, rt_label(g, "write_all"));
+    out_lock(g);
     call_l(g, rt_label(g, "flush"));
     mov_ri(g, RDI, 101);
     mov_ri(g, RAX, 231);
@@ -1079,7 +1148,7 @@ void emit_wb(NGen g) {
     push_r(g, RCX);
     push_r(g, RDX);
     push_r(g, RSI);
-    mov_ri(g, RDX, NX_DATA_BASE);
+    words_base(g, RDX);
     load(g, RCX, RDX, ND_GEN);                  // every collection full: nothing to remember
     op_rr(g, 133, RCX, RCX);
     jcc_l(g, CC_E, out);
@@ -1264,6 +1333,101 @@ void emit_lists(NGen g) {
     epilogue(g);
 }
 
+// With actors, several threads print: `out_lock` waits until nobody else does, `out_unlock` lets the next one, and
+// `only_thread` lets one thread of the program past, the one that ends it, and keeps every other here for
+// good. All three preserve every register but rax and rdi (out_lock and out_unlock) or none (only_thread).
+void emit_out_lock(NGen g) {
+    int have = new_label(g);
+    int wait = new_label(g);
+    bind(g, rt_label(g, "out_lock"));
+    push_r(g, RCX);
+    push_r(g, RDX);
+    push_r(g, RSI);
+    push_r(g, R10);
+    push_r(g, R11);
+    mov_ri(g, RDI, NX_DATA_BASE + ND_OUT_LOCK);
+    mov_ri(g, RAX, 0);
+    mov_ri(g, RCX, 1);
+    lock_cmpxchg(g, RDI, RCX);
+    jcc_l(g, CC_E, have);
+    bind(g, wait);
+    mov_ri(g, RAX, 2);
+    xchg_mr(g, RDI, RAX);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, have);
+    mov_ri(g, RSI, 128);                        // FUTEX_WAIT | FUTEX_PRIVATE_FLAG
+    mov_ri(g, RDX, 2);
+    mov_ri(g, R10, 0);
+    mov_ri(g, RAX, 202);
+    syscall_i(g);
+    jmp_l(g, wait);
+    bind(g, have);
+    pop_r(g, R11);
+    pop_r(g, R10);
+    pop_r(g, RSI);
+    pop_r(g, RDX);
+    pop_r(g, RCX);
+    ret_i(g);
+
+    int free = new_label(g);
+    bind(g, rt_label(g, "out_unlock"));
+    mov_ri(g, RDI, NX_DATA_BASE + ND_OUT_LOCK);
+    mov_ri(g, RAX, 0);
+    xchg_mr(g, RDI, RAX);
+    alu_ri(g, 7, RAX, 2);
+    jcc_l(g, CC_NE, free);
+    push_r(g, RCX);
+    push_r(g, RDX);
+    push_r(g, RSI);
+    push_r(g, R11);
+    mov_ri(g, RSI, 129);                        // FUTEX_WAKE | FUTEX_PRIVATE_FLAG
+    mov_ri(g, RDX, 1);
+    mov_ri(g, RAX, 202);
+    syscall_i(g);
+    pop_r(g, R11);
+    pop_r(g, RSI);
+    pop_r(g, RDX);
+    pop_r(g, RCX);
+    bind(g, free);
+    ret_i(g);
+
+    int first = new_label(g);
+    int others = new_label(g);
+    bind(g, rt_label(g, "only_thread"));
+    push_r(g, RAX);
+    push_r(g, RCX);
+    push_r(g, RDI);
+    mov_ri(g, RDI, NX_DATA_BASE + ND_ENDING);
+    words_base(g, RCX);
+    mov_ri(g, RAX, 0);
+    lock_cmpxchg(g, RDI, RCX);
+    jcc_l(g, CC_E, first);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_E, first);
+    bind(g, others);
+    mov_ri(g, RAX, 34);                         // pause
+    syscall_i(g);
+    jmp_l(g, others);
+    bind(g, first);
+    pop_r(g, RDI);
+    pop_r(g, RCX);
+    pop_r(g, RAX);
+    ret_i(g);
+}
+
+void out_lock(NGen g) { if (g.actors) { call_l(g, rt_label(g, "out_lock")); } }
+
+// Keeps rax and rdx, which the callers need.
+void out_unlock(NGen g) {
+    if (!g.actors) { return; }
+    push_r(g, RAX);
+    call_l(g, rt_label(g, "out_unlock"));
+    pop_r(g, RAX);
+}
+
+// The program ends here: no other thread writes after this one.
+void only_thread(NGen g) { if (g.actors) { call_l(g, rt_label(g, "only_thread")); } }
+
 // Output: a 64 KiB buffer for standard output, flushed when full and at exit.
 void emit_output(NGen g) {
     // write_all: rdi = fd, rsi = bytes, rdx = count. Retries EINTR and short writes.
@@ -1315,6 +1479,9 @@ void emit_output(NGen g) {
     store(g, R8, ND_INPOS, RAX);
     ret_i(g);
 
+    if (g.actors) { emit_out_lock(g); }
+
+    // Whoever calls this has the output lock.
     bind(g, rt_label(g, "flush"));
     mov_ri(g, R8, NX_DATA_BASE);
     load(g, RSI, R8, ND_OUTBUF);
@@ -1326,8 +1493,8 @@ void emit_output(NGen g) {
     store(g, R8, ND_OUTLEN, RAX);
     ret_i(g);
 
-    // print(s)
-    bind(g, rt_label(g, "print"));
+    // print_part(s): print, for a thread that has the output lock.
+    bind(g, rt_label(g, "print_part"));
     prologue(g);
     int copy = new_label(g);
     load(g, RSI, RBP, arg_disp(0, 1));
@@ -1361,16 +1528,52 @@ void emit_output(NGen g) {
     rep_movsb(g);   // heap-copy: nonheap (the output buffer)
     epilogue(g);
 
-    // println(s)
-    bind(g, rt_label(g, "println"));
+    // print(s)
+    bind(g, rt_label(g, "print"));
     prologue(g);
+    out_lock(g);
     load(g, RAX, RBP, arg_disp(0, 1));
     push_r(g, RAX);
-    call_rt(g, "print", 1);
+    call_rt(g, "print_part", 1);
+    out_unlock(g);
+    epilogue(g);
+
+    // println(s): one line, whoever else prints.
+    bind(g, rt_label(g, "println"));
+    prologue(g);
+    out_lock(g);
+    load(g, RAX, RBP, arg_disp(0, 1));
+    push_r(g, RAX);
+    call_rt(g, "print_part", 1);
     mov_ri(g, RAX, NX_DATA_BASE + ND_CHARS + 16 * 10);
     push_r(g, RAX);
-    call_rt(g, "print", 1);
+    call_rt(g, "print_part", 1);
+    out_unlock(g);
     epilogue(g);
+}
+
+// rt_actor_thread(words, top): a new thread with these fixed words and this end of its stack. It runs
+// rt_actor_worker_main and ends; ND_TID of its words is nonzero until then. The new thread's id, or -errno.
+void emit_actor_thread(NGen g) {
+    int parent = new_label(g);
+    // CLONE_VM | FS | FILES | SIGHAND | THREAD | SYSVSEM | SETTLS | PARENT_SETTID | CHILD_CLEARTID
+    mov_ri(g, RDI, 4001536);
+    load(g, RSI, RBP, arg_disp(1, 2));
+    load(g, R8, RBP, arg_disp(0, 2));
+    mov_rr(g, RDX, R8);
+    alu_ri(g, 0, RDX, ND_TID);
+    mov_rr(g, R10, RDX);
+    mov_ri(g, RAX, 56);
+    syscall_i(g);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, parent);
+    // The new thread. rbp = 0 ends the frame chain the collector walks.
+    mov_ri(g, RBP, 0);
+    call_l(g, fn_label(g, "rt_actor_worker_main"));
+    mov_ri(g, RDI, 0);
+    mov_ri(g, RAX, 60);                         // exit: this thread alone
+    syscall_i(g);
+    bind(g, parent);
 }
 
 // The bodies of the INTRINSIC declarations in lib/native/rt.cap.
@@ -1383,6 +1586,8 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RDI, 2);
         call_l(g, rt_label(g, "write_all"));
     } else if (name == "rt_sys_exit") {
+        only_thread(g);
+        out_lock(g);
         call_l(g, rt_label(g, "flush"));
         load(g, RDI, RBP, arg_disp(0, 1));
         mov_ri(g, RAX, 231);
@@ -1564,7 +1769,9 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RSI, d_string(g, msg) + 8);
         mov_ri(g, RDX, msg.len());
         mov_ri(g, RDI, 2);
+        only_thread(g);
         call_l(g, rt_label(g, "write_all"));
+        out_lock(g);
         call_l(g, rt_label(g, "flush"));
         mov_ri(g, RDI, 103);
         mov_ri(g, RAX, 231);
@@ -1719,6 +1926,8 @@ void emit_intrinsic(NGen g, string name) {
         nb(g, 170);                             // rep stosb
     } else if (name == "rt_data_base") {
         mov_ri(g, RAX, NX_DATA_BASE);
+    } else if (name == "rt_words_base") {
+        words_base(g, RAX);
     } else if (name == "rt_list_set_refs") {
         load(g, R8, RBP, arg_disp(0, 1));
         mov_ri(g, RCX, 1);
@@ -1813,7 +2022,9 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RSI, d_string(g, msg) + 8);
         mov_ri(g, RDX, msg.len());
         mov_ri(g, RDI, 2);
+        only_thread(g);
         call_l(g, rt_label(g, "write_all"));
+        out_lock(g);
         call_l(g, rt_label(g, "flush"));
         mov_ri(g, RDI, 103);
         mov_ri(g, RAX, 231);
@@ -1821,12 +2032,18 @@ void emit_intrinsic(NGen g, string name) {
         bind(g, got);
         pop_r(g, RAX);
     } else if (name == "rt_flush") {
+        out_lock(g);
         call_l(g, rt_label(g, "flush"));
+        out_unlock(g);
+    } else if (name == "rt_only_thread") {
+        only_thread(g);
     } else if (name == "rt_flush_left") {
         // flush, then the number of bytes the write left unwritten (0 unless it failed):
         // write_all leaves that count in RDX and flush does not touch it
+        out_lock(g);
         call_l(g, rt_label(g, "flush"));
         op_rr(g, 137, RAX, RDX);
+        out_unlock(g);
     } else if (name == "rt_out_raw") {
         // the bytes of a string, appended to the standard-output buffer as they are
         load(g, RAX, RBP, arg_disp(0, 1));
@@ -1834,6 +2051,14 @@ void emit_intrinsic(NGen g, string name) {
         call_rt(g, "print", 1);
     } else if (name == "rt_as_words") {
         load(g, RAX, RBP, arg_disp(0, 1));
+    } else if (name == "rt_sys_futex") {
+        // (a, op, v): the lower half of the word at a.
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, R10, 0);                      // for as long as it takes
+        mov_ri(g, RAX, 202);
+        syscall_i(g);
     } else if (name == "rt_close") {
         load(g, RDI, RBP, arg_disp(0, 1));
         mov_ri(g, RAX, 3);
@@ -2176,6 +2401,60 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RSI, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 77);
         syscall_i(g);
+    } else if (name == "rt_actor_map") {
+        load(g, RSI, RBP, arg_disp(0, 1));
+        emit_mmap(g);
+    } else if (name == "rt_actor_copy") {
+        load(g, RSI, RBP, arg_disp(0, 3));
+        load(g, RDI, RBP, arg_disp(1, 3));
+        load(g, RCX, RBP, arg_disp(2, 3));
+        rep_movsb(g);                           // heap-copy: fresh (into a message on its way, in no heap, or a new block)
+    } else if (name == "rt_actor_stdin_fill") {
+        call_l(g, rt_label(g, "stdin_fill"));
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RDX, ND_INLEN);
+    } else if (name == "rt_actor_guard") {
+        // mprotect(a, n, PROT_NONE)
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        mov_ri(g, RDX, 0);
+        mov_ri(g, RAX, 10);
+        syscall_i(g);
+    } else if (name == "rt_actor_wake_fd") {
+        // eventfd2(0, EFD_CLOEXEC | EFD_NONBLOCK)
+        mov_ri(g, RDI, 0);
+        mov_ri(g, RSI, 526336);
+        mov_ri(g, RAX, 290);
+        syscall_i(g);
+    } else if (name == "rt_actor_wake_write" || name == "rt_actor_wake_read") {
+        // (fd, a): the word at a, to or from an eventfd.
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        mov_ri(g, RDX, 8);
+        mov_ri(g, RAX, 0);
+        if (name == "rt_actor_wake_write") { mov_ri(g, RAX, 1); }
+        syscall_i(g);
+    } else if (name == "rt_actor_cores") {
+        // sched_getaffinity(0, 128, a): how many bytes it wrote.
+        mov_ri(g, RDI, 0);
+        mov_ri(g, RSI, 128);
+        load(g, RDX, RBP, arg_disp(0, 1));
+        mov_ri(g, RAX, 204);
+        syscall_i(g);
+    } else if (name == "rt_actor_thread") {
+        emit_actor_thread(g);
+    } else if (name == "rt_actor_poll_all") {
+        // (polls, n, timeout_ms) -> how many are ready, or -errno.
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 7);
+        syscall_i(g);
+    } else if (name == "rt_actor_unmap") {
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        mov_ri(g, RAX, 11);
+        syscall_i(g);
     } else if (name == "rt_sys_pwrite") {
         // (fd, data, off, len, file_off): pwrite64 of data[off, off+len).
         load(g, RDI, RBP, arg_disp(0, 5));
@@ -2247,14 +2526,17 @@ bool is_intrinsic(string name) {
         || name == "rt_argv_copy" || name == "rt_argv_byte" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
-        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_flush_left" || name == "rt_out_raw" || name == "rt_zero"
-        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_list_fill" || name == "rt_env_slice" || name == "rt_random16"
+        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_only_thread" || name == "rt_flush_left" || name == "rt_out_raw" || name == "rt_zero"
+        || name == "rt_data_base" || name == "rt_words_base" || name == "rt_list_set_refs" || name == "rt_list_fill" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_personality" || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
         || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags" || name == "rt_sys_xfsgeom"
-        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
+        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error"
+        || name == "rt_actor_map" || name == "rt_actor_unmap" || name == "rt_actor_copy" || name == "rt_actor_stdin_fill" || name == "rt_actor_poll_all"
+        || name == "rt_sys_futex" || name == "rt_actor_guard" || name == "rt_actor_wake_fd" || name == "rt_actor_wake_write" || name == "rt_actor_wake_read"
+        || name == "rt_actor_cores" || name == "rt_actor_thread";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -2730,6 +3012,8 @@ string prelude_builtin(string f) {
     if (f == "net_address") { return "rt_net_address"; }
     if (f == "host_arg_address") { return "rt_host_arg_address"; }
     if (f == "udp_open") { return "rt_udp_open"; }
+    if (f == "tcp_open") { return "rt_actor_tcp_open"; }
+    if (f == "net_bytes") { return "rt_actor_net_bytes"; }
     if (f == "udp_send") { return "rt_udp_send"; }
     if (f == "udp_receive") { return "rt_udp_receive"; }
     if (f == "shm_write_pixels") { return "rt_shm_write_pixels"; }
@@ -2813,14 +3097,39 @@ void nx_call(NGen g, Node e) {
             nx_peek_poke(g, e, f);
             return;
         }
+        if (fnode.file == g.rt_file && nx_is_atomic(f)) {
+            nx_atomic(g, e, f);
+            return;
+        }
         if (fnode.file == g.rt_file && f == "rt_data_base") {
             mov_ri(g, RAX, NX_DATA_BASE);
+            return;
+        }
+        if (fnode.file == g.rt_file && f == "rt_words_base") {
+            words_base(g, RAX);
+            return;
+        }
+        if (fnode.file == g.rt_file && nx_is_view(f)) {
+            nx_expr(g, e.kids[0]);
+            return;
+        }
+        if (fnode.file == g.rt_file && f == "rt_actor_host_desc") {
+            mov_ri(g, RAX, struct_desc(g, "RtHost"));
+            return;
+        }
+        if (fnode.file == g.rt_file && f == "rt_actor_refs_desc") {
+            mov_ri(g, RAX, refarray_desc(g));
+            return;
+        }
+        if (is_runtime(fnode) && inline_actor_fn(fnode)) {
+            nx_inline_actor_call(g, e);
             return;
         }
         for (int i = 0; i < e.kids.len(); i += 1) {
             gen_coerced(g, e.kids[i], ty_of(fnode.kids[i]));
             tpush(g, nx_ref(ty_of(fnode.kids[i])));
         }
+        if (is_runtime(fnode)) { nx_step(g, loc_of(e)); }
         tcall(g, fn_label(g, f), e.kids.len());
         return;
     }
@@ -2932,6 +3241,40 @@ void nx_peek_poke(NGen g, Node e, string f) {
         two(g, e.kids[0], e.kids[1]);
         store(g, RAX, 0, RCX);
     }
+}
+
+bool nx_is_atomic(string f) {
+    return f == "rt_atomic_cas" || f == "rt_atomic_add" || f == "rt_atomic_swap" || f == "rt_atomic_fence";
+}
+
+// rt_actor_as_... and rt_actor_address...: an address in the actors' area as the record it is, and back. Only the
+// actor runtime can reach them, as rt_peek; no code is needed for either.
+bool nx_is_view(string f) {
+    return f == "rt_actor_address" || (f.len() > 12 && f.slice(0, 12) == "rt_actor_as_");
+}
+
+// The atomic operations of lib/native/rt.cap on the word at an address, for its actor runtime only
+// (nx_call refuses any other caller). The bytes are those of lib/hol/x64atomic.cap: the address in
+// rdx, the operand in rcx. The result is the word that was there.
+void nx_atomic(NGen g, Node e, string f) {
+    if (f == "rt_atomic_fence") {
+        mfence(g);
+        return;
+    }
+    int n = e.kids.len();
+    for (int i = 0; i < n; i += 1) {
+        nx_expr(g, e.kids[i]);
+        if (i < n - 1) { tpush(g, false); }
+    }
+    mov_rr(g, RCX, RAX);
+    if (f == "rt_atomic_cas") { tpop(g, RAX); }
+    tpop(g, RDX);
+    if (f == "rt_atomic_cas") {
+        lock_cmpxchg(g, RDX, RCX);
+        return;
+    }
+    if (f == "rt_atomic_add") { lock_xadd(g, RDX, RCX); } else { xchg_mr(g, RDX, RCX); }
+    mov_rr(g, RAX, RCX);
 }
 
 void nx_expr(NGen g, Node e) {
@@ -3231,6 +3574,11 @@ void loop_enter(NGen g, int brk_l, int cont_l) {
     g.cont.push(cont_l);
 }
 
+// Every turn of a loop in a program with actors is charged a step. The runtime's own loops are not.
+void nx_loop_step(NGen g, Node loop) {
+    if (g.steps && loop.file != g.rt_file) { nx_step(g, loc_of(loop)); }
+}
+
 void loop_leave(NGen g) {
     g.brk.pop();
     g.cont.pop();
@@ -3277,6 +3625,7 @@ void nx_stmt(NGen g, Node s) {
         op_rr(g, 133, RAX, RAX);
         jcc_l(g, CC_E, end_l);
         loop_enter(g, end_l, top);
+        nx_loop_step(g, s);
         nx_block(g, s.kids[1]);
         loop_leave(g);
         jmp_l(g, top);
@@ -3292,6 +3641,7 @@ void nx_stmt(NGen g, Node s) {
         op_rr(g, 133, RAX, RAX);
         jcc_l(g, CC_E, end_l);
         loop_enter(g, end_l, step_l);
+        nx_loop_step(g, s);
         nx_block(g, s.kids[3]);
         loop_leave(g);
         bind(g, step_l);
@@ -3337,6 +3687,7 @@ void nx_function(NGen g, Node f) {
         if (nx_ref(ty_of(f.kids[i]))) { g.slot_refs.push(arg_disp(i, f.n)); }
     }
     List<int> patches = frame_enter(g);
+    if (g.steps && f.file != g.rt_file) { nx_step(g, loc_of(f)); }
     if (f.k == N_FN && f.s2 != "") { nx_grant_checks(g, f); }
     nx_block(g, f.kids[f.n]);
     mov_ri(g, RAX, 0);
@@ -3367,7 +3718,7 @@ List<int> frame_enter(NGen g) {
     nb(g, 104);
     at.push(g.code.len());
     nb32(g, 0);
-    mov_ri(g, R11, NX_DATA_BASE);
+    words_base(g, R11);
     op_rm(g, 59, RSP, R11, ND_STACK_LIMIT);
     jcc_l(g, CC_B, rt_label(g, "stack_overflow"));
     rex(g, 1, 0, 0, RSP);                       // sub rsp, imm32
@@ -3972,7 +4323,7 @@ void emit_init_globals(NGen g, List<Node> decls, bool any_seachest) {
     if (any_seachest) { call_l(g, rt_label(g, "init_seachest_globals")); }
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_CONST && !nx_in_seachest(g, d)) {
+        if (d.k == N_CONST && !nx_in_seachest(g, d) && !nx_omitted_const(g, d)) {
             if (let addr = g.globals.get(d.s)) {
                 gen_coerced(g, d.kids[0], ty_of(d));
                 mov_ri(g, RCX, addr);
@@ -4035,7 +4386,7 @@ List<int> nx_runtime_words() {
     return w;
 }
 
-void emit_start(NGen g, List<Node> decls) {
+void emit_start(NGen g, List<Node> decls, Map<int> types) {
     bind(g, rt_label(g, "_start"));
     // Run-time state starts zero whatever the executable file holds (nx_runtime_words).
     // This code is inside the sealed, hashed region.
@@ -4043,6 +4394,14 @@ void emit_start(NGen g, List<Node> decls) {
     mov_ri(g, RCX, 0);
     List<int> zero = nx_runtime_words();
     for (int z = 0; z < zero.len(); z += 1) { store(g, RDX, zero[z], RCX); }
+    if (g.actors) {
+        // This thread's copy of the words is the first one: fs = NX_DATA_BASE.
+        store(g, RDX, ND_SELF, RDX);
+        mov_rr(g, RSI, RDX);
+        mov_ri(g, RDI, 4098);                   // ARCH_SET_FS
+        mov_ri(g, RAX, 158);                    // arch_prctl
+        syscall_i(g);
+    }
     int boot_ok = new_label(g);
     int env_loop = new_label(g);
     int env_done = new_label(g);
@@ -4273,11 +4632,18 @@ void emit_start(NGen g, List<Node> decls) {
     bind(g, consts);
     // rbp = 0 ends the frame chain the collector walks.
     mov_ri(g, RBP, 0);
+    if (g.actors) {
+        // Code that runs before any actor does is not limited.
+        mov_ri(g, RAX, 9223372036854775807);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        store(g, RDX, ND_STEPS, RAX);
+    }
     call_l(g, rt_label(g, "init_globals"));
-    call_l(g, fn_label(g, "main"));
+    if (g.steps) { nx_start_actors(g, types); } else { call_l(g, fn_label(g, "main")); }
     bool int_main = false;
     int main_loc = 0;
     if (let m = g.c.fns.get("main")) { int_main = ty_of(m).k == TY_INT; main_loc = loc_of(m); }
+    if (g.steps) { int_main = true; }
     if (!int_main) { mov_ri(g, RAX, 0); }
     push_r(g, RAX);
     // A status outside 0..255 stops the program (CWE-681), at main's declaration, as in C.
@@ -4490,8 +4856,41 @@ int nx_hex_digit(int c) {
 // The runtime's IPv4 network family (lib/native/rt.cap, functions named rt_net4_...) is
 // emitted only in a build that asks for it (capstanc --net-ipv4): otherwise it is not in
 // the executable at all, and the checker refuses host_tcp4 and host_udp4, its only callers.
+// So it is with the actor runtime (functions named rt_actor_...), in a program without actors. The
+// declarations of the atomic operations and views never have code of their own: it is written at each use.
+// A constant of the actor runtime, in a program without actors.
+bool nx_omitted_const(NGen g, Node d) {
+    return !g.actors && d.file == g.rt_file && d.s.len() > 7 && d.s.slice(0, 7) == "RT_ACT_";
+}
+
 bool nx_omitted(NGen g, Node d) {
-    return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+    if (d.k != N_FN || d.file != g.rt_file) { return false; }
+    if (nx_is_atomic(d.s) || nx_is_view(d.s) || d.s == "rt_actor_host_desc" || d.s == "rt_actor_refs_desc" || d.s == "rt_actor_call") { return true; }
+    if (d.s.len() > 9 && d.s.slice(0, 9) == "rt_actor_") { return !g.actors; }
+    return !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+}
+
+// Whether the actor runtime is needed: the program has actors, or the runtime has the self-check that
+// tests/native/actor_heaps.py builds.
+bool nx_needs_actors(NGen g, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_FN && decls[i].file == g.rt_file && decls[i].s == "rt_actor_check") { return true; }
+    }
+    return g.steps;
+}
+
+// Runs actor Main in place of main(): its exit status is in rax.
+void nx_start_actors(NGen g, Map<int> types) {
+    if (let type = types.get("Main")) {
+        mov_ri(g, RAX, type);
+        push_r(g, RAX);
+    }
+    int budget = 0;
+    if (let start = g.c.fns.get(main_constructor())) { budget = start.n - 1; }
+    mov_ri(g, RAX, budget);
+    push_r(g, RAX);
+    call_l(g, fn_label(g, "rt_actor_main"));
+    alu_ri(g, 0, RSP, 16);
 }
 
 export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
@@ -4502,7 +4901,8 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
-        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0};
+        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, actors: false, steps: has_actors(decls)};
+    g.actors = nx_needs_actors(g, decls);
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -4529,7 +4929,7 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     g.nfiles = names.len();
     for (int i2 = 0; i2 < decls.len(); i2 += 1) {
         Node d = decls[i2];
-        if (d.k == N_CONST) {
+        if (d.k == N_CONST && !nx_omitted_const(g, d)) {
             d_align8(g);
             g.globals.set(d.s, d_here(g));
             // A negated literal (`const int NONE = -1;`) is a literal constant too
@@ -4555,13 +4955,22 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
     }
     if (g.kernel) { emit_kernel_entry(g); }
-    emit_start(g, decls);
+    NxActors actors = nx_actor_tables(g, decls);
+    emit_start(g, decls, actors.types);
     emit_init_globals(g, decls, any_seachest_fn);
     // Every function outside Seachest, then Seachest's as one contiguous block (its
     // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
-        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3]) && !nx_omitted(g, decls[i3])) { nx_function(g, decls[i3]); }
+        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3]) && !nx_omitted(g, decls[i3])) {
+            if (decls[i3].k != N_FN || !is_runtime(decls[i3])) {
+                nx_function(g, decls[i3]);
+            } else if (!inline_actor_fn(decls[i3])) {
+                nx_actor_fn(g, actors, decls, decls[i3]);
+            }
+        }
     }
+    if (g.actors) { nx_actor_dispatch(g, actors); }
+    nx_write_shapes(g, actors.shapes);
     // Seachest's literals get a table of their own, emitted together after the program's code.
     Map<int> shared_lits = g.lits;
     g.lits = new Map<int>();
@@ -4630,11 +5039,6 @@ int enum_words(NGen g, string name) {
 void nx_enum_value(NGen g, Node e) {
     if (let en = g.c.enums.get(e.s2)) {
         Node vn = en.kids[e.n];
-        // Each variant has its own descriptor: the tag word, then its payload's references.
-        List<int> offs = new List<int>();
-        for (int f = 0; f < vn.kids.len(); f += 1) {
-            if (nx_ref(ty_of(vn.kids[f]))) { offs.push(1 + f); }
-        }
         // The payload first, then the block (as for struct literals, nx_expr N_NEW).
         int na = e.kids.len();
         for (int a = 0; a < na; a += 1) {
@@ -4642,7 +5046,7 @@ void nx_enum_value(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(vn.kids[a])));
         }
         mov_ri(g, RDI, 8 * enum_words(g, e.s2));
-        mov_ri(g, RSI, desc_for(g, "enum:" + e.s2 + ":" + int_to_str(e.n), NK_FIXED, offs));
+        mov_ri(g, RSI, nx_enum_desc(g, e.s2, e.n));
         tcall_rt(g, "alloc", 0);
         mov_ri(g, RCX, e.n);
         store(g, RAX, 0, RCX);                  // heap-store: scalar (tag of a block just allocated)
@@ -4698,6 +5102,547 @@ void nx_match(NGen g, Node s) {
         close_scope(g);
     } else {
         unsupported(g, s, "this match");
+    }
+}
+
+// ---- actors (concurrency step N3) -----------------------------------------------------
+//
+// What a program with actors needs beside its own functions (lib/native/rt.cap, "actors"), as gen_actors
+// in codegen.cap makes it for the C runtime:
+//   - tables in the data segment: each actor's limits and handlers, how the runtime builds an Answer for
+//     them, and where what moves lies in a message or an actor's fields;
+//   - rt_actor_call, which calls a handler by its number: a chain of comparisons with calls to fixed
+//     addresses, so no address of code is ever read from memory;
+//   - the bodies of the functions the checker declared for links, credits, replies, budgets and spawns;
+//   - a charge of one step at each function entry and loop turn, and at each of those calls.
+//
+// A copy of a message needs no table: every block's descriptor says where its references are. A message's
+// arguments are one block of the sender's heap, a word each.
+
+// What a word that moves is (RT_K_* in rt.cap). Any other word of a shape is the address of a shape.
+const int NX_MOVE_LINK = 1;
+const int NX_MOVE_CREDIT = 2;
+const int NX_MOVE_REPLY = 3;
+const int NX_MOVE_BUDGET = 4;
+const int NX_MOVE_SECRET = 5;
+const int NX_MOVE_HANDLE = 6;
+const int NX_MOVE_KINDS = 7;
+
+struct NxShapes {
+    Map<int> known;             // the address of each shape, by its key
+    List<NxShape> found;        // in the order they were
+}
+
+// A type, or the arguments of a message to the handler `record`.
+struct NxShape { string key; Type ty; Node? record; }
+
+struct NxActors {
+    NxShapes shapes;
+    List<string> handlers;      // every handler of every actor: its place is its number
+    Map<int> types;             // the address of each actor's table
+}
+
+int nx_move_kind(Checker c, Type t) {
+    if (t.k == TY_OPT) { return nx_move_kind(c, t.args[0]); }
+    if (t.k == TY_SECRET) { return NX_MOVE_SECRET; }
+    if (is_owned_shape(t)) { return NX_MOVE_HANDLE; }
+    if (t.k != TY_STRUCT || is_kept(t)) { return 0; }
+    if (let st = c.structs.get(t.name)) {
+        if (!is_runtime(st)) { return 0; }
+        if (name_kind(t.name) == "Link") { return NX_MOVE_LINK; }
+        if (name_kind(t.name) == "Credit") { return NX_MOVE_CREDIT; }
+        if (name_kind(t.name) == "Reply") { return NX_MOVE_REPLY; }
+        return NX_MOVE_BUDGET;
+    }
+    return 0;
+}
+
+// The words of a value of this type that move, or that lead to something that does: [offset, the tag its
+// variant has or -1, the type], in the order codegen.cap lists them (shape_row).
+struct NxField { int at; int tag; Type ty; }
+
+List<NxField> nx_moving_fields(NGen g, Type t, Node? record) {
+    List<NxField> out = new List<NxField>();
+    if (let h = record) {
+        for (int p = 1; p < h.n; p += 1) { nx_moving_field(g, out, 8 * (p - 1), -1, ty_of(h.kids[p])); }
+    } else if (let en = g.c.enums.get(t.name)) {
+        for (int v = 0; v < en.kids.len(); v += 1) {
+            for (int f = 0; f < en.kids[v].kids.len(); f += 1) { nx_moving_field(g, out, 8 + 8 * f, v, ty_of(en.kids[v].kids[f])); }
+        }
+    } else if (let st = g.c.structs.get(t.name)) {
+        for (int i = 0; i < st.kids.len(); i += 1) {
+            nx_moving_field(g, out, 8 * field_index(g, t.name, st.kids[i].s), -1, ty_of(st.kids[i]));
+        }
+    }
+    return out;
+}
+
+void nx_moving_field(NGen g, List<NxField> out, int at, int tag, Type t) {
+    if (holds_move(g.c, t, new Map<int>())) { out.push(new NxField{at: at, tag: tag, ty: t}); }
+}
+
+// The address of the shape of a type, or of the arguments of `record`; 0 if nothing in it moves. Its table is
+// [n], then n times [offset][tag or -1][kind or shape]. Its place is taken at once, because a type can hold
+// itself, and it is filled in by nx_write_shapes.
+int nx_shape(NGen g, NxShapes s, string key, Type t, Node? record) {
+    if (let at = s.known.get(key)) { return at; }
+    int n = nx_moving_fields(g, t, record).len();
+    if (n == 0) {
+        s.known.set(key, 0);
+        return 0;
+    }
+    d_align8(g);
+    int at = d_here(g);
+    for (int i = 0; i < 1 + 3 * n; i += 1) { d64(g, 0); }
+    s.known.set(key, at);
+    s.found.push(new NxShape{key: key, ty: t, record: record});
+    return at;
+}
+
+int nx_type_shape(NGen g, NxShapes s, Type t) {
+    Type of = t;
+    while (of.k == TY_OPT) { of = of.args[0]; }
+    return nx_shape(g, s, type_str(of), of, none);
+}
+
+int nx_message_shape(NGen g, NxShapes s, Node h) { return nx_shape(g, s, "message " + h.s, mk_type(TY_VOID), h); }
+
+void nx_write_shapes(NGen g, NxShapes s) {
+    int done = 0;
+    while (done < s.found.len()) {
+        List<NxField> fields = nx_moving_fields(g, s.found[done].ty, s.found[done].record);
+        if (let at = s.known.get(s.found[done].key)) {
+            d_set64(g, at, fields.len());
+            for (int i = 0; i < fields.len(); i += 1) {
+                int what = nx_move_kind(g.c, fields[i].ty);
+                if (what == 0) { what = nx_type_shape(g, s, fields[i].ty); }
+                d_set64(g, at + 8 + 24 * i, fields[i].at);
+                d_set64(g, at + 16 + 24 * i, fields[i].tag);
+                d_set64(g, at + 24 + 24 * i, what);
+            }
+        }
+        done += 1;
+    }
+}
+
+// Each variant has its own descriptor: the tag word, then its payload's references.
+int nx_enum_desc(NGen g, string name, int variant) {
+    List<int> offs = new List<int>();
+    if (let en = g.c.enums.get(name)) {
+        Node vn = en.kids[variant];
+        for (int f = 0; f < vn.kids.len(); f += 1) {
+            if (nx_ref(ty_of(vn.kids[f]))) { offs.push(1 + f); }
+        }
+    }
+    return desc_for(g, "enum:" + name + ":" + int_to_str(variant), NK_FIXED, offs);
+}
+
+int nx_message_desc(NGen g, Node h) {
+    List<int> offs = new List<int>();
+    for (int p = 1; p < h.n; p += 1) {
+        if (nx_ref(ty_of(h.kids[p]))) { offs.push(p - 1); }
+    }
+    return desc_for(g, "message:" + h.s, NK_FIXED, offs);
+}
+
+// How the runtime builds an enum value itself: [its tag][its bytes][its descriptor].
+void nx_answer_part(NGen g, List<int> row, string name, int variant) {
+    row.push(variant);
+    row.push(8 * enum_words(g, name));
+    row.push(nx_enum_desc(g, name, variant));
+}
+
+// The address of what the runtime has to know to answer handler h (RT_ACT_AN_* in rt.cap), or 0 if its one
+// parameter is not an Answer: Refused, a refusal's reason, Value, and for an answer about a file what came
+// first, Failed, and Failed's reason.
+int nx_answer_table(NGen g, Node h) {
+    if (let a = answer_of(h)) {
+        if (let en = g.c.enums.get(a.name)) {
+            List<int> row = new List<int>();
+            int refused = variant_number(en, v_refused());
+            int value = variant_number(en, v_value());
+            row.push(nx_message_desc(g, h));
+            nx_answer_part(g, row, a.name, refused);
+            nx_answer_part(g, row, ty_of(en.kids[refused].kids[0]).name, 0);
+            nx_answer_part(g, row, a.name, value);
+            string file = "";
+            if (en.kids[value].kids.len() == 1) { file = ty_of(en.kids[value].kids[0]).name; }
+            if (is_file_answer(g.c, file)) {
+                if (let fe = g.c.enums.get(file)) {
+                    nx_answer_part(g, row, file, 0);
+                    nx_answer_part(g, row, file, 1);
+                    nx_answer_part(g, row, ty_of(fe.kids[1].kids[0]).name, 0);
+                }
+            }
+            return nx_table(g, row);
+        }
+    }
+    return 0;
+}
+
+int nx_table(NGen g, List<int> row) {
+    d_align8(g);
+    int at = d_here(g);
+    for (int i = 0; i < row.len(); i += 1) { d64(g, row[i]); }
+    return at;
+}
+
+// An actor's table (RT_ACT_T_* in rt.cap), then a row for each handler (RT_ACT_B_*).
+void nx_actor_table(NGen g, NxActors a, List<Node> decls, Node actor) {
+    List<Node> all = handlers_of(g.c, decls, actor.s);
+    int told = -1;
+    List<int> rows = new List<int>();
+    for (int h = 0; h < all.len(); h += 1) {
+        string name = all[h].s.slice(actor.s.len() + 2, all[h].s.len());
+        if (name == "credit_returned" && all[h].n == 1) { told = h; }
+        rows.push(d_string(g, name));
+        rows.push(a.handlers.len());
+        rows.push(nx_message_shape(g, a.shapes, all[h]));
+        rows.push(nx_answer_table(g, all[h]));
+        a.handlers.push(all[h].s);
+    }
+    int bytes = 8 * field_count(g, actor.s);
+    if (bytes == 0) { bytes = 8; }
+    Type self = mk_named(TY_STRUCT, actor.s);
+    List<int> row = new List<int>();
+    row.push(d_string(g, actor.s));
+    row.push(all.len());
+    row.push(told);
+    row.push(bytes);
+    row.push(struct_desc(g, actor.s));
+    row.push(nx_type_shape(g, a.shapes, self));
+    List<string> names = limit_names();
+    for (int l = 0; l < names.len(); l += 1) { row.push(actor_limit(g.c.ctx, actor, names[l])); }
+    row.push(loc_of(actor));
+    for (int r = 0; r < rows.len(); r += 1) { row.push(rows[r]); }
+    a.types.set(actor.s, nx_table(g, row));
+}
+
+NxActors nx_actor_tables(NGen g, List<Node> decls) {
+    NxShapes shapes = new NxShapes{known: new Map<int>(), found: new List<NxShape>()};
+    NxActors a = new NxActors{shapes: shapes, handlers: new List<string>(), types: new Map<int>()};
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (is_actor(decls[i])) { nx_actor_table(g, a, decls, decls[i]); }
+    }
+    return a;
+}
+
+// One step of the handler that runs (rules, section 7.1). Clobbers r11 only.
+void nx_step(NGen g, int loc) {
+    int left = new_label(g);
+    words_base(g, R11);
+    rex(g, 1, 5, 0, R11);                       // sub qword [r11 + ND_STEPS], 1
+    nb(g, 131);
+    mem(g, 5, R11, ND_STEPS);
+    nb(g, 1);
+    jcc_l(g, CC_GE, left);
+    panic_with(g, "a handler ran for more steps than its actor allows", "CWE-834", loc, 0);
+    bind(g, left);
+}
+
+// A function of the runtime that is written where it is called: stop() leaves the handler, and a wrong exit
+// status is reported at its place in the program.
+void nx_inline_actor_call(NGen g, Node e) {
+    if (e.s == "stop") {
+        nx_step(g, loc_of(e));
+        words_base(g, RCX);
+        mov_ri(g, RAX, 1);
+        store(g, RCX, ND_STOPPING, RAX);
+        mov_ri(g, RAX, 0);
+        epilogue(g);
+        return;
+    }
+    nx_expr(g, e.kids[0]);
+    tpush(g, false);
+    push_loc(g, e);
+    nx_step(g, loc_of(e));
+    call_prelude(g, "rt_actor_exit_status", 2);
+}
+
+// rt_actor_call(handler, self, record): calls the handler of that number with the actor's fields and the
+// arguments in its record. Both are references of the frame, whatever the runtime calls them.
+void nx_actor_dispatch(NGen g, NxActors a) {
+    bind(g, fn_label(g, "rt_actor_call"));
+    nx_frame_start(g);
+    g.slot_refs.push(arg_disp(1, 3));
+    g.slot_refs.push(arg_disp(2, 3));
+    List<int> patches = frame_enter(g);
+    nx_dispatch_range(g, a, 0, a.handlers.len());
+    frame_finish(g, patches, "frame:rt_actor_call");
+}
+
+void nx_dispatch_range(NGen g, NxActors a, int from, int to) {
+    if (to == from) {                           // a program without actors, with the runtime's own checks
+        panic_with(g, "a message for a handler that does not exist", "CWE-691", 0, 0);
+        return;
+    }
+    if (to - from > 1) {
+        int mid = from + (to - from) / 2;
+        int upper = new_label(g);
+        load(g, RAX, RBP, arg_disp(0, 3));
+        alu_ri(g, 7, RAX, mid);
+        jcc_l(g, CC_GE, upper);
+        nx_dispatch_range(g, a, from, mid);
+        bind(g, upper);
+        nx_dispatch_range(g, a, mid, to);
+        return;
+    }
+    int bad = new_label(g);
+    load(g, RAX, RBP, arg_disp(0, 3));
+    alu_ri(g, 7, RAX, from);
+    jcc_l(g, CC_NE, bad);
+    if (let h = g.c.fns.get(a.handlers[from])) {
+        load(g, RAX, RBP, arg_disp(1, 3));
+        tpush(g, true);
+        for (int p = 1; p < h.n; p += 1) {
+            load(g, RAX, RBP, arg_disp(2, 3));
+            load(g, RAX, RAX, 8 * (p - 1));
+            tpush(g, nx_ref(ty_of(h.kids[p])));
+        }
+        tcall(g, fn_label(g, h.s), h.n);
+        epilogue(g);
+    }
+    bind(g, bad);
+    panic_with(g, "a message for a handler that does not exist", "CWE-691", 0, 0);
+}
+
+void nx_frame_start(NGen g) {
+    g.vnames = new List<string>();
+    g.vdisp = new List<int>();
+    g.vhas = new List<int>();
+    g.scope_marks = new List<int>();
+    g.nslots = 0;
+    g.slot_refs = new List<int>();
+}
+
+// A function the checker declared for links, credits, replies, budgets and spawns.
+void nx_actor_fn(NGen g, NxActors a, List<Node> decls, Node f) {
+    bind(g, fn_label(g, f.s));
+    nx_frame_start(g);
+    g.ret = ty_of(f);
+    for (int i = 0; i < f.n; i += 1) {
+        if (nx_ref(ty_of(f.kids[i]))) { g.slot_refs.push(arg_disp(i, f.n)); }
+    }
+    List<int> patches = frame_enter(g);
+    nx_actor_body(g, a, decls, f);
+    epilogue(g);
+    frame_finish(g, patches, "frame:" + f.s);
+    frame_bound(g, f);
+}
+
+void nx_push_arg(NGen g, Node f, int i) {
+    load(g, RAX, RBP, arg_disp(i, f.n));
+    tpush(g, nx_ref(ty_of(f.kids[i])));
+}
+
+// Calls a function of the runtime with all of f's arguments.
+void nx_pass_on(NGen g, Node f, string to) {
+    for (int i = 0; i < f.n; i += 1) { nx_push_arg(g, f, i); }
+    call_prelude(g, to, f.n);
+}
+
+// A new enum value, without its payload, in rax. The tag is in the frame word `tag_at`, one more than it is,
+// or is `variant` if that is 0.
+void nx_new_enum(NGen g, string name, int variant, int tag_at) {
+    mov_ri(g, RDI, 8 * enum_words(g, name));
+    mov_ri(g, RSI, nx_enum_desc(g, name, variant));
+    tcall_rt(g, "alloc", 0);
+    if (tag_at != 0) {
+        load(g, RCX, RBP, tag_at);
+        alu_ri(g, 5, RCX, 1);
+    } else {
+        mov_ri(g, RCX, variant);
+    }
+    store(g, RAX, 0, RCX);                      // heap-store: scalar (tag of a block just allocated)
+}
+
+// The arguments of a send or a spawn as handler h's record, in a new slot, whose place this gives.
+int nx_message(NGen g, Node h, Node f, int first) {
+    int at = new_slot(g, " message", true);
+    if (h.n < 2) { return at; }
+    mov_ri(g, RDI, 8 * (h.n - 1));
+    mov_ri(g, RSI, nx_message_desc(g, h));
+    tcall_rt(g, "alloc", 0);
+    store(g, RBP, at, RAX);
+    for (int p = 1; p < h.n; p += 1) {
+        load(g, RCX, RBP, arg_disp(first + p - 1, f.n));
+        store_heap(g, RAX, 8 * (p - 1), RCX);
+    }
+    return at;
+}
+
+// Refused(what, kept, why) of a send or a spawn, in rax. `kept` comes from the message, where the runtime has
+// cleared each Reply that reply_to() made.
+void nx_refused(NGen g, Node h, Node outcome, int what, int message, int refusal) {
+    int at = variant_number(outcome, v_refused());
+    if (at < 0) { return; }
+    Node refused = outcome.kids[at];
+    int why = new_slot(g, " why", true);
+    int kept = new_slot(g, " kept", true);
+    nx_new_enum(g, ty_of(refused.kids[2]).name, 0, refusal);
+    store(g, RBP, why, RAX);
+    string kept_name = ty_of(refused.kids[1]).name;
+    int bytes = 8 * field_count(g, kept_name);
+    if (bytes == 0) { bytes = 8; }
+    mov_ri(g, RDI, bytes);
+    mov_ri(g, RSI, struct_desc(g, kept_name));
+    tcall_rt(g, "alloc", 0);
+    store(g, RBP, kept, RAX);
+    if (let k = g.c.structs.get(kept_name)) {
+        for (int f = 0; f < k.kids.len(); f += 1) {
+            for (int p = 1; p < h.n; p += 1) {
+                if (h.kids[p].s != k.kids[f].s) { continue; }
+                int to = 8 * field_index(g, kept_name, k.kids[f].s);
+                load(g, RCX, RBP, message);
+                load(g, RCX, RCX, 8 * (p - 1));
+                if (field_unboxed(g, kept_name, k.kids[f].s)) {
+                    int absent = new_label(g);
+                    op_rr(g, 133, RCX, RCX);
+                    jcc_l(g, CC_E, absent);
+                    load(g, RCX, RCX, 0);
+                    store(g, RAX, to + 8, RCX);     // heap-store: scalar (an unboxed optional's value)
+                    mov_ri(g, RCX, 1);
+                    store(g, RAX, to, RCX);         // heap-store: scalar (an unboxed optional's presence)
+                    bind(g, absent);
+                } else {
+                    store_heap(g, RAX, to, RCX);
+                }
+            }
+        }
+    }
+    nx_new_enum(g, outcome.s, at, 0);
+    load(g, RCX, RBP, what);
+    store_heap(g, RAX, 8, RCX);
+    load(g, RCX, RBP, kept);
+    store_heap(g, RAX, 16, RCX);
+    load(g, RCX, RBP, why);
+    store_heap(g, RAX, 24, RCX);
+}
+
+// The outcome of notify() or a start function: the runtime's number is its place.
+void nx_place(NGen g, Node f, string to) {
+    int outcome = new_slot(g, " outcome", false);
+    nx_pass_on(g, f, to);
+    alu_ri(g, 0, RAX, 1);
+    store(g, RBP, outcome, RAX);
+    nx_new_enum(g, ty_of(f).name, 0, outcome);
+}
+
+void nx_actor_body(NGen g, NxActors a, List<Node> decls, Node f) {
+    if (name_kind(f.s) == "$reply") {
+        mov_ri(g, RAX, handler_number(g.c, decls, f.s.slice(7, f.s.len())));
+        tpush(g, false);
+        call_prelude(g, "rt_actor_reply_to", 1);
+        return;
+    }
+    if (name_kind(f.s) == "$spawn") {
+        string actor = f.s.slice(7, f.s.len());
+        if (let h = g.c.fns.get(constructor_name(actor))) {
+            if (let outcome = g.c.enums.get(ty_of(f).name)) {
+                int message = nx_message(g, h, f, 0);
+                int refusal = new_slot(g, " refusal", false);
+                int linked = new_slot(g, " link", true);
+                if (let type = a.types.get(actor)) { mov_ri(g, RAX, type); }
+                tpush(g, false);
+                nx_push_arg(g, f, f.n - 1);
+                load(g, RAX, RBP, message);
+                tpush(g, true);
+                call_prelude(g, "rt_actor_spawn", 3);
+                // The link, or a refusal's number, which is no address.
+                store(g, RBP, refusal, RAX);
+                alu_ri(g, 7, RAX, 16);
+                int refused = new_label(g);
+                jcc_l(g, CC_B, refused);
+                store(g, RBP, linked, RAX);
+                nx_new_enum(g, outcome.s, variant_number(outcome, v_spawned()), 0);
+                load(g, RCX, RBP, linked);
+                store_heap(g, RAX, 8, RCX);
+                epilogue(g);
+                bind(g, refused);
+                nx_refused(g, h, outcome, arg_disp(f.n - 1, f.n), message, refusal);
+            }
+        }
+        return;
+    }
+    if (is_start(f.s)) {
+        nx_place(g, f, "rt_actor_" + f.s);
+        return;
+    }
+    Type self = ty_of(f.kids[0]);
+    if (is_kept(self)) {
+        mov_ri(g, RAX, nx_type_shape(g, a.shapes, self));
+        tpush(g, false);
+        nx_push_arg(g, f, 0);
+        call_prelude(g, "rt_actor_kept_release", 2);
+        return;
+    }
+    string does = f.s.slice(self.name.len() + 2, f.s.len());
+    if (name_kind(self.name) == "Link") {
+        if (does == "credit") { nx_pass_on(g, f, "rt_actor_link_credit"); }
+        if (does == "split") { nx_pass_on(g, f, "rt_actor_link_split"); }
+        if (does == "notify") { nx_place(g, f, "rt_actor_link_notify"); }
+        if (does == "release") { nx_pass_on(g, f, "rt_actor_release"); }
+        return;
+    }
+    if (self.name == "Budget") {
+        if (does == "take") { nx_pass_on(g, f, "rt_actor_budget_take"); } else { nx_pass_on(g, f, "rt_actor_return_budget"); }
+        return;
+    }
+    if (name_kind(self.name) == "Reply") {
+        if (does == "refuse") {
+            nx_pass_on(g, f, "rt_actor_refuse");
+            return;
+        }
+        // Without a reply_to() for this type no such Reply exists.
+        if (let b = answered_by(g.c, decls, self.name)) {
+            if (let at = answer_of(b)) {
+                if (let en = g.c.enums.get(at.name)) {
+                    int value = new_slot(g, " value", true);
+                    nx_new_enum(g, at.name, variant_number(en, v_value()), 0);
+                    load(g, RCX, RBP, arg_disp(1, f.n));
+                    store_heap(g, RAX, 8, RCX);
+                    store(g, RBP, value, RAX);
+                    nx_push_arg(g, f, 0);
+                    mov_ri(g, RDI, 8);
+                    mov_ri(g, RSI, nx_message_desc(g, b));
+                    tcall_rt(g, "alloc", 0);
+                    load(g, RCX, RBP, value);
+                    store_heap(g, RAX, 0, RCX);
+                    tpush(g, true);
+                    call_prelude(g, "rt_actor_answer", 2);
+                }
+            }
+        }
+        return;
+    }
+    if (does == "give_back") {
+        nx_pass_on(g, f, "rt_actor_give_back");
+        return;
+    }
+    // Credit<A>.b(args)
+    string target = ty_of(f).name;
+    if (name_kind(target) == "$sent") {
+        string name = target.slice(6, target.len());
+        if (let b = g.c.fns.get(name)) {
+            if (let outcome = g.c.enums.get(target)) {
+                int message = nx_message(g, b, f, 1);
+                int refusal = new_slot(g, " refusal", false);
+                nx_push_arg(g, f, 0);
+                mov_ri(g, RAX, handler_number(g.c, decls, name));
+                tpush(g, false);
+                load(g, RAX, RBP, message);
+                tpush(g, true);
+                call_prelude(g, "rt_actor_send", 3);
+                store(g, RBP, refusal, RAX);
+                op_rr(g, 133, RAX, RAX);
+                int refused = new_label(g);
+                jcc_l(g, CC_NE, refused);
+                nx_new_enum(g, outcome.s, variant_number(outcome, v_sent()), 0);
+                epilogue(g);
+                bind(g, refused);
+                nx_refused(g, b, outcome, arg_disp(0, f.n), message, refusal);
+            }
+        }
     }
 }
 

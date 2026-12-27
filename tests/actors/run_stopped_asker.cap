@@ -1,0 +1,60 @@
+// spec: concurrency.actors
+// run: 0
+// Asker asks, and stops before the answer. Keeper keeps the Reply for ever, which leaves nobody waiting: an answer
+// to an actor that has stopped is dropped (5.3).
+actor struct Keeper {
+    Reply<int>? kept;
+    new () { self.kept = none; }
+    behaviour ask(Reply<int> r) {
+        if (let old = self.kept) { old.refuse(); }
+        self.kept = r;
+    }
+}
+actor struct Asker {
+    int n;
+    new () { self.n = 0; }
+    behaviour go(Credit<Keeper> c) {
+        match (c.ask(reply_to(got))) {
+            case Sent {}
+            case Refused(credit, kept, _why) { credit.give_back(); kept.release(); }
+        }
+        stop();
+    }
+    behaviour got(Answer<int> _a) {}
+}
+actor struct Main {
+    Link<Keeper>? keeper;
+    new (Budget budget) {
+        Budget? part = budget.take_for(Asker);
+        self.keeper = start(budget);
+        if (let b = part) {
+            match (spawn Asker() with b) {
+                case Spawned(asker) {
+                    self.tell(asker);
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+    }
+    void tell(Link<Asker> asker) {
+        if (let k = self.keeper) {
+            if (let c = k.credit()) {
+                if (let a = asker.credit()) {
+                    match (a.go(c)) {
+                        case Sent {}
+                        case Refused(credit, kept, _why) { credit.give_back(); kept.release(); }
+                    }
+                } else { c.give_back(); }
+            }
+            self.keeper = k;
+        } else { self.keeper = none; }
+        asker.release();
+    }
+}
+Link<Keeper>? start(Budget b) {
+    match (spawn Keeper() with b) {
+        case Spawned(link) { return link; }
+        case Refused(back, _kept, _why) { back.give_back(); }
+    }
+    return none;
+}

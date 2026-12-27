@@ -175,8 +175,8 @@ is an agent's. They are recorded in §4.
   numbers computed from input, refused fixed text that input chooses where control repeats, removed
   `trust()`, and added `unmark()`, which clears the label of a number. David accepted the first
   three into I05 v0.1.0, and chose that `unmark()` be removed from the language, not accepted as an
-  exception. The removal is a compiler change for after the concurrency train, and merging it needs
-  David's yes; until then its count of uses stays 0. I05 §§3.5, 4.5, 8 and 10 item 6 carry this
+  exception. The removal is a compiler change of its own, which could start once concurrency merged
+  (27 December 2026), and merging it needs David's yes; until then its count of uses stays 0. I05 §§3.5, 4.5, 8 and 10 item 6 carry this
   (findings RG-12 to RG-14). The assured scalar scope, I05-S, is not affected.
   *Told to David after the choice, because the card did not say it:* the compiler's own exact program
   is exempt from these rules by an earlier decision (decision 16 of 13 December 2026), without any
@@ -200,8 +200,9 @@ Criterion 4 asks for the build-readiness matrix on the **exact** candidate commi
 The scalar sources that I02, I03 and layout S rest on (`verification/ccam_core.cap`, `ccam_calls.cap`,
 `ccam_direct_elf.cap`, `ccam_native_x64.cap`, `native_elf64.cap`, `CCAM.md`, `CCAM-JSON-DECODER.md`,
 `ccam-v0.1.schema.json`) are byte for byte the same from `66ea208b` to `8625c498`, so the choice does
-not change them. The next train (concurrency, #1355) changes the checker, so `main` will move past
-any of these commits; the candidate is a commit, not a branch.
+not change them. Concurrency (#1355) changes the checker and merged on 27 December 2026 as `828a6848`,
+after the choice below, so `main` has moved past all of these commits; it does not change those files.
+The candidate is a commit, not a branch.
 
 **David's choice:** option C, train 6 (`fa12dbf5`, tree `95f8b82c`), as the version that G1 and G2 are
 judged on. Taken on a decision card in the project thread. **Date:** 27 December 2026. It accepts

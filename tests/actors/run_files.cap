@@ -1,0 +1,102 @@
+// spec: concurrency.actors
+// run: 0
+// leaves: in/a in/b.log left.log
+// Concurrency P5: files. Each operation is started and answered later. One actor's are done in the order it
+// started them, on the directory it named, also when the Directory is closed or the actor stops meanwhile.
+actor struct Clerk {
+    Directory d;
+    new (Directory? d) { self.d = place(d); }
+    // It stops at once: what it started is still done.
+    behaviour leave() {
+        if (start_dir_write_log(self.d, "left.log", escape_log(taint("last words")), reply_to(never)) != StartOutcome.Started) { return; }
+        if (start_dir_remove(self.d, "bait.log", reply_to(never)) != StartOutcome.Started) { return; }
+        stop();
+    }
+    behaviour never(Answer<int> _a) {}
+}
+
+// What a Directory needs to be used: it is there, or the program fails.
+Directory place(Directory? d) {
+    if (let found = d) { return found; }
+    return place(d);
+}
+
+actor struct Main limits { io: 9, replies: 9 } {
+    Directory d;
+    int step;
+    int wrong;
+
+    new (Budget budget) {
+        set_exit_status(9);
+        self.step = 0;
+        self.wrong = 0;
+        self.d = place(host_start_directory("read,write,create,list"));
+        self.must(dir_write_log(self.d, "bait.log", escape_log(taint("x"))) == 0);
+        Directory? other = host_start_directory("write,create");
+        if (let b = budget.take_for(Clerk)) {
+            match (spawn Clerk(other) with b) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        match (c.leave()) {
+                            case Sent {}
+                            case Refused(credit, _kept, _why) { credit.give_back(); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+        // In order: made, written into, read, listed, and what cannot be done.
+        self.must(start_dir_make(self.d, "in", reply_to(done)) == StartOutcome.Started);
+        self.must(start_dir_write_log(self.d, "in/b.log", escape_log(taint("hello")), reply_to(done)) == StartOutcome.Started);
+        self.must(start_dir_create(self.d, "in/a", "", reply_to(done)) == StartOutcome.Started);
+        self.must(start_dir_create(self.d, "in/a", "again", reply_to(done)) == StartOutcome.Started);
+        self.must(start_dir_read(self.d, "in/b.log", 5, reply_to(text)) == StartOutcome.Started);
+        self.must(start_dir_read(self.d, "in/a", 0, reply_to(text)) == StartOutcome.Started);
+        self.must(start_dir_read(self.d, "in/b.log", 4, reply_to(text)) == StartOutcome.Started);
+        self.must(start_dir_list(self.d, "in", 2, reply_to(names)) == StartOutcome.Started);
+        self.must(start_dir_list(self.d, "in", 1, reply_to(names)) == StartOutcome.Started);
+        self.must(start_dir_list(self.d, 9, reply_to(names)) == StartOutcome.NoReplySlot);
+    }
+    void must(Tainted bool ok) { if (!ok) { self.wrong += 1; } }
+    behaviour done(Answer<int> a) {
+        match (a) {
+            case Value(n) {
+                if (self.step == 3) { self.must(n == 0 - 22); } else { self.must(n == 0); }
+            }
+            case Refused(_why) { self.must(false); }
+        }
+        self.step += 1;
+    }
+    behaviour text(Answer<FileRead> a) {
+        match (a) {
+            case Value(r) {
+                match (r) {
+                    case Text(t) {
+                        if (self.step == 4) { self.must(t.len() == 5); } else { self.must(self.step == 5 && t.len() == 0); }
+                    }
+                    case Failed(e) { self.must(self.step == 6 && e == 0 - 8); }
+                }
+            }
+            case Refused(_why) { self.must(false); }
+        }
+        self.step += 1;
+    }
+    behaviour names(Answer<FileNames> a) {
+        match (a) {
+            case Value(r) {
+                match (r) {
+                    case Names(l) { self.must(self.step == 7 && l.len() == 2 && l[0].len() == 1 && l[1].len() == 5); }
+                    case Failed(e) {
+                        self.must(self.step == 8 && e == 0 - 8);
+                        if (self.wrong == 0) { set_exit_status(0); }
+                    }
+                }
+            }
+            case Refused(_why) { self.must(false); }
+        }
+        self.step += 1;
+    }
+}

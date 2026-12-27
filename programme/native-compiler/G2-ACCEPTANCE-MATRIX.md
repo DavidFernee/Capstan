@@ -8,8 +8,8 @@
   the candidate").
   What exists is tested and passes.
 - **Candidate:** `fa12dbf56aca3610e3a0a563033eb1d153fa8116`, tree
-  `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (train 6). `main` `8625c4983362c9fdf37dd0455b4183fb7ee4b626`
-  has the same tree. David chose it on 27 December 2026 (§9).
+  `95f8b82c6a715e8d0b7bd6493cfc21bcfe72f8dd` (train 6). `8625c4983362c9fdf37dd0455b4183fb7ee4b626`,
+  its merge into `main`, has the same tree; `main` has since moved on (§9). David chose it on 27 December 2026 (§9).
 - Line numbers are those of that tree.
 
 ## 1. What "G2" means here
@@ -242,5 +242,9 @@ kernel replay was not repeated here; GitHub ran it. No full run was started for 
 | Independent review of this matrix | | Reviewer: ______ | |
 | G2 result | | David: ______ | |
 
-The next change to `main`, concurrency (#1355), changes the checker. The candidate is a commit, so it
-does not move; a later commit needs this matrix to be checked again.
+Concurrency (#1355) merged on 27 December 2026 as `828a6848`, after the candidate was chosen. It changes
+the checker, the parser, both code generators and the runtimes. It leaves unchanged the evaluator, the
+lowering, the direct and x86-64 emitters, `CCAM.md`, the JSON schema, the Lean package and the values of
+the I01 §5 ceilings in `compiler/ast.cap`. The candidate is a commit, so it does not move, and the line numbers here are the candidate's. No
+suite in §8 was run on `828a6848` for this matrix; choosing that commit or a later one needs this matrix
+to be checked again.

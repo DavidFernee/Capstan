@@ -1,0 +1,56 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P6, N4: with several workers one sleeps until the next timer is due. It must hear of a timer that is due
+// sooner, and of the end of the program when the only timer left was that of an actor that has stopped: this program
+// ends at once, not after the half minute that its first timer asks for.
+actor struct Helper limits { mailbox: 1, steps: 1000000000 } {
+    int last;
+    new () { self.last = 0; }
+    // Long enough for the other worker to fall asleep.
+    behaviour work(Reply<int> r) {
+        for (int i = 0; i < 5000000; i += 1) { self.last = (self.last * 31 + i) & 65535; }
+        r.answer(self.last);
+    }
+}
+
+actor struct Main limits { io: 2, replies: 3 } {
+    MonotonicClock? clock;
+
+    new (Budget budget) {
+        self.clock = host_clock();
+        set_exit_status(99);
+        self.start(30000);
+        if (let b = budget.take_for(Helper)) {
+            match (spawn Helper() with b) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        match (c.work(reply_to(worked))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) {
+                                credit.give_back();
+                                kept.release();
+                            }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+    }
+
+    void start(int ms) {
+        if (let mine = self.clock) {
+            if (start_timer(mine, ms, reply_to(fired)) != StartOutcome.Started) { set_exit_status(98); }
+        }
+    }
+
+    behaviour worked(Answer<int> _n) { self.start(1); }
+
+    // The first to fire is the last that was started.
+    behaviour fired(Answer<int> _now) {
+        set_exit_status(0);
+        stop();
+    }
+}
