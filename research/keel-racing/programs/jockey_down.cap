@@ -1,0 +1,125 @@
+// A jockey, whole, on the horse that carries them, written down for the page.
+//   jockey_down WHO        0 to 23. Reads seats.csv where it is started, which web/seats.py makes from what horse_down prints: for one build of horse, eight moments of a gallop and then one standing, fifteen numbers each
+//
+//   v x y z nx ny nz r g b matter bone        a corner in the first pose; places 1/32 mm, slopes 1/16384, colours 1/4096 of white; bone: which one of the forty-odd in `borne` moves it most
+//   head ...                                  twelve numbers a pose: where the head is, and its three ways, for a helmet
+//   t a b c
+//                                             the last of them are what is worn to race, the silks (matter 30): there r g b say where on the garment it is, 1/32 mm on somebody standing with their arms out
+//   pose KIND PLACE                           KIND 0 sitting still, 1 riding hard, 2 standing in the gates; then for each corner a line x y z
+const int MOMENTS=8;const int EACH=15;
+string three(P3 p){return $" {p.x} {p.y} {p.z}";}
+void written(MovingPerson w,List<Carved> l,int kind,int place){
+    At_ h=w.rig.head;
+    println($"pose {kind} {place}");
+    println("head"+three(h.o)+three(h.x)+three(h.y)+three(h.z));
+    for(int i=0;i<l.len();i+=1){
+        List<int> p=l[i].pos;
+        for(int k=0;k<p.len();k+=3){println($"{p[k]} {p[k+1]} {p[k+2]}");}
+    }
+}
+// ---- silks ----
+// Keel's own long-sleeved top (keel-athletes lib/tailor), cut to the jockey, put on in the fitting room and worn through the stride: weight, the wind of racing pace, and being carried along make
+// it hang, fill and crease. It is loose, and its tail is long enough to tuck into the breeches, which fit like a skin and are made from the close suit `jockey` wears (web/riders.py).
+const int SILKS=30;
+const int WIND=14000;                        // mm a second a second, how hard the air pulls thin satin back. OURS: nothing was found that measured it
+struct Dressed_ { List<Sewn> l;Rig was;Physique b;
+    P3 air(bool races){if(races){return p3(0,-9807,-WIND);}return p3(0,-9807,0);}
+    // To the next place, and so many sixtieths of a second there.
+    void goes(Rig now,int frames,bool races){
+        Felt f=under_them(self.b,now);
+        for(int g=0;g<self.l.len();g+=1){self.l[g].carry(self.was,now);self.l[g].under=none;}
+        for(int k=0;k<frames;k+=1){
+            for(int g=0;g<self.l.len();g+=1){self.l[g].live(f,self.air(races),16,985);}
+        }
+        self.was=now;
+    }
+    List<Carved> as_worn(Rig now){
+        Felt f=under_them(self.b,now);List<Carved> o=new List<Carved>();self.l[0].under=none;
+        o.push(self.l[0].sewn(0,false,f,none,true));return o;}
+}
+Dressed_ silks_on(Physique b,Stance p){
+    List<Sewn> l=new List<Sewn>();
+    // Put on slowly, for cloth cannot go through itself: hurried, what is spare is caught in one high fold across the shoulder blades.
+    l.push(cut_top(b,15,582*b.tall/1750,-130,56));
+    dress_in(l,b,p,p3(0,-9807,0),60);
+    return new Dressed_{l:l,was:rigged(b,p),b:b};
+}
+void garments_(List<Carved> l){
+    for(int g=0;g<l.len();g+=1){Carved f=l[g];
+        for(int k=0;k<f.pos.len();k+=3){println($"v {f.pos[k]} {f.pos[k+1]} {f.pos[k+2]} {f.nor[k]} {f.nor[k+1]} {f.nor[k+2]} {f.grain[k]} {f.grain[k+1]} {f.grain[k+2]} {SILKS+g} 0");}
+    }
+}
+void garment_faces_(List<Carved> l,int base){
+    for(int g=0;g<l.len();g+=1){Carved f=l[g];for(int t=0;t<f.tri.len();t+=3){println($"t {base+f.tri[t]} {base+f.tri[t+1]} {base+f.tri[t+2]}");}base+=f.pos.len()/3;}
+}
+int corners_in_(List<Carved> l){int n=0;for(int i=0;i<l.len();i+=1){n+=l[i].pos.len()/3;}return n;}
+void corners(MovingPerson w,List<Carved> l,Paints p){
+    int base=0;
+    for(int i=0;i<l.len();i+=1){
+        Carved f=l[i];int n=f.pos.len()/3;List<int> of=new List<int>(n,-1);
+        for(int t=0;t<f.of_.len();t+=1){for(int c=0;c<3;c+=1){of[f.tri[t*3+c]]=f.of_[t];}}
+        for(int k=0;k<n;k+=1){
+            int o=k*3;int m=0;
+            Look_ q=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};
+            if(of[k]>=0){
+                Stock_ s=f.parts[of[k]];m=s.matter;
+                if(m==OF_HAIR){hair_look(q,s,f.grain[o],f.grain[o+1],f.grain[o+2]);}
+                else{seen_as(p,q,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],200,false);}
+            }
+            println($"v {f.pos[o]} {f.pos[o+1]} {f.pos[o+2]} {f.nor[o]} {f.nor[o+1]} {f.nor[o+2]} {q.r} {q.g} {q.b} {m} {w.l[i].bone[k*4]}");
+        }
+        for(int t=0;t<f.tri.len();t+=3){println($"t {base+f.tri[t]} {base+f.tri[t+1]} {base+f.tri[t+2]}");}
+        base+=n;
+    }
+}
+Seated averaged(List<int> n){
+    List<int> l=new List<int>(EACH,0);
+    for(int i=0;i<MOMENTS;i+=1){for(int k=0;k<EACH;k+=1){l[k]=l[k]+n[i*EACH+k];}}
+    for(int k=0;k<EACH;k+=1){l[k]=l[k]/MOMENTS;}
+    return seated_at(l,0);
+}
+int ride(int who,List<int> n){
+    Paints p=paints();Athlete a=jockey(who,p);a.coarse=2000;
+    MovingPerson w=moving_person(a,p);Seated level=averaged(n);Legs legs=legs_of(who);bool begun=false;
+    List<Dressed_> worn=new List<Dressed_>();
+    for(int kind=0;kind<3;kind+=1){
+        // Once round the stride before anything is written down, so that the cloth is already going.
+        int many=MOMENTS;int first=-MOMENTS;if(kind==2){many=1;first=0;}
+        for(int k=first;k<many;k+=1){
+            int i=(k+MOMENTS)%MOMENTS;int at_=i*EACH;int was=(i+MOMENTS-MOMENTS/4)%MOMENTS*EACH;Seated mean=level;if(kind==2){at_=MOMENTS*EACH;was=at_;mean=seated_at(n,at_);}
+            int drive=0;if(kind==1){drive=1000;}
+            Rode_ goes=still_();if(kind<2){goes=borne_over(n,legs,drive);}
+            Perched q=perched(w.b,seated_at(n,at_),seated_at(n,was),mean,drive,legs,goes,i);
+            if(worn.len()==0){worn.push(silks_on(w.b,q.p));}
+            int frames=3;if(kind==2){frames=30;}else if(k==first){frames=12;}
+            worn[0].goes(q.g,frames,kind<2);
+            if(k<0){continue;}
+            q.g.held.push(new Held{mid:p3(0,0,0),along:p3(WHOLE,0,0),rad:6*PER_MM,half:20*PER_MM});
+            lay_fingers(w.b,q.g);
+            List<Carved> l=w.at_rig(q.g);List<Carved> c=worn[0].as_worn(q.g);
+            if(!begun){corners(w,l,p);garments_(c);garment_faces_(c,corners_in_(l));begun=true;}
+            for(int g=0;g<c.len();g+=1){l.push(c[g]);}
+            written(w,l,kind,i);
+            println($"# short by {q.short_/PER_MM} mm; "+w.limits().says());
+        }
+    }
+    return 0;
+}
+int number_(Tainted a,int most){
+    for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}
+    return -1;
+}
+int main(){
+    List<Tainted> a=args(1,2,4);
+    if(a.len()!=1){return 2;}
+    int who=number_(a[0],RIDERS-1);
+    if(who<0){return 2;}
+    if(let here=host_start_directory("read")){
+        if(let t=dir_read(here,"seats.csv",1<<16)){
+            List<int> n=numbers_in(t,200);
+            if(n.len()==(MOMENTS+1)*EACH){return ride(who,n);}
+        }
+    }
+    println("There is no whole seats.csv here: web/seats.py makes one.");
+    return 1;
+}

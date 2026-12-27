@@ -1,0 +1,85 @@
+// What the Cup sounds like, written down for the page: hooves on turf, horses' breath, and people in the crowd. Nothing recorded.
+//   sound_down hooves | breath | crowd | talk | feet
+// It prints `sound NAME RATE`, then what is heard a metre off, millionths of a pascal, a number a line. `feet` prints when each foot comes down: `feet BUILD PACE LF RF LH RH`, thousandths of a stride.
+//
+// HOOVES and BREATH are Keel's own (keel-twin's animal/thud, crush, hoofbeat and breath), given turf to land on and a racehorse at the Cup's pace.
+// A CROWD is many people, each a voice: the cords open and shut so many times a second, and every puff rings the throat and mouth, which have five notes of their own, by the vowel. Each voice says or shouts something, stops for
+// breath, and goes on. The end of the crowd runs into its beginning, so it can be played round and round.
+//
+// PUBLISHED: cords go at 102 Hz (men) and 210 (women) talking, 259 and 360 shouting: Raitio, Suni and others, Interspeech 2013. A shout is 82.3 dB a metre in front of the mouth, talk with the voice raised 66.5: ANSI S3.5,
+// as Rindel and Christensen, Euronoise 2012, give it.
+// SUPPOSED: the figures of turf; the notes of each vowel, round figures for grown men, 17 parts in 100 higher for women; that half are women; how long people shout and stop for; that one voice differs from the next by a sixth in
+// pitch and 4 dB in loudness. NOT HERE: words, clapping, whistles, echoes off the stands, and what far air does to high notes.
+const int CROWD_RATE=24000;const int CROWD_LASTS=6;const int VOICES=180;
+Footing turf_(){return new Footing{name:"turf",density:q_int(1700),shear:q_int(140),poisson:qn(35,100),supposed:true,from_:"supposed"};}
+void heard_(string name,int rate,List<int> l){println("sound "+name+$" {rate}");for(int i=0;i<l.len();i+=1){println($"{l[i]}");}}
+// One foot down, both halves of its sound together. fore: a foreleg or a hind one.
+List<int> hoof_(Horse h,bool fore,int seed){
+    Footing g=turf_();Gait way=h.gaits(millimetres_a_second(RACE_PACE));int stride=1000000/way.milli;int foot=LF;if(!fore){foot=LH;}int down=stride*way.duty(foot)/TURN;
+    int part=245;if(!fore){part=255;}
+    int lands=comes_down(RACE_PACE)*(900+lots(seed).next(201))/1000;
+    List<int> l=lands_on(g,crumbs(g),lands,down,seed);
+    List<int> shakes=moves_air(pushes(h.expected().as_kg()+JOCKEY_KG,part,stride,down,lands,brings_up(g)));
+    for(int i=0;i<shakes.len()&&i<l.len();i+=1){l[i]=l[i]+q_to(q_mul(shakes[i],gives(g,Q_ONE)),1000000);}
+    return l;
+}
+// One breath, out and in, that lasts a stride.
+List<int> breath_(int ms,int seed){
+    Windpipe w=windpipe(seed);List<int> l=new List<int>();int n=RATE/1000*ms;
+    for(int i=0;i<n;i+=1){l.push(w.sounds(q_to(q_abs(q_sin(q_int(i)/n*6283/1000)),70000)));}
+    return l;
+}
+// ---- voices ----
+const int ONE=16384;
+struct Ring { int a;int b;int c;int one;int two;
+    int rings(int x){int y=(self.a*x+self.b*self.one-self.c*self.two)/ONE;self.two=self.one;self.one=y;return y;}
+}
+void tuned(Ring r,int hertz,int wide){
+    int keep=q_exp(-q_div(q_int(wide)*314/100,q_int(CROWD_RATE)));int turn=q_div(q_int(hertz)*628/100,q_int(CROWD_RATE));
+    r.c=q_to(q_mul(keep,keep),ONE);r.b=q_to(2*q_mul(keep,q_cos(turn)),ONE);r.a=ONE-r.b+r.c;
+}
+const int VOWELS=5;
+List<int> notes_of(int vowel){                        // a as in "far", e "get", o "go", i "easy", u "you"
+    if(vowel==0){return nums("750 1200 2500 3500 4600 ");}
+    if(vowel==1){return nums("560 1800 2500 3500 4600 ");}
+    if(vowel==2){return nums("480 900 2450 3400 4600 ");}
+    if(vowel==3){return nums("330 2200 2900 3600 4600 ");}
+    return nums("350 1000 2300 3300 4600 ");
+}
+struct Speaker { int pitch;int size;int loud;int shouts;Lots o; }          // pitch in hertz; size of the mouth's notes, parts in 1000; loud: millionths of a pascal in the mean; shouts: 1 or 0
+Speaker speaker(int which,int shouts){
+    Lots o=lots(which*31+7);bool woman=which%2==1;int pitch=102+shouts*157;int size=1000;if(woman){pitch=210+shouts*150;size=1170;}
+    int loud=42267;if(shouts==1){loud=260630;}         // 66.5 and 82.3 dB
+    int quieter=q_to(q_exp(q_int(o.next(921))/1000),1000);         // e to the 0.921 is 8 dB
+    return new Speaker{pitch:pitch*(835+o.next(331))/1000,size:size,loud:loud*quieter/1585,shouts:shouts,o:o};
+}
+void speaks(Speaker s,List<int> out){
+    int n=out.len();int at_=s.o.next(n);int end=at_+n*9/10;
+    while(at_<end){
+        int long_=CROWD_RATE*(150+s.shouts*150+s.o.next(500+s.shouts*700))/1000;List<int> said=new List<int>(long_,0);
+        List<Ring> mouth=new List<Ring>();for(int k=0;k<5;k+=1){mouth.push(new Ring{a:0,b:0,c:0,one:0,two:0});}
+        List<int> from=notes_of(s.o.next(VOWELS));List<int> to=notes_of(s.o.next(VOWELS));int turn=0;int soft=0;int was=0;int sum=0;int up=CROWD_RATE*3/100;
+        for(int i=0;i<long_;i+=1){
+            int along=i*1000/long_;
+            if(i%240==0){for(int k=0;k<5;k+=1){int note=from[k]+(to[k]-from[k])*along/1000;if(k==0&&s.shouts==1){note=m_max(note,s.pitch)*5/4;}tuned(mouth[k],note*s.size/1000,70+k*50);}}
+            // The pitch climbs and falls by a sixth over what is said, and no two puffs are quite alike.
+            turn+=s.pitch*(1000+along*(1000-along)*4/6000)*65/CROWD_RATE*65536/65000;
+            int puff=0;if(turn>=65536){turn-=65536;puff=900000+s.o.next(200000);}
+            soft+=(puff-soft)*(3+s.shouts*4)/10;int x=soft;for(int k=0;k<5;k+=1){x=mouth[k].rings(x);}
+            int air=x-was;was=x;int open=m_min(m_min(i,long_-i)*1000/up,1000);air=air*open/1000;said[i]=air;sum+=air*air/1000;
+        }
+        int mean=q_to(q_sqrt(q_int(1)*(sum/long_)/1000),1000);if(mean<1){mean=1;}
+        for(int i=0;i<long_;i+=1){int j=(at_+i)%n;out[j]=out[j]+said[i]*s.loud/mean;}
+        at_+=long_+CROWD_RATE*(80+s.o.next(500))/1000;
+    }
+}
+List<int> crowd_(int shouts){List<int> l=new List<int>(CROWD_RATE*CROWD_LASTS,0);for(int i=0;i<VOICES;i+=1){speaks(speaker(i,shouts),l);}return l;}
+int main(){
+    List<Tainted> a=args(1,8,8);if(a.len()!=1){return 2;}
+    if(a[0]=="hooves"){Horse h=racehorse(0);for(int i=0;i<6;i+=1){heard_("fore",RATE,hoof_(h,true,i*2+1));heard_("hind",RATE,hoof_(h,false,i*2+2));}return 0;}
+    if(a[0]=="breath"){Horse h=racehorse(0);int ms=1000000/h.gaits(millimetres_a_second(RACE_PACE)).milli;for(int i=0;i<3;i+=1){heard_("breath",RATE,breath_(ms,i*7001+17));}return 0;}
+    if(a[0]=="crowd"){heard_("shout",CROWD_RATE,crowd_(1));return 0;}
+    if(a[0]=="talk"){heard_("talk",CROWD_RATE,crowd_(0));return 0;}
+    if(a[0]=="feet"){for(int b=0;b<STABLED;b+=1){Horse h=racehorse(b);for(int p=1;p<3;p+=1){int mms=OFF_THE_MARK;if(p==2){mms=RACE_PACE;}Gait g=h.gaits(millimetres_a_second(mms));println($"feet {b} {p} {g.lands[LF]*1000/TURN} {g.lands[RF]*1000/TURN} {g.lands[LH]*1000/TURN} {g.lands[RH]*1000/TURN}");}}return 0;}
+    return 2;
+}

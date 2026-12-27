@@ -1,0 +1,23 @@
+// Keel modern: drops. Rain that stands on a coated cloth, as it does where the coating keeps it from wetting the threads.
+//
+//   c.stand(drops_on(jacket,kits,700,3));      jacket: as `Shirt.sewn` gives it; kits: a WATER kit for each colour beneath; how much rain has fallen on it, thousandths; whose pattern
+//
+// A drop on a water repellent face meets it at about 110 degrees, so it is a little more than half a ball, and small ones stay where they land however steep it is.
+// One slides once its weight along the slope is more than the edge can hold, which on such cloth is at about 2 mm across an upright face: it leaves a clear lane,
+// with a few small drops in it, and is itself drawn out down the slope. Nothing here soaks in. Sizes were set by eye by those two figures, general knowledge of
+// repellent cloth, and not measured.
+export Carved drops_on(Carved f,List<int> kits,List<int> beneath,int rain,int seed){
+    Carved o=carved();for(int i=0;i<kits.len();i+=1){o.part(OF_CLOTH,kits[i],0);}Table_ taken=pairs_(120000);
+    for(int t=0;t<f.of_.len();t+=1){Stock_ s=f.parts[f.of_[t]];if(s.matter!=OF_CLOTH||s.extra<1000||s.extra>=1900){continue;}int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;List<int> p=f.pos;
+        int g=dice(t,seed);if(g*1000>rain*150){continue;}                                            // a face is about 1.5 mm2
+        P3 n=one_long(p3((f.nor[a]+f.nor[b]+f.nor[c])*20,(f.nor[a+1]+f.nor[b+1]+f.nor[c+1])*20,(f.nor[a+2]+f.nor[b+2]+f.nor[c+2])*20));if((s.extra-1000)/4==3){n=p3(-n.x,-n.y,-n.z);}if(n.y< -300000){continue;}
+        int steep=1000-m_max(n.y,0)/1049;int most=62;if(steep<500){most=100;}int q=dice(t,seed+1);int rad=11+q*q/1024*q/1024*(most-11)/1024;                                     // 0.35 to 2 mm, most of them small
+        P3 at_=p3((p[a]+p[b]+p[c])/3,(p[a+1]+p[b+1]+p[c+1])/3,(p[a+2]+p[b+2]+p[c+2])/3);int cell=150;int hx=(at_.x+1000000)/cell;int hy=(at_.y+1000000)/cell;int hz=(at_.z+1000000)/cell;int busy=taken.find(hx*100000+hy%100000,hz%4000000);if(busy>=0&&busy+rad>70){continue;}taken.put(hx*100000+hy%100000,hz%4000000,m_max(busy,0)+rad);
+        P3 down=p3(0,-WHOLE,0);int d=(n.y*-1);P3 y=p3((n.x*-(d>>10))>>10,-WHOLE-((n.y*(d>>10))>>10),(n.z*-(d>>10))>>10);if(down.y==0||m_abs(y.x)+m_abs(y.y)+m_abs(y.z)<4000){y=p3(WHOLE,0,0);}y=one_long(y);P3 x=one_long(across_both(y,n));
+        int long_=1000;if(rad>42&&steep>450){long_=1300+dice(t,seed+2)*900/1024;}int part=0;int k=(s.extra-1000)/4;if(beneath.len()>k){part=beneath[k];}if(k==0||k>=5){if(f.grain[f.tri[t*3]*3+1]>-150*PER_MM){part=1;}}
+        drop_(o,m_min(part,kits.len()-1),at_,n,x,y,rad,long_);}
+    size_up(o);return o;}
+void drop_(Carved o,int part,P3 at_,P3 n,P3 x,P3 y,int rad,int long_){int base=o.pos.len()/3;int m=8;if(rad<22){m=6;}int rings=4;
+    for(int k=0;k<rings;k+=1){int a=k*WHOLE_TURN*110/360/(rings-1);int s=turn_sine_(a)>>10;int c=turn_cosine_(a)>>10;for(int i=0;i<m;i+=1){int e=turn_cosine_(i*WHOLE_TURN/m)>>10;int g=turn_sine_(i*WHOLE_TURN/m)>>10;int u=e*s/1024*rad/1024;int v=g*s/1024*rad/1024;int h=(c+300)*rad/1024;if(g<0){v=v*long_/1000;h=h*900/1000;}
+            o.pos.push(at_.x+((x.x*u+y.x*v+n.x*h)>>20));o.pos.push(at_.y+((x.y*u+y.y*v+n.y*h)>>20));o.pos.push(at_.z+((x.z*u+y.z*v+n.z*h)>>20));P3 w=one_long(p3(((x.x>>10)*(e*s/1024)+(y.x>>10)*(g*s/1024)+(n.x>>10)*c)/4,((x.y>>10)*(e*s/1024)+(y.y>>10)*(g*s/1024)+(n.y>>10)*c)/4,((x.z>>10)*(e*s/1024)+(y.z>>10)*(g*s/1024)+(n.z>>10)*c)/4));o.nor.push(w.x>>6);o.nor.push(w.y>>6);o.nor.push(w.z>>6);put3_(o.grain,e*s/1048,g*s/1048,0);}}
+    for(int k=0;k<rings-1;k+=1){for(int i=0;i<m;i+=1){int j=(i+1)%m;o.face_(part,base+k*m+i,base+(k+1)*m+i,base+k*m+j,false);o.face_(part,base+k*m+j,base+(k+1)*m+i,base+(k+1)*m+j,false);}}}

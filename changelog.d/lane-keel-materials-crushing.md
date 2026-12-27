@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has wet timber crush sooner across the grain than dry, checked against tests on beech.

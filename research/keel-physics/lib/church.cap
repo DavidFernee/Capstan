@@ -1,0 +1,84 @@
+// Keel physics: church. The echo of a great building, worked out from its plan, its height and what it is made of: rays of sound are followed from wall to wall. Nothing recorded.
+//
+//   Church c=st_pauls(people);                             St Paul's Cathedral, Melbourne, with so many people in it;  york() is the chapter house of York Minster
+//   Clap e=c.claps(x,y,z, x2,y2,z2, rays,seed);            a clap at the first place, heard at the second, metres. Takes seconds: do it once
+//   e.fades(band)                                          seconds to fall by 60 dB, from 5 to 35 dB down; bands are 125, 250 ... 8,000 a second
+//   e.sounds(left,right,seed);                             the echo as each ear hears it, 48,000 a second: pressure over what the clap has at a metre. Any sound folded with it (convolved) is heard there
+//
+// Numbers are science/real's, SI. x is to the left of one who faces the altar, y back from it, z up.
+//
+// A ray loses at each bounce what the surface takes, by pitch, and flies on as from a mirror or, as often as the surface scatters, anywhere (Lambert). The air takes its share (ISO 9613-1, 20 degrees, half damp).
+// What passes within 2.5 m of the listener is counted, a thousandth of a second at a time; the echo is then noise as strong as the count, and the straight sound a click.
+// Left out: sound bending round pillars, and the exact shape of vaults, roofs and carvings.
+const int BANDS=7;const int EAR=qn(25,10);export const int SPAN=3000;                             // milliseconds a ray is followed; after that the fall goes on as it was
+export struct Stuff { List<int> takes;int strews; }                                         // thousandths taken, by band; how often it scatters
+Stuff stuff(string takes,int strews){return new Stuff{takes:numbers_(takes),strews:qn(strews,100)};}
+export struct Church { List<int> plan;int high;int low;int half;int from;int to;             // plan: corners, x and y. low: the aisles' height, beside a middle 2 x half wide; between from and to it is all high
+    List<Stuff> walls;List<int> share;Stuff arches;Stuff roof;Stuff ground;Stuff folk;int full;   // share: hundredths of the walls; full: how much of the floor is people
+    bool inside(int x,int y){bool in_=false;List<int> p=self.plan;int n=p.len()/2;int j=n-1;for(int i=0;i<n;i+=1){int yi=p[2*i+1];int yj=p[2*j+1];if((yi>y)!=(yj>y)&&x<p[2*i]+q_mul(p[2*j]-p[2*i],q_div(y-yi,yj-yi))){in_=!in_;}j=i;}return in_;}
+    int area(){int s=0;List<int> p=self.plan;int n=p.len()/2;for(int i=0;i<n;i+=1){int j=(i+1)%n;s+=q_mul(p[2*i],p[2*j+1])-q_mul(p[2*j],p[2*i+1]);}return q_abs(s)/2;}
+    Clap claps(int x,int y,int z,int x2,int y2,int z2,int rays,int seed){Lot l=new Lot{seed:seed};Clap c=new Clap{left:new List<List<int>>(),right:new List<List<int>>(),rays:rays,far:0,open:Q_ONE,lost:0};for(int b=0;b<BANDS;b+=1){c.left.push(new List<int>(SPAN,0));c.right.push(new List<int>(SPAN,0));}
+        int ax=x2-x;int ay=y2-y;int az=z2-z;c.far=q_sqrt(q_mul(ax,ax)+q_mul(ay,ay)+q_mul(az,az));
+        if(self.half>0&&(q_abs(x)>self.half)!=(q_abs(x2)>self.half)){c.open=qn(3,4);}
+        List<int> air=numbers_("44 131 273 466 989 2970 10500");List<int> e=new List<int>(BANDS,0);List<int> fall=new List<int>();for(int b=0;b<BANDS;b+=1){fall.push(qn(air[b],43429));}   // from hundredths of a decibel a kilometre: ten times the part lost in a metre
+        for(int r=0;r<rays;r+=1){int px=x;int py=y;int pz=z;Way w=anywhere_(l);for(int b=0;b<BANDS;b+=1){e[b]=Q_ONE;}int gone=0;int hits=0;bool mid=q_abs(x)<self.half;
+            while(gone<q_int(SPAN*343/1000)){
+                // What is met first: floor, roof, an outer wall, the line of the arches.
+                int near=q_int(120);int what=0;int nx=0;int ny=0;bool tall=self.half==0||mid||(py>self.from&&py<self.to);int top=self.low;if(tall){top=self.high;}
+                if(w.z<-256){int d=q_div(-pz,w.z);if(d<near){near=d;what=1;}}if(w.z>256){int d=q_div(top-pz,w.z);if(d<near){near=d;what=2;}}
+                List<int> p=self.plan;int n=p.len()/2;for(int i=0;i<n;i+=1){int j=(i+1)%n;int ex=p[2*j]-p[2*i];int ey=p[2*j+1]-p[2*i+1];int den=times(w.x,ey)-times(w.y,ex);if(den<4096){continue;}int qx=p[2*i]-px;int qy=p[2*i+1]-py;int d=q_div(times(qx/16,ey/16)-times(qy/16,ex/16),den/256);if(d>=near||d<0){continue;}
+                    int hx=qx-times(w.x,d);int hy=qy-times(w.y,d);int at=-times(hx/16,ex/16)-times(hy/16,ey/16);if(at<0||at>times(ex/16,ex/16)+times(ey/16,ey/16)){continue;}int len=q_sqrt(q_mul(ex,ex)+q_mul(ey,ey));near=d;what=3;nx=-q_div(ey,len);ny=q_div(ex,len);}
+                if(self.half>0){for(int s=-1;s<2;s+=2){int gap=s*self.half-px;if(w.x!=0&&(gap>0)==(w.x>0)&&q_abs(gap)>1024){int d=q_div(gap,w.x);if(d<near&&d>0){near=d;what=4;nx=-Q_ONE;if(w.x<0){nx=Q_ONE;}ny=0;}}}
+                    if(!mid){for(int s=0;s<2;s+=1){int line=self.from;if(s==1){line=self.to;}int gap=line-py;if(w.y!=0&&(gap>0)==(w.y>0)&&q_abs(gap)>1024){int d=q_div(gap,w.y);if(d<near&&d>0){near=d;what=5;nx=0;ny=-Q_ONE;if(w.y<0){ny=Q_ONE;}}}}}}
+                // Past the listener on the way?
+                int tx=x2-px;int ty=y2-py;int tz=z2-pz;int along=times(tx,w.x)+times(ty,w.y)+times(tz,w.z);if(along>0&&along<near&&hits>0){int off=q_mul(tx,tx)+q_mul(ty,ty)+q_mul(tz,tz)-q_mul(along,along);if(off<times(EAR,EAR)){
+                        int ms=q_to(q_div(gone+along,q_int(343)),1000);if(ms<SPAN){for(int side=-1;side<2;side+=2){int g=(Q_ONE+times(w.y,-qn(574,1000))+times(w.x,qn(819,1000))*side)/2;g=times(g,g);List<List<int>> to=c.left;if(side==1){to=c.right;}for(int b=0;b<BANDS;b+=1){List<int> h=to[b];h[ms]=h[ms]+times(e[b],times(g,Q_ONE-q_min(times(fall[b],along)/10,Q_ONE)));}}}}}
+                px+=times(w.x,near);py+=times(w.y,near);pz=q_clamp(pz+times(w.z,near),0,top);gone+=near;for(int b=0;b<BANDS;b+=1){e[b]=times(e[b],q_max(Q_ONE-times(fall[b],near)/10,0));}if(what==0){break;}
+                Stuff m=self.ground;int nz=0;if(what==1){nz=Q_ONE;if(!self.inside(px,py)){c.lost+=1;break;}if(l.next()<self.full){m=self.folk;}}else if(what==2){nz=-Q_ONE;m=self.roof;}
+                else if(what==3){int pick=l.next()/(Q_ONE/100+1);int k=0;while(k<self.share.len()-1&&pick>=self.share[k]){pick-=self.share[k];k+=1;}m=self.walls[k];}
+                else if(what==4){bool cross=py>self.from&&py<self.to;if(cross||(pz<self.low&&l.next()<Q_ONE*3/4)){mid=!mid;px+=w.x/500;py+=w.y/500;continue;}m=self.arches;}
+                else{bool out_=(w.y>0)==(ny<0)&&((py<(self.from+self.to)/2)==(w.y<0));if(!out_||pz<self.low){py+=w.y/500;px+=w.x/500;continue;}m=self.arches;}
+                hits+=1;for(int b=0;b<BANDS;b+=1){e[b]=e[b]*(1000-m.takes[b])/1000;}if(e[1]<Q_ONE/4000000){break;}
+                if(l.next()<m.strews){Way f=anywhere_(l);f.x+=nx;f.y+=ny;f.z+=nz;int len=q_sqrt(q_mul(f.x,f.x)+q_mul(f.y,f.y)+q_mul(f.z,f.z));if(len<Q_ONE/1000){f=new Way{x:nx,y:ny,z:nz};len=Q_ONE;}w=new Way{x:q_div(f.x,len),y:q_div(f.y,len),z:q_div(f.z,len)};}
+                else{int d=2*(times(w.x,nx)+times(w.y,ny)+times(w.z,nz));w=new Way{x:w.x-times(d,nx),y:w.y-times(d,ny),z:w.z-times(d,nz)};}
+                px+=nx/1000;py+=ny/1000;pz+=nz/1000;}}
+        return c;}
+}
+struct Way { int x;int y;int z; }
+Way anywhere_(Lot l){int z=2*l.next()-Q_ONE;int a=q_mul(2*PI_,l.next());int r=q_sqrt(Q_ONE-q_mul(z,z));return new Way{x:q_mul(r,q_cos(a)),y:q_mul(r,q_sin(a)),z:z};}
+export struct Clap { List<List<int>> left;List<List<int>> right;int rays;int far;int open;int lost;                                 // lost: rays that slipped out at a corner
+    // What is still to come at each thousandth, by band, both ears; in natural logarithms.
+    List<int> left_over(int band){List<int> o=new List<int>(SPAN,0);int sum=0;for(int i=SPAN-1;i>=0;i-=1){sum+=self.left[band][i]/64+self.right[band][i]/64;o[i]=q_ln(q_max(sum,1));}return o;}
+    int fades(int band){List<int> o=self.left_over(band);int a=0;while(a<SPAN-1&&o[a]>o[0]-qn(11513,10000)){a+=1;}int b=a;while(b<SPAN-1&&o[b]>o[0]-qn(80590,10000)&&b<SPAN*3/4){b+=1;}return q_div(q_mul(qn(b-a,1000),qn(138155,10000)),o[a]-o[b]);}
+    void sounds(List<int> left,List<int> right,int seed){Lot l=new Lot{seed:seed};int all=0;for(int b=0;b<BANDS;b+=1){all=q_max(all,q_to(self.fades(b),S_RATE));}all=all*11/10;for(int i=0;i<all;i+=1){left.push(0);right.push(0);}
+        // A ray that passes counts 4 over (rays x radius squared) of the clap at a metre; 0.62 is what the ears keep of sound from the front.
+        int one=q_sqrt(q_div(q_div(q_int(4),q_mul(EAR,EAR)),q_int(self.rays)));
+        for(int side=0;side<2;side+=1){List<int> out=left;List<List<int>> from=self.left;if(side==1){out=right;from=self.right;}
+            for(int b=0;b<BANDS;b+=1){int low=0;int high=0;if(b>0){low=88<<b;}if(b<BANDS-1){high=177<<b;}Sieve f=sieve(low,high);int size=0;for(int i=0;i<24000;i+=1){int x=f.next(some(l));if(i>=4800){size+=times(x,x);}}if(high==0){high=S_RATE/2;}
+                // As strong as that band's share of a click.
+                int even=q_sqrt(q_div(qn(high-low,S_RATE/2),size/19200));List<int> h=from[b];int late=q_exp(-q_div(qn(69078,10000),self.fades(b))/1000);int want=0;int loud=0;
+                for(int i=0;i<all;i+=1){int ms=i/48;if(i%48==0){if(ms<SPAN*3/4){
+                            // The count is evened out over more and more of a second as the echo thickens.
+                            int wide=ms/12;int s=0;int n=0;for(int k=ms-wide;k<=ms+wide;k+=1){if(k>=0&&k<SPAN){s+=h[k];n+=1;}}want=q_mul(q_sqrt(q_div(s,qn(62,100)*48)/n),one);}else{want=times(want,late);}}
+                    loud+=(want-loud)/16;out[i]=out[i]+times(times(16*f.next(some(l)),even),loud*8)/128;}}
+            int at=q_to(q_div(self.far,q_int(343)),S_RATE);out[at]=out[at]+q_div(q_sqrt(self.open),self.far);}}
+}
+// Lets one band of pitches by: four poles below it and four above.
+struct Sieve { List<int> g;List<int> k;List<int> a;List<int> b;List<bool> up;
+    int next(int x){for(int i=0;i<self.g.len();i+=1){int g=self.g[i];int h=q_div(x-times(self.k[i]+g,self.a[i])-self.b[i],Q_ONE+times(g,g+self.k[i]));int m=self.a[i]+times(g,h);int l=self.b[i]+times(g,m);self.a[i]=m+times(g,h);self.b[i]=l+times(g,m);if(self.up[i]){x=h;}else{x=l;}}return x;}
+}
+Sieve sieve(int low,int high){Sieve s=new Sieve{g:new List<int>(),k:new List<int>(),a:new List<int>(4,0),b:new List<int>(4,0),up:new List<bool>()};for(int e=0;e<2;e+=1){int f=low;if(e==1){f=high;}if(f==0){continue;}int w=q_mul(PI_,qn(f,S_RATE));for(int i=0;i<2;i+=1){s.g.push(q_div(q_sin(w),q_cos(w)));int k=qn(18478,10000);if(i==1){k=qn(7654,10000);}s.k.push(k);s.up.push(e==0);}}return s;}
+// How much stone, glass, timber and people take, by band: measured or fitted in York Minster's chapter house and Beaulieu Abbey (see SOUND.md). The top band is supposed the same as the one below.
+Stuff stone(){return stuff("20 20 30 40 50 50 50",17);}
+Stuff glass(){return stuff("250 200 140 100 50 50 50",15);}
+Stuff carved(){return stuff("30 40 50 50 65 65 65",45);}
+Stuff wood(){return stuff("140 100 60 80 100 100 100",20);}
+Stuff tiles(){return stuff("10 10 10 20 20 20 20",5);}
+Stuff people_(){return stuff("520 680 850 970 930 850 850",60);}
+List<int> corners(string tenths){List<int> t=numbers_(tenths);for(int i=0;i<t.len();i+=1){t[i]=qn(t[i],10);}return t;}
+// The outline is OpenStreetMap's by way of Overture Maps, a metre taken off for the walls; 22.9 m (75 ft) inside is from the Organ Historical Trust of Australia. The aisles' height and width and how much of the wall is glass are supposed.
+export Church st_pauls(int people){List<Stuff> w=new List<Stuff>();w.push(stone());w.push(glass());w.push(carved());w.push(wood());List<int> share=numbers_("76 10 10 4");
+    Church c=new Church{plan:corners("-51 -417 53 -417 53 -336 103 -336 103 -250 139 -250 139 -125 103 -125 103 308 133 308 133 388 -129 388 -129 303 -103 303 -103 -134 -153 -134 -153 -246 -94 -246 -94 -331 -51 -331"),high:q_int(21),low:q_int(9),half:q_int(5),from:-qn(248,10),to:-qn(130,10),walls:w,share:share,arches:stuff("160 180 160 160 180 170 170",55),roof:stuff("200 150 100 80 70 70 70",50),ground:tiles(),folk:people_(),full:0};c.full=q_div(q_int(people)/2,c.area());return c;}
+// York Minster's chapter house: eight sides of 6.95 m, 5,280 cubic metres.
+export Church york(){List<Stuff> w=new List<Stuff>();w.push(stone());w.push(glass());w.push(carved());w.push(stuff("10 10 10 20 20 20 20",35));List<int> share=numbers_("52 29 10 9");
+    return new Church{plan:corners("84 35 35 84 -35 84 -84 35 -84 -35 -35 -84 35 -84 84 -35"),high:qn(223,10),low:0,half:0,from:0,to:0,walls:w,share:share,arches:stone(),roof:stuff("122 125 128 135 189 189 189",35),ground:tiles(),folk:people_(),full:0};}

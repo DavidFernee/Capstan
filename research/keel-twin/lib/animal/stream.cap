@@ -37,6 +37,7 @@ export Hank hank(P3 root,P3 way,int long_,int grip,int line){return new Hank{roo
 export struct Air { P3 by;int rough;int seed; }                          // by: how the air goes past the animal, mm a second; rough: how much it eddies, thousandths of that
 // The eddies are waves that go by a little slower than the air does, long ones and short, across and up; near places feel nearly the same.
 int eddy_(int along,int across,int seed){int a=(along*7+across*2+seed*7919)&65535;int b=(along*19-across*5+seed*104729)&65535;int c=(along*3+across+seed*1299)&65535;return (sin_fine(a)*4+sin_fine(b)*2+sin_fine(c)*3)/9;}
+const int HAIR_FASTEST=60*FN;          // a millisecond's way at 60 m/s: faster than any hair on an animal, and what keeps a sum gone wrong from running away with itself
 export List<Tress> streamed(List<Hank> l,Moves m,Air air,Flesh fl,List<int> bars,int clear,int now,int since){
     int n=l.len();int J=JOINTS;int all=n*J;List<int> x=new List<int>(all,0);List<int> y=new List<int>(all,0);List<int> z=new List<int>(all,0);List<int> vx=new List<int>(all,0);List<int> vy=new List<int>(all,0);List<int> vz=new List<int>(all,0);
     List<int> px=new List<int>(all,0);List<int> py=new List<int>(all,0);List<int> pz=new List<int>(all,0);List<int> rest=new List<int>(all,0);List<int> bare=new List<int>(all,1024);List<int> none_=new List<int>();List<int> kx=new List<int>(J,0);List<int> ky=new List<int>(J,0);List<int> kz=new List<int>(J,0);
@@ -59,7 +60,7 @@ export List<Tress> streamed(List<Hank> l,Moves m,Air air,Flesh fl,List<int> bars
                 int wx=ux+gust*e1/16384*6/10;int wy=uy+gust*e2/16384;int wz=uz+gust*e3/16384;int open=bare[q];wx=wx*open/1024-vx[q];wy=wy*open/1024-vy[q];wz=wz*open/1024-vz[q];
                 int tx=x[q]-x[q-1];int ty=y[q]-y[q-1];int tz=z[q]-z[q-1];int d=(wx*tx+wy*ty+wz*tz)/m_max(s,1);int cx=wx-d*tx/s;int cy=wy-d*ty/s;int cz=wz-d*tz/s;int c=m_isqrt(cx*cx+cy*cy+cz*cz);int k=c*grip/1390;int w=m_abs(d)*grip/1390*4/100;
                 ax+=cx*k/1048576+d*tx/s*w/1048576;ay+=cy*k/1048576+d*ty/s*w/1048576;az+=cz*k/1048576+d*tz/s*w/1048576;
-                vx[q]=vx[q]+ax*HAIR_STEP;vy[q]=vy[q]+ay*HAIR_STEP;vz[q]=vz[q]+az*HAIR_STEP;
+                vx[q]=m_clamp(vx[q]+ax*HAIR_STEP,-HAIR_FASTEST,HAIR_FASTEST);vy[q]=m_clamp(vy[q]+ay*HAIR_STEP,-HAIR_FASTEST,HAIR_FASTEST);vz[q]=m_clamp(vz[q]+az*HAIR_STEP,-HAIR_FASTEST,HAIR_FASTEST);
                 if(near!=0||far_!=0){int mx=(vx[q+near]+vx[q+far_])/2;int my=(vy[q+near]+vy[q+far_])/2;int mz=(vz[q+near]+vz[q+far_])/2;vx[q]=vx[q]+(mx-vx[q])*60/1000;vy[q]=vy[q]+(my-vy[q])*60/1000;vz[q]=vz[q]+(mz-vz[q])*60/1000;}
                 px[q]=x[q];py[q]=y[q];pz[q]=z[q];x[q]=x[q]+vx[q]*HAIR_STEP;y[q]=y[q]+vy[q]*HAIR_STEP;z[q]=z[q]+vz[q]*HAIR_STEP;}
             tied_(x,y,z,o,s,HAIR_TIES);

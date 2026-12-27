@@ -1,0 +1,291 @@
+// Keel racing: race. A field of horses run over a course on their own breath and muscle, each ridden to a plan.
+//
+//   Race r=race_of(field_of(24,1,day),bends,3200);   bends: how sharply the rail turns every ten metres
+//   while(r.runs()){r.step();}                       a twentieth of a second at a time
+//   r.l[i].s, .d, .v                                 how far each has come along the rail and how far out from it, mm; mm/s
+//
+// THE SUMS are those of Mercier and Aftalion (PLOS ONE 15 (2020) e0244105), made from racehorses timed every tenth of a second. For every kilogram of horse:
+//   how speed changes     v' = f - v/t             f: the push of the legs; v/t: what running costs, and here a part of that is air
+//   what is left          e' = b - f v             b: what breath brings; e: what can be spent without it
+//   on a bend             f^2 + (v^2/r)^2 <= F^2   legs that hold a horse in to a bend cannot also push it along
+// They put air at about 17 parts in 100 of the power at 18 m/s, and Spence and others (Biology Letters 8 (2012) 603) found that tucking in behind takes up to
+// two thirds of it away. So a horse in the open pays more, and one that goes round wide goes further.
+//
+// WHO GOES WHERE is ours: a jockey wants a place in the field, moves in when there is room, never through another horse, looks for a way out when stopped, and at
+// some place between 900 and 450 metres from home begins to spend everything that is left. How good each is at judging that is a matter of luck, as is the day.
+//
+// SUPPOSED: how much horses differ, each horse's style, the time a jockey takes to do anything, and how fast horses go sideways. The figures at the top of the
+// page of lib/race that are not marked with a source were set so that a field runs a Cup's published sections.
+const int TICK=50;                              // ms
+const int RUNS_DOWN=3700;                       // ms: t above
+const int AIR=170;                              // thousandths of what running costs at AIR_AT that are air
+const int AIR_AT=18000;                         // mm/s
+const int TUCKED_IN=660;                        // thousandths of the air that a horse close in front takes away
+const int LONG=2450;                            // mm: a horse, nose to tail
+const int WIDE=950;                             // mm: a horse and the boots either side
+const int ROOM=700;                             // mm that a jockey likes to leave in front
+const int OFF_THE_RAIL=750;                     // mm from the rail to the middle of the horse nearest it
+const int GATE=1150;                            // mm from one stall to the next
+const int BREATH_AT_REST=20000000;              // mm^2/s^3: b as the gates open
+const int TIRES=500;                            // thousandths of the store: with less than this left, legs push less
+const int BREATH_COMES=16000;                   // ms: how long b takes to come most of the way up
+
+// Chance. The same number gives the same race.
+export struct Luck {
+    int at_;
+    int under(int n){self.at_=self.at_*48271%2147483647;return self.at_/64%n;}
+    // About as likely as not to be within two thirds of `wide` either way, and never beyond three times it.
+    int either(int wide){int sum=0;for(int i=0;i<6;i+=1){sum+=self.under(2001)-1000;}return wide*sum/2000;}
+}
+export Luck luck_of(int n){
+    Luck l=new Luck{at_:(n*7919+104729)%2147483647};
+    for(int i=0;i<8;i+=1){l.under(2);}
+    return l;
+}
+export int within(int v,int lo,int hi){if(v<lo){return lo;}if(v>hi){return hi;}return v;}
+int size_of(int v){if(v<0){return -v;}return v;}
+int root_of(int n){
+    if(n<=0){return 0;}
+    int x=n;int y=(x+1)/2;
+    for(int i=0;i<70&&y<x;i+=1){x=y;y=(x+n/x)/2;}
+    return x;
+}
+
+export struct Entrant {
+    int push;                                   // mm/s^2: F
+    int breath;                                 // mm^2/s^3: b at its best
+    int store;                                  // mm^2/s^2: e as the gates open
+    int style;                                  // 0 a leader, 1000 one that comes from last
+    int judges;                                 // thousandths: how much too long (or short) the jockey takes the way home to be
+    int goes_at;                                // mm from home where the ride begins
+    int awake;                                  // ms from the gates opening to the first push
+    int gate;                                   // 1 is next the rail
+    int s;int d;int v;                          // mm along the rail, mm out from it, mm/s
+    int left;                                   // mm^2/s^2 not yet spent
+    int f;                                      // mm/s^2 being pushed now
+    int out_to;                                 // where across the track the jockey is making for
+    int held_up;                                // ms stopped behind others
+    int home;                                   // ms when the post was passed, or -1
+    int shelter;                                // thousandths of the air that is taken away
+    bool riding;                                // no longer sitting still
+}
+// The horses are the same whatever the day; the day settles the draw, how each feels and what each jockey judges.
+export List<Entrant> field_of(int many,int stable,int day){
+    Luck born=luck_of(stable);Luck today=luck_of(day*131+17);
+    List<int> gates=new List<int>();
+    for(int i=0;i<many;i+=1){gates.push(i+1);}
+    for(int i=many-1;i>0;i-=1){int j=today.under(i+1);int g=gates[i];gates[i]=gates[j];gates[j]=g;}
+    List<Entrant> l=new List<Entrant>();
+    for(int i=0;i<many;i+=1){
+        int style=born.under(1001);
+        int good=born.either(8)+today.either(6);                // thousandths
+        l.push(new Entrant{
+            push:5150+born.either(90),
+            breath:52600000+52600*good,
+            store:3350000000+3350000*born.either(35),
+            style:style,
+            judges:1000+today.either(45),
+            goes_at:640000+today.either(110000),
+            awake:180+today.under(260),
+            gate:gates[i],
+            s:0,d:OFF_THE_RAIL+(gates[i]-1)*GATE,v:0,
+            left:0,f:0,out_to:OFF_THE_RAIL+(gates[i]-1)*GATE,held_up:0,home:-1,shelter:0,riding:false
+        });
+        l[i].left=l[i].store;
+    }
+    return l;
+}
+export struct Race {
+    List<Entrant> l;
+    List<int> bends;                            // millionths of one over a metre, every ten metres
+    int far;                                    // mm to the post
+    int ms;
+    int pace;                                   // thousandths: how fast whoever leads goes, against the usual
+    int bend_at(int s){return self.bends[within(s/10000,0,self.bends.len()-1)];}
+    bool runs(){
+        for(int i=0;i<self.l.len();i+=1){if(self.l[i].home<0){return true;}}
+        return false;
+    }
+    int leads(){
+        int best=0;
+        for(int i=1;i<self.l.len();i+=1){if(self.l[i].s>self.l[best].s){best=i;}}
+        return best;
+    }
+    // What a leader goes at: quick out of the gates and down the straight the first time, easier once round the turn, and quicker again from 1,000 metres out.
+    int leader_goes(int s){
+        int left=(self.far-s)/1000;
+        int v=17350;
+        if(left<2380){v=17350-(2380-within(left,2140,2380))*2500/240;}
+        if(left<1250){v=14850+(1250-within(left,900,1250))*1900/350;}
+        return v*self.pace/1000;
+    }
+    void step(){
+        for(int i=0;i<self.l.len();i+=1){self.rides(i);}
+        for(int i=0;i<self.l.len();i+=1){self.goes(i);}
+        self.keeps_apart();
+        self.ms+=TICK;
+    }
+    // What the jockey asks for.
+    void rides(int i){
+        Entrant h=self.l[i];
+        if(self.ms<h.awake){h.f=0;return;}
+        int left=self.far-h.s;
+        int bend=self.bend_at(h.s);
+        int inward=h.v*h.v/1000*bend/1000000*1000000/(1000000+bend*h.d/1000);        // mm/s^2 it takes to go round
+        int most=root_of(h.push*h.push-within(inward,0,h.push*95/100)*within(inward,0,h.push*95/100));
+        int spent=within(h.left*1000/h.store,0,1000);
+        if(spent<TIRES){most=most*(800+200*spent/TIRES)/1000;}              // tired legs
+        int costs=self.costs(h);
+        int want=most;
+        if(h.home>=0){
+            int eases=within(16000-(self.ms-h.home)*520/1000,6500,16000);
+            want=within(costs+(eases-h.v)/2,0,most);
+        }
+        else if(left>h.goes_at&&!h.riding){want=within(costs+(self.keeps_place(i)-h.v)*9/10,0,most);}
+        else{
+            h.riding=true;
+            int time=left*1000/within(h.v,9000,19000)*h.judges/1000;       // ms to the post, as it seems from up there
+            int spend=h.breath+h.left*1000/within(time,800,400000);
+            want=within(spend/within(h.v,3000,19000),0,most);
+        }
+        // Not into the horse in front.
+        int stop=self.room_ahead(i,h.d,40000);
+        if(stop<99999){
+            int safe=within(costs+(stop-h.v)*14/10,0,most);
+            if(safe<want){want=safe;h.held_up+=TICK;}else{h.held_up=within(h.held_up-TICK,0,4000);}
+        }
+        else{h.held_up=within(h.held_up-2*TICK,0,4000);}
+        h.f+=within(want-h.f,-900,900);
+        if((self.ms/TICK+i*3)%8==0){self.looks_for_a_way(i);}
+    }
+    int costs(Entrant h){
+        int all_=h.v*1000/RUNS_DOWN;
+        int air=all_*AIR/1000*h.v/AIR_AT*(1000-h.shelter)/1000;
+        return all_*(1000-AIR)/1000+air;
+    }
+    // Before the ride begins each keeps a place: so many metres behind whoever leads.
+    int keeps_place(int i){
+        Entrant h=self.l[i];int first_=self.leads();
+        int goes=self.leader_goes(h.s);
+        if(first_==i){
+            return goes;
+        }
+        int behind=self.l[first_].s-h.s;
+        int want=h.style*46;                                    // mm: the last wants to be 46 metres back
+        int hurry=700;if(h.s<600000){hurry=1300;}
+        return self.leader_goes(self.l[first_].s)+within((behind-want)/9,-hurry,hurry);
+    }
+    // How fast a horse could go in that line without running into another, mm/s; 99999 if nothing is there.
+    int room_ahead(int i,int d,int look){
+        Entrant h=self.l[i];int best=99999;
+        for(int k=0;k<self.l.len();k+=1){
+            Entrant o=self.l[k];int gap=o.s-h.s;
+            if(k==i||gap<=0||gap>look||size_of(o.d-d)>=WIDE){continue;}
+            int may=o.v+(gap-LONG-ROOM)*10/9;
+            if(may<best){best=may;}
+        }
+        return best;
+    }
+    // Is the ground beside clear, all the way across to that line?
+    bool clear_to(int i,int d){
+        Entrant h=self.l[i];
+        for(int k=0;k<self.l.len();k+=1){
+            Entrant o=self.l[k];
+            if(k==i||size_of(o.s-h.s)>LONG+350){continue;}
+            int a=h.d;int b=d;if(a>b){a=d;b=h.d;}
+            if(o.d>a-WIDE-60&&o.d<b+WIDE+60&&size_of(o.d-d)<size_of(o.d-h.d)+WIDE&&(o.d-h.d)*(d-h.d)>=0){return false;}
+        }
+        return true;
+    }
+    // Every line within reach is weighed: ground lost on a bend, shelter, being stopped, and the trouble of going there.
+    void looks_for_a_way(int i){
+        Entrant h=self.l[i];
+        if(h.home>=0||h.s<90000){h.out_to=h.d;return;}
+        int best=999999;int best_d=h.d;
+        for(int k=-7;k<=7;k+=1){
+            int d=h.d+k*600;
+            if(d<OFF_THE_RAIL||d>27000){continue;}
+            if(k!=0&&!self.clear_to(i,d)){continue;}
+            int bad=d*9/100;                                    // the rail is the shortest way, and something to run against
+            if(!h.riding){
+                if(self.bend_at(h.s+120000)+self.bend_at(h.s)>1000){bad=d*22/100;}
+                bad-=self.sheltered(i,d)*55/100;
+            }
+            else{
+                bad=d*1/100;
+                if(self.bend_at(h.s)>1000){bad=d*12/100;}
+            }
+            bad+=size_of(k)*14;
+            int may=self.room_ahead(i,d,16000);
+            int would=self.leader_goes(h.s);if(h.riding){would=h.v+700;}
+            if(may<would){
+                int worse=would-may;
+                if(h.riding){bad+=worse*2;}else{bad+=worse*8/10;}
+            }
+            if(k!=0){bad+=24;}
+            if(bad<best){best=bad;best_d=d;}
+        }
+        h.out_to=best_d;
+    }
+    // The part of the air that is taken away by those in front, thousandths.
+    int sheltered(int i,int d){
+        Entrant h=self.l[i];int sum=0;
+        for(int k=0;k<self.l.len();k+=1){
+            Entrant o=self.l[k];int gap=o.s-h.s-LONG;int off=size_of(o.d-d);
+            if(k==i||gap<-LONG/2||gap>9000||off>1500){continue;}
+            sum+=TUCKED_IN*(9000-within(gap,0,9000))/9000*(1500-off)/1500;
+        }
+        return within(sum,0,TUCKED_IN);
+    }
+    void goes(int i){
+        Entrant h=self.l[i];
+        h.shelter=self.sheltered(i,h.d);
+        int breath=BREATH_AT_REST+(h.breath-BREATH_AT_REST)*(1000-self.fades())/1000;
+        h.left=within(h.left+(breath-h.f*h.v)*TICK/1000,0,h.store);
+        h.v=within(h.v+(h.f-self.costs(h))*TICK/1000,0,21000);
+        // Further out, the same stride covers less of the rail on a bend.
+        int bend=self.bend_at(h.s);
+        int along=h.v*TICK/1000*1000000/(1000000+bend*h.d/1000);
+        int was=h.s;h.s+=along;
+        if(h.home<0&&h.s>=self.far){h.home=self.ms+TICK*(self.far-was)/within(along,1,2000);}
+        int most=within(h.v*TICK/1000*75/1000,0,1100*TICK/1000);     // sideways, no more than so much of the way forward
+        h.d+=within(h.out_to-h.d,-most,most);
+    }
+    // e to the power of minus the time over BREATH_COMES, thousandths.
+    int fades(){
+        int left=1000000;
+        for(int t=0;t<self.ms&&t<120000;t+=1000){left=left*(BREATH_COMES*10-9688)/(BREATH_COMES*10);}
+        return left/1000;
+    }
+    // Two horses that lean on one another give way, each by half.
+    void keeps_apart(){
+        for(int turn_=0;turn_<3;turn_+=1){
+            for(int i=0;i<self.l.len();i+=1){
+                for(int k=0;k<i;k+=1){
+                    Entrant a=self.l[i];Entrant b=self.l[k];
+                    int ahead=size_of(a.s-b.s);int off=size_of(a.d-b.d);
+                    if(ahead>=LONG||off>=WIDE){continue;}
+                    if(LONG-ahead<500&&off<WIDE*6/10){            // nose to tail: whoever is behind checks
+                        if(a.s<b.s){a.v=within(a.v,0,b.v-150);}else{b.v=within(b.v,0,a.v-150);}
+                        continue;
+                    }
+                    int by=within((WIDE-off+1)/2,1,28);
+                    if(a.d<b.d||(a.d==b.d&&i<k)){a.d-=by;b.d+=by;}else{a.d+=by;b.d-=by;}
+                }
+            }
+            for(int i=0;i<self.l.len();i+=1){self.l[i].d=within(self.l[i].d,OFF_THE_RAIL,28500);}
+        }
+    }
+    // Horses that have the same place at the same time, which nothing on a racecourse does.
+    int overlaps(){
+        int n=0;
+        for(int i=0;i<self.l.len();i+=1){for(int k=0;k<i;k+=1){
+            if(size_of(self.l[i].s-self.l[k].s)<LONG-450&&size_of(self.l[i].d-self.l[k].d)<WIDE-250){n+=1;}
+        }}
+        return n;
+    }
+}
+export Race race_of(List<Entrant> l,List<int> bends,int metres,int day){
+    Luck k=luck_of(day*977+5);
+    return new Race{l:l,bends:bends,far:metres*1000,ms:0,pace:1000+k.either(9)};
+}

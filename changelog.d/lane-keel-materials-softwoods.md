@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library gives softwoods a stiffness across the grain, dry and green, measured where a test was found.

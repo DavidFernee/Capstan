@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has salt in timber: how much of it slows or stops rot, how much a soaking in the sea leaves, and how much damp it draws.

@@ -1,0 +1,72 @@
+// Keel athletes: grounded. Putting a body down on whatever is meant to touch the floor: feet, hands, knees, the back, the seat. For yoga, Pilates, gymnastics, getting up from a tackle.
+//
+//   Stance p=calm_pose();                                 arms by the sides, legs straight, nothing turned
+//   trunk_leans(p,40,55,50);                                   how far the pelvis, chest and head lean forward from upright; 90 face down, -90 face up
+//   leg_goes_(p,LEFT_SIDE,90,0,20);                       a leg: thigh, then knee bend, then out to its own side; 0 is straight down, 90 straight ahead, 180 up
+//   arm_goes_(p,LEFT_SIDE,180,0,5);                       an arm the same way, its elbow bent
+//   P3 hip=laid_down_(b,p,x,z);                           where the hips are once the lowest part of the body rests on the floor
+//   int off=off_balance_(b,rig);                          how far the weight's middle is outside whatever touches the floor, mm; nothing or less when they would stay there
+//
+// All angles are degrees seen from the side, the person facing +Z. $GROUNDED in sources.sh, after $SQUATS.
+export const int ON_THE_FLOOR=25;                           // a part within this many mm of the floor is resting on it
+export const int WRIST_HIGH=18;                             // a flat hand's wrist above the floor, thousandths of somebody's height
+int whole_way_(int degrees){return ((degrees%360+360)%360)*WHOLE_TURN/360;}
+export int whole_sine(int degrees){return turn_sine_(whole_way_(degrees));}
+export int whole_cosine(int degrees){return turn_cosine_(whole_way_(degrees));}
+// The way something points that hangs straight down at 0, points ahead at 90 and up at 180; `out` degrees to +X.
+export P3 hung_at_(int degrees,int out){int flat=whole_cosine(out);return p3(whole_sine(out),-((whole_cosine(degrees)*flat)>>20),(whole_sine(degrees)*flat)>>20);}
+export Stance calm_pose(){Stance p=standing_pose();
+    for(int s=0;s<2;s+=1){leg_goes_(p,s,0,0,0);arm_goes_(p,s,0,0,4);p.fingers(s,120,60,160);}
+    return p;}
+export void trunk_leans(Stance p,int pelvis,int chest,int head){p.pelvis(0,pelvis,0);p.chest(0,chest,0);p.head(0,head,0);}
+// The foot is left square to the shin; `points_` points it.
+export void leg_goes_(Stance p,int s,int thigh,int knee,int out){int a=(1-2*s)*out;
+    set_way_(p,s,4,hung_at_(thigh,a));set_way_(p,s,5,hung_at_(thigh-knee,a));
+    P3 front=hung_at_(thigh+90,0);set_way_(p,s,8,front);set_way_(p,s,6,hung_at_(thigh-knee+90,0));}
+// How far a foot is pointed: 0 square to the shin, 90 straight on from it.
+export void points_(Physique b,Stance p,int s,int by){by=m_clamp(by,-most_for(b,9),-least_for(b,9)-2);P3 shin=one_long(p.w(s,5));P3 foot=one_long(p.w(s,6));
+    set_way_(p,s,6,one_long(p3((foot.x*(whole_cosine(by)>>10)+shin.x*(whole_sine(by)>>10))>>10,(foot.y*(whole_cosine(by)>>10)+shin.y*(whole_sine(by)>>10))>>10,(foot.z*(whole_cosine(by)>>10)+shin.z*(whole_sine(by)>>10))>>10)));}
+// The hand goes on straight from the forearm, its palm to the body.
+export void arm_goes_(Stance p,int s,int arm,int elbow,int out){int a=1-2*s;
+    set_way_(p,s,0,hung_at_(arm,a*out));set_way_(p,s,1,hung_at_(arm+elbow,a*out));set_way_(p,s,2,hung_at_(arm+elbow,a*out));p.palm(s,-a*100,0,0);}
+// A hand flat on the floor, its fingers the way of (x,z).
+export void palm_down_(Stance p,int s,int x,int z){p.hand(s,x,3,z);p.palm(s,0,-100,3);p.fingers(s,30,90,100);}
+export int wrist_down_(Physique b){return b.tall*PER_MM*WRIST_HIGH/1000;}
+// A flat foot, its toes `out` degrees to its own side.
+export void sole_down_(Stance p,int s,int out){int a=1-2*s;p.foot(s,a*(whole_sine(out)>>10),0,whole_cosine(out)>>10);}
+// How far above the floor the underside of one rod is.
+export int under_of_(Physique b,List<BodyRod> l,int i){return m_min(l[i].a.y,l[i].b.y)-l[i].rad;}
+// The two bones somebody sits on, with the flesh under them pressed flat.
+export BodyRod seat_of(Physique b,Rig r){int h=b.tall*PER_MM;return new BodyRod{a:r.pelvis.put(-h*40/1000,-h*25/1000,-h*18/1000),b:r.pelvis.put(h*40/1000,-h*25/1000,-h*18/1000),rad:h*36/1000*thick_(b)/1000};}
+// The lowest of a body, 1/32 mm, and which part it is.
+export struct Lowest_ { int y;int part;P3 at_; }
+export Lowest_ lowest_of_(Physique b,Rig r){List<BodyRod> l=body_rods_of(b,r);Lowest_ low=new Lowest_{y:1<<40,part:0,at_:r.pelvis.o};
+    for(int i=0;i<RODS_;i+=1){for(int e=0;e<2;e+=1){P3 q=l[i].a;if(e==1){q=l[i].b;}int under=under_of_(b,l,i)+m_abs(l[i].a.y-l[i].b.y);if(q.y<=m_min(l[i].a.y,l[i].b.y)){under=under_of_(b,l,i);}if(under<low.y){low=new Lowest_{y:under,part:i,at_:q};}}}
+    return low;}
+// Where the hips are, over x and z, when the lowest part of the trunk, head and legs rests on the floor. Arms are left out: they are put down afterwards.
+export bool part_of_an_arm_(int part){return part>=5&&(part-5)%6<3;}
+export P3 laid_down_(Physique b,Stance p,int x,int z){return rested_on_(b,p,x,z,RODS_);}
+// The same with the legs left out too: somebody sitting or lying whose legs are let down after.
+export P3 trunk_down_(Physique b,Stance p,int x,int z){return rested_on_(b,p,x,z,5);}
+P3 rested_on_(Physique b,Stance p,int x,int z,int parts){Rig r=stood_at_(b,p,p3(x,0,z));List<BodyRod> l=body_rods_of(b,r);BodyRod seat=seat_of(b,r);int low=m_min(seat.a.y,seat.b.y)-seat.rad;
+    for(int i=0;i<parts;i+=1){if(!part_of_an_arm_(i)){low=m_min(low,m_min(l[i].a.y,l[i].b.y)-l[i].rad);}}
+    return p3(x,-low,z);}
+// A leg let down from `high` degrees towards `low` until some of it rests on the floor, the hips staying where they are. The knee stays bent as it is, by `knee`, and the foot pointed by `point`.
+export void leg_rests_(Physique b,Stance p,P3 hip,int s,int high,int low,int knee,int out,int point){P3 most=hung_at_(high,0);bool behind=most.z<0;int up=0;int down=1024;
+    while(down-up>1){int at=(up+down)/2;leg_part_way_(p,s,high,low,knee,out,at,behind);points_(b,p,s,point);Rig r=stood_at_(b,p,hip);List<BodyRod> l=body_rods_of(b,r);int under=1<<40;
+        for(int i=8+s*6;i<11+s*6;i+=1){under=m_min(under,m_min(l[i].a.y,l[i].b.y)-l[i].rad);}under=m_min(under,sole_of(b,r,s,HEEL_END).y);if(under>0){up=at;}else{down=at;}}}
+void leg_part_way_(Stance p,int s,int high,int low,int knee,int out,int at,bool behind){int a=(1-2*s)*out;P3 thigh=one_long(partly_to(hung_at_(high,a),hung_at_(low,a),at));P3 shin=one_long(partly_to(hung_at_(high-knee,a),hung_at_(low-knee,a),at));
+    set_way_(p,s,4,thigh);set_way_(p,s,5,shin);set_way_(p,s,8,p3(0,-thigh.z,thigh.y));if(!behind){set_way_(p,s,8,p3(0,thigh.z,-thigh.y));}set_way_(p,s,6,p3(0,shin.z,-shin.y));}
+// Every place where the body touches the floor, on it: what somebody has to keep their weight over. A back or a seat flattens under the weight, to about six tenths of its half thickness each way (ours).
+export List<P3> rests_on(Physique b,Rig r){List<P3> on=new List<P3>();BodyRod seat=seat_of(b,r);for(int e=0;e<2;e+=1){P3 q=seat.a;if(e==1){q=seat.b;}if(q.y-seat.rad<ON_THE_FLOOR*PER_MM){for(int k=0;k<2;k+=1){int soft=(1-2*k)*seat.rad;on.push(p3(q.x+soft/2,0,q.z+soft));on.push(p3(q.x+soft/2,0,q.z-soft));}}}List<BodyRod> l=body_rods_of(b,r);
+    for(int i=0;i<RODS_;i+=1){for(int e=0;e<2;e+=1){P3 q=l[i].a;if(e==1){q=l[i].b;}if(q.y-m_min(l[i].a.y,l[i].b.y)+under_of_(b,l,i)<ON_THE_FLOOR*PER_MM){on.push(p3(q.x,0,q.z));if(i<3){int soft=l[i].rad*6/10;for(int k=0;k<2;k+=1){on.push(p3(q.x,0,q.z+(1-2*k)*soft));on.push(p3(q.x+(1-2*k)*soft,0,q.z));}}}}}
+    for(int s=0;s<2;s+=1){for(int e=0;e<3;e+=1){P3 q=sole_of(b,r,s,e);if(q.y<ON_THE_FLOOR*PER_MM*3/2){for(int k=0;k<2;k+=1){P3 w=along_by(q,r.foot[s].x,(1-2*k)*b.tall*PER_MM*22/1000);on.push(p3(w.x,0,w.z));}}}}
+    return on;}
+// How far the weight's middle is outside all of those, mm: the furthest it is beyond any line that has them all on one side. Under nothing when it is inside, by so much.
+export int off_balance_(Physique b,Rig r){List<P3> on=rests_on(b,r);if(on.len()==0){return 9999;}P3 mid=weight_middle_(b,r,new List<P3>(),0);int worst=-(1<<40);
+    for(int d=0;d<360;d+=5){int x=whole_sine(d)>>10;int z=whole_cosine(d)>>10;int most=-(1<<40);for(int i=0;i<on.len();i+=1){most=m_max(most,(on[i].x*x+on[i].z*z)>>10);}worst=m_max(worst,((mid.x*x+mid.z*z)>>10)-most);}
+    return worst/PER_MM;}
+// How thick somebody is for their height, 1000 for a body mass index of 23: the rods of lib/limits grow by the same.
+export int thick_(Physique b){int bmi=b.weight*1000000/(b.tall*b.tall/1000)/1000;return whole_root_(m_clamp(bmi,16,40)*1000000/23);}
+// What `part` of the way from the first to the second: how far somebody goes who is as supple as this, 0 to 1000.
+export int as_supple_(Physique b,int stiff,int free){return stiff+(free-stiff)*b.supple/1000;}

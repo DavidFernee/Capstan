@@ -1,0 +1,62 @@
+// A race, written down for the page and for the checks.
+//   race_down DAY [brief]     Reads rail.csv where it is started, which web/site.py makes.
+//
+//   horse GATE STYLE                a line for each of the 24, in the order of their numbers
+//   at MS then s d v f left         every fifth of a second, then the same for each of them: cm along, cm out, cm/s, thousandths of all it can push, thousandths of its store left
+//   home NUMBER MS                  in the order they come in
+//   leads METRES MS                 when the first horse passes every 200 metres
+const int EVERY=200;
+const int AFTER=26000;                          // ms that are written after the last is home
+int count_in(Tainted a,int most){
+    for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}
+    return -1;
+}
+// Whole numbers, one to a line.
+List<int> bends_in(Tainted t){
+    List<int> l=new List<int>();int v=0;bool any=false;bool minus=false;
+    for(int i=0;i<t.len();i+=1){
+        int c=t.at(i);
+        if(c>=48&&c<=57){v=within(v*10+c-48,0,1000000);any=true;}
+        else if(c==45){minus=true;}
+        else if(c==10&&any){if(minus){v=-v;}l.push(v);v=0;any=false;minus=false;}
+    }
+    return l;
+}
+int run_race(int day,bool brief,List<int> bends){
+    Race r=race_of(field_of(24,1,day),bends,3200,day);
+    if(!brief){for(int i=0;i<r.l.len();i+=1){println($"horse {r.l[i].gate} {r.l[i].style}");}}
+    int over=0;int next=200;int stop=-1;int wide=0;int last=0;
+    while(stop<0||r.ms<=stop){
+        if(!brief&&r.ms%EVERY==0){
+            println($"at {r.ms}");
+            for(int i=0;i<r.l.len();i+=1){Entrant h=r.l[i];println($"{h.s/10} {h.d/10} {h.v/10} {h.f*1000/h.push} {h.left/(h.store/1000)}");}
+        }
+        r.step();over+=r.overlaps();
+        int s=r.l[r.leads()].s;
+        if(next<=3200&&s>=next*1000){println($"leads {next} {r.ms}");next+=200;}
+        if(s>1900000&&s<1901000){
+            last=0;for(int i=0;i<r.l.len();i+=1){last=within(s-r.l[i].s,last,9999999);wide=within(r.l[i].d,wide,99999);}
+        }
+        if(stop<0&&!r.runs()){stop=r.ms+AFTER;}
+        if(r.ms>420000){break;}
+    }
+    List<bool> told=new List<bool>(r.l.len(),false);
+    for(int n=0;n<r.l.len();n+=1){
+        int best=-1;
+        for(int i=0;i<r.l.len();i+=1){if(!told[i]&&(best<0||r.l[i].home<r.l[best].home)){best=i;}}
+        told[best]=true;println($"home {best+1} {r.l[best].home}");
+    }
+    println($"overlaps {over} back {last/1000} wide {wide/1000}");
+    return 0;
+}
+int main(){
+    List<Tainted> a=args(2,5,10);
+    if(a.len()<1){return 2;}
+    int day=count_in(a[0],999);
+    if(day<0){return 2;}
+    if(let here=host_start_directory("read")){
+        if(let t=dir_read(here,"rail.csv",1<<16)){return run_race(day,a.len()>1,bends_in(t));}
+    }
+    println("There is no rail.csv here: web/site.py makes one.");
+    return 1;
+}
