@@ -19,7 +19,11 @@ export int set_on(Voyage v,int part,int centi){
     if(part==MAINSAIL||part==FORESAIL){return 1024-2*part_gone(t,HAUL_IN,HAUL_IN+SLAM);}return 1024-2*part_gone(t,0,30);
 }
 // How far a boom is out, of all that it goes: 0 amidships to 1024.
-int eased_out(Voyage v,int part,int centi){int t=since(v,v.gybe_at+gybes_at(part),centi);if(t<=0){return 1024;}return 1024-part_gone(t,0,HAUL_IN)+part_gone(t,HAUL_IN+SLAM,HAUL_IN+SLAM+EASE_OUT);}
+// While the reef is tied in the mainsail, and shaken out, its sheet is hauled in until the boom is over whoever stands at it, for else they could not reach.
+const int REEF_TRIM=352;
+int in_to_reef(Voyage v,int centi){int t=v.time*10+centi;int k=reef_at(v)*10;int in_=part_of(t,k+3800,k+4600)-part_of(t,k+13700,k+14500);if(!heavy(v)){in_+=part_of(t,k+78600,k+79400)-part_of(t,k+86300,k+87100);}return m_clamp(in_,0,1024);}
+int eased_out(Voyage v,int part,int centi){int o=gybing_out(v,part,centi);if(part==MAINSAIL){o-=m_max(o-REEF_TRIM,0)*in_to_reef(v,centi)/1024;}return o;}
+int gybing_out(Voyage v,int part,int centi){int t=since(v,v.gybe_at+gybes_at(part),centi);if(t<=0){return 1024;}return 1024-part_gone(t,0,HAUL_IN)+part_gone(t,HAUL_IN+SLAM,HAUL_IN+SLAM+EASE_OUT);}
 // The yards: 1024 braced for a wind to starboard, 0 square, -1024 for one to port.
 export int braced(Voyage v,int centi){
     int t=since(v,v.gybe_at,centi);if(t<=0){return 1024-squared_to(v,centi);}int y=since(v,v.tops_at,centi);int k=1024-part_gone(t,620,GYBE_LONG)+part_gone(y,150,520);return k-2*part_gone(since(v,stowed_by(v)+GEAR_LONG,centi),0,400);
