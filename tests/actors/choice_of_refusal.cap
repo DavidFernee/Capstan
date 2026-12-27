@@ -1,0 +1,47 @@
+// expect: fixed text is joined into LogText under a choice that input makes again and again
+// Input chooses which requests are refused, and the asker writes something else for those.
+import std "text";
+
+actor struct Reader {
+    Tainted text;
+    new (Tainted text) { self.text = text; }
+    behaviour at(int i, Reply<int> r) {
+        if (text_byte(self.text, i) == 92) { r.refuse(); } else { r.answer(0); }
+    }
+}
+
+actor struct Main {
+    LogText line;
+    new (Budget b) {
+        self.line = "";
+        if (let t = read_line(80)) {
+            if (let p = b.take_for(Reader)) {
+                match (spawn Reader(t) with p) {
+                    case Spawned(link) {
+                        self.ask(link.credit());
+                        link.release();
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        b.give_back();
+    }
+    void ask(Credit<Reader>? got) {
+        if (let c = got) {
+            match (c.at(0, reply_to(told))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    kept.release();
+                    credit.give_back();
+                }
+            }
+        }
+    }
+    behaviour told(Answer<int> a) {
+        match (a) {
+            case Value(_n) {}
+            case Refused(_why) { self.line = self.line + "\\"; }
+        }
+    }
+}

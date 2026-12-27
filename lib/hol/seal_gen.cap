@@ -4,6 +4,11 @@
 // with K_LOG on.
 
 import "checkpoint.cap";
+import "actor_copy.cap";
+import "actor_credits.cap";
+import "actor_hops.cap";
+import "actor_replay.cap";
+import "actor_turns.cap";
 import "aldis_call.cap";
 import "arith.cap";
 import "arith_dp.cap";
@@ -40,6 +45,7 @@ import "numeral.cap";
 import "nums.cap";
 import "order.cap";
 import "pairs.cap";
+import "reach.cap";
 import "regs.cap";
 import "rewrite.cap";
 import "sha256_compress.cap";
@@ -59,10 +65,75 @@ import "wordcmp.cap";
 import "wordlaws.cap";
 import "wordring.cap";
 import "x64.cap";
+import "x64atomic.cap";
 import "x64cmp.cap";
 import "x64enc.cap";
 import "x64enc_eval.cap";
 import "x64m.cap";
+
+export void seal_ActorCopy(Checkpoint c, ActorCopy t, string p) {
+    seal_Reach(c, t.reach, p + ".reach");
+    seal_thm(c, t.owned_def, p + ".owned_def");
+    seal_thm(c, t.carry_def, p + ".carry_def");
+    seal_thm(c, t.take_def, p + ".take_def");
+    seal_thm(c, t.copying_def, p + ".copying_def");
+    seal_thm(c, t.copied_def, p + ".copied_def");
+    seal_thm(c, t.placed_def, p + ".placed_def");
+    seal_thm(c, t.within, p + ".within");
+    seal_thm(c, t.least, p + ".least");
+    seal_thm(c, t.fresh, p + ".fresh");
+    seal_thm(c, t.apart, p + ".apart");
+    seal_thm(c, t.edges, p + ".edges");
+    seal_thm(c, t.shares, p + ".shares");
+    seal_thm(c, t.owned, p + ".owned");
+}
+
+export void seal_ActorCredits(Checkpoint c, ActorCredits t, string p) {
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_Reach(c, t.reach, p + ".reach");
+    seal_thm(c, t.start_def, p + ".start_def");
+    seal_thm(c, t.move_def, p + ".move_def");
+    seal_thm(c, t.moves_def, p + ".moves_def");
+    seal_thm(c, t.credits_def, p + ".credits_def");
+    seal_thm(c, t.moved, p + ".moved");
+    seal_thm(c, t.conserved, p + ".conserved");
+    seal_thm(c, t.fits, p + ".fits");
+    seal_thm(c, t.room, p + ".room");
+    seal_thm(c, t.once, p + ".once");
+}
+
+export void seal_ActorHops(Checkpoint c, ActorHops t, string p) {
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_ListRec(c, t.lr, p + ".lr");
+    seal_thm(c, t.cost, p + ".cost");
+    seal_thm(c, t.work, p + ".work");
+    seal_thm(c, t.below, p + ".below");
+    seal_thm(c, t.handle_def, p + ".handle_def");
+    seal_thm(c, t.rest_def, p + ".rest_def");
+    seal_thm(c, t.runs_def, p + ".runs_def");
+    seal_thm(c, t.work_append, p + ".work_append");
+    seal_thm(c, t.cost_mono, p + ".cost_mono");
+    seal_thm(c, t.below_work, p + ".below_work");
+    seal_thm(c, t.handled, p + ".handled");
+    seal_thm(c, t.rested, p + ".rested");
+    seal_thm(c, t.bound, p + ".bound");
+    seal_thm(c, t.event, p + ".event");
+}
+
+export void seal_ActorReplay(Checkpoint c, ActorReplay t, string p) {
+    seal_ListRec(c, t.lr, p + ".lr");
+    seal_thm(c, t.one_way_def, p + ".one_way_def");
+    seal_thm(c, t.run, p + ".run");
+    seal_thm(c, t.prefix, p + ".prefix");
+    seal_thm(c, t.replay, p + ".replay");
+}
+
+export void seal_ActorTurns(Checkpoint c, ActorTurns t, string p) {
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_ListRec(c, t.lr, p + ".lr");
+    seal_thm(c, t.waits_def, p + ".waits_def");
+    seal_thm(c, t.fair, p + ".fair");
+}
 
 export void seal_AddCtx(Checkpoint c, AddCtx t, string p) {
     seal_thm(c, t.ovf, p + ".ovf");
@@ -823,6 +894,13 @@ export void seal_PairTheory(Checkpoint c, PairTheory t, string p) {
     seal_thm(c, t.snd, p + ".snd");
 }
 
+export void seal_Reach(Checkpoint c, Reach t, string p) {
+    seal_thm(c, t.def, p + ".def");
+    seal_thm(c, t.start, p + ".start");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.induct, p + ".induct");
+}
+
 export void seal_RegTheory(Checkpoint c, RegTheory t, string p) {
     seal_StackV(c, t.sv, p + ".sv");
     seal_thm(c, t.upd_def, p + ".upd_def");
@@ -1194,6 +1272,25 @@ export void seal_WordTheory(Checkpoint c, WordTheory t, string p) {
     seal_thm(c, t.w2n_neg, p + ".w2n_neg");
     seal_thm(c, t.add_comm, p + ".add_comm");
     seal_thm(c, t.mul_comm, p + ".mul_comm");
+}
+
+export void seal_X64Atomic(Checkpoint c, X64Atomic t, string p) {
+    seal_X64Theory(c, t.x, p + ".x");
+    seal_thm(c, t.cas_put, p + ".cas_put");
+    seal_thm(c, t.cas_keep, p + ".cas_keep");
+    seal_thm(c, t.cas_found, p + ".cas_found");
+    seal_thm(c, t.cas_told, p + ".cas_told");
+    seal_thm(c, t.cas_mem_frame, p + ".cas_mem_frame");
+    seal_thm(c, t.cas_reg_frame, p + ".cas_reg_frame");
+    seal_thm(c, t.xadd_sum, p + ".xadd_sum");
+    seal_thm(c, t.xadd_found, p + ".xadd_found");
+    seal_thm(c, t.xadd_mem_frame, p + ".xadd_mem_frame");
+    seal_thm(c, t.xadd_reg_frame, p + ".xadd_reg_frame");
+    seal_thm(c, t.xadd_order, p + ".xadd_order");
+    seal_thm(c, t.xchg_put, p + ".xchg_put");
+    seal_thm(c, t.xchg_found, p + ".xchg_found");
+    seal_thm(c, t.xchg_mem_frame, p + ".xchg_mem_frame");
+    seal_thm(c, t.xchg_reg_frame, p + ".xchg_reg_frame");
 }
 
 export void seal_X64Cmp(Checkpoint c, X64Cmp t, string p) {

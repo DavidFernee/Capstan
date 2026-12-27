@@ -40,6 +40,13 @@ SCOPE = {
     "cv_pol_": FILE,            # policies
     "cv_CapPolArgs_": FILE,     # a policy's saved arguments
     "cv_recheck_": FILE,        # a policy's recheck function
+    "cv_M_": FILE,              # the record of a behaviour's or an actor constructor's message
+    "cv_A_": FILE,              # the record of an answer
+    "cv_run_": FILE,            # calls a handler with a message's record
+    "cv_answer_": FILE,         # where a refused answer's reason goes
+    "cv_file_": FILE,           # how the answer about a file is laid out
+    "cv_handlers_": FILE,       # an actor's handlers
+    "cv_actor_": FILE,          # an actor's type
     "cv_f_": MEMBER,            # fields
     "cv_v_": MEMBER,            # enum payloads
     "cv_u_": LOCAL,             # locals and parameters
@@ -53,7 +60,7 @@ NUMBERED = {
 # 10 December 2026), and the runtime's own CAPSTAN_ macros (C_RUNTIME_MACROS), which fixed text
 # may not name. Written here again, not read from the checker.
 NAMESPACE = "cv_"
-RUNTIME_CAPSTAN = {"CAPSTAN_RT_H", "CAPSTAN_GC_H", "CAPSTAN_NET_IPV4"}
+RUNTIME_CAPSTAN = {"CAPSTAN_RT_H", "CAPSTAN_GC_H", "CAPSTAN_ACTORS_H", "CAPSTAN_NET_IPV4"}
 
 
 def main():

@@ -1,0 +1,32 @@
+// spec: concurrency.actors
+// run: 101 a handler ran for more steps than its actor allows [CWE-834 prevented]
+// Concurrency P4: a handler that runs for too long stops the program; three that are just short enough do not.
+actor struct Worker limits { steps: 100 } {
+    int left;
+    new () { self.left = 0; }
+    behaviour go(int n) {
+        // One step for this function, one for each turn; the third message has two turns too many.
+        int turns = 98 + n;
+        while (turns > 0) { turns -= 1; }
+        self.left = turns;
+    }
+}
+
+actor struct Main {
+    new (Budget budget) {
+        match (spawn Worker() with budget) {
+            case Spawned(link) {
+                for (int i = 0; i < 3; i += 1) {
+                    if (let c = link.credit()) {
+                        match (c.go(i)) {
+                            case Sent {}
+                            case Refused(credit, _kept, _why) { credit.give_back(); }
+                        }
+                    }
+                }
+                link.release();
+            }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+}
