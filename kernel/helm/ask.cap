@@ -16,9 +16,28 @@ export int schooner_word(int i) { return only_in_a_program(); }
 
 export int schooner_set_word(int i, Tainted int value) { return only_in_a_program(); }
 
-// Show two pixels, the first in the low half, as word i of the program's screen. A word outside it stops the program,
-// and so does any if it has no screen. For the sound program these are the pages that the sound chip plays (kernel/helm/play.cap).
+// Show two pixels, the first in the low half, as word i of the program's screen, or of its window. A word outside it stops the program,
+// and so does any if it has neither. For the sound program these are the pages that the sound chip plays (kernel/helm/play.cap).
 export int schooner_show(int i, Tainted int pixels) { return only_in_a_program(); }
+
+// The same for a run of `words` words from word `at`: two pixels for each, 0xAARRGGBB, from `from` on in the list, with the
+// colour `over` laid on every one (already multiplied by its alpha; 0 for none). It stops the program before it writes
+// anything if any of them is not in the list or not on the screen.
+export int schooner_show_run(int at, List<Tainted int> pixels, int from, int words, int over) { return only_in_a_program(); }
+
+// `n` pixels of `from`, 0xAARRGGBB multiplied by their alpha, laid on those of `to`: from `start` on in the one, and from `at`
+// on in the other. With `step` 1 they follow each other; with 0 it is the pixel at `start` each time. It stops the program
+// before it writes anything if any of them is not in its list.
+export int schooner_lay_run(List<Tainted int> to, int at, List<Tainted int> from, int start, int n, int step) { return only_in_a_program(); }
+
+// `words` words of the window of the program with this badge, from word `from` on, as pixels of `to` from `at` on: two for
+// each, all of them solid. Only for the desktop, which can read every window and write none. It stops the program before
+// it writes anything if any of them is not in the window or not in the list, and if that program has no window.
+export int schooner_see_run(List<Tainted int> to, int at, int badge, int from, int words) { return only_in_a_program(); }
+
+// Collect what is no longer used at the next allocation, whether or not it is time to. A program that calls this when it
+// has nothing to do, and then makes something, is not held up by it later.
+export int schooner_tidy() { return only_in_a_program(); }
 
 // Word i of the flash chip, 32 bits, for the one program that has it. A word outside it stops the program. To write there
 // is to tell the chip something: what it does then is its own affair (kernel/storage/flash.cap).
@@ -67,7 +86,7 @@ export const int SAID_WOULD_BLOCK = 2;
 export const int SAID_NO_CAPABILITY = 5;
 export const int SAID_NOT_ALLOWED = 6;
 export const int SAID_BAD_ARGUMENT = 7;
-export const int SAID_CANCELLED = 14;           // the program that was asked has stopped: whether it did what it was asked is not known
+export const int SAID_CANCELLED = 14;           // the program that was asked has stopped, or has not answered in time: whether it did what it was asked is not known
 export const int SAID_NO_SUCH_REQUEST = -1;
 
 export const int MESSAGE_MOST = 120;        // words in one message
@@ -82,7 +101,8 @@ export int bring_forward(int badge) { return schooner_ask(ASK_FRONT, badge, 0, 0
 
 export int time_now() { return schooner_ask(ASK_TIME, 0, 0, 0, 0); }
 
-// Send the first `words` words of the buffer to a service and wait for its answer, which then lies there.
+// Send the first `words` words of the buffer to a service and wait for its answer, which then lies there. The kernel ends the wait if none
+// comes for longer than `door_patience` in plan.cap says, with SAID_CANCELLED.
 export int call(int slot, int words) { return schooner_ask(ASK_SEND, slot, words, 1, 1); }
 
 // Send them to a service that is waiting for them, or to nobody.

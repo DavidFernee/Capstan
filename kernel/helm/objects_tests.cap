@@ -372,6 +372,30 @@ test "a program that waits can be started afresh, and what it waited for is gone
     assert(k_reply(k, p.server, just(44)) == KResult.Done && k.pages[p.client].words[0] == 44);
 }
 
+test "a caller that has waited too long goes on, and an answer that comes late reaches nobody" {
+    Pair p = pair();
+    Kernel k = p.k;
+    assert(k_late(k, p.client) == KResult.BadArgument && k_late(k, -1) == KResult.NotRunning && k_late(k, k.pages.len()) == KResult.NotRunning);
+    // Its question was never taken, and nobody takes it afterwards
+    assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked && !runnable(k, p.client));
+    assert(k_late(k, p.client) == KResult.Done && runnable(k, p.client) && k.pages[p.client].result == KResult.Cancelled);
+    assert(k_late(k, p.client) == KResult.BadArgument);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, false) == KResult.WouldBlock);
+    // Its question was taken: the answer to that one is not the answer to the next
+    assert(k_send(k, p.client, 0, just(2), nothing(), true, true) == KResult.Blocked);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].words[0] == 2);
+    assert(k_late(k, p.client) == KResult.Done && runnable(k, p.client));
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.Blocked);
+    assert(k_reply(k, p.server, just(22)) == KResult.Cancelled && !runnable(k, p.client));
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].words[0] == 3);
+    assert(k_reply(k, p.server, just(33)) == KResult.Done && runnable(k, p.client) && k.pages[p.client].words[0] == 33);
+    // Who waits to be asked may wait for ever
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_late(k, p.server) == KResult.BadArgument && !runnable(k, p.server));
+    // It keeps its rights, and so does the one that was late
+    assert(works(k, p.client, 0) && works(k, p.server, 0));
+}
+
 test "only who may receive on an endpoint can close it" {
     Pair p = pair();
     assert(k_close(p.k, p.client, 0) == KResult.NotAllowed && works(p.k, p.client, 0) && works(p.k, p.server, 0));

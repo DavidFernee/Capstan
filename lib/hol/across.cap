@@ -1,0 +1,446 @@
+// A question between processor cores arrives once and whole, and so does its answer (docs/schooner/RFC-schooner-cores.md, CR-3).
+//
+// kernel/helm/boxes.cap keeps a page for each program in the memory of the core that it runs on, where its questions lie, and one for
+// each program and core with the answers of that core. tools/hol_box_check.py holds the source to the steps here. This is about one
+// program, and one other core whose services it may ask; it may ask those of further cores in between. What a state is:
+//
+//     q   the page with its questions, word by word: word 0 is the last one's number, the rest is what it says
+//     r   the page with the other core's answers to it
+//     A   the number of its last question, as its own kernel notes it         N   the last one that the other kernel has noted
+//     p   its kernel: 0 it may ask, 1 it waits, 2 its answer is being read
+//     s   the other kernel: 0 it looks, 1 it reads a question, 2 it owes the answer
+//     a b e h    how many questions were asked of that core, how many it took, how many it answered, how many answers came back
+//
+// `J z` says that number z is of a question for that core. Word x of the n-th question is `U n x`, and of the n-th answer `V n x`:
+// they stand for whatever is asked and answered. A run (BOX_RUN) is any order of steps, each of one kernel, that go by what that kernel
+// knows and reads:
+//
+//     its own:    write a word of a question, not the number; write the number, a new one, of a question for that core, or
+//                 for another; see the number of its last question at the answer; be done with reading
+//     the other:  see a number that it has not noted, for it, or for another core; be done with reading; write a
+//                 word of an answer, not the number; write the number
+//
+//     |- while the other kernel reads, there lies the question that was asked last, whole: `question`
+//     |- while its own kernel reads an answer, there lies the one to that question, whole: `answer`
+//     |- a question is taken once, answered once and heard once, and all that is over before it asks again: `once`
+//     |- a number that is worked out as the source does is a new one: `newer`
+//
+// What this rests on: that whoever sees a word sees all that was written before it (`stlr` and `ldar` on ARM), so that steps can be
+// put in one order; and that no kernel writes another's pages (`alone` in home.cap). That an answer comes at all is not proved.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+import "arith_dp.cap";
+import "authority_kernel.cap";
+
+export struct BoxProof {
+    AuthorityKernel a;
+    ArithDP dp;
+    Thm? kept;              // every step keeps what BOX_OK says
+    Thm? question;
+    Thm? answer;
+    Thm? once;
+    Thm? newer;
+}
+
+const string BOX_GIVEN = "J U V";
+const string BOX_STATE = "q r A N p s a b e h";
+
+// What is known in one of the four times of a question. `numbers` can be worked with; `either` is a choice of two; `mine` is about J;
+// `words` is about what lies in a page.
+struct BoxFacts { List<string> numbers; List<string> either; string mine; string words; }
+
+// One step: the new values that it takes, what the kernel that does it knows, and the state that it leaves.
+struct BoxStep { string more; BoxFacts knows; string to; }
+
+List<string> box_none() { return new List<string>(); }
+
+string box_or(string one, string two) { return "(" + one + ") \\/ (" + two + ")"; }
+
+string box_words(string page, string says) { return "!x. ~(x = 0) ==> " + page + " x = " + says + " x"; }
+
+List<string> box_state(string s) {
+    List<string> out = new List<string>();
+    string word = "";
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == ',') {
+            out.push(word);
+            word = "";
+        } else { word = word + s.slice(i, i + 1); }
+    }
+    out.push(word);
+    return out;
+}
+
+const string BOX_HERE = "q,r,A,N,p,s,a,b,e,h";
+
+// 0: it may ask. 1: it has asked. 2: the question is taken. 3: it is answered.
+BoxFacts box_time(int n, string state) {
+    List<string> v = box_state(state);
+    if (v.len() != 10) { return new BoxFacts{numbers: new List<string>(), either: box_none(), mine: "", words: ""}; }
+    string q = v[0];
+    string r = v[1];
+    string last = v[2];
+    string noted = v[3];
+    string p = v[4];
+    string s = v[5];
+    string a = v[6];
+    string b = v[7];
+    string e = v[8];
+    string h = v[9];
+    if (n == 0) {
+        List<string> facts = texts(p + " = 0", s + " = 0", b + " = " + a, e + " = " + a);
+        facts.push(h + " = " + a);
+        return new BoxFacts{numbers: facts, either: texts(noted + " = " + last, "~(J " + last + ")", "", ""), mine: "", words: ""};
+    }
+    if (n == 1) {
+        List<string> facts = texts(p + " = 1", s + " = 0", noted + " < " + last, r + " 0 < " + last);
+        facts.push(a + " = " + b + " + 1");
+        facts.push(e + " = " + b);
+        facts.push(h + " = " + b);
+        return new BoxFacts{numbers: facts, either: box_none(), mine: "J " + last, words: box_words(q, "U " + a)};
+    }
+    if (n == 2) {
+        List<string> facts = texts(p + " = 1", noted + " = " + last, r + " 0 < " + last, b + " = " + a);
+        facts.push(a + " = " + e + " + 1");
+        facts.push(h + " = " + e);
+        return new BoxFacts{numbers: facts, either: texts(s + " = 1", s + " = 2", "", ""), mine: "", words: box_words(q, "U " + a)};
+    }
+    List<string> facts = texts(s + " = 0", noted + " = " + last, r + " 0 = " + last, b + " = " + a);
+    facts.push(e + " = " + a);
+    facts.push(a + " = " + h + " + 1");
+    return new BoxFacts{numbers: facts, either: texts(p + " = 1", p + " = 2", "", ""), mine: "", words: box_words(r, "V " + a)};
+}
+
+// What is so at any time.
+List<string> box_always(string state) {
+    List<string> v = box_state(state);
+    if (v.len() != 10) { return new List<string>(); }
+    return texts(v[0] + " 0 = " + v[2], v[1] + " 0 <= " + v[2], v[3] + " <= " + v[2], "");
+}
+
+List<string> box_all(BoxFacts f) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < f.numbers.len(); i += 1) { out.push(f.numbers[i]); }
+    if (f.either.len() == 2) { out.push(box_or(f.either[0], f.either[1])); }
+    List<string> more = texts(f.mine, f.words, "", "");
+    for (int i = 0; i < more.len(); i += 1) { out.push(more[i]); }
+    return out;
+}
+
+string box_and(List<string> each) {
+    string out = "";
+    for (int i = 0; i < each.len(); i += 1) {
+        if (i > 0) { out = out + " /\\ "; }
+        out = out + "(" + each[i] + ")";
+    }
+    return out;
+}
+
+string box_times(int from, string state) {
+    string out = "(" + box_and(box_all(box_time(from, state))) + ")";
+    if (from < 3) { out = out + " \\/ (" + box_times(from + 1, state) + ")"; }
+    return out;
+}
+
+string box_meaning(string state) { return "(" + box_and(box_always(state)) + ") /\\ (" + box_times(0, state) + ")"; }
+
+string box_spaced(string state) {
+    List<string> v = box_state(state);
+    string out = "";
+    for (int i = 0; i < v.len(); i += 1) { out = out + " " + v[i]; }
+    return out;
+}
+
+List<BoxStep> box_steps() {
+    List<BoxStep> all = new List<BoxStep>();
+    // the program's own kernel
+    all.push(new BoxStep{more: "y", knows: new BoxFacts{numbers: texts("p = 0", "y 0 = q 0", "", ""), either: box_none(), mine: "", words: ""}, to: "y,r,A,N,p,s,a,b,e,h"});
+    all.push(new BoxStep{more: "y z", knows: new BoxFacts{numbers: texts("p = 0", "A < z", "y 0 = z", ""), either: box_none(), mine: "J z", words: box_words("y", "U (a + 1)")}, to: "y,r,z,N,1,s,(a + 1),b,e,h"});
+    all.push(new BoxStep{more: "y z", knows: new BoxFacts{numbers: texts("p = 0", "A < z", "y 0 = z", ""), either: box_none(), mine: "~(J z)", words: ""}, to: "y,r,z,N,p,s,a,b,e,h"});
+    all.push(new BoxStep{more: "", knows: new BoxFacts{numbers: texts("p = 1", "r 0 = A", "", ""), either: box_none(), mine: "", words: ""}, to: "q,r,A,N,2,s,a,b,e,h"});
+    all.push(new BoxStep{more: "", knows: new BoxFacts{numbers: texts("p = 2", "", "", ""), either: box_none(), mine: "", words: ""}, to: "q,r,A,N,0,s,a,b,e,(h + 1)"});
+    // the other one
+    all.push(new BoxStep{more: "", knows: new BoxFacts{numbers: texts("s = 0", "~(q 0 = N)", "", ""), either: box_none(), mine: "J (q 0)", words: ""}, to: "q,r,A,(q 0),p,1,a,(b + 1),e,h"});
+    all.push(new BoxStep{more: "", knows: new BoxFacts{numbers: texts("s = 0", "", "", ""), either: box_none(), mine: "~(J (q 0))", words: ""}, to: "q,r,A,(q 0),p,s,a,b,e,h"});
+    all.push(new BoxStep{more: "", knows: new BoxFacts{numbers: texts("s = 1", "", "", ""), either: box_none(), mine: "", words: ""}, to: "q,r,A,N,p,2,a,b,e,h"});
+    all.push(new BoxStep{more: "y", knows: new BoxFacts{numbers: texts("s = 2", "y 0 = r 0", "", ""), either: box_none(), mine: "", words: ""}, to: "q,y,A,N,p,s,a,b,e,h"});
+    all.push(new BoxStep{more: "y", knows: new BoxFacts{numbers: texts("s = 2", "y 0 = N", "", ""), either: box_none(), mine: "", words: box_words("y", "V (e + 1)")}, to: "q,y,A,N,p,0,a,b,(e + 1),h"});
+    return all;
+}
+
+// What a step says of any relation R of states: one that holds before it holds after it.
+string box_closed(string relation, BoxStep s) {
+    string vars = BOX_STATE;
+    if (s.more != "") { vars = vars + " " + s.more; }
+    return "!" + vars + ". " + relation + box_spaced(BOX_HERE) + " /\\ " + box_and(box_all(s.knows)) + " ==> " + relation + box_spaced(s.to);
+}
+
+string box_runs() {
+    string out = "(R (\\i. 0) (\\i. 0) 0 0 0 0 0 0 0 0)";
+    List<BoxStep> all = box_steps();
+    for (int i = 0; i < all.len(); i += 1) { out = out + " /\\ (" + box_closed("R", all[i]) + ")"; }
+    return out;
+}
+
+export BoxProof box_proof() {
+    AuthorityKernel a = authority_kernel_words();
+    BoxProof g = new BoxProof{a: a, dp: arith_dp_from(a.num), kept: none, question: none, answer: none, once: none, newer: none};
+    ctx_vars(a.ctx, "J", "num -> bool");
+    ctx_vars(a.ctx, "U V", "num -> num -> num");
+    ctx_vars(a.ctx, "q r y", "num -> num");
+    ctx_vars(a.ctx, "A N p s a b e h z x i j k", "num");
+    ctx_vars(a.ctx, "R", "(num -> num) -> (num -> num) -> num -> num -> num -> num -> num -> num -> num -> num -> bool");
+    define(a, "BOX_OK", "\\" + BOX_GIVEN + " " + BOX_STATE + ". " + box_meaning(BOX_HERE));
+    define(a, "BOX_RUN", "\\" + BOX_GIVEN + " " + BOX_STATE + ". !R. " + box_runs() + " ==> R " + BOX_STATE);
+    box_kept(g);
+    box_says(g);
+    g.newer = rule(a, "k i j", texts("i < 16", "", "", ""), box_so(g, thms(given(a, "i < 16"), none, none, none), "k * 16 + i < (k + 1) * 16 + j"));
+    return g;
+}
+
+// |- goal, which follows from the facts by linear arithmetic, or none
+Thm? box_so(BoxProof g, List<Thm> facts, string goal) {
+    HolTerm out = ak(g.a, goal);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { if (let t = mk_imp(hol_concl(facts[i]), out)) { out = t; } }
+    Thm? th = arith_prove(g.dp, out);
+    for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+    return th;
+}
+
+// All that is known in one case of one step.
+export struct BoxCase { List<Thm> numbers; List<Thm> either; List<Thm> mine; List<Thm> words; }
+
+void box_learn(BoxProof g, BoxCase c, BoxFacts f, Thm? all) {
+    List<Thm> each = parts_of(all);
+    if (each.len() != box_all(f).len()) { return; }
+    int n = f.numbers.len();
+    for (int i = 0; i < n; i += 1) { c.numbers.push(each[i]); }
+    if (f.either.len() == 2) {
+        c.either.push(each[n]);
+        n += 1;
+    }
+    if (f.mine != "") {
+        c.mine.push(each[n]);
+        n += 1;
+    }
+    if (f.words != "") { c.words.push(each[n]); }
+}
+
+// The theorem of these that says just that.
+Thm? box_there(BoxProof g, List<Thm> among, string goal) {
+    HolTerm want = ak(g.a, goal);
+    for (int i = 0; i < among.len(); i += 1) { if (hol_tm_eq(hol_concl(among[i]), want)) { return among[i]; } }
+    return none;
+}
+
+// |- one \/ two, for the choice of that kind that this case needs
+Thm? box_choice(BoxProof g, BoxCase c, string one, string two) {
+    AuthorityKernel a = g.a;
+    if (let th = box_there(g, c.either, box_or(one, two))) { return th; }
+    if (let th = box_so(g, c.numbers, one)) { return disj1(th, ak(a, two)); }
+    if (let th = box_there(g, c.mine, two)) { return disj2(ak(a, one), th); }
+    return disj2(ak(a, one), box_so(g, c.numbers, two));
+}
+
+// |- F, if this case cannot be
+Thm? box_never(BoxProof g, BoxCase c) {
+    AuthorityKernel a = g.a;
+    if (let th = box_so(g, c.numbers, "F")) { return th; }
+    if (let differs = box_there(g, c.numbers, "~(q 0 = N)")) {
+        if (let th = mp(not_elim(differs), box_so(g, c.numbers, "q 0 = N"))) { return th; }
+    }
+    List<Thm> numbered = thms(box_so(g, c.numbers, "q 0 = A"), none, none, none);
+    if (c.either.len() == 1) {
+        if (let both = dest_binop(or_const(), hol_concl(c.either[0]))) {
+            BoxCase one = new BoxCase{numbers: xs_with(c.numbers, hol_assume(both.var)), either: new List<Thm>(), mine: c.mine, words: c.words};
+            BoxCase two = new BoxCase{numbers: xs_with(c.numbers, none), either: new List<Thm>(), mine: xs_with(c.mine, hol_assume(both.body)), words: c.words};
+            if (let _arith = box_so(g, xs_with(c.numbers, hol_assume(both.body)), "F")) { two.numbers = xs_with(c.numbers, hol_assume(both.body)); }
+            return disj_cases(c.either[0], box_never(g, one), box_never(g, two));
+        }
+    }
+    // a number is of that core and is not
+    for (int i = 0; i < c.mine.len(); i += 1) {
+        for (int j = 0; j < c.mine.len(); j += 1) {
+            Thm? yes = box_put(g, numbered, c.mine[i]);
+            Thm? no = box_put(g, numbered, c.mine[j]);
+            if (let l = no) { if (hol_tm_eq(hol_concl(l), ak(a, "~(J A)"))) { if (let th = mp(not_elim(l), yes)) { return th; } } }
+        }
+    }
+    return none;
+}
+
+List<Thm> xs_with(List<Thm> some, Thm? more) {
+    List<Thm> out = new List<Thm>();
+    add_all(out, some);
+    add_all(out, thms(more, none, none, none));
+    return out;
+}
+
+// The theorem with one side of these equations put for the other, or as it is.
+Thm? box_put(BoxProof g, List<Thm> eqs, Thm th) {
+    if (let out = rewrite_rule(eqs, th)) { return out; }
+    return th;
+}
+
+// |- the facts of a time in the state that a step leaves
+Thm? box_is(BoxProof g, BoxCase c, int time, string to) {
+    AuthorityKernel a = g.a;
+    BoxFacts f = box_time(time, to);
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < f.numbers.len(); i += 1) { add_all(out, thms(box_so(g, c.numbers, f.numbers[i]), none, none, none)); }
+    if (f.either.len() == 2) { add_all(out, thms(box_choice(g, c, f.either[0], f.either[1]), none, none, none)); }
+    if (f.mine != "") { add_all(out, thms(box_there(g, c.mine, f.mine), none, none, none)); }
+    if (f.words != "") {
+        Thm? same = box_there(g, c.words, f.words);
+        if (let th = same) { out.push(th); } else {
+            Thm? named = box_so(g, c.numbers, "a = e + 1");
+            Thm? in_e = rewrite_with(thms(named, none, none, none), ak(a, f.words));
+            if (c.words.len() > 0) { add_all(out, thms(eq_mp(sym(in_e), c.words[0]), none, none, none)); }
+        }
+    }
+    if (out.len() != box_all(f).len()) { return none; }
+    return all_of(out);
+}
+
+// |- what BOX_OK says after a step, for each of the four times that it can be before it
+void box_kept(BoxProof g) {
+    AuthorityKernel a = g.a;
+    List<BoxStep> all = box_steps();
+    string relation = "BOX_OK " + BOX_GIVEN;
+    List<Thm> closed = new List<Thm>();
+    // where each step leads from each time, or 9 if it cannot be taken then
+    List<string> leads = texts("0999", "1999", "0999", "9993");
+    box_add(leads, texts("9990", "9299", "0993", "9929"));
+    box_add(leads, texts("9929", "9939", "", ""));
+    for (int i = 0; i < all.len(); i += 1) {
+        BoxStep s = all[i];
+        string before = relation + box_spaced(BOX_HERE);
+        string knows = box_and(box_all(s.knows));
+        Thm? both = given(a, before + " /\\ " + knows);
+        Thm? was = eq_mp(meaning(a, "BOX_OK", before), conjunct1(both));
+        Thm? now = none;
+        for (int time = 3; time >= 0; time -= 1) {
+            string is = box_and(box_all(box_time(time, BOX_HERE)));
+            BoxCase c = new BoxCase{numbers: parts_of(conjunct1(was)), either: new List<Thm>(), mine: new List<Thm>(), words: new List<Thm>()};
+            box_learn(g, c, s.knows, conjunct2(both));
+            box_learn(g, c, box_time(time, BOX_HERE), given(a, is));
+            Thm? here = none;
+            int to = leads[i].at(time) - '0';
+            if (to == 9) { here = contr(ak(a, box_meaning(s.to)), box_never(g, c)); } else {
+                List<string> always = box_always(s.to);
+                Thm? base = all_of(thms(box_so(g, c.numbers, always[0]), box_so(g, c.numbers, always[1]), box_so(g, c.numbers, always[2]), none));
+                here = conj(base, box_at_time(g, to, s.to, box_is(g, c, to, s.to)));
+            }
+            if (time == 3) { now = here; } else { now = disj_cases(given(a, "(" + is + ") \\/ (" + box_times(time + 1, BOX_HERE) + ")"), here, now); }
+        }
+        now = mp(disch(ak(a, box_times(0, BOX_HERE)), now), conjunct2(was));
+        string vars = BOX_STATE;
+        if (s.more != "") { vars = vars + " " + s.more; }
+        add_all(closed, thms(rule(a, vars, texts(before + " /\\ " + knows, "", "", ""), folded(a, "BOX_OK", relation + box_spaced(s.to), now)), none, none, none));
+    }
+    if (closed.len() != all.len()) { return; }
+    // at the start all pages are empty
+    string start = "(\\i. 0),(\\i. 0),0,0,0,0,0,0,0,0";
+    Thm? begins = folded(a, "BOX_OK", relation + box_spaced(start), beta_all(box_start(g, start)));
+    string run = "BOX_RUN " + BOX_GIVEN + " " + BOX_STATE;
+    Thm? any = beta_all(spec(ak(a, relation), unfolded(a, "BOX_RUN", run)));
+    List<Thm> needs = thms(begins, none, none, none);
+    add_all(needs, closed);
+    g.kept = rule(a, BOX_GIVEN + " " + BOX_STATE, texts(run, "", "", ""), mp(any, all_of(needs)));
+}
+
+void box_add(List<string> to, List<string> more) { for (int i = 0; i < more.len(); i += 1) { to.push(more[i]); } }
+
+// |- box_times(0, state), from the facts of one of them
+Thm? box_at_time(BoxProof g, int time, string state, Thm? th) {
+    AuthorityKernel a = g.a;
+    Thm? out = th;
+    if (time < 3) { out = disj1(out, ak(a, box_times(time + 1, state))); }
+    for (int i = time - 1; i >= 0; i -= 1) { out = disj2(ak(a, box_and(box_all(box_time(i, state)))), out); }
+    return out;
+}
+
+Thm? box_start(BoxProof g, string start) {
+    AuthorityKernel a = g.a;
+    List<string> always = box_always(start);
+    List<Thm> zero = new List<Thm>();
+    BoxFacts f = box_time(0, start);
+    box_add(always, f.numbers);
+    for (int i = 0; i < always.len(); i += 1) {
+        Thm? plain = beta_norm(ak(a, always[i]));
+        if (let p = plain) { if (let r = rhs_of(hol_concl(p))) { add_all(zero, thms(eq_mp(sym(plain), arith_prove(g.dp, r)), none, none, none)); } }
+    }
+    if (zero.len() != 8) { return none; }
+    Thm? base = all_of(thms(zero[0], zero[1], zero[2], none));
+    List<Thm> rest = thms(zero[3], zero[4], zero[5], zero[6]);
+    add_all(rest, thms(zero[7], disj1(box_so(g, new List<Thm>(), "0 = 0"), ak(a, "~(J 0)")), none, none));
+    return conj(base, box_at_time(g, 0, start, all_of(rest)));
+}
+
+// What BOX_OK gives to whoever reads, and to whoever counts.
+void box_says(BoxProof g) {
+    AuthorityKernel a = g.a;
+    string run = "BOX_RUN " + BOX_GIVEN + " " + BOX_STATE;
+    Thm? was = eq_mp(meaning(a, "BOX_OK", "BOX_OK " + BOX_GIVEN + " " + BOX_STATE), mp(at(a, BOX_GIVEN + " " + BOX_STATE, g.kept), given(a, run)));
+    string reads = "s = 1 /\\ ~(x = 0)";
+    string hears = "p = 2 /\\ ~(x = 0)";
+    string counts = "b <= a /\\ a <= b + 1 /\\ e <= b /\\ b <= e + 1 /\\ h <= e /\\ e <= h + 1 /\\ (p = 0 ==> b = a /\\ e = a /\\ h = a)";
+    Thm? question = none;
+    Thm? answer = none;
+    Thm? once = none;
+    for (int time = 3; time >= 0; time -= 1) {
+        string is = box_and(box_all(box_time(time, BOX_HERE)));
+        Thm? here = given(a, is);
+        BoxCase c = new BoxCase{numbers: parts_of(conjunct1(was)), either: new List<Thm>(), mine: new List<Thm>(), words: new List<Thm>()};
+        box_learn(g, c, box_time(time, BOX_HERE), here);
+        Thm? q = box_read(g, c, time == 2, "s = 1", "q x = U b x", "a", "b");
+        Thm? r = box_read(g, c, time == 3, "p = 2", "r x = V b x", "a", "b");
+        List<Thm> n = new List<Thm>();
+        List<string> each = texts("b <= a", "a <= b + 1", "e <= b", "b <= e + 1");
+        box_add(each, texts("h <= e", "e <= h + 1", "", ""));
+        for (int i = 0; i < each.len(); i += 1) { add_all(n, thms(box_so(g, c.numbers, each[i]), none, none, none)); }
+        Thm? idle = none;
+        if (time == 0) { idle = all_of(thms(box_so(g, c.numbers, "b = a"), box_so(g, c.numbers, "e = a"), box_so(g, c.numbers, "h = a"), none)); } else {
+            c.numbers = xs_with(c.numbers, given(a, "p = 0"));
+            idle = contr(ak(a, "b = a /\\ e = a /\\ h = a"), box_never(g, c));
+        }
+        add_all(n, thms(disch(ak(a, "p = 0"), idle), none, none, none));
+        Thm? o = none;
+        if (n.len() == 7) { o = all_of(n); }
+        if (time == 3) {
+            question = q;
+            answer = r;
+            once = o;
+            continue;
+        }
+        string cases = "(" + is + ") \\/ (" + box_times(time + 1, BOX_HERE) + ")";
+        question = disj_cases(given(a, cases), q, question);
+        answer = disj_cases(given(a, cases), r, answer);
+        once = disj_cases(given(a, cases), o, once);
+    }
+    HolTerm times = ak(a, box_times(0, BOX_HERE));
+    question = mp(disch(times, question), conjunct2(was));
+    answer = mp(disch(times, answer), conjunct2(was));
+    once = mp(disch(times, once), conjunct2(was));
+    string vars = BOX_GIVEN + " " + BOX_STATE;
+    g.question = rule(a, vars + " x", texts(run, reads, "", ""), question);
+    g.answer = rule(a, vars + " x", texts(run, hears, "", ""), answer);
+    if (let o = once) { if (hol_tm_eq(hol_concl(o), ak(a, counts))) { g.once = rule(a, vars, texts(run, "", "", ""), o); } }
+}
+
+// |- what lies there, if this is the time at which it is read, or else because it is not
+Thm? box_read(BoxProof g, BoxCase c, bool then, string reads, string goal, string from, string to) {
+    AuthorityKernel a = g.a;
+    Thm? asked = given(a, reads + " /\\ ~(x = 0)");
+    if (!then || c.words.len() != 1) {
+        BoxCase d = new BoxCase{numbers: xs_with(c.numbers, conjunct1(asked)), either: c.either, mine: c.mine, words: c.words};
+        return contr(ak(a, goal), box_never(g, d));
+    }
+    Thm? word = mp(at(a, "x", c.words[0]), conjunct2(asked));
+    return eq_mp(rewrite_with(thms(box_so(g, c.numbers, from + " = " + to), none, none, none), concl_or(word, ak(a, goal))), word);
+}
+
+HolTerm concl_or(Thm? th, HolTerm other) {
+    if (let t = th) { return hol_concl(t); }
+    return other;
+}

@@ -85,7 +85,7 @@ string starts() { return world("STARTS_SAFELY"); }
 // All that the start is assumed to say, for the head of a rule.
 List<string> begun() { return texts(BOOKS, starts(), "", ""); }
 
-export PlanStart plan_start_theory() { return plan_start_network(plan_start_windows(plan_start_robot(plan_start_from(authority_kernel_theory())))); }
+export PlanStart plan_start_theory() { return plan_start_network(plan_start_windows(plan_start_robot(plan_start_motors(plan_start_from(authority_kernel_theory()))))); }
 
 // What the rest builds on, from a.within alone: the one theorem about the kernel's operations that is used here.
 export PlanStart plan_start_from(AuthorityKernel a) {
@@ -103,12 +103,17 @@ export PlanStart plan_start_from(AuthorityKernel a) {
     return p;
 }
 
-// The theorems about a robot's parts and its motors.
-export PlanStart plan_start_robot(PlanStart p) {
+// The theorems about who can ask for what moves a robot.
+export PlanStart plan_start_motors(PlanStart p) {
     p.motors = only_role(p, "DOOR_Motors", "ROLE_MotionGate");
     p.reset = only_role(p, "DOOR_Reset", "ROLE_ResetControl");
     p.command = only_role(p, "DOOR_Command", "ROLE_Controller");
     p.lower = only_role(p, "DOOR_Lower", "ROLE_StopController");
+    return p;
+}
+
+// Those about its parts, and who has the motors' registers.
+export PlanStart plan_start_robot(PlanStart p) {
     ps_registers(p);
     ps_robot(p);
     return p;

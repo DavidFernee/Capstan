@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kernel_ops import Terms, spread  # noqa: E402
 
-FIELDS = ["kf", "ke", "ft", "tp", "pe", "me", "tf", "tn", "tk", "ni", "np", "us", "fi", "sz", "nr", "rt", "en"]
+FIELDS = ["kf", "ke", "ft", "tp", "pe", "me", "tf", "tn", "tk", "ni", "np", "us", "fi", "sz", "nr", "rt", "en", "ms", "mz"]
 PAGE = 4096
 NX, PXN, UXN, CLOSED = 1 << 63, 1 << 53, 1 << 54, 3 << 60
 # by use: code, constants, data, registers, window, view. x86: present 1, writable 2, for programs 4, uncached 24.

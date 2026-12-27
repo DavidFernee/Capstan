@@ -88,6 +88,8 @@
 - Schooner: roles for a browser's two windows (`docs/schooner/RFC-schooner-network-plan.md` §2.2). `Browser` reaches the plan's list, whose entries
   may cover the names below them. `Visitor` reaches one site, which the person approves, and is started afresh for each: wiped memory, new places, the
   same check of every map as at the start (`tests/helm/visit.py`). That only the approver can approve is proved for the plan's source. No browser runs in them yet.
+- HOL: `lib/hol/across.cap` proves that a question between Schooner's processor cores reaches its service once and whole, and so does its answer (CR-3). Writing
+  it found that with three or more cores a core that was not asked could read a question while the next one was being written; that is mended.
 - Schooner: a plan may name all of `gov` or `int` for the browser, whose registries hand out names to their own kind only. A program that starts afresh is wiped
   and filled in its own time, so the others stand still for 11 ms and not 61.
 - Schooner: what only the person may allow is asked by a program of its own, the approver, on a screen of its own (`docs/schooner/RFC-schooner-robot.md` §9.5).
@@ -98,4 +100,13 @@
   given (`tests/helm/sound.py`). Nothing records.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
   answer. The proof is about the plan's source.
+- Schooner: a window has its pages. An app draws in them, the desktop reads them with one instruction, and the processor stops everyone else
+  (`docs/schooner/RFC-schooner-windows.md` §6, `tests/helm/windows.py`).
+- Schooner: an app with a window may run on another processor core than the desktop, so that the desktop can have a core of its own
+  (`docs/schooner/RFC-schooner-windows.md` §5.1, `tests/helm/windows_cores.py`). Works on QEMU's ARM board.
+- HOL: `lib/hol/cores.cap` proves that the programs of two of Schooner's processor cores share no memory but a window, or a device that both plans
+  name, and that the one that looks at a window from another core can neither write nor run it.
+- Schooner: every call to a service has a time limit, which no plan and no program can change or leave out. Whoever waits longer is told that no answer
+  comes, on any core, and a late answer reaches nobody (`docs/schooner/RFC-schooner-robot.md` §9.6, `tests/helm/late.py`).
+- `tests/helm/kernel_ops.py` also covers closing a door, ending a program and starting one afresh: its random requests had never made those.
 - `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

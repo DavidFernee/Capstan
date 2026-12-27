@@ -409,8 +409,8 @@ void answer(Stack s) {
 
 // ---- The program ----
 
-// One round of everything. Returns whether there was anything to do.
-bool turn(Stack s) {
+// Answer what programs ask now. Returns whether there was anything.
+bool listen(Stack s) {
     bool any = false;
     if (s.place.visitor != NO_WINDOW && receive_now(door_number(Door.Approve)) == SAID_DONE) {
         approve(s);
@@ -421,11 +421,18 @@ bool turn(Stack s) {
         answer(s);
         any = true;
     }
+    return any;
+}
+
+// One round of everything. Returns whether there was anything to do.
+bool turn(Stack s) {
+    bool any = listen(s);
     for (int n = 0; n < FRAMES_A_TURN; n += 1) {
         List<Tainted int> words = new List<Tainted int>();
         int long = wire_next(words);
         if (long == 0) { break; }
         take_frame(s, frame_of(words, long));
+        listen(s);                          // one frame or one step may take long, for its arithmetic with keys, and a call that waits too long is ended
         any = true;
     }
     for (int i = 0; i < s.askers.len(); i += 1) {
@@ -436,6 +443,7 @@ bool turn(Stack s) {
         if (a.stage == 1 && now_ms() > a.began + LONGEST) { refuse(a, "the request never came whole"); }
         if (let e = a.running) { any = send_all(s, e) || any; }
         step(s, a);
+        any = listen(s) || any;
     }
     List<Ending> left = new List<Ending>();
     for (int i = 0; i < s.endings.len(); i += 1) {

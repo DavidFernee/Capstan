@@ -14,6 +14,7 @@ const int QUIET = 1000000;              // this long without a question from the
 const int APART = 300000;               // between what the cores say if nothing starts: they have one serial line
 const int ASKER = 3;                    // the honest program of the first core; the one before it is on the second
 const int PLANNING_TIME = 5000;
+const int NETWORK_CORE = 1;             // the test makes a third core of it too
 
 Plan plan() {
     Plan p = new Plan{
@@ -21,7 +22,7 @@ Plan plan() {
         chip: 0, safety_time: 100, control_time: 100, planning_time: PLANNING_TIME, network_time: 4800, front_time: 0
     };
     p.programs.push(new PlanProgram{role: Role.Planner, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
-    p.programs.push(new PlanProgram{role: Role.Network, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: NETWORK_CORE, spares: 0});
     p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1, spares: 0});
     p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1, spares: 0});
@@ -51,7 +52,7 @@ List<string> watch(Live l) {
         int i = live_until(l, live_time(l) + 10000);
         int now = 0;
         for (int k = 0; k < l.boxes.taken.len(); k += 1) { now += l.boxes.taken[k] + l.boxes.asked[k]; }
-        if (now != questions || (l.ended[ASKER - machine_core()] == STILL_RUNNING)) { heard_last = live_time(l); }
+        if (now != questions || (machine_core() < 2 && l.ended[ASKER - machine_core()] == STILL_RUNNING)) { heard_last = live_time(l); }
         questions = now;
         if (i < 0) { continue; }
         Running r = live_program(l, i);
@@ -96,7 +97,7 @@ int main() {
             case Programs(programs) {
                 Live l = live_new(system, p, programs);
                 List<string> heard = watch(l);
-                while (machine_core() == 0 && machine_box(1, BOX_SPOKEN) == 0 && live_time(l) < 2 * END) { machine_rest(1000); }
+                while (machine_core() + 1 < machine_cores() && machine_box(machine_core() + 1, BOX_SPOKEN) == 0 && live_time(l) < 2 * END) { machine_rest(1000); }
                 for (int i = 0; i < heard.len(); i += 1) { println(heard[i]); }
                 flush();
                 machine_set_box(BOX_SPOKEN, 1);

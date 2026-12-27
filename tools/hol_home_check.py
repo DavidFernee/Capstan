@@ -245,7 +245,7 @@ def layout(home):
 
 def no_other_way(root, home):
     start = open(os.path.join(root, START)).read()
-    if start.count("export Begun start_in_rooms(List<string> images, List<Room> rooms) {\n" + ENTER) != 1:
+    if start.count("export Begun start_with_windows(List<string> images, List<Room> rooms, Windows elsewhere) {\n" + ENTER) != 1:
         raise Refused(f"{START}: programs must start only after the check of the kernel's own map")
     pages = {const: int(value) for const, value in re.findall(r"^(?:export )?const int (\w+) = (\d+);", start, re.M)}
     if (start.count("int sound_page() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }") != 1

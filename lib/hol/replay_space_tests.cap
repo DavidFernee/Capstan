@@ -1,17 +1,19 @@
-// Run only in a logging build (see tests/run.sh): the theorems about memory maps are re-derived by the
-// checker that shares no code with the proof kernel, and what it derived is the proof kernel's statement.
+// Run only in a logging build (see tests/run.sh): the theorems about programs' memory maps are re-derived by the checker that shares no
+// code with the proof kernel, and what it derived is the proof kernel's statement. Here those about one program: each page that it
+// reaches is one of its parts', no table can be in reach, and its map is all there. replay_space_apart_tests.cap has those about two
+// programs, which rest on the first of these: all at once need more memory than a test machine has.
 import "space.cap";
 import "serialise.cap";
 import "replay.cap";
 import "thm_stmt.cap";
 
-test "replay: maps that pass keep programs apart, and nothing that can be written can be run" {
+test "replay: maps that pass give each program its own parts, and nobody a table" {
     assert(hol_logging());
-    SpaceProof s = space_proof();
-    Thm? all = conj(s.closed, conj(s.own, conj(s.apart, conj(s.viewer, conj(s.writer, conj(s.dep, s.fixed))))));
-    if (let th = all) {
+    SpaceProof s = space_tables_from(authority_kernel_words());
+    if (let th = conj(s.closed, conj(s.own, s.fixed))) {
         Replay st = replay_new();
-        assert(hol_hyp_count(th) == 0 && replay_cert(st, serialise(th, 0), "th") == "ok");
+        assert(hol_hyp_count(th) == 0);
+        assert(replay_cert(st, serialise(th, 0), "th") == "ok");
         assert(replay_statement(st, "th") == thm_statement(th));
     } else {
         assert(false);

@@ -891,7 +891,7 @@ const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at
 // (rt_take_free), so the merged blocks are used before the heap grows. A word of its own,
 // outside the free-list heads the fast path indexes by block size. Every sweep sets it.
 const int RT_D_MERGED = 5048;
-const int RT_D_ACTORS = 5056;       // the actor runtime's own memory, or 0 (concurrency step N2)
+const int RT_D_ACTORS = 5056;          // the actor runtime's own memory, or 0 (concurrency step N2)
 const int RT_D_QUOTA = 5064;           // the most this heap may hold, or 0 for no limit but its end
 const int RT_D_SINCE = 5072;           // RT_D_ALLOCATED when RT_D_LIVE was counted
 const int RT_D_STEPS = 5080;           // what a handler may still do (concurrency step N3)
@@ -1558,6 +1558,12 @@ void rt_verify_minor(int frame, int ret, int sp, int stack) {
 // collection takes grows with what has been allocated since the last.
 int schooner_least_room() { return 4194304; }
 
+// Whether blocks of more than 4 KiB that live on add to how much is allocated before the next collection. Not in a program
+// for Schooner: a collection takes time for each block, so what is allocated between two follows how much there is in small
+// blocks. One that holds a few large lists, such as pictures, would else make a million small blocks before the next
+// collection, and then stand still while they are looked at.
+int schooner_large_count() { return 1; }
+
 // The heap a full-only collector lets the program reach before it collects again, with L
 // the live size at the last full collection: L + max(L, schooner_least_room()). The generational
 // policy keeps within it (GENERATIONAL-GC.md §3).
@@ -1615,6 +1621,8 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
         // between collections (the bound and why it is not tighter: GENERATIONAL-GC.md §3).
         // Near the limit, sooner, as rt_sweep decides.
         int room = rt_gc_budget() - rt_word(RT_D_LIVE);
+        int swept = rt_word(RT_D_TRIGGER) - rt_word(RT_D_ALLOCATED);
+        if (schooner_large_count() == 0 && room > swept) { room = swept; }
         int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
         if (room > left) { room = left; }
         if (room < schooner_least_room()) { room = schooner_least_room(); }
@@ -1669,6 +1677,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     int nblk = 0;
     int smallest = 0;
     int largest = 0;
+    int large = 0;
     // A marked header is odd; the free descriptor must not look like one.
     if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
     while (end - p >= 16) {
@@ -1685,6 +1694,7 @@ void rt_sweep(bool clear_marks, bool merge) {
             // generations are off.
             if (clear_marks) { rt_poke(p, hdr - 1); }
             live += size;
+            if (size > 4096) { large += size; }
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
                 // more becomes one large block (rt_free_block), and so, near the limit, does
@@ -1749,6 +1759,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     // limit would have only the holes between live blocks to offer, and a block larger
     // than any hole could not be placed however much was free. The top stays free for it.
     int room = live;
+    if (schooner_large_count() == 0) { room = live - large; }
     int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
     if (room > left) { room = left; }
     if (room < schooner_least_room()) { room = schooner_least_room(); }
@@ -4383,7 +4394,7 @@ int rt_actor_start_file(int what, RtHost d, string path, string data, int max, b
     RtHost own = rt_actor_as_host(rt_actor_parcel_ref(parcel, rt_area_word(parcel + 24)));
     own.fd = -1;
     if (closed == 0) { own.fd = rt_sys_fcntl(d.fd, 1030, 3); }       // F_DUPFD_CLOEXEC
-    own.domain = -1;                        // the directory above a temporary one stays with the Directory
+    own.domain = -1;                                                 // the directory above a temporary one stays with the Directory
     int at = rt_actor_record(96);
     RtFileJob f = rt_actor_as_file(at);
     f.at = at;
@@ -4813,7 +4824,7 @@ int rt_actor_schedule_seeded(RtWorld w) {
         if (k < timer) {
             rt_actor_timer_seeded(w);
         } else if (k < timer + line) {
-            while (!rt_actor_line_take()) { }
+            while (!rt_actor_line_take()) {}
         } else if (let f = rt_actor_files_next(w, k - timer - line)) {
             rt_actor_file_do(w, f);
         }
@@ -4888,7 +4899,7 @@ void rt_actor_batch(RtWorld w, RtActor a) {
             more = false;
         }
         if (!more && a.streams > 0) { rt_actor_outside_changed(w); }     // its streams have rested
-        rt_actor_settle();                  // a may be gone
+        rt_actor_settle();                                               // a may be gone
         if (w.verify && w.running == 1) { rt_actor_laws(w); }
     }
 }

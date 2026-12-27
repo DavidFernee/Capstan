@@ -12,7 +12,7 @@ const int DEVICE = 20000;
 Machine machine(bool arm, int table_pages) {
     Processor processor = Processor.X86;
     if (arm) { processor = Processor.Arm; }
-    return new Machine{processor: processor, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: TABLES, table_pages: table_pages, programs_end: MEMORY_END, memory_end: MEMORY_END};
+    return new Machine{processor: processor, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: TABLES, table_pages: table_pages, programs_end: MEMORY_END, memory_end: MEMORY_END, machine_first: 0, machine_end: MEMORY_END};
 }
 
 Image image_of(int first, Use last) {
@@ -278,7 +278,28 @@ test "on ARM each page allows what its use allows, and only devices may lie belo
         }
     }
     on.kernel_first = 512;
+    // what lies there is another core's
+    assert(refusal(build_on(changed(0, 1, Use.Registers, 100, 1), on, 1)) == "a device lies in memory");
+    on.machine_first = 512;
     assert(refusal(build_on(changed(0, 1, Use.Data, 100, 1), on, 1)) == "a part lies outside the memory for programs");
     assert(refusal(build_on(changed(0, 1, Use.Registers, 100, 1), on, 1)) == "built 2");
     assert(refusal(build_on(changed(0, 1, Use.Registers, 511, 2), on, 1)) == "a part lies in the kernel's memory or beyond the machine's");
+}
+
+test "a program may look at a window behind its core's part of the memory, and only look, and only there" {
+    Machine on = machine(true, 64);
+    on.machine_end = MEMORY_END + 100;
+    match (build_on(changed(0, 1, Use.View, MEMORY_END + 98, 2), on, 7)) {
+        case Refused(why) { assert(why == "built"); }
+        case Safe(s) {
+            int entry = walk(s, 0, s.places[0][1]);
+            assert((entry & ARM_READ_ONLY) != 0 && (entry & ARM_PROGRAMS_NEVER_RUN) != 0 && page_of(entry) == MEMORY_END + 98);
+        }
+    }
+    assert(refusal(build_on(changed(0, 1, Use.View, MEMORY_END + 98, 3), on, 1)) == "a window lies beyond the machine's memory");
+    assert(refusal(build_on(changed(0, 1, Use.View, MEMORY_END - 1, 2), on, 1)) == "a part lies outside the memory for programs");
+    assert(refusal(build_on(changed(0, 1, Use.Window, MEMORY_END + 98, 2), on, 1)) == "a part lies outside the memory for programs");
+    assert(refusal(build_on(changed(0, 1, Use.Data, MEMORY_END + 98, 2), on, 1)) == "a part lies outside the memory for programs");
+    assert(refusal(build_on(changed(0, 1, Use.Code, MEMORY_END + 98, 2), on, 1)) == "a part lies outside the memory for programs");
+    assert(refusal(build_on(changed(0, 1, Use.Registers, MEMORY_END + 99, 2), on, 1)) == "a device lies in memory");
 }

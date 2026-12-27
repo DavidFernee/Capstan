@@ -17,7 +17,9 @@ import "objects.cap";
 import "plan.cap";
 import "program.cap";
 import "sched.cap";
+import "space.cap";
 import "start.cap";
+import "windows.cap";
 
 export const int STILL_RUNNING = -1;
 const int READY_RUNS = 4;
@@ -49,6 +51,10 @@ export struct Live {
     int desktop;                // the program that says which one does, or -1
     bool pressed;               // whether the person has pressed something since it last said so
     int visitor;                // the program that the approver can have started afresh, or -1
+    List<int> asked_at;         // when each program began the wait that it is in now for a service on this core, and at which door
+    List<int> asks_for;
+    List<int> question;         // of a program on another core: the number of the question that this is about
+    int counted;                // the round in which the kernel last looked whether any has waited too long
     int listened;               // the round in which the kernel last looked how far the sound chip is,
     int played;                 // ... and the moment of its pages that it was at
     Attention attention;        // whose screen the person sees, and who is told what they press
@@ -73,7 +79,11 @@ int chip_for(Plan p, int program) {
 }
 
 // Whether a program makes keys, and so needs the fine clock: Seachest draws chance from it.
-bool makes_keys(Plan p, int program) { return p.programs[program].role == Role.Storage || (p.programs[program].role == Role.Network && place_words(p).len() > 0); }
+// The approver does for what it says to the person's phone.
+bool makes_keys(Plan p, int program) {
+    Role role = p.programs[program].role;
+    return role == Role.Storage || role == Role.Approver || (role == Role.Network && place_words(p).len() > 0);
+}
 
 // A site as the network program is told of it: the badge of the program that may reach it, whether it may reach the names below too, how
 // long the name is, and the name.
@@ -117,6 +127,48 @@ void add_name(List<int> words, string name) {
     }
 }
 
+// The badge that comes with a program's requests, by which the desktop knows its window too, or 0 if it has no window.
+int window_badge(Plan p, int program) {
+    if (p.programs[program].window > 0) { return program + 1; }
+    return 0;
+}
+
+Core this_core() { return new Core{core: machine_core(), begins: all_memory_first(), share: machine_share()}; }
+
+// Where the windows are that one core's program draws and another's looks at.
+Windows windows_of(Plan p, List<int> mine) {
+    Windows w = windows_here(0);
+    for (int n = 0; n < mine.len(); n += 1) { w.places.push(window_place(p, this_core(), mine[n])); }
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        int place = window_place(p, this_core(), i);
+        if (place >= 0 && desktop_core(p) == machine_core()) { w.others.push(new View{badge: window_badge(p, i), first: place, pages: p.programs[i].window}); }
+    }
+    return w;
+}
+
+// The reason the windows are not those of the plan, or "". `mine` says which program of the plan each of these is.
+string windows_seen_wrong(Plan p, List<int> mine, List<Running> programs) {
+    List<Image> parts = new List<Image>();              // by the plan's order; what another core runs has no window
+    for (int i = 0; i < p.programs.len(); i += 1) { parts.push(new Image{parts: new List<Part>()}); }
+    for (int n = 0; n < programs.len(); n += 1) {
+        List<Part> l = program_parts(programs[n].loaded).parts;
+        for (int k = 0; k < l.len(); k += 1) { if (l[k].use == Use.Window || l[k].use == Use.View) { parts[mine[n]].parts.push(l[k]); } }
+    }
+    string fault = windows_fault(p, this_core(), parts);
+    if (fault != "") { return fault; }
+    for (int n = 0; n < programs.len(); n += 1) {       // and the desktop knows each by the badge of the program that draws it
+        List<View> views = programs[n].loaded.views;
+        for (int k = 0; k < views.len(); k += 1) {
+            int i = views[k].badge - 1;
+            // One on another core has the badge that comes with its requests, and the place that follows from the plan.
+            bool right = i >= 0 && i < p.programs.len() && p.programs[i].core != machine_core() && window_place(p, this_core(), i) == views[k].first && p.programs[i].window == views[k].pages;
+            for (int m = 0; m < programs.len(); m += 1) { if (mine[m] == i && programs[m].loaded.window_first == views[k].first && programs[m].loaded.room.window == views[k].pages) { right = true; } }
+            if (!right) { return "the desktop takes a window for another program's"; }
+        }
+    }
+    return "";
+}
+
 // Start a plan's programs, each with the memory that the plan says and no other, and look again at what each got.
 export Begun start_planned(Plan p, List<string> images) { return start_with_key(p, images, new List<int>()); }
 
@@ -142,8 +194,6 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     string fault = plan_fault(p);
     if (fault == "" && p.chip > 0 && !is_key(key)) { fault = "storage needs a key"; }
     if (fault == "" && p.chip == 0 && key.len() > 0) { fault = "a key is given to a plan without storage"; }
-    // Until windows get their pages (RFC-schooner-windows.md, W-2), and windows_fault of windows.cap has looked at them.
-    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].window > 0) { fault = "no pages are given to windows yet"; } }
     if (fault != "") { return Begun.Not(fault); }
     if (images.len() != p.programs.len()) { return Begun.Not("the plan names other programs"); }
     if (cores_of(p) != machine_cores()) { return Begun.Not("the plan is for another number of cores"); }
@@ -162,21 +212,23 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     for (int n = 0; n < mine.len(); n += 1) {
         int i = mine[n];
         their_images.push(images[i]);
-        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor, sound: p.programs[i].role == Role.Sound});
+        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor, window: p.programs[i].window, badge: window_badge(p, i), looks: p.programs[i].role == Role.Screen, sound: p.programs[i].role == Role.Sound});
     }
-    match (start_in_rooms(their_images, rooms)) {
+    match (start_with_windows(their_images, rooms, windows_of(p, mine))) {
         case Not(why) { return Begun.Not(why); }
         case Programs(programs) {
             for (int n = 0; n < programs.len(); n += 1) {
                 int i = mine[n];
                 Loaded l = programs[n].loaded;
-                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && shown_pages(l.room) == shown_in(p, i) &&
+                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && shown_pages(l.room) == shown_in(p, i) && l.room.window == p.programs[i].window &&
                     l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.sound == (p.programs[i].role == Role.Sound) && l.room.keys == makes_keys(p, i);
                 if (p.programs[i].role == Role.Storage) { programs[n].told = storage_words(p, key); }
                 if (p.programs[i].role == Role.Network) { programs[n].place = place_words(p); }
                 if (p.programs[i].role == Role.Network) { for (int k = 0; k < p.sites.len(); k += 1) { programs[n].sites.push(site_words(p.sites[k])); } }
                 if (!as_planned) { return Begun.Not("a program has other memory than its plan says"); }
             }
+            fault = windows_seen_wrong(p, mine, programs);
+            if (fault != "") { return Begun.Not(fault); }
             if (!all_in_place(machine_cores())) { return Begun.Not("another core does not start"); }
             return Begun.Programs(programs);
         }
@@ -190,7 +242,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         system: system, programs: programs, here: new List<int>(all, -1), spares: new List<int>(all, 0), next_spare: new List<int>(all, 0), last_stop: new List<int>(all, STILL_RUNNING), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(all, false), asked: new List<bool>(all, false), ended: new List<int>(all, STILL_RUNNING),
         slowest: new List<int>(all, 0), desk: desk, began: 0, rate: desk.rate,
-        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, attention: new_attention(-1, -1), listened: -1, played: 0
+        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, attention: new_attention(-1, -1), asked_at: new List<int>(all, 0), asks_for: new List<int>(all, 0), question: new List<int>(all, 0), counted: -1, listened: -1, played: 0
     };
     int next = 0;
     int approver = -1;
@@ -344,12 +396,17 @@ int visit_afresh(Live l, int asker) {
 int come_forward(Live l, int asker, int badge) {
     if (asker != l.desktop || !l.pressed) { return SAID_NOT_ALLOWED; }
     if (badge < 0 || badge > l.apps.len()) { return SAID_BAD_ARGUMENT; }
-    bool set = false;
-    if (badge == 0) { set = sched_front(l.system.schedule, 0, SCHED_IDLE); }
-    else if (l.apps[badge - 1]) { set = sched_front(l.system.schedule, l.domains[badge - 1], l.threads[badge - 1]); }
-    if (!set) { return SAID_BAD_ARGUMENT; }
+    if (badge > 0 && !l.apps[badge - 1]) { return SAID_BAD_ARGUMENT; }
+    if (!to_front(l, badge)) { return SAID_BAD_ARGUMENT; }
+    if (machine_cores() > 1) { tell_front(l.boxes, badge); }
     l.pressed = false;
     return SAID_DONE;
+}
+
+// Give this core's front slots to the app with this badge, or to nobody if there is none or another core runs it.
+bool to_front(Live l, int badge) {
+    if (badge > 0 && l.apps[badge - 1] && l.here[badge - 1] >= 0) { return sched_front(l.system.schedule, l.domains[badge - 1], l.threads[badge - 1]); }
+    return sched_front(l.system.schedule, 0, SCHED_IDLE);
 }
 
 // The time that a program is told: when this round of the schedule began. That is the same whatever the kernel or
@@ -398,6 +455,36 @@ void look_elsewhere(Live l) {
         set_message_word(r.loaded, MESSAGE_START, l.answer.start);
     }
     serve_elsewhere(l.boxes, l.system, l.desk);
+    if (l.desktop >= 0 && l.here[l.desktop] < 0) {
+        int badge = front_told(l.boxes, l.boxes.runs_on[l.desktop]);
+        if (badge >= 0 && !to_front(l, badge)) { println("Schooner: no app could come to the front"); }
+    }
+}
+
+// Once in each round of the schedule, in the network programs' time: whoever has waited too long for a service on this core learns that no
+// answer will come (`door_patience`). A program of another core waits here too, by the thread that stands for it, so its answer
+// goes back the way that every answer does.
+void end_long_waits(Live l) {
+    int round = l.system.schedule.now / l.system.schedule.frame;
+    if (l.system.schedule.slot != LOOKS_IN || l.counted == round) { return; }
+    l.counted = round;
+    for (int i = 0; i < l.here.len(); i += 1) {
+        if (l.here[i] < 0 && l.boxes.open[i] && l.question[i] != l.boxes.taken[i]) {
+            l.question[i] = l.boxes.taken[i];
+            began_to_wait(l, i, l.boxes.taken[i] % PLAN_DOORS);
+        }
+        if ((l.here[i] < 0 && !l.boxes.open[i]) || (l.here[i] >= 0 && !l.waits[i])) { continue; }
+        if (l.asks_for[i] < 0 || l.system.schedule.now - l.asked_at[i] <= door_patience(door_at(l.asks_for[i]))) { continue; }
+        KResult r = k_late(l.system.kernel, l.system.threads[i]);
+        if (r != KResult.Done && r != KResult.BadArgument) { println("Schooner: a program that waits is not there"); }     // or it has its answer already
+        l.asks_for[i] = -1;
+    }
+}
+
+// Program `i` waits from now on, for the service behind this door, or with -1 for something that may take for ever.
+void began_to_wait(Live l, int i, int door) {
+    l.asked_at[i] = l.system.schedule.now;
+    l.asks_for[i] = door;
 }
 
 // Whether program `i` asks a service on another core, and may: then its question is on its way, and it waits. All else, what is
@@ -428,6 +515,7 @@ void decide(Live l) {
     Scheduler s = l.system.schedule;
     sched_pick(s);
     if (machine_cores() > 1) { look_elsewhere(l); }
+    end_long_waits(l);
     listen(l);
     l.until = s.now + s.allowed;
     if (s.thread == SCHED_IDLE) {
@@ -496,10 +584,13 @@ export int live_until(Live l, int end) {
             decision_over(l, true);
             continue;
         }
+        int door = -1;
+        if (register_of(r, REG_RAX) == ASK_SEND) { door = register_of(r, REG_RDI); }
         match (answer_request(l.system.kernel, l.system.threads[i], r, l.desk, time_told(l))) {
             case GoesOn {}
             case Rests {
                 l.waits[i] = !runnable(l.system.kernel, l.system.threads[i]);
+                if (l.waits[i]) { began_to_wait(l, i, door); }
                 decision_over(l, true);
             }
             case Ended {
