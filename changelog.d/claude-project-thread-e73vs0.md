@@ -67,3 +67,5 @@
   yet fold as far as measured runners' as the leg comes through, so it is for a game to ask for; without it everybody runs as measured people do.
 - Keel athletes: in a tight turn a planted foot pivots on its ball, so the knees no longer cross, and somebody stopping hard from 6.5 m/s no longer sinks into a crouch (found by the football work). Over twenty-two drills one thing is left
   that no body can do, from two.
+- Keel athletes: how far joints go comes of training too. An hour of stretching a week loosens somebody in weeks, a dancer's joints take years and go again if they stop, and past 58 joints stiffen. `week().stretches(1)`, or `KeelTraining.Stretching`
+  and `KeelTraining.Dancing` at the front door.
