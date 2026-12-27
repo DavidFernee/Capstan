@@ -26,6 +26,6 @@ Hands that went through the hip in a handball and through the knees at a ground 
 
 ## Still wrong
 
-- Marking contests: in the leap an arm goes up to 130 mm into the other player, both leave the ground faster than legs could send them, and they come down faster than they could fall. That is where a recorded contest is fitted to players it was not recorded with.
+- Marking contests: as the two part after the leap an arm goes up to 85 mm into the other player, one leaves the ground faster than legs could send her, and they come down faster than they could fall. That is where a recorded contest is fitted to players it was not recorded with.
 - Tackling: a thigh or a hand up to 60 mm inside the other player as they come apart, and one foot that slides 50 mm.
 - Handball square, leading, ground balls, goal kicking and rucks: one to three moments each when somebody falls faster than they could, or stops a little harder than boots hold on grass.

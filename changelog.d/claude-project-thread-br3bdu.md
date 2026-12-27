@@ -29,3 +29,6 @@
   Spectators wear sixteen kinds of shoes and four of socks, shirt sleeves are no wider than sleeves are, and underwear stays where it is when an arm is raised.
   A player who has been tackled gets up by a hand and a knee, and takes as long over it as people do.
   Skin or a bra no longer comes out through a sleeve or a side when a spectator's arms go up.
+  Spectators who cheer open their mouths, and inside it is dark; they used to grin with their jaws all but shut.
+  Hats are fitted to the head as it is drawn, so that no temple comes through a cap, and sunglasses have a bridge between the glasses.
+  Two players who have been up for a mark are kept out of each other as soon as they come apart.
