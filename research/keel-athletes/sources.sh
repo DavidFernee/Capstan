@@ -13,6 +13,7 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_
 #   $(without "likeness feeling")        $PHOTO, but for those files
 leaving() {
     gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving still unmoving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
+    case "$gone_" in *" plays "*) gone_="$gone_ moments ";; esac; case "$gone_" in *" holding "*) gone_="$gone_ ready ";; esac      # which are made from them
     kept_=""; for f in "$@"; do
         case "$gone_" in *" $(basename "$f" .cap) "*) continue;; esac
         case "$f$gone_" in */swings.cap*" borne "*) f="research/keel-hair/onto/still.cap";; */keel-hair/lib/moving.cap*" borne "*) f="research/keel-hair/lib/unmoving.cap";; esac
@@ -35,7 +36,7 @@ blind() { kept_=""; for f in "$@"; do case "$f" in */shroud/geom.cap|*/shroud/pa
 #   $(boatless FILES...)                 those files, with only the points of Keel's geometry, and none of the ships' boxes, ropes and meshes
 boatless() { dry_=""; for f in "$@"; do case "$f" in */core/mesh.cap) dry_="$dry_ $HERE_/lib/points.cap";; *) dry_="$dry_ $f";; esac; done; echo "$dry_"; }
 #   $(unarmed FILES...)                  those files, but for sports gear and how it is held: for people who play nothing
-unarmed() { kept_=""; for f in "$@"; do case "$f" in */holding/holding.cap) ;; */lib/gear.cap) kept_="$kept_ $N/lib/no_gear.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+unarmed() { kept_=""; for f in "$@"; do case "$f" in */holding/holding.cap|*/holding/ready.cap) ;; */lib/gear.cap) kept_="$kept_ $N/lib/no_gear.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
 MOVING=$(without "viewing png neck swell flesh touch ear visage measured settle feeling folk crowd head blade belly relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne tape girths outline scenes anyone likeness")
 # Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
