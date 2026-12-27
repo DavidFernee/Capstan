@@ -448,6 +448,10 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 ![The Manchester Unity Building](images/manchester-unity.jpg)
 
+![The Nicholas Building](images/nicholas-building.jpg)
+
+![The Winfield, left, and the Rialto, from over Collins Street](images/rialto.jpg)
+
 ![The Old Melbourne Gaol](images/melbourne-gaol.jpg)
 
 ![Luna Park, St Kilda](images/luna-park.jpg)
@@ -464,7 +468,7 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Sixty-nine are touched, forty-four of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Twenty-nine were described one by one: Luna Park's face, towers and Scenic Railway, Coop's Shot Tower, the Customs House (an outline), the Manchester Unity Building (its outside), the Old Melbourne Gaol (an outline), Princes Bridge, the Royal Arcade (an outline), St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Seventy-two are touched, forty-four of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Thirty-two were described one by one: Luna Park's face, towers and Scenic Railway, Coop's Shot Tower, the Customs House (an outline), the Manchester Unity Building, the Nicholas Building, the Rialto and the Winfield (their outsides), the Old Melbourne Gaol (an outline), Princes Bridge, the Royal Arcade (an outline), St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
