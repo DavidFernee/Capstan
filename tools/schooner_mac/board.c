@@ -3,20 +3,18 @@
  * It uses Apple's Hypervisor.framework, so the Mac's own processor runs the kernel. It shows the kernel one core, 1 GiB of
  * memory, a serial port that only sends, the few registers of the interrupt controller that the kernel uses, and the
  * firmware's calls for switching off (PSCI) and for random numbers (ARM's DEN0098, from macOS's generator). There is no
- * disk, no network, no screen and no shared folder: what is not here cannot be reached from inside. The places are those of
+ * disk, no network and no shared folder, and a screen, keyboard and pointer only with -w (window.c): what is not here cannot
+ * be reached from inside. The places are those of
  * QEMU's `virt` board, so one kernel starts on both. Anything else that the kernel tries ends the machine, or is
  * refused as a processor without it would.
  *
  * It is outside Schooner, and Schooner trusts it as it would trust firmware. build.sh makes it without Apple's tools, so the
  * declarations below are written from Apple's public documentation.
  *
- * Usage: board [-t SECONDS] KERNEL. What the kernel says goes to standard output. Ends with 0 when the kernel switched
+ * Usage: board [-w] [-t SECONDS] KERNEL. What the kernel says goes to standard output. Ends with 0 when the kernel switched
  * the board off (it says its own number, as "Helm: off NNN"), 1 if the machine could not start or did something unknown.
  */
-typedef unsigned char u8;
-typedef unsigned int u32;
-typedef unsigned long long u64;
-typedef unsigned long usize;
+#include "board.h"
 
 /* libSystem */
 int open(const char *path, int flags, ...);
@@ -29,6 +27,9 @@ int getentropy(void *to, usize n);
 void sys_dcache_flush(void *at, usize n);
 void sys_icache_invalidate(void *at, usize n);
 void _exit(int) __attribute__((noreturn));
+int pthread_create(void **thread, void *how, void *(*run)(void *), void *with);
+u64 mach_absolute_time(void);
+int mach_wait_until(u64 when);
 
 /* Hypervisor.framework */
 typedef struct {
@@ -45,10 +46,11 @@ int hv_vcpu_get_sys_reg(u64 cpu, unsigned short reg, u64 *value);
 int hv_vcpu_set_sys_reg(u64 cpu, unsigned short reg, u64 value);
 int hv_vcpu_set_pending_interrupt(u64 cpu, u32 kind, _Bool on);
 int hv_vcpu_set_vtimer_mask(u64 cpu, _Bool on);
+int hv_vcpu_get_vtimer_offset(u64 cpu, u64 *offset);
 
 enum { EXIT_EXCEPTION = 1, EXIT_TIMER = 2 };
 enum { REG_PC = 31, REG_CPSR = 34 };
-enum { SYS_SPSR_EL1 = 0xc200, SYS_ELR_EL1 = 0xc201, SYS_ESR_EL1 = 0xc290, SYS_VBAR_EL1 = 0xc600, SYS_PMUSERENR_EL0 = 0xdcf0, SYS_CNTV_CTL_EL0 = 0xdf19 };
+enum { SYS_SPSR_EL1 = 0xc200, SYS_ELR_EL1 = 0xc201, SYS_ESR_EL1 = 0xc290, SYS_VBAR_EL1 = 0xc600, SYS_PMUSERENR_EL0 = 0xdcf0, SYS_CNTV_CTL_EL0 = 0xdf19, SYS_CNTV_CVAL_EL0 = 0xdf1a };
 
 #define RAM 0x40000000ull
 #define RAM_BYTES 0x40000000ull
@@ -77,7 +79,7 @@ static void flush(void) {
     in_line = 0;
 }
 
-static void stop(const char *why, u64 number) {
+void stop(const char *why, u64 number) {
     static const char digits[] = "0123456789abcdef";
     u8 text[20] = " 0x";
     usize n = 0;
@@ -302,30 +304,20 @@ static void system_register(u64 syndrome) {
     undefined();
 }
 
-int main(int count, char **words) {
-    int at = 1;
-    if (count == 4 && words[1][0] == '-' && words[1][1] == 't' && words[1][2] == 0) {
-        unsigned seconds = 0;
-        for (const char *d = words[2]; *d >= '0' && *d <= '9' && seconds < 100000; d += 1) { seconds = 10 * seconds + (unsigned)(*d - '0'); }
-        alarm(seconds);
-        at = 3;
-    }
-    if (count != at + 1) {
-        send(2, (const u8 *)"usage: board [-t SECONDS] KERNEL\n", 33);
-        return 1;
-    }
-#ifdef TEST_NUMBERS_THAT_REPEAT
-    send(2, (const u8 *)"board: for tests only, its random numbers repeat\n", 49);
-#endif
-    ram = mmap(0, RAM_BYTES, 3, 0x1002, -1, 0);
-    if (ram == (void *)-1) { stop("no memory", 0); }
-    describe();
-    u64 entry = load(words[at]);
-    sure(hv_vm_create(0), "macOS gives no virtual machine:");
-    sure(hv_vm_map(ram, RAM, RAM_BYTES, 7), "the machine's memory");
+/* The kernel rests until its timer is due, and so does this. Nothing else could wake it. */
+static void rest(void) {
+    if ((sys(SYS_CNTV_CTL_EL0) & 3) != 1) { stop("the kernel waits for ever, at", pc()); }
+    u64 offset = 0, most = mach_absolute_time() + 2400000;              /* 100 ms, whatever the timer says */
+    sure(hv_vcpu_get_vtimer_offset(cpu, &offset), "the timer's start");
+    u64 due = sys(SYS_CNTV_CVAL_EL0) + offset;
+    mach_wait_until(due < most ? due : most);
+    set_pc(pc() + 4);
+}
+
+static void *run(void *entry) {
     hv_exit *why = 0;
     sure(hv_vcpu_create(&cpu, &why, 0), "the machine's processor");
-    set_pc(entry);
+    set_pc((u64)entry);
     sure(hv_vcpu_set_reg(cpu, REG_CPSR, 0x3c5), "writing the state");
     for (;;) {
         timer_line();
@@ -337,11 +329,45 @@ int main(int count, char **words) {
         if (why->reason != EXIT_EXCEPTION) { stop("the processor stopped, for reason", why->reason); }
         u64 syndrome = why->exception.syndrome;
         switch (syndrome >> 26 & 63) {
-        case 0x01: stop("the kernel waits for ever, at", pc()); break;
+        case 0x01: rest(); break;
         case 0x16: call(); break;
         case 0x18: system_register(syndrome); break;
         case 0x24: device(syndrome, why->exception.physical_address); break;
         default: stop("something this board does not know, with syndrome", syndrome);
         }
     }
+}
+
+int main(int count, char **words) {
+    int at = 1, window = 0;
+    if (count > 1 && words[1][0] == '-' && words[1][1] == 'w' && words[1][2] == 0) {
+        window = 1;
+        words += 1;
+        count -= 1;
+    }
+    if (count == 4 && words[1][0] == '-' && words[1][1] == 't' && words[1][2] == 0) {
+        unsigned seconds = 0;
+        for (const char *d = words[2]; *d >= '0' && *d <= '9' && seconds < 100000; d += 1) { seconds = 10 * seconds + (unsigned)(*d - '0'); }
+        alarm(seconds);
+        at = 3;
+    }
+    if (count != at + 1) {
+        send(2, (const u8 *)"usage: board [-w] [-t SECONDS] KERNEL\n", 38);
+        return 1;
+    }
+#ifdef TEST_NUMBERS_THAT_REPEAT
+    send(2, (const u8 *)"board: for tests only, its random numbers repeat\n", 49);
+#endif
+    ram = mmap(0, RAM_BYTES, 3, 0x1002, -1, 0);
+    if (ram == (void *)-1) { stop("no memory", 0); }
+    describe();
+    u64 entry = load(words[at]);
+    sure(hv_vm_create(0), "macOS gives no virtual machine:");
+    sure(hv_vm_map(ram, RAM, RAM_BYTES, 7), "the machine's memory");
+    if (!window) { run((void *)entry); }
+    void *machine = 0;
+    sure(pthread_create(&machine, 0, run, (void *)entry), "no second thread");
+    show(ram, RAM_BYTES);
+    flush();
+    return 0;
 }
