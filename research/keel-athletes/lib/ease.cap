@@ -20,7 +20,7 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
                 // The cheapest neighbour to go to.
                 int best=allow+1;int who=-1;for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){int i=self.tri[f+e];if(i==j||busy[i]||(rim[j]&&!rim[i]&&!self.loose)){continue;}int cost=self.costs_(q,j,i,longest);if(cost<best){best=cost;who=i;}}}
                 if(who<0){continue;}
-                stamp+=2;if(!self.may_(at_,fan,mark,stamp,busy,j,who,rim[j],m_max(tolerance*2,BLUR_))){continue;}
+                stamp+=2;if(!self.may_(at_,fan,mark,stamp,busy,j,who,rim[j],self.runs_(tolerance))){continue;}
                 to[j]=who;joined_to_(q,j,who,p3(self.pos[who*3]-self.pos[j*3],self.pos[who*3+1]-self.pos[j*3+1],self.pos[who*3+2]-self.pos[j*3+2]));
                 for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;bool goes=false;for(int e=0;e<3;e+=1){busy[self.tri[f+e]]=true;if(self.tri[f+e]==who){goes=true;}}if(goes){gone+=1;}}}
             if(gone==0){if(part>=1000){break;}continue;}
@@ -31,6 +31,8 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
         List<int> one=new List<int>(n,-1);List<int> two=new List<int>(n,-1);List<int> many=new List<int>(n,0);for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int b=self.tri[t-t%3+(t+1)%3];if(sides.find(m_min(a,b),m_max(a,b))!=1){continue;}two[a]=b;one[b]=a;many[a]=many[a]+1;many[b]=many[b]+1;}
         for(int pass=0;pass<passes;pass+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int v=self.pos[i*3+c];if(many[i]==2&&one[i]>=0&&two[i]>=0){v=(v*2+self.pos[one[i]*3+c]+self.pos[two[i]*3+c])/4;}next.push(v);}}
             for(int i=0;i<n;i+=1){if(many[i]!=2){continue;}int k=i;while(k>=0){for(int c=0;c<3;c+=1){self.pos[k*3+c]=next[i*3+c];}k=self.next[k];}}}}
+    // How far one colour may run into the next. From far off a flower on a dress is less than the eye can part, and to keep the edge of every one would leave nothing to take away.
+    int runs_(int tolerance){if(self.loose){return tolerance*8;}return BLUR_;}
     int corners(){int n=0;for(int i=0;i<self.kept.len();i+=1){if(self.kept[i]){n+=1;}}return n;}
     void count_(){self.kept=new List<bool>(self.tag.len(),false);for(int t=0;t<self.own.len();t+=1){self.kept[self.own[t]]=true;}}
     // Which corner of the place that i names is most like corner c: of its tag, of its colour, and turned its way. -1 if none is of its tag.
@@ -40,7 +42,8 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
         int o=j*10;int planes=(q[o]*t.x*t.x+q[o+3]*t.y*t.y+q[o+5]*t.z*t.z+2*(q[o+1]*t.x*t.y+q[o+2]*t.x*t.z+q[o+4]*t.y*t.z)+2*(q[o+6]*t.x+q[o+7]*t.y+q[o+8]*t.z)+q[o+9])>>20;
         // Every corner of the one place must have its like in the other.
         int turned=0;int hue=0;int c=j;while(c>=0){int k=self.like_(c,i);if(k<0){return 1<<60;}turned=m_max(turned,16384-(self.nor[k*3]*self.nor[c*3]+self.nor[k*3+1]*self.nor[c*3+1]+self.nor[k*3+2]*self.nor[c*3+2])/16384);hue=m_max(hue,self.hue_(k,c));c=self.next[c];}
-        return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+far*m_max(hue-FAINT_,0)/1023*HUES_COST_;}
+        int hues=far*m_max(hue-FAINT_,0)/1023*HUES_COST_;if(self.loose){hues=hues/64;}
+        return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+hues;}
     // How far two corners' colours are apart, of 1023; those of different tags are as far apart as can be.
     int hue_(int a,int b){if(self.tag[a]!=self.tag[b]){return 1023;}int m=0;for(int e=0;e<30;e+=10){m=m_max(m,m_abs(((self.ink[a]>>e)&1023)-((self.ink[b]>>e)&1023)));}return m;}
     bool may_(List<int> at_,List<int> fan,List<int> mark,int stamp,List<bool> busy,int j,int i,bool edge,int blur){
@@ -56,7 +59,7 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
 }
 export const int LINE_=90;                                // of 1023
 const int FAINT_=14;                               // a difference no eye sees, as one patch of skin has from the next, of 1023
-const int BLUR_=128;                               // how wide a colour may run into the next, 1/32 mm
+const int BLUR_=80;                                // how wide a colour may run into the next near by, 1/32 mm, however much else has to go: a stripe with a soft edge looks washed out
 const int PASSES_=60;const int TURNS_COST_=6;const int HUES_COST_=2;
 export Easing easing(List<int> pos,List<int> nor,List<int> ink,List<int> tag,List<int> tri){
     int n=tag.len();List<int> as_=new List<int>();List<int> next=new List<int>(n,-1);List<bool> used=new List<bool>(n,false);for(int t=0;t<tri.len();t+=1){used[tri[t]]=true;}Table_ here=pairs_(n+16);
@@ -69,7 +72,7 @@ List<int> quadrics_(Easing s){int n=s.tag.len();List<int> q=new List<int>(n*10,0
     Table_ hues=pairs_(s.tri.len()+16);Table_ cuts=pairs_(s.tri.len()/8+16);for(int t=0;t<s.tri.len();t+=1){int o=t-t%3+(t+1)%3;int lo=t;if(s.tri[o]<s.tri[t]){lo=o;o=t;}int was=hues.find(s.tri[lo],s.tri[o]);if(was<0){hues.put(s.tri[lo],s.tri[o],s.own[lo]);}else if(s.hue_(was,s.own[lo])>LINE_){cuts.put(s.tri[lo],s.tri[o],1);}}
     for(int t=0;t<s.tri.len();t+=3){P3 m=s.faces_(s.tri[t],s.tri[t+1],s.tri[t+2]);for(int e=0;e<3;e+=1){one_plane_(q,s.tri[t+e],m,1);}
         // So has a line where one colour stops and another starts.
-        for(int e=0;e<3;e+=1){int a=s.tri[t+e];int b=s.tri[t+(e+1)%3];int u=s.own[t+e];int v=s.own[t+(e+1)%3];int c=s.own[t+(e+2)%3];bool line=s.hue_(u,v)<LINE_&&m_min(s.hue_(u,c),s.hue_(v,c))>LINE_;if(!line&&sides.find(m_min(a,b),m_max(a,b))!=1&&cuts.find(m_min(a,b),m_max(a,b))<0){continue;}P3 d=one_long(p3((s.pos[b*3]-s.pos[a*3])*1024,(s.pos[b*3+1]-s.pos[a*3+1])*1024,(s.pos[b*3+2]-s.pos[a*3+2])*1024));P3 w=one_long(across_both(d,m));one_plane_(q,a,w,2);one_plane_(q,b,w,2);}}
+        for(int e=0;e<3;e+=1){int a=s.tri[t+e];int b=s.tri[t+(e+1)%3];int u=s.own[t+e];int v=s.own[t+(e+1)%3];int c=s.own[t+(e+2)%3];bool line=s.hue_(u,v)<LINE_&&m_min(s.hue_(u,c),s.hue_(v,c))>LINE_;if(sides.find(m_min(a,b),m_max(a,b))!=1&&(s.loose||(!line&&cuts.find(m_min(a,b),m_max(a,b))<0))){continue;}P3 d=one_long(p3((s.pos[b*3]-s.pos[a*3])*1024,(s.pos[b*3+1]-s.pos[a*3+1])*1024,(s.pos[b*3+2]-s.pos[a*3+2])*1024));P3 w=one_long(across_both(d,m));one_plane_(q,a,w,2);one_plane_(q,b,w,2);}}
     return q;}
 void one_plane_(List<int> q,int v,P3 m,int w){int x=m.x>>10;int y=m.y>>10;int z=m.z>>10;int o=v*10;q[o]=q[o]+x*x*w;q[o+1]=q[o+1]+x*y*w;q[o+2]=q[o+2]+x*z*w;q[o+3]=q[o+3]+y*y*w;q[o+4]=q[o+4]+y*z*w;q[o+5]=q[o+5]+z*z*w;}
 // What j had is i's as well, seen from i, which is t away from it.
