@@ -74,8 +74,9 @@ make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || 
 make_ cloth_checks $(ruled $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports")))) "$N/programs/cloth_checks.cap"
 "$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
 "$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
+"$N/build/cloth_checks" broad > "$N/build/cloth_broad.txt" & broad=$!
 "$N/build/cloth_checks" rules || bad=1
-wait $man || bad=1; wait $woman || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt"
+wait $man || bad=1; wait $woman || bad=1; wait $broad || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt" "$N/build/cloth_broad.txt"
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layered_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/lib/layered.cap" "$N/programs/layered_checks.cap"; "$N/build/layered_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
