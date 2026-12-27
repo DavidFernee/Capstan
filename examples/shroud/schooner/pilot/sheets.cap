@@ -3,18 +3,22 @@
 
 export int sheet_w(Desk d) {
     if (d.narrow()) { return d.w; }
-    if (d.sheet == SHEET_LET || d.sheet == SHEET_SEND) { return 560; }
+    if (d.sheet == SHEET_LET || d.sheet == SHEET_SEND || d.sheet == SHEET_TURN || d.sheet == SHEET_HELPERS) { return 560; }
+    if (d.sheet == SHEET_POST) { return int_min(680, d.w - 40); }
     return int_min(880, d.w - 40);
 }
 export int sheet_h(Desk d) {
     int most = d.h - RAIL_H - 12;
-    if (d.sheet == SHEET_LET) { return int_min(476, most); }
+    if (d.sheet == SHEET_LET) { return int_min(533, most); }
+    if (d.sheet == SHEET_HELPERS) { return int_min(400, most); }
+    if (d.sheet == SHEET_TURN) { return int_min(410, most); }
+    if (d.sheet == SHEET_POST) { return int_min(post_h(d), most); }
     if (d.sheet == SHEET_SEND) { return int_min(340, most); }
     if (d.sheet == SHEET_PICTURE) { if (d.narrow()) { return int_min(620, most); } return int_min(560, most); }
     return int_min(620, most);
 }
 
-void sheet_base(Screen s, int w, int h) {
+export void sheet_base(Screen s, int w, int h) {
     s.start(w, h);
     s.slab(0, 0, w, h, 12, INK_DARK);
     s.flood(0, 0, w, 14, INK_DARK);
@@ -23,7 +27,7 @@ void sheet_base(Screen s, int w, int h) {
     s.p.cv.pop_clip();
 }
 
-void sheet_foot(Screen s, string yes, bool ready, int w, int h) {
+export void sheet_foot(Screen s, string yes, bool ready, int w, int h) {
     int yw = 210; if (s.d.narrow()) { yw = 190; }
     int x = w - 24 - yw;
     if (ready) { s.button(yes, x, h - 60, yw, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0); }
@@ -37,6 +41,9 @@ export void draw_sheet(Screen s) {
     if (k == SHEET_GIVE) { give_sheet(s); }
     if (k == SHEET_LET) { let_sheet(s); }
     if (k == SHEET_SEND) { send_sheet(s); }
+    if (k == SHEET_HELPERS) { helpers_sheet(s); }
+    if (k == SHEET_TURN) { turn_sheet(s); }
+    if (k == SHEET_POST) { post_sheet(s); }
 }
 
 string picture_name(int k) {
@@ -97,6 +104,7 @@ void give_sheet(Screen s) {
     string want = "wants one thing to attach"; string until = "to read, until you close the letter"; string yes = "Let Letters read it";
     if (prog == AT_PHOTOS) { want = "wants one photograph"; until = "to read, until you close it"; yes = "Let it see this one"; }
     if (prog == AT_DRAFTING) { want = "wants one drawing"; until = "to read and change, until you take it back"; yes = "Let Drafting change it"; }
+    if (prog == AT_ANCHOR) { want = "wants one program to work on"; until = "to read and change, until you take it back"; yes = "Let Anchor change it"; }
     if (prog == AT_ALDIS) { want = "wants one thing to send"; until = $"to read, and {first_name(d.talk.who)} gets a copy"; if (!is_group(d.talk.who) && !d.talk.checked[d.talk.who]) { until = $"and you haven’t checked it’s {first_name(d.talk.who)}"; } yes = $"Send {first_name(d.talk.who)} a copy"; }
     int tx = x + 62;
     int head = 230; if (d.narrow()) { head = 180; }
@@ -158,6 +166,7 @@ void let_sheet(Screen s) {
         if (i == AT_LETTERS) { line = "To attach to your letter"; }
         if (i == AT_DRAFTING) { line = "To draw on it"; if (it.t.kind != KIND_PLAN) { line = "Drafting opens drawings only"; } }
         if (i == AT_PHOTOS) { line = "To look at it"; if (it.t.kind != KIND_PHOTO) { line = "Photographs opens photographs only"; } }
+        if (i == AT_ANCHOR) { line = "To work on it"; if (it.t.kind != KIND_CODE) { line = "Anchor opens code only"; } }
         if (d.suits(i, d.sheet_for)) { sheet_choice(s, i, program_name(i), line, x, y, w - 2 * x, ACT_SHEET_PICK, i, d.sheet_pick == i); }
         else { s.mark(i, x + 12, y + 11, 28); s.p.say(line, x + 54, y + 30, SANS, 138, 0xFF93A9AE, AT_LEFT); }
         y += 57;

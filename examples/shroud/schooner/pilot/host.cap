@@ -5,7 +5,7 @@
 // drawn layer is a Pixmap: rows from the top left with nothing between them, 0xAARRGGBB,
 // colour already multiplied by alpha. Tell it what happens with press, type, move and roll.
 
-export const int LAYER_CLOCK = 10;         // 0 to 4 are the programs' windows
+export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
 export const int LAYER_CARRY = 11;
 export const int LAYER_DRESS = 12;
 export const int LAYER_SHELF = 13;
@@ -41,6 +41,9 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, faces: faces_from(faces)};
     return s;
 }
+
+// Letters all of one width, for Anchor's code. Without them it uses the ordinary ones.
+export void add_code_font(Screen s, Tainted font) { code_font(s, font); s.d.stale_all(); }
 
 export List<Layer> layers(Screen s) {
     Desk d = s.d;
@@ -78,6 +81,7 @@ export void draw(Screen s, int id) {
     if (id == AT_LETTERS) { draw_letters(s); }
     if (id == AT_DRAFTING) { draw_drafting(s); }
     if (id == AT_PHOTOS) { draw_photos(s); }
+    if (id == AT_ANCHOR) { draw_anchor(s); }
     if (id >= 0 && id < PROGRAMS) { d.wins[id].dirty = false; }
 }
 // Once every changed layer has been drawn.
@@ -89,25 +93,27 @@ export void press(Screen s, int act, int n) { s.d.act(act, n); }
 export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
 export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
 export void roll(Screen s, int prog, int x, int by) { s.d.roll(prog, x, by); }
-// Call every tenth of a second or so while it answers true: something is being sent.
-export bool later(Screen s) { return talk_later(s.d); }
+// Call every tenth of a second or so while it answers true: something is being sent or asked.
+export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s.d) || more; }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.minutes = clamp(minutes, 0, 1439);
     s.d.day = $"{day_name(weekday)} {date} {month_name(month)}";
     s.d.home_dirty = true; s.d.rail_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
-// What was typed into the box to find something (1) the letter (2) or a message (3).
+// What was typed into the box to find something (1), the letter (2), a message (3) or what to ask an assistant (4).
 export void type(Screen s, int where, Tainted words, int caret) {
     if (words.len() > 4000) { return; }
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
     if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
+    if (where == 4) { s.d.work.words = words; s.d.work.caret = caret; s.d.wins[AT_ANCHOR].dirty = true; }
 }
 // What each holds now, for a screen that keeps its own copy while someone types.
 export Tainted words_in(Screen s, int where) {
     if (where == 1) { return s.d.find; }
     if (where == 2) { return s.d.letter; }
+    if (where == 4) { return s.d.work.words; }
     return s.d.talk.words;
 }
 // The person's own picture, made small: it stands for itself in the sheet, and says whether

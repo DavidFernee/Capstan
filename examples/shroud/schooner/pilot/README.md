@@ -1,6 +1,6 @@
 # Harbour at dusk: a pilot that works
 
-Schooner's home screen, its files and four small programs, to try by hand. Capstan draws every
+Schooner's home screen, its files and five small programs, to try by hand. Capstan draws every
 screen with Shroud and decides everything that happens on them. `build.sh` makes one web page,
 `build/schooner-pilot.html` (needs `make build/capstanc` and `pip install ziglang pillow`).
 
@@ -18,6 +18,12 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   press; the rail says whether Aldis can hear or see you, and its Stop ends both. Sending a thing
   goes through the system's sheet, and stopping part way takes it back. Someone is ticked only once
   the person has compared their number. Nobody answers, and the numbers are invented.
+- **Anchor**, Capstan's own editor, with one small program in it. Press some lines, say what should
+  change and ask. Capstan AI is on from the start. Claude and ChatGPT are off, and only the person can
+  turn one on, on Schooner's own sheet. What would go to either is shown on another sheet, every word,
+  and goes only when the person presses Send. An answer is a suggested change, shown in the code, to
+  accept or discard; Undo puts it back. **No assistant is connected:** the answers are samples, the
+  same whatever is asked, nothing is sent and no key is asked for.
 - **Change the picture:** four harbours, one that follows the hour, or any picture of your own.
   The clock turns dark over a light picture.
 
@@ -30,6 +36,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
+| `anchor_rules.cap` | What Anchor knows and does. Which assistants may be asked, and what may be sent, is in `lib/mate/helpers.cap`, which has tests |
+| `anchor.cap` | Anchor's window, and Schooner's three sheets about assistants |
 | `host.cap` | Everything whoever shows the screens may call |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |
 
@@ -38,7 +46,8 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 `host.cap` is the whole boundary. It gives layers from back to front; each is drawn when asked
 into one shared area as rows from the top left, `0xAARRGGBB`, colour multiplied by alpha. It reads
 no file and no clock: fonts and Aldis's sample faces come as bytes (without faces it draws initials) and the time is
-told to it. Call `later` about ten times a second while it answers true: something is being sent. For a screen of one pixel to a
+told to it. Call `later` about ten times a second while it answers true: something is being sent or asked. `add_code_font`
+gives Anchor letters of one width; without it the code is drawn in the ordinary ones. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
 
 ## Limits
@@ -52,5 +61,7 @@ point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
   trusted picker and be checked first.
 - `web/capstan_rt.h` is a stand-in for the Capstan runtime and carries none of its assurance.
 - Windows can be moved but not resized. There is no sign-in, settings or notices.
-- Two programs with the same first letter would have the same flag. That is not designed yet.
+- A program flies the first letter of its name that no program already there has: Aldis has A, so Anchor
+  has N. What happens when every letter is taken is not designed yet.
+- Anchor can't be typed in, and can't check or run anything: Schooner has no compiler yet.
 - Not in the test suite.

@@ -5,11 +5,11 @@
 #undef main
 #define API(name) __attribute__((export_name(#name)))
 #define SPOTS 400
-static CapStr *font[4]; static cv_St_Screen *the; static uint8_t *out; static size_t room_; static int32_t say[2 + SPOTS * 9]; static char said[4096];
+static CapStr *font[5]; static cv_St_Screen *the; static uint8_t *out; static size_t room_; static int32_t say[2 + SPOTS * 9]; static char said[4096];
 static cv_St_Screen *it(void) { if (!the) cap_stop(-6); return the; }
 API(begin) void begin(void) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); }
-API(room) char *room(int k, int n) { if (k < 0 || k > 3 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
-API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1120 * 760, font[0], font[1], font[2], font[3]); if (!the) return 0; room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
+API(room) char *room(int k, int n) { if (k < 0 || k > 4 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
+API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1120 * 760, font[0], font[1], font[2], font[3]); if (!the) return 0; cv_fn_add_code_font(the, font[4]); room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
 /* Colour comes back to what a page wants: red, green, blue, alpha, not multiplied. */
 static void bytes(cv_St_Pixmap *m, uint8_t *o) {
     size_t n = (size_t)(m->cv_f_w * m->cv_f_h); if (n > (size_t)m->cv_f_px->len) cap_stop(-7);

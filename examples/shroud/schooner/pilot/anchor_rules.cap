@@ -1,0 +1,217 @@
+// What Anchor knows and does, apart from how it looks: the program it was given, the part a
+// person chose, what they asked an assistant, and the change it suggested. Which assistants may be
+// asked, and what may be sent, is decided in lib/mate/helpers.cap: Anchor holds only a program's
+// end of that, so it has no way to turn one on or to press Send.
+//
+// No assistant is behind this pilot. Every answer is a sample written here, and nothing is sent.
+
+export const int ACT_HELPER = 50;              // choose who to ask
+export const int ACT_BLOCK = 51;
+export const int ACT_ASKING = 52;
+export const int ACT_ACCEPT = 53;
+export const int ACT_DISCARD = 54;
+export const int ACT_UNDO = 55;
+export const int ACT_HELPERS = 56;             // Schooner's page of assistants
+export const int ACT_TURN = 57;                // 2 * who, and 1 more for on
+export const int ACT_SIDE = 58;                // on a phone: the code or the assistant
+export const int ACT_STOP_ASK = 59;
+
+export const int TIDE_CLOCK = 30;              // the one program on this computer, among the things
+const int WAIT = 14;
+
+export struct Work {
+    AskEnd end;
+    List<Tainted> code;
+    List<Tainted> was;                         // before the last change was accepted
+    bool can_undo;
+    int block;                                 // the part chosen, or -1
+    int who;
+    Tainted words;                             // being typed
+    int caret;
+    int offer_by;                              // whose suggestion is showing, or -1
+    List<Tainted> offer;
+    Tainted why;
+    int offer_block;
+    int waited;
+    int scroll;
+    int deep;
+    bool panel;
+    string told;
+
+    void drop_offer() { self.offer_by = -1; self.offer = new List<Tainted>(); self.why = taint(""); }
+}
+
+string tide_clock() {
+    return "// Minutes from one high tide to the next, near enough.\nconst int TIDE = 745;\n\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = now - last_high;\n    return TIDE - gone;\n}\n\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    return $\"{left / 60} h {left % 60} min\";\n}\n\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n}";
+}
+
+export Work new_work(Helpers h) {
+    List<Tainted> code = rows_of(taint(tide_clock()));
+    return new Work{end: ask_end(h), code: code, was: new List<Tainted>(), can_undo: false, block: 1, who: HELP_CAPSTAN, words: taint(""), caret: -1, offer_by: -1, offer: new List<Tainted>(), why: taint(""), offer_block: 0, waited: 0, scroll: 0, deep: 0, panel: false, told: ""};
+}
+
+// The code is in parts with an empty line between them. The first line of part n, and the line
+// after its last; the two are the same when there is no such part.
+export int part_from(Work k, int n) {
+    int at = 0;
+    for (int i = 0; i < k.code.len(); i += 1) {
+        if (at == n) { return i; }
+        if (k.code[i].len() == 0) { at += 1; }
+    }
+    return lines_in(k.code);
+}
+export int part_to(Work k, int n) {
+    int i = part_from(k, n);
+    while (i < k.code.len() && k.code[i].len() > 0) { i += 1; }
+    return i;
+}
+export int parts(Work k) {
+    int n = 1;
+    for (int i = 0; i < k.code.len(); i += 1) { if (k.code[i].len() == 0) { n += 1; } }
+    return n;
+}
+Tainted part_words(Work k, int n) {
+    List<Tainted> l = new List<Tainted>();
+    for (int i = part_from(k, n); i < part_to(k, n); i += 1) { l.push(k.code[i]); }
+    return join(l, "\n");
+}
+export string lines_named(Work k, int n) { return $"lines {part_from(k, n) + 1} to {part_to(k, n)}"; }
+
+const int MOST_LINES = 400;
+export List<Tainted> rows_of(Tainted s) {
+    if (let l = text_split(s, 10, MOST_LINES)) { return l; }
+    return new List<Tainted>();
+}
+// How many, counted here, so that the number is ours and has a limit.
+export int lines_in(List<Tainted> l) {
+    int n = 0;
+    while (n < l.len() && n < MOST_LINES) { n += 1; }
+    return n;
+}
+
+// ---- samples ---------------------------------------------------------------------------------
+
+// The first line says why; the rest is the code to put in place of the part.
+string sample(int who, int part) {
+    if (who == HELP_CAPSTAN) {
+        // The first model continues code a line at a time, and is often wrong. So are these.
+        if (part == 0) { return "It carried on from the last line.\n// Minutes from one high tide to the next, near enough.\nconst int TIDE = 745;\nconst int TURN = TIDE / 2;"; }
+        if (part == 1) { return "It carried on from “gone”.\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = now - last_high;\n    if (gone > TIDE) { return 0; }\n    return TIDE - gone;\n}"; }
+        if (part == 2) { return "It carried on from “left”.\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    if (left < 0) { return \"0 min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
+        return "It carried on from the last line.\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n    assert(until_high(10, 0) == 735);\n}";
+    }
+    if (part == 0) { return "Says what 745 is, so nobody has to work it out.\n// Minutes from one high tide to the next: 12 hours and 25 minutes, near enough.\nconst int TIDE = 745;"; }
+    if (part == 1) { return "Once a whole tide has passed, the answer goes below zero. The remainder keeps it inside one tide.\n// Minutes until the next high tide.\nint until_high(int now, int last_high) {\n    int gone = (now - last_high) % TIDE;\n    return TIDE - gone;\n}"; }
+    if (part == 2) { return "Leaves the hours out when there are none.\n// The words on the clock’s face.\nstring face(int now, int last_high) {\n    int left = until_high(now, last_high);\n    if (left < 60) { return $\"{left} min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
+    return "Also tries a time after the next high tide, which fails until “until_high” is mended.\ntest \"just after high tide\" {\n    assert(until_high(5, 0) == 740);\n    assert(until_high(750, 0) == 740);\n}";
+}
+
+// ---- what a press does -------------------------------------------------------------------------
+
+export bool anchor_sees(Desk d) { return d.holds(AT_ANCHOR, TIDE_CLOCK); }
+
+export void anchor_act(Desk d, int what, int n) {
+    Work k = d.work; Helpers h = d.helpers;
+    // Schooner's own pages. They act only while they are the sheet that is showing.
+    if (what == ACT_TURN && d.sheet == SHEET_HELPERS && n >= 0 && n / 2 < HELPERS) {
+        if (n % 2 == 1) { if (!is_on(h, n / 2) && !is_barred(h, n / 2)) { d.raise_sheet(SHEET_TURN, n / 2); } }
+        else { turn_off(h, n / 2); if (!is_on(h, k.who)) { k.who = HELP_CAPSTAN; } d.stale_all(); }
+    }
+    if (what == ACT_SHEET_YES && d.sheet == SHEET_TURN) {
+        if (turn_on(h, d.sheet_for)) { k.who = d.sheet_for; }
+        d.raise_sheet(SHEET_HELPERS, 0); d.stale_all();
+        return;
+    }
+    if (what == ACT_SHEET_NO && d.sheet == SHEET_TURN) { d.raise_sheet(SHEET_HELPERS, 0); return; }
+    if (what == ACT_SHEET_NO && d.sheet >= SHEET_HELPERS) { d.sheet = SHEET_NONE; d.stale_all(); return; }
+    if (what == ACT_SHEET_YES && d.sheet == SHEET_HELPERS) { d.sheet = SHEET_NONE; d.stale_all(); }
+    if (what == ACT_SHEET_YES && d.sheet == SHEET_POST) {
+        if (let a = press_send(h, d.sheet_for)) {
+            k.waited = 0;
+            d.write_down(TIDE_CLOCK, $"You sent {lines_named(k, k.offer_block)} to {helper_name(a.who)}");
+        }
+        d.sheet = SHEET_NONE; d.stale_all();
+    }
+    if (what < ACT_HELPER || what > ACT_STOP_ASK) { return; }
+    if (what == ACT_HELPERS) { d.raise_sheet(SHEET_HELPERS, 0); }
+    if (what == ACT_HELPER && n >= 0 && n < HELPERS) {
+        if (ready(k.end, n)) { k.who = n; k.told = ""; } else { d.raise_sheet(SHEET_HELPERS, 0); }
+    }
+    if (what == ACT_SIDE) { k.panel = n == 1; k.scroll = 0; }
+    if (what == ACT_STOP_ASK && reply_state(k.end) == REPLY_WAITING) { let_go(k.end); k.told = "You stopped waiting. A late answer is thrown away."; }
+    if (anchor_sees(d)) { work_act(d, what, n); }
+    d.wins[AT_ANCHOR].dirty = true;
+}
+
+void work_act(Desk d, int what, int n) {
+    Work k = d.work;
+    bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0;
+    if (what == ACT_BLOCK && idle && n >= 0 && n < parts(k)) { k.block = n; k.told = ""; }
+    if (what == ACT_ASKING && idle && k.block >= 0) {
+        k.offer_block = k.block; k.waited = 0;
+        int got = ask(k.end, k.who, k.words, part_words(k, k.block), $"tide clock, {lines_named(k, k.block)}", MARK_SENSITIVE);
+        k.told = refusal(got);
+        if (reply_state(k.end) == REPLY_SHEET) { if (let a = to_show(d.helpers)) { d.raise_sheet(SHEET_POST, a.ticket); } }
+    }
+    if (what == ACT_ACCEPT && k.offer_by >= 0 && d.may_change(AT_ANCHOR, TIDE_CLOCK)) {
+        List<Tainted> l = new List<Tainted>();
+        int from = part_from(k, k.offer_block); int to = part_to(k, k.offer_block);
+        for (int i = 0; i < from; i += 1) { l.push(k.code[i]); }
+        for (int i = 0; i < k.offer.len(); i += 1) { l.push(k.offer[i]); }
+        for (int i = to; i < k.code.len(); i += 1) { l.push(k.code[i]); }
+        d.write_down(TIDE_CLOCK, $"You accepted a change by {helper_name(k.offer_by)}");
+        k.was = k.code; k.code = l; k.can_undo = true; k.told = "Changed. Undo puts it back.";
+        k.drop_offer(); let_go(k.end);
+        d.wins[AT_FILES].dirty = true;
+    }
+    if (what == ACT_DISCARD && k.offer_by >= 0) { k.drop_offer(); let_go(k.end); k.told = "Discarded. Nothing was changed."; }
+    if (what == ACT_UNDO && idle && k.can_undo && d.may_change(AT_ANCHOR, TIDE_CLOCK)) {
+        k.code = k.was; k.can_undo = false; k.told = "Put back as it was.";
+        d.write_down(TIDE_CLOCK, "You undid the last change");
+        d.wins[AT_FILES].dirty = true;
+    }
+}
+
+string refusal(int got) {
+    if (got == ASK_OFF) { return "That assistant is off."; }
+    if (got == ASK_BUSY) { return "It is still busy with the last thing."; }
+    if (got == ASK_TOO_LONG) { return "That is too much to ask at once. Nothing was cut or sent."; }
+    if (got == ASK_NOTHING) { return "Say what you want first."; }
+    if (got == ASK_MARKED) { return "This is marked too high to leave the computer."; }
+    if (got == ASK_SPENT) { return "You have reached today’s limit."; }
+    return "";
+}
+
+// A sheet that went away without a press sent nothing.
+export void anchor_tidy(Desk d) {
+    if (d.sheet != SHEET_POST && reply_state(d.work.end) == REPLY_SHEET) {
+        press_dont(d.helpers); d.work.told = "Not sent.";
+        d.wins[AT_ANCHOR].dirty = true;
+    }
+}
+
+// A moment has passed. Answers whether there is more to wait for.
+export bool anchor_later(Desk d) {
+    Work k = d.work;
+    if (reply_state(k.end) != REPLY_WAITING) { return false; }
+    k.waited += 1;
+    d.wins[AT_ANCHOR].dirty = true;
+    if (k.waited < WAIT) { return true; }
+    int who = asking_who(k.end);
+    AnswerEnd a = answer_end(d.helpers, who);
+    if (let q = next_asked(a)) { answer(a, q.ticket, taint(sample(who, k.offer_block)), taint("Sample")); }
+    if (let r = reply_ready(k.end)) {
+        List<Tainted> l = rows_of(r.words);
+        k.drop_offer();
+        if (l.len() < 2) { let_go(k.end); k.told = "It gave no answer that could be used."; return false; }
+        k.offer_by = r.who; k.why = l[0];
+        for (int i = 1; i < l.len(); i += 1) { k.offer.push(l[i]); }
+        k.panel = false; k.told = ""; k.words = taint(""); k.caret = -1;
+    }
+    return false;
+}
+
+// Anchor has lost the program, or been closed: what it was asking about goes too.
+export void anchor_lost(Desk d) { d.work.drop_offer(); let_go(d.work.end); d.work.told = ""; if (d.sheet == SHEET_POST) { d.sheet = SHEET_NONE; } }
+
+export void anchor_roll(Desk d, int by) { d.work.scroll = clamp(d.work.scroll + by, 0, d.work.deep); d.wins[AT_ANCHOR].dirty = true; }

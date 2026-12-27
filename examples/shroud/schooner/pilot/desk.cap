@@ -9,7 +9,8 @@ export const int AT_ALDIS = 1;
 export const int AT_LETTERS = 2;
 export const int AT_DRAFTING = 3;
 export const int AT_PHOTOS = 4;
-export const int PROGRAMS = 5;
+export const int AT_ANCHOR = 5;
+export const int PROGRAMS = 6;
 
 export const int MAY_READ = 0;
 export const int MAY_CHANGE = 1;
@@ -19,6 +20,9 @@ export const int SHEET_PICTURE = 1;
 export const int SHEET_GIVE = 2;           // a program has asked for one thing
 export const int SHEET_LET = 3;            // the person is offering a thing to a program
 export const int SHEET_SEND = 4;
+export const int SHEET_HELPERS = 5;        // which assistants may be asked
+export const int SHEET_TURN = 6;           // turning one on
+export const int SHEET_POST = 7;           // every word that would leave the computer
 
 // What can be pressed. The number after it says which one.
 export const int ACT_OPEN = 1;
@@ -116,6 +120,8 @@ export struct Desk {
     bool mic;               // whether Aldis can hear, and see
     bool cam;
     Talk talk;
+    Helpers helpers;        // Schooner's: Anchor holds only its own end of it
+    Work work;
     int call_from;
     int sink;               // hundredths along the bench
     int letter_has;         // the thing attached, or -1
@@ -191,6 +197,7 @@ export struct Desk {
         if (prog == AT_LETTERS && self.letter_has == item) { self.letter_has = -1; }
         if (prog == AT_PHOTOS && self.photo == item) { self.photo = -1; }
         if (prog == AT_ALDIS) { talk_lost(self, item); }
+        if (prog == AT_ANCHOR) { anchor_lost(self); }
         self.stale_all();
     }
 
@@ -233,6 +240,7 @@ export struct Desk {
         if (prog == AT_LETTERS && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "Letters lost it when you closed the letter"); }
         if (prog == AT_PHOTOS && self.photo >= 0) { self.take(self.photo, AT_PHOTOS, "Photographs lost it when you closed it"); }
         if (prog == AT_ALDIS) { talk_closed(self); }
+        if (prog == AT_ANCHOR) { anchor_lost(self); }
         int next = self.front();
         if (next >= 0) { self.wins[next].dirty = true; }
         self.home_dirty = true;
@@ -256,13 +264,14 @@ export struct Desk {
                 if (i == AT_LETTERS) { w = 720; h = 640; }
                 if (i == AT_DRAFTING) { w = 860; h = 600; }
                 if (i == AT_PHOTOS) { w = 800; h = 580; }
+                if (i == AT_ANCHOR) { w = 1060; h = 680; }
                 v.w = int_min(w, self.w - 40); v.h = int_min(h, foot - top);
                 int free = self.w - v.w;
                 v.x = free / 2;
                 if (i == AT_ALDIS) { v.x = free * 9 / 10; }
                 if (i == AT_LETTERS) { v.x = free / 4; }
                 if (i == AT_DRAFTING) { v.x = free * 2 / 3; }
-                v.y = top + (foot - top - v.h) * (20 + i * 13) / 100;
+                v.y = top + (foot - top - v.h) * (20 + i % 5 * 13) / 100;
             }
         }
     }
@@ -296,6 +305,7 @@ export struct Desk {
         int k = self.items[i].t.kind;
         if (prog == AT_DRAFTING) { return k == KIND_PLAN; }
         if (prog == AT_PHOTOS) { return k == KIND_PHOTO; }
+        if (prog == AT_ANCHOR) { return k == KIND_CODE; }
         return k != KIND_LOCKER;
     }
 
@@ -342,7 +352,11 @@ export struct Desk {
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
         }
         talk_act(self, what, n);
-        self.act_sheet(what, n);
+        // Yes and no on an assistant's sheet are settled in anchor_act, and nowhere else.
+        bool theirs = self.sheet >= SHEET_HELPERS && (what == ACT_SHEET_YES || what == ACT_SHEET_NO);
+        anchor_act(self, what, n);
+        if (!theirs) { self.act_sheet(what, n); }
+        anchor_tidy(self);
     }
 
     void carry(int n) {
@@ -362,6 +376,7 @@ export struct Desk {
             self.raise_sheet(SHEET_GIVE, n);
             self.sheet_locker = 0;
             if (n == AT_PHOTOS) { self.sheet_locker = 4; }
+            if (n == AT_ANCHOR) { self.sheet_locker = 1; }
         }
         if (what == ACT_LET && self.picked >= 0) { self.raise_sheet(SHEET_LET, self.picked); }
         if (what == ACT_SEND && self.picked >= 0) { self.raise_sheet(SHEET_SEND, self.picked); }
@@ -384,6 +399,7 @@ export struct Desk {
             if (self.sheet_for == AT_LETTERS) { self.give(pick, AT_LETTERS, MAY_READ, "until you close the letter"); }
             if (self.sheet_for == AT_PHOTOS) { self.give(pick, AT_PHOTOS, MAY_READ, "until you close it"); }
             if (self.sheet_for == AT_DRAFTING) { self.give(pick, AT_DRAFTING, MAY_CHANGE, ""); }
+            if (self.sheet_for == AT_ANCHOR) { self.give(pick, AT_ANCHOR, MAY_CHANGE, ""); }
             if (self.sheet_for == AT_ALDIS) { self.give(pick, AT_ALDIS, MAY_READ, "to send it"); start_send(self, pick); }
         }
         if (self.sheet == SHEET_LET && pick < PROGRAMS && self.suits(pick, self.sheet_for)) {
@@ -401,6 +417,7 @@ export struct Desk {
 
     void roll(int prog, int layer_x, int by) {
         if (prog == AT_ALDIS) { talk_roll(self, by); }
+        if (prog == AT_ANCHOR) { anchor_roll(self, by); }
         if (prog != AT_FILES) { return; }
         Win v = self.wins[AT_FILES];
         bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
@@ -415,7 +432,14 @@ export string program_name(int p) {
     if (p == AT_ALDIS) { return "Aldis"; }
     if (p == AT_LETTERS) { return "Letters"; }
     if (p == AT_DRAFTING) { return "Drafting"; }
+    if (p == AT_ANCHOR) { return "Anchor"; }
     return "Photographs";
+}
+// A program's flag is the first letter of its name that no program already here has, decided when
+// it is put on the computer. Aldis was here first, so Anchor flies N.
+export string program_flag(int p) {
+    if (p == AT_ANCHOR) { return "N"; }
+    return program_name(p).slice(0, 1);
 }
 export string friend(int n) {
     if (n == 0) { return contact_name(0); }
@@ -460,9 +484,10 @@ void put(Desk d, int locker, string name, int kind, int look, int from, string s
 export Desk new_desk(int w, int h) {
     List<Win> wins = new List<Win>(); List<int> order = new List<int>();
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
+    Helpers helpers = new_helpers();
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, sheet_may: 0,
-        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];
@@ -488,6 +513,8 @@ export Desk new_desk(int w, int h) {
     put(d, 4, "Moonrise", KIND_PHOTO, 103, FROM_HERE, "", 4, "2.8 MB");
     put(d, 4, "Evening on the bay", KIND_PHOTO, 100, FROM_HERE, "", 0, "3.4 MB");            // 28
     put(d, 4, "Midday sail", KIND_PHOTO, 102, FROM_PERSON, "Emma Harper", 9, "3.0 MB");
+    put(d, 1, "Tide clock", KIND_CODE, 91, FROM_HERE, "", 1, "1 KB");                      // 30, TIDE_CLOCK
+    d.grants.push(new Leave{item: TIDE_CLOCK, prog: AT_ANCHOR, may: MAY_CHANGE, until: ""});
     d.grants.push(new Leave{item: 0, prog: AT_DRAFTING, may: MAY_CHANGE, until: ""});
     d.grants.push(new Leave{item: 0, prog: AT_ALDIS, may: MAY_READ, until: "to send it"});
     d.grants.push(new Leave{item: 4, prog: AT_DRAFTING, may: MAY_READ, until: ""});
