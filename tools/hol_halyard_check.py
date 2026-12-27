@@ -577,6 +577,8 @@ def fact_key(f):
 
 
 class Solver:
+    hops = 6                    # how far from the goal to look for facts: the search only, never what counts as shown
+
     def __init__(self):
         self.seen = {}
 
@@ -587,7 +589,7 @@ class Solver:
         if not names:
             return [f for f, far in facts if wide or not far]
         out, left = [], list(facts)
-        for _ in range(6):
+        for _ in range(self.hops):
             rest, more = [], False
             for f in left:
                 if (wide or not f[1]) and not names.isdisjoint(f[0].names):

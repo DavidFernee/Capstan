@@ -1,0 +1,186 @@
+// Names of machines, and the answers of the directory that turns a name into addresses (RFC 1035, 3596).
+//
+// The question goes out over HTTPS (RFC 8484), never as a bare packet. Even so an answer is only a hint:
+// a wrong address leads to a machine that cannot show the certificate for the name (certificate.cap).
+
+import "wire.cap";
+
+const int NAME_MOST = 253;
+const int DNS_ADDRESS = 28;             // AAAA: there is no other kind of address here
+const int DNS_ALIAS = 5;                // CNAME
+const int DNS_MOST_RECORDS = 64;
+const int DNS_MOST_ALIASES = 8;
+
+// Is this a machine's name in its one form: small letters, digits and hyphens, in two or more parts?
+// An address written as numbers is not a name.
+//! yes b.len() >= 3, b.len() <= 253
+export Tainted bool net_name_ok(Bytes b) {
+    if (b.len() < 3 || b.len() > NAME_MOST) { return false; }
+    ByteInt part = 0;                   // letters so far in this part
+    ByteInt parts = 1;
+    Tainted bool letter = false;        // has this part a letter?
+    ByteInt before = 46;
+    //! keeps 0 <= part, part <= i, 1 <= parts, parts <= i + 1
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c == 46) {
+            if (part == 0 || before == 45) { return false; }
+            part = 0;
+            parts += 1;
+            letter = false;
+        } else {
+            Tainted bool small = c >= 97 && c <= 122;
+            if (!small && !(c >= 48 && c <= 57) && c != 45) { return false; }
+            if (c == 45 && part == 0) { return false; }
+            if (small) { letter = true; }
+            part += 1;
+            if (part > 63) { return false; }
+        }
+        before = c;
+    }
+    return part > 0 && before != 45 && parts >= 2 && letter;
+}
+
+// Is this an address on the public internet, and not one that leads back inside: to this machine, the
+// home, the office or through a tunnel into the old internet? The table is NETWORK-CLIENT-V0.1.md section 3's.
+export Tainted bool net_address_public(Bytes a) {
+    if (a.len() != 16) { return false; }
+    ByteInt first = net_two(a, 0);
+    ByteInt second = net_two(a, 2);
+    if (first < 8192 || first > 16383) { return false; }                // 2000::/3
+    if (first == 8193 && (second < 512 || second == 3512)) { return false; }    // 2001::/23, 2001:db8::/32
+    if (first == 8194) { return false; }                                // 2002::/16
+    return !(first == 16383 && second < 4096);                          // 3fff::/20
+}
+
+// The question "what are the addresses of this name?", or none if it is not a name.
+export Bytes? net_dns_question(Bytes name) {
+    if (!net_name_ok(name)) { return none; }
+    ByteBuffer out = byte_buffer(280);
+    net_put_four(out, 256);             // number 0, as RFC 8484 asks; please look it up for me
+    net_put_four(out, 65536);           // one question
+    net_put_four(out, 0);
+    out.append(net_dns_asked(name));
+    return out.freeze();
+}
+
+// The name, the kind of record and the class, as they stand in a question.
+//! needs name.len() >= 3, name.len() <= 253
+//! gives result.len() == name.len() + 6
+Bytes net_dns_asked(Bytes name) {
+    ByteBuffer out = byte_buffer(270);
+    ByteInt begin = 0;
+    //! keeps 0 <= begin, begin <= i, i <= name.len(), out.len() == begin
+    for (ByteInt i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == 46) {
+            out.push((i - begin) & 255);
+            out.append(name.slice(begin, i));
+            begin = i + 1;
+        }
+    }
+    out.push((name.len() - begin) & 255);
+    out.append(name.slice(begin, name.len()));
+    out.push(0);
+    net_put_two(out, DNS_ADDRESS);
+    net_put_two(out, 1);
+    return out.freeze();
+}
+
+export struct NetAddressFound { Bytes address; }
+
+// The addresses a name has, or why there are none.
+export struct NetAddresses {
+    List<NetAddressFound> found;
+    string refused;
+}
+
+NetAddresses net_no_addresses(string why) { return new NetAddresses{found: new List<NetAddressFound>(), refused: why}; }
+
+// Reads the name at `at` into out, with dots, in small letters. Gives the place after it, or -1.
+// A name may end by pointing to an earlier one; each pointer must lead further back than the last.
+//! needs 0 <= at, at <= m.len(), out.len() == 0
+//! gives -1 <= result, result <= m.len(), out.len() <= 256
+ByteInt net_dns_name(Bytes m, ByteInt at, ByteBuffer out) {
+    ByteInt here = at;
+    ByteInt back = at;                  // the next pointer must lead to before this
+    ByteInt after = -1;
+    //! keeps 0 <= here, 0 <= back, back <= m.len(), -1 <= after, after <= m.len(), out.len() <= 254
+    for (int step = 0; step < 260; step += 1) {
+        if (here >= m.len()) { return -1; }
+        ByteInt long = m.at(here);
+        if (long == 0) {
+            if (after < 0) { return here + 1; }
+            return after;
+        }
+        if (long >= 192) {
+            if (here + 1 >= m.len()) { return -1; }
+            if (after < 0) { after = here + 2; }
+            here = net_two(m, here) & 16383;
+            if (here >= back) { return -1; }
+            back = here;
+        } else {
+            if (long > 63 || long >= m.len() - here || out.len() + long > 253) { return -1; }
+            if (out.len() > 0) { out.push(46); }
+            //! keeps out.len() <= start(out.len()) + i - 1, i <= long + 1, here + long < m.len()
+            for (ByteInt i = 1; i <= long; i += 1) {
+                ByteInt c = m.at(here + i);
+                if (c <= 32 || c >= 127 || c == 46) { return -1; }
+                if (c >= 65 && c <= 90) { c += 32; }
+                out.push(c);
+            }
+            here += long + 1;
+        }
+    }
+    return -1;
+}
+
+// The addresses in the answer to net_dns_question(name). Every byte must be accounted for; an address
+// that is not on the public internet is left out, so no answer can lead back inside (CWE-918).
+export NetAddresses net_dns_open(Bytes m, Bytes name) {
+    if (!net_name_ok(name)) { return net_no_addresses("not a name"); }
+    if (m.len() < 12 || m.len() > 65535) { return net_no_addresses("not an answer"); }
+    // Number 0; an answer; whole; nothing in the reserved bit.
+    if (net_two(m, 0) != 0 || (net_two(m, 2) & 64064) != 32768) { return net_no_addresses("not an answer"); }
+    ByteInt code = m.at(3) & 15;
+    if (code == 3) { return net_no_addresses("no such name"); }
+    if (code != 0) { return net_no_addresses("the directory could not say"); }
+    Bytes asked = net_dns_asked(name);
+    if (net_two(m, 4) != 1 || !net_holds(m, 12, asked)) { return net_no_addresses("another question's answer"); }
+    ByteInt answers = net_two(m, 6);
+    ByteInt records = answers + net_two(m, 8) + net_two(m, 10);
+    if (records > DNS_MOST_RECORDS) { return net_no_addresses("too long an answer"); }
+    ByteInt at = 12 + asked.len();
+    Bytes want = name;
+    int aliases = 0;
+    List<NetAddressFound> found = new List<NetAddressFound>();
+    //! keeps 0 <= at, at <= m.len(), want.len() <= 256, 0 <= aliases, aliases <= i
+    for (int i = 0; i < records; i += 1) {
+        ByteBuffer owner = byte_buffer(0);
+        at = net_dns_name(m, at, owner);
+        if (at < 0 || m.len() - at < 10) { return net_no_addresses("not an answer"); }
+        ByteInt kind = net_two(m, at);
+        ByteInt class = net_two(m, at + 2);
+        ByteInt long = net_two(m, at + 8);
+        at += 10;
+        if (long > m.len() - at) { return net_no_addresses("not an answer"); }
+        Bytes whose = owner.freeze();
+        if (i < answers && class == 1 && whose == want) {
+            if (kind == DNS_ALIAS) {
+                aliases += 1;
+                ByteBuffer to = byte_buffer(0);
+                ByteInt end = net_dns_name(m, at, to);
+                if (aliases > DNS_MOST_ALIASES || end != at + long) { return net_no_addresses("not an answer"); }
+                want = to.freeze();
+            }
+            if (kind == DNS_ADDRESS) {
+                if (long != 16) { return net_no_addresses("not an answer"); }
+                Bytes address = m.slice(at, at + 16);
+                if (net_address_public(address)) { found.push(new NetAddressFound{address: address}); }
+            }
+        }
+        at += long;
+    }
+    if (at != m.len()) { return net_no_addresses("not an answer"); }
+    if (found.len() == 0) { return net_no_addresses("no public address"); }
+    return new NetAddresses{found: found, refused: ""};
+}

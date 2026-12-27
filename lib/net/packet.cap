@@ -1,0 +1,322 @@
+// Packets, as the network card hands them over: Ethernet, IPv6, and inside it TCP, UDP or the one
+// question a router has to ask (who has this address?).
+//
+// Everything is an allowlist (docs/schooner/DESIGN-DECISIONS.md NS1): one form is accepted and all
+// others are refused, whole. There is no IPv4 in any form (NW-D2). A packet with an extension
+// header is refused, so fragments, source routes and jumbograms do not exist here.
+//
+// The machine speaks to one neighbour, its router, whose card address is written in the plan. A frame
+// from any other card is refused, and nothing that arrives ever changes where packets are sent: there
+// is no table of neighbours to poison, and no router advertisement is read.
+
+import "wire.cap";
+
+const int NET_TCP = 6;
+const int NET_UDP = 17;
+const int NET_ICMP = 58;
+// The largest packet sent: every IPv6 link carries it whole, so no router is ever asked for less.
+const int NET_MOST_PACKET = 1280;
+const int NET_MOST_BODY = 1240;                     // of which this follows the IPv6 header
+export const int NET_MOST_SEGMENT = 1216;           // and this a TCP header with its one option
+
+// One packet that was sent to this machine, with its checksum already found right.
+export struct NetPacket {
+    ByteInt kind;           // NET_TCP, NET_UDP or NET_ICMP
+    ByteInt hops;           // how many more routers it could have passed
+    Bytes from;
+    Bytes to;
+    Bytes body;             // what follows the IPv6 header
+}
+
+// Either a packet or the reason there is none.
+export struct NetPacketResult {
+    NetPacket? packet;
+    string refused;
+}
+
+// Are these numbers and addresses what they should be? Every packet net_packet_open() gives is so.
+//! yes 0 <= p.kind, p.kind <= 255, p.from.len() == 16, p.to.len() == 16, p.body.len() <= 65535
+Tainted bool net_packet_sound(NetPacket p) {
+    return p.kind >= 0 && p.kind <= 255 && p.from.len() == 16 && p.to.len() == 16 && p.body.len() <= 65535;
+}
+
+NetPacketResult net_no_packet(string why) { return new NetPacketResult{packet: none, refused: why}; }
+
+// Adds the 16-bit numbers of b to a sum, with what overflows carried round (RFC 1071).
+//! needs 0 <= sum, sum <= 131070
+//! gives 0 <= result, result <= 131070
+ByteInt net_sum_more(Bytes b, ByteInt sum) {
+    ByteInt s = sum;
+    ByteInt at = 0;
+    //! keeps 0 <= s, s <= 131070, 0 <= at, at <= b.len()
+    while (at + 2 <= b.len()) {
+        s = (s & 65535) + (s >>> 16) + net_two(b, at);
+        if (s > 65535) { s -= 65535; }
+        at += 2;
+    }
+    if (at < b.len()) { s = (s & 65535) + (s >>> 16) + (b.at(at) << 8); }
+    if (s > 65535) { s -= 65535; }
+    return s;
+}
+
+// The checksum TCP, UDP and ICMPv6 share: over both addresses, the length, the kind and the body.
+// 0 for a body whose own checksum is right.
+//! needs from.len() == 16, to.len() == 16, 0 <= kind, kind <= 255, body.len() <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt net_checksum(Bytes from, Bytes to, ByteInt kind, Bytes body) {
+    ByteInt s = net_sum_more(from, body.len() + kind);
+    s = net_sum_more(body, net_sum_more(to, s));
+    s = (s & 65535) + (s >>> 16);
+    s = (s & 65535) + (s >>> 16);
+    return 65535 - (s & 65535);
+}
+
+// The packet in a frame from the router to this machine. card and router are the two cards'
+// addresses, 6 bytes each; own is this machine's IPv6 address.
+export NetPacketResult net_packet_open(Bytes frame, Bytes card, Bytes router, Bytes own) {
+    if (card.len() != 6 || router.len() != 6 || own.len() != 16) { return net_no_packet("not set up"); }
+    if (frame.len() < 54) { return net_no_packet("short"); }
+    if (net_two(frame, 12) != 34525) { return net_no_packet("not IPv6"); }              // 0x86DD
+    if (!net_holds(frame, 6, router)) { return net_no_packet("not from the router"); }
+    if ((frame.at(14) >>> 4) != 6) { return net_no_packet("not IPv6"); }
+    ByteInt long = net_two(frame, 18);
+    if (long > frame.len() - 54) { return net_no_packet("short"); }
+    // A card fills a frame up to 60 bytes, and never beyond.
+    if (long < frame.len() - 54 && frame.len() > 60) { return net_no_packet("bytes after the end"); }
+    ByteInt kind = frame.at(20);
+    if (kind != NET_TCP && kind != NET_UDP && kind != NET_ICMP) { return net_no_packet("a kind not allowed"); }
+    Bytes from = frame.slice(22, 38);
+    Bytes to = frame.slice(38, 54);
+    if (from.at(0) == 255) { return net_no_packet("from a group"); }
+    if (to == own) {
+        if (!net_holds(frame, 0, card)) { return net_no_packet("not to this card"); }
+        if (from == own) { return net_no_packet("from this machine"); }
+    } else {
+        if (kind != NET_ICMP || to != net_asked_at(own) || !net_holds(frame, 0, net_asked_card(own))) { return net_no_packet("not to this machine"); }
+    }
+    Bytes body = frame.slice(54, 54 + long);
+    if (net_checksum(from, to, kind, body) != 0) { return net_no_packet("wrong checksum"); }
+    NetPacket p = new NetPacket{kind: kind, hops: frame.at(21), from: from, to: to, body: body};
+    return new NetPacketResult{packet: p, refused: ""};
+}
+
+// The group address at which this machine is asked for by its neighbours (RFC 4291, 2.7.1).
+//! needs own.len() == 16
+//! gives result.len() == 16
+Bytes net_asked_at(Bytes own) {
+    ByteBuffer out = byte_buffer(16);
+    out.push(255);
+    out.push(2);
+    //! keeps out.len() == i
+    for (int i = 2; i < 11; i += 1) { out.push(0); }
+    out.push(1);
+    out.push(255);
+    out.append(own.slice(13, 16));
+    return out.freeze();
+}
+
+// And the card address that group has (RFC 2464, 7).
+//! needs own.len() == 16
+//! gives result.len() == 6
+Bytes net_asked_card(Bytes own) {
+    ByteBuffer out = byte_buffer(6);
+    out.push(51);
+    out.push(51);
+    out.push(255);
+    out.append(own.slice(13, 16));
+    return out.freeze();
+}
+
+// A frame for the router that carries one packet.
+//! needs card.len() == 6, router.len() == 6, from.len() == 16, to.len() == 16, 0 <= kind, kind <= 255
+//! needs 0 <= hops, hops <= 255, body.len() <= 1240
+//! gives result.len() == 54 + body.len()
+Bytes net_frame(Bytes card, Bytes router, Bytes from, Bytes to, ByteInt kind, ByteInt hops, Bytes body) {
+    ByteBuffer out = byte_buffer(1294);
+    out.append(router);
+    out.append(card);
+    net_put_two(out, 34525);
+    net_put_four(out, 1610612736);                  // version 6, nothing asked of the routers
+    net_put_two(out, body.len());
+    out.push(kind);
+    out.push(hops);
+    out.append(from);
+    out.append(to);
+    out.append(body);
+    return out.freeze();
+}
+
+// ---- the one question a router asks ----------------------------------------------------------
+
+// The answer to "who has this address?" when it is this machine's, or none. Nothing is remembered.
+// One question gives one answer that is never longer than the question (DS3): it goes to the router alone.
+export Bytes? net_neighbour_answer(NetPacket p, Bytes card, Bytes router, Bytes own) {
+    if (!net_packet_sound(p) || card.len() != 6 || router.len() != 6 || own.len() != 16) { return none; }
+    // 255 hops left: it was sent on this link, and no one further off can ask (RFC 4861, 7.1.1).
+    if (p.kind != NET_ICMP || p.hops != 255 || p.body.len() != 32) { return none; }
+    if (p.body.at(0) != 135 || p.body.at(1) != 0 || !net_all_zero(p.body, 4, 4)) { return none; }
+    if (!net_holds(p.body, 8, own)) { return none; }
+    if (p.body.at(24) != 1 || p.body.at(25) != 1 || !net_holds(p.body, 26, router)) { return none; }
+    if (net_all_zero(p.from, 0, 16)) { return none; }
+    Bytes blank = net_neighbour_body(card, own, 0);
+    Bytes body = net_neighbour_body(card, own, net_checksum(own, p.from, NET_ICMP, blank));
+    return net_frame(card, router, own, p.from, NET_ICMP, 255, body);
+}
+
+//! needs card.len() == 6, own.len() == 16, 0 <= sum, sum <= 65535
+//! gives result.len() == 32
+Bytes net_neighbour_body(Bytes card, Bytes own, ByteInt sum) {
+    ByteBuffer out = byte_buffer(32);
+    out.push(136);
+    out.push(0);
+    net_put_two(out, sum);
+    net_put_four(out, 1610612736);                  // asked for; replaces what was known
+    out.append(own);
+    out.push(2);
+    out.push(1);
+    out.append(card);
+    return out.freeze();
+}
+
+// ---- UDP ---------------------------------------------------------------------------------------
+
+export struct NetDatagram {
+    ByteInt from_port;
+    ByteInt to_port;
+    Bytes data;
+}
+
+// The datagram in a packet, or none if its body is not exactly one.
+export NetDatagramResult net_datagram_open(NetPacket p) {
+    if (p.kind != NET_UDP || p.body.len() < 8) { return new NetDatagramResult{datagram: none}; }
+    ByteInt from_port = net_two(p.body, 0);
+    ByteInt to_port = net_two(p.body, 2);
+    // A checksum of 0 means that there is none, which IPv6 does not allow.
+    if (from_port < 1 || to_port < 1 || net_two(p.body, 4) != p.body.len() || net_two(p.body, 6) == 0) { return new NetDatagramResult{datagram: none}; }
+    NetDatagram d = new NetDatagram{from_port: from_port, to_port: to_port, data: p.body.slice(8, p.body.len())};
+    return new NetDatagramResult{datagram: d};
+}
+
+export struct NetDatagramResult { NetDatagram? datagram; }
+
+//! yes 1 <= d.from_port, d.from_port <= 65535, 1 <= d.to_port, d.to_port <= 65535, d.data.len() <= 1232
+Tainted bool net_datagram_sound(NetDatagram d) {
+    return d.from_port >= 1 && d.from_port <= 65535 && d.to_port >= 1 && d.to_port <= 65535 && d.data.len() <= 1232;
+}
+
+// The frame that carries a datagram, or none if it is too long to go in one packet or its ports are not ports.
+export Bytes? net_datagram_frame(Bytes card, Bytes router, Bytes from, Bytes to, NetDatagram d) {
+    if (card.len() != 6 || router.len() != 6 || from.len() != 16 || to.len() != 16 || !net_datagram_sound(d)) { return none; }
+    ByteInt sum = net_checksum(from, to, NET_UDP, net_datagram_body(d, 0));
+    if (sum == 0) { sum = 65535; }
+    return net_frame(card, router, from, to, NET_UDP, 64, net_datagram_body(d, sum));
+}
+
+//! needs 1 <= d.from_port, d.from_port <= 65535, 1 <= d.to_port, d.to_port <= 65535, d.data.len() <= 1232, 0 <= sum, sum <= 65535
+//! gives result.len() == 8 + d.data.len()
+Bytes net_datagram_body(NetDatagram d, ByteInt sum) {
+    ByteBuffer out = byte_buffer(1240);
+    net_put_two(out, d.from_port);
+    net_put_two(out, d.to_port);
+    net_put_two(out, 8 + d.data.len());
+    net_put_two(out, sum);
+    out.append(d.data);
+    return out.freeze();
+}
+
+// ---- TCP segments ------------------------------------------------------------------------------
+
+export const int NET_FIN = 1;
+export const int NET_SYN = 2;
+export const int NET_RST = 4;
+export const int NET_PSH = 8;
+export const int NET_ACK = 16;
+
+export struct NetSegment {
+    ByteInt from_port;
+    ByteInt to_port;
+    ByteInt seq;
+    ByteInt ack;
+    ByteInt flags;
+    ByteInt window;
+    ByteInt most;           // on a SYN, the most its sender takes in one segment; 0 if it does not say
+    Bytes data;
+}
+
+export struct NetSegmentResult { NetSegment? segment; }
+
+export NetSegmentResult net_no_segment() { return new NetSegmentResult{segment: none}; }
+
+// Are the numbers in a segment what they should be? Every one net_segment_open() gives is so.
+//! yes 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! yes 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+export Tainted bool net_segment_sound(NetSegment s) {
+    return s.from_port >= 1 && s.from_port <= 65535 && s.to_port >= 1 && s.to_port <= 65535 && s.seq >= 0 && s.seq <= 4294967295 &&
+        s.ack >= 0 && s.ack <= 4294967295 && s.flags >= 0 && s.flags <= 31 && s.window >= 0 && s.window <= 65535 && s.most >= 0 && s.most <= 65535;
+}
+
+// The segment in a packet, or none. The one option read is the largest segment, on a SYN: this
+// machine offers nothing else, so nothing else may be sent to it (RFC 9293, 3.1).
+export NetSegmentResult net_segment_open(NetPacket p) {
+    Bytes b = p.body;
+    if (p.kind != NET_TCP || b.len() < 20) { return net_no_segment(); }
+    ByteInt from_port = net_two(b, 0);
+    ByteInt to_port = net_two(b, 2);
+    if (from_port < 1 || to_port < 1) { return net_no_segment(); }
+    ByteInt begin = (b.at(12) >>> 4) * 4;
+    ByteInt flags = b.at(13);
+    // Reserved bits, urgent data and the congestion bits are refused: none was agreed.
+    if ((b.at(12) & 15) != 0 || flags > 31 || net_two(b, 18) != 0) { return net_no_segment(); }
+    if (begin < 20 || begin > b.len()) { return net_no_segment(); }
+    ByteInt most = 0;
+    ByteInt at = 20;
+    //! keeps 20 <= at, at <= begin, 0 <= most, most <= 65535
+    while (at < begin) {
+        ByteInt option = b.at(at);
+        if (option == 0) {
+            if (!net_all_zero(b, at, begin - at)) { return net_no_segment(); }
+            at = begin;
+        } else if (option == 1) {
+            at += 1;
+        } else {
+            if (option != 2 || (flags & NET_SYN) == 0 || begin - at < 4 || most != 0) { return net_no_segment(); }
+            most = net_two(b, at + 2);
+            if (b.at(at + 1) != 4 || most == 0) { return net_no_segment(); }
+            at += 4;
+        }
+    }
+    NetSegment s = new NetSegment{from_port: from_port, to_port: to_port, seq: net_four(b, 4), ack: net_four(b, 8), flags: flags, window: net_two(b, 14), most: most, data: b.slice(begin, b.len())};
+    return new NetSegmentResult{segment: s};
+}
+
+// The frame that carries a segment, or none if it does not fit in one packet.
+export Bytes? net_segment_frame(Bytes card, Bytes router, Bytes from, Bytes to, NetSegment s) {
+    if (card.len() != 6 || router.len() != 6 || from.len() != 16 || to.len() != 16 || !net_segment_sound(s) || s.data.len() > 1216) { return none; }
+    ByteInt sum = net_checksum(from, to, NET_TCP, net_segment_body(s, 0));
+    return net_frame(card, router, from, to, NET_TCP, 64, net_segment_body(s, sum));
+}
+
+//! needs 1 <= s.from_port, s.from_port <= 65535, 1 <= s.to_port, s.to_port <= 65535, 0 <= s.seq, s.seq <= 4294967295, 0 <= s.ack, s.ack <= 4294967295
+//! needs 0 <= s.flags, s.flags <= 31, 0 <= s.window, s.window <= 65535, 0 <= s.most, s.most <= 65535
+//! needs s.data.len() <= 1216, 0 <= sum, sum <= 65535
+//! gives result.len() <= 24 + s.data.len(), result.len() >= 20
+Bytes net_segment_body(NetSegment s, ByteInt sum) {
+    ByteBuffer out = byte_buffer(1240);
+    ByteInt words = 5;
+    if (s.most > 0) { words = 6; }
+    net_put_two(out, s.from_port);
+    net_put_two(out, s.to_port);
+    net_put_four(out, s.seq);
+    net_put_four(out, s.ack);
+    out.push(words * 16);
+    out.push(s.flags);
+    net_put_two(out, s.window);
+    net_put_two(out, sum);
+    net_put_two(out, 0);
+    if (s.most > 0) {
+        net_put_two(out, 516);
+        net_put_two(out, s.most);
+    }
+    out.append(s.data);
+    return out.freeze();
+}
