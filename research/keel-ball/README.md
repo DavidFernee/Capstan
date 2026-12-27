@@ -6,14 +6,14 @@ Bouncing a basketball, bouncing an Australian football on the run, handballing i
 
 | Skill | Person's hand | Robot's hand |
 |---|---|---|
-| Basketball, for 8 s | 14 bounces, none lost, 260 ms in the hand | 15 bounces, none lost, 177 ms in the hand |
-| Football, running at 3 m/s | learnt in 2 tries, then 12 catches in 12 varied throws | 9 tries, then 11 in 12 |
-| Football, running at 4 m/s | 5 tries, then 9 in 12 | 6 tries, then 12 in 12 |
+| Basketball, for 8 s | 15 bounces, none lost, 240 ms in the hand | 15 bounces, none lost, 174 ms in the hand |
+| Football, running at 3 m/s | learnt in 7 tries, then 12 catches in 12 varied throws | 7 tries, then 12 in 12 |
+| Football, running at 4 m/s | 6 tries, then 11 in 12 | 6 tries, then 12 in 12 |
 | Handball to a team-mate 6 m away | learnt in 6 rounds of eight, then 12 of 12 can be taken; ball at 8.6 m/s | 5 rounds, then 12 of 12; 8.5 m/s |
-| Overhead mark, 12 varied balls | 11 held with the ball arriving at 9 m/s, 12 at 11.5 | 12 held at 10.5 m/s, and 12 at 13 |
-| Drop punt from the hands, running at 3 m/s | boot 18.3 m/s, ball 24.2, carries 33 m | 18.2, 23.6, 31 m |
+| Overhead mark, 12 varied balls | 10 held with the ball arriving at 9 m/s, 12 at 11.5 | 12 held at 10.5 m/s, and 12 at 13 |
+| Drop punt from the hands, running at 3 m/s | boot 18.3 m/s, ball 24.2, carries 33 m | 18.2, 23.4, 31 m |
 | That same kick marked by a second player | 8 of 8 at 33 m, and at 23 m | 8 of 8 at 31 m, and at 21 m |
-| Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 34.3 m/s, 6.9 m, 133 rad/s |
+| Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 33.3 m/s, 7.1 m, 132 rad/s |
 
 ## Use it
 
@@ -33,13 +33,15 @@ Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), 
 
 | Drill | Before | Now |
 |---|---|---|
-| Basketball: waist, knee and chest high, pounded hard, a soft ball, knocked about, a minute without a stop | lost in 7 of 14 | not lost in 60 tries from five beginnings, nor in the minute |
-| Mark, a person, ball at 8, 17 and 20 m/s | 7, 3 and 0 of 12 | 12, 12 and 12 of 12; 30 of 36 at 20 from three beginnings |
-| Mark, a robot, at 17 and 20 m/s | 12 and 7 of 12 | 12 and 11 of 12 |
-| Bounce, a person running at 5 and 6 m/s | 4 and 0 of 12 | 10 and 11 of 12 |
-| Bounce, a robot running at 2 and 6 m/s | 7 and 1 of 12 | 12 and 11 of 12 |
+| Basketball: waist, knee and chest high, pounded hard, a soft ball, knocked about, a minute without a stop | lost in 7 of 14 | not lost from two beginnings, nor in the minute. In harder trials the person lost one hard-pounded start in ten |
+| Mark, a person, ball at 8, 17 and 20 m/s | 7, 3 and 0 of 12 | 12, 12 and 8 of 12 |
+| Mark, a robot, at 17 and 20 m/s | 12 and 7 of 12 | 12 and 12 of 12 |
+| Bounce, a person running at 5 and 6 m/s | 4 and 0 of 12 | 8 and 9 of 12 |
+| Bounce, a robot running at 2 and 6 m/s | 7 and 1 of 12 | 9 and 12 of 12 |
 | Handball | one distance, 6 m | 3 to 6 m, a robot 7, and high over a tackler's arms |
 | Bowling | one ball | to a chosen length: yorker, full, good, short |
+
+**Whose hand.** Since 27 December 2026 Keel's hands have fingers and palms as long as people are measured to have: longer fingers, a palm about 5 mm shorter. Basketball, football bounces, marks and kicks are done with those. A person's bowling and handball still use `hand_that_learnt`, the earlier hand: with the longer fingers the grip sends the ball elsewhere, and the holding hand's thumb gets in the fist's way about one time in six.
 
 What it taught:
 
