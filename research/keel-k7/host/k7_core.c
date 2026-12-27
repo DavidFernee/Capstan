@@ -313,6 +313,14 @@ static void draw_land(const inst*in,uint32_t n,k7_timing*t){static const float n
     for(uint32_t i=0;i<n;i++){if(in[i].sway||in[i].bone)continue;const k7_pack*k=&in[i].p->pk;glUniformMatrix4fv(l[L_MODEL],1,0,in[i].m);
         for(uint32_t j=0;j<k->nmesh;j++)if(in[i].p->land[j]&&in[i].p->solid[j]){glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)in[i].p->solid[j],GL_UNSIGNED_SHORT,(void*)(uintptr_t)k->mesh[j].ioff);t->draws++;t->tris+=in[i].p->solid[j]/3;}}}
 static void mark(k7_timing*t,int i,double*at){if(D.profile)glFinish();double n=now_ms();t->ms[i]=n-*at;*at=n;}
+/* What the sea does to a rope that is partly aboard. Capstan works a rope out as if the ship lay still; the ship then rolls, and what is within her sides goes with
+ * her, while what is over her side by ABOARD_OUT or more stays with the shore. S: her matrix; still: the same with nothing but where she is and how she heads. */
+#define ABOARD_IN 2.75f
+#define ABOARD_OUT 3.10f
+static v3 carried(const float*S,const float*still,v3 p){
+    float d[3]={p.x-still[12],p.y-still[13],p.z-still[14]},a[3];for(int k=0;k<3;k++)a[k]=still[k*4]*d[0]+still[k*4+1]*d[1]+still[k*4+2]*d[2];
+    float w=1-(fabsf(a[2])-ABOARD_IN)/(ABOARD_OUT-ABOARD_IN);w=w<0||fabsf(a[0])>14?0:w>1?1:w;
+    return V(p.x+w*(S[0]*a[0]+S[4]*a[1]+S[8]*a[2]+S[12]-p.x),p.y+w*(S[1]*a[0]+S[5]*a[1]+S[9]*a[2]+S[13]-p.y),p.z+w*(S[2]*a[0]+S[6]*a[1]+S[10]*a[2]+S[14]-p.z));}
 int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     double start=now_ms(),at=start;static k7_timing dummy;if(!tm)tm=&dummy;memset(tm,0,sizeof*tm);
     int r=gate(s,K7_R_SUBMIT);if(r)return r;if(!k7_frame_ok(f))return K7_E_ARG;
@@ -320,20 +328,21 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     /* Every handle and the whole work charge are settled before the first GL call. */
     inst in[K7_MAX_DRAW];const int32_t*v=f->view;float time=f->time_ms*.001f;
     D.npress=(int)f->npress;for(int i=0;i<D.npress;i++)for(int k=0;k<12;k++)D.press[i*3+k/4][k%4]=k==11?(float)f->press[i][k]:f->press[i][k]*(k>=4&&k<7?1.f/16384.f:.001f);
-    float calm=v[11]<560?v[11]/560.f:1.f+fminf((v[11]-560)/900.f,1.3f); /* she works more in a sea; and no more than a ship of her length does in a bay */static float bones[K7_MAX_POSE][(K7_BONES+K7_HANDS)*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE+K7_HANDS];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
+    float calm=v[11]<560?v[11]/560.f:1.f+fminf((v[11]-560)/900.f,1.3f); /* she works more in a sea; and no more than a ship of her length does in a bay */static float bones[K7_MAX_POSE][(K7_BONES+K7_HANDS)*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE+K7_HANDS];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);float still[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].aboard=kind==3&&!d->x&&!d->y&&!d->z&&!d->heading;in[i].bone=NULL;in[i].way=0;if(kind==1&&po)in[i].way=1;if(kind==1||kind==5)po=0;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
         if(kind==5){if(i==f->ndraw-1)return K7_E_ARG;{float g=d->y*.001f*PI/180,u=d->x*.001f,cg=cosf(g),sg=sinf(g);float rk=d->z?d->heading*.001f:0; /* about a mast, which rakes */ float t[16]={cg,0,sg,0, rk-rk*cg,1,-rk*sg,0, -sg,0,cg,0, u-u*cg,0,-u*sg,1};if(d->sway>>16){float k=(1025-(float)(d->sway>>16))/1024;if(k<0)in[i].way=-1;if(fabsf(k)<.06f)k=k<0?-.06f:.06f;for(int c=2;c<16;c+=4)t[c]*=k;}mul(in[i].m,in[f->ndraw-1].m,t);}in[i].drop[0]=d->pitch*.001f;if(d->z){in[i].gaff[0]=(d->z&1023)*.001f;in[i].gaff[1]=(d->z>>10)*.001f;in[i].gaff[2]=d->x*.001f;}in[i].drop[1]=(d->roll/200)*.1f;in[i].drop[2]=(d->roll%200)*.1f;in[i].drop[3]=d->heading*.001f;in[i].sway=1;continue;}
         if(kind==6){if(i==f->ndraw-1)return K7_E_ARG;in[i].sway=K7_SPAN;}
         if(kind==6||kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
-            const float*S0=in[f->ndraw-1].m;float a[3]={d->heading*.001f,d->pitch*.001f,d->roll*.001f};v3 A=V(S0[0]*a[0]+S0[4]*a[1]+S0[8]*a[2]+S0[12],S0[1]*a[0]+S0[5]*a[1]+S0[9]*a[2]+S0[13],S0[2]*a[0]+S0[6]*a[1]+S0[10]*a[2]+S0[14]);
-            if(i==f->ndraw-1)return K7_E_ARG;v3 E_=V(d->x*.001f,d->y*.001f,d->z*.001f);if(kind==6)E_=V(S0[0]*E_.x+S0[4]*E_.y+S0[8]*E_.z+S0[12],S0[1]*E_.x+S0[5]*E_.y+S0[9]*E_.z+S0[13],S0[2]*E_.x+S0[6]*E_.y+S0[10]*E_.z+S0[14]);v3 X=sub(E_,A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));
+            const float*S0=in[f->ndraw-1].m,*Sa=kind==6?S0:still;float a[3]={d->heading*.001f,d->pitch*.001f,d->roll*.001f};v3 A=V(Sa[0]*a[0]+Sa[4]*a[1]+Sa[8]*a[2]+Sa[12],Sa[1]*a[0]+Sa[5]*a[1]+Sa[9]*a[2]+Sa[13],Sa[2]*a[0]+Sa[6]*a[1]+Sa[10]*a[2]+Sa[14]);if(kind!=6)A=carried(S0,still,A);
+            if(i==f->ndraw-1)return K7_E_ARG;v3 E_=V(d->x*.001f,d->y*.001f,d->z*.001f);if(kind==6)E_=V(S0[0]*E_.x+S0[4]*E_.y+S0[8]*E_.z+S0[12],S0[1]*E_.x+S0[5]*E_.y+S0[9]*E_.z+S0[13],S0[2]*E_.x+S0[6]*E_.y+S0[10]*E_.z+S0[14]);else E_=carried(S0,still,E_);v3 X=sub(E_,A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));
             float q[16]={X.x,X.y,X.z,0,Y.x,Y.y,Y.z,0,Z.x,Z.y,Z.z,0,A.x,A.y,A.z,1};memcpy(in[i].m,q,64);continue;}
         float y=d->heading*.001f*PI/180,h=d->roll*.001f*PI/180,pi=kind==4||kind==7?0:d->pitch*.001f*PI/180,lift=0;
         if(kind==1||kind==2){h+=v[18]*.001f*PI/180+calm*(.030f*sinf(time*.92f)+.010f*sinf(time*1.63f+1));pi+=calm*.012f*sinf(time*1.13f+.6f);lift=calm*.09f*sinf(time*1.05f);}
         float cy=cosf(y),sy=sinf(y),cr=cosf(h),sr=sinf(h),cp=cosf(pi),sp=sinf(pi);
         /* yaw * pitch(about z) * roll(about x) */
         float a[16]={cy,0,sy,0, 0,1,0,0, -sy,0,cy,0, d->x*.001f,d->y*.001f+lift,d->z*.001f,1},b[16]={cp,sp,0,0, -sp,cp,0,0, 0,0,1,0, 0,0,0,1},c[16]={1,0,0,0, 0,cr,sr,0, 0,-sr,cr,0, 0,0,0,1};
-        mul(in[i].m,a,b);mul(in[i].m,in[i].m,c);
+        mul(in[i].m,a,b);mul(in[i].m,in[i].m,c);if(i==f->ndraw-1){memcpy(still,a,64);still[13]-=lift;}
+        if(kind==8){in[i].sway=0;float*o=bones[po-1];for(int k=0;k<K7_ROPE;k++,o+=16){float y=k*K7_ROPE_LINK;v3 p=V(o[4]*y+o[12]+d->x*.001f,o[5]*y+o[13]+d->y*.001f,o[6]*y+o[14]+d->z*.001f),q=carried(in[f->ndraw-1].m,still,p);o[12]+=q.x-p.x;o[13]+=q.y-p.y;o[14]+=q.z-p.z;}}
         if(kind==3){if(i==f->ndraw-1)return K7_E_ARG;mul(in[i].m,in[f->ndraw-1].m,in[i].m);}}
     /* The wind the crew feels: the true wind, less the way of the ship they stand on. */
     {float wz=v[12]*.001f*PI/180,wu=v[11]*.01f,way=v[17]*.01f;const float*S0=f->ndraw?in[f->ndraw-1].m:NULL;D.app[0]=wu*cosf(wz)+(S0?S0[0]*way:0);D.app[1]=0;D.app[2]=wu*sinf(wz)+(S0?S0[2]*way:0);}

@@ -16,17 +16,23 @@ export int quay_of(int e){if(e==0){return 0;}if(e==3){return 2;}return 1;}
 // The bollard an eye goes over, as something round: the horn at its top is wider than its stem.
 export Post bollard_of(Voyage v,int i,int e){P3 p=on_bollard(v,i,quay_of(e));p.y-=330;return new Post{foot:p,around:205+ROPE_AT,high:505};}
 int beyond_edge(int which,P3 p){P3 a=berth_point(which,0,3150,0);P3 o=berth_point(which,0,4150,0);return ((p.x-a.x)*(o.x-a.x)+(p.z-a.z)*(o.z-a.z))/1000;}
-export int through_pier(int which,P3 p){if(beyond_edge(which,p)<=0){return 0;}return m_min(berth_read(which,3)-p.y,beyond_edge(which,p));}   // how far a place is inside a pier, mm; 0 or less if it is clear of it
+// The baulk along the edge of either pier, as waterfront's timber_pier lays it: how high it stands above the planks, and how far back it reaches. Lines go over it.
+const int KERB_BACK=270;
+int kerb_top(int which){if(which==0){return berth_read(which,3);}return berth_read(which,3)+240;}
+export int through_pier(int which,P3 p){int in_=beyond_edge(which,p);if(in_<=0){return 0;}int deep=m_min(berth_read(which,3)-p.y,in_);if(in_<KERB_BACK){deep=m_max(deep,m_min(kerb_top(which)-p.y,m_min(in_,KERB_BACK-in_)));}return deep;}   // how far a place is inside a pier or its kerb, mm; 0 or less if it is clear of both
 // A line that hangs from a to b, from outside a pier to somewhere on it, and would go down through its planks or its edge: where it bends over the edge instead. y is far below if it does not touch.
 export P3 edge_bend(int which,P3 a,P3 b,int sag){
-    P3 clear=p3(0,-90000,0);int from=beyond_edge(which,a);int to=beyond_edge(which,b);if(from>=0||to<=0){return clear;}int low=berth_read(which,3)+ROPE_AT+4;int f=-from*4096/m_max(to-from,1);
-    for(int i=0;i<=12;i+=1){int t=f+(4096-f)*i/12;int y=a.y+(b.y-a.y)*t/4096-sag*4*t/4096*(4096-t)/4096;if(y<low&&t<4090){P3 e=p_mix(a,b,f,4096);e.y=low;return e;}}
+    P3 clear=p3(0,-90000,0);int from=beyond_edge(which,a);int to=beyond_edge(which,b);if(from>=0||to<=0){return clear;}int deck_=berth_read(which,3)+ROPE_AT+4;int over=kerb_top(which)+ROPE_AT+4;int f=-from*4096/m_max(to-from,1);
+    for(int i=0;i<=12;i+=1){int t=f+(4096-f)*i/12;int y=a.y+(b.y-a.y)*t/4096-sag*4*t/4096*(4096-t)/4096;int in_=from+(to-from)*t/4096;int low=deck_;if(in_<=KERB_BACK){low=over;}if(y<low&&t<4090){P3 e=p_mix(a,b,f,4096);e.y=over;return e;}}
     return clear;}
+// And where it bends again at the back of the kerb, from e on the edge down to an eye that lies lower. y is far below if it goes clear.
+export P3 back_bend(int which,P3 e,P3 b){
+    int to=beyond_edge(which,b);if(to<=KERB_BACK+20){return p3(0,-90000,0);}P3 m=p_mix(e,b,KERB_BACK*4096/to,4096);int over=kerb_top(which)+ROPE_AT+4;if(m.y>=over){m.y=-90000;}else{m.y=over;}return m;}
 // How much less a part of a hanging line sags than the whole of it.
 export int sag_part(int sag,int part,int all){int k=m_min(part*1024/m_max(all,1),1024);return sag*k/1024*k/1024;}
-int ground_under(int which,P3 p){int top=berth_read(which,3);if(p.y>top-160&&beyond_edge(which,p)>0){return top+ROPE_AT;}return 20;}
+int ground_under(int which,P3 p){int top=berth_read(which,3);int in_=beyond_edge(which,p);if(p.y>top-160&&in_>0){return m_max(kerb_top(which)-m_max(in_-KERB_BACK,0),top)+ROPE_AT;}return 20;}   // behind the kerb it comes down as steeply as rope will
 // Nor does the length of a line that lies across the edge cut its corner: the end outside is lifted until it clears.
-void over_the_edge(Bight b,int which){int top=berth_read(which,3)+ROPE_AT;for(int i=1;i<b.n;i+=1){for(int k=0;k<2;k+=1){int j=i-k;P3 a=b.at_(j);P3 c=b.at_(i-1+k);int out_=-beyond_edge(which,a);int in_=beyond_edge(which,c);if(out_<=0||in_<=20||c.y<top-160||a.y>=top){continue;}
+void over_the_edge(Bight b,int which){int top=kerb_top(which)+ROPE_AT;for(int i=1;i<b.n;i+=1){for(int k=0;k<2;k+=1){int j=i-k;P3 a=b.at_(j);P3 c=b.at_(i-1+k);int out_=-beyond_edge(which,a);int in_=beyond_edge(which,c);if(out_<=0||in_<=20||c.y<berth_read(which,3)-160||a.y>=top){continue;}
     int short_=top-a.y-(c.y-a.y)*out_/(out_+in_);if(short_>0){a.y+=m_min(short_*(out_+in_)/in_,top-a.y);b.put_soft(j,a);}}}}
 // What has fallen short of the edge hangs down the face of it, and does not go in under.
 void off_the_face(Bight b,int which){int top=berth_read(which,3);P3 a=berth_point(which,0,3150,0);P3 o=berth_point(which,0,4150,0);for(int i=0;i<b.n;i+=1){P3 p=b.at_(i);int in_=beyond_edge(which,p)+ROPE_AT;if(p.y<top-160&&in_>0&&in_<900){b.moved(i,-(o.x-a.x)*in_/1000,-(o.z-a.z)*in_/1000);}}}
@@ -83,16 +89,21 @@ void open_wide(Bight b,Post p,P3 one,P3 two,P3 whose,bool other_way,int left){ /
         P3 t=m;if(near<4){t=p_mix(p3(m.x+to.x*670/16384,m.y-30,m.z+to.z*670/16384),hand,near,4);}else{t=p_mix(hand,m,near-4,2);int behind=near*70-280;t.x-=to.x*behind/16384;t.z-=to.z*behind/16384;}
         int at=j;if(other_way){at=(LINKS-j)%LINKS;}b.hold(at,p_mix(b.at_(at),t,1,left));}
 }
+// Slack, an eye lies about the foot of its bollard; as the strain comes on it draws tight round the neck and rides up under the horn, and there it stays. Where two are
+// on one bollard the second goes on above the first.
+const int NECK=312;const int BELOW_IT=258;
+int rides(Voyage v,int i,int e,int T,Warped w){if(w.stage!=5){return 0;}int up=NECK;if(i==1){up=BELOW_IT;}if(e==0||e==2){return up*(1024-part_of(T,let_go_at(v,i,e==0)*10-160,let_go_at(v,i,e==0)*10-110))/1024;}
+    return up*part_of(T,(base_(v,e)+eye_on(i))*10+20,(base_(v,e)+tight_at(i))*10)/1024;}
 void eye_moves(Voyage v,Cast q,int i,int e,int T,Warped w){
-    Bight b=q.eye;int go=release(base_(v,e),i);bool coming=e==1||e==3;bool heaved=i==1&&coming;Post p=no_post();if(w.stage==4||w.stage==5){p=bollard_of(v,i,e);}
+    Bight b=q.eye;int go=release(base_(v,e),i);bool coming=e==1||e==3;bool heaved=i==1&&coming;Post p=no_post();if(w.stage==4||w.stage==5){p=bollard_of(v,i,e);p.around-=rides(v,i,e,T,w)*80/NECK;if(coming&&w.stage==5){p.high+=400;}}   // once it is down over the horn nothing lifts it off again
     if(q.k[0]==0){ // laid out for the first time: round its bollard, or hanging from where it is held
         q.k[0]=1;q.k[1]=0;P3 d=p_unit(p3(w.chock.x-w.eye.x,0,w.chock.z-w.eye.z));for(int j=0;j<LINKS;j+=1){int a=j*4096/LINKS;if(w.stage==5){int x=m_cos(a);int z=m_sin(a);b.put(j,p_add(p.foot,(d.x*x-d.z*z)/16384*330/16384,250,(d.z*x+d.x*z)/16384*330/16384));}else{b.put(j,p_add(w.eye,m_sin(a)*90/16384,-EYE_LINK*(6-m_abs(6-j)),0));}}}
     // Which parts of it are held, and where.
     int now=0;int one=-1;int two=-1;P3 at_one=w.eye;P3 at_two=w.eye;
     if(w.stage<=2&&!heaved){now=1;one=0;two=6;if(T>=go){now=2;two=-1;}else if(T<go-SPLIT_AT-30){now=6;at_one=theirs(v,who_has(i,e,0),T,coil_hand(0));at_two=at_one;at_two.y+=30;}else{at_two.y+=30;}}
     else if(w.stage<=2){now=3;one=0;two=6;at_one.y+=30;at_two=p_add(at_one,0,-30,0);}
-    else if(w.stage==3){now=4;one=6;at_one.y=m_max(at_one.y,berth_read(quay_of(e),3)+ROPE_AT-m_max(-beyond_edge(quay_of(e),at_one)-500,0)*2);}   // hauled up over the edge, not through it
-    else if(w.stage==6){now=5;one=0;int which=quay_of(e);int out_=-beyond_edge(which,at_one);at_one.y=m_max(at_one.y,berth_read(which,3)+ROPE_AT-m_max(out_-1150,0)*2);}   // drawn off over the edge before it can drop
+    else if(w.stage==3){now=4;one=6;at_one.y=m_max(at_one.y,kerb_top(quay_of(e))+ROPE_AT-m_max(-beyond_edge(quay_of(e),at_one)-500,0)*2);}   // hauled up over the edge, not through it
+    else if(w.stage==6){now=5;one=0;int which=quay_of(e);int out_=-beyond_edge(which,at_one);at_one.y=m_max(at_one.y,kerb_top(which)+ROPE_AT-m_max(out_-1150,0)*2);}   // drawn off over the edge before it can drop
     else{Opening h=two_hands(v,i,e,T);if(h.on){now=7;one=4;two=8;at_one=p_add(h.mid,h.way.x*h.half/16384,h.way.y*h.half/16384,h.way.z*h.half/16384);at_two=p_sub(p3(h.mid.x*2,h.mid.y*2,h.mid.z*2),at_one);
         // Whichever side of it is nearer to a hand as it is taken.
         if(q.k[1]!=7){q.k[15]=0;P3 a=b.at_(4);P3 c=b.at_(8);if(m_len(p_sub(a,at_one))+m_len(p_sub(c,at_two))>m_len(p_sub(c,at_one))+m_len(p_sub(a,at_two))){q.k[15]=1;}}if(q.k[15]==1){one=8;two=4;}}}
@@ -104,7 +115,7 @@ void eye_moves(Voyage v,Cast q,int i,int e,int T,Warped w){
     if(now==7&&!coming){int since=T-let_go_at(v,i,e==0)*10;if(since>= -138&&since< -50){open_wide(b,p,at_one,at_two,zone(v,who_has(i,e,2),T),one==8,m_max(-112-since,1));}}
     // The line that it is the end of draws on its throat.
     if(w.stage>=3&&w.stage<6){P3 t=b.at_(0);P3 d=p_sub(w.chock,t);int far=m_max(m_len(d),1);d.y-=w.sag*4;int by=26000;if(w.stage==5){by=22000;if(coming){by+=part_of(T,(base_(v,e)+eye_on(i))*10+60,(base_(v,e)+tight_at(i))*10)*50;}else{by=60000;}}if(w.stage==5){d.y=m_max(d.y,-far/6);}b.tug(0,p_unit(d),by);b.tug(1,p_unit(d),by/3);b.tug(LINKS-1,p_unit(d),by/3);}
-    List<int> g=new List<int>();int which=quay_of(e);for(int j=0;j<LINKS;j+=1){g.push(ground_under(which,b.at_(j)));}if(now==1||now==6||now==3){g=new List<int>();g.push(-90000);}
+    List<int> g=new List<int>();int which=quay_of(e);for(int j=0;j<LINKS;j+=1){int under=ground_under(which,b.at_(j));if(under>20){under=m_max(under,berth_read(which,3)+rides(v,i,e,T,w));}g.push(under);}if(now==1||now==6||now==3){g=new List<int>();g.push(-90000);}
     int passes=14;if(w.stage>=6){passes=60;}b.settle(passes,p,g);if(g.len()>1){off_the_face(b,which);}
     if(T==go&&!heaved&&coming){ // leaves the hand: thrown as one, but each side of it by a little of its own, so that it opens, turns over and shuts again
         // An eye leaves the hand opening gently: faster, the shortest throw caught it already as wide as it goes, and it never opened in the air.
@@ -127,7 +138,7 @@ export void lines_move(Voyage v){
 }
 // ---- drawn ----
 export void in_packs(Stage s,int pack,List<P3> p){
-    for(int k=0;k*LINKS+1<p.len();k+=1){P3 m=p_mix(p[k*LINKS],p[k*LINKS+LINKS],1,2);P3 q=p_mix(p[k*LINKS+3],p[k*LINKS+9],1,2);m=p_mix(m,q,1,2);m.y-=1000;List<P3> c=new List<P3>();for(int j=0;j<=LINKS;j+=1){c.push(p_sub(p[k*LINKS+j],m));}carry(s,laid_through(c));draw_(s,pack,m.x,m.y,m.z,0,s.poses<<16,0,0);}
+    for(int k=0;k*LINKS+1<p.len();k+=1){P3 m=p_mix(p[k*LINKS],p[k*LINKS+LINKS],1,2);P3 q=p_mix(p[k*LINKS+3],p[k*LINKS+9],1,2);m=p_mix(m,q,1,2);m.y-=1000;List<P3> c=new List<P3>();for(int j=0;j<=LINKS;j+=1){c.push(p_sub(p[k*LINKS+j],m));}carry(s,laid_through(c));draw_(s,pack,m.x,m.y,m.z,0,8+(s.poses<<16),0,0);}
 }
 // Whether what was thrown is still finding its way, so that it is drawn here and not as a line that hangs.
 export bool still_running(Voyage v,int i){return v.casts[i].k[12]==1;}
@@ -136,5 +147,5 @@ export void slack_rope(Stage s,Voyage v,int i,int c,Warped w){
     Cast q=v.casts[i];if(q.k[0]==0){return;}List<P3> p=new List<P3>();for(int j=0;j<=LINKS;j+=1){p.push(q.eye.seen(j,c));}in_packs(s,EYE_PACK,p);if(q.k[12]==0){return;}
     // Thrown and caught, it swings, and settles into the curve of a line that hangs from both its ends.
     int e=evolution(v,v.time*10);int go=release(base_(v,e),i);int flies=FLIES_NEAR;if(i==1){flies=FLIES;}int k=part_of(v.time*10+c,go+flies+RUNS_ON-100,go+flies+RUNS_ON-5);int n=q.k[13];List<P3> r=new List<P3>();P3 a=q.run.seen(0,c);P3 z=q.run.seen(n,c);int sag=w.sag;if(i==1){sag=m_len(p_sub(a,z))/18;}
-    for(int j=0;j<=n;j+=1){P3 h=p_mix(a,z,j,n);h.y-=sag*4*j/n*(n-j)/n;if(beyond_edge(quay_of(e),h)>0){h.y=m_max(h.y,berth_read(quay_of(e),3)+ROPE_AT);}r.push(p_mix(q.run.seen(j,c),h,k,1024));}int pack=RUN_PACK;if(i==1){pack+=1;}in_packs(s,pack,r);
+    for(int j=0;j<=n;j+=1){P3 h=p_mix(a,z,j,n);h.y-=sag*4*j/n*(n-j)/n;if(beyond_edge(quay_of(e),h)>0){h.y=m_max(h.y,ground_under(quay_of(e),p3(h.x,m_max(h.y,berth_read(quay_of(e),3)),h.z)));}r.push(p_mix(q.run.seen(j,c),h,k,1024));}int pack=RUN_PACK;if(i==1){pack+=1;}in_packs(s,pack,r);
 }

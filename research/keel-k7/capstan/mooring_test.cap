@@ -1,7 +1,8 @@
 // Whether Enterprize's lines are ever handled by nobody, all through letting go and coming alongside: tests/test_mooring.py.
 // How far the line from a to b goes into a pier, hanging and bent as mooring draws it.
 int into_pier(int which,P3 a,P3 b,int sag){
-    int worst=0;P3 bend=edge_bend(which,a,b,sag);int all=m_len(p_sub(b,a));for(int k=0;k<2;k+=1){P3 p=a;P3 q=b;int hang=sag;if(bend.y>0){if(k==0){q=bend;hang=sag_part(sag,m_len(p_sub(bend,a)),all);}else{p=bend;hang=0;}}
+    int worst=0;P3 bend=edge_bend(which,a,b,sag);int all=m_len(p_sub(b,a));List<P3> at_=new List<P3>();at_.push(a);if(bend.y>0){at_.push(bend);P3 back=back_bend(which,bend,b);if(back.y>0){at_.push(back);}}at_.push(b);
+    for(int k=0;k+1<at_.len();k+=1){P3 p=at_[k];P3 q=at_[k+1];int hang=0;if(k==0){hang=sag_part(sag,m_len(p_sub(q,p)),all);}
         for(int i=1;i<40;i+=1){P3 m=p_mix(p,q,i,40);m.y-=hang*4*i/40*(40-i)/40;worst=m_max(worst,through_pier(which,m));}}
     return worst;}
 struct Seen { int through;int moments;int alone;int quick;int most;int short_;int short_at;int slips;int nearest;int crowded; }
