@@ -18,7 +18,7 @@ make_ stride_checks $MOVING $FOOTWORK $BRAWN $WALKED "$N/programs/watching.cap" 
 make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.cap" "$N/programs/drills_checks.cap"; "$N/build/drills_checks" || bad=1
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
-make_ bra_checks $PEOPLE "$N/programs/bra_checks.cap"; for k in 0 1 2 3 4 5; do "$N/build/bra_checks" $k || bad=1; done
+make_ worn_checks $PEOPLE "$N/programs/worn_checks.cap"; for k in 0 1 2 3 4 5; do "$N/build/worn_checks" $k || bad=1; done
 make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
@@ -64,6 +64,7 @@ make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_chec
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
 make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
+make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
