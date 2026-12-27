@@ -1,6 +1,6 @@
 // Getting up from the ground, face down, by the arms, and straight off into a run: the start of the Illinois run, and what anybody does who has been knocked over and wants to go.
 //
-//   Tread t=treads(path,face,40,body,which);  Rise r=rises(body,t,ms);       they lie until ms, and then get up; the path has them still until then, and going as `up_and_away` says for the first second
+//   Tread t=treads_of(path,face,40,body,which,no_run_until(ms+1200));  Rise r=rises(body,t,ms);       they lie until ms, and then get up; the path has them still until then, and going as `up_and_away` says for the first second
 //   Stance p=rising_there(body,t,r,i,near);                                  the whole of them, lying, getting up and running; in place of going_there
 //
 // The hands stay where they are on the ground and the arms straighten; the hips come up; one foot leaves, comes through under the chest and lands behind the hands; the hands leave; and that leg and then the other drive them
@@ -33,10 +33,11 @@ export Rise rises(Physique b,Tread t,int ms){int best=1<<40;int second=0;for(int
 bool on_its_toes_(Physique b,Tread t,Rise r,int s,Footstep_ f,int ms){P3 a=turned_foot_(b,f,toes_under_(r,ms));P3 h=hip_over_(b,t.path,t.face,t.step,s,ms);return far_apart(a,p3(h.x,leg_mm_(b)*PER_MM*keyed_(RISE_AT_,RISE_HIPS_,how_far_up_(r,ms))/1000,h.z))<=leg_bent_(b,8);}
 int toes_under_(Rise r,int ms){return 88+12*soft_step_(ms,r.from_+200,r.from_+600)/1024;}
 // An arm bent so that its wrist is at a place, 1/32 mm, or as near as the arm is long; the elbow goes the way of `pole`.
-export void arm_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=boned(b,p);P3 o=r.upper[s].o;int upper=r.arm;int lower=r.forearm;P3 u=one_long(less(to,o));int far=m_clamp(far_apart(to,o),m_abs(upper-lower)+(upper+lower)/5,(upper+lower)*996/1000);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
+export void arm_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=boned(b,p);P3 o=r.upper[s].o;int upper=r.arm;int lower=r.forearm;P3 u=one_long(less(to,o));int far=m_clamp(far_apart(to,o),m_abs(upper-lower)+(upper+lower)/5,(upper+lower)*999/1000);int along=(upper*upper-lower*lower+far*far)/(2*far);int off=whole_root_(m_max(upper*upper-along*along,0));
     int on=dot_(pole,u);P3 w=one_long(p3(pole.x-((u.x*on)>>20),pole.y-((u.y*on)>>20),pole.z-((u.z*on)>>20)));P3 q=p3(((u.x*along)>>20)+((w.x*off)>>20),((u.y*along)>>20)+((w.y*off)>>20),((u.z*along)>>20)+((w.z*off)>>20));P3 a=one_long(q);P3 f=one_long(p3(((u.x*far)>>20)-q.x,((u.y*far)>>20)-q.y,((u.z*far)>>20)-q.z));p.upper_arm(s,a.x,a.y,a.z);p.forearm(s,f.x,f.y,f.z);}
 // Where a hand lies: out from the chest, a little below the shoulder, with room for a knee inside it; the wrist, 1/32 mm.
 P3 hand_down_(Physique b,Rise r,int yaw,int s){P3 q=to_her_side_(r.at_,yaw,(1-2*s)*(b.shoulder*b.tall/2000+b.tall*150/1000),b.tall*(1000-b.legs)/1000*43/100);return p3(q.x*PER_MM,b.tall*PER_MM*32/1000,q.z*PER_MM);}
+const int THIGH_COMES_UP_=130;                                             // degrees; it stops at 135
 export Stance rising_there(Physique b,Tread t,Rise r,int i,int near){int ms=i*t.step;Stance p=going_there(b,t,i,near);if(ms>r.away+300){return p;}int yaw=t.face[i]*64/10;int u=how_far_up_(r,ms);int run=soft_step_(ms,r.away-150,r.away+300);int swings=soft_step_(u,520,900);
     Stance q=stance_between(p,p,0,1);int tip=keyed_(RISE_AT_,RISE_TIP_,u)*64;int chest=keyed_(RISE_AT_,RISE_CHEST_,u)*64;int head=keyed_(RISE_AT_,RISE_HEAD_,u)*64;
     p.finely(0,q.fine(0),tip+(q.fine(1)-tip)*run/1024,q.fine(2)*run/1024);p.finely(1,yaw+(q.fine(3)-yaw)*swings/1024,chest+(q.fine(4)-chest)*run/1024,q.fine(5)*run/1024);p.finely(2,yaw,head+(q.fine(7)-head)*run/1024,0);
@@ -45,9 +46,13 @@ export Stance rising_there(Physique b,Tread t,Rise r,int i,int near){int ms=i*t.
     hips_to_(b,p,t.high[i]);
     // The knee that comes through goes up between the arms and not out through one of them.
     int sy=tenths_sine_(t.face[i]);int cy=tenths_cosine_(t.face[i]);At_ g=p.frame_(0);for(int s=0;s<2;s+=1){int o=1-2*s;int out=60+200*(1024-run)/1024;P3 fore=partly_to(g.z,p3(sy+((cy*o*out)>>10),0,cy-((sy*o*out)>>10)),soft_step_(u,250,560));leg_to_(b,p,s,f[s].at_,one_long(fore));}
+    // And no further up than a thigh goes: the hips tip back under them by as much.
+    List<int> bent=joint_angles_of(boned(b,p));int over=m_max(bent[5],bent[15])-THIGH_COMES_UP_;if(over>0){p.finely(0,p.fine(0),p.fine(1)-over*64,p.fine(2));hips_to_(b,p,t.high[i]);for(int s=0;s<2;s+=1){leg_to_(b,p,s,f[s].at_,p.w(s,8));}}
     // The arms: hands on the ground until the first foot is about to land, or as long as they reach; then through the air into the swing of a run.
     if(swings<1024){for(int s=0;s<2;s+=1){int o=1-2*s;P3 pole=one_long(p3(cy/2*o-sy,WHOLE/2,0-sy/2*o-cy));Stance a=stance_between(p,p,0,1);arm_to_(b,a,s,hand_down_(b,r,t.face[i],s),pole);int peel=soft_step_(u,380,560);P3 along_=a.w(s,1);P3 flat_=one_long(p3(sy>>10,-90,cy>>10));P3 h_=partly_to(flat_,one_long(along_),peel*3/10);a.hand(s,h_.x>>10,h_.y>>10,h_.z>>10);a.palm(s,0,-100,0);a.fingers(s,60,500,500);
         for(int k=0;k<4;k+=1){P3 x=a.w(s,k);P3 y=q.w(s,k);p.way_(s,k,(x.x*(1024-swings)+y.x*swings)/1024,(x.y*(1024-swings)+y.y*swings)/1024,(x.z*(1024-swings)+y.z*swings)/1024);}p.fingers(s,60+(430-60)*swings/1024,500-440*swings/1024,500-180*swings/1024);}}
+    // Running by then, the legs pass each other as a runner's do: that comes in little by little.
+    int runs=soft_step_(ms,r.away+60,r.away+300);if(runs>0){p=stance_between(p,q,runs,1024);}
     return p;}
 // A foot on the way up: lying on its toes, coming through low under the chest, or in the run.
 const int ON_THE_BALL_=36;                                                 // how far the heel is up, degrees
@@ -61,4 +66,4 @@ export Lifted_ foot_rising_(Physique b,Tread t,Rise r,int s,int ms){Footstep_ g=
     return foot_at_(b,t,s,ms);}
 // From lying, a sprint: what the start of an Illinois run is. push: mm/s2 once they are up.
 export Movement up_and_off(Physique b,int push,int most,int last){List<P3> q=new List<P3>();List<int> f=new List<int>();int z=0;int v=0;for(int ms=0;ms<=last;ms+=GT){if(ms<=1500){z=up_and_away(ms-500)*1000;v=2550;if(ms<500){z=0;}}else{v=m_min(v+push*GT/1000,most);z+=v*GT;}q.push(p3(0,0,z/1000));f.push(0);}
-    Tread t=treads(q,f,GT,b,0);Rise r=rises(b,t,500);Movement m=movement("getting up and off",BY_FOOT,RIGHT_SIDE,0);m.maker=b.tall*b.legs;for(int i=0;i<q.len();i+=1){Stance p=rising_there(b,t,r,i,0);int on=IN_AIR;for(int s=0;s<2;s+=1){if(foot_rising_(b,t,r,s,i*GT).down){if(on==IN_AIR){on=s;}else{on=BOTH_FEET;}}}p.n[0]=0;p.n[2]=0;m.beat(i*GT,p,on);m.way.push(p3((t.path[i].x-q[0].x)*PER_MM,t.high[i],(t.path[i].z-q[0].z)*PER_MM));}return m;}
+    Tread t=treads_of(q,f,GT,b,0,no_run_until(1700));Rise r=rises(b,t,500);Movement m=movement("getting up and off",BY_FOOT,RIGHT_SIDE,0);m.maker=b.tall*b.legs;for(int i=0;i<q.len();i+=1){Stance p=rising_there(b,t,r,i,0);int on=IN_AIR;for(int s=0;s<2;s+=1){if(foot_rising_(b,t,r,s,i*GT).down){if(on==IN_AIR){on=s;}else{on=BOTH_FEET;}}}p.n[0]=0;p.n[2]=0;m.beat(i*GT,p,on);m.way.push(p3((t.path[i].x-q[0].x)*PER_MM,t.high[i],(t.path[i].z-q[0].z)*PER_MM));}return m;}

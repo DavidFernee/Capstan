@@ -1,0 +1,10 @@
+// Keel hands: C. P. E. Bach's C major, § 30 of the Versuch, figure I, as he fingers it, up two octaves less a third at 300 ms a note.
+//
+// HANDS 0 the left, 1 the right, 2 both, the left an octave lower. The notes and the fingers are read from lib/bach in keel-movement (#1366).
+List<Note_> as_written(int hand){List<Note_> l=new List<Note_>();List<Fingering> all=bach_scales();for(int i=0;i<all.len();i+=1){Fingering f=all[i];int want=3;if(hand==HAND_LEFT){want=1;}if(f.figure=="I"&&f.hand==hand&&f.way==want){for(int j=0;j<f.notes.len();j+=1){int m=f.notes[j];if(hand==HAND_LEFT){m-=12;}play_note(l,LEAD_IN+j*300,m,f.fingers[j],312);}}}return l;}
+Pianist c_once(int hands){List<Note_> left_=new List<Note_>();List<Note_> right_=new List<Note_>();if(hands!=1){left_=as_written(HAND_LEFT);}if(hands!=0){right_=as_written(HAND_RIGHT);}return run_of(left_,right_,600,1000);}
+// Practised for up to `rounds` rounds, or until a round has no fault; then ready to play the best of them again.
+export Pianist c_major(int hands,int rounds){Lesson l=lesson(c_once(hands));int best=-1000000;List<int> kept=new List<int>();
+    for(int r=0;r<rounds;r+=1){Pianist z=c_once(hands);taught(z,l);z.run(C_LASTS);if(marks(z)>best){best=marks(z);kept=new List<int>();for(int i=0;i<l.n.len();i+=1){kept.push(l.n[i]);}}if(z.struck==z.due&&z.wrong==0){break;}learn(z,l,r);}
+    Pianist p=c_once(hands);taught(p,new Lesson{n:kept,good:kept,saw:new List<int>()});return p;}
+export const int C_LASTS=LEAD_IN+11*300+300;

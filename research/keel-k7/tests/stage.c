@@ -8,10 +8,10 @@ int main(int c,char**v){
     if(c<4)return 2;int w=atoi(v[2]),h=atoi(v[3]);
     EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);eglBindAPI(EGL_OPENGL_ES_API);EGLint a[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,0,EGL_NONE};EGLConfig g;EGLint k;eglChooseConfig(d,a,&g,1,&k);
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,k?g:NULL,0,ca);if(!eglMakeCurrent(d,0,0,x))return 3;
-    int r=k7_dev_open(getenv("K7_TIER")?1:0,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 1;}
+    int r=k7_dev_open(getenv("K7_TIER")?atoi(getenv("K7_TIER")):0,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 1;}
     int s=k7_session_open(K7_R_ALL,1000ull<<20);uint32_t t,pk[96];r=k7_target_create(s,w,h,4,&t);if(r)return 4;
     v_start();int n=(int)cv_fn_stage_count();
-    for(int i=0;i<n;i++){char f[256];CapStr nm=cv_fn_stage_name(i);pk[i]=0;if(!*nm)continue;snprintf(f,sizeof f,"build/%s.k7",nm);FILE*q=fopen(f,"rb");if(!q){printf("no %s\n",f);return 5;}fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}}
+    for(int i=0;i<n;i++){char f[256];CapStr nm=cv_fn_stage_name(i);pk[i]=0;if(!*nm)continue;snprintf(f,sizeof f,"build/%s%s.k7",getenv("K7_LIGHT")?"light/":"",nm);FILE*q=fopen(f,"rb");if(!q&&getenv("K7_LIGHT")){if(!strncmp(nm,"guest",5)||!strncmp(nm,"skirt",5))continue;snprintf(f,sizeof f,"build/%s.k7",nm);q=fopen(f,"rb");}if(!q){printf("no %s\n",f);return 5;}fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}}
     printf("set %d more %d hand %d rig %d berth %d end %d\n",v_read(11),v_read(21),v_read(12),v_read(13),v_read(14),v_read(15));
     uint8_t*px=malloc((size_t)w*h*4);static k7_frame F;
     for(int i=4,no=0;i+5<c;i+=6,no++){int to=atoi(v[i]);if(to<v_read(4))v_start();v_tick(to-v_read(4));

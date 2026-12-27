@@ -1,0 +1,20 @@
+// A wooden peg split at its end and spread by a wedge, as ships' trenails were: what draws it out then. For one that is not wedged see peg_draws in drawn.cap.
+//
+//   wedge_holds(qn(72,10),qn(32,1000),qn(50,1000),qn(4,1000),DAMP_SLIP)          newtons: wood that crushes across the grain at 7.2 MPa, a 32 mm peg, spread over its last 50 mm by a wedge 4 mm thick at the end
+//   wedge_shears(qn(91,10),qn(32,1000),qn(50,1000))                              or the spread end shears off along the grain, at 9.1 MPa
+//   slot_parts(q_int(68),qn(32,1000),qn(4,1000))                                 or the peg parts at the bottom of the split
+//   wedge_stays(qn(50,1000),qn(4,1000),DAMP_SLIP)                                and whether the wedge itself keeps in
+//
+// Lengths metres, forces newtons, stresses MPa. Any argument from -1,000,000 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap and load.cap.
+//
+// HOW IT HOLDS. The spread end is a dovetail: to come out it must be squeezed small again, and rubs as it goes. The wood on either side presses back with all that it bears across the grain, ASSUMED, on the peg's thickness by the length that is spread; and each side resists by friction and by its slope, as a wedge in any book of mechanics.
+// AN ESTIMATE: no test of a wedged peg was found. What there is: dovetails of maple and cedar pulled out in a laboratory held no better or worse for their angle (Su and Wang, 2007, https://www.tfri.gov.tw/main/science_in.aspx?siteid=&ver=&usid=&mnuid=5188&modid=3&mode=&noframe=&cid=164&cid2=931&nid=3514 , a search extract), and here the angle does little;
+// and a hammer's head on its wedged handle has to bear 1,000 pounds (ASME B107.400, by https://www.sfsa.org/wp-content/uploads/2022/01/CISTechReport2021-PennState_Behrend.pdf , a search extract).
+// FRICTION of planed timber on timber along the grain, at rest, by the European bridge code: 0.17 at 12% moisture or drier, 0.30 at 16% or damper (https://materconstrucc.revistas.csic.es/index.php/materconstrucc/article/download/1482/1746?inline=1).
+export const int DRY_SLIP=45634028;export const int DAMP_SLIP=80530637;
+int wedge_slope_(int long_,int opening){if(long_<=0||opening<=0){return 0;}return q_min(up(q_min(lg(opening)-lg(long_)-LN_2,LN_FULL)),Q_ONE);}
+export int wedge_holds(int across,int thick,int long_,int opening,int slip){if(across<=0||thick<=0||long_<=0||opening<=0){return 0;}int s=q_clamp(slip,0,qn(9,10));int t=q_min(wedge_slope_(long_,opening),qn(9,10));int k=q_div(s+t,Q_ONE-q_mul(s,t));if(k<=0){return 0;}return up(q_min(LN_2+MILLION+lg(across)+lg(thick)+lg(long_)+lg(k),LN_FULL));}
+export int wedge_shears(int shear,int thick,int long_){if(shear<=0||thick<=0||long_<=0){return 0;}return up(q_min(LN_2+MILLION+lg(shear)+lg(thick)+lg(long_),LN_FULL));}
+export int slot_parts(int pull_,int thick,int opening){if(pull_<=0||thick<=0||opening>=thick){return 0;}int left=Q_ONE;if(opening>0){left=Q_ONE-q_mul(341782638,up(lg(opening)-lg(thick)));}if(left<=0){return 0;}return up(q_min(LN_PI-LN_4+MILLION+lg(pull_)+2*lg(thick)+lg(left),LN_FULL));}
+// A wedge is squeezed out if its sides slope more than they rub.
+export bool wedge_stays(int long_,int opening,int slip){return wedge_slope_(long_,opening)<=q_max(slip,0);}

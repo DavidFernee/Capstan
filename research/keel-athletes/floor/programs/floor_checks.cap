@@ -1,0 +1,29 @@
+// Yoga and Pilates looked over for bodies of every sort: nobody bent past what they can do, nobody through the floor or through themselves, nobody where they would topple. PASS and FAIL are held.
+// Then the shapes against angles measured of people: NOT YET is where they differ by more than 15 degrees, printed with both numbers. The studies are in floor/README.md.
+//     floor_checks
+const int LETS_TOPPLE=30;                                   // mm: about what a hand's or a foot's own flesh gives, and the least this can tell
+export struct Floored { Marks m;BodyLimits kept;int topples;int worst;int under;int deepest; }
+// The balls of the feet are where the toes bend, and the rod that stands for a foot does not bend: so a foot is looked at by its sole.
+void looked_over_(Floored h,Physique b,Placed_ w,string what,bool on_toes){int was=h.kept.mended;Stance _q=within_limits(b,w.p,false,false,h.kept);if(h.kept.mended>was){println($"   {what}: put right, the worst so far {h.kept.worst} by {h.kept.most/64}");}Rig r=w.rig(b);
+    int off=off_balance_(b,r);if(off>LETS_TOPPLE){h.topples+=1;println($"   {what}: {off} mm off balance");}h.worst=m_max(h.worst,off);
+    List<BodyRod> l=body_rods_of(b,r);for(int i=0;i<RODS_;i+=1){if((i-5)%6==5&&i>5&&on_toes){continue;}int low=-under_of_(b,l,i)/PER_MM;if(ROD_NAMES[i]=="neck"){low-=b.tall*13/1000;}      // its rod is that much thicker than a neck
+        if(low>12){h.under+=1;println($"   {what}: {ROD_NAMES[i]} {low} mm under the floor");}h.deepest=m_max(h.deepest,low);}
+    for(int s=0;s<2;s+=1){int low=-sole_of(b,r,s,BALL_END).y/PER_MM;if(low>12){h.under+=1;println($"   {what}: ball of a foot {low} mm under the floor");}}}
+export struct Studied_ { int off; void about(string what,int v,int want){if(m_abs(v-want)<=15){println($"near: {what}: {v} degrees, measured {want}");}else{self.off+=1;println($"NOT YET: {what}: {v} degrees, measured {want}");}} }
+int main(){Marks t=new Marks{good:0,bad:0};List<Physique> l=new List<Physique>();l.push(adult_of(Grown.Woman,1640,58,34).trained(600));l.push(adult_of(Grown.Man,1790,81,45).trained(400));l.push(adult_of(Grown.Woman,1720,84,52).trained(300));l.push(adult_of(Grown.Man,1860,74,27).trained(700));l.push(adult_of(Grown.Woman,1560,49,68).trained(350));l.push(adult_of(Grown.Man,1700,97,38).trained(350));
+    Floored h=new Floored{m:t,kept:body_limits(),topples:0,worst:-9999,under:0,deepest:0};int looked=0;
+    for(int i=0;i<l.len();i+=1){for(int k=0;k<=2;k+=1){Physique b=l[i].limbered(k*500);
+        for(int y=0;y<YOGA_POSES;y+=1){looked+=1;looked_over_(h,b,yoga_at(b,y),$"body {i}, supple {k*500}, {yoga_called(y)}",false);}
+        for(int e=0;e<PILATES_EXERCISES;e+=1){for(int u=0;u<=1000;u+=250){looked+=1;looked_over_(h,b,pilates_at(b,e,u),$"body {i}, supple {k*500}, {pilates_called(e)} at {u}",e==PILATES_LEG_PULL);}}}}
+    t.that(h.kept.mended==0,$"{looked} poses of 6 bodies, stiff to supple: {h.kept.says()}");
+    t.that(h.topples==0,$"nobody would topple: {h.topples} would, the worst {h.worst} mm outside what they rest on");
+    t.that(h.under==0,$"nothing goes through the floor: {h.under} do, the deepest {h.deepest} mm");
+    // the stiffer body never goes further than the supple one
+    Physique stiff=l[0].limbered(0);
+    int high=yoga_at(stiff,YOGA_FOLD).rig(stiff).hand[0].o.y/PER_MM;Physique free=l[0].limbered(1000);int flat=yoga_at(free,YOGA_FOLD).rig(free).hand[0].o.y/PER_MM;t.that(high>flat+100,$"in a forward fold a stiff body's wrists stop {high} mm above the floor and a supple one's {flat} mm");
+    Physique b=l[0].limbered(700);Studied_ n=new Studied_{off:0};
+    List<int> f=joint_angles_of(yoga_at(b,YOGA_FOLD).rig(b));n.about("forward fold, spine",f[1],57);n.about("forward fold, hip",f[5],83);n.about("forward fold, knee",f[8],7);
+    List<int> d=joint_angles_of(yoga_at(b,YOGA_DOG).rig(b));n.about("downward dog, hip",d[5],58);n.about("downward dog, spine",d[1],38);n.about("downward dog, ankle",d[9],29);n.about("downward dog, elbow",d[12],24);
+    List<int> c=joint_angles_of(yoga_at(b,YOGA_COBRA).rig(b));n.about("cobra, spine",c[1],-30);n.about("cobra, hip",c[5],-15);n.about("cobra, knee",c[8],20);n.about("cobra, elbow",c[12],27);
+    List<int> g=joint_angles_of(yoga_at(b,YOGA_LOW_LUNGE).rig(b));n.about("low lunge, front hip",g[15],140);n.about("low lunge, front knee",g[18],120);n.about("low lunge, front ankle",g[19],28);n.about("low lunge, spine",g[1],13);n.about("low lunge, back knee",g[8],35);
+    println($"{t.good} good, {t.bad} bad, {n.off} not yet like the study");return m_min(t.bad,1);}

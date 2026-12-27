@@ -1,0 +1,15 @@
+// How each bra and swimsuit holds, standing, walking and running, beside what has been measured on women.
+//   support            prints it as lines of names and numbers with commas between
+// See lib/bra for where the figures come from and what was fitted to them. Movement is from end to end, in tenths of a millimetre: ahead, outwards, up. A figure for clothes, not a medical one.
+string line_of(string what,Goes g){return $"{what},{g.far_.x},{g.far_.z},{g.far_.y},{g.all()}";}
+int main(){
+    println("published,ahead,outwards,up,ours ahead,ours outwards,ours up");
+    for(int i=0;i<5;i+=1){int m=D_CUP;int k=0;string what="D cup, nothing, running";P3 seen=p3(410,600,500);if(i==1){k=EVERYDAY_HOLDS;what="D cup, everyday bra, running";seen=p3(340,340,360);}if(i==2){k=SPORT_HOLDS;what="D cup, sports bra, running";seen=p3(240,180,260);}if(i==3){m=250;what="A to C cups, nothing, running";seen=p3(320,580,450);}if(i==4){m=850;what="F cups and like sizes, nothing, running";seen=p3(600,850,770);}
+        Goes g=goes_in(a_side(m,k),RUNNING);println($"{what},{seen.x},{seen.z},{seen.y},{g.far_.x},{g.far_.z},{g.far_.y}");}
+    println($"walking with nothing, D cup, all three together: published 420 give or take 100; ours {goes_in(a_side(D_CUP,0),WALKING).all()}");
+    println("garment,size,holds N/m,walk ahead,walk outwards,walk up,run ahead,run outwards,run up,run less by percent,most force mN");
+    for(int i=0;i<BRAS+SUITS+1;i+=1){string name="nothing";int held=0;
+        if(i>0&&i<=BRAS){Bra b=bra_style(i-1);Fabric f=microfibre();if(b.impact>0){f=power_knit();}held=spring_of(b,f,tape_for(b,0));name=b.name;}if(i>BRAS){Bra b=suit_of(i-1-BRAS).top;held=spring_of(b,swim_knit(),tape_for(b,0));name="swim: "+suit_of(i-1-BRAS).name;}
+        for(int z=0;z<3;z+=1){int m=250;string size="small";if(z==1){m=D_CUP;size="medium";}if(z==2){m=850;size="large";}Side s=a_side(m,held);Goes w=goes_in(s,WALKING);Goes r=goes_in(s,RUNNING);Goes free_=goes_in(a_side(m,0),RUNNING);println($"{name},{size},{held},{w.far_.x},{w.far_.z},{w.far_.y},{r.far_.x},{r.far_.z},{r.far_.y},{100-r.all()*100/m_max(free_.all(),1)},{r.force}");}}
+    return 0;
+}

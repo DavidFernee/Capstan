@@ -1,0 +1,55 @@
+// Keel ball: dribble. Bouncing a basketball on the spot, by hand.
+//
+//   Dribble d=dribble(held(...));   d.run(5000);   d.good, d.lost
+//
+// The hand is not hit by the ball and does not hit it. It is going up with the ball when they meet, slows it, and pushes it down again
+// with the fingers spread and the wrist giving last (the account coaches give). Skilled players keep the ball in the hand 0.39 s, meet it at
+// 40 percent of their height and let it go at 32 percent; unskilled ones 0.28 s, 56 and 42 (see SOURCES.md).
+// Only the hand and arm act. The player sees where the ball is and how it is going, as a person or a camera would.
+export const int WAITING=0;export const int RIDING=1;
+export struct Dribble { Held d;int meets;int lets_go;int up;                        // heights of the ball's middle where it is met and let go, metres; and how fast it should then be rising
+    int phase;int since;int touched;int fall;int rise;P3 from;P3 speed_from;int want;P3 place;P3 going;
+    int good;int lost;List<Bounced> done;int touch_sum;int touch_most;int last_meet;int apart;
+    P3 ball_to_wrist(P3 b){return p3(b.x-mm_(850),b.y+self.d.b.round_+mm_(118),b.z);}
+    // How fast it must be sent down to come back to be met rising as wanted: what the last bounces kept says how much is lost.
+    int down_speed(){Ball b=self.d.b;int g2=2*qn(980665,100000);int e=b.back;int back=q_mul(self.up,self.up)+q_mul(g2,self.meets-b.round_);return q_sqrt(q_max(q_div(back,q_mul(e,e))-q_mul(g2,self.lets_go-b.round_),Q_ONE));}
+    // How long until the ball is at the meeting height and rising: down to the floor, up again with what it keeps, or as high as it will get.
+    int comes_in(){Ball b=self.d.b;int g=qn(980665,100000);int y=b.at_.y;int v=b.speed.y;int first=0;if(b.down){return qn(200,1000);}if(v<=0||q_mul(v,v)<q_mul(2*g,self.meets-y)/2){int hit=q_sqrt(q_max(q_mul(v,v)+q_mul(2*g,y-b.round_),0));first=q_div(hit+v,g);v=q_mul(hit,b.back);y=b.round_;}
+        int left=q_mul(v,v)-q_mul(2*g,self.meets-y);if(left<=0){return first+q_div(v,g);}return first+q_div(v-q_sqrt(left),g);}
+    // A hand a little past the ball's middle, on the side it is straying to, sends it back.
+    int aside_(int off,int going){return q_clamp(q_mul(qn(self.steer,100),off)+q_mul(qn(self.steer,300),going),mm_(-250),mm_(250));}
+    Wish hand(int push){Wish w=at_rest().thumb(-20,18,6,8).finger(0,14,10,20,10).finger(1,14,2,22,10).finger(2,14,-6,22,10).finger(3,16,-16,20,10);w.wrist(self.d.wrist_for(push),0);return w.firmly(1500);}
+    void tick(){Held d=self.d;Ball b=d.b;bool on=d.s.touch>0;int slope=0;
+        if(self.phase==WAITING){
+            // Where and when it will come up to the meeting height; the hand gets there with it, a little slower.
+            int left=0;P3 at_=b.at_;
+left=self.comes_in();at_=v_on(b.at_,b.speed,left);
+            left=q_max(left,qn(12,1000));P3 aim=self.ball_to_wrist(p3(at_.x+self.aside_(b.at_.x-qn(420,1000),b.speed.x),self.meets,at_.z+self.aside_(b.at_.z,b.speed.z)));int vy=self.up*self.along_up/100;
+            P3 e=v_sub(aim,self.place);P3 want=p3(q_div(e.x,left),0,q_div(e.z,left));
+            // Upright, a cubic from here to there; along the ground, straight.
+            int a0=q_div(6*e.y,q_mul(left,left))-q_div(4*self.going.y+2*vy,left);self.going=p3(self.going.x+(want.x-self.going.x)/12,self.going.y+q_mul(q_clamp(a0,-self.brake*Q_ONE,self.brake*Q_ONE),TICK),self.going.z+(want.z-self.going.z)/12);self.place=v_on(self.place,self.going,TICK);
+            int above=self.ball_to_wrist(b.at_).y+mm_(60);if(left>qn(45,1000)&&b.speed.y>0&&self.place.y<above){self.place.y=above;self.going.y=q_max(self.going.y,b.speed.y);}
+            slope=-4;if(on&&b.speed.y>-Q_ONE/2&&self.since>60&&b.at_.y>self.lets_go+qn(3,100)){self.phase=RIDING;self.since=-1;self.from=b.at_;self.speed_from=b.speed;self.touched=0;self.want=self.down_speed();self.last_meet=b.at_.y;
+                self.rise=q_max(b.speed.y,Q_ONE/2);}}
+        else{
+            // Slow it a little harder than its weight would; then push it down evenly to the speed it needs.
+            int slow=qn(118,10);int top=self.from.y+q_div(q_mul(self.rise,self.rise),2*slow);int push=q_div(q_mul(self.want,self.want),2*q_max(top-self.lets_go,qn(5,100)));int vy=self.speed_ref;
+            int t=self.since;int turn_=q_to(q_div(self.rise,slow),1000);int acc=-slow;if(t>turn_-20){acc=-(slow+q_mul(push-slow,Q_ONE*m_clamp(t-turn_+20,0,40)/40));}
+            if(t==0){self.speed_ref=self.rise;self.path=self.from.y;vy=self.rise;}self.speed_ref+=q_mul(acc,TICK);self.path+=q_mul(self.speed_ref,TICK);
+            if(t>turn_&&b.speed.y<0){acc=-q_clamp(q_div(q_mul(self.want,self.want)-q_mul(b.speed.y,b.speed.y),2*q_max(b.at_.y-self.lets_go,qn(3,100))),slow,qn(60,1));}
+            // The hand goes with the ball it feels, and leans on it as hard as the push needs: flesh gives about a millimetre for each few newtons.
+            self.path+=(b.at_.y-self.path)/12;self.speed_ref+=(b.speed.y-self.speed_ref)/25;int force=q_max(q_mul(b.mass,-acc-qn(98,10)),0);if(t==0){self.press=0;}self.press=q_clamp(self.press+(force-d.s.touch)/(400*self.feel),mm_(-150),mm_(300));int lean=force/4000+mm_(20)+self.press;
+            // Along the ground it is brought back in front of the shoulder.
+            int home=qn(420,1000);P3 bg=p3(q_mul(5*Q_ONE,home-b.at_.x),0,q_mul(5*Q_ONE,-b.at_.z));P3 at_=self.ball_to_wrist(p3(b.at_.x,self.path,b.at_.z));self.going=p3(self.going.x+(bg.x-self.going.x)/20,self.speed_ref,self.going.z+(bg.z-self.going.z)/20);self.place=p3(self.place.x+q_mul(self.going.x,TICK),at_.y-lean,self.place.z+q_mul(self.going.z,TICK));
+            if(self.speed_ref<0){slope=q_to(q_mul(self.follow*Q_ONE,q_clamp(q_div(-self.speed_ref,self.want),0,Q_ONE)),1);}
+            if(on){self.touched+=1;self.touch_most=q_max(self.touch_most,d.s.touch);}
+            if(self.path<=self.lets_go||(t>80&&!on&&self.speed_ref<-Q_ONE)){self.phase=WAITING;self.done.push(new Bounced{at_:d.t,met:self.last_meet,left_:b.at_.y,touched:self.touched,down_:-b.speed.y,wanted:self.want,most:self.touch_most,x:b.at_.x,z:b.at_.z,spin:b.spin});self.good+=1;self.touch_most=0;self.since=0;}}
+        self.since+=1;d.live(self.hand(slope),self.place,self.going,boards());}
+    int speed_ref;int path;int follow;int steer;int along_up;int press;int brake;int feel;
+    bool missed(){return self.d.b.bounces>self.good+1;}
+}
+export struct Bounced { int at_;int met;int left_;int touched;int down_;int wanted;int most;int x;int z;P3 spin; }
+export Dribble dribble(Held d){int h=qn(185,100);Dribble r=new Dribble{d:d,meets:h*403/1000,lets_go:h*325/1000,up:qn(19,10),phase:WAITING,since:100,touched:0,fall:0,rise:0,from:p3(0,0,0),speed_from:p3(0,0,0),want:0,place:p3(0,0,0),going:p3(0,0,0),good:0,lost:0,done:new List<Bounced>(),touch_sum:0,touch_most:0,last_meet:0,apart:0,speed_ref:0,path:0,follow:0,steer:25,along_up:85,press:0,brake:80,feel:2000};
+    d.a.base=p3(0,qn(108,100),0);d.b.put(p3(qn(420,1000),h*403/1000-qn(12,100),0));d.b.going(p3(0,qn(24,10),0));r.place=r.ball_to_wrist(p3(qn(420,1000),r.meets+qn(1,100),0));List<int> q=reach_two(d.a,r.place);for(int i=0;i<2;i+=1){d.a.q[i]=q[i];}return r;}
+// Somebody to do it: a person's arm and hand, or a robot's.
+export Held dribbler(bool robot){Wish w=at_rest().wrist(-30,0);if(robot){return held_by_robot(robot_arm(),basketball(),w);}return held(human_arm(),bones(1050,1000),1000,basketball(),w);}

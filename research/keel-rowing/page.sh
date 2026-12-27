@@ -4,8 +4,8 @@
 # LANDMARKS: a folder with mcg.txt, printed by programs/mcg_down built with keel-sport's $SPORT (#1381); hamer.txt, by programs/hamer_down built with keel-twin's $THEATRES (#1385); and that work's spire-far.csv and spire-building.csv.
 # The sixteen people take some minutes each and 2 to 4 GB of memory; three are made at a time.
 set -eu
-MAPS=$(cd "$1" && pwd); BRIDGE=$(realpath "$2"); MARKS=$(cd "$3" && pwd); mkdir -p "$4"; OUT=$(cd "$4" && pwd); cd "$(dirname "$0")/../.."; N=research/keel-rowing; B=$PWD/$N/build; mkdir -p "$B"; . "$N/sources.sh"; rowing_sources
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$out" "$@"; chmod 700 "$B/$out"; }
+MAPS=$(cd "$1" && pwd); BRIDGE=$(realpath "$2"); MARKS=$(cd "$3" && pwd); mkdir -p "$4"; OUT=$(cd "$4" && pwd); cd "$(dirname "$0")/../.."; N=research/keel-rowing; B=$PWD/$N/build; mkdir -p "$B/whittled"; . "$N/sources.sh"; rowing_sources
+. research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }      # one past the compiler's limit on size is built without what it never uses
 make_ strokes_down $SKILLED $ROWS "$N/programs/strokes_down.cap"; make_ splash_down $SKILLED $WATER $ROWS "$N/programs/splash_down.cap"; make_ houses_down $SKILLED $ROWS "$N/lib/timbers.cap" "$N/lib/university.cap" "$N/lib/yarra.cap" "$N/lib/banks.cap" "$N/lib/grammar.cap" "$N/lib/mercantile.cap" "$N/lib/melbourne.cap" "$N/lib/richmond.cap" "$N/lib/boathouses.cap" "$N/programs/houses_down.cap"
 make_ boats_down $SKILLED $ROWS "$N/lib/timbers.cap" "$N/lib/boats.cap" "$N/programs/boats_down.cap"; make_ crew_down $CREWS "$N/lib/kit.cap" "$N/programs/crew_down.cap"
 "$B/strokes_down" > "$B/strokes.txt"; printf '0\n1\n2\n3\n' | xargs -P4 -I{} sh -c '"$0/splash_down" {} > "$0/splash_{}.txt"' "$B"; cat "$B"/splash_[0-3].txt > "$B/splash.txt"        # five minutes
