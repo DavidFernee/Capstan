@@ -97,10 +97,11 @@ export struct Plunge { Able p;Physique b;List<Bit_> l;int m;int drag;Lungs lungs
 // ms until the legs push as hard as they are going to, and how much harder one leg pushes alone than half of both; by eye, and see README.
 const int COMES_ON=250;const int FRONT_ALONE=1570;
 // A leg with its ankle at a place from the hip, thousandths of the leg's length: up the body, and out in front. The knee goes forward.
-void leg_pushes_(Stance p,int s,int up,int front){int a=1-2*s;int d=whole_root_((up*up+front*front)*1024);d=m_clamp(d,320*32,998*32);int l=m_max(whole_root_((up*up+front*front)*1048576),1);int ty=up*1048576/l;int tz=front*1048576/l;int c=((498*498-501*501)*1024+d*d)*32/(996*d);c=m_clamp(c,-1024,1024);int e=whole_root_(1048576-c*c);
-    int uy=(ty*c+tz*e)/1024;int uz=(tz*c-ty*e)/1024;int ky=ty*(d/32)/1024-uy*498/1024;int kz=tz*(d/32)/1024-uz*498/1024;p.thigh(s,a*50,uy,uz);p.shin(s,a*30,ky,kz);p.knee(s,a*10,uz*99/1024,-uy*99/1024);}
+void leg_pushes_(Stance p,int s,int up,int front,int shut){int a=1-2*s;int d=whole_root_((up*up+front*front)*1024);d=m_clamp(d,320*32,998*32);int l=m_max(whole_root_((up*up+front*front)*1048576),1);int ty=up*1048576/l;int tz=front*1048576/l;int c=((498*498-501*501)*1024+d*d)*32/(996*d);c=m_clamp(c,-1024,1024);int e=whole_root_(1048576-c*c);
+    int uy=(ty*c+tz*e)/1024;int uz=(tz*c-ty*e)/1024;int ky=ty*(d/32)/1024-uy*498/1024;int kz=tz*(d/32)/1024-uz*498/1024;p.thigh(s,a*(50-shut*104/1000),uy,uz);p.shin(s,a*(30-shut*57/1000),ky,kz);p.knee(s,a*10,uz*99/1024,-uy*99/1024);}
+// `shut`: how far the two legs have come together, thousandths: as bent legs straighten, until the ankles all but touch.
 // The same by the ball of the foot, which is what stays where it is, with the foot pointing a way of its own.
-int ball_to_(Stance p,Physique b,int s,int up,int front,int fy,int fz){int l=whole_root_((fy*fy+fz*fz)*1024);int leg=b.legs*926/1000;fy=fy*32768/l;fz=fz*32768/l;int far=75*1000/leg;int low=26*1000/leg;int y=up-(far*fy-low*fz)/1024;int z=front-(far*fz+low*fy)/1024;leg_pushes_(p,s,y,z);p.foot(s,(1-2*s)*60,fy,fz);return whole_root_(y*y+z*z);}
+int ball_to_(Stance p,Physique b,int s,int up,int front,int fy,int fz){int l=whole_root_((fy*fy+fz*fz)*1024);int leg=b.legs*926/1000;fy=fy*32768/l;fz=fz*32768/l;int far=75*1000/leg;int low=26*1000/leg;int y=up-(far*fy-low*fz)/1024;int z=front-(far*fz+low*fy)/1024;int shut=m_clamp((-up-850)*1000/280,0,1000);leg_pushes_(p,s,y,z,shut);p.foot(s,(1-2*s)*(60-shut*150/1000),fy,fz);return whole_root_(y*y+z*z);}
 // Arms stretched past the ears, one hand on the other.
 void stretched_(Stance p){for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*4,99,2);p.forearm(s,-a*24,97,0);p.hand(s,-a*14,99,0);p.palm(s,0,4,99);p.fingers(s,60,60,150);}}
 // Straight as an arrow, and on the way there: the balls of the feet so far below the hips, thousandths of the leg, and so far in front of them; how the feet point; how far the trunk is bent forward, degrees.

@@ -38,17 +38,17 @@ as far as was measured. How fast the arm would go against nothing is by eye. Dra
 |---|---|---|---|
 | Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.83 | fitted, a little fast |
 | Strokes a minute | 54.6 and 55.2 | 56.1 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.96 | fitted |
-| How deep the hand goes | 0.63 to 0.67 m | 0.67 | set |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.5 | came out, a little too even |
+| Metres a stroke | 1.96 and 1.98 | 1.95 | fitted |
+| How deep the hand goes | 0.63 to 0.67 m | 0.68 | set |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.4 | came out, a little too even |
 | Elbow at its most bent | 105 degrees, 111 breathing | 95 | set; ten degrees too bent |
-| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.36 at 1.49 | set |
-| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.63, 1.69 | came out |
-| A man of 1.79 m | 1.70 m/s | 1.82 | came out, 7 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.6 | came out |
-| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 229 | came out, **a fifth too strong** |
+| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.34 at 1.49 | set |
+| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.62, 1.68 | came out |
+| A man of 1.79 m | 1.70 m/s | 1.81 | came out, 6 per cent fast |
+| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.5 | came out |
+| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 228 | came out, **a fifth too strong** |
 | How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.87, 4 at 0.81, 3 at 0.75 | came out; right way, too little |
-| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 17 | came out |
+| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 15 | came out |
 | A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.98 | **wrong**: too short |
 
 Every joint is watched all round the stroke by `lib/possible`: none goes past where it stops or faster than anybody's has been measured to, and no limb goes through another. That found a head turned to breathe too fast
@@ -105,7 +105,7 @@ a mouthful turns the face a little further to the sky at the next breath. In war
 |---|---|---|
 | Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.6 |
 | Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.5: **too little is lost** |
-| Speed kept with the head up all the way | about 89 per cent | 97.0: **too little is lost** |
+| Speed kept with the head up all the way | about 89 per cent | 96.6: **too little is lost** |
 
 The measurements are from sprints of 25 m in a wave pool. The speeds of ours are through the water, the mean of four ways across the waves. `programs/sea_checks` holds these, run from
 `research/keel-beach/places`; `programs/sea_trial WHO HIGH SECONDS LOOKS` prints one swimmer's.
@@ -120,8 +120,9 @@ over them; how far the face turns up after a mouthful is ours.
 
 ## The water's side of it
 
-`lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The bow wave, the trough beside
-the body, the wake, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves. Drops rise only by
+`lib/wake.cap` tells [keel-physics' splash](../../keel-physics/lib/splash.cap) how each piece of the body bears on the water and goes through its surface. The wake, the trough beside
+the body, foam, bubbles and drops come from that, and `programs/splash_checks.cap` there holds them to Kelvin's wake and to the bubble sizes measured in breaking waves. Added-up waves cannot pile against anything, so the water in front of the head is worked out apart, by `parts`: what stops there
+climbs by v²/2g, and what hurries by dips. At a sprint that makes a collar about 110 mm high before the crown. Drops rise only by
 how fast something crosses the surface upward and are slowed by the air as rain is; a hand leaving the water still throws a few of them about a metre, which nobody has measured on a swimmer.
 
 ## Bodies
@@ -143,6 +144,7 @@ have been wider than that. No women swimmers were measured, so how women are bui
 - The waves do not push back on the swimmer yet: the bow wave holds them back by a rule, beside the waves that are drawn. Waves do not break, and do not bounce off walls or ropes.
 - On the page, going from a dive or a turn into the stroke is a blend of the two movements, not a swim worked out in one piece. The hedge and the sky are drawn, not a real pool.
 - The trunk rolls because the stroke says so, not because the water turns it. Both arms do the same thing half a stroke apart; real swimmers favour a side.
+- Set by eye, from watching films of swimmers: how close together the feet pass and how far the toes turn in, and how low the head and chest lie. We found no study that gives them.
 - Set by eye: how far the hips roll, when the head turns, how deep a breath is, the beginner's wasted hand, bare toes, how long foam lasts and the ripples.
 - How the kick is shared between hip and knee is taken from a study of a different kick, with both legs together under water, because we found no figures for this one.
 - Only front crawl: no other strokes, and no dolphin kicks under water after a dive or a turn.
