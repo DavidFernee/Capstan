@@ -53,16 +53,44 @@ ASSUMED, before the first run and not changed: half the water boils in the smoke
 
 ## Wind through a building
 
-NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open at the far end. The push used is what built up in the flat with its way out shut. Nothing was changed after the first run.
+NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open at the far end. The push used is what built up in the flat with its way out shut. The first run gave 3.5 and 5.7 m/s out of the vent; a fault found elsewhere, when a hole in the ceiling took all of a thin layer of smoke and left the rest far too cold, has been mended since.
 
 | | Fan at 1,500 rpm: real, ours | Fan at 2,500 rpm: real, ours |
 |---|---|---|
-| Bedroom | 42 Pa, 40 | 98 Pa, 106 |
-| Hall | 32, 30 | 71, 80 |
-| Living room | 29, 25 | 66, 66 |
-| Air out of the vent | 1.8 m/s, **3.5** | 3.7 m/s, **5.7** |
+| Bedroom | 42 Pa, 39 | 98 Pa, 104 |
+| Hall | 32, 29 | 71, 77 |
+| Living room | 29, 23 | 66, 61 |
+| Air out of the vent | 1.8 m/s, **2.8** | 3.7 m/s, **4.4** |
 
-The pressures are within about a sixth. The vent runs well over what was measured there. The report's own window readings are more than twice its vent readings for openings of nearly the same size, and ours falls between the two, so we cannot say which is right.
+The pressures are within about a fifth. The vent runs over what was measured there. The report's own window readings are more than twice its vent readings for openings of nearly the same size, and ours falls between the two, so we cannot say which is right.
+
+## A furnished flat, with wind at its window
+
+Two of NIST TN 1618's burns, in the same flat: bed, chairs, sofa, wooden furniture and carpet, lit in the bedroom. The window breaks, once in still air and once with the fan at 2,500 rpm; the second window is later covered from outside. `programs/flat_fires` runs it.
+
+| | Still air: real, ours | Fan: real, ours |
+|---|---|---|
+| Just before the window breaks | 1.5 MW, 1.4 | |
+| Soon after | 14 MW within a minute, **17.6** within 10 s | 17 MW within 30 s, **20.1** |
+| Held | 12 to 13 MW, **17.0** | |
+| 30 s after the window is covered | | about 1 MW, 1.9 |
+| Corridor by the flat's door | over 600 C, **160 to 430** | over 600 C, **up to 390** |
+| Bedroom, burning flat out | over 600 C from floor to ceiling, **1,227 C above and 200 to 380 below** | |
+
+**This is not a blind score.** The first run failed badly: 42 MW at its height, and a corridor at 100 to 270 C. After it we changed:
+
+- the heat that drives fuel off the furniture, wood and carpet, lowered by eye. These are ASSUMED, and now partly set from this test;
+- physics that was missing: smoke rich in unburnt fuel now flames as it meets the next room's air at a door, and smoke that reaches the floor mixes with the air left there;
+- one mistake: fuel moving from room to room was counted as burnt outside.
+
+The fires in rooms above came out the same after those changes, to the nearest percent.
+
+Still wrong: too little heat gets from the burning room to the rooms beyond it, so **do not use this for how hot a corridor or the next room gets**. The burning room keeps two layers where the real one mixed. The report's other six wind driven fires have not been run.
+
+## Two checks asked for by the people running scenarios
+
+- **A big hall with its roof open burns very fiercely.** 2,000 m2 with 100 m2 of doors and a 200 m2 hole over an 8 m room holds about 1,100 MW inside. That needs about 360 kg/s of air, or 3 m/s through the doors, which the draught of a hot hall that high can draw. Kawagoe's rule for wood fires would give 312 MW for the doors, but it is for walls with windows, not open roofs. The gas sits at our 1,227 C cap, so the heat is more likely too high than too low, and no test this big was found to check it.
+- **Shut in fires burn out too soon.** In the Ulster hall with 9.6 m2 open, 26 MW is driven off the wood where Kawagoe's rule gives about 15, and the rest leaves unburnt. Tying the fuel to the air that reaches it was tried: it took Ulster's third hall no nearer to its 111 minutes and halved the furnished flat's heat, 6.9 MW against 12 to 13, so it was taken out again. Even Kawagoe's rate would empty that hall in about half an hour from flashover, so something else held the real one back.
 
 ## The quick version
 
@@ -83,7 +111,7 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - The hottest gas right over a fire is used for roof steel and nowhere else. One temperature for a whole hall's smoke is a stretch above about 1,000 m2; no test here is that big.
 - Sheet roofs that burn through, plastic roof lights, walls falling, sprinklers, explosions, and fire spreading from one room's goods to the next room's but by its smoke.
 - Roof steel has not been compared with any test. `beam` heats bare steel by weight over heated face.
-- Wind has been compared with cold air only, below. The same flat's eight wind driven fires have not been run.
+- Heat carried to the rooms beyond a burning one is too low: see the furnished flat.
 - Smoke as poison.
 
 ## Sources

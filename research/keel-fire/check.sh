@@ -5,8 +5,8 @@ set -eu
 cd "$(dirname "$0")/../.."; . research/keel-fire/sources.sh; O=$H/build; mkdir -p "$O"
 make_() { p=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$O/$p" $REAL "$@" "$H/programs/$p.cap"; chmod 700 "$O/$p"; }
 for p in fire_checks how_much fauna_checks real_fires; do make_ $p $FIRE; done
-make_ room_tests $INSIDE $H/lib/trials.cap; make_ goods_tests $INSIDE
+make_ room_tests $INSIDE $H/lib/trials.cap; make_ goods_tests $INSIDE; make_ flat_fires $INSIDE
 for w in mild hot black; do "$O/fauna_checks" $w > "$O/$w.txt" & done
-bad=0; "$O/fire_checks" || bad=1; "$O/fauna_checks" || bad=1; "$O/room_tests" || bad=1; "$O/goods_tests" || bad=1; "$O/how_much"; "$O/real_fires"; wait
+bad=0; "$O/fire_checks" || bad=1; "$O/fauna_checks" || bad=1; "$O/room_tests" || bad=1; "$O/goods_tests" || bad=1; "$O/flat_fires" || bad=1; "$O/how_much"; "$O/real_fires"; wait
 echo "Animals caught. Published, many kinds followed through fires: 2% in mild ones, 7% in severe ones (2 to 21)."; cat "$O/mild.txt" "$O/hot.txt" "$O/black.txt"
 exit $bad

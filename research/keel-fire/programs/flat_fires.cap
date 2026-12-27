@@ -1,0 +1,31 @@
+// Flat fires: NIST TN 1618 (Madrzykowski and Kerber 2009), a furnished flat burnt with a fan at its bedroom window, beside the model. ROOMS.md has the result.
+// What burns and where it stood came from the report's own burns of the furniture by itself and its lists. The first run was badly wrong; ROOMS.md says what was changed after it.
+// ASSUMED: how fast fire walks over each thing, how much heat drives it (lowered after the first run), the heat that catches it, and what the wood and carpet give off.
+struct Flat { Contents c;int window;
+    Goods chair(int room,int x,int y){return self.c.put(room,cm(x),cm(y),cm(76),cm(72),fuel("chair",3200,950,2500,12,5,30,300));}      // 1.76 MW each at the peak, 23 kg
+    // Wooden furniture, by its weight: 15 MJ/kg.
+    Goods wood(int room,int x,int y,int long,int wide,int kg){return self.c.put(room,cm(x),cm(y),cm(long),cm(wide),fuel("wood",600,kg*150000/(long*wide),2000,15,2,40,300));}
+    Goods carpet(int room,int long,int wide){return self.c.put(room,0,0,cm(long),cm(wide),fuel("carpet and pad",250,95,500,18,3,10,300));}           // 3.4 kg/m2 of nylon and foam
+}
+Flat flat(int push){
+    Inside b=inside(20);Stuff p=stuff(170,800,1090,39);int bed=b.room(cm(488),cm(366),cm(244),p,p);int way=b.room(cm(383),cm(122),cm(244),p,p);int sit=b.room(cm(488),cm(366),cm(244),p,p);int out=b.room(cm(1650),cm(122),cm(244),p,p);
+    int w=b.gap(bed,OUTSIDE,cm(152),cm(60),cm(212));b.gaps[w].wind=q_int(push);b.gaps[w].open=0;b.gap(bed,way,cm(92),0,cm(198));b.gap(way,sit,cm(122),0,cm(198));b.gap(sit,out,cm(92),0,cm(198));b.hole(out,q_mul(cm(92),cm(203)));
+    Flat f=new Flat{c:contents(b),window:w};Contents c=f.c;
+    Goods g=c.put(bed,cm(20),cm(80),cm(203),cm(194),fuel("bed",1100,260,4000,12,4,20,300));g.light(cm(200),cm(100));                                  // 4.3 MW at the peak, 1,000 MJ
+    f.chair(bed,240,140);f.chair(bed,400,20);f.wood(bed,20,20,56,41,19);f.wood(bed,20,285,56,41,19);f.wood(bed,300,300,183,51,72);f.wood(bed,120,300,107,56,34);f.wood(bed,330,60,60,60,40);f.carpet(bed,488,366);
+    f.carpet(way,366,91);
+    c.put(sit,cm(20),cm(120),cm(75),cm(183),fuel("sofa",1800,630,3000,12,5,30,300));f.chair(sit,200,20);f.chair(sit,300,20);f.chair(sit,400,250);f.wood(sit,200,180,71,71,16);f.wood(sit,20,60,61,46,10);f.wood(sit,20,310,61,46,10);f.carpet(sit,488,366);
+    return f;}
+int main(){
+    bool good=true;
+    for(int k=0;k<2;k+=1){
+        int push=0;int vent=230;int on=9999;int off=9999;int end=490;if(k==1){push=121;vent=167;on=201;off=271;end=290;}
+        println($"fire {k+1}: push {push} Pa, window goes at {vent} s, covered from {on} to {off} s");Flat f=flat(push);Inside b=f.c.b;int before=0;int most=0;int under=0;int held=0;
+        for(int s=1;s<=end;s+=1){int open=0;if(s>=vent&&(s<on||s>=off)){open=Q_ONE;}b.gaps[f.window].open=open;f.c.step(Q_ONE/2);f.c.step(Q_ONE/2);
+            int mw=q_to((f.c.heat()+b.blazing)/1000,10);if(s==vent-1){before=mw;}if(s<on){most=q_max(most,mw);}if(s==on+30){under=mw;}if(s>290&&s<=450){held+=mw;}
+            if(s%30==0||s==vent-1||s==on-1){println($"  {s} s: {mw/10}.{mw%10} MW ({q_to(b.rooms[0].fire/1000,1)} {q_to((b.rooms[1].fire+b.rooms[2].fire)/1000,1)} {q_to(b.rooms[3].fire/1000,1)}, {q_to(b.blazing/1000,1)} out); bedroom {q_to(b.rooms[0].hot(),1)}/{q_to(b.rooms[0].cool(),1)} C, living room {q_to(b.rooms[2].hot(),1)}/{q_to(b.rooms[2].cool(),1)}, corridor {q_to(b.rooms[3].hot(),1)}/{q_to(b.rooms[3].cool(),1)}; bedroom {q_to(b.rooms[0].press,1)} Pa");}}
+        println($"  just before the window goes {before/10}.{before%10} MW, most {most/10}.{most%10} MW, 30 s after covering {under/10}.{under%10} MW");
+        // real 1: 1.5 MW, then 12 to 13 held; real 2: 17 MW, then about 1
+        if(k==0){held=held/160;println($"  held from 290 to 450 s: {held/10}.{held%10} MW");good=good&&before>=8&&before<=30&&held>=90&&held<=175;}else{good=good&&most>=130&&most<=221&&under<=25;}}
+    println("  Real, 1: 1.5 MW before, 14 MW within a minute, 12 to 13 MW held.  2: 17 MW within 30 s, about 1 MW 30 s after the window was covered. Corridor over 600 C in all.");
+    if(good){println("  PASS the heat given is no further out than it was: 40% while held, 30% at its height");return 0;}println("  FAIL the flat's heat is further out than it was");return 1;}

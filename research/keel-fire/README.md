@@ -21,7 +21,7 @@ research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.
 | `lib/inside` | Heat, smoke and air in rooms, through doors, windows and roof openings, with wind on them |
 | `lib/goods` | Goods that catch, burn, flash over and are hosed; roof steel that gives way |
 | `lib/quick` | The same fires fast enough to run a million of them |
-| `programs/room_tests`, `programs/goods_tests` | Those beside about 90 real fires: [ROOMS.md](ROOMS.md) |
+| `programs/room_tests`, `programs/goods_tests`, `programs/flat_fires` | Those beside about 90 real fires: [ROOMS.md](ROOMS.md) |
 | `programs/real_fires` | 26 real fires in Victoria, California and Western Australia beside the model: [REAL-FIRES.md](REAL-FIRES.md) |
 
 ## How water is worked out

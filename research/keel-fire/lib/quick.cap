@@ -35,7 +35,7 @@ export struct Swift { Known now;Known? opened;List<Goods> goods;List<Beam> beams
     int heat(){return self.fire;}
     int flames(){int most=0;for(int i=0;i<self.goods.len();i+=1){Goods g=self.goods[i];if(g.alight>0){most=q_max(most,flame_high(g.kw,across(g.alight)));}}return most;}
     void step(int dt){
-        int q=q_max(self.size-self.mist*2600,Q_ONE/10);self.given+=q_mul(q,dt);int time=q_div(self.given/1000,q)*1000/120;
+        int q=q_max(self.size-self.mist*2600,Q_ONE/10);self.given+=q_mul(q,dt);int time=q_min(q_div(self.given/1000,q),q_int(10000))*1000/120;
         int where=0;int falls=0;int air=O2_AIR;self.hot=self.now.outside;self.smoke=self.now.high;int share=Q_ONE;Known k=self.now;
         if(q<k.least){int f=q_div(q,k.least);falls=q_mul(k.read(k.falls,0,time),f);self.hot+=q_mul(k.read(k.hot,0,time)-self.hot,f);self.smoke=k.read(k.low,0,time);}
         else{where=q_div(q_ln(q_div(q,k.least)),HALF_AGAIN);falls=k.read(k.falls,where,time);air=k.read(k.air,where,time);self.hot=k.read(k.hot,where,time);share=k.read(k.fire,where,time);self.smoke=k.read(k.low,where,time);}
