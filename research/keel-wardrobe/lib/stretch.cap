@@ -98,7 +98,10 @@ export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? b
     // The pieces, each with a place on it for every corner. What crosses the line behind, where a piece's two sides meet, goes on past it.
     int fork=95*per;bool legs=false;bool sleeves=false;if(let c=w.low){legs=c.down>0;}if(let h=w.top){sleeves=h.sleeve>0;}Piecing_ q=new Piecing_{r:r,p:p,per:per,fork:fork,sx:b.shoulder*b.tall/2000*PER_MM,sleeves:sleeves,legs:legs};
     if(most_>0){List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int own_=q.which(p3(flat[i*3],flat[i*3+1],flat[i*3+2]))*2;if(in_[i]<deep){own_+=1;}kind.push(own_);}
-        Fewer less_=fewer_of(pos,tri,kind,most_);tri=new List<int>();for(int t=0;t<less_.tri.len();t+=1){tri.push(less_.from[less_.tri[t]]);}
+        // A strap stays as fine as it was cut, or it would look torn where a shoulder lifts it: cloth that has nothing further than a hem's depth from an edge anywhere near.
+        List<int> wide_=new List<int>(n,far);for(int i=0;i<n;i+=1){if(in_[i]>HEM+PER_MM){wide_[i]=0;}}for(int pass=0;pass<40;pass+=1){bool more=false;for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int d=stretch_apart_(flat,i,j);if(wide_[i]+d<wide_[j]){wide_[j]=wide_[i]+d;more=true;}if(wide_[j]+d<wide_[i]){wide_[i]=wide_[j]+d;more=true;}}if(!more){break;}}
+        int narrow=0;for(int i=0;i<n;i+=1){if(wide_[i]>2*HEM){kind[i]=-1-kind[i];narrow+=1;}}
+        Fewer less_=fewer_of(pos,tri,kind,most_+narrow);tri=new List<int>();for(int t=0;t<less_.tri.len();t+=1){tri.push(less_.from[less_.tri[t]]);}
         rim=new List<int>();seen=pairs_(tri.len()*2);for(int pass=0;pass<2;pass+=1){for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);if(pass==0){seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}else{if(seen.find(lo,hi)==1){rim.push(i);rim.push(j);}}}}}
     Carved o=carved();List<int> part=new List<int>(5*16,-1);Table_ own=pairs_(tri.len()*2);
     for(int t=0;t<tri.len();t+=3){int i0=tri[t];int i1=tri[t+1];int i2=tri[t+2];P3 mid=p3((flat[i0*3]+flat[i1*3]+flat[i2*3])/3,(flat[i0*3+1]+flat[i1*3+1]+flat[i2*3+1])/3,(flat[i0*3+2]+flat[i1*3+2]+flat[i2*3+2])/3);int k=q.which(mid);int middle=q.lies(mid,k).x;
