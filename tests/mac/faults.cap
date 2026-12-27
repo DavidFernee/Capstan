@@ -1,0 +1,193 @@
+// Programs that a check must stop while their numbers are only in registers, or in the middle of a small function that was put in place of
+// its call. tests/mac/mac.py makes one program of each stop_ function and compares it with the same one for x86-64: the message, its
+// line and the status must be the same.
+
+const int BIG = 9223372036854775807;
+
+export struct Box {
+    int n;
+    List<int> xs;
+}
+
+int add(int a, int b) { return a + b; }
+
+int less(int a, int b) { return a - b; }
+
+int times(int a, int b) { return a * b; }
+
+int over(int a, int b) { return a / b; }
+
+int rest(int a, int b) { return a % b; }
+
+int against(int a) { return -a; }
+
+int moved(int a, int by) { return a << by; }
+
+int taken(List<int> xs, int i) { return xs[i]; }
+
+void put(List<int> xs, int i, int v) { xs[i] = v; }
+
+int sure(int v, int most) {
+    assert(v <= most);
+    return v;
+}
+
+void grow(Box b, int by) { b.n += by; }
+
+// Small, but each leads back to itself: called, so that the depth of the stack is checked.
+int down(int n) { return 1 + down(n + 1); }
+
+int there(int n) { return 1 + back(n); }
+
+int back(int n) { return there(n) - 1; }
+
+List<int> some(int n) {
+    List<int> xs = new List<int>();
+    for (int i = 0; i < n; i += 1) { xs.push(i * i); }
+    return xs;
+}
+
+int stop_add() {
+    int s = 1;
+    for (int i = 0; i < 100; i += 1) {
+        s = add(s, s);
+        if (i % 20 == 0) { println(int_to_str(s)); }
+    }
+    return s;
+}
+
+int stop_add_known() {
+    int s = BIG - 5;
+    for (int i = 0; i < 100; i += 1) {
+        println(int_to_str(i));
+        s += 1;
+    }
+    return s;
+}
+
+int stop_less() {
+    int s = 0;
+    for (int i = 0; i < 100; i += 1) { s = less(less(s, BIG / 7), i); }
+    return s;
+}
+
+int stop_less_known() {
+    int s = -BIG;
+    int i = 0;
+    while (i < 9) {
+        println(int_to_str(s));
+        s = s - 1;
+        i += 1;
+    }
+    return i;
+}
+
+int stop_times() {
+    int s = 3;
+    for (int i = 1; i < 100; i += 1) { s = times(times(s, i), times(i, 2)); }
+    return s;
+}
+
+// The left side waits in a register while the right side stops.
+int stop_aside() {
+    int s = 0;
+    for (int i = 5; i > -5; i -= 1) { s += times(i + 1, i + 2) * (over(100, i) + rest(77, i + 9)); }
+    return s;
+}
+
+int stop_over() {
+    int s = 0;
+    for (int i = -3; i < 3; i += 1) {
+        println(int_to_str(over(over(1000, i), 2)));
+        s += i;
+    }
+    return s;
+}
+
+int stop_over_least() {
+    int least = -BIG - 1;
+    int s = 0;
+    for (int i = 3; i > -3; i -= 1) { if (i != 0) { s = s ^ over(least, i); } }
+    return s;
+}
+
+int stop_over_known() {
+    int s = -BIG;
+    for (int i = 0; i < 3; i += 1) {
+        println(int_to_str(s / -1));
+        s -= 1 - i;
+    }
+    return s;
+}
+
+int stop_rest() {
+    int s = -BIG - 1;
+    println(int_to_str(rest(s, -1)));
+    for (int i = 2; i > -2; i -= 1) { s = rest(s, i); }
+    return s;
+}
+
+int stop_against() {
+    int s = -BIG;
+    for (int i = 0; i < 3; i += 1) {
+        println(int_to_str(against(s)));
+        s -= 1;
+    }
+    return s;
+}
+
+int stop_moved() {
+    int s = 1;
+    for (int i = 0; i < 70; i += 1) { s = moved(1, i) ^ (s & 7); }
+    return s;
+}
+
+int stop_moved_far() {
+    int s = 0;
+    for (int i = 60; i < 70; i += 1) { s = s ^ moved(0, i); }
+    return s;
+}
+
+int stop_taken() {
+    List<int> xs = some(10);
+    int s = 0;
+    for (int i = 0; i < 20; i += 1) { s += taken(xs, taken(xs, i) % 10) + taken(xs, i); }
+    return s;
+}
+
+int stop_taken_below() {
+    List<int> xs = some(10);
+    int s = 0;
+    for (int i = 9; i > -9; i -= 1) { s += xs[i]; }
+    return s;
+}
+
+int stop_put() {
+    List<int> xs = some(10);
+    for (int i = 0; i < 20; i += 1) {
+        put(xs, i, add(i, taken(xs, 0)));
+        println(int_to_str(xs[i]));
+    }
+    return xs[0];
+}
+
+int stop_sure() {
+    int s = 0;
+    for (int i = 0; i < 20; i += 1) {
+        s += sure(sure(i, 15), 12);
+        println(int_to_str(s));
+    }
+    return s;
+}
+
+int stop_grow() {
+    Box b = new Box{n: BIG - 100, xs: some(4)};
+    for (int i = 0; i < 100; i += 1) { grow(b, taken(b.xs, i % 4)); }
+    return b.n;
+}
+
+int stop_down() { return down(0); }
+
+int stop_there() { return there(1); }
+
+int main() { return stop_none(); }

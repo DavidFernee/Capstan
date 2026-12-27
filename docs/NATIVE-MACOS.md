@@ -41,7 +41,8 @@ they were.
 - **Numbers known when the program is built.** A check is left out only where the number itself rules the fault out: dividing by
   8 can be neither a division by zero nor an overflow. A power of two is divided by with shifts.
 
-`tests/mac/registers.cap` tries these against x86-64. On the MacBook of 27 December 2026, 10,000 steps of Capstan AI's
+`tests/mac/registers.cap` tries these against x86-64, `faults.cap` stops 20 programs in the middle of them, and
+`collected.cap` runs the collector at every allocation while references are in registers. On the MacBook of 27 December 2026, 10,000 steps of Capstan AI's
 training took 73 seconds before any of this was done, 56 after the first change (fewer trips to the stack) and 26 with all
 three, and gave the same weights each time.
 

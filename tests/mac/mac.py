@@ -15,6 +15,7 @@ the compiler itself is built for a Mac from its sources, and compiles itself the
 """
 import hashlib
 import os
+import re
 
 import shutil
 import struct
@@ -37,7 +38,10 @@ FAULTS = [
 LACKS = ["host_display()", "host_shm(64)"]
 # Programs that fill whatever memory they may have, given less of it so that the emulator is done in a moment.
 LITTLE_MEMORY = {"runtime/heap_limit.cap": "64M"}
-AT_LEAST = 233
+# Programs that collect at every allocation on the Mac, with nothing freed used again.
+COLLECTED = ["mac/collected.cap"]
+EVERY_TIME = {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_VERIFY": "1"}
+AT_LEAST = 235
 
 
 def run(*command, env=None, cwd=None):
@@ -175,7 +179,7 @@ class Checks:
         made = name.replace("/", "_")
         here, wrong = self.build(source, made + ".here")
         there, wrong_there = self.build(source, made + ".there", "--macos")
-        if wrong and wrong_there:
+        if wrong and wrong_there and not name.startswith("mac/"):
             return ""
         if wrong or wrong_there:
             return "building %s: %s" % (name, wrong or wrong_there)
@@ -185,7 +189,7 @@ class Checks:
         os.chmod(here, 0o700)
         more = {"CAPSTAN_MAX_HEAP": LITTLE_MEMORY[name]} if name in LITTLE_MEMORY else {}
         status, says = run(here, env=dict(os.environ, **more))
-        ended, said = self.start(there, more=more)
+        ended, said = self.start(there, more=EVERY_TIME if name in COLLECTED else more)
         os.remove(here)
         os.remove(there)
         self.compared.append(name)
@@ -194,6 +198,25 @@ class Checks:
             return "%s: here it ended with %d and said %r; on a Mac with %s and %r" % (name, status, says[-300:], ended, said[-300:])
         return ""
 
+
+    def stopped(self):
+        """Each function stop_ of faults.cap stops with the same message, line and status as on x86-64."""
+        with open(os.path.join(self.root, "tests", "mac", "faults.cap")) as f:
+            body = f.read()
+        names = re.findall(r"^int (stop_\w+)\(\)", body, re.M)
+        for name in names:
+            _, wrong = self.text(name, body.replace("stop_none()", name + "()"), "--macos")
+            here, wrong_here = self.build(os.path.join(self.tmp, name + ".cap"), name + ".here")
+            if wrong or wrong_here:
+                return "building %s: %s" % (name, wrong or wrong_here)
+            os.chmod(here, 0o700)
+            status, says = run(here)
+            ended, said = self.start(os.path.join(self.tmp, name))
+            if status != 101 or "runtime check failed: " not in says:
+                return "%s does not stop on x86-64: %d %r" % (name, status, says[-300:])
+            if ended != status or sorted(said.split("\n")) != sorted(says.split("\n")):
+                return "%s: here it said %r; on a Mac it ended with %d and said %r" % (name, says[-300:], ended, said[-300:])
+        return "" if len(names) >= 20 else "only %d functions that stop" % len(names)
 
     def compiler(self, sources):
         """A compiler for a Mac, made here, makes itself again there."""
@@ -218,7 +241,7 @@ def main():
     if missing:
         print(", ".join(missing) + " not installed")
         return 3
-    programs = sys.argv[3:] or ["mac/registers.cap"] + [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d))) if f.endswith(".cap")]
+    programs = sys.argv[3:] or ["mac/registers.cap", "mac/collected.cap"] + [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d))) if f.endswith(".cap")]
     sources = sys.argv[4:] if sys.argv[3:4] == ["--compiler"] else []
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         c = Checks(root, capstanc, tmp)
@@ -230,7 +253,7 @@ def main():
             problem = c.compiler(sources)
             print(problem or "the compiler for a Mac compiles itself there to the very same file")
             return 1 if problem else 0
-        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.tests), pool.submit(c.twice)]
+        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.tests), pool.submit(c.twice), pool.submit(c.stopped)]
         work += [pool.submit(c.same, p) for p in programs]
         problems = [p for p in (w.result() for w in work) if p]
     if not sys.argv[3:] and len(c.compared) < AT_LEAST:
