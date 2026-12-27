@@ -4,10 +4,11 @@
 //
 // lib/carry writes somebody in one pose. Here they are written once, at rest, with the bones that each corner follows, then where every bone goes for each thing they do and each way they look.
 //
-// THE FILE. Numbers, one after another, as text (keel-athletes lib/sender); the bytes given for each say how large it may be; places are 1/32 mm, three bytes each with 2^23 added. "KFN1"; a byte, 1 for a woman; how many poses, two bytes; for each a list of 66 bones, and for each bone the nine
+// THE FILE. Numbers, one after another, as text (keel-athletes lib/sender); the bytes given for each say how large it may be; places are 1/32 mm, three bytes each with 2^23 added. Two parts, with a line between them that begins with #, and keel-sport's programs/crowd.sh makes a file of each. First "KFN2" and the finest detail: a body and FACES faces.
+// Then "KFN1"; a byte, 1 for a woman; how many poses, two bytes; for each a list of 66 bones, and for each bone the nine
 // numbers of its turn and the three of its shift, four bytes each with 2^31 added: turns 1/2^20, shifts 1/256. The poses go by manner, then by moment (six for those who do not keep still, one for
 // the rest), then by the GAZES ways of looking. Then where the right wrist, the right elbow and the left wrist are at rest. Then which of FACES faces goes with each manner, a byte for each; then
-// DETAILS degrees of detail, from the finest: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
+// the other degrees of detail, DETAILS with the finest, from the finer to the coarser: at each a body, and then a face for each of FACES, or from the fourth on only the first of them. Each of these is how many corners and how many
 // triangles, four bytes each; the corners, 28 bytes: place; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes, and then a bit for hair; what it is made of, one byte
 // (0 as its light says, 1 a top, 2 trousers, 3 a hat, whose colours the seat gives, 4 skin, 5 cloth that keeps its own colour); four bones; and their shares, of 255; and the triangles, three bytes to a corner.
 export const int GAZES=5;                         // ways the head is turned
@@ -107,6 +108,8 @@ List<int> pieces_of_(Unfolded u){int n=u.kind.len();List<int> up=new List<int>()
 void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of_(u);for(int i=0;i<on.len();i+=1){o.piece.push(on[i]);}for(int i=0;i<u.pos.len();i+=1){o.pos.push(u.pos[i]);o.nor.push(u.nor[i]);}for(int i=0;i<u.kind.len();i+=1){o.ink.push(u.ink[i]);int kind=u.kind[i];if(kind==0){kind=CLOTH_OWN_;}o.of_.push(kind);o.hair.push(false);}for(int i=0;i<u.bone.len();i+=1){o.bone.push(u.bone[i]);o.share.push(u.share[i]);}for(int i=0;i<u.tri.len();i+=1){o.tri.push(u.tri[i]+base);}}
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
 const int FAR_ONES_=1100;                          // triangles across the ground, but for the hair
+// A face with no more than that detail needs.
+Flock_ face_at_(Flock_ f,int rung){int most=face_most_(rung);if(rung==DETAILS-1){most=m_max(FAR_ONES_/4,most);}return combed(eased_flock(f,width_at(rung)*4/5,longest_at_(rung),most,rung<2),hairs_at_(rung)/4,rows_at_(rung));}
 export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
     Athlete a=fan(n,woman,p);a.coarse=1700;
     // Skin that their own plain jumper and trousers hide is left out, and an outfit may be shorter than those: so whoever has one is made without them.
@@ -120,14 +123,17 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
         if(on_foot_(one)){Flock_ shoe=flock_();gather_in_(shoe,one,c,r.head.o,a.top,a.bottoms,hat);flock_in(body,eased_flock(shoe,PER_MM*3/2,longest_at_(0),0,true));continue;}
         gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
     if(hatted&&!hooded){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
-    List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}faces.push(f);}
+    List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}
+        // Made light at once: seven of them whole are more than a machine should have to hold.
+        shaded_scalp_(f,body,r.head.o);faces.push(face_at_(f,0));}
     if(!dressed){clothe_(body,a,r);}
+    // The finest detail is most of what there is, and only whoever is beside a camera is seen so close: it goes first, by itself, and programs/apart.sh keeps it in a file of its own.
+    int near=width_at(0);shaded_scalp_(body,body,r.head.o);body=combed(eased_flock(body,near,longest_at_(0),0,true),hairs_at_(0),rows_at_(0));o.bytes(0x324E464B,4);send_flock_(o,body);for(int k=0;k<faces.len();k+=1){send_flock_(o,faces[k]);}o.flush_();println("# from further off");
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
     for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
-    for(int rung=0;rung<DETAILS;rung+=1){int by=width_at(rung);
+    for(int rung=1;rung<DETAILS;rung+=1){int by=width_at(rung);
         // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
-        if(rung==0){shaded_scalp_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){shaded_scalp_(faces[k],body,r.head.o);}}
-        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=combed(eased_flock(faces[k],by*4/5,far,m_max(most/4,face_most_(rung)),rung<2),hairs_at_(rung)/4,rows_at_(rung));}
+        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
         send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
