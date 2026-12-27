@@ -96,6 +96,18 @@ int main() {
     KeelSession own = ava.drills_round("our own drill", keel_course().round_leftwards(0, 8000).to(-4000, 0));
     t.that(own.ms > 2500 && own.ms < 7000 && own.faults <= 1, $"a sport's own drill: {own.ms} ms, {own.faults} things no body can do");
 
+    // Two people who walk and run as their own muscles have it, round the same hats.
+    KeelCourse hats = keel_course().to(1500, 5000).to(-1500, 10000).to(1500, 15000).to(0, 20000);
+    KeelAthlete slight = keel_athlete(41).woman().tall(1620).weighs(52).aged(23).trains(KeelTraining.Running, 100);
+    KeelAthlete heavy = keel_athlete(42).man().tall(1910).weighs(96).aged(29).trains(KeelTraining.AllRound, 100);
+    KeelMotion her_own = keel_own_strides(slight).goes(hats, KeelEffort.Steady);
+    KeelMotion his_own = keel_own_strides(heavy).goes(hats, KeelEffort.Steady);
+    t.near(wrong_with_("a slight woman", slight, her_own) + wrong_with_("a heavy man", heavy, his_own), 0, 0,
+        "on strides of their own, round four hats: things that no body can do");
+    KeelMotion everybodys = keel_athlete(41).woman().tall(1620).weighs(52).aged(23).trains(KeelTraining.Running, 100).goes(hats, KeelEffort.Steady);
+    int differs = 0;
+    for (int ms = 1500; ms < 4000; ms += 50) { differs += m_abs(her_own.pose(ms).w(0, 5).z - everybodys.pose(ms).w(0, 5).z); }
+    t.near(differs / 50, 15, 400, "and her shin does not swing as the average of everybody measured does: thousandths of its length between them");
     println($"{t.good} passed, {t.bad} failed");
     if (t.bad > 0) { return 1; }
     return 0;
