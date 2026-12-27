@@ -11399,6 +11399,8 @@ void inherit(Checker c, List<Node> decls) {
             f.methods.set(owner, ms);
         }
     }
+    check_method_names(f, decls, children);
+    if (error_count(c.ctx) > 0) { return; }
     bool ok = true;
     for (int k = 0; k < children.len(); k += 1) {
         if (!family_ok(f, children[k], children[k].kids[0])) { ok = false; }
@@ -11422,6 +11424,28 @@ void inherit(Checker c, List<Node> decls) {
     // What is made here counts towards the limit on a program's size, as if it had been written.
     if (!charge_ast_nodes(new_compile_budget(), decls)) {
         family_error(f, children[0].kids[0], "the program is larger than " + int_to_str(MAX_TOTAL_AST_NODES) + " syntax nodes with the methods that inheritance adds to it");
+    }
+}
+
+// A function `P__m` is called as `p.m()`. If P is in a family, it must be written as a method is, with P
+// as `self`: the rules on names and on who keeps the parent know a method by that.
+void check_method_names(Family f, List<Node> decls, List<Node> children) {
+    Map<int> family = new Map<int>();
+    for (int i = 0; i < children.len(); i += 1) {
+        family.set(children[i].s, 1);
+        family.set(parent_name(children[i]), 1);
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if ((d.k != N_FN && d.k != N_POLICY) || method_struct(d) != "") { continue; }
+        for (int k = 1; k + 2 < d.s.len(); k += 1) {
+            if (d.s.at(k) != '_' || d.s.at(k + 1) != '_') { continue; }
+            string owner = d.s.slice(0, k);
+            if (family.has(owner)) {
+                family_error(f, d, "'" + d.s + "' is named like a method of " + owner + ", which extends or is extended, and is not one: give it another name, or make it a method");
+                break;
+            }
+        }
     }
 }
 
@@ -11487,7 +11511,11 @@ string field_owner(Checker c, string name, string field) {
 
 string method_owner(Checker c, string name, string method) {
     string at = name;
-    while (at != "" && !c.fns.has(at + "__" + method)) {
+    while (at != "") {
+        if (let g = c.fns.get(at + "__" + method)) {
+            // What is inherited is a method: only of the object's own struct may it be any function.
+            if (at == name || method_struct(g) == at) { return at; }
+        }
         if (let st = c.structs.get(at)) { at = parent_name(st); } else { at = ""; }
     }
     return at;
@@ -17653,9 +17681,12 @@ void check_parents(Checker c, List<Node> decls) {
             }
             if (n.k == N_CALL && n.kids.len() > 0) {
                 if (let g = c.fns.get(n.s)) {
-                    if (!takes_self(g)) { continue; }
                     string guard = guard_passed(c, n, g);
                     if (guard == "") { continue; }
+                    if (!takes_self(g)) {
+                        error_at(c.ctx, n, "CAP-EXTENDS", guard + " guards its parent, so only a method of the parent can be called on it");
+                        continue;
+                    }
                     if (let at = keeps_self(p, g.s)) {
                         string name = call_name(g);
                         error_at(c.ctx, n, "CAP-EXTENDS", guard + " guards its parent, so '" + name + "' cannot be offered or called on it: it keeps or gives away the object it is called on (" + node_place(c, at) + "). In " + guard + "'s own file, '... as " + ty_of(g.kids[0]).name + "' hands the parent on deliberately");

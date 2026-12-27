@@ -322,6 +322,9 @@ word like "inherits" would wrongly suggest cannot happen.
   stops the build at the child.
 - A function that reaches itself is not a maker, nor is a closure.
 - `(c as P).x` needs its parentheses.
+- A top-level function `P__m` can be called as `p.m()`. In a family, a parent or a child, such a function must be a method in
+  every way, with the struct itself as `self`. The review of #1429 found that `int P__leak(P me, ...)` could otherwise keep the
+  parent when a guarding child's own file called `self.leak(...)`, and it could have stood in for an inherited method.
 
 **How it is rewritten.** The methods made for a child follow the child's own, in the child's module: `C__m` for
 each offered method, and `$self$C__m`, which no program can name, for each inherited `Self` method that the program calls. They

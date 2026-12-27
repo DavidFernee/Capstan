@@ -275,6 +275,8 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   - A method *keeps* `self` if it stores it, passes it on, captures it in a closure, gives it another name, or
     returns it from a method whose result is not `Self`, or if a method it calls on `self` does. On a guarding
     child only parents' methods that do not keep `self` can be offered or called.
+  - A function outside a struct whose name reads as a method of a parent or child, such as `Person__tall`, must be one:
+    its first parameter is that struct, and is called `self`.
   - `Self grow(int mm) { self.tall += mm; return self; }`: a method whose result is `Self` gives back the object it was
     called on, with that object's own type, so `player.grow(5).num` works. Every return in it is `return self;`.
     `Self` is allowed nowhere else, and is a reserved type name.
