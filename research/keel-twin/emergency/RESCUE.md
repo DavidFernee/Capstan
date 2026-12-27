@@ -23,7 +23,8 @@ scale changes along her. Take 60 mm as the error along her sides, 80 mm on her n
 | Ladders, awning's roller, hoods and lamps on the roof | that they are there; sizes by eye | Photographs, partly hidden |
 | Diesel, AdBlue | 200 L and 19 L | See `fleet.cap` |
 | Cab tilts forward 45 degrees | how such trucks open; angle by eye | Guess |
-| Inside of the cab, engine, frame, depth of the lockers | by eye | Guess |
+| Inside of the cab: five separate seats and a box between the front ones | how many seats is published; the rest as the pumper's | Maker's news page; guess |
+| Engine, frame, depth of the lockers | by eye | Guess |
 | How far the trays slide | 560 to 760 mm | Guess |
 
 ## What would settle the guesses

@@ -28,7 +28,10 @@ and the lamps on it reach about 2,960, so the figure is taken to be over everyth
 | Tyres | 11R22.5 | Guess that fits the height of the wheel in the photograph |
 | Where the tanks lie, pump, engine, pipes | by eye | Guess |
 | Flap in the nose lifts; cab tilts forward 52 degrees | how such trucks open; angle by eye | Guess |
-| Inside the cab: two in front, four behind with breathing sets | by eye | Guess |
+| Inside the cab: five bucket seats, two in front and three behind; helmets on the rails, between and under the rear seats; blankets behind them; drink bottles | which, and where | Published for the country brigades: Country Fire Authority's manual for its medium pumper tanker, sections 4 and 6 and appendix A. That this pumper is fitted out the same is a guess. Until 27 December four seats with breathing sets were drawn behind |
+| Box between the front seats: tank lamps, seven switches, siren, intercom, radio, map books, hand radio, torch | which, in the manual's order | The same manual. Their sizes and exact places are guesses |
+| Red belts, yellow rails, alloy beams to hang gear on | as described | Scania's brochure for rescue trucks |
+| Dashboard, sizes inside the cab | by eye | Guess: no inside measurement of this cab was found |
 | What is in each locker | left: nozzles, four breathing sets, folded hose; right: hand tools and salvage gear, hose in rolls; folded hose behind | Published for the country brigades' trucks (Country Fire Authority's manual for its medium pumper tanker, appendix A; Mount Eliza and Edithvale brigades' own pages). The fire service that runs this pumper prints no list, so that hers is the same is a guess |
 | Hose | 16 lengths of 65 mm and 7 of 38 mm, 30 m each, in the working figures; fewer are drawn | The same pages |
 

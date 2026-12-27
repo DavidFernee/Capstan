@@ -1,0 +1,83 @@
+// Emergency vehicles: the dashboards of the patrol car, the police van and the ambulance, and what lines a car's doors.
+//
+//   car_dash(soup,Seating{...},SEDAN)      SEDAN: one long curved glass over the dash; UTE: an upright screen between tall vents; VAN: a wide screen between round vents
+//   door_card(leaf,coach,...)              armrest, bin, loudspeaker and switches on the inside of a door
+//
+// Published: the sizes of the screens (BMW: 12.3 and 14.9 inches behind one curved glass, slim vents in the middle, a lit bar before the passenger, a small gear lever on the console;
+// Ford: 8 inches before the driver and an upright 12 inches in the middle). The rest is by eye from what the makers' own words describe: no drawing of any of the three was found.
+export const int SEDAN=0;export const int UTE=1;export const int VAN=2;
+const int CD_DARK=0x2C2E32;const int CD_MID=0x3F4247;const int CD_GLASS=0x07080A;
+// A slab set at a slant: u runs across it, v up it, both of any length.
+void cd_slab_(Soup s,int mat,int rgb,P3 c,P3 u_,P3 v_,int hw,int hh,int thick){P3 u=p_unit(u_);P3 v=p_unit(v_);P3 n=p_unit(p_cross(u,v));if(n.x<0){n=p3(-n.x,-n.y,-n.z);}List<P3> q=new List<P3>();
+    for(int f=0;f<2;f+=1){int t=thick*f;for(int i=0;i<4;i+=1){int a=hw;if(i==0||i==3){a=-hw;}int b=hh;if(i<2){b=-hh;}q.push(p_add(c,(u.x*a+v.x*b-n.x*t)/16384,(u.y*a+v.y*b-n.y*t)/16384,(u.z*a+v.z*b-n.z*t)/16384));}}
+    quad(s,0,mat,rgb,q[0],q[1],q[2],q[3],0,0,9,9);quad(s,0,mat,rgb,q[7],q[6],q[5],q[4],0,0,9,9);for(int i=0;i<4;i+=1){int j=(i+1)%4;quad(s,0,mat,rgb,q[i],q[i+4],q[j+4],q[j],0,0,9,9);}}
+P3 cd_on_(P3 c,P3 u_,P3 v_,int a,int b,int proud){P3 u=p_unit(u_);P3 v=p_unit(v_);P3 n=p_unit(p_cross(u,v));if(n.x<0){n=p3(-n.x,-n.y,-n.z);}return p_add(c,(u.x*a+v.x*b+n.x*proud)/16384,(u.y*a+v.y*b+n.y*proud)/16384,(u.z*a+v.z*b+n.z*proud)/16384);}
+// A strip of trim run across her from z0 to z1, its section given as x y x y ..., x aft of the dash's face and y above its top. It draws back towards the doors.
+void cd_run_(Soup s,int mat,int rgb,Seating c,string section,int z0,int z1){List<int> l=nums(section);int g=group(s);int n=l.len()/2;int steps=m_max((z1-z0)/60,2);
+    for(int i=0;i<steps;i+=1){for(int j=0;j+1<n;j+=1){P3 a=cd_at_(c,l[j*2],l[j*2+1],z0+(z1-z0)*i/steps);P3 b=cd_at_(c,l[j*2+2],l[j*2+3],z0+(z1-z0)*i/steps);P3 d=cd_at_(c,l[j*2+2],l[j*2+3],z0+(z1-z0)*(i+1)/steps);P3 e=cd_at_(c,l[j*2],l[j*2+1],z0+(z1-z0)*(i+1)/steps);quad(s,g,mat,rgb,a,e,d,b,0,0,9,9);}}
+    for(int k=0;k<2;k+=1){int z=z0;if(k==1){z=z1;}P3 m=cd_at_(c,(l[0]+l[n*2-2])/2,(l[1]+l[n*2-1])/2,z);for(int j=0;j+1<n;j+=1){P3 a=cd_at_(c,l[j*2],l[j*2+1],z);P3 b=cd_at_(c,l[j*2+2],l[j*2+3],z);if(k==0){tri(s,0,mat,rgb,m,0,0,a,0,9,b,9,9);}else{tri(s,0,mat,rgb,m,0,0,b,0,9,a,9,9);}}}}
+P3 cd_at_(Seating c,int x,int y,int z){int w=z*1000/c.half;return p3(c.dash+x-w*w/1000*62/1000,c.high+y-w*w/1000*10/1000,z);}
+// A vent: a dark slot with blades across it. w and h: half its sizes.
+void cd_vent_(Soup s,P3 c,P3 u,P3 v,int w,int h,int blades,bool upright){cd_slab_(s,TRIM,0x08090A,c,u,v,w,h,6);for(int i=0;i<blades;i+=1){int o=(i*2+1-blades)*1000/blades;if(upright){cd_slab_(s,TRIM,0x24272B,cd_on_(c,u,v,w*o/1000,0,5),u,v,3,h-3,8);}else{cd_slab_(s,TRIM,0x24272B,cd_on_(c,u,v,0,h*o/1000,5),u,v,w-3,3,8);}}
+    cd_slab_(s,ALLOY,0x9BA0A4,cd_on_(c,u,v,0,h+2,6),u,v,w+3,2,8);cd_slab_(s,ALLOY,0x9BA0A4,cd_on_(c,u,v,0,-h-2,6),u,v,w+3,2,8);}
+// A lit screen of its own black glass. kind: 0 the driver's dials, 1 a map, 2 a menu.
+void cd_screen_(Soup s,P3 c,P3 u,P3 v,int hw,int hh,int kind){cd_slab_(s,LAMP_PLASTIC,0x0E141B,cd_on_(c,u,v,0,0,2),u,v,hw,hh,2);
+    if(kind==0){for(int k=-1;k<=1;k+=2){for(int i=0;i<17;i+=1){int a=-600+i*200;int r=hh*82/100;int rgb=0x7FA9C9;if(i>13){rgb=0xC8452E;}int x=hw*62/100*k+r*m_cos(a)/16384*k;int y=r*m_sin(a)/16384-hh*10/100;cd_slab_(s,LAMP_PLASTIC,rgb,cd_on_(c,u,v,x,y,4),u,v,3,3,1);}cd_slab_(s,LAMP_PLASTIC,0xD8DEE2,cd_on_(c,u,v,hw*62/100*k,-hh*20/100,4),u,v,hh*24/100,hh*11/100,1);}
+        cd_slab_(s,LAMP_PLASTIC,0x24465C,cd_on_(c,u,v,0,0,4),u,v,hw*17/100,hh*70/100,1);}
+    if(kind==1){for(int i=0;i<7;i+=1){cd_slab_(s,LAMP_PLASTIC,0x33485A,cd_on_(c,u,v,-hw+hw*(i*2+1)/7,0,4),u,v,2,hh*92/100,1);if(i<5){cd_slab_(s,LAMP_PLASTIC,0x33485A,cd_on_(c,u,v,0,-hh+hh*(i*2+1)/5,4),u,v,hw*96/100,2,1);}}
+        cd_slab_(s,LAMP_PLASTIC,0x3F86C8,cd_on_(c,u,v,-hw*14/100,-hh*30/100,6),u,v,5,hh*50/100,1);cd_slab_(s,LAMP_PLASTIC,0x3F86C8,cd_on_(c,u,v,hw*20/100,hh*20/100,6),u,v,hw*34/100,5,1);cd_slab_(s,LAMP_PLASTIC,0x18222C,cd_on_(c,u,v,0,-hh*84/100,8),u,v,hw*98/100,hh*13/100,1);for(int i=0;i<6;i+=1){cd_slab_(s,LAMP_PLASTIC,0xAEB9C2,cd_on_(c,u,v,-hw+hw*(i*2+1)/6,-hh*84/100,10),u,v,7,5,1);}}
+    if(kind==2){for(int i=0;i<3;i+=1){for(int j=0;j<2;j+=1){int rgb=0x26323E;if(i+j==1){rgb=0x2F5B7D;}cd_slab_(s,LAMP_PLASTIC,rgb,cd_on_(c,u,v,-hw/2+hw*j,hh*60/100-hh*56/100*i,4),u,v,hw*44/100,hh*24/100,1);}}cd_slab_(s,LAMP_PLASTIC,0x18222C,cd_on_(c,u,v,0,-hh*84/100,4),u,v,hw*98/100,hh*13/100,1);for(int k=-1;k<=1;k+=2){cd_slab_(s,LAMP_PLASTIC,0xC8D0D6,cd_on_(c,u,v,hw*70/100*k,-hh*84/100,6),u,v,12,5,1);}}}
+// The wheel: a thick rim, a hub, two flat arms with switches on them and a split foot.
+void cd_wheel_(Soup s,Seating c,P3 w,int r,int tilt){int co=m_cos(tilt);int si=m_sin(tilt);P3 u=p3(0,0,-1000);P3 v=p3(si/16,co/16,0);hoop(s,UPHOLSTERY,0x1E2023,w,r,17,tilt,44);P3 in_=cd_on_(w,u,v,0,-6,-26);cushion(s,TRIM,0x2B2D31,in_,38,64,78,tilt,22);cd_slab_(s,TRIM,0x1A1C1E,cd_on_(in_,u,v,0,-2,36),u,v,26,1,2);
+    for(int k=-1;k<=1;k+=2){cd_slab_(s,TRIM,0x24262A,cd_on_(w,u,v,118*k,8,-6),u,v,62,24,14);cd_slab_(s,PIANO,CD_GLASS,cd_on_(w,u,v,112*k,10,-3),u,v,38,19,4);for(int i=0;i<3;i+=1){cd_slab_(s,LAMP_PLASTIC,0xAAB1B6,cd_on_(w,u,v,(90+i*22)*k,10,0),u,v,4,3,1);}
+        tube(s,ALLOY,0x8E9397,cd_on_(w,u,v,30*k,-60,-16),cd_on_(w,u,v,44*k,-r+8,-4),11,9,12,false);cd_slab_(s,ALLOY,0x7A7F84,cd_on_(w,u,v,132*k,44,-34),u,v,18,40,4);}
+    tube(s,TRIM,0x1A1C1F,cd_on_(w,u,v,0,0,-40),p3(c.dash-70,c.high-150,c.across),40,56,20,true);for(int k=-1;k<=1;k+=2){tube(s,TRIM,0x15171A,cd_on_(w,u,v,40*k,-10,-70),cd_on_(w,u,v,186*k,14,-62),9,11,12,true);}}
+// style: SEDAN, UTE or VAN.
+export void car_dash(Soup s,Seating c,int style){int h=c.half-20;int f=c.foot-c.dash;P3 across=p3(0,0,-1000);int low=c.floor-c.high+330;
+    // the pad: from the foot of the glass, over the top, down to the knees
+    cd_run_(s,TRIM,CD_DARK,c,$"{f-60} -34 {f+60} -14 -170 0 -70 2 -26 -6 -8 -26 -10 -44 -30 -52",-h,h);cd_run_(s,TRIM,CD_MID,c,$"-30 -50 -36 -112 -14 -122 6 -146 10 -190 -4 -250 -34 -300 -90 {low} -220 {low-20}",-h,h);
+    // on under the foot of the glass to the wall before the engine, and down it
+    if(style!=VAN){cd_run_(s,TRIM,0x141518,c,$"{f-290} -300 {f-280} 40 {f-40} 48 {f+60} -14",-h,h);quad(s,0,TRIM,0x141518,p3(c.foot-280,c.floor,-h),p3(c.foot-280,c.high-60,-h),p3(c.foot-280,c.high-60,h),p3(c.foot-280,c.floor,h),0,0,9,9);}
+    P3 lean=p3(-200,1000,0);int tilt=-WHEEL_LEANS;P3 w=wheel_at(c);if(c.upright){tilt=-720;}
+    if(style==SEDAN){
+        // one glass, bent a little towards the driver, standing on a dark foot
+        P3 a=p3(c.dash-64,c.high+72,c.across);P3 b=p3(c.dash-46,c.high+74,c.across+345);cd_slab_(s,PIANO,CD_GLASS,a,across,lean,168,78,13);cd_slab_(s,PIANO,CD_GLASS,b,p3(-120,0,-1000),lean,182,78,13);cd_screen_(s,a,across,lean,146,58,0);cd_screen_(s,b,p3(-120,0,-1000),lean,166,66,1);cushion(s,TRIM,0x15171A,p3(c.dash-92,c.high-2,c.across+170),46,20,250,0,14);
+        // alloy strip with the slim vents in it; the lit bar before the passenger
+        cd_run_(s,ALLOY,0x8A8F94,c,"-26 -58 -29 -98",-h+12,h-12);cd_run_(s,LAMP_PLASTIC,0x9FC4DA,c,"-20 -106 -21 -112",110,h-40);for(int k=-1;k<=1;k+=2){cd_vent_(s,p3(c.dash-18,c.high-78,72*k),across,lean,62,17,2,false);P3 q=cd_at_(c,-18,-78,(h-88)*k);cd_vent_(s,q,p3(-130*k,0,-1000),lean,62,17,2,false);}
+        cd_glovebox_(s,c,150,h-70,-176,-262);cd_console_(s,c,0);}
+    if(style==UTE){
+        P3 a=p3(c.dash-40,c.high+22,c.across);cushion(s,TRIM,CD_DARK,p3(c.dash-86,c.high+76,c.across),84,22,170,0,18);for(int k=-1;k<=1;k+=2){cushion(s,TRIM,CD_DARK,p3(c.dash-86,c.high+26,c.across+156*k),84,56,20,0,14);}cd_slab_(s,PIANO,CD_GLASS,a,across,lean,128,52,12);cd_screen_(s,a,across,lean,88,50,0);
+        P3 b=p3(c.dash-6,c.high-58,0);cd_slab_(s,PIANO,CD_GLASS,b,across,p3(-120,1000,0),108,150,16);cd_screen_(s,p_add(b,0,14,0),across,p3(-120,1000,0),92,122,2);
+        for(int k=-1;k<=1;k+=2){cd_vent_(s,p3(c.dash-2,c.high-40,154*k),across,lean,32,72,5,false);cd_vent_(s,cd_at_(c,-6,-46,(h-64)*k),p3(-130*k,0,-1000),lean,32,72,5,false);}
+        // a row of buttons and a knob under the screen; the bar the passenger holds, and two gloveboxes
+        cd_slab_(s,TRIM,0x15171A,p3(c.dash+14,c.high-232,0),across,lean,120,20,12);tube(s,ALLOY,0x9BA0A4,p3(c.dash+12,c.high-232,0),p3(c.dash+40,c.high-228,0),22,20,26,true);for(int i=0;i<8;i+=1){int z=-104+i*20;if(i>3){z=z+48;}cd_slab_(s,TRIM,0x3A3E43,p3(c.dash+17,c.high-231,z),across,lean,8,11,4);}
+        cd_run_(s,ALLOY,0x6E7378,c,"-24 -60 -28 -104",200,h-110);tube(s,TRIM,0x1A1C1F,cd_at_(c,22,-124,230),cd_at_(c,22,-124,h-130),15,15,14,true);for(int k=0;k<2;k+=1){int z=230+k*(h-360);tube(s,TRIM,0x1A1C1F,cd_at_(c,-30,-116,z),cd_at_(c,24,-124,z),15,15,12,true);}
+        cd_glovebox_(s,c,200,h-90,-164,-270);cd_console_(s,c,1);}
+    if(style==VAN){
+        P3 a=p3(c.dash-52,c.high+48,c.across);cushion(s,TRIM,CD_DARK,p3(c.dash-96,c.high+104,c.across),80,20,180,0,18);for(int k=-1;k<=1;k+=2){cushion(s,TRIM,CD_DARK,p3(c.dash-96,c.high+44,c.across+164*k),80,66,20,0,14);}cd_slab_(s,PIANO,CD_GLASS,a,across,lean,150,56,12);cd_screen_(s,a,across,lean,110,48,0);
+        P3 b=p3(c.dash-20,c.high+6,20);cd_slab_(s,PIANO,CD_GLASS,b,p3(-60,0,-1000),lean,146,66,14);cd_screen_(s,b,p3(-60,0,-1000),lean,126,48,1);
+        for(int i=0;i<4;i+=1){int z=nth_(nums($"{40-h+60} -84 84 {h-100}"),i);int y=-104;P3 q=cd_at_(c,-26,y,z);tube(s,ALLOY,0x9BA0A4,q,p_add(q,16,3,0),46,46,34,true);tube(s,TRIM,0x0A0B0C,p_add(q,14,3,0),p_add(q,18,4,0),41,41,30,true);for(int j=0;j<3;j+=1){int t=j*1365+200;tube(s,TRIM,0x34373B,p_add(q,20,4,0),p_add(q,20,4+40*m_sin(t)/16384,40*m_cos(t)/16384),5,3,8,false);}tube(s,ALLOY,0x9BA0A4,p_add(q,16,4,0),p_add(q,25,4,0),9,8,16,true);}
+        // the middle comes down to a shelf with cups in it, and a row of switches
+        cd_slab_(s,PIANO,CD_GLASS,p3(c.dash+2,c.high-186,0),across,lean,130,26,14);for(int i=0;i<9;i+=1){cd_slab_(s,TRIM,0x3A3E43,p3(c.dash+6,c.high-186,-104+i*26),across,lean,10,13,4);}cushion(s,TRIM,CD_MID,p3(c.dash+10,c.high-290,0),110,34,170,0,16);for(int k=-1;k<=1;k+=2){tube(s,TRIM,0x0A0B0C,p3(c.dash+50,c.high-268,70*k),p3(c.dash+50,c.high-254,70*k),42,42,26,true);}
+        cd_glovebox_(s,c,240,h-90,-176,-262);}
+    cd_wheel_(s,c,w,184,tilt);
+    for(int k=0;k<2;k+=1){box(s,METAL,0x303234,p3(c.foot+230,c.floor+140,c.across+60-k*130),9,50,30);for(int i=0;i<4;i+=1){box(s,TRIM,0x0E0F10,p3(c.foot+240,c.floor+110+i*20,c.across+60-k*130),2,4,28);}tube(s,METAL,0x26282A,p3(c.foot+222,c.floor+170,c.across+60-k*130),p3(c.foot+130,c.floor+380,c.across+60-k*130),7,7,6,false);}
+}
+// The glovebox: a joint all round it and a latch.
+void cd_glovebox_(Soup s,Seating c,int z0,int z1,int y0,int y1){int g=0x17191C;cd_run_(s,TRIM,g,c,$"{13} {y0+4} {13} {y0}",z0,z1);cd_run_(s,TRIM,g,c,$"{0} {y1+4} {0} {y1}",z0,z1);P3 m=cd_at_(c,14,y0-24,(z0+z1)/2);cushion(s,PIANO,0x15171A,m,8,9,44,0,12);}
+// Between the seats: down from the dash and back to a split armrest. kind: 0 the car's, 1 the ute's.
+void cd_console_(Soup s,Seating c,int kind){int x0=c.dash-60;int x1=c.driver+40;int y=c.hip-40;int g=group(s);List<int> l=nums("150 118 120 150 108 128 130 30 138 0 128 -240");int n=l.len()/2;for(int i=0;i<10;i+=1){for(int k=-1;k<=1;k+=2){for(int j=2;j+1<n;j+=1){P3 a=cd_side_(x0,x1,y,i,l[j*2]*k,l[j*2+1]);P3 b=cd_side_(x0,x1,y,i+1,l[j*2]*k,l[j*2+1]);P3 d=cd_side_(x0,x1,y,i+1,l[j*2+2]*k,l[j*2+3]);P3 e=cd_side_(x0,x1,y,i,l[j*2+2]*k,l[j*2+3]);if(k>0){quad(s,g,TRIM,CD_MID,a,b,d,e,0,0,9,9);}else{quad(s,g,TRIM,CD_MID,a,e,d,b,0,0,9,9);}}}
+        int top=PIANO;int rgb=0x101215;if(kind==1){top=TRIM;rgb=0x202226;}quad(s,0,top,rgb,cd_side_(x0,x1,y,i,-108,128),cd_side_(x0,x1,y,i,108,128),cd_side_(x0,x1,y,i+1,108,128),cd_side_(x0,x1,y,i+1,-108,128),0,0,9,9);}
+    // cups, the lever, the knob that works the screen
+    int xc=x0+(x1-x0)*24/100;for(int k=-1;k<=1;k+=2){P3 q=cd_side_(x0,x1,y,2,52*k,129);tube(s,TRIM,0x050506,p3(xc,q.y-12,q.z),p3(xc,q.y+6,q.z),39,39,26,true);tube(s,ALLOY,0x8A8F94,p3(xc,q.y-4,q.z),p3(xc,q.y+3,q.z),42,42,28,true);tube(s,TRIM,0x060708,p3(xc,q.y,q.z),p3(xc,q.y+5,q.z),38,38,26,true);}
+    int xl=x0+(x1-x0)*52/100;int yl=y+128+18;if(kind==0){cushion(s,TRIM,0x15171A,p3(xl,yl+8,-44),34,26,17,-160,14);cushion(s,ALLOY,0x9BA0A4,p3(xl-6,yl+26,-44),22,7,15,-160,12);tube(s,ALLOY,0x9BA0A4,p3(xl+30,yl-10,38),p3(xl+30,yl+16,38),30,27,34,true);tube(s,PIANO,CD_GLASS,p3(xl+30,yl+15,38),p3(xl+30,yl+18,38),25,25,30,true);for(int i=0;i<6;i+=1){box(s,TRIM,0x3A3E43,p3(xl+90+i/3*34,yl-13,-60+i%3*34),12,3,13);}}
+    else{cushion(s,UPHOLSTERY,0x1A1C1F,p3(xl,yl-2,0),70,24,52,0,16);tube(s,TRIM,0x15171A,p3(xl,yl,0),p3(xl+20,yl+110,0),15,13,16,true);cushion(s,UPHOLSTERY,0x24262A,p3(xl+22,yl+136,0),34,34,24,-120,16);cd_slab_(s,ALLOY,0x8A8F94,p3(xl+56,yl+138,0),cd_across_(),p3(0,1000,0),8,20,4);for(int i=0;i<3;i+=1){box(s,TRIM,0x3A3E43,p3(xl+100,yl-12,-44+i*44),12,3,16);}}
+    for(int k=-1;k<=1;k+=2){cushion(s,UPHOLSTERY,0x2C2E32,p3(c.driver+70,c.hip+122,54*k),165,28,51,0,18);}box(s,TRIM,CD_MID,p3(c.driver+90,c.hip-60,0),170,170,96);}
+P3 cd_across_(){return p3(0,0,-1000);}
+// A place on the console, i tenths of the way back: it comes down from the dash in a curve.
+P3 cd_side_(int x0,int x1,int y,int i,int z,int up){int k=m_max(5-i,0);return p3(x0+(x1-x0)*i/10,y+up+k*k*7,z);}
+// What lines a door: a soft arm, a bin at the foot with a loudspeaker before it, the latch, switches for the glass. x0, x1: the door's ends inside; y: the arm's height.
+export void door_card(Soup s,Coach c,int k,int x0,int x1,int y,int thick,int floor){int m=(x0+x1)/2;int z=c.out_at(m,y)-thick;int w=(x1-x0)/2;cushion(s,TRIM,CD_MID,p3(m+30,y+60,(z-4)*k),w*88/100,70,22,0,18);cushion(s,UPHOLSTERY,0x2C2E32,p3(m+50,y,(z-34)*k),w*74/100,30,38,0,18);cd_pocket_(s,p3(m+40,floor+130,(c.out_at(m,floor+130)-thick-26)*k),w*70/100,62,k);
+    P3 q=p3(x0+120,floor+170,(c.out_at(x0+120,floor+170)-thick-4)*k);tube(s,ALLOY,0x6E7378,q,p_add(q,0,0,-5*k),74,74,34,true);tube(s,TRIM,0x0C0D0E,p_add(q,0,0,-3*k),p_add(q,0,0,-8*k),68,66,32,true);
+    cushion(s,ALLOY,0xA9AEB2,p3(x0+190,y+110,(c.out_at(x0+190,y+110)-thick-26)*k),56,13,9,0,14);box(s,PIANO,CD_GLASS,p3(m-w*34/100,y+31,(z-36)*k),70,3,24);for(int i=0;i<4;i+=1){box(s,TRIM,0x3A3E43,p3(m-w*34/100-26+i/2*52,y+35,(z-46+i%2*20)*k),14,4,7);}}
+void cd_pocket_(Soup s,P3 c,int w,int h,int k){box(s,TRIM,0x24262A,p_add(c,0,0,-26*k),w,h,7);box(s,TRIM,0x24262A,p_add(c,0,-h,0),w,7,30);for(int q=-1;q<=1;q+=2){box(s,TRIM,0x24262A,p_add(c,w*q,0,0),7,h,30);}box(s,TRIM,0x0A0B0C,p_add(c,0,-6,14*k),w-10,h-6,4);}
