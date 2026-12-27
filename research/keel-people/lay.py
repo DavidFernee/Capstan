@@ -214,8 +214,8 @@ def skirted(W, x, f, tall):
     from the one leg to the other little by little, and it follows the shin less than a trouser leg does. `x`: as they stand."""
     lab = pieces(dict(p=x, f=f)); W = W.copy(); L, R = [16, 17, 18, 19, 20, 21], [43, 44, 45, 46, 47, 48]; zm = np.median(x[:, 2])
     for b in np.unique(lab):
-        g = f[lab == b]; t = x[g]; z = t[:, :, 2] - zm; m = (z.min(1) < 0) & (z.max(1) > 0) & (np.abs(t[:, :, 1].mean(1) - .34 * tall) < .05 * tall)
-        if m.sum() < 4 or np.ptp(t[m][:, :, 0].mean(1)) < 150: continue
+        g = f[lab == b]; t = x[g]; z = t[:, :, 2] - zm; m = (z.min(1) < 0) & (z.max(1) > 0) & (np.abs(t[:, :, 1].mean(1) - .34 * tall) < .05 * tall); own = np.unique(g); low_ = [np.quantile(x[own[x[own, 2] * s_ > zm * s_ + 40], 1], .02) if (x[own, 2] * s_ > zm * s_ + 40).any() else 9e9 for s_ in (-1, 1)]; hem = max(low_) + .05 * tall; deep = (z.min(1) < 0) & (z.max(1) > 0) & (t[:, :, 1].min(1) < hem)          # trousers, and shorts, have nothing between the legs at their hems
+        if m.sum() < 4 or np.ptp(t[m][:, :, 0].mean(1)) < 150 or deep.sum() < 4 or np.ptp(t[deep][:, :, 0].mean(1)) < 150: continue
         k = np.unique(g); k = k[x[k, 1] < .56 * tall]; low = np.clip((.56 * tall - x[k, 1]) / (.12 * tall), 0, 1); half = np.array([np.abs(x[k[np.abs(x[k, 1] - y) < 40], 2] - zm).max() for y in x[k, 1]]); s = np.clip((x[k, 2] - zm) / np.maximum(half, 60) * .5 + .5, 0, 1); s = s * s * (3 - 2 * s)
         legs = W[k][:, L + R].sum(1); shin = np.clip((.26 * tall - x[k, 1]) / (.10 * tall), 0, 1) * .45; new = np.zeros((len(k), 66)); keep = W[k].copy(); keep[:, L + R] = 0; new += keep
         for side, part in ((L, s), (R, 1 - s)): new[:, side[1]] += legs * part * (1 - shin) * .9; new[:, side[3]] += legs * part * shin * .9
