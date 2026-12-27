@@ -293,18 +293,11 @@ const int THREE_ONES = 1099512676353;           // 1 for each of the three
 const int THREE_BYTES = 280375732470015;        // 255 for each
 const int THREE_HALVES = 288301019841167424;    // 262,144 to be above 0, and 64 so that the sum is rounded
 
-// Three samples that follow each other.
-//! needs -4398046511104 <= at, at <= 4398046511104
-//! gives 0 <= result, result <= 280375732470015
-ByteInt three_at(ByteBuffer from, ByteInt at) {
-    return (video_at(from, at) & 255) + (video_at(from, at + 1) & 255) * 1048576 + (video_at(from, at + 2) & 255) * 1099511627776;
-}
-
 // Puts up to three samples there, or the average of them and those that are there.
 //! needs -4398046511104 <= at, at <= 4398046511104
 void three_put(ByteBuffer to, ByteInt at, ByteInt three, ByteInt count, Tainted bool both) {
     ByteInt v = three;
-    if (both) { v = (((three & THREE_BYTES) + three_at(to, at) + THREE_ONES) >>> 1) & THREE_BYTES; }
+    if (both) { v = (((three & THREE_BYTES) + video_three(to, at) + THREE_ONES) >>> 1) & THREE_BYTES; }
     video_set(to, at, v & 255);
     if (count > 1) { video_set(to, at + 1, (v >>> 20) & 255); }
     if (count > 2) { video_set(to, at + 2, (v >>> 40) & 255); }
@@ -327,7 +320,7 @@ ByteInt three_near(ByteInt sums) {
 void three_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9Taps t, ByteInt wide, Tainted bool filtered) {
     int row = i * 22;
     if (!filtered) {
-        for (int j = 0; j < 22 && j * 3 < wide; j += 1) { threes[row + j] = three_at(from, at + j * 3); }
+        for (int j = 0; j < 22 && j * 3 < wide; j += 1) { threes[row + j] = video_three(from, at + j * 3); }
         return;
     }
     ByteInt ta = ((t.a + 512) & 1023) - 512;
@@ -339,13 +332,13 @@ void three_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9T
     ByteInt tg = ((t.g + 512) & 1023) - 512;
     ByteInt th = ((t.h + 512) & 1023) - 512;
     // Each is a sample further on than the one before it.
-    ByteInt a = three_at(from, at - 3);
-    ByteInt b = three_at(from, at - 2);
-    ByteInt c = three_at(from, at - 1);
-    ByteInt d = three_at(from, at);
-    ByteInt e = three_at(from, at + 1);
+    ByteInt a = video_three(from, at - 3);
+    ByteInt b = video_three(from, at - 2);
+    ByteInt c = video_three(from, at - 1);
+    ByteInt d = video_three(from, at);
+    ByteInt e = video_three(from, at + 1);
     for (int j = 0; j < 22 && j * 3 < wide; j += 1) {
-        ByteInt next = three_at(from, at + j * 3 + 4);
+        ByteInt next = video_three(from, at + j * 3 + 4);
         ByteInt f = ((e >>> 20) & 267387135) + (next & 255) * 1099511627776;
         ByteInt g = ((f >>> 20) & 267387135) + ((next >>> 20) & 255) * 1099511627776;
         ByteInt h = ((g >>> 20) & 267387135) + ((next >>> 40) & 255) * 1099511627776;

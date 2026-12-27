@@ -25,12 +25,10 @@ ByteInt smooth_level(Av1Head x, int which, ByteInt segment, ByteInt ref, ByteInt
 }
 
 // The levels of all blocks that add nothing of their own: for each segment, picture and kind of motion.
-ByteBuffer smooth_table(Av1Head x) {
-    ByteBuffer levels = video_room(512, 0);
+void smooth_table(Av1Head x, ByteBuffer levels) {
     for (int which = 0; which < 4; which += 1) {
         for (int i = 0; i < 128; i += 1) { video_set(levels, which * 128 + i, smooth_level(x, which, i >> 4, (i >> 1) & 7, i & 1, 0)); }
     }
-    return levels;
 }
 
 //! needs 0 <= which, which <= 3
@@ -180,7 +178,8 @@ void smooth_plane(Av1 t, ByteBuffer levels, int plane, Tainted bool down) {
 export void av1_smooth(Av1 t) {
     Av1Head x = t.x;
     if (x.h[AV1_H_SOFT] == 0 && x.h[AV1_H_SOFT + 1] == 0) { return; }
-    ByteBuffer levels = smooth_table(x);
+    ByteBuffer levels = t.soft_levels;
+    smooth_table(x, levels);
     for (int plane = 0; plane < 3; plane += 1) {
         if (plane == 0 || (plane < t.planes && x.h[AV1_H_SOFT + 1 + plane] > 0)) {
             smooth_plane(t, levels, plane, false);

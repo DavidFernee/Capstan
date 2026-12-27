@@ -71,6 +71,7 @@ export struct Av1 {
     ByteBuffer order;           // the order of a palette's colours, and their scores
     ByteBuffer spots;           // which colour each sample has: 64 by 64 for brightness and then for colour
     ByteBuffer cache;
+    ByteBuffer soft_levels;     // how strongly each kind of block is smoothed
     ByteBuffer levels;          // coefficients while they are read
     ByteBuffer turning;         // coefficients as numbers of four bytes
     List<ByteInt> refs;         // numbers a tile remembers of how it restores: for each plane two lots of three, then two
@@ -172,7 +173,7 @@ export Av1 av1_new() {
         cdef: byte_buffer(0), units: byte_buffer(0), above_level: video_room(AV1_ROW_CELLS * 3, 0), above_sign: video_room(AV1_ROW_CELLS * 3, 0),
         left_level: video_room(96, 0), left_sign: video_room(96, 0), above_guess: video_room(AV1_ROW_CELLS, 0), left_guess: video_room(32, 0),
         done: video_room(34 * 34 * 3, 0), stack: video_room(12 * 12, 0), near: video_room(64, 0), samples: video_room(160, 0), palette: video_room(24, 0),
-        order: video_room(16, 0), spots: video_room(8192, 0), cache: video_room(16, 0), levels: video_room(1600, 0), turning: video_room(16384, 0), refs: refs,
+        order: video_room(16, 0), spots: video_room(8192, 0), cache: video_room(16, 0), soft_levels: video_room(512, 0), levels: video_room(1600, 0), turning: video_room(16384, 0), refs: refs,
         soft: soft, step: 0, deltas: 0, rows: 0, cols: 0, planes: 3, cells: 0, large: 16, room: 0, stride: 0, high: 0,
         places: video_room(8, 0), showing: 0, now: 0, before: -1, records_used: 1, top: 0, bottom: 0, from: 0, to: 0, row: 0, col: 0, size: 0, w4: 1, h4: 1, colour: 0, up: 0, left: 0,
         up_uv: 0, left_uv: 0, over: 0, beside: 0, segment: 0, lossless: 0, skip: 0, skip_pair: 0, inter: 0, copy: 0, mode: 0, mode_uv: 0, angle: 0,
