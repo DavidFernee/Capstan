@@ -8,6 +8,8 @@ The same hands can also hang on two arms at a table. There they take things betw
 
 Both arms together also hold up a tin whistle and finger a whole tune on it, the one that #1312's animated hands play. [The tin whistle](#the-tin-whistle) says how, and what stands in for a player's mouth.
 
+They also play an Anglo concertina, strapped one to each end, with fingers on its buttons and the bellows between them: the whole of *The Drunken Sailor*, touch for touch as the animated hands do. [The concertina](#the-concertina) says how.
+
 One arm can carry a detector and a blade instead, and clear a simulated lane of buried stand-ins. [Mine clearance](#mine-clearance) says how, and why that is not real clearance.
 
 ![The right hand in Bach's G major, its thumb passing under the forefinger](images/playing.png)
@@ -50,6 +52,16 @@ The guard keeps the arms 10 mm apart, off the table and off their own forearms, 
 - **Fingers come down slowly,** at 90 mm/s where the animated ones reach 627, but they land at the same moment. Just before that they go soft, in case the hole is a little nearer than it should be. After that a knuckle only pushes, with what was asked, or 1 N if that was less: the animated hands' lightest touches, 0.6 to 0.85 N, only just fill a hole.
 - **A hole is shut only if it is.** Nothing is told that a finger is on its hole. The pad is flattened by how hard it is really pushed, and whatever part of the rim that does not reach leaks. How soft a pad is comes from [fingertips measured on glass](https://pmc.ncbi.nlm.nih.gov/articles/PMC4191101).
 - **What it refuses:** a note the whistle does not have, a tune too quick to open the holes in, fingers that together push harder than 4 N, a whistle nobody's thumb is under, or that is waved about, or out of reach.
+
+### The concertina
+
+`lib/squeezing` plans it, `lib/squeezebox` is the instrument, and `Squeezer` in `lib/player` plays. The instrument is two ends of 450 g, twenty sprung buttons and one more that lets air by, and the air between: a spring that leaks through the reeds of whichever pads are lifted. `keel-movement/lib/shanty_asked` says which button, when, for how long, and how hard the ends are to be pulled.
+
+- **The hands hold it up.** Each palm is strapped to one end and nothing else touches it. A person straps it on, with the robot standing still.
+- **The right arm goes by feel.** How far the bellows go is up to the air, so the arm is not sent to a place but asked for a pull, like a player. It feels its strap and goes faster or slower until that is what it feels. It moves some 40 ms later than it is told, so it is told by what will be wanted, and what the strap will bear, by then.
+- **Fingers follow the straps.** A pull of 12 N stretches a strap by 1 mm, which takes the buttons that far from the fingers. They go after them, or the pads would open only two thirds of the way.
+- **The thumb lets air by** at the one moment the animated player's does, 12.9 seconds in, when the bellows are wide and have to come in faster than two notes allow.
+- **What it refuses:** a button that is not there or is another finger's, one button again and again too quickly, a pull of more than 16 N, ends that are bent apart, a tune that runs out of bellows and does not let air by in time, and an instrument out of reach or down on the table.
 
 ### Mine clearance
 
@@ -123,6 +135,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **The whistle is not blown.** The robot only fingers it. The socket stands in for lips and is assumed, like the whistle's weight and the robot's pads being as soft as a person's. Whether the notes sound was worked out afterwards, from how far each hole was open.
 - **The robot is told where the whistle is.** It does not look or feel for it, pick it up, or notice a leak and press harder.
 - **The whistle stays still.** A player who sways with the tune cannot be copied yet.
+- **The concertina is strapped on, not picked up,** and is straight across in front of the robot. What its ends and straps weigh and give is assumed, and its folds neither sag nor push sideways.
+- **It plays what it is told.** It does not hear a wrong note, or feel that a button is stuck. When to let air by is part of the tune; the animated player decides that for itself, by feel.
 - **The minefield is far kinder than a real one.** The sand is level, dry and even, with no stones, roots, slopes, wet or plants. What is cut loose vanishes, where a real robot would have to lift it out, and the sides of a hole stand by themselves.
 - **The air jet and the camera are assumed.** The air takes dry sand away at 6 cm a second and pushes on a thing with no more than 0.3 N. The camera measures depth to 1 mm, tells sand from other things 99 times in 100, and is not troubled by dust, mud, rust, roots or shadow. A thing deeper than about 13 cm that leans is not laid bare all over, and is called "not sure".
 - **The detector is ideal,** a sixth power law with a little noise. Anything it does not hear at 13 cm is not found, and is only noticed if the blade happens to touch it. There are no tripwires, and nothing on the surface is looked for.
@@ -181,13 +195,20 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Errands nobody picked: both arms, random weights, sizes, places and turns | Twelve starts run by hand, 24 blocks of 37 to 119 g, all put down within 5 mm. The check keeps two of the starts that found faults |
 | A block out of reach, 400 g, the wrong hand, two too close together in time, arms that would meet, a grip on something fixed | Refused before moving |
 | A post in one arm's way | Both arms still in 87 ms, of the 200 allowed. One key starts both |
-| Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts since the last change, four of them never tried before: no nearer to each other than 10.0 mm, nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
+| Two arms told anything at all, as fast and as hard as they can, restarted after every stop | Seven starts, and since then two more never tried before: no nearer to each other than 9.7 mm (the guard aims for 10), nothing below the table but a fingertip pressed on it, by 0.5 mm, no joint above 101 percent of its limit. The check keeps three |
 | The tin whistle: *Amazing Grace* to the tune "New Britain", 35 notes in 34 seconds, as the animated hands play it | Every hole shut to within 0.04 mm or open by 2 mm, as each note needs, from 60 ms after it begins until 30 ms before it ends. The hands bore the whistle all through, never more than 1.5 mm from its place. No fingertip felt more than 4.1 N |
 | The same, listened to: how far each hole really was open, blown through #1312's simulated whistle by hand, not in the check | All 35 notes sound, each within 18 hundredths of a semitone of true, 75 ms after they begin at the latest. That whistle's own top two notes, B and A, are 80 to 90 hundredths flat however well they are fingered. This tune does not use them |
 | Its first bars with the whistle higher, nearer and sloping more | 8 of 8 notes |
 | Tunes, tempos, places and slopes that nobody picked, 12 notes each | Eight starts run by hand, 96 of 96 notes, two of them since the last change (that no finger pushes with less than 1 N). The most a finger felt from the side was 87 percent of what stops the robot. The check keeps one more |
 | Stopped by hand as fingers are landing | Both arms are still in 2 ms and the whistle stays where it was. The hand braces for 40 ms, with up to 6.1 N at a fingertip of the 8 allowed, and then goes slack: under 0.6 N from a tenth of a second on |
 | A note the whistle has not, a tune too quick, fingers too strong for a thumb, no thumb, a finger on another hole or on the side, a whistle that is waved about, 85 cm away or on the table | Refused before moving |
+| The concertina: the whole of *The Drunken Sailor*, 119 notes and one press of the air button in 20 seconds, as the animated hands play it | All 120 pads open, with the air going the right way for the note, from 40 ms after each began until 46 ms before its end, and no other pad open. The ends were never more than 19 mm from where the animated hands had them. No strap bore more than 19.7 N of the 25 allowed, no fingertip more than 1.1 N. 37 notes end up to 36 ms early, because the same finger is soon wanted again |
+| The same, listened to: the air's push and every pad as they really were, through #1312's simulated reeds by hand, not in the check | All 119 notes sound on the right reed, within a fifth of a second of being pressed, and nothing else does |
+| Its first bars with the instrument higher, nearer and to the right | 31 of 31 notes |
+| Tunes, pulls, tempos and places that nobody picked, twelve beats each and then the air button | Eight starts run by hand, 175 of 175 notes. Up to eight tunes in a row were refused before one that could be done. The pull is within 1 N of what was asked while notes sound; counting the turns of the bellows it was up to 1.7 N out on the average. The check keeps one of them |
+| Eight low buttons let go at once with the bellows wide, by hand, not in the check | The bellows turn round, with 19 N in the straps |
+| Stopped by hand in the middle of a chord | Both arms are still in 4 ms and the bellows go 1 mm on. The hands brace for 40 ms and then go slack, and the raised thumbs sink against the first fingers within 0.42 s |
+| A button that is not there or is another finger's, a finger between two, one button too quickly, a pull of 20 N, no air left, bent ends, one end alone, 85 cm away or on the table | Refused before moving |
 | Clearing: an empty lane | Searched, nothing dug, called clear |
 | Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
 | Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
@@ -204,6 +225,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Worse than the hands:** at the piano the hands ride on a rail, not on the arms. The travelling hand holds each key 176 ms of 340, so it does not play legato. A scale at two notes a second does join its notes.
 
 **What the tin whistle brought out.** The whole tune played to its end with no stop, and then 10 of its 35 notes turned out to leak. The tube had crept along under the fingers by a tenth of a millimetre a second. Neither firmer thumbs nor more friction helped: the engine was again not working the touches out finely enough for something so light, and it now goes round them 80 times a step (`World.passes`). Before that, fingers that came down hard had tripped the guard's limit on a push from the side, which is why they land slowly and soft. A tune picked at random then came within 2 percent of that limit, and touched the whistle's rest, whose edge stood too near. Fingers now land more slowly still, and the rest slopes with the tube.
+
+**What the concertina brought out.** At first the arm shook against the shut air, and then the pads would not open and the bellows lagged. Most of that was one mistake: the air's push was handed to the engine in the wrong units, and was four times too strong. The tune then stopped 13 seconds in, every time, with the straps at their limit: the animated player lets air by there with a thumb, and this instrument had no button for it. With one, the tune ran to its end with 118 of its 120 notes right. The last two went quiet for 30 ms as the air button shut, because the arm drew back from the jolt too late and too far. Looking 40 ms ahead rather than 25, and a gentler hand, cured that.
 
 **The engine.** A wrist carrying a whole hand first shook and swung, because the engine solved each motor in turn with the joints, ten times round, and that never settled. It can now solve motors and joints together (`World.firm`, off unless asked for): the same light wrist strays 36 millionths of a radian in two seconds, where it strayed 0.78 radians before. The physics and materials thread owns the engine and has been told. Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
 
@@ -229,10 +252,9 @@ A skill is finished only when both the animated hands and the robot hands can do
 
 | Order | Skill | What it needs that is not here |
 |---|---|---|
-| 1 | Concertina | Presses in any direction, and both hands on one thing that moves. #1312 has a tune ready as a checked movement (`shanty_asked`) |
-| 2 | Ropes: grip, haul, tie | A grip on something thin that gives, by one hand after the other; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
-| 3 | Cooking and preparing vegetables | Tools. See knives, below |
-| 4 | Construction work | Stronger arms, heavy loads, impact and vibration |
+| 1 | Ropes: grip, haul, tie | A grip on something thin that gives, by one hand after the other; friction by material; a limit on pull. `keel-k7`'s rope hangs and pulls but does not wrap or knot |
+| 2 | Cooking and preparing vegetables | Tools. See knives, below |
+| 3 | Construction work | Stronger arms, heavy loads, impact and vibration |
 | - | Ball skills, in `keel-ball` | A faster arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
 
 **Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it: a robot that goes limp would drop it.

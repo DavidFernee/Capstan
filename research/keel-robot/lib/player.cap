@@ -31,3 +31,21 @@ export struct Whistler { Guard g;PipePlan p;Goal now;Goal next;List<int> from;in
 }
 export Whistler whistler(Guard g,PipePlan p,Limits l){Whistler r=new Whistler{g:g,p:p,now:goal_on(g.arms()),next:goal_on(g.arms()),from:g.at_all(),approach:p.rate()/2,k:0};bool _ok=p.goal(0,r.now);
     for(int j=0;j<g.joints();j+=1){r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-r.from[j]),l.fast(j))*3*p.rate()/F_ONE);}return r;}
+// The same for a plan to play a concertina. It goes to where the hands will be in the straps and waits there: `ready`. Once a person has put it in them (`squeezebox_in`) and
+// `begin` is called, it plays. The right arm goes as the movement says and a little faster or slower, by what its strap says of how hard it pulls: what is
+// lacking moves it as it would something in thick oil, and it is drawn back a little to where the movement has it.
+export struct Squeezer { Guard g;SqueezePlan p;Goal now;Goal next;List<int> from;int approach;int k;bool begun_;int far;int extra;int gave;int apart_most;List<int> slack;List<int> swing;
+    bool ready(){return self.k>=self.approach+self.p.rate()/4;} bool done(){return self.begun_&&self.k>=self.p.length();}
+    int ms(){if(!self.begun_){return -1;}return self.k*1000/self.p.rate();}
+    void begin(){if(self.ready()&&!self.begun_){self.begun_=true;self.k=0;}}
+    void tick(){int k=self.k;int hz=self.p.rate();int t=0;int v=0;if(self.begun_){for(int h=0;h<2;h+=1){int more=(self.g.strap_stretch(h)-self.slack[h])/f_most(FOLLOWS_MS*hz/1000,1);self.slack[h]=self.slack[h]+more;self.swing[h]=more;self.p.stretched(h,self.slack[h]);}
+            t=k*1024000/hz;int track=self.p.track(t);int then=t+ARM_LATE_MS*1024;v=(self.p.track(then+1024000/hz)-self.p.track(then))*hz;
+            self.gave=self.g.strap_gives(1);int soon=self.gave+f_to(self.swing[1]*STRAP_STIFF,1000)*hz*ARM_LATE_MS/1000;int lacks=self.p.pull(then)/1024-soon;self.extra+=(si(lacks,1000*GIVES_WAY)-self.extra)/(LEARNS_MS*hz/1000);v+=self.extra+si(lacks,1000*GIVES_WAY)-(self.far-track)*DRAWN_BACK;self.apart_most=f_most(self.apart_most,f_abs(self.far-track));}
+        bool _a=self.p.goal(t,self.far,self.now);self.far+=v/hz;int on=0;if(self.begun_){on=1024000/hz;for(int h=0;h<2;h+=1){self.p.stretched(h,self.slack[h]+self.swing[h]);}}bool _b=self.p.goal(t+on,self.far,self.next);
+        int n=self.approach;if(self.begun_){n=0;}ask_(self.g,self.now,self.next,self.from,k,n,hz);self.g.tick();self.k+=1;}
+}
+const int ARM_LATE_MS=40;          // the arm goes where it is sent about so much later, so it is told by what is wanted, and by what the strap will pull with, by then
+const int FOLLOWS_MS=8;          // how soon the fingers go after buttons that the straps' stretch has moved
+const int GIVES_WAY=220;const int LEARNS_MS=400;const int DRAWN_BACK=1;          // N for each metre a second by which it goes faster or slower at once; ms, over which it learns that it must keep doing so; and how much of the way back to where the movement has it, each second
+export Squeezer squeezer(Guard g,SqueezePlan p,Limits l){Squeezer r=new Squeezer{g:g,p:p,now:goal_on(g.arms()),next:goal_on(g.arms()),from:g.at_all(),approach:p.rate()/2,k:0,begun_:false,far:0,extra:0,gave:0,apart_most:0,slack:new List<int>(2,0),swing:new List<int>(2,0)};bool _ok=p.goal(0,0,r.now);
+    for(int j=0;j<g.joints();j+=1){r.approach=f_most(r.approach,f_div(f_abs(r.now.q[j]-r.from[j]),l.fast(j))*3*p.rate()/F_ONE);}return r;}

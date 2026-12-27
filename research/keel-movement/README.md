@@ -21,11 +21,13 @@ match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
 - **Units:** milliseconds, tenths of a millimetre, millimetres a second, thousandths of a newton and of a radian.
 - **It is no promise of safety.** A checked movement makes sense; whether a robot can or may do it is for the robot to decide.
 
-[keel-robot](../keel-robot/README.md) performs fingertip presses on things that stand still, holds between the thumb and fingers on a thing that is carried (a `Track`), and the holes of a whistle that both hands hold up. The rest was agreed with the instruments work and is checked for sense, but the robot does not perform it yet.
+[keel-robot](../keel-robot/README.md) performs fingertip presses on things that stand still, holds between the thumb and fingers on a thing that is carried (a `Track`), the holes of a whistle that both hands hold up, and the buttons and bellows of a concertina strapped between them. The rest was agreed with the instruments work and is checked for sense, but the robot does not perform it yet.
 
 `lib/carry_asked.cap` writes such a hold from a few words: take a block of this size and weight from here, put it there, turned so far. `errands_asked` does several, for one hand or two.
 
 `lib/whistle_asked.cap` does the same for a tin whistle in D: a list of notes becomes which fingertip shuts which hole, when and how hard, with the thumbs beneath. `as_played` is *Amazing Grace* touch for touch as #1312's animated hands play it. The two were compared, and all 47 touches are the same.
+
+`lib/shanty_asked.cap` is for an Anglo concertina: which button, when, for how long, and how hard the ends are to be pulled or pressed, since that decides which note a button gives. `shanty_as_played` is *The Drunken Sailor* as #1312's animated hands play it, 119 touches and the one time their thumb lets air by. `squeezed` does any other tune, and works out where the ends will go from the air that its buttons let by.
 
 ## Bach's fingering
 

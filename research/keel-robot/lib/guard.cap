@@ -30,6 +30,7 @@ export opaque struct Guard { World w;Limits lim;List<Joint> motors;List<int> tip
     List<int> was;List<int> going;List<int> sent;List<int> astray;List<int> outside;List<int> felt_;List<int> pushed;List<int> borne;     // where each joint was; how fast it goes; the speed last sent; how long it has been astray; how far outside its range it may be; at a fingertip, and sideways against any part of a finger, and on the rest of each finger and then each palm, thousandths of a newton
     List<HandShape> shapes;HandShape ahead;Nearness n;     // each hand as it stands; one as it would stand; what is worked out between two parts
     int tool;int tool_felt_;int ground_;          // a tool's body, or -1; what it feels; what the ground pushed on it with in this step, both mN
+    List<Joint> straps;List<int> strapped_;     // what each hand is strapped to, if anything; how hard that pulls or pushes, mN
     int stopped_at;int clipped_;int quiet;     // steps since everything was told to be still
     OperatorKey? key(){if(self.given){return none;}self.given=true;return new OperatorKey{g:self};}
     int why(){return self.state;} int stopped(){return self.stopped_at;} int clipped(){return self.clipped_;}
@@ -45,6 +46,7 @@ export opaque struct Guard { World w;Limits lim;List<Joint> motors;List<int> tip
         for(int f=0;f<self.tips.len();f+=1){int n=self.hz*FELT_OVER/1000;self.felt_[f]=self.felt_[f]+(self.touches(self.tips[f])-self.felt_[f])/f_most(n,1);
             int side=0;for(int k=0;k<3;k+=1){side+=self.sideways(self.parts[3*f+k],f);}self.pushed[f]=self.pushed[f]+(side-self.pushed[f])/f_most(self.hz*PUSHED_OVER/1000,1);}
         if(self.tool>=0){self.tool_felt_=self.tool_felt_+(self.touches(self.tool)+self.ground_-self.tool_felt_)/f_most(self.hz*FELT_OVER/1000,1);self.ground_=0;}
+        for(int h=0;h<self.straps.len();h+=1){Joint j=self.straps[h];int m=f_to(f_length(f_mul(j.light,j.p[0]+j.g[0])*self.hz,f_mul(j.light,j.p[1]+j.g[1])*self.hz,j.travel()*STRAP_STIFF),1000);self.strapped_[h]=self.strapped_[h]+(m-self.strapped_[h])/f_most(self.hz*FELT_OVER/1000,1);}
         for(int i=0;i<self.borne.len();i+=1){int m=0;if(i<self.tips.len()){m=self.touches(self.parts[3*i])+self.touches(self.parts[3*i+1]);}else{m=self.touches(self.palms[i-self.tips.len()]);}self.borne[i]=self.borne[i]+(m-self.borne[i])/f_most(self.hz*FELT_OVER/1000,1);}}
     // What finger f's joints, as they stand, make of its shape: for whoever wants to look.
     HandShape stands(int hand){HandShape h=like(self.shapes[hand]);h.hold(self.at_all(),hand*JOINTS);return h;}
@@ -63,6 +65,11 @@ export opaque struct Guard { World w;Limits lim;List<Joint> motors;List<int> tip
     // stands for the ground says before each step.
     int tool_body(){return self.tool;} int tool_feels(){return self.tool_felt_;}
     void ground_pushes(int x,int y,int z){if(self.tool<0){return;}self.w.bodies[self.tool].push(x,y,z);self.ground_=f_to(f_length(x,y,z),1000);}
+    // What strap h bears, thousandths of a newton: all of it, and what the hand gives the thing in it along x. A force sensor between the two.
+    int strap_bears(int h){if(h<0||h>=self.strapped_.len()){return 0;}return self.strapped_[h];}
+    int strap_gives(int h){if(h<0||h>=self.straps.len()){return 0;}return -f_to(self.straps[h].travel()*STRAP_STIFF,1000);}
+    // How far hand h's strap has stretched, m: what it holds is that much further from the palm.
+    int strap_stretch(int h){if(h<0||h>=self.straps.len()){return 0;}int x=self.straps[h].travel();if(h==1||self.straps.len()==1){return -x;}return x;}
     int shoved(int f){return f_abs(self.pushed[f]);}
     // What a fingertip pushes with, from the blows the engine gave it: this stands for the touch sensor a real one would have.
     int touches(int body){int sum=0;World w=self.w;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.a!=body&&m.b!=body){continue;}int light=w.bodies[m.a].mass;if(!w.bodies[m.b].held){light=f_least(light,w.bodies[m.b].mass);}
@@ -83,6 +90,7 @@ void look_(Guard g){Limits l=g.lim;
         if(g.fresh*1000>PATIENCE*g.hz){g.stop(STOP_SILENT);}
         for(int f=0;f<g.tips.len();f+=1){if(g.felt_[f]>l.hardest()){g.stop(STOP_HARD);}if(g.shoved(f)>l.shove(f)){g.stop(STOP_PUSHED);}}
         for(int i=0;i<g.borne.len();i+=1){if(g.borne[i]>l.hardest()){g.stop(STOP_HARD);}}
+        for(int h=0;h<g.strapped_.len();h+=1){if(g.strapped_[h]>STRAP_HARDEST){g.stop(STOP_HARD);}}
         if(g.tool_felt_>TOOL_HARDEST){g.stop(STOP_HARD);}
         for(int j=0;j<g.motors.len();j+=1){int q=g.at_(j);int out=beyond_(g,j);
             if(f_abs(g.going[j])>l.fast(j)*5/4){g.stop(STOP_FAST);}
@@ -250,6 +258,13 @@ void eases_(Guard g,int h){HandShape s=g.shapes[h];int most=0;int body=0;for(int
 int arm_joint_(Guard g,int h,int j){if(j==ELBOW){return g.shapes.len()*JOINTS+h;}return h*JOINTS+j;}
 const int EASES_FOR=540;               // ms after it was still, of which it holds for the first 40
 const int EASES_AT=671089;             // m/s: a hundredth
+// Straps something to the palm of each hand, the left one's first: a body for each, already where it is to stay. A person does this, with the robot standing still, so it
+// is refused while anything moves. What a palm may otherwise meet is limited as before; what its strap may bear is STRAP_HARDEST, more, because a strap pulls evenly
+// on the whole hand and what is in it is known. It gives a little along x, as leather and the palm in it do, and by how much is how the pull is felt; the other ways it holds.
+export bool strap_in(Guard g,List<int> things){if(g.straps.len()>0||things.len()!=g.shapes.len()){return false;}for(int j=0;j<g.motors.len();j+=1){if(f_abs(g.going[j])>g.lim.fast(j)/50){return false;}}
+    for(int h=0;h<things.len();h+=1){Rigid p=g.w.bodies[g.palms[h]];p.crew=g.palms[h];g.w.bodies[things[h]].crew=g.palms[h];Joint j=g.w.slider(g.palms[h],things[h],p.x(),p.y(),p.z(),F_ONE,0,0);j.spring(q_int(STRAP_STIFF),q_int(STRAP_DAMP),0);j.limits(-mm(STRAP_MOST),mm(STRAP_MOST));g.straps.push(j);g.strapped_.push(0);}return true;}
+export const int STRAP_HARDEST=25000;   // mN
+export const int STRAP_STIFF=12000;const int STRAP_DAMP=90;const int STRAP_MOST=25;          // N/m; N for each metre a second; tenths of a millimetre, where it goes no further
 // Builds the robot in a world, fingers straight out, with its wrist so far along its rail, and puts a guard over its motors.
 export Guard guard_of(World w,Limits lim,int along){List<int> l=new List<int>();l.push(along);return built_(w,lim,l);}
 // The same with two hands, the left one first. One guard has them both: whatever stops one stops the other, and one key starts them.
@@ -280,7 +295,7 @@ Guard built_(World w,Limits lim,List<int> along){
         m.push(slide);sleeves_(w,h,parts,soft,tips);
         int far=f_least(f_most(along[h],lim.lo(0)),lim.hi(0));for(int i=wagon;i<w.bodies.len();i+=1){w.bodies[i].px+=far*FINE_PER_F;}rail.q=far;starts.push(far);}
     Guard g=watched_(w,lim,m,tips,parts,palms,soft,shapes);List<int> q=g.at_all();for(int h=0;h<starts.len();h+=1){g.shapes[h].hold(q,h*JOINTS);}for(int h=0;h<starts.len();h+=1){int j=rail_of(h);g.angle[j]=starts[h];g.was[j]=starts[h];}return g;}
-void sleeves_(World w,int h,List<int> parts,List<Joint> soft,List<int> tips){for(int f=0;f<FINGERS;f+=1){int p=(h*FINGERS+f)*3;w.bodies[parts[p]].crew=parts[p];for(int k=1;k<3;k+=1){parts[p+k]=sleeve_(w,parts[p+k],parts[p],soft);}tips.push(parts[p+2]);}}
+void sleeves_(World w,int h,List<int> parts,List<Joint> soft,List<int> tips){for(int f=0;f<FINGERS;f+=1){int p=(h*FINGERS+f)*3;w.bodies[parts[p]].crew=parts[p];if(f==0){w.bodies[parts[p]-1].crew=parts[p];}for(int k=1;k<3;k+=1){parts[p+k]=sleeve_(w,parts[p+k],parts[p],soft);}tips.push(parts[p+2]);}}
 // The same hands, each on an arm: a list of where the shoulders are along x, the left one first if there are two, all so high above the table
 // and so far out in front of its edge. It is built with the arms straight out.
 export Guard guard_on_arms(World w,Limits lim,List<int> shoulders,int y,int z){return on_arms_(w,lim,shoulders,y,z,0,false);}
@@ -297,11 +312,11 @@ Guard on_arms_(World w,Limits lim,List<int> shoulders,int y,int z,int floor,bool
         hand_on_(w,lim,fore,side,h,x,y,z+a+b,m,parts,palms);m.push(lift);sleeves_(w,h,parts,soft,tips);}
     for(int h=0;h<n;h+=1){m.push(elbows[h]);}for(int i=0;i<bones.len();i+=1){palms.push(bones[i]);}
     Guard g=watched_(w,lim,m,tips,parts,palms,soft,shapes);
-    if(tool){w.brisk=true;int hand=palms[0];int long=(TOOL_LONG-TOOL_FROM)/2;Rigid b=solid_block(si(TOOL_G,1000),mm(TOOL_THIN),mm(TOOL_WIDE),mm(long));int bz=z+mm(ARM_UPPER+ARM_FORE+TOOL_FROM+long);b.put(shoulders[0],y+mm(TOOL_ASIDE),bz);w.bodies[hand].crew=hand;b.crew=hand;w.bodies[parts[0]-1].crew=w.bodies[parts[0]].crew;b.grip=si(3,10);g.tool=w.add(b);
+    if(tool){w.brisk=true;int hand=palms[0];int long=(TOOL_LONG-TOOL_FROM)/2;Rigid b=solid_block(si(TOOL_G,1000),mm(TOOL_THIN),mm(TOOL_WIDE),mm(long));int bz=z+mm(ARM_UPPER+ARM_FORE+TOOL_FROM+long);b.put(shoulders[0],y+mm(TOOL_ASIDE),bz);w.bodies[hand].crew=hand;b.crew=hand;b.grip=si(3,10);g.tool=w.add(b);
         Joint j=w.slider(hand,g.tool,shoulders[0],y+mm(TOOL_ASIDE),bz,-si(70711,100000),0,si(70711,100000));j.spring(q_int(TOOL_STIFF),q_int(TOOL_DAMP),0);j.limits(-mm(TOOL_GIVES),mm(TOOL_GIVES));}
     List<int> q=g.at_all();for(int h=0;h<n;h+=1){g.shapes[h].floor=floor;g.shapes[h].tool=tool;g.shapes[h].hold(q,h*JOINTS);}return g;}
 Guard watched_(World w,Limits lim,List<Joint> m,List<int> tips,List<int> parts,List<int> palms,List<Joint> soft,List<HandShape> shapes){
-    int n=m.len();Guard g=new Guard{w:w,lim:lim,motors:m,tool:-1,tool_felt_:0,ground_:0,tips:tips,parts:parts,palms:palms,soft:soft,shapes:shapes,ahead:hand_shape(1),n:nearness(),borne:zeros_(tips.len()+palms.len()),hz:w.hz,state:RUNNING,given:false,angle:zeros_(n),speed:zeros_(n),force:new List<int>(n,-1),fresh:0,was:zeros_(n),going:zeros_(n),sent:zeros_(n),astray:zeros_(n),outside:zeros_(n),felt_:zeros_(tips.len()),pushed:zeros_(tips.len()),stopped_at:-1,clipped_:0,quiet:0};
+    int n=m.len();Guard g=new Guard{w:w,lim:lim,motors:m,tool:-1,tool_felt_:0,ground_:0,straps:new List<Joint>(),strapped_:new List<int>(),tips:tips,parts:parts,palms:palms,soft:soft,shapes:shapes,ahead:hand_shape(1),n:nearness(),borne:zeros_(tips.len()+palms.len()),hz:w.hz,state:RUNNING,given:false,angle:zeros_(n),speed:zeros_(n),force:new List<int>(n,-1),fresh:0,was:zeros_(n),going:zeros_(n),sent:zeros_(n),astray:zeros_(n),outside:zeros_(n),felt_:zeros_(tips.len()),pushed:zeros_(tips.len()),stopped_at:-1,clipped_:0,quiet:0};
     for(int j=0;j<n;j+=1){g.outside[j]=slack_(g,j);}return g;}
 // What touches things is not the bone of a finger's part, which here touches nothing, but a light sleeve round it, that can give a few
 // millimetres to either side on a spring. Up and along the bone it cannot give, so a key is pressed as firmly as before.

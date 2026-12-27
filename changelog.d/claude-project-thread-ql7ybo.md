@@ -5,7 +5,8 @@
   keys, and read C. P. E. Bach's fingerings of 1753, scales, chords, thirds and held notes, from a table.
   On two simulated arms the same hands take blocks of up to 120 g from a table, carry them and put them
   down, both at once. Together they hold up a tin whistle and finger a whole tune on it, the one the
-  animated hands play. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
+  animated hands play. Strapped to the ends of an Anglo concertina they play the whole of *The Drunken
+  Sailor* on it, the right arm drawing and pressing the bellows by feel. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
   digs to each signal from the side with a sprung blade that feels a touch, blows the sand off what it
   touched, marks it, backs away and waits for people, who get a picture and a note of its outer shape,
   size, depth and lean. The stand-ins are plain blocks and balls with a greatest safe press, not models of
