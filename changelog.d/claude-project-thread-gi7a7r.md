@@ -34,3 +34,5 @@
   whoever waits at the stumps.
   The players are built as measured cricketers are, not as footballers, and the strokes were fitted again to those bodies. A batter's weight goes
   over the front foot no harder than legs can push, and batters run between the wickets with the shared running all of Keel's athletes use.
+  A batter turning for a second run brakes about as hard as the ground allows, and a fielder with time to spare waits or takes another step, where they
+  used to leap.
