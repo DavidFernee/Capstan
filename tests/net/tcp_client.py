@@ -189,17 +189,17 @@ def ipv6_loopback():
         return False
 
 
-def ipv4_variant(tmp):
+def ipv4_variant(name="tcp_client", call="host_tcp(peer, "):
     """tcp_client.cap over IPv4 (127.0.0.1, host_tcp4), for a --net-ipv4 build: the checked-in
     tests/net/tcp_client_ipv4.cap, which must be exactly that variant. It is checked in because the
     raw receive belongs to texts pinned by content (the Makefile's PRIV_NET_RECEIVE), not to a
-    tests/net/ path (review rv37, B2)."""
-    text = open(os.path.join(ROOT, "tests/net/tcp_client.cap")).read()
-    if text.count('host_tcp(peer, ') != 1:
-        sys.exit("tests/net/tcp_client.cap: expected exactly one host_tcp(peer, ...) to make the IPv4 variant")
-    path = os.path.join(ROOT, "tests/net/tcp_client_ipv4.cap")
-    if open(path).read() != text.replace('host_tcp(peer, ', 'host_tcp4(peer, '):
-        sys.exit("tests/net/tcp_client_ipv4.cap is not tcp_client.cap with host_tcp4: regenerate it")
+    tests/net/ path (review rv37, B2). tests/net/actors.py has one of its own."""
+    text = open(os.path.join(ROOT, f"tests/net/{name}.cap")).read()
+    if text.count(call) != 1:
+        sys.exit(f"tests/net/{name}.cap: expected exactly one {call}...) to make the IPv4 variant")
+    path = os.path.join(ROOT, f"tests/net/{name}_ipv4.cap")
+    if open(path).read() != text.replace(call, call.replace("host_tcp(", "host_tcp4(")):
+        sys.exit(f"tests/net/{name}_ipv4.cap is not {name}.cap with host_tcp4: regenerate it")
     return path
 
 
@@ -214,7 +214,7 @@ def main():
     have6 = ipv6_loopback()
     notes = []
     with tempfile.TemporaryDirectory() as tmp:
-        v4src = ipv4_variant(tmp)
+        v4src = ipv4_variant()
         builds = []   # (backend, tcp6, tcp4, ipv4 table, symbol map or None, generated C or None)
         tcp6, tcp6_c = build_c(capstanc, cc, cflags, tmp, LIBS + ["tests/net/tcp_client.cap"], "tcp_client")
         tcp4, tcp4_c = build_c(capstanc, cc, cflags, tmp, LIBS + [v4src], "tcp_client4", ["--net-ipv4"])
@@ -271,4 +271,5 @@ def main():
               + "".join("; " + n for n in notes))
 
 
-main()
+if __name__ == "__main__":
+    main()
