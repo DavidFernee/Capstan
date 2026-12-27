@@ -50,8 +50,13 @@ export struct Land { int cell;int x0;int z0;int wide;int deep;List<int> high;   
     bool paved(int x,int z){int u=q_abs(x)/Q_ONE;int v=q_abs(z)/Q_ONE;return u<1524&&v<23;}
 }
 export Land flat_land(){return new Land{cell:100,x0:0,z0:0,wide:0,deep:0,high:new List<int>()};}
+// What stands on the land near her, which the page keeps up to date as she goes. A tree: x and z in half metres, and its height in eighths of a metre.
+// A house: the middle, x and z in half metres; half its length and width, twentieths of a metre; how it is turned, hundredths of a degree; its height, tenths of a metre.
+export struct NearHer { int trees;int houses;bool wet;List<int> tree;List<int> house; }
+export const int MOST_TREES=400;export const int MOST_HOUSES=60;
+export NearHer nothing_near(){return new NearHer{trees:0,houses:0,wet:false,tree:new List<int>(MOST_TREES*3,0),house:new List<int>(MOST_HOUSES*6,0)};}
 // Why a flight ended. FLYING while it has not.
-export const int FLYING=0;export const int TOO_HARD=1;export const int HIT_GROUND=2;export const int HIT_HILL=3;export const int NO_WHEELS=4;
+export const int FLYING=0;export const int TOO_HARD=1;export const int HIT_GROUND=2;export const int HIT_HILL=3;export const int NO_WHEELS=4;export const int HIT_TREE=5;export const int HIT_HOUSE=6;export const int HIT_WATER=7;
 export struct Wheel { Three at_;int stiff;int damp;int squash;bool front; }
 export struct Flying {
     Feel feel;Three place;Three speed;Three back;Three up;Three left;
@@ -126,6 +131,17 @@ export struct Flying {
     void turn_(int p,int r,int y){
         Three b=self.back;Three u=self.up;Three l=self.left;
         self.back=unit3(plus3(plus3(b,u,-p),l,y));Three v=plus3(plus3(u,b,p),l,-r);self.left=unit3(cross3(self.back,v));self.up=cross3(self.left,self.back);
+    }
+    // Whether she has flown into anything that stands near: her wings from tip to tip and her body from nose to tail, against trunks and walls.
+    void meet(NearHer s,Land land){
+        if(s.wet&&(self.touching>0||self.ended==HIT_GROUND||self.ended==NO_WHEELS||self.ended==TOO_HARD)){self.ended=HIT_WATER;}if(self.ended!=FLYING){return;}if(self.height(land)>q_int(90)){return;}
+        for(int line=0;line<2;line+=1){Three a=plus3(self.place,self.out(three(qn(55,100),-qn(15,100),qn(455,100))),Q_ONE);Three b=plus3(self.place,self.out(three(qn(55,100),-qn(15,100),-qn(455,100))),Q_ONE);if(line==1){a=plus3(self.place,self.back,-q_int(4));b=plus3(self.place,self.out(three(qn(66,10),qn(7,10),0)),Q_ONE);}
+            Three d=plus3(b,a,-Q_ONE);int flat=q_max(q_mul(d.x,d.x)+q_mul(d.z,d.z),qn(1,100));
+            // A gum's trunk and stout limbs go up five eighths of its height; the leaves only brush her.
+            for(int i=0;i<s.trees;i+=1){int o=i*3;int x=qn(s.tree[o],2);int z=qn(s.tree[o+1],2);int tall=qn(s.tree[o+2],8);int u=q_clamp(q_div(q_mul(x-a.x,d.x)+q_mul(z-a.z,d.z),flat),0,Q_ONE);int dx=a.x+q_mul(d.x,u)-x;int dz=a.z+q_mul(d.z,u)-z;int r=q_mul(tall,qn(26,1000))+qn(35,100);
+                if(q_abs(dx)<r&&q_abs(dz)<r&&a.y+q_mul(d.y,u)<land.at(x,z)+tall*5/8){self.ended=HIT_TREE;return;}}
+            for(int i=0;i<s.houses;i+=1){int o=i*6;int x=qn(s.house[o],2);int z=qn(s.house[o+1],2);int turn=qn(s.house[o+4],100)*2;turn=q_mul(turn,qn(8726646,1000000000));int c=q_cos(turn);int n=q_sin(turn);int top=land.at(x,z)+qn(s.house[o+5],10)*9/10;
+                for(int k=0;k<9;k+=1){int px=a.x+d.x/8*k-x;int pz=a.z+d.z/8*k-z;if(a.y+d.y/8*k<top&&q_abs(q_mul(px,c)+q_mul(pz,n))<qn(s.house[o+2],20)&&q_abs(q_mul(pz,c)-q_mul(px,n))<qn(s.house[o+3],20)){self.ended=HIT_HOUSE;return;}}}}
     }
     void judge_(Land land){
         if(self.touching>0&&self.sank>qn(45,10)){self.ended=TOO_HARD;return;}if(self.touching==0){self.sank=0;}

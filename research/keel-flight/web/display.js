@@ -10,7 +10,7 @@ const Display = {
   gone() { this.up = null; document.body.classList.remove('drawn'); for (const i of ['eye', 'hush', 'stop', 'power', 'legs', 'flap', 'hold', 'stick']) $(i).removeAttribute('style'); },
   // eye, way and over: where the picture is seen from, which way, and what is up; field: how tall the view is, as an angle.
   tell(s, p, seen, outer, words, dt) {
-    const h = this.up; if (!h) return; const on = playing && !front; h.show(on); if (!on) return; const v = V, turns = 65536 / (2 * Math.PI), right = v.unit(v.cross(seen.way, seen.over)), up = v.cross(right, seen.way), half = innerHeight * Math.min(devicePixelRatio || 1, 3) / 2 * 16 / Math.tan(seen.field / 2);
+    const h = this.up; if (!h) return; const on = playing && !front && !wreck; h.show(on); if (!on) return; const v = V, turns = 65536 / (2 * Math.PI), right = v.unit(v.cross(seen.way, seen.over)), up = v.cross(right, seen.way), half = innerHeight * Math.min(devicePixelRatio || 1, 3) / 2 * 16 / Math.tan(seen.field / 2);
     const at = place => { const d = v.add(place, seen.eye, -1), ahead = v.dot(d, seen.way), k = half / (Math.abs(ahead) < .01 ? .01 : ahead), lim = q => clamp(q, -2e6, 2e6); return { x: lim(v.dot(d, right) * k), y: lim(-v.dot(d, up) * k), behind: ahead <= 0 }; };
     const g = s.stage === OUTWARD || s.stage === READY ? gates[s.gate] : null, ring = g ? at(g) : null, fast = p.air > 15 && outer, path = fast ? at(v.add(p.place, p.speed, 12)) : null;
     const tell = (l) => { for (const [k, q] of Object.entries(l)) h.tell(+k, q); };
