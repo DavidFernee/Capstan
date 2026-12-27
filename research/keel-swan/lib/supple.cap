@@ -1,4 +1,4 @@
-// Keel swan: supple. Skin that gives, about the shoulders.
+// Keel swan: supple. Skin that gives, about the shoulders and in the crook of the arm.
 //
 //   Supple s=supple(piece,rest);     once, for a piece of skin in the rest pose
 //   s.ease(carried,piece,moves);     in every new pose: `carried` is changed
@@ -7,15 +7,17 @@
 // drawn smooth in the new pose, as a stretched cloth would lie, and then everything the same smoothing took away in the rest pose is put back, turned
 // with the bones: the collarbones, the hollow of the arm, the edge of the muscle. (After Mancewicz and others 2014, "Delta Mush".) What it does in
 // the rest pose is nothing at all, and what it does where a limb only turns whole is nothing either.
-const int FULL_TO=150*PER_MM;const int NONE_FROM=235*PER_MM;const int DRAWN=70;const int PER_64=64;
+const int FULL_TO=150*PER_MM;const int NONE_FROM=235*PER_MM;const int CROOK_TO=55*PER_MM;const int CROOK_FROM=95*PER_MM;const int DRAWN=70;const int PER_64=64;
 export struct Supple { List<int> who;List<int> part_;List<int> first_;List<int> next_;List<int> about;List<int> lost;
     void ease(Carved o,Borne_ e,List<int> m){int n=self.who.len();if(n==0){return;}List<int> back_=e.carried_with(m,self.lost).nor;List<int> p=drawn_smooth_(self,o.pos);List<int> was=facing_(self,o);
         for(int i=0;i<n;i+=1){int v=self.who[i]*3;int w=self.part_[i];for(int c=v;c<v+3;c+=1){o.pos[c]=o.pos[c]+((p[c]+back_[c]-o.pos[c]*PER_64)*w/PER_64)/1024;}}
         List<int> now=facing_(self,o);for(int i=0;i<n;i+=1){int v=self.who[i]*3;int x=o.nor[v]+now[v]-was[v];int y=o.nor[v+1]+now[v+1]-was[v+1];int z=o.nor[v+2]+now[v+2]-was[v+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[v]=x*16384/l;o.nor[v+1]=y*16384/l;o.nor[v+2]=z*16384/l;}
         size_up(o);}
 }
+// What the shared body has learnt of a bent elbow left a pit there with an edge to it, 58 degrees bent. Here the skin is drawn smooth instead, so that is let go.
+export void elbows_unlearnt(Borne_ e){if(e.gives.len()!=THINGS_){return;}int side=(THINGS_-1-FOLDS_)/2;for(int s=1;s<=2;s+=1){for(int k=1;k<=2;k+=1){e.gives[FOLDS_+s*side-k].clear();}}}
 export Supple supple(Borne_ e,Rig rest){Carved f=e.f;int n=f.pos.len()/3;List<int> w=new List<int>(n,0);Supple s=new Supple{who:new List<int>(),part_:new List<int>(),first_:new List<int>(),next_:new List<int>(),about:new List<int>(),lost:new List<int>(n*3,0)};
-    for(int i=0;i<n;i+=1){P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);int d=m_min(far_apart(p,rest.upper[0].o),far_apart(p,rest.upper[1].o));int t=m_clamp((NONE_FROM-d)*1024/(NONE_FROM-FULL_TO),0,1024);w[i]=(((t*t)>>10)*(3072-2*t))>>10;}
+    for(int i=0;i<n;i+=1){P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);int d=m_min(far_apart(p,rest.upper[0].o),far_apart(p,rest.upper[1].o));int t=m_clamp((NONE_FROM-d)*1024/(NONE_FROM-FULL_TO),0,1024);int c=m_min(far_apart(p,rest.fore[0].o),far_apart(p,rest.fore[1].o));t=m_max(t,m_clamp((CROOK_FROM-c)*1024/(CROOK_FROM-CROOK_TO),0,1024));w[i]=(((t*t)>>10)*(3072-2*t))>>10;}
     List<List<int>> by=new List<List<int>>();for(int i=0;i<n;i+=1){by.push(new List<int>());}
     for(int t=0;t<f.tri.len();t+=3){if(w[f.tri[t]]+w[f.tri[t+1]]+w[f.tri[t+2]]==0){continue;}s.about.push(t);for(int k=0;k<3;k+=1){int a=f.tri[t+k];int b=f.tri[t+(k+1)%3];if(w[a]>0){by[a].push(b);}if(w[b]>0){by[b].push(a);}}}
     for(int i=0;i<n;i+=1){if(w[i]==0||by[i].len()==0){continue;}s.who.push(i);s.part_.push(w[i]);s.first_.push(s.next_.len());for(int k=0;k<by[i].len();k+=1){s.next_.push(by[i][k]);}}s.first_.push(s.next_.len());
