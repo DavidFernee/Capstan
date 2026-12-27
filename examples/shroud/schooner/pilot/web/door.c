@@ -5,11 +5,11 @@
 #undef main
 #define API(name) __attribute__((export_name(#name)))
 #define SPOTS 400
-static CapStr *font[3]; static cv_St_Screen *the; static uint8_t *out; static size_t room_; static int32_t say[2 + SPOTS * 9]; static char said[4096];
+static CapStr *font[4]; static cv_St_Screen *the; static uint8_t *out; static size_t room_; static int32_t say[2 + SPOTS * 9]; static char said[4096];
 static cv_St_Screen *it(void) { if (!the) cap_stop(-6); return the; }
 API(begin) void begin(void) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); }
-API(room) char *room(int k, int n) { if (k < 0 || k > 2 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
-API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1120 * 760, font[0], font[1], font[2]); if (!the) return 0; room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
+API(room) char *room(int k, int n) { if (k < 0 || k > 3 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
+API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1120 * 760, font[0], font[1], font[2], font[3]); if (!the) return 0; room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
 /* Colour comes back to what a page wants: red, green, blue, alpha, not multiplied. */
 static void bytes(cv_St_Pixmap *m, uint8_t *o) {
     size_t n = (size_t)(m->cv_f_w * m->cv_f_h); if (n > (size_t)m->cv_f_px->len) cap_stop(-7);
@@ -46,7 +46,10 @@ API(settled) void settled(void) { cv_fn_settled(it()); }
 API(press) void press(int act, int n) { cv_fn_press(it(), act, n); }
 API(size) void size(int w, int h) { cv_fn_screen_size(it(), w, h); }
 API(move) void move_(int prog, int x, int y) { cv_fn_move(it(), prog, x, y); }
-API(roll) void roll_(int x, int by) { cv_fn_roll(it(), x, by); }
+API(roll) void roll_(int prog, int x, int by) { cv_fn_roll(it(), prog, x, by); }
+API(later) int later(void) { return cv_fn_later(it()); }
+/* What a box holds now, left where words() is; the answer is its length. */
+API(holds) int holds(int where) { CapStr *w = cv_fn_words_in(it(), where); if (w->len > (int64_t)sizeof said) cap_stop(-7); memcpy(said, w->data, (size_t)w->len); return (int)w->len; }
 API(time) void time_(int minutes, int weekday, int date, int month) { cv_fn_put_time(it(), minutes, weekday, date, month); }
 API(words) char *words(void) { return said; }
 API(type) void type_(int where, int n, int caret) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); cv_fn_type(it(), where, cap_str_new(said, n), caret); }

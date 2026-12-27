@@ -1,4 +1,4 @@
-// Four programs, each drawing only what it has been given. What a program shows when it
+// Three programs, each drawing only what it has been given. What a program shows when it
 // holds nothing is as much a part of the design as what it shows when it does.
 
 void nothing_yet(Screen s, Win v, string head, string line, string ask, int prog) {
@@ -95,49 +95,4 @@ export void draw_photos(Screen s) {
     s.fit(it.t.name, 22, v.h - 36, v.w - 240, SANS_BOLD, 170, NAVY);
     s.fit("Until you close Photographs", 22, v.h - 17, v.w - 240, SANS, 130, GREY);
     s.button("Choose another", v.w - 182, v.h - 54, 160, 40, NAVY, WHITE, ACT_ASK, AT_PHOTOS);
-}
-
-void bubble(Screen s, string words, int y, int h, bool mine) {
-    int w = s.d.wins[AT_ALDIS].w;
-    int bw = int_min(300, w - 90); int x = 20; int c = LINEN_DIM; int ink = NAVY;
-    if (mine) { x = w - 20 - bw; c = 0xFF1D5566; ink = WHITE; }
-    s.p.rounded(x, y, bw, h, 12, c);
-    s.p.prose(words, x + 14, y + 24, bw - 28, 19, SANS, 146, ink);
-}
-
-export void draw_aldis(Screen s) {
-    Desk d = s.d; Win v = d.wins[AT_ALDIS];
-    s.start(v.w, v.h);
-    s.band(AT_ALDIS, "OFFICIAL: Sensitive");
-    s.p.disc(400, (BAND + 36) * 10, 190, 0xFFB9573C);
-    s.p.say("MT", 40, BAND + 41, SANS_BOLD, 142, WHITE, AT_MIDDLE);
-    s.p.say("Marie Tran", 72, BAND + 32, SANS_BOLD, 170, NAVY, AT_LEFT);
-    if (d.mic) {
-        int gone = (d.minutes - d.call_from + 1440) % 1440;
-        string since = "On a call, just started"; if (gone > 0) { since = $"On a call, {gone} min"; }
-        s.p.say(since, 72, BAND + 51, SANS, 132, RUST, AT_LEFT);
-        s.button("End call", v.w - 116, BAND + 18, 96, 36, RUST, WHITE, ACT_CALL, 0);
-    } else {
-        s.p.say("You have checked it is Marie", 72, BAND + 51, SANS, 132, GREY, AT_LEFT);
-        s.button("Call", v.w - 96, BAND + 18, 76, 36, NAVY, WHITE, ACT_CALL, 0);
-    }
-    s.p.area(0, BAND + 74, v.w, 1, RULE);
-    int y = BAND + 90;
-    s.within(0, y - 8, v.w, v.h - y - 66);
-    bubble(s, "Here’s the kitchen plan from the builder.", y, 58, false);
-    y += 66;
-    if (d.holds(AT_ALDIS, 0)) {
-        s.p.rounded(20, y, 200, 142, 12, LINEN_DIM);
-        s.likeness(0, 28, y + 8, 184, 100);
-        s.p.say("Kitchen plan", 34, y + 130, SANS_BOLD, 142, NAVY, AT_LEFT);
-    } else {
-        s.p.outline(20, y, 260, 142, 12, 10, RULE);
-        s.p.prose("You took the kitchen plan back. Aldis can’t show it now.", 38, y + 60, 224, 20, SANS, 144, GREY);
-    }
-    y += 154;
-    bubble(s, "Could the sink go under the window?", y, 58, true);
-    y += 68;
-    bubble(s, "Yes! It saves moving the drain too. Call me when you’re free.", y, 58, false);
-    s.without();
-    s.button("Send Marie something", 20, v.h - 54, 200, 40, NAVY, WHITE, ACT_ASK, AT_ALDIS);
 }
