@@ -1,0 +1,45 @@
+// Keel people on their feet, the simple way in. After doors/people.cap, with $FOOTWORK and $AFOOT of keel-athletes/sources.sh.
+//
+//     KeelWalker anna = keel_on_foot(keel_person(12), 0, 0, 0);      // standing at a place, mm, facing 0 degrees
+//     anna.goes_to(3000, 12000, KeelPace.Strolling);           // she turns, sets off, walks there and stops, by herself
+//     anna.lives(40);                                          // so many ms go by
+//     Pixmap picture = anna.now().photo(KeelCare.Quick);       // her, as she is at this moment
+//
+// Say where somebody should go and let time pass: there is no way to put them anywhere, so nobody glides, and nobody stands like a
+// post either. The rules are those of keel-athletes/lib/afoot, and what a foot can push is keel-physics/lib/footing's.
+// For a film, make a MovingPerson once and give it `anna.stance()` for each picture. For a page or a crowd, research/keel-people.
+
+export enum KeelPace { Slow, Strolling, Brisk }
+
+export opaque struct KeelWalker {
+    KeelPerson who;
+    Afoot feet;
+
+    void goes_to(int x, int z, KeelPace pace) {
+        int v = 1250;
+        if (pace == KeelPace.Slow) { v = 800; }
+        if (pace == KeelPace.Brisk) { v = 1650; }
+        self.feet.goes_to(x, z, v);
+    }
+    void stays() { self.feet.stays(); }
+    // Which way they stand once they are there, degrees to the left of +z.
+    void faces(int degrees) { self.feet.faces(degrees * 10); }
+    void watches(int x, int z) { self.feet.watches(x, z); }
+    void looks_about() { self.feet.looks_about(); }
+    // Bumped into, so many newton-milliseconds to their left and from behind: they step if they have to.
+    void shoved(int left, int on) { self.feet.shoved(left, on); }
+    void lives(int ms) { self.feet.lives(m_clamp(ms, 0, 600000)); }
+
+    int x() { return self.feet.across(); }
+    int z() { return self.feet.ahead(); }
+    bool arrived() { return self.feet.arrived(); }
+    bool falls() { return self.feet.falls(); }
+    int breath() { return self.feet.breath(); }
+    Stance stance() { return self.feet.stance(); }
+    KeelPerson now() { return self.who.standing_as(self.feet.stance()); }
+}
+
+// Somebody on their feet at (x, z), mm, facing so many degrees to the left of +z. They walk as people were measured to.
+export KeelWalker keel_on_foot(KeelPerson who, int x, int z, int degrees) {
+    return new KeelWalker{who: who, feet: afoot(who.body(), no_walk_of_their_own(), x, z, degrees * 10, who.whose())};
+}

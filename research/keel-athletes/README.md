@@ -202,7 +202,7 @@ Stance p = a.stance();
 
 They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
 
-`afoot_checks`, eight people, 168 checks, all passing:
+`afoot_checks`, eight people, 208 checks, all passing:
 
 | What | Here | Measured in people |
 |---|---|---|

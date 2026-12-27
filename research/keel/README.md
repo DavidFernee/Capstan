@@ -37,7 +37,7 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 | ask whether two can share a program | `research/keel/keel together movement furniture` |
 | look for mistakes without building | `research/keel/keel check my.cap` |
 
-## Four front doors so far
+## Five front doors so far
 
 **People** (`doors/people.cap`). Say what matters to you, and the rest comes from the number:
 
@@ -45,6 +45,16 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 KeelPerson anna = keel_person(12).woman().tall(1690).aged(26).doing(KeelPose.Running);
 Pixmap picture = anna.photo(KeelCare.Quick);              // several minutes, even so
 ```
+
+**People on their feet** (`doors/walkers.cap`). Say where somebody should go and let time pass; they do the rest, one planted foot after another:
+
+```
+KeelWalker anna = keel_on_foot(keel_person(12), 0, 0, 0);
+anna.goes_to(3000, 12000, KeelPace.Strolling);
+anna.lives(40);                                   // 40 ms later
+```
+
+There is no way to put anybody anywhere, so nobody glides, and nobody stands like a post. Somebody of whom a program says nothing stands at ease, each in their own way (`keel-athletes/lib/at_ease.cap`). For a crowd or a page: [keel-people](../keel-people/README.md).
 
 **Athletes** (`doors/athletes.cap`). What somebody can do, and how they move when they do it:
 

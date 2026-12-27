@@ -1079,22 +1079,26 @@ export opaque struct Afoot {
         AfootTold was = self.ahead_.told;
         if (!self.ahead_.going || self.ahead_.is_told || far_apart(was.goal, goal) > 300 || m_abs(was.pace - v) > 150) { self.goes_back(); }
         self.ahead_.is_to_go(goal, v);
+        self.bears_in_mind();
     }
     void stays() {
         self.goes_back();
         self.ahead_.stays();
+        self.bears_in_mind();
     }
     void faces(int tenths) {
         if (m_abs(afoot_turned(self.ahead_.turned_to, tenths)) > 100) { self.goes_back(); }
         self.ahead_.turned_to = tenths;
+        self.bears_in_mind();
     }
     void watches(int x, int z) {
         P3 what = p3(x, 0, z);
         if (!self.ahead_.sees_it || far_apart(what, self.ahead_.sight) > 1000) { self.goes_back(); }
         self.ahead_.sight = what;
         self.ahead_.sees_it = true;
+        self.bears_in_mind();
     }
-    void looks_about() { self.ahead_.sees_it = false; }
+    void looks_about() { self.ahead_.sees_it = false; self.bears_in_mind(); }
     // A push of so many gram metres a second, to the left (+x) and on (+z). It tells as they next have a foot down.
     void shoved(int left, int on) {
         self.goes_back();
@@ -1153,6 +1157,11 @@ export opaque struct Afoot {
                 return;
             }
         }
+    }
+    // What they have just been asked holds from the place it was asked at, and so also when they are taken back there to be asked something else.
+    void bears_in_mind() {
+        int i = self.marks.len() - 1;
+        if (i >= 0 && self.marks[i].clock == self.ahead_.clock) { self.marks[i] = self.ahead_.again(); }
     }
     void back_to(int i) {
         AfootAhead a = self.marks[i].again();
