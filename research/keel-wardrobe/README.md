@@ -44,6 +44,8 @@ Whoever wears several gives each the ones beneath it with `beneath_all`, so that
 They are not yet garments that `dress` or `wears_kit` can take.
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
+
+A tutu and pointe shoes for any dancer are described in `DANCEWEAR.md` and checked by `check_dancewear.sh`.
 ## On somebody
 
 A kit, a uniform or an outfit is a list of these garments, and nothing else. There are two ways to put a list on:

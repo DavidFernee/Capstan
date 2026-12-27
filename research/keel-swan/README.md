@@ -20,12 +20,12 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   87 round the hips (83.9), 49 round the thigh (48.1) and 33.8 round the calf (33.6 and 34.2), which bunches to 35.1 on her toes.
 - **Her proportions in the costume** were set by watching the Royal Ballet's and the Dutch National Ballet's *Dying Swan* (26 December 2026, by eye, nothing of them kept):
   the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
-- **Her pointe shoes** (`lib/pointe.cap`) are made on a last measured off shops' photographs of shoes with nobody in them (Bloch and Limbers, 26 December 2026; looked at, none kept):
+- **Her pointe shoes** (`lib/pointe.cap` of keel-wardrobe) are made on a last measured off shops' photographs of shoes with nobody in them (Bloch and Limbers, 26 December 2026; looked at, none kept):
   a flat platform, a box that widens to the ball, straight sides, a curved edge bound in twill, a leather sole that is scored and stitched, side seams, a lining and an insole. `programs/shoes`
   draws a pair by themselves, to be held beside such photographs, and the same shoes on her feet. Two ribbons cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through. Shin and foot part at the joint in front and above the
   shoe's edge behind, for tights and ribbons alike (`held_in`).
 - **Her skirt is a disc.** A real one is ten or twelve layers of net tacked together, so it bounces and tips as one. What a thigh lifts on one side goes down on the other
-  (`leans` in `lib/tutu.cap`), and with nothing against it it lies level round her hips and trembles. It is not blown up like a loose skirt.
+  (`leans` in keel-wardrobe's `lib/tutu.cap`), and with nothing against it it lies level round her hips and trembles. It is not blown up like a loose skirt.
 - **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her movement lives** (`lib/alive.cap`, `programs/enliven`). Six professionals dancing this solo were watched beside ours (the Swans for Relief film of 2020,

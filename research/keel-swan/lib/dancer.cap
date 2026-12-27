@@ -67,8 +67,6 @@ Borne_ still_sides(Borne_ e,Clay slip,Rig r,Physique b,int per){int sy=b.tall*(1
         e.f.pos[c]=e.f.pos[c]+(at_.x-e.f.pos[c])*w/1024;e.f.pos[c+2]=e.f.pos[c+2]+(at_.z-e.f.pos[c+2])*w/1024;
         mixed(e,i,t,w);}return e;}
 // The bones and shares of a corner, from its own towards those another way of sharing gives it, w of 1024. `at_` is four times the corner.
-export void mixed(Borne_ e,int at_,Borne_ t,int w){List<int> who=new List<int>();List<int> much=new List<int>();for(int k=0;k<8;k+=1){int b=e.bone[at_+(k&3)];int s=e.share[at_+(k&3)]*(1024-w)/1024;if(k>3){b=t.bone[at_+k-4];s=t.share[at_+k-4]*w/1024;}int found=-1;for(int q=0;q<who.len();q+=1){if(who[q]==b){found=q;}}if(found<0){who.push(b);much.push(s);}else{much[found]=much[found]+s;}}
-    int left_=1024;for(int k=0;k<4;k+=1){int most=0;int pick=0;for(int q=0;q<who.len();q+=1){if(much[q]>most){most=much[q];pick=q;}}e.bone[at_+k]=who[pick];e.share[at_+k]=most;much[pick]=0;left_-=most;}e.share[at_]=e.share[at_]+left_;}
 // Her skin is painted in pieces, and an actress's powder is one colour: the redness and brownness of the face fade out down the neck, and the arms are no redder than the chest.
 void one_colour(Borne_ e,Sculptor s,int per){if(e.bone.len()==0){return;}Carved f=e.f;int first=e.bone[0];if(first==OF_HEAD_&&f.hi.y>s.f.o.y){Complexion k=s.skin;int u=s.u;for(int i=0;i<f.pos.len();i+=3){P3 q=s.f.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int w=smooth_((-q.y-95*per)*1024/(45*per));if(w<=0){continue;}k.look(-q.z*1024/u-6144,q.y*1024/u,q.x*1024/u);
             f.grain[i]=f.grain[i]-(((k.blood-ONE_)*(460-k.smooth*3/2))>>16)*w/1024;if(k.melanin>ONE_){f.grain[i+1]=m_min(f.grain[i+1]+(((k.melanin-ONE_)*(70+s.b.melanin/3)*(100-k.smooth/2)/100)>>16)*w/1024,0);}}}
@@ -76,7 +74,6 @@ void one_colour(Borne_ e,Sculptor s,int per){if(e.bone.len()==0){return;}Carved 
 // Skin without what lies well under the bodice, where nobody sees it and a raised arm might push it through.
 Borne_ laid_bare(Borne_ e,Clay slip,Rig r,Physique b,int per){e=still_sides(e,slip,r,b,per);int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;List<bool> under=new List<bool>();for(int i=0;i<f.pos.len()/3;i+=1){P3 p=corner_(f,i);P3 v=r.chest.back(p);int mine=0;for(int c=0;c<4;c+=1){int k=e.bone[i*4+c];if(k<3||(k>=FIRST_SIDE&&(k-FIRST_SIDE)%SIDE_BONES==IN_HIP)){mine+=e.share[i*4+c];}}bool in_=mine>900;under.push(in_&&v.y<neckline(v,sy,per)-14*per&&r.pelvis.back(p).y>-30*per);}
     Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}
-export List<int> same_again(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
 P3 corner_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
 void grained(Cast s,At_ f){for(int k=0;k<s.near.len();k+=1){P3 q=f.back(corner_(s.f,k));s.f.grain[k*3]=q.x+q.z;s.f.grain[k*3+1]=q.y;s.f.grain[k*3+2]=q.z;}}
 void grained_flat(Carved f,At_ by){for(int k=0;k<f.pos.len();k+=3){P3 q=by.back(p3(f.pos[k],f.pos[k+1],f.pos[k+2]));f.grain[k]=q.x+q.z;f.grain[k+1]=q.y;f.grain[k+2]=q.z;}}
@@ -108,7 +105,7 @@ export Physique dancing_body(){Physique b=dancer_of(1650,49,27);b.own=0;b.melani
 // What she puts on over her skin, but for the skirt and the headdress: the tights first.
 export List<Borne_> costume(Clay q,Physique b,Rig r,int coarse){int per=PER_MM*(b.tall*1000/1750)/1000;Clay slip=armless(q,b,r);slip.all_bars();Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();coarse=m_max(coarse,1000);
     Carved legs=in_shoes(tights(q,r,per,HOSE,coarse),b,r);drawn_over_knees(legs,r,per);faced_again(legs);Borne_ hose=borne_by(s,legs);held_in(hose,b,r);arch(hose.f,r,per);l.push(hose);l.push(by_the_trunk(s,bodice(slip,b,r,per,coarse)));l.push(by_the_trunk(s,neck_feathers(slip,b,r,per)));l.push(by_the_trunk(s,piping(slip,b,r,per)));
-    for(int i=0;i<2;i+=1){List<Borne_> shoe=shod(q,b,r,s,i);for(int k=0;k<shoe.len();k+=1){l.push(shoe[k]);}}return l;}
+    for(int i=0;i<2;i+=1){List<Borne_> shoe=pointe_shoe(q,b,r,s,i);for(int k=0;k<shoe.len();k+=1){l.push(shoe[k]);}}return l;}
 // The same dancer in a costume made afresh, for working on it (programs/fitting).
 export void dressed_again(Dancer d,int coarse){Rig r=d.w.rest;Clay q=body_clay(d.b,r);List<Borne_> l=d.w.l;int first=-1;for(int i=0;i<l.len();i+=1){if(l[i].f.parts.len()>0&&l[i].f.parts[0].matter==OF_TIGHT){first=i;}}if(first<0){return;}
     while(l.len()>first){l.pop();}List<Borne_> put_on=costume(q,d.b,r,coarse);for(int i=0;i<put_on.len();i+=1){put_on[i]=no_spares(put_on[i]);}find_what_gives(d.b,r,put_on);for(int i=0;i<put_on.len();i+=1){l.push(put_on[i]);}d.t=tutu(q,d.b,r);}
