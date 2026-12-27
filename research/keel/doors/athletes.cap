@@ -23,7 +23,7 @@
 //
 // Up is height, ahead is the way they face at the start, and across is to their left. Millimetres and milliseconds.
 
-export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound }
+export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound, Stretching, Dancing }
 export enum KeelEffort { Easy, Steady, Hard, FlatOut }
 export enum KeelMove {
     DropPunt, Handball, HighMark, JumpShot, FastBowl, CoverDrive, InstepKick, JumpHeader, Serve,
@@ -49,6 +49,7 @@ export opaque struct KeelAthlete {
     int kilograms;
     int years;
     Able able;
+    OwnWalk own;
 
     // Who they are. Say this first: changing a body begins that person again, untrained.
     KeelAthlete woman() {
@@ -77,6 +78,13 @@ export opaque struct KeelAthlete {
     KeelAthlete practises(KeelMove move, int hours, int weeks) {
         Movement m = keel_movement(move);
         self.able.trains(week().drills(m.name, family_of(m), m_clamp(hours, 0, 25)), m_clamp(weeks, 0, 520));
+        return self;
+    }
+
+    // The walk and the run their own muscles make for their own body, in place of the average of people measured. doors/strides.cap
+    // works them out: keel_own_strides(ava). Say it last, since training makes another body.
+    KeelAthlete strides(OwnWalk theirs) {
+        self.own = theirs;
         return self;
     }
 
@@ -121,7 +129,7 @@ export opaque struct KeelAthlete {
     KeelMotion goes(KeelCourse way, KeelEffort effort) {
         Physique b = self.able.body();
         Course c = course(way.marks, keel_going(self.able, effort), false);
-        return keel_ran(self.able, round_it(b, c, false, self.number), c.over);
+        return keel_ran(self.able, round_it_as(b, c, false, self.number, self.own), c.over);
     }
     // From a stand, to go anywhere they are told, a little at a time. It tires them.
     KeelRunner sets_off() {
@@ -199,7 +207,7 @@ export opaque struct KeelRunner {
         while (self.path.len() < 30) { keel_goes_on(self); }
         List<int> front = keel_steadied(self.face, 14);
         Course c = new Course{path: keel_evened(self.path), face: front, look: keel_seen_round(front, self.look), passed: new List<int>(), over: self.ms};
-        return keel_ran(self.who.able, round_it(self.who.able.body(), c, false, self.who.number), 0);
+        return keel_ran(self.who.able, round_it_as(self.who.able.body(), c, false, self.who.number, self.who.own), 0);
     }
 }
 
@@ -316,7 +324,7 @@ export KeelCourse keel_course() {
 KeelAthlete keel_begins(int number, Grown kind, int tall, int kg, int years) {
     return new KeelAthlete{
         number: number, kind: kind, tall_mm: tall, kilograms: kg, years: years,
-        able: comer(adult_of(kind, tall, kg, years), number)
+        able: comer(adult_of(kind, tall, kg, years), number), own: no_walk_of_their_own()
     };
 }
 // One hundredth of a second.
@@ -448,7 +456,8 @@ List<BodyRod> keel_rods_in(KeelMotion m, Stance p, int ms) {
     return o;
 }
 KeelAthlete keel_already(Able able, Grown kind, int number) {
-    return new KeelAthlete{number: number, kind: kind, tall_mm: able.tall(), kilograms: able.grams() / 1000, years: able.years(), able: able};
+    return new KeelAthlete{number: number, kind: kind, tall_mm: able.tall(), kilograms: able.grams() / 1000, years: able.years(), able: able,
+        own: no_walk_of_their_own()};
 }
 KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there, Breath air) {
     return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed, there: there,
@@ -583,6 +592,8 @@ Week keel_week(KeelTraining kind) {
         case Sprinting { return week().sprints(4).lifts(LOWER, 3).runs(1); }
         case Lifting { return week().lifts(ALL_OVER, 6).runs(1); }
         case AllRound { return week().runs(3).sprints(2).lifts(ALL_OVER, 3); }
+        case Stretching { return week().stretches(1).runs(1).lifts(ALL_OVER, 1); }
+        case Dancing { return week().stretches(10).runs(2).sprints(1).lifts(ALL_OVER, 2); }
     }
 }
 int keel_drill(KeelDrill drill) {
