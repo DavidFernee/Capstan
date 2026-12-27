@@ -2,13 +2,13 @@
 export struct Seen { Pixmap x;List<int> deep;int left;int top;int wide;int high;int dot;int si;int co;int sp;int cp;P3 mid;
     P3 at_(int x,int y,int z){int a=x-self.mid.x;int c=z-self.mid.z;int d=(a*self.si+c*self.co)>>20;int b=y-self.mid.y;return p3((a*self.co-c*self.si)>>20,(b*self.cp-d*self.sp)>>20,(b*self.sp+d*self.cp)>>20);}
     P3 facing_(int x,int y,int z){int d=(x*self.si+z*self.co)>>20;return p3((x*self.co-z*self.si)>>20,(y*self.cp-d*self.sp)>>20,(y*self.sp+d*self.cp)>>20);}
-    // One triangle: its corners as seen, their normals as seen, and how red each is.
+    // One triangle: its corners as seen, their normals as seen, and how red each is. `kind`: 0 skin, 1 to 3 the eye, 2 cloth too, 4 muscle, 5 fat.
     void put(P3 a,P3 b,P3 c,P3 na,P3 nb,P3 nc,int ra,int rb,int rc,int kind){int area=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);if(area<=0){return;}
         int x0=m_max(m_min(a.x,m_min(b.x,c.x))/self.dot+self.wide/2-1,0);int x1=m_min(m_max(a.x,m_max(b.x,c.x))/self.dot+self.wide/2+1,self.wide-1);int y0=m_max(self.high/2-m_max(a.y,m_max(b.y,c.y))/self.dot-1,0);int y1=m_min(self.high/2-m_min(a.y,m_min(b.y,c.y))/self.dot+1,self.high-1);
         for(int y=y0;y<=y1;y+=1){for(int i=x0;i<=x1;i+=1){int px=(i-self.wide/2)*self.dot;int py=(self.high/2-y)*self.dot;int u=(b.x-px)*(c.y-py)-(c.x-px)*(b.y-py);int v=(c.x-px)*(a.y-py)-(a.x-px)*(c.y-py);int w=area-u-v;if(u<0||v<0||w<0){continue;}
             int d=(a.z*u+b.z*v+c.z*w)/area;int k=y*self.wide+i;if(d<=self.deep[k]){continue;}self.deep[k]=d;int nx=(na.x*u+nb.x*v+nc.x*w)/area;int ny=(na.y*u+nb.y*v+nc.y*w)/area;int nz=(na.z*u+nb.z*v+nc.z*w)/area;int l=m_max(whole_root_(nx*nx+ny*ny+nz*nz),1);
             int key=m_max((nx*-56+ny*52+nz*64)/l,0);int rim=m_max((nx*82-nz*30+ny*20)/l,0);int up=(ny*100/l+100)/2;int light=34+key*150/100+rim*34/100+up*20/100;int red=(ra*u+rb*v+rc*w)/area;
-            int r=light*(206+red*60/1000)/206;int g=light*(186-red*130/1000)/206;int b_=light*(172-red*128/1000)/206;if(kind==1){r=light*235/206;g=r;b_=light*228/206;}if(kind==2){r=light*70/206;g=light*52/206;b_=light*40/206;}if(kind==3){r=14;g=12;b_=12;}
+            int r=light*(206+red*60/1000)/206;int g=light*(186-red*130/1000)/206;int b_=light*(172-red*128/1000)/206;if(kind==1){r=light*235/206;g=r;b_=light*228/206;}if(kind==2){r=light*70/206;g=light*52/206;b_=light*40/206;}if(kind==3){r=14;g=12;b_=12;}if(kind==4){r=light*(150+red*62/1000)/206;g=light*(58+red*136/1000)/206;b_=light*(50+red*118/1000)/206;}if(kind==5){r=light*226/206;g=light*188/206;b_=light*112/206;}
             self.x.px[(self.top+y)*self.x.w+self.left+i]=(255<<24)|(m_min(r,255)<<16)|(m_min(g,255)<<8)|m_min(b_,255);}}}
     // A whole skin; red: how red each corner is, or an empty list.
     void skin(Carved f,List<int> red){List<P3> a=new List<P3>();List<P3> n=new List<P3>();for(int i=0;i<f.pos.len();i+=3){a.push(self.at_(f.pos[i],f.pos[i+1],f.pos[i+2]));n.push(self.facing_(f.nor[i],f.nor[i+1],f.nor[i+2]));}

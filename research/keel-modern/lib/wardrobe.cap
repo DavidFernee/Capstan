@@ -1,0 +1,43 @@
+// Keel modern: wardrobe. The garments that are pulled on and not buttoned: T-shirts, jumpers, sweatshirts, trousers, shorts, skirts and dresses; and scarves and beanies.
+// What opens down the front, from shirts to puffer jackets, is cut by lib/shirt.
+//
+//   Sewn g=pulled_on(b,Pattern);                       cut round the body, by research/keel-athletes' own tailor where its cut will do
+//   int k=dyed(paints,b,Pattern,cloth,style,a,b,c);    its cloth: the same numbers as the cut, so that stripes, yokes and pockets fall in the right places
+//
+// ---- its cloth ----
+export int dyed(Paints p,Physique body,Pattern s,int cloth,int style,int a,int b,int c){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:sized_for(body,s),cloth:cloth});}
+// ---- scarf and beanie ----
+// A knitted scarf, wound once round and hanging down in front, over whatever is worn. f: the body; over: mm of clothes beneath it.
+export Carved scarf_on(Athlete a,Felt f,int kit,int over,int long_,int seed){
+    Rig r=a.rig;Physique b=a.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ t=r.chest;P3 n0=r.nape[0].o;P3 n1=r.nape[m_min(4,JOINTS_-1)].o;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;List<P3> way_=new List<P3>();List<P3> off=new List<P3>();
+    // down the left front, from its foot up; once and a quarter round the neck; and down the right front
+    int drop=long_;int n=14;for(int i=0;i<=n;i+=1){int y=sy-60*per-(drop-drop*i/n)*per;P3 q=out_of_(f,t,(62-i)*per,y,(over+9)*per);way_.push(q);off.push(t.z);}
+    int turns=30;for(int i=1;i<turns;i+=1){int g=i*WHOLE_TURN*5/4/turns+WHOLE_TURN/12;int co=turn_cosine_(g%WHOLE_TURN);int si=turn_sine_(g%WHOLE_TURN);int up=i*1000/turns;P3 mid=partly_to(n0,n1,(250+m_abs(500-up)*4/10+(co>>12)/3)*1024/1000);mid=along_by(mid,t.y,-((co+WHOLE)>>14)*per*30/128);P3 d=one_long(p3((t.x.x>>10)*(si>>10)+(t.z.x>>10)*(co>>10),(t.x.y>>10)*(si>>10)+(t.z.y>>10)*(co>>10),(t.x.z>>10)*(si>>10)+(t.z.z>>10)*(co>>10)));
+        P3 q=mid;for(int k=0;k<60;k+=1){f.feel(q.x,q.y,q.z);if(f.d>=(13+up*13/1000)*per){break;}q=along_by(q,d,5*per);}way_.push(q);off.push(d);}
+    drop=long_*86/100;for(int i=n;i>=0;i-=1){int y=sy-66*per-(drop-drop*i/n)*per;way_.push(out_of_(f,t,-(50+(n-i)*2)*per,y,(over+16)*per));off.push(t.z);}
+    for(int pass=0;pass<3;pass+=1){List<P3> s=new List<P3>();for(int i=0;i<way_.len();i+=1){if(i<2||i>way_.len()-3){s.push(way_[i]);}else{s.push(partly_to(way_[i],partly_to(way_[i-1],way_[i+1],512),540));}}way_=s;}
+    return band_of_wool_(way_,off,kit,per,seed);}
+// The first place, coming in from in front of the chest, that is `clear` off the skin.
+P3 out_of_(Felt f,At_ t,int x,int y,int clear){P3 q=t.put(x,y,260*PER_MM);for(int k=0;k<90;k+=1){f.feel(q.x,q.y,q.z);if(f.d<=clear){break;}q=along_by(q,t.z,-m_clamp(f.d-clear,2*PER_MM,9*PER_MM));}return q;}
+// A long soft band, gathered into loose folds: 13 mm thick and as wide as it lies.
+Carved band_of_wool_(List<P3> l,List<P3> off,int kit,int per,int seed){Carved o=carved();int part=o.part(OF_CLOTH,kit,0);o.parts[part].extra=2400;int m=28;int n=l.len();int run=0;
+    for(int i=0;i<n;i+=1){P3 on=less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]);on=one_long(on);P3 out=one_long(off[i]);P3 side=one_long(across_both(on,out));out=across_both(side,on);if(i>0){run+=far_apart(l[i],l[i-1])*PER_MM/per;}bool round=i>14&&i<n-15;int half=54;if(round){half=36;}int fat=7;if(round){fat=17;}
+        for(int k=0;k<m;k+=1){int g=k*WHOLE_TURN/m;int co=turn_cosine_(g)>>10;int si=turn_sine_(g)>>10;int x=co*half*per/1024;int fold=(turn_sine_((co*3/4+4096+i*24+seed*131)*64%WHOLE_TURN)>>10)*6*per/1024;int h=si*fat*per/1024+fold;P3 q=along_by(along_by(l[i],side,x),out,h);o.pos.push(q.x);o.pos.push(q.y);o.pos.push(q.z);put3_(o.nor,0,0,0);put3_(o.grain,co*half*PER_MM/1024,run,si);}}
+    for(int i=0;i+1<n;i+=1){for(int k=0;k<m;k+=1){int j=(k+1)%m;o.face_(part,i*m+k,i*m+j,(i+1)*m+k,false);o.face_(part,i*m+j,(i+1)*m+j,(i+1)*m+k,false);}}
+    // the ends, closed, and a fringe
+    for(int e=0;e<2;e+=1){int i=e*(n-1);P3 on=one_long(less(l[i],l[i+1-2*e]));for(int k=1;k+1<m/2;k+=1){o.face_(part,i*m+k,i*m+(m-k),i*m+k+1,false);o.face_(part,i*m+(m-k),i*m+(m-k-1),i*m+k+1,false);}
+        for(int s=0;s<13;s+=1){int k=1+s*(m/2-2)/12;P3 a=p3((o.pos[(i*m+k)*3]+o.pos[(i*m+m-k)*3])/2,(o.pos[(i*m+k)*3+1]+o.pos[(i*m+m-k)*3+1])/2,(o.pos[(i*m+k)*3+2]+o.pos[(i*m+m-k)*3+2])/2);int base=o.pos.len()/3;for(int c=0;c<4;c+=1){P3 v=along_by(a,on,c*17*per);int w=(3*4-c)*per/4;for(int u=0;u<4;u+=1){int dx=0;int dz=0;if(u==0){dx=w;}if(u==1){dz=w;}if(u==2){dx=-w;}if(u==3){dz=-w;}o.pos.push(v.x+dx);o.pos.push(v.y);o.pos.push(v.z+dz);put3_(o.nor,0,0,0);put3_(o.grain,o.grain[(i*m+k)*3],run*e,900);}}
+            for(int c=0;c<3;c+=1){for(int u=0;u<4;u+=1){int j=(u+1)%4;o.face_(part,base+c*4+u,base+c*4+j,base+c*4+4+u,false);o.face_(part,base+c*4+j,base+c*4+4+j,base+c*4+4+u,false);}}}}
+    faced_out_(o,l);size_up(o);return o;}
+// Slopes from the faces.
+void faced_out_(Carved o,List<P3> l){List<int> s=slopes_(o.pos,o.tri);for(int i=0;i<s.len();i+=1){o.nor[i]=s[i];}}
+// A knitted hat, pulled down to the brows, with its foot turned up. a must have been entered: it is cut from the head as it stands.
+export Carved beanie_on(Athlete a,int kit){Sculptor s=a.face;At_ h=hat_frame(s);P3 o=h.o;int per=PER_MM;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:1,f:h,g:h,a:-8*per,b:0,c:0,d:0,r:0});Clay q=a.clay;
+    Cast crown=worn_tight(q,17*per,96,p3(o.x-5600,o.y-3600,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600),l);Carved f=crown.f;f.parts.clear();f.parts.push(stock_of(OF_CLOTH,kit,0,2500));for(int i=0;i<f.of_.len();i+=1){f.of_[i]=0;}
+    // It stands up a little empty at the crown, and the band is folded back on itself.
+    for(int i=0;i<f.pos.len();i+=3){P3 v=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int up=m_clamp(v.y-60*per,0,90*per);int y=v.y+up*up/(90*per)*16/100;int out=0;int d=52*per-v.y;if(d>0){out=m_clamp(d,0,5*per);}int w=m_max(whole_root_(v.x*v.x+v.z*v.z),1);P3 p=h.put(v.x+v.x*out/w,y,v.z+v.z*out/w);f.pos[i]=p.x;f.pos[i+1]=p.y;f.pos[i+2]=p.z;f.grain[i]=round_from(v.x,v.z,95*per);f.grain[i+1]=v.y;f.grain[i+2]=0;}
+    List<int> n=slopes_(f.pos,f.tri);for(int i=0;i<n.len();i+=1){f.nor[i]=n[i];}size_up(f);return f;}
+// Where a hat's foot goes round a head: a frame whose y runs up through its crown, tipped back a little.
+export At_ hat_frame(Sculptor s){At_ h=s.f;P3 y=one_long(p3(h.y.x-h.z.x/7,h.y.y-h.z.y/7,h.y.z-h.z.z/7));P3 z=one_long(across_both(h.x,y));return new At_{o:s.p(0,470,-FORE),x:h.x,y:y,z:z};}
+// Hair, without what a hat covers.
+export Carved below_hat(Carved f,At_ h){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){int v=f.tri[t*3]*3;if(h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2])).y>4*PER_MM){continue;}for(int q=0;q<3;q+=1){o.tri.push(f.tri[t*3+q]);}o.of_.push(f.of_[t]);}size_up(o);return o;}

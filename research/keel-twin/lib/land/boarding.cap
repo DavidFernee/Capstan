@@ -3,7 +3,7 @@
 //   q.door is how far the door stands open; q.lay(soup) draws the person.
 // door_a, door_b: the ends of the shut door, to measure how near it comes; lintel: the top edge that a head has to pass under; shuts: whether it is closed again.
 // Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
-export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
+const int NECK=130;export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
 export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
 const int PALM_TRIES=12;const int PALM_NEAR=4;                                      // how often a wrist is moved to bring the palm home, and how near is near enough, mm
 export struct Held { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
@@ -21,6 +21,8 @@ export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l
 struct Reach { int best;P3 at_;P3 step;int part;
     P3 next(P3 tried,P3 short_){int off=m_len(short_);if(off<self.best){self.best=off;self.at_=tried;self.step=short_;self.part=m_min(self.part*2,1024);}else{self.part=self.part/2;}return p_add(self.at_,self.step.x*self.part/1024,self.step.y*self.part/1024,self.step.z*self.part/1024);}
 }
+// Eyes sent more than 200 mm down take the neck with them, as under the edge of a car's roof: the head goes forward and down about the neck, 1/4096 of a turn for each mm beyond that, and no more than 48 degrees, inside what a neck can do.
+void ducked_(List<int> j,int nod){int a=m_clamp(-nod-200,0,546);if(a==0){return;}int s=m_sin(a);int c=m_cos(a);int x=j[6]-NECK*s/16384;int y=j[7]-NECK+NECK*c/16384;j[51]=x-150*c/16384;j[52]=y-150*s/16384;j[6]=x;j[7]=y;}
 export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;Dial rests;Dial tucks;          // tucks: see tuck_
             // rests: over 512 while a seat, or the edge of a floor, has her weight; toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
@@ -47,7 +49,7 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
         Reach rl=new Reach{best:99999,at_:p.left,step:p3(0,0,0),part:1024};Reach rr=new Reach{best:99999,at_:p.right,step:p3(0,0,0),part:1024};
         for(int n=0;n<PALM_TRIES;n+=1){p.solve(j,0,b);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);p.left=rl.next(p.left,p_sub(wl,al));p.right=rr.next(p.right,p_sub(wr,ar));if(n>2&&rl.best<PALM_NEAR&&rr.best<PALM_NEAR){break;}}
         p.left=rl.at_;p.right=rr.at_;p.solve(j,0,b);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);
-        self.knees_up_(j);self.feet_follow_(j,t);
+        self.knees_up_(j);self.feet_follow_(j,t);ducked_(j,p.nod);
         Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
         q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
     // An elbow kept down by the ribs instead of out behind, for where there is no room there: the right one for a number over nought, the left for one under, all the way at 1024; both from 4096 up, all the way at 5120.

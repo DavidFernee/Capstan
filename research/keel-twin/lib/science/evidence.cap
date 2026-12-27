@@ -12,10 +12,13 @@
 export enum Doubt { Unknown, Within(int permille) }                          // no figure given is Unknown; it is never nought
 export enum Fitness { Inside, Outside(string why) }                          // of a model, for the case it was given
 export enum Scenario { None, What_if(string supposing) }
-export opaque struct Published<T> { T value;string by;Doubt doubt; T said(){return self.value;} string source(){return self.by;} Doubt give(){return self.doubt;} }
-export Published<T> published<T>(T value,string by,Doubt doubt){return new Published<T>{value:value,by:by,doubt:doubt};}
-export opaque struct Assumed<T> { T value;string why;Doubt doubt; T taken(){return self.value;} string reason(){return self.why;} Doubt give(){return self.doubt;} }
-export Assumed<T> assumed<T>(T value,string why,Doubt doubt){return new Assumed<T>{value:value,why:why,doubt:doubt};}
+// A figure keeps its doubt as a number, thousandths, -1 for not given: so a list of figures is a list of plain things, which the compiler lets a program put down unread.
+int margin_of_(Doubt d){match(d){case Unknown{return -1;}case Within(p){if(p<0){return 0;}return p;}}}
+Doubt doubt_of_(int margin){if(margin<0){return Doubt.Unknown;}return Doubt.Within(margin);}
+export opaque struct Published<T> { T value;string by;int margin; T said(){return self.value;} string source(){return self.by;} Doubt give(){return doubt_of_(self.margin);} }
+export Published<T> published<T>(T value,string by,Doubt doubt){return new Published<T>{value:value,by:by,margin:margin_of_(doubt)};}
+export opaque struct Assumed<T> { T value;string why;int margin; T taken(){return self.value;} string reason(){return self.why;} Doubt give(){return doubt_of_(self.margin);} }
+export Assumed<T> assumed<T>(T value,string why,Doubt doubt){return new Assumed<T>{value:value,why:why,margin:margin_of_(doubt)};}
 export opaque struct Observed<T> { T value;string by;int at_;int seq; T read(){return self.value;} string instrument(){return self.by;} int when(){return self.at_;} int sequence(){return self.seq;} }
 export Observed<T> observed<T>(T value,string instrument,int at_,int seq){return new Observed<T>{value:value,by:instrument,at_:at_,seq:seq};}
 export opaque struct Estimated<T> { T value;T spread;int at_;string method; T best(){return self.value;} T deviation(){return self.spread;} int as_of(){return self.at_;} string by_(){return self.method;} }

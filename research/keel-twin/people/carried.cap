@@ -1,0 +1,72 @@
+// People of Keel's athletes, moved by somebody else's joints. The body, face, hair, hands and clothes are those of research/keel-athletes as they stand today: nothing of them is copied here,
+// so whatever is made better there is better here the next time this is run.
+//   carried NUMBER FINE FIRST LAST STEP        reads poses.csv, writes carried.csv and carried1.csv on.   NUMBER: of anyone; FINE: 1000 as fine as can be, 3000 three times coarser, 0 to make nobody and only say how well the joints are met; rows FIRST to LAST of the poses, every STEPth
+//
+// poses.csv is what programs/kerbside_poses writes: how many rows, step, 18 joints, who, their height; then a row a moment, each the time, place, turn and the joints in mm, facing minus x with the left towards z.
+// carried.csv: how many moments and pages; then for each moment the time, place and turn as they came, and 64 bones of twelve numbers each: nine of a turn, 1/16384, and three of a shift, 1/32 mm.
+// carried1.csv and on, a page each: corners, triangles; for each corner its place at rest (1/32 mm), its normal (1/16384), its colour, what it is made of, four bones and four shares of 1024; then the triangles.
+// The two libraries share names and cannot be one program, so they meet in these files alone (lib/land/carried reads this one).
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct Figures_ { Tainted t;int i;bool ended;
+    int next(int most){int n=self.t.len();while(self.i<n&&self.t.at(self.i)!=45&&(self.t.at(self.i)<48||self.t.at(self.i)>57)){self.i+=1;}if(self.i>=n){self.ended=true;return 0;}bool below=self.t.at(self.i)==45;if(below){self.i+=1;}int v=0;while(self.i<n&&self.t.at(self.i)>=48&&self.t.at(self.i)<=57){v=m_min(v*10+self.t.at(self.i)-48,1<<30);self.i+=1;}if(below){v=-v;}return m_clamp(v,-most,most);}
+}
+// Whole numbers only, joined two by two, which is far quicker than one long line made longer.
+struct Table { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0};}
+// Hair of Keel's is tens of thousands of single hairs: one in so many is kept, at every ninth of its length, and made a lock LOCK wide, as people/written_down does. Cloth is gathered in cells WEAVE across; a program that follows light has no use for finer.
+const int LOCKS=5200;const int LOCK=150;const int WEAVE=144;const int A_PAGE=90000;
+struct Pages { Directory here;int corners;List<int> tri;Table t;int pages;int many;int all_;bool bad;
+    int corner(Paints p,Borne_ q,Stock_ of_,P3 at_,P3 way_,int v){Carved g=q.f;Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,of_,g.grain[v*3],g.grain[v*3+1],g.grain[v*3+2],0,0,0,at_.x,at_.y,at_.z,60,true);
+        self.t.add($"{at_.x},{at_.y},{at_.z},{way_.x},{way_.y},{way_.z},{(bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b)},{of_.matter},{q.bone[v*4]},{q.bone[v*4+1]},{q.bone[v*4+2]},{q.bone[v*4+3]},{q.share[v*4]},{q.share[v*4+1]},{q.share[v*4+2]},{q.share[v*4+3]}\n");self.corners+=1;return self.corners-1;}
+    // A page is a file of its own: corners, triangles, then both.
+    void turned(){if(self.tri.len()==0){return;}self.pages+=1;self.all_+=self.corners;self.many+=self.tri.len()/3;Table o=table_();o.add($"{self.corners},{self.tri.len()/3}\n");o.add(self.t.all());for(int i=0;i<self.tri.len();i+=3){o.add($"{self.tri[i]},{self.tri[i+1]},{self.tri[i+2]}\n");}
+        if(let name=validate_name($"carried{self.pages}.csv")){if(dir_write_csv(self.here,name,o.all())!=0){self.bad=true;}}else{self.bad=true;}self.corners=0;self.tri=new List<int>();self.t=table_();}
+    void piece(Paints p,Borne_ q){Carved g=q.f;int n=g.pos.len()/3;List<int> to=new List<int>(n,-1);bool gather=g.parts[0].matter==OF_CLOTH&&g.of_.len()>60000;Map<int> cell=new Map<int>();
+        for(int k=0;k<g.of_.len();k+=1){for(int z=0;z<3;z+=1){int v=g.tri[k*3+z];if(to[v]>=0){continue;}P3 a=p3(g.pos[v*3],g.pos[v*3+1],g.pos[v*3+2]);P3 u=p3(g.nor[v*3],g.nor[v*3+1],g.nor[v*3+2]);string key="";if(gather){int way_=0;if(m_abs(u.x)>m_abs(u.y)&&m_abs(u.x)>m_abs(u.z)){way_=2;if(u.x<0){way_=1;}}else if(m_abs(u.y)>m_abs(u.z)){way_=4;if(u.y<0){way_=3;}}else if(u.z<0){way_=5;}
+                    key=$"{(a.x+999936)/WEAVE},{(a.y+999936)/WEAVE},{(a.z+999936)/WEAVE},{way_},{g.of_[k]}";if(let w=cell.get(key)){to[v]=w;continue;}}
+                to[v]=self.corner(p,q,g.parts[g.of_[k]],a,u,v);if(gather){cell.set(key,to[v]);}}
+            int a=to[g.tri[k*3]];int b=to[g.tri[k*3+1]];int c=to[g.tri[k*3+2]];if(a==b||b==c||a==c){continue;}self.tri.push(a);self.tri.push(b);self.tri.push(c);if(self.corners>A_PAGE&&!gather){self.turned();to=new List<int>(n,-1);}}
+        if(self.corners>A_PAGE/2){self.turned();}}
+    void locks(Paints p,Borne_ q){Carved f=q.f;int many=0;int n=f.pos.len()/6;for(int i=0;i<n;i+=1){if(f.grain[i*6+1]==0){many+=1;}}int every=m_max(many/LOCKS,1);int hair=0;int i=0;while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/9,1);int last=-1;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
+            P3 a=p3(f.pos[e*6],f.pos[e*6+1],f.pos[e*6+2]);P3 b=p3(f.pos[e*6+3],f.pos[e*6+4],f.pos[e*6+5]);P3 side=one_long(less(b,a));P3 mid=half_way(a,b);int half=LOCK/2;if(e==to-1){half=LOCK/6;}P3 up=p3(f.nor[e*6],f.nor[e*6+1],f.nor[e*6+2]);
+            int c=self.corner(p,q,f.parts[0],along_by(mid,side,-half),up,e*2);self.corner(p,q,f.parts[0],along_by(mid,side,half),up,e*2);
+            if(last>=0){self.tri.push(last);self.tri.push(last+1);self.tri.push(c);self.tri.push(last+1);self.tri.push(c+1);self.tri.push(c);}last=c;}}i=to;}
+        println($"hair: {many} hairs, one in {every} kept");self.turned();}
+}
+int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
+// A joint in the athletes' own axes: to the left, up and ahead, 1/32 mm.
+P3 there_(List<int> j,int i){return p3(j[i*3+2]*PER_MM,j[i*3+1]*PER_MM,-j[i*3]*PER_MM);}
+P3 half_way(P3 a,P3 b){return p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);}
+int along_two(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+// Where the joint between two bones, a and b long, goes when one end is at `from` and the other at `to`: as near as can be to `near`.
+P3 bent(P3 from,P3 to,P3 near,int a,int b){P3 w=less(to,from);int d=m_clamp(whole_root_(along_two(w,w)),m_abs(a-b)+PER_MM,a+b-PER_MM);P3 z=one_long(w);int along=(a*a-b*b+d*d)/(2*d);int out_=whole_root_(m_max(a*a-along*along,0));P3 m=along_by(from,z,along);P3 n=less(near,from);int k=dot_(n,z);P3 side=one_long(less(near,along_by(from,z,k)));return along_by(m,side,out_);}
+int angle_(int up,int over){for(int d=0;d<180;d+=1){int a=d;for(int s=0;s<2;s+=1){if(s==1){a=-d;}int c=turn_cosine_(a*WHOLE_TURN/360)>>10;int e=turn_sine_(a*WHOLE_TURN/360)>>10;if(over*c+up*e>0&&m_abs(up*c-over*e)*100<=(over*c+up*e)){return a;}}}return 0;}
+void legs_and_arms(Stance p,Rig r,List<int> j){for(int s=0;s<2;s+=1){int m=3+s*3;int l=9+s*4;P3 e=bent(r.upper[s].o,there_(j,m+2),there_(j,m+1),r.arm,r.forearm);P3 u=less(e,r.upper[s].o);P3 v=less(there_(j,m+2),e);p.upper_arm(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.forearm(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);p.hand(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);
+        e=bent(r.thigh[s].o,there_(j,l+2),there_(j,l+1),r.leg,r.shank);u=less(e,r.thigh[s].o);v=less(there_(j,l+2),e);p.thigh(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.shin(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);P3 t=less(there_(j,l+3),there_(j,l+2));p.foot(s,t.x/PER_MM,(t.y+50*PER_MM)/PER_MM,t.z/PER_MM);}}
+// Hips on hips, shoulders over the shoulders, wrists and ankles where they are asked for: this body's own bones are a little longer or shorter, so it is asked a few times.
+Rig set_as(Physique b,Stance p,List<int> j){P3 hips=half_way(there_(j,9),there_(j,13));P3 across=less(there_(j,9),there_(j,13));P3 over=less(there_(j,3),there_(j,6));P3 want=half_way(there_(j,3),there_(j,6));P3 up=less(want,hips);int lean=angle_(up.z,up.y);
+    p.pelvis(angle_(-across.z,across.x),lean*4/10,-angle_(across.y,across.x)/2);p.chest(angle_(-over.z,over.x),lean,0);Rig r=rigged(b,p);
+    for(int turn_=0;turn_<7;turn_+=1){P3 h=half_way(r.thigh[0].o,r.thigh[1].o);r.shift(hips.x-h.x,hips.y-h.y,hips.z-h.z);if(turn_<5){P3 m=less(want,half_way(r.upper[0].o,r.upper[1].o));int ahead=dot_(m,r.pelvis.z)*57/(480*PER_MM);int aside=dot_(m,r.pelvis.x)*57/(480*PER_MM);
+            p.n[4]=m_clamp(p.n[4]+ahead*5/10,-60,75);p.n[7]=m_clamp(p.n[7]+ahead,-70,95);p.n[5]=m_clamp(p.n[5]+aside*5/10,-45,45);p.n[8]=m_clamp(p.n[8]+aside,-60,60);}
+        legs_and_arms(p,r,j);
+        // the eyes go where the joints look: joint 17 is what they are on, before the head
+        P3 g=less(there_(j,17),there_(j,2));p.n[9]=angle_(g.x,g.z);p.n[10]=m_clamp(angle_(-g.y,whole_root_(g.x*g.x+g.z*g.z))/2,-35,35);p.n[11]=p.n[8]/4;r=rigged(b,p);}
+    P3 h=half_way(r.thigh[0].o,r.thigh[1].o);r.shift(hips.x-h.x,hips.y-h.y,hips.z-h.z);return r;}
+Stance start_(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.palm(s,-a*96,-10,12);p.fingers(s,420,80,380);p.knee(s,a*8,0,99);}return p;}
+int main(){
+    List<Tainted> l=args(6,8,60);if(l.len()!=5){return 2;}int who=count_(l[0],5000);int fine=count_(l[1],6000);int first=count_(l[2],400);int last=count_(l[3],400);int by=count_(l[4],100);if(who<0||first<0||last<first||by<1){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let t=dir_read(here,"poses.csv",4194304)){
+        Figures_ f=new Figures_{t:t,i:0,ended:false};int rows=f.next(2000);int _step=f.next(100);int joints=f.next(18);int _who=f.next(100);int tall=f.next(2500);if(joints!=18||rows<1){println("poses.csv does not add up");return 3;}
+        Paints p=paints();Athlete a=anyone(who,p);a.coarse=fine;int woman_=0;if(a.b.woman){woman_=1;}println($"{a.b.tall} mm tall for joints of {tall}, woman {woman_}");MovingPerson w=new MovingPerson{b:a.b,rest:rigged(a.b,rest_pose()),l:new List<Borne_>(),rig:rigged(a.b,rest_pose()),sway:swaying(),lungs:lungs_of(a.b)};if(fine>=1000){w=moving_person(a,p);}else{lay_fingers(a.b,w.rest);}
+        Pages c=new Pages{here:here,corners:0,tri:new List<int>(),t:table_(),pages:0,many:0,all_:0,bad:false};
+        for(int i=0;i<w.l.len();i+=1){Borne_ q=w.l[i];if(q.f.parts.len()==0){continue;}int m=q.f.parts[0].matter;if(m==OF_HAIR&&q.f.of_.len()>60000){c.locks(p,q);}else{c.piece(p,q);}println($"piece {i}: matter {m}, {q.f.of_.len()} triangles, {c.many+c.tri.len()/3} kept so far");}
+        c.turned();
+        Table o=table_();int moments=0;Stance s=start_();int worst=0;
+        for(int k=0;k<rows&&k<=last;k+=1){int time=f.next(100000);int x=f.next(1000000);int y=f.next(1000000);int z=f.next(1000000);int turn_=f.next(1000000);List<int> j=new List<int>();for(int i=0;i<54;i+=1){j.push(f.next(10000));}if(f.ended){println("poses.csv stops short");return 3;}if(k<first||(k-first)%by!=0){continue;}
+            s=start_();Rig r=set_as(a.b,s,j);lay_fingers(a.b,r);for(int i=0;i<2;i+=1){worst=m_max(worst,m_max(far_apart(r.hand[i].o,there_(j,5+i*3)),far_apart(r.foot[i].o,there_(j,11+i*4)))/PER_MM);}if(fine<1000){P3 sh=less(half_way(r.upper[0].o,r.upper[1].o),half_way(there_(j,3),there_(j,6)));println($"{time}: shoulders off by {sh.x/PER_MM} {sh.y/PER_MM} {sh.z/PER_MM}; wrists {far_apart(r.hand[0].o,there_(j,5))/PER_MM} {far_apart(r.hand[1].o,there_(j,8))/PER_MM}, ankles {far_apart(r.foot[0].o,there_(j,11))/PER_MM} {far_apart(r.foot[1].o,there_(j,15))/PER_MM}; pelvis {s.n[3]} {s.n[4]} {s.n[5]} chest {s.n[6]} {s.n[7]} {s.n[8]} head {s.n[9]} {s.n[10]}");}
+            List<int> m=moves_between(w.rest,r);o.add($"{time},{x},{y},{z},{turn_}");for(int i=0;i<BORNE_BONES;i+=1){int q=i*12;o.add($",{m[q]>>6},{m[q+1]>>6},{m[q+2]>>6},{m[q+3]>>6},{m[q+4]>>6},{m[q+5]>>6},{m[q+6]>>6},{m[q+7]>>6},{m[q+8]>>6},{m[q+9]>>20},{m[q+10]>>20},{m[q+11]>>20}");}o.add("\n");moments+=1;}
+        if(fine<1000){return 0;}if(c.bad){return 4;}Table z=table_();z.add($"{moments},{c.pages}\n");z.add(o.all());if(dir_write_csv(here,"carried.csv",z.all())!=0){return 4;}
+        println($"{c.all_} corners, {c.many} triangles in {c.pages} files, {moments} moments; a wrist or an ankle is {worst} mm from its joint at worst");return 0;}}
+    println("no poses.csv");return 4;
+}
