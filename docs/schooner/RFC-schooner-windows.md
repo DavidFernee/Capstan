@@ -24,7 +24,8 @@ An app that draws a sheet of its own draws it inside its own frame, under its ow
 ## 2. A window is written in the plan
 
 `PlanProgram` gets one more number, `window`: how many pages of pixels the program has to show. As with `memory`, it must be
-said, there is no default, and a plan in which it does not fit is refused. Only an `App` can have one.
+said, there is no default, and a plan in which it does not fit is refused. Only an `App` can have one, and a plan with a window
+and no desktop is refused.
 
 There is no field for who may look at it. Its owner can write those pages and the desktop can read them; neither can run
 them, and nobody else has them at all. So a plan cannot say "Letters may see Anchor's window": there are no words for it.
@@ -48,8 +49,11 @@ keys, if its window is in front, and the pointer in the window's own coordinates
 always answers at once and never calls an app, so an app that hangs or crashes holds up nobody. Its window
 stays where it was, and the desktop says on the frame that it has stopped.
 
-So that an app need not keep asking, the desktop signals it when something has happened (a `Notification`, which the
-kernel has already). A signal carries no words.
+In the first version an app asks once in each of its turns. Later the desktop can signal it when something has happened (a
+`Notification`, which the kernel has already, but which needs a place in the plan). A signal carries no words.
+
+How late the desktop answers must not show what it was drawing for somebody else. So it first answers every app that is
+waiting, then draws, and goes on with unfinished drawing in its next turn. The files service (§4) needs the same care.
 
 An app is not told where its window is, what else is open, or what was pressed elsewhere. It cannot come to the front by
 itself. It can ask to be noticed, and then its flag on the shelf is marked.
@@ -71,14 +75,19 @@ seventh of the processor. The desktop's longest answer on an M2 took 0.45 s with
 |---|---|---|
 | A. Equal fixed parts | nothing leaks | far too slow on one core |
 | B. Time left over goes to whoever wants it | quick | programs can time each other, and two of them can talk that way |
-| **C. One timetable for each window that can be in front** | the window in front gets most of the time | the others are slow until they are brought forward |
+| **C. One extra part, for the window in front** | the window in front gets most of the time | the others are slow until they are brought forward |
 
-**C is proposed.** The timetables are fixed when the system starts, and they are all checked then. The only thing that
-changes from one to another is the person bringing a window to the front, which the desktop program tells the kernel. A program
-cannot cause it. It can learn from it that it is not in front, which it knows already. A program that has to go on
-in the background, such as a call in Aldis, says so in the plan and has its part in every timetable.
+**C is proposed.** There is one fixed timetable. Every program has a small part of its own in it, and there is one large part
+marked "front". The person bringing a window to the front, which the desktop tells the kernel, is the only thing that changes
+who has that part, and it changes at the end of a round. A plan's deadlines never count on it, so the check that every
+program gets its time stays as it is. A program that has to go on in the background, such as a call in Aldis, gets a larger
+part of its own.
 
-It is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
+A program cannot cause the change. It can learn from it that it is not in front, which it knows already. If the program in
+front ends, the part stays empty until the person presses something: if the next one came forward by itself, a program could
+tell another something by ending.
+
+This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
 first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
 
 ## 6. What has to be proved first
@@ -86,9 +95,9 @@ first version uses A with two apps. More cores help every way, and quicker drawi
 The theorem about memory (PC-5, `lib/hol/space.cap`) says that two programs that reach the same page are the same program. That
 stops being true, so it has to be replaced, not dropped. For every map that passes the check:
 
-1. if two programs reach the same page, it is a window's page, one is the app that the plan gives it to, and the other is
+1. each window's page has one program that can write it, the app that the plan gives it to, and one other that can read it,
    the desktop;
-2. the app can write it and the desktop cannot;
+2. every other page is reached by one program only, as now;
 3. nobody can run it, and nobody can turn that off;
 4. everything else that PC-5 says stays as it is.
 
@@ -103,14 +112,14 @@ one that draws a false strip or a false sheet.
 
 | Step | What | Who |
 |---|---|---|
-| W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6 | the rules and proofs with the microkernel's work, the plan and the pages here |
-| W-2 | An image with the desktop and two small apps, and the hostile ones of §6 | here |
+| W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
+| W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
-| W-4 | The timetables of §5, once David has decided | here, and a proof that every timetable keeps the plan's times |
+| W-4 | The front part of §5, once David has decided, with a proof that every program keeps its own time | with the microkernel's work |
 
 ## 8. Decisions
 
 | ID | Decision | State |
 |---|---|---|
 | WN-1 | Only the desktop can read a window, and only its owner can write it; two apps never share memory. | proposed; it follows from SE-D3 and RB-D9 |
-| WN-2 | The program in front gets most of the time, by timetables that are fixed at the start, and only the person changes which one is used (§5, C). | **David's to decide** |
+| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | **David's to decide** |
