@@ -1,0 +1,45 @@
+// spec: concurrency.actors
+// run: 101 Main still waits for an answer at got, and Keeper holds the Reply [CWE-833 prevented]
+// Concurrency P4: a program that would end with a request unanswered stops with an error. The Keeper
+// can still be reached, so its Reply is not refused for it.
+actor struct Keeper {
+    Reply<int>? kept;
+    new () { self.kept = none; }
+    behaviour ask(Reply<int> r) {
+        if (let old = self.kept) { old.refuse(); }
+        self.kept = r;
+    }
+}
+
+actor struct Main {
+    Link<Keeper>? keeper;
+    new (Budget budget) {
+        self.keeper = start(budget);
+        self.ask();
+    }
+    void ask() {
+        if (let k = self.keeper) {
+            if (let c = k.credit()) {
+                match (c.ask(reply_to(got))) {
+                    case Sent {}
+                    case Refused(credit, kept, _why) {
+                        credit.give_back();
+                        kept.release();
+                    }
+                }
+            }
+            self.keeper = k;
+        } else {
+            self.keeper = none;
+        }
+    }
+    behaviour got(Answer<int> _a) {}
+}
+
+Link<Keeper>? start(Budget b) {
+    match (spawn Keeper() with b) {
+        case Spawned(link) { return link; }
+        case Refused(back, _kept, _why) { back.give_back(); }
+    }
+    return none;
+}

@@ -1,0 +1,144 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency: a Secret and host handles that move to another actor, in a spawn, a send and an
+// answer; one that comes back when the send is refused; and an actor that ends with some in hand.
+// tests/actors/running.py sets CAPSTAN_TEST_TOKEN to "open sesame".
+actor struct Vault {
+    Secret key;
+    Directory? place;
+    new (Secret key) {
+        self.key = key;
+        self.place = none;
+    }
+    behaviour check(Tainted guess, Reply<bool> r) { r.answer(secret_eq(self.key, guess)); }
+    behaviour move_in(Directory d) { self.place = d; }
+    // Reading would wait, which no behaviour may: this only asks whether the directory is open.
+    behaviour look(Reply<int> r) {
+        int error = 0 - 99;
+        if (let d = self.place) { error = dir_error(d); }
+        r.answer(error);
+    }
+    // The key goes on to whoever asks, from the message it came in.
+    behaviour pass_on(Secret other, Reply<Secret> r) { r.answer(other); }
+    behaviour end() { stop(); }
+}
+
+actor struct Main {
+    int wrong;
+    int answers;
+
+    new (Budget budget) {
+        self.wrong = 0;
+        self.answers = 0;
+        // Replaced once every answer is right.
+        set_exit_status(9);
+        Directory? place = host_temp_directory();
+        if (let key = secret_env("CAPSTAN_TEST_TOKEN", 100)) {
+            Secret same = key;
+            // Too little heap: the spawn is refused, and the key is still here.
+            if (let small = budget.take(1, 100, 1)) {
+                match (spawn Vault(same) with small) {
+                    case Spawned(link) { link.release(); }
+                    case Refused(back, _kept, _why) {
+                        back.give_back();
+                        if (!secret_eq(key, taint("open sesame"))) { self.wrong = 1; }
+                    }
+                }
+            }
+        }
+        if (let key = secret_env("CAPSTAN_TEST_TOKEN", 100)) {
+            if (let b = budget.take_for(Vault)) {
+                match (spawn Vault(key) with b) {
+                    case Spawned(link) {
+                        if (let d = place) {
+                            if (let c = link.credit()) {
+                                match (c.move_in(d)) {
+                                    case Sent {}
+                                    case Refused(credit, _kept, _why) {
+                                        credit.give_back();
+                                        self.wrong = 3;
+                                    }
+                                }
+                            }
+                        }
+                        if (let other = secret_env("CAPSTAN_TEST_TOKEN", 100)) {
+                            if (let c = link.credit()) {
+                                match (c.pass_on(other, reply_to(returned))) {
+                                    case Sent {}
+                                    case Refused(credit, kept, _why) {
+                                        credit.give_back();
+                                        kept.release();
+                                        self.wrong = 4;
+                                    }
+                                }
+                            }
+                        }
+                        self.questions(link);
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        budget.give_back();
+    }
+
+    void questions(Link<Vault> v) {
+        if (let c = v.credit()) {
+            match (c.check(taint("open sesame"), reply_to(opened))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    credit.give_back();
+                    kept.release();
+                    self.wrong = 5;
+                }
+            }
+        }
+        if (let c = v.credit()) {
+            match (c.look(reply_to(looked))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    credit.give_back();
+                    kept.release();
+                    self.wrong = 6;
+                }
+            }
+        }
+        // Its key is in a field and the directory in another: stopping ends both.
+        if (let c = v.credit()) {
+            match (c.end()) {
+                case Sent {}
+                case Refused(credit, _kept, _why) { credit.give_back(); }
+            }
+        }
+        v.release();
+    }
+
+    behaviour returned(Answer<Secret> a) {
+        match (a) {
+            case Value(key) { if (!secret_eq(key, taint("open sesame"))) { self.wrong = 12; } }
+            case Refused(_why) { self.wrong = 13; }
+        }
+        self.done();
+    }
+
+    behaviour opened(Answer<bool> a) {
+        match (a) {
+            case Value(yes) { if (!yes) { self.wrong = 7; } }
+            case Refused(_why) { self.wrong = 8; }
+        }
+        self.done();
+    }
+
+    behaviour looked(Answer<int> a) {
+        match (a) {
+            case Value(n) { if (n != 0) { self.wrong = 10; } }
+            case Refused(_why) { self.wrong = 11; }
+        }
+        self.done();
+    }
+
+    void done() {
+        self.answers += 1;
+        if (self.answers == 3) { set_exit_status(self.wrong); }
+    }
+}
