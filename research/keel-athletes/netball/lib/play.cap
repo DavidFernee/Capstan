@@ -11,18 +11,18 @@ export struct Part_ { Nb f;Played g;int from_;int x;int z;int turn; }           
 export struct On_ { Able who;int team;int pos;Physique b;List<Part_> parts;List<Stance> l;
     Part_ part_at(int ms){int k=0;for(int i=0;i<self.parts.len();i+=1){if(self.parts[i].from_<=ms){k=i;}}return self.parts[k];}
     // A move after the last, where that left her and turned as that left her.
-    void then(Nb f,int at,int turn){Part_ q=self.parts[self.parts.len()-1];Stance e=set_down_(q,self.b,at-q.from_);Played g=f.on(self.b);Stance s=turned_(g.at(self.b,0),q.turn+turn);self.parts.push(new Part_{f:f,g:g,from_:at,x:e.n[0]-s.n[0],z:e.n[2]-s.n[2],turn:q.turn+turn});}
+    void then(Nb f,int at,int turn){Part_ q=self.parts[self.parts.len()-1];Stance e=set_down_(q,self.b,at-q.from_);Played g=f.on(self.b);Stance s=set_round_(g.at(self.b,0),q.turn+turn);self.parts.push(new Part_{f:f,g:g,from_:at,x:e.n[0]-s.n[0],z:e.n[2]-s.n[2],turn:q.turn+turn});}
 }
 // As a move has her, turned and set down on the court.
-Stance turned_(Stance s,int turn){Stance p=turned_round(s,turn);int a=turn*WHOLE_TURN/360;int c=turn_cosine_(a);int d=turn_sine_(a);p.n[0]=(s.n[0]*c+s.n[2]*d)>>20;p.n[2]=(s.n[2]*c-s.n[0]*d)>>20;return p;}
-Stance set_down_(Part_ q,Physique b,int ms){Stance p=turned_(q.g.at(b,ms),q.turn);p.n[0]=p.n[0]+q.x;p.n[2]=p.n[2]+q.z;return p;}
+Stance set_round_(Stance s,int turn){Stance p=turned_round(s,turn);int a=turn*WHOLE_TURN/360;int c=turn_cosine_(a);int d=turn_sine_(a);p.n[0]=(s.n[0]*c+s.n[2]*d)>>20;p.n[2]=(s.n[2]*c-s.n[0]*d)>>20;return p;}
+Stance set_down_(Part_ q,Physique b,int ms){Stance p=set_round_(q.g.at(b,ms),q.turn);p.n[0]=p.n[0]+q.x;p.n[2]=p.n[2]+q.z;return p;}
 On_ on_(int team,int pos,int born,Nb f,int at,int turn){Able a=netballer(pos,born);Physique b=a.body();On_ o=new On_{who:a,team:team,pos:pos,b:b,parts:new List<Part_>(),l:new List<Stance>()};o.parts.push(new Part_{f:f,g:f.on(b),from_:at,x:0,z:0,turn:turn});return o;}
 // Set down so that at one moment of her first move her hips are over a place.
 void hips_over_(On_ o,int ms,int x,int z){Part_ q=o.parts[0];Stance s=set_down_(q,o.b,ms-q.from_);q.x=q.x+x-s.n[0];q.z=q.z+z-s.n[2];}
-const int BLENDS=240;                                                                    // ms from the end of one move into the next
+const int BLEND_MS_=240;                                                                    // ms from the end of one move into the next
 Stance blended_(Stance a,Stance b,int w){Stance p=stance_between(a,b,w,1024);p.on=b.on;for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){int o=12+s*27+k*3;if(k!=7&&m_abs(p.n[o])+m_abs(p.n[o+1])+m_abs(p.n[o+2])>200){p.way_(s,k,p.n[o],p.n[o+1],p.n[o+2]);}}}return p;}
 // Every moment of her: the moves, then the feet held still, then her hands on the ball.
-void worked_out_(On_ o,int lasts){List<int> on=new List<int>();for(int t=0;t<=lasts;t+=MOMENT){Part_ q=o.part_at(t);Stance p=set_down_(q,o.b,t-q.from_);for(int k=1;k<o.parts.len();k+=1){Part_ w=o.parts[k];if(t>=w.from_&&t<w.from_+BLENDS){Part_ v=o.parts[k-1];int up=(t-w.from_)*1024/BLENDS;up=(up*up*(3072-2*up))>>20;p=blended_(set_down_(v,o.b,t-v.from_),p,up);}}o.l.push(p);on.push(q.f.m.on_at(t-q.from_));}stands_as(o.b,o.l,MOMENT,on);stands_as(o.b,o.l,MOMENT,on);
+void worked_out_(On_ o,int lasts){List<int> on=new List<int>();for(int t=0;t<=lasts;t+=MOMENT){Part_ q=o.part_at(t);Stance p=set_down_(q,o.b,t-q.from_);for(int k=1;k<o.parts.len();k+=1){Part_ w=o.parts[k];if(t>=w.from_&&t<w.from_+BLEND_MS_){Part_ v=o.parts[k-1];int up=(t-w.from_)*1024/BLEND_MS_;up=(up*up*(3072-2*up))>>20;p=blended_(set_down_(v,o.b,t-v.from_),p,up);}}o.l.push(p);on.push(q.f.m.on_at(t-q.from_));}stands_as(o.b,o.l,MOMENT,on);stands_as(o.b,o.l,MOMENT,on);
     for(int i=0;i<o.l.len();i+=1){int t=i*MOMENT;Part_ q=o.part_at(t);int _s=nb_hands(o.b,q.f,o.l[i],t-q.from_);}}
 P3 in_hand_(On_ o,int ms){Part_ q=o.part_at(ms);return held_place(o.b,stance_of_(o,ms),q.f.hold(ms-q.from_));}
 export Stance stance_of_(On_ o,int ms){int i=m_clamp(ms/MOMENT,0,o.l.len()-1);return o.l[i];}

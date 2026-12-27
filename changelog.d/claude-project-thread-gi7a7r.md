@@ -30,3 +30,11 @@
   were written again for it: feet stay where they are put, people turn and step instead of gliding, and batters brake before they turn.
   A whole ball of the match is watched for people, bats and stumps going through each other, by the rules of `keel-physics`. A batter gives way to a bowler
   who is after the ball, and a bowler who picks it up near the bat no longer winds up to throw. The people are the newest shared ones, whose toes bend.
+  The bat keeps clear of the batter's legs in every stroke, fielders' hands stop on top of the grass, and a batter turning for a second run goes wide of
+  whoever waits at the stumps.
+  The players are built as measured cricketers are, not as footballers, and the strokes were fitted again to those bodies. A batter's weight goes
+  over the front foot no harder than legs can push, and batters run between the wickets with the shared running all of Keel's athletes use.
+  A batter turning for a second run brakes about as hard as the ground allows, and a fielder with time to spare waits or takes another step, where they
+  used to leap.
+  A fielder gets up from the ball at a pace legs can do, hands no longer bend sideways at the wrist in a catch, and high catches far back leave the
+  arms room.

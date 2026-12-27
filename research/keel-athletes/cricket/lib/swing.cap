@@ -27,9 +27,9 @@ const int PROUD=qn(8,10000);const int RIDGE=qn(10,1000);               // 0.8 mm
 const int ON_RIDGE=qn(60,100);                                      // the share of the load the ridge takes: assumed, and set so that a seam nodding 14 degrees moves the ball about as much as Test bowlers do
 // How far round from the lowest place it touches, for each unit of lean; and the lean past which the leather beside the ridge lands first.
 int touches_round_(int round_){int c=q_div(2*q_mul(PROUD,round_),q_mul(RIDGE,RIDGE));return q_div(c,Q_ONE+c);}
-int ridge_leans_(int round_){int k=touches_round_(round_);int f=Q_ONE-k;int wide=q_div(RIDGE,round_);int lost=q_div(q_mul(f,f),q_mul(wide,wide))+q_div(q_mul(k,k),2*PROUD)/1000*q_to(round_,1000);return q_sqrt(q_div(Q_ONE,lost));}
+int leaned_in_(int round_){int k=touches_round_(round_);int f=Q_ONE-k;int wide=q_div(RIDGE,round_);int lost=q_div(q_mul(f,f),q_mul(wide,wide))+q_div(q_mul(k,k),2*PROUD)/1000*q_to(round_,1000);return q_sqrt(q_div(Q_ONE,lost));}
 // What the ground's push on the ball becomes, newtons: the sideways part.
-export P3 off_the_seam(Ball b){int s=b.lies.y.y;if(!b.down||q_abs(s)>ridge_leans_(b.round_)){return p3(0,0,0);}P3 a=p3(b.lies.y.x,0,b.lies.y.z);return v_by(way_of(a),-q_mul(ON_RIDGE,q_mul3(touches_round_(b.round_),s,b.ground_push.y)));}
+export P3 off_the_seam(Ball b){int s=b.lies.y.y;if(!b.down||q_abs(s)>leaned_in_(b.round_)){return p3(0,0,0);}P3 a=p3(b.lies.y.x,0,b.lies.y.z);return v_by(way_of(a),-q_mul(ON_RIDGE,q_mul3(touches_round_(b.round_),s,b.ground_push.y)));}
 // A millisecond of flight, seam and all.
 export void through_air(Ball b,Ground g,int wear){true_air(b,g,wear);b.speed=v_on(b.speed,off_the_seam(b),q_div(qn(1,1000),b.mass));}
 // The same, but the ball comes off the pitch as if it had no seam: what somebody watching it land expects of it.
