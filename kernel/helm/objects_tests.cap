@@ -305,6 +305,79 @@ test "a caller is released when its server is destroyed, and a late answer goes 
     assert(!runnable(p.k, p.client));
 }
 
+test "when a server ends, its caller, whoever waits to ask and whoever asks later all learn it" {
+    Pair p = pair();
+    Kernel k = p.k;
+    int second = new_thread(k, MEMORY, 20);
+    int endpoint = k.slots[own_slot(k, p.client, 0)].object;
+    int mine = OBJ_NONE;                        // the root's own slot for that endpoint
+    for (int s = 0; s < 20; s += 1) { if (works(k, ROOT, s) && object_at(k, ROOT, s) == endpoint && mine == OBJ_NONE) { mine = s; } }
+    assert(k_mint(k, ROOT, mine, MAY_SEND, 9, 21, 0) == KResult.Done);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(k_send(k, second, 0, just(2), nothing(), true, true) == KResult.Blocked);
+    assert(k_close(k, second, 0) == KResult.NotRunning && !runnable(k, second));        // nobody who waits closes anything
+    assert(k_close(k, p.server, 1) == KResult.NoCapability);
+    assert(k_close(k, p.server, 0) == KResult.Done);
+    assert(runnable(k, second) && k.pages[second].result == KResult.Cancelled);
+    assert(!runnable(k, p.client));             // the server has its question, and could still answer
+    assert(k_end(k, p.server) == KResult.Done);
+    assert(runnable(k, p.client) && k.pages[p.client].result == KResult.Cancelled);
+    assert(!runnable(k, p.server) && k_end(k, p.server) == KResult.NotRunning && own_slot(k, p.server, 0) == OBJ_NONE);
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.NoCapability);
+    assert(!works(k, ROOT, mine));
+}
+
+test "a spare that goes on in a server's place has its rights, no more, and nothing of what it was asked" {
+    Pair p = pair();
+    Kernel k = p.k;
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(k.pages[p.server].from_start == 0 && k.pages[p.server].count == 1);
+    assert(k_anew(k, p.server, 1) == KResult.Done);
+    assert(k.pages[p.server].count == 0 && runnable(k, p.client) && k.pages[p.client].result == KResult.Cancelled);
+    assert(k_reply(k, p.server, just(2)) == KResult.NoCapability);              // the question died with the one that had it
+    assert(k_anew(k, p.server, 0) == KResult.BadArgument);                      // the count never goes back
+    // The same doors, for the same people; and each side is told which start of the other it hears
+    assert(k_anew(k, p.client, 4) == KResult.Done);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.Blocked);
+    assert(k.pages[p.server].from_start == 4 && k.pages[p.server].words[0] == 3);
+    assert(k_reply(k, p.server, just(5)) == KResult.Done);
+    assert(k.pages[p.client].from_start == 1 && k.pages[p.client].words[0] == 5);
+    // What was sent keeps the count of when it was sent
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(6), nothing(), false, true) == KResult.Done);
+    assert(k_anew(k, p.client, 5) == KResult.Done && k.pages[p.server].from_start == 4);
+}
+
+test "a program that waits can be started afresh, and what it waited for is gone" {
+    Pair p = pair();
+    Kernel k = p.k;
+    // One that waits for a question
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_anew(k, p.server, 1) == KResult.Done && runnable(k, p.server));
+    assert(k_send(k, p.client, 0, just(1), nothing(), false, false) == KResult.WouldBlock);     // nobody receives any more
+    // One that waits to ask: the question is never heard
+    assert(k_send(k, p.client, 0, just(2), nothing(), true, true) == KResult.Blocked);
+    assert(k_anew(k, p.client, 1) == KResult.Done && runnable(k, p.client));
+    assert(k_receive(k, p.server, 0, OBJ_NONE, false) == KResult.WouldBlock);
+    // One that waits for its answer: the answer to the old start does not reach the new one, also when that has asked again
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.Blocked);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].from_start == 1);
+    assert(k_anew(k, p.client, 2) == KResult.Done && runnable(k, p.client));
+    assert(k_send(k, p.client, 0, just(4), nothing(), true, true) == KResult.Blocked);
+    assert(k_reply(k, p.server, just(33)) != KResult.Done && !runnable(k, p.client));
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].from_start == 2 && k.pages[p.server].words[0] == 4);
+    assert(k_reply(k, p.server, just(44)) == KResult.Done && k.pages[p.client].words[0] == 44);
+}
+
+test "only who may receive on an endpoint can close it" {
+    Pair p = pair();
+    assert(k_close(p.k, p.client, 0) == KResult.NotAllowed && works(p.k, p.client, 0) && works(p.k, p.server, 0));
+    assert(k_close(p.k, ROOT, MEMORY) == KResult.NotAllowed && works(p.k, ROOT, MEMORY));
+}
+
 test "memory used again brings nothing back: no capability, no place in a queue" {
     Kernel k = booted();
     assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 5, 3) == KResult.Done);

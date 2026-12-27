@@ -19,10 +19,11 @@ it came from the card: the network program authenticates and encrypts everything
 ## 2. A site is written in the plan
 
 `Plan.sites` holds pairs of a program and a name, such as `weather.example`. A name is a whole one, in lower case, as it goes on
-the wire. There is no word for "any site", for all sites below a name, for an address or for a port. A plan is refused if
+the wire. There is no word for "any site", for an address or for a port. An entry can cover the names below it as well, so that `gov.au` stands for
+every name that ends in `.gov.au` (`below`): for the browser's role only, by David's decision of 28 December. A plan is refused if
 
 - a program is linked to the network and has no site, or has a site and is not linked to it;
-- a site is given twice, or its name is not a name;
+- a site is given twice, or its name is not a name, or `below` is said for any program but a `Browser`;
 - there is a card and no network program that is linked to it.
 
 The kernel tells the list to the network program alone, one site at a time (`ASK_SITE`), each with the badge that the kernel itself
@@ -34,9 +35,26 @@ puts on that program's requests. A program cannot choose its badge, so it cannot
 the name and the address of the directory that is asked where a site is. The network program alone can ask the kernel for it
 (`place_of_plan` in `kernel/helm/wire.cap`), and nothing that comes over the wire changes it.
 
-A plan with sites and no such place is refused, and so is one with a place and no sites. The two addresses must be those of single
-machines, on the internet (`2000::/3`) or on a network of one's own (`fd00::/8`), and not the same; the router's card that of one card; and the
+A plan with sites and no such place is refused, and so is one with a place and no sites. The machine's address must be that of a single
+machine, on the internet (`2000::/3`) or on a network of one's own (`fd00::/8`). The directory's must be another one on the internet, because the
+network program reaches nothing else; the router's card that of one card; and the
 directory's name a whole name, as a site's. The date is not here: the last section says why it is still open.
+
+### 2.2 The browser's two windows
+
+People open sites that nobody listed. David decided on 28 December 2026: **one site per approval**. So there are two programs:
+
+| Role | Its sites | It keeps |
+|---|---|---|
+| `Browser` | the plan's list, whose entries may cover the names below them; 256 entries at most in a plan | what an app keeps |
+| `Visitor`, one of them | none in the plan. The person approves one site, for one start of the program | nothing: it is started afresh for each approval, with wiped memory at new places ([robot RFC](RFC-schooner-robot.md) §9.4) |
+
+The approval goes from the desktop to the network program by a door of its own, `Approve`. It names the site and the start that it is for.
+The network program knows the visitor's badge from the kernel (`place_of_plan`), and the start from what the kernel puts beside
+the badge, so a grant for one start is worth nothing to another. Holding to that is the network program's duty, as holding to the list is.
+
+A plan is refused if it has two visitors, or a visitor with a site, a spare, or no link to the network; if a visitor is there and the desktop is not
+linked to `Approve`, or the other way round; and if the visitor and the network program are on different cores.
 
 ## 3. The rules, and how far each is shown
 
@@ -48,6 +66,8 @@ directory's name a whole name, as a site's. The date is not here: the last secti
 | NP-4 | Only the card's program can touch the card. | tested; the same page tables as in the proof of `lib/hol/space.cap`, but the card's page is not in that proof |
 | NP-5 | Only IPv6 frames pass, both ways, and out only under the card's own address. | tested. The card's program enforces it |
 | NP-6 | Nothing on the bus but the card is on, and the card cannot reach memory by itself. | tested; see §4 |
+| NP-7 | Only the desktop can approve a site. | proved (`approve`, the same file) |
+| NP-8 | A visitor has no site in the plan, and starts afresh in wiped memory at new places. | tested (`kernel/helm/plan_tests.cap`, `tests/helm/visit.py`); that its new map shares no memory is proved (`lib/hol/space.cap`) |
 
 `tests/helm/network.py` is the other end of the wire. It exchanges 72 real frames of 60 to 1,514 bytes with the board and sends others
 that may not pass; it reads the bus's settings while the board runs, after it turned another device on before the kernel started; and it
@@ -75,11 +95,14 @@ to ask for a card without one.
   from; so it could measure others through what they share in the processor. It runs in a slot of its own.
 - Frames that come are fetched when the network program asks. If it does not ask, the card's memory fills up and frames are lost.
 
+- **A desktop that was taken over could approve a site that nobody approved.** The kernel knows that the person pressed something, not what for. The message on
+  `Approve` leaves room for a signed statement from what the person signs in with (#1448, §9a), which would close this. Until then the desktop is trusted with it.
+- An entry with `below` trusts whoever hands out the names below it. One such as `com.au` would let in anybody who buys a name there, and the plan does not
+  know which names are sold like that. A name of one part, such as `com`, is refused. That is why only the browser can have such an entry.
+
 ## 6. What is not there yet
 
 - **The network program.** Its protocols are pull request #1465. The one in `kernel/network_test_stack.cap` only tests the way to the card.
-- **Its own address, and the router's.** NW-D2's networks give them authenticated or in a table set up beforehand. The plan has no place for such a table yet.
 - **The date.** Certificates need it, and Schooner has none. A date taken from the network without proof would let old certificates pass.
 - **A PC.** The card's ports are reached by special instructions there. A plan with a card is refused on a PC.
-- **The browser.** It opens sites that no plan can name. That needs a rule of its own, which is David's to decide: until then a browser is a
-  program with a list like any other.
+- **The browser itself.** Its two roles are there (§2.2), and no browser runs in them yet. Neither has a window until windows get their pages (WN, W-2).
