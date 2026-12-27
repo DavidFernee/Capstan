@@ -100,7 +100,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 ## What is not right yet
 
 - A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
-- Where she travels forwards on pointe her feet run side by side, 9 cm apart; a dancer's pass closer.
+- The folds of her tights at a bent knee are set by eye. Nothing folds in the bodice, which is boned.
 - Her armpits are lumpy when her arms hang, and her hands and feet are plainer than a dancer's.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. 

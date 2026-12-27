@@ -1,0 +1,88 @@
+// Whole numbers read out of a text that comes from outside the program: a file of a movement, a match or a tackle written down earlier.
+//
+//   Received r = received(text);                                     // or what lib/sender wrote, a number at a time
+//   r.next(4)   r.left()   r.bad                                     // the next, that four bytes would hold; how many are to come; true once one was not there
+//
+//   if (let rows = figures_in(text, 44, 90)) { rows[2][5] ... }      // 44 is a comma, 32 a space; no more than 90 numbers in a row
+//
+// One row for each line that has any. A line that begins with # is a remark and is left out. Nothing is given back at all if anything else in the text is not
+// a whole number, or if it is longer than was allowed for. After this the numbers are the program's own, and may be used anywhere a number may.
+const int MOST_LINES_OF_FIGURES = 1000000;
+
+export List<List<int>>? figures_in(Tainted text, int between, int most) {
+    List<List<int>> rows = new List<List<int>>();
+    if (let lines = text_split(text, 10, MOST_LINES_OF_FIGURES)) {
+        for (int i = 0; i < lines.len(); i += 1) {
+            Tainted line = lines[i];
+            if (line == "" || text_starts_with(line, taint("#"))) { continue; }
+            if (let row = figures_of_(line, between, most)) { rows.push(row); } else { return none; }
+        }
+        return rows;
+    }
+    return none;
+}
+
+List<int>? figures_of_(Tainted line, int between, int most) {
+    List<int> row = new List<int>();
+    if (let words = text_split(line, between, most)) {
+        for (int k = 0; k < words.len(); k += 1) {
+            if (let n = validate_int(words[k])) { row.push(n); } else { return none; }
+        }
+        return row;
+    }
+    return none;
+}
+
+// The numbers in the first line of a text, whatever words stand among them: "rate 50 stature 1650 leg 762" gives 50, 1650 and 762.
+export List<int> figures_among(Tainted text, int most) {
+    List<int> found = new List<int>();
+    if (let lines = text_split(text, 10, MOST_LINES_OF_FIGURES)) {
+        if (let words = text_split(lines[0], 32, most)) {
+            for (int k = 0; k < words.len(); k += 1) { if (let n = validate_int(words[k])) { found.push(n); } }
+        }
+    }
+    return found;
+}
+
+// What lib/sender wrote, in the order it was sent. A text that is anything else, or was cut short, has nothing in it, and is bad from the start.
+export struct Received {
+    List<int> all;
+    int at_;
+    bool bad;
+    // The next number, which has to be one that so many bytes would hold; if it is not, or there is none, nought, and it is bad from then on.
+    int next(int bytes) {
+        if (self.bad || self.at_ >= self.all.len()) {
+            self.bad = true;
+            return 0;
+        }
+        int v = self.all[self.at_];
+        self.at_ += 1;
+        if (v < 0 || v >= (1 << (bytes * 8))) {
+            self.bad = true;
+            return 0;
+        }
+        return v;
+    }
+    int left() { return self.all.len() - self.at_; }
+}
+export Received received(Tainted text) {
+    List<int> all = new List<int>();
+    if (!text_ends_with(text, taint("\n"))) { return new Received{all: all, at_: 0, bad: true}; }
+    if (let lines = text_split(text, 10, MOST_LINES_OF_FIGURES)) {
+        for (int i = 0; i + 1 < lines.len(); i += 1) {
+            if (let words = text_split(lines[i], 32, 32)) {
+                for (int k = 0; k < words.len(); k += 1) {
+                    if (let n = validate_int(words[k])) {
+                        all.push(n);
+                    } else {
+                        return new Received{all: new List<int>(), at_: 0, bad: true};
+                    }
+                }
+            } else {
+                return new Received{all: new List<int>(), at_: 0, bad: true};
+            }
+        }
+        return new Received{all: all, at_: 0, bad: false};
+    }
+    return new Received{all: all, at_: 0, bad: true};
+}

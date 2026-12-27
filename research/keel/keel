@@ -8,6 +8,8 @@
 #   research/keel/keel files people physics     the files those libraries are made of
 #   research/keel/keel together people physics  can these be used in one program?
 #   research/keel/keel tidy my.cap ...          opens out crowded code, one statement to a line; no word is changed
+#   research/keel/keel current [BRANCH]         are the people here the newest there are? Ask before drawing a picture for anybody
+#   research/keel/keel bodies [BRANCH]          which files draw somebody's skin themselves, instead of asking for a person
 #   research/keel/keel stale                    which programs have changed underneath since they were last built
 #   research/keel/keel rebuild [NAME ...]       makes those again, and checks each
 #   research/keel/keel lacks BRANCH             what a branch improved in the shared folders that has not come back here
@@ -96,6 +98,34 @@ compile() {      # PROGRAM WHERE-TO
 # Whether any of these libraries is too large for the native compiler: its card then says "by: c".
 by_way_of_c() { for library in "$@"; do [ "$(about "$library" by)" != c ] || return 0; done; return 1; }
 
+# The newest line of a list of published people: number | day | what is new.
+newest() { grep '^[0-9][0-9]* |' | head -1; }
+# Whether the people here, or on a branch, are the newest there are. The list they are held against is fetched at most once in ten minutes; without a network the last one fetched will do.
+current() {
+    mkdir -p "$STORE"; kept=$STORE/published; whose=${1:-}
+    if [ -z "$(find "$kept" -mmin -10 2>/dev/null)" ]; then
+        from_=$(sed -n 's/^branch: *//p' $KEEL/published 2>/dev/null)
+        if GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$from_" 2>/dev/null && git show "FETCH_HEAD:$KEEL/published" > "$kept.new" 2>/dev/null; then git log -1 --format=%H FETCH_HEAD -- $KEEL/published > "$kept.at"; mv "$kept.new" "$kept"
+        else rm -f "$kept.new"; [ -s "$kept" ] || { echo "cannot tell whether these are the newest people: the list of them could not be fetched"; return 2; }; fi
+    fi
+    if [ -n "$whose" ]; then have=$(git show "$whose:$KEEL/published" 2>/dev/null | newest || true); else have=$(newest < $KEEL/published); whose="this copy"; fi
+    have=${have%% |*}; last=$(newest < "$kept")
+    if [ "${have:-0}" -ge "${last%% |*}" ]; then echo "up to date: $whose has people number $have"; return 0; fi
+    echo "OUT OF DATE: $whose has people number ${have:-0}, and number ${last%% |*} is out. Merge $(cut -c1-9 "$kept.at") before drawing anybody. What it has not got:"
+    grep '^[0-9][0-9]* |' "$kept" | while IFS='|' read -r number day new; do [ $number -le "${have:-0}" ] || echo "   $(echo $number), of$day:$new"; done
+    return 1
+}
+# Files that colour or cut somebody's skin themselves, by the names of the functions that do.
+draws_skin='own_parts\(|own_colours\(|stock_of\(OF_SKIN'
+listed() { sed -n "s/^\([^#|]*[^ |]\) *| *$1 *|.*/\1/p" $KEEL/bodies; }
+bodies() {      # [BRANCH]
+    bad=0; found=$(git grep -lE "$draws_skin" ${1:+"$1"} -- 'research/*.cap' | sed "s#^${1:-}:##")
+    for file in $found; do
+        if listed shared | grep -qxF "$file"; then :; elif listed apart | grep -qxF "$file"; then echo "to be moved   $file: $(sed -n "s#^$file *| *apart *| *##p" $KEEL/bodies)"
+        else echo "ITS OWN SKIN  $file: ask for a person instead (person_for, anyone, moving_person), or say in $KEEL/bodies why not"; bad=1; fi
+    done; return "$bad"
+}
+
 # A program's card, in programs/: what it uses, and how it is made and checked.
 told() { sed -n "s/^$2: *//p" "$1"; }
 programs_named() { if [ $# -eq 0 ]; then ls "$PROGRAMS"/*; else for one in "$@"; do [ -f "$PROGRAMS/$one" ] || stop "there is no program called '$one'"; echo "$PROGRAMS/$one"; done; fi; }
@@ -135,7 +165,12 @@ build)
 check)
     [ $# -eq 2 ] || stop "which program?"
     scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
-    program=$(from_top "$2"); compile "$program" "$scratch/program" && echo "no mistakes found in $2" ;;
+    program=$(from_top "$2")
+    if grep -qE "$draws_skin" "$program" && ! listed shared | grep -qxF "$program"; then stop "$program draws somebody's skin itself. Ask for a person instead: person_for, anyone or moving_person, who are always properly dressed"; fi
+    compile "$program" "$scratch/program" || exit 1; echo "no mistakes found in $2"
+    current > "$scratch/people" || cat "$scratch/people" ;;
+current) shift; current "$@" ;;
+bodies) shift; bodies "$@" ;;
 together)
     shift; [ $# -ge 2 ] || stop "name two libraries or more"
     scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT

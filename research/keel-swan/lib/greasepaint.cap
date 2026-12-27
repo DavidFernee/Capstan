@@ -10,7 +10,7 @@
 export const int PAINT_FROM=1000;
 int share_in_(int v,int lo,int hi){return m_clamp((v-lo)*1024/m_max(hi-lo,1),0,1024);}
 // 1024 within `half` of nothing, and away to nothing over `soft` more.
-int about_(int v,int half,int soft_){return 1024-share_in_(m_abs(v),half,half+soft_);}
+int round_line_(int v,int half,int soft_){return 1024-share_in_(m_abs(v),half,half+soft_);}
 export void painted_face(Carved f,Sculptor s){
     At_ h=s.f;int u=s.u;Face_ face=s.face;
     for(int i=0;i<f.pos.len();i+=3){P3 near_=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int hair_=f.grain[i+2];
@@ -27,9 +27,9 @@ export void painted_face(Carved f,Sculptor s){
             // Below, from the middle outwards, soft.
             int under=low-y;if(under> -8&&under<30){int w=(((1024-share_in_(under,3,13))*m_min(share_in_(t,-40,50),1024-share_in_(t,96,120)))>>10)*620/1024;black=m_max(black,w);}
             // The lid itself, and the fold over it.
-            int up=y-top;if(up>0){int fold=(about_(up-62,16,34)*m_min(share_in_(t,-90,10),1024-share_in_(t,100,150)))>>10;shade=fold*430/1024;int lid=((1024-share_in_(up,46,70))*m_min(share_in_(t,-10,90),1024-share_in_(t,100,140)))>>10;shade=m_max(shade,lid*330/1024);}}
+            int up=y-top;if(up>0){int fold=(round_line_(up-62,16,34)*m_min(share_in_(t,-90,10),1024-share_in_(t,100,150)))>>10;shade=fold*430/1024;int lid=((1024-share_in_(up,46,70))*m_min(share_in_(t,-10,90),1024-share_in_(t,100,140)))>>10;shade=m_max(shade,lid*330/1024);}}
         // Warmth from under the cheekbone up towards the ear.
-        int out_=m_abs(x);if(out_>220&&y<20&&y> -620){int line=-330+(out_-300)*45/100;int w=(about_(y-line,40,170)*m_min(share_in_(out_,230,420),1024-share_in_(out_,640,760)))>>10;f.grain[i]=f.grain[i]+w*150/1024;}
+        int out_=m_abs(x);if(out_>220&&y<20&&y> -620){int line=-330+(out_-300)*45/100;int w=(round_line_(y-line,40,170)*m_min(share_in_(out_,230,420),1024-share_in_(out_,640,760)))>>10;f.grain[i]=f.grain[i]+w*150/1024;}
         if(f.grain[i+1]>300){f.grain[i+1]=m_min(1000,f.grain[i+1]*13/10);}
         int dark=m_max(f.grain[i+2],shade);if(black>60){dark=PAINT_FROM+black*900/1024;}f.grain[i+2]=dark;}
 }
