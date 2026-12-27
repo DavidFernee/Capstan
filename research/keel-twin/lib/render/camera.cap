@@ -7,6 +7,9 @@
 // machine in clear light wants the opposite. Here colours keep their strength up to the highlights, shadows go down to black, and what is
 // brighter than the paper can show spreads a little round itself, as it does in glass.
 export Lens sharp_at(Lens l,int iris,P3 at_){P3 d=p_sub(at_,l.eye);l.iris=iris;l.focus=m_max((d.x*(l.ahead.x/64)+d.y*(l.ahead.y/64)+d.z*(l.ahead.z/64))/16384,300);return l;}
+// From inside a cab the day outside is ten times as bright as the seats. A photographer lights the room or joins two exposures; this does the same to the light itself:
+// whatever would print brighter than about a third of white is brought down: eight times as bright becomes a little over twice. Its colour stays.
+export List<int> held_back(List<int> light,int exposure){List<int> l=new List<int>();int top=m_max(320*1000/m_max(exposure,1),1);for(int i=0;i<light.len();i+=3){int m=m_max(light[i],m_max(light[i+1],light[i+2]));if(m<=top){for(int c=0;c<3;c+=1){l.push(light[i+c]);}continue;}int k=m_isqrt(1048576/m*top+1048576%m*top/m);k=k*m_isqrt(m_isqrt(k*1024)*1024)/1024;for(int c=0;c<3;c+=1){l.push(light[i+c]*k/1024);}}return l;}
 // How light becomes tone: contrast, thousandths, about middle grey, bending over towards white. By the square root of the light, as in render/path.
 List<int> print_curve_(int contrast){List<int> l=new List<int>();for(int i=0;i<4096;i+=1){int x=q_max(qn(i*i,524288),qn(1,1000000));int e=q_div(q_ln(q_div(x,qn(18,100))),qn(6931472,10000000));int k=qn(105,1000);if(e>0){k=qn(235,1000);}
         int t=q_div(e,Q_ONE+q_pow(q_mul(q_abs(e),k)+1,qn(170,100)));int y=q_mul(qn(18,100),q_exp(q_mul(q_mul(t,qn(contrast,1000)),qn(6931472,10000000))));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}l.push(q_to(y,4080));}return l;}

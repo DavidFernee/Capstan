@@ -28,7 +28,10 @@ export Rescue electric_pumper(int turned){Rescue e=rescue("Electric pumper",8000
     int _h=lid_on(w,0,m,"engine hatch",ABOVE,rounded_off(oblong(4650,-590,6150,590),40),2700,WIDE,p3(5400,2860,-590),ALONG_HER,-7500,new List<Band>());hatch_room_(s,4650,6150,590,1700,2836);
     belly_under(s,c,190,980,TRIM,0x0E0F10);box(s,TRIM,0x0E0F10,p3(600,300,0),300,80,900);belly_under(s,c,2300,5380,TRIM,0x0E0F10);belly_under(s,c,6620,7770,TRIM,0x0E0F10);
     rt_inside_(e,s);rt_roof_(e,s);works_(e);carry(w,0,m,b);
-    e.light_axle(t,GEARED_HUB,RT_FRONT,2020,true,turned);e.light_axle(t,GEARED_HUB,RT_REAR,2020,false,turned+130);e.base=RT_REAR-RT_FRONT;return e;}
+    e.light_axle(t,GEARED_HUB,RT_FRONT,2020,true,turned);e.light_axle(t,GEARED_HUB,RT_REAR,2020,false,turned+130);e.base=RT_REAR-RT_FRONT;
+    // Couplings: colours as on the pumper, green for water in and orange for water out. Bores by eye.
+    for(int k=-1;k<=1;k+=2){string side="left";if(k<0){side="right";}int x=RT_END-40;e.joins("water in, "+side,0,p3(x+120,730,330*k),p3(1,0,0),125,true);e.joins("water out, "+side,0,p3(x+104,738,90*k),p3(1,0,0),65,false);}
+    e.joins("monitor",e.part_called("cannon lift"),p3(370,3012,-206),p3(-1,0,0),60,false);return e;}
 // A place on her front, so far proud of it: flat across the middle, cut back at the corners.
 P3 rt_on_(Motor m,int z,int y,int proud){int a=m_abs(z);int x=m.front_at(300,y);if(a>RT_CUT){int t=(a-RT_CUT)*RT_IN/(RT_HALF-RT_CUT);int s0=m.c.x0+m.c.bow;x+=t+(m.c.shifted(s0+t,y*64)-m.c.shifted(s0,y*64))/64;}return p3(x-proud,y,z);}
 void cut_both_(Motor m,string l,int hi,int proud,int mat,int left,int right){List<P3> a=outline_of(l);for(int k=-1;k<=1;k+=2){List<P3> q=new List<P3>();for(int i=0;i<a.len();i+=1){q.push(p3(a[i].x*k,a[i].y,0));}int rgb=left;if(k<0){rgb=right;}m.piece(ALONG,wrapped(q),-WIDE,hi,proud,mat,rgb);}}
@@ -94,14 +97,14 @@ void rt_livery_(Motor m,List<Band> b){Soup s=m.plain;Coach c=m.c;
 void camera_arm_(Motor m,int k){Soup s=m.loose;tube(s,TRIM,0x141517,p3(560,2480,1150*k),p3(570,2500,1240*k),24,20,12,true);cushion(s,TRIM,0x141517,p3(560,2500,1262*k),92,48,44,0,16);tube(s,GLASS,0x20262C,p3(646,2496,1262*k),p3(656,2496,1262*k),24,24,16,true);tube(s,TRIM,0x101113,p3(300,2410,1160*k),p3(60,2346,1270*k),14,11,10,true);tube(s,TRIM,0x101113,p3(60,2346,1270*k),p3(-90,2338,1230*k),12,20,10,true);}
 void lips_(Motor m,List<P3> l,int wide){for(int k=-1;k<=1;k+=2){for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];int y0=m_max(a.y,215);int y1=m_max(b.y,215);P3 d=p_unit(p_sub(b,a));int za=(m.c.out_at(a.x,y0)+12)*k;int zb=(m.c.out_at(b.x,y1)+12)*k;int ux=d.y*wide/16384;int uy=-d.x*wide/16384;quad(m.plain,0,PAINT,LIME,p3(a.x,y0,za),p3(b.x,y1,zb),p3(b.x+ux,m_max(y1+uy,200),zb),p3(a.x+ux,m_max(y0+uy,200),za),0,0,9,9);}}}
 // Three lockers a side, the middle one over the wheel. Their shutters are red, with a lime panel and two words on the middle one.
-void rt_lockers_(Rescue e,Motor m){Machine w=e.w;int deep=560;for(int k=-1;k<=1;k+=2){string side="left locker ";if(k<0){side="right locker ";}int a=MIXED;int d=HOSES;int f=TOOLS;if(k<0){a=TOOLS;d=BRANCHES;f=HOSES;}
-        shutter_locker(w,0,m,side+"1",3536,5190,268,2384,k,deep,a,FIRE_RED);Soup s=w.plain(w.parts.len()-1);int z=m.c.out_at(4300,1500)-10;P3 way=p3(k,0,0);painted_(s,spell("ELECTRIC"),p3(4363,1700,z*k),way,p3(0,1,0),170,LIME);painted_(s,spell("FIRE TRUCK"),p3(4363,1440,z*k),way,p3(0,1,0),170,LIME);
-        shutter_locker(w,0,m,side+"2",5278,6602,1180,2384,k,deep,d,FIRE_RED);Soup q=w.plain(w.parts.len()-1);panelled_(q,1256,2182,LIME);painted_(q,spell("FIRE"),p3(5940,1780,z*k),way,p3(0,1,0),270,FIRE_RED);painted_(q,spell("RESCUE"),p3(5940,1420,z*k),way,p3(0,1,0),270,FIRE_RED);
+void rt_lockers_(Rescue e,Motor m){Machine w=e.w;int deep=560;for(int k=-1;k<=1;k+=2){string side="left locker ";if(k<0){side="right locker ";}int a=CARRIED;int d=BRANCHES;int f=BREATHING;if(k<0){a=TOOLS;d=SALVAGE;f=FLAKED;}
+        shutter_locker(w,0,m,side+"1",3536,5190,268,2384,k,deep,a,FIRE_RED);Soup s=w.plain(w.parts.len()-1);int z=m.c.out_at(4363,1326)-17;P3 way=p3(k,0,0);painted_(s,spell("ELECTRIC"),p3(4363,1700,z*k),way,p3(0,1,0),170,LIME);painted_(s,spell("FIRE TRUCK"),p3(4363,1440,z*k),way,p3(0,1,0),170,LIME);
+        shutter_locker(w,0,m,side+"2",5278,6602,1180,2384,k,deep,d,FIRE_RED);Soup q=w.plain(w.parts.len()-1);panelled_(q,1256,2182,LIME);int z2=m.c.out_at(5940,1782)-17;painted_(q,spell("FIRE"),p3(5940,1780,z2*k),way,p3(0,1,0),270,FIRE_RED);painted_(q,spell("RESCUE"),p3(5940,1420,z2*k),way,p3(0,1,0),270,FIRE_RED);
         shutter_locker(w,0,m,side+"3",6670,7526,690,2384,k,deep,f,FIRE_RED);box(m.plain,ALLOY,0xAEB2B5,p3(7098,660,(RT_HALF+2)*k),424,24,6);}}
 // Slats between two heights take another colour.
 void panelled_(Soup s,int y0,int y1,int rgb){for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==ALLOY&&s.t[i+4]>=y0&&s.t[i+9]>=y0&&s.t[i+4]<=y1&&s.t[i+9]<=y1&&s.t[i+2]!=0xC4C8CA){int old=s.t[i+2];int was=FIRE_RED;if(old==was){s.t[i+2]=rgb;}else{s.t[i+2]=shade_by(rgb,45);}}}}
 // Her back: a shutter over a deep room, inlets under it, lamps up both sides, a ladder to the roof.
-void rt_back_(Rescue e,Motor m){Machine w=e.w;Soup s=m.plain;int x=RT_END-40;back_shutter_locker(w,0,m,"back shutter",600,930,2230,669,HOSES,FIRE_RED);
+void rt_back_(Rescue e,Motor m){Machine w=e.w;Soup s=m.plain;int x=RT_END-40;back_shutter_locker(w,0,m,"back shutter",600,930,2230,669,FLAKED,FIRE_RED);
     box(s,TRIM,0x15171A,p3(x+30,740,0),16,150,640);for(int k=-1;k<=1;k+=2){tube(s,ALLOY,0xB4B8BB,p3(x,730,330*k),p3(x+96,730,330*k),84,84,28,true);tube(s,PAINT,0x2A7A48,p3(x+94,730,330*k),p3(x+120,730,330*k),94,94,28,true);tube(s,ALLOY,0x8E9295,p3(x+110,730,330*k-118),p3(x+110,730,330*k+118),12,12,8,true);tube(s,ALLOY,0xB4B8BB,p3(x,760,90*k),p3(x+80,740,90*k),42,40,20,true);tube(s,PAINT,0xC4571C,p3(x+78,740,90*k),p3(x+104,738,90*k),52,52,20,true);
         box(s,TRIM,0x15171A,p3(x+40-2,1420,1078*k),10,620,84);for(int q=0;q<5;q+=1){int rgb=nth_(nums($"{side_blue_(k)} {0xB01418} {0xC8600E} {0xD9DCDD} {0xB01418}"),q);diodes_(s,p3(x+50,1940-q*250,1078*k),88,66,rgb);}
         diodes_(s,p3(x+40+4,2330,1000*k),40,130,side_blue_(k));}

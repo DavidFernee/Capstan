@@ -30,6 +30,7 @@ The builder that says it has fitted out Victoria's ambulances for over 22 years 
 |---|---|---|
 | Floor height, doorways, length and width of the space | Measured | Floor 675 mm above the ground |
 | Which cupboard, seat, rail and panel stands where; clear fronts, knobs, latches | Photograph | Older model. Sizes by eye |
+| Dashboard: a wide screen between round vents, cups and switches below | By eye | Guess |
 | Seats | Photograph | One at the patient's head facing aft, one beside the patient facing forward |
 | Stretcher: length, width, height range, wheels, angle of the back | Measured | 2,060 x 580 mm, bed from 360 to 1,050 mm, wheels 150 x 50 mm, from a maker's Australian sheet. That Victoria uses this one is not confirmed; the state government says only that every ambulance has a powered one (17 August 2017) |
 | Stretcher: frame, legs, straps | Photograph | The way the legs fold is worked out from the two heights |

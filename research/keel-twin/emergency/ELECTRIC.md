@@ -27,7 +27,7 @@ A tape measure on the real one would settle it.
 | One open cabin, front seats that turn, screens in place of dials | layout | Maker's brochure |
 | Dashboard, wheel, number and places of crew seats, helmets, radios | by eye | Guess |
 | Back: shutter 669 mm deep, inlets under it, lamps, ladder | depth published by the maker; the rest from a very slanting view | Mostly guess |
-| What is in each locker | ordinary rescue gear | Guess: the list is not published |
+| What is in each locker | as the pumper's: hose flaked and in rolls, nozzles, breathing sets, tools, salvage gear | The service says she meets its rules for a [first-line pumper](https://www.frv.vic.gov.au/victorias-first-electric-fire-truck-driving-innovation); her own list is not published, so the places are guesses |
 
 ## What would settle the guesses
 
