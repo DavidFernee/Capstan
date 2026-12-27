@@ -147,7 +147,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 
 ## Clothes
 
-Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`, `lib/cloth_limbs`, `lib/cloth_moving`):
+Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`). Those for cloth that moves (`lib/cloth_limbs`, `lib/cloth_moving`) are being mended for people of every build, and until then are only in a program that asks for them with `$(ruled FILES...)`:
 
 1. It stays outside the skin, and garments stay in the order they were put on: shorts first, then a shirt.
 2. A hand or a forearm presses cloth in and takes the cloth about it along, so it makes a dent and not a hole. It never goes through.
