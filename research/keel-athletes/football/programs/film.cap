@@ -1,0 +1,27 @@
+// Two players in contact, filmed on lifelike people: each made once, and then carried from moment to moment.
+//   film WHICH FIRST LAST STEP TURN WIDE SAMPLES COARSE FEW       writes film0000.png and on, one for each STEP ms from FIRST up to LAST
+// WHICH: a contest, in the order of match/squad.cap's takes, read from football/takes: start it there. TURN: where the camera is, degrees round her.
+// One player's own moves are drawn by strip.cap, and on lifelike people by match/figure.cap: with those as well this would be past the compiler's limit on size.
+// COARSE in thousandths, 1000 for close to; FEW: how many hairs are drawn as one. Each player takes a minute or so to make before the first picture.
+// Film's place for a frame: always four figures.
+bool saved_(Directory here,int i,Pixmap x){string s=$"{i}";while(s.len()<4){s="0"+s;}if(let name=validate_path("film"+s+".png")){return png_write(here,name,x);}return false;}
+void shows_as_(Camera_ c,MovingPerson w,Stance p,P3 hips){List<Carved> l=w.settled_at(p);P3 d=less(hips,w.rig.pelvis.o);for(int i=0;i<l.len();i+=1){Carved f=l[i];for(int k=0;k<f.pos.len();k+=3){f.pos[k]=f.pos[k]+d.x;f.pos[k+1]=f.pos[k+1]+d.y;f.pos[k+2]=f.pos[k+2]+d.z;}size_up(f);c.stand(f);}}
+Carved leather_(P3 mid,P3 along){Carved b=ball_of(0,p3(0,0,0),along,p3(3000,WHOLE/2,WHOLE*8/10));for(int i=0;i<b.pos.len();i+=3){b.pos[i]=b.pos[i]*973/1000+mid.x;b.pos[i+1]=b.pos[i+1]*973/1000+mid.y;b.pos[i+2]=b.pos[i+2]*973/1000+mid.z;}size_up(b);return b;}
+// A camera so many degrees round from in front, looking at the middle: as lib/scenes has it, which is not here.
+Camera_ from_round_(Paints p,P3 mid,int turn,int far,int up,int lens,int stop){int a=turn*WHOLE_TURN/360;return camera_at(p3(mid.x+((turn_sine_(a)*far*PER_MM)>>20),up*PER_MM,mid.z+((turn_cosine_(a)*far*PER_MM)>>20)),mid,lens,stop,p);}
+// The camera goes along with whoever is filmed, on the grass, at a steady height.
+Camera_ shot_(Paints p,P3 on,int turn,int up,int lens){Camera_ c=from_round_(p,p3(on.x,up*PER_MM,on.z),turn,9000,1000,lens,6);c.field=ON_GRASS;c.lawn=thing(turf(3,34));return c;}
+// How full somebody's chest is, thousandths of a whole breath over a quiet one.
+void filled_(MovingPerson w,int air){Lungs l=w.lungs;l.air=l.rest+(l.total-l.rest)*air/1000;}
+const int PUFFING_=300;                                                         // as somebody is who has been running
+int main(){List<Tainted> l=args(9,6,60);if(l.len()!=9){return 2;}List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(m_clamp(v,0,99999));}}if(n.len()!=9||n[3]<5||n[5]<64||n[5]>1920||n[6]<1){return 2;}
+    int which=n[0];if(which>=takes().len()){return 2;}Paints p=paints();
+    if(let here=host_start_directory("read,write,create")){int up=1000;int lens=125;if(which>=CONTESTED_HELD||(which>=RUCK_LEAP&&which<=RUCK_THROW_IN_SECOND)){up=1420;lens=88;}      // room for what happens overhead
+        if(let name=validate_path(takes()[which]+".csv")){if(let text=dir_read(here,name,4000000)){if(let q=pair_read(text)){
+            Athlete a=footballer_sized(p,SALTBUSH,7,q.first.tall,q.first.weight);Athlete b=footballer_sized(p,HERONS,7,q.second.tall,q.second.weight);a.coarse=m_clamp(n[7],1000,6000);b.coarse=a.coarse;a.few=m_clamp(n[8],1,60);b.few=a.few;
+            MovingPerson one=moving_person(a,p);MovingPerson other=moving_person(b,p);
+            for(int i=0;n[1]+i*n[3]<=n[2];i+=1){int ms=n[1]+i*n[3];P3 h=q.a.hip_at(ms);P3 k=q.b.hip_at(ms);
+                filled_(one,breath_in(q,false,which!=TACKLE_BEHIND,PUFFING_).air(ms));filled_(other,breath_in(q,true,true,PUFFING_).air(ms));
+                Camera_ c=shot_(p,p3((h.x+k.x)/2,0,(h.z+k.z)/2),n[4],up-100,lens);shows_as_(c,one,q.a.at(one.b,ms),h);shows_as_(c,other,q.b.at(other.b,ms),k);c.stand(leather_(q.ball_at(ms),way(20,96,10)));
+                if(!saved_(here,n[1]/n[3]+i,c.take(n[5],n[5]*3/4,n[6]))){return 1;}}return 0;}}}return 4;}
+    return 5;}

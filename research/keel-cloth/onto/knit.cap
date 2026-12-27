@@ -1,0 +1,61 @@
+// Stretch knit for sport and swimming on the people of research/keel-athletes: what a place on it looks like.
+// u across the cloth, v down it, and how far in from an edge or seam, all 1/32 mm. foot: how wide a point of the picture is there.
+// The spread of light and dark is that of a CC0 scan of two-way stretch knit from Poly Haven (bi_stretch); the rest was judged by eye.
+export void knit_look(Paints p,Look_ k,Strip_ c,int u,int v,int in_,int foot,bool near){
+    if(c.cloth>=20){strip_look(p,k,c,u,v,in_,foot,near);return;}
+    if(c.cloth==12){p.rgb(k,c.a);k.rough=700;k.shine=500;k.sheen=0;k.bump=0;k.through=350;return;}      // the thread of a net: see onto/netted.cap
+    if(c.cloth==6){zip_look(p,k,c,v,in_,near);return;}if(c.cloth>=7&&c.cloth<=11){woven_look(p,k,u,v,in_);stuff_look(k,c.cloth);return;}p.rgb(k,c.a);k.rough=520;k.shine=540;k.sheen=1100;k.bump=240;k.through=60;u+=4000000;v+=4000000;
+    int far=(soft(u,v/3,700)-512)*60/512;times_(k,1000+far,1000+far,1000+far);                       // pulled a little more here than there
+    if(!near){return;}
+    int lean=(soft(u,v/14,40)-512)*95/512+(soft(u,v,90)-512)*50/512;times_(k,1000+lean,1000+lean,1000+lean);      // columns, no two of quite the same tension
+    int seen=m_clamp((34-foot)*1024/22,0,1024);
+    if(seen>0){int one=20;int h=u%one*1024/one;if(h>512){h=1024-h;}int tall=15;int y=(v+h*8/512)%tall*1024/tall;int leg=1024-m_abs(h-262)*3;int d=1060+m_clamp(leg,-500,700)*300/700-m_clamp(m_abs(y-512)-300,0,212);d=1000+(d-1000)*seen/1024;times_(k,d,d,d);}
+    // An edge is turned over elastic and sewn with two rows of stitches; the turned part ends in a step that catches a line of shade.
+    if(in_>=0&&in_<330){for(int row=0;row<2;row+=1){int off=m_abs(in_-96-row*128);if(off<9&&(u+v)%84>14){times_(k,1230,1230,1230);k.sheen=2000;}else if(off<22){times_(k,800,800,800);}}if(m_abs(in_-280)<14){times_(k,720,720,720);}}
+}
+// A zip: a tape either side, and moulded teeth 2 mm apart that lock along the middle.
+void zip_look(Paints p,Look_ k,Strip_ c,int v,int in_,bool near){p.rgb(k,c.b);k.rough=700;k.shine=500;k.sheen=900;k.bump=200;if(in_<70||!near){return;}
+    int y=(v+4000000)%64;p.rgb(k,c.a);k.rough=300;k.shine=600;k.sheen=0;if(y<9||y>54){times_(k,300,300,300);}else if(y<16){times_(k,1300,1300,1300);}}
+// Woven cloth that was hung and coloured by this library, and came over with a colour at each corner: red, green and blue.
+void woven_look(Paints p,Look_ k,int red,int green,int blue){p.rgb(k,(m_clamp(red,0,255)<<16)|(m_clamp(green,0,255)<<8)|m_clamp(blue,0,255));k.rough=860;k.shine=300;k.sheen=700;k.bump=120;k.through=30;}
+// How the rest of what comes so takes the light: 8 leather and buttons, 9 satin, 10 cloth of gold or silver thread, 11 velvet, dark looked straight into and bright along its sides. Judged by eye.
+void stuff_look(Look_ k,int cloth){if(cloth==8){k.rough=420;k.shine=420;k.sheen=0;k.through=0;}if(cloth==9){k.rough=390;k.shine=1700;k.sheen=0;k.bump=60;k.r=k.r*60/100;k.g=k.g*60/100;k.b=k.b*60/100;}
+    if(cloth==10){k.rough=420;k.shine=2600;k.sheen=0;k.through=0;k.r=k.r*8/10;k.g=k.g*8/10;k.b=k.b*8/10;}if(cloth==11){k.rough=1000;k.shine=120;k.sheen=5000;k.through=0;k.r=k.r*7/10;k.g=k.g*7/10;k.b=k.b*7/10;}}
+// Team clothes from onto/teamwear.cap, printed panel by panel as such shirts are. u: across a panel from its middle, v: up from the hip joint, or along an arm or a shin; in_: how far from an edge or a seam; all 1/32 mm.
+// c.style is the design, a hundred times the weave, a thousand times how wet it is, and 100000 for shorts or 200000 for a dress. Designs are our own, for teams that do not exist.
+void strip_look(Paints p,Look_ k,Strip_ c,int u,int v,int in_,int foot,bool near){
+    int x=u/PER_MM;int y=v/PER_MM;int e=in_/PER_MM;int d=c.style%100;int weave=c.style/100%10;int wet=c.style/1000%100;int what=c.style/100000;int piece=c.cloth;k.rough=600;k.shine=480;k.sheen=1500;k.through=70;k.bump=90;p.rgb(k,c.a);
+    if(piece==24){p.rgb(k,c.a);if(what!=1&&(d==0||d>3)){p.rgb(k,c.b);}times_(k,840,840,840);k.bump=0;return;}
+    if(piece==25){ // a sock: a turned top with two rings in it, ribs down the leg
+        if(e<44){if((e>12&&e<20)||(e>25&&e<33)){p.rgb(k,c.b);}if(e>41){times_(k,620,620,620);}}else if(d==1&&(e-44)/34%2==1){p.rgb(k,c.b);}
+        k.rough=850;k.shine=380;k.sheen=2400;k.through=20;int rib=(u+4000000)%64;int by=0;if(rib<20){by=-230*m_clamp((60-foot)*1024/40,0,1024)/1024;}int loose=(soft(u*2+4000000,v+4000000,30)-512)*110/512;times_(k,1000+by+loose,1000+by+loose,1000+by+loose);if(near&&foot<14){loops_on(k,u,v,26,22,foot,300);}return;}
+    int half=236;
+    if(piece==20||piece==21){int ax=m_abs(x);
+        if(d==1&&(y+1000)/64%2==1){p.rgb(k,c.b);}
+        if(d==2){int q=m_abs(x*8+(y-250)*10);if(q<620){p.rgb(k,c.b);}else if(q<760){p.rgb(k,c.c);}}
+        if(d==3&&(x+1012)/44%2==1){p.rgb(k,c.b);}
+        if(d==4){int q=y-300-ax*7/10;if(q>0){p.rgb(k,c.b);}else if(q>-12){p.rgb(k,c.c);}}
+        if(d==5){int w=half-96+m_abs(y-190)*22/100;if(what==2){w=143+m_abs(y-190)*22/100;if(y<190){w=143+(190-y)*35/100;}}if(ax>w){p.rgb(k,c.b);}else if(ax>w-8){p.rgb(k,c.c);}}
+        if(d==6){if(y>205&&y<330){p.rgb(k,c.b);}if(m_abs(y-205)<5||m_abs(y-330)<5){p.rgb(k,c.c);}}
+        if(c.number>0){int high=200;int base=170;int mid=0;if(piece==20){high=92;base=265;if(what==2){high=70;base=300;}}int s=x-mid;if(shown_number(c.number,s,y-base,high)){p.rgb(k,c.c);k.rough=430;k.sheen=300;}
+            else if(high>150&&(shown_number(c.number,s-5,y-base,high)||shown_number(c.number,s+5,y-base,high)||shown_number(c.number,s,y-base-5,high)||shown_number(c.number,s,y-base+5,high))){p.rgb(k,c.b);k.rough=430;k.sheen=300;}}}
+    if(piece==22&&(d==1||d==3)&&(y+1000)/64%2==1){p.rgb(k,c.b);}if(piece==22&&d==4){p.rgb(k,c.b);}
+    if(piece==23){if(d>0){int s=m_abs(x);if(s<22){p.rgb(k,c.b);}else if(s<27){p.rgb(k,c.c);}}}
+    bool band=(piece<=21&&y>250&&e<17)||(piece==22&&e<17&&y<-60);if(what==1&&y>66){band=true;}
+    if(band){p.rgb(k,c.b);if(d==0){p.rgb(k,c.a);}k.bump=0;if(near&&foot<40){int rib=(u+4000000)%48;if(what==1){rib=(u+4000000)%130*48/130;}if(rib<16){times_(k,800,800,800);}}if(e>=15&&what!=1){times_(k,640,640,640);}return;}
+    int far=(soft(u+4000000,v/2+4000000,1500)-512)*36/512;times_(k,1000+far,1000+far,1000+far);
+    if(wet>0){int here=0;if(piece<=21){here=m_max(here,900-(m_abs(x)*7+m_abs(y-330)*4));if(piece==21){here=m_max(here,1000-(m_abs(x)*9+m_abs(y-240)*3));}here=m_max(here,1100-((half-m_abs(x))*10+m_abs(y-330)*6));}here=here*wet/6+(soft(u+4000000,v+4000000,1300)-512)*300/512+(soft(u+4000000,v+4000000,260)-512)*160/512-300;int w=m_clamp(here*4,0,1000);if(w>0){times_(k,1000-w*300/1000,1000-w*300/1000,1000-w*300/1000);k.rough=600-w*110/1000;k.sheen=1500-w*1100/1000;}}
+    if(!near){return;}
+    // An edge is turned up 20 mm and held by two rows of stitches; a seam lies flat between two rows of its own.
+    if(foot<44){bool hem=piece<=23&&!band&&e>=16&&e<21;int row=in_-17*PER_MM;if(e<6){row=in_-4*PER_MM;}if(hem||e<6){int s=m_abs(row-10);if(s<8||(m_abs(row-74)<8&&e>6)){if((u+v+8000000)%96<70){times_(k,1180,1180,1180);}else{times_(k,640,640,640);}}else if(s<20){times_(k,850,850,850);}}}
+    if(weave==1){int a=(u+4000000)%104;int b=(v+4000000)%120;if((v+4000000)/60%2==1){a=(u+4000052)%104;}b=(v+4000000)%60;int q=(a-52)*(a-52)+(b-30)*(b-30)*13/10;int seen=m_clamp((64-foot)*1024/40,0,1024);if(q<300){int w=1000-540*seen/1024;times_(k,w,w,w);}else if(q<520){int w=1000+90*seen/1024;times_(k,w,w,w);}else if(foot<16){loops_on(k,u,v,15,12,foot,260);}return;}
+    if(weave==2){if(foot<14){int a=(u+4000000)%12;int b=(v+4000000)%10;int w=1000;if(a<3){w-=130;}if(b<3){w-=130;}times_(k,w,w,w);}k.sheen=700;k.rough=520;k.through=50;return;}
+    int lean=(soft(u+4000000,v/14+4000000,40)-512)*70/512;times_(k,1000+lean,1000+lean,1000+lean);loops_on(k,u,v,15,12,foot,300);}
+// The loops of a knit: two legs that lean together, one a course down from the last.
+void loops_on(Look_ k,int u,int v,int one,int tall,int foot,int deep){int seen=m_clamp((26-foot)*1024/16,0,1024);if(seen==0){return;}int h=(u+4000000)%one*1024/one;if(h>512){h=1024-h;}int y=((v+4000000)*1024/tall+h)%1024;int leg=1024-m_abs(h-262)*3;int d=1050+m_clamp(leg,-500,700)*deep/700-m_clamp(m_abs(y-512)-300,0,212);d=1000+(d-1000)*seen/1024;times_(k,d,d,d);}
+// Is a place on the number? x: from its middle, y: up from its foot, both mm; high: how tall it is. Plain block figures with their corners cut, drawn here.
+bool shown_number(int n,int x,int y,int high){int a=x*1000/high;int b=y*1000/high;if(b<0||b>1000){return false;}if(n<10){return block_figure(n,a+290,b);}if(a<0){return block_figure(n/10%10,a+630,b);}return block_figure(n%10,a-50,b);}
+bool block_figure(int n,int x,int y){if(x<0||x>580){return false;}int w=180;if(n==1){return (x>200&&x<400)||(x>90&&x<=200&&y>720&&y<890&&y-720<x+60);}if(n==7){return y>820||(x>150&&x<580&&m_abs(x-(200+y*320/1000))<105);}if(n==4){return (y>210&&y<370)||(x>330&&x<510)||(y>=370&&m_abs(x-(y-370)*330/630)<112&&x<340);}
+    int cx=m_min(x,580-x);int cy=m_min(y,1000-y);if(cx+cy<90){return false;}bool left=x<w;bool right=x>580-w;bool top=y>1000-160;bool foot=y<160;bool mid=m_abs(y-500)<80;
+    if(n==0){return left||right||top||foot;}if(n==8){return (left||right||top||foot||mid)&&!(cx<34&&mid);}if(n==3){return right||top||foot||(mid&&x>200)||(left&&(y<300||y>700));}if(n==2){return top||foot||(right&&y>500)||(left&&y>700)||(mid&&x>80)||(left&&y<580);}if(n==5){return top||foot||(left&&y>420)||mid||(right&&y<580)||(left&&y<300);}
+    if(n==6){return left||top||foot||mid||(right&&(y<580||y>700));}return right||top||foot||mid||(left&&(y>420||y<300));}

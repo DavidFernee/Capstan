@@ -208,13 +208,20 @@ def failure_marked(comments, head_sha, approved_at):
 # A train must pass `ci` on every platform: ordinary pull requests may test only one (#740), trains
 # test all. A platform's gate job is `test (<os>, <cc>)`; its test jobs are `test (<os>, <cc>, <shard>)`.
 # Since 20 December 2026 a train runs exactly what the nightly runs (David: "We're not to make the
-# nightly red again"): ci.yml gives trains the nightly's full run, `tests/run.sh --full` unsharded,
-# so each platform has one test job, `test (<os>, <cc>, all)`. A train lands only when all three
-# passed on its exact head (full_suite_state); no capacity rule waives them.
+# nightly red again"): ci.yml gives trains the nightly's full run, `tests/run.sh --full`. Since 25
+# December 2026 that run is sharded too: linux1 to linux5 on each Linux platform and macos1 to
+# macos3 on macOS (tests/run.sh, shard_parts; each family is the whole full run). A train lands
+# only when every one of those jobs passed on its exact head (full_suite_state); no capacity rule
+# waives them.
 TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
-TRAIN_SHARDS = ("all",)  # ci.yml's full-run shard matrix, which trains and the nightly use (a test compares)
+# ci.yml's full-run shards on each platform, which trains and the nightly use (a test compares them
+# with ci.yml's matrix and excludes).
+LINUX_TRAIN_SHARDS = ("linux1", "linux2", "linux3", "linux4", "linux5")
+MACOS_TRAIN_SHARDS = ("macos1", "macos2", "macos3")
+TRAIN_SHARDS = {"ubuntu-latest, gcc": LINUX_TRAIN_SHARDS, "ubuntu-latest, clang": LINUX_TRAIN_SHARDS,
+                "macos-latest, clang": MACOS_TRAIN_SHARDS}
 PUSH_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's other shard matrix: pushes to main, pull requests
-FULL_SUITE_JOBS = tuple("test (%s, all)" % p for p in TRAIN_PLATFORMS)
+FULL_SUITE_JOBS = tuple("test (%s, %s)" % (p, s) for p in TRAIN_PLATFORMS for s in TRAIN_SHARDS[p])
 
 
 # How an attempt of a full-suite job may end without the train failing: success, or cancelled (a
@@ -278,7 +285,7 @@ def missing_train_platforms(check_runs):
     # A skipped job did not test its platform, so it does not count as present.
     names = {r["name"] for r in check_runs if r.get("conclusion") != "skipped"}
     return [p for p in TRAIN_PLATFORMS
-            if not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
+            if not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS[p])]
 
 
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):

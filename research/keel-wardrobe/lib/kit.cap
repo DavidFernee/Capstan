@@ -1,0 +1,38 @@
+// Keel wardrobe: kit. Puts a list of plain garments that are pulled on, a top and something on the legs, on an athlete, who then plays in them.
+//
+//   if(!wears_kit(a,kit,p)){ ... }               before a.enter, or moving_person; false if something in the list has to be put on another way
+//
+// It needs only the names of the garments ($NAMED in research/keel-modern/sources.sh), so there is room for a whole game beside it. Research/keel-athletes cuts the clothes and moves them.
+// Skirts, everyday dresses, jackets and whatever has buttons need `dress`, in research/keel-modern/lib/dressing.
+// Whatever a list says, women keep a close top beneath a singlet and everybody close shorts: the athletes put those on themselves.
+int kit_paint_(Paints p, PlainGarment g) {
+    return p.kit(new Strip_{style: g.pattern, a: g.ink[0], b: g.ink[1], c: g.ink[2], number: g.number, cloth: g.paint});
+}
+export bool wears_kit(Athlete a, List<PlainGarment> l, Paints p) {
+    bool all_ = true;
+    for (int i = 0; i < l.len(); i += 1) {
+        PlainGarment g = l[i];
+        bool dress = g.cut.kind == CutKind.Dress && g.cut.deep > 0;
+        if (g.paint >= POPLIN || opens(g) || g.cut.kind == CutKind.Skirt || (g.cut.kind == CutKind.Dress && !dress)) {
+            all_ = false;
+            continue;
+        }
+        if (g.cut.kind == CutKind.Legs) {
+            a.bottoms = kit_paint_(p, g);
+            a.leg = g.cut.leg;
+            a.loose = g.cut.loose;
+            a.close_low = g.cut.close;
+        } else {
+            a.top = kit_paint_(p, g);
+            a.ease = g.cut.ease;
+            a.sleeve = g.cut.sleeve;
+            a.hem = g.cut.hem;
+            a.neck = neck_for(a.b, g.cut.ease, g.cut.neck);
+            a.deep = g.cut.deep;
+            a.flare = g.cut.flare;
+            a.close = g.cut.close;
+        }
+    }
+    a.worn = new List<Sewn>();
+    return all_;
+}
