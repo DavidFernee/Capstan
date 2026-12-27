@@ -1,0 +1,195 @@
+// Checks on lib/afoot: that people move only as people can. They stand but never still, walk with their feet planted, turn by stepping, stop, step to
+// catch themselves when they are pushed, and fall when that is not enough.   afoot_checks PART     PART: 0 to 3, so that they can be run side by side
+int dice_(int s) { return (s * 1103515245 + 12345) & 2147483647; }
+
+Physique one_of_them(int who) {
+    Grown g = Grown.Woman;
+    if (who % 2 == 1) { g = Grown.Man; }
+    return adult_of(g, 1560 + who * 45, 54 + who * 7, 24 + who * 4);
+}
+// How many things a body cannot do there are in all they did.
+int cannot(Marks t, Physique b, Afoot a, string what, int most) {
+    Watch w = looked_over(what, b, a.so_far(what), 9000);
+    int n = w.faults.len();
+    int slid = w.count(Wrong.FootSlides) + w.count(Wrong.HangsInTheAir) + w.count(Wrong.UnderTheGround);
+    t.that(slid == 0, $"{what}: no foot slides, hangs or sinks");
+    t.that(n <= most, $"{what}: {n} things a body cannot do before lib/limits puts them right, {most} at the most");
+    if (n > most) { println(w.says(4)); }
+    return n;
+}
+
+void stands(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who * 131 + 7);
+    int way = 0;
+    int shifts = 0;
+    int side = 0;
+    int least = 100000;
+    int most = 0;
+    int left = 0;
+    int right = 0;
+    P3 was = a.push_at();
+    for (int ms = 0; ms < 120000; ms += 20) {
+        a.lives(20);
+        P3 p = a.push_at();
+        if (ms % 60000 < 30000) { way += long_flat_(p3(p.x - was.x, 0, p.z - was.z)); }
+        was = p;
+        int now_ = side;
+        if (a.load() > 200) { now_ = 1; }
+        if (a.load() < 0 - 200) { now_ = 0 - 1; }
+        if (now_ != side) { shifts += 1; }
+        side = now_;
+        least = m_min(least, a.breath());
+        most = m_max(most, a.breath());
+        left = m_max(left, a.looks());
+        right = m_min(right, a.looks());
+    }
+    t.that(!a.falls(), "standing: two minutes and still on their feet");
+    t.near(way / 60, 600, 1800, "standing: hundredths of a mm a second that the push under them goes, 760 to 1080 in people and more as they shift");
+    t.near(shifts, 1, 14, "standing: times they put their weight on another leg in two minutes");
+    t.that(most - least > 100, $"standing: they breathe, {most - least} between out and in");
+    t.that(left > 150 && right < 0 - 150, $"standing: they look about, from {left / 10} degrees left to {0 - right / 10} right");
+    t.that(long_flat_(p3(a.across(), 0, a.ahead())) < 200, "standing: and are where they were");
+}
+void goes(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who * 53 + 1);
+    a.keeps(30000);
+    a.lives(1000);
+    a.goes_to(200, 6000, 1300);
+    int fast = 0;
+    int ms = 0;
+    int z = 0;
+    while (ms < 12000 && !a.arrived()) {
+        a.lives(100);
+        ms += 100;
+        if (ms % 1000 == 0) {
+            fast = m_max(fast, a.ahead() - z);
+            z = a.ahead();
+        }
+    }
+    a.lives(2500);
+    t.near(ms, 4500, 9000, "walking 6 m: ms until they have got there");
+    t.near(fast, 1150, 1450, "walking 6 m: mm a second at the fastest, asked for 1300");
+    t.that(far_apart(p3(a.across(), 0, a.ahead()), p3(200, 0, 6000)) < 220, "walking 6 m: they stand where they were sent");
+    int _n = cannot(t, b, a, "walking 6 m", 1);
+}
+void turns(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who * 71 + 3);
+    a.keeps(30000);
+    a.lives(1000);
+    a.faces(1800);
+    int ms = 0;
+    while (ms < 8000 && m_abs(afoot_turned(a.facing(), 1800)) > 150) {
+        a.lives(50);
+        ms += 50;
+    }
+    a.lives(1500);
+    t.near(ms, 1200, 4200, "right round: ms, 2000 to 3000 in people");
+    t.that(!a.falls() && far_apart(p3(a.across(), 0, a.ahead()), p3(0, 0, 0)) < 350, "right round: about where they were, and on their feet");
+    int _n = cannot(t, b, a, "right round", 1);
+}
+void shoved(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who * 37 + 5);
+    a.lives(1500);
+    a.shoved(b.weight * 200, 0);
+    a.lives(5000);
+    t.that(!a.falls(), "jostled at 0.2 m/s from a side: they stay up");
+    a.shoved(0, b.weight * 600);
+    a.lives(5000);
+    t.that(!a.falls(), "pushed from behind at 0.6 m/s: they step and stay up");
+    a.shoved(b.weight * 1800, b.weight * 300);
+    a.lives(4000);
+    t.that(a.falls(), "hit from a side at 1.8 m/s: nobody stays up");
+    int x = a.across();
+    a.goes_to(0, 5000, 1200);
+    a.lives(2000);
+    t.that(a.falls() && a.across() == x, "and once they fall they do not walk off");
+    Afoot ice = afoot(b, w, 0, 0, 0, who);
+    ice.grips(0);
+    ice.goes_to(0, 5000, 1300);
+    ice.lives(6000);
+    t.near(ice.ahead(), 0, 3540, "on wet ice, a fiftieth of their weight to push with: mm in 6 s, and 3530 is all that can give anybody");
+}
+// Told a little further round, five times a second, and looked at at once each time: nothing of them jumps.
+void bends(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 0, 0, 0, who);
+    a.goes_to(0, 60000, 1100);
+    P3 hips = p3(0, 0, 0);
+    P3 hand = p3(0, 0, 0);
+    int hips_most = 0;
+    int hand_most = 0;
+    for (int ms = 0; ms < 7000; ms += 40) {
+        Rig r = boned(b, a.stance());
+        if (ms > 0) {
+            hips_most = m_max(hips_most, far_apart(r.pelvis.o, hips) / PER_MM * 25);
+            hand_most = m_max(hand_most, far_apart(r.hand[0].o, hand) / PER_MM * 25);
+        }
+        hips = r.pelvis.o;
+        hand = r.hand[0].o;
+        a.lives(40);
+        if (ms > 2000 && ms % 200 == 0) {
+            P3 on = afoot_along(a.facing() + 350, 4000);
+            a.goes_to(a.across() + on.x, a.ahead() + on.z, 1100);
+        }
+    }
+    t.near(hips_most, 900, 2000, "told a little further round five times a second: the hips go, mm/s at most");
+    t.near(hand_most, 1200, 4200, "and a hand");
+    t.near(a.facing(), 900, 2600, "and by then they face, tenths of a degree");
+}
+// Where to go, which way to stand there and what to look at, all in one breath: none of it is forgotten.
+void all_at_once(Marks t, Physique b, OwnWalk w, int who) {
+    Afoot a = afoot(b, w, 1200, 9000, 1800, who * 19 + 3);
+    a.lives(who * 370);
+    a.goes_to(700, 5200, 900);
+    a.faces(0 - 1500);
+    a.watches(0, 0);
+    a.lives(20000);
+    t.that(a.arrived() && far_apart(p3(a.across(), 0, a.ahead()), p3(700, 0, 5200)) < 300, $"told where, which way and what to look at in one breath: they go, to {a.across()} {a.ahead()}");
+    t.that(m_abs(afoot_turned(a.facing(), 0 - 1500)) < 250, $"and stand as they were told, {a.facing()}");
+}
+// Told to do one thing after another, a few seconds apart, as nobody would ever be: they do what they can and stay up.
+void harried(Marks t, Physique b, OwnWalk w, int part) {
+    int fell = 0;
+    int dice = part * 77 + 5;
+    for (int k = 0; k < 20; k += 1) {
+        Afoot a = afoot(b, w, 0, 0, k * 60, k * 31 + part);
+        int next = 500;
+        for (int ms = 0; ms < 40000; ms += 20) {
+            a.lives(20);
+            if (ms < next) { continue; }
+            List<int> r = new List<int>();
+            for (int i = 0; i < 5; i += 1) {
+                dice = dice_(dice);
+                r.push(dice >> 8);
+            }
+            next = ms + 800 + r[4] % 6000;
+            if (r[0] % 10 < 6) { a.goes_to(r[1] % 8000 - 4000, r[2] % 8000 - 4000, 500 + r[3] % 1200); }
+            else if (r[0] % 10 == 6) { a.stays(); }
+            else { a.faces(r[1] % 3600 - 1800); }
+        }
+        if (a.falls()) { fell += 1; }
+    }
+    t.that(fell <= 1, $"sent about at random for 40 s, twenty of them: {fell} fell");
+}
+int main() {
+    List<Tainted> l = args(1, 8, 8);
+    if (l.len() != 1) { return 2; }
+    int part = 0 - 1;
+    for (int i = 0; i < 4; i += 1) { if (l[0] == $"{i}") { part = i; } }
+    if (part < 0) { return 2; }
+    Marks t = new Marks{good: 0, bad: 0};
+    for (int who = part; who < 8; who += 4) {
+        Physique b = one_of_them(who);
+        OwnWalk w = own_walk(b);
+        println($"{b.tall} mm and {b.weight} kg");
+        stands(t, b, w, who);
+        goes(t, b, w, who);
+        turns(t, b, w, who);
+        bends(t, b, w, who);
+        shoved(t, b, w, who);
+        all_at_once(t, b, w, who);
+        harried(t, b, w, who);
+    }
+    println($"{t.good} good, {t.bad} bad");
+    if (t.bad > 0) { return 1; }
+    return 0;
+}

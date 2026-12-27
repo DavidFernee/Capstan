@@ -7,6 +7,12 @@
 export const int BREEDS=8;
 export enum Breed { Waler, Thoroughbred, Arabian, StockHorse, QuarterHorse, Clydesdale, Percheron, Shetland }
 export Breed breed_number(int i){if(i==1){return Breed.Thoroughbred;}if(i==2){return Breed.Arabian;}if(i==3){return Breed.StockHorse;}if(i==4){return Breed.QuarterHorse;}if(i==5){return Breed.Clydesdale;}if(i==6){return Breed.Percheron;}if(i==7){return Breed.Shetland;}return Breed.Waler;}
+// The same by its number, which is how a horse keeps it: the compiler takes anything that holds an enum for a result that has still to be read.
+export int number_of_breed(Breed b){match(b){case Waler{return 0;}case Thoroughbred{return 1;}case Arabian{return 2;}case StockHorse{return 3;}case QuarterHorse{return 4;}case Clydesdale{return 5;}case Percheron{return 6;}case Shetland{return 7;}}}
+// A published figure and who gave it. None of those for horses and camels comes with a margin of error, so none is kept here, and that is why this is not science/evidence's Published.
+export opaque struct Cited<T> { T value;string by; T said(){return self.value;} string source(){return self.by;} }
+export Cited<Length> cited_length(Length l,string who){return new Cited<Length>{value:l,by:who};}
+export Cited<Mass> cited_mass(Mass m,string who){return new Cited<Mass>{value:m,by:who};}
 export opaque struct Age { int m; int as_months(){return self.m;} int as_years(){return self.m/12;}
     string said(){if(self.m<24){return $"{self.m} months";}return $"{self.m/12} years";} }
 export Age years(int n){return new Age{m:n*12};}
@@ -15,10 +21,10 @@ export Age months(int n){return new Age{m:n};}
 export Length hands(int whole,int inches){return millimetres((whole*4+inches)*254/10);}
 export string in_hands(Length l){int i=(l.as_mm()*10+127)/254;return $"{i/4}.{i%4} hands";}
 // Proportions in thousandths of the pattern horse, a plain riding horse of 1,600 mm.
-export struct Stamp { string name;Published<Length> least;Published<Length> most;Published<Mass> weight;Length weighed_at;
+export struct Stamp { string name;Cited<Length> least;Cited<Length> most;Cited<Mass> weight;Length weighed_at;
     int leg;int bone;int long_;int wide;int deep;int neck;int crest;int head;int dish;int rump;int feather;int mane;int coat; }
 Stamp kind_(string name,Length lo,Length hi,string who,int kg,Length at_,string says,string shape){
-    List<int> n=nums(shape);return new Stamp{name:name,least:published(lo,who,Doubt.Unknown),most:published(hi,who,Doubt.Unknown),weight:published(kilograms(kg),says,Doubt.Unknown),weighed_at:at_,
+    List<int> n=nums(shape);return new Stamp{name:name,least:cited_length(lo,who),most:cited_length(hi,who),weight:cited_mass(kilograms(kg),says),weighed_at:at_,
         leg:n[0],bone:n[1],long_:n[2],wide:n[3],deep:n[4],neck:n[5],crest:n[6],head:n[7],dish:n[8],rump:n[9],feather:n[10],mane:n[11],coat:n[12]};}
 //                                                                                    leg bone long wide deep neck crest head dish rump feather mane coat
 export Stamp stamp_of(Breed b){match(b){

@@ -1,0 +1,29 @@
+// Checks on the umpire and the ball crew, by their bones: feet and knees on the ground, thighs on the chair, and everybody clear of the net, the chair, the benches and the wall. Then a point: every head stays within what a neck can turn and comes round without a jerk, and the one who fetches the ball does not slide, jump or let go of it.
+struct Say { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+string who_(int i){if(i==0){return "the umpire";}if(i<3){return $"ball crew {i}, at the net";}return $"ball crew {i}, at the back";}
+int main(){Say s=new Say{good:0,bad:0};Paints p=paints();
+    for(int i=0;i<CREW;i+=1){Athlete a=crew_member(i,p);Rig r=boned(a.b,a.pose);Post q=crew_post(i);string w=who_(i);s.that(a.b.age.years()>=18,w+" is grown up");
+        List<P3> l=new List<P3>();for(int e=0;e<2;e+=1){l.push(r.upper[e].o);l.push(r.fore[e].o);l.push(r.hand[e].o);l.push(r.hand[e].put(0,-170*PER_MM,0));l.push(r.thigh[e].o);l.push(r.shin[e].o);l.push(r.foot[e].o);l.push(r.foot[e].put(0,-60*PER_MM,190*PER_MM));}
+        // The body in the arena's axes, and how far it goes, with 90 mm of flesh about every joint.
+        int x0=1<<40;int x1=-(1<<40);int z0=1<<40;int z1=-(1<<40);for(int k=0;k<l.len();k+=1){int x=q.x+(q.dz*l[k].x+q.dx*l[k].z)/PER_MM;int z=q.z+(q.dz*l[k].z-q.dx*l[k].x)/PER_MM;x0=m_min(x0,x-90);x1=m_max(x1,x+90);z0=m_min(z0,z-90);z1=m_max(z1,z+90);}
+        int knee=m_min(r.shin[0].o.y,r.shin[1].o.y)/PER_MM;int hip=r.pelvis.o.y/PER_MM;
+        if(i==0){int seat=r.shin[0].o.y/PER_MM-1864;s.that(seat>=30&&seat<=110,$"{w}'s knee is {seat} mm above the seat");s.that(x0> -430&&x1<430,$"{w} is no wider than the chair: {x0} to {x1}");s.that(r.foot[0].o.y>CHAIR_FOOT*PER_MM,w+"'s feet are on the footboard");}
+        else if(i<3){int post=DOUBLES_WIDE/2+POST_OUT;s.that(knee>=30&&knee<=70,$"{w}: the knee that is down is {knee} mm up at the joint");s.that(x0>60||x1< -60,$"{w} is to one side of the net: {x0} to {x1}");int near=z0;int far=z1;if(q.z<0){near=-z1;far=-z0;}s.that(near>post+38,$"{w} is outside the post: {near}");s.that(x0>440||q.z<0||far<CHAIR_OUT-270,$"{w} is clear of the chair");s.that(m_max(m_abs(x0),m_abs(x1))<2400,w+" is clear of the benches");}
+        else{int far=m_max(m_abs(x0),m_abs(x1));s.that(hip>700,w+" stands");s.that(far<21500,$"{w} is clear of the wall: {21500-far} mm");s.that(m_min(m_abs(x0),m_abs(x1))>COURT_LONG/2+6000,w+" is well behind the baseline");}}
+    Rally ra=first_point();Work w=work(ra);int f=w.fetcher;
+    // Heads, against the shoulders and from one 25th of a second to the next.
+    for(int i=0;i<CREW;i+=1){int most=0;int quick=0;int was=0;int up=0;for(int t=0;t<ra.after();t+=40){Stance t_=w.at(i,t).p;int yaw=(t_.fine(6)-t_.fine(3))/64;most=m_max(most,m_abs(yaw));up=m_max(up,m_abs(t_.fine(7)-t_.fine(4))/64);if(t>0){quick=m_max(quick,m_abs(yaw-was));}was=yaw;}
+        s.that(most<=80&&up<=70,$"{who_(i)} turns their head {most} degrees at most from the shoulders and {up} up or down");if(i<3){s.that(most>=30,$"{who_(i)} does follow the ball");}s.that(quick<=24,$"{who_(i)}: the head comes round by {quick} degrees at most in 40 ms");}
+    s.that(f>2&&w.has_it<ra.after()-1000,$"{who_(f)} has the ball by {w.has_it} ms");
+    P3 before=w.ball(w.has_it-1);P3 after_=w.ball(w.has_it);s.that(far_apart(before,after_)<=30,$"the ball is where the hand closes, within {far_apart(before,after_)} mm");
+    // Feet: one that is down must not creep; and nothing goes faster than the foot that swings through in a run of four and a half metres a second.
+    Physique b=w.who[f];Rig g0=boned(b,w.at(f,w.sets_off).p);Post q0=w.at(f,w.sets_off).at;int worst=0;int creep=0;int low=1<<40;int wall=0;
+    for(int t=w.sets_off+20;t<w.has_it+1200;t+=20){Poised m=w.at(f,t);Rig g=boned(b,m.p);for(int e=0;e<2;e+=1){P3 toe0=ball_of_foot_(b,g0,e);P3 toe1=ball_of_foot_(b,g,e);P3 u=mm_floor_(q0,toe0);P3 v=mm_floor_(m.at,toe1);low=m_min(low,v.y);if(meant_down_(w,e,t)&&meant_down_(w,e,t-20)){creep=m_max(creep,far_apart(u,v));}
+            worst=m_max(worst,far_apart(u,v)*50);worst=m_max(worst,far_apart(mm_floor_(q0,g0.hand[e].o),mm_floor_(m.at,g.hand[e].o))*50);}
+        P3 h0=mm_floor_(q0,g0.pelvis.o);P3 h1=mm_floor_(m.at,g.pelvis.o);worst=m_max(worst,far_apart(h0,h1)*50);wall=m_max(wall,m_abs(h1.x));g0=g;q0=m.at;}
+    s.that(creep<=12,$"{who_(f)}: a foot on the ground creeps {creep} mm at most in 20 ms");s.that(worst<=11500,$"{who_(f)}: nothing goes faster than {worst} mm/s");s.that(low>= -12,$"{who_(f)}: no toe is deeper than {-low} mm");s.that(wall<21300,$"{who_(f)} is clear of the wall by {21500-wall} mm");
+    println($"{s.good} passed, {s.bad} failed");if(s.bad>0){return 1;}return 0;}
+// A point of somebody's own, in 32nds of a millimetre, on the arena's floor in millimetres.
+P3 mm_floor_(Post q,P3 a){return p3(q.x+(q.dz*a.x+q.dx*a.z)/PER_MM,a.y/PER_MM,q.z+(q.dz*a.z-q.dx*a.x)/PER_MM);}
+// Whether a foot of the one who fetches the ball is meant to be on the ground.
+bool meant_down_(Work w,int foot,int ms){int t=ms-w.sets_off;int k=0;while(k<2&&t>w.go[k].ms){t-=w.go[k].ms;k+=1;}return w.go[k].is_down(foot,t);}

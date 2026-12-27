@@ -1,0 +1,252 @@
+// Keel modern: outfit. Who wears what: a whole set of clothes from a number, each different, to suit who wears them and the weather. This is where a Keel crowd's clothes come from.
+//
+//   Outfit o=outfit(n,woman,age,warmth);     warmth: 0 a cold wet night to 1000 a hot day; always the same for the same four
+//   Outfit o=outfit_of(clothes);            or your own list of plain garments, from research/keel-wardrobe: a uniform, a team's kit, whatever a play asks for
+//   dress(a,o,p);                            lib/dressing: on an Athlete, before it is entered
+//
+// Every garment here is one of research/keel-wardrobe's, coloured and lengthened. When a garment is improved there, everybody who wears it has the better one, and nothing here or in a program changes.
+// Colours come in sets that go together, five to a set. How often anybody wears anything is supposed, not measured.
+export struct Outfit {
+    List<PlainGarment> clothes;
+    int scarf;
+    int hat;
+    int bag;
+    bool shaded;
+    int set;
+    int swap;
+    bool team;
+    // clothes: in the order they go on: legs, skirt, top or dress, and what goes over it. scarf, hat: its pattern, or -1 for none; a hat from CAP on is one of research/keel-wardrobe's. bag: which of its bags, or -1. shaded: in sunglasses. set, swap: the colours of these, and of the shoes. team: the crowd gives its colours
+    PlainGarment legs() { return self.clothes[0]; }
+    PlainGarment top() { return self.clothes[self.top_at()]; }
+    // Where in the list something is, or -1.
+    int skirt_at() { return where_worn_(self.clothes, CutKind.Skirt); }
+    int dress_at() { return where_worn_(self.clothes, CutKind.Dress); }
+    int top_at() { return m_max(self.dress_at(), where_worn_(self.clothes, CutKind.Top)); }
+    int over_at() {
+        for (int i = 0; i < self.clothes.len(); i += 1) { if (opens(self.clothes[i])) { return i; } }
+        return -1;
+    }
+    bool skirted() { return self.skirt_at() >= 0 || self.dress_at() >= 0; }
+    // Whether anything goes over the top at all.
+    bool covered() { return self.over_at() >= 0; }
+}
+int where_worn_(List<PlainGarment> l, CutKind k) {
+    for (int i = 0; i < l.len(); i += 1) { if (l[i].cut.kind == k && !opens(l[i])) { return i; } }
+    return -1;
+}
+// What is always there, whatever else is: close shorts, and a close top without sleeves.
+export PlainGarment close_shorts_under() {
+    PlainGarment g = shorts().coloured(0x1C1D21, 0x1C1D21, 0x1C1D21);
+    g.cut.legged(190, 2);
+    return g;
+}
+export PlainGarment close_top_under() {
+    PlainGarment g = singlet();
+    g.cut.cut_to(5, 0, -20);
+    return g;
+}
+// Your own list, in any order. Close shorts are added where there is nothing on the legs, or only a skirt, and a close top where there is none, so that nobody is ever without them.
+export Outfit outfit_of(List<PlainGarment> own) {
+    List<PlainGarment> l = new List<PlainGarment>();
+    l.push(legs_of_(own));
+    for (int i = 0; i < own.len(); i += 1) { if (own[i].cut.kind == CutKind.Skirt) { l.push(own[i]); } }
+    l.push(top_of_(own));
+    for (int i = 0; i < own.len(); i += 1) { if (opens(own[i])) { l.push(own[i]); } }
+    return new Outfit{clothes: l, scarf: -1, hat: -1, bag: -1, shaded: false, set: 0, swap: 0, team: false};
+}
+PlainGarment legs_of_(List<PlainGarment> own) {
+    int i = where_worn_(own, CutKind.Legs);
+    if (i >= 0) { return own[i]; }
+    return close_shorts_under();
+}
+PlainGarment top_of_(List<PlainGarment> own) {
+    int i = where_worn_(own, CutKind.Dress);
+    if (i < 0) { i = where_worn_(own, CutKind.Top); }
+    if (i >= 0) { return own[i]; }
+    return close_top_under();
+}
+// ---- choosing ----
+const int NOTHING_OVER=0;const int OPEN_SHIRT=1;const int DENIM_JACKET=2;const int HOODIE=3;const int PUFFER=4;const int COAT=5;const int POLO=6;const int BUTTONED=7;
+// What has been settled on so far, before the garments themselves are taken off the rack.
+// open: mm a zip is down, or how many buttons are undone; brief: a shirt with short sleeves; skirt: worn over close shorts, for a skirt or dress, which is then `top` or this
+struct Chosen_ { Pattern top;int top_cloth;int top_style;Pattern low;int low_cloth;int low_style;int outer;int outer_style;int open;int scarf;int hat;int set;int swap;bool skirted;Pattern skirt;bool team;bool shaded;int bag;bool brief; }
+// Ground, second, accent, trousers, and what goes over it all.
+const List<int> SETS=sets_();
+void set_(List<int> l,int a,int b,int c,int d,int e){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);}
+List<int> sets_(){List<int> l=new List<int>();set_(l,0xEDE6D6,0x1F3352,0xC8452F,0x3E5877,0xB98A4A);set_(l,0xC9922E,0x2F3B34,0xEFE4CC,0x2B3445,0x4C5B45);set_(l,0x7C2432,0xE6D9C3,0xD79A3C,0x23272F,0x9C8462);set_(l,0x9DB4A0,0xF1EDE2,0xD56C4B,0x55708F,0x2E3B4E);
+    set_(l,0xE5A9A0,0x7A2E3A,0xF4EADF,0x37475C,0xC9B79C);set_(l,0x2B4A6F,0xE9C46A,0xE76F51,0xB8A98A,0x2A2C31);set_(l,0x25564F,0xF0D9B5,0xE08E45,0x2D2E33,0xD0AE72);set_(l,0xBFA6CF,0x4B3869,0xF3E9F2,0x5B7490,0xE7DFD3);
+    set_(l,0xD9583B,0xF6E7CF,0x2C4458,0x31435A,0x283B34);set_(l,0x8DB3CC,0xF5F0E4,0xE2B33F,0xC3B08C,0x7E3B2C);set_(l,0x34363C,0xD8D3C8,0xB5482F,0x4A6380,0x6E2B36);set_(l,0xF0C9B8,0x3F6B63,0xE58A5B,0x6C86A2,0x4F6A4A);
+    set_(l,0x5E7343,0xF2E8CE,0xB7472A,0x30353D,0xA98B5C);set_(l,0xF4F1E8,0x2D2F36,0xE4572E,0x1F2A3B,0xC23B4E);set_(l,0x3E8E9B,0xF7E8CF,0xF2A541,0x2B3F58,0xE0D6C4);set_(l,0xA5623B,0xEAD8BC,0x2F5D62,0x3A3F4A,0x24344F);
+    // The last five are what most people at a ground have on: black, white, navy, grey and charcoal.
+    set_(l,0x1D1D20,0xE9E7E1,0xB5482F,0x3E5877,0x5A5D62);set_(l,0xF3F2EE,0x2A2D33,0x2F5D8A,0x31435A,0x1F2A3B);set_(l,0x1E2940,0xEDEAE2,0xC8452F,0x4A6380,0x8B8D90);set_(l,0x8E9194,0x24272D,0xE9E7E1,0x2B3445,0x1F2A3B);set_(l,0x3B3E44,0xD9D7D1,0x8DB3CC,0x37475C,0xB8A98A);return l;}
+const int QUIET_SETS=5;const int QUIET_FROM=10000008;
+export int colour_of(int set,int k){int n=SETS.len()/5-QUIET_SETS;if(set>=QUIET_FROM){return worn_in_(SETS[(n+(set-QUIET_FROM)%QUIET_SETS)*5+k]);}return worn_in_(SETS[(set%n)*5+k]);}
+// Cloth that has been washed: a little greyer and deeper than its dye. In full sun anything brighter looks like plastic.
+int worn_in_(int c){int r=(c>>16)&255;int g=(c>>8)&255;int b=c&255;int grey=(r*3+g*6+b)/10;return ((r+(grey-r)*22/100)*88/100)*65536+((g+(grey-g)*22/100)*88/100)*256+(b+(grey-b)*22/100)*88/100;}
+// Near enough to somebody's skin, whoever they are, to be taken for it from far off.
+export bool like_skin(int c){int r=(c>>16)&255;int g=(c>>8)&255;int b=c&255;int far=r-b;return r>90&&g>=b&&r>g&&far>=22&&far<=115&&(g-b)*100/far>=8&&(g-b)*100/far<=76;}
+export int pick_(int n,int k,int most){return dice(n*53+29,k)*most/1024;}
+// A T-shirt and jeans, to begin from.
+Chosen_ plain_set_(int set,int swap){return new Chosen_{top:a_top(12,230,-70,0),top_cloth:JERSEY_KNIT,top_style:0,low:some_legs(850,-6),low_cloth:DENIM,low_style:0,outer:NOTHING_OVER,outer_style:0,open:0,scarf:-1,hat:-1,set:set,swap:swap,skirted:false,team:false,skirt:a_skirt(430,45),shaded:false,bag:-1,brief:false};}
+Chosen_ chosen_(int n,bool woman,int age,int warmth){
+    int w=m_clamp(warmth+pick_(n,1,241)-120,0,1000);Chosen_ o=plain_set_(n*7+n/50*3,pick_(n,3,4)/3);
+    int t=pick_(n,4,100);bool young=age<38;bool old=age>62;
+    // Next the skin, or a jumper over it.
+    if(w>560){o.top_style=pick_(n,5,9);if(old&&(o.top_style==4||o.top_style==3)){o.top_style=6;}if(young&&t<34){o.top.cut_to(20,270,-60);}if(woman&&t>=34&&t<62){o.top.cut_to(6,150,-20);if(o.top_style==3||o.top_style==7){o.top_cloth=PRINTED;o.top_style=pick_(n,6,4);}}}
+    else{o.top.cut_to(20,565,-60);if(t<62){o.top_cloth=JUMPER_KNIT;o.top_style=pick_(n,5,7);}else if(t<84){o.top_cloth=FLEECE;o.top_style=pick_(n,5,3);}else{o.top.cut_to(10,565,-60);o.top_style=1+pick_(n,5,2)*7;}if(woman&&t%3==0){o.top.ease=12;o.top.hem=-20;}}
+    // Below.
+    int l=pick_(n,7,100);if(w>680&&l<52){o.low.legged(330+pick_(n,8,110),1);o.low_cloth=DRILL;o.low_style=pick_(n,9,2)*2;if(l<16){o.low_cloth=DENIM;o.low_style=0;}if(o.low_style==2){o.low.leg=300;}}
+    else if(l<58){int f=pick_(n,10,3);o.low.loose=f*17-22;o.low_style=pick_(n,11,3);if(old){o.low.loose=0;}}else if(l<74){o.low_cloth=DRILL;o.low_style=0;}else if(l<84){o.low_cloth=CORD;o.low.loose=2;}else if(l<92&&!old){o.low_cloth=DRILL;o.low_style=1;o.low.loose=12;}else{o.low_cloth=DRILL;o.low_style=2;if(old){o.low_style=0;}}
+    if(woman){int s=pick_(n,12,100);if(s<17+w/60){o.skirted=true;o.skirt.falls(CutKind.Skirt,7,0,430+pick_(n,13,90),45+pick_(n,14,70));o.low.legged(190,2);o.low_cloth=PRINTED;if(pick_(n,15,2)==0){o.low_cloth=CORD;}o.low_style=pick_(n,16,4);o.top.hem=0;}
+        else if(s<30+w/28){int sleeve=0;if(w<760){sleeve=170;}if(w<420){sleeve=540;}o.skirted=true;o.skirt.falls(CutKind.Dress,8,sleeve,440+pick_(n,13,80),40+pick_(n,14,70));o.low.legged(190,2);o.top_cloth=PRINTED;o.top_style=pick_(n,16,4);}}
+    // Over it.
+    int j=pick_(n,17,100);if(w>=430&&w<800){if(j<30){o.outer=OPEN_SHIRT;o.outer_style=pick_(n,18,3);o.open=BUTTONS;}else if(j<48){o.outer=DENIM_JACKET;o.open=BUTTONS;}}if(w<430){if(j<30){o.outer=PUFFER;o.outer_style=pick_(n,18,2);}else if(j<52){o.outer=COAT;o.outer_style=pick_(n,18,3);o.open=BUTTONS;}else if(j<68){o.outer=DENIM_JACKET;o.open=BUTTONS;}else if(j<86){o.outer=HOODIE;}}
+    // Some wear a polo, more of them past sixty, with nothing over it. The first button is undone, or the first two; never none.
+    if(w>560&&!o.team&&o.outer==NOTHING_OVER&&o.top_cloth==JERSEY_KNIT&&(!o.skirted||o.skirt.kind==CutKind.Skirt)){int most=17;if(old){most=34;}if(pick_(n*3+1,40,100)<most){o.outer=POLO;o.outer_style=pick_(n*5+2,41,4);o.open=1+pick_(n*7+3,42,2);o.top.cut_to(5,0,-20);o.top_style=0;}}
+    if(o.outer==PUFFER||o.outer==HOODIE){o.open=250+pick_(n,19,3)*130;}if(o.top.sleeve>300&&o.top.ease>14&&o.outer!=NOTHING_OVER){o.top.ease=11;}
+    if(w<420&&pick_(n,20,100)<46){o.scarf=pick_(n,21,3);}if(w<360&&pick_(n,22,100)<46){o.hat=pick_(n,23,2);}
+    // One in three has come in a team's colours: a top on a warm day, a scarf or hat on a cold one. The colours are the crowd's to give, and the teams are invented.
+    o.team=pick_(n,24,3)==0;if(o.team){if(w<430){if(o.scarf<0&&o.hat<0){o.scarf=1;}if(o.scarf>=0){o.scarf=1;}if(o.hat>=0){o.hat=1;}}else if(o.top_cloth==JERSEY_KNIT){int k=pick_(n,25,3);o.top_style=5;if(k==1){o.top_style=2;}if(k==2){o.top_style=9;}if(o.outer==OPEN_SHIRT){o.outer=NOTHING_OVER;}}else{o.team=false;}}
+    later_(o,n,w,woman,old);if(o.skirted&&o.skirt.kind==CutKind.Skirt&&o.top.sleeve==0&&o.outer==NOTHING_OVER){o.top.hem=48;}return o;}
+// Which of the caps: most stand up and have a bent peak, some are soft and worn, a few have a flat peak or mesh behind.
+int cap_of_(int n){int k=pick_(n,64,10);if(k<4){return CAP;}if(k<7){return SOFT_CAP;}if(k<8){return FLAT_PEAK;}return TRUCKER;}
+// More to choose from, and what is worn against the sun or the cold.
+void later_(Chosen_ o,int n,int w,bool woman,bool old){int k=pick_(n,50,100);
+    if(w>560&&!o.team&&!(o.skirted&&o.skirt.kind==CutKind.Dress)){
+        if(k<30){o.outer=BUTTONED;o.brief=pick_(n,51,3)>0;o.outer_style=pick_(n,52,6);o.open=1+pick_(n,53,2);o.top_cloth=JERSEY_KNIT;o.top_style=0;o.top.cut_to(5,0,-20);}
+        else if(k<48&&!old){o.outer=NOTHING_OVER;o.top_cloth=JERSEY_KNIT;o.top_style=pick_(n,54,3)*3;if(o.top_style==6){o.top_style=1;}o.top.cut_to(9,0,-50);if(woman){o.top.cut_to(6,0,-30);if(pick_(n,55,2)==0){o.top_cloth=PRINTED;o.top_style=pick_(n,56,4);}}}
+        else if(woman&&k<74){o.skirted=true;o.outer=NOTHING_OVER;o.low.legged(190,2);if(pick_(n,57,5)<3){int sleeve=0;if(old||pick_(n,58,2)==0){sleeve=165;}o.skirt.falls(CutKind.Dress,8,sleeve,450+pick_(n,59,150),50+pick_(n,60,80));o.top_cloth=PRINTED;o.top_style=pick_(n,61,4);}else{o.skirt.falls(CutKind.Skirt,7,0,450+pick_(n,59,150),60+pick_(n,60,80));o.low_cloth=PRINTED;o.low_style=pick_(n,61,4);o.top.hem=0;o.top_cloth=JERSEY_KNIT;o.top_style=0;}}}
+    // Against the sun, or the cold.
+    if(w>560){int h=pick_(n,62,100);o.hat=-1;if(h<19){o.hat=cap_of_(n);}else if(h<26){o.hat=SUN_HAT;}else if(h<32){o.hat=BUCKET;}o.shaded=pick_(n,63,100)<30;}
+    else{if(w>300&&o.hat<0&&pick_(n,62,100)<20){o.hat=cap_of_(n);}o.shaded=pick_(n,63,100)<8;}
+    int c=pick_(n,64,100);int most=26;if(woman){most=44;}if(c<most){o.bag=HIP_BAG;if(c%3==0){o.bag=SATCHEL;}}else if(c<most+9){o.bag=BACKPACK;}
+    if(o.bag!=BACKPACK&&(o.outer==PUFFER||o.outer==COAT||o.scarf>=0)){o.bag=-1;}
+    // Held against photographs of full stands, most tops are black, white, navy or grey, and most of those have nothing on them. The bright ones show because of it.
+    if(!o.team&&!(o.skirted&&o.skirt.kind==CutKind.Dress)&&pick_(n*11+5,371,100)<58){o.set=QUIET_FROM+pick_(n*11+5,372,QUIET_SETS);o.swap=0;if(o.top_cloth==JERSEY_KNIT&&pick_(n*11+5,373,100)<70){o.top_style=0;}}}
+// ---- off the rack ----
+PlainGarment worn_as_(PlainGarment g, int paint, int pattern, int a, int b, int c) {
+    g.paint = paint;
+    g.pattern = pattern;
+    return g.coloured(a, b, c);
+}
+PlainGarment legs_like_(Chosen_ o) {
+    if (o.low_cloth == DENIM) { return jeans(); }
+    if (o.low_cloth == DRILL && o.low_style == 2) { return tracksuit_trousers(); }
+    if (o.low.leg < 600) { return shorts(); }
+    return plain_trousers();
+}
+PlainGarment top_like_(Chosen_ o) {
+    if (o.top_cloth == JUMPER_KNIT) { return jumper(); }
+    if (o.top_cloth == FLEECE) { return sweatshirt(); }
+    if (o.top_cloth == PRINTED) { return t_shirt().in_cloth(viscose(), PRINTED); }
+    if (o.top.sleeve == 0) { return singlet(); }
+    if (o.top.sleeve > 300) { return long_sleeved_top(); }
+    return t_shirt();
+}
+PlainGarment skirt_like_(Chosen_ o) {
+    if (o.skirt.kind == CutKind.Dress && o.skirt.sleeve == 0) { return sleeveless_dress(); }
+    if (o.skirt.kind == CutKind.Dress) { return dress_plain(); }
+    if (o.low_cloth == CORD) { return plain_skirt().in_cloth(cotton_drill(), CORD); }
+    return plain_skirt();
+}
+PlainGarment shirt_like_(Chosen_ o) {
+    if (o.brief) { return short_sleeved_shirt(); }
+    return shirt().looser(2);
+}
+// What is on the legs. Corduroy and jeans have dyes of their own.
+PlainGarment legs_chosen_(Chosen_ o, int one, int two, int three) {
+    int dye = colour_of(o.set, 3);
+    if (o.low_cloth == DENIM) {
+        dye = 0x44556B;
+        if (o.low_style == 1) { dye = 0x222A3A; }
+        if (o.low_style == 2) { dye = 0x24262B; }
+    }
+    if (o.low_cloth == CORD) { dye = colour_of(o.set, 4); }
+    // Nobody wears a top and trousers both the colour of skin: across a field they would look undressed.
+    if (like_skin(dye) && (like_skin(one) || like_skin(two))) { dye = worn_in_(0x31435A); }
+    PlainGarment g = legs_like_(o);
+    g.cut.legged(o.low.leg, o.low.loose);
+    return worn_as_(g, o.low_cloth, o.low_style, dye, two, three);
+}
+PlainGarment top_chosen_(Chosen_ o, bool woman, int one, int two, int three) {
+    PlainGarment g = top_like_(o);
+    g.cut.cut_to(o.top.ease, o.top.sleeve, o.top.hem);
+    g.cut.neck = pick_(o.set, 30, 3) * 5 - 18;
+    if (woman && o.top_cloth == JERSEY_KNIT) { g.cut.neck += 8; }
+    return worn_as_(g, o.top_cloth, o.top_style, one, two, three);
+}
+PlainGarment skirt_chosen_(Chosen_ o, int one, int two, int three) {
+    PlainGarment g = skirt_like_(o);
+    bool dress = o.skirt.kind == CutKind.Dress;
+    g.cut.falls(o.skirt.kind, o.skirt.ease, o.skirt.sleeve, o.skirt.leg, o.skirt.flare);
+    if (dress) {
+        g.cut.neck = 14;
+        return worn_as_(g, o.top_cloth, o.top_style, one, two, three);
+    }
+    return worn_as_(g, o.low_cloth, o.low_style, colour_of(o.set, 4), two, three);
+}
+PlainGarment over_chosen_(Chosen_ o) {
+    int one = colour_of(o.set, 0);
+    int two = colour_of(o.set, 1);
+    int three = colour_of(o.set, 2);
+    int over = colour_of(o.set, 4);
+    if (o.outer == POLO) { return worn_as_(polo(), PIQUE, o.outer_style, one, two, three).undone(o.open); }
+    if (o.outer == DENIM_JACKET) { return worn_as_(denim_jacket(), DENIM, 0, 0x4C5F78, two, three).undone(o.open); }
+    if (o.outer == HOODIE) { return worn_as_(hooded_top(), FLEECE, 0, over, two, three).unzipped(o.open); }
+    if (o.outer == PUFFER) {
+        int shell = three;
+        if (o.outer_style == 0) { shell = over; }
+        return worn_as_(quilted_jacket(), QUILTED, o.outer_style, shell, two, three).unzipped(o.open);
+    }
+    if (o.outer == COAT) {
+        return worn_as_(coat(), WOOLLEN, o.outer_style, over, mixed_(over, 0x202226), three).undone(o.open);
+    }
+    if (o.outer == OPEN_SHIRT) { return worn_as_(overshirt(), FLANNEL, o.outer_style, one, two, three).undone(o.open); }
+    int paint = POPLIN;
+    int style = o.outer_style;
+    if (style == 2) {
+        paint = CHAMBRAY;
+        style = 0;
+    }
+    if (style == 3) {
+        paint = FLANNEL;
+        style = 0;
+    }
+    if (style > 3) {
+        paint = PRINTED;
+        style -= 4;
+    }
+    return worn_as_(shirt_like_(o), paint, style, one, two, three).undone(o.open);
+}
+export Outfit outfit(int n, bool woman, int age, int warmth) {
+    Chosen_ o = chosen_(n, woman, age, warmth);
+    int one = colour_of(o.set, 0);
+    int two = colour_of(o.set, 1);
+    if (o.swap == 1 && o.top_style != 1) {
+        one = colour_of(o.set, 1);
+        two = colour_of(o.set, 0);
+    }
+    // A sailor's stripes are always on a pale ground.
+    if (o.top_style == 1 && o.top_cloth == JERSEY_KNIT) {
+        one = 0xD8D3C6;
+        two = colour_of(o.set, 1);
+        if (o.set % 16 == 4) { two = 0x7A2E3A; }
+        // In half the sets the second colour is as pale as the ground, and the stripes would hardly show.
+        if ((two & 255) > 0x60 && ((two >> 16) & 255) > 0x90) { two = colour_of(o.set, 2); }
+    }
+    int three = colour_of(o.set, 2);
+    List<PlainGarment> l = new List<PlainGarment>();
+    l.push(legs_chosen_(o, one, two, three));
+    if (o.skirted) { l.push(skirt_chosen_(o, one, two, three)); }
+    if (!o.skirted || o.skirt.kind == CutKind.Skirt) { l.push(top_chosen_(o, woman, one, two, three)); }
+    if (o.outer != NOTHING_OVER) { l.push(over_chosen_(o)); }
+    Outfit w = outfit_of(l);
+    w.scarf = o.scarf;
+    w.hat = o.hat;
+    w.bag = o.bag;
+    w.shaded = o.shaded;
+    w.set = o.set;
+    w.swap = o.swap;
+    w.team = o.team;
+    return w;
+}

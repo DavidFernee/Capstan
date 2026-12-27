@@ -1,0 +1,71 @@
+// Joins one game to the page. Made by research/keel-game/page.sh out of web/page.cap.in; the game's author writes none of it.
+export struct Page { KeelGame<@KIND@> game; KeelSketch sketch; }
+export Page page_new(bool phone) {
+    Page p = new Page{game: @name@_game(), sketch: keel_sketch()};
+    if (phone) { p.game.show_by(KeelEdition.Mobile); }
+    return p;
+}
+export void page_begin(Page p, int seed, int players) { p.game.begin(seed, players); }
+export int page_load(Page p, Tainted text) { return page_said(p.game.load(text)); }
+export int page_watch(Page p, Tainted text) { return page_said(p.game.watch(text)); }
+int page_said(KeelOpened what) {
+    match (what) {
+        case Done { return 0; }
+        case NotOne { return 1; }
+        case AnotherGame { return 2; }
+        case AnotherVersion { return 3; }
+        case Damaged { return 4; }
+    }
+}
+// 0 a game, 1 a replay going, 2 one that came out the same, 3 one that did not.
+int page_shown(KeelShown what) {
+    match (what) {
+        case Nothing { return 0; }
+        case Going { return 1; }
+        case Same { return 2; }
+        case Differs { return 3; }
+    }
+}
+export int page_pass(Page p, int millionths) { return p.game.pass(millionths); }
+export void page_tell(Page p, int what, int a, int b, int c) {
+    KeelControls hands = p.game.controls();
+    if (what == 0) { hands.key_up(a); }
+    if (what == 1) { hands.key_down(a); }
+    if (what == 2) { hands.axis(a, b, c); }
+    if (what == 3) { hands.pad_button(a, b, c); }
+    if (what == 4) { hands.drawn_by(a, b, c); }
+    if (what == 5) { hands.let_go(); }
+    if (what == 6) { p.game.clock().pause(); }
+    if (what == 7) { p.game.clock().go_on(); }
+    if (what == 8) { p.game.clock().at_pace(a); }
+    if (what == 9) { p.game.play_from_here(); }
+}
+export int page_ask(Page p, int what, int i) {
+    KeelControls hands = p.game.controls();
+    if (what == 0) { return hands.keys(); }
+    if (what == 1) { return hands.touches(); }
+    if (what == 2) { return hands.touch_key(i); }
+    if (what == 3) { return page_shown(p.game.replay()); }
+    if (what == 4) { return p.game.ticks(); }
+    if (what == 5) { return p.sketch.sayings(); }
+    if (what == 6) { return p.game.pictures_a_second(); }
+    return 0;
+}
+export string page_words(Page p, int what, int i) {
+    if (what == 0) { return p.game.controls().key_name(i); }
+    if (what == 1) { return p.game.controls().touch_words(i); }
+    if (what == 2) { return p.sketch.saying(i); }
+    if (what == 3) { return page_text(p.game.saved()); }
+    if (what == 4) { return page_text(p.game.taped()); }
+    return "";
+}
+string page_text(string? text) {
+    if (let t = text) { return t; }
+    return "";
+}
+export List<int> page_show(Page p) {
+    p.sketch.clear();
+    @name@_show(p.game, p.sketch);
+    return p.sketch.all();
+}
+int main() { return 0; }

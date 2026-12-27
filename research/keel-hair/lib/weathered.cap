@@ -29,7 +29,7 @@ export struct Head_ {
         // Snow melts from the warmth of the scalp, and of the air.
         int melt=m_min(self.snow,(12+m_max(w.warm,0)/2)*s);self.snow-=melt;self.film+=melt;if(self.snow>60000){self.fell+=self.snow-60000;self.snow=60000;}
         // The hair drinks the film before it wets; without one it comes towards the air's humidity, quicker in a wind.
-        int air_=held_at(w.damp,self.of.hurt);int to=air_;int rate=s*1000/(900/(1+w.wind/300)+60);bool wet=self.film>self.dry*20;
+        int air_=water_held(w.damp,self.of.hurt);int to=air_;int rate=s*1000/(900/(1+w.wind/300)+60);bool wet=self.film>self.dry*20;
         if(wet){to=320;rate=s*1000/120;}rate=m_min(rate,1000);int by=(to-self.held)*rate/1000;if(by==0){if(to>self.held){by=1;}if(to<self.held){by=-1;}}
         if(wet&&by>0){by=m_min(by,self.film/m_max(self.dry,1));self.film-=by*self.dry;self.held+=by;}else{self.held+=by;if(by>0){self.caught+=by*self.dry;}else{self.gone-=by*self.dry;}}
         // Drying: Penman's figure for the weather, over the outside of the head of hair, about 1100 square centimetres.
@@ -56,11 +56,4 @@ export struct Head_ {
         f.grip=100+self.product*3+self.salty()/5+self.stands()*200;return f;
     }
 }
-export Head_ dry_hair(HairType t){return new Head_{of:t,dry:100,held:held_at(50,t.hurt),film:0,ice:0,snow:0,salt:0,rimed:0,caught:0,gone:0,fell:0,shape:AS_GROWN,shape_bend:0,set_:0,set_fine:0,product:0,faded:0,damp:50,warm:200,spare:0};}
-// Weathers that Keel cloth has no name for.
-export Weather snowfall(){return fine().windy(300,300).degrees(-3).raining(4).humid(88);}
-export Weather sea_spray(){return fine().windy(1500,300).gusting(600).at_sea(2).degrees(16);}
-export Weather sticky_heat(){return fine().windy(80,300).degrees(33).humid(92).sunny(420);}
-export Weather dry_heat(){return fine().windy(250,300).degrees(39).humid(12).sunny(1000);}
-export Weather sea_fog(){return fine().windy(150,300).degrees(9).humid(100).sunny(60);}
-export Weather drizzle(){return fine().windy(300,300).raining(1).degrees(12);}
+export Head_ dry_hair(HairType t){return new Head_{of:t,dry:100,held:water_held(50,t.hurt),film:0,ice:0,snow:0,salt:0,rimed:0,caught:0,gone:0,fell:0,shape:AS_GROWN,shape_bend:0,set_:0,set_fine:0,product:0,faded:0,damp:50,warm:200,spare:0};}

@@ -1,0 +1,25 @@
+// What must always be so of the plain shoes.
+struct Tally { int bad;void that(bool ok,string what){if(ok){println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// Every side of every triangle of a closed skin is met once more, the other way about. Only the first `most` triangles, where straps follow.
+bool closed_(List<int> tri,int most){Map<int> m=new Map<int>();for(int t=0;t<most;t+=1){for(int e=0;e<3;e+=1){int a=tri[t*3+e];int b=tri[t*3+(e+1)%3];string k=$"{a},{b}";if(let _v=m.get(k)){return false;}m.set(k,1);}}
+    for(int t=0;t<most;t+=1){for(int e=0;e<3;e+=1){int a=tri[t*3+e];int b=tri[t*3+(e+1)%3];if(let _v=m.get($"{b},{a}")){continue;}return false;}}return true;}
+// What the skin holds, mm3: above nothing when it faces outward.
+int holds_(List<int> p,List<int> tri,int most){int v=0;for(int t=0;t<most;t+=1){int a=tri[t*3]*3;int b=tri[t*3+1]*3;int c=tri[t*3+2]*3;v+=(p[a]*(p[b+1]*p[c+2]-p[b+2]*p[c+1])+p[a+1]*(p[b+2]*p[c]-p[b]*p[c+2])+p[a+2]*(p[b]*p[c+1]-p[b+1]*p[c]))/6;}return v/32768;}
+int most_(List<int> p,int c,int s){int m= -(1<<40);for(int i=c;i<p.len();i+=3){m=m_max(m,s*p[i]);}return s*m;}
+int main(){Tally t=new Tally{bad:0};int m=PER_MM;
+    // Between how many grams one shoe has to be, for a foot of 266 mm. Trainer: 220 to 362 in PMC7039473, 312 in Simeonov. Leather: 770 to 1,040 a pair at a shoemaker's. Boot: work and safety boots 642 to 768 in Simeonov. Sandal: 150 to 200, from a shop. Slipper: our own idea.
+    List<int> lo=whole_list("220 385 640 150 90");List<int> hi=whole_list("362 520 770 210 220");
+    for(int i=0;i<PLAIN_SHOES;i+=1){PlainShoe g=plain_shoe(i);LooseShoe s=shoe_alone(g,266);int w=s.milligrams()/1000;int n=s.tri.len()/3;
+        t.that(w>=lo[i]&&w<=hi[i],$"{g.name}: {w} g, where real ones are {lo[i]} to {hi[i]}");
+        int body=n;if(g.straps){body=2*(16-2)+3*2*16;}int hold=holds_(s.pos,s.tri,body);t.that(closed_(s.tri,body)&&hold>0,$"{g.name}: its skin is closed and faces outward, round {hold/1000} cm3");
+        t.that(n<900,$"{g.name}: {n} triangles for physics and crowds");
+        t.that(m_abs(s.lowest()-shoe_ground(g))<=m,$"{g.name}: by itself it stands {-s.lowest()/m} mm below the ankle");
+        t.that(shoe_ground(g)>=STANDS*m,$"{g.name}: a standing person need not be lifted to wear it");
+        Carved f=shoe_made(g);bool sound=f.nor.len()==f.pos.len()&&f.tri.len()==3*f.of_.len();int k=f.pos.len()/3;for(int c=0;c<f.tri.len();c+=1){if(f.tri[c]<0||f.tri[c]>=k){sound=false;}}t.that(sound,$"{g.name}: {f.of_.len()} triangles as made, each on corners that are there");
+        t.that(m_abs(most_(f.pos,1,-1)-shoe_ground(g))<=m*3/2,$"{g.name}: as made it stands {-most_(f.pos,1,-1)/m} mm below the ankle");
+        int a=0;for(int c=0;c<3;c+=2){for(int e= -1;e<2;e+=2){a=m_max(a,m_abs(most_(f.pos,c,e)-most_(s.pos,c,e)));}}t.that(a<9*m,$"{g.name}: the light one is as long and wide as the made one to {a/m} mm");
+        LooseShoe small=shoe_alone(g,200);int w2=small.milligrams()/1000;t.that(w2*100>w*40&&w2*100<w*60,$"{g.name}: for a foot of 200 mm it weighs {w2} g");
+        LooseShoe r=s.other();List<int> p=s.middle();List<int> q=r.middle();t.that(m_abs(p[0]+q[0])<=1&&p[1]==q[1]&&p[2]==q[2]&&holds_(r.pos,r.tri,body)>0,$"{g.name}: the right shoe mirrors the left");
+        t.that(p[2]>0&&p[2]<70*m&&p[1]<0,$"{g.name}: its weight centres {p[2]/m} mm ahead of the ankle and {-p[1]/m} below it");
+        List<int> b=s.bent(40);int up=0;for(int c=0;c<b.len();c+=3){if(s.pos[c+2]>170*m){up=m_max(up,b[c+1]-s.pos[c+1]);}}t.that(up>30*m&&up<90*m&&most_(b,1,-1)>=s.lowest()-2*m,$"{g.name}: bent 40 degrees its toe rises {up/m} mm and it wants {s.holds_back(40)/1000} N m");}
+    if(t.bad>0){println($"{t.bad} failed");return 1;}return 0;}

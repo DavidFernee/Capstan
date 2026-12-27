@@ -1,5 +1,5 @@
 // Muscle, fat and skin as three layers, measured: whether the fat is as thick at each place as studies found, whether any muscle comes through it, whether
-// every named muscle can be found on both sides, and whether what lies inside the belly grows with age as scans show.
+// every named muscle can be found on both sides and lies where it should, and whether what lies inside the belly grows with age as scans show.
 //     layer_checks PART        0 to 3, a quarter each, so that they can run side by side; 4 is what needs no surface
 struct Tally_y { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
 int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
@@ -15,7 +15,12 @@ void layered_(Tally_y t,int who){Physique b=layered_body(who);Rig r=rigged(b,sta
     int through=0;int least=FAR_;for(int v=0;v<m.near.len();v+=1){if(!fitted_(m.near[v])){continue;}P3 p=p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]);s.choose(p.x,p.y,p.z,1600);int g=-s.look(p.x,p.y,p.z)/FINE_;least=m_min(least,g);if(g<=0){through+=1;}}t.that(through==0,$"  no muscle comes through the skin: the least over any is {least*100/PER_MM} hundredths of a mm");
     Laid_ w=muscles_laid(m,b,r);List<int> left=new List<int>(MUSCLES_NAMED,0);List<int> right=new List<int>(MUSCLES_NAMED,0);int bare=0;int all_=0;for(int v=0;v<w.of_.len();v+=1){if(!fitted_(m.near[v])&&m.near[v]!=110){continue;}all_+=1;int k=w.of_[v];if(k<0){bare+=1;}else if(k<100){left[k]=left[k]+1;}else{right[k-100]=right[k-100]+1;}}
     string lost="";int even=0;for(int k=0;k<MUSCLES_NAMED;k+=1){if(left[k]+right[k]<12||(k<45&&m_min(left[k],right[k])<6)){lost=lost+", "+muscle_name(k);}int a=left[k]+right[k];if(k<45&&m_abs(left[k]-right[k])*100>a*20+800){even+=1;lost=lost+$", {muscle_name(k)} {left[k]} to {right[k]}";}}
-    t.that(lost==""&&bare*100<all_*6,$"  every one of {MUSCLES_NAMED} muscles and bones shows on both sides, alike, and {bare*1000/all_} thousandths of the surface is none of them{lost}");}
+    t.that(lost==""&&bare*100<all_*6,$"  every one of {MUSCLES_NAMED} muscles and bones shows on both sides, alike, and {bare*1000/all_} thousandths of the surface is none of them{lost}");
+    in_place_(t,m,w,r);}
+// Which muscle any anatomy has uppermost at 32 places on the limbs: the limb, thousandths of the way down it, the hour round it, and the muscle.
+void in_place_(Tally_y t,Cast m,Laid_ w,Rig r){List<List<int>> l=lines_("2 200 1 5|2 250 3 6|2 200 5 7|2 500 0 8|2 500 4 11|2 500 7 10|2 700 0 8|2 700 4 11|2 700 7 10|2 650 3 9|3 400 1 13|3 400 5 15|3 400 9 14|3 700 5 15|3 700 10 14|4 500 0 27|4 500 3 28|4 500 5 32|4 500 7 33|4 750 3 28|4 750 5 32|4 750 7 33|4 750 11 29|5 250 1 38|5 250 5 35|5 250 7 34|5 250 9 34|5 550 1 38|5 550 3 39|5 600 11 40|5 750 6 37|5 750 3 39");
+    int right_=0;string o="";for(int e=0;e<l.len();e+=1){List<int> q=l[e];for(int i=0;i<2;i+=1){int got=muscle_at(m,w,r,q[0],i,q[1],q[2]);if(got==q[3]){right_+=1;}else{string is_="nothing";if(got>=0){is_=muscle_name(got);}o=o+$"; {is_} in place of {muscle_name(q[3])}, {q[1]} down, at {q[2]} o'clock";}}}
+    t.that(right_==l.len()*2,$"  the muscle that anatomy has there is uppermost at {right_} of {l.len()*2} places on the arms and legs{o}");}
 // What is inside the belly, and the waist it makes, by age.
 void aged_(Tally_y t){
     for(int k=0;k<2;k+=1){Grown g=Grown.Man;int tall=1770;int kg=74;string who="men";if(k==1){g=Grown.Woman;tall=1640;kg=61;who="women";}int was=0;bool grows=true;string o="";for(int y=25;y<=65;y+=10){Physique b=adult_of(g,tall,kg,y).trained(350);int in_=fat_inside(b);if(in_<was){grows=false;}was=in_;o=o+$" {in_}";}

@@ -16,7 +16,7 @@ export Made horse(Breed breed,Age age,Length size){
     if(!fits_(k,mm)){return outside_(k,size);}
     Growth g=grown(age);int now=mm*g.height/1000;int leg=mm*k.leg/1000*g.leg/1000*1000/PATTERN;     // thousandths of the pattern horse's leg
     int trunk=(now-ELBOW*leg/1000)*1000/(PATTERN-ELBOW);
-    return Made.Foaled(new Horse{breed:breed,kind:k,age:age,size:size,growth:g,coat:coat_of(k.coat),now:now,leg:leg,trunk:trunk,arm:(leg+trunk)/2,bone:mm*k.bone/1000*g.bone/1000*1000/PATTERN,
+    return Made.Foaled(new Horse{breed:number_of_breed(breed),kind:k,age:age,size:size,growth:g,coat:coat_of(k.coat),now:now,leg:leg,trunk:trunk,arm:(leg+trunk)/2,bone:mm*k.bone/1000*g.bone/1000*1000/PATTERN,
         head:mm*k.head/1000*g.head/1000*1000/PATTERN,neck:mm*k.neck/1000*g.neck/1000*1000/PATTERN,settle:0,gut:0,fit:fitted_(breed),left:false,pep:0,nature:plain_nature(1)});
 }
 bool fits_(Stamp k,int mm){return mm>=k.least.said().as_mm()-13&&mm<=k.most.said().as_mm()+13;}
@@ -29,7 +29,7 @@ export const int FIT_BLADE=0;export const int FIT_HUMERUS=1;export const int FIT
 export const int FIT_CHEST=9;export const int FIT_CROUP=10;export const int FIT_CROUP_X=11;export const int FIT_FLANK=12;export const int FIT_BUTTOCK=13;                                             // mm
 export const int FIT_GIRTH=14;export const int FIT_NECK=15;export const int FIT_HEAD=16;export const int FIT_BROW=17;export const int FIT_SHOULDERS=18;export const int FIT_HIPS=19;export const int FIT_FOREARM=20;export const int FIT_KNEE=21;export const int FIT_ROUND_CANNON=22;export const int FIT_FETLOCK=23;export const int FIT_WITHERS=24;export const int FIT_SLOPE=25;export const int FIT_HIP=26;export const int FIT_JAW=27;   // withers and hip: mm; slope: tenths of a degree
 export const int ELBOW=909;                              // height of the pattern horse's elbow, mm
-export struct Horse { Breed breed;Stamp kind;Age age;Length size;Growth growth;Coat coat;int now;int leg;int trunk;int arm;int bone;int head;int neck;int settle;int gut;List<int> fit;bool left;int pep;Nature nature;                // gut: how low the belly hangs beyond the common run, mm; fit: what a tape has changed (animal/tape); left: leads with the near fore; pep: quicker (+) or longer (-) in the stride, thousandths
+export struct Horse { int breed;Stamp kind;Age age;Length size;Growth growth;Coat coat;int now;int leg;int trunk;int arm;int bone;int head;int neck;int settle;int gut;List<int> fit;bool left;int pep;Nature nature;                // gut: how low the belly hangs beyond the common run, mm; fit: what a tape has changed (animal/tape); left: leads with the near fore; pep: quicker (+) or longer (-) in the stride, thousandths
     Length stands(){return millimetres(self.now);}
     void altered(int which,int d,int most){self.fit[which]=m_clamp(self.fit[which]+d,-most,most);}
     int by(int size,int which){return (size*(1000+self.fit[which])+500)/1000;}                     // a size as the tape has altered it
@@ -40,7 +40,7 @@ export struct Horse { Breed breed;Stamp kind;Age age;Length size;Growth growth;C
     // What a horse of this breed, age and size is expected to weigh: the published weight, by the cube of the height, by the growth curve.
     Mass expected(){int r=self.size.as_mm()*1000/self.kind.weighed_at.as_mm();return kilograms(self.kind.weight.said().as_kg()*r/1000*r/1000*r/1000*self.growth.weight/1000);}
     Gait gaits(Speed v){Gait g=gait_for(v,self.stands());g.milli=g.milli*(1000+self.pep)/1000;
-        if(self.left){match(g.pace){case Canter{g.other_way();}case Gallop{g.other_way();}case Halt{}case Walk{}case Trot{}}}return g;}
+        if(self.left){match(pace_(g.pace)){case Canter{g.other_way();}case Gallop{g.other_way();}case Halt{}case Walk{}case Trot{}}}return g;}
     // A place on the trunk, from the pattern horse's own measurements.
     P3 on_trunk(int x,int y,int z){
         // An old back sinks between the withers and the loin.
@@ -88,7 +88,7 @@ Curve wave_(string s){return curve(nums(s));}
 // and neck swing at a full gallop was not found, and is taken to be as at the canter.
 struct Carriage { int rise;int pitch;int tuck;int neck;int nose;int high;int fold;int bend;int wind;
     List<int> listed(){List<int> l=new List<int>();l.push(self.rise);l.push(self.pitch);l.push(self.tuck);l.push(self.neck);l.push(self.nose);l.push(self.high);l.push(self.fold);l.push(self.bend);l.push(self.wind);return l;} }
-Pace pace_(int k){if(k==1){return Pace.Walk;}if(k==2){return Pace.Trot;}if(k==3){return Pace.Canter;}if(k==4){return Pace.Gallop;}return Pace.Halt;}
+export Pace pace_(int k){if(k==1){return Pace.Walk;}if(k==2){return Pace.Trot;}if(k==3){return Pace.Canter;}if(k==4){return Pace.Gallop;}return Pace.Halt;}
 Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),high:0,fold:0,bend:0,wind:0};
     match(p){
         case Halt{}
@@ -105,7 +105,7 @@ export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;Li
 export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>(),ay:new List<int>(),by:new List<int>()};}
 Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
     Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m,clock:0};
-    int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
+    int long_=g.stride().as_mm();Carriage q=carriage_(pace_(g.pace),phase,h.leg);
     if(way.on){ // changing pace: something of each
         long_=1;List<int> all=new List<int>(9,0);for(int k=0;k<5;k+=1){int w=way.share[k];if(w>0){List<int> c=carriage_(pace_(k),phase,h.leg).listed();for(int i=0;i<9;i+=1){all[i]=all[i]+c[i]*w;}}}q=new Carriage{rise:all[0]/1000,pitch:all[1]/1000,tuck:all[2]/1000,neck:all[3]/1000,nose:all[4]/1000,high:all[5]/1000,fold:all[6]/1000,bend:all[7]/1000,wind:all[8]/1000};
         int fm=m_max(m.low_fore,0);int hm=m_max(m.low_hind,0);q.rise-=(fm*fm+hm*hm)/3000*way.share[0]/1000;q.pitch-=(fm*fm-hm*hm)/1500*9*way.share[0]/1000;q.rise+=way.up;q.pitch+=way.tip;}

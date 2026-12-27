@@ -1,0 +1,23 @@
+// Somebody swimming off Whitehaven Beach, written down for the page in web/ to play.      page_sea WHO PART > FILE       run from research/keel-beach/places
+//   PART 0 the swimmer and the water they stir, as programs/page_clips writes them, but SECONDS_ long and not joined on to itself. The water's heights are from the top of the sea there.
+//   PART 1 the sea: for each moment of the water twelve waves as they are at the swimmer's hips, four numbers each, four bytes a number: how high, 1/1000 mm; how much of a turn it goes on for each metre
+//     to their left, and for each metre ahead, 1/1,000,000; and where in its turn it is, 1/4096. The page draws them as straight waves from there.
+// They look up at every fourth stroke, and breathe on the side of the open sea.
+const int SECONDS_=18;const int BODY_EVERY_=8;const int SEA_EVERY_=16;const int START_=60;const int PACE_=800;const int SEA_HIGH_=260;const int SEA_TIDE_=300;
+int turned_(int a,int b){return ((b-a+2048)&4095)-2048;}
+void waves_told_(Sender s,Open o){Swum w=o.w;BeachSea a=o.sea;int e=o.east(w.ox,w.oz)/32;int t=o.south(w.ox,w.oz)/32;int deep=a.depth_mm(e,t);int left=a.left_of_it(e,t);int lx=o.cos_;int lz=-o.sin_;int fx=o.sin_;int fz=o.cos_;
+    for(int i=0;i<12;i+=1){int high=0;int here=0;int side=0;int on=0;int far=1000;
+        if(i<8){high=a.short_high(i,deep)*left;here=a.short_turn(i,e,t,o.ms);int l=a.short_length(i);int c=m_cos(a.short_way(i));int d=m_sin(a.short_way(i));side=(c*lx/16384+d*lz/16384)*1000/16384*1000/l*1000;on=(c*fx/16384+d*fz/16384)*1000/16384*1000/l*1000;}
+        else{int k=i-8;high=a.long_high(k,deep)*m_clamp(9000-deep,0,4000)/4000*left;here=long_at_(a,k,e,t,o.ms);side=turned_(long_at_(a,k,e-lx*far/16384,t-lz*far/16384,o.ms),long_at_(a,k,e+lx*far/16384,t+lz*far/16384,o.ms))*1000000/4096/2;on=turned_(long_at_(a,k,e-fx*far/16384,t-fz*far/16384,o.ms),long_at_(a,k,e+fx*far/16384,t+fz*far/16384,o.ms))*1000000/4096/2;}
+        s.bytes((high*1000/1024)&4294967295,4);s.bytes(side&4294967295,4);s.bytes(on&4294967295,4);s.bytes(here&4095,4);}}
+int long_at_(BeachSea a,int k,int e,int t,int ms){return a.long_turn(k,a.time_in(e,t),a.wander(e,t),ms);}
+int main(){List<Tainted> l=args(2,3,8);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=2||n[0]<0||n[1]<0||n[1]>1){return 2;}
+    if(let to=host_stdout()){Sender s=sender(to);if(let here=host_start_directory("read")){if(let raw=dir_read(here,"whitehaven.place",8000000)){if(let place=place_from(raw,4105000,4505000)){BeachSea sea=beach_sea(place,SEA_HIGH_,SEA_TIDE_);int way=along_the_beach(sea,START_*METRE_,0);
+        Able p=racer(n[0]);Physique b=p.body();Rig rest=rigged(b,rest_pose());lay_fingers(b,rest);Told_ t=told(BODY_EVERY_,SEA_EVERY_,88,-4600);Crawl c=technique_of(p,effort(PACE_));c.breathing(RIGHT_SIDE);c.looking(4);Swum w=swum(p,c,effort(PACE_));w.settles();
+        Open o=open_water(w,sea,START_*METRE_,0,way,40000);Wake k=wake(splash(n[0]+3));int start=w.ticks+3*SWIM_HZ;int end_=start+SECONDS_*SWIM_HZ;int from_=0;
+        while(w.ticks<=end_){int g=w.ticks-start;if(g==0){from_=w.oz;}
+            if(g>=0&&g%BODY_EVERY_==0&&n[1]==0){Rig r=rigged(b,c.at(w.phase));r.breathes(w.lungs.shows());lay_fingers(b,r);body_told_(t,rest,w.lay(r,f_to(w.oz-from_,32000),0));}
+            if(g>=0&&g%SEA_EVERY_==0){if(n[1]==0){water_told_(t,k.s,w.oz);}else{waves_told_(s,o);}}
+            o.step();if(n[1]==0){for(int i=0;i<w.l.len();i+=1){Bit_ q=w.l[i];q.y-=q.top;q.vy-=q.uy;}k.after(w);for(int i=0;i<w.l.len();i+=1){Bit_ q=w.l[i];q.y+=q.top;q.vy+=q.uy;}if(g>=0){made_(t,k.s,g*5,from_);}}}
+        if(n[1]==1){s.flush_();return s.bad;}
+        List<int> about=new List<int>();about.push(f_to(f_div(w.oz-from_,si(SECONDS_,1)),1000));about.push(f_to(w.rate(),1000)*60/1000);about.push(SEA_HIGH_);about.push(sea.depth_mm(START_*1000,0));t.along=f_to(w.oz-from_,1000);return sent_(t,about,1,s);}}}}return 5;}

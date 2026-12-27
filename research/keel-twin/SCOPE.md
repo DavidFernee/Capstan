@@ -21,3 +21,13 @@ A model may work out something that is not published, such as fuel for a given d
 A real ship's data needs her owner's written agreement, and stays out of this repository.
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, and nothing may suggest that the Navy made or approved this.
+
+## Buildings
+
+**In scope:** historic and public buildings, from published dimensions, old photographs and descriptions; how masonry stands.
+
+**Out of scope:** the layout of any working military base, however public its parts. One photograph is harmless; every base assembled in three dimensions would be a survey for whoever wished it harm. On 24 December 2026 David chose Beersheba in 1917 as the subject instead. For the same reason, leave out the security arrangements of any building in use: guards, cameras, locks, plant and strong rooms.
+
+**Beersheba, 31 October 1917:** the town only. Soldiers, horses, uniforms, weapons and the fight itself belong to other work, whose own rules apply. The mosque is a place of worship; draw it with care.
+
+**Victorian Heritage Register:** private houses are drawn from the street and from published plans. Leave out who lives there, and invent interiors only where they are marked as invented.

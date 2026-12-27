@@ -73,7 +73,7 @@ export Descent descent(int down){return new Descent{knees:span_(down,0,380),hock
 Stance camel_posed_(Camel c,Going g,int phase,Bearing how,int down){
     Stance s=new Stance{c:c,legs:new List<Limb>(),rise:0,pitch:0,sway:0,down:down,neck:new List<P3>(),nose:how.nose,how:how,g:g,phase:phase,saddle:p3(0,0,0),rope:p3(0,0,0)};
     int L=c.leg;int swing=0;int fold=0;int fold_h=0;int tip=0;int low=how.low;int high=how.high;int two=phase*2;
-    match(g.pace){
+    match(camel_pace(g.pace)){
         case Stand{}
         case Walk{s.rise=-(30+13*cos_fine(two-g.lands[LF]*2+deg(20))/16384)*L/1000;s.sway=26*sin_fine(phase+deg(5))/16384*L/1000;swing=95;fold=deg(50);fold_h=deg(14);tip=deg(38);low=deg(-20);high=deg(66);int nod=sin_fine(two-deg(40));low+=deg(4)*nod/16384;high+=deg(3)*nod/16384;s.nose=how.nose+deg(4);}
         case Pace{s.rise=-(58-22*cos_fine(two-deg(330))/16384)*L/1000;s.sway=38*sin_fine(phase+deg(12))/16384*L/1000;swing=170;fold=deg(80);fold_h=deg(24);tip=deg(50);low=deg(-12);high=deg(54);int nod=sin_fine(two-deg(60));low+=deg(3)*nod/16384;high+=deg(3)*nod/16384;s.nose=how.nose-deg(2);}
@@ -88,7 +88,7 @@ Stance camel_posed_(Camel c,Going g,int phase,Bearing how,int down){
 // The hip rides on the trunk and the hind foot on the ground: the bones between are as long as the one is above the other, in a calf as in its dam.
 int hind_scale_(Camel c){return (860*c.leg+440*c.trunk)/1300;}
 // What the paces above lower it by at the highest moment of the stride, pattern mm.
-int least_drop_(Going g){match(g.pace){case Stand{return 0;}case Walk{return 17;}case Pace{return 36;}case Gallop{return 46;}}}
+int least_drop_(Going g){match(camel_pace(g.pace)){case Stand{return 0;}case Walk{return 17;}case Pace{return 36;}case Gallop{return 46;}}}
 // The longer the stride for its legs, the lower a camel carries itself, so that every foot can be where the stride has it. How much lower, mm, than it goes in any case.
 int crouch_(Camel c,Going g,int already){if(g.milli==0){return 0;}int L=c.leg;int st=g.stride().as_mm();int need=0;for(int k=0;k<2;k+=1){bool fore=k==0;P3 h=c.on_trunk(450,1500,0);int whole=(C_FEMUR+C_TIBIA+C_SHANK)*hind_scale_(c)/1000*972/1000;if(fore){h=c.on_trunk(-400,1800,0);whole=C_ARM*c.trunk/1000*110/100+(C_RADIUS+C_CANNON)*L/1000;}
         int stands=st*(g.duty(k*2)/16)/4096;int fet=toe_rest_(c,fore)+TOE_BACK*L/1000-stands/2;if(!fore){fet+=HIND_BACK*L/1000;}int dx=h.x-fet;int up=m_isqrt(m_max(whole*whole-dx*dx,0));need=m_max(need,h.y-TOE_UP*L/1000-up-already);}return m_min(need,170*L/1000);}

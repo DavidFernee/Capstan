@@ -25,18 +25,22 @@ export void middle_under(OwnSkin h,Clay c,Physique b,Rig r){
     if(m.navel==2){c.k=5*per;P3 lip=along_by(along_by(n,up,w*44/100),out,-3*per);c.bar(along_by(lip,side_,-w*46/100),along_by(lip,side_,w*46/100),32*per/10,32*per/10,8*per/10);}
     if(!b.woman){c.k=6*per;for(int i=0;i<2;i+=1){int s=1-2*i;P3 f=met_(c,IN_TRUNK,t.put(s*(110+swing_(h.seed,60,6))*per,sy-(158+swing_(h.seed,61,8))*per,0),t.z,190*per);h.teat.push(f);c.lump(along_by(f,t.z,-12*per/10),26*per/10);}}
     c.stout=stout;c.again(0);}
-// ---- the muscle under the skin, pressed into it as furrows and rises
-int swell_(int u){int q=u*u/1000;return (q+q*q/1000)/2;}                                                               // nothing in the middle, 1000 at either edge
 int mound_(int u){int q=1000-u*u/1000;return q*q/1000;}                                                                     // a soft cushion: 1000 in the middle, and level where it meets the next
 // One belly of the straight muscle: round over its whole width, so that two meet in a crease and not a trench, and only partly parted from the next above and below.
 int tile_(int u,int v){int p=1000-u*u/1000;int q=1000-v*v/1000;return (p+p*(1000-p)/2000)*(300+q*700/1000)/1000;}
 export int hump_(int d,int w){int q=w*w;int e=1000*q/(q+d*d);return e*e/1000;}                                         // 1000 on a line, 250 at w from it
 export int rise_(int v,int a,int b){if(a==b){return 0;}int t=m_clamp((v-a)*1000/(b-a),0,1000);return t*t/1000*(3000-2*t)/1000;}          // nothing at a, 1000 at b
 // The trunk of a cast, before anything is cut from it. Places are in tenths of a millimetre of a body of usual height: x to the left, y up from the hip joints.
-export void muscled(Cast m,OwnSkin h,Physique b,Rig r){
+export void muscled(Cast m,OwnSkin h,Physique b,Rig r){pressed_(m,h,b,r,false);}
+// The same for a close stretched suit over it: the knit lies on what stands out and goes nearly straight across what dips. Over a woman's front it is left as it was cut. How far it dips is judged by eye.
+export void muscled_through(Cast suit,OwnSkin h,Physique b,Rig r){pressed_(suit,h,b,r,true);}
+const int TAUT_DIPS=450;
+void pressed_(Cast m,OwnSkin h,Physique b,Rig r,bool taut){
     Middle_ d=middle_of(b,h.seed);int lean=m_clamp((520-b.fat)*1000/400,0,1000);int back_=lean*(300+b.muscle*700/1000)/1000;// How the trunk is bent, thousandths of a right angle's sine: over (bowed), back (arched), and down to the left (leaned).
     int bowed=dot_(r.chest.y,r.pelvis.z)/1024;int leaned=dot_(r.chest.y,r.pelvis.x)/1024;int crease=rise_(bowed,200,760);int hollow=rise_(-bowed,220,620);int pinch=rise_(m_abs(leaned),160,560);if(d.abs<40&&back_<60&&crease<20&&pinch<20&&hollow<20){return;}int per=PER_MM*(b.tall*1000/1750)/1000;Rig rest=rigged(b,standing_pose());int up=(rest.chest.o.y-rest.pelvis.o.y)*10/per;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=up+spine*340/1000*10/per;
-    int mid=1340+dice(h.seed*13+5,38)*160/1024;Carved f=m.f;int n=m.near.len();List<int> go=new List<int>(n,0);int a=d.abs;if(bowed>0){a=a*(1000+bowed*300/1000)/1000;}else{a=a*(1000+bowed*550/1000)/1000;}int along_=m_clamp(1000-bowed*9/10,350,1600);int man=1;if(b.woman){man=0;}int fold=man*430;int top=sy-1500-fold;int step=(top-mid)/d.rows;
+    int mid=1340+dice(h.seed*13+5,38)*160/1024;Carved f=m.f;int n=m.near.len();List<int> go=new List<int>(n,0);int a=d.abs;if(bowed>0){a=a*(1000+bowed*300/1000)/1000;}else{a=a*(1000+bowed*550/1000)/1000;}int along_=m_clamp(1000-bowed*9/10,350,1600);// With an arm up past the ear the skin and the muscles of the front are drawn tight over the ribs, on that side most: their edge stands out, and the belly falls in beneath it.
+    List<int> tight=new List<int>();for(int i=0;i<2;i+=1){tight.push(rise_(r.raise[i]/1024,850,1600)*750/1000+rise_(r.raise[1-i]/1024,850,1600)*250/1000);}
+    int bone_=bone_shows(b);List<Blade_> blades=new List<Blade_>();for(int i=0;i<2;i+=1){blades.push(blade_under(b,r,i,sy,up));}int man=1;if(b.woman){man=0;}int fold=man*430;int top=sy-1500-fold;int step=(top-mid)/d.rows;
     for(int v=0;v<n;v+=1){if(m.near[v]!=100){continue;}int o=v*3;P3 p=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);P3 q=r.pelvis.back(p);P3 t=r.chest.back(p);int w=rise_(r.waist.back(p).y*10/per,-500,700);
         int x=(q.x*(1000-w)+t.x*w)/100/per;int y=(q.y*10/per*(1000-w)+(t.y*10/per+up)*w)/1000;int z=(q.z*(1000-w)+t.z*w)/100/per;int s=1;int e=x;if(x<0){s=-1;e=-x;}P3 nn=p3(f.nor[o],f.nor[o+1],f.nor[o+2]);int out=(nn.x*(r.chest.z.x>>6)+nn.y*(r.chest.z.y>>6)+nn.z*(r.chest.z.z>>6))>>14;int zz=m_abs(z)*14/10;int round_=900*e/m_max(e+zz,1);if(z<0){round_=1800-round_;}       // tenths of a degree from the front, near enough
         int g=0;
@@ -48,7 +52,7 @@ export void muscled(Cast m,OwnSkin h,Physique b,Rig r){
             int skirt=1000-rise_(e,wide,wide+230);
             g+=(500*level/1000+90*skirt/1000-(100+d.gap*4)*hump_(e+(soft(y*3+90000,h.seed%9000*70+90000,900)-512)*26/512*s,85)/1000*(1000-below/2)/1000-230*hump_(e-wide-90,120)/1000)*tall/1000*a/1000*front/1000;
             // the edge of the ribs, an arch that falls away either side, with the belly drawn in beneath it
-            int arch=sy-1330-fold-m_max(e-60,0)*92/100;int far=y-arch;g-=170*(1000-rise_(far,-420,40))/1000*rise_(far,-1500,-300)/1000*rise_(e,wide,wide+200)/1000*(1000-rise_(e,900,1300))/1000*a/1000*front/1000;
+            int arch=sy-1330-fold-m_max(e-60,0)*92/100;int far=y-arch;int drawn=tight[(1-s)/2]*lean/1000;g-=170*(1000-rise_(far,-420,40))/1000*rise_(far,-1500,-300)/1000*rise_(e,wide,wide+200)/1000*(1000-rise_(e,900,1300))/1000*a/1000*front/1000;if(drawn>0){int side3=rise_(e,wide-60,wide+120)*(1000-rise_(e,1150,1450))/1000*rise_(out,500,6000)/1000;g+=(300*rise_(far,-130,150)/1000*(1000-rise_(far,240,900))/1000-430*(1000-rise_(far,-220,40))/1000*rise_(far,-1300,-200)/1000)*drawn/1000*side3/1000;}
             // the crease of the hip, down and in from the point of the pelvis
             int hip=850-(1150-e)*82/100;g-=230*hump_(y-hip,85)/1000*rise_(e,280,560)/1000*(1000-rise_(e,950,1250))/1000*a/1000;
             // the breastbone between the muscles of the chest, and on a man the edge beneath them
@@ -64,15 +68,15 @@ export void muscled(Cast m,OwnSkin h,Physique b,Rig r){
             // skin folds across the small of a back that arches
             if(hollow>0){int soft_=130+m_min(b.fat,1400)*220/1000;int own=swing_(h.seed*7,373,50);g-=(hump_(y-1020-own+e*e/9000,52)+hump_(y-1330+own+e*e/9000,48)*6/10)*soft_/1000*hollow/1000*rise_(e,90,260)/1000*(1000-rise_(e,650,1050))/1000*behind/1000;}
             // the furrow of the spine between the two long muscles of the back
-            int on=rise_(y,250,800)*(1000-rise_(y,sy-150,sy+350))/1000;int low=1000-rise_(y,sy-1700,sy-700);g+=(250*hump_(e-360,230)/1000*(350+low*650/1000)/1000-330*hump_(e,130)/1000*(400+low*600/1000)/1000)*along_/1000*on/1000*behind/1000*back_/1000;if(bowed>250){int step2=(y+9000)%330-165;g+=170*hump_(e,90)/1000*hump_(step2,80)/1000*rise_(bowed,250,800)/1000*(1000-rise_(y,sy+100,sy+500))/1000*rise_(y,500,900)/1000*behind/1000*lean/1000;}
-            // the blade: its inner edge, the hollow beside it, and the low edge of the muscle that comes down from the neck to a point on the spine
-            int by=y-(sy-640)-swing_(h.seed*7+s,360,60);int edge2=610-by*14/100+swing_(h.seed*7+s,361,50);int along=rise_(by,-1150,-700)*(1000-rise_(by,150,650))/1000;g+=(-190*hump_(e-edge2+90,170)/1000+230*hump_(e-edge2-200,230)/1000)*along/1000*behind/1000*back_/1000;
-            int kite=(sy-2350)+(e*150/62);int far2=(y-kite)*38/100;g-=110*hump_(far2,130)/1000*rise_(e,60,160)/1000*(1000-rise_(e,520,760))/1000*behind/1000*back_/1000;g+=120*rise_(far2,20,260)/1000*(1000-rise_(far2,200,650))/1000*(1000-rise_(e,350,600))/1000*behind/1000*back_/1000;
+            int on=rise_(y,250,800)*(1000-rise_(y,sy-150,sy+350))/1000;int low=1000-rise_(y,sy-1700,sy-700);g+=(640*hump_(e-350,240)/1000*(400+low*600/1000)/1000-(620*hump_(e,95+low*80/1000)/1000+240*hump_(e,50)/1000)*(550+low*450/1000)/1000)*along_/1000*on/1000*behind/1000*bone_/1000;if(bowed>250){int step2=(y+9000)%330-165;g+=170*hump_(e,90)/1000*hump_(step2,80)/1000*rise_(bowed,250,800)/1000*(1000-rise_(y,sy+100,sy+500))/1000*rise_(y,500,900)/1000*behind/1000*lean/1000;}
+            Blade_ own2=blades[(1-s)/2];g+=own2.skin(e+swing_(h.seed*7+s,360,40),y+swing_(h.seed*7+s,361,50))*behind/1000*bone_/1000;
+            // the low edge of the muscle that comes down from the neck to a point on the spine, plainer with the arm up
+            int kite=(sy-2350)+(e*150/62);int far2=(y-kite)*38/100;int lifts_=1000+own2.up;g-=110*lifts_/1000*hump_(far2,130)/1000*rise_(e,60,160)/1000*(1000-rise_(e,520,760))/1000*behind/1000*back_/1000;g+=120*lifts_/1000*rise_(far2,20,260)/1000*(1000-rise_(far2,200,650))/1000*(1000-rise_(e,350,600))/1000*behind/1000*back_/1000;
             // the edge of the broad muscle of the back, up and out from the low back to the arm
-            int wing=up-1150+(e-250)*(150+e*50/1000)/100;int far3=(y-wing)*50/100;g+=(200*rise_(far3,-60,300)/1000*(1000-rise_(far3,300,900))/1000-90*hump_(far3+40,170)/1000)*rise_(e,300,600)/1000*behind/1000*back_/1000;
+            int wing=up-1150+(e-250)*(150+e*50/1000)/100;int far3=(y-wing)*50/100;g+=(130*rise_(far3,-60,300)/1000*(1000-rise_(far3,300,900))/1000-50*hump_(far3+40,170)/1000)*rise_(e,300,600)/1000*behind/1000*back_/1000;
             // the two dimples over the back of the pelvis
             int dx=e-430;int dy=y-760;g-=250*hump_(whole_root_(dx*dx+dy*dy),120)/1000*behind/1000*back_/1000;}
-        if(man==0){g=g*(1000-rise_(y,sy-2720,sy-2420))/1000;}if(g>0){g=g*rise_(y,760,1000)/1000;}int arm=m_min(far_apart(p,r.upper[0].o),far_apart(p,r.upper[1].o))*10/per;go[v]=g*rise_(arm,600,1150)/1000*per/100;}
+        if(taut){if(man==0){g=g*rise_(-out,500,5000)/1000;}if(g<0){g=g*TAUT_DIPS/1000;}}else if(man==0){g=g*(1000-rise_(y,sy-2720,sy-2420))/1000;}if(g>0){g=g*rise_(y,760,1000)/1000;}int arm=m_min(far_apart(p,r.upper[0].o),far_apart(p,r.upper[1].o))*10/per;go[v]=g*rise_(arm,600,1150)/1000*per/100;}
     for(int v=0;v<n;v+=1){if(go[v]==0){continue;}int o=v*3;f.pos[o]=f.pos[o]+f.nor[o]*go[v]/16384;f.pos[o+1]=f.pos[o+1]+f.nor[o+1]*go[v]/16384;f.pos[o+2]=f.pos[o+2]+f.nor[o+2]*go[v]/16384;}
     turned_again_(f,go);}
 // The way corners face, from the triangles that meet there, wherever anything near them moved.
