@@ -75,7 +75,7 @@ export struct World {
     int oz;
     List<bool> going;
     List<bool> stir_;
-    List<bool> back; List<int> kept;
+    List<bool> back; List<int> kept; List<int> prop; List<int> shoved; List<int> stuck; List<int> tied; List<int> freed; List<bool> lately;
     List<bool> moves;
     Meeting probe;
     int deep; int parted; int stopped; int tangled;                                                                   // pushed apart so far; put back so far; pairs that stood in each other when the step began and still do
@@ -207,6 +207,10 @@ export struct World {
             self.going.push(false);
             self.stir_.push(true);
             self.back.push(false);
+            self.prop.push(0);
+            self.shoved.push(0);
+            self.stuck.push(0);
+            self.lately.push(false);
             for (int k = 0; k < 7; k += 1) { self.kept.push(0); }
             self.moves.push(!self.bodies[i].held);
             self.thin.push(thinnest(self.bodies[i]));
@@ -220,6 +224,7 @@ export struct World {
             for (int k = 0; k < 7; k += 1) { self.pose.push(0); }
             self.mark(i);
         }
+        self.unpinned();
         self.loaded = true;
     }
     void run(int steps) { for (int i = 0; i < steps; i += 1) { self.step(); } }
@@ -440,6 +445,16 @@ export struct World {
         int x = ((a.ex - b.ex + 32) >> 6) + a.h1 - b.h1;
         int y = ((a.ey - b.ey + 32) >> 6) + a.h2 - b.h2;
         int z = ((a.ez - b.ez + 32) >> 6) + a.h3 - b.h3;
+        // A pin that is already well open, because what it holds is jammed, is drawn together over some steps. To shut it in one would pull at
+        // a metre a second and more on things that cannot come, and never let them rest.
+        int u = ((a.px - b.px + 32) >> 6) + p.rx - p.ox;
+        int v = ((a.py - b.py + 32) >> 6) + p.ry - p.oy;
+        int w = ((a.pz - b.pz + 32) >> 6) + p.rz - p.oz;
+        if (f_most(f_abs(u), f_most(f_abs(v), f_abs(w))) > WELL_OPEN) {
+            x -= u - u / 16;
+            y -= v - v / 16;
+            z -= w - w / 16;
+        }
         self.answer(p, -x * self.hz, -y * self.hz, -z * self.hz);
         p.e1 = self.within_(p.p1, p.e1);
         p.e2 = self.within_(p.p2, p.e2);
@@ -669,7 +684,7 @@ export struct World {
         z = z / (k + 1);
         r = r / (k + 1);
         if (x * x + y * y + z * z > r * r) { return; }
-        if (a.pinned && b.pinned && self.apart(i, j)) { return; }
+        if ((a.pinned && b.pinned && self.apart(i, j)) || self.lodged(i, j)) { return; }
         // Whatever is held is the meeting's b, as the ground is.
         if (a.held) { self.meets(j, i, -1); } else { self.meets(i, j, -1); } }
 
@@ -1012,6 +1027,60 @@ export struct World {
     // The thinner of the two, from its middle to its side; the ground is as thick as you like.
     int wall_(int i, int j) { if (j > 0) { return f_least(self.thin[i], self.thin[j]); } return self.thin[i]; }
     int may_sink(int i, int j) { return f_least(SKIN_, self.wall_(i, j) / 10); }
+    // Two that were pinned together were let stand in each other, so when the pin goes one may be left well inside the other. To be thrown out
+    // at once would fling them; they are let alone until they have come clear by themselves, and from then on they are kept out.
+    void unpinned() {
+        for (int k = 0; k + 1 < self.tied.len(); k += 2) {
+            int i = self.tied[k];
+            int j = self.tied[k + 1];
+            if (self.apart(i, j)) { continue; }
+            if (self.inside(i, j, -1) <= self.may_sink(i, j)) { continue; }
+            self.freed.push(i);
+            self.freed.push(j);
+            self.lately[i] = true;
+            self.lately[j] = true;
+        }
+        self.tied = new List<int>();
+        for (int k = 0; k < self.pins.len(); k += 1) {
+            Pin p = self.pins[k];
+            if (p.a == 0 || p.b == 0) { continue; }
+            self.tied.push(p.a);
+            self.tied.push(p.b);
+        }
+    }
+    void cleared() {
+        if (self.freed.len() == 0) { return; }
+        bool any = false;
+        for (int k = 0; k + 1 < self.freed.len(); k += 2) {
+            int i = self.freed[k];
+            int j = self.freed[k + 1];
+            if (i > 0 && self.inside(i, j, -1) <= self.may_sink(i, j)) {
+                self.freed[k] = 0;
+                any = true;
+            }
+        }
+        if (!any) { return; }
+        for (int i = 0; i < self.lately.len(); i += 1) { self.lately[i] = false; }
+        int n = 0;
+        for (int k = 0; k + 1 < self.freed.len(); k += 2) {
+            if (self.freed[k] == 0) { continue; }
+            self.freed[n] = self.freed[k];
+            self.freed[n + 1] = self.freed[k + 1];
+            self.lately[self.freed[n]] = true;
+            self.lately[self.freed[n + 1]] = true;
+            n += 2;
+        }
+        for (int k = n; k < self.freed.len(); k += 1) { self.freed[k] = 0; }
+    }
+    bool lodged(int i, int j) {
+        if (!self.lately[i] || !self.lately[j]) { return false; }
+        for (int k = 0; k + 1 < self.freed.len(); k += 2) {
+            int a = self.freed[k];
+            int b = self.freed[k + 1];
+            if ((a == i && b == j) || (a == j && b == i)) { return true; }
+        }
+        return false;
+    }
     // Whether these two are looked at; j is 0 for the ground.
     bool minds(int i, int j) {
         Rigid a = self.bodies[i];
@@ -1019,7 +1088,7 @@ export struct World {
         Rigid b = self.bodies[j];
         if (a.crew != 0 && a.crew == b.crew) { return false; }
         if (!self.moves[i] && !self.moves[j]) { return false; }
-        return !(a.pinned && b.pinned && self.apart(i, j));
+        return !(a.pinned && b.pinned && self.apart(i, j)) && !self.lodged(i, j);
     }
     // How far in, m, and nought if not at all. The way out of j is then in probe's touch number `deep`.
     int inside(int i, int j, int land) {
@@ -1060,8 +1129,28 @@ export struct World {
             if (!a.held) { wa = F_ONE; }
         } else if (a.held) { wb = F_ONE; } else {
             wa = q_to_f(q_div(b.mass, a.mass + b.mass));
+            // Something light pinched between the ground and something heavy would go to and fro between them for ever. So after a few
+            // rounds what the ground has pushed gives way no more, nor what that has pushed: the pile is put right from the bottom up. Once a
+            // round for each, so that nothing is pushed on through a wall before the wall has been asked.
+            if (round >= PROPPING) {
+                int u = self.prop[i];
+                int v = self.prop[j];
+                if (u > 0 && (v == 0 || u < v)) {
+                    if (self.shoved[j] == round) { return true; }
+                    self.shoved[j] = round;
+                    wa = 0;
+                    self.prop[j] = u + 1;
+                } else if (v > 0 && (u == 0 || v < u)) {
+                    if (self.shoved[i] == round) { return true; }
+                    self.shoved[i] = round;
+                    wa = F_ONE;
+                    self.prop[i] = v + 1;
+                }
+            }
             wb = F_ONE - wa;
         }
+        if ((j == 0 || (b.held && !self.moves[j])) && !a.held) { self.prop[i] = 1; }
+        if (j > 0 && a.held && !self.moves[i] && !b.held) { self.prop[j] = 1; }
         bool ca = a.held && self.moves[i];
         bool cb = j > 0 && b.held && self.moves[j];
         if (round >= PARTINGS / 2 || (a.held && (j == 0 || b.held))) {
@@ -1082,7 +1171,7 @@ export struct World {
             a.py += f_mul(d, t.ny);
             a.pz += f_mul(d, t.nz);
             self.stir_[i] = true;
-            self.wake(i);
+            if (a.asleep) { self.wake(i); }
         }
         if (wb > 0) {
             int d = f_mul(go, wb);
@@ -1090,7 +1179,7 @@ export struct World {
             b.py -= f_mul(d, t.ny);
             b.pz -= f_mul(d, t.nz);
             self.stir_[j] = true;
-            self.wake(j);
+            if (b.asleep) { self.wake(j); }
         }
         self.parted += 1; return true; }
     // Everything that might be too far in: who was near when the step began, and all round whatever has been moved in some other way.
@@ -1143,6 +1232,12 @@ export struct World {
         bool one = self.put_back(i);
         bool two = false;
         if (j > 0) { two = self.put_back(j); }
+        // What has been stopped step after step is jammed, and a jam wears away what drives it: or it would press as hard for ever.
+        if (loose && f_most(self.stuck[i], self.stuck[j]) > JAMMED) {
+            x = x / 2;
+            y = y / 2;
+            z = z / 2;
+        }
         if (loose && (one || two)) {
             a.vx = x;
             a.vy = y;
@@ -1194,6 +1289,7 @@ export struct World {
         Rigid b = self.bodies[i];
         if (self.back[i] || (b.held && !self.moves[i])) { return false; }
         self.back[i] = true;
+        self.stuck[i] += 1;
         self.stir_[i] = true;
         List<int> p = self.pose;
         int o = i * 7;
@@ -1348,13 +1444,16 @@ export struct World {
         }
     }
     void part_all() {
-        int nb = self.bodies.len(); self.f.tick = self.ticks; self.tangled = 0;
+        int nb = self.bodies.len(); self.f.tick = self.ticks; self.tangled = 0; self.cleared();
         for (int i = 1; i < nb; i += 1) {
             Rigid b = self.bodies[i];
             if (b.asleep && !self.stir_[i]) { continue; }
             int gone = self.gone_from(i);
             if (gone > b.near + F_ONE / 10000 && !b.held) { self.stir_[i] = true; }
+            if (!self.back[i]) { self.stuck[i] = 0; }
             self.back[i] = false;
+            self.prop[i] = 0;
+            self.shoved[i] = 0;
             b.quick = gone > self.thin[i];
         }
         for (int i = 1; i < nb; i += 1) { for (int k = 0; k < 3; k += 1) { self.way[i * 3 + k] = self.pose[i * 7 + k]; } }
@@ -1372,7 +1471,6 @@ export struct World {
             if (!b.asleep || self.stir_[i]) {
                 self.mark(i);
                 self.stir_[i] = false;
-                self.back[i] = false;
             }
         }
     }
@@ -1430,6 +1528,9 @@ const int NOWHERE = 1 << 40; const int CATCH_UP = 134217728;     // 2 m/s
 // A share of a distance in 1/2^32 m; a may be hundreds of metres.
 int part_of_way(int a, int part_) { return (a / 256 * (part_ >> 4)) >> 14; }
 const int EASY_ = 1024 * F_ONE;
+const int WELL_OPEN = F_ONE / 1000;                   // m, how far a pin is open before it is shut by degrees
+const int JAMMED = 4;                                 // steps running that a thing is put back before it counts as jammed
+const int PROPPING = 8;                               // rounds before what stands on the ground gives way no more
 const int PARTINGS = 24;                              // times things are moved apart before they are put back
 // From the middle to the nearest side.
 int thinnest(Rigid b) {
@@ -1459,6 +1560,6 @@ export World world(int hz) {
         act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0, bounced: 0, eased: 0, f: finder(), ticks: 0,
         loaded: false, pose: new List<int>(7, 0), goal: new List<int>(3, 0), last: new List<int>(3, 0),
         thin: new List<int>(1, F_ONE * 500), way: new List<int>(3, 0), ox: 0, oy: 0, oz: 0, going: new List<bool>(1, false),
-        stir_: new List<bool>(1, false), back: new List<bool>(1, false), kept: new List<int>(7, 0), moves: new List<bool>(1, false),
+        stir_: new List<bool>(1, false), back: new List<bool>(1, false), kept: new List<int>(7, 0), prop: new List<int>(1, 0), shoved: new List<int>(1, 0), stuck: new List<int>(1, 0), tied: new List<int>(), freed: new List<int>(), lately: new List<bool>(1, false), moves: new List<bool>(1, false),
         probe: meeting_(), deep: 0, parted: 0, stopped: 0, tangled: 0};
 }
