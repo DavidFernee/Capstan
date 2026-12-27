@@ -165,8 +165,8 @@ comes at all is not proved.
 
 **What writing the proof found.** With three or more cores a question could have been read while the next one was being written. Every
 core saw a new number and then read which door the question was for, in a second look. A core that was not asked, held up between the two looks for as long as
-the asked one took to answer, could then have read the door of the next question, half written, and done it twice. No test had seen it: they
-run two cores. The number now says the door too, so one look settles it. And the page with the last program's answers was also used at the start; it now
+the asked one took to answer, could then have read the door of the next question, half written, and done it twice. No test had seen it: they ran
+two cores (now three as well), and the delay is rare. The number now says the door too, so one look settles it. And the page with the last program's answers was also used at the start; it now
 has a page of its own.
 
 A fault in one kernel copy is a fault in all, since they are the same program. C does not protect the cores from the kernel itself.
