@@ -64,8 +64,8 @@ export struct SkullPull_ { int far;List<int> at;List<int> by;List<int> lattice;
     int along_(int o,int f){return self.lattice[o]*(NEAR_CELL_*PER_MM-f)+self.lattice[o+3]*f;}
     void carry(Carved f,At_ h,int u){if(self.lattice.len()==0){self.spread_();}int half=NEAR_CELLS_/2*NEAR_CELL_*PER_MM;int most=(NEAR_CELLS_-1)*NEAR_CELL_*PER_MM-1;
         for(int i=0;i<f.pos.len();i+=3){P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*PER_MM/u+half;int y=q.y*PER_MM/u+half;int z=q.z*PER_MM/u+half;if(x<0||y<0||z<0||x>=most||y>=most||z>=most){continue;}
-            // In 1/1024 of a unit until the last.
-            P3 go=h.put(self.off_(x,y,z,0)*u/PER_MM,self.off_(x,y,z,1)*u/PER_MM,self.off_(x,y,z,2)*u/PER_MM);f.pos[i]=f.pos[i]+(go.x-h.o.x)/1024;f.pos[i+1]=f.pos[i+1]+(go.y-h.o.y)/1024;f.pos[i+2]=f.pos[i+2]+(go.z-h.o.z)/1024;}size_up(f);}
+            // In 1/1024 of a unit until the last. Less and less towards the seam where the head's skin meets the neck's, which stays where it is.
+            int by=m_clamp(y-half+124*PER_MM,0,32*PER_MM)*u/PER_MM/32;P3 go=h.put(self.off_(x,y,z,0)*by/PER_MM,self.off_(x,y,z,1)*by/PER_MM,self.off_(x,y,z,2)*by/PER_MM);f.pos[i]=f.pos[i]+(go.x-h.o.x)/1024;f.pos[i+1]=f.pos[i+1]+(go.y-h.o.y)/1024;f.pos[i+2]=f.pos[i+2]+(go.z-h.o.z)/1024;}size_up(f);}
 }
 export SkullPull_ drawn_to(Cast m,FaceSheet s,At_ h,int u,int far_){SkullPull_ o=new SkullPull_{far:far_,lattice:new List<int>(),at:new List<int>(),by:new List<int>()};List<int> near=new List<int>(64*64,-1);
     for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));v=p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u);P3 w=s.way_of(v);int on=s.read(s.a,w,16,255)/256;bool jaw=v.y< -40*PER_MM&&v.y> -104*PER_MM&&v.z>8*PER_MM;if(on<20||(on<100&&!jaw)||(on>200&&v.y<34*PER_MM&&!jaw)||w.z<58*PER_MM){continue;}          // all of the forehead, since hair stands on it, and the sides of the jaw, or a broad one stands out behind a narrow face
