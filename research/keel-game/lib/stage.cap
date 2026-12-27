@@ -5,6 +5,8 @@
 //     stage.puts(CRATE, x, y, z, face, tip, roll, 0xFFFFFF);   // where (1/16 mm), which way it faces, how far its bow is up and its right side down, and a tint
 //     stage.puff(x, y, z, 400, 0x60FFFFFF);                // spray or smoke: how far across, and colour with its thickness in the top byte
 //     stage.on_sea(sea);
+//     stage.dry(0, 690, 330, 1640, 165, 550);              // no water inside the first thing put about: half how wide it is, how high at the rail,
+//                                                          // half how long, how deep, and its stern's width to the rest, in thousandths
 //
 // A shape is made with its bow along -z, its right side along +x and up along +y, in mm. What it is made of is one of ST_ below, in the place of a Soup's material (a hundred more than the renderer's
 // own number, so that none is taken for one of the ships' timbers).
@@ -28,6 +30,7 @@ export opaque struct KeelStage {
     List<int> things;
     List<int> puffs;
     List<int> sea;
+    List<int> hulls;
 
     // Those with a place of their own are put about with puts(); one that stands still for good is made where it stands. A key from 1000 to 4095 is for the first kind,
     // and one under 1000 for the second.
@@ -62,6 +65,7 @@ export opaque struct KeelStage {
         self.things = new List<int>();
         self.puffs = new List<int>();
         self.sea = new List<int>();
+        self.hulls = new List<int>();
     }
     void looks_through(KeelCamera eye) {
         self.eye = new List<int>();
@@ -86,6 +90,11 @@ export opaque struct KeelStage {
         self.sea = new List<int>();
         sea.tell(self.sea);
     }
+    // It is narrow at the bow, as a boat is.
+    void dry(int thing, int wide, int high, int long, int deep, int stern) {
+        List<int> l = self.hulls;
+        l.push(thing); l.push(wide * 16); l.push(high * 16); l.push(long * 16); l.push(deep * 16); l.push(stern);
+    }
 
     // The whole picture: eyes, things, puffs, flat marks, people, lamps, and the sea.
     List<int> all() {
@@ -98,12 +107,16 @@ export opaque struct KeelStage {
         for (int i = 0; i < self.puffs.len(); i += 1) { l.push(self.puffs[i]); }
         l.push(0); l.push(0); l.push(0);
         for (int i = 0; i < self.sea.len(); i += 1) { l.push(self.sea[i]); }
+        if (self.sea.len() > 0) {
+            l.push(self.hulls.len() / 6);
+            for (int i = 0; i < self.hulls.len(); i += 1) { l.push(self.hulls[i]); }
+        }
         return l;
     }
 }
 export KeelStage keel_stage() {
     return new KeelStage{keys: new List<int>(), reaches: new List<int>(), shapes: new List<List<int>>(), eye: new List<int>(),
-        things: new List<int>(), puffs: new List<int>(), sea: new List<int>()};
+        things: new List<int>(), puffs: new List<int>(), sea: new List<int>(), hulls: new List<int>()};
 }
 // Right, up and astern of what faces that way, with its bow up by `tip` and its right side down by `roll`, as the renderer has them.
 export List<int> keel_set(int face, int tip, int roll) {
