@@ -24,10 +24,13 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 | `venues/arenas.cap` | the court laid in nine arenas |
 | `venues/outsides.cap` | what each of them looks like from outside |
 | `venues/surroundings.cap` | the kind of place each stands in: streets, bush, beach, river, hills, trees and cars |
+| `lib/dribble.cap` | the ball kept bouncing: how high, how far ahead, which hand, for the drills and the match |
+| `lib/throws.cap` | what netball's shared bodies ask of a sport, answered for basketball: dribbling between two holds, low stances, how each pass and shot is thrown |
+| `lib/taped.cap` | a play of the match written down as it is played, for the bodies to be moved by |
 
 The people are keel-athletes' own: bodies, faces, hair, hands, clothes, running, shuffling and the jump shot all come from the shared files, so what is improved there is improved here. Only what is basketball's alone is in this folder.
 
-`programs/match_told.cap` tells a match in words, and `programs/match_sums.cap` adds it up. `programs/strip.cap` and `programs/play_strip.cap` draw a move or the play quickly, and `programs/drill_strip.cap` a drill. `programs/player_photo.cap` takes one man's picture, from the play (`programs/acting.cap`) or from a drill (`programs/drill_acting.cap`), and `programs/figure.cap` writes the four out for `programs/arena_photo.cap` to stand on an arena's floor.
+`programs/match_told.cap` tells a match in words, and `programs/match_sums.cap` adds it up. `programs/strip.cap` and `programs/play_strip.cap` draw a move or the play quickly, and `programs/drill_strip.cap` a drill. `programs/possible_plays.cap` looks through a play of the match for what no body can do, `programs/match_strip.cap` draws nine moments of it quickly, and `programs/match_acting.cap` writes any of the ten down for `programs/figure.cap` to draw whole. `programs/player_photo.cap` takes one man's picture, from the play (`programs/acting.cap`) or from a drill (`programs/drill_acting.cap`), and `programs/figure.cap` writes the four out for `programs/arena_photo.cap` to stand on an arena's floor.
 
 ## The arenas
 
@@ -50,13 +53,15 @@ Dribbling with the right hand and with the left, crossing over, dribbling throug
 - In a match nobody runs, leaps or throws beyond his own ability, and points, shooting and lost balls come out near the NBL's averages.
 - In the moves: the hand is on the ball for as long, and at the heights, that were measured for a dribble; both hands reach it; no elbow or wrist bends further than one does; the ball leaves the shooter within three hundredths of the height measured.
 - In every drill: the watch finds nothing a body cannot do, the limits every Keel body is held to as it is drawn (`lib/limits.cap`) change nothing that shows, there or in the play, each hand that has the ball is on it, the ball leaves a hand within 3 m/s of what the push made of it (0.5 in the shot), left-handed drills use the left hand only, and shots go in.
+- In four plays of the match, all ten bodies: no more things a body cannot do than are known and written below under limits.
 - In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, the watch that every sport shares (`lib/possible.cap`) finds nothing a body cannot do, both feet are behind the arc, and the shot goes in.
 - In every arena: each row sees over the head in front, the seats come within six in a hundred of the number published, and the lines drawn are the lines the referee judges by.
 
 ## Limits
 
 - Set beside the NBL's averages over twenty matches, the sides take too few offensive rebounds (21 in a hundred against 32), pass too much before a basket (27 assists against 21) and lose the ball too often (15 times against 12). They score about 89 in forty minutes, against 95; twos and threes go in as often as the league's.
-- The match is played by bodies that are round pillars with reaching arms. The people with skin, hands and feet play one worked-out play, not yet the match.
+- The match's ten players are real bodies on their feet, but not faultless. Over 130 seconds of twelve plays the watch still finds about one small thing a second among all ten: an arm a few centimetres in somebody else's in a crowd, hips that do not quite fall as they would as somebody lands, a thigh turned a little far in a leap. At a lay-up or in a hurried catch a hand can be up to 35 cm from the ball it is meant to have. `check.sh` holds four plays to no more than they have now.
+- A ball that goes out is put back in the hands of whoever throws it in; nobody is seen to fetch it.
 - Only men are drawn so far, though the squad and the match take women too.
 - The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye, and so is how each drill is run: the cones' spacing, the paces and how low anybody goes. A lay-up from the left is the one from the right, mirrored.
 - The net hangs still as the ball goes through it, and no picture is a film.

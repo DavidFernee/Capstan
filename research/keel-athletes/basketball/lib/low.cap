@@ -24,9 +24,11 @@ export Nb closes_low_(Physique b,int waits,int looks,int far,int fast){int from_
 // Nobody's hips come down faster than they fall. Where a leg wants them lower sooner than that they start down earlier: the highest way there is under the one asked for that never bends downwards by more than their weight can bend it.
 // l: everybody's stances, one every EVERY_ ms; feet stay where they are. Gives the most it lowered anybody by, mm.
 const int WEIGHT_BENDS=126;                                                                      // 9.81 m/s2, in 1/32 mm for each look of 20 ms, squared
-export int falls_no_faster(Physique b,List<Stance> l){List<int> y=new List<int>();for(int i=0;i<l.len();i+=1){y.push(rigged(b,l[i]).pelvis.o.y);}List<int> k=new List<int>();
-    for(int i=0;i<y.len();i+=1){while(k.len()>1){int a=k[k.len()-2];int c=k[k.len()-1];int ya=y[a]*2+WEIGHT_BENDS*a*a;int yc=y[c]*2+WEIGHT_BENDS*c*c;int yi=y[i]*2+WEIGHT_BENDS*i*i;if((yc-ya)*(i-a)>=(yi-ya)*(c-a)){k.pop();}else{break;}}k.push(i);}
-    int most=0;for(int j=0;j+1<k.len();j+=1){int a=k[j];int c=k[j+1];int ya=y[a]*2+WEIGHT_BENDS*a*a;int yc=y[c]*2+WEIGHT_BENDS*c*c;for(int i=a+1;i<c;i+=1){int h=(ya+(yc-ya)*(i-a)/(c-a)-WEIGHT_BENDS*i*i)/2;int by=(y[i]-h)/PER_MM;if(by>0){lowered_(b,l[i],by);most=m_max(most,by);}}}return most;}
+export int falls_no_faster(Physique b,List<Stance> l){return falls_by_weight(b,l,EVERY_);}
+// The same for stances so many ms apart.
+export int falls_by_weight(Physique b,List<Stance> l,int apart){int bends=WEIGHT_BENDS*apart*apart/(EVERY_*EVERY_);List<int> y=new List<int>();for(int i=0;i<l.len();i+=1){y.push(rigged(b,l[i]).pelvis.o.y);}List<int> k=new List<int>();
+    for(int i=0;i<y.len();i+=1){while(k.len()>1){int a=k[k.len()-2];int c=k[k.len()-1];int ya=y[a]*2+bends*a*a;int yc=y[c]*2+bends*c*c;int yi=y[i]*2+bends*i*i;if((yc-ya)*(i-a)>=(yi-ya)*(c-a)){k.pop();}else{break;}}k.push(i);}
+    int most=0;for(int j=0;j+1<k.len();j+=1){int a=k[j];int c=k[j+1];int ya=y[a]*2+bends*a*a;int yc=y[c]*2+bends*c*c;for(int i=a+1;i<c;i+=1){int h=(ya+(yc-ya)*(i-a)/(c-a)-bends*i*i)/2;int by=(y[i]-h)/PER_MM;if(by>0){lowered_(b,l[i],by);most=m_max(most,by);}}}return most;}
 // The hips down by so many mm and nothing else changed but the knees.
 void lowered_(Physique b,Stance p,int by){Rig r=boned(b,p);P3 l=r.foot[0].o;P3 q=r.foot[1].o;List<P3> toe=new List<P3>();for(int s=0;s<2;s+=1){toe.push(p.w(s,6));}int y=r.pelvis.o.y-by*PER_MM;hips_to_(b,p,y);
     for(int s=0;s<2;s+=1){P3 to=l;if(s==1){to=q;}P3 ank=less(r.foot[s].o,r.thigh[s].o);P3 knee=less(r.shin[s].o,r.thigh[s].o);P3 pole=less(knee,p3(ank.x/2,ank.y/2,ank.z/2));P3 on_=one_long(r.pelvis.z);pole=p3(pole.x+(on_.x>>10)*45*PER_MM/1024,pole.y+(on_.y>>10)*45*PER_MM/1024,pole.z+(on_.z>>10)*45*PER_MM/1024);leg_to_(b,p,s,to,one_long(pole));p.foot(s,toe[s].x,toe[s].y,toe[s].z);}hips_to_(b,p,y);}

@@ -15,6 +15,7 @@ SET="$MOVES $STEPS_"                                                            
 SKETCHED="$MOVES $MADE_/sketch.cap"
 # A stretch of the match with real bodies: how netball moves whoever plays with a ball in the hands, on this court and with what is basketball's own.
 PLAYED_OUT="$MOVES $POSSIBLE $NET_/lib/match.cap $N/lib/match.cap $NET_/lib/tape.cap $N/lib/dribble.cap $N/lib/throws.cap $NET_/lib/bodies.cap $NET_/lib/giving_way.cap $N/lib/taped.cap"
+PLAYED_TOLD="$PLAYED_OUT lib/std/text.cap $ATHLETES_/lib/figures.cap $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"
 PLAYED_SEEN="$PLAYED_OUT $MADE_/sketch.cap"
 SETTLED="$SET $MADE_/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arenas.cap $N/venues/outsides.cap $N/venues/surroundings.cap"
