@@ -48,6 +48,8 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   Over a raised arm what was put back is crowded together and would fold through itself, so there the skin is let go a little more, but not where another piece of it begins.
   Over a raised shoulder the skin faces as it now lies and not as it was carried, for where it folded on the way that showed as furrows down her chest; and her collarbones, which the smoothing
   takes away, are raised again where the shared body has them in the new pose (`collarbones`).
+- **Where her skins meet** (`lib/welded.cap`): the front of her face, the rest of her head and her chest are three skins cut to meet, and with her head thrown back they came
+  apart, in a line round the bottom of her neck and a slit under each side of her jaw. Each place on a cut edge now remembers where on the other skin it lay, and goes back there.
 
 ## Running it
 
@@ -108,7 +110,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 
 ## What is not right yet
 
-- A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
+- A little speckle is left on her skin where it lies in half shadow.
 - The folds of her tights at a bent knee are set by eye. Nothing folds in the bodice, which is boned.
 - Her armpits are lumpy when her arms hang.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
