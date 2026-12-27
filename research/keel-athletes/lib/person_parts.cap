@@ -11,8 +11,12 @@ export void paint_head(Cast m,Sculptor s,int shadow,int cut,int blush){
         if(lip>0){dark=m_max(dark,(((k.wet*lip/1000)*900)>>16)-380);dark=m_max(dark,m_clamp((((k.wet*1000)>>16)-860)*8,0,820)*m_clamp((lip-330)*3,0,1000)/1000);}      // where the lips meet it is dark
         if(y>-650){int hl=s.hairline(x,y,z);if(m_abs(x)>715&&z<75&&z>-190&&y<290&&y>-330){hl=0;}if(cut==SHAVED){dark=m_max(dark,hl*380/1000);}else{dark=m_max(dark,hl*900/1000);}}
         if(m_abs(y)<110&&z>100){Lids l=left;int o=x;if(x<0){l=right;o=-x;}int e=lash_line_(l,o,y);if(e>0){dark=m_max(dark,e);}}
+        if(s.l.open>=60||s.l.smile>=260){P3 n_=p3(f.nor[i],f.nor[i+1],f.nor[i+2]);int in_=in_the_mouth_(x,y,z,p3(dot_(h.x,n_),dot_(h.y,n_),dot_(h.z,n_)));if(in_>0){lip=m_max(lip,in_);dark=m_max(dark,in_*19/10);}}
         f.grain[i]=red;f.grain[i+1]=lip;f.grain[i+2]=dark;}
 }
+// How far inside an open mouth a place of the skin is, thousandths: behind the teeth, and facing the middle of the mouth, as its walls do and the skin under the chin and on the cheeks does not. It is wet and
+// red there and little light comes in; as skin it showed as a pale plate behind the teeth of whoever shouted. x, y, z: tenths of a millimetre of a usual head. n: the way it faces.
+int in_the_mouth_(int x,int y,int z,P3 n){int a=x*1000/330;int b=(y+800)*1000/320;int c=(z-560)*1000/310;int far=(a*a+b*b+c*c)/1000;if(far>=1000||x*n.x+(y+800)*n.y+(z-760)*n.z>=0){return 0;}return m_min((1000-far)*4,1000);}
 // The roots of the lashes darken the edge of each lid, the upper one's most and towards its outer corner: a line, half a millimetre wide, that is most of what is seen of lashes from across a room. o: how far to the side, y: how high, tenths of a mm.
 int lash_line_(Lids l,int o,int y){int t=(o-m_abs(l.mid))*100/m_max(l.half,1);if(t< -92||t>106){return 0;}int c=m_clamp(t,-100,100);int tt=c*c/100;int m=l.m+(l.out_-l.in_)*c/200+((l.in_+l.out_)/2-l.m)*tt/100;int open=(100-tt)*(100+tt*45/100)/100;int up=y-(m+l.up*open/100);int low=(m-l.down*open/100)-y;
     int a=m_clamp(1000-m_max(m_abs(up-2)-2,0)*1000/7,0,1000)*(480+m_clamp(t,-60,60)*4)/1000;int b=m_clamp(1000-m_max(m_abs(low-2)-2,0)*1000/7,0,1000)*m_clamp((t+50)*6,0,300)/1000;return m_max(a,b);}

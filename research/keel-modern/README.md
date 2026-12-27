@@ -29,7 +29,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program: `handed WHO CORNERS OPEN RAIN > jacket0.csv` |
 | `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
 | `programs/worn.cap` | Somebody in one of them |
-| `programs/packed.cap` | Writes an outfit down for a crowd |
+| `programs/packed.cap` | Writes an outfit down for a crowd, cut to the body and head of the one who wears it; an outfit of another number can be cut for the same person |
 | `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.

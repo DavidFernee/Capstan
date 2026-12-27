@@ -241,6 +241,8 @@ List<Rod> blended(Hairdo d){
     return o;
 }
 const int EDGE_DEEP=130;                             // how deep the thin edge of the hair is, tenths of a millimetre
+// Hair a few millimetres long is cut to one length up to its line, so its edge is crisper: 6 mm of it is thin on a buzz cut, and all 13 from 40 mm of hair on. Judged. long_: tenths of a millimetre.
+export int edge_deep(int long_){return m_clamp(48+long_/5,50,EDGE_DEEP);}
 const int JOINT_PLACES=6;
 struct Turning { List<int> nx;List<int> ny;List<int> nz;List<int> bx;List<int> by;List<int> bz;List<int> phase;List<int> wide; }      // by lock and joint
 Strands_ grow_out(Hairdo d,int apart,int seed){
@@ -270,7 +272,7 @@ Strands_ grow_out(Hairdo d,int apart,int seed){
         Root r=l[i];int tint=dice(seed+61,i);if(dice(seed+67,i)*100/1024<h.of.greyed){tint=2000+tint;}
         if(crest_away(s,r)){if(s.clipped>0){stubble(o,r,s.clipped,tint,i,seed);}continue;}
         // The edge of the hair is no line: it thins out over its last centimetre, and what grows there is finer and shorter.
-        int behind=r.y-hair_edge(k.person(),r.turn_);int near_edge=m_clamp((behind+20)*1024/EDGE_DEEP,0,1024);if(near_edge<1024&&dice(seed+121,i)>260+near_edge*764/1024){continue;}
+        int behind=r.y-hair_edge(k.person(),r.turn_);int near_edge=m_clamp((behind+20)*1024/edge_deep(s.long_at(r.y,r.turn_)),0,1024);if(near_edge<1024&&dice(seed+121,i)>260+near_edge*764/1024){continue;}
         if(s.gathers(r.y)&&s.gather!=IN_ROWS&&((behind<70&&dice(seed+123,i)<520-m_max(behind,0)*5)||dice(seed+125,i)<9+frizz/12)){wisp_of(o,d,r,tint,i,seed,behind<70);continue;}
         if(s.gathers(r.y)){if(near_edge<1024){while(o.fine.len()<o.tint.len()){o.fine.push(100);}o.fine.push(50+near_edge*50/1024);}gathered(o,d,r,i,seed,tint,lines,frames,tails);while(o.fine.len()>o.tint.len()){o.fine.pop();}continue;}
         if(nl==0){continue;}

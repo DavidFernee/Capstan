@@ -26,7 +26,8 @@ export struct Solid_ { Moving_? moving;int high;int care;Skull? on;List<int> fat
         int gx=(((d[o+1]-d0)*(1024-g)+(d[p+1]-d[p])*g)*(1024-h)+((d[q+1]-d[q])*(1024-g)+(d[r+1]-d[r])*g)*h)/1048576;int gy=((a1-a0)*(1024-h)+(a3-a2)*h)/1048576;int gz=(b1-b0)/1024;
         int l=m_max(root_of(gx*gx+gy*gy+gz*gz),1);self.nx=gx*16384/l;self.ny=gy*16384/l;self.nz=gz*16384/l;return true;}
 }
-export Solid_ solid_of(Skull k,List<int> t,List<int> fat,int cx,int cy){Skull? on_whom=some_skull(k);List<int> thick_=fat;Moving_? still_=none;return new Solid_{moving:still_,high:cy-2400,care:1000,on:on_whom,fat:thick_,made_of:t,first:new List<int>(),next:new List<int>(),which:new List<int>(),head:block_of(k,t,fat,cx-2200,cy-2400,-1800,40,112,108,91,900),body:no_block(),cx:cx,cy:cy,far:0,nx:0,ny:0,nz:0};}
+// The head's grid goes 162 mm over the middle of the head. It must close over the crown: at 130 mm a tall head came out through the top, and hair there was thrown into the air.
+export Solid_ solid_of(Skull k,List<int> t,List<int> fat,int cx,int cy){Skull? on_whom=some_skull(k);List<int> thick_=fat;Moving_? still_=none;return new Solid_{moving:still_,high:cy-2400,care:1000,on:on_whom,fat:thick_,made_of:t,first:new List<int>(),next:new List<int>(),which:new List<int>(),head:block_of(k,t,fat,cx-2200,cy-2400,-1800,40,112,125,91,900),body:no_block(),cx:cx,cy:cy,far:0,nx:0,ny:0,nz:0};}
 Block_ no_block(){return new Block_{ox:0,oy:0,oz:0,cell:1,nx:0,ny:0,nz:0,ball:1,d:new List<int>()};}
 Skull? some_skull(Skull k){return k;}
 export Solid_ no_solid(){Skull? on_whom=none;List<int> thick_=new List<int>();Block_ b=no_block();Moving_? still_=none;return new Solid_{moving:still_,high:0,care:1000,on:on_whom,fat:thick_,made_of:new List<int>(),first:new List<int>(),next:new List<int>(),which:new List<int>(),head:b,body:b,cx:0,cy:0,far:0,nx:0,ny:0,nz:0};}
@@ -95,27 +96,32 @@ int off_edge(int px,int py,int pz,int ex,int ey,int ez){int l=m_max(ex*ex+ey*ey+
 export int length_(int x,int y,int z){return root_of(x*x+y*y+z*z);}
 // How far a hair keeps straight on at a place, thousandths: 1000 for no bend, 0 for a right angle.
 int along_with(List<int> p,int o){int ax=p[o]-p[o-3];int ay=p[o+1]-p[o-2];int az=p[o+2]-p[o-1];int bx=p[o+3]-p[o];int by=p[o+4]-p[o+1];int bz=p[o+5]-p[o+2];int l=length_(ax,ay,az)*length_(bx,by,bz);if(l<400){return 1000;}return (ax*bx+ay*by+az*bz)*1000/l;}
+// How long the piece of a hair is that ends at a place, and how far a place has been moved.
+int hair_piece_(List<int> p,int o){return length_(p[o]-p[o-3],p[o+1]-p[o-2],p[o+2]-p[o-1]);}
+int hair_shift_(List<int> p,List<int> was,int o){return length_(p[o]-was[o],p[o+1]-was[o+1],p[o+2]-was[o+2]);}
 // The last word on every hair drawn: nothing of it is in the body or goes through. Each place is put out along the shortest way; between places it is
 // felt for as closely; and a hair that would still have to go through something to get where it was going ends there. Answers with how many did.
 export int kept_out(Solid_ s,List<int> from,List<int> p){
     int ended=0;List<int> was=new List<int>();for(int i=0;i<p.len();i+=1){was.push(p[i]);}List<int> long_=new List<int>(1200,0);
-    for(int h=0;h+1<from.len();h+=1){int a=from[h];int b=from[h+1];while(long_.len()<=b-a){long_.push(0);}int along=0;int stop=-1;int free_=0;bool sound=false;bool moved=false;
-        for(int i=a;i<b;i+=1){int o=i*3;if(i>a){int l=length_(p[o]-p[o-3],p[o+1]-p[o-2],p[o+2]-p[o-1]);long_[i-a-1]=l;along+=l;}if(along<free_){continue;}int off=m_min(40+along*6/10,OFF_);if(freed(s,p,o,off)){moved=true;}free_=along+m_max(s.far-off-60,0);}
+    for(int h=0;h+1<from.len();h+=1){int a=from[h];int b=from[h+1];while(long_.len()<=b-a){long_.push(0);}int along=0;int whole=0;int stop=-1;int free_=0;bool sound=false;bool moved=false;
+        for(int i=a;i<b;i+=1){int o=i*3;if(i>a){int l=hair_piece_(p,o);long_[i-a-1]=l;along+=l;whole+=hair_piece_(was,o);}if(along<free_){continue;}int off=m_min(40+along*6/10,OFF_);if(freed(s,p,o,off)){moved=true;}free_=along+m_max(s.far-off-60,0);}
         if(moved){ease_along(p,was,a,b);}
         for(int turn_=0;turn_<10;turn_+=1){int worst=0;along=0;free_=0;
             for(int i=a;i+1<b;i+=1){int o=i*3;int dx=p[o+3]-p[o];int dy=p[o+4]-p[o+1];int dz=p[o+5]-p[o+2];int len=long_[i-a];if(moved&&(p[o]!=was[o]||p[o+3]!=was[o+3]||p[o+1]!=was[o+1]||p[o+4]!=was[o+4])){len=length_(dx,dy,dz);}int off=m_min(30+along*3/10,220);along+=len;if(len==0||along<free_){continue;}
                 s.care=off;if(holds(s,p[o],p[o+1],p[o+2],dx,dy,dz,len,off)){free_=along-len/2+m_max(s.far-280,0);continue;}
                 worst+=1;moved=true;int by=m_min((off-s.far)*3/2,1500)+90;int nx=s.nx;int ny=s.ny;int nz=s.nz;for(int c=0;c<2;c+=1){if(c==0&&i==a){continue;}int q=o+c*3;p[q]=p[q]+nx*by/16384;p[q+1]=p[q+1]+ny*by/16384;p[q+2]=p[q+2]+nz*by/16384;bool _more=freed(s,p,q,off+80);}}
             if(worst==0){sound=true;break;}ease_along(p,was,a,b);}
-        if(!sound){stop=blocked(s,p,a,b);}if(stop>=0&&along>6400){Solid_ over_=s;if(let k=s.on){if(let u=k.unarmed){over_=u;}}lie_over(over_,p,was,a,b);stop=blocked(over_,p,a,b);}          // over an ear, but not over an arm: what an arm presses to the head stays under it
-        // A short hair that was thrown clear of something, as from behind an ear, is left out.
-        if(moved&&stop<0&&along<6400){for(int i=a+1;i<b;i+=1){int o=i*3;if(m_abs(p[o]-was[o])+m_abs(p[o+1]-was[o+1])+m_abs(p[o+2]-was[o+2])>1800){stop=a;break;}}}
+        if(!sound){stop=blocked(s,p,a,b);}if(stop>=0&&whole>6400){Solid_ over_=s;if(let k=s.on){if(let u=k.unarmed){over_=u;}}lie_over(over_,p,was,a,b);stop=blocked(over_,p,a,b);}          // over an ear, but not over an arm: what an arm presses to the head stays under it
+        int last=b-1;if(stop>=0){last=stop;}
+        // A short hair that was thrown clear of something, as from behind an ear, is left out. Long and short are by its own length: thrown clear, a short one is drawn out long.
+        if(moved&&whole<6400){for(int i=a+1;i<=last;i+=1){int o=i*3;if(m_abs(p[o]-was[o])+m_abs(p[o+1]-was[o+1])+m_abs(p[o+2]-was[o+2])>1800){stop=a;break;}}}
         // Nor is a long one drawn on where the shortest way out of the body led it far from its own place, as from a tail behind the neck to the front of the chest.
-        if(moved&&stop<0&&along>=6400){for(int i=a+1;i<b;i+=1){int o=i*3;if(length_(p[o]-was[o],p[o+1]-was[o+1],p[o+2]-was[o+2])>18000){stop=i-1;break;}}}
+        if(moved&&stop<0&&whole>=6400){for(int i=a+1;i<b;i+=1){int o=i*3;if(hair_shift_(p,was,o)>18000){stop=i-1;break;}}}
         // Nor where it was moved by 30 mm and more round a corner that it did not have: hair slides round a body, and does not crawl over it.
-        if(moved&&stop<0&&along>=6400){for(int i=a+1;i+1<b;i+=1){int o=i*3;if(along_with(p,o)<500&&along_with(was,o)>850&&length_(p[o]-was[o],p[o+1]-was[o+1],p[o+2]-was[o+2])>8000){stop=i;break;}}}
-        // Nor is one left that was drawn out into a spike in getting round something: it ends where that begins.
-        if(moved&&stop<0){for(int i=a;i+1<b;i+=1){int o=i*3;if(length_(p[o+3]-p[o],p[o+4]-p[o+1],p[o+5]-p[o+2])>long_[i-a]*3+500){stop=i;break;}}}
+        if(moved&&stop<0&&whole>=6400){for(int i=a+1;i+1<b;i+=1){int o=i*3;if(along_with(p,o)<500&&along_with(was,o)>850&&hair_shift_(p,was,o)>8000){stop=i;break;}}}
+        // Nor is one left that was drawn out into a spike in getting round something: it ends where that begins. In hair up to 100 mm long, a piece more than 16 mm long that was a third of that or less is one, however it came about.
+        last=b-1;if(stop>=0){last=stop;}
+        if(moved){for(int i=a;i<last;i+=1){int o=i*3;int far=hair_piece_(p,o+3);if(far>long_[i-a]*3+500||(whole<25600&&far>4096&&far>hair_piece_(was,o+3)*3)){stop=i;break;}}}
         if(stop>=0){ended+=1;for(int i=stop+1;i<b;i+=1){p[i*3]=p[stop*3];p[i*3+1]=p[stop*3+1];p[i*3+2]=p[stop*3+2];}}}
     s.care=1000;return ended;
 }

@@ -161,6 +161,11 @@ export struct HatShape {
         return (p * (1024 - t) + q * t) >> 20;
     }
     int edge_(int turn) { return hat_round_(self.band, turn); }
+    // How far out the foot of the crown is, which over much hair is further than its band: a peak or brim is sewn to the foot. Sewn to the band, it left a slit that hair and forehead came out of.
+    int foot_(int turn) {
+        P3 p = self.crown(turn, 0);
+        return m_max(self.edge_(turn), whole_root_(p.x * p.x + p.z * p.z));
+    }
     // The crown: a way round, and how far up it, 0 at the edge to 4096 at the top.
     P3 crown(int turn, int up) {
         int per = PER_MM;
@@ -239,15 +244,15 @@ export struct HatShape {
         HatCut c = self.cut;
         int half = 12200;
         P3 a = self.inner_(along);
-        int end_x = (self.edge_(half) * (turn_sine_(half) >> 8)) >> 12;
-        int end_z = (self.edge_(half) * (turn_cosine_(half) >> 8)) >> 12;
+        int end_x = (self.foot_(half) * (turn_sine_(half) >> 8)) >> 12;
+        int end_z = (self.foot_(half) * (turn_cosine_(half) >> 8)) >> 12;
         int t = along * 4;
         int si = turn_sine_(t) >> 8;
         int co = m_max(turn_cosine_(t) >> 8, 0);
         // rounder than an oval at its corners
         int ro = whole_root_(co * 4096);
         co = (co * 2 + ro) / 3;
-        int fore = self.edge_(0) + c.peak * per - end_z;
+        int fore = self.foot_(0) + c.peak * per - end_z;
         int wide = end_x + (((turn_sine_(m_abs(t) * 2) >> 8) * 9 * per) >> 12);
         P3 b = p3(si * wide / 4096, 0, end_z + fore * co / 4096);
         int x = a.x + (b.x - a.x) * out / 4096;
@@ -263,7 +268,7 @@ export struct HatShape {
     }
     P3 inner_(int along) {
         int turn = along * 12200 / 4096;
-        int r = self.edge_(turn) - 3 * PER_MM;
+        int r = self.foot_(turn) - 3 * PER_MM;
         return p3((r * (turn_sine_(turn) >> 8)) >> 12, 0, (r * (turn_cosine_(turn) >> 8)) >> 12);
     }
     // The brim: a way round, and out from the crown, 0 to 4096.
@@ -271,7 +276,7 @@ export struct HatShape {
         int per = PER_MM;
         HatCut c = self.cut;
         int d = c.brim * per * out / 4096;
-        int r = self.edge_(turn) - per;
+        int r = self.foot_(turn) - per;
         int co = turn_cosine_(turn) >> 8;
         int si = turn_sine_(turn) >> 8;
         int fall = c.fall * WHOLE_TURN / 360;
@@ -372,6 +377,8 @@ export HatShape hat_shape(Athlete a, HatCut c) {
     h = new At_{o: h.o, x: h.x, y: up, z: one_long(across_both(h.x, up))};
     P3 o = h.put(0, -c.low * per, 0);
     Cast skin = a.clay.mould(96, 0, p3(o.x - 5600, o.y - 3600, o.z - 5600), p3(o.x + 5600, o.y + 5600, o.z + 5600));
+    // The head as it is drawn: each face is moved from the clay to where that one was measured to be, by some millimetres at the temples.
+    settled(skin.f, s, true);
     // Its middle, midway between brow and nape at the edge.
     List<int> pos = skin.f.pos;
     int ahead = 0;

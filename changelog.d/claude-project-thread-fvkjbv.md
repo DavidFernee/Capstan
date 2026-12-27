@@ -27,3 +27,4 @@
   down the front and at the cuffs, with trousers that have a pressed crease, and they can walk and sit in them. Any list of clothes can have a shirt and a jacket in it, and each goes on over the last.
 - Polo shirts hang in softer folds, as knitted cotton does, and no waistband shows through one in a still picture; tights no longer
   make a ridge at the waist under a leotard.
+- Shorts and trousers no longer come through the hem of a loose top on people in a crowd, and one person in a crowd can have several outfits.
