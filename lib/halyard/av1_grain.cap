@@ -1,0 +1,238 @@
+// Halyard: the grain of a film, which AV1 leaves out of the picture and has the player add (the published
+// specification, section 7.18.3). A small patch of grain is made from a seed, and the picture is covered with
+// squares taken from places in it that the seed chooses too. It is added to a copy: the pictures that others are
+// guessed from have none.
+
+import "video.cap";
+import "av1_tables.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+
+const int GRAIN_WIDE = 82;          // the patch for brightness; colours use the first 44 of each row, and 38 of its 73 rows
+const int GRAIN_LEVELS = 256;
+
+// Room to work in. All grain is kept with 128 more, so that none is below 0.
+export struct Av1Grain {
+    ByteBuffer patch;           // three patches: brightness and the two colours
+    ByteBuffer lines;           // for each plane, how strong the grain is for each level
+    ByteBuffer stripe;          // 34 rows of grain across the picture, and the two rows left over from the stripe before
+    ByteInt stride;
+    ByteInt state;              // what the next number is made from
+}
+
+export Av1Grain av1_grain_room() { return new Av1Grain{patch: video_room(3 * 73 * GRAIN_WIDE, 128), lines: video_room(3 * GRAIN_LEVELS, 0), stripe: byte_buffer(0), stride: 0, state: 0}; }
+
+// The next number of so many bits.
+//! needs 1 <= bits, bits <= 11
+//! gives 0 <= result, result <= 2047
+ByteInt grain_next(Av1Grain g, int bits) {
+    ByteInt r = g.state & 65535;
+    ByteInt bit = (r ^ (r >> 1) ^ (r >> 3) ^ (r >> 12)) & 1;
+    g.state = (r >> 1) | (bit << 15);
+    return (g.state >> (16 - bits)) & ((1 << bits) - 1);
+}
+
+//! gives 0 <= result, result <= 255
+ByteInt grain_kept(ByteInt v) { return video_between(0, 255, v + 128); }
+
+// Which numbers of the header belong to a plane: how many points its line has, and what its grain leans on.
+//! needs 0 <= plane, plane <= 2
+int grain_points(int plane) {
+    if (plane == 0) { return AV1_H_GRAIN_Y; }
+    if (plane == 1) { return AV1_H_GRAIN_U; }
+    return AV1_H_GRAIN_V;
+}
+
+// Whether a plane has any grain.
+//! needs 0 <= plane, plane <= 2
+Tainted bool grain_there(Av1 t, int plane) { return t.x.h[grain_points(plane)] > 0 || (plane > 0 && t.x.h[AV1_H_GRAIN_FROM_LUMA] == 1); }
+
+// Makes a plane's patch: noise, and then each sample leans on those before it.
+//! needs 0 <= plane, plane <= 2
+void grain_patch(Av1 t, Av1Grain g, int plane) {
+    Av1Head x = t.x;
+    ByteInt seed = x.h[AV1_H_GRAIN_SEED];
+    int wide = GRAIN_WIDE;
+    int high = 73;
+    int leans = AV1_H_GRAIN_LEAN_Y;
+    if (plane > 0) { wide = 44; high = 38; leans = AV1_H_GRAIN_LEAN_U; seed = seed ^ 46372; }
+    if (plane > 1) { leans = AV1_H_GRAIN_LEAN_V; seed = seed ^ 46372 ^ 18904; }
+    g.state = seed;
+    int from = plane * 73 * GRAIN_WIDE;
+    ByteInt shift = 4 + x.h[AV1_H_GRAIN_SHIFT];
+    Tainted bool there = grain_there(t, plane);
+    for (int i = 0; i < high; i += 1) {
+        for (int j = 0; j < wide; j += 1) {
+            ByteInt v = 0;
+            if (there) { v = (video_signed(t.wide, AV1_GAUSSIAN_SEQUENCE + grain_next(g, 11)) + (1 << (shift - 1))) >> shift; }
+            video_set(g.patch, from + i * GRAIN_WIDE + j, grain_kept(v));
+        }
+    }
+    if (!there) { return; }
+    ByteInt lag = x.h[AV1_H_GRAIN_LAG];
+    shift = x.h[AV1_H_GRAIN_LEAN_SHIFT];
+    for (int i = 3; i < high; i += 1) {
+        for (int j = 3; j < wide - 3; j += 1) {
+            ByteInt sum = 0;
+            ByteInt lean = 0;
+            int here = from + i * GRAIN_WIDE + j;
+            for (int down = -3; down < 1; down += 1) {
+                for (int across = -3; across < 4; across += 1) {
+                    if (down >= -lag && across >= -lag && across <= lag && (down < 0 || across < 0)) {
+                        sum += av1_of(x.h, leans + lean) * (video_at(g.patch, here + down * GRAIN_WIDE + across) - 128);
+                        lean += 1;
+                    }
+                }
+            }
+            if (plane > 0 && x.h[AV1_H_GRAIN_Y] > 0) {
+                int light = ((i - 3) * 2 + 3) * GRAIN_WIDE + (j - 3) * 2 + 3;
+                ByteInt four = video_at(g.patch, light) + video_at(g.patch, light + 1) + video_at(g.patch, light + GRAIN_WIDE) + video_at(g.patch, light + GRAIN_WIDE + 1) - 512;
+                sum += av1_of(x.h, leans + lean) * ((four + 2) >> 2);
+            }
+            video_set(g.patch, here, grain_kept(video_at(g.patch, here) - 128 + ((sum + (1 << (shift - 1))) >> shift)));
+        }
+    }
+}
+
+// Works out how strong a plane's grain is for each level, on a line through the points the header gives.
+//! needs 0 <= plane, plane <= 2
+void grain_line(Av1 t, Av1Grain g, int plane) {
+    Av1Head x = t.x;
+    int points = grain_points(plane);
+    if (x.h[AV1_H_GRAIN_FROM_LUMA] == 1) { points = AV1_H_GRAIN_Y; }
+    int most = 14;
+    if (points != AV1_H_GRAIN_Y) { most = 10; }
+    ByteInt n = x.h[points];
+    int out = plane * GRAIN_LEVELS;
+    ByteInt level = 0;
+    ByteInt much = 0;
+    if (n > 0) { much = x.h[points + 1 + most]; }
+    for (int i = 0; i < most; i += 1) {
+        if (i < n) {
+            ByteInt to = x.h[points + 1 + i];
+            ByteInt next = x.h[points + 1 + most + i];
+            ByteInt far = to - level;
+            ByteInt slope = 0;
+            if (far > 0) { slope = (next - much) * ((65536 + (far >> 1)) / far); }
+            for (int k = 0; k < GRAIN_LEVELS; k += 1) { if (k < far) { video_set(g.lines, out + level + k, (much + ((k * slope + 32768) >> 16)) & 255); } }
+            level = to;
+            much = next;
+        }
+    }
+    for (int k = 0; k < GRAIN_LEVELS; k += 1) { if (k >= level) { video_set(g.lines, out + k, much); } }
+}
+
+// Two overlapping samples of grain together.
+//! gives 0 <= result, result <= 255
+ByteInt grain_mix(ByteInt old, ByteInt v, int one, int two) { return grain_kept(((old - 128) * one + (v - 128) * two + 16) >> 5); }
+
+// Lays squares of the patch side by side for the next stripe.
+//! needs 0 <= plane, plane <= 2
+void grain_stripe(Av1 t, Av1Grain g, int plane, int number, ByteInt wide) {
+    g.state = t.x.h[AV1_H_GRAIN_SEED] ^ (((number * 37 + 178) & 255) << 8) ^ ((number * 173 + 105) & 255);
+    int side = 32;
+    int lap = 2;
+    if (plane > 0) { side = 16; lap = 1; }
+    Tainted bool laps = t.x.h[AV1_H_GRAIN_OVERLAP] == 1;
+    // The last rows of the stripe before are kept below this one's.
+    for (int i = 0; i < lap; i += 1) { for (ByteInt x = 0; x < wide; x += 1) { video_set(g.stripe, (34 + i) * g.stride + x, video_at(g.stripe, (side + i) * g.stride + x)); } }
+    for (ByteInt x = 0; x < wide; x += side) {
+        ByteInt place = grain_next(g, 8);
+        ByteInt across = 9 + (place >> 4) * 2;
+        ByteInt down = 9 + (place & 15) * 2;
+        if (plane > 0) { across = 6 + (place >> 4); down = 6 + (place & 15); }
+        ByteInt from = plane * 73 * GRAIN_WIDE + down * GRAIN_WIDE + across;
+        for (int i = 0; i < side + lap; i += 1) {
+            for (int j = 0; j < side + lap; j += 1) {
+                ByteInt at = i * g.stride + x + j;
+                ByteInt v = video_at(g.patch, from + i * GRAIN_WIDE + j);
+                if (j < lap && laps && x > 0) {
+                    ByteInt old = video_at(g.stripe, at);
+                    if (lap == 1) { v = grain_mix(old, v, 23, 22); } else if (j == 0) { v = grain_mix(old, v, 27, 17); } else { v = grain_mix(old, v, 17, 27); }
+                }
+                video_set(g.stripe, at, v);
+            }
+        }
+    }
+    if (number == 0 || !laps) { return; }
+    for (int i = 0; i < lap; i += 1) {
+        for (ByteInt x = 0; x < wide; x += 1) {
+            ByteInt old = video_at(g.stripe, (34 + i) * g.stride + x);
+            ByteInt v = video_at(g.stripe, i * g.stride + x);
+            if (lap == 1) { v = grain_mix(old, v, 23, 22); } else if (i == 0) { v = grain_mix(old, v, 27, 17); } else { v = grain_mix(old, v, 17, 27); }
+            video_set(g.stripe, i * g.stride + x, v);
+        }
+    }
+}
+
+// Adds grain to a plane of the picture `from`, and writes it to `to`.
+//! needs 0 <= plane, plane <= 2
+void grain_add(Av1 t, Av1Grain g, int plane, ByteInt from, ByteInt to, ByteInt width, ByteInt height) {
+    Av1Head x = t.x;
+    ByteInt half = video_is(plane > 0);
+    ByteInt wide = (width + half) >> half;
+    ByteInt high = (height + half) >> half;
+    ByteInt stride = t.stride >> half;
+    ByteInt source = av1_plane(t, from, plane);
+    ByteInt out = av1_plane(t, to, plane);
+    ByteInt light = av1_plane(t, from, 0);
+    int side = 32;
+    if (plane > 0) { side = 16; }
+    ByteInt least = 0;
+    ByteInt most = 255;
+    if (x.h[AV1_H_GRAIN_CLIP] == 1) { least = 16; most = 235 + 5 * half; }
+    ByteInt shift = x.h[AV1_H_GRAIN_SCALE];
+    ByteInt round = 1 << (shift - 1);
+    int mix = AV1_H_GRAIN_U_MIX;
+    if (plane == 2) { mix = AV1_H_GRAIN_V_MIX; }
+    // The strength goes by a mix of the brightness and the colour itself, or by the brightness alone.
+    ByteInt of_colour = x.h[mix] - 128;
+    ByteInt of_light = x.h[mix + 1] - 128;
+    ByteInt more = x.h[mix + 2] - 256;
+    if (x.h[AV1_H_GRAIN_FROM_LUMA] == 1) { of_colour = 0; of_light = 64; more = 0; }
+    int lines = plane * GRAIN_LEVELS;
+    for (int stripe = 0; stripe < 520; stripe += 1) {
+        if (stripe * side < high) {
+            grain_stripe(t, g, plane, stripe, wide);
+            for (int i = 0; i < side; i += 1) {
+                ByteInt y = stripe * side + i;
+                if (y < high) {
+                    ByteInt row = source + y * stride;
+                    ByteInt grain = i * g.stride;
+                    if (plane == 0) {
+                        for (ByteInt j = 0; j < wide; j += 1) {
+                            ByteInt v = video_at(t.frames, row + j);
+                            v = video_between(least, most, v + ((video_at(g.lines, v) * (video_at(g.stripe, grain + j) - 128) + round) >> shift));
+                            video_set(t.frames, out + y * stride + j, v);
+                        }
+                    } else {
+                        ByteInt above = light + y * 2 * t.stride;
+                        for (ByteInt j = 0; j < wide; j += 1) {
+                            ByteInt v = video_at(t.frames, row + j);
+                            ByteInt level = (video_at(t.frames, above + j * 2) + video_at(t.frames, above + video_less(j * 2 + 1, width - 1)) + 1) >> 1;
+                            level = video_between(0, 255, ((level * of_light + v * of_colour) >> 6) + more);
+                            v = video_between(least, most, v + ((video_at(g.lines, lines + level) * (video_at(g.stripe, grain + j) - 128) + round) >> shift));
+                            video_set(t.frames, out + y * stride + j, v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Writes the picture `from` with grain to `to`.
+export void av1_grain_picture(Av1 t, Av1Grain g, ByteInt from, ByteInt to, ByteInt width, ByteInt height) {
+    g.stride = t.stride + 40;
+    ByteInt room = g.stride * 36;
+    for (ByteInt i = g.stripe.len(); i < room; i += 1) { g.stripe.push(0); }
+    for (int plane = 0; plane < 3; plane += 1) {
+        if (plane < t.planes) {
+            grain_patch(t, g, plane);
+            if (grain_there(t, plane)) {
+                grain_line(t, g, plane);
+                grain_add(t, g, plane, from, to, width, height);
+            }
+        }
+    }
+}

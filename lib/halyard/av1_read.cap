@@ -1,0 +1,375 @@
+// Halyard: decodes AV1 film (the published specification, profile 0), one packet at a time.
+//
+// Eight bits a sample and colours at half size, or none, which is how film on the web is made. A film may
+// change size. Every place in the pictures it remembers goes through video.cap, so what a file says can spoil
+// the picture and nothing else.
+
+import "picture.cap";
+import "pack.cap";
+import "video.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+import "av1_motion.cap";
+import "av1_block.cap";
+import "av1_smooth.cap";
+import "av1_mend.cap";
+import "av1_restore.cap";
+import "av1_grain.cap";
+
+const int AV1_MOST_ROOM = 16777216;         // samples of brightness in a picture's room
+const int AV1_MOST_PARTS = 64;              // pieces in a packet
+
+// A film as it is read, and the picture there is to show: which of those kept, and its size, or a size of 0
+// for none.
+//! always 0 <= picture, picture <= 255, 0 <= width, width <= 16384, 0 <= height, height <= 16384
+export opaque struct Av1Film {
+    Av1Kit kit;
+    Av1Mend mend;
+    Av1Restore restore;
+    Av1Grain grain;
+    Tainted bool begun;         // a frame's header has been read, and not all of its tiles
+    ByteInt next;               // the tile that comes next
+    ByteInt picture;
+    ByteInt width;
+    ByteInt height;
+}
+
+export Av1Film av1_film() { return new Av1Film{kit: av1_kit(), mend: av1_mend_room(), restore: av1_restore_room(), grain: av1_grain_room(), begun: false, next: 0, picture: 0, width: 0, height: 0}; }
+
+// ---- room -----------------------------------------------------------------------------
+
+//! needs n <= 1073741824
+void read_grow(ByteBuffer b, ByteInt n) {
+    ByteInt start = b.len();
+    //! keeps b.len() == i
+    for (ByteInt i = start; i < n; i += 1) { b.push(0); }
+}
+
+// Moves `high` rows of `wide` bytes on in the buffer, to rows that are at least as long.
+void read_move(ByteBuffer b, ByteInt at, ByteInt wide, ByteInt to, ByteInt stride, ByteInt high) {
+    //! falls i
+    for (ByteInt i = high; i > 0; i -= 1) {
+        ByteInt from = at + (i - 1) * wide;
+        ByteInt out = to + (i - 1) * stride;
+        //! falls j
+        for (ByteInt j = wide; j > 0; j -= 1) { video_set(b, out + j - 1, video_at(b, from + j - 1)); }
+    }
+}
+
+// Makes room for frames of this size. What is kept moves to where it belongs in the larger room.
+string read_make_room(Av1 t, ByteInt width, ByteInt height) {
+    ByteInt wide = ((width + 127) >>> 7) * 128;
+    ByteInt high = ((height + 127) >>> 7) * 128;
+    if (wide > t.stride || high > t.high) {
+        if (wide < t.stride) { wide = t.stride; }
+        if (high < t.high) { high = t.high; }
+        ByteInt all = wide * high;
+        if (all > AV1_MOST_ROOM) { return "too_large"; }
+        ByteInt room = all + (all >>> 1);
+        ByteInt old = t.stride * t.high;
+        ByteInt there = 0;
+        if (t.room > 0) { there = t.frames.len() / t.room; }
+        read_grow(t.frames, there * room);
+        // From the last to the first, so that nothing is written over before it has moved.
+        for (int i = AV1_PICTURES; i > 0; i -= 1) {
+            if (i <= there) {
+                ByteInt from = t.room * (i - 1);
+                ByteInt to = room * (i - 1);
+                read_move(t.frames, from + old + (old >>> 2), t.stride >>> 1, to + all + (all >>> 2), wide >>> 1, t.high >>> 1);
+                read_move(t.frames, from + old, t.stride >>> 1, to + all, wide >>> 1, t.high >>> 1);
+                read_move(t.frames, from, t.stride, to, wide, t.high);
+            }
+        }
+        t.stride = wide;
+        t.high = high;
+        t.room = room;
+    }
+    ByteInt cells = (t.stride >>> 2) * (t.high >>> 2);
+    if (cells > t.cells) {
+        read_grow(t.segments, cells * AV1_PICTURES);
+        read_grow(t.fields, (cells >>> 2) * 5 * AV1_PICTURES);
+        for (int i = AV1_PICTURES; i > 0; i -= 1) {
+            read_move(t.segments, t.cells * (i - 1), t.cells, cells * (i - 1), cells, 1);
+            read_move(t.fields, (t.cells >>> 2) * 5 * (i - 1), (t.cells >>> 2) * 5, (cells >>> 2) * 5 * (i - 1), (cells >>> 2) * 5, 1);
+        }
+        t.cells = cells;
+        read_grow(t.map, cells * 4);
+        read_grow(t.turns, cells * 3);
+        read_grow(t.kinds, cells);
+        read_grow(t.field, (cells >>> 2) * 5);
+        read_grow(t.records, AV1_R_BYTES);
+        read_grow(t.cdef, AV1_CDEF_ROW * AV1_CDEF_ROW);
+    }
+    read_grow(t.units, av1_units_room(t) * 48);
+    return "";
+}
+
+// A picture's room that is not in use, and is neither of two others.
+//! gives 0 <= result, result <= 12
+export ByteInt av1_free(Av1 t, ByteInt but, ByteInt nor) {
+    ByteInt found = 0;
+    //! keeps 0 <= found, found <= 12
+    for (int i = 0; i < AV1_PICTURES; i += 1) {
+        Tainted bool used = but == i || nor == i || t.showing == i + 1;
+        for (int k = 0; k < 8; k += 1) { if (t.places.at(k) == i + 1) { used = true; } }
+        if (!used) { found = i; }
+    }
+    read_grow(t.frames, (found + 1) * t.room);
+    return found;
+}
+
+// ---- a frame --------------------------------------------------------------------------
+
+// Sets everything out for a frame whose header has just been read.
+string read_begin(Av1Film film) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    string why = read_make_room(t, x.h[AV1_H_WIDE], x.h[AV1_H_HEIGHT]);
+    if (why != "") { return why; }
+    t.rows = x.h[AV1_H_ROWS];
+    t.cols = x.h[AV1_H_COLS];
+    t.planes = 3 - x.q[AV1_Q_MONO] * 2;
+    t.large = 16 + x.q[AV1_Q_LARGE] * 16;
+    t.now = av1_free(t, -1, -1);
+    t.records_used = 1;
+    t.broken = false;
+    video_fill(t.map, 0, t.rows * t.cols * 4, 0);
+    ByteInt first = x.h[AV1_H_FIRST];
+    t.before = -1;
+    if (first == AV1_NONE) {
+        av1_first_runs(t.last, t.first, video_between(0, 255, x.h[AV1_H_STEP]));
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+    } else {
+        ByteInt slot = av1_of(x.h, AV1_H_REFS + first);
+        ByteInt from = av1_kept(x, slot, AV1_H_PICTURE);
+        av1_copy_chances(t.last, 0, t.kept, from);
+        av1_start_counts(t.last, t.small);
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+        if (x.h[AV1_H_SEGMENTS] == 1 && av1_kept(x, slot, AV1_H_ROWS) == t.rows && av1_kept(x, slot, AV1_H_COLS) == t.cols) { t.before = from; }
+    }
+    if (x.h[AV1_H_FIELD_MOTION] == 1) { av1_project_all(t); }
+    film.next = 0;
+    film.begun = true;
+    return "";
+}
+
+// The n bytes from a place as a number, the lowest first.
+//! gives 0 <= result, result <= 4294967295
+ByteInt read_low(Bytes data, ByteInt at, ByteInt n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 4294967295
+    for (int i = 0; i < 4; i += 1) { if (i < n) { v = v | (read_byte(data, at + i) << (8 * i)); } }
+    return v;
+}
+
+//! gives 0 <= result, result <= 255
+ByteInt read_byte(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// Reads the tiles that lie from `at` to `end`.
+string read_tiles(Av1Film film, Bytes data, ByteInt at, ByteInt end) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    ByteInt across = x.h[AV1_H_TILE_COLS];
+    ByteInt all = across * x.h[AV1_H_TILE_ROWS];
+    if (across < 1 || at >= end) { return "truncated"; }
+    ByteInt first = 0;
+    ByteInt last = all - 1;
+    if (all > 1) {
+        ByteInt told = read_byte(data, at) >> 7;
+        if (told == 1) {
+            ByteInt bits = x.h[AV1_H_TILE_COLS_LOG] + x.h[AV1_H_TILE_ROWS_LOG];
+            ByteInt v = (read_byte(data, at) << 16) | (read_byte(data, at + 1) << 8) | read_byte(data, at + 2);
+            if (bits < 1 || bits > 11) { return "bad_header"; }
+            first = (v >> (23 - bits)) & ((1 << bits) - 1);
+            last = (v >> (23 - bits * 2)) & ((1 << bits) - 1);
+            at += (bits * 2 + 8) >> 3;
+        } else {
+            at += 1;
+        }
+    }
+    if (first != film.next || last < first || last >= all) { return "bad_header"; }
+    for (int i = 0; i < 4096 && first + i <= last; i += 1) {
+        ByteInt tile = first + i;
+        ByteInt size = end - at;
+        if (tile < last) {
+            ByteInt n = x.h[AV1_H_TILE_BYTES];
+            if (size < n) { return "truncated"; }
+            size = read_low(data, at, n) + 1;
+            at += n;
+            if (size > end - at) { return "truncated"; }
+        }
+        if (size < 1) { return "truncated"; }
+        t.top = av1_of(x.h, AV1_H_TILE_ROW + tile / across);
+        t.bottom = av1_of(x.h, AV1_H_TILE_ROW + tile / across + 1);
+        t.from = av1_of(x.h, AV1_H_TILE_COL + tile % across);
+        t.to = av1_of(x.h, AV1_H_TILE_COL + tile % across + 1);
+        av1_copy_chances(t.b.chances, 0, t.kept, t.now);
+        t.b.steady = x.h[AV1_H_STEADY] == 1;
+        av1_bits_begin(t.b, data, at, at + size);
+        av1_tile(film.kit);
+        if (t.broken || !av1_bits_good(t.b)) { return "bad_data"; }
+        if (tile == x.h[AV1_H_TILE_CONTEXT]) { av1_copy_chances(t.last, 0, t.b.chances, 0); }
+        at += size;
+    }
+    film.next = last + 1;
+    if (film.next == all) { read_end(film); }
+    return "";
+}
+
+// What is left to do once a frame has all its tiles.
+void read_end(Av1Film film) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    film.begun = false;
+    if (x.h[AV1_H_LAST_STEADY] == 0) {
+        av1_start_counts(t.last, t.small);
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+    }
+    if (t.planes == 1) { video_fill(t.frames, av1_plane(t, t.now, 1), t.room - t.stride * t.high, 128); }
+    if (x.h[AV1_H_SEGMENTS] == 1 && x.h[AV1_H_SEGMENT_MAP] == 0 && t.before >= 0) {
+        for (ByteInt i = 0; i < t.rows * t.cols; i += 1) { video_set(t.segments, t.now * t.cells + i, video_at(t.segments, t.before * t.cells + i)); }
+    }
+    read_finish(film);
+    av1_keep_motion(t);
+    x.h[AV1_H_PICTURE] = t.now;
+    read_keep(t);
+    if (x.h[AV1_H_SHOW] == 1) { read_show(film); }
+}
+
+// Smooths, mends, widens and restores the picture.
+void read_finish(Av1Film film) {
+    Av1 t = film.kit.t;
+    av1_smooth(t);
+    Tainted bool mends = av1_mends(t);
+    Tainted bool restores = t.x.h[AV1_H_RESTORE_ANY] == 1;
+    Tainted bool widens = t.x.h[AV1_H_WIDE] != t.x.h[AV1_H_WIDTH];
+    ByteInt copy = t.now;
+    if (mends || restores) {
+        copy = av1_free(t, t.now, -1);
+        av1_copy_picture(t, t.now, copy);
+    }
+    if (mends) { av1_mend(t, film.mend, copy); }
+    if (widens) {
+        av1_widen(t, film.mend, t.now);
+        if (restores) { av1_widen(t, film.mend, copy); }
+    }
+    if (restores) { av1_restore(t, film.restore, copy); }
+}
+
+// Keeps this frame in the places it says.
+void read_keep(Av1 t) {
+    av1_keep_head(t.x);
+    for (int i = 0; i < 8; i += 1) { if (((t.x.h[AV1_H_REFRESH] >> i) & 1) == 1) { t.places.set(i, (t.x.h[AV1_H_PICTURE] + 1) & 255); } }
+}
+
+void read_show(Av1Film film) {
+    Av1 t = film.kit.t;
+    film.picture = t.x.h[AV1_H_PICTURE] & 255;
+    t.showing = film.picture + 1;
+    film.width = video_between(0, 16384, t.x.h[AV1_H_WIDE]);
+    film.height = video_between(0, 16384, t.x.h[AV1_H_HEIGHT]);
+    if (t.x.h[AV1_H_GRAIN] == 1) {
+        ByteInt other = av1_free(t, film.picture, -1);
+        av1_copy_picture(t, film.picture, other);
+        av1_grain_picture(t, film.grain, film.picture, other, film.width, film.height);
+        film.picture = other & 255;
+        t.showing = film.picture + 1;
+    }
+}
+
+// ---- a packet -------------------------------------------------------------------------
+
+// Reads one piece of a packet. `kind` says what it is. Gives "" or what is wrong.
+string read_piece(Av1Film film, Bytes data, ByteInt kind, ByteInt at, ByteInt end, ByteInt layer, ByteInt sharpness) {
+    Av1 t = film.kit.t;
+    if (kind == 1) { return av1_film_head(t.x, data, at); }
+    if (kind == 2) { film.begun = false; return ""; }
+    if (kind == 3 || kind == 6 || kind == 7) {
+        if (film.begun) { if (kind == 6) { return "bad_header"; } return ""; }
+        string why = av1_frame_head(t.x, data, at, layer, sharpness);
+        if (why != "") { return why; }
+        if (t.x.h[AV1_H_AGAIN] == 1) {
+            av1_recall_all(t.x, t.x.h[AV1_H_WHICH]);
+            read_show(film);
+            if (t.x.h[AV1_H_REFRESH] != 0) { read_keep(t); }
+            return "";
+        }
+        why = read_begin(film);
+        if (why != "") { return why; }
+        if (kind == 6) { return read_tiles(film, data, (t.x.p.at + 7) >>> 3, end); }
+        return "";
+    }
+    if (kind == 4) {
+        if (!film.begun) { return "bad_header"; }
+        return read_tiles(film, data, at, end);
+    }
+    return "";
+}
+
+// Decodes a packet: all that belongs to one moment of the film. Gives "" or what is wrong.
+export string av1_packet(Av1Film film, Bytes data) {
+    film.width = 0;
+    film.height = 0;
+    Av1 t = film.kit.t;
+    t.showing = 0;
+    if (data.len() < 1 || data.len() > HALYARD_MOST_BYTES) { return "truncated"; }
+    ByteInt end = data.len();
+    ByteInt at = 0;
+    for (int i = 0; i < AV1_MOST_PARTS && at < end; i += 1) {
+        ByteInt head = read_byte(data, at);
+        at += 1;
+        if (head >= 128) { return "bad_header"; }
+        ByteInt layer = 0;
+        ByteInt sharpness = 0;
+        ByteInt point = t.x.q[AV1_Q_POINT_OF];
+        Tainted bool layered = (head & 4) != 0;
+        if (layered) { layer = read_byte(data, at) >> 5; sharpness = (read_byte(data, at) >> 3) & 3; at += 1; }
+        ByteInt size = end - at;
+        if ((head & 2) != 0) {
+            size = 0;
+            Tainted bool going = true;
+            for (int k = 0; k < 8 && going; k += 1) {
+                ByteInt v = read_byte(data, at);
+                at += 1;
+                if (k < 5) { size = size | ((v & 127) << (7 * k)); }
+                going = v >= 128;
+            }
+        }
+        if (size > end - at) { return "truncated"; }
+        ByteInt kind = head >> 3;
+        Tainted bool wanted = true;
+        if (layered && point != 0 && kind != 1 && kind != 2) { wanted = ((point >> layer) & 1) == 1 && ((point >> (sharpness + 8)) & 1) == 1; }
+        if (wanted) {
+            string why = read_piece(film, data, kind, at, at + size, layer, sharpness);
+            if (why != "") { return why; }
+        }
+        at += size;
+    }
+    return "";
+}
+
+// ---- what there is to show ------------------------------------------------------------
+
+// The size of the picture to show, or 0 for none.
+//! gives 0 <= result, result <= 16384
+export ByteInt av1_film_width(Av1Film film) { return film.width; }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt av1_film_height(Av1Film film) { return film.height; }
+
+// Writes the picture to show, brightness and then the two colours, to the end of `out`.
+export void av1_film_plain(Av1Film film, ByteBuffer out) {
+    Av1 t = film.kit.t;
+    for (int plane = 0; plane < 3; plane += 1) {
+        ByteInt half = video_is(plane > 0);
+        ByteInt from = av1_plane(t, film.picture, plane);
+        for (ByteInt y = 0; y < ((film.height + half) >> half); y += 1) {
+            for (ByteInt x = 0; x < ((film.width + half) >> half); x += 1) { out.push(video_at(t.frames, from + y * (t.stride >> half) + x)); }
+        }
+    }
+}

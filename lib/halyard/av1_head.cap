@@ -1,0 +1,1218 @@
+// Halyard: how AV1 film and each of its frames begin (the published specification, version 1.0.0 with errata 1, sections 5.5, 5.9 and 7.8).
+//
+// Everything a header says is a number in one of two lists, at the places named here. A picture that later
+// frames may use keeps the first part of its header with it. Only what Halyard decodes is let through: eight
+// bits a sample, with colours at half size or none.
+
+import "video.cap";
+import "vp9_bits.cap";
+
+// The film.
+export const int AV1_Q_READY = 0;
+export const int AV1_Q_STILL = 1;
+export const int AV1_Q_MODEL = 2;
+export const int AV1_Q_EQUAL = 3;
+export const int AV1_Q_TIME_BITS = 4;
+export const int AV1_Q_REMOVAL_BITS = 5;
+export const int AV1_Q_POINT = 6;
+export const int AV1_Q_POINTS = 7;
+export const int AV1_Q_WIDTH_BITS = 8;
+export const int AV1_Q_HEIGHT_BITS = 9;
+export const int AV1_Q_WIDTH = 10;
+export const int AV1_Q_HEIGHT = 11;
+export const int AV1_Q_IDS = 12;
+export const int AV1_Q_ID_STEP_BITS = 13;
+export const int AV1_Q_ID_BITS = 14;
+export const int AV1_Q_LARGE = 15;
+export const int AV1_Q_FILTER_INTRA = 16;
+export const int AV1_Q_EDGE_FILTER = 17;
+export const int AV1_Q_INTER_INTRA = 18;
+export const int AV1_Q_MASKED = 19;
+export const int AV1_Q_WARPED = 20;
+export const int AV1_Q_DUAL = 21;
+export const int AV1_Q_ORDER = 22;
+export const int AV1_Q_DISTANCES = 23;
+export const int AV1_Q_FIELD_MOTION = 24;
+export const int AV1_Q_SCREEN = 25;
+export const int AV1_Q_WHOLE = 26;
+export const int AV1_Q_ORDER_BITS = 27;
+export const int AV1_Q_NARROW = 28;
+export const int AV1_Q_CDEF = 29;
+export const int AV1_Q_RESTORE = 30;
+export const int AV1_Q_GRAIN = 31;
+export const int AV1_Q_MONO = 32;
+export const int AV1_Q_MATRIX = 33;
+export const int AV1_Q_FULL = 34;
+export const int AV1_Q_SEPARATE = 35;
+export const int AV1_Q_PRIMARIES = 36;
+export const int AV1_Q_POINT_OF = 37;        // for each of 32 ways to take a film of several layers
+export const int AV1_Q_POINT_MODEL = 69;
+export const int AV1_Q_ALL = 101;
+
+// A frame. The first of these are kept with its picture.
+export const int AV1_H_WIDE = 0;        // the width it is shown at
+export const int AV1_H_WIDTH = 1;        // and read at
+export const int AV1_H_HEIGHT = 2;
+export const int AV1_H_COLS = 3;        // squares of 4 by 4, an even number
+export const int AV1_H_ROWS = 4;
+export const int AV1_H_KIND = 5;        // 0 key, 1 made from others, 2 alone, 3 switch
+export const int AV1_H_ORDER = 6;
+export const int AV1_H_THERE = 7;
+export const int AV1_H_SHOWABLE = 8;
+export const int AV1_H_PICTURE = 9;        // which of the pictures there is room for
+export const int AV1_H_SHOWN_WIDTH = 10;
+export const int AV1_H_SHOWN_HEIGHT = 11;
+export const int AV1_H_ORDERS = 12;
+export const int AV1_H_GLOBAL = 20;        // six numbers for each picture referred to
+export const int AV1_H_SOFT_REF = 68;
+export const int AV1_H_SOFT_MODE = 76;
+export const int AV1_H_HAS = 78;        // whether a segment has a number of its own
+export const int AV1_H_NUMBER = 142;        // and the number
+export const int AV1_H_GRAIN = 206;
+export const int AV1_H_GRAIN_SEED = 207;
+export const int AV1_H_GRAIN_Y = 208;
+export const int AV1_H_GRAIN_Y_AT = 209;
+export const int AV1_H_GRAIN_Y_BY = 223;
+export const int AV1_H_GRAIN_FROM_LUMA = 237;
+export const int AV1_H_GRAIN_U = 238;
+export const int AV1_H_GRAIN_U_AT = 239;
+export const int AV1_H_GRAIN_U_BY = 249;
+export const int AV1_H_GRAIN_V = 259;
+export const int AV1_H_GRAIN_V_AT = 260;
+export const int AV1_H_GRAIN_V_BY = 270;
+export const int AV1_H_GRAIN_SCALE = 280;
+export const int AV1_H_GRAIN_LAG = 281;
+export const int AV1_H_GRAIN_LEAN_Y = 282;
+export const int AV1_H_GRAIN_LEAN_U = 307;
+export const int AV1_H_GRAIN_LEAN_V = 332;
+export const int AV1_H_GRAIN_LEAN_SHIFT = 357;
+export const int AV1_H_GRAIN_SHIFT = 358;
+export const int AV1_H_GRAIN_U_MIX = 359;
+export const int AV1_H_GRAIN_V_MIX = 362;
+export const int AV1_H_GRAIN_OVERLAP = 365;
+export const int AV1_H_GRAIN_CLIP = 366;
+export const int AV1_H_KEPT = 367;        // how many of these are kept with a picture
+export const int AV1_H_AGAIN = 367;
+export const int AV1_H_WHICH = 368;
+export const int AV1_H_SHOW = 369;
+export const int AV1_H_INTRA = 370;
+export const int AV1_H_STRICT = 371;
+export const int AV1_H_STEADY = 372;
+export const int AV1_H_SCREEN = 373;
+export const int AV1_H_WHOLE = 374;
+export const int AV1_H_OVERRIDE = 375;
+export const int AV1_H_FIRST = 376;        // the picture whose chances it starts from, 7 for none
+export const int AV1_H_REFRESH = 377;
+export const int AV1_H_EIGHTHS = 378;
+export const int AV1_H_FIELD_MOTION = 379;
+export const int AV1_H_COPY = 380;        // blocks may be copied from the same picture
+export const int AV1_H_REFS = 381;
+export const int AV1_H_SHORT = 388;
+export const int AV1_H_NARROW = 389;        // the share of the width that is read: 8 of this
+export const int AV1_H_FILTER = 390;
+export const int AV1_H_MOTIONS = 391;
+export const int AV1_H_BEHIND = 392;        // 1 for a picture that is shown later
+export const int AV1_H_LAST_STEADY = 400;
+export const int AV1_H_TILE_COLS = 401;
+export const int AV1_H_TILE_ROWS = 402;
+export const int AV1_H_TILE_COLS_LOG = 403;
+export const int AV1_H_TILE_ROWS_LOG = 404;
+export const int AV1_H_TILE_COL = 405;
+export const int AV1_H_TILE_ROW = 470;
+export const int AV1_H_TILE_CONTEXT = 535;
+export const int AV1_H_TILE_BYTES = 536;
+export const int AV1_H_STEP = 537;
+export const int AV1_H_STEP_ADD = 538;        // brightness first, then first and rest for each colour
+export const int AV1_H_MATRICES = 543;
+export const int AV1_H_MATRIX = 544;
+export const int AV1_H_SEGMENTS = 547;
+export const int AV1_H_SEGMENT_MAP = 548;
+export const int AV1_H_SEGMENT_TIME = 549;
+export const int AV1_H_SEGMENT_EARLY = 550;
+export const int AV1_H_SEGMENT_LAST = 551;
+export const int AV1_H_STEP_VARIES = 552;
+export const int AV1_H_STEP_SHIFT = 553;
+export const int AV1_H_SOFT_VARIES = 554;
+export const int AV1_H_SOFT_SHIFT = 555;
+export const int AV1_H_SOFT_MANY = 556;
+export const int AV1_H_LOSSLESS_ALL = 557;
+export const int AV1_H_LOSSLESS = 558;
+export const int AV1_H_LOSSLESS_WIDE = 566;
+export const int AV1_H_SOFT = 567;
+export const int AV1_H_SHARP = 571;
+export const int AV1_H_SOFT_BY_MODE = 572;
+export const int AV1_H_CDEF_ON = 573;
+export const int AV1_H_CDEF_DAMPING = 574;
+export const int AV1_H_CDEF_BITS = 575;
+export const int AV1_H_CDEF_Y = 576;
+export const int AV1_H_CDEF_UV = 592;
+export const int AV1_H_RESTORE = 608;
+export const int AV1_H_RESTORE_ANY = 611;
+export const int AV1_H_RESTORE_SIZE = 612;
+export const int AV1_H_SIZES = 615;        // 0 only 4 by 4, 1 the largest, 2 each block says
+export const int AV1_H_PAIRS = 616;
+export const int AV1_H_SKIP_PAIR = 617;
+export const int AV1_H_SKIP_PAIR_OF = 618;
+export const int AV1_H_WARPED = 620;
+export const int AV1_H_FEW_TURNS = 621;
+export const int AV1_H_GLOBAL_KIND = 622;
+export const int AV1_H_ALL = 630;
+
+export const int AV1_MOST_SIDE = 16384;
+export const int AV1_MOST_PIXELS = 8912896;
+export const int AV1_NONE = 7;              // no picture to start from
+const int AV1_NUMBER = 2147483647;          // no number in the lists is further from 0 than this
+
+//! always q.len() == AV1_Q_ALL, h.len() == AV1_H_ALL, kept.len() == AV1_H_KEPT * 8
+//! items q -2147483647 <= item, item <= 2147483647
+//! items h -2147483647 <= item, item <= 2147483647
+//! items kept -2147483647 <= item, item <= 2147483647
+export struct Av1Head {
+    List<ByteInt> q;            // the film
+    List<ByteInt> h;            // the frame
+    List<ByteInt> kept;         // the beginnings of the headers of the eight pictures that frames may use
+    Vp9Plain p;
+}
+
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+List<ByteInt> av1_numbers(int n) {
+    //! items list -2147483647 <= item, item <= 2147483647
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+export Av1Head av1_head_open() {
+    return new Av1Head{q: av1_numbers(AV1_Q_ALL), h: av1_numbers(AV1_H_ALL), kept: av1_numbers(AV1_H_KEPT * 8), p: new Vp9Plain{data: bytes(""), at: 0, ran_out: false}};
+}
+
+// A number of the list, or 0 for a place there is not.
+//! gives -2147483647 <= result, result <= 2147483647
+export ByteInt av1_of(List<ByteInt> list, ByteInt at) {
+    if (at < 0 || at >= list.len()) { return 0; }
+    ByteInt v = list[at];
+    if (v > AV1_NUMBER) { return AV1_NUMBER; }
+    if (v < -AV1_NUMBER) { return -AV1_NUMBER; }
+    return v;
+}
+
+// Number `what` of the header kept with picture `which`.
+//! gives -2147483647 <= result, result <= 2147483647
+export ByteInt av1_kept(Av1Head x, ByteInt which, ByteInt what) {
+    if (which < 0 || which > 7 || what < 0 || what >= AV1_H_KEPT) { return 0; }
+    return av1_of(x.kept, which * AV1_H_KEPT + what);
+}
+
+//! gives 0 <= result, result <= 1
+ByteInt av1_bit(Av1Head x) { return vp9_plain(x.p, 1) & 1; }
+
+// n bits as a number.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+ByteInt av1_plain(Av1Head x, ByteInt n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 65535
+    for (int i = 0; i < 16; i += 1) { if (i < n) { v = ((v * 2) & 65535) | av1_bit(x); } }
+    return v;
+}
+
+void av1_pass(Av1Head x, ByteInt n) {
+    for (int i = 0; i < 64; i += 1) { if (i < n) { av1_bit(x); } }
+}
+
+// A number of seven bits that may be below 0.
+//! gives -64 <= result, result <= 63
+ByteInt av1_signed7(Av1Head x) {
+    ByteInt v = vp9_plain(x.p, 7) & 127;
+    if (v >= 64) { return v - 128; }
+    return v;
+}
+
+// How often 2 goes into v, or 0 for less than 1.
+//! gives 0 <= result, result <= 31
+export ByteInt av1_log(ByteInt v) {
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= i
+    for (int i = 0; i < 31; i += 1) { if (v >= (2 << i)) { n = i + 1; } }
+    return n;
+}
+
+// A number from 0 to n - 1, in as few bits as it takes.
+//! needs n <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt av1_below(Av1Head x, ByteInt n) {
+    if (n < 2) { return 0; }
+    ByteInt w = av1_log(n);
+    if (w > 15) { return 0; }
+    ByteInt m = (2 << w) - n;
+    ByteInt v = av1_plain(x, w);
+    if (v >= m) { v = v * 2 - m + av1_bit(x); }
+    if (v < 0 || v >= n) { return 0; }
+    return v;
+}
+
+// The least k for which size doubled k times is at least `target`.
+//! needs 1 <= size, size <= 16777216
+//! gives 0 <= result, result <= 31
+ByteInt av1_doublings(ByteInt size, ByteInt target) {
+    ByteInt k = 0;
+    //! keeps 0 <= k, k <= i
+    for (int i = 0; i < 31; i += 1) { if ((size << i) < target) { k = i + 1; } }
+    return k;
+}
+
+// How far picture a is from b in the order they are shown, below 0 if it comes earlier.
+//! needs -2147483647 <= a, a <= 2147483647, -2147483647 <= b, b <= 2147483647
+//! gives -128 <= result, result <= 127
+export ByteInt av1_ahead(Av1Head x, ByteInt a, ByteInt b) {
+    ByteInt bits = x.q[AV1_Q_ORDER_BITS];
+    if (x.q[AV1_Q_ORDER] == 0 || bits < 1 || bits > 8) { return 0; }
+    ByteInt half = 1 << (bits - 1);
+    ByteInt gap = (a - b) & (half * 2 - 1);
+    if (gap >= half) { return video_between(-128, 127, gap - half * 2); }
+    return video_between(-128, 127, gap);
+}
+
+// ---- the film -------------------------------------------------------------------------
+
+void av1_film_times(Av1Head x) {
+    x.q[AV1_Q_MODEL] = 0;
+    x.q[AV1_Q_EQUAL] = 0;
+    x.q[AV1_Q_TIME_BITS] = 0;
+    x.q[AV1_Q_REMOVAL_BITS] = 0;
+    if (av1_bit(x) == 0) { return; }
+    av1_pass(x, 64);
+    x.q[AV1_Q_EQUAL] = av1_bit(x);
+    if (x.q[AV1_Q_EQUAL] == 1) {
+        ByteInt zeros = 0;
+        Tainted bool more = true;
+        //! keeps 0 <= zeros, zeros <= i
+        for (int i = 0; i < 32; i += 1) { if (more) { if (av1_bit(x) == 1) { more = false; } else { zeros = i + 1; } } }
+        av1_pass(x, zeros);
+    }
+    x.q[AV1_Q_MODEL] = av1_bit(x);
+    if (x.q[AV1_Q_MODEL] == 1) {
+        x.q[AV1_Q_TIME_BITS] = av1_plain(x, 5) + 1;             // for what each layer says of its buffers
+        av1_pass(x, 32);
+        x.q[AV1_Q_REMOVAL_BITS] = av1_plain(x, 5) + 1;
+    }
+}
+
+void av1_film_layers(Av1Head x) {
+    //! keeps x.q.len() == AV1_Q_ALL
+    for (int i = 0; i < 32; i += 1) { x.q[AV1_Q_POINT_OF + i] = 0; x.q[AV1_Q_POINT_MODEL + i] = 0; }
+    x.q[AV1_Q_POINTS] = 1;
+    if (x.q[AV1_Q_STILL] == 1) { av1_pass(x, 5); return; }
+    av1_film_times(x);
+    ByteInt shown_bits = x.q[AV1_Q_TIME_BITS];
+    if (x.q[AV1_Q_MODEL] == 1) { x.q[AV1_Q_TIME_BITS] = av1_plain(x, 5) + 1; }
+    ByteInt delays = av1_bit(x);
+    ByteInt points = (av1_plain(x, 5) & 31) + 1;
+    x.q[AV1_Q_POINTS] = points;
+    for (int i = 0; i < 32; i += 1) {
+        if (i < points) {
+            x.q[AV1_Q_POINT_OF + i] = av1_plain(x, 12);
+            if (av1_plain(x, 5) > 7) { av1_pass(x, 1); }
+            if (x.q[AV1_Q_MODEL] == 1) {
+                x.q[AV1_Q_POINT_MODEL + i] = av1_bit(x);
+                if (x.q[AV1_Q_POINT_MODEL + i] == 1) { av1_pass(x, shown_bits); av1_pass(x, shown_bits); av1_pass(x, 1); }
+            }
+            if (delays == 1 && av1_bit(x) == 1) { av1_pass(x, 4); }
+        }
+    }
+}
+
+void av1_film_tools(Av1Head x) {
+    x.q[AV1_Q_LARGE] = av1_bit(x);
+    x.q[AV1_Q_FILTER_INTRA] = av1_bit(x);
+    x.q[AV1_Q_EDGE_FILTER] = av1_bit(x);
+    //! keeps x.q.len() == AV1_Q_ALL
+    for (int i = AV1_Q_INTER_INTRA; i <= AV1_Q_FIELD_MOTION; i += 1) { x.q[i] = 0; }
+    x.q[AV1_Q_SCREEN] = 2;
+    x.q[AV1_Q_WHOLE] = 2;
+    x.q[AV1_Q_ORDER_BITS] = 0;
+    if (x.q[AV1_Q_STILL] == 1) { return; }
+    x.q[AV1_Q_INTER_INTRA] = av1_bit(x);
+    x.q[AV1_Q_MASKED] = av1_bit(x);
+    x.q[AV1_Q_WARPED] = av1_bit(x);
+    x.q[AV1_Q_DUAL] = av1_bit(x);
+    x.q[AV1_Q_ORDER] = av1_bit(x);
+    if (x.q[AV1_Q_ORDER] == 1) {
+        x.q[AV1_Q_DISTANCES] = av1_bit(x);
+        x.q[AV1_Q_FIELD_MOTION] = av1_bit(x);
+    }
+    if (av1_bit(x) == 0) { x.q[AV1_Q_SCREEN] = av1_bit(x); }
+    if (x.q[AV1_Q_SCREEN] > 0) { if (av1_bit(x) == 0) { x.q[AV1_Q_WHOLE] = av1_bit(x); } }
+    if (x.q[AV1_Q_ORDER] == 1) { x.q[AV1_Q_ORDER_BITS] = (av1_plain(x, 3) & 7) + 1; }
+}
+
+// What the samples are. Only eight bits, with colours at half size or no colours, are decoded.
+Tainted bool av1_film_colours(Av1Head x, ByteInt profile) {
+    if (profile != 0 || av1_bit(x) == 1) { return false; }
+    x.q[AV1_Q_MONO] = av1_bit(x);
+    x.q[AV1_Q_MATRIX] = 2;
+    x.q[AV1_Q_PRIMARIES] = 2;
+    ByteInt curve = 2;
+    if (av1_bit(x) == 1) {
+        x.q[AV1_Q_PRIMARIES] = av1_plain(x, 8);
+        curve = av1_plain(x, 8);
+        x.q[AV1_Q_MATRIX] = av1_plain(x, 8);
+    }
+    x.q[AV1_Q_SEPARATE] = 0;
+    if (x.q[AV1_Q_MONO] == 1) { x.q[AV1_Q_FULL] = av1_bit(x); return true; }
+    if (x.q[AV1_Q_PRIMARIES] == 1 && curve == 13 && x.q[AV1_Q_MATRIX] == 0) { return false; }
+    x.q[AV1_Q_FULL] = av1_bit(x);
+    av1_pass(x, 2);
+    x.q[AV1_Q_SEPARATE] = av1_bit(x);
+    return true;
+}
+
+// Reads what holds for the whole film. Gives "" or what is wrong.
+export string av1_film_head(Av1Head x, Bytes data, ByteInt at) {
+    if (at < 0 || at > 1073741824) { return "truncated"; }
+    x.p = new Vp9Plain{data: data, at: at * 8, ran_out: false};
+    x.q[AV1_Q_READY] = 0;
+    ByteInt profile = av1_plain(x, 3);
+    av1_pass(x, 1);
+    x.q[AV1_Q_STILL] = av1_bit(x);
+    x.q[AV1_Q_MODEL] = 0;
+    x.q[AV1_Q_EQUAL] = 0;
+    av1_film_layers(x);
+    x.q[AV1_Q_POINT] = x.q[AV1_Q_POINT_OF];
+    x.q[AV1_Q_WIDTH_BITS] = (av1_plain(x, 4) & 15) + 1;
+    x.q[AV1_Q_HEIGHT_BITS] = (av1_plain(x, 4) & 15) + 1;
+    x.q[AV1_Q_WIDTH] = av1_plain(x, x.q[AV1_Q_WIDTH_BITS]) + 1;
+    x.q[AV1_Q_HEIGHT] = av1_plain(x, x.q[AV1_Q_HEIGHT_BITS]) + 1;
+    x.q[AV1_Q_IDS] = 0;
+    if (x.q[AV1_Q_STILL] == 0) { x.q[AV1_Q_IDS] = av1_bit(x); }
+    if (x.q[AV1_Q_IDS] == 1) {
+        x.q[AV1_Q_ID_STEP_BITS] = av1_plain(x, 4) + 2;
+        x.q[AV1_Q_ID_BITS] = av1_plain(x, 3) + 1 + x.q[AV1_Q_ID_STEP_BITS];
+    }
+    av1_film_tools(x);
+    x.q[AV1_Q_NARROW] = av1_bit(x);
+    x.q[AV1_Q_CDEF] = av1_bit(x);
+    x.q[AV1_Q_RESTORE] = av1_bit(x);
+    if (!av1_film_colours(x, profile)) { return "not_supported"; }
+    x.q[AV1_Q_GRAIN] = av1_bit(x);
+    if (x.p.ran_out) { return "truncated"; }
+    x.q[AV1_Q_READY] = 1;
+    return "";
+}
+
+// ---- sizes ----------------------------------------------------------------------------
+
+// The width that is read, which can be less than the width that is shown.
+void av1_narrow(Av1Head x, ByteInt wide) {
+    ByteInt share = 8;
+    if (x.q[AV1_Q_NARROW] == 1 && av1_bit(x) == 1) { share = (av1_plain(x, 3) & 7) + 9; }
+    x.h[AV1_H_NARROW] = share;
+    x.h[AV1_H_WIDE] = video_between(1, 65536, wide);
+    x.h[AV1_H_WIDTH] = (x.h[AV1_H_WIDE] * 8 + share / 2) / share;
+}
+
+void av1_size(Av1Head x) {
+    ByteInt wide = x.q[AV1_Q_WIDTH];
+    ByteInt high = x.q[AV1_Q_HEIGHT];
+    if (x.h[AV1_H_OVERRIDE] == 1) {
+        wide = av1_plain(x, x.q[AV1_Q_WIDTH_BITS]) + 1;
+        high = av1_plain(x, x.q[AV1_Q_HEIGHT_BITS]) + 1;
+    }
+    av1_narrow(x, wide);
+    x.h[AV1_H_HEIGHT] = high;
+    x.h[AV1_H_SHOWN_WIDTH] = x.h[AV1_H_WIDE];
+    x.h[AV1_H_SHOWN_HEIGHT] = high;
+    if (av1_bit(x) == 1) {
+        x.h[AV1_H_SHOWN_WIDTH] = av1_plain(x, 16) + 1;
+        x.h[AV1_H_SHOWN_HEIGHT] = av1_plain(x, 16) + 1;
+    }
+}
+
+// The size of one of the pictures used, or one that is told.
+void av1_size_from(Av1Head x) {
+    Tainted bool found = false;
+    for (int i = 0; i < 7; i += 1) {
+        if (!found && av1_bit(x) == 1) {
+            found = true;
+            ByteInt slot = x.h[AV1_H_REFS + i];
+            x.h[AV1_H_HEIGHT] = av1_kept(x, slot, AV1_H_HEIGHT);
+            x.h[AV1_H_SHOWN_WIDTH] = av1_kept(x, slot, AV1_H_SHOWN_WIDTH);
+            x.h[AV1_H_SHOWN_HEIGHT] = av1_kept(x, slot, AV1_H_SHOWN_HEIGHT);
+            x.h[AV1_H_WIDE] = av1_kept(x, slot, AV1_H_WIDE);
+        }
+    }
+    if (found) { av1_narrow(x, x.h[AV1_H_WIDE]); } else { av1_size(x); }
+}
+
+// Whether the size is one that is decoded, and works out how many squares that is.
+Tainted bool av1_size_good(Av1Head x) {
+    ByteInt wide = x.h[AV1_H_WIDE];
+    ByteInt width = x.h[AV1_H_WIDTH];
+    ByteInt high = x.h[AV1_H_HEIGHT];
+    if (wide < 1 || wide > AV1_MOST_SIDE || width < 1 || width > AV1_MOST_SIDE || high < 1 || high > AV1_MOST_SIDE) { return false; }
+    if (wide * high > AV1_MOST_PIXELS) { return false; }
+    x.h[AV1_H_COLS] = 2 * ((width + 7) >>> 3);
+    x.h[AV1_H_ROWS] = 2 * ((high + 7) >>> 3);
+    return true;
+}
+
+// Whether a picture that is used is there, and no more than twice as large and no less than a sixteenth.
+Tainted bool av1_refs_good(Av1Head x) {
+    for (int i = 0; i < 7; i += 1) {
+        ByteInt slot = x.h[AV1_H_REFS + i];
+        ByteInt wide = av1_kept(x, slot, AV1_H_WIDE);
+        ByteInt high = av1_kept(x, slot, AV1_H_HEIGHT);
+        if (av1_kept(x, slot, AV1_H_THERE) != 1) { return false; }
+        if (2 * x.h[AV1_H_WIDTH] < wide || 2 * x.h[AV1_H_HEIGHT] < high) { return false; }
+        if (x.h[AV1_H_WIDTH] > 16 * wide || x.h[AV1_H_HEIGHT] > 16 * high) { return false; }
+    }
+    return true;
+}
+
+// ---- which pictures are used ----------------------------------------------------------
+
+// Of the kept pictures not used yet, one by its order: `later` for those after this frame, `most` for the
+// one furthest on. -1 for none.
+//! needs 0 <= used, used <= 255
+//! gives -1 <= result, result <= 7
+ByteInt av1_find_ref(Av1Head x, ByteInt used, Tainted bool later, Tainted bool most) {
+    ByteInt best = -1;
+    ByteInt far = 0;
+    //! keeps -1 <= best, best <= 7, -128 <= far, far <= 127
+    for (int i = 0; i < 8; i += 1) {
+        ByteInt ahead = av1_ahead(x, x.kept[i * AV1_H_KEPT + AV1_H_ORDER], x.h[AV1_H_ORDER]);
+        if (((used >>> i) & 1) == 0 && (ahead >= 0) == later) {
+            if (best < 0 || (most && ahead >= far) || (!most && ahead < far)) { best = i; far = ahead; }
+        }
+    }
+    return best;
+}
+
+// Works out all seven pictures from two that are told.
+void av1_short_refs(Av1Head x, ByteInt last, ByteInt gold) {
+    for (int i = 0; i < 7; i += 1) { x.h[AV1_H_REFS + i] = -1; }
+    x.h[AV1_H_REFS] = last & 7;
+    x.h[AV1_H_REFS + 3] = gold & 7;
+    ByteInt used = (1 << (last & 7)) | (1 << (gold & 7));
+    ByteInt found = av1_find_ref(x, used & 255, true, true);
+    if (found >= 0) { x.h[AV1_H_REFS + 6] = found; used = used | (1 << found); }
+    found = av1_find_ref(x, used & 255, true, false);
+    if (found >= 0) { x.h[AV1_H_REFS + 4] = found; used = used | (1 << found); }
+    found = av1_find_ref(x, used & 255, true, false);
+    if (found >= 0) { x.h[AV1_H_REFS + 5] = found; used = used | (1 << found); }
+    for (int i = 1; i < 7; i += 1) {
+        if (i != 3 && x.h[AV1_H_REFS + i] < 0) {
+            found = av1_find_ref(x, used & 255, false, true);
+            if (found >= 0) { x.h[AV1_H_REFS + i] = found; used = used | (1 << found); }
+        }
+    }
+    ByteInt best = 0;
+    ByteInt far = 1000;
+    //! keeps 0 <= best, best <= 7, -128 <= far, far <= 1000
+    for (int i = 0; i < 8; i += 1) {
+        ByteInt ahead = av1_ahead(x, x.kept[i * AV1_H_KEPT + AV1_H_ORDER], x.h[AV1_H_ORDER]);
+        if (ahead < far) { best = i; far = ahead; }
+    }
+    for (int i = 0; i < 7; i += 1) { if (x.h[AV1_H_REFS + i] < 0) { x.h[AV1_H_REFS + i] = best; } }
+}
+
+// How a frame made from others begins. Gives "" or what is wrong.
+string av1_refs(Av1Head x) {
+    ByteInt short = 0;
+    if (x.q[AV1_Q_ORDER] == 1) { short = av1_bit(x); }
+    if (short == 1) {
+        ByteInt last = av1_plain(x, 3);
+        av1_short_refs(x, last, av1_plain(x, 3));
+    }
+    for (int i = 0; i < 7; i += 1) {
+        if (short == 0) { x.h[AV1_H_REFS + i] = av1_plain(x, 3) & 7; }
+        if (x.q[AV1_Q_IDS] == 1) { av1_pass(x, x.q[AV1_Q_ID_STEP_BITS]); }
+    }
+    if (x.h[AV1_H_OVERRIDE] == 1 && x.h[AV1_H_STRICT] == 0) { av1_size_from(x); } else { av1_size(x); }
+    if (!av1_refs_good(x)) { return "no_reference"; }
+    x.h[AV1_H_EIGHTHS] = 0;
+    if (x.h[AV1_H_WHOLE] == 0) { x.h[AV1_H_EIGHTHS] = av1_bit(x); }
+    x.h[AV1_H_FILTER] = 4;
+    if (av1_bit(x) == 0) { x.h[AV1_H_FILTER] = av1_plain(x, 2); }
+    x.h[AV1_H_MOTIONS] = av1_bit(x);
+    if (x.h[AV1_H_STRICT] == 0 && x.q[AV1_Q_FIELD_MOTION] == 1) { x.h[AV1_H_FIELD_MOTION] = av1_bit(x); }
+    for (int i = 0; i < 7; i += 1) {
+        ByteInt order = av1_kept(x, x.h[AV1_H_REFS + i], AV1_H_ORDER);
+        x.h[AV1_H_ORDERS + 1 + i] = order;
+        x.h[AV1_H_BEHIND + 1 + i] = video_is(av1_ahead(x, order, x.h[AV1_H_ORDER]) > 0);
+    }
+    return "";
+}
+
+// ---- what a frame starts from ---------------------------------------------------------
+
+// The numbers that hold when nothing is taken from an earlier frame.
+void av1_forget(Av1Head x) {
+    for (int i = 0; i < 128; i += 1) { x.h[AV1_H_HAS + i] = 0; }
+    for (int i = 0; i < 10; i += 1) { x.h[AV1_H_SOFT_REF + i] = 0; }
+    x.h[AV1_H_SOFT_REF] = 1;
+    x.h[AV1_H_SOFT_REF + 4] = -1;
+    x.h[AV1_H_SOFT_REF + 6] = -1;
+    x.h[AV1_H_SOFT_REF + 7] = -1;
+}
+
+void av1_plain_global(Av1Head x) {
+    for (int i = 0; i < 8; i += 1) {
+        x.h[AV1_H_GLOBAL_KIND + i] = 0;
+        for (int j = 0; j < 6; j += 1) { x.h[AV1_H_GLOBAL + i * 6 + j] = 0; }
+        x.h[AV1_H_GLOBAL + i * 6 + 2] = 65536;
+        x.h[AV1_H_GLOBAL + i * 6 + 5] = 65536;
+    }
+}
+
+// Takes the smoothing, the segments and the global motion of the picture in place `which`.
+void av1_recall(Av1Head x, ByteInt which) {
+    for (int i = AV1_H_GLOBAL; i < AV1_H_GRAIN; i += 1) { x.h[i] = av1_kept(x, which, i); }
+}
+
+// ---- tiles ----------------------------------------------------------------------------
+
+// Places the tiles along one side. `most` is the largest size of a tile in large squares, or 0 if all but the last are `even`.
+// Gives how many there are, or 0 if that is too many.
+//! needs 0 <= at, at <= AV1_H_TILE_ROW, 1 <= squares, squares <= 256, 0 <= most, most <= 65535, 0 <= even, even <= 65535, 4 <= shift, shift <= 5
+//! needs 0 <= cells, cells <= 4096
+//! gives 0 <= result, result <= 64
+ByteInt av1_place_tiles(Av1Head x, int at, ByteInt squares, ByteInt most, ByteInt even, ByteInt shift, ByteInt cells) {
+    ByteInt start = 0;
+    ByteInt n = 0;
+    //! keeps 0 <= start, start <= squares, 0 <= n, n <= i
+    for (int i = 0; i < 64; i += 1) {
+        if (start < squares) {
+            x.h[at + i] = start << shift;
+            ByteInt size = even;
+            if (most > 0) { size = av1_below(x, video_less(squares - start, most)) + 1; }
+            if (size < 1) { size = 1; }
+            start = video_less(start + size, squares);
+            n = i + 1;
+        }
+        if (start >= squares && n == i + 1) { x.h[at + i + 1] = cells; }
+    }
+    if (start < squares) { return 0; }
+    return n;
+}
+
+// The widest or highest of the tiles placed along one side, in large squares.
+//! needs 0 <= at, at <= AV1_H_TILE_ROW, 4 <= shift, shift <= 5
+//! gives 1 <= result, result <= 65535
+ByteInt av1_widest(Av1Head x, int at, ByteInt tiles, ByteInt shift) {
+    ByteInt most = 1;
+    //! keeps 1 <= most, most <= 65535
+    for (int i = 0; i < 64; i += 1) {
+        if (i < tiles) { most = video_between(most, 65535, (x.h[at + i + 1] - x.h[at + i] + (1 << shift) - 1) >> shift); }
+    }
+    return most;
+}
+
+// One more doubling for each 1, up to `most`.
+//! needs 0 <= least, least <= 31
+//! gives 0 <= result, result <= 31
+ByteInt av1_more(Av1Head x, ByteInt least, ByteInt most) {
+    ByteInt n = least;
+    Tainted bool more = true;
+    //! keeps 0 <= n, n <= 31
+    for (int i = 0; i < 6; i += 1) {
+        if (more && n < most && n < 31) { if (av1_bit(x) == 1) { n += 1; } else { more = false; } }
+    }
+    return n;
+}
+
+Tainted bool av1_tiles(Av1Head x) {
+    ByteInt shift = 4 + video_is(x.q[AV1_Q_LARGE] == 1);
+    ByteInt cols = video_between(0, 4096, x.h[AV1_H_COLS]);
+    ByteInt rows = video_between(0, 4096, x.h[AV1_H_ROWS]);
+    ByteInt across = video_between(1, 256, (cols + (1 << shift) - 1) >>> shift);
+    ByteInt down = video_between(1, 256, (rows + (1 << shift) - 1) >>> shift);
+    ByteInt most_wide = 1024 >>> shift;
+    ByteInt most_area = 589824 >>> (shift * 2);
+    ByteInt least_cols = av1_doublings(most_wide, across);
+    ByteInt least = av1_doublings(most_area, across * down);
+    if (least < least_cols) { least = least_cols; }
+    if (av1_bit(x) == 1) {
+        ByteInt log = av1_more(x, least_cols, av1_doublings(1, video_less(across, 64)));
+        x.h[AV1_H_TILE_COLS_LOG] = log;
+        x.h[AV1_H_TILE_COLS] = av1_place_tiles(x, AV1_H_TILE_COL, across, 0, video_between(1, 65535, (across + (1 << log) - 1) >>> log), shift, cols);
+        log = av1_more(x, video_between(0, 31, least - log), av1_doublings(1, video_less(down, 64)));
+        x.h[AV1_H_TILE_ROWS_LOG] = log;
+        x.h[AV1_H_TILE_ROWS] = av1_place_tiles(x, AV1_H_TILE_ROW, down, 0, video_between(1, 65535, (down + (1 << log) - 1) >>> log), shift, rows);
+    } else {
+        x.h[AV1_H_TILE_COLS] = av1_place_tiles(x, AV1_H_TILE_COL, across, most_wide, 0, shift, cols);
+        ByteInt widest = av1_widest(x, AV1_H_TILE_COL, x.h[AV1_H_TILE_COLS], shift);
+        x.h[AV1_H_TILE_COLS_LOG] = av1_doublings(1, x.h[AV1_H_TILE_COLS]);
+        ByteInt area = across * down;
+        if (least > 0) { area = area >>> (least + 1); }
+        x.h[AV1_H_TILE_ROWS] = av1_place_tiles(x, AV1_H_TILE_ROW, down, video_between(1, 65535, area / widest), 0, shift, rows);
+        x.h[AV1_H_TILE_ROWS_LOG] = av1_doublings(1, x.h[AV1_H_TILE_ROWS]);
+    }
+    if (x.h[AV1_H_TILE_COLS] < 1 || x.h[AV1_H_TILE_ROWS] < 1) { return false; }
+    ByteInt logs = x.h[AV1_H_TILE_COLS_LOG] + x.h[AV1_H_TILE_ROWS_LOG];
+    x.h[AV1_H_TILE_CONTEXT] = 0;
+    x.h[AV1_H_TILE_BYTES] = 4;
+    if (logs > 16) { return false; }
+    if (logs > 0) {
+        x.h[AV1_H_TILE_CONTEXT] = av1_plain(x, logs);
+        x.h[AV1_H_TILE_BYTES] = (av1_plain(x, 2) & 3) + 1;
+    }
+    return x.h[AV1_H_TILE_CONTEXT] < x.h[AV1_H_TILE_COLS] * x.h[AV1_H_TILE_ROWS];
+}
+
+// ---- steps and segments ---------------------------------------------------------------
+
+//! gives -64 <= result, result <= 63
+ByteInt av1_step_add(Av1Head x) {
+    if (av1_bit(x) == 0) { return 0; }
+    return av1_signed7(x);
+}
+
+void av1_steps(Av1Head x) {
+    for (int i = 0; i < 5; i += 1) { x.h[AV1_H_STEP_ADD + i] = 0; }
+    x.h[AV1_H_STEP] = av1_plain(x, 8);
+    x.h[AV1_H_STEP_ADD] = av1_step_add(x);
+    if (x.q[AV1_Q_MONO] == 0) {
+        ByteInt apart = 0;
+        if (x.q[AV1_Q_SEPARATE] == 1) { apart = av1_bit(x); }
+        x.h[AV1_H_STEP_ADD + 1] = av1_step_add(x);
+        x.h[AV1_H_STEP_ADD + 2] = av1_step_add(x);
+        x.h[AV1_H_STEP_ADD + 3] = x.h[AV1_H_STEP_ADD + 1];
+        x.h[AV1_H_STEP_ADD + 4] = x.h[AV1_H_STEP_ADD + 2];
+        if (apart == 1) {
+            x.h[AV1_H_STEP_ADD + 3] = av1_step_add(x);
+            x.h[AV1_H_STEP_ADD + 4] = av1_step_add(x);
+        }
+    }
+    x.h[AV1_H_MATRICES] = av1_bit(x);
+    for (int i = 0; i < 3; i += 1) { x.h[AV1_H_MATRIX + i] = 15; }
+    if (x.h[AV1_H_MATRICES] == 1) {
+        x.h[AV1_H_MATRIX] = av1_plain(x, 4) & 15;
+        x.h[AV1_H_MATRIX + 1] = av1_plain(x, 4) & 15;
+        x.h[AV1_H_MATRIX + 2] = x.h[AV1_H_MATRIX + 1];
+        if (x.q[AV1_Q_SEPARATE] == 1) { x.h[AV1_H_MATRIX + 2] = av1_plain(x, 4) & 15; }
+    }
+}
+
+// The number a segment has for one thing: 0 the step, 1 to 4 smoothing, 5 the picture used, 6 nothing added and
+// 7 the global motion.
+//! needs 0 <= thing, thing <= 7
+//! gives -255 <= result, result <= 255
+ByteInt av1_segment_number(Av1Head x, int thing) {
+    if (thing == 0) {
+        ByteInt v = av1_plain(x, 9) & 511;
+        if (v >= 256) { v -= 512; }
+        return video_between(-255, 255, v);
+    }
+    if (thing < 5) { return video_between(-63, 63, av1_signed7(x)); }
+    if (thing == 5) { return av1_plain(x, 3) & 7; }
+    return 0;
+}
+
+void av1_segments(Av1Head x) {
+    x.h[AV1_H_SEGMENTS] = av1_bit(x);
+    x.h[AV1_H_SEGMENT_MAP] = 0;
+    x.h[AV1_H_SEGMENT_TIME] = 0;
+    x.h[AV1_H_SEGMENT_EARLY] = 0;
+    x.h[AV1_H_SEGMENT_LAST] = 0;
+    if (x.h[AV1_H_SEGMENTS] == 0) {
+        for (int i = 0; i < 128; i += 1) { x.h[AV1_H_HAS + i] = 0; }
+        return;
+    }
+    ByteInt fresh = 1;
+    x.h[AV1_H_SEGMENT_MAP] = 1;
+    if (x.h[AV1_H_FIRST] != AV1_NONE) {
+        x.h[AV1_H_SEGMENT_MAP] = av1_bit(x);
+        if (x.h[AV1_H_SEGMENT_MAP] == 1) { x.h[AV1_H_SEGMENT_TIME] = av1_bit(x); }
+        fresh = av1_bit(x);
+    }
+    if (fresh == 1) {
+        for (int i = 0; i < 8; i += 1) {
+            for (int j = 0; j < 8; j += 1) {
+                x.h[AV1_H_HAS + i * 8 + j] = av1_bit(x);
+                x.h[AV1_H_NUMBER + i * 8 + j] = 0;
+                if (x.h[AV1_H_HAS + i * 8 + j] == 1) { x.h[AV1_H_NUMBER + i * 8 + j] = av1_segment_number(x, j); }
+            }
+        }
+    }
+    for (int i = 0; i < 8; i += 1) {
+        for (int j = 0; j < 8; j += 1) {
+            if (x.h[AV1_H_HAS + i * 8 + j] == 1) {
+                x.h[AV1_H_SEGMENT_LAST] = i;
+                if (j >= 5) { x.h[AV1_H_SEGMENT_EARLY] = 1; }
+            }
+        }
+    }
+}
+
+// Whether a segment has a number of its own for a thing, where there are segments.
+export Tainted bool av1_segment_has(Av1Head x, ByteInt segment, ByteInt thing) {
+    if (x.h[AV1_H_SEGMENTS] != 1 || segment < 0 || segment > 7 || thing < 0 || thing > 7) { return false; }
+    return av1_of(x.h, AV1_H_HAS + segment * 8 + thing) == 1;
+}
+
+//! gives -2147483647 <= result, result <= 2147483647
+export ByteInt av1_segment_of(Av1Head x, ByteInt segment, ByteInt thing) {
+    if (segment < 0 || segment > 7 || thing < 0 || thing > 7) { return 0; }
+    return av1_of(x.h, AV1_H_NUMBER + segment * 8 + thing);
+}
+
+// The step of a segment, where `step` is that of the frame or of the block.
+//! needs -2147483647 <= step, step <= 2147483647
+//! gives 0 <= result, result <= 255
+export ByteInt av1_step_of(Av1Head x, ByteInt segment, ByteInt step) {
+    if (av1_segment_has(x, segment, 0)) { return video_between(0, 255, step + av1_segment_of(x, segment, 0)); }
+    return video_between(0, 255, step);
+}
+
+void av1_varying(Av1Head x) {
+    x.h[AV1_H_STEP_VARIES] = 0;
+    x.h[AV1_H_STEP_SHIFT] = 0;
+    x.h[AV1_H_SOFT_VARIES] = 0;
+    x.h[AV1_H_SOFT_SHIFT] = 0;
+    x.h[AV1_H_SOFT_MANY] = 0;
+    if (x.h[AV1_H_STEP] > 0) { x.h[AV1_H_STEP_VARIES] = av1_bit(x); }
+    if (x.h[AV1_H_STEP_VARIES] == 0) { return; }
+    x.h[AV1_H_STEP_SHIFT] = av1_plain(x, 2) & 3;
+    if (x.h[AV1_H_COPY] == 0) { x.h[AV1_H_SOFT_VARIES] = av1_bit(x); }
+    if (x.h[AV1_H_SOFT_VARIES] == 1) {
+        x.h[AV1_H_SOFT_SHIFT] = av1_plain(x, 2) & 3;
+        x.h[AV1_H_SOFT_MANY] = av1_bit(x);
+    }
+}
+
+void av1_losses(Av1Head x) {
+    ByteInt adds = 0;
+    for (int i = 0; i < 5; i += 1) { if (x.h[AV1_H_STEP_ADD + i] != 0) { adds = 1; } }
+    x.h[AV1_H_LOSSLESS_ALL] = 1;
+    for (int i = 0; i < 8; i += 1) {
+        x.h[AV1_H_LOSSLESS + i] = video_is(adds == 0 && av1_step_of(x, i, x.h[AV1_H_STEP]) == 0);
+        if (x.h[AV1_H_LOSSLESS + i] == 0) { x.h[AV1_H_LOSSLESS_ALL] = 0; }
+    }
+    x.h[AV1_H_LOSSLESS_WIDE] = video_is(x.h[AV1_H_LOSSLESS_ALL] == 1 && x.h[AV1_H_WIDTH] == x.h[AV1_H_WIDE]);
+}
+
+// ---- smoothing and mending ------------------------------------------------------------
+
+void av1_soft(Av1Head x) {
+    for (int i = 0; i < 4; i += 1) { x.h[AV1_H_SOFT + i] = 0; }
+    x.h[AV1_H_SHARP] = 0;
+    x.h[AV1_H_SOFT_BY_MODE] = 0;
+    if (x.h[AV1_H_LOSSLESS_ALL] == 1 || x.h[AV1_H_COPY] == 1) {
+        for (int i = 0; i < 10; i += 1) { x.h[AV1_H_SOFT_REF + i] = 0; }
+        x.h[AV1_H_SOFT_REF] = 1;
+        x.h[AV1_H_SOFT_REF + 4] = -1;
+        x.h[AV1_H_SOFT_REF + 6] = -1;
+        x.h[AV1_H_SOFT_REF + 7] = -1;
+        return;
+    }
+    x.h[AV1_H_SOFT] = av1_plain(x, 6) & 63;
+    x.h[AV1_H_SOFT + 1] = av1_plain(x, 6) & 63;
+    if (x.q[AV1_Q_MONO] == 0 && (x.h[AV1_H_SOFT] > 0 || x.h[AV1_H_SOFT + 1] > 0)) {
+        x.h[AV1_H_SOFT + 2] = av1_plain(x, 6) & 63;
+        x.h[AV1_H_SOFT + 3] = av1_plain(x, 6) & 63;
+    }
+    x.h[AV1_H_SHARP] = av1_plain(x, 3) & 7;
+    x.h[AV1_H_SOFT_BY_MODE] = av1_bit(x);
+    if (x.h[AV1_H_SOFT_BY_MODE] == 1 && av1_bit(x) == 1) {
+        for (int i = 0; i < 10; i += 1) { if (av1_bit(x) == 1) { x.h[AV1_H_SOFT_REF + i] = av1_signed7(x); } }
+    }
+}
+
+void av1_cdef(Av1Head x) {
+    x.h[AV1_H_CDEF_ON] = 0;
+    x.h[AV1_H_CDEF_BITS] = 0;
+    x.h[AV1_H_CDEF_DAMPING] = 3;
+    for (int i = 0; i < 32; i += 1) { x.h[AV1_H_CDEF_Y + i] = 0; }
+    if (x.h[AV1_H_LOSSLESS_ALL] == 1 || x.h[AV1_H_COPY] == 1 || x.q[AV1_Q_CDEF] == 0) { return; }
+    x.h[AV1_H_CDEF_ON] = 1;
+    x.h[AV1_H_CDEF_DAMPING] = (av1_plain(x, 2) & 3) + 3;
+    x.h[AV1_H_CDEF_BITS] = av1_plain(x, 2) & 3;
+    ByteInt n = 1 << (x.h[AV1_H_CDEF_BITS] & 3);
+    for (int i = 0; i < 8; i += 1) {
+        if (i < n) {
+            x.h[AV1_H_CDEF_Y + i * 2] = av1_plain(x, 4) & 15;
+            x.h[AV1_H_CDEF_Y + i * 2 + 1] = av1_plain(x, 2) & 3;
+            if (x.h[AV1_H_CDEF_Y + i * 2 + 1] == 3) { x.h[AV1_H_CDEF_Y + i * 2 + 1] = 4; }
+            if (x.q[AV1_Q_MONO] == 0) {
+                x.h[AV1_H_CDEF_UV + i * 2] = av1_plain(x, 4) & 15;
+                x.h[AV1_H_CDEF_UV + i * 2 + 1] = av1_plain(x, 2) & 3;
+                if (x.h[AV1_H_CDEF_UV + i * 2 + 1] == 3) { x.h[AV1_H_CDEF_UV + i * 2 + 1] = 4; }
+            }
+        }
+    }
+}
+
+// Which way each colour is mended: 0 none, 1 and 2 one of the two ways, 3 each part says.
+void av1_mending(Av1Head x) {
+    x.h[AV1_H_RESTORE_ANY] = 0;
+    for (int i = 0; i < 3; i += 1) { x.h[AV1_H_RESTORE + i] = 0; x.h[AV1_H_RESTORE_SIZE + i] = 64; }
+    if (x.h[AV1_H_LOSSLESS_WIDE] == 1 || x.h[AV1_H_COPY] == 1 || x.q[AV1_Q_RESTORE] == 0) { return; }
+    ByteInt colours = 0;
+    for (int i = 0; i < 3; i += 1) {
+        if (i == 0 || x.q[AV1_Q_MONO] == 0) {
+            ByteInt v = av1_plain(x, 2) & 3;
+            if (v == 1) { v = 3; } else if (v > 1) { v -= 1; }
+            x.h[AV1_H_RESTORE + i] = v;
+            if (v > 0) { x.h[AV1_H_RESTORE_ANY] = 1; if (i > 0) { colours = 1; } }
+        }
+    }
+    if (x.h[AV1_H_RESTORE_ANY] == 0) { return; }
+    ByteInt shift = av1_bit(x);
+    if (x.q[AV1_Q_LARGE] == 1) { shift += 1; } else if (shift == 1) { shift += av1_bit(x); }
+    ByteInt less = 0;
+    if (colours == 1) { less = av1_bit(x); }
+    x.h[AV1_H_RESTORE_SIZE] = 64 << (shift & 3);
+    x.h[AV1_H_RESTORE_SIZE + 1] = (64 << (shift & 3)) >>> less;
+    x.h[AV1_H_RESTORE_SIZE + 2] = (64 << (shift & 3)) >>> less;
+}
+
+// ---- pairs of pictures ----------------------------------------------------------------
+
+// Finds the two pictures that a block taken whole from two is taken from: the nearest before and the nearest
+// after, or the two nearest before.
+void av1_skip_pair(Av1Head x) {
+    x.h[AV1_H_SKIP_PAIR] = 0;
+    if (x.h[AV1_H_INTRA] == 1 || x.h[AV1_H_PAIRS] == 0 || x.q[AV1_Q_ORDER] == 0) { return; }
+    ByteInt now = x.h[AV1_H_ORDER];
+    ByteInt before = -1;
+    ByteInt after = -1;
+    ByteInt before_order = 0;
+    ByteInt after_order = 0;
+    //! keeps -1 <= before, before <= 6, -1 <= after, after <= 6
+    //! keeps -2147483647 <= before_order, before_order <= 2147483647, -2147483647 <= after_order, after_order <= 2147483647
+    for (int i = 0; i < 7; i += 1) {
+        ByteInt order = x.h[AV1_H_ORDERS + 1 + i];
+        ByteInt ahead = av1_ahead(x, order, now);
+        if (ahead < 0) {
+            if (before < 0 || av1_ahead(x, order, before_order) > 0) { before = i; before_order = order; }
+        } else if (ahead > 0) {
+            if (after < 0 || av1_ahead(x, order, after_order) < 0) { after = i; after_order = order; }
+        }
+    }
+    if (before < 0) { return; }
+    if (after < 0) {
+        //! keeps -1 <= after, after <= 6, -2147483647 <= after_order, after_order <= 2147483647
+        for (int i = 0; i < 7; i += 1) {
+            ByteInt order = x.h[AV1_H_ORDERS + 1 + i];
+            if (av1_ahead(x, order, before_order) < 0) {
+                if (after < 0 || av1_ahead(x, order, after_order) > 0) { after = i; after_order = order; }
+            }
+        }
+    }
+    if (after < 0) { return; }
+    x.h[AV1_H_SKIP_PAIR] = av1_bit(x);
+    x.h[AV1_H_SKIP_PAIR_OF] = 1 + video_less(before, after);
+    x.h[AV1_H_SKIP_PAIR_OF + 1] = 1 + before + after - video_less(before, after);
+}
+
+// ---- global motion --------------------------------------------------------------------
+
+// A number from 0 to n - 1 of which the small ones take few bits.
+//! needs 1 <= n, n <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt av1_mostly_small(Av1Head x, ByteInt n) {
+    ByteInt from = 0;
+    //! keeps 0 <= from, from <= 16384
+    for (int i = 0; i < 12; i += 1) {
+        ByteInt bits = 3;
+        if (i > 0) { bits = i + 2; }
+        ByteInt a = 1 << bits;
+        if (n <= from + 3 * a) { return video_between(0, 65535, av1_below(x, n - from) + from); }
+        if (av1_bit(x) == 0) { return video_between(0, 65535, av1_plain(x, bits) + from); }
+        from = video_between(0, 16384, from + a);
+    }
+    return 0;
+}
+
+//! needs 0 <= r, r <= 65535, 0 <= v, v <= 65535
+//! gives -65535 <= result, result <= 131071
+ByteInt av1_centred(ByteInt r, ByteInt v) {
+    if (v > 2 * r) { return v; }
+    if ((v & 1) == 1) { return r - ((v + 1) >>> 1); }
+    return r + (v >>> 1);
+}
+
+// Number j of the global motion of picture i. `kind` is 1 for a shift, 2 with turning and size, 3 any flat change.
+//! needs 0 <= i, i <= 7, 0 <= j, j <= 5
+void av1_global_number(Av1Head x, ByteInt kind, int i, int j) {
+    ByteInt bits = 12;
+    ByteInt fine = 15;
+    if (j < 2) {
+        fine = 6;
+        if (kind == 1) { bits = 8 + x.h[AV1_H_EIGHTHS]; fine = 2 + x.h[AV1_H_EIGHTHS]; }
+    }
+    if (bits < 8 || bits > 12 || fine < 2 || fine > 15) { return; }
+    ByteInt round = 0;
+    if (j == 2 || j == 5) { round = 65536; }
+    ByteInt most = 1 << bits;
+    ByteInt coarse = 16 - fine;
+    ByteInt before = (x.h[AV1_H_GLOBAL + i * 6 + j] >> coarse) - (round >>> coarse);
+    ByteInt r = video_between(0, most * 2, before + most);
+    ByteInt n = most * 2 + 1;
+    ByteInt v = av1_mostly_small(x, n);
+    ByteInt got = 0;
+    if (r * 2 <= n) { got = av1_centred(r, v); } else { got = n - 1 - av1_centred(n - 1 - r, v); }
+    x.h[AV1_H_GLOBAL + i * 6 + j] = (video_between(-most, most, got - most) << coarse) + round;
+}
+
+// Reads the global motion. It is told as a change to that of the frame this one starts from, which is there already.
+void av1_global(Av1Head x) {
+    for (int i = 0; i < 8; i += 1) { x.h[AV1_H_GLOBAL_KIND + i] = 0; }
+    if (x.h[AV1_H_INTRA] == 1) { av1_plain_global(x); return; }
+    for (int i = 1; i < 8; i += 1) {
+        ByteInt kind = 0;
+        if (av1_bit(x) == 1) {
+            kind = 2;
+            if (av1_bit(x) == 0) { kind = 3 - 2 * av1_bit(x); }
+        }
+        x.h[AV1_H_GLOBAL_KIND + i] = kind;
+        if (kind >= 2) {
+            av1_global_number(x, kind, i, 2);
+            av1_global_number(x, kind, i, 3);
+            if (kind == 3) {
+                av1_global_number(x, kind, i, 4);
+                av1_global_number(x, kind, i, 5);
+            } else {
+                x.h[AV1_H_GLOBAL + i * 6 + 4] = -x.h[AV1_H_GLOBAL + i * 6 + 3];
+                x.h[AV1_H_GLOBAL + i * 6 + 5] = x.h[AV1_H_GLOBAL + i * 6 + 2];
+            }
+        } else {
+            for (int j = 2; j < 6; j += 1) { x.h[AV1_H_GLOBAL + i * 6 + j] = 0; }
+            x.h[AV1_H_GLOBAL + i * 6 + 2] = 65536;
+            x.h[AV1_H_GLOBAL + i * 6 + 5] = 65536;
+        }
+        if (kind >= 1) {
+            av1_global_number(x, kind, i, 0);
+            av1_global_number(x, kind, i, 1);
+        } else {
+            x.h[AV1_H_GLOBAL + i * 6] = 0;
+            x.h[AV1_H_GLOBAL + i * 6 + 1] = 0;
+        }
+    }
+}
+
+// ---- film grain -----------------------------------------------------------------------
+
+void av1_no_grain(Av1Head x) {
+    for (int i = AV1_H_GRAIN; i < AV1_H_KEPT; i += 1) { x.h[i] = 0; }
+}
+
+// Points of a line that says how strong the grain is for each brightness. `at` is where their number goes.
+//! needs AV1_H_GRAIN <= at, at + most * 2 < AV1_H_KEPT, 0 <= most, most <= 14
+Tainted bool av1_grain_line(Av1Head x, int at, int most) {
+    ByteInt n = av1_plain(x, 4) & 15;
+    if (n > most) { return false; }
+    x.h[at] = n;
+    for (int i = 0; i < most; i += 1) {
+        if (i < n) {
+            x.h[at + 1 + i] = av1_plain(x, 8);
+            if (i > 0 && x.h[at + 1 + i] <= x.h[at + i]) { return false; }
+            x.h[at + 1 + most + i] = av1_plain(x, 8);
+        }
+    }
+    return true;
+}
+
+//! needs AV1_H_GRAIN <= at, at + 25 <= AV1_H_KEPT
+void av1_grain_leans(Av1Head x, int at, ByteInt n) {
+    for (int i = 0; i < 25; i += 1) { if (i < n) { x.h[at + i] = av1_plain(x, 8) - 128; } }
+}
+
+// How the grain that is added to the picture is made. Gives "" or what is wrong.
+string av1_grain(Av1Head x) {
+    av1_no_grain(x);
+    if (x.q[AV1_Q_GRAIN] == 0 || (x.h[AV1_H_SHOW] == 0 && x.h[AV1_H_SHOWABLE] == 0)) { return ""; }
+    if (av1_bit(x) == 0) { return ""; }
+    ByteInt seed = av1_plain(x, 16);
+    if (x.h[AV1_H_KIND] == 1 && av1_bit(x) == 0) {
+        ByteInt slot = av1_plain(x, 3);
+        for (int i = AV1_H_GRAIN; i < AV1_H_KEPT; i += 1) { x.h[i] = av1_kept(x, slot, i); }
+        x.h[AV1_H_GRAIN_SEED] = seed;
+        return "";
+    }
+    x.h[AV1_H_GRAIN] = 1;
+    x.h[AV1_H_GRAIN_SEED] = seed;
+    if (!av1_grain_line(x, AV1_H_GRAIN_Y, 14)) { return "bad_header"; }
+    if (x.q[AV1_Q_MONO] == 0) { x.h[AV1_H_GRAIN_FROM_LUMA] = av1_bit(x); }
+    if (x.q[AV1_Q_MONO] == 0 && x.h[AV1_H_GRAIN_FROM_LUMA] == 0 && x.h[AV1_H_GRAIN_Y] > 0) {
+        if (!av1_grain_line(x, AV1_H_GRAIN_U, 10)) { return "bad_header"; }
+        if (!av1_grain_line(x, AV1_H_GRAIN_V, 10)) { return "bad_header"; }
+    }
+    x.h[AV1_H_GRAIN_SCALE] = (av1_plain(x, 2) & 3) + 8;
+    ByteInt lag = av1_plain(x, 2) & 3;
+    x.h[AV1_H_GRAIN_LAG] = lag;
+    ByteInt n = 2 * lag * (lag + 1);
+    ByteInt more = n;
+    if (x.h[AV1_H_GRAIN_Y] > 0) { more = n + 1; av1_grain_leans(x, AV1_H_GRAIN_LEAN_Y, n); }
+    if (x.h[AV1_H_GRAIN_FROM_LUMA] == 1 || x.h[AV1_H_GRAIN_U] > 0) { av1_grain_leans(x, AV1_H_GRAIN_LEAN_U, more); }
+    if (x.h[AV1_H_GRAIN_FROM_LUMA] == 1 || x.h[AV1_H_GRAIN_V] > 0) { av1_grain_leans(x, AV1_H_GRAIN_LEAN_V, more); }
+    x.h[AV1_H_GRAIN_LEAN_SHIFT] = (av1_plain(x, 2) & 3) + 6;
+    x.h[AV1_H_GRAIN_SHIFT] = av1_plain(x, 2) & 3;
+    if (x.h[AV1_H_GRAIN_U] > 0) {
+        x.h[AV1_H_GRAIN_U_MIX] = av1_plain(x, 8);
+        x.h[AV1_H_GRAIN_U_MIX + 1] = av1_plain(x, 8);
+        x.h[AV1_H_GRAIN_U_MIX + 2] = av1_plain(x, 9);
+    }
+    if (x.h[AV1_H_GRAIN_V] > 0) {
+        x.h[AV1_H_GRAIN_V_MIX] = av1_plain(x, 8);
+        x.h[AV1_H_GRAIN_V_MIX + 1] = av1_plain(x, 8);
+        x.h[AV1_H_GRAIN_V_MIX + 2] = av1_plain(x, 9);
+    }
+    x.h[AV1_H_GRAIN_OVERLAP] = av1_bit(x);
+    x.h[AV1_H_GRAIN_CLIP] = av1_bit(x);
+    return "";
+}
+
+// ---- a frame --------------------------------------------------------------------------
+
+// Which layers of a film with several a part of it belongs to decides whether its buffers are told of.
+//! needs 0 <= layer, layer <= 7, 0 <= sharpness, sharpness <= 3
+void av1_buffer_times(Av1Head x, ByteInt layer, ByteInt sharpness) {
+    if (x.q[AV1_Q_MODEL] == 0 || av1_bit(x) == 0) { return; }
+    for (int i = 0; i < 32; i += 1) {
+        if (i < x.q[AV1_Q_POINTS] && x.q[AV1_Q_POINT_MODEL + i] == 1) {
+            ByteInt point = x.q[AV1_Q_POINT_OF + i] & 4095;
+            if (point == 0 || (((point >>> layer) & 1) == 1 && ((point >>> (sharpness + 8)) & 1) == 1)) { av1_pass(x, x.q[AV1_Q_REMOVAL_BITS]); }
+        }
+    }
+}
+
+// What kind of frame it is, and whether it is shown. A picture shown again ends here.
+string av1_kind(Av1Head x) {
+    x.h[AV1_H_AGAIN] = 0;
+    x.h[AV1_H_KIND] = 0;
+    x.h[AV1_H_SHOW] = 1;
+    x.h[AV1_H_SHOWABLE] = 0;
+    x.h[AV1_H_STRICT] = 1;
+    if (x.q[AV1_Q_STILL] == 1) { return ""; }
+    x.h[AV1_H_AGAIN] = av1_bit(x);
+    if (x.h[AV1_H_AGAIN] == 1) {
+        x.h[AV1_H_WHICH] = av1_plain(x, 3) & 7;
+        if (av1_kept(x, x.h[AV1_H_WHICH], AV1_H_THERE) != 1) { return "no_reference"; }
+        return "";
+    }
+    x.h[AV1_H_KIND] = av1_plain(x, 2) & 3;
+    x.h[AV1_H_SHOW] = av1_bit(x);
+    if (x.h[AV1_H_SHOW] == 1) {
+        if (x.q[AV1_Q_MODEL] == 1 && x.q[AV1_Q_EQUAL] == 0) { av1_pass(x, x.q[AV1_Q_TIME_BITS]); }
+        x.h[AV1_H_SHOWABLE] = video_is(x.h[AV1_H_KIND] != 0);
+    } else {
+        x.h[AV1_H_SHOWABLE] = av1_bit(x);
+    }
+    if (x.h[AV1_H_KIND] != 3 && (x.h[AV1_H_KIND] != 0 || x.h[AV1_H_SHOW] == 0)) { x.h[AV1_H_STRICT] = av1_bit(x); }
+    return "";
+}
+
+// How the frame may be told, up to which kept pictures it replaces.
+//! needs 0 <= layer, layer <= 7, 0 <= sharpness, sharpness <= 3
+void av1_manner(Av1Head x, ByteInt layer, ByteInt sharpness) {
+    Tainted bool whole_new = x.h[AV1_H_KIND] == 3 || (x.h[AV1_H_KIND] == 0 && x.h[AV1_H_SHOW] == 1);
+    x.h[AV1_H_STEADY] = av1_bit(x);
+    x.h[AV1_H_SCREEN] = x.q[AV1_Q_SCREEN];
+    if (x.q[AV1_Q_SCREEN] == 2) { x.h[AV1_H_SCREEN] = av1_bit(x); }
+    x.h[AV1_H_WHOLE] = 0;
+    if (x.h[AV1_H_SCREEN] == 1) {
+        x.h[AV1_H_WHOLE] = x.q[AV1_Q_WHOLE];
+        if (x.q[AV1_Q_WHOLE] == 2) { x.h[AV1_H_WHOLE] = av1_bit(x); }
+    }
+    if (x.h[AV1_H_INTRA] == 1) { x.h[AV1_H_WHOLE] = 1; }
+    if (x.q[AV1_Q_IDS] == 1) { av1_pass(x, x.q[AV1_Q_ID_BITS]); }
+    x.h[AV1_H_OVERRIDE] = 0;
+    if (x.h[AV1_H_KIND] == 3) { x.h[AV1_H_OVERRIDE] = 1; } else if (x.q[AV1_Q_STILL] == 0) { x.h[AV1_H_OVERRIDE] = av1_bit(x); }
+    x.h[AV1_H_ORDER] = av1_plain(x, video_between(0, 8, x.q[AV1_Q_ORDER_BITS]));
+    x.h[AV1_H_FIRST] = AV1_NONE;
+    if (x.h[AV1_H_INTRA] == 0 && x.h[AV1_H_STRICT] == 0) { x.h[AV1_H_FIRST] = av1_plain(x, 3) & 7; }
+    av1_buffer_times(x, layer, sharpness);
+    x.h[AV1_H_REFRESH] = 255;
+    if (!whole_new) { x.h[AV1_H_REFRESH] = av1_plain(x, 8); }
+    if (x.h[AV1_H_INTRA] == 0 || x.h[AV1_H_REFRESH] != 255) {
+        if (x.h[AV1_H_STRICT] == 1 && x.q[AV1_Q_ORDER] == 1) {
+            for (int i = 0; i < 8; i += 1) {
+                ByteInt order = av1_plain(x, video_between(0, 8, x.q[AV1_Q_ORDER_BITS]));
+                if (order != x.kept[i * AV1_H_KEPT + AV1_H_ORDER]) { x.kept[i * AV1_H_KEPT + AV1_H_THERE] = 0; }
+            }
+        }
+    }
+}
+
+// Reads the header of a frame. Gives "" or what is wrong. Afterwards x.p.at is where it ends.
+//! needs 0 <= layer, layer <= 7, 0 <= sharpness, sharpness <= 3
+export string av1_frame_head(Av1Head x, Bytes data, ByteInt at, ByteInt layer, ByteInt sharpness) {
+    if (at < 0 || at > 1073741824) { return "truncated"; }
+    x.p = new Vp9Plain{data: data, at: at * 8, ran_out: false};
+    if (x.q[AV1_Q_READY] != 1) { return "bad_header"; }
+    string why = av1_kind(x);
+    if (why != "") { return why; }
+    if (x.h[AV1_H_AGAIN] == 1) { return ""; }
+    x.h[AV1_H_INTRA] = video_is(x.h[AV1_H_KIND] == 0 || x.h[AV1_H_KIND] == 2);
+    if (x.h[AV1_H_KIND] == 0 && x.h[AV1_H_SHOW] == 1) {
+        for (int i = 0; i < 8; i += 1) {
+            x.kept[i * AV1_H_KEPT + AV1_H_THERE] = 0;
+            x.kept[i * AV1_H_KEPT + AV1_H_ORDER] = 0;
+            x.h[AV1_H_ORDERS + i] = 0;
+        }
+    }
+    av1_manner(x, layer, sharpness);
+    x.h[AV1_H_EIGHTHS] = 0;
+    x.h[AV1_H_FIELD_MOTION] = 0;
+    x.h[AV1_H_COPY] = 0;
+    x.h[AV1_H_MOTIONS] = 0;
+    x.h[AV1_H_FILTER] = 0;
+    if (x.h[AV1_H_INTRA] == 1) {
+        av1_size(x);
+        if (x.h[AV1_H_SCREEN] == 1 && x.h[AV1_H_WIDE] == x.h[AV1_H_WIDTH]) { x.h[AV1_H_COPY] = av1_bit(x); }
+    } else {
+        why = av1_refs(x);
+        if (why != "") { return why; }
+    }
+    if (!av1_size_good(x)) { return "too_large"; }
+    x.h[AV1_H_LAST_STEADY] = 1;
+    if (x.q[AV1_Q_STILL] == 0 && x.h[AV1_H_STEADY] == 0) { x.h[AV1_H_LAST_STEADY] = av1_bit(x); }
+    if (x.h[AV1_H_FIRST] == AV1_NONE) {
+        av1_forget(x);
+        av1_plain_global(x);
+    } else {
+        av1_recall(x, av1_of(x.h, AV1_H_REFS + x.h[AV1_H_FIRST]));
+    }
+    if (!av1_tiles(x)) { return "bad_header"; }
+    av1_steps(x);
+    av1_segments(x);
+    av1_varying(x);
+    av1_losses(x);
+    av1_soft(x);
+    av1_cdef(x);
+    av1_mending(x);
+    x.h[AV1_H_SIZES] = 0;
+    if (x.h[AV1_H_LOSSLESS_ALL] == 0) { x.h[AV1_H_SIZES] = 1 + av1_bit(x); }
+    x.h[AV1_H_PAIRS] = 0;
+    if (x.h[AV1_H_INTRA] == 0) { x.h[AV1_H_PAIRS] = av1_bit(x); }
+    av1_skip_pair(x);
+    x.h[AV1_H_WARPED] = 0;
+    if (x.h[AV1_H_INTRA] == 0 && x.h[AV1_H_STRICT] == 0 && x.q[AV1_Q_WARPED] == 1) { x.h[AV1_H_WARPED] = av1_bit(x); }
+    x.h[AV1_H_FEW_TURNS] = av1_bit(x);
+    av1_global(x);
+    why = av1_grain(x);
+    if (why != "") { return why; }
+    if (x.p.ran_out) { return "truncated"; }
+    return "";
+}
+
+// Keeps the first part of this frame's header with the pictures it replaces.
+export void av1_keep_head(Av1Head x) {
+    x.h[AV1_H_THERE] = 1;
+    for (int i = 0; i < 8; i += 1) {
+        if (((x.h[AV1_H_REFRESH] >> i) & 1) == 1) {
+            for (int j = 0; j < AV1_H_KEPT; j += 1) { x.kept[i * AV1_H_KEPT + j] = x.h[j]; }
+        }
+    }
+}
+
+// Makes this frame the picture kept in place `which`, to show it again. A key picture replaces all the others.
+export void av1_recall_all(Av1Head x, ByteInt which) {
+    for (int j = 0; j < AV1_H_KEPT; j += 1) { x.h[j] = av1_kept(x, which, j); }
+    x.h[AV1_H_REFRESH] = 0;
+    if (x.h[AV1_H_KIND] == 0) { x.h[AV1_H_REFRESH] = 255; }
+}

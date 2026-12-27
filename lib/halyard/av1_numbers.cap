@@ -1,0 +1,369 @@
+// Halyard: reads the numbers an AV1 block is told by, its coefficients (the published specification, sections 5.11.39 to 5.11.48, 7.12.2 and 7.12.3).
+//
+// How large each one may be is guessed from those already read near it, so they are kept in a field with a
+// border of zeros while a block is read. What they stand for goes into t.turning, two bytes each.
+
+import "video.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+
+// ---- the kind of a transform ----------------------------------------------------------
+
+// Which kinds a transform of a size may be: none but the first, or one of three sets.
+//! gives 0 <= result, result <= 3
+ByteInt numbers_set(Av1 t, ByteInt size) {
+    ByteInt least = av1_small(t, AV1_TX_SIZE_SQR + size);
+    ByteInt most = av1_small(t, AV1_TX_SIZE_SQR_UP + size);
+    if (most > 3) { return 0; }
+    Tainted bool few = t.x.h[AV1_H_FEW_TURNS] == 1;
+    if (t.inter == 1) {
+        if (few || most == 3) { return 3; }
+        if (least == 2) { return 2; }
+        return 1;
+    }
+    if (most == 3) { return 0; }
+    if (few || least == 2) { return 2; }
+    return 1;
+}
+
+// Reads the kind of a transform of brightness.
+//! gives 0 <= result, result <= 255
+ByteInt numbers_read_kind(Av1 t, ByteInt size) {
+    ByteInt set = numbers_set(t, size);
+    if (set == 0 || av1_step_of(t.x, t.segment, t.x.h[AV1_H_STEP]) == 0) { return 0; }
+    ByteInt square = av1_small(t, AV1_TX_SIZE_SQR + size);
+    if (t.inter == 1) {
+        if (set == 1) { return av1_small(t, AV1_TX_TYPE_INTER_INV_SET1 + av1_symbol(t.b, AV1_C_INTER_TX_TYPE_SET1 + square * 17, 16)); }
+        if (set == 2) { return av1_small(t, AV1_TX_TYPE_INTER_INV_SET2 + av1_symbol(t.b, AV1_C_INTER_TX_TYPE_SET2, 12)); }
+        return av1_small(t, AV1_TX_TYPE_INTER_INV_SET3 + av1_answer(t.b, AV1_C_INTER_TX_TYPE_SET3 + square * 3));
+    }
+    ByteInt way = t.mode;
+    if (t.fill >= 0) { way = av1_small(t, AV1_FILTER_INTRA_MODE_TO_INTRA_DIR + t.fill); }
+    if (set == 1) { return av1_small(t, AV1_TX_TYPE_INTRA_INV_SET1 + av1_symbol(t.b, AV1_C_INTRA_TX_TYPE_SET1 + (square * 13 + way) * 8, 7)); }
+    return av1_small(t, AV1_TX_TYPE_INTRA_INV_SET2 + av1_symbol(t.b, AV1_C_INTRA_TX_TYPE_SET2 + (square * 13 + way) * 6, 5));
+}
+
+// The kind of a transform of colour, which is not told.
+//! gives 0 <= result, result <= 255
+ByteInt numbers_kind_uv(Av1 t, ByteInt x4, ByteInt y4, ByteInt size) {
+    if (t.lossless == 1) { return 0; }
+    ByteInt set = numbers_set(t, size);
+    if (set == 0) { return 0; }
+    if (t.inter == 1) {
+        ByteInt row = y4 << 1;
+        ByteInt col = x4 << 1;
+        if (row < t.row) { row = t.row; }
+        if (col < t.col) { col = t.col; }
+        ByteInt kind = video_at(t.kinds, row * t.cols + col);
+        if (av1_small(t, AV1_TX_TYPE_IN_SET_INTER + set * 16 + kind) == 1) { return kind; }
+        return 0;
+    }
+    ByteInt kind = av1_small(t, AV1_MODE_TO_TXFM + t.mode_uv);
+    if (av1_small(t, AV1_TX_TYPE_IN_SET_INTRA + set * 16 + kind) == 1) { return kind; }
+    return 0;
+}
+
+// Which way the numbers of a kind of transform run: 0 both, 1 across, 2 down.
+//! gives 0 <= result, result <= 2
+ByteInt numbers_run(ByteInt kind) {
+    if (kind < 10) { return 0; }
+    if ((kind & 1) == 1) { return 1; }
+    return 2;
+}
+
+// ---- what is near ---------------------------------------------------------------------
+
+// Whether there are any numbers at all: which chances tell it, out of thirteen.
+//! needs 0 <= plane, plane <= 2
+//! gives 0 <= result, result <= 12
+ByteInt numbers_about_any(Av1 t, int plane, ByteInt x4, ByteInt y4, ByteInt w4, ByteInt h4, Tainted bool whole) {
+    ByteInt above = 0;
+    ByteInt beside = 0;
+    ByteInt cols = t.cols;
+    ByteInt rows = t.rows;
+    if (plane > 0) { cols = cols >> 1; rows = rows >> 1; }
+    ByteInt from = plane * AV1_ROW_CELLS + x4;
+    ByteInt from_left = plane * 32 + (y4 & 31);
+    if (plane == 0) {
+        for (int i = 0; i < 16 && i < w4; i += 1) { if (x4 + i < cols) { ByteInt v = video_at(t.above_level, from + i); if (v > above) { above = v; } } }
+        for (int i = 0; i < 16 && i < h4; i += 1) { if (y4 + i < rows) { ByteInt v = video_at(t.left_level, from_left + i); if (v > beside) { beside = v; } } }
+        if (whole) { return 0; }
+        ByteInt most = above;
+        if (beside > most) { most = beside; }
+        if (most == 0) { return 1; }
+        if (above == 0 || beside == 0) { return 2 + video_is(most > 3); }
+        if (most <= 3) { return 4; }
+        if (above <= 3 || beside <= 3) { return 5; }
+        return 6;
+    }
+    for (int i = 0; i < 16 && i < w4; i += 1) { if (x4 + i < cols && (video_at(t.above_level, from + i) | video_at(t.above_sign, from + i)) != 0) { above = 1; } }
+    for (int i = 0; i < 16 && i < h4; i += 1) { if (y4 + i < rows && (video_at(t.left_level, from_left + i) | video_at(t.left_sign, from_left + i)) != 0) { beside = 1; } }
+    if (whole) { return 7 + above + beside; }
+    return 10 + above + beside;
+}
+
+// Whether the first numbers near by are mostly below or above 0.
+//! needs 0 <= plane, plane <= 2
+//! gives 0 <= result, result <= 2
+ByteInt numbers_about_sign(Av1 t, int plane, ByteInt x4, ByteInt y4, ByteInt w4, ByteInt h4) {
+    ByteInt sum = 0;
+    ByteInt cols = t.cols;
+    ByteInt rows = t.rows;
+    if (plane > 0) { cols = cols >> 1; rows = rows >> 1; }
+    for (int i = 0; i < 16 && i < w4; i += 1) {
+        if (x4 + i < cols) {
+            ByteInt v = video_at(t.above_sign, plane * AV1_ROW_CELLS + x4 + i);
+            if (v == 1) { sum -= 1; }
+            if (v == 2) { sum += 1; }
+        }
+    }
+    for (int i = 0; i < 16 && i < h4; i += 1) {
+        if (y4 + i < rows) {
+            ByteInt v = video_at(t.left_sign, plane * 32 + (y4 & 31) + i);
+            if (v == 1) { sum -= 1; }
+            if (v == 2) { sum += 1; }
+        }
+    }
+    if (sum < 0) { return 1; }
+    if (sum > 0) { return 2; }
+    return 0;
+}
+
+// How many numbers there are. `log` is the logarithm of how many there could be, less 4.
+//! needs 0 <= colour, colour <= 1, 0 <= run, run <= 1
+ByteInt numbers_count(Av1 t, ByteInt log, ByteInt about, ByteInt colour, ByteInt run) {
+    ByteInt v = 0;
+    ByteInt which = colour * 2 + run;
+    if (log == 0) { v = av1_symbol(t.b, AV1_C_EOB_PT_16 + which * 6, 5); }
+    if (log == 1) { v = av1_symbol(t.b, AV1_C_EOB_PT_32 + which * 7, 6); }
+    if (log == 2) { v = av1_symbol(t.b, AV1_C_EOB_PT_64 + which * 8, 7); }
+    if (log == 3) { v = av1_symbol(t.b, AV1_C_EOB_PT_128 + which * 9, 8); }
+    if (log == 4) { v = av1_symbol(t.b, AV1_C_EOB_PT_256 + which * 10, 9); }
+    if (log == 5) { v = av1_symbol(t.b, AV1_C_EOB_PT_512 + colour * 11, 10); }
+    if (log == 6) { v = av1_symbol(t.b, AV1_C_EOB_PT_1024 + colour * 12, 11); }
+    if (v < 2) { return v + 1; }
+    ByteInt shift = v - 2;
+    ByteInt n = (2 << shift) + 1;
+    if (av1_answer(t.b, AV1_C_EOB_EXTRA + ((about * 2 + colour) * 9 + shift) * 3) == 1) { n += 1 << shift; }
+    return n + av1_literal(t.b, shift);
+}
+
+// Where in t.wide the order of the numbers is, or -1 where it is row by row and -2 where it is column by column.
+ByteInt numbers_order(Av1 t, ByteInt size, ByteInt run) {
+    if (run == 1) { return -2; }
+    if (run == 2) { return -1; }
+    return video_wide(t.wide, AV1_SCANS + size);
+}
+
+// ---- a block of numbers ---------------------------------------------------------------
+
+// Reads the numbers of a transform and puts what they stand for into t.turning. Answers how many rows of it
+// may not be 0, and 0 if there are no numbers. t.kind_now is the kind of the transform afterwards.
+//! needs 0 <= plane, plane <= 2
+export ByteInt av1_read_numbers(Av1 t, int plane, ByteInt x4, ByteInt y4, ByteInt size) {
+    ByteInt w4 = av1_small(t, AV1_TX_WIDTH + size) >> 2;
+    ByteInt h4 = av1_small(t, AV1_TX_HEIGHT + size) >> 2;
+    ByteInt about = (av1_small(t, AV1_TX_SIZE_SQR + size) + av1_small(t, AV1_TX_SIZE_SQR_UP + size) + 1) >> 1;
+    ByteInt colour = video_is(plane > 0);
+    ByteInt block = t.size;
+    if (plane > 0) { block = av1_small(t, AV1_SUBSAMPLED_SIZE + block * 4 + 3); }
+    Tainted bool whole = av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + block) == w4 && av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + block) == h4;
+    if (plane > 0) { whole = av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + block) * av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + block) <= w4 * h4; }
+    ByteInt empty = av1_answer(t.b, AV1_C_TXB_SKIP + (about * 13 + numbers_about_any(t, plane, x4, y4, w4, h4, whole)) * 3);
+    ByteInt rows = 0;
+    ByteInt level = 0;
+    ByteInt sign = 0;
+    if (plane == 0) {
+        t.kind_now = 0;
+        if (empty == 0) { t.kind_now = numbers_read_kind(t, size); }
+        for (int i = 0; i < 16 && i < h4; i += 1) { av1_pour(t.kinds, (y4 + i) * t.cols + x4, w4, t.kind_now); }
+    }
+    if (empty == 0) {
+        if (plane > 0) { t.kind_now = numbers_kind_uv(t, x4, y4, size); }
+        ByteInt n = numbers_levels(t, size, about, colour);
+        rows = numbers_signs(t, plane, x4, y4, size, w4, h4, n);
+        level = t.sum_now;
+        sign = t.sign_now;
+    }
+    av1_pour(t.above_level, plane * AV1_ROW_CELLS + x4, w4, level);
+    av1_pour(t.above_sign, plane * AV1_ROW_CELLS + x4, w4, sign);
+    av1_pour(t.left_level, plane * 32 + (y4 & 31), h4, level);
+    av1_pour(t.left_sign, plane * 32 + (y4 & 31), h4, sign);
+    return rows;
+}
+
+// Reads how far each number is from 0, up to 15, the last one first. Answers how many there are.
+//! needs 0 <= colour, colour <= 1
+ByteInt numbers_levels(Av1 t, ByteInt size, ByteInt about, ByteInt colour) {
+    ByteInt run = numbers_run(t.kind_now);
+    ByteInt log = video_less(av1_small(t, AV1_TX_WIDTH_LOG2 + size), 5);
+    ByteInt log_high = video_less(av1_small(t, AV1_TX_HEIGHT_LOG2 + size), 5);
+    ByteInt high = 1 << log_high;
+    ByteInt n = numbers_count(t, log + log_high - 4, about, colour, video_is(run > 0));
+    ByteInt order = numbers_order(t, size, run);
+    ByteInt mask = (1 << log) - 1;
+    ByteInt stride = mask + 5;
+    ByteBuffer f = t.levels;
+    ByteInt base = AV1_C_COEFF_BASE + (about * 2 + colour) * 42 * 5;
+    ByteInt more = AV1_C_COEFF_BR + (video_less(about, 3) * 2 + colour) * 21 * 5;
+    ByteInt offsets = AV1_COEFF_BASE_CTX_OFFSET + size * 25;
+    for (int k = 0; k < 1024 && k < n; k += 1) {
+        ByteInt c = n - 1 - k;
+        ByteInt pos = c;
+        if (order >= 0) { pos = video_wide(t.wide, order + c); } else if (order == -2) { pos = ((c & (high - 1)) << log) + (c >> log_high); }
+        ByteInt row = pos >> log;
+        ByteInt col = pos & mask;
+        ByteInt at = row * stride + col;
+        if (at < 0 || at + 160 > f.len()) { return n; }
+        ByteInt v = 0;
+        ByteInt a = f.at(at + 1);
+        ByteInt b = f.at(at + stride);
+        ByteInt d = 0;
+        if (k == 0) {
+            ByteInt all = high << log;
+            ByteInt which = 3;
+            if (c == 0) { which = 0; } else if (c <= (all >> 3)) { which = 1; } else if (c <= (all >> 2)) { which = 2; }
+            v = av1_symbol(t.b, AV1_C_COEFF_BASE_EOB + ((about * 2 + colour) * 4 + which) * 4, 3) + 1;
+        } else {
+            ByteInt sum = video_less(a, 3) + video_less(b, 3);
+            ByteInt which = 0;
+            if (run == 0) {
+                d = f.at(at + stride + 1);
+                sum += video_less(d, 3) + video_less(f.at(at + 2), 3) + video_less(f.at(at + stride * 2), 3);
+                if (pos > 0) { which = video_less((sum + 1) >> 1, 4) + av1_small(t, offsets + video_less(row, 4) * 5 + video_less(col, 4)); }
+            } else {
+                ByteInt by = 1;
+                ByteInt far = col;
+                if (run == 2) { by = stride; far = row; }
+                sum += video_less(f.at(at + by * 2), 3) + video_less(f.at(at + by * 3), 3) + video_less(f.at(at + by * 4), 3);
+                which = video_less((sum + 1) >> 1, 4) + 26 + video_less(far, 2) * 5;
+            }
+            v = av1_symbol(t.b, base + which * 5, 4);
+        }
+        if (v > 2) {
+            ByteInt which = 0;
+            Tainted bool near = row < 2 && col < 2;
+            if (run == 0) { d = f.at(at + stride + 1); }
+            if (run == 1) { d = f.at(at + 2); near = col == 0; }
+            if (run == 2) { d = f.at(at + stride * 2); near = row == 0; }
+            which = video_less((a + b + d + 1) >> 1, 6);
+            if (pos > 0) { if (near) { which += 7; } else { which += 14; } }
+            Tainted bool going = true;
+            for (int i = 0; i < 4 && going; i += 1) {
+                ByteInt add = av1_symbol(t.b, more + which * 5, 4);
+                v += add;
+                if (add < 3) { going = false; }
+            }
+        }
+        f.set(at, v & 15);
+    }
+    return n;
+}
+
+// The rest of a number that is more than 14: how many bits it has, and those.
+//! gives 1 <= result, result <= 2097151
+ByteInt numbers_rest(Av1 t) {
+    ByteInt length = 0;
+    Tainted bool going = true;
+    for (int i = 0; i < 21 && going; i += 1) { if (av1_even(t.b) == 1) { going = false; } else { length += 1; } }
+    if (going) { t.broken = true; return 1; }
+    ByteInt v = 1;
+    //! keeps 1 <= v
+    for (int i = 0; i < 20 && i < length; i += 1) { v = ((v << 1) & 2097151) | av1_even(t.b); }
+    if (v < 1) { return 1; }
+    return v;
+}
+
+// Reads the signs and the rest of the n numbers, and works out what they stand for. Answers how many rows
+// may not be 0. t.sum_now and t.sign_now are what the blocks after this one are told of it.
+//! needs 0 <= plane, plane <= 2
+ByteInt numbers_signs(Av1 t, int plane, ByteInt x4, ByteInt y4, ByteInt size, ByteInt w4, ByteInt h4, ByteInt n) {
+    ByteInt run = numbers_run(t.kind_now);
+    ByteInt log = video_less(av1_small(t, AV1_TX_WIDTH_LOG2 + size), 5);
+    ByteInt log_high = video_less(av1_small(t, AV1_TX_HEIGHT_LOG2 + size), 5);
+    ByteInt high = 1 << log_high;
+    ByteInt order = numbers_order(t, size, run);
+    ByteInt mask = (1 << log) - 1;
+    ByteInt stride = mask + 5;
+    ByteBuffer f = t.levels;
+    ByteInt step = t.x.h[AV1_H_STEP];
+    if (t.x.h[AV1_H_STEP_VARIES] == 1) { step = t.step; }
+    step = av1_step_of(t.x, t.segment, step);
+    int first_at = 0;
+    if (plane > 0) { first_at = plane * 2 - 1; }
+    ByteInt first = video_wide(t.wide, AV1_DC_QLOOKUP + video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + first_at]));
+    ByteInt rest = step;
+    if (plane > 0) { rest = video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + plane * 2]); }
+    rest = video_wide(t.wide, AV1_AC_QLOOKUP + rest);
+    ByteInt less = numbers_less(size);
+    Tainted bool weighed = t.x.h[AV1_H_MATRICES] == 1 && t.lossless == 0 && t.kind_now < 9 && t.x.h[AV1_H_MATRIX + plane] < 15;
+    ByteInt sum = 0;
+    ByteInt last = 0;
+    t.sign_now = 0;
+    for (int c = 0; c < 1024 && c < n; c += 1) {
+        ByteInt pos = c;
+        if (order >= 0) { pos = video_wide(t.wide, order + c); } else if (order == -2) { pos = ((c & (high - 1)) << log) + (c >> log_high); }
+        ByteInt row = pos >> log;
+        ByteInt at = row * stride + (pos & mask);
+        ByteInt v = video_at(f, at);
+        if (v > 0) {
+            ByteInt sign = 0;
+            if (c == 0) { sign = av1_answer(t.b, AV1_C_DC_SIGN + (video_is(plane > 0) * 3 + numbers_about_sign(t, plane, x4, y4, w4, h4)) * 3); } else { sign = av1_even(t.b); }
+            if (v > 14) { v = numbers_rest(t) + 14; }
+            if (pos == 0) { t.sign_now = 2 - sign; }
+            v = v & 1048575;
+            sum += v;
+            video_set(f, at, 0);
+            ByteInt by = rest;
+            if (pos == 0) { by = first; }
+            if (weighed) { by = (by * numbers_weight(t, plane, log, log_high, row, pos & mask) + 16) >> 5; }
+            v = ((v * by) & 16777215) >> less;
+            if (sign == 1) { v = -v; }
+            video_set_wide(t.turning, pos, video_between(-32768, 32767, v));
+            if (row > last) { last = row; }
+        }
+    }
+    t.sum_now = video_less(sum, 63);
+    return last + 1;
+}
+
+// How often the numbers of a large transform are halved.
+//! gives 0 <= result, result <= 2
+ByteInt numbers_less(ByteInt size) {
+    if (size == 4 || size == 11 || size == 12) { return 2; }
+    if (size == 3 || size == 9 || size == 10 || size == 17 || size == 18) { return 1; }
+    return 0;
+}
+
+// The first of every so many samples that a smaller matrix takes from a larger one.
+//! gives 0 <= result, result <= 3
+ByteInt numbers_phase(ByteInt every) {
+    if (every == 8) { return 3; }
+    if (every == 4) { return 1; }
+    return 0;
+}
+
+// The weight of a number, in units of 1/32.
+//! needs 0 <= plane, plane <= 2
+//! gives 0 <= result, result <= 255
+ByteInt numbers_weight(Av1 t, int plane, ByteInt log, ByteInt log_high, ByteInt row, ByteInt col) {
+    ByteInt from = t.x.h[AV1_H_MATRIX + plane] * 2 * 1040;
+    if (plane > 0) { from += 1040; }
+    if (log == log_high) {
+        ByteInt every = 32 >> log;
+        ByteInt a = row * every + numbers_phase(every);
+        ByteInt b = col * every + numbers_phase(every);
+        if (a < b) { ByteInt c = a; a = b; b = c; }
+        return video_at(t.matrices, from + ((a * (a + 1)) >> 1) + b);
+    }
+    ByteInt narrow = log;
+    ByteInt long = log_high;
+    ByteInt a = row;
+    ByteInt b = col;
+    if (log > log_high) { narrow = log_high; long = log; a = col; b = row; }
+    ByteInt every = 32 >> long;
+    ByteInt every_narrow = 16 >> narrow;
+    return video_at(t.matrices, from + 528 + (a * every + numbers_phase(every)) * 16 + b * every_narrow + numbers_phase(every_narrow));
+}
