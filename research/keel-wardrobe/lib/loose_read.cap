@@ -1,0 +1,55 @@
+// Keel wardrobe: loose, read. A garment by itself, from a file that programs/loose.cap wrote.
+//
+//   if(let t=dir_read(here,name,LOOSE_MOST)){if(let g=loose_from(t)){ ... }}        none if it is not whole
+//
+// THE FILE. Numbers as text, one after another, as keel-athletes' lib/sender writes them; the bytes given for each say how large it may be. "KLG1" as a number; the ten figures of ClothFigures, four bytes each; how many corners, triangles,
+// threads and ties, four bytes each; the corners, three numbers of three bytes with 2^23 added; the triangles, three corners of three bytes; then threads and ties: two corners of three bytes and a length of four; then what each corner weighs, four bytes.
+// Files made before 27 December 2026 were bytes and are refused: make them again.
+export const int LOOSE_MOST = 15000000;            // bytes of text
+export Loose? loose_from(Tainted t) {
+    Received r = received(t);
+    if (r.next(4) != 0x31474C4B) { return none; }
+    List<int> f = new List<int>();
+    for (int i = 0; i < 14; i += 1) {
+        int v = r.next(4);
+        if (v > 2000000000) { return none; }
+        f.push(v);
+    }
+    int n = f[10];
+    int m = f[11];
+    int e = f[12];
+    int s = f[13];
+    if (n > 200000 || m > 400000 || e > 600000 || s > 100000 || r.bad || r.left() != n * 4 + m * 3 + (e + s) * 3) { return none; }
+    Loose g = empty_loose(new ClothFigures{grams: f[0], firm: f[1], firm_across: f[2], skew: f[3], bend: f[4],
+        bend_across: f[5], grip: f[6], thick: f[7], holds: f[8], most: f[9]});
+    if (f[0] > 5000 || f[1] > 1000000 || f[2] > 1000000) { return none; }
+    for (int i = 0; i < n * 3; i += 1) { g.pos.push(r.next(3) - 8388608); }
+    for (int i = 0; i < m * 3; i += 1) {
+        int v = r.next(3);
+        if (v >= n) { return none; }
+        g.tri.push(v);
+    }
+    for (int i = 0; i < e + s; i += 1) {
+        int a = r.next(3);
+        int b = r.next(3);
+        int l = r.next(4);
+        if (a >= n || b >= n || a == b || l > 16777216) { return none; }
+        if (i < e) {
+            g.a.push(a);
+            g.b.push(b);
+            g.len.push(l);
+        } else {
+            g.tie_a.push(a);
+            g.tie_b.push(b);
+            g.tie_len.push(l);
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        int v = r.next(4);
+        if (v > 100000000) { return none; }
+        g.mass.push(v);
+    }
+    if (r.bad) { return none; }
+    g.strengthen();
+    return g;
+}

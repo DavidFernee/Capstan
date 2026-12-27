@@ -5,12 +5,12 @@
 // The foot on the last step is the outer one, so that the inner one goes in over the floor; then it is a car's seat again: see land/kerbside, whose `found` this shares.
 // A place on the rim of a truck's wheel, which lies flatter than a car's; a as in land/kerbside.
 P3 flat_rim_(P3 w,int a){int u=225*m_sin(a)/16384;return p3(w.x+u*m_sin(-720)/16384+16,w.y+u*m_cos(-720)/16384+20,w.z+225*m_cos(a)/16384);}
-const int TAKES_IT=174;const int LOOKS=6;            // how long after the last step her hand reaches the door, once she sits and leans out; how often the door is measured, hundredths of a second
+const int TAKES_IT=174;const int GLANCES=6;            // how long after the last step her hand reaches the door, once she sits and leans out; how often the door is measured, hundredths of a second
 // How far the door stands open: thrown wide enough to climb in past, but no wider than her hand can take hold of it from the edge of the seat; from then it comes in with her, as far out as her arm will let it.
 Dial drawn_along_(Boarding o,Doorway d,P3 pull,int t0,int t1,int end){int arm=560*o.who.build.arms()/1000*96/100+PALM;Flap own_=swings(soup(),p3(d.f.hinge.x,d.f.hinge.y,-m_abs(d.f.hinge.z)),1,d.most);List<int> l=new List<int>();int least=d.most;        // as it is on her right; the left is turned over afterwards
-    for(int t=t0;t<=t1;t+=LOOKS){Posed q=o.at_time(t);P3 sh=q.out_(joint_at(q.j,6));int a=least;while(a>0&&m_len(p_sub(o.v.placed(own_.swung(pull,a)),sh))>arm){a-=10;}least=m_max(a,0);l.push(least);}
+    for(int t=t0;t<=t1;t+=GLANCES){Posed q=o.at_time(t);P3 sh=q.out_(joint_at(q.j,6));int a=least;while(a>0&&m_len(p_sub(o.v.placed(own_.swung(pull,a)),sh))>arm){a-=10;}least=m_max(a,0);l.push(least);}
     // an even pull: the mean over a third of a second either side, taken early so that it never asks for more than the arm has
-    string s=$"0 0 78 0 128 {d.most*20/100} 182 {d.most*28/100} 245 {l[0]} {t0} {l[0]}";for(int i=1;i<l.len();i+=1){int sum=0;for(int k=0;k<8;k+=1){sum+=l[m_min(i+k,l.len()-1)];}s=s+$" {t0+i*LOOKS} {sum/8}";}return dial_(s+$" {end} 0");}
+    string s=$"0 0 78 0 128 {d.most*20/100} 182 {d.most*28/100} 245 {l[0]} {t0} {l[0]}";for(int i=1;i<l.len();i+=1){int sum=0;for(int k=0;k<8;k+=1){sum+=l[m_min(i+k,l.len()-1)];}s=s+$" {t0+i*GLANCES} {sum/8}";}return dial_(s+$" {end} 0");}
 // How high the hips stand over a tread, on a leg nearly straight, when they are out from it by so much along her and across.
 int stands_(int leg,int dx,int dz){int l=leg*982/1000;return m_isqrt(m_max(l*l-dx*dx-dz*dz,l*l/3))+110;}
 export Boarding into_cab(Built b,Footing v,int which,Country g,int who,List<int> found){Doorway d=doorway(b,v,which);Person k=boarder(who);List<int> q=new List<int>();for(int i=0;i<FOUND;i+=1){if(i<found.len()){q.push(found[i]);}else{q.push(0);}}

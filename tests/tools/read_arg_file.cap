@@ -1,0 +1,17 @@
+// Run by tests/tools/debug_profile.py under `capstan debug`: prints the file its argument names,
+// read beneath the directory bin/capstan-launch passed for it (/proc/self/personality, to show
+// that address randomisation is on in the program itself).
+int main() {
+    List<Tainted> a = args(1, 4096, 4096);
+    if (a.len() != 1) { return 2; }
+    if (let d = host_arg_parent(0, "read")) {
+        if (let name = arg_name(0)) {
+            if (let text = dir_read(d, name, 4096)) {
+                print(escape_log(text));
+                return 0;
+            }
+        }
+    }
+    println("unreadable");
+    return 1;
+}

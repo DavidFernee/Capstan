@@ -1,0 +1,178 @@
+// Keel game: world. The things in a game that come, move and go, and chance that falls the same way every time.
+//
+//     KeelWorld world = keel_world(200, seed);                      // room for so many things at once
+//     int gull = world.add(GULL, 4000, 12000, -7000, 0);            // what it is; millimetres across, up and back; which way it faces
+//     world.next();                                                 // at the beginning of every tick
+//     world.move(gull, x, y, z, face);
+//     if (!world.has(gull)) { ... }                                 // it has gone, even if something else has its place now
+//     int near = world.nearest(GULL, x, z, 20000, gull);            // the nearest other gull within 20 m, or 0
+//
+// add gives a name: a number that no other thing in this game will have. For a thing that has gone, or never was, every question is
+// answered with nought and nothing happens to anybody else. Angles are 65,536 to a full turn; nought faces along +z and a quarter turn along +x.
+const int GF_SLOTS = 4096;
+const int GF_FAR = 1000000000000;      // a million kilometres, mm: nothing goes further
+const int GF_LIVES = 1000000000;
+
+export opaque struct KeelWorld {
+    List<int> name;            // of what is in each place; nought is empty
+    List<int> kind;
+    List<int> x;
+    List<int> y;
+    List<int> z;
+    List<int> face;
+    List<int> was_x;
+    List<int> was_y;
+    List<int> was_z;
+    List<int> was_face;
+    int lives;
+    int count;
+    int luck;
+
+    int add(int kind, int x, int y, int z, int face) {
+        for (int i = 0; i < self.name.len(); i += 1) {
+            if (self.name[i] != 0) { continue; }
+            if (self.lives >= GF_LIVES) { return 0; }
+            self.lives += 1;
+            self.count += 1;
+            self.name[i] = self.lives * GF_SLOTS + i;
+            self.kind[i] = gf_within(kind, 0, 65535);
+            gf_put(self, i, x, y, z, face);
+            gf_settle(self, i);
+            return self.name[i];
+        }
+        return 0;                                       // the world is full
+    }
+    void remove(int thing) {
+        int i = gf_slot(self, thing);
+        if (i < 0) { return; }
+        self.name[i] = 0;
+        self.count -= 1;
+    }
+    bool has(int thing) { return gf_slot(self, thing) >= 0; }
+    void move(int thing, int x, int y, int z, int face) {
+        int i = gf_slot(self, thing);
+        if (i >= 0) { gf_put(self, i, x, y, z, face); }
+    }
+    // Somewhere else at once: it is not drawn on its way there.
+    void jump(int thing, int x, int y, int z, int face) {
+        int i = gf_slot(self, thing);
+        if (i < 0) { return; }
+        gf_put(self, i, x, y, z, face);
+        gf_settle(self, i);
+    }
+    // A tick begins: where everything is becomes where it was.
+    void next() {
+        for (int i = 0; i < self.name.len(); i += 1) {
+            if (self.name[i] != 0) { gf_settle(self, i); }
+        }
+    }
+
+    int kind_of(int thing) { return gf_of(self, self.kind, thing); }
+    int across(int thing) { return gf_of(self, self.x, thing); }
+    int up(int thing) { return gf_of(self, self.y, thing); }
+    int back(int thing) { return gf_of(self, self.z, thing); }
+    int faces(int thing) { return gf_of(self, self.face, thing); }
+    // The same between the last tick and this, for drawing: part is the clock's, 0 to 1000.
+    int across_at(int thing, int part) { return gf_between(self, self.was_x, self.x, thing, part); }
+    int up_at(int thing, int part) { return gf_between(self, self.was_y, self.y, thing, part); }
+    int back_at(int thing, int part) { return gf_between(self, self.was_z, self.z, thing, part); }
+    int faces_at(int thing, int part) {
+        int i = gf_slot(self, thing);
+        if (i < 0) { return 0; }
+        return gf_round(self.was_face[i] + gf_short_way(self.face[i] - self.was_face[i]) * gf_within(part, 0,
+            1000) / 1000);
+    }
+
+    // Going through everything: for (int i = 0; i < world.places(); i += 1) { int thing = world.in_place(i); if (thing != 0) { ... } }
+    int places() { return self.name.len(); }
+    int in_place(int i) { return self.name[i]; }
+    // Where a thing's own numbers are, in lists of the game's that are as long as places(). -1 if it is gone.
+    int place_of(int thing) { return gf_slot(self, thing); }
+    int things() { return self.count; }
+
+    // The nearest of a kind on the level, no further than `reach`, leaving one out; 0 if there is none.
+    int nearest(int kind, int x, int z, int reach, int but) {
+        int within = gf_within(reach, 0, 1000000000);
+        int best = within * within;
+        int found = 0;
+        for (int i = 0; i < self.name.len(); i += 1) {
+            if (self.name[i] == 0 || self.name[i] == but || self.kind[i] != kind) { continue; }
+            int dx = gf_within(self.x[i] - gf_within(x, -GF_FAR, GF_FAR), -2000000000, 2000000000);
+            int dz = gf_within(self.z[i] - gf_within(z, -GF_FAR, GF_FAR), -2000000000, 2000000000);
+            int d = dx * dx + dz * dz;
+            if (d < best || (d == best && found == 0)) {
+                best = d;
+                found = self.name[i];
+            }
+        }
+        return found;
+    }
+
+    // A number from 0 up to but not `below`. The same game has the same luck, so a replay has too. Nothing secret may hang on it: it can be foretold.
+    int chance(int below) {
+        self.luck = ((wrapping_mul(self.luck, 0x5DEECE66D) & 0xFFFFFFFFFFFF) + 11) & 0xFFFFFFFFFFFF;
+        return (self.luck >> 17) % gf_within(below, 1, 1000000000);
+    }
+
+    void keep(KeelSave save) {
+        save.part("world");
+        self.lives = save.number(self.lives, 0, GF_LIVES);
+        self.luck = save.number(self.luck, 0, 0xFFFFFFFFFFFF);
+        self.count = 0;
+        for (int i = 0; i < self.name.len(); i += 1) {
+            self.name[i] = save.number(self.name[i], 0, GF_LIVES * GF_SLOTS + GF_SLOTS);
+            if (self.name[i] == 0) { continue; }
+            // A name says which place it is in and which life it is; none may be older than the first or newer than the last.
+            save.must(self.name[i] % GF_SLOTS == i && self.name[i] / GF_SLOTS >= 1 && self.name[i] / GF_SLOTS <= self.lives);
+            self.count += 1;
+            self.kind[i] = save.number(self.kind[i], 0, 65535);
+            self.x[i] = save.number(self.x[i], -GF_FAR, GF_FAR);
+            self.y[i] = save.number(self.y[i], -GF_FAR, GF_FAR);
+            self.z[i] = save.number(self.z[i], -GF_FAR, GF_FAR);
+            self.face[i] = save.number(self.face[i], 0, 65535);
+            self.was_x[i] = save.number(self.was_x[i], -GF_FAR, GF_FAR);
+            self.was_y[i] = save.number(self.was_y[i], -GF_FAR, GF_FAR);
+            self.was_z[i] = save.number(self.was_z[i], -GF_FAR, GF_FAR);
+            self.was_face[i] = save.number(self.was_face[i], 0, 65535);
+        }
+    }
+}
+
+int gf_slot(KeelWorld me, int thing) {
+    if (thing <= 0) { return -1; }
+    int i = thing % GF_SLOTS;
+    if (i >= me.name.len() || me.name[i] != thing) { return -1; }
+    return i;
+}
+int gf_of(KeelWorld me, List<int> list, int thing) {
+    int i = gf_slot(me, thing);
+    if (i < 0) { return 0; }
+    return list[i];
+}
+int gf_between(KeelWorld me, List<int> was, List<int> now, int thing, int part) {
+    int i = gf_slot(me, thing);
+    if (i < 0) { return 0; }
+    return was[i] + (now[i] - was[i]) * gf_within(part, 0, 1000) / 1000;
+}
+void gf_put(KeelWorld me, int i, int x, int y, int z, int face) {
+    me.x[i] = gf_within(x, -GF_FAR, GF_FAR);
+    me.y[i] = gf_within(y, -GF_FAR, GF_FAR);
+    me.z[i] = gf_within(z, -GF_FAR, GF_FAR);
+    me.face[i] = gf_round(face);
+}
+void gf_settle(KeelWorld me, int i) {
+    me.was_x[i] = me.x[i];
+    me.was_y[i] = me.y[i];
+    me.was_z[i] = me.z[i];
+    me.was_face[i] = me.face[i];
+}
+
+// Room for so many things at once, up to 4,096, and the number that all its chances begin from.
+export KeelWorld keel_world(int most, int seed) {
+    int n = gf_within(most, 1, GF_SLOTS);
+    return new KeelWorld{name: new List<int>(n, 0), kind: new List<int>(n, 0), x: new List<int>(n, 0),
+        y: new List<int>(n, 0), z: new List<int>(n, 0), face: new List<int>(n, 0),
+        was_x: new List<int>(n, 0), was_y: new List<int>(n, 0), was_z: new List<int>(n, 0),
+        was_face: new List<int>(n, 0), lives: 0, count: 0,
+        luck: gf_mixed(seed, 88172645) & 0xFFFFFFFFFFFF};
+}

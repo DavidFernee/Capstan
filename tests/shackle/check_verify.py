@@ -17,7 +17,7 @@ authenticator data) and runs tests/shackle/verify_dump.cap on them:
    signature, so here a sign-count regression also ends at "signature"; the
    sign-count rule itself is tested directly in verify_sign_count.cap.
 4. 3,000 seeded mutations of valid responses must each be accepted or rejected
-   cleanly (also under ASan and UBSan), and never accepted with a signature.
+   cleanly (also under UBSan in trap mode), and never accepted with a signature.
 5. A Seachest module in its error state (zeroised) gives no digest: a valid
    registration and an assertion each reject at the "crypto" step.
 """

@@ -118,10 +118,10 @@ struct Cut_ { P3 a;P3 in_;int u;int v;int f; }
 int cloth_ends(Made m,int c){int y=m.at_[c*3+1]/4;int b=m.code[c]&15;if(b>=3&&b<=6){return y-SLEEVE_LOW;}return m_min(y-SHIRT_LOW,SHIRT_HIGH-y);}
 Cut_ cut_between(Cut_ a,Cut_ b){int k=a.f*1024/m_max(a.f-b.f,1);if(a.f<0){k=1024-b.f*1024/m_max(b.f-a.f,1);}Cut_ near_=a;if(b.f>a.f){near_=b;}
     // Where both hang from the same two bones the share runs across from one to the other.
-    int u=near_.u;int v=near_.v;int one=part_of_way(a,u);int two=part_of_way(b,u);if(one>=0&&two>=0&&(u&15)!=((u>>8)&15)){v=one+(two-one)*k/1024;}
+    int u=near_.u;int v=near_.v;int one=made_part_way(a,u);int two=made_part_way(b,u);if(one>=0&&two>=0&&(u&15)!=((u>>8)&15)){v=one+(two-one)*k/1024;}
     return new Cut_{a:p_mix(a.a,b.a,k,1024),in_:p_mix(a.in_,b.in_,k,1024),u:u,v:v,f:0};}
 // How much of the second bone of a binding there is in a corner that may be bound the other way about; below nothing if it hangs from others.
-int part_of_way(Cut_ a,int u){int b0=u&15;int b1=(u>>8)&15;int c0=a.u&15;int c1=(a.u>>8)&15;if(c0==c1){if(c0==b0){return 0;}if(c0==b1){return 65535;}return -1;}if(c0==b0&&c1==b1){return a.v;}if(c0==b1&&c1==b0){return 65535-a.v;}return -1;}
+int made_part_way(Cut_ a,int u){int b0=u&15;int b1=(u>>8)&15;int c0=a.u&15;int c1=(a.u>>8)&15;if(c0==c1){if(c0==b0){return 0;}if(c0==b1){return 65535;}return -1;}if(c0==b0&&c1==b1){return a.v;}if(c0==b1&&c1==b0){return 65535-a.v;}return -1;}
 // It hangs looser the lower it is, so that it lies over a belt.
 int loose_at(int loose,int y){return loose+m_clamp((13200-y)*110/2400,0,110);}
 // loose: how far it stands off the shoulders and the chest; at the end of a sleeve it stands as far again as sleeve says. Tenths.

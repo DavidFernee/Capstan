@@ -3,7 +3,7 @@
 // the eyes, lips rolled over the teeth, and the folds that the muscles make. Nobody in particular.
 // Places are tenths of a millimetre: forward of the ear holes, above the line of the pupils, and out from the middle.
 // A head being made: whose it is and what its muscles are doing.
-export struct Face_ { Looks_ who;Pulls p;Clay skin;
+export struct HairFace_ { Looks_ who;Pulls p;Clay skin;
     Spot at(int f,int y,int z,int jaw){return carried(self.p,self.fixed(f,y,z),jaw);}
     Spot fixed(int f,int y,int z){FaShape q=self.who.shape;Spot a=uneven_(self.who.seed,f,y,z);return spot(a.x,self.low(a.y),a.z*(100+q.face_wide)/100);}
     int low(int y){if(y>=0){return y;}return y*(100+self.who.shape.face_long)/100;}
@@ -15,7 +15,7 @@ export struct Face_ { Looks_ who;Pulls p;Clay skin;
 Spot uneven_(int seed,int f,int y,int z){int s=seed*17;return spot(-f-fx_noise(f*102,y*102,z*102,16,s)*8/ONE,y+fx_noise(f*102,y*102,z*102,16,s+1)*11/ONE,z+fx_noise(f*102,y*102,z*102,16,s+2)*11/ONE);}
 export const int EYE_F=715;export const int EYE_Z=318;export const int BALL=120;
 // The mouth, from what the muscles do.
-export Mouth mouth_of(Face_ h){
+export Mouth mouth_of(HairFace_ h){
     Pulls p=h.p;FaShape q=h.who.shape;int wide=272+q.mouth_wide/2;int old=slack(h.who)+h.who.life.smoke/4;int jaw=p.mean(AU_JAW);int smile=p.mean(AU_SMILE);int tight=p.mean(AU_TIGHT);int part=p.mean(AU_PART);
     // At rest the line of the lips is all but level: a little up at the ends in those who have smiled much, down in those who have frowned, and lower as the cheeks sink.
     int ends=-677+(h.who.life.smiles-h.who.life.frowns)/14-old/10;
@@ -28,7 +28,7 @@ export Mouth mouth_of(Face_ h){
 }
 // ---- the eyes ----
 export struct Lids { int mid;int half;int in_;int m;int out_;int up;int down;int skew; }
-export Lids lids_of(Face_ h,int side){
+export Lids lids_of(HairFace_ h,int side){
     Pulls p=h.p;FaShape q=h.who.shape;int wide=p.on(side,AU_WIDE);int droop=p.on(side,AU_DROOP);int tight=p.on(side,AU_LIDS);int cheek=p.on(side,AU_CHEEK);int look=p.on(side,AU_DOWN);
     int up=45+q.eye_open/2-slack(h.who)*7/100-h.who.life.tired*5/100+wide*24/100-droop*34/100-cheek*13/100-tight*12/100-fx_max(look,0)*60/100-p.on(side,AU_KNIT)*4/100+p.on(side,AU_OUTER)*4/100;
     int down=50+q.eye_open/3+slack(h.who)*4/100-tight*20/100-cheek*20/100+fx_max(look,0)*30/100+wide*2/100-p.on(side,AU_NOSE)*8/100;
@@ -36,7 +36,7 @@ export Lids lids_of(Face_ h,int side){
 }
 const int FA_BACK=0;
 void both(Clay s,Spot a,Spot r,int yaw,int pitch,int roll,int melt,int side){s.egg(a,r,yaw*side,pitch,roll*side,melt);}
-export Clay sculpted(Face_ h){
+export Clay sculpted(HairFace_ h){
     Clay s=h.skin;Pulls p=h.p;FaShape q=h.who.shape;Mouth m=mouth_of(h);int jw=q.jaw_wide/2;int sq=q.jaw_square;int fat=q.flesh;int loose=slack(h.who);int bn=q.bone;int eye=h.eye_z()-EYE_Z;int sk=q.skull;int sw=q.skull_wide;int bw=q.bone_wide;int bu=q.bone_high;
     // Skull: the braincase, the forehead, the bones about the eyes.
     s.egg(spot(20,420+q.crown/2,0),spot(850+sk/2+q.skull_long*2/3,752+q.crown/2+sk/3,745+sk+sw),0,40,0,10);s.egg(spot(380+sk+q.skull_long,330+q.crown/3,0),spot(575,590+q.crown/3+sk/3,672+sk+sw),0,0,0,300);
@@ -118,7 +118,7 @@ export Clay sculpted(Face_ h){
     return s;
 }
 // The marks the muscles leave, and those the years have left already.
-void folds(Face_ h,Mouth m){
+void folds(HairFace_ h,Mouth m){
     Clay s=h.skin;Pulls p=h.p;FaShape q=h.who.shape;int eye=h.eye_z()-EYE_Z;int loose=slack(h.who);int old=kept(h.who,30);int merry=kept(h.who,h.who.life.smiles);int cross=kept(h.who,h.who.life.frowns);
     // The groove above the lip and the hollow under the lower one.
     s.stroke(way2(h.fixed(1010,-505,0),spot(m.upper.x-15,m.upper.y+m.top*102/100,0)),radii2(32,46),-40);
@@ -175,8 +175,8 @@ void folds(Face_ h,Mouth m){
 }
 // Ears are made at their usual size about the hole, each side by its own numbers (see lib/ear), then grown, turned and stood out from the head.
 // The rim lies on the edge of a sheet of gristle that joins it to the bowl all the way round, so that there is skin wherever there is ear.
-export void fa_ears(Clay s,Face_ h){for(int i=1;i>=-1;i-=2){Ear n=h.who.left;if(i<0){n=h.who.right;}one_ear(s,h,n,i);}}
-void one_ear(Clay s,Face_ h,Ear n,int i){
+export void fa_ears(Clay s,HairFace_ h){for(int i=1;i>=-1;i-=2){Ear n=h.who.left;if(i<0){n=h.who.right;}one_ear(s,h,n,i);}}
+void one_ear(Clay s,HairFace_ h,Ear n,int i){
     FaShape q=h.who.shape;int size=100+q.ear_size+n.size+grown_on(h.who)*18/100;int from=s.l.len();int hang_=q.lobe+n.lobe+slack(h.who)*12/100;int lobe=hang_;if(hang_>6){lobe=6+(hang_-6)*10/(24+hang_-6);}   // however much is asked for, a lobe is a soft pad and not a drip
     // Long hair holds the fa_ears close.
     int stands=fx_max(100+q.ear_out+n.out,40);if(h.who.mane.style==FA_FALLING||h.who.mane.style==FA_BRAIDED){stands=fx_min(stands,50);}
@@ -224,9 +224,9 @@ List<Spot> trough=new List<Spot>();int m=way.len();   // the trough keeps to the
 }
 // A place on the ear's own slope: it leans out from the head the further back it goes.
 Spot ear_at(int x,int y,int z,int i){return spot(x,y,(z+(x+62)*60/100)*i);}
-export Clay ball_of(Face_ h,int side){Clay s=clay(EYEBALL_);s.egg(spot(-h.eye_f(),0,h.eye_z()*side),spot(BALL,BALL,BALL),0,0,0,1);Iris g=gaze(h,side);s.egg(spot(-h.eye_f()+((g.gx*51)>>16),(g.gy*51)>>16,h.eye_z()*side+((g.gz*51)>>16)),spot(78,78,78),0,0,0,14);s.egg(spot(-772,-12,(h.eye_z()-116)*side),spot(26,34,30),0,0,0,8);return s;}
+export Clay ball_of(HairFace_ h,int side){Clay s=clay(EYEBALL_);s.egg(spot(-h.eye_f(),0,h.eye_z()*side),spot(BALL,BALL,BALL),0,0,0,1);Iris g=gaze(h,side);s.egg(spot(-h.eye_f()+((g.gx*51)>>16),(g.gy*51)>>16,h.eye_z()*side+((g.gz*51)>>16)),spot(78,78,78),0,0,0,14);s.egg(spot(-772,-12,(h.eye_z()-116)*side),spot(26,34,30),0,0,0,8);return s;}
 // Where an eye is looking: the middle of its iris.
-export Iris gaze(Face_ h,int side){
+export Iris gaze(HairFace_ h,int side){
     int d=h.p.on(side,AU_DOWN);int a=h.p.on(side,AU_ASIDE);int gy=-fx_sin(d*ONE/100*28/360);int gz=fx_sin(a*ONE/100*30/360);int gx=-fx_root(fx_max(ONE-((gy*gy)>>16)-((gz*gz)>>16),1));
     int pupil=17+h.p.on(side,AU_WIDE)*5/100;return new Iris{x:tenths(-h.eye_f()),y:0,z:tenths(h.eye_z()*side),gx:gx,gy:gy,gz:gz,pupil:tenths(pupil),kind:h.who.iris};
 }

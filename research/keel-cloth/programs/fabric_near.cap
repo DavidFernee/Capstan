@@ -1,0 +1,16 @@
+// Garments close to, to judge the cloth by: the knit, the sewn edges, the straps.
+//   fabric_near WHAT STYLE CLOTH WET, then for each picture FIELD X Y W H
+//     WHAT 0 a swimsuit, 1 a bra, 2 briefs; STYLE its number; CLOTH 0 swim knit, 1 ribbed, 2 crinkle, 3 honeycomb, 4 power knit, 5 microfibre, 6 marl; WET minutes out of the water, or -1 for dry
+//     FIELD how much is seen from top to bottom, tenths of a degree from 1.3 m, or from 2.7 m if it is over 100; X Y where to look, mm to the left of the middle and above the floor; W H the size of the picture
+// Writes near-0.png to near-3.png, four at the most, where it is started.
+Fabric near_cloth(int i){if(i==1){return ribbed_swim().dyed(0x2F6F73);}if(i==2){return crinkle_swim().dyed(0xE0A030);}if(i==3){return honeycomb_swim().dyed(0x3E7D5A);}if(i==4){return power_knit().dyed(0x27334A);}if(i==5){return microfibre();}if(i==6){return marl_knit();}return swim_knit().dyed(0x1F5C74);}
+int main(){
+    List<Tainted> a=args(24,8,400);List<int> q=new List<int>();for(int i=0;i<a.len();i+=1){if(let n=validate_int(a[i])){q.push(m_clamp(n,-1600,3000));}}if(q.len()<9){return 2;}
+    if(let dir=host_start_directory("read,write,create")){
+        Person p=person_from(1);Person w=new Person{name:p.name,build:build_(1660,100,99,97,104,112,96,300,60,1,104,100,2,88,98,34),face:p.face,hair:p.hair,wears:p.wears,feels:p.feels};
+        Outfit o=on_a_long_form(w);Fabric f=near_cloth(q[2]);if(q[0]==1){o.wear(bra(m_clamp(q[1],0,13),f));}else if(q[0]==2){o.wear(briefs(m_clamp(q[1],0,6),f));}else{o.wear(swimsuit(m_clamp(q[1],0,SUITS-1),f));}
+        o.stand(rest_joints());if(q[3]>=0){o.swims(35);if(q[3]>0){o.soak(fine().degrees(29).humid(45).sunny(850),q[3]*60);}}List<Outfit> l=new List<Outfit>();l.push(o);Stage_ s=stage_of(l);
+        for(int k=0;k<4&&k*5+9<=q.len();k+=1){int e=4+k*5;int wide=m_clamp(q[e+3],16,1600);int tall=m_clamp(q[e+4],16,1600);View_ v=look(p3(-1200,q[e+2]+90,q[e+1]*3+520),p3(-60,q[e+2],q[e+1]),q[e],wide,tall);if(q[e]>100){v=look(p3(-2600,q[e+2]+160,800),p3(0,q[e+2],q[e+1]),q[e],wide,tall);}
+            Pixmap m=picture(s,gallery(),v,0);bool kept=false;if(k==0){kept=png_write(dir,"near-0.png",m);}if(k==1){kept=png_write(dir,"near-1.png",m);}if(k==2){kept=png_write(dir,"near-2.png",m);}if(k==3){kept=png_write(dir,"near-3.png",m);}if(!kept){return 1;}}return 0;}
+    return 1;
+}

@@ -1,0 +1,64 @@
+// Keel sport: shells and ramps. A roof that is its own outside, and what stands about a great arch.
+//
+//   wrapped_shell(bowl,soup,from,to,4000,33000,23500,21000,5200,0xE4EAEC,8600,8000,6500);   one shell of a ring of them, triangles on a frame of tubes, from its front edge over and down to the ground
+//   ramp_tower(soup,foot,12500,6500,42000,door);                                            an open tower of ramps going round and round, a way out for a crowd, with a bridge to door at every turn
+//   thrust_block(soup,foot,along);                                                          the block of concrete that a great arch pushes against
+//
+// THE SHELLS are after the Melbourne Rectangular Stadium's: twenty single surfaces of interlocking triangles with no trusses, five to a quarter, of tubes 273 mm through with 508 mm at a shell's
+// edges, clad straight onto the frame in metal, glass and louvres (Australian Steel Institute, "AAMI Park"; Indesign). Which panels are which, how far a shell swells and where its foot is are supposed.
+const int SHELL_ROWS=14;const int SHELL_CROWN=8;const int FRAME_TUBE=137;const int EDGE_TUBE=254;
+struct Wrap_ { Bowl b;int from;int long_;int in_;int crown;int y_in;int y_crown;int rise;int ends;int wrap;int foot;
+    // u: twelfths of the way along; r: rows from the front edge. Where two shells meet they share a line, which comes right down to the ground.
+    P3 at_(int u,int r){int m=m_sin(u*2048/12);int reach=m_isqrt(m*16384);int near=self.crown-(self.crown-self.in_)*(self.ends+reach*(16384-self.ends)/16384)/16384;int o=0;int y=0;int top=self.y_crown+self.rise*m/16384;
+        if(r<=SHELL_CROWN){int t=r*4096/SHELL_CROWN;o=near+(self.crown-near)*r/SHELL_CROWN;y=self.y_in+(self.y_crown-self.y_in)*t/4096+self.rise*m/16384*(10+6*r/SHELL_CROWN)/16;}
+        else{int a=(r-SHELL_CROWN)*1024/(SHELL_ROWS-SHELL_CROWN);int foot=self.foot*m/16384;o=self.crown+(self.wrap+self.wrap*m/16384*3/10)*m_sin(a)/16384;y=foot+(top-foot)*m_cos(a)/16384;}
+        int e=u*self.long_;P3 p=self.b.at_(self.from+e/12,o,y);if(e%12==0){return p;}return p_mix(p,self.b.at_(self.from+e/12+1,o,y),e%12,12);}
+    // Even rows have their joints at every other twelfth from the end, odd ones half way between, so that the triangles interlock.
+    int joint_(int r,int j){if(r%2==0){return m_min(j*2,12);}return m_clamp(j*2-1,0,12);}
+}
+void panel_(Soup s,Wrap_ w,int rgb,int u0,int r0,int u1,int r1,int u2,int r2){if((u0==u1&&r0==r1)||(u1==u2&&r1==r2)||(u0==u2&&r0==r2)){return;}P3 a=w.at_(u0,r0);P3 c=w.at_(u1,r1);P3 d=w.at_(u2,r2);int row=m_min(r0,m_min(r1,r2));int which=dice(w.from*3+u0+u1+u2,row*7+r0+101);
+    int mat=PAINT;int tone=shade_by(rgb,93+which%9);if((row<2&&which>330)||(row>=SHELL_CROWN&&which>720)){mat=PANE;tone=0xFFFFFF;}else if(row>=SHELL_CROWN&&which>520){mat=METAL;tone=shade_by(0x9BA6AC,88+which%20);}
+    tri(s,0,mat,tone,p_add(a,0,240,0),0,0,p_add(c,0,240,0),9,0,p_add(d,0,240,0),9,9);if(mat!=PANE){tri(s,0,PAINT,0xBFC5C7,a,0,0,c,9,0,d,9,9);}}
+export void wrapped_shell(Bowl b,Soup s,int from,int to,int in_,int crown,int y_in,int y_crown,int rise,int rgb,int ends,int wrap,int foot){int long_=((to-from)%WAY+WAY)%WAY;Wrap_ w=new Wrap_{b:b,from:from,long_:long_,in_:in_,crown:crown,y_in:y_in,y_crown:y_crown,rise:rise,ends:ends,wrap:wrap,foot:foot};int white=0xEEF1F1;
+    for(int r=0;r<SHELL_ROWS;r+=1){for(int j=0;j<7;j+=1){int a=w.joint_(r,j);int c=w.joint_(r,j+1);int d=w.joint_(r+1,j);int e=w.joint_(r+1,j+1);
+            // The cross member goes the way that keeps every triangle nearly even-sided.
+            if(r%2==0){panel_(s,w,rgb,a,r,c,r,e,r+1);panel_(s,w,rgb,a,r,e,r+1,d,r+1);if(a!=e){tube(s,PAINT,white,w.at_(a,r),w.at_(e,r+1),FRAME_TUBE,FRAME_TUBE,6,false);}}
+            else{panel_(s,w,rgb,a,r,c,r,d,r+1);panel_(s,w,rgb,c,r,e,r+1,d,r+1);if(c!=d){tube(s,PAINT,white,w.at_(c,r),w.at_(d,r+1),FRAME_TUBE,FRAME_TUBE,6,false);}}
+            if(a!=d&&a!=0&&a!=12){tube(s,PAINT,white,w.at_(a,r),w.at_(d,r+1),FRAME_TUBE,FRAME_TUBE,6,false);}if(a!=c&&r>0){tube(s,PAINT,white,w.at_(a,r),w.at_(c,r),FRAME_TUBE,FRAME_TUBE,6,false);}}
+        tube(s,PAINT,white,w.at_(0,r),w.at_(0,r+1),EDGE_TUBE,EDGE_TUBE,10,false);}
+    for(int u=0;u<12;u+=1){tube(s,PAINT,white,p_add(w.at_(u,0),0,120,0),p_add(w.at_(u+1,0),0,120,0),EDGE_TUBE,EDGE_TUBE,10,false);tube(s,PAINT,white,w.at_(u,SHELL_ROWS),w.at_(u+1,SHELL_ROWS),EDGE_TUBE,EDGE_TUBE,10,false);}
+    P3 f=w.at_(0,SHELL_ROWS);tube(s,CONCRETE,0xB9B7B0,p_add(f,0,-300,0),p_add(f,0,900,0),900,620,12,false);
+    // Set back under the shells, a wall of glass to come in by.
+    for(int k=0;k<long_;k+=1){b.strip(s,PANE,0xFFFFFF,from+k,crown+1500,900,crown+1500,foot+1500);b.strip(s,CONCRETE,0xA9A8A3,from+k,crown+1500,0,crown+1500,900);if(k%6==0){P3 g=b.at_(from+k,crown+1500,0);tube(s,PAINT,0x5E676C,g,p_add(g,0,foot+1500,0),90,90,6,false);}}}
+// A TOWER OF RAMPS. Stadium Australia has four, which are its fire escapes (BVN). Its breadth, slope, columns and bridges are supposed.
+export void ramp_tower(Soup s,P3 o,int far,int near,int high,P3 door){P3 t=p_unit(p3(door.x-o.x,0,door.z-o.z));int first=0;int best=-(1<<40);for(int a=0;a<4096;a+=8){int d=m_cos(a)*t.x+m_sin(a)*t.z;if(d>best){best=d;first=a;}}int gap=m_len(p3(door.x-o.x,0,door.z-o.z));int n=32;int pitch=4300;int steps=high/pitch*n;int grey=0xC9C7C0;for(int k=0;k<steps;k+=1){int a=(first+k*4096/n)&4095;int c=(first+(k+1)*4096/n)&4095;int y=k*pitch/n;int z=(k+1)*pitch/n;
+        P3 p=p_add(o,near*m_cos(a)/16384,y,near*m_sin(a)/16384);P3 q=p_add(o,far*m_cos(a)/16384,y,far*m_sin(a)/16384);P3 u=p_add(o,far*m_cos(c)/16384,z,far*m_sin(c)/16384);P3 v=p_add(o,near*m_cos(c)/16384,z,near*m_sin(c)/16384);
+        quad(s,0,CONCRETE,grey,p,q,u,v,0,0,9,9);if(k>=n/8){quad(s,0,CONCRETE,shade_by(grey,82),p_add(p,0,-320,0),p_add(q,0,-320,0),p_add(u,0,-320,0),p_add(v,0,-320,0),0,0,9,9);}
+        quad(s,0,PLASTER,0xE3E3DE,p_add(q,0,-320,0),p_add(u,0,-320,0),p_add(u,0,1150,0),p_add(q,0,1150,0),0,0,9,9);quad(s,0,PLASTER,0xDAD9D3,p_add(p,0,-320,0),p_add(v,0,-320,0),p_add(v,0,1150,0),p_add(p,0,1150,0),0,0,9,9);}
+    for(int k=0;k<8;k+=1){int a=(first+k*512)&4095;P3 p=p_add(o,(near+350)*m_cos(a)/16384,0,(near+350)*m_sin(a)/16384);P3 q=p_add(o,(far-350)*m_cos(a)/16384,0,(far-350)*m_sin(a)/16384);int up=high/pitch*pitch-pitch+k*pitch/8;tube(s,CONCRETE,grey,p,p_add(p,0,up,0),330,330,10,false);tube(s,CONCRETE,grey,q,p_add(q,0,up,0),380,380,10,false);}
+    for(int y=pitch;y<high-pitch;y+=pitch){for(int side=-1;side<=1;side+=2){P3 a=p3(o.x+(t.x*(far-900)-t.z*side*2000)/16384,o.y+y,o.z+(t.z*(far-900)+t.x*side*2000)/16384);P3 c=p3(o.x+(t.x*gap-t.z*side*2000)/16384,o.y+y,o.z+(t.z*gap+t.x*side*2000)/16384);quad(s,0,PLASTER,0xE3E3DE,p_add(a,0,-320,0),p_add(c,0,-320,0),p_add(c,0,1150,0),p_add(a,0,1150,0),0,0,9,9);
+            if(side<0){P3 e=p3(-t.z*4000/16384,0,t.x*4000/16384);for(int h=0;h<2;h+=1){quad(s,0,CONCRETE,grey,p_add(a,0,-h*320,0),p_add(c,0,-h*320,0),p_add(c,e.x,-h*320,e.z),p_add(a,e.x,-h*320,e.z),0,0,9,9);}}}}}
+// Broad at the ground and leaning in to where the arch comes down on it. along: the level way the arch goes from here.
+export void thrust_block(Soup s,P3 o,P3 along){P3 t=p_unit(p3(along.x,0,along.z));List<P3> l=new List<P3>();for(int h=0;h<2;h+=1){int back=9000-h*4500;int front=6500-h*2500;int half=6200-h*1700;for(int k=0;k<4;k+=1){int x=front;if(k==1||k==2){x=-back;}int z=half;if(k>1){z=-half;}l.push(p3(o.x+(t.x*x-t.z*z)/16384,h*8200-300,o.z+(t.z*x+t.x*z)/16384));}}
+    for(int k=0;k<4;k+=1){quad(s,0,CONCRETE,0xBFBDB6,l[k],l[(k+1)%4],l[(k+1)%4+4],l[k+4],0,0,9,9);}quad(s,0,CONCRETE,0xC9C7C0,l[4],l[5],l[6],l[7],0,0,9,9);}
+// A ROOF OF CLOTH, hung under its steel and not laid over it: so many bays, each pulled up to a ridge along its middle and down to the trusses at its sides, so that it drains along them; and round the
+// inside a ring of clear foil on cables. After Western Sydney Stadium's: 56 bays of coated glass cloth that lets a seventh of the light through, and a ring of clear ETFE (LSAA). clear: how broad the ring is.
+export void cloth_roof(Bowl b,Soup s,int from,int to,int in_,int back,int y_in,int y_back,int bays,int tall,int clear,int rgb){int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}int ring=in_+clear;int y_ring=y_in+(y_back-y_in)*clear/(back-in_);
+    for(int j=0;j<bays;j+=1){int i0=from+long_*j/bays;int i1=from+long_*(j+1)/bays;P3 a=b.at_(i0,ring,y_ring);P3 c=b.at_(i1,ring,y_ring);P3 d=b.at_(i0,back,y_back);P3 e=b.at_(i1,back,y_back);int n=8;
+        // Taut cloth between a high line and a low one is a saddle: straightest at the edges, steepest by the ridge.
+        for(int k=0;k<n;k+=1){for(int q=0;q<6;q+=1){P3 v0=on_cloth_(a,c,d,e,k,q,n);P3 v1=on_cloth_(a,c,d,e,k+1,q,n);P3 v2=on_cloth_(a,c,d,e,k+1,q+1,n);P3 v3=on_cloth_(a,c,d,e,k,q+1,n);quad(s,0,PAINT,shade_by(rgb,97+dice(j,k)*6/1023),p_add(v0,0,25,0),p_add(v1,0,25,0),p_add(v2,0,25,0),p_add(v3,0,25,0),0,0,9,9);quad(s,0,PAINT,shade_by(rgb,96),v0,v1,v2,v3,0,0,9,9);}}
+        for(int i=i0;i<i1;i+=1){b.strip(s,PANE,0xFFFFFF,i,in_,y_in+60,ring,y_ring+60);b.strip(s,PAINT,0xE9ECEE,i,in_,y_in-200,in_,y_in+260);tube(s,METAL,0xC4C9CC,b.at_(i,in_,y_in),b.at_(i,ring,y_ring),14,14,4,false);}
+        // The truss at this bay's side stands over the cloth, out to the front edge, and its foot is a pair of struts from the back of the stand.
+        int parts_=9;for(int q=0;q<parts_;q+=1){P3 p0=b.at_(i0,in_+(back-in_)*q/parts_,y_in+(y_back-y_in)*q/parts_+150);P3 p1=b.at_(i0,in_+(back-in_)*(q+1)/parts_,y_in+(y_back-y_in)*(q+1)/parts_+150);int h0=350+(tall-350)*q/parts_;int h1=350+(tall-350)*(q+1)/parts_;
+            tube(s,PAINT,0xF0F2F2,p0,p1,140,140,8,false);tube(s,PAINT,0xF0F2F2,p_add(p0,0,h0,0),p_add(p1,0,h1,0),140,140,8,false);tube(s,PAINT,0xF0F2F2,p0,p_add(p1,0,h1,0),80,80,6,false);tube(s,PAINT,0xF0F2F2,p_add(p1,0,h1,0),p1,80,80,6,false);}
+        tube(s,PAINT,0xF0F2F2,b.at_(i0,back,y_back+150),b.at_(i0,back-2500,y_back-8500),230,230,10,false);tube(s,PAINT,0xF0F2F2,b.at_(i0,back,y_back+150+tall),b.at_(i0,back+3600,y_back-9000),150,150,8,false);}}
+P3 on_cloth_(P3 a,P3 c,P3 d,P3 e,int k,int q,int n){P3 p=p_mix(p_mix(a,c,k,n),p_mix(d,e,k,n),q,6);int m=n/2-m_abs(k-n/2);return p_add(p,0,1300*m/(n/2),0);}
+// A STAND ON BARE STEEL: raking beams under the rows, columns in front, between and behind, and ties. The place under it is open. rake: the level of its first and last rows.
+export void bare_frame(Bowl b,Soup s,int from,int to,int o0,int o1,int y0,int y1,int every,int rgb){int long_=((to-from)%WAY+WAY)%WAY;for(int k=0;k<=long_;k+=every){int i=from+k;P3 u=b.at_(i,o0,y0-1100);P3 v=b.at_(i,o1,y1-1100);girder(s,rgb,u,v,260,700,700);
+        for(int q=1;q<4;q+=1){int o=o0+(o1-o0)*(q*3-1)/9;int y=y0+(y1-y0)*(q*3-1)/9-1500;tube(s,PAINT,rgb,b.at_(i,o,0),b.at_(i,o,y),240,240,10,false);if(q==3){tube(s,PAINT,rgb,b.at_(i,o,y*45/100),b.at_(i,o1-300,y1-1500),170,170,8,false);tube(s,PAINT,rgb,b.at_(i,o,y*45/100),b.at_(i,o0+(o1-o0)*6/9,y0+(y1-y0)*6/9-1500),170,170,8,false);}}}
+    for(int k=0;k<long_;k+=1){int i=from+k;for(int q=2;q<4;q+=1){int o=o0+(o1-o0)*(q*3-1)/9;int y=(y0+(y1-y0)*(q*3-1)/9-1500)*45/100;tube(s,PAINT,rgb,b.at_(i,o,y),b.at_(i+1,o,y),110,110,6,false);}}}
+// A GREAT TRUSS in one span, square in section, from corner to corner over a roof that hangs from it, and the column under each end.
+export void span_truss(Soup s,P3 a,P3 c,int deep,int rgb,bool foot){int n=m_max(m_len(p_sub(c,a))/8000,4);P3 t=p_unit(p_sub(c,a));int x=-t.z*2200/16384;int z=t.x*2200/16384;for(int k=0;k<n;k+=1){for(int side=-1;side<=1;side+=2){P3 p=p_add(p_mix(a,c,k,n),x*side,0,z*side);P3 q=p_add(p_mix(a,c,k+1,n),x*side,0,z*side);P3 pt=p_add(p,0,deep,0);P3 qt=p_add(q,0,deep,0);
+            tube(s,PAINT,rgb,p,q,330,330,10,false);tube(s,PAINT,rgb,pt,qt,330,330,10,false);tube(s,PAINT,rgb,p,pt,170,170,6,false);if(k%2==0){tube(s,PAINT,rgb,p,qt,190,190,6,false);}else{tube(s,PAINT,rgb,pt,q,190,190,6,false);}
+            if(side<0){tube(s,PAINT,rgb,p,p_add(p,-x*side*2,0,-z*side*2),120,120,6,false);tube(s,PAINT,rgb,pt,p_add(pt,-x*side*2,0,-z*side*2),120,120,6,false);tube(s,PAINT,rgb,pt,p_add(qt,-x*side*2,0,-z*side*2),110,110,6,false);}}}
+    if(foot){tube(s,PAINT,rgb,p3(a.x,0,a.z),p_add(a,0,deep,0),900,900,16,true);}}

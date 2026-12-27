@@ -60,6 +60,7 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/flame` | A burning jet: seen through, shining on what is near, bending the air behind it. By eye |
 | `render/decals` | Roundels, letters and stencils on a painted skin, sharper than the paint drawings and never back to front |
+| `render/floods` | Floodlights: banks that light a field evenly, and how bright the sky is after sunset |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
