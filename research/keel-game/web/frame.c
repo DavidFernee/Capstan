@@ -3,6 +3,7 @@
  *
  * What a call makes is dropped at the next, except by open and take, which make a game. A page makes a new one of these for every save that it opens, and
  * goes on with the old one if the save is refused, so memory never grows. */
+#define CAP_PROGRAM_ENTRY      /* a page has no program to begin, so no process to check first */
 #include "capstan_rt.h"
 static int64_t *cap_validate_int(CapStr *t) { /* the same as the Capstan runtime's: plain decimal in 64 bits, with no leading noughts and no "-0" */
     int64_t i = 0, v = 0; bool less = false;
@@ -46,4 +47,11 @@ API(show) int32_t *show(void) {
     for (int64_t i = 0; i < m; i++) { CapStr *s = cv_fn_page_words(the, 2, i); o[2 + n + 2 * i] = (int32_t)(uintptr_t)s->data; o[3 + n + 2 * i] = (int32_t)s->len; }
     return o;
 }
+#ifdef STAGE
+/* What the shared renderer draws, each a list with its length before it. */
+static int32_t *listed(CapList *l) { int32_t *o = cap_alloc((size_t)(l->len + 1) * 4); o[0] = (int32_t)l->len; for (int64_t i = 0; i < l->len; i++) o[1 + i] = (int32_t)l->items[i].i; return o; }
+API(shapes) int shapes(void) { if (!the) cap_stop(-6); cap_sealed = false; int n = (int)cv_fn_page_shapes(the); mark_ = cap_top; return n; }
+API(shape) int32_t *shape(int i) { fresh(); return listed(cv_fn_page_shape(the, i)); }
+API(stage) int32_t *stage(void) { fresh(); return listed(cv_fn_page_stage(the)); }
+#endif
 API(stopped) int stopped(void) { return cap_stopped_at; }

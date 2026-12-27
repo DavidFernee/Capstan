@@ -1,0 +1,178 @@
+// The finish a camera gives: hollows darkened, a glow about what is bright, and the curve and colour of film. From research/keel-live/light.js.
+
+// Constants of the hollows: the part of the picture that this eye has; near, far, and half how wide and high it sees; two dots, and how many dots there are; and near and far of what is held close.
+// Hollows are worked out from depth alone at half size: how much of the sky each dot could see past what stands close about it, near and far.
+const int DR_FRONT = 60;                   // depths under this, in thousandths, are things held close, drawn in a slice of their own
+KeelTone dr_away(KeelShade s, KeelTone d) {
+    KeelTone held = d.under(DR_FRONT);
+    KeelTone e = d.mixed(d.times(s.millionths(16666667)), held);
+    KeelTone near = s.constant(1).x();
+    KeelTone far = s.constant(1).y();
+    return near.times(far).over(far.minus(e.times(far.minus(near))));
+}
+KeelTone dr_hollow_deep(KeelShade s, KeelTone u) { KeelTone pane = s.constant(0); return s.see_level(0, dr_flat(pane.x().plus(u.x().times(pane.z())), pane.y().plus(u.y().times(pane.w()))), s.number(0)).x(); }
+// What is seen at the middle of the dot that a place falls in: a place between dots, with one dot's depth, would seem to lie above or below its own ground.
+KeelTone dr_spot(KeelShade s, KeelTone place, KeelTone mine) {
+    KeelTone dots = s.constant(2);
+    KeelTone u = place.times(dots.part("zwzw")).floor().add(500).times(dots.part("xyxy")).by(500);
+    KeelTone d = dr_hollow_deep(s, u);
+    KeelTone other = d.under(DR_FRONT).minus(mine).bare().above(500);
+    KeelTone z = dr_away(s, d);
+    KeelTone half = s.constant(1);
+    KeelTone c = u.by(2000).add(-1000);
+    return s.join(c.x().times(half.z()).times(z), c.y().times(half.w()).times(z), z, s.number(0)).mixed(s.three(0, 0, 1000000), other);
+}
+KeelTone dr_arccosine(KeelTone a) { return a.from_shade().millionths(1570796).minus(a.arcsine()); }
+export KeelShade dr_hollow_pixels(int slices, int steps) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(1, 3, see);
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone at = s.input(0).plus(s.constant(2).by(250)).times(s.three(1000, 1000, 0));      // the middle of a dot, not where four meet
+    KeelTone d0 = dr_hollow_deep(s, at);
+    KeelTone mine = d0.under(DR_FRONT);
+    KeelTone z = dr_away(s, d0);
+    KeelTone o = s.hold(one);
+    s.when(d0.under(1000).times(z.under(400000)));
+    KeelTone p = dr_spot(s, at, mine);
+    KeelTone e = s.constant(2);
+    KeelTone right = dr_flat(e.x(), zero);
+    KeelTone up = dr_flat(zero, e.y());
+    KeelTone dx = dr_spot(s, at.plus(right), mine).minus(p);
+    KeelTone dX = p.minus(dr_spot(s, at.minus(right), mine));
+    KeelTone dy = dr_spot(s, at.plus(up), mine).minus(p);
+    KeelTone dY = p.minus(dr_spot(s, at.minus(up), mine));
+    dx = dx.mixed(dX, dX.z().bare().below(dx.z().bare()));
+    dy = dy.mixed(dY, dY.z().bare().below(dy.z().bare()));
+    KeelTone n = dy.cross(dx).unit();
+    n = n.times(n.dot(p).above(0).by(-2000).add(1000));
+    KeelTone V = p.unit().turned();
+    KeelTone t = s.where().floor().by(500).fraction().by(2000);
+    KeelTone t2 = t.x().plus(t.y()).by(500).fraction().by(2000);
+    KeelTone j = t.x().by(2000).plus(t2).add(500).by(250);
+    KeelTone open = s.hold(zero);
+    KeelTone r1 = z.by(30).at_least(180).at_most(2500).mixed(s.number(80), mine);
+    KeelTone r2 = z.by(140).at_least(1400).at_most(14000).mixed(s.number(250), mine);
+    KeelTone k = s.repeat(slices);
+    KeelTone g = k.plus(j).times(s.millionths(3141593 / slices));
+    KeelTone d = dr_flat(g.cosine(), g.sine());
+    KeelTone T = d.minus(V.times(d.dot(V))).unit();
+    KeelTone B = T.cross(V).unit();
+    KeelTone m0 = n.minus(B.times(n.dot(B)));
+    KeelTone ln = m0.length();
+    KeelTone m = m0.over(ln.at_least(1));
+    KeelTone gam = dr_arccosine(m.dot(V)).times(m.dot(T).under(0).by(-2000).add(1000));
+    KeelTone quarter = s.millionths(1570796);
+    KeelTone sg = s.repeat(2).by(2000).add(-1000);
+    KeelTone best = s.hold(s.number(-1000));
+    KeelTone going = s.hold(one);
+    KeelTone i = s.repeat(steps);
+    s.when(going);
+    KeelTone jump = j.by(7000).plus(k.by(370)).fraction();
+    KeelTone f = i.plus(jump).times(s.millionths(1000000 / steps));
+    KeelTone near = i.under((steps + 1) / 2 * 1000 - 500);
+    KeelTone r = r1.mixed(r2, f.times(f)).mixed(r1.times(i.add(350).plus(j.by(500))).times(s.millionths(333333)), near);
+    KeelTone u = at.plus(d.times(sg).times(r.over(z).by(500).at_most(300)).over(s.constant(1).part("zwzw").at_least(1)).times(s.three(1000, 1000, 0)));
+    KeelTone in = u.least(one.minus(u));
+    s.when(in.x().least(in.y()).under(0));
+    s.set(going, zero);
+    s.otherwise();
+    KeelTone v = dr_spot(s, u, mine).minus(p);
+    KeelTone l = v.length();
+    KeelTone c = v.dot(V).over(l.at_least(1));
+    s.set(best, best.most(s.number(-1000).mixed(c, one.minus(l.ramp_to(r2.by(350), r2.by(1100))))));
+    s.close();
+    s.close();
+    s.close();
+    KeelTone h = sg.times(dr_arccosine(best)).minus(gam);
+    KeelTone a = gam.plus(h.most(quarter.turned()).mixed(h.least(quarter), sg.above(0)));
+    s.set(open, open.plus(ln.by(250).times(gam.cosine().minus(a.by(2000).minus(gam).cosine()).plus(a.by(2000).times(gam.sine())))));
+    s.close();
+    s.close();
+    s.set(o, open.times(s.millionths(1000000 / slices)).held().mixed(one, z.ramp(120000, 400000)));
+    s.close();
+    s.colour(o);
+    return s;
+}
+// Half the size and softened, for the glow. first: from the picture itself, where a few dots may be far brighter than all about them.
+export KeelShade dr_shrink_pixels(bool first) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(1, 3, see);
+    KeelTone c = s.number(0);
+    for (int y = -1; y <= 1; y += 1) {
+        for (int x = -1; x <= 1; x += 1) {
+            int w = 1;
+            if (x == 0) { w = 2; }
+            if (y == 0) { w = w * 2; }
+            KeelTone t = s.see_level(0, s.input(0).plus(s.constant(2).times(s.three(x * 1300, y * 1300, 0))), s.number(0)).at_least(0).at_most(60000);
+            if (first) { t = t.over(t.x().most(t.y()).most(t.z()).by(50).add(1000)); }
+            c = c.plus(t.times(s.millionths(w * 62500)));
+        }
+    }
+    s.colour(s.join(c.x(), c.y(), c.z(), s.number(1000)));
+    return s;
+}
+KeelTone dr_bright(KeelTone c) { return c.dot(c.from_shade().three_millionths(212600, 715200, 72200)); }
+KeelTone dr_film(KeelTone x, KeelTone contrast) {
+    KeelShade s = x.from_shade();
+    KeelTone e = x.at_least(0).plus(s.millionths(1)).over(s.number(180)).log2();
+    KeelTone bend = e.bare().times(s.number(215).mixed(s.number(150), e.under(0))).raised(1550).add(1000);
+    return e.over(bend).times(contrast).exp2().by(180);
+}
+// Constants: 2 one dot (x, y), clock, how much grain; 3 exposure, glow, contrast. Pictures: the scene, its hollows, its depth, and four of the glow.
+export KeelShade dr_film_pixels(bool hollows, bool glows) {
+    int count = 3;
+    if (glows) { count = 7; }
+    List<KeelSeen> see = new List<KeelSeen>();
+    for (int i = 0; i < count; i += 1) { see.push(KeelSeen.Flat); }
+    KeelShade s = keel_pixels(1, 4, see);
+    KeelTone zero = s.number(0);
+    KeelTone one = s.number(1000);
+    KeelTone at = s.input(0);
+    KeelTone dot = s.constant(2);
+    KeelTone right = dr_flat(dot.x(), zero);
+    KeelTone up = dr_flat(zero, dot.y());
+    KeelTone c = s.see_level(0, at, zero);
+    KeelTone n0 = s.see_level(0, at.plus(right), zero);
+    KeelTone n1 = s.see_level(0, at.minus(right), zero);
+    KeelTone n2 = s.see_level(0, at.plus(up), zero);
+    KeelTone n3 = s.see_level(0, at.minus(up), zero);
+    KeelTone lo = c.least(n0.least(n1)).least(n2.least(n3));
+    KeelTone hi = c.most(n0.most(n1)).most(n2.most(n3));
+    // A little sharper, but never past what is beside it.
+    c = c.plus(c.by(4000).minus(n0).minus(n1).minus(n2).minus(n3).by(140).over(dr_bright(c).by(600).add(1000))).most(lo).least(hi);
+    if (hollows) {
+        // The hollows are at half size: the four about each dot are taken by how near their depth is to its own.
+        KeelTone d = s.see_level(2, at, zero).x();
+        KeelTone back = s.finest(DR_ONE + 42950).minus(d);
+        KeelTone sum = zero;
+        KeelTone all = zero;
+        for (int i = 0; i < 4; i += 1) {
+            KeelTone v = at.plus(dot.times(s.three((i & 1) * 2000 - 1000, (i >> 1) * 2000 - 1000, 0)));
+            KeelTone b = s.finest(DR_ONE + 42950).minus(s.see_level(2, v, zero).x());
+            KeelTone k = one.over(back.over(b).add(-1000).bare().plus(s.millionths(10)));
+            sum = sum.plus(s.see_level(1, v, zero).x().times(k));
+            all = all.plus(k);
+        }
+        KeelTone a = sum.over(all).mixed(one, d.above(999).times(one.minus(d.under(1000))));
+        c = c.times(a.mixed(one, dr_bright(c).by(100).at_most(450).times(one.minus(a)))).times(s.three(1050, 990, 950).mixed(one, a));
+    }
+    KeelTone set = s.constant(3);
+    if (glows) {
+        KeelTone b = s.see_level(3, at, zero).by(340).plus(s.see_level(4, at, zero).by(280)).plus(s.see_level(5, at, zero).by(220)).plus(s.see_level(6, at, zero).by(160));
+        c = c.mixed(b, set.y());
+    }
+    KeelTone q = at.add(-500);
+    c = c.times(one.minus(q.x().times(q.x()).plus(q.y().times(q.y())).by(300))).times(set.x());
+    KeelTone l = dr_bright(c);
+    c = c.mixed(l, l.ramp(1000, 9000).by(350).add(20));
+    KeelTone lum = dr_bright(c);
+    KeelTone f = dr_film(c, set.z()).mixed(c.times(dr_film(lum, set.z())).over(lum.plus(s.millionths(10))), s.number(350)).held();
+    KeelTone shown = f.raised(417).by(1055).add(-55).mixed(f.by(12920), f.under(3));
+    KeelTone grain = s.where().floor().times(s.three(1000, 1000, 0)).plus(s.three(0, 0, 1000).times(dot.z())).dice().x().add(-500).times(dot.w());
+    KeelTone o = shown.plus(grain).held();
+    s.colour(s.join(o.x(), o.y(), o.z(), one));
+    return s;
+}

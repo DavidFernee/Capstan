@@ -1,0 +1,366 @@
+// Flotsam: forms. What is to be seen: a clinker dinghy and her oars, crates, ferries, a light and the hills round the bay. Made once, when a game begins.
+//
+// Millimetres. A bow is along -z, the right side along +x, still water at nought. Every size is SUPPOSED, from the usual ones of such things: nobody's boat, and no company's ferry.
+// Under a thousand: stands where it was made. The others are put about.
+export const int F_DINGHY = 1001;
+export const int F_OAR = 1002;
+export const int F_CRATE = 1003;
+export const int F_FERRY = 1004;
+export const int F_BUOY = 1005;
+export const int F_LAND = 6;
+export const int F_LIGHT = 7;
+const int VARNISH = 0xB9793C;
+const int PALE_WOOD = 0xC99A5E;
+
+export bool flotsam_forms(KeelStage s) {
+    s.ways(flotsam_stroke());
+    return s.shape(F_DINGHY, 600, f_dinghy()) && s.shape(F_OAR, 300, f_oar()) && s.shape(F_CRATE, 300, f_crate()) && s.shape(F_FERRY, 2000, f_ferry())
+        && s.shape(F_BUOY, 600, f_buoy()) && s.shape(F_LAND, 6000, f_land()) && s.shape(F_LIGHT, 6000, f_lighthouse());
+}
+
+// ---- hulls ----
+// Eight stations, stem to stern: half her breadth at the rail, how high the rail is, how low the keel is, and where each station is.
+struct Lines { List<int> at_; List<int> half; List<int> rail; List<int> keel; int full; }
+List<int> f_eight(int a, int b, int c, int d, int e, int f, int g, int h) {
+    List<int> l = new List<int>();
+    l.push(a); l.push(b); l.push(c); l.push(d); l.push(e); l.push(f); l.push(g); l.push(h);
+    return l;
+}
+// Between stations, smoothly. t: 0 at the first, 7168 at the last.
+int f_line(List<int> l, int t) {
+    int i = m_clamp(t / 1024, 0, 6);
+    int f = m_clamp(t - i * 1024, 0, 1024);
+    int a = l[m_max(i - 1, 0)]; int b = l[i]; int c = l[i + 1]; int d = l[m_min(i + 2, 7)];
+    int g = f * f / 1024;
+    int h = g * f / 1024;
+    return (a * (2 * g - f - h) + b * (2048 - 5 * g + 3 * h) + c * (f + 4 * g - 3 * h) + d * (h - g)) / 2048;
+}
+// A place on her side. u: 0 at the keel, 1024 at the rail; out: so far outside her skin.
+P3 f_side(Lines l, int t, int u, int side, int out) {
+    int half = f_line(l.half, t);
+    int keel = f_line(l.keel, t);
+    int rail = f_line(l.rail, t);
+    int turn = u;
+    // The bilge: out quickly, then up. A full boat is rounder.
+    int wide = m_sin(turn) * l.full / 1024 + u * 16 * (1024 - l.full) / 1024;
+    int high = 16384 - m_cos(turn);
+    return p3(side * (half * wide / 16384 + out), keel + (rail - keel) * high / 16384 - out / 3, f_line(l.at_, t));
+}
+Lines f_dinghy_lines() {
+    return new Lines{at_: f_eight(-1790, -1540, -1180, -640, 0, 620, 1180, 1620), half: f_eight(18, 215, 432, 620, 690, 672, 590, 470),
+        rail: f_eight(610, 540, 460, 375, 330, 332, 372, 425), keel: f_eight(120, -60, -135, -160, -165, -160, -135, -90), full: 900};
+}
+const int STRAKES = 9;
+Soup f_dinghy() {
+    Soup s = soup();
+    Lines l = f_dinghy_lines();
+    int n = 28;
+    for (int side = -1; side <= 1; side += 2) {
+        for (int k = 0; k < STRAKES; k += 1) {
+            // Every plank laps over the one below it, and its lower edge stands out by its own thickness.
+            int low = k * 1024 / STRAKES;
+            int high = (k + 1) * 1024 / STRAKES;
+            int paint = VARNISH + (k * 5 % 3) * 0x040302;
+            if (k == STRAKES - 1) { paint = 0x1F4E63; }
+            int skin = group(s);
+            int lip = group(s);
+            int inner = group(s);
+            for (int i = 0; i < n; i += 1) {
+                int a = i * 7168 / n;
+                int b = (i + 1) * 7168 / n;
+                quad(s, skin, ST_POLISHED, paint, f_side(l, a, low, side, 13), f_side(l, b, low, side, 13), f_side(l, b, high, side, 2), f_side(l, a, high, side, 2), 0, 0, 0, 0);
+                quad(s, lip, ST_POLISHED, gf_shade(paint, 60), f_side(l, a, low, side, 13), f_side(l, b, low, side, 13), f_side(l, b, low, side, 0), f_side(l, a, low, side, 0), 0, 0, 0, 0);
+                quad(s, inner, ST_POLISHED, 0xA87343, f_side(l, a, low, side, -8), f_side(l, b, low, side, -8), f_side(l, b, high, side, -14), f_side(l, a, high, side, -14), 0, 0, 0, 0);
+            }
+        }
+        // Ribs, bent in hot; and the rail on top.
+        for (int i = 2; i < 17; i += 1) {
+            List<P3> rib = new List<P3>();
+            for (int k = 0; k <= 8; k += 1) { rib.push(f_side(l, i * 7168 / 17, 30 + k * 960 / 8, side, -18)); }
+            f_lath(s, rib, 11, 7, 0xBE8B52);
+        }
+        List<P3> rail = new List<P3>();
+        for (int i = 0; i <= 24; i += 1) { P3 p = f_side(l, i * 7168 / 24, 1024, side, 2); rail.push(p_add(p, 0, 10, 0)); }
+        sweep(s, ST_POLISHED, PALE_WOOD, rail, 22, 15);
+        // The rowlock: a block on the rail, and a horn of brass each side of the oar.
+        box(s, ST_POLISHED, PALE_WOOD, p3(side * 700, 338, 0), 26, 16, 110);
+        for (int e = -1; e <= 1; e += 2) { tube(s, ST_STEEL, 0xB08D4A, p3(side * 700, 345, e * 12), p3(side * 700, 400, e * 34), 8, 7, 8, true); }
+    }
+    // Stem, keel and the skeg aft.
+    List<P3> spine = new List<P3>();
+    spine.push(p3(0, 660, -1812));
+    spine.push(p3(0, 420, -1812));
+    for (int i = 0; i <= 14; i += 1) { P3 p = f_side(l, i * 7168 / 14, 0, 1, 0); spine.push(p3(0, p.y - 14, p.z - 12 * (14 - i) / 14)); }
+    sweep(s, ST_POLISHED, 0x8A5730, spine, 20, 28);
+    face(s, ST_POLISHED, 0x8A5730, p3(0, -100, 1640), p3(0, -230, 1600), p3(0, -200, 500), p3(0, -160, 500), 0, 0, 0, 0);
+    // The transom.
+    for (int e = 0; e < 2; e += 1) {
+        int z = 1622 - e * 24;
+        for (int i = 0; i < 12; i += 1) {
+            P3 a = f_side(l, 7168, i * 1024 / 12, 1, 0);
+            P3 b = f_side(l, 7168, (i + 1) * 1024 / 12, 1, 0);
+            quad(s, 0, ST_POLISHED, 0x9A6233, p3(-a.x, a.y, z), p3(a.x, a.y, z), p3(b.x, b.y, z), p3(-b.x, b.y, z), 0, 0, 0, 0);
+        }
+    }
+    P3 top = f_side(l, 7168, 1024, 1, 0);
+    box(s, ST_POLISHED, PALE_WOOD, p3(0, top.y + 14, 1612), top.x, 16, 24);
+    // What one sits on, and what one's feet push at.
+    f_seat(s, l, -356, 130, 172);
+    f_seat(s, l, -1090, 110, 215);
+    f_seat(s, l, 1340, 210, 190);
+    box(s, ST_POLISHED, PALE_WOOD, p3(0, 85, F_PLATE + 45), 380, 55, 14);
+    for (int i = -3; i <= 3; i += 1) { box(s, ST_BOARDS, 0xA98358, p3(i * 92, -98 + i * i * 5, 100), 41, 7, 1150 - i * i * 45); }
+    // A rope coiled in the bow.
+    List<P3> coil = new List<P3>();
+    for (int i = 0; i <= 44; i += 1) { int r = 120 - i / 11 * 8; coil.push(p3(r * m_cos(i * 4096 / 11) / 16384, 238 + i / 11 * 17, -1100 + r * m_sin(i * 4096 / 11) / 16384)); }
+    for (int i = 0; i < 44; i += 1) { tube(s, ST_CLOTH, 0xCFC09A, coil[i], coil[i + 1], 9, 9, 6, false); }
+    return s;
+}
+void f_lath(Soup s, List<P3> path, int w, int h, int rgb) {
+    int g = group(s);
+    for (int i = 0; i + 1 < path.len(); i += 1) {
+        P3 a = path[i];
+        P3 b = path[i + 1];
+        quad(s, g, ST_POLISHED, rgb, p_add(a, 0, 0, -w), p_add(a, 0, 0, w), p_add(b, 0, 0, w), p_add(b, 0, 0, -w), 0, 0, 0, 0);
+        for (int e = -1; e <= 1; e += 2) { quad(s, 0, ST_POLISHED, gf_shade(rgb, 80), p_add(a, 0, 0, e * w), p_add(b, 0, 0, e * w), p_add(b, h, -h, e * w), p_add(a, h, -h, e * w), 0, 0, 0, 0); }
+    }
+}
+// Across from side to side at that height: found by looking for where her side is.
+void f_seat(Soup s, Lines l, int z, int deep, int y) {
+    int t = 0;
+    while (t < 7168 && f_line(l.at_, t) < z) { t += 32; }
+    int u = 0;
+    while (u < 1024 && f_side(l, t, u, 1, 0).y < y) { u += 8; }
+    box(s, ST_POLISHED, PALE_WOOD, p3(0, y, z), f_side(l, t, u, 1, 0).x - 16, 14, deep);
+}
+// Along +x from the pin at nought: the blade, and the handle on the other side.
+Soup f_oar() {
+    Soup s = soup();
+    tube(s, ST_POLISHED, 0xD2A76B, p3(-640, 0, 0), p3(-510, 0, 0), 16, 17, 12, true);
+    tube(s, ST_POLISHED, 0xD2A76B, p3(-510, 0, 0), p3(-90, 0, 0), 23, 24, 12, true);
+    tube(s, ST_CLOTH, 0x5B3A24, p3(-90, 0, 0), p3(70, 0, 0), 28, 28, 12, true);
+    tube(s, ST_POLISHED, 0xD2A76B, p3(70, 0, 0), p3(1260, 0, 0), 24, 17, 12, false);
+    // The blade stands on edge in the water: high, and thin fore and aft.
+    int g = group(s);
+    int n = 10;
+    for (int e = -1; e <= 1; e += 2) {
+        for (int i = 0; i < n; i += 1) {
+            int a = f_blade(i); int b = f_blade(i + 1);
+            int xa = 1180 + i * 580 / n; int xb = 1180 + (i + 1) * 580 / n;
+            int rgb = 0xD2A76B;
+            if (i > n * 2 / 3) { rgb = 0xF0EDE2; }
+            for (int k = -1; k <= 1; k += 2) {
+                quad(s, g, ST_POLISHED, rgb, p3(xa, 0, e * (18 - i)), p3(xb, 0, e * (17 - i)), p3(xb, k * b, e * 4), p3(xa, k * a, e * 4), 0, 0, 0, 0);
+            }
+        }
+    }
+    face(s, ST_POLISHED, 0xF0EDE2, p3(1760, -70, -4), p3(1760, 70, -4), p3(1760, 70, 4), p3(1760, -70, 4), 0, 0, 0, 0);
+    return s;
+}
+int f_blade(int i) { return m_min(20 + i * 14, 72); }
+
+// ---- what floats ----
+Soup f_crate() {
+    Soup s = soup();
+    int x = 330; int y = 240; int z = 260;
+    // Boards inside a frame, with gaps that show the dark between them.
+    box(s, ST_DULL, 0x2A1D12, p3(0, 0, 0), x - 26, y - 26, z - 26);
+    for (int i = 0; i < 4; i += 1) {
+        int h = -y + y / 4 + i * y / 2;
+        int wood = 0xB98A55 + (i * 7 % 4) * 0x060504;
+        for (int e = -1; e <= 1; e += 2) {
+            box(s, ST_BOARDS, wood, p3(0, h, e * (z - 14)), x - 8, y / 4 - 5, 11);
+            box(s, ST_BOARDS, wood, p3(e * (x - 14), h, 0), 11, y / 4 - 5, z - 8);
+            box(s, ST_BOARDS, gf_shade(wood, 104), p3(0, e * (y - 14), -z + z / 4 + i * z / 2), x - 8, 11, z / 4 - 5);
+        }
+    }
+    for (int a = -1; a <= 1; a += 2) {
+        for (int b = -1; b <= 1; b += 2) {
+            box(s, ST_BOARDS, 0x9A7044, p3(a * (x - 32), 0, b * (z + 6)), 34, y, 12);
+            box(s, ST_BOARDS, 0x9A7044, p3(0, a * (y - 34), b * (z + 6)), x - 68, 34, 12);
+            box(s, ST_BOARDS, 0x9A7044, p3(a * (x + 6), b * (y - 34), 0), 12, 34, z);
+            box(s, ST_BOARDS, 0x9A7044, p3(a * (x - 46), b * (y + 6), 0), 34, 12, z);
+        }
+        List<P3> brace = new List<P3>();
+        brace.push(p3(-x + 70, -y + 62, a * (z + 7)));
+        brace.push(p3(x - 70, y - 62, a * (z + 7)));
+        tube(s, ST_BOARDS, 0x9A7044, brace[0], brace[1], 26, 26, 4, true);
+    }
+    return s;
+}
+Soup f_buoy() {
+    Soup s = soup();
+    int red = 0xC9281E;
+    tube(s, ST_DULL, red, p3(0, -500, 0), p3(0, -60, 0), 500, 780, 20, false);
+    tube(s, ST_DULL, red, p3(0, -60, 0), p3(0, 420, 0), 780, 760, 20, false);
+    tube(s, ST_DULL, gf_shade(red, 85), p3(0, 420, 0), p3(0, 470, 0), 760, 640, 20, true);
+    for (int i = 0; i < 4; i += 1) {
+        P3 a = p3(480 * m_cos(i * 1024) / 16384, 460, 480 * m_sin(i * 1024) / 16384);
+        P3 b = p3(150 * m_cos(i * 1024) / 16384, 2300, 150 * m_sin(i * 1024) / 16384);
+        tube(s, ST_STEEL, red, a, b, 34, 28, 8, true);
+        P3 c = p3(480 * m_cos(i * 1024 + 1024) / 16384, 460, 480 * m_sin(i * 1024 + 1024) / 16384);
+        P3 d = p3(150 * m_cos(i * 1024 + 1024) / 16384, 2300, 150 * m_sin(i * 1024 + 1024) / 16384);
+        tube(s, ST_STEEL, red, p_mix(a, b, 1, 2), p_mix(c, d, 1, 2), 20, 20, 6, false);
+    }
+    tube(s, ST_DULL, red, p3(0, 2300, 0), p3(0, 2760, 0), 260, 260, 16, true);
+    tube(s, ST_GLASS, 0xFFFFFF, p3(0, 2760, 0), p3(0, 2980, 0), 90, 80, 12, true);
+    return s;
+}
+
+// ---- ferries ----
+Lines f_ferry_lines() {
+    return new Lines{at_: f_eight(-7900, -6900, -5300, -2600, 500, 3800, 6200, 7600), half: f_eight(40, 820, 1720, 2350, 2500, 2440, 2150, 1650),
+        rail: f_eight(2350, 2120, 1850, 1600, 1480, 1480, 1540, 1620), keel: f_eight(300, -600, -950, -1050, -1050, -1000, -800, -350), full: 960};
+}
+Soup f_ferry() {
+    Soup s = soup();
+    Lines l = f_ferry_lines();
+    int n = 30;
+    int m = 10;
+    int white = 0xE9E6DC;
+    int ochre = 0xD99A28;
+    for (int side = -1; side <= 1; side += 2) {
+        int g = group(s);
+        int inside = group(s);
+        for (int k = 0; k < m; k += 1) {
+            int low = k * 1024 / m;
+            int high = (k + 1) * 1024 / m;
+            for (int i = 0; i < n; i += 1) {
+                int a = i * 7168 / n;
+                int b = (i + 1) * 7168 / n;
+                int paint = 0x24503F;
+                if (k < 6) { paint = 0x7A2A20; }
+                if (k == 9) { paint = white; }
+                quad(s, g, ST_STEEL, paint, f_side(l, a, low, side, 0), f_side(l, b, low, side, 0), f_side(l, b, high, side, 0), f_side(l, a, high, side, 0), 0, 0, 0, 0);
+                if (k == 9) { quad(s, inside, ST_STEEL, white, f_side(l, a, low, side, -60), f_side(l, b, low, side, -60), f_side(l, b, high, side, -60), f_side(l, a, high, side, -60), 0, 0, 0, 0); }
+            }
+        }
+        List<P3> rail = new List<P3>();
+        List<P3> belt = new List<P3>();
+        for (int i = 0; i <= 26; i += 1) {
+            P3 p = f_side(l, i * 7168 / 26, 1024, side, 0);
+            rail.push(p_add(p, 0, 30, 0));
+            belt.push(p_add(f_side(l, i * 7168 / 26, 910, side, 50), 0, 0, 0));
+        }
+        sweep(s, ST_POLISHED, 0x8E5A30, rail, 75, 40);
+        sweep(s, ST_RUBBER, 0x1C1C1E, belt, 60, 75);
+        for (int i = 0; i < 6; i += 1) { P3 p = f_side(l, 1500 + i * 950, 800, side, 130); f_tyre(s, p, side); }
+    }
+    // Her deck, and the stern.
+    int deck = 0;
+    for (int i = 0; i < n; i += 1) {
+        P3 a = f_side(l, i * 7168 / n, 880, 1, -40);
+        P3 b = f_side(l, (i + 1) * 7168 / n, 880, 1, -40);
+        quad(s, deck, ST_BOARDS, 0x9C8566, p3(-a.x, a.y, a.z), p3(a.x, a.y, a.z), p3(b.x, b.y, b.z), p3(-b.x, b.y, b.z), 0, 0, 0, 0);
+    }
+    for (int i = 0; i < 10; i += 1) {
+        P3 a = f_side(l, 7168, i * 1024 / 10, 1, 0);
+        P3 b = f_side(l, 7168, (i + 1) * 1024 / 10, 1, 0);
+        int paint = 0x24503F;
+        if (i < 6) { paint = 0x7A2A20; }
+        quad(s, 0, ST_STEEL, paint, p3(-a.x, a.y, 7600), p3(a.x, a.y, 7600), p3(b.x, b.y, 7600), p3(-b.x, b.y, 7600), 0, 0, 0, 0);
+    }
+    f_saloon(s, p3(0, 1250, 900), 1720, 2150, 4300, white, ochre, 9);
+    f_saloon(s, p3(0, 3500, -1500), 1050, 1900, 1050, white, ochre, 2);
+    // The top deck: seats, rails, a funnel, a mast and a ring to throw.
+    for (int i = 0; i < 5; i += 1) { box(s, ST_POLISHED, 0x9A6233, p3(0, 3800, 700 + i * 850), 1150, 40, 190); box(s, ST_POLISHED, 0x9A6233, p3(0, 4060, 870 + i * 850), 1150, 170, 30); }
+    for (int side = -1; side <= 1; side += 2) {
+        for (int i = 0; i <= 9; i += 1) { tube(s, ST_STEEL, white, p3(side * 1660, 3480, -300 + i * 600), p3(side * 1660, 4450, -300 + i * 600), 22, 22, 6, false); }
+        for (int k = 0; k < 3; k += 1) { tube(s, ST_STEEL, white, p3(side * 1660, 3850 + k * 300, -300), p3(side * 1660, 3850 + k * 300, 5100), 18, 18, 6, false); }
+        List<P3> ring = new List<P3>();
+        for (int i = 0; i <= 16; i += 1) { ring.push(p3(side * 1770, 2500 + 330 * m_sin(i * 256) / 16384, 3000 + 330 * m_cos(i * 256) / 16384)); }
+        for (int i = 0; i < 16; i += 1) { int rgb = 0xE8E4DA; if (i / 2 % 2 == 0) { rgb = 0xD4431F; } tube(s, ST_DULL, rgb, ring[i], ring[i + 1], 65, 65, 8, false); }
+    }
+    for (int k = 0; k < 3; k += 1) { tube(s, ST_STEEL, white, p3(-1660, 3850 + k * 300, 5100), p3(1660, 3850 + k * 300, 5100), 18, 18, 6, false); }
+    tube(s, ST_STEEL, ochre, p3(0, 3400, 5350), p3(0, 5300, 5500), 420, 380, 20, true);
+    tube(s, ST_STEEL, 0x1F2B2B, p3(0, 5300, 5500), p3(0, 5750, 5535), 385, 375, 20, true);
+    tube(s, ST_STEEL, white, p3(0, 5400, -1700), p3(0, 7900, -1500), 60, 34, 10, true);
+    tube(s, ST_STEEL, white, p3(-800, 6900, -1590), p3(800, 6900, -1590), 26, 26, 8, true);
+    return s;
+}
+void f_tyre(Soup s, P3 c, int side) {
+    for (int i = 0; i < 12; i += 1) {
+        P3 a = p3(c.x + side * 40, c.y + 270 * m_sin(i * 341) / 16384, c.z + 270 * m_cos(i * 341) / 16384);
+        P3 b = p3(c.x + side * 40, c.y + 270 * m_sin((i + 1) * 341) / 16384, c.z + 270 * m_cos((i + 1) * 341) / 16384);
+        tube(s, ST_RUBBER, 0x1A1A1C, a, b, 95, 95, 8, false);
+    }
+}
+// A deckhouse on that place, with windows all round and a roof that hangs over.
+void f_saloon(Soup s, P3 c, int hx, int high, int hz, int wall, int roof, int panes) {
+    box(s, ST_STEEL, wall, p_add(c, 0, high / 2, 0), hx, high / 2, hz);
+    box(s, ST_STEEL, roof, p_add(c, 0, high + 45, 0), hx + 190, 50, hz + 260);
+    box(s, ST_STEEL, 0x24503F, p_add(c, 0, high * 38 / 100, 0), hx + 12, 38, hz + 12);
+    int each = hz * 2 / panes;
+    for (int i = 0; i < panes; i += 1) {
+        for (int side = -1; side <= 1; side += 2) {
+            box(s, ST_GLASS, 0x101418, p_add(c, side * hx, high * 68 / 100, -hz + each / 2 + i * each), 14, high * 21 / 100, each * 38 / 100);
+            box(s, ST_POLISHED, 0x8E5A30, p_add(c, side * hx, high * 45 / 100, -hz + each / 2 + i * each), 24, 24, each * 42 / 100);
+        }
+    }
+    int across = m_max(hx * 2 / 1000, 2);
+    for (int i = 0; i < across; i += 1) {
+        for (int e = -1; e <= 1; e += 2) { box(s, ST_GLASS, 0x101418, p_add(c, -hx + hx / across + i * hx * 2 / across, high * 68 / 100, e * hz), hx * 8 / 10 / across, high * 21 / 100, 14); }
+    }
+}
+
+// ---- the bay ----
+// How high the land stands, that far out along that way: nought at the beach. Drawn far off, so it is coarse.
+int f_hill(int turn, int out) {
+    int h = 0;
+    int high = 1024;
+    for (int k = 0; k < 5; k += 1) {
+        int f = 3 << k;
+        h += (m_sin(turn * f + k * 911 + out * (k + 1) / 9000) + m_cos(turn * (f + 2) - k * 377 - out * (k + 2) / 14000)) * high / 16384;
+        high = high * 52 / 100;
+    }
+    return h;                                          // about -3000 to 3000
+}
+Soup f_land() {
+    Soup s = soup();
+    int around = 240;
+    int rows = 7;
+    List<P3> p = new List<P3>();
+    for (int r = 0; r <= rows; r += 1) {
+        for (int i = 0; i < around; i += 1) {
+            int turn = i * 4096 / around;
+            // The coast itself goes in and out, and is open to the south.
+            int coast = 420000 + f_hill(turn, 0) * 55;
+            int open = m_clamp((m_cos(turn - 1024) - 13200) * 1024 / 3000, 0, 1024);
+            int far = coast + r * r * 9000 + open * 900;
+            int up = m_max(f_hill(turn, r * 40000) + 1500, 250) * r * (rows * 2 - r) * 24 / rows / rows;
+            if (r == 1) { up = 2500 + m_max(f_hill(turn * 2, 9000) + 600, 0) * 4; }
+            if (r == 0) { up = -3000; }
+            up = up * (1024 - open) / 1024 - open * 6;
+            p.push(p3(far * m_cos(turn) / 16384, up, far * m_sin(turn) / 16384));
+        }
+    }
+    int g = group(s);
+    int cliff = group(s);
+    for (int r = 0; r < rows; r += 1) {
+        for (int i = 0; i < around; i += 1) {
+            int j = (i + 1) % around;
+            int tone = mix_hash(mix_hash(5, i), r) & 5;
+            int rgb = 0x4C5F3C + tone * 0x010101 + r * 0x030302;
+            int stuff = ST_DULL;
+            int which = g;
+            if (r == 0) { rgb = 0xA58D68 + tone * 0x020202; stuff = ST_ROCK; which = cliff; }
+            quad(s, which, stuff, rgb, p[r * around + i], p[r * around + j], p[r * around + around + j], p[r * around + around + i], 0, 0, 0, 0);
+        }
+    }
+    return s;
+}
+Soup f_lighthouse() {
+    Soup s = soup();
+    P3 at = p3(210000, 0, -300000);
+    int white = 0xEEEBE2;
+    ball(s, ST_ROCK, 0x8C7A62, p_add(at, 0, -2500, 0), 15000, 6500, 12000);
+    tube(s, ST_DULL, white, p_add(at, 0, 2500, 0), p_add(at, 0, 17500, 0), 3000, 1900, 24, false);
+    tube(s, ST_DULL, 0xC23A2A, p_add(at, 0, 9000, 0), p_add(at, 0, 12500, 0), 2540, 2290, 24, false);
+    tube(s, ST_STEEL, 0x2B3436, p_add(at, 0, 17500, 0), p_add(at, 0, 17900, 0), 2700, 2700, 24, true);
+    tube(s, ST_GLASS, white, p_add(at, 0, 17900, 0), p_add(at, 0, 20300, 0), 1350, 1350, 16, false);
+    tube(s, ST_STEEL, 0xC23A2A, p_add(at, 0, 20300, 0), p_add(at, 0, 21900, 0), 1650, 120, 16, true);
+    for (int i = 0; i < 12; i += 1) { P3 a = p_add(at, 2600 * m_cos(i * 341) / 16384, 17900, 2600 * m_sin(i * 341) / 16384); tube(s, ST_STEEL, 0x2B3436, a, p_add(a, 0, 1000, 0), 40, 40, 5, false); }
+    box(s, ST_DULL, white, p_add(at, 5200, 4000, 0), 2400, 1500, 1900);
+    box(s, ST_DULL, 0xB2543A, p_add(at, 5200, 5600, 0), 2700, 160, 2200);
+    return s;
+}

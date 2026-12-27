@@ -1,0 +1,240 @@
+// The sky: light scattered once by air, and cloud between 900 and 2,400 metres walked through a step at a time, worked out into a map when the
+// weather changes; and a small second map of the light that a surface gets from the whole of it. Ported from research/keel-live/light.js,
+// which took it from the ship simulator (research/keel-k7/shaders). Air is reckoned in kilometres, cloud in metres.
+
+// The weather, in thousandths unless it says otherwise.
+export struct KeelWeather {
+    int sun_x; int sun_y; int sun_z;            // which way the sun is
+    int red; int green; int blue;               // its light
+    int cover; int storm; int dust;             // how much cloud, how dark, how hazy
+    int under; int gap; int strength;           // lit from beneath by a low sun; a break in the cloud out towards it; how strong the air's own light is
+    int lift_red; int lift_green; int lift_blue;        // light added to the cloud's dark side
+    int ground_red; int ground_green; int ground_blue;  // the colour of the light off the ground
+    int thick;                                  // of the air near the ground, millionths a metre
+    int exposure; int glow; int contrast;
+    int wet_air;                                // how lamps glow in it
+    int rain; int mud; int tide;                // the tide in thousandths of a metre
+    int wind_x; int wind_y; int wind_z;
+}
+export KeelWeather keel_fair() {
+    return new KeelWeather{sun_x: -520, sun_y: 620, sun_z: 420, red: 2900, green: 2620, blue: 2220, cover: 420, storm: 100, dust: 350, under: 0, gap: 0, strength: 1000,
+        lift_red: 0, lift_green: 0, lift_blue: 0, ground_red: 200, ground_green: 100, ground_blue: 60, thick: 170, exposure: 1000, glow: 50, contrast: 1120, wet_air: 0,
+        rain: 0, mud: 1000, tide: -10000000, wind_x: 2000, wind_y: 0, wind_z: 1000};
+}
+
+const int DR_W_SUN = 1;            // and how stormy
+const int DR_W_LIGHT = 2;          // and how much cloud
+const int DR_W_LIFT = 3;           // and how dusty
+const int DR_W_MORE = 4;           // under, gap, strength, drift
+const int DR_W_GROUND = 5;
+
+// How far along d a round of radius r about the world's middle is met: x the first time, y the last.
+KeelTone dr_meet(KeelTone p, KeelTone d, int r) {
+    KeelShade s = p.from_shade();
+    KeelTone b = p.dot(d);
+    KeelTone h = b.times(b).minus(p.dot(p)).plus(s.number(r * 1000).times(s.number(r * 1000))).root();
+    return dr_flat(b.turned().minus(h), h.minus(b));
+}
+KeelTone dr_thickness(KeelTone p) {
+    KeelShade s = p.from_shade();
+    KeelTone h = p.length().add(-6360000).at_least(0);
+    return s.join(h.by(-125).exp(), h.times(s.millionths(-833333)).exp(), s.number(1000).minus(h.add(-25000).bare().times(s.millionths(66667))).at_least(0), s.number(0));
+}
+KeelTone dr_blue(KeelShade s) { return s.three_millionths(5800, 13500, 33100); }
+KeelTone dr_mist(KeelShade s) { KeelTone d = s.constant(DR_W_LIFT).w(); return s.millionths(3000).mixed(s.millionths(32000), d.times(d)); }
+KeelTone dr_through(KeelTone q) {
+    KeelShade s = q.from_shade();
+    return dr_blue(s).times(q.x()).plus(dr_mist(s).by(1100).times(q.y())).plus(s.three_millionths(650, 1881, 85).times(q.z())).turned().exp();
+}
+KeelTone dr_lobe(KeelTone c, int g) {
+    KeelShade s = c.from_shade();
+    int g2 = g * g;
+    KeelTone under = s.millionths(1000000 + g2).minus(c.times(s.number(2 * g))).at_least(0).raised(1500);
+    return s.millionths((1000000 - g2) * 100 / 1257).over(under);
+}
+KeelTone dr_air(KeelTone d, KeelTone l) {
+    KeelShade s = d.from_shade();
+    KeelTone p = s.three(0, 6360030, 0);
+    KeelTone t = dr_meet(p, d, 6420).y();
+    KeelTone c = d.dot(l);
+    KeelTone m = dr_mist(s);
+    KeelTone pr = c.times(c).add(1000).times(s.millionths(59683));
+    KeelTone pm = dr_lobe(c, 760).by(750).plus(dr_lobe(c, -100).by(250));
+    KeelTone q = s.hold(s.number(0));
+    KeelTone sum = s.hold(s.number(0));
+    KeelTone last = s.hold(s.number(0));
+    KeelTone rest = l.y().ramp(-50, 400).by(750).add(250).by(22);
+    KeelTone f = s.repeat(24).add(1000).times(s.millionths(41667));
+    KeelTone x = t.times(f).times(f);
+    KeelTone dt = x.minus(last);
+    KeelTone r = p.plus(d.times(last.plus(dt.by(500))));
+    s.set(last, x);
+    KeelTone e = dr_thickness(r);
+    s.set(q, q.plus(e.times(dt)));
+    // How much air there is from here to the sun.
+    KeelTone out = dr_meet(r, l, 6420).y().by(125);
+    KeelTone sunward = s.hold(s.number(0));
+    KeelTone i = s.repeat(8);
+    s.set(sunward, sunward.plus(dr_thickness(r.plus(l.times(i.add(500)).times(out))).times(out)));
+    s.close();
+    KeelTone scattered = dr_blue(s).times(e.x());
+    KeelTone misty = m.times(e.y());
+    s.set(sum, sum.plus(dr_through(q.plus(sunward)).times(dt).times(scattered.times(pr).plus(misty.times(pm)))).plus(dr_through(q).times(dt).times(scattered.plus(misty)).times(rest)));
+    s.close();
+    return sum.by(22000).times(s.constant(DR_W_MORE).z());
+}
+// How much cloud at a place. Out towards the sun the deck can break, and let the light in under it.
+KeelTone dr_cloud(KeelTone p0, KeelTone toward, bool close) {
+    KeelShade s = p0.from_shade();
+    KeelTone more = s.constant(DR_W_MORE);
+    KeelTone storm = s.constant(DR_W_SUN).w();
+    KeelTone h = p0.y().add(-900000).times(s.millionths(667));
+    KeelTone p = p0.plus(more.w().times(s.three(1000, 0, 1000)));
+    KeelTone w = p.times(s.three_millionths(132, 192, 132));
+    KeelTone zero = s.number(0);
+    KeelTone base = s.see_level(0, w.plus(s.three(130, 0, 370)), zero).x();
+    KeelTone wide = s.see_level(0, w.by(270).plus(s.three(610, 200, 110)), zero).x();
+    KeelTone top = s.number(350).mixed(s.number(620), storm);
+    KeelTone prof = h.ramp(0, 120).times(s.number(1000).minus(h.ramp_to(top, s.number(1000))));
+    KeelTone open = more.y().times(p0.dot(toward).ramp(4500000, 13000000));
+    KeelTone d = base.by(620).plus(wide.by(550)).times(prof).minus(s.number(720).mixed(s.number(180), s.constant(DR_W_LIGHT).w())).minus(open.by(420));
+    if (close) {
+        KeelTone fine = s.see_level(0, p.times(s.millionths(870)), zero).y().by(500).plus(s.see_level(0, p.times(s.millionths(2564)), zero).y().by(300)).plus(s.see_level(0, p.times(s.millionths(7299)), zero).y().by(200));
+        KeelTone less = d.minus(fine.by(260).times(s.number(1000).minus(h.by(450))));
+        return d.above(0).times(less.by(6500).held());
+    }
+    return d.by(6500).held();
+}
+KeelShade dr_sky_shade(int steps) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Solid);
+    KeelShade s = dr_baker(see, 6);
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone d = dr_sky_way(s.input(0));
+    KeelTone l = s.constant(DR_W_SUN);
+    KeelTone storm = l.w();
+    KeelTone dust = s.constant(DR_W_LIFT).w();
+    KeelTone lift = s.constant(DR_W_LIFT);
+    KeelTone sunlight = s.constant(DR_W_LIGHT);
+    KeelTone clear = dr_air(d, l);
+    KeelTone zenith = dr_air(s.three(0, 1000, 0), l);
+    KeelTone horizon = dr_air(s.join(l.x(), s.number(120), l.z(), zero).unit(), l);
+    KeelTone toward = l.times(s.three(1000, 0, 1000)).unit();
+    KeelTone c = d.dot(l);
+    KeelTone left = s.hold(one);
+    KeelTone sum = s.hold(zero);
+    KeelTone mean = s.hold(zero);
+    // A low sun lights the deck from beneath: under tips the way the light is followed until it leaves through the bottom.
+    KeelTone lu = l.minus(s.three(0, 1000, 0).times(s.constant(DR_W_MORE).x())).unit();
+    KeelTone y = d.y().at_least(12);
+    KeelTone ry = y.by(6360000);
+    KeelTone t0 = ry.times(ry).add(11448000).root().minus(ry).by(1000000);
+    KeelTone t1 = ry.times(ry).add(30528000).root().minus(ry).by(1000000);
+    KeelTone ph = dr_lobe(c, 620).mixed(dr_lobe(c, -200), s.number(350)).plus(dr_lobe(c, 860).at_most(3000).by(56));
+    KeelTone sigma = s.millionths(4200).mixed(s.millionths(8500), storm);
+    KeelTone j = s.where().floor().times(s.three(1000, 1000, 0)).dice().x();
+    KeelTone dt = t1.minus(t0).times(s.millionths(1000000 / steps));
+    KeelTone grey = zenith.dot(s.number(330)).by(1500);
+    KeelTone f = s.repeat(steps).plus(j).times(s.millionths(1000000 / steps));
+    KeelTone t = t0.mixed(t1, f);
+    KeelTone flat = d.times(t);
+    KeelTone p = s.join(flat.x(), s.number(900000).mixed(s.number(2400000), f), flat.z(), zero);
+    s.when(left.above(10));
+    KeelTone q = dr_cloud(p, toward, true);
+    s.when(q.above(1));
+    KeelTone od = s.hold(zero);
+    KeelTone r = p;
+    int step = 70000;
+    for (int k = 0; k < 5; k += 1) { r = r.plus(lu.times(s.number(step))); od = od.plus(dr_cloud(r, toward, k < 2).times(s.number(step))); step = step * 7 / 4; }
+    KeelTone deep = od.times(sigma).turned();
+    KeelTone beer = deep.exp().plus(deep.by(220).exp().by(420)).plus(deep.by(50).exp().by(160));
+    KeelTone h = f;
+    KeelTone amb = grey.mixed(horizon.by(400), s.number(350)).mixed(zenith.mixed(grey, s.number(600)).by(1500), h).times(s.number(1450).mixed(s.number(550), storm)).times(h.by(550).add(450)).plus(lift);
+    KeelTone lit = sunlight.times(beer).times(ph).by(2600).times(one.minus(q.by(-3500).exp().by(550))).plus(amb);
+    KeelTone a = q.times(sigma).times(dt).by(-900).exp();
+    KeelTone took = left.times(one.minus(a));
+    s.set(sum, sum.plus(took.times(lit)));
+    s.set(mean, mean.plus(s.join(took.times(t).x(), took, zero, zero)));
+    s.set(left, left.times(a));
+    s.close();
+    s.close();
+    s.close();
+    KeelTone low = d.y().ramp(4, 34);
+    KeelTone cloud = sum.times(low);
+    KeelTone gets = one.mixed(left, low);
+    KeelTone haze = one.minus(mean.x().over(mean.y().at_least(1)).times(s.millionths(11).mixed(s.millionths(44), dust)).turned().exp());
+    cloud = cloud.mixed(clear.times(one.minus(gets)), haze);
+    // Torn rags of low cloud drag beneath a storm, darker than the deck.
+    KeelTone u = d.over(y.add(50));
+    KeelTone rags = s.see_level(0, s.join(u.x().by(55).add(200), u.z().by(55).add(200), s.number(310), zero), zero).x().by(600)
+        .plus(s.see_level(0, s.join(u.x().by(21).add(600), u.z().by(21).add(600), s.number(710), zero), zero).x().by(750))
+        .plus(s.see_level(0, s.join(u.x().by(190), u.z().by(190), s.number(500), zero), zero).y().add(-500).by(220));
+    KeelTone k = rags.ramp(600, 860).times(storm).times(d.y().ramp(20, 120)).by(720);
+    KeelTone rag = zenith.dot(s.number(330)).by(550).plus(lift).times(s.three(800, 950, 1120)).plus(sunlight.times(c.add(1000)).by(17));
+    cloud = cloud.mixed(rag, k);
+    gets = gets.times(one.minus(k));
+    KeelTone all = clear.times(gets).plus(cloud).at_most(60000);
+    s.colour(s.join(all.x(), all.y(), all.z(), gets.mixed(one, haze.by(500))));
+    return s;
+}
+// The light a surface gets from the whole sky, one dot for each way it may face; from below comes light off the ground.
+KeelShade dr_soft_shade(int level) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = dr_baker(see, 6);
+    KeelTone at = s.input(0);
+    KeelTone zero = s.number(0);
+    KeelTone a = at.x().add(-500).times(s.millionths(6283185));
+    KeelTone y = at.y().by(2000).add(-1000);
+    KeelTone r = s.number(1000).minus(y.times(y)).root();
+    KeelTone n = s.join(a.cosine().times(r), y, a.sine().times(r), zero);
+    KeelTone sum = s.hold(zero);
+    KeelTone all = s.hold(zero);
+    KeelTone w = s.hold(zero);
+    KeelTone down = s.hold(zero);
+    KeelTone j = s.repeat(12).add(500).times(s.millionths(83333));
+    KeelTone up = j.arcsine().times(s.millionths(636620)).root();
+    KeelTone u = dr_flat(s.repeat(24).add(500).times(s.millionths(41667)), up);
+    KeelTone d = dr_sky_way(u);
+    KeelTone c = s.see_level(0, u, s.number(level * 1000));
+    KeelTone k = n.dot(d).at_least(0);
+    KeelTone e = n.dot(d.times(s.three(1000, -1000, 1000))).at_least(0);
+    s.set(all, all.plus(c.times(d.y())));
+    s.set(sum, sum.plus(c.times(k)));
+    s.set(down, down.plus(e));
+    s.set(w, w.plus(s.join(k.plus(e), d.y(), zero, zero)));
+    s.close();
+    s.close();
+    KeelTone off = s.constant(DR_W_GROUND).times(all.over(w.y()).plus(s.constant(DR_W_LIGHT).times(s.constant(DR_W_SUN).y().at_least(0)).by(800)));
+    s.colour(sum.plus(off.times(down)).over(w.x().at_least(1)).times(s.three(1000, 1000, 1000)).plus(s.four(0, 0, 0, 1000)));
+    return s;
+}
+
+export struct DrHeaven { KeelPicture map; KeelPicture soft; int side; }
+export DrHeaven dr_heaven(KeelOrders o, int side) {
+    return new DrHeaven{map: o.picture(KeelForm.Bright, side, side / 2, dr_levels(side / 2), 1, 1), soft: o.picture(KeelForm.Bright, 32, 16, 1, 1, 1), side: side};
+}
+// Which way the sun is, one long, in 2^-32.
+export int dr_sun_part(KeelWeather w, int part) {
+    int x = exactly(w.sun_x);
+    int y = exactly(w.sun_y);
+    int z = exactly(w.sun_z);
+    int over = dr_inverse(dr_root(dr_mul(x, x) + dr_mul(y, y) + dr_mul(z, z)));
+    if (part == 0) { return dr_mul(x, over); }
+    if (part == 1) { return dr_mul(y, over); }
+    return dr_mul(z, over);
+}
+// Works the sky out for this weather: slow, so once for each change.
+export void dr_paint(KeelOrders o, DrHeaven h, KeelPicture puffs, KeelWeather w, int steps, int drift) {
+    o.constant(DR_W_SUN, dr_sun_part(w, 0), dr_sun_part(w, 1), dr_sun_part(w, 2), exactly(w.storm));
+    o.constant(DR_W_LIGHT, exactly(w.red), exactly(w.green), exactly(w.blue), exactly(w.cover));
+    o.constant(DR_W_LIFT, exactly(w.lift_red), exactly(w.lift_green), exactly(w.lift_blue), exactly(w.dust));
+    o.constant(DR_W_MORE, exactly(w.under), exactly(w.gap), exactly(w.strength), exactly(drift));
+    o.constant(DR_W_GROUND, exactly(w.ground_red), exactly(w.ground_green), exactly(w.ground_blue), 0);
+    o.look(0, puffs);
+    dr_bake(o, dr_sky_shade(steps), h.map, 0, 1, 32);
+    o.smaller(h.map);
+    o.look(0, h.map);
+    dr_bake(o, dr_soft_shade(dr_levels(h.side) - 6), h.soft, 0, 1, 16);
+}

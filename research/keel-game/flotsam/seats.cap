@@ -1,0 +1,100 @@
+// Flotsam: seats. How the rower sits in the dinghy through one stroke, from the shared rowing (research/keel-rowing/lib/seated), for each of Keel's 66 bones.
+// A native program, run by flotsam/make.sh. What it says is numbers only; nobody is drawn here.
+//
+//   seats NUMBER WOMAN HOME OTHER ways > ways.kfg          for keel-people's lay.py: so that sleeves hang, and nothing comes through, as they row
+//   seats NUMBER WOMAN HOME OTHER cap > stroke.cap         for the game: sixteen ways of sitting, eight with the blades in the water and eight with them out
+//
+// A dinghy has a fixed seat, so it is the back and the arms that row and the legs that brace: Part.ArmsAndBack.
+export const int F_WAYS = 8;
+// How far the water is below where lib/seated has it, mm: a dinghy's seat and rowlocks stand higher than a racing boat's.
+const int F_RAISED = 130;
+const int F_CLOSER = 150;              // mm
+const int F_SWINGS = 4700;             // 26 degrees
+const int F_BLADE_IN = 1600;
+const int F_BLADE_OUT = 250;
+
+// SUPPOSED, from the usual sizes of an eleven foot clinker dinghy: no maker's boat.
+Shell dinghy_for_one() {
+    return new Shell{name: "dinghy", seats: 1, sweep: false, cox: false, long_: 3400, wide: 1360, grams: 70000, drag: 1100, drag_kg: 160,
+        apart: 1400, inboard: 640, oar: 2400, blade_long: 560, blade_high: 150, oar_grams: 1900, dry: false, between: 0};
+}
+int f_number(Tainted a, int most) {
+    for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } }
+    return -1;
+}
+// A number from -32768 to 32767, in four letters.
+string f_letters(int n) {
+    int v = m_clamp(n + 32768, 0, 65535);
+    return $"{char_str('a' + (v >> 12))}{char_str('a' + ((v >> 8) & 15))}{char_str('a' + ((v >> 4) & 15))}{char_str('a' + (v & 15))}";
+}
+// Keel's bodies face +z with their left along +x, and are measured in 1/32 mm. So does this, but for places in 1/16 mm.
+void f_way_said(List<int> m) {
+    List<string> l = new List<string>();
+    for (int b = 0; b < BORNE_BONES; b += 1) {
+        for (int k = 0; k < 9; k += 1) { l.push(f_letters(m[b * 12 + k] / 32)); }
+        for (int k = 9; k < 12; k += 1) { l.push(f_letters((m[b * 12 + k] >> 12) / 512)); }
+    }
+    println($"    l.push(\"{join(l, "")}\");");
+}
+int main() {
+    List<Tainted> l = args(5, 8, 60);
+    if (l.len() != 5) { return 2; }
+    int n = f_number(l[0], 9999);
+    int woman = f_number(l[1], 1);
+    int home = f_number(l[2], 14);
+    int other = f_number(l[3], 15);
+    if (n < 0 || woman < 0 || home < 0 || other < 0) { return 2; }
+    bool ways = l[4] == "ways";
+    Physique b = fan_build(n, woman == 1);
+    Rig rest = rigged(b, rest_pose());
+    lay_fingers(b, rest);
+    Rower_ s = seat_for(dinghy_for_one(), b, 1, Part.ArmsAndBack);
+    if (s.part != Part.ArmsAndBack) { return 3; }
+    // A dinghy's rowlocks are a foot aft of the seat, nearer than in a racing boat, so that a stroke goes as far one side of square as the other.
+    s.plate += F_CLOSER * PER_MM;
+    s.catch_ = -F_SWINGS;
+    s.finish = F_SWINGS;
+    int from = s.catch_;
+    int far = s.finish - s.catch_;
+    List<List<int>> all_ = new List<List<int>>();
+    int miss = 0;
+    P3 seat = p3(0, 0, 0);
+    for (int i = 0; i < F_WAYS * 2; i += 1) {
+        int wet = F_BLADE_IN;
+        if (i >= F_WAYS) { wet = F_BLADE_OUT; }
+        Sits_ q = s.at(from + far * (i % F_WAYS) / (F_WAYS - 1), wet);
+        lay_fingers(b, q.g);
+        miss = m_max(miss, q.short_);
+        seat = q.hip;
+        all_.push(moves_between(rest, q.g));
+    }
+    if (ways) {
+        if (let to = host_stdout()) {
+            Sender o = sender(to);
+            o.bytes(0x3147464B, 4);
+            for (int i = 0; i < all_.len(); i += 1) {
+                o.byte_(2);
+                o.byte_(1);
+                o.byte_('a' + i);
+                send_moves_(o, all_[i]);
+            }
+            o.byte_(0);
+            o.flush_();
+            return o.bad * 3;
+        }
+        return 4;
+    }
+    println("// How the rower sits through a stroke. Written by research/keel-game/flotsam/seats.cap: do not change it here, run flotsam/make.sh.");
+    println($"// Person {n}. The furthest that a hand or a foot misses what it should be on: {miss / 32} mm.");
+    println($"export const int F_CATCH = {from};");
+    println($"export const int F_FINISH = {from + far};");
+    println($"export const int F_PLATE = {s.plate / 32};");
+    println($"export const int F_SEAT_BACK = {seat.z / 32};");
+    println($"export const int F_SEAT_UP = {seat.y / 32};");
+    println("export List<string> flotsam_stroke() {");
+    println("    List<string> l = new List<string>();");
+    for (int i = 0; i < all_.len(); i += 1) { f_way_said(all_[i]); }
+    println("    return l;");
+    println("}");
+    return 0;
+}

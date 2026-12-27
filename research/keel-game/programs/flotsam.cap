@@ -1,40 +1,66 @@
 // Flotsam: a small new game made from the shared frame. You row a dinghy among the ferries and pick up what fell off a ship, for two minutes.
+//
+// How she goes is worked out from the oars: a blade in the water pushes by the square of how fast it slips, the hull drags by the square of how fast she goes, and one blade
+// alone turns her. She floats on the same waves that are drawn. What is SUPPOSED: the push of a blade, her drag and her weight, set so that she makes about two metres a second.
 export const int F_ROW = 0;
 export const int F_TURN = 1;
 export const int F_VIEW = 2;
 const int F_LOOK = 3;
 
 export const int CRATE = 1;
-const int FERRY = 2;
-const int F_TICKS = 60;
-const int F_LONG = 7200;               // two minutes
-const int F_BAY = 90000;               // from the middle to the edge, mm
+export const int FERRY = 2;
+export const int F_TICKS = 60;
+export const int F_LONG = 7200;        // two minutes
+export const int F_BAY = 40000;        // from the middle to the buoys, mm
+const int F_CRATES = 24;
+
+// One stroke is 65,536: the pull, and then the blades go back through the air. With nobody rowing they wait half way.
+export const int F_PULL = 26000;
+const int F_WAITS = 45000;
+const int F_PACE = 780;                // a tick: a stroke in 1.4 seconds
+export const int F_HALF = 4700;        // how far a blade swings each side of square, 65,536 to a turn
+export const int F_REACH = 1505;       // from a rowlock to the middle of its blade, mm
 
 export struct Flotsam {
     KeelWorld world;
     KeelCamera eye;
+    KeelSea waves;
     fn(int, int) -> int sea;
     int boat;
     int speed;                 // mm a tick, in thousandths
+    int spin;                  // how far she turns in a tick, 1/256 of 1/65,536 of a turn
+    int stroke;
+    int port;                  // how hard each oar is pulled, thousandths
+    int starboard;
+    int high;                  // how high she floats (1/16 mm), her bow and her right side: each with how fast that changes, 1/256 a tick
+    int rises;
+    int tip;
+    int tips;
+    int roll;
+    int rolls;
     int time;
     int crates;
     int hit;                   // ticks since a ferry ran her down; nought if none did
 }
 
 Flotsam flotsam_new(int seed, int players) {
-    KeelWorld w = keel_world(24, seed);
+    KeelWorld w = keel_world(48, seed);
     int boat = w.add(9, 0, 0, 0, 0);
-    for (int i = 0; i < 16; i += 1) {
-        int _crate = w.add(CRATE, w.chance(2 * F_BAY) - F_BAY, 0, w.chance(2 * F_BAY) - F_BAY, w.chance(65536));
-    }
+    for (int i = 0; i < F_CRATES; i += 1) { flotsam_crate(w); }
     for (int i = 0; i < 4; i += 1) {
-        int _ferry = w.add(FERRY, w.chance(2 * F_BAY) - F_BAY, 0, (i * 2 - 3) * 24000, 16384 + i % 2 * 32768);
+        int _ferry = w.add(FERRY, w.chance(2 * F_BAY) - F_BAY, 0, (i * 2 - 3) * 11000, 16384 + i % 2 * 32768);
     }
-    Flotsam f = new Flotsam{world: w, eye: keel_camera().behind(9500, 4200).above(70000).beside(16000,
-        7000).through_eyes(-600, 1250),
-        sea: |int x, int z| -> int { return 0; }, boat: boat, speed: 0, time: 0, crates: 0, hit: 0};
-    f.eye.follow(0, 600, 0, 0, F_TICKS, f.sea);
+    KeelSea waves = keel_sea(F_TICKS).wave(9000, 14000, 230, 0).wave(14500, 8200, 120, 21000).wave(3000, 5100, 70, 40000)
+        .wave(20500, 3500, 42, 9000);
+    Flotsam f = new Flotsam{world: w, eye: keel_camera().behind(5200, 2300).above(48000).beside(9000,
+        4000).through_eyes(1100, 1150), waves: waves,
+        sea: |int x, int z| -> int { return waves.high(x, z) / 16; }, boat: boat, speed: 0, spin: 0, stroke: F_WAITS, port: 0, starboard: 0,
+        high: 0, rises: 0, tip: 0, tips: 0, roll: 0, rolls: 0, time: 0, crates: 0, hit: 0};
+    f.eye.follow(0, 700, 0, 0, F_TICKS, f.sea);
     return f;
+}
+void flotsam_crate(KeelWorld w) {
+    int _crate = w.add(CRATE, w.chance(2 * F_BAY) - F_BAY, 0, w.chance(2 * F_BAY) - F_BAY, w.chance(65536));
 }
 
 impl KeelRules<Flotsam> for Flotsam {
@@ -45,46 +71,167 @@ impl KeelRules<Flotsam> for Flotsam {
         self.eye.look(hands.much(0, F_LOOK) * 60 / 1000, 0);
         if (self.time < F_LONG) {
             self.time += 1;
-            flotsam_boat(self, hands);
+            self.waves.at(self.time);
+            flotsam_oars(self, hands.much(0, F_ROW), hands.much(0, F_TURN));
+            flotsam_goes(self);
+            flotsam_floats(self);
+            flotsam_meets(self);
             flotsam_others(self);
         }
-        self.eye.follow(w.across(self.boat), 600, w.back(self.boat), w.faces(self.boat), F_TICKS, self.sea);
+        self.eye.follow(w.across(self.boat), 700 + self.high / 32, w.back(self.boat), w.faces(self.boat), F_TICKS, self.sea);
     }
     void keep(Flotsam self, KeelSave save) {
         save.part("flotsam");
-        self.speed = save.number(self.speed, -100000, 100000);
+        self.speed = save.number(self.speed, -200000, 200000);
+        self.spin = save.number(self.spin, -200000, 200000);
+        self.stroke = save.number(self.stroke, 0, 65535);
+        self.port = save.number(self.port, -1000, 1000);
+        self.starboard = save.number(self.starboard, -1000, 1000);
+        self.high = save.number(self.high, -40000, 40000);
+        self.rises = save.number(self.rises, -4000000, 4000000);
+        self.tip = save.number(self.tip, -12000, 12000);
+        self.tips = save.number(self.tips, -1000000, 1000000);
+        self.roll = save.number(self.roll, -12000, 12000);
+        self.rolls = save.number(self.rolls, -1000000, 1000000);
         self.time = save.number(self.time, 0, F_LONG);
         self.crates = save.number(self.crates, 0, F_LONG);
         self.hit = save.number(self.hit, 0, 120);
+        self.waves.at(self.time);
         self.world.keep(save);
         save.must(self.world.has(self.boat));
         self.eye.keep(save);
     }
 }
 
-void flotsam_boat(Flotsam f, KeelHands hands) {
-    KeelWorld w = f.world;
-    // The oars pull her on, the water holds her back, and she turns the better for having way on.
-    int pull = hands.much(0, F_ROW);
-    if (f.hit > 0) { pull = 0; }
-    f.speed += pull * 9 / 10 - f.speed / 90;
-    int face = w.faces(f.boat) + hands.much(0, F_TURN) * (120 + gf_size(f.speed) / 500) / 1000;
-    int x = w.across(f.boat) + keel_sin(face) * f.speed / 1000 / KEEL_ONE;
-    int z = w.back(f.boat) + keel_cos(face) * f.speed / 1000 / KEEL_ONE;
-    w.move(f.boat, gf_within(x, -F_BAY, F_BAY), 0, gf_within(z, -F_BAY, F_BAY), face);
+// How far a blade is swung, and how deep it is: nought in the air, a thousand in the water.
+export int flotsam_swing(int stroke) {
+    if (stroke < F_PULL) { return -F_HALF * keel_cos(stroke * 32768 / F_PULL) / KEEL_ONE; }
+    return F_HALF * keel_cos((stroke - F_PULL) * 32768 / (65536 - F_PULL)) / KEEL_ONE;
+}
+export int flotsam_deep(int stroke) {
+    if (stroke < F_PULL) { return gf_within(gf_least(stroke, F_PULL - stroke) * 1000 / 3000, 0, 1000); }
+    return 0;
+}
 
-    int crate = w.nearest(CRATE, x, z, 2600, 0);
-    if (crate != 0) {
+void flotsam_oars(Flotsam f, int row, int turn) {
+    if (f.hit > 0) {
+        row = 0;
+        turn = 0;
+    }
+    // Rowing on, the oar on the side she turns to is eased. With nothing but a turn asked for, only the other one is pulled.
+    int port = row;
+    int starboard = row;
+    if (gf_size(row) < 100) {
+        port = gf_within(turn, 0, 1000);
+        starboard = gf_within(-turn, 0, 1000);
+    } else {
+        port = row * (1000 - gf_within(-turn, 0, 1000)) / 1000;
+        starboard = row * (1000 - gf_within(turn, 0, 1000)) / 1000;
+    }
+    bool pulls = gf_size(port) > 50 || gf_size(starboard) > 50;
+    if (pulls || f.stroke < F_PULL) {
+        // A stroke once begun is pulled through.
+        if (pulls) {
+            f.port += gf_within(port - f.port, -60, 60);
+            f.starboard += gf_within(starboard - f.starboard, -60, 60);
+        }
+        if (row < -100) { f.stroke = gf_round(f.stroke - F_PACE); } else { f.stroke = gf_round(f.stroke + F_PACE); }
+    } else {
+        int left = F_WAITS - f.stroke;
+        f.stroke += gf_within(left, -F_PACE, F_PACE);
+        f.port -= f.port / 16;
+        f.starboard -= f.starboard / 16;
+    }
+}
+// The push of one blade on the water, as so much more speed a tick; nought while it is out.
+int flotsam_push(Flotsam f, int pull) {
+    int deep = flotsam_deep(f.stroke);
+    if (deep == 0 || gf_size(pull) < 50) { return 0; }
+    int way = 1;
+    if (pull < 0) { way = -1; }
+    // How fast the blade is swept aft, mm a second: 0.4506 radians each side of square, over as long as a pull takes.
+    int swept = F_REACH * 4506 * 31416 / 10000 / 10000 * keel_sin(f.stroke * 32768 / F_PULL) / KEEL_ONE * F_PACE * F_TICKS / F_PULL * way;
+    int slip = (swept - f.speed * F_TICKS / 1000) * pull * way / 1000;
+    return slip * gf_size(slip) / 10500 * deep / 1000;
+}
+void flotsam_goes(Flotsam f) {
+    KeelWorld w = f.world;
+    int port = flotsam_push(f, f.port);
+    int starboard = flotsam_push(f, f.starboard);
+    int face = w.faces(f.boat);
+    int x = w.across(f.boat);
+    int z = w.back(f.boat);
+    int v = f.speed * F_TICKS / 1000;
+    f.speed += port + starboard - v * gf_size(v) / 90000 - f.speed / 700;
+    // She slides a little down the face of a wave.
+    f.speed -= f.waves.leans(x, z, keel_sin(face), keel_cos(face)) * 2720 / KEEL_ONE / 3;
+    f.spin += (port - starboard) * 10 - f.spin / 26;
+    f.spin = gf_within(f.spin, -100000, 100000);
+    f.speed = gf_within(f.speed, -100000, 100000);
+    face += f.spin / 256;
+    x += keel_sin(face) * f.speed / 1000 / KEEL_ONE;
+    z += keel_cos(face) * f.speed / 1000 / KEEL_ONE;
+    w.move(f.boat, gf_within(x, -F_BAY, F_BAY), 0, gf_within(z, -F_BAY, F_BAY), face);
+}
+// She is lifted by the water under her bow, her stern and both sides, and rocks as it leaves her.
+void flotsam_floats(Flotsam f) {
+    KeelWorld w = f.world;
+    int face = w.faces(f.boat);
+    int s = keel_sin(face);
+    int c = keel_cos(face);
+    int x = w.across(f.boat);
+    int z = w.back(f.boat);
+    int bow = f.waves.high(x + s * 1200 / KEEL_ONE, z + c * 1200 / KEEL_ONE);
+    int stern = f.waves.high(x - s * 1200 / KEEL_ONE, z - c * 1200 / KEEL_ONE);
+    int right = f.waves.high(x + c * 500 / KEEL_ONE, z - s * 500 / KEEL_ONE);
+    int left = f.waves.high(x - c * 500 / KEEL_ONE, z + s * 500 / KEEL_ONE);
+    int middle = (bow + stern + right + left) / 4;
+    // Whoever rows swings to and fro, and pulls one side down more than the other.
+    int sways = flotsam_swing(f.stroke) / 60;
+    int leans = (f.starboard - f.port) * flotsam_deep(f.stroke) / 1000 / 5;
+    f.rises += (middle - f.high) * 256 * 9 / 1000 - f.rises * 13 / 100;
+    f.high = gf_within(f.high + f.rises / 256, -40000, 40000);
+    f.tips += ((bow - stern) * 10430 / 38400 + sways - f.tip) * 256 * 12 / 1000 - f.tips * 13 / 100;
+    f.tip = gf_within(f.tip + f.tips / 256, -12000, 12000);
+    f.rolls += ((left - right) * 10430 / 16000 + leans - f.roll) * 256 * 11 / 1000 - f.rolls * 9 / 100;
+    f.roll = gf_within(f.roll + f.rolls / 256, -12000, 12000);
+}
+void flotsam_meets(Flotsam f) {
+    KeelWorld w = f.world;
+    int x = w.across(f.boat);
+    int z = w.back(f.boat);
+    int crate = w.nearest(CRATE, x, z, 2300, 0);
+    if (crate != 0 && f.hit == 0) {
         f.crates += 1;
         w.remove(crate);
-        int _next = w.add(CRATE, w.chance(2 * F_BAY) - F_BAY, 0, w.chance(2 * F_BAY) - F_BAY, w.chance(65536));
+        flotsam_crate(w);
     }
-    if (f.hit > 0) {
-        f.hit = (f.hit + 1) % 121;
-    } else if (w.nearest(FERRY, x, z, 8500, 0) != 0) {
-        f.hit = 1;
-        f.speed = 0;
-        f.crates = gf_within(f.crates - 3, 0, F_LONG);
+    if (f.hit > 0) { f.hit = (f.hit + 1) % 121; }
+    int ferry = w.nearest(FERRY, x, z, 10000, 0);
+    if (ferry == 0) { return; }
+    int face = w.faces(ferry);
+    int dx = x - w.across(ferry);
+    int dz = z - w.back(ferry);
+    int along = (dx * keel_sin(face) + dz * keel_cos(face)) / KEEL_ONE;
+    int aside = (dx * keel_cos(face) - dz * keel_sin(face)) / KEEL_ONE;
+    int room = 3400 - gf_within(along - 3000, 0, 5000) * 2 / 5;                 // her bow is narrower
+    if (gf_size(along) > 9000 || gf_size(aside) > room) { return; }
+    // Shouldered off to the side she is on.
+    int way = 1;
+    if (aside < 0) { way = -1; }
+    int off_ = way * (room - gf_size(aside)) / 4 + way * 20;
+    w.move(f.boat, x + keel_cos(face) * off_ / KEEL_ONE, 0, z - keel_sin(face) * off_ / KEEL_ONE, w.faces(f.boat));
+    if (f.hit > 0) { return; }
+    f.hit = 1;
+    f.speed = f.speed / 4;
+    f.rolls += way * 90000;
+    f.spin = way * 12000;
+    // Up to three crates go over the side, and can be picked up again.
+    int lost = gf_least(f.crates, 3);
+    f.crates -= lost;
+    for (int i = 0; i < lost; i += 1) {
+        int a = w.chance(65536);
+        int _spilt = w.add(CRATE, x + keel_sin(a) * 5000 / KEEL_ONE, 0, z + keel_cos(a) * 5000 / KEEL_ONE, a);
     }
 }
 void flotsam_others(Flotsam f) {
@@ -94,10 +241,10 @@ void flotsam_others(Flotsam f) {
         int x = w.across(thing);
         int z = w.back(thing);
         int face = w.faces(thing);
-        if (w.kind_of(thing) == CRATE) { w.move(thing, x + (f.time + i) % 2, 0, z + (f.time + i) % 3 / 2, face + 12 - i % 3 * 12); }
+        if (w.kind_of(thing) == CRATE) { w.move(thing, x + (f.time + i) % 2, 0, z + (f.time + i) % 3 / 2, face + (f.time + i) % 2 * (i % 3 - 1) * 9); }
         if (w.kind_of(thing) == FERRY) {
             x += keel_sin(face) * 75 / KEEL_ONE;
-            if (gf_size(x) > F_BAY + 20000) {
+            if (gf_size(x) > F_BAY + 45000) {
                 w.jump(thing, -x, 0, z, face);
             } else {
                 w.move(thing, x, 0, z, face);
@@ -107,10 +254,10 @@ void flotsam_others(Flotsam f) {
 }
 
 export KeelGame<Flotsam> flotsam_game() {
-    return keel_game<Flotsam>("flotsam", 1, F_TICKS, |int seed,
+    return keel_game<Flotsam>("flotsam", 2, F_TICKS, |int seed,
         int players| -> Flotsam { return flotsam_new(seed, players); }, keel_controls()
-        .held(F_ROW, "ArrowUp", 1000).held(F_ROW, "ArrowDown", -500).held(F_ROW, "KeyW", 1000).held(F_ROW, "KeyS",
-        -500).stick(F_ROW, 1, -1000)
+        .held(F_ROW, "ArrowUp", 1000).held(F_ROW, "ArrowDown", -700).held(F_ROW, "KeyW", 1000).held(F_ROW, "KeyS",
+        -700).stick(F_ROW, 1, -1000)
         .held(F_TURN, "ArrowLeft", -1000).held(F_TURN, "ArrowRight", 1000).held(F_TURN, "KeyA",
         -1000).held(F_TURN, "KeyD", 1000).stick(F_TURN, 0, 1000).eased(F_TURN, 150)
         .tap(F_VIEW, "KeyC").button(F_VIEW, 3, 1000)
@@ -118,7 +265,7 @@ export KeelGame<Flotsam> flotsam_game() {
         .touch("Left", "ArrowLeft").touch("Row", "ArrowUp").touch("Right", "ArrowRight").touch("View", "KeyC"));
 }
 
-// What is to be seen, between the last tick and this.
+// What is to be seen where a browser cannot use the graphics card, between the last tick and this; and the words, which are always this.
 export void flotsam_show(KeelGame<Flotsam> game, KeelSketch s) {
     Flotsam f = game.rules();
     KeelWorld w = f.world;
@@ -130,7 +277,9 @@ export void flotsam_show(KeelGame<Flotsam> game, KeelSketch s) {
     for (int i = -11; i <= 11; i += 1) {
         for (int k = -11; k <= 11; k += 1) {
             int n = gf_mixed(bx + i, bz + k) & 4095;
-            s.floor((bx + i) * 6000 + n, (bz + k) * 6000 + n * 7 % 4096, 900 + n % 700, 130, 0, 0x3F7C93);
+            int x = (bx + i) * 6000 + n;
+            int z = (bz + k) * 6000 + n * 7 % 4096;
+            s.floor(x, z, 900 + n % 700, 130, f.waves.high(x, z) / 16, 0x3F7C93);
         }
     }
     for (int i = 0; i < w.places(); i += 1) {
@@ -138,18 +287,20 @@ export void flotsam_show(KeelGame<Flotsam> game, KeelSketch s) {
         int x = w.across_at(thing, part);
         int z = w.back_at(thing, part);
         int face = w.faces_at(thing, part);
-        if (w.kind_of(thing) == CRATE) { s.block(x, -200, z, face, 1300, 1300, 1100, 0xC98B4A); }
+        if (w.kind_of(thing) == CRATE) { s.block(x, f.waves.high(x, z) / 16 - 175, z, face, 660, 520, 480, 0xC98B4A); }
         if (w.kind_of(thing) == FERRY) {
-            s.wedge(x, 0, z, face, 15000, 5400, 2600, 2400, 0xE9ECEA);
-            s.block(x - keel_sin(face) * 1500 / KEEL_ONE, 2400, z, face, 8000, 4200, 2200, 0xF2C230);
+            s.wedge(x, 0, z, face, 15500, 5000, 1800, 1800, 0x24503F);
+            s.block(x - keel_sin(face) * 900 / KEEL_ONE, 1800, z - keel_cos(face) * 900 / KEEL_ONE, face, 8600, 3440, 1700, 0xE9E6DC);
         }
-        if (thing == f.boat && !(f.hit > 0 && f.hit / 8 % 2 == 1)) {
-            s.wedge(x, 0, z, face, 3600, 1500, 500, 520, 0xD8412F);
-            s.block(x, 520, z, face, 500, 500, 750, 0x20313B);
+        if (thing == f.boat) {
+            int y = f.high / 16;
+            s.wedge(x, y - 100, z, face, 3400, 1300, 300, 440, 0xB9793C);
+            s.block(x, y + 340, z, face, 360, 420, 650, 0x20313B);
         }
     }
     int left = (F_LONG - f.time + F_TICKS - 1) / F_TICKS;
     s.words(-940, 860, 90, -1, 0xFFFFFF, $"{f.crates} crates");
     s.words(940, 860, 90, 1, 0xFFFFFF, $"{left} s");
+    if (f.hit > 0 && f.time < F_LONG) { s.words(0, 420, 90, 0, 0xFFFFFF, "Run down!"); }
     if (f.time >= F_LONG) { s.words(0, 120, 150, 0, 0xFFFFFF, $"Time! {f.crates} crates"); }
 }

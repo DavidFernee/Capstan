@@ -1,0 +1,32 @@
+// Draws what a page was asked to draw, by Capstan alone: tests/moment.mjs writes down the page's lists and what it holds packed, and this reads
+// them from its input. Each line is whole numbers with spaces between: 0 and part of a list; 1 and part of what is held, four bytes to a number; 2, a number and a
+// kind, once all of what is held under that number has come; 3 once a list is whole. The first line is the picture's width and height.
+int main() {
+    KeelExact e = keel_exact(16, 16);
+    int wide = 0;
+    int high = 0;
+    List<int> held = new List<int>();
+    List<int> list = new List<int>();
+    while (true) {
+        if (let line = read_line(1048576)) {
+            if (let words = text_split(line, 32, 262144)) {
+                List<int> n = new List<int>();
+                for (int i = 0; i < words.len(); i += 1) { if (let v = validate_int(words[i])) { n.push(v); } else { return 1; } }
+                if (wide == 0) {
+                    if (n.len() != 2 || n[0] < 16 || n[0] > 4096 || n[1] < 16 || n[1] > 4096) { return 1; }
+                    wide = n[0];
+                    high = n[1];
+                    e = keel_exact(wide, high);
+                    continue;
+                }
+                if (n[0] == 0) { for (int i = 1; i < n.len(); i += 1) { list.push(n[i]); } }
+                if (n[0] == 1) { for (int i = 1; i < n.len(); i += 1) { for (int j = 0; j < 4; j += 1) { held.push((n[i] >> (8 * j)) & 255); } } }
+                if (n[0] == 2 && n.len() == 3 && n[1] >= 0 && n[1] < 4096) { e.block(n[1], n[2], held); held = new List<int>(); }
+                if (n[0] == 3) { e.do_(list); list = new List<int>(); }
+            } else { return 1; }
+        } else { break; }
+    }
+    println(e.wrong());
+    for (int y = 0; y < high; y += 1) { for (int x = 0; x < wide; x += 1) { println(int_to_str(e.dot(x, y))); } }
+    return 0;
+}

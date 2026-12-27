@@ -16,7 +16,7 @@ impl KeelRules<Cart> for Cart {
 }
 ```
 
-`research/keel/examples/game.cap` is all of it, to run with `keel build`. `programs/flotsam.cap` is a game to play, in 155 lines.
+`research/keel/examples/game.cap` is all of it, to run with `keel build`. `programs/flotsam.cap` is a game to play; `flotsam/` has what it looks like.
 
 ## What there is
 
@@ -29,7 +29,9 @@ impl KeelRules<Cart> for Cart {
 | `KeelWorld` | Up to 4,096 things that come and go. The name of one that has gone never reaches the next in its place. Chance that is the same in a replay |
 | `KeelCamera` | Behind, through somebody's eyes, around, beside the way, above. Never below the ground. `tell` gives the shared renderer its thirteen numbers |
 | `KeelSave` | `number`, `flag`, `numbers`, `row`, `part`, `must`, and `version` for a game that has changed |
-| `KeelSketch` | Plain shapes, to see a game by before it is drawn properly |
+| `KeelSea` | Waves on open water, for the rules to float boats on and for the shared renderer to draw. Nothing of it is saved: the time says how it stands |
+| `KeelStage` | A game's shapes, once, and where everything is at each picture, for the shared renderer (`research/keel-draw`) |
+| `KeelSketch` | Plain shapes, to see a game by before it is drawn properly, and the words on the picture |
 
 Lengths are whole millimetres, angles 65,536 to a full turn, presses -1000 to 1000.
 
@@ -43,7 +45,7 @@ A game cannot read a saved number without saying how large it may be: there is n
 
 ## A replay is what was asked, not what came of it
 
-So it is small: two minutes of Flotsam are 34 KB with steering at nearly every tick. Every ten seconds, and at the end, the frame marks how the game stood. A replay that does not come to the same marks says so, which also finds a game whose rules look at something they do not keep. Only the version that made a replay can show it. A tape holds 200,000 presses or four hours, and then keeps its beginning.
+So it is small: two minutes of Flotsam are about 21 KB with steering at nearly every tick. Every ten seconds, and at the end, the frame marks how the game stood. A replay that does not come to the same marks says so, which also finds a game whose rules look at something they do not keep. Only the version that made a replay can show it. A tape holds 200,000 presses or four hours, and then keeps its beginning.
 
 ## Phones
 
@@ -64,9 +66,22 @@ research/keel-game/page.sh flotsam Flotsam "Flotsam" "How it is played" research
 
 One file with nothing to fetch. The game gives `flotsam_game()` and `flotsam_show(game, sketch)`; the part that joins them to the page is made for it. The page passes on time, keys and fingers, and holds no rule. It uses the runtime stand-in of `research/keel-live`, which keeps every check but carries none of the Capstan runtime's assurance.
 
+If the game also gives `flotsam_forms(stage)` and `flotsam_stage(game, stage)`, the page draws it with the shared renderer, between ticks, and takes only the words from the sketch. Where a browser has no WebGL 2 it draws the whole sketch instead, and the game is the same. `flotsam/make.sh` makes Flotsam's page.
+
+## Flotsam, and what it takes from the other libraries
+
+| From | What |
+|---|---|
+| `keel-draw` | The picture: light, shadow, sky, materials and the sea |
+| `keel-rowing` | How somebody sits and swings through a stroke, worked out by `lib/seated` for this dinghy (`flotsam/seats.cap`), 0 mm from handles and stretcher. `lib/seated.cap` and `lib/shell.cap` are that branch's files, unchanged |
+| `keel-people` | The rower, an invented person made from the shared classes. The file is too large for the repository: `flotsam/make.sh rower` makes it |
+| `keel-k7` | Building shapes out of boxes, tubes and planks |
+
+The oars do the work. A blade in the water pushes by the square of how fast it slips, the hull drags by the square of how fast she goes, and one oar alone turns her. She floats on the waves that are drawn. **Not measured:** the push, drag and weight are set so that she makes about two metres a second, and every size of boat, ferry and crate is an ordinary one we chose. Nobody's boat was copied.
+
 ## Checked, by `check.sh`
 
-- Fifty-seven checks of the clock, controls, world, cameras, saves and replays.
+- Sixty-two checks of the clock, controls, world, cameras, sea, saves and replays.
 - Thousands of spoiled saves and replays, each refused with the game unchanged, or played on.
 - Seven programs in `refused/` that try what a game must not do. Each is refused, for the reason it gives.
 - Windward on the frame against Windward as it was: the same at every one of 30,000 ticks, through four saves. Its trace is line for line the one that its own program prints. None of its files was changed.

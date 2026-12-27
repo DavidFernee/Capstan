@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."; G=research/keel-game; . $G/sources.sh; mkdir -p buil
 native() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$out" $GAME_FRAME "$@" && chmod +x "$out"; }
 SEA="$(cd research/keel-k7 && python3 sources.py game | tr ' ' '\n' | grep -v '/trace\.cap$')"
 
-frame() { native "$scratch/checks" $G/programs/checks.cap; "$scratch/checks"; }
+frame() { native "$scratch/checks" $GAME_STAGE $G/programs/checks.cap; "$scratch/checks"; }
 refused() {
     for file in "$G"/refused/*.cap; do
         want=$(sed -n '1s,^// REFUSED: ,,p' "$file")
@@ -25,9 +25,9 @@ windward() {
     node $G/web/same.js build/windward.wasm "$scratch/sea.txt"
 }
 flotsam() {
-    native "$scratch/flotsam" $G/programs/flotsam.cap $G/programs/flotsam_plays.cap; "$scratch/flotsam" > "$scratch/flotsam.txt" || { tail -3 "$scratch/flotsam.txt"; return 1; }
+    native "$scratch/flotsam" $GAME_STAGE $G/programs/flotsam.cap $G/flotsam/stroke.cap $G/flotsam/forms.cap $G/flotsam/seen.cap $G/programs/flotsam_plays.cap; "$scratch/flotsam" > "$scratch/flotsam.txt" || { tail -3 "$scratch/flotsam.txt"; return 1; }
     grep '^PASS' "$scratch/flotsam.txt"
-    $G/page.sh flotsam Flotsam "Flotsam" "Arrow keys or WASD row the dinghy. Pick up crates and keep clear of the ferries. C changes the view, and dragging looks round." $G/programs/flotsam.cap > "$scratch/page2" 2>&1 || { cat "$scratch/page2"; return 1; }
+    $G/flotsam/make.sh > "$scratch/page2" 2>&1 || { cat "$scratch/page2"; return 1; }
     node $G/web/same.js build/flotsam.wasm "$scratch/flotsam.txt"
 }
 # Each on its own, at the same time.

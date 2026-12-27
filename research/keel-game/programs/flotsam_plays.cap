@@ -18,7 +18,8 @@ int main() {
         g.controls().on_screen(0, F_ROW, 0);
         g.controls().on_screen(0, F_TURN, 0);
         if (ahead > gf_size(aside)) { g.controls().on_screen(0, F_ROW, 1000); }
-        if (aside > 0) { g.controls().on_screen(0, F_TURN, 700); } else { g.controls().on_screen(0, F_TURN, -700); }
+        // Turns the harder, the further round it is.
+        g.controls().on_screen(0, F_TURN, gf_within(aside / (gf_size(ahead) / 1500 + 1), -1000, 1000));
         if (t % 900 == 899) { g.controls().on_screen(0, F_VIEW, 1000); } else { g.controls().on_screen(0, F_VIEW, 0); }
         g.step();
         away = gf_size(w.across(f.boat)) + away;
@@ -26,7 +27,15 @@ int main() {
     }
     KeelSketch s = keel_sketch();
     flotsam_show(g, s);
-    if (g.rules().crates < 8 || s.all().len() < 500 * KEEL_SHAPE / 2) {
+    // The same, as the shared renderer takes it: every shape there is, and somebody rowing.
+    KeelStage stage = keel_stage();
+    if (!flotsam_forms(stage) || stage.count() != 7) { return 9; }
+    stage.clear();
+    flotsam_stage(g, stage);
+    List<int> seen = stage.all();
+    int puffs = 15 + seen[14] * 14;
+    if (seen[0] != 1 || seen[14] < 30 || seen[puffs + 1 + seen[puffs] * 5 + 1] != 1) { return 10; }
+    if (g.rules().crates < 8 || s.all().len() < 250 * KEEL_SHAPE) {
         println($"FAIL: {g.rules().crates} crates, {s.all().len() / KEEL_SHAPE} shapes");
         return 2;
     }

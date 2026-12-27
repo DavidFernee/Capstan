@@ -1,0 +1,150 @@
+// Shaders for open water: a sea of long-crested waves out to the horizon. A game says which waves there are; its boats float on the same sum.
+//
+//   height at (x, z), y being nought when still  =  the total over the waves of  A cos(2 pi ((x dx + z dz) / L - P))
+//
+// The mesh is rings about the eye, close together near it and further apart further off, and only as much of a round as the eye can see. It carries the
+// height; the way the water faces is worked out for each dot from the same sum. Waves too small to be drawn at a distance are let down to nothing there,
+// and what they would have thrown back is spread instead.
+
+export const int DR_WAVE = 50;             // eight of them: way / length (2, for a place in metres), half its height, and how far on it is where the eye is
+export const int DR_SEA = 66;              // for the sea: where the first spoke points, from one to the next, how much rings grow (as a power of two), the last ring
+export const int DR_CHOP = 67;             // for the ripples: where the eye is and has drifted to (2), and how far on two of them are; all within one round of the noise
+export const int DR_CHOP_ROUND = 640;      // metres: a whole number of rounds for every ripple, each being so many tenths to a metre
+export const int DR_HULL = 68;             // no water inside these: three rows each, and one of half how wide, how high, half how long, and how deep; the whole part of
+                                           // how deep is thousandths of a metre, and what is left over is `stern`
+export const int DR_MOST_WAVES = 8;
+export const int DR_MOST_HULLS = 4;
+const int DR_FIRST_RING = 4000;            // rings are this many mm times (a power - 1) out
+
+// How far a wave has gone down by a distance, one where it stands whole; reach: how many of its own lengths off it is gone.
+KeelTone dr_wave_left(KeelTone wave, KeelTone away, int reach) {
+    KeelTone lengths = away.times(dr_flat(wave.x(), wave.y()).length()).by(1000 / reach);
+    return dr_fading(lengths, 1000, 300);
+}
+// The last ring is far beyond the furthest wave, so that the sea meets the sky; it is drawn as deep as there is.
+export KeelShade dr_sea_corners(int waves) {
+    KeelShade c = keel_corners(DR_SEA + 1, 1);
+    KeelTone set = c.constant(DR_SEA);
+    KeelTone ring = c.input(0).x();
+    KeelTone turn = set.x().plus(c.input(0).y().times(set.y()));
+    KeelTone last = set.w().add(-500).below(ring);
+    KeelTone away = ring.times(set.z()).exp2().add(-1000).by(DR_FIRST_RING).mixed(c.number(40000000), last);
+    KeelTone x = turn.cosine().times(away);
+    KeelTone z = turn.sine().times(away);
+    KeelTone high = c.hold(c.number(0));
+    KeelTone i = c.repeat(waves);
+    KeelTone wave = c.constant_at(DR_WAVE, waves, i);
+    KeelTone at = wave.x().times(x).plus(wave.y().times(z)).plus(wave.w());
+    c.set(high, high.plus(at.fraction().times(c.millionths(6283185)).cosine().times(wave.z()).times(dr_wave_left(wave, away, 20))));
+    c.close();
+    KeelTone p = c.join(x, high.minus(c.constant(DR_EYE).y()), z, high);
+    c.carry(0, p);
+    KeelTone seen = dr_seen_from(c, p);
+    c.place(c.join(seen.x(), seen.y(), seen.z().least(seen.w().times(c.millionths(999990))), seen.w()));
+    return c;
+}
+// Whether a place is inside a boat, whose bow is along its -z. She is as wide as she is said to be at the rail, amidships; narrows to nothing at the bow and to
+// `stern` of it at the other end; and is rounded below, down to a keel that rises toward both ends.
+KeelTone dr_aboard(KeelTone p, int most) {
+    KeelShade s = p.from_shade();
+    KeelTone o = s.hold(s.number(0));
+    KeelTone here = dr_whole(s, p);
+    KeelTone i = s.repeat(most).by(4000).add(100);
+    KeelTone size = s.constant_at(DR_HULL + 3, most * 4 - 3, i);
+    s.when(size.x());
+    KeelTone x = s.constant_at(DR_HULL, most * 4, i).dot4(here);
+    KeelTone y = s.constant_at(DR_HULL, most * 4, i.add(1000)).dot4(here);
+    KeelTone z = s.constant_at(DR_HULL, most * 4, i.add(2000)).dot4(here);
+    KeelTone on = z.over(size.z());
+    KeelTone fine = on.turned().at_least(0);
+    KeelTone aft = on.at_least(0);
+    KeelTone deep = size.w().floor().times(s.millionths(1000)).times(s.number(1000).minus(on.times(on).by(500)));
+    KeelTone full = y.plus(deep).over(size.y().plus(deep)).held().raised(360);
+    KeelTone wide = size.x().times(full).times(s.number(1000).minus(fine.times(fine).times(fine)).minus(aft.times(aft).times(s.number(1000).minus(size.w().fraction()))));
+    s.set(o, o.most(x.bare().below(wide).times(on.bare().under(1000)).times(y.below(size.y()))));
+    s.close();
+    s.close();
+    return o;
+}
+export KeelShade dr_sea_pixels(int waves, int hulls, int lamps, bool two) {
+    KeelShade s = keel_pixels(1, DR_HULL + hulls * 4, dr_seeing(DR_SEE_WIDE + 1));
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone p = s.input(0);
+    if (hulls > 0) { s.drop(dr_aboard(p, hulls)); }
+    KeelTone d = p.length();
+    // ---- which way it faces ----
+    // About how much of the water one dot covers, metres: more, the flatter one looks along it. What is smaller than that is not drawn but spreads the light.
+    KeelTone dot = d.times(d.over(p.y().bare().at_least(100)).root()).times(s.millionths(1400));
+    KeelTone lean = s.hold(zero);
+    KeelTone lost = s.hold(zero);
+    KeelTone high = s.hold(zero);
+    KeelTone i = s.repeat(waves);
+    KeelTone wave = s.constant_at(DR_WAVE, waves, i);
+    KeelTone turn = wave.x().times(p.x()).plus(wave.y().times(p.z())).plus(wave.w()).fraction().times(s.millionths(6283185));
+    KeelTone each = dr_flat(wave.x(), wave.y()).length();
+    KeelTone left = dr_fading(dot.times(each), 450, 120);
+    KeelTone steep = wave.z().times(s.millionths(6283185));
+    s.set(lean, lean.minus(dr_flat(wave.x(), wave.y()).times(turn.sine().times(steep).times(left))));
+    s.set(high, high.plus(turn.cosine().times(wave.z()).times(left)));
+    KeelTone gone = each.times(steep).times(one.minus(left));
+    s.set(lost, lost.plus(gone.times(gone)));
+    s.close();
+    // Ripples too small to be anybody's business but the light's. They run with the wind, and lie down with distance.
+    KeelTone chop = s.constant(DR_CHOP);
+    KeelTone on = dr_flat(p.x().plus(chop.x()), p.z().plus(chop.y()));
+    KeelTone near = one.over(dot.by(2200).add(1000));
+    KeelTone nearer = one.over(dot.by(8000).add(1000));
+    KeelTone a = dr_rough2(s, on.by(900)).add(-500);
+    KeelTone b = dr_rough2(s, dr_flat(on.x().by(1900).plus(on.y().by(800)), on.y().by(1900).minus(on.x().by(800))).plus(chop.z())).add(-500);
+    KeelTone c = dr_rough2(s, dr_flat(on.x().by(4100).minus(on.y().by(2300)), on.y().by(4100).plus(on.x().by(2300))).minus(chop.w())).add(-500);
+    KeelTone ripple = dr_flat(a.x(), a.y()).by(200).times(near).plus(dr_flat(b.x(), b.y()).by(190).plus(dr_flat(c.z(), c.x()).by(150)).times(nearer));
+    KeelTone t = lean.plus(ripple);
+    KeelTone n = s.join(t.x().turned(), one, t.y().turned(), zero).unit();
+    // ---- light ----
+    KeelTone v = p.unit().turned();
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone light = s.constant(DR_LIGHT);
+    KeelTone lit = dr_lit(p, one, two);
+    KeelTone r0 = n.times(n.dot(v).by(2000)).minus(v);
+    KeelTone r = s.join(r0.x(), r0.y().bare().add(15), r0.z(), zero).unit();
+    // Seen along the water, one sees the near faces of waves: the sea is never quite a mirror.
+    KeelTone rough = lost.plus(one.minus(nearer).by(16)).root();
+    KeelTone facing = n.dot(v).bare().plus(rough.by(500)).held();
+    KeelTone f = one.minus(facing).raised(5000).by(980).add(20);
+    KeelTone up = dr_sky_light(s.three(0, 1000, 0));
+    // What comes up out of it: deep water, and through the tops of waves with the sun behind them, a greener one.
+    KeelTone through = v.dot(sun).turned().by(500).add(500).by(700).add(300);
+    KeelTone top = high.by(1600).add(300).held().times(one.minus(facing).by(700).add(300)).times(through);
+    KeelTone body = s.three(4, 36, 52).mixed(s.three(14, 140, 135), top.by(620));
+    KeelTone deep = body.times(light.times(sun.y().at_least(0)).times(lit.by(650).add(350)).plus(up));
+    KeelTone sky = dr_sky_seen(r, rough.by(9000).add(400).at_most(5000));
+    KeelTone glitter = dr_shiny(n, v, rough.by(700).add(75)).times(n.dot(sun).at_least(0)).times(light).times(lit).times(f.at_least(20)).at_most(9000);
+    KeelTone e = deep.times(one.minus(f)).plus(sky.times(f)).plus(glitter);
+    if (lamps > 0) { e = e.plus(dr_lamps_in(p, r, s.number(90000), s.number(1000000), lamps).times(f).by(3000)); }
+    KeelTone o = dr_far(e, p, lamps);
+    // Near by one sees a little way down into it.
+    s.colour(s.join(o.x(), o.y(), o.z(), f.by(30).add(965).most(d.ramp(8000, 40000))));
+    return s;
+}
+
+// Rings about the eye: each corner is which ring and which spoke. The far ones first, for near waves are to be laid over them.
+export List<int> dr_sea_mesh(int rings, int spokes) {
+    List<int> l = new List<int>();
+    for (int i = 0; i <= rings; i += 1) {
+        for (int k = 0; k <= spokes; k += 1) { l.push(i); l.push(k); l.push(0); l.push(0); l.push(0); }
+    }
+    return l;
+}
+export List<int> dr_sea_joins(int rings, int spokes) {
+    List<int> l = new List<int>();
+    for (int i = rings - 1; i >= 0; i -= 1) {
+        for (int k = 0; k < spokes; k += 1) {
+            int a = i * (spokes + 1) + k;
+            int b = a + spokes + 1;
+            l.push(a); l.push(b); l.push(a + 1);
+            if (i > 0) { l.push(a + 1); l.push(b); l.push(b + 1); }
+        }
+    }
+    return l;
+}

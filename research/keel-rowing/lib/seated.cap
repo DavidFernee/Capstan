@@ -1,0 +1,85 @@
+// Keel rowing: seated. Where a rower's whole body is, for wherever the oar is.
+//
+//   Rower_ s=seat_for(shell,body,1);                 1 or -1: which side of theirs the oar is, in a sweep boat
+//   Sits_ q=s.at(turn,wet);                         turn: the oar's angle, 1/65536 of a turn, nought square off the boat, below nought at the catch; wet: 1000 with the blade buried, 0 with it clear
+//   q.g                                                the bones; q.g.held what the hands are round; lay_fingers(body,q.g) closes them
+//
+// Nothing here is a drawn pose. The hands are on the handle and the feet on the plate. The arms stay long for as long as the legs have any way left to push; when the legs run out the arms
+// have to bend, and that is what draws the handle in. Only the swing of the back is written down: 30 degrees forward at the catch and 17 back at the finish (README).
+//
+// PLACES are 1/32 mm in the rower's own frame: they face +z, which is the stern; x to their left; y up from the water; z from the line between the pins.
+export const int CATCHES_AT=-11287;export const int LETS_GO_AT=7919;                       // 62 and 43.5 degrees: Holt and others 2020, single scullers
+export const int SWEEP_CATCHES=-8884;export const int SWEEP_LETS_GO=6044;                 // 48.8 and 33.2 degrees: the same, pairs
+// Found by trying values on the training until arms, thighs and belly kept clear of each other (programs/training.cap); none of these is published.
+const int HIPS_TAKE=-30;                                                  // of the lean forward, hundredths: under nought, the hips stay rolled back while the back reaches
+const int KNEES_OUT=40;const int KNEE_BY_OAR=1;const int KNEE_AWAY=50;    // how far apart the knees go when they come up, beside 100 of up: sculling, and with one oar the near and far knee
+const int ELBOW_WIDE=90;const int WRIST_TURNS=800;                        // one oar, at the finish: how far out the far elbow goes, and how far its wrist bends to keep the hand on the handle
+const int BENDS_KNEE=146;const int SWEEP_KNEE=138;const int BENDS_HIP=140;                         // where a rower stops coming forward: shins about upright, and thighs against the ribs
+const int CHEST_TURNS=80;                                                  // one oar: how far the chest turns after it, thousandths
+const int LEANS_IN=46;const int SWEEP_LEANS=38;const int LEANS_BACK=-19;  // the chest, sculling and with one oar: with the hips less tipped than it, hip to shoulder comes to about 30 and 17
+export int degrees_turn(int tenths){return tenths*WHOLE_TURN/3600;}
+// Tenths of a degree between two directions, finer than whole degrees.
+export int tenths_between(P3 a,P3 b){int c=q_clamp(dot_(a,b)*256,-Q_ONE,Q_ONE);int s=far_apart(across_both(a,b),p3(0,0,0))*256;int low=0;int high=1800;while(high-low>1){int m=(low+high)/2;int t=m*Q_ONE/1000*3141593/1800000;if(q_mul(c,q_sin(t))<q_mul(s,q_cos(t))){low=m;}else{high=m;}}return low;}
+export int turn_tenths(int turn){return turn*3600/WHOLE_TURN;}
+// What part of a stroke is rowed. The parts are how rowers warm up and are taught: arms alone, then the back with them, then half the slide, then all of it.
+export enum Part { ArmsOnly, ArmsAndBack, HalfSlide, WholeStroke }
+export struct Sits_ { Stance p;Rig g;P3 hip;int lean;List<P3> grips;int short_; }                              // short_: how far a hand or foot misses what it should be on, 1/32 mm
+export struct Rower_ { Shell b;Physique who;int side;int catch_;int finish;int plate;Part part;int handle_up;                  // plate: where the balls of the feet are, 1/32 mm to the stern of the pins
+    int per(){return PER_MM*(self.who.tall*1000/1750)/1000;}
+    int pin_side(int s){if(self.b.sweep){return self.side;}return 1-2*s;}
+    P3 pin(int s){int a=self.pin_side(s);int up=PIN_UP;if(!self.b.sweep){up+=8*a;}return p3(a*self.b.pin_out()*PER_MM,up*PER_MM,0);}
+    // The handles of sculls overlap, so in the middle of the stroke the left hand goes over the right and a little ahead of it: as much of that, thousandths, as at this angle.
+    int crossing(int turn){if(self.b.sweep||self.b.dry){return 0;}int u=m_clamp(1000-m_abs(turn)*1000/7300,0,1000);return u*u/1000*(3000-2*u)/1000;}
+    int own_turn(int s,int turn){return turn-(1-2*s)*self.crossing(turn)*420/1000;}
+    // Inwards along the oar from its pin.
+    P3 inward(int s,int turn,int wet){int a=self.pin_side(s);if(self.b.dry){return one_long(p3(-a*100,0,8));}turn=self.own_turn(s,turn);int l=self.b.out_();int deep=-110+(110+self.b.blade_high*60/100)*wet/1000+a*self.crossing(turn)*36/1000;int up=(self.pin(s).y/PER_MM+deep)*WHOLE/l;return one_long(p3(-a*turn_cosine_(turn),up,-turn_sine_(turn)));}
+    P3 grip(int s,int turn,int wet){if(self.b.dry){return p3((1-2*s)*190*PER_MM,self.handle_up*PER_MM,-turn*6283*PER_MM/WHOLE_TURN);}int far=self.b.inboard-50;if(self.b.sweep&&s*2-1==self.side){far=self.b.inboard-50;}else if(self.b.sweep){far=self.b.inboard-370;}return along_by(self.pin(s),self.inward(s,turn,wet),far*PER_MM);}
+    // The middle of a blade.
+    P3 blade(int s,int turn,int wet){return along_by(self.pin(s),self.inward(s,turn,wet),-self.b.out_()*PER_MM);}
+    // One oar: the knee on its side stays in, so that the near arm goes down outside it, and the far arm has the other knee to its own side.
+    int knees_out(int s){if(!self.b.sweep){return KNEES_OUT;}if(self.pin_side(0)==1-2*s){return KNEE_BY_OAR;}return KNEE_AWAY;}
+    // Which way an elbow bends: down and back, and with one oar the far one comes out wide as the handle reaches the body, or its forearm would go through the belly.
+    P3 elbow_goes_(int s,int turn){int a=1-2*s;if(!self.b.sweep||self.side==a){return p3(a*60,-45,-60);}int u=m_clamp((self.through(turn)-500)*1000/400,0,1000);return p3(a*(60+ELBOW_WIDE*u/1000),-45,-60);}
+    int through(int turn){return m_clamp((turn-self.catch_)*1000/(self.finish-self.catch_),0,1000);}
+    // How far the back has swung, 64ths of a degree.
+    int lean64(int turn){if(self.part==Part.ArmsOnly){return LEANS_BACK*64;}if(self.part==Part.ArmsAndBack){int v=self.through(turn);v=m_clamp(v*1000/700,0,1000);v=v*v/1000*(3000-2*v)/1000;return (22000+(LEANS_BACK-22)*v)*64/1000;}int u=m_clamp((self.through(turn)-140)*1000/800,0,1000);u=u*u/1000*(3000-2*u)/1000;int in_=LEANS_IN;if(self.b.sweep){in_=SWEEP_LEANS;}return (in_*1000+(LEANS_BACK-in_)*u)*64/1000;}
+    P3 wrist_(int s,P3 grip,P3 to,P3 palm){return along_by(along_by(grip,palm,-(24*self.per()+17*PER_MM)),to,-84*self.per());}
+    Stance stance_(int lean,int yaw){Stance p=standing_pose();int hips=lean;if(lean>0){hips=lean*HIPS_TAKE/100;}else{hips=lean*9/10;}p.finely(0,0,hips,0);p.finely(1,yaw*64,lean,0);p.head(0,4,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*14,-30,95);p.forearm(s,a*4,-20,97);p.hand(s,0,-10,100);p.palm(s,0,-100,-10);p.thigh(s,a*8,40,92);p.shin(s,a*2,-60,80);p.knee(s,a*10,100,20);p.fingers(s,560,60,420);}p.n[75]=0;return p;}
+    P3 hip_(Stance p,int s,P3 hips){At_ f=p.frame_(0);return along_by(hips,f.x,(1-2*s)*self.who.hip*self.who.tall*PER_MM/2000);}
+    // Where the ankle is with the foot sloping so many degrees: the ball of the foot stays on the plate and the heel comes up.
+    P3 ankle_(int s,int slope){int h=self.who.tall*PER_MM;int w=degrees_turn(slope*10);int sole=h*46/1000;int ball=h*152*52/100000;P3 q=self.ball_(s);int c=turn_cosine_(w);int n=turn_sine_(w);return p3(q.x,q.y+((sole*c-ball*n)>>20),q.z-((ball*c+sole*n)>>20));}
+    // The ball of the foot, on a plate whose lower end is where the heel goes.
+    P3 ball_(int s){int h=self.who.tall*PER_MM;int long_=h*152*78/100000;int w=degrees_turn(PLATE_SLOPE*10);return p3((1-2*s)*85*PER_MM,HEEL_UP*PER_MM+((long_*turn_sine_(w))>>20),self.plate);}
+    int leg_(){return self.who.tall*PER_MM*self.who.legs*926/1000000;}
+    int hips_up_(){return SEAT_UP*PER_MM+self.who.tall*PER_MM*47/1000;}
+    // As far back as the legs let the hips go.
+    int furthest_(){P3 a=self.ankle_(0,PLATE_SLOPE);int l=self.leg_()*994/1000;int y=self.hips_up_()-a.y;return a.z-whole_root_(l*l-y*y);}
+    // How far the hips would have to go past what the legs allow for these arms to be long, 1/32 mm: under nought, the legs are still bent.
+    int spare(int turn){Physique b=self.who;Stance p=self.stance_(self.lean64(turn),0);Rig g=rigged(b,p);int up=self.hips_up_()-g.pelvis.o.y;P3 q=self.grip(0,turn,1000);P3 so=g.upper[0].o;int dx=q.x-so.x;int dy=q.y-so.y-up;int l=g.arm+g.forearm+80*self.per();return q.z-whole_root_(m_max(l*l-dx*dx-dy*dy,0))-(so.z-g.pelvis.o.z)-self.furthest_();}
+    Sits_ at(int turn,int wet){int lean=self.lean64(turn);int yaw=0;if(self.b.sweep){yaw=-self.side*turn_tenths(turn)*CHEST_TURNS/1000;}Stance p=self.stance_(lean,yaw);int up=self.hips_up_();P3 hips=p3(0,up,0);List<P3> grips=new List<P3>();for(int s=0;s<2;s+=1){grips.push(self.grip(s,turn,wet));}
+        int last=self.furthest_();int miss=0;Physique b=self.who;
+        for(int k=0;k<5;k+=1){Rig g=rigged(b,p);P3 d=less(hips,g.pelvis.o);int need=-(1<<40);List<P3> so=new List<P3>();List<P3> to=new List<P3>();
+            for(int s=0;s<2;s+=1){so.push(plus(g.upper[s].o,d));P3 w=self.wrist_(s,grips[s],one_long(p.w(s,2)),one_long(p.w(s,3)));to.push(w);int dx=w.x-so[s].x;int dy=w.y-so[s].y;int l=(g.arm+g.forearm)*996/1000;int flat=whole_root_(m_max(l*l-dx*dx-dy*dy,0));need=m_max(need,w.z-flat-(so[s].z-hips.z));}
+            int over=need-last;int soft_=80*PER_MM;hips.z=(need+last+whole_root_(over*over+soft_*soft_))/2;
+            for(int s=0;s<2;s+=1){so[s]=p3(so[s].x,so[s].y,so[s].z+hips.z-(g.pelvis.o.z+d.z));P3 side=self.elbow_goes_(s,turn);Links_ m=links_(so[s],to[s],g.arm,g.forearm,side);p.upper_arm(s,m.first.x,m.first.y,m.first.z);p.forearm(s,m.second.x,m.second.y,m.second.z);miss=m.short_;
+                // the hand goes on from the forearm, as flat to the handle as that leaves it
+                P3 bar=self.inward(s,turn,wet);P3 fo=m.second;if(self.b.sweep&&self.side!=1-2*s){int u=m_clamp((self.through(turn)-500)*1000/400,0,1000);fo=one_long(p3(fo.x,fo.y,fo.z+WHOLE/1000*u*WRIST_TURNS/1000));}P3 h=square_on_(fo,bar);h=one_long(p3(h.x+fo.x*4/10,h.y*6/10+fo.y*4/10,h.z+fo.z*4/10));P3 pm=one_long(across_both(h,bar));if(self.pin_side(s)<0){pm=less_(pm);}p.hand(s,h.x,h.y,h.z);p.palm(s,pm.x,pm.y,pm.z);}}
+        for(int s=0;s<2;s+=1){P3 h=self.hip_(p,s,hips);int slope=PLATE_SLOPE;Links_ m=links_(h,self.ankle_(s,slope),b.tall*PER_MM*b.legs*462/1000000,b.tall*PER_MM*b.legs*464/1000000,p3((1-2*s)*self.knees_out(s),100,20));
+            // a foot bends up at the ankle by 24 degrees and no more
+            while(slope> -10){int w=degrees_turn(slope*10);P3 toe=p3(0,turn_sine_(w),turn_cosine_(w));if(dot_(toe,m.second)>-turn_sine_(degrees_turn(240))){break;}slope-=1;m=links_(h,self.ankle_(s,slope),b.tall*PER_MM*b.legs*462/1000000,b.tall*PER_MM*b.legs*464/1000000,p3((1-2*s)*self.knees_out(s),100,20));}
+            int w=degrees_turn(slope*10);p.thigh(s,m.first.x,m.first.y,m.first.z);p.shin(s,m.second.x,m.second.y,m.second.z);p.foot(s,(1-2*s)*turn_cosine_(w)*8/100,turn_sine_(w),turn_cosine_(w));P3 kn=p3((1-2*s)*self.knees_out(s),100,20);p.knee(s,kn.x,kn.y,kn.z);miss=m_max(miss,m.short_);}
+        Rig g=rigged(b,p);P3 d=less(hips,g.pelvis.o);g.shift(d.x,d.y,d.z);for(int s=0;s<2;s+=1){g.held.push(new Held{mid:grips[s],along:self.inward(s,turn,wet),rad:17*PER_MM,half:70*PER_MM});miss=m_max(miss,far_apart(g.hand[s].put(0,-84*self.per(),0),along_by(grips[s],one_long(less_(self.palm_(g,s))),24*self.per()+17*PER_MM)));}
+        return new Sits_{p:p,g:g,hip:hips,lean:lean,grips:grips,short_:miss};}
+    P3 palm_(Rig g,int s){if(s==1){return g.hand[s].x;}return less_(g.hand[s].x);}
+}
+P3 square_on_(P3 a,P3 t){int k=dot_(a,t);return one_long(p3(a.x-((t.x*k)>>20),a.y-((t.y*k)>>20),a.z-((t.z*k)>>20)));}
+// Two bones from a to `to`, bending towards a side; short_: how far they fail to reach.
+struct Links_ { P3 first;P3 second;int short_; }
+Links_ links_(P3 a,P3 to,int l1,int l2,P3 bends){int all_=far_apart(a,to);int far=m_clamp(all_,m_abs(l1-l2)+64,l1+l2-8);P3 w=one_long(less(to,a));P3 side=square_on_(one_long(bends),w);int x=(l1*l1-l2*l2+far*far)/(2*far);P3 mid=along_by(along_by(a,w,x),side,whole_root_(m_max(l1*l1-x*x,0)));P3 end=along_by(a,w,far);return new Links_{first:one_long(less(mid,a)),second:one_long(less(end,mid)),short_:m_abs(all_-far)};}
+// The plate is put where these legs, at the finish, bring the handle to this body.
+export Rower_ seat_for(Shell b,Physique who,int side,Part part){Rower_ s=new Rower_{b:b,who:who,side:side,catch_:CATCHES_AT,finish:LETS_GO_AT,plate:0,part:Part.WholeStroke,handle_up:HEEL_UP+who.tall*245/1000};if(b.dry){s.catch_=-who.tall*400/1000*WHOLE_TURN/6283;s.finish=-s.catch_;}if(b.sweep){s.catch_=SWEEP_CATCHES;s.finish=SWEEP_LETS_GO;}
+    int clear=75;if(b.sweep){clear=100;}int z=m_min(s.grip(0,s.finish,1000).z,s.grip(1,s.finish,1000).z)-who.tall*PER_MM*clear/1000;s.plate+=z-s.furthest_();
+    // Nobody comes further forward than their knees and hips let them, so short people row a shorter stroke in the same boat.
+    int most=BENDS_KNEE;if(b.sweep){most=SWEEP_KNEE;}for(int i=0;i<40;i+=1){Rig g=s.at(s.catch_,1000).g;if(tenths_between(g.thigh[0].y,g.shin[0].y)<=most*10+9&&tenths_between(g.thigh[0].y,g.pelvis.y)<=BENDS_HIP*10+9){break;}s.catch_+=182;}
+    // Shorter parts begin where the arms, or the arms and back, have gone as far as they can with the legs straight; half slide begins half way.
+    if(part==Part.HalfSlide){s.catch_=s.catch_*45/100;}else if(part!=Part.WholeStroke){s.part=part;int low=s.catch_;int high=s.finish;for(int i=0;i<12;i+=1){s.catch_=(low+high)/2;if(s.spare(s.catch_)>0){low=s.catch_;}else{high=s.catch_;}}}return s;}

@@ -171,10 +171,11 @@ export opaque struct KeelCamera {
         return l;
     }
 
-    // Puts what whatever draws has to know at the end of a list, thirteen numbers: the eye in 1/16 mm, right, top and ahead in 1/2^24, and the lens.
+    // Puts what the shared renderer has to know at the end of a list, thirteen numbers: the eye in 1/16 mm, right, top and ahead in 1/2^24, and the lens.
+    // In a game the right hand of +z is +x. In the renderer's world it is -x, so there z runs the other way, or every picture would come out as in a mirror.
     void tell(List<int> list) {
-        for (int i = 0; i < 3; i += 1) { list.push(self.at_[i] * 16); }
-        for (int i = 0; i < 9; i += 1) { list.push(self.axes[i] * 1024); }
+        for (int i = 0; i < 3; i += 1) { list.push(gf_other_hand(self.at_[i], i) * 16); }
+        for (int i = 0; i < 9; i += 1) { list.push(gf_other_hand(self.axes[i], i % 3) * 1024); }
         list.push(self.lens());
     }
 
@@ -192,6 +193,10 @@ export opaque struct KeelCamera {
     }
 }
 
+int gf_other_hand(int n, int i) {
+    if (i == 2) { return -n; }
+    return n;
+}
 KeelCamera gf_sees(KeelCamera me, int sort, int a, int b, int lens) {
     List<int> v = me.views;
     v.push(sort);

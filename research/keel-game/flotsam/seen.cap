@@ -1,0 +1,171 @@
+// Flotsam: seen. Where everything is, tick by tick, for the shared renderer. It reads the game and changes nothing in it.
+const int F_PIN_OUT = 700;             // a rowlock from the middle of the boat, and above the water, mm
+const int F_PIN_UP = 360;
+const int F_SHIRT = 0xC8472F;         // red, to be found on the water
+const int F_ROWS_UP = 130;             // how much higher a dinghy's seat and rowlocks are than lib/seated has them
+export const int F_STROKES = 8;
+export const int F_ROWER = 1200;
+
+export void flotsam_stage(KeelGame<Flotsam> game, KeelStage s) {
+    Flotsam f = game.rules();
+    KeelWorld w = f.world;
+    s.looks_through(f.eye);
+    s.on_sea(f.waves);
+    int x = w.across(f.boat);
+    int z = w.back(f.boat);
+    int face = w.faces(f.boat);
+    List<int> boat = keel_set(face, f.tip, f.roll);
+    s.put_as(F_DINGHY, x * 16, f.high, z * 16, boat, 0xFFFFFF);
+    s.dry(0, 690, 340, 1640, 165, 520);
+    seen_oar(s, f, boat, 1, f.starboard);
+    seen_oar(s, f, boat, -1, f.port);
+    if (s.ways_known() == F_STROKES * 2) { seen_rower(s, f, boat); }
+    // What has been picked up stands on the stern seat, and then on the one in the bow.
+    for (int i = 0; i < gf_least(f.crates, 2); i += 1) {
+        List<int> at = seen_from(f, boat, 0, 460 + i * 24, 1335 - i * 2375);
+        s.put_as(F_CRATE, at[0], at[1], at[2], keel_set(face + i * 500, f.tip, f.roll), 0xFFFFFF);
+    }
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        int tx = w.across(thing);
+        int tz = w.back(thing);
+        int way = w.faces(thing);
+        int sin = keel_sin(way);
+        int cos = keel_cos(way);
+        if (w.kind_of(thing) == CRATE) {
+            int tip = f.waves.leans(tx, tz, sin, cos) * 10430 / KEEL_ONE;
+            int roll = -f.waves.leans(tx, tz, cos, -sin) * 10430 / KEEL_ONE;
+            // No two float quite alike.
+            int own = gf_mixed(i, 7) & 1023;
+            s.puts(F_CRATE, tx * 16, f.waves.high(tx, tz) + own - 500, tz * 16, way, tip + own - 500, roll + own * 2 - 900, 0xFFFFFF - (own >> 5) * 0x010101);
+        }
+        if (w.kind_of(thing) == FERRY) {
+            int bow = f.waves.high(tx + sin * 5 / 16, tz + cos * 5 / 16);
+            int stern = f.waves.high(tx - sin * 5 / 16, tz - cos * 5 / 16);
+            s.puts(F_FERRY, tx * 16, (bow + stern) / 4, tz * 16, way, (bow - stern) / 24, 0, 0xFFFFFF);
+            seen_wake(s, f, tx, tz, sin, cos, i);
+        }
+    }
+    for (int i = 0; i < 12; i += 1) {
+        int bx = (i % 3 - 1) * (F_BAY + 5000);
+        int bz = (i / 3 % 2 * 2 - 1) * (F_BAY + 5000);
+        if (i >= 6) { bx = (i % 2 * 2 - 1) * (F_BAY + 5000); bz = (i / 2 - 4) * 22000; }
+        s.puts(F_BUOY, bx * 16, f.waves.high(bx, bz), bz * 16, i * 9000, f.waves.leans(bx, bz, 0, KEEL_ONE) * 9000 / KEEL_ONE,
+            -f.waves.leans(bx, bz, KEEL_ONE, 0) * 9000 / KEEL_ONE, 0xFFFFFF);
+    }
+}
+// The rower sits by the ways that seats.cap worked out: how far round the oars are says which two of eight, and how deep they are how much of each eight.
+void seen_rower(KeelStage s, Flotsam f, List<int> boat) {
+    int on = gf_within((flotsam_swing(f.stroke) - F_CATCH) * (F_STROKES - 1) * 1000 / (F_FINISH - F_CATCH), 0, (F_STROKES - 1) * 1000 - 1);
+    int deep = seen_deep(f, (gf_size(f.port) + gf_size(f.starboard)) / 2);
+    List<int> l = new List<int>();
+    for (int i = 0; i < 4; i += 1) {
+        int much = on % 1000;
+        if (i % 2 == 0) { much = 1000 - much; }
+        if (i < 2) { much = much * deep / 1000; } else { much = much * (1000 - deep) / 1000; }
+        l.push(on / 1000 + i % 2 + i / 2 * F_STROKES);
+        l.push(much);
+    }
+    List<int> at = seen_from(f, boat, 0, F_ROWS_UP, 0);
+    s.person(F_ROWER, at[0], at[1], at[2], boat, l, F_SHIRT);
+}
+// A place in the dinghy, in the game's world, 1/16 mm.
+List<int> seen_from(Flotsam f, List<int> boat, int x, int y, int z) {
+    List<int> l = new List<int>();
+    l.push(f.world.across(f.boat) * 16 + (boat[0] * x + boat[3] * y + boat[6] * z) / 1024);
+    l.push(f.high + (boat[1] * x + boat[4] * y + boat[7] * z) / 1024);
+    l.push(f.world.back(f.boat) * 16 - (boat[2] * x + boat[5] * y + boat[8] * z) / 1024);
+    return l;
+}
+// How deep its blade is for a pull so hard, thousandths: an oar that is not pulled is held clear.
+int seen_deep(Flotsam f, int pull) { return flotsam_deep(f.stroke) * gf_within(gf_size(pull) * 3, 0, 1000) / 1000; }
+void seen_oar(KeelStage s, Flotsam f, List<int> boat, int side, int pull) {
+    // As lib/seated has the hands: one a little over the other, and ahead of it, where they pass.
+    int swing = flotsam_swing(f.stroke);
+    int u = gf_within(1000 - gf_size(swing) * 1000 / 7300, 0, 1000);
+    int past = u * u / 1000 * (3000 - 2 * u) / 1000;
+    int turn = swing - side * past * 420 / 1000;
+    int deep = seen_deep(f, pull);
+    int down = 180 + 270 * deep / 1000 + side * past * 36 / 1000;
+    // Out along the oar, in the boat: sideways, down, and forward of square as a pull begins.
+    int ax = side * keel_cos(turn);
+    int ay = -down * KEEL_ONE / F_REACH;
+    int az = keel_sin(turn);
+    int l = gf_root(ax * ax + ay * ay + az * az);
+    ax = ax * KEEL_ONE / l;
+    ay = ay * KEEL_ONE / l;
+    az = az * KEEL_ONE / l;
+    // The blade stands on edge in the water and lies flat in the air: `up` is turned about the oar.
+    int flat = (1000 - gf_within(deep * 4, 0, 1000)) * 15000 / 1000;
+    List<int> along = seen_way(boat, ax, ay, az);
+    int ux = -ax * ay / KEEL_ONE;
+    int uy = KEEL_ONE - ay * ay / KEEL_ONE;
+    int uz = -az * ay / KEEL_ONE;
+    int ul = gf_root(ux * ux + uy * uy + uz * uz);
+    ux = ux * KEEL_ONE / ul;
+    uy = uy * KEEL_ONE / ul;
+    uz = uz * KEEL_ONE / ul;
+    int vx = (ay * uz - az * uy) / KEEL_ONE;
+    int vy = (az * ux - ax * uz) / KEEL_ONE;
+    int vz = (ax * uy - ay * ux) / KEEL_ONE;
+    int sin = keel_sin(flat);
+    int cos = keel_cos(flat);
+    List<int> up = seen_way(boat, (ux * cos + vx * sin) / KEEL_ONE, (uy * cos + vy * sin) / KEEL_ONE, (uz * cos + vz * sin) / KEEL_ONE);
+    List<int> back = seen_way(boat, (vx * cos - ux * sin) / KEEL_ONE, (vy * cos - uy * sin) / KEEL_ONE, (vz * cos - uz * sin) / KEEL_ONE);
+    for (int i = 0; i < 3; i += 1) { along.push(up[i]); }
+    for (int i = 0; i < 3; i += 1) { along.push(back[i]); }
+    int pin = F_PIN_UP + 14 + side * 8;
+    List<int> at = seen_from(f, boat, side * F_PIN_OUT, pin, 0);
+    s.put_as(F_OAR, at[0], at[1], at[2], along, 0xFFFFFF);
+    if (gf_size(pull) > 300 && f.hit == 0) { seen_splash(s, f, boat, side, ax, ay, az, pin); }
+}
+List<int> seen_way(List<int> boat, int x, int y, int z) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < 3; i += 1) { l.push((boat[i] * x + boat[3 + i] * y + boat[6 + i] * z) / KEEL_ONE); }
+    return l;
+}
+// Drops thrown up as a blade goes in, and those that run off it as it comes out. Where each is follows from how long ago that was, so nothing has to be remembered.
+void seen_splash(KeelStage s, Flotsam f, List<int> boat, int side, int ax, int ay, int az, int pin) {
+    int began = 0;
+    int many = 9;
+    if (f.stroke >= F_PULL) {
+        began = F_PULL;
+        many = 6;
+    }
+    int ms = (f.stroke - began) * 1000 / (780 * F_TICKS);
+    if (ms > 520) { return; }
+    int turn = flotsam_swing(began + 1500);
+    int back = f.speed * F_TICKS / 1000 * ms / 1000;                              // she has gone on since
+    for (int i = 0; i < many; i += 1) {
+        int n = gf_mixed(i * 31 + side, f.time - ms * F_TICKS / 1000);
+        int out = F_REACH + (n & 511) - 256;
+        int up = 700 + ((n >> 9) & 1023) * 11 / 10;                               // mm a second
+        int aside = ((n >> 19) & 1023) - 512;
+        int y = 30 + up * ms / 1000 - 4905 * ms / 1000 * ms / 1000;
+        if (y < -40) { continue; }
+        List<int> at = seen_from(f, boat, side * (F_PIN_OUT + out * keel_cos(turn) / KEEL_ONE + aside * ms / 1000), y,
+            out * keel_sin(turn) / KEEL_ONE + back + ((n >> 3) & 255) * ms / 300);
+        s.puff(at[0], at[1], at[2], 26 + (n & 31) + ms / 9, ((150 - ms / 5) << 24) | 0xEEF6F8);
+    }
+}
+// The white water that a ferry leaves, and what her bow throws aside.
+void seen_wake(KeelStage s, Flotsam f, int x, int z, int sin, int cos, int who) {
+    for (int i = 0; i < 26; i += 1) {
+        int far = 7300 + (i * 900 + f.time * 75) % 900 + i * 900;
+        // Each patch stays where it was made and spreads: counted from how far she has gone.
+        int own = gf_mixed(who + 50, (f.time * 75 - i * 900 + 9000000) / 900);
+        int aside = ((own & 1023) - 512) * (1300 + i * 90) / 512;
+        int px = x - sin * far / KEEL_ONE + cos * aside / KEEL_ONE;
+        int pz = z - cos * far / KEEL_ONE - sin * aside / KEEL_ONE;
+        s.puff(px * 16, f.waves.high(px, pz) - 1500, pz * 16, 500 + i * 34 + ((own >> 12) & 255), ((95 - i * 95 / 27) << 24) | 0xE4EEF0);
+    }
+    for (int i = 0; i < 12; i += 1) {
+        int n = gf_mixed(who * 7 + i, f.time / 5);
+        int side = i % 2 * 2 - 1;
+        int on = 6600 - i / 2 * 700;
+        int aside = side * (900 + i / 2 * 330 + (n & 255));
+        int px = x + sin * on / KEEL_ONE + cos * aside / KEEL_ONE;
+        int pz = z + cos * on / KEEL_ONE - sin * aside / KEEL_ONE;
+        s.puff(px * 16, f.waves.high(px, pz) + 800, pz * 16, 260 + ((n >> 8) & 127), (90 << 24) | 0xF2F7F8);
+    }
+}

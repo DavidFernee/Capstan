@@ -1,0 +1,281 @@
+// Knacks that every shader of lib/scene.cap shares: noise, the sky's light, lamps, shadow, haze, and the grain of stuffs.
+// Ported from research/keel-live (light.js, live.js), which first drew The Big Wet, and changed where a card can do the same for less:
+// noise is looked up from one solid picture of dice, four at a time, where it was worked out eight dice to a noise.
+
+// Which constants hold what. The first 64 are set once for each eye.
+export const int DR_VIEW = 0;              // four rows: where a place is on the screen
+export const int DR_CLOSE_DARK = 4;        // three rows each: where it is in the close shadow, and in the wide one, 0 to 1
+export const int DR_WIDE_DARK = 7;
+export const int DR_SUN = 10;              // which way it is; rain
+export const int DR_LIGHT = 11;            // its colour; lightning
+export const int DR_AIR = 12;              // clock, how thick the air is, how the wet air glows, how many lamps
+export const int DR_EYE = 13;              // where the eye is; the tide
+export const int DR_SET_ = 14;             // mud, sway, half how much a tap of the shadow is spread, 1 where shadows are on
+export const int DR_LAND = 15;             // the pictures from above: half their widths, and how much they show by the middle and further out
+export const int DR_WIND = 16;
+export const int DR_RIGHT = 17;
+export const int DR_UP = 18;
+export const int DR_PANE = 19;             // the part of the picture that this eye has
+export const int DR_RANGE = 20;            // near, far, 1 where puddles mirror, how thin a leaf's edge may be
+export const int DR_RAY = 21;              // ahead, and to the right and top edges
+export const int DR_LAMP = 24;             // where, reach
+export const int DR_LAMP_COLOUR = 32;
+export const int DR_FLOOR_ = 40;           // squares where no grass grows
+export const int DR_GRASS = 48;            // edge of the heights (2), a cell's side, a step's length; then tufts to a side
+export const int DR_TINT = 64;             // from here for one drawing: tint; 1 if it stands on the ground
+export const int DR_SCALE = 65;            // how large a shape's own numbers are, in metres; pictures' code
+export const int DR_BONES = 66;            // three rows a bone
+export const int DR_UNDERS = 66;           // for the ground: what stands close overhead, three rows and a size each
+
+// Which pictures a pixel looks at, always in this order; each shader takes as many as it needs.
+export const int DR_SEE_DICE = 0;
+export const int DR_SEE_SKY = 1;
+export const int DR_SEE_SOFT = 2;
+export const int DR_SEE_LOOK = 3;
+export const int DR_SEE_FEEL = 4;
+export const int DR_SEE_CLOSE = 5;
+export const int DR_SEE_WIDE = 6;
+export const int DR_SEE_LEAVES = 7;
+export const int DR_SEE_LAND = 8;          // near, far
+export const int DR_SEE_DRAWN = 10;        // what is drawn so far, and its depth
+export const int DR_DICE_SIDE = 64;
+
+export List<KeelSeen> dr_seeing(int count) {
+    List<KeelSeen> l = new List<KeelSeen>();
+    for (int i = 0; i < count; i += 1) {
+        if (i == DR_SEE_DICE) { l.push(KeelSeen.Solid); }
+        else if (i == DR_SEE_LOOK || i == DR_SEE_FEEL || i == DR_SEE_LEAVES) { l.push(KeelSeen.Sheets); }
+        else if (i == DR_SEE_CLOSE || i == DR_SEE_WIDE) { l.push(KeelSeen.Shadow); }
+        else { l.push(KeelSeen.Flat); }
+    }
+    return l;
+}
+// Where a place is on the screen, by the four rows of DR_VIEW.
+export KeelTone dr_seen_from(KeelShade c, KeelTone p) {
+    KeelTone here = dr_whole(c, p);
+    return c.join(c.constant(DR_VIEW).dot4(here), c.constant(DR_VIEW + 1).dot4(here), c.constant(DR_VIEW + 2).dot4(here), c.constant(DR_VIEW + 3).dot4(here));
+}
+export KeelTone dr_whole(KeelShade s, KeelTone p) { return s.join(p.x(), p.y(), p.z(), s.number(1000)); }
+export KeelTone dr_flat(KeelTone a, KeelTone b) { return a.from_shade().join(a, b, a.from_shade().number(0), a.from_shade().number(0)); }
+
+// Metres, from places in 1/16000 m: over 128, then over 125, for the first loses nothing.
+export KeelTone dr_sixteenths(KeelTone a) { KeelShade s = a.from_shade(); return a.times(s.finest(33554432)).times(s.finest(34359738)); }
+
+// ---- noise ----
+// Four noises at a place, each 0 to 1, a cell being one long. It comes round again after 64.
+export KeelTone dr_rough(KeelShade s, KeelTone q) {
+    KeelTone i = q.floor();
+    KeelTone f = q.fraction();
+    KeelTone u = f.times(f).times(s.number(3000).minus(f.by(2000)));
+    return s.see_level(DR_SEE_DICE, i.plus(u).add(500).times(s.millionths(1000000 / DR_DICE_SIDE)), s.number(0));
+}
+export KeelTone dr_rough2(KeelShade s, KeelTone a) { return dr_rough(s, s.join(a.x(), a.y(), s.number(0), s.number(0))); }
+// One number from 0 to 1 for a whole place.
+export KeelTone dr_chance(KeelTone cell) { return cell.floor().dice(); }
+// 1 at lo, 0 at hi.
+export KeelTone dr_fading(KeelTone x, int hi, int lo) { return x.from_shade().number(1000).minus(x.ramp(lo, hi)); }
+
+// ---- the sky ----
+// The map holds the upper half of the sky, round by height, closest together near the horizon where most is seen.
+export KeelTone dr_sky_at(KeelTone d) {
+    KeelShade s = d.from_shade();
+    KeelTone turn = d.z().angle(d.x()).times(s.millionths(159155)).add(500);
+    return dr_flat(turn, d.y().held().arcsine().times(s.millionths(636620)).held().root());
+}
+export KeelTone dr_sky_way(KeelTone u) {
+    KeelShade s = u.from_shade();
+    KeelTone a = u.x().add(-500).times(s.millionths(6283185));
+    KeelTone e = u.y().times(u.y()).times(s.millionths(1570796));
+    return s.join(a.cosine().times(e.cosine()), e.sine(), a.sine().times(e.cosine()), s.number(0));
+}
+KeelTone dr_bolt(KeelShade s) { return s.three(620, 740, 1000).times(s.constant(DR_LIGHT).w()); }
+export KeelTone dr_sky_seen(KeelTone d, KeelTone blur) {
+    KeelShade s = d.from_shade();
+    KeelTone c = s.see_level(DR_SEE_SKY, dr_sky_at(d), blur);
+    KeelTone bolt = s.constant(DR_LIGHT).w();
+    return c.times(bolt.by(1500).add(1000)).plus(dr_bolt(s).times(s.number(1000).minus(c.w().by(700))).by(280));
+}
+// The light a surface gets from the whole sky.
+export KeelTone dr_sky_light(KeelTone n) {
+    KeelShade s = n.from_shade();
+    KeelTone at = dr_flat(n.z().angle(n.x()).times(s.millionths(159155)).add(500), n.y().by(500).add(500));
+    KeelTone bolt = s.constant(DR_LIGHT).w();
+    return s.see_level(DR_SEE_SOFT, at, s.number(0)).times(bolt.by(1500).add(1000)).plus(dr_bolt(s).times(n.y().by(400).add(600)).by(220));
+}
+
+// ---- lamps, haze and shadow ----
+// Lamps: no shadow of their own. roofed: under a roof, none from more than this far overhead, in thousandths; 0 where there is no roof.
+export KeelTone dr_lamps_on(KeelTone p, KeelTone n, int wrap, KeelTone roofed, int most) {
+    KeelShade s = p.from_shade();
+    KeelTone o = s.hold(s.number(0));
+    KeelTone i = s.repeat(most);
+    s.when(i.below(s.constant(DR_AIR).w()));
+    KeelTone lamp = s.constant_at(DR_LAMP, 8, i);
+    KeelTone l = lamp.minus(p);
+    s.when(l.y().below(roofed));
+    KeelTone d2 = l.dot(l);
+    KeelTone near = d2.over(lamp.w().times(lamp.w()));
+    KeelTone k = s.number(1000).minus(near).at_least(0);
+    KeelTone facing = n.dot(l).over(d2.add(10).root()).add(wrap).times(s.millionths(1000000000 / (1000 + wrap))).at_least(0);
+    s.set(o, o.plus(s.constant_at(DR_LAMP_COLOUR, 8, i).times(k.times(k).times(facing).over(near.by(14000).add(1000)))));
+    s.close();
+    s.close();
+    s.close();
+    return o;
+}
+// What a wet or polished face throws back from them.
+export KeelTone dr_lamps_in(KeelTone p, KeelTone r, KeelTone tight, KeelTone roofed, int most) {
+    KeelShade s = p.from_shade();
+    KeelTone o = s.hold(s.number(0));
+    KeelTone i = s.repeat(most);
+    s.when(i.below(s.constant(DR_AIR).w()));
+    KeelTone lamp = s.constant_at(DR_LAMP, 8, i);
+    KeelTone l = lamp.minus(p);
+    s.when(l.y().below(roofed));
+    KeelTone d2 = l.dot(l);
+    KeelTone k = s.number(1000).minus(d2.over(lamp.w().times(lamp.w()))).at_least(0);
+    s.set(o, o.plus(s.constant_at(DR_LAMP_COLOUR, 8, i).times(k.times(k).times(r.dot(l).over(d2.add(10).root()).at_least(0).power(tight)))));
+    s.close();
+    s.close();
+    s.close();
+    return o;
+}
+// Lamps light the wet air about them: what lies along the way to p, worked out rather than stepped through.
+KeelTone dr_glows(KeelTone p, KeelTone d, int most) {
+    KeelShade s = p.from_shade();
+    KeelTone v = p.over(d);
+    KeelTone o = s.hold(s.number(0));
+    s.when(s.constant(DR_AIR).z());
+    KeelTone i = s.repeat(most);
+    s.when(i.below(s.constant(DR_AIR).w()));
+    KeelTone lamp = s.constant_at(DR_LAMP, 8, i);
+    KeelTone b = lamp.dot(v);
+    KeelTone h = lamp.dot(lamp).minus(b.times(b)).at_least(20).root();
+    s.set(o, o.plus(s.constant_at(DR_LAMP_COLOUR, 8, i).times(d.minus(b).angle(h).plus(b.angle(h)).over(h))));
+    s.close();
+    s.close();
+    s.close();
+    return o.times(s.constant(DR_AIR).z());
+}
+// A colour, seen through all the air on the way.
+export KeelTone dr_far(KeelTone c, KeelTone p, int lamps) {
+    KeelShade s = p.from_shade();
+    KeelTone d = p.length();
+    KeelTone up = p.y().at_least(0);
+    KeelTone low = up.times(s.millionths(-1600)).exp();
+    KeelTone v = s.join(p.x(), up.plus(d.by(30)), p.z(), s.number(0)).unit();
+    KeelTone through = d.times(s.constant(DR_AIR).y()).times(low).turned().exp();
+    KeelTone o = dr_sky_seen(v, s.number(3500)).mixed(c, through);
+    if (lamps > 0) { return o.plus(dr_glows(p, d, lamps)); }
+    return o;
+}
+KeelTone dr_dark_at(KeelShade s, int rows, KeelTone p) {
+    KeelTone here = dr_whole(s, p);
+    return s.join(s.constant(rows).dot4(here), s.constant(rows + 1).dot4(here), s.constant(rows + 2).dot4(here), s.number(0));
+}
+KeelTone dr_taps(KeelShade s, int picture, KeelTone at, KeelTone back) {
+    KeelTone o = s.number(0);
+    KeelTone wide = s.constant(DR_SET_).z();
+    for (int i = 0; i < 4; i += 1) {
+        KeelTone off = s.three((i & 1) * 2000 - 1000, (i >> 1) * 2000 - 1000, 0).times(wide);
+        o = o.plus(s.see_shade(picture, at.plus(off).minus(back.times(s.three(0, 0, 1000)))));
+    }
+    return o.by(250);
+}
+KeelTone dr_within(KeelTone a) {
+    KeelTone e = a.add(-500).bare();
+    return e.x().under(490).times(e.y().under(490)).times(a.z().under(1000));
+}
+// How much of the sun gets to a place: the close shadow, where that reaches, and else the wide one. two: false where there is only the one.
+export KeelTone dr_lit(KeelTone p, KeelTone slope, bool two) {
+    KeelShade s = p.from_shade();
+    KeelTone o = s.hold(s.number(1000));
+    KeelTone away = s.number(1000).minus(slope.at_least(0));
+    s.when(s.constant(DR_SET_).w());
+    KeelTone a = dr_dark_at(s, DR_CLOSE_DARK, p);
+    s.when(dr_within(a));
+    s.set(o, dr_taps(s, DR_SEE_CLOSE, a, away.times(s.millionths(1600)).plus(s.millionths(600))));
+    if (two) {
+        s.otherwise();
+        KeelTone b = dr_dark_at(s, DR_WIDE_DARK, p);
+        s.when(dr_within(b));
+        s.set(o, dr_taps(s, DR_SEE_WIDE, b, away.times(s.millionths(2200)).plus(s.millionths(800))));
+        s.close();
+    }
+    s.close();
+    s.close();
+    return o;
+}
+// How sharply the sun is thrown back, by how rough a face is.
+export KeelTone dr_shiny(KeelTone n, KeelTone v, KeelTone rough) {
+    KeelShade s = n.from_shade();
+    KeelTone h = s.constant(DR_SUN).plus(v).unit();
+    KeelTone a = rough.times(rough);
+    KeelTone a2 = a.times(a);
+    KeelTone d = n.dot(h).at_least(0);
+    KeelTone q = d.times(d).times(a2.add(-1000)).add(1000);
+    return a2.over(q.times(q).by(12560));
+}
+
+// ---- the grain of stuffs ----
+// look: colour, half being the stuff's own colour unchanged, and how high each dot stands. feel: which way it leans, how rough, how deep in a hollow.
+export struct DrGrain { KeelTone tint; KeelTone high; KeelTone lean; KeelTone rough; KeelTone hollow; }
+DrGrain dr_grained(KeelTone a, KeelTone b) { return new DrGrain{tint: a.by(2000), high: a.w(), lean: b.by(2000).add(-1000), rough: b.z(), hollow: b.w()}; }
+export DrGrain dr_grain(KeelTone u, int kind) {
+    KeelShade s = u.from_shade();
+    KeelTone at = s.join(u.x(), u.y(), s.number(kind * 1000), s.number(0));
+    return dr_grained(s.see(DR_SEE_LOOK, at), s.see(DR_SEE_FEEL, at));
+}
+KeelTone dr_faced(KeelTone q, KeelTone top, KeelTone front) { return q.part("zyxx").mixed(q.part("xzyy"), top).mixed(q.part("xyzz"), front); }
+export struct DrWrapped { DrGrain grain; KeelTone facing; }
+// Laid on a solid from the side it faces most: q the place on it, m the way it faces, both its own; size, thousandths of a metre to a tile.
+// p is the place in the world and n the way it faces there; `facing` is n, leaned as the grain says.
+export DrWrapped dr_wrapped_(KeelTone q0, KeelTone m, KeelTone size, KeelTone kind, KeelTone p, KeelTone n, KeelTone deep) {
+    return dr_wrapped_by(q0, q0.across(), q0.down(), m, size, kind, p.across(), p.down(), n, deep);
+}
+// The same, given how q and p change from one dot to the next: a card can work that out only where every dot asks, and not within a `when`.
+export DrWrapped dr_wrapped_by(KeelTone q0, KeelTone qx, KeelTone qy, KeelTone m, KeelTone size, KeelTone kind, KeelTone px, KeelTone py, KeelTone n, KeelTone deep) {
+    KeelShade s = q0.from_shade();
+    KeelTone q = q0.over(size);
+    KeelTone a = m.bare();
+    KeelTone top = a.x().below(a.y()).times(a.z().below(a.y()));
+    KeelTone front = a.x().below(a.z()).times(s.number(1000).minus(top));
+    KeelTone u = dr_faced(q, top, front);
+    KeelTone x = dr_faced(qx.over(size), top, front);
+    KeelTone y = dr_faced(qy.over(size), top, front);
+    KeelTone at = s.join(u.x(), u.y(), kind, s.number(0));
+    DrGrain g = dr_grained(s.see_spread(DR_SEE_LOOK, at, x, y), s.see_spread(DR_SEE_FEEL, at, x, y));
+    KeelTone c1 = py.cross(n);
+    KeelTone c2 = n.cross(px);
+    KeelTone t = c1.times(x.x()).plus(c2.times(y.x()));
+    KeelTone b = c1.times(x.y()).plus(c2.times(y.y()));
+    KeelTone l = t.dot(t).most(b.dot(b)).most(s.millionths(1).times(s.millionths(1)));
+    KeelTone leaned = n.plus(t.times(g.lean.x()).plus(b.times(g.lean.y())).times(deep).over(l.root())).unit();
+    return new DrWrapped{grain: g, facing: leaned};
+}
+export DrGrain dr_blend(DrGrain a, DrGrain b, KeelTone k) {
+    return new DrGrain{tint: a.tint.mixed(b.tint, k), high: a.high.mixed(b.high, k), lean: a.lean.mixed(b.lean, k), rough: a.rough.mixed(b.rough, k), hollow: a.hollow.mixed(b.hollow, k)};
+}
+// The one that stands higher shows through first, so that sand fills between stones and grass comes up out of dirt.
+export DrGrain dr_over(DrGrain a, DrGrain b, KeelTone k) {
+    KeelTone t = k.by(2000).add(-1000).plus(b.high).minus(a.high).by(3000).add(500).held();
+    KeelTone ends = k.under(1).plus(k.above(999)).held();
+    return dr_blend(a, b, t.mixed(k, ends));
+}
+// Real country laid over the painted ground: two pictures from above about the middle, near and far. A picture keeps the root of the light a
+// place gives back, over .45.
+export KeelTone dr_country(KeelTone w, KeelTone c) {
+    KeelShade s = w.from_shade();
+    KeelTone land = s.constant(DR_LAND);
+    KeelTone o = s.hold(c);
+    KeelTone e = w.bare();
+    KeelTone r = e.x().most(e.y()).over(land.x().at_least(1));
+    KeelTone far_at = w.over(land.y().at_least(1)).by(500).add(500);
+    KeelTone near_at = w.over(land.x().at_least(1)).by(500).add(500);
+    KeelTone t = s.see(DR_SEE_LAND + 1, far_at).mixed(s.see(DR_SEE_LAND, near_at), dr_fading(r, 980, 800));
+    KeelTone t2 = t.times(t).by(1150).raised(455);
+    s.when(land.y());
+    s.set(o, c.mixed(t2, land.z().mixed(land.w(), r.ramp(450, 850))));
+    s.close();
+    return o;
+}
