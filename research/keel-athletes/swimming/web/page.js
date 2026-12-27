@@ -54,6 +54,9 @@ vec3 shown(vec3 alb,vec3 n,vec3 p,float gloss,float wrap){vec3 v=normalize(uEye-
 vec3 out_(vec3 c){c*=.86;return pow(clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.),vec3(1./2.2));}
 // What is under water seen from above looks three quarters as deep; what is mirrored in the surface from below is as far above it.
 vec4 placed(vec3 p,mat4 V){float l=swell(p.xz),y=p.y-l;if(uFlat==1.)p.y=l+min(y,0.)*.752+max(y,0.);else if(uFlat==2.)p.y=l-y;return V*vec4(p,1.);}
+// A body cut at the waterline would be open there, and bent water would show its hollow inside. So what is just above the water is pressed flat on it, as a lid: head, trunk and thighs only, or a passing hand would leave its picture on the water.
+// What is worn stays over what it covers.
+vec4 lidded(vec3 p,bool worn,mat4 V){float l=water(p.xz).x,y=p.y-l,lid=max(y,0.)*.06-(worn?0.:clamp(y,0.,.008));if(uFlat==1.)p.y=l+min(y,0.)*.752+lid;else if(uFlat==2.)p.y=l-min(y,0.)-lid;return V*vec4(p,1.);}
 `;
 const BODY = `layout(location=0)in vec4 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aC;layout(location=3)in float aG;layout(location=4)in uvec4 aB;layout(location=5)in vec4 aS;
 uniform vec4 uBone[${BONES * 3}];uniform mat4 uV;uniform vec3 uHip;uniform float uWay,uOther;
@@ -64,8 +67,9 @@ const END = `if(uFlat!=0.||uEye.y<0.)c=through(c,path(vP));o=vec4(out_(c),1.);`;
 function made(vs, fs) { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, HEAD + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); } return { p, u }; }
 const P = {
-  body: made(LIGHT + BODY + 'out vec3 vP,vN,vC;out float vG;flat out float vK;void main(){vec3 p,n;carried(p,n);vP=p;vN=n;vC=pow(aC.rgb,vec3(2.2));vK=aC.a*255.;if(uOther>.5&&(vK==2.||vK==5.||vK==6.))vC=vC.bgr;vG=aG;gl_Position=placed(p,uV);}',
-    LIGHT + CLIP + `in vec3 vP,vN,vC;in float vG;flat in float vK;out vec4 o;void main(){parted(vP);vec3 n=normalize(vN);bool skin=vK<.5;float up=vP.y-water(vP.xz).x;float g=clamp(1.-vG*.9,.05,.95);if(skin)g=clamp(g,.5,.62);else if(vK>1.5&&vK<2.5||vK==1.||vK==6.)g=uSea>.5?.26:.34;else g=.86;float w=0.;if(skin)w=.22;vec3 a=vC;if(up<.03&&up>0.)a*=.93;vec3 c=shown(a,n,vP,g,w);${END}}`),
+  // The goggles' strap lies two millimetres over the cap, less than corners this far apart can tell: it is lifted three more, so that it does not come and go. (Only a dark strap on a brighter cap.)
+  body: made(LIGHT + BODY + 'out vec3 vP,vN,vC;out float vG,vL;flat out float vK;void main(){vL=0.;for(int i=0;i<4;i++){uint b=aB[i];if(b<10u||b==16u||b==17u||b==43u||b==44u)vL+=aS[i];}vec3 p,n;carried(p,n);vP=p;vN=n;vC=pow(aC.rgb,vec3(2.2));vK=aC.a*255.;if(uOther>.5&&(vK==2.||vK==5.||vK==6.))vC=vC.bgr;vG=aG;if(vK==5.&&dot(aC.rgb,vec3(1.))<.5)p+=n*.003;gl_Position=lidded(p,vK==2.||vK==5.,uV);}',
+    LIGHT + `uniform float uPart;in vec3 vP,vN,vC;in float vG,vL;flat in float vK;out vec4 o;void main(){float up=vP.y-water(vP.xz).x;if(uPart==1.&&up>mix(.004,.16,smoothstep(.3,.7,vL))||uPart==2.&&up<-.006)discard;vec3 n=normalize(vN);bool skin=vK<.5;float g=clamp(1.-vG*.9,.05,.95);if(skin)g=clamp(g,.5,.62);else if(vK>1.5&&vK<2.5||vK==1.||vK==6.)g=uSea>.5?.26:.34;else g=.86;float w=0.;if(skin)w=.22;vec3 a=vC;if(up<.03&&up>0.)a*=.93;vec3 c=shown(a,n,vP,g,w);${END}}`),
   dark: made(LIGHT + BODY + 'void main(){vec3 p,n;carried(p,n);gl_Position=uSunV*vec4(p,1.);}', 'void main(){}'),
   still: made(LIGHT + 'layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in float aK;uniform mat4 uV;uniform vec3 uGo;out vec3 vP,vN;out vec3 vQ;flat out float vK;void main(){vQ=aP;vP=aP+uGo;vN=aN;vK=aK;gl_Position=placed(vP,uV);}',
     LIGHT + CLIP + `in vec3 vP,vN,vQ;flat in float vK;out vec4 o;uniform float uWall;
