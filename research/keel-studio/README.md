@@ -24,7 +24,7 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film.
 - **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
   of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
-  round those hands.
+  round those hands. What is in `sample/minuet.txt` now was played again by the hands thread, with joined notes and the pedal; it begins 1.4 s in.
 - **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
 - **Her voice** (`lib/voice.cap`) is worked out too: air from the lungs, folds that open and shut, a throat and mouth shaped for each French
   vowel, and a nose. It has no recording and is nobody's voice. `lib/calls.cap` says what she calls and when; `sound.sh HANDS SOUND barre` (or
@@ -51,8 +51,8 @@ measures how one dancer moves.
     heads WHO NUMBER                                         the face a number gives somebody, down to the neck, to choose by
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
 
-They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
-`kept-N-more.txt`; delete those when the code that makes them changes. A whole class takes about 9 GB of memory.
+They want `sample/minuet.txt` beside them as `minuet.txt`. `make WHO 1500` makes each person, in about six minutes and
+6 GB of memory, and keeps them in `kept-N.txt` and `kept-N-more.txt`, which the others read; make them again when the code that makes them changes.
 
 `practise` and `record` need the hands library as it is on #1312, and `sound.sh` that and the sound library of #1247.
 
@@ -82,7 +82,7 @@ What was measured of the class before the feet were made again, all five dancers
 
 | What | Found |
 |---|---|
-| Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
+| Notes of the minuet struck by the simulated hands | all 101, with the opening chord; the right hand touches 2 keys it should not |
 | A foot on the floor, how far it is off it or in it | 0.2 mm (since, the first dancer) |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |

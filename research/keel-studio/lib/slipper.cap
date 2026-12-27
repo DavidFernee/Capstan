@@ -7,7 +7,7 @@
 // suede that stop short of the edges, one under the ball and one under the heel; the pleats that take in the leather round the toes, and run in under the front patch; and the
 // casing of the drawstring. How such a shoe is put together: US patents 6,857,203 (pleats, and seams along and across the arch) and Wikipedia's "Ballet shoe" (a split
 // sole, stopping short of the edges). Neither gives sizes, so sizes are by eye.
-const int LEATHER_=46;const int PATCH_=18;const int PLEAT_=52;                    // how thick, 1/32 mm
+const int LEATHER_=46;const int PATCH_=18;const int PLEAT_=22;                    // how thick, 1/32 mm
 List<int> copied_(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
 // Pulled tight, over and over: each corner goes to the middle of its neighbours, but never more than a little way into the foot.
 void drawn_tight_(Carved f,List<int> hold,int times){int n=f.pos.len()/3;List<int> was=copied_(f.pos);List<int> dir=copied_(f.nor);
@@ -28,7 +28,7 @@ export Carved slipper_for(Cutter c,Physique b,int i,int coarse){At_ d=c.r.foot[i
     Cast m=q.mould(36*coarse/1000,LEATHER_,p3(o.x-6500,o.y-5000,o.z-7500),p3(o.x+6500,o.y+3500,o.z+9000));List<int> hold=new List<int>();
     for(int k=0;k<m.near.len();k+=1){P3 v=d.back(place_(m.f,k));int w=700;if(v.y>22*u){w=1024;}else if(v.z>fl*44/100){w=0;}else if(v.z>fl*34/100){w=(fl*44/100-v.z)*7000/fl;}hold.push(w);}
     drawn_tight_(m.f,hold,45);across_the_arch_(m.f,d,fl,u);facing_again_(m.f);List<int> g=new List<int>();for(int k=0;k<m.near.len();k+=1){g.push(c.shoe_at(place_(m.f,k),i,fl));}Cast t=largest_(cut_along(m,g));Carved f=t.f;
-    for(int k=0;k<t.near.len();k+=1){P3 p=place_(f,k);P3 v=d.back(p);int out=0;int rim=-c.shoe_at(p,i,fl);if(rim<6*u){out=m_clamp(rim*(6*u-rim)*4/(u*9),0,30)+6;}
+    for(int k=0;k<t.near.len();k+=1){P3 p=place_(f,k);P3 v=d.back(p);int out=0;int rim=-c.shoe_at(p,i,fl);if(rim<6*u){out=m_clamp(rim*(6*u-rim)*4/(u*9),0,30)*2/3;}
         int patch=patch_in(v.x,v.y,v.z,fl,i);if(patch>0){out=m_min(patch*3,PATCH_);}else{out+=pleat_at(v.x,v.y,v.z,fl,i)*PLEAT_/1024;}
         out_by_(f,k,out);f.grain[k*3]=v.x+90000;f.grain[k*3+1]=v.y+90000;f.grain[k*3+2]=v.z+90000;}
     facing_again_(f);f.parts[0]=stock_of(OF_SLIPPER,c.e.shoe,fl,c.e.canvas+i*2);size_up(f);return f;}
