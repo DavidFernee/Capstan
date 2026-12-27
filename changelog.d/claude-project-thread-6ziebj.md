@@ -9,3 +9,6 @@
   the thing before it. Choosing one adds its brackets and the import it needs, and while they are
   filled in Anchor shows what goes there. `tests/anchor-editor/known_test.py` checks the list against
   the compiler; after changing `lib/std`, run `python3 -I tools/anchor/library.py`.
+- Anchor marks what is untrusted in the code, as the compiler's own checker sees it, and shows apart from
+  the rest where the compiler makes such a value safe by itself. It needs a language server that answers
+  `textDocument/semanticTokens/full` with the modifiers `untrusted` and `escaped`; until then nothing is marked.

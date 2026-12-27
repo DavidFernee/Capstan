@@ -168,3 +168,24 @@ test "powers are counted in code, and only the new ones told" {
     List<List<Tainted>> b = texts(two("tcp_connect(a);\nrun(\"ls\");\ntrust(x);", "int running = 1;")); List<int> p = new_powers(a, b); assert(p.len() == 3 && p[0] == POWER_NET && p[1] == POWER_RUN && p[2] == POWER_TRUST); assert(new_powers(b, b).len() == 0 && new_powers(b, a).len() == 0);
 }
 test "what is different" { List<Diff> l = differ(page("a\nb\nc").lines, page("a\nx\nc").lines); assert(l.len() == 4 && l[0].how == DIFF_SAME && l[1].how == DIFF_OUT && l[2].how == DIFF_IN); }
+int marks_seen(Marks k, List<Doc> d, int file, int line) { List<Marked> l = marked_on(k, file, line, letters_of(d[file].lines[line]), long_of(d[file].lines[line]), d[file].by.len()); int n = 0; for (int i = 0; i < l.len(); i += 1) { n += 1; if (l[i].escaped) { n += 10; } } return n; }
+test "what is untrusted is marked while its word is there" {
+    List<Doc> d = two("f(name);\ng(name, my_name);\nh();", "x");
+    Marks k = read_marks(taint("0\n0\t0\t2\t4\t1\n0\t1\t2\t4\t3\n1"), texts(d), no_marks());
+    assert(k.all.len() == 2 && marks_seen(k, d, 0, 0) == 1 && marks_seen(k, d, 0, 1) == 11 && marks_seen(k, d, 0, 2) == 0 && marks_seen(k, d, 1, 0) == 0);
+    // More after it on the line leaves it, and part of a longer word isn't it.
+    List<Doc> e = two("f(name); // so\ng(names, my_name);\nh();", "x"); assert(marks_seen(k, e, 0, 0) == 1 && marks_seen(k, e, 0, 1) == 0);
+    // A new line above moves it down.
+    List<Doc> g = two("\nf(name);\ng(name, my_name);\nh();", "x"); assert(marks_seen(k, g, 0, 1) == 1 && marks_seen(k, g, 0, 2) == 11 && marks_seen(k, g, 0, 0) == 0);
+}
+test "a file the compiler couldn't read keeps its marks" {
+    List<Doc> d = two("f(name);", "g(name);"); Marks k = read_marks(taint("0\n0\t0\t2\t4\t1\n1\n1\t0\t2\t4\t1"), texts(d), no_marks()); assert(k.all.len() == 2);
+    Marks m = read_marks(taint("0"), texts(d), k); assert(marks_seen(m, d, 0, 0) == 0 && marks_seen(m, d, 1, 0) == 1 && !same_marks(k, m));
+    assert(same_marks(read_marks(taint(""), texts(d), k), k));
+}
+test "marks in any other form are none at all" {
+    List<Doc> d = two("f(name);", "x"); List<string> l = new List<string>();
+    l.push("0\t0\t2\t4\t1"); l.push("0\n0\t0\t2\t4\t2"); l.push("0\n0\t0\t2\t4\t4"); l.push("0\n0\t0\t2\t40\t1"); l.push("0\n0\t9\t2\t4\t1"); l.push("0\n0\t0\t2\t0\t1"); l.push("2"); l.push("rubbish"); l.push("0\n0\t0\t-1\t4\t1"); l.push("0\n0\t0\t2\t4");
+    Marks had = read_marks(taint("0\n0\t0\t2\t4\t1"), texts(d), no_marks()); assert(had.all.len() == 1);
+    for (int i = 0; i < l.len(); i += 1) { assert(read_marks(taint(l[i]), texts(d), had).all.len() == 0); }
+}

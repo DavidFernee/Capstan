@@ -83,6 +83,7 @@ export struct Work {
     int file;
     List<Sign> signs;                          // as of the last check
     List<Trouble> troubles;
+    Marks marks;                               // what the compiler says is untrusted
     bool broken;                               // the compiler gave no answer
     int serial;                                // a new one with every change to any file
     int looked;                                // the one the compiler last answered about
@@ -157,7 +158,7 @@ export struct Work {
 export Work new_work(Helpers h) {
     List<Doc> docs = new List<Doc>(); List<int> tabs = new List<int>();
     for (int i = 0; i < SAMPLE_FILES; i += 1) { docs.push(new_doc(taint(sample_name(i)), taint(sample_text(i)))); if (i > 0) { tabs.push(i); } }
-    Work k = new Work{end: ask_end(h), docs: docs, tabs: tabs, file: 3, signs: new List<Sign>(), troubles: new List<Trouble>(), broken: false, serial: 1, looked: 0, tidy: 0, dock: DOCK_TROUBLE, dock_top: 0, found: new List<Place>(), found_name: false, found_what: taint(""), found_now: -1,
+    Work k = new Work{end: ask_end(h), docs: docs, tabs: tabs, file: 3, signs: new List<Sign>(), troubles: new List<Trouble>(), marks: no_marks(), broken: false, serial: 1, looked: 0, tidy: 0, dock: DOCK_TROUBLE, dock_top: 0, found: new List<Place>(), found_name: false, found_what: taint(""), found_now: -1,
         over: OVER_NONE, typed: taint(""), typed_caret: -1, swap: taint(""), swap_caret: -1, row: 0, rows: new List<Row>(), near: new List<List<Tainted>>(), nexts: new List<Next>(), known: all_known(), calls: new List<Call>(), next: 0, back: new List<int>(), card: new List<Tainted>(), card_line: 0, card_col: 0, size: 132, left: true, right: true, side: SIDE_CODE, ask_top: 0, late_line: 0, late_col: 0, copied: taint(""),
         who: HELP_CAPSTAN, words: taint(""), caret: -1, kind: ASK_CHANGE, asked: taint(""), again: false, part_file: 0, part_from: 0, part_to: 0, part: new List<Tainted>(), offer_by: -1, offer: new List<Tainted>(), why: taint(""), answer: taint(""), answer_by: -1, trial: new List<List<Tainted>>(), trying: TRY_NONE, renaming: false, worse: new List<Trouble>(), powers: new List<int>(), mended: 0,
         mac: false, real: false, waited: 0, told: "", deep: 0, dock_deep: 0, ask_deep: 0, row_from: 0, row_to: 0};
@@ -346,6 +347,8 @@ export void anchor_pointed(Desk d, int line, int col, int how) {
     if (how == POINT_NAME) { command(d, CMD_MADE); return; }
     moved(d, was, had);
 }
+// What is untrusted on a line of the file that shows.
+export List<Marked> marks_here(Work k, int line) { Doc c = k.doc(); return marked_on(k.marks, k.file, line, letters_of(c.lines[line]), long_of(c.lines[line]), c.by.len()); }
 // The pointer rests on the code: what is there, or nothing.
 export void anchor_hover(Desk d, int line, int col) {
     Work k = d.work; List<Tainted> l = new List<Tainted>(); if (!anchor_sees(d)) { return; }
@@ -353,6 +356,10 @@ export void anchor_hover(Desk d, int line, int col) {
     if (line >= 0 && line < c.by.len() && k.offer_by < 0 && k.nexts.len() == 0 && k.over != OVER_GO) {
         for (int i = 0; i < k.troubles.len(); i += 1) { Trouble t = k.troubles[i]; if (t.file == k.file && t.line == line && col >= t.col - 1 && col <= t.end) { Tainted said = t.said; if (t.code.len() > 0) { said = t.code + ": " + said; } l.push(said); } }
         List<int> w = word_at(c.lines[line], col);
+        List<Marked> m = marks_here(k, line);
+        for (int i = 0; i < m.len(); i += 1) { if (m[i].col == w[0] && col < w[1]) {
+            l.push(d.words.of("Untrusted: it comes from outside the program, so Capstan watches where it goes.")); if (m[i].escaped) { l.push(d.words.of("Capstan puts escape_log() round it here by itself, so it can’t forge a line on the screen or in a log.")); }
+        } }
         if (w[1] > w[0] && col < w[1]) {
             Tainted name = piece(c.lines[line], w[0], w[1]); int at = made_at(k, name);
             if (at >= 0) { Sign g = k.signs[at]; if (g.file != k.file || g.line != line) { l.push(head_of(g.said)); Tainted note = note_on(k.docs, g); if (note.len() > 0) { l.push(note); } } }
@@ -610,20 +617,22 @@ export Tainted job_text(Desk d, int job) {
 // What came of it. An answer about anything but the files as they are now is dropped.
 export void job_done(Desk d, int job, int serial, Tainted answer) {
     Work k = d.work; if (serial != k.serial || job != anchor_job(d)) { return; }
+    Tainted report = answer; Tainted marked = taint(""); if (job != JOB_TIDY) { if (let p = text_split(answer, 2, 2)) { report = p[0]; if (p.len() == 2) { marked = p[1]; } } }
     List<List<Tainted>> files = new List<List<Tainted>>(); for (int i = 0; i < k.docs.len(); i += 1) { if (job == JOB_TRY) { files.push(k.trial[i]); } else { files.push(k.docs[i].lines); } }
     if (job == JOB_CHECK) {
         // Most often nothing it says has changed, and then nothing need be drawn.
         List<Sign> signs = k.signs; List<Trouble> was = k.troubles; bool broken = k.broken; bool first = k.looked == 0;
+        Marks old = k.marks; k.marks = read_marks(marked, files, old);
         k.looked = serial; k.broken = true;
-        if (let l = read_report(answer, files)) { k.troubles = l; k.broken = false; } else { k.troubles = new List<Trouble>(); }
-        index(k); find_again(d); if (first || broken != k.broken || !same_said(signs, k.signs, was, k.troubles)) { all_rows(d); }
+        if (let l = read_report(report, files)) { k.troubles = l; k.broken = false; } else { k.troubles = new List<Trouble>(); }
+        index(k); find_again(d); if (first || broken != k.broken || !same_said(signs, k.signs, was, k.troubles) || !same_marks(old, k.marks)) { all_rows(d); }
         return;
     }
     all_rows(d);
     if (job == JOB_TIDY) { k.tidy = 0; tidied(d, answer); }
     if (job != JOB_TRY) { return; }
     k.trying = TRY_LOST;
-    if (let l = read_report(answer, files)) {
+    if (let l = read_report(report, files)) {
         k.worse = new_troubles(k.troubles, l); k.mended = new_troubles(l, k.troubles).len(); k.trying = TRY_CLEAN; if (k.worse.len() > 0) { k.trying = TRY_WORSE; }
         List<List<Tainted>> was = new List<List<Tainted>>(); for (int i = 0; i < k.docs.len(); i += 1) { was.push(k.docs[i].lines); } k.powers = new_powers(was, k.trial);
     }

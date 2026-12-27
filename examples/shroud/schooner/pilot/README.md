@@ -40,6 +40,9 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   checks every file after each pause and marks what is wrong in the code. "Mend" makes the change the compiler names. There
   are tabs, an outline, completion with what each function takes and is for, find and replace, find in every file, go to where a name is made or used, rename, tidy,
   undo, a box that finds any file, name, line or command (Ctrl K), and a layout for a phone.
+  **What is untrusted** is marked where the compiler says a name or a call holds something from outside the program: broken
+  lines under it, or a whole line, a shield and "Made safe by Capstan" where the compiler puts in `escape_log()` itself.
+  This needs a `tools/lsp.cap` that answers `textDocument/semanticTokens/full`; with an older one nothing is marked.
   **Its assistants:** Capstan AI is on from the start; Claude and ChatGPT are off, and only the person can turn one on, on
   Schooner's own sheet. What would go to either is shown on another sheet, every word, and goes only when the person
   presses Send. A suggestion is put to the compiler with all the files before it can be accepted, and one the compiler

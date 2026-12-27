@@ -132,6 +132,7 @@ static void cap_blist_push(CapBList *l, bool v) { if (l->len == l->cap) { int64_
 static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t l) { if (n < 0 || n > (int64_t)1 << 27) cap_stop(l); CapBList *r = cap_blist_new(); r->items = cap_alloc((size_t)n); r->len = r->cap = n; if (v) memset(r->items, 1, (size_t)n); return r; }
 static bool cap_blist_get(CapBList *l, int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); return l->items[i]; }
 static void cap_blist_set(CapBList *l, int64_t i, bool v, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); l->items[i] = v; }
+static CapOptI cap_blist_pop_o(CapBList *l) { if (l->len == 0) return CAP_OPT_NONE; return cap_opt_some(l->items[--l->len]); }
 static CapStr *cap_join(CapList *p, CapStr *sep, int64_t l) { (void)l; int64_t n = 0; for (int64_t i = 0; i < p->len; i++) n += ((CapStr *)p->items[i].p)->len + (i ? sep->len : 0); CapStr *r = cap_alloc(sizeof(CapStr) + (size_t)n + 1); r->len = n; char *d = r->data; for (int64_t i = 0; i < p->len; i++) { if (i) { memcpy(d, sep->data, (size_t)sep->len); d += sep->len; } CapStr *s = p->items[i].p; memcpy(d, s->data, (size_t)s->len); d += s->len; } return r; }
 /* Maps, in the order things were put in, with a table of places to look a key up by: the fonts keep thousands. */
 static CapMap *cap_map_new(void) { return cap_alloc(sizeof(CapMap)); }

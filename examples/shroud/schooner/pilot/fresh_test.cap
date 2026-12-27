@@ -83,6 +83,12 @@ void compile(Screen s, string said) {
         code_done(s, job, code_serial(s), a);
     }
 }
+// Marks the first word on some lines of the file that shows, every other one as escaped, as the compiler might.
+Tainted marks_at(Doc c, int file) {
+    Tainted t = taint(char_str(2) + $"{file}");
+    for (int y = 0; y < c.by.len(); y += 1) { List<Tainted int> b = letters_of(c.lines[y]); int a = space_before(c.lines[y]); int e = word_end(b, a); if (e > a) { t = t + $"\n{file}\t{y}\t{a}\t{e - a}\t{1 + y % 2 * 2}"; } }
+    return t;
+}
 // Anchor while a function is chosen from the list and filled in: letter by letter, up and down the list, and out of the brackets.
 Tainted int choosing(Screen s) {
     List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Work k = s.d.work;
@@ -96,7 +102,7 @@ Tainted int choosing(Screen s) {
         code_key(s, CODE_TAB, 0); bad += look(s, seen, all, step, "taking it", false, -1); step += 1;
         if (k.calls.len() == 0) { println("WRONG: how it is called isn't shown"); bad += 1; }
         code_typed(s, taint("9"), true); bad += look(s, seen, all, step, "a number", false, -1); step += 1; code_typed(s, taint(","), true); bad += look(s, seen, all, step, "the next part", false, -1); step += 1;
-        compile(s, ""); bad += look(s, seen, all, step, "the compiler's word", false, -1); step += 1;
+        code_done(s, JOB_CHECK, code_serial(s), marks_at(k.doc(), k.file)); if (k.marks.all.len() == 0) { println("WRONG: nothing is marked"); bad += 1; } bad += look(s, seen, all, step, "the compiler's word", false, -1); step += 1;
         code_key(s, CODE_END, 0); if (k.calls.len() > 0) { println("WRONG: how it is called is still shown"); bad += 1; } bad += look(s, seen, all, step, "leaving the brackets", false, -1); step += 1;
     }
     return bad;
@@ -154,7 +160,7 @@ Tainted int coding(Screen s) {
         else if (n < 10) { code_point(s, 200 + r.below(700), 100 + r.below(500), r.below(6) - 1); }
         else if (n == 10) { int c = r.below(COMMANDS); press(s, ACT_COMMAND, c); after = $"command {c}"; }
         else if (n == 11) { type(s, BOX_OVER, taint("ti"), 2); }
-        else if (n == 12) { compile(s, ""); if (code_job(s) == JOB_NONE) { code_typed(s, taint("n"), true); code_done(s, JOB_CHECK, code_serial(s), taint("1\t12\t4\t9\tCWE-20\tsomething\n1\t2\t0\t2\t\tother")); } }
+        else if (n == 12) { compile(s, ""); if (code_job(s) == JOB_NONE) { code_typed(s, taint("n"), true); code_done(s, JOB_CHECK, code_serial(s), taint("1\t12\t4\t9\tCWE-20\tsomething\n1\t2\t0\t2\t\tother") + marks_at(s.d.work.doc(), s.d.work.file)); } }
         else if (n == 13) { code_roll(s, 500, 300, r.below(200) - 80, r.below(80) - 40); } else if (n == 14) { code_copied(s, i % 4 == 0); } else { later(s); }
         bad += look(s, seen, all, step, after, false, -1); step += 1;
     }

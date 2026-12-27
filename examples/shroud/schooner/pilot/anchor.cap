@@ -13,6 +13,9 @@ const int N_WROTE_INK = 0xFF6A3FA0;
 const int N_GREEN = 0xFF1C7550;
 const int N_PICKED = 0xFFC3DCF2;
 const int N_FOUND = 0xFFFBE3A6;
+const int N_LOOSE = 0xFFFCEFD9;             // behind what is untrusted, and the broken line under it
+const int N_LOOSE_INK = 0xFFB06A12;
+const int N_SAFE = 0xFFDDF0E4;              // where the compiler escapes it, with a whole line under it
 const int SHEET_LEAD = 19;
 
 export void code_font(Screen s, Tainted font) {
@@ -164,18 +167,43 @@ void code_side(Screen s, Room r) {
     }
     s.flood(r.x, r.crumbs, r.w, 24, N_PAPER);
     s.p.saying(s.two("Line {0}, column {1}", counted(k.late_line + 1), counted(k.late_col + 1)), r.x + r.w - 14, r.crumbs + 16, SANS, 124, GREY, AT_RIGHT);
-    Tainted part = part_name(k, k.late_line); Tainted where = k.docs[k.file].name; if (part.len() > 0) { where = where + "  ·  " + part; } s.fitting(where, r.x + 16, r.crumbs + 16, r.w - 170, SANS, 128, GREY);
+    Tainted part = part_name(k, k.late_line); Tainted where = k.docs[k.file].name; if (part.len() > 0) { where = where + "  ·  " + part; } int room = r.w - 170;
+    // What the lines under the code mean, while there are any.
+    bool loose = false; bool safe = false; for (int i = 0; i < k.marks.all.len(); i += 1) { if (k.marks.all[i].file == k.file) { loose = true; if (k.marks.all[i].escaped) { safe = true; } } }
+    if (loose && !r.narrow) {
+        int x = r.x + r.w - 250; if (safe) { x -= 100; } room = x - r.x - 30; int at = r.crumbs + 4;
+        under_mark(s, pts(x), pts(x + 16), at, 16, false, true); s.p.say("Untrusted", x + 22, r.crumbs + 16, SANS, 124, GREY, AT_LEFT);
+        if (safe) { under_mark(s, pts(x + 100), pts(x + 116), at, 16, true, true); s.p.say("Made safe", x + 122, r.crumbs + 16, SANS, 124, GREY, AT_LEFT); }
+    }
+    s.fitting(where, r.x + 16, r.crumbs + 16, room, SANS, 128, GREY);
     if (k.over == OVER_FIND) { seek_bar(s, r); }
     code_pane(s, r);
 }
 
+// Under something untrusted: broken lines while it is as it came, one whole line where the compiler makes it safe.
+void under_mark(Screen s, Tainted int a, Tainted int b, int at, int lead, bool safe, bool ground) {
+    Canvas cv = s.p.cv; int y = pts(at + lead - 3); int high = pts(3) / 2;
+    if (safe) { if (ground) { quick_rect(cv, rect(a, pts(at + 1), b - a, pts(lead - 2)), N_SAFE); } quick_rect(cv, rect(a, y, b - a, high), N_GREEN); return; }
+    if (ground) { quick_rect(cv, rect(a, pts(at + 1), b - a, pts(lead - 2)), N_LOOSE); }
+    for (Tainted int x = a; x < b; x += pts(6)) { quick_rect(cv, rect(x, y, min_in(pts(4), b - x), high), N_LOOSE_INK); }
+}
+bool troubled(Work k, int line) { for (int i = 0; i < k.troubles.len(); i += 1) { if (k.troubles[i].file == k.file && k.troubles[i].line == line) { return true; } } return false; }
+void safe_sign(Screen s, int x, int y, int big) { s.p.fill(shape("M 0 -7 L 6 -5 L 6 0 C 6 4 3 6 0 8 C -3 6 -6 4 -6 0 L -6 -5 Z", x * 10, y * 10, big), N_GREEN); }
+
 // How wide the letters before a place are, in dots.
 Tainted int wide_to(Screen s, List<Tainted int> cps, int col, int size) { return text_width(s.fonts[code_face(s)], tenths(size), cps, 0, min_in(col, cps.len())); }
+
+// The line the caret is on, for whoever listens to the screen, with what is untrusted on it.
+Tainted code_aloud(Screen s) {
+    Work k = s.d.work; Doc c = k.doc(); Tainted said = s.two("Code, {0}: {1}", counted(c.line + 1), c.lines[c.line]); List<Marked> m = marks_here(k, c.line);
+    for (int i = 0; i < m.len(); i += 1) { Tainted word = piece(c.lines[c.line], m[i].col, m[i].col + m[i].long); if (m[i].escaped) { said = said + ". " + s.one("{0} is untrusted, made safe by Capstan", word); } else { said = said + ". " + s.one("{0} is untrusted", word); } }
+    return said;
+}
 
 void code_pane(Screen s, Room r) {
     Desk d = s.d; Work k = d.work; Doc c = k.doc(); Pen p = s.p; int lead = r.lead; int size = k.size; bool offer = k.offer_by >= 0 && k.part_file == k.file; int bar = 0; if (offer) { bar = offer_h(s, r); }
     s.flood(r.x, r.y, r.w, r.h, N_PAPER); s.within(r.x, r.y, r.w, r.h - bar);
-    if (!offer) { s.spotting(r.x, r.y, r.w, r.h, ACT_FOUND, BOX_CODE, s.two("Code, {0}: {1}", counted(c.line + 1), c.lines[c.line]), false); }
+    if (!offer) { s.spotting(r.x, r.y, r.w, r.h, ACT_FOUND, BOX_CODE, code_aloud(s), false); }
     int text = pts(r.x + r.gut) - c.side * DOTS * FX; int base = lead * 71 / 100;
     List<int> pair = new List<int>(); if (!c.selecting() && !offer) { pair = c.pair(); }
     List<Diff> l = new List<Diff>(); if (offer) { List<Tainted> was = part_lines(c, k.part_from, k.part_to); l = differ(was, k.offer); }
@@ -202,7 +230,10 @@ void code_pane(Screen s, Room r) {
             quick_rect(p.cv, rect(text + x0, pts(at), max_in(0, x1 - x0), pts(lead)), N_PICKED);
         }
         for (int i = 0; i < pair.len(); i += 2) { if (pair[i] == line) { Tainted int a = wide_to(s, cps, pair[i + 1], size); quick_rect(p.cv, rect(text + a, pts(at + 1), wide_to(s, cps, pair[i + 1] + 1, size) - a, pts(lead - 2)), 0xFFCFE3DC); } }
-        code_piece(s, cps, shades_of(t), 0, DOC_LONG, text, at + base, size);
+        List<int> shades = shades_of(t); List<Marked> marks = marked_on(k.marks, k.file, line, cps, shades.len(), n); bool safe = false;
+        for (int i = 0; i < marks.len(); i += 1) { Marked m = marks[i]; if (m.escaped) { safe = true; } under_mark(s, text + wide_to(s, cps, m.col, size), text + wide_to(s, cps, m.col + m.long, size), at, lead, m.escaped, !c.selecting()); }
+        code_piece(s, cps, shades, 0, DOC_LONG, text, at + base, size);
+        if (safe) { if (!troubled(k, line)) { safe_sign(s, r.x + 9, at + lead / 2, 800); } p.saying(s.of("Made safe by Capstan"), r.x + r.gut - c.side + shades.len() * size * 6 / 100 + 26, at + base, SANS, 122, N_GREEN, AT_LEFT); }
         for (int i = 0; i < k.troubles.len(); i += 1) {
             Trouble e = k.troubles[i]; if (e.file != k.file || e.line != line) { continue; } if (text_trim_ascii(t) != e.source) { continue; }
             // A wave under what the compiler points at, and a mark beside the line.
