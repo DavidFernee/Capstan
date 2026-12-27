@@ -3,7 +3,7 @@
 # design, Shroud and kernel/helm/desktop.cap.
 # Usage: desktop.sh CAPSTANC DESIGN ART DOTS OUTPUT
 #     DESIGN   examples/shroud/schooner, from the pull request that has the design with
-#              Anchor in it; lib/mate/helpers.cap is taken from the same place
+#              Anchor and draw_part in it; lib/mate/helpers.cap is taken from the same place
 #     ART      assets/branding/Aldis-Tableau.png, for the sample faces (needs Pillow)
 #     DOTS     pixels to a point: 1, or 2 for a fine screen
 set -eu

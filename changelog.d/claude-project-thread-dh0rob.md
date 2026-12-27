@@ -10,3 +10,4 @@
   does not is refused, and if the programs do not all fit in the machine, none starts.
 - Schooner: the desktop has Anchor's window. How several programs will share one desktop is proposed in
   `docs/schooner/RFC-schooner-windows.md`; none of it is built.
+- Schooner: `docs/schooner/HARDWARE-APPLE-M2.md` sets out what running directly on an M2 MacBook Pro would take. Nothing has been tried.
