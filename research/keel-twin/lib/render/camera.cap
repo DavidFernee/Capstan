@@ -13,8 +13,8 @@ List<int> print_curve_(int contrast){List<int> l=new List<int>();for(int i=0;i<4
 export Pixmap photograph(Eye y,Lens q,List<int> light_,int exposure,int from){
     List<int> curve=print_curve_(1330);List<int> light=halo(light_,q.w,1024*2600/exposure);int rows=light.len()/3/q.w;Pixmap p=new_pixmap(q.w,rows);
     for(int j=0;j<rows;j+=1){for(int i=0;i<q.w;i+=1){int o=(j*q.w+i)*3;int u=(i*2-q.w)*1000/q.h;int v=((j+from)*2-q.h)*1000/q.h;int e=exposure*78/100*(1000-(u*u+v*v)/1000*30/1000)/1000;
-        int r=light[o]*e/1000*y.warm_r/1000;int g=light[o+1]*e/1000;int b=light[o+2]*e/1000*y.warm_b/1000;
-        // Only what is near white loses its colour, as a film's three layers fill up one after another.
+        int r=light[o]*e/1000*y.warm_r/1000*965/1000;int g=light[o+1]*e/1000;int b=light[o+2]*e/1000*y.warm_b/1000*1075/1000;
+        // A camera set for daylight takes out some of the gold of a low sun. Only what is near white loses its colour, as a film's three layers fill up one after another.
         int m=(r*213+g*715+b*72)/1000;int k=ramp_(1500,14000,m_max(r,m_max(g,b)))*45/100;r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;
         int s=((j+from)*q.w+i)*3;int grain=(dice(s,77)+dice(s,78)-1023)*y.grain/500;p.px[j*q.w+i]=(255<<24)|(printed_(curve,y,r,grain)<<16)|(printed_(curve,y,g,grain)<<8)|printed_(curve,y,b,grain);}}
     return p;}
