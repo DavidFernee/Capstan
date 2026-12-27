@@ -91,9 +91,10 @@ An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothin
     dress(a,outfit_of(kit),p);
 
 `outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without. A suit is such a list too: `suit_jacket()`, `double_breasted_jacket()` or `evening_jacket()` with
-`shirt().undone(1)` and trousers of the jacket's colour. Where a list has more than one thing that opens, the closest cut goes on first, tucked in, and each looser one is let out over it. What the outer one hides is then left out (`shown_past`, in
+`shirt().undone(1)` and `suit_trousers()` in the jacket's colour: pressed wool, with a crease down the front and the back of each leg. On somebody who walks or sits the skirt of the jacket swings out
+from the hips over the thighs, evenly and in one piece; below its button none of the shirt is drawn but the sleeves (`shown_above`). Shoes with a suit are black. Where a list has more than one thing that opens, the closest cut goes on first, tucked in, and each looser one is let out over it. What the outer one hides is then left out (`shown_past`, in
 keel-wardrobe `lib/hose.cap`): each corner of the shirt looks all round for a way out past the jacket, and without one it cannot be seen, so it cannot poke through either. The shirt stays at the neck, down the front and at the cuffs. `stands_in(camera,a,o,p)`, in
-`lib/stands_in.cap`, puts somebody and the whole outfit in front of a camera; `programs/suit_seen.cap` photographs suits. The jackets themselves come from the ships' crews (`lib/tailored.cap` and `lib/suits.cap` in keel-wardrobe).
+`lib/stands_in.cap`, puts somebody and the whole outfit in front of a camera; `programs/suit_seen.cap` photographs suits, standing, sitting or walking. The jackets themselves come from the ships' crews (`lib/tailored.cap` and `lib/suits.cap` in keel-wardrobe).
 
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 

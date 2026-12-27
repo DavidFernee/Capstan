@@ -138,7 +138,9 @@ void disc_(Carved o,int part,P3 p,P3 n,P3 down,int rad){P3 y=one_long(down);P3 x
 export struct Tailored { List<Carved> l;List<int> piece;List<P3> button;List<P3> facing;int size; }
 // How far from the middle the coat is cut round the neck: at least as far as the cut says, and clear of a thick neck.
 int neck_room_(Tailor_ k,Felt under){At_ t=k.r.chest;int most=k.c.neck;for(int e=0;e<10;e+=1){int a=((65+(e%5)*20)*WHOLE_TURN/360)&65535;int s=1-(e/5)*2;int far=k.c.neck;while(far<k.c.neck+12){int x=((turn_sine_(a)>>4)*(far*k.per))>>16;int z=((turn_cosine_(a)>>4)*(far*k.per))>>16;z-=NECK_BACK*k.per;P3 p=t.put(s*x,neck_high_(k,z)+30*k.per,z);under.feel(p.x,p.y,p.z);if(under.d>4*k.per){break;}far+=1;}most=m_max(most,far);}return most;}
-export Tailored tailored(Physique b,Rig r,Felt under,TailoredCut w){
+export Tailored tailored(Physique b,Rig r,Felt under,TailoredCut w){return tailored_to(b,r,under,w,false);}
+// swings: somebody else swings its skirt clear of the legs (lib/suits), so it is left as it was cut.
+export Tailored tailored_to(Physique b,Rig r,Felt under,TailoredCut w,bool swings){
     Tailor_ k=tailor_(b,r,w);int per=k.per;P3 o=k.mid;w.neck=neck_room_(k,under);Tailored j=new Tailored{l:new List<Carved>(),piece:new List<int>(),button:new List<P3>(),facing:new List<P3>(),size:350*per/PER_MM};
     Cast whole=k.coat.mould(176,k.lift,p3(o.x-15000,o.y-16000,o.z-13000),p3(o.x+15000,o.y+20000,o.z+13000));List<int> inside=new List<int>(whole.near.len(),-(1<<20));
     for(int i=0;i<2;i+=1){Clay a=k.arm[i];a.all_bars();P3 u=r.upper[i].o;int up=7*per;
@@ -158,10 +160,12 @@ export Tailored tailored(Physique b,Rig r,Felt under,TailoredCut w){
     // Buttons on the front that lies over: in the middle, or in two rows.
     int s=1;if(!w.left_over){s=-1;}for(int i=0;i<w.rows&&i<3;i+=1){for(int e=0;e<2;e+=1){int x=0;int y=w.button-i*98;if(w.round){if(e>0){continue;}}else{x=(w.past-14)*(1-2*e);y=w.button+92-i*92;if(i==0){x=x*13/10;}}P3 p=k.before_(s*x*per,y*per);P3 n=k.way_out_(p);j.button.push(along_by(p,n,per));j.facing.push(n);}}
     // Nothing of it goes into what it is worn over.
-    for(int i=0;i<j.l.len();i+=1){int up=4*per;if(j.piece[i]==4){up=7*per;}if(j.piece[i]==3&&j.piece[m_max(i-1,0)]!=3){up=9*per;}List<int> x=j.l[i].pos;for(int v=0;v<x.len();v+=3){under.feel(x[v],x[v+1],x[v+2]);int go=up-under.d;if(go<=0||go>40*per){continue;}int l=m_max(whole_root_(under.gx*under.gx+under.gy*under.gy+under.gz*under.gz),64);x[v]=x[v]+under.gx*go/l;x[v+1]=x[v+1]+under.gy*go/l;x[v+2]=x[v+2]+under.gz*go/l;}}
+    for(int i=0;i<j.l.len();i+=1){int up=4*per;if(j.piece[i]==4){up=7*per;}if(j.piece[i]==3&&j.piece[m_max(i-1,0)]!=3){up=9*per;}List<int> x=j.l[i].pos;for(int v=0;v<x.len();v+=3){under.feel(x[v],x[v+1],x[v+2]);int go=up-under.d;if(swings&&(j.piece[i]==0||j.piece[i]>2)){go=go*gently_(r.pelvis.back(p3(x[v],x[v+1],x[v+2])).y,30*per,90*per)/1024;}if(go<=0||go>40*per){continue;}int l=m_max(whole_root_(under.gx*under.gx+under.gy*under.gy+under.gz*under.gz),64);x[v]=x[v]+under.gx*go/l;x[v+1]=x[v+1]+under.gy*go/l;x[v+2]=x[v+2]+under.gz*go/l;}}
     return j;}
 // All of it as one carving: cloth, facing and button are kits of the painter's (keel-athletes lib/paints).
-export Carved tailored_on(Physique b,Rig r,Felt under,TailoredCut w,int cloth,int facing,int button){
-    Tailored j=tailored(b,r,under,w);Carved o=carved();int plain=o.part(OF_CLOTH,cloth,0);o.parts[plain].extra=1000;int faced=o.part(OF_CLOTH,facing,0);o.parts[faced].extra=1000;int per=PER_MM*(b.tall*1000/1750)/1000;
-    for(int i=0;i<j.l.len();i+=1){int part=plain;if(j.piece[i]==3){part=faced;}sewn_in_(o,part,j.l[i],r.chest,per,j.piece[i]==3);}
+export Carved tailored_on(Physique b,Rig r,Felt under,TailoredCut w,int cloth,int facing,int button){return tailored_from(tailored(b,r,under,w),b,r,cloth,facing,button,new List<int>());}
+// The same; sleeves gets how many of its points, the first ones, are the two sleeves.
+export Carved tailored_from(Tailored j,Physique b,Rig r,int cloth,int facing,int button,List<int> sleeves){
+    Carved o=carved();int plain=o.part(OF_CLOTH,cloth,0);o.parts[plain].extra=1000;int faced=o.part(OF_CLOTH,facing,0);o.parts[faced].extra=1000;int per=PER_MM*(b.tall*1000/1750)/1000;
+    for(int i=0;i<j.l.len();i+=1){int part=plain;if(j.piece[i]==3){part=faced;}sewn_in_(o,part,j.l[i],r.chest,per,j.piece[i]==3);if(i==1){sleeves.push(o.pos.len()/3);}}
     int d=o.part(OF_CLOTH,button,0);o.parts[d].extra=1900;for(int i=0;i<j.button.len();i+=1){disc_(o,d,j.button[i],j.facing[i],less_(r.chest.y),j.size);}size_up(o);return o;}
