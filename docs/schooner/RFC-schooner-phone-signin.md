@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 to PH-D3 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
+- **Status:** Draft. PH-D1 to PH-D4 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
@@ -26,6 +26,7 @@ the app cannot restart a stopped robot, whose reset belongs to a control a perso
 | PH-D1 | Schooner has its own phone app for signing in, as an extra that no machine depends on. **David, 27 December 2026.** |
 | PH-D2 | No PIN anywhere, including one that a security key checks inside itself. This answers the identity RFC's Q2: ID-D1 rules it out (§8). **David, 27 December 2026.** |
 | PH-D3 | A television with nobody signed in plays broadcast channels, and shows nothing personal (§5). **David, 27 December 2026.** |
+| PH-D4 | Whoever sets a machine up is its first administrator, and can make other people administrators with their own approval (§9a). **David, 27 December 2026.** |
 | PH-P1 | *Proposed.* A key that can be copied to a cloud account is not a Schooner factor (§3). |
 | PH-P2 | *Proposed.* A Mac's own security chip is accepted as a hardware root of trust, once Schooner can drive it (§7). |
 | PH-P4 | *Proposed.* On a machine with no fingerprint reader, a security key with its own reader supplies the biometric (§8). This answers the identity RFC's Q1. |
@@ -284,8 +285,8 @@ key to hand. The installer makes the key compulsory already.
 ## 9a. Administrator actions
 
 David asked on 27 December 2026 that opening a site off the browser's trusted list be "an admin action",
-not easily done. This section says how such an action is approved. **All of it is proposed, and none of it
-is built or covered by the proof in §4.5.**
+not easily done. This section says how such an action is approved. **PH-D4 is decided and the rest is
+proposed. None of it is built or covered by the proof in §4.5.**
 
 - **An administrator is a mark, not an account.** It is kept with a person's enrolment on one machine and
   names the types of request they may approve. It gives no access to other people's data and no right that
@@ -301,8 +302,10 @@ is built or covered by the proof in §4.5.**
   apart from the app's own words, so a site's name cannot pass as an instruction.
 - **Closing the sheet closes the request,** so an approval that arrives late is refused. An approval of a site
   lasts as long as the untrusted window it opened, and no longer.
-- **Who is first.** The person enrolled by the installer has the mark. Giving it to somebody else is itself an
-  administrator action, and the last mark on a machine cannot be removed. *For David to decide.*
+- **Who is first (PH-D4).** The person enrolled by the installer has the mark. They can give it to somebody
+  else, which is itself an administrator action. The cost, which David accepted: if they are away and have
+  given it to nobody, nobody can approve.
+- **The last mark on a machine cannot be removed.** *Proposed.*
 
 ## 10. The app itself
 
