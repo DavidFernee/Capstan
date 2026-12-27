@@ -1,7 +1,6 @@
-/* Browser stand-in for the Capstan runtime, for the renderer. From research/keel-live/capstan_rt.h, which is for games, with taking out of a list added.
+/* Browser stand-in for the Capstan runtime, for the renderer. From research/keel-live/capstan_rt.h, which is for games, with sweeping, and taking out of a list, added.
  * The C that capstanc generated includes it, unmodified. Arithmetic, bounds and shift checks are kept, the "proved" ones too, and a failed
- * one stops the program. There is no collector: what the game makes while it opens is kept, and what a call makes to answer the page is
- * dropped at the next. A step of the game may make nothing at all, so nothing it keeps can be lost: one that tries stops the program.
+ * one stops the program. What a picture makes is dropped at the next; what loading makes is kept, and swept between calls (cap_tidy).
  * This is NOT the Capstan runtime and carries none of its assurance. */
 #ifndef CAPSTAN_WEB_SHIM_H
 #define CAPSTAN_WEB_SHIM_H
@@ -22,15 +21,35 @@ typedef struct CapHost CapHost;
 static int32_t cap_stopped_at; /* where, for the page to say */
 static _Noreturn void cap_stop(int64_t l) { cap_stopped_at = (int32_t)l; __builtin_trap(); }
 extern unsigned char __heap_base;
-static uintptr_t cap_top; static bool cap_sealed; /* while a step runs */
+/* Everything made lies one after another from cap_floor to cap_top, each with sixteen bytes before it that say how long it is. What a picture
+ * makes is dropped by putting cap_top back. What loading makes is swept by cap_tidy, and loading may then use the holes (cap_reuse). */
+typedef struct CapBlock { uint32_t size, kept; struct CapBlock *next; uint32_t spare; } CapBlock;
+static uintptr_t cap_floor, cap_top; static bool cap_sealed; static bool cap_reuse; static CapBlock *cap_holes; static size_t cap_made;
+static void cap_reach(uintptr_t end) { size_t have = __builtin_wasm_memory_size(0) * 65536u; if (end > have) { size_t more = (end - have + 65535) / 65536 + 64; if (__builtin_wasm_memory_grow(0, more) == (size_t)-1) cap_stop(-2); } }
 static void *cap_alloc(size_t n) {
     if (cap_sealed) cap_stop(-5);
     if (n > (size_t)1 << 28) cap_stop(-1);
-    n = (n + 15) & ~(size_t)15;
-    uintptr_t p = cap_top, end = p + n;
-    size_t have = __builtin_wasm_memory_size(0) * 65536u;
-    if (end > have) { size_t more = (end - have + 65535) / 65536 + 64; if (__builtin_wasm_memory_grow(0, more) == (size_t)-1) cap_stop(-2); }
-    cap_top = end; memset((void *)p, 0, n); return (void *)p;
+    n = (n + 15) & ~(size_t)15; cap_made += n;
+    if (cap_reuse) for (CapBlock **q = &cap_holes; *q; q = &(*q)->next) { CapBlock *b = *q; if (b->size < n) continue;
+        if (b->size - n >= 64) { CapBlock *c = (CapBlock *)((uintptr_t)(b + 1) + n); c->size = (uint32_t)(b->size - n - sizeof *c); c->kept = 0; c->next = b->next; *q = c; b->size = (uint32_t)n; } else *q = b->next;
+        b->next = 0; memset(b + 1, 0, b->size); return b + 1; }
+    uintptr_t p = cap_top, end = p + sizeof(CapBlock) + n; cap_reach(end); cap_top = end;
+    CapBlock *b = (CapBlock *)p; b->size = (uint32_t)n; b->kept = 0; b->next = 0; memset(b + 1, 0, n); return b + 1;
+}
+/* Keeps what can be reached from what lies between `from` and `to`, and makes holes of the rest. Any number that could be a place is taken for
+ * one, so nothing in use is ever lost. Only to be called between calls, when nothing else is held. */
+static void cap_tidy(const uint32_t *from, const uint32_t *to) {
+    cap_made = 0; size_t slots = (cap_top - cap_floor) / 16 + 1, count = 0; uintptr_t bits_at = cap_top; cap_reach(bits_at + slots / 8 + 1); uint8_t *bits = (uint8_t *)bits_at; memset(bits, 0, slots / 8 + 1);
+    for (uintptr_t p = cap_floor; p < cap_top; p += sizeof(CapBlock) + ((CapBlock *)p)->size) { size_t i = (p - cap_floor) / 16; bits[i / 8] |= (uint8_t)(1 << i % 8); ((CapBlock *)p)->kept = 0; count++; }
+    uintptr_t todo_at = (bits_at + slots / 8 + 16) & ~(uintptr_t)15; cap_reach(todo_at + count * sizeof(CapBlock *)); CapBlock **todo = (CapBlock **)todo_at; size_t n = 0;
+    for (;;) {
+        for (; from < to; from++) { uintptr_t v = *from; if (v < cap_floor + sizeof(CapBlock) || v >= cap_top || v % 16) continue; size_t i = (v - sizeof(CapBlock) - cap_floor) / 16; if (!(bits[i / 8] >> i % 8 & 1)) continue;
+            CapBlock *b = (CapBlock *)(v - sizeof(CapBlock)); if (!b->kept) { b->kept = 1; todo[n++] = b; } }
+        if (!n) break; CapBlock *b = todo[--n]; from = (const uint32_t *)(b + 1); to = from + b->size / 4;
+    }
+    CapBlock **last = &cap_holes, *hole = 0; cap_holes = 0;
+    for (uintptr_t p = cap_floor; p < cap_top;) { CapBlock *b = (CapBlock *)p; p += sizeof *b + b->size; if (b->kept) { hole = 0; continue; } if (hole) { hole->size += (uint32_t)(sizeof *b + b->size); continue; } hole = b; b->next = 0; *last = b; last = &b->next; }
+    if (hole) { cap_top = (uintptr_t)hole; CapBlock **q = &cap_holes; while (*q != hole) q = &(*q)->next; *q = 0; }
 }
 static char cap_perm[1 << 19]; static size_t cap_perm_at;
 static CapStr *cap_str_perm(const char *s, int64_t n) {
@@ -85,7 +104,9 @@ static CapList *cap_list_new(void) { return cap_alloc(sizeof(CapList)); }
 static void cap_list_push(CapList *l, CapVal v) {
     if (l->len == l->cap) {
         int64_t c = l->cap ? l->cap * 2 : 8; size_t old = (size_t)l->cap * sizeof(CapVal), was = (old + 15) & ~(size_t)15;
-        if (old && (uintptr_t)l->items + was == cap_top) (void)cap_alloc((size_t)c * sizeof(CapVal) - was); /* last in the arena: it grows where it is */
+        if (old && (uintptr_t)l->items + was == cap_top) { /* last of all: it grows where it is */
+            size_t more = (((size_t)c * sizeof(CapVal) + 15) & ~(size_t)15) - was; if (cap_sealed) cap_stop(-5); if (was + more > (size_t)1 << 28) cap_stop(-1);
+            cap_reach(cap_top + more); memset((void *)cap_top, 0, more); cap_top += more; ((CapBlock *)(void *)l->items - 1)->size += (uint32_t)more; }
         else { CapVal *n = cap_alloc((size_t)c * sizeof(CapVal)); if (l->len) memcpy(n, l->items, (size_t)l->len * sizeof(CapVal)); l->items = n; }
         l->cap = c;
     }
