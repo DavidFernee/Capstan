@@ -61,6 +61,10 @@ The kernel knows exactly these object types. Anything else is a user-level servi
 | **Domain** | A static security partition: a classification label and a scheduling slot | §7.1; created only at boot |
 | **IOSpace** | A device's IOMMU translation domain | Deferred with A9; the driver-model RFC §5.3 specifies it |
 
+> **Amended on 27 December 2026 (David).** AddressSpace and PageTable are not objects that a program can hold.
+> Only the kernel arranges memory maps, from the plan, before anything runs. Where this RFC lets a program map, unmap or
+> share a frame (§9), the plan says it instead (robot RFC, RB-D9).
+
 There is no kernel object for files, sockets, users, processes in the Unix sense, or devices beyond
 interrupts and I/O spaces. A "process" is a user-level convention: a Thread, an AddressSpace and a
 CNode bound together by whoever built them.
