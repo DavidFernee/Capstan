@@ -1,0 +1,19 @@
+// Checks the bus against plain mechanics and drives it round a made-up street. Ends with status 1 if any fails.
+struct Tester { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(q_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}}
+// 700 m east, a corner of 14 m to the right, 600 m south.
+Street corner_(bool straight){Street s=street(1000,3);int x=0;int z=0;int dx=Q_ONE;int dz=0;for(int i=0;i<1000;i+=1){s.x[i]=x;s.z[i]=z;x+=dx*2;z+=dz*2;if(!straight&&i>=350&&i<361){int a=qn(1428,10000);int c=q_cos(a);int e=q_sin(a);int ox=dx;dx=q_mul(dx,c)-q_mul(dz,e);dz=q_mul(dz,c)+q_mul(ox,e);}}s.stands[0].at=20;s.stands[1].at=500;s.stands[2].at=1300;s.ready();return s;}
+Bus off_(Street s,int m,int kmh){Bus b=bus(s);b.stage=RUNNING;b.next=2;b.doors=0;b.brake=0;b.put(m,q_int(kmh*10)/36,s);return b;}
+int main(){Tester t=new Tester{passed:0,failed:0};Street s=corner_(true);Bus b=off_(s,40,0);int n=0;while(b.kmh()<50&&n<6000){b.tick(1000,0,s);n+=1;}t.that(n>STEPS*11&&n<STEPS*19,$"50 km/h from a stand with full power after {n*10/STEPS} tenths of a second");
+    b=off_(s,400,50);int a=b.at_;n=0;while(b.speed>0&&n<6000){b.tick(-1000,0,s);n+=1;}t.near(q_to(b.at_-a,1),32,6,"metres to stop from 50 km/h with the pedal well down, 3 m/s2");
+    b=off_(s,400,50);a=b.at_;while(b.speed>0){b.tick(EMERGENCY,0,s);}int dry=q_to(b.at_-a,1);b=off_(s,400,50);b.wet=true;a=b.at_;while(b.speed>0){b.tick(EMERGENCY,0,s);}int wet=q_to(b.at_-a,1);t.near(dry,18,4,"metres with everything on, on a dry road");t.that(wet>dry+5,$"and {wet} on a wet one");
+    // Hard over at a walk: the outer front corner of the wheels goes round in about 21 m.
+    b=off_(s,400,6);for(int i=0;i<240;i+=1){b.tick(120,1000,s);s.left[200]=q_int(30);}int k=q_div(b.wheel,qn(BASE,1000));int r=q_to(q_div(Q_ONE,k),1000);int outer=q_to(q_sqrt(q_mul(qn(r+1045,1000),qn(r+1045,1000))+q_mul(qn(BASE,1000),qn(BASE,1000))),20);t.near(outer,210,8,"tenths of a metre: the turning circle, kerb to kerb");
+    // The kerb is felt.
+    b=off_(s,400,30);for(int i=0;i<200;i+=1){b.tick(0,-200,s);}t.that(b.kerbs>0&&b.rough>0,"steered to the left it meets the kerb");int worst=0;bool back=false;for(int i=0;i<900;i+=1){b.tick(300,-300,s);worst=q_max(worst,-b.off);back=back||(b.off==0&&b.stuck==0);}t.that(worst<qn(26,10)&&back,$"goes {q_to(worst,100)-180} cm over it and no further, and is put back on the road");
+    // A bend too fast on a wet road is run wide.
+    b=off_(s,400,60);b.wet=true;bool wide=false;for(int i=0;i<150;i+=1){b.tick(0,500,s);wide=wide||b.slipping;}t.that(wide,"the wheel thrown over at 60 in the wet, the tyres let go");
+    for(int w=0;w<2;w+=1){s=corner_(false);b=bus(s);b.wet=w==1;n=0;int off=0;int side=0;while(b.stage!=DONE&&n<STEPS*600){if(b.can_shut(s)||(b.can_open(s)&&b.left(s)<700)){b.press(s);}b.tick(bus_hand(b,s),steers_(b,s),s);b.look_back(s);n+=1;off=q_max(off,q_abs(b.back_off));side=q_max(side,q_abs(b.side));}
+        t.that(b.stage==DONE&&b.marks.len()==2&&b.marks[0].made&&b.marks[1].made,"left to itself the bus makes both stops");t.that(off<qn(16,10)&&b.kerbs==0,$"never {q_to(off,100)+1} cm out of its lane, round a corner of 14 m, and off the kerbs");t.that(side<qn(20,10)&&b.over==0,$"with {q_to(side,100)} hundredths of a m/s2 sideways at most, and never too fast");t.that(q_abs(b.marks[1].late)<25&&b.points()>=85,$"{b.marks[1].late} s from the timetable, {b.points()} points");}
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

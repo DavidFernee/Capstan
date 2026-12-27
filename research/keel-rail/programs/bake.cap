@@ -1,0 +1,20 @@
+// Prints everything solid that the page draws, as triangles, for web/pack.py.
+//   bake cars | places
+//
+// A shape is a line "shape NAME TRIANGLES", then a line for each triangle: what it is made of, then for each corner x y z in mm, which way it faces
+// (two 16-bit parts, as keel-k7's meshes have them) and its colour.
+void shape(string name,Soup s){
+    if(let d=shade_soup(s)){int n=0;for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]==0){n+=1;}}println($"shape {name} {n}");
+        for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
+            for(int k=0;k<3;k+=1){int q=o+3+k*5;int rgb=s.t[o+2];line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {d.normal[i*3+k]} {rgb}";}println(line);}
+    }else{println($"shape {name} 0");}}
+// Flinders Street's building by itself: its long front, tower and corner, without the streets, the platforms and the deck over the railway, which the page draws where the map has them.
+Soup building_of(Soup s,int lo){Soup r=soup();r.next=s.next;int z0=lo-17300-6500;for(int o=0;o+17<s.t.len();o+=18){bool ok=true;for(int k=0;k<3;k+=1){int x=s.t[o+3+k*5];int y=s.t[o+4+k*5];int z=s.t[o+5+k*5];int far=lo-250;if(x>=195900){far=lo+23000;if(z>lo-250&&y<6200){ok=false;}}if(z<z0||z>far||x>224500||x< -9000){ok=false;}}
+    if(ok){for(int k=0;k<18;k+=1){r.t.push(s.t[o+k]);}}}return r;}
+int cars(){
+    // A set as it runs: motor carriage with a cab, trailer that carries the pantograph, motor carriage with a cab.
+    Stock t=stock(XT_100);Car a=car(t,LEAD,seats_in(t,0),false,WIRE_UP,1);shape("lead",a.s);Car b=car(t,MIDDLE,seats_in(t,1),true,WIRE_UP,2);shape("middle",b.s);
+    Stock c=stock(COMENG);Car d=car(c,LEAD,seats_in(c,0),true,WIRE_UP,1);shape("old_lead",d.s);Car e=car(c,MIDDLE,seats_in(c,1),false,WIRE_UP,2);shape("old_middle",e.s);return 0;}
+int places(){
+    List<Station> l=stations();for(int i=0;i<l.len();i+=1){if(l[i].style==GRAND_){Halt h=halt(l[i]);println($"// front {h.lo-17300}");shape("flinders",grand_of(building_of(h.s,h.lo),h.lo-17300));return 0;}}return 1;}
+int main(){List<Tainted> w=args(1,10,20);if(w.len()<1){return 2;}if(w[0]=="cars"){return cars();}if(w[0]=="places"){return places();}return 2;}

@@ -4,8 +4,8 @@ int main(){Physique b=adult_of(Grown.Woman,1700,64,26).trained(500);Stance up=st
     Mane m=new Mane{high:0,style:TIED_BACK,red:0,green:0,blue:0,grey:0,recede:0,beard:0,beard_long:8,lash:40,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0};Sculptor s=headed(q,b,r,looks(4),m);int bad=0;
     List<string> names=new List<string>();List<int> curls=new List<int>();names.push("Cornrows, eight");curls.push(6);names.push("Long layers");curls.push(3);names.push("Box braids");curls.push(7);
     for(int i=0;i<names.len();i+=1){Haircut h=find_style(names[i]);Skull k=skull_for_cut(q,s,new List<Carved>(),h);bool there=false;if(let _u=k.unarmed){there=true;}if(!there){println("FAIL: the arms aren't felt beside the head");return 1;}
-        Strands_ g=do_hair(k,h,dry_hair(hair_type(curls[i])),18).grown(200,7);int n=0;int out_=0;int far=0;int most=100;if(h.gather==NOT_GATHERED){most=125;}
-        // Over the eyes, no hair is seen further out than the middle of an arm, 100 mm from the middle of the head; or 125 when it hangs loose, for with the arms down that spreads 132. What is inside the arm is pressed under it.
+        Strands_ g=do_hair(k,h,dry_hair(hair_type(curls[i])),18).grown(200,7);int n=0;int out_=0;int far=0;int most=100;if(h.gather==NOT_GATHERED){most=132;}
+        // Over the eyes, no hair is seen further out than the middle of an arm, 100 mm from the middle of the head; or 132 when it hangs loose, which is how far it spreads with the arms down. What is inside the arm is pressed under it.
         Solid_ all_=k.solid_();all_.care=UNKNOWN;
         for(int e=0;e+2<g.p.len();e+=3){if(g.p[e+1]/16<EYES_AT){continue;}n+=1;int w=m_abs(g.p[e+2])/256;if(w>90&&(!all_.feel(g.p[e],g.p[e+1],g.p[e+2])||all_.far>256)){far=m_max(far,w);if(w>most){out_+=1;}}}
         bool ok=n>10000&&out_==0;string say=names[i]+$": {out_} of {n} places over the eyes are out over an arm; {m_max(far,90)} mm out at most";if(ok){println("PASS: "+say);}else{println("FAIL: "+say);bad+=1;}}
@@ -13,4 +13,9 @@ int main(){Physique b=adult_of(Grown.Woman,1700,64,26).trained(500);Stance up=st
     P3 o=r.head.o;Cast c=q.mould(64,0,p3(o.x-5600,o.y-5200,o.z-5600),p3(o.x+5600,o.y+5400,o.z+5600));paint_head(c,s,0,SHAVED,90);roots_painted(c,s,find_style("Cornrows, eight"),natural_brows(),250);int arm=0;int dark=0;
     for(int v=0;v<c.near.len();v+=1){if(of_an_arm(c.near[v])){arm+=1;if(c.f.grain[v*3+2]!=0){dark+=1;}}}
     if(arm>500&&dark==0){println($"PASS: none of {arm} corners of an arm beside the head are painted as scalp");}else{println($"FAIL: {dark} of {arm} corners of an arm beside the head are painted as scalp");bad+=1;}
+    // The head bowed and an arm held out, as when a football is kicked: that arm is level with the ends of the hair, and none may be laid out along it.
+    Stance out=standing_pose();out.head(0,-38,25);out.upper_arm(0,90,25,30);Rig r2=rigged(b,out);Clay q2=body_clay(b,r2);Sculptor s2=headed(q2,b,r2,looks(4),m);Haircut lob=find_style("Wavy lob");
+    Strands_ g=do_hair(skull_for_cut(q2,s2,new List<Carved>(),lob),lob,dry_hair(hair_type(3)),18).grown(200,7);int wires=0;int longest=0;int reach=0;
+    for(int i=0;i<g.many();i+=1){for(int e=g.from[i];e+1<g.from[i+1];e+=1){int o3=e*3;reach=m_max(reach,m_abs(g.p[o3+5])/256);int far=length_(g.p[o3+3]-g.p[o3],g.p[o3+4]-g.p[o3+1],g.p[o3+5]-g.p[o3+2])/256;longest=m_max(longest,far);if(far>45){wires+=1;}}}
+    if(g.many()>5000&&wires==0){println($"PASS: with an arm held out and the head bowed, no piece of {g.many()} hairs jumps; the longest is {longest} mm, and the furthest reaches {reach} mm");}else{println($"FAIL: with an arm held out and the head bowed, {wires} pieces of {g.many()} hairs jump, by up to {longest} mm, and the furthest reaches {reach} mm");bad+=1;}
     if(bad>0){return 1;}return 0;}

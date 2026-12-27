@@ -1,0 +1,106 @@
+// Keel rail: driving. A six-carriage X'Trapolis 100 from Flinders Street to Hawthorn: pull, brakes, hills, bends, grip, signals, doors, the timetable and the marks.
+//
+//   Way w=...;   Run r=run(w);   r.tick(handle,w);      STEPS times a second, handle from -1000 (full brake) by 0 (coasting) to 1000 (full power); EMERGENCY for the red button
+//
+// PUBLISHED (Wikipedia, "X'Trapolis 100", read December 2026): 43.34 t for a motor carriage and 35.47 t for a trailer; eight motors of 180 kW to three carriages; 1.2 m/s2 away from
+// a stop, 1.0 m/s2 on the ordinary brake and 1.2 in an emergency; 130 km/h at most; 71.68 m over the couplers; that passing a signal at danger puts all the brakes on.
+// SUPPOSED: how many people are aboard, the running resistance, what turning wheels add to the weight, how quickly power and brake build up, grip, the speed limits (worked out from
+// how sharp the bends are), where the signals stand, the times in the timetable, and the marks. It is a game that keeps to the physics; it is not for learning to drive a real train.
+//
+// Numbers are science/real's, 1/2^28, in metres, seconds and tonnes, so a force is in kilonewtons and every machine drives the same run.
+export const int STEPS=60;
+const int DT=4473924;                              // a step, 1/60 s
+export const int EMERGENCY=-2000;
+const int FALLS=2632478900;                            // 9.80665 m/s2
+export const int LONG=143360;                      // two sets of three carriages, mm
+const int EMPTY=244;                               // t
+export const int PEOPLE=21;                               // t, 300 of them
+const int TURNING=8;                               // hundredths: wheels and motors have to be spun up too
+const int KW=2880;
+// ---- the way ----
+export struct Stop { string name;int from;int to;int side;int due;int leave; }                      // metres: its platform; side 1 right, -1 left; seconds: when due, when to go
+export struct Way { int long_;List<int> high;List<Stop> stops;List<int> caps;List<int> posts;                                       // high: the rail's height every ten metres, mm
+    int y(int s){int k=q_clamp(s,0,q_int((self.high.len()-2)*10))/10;int i=k/Q_ONE;int f=k%Q_ONE;return (self.high[i]*(Q_ONE-f)+self.high[i+1]*f)/1000;}
+    // How hard the hill pulls a train whose front is at s, over all its length: only the heights of its two ends matter.
+    int slope(int s){int l=qn(LONG,1000);return q_div(self.y(s)-self.y(s-l),l);}}
+// Where a limit begins, metres, and what it is, km/h. SUPPOSED: about what the bends between would bear.
+export List<int> limits(){return numbers("0 40 690 65 1200 80 1800 65 2640 50 3090 80 4280 50 4560 65 5000 80 5800 65");}
+// Where the signals stand, metres. SUPPOSED. One at the end of every platform, others about 400 m apart.
+export List<int> signals(){return numbers("366 760 1180 1600 2020 2425 2618 3060 3352 3800 4165 4372 4760 5180 5690 5895");}
+export List<int> numbers(string s){List<int> l=new List<int>();int v=0;bool on=false;for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);int d=-1;for(int k=0;k<10;k+=1){if(c==$"{k}"){d=k;}}if(d<0){if(on){l.push(v);}v=0;on=false;}else{v=v*10+d;on=true;}}if(on){l.push(v);}return l;}
+export int limit_at(int s,List<int> l){int m=s/Q_ONE;int v=l[1];for(int i=0;i<l.len();i+=2){if(m>=l[i]){v=l[i+1];}}return v;}
+// ---- a run ----
+export const int BOARDING=0;export const int RUNNING=1;export const int CLOSING=2;export const int DONE=3;export const int WRECK=4;
+export const int RED=0;export const int YELLOW=1;export const int GREEN=2;
+export struct Mark { int stop;int off;int late;bool made; }                                          // off: cm past the mark or short of it (-); late: seconds
+export struct Run {
+    int at_;int speed;int pull;int brake;int felt;int jerk;                                          // front of the train; m/s; kN now; kN now; m/s2 felt, smoothed; how fast that changes
+    int stage;int next;int steps;int waited;int doors;                                               // doors: 0 shut to 1000 open
+    bool tripped;bool wet;bool slipping;int over;int rough;int passed;int used;                      // over: steps too fast; rough: steps of a rough ride; passed: signals at red; used: joules from the wire
+    int stuck;                                                                                       // where the tail of a train stands that has broken down ahead, its signals with it; 0 for none
+    int tail;int tail_speed;                                                                         // the train in front: where its tail is, metres, and how fast it goes
+    int handle;List<Mark> marks;List<int> lit;                                                       // lit: what each signal shows
+    int weight(){return EMPTY+PEOPLE;}
+    // The train in front left two and a half minutes before, and keeps to the timetable: gathering speed and slowing evenly between stops. Where its tail is, metres, and how fast it goes.
+    void lead(Way w){if(self.stuck>0){self.tail=self.stuck;self.tail_speed=0;return;}int t=self.steps*Q_ONE/STEPS+q_int(150);int n=w.stops.len();int s=q_int(w.stops[0].to-150);int v=0;
+        for(int i=1;i<n;i+=1){Stop p=w.stops[i];Stop o=w.stops[i-1];if(t<q_int(o.leave)){break;}if(t<q_int(p.due)){int run=m_least(p.due-o.leave);int f=(t-q_int(o.leave))/run;int d=p.to-o.to;s=q_int(o.to-150)+q_mul(q_mul(f,f),q_int(3)-2*f)*d;v=q_mul(q_mul(f,Q_ONE-f),q_int(6))*d/run;break;}s=q_int(p.to-150);}
+        int over=t-q_int(w.stops[n-1].leave+20);if(over>0){int up=q_min(over,q_int(28));s+=q_mul(q_mul(up,up),Q_ONE/4)+q_max(over-up,0)*14;v=up/2;}
+        self.tail=s;self.tail_speed=v;}
+    int ahead(Way w){return self.tail/Q_ONE;}
+    void light(Way w){List<int> g=w.posts;int tail=self.ahead(w);for(int i=0;i<g.len();i+=1){int c=GREEN;if(self.stuck>0){self.lit[i]=c;continue;}int end=w.long_*2;if(i+1<g.len()){end=g[i+1];}int end2=w.long_*2;if(i+2<g.len()){end2=g[i+2];}if(tail>=g[i]&&tail<end){c=RED;}else if(tail>=end&&tail<end2){c=YELLOW;}
+        self.lit[i]=c;}}
+    int clock(){return self.steps/STEPS;}
+    int kmh(){return q_to(self.speed,36)/10;}
+    Stop goal(Way w){return w.stops[self.next];}
+    int mark(Way w){Stop p=self.goal(w);return (p.from+p.to)*500+LONG/2;}                             // mm: where the front ought to stand so that the train stands in the middle
+    int left(Way w){return self.mark(w)-q_to(self.at_,1000);}                                        // mm still to go to it
+    // One step. What the wheels can hold back or push with is so much of the weight on them: two thirds of the wheels pull, all of them brake.
+    void tick(int handle,Way w){
+        if(self.stage==DONE||self.stage==WRECK){return;}self.steps+=1;self.lead(w);if(self.steps%30==1){self.light(w);}self.handle=handle;int m=self.weight()+EMPTY*TURNING/100;int v=self.speed;
+        bool stands=v<qn(3,100);if(self.stage!=RUNNING){handle=-400;}
+        // The brakes go on by themselves if a signal at danger is passed, and stay on until the train stands.
+        int want=0;if(!self.tripped&&handle>0&&self.kmh()<130){int most=EMPTY*12*(100+TURNING)/1000;int by_power=q_div(q_int(KW),q_max(v,q_int(5)));want=q_min(q_int(most),by_power)/1000*q_clamp(handle,0,1000);}
+        int hold=0;if(handle<0){hold=q_int(m)/1000*q_clamp(-handle,0,1000);}if(handle==EMERGENCY||self.tripped){hold=q_int(m*12)/10;}
+        // Power comes on in about a second and brakes in rather less; both let go faster.
+        int k=qn(18,1000);if(want<self.pull){k=qn(60,1000);}self.pull+=q_mul(want-self.pull,k);k=qn(28,1000);if(hold<self.brake){k=qn(50,1000);}self.brake+=q_mul(hold-self.brake,k);
+        // Grip: dry rail, or rail just wetted, which is worse than a good soaking; less at speed.
+        int grip=q_div(qn(30,100),Q_ONE+v/90);if(self.wet){grip=q_div(qn(13,100),Q_ONE+v/90);}int hill=w.slope(self.at_);self.slipping=false;
+        int can=q_mul(q_mul(grip,FALLS),q_int(self.weight()*2/3));if(self.pull>can){self.pull=can*8/10;self.slipping=true;}can=q_mul(q_mul(grip,FALLS),q_int(self.weight()));int brake=self.brake;if(brake>can){brake=can*9/10;self.slipping=true;}
+        int drag=q_int(4)+q_mul(v,qn(9,100))+q_mul(q_mul(v,v),qn(12,1000));int net=self.pull-q_mul(q_mul(FALLS,hill),q_int(self.weight()));
+        int a=0;if(v>0){net-=brake+drag;a=net/m;self.speed=v+q_mul(a,DT);if(self.speed<=0){self.speed=0;a=-q_div(v,DT)/8;}}
+        else if(net>brake+drag){a=(net-brake-drag)/m;self.speed=q_mul(a,DT);}
+        self.at_+=q_mul((v+self.speed)/2,DT);self.used+=q_to(q_mul(q_mul(self.pull,v),DT),1000);int was=self.felt;self.felt+=q_mul(a-self.felt,qn(9,100));self.jerk=(self.felt-was)*STEPS;
+        if(self.tripped&&self.speed==0){self.tripped=false;}
+        // Marks lost on the way.
+        if(self.kmh()>limit_at(self.at_,w.caps)+3){self.over+=1;}if(q_abs(self.felt)>qn(115,100)||q_abs(self.jerk)>qn(14,10)){self.rough+=1;}
+        List<int> g=w.posts;for(int i=0;i<g.len();i+=1){int s=q_int(g[i]);if(self.at_>=s&&self.at_-q_mul(self.speed,DT)<s&&self.speed>0&&self.lit[i]==RED){self.passed+=1;self.tripped=true;}}
+        self.doors_(stands,w);}
+    void doors_(bool stands,Way w){
+        if(self.stage==BOARDING){self.doors=m_up(self.doors+12,1000);self.waited+=1;}
+        if(self.stage==CLOSING){self.doors-=8;if(self.doors<=0){self.doors=0;self.stage=RUNNING;if(self.next+1>=w.stops.len()){self.stage=DONE;}else{self.next+=1;}}}}
+    // The driver's door button. Doors open only while the train stands with every door at the platform; they shut once people have had 15 seconds, and not before it is time.
+    bool can_open(Way w){int l=self.left(w);return self.stage==RUNNING&&self.speed<qn(3,100)&&l<9000&&l> -9000;}
+    int wait_(Way w){int need=15-self.waited/STEPS;Stop p=w.stops[self.at_stop()];return m_over(need,p.leave-self.clock());}
+    int at_stop(){return self.next;}
+    bool can_shut(Way w){return self.stage==BOARDING&&self.wait_(w)<=0;}
+    void press(Way w){if(self.can_open(w)){Stop p=self.goal(w);self.marks.push(new Mark{stop:self.next,off:-self.left(w)/10,late:self.clock()-p.due,made:true});self.stage=BOARDING;self.waited=0;self.speed=0;if(self.next+1>=w.stops.len()){self.stage=DONE;}return;}
+        if(self.can_shut(w)){self.stage=CLOSING;}}
+    // A platform left behind without stopping.
+    void look_back(Way w){if(self.stage==RUNNING&&self.next<w.stops.len()&&self.left(w)< -12000){self.marks.push(new Mark{stop:self.next,off:0,late:0,made:false});if(self.next+1>=w.stops.len()){self.stage=DONE;}else{self.next+=1;}}}
+    // Out of a hundred: thirty for stopping at the mark, thirty for time, twenty for a smooth ride, twenty for keeping to limits; signals passed at red take thirty each.
+    int points(){int n=self.marks.len();if(n==0){return 0;}int stop=0;int time=0;for(int i=0;i<n;i+=1){Mark k=self.marks[i];if(!k.made){continue;}int o=m_size(k.off);stop+=m_over(0,300-m_over(0,o-50)*300/750);int t=m_over(k.late,(-k.late)/2);time+=m_over(0,300-m_over(0,t-5)*300/60);}
+        return m_over(0,(stop+time)/n+m_over(0,200-self.rough*200/600)+m_over(0,200-self.over*200/900)-self.passed*300)/10;}
+}
+int m_up(int a,int b){if(a<b){return a;}return b;}int m_over(int a,int b){if(a>b){return a;}return b;}int m_size(int a){if(a<0){return -a;}return a;}int m_least(int a){if(a<1){return 1;}return a;}
+export Run run(Way w){Run r=new Run{at_:0,speed:0,pull:0,brake:q_int(100),felt:0,jerk:0,stage:BOARDING,next:0,steps:0,waited:0,doors:1000,tripped:false,wet:false,slipping:false,over:0,rough:0,passed:0,used:0,stuck:0,tail:0,tail_speed:0,handle:0,marks:new List<Mark>(),lit:new List<int>()};
+    r.at_=qn(r.mark(w),1000);List<int> g=w.posts;for(int i=0;i<g.len();i+=1){r.lit.push(GREEN);}r.lead(w);r.light(w);return r;}
+// ---- somebody who drives it well ----
+// Where the handle ought to be: full power up to the limit, then coasting, then one even brake to the mark. For the demonstration, and for finding out what the timetable can be.
+export int steady_hand(Run r,Way w){
+    if(r.stage!=RUNNING){return -400;}int v=r.speed;int left=q_max(qn(r.left(w),1000),0);if(left<qn(25,100)&&v<qn(5,10)){return -500;}
+    // The speed from which 0.75 m/s2 still stops at the mark, or slows for a lower limit, or for a signal at red.
+    int keep=q_int(limit_at(r.at_,w.caps)*10-15)/36;int need=q_sqrt(q_mul(q_mul(left,q_int(2)),qn(75,100)));keep=q_min(keep,need);
+    List<int> l=w.caps;for(int i=2;i<l.len();i+=2){int d=q_int(l[i]-4)-r.at_;if(d>0&&d<q_int(900)){int u=q_int(l[i+1]*10-15)/36;keep=q_min(keep,q_sqrt(q_mul(u,u)+q_mul(d,qn(14,10))));}}
+    List<int> g=w.posts;for(int i=0;i<g.len();i+=1){int d=q_int(g[i]-15)-r.at_;if(r.lit[i]==RED&&d> -q_int(10)&&d<q_int(900)){keep=q_min(keep,q_sqrt(q_mul(q_max(d,0),qn(13,10))));}}
+    int gap=v-keep;int slowing=0;if(keep==need||gap>0){slowing=750;}if(gap> -qn(15,100)&&(gap>0||(keep==need&&left<q_int(700)))){return -q_clamp(slowing*90/100+q_to(gap,1000)*6/10,0,1000);}
+    if(gap> -qn(6,10)){return 0;}return q_clamp(q_to(-gap,1000)*6/10,150,1000);}

@@ -1,0 +1,31 @@
+// Keel rail: wreck. What happens when the train reaches something on its line: the train in front, or a car left on a crossing.
+//
+//   int w=in_the_way(r,car);                       NOTHING, A_TRAIN or A_CAR, if they will touch within two steps; car: metres to the middle of a car on the line, below 0 if there is none
+//   Wreck k=wreck(r,w,way,bend,car);               every carriage of both, ready for lib/pileup.cap (the physics of it, from keel-physics); allocates, so call it once
+//   k.tick(r);                                     one step of the game, 1/60 s
+//
+// Nothing here is a rule of the game's own making: how fast they meet, what the brakes were doing and how many people are aboard go in, and Newton does the rest.
+// SUPPOSED: the car (1.4 t and 4.375 m, a small hatch, nobody in it, its middle 0.5 m left of the line's), and the brakes of the train in front (off, but for the little that holds it
+// at a platform), and that a second after they meet every brake that still can has come full on.
+export const int NOTHING=0;export const int A_TRAIN=1;export const int A_CAR=2;
+const int AHEAD=14336;                             // cm: a train
+export int in_the_way(Run r,int car){
+    int go=r.speed/20;if(car>=0&&car-Q_ONE-r.at_>-Q_ONE&&car-Q_ONE-r.at_<=go){return A_CAR;}
+    int gap=r.tail-r.at_;if(r.speed>r.tail_speed&&gap> -q_int(3)&&gap<=(r.speed-r.tail_speed)/20){return A_TRAIN;}return NOTHING;}
+// ours: our lowest carriage; other: the lowest of the train in front, or the car. closing: how fast they met. energy: joules that were there to be got rid of, seen from the middle of both.
+export struct Wreck { Pileup p;int what;int ours;int other;int closing;int energy;int ticks;int still;bool over;
+    int front(){return self.ours+5;}
+    void tick(Run r){if(self.over){return;}if(self.ticks==STEPS){for(int i=0;i<self.p.kinds.len();i+=1){if(self.p.kinds[i].rails){self.p.brakes[i]=qn(12,10);}}}self.p.run(64);self.ticks+=1;int c=self.front();r.steps+=1;r.at_=self.p.x[c]+self.p.kinds[c].half;r.speed=self.p.vx[c];r.felt=self.p.felt[c];
+        // A train at rest on its brakes creeps a little in these sums, so it is over when all of it has been as good as still for a second, or after a minute.
+        if(self.p.quiet()){self.still+=1;}else{self.still=0;}if(self.still>=STEPS||self.ticks>=60*STEPS){self.over=true;r.speed=0;}}
+    // The hardest any carriage of a train was thrown about, m/s2.
+    int hardest(int from){int m=0;for(int c=from;c<from+6;c+=1){m=q_max(m,self.p.worst[c]);}return m;}
+}
+export Wreck wreck(Run r,int what,Way w,List<int> bend,int car){
+    Pileup p=pileup(w.high,bend);int ours=xtrapolis(p,r.at_,r.speed,true,PEOPLE*1000);int on=q_div(r.brake,q_int(r.weight()));for(int c=0;c<6;c+=1){p.brakes[c]=on;}
+    int closing=r.speed;int other=6;int m=q_int(r.weight()*1000);int energy=0;
+    if(what==A_CAR){crossing_car(p,car,1400,4375,qn(5,10));energy=q_mul(q_mul(m,q_div(q_int(1400),m+q_int(1400))),q_mul(closing,closing))/2;}
+    else{closing-=r.tail_speed;xtrapolis(p,r.tail+qn(AHEAD,100),r.tail_speed,true,PEOPLE*1000);int hold=qn(4,10);if(r.tail_speed>0){hold=0;}for(int c=6;c<12;c+=1){p.brakes[c]=hold;}energy=q_mul(m/2,q_mul(closing,closing))/2;}
+    r.stage=WRECK;return new Wreck{p:p,what:what,ours:ours,other:other,closing:closing,energy:energy,ticks:0,still:0,over:false};}
+// So many noughts, for the page to write the line's bends into: 1/m x 2^28 every ten metres, + to the right.
+export List<int> level(int n){List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(0);}return l;}

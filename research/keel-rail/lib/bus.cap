@@ -1,0 +1,73 @@
+// Keel rail: the bus that replaces the train. How it pulls away, brakes, steers, leans on its tyres and keeps to a street; its stops, doors, timetable and marks.
+//
+//   Street s=street(points,stands);   (fill its lists)   s.ready();   Bus b=bus(s);   b.tick(handle,steer,s);     STEPS times a second, handle as a train's, steer from -1000 (hard left) to 1000
+//
+// PUBLISHED: the bus is Keel's twin of a Volvo B8RLE with a Volgren body (keel-twin/road/fleet.cap says where from): 12.5 m long, 2.5 m wide, 6.81 m between axles, 243 kW.
+// SUPPOSED: 11.5 t empty and thirty people aboard, a turning circle of 21 m, how much of the engine's power reaches the road, drag, grip, how fast the steering wheel can be wound, how hard the brakes are used, how long
+// passengers take, the times in the timetable, and the marks. The streets are the map's; the bus's way through them is ours.
+//
+// The tyres of the back axle roll straight ahead and the front ones where they are turned, so the bus turns about a point level with the back axle (Ackermann, 1817), as long as the grip is there: a bend that asks for more
+// sideways push than the tyres have is run wide. Numbers are science/real's; x is east and z is south, so + is to the right.
+const int DT_=4473924;const int G_=2632478900;
+export const int NOSE=9310;export const int BASE=6810;                   // mm: the nose and the front axle ahead of the back axle
+const int WEIGHT_=14000;                                                  // kg
+const int TIGHT=95;                                                       // hundredths: the tangent of the front wheels hard over
+export struct Stand { int at;int due;int leave; }                          // metres along; seconds
+export struct Street { List<int> x;List<int> y;List<int> z;List<int> fast;List<int> left;List<int> right;List<int> pace;List<Stand> stands;   // every two metres: the middle of the bus's lane and its height, metres; km/h; how far it is to the kerb, and to the far side of the road; pace: as fast as a careful driver goes there
+    int bend(int i){int n=self.x.len();if(i<3||i+3>=n){return 0;}int ax=self.x[i]-self.x[i-3];int az=self.z[i]-self.z[i-3];int bx=self.x[i+3]-self.x[i];int bz=self.z[i+3]-self.z[i];int la=q_sqrt(q_mul(ax,ax)+q_mul(az,az));int lb=q_sqrt(q_mul(bx,bx)+q_mul(bz,bz));if(la<Q_ONE/8||lb<Q_ONE/8){return 0;}return q_div(q_div(q_mul(ax,bz)-q_mul(az,bx),q_mul(la,lb)),(la+lb)/2);}      // 1/m, + to the right
+    // As fast as the limit and the bends allow, slowing early enough; then when a bus driven so is due at each stop.
+    void ready(){int n=self.x.len();for(int i=0;i<n;i+=1){int v=q_int(self.fast[i]*10-20)/36;int k=q_abs(self.bend(i));if(k>qn(1,500)){v=q_min(v,q_sqrt(q_div(qn(13,10),k)));}self.pace[i]=v;}
+        for(int i=n-2;i>=0;i-=1){int v=self.pace[i+1];self.pace[i]=q_min(self.pace[i],q_sqrt(q_mul(v,v)+q_int(4)));}
+        int t=0;for(int s=0;s<self.stands.len();s+=1){Stand p=self.stands[s];if(s>0){int run=0;for(int i=self.stands[s-1].at/2;i<p.at/2;i+=1){run+=q_div(q_int(2),q_max(self.pace[i],q_int(2)));}t+=run/Q_ONE*108/100+22;}p.due=t;t+=25;p.leave=t;}}
+}
+export Street street(int points,int stands){Street s=new Street{x:new List<int>(points,0),y:new List<int>(points,0),z:new List<int>(points,0),fast:new List<int>(points,50),left:new List<int>(points,q_int(3)),right:new List<int>(points,q_int(6)),pace:new List<int>(points,0),stands:new List<Stand>()};for(int i=0;i<stands;i+=1){s.stands.push(new Stand{at:0,due:0,leave:0});}return s;}
+export struct Bus {
+    int x;int z;int dx;int dz;int at_;int off;int back_off;                                             // the middle of the back axle; which way it faces, a unit long; how far along the nose is; how far right of the lane the front axle and the back axle are
+    int speed;int wheel;int pull;int brake;int felt;int jerk;int side;int turned;                      // wheel: the tangent of the front wheels; side: m/s2 felt sideways; turned: how far the wheels have rolled
+    int stage;int next;int steps;int waited;int doors;bool wet;bool slipping;bool kerbed;int stuck;
+    int over;int rough;int kerbs;int strayed;int used;int handle;List<Mark> marks;
+    int kmh(){return q_to(self.speed,36)/10;}int clock(){return self.steps/STEPS;}
+    int left(Street s){return s.stands[self.next].at*1000-q_to(self.at_,1000);}
+    bool can_open(Street s){int l=self.left(s);return self.stage==RUNNING&&self.speed<qn(3,100)&&l<9000&&l> -9000&&q_abs(self.off)<qn(18,10);}
+    int wait_(Street s){return q_max(12-self.waited/STEPS,s.stands[self.next].leave-self.clock());}
+    bool can_shut(Street s){return self.stage==BOARDING&&self.wait_(s)<=0;}
+    void press(Street s){if(self.can_open(s)){int l=self.left(s);self.marks.push(new Mark{stop:self.next,off:-l/10,late:self.clock()-s.stands[self.next].due,made:true});self.stage=BOARDING;self.waited=0;self.speed=0;if(self.next+1>=s.stands.len()){self.stage=DONE;}return;}if(self.can_shut(s)){self.stage=CLOSING;}}
+    void look_back(Street s){if(self.stage==RUNNING&&self.left(s)< -14000){self.marks.push(new Mark{stop:self.next,off:0,late:0,made:false});if(self.next+1>=s.stands.len()){self.stage=DONE;}else{self.next+=1;}}}
+    // Thirty for the mark, thirty for time, twenty for a smooth ride, twenty for limits; the kerb takes four each time.
+    int points(){int n=self.marks.len();if(n==0){return 0;}int stop=0;int time=0;for(int i=0;i<n;i+=1){Mark k=self.marks[i];if(!k.made){continue;}stop+=q_max(0,300-q_max(0,q_abs(k.off)-80)*300/750);time+=q_max(0,300-q_max(0,q_max(k.late,-k.late/2)-10)*300/90);}return q_max(0,(stop+time)/n+q_max(0,200-self.rough*200/900)+q_max(0,200-self.over*200/900)-self.kerbs*40)/10;}
+    // Puts it in its lane, `s` metres along, facing the way it goes.
+    void put(int m,int v,Street s){int i=q_clamp(m-NOSE/1000,0,s.x.len()*2-8)/2;self.x=s.x[i];self.z=s.z[i];int ex=s.x[i+3]-self.x;int ez=s.z[i+3]-self.z;int l=q_max(q_sqrt(q_mul(ex,ex)+q_mul(ez,ez)),Q_ONE/16);self.dx=q_div(ex,l);self.dz=q_div(ez,l);self.at_=q_int(i*2)+qn(NOSE,1000);self.speed=v;self.off=0;self.back_off=0;self.wheel=0;self.kerbed=false;}
+    // How far right of the lane a point is, near i.
+    int beside(int px,int pz,int i,Street s){int k=q_clamp(i,1,s.x.len()-2);int ex=s.x[k+1]-s.x[k-1];int ez=s.z[k+1]-s.z[k-1];int l=q_max(q_sqrt(q_mul(ex,ex)+q_mul(ez,ez)),Q_ONE/16);return q_div(q_mul(ex,pz-s.z[k])-q_mul(ez,px-s.x[k]),l);}
+    int along(int px,int pz,int i,Street s){int k=q_clamp(i,1,s.x.len()-2);int ex=s.x[k+1]-s.x[k-1];int ez=s.z[k+1]-s.z[k-1];int l=q_max(q_sqrt(q_mul(ex,ex)+q_mul(ez,ez)),Q_ONE/16);return q_div(q_mul(ex,px-s.x[k])+q_mul(ez,pz-s.z[k]),l);}
+    void tick(int handle,int steer,Street s){
+        if(self.stage==DONE||self.stage==WRECK){return;}self.steps+=1;self.handle=handle;if(self.stage!=RUNNING){handle=-300;}int v=self.speed;int m=q_int(WEIGHT_/1000);int n=s.x.len();
+        // The engine: so much push at most, and never more power than reaches the road. In gear with no foot down it holds back a little.
+        int want=0;if(handle>0){want=q_mul(q_min(m*13/10,q_div(q_int(206),q_max(v,q_int(3)))),qn(q_clamp(handle,0,1000),1000));}int hold=0;if(handle<0){hold=q_mul(m*3,qn(q_clamp(-handle,0,1000),1000));}if(handle==EMERGENCY){hold=m*7;}
+        self.pull+=q_mul(want-self.pull,qn(45,1000));self.brake+=q_mul(hold-self.brake,qn(90,1000));if(want==0){self.pull=q_mul(self.pull,qn(88,100));}
+        int most=qn(65,100);if(self.wet){most=qn(42,100);}int grip=q_mul(most,G_);self.slipping=false;
+        // The steering wheel takes time to wind, more of it the faster the bus goes, because nobody would throw it about.
+        int aim=qn(TIGHT*q_clamp(steer,-1000,1000),100000);int quick=qn(1,120);if(v>q_int(8)){quick=qn(1,300);}self.wheel+=q_clamp(aim-self.wheel,-quick,quick);
+        int k=q_div(q_mul(self.wheel,Q_ONE),qn(BASE,1000));int side=q_mul(q_mul(v,v),k);if(q_abs(side)>q_mul(grip,qn(9,10))){int cap=q_div(q_mul(grip,qn(9,10)),q_max(q_mul(v,v),Q_ONE));if(k<0){k=-cap;}else{k=cap;}side=q_mul(q_mul(v,v),k);self.slipping=true;}
+        // What the tyres have left for braking is what the bend has not taken.
+        int rest=q_sqrt(q_max(q_mul(grip/8,grip/8)-q_mul(side/8,side/8),0))*8;int brake=self.brake;if(brake>q_mul(rest,m)){brake=q_mul(rest,m);self.slipping=true;}
+        int i=q_clamp(q_to(self.at_,1)/2,4,n-3);int hill=(s.y[i]-s.y[i-3])/6;int drag=q_mul(m,G_)*7/1000+q_mul(q_mul(v,v),qn(29,10000));if(handle<=0&&self.pull<Q_ONE&&v>q_int(2)){drag+=m*25/100;}
+        // Up the kerb: the front wheel climbs, it jolts, and grass and gutters hold it back. Half a metre past it is a pole, a wall or somebody's garden, and the bus is brought up short; after two seconds there it is put back on the road.
+        int room_l=q_min(s.left[i],s.left[q_max(i-4,0)])-qn(120,100);int room_r=s.right[i]-qn(120,100);int past=q_max(-self.off-room_l,self.off-room_r);bool on=past>0;if(on&&!self.kerbed){self.kerbs+=1;self.jerk=q_int(6);self.speed=v*9/10;v=self.speed;}self.kerbed=on;if(on){drag+=m*18/10;}int h=q_clamp(i,1,n-2);int out_=q_mul(s.x[h+1]-s.x[h-1],self.dz)-q_mul(s.z[h+1]-s.z[h-1],self.dx);if(-self.off-room_l>self.off-room_r){out_=-out_;}if(past>Q_ONE/2&&out_>0){if(v>q_int(3)){self.jerk=q_int(12);}self.speed=0;v=0;self.pull=0;self.felt=0;self.stuck+=1;if(self.stuck>2*STEPS){self.stuck=0;self.put(q_to(self.at_,1),0,s);return;}}else{self.stuck=0;}
+        int net=self.pull-q_mul(q_mul(m,G_),hill);int a=0;if(v>0){net-=brake+drag;a=q_div(net,m);self.speed=v+q_mul(a,DT_);if(self.speed<=0){self.speed=0;}}else if(net>brake+drag){a=q_div(net-brake-drag,m);self.speed=q_mul(a,DT_);}
+        int go=q_mul((v+self.speed)/2,DT_);int by=q_mul(go,k);int ox=self.dx;self.x+=q_mul(self.dx,go)-q_mul(q_mul(self.dz,go),by/2);self.z+=q_mul(self.dz,go)+q_mul(q_mul(self.dx,go),by/2);self.dx-=q_mul(self.dz,by);self.dz+=q_mul(ox,by);int l=q_sqrt(q_mul(self.dx,self.dx)+q_mul(self.dz,self.dz));self.dx=q_div(self.dx,l);self.dz=q_div(self.dz,l);self.turned+=go;self.used+=q_to(q_mul(q_mul(self.pull,v),DT_),1000);
+        // Where along the street the nose is by now: from the last place, a little at a time.
+        int nx=self.x+q_mul(self.dx,qn(NOSE,1000));int nz=self.z+q_mul(self.dz,qn(NOSE,1000));int j=q_clamp((q_to(self.at_,1)+1)/2,1,n-2);self.at_=q_clamp(self.at_+q_clamp(q_int(j*2)+self.along(nx,nz,j,s)-self.at_,-qn(7,10),qn(7,10)),0,q_int(n*2-2));
+        int fx=self.x+q_mul(self.dx,qn(BASE,1000));int fz=self.z+q_mul(self.dz,qn(BASE,1000));self.off=self.beside(fx,fz,j-1,s);self.back_off=self.beside(self.x,self.z,j-NOSE/2000,s);
+        int was=self.felt;self.felt+=q_mul(a-self.felt,qn(9,100));self.jerk=q_mul(self.jerk,qn(9,10))+(self.felt-was)*STEPS/10;self.side+=q_mul(side-self.side,qn(9,100));
+        if(self.kmh()>s.fast[i]+3){self.over+=1;}if(q_abs(self.felt)>qn(26,10)||q_abs(self.side)>qn(24,10)||self.kerbed){self.rough+=1;}if(self.off>room_r-q_int(1)||self.off>s.right[i]/2+Q_ONE){self.strayed+=1;}
+        if(self.stage==BOARDING){self.doors=q_min(self.doors+14,1000);self.waited+=1;}if(self.stage==CLOSING){self.doors-=12;if(self.doors<=0){self.doors=0;self.stage=RUNNING;if(self.next+1>=s.stands.len()){self.stage=DONE;}else{self.next+=1;}}}
+    }
+}
+export Bus bus(Street s){Bus b=new Bus{x:0,z:0,dx:Q_ONE,dz:0,at_:0,off:0,back_off:0,speed:0,wheel:0,pull:0,brake:q_int(20),felt:0,jerk:0,side:0,turned:0,stage:BOARDING,next:0,steps:0,waited:0,doors:1000,wet:false,slipping:false,kerbed:false,stuck:0,over:0,rough:0,kerbs:0,strayed:0,used:0,handle:0,marks:new List<Mark>()};b.put(s.stands[0].at,0,s);return b;}
+// ---- somebody who drives it well ----
+// Where to turn the front wheels to come back to the lane some way ahead (pure pursuit: the arc through the back axle that meets it). The nose swings out in a bend and the back wheels cut in: to the left
+// they are kept on the lane, off the near kerb, and to the right, where there is room, they go inside it, so that the nose keeps off the far one.
+export int steers_(Bus b,Street s){int far=q_int(5)+b.speed*6/10;int i=q_clamp((q_to(b.at_-qn(NOSE,1000)+far,1)+1)/2,0,s.x.len()-1);int tx=s.x[i];int tz=s.z[i];int k=s.bend(i);int past=q_max(s.bend(q_max(i-5,0)),s.bend(q_max(i-9,0)));if(k>0||past>qn(3,100)){int in_=q_clamp(k*13,0,qn(11,10));if(past>qn(3,100)){in_=q_max(in_,q_min(qn(32,10)-s.left[i],qn(9,10)));}int u=q_clamp(i,1,s.x.len()-2);int gx=s.x[u+1]-s.x[u-1];int gz=s.z[u+1]-s.z[u-1];int l=q_max(q_sqrt(q_mul(gx,gx)+q_mul(gz,gz)),Q_ONE/16);tx-=q_mul(q_div(gz,l),in_);tz+=q_mul(q_div(gx,l),in_);}int ex=tx-b.x;int ez=tz-b.z;int l2=q_max(q_mul(ex,ex)+q_mul(ez,ez),Q_ONE);int across=q_mul(b.dx,ez)-q_mul(b.dz,ex);return q_clamp(q_to(q_div(q_mul(across*2,qn(BASE,1000)),l2),100000)/TIGHT,-1000,1000);}
+export int bus_hand(Bus b,Street s){if(b.stage!=RUNNING){return -300;}int v=b.speed;int left=q_max(qn(b.left(s),1000),0);if(left<qn(3,10)&&v<qn(6,10)){return -600;}int i=q_clamp(q_to(b.at_,1)/2+1,0,s.pace.len()-1);int stop=q_sqrt(q_mul(left*2,qn(110,100)));int keep=q_min(s.pace[i],stop);int gap=v-keep;
+    if(gap> -qn(2,10)&&(gap>0||keep==stop)){int slow=0;if(keep==stop||gap>qn(3,10)){slow=370;}return -q_clamp(slow+q_to(gap,1000)*5/10,0,1000);}if(gap> -qn(5,10)){return 120;}return q_clamp(q_to(-gap,1000)*5/10,200,850);}
