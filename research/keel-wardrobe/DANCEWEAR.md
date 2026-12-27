@@ -1,4 +1,4 @@
-# Dancewear: a tutu and pointe shoes for anybody
+# Dancewear: a tutu, pointe shoes and soft slippers for anybody
 
 The Dying Swan's skirt and shoes, moved here so that every dancer can wear them. Both are cut for whoever is given, so there are no sizes to choose.
 
@@ -28,3 +28,17 @@ What to know:
 - The camera has to let light through net. `research/keel-swan/lib/limelight.cap` does; a camera that does not will draw a skirt as solid as card.
 - The shoe's box is as broad as the foot's length says. On a broad foot it closes on the toes by up to 9 mm, more than a real shoe would; nothing shows, since the foot inside is not drawn.
 - For every picture, after posing, two calls: `arch_lies(piece,borne,rig,per)` on each piece of foot, shoe and ribbon, or she stands on a bridge when her foot is flat; and `rides_on(ribbon,tights,per)` once in the rest pose, then `.ride(ribbon,tights)`, or the tights come through the ribbons where an ankle bends.
+
+## Soft slippers
+
+The ballet studio's, of canvas or kid. It isn't made on the last: it is grown from the wearer's own foot, 1 to 3 mm outside it, and drawn tight. So it fits whoever is given.
+
+```
+Carved f=ballet_slipper(b,rig,side,0xE8C4B4,true,1000);   // true: canvas, false: kid; carried whole by the foot
+Carved e=slipper_elastic(b,rig,side,cloth);               // the band over the instep that keeps it on
+slipper_look(look,part,g0,g1,g2,dot,near);                // for a camera that meets OF_SLIPPER
+```
+
+- `slipper_foot(b)` is the foot's length, and `slipper_edge(foot,place,length)` says how far a place is above the opening: tights and skin are cut by it.
+- It is made on a flat foot and is rigid. A dancer's bends at the ball and through the arch in `research/keel-studio/lib/sole.cap`.
+- What a foot does inside is not drawn: leave out the skin or the tights that lie under it, all but the outer 25 mm.

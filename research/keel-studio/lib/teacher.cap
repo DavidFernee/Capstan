@@ -1,0 +1,46 @@
+// Keel studio: teacher. Who gives the class: walks along the barre, stops by a dancer, marks an arm with them, and names each step before it comes.
+//
+//   Lesson l=lesson(d.b);   Rig r=teaching(d,l,e,ms);   d.enter(camera,r);        ms from the first beat of the class, as in lib/barre; from LESSON_FROM on
+//
+// She goes by keel-athletes' lib/footwork, so each of her feet is put down once and stays where it is until it leaves, at the steps a walk of her speed has. Where she is, which way she turns
+// and whom she looks at are lines through the music, as the dancers' are (lib/barre), and so no more able to jolt. While she stands her arm goes with the class, a little ahead of it: a class follows what it sees.
+//
+// A step is named before it is danced: about a beat and a half ahead, so that they have heard it when the beat comes. The names are French everywhere in the world.
+export const int LESSON_FROM=-2400;const int LESSON_STEP=20;
+export struct Lesson { Tread t;Phrase_ look;Phrase_ marks;List<Call> calls;int look_z;List<int> up;
+    int moment(int ms){return m_clamp((ms-LESSON_FROM)/LESSON_STEP,0,self.t.path.len()-1);}
+    // How far open her mouth is, of 1024: a syllable every `CALL_BEAT` ms, the last one longer, as lib/voice says them.
+    int speaks(int ms){for(int i=0;i<self.calls.len();i+=1){Call c=self.calls[i];int in_=ms-c.ms-40;int last=CALL_BEAT*5/3;if(in_<0||in_>=(c.beats-1)*CALL_BEAT+last){continue;}int k=m_min(in_/CALL_BEAT,c.beats-1);int long_=CALL_BEAT;if(k==c.beats-1){long_=last;}int x=(in_-k*CALL_BEAT)*1024/long_;int w=x*(1024-x)/256;return w*(700+(k*389+i*97)%324)/1024;}return 0;}
+    // What was called last, or nothing if that was more than `keeps` ms ago.
+    string called(int ms,int keeps){string s="";for(int i=0;i<self.calls.len();i+=1){if(self.calls[i].ms<=ms&&ms<self.calls[i].ms+keeps){s=self.calls[i].name;}}return s;}
+}
+// Somebody who stands still for a while stands straighter than somebody about to walk, whose knees the shared walk keeps bent 18 degrees: how much of that, of 1024, and how far the hips go up for it, 7.5 mm, which leaves a knee bent about 9.
+const int STANDS_UP=240;
+List<int> upright_(Tread t){int n=t.high.len();int wide=300/LESSON_STEP;List<int> up=new List<int>();for(int i=0;i<n;i+=1){int sum=0;for(int k=-wide;k<=wide;k+=1){sum+=m_clamp(150-t.fast[m_clamp(i+k,0,n-1)],0,150);}up.push(1024*sum/(150*(2*wide+1)));}return up;}
+void stands_up_(Physique b,Stance p,int much){if(much<=0){return;}Rig r=boned(b,p);hips_to_(b,p,r.pelvis.o.y+STANDS_UP*much/1024);for(int s=0;s<2;s+=1){leg_to_(b,p,s,r.foot[s].o,r.shin[s].z);}}
+// path x and z, mm; which way she faces, tenths of a degree to the left of the wall with the windows; whom she looks at, along the room and at which z; and when her arm goes with the class.
+Lesson led_(Physique b,Phrase_ x,Phrase_ z,Phrase_ face,Phrase_ look,int look_z,Phrase_ marks,List<Call> calls){List<P3> path=new List<P3>();List<int> way=new List<int>();for(int ms=LESSON_FROM;ms<=CLASS_MS;ms+=LESSON_STEP){path.push(p3(x.at(ms)/1024,0,z.at(ms)/1024));way.push(face.at(ms)/1024);}
+    Tread t=treads(path,way,LESSON_STEP,b,3);return new Lesson{t:t,look:look,look_z:look_z,marks:marks,calls:calls,up:upright_(t)};}
+// At the barre she walks along it, and faces the class when she stands.
+export Lesson lesson(Physique b){
+    return led_(b,music_line("-60 3700 48 3700 123 1200 158 1200 238 -1500 292 -1500 392 1450 500 1450",420),music_line("-60 -1750 238 -1750 275 -1450 500 -1400",600),
+        music_line("-60 -1250 38 -1250 56 -900 114 -900 128 -1500 138 -1500 156 -900 230 -900 246 -1700 276 -1700 302 -2700 384 -2700 404 -2050 500 -2000",260),
+        music_line("-60 2700 60 1700 114 1450 140 1450 150 0 166 0 176 -600 230 -1450 246 -1450 256 -2900 276 -2900 300 -1450 330 -400 384 1450 404 1450 414 0 500 0",300),-3250,
+        music_line("-40 0 -20 900 34 900 50 0 126 0 136 900 146 900 160 0 242 0 254 800 270 800 284 0 398 0 412 1000 440 1000 462 0",300),barre_calls());}
+// On the floor she is in front of them with her back to the mirror, and goes from one side to the other to see them all.
+export Lesson floor_lesson(Physique b){
+    return led_(b,music_line("-60 2200 60 2200 98 3300 230 3300 272 1200 330 1200 374 2200 500 2200",420),music_line("-60 -3000 500 -3000",600),
+        music_line("-60 0 40 0 52 900 98 900 112 0 210 0 222 -900 268 -900 282 0 298 0 312 900 374 900 390 0 500 0",260),
+        music_line("-60 2250 40 2250 60 3300 100 4300 140 4300 160 2250 210 2250 230 1200 290 200 320 200 350 2250 480 2250 500 2250",300),-1500,
+        music_line("-40 0 -10 900 40 900 56 0 232 0 250 900 300 900 316 0 380 0 394 900 430 900 446 0",300),floor_calls());}
+P3 round_to_(P3 v,int yaw){return to_her_side_(p3(0,v.y,0),yaw,v.x,v.z);}
+export Rig teaching(Performer d,Lesson l,Exercise e,int ms){
+    int i=l.moment(ms);Physique b=d.b;Stance p=going_there(b,l.t,i,0);stands_up_(b,p,l.up[i]);int yaw=l.t.face[i];P3 at_=l.t.path[i];
+    // Her eyes and head are on somebody at the barre.
+    int to_x=l.look.at(ms)/1024-at_.x;int to_z=l.look_z-at_.z;looks_round(p,yaw,angle_of_(to_x,to_z)*3600/WHOLE_TURN);
+    // Her right arm goes through the same four ways as theirs, a tenth of a second or so ahead.
+    int w=l.marks.at(ms)/1000;if(w>0){for(int q=0;q<4;q+=1){int x=0;int y=0;int z=0;for(int k=0;k<4;k+=1){int much=e.l[C_ARM+k].at(ms+120-q*40);List<int> n=signed_nums_(arm_way(k));x+=n[q*3]*much;y+=n[q*3+1]*much;z+=n[q*3+2]*much;}P3 u=one_long(p3(x/16,y/16,z/16));u=round_to_(u,yaw);P3 was=p.w(1,q);p.way_(1,q,was.x+(((u.x*1000)>>20)-was.x)*w/1024,was.y+(((u.y*1000)>>20)-was.y)*w/1024,was.z+(((u.z*1000)>>20)-was.z)*w/1024);}}
+    for(int s=0;s<2;s+=1){p.fingers(s,230,110,260);}
+    // Her toes stay on the floor as she rolls over them: a slipper that did not bend would go through it, and all of her would be lifted.
+    Rig r=boned(b,p);int low=1<<30;for(int s=0;s<2;s+=1){d.toes[s]=p.n[76+s]*1024/360;int l0=sole_low(d,s,r.foot[s],d.toes[s]);low=m_min(low,l0);}r.shift(at_.x*PER_MM-r.pelvis.o.x,0-low,at_.z*PER_MM-r.pelvis.o.z);
+    int breath=turn_sine_((ms+90000)*WHOLE_TURN/4100)>>10;r.air=(breath+1024)*300/2048;d.mood=face_at_ease(6,ms);d.mood.does[DOES_CLOSE]=1024-l.speaks(ms);return r;}

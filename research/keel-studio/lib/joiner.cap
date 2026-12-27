@@ -1,0 +1,40 @@
+// Keel studio: joiner. Plain things out of flat boards, round bars and bent strips, for a room and a piano.
+//
+//   Joiner j=joiner(frame);   int p=j.stuff(OF_WALL,0xF2F0EA,0);   j.box(p,-100,100,0,30,0,500);   ...   camera.stand(j.done());
+//
+// Sizes are millimetres in the frame given: x, y up, z. Every face is flat, with corners of its own, unless it is said to be round.
+export struct Joiner { Carved f;At_ at;
+    int stuff(int matter,int rgb,int extra){int p=self.f.part(matter,rgb,7);self.f.parts[p].extra=extra;return p;}
+    int corner(P3 p,P3 n){Carved f=self.f;P3 q=self.at.put(p.x,p.y,p.z);P3 w=self.at.way(n.x,n.y,n.z);f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);f.nor.push(w.x>>6);f.nor.push(w.y>>6);f.nor.push(w.z>>6);f.grain.push(p.x);f.grain.push(p.y);f.grain.push(p.z);return f.pos.len()/3-1;}
+    // Four corners in order round a face, in 1/32 mm.
+    void face(int part,P3 a,P3 b,P3 c,P3 d){P3 u=less(b,a);P3 v=less(d,a);P3 n=one_long(p3((u.y*v.z-u.z*v.y)>>4,(u.z*v.x-u.x*v.z)>>4,(u.x*v.y-u.y*v.x)>>4));int i=self.corner(a,n);int j=self.corner(b,n);int k=self.corner(c,n);int l=self.corner(d,n);self.f.face_(part,i,j,k,false);self.f.face_(part,i,k,l,false);}
+    void box(int part,int x0,int x1,int y0,int y1,int z0,int z1){self.box_fine(part,x0*PER_MM,x1*PER_MM,y0*PER_MM,y1*PER_MM,z0*PER_MM,z1*PER_MM);}
+    void box_fine(int part,int x0,int x1,int y0,int y1,int z0,int z1){
+        P3 a=p3(x0,y0,z0);P3 b=p3(x1,y0,z0);P3 c=p3(x1,y1,z0);P3 d=p3(x0,y1,z0);P3 e=p3(x0,y0,z1);P3 f=p3(x1,y0,z1);P3 g=p3(x1,y1,z1);P3 h=p3(x0,y1,z1);
+        self.face(part,b,a,d,c);self.face(part,e,f,g,h);self.face(part,a,e,h,d);self.face(part,f,b,c,g);self.face(part,h,g,c,d);self.face(part,a,b,f,e);}
+    // A round bar from a to b, of one thickness at each end; its ends are closed.
+    void bar(int part,P3 a,P3 b,int ra,int rb,int sides){a=p3(a.x*PER_MM,a.y*PER_MM,a.z*PER_MM);b=p3(b.x*PER_MM,b.y*PER_MM,b.z*PER_MM);self.bar_fine(part,a,b,ra*PER_MM,rb*PER_MM,sides);}
+    void bar_fine(int part,P3 a,P3 b,int ra,int rb,int sides){P3 w=one_long(less(b,a));P3 s=p3(WHOLE,0,0);if(m_abs(w.x)>WHOLE*8/10){s=p3(0,0,WHOLE);}P3 u=one_long(across_both(w,s));P3 v=across_both(w,u);List<int> one=new List<int>();List<int> two=new List<int>();List<P3> l=new List<P3>();List<P3> m=new List<P3>();
+        for(int i=0;i<sides;i+=1){P3 n=spun_(u,v,turn_sine_(i*WHOLE_TURN/sides),turn_cosine_(i*WHOLE_TURN/sides));l.push(along_by(a,n,ra));m.push(along_by(b,n,rb));one.push(self.corner(l[i],n));two.push(self.corner(m[i],n));}
+        for(int i=0;i<sides;i+=1){int k=(i+1)%sides;self.f.face_(part,one[i],one[k],two[k],false);self.f.face_(part,one[i],two[k],two[i],false);}
+        for(int e=0;e<2;e+=1){P3 n=w;List<P3> r=m;P3 o=b;if(e==0){n=less_(w);r=l;o=a;}int c=self.corner(o,n);List<int> q=new List<int>();for(int i=0;i<sides;i+=1){q.push(self.corner(r[i],n));}for(int i=0;i<sides;i+=1){self.f.face_(part,c,q[i],q[(i+1)%sides],false);}}}
+    // A ball, or a disc if it is flat.
+    void ball(int part,P3 o,int rx,int ry,int rz){int n=16;List<int> l=new List<int>();for(int i=0;i<=n/2;i+=1){for(int k=0;k<n;k+=1){int a=i*WHOLE_TURN/n;int b=k*WHOLE_TURN/n;int s=turn_sine_(a);P3 w=p3((s>>10)*(turn_cosine_(b)>>10),turn_cosine_(a),(s>>10)*(turn_sine_(b)>>10));l.push(self.corner(p3(o.x*PER_MM+((w.x*rx*PER_MM)>>20),o.y*PER_MM+((w.y*ry*PER_MM)>>20),o.z*PER_MM+((w.z*rz*PER_MM)>>20)),one_long(p3(w.x/m_max(rx,1),w.y/m_max(ry,1),w.z/m_max(rz,1)))));}}
+        for(int i=0;i<n/2;i+=1){for(int k=0;k<n;k+=1){int a=l[i*n+k];int b=l[i*n+(k+1)%n];int c=l[(i+1)*n+(k+1)%n];int d=l[(i+1)*n+k];self.f.face_(part,a,b,c,false);self.f.face_(part,a,c,d,false);}}}
+    // A strip bent round an outline of places x, z: from y0 to y1, `thick` inwards. Its long faces are round, its edges eased by 2 mm.
+    void strip(int part,List<P3> way_,int y0,int y1,int thick,bool closed){int n=way_.len();int u=PER_MM;int t=thick*u;int e=2*u;
+        // outside, eased top, top, eased inside, inside
+        List<int> prof=new List<int>();prof.push(0);prof.push(y0*u);prof.push(0);prof.push(y1*u-e);prof.push(e);prof.push(y1*u);prof.push(t-e);prof.push(y1*u);prof.push(t);prof.push(y1*u-e);prof.push(t);prof.push(y0*u);
+        for(int s=0;s<5;s+=1){int a=prof[s*2];int ya=prof[s*2+1];int b=prof[s*2+2];int yb=prof[s*2+3];int sx=yb-ya;int sy=a-b;List<int> one=new List<int>();List<int> two=new List<int>();
+            for(int i=0;i<n;i+=1){int before=i-1;int after=i+1;if(closed){before=(i+n-1)%n;after=(i+1)%n;}else{before=m_max(before,0);after=m_min(after,n-1);}P3 run=one_long(p3((way_[after].x-way_[before].x)*u,0,(way_[after].z-way_[before].z)*u));P3 out=p3(run.z,0,-run.x);P3 o=p3(way_[i].x*u,0,way_[i].z*u);int l=m_max(whole_root_(sx*sx+sy*sy),1);P3 w=p3(((out.x>>4)*(sx*1024/l))>>6,-sy*1048576/l,((out.z>>4)*(sx*1024/l))>>6);w=one_long(w);
+                P3 p=along_by(o,out,-a);P3 q=along_by(o,out,-b);one.push(self.corner(p3(p.x,ya,p.z),w));two.push(self.corner(p3(q.x,yb,q.z),w));}
+            int most=n;if(!closed){most=n-1;}for(int i=0;i<most;i+=1){int k=(i+1)%n;self.f.face_(part,one[i],one[k],two[k],false);self.f.face_(part,one[i],two[k],two[i],false);}}}
+    // A flat board of that outline, from y0 to y1; `mid`: a place inside from which all the edge can be seen.
+    void board(int part,List<P3> way_,P3 mid,int y0,int y1){int n=way_.len();int u=PER_MM;for(int e=0;e<2;e+=1){int y=y1;int s=WHOLE;if(e==0){y=y0;s=-WHOLE;}int c=self.corner(p3(mid.x*u,y*u,mid.z*u),p3(0,s,0));List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(self.corner(p3(way_[i].x*u,y*u,way_[i].z*u),p3(0,s,0)));}for(int i=0;i<n;i+=1){self.f.face_(part,c,l[i],l[(i+1)%n],false);}}
+        for(int i=0;i<n;i+=1){int k=(i+1)%n;self.face(part,p3(way_[i].x*u,y0*u,way_[i].z*u),p3(way_[k].x*u,y0*u,way_[k].z*u),p3(way_[k].x*u,y1*u,way_[k].z*u),p3(way_[i].x*u,y1*u,way_[i].z*u));}}
+    Carved done(){size_up(self.f);return self.f;}
+}
+export Joiner joiner(At_ at){return new Joiner{f:carved(),at:at};}
+export At_ straight_at(int x,int y,int z){return new At_{o:spot_mm(x,y,z),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
+// A smooth line through places given as pairs x z, each step in so many parts. Open.
+export List<P3> smooth_line(List<int> l,int parts){int n=l.len()/2;List<P3> o=new List<P3>();for(int i=0;i+1<n;i+=1){int a=m_max(i-1,0)*2;int b=i*2;int c=(i+1)*2;int d=m_min(i+2,n-1)*2;for(int k=0;k<parts;k+=1){int t=k*1024/parts;List<int> q=new List<int>();for(int e=0;e<2;e+=1){int p0=l[a+e];int p1=l[b+e];int p2=l[c+e];int p3_=l[d+e];int m1=(p2-p0)/2;int m2=(p3_-p1)/2;int c3=2*p1-2*p2+m1+m2;int c2=3*p2-3*p1-2*m1-m2;q.push(p1+((m1*t+((c2*t)>>10)*t+(((((c3*t)>>10)*t)>>10)*t))>>10));}o.push(p3(q[0],0,q[1]));}}o.push(p3(l[n*2-2],0,l[n*2-1]));return o;}

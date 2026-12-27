@@ -1,0 +1,213 @@
+// Keel studio: barre. Exercises at the barre, worked out for a body, and the rig of that body at any moment.
+//
+//   Exercise e=morning_class();   Rig r=at_barre(d,e,ms,bent,place);        ms from the first beat; `place`: along the barre, mm; the toes of d are bent as well
+//
+// THE CLASS, sixteen bars of a slow three: two demi-plies in first position, the second with a rise on to the toes; a grand plie, two bars down and two up;
+// battements tendus to the front, the side, the back and the side, a bar each; and a slow developpe to the side. Left hand on the barre, right leg working.
+//
+// HOW IT MOVES. Nothing here is a pose with a stop at it. Each thing that moves has a line of places through the music, eased from one to the next (soft_line),
+// and what is danced is that line drawn through a window that slides over it (a quadratic B-spline), so that speed and its change are both unbroken: no jolt can be written.
+// A movement fills the music it is given: a foot is on its way out until it is out, and then on its way in. The parts do not move together either: the weight goes first, the
+// hips lead, the chest follows, then the elbow and last the hand, about a tenth of a second between each.
+//
+// WHAT HOLDS. A foot on the floor stays where it is and the leg is bent to reach it. A foot that slides out keeps its leg straight, and that is what lifts its heel: how far out it is says how far it has had to
+// point (lib/sole), so it goes by heel, ball and toes, in that order, and comes back the other way. A straight leg is straight, both of them, with the hips tilted by the degree or two that takes. A hand
+// on the barre stays on it, and shoulder and elbow give. Knees go out over the toes. How far each dancer turns out, goes down and lifts is their own.
+//
+// A dancer's own frame here: x to their left (the barre), y up, z ahead, from the place between their heels. Angles 65536 to a turn.
+export const int CLASS_MS=28800;const int BEAT=600;
+export const int C_PLIE=0;export const int C_RISE=1;export const int C_POINT=2;export const int C_SLIDE=3;export const int C_AROUND=4;export const int C_LIFT=5;export const int C_FOLD=6;export const int C_OVER=7;export const int C_TILT=8;export const int C_LEAN=9;export const int C_HEAD=10;export const int C_BOW=11;export const int C_ARM=12;export const int C_LEFT=16;const int CHANNELS=24;const int PUT_OVER=92;      // how far the hips go to be over one foot, mm
+// Places in a line through the music: when, in thousandths of a beat, and how much.
+export struct Phrase_ { List<int> t;List<int> v;int wide;bool soft;           // soft: eased from place to place, setting out and arriving gently, so that a line with no two places alike never stands still
+    int just(int t){int n=self.t.len();if(n==0){return 0;}if(t<=self.t[0]){return self.v[0]*1024;}if(t>=self.t[n-1]){return self.v[n-1]*1024;}int i=0;while(self.t[i+1]<t){i+=1;}int a=self.t[i];int b=self.t[i+1];if(self.soft){return self.v[i]*1024+(self.v[i+1]-self.v[i])*((WHOLE-turn_cosine_((t-a)*32768/m_max(b-a,1)))>>11);}return self.v[i]*1024+(self.v[i+1]-self.v[i])*1024*(t-a)/m_max(b-a,1);}
+    // Through the window: three boxes one after another, each `wide` ms. 1024ths of a unit.
+    int at(int ms){int sum=0;int all_=0;for(int i=-14;i<=14;i+=1){int x=m_abs(i)*1024/10;int w=0;if(x<=512){w=768-((x*x)>>10);}else if(x<1536){int e=1536-x;w=(e*e)>>11;}if(w<=0){continue;}sum+=self.just(ms+i*self.wide/10)*w;all_+=w;}return sum/all_;}
+}
+export Phrase_ music_line(string s,int wide){List<int> l=signed_nums_(s);Phrase_ o=new Phrase_{t:new List<int>(),v:new List<int>(),wide:wide,soft:false};for(int i=0;i+1<l.len();i+=2){o.t.push(l[i]*BEAT/10);o.v.push(l[i+1]);}return o;}
+export Phrase_ soft_line(string s,int wide){Phrase_ o=music_line(s,wide);o.soft=true;return o;}
+export List<int> signed_nums_(string s){List<int> l=new List<int>();int n=0;bool minus=false;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==32){if(any){if(minus){n=-n;}l.push(n);}n=0;minus=false;any=false;}else if(c==45){minus=true;}else{n=n*10+c-48;any=true;}}return l;}
+export struct Exercise { List<Phrase_> l; }
+// Four ways to hold an arm, for the right one: the ways of upper arm, forearm, hand and palm. Low before the thighs, before the ribs, out to the side, and over the head.
+const string ARM_LOW="-34 -92 16 10 -92 38 42 -84 34 62 30 -72";const string ARM_FORE="-46 -56 69 48 -10 87 84 -8 54 45 -5 -89";const string ARM_SIDE="-95 -17 26 -84 -20 50 -82 -14 55 46 -36 81";const string ARM_OVER="-36 90 26 26 93 26 62 76 20 58 -78 20";
+export string arm_way(int w){if(w==1){return ARM_FORE;}if(w==2){return ARM_SIDE;}if(w==3){return ARM_OVER;}return ARM_LOW;}
+export Exercise morning_class(){Exercise e=new Exercise{l:new List<Phrase_>()};       // times in tenths of a beat
+    //                 demi         demi, rise            grand
+    e.l.push(soft_line("0 0 30 330 60 0 76 330 92 0 120 0 180 1000 240 0",120));    // C_PLIE: thousandths of the deepest
+    e.l.push(soft_line("88 0 105 1000 110 1000 124 0",140));    // C_RISE: on to the toes
+    e.l.push(soft_line("357 0 370 1000 442 1000 460 0",120));    // C_POINT: from flat to pointed
+    e.l.push(soft_line("240 0 255 1000 269 0 271 0 285 1000 299 0 301 0 315 1000 329 0 331 0 345 1000 359 0 390 0 424 1000 458 1000 480 0",120));    // C_SLIDE: how far out the foot has gone
+    e.l.push(soft_line("268 0 272 90 298 90 302 180 328 180 332 90 480 90",60));    // C_AROUND: before 0, side 90, behind 180
+    e.l.push(music_line("384 0 392 200 410 720 424 1000 440 1000 462 0",280));                                             // C_LIFT: thousandths of how high this dancer's leg goes
+    e.l.push(music_line("362 1000 380 340 390 350 412 940 420 1000 480 1000",230));                                       // C_FOLD: how far the ankle is from the hip, thousandths of a straight leg
+    e.l.push(soft_line("224 0 248 1000 262 1000 270 750 282 1000 292 1000 300 750 312 1000 322 1000 330 750 342 1000 352 1000 360 800 374 1000 466 1000 488 0",200));    // C_OVER: weight over the left foot
+    e.l.push(music_line("300 0 308 200 320 200 330 0 380 0 422 1000 442 1000 466 0",330));                                // C_TILT: hips go with a lifted leg
+    e.l.push(music_line("0 0 30 14 60 0 90 -10 112 -16 122 0 178 24 238 0 300 0 310 60 320 60 332 0 400 0 425 -34 445 -30 470 0",380));    // C_LEAN: chest forward, tenths of a degree
+    e.l.push(music_line("-15 60 0 200 30 120 60 220 105 40 120 200 178 90 238 240 300 60 330 230 390 100 425 250 445 230 480 60",420));    // C_HEAD: to the right, tenths of a degree
+    e.l.push(music_line("-15 20 30 70 60 0 105 -70 122 0 178 110 238 0 390 30 425 -60 445 -40 480 40",420));              // C_BOW: down
+    // The right arm: how much of each of four ways, a line for each.
+    string low="-24 1000 -10 260 2 0 30 170 60 0 70 0 84 500 94 0 124 0 152 420 178 430 202 160 214 0 360 0 374 200 388 0 466 0 490 900";
+    string fore="-24 0 -10 900 2 120 14 0 70 0 84 400 96 1000 110 0 138 0 178 570 212 1000 236 120 246 0 360 0 374 600 386 1000 404 500 416 0 480 0";
+    string side="-24 0 -10 100 4 1000 30 900 60 1000 70 900 86 100 96 0 112 0 132 1000 152 620 178 30 206 60 238 1000 360 1000 376 250 388 0 440 0 462 1000 476 900 490 300";
+    string over="94 0 110 1000 114 1000 134 0 386 0 414 1000 440 1000 462 0";
+    e.l.push(soft_line(low,200));e.l.push(soft_line(fore,200));e.l.push(soft_line(side,200));e.l.push(soft_line(over,200));return e;}
+// Plies and tendus by themselves, sixteen bars: two demi-plies and a grand plie, as long up as down, then battements tendus to the front, the side, the back and the side, a bar out and a bar in.
+// Nothing stops between one count and the next: each line is always on its way somewhere, as slowly as the music lets it.
+export Exercise plie_and_tendu(){Exercise e=new Exercise{l:new List<Phrase_>()};
+    e.l.push(soft_line("0 0 30 330 60 0 90 330 120 0 180 1000 240 0",120));                                             // C_PLIE
+    e.l.push(music_line("0 0",100));e.l.push(music_line("0 0",100));                                                      // C_RISE, C_POINT: neither
+    e.l.push(soft_line("240 0 270 1000 299 0 301 0 330 1000 359 0 361 0 390 1000 419 0 421 0 450 1000 480 0",120));      // C_SLIDE
+    e.l.push(soft_line("298 0 302 90 358 90 362 180 418 180 422 90",60));                                               // C_AROUND: changed as the heels meet
+    e.l.push(music_line("0 0",100));e.l.push(music_line("0 1000",100));                                                   // C_LIFT, C_FOLD
+    e.l.push(soft_line("222 0 256 1000 280 980 300 640 320 1000 340 980 360 640 380 1000 400 980 420 640 440 1000 460 960 486 0",200));    // C_OVER: the weight goes first, and comes part of the way back at each closing
+    e.l.push(music_line("0 0",100));                                                                                    // C_TILT
+    e.l.push(soft_line("0 0 30 10 60 -6 90 10 120 -6 180 16 240 -4 270 -10 300 0 330 -6 360 4 390 48 420 4 450 -6 480 0",240));   // C_LEAN
+    e.l.push(soft_line("-15 60 4 190 30 90 60 210 90 100 120 200 180 60 212 40 238 220 270 160 300 90 330 230 360 110 390 30 420 120 450 240 480 80",300));   // C_HEAD
+    e.l.push(soft_line("-15 30 4 -10 30 46 60 -16 90 46 120 -10 180 90 212 50 238 -26 270 -16 300 30 330 -20 360 36 390 -24 420 30 450 -26 480 30",300));       // C_BOW
+    e.l.push(soft_line("-24 1000 -10 260 2 0 30 170 60 0 90 170 120 0 152 420 178 430 202 160 214 0 240 0 270 50 300 0 330 60 360 0 374 40 390 0 406 40 420 0 450 60 480 420",200));    // C_ARM: low
+    e.l.push(soft_line("-24 0 -10 900 2 120 14 0 138 0 178 570 212 1000 236 120 246 0 358 0 374 420 390 1000 406 420 422 0",200));                                                   // before the ribs
+    e.l.push(soft_line("-24 0 -10 100 4 1000 30 900 60 1000 90 900 120 1000 152 620 178 30 206 60 238 1000 270 920 300 1000 330 900 360 1000 374 420 390 60 408 420 422 1000 450 900 480 700",200));   // out to the side
+    e.l.push(music_line("0 0",100));return e;}
+// The same steps on the floor, with nothing to hold: both arms carried round, two demi-plies, battements tendus to the front, the side, the back and the side, a rise that is held with the arms over the head,
+// a developpe to the side with one arm up and the other out, and a bow. The hips have to go right over the foot that is stood on: programs/within.cap says whether they do.
+export Exercise floor_class(){Exercise e=new Exercise{l:new List<Phrase_>()};
+    e.l.push(soft_line("60 0 78 330 92 0 94 0 108 330 122 0 440 0 460 300 480 0",140));    // C_PLIE
+    e.l.push(soft_line("248 0 266 1000 288 1000 308 0",160));    // C_RISE
+    e.l.push(soft_line("317 0 330 1000 402 1000 420 0",120));    // C_POINT
+    e.l.push(soft_line("120 0 135 1000 149 0 151 0 165 1000 179 0 181 0 195 1000 209 0 211 0 225 1000 239 0 350 0 384 1000 418 1000 440 0",120));    // C_SLIDE
+    e.l.push(soft_line("148 0 152 90 178 90 182 180 208 180 212 90 440 90",60));    // C_AROUND
+    e.l.push(music_line("344 0 352 200 370 720 384 1000 400 1000 422 0",280));                                             // C_LIFT
+    e.l.push(music_line("322 1000 340 340 350 350 372 940 380 1000 440 1000",230));                                       // C_FOLD
+    e.l.push(soft_line("102 0 126 1000 240 1000 258 0 304 0 324 1000 428 1000 448 0",220));    // C_OVER
+    e.l.push(music_line("180 0 188 200 200 200 210 0 340 0 382 1000 402 1000 426 0",330));                                // C_TILT
+    e.l.push(music_line("0 0 40 -10 60 0 120 0 180 0 190 60 200 60 212 0 260 -10 360 0 385 -34 405 -30 430 0 446 0 462 200 480 40",380));   // C_LEAN
+    e.l.push(music_line("-15 0 16 -60 40 90 60 160 90 60 130 130 230 160 256 0 290 0 340 -60 385 170 405 170 430 0 480 0",420));            // C_HEAD
+    e.l.push(music_line("-15 60 16 70 36 -60 60 0 90 60 120 0 230 0 256 -50 290 -40 340 60 385 -40 430 0 446 20 462 260 480 60",420));   // C_BOW
+    e.l.push(music_line("-15 1000 2 1000 16 0 66 0 88 1000 98 1000 112 0 302 0 312 1000 316 1000 330 0 440 0 468 1000 480 1000",300));
+    e.l.push(music_line("-15 0 2 0 16 1000 30 0 98 0 112 1000 122 0 316 0 330 1000 350 1000 374 0 480 0",300));
+    e.l.push(music_line("-15 0 40 0 54 1000 66 1000 88 0 112 0 122 1000 236 1000 254 0 290 0 302 1000 312 0 400 0 424 1000 440 1000 468 0 480 0",300));
+    e.l.push(music_line("-15 0 16 0 30 1000 40 1000 54 0 236 0 254 1000 290 1000 302 0 350 0 374 1000 400 1000 424 0 480 0",300));
+    e.l.push(music_line("-15 1000 2 1000 16 0 66 0 88 1000 98 1000 112 0 302 0 312 1000 316 1000 330 0 440 0 468 1000 480 1000",300));
+    e.l.push(music_line("-15 0 2 0 16 1000 30 0 98 0 112 1000 122 0 316 0 330 1000 350 1000 374 0 480 0",300));
+    e.l.push(music_line("-15 0 40 0 54 1000 66 1000 88 0 112 0 122 1000 236 1000 254 0 290 0 302 1000 312 0 350 0 374 1000 440 1000 468 0 480 0",300));
+    e.l.push(music_line("-15 0 16 0 30 1000 40 1000 54 0 236 0 254 1000 290 1000 302 0 480 0",300));
+    return e;}
+// What a dancer does differently from the others.
+export struct Habit { int turnout;int deep;int high;int late;int arch; }              // turnout: degrees each; deep: thousandths; high: degrees above the pointed toe on the floor; late: ms
+export Habit habit_of(int n){if(n==0){return new Habit{turnout:74,deep:1000,high:80,late:0,arch:1000};}if(n==1){return new Habit{turnout:64,deep:930,high:62,late:28,arch:880};}if(n==2){return new Habit{turnout:72,deep:980,high:74,late:-18,arch:1000};}if(n==3){return new Habit{turnout:62,deep:950,high:56,late:44,arch:900};}return new Habit{turnout:68,deep:930,high:68,late:16,arch:950};}
+export int deg(int d){return d*WHOLE_TURN/360;}
+export At_ fine_turned(P3 o,int yaw,int lean,int roll){int s1=turn_sine_(yaw);int c1=turn_cosine_(yaw);int s2=turn_sine_(lean);int c2=turn_cosine_(lean);int s3=turn_sine_(roll);int c3=turn_cosine_(roll);P3 x=p3(c1,0,-s1);P3 z=p3(s1,0,c1);P3 y=p3(0,WHOLE,0);P3 y2=spun_(y,z,s2,c2);P3 z2=spun_(z,less_(y),s2,c2);return new At_{o:o,x:spun_(x,less_(y2),s3,c3),y:spun_(y2,x,s3,c3),z:z2};}
+// The end of a two-boned limb from a to b, its bend towards `out`: which way the first bone goes.
+export P3 first_bone(P3 a,P3 b,int one,int two,P3 out){P3 w=one_long(less(b,a));int far=m_clamp(far_apart(a,b),m_abs(one-two)+32,(one+two)*9996/10000);int c=((one*one+far*far-two*two)<<20)/(2*one*far);c=m_clamp(c,-WHOLE,WHOLE);int e=whole_root_(m_max(WHOLE*WHOLE-c*c,0));int d=dot_(out,w);P3 q=one_long(p3(out.x-((w.x*d)>>20),out.y-((w.y*d)>>20),out.z-((w.z*d)>>20)));return one_long(spun_(w,q,e,c));}
+export P3 flat_way(int az){return p3(turn_sine_(az),0,turn_cosine_(az));}
+// How far along the floor a straight leg takes its ankle from where it stood, with the foot brushed as far as `g`: the more it is pointed the higher its ankle, and the further it can go.
+int slid_to_(Performer d,P3 hr,P3 from,P3 w,int full,int g,int round_){int ux=from.x-hr.x;int uz=from.z-hr.z;int uy=hr.y-brushed_height_(d,g,round_);int m=((ux*(w.x>>4)+uz*(w.z>>4))>>16);int c=ux*ux+uz*uz+uy*uy-full*full;return m_max(whole_root_(m_max(m*m-c,0))-m,0);}
+int angle_near_(int up,int along){return up*10430/m_max(along,1);}         // of a small slope, 65536 to a turn
+P3 mix_way(P3 a,P3 b,int w){return one_long(partly_to(a,b,w));}
+// The trunk's three frames and a head on its neck, turned to the left and bowed as much as is asked.
+export void with_head(Rig r,Physique b,At_ pel,At_ mid,At_ ch,int turned,int bowed){int spine=b.tall*PER_MM*(1000-b.legs)/1000;At_ hd=within_reach(ch,fine_turned(p3(0,0,0),turned,bowed,-turned/6));P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);
+    r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];}
+// Where a shoulder is when the arm goes the way `ua`: it rises with a lifted arm and comes forward with one held forward.
+export P3 shoulder_at(Physique b,At_ ch,int s,P3 ua){int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}sy-=shoulder_drop(b)*h/1750;int up=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);return ch.put((1-2*s)*(sx-((sx*up)>>20)*12/100),sy+((h*up)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);}
+// A foot that brushes out, `g` of the way to pointed, at the end of a leg from hr to an whose knee goes towards `out`. While its toes are down it keeps the way it was turned out on the floor; as they let go it
+// comes into the line of the leg, and then it points along the shin, but for what its ankle has left to go, towards the instep: 33 degrees, most of which the arch makes up. air: how far it is off the floor, 1024 for clear of it.
+Sole brushed_foot_(Rig r,P3 hr,P3 an,P3 out,int az,int g,int air,int arch){Bent_ f=brushed(g,arch);P3 flat=flat_way(-az);int c=turn_cosine_(f.pitch);P3 on=p3((flat.x*c)>>20,-turn_sine_(f.pitch),(flat.z*c)>>20);
+    P3 th=first_bone(hr,an,r.leg,r.shank,out);P3 shin=one_long(less(an,along_by(hr,th,r.leg)));P3 side=one_long(across_both(less(hr,an),out));P3 instep=one_long(across_both(side,shin));if(dot_(instep,out)<0){instep=less_(instep);}P3 along=one_long(spun_(shin,instep,turn_sine_(deg(33)),turn_cosine_(deg(33))));
+    int k=m_max(softly_((g/64-450)*1024/550),air);P3 way_=mix_way(on,along,k);P3 x=mix_way(flat_way(WHOLE_TURN/4-az),side,k);int d=dot_(x,way_);x=one_long(p3(x.x-((way_.x*d)>>20),x.y-((way_.y*d)>>20),x.z-((way_.z*d)>>20)));return new Sole{ankle:an,way:way_,side:x,toes:f.toes*(1024-air)/1024,arch:f.arch};}
+// How high an ankle stands as its foot brushes out to the front, the side and the back: found once, for somebody standing on their left leg, each by going round until height, reach and foot agree.
+void brushed_heights_(Performer d,Habit n,Rig r){Physique b=d.b;int az=deg(n.turnout);int per=PER_MM*(b.tall*1000/1750)/1000;int full=(r.leg+r.shank)*9998/10000;int hip=b.hip*b.tall*PER_MM/2000;P3 hr=p3(PUT_OVER*per-hip,full*998/1000+ankle_high(d,0),-6*per);P3 out=flat_way(-az);int in_=34*per;
+    for(int k=0;k<3;k+=1){P3 w=flat_way(-k*WHOLE_TURN/4);int high=ankle_high(d,1);for(int i=0;i<=HEIGHTS;i+=1){int g=64000*i/HEIGHTS;
+        for(int again=0;again<4;again+=1){int ux=-(17*per+((out.x*-in_)>>20))-hr.x;int uz=((out.z*in_)>>20)-14*per-hr.z;int uy=hr.y-high;int m=((ux*(w.x>>4)+uz*(w.z>>4))>>16);int far=m_max(whole_root_(m_max(m*m-(ux*ux+uz*uz+uy*uy-full*full),0))-m,0);Sole f=brushed_foot_(r,hr,p3(hr.x+ux+((w.x*far)>>20),high,hr.z+uz+((w.z*far)>>20)),out,az,g,0,n.arch);high=(high+stands_at(d,1,f.way,f.side,brushed(g,n.arch))*3)/4;}
+        if(i>0){high=m_max(high,d.high[d.high.len()-1]);}d.high.push(high);}}}
+int brushed_height_(Performer d,int g,int round_){int t=m_clamp(round_/90,0,2048);int k=m_min(t/1024,1);int a=height_of(d.high,(k+1)*(HEIGHTS+1),g,64000);int b=height_of(d.high,(k+2)*(HEIGHTS+1),g,64000);return a+(b-a)*(t-k*1024)/1024;}
+// How far a foot has to be moved out to pass a straight leg from hip to ankle, by the flesh round both: from nothing to all of it by a curve, so that it is not a jolt.
+int way_past(P3 an,P3 way_,P3 top,P3 foot,int per){P3 l=one_long(less(foot,top));int long_=m_max(far_apart(top,foot),1);int least=1<<30;for(int i=0;i<=10;i+=1){P3 a=along_by(an,way_,i*15*per);P3 g=less(a,top);int t=m_clamp(((g.x*(l.x>>4)+g.y*(l.y>>4)+g.z*(l.z>>4))>>16),0,long_);int thick=86-48*t/long_;least=m_min(least,far_apart(a,along_by(top,l,t))-(thick+35)*per);}
+    int soft_=40*per;if(least>=soft_){return 0;}if(least<=-soft_){return -least;}return (soft_-least)*(soft_-least)/(4*soft_);}
+export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){Rig r=danced(d,e,n,ms);into_room(r,place);return r;}
+// The middle of somebody's weight, by the shares and places of each part in grown women (de Leva 1996).
+export P3 weight_(Rig r){int x=0;int y=0;int z=0;List<P3> at_=new List<P3>();List<int> k=new List<int>();at_.push(r.head.put(0,45*PER_MM,10*PER_MM));k.push(668);at_.push(partly_to(r.pelvis.o,r.neck.o,420));k.push(4258);
+    for(int s=0;s<2;s+=1){at_.push(r.upper[s].put(0,-r.arm*575/1000,0));k.push(255);at_.push(r.fore[s].put(0,-r.forearm*456/1000,0));k.push(138);at_.push(r.hand[s].put(0,-60*PER_MM,0));k.push(56);at_.push(r.thigh[s].put(0,-r.leg*361/1000,0));k.push(1478);at_.push(r.shin[s].put(0,-r.shank*435/1000,0));k.push(481);at_.push(r.foot[s].put(0,-20*PER_MM,60*PER_MM));k.push(129);}
+    int all_=0;for(int i=0;i<k.len();i+=1){x+=at_[i].x*k[i];y+=at_[i].y*k[i];z+=at_[i].z*k[i];all_+=k[i];}return p3(x/all_,y/all_,z/all_);}
+// How far that has to go, along the floor, to be over the middle of the foot stood on, or midway between both, as the weight goes over (0 to 1000).
+export P3 off_foot(Rig r,int over){P3 w=weight_(r);P3 a=r.foot[0].put(0,0,70*PER_MM);P3 b=r.foot[1].put(0,0,70*PER_MM);P3 m=p3((a.x+b.x)/2,0,(a.z+b.z)/2);int k=m_clamp(over*1024/1000,0,1024);int x=m.x+(a.x-m.x)*k/1024-w.x;int z=m.z+(a.z-m.z)*k/1024-w.z;return p3(x,0,z);}
+// The four ways an arm is made of (upper arm, forearm, hand, palm), for the right one, from its four lines; the elbow leads and the hand comes last.
+P3 arm_part_(Exercise e,int from,int q,int t){int late=90;if(q>=2){late=190;}if(q==0){late=20;}int x=0;int y=0;int z=0;for(int w=0;w<4;w+=1){int much=e.l[from+w].at(t-late);List<int> l=signed_nums_(arm_way(w));x+=l[q*3]*much;y+=l[q*3+1]*much;z+=l[q*3+2]*much;}return one_long(p3(x/16,y/16,z/16));}
+// A forearm that moves leaves its hand behind it, as air leaves a feather: the wrist gives by as much as the forearm has turned in the last sixth of a second, and is straight again when the arm is still.
+// Experts do so more than beginners (Kawano and others 2017), and it was seen in every professional watched (keel-swan's README).
+const int TRAILS=160;
+List<P3> held_arm_(Exercise e,int from,int t){List<P3> arm=new List<P3>();for(int q=0;q<4;q+=1){arm.push(arm_part_(e,from,q,t));}P3 was=arm_part_(e,from,1,t-TRAILS);P3 f=arm[1];P3 h=arm[2];arm[2]=one_long(p3(h.x+was.x-f.x,h.y+was.y-f.y,h.z+was.z-f.z));return arm;}
+// Two arms never go quite together: the left one is this much later, ms.
+const int UNLIKE=70;
+// A slow lean from side to side that does not repeat itself, no more than a degree: nobody's trunk stands as still as a post. The head is carried on it.
+int never_still_(int ms){return ((turn_sine_((ms%7300)*WHOLE_TURN/7300)>>10)*2+(turn_sine_((ms%4510)*WHOLE_TURN/4510)>>10))*deg(1)/3072;}
+// Eyes rest on one thing at a time and jump to the next, a little before the head sets off for it and a little beyond where it will stop; while the head turns they stay on what they look at. head, bow: where it is, tenths of a degree to the right and down.
+void looks_ahead_(Mood m,Exercise e,int t,int own,int head,int bow){int in_=(t+9000+own*7)%LOOKS_FOR;int from=t-in_;int to=0;int down=0;
+    for(int k=0;k<2;k+=1){int w=softly_(in_*1024/JUMPS_IN);int at_=from+LOOKS_FOR*8/10;if(k==0){w=1024-w;at_-=LOOKS_FOR;}int i=(at_+9000)/LOOKS_FOR+own;to+=((e.l[C_HEAD].at(at_)>>10)*120/100+(dice(i,61)-512)*40/512)*w/1024;down+=((e.l[C_BOW].at(at_)>>10)+(dice(i,62)-512)*24/512)*w/1024;}
+    m.aside=m_clamp(head-to,-260,260);m.up=m_clamp(bow-down,-140,140);}
+const int LOOKS_FOR=900;const int JUMPS_IN=50;               // ms
+// In a dancer's own frame. An exercise with lines for the left arm too (C_LEFT) is danced on the floor, with nothing to hold.
+export Rig danced(Performer d,Exercise e,Habit n,int ms){Rig r=stood_(d,e,n,ms,0,0);if(e.l.len()<=C_LEFT){return r;}
+    // With nothing to hold, the hips go where the weight of all of them is over the foot they stand on: feet stay, legs give.
+    int x=0;int z=0;for(int again=0;again<3;again+=1){P3 go=off_foot(r,e.l[C_OVER].at(ms-n.late)/1000);x+=go.x;z+=go.z;r=stood_(d,e,n,ms,x,z);}return r;}
+Rig stood_(Performer d,Exercise e,Habit n,int ms,int by_x,int by_z){bool free=e.l.len()>C_LEFT;
+    Physique b=d.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int fl=slipper_foot(b);int t=ms-n.late;List<int> v=new List<int>();
+    for(int i=0;i<e.l.len();i+=1){int lag=0;if(i==C_LEAN||i==C_TILT){lag=60;}if(i==C_HEAD||i==C_BOW){lag=130;}if(i>=C_ARM){lag=90;}v.push(e.l[i].at(t-lag));}
+    int leg=r.leg+r.shank;int full=leg*9998/10000;int az=deg(n.turnout);int flat=ankle_high(d,0);int hip=b.hip*h/2000;
+    // Heels touch in first position. How deep the hips go, and when the heels must leave the floor.
+    int plie=(v[C_PLIE]/8)*n.deep/1000;int rise=v[C_RISE]>>4;int heels=m_max(plie-128*390,0);int up_=(rise*deg(62)/64000)+heels*deg(52)/(128*610);
+    List<Sole> feet=new List<Sole>();List<P3> ball=new List<P3>();Bent_ on_ball=raised(up_,n.arch);if(d.high.len()==0){for(int i=0;i<=HEIGHTS;i+=1){Bent_ f=raised(deg(70)*i/HEIGHTS,n.arch);d.high.push(stands_at(d,0,p3(0,-turn_sine_(f.pitch),turn_cosine_(f.pitch)),p3(WHOLE,0,0),f));}brushed_heights_(d,n,r);}for(int s=0;s<2;s+=1){int a=1-2*s;P3 w=flat_way(a*az);P3 heel=p3(a*17*per,0,-14*per);ball.push(p3(heel.x+((w.x*(fl*47/100+34*per))>>20),0,heel.z+((w.z*(fl*47/100+34*per))>>20)));feet.push(on_floor(b,ball[s],a*az,on_ball,height_of(d.high,0,up_,deg(70)),flat));}
+    // The right foot: how far out it has slid, or how far pointed where it is.
+    int slid=m_clamp(v[C_SLIDE]>>4,0,64000);int pointed=m_clamp(v[C_POINT]>>4,0,64000);int round_=v[C_AROUND];int dir=-((round_*WHOLE_TURN/360)>>10);P3 w=flat_way(dir);int lift=(v[C_LIFT]*deg(n.high)/1000)>>10;int fold=v[C_FOLD];int folded=m_clamp((1000*1024-fold)*4/1000,0,1024);int air=0;if(pointed>40||slid>40){air=m_max(m_clamp(lift*1024/deg(7),0,1024),folded);}
+    // The hips: over both feet or gone over the left one, and as high as a straight left leg lets them be, less the plie. What the right leg then has to spare is taken up by the hips' own tilt, a degree or two, so that both knees are straight.
+    int over=v[C_OVER]*PUT_OVER*per/(1024*1000);int tilted=-(v[C_TILT]*deg(15)/(1024*1000))*n.high/80;int more=0;int roll=tilted;At_ pel=fine_turned(p3(0,0,0),0,0,0);int out_to=0;int foot_g=pointed;
+    for(int turn=0;turn<4;turn+=1){roll=tilted+more;pel=fine_turned(p3(over+by_x,0,by_z-6*per),0,((v[C_LEAN]*WHOLE_TURN/3600)>>10)*4/10,roll);
+        P3 hj=pel.put(hip,0,0);P3 k=feet[0].ankle;int top=k.y+whole_root_(m_max(full*full-(hj.x-k.x)*(hj.x-k.x)-(hj.z-k.z)*(hj.z-k.z),0))-(hj.y-pel.o.y);pel.o=p3(pel.o.x,top,pel.o.z);
+        P3 hr=pel.put(-hip,0,0);P3 q=feet[1].ankle;out_to=slid_to_(d,hr,q,w,full,64000,round_);out_to=out_to*(slid>>4)/4000;
+        int x=q.x+((w.x*out_to)>>20)-hr.x;int z=q.z+((w.z*out_to)>>20)-hr.z;int spare=q.y+whole_root_(m_max(full*full-x*x-z*z,0))-hr.y;
+        // Two hips' breadth apart, one goes up as the other goes down.
+        if(slid>0){spare=m_max(spare,0);}more=m_clamp(more+angle_near_(spare,2*hip),-deg(3),deg(3))*(1024-air)/1024;}
+    P3 hr=pel.put(-hip,0,0);
+    // The leg stays straight while its foot slides, so how far out it is says how far the heel has had to leave the floor: hardly at all to begin with, and then more and more.
+    if(slid>0){int lo=0;int hi=64000;for(int i=0;i<12;i+=1){int m=(lo+hi)/2;if(slid_to_(d,hr,feet[1].ankle,w,full,m,round_)<out_to){lo=m;}else{hi=m;}}foot_g=m_max(foot_g,(lo+hi)/2);}
+    pel.o=p3(pel.o.x,pel.o.y-plie*(leg*58/100)/128000,pel.o.z);hr=pel.put(-hip,0,0);P3 out=flat_way(-az);
+    if(pointed>40||slid>40){
+        P3 a0=p3(feet[1].ankle.x,brushed_height_(d,foot_g,round_),feet[1].ankle.z);P3 an=p3(a0.x+((w.x*out_to)>>20),a0.y,a0.z+((w.z*out_to)>>20));
+        // Lifted, it turns about the hip; folded, it comes nearer to it. The way the knee points goes up with the leg.
+        int reach=(out.x*(w.x>>4)+out.z*(w.z>>4))>>16;int rise_=turn_sine_(lift);int less_far=WHOLE-turn_cosine_(lift);out=one_long(p3(out.x-((((w.x*reach)>>20)*less_far)>>20),(reach*rise_)>>20,out.z-((((w.z*reach)>>20)*less_far)>>20)));
+        if(air>0){P3 g=less(an,hr);int down=-g.y;int along=((g.x*(w.x>>4)+g.z*(w.z>>4))>>16);P3 rest=p3(g.x-((w.x*along)>>20),0,g.z-((w.z*along)>>20));int s=turn_sine_(lift);int co=turn_cosine_(lift);int a2=((along*co+down*s)>>20);int d2=((down*co-along*s)>>20);int keep=turn_cosine_(m_min(lift,16384));P3 q=p3(((w.x*a2)>>20)+((rest.x*keep)>>20),-d2,((w.z*a2)>>20)+((rest.z*keep)>>20));int sh=fold/1000;an=p3(hr.x+q.x*sh/1024,hr.y+q.y*sh/1024,hr.z+q.z*sh/1024);
+            // Past the leg that is stood on it goes close, but not through.
+            Sole f=brushed_foot_(r,hr,an,out,az,foot_g,air,n.arch);int aside_=way_past(an,f.way,pel.put(hip,0,0),feet[0].ankle,per)*m_min(air*2,1024)/1024;if(aside_>0){an=along_by(an,w,aside_);}}
+        Sole f=brushed_foot_(r,hr,an,out,az,foot_g,air,n.arch);
+        if(air==0){Bent_ is_=brushed(foot_g,n.arch);an=p3(an.x,stands_at(d,1,f.way,f.side,is_),an.z);}feet[1]=new Sole{ankle:an,way:f.way,side:f.side,toes:f.toes,arch:f.arch};}
+    // The trunk over the hips, the chest upright over tilted hips, breathing.
+    int lean=(v[C_LEAN]*WHOLE_TURN/3600)>>10;int breath=turn_sine_((ms+n.late*8+90900)*WHOLE_TURN/3600)>>10;r.air=(breath+1024)*320/2048;int chest_roll=never_still_(ms+n.late*31+90900)-roll*18/100;At_ ch=fine_turned(pel.o,-deg(2),lean-deg(2)+breath*deg(1)/2048,chest_roll);At_ mid=fine_turned(pel.o,-deg(1),lean/2,(roll+chest_roll)/2);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
+    with_head(r,b,pel,mid,ch,-((v[C_HEAD]*WHOLE_TURN/3600)>>10),(v[C_BOW]*WHOLE_TURN/3600)>>10);
+    looks_ahead_(d.mood,e,t,n.late,v[C_HEAD]>>10,v[C_BOW]>>10);
+    // Arms. The right one by its lines; the left one from the shoulder to a hand that rests on the barre.
+    List<P3> arm=held_arm_(e,C_ARM,t);if(free){List<P3> other=held_arm_(e,C_LEFT,t-UNLIKE);for(int q=0;q<4;q+=1){arm.push(p3(-other[q].x,other[q].y,other[q].z));}}
+    P3 rail=p3((BARRE_Z+STAND_Z_)*-PER_MM,(BARRE_Y)*PER_MM,150*per);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int k0=0;if(free&&s==0){k0=4;}P3 ua=arm[k0];P3 fa=arm[k0+1];P3 hn=arm[k0+2];P3 pm=arm[k0+3];P3 so=p3(0,0,0);P3 wrist=p3(0,0,0);
+        for(int turn=0;turn<3;turn+=1){so=shoulder_at(b,ch,s,ua);if(s==1||free){break;}
+            // Across the rail, palm down, the wrist a little above it, following the forearm part of the way, and more as they sink and it comes up to the rail from below, for no wrist bends back much past a right angle.
+            int up=m_max(fa.y,0);hn=one_long(p3(fa.x/4+WHOLE*70/100,m_clamp(fa.y,-WHOLE/2,WHOLE/2)/3+(((up*up)>>20)*80/100)-WHOLE*12/100,fa.z/4+WHOLE*18/100));if(turn==0){hn=one_long(p3(WHOLE,-WHOLE/8,WHOLE/4));}P3 sq=one_long(p3(-hn.x*(hn.y>>10)/1024,WHOLE-((hn.y*hn.y)>>20),-hn.z*(hn.y>>10)/1024));pm=less_(sq);wrist=along_by(along_by(rail,sq,BARRE_R*PER_MM+(17+((14*up)>>20))*per),hn,-70*per);
+            ua=first_bone(so,wrist,r.arm,r.forearm,p3(-WHOLE*10/100,-WHOLE*80/100,-WHOLE*58/100));fa=one_long(less(wrist,along_by(so,ua,r.arm)));}
+        P3 bend=across_both(fa,ua);int crook=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=ch.x;if(crook>=4000){side=partly_to(ch.x,one_long(bend),m_clamp(crook/600,0,1024));}
+        At_ u=hung_(so,ua,one_long(side));r.upper[s]=u;At_ f=hung_(u.put(0,-r.arm,0),fa,u.x);r.fore[s]=f;P3 hx=less_(pm);if(s==1){hx=pm;}r.hand[s]=hung_(f.put(0,-r.forearm,0),hn,one_long(hx));
+        // A knee is a hinge: hip, knee and ankle lie in one plane with the way it points, bent or straight.
+        {Sole q=feet[s];P3 j=pel.put(a*hip,0,0);P3 o=flat_way(a*az);if(s==1){o=out;}P3 th=first_bone(j,q.ankle,r.leg,r.shank,o);P3 kx=one_long(across_both(less(j,q.ankle),o));At_ tf=hung_(j,th,kx);r.thigh[s]=tf;P3 knee=tf.put(0,-r.leg,0);P3 shin=one_long(less(q.ankle,knee));At_ sf=hung_(knee,shin,tf.x);r.shin[s]=sf;
+        P3 sx2=q.side;int dd=dot_(sx2,q.way);sx2=one_long(p3(sx2.x-((q.way.x*dd)>>20),sx2.y-((q.way.y*dd)>>20),sx2.z-((q.way.z*dd)>>20)));r.foot[s]=new At_{o:q.ankle,x:sx2,y:one_long(across_both(q.way,sx2)),z:q.way};d.toes[s]=q.toes;d.arch[s]=q.arch;}}
+    r.grip.clear();r.grip.push(300);r.grip.push(260);r.grip.push(250);r.grip.push(170);r.grip.push(240);r.grip.push(330);
+    r.held.clear();if(!free){r.held.push(new Held{mid:p3(rail.x,rail.y,rail.z),along:p3(0,0,WHOLE),rad:BARRE_R*PER_MM,half:4000*PER_MM});}
+    return r;}
+// On the floor: where each stands, mm in the room, and which way they face, degrees to the left of the wall with the windows.
+export Rig at_floor(Performer d,Exercise e,Habit n,int ms,int x,int z,int face){Rig r=danced(d,e,n,ms);turned_into_(r,x,z,face);return r;}
+void turned_into_(Rig r,int x,int z,int face){int s=turn_sine_((face*WHOLE_TURN/360)&65535);int c=turn_cosine_((face*WHOLE_TURN/360)&65535);List<At_> l=r.all();for(int i=0;i<l.len();i+=1){At_ q=l[i];P3 o=round_up_(q.o,s,c);q.o=p3(o.x+x*PER_MM,o.y,o.z+z*PER_MM);q.x=round_up_(q.x,s,c);q.y=round_up_(q.y,s,c);q.z=round_up_(q.z,s,c);}r.rods.clear();}
+P3 round_up_(P3 w,int s,int c){return p3((w.x*c+w.z*s)>>20,w.y,(w.z*c-w.x*s)>>20);}
+// From a dancer's own frame into the room: ahead of them is +x, and the barre at their left is -z.
+export const int STAND_Z_=3250;               // how far their heels are from the middle of the room, mm
+P3 roomwards(P3 w){return p3(w.z,w.y,-w.x);}
+export void into_room(Rig r,int place){List<At_> l=r.all();for(int i=0;i<l.len();i+=1){At_ q=l[i];P3 o=roomwards(q.o);q.o=p3(o.x+place*PER_MM,o.y,o.z-STAND_Z_*PER_MM);q.x=roomwards(q.x);q.y=roomwards(q.y);q.z=roomwards(q.z);}for(int i=0;i<r.held.len();i+=1){Held q=r.held[i];P3 o=roomwards(q.mid);q.mid=p3(o.x+place*PER_MM,o.y,o.z-STAND_Z_*PER_MM);q.along=roomwards(q.along);}r.rods.clear();}
+// Where each stands on the floor, in two rows that see past one another, all of them to the mirror. A leg to the side reaches a metre, so nobody is nearer than two to whoever is beside them.
+export Rig on_floor_place(Performer d,Exercise e,int n,int ms){int x=4300-n*2050;int z=-1500;if(n>2){x=3900-(n-3)*2050;z=350;}return at_floor(d,e,habit_of(n),ms,x,z,180);}
+// Where each stands along the barre, mm, the first of them foremost.
+export int place_of(int n){return 2900-n*1450;}
+export Exercise exercise_(int which){if(which==1){return floor_class();}if(which==2){return plie_and_tendu();}return morning_class();}

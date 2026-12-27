@@ -1,0 +1,43 @@
+// Keel studio: pianist. Who sits at the grand, and plays what two simulated hands played.
+//
+//   Recital m=...;  if(let q=played_from(dir,"minuet.txt")){m=q;}      Rig r=at_keys(d,m,ms,grand.at);      List<int> down=m.down_at(ms);
+//
+// Every note was pressed by a finger that muscles moved (research/keel-hands; programs/record). Here the body is put round those hands: where each wrist
+// was and how far each of its 22 joints was bent is what is seen, and the key under a finger is as far down as that finger pushed it. The arms follow from
+// the wrists, and the back leans a little towards whichever part of the keyboard is being played.
+export struct Recital { List<int> n;List<int> row;int step;int begins;List<int> struck;
+    int moments(){return self.row.len();}
+    int moment(int ms){return m_clamp((ms+self.step/2)/self.step,0,self.row.len()-1);}
+    // How far down each of 88 keys is, 1/32 mm.
+    List<int> down_at(int ms){List<int> l=new List<int>(GRAND_KEYS,0);int o=self.row[self.moment(ms)]+50;int many=self.n[o];for(int i=0;i<many;i+=1){int k=self.n[o+1+i*2];if(k>=0&&k<GRAND_KEYS){l[k]=self.n[o+2+i*2]*PER_MM/100;}}return l;}
+    // One of a hand's 25 numbers, evened out over a third of a second for what a back or an elbow follows.
+    int slowly(int ms,int which){int sum=0;for(int k=-8;k<=8;k+=1){sum+=self.n[self.row[self.moment(ms+k*20)]+which];}return sum/17;}
+}
+export Recital? played_from(Directory here,RelPath name){if(let text=dir_read(here,name,4194304)){List<int> n=new List<int>();int i=0;int many=text.len();while(i<many){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<many&&text.at(i)>=48&&text.at(i)<58&&digits<15){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return none;}if(less_than){v=-v;}n.push(v);}
+        if(n.len()<54||n[0]!=44||n[1]<1){return none;}Recital p=new Recital{n:n,row:new List<int>(),step:n[1],begins:n[2],struck:new List<int>()};int o=3;while(o<n.len()){if(n.len()-o<51||(n[o]==-1&&(n.len()-o-1)%4==0&&n[o+1]>20&&n[o+1]<109)){break;}p.row.push(o);o+=51+n[o+50]*2;}for(o+=1;o<n.len();o+=1){p.struck.push(n[o]);}if(p.row.len()==0||p.struck.len()%4!=0){return none;}return p;}return none;}
+const int SITS=425;const int SEAT=482;                       // mm: how far the hips are from the front of the keys, and how high the bench is
+export Rig at_keys(Performer d,Recital m,int ms,At_ piano){
+    Physique b=d.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int row=m.row[m.moment(ms)];
+    // Everything first in the player's own frame: x to the left, z ahead, from the floor under the hips.
+    int to_right=(m.slowly(ms,0)+m.slowly(ms,25))/2*PER_MM/100-40*PER_MM;int breath=turn_sine_((ms+90000)*WHOLE_TURN/4300)>>10;r.air=(breath+1024)*280/2048;int with_it=turn_sine_((ms-m.begins)*WHOLE_TURN/3600)>>10;
+    At_ pel=fine_turned(p3(0,(SEAT+86)*PER_MM,0),0,-deg(4),0);int lean=deg(9)+with_it*deg(2)/2048+breath*deg(1)/3000;int side=-to_right*deg(1)/(26*PER_MM);
+    At_ mid=fine_turned(pel.o,0,lean/2,side/2);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);At_ ch=fine_turned(pel.o,side/3,lean,side);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
+    with_head(r,b,pel,mid,ch,-to_right*deg(1)/(14*PER_MM)-deg(3),deg(24)+with_it*deg(2)/1024);
+    r.held.clear();r.rods.clear();r.joints.clear();r.joint_of.clear();Bones bones_=bones(per*1000/PER_MM,1000+b.fat*120/1000);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int o=row+s*25;P3 wrist=p3(-m.n[o]*PER_MM/100,m.n[o+1]*PER_MM/100,SITS*PER_MM-m.n[o+2]*PER_MM/100);
+        // The wrist's frame as the hand was simulated, with the back of the hand up, and then its own two bends.
+        At_ base=new At_{o:wrist,x:p3(0,a*WHOLE,0),y:p3(0,0,-WHOLE),z:p3(-a*WHOLE,0,0)};List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(m.n[o+3+j]*Q_ONE/1000);}Laid l=laid_out();bones_.lay(l,q);Seat_ palm=l.at_[0];
+        P3 zero=place_in(palm.o,base,s);P3 x=one_long(less(place_in(v_on(palm.o,palm.x,Q_ONE),base,s),zero));if(s==1){x=less_(x);}P3 y=one_long(less(place_in(v_on(palm.o,palm.y,Q_ONE),base,s),zero));r.hand[s]=new At_{o:zero,x:x,y:y,z:one_long(across_both(x,y))};
+        for(int f=0;f<5;f+=1){for(int k=0;k<3;k+=1){int p=piece(f%4,k);if(f==4){p=1+k;}Seat_ c=l.at_[p];int long_=bones_.long_[p];if(k==2){long_-=bones_.thick[p];}P3 middle_=v_on(c.o,c.x,-bones_.thick[p]/28);r.rods.push(place_in(middle_,base,s));r.rods.push(place_in(v_on(middle_,c.y,-long_),base,s));if(f<4){r.joints.push(place_in(c.o,base,s));r.joint_of.push(s);}}}
+        // The arm: elbows hang a little out from the sides.
+        P3 ua=p3(a*WHOLE/4,-WHOLE*9/10,WHOLE/4);P3 so=p3(0,0,0);P3 fa=ua;for(int turn=0;turn<3;turn+=1){so=shoulder_at(b,ch,s,ua);ua=first_bone(so,zero,r.arm,r.forearm,p3(a*WHOLE*42/100,-WHOLE*80/100,-WHOLE*42/100));fa=one_long(less(zero,along_by(so,ua,r.arm)));}
+        P3 bend=across_both(fa,ua);int crook=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 across=ch.x;if(crook>=4000){across=partly_to(ch.x,one_long(bend),m_clamp(crook/600,0,1024));}At_ u=hung_(so,ua,one_long(across));r.upper[s]=u;r.fore[s]=hung_(u.put(0,-r.arm,0),fa,u.x);
+        // The right foot by the pedal, the left one drawn back.
+        int hip=b.hip*h/2000;int ankle=ankle_high(d,s);P3 foot=p3(a*95*per,ankle,335*per);int out=deg(9);if(s==1){foot=p3(-72*per,ankle,470*per);out=deg(4);}P3 j=pel.put(a*hip,0,0);P3 ahead=flat_way(a*out);P3 th=first_bone(j,foot,r.leg,r.shank,p3(ahead.x+a*WHOLE/9,WHOLE,ahead.z));P3 up=p3(0,WHOLE,0);
+        // The kneecap looks up along a thigh that lies level.
+        P3 knee_way=one_long(p3(up.x-((th.x*dot_(up,th))>>20),up.y-((th.y*dot_(up,th))>>20),up.z-((th.z*dot_(up,th))>>20)));At_ tf=hung_(j,th,one_long(across_both(less_(th),knee_way)));r.thigh[s]=tf;P3 knee=tf.put(0,-r.leg,0);r.shin[s]=hung_(knee,one_long(less(foot,knee)),tf.x);
+        P3 fx=one_long(across_both(p3(0,WHOLE,0),ahead));r.foot[s]=new At_{o:foot,x:fx,y:p3(0,WHOLE,0),z:ahead};d.toes[s]=0;}
+    for(int i=0;i<r.rods.len();i+=1){r.rods[i]=seated_(r.rods[i],piano);}for(int i=0;i<r.joints.len();i+=1){r.joints[i]=seated_(r.joints[i],piano);}
+    List<At_> l=r.all();for(int i=0;i<l.len();i+=1){At_ q=l[i];q.o=seated_(q.o,piano);q.x=piano.way(-q.x.x,q.x.y,-q.x.z);q.y=piano.way(-q.y.x,q.y.y,-q.y.z);q.z=piano.way(-q.z.x,q.z.y,-q.z.z);}
+    return r;}
+P3 seated_(P3 v,At_ piano){return piano.put(-v.x,v.y,SITS*PER_MM-v.z);}

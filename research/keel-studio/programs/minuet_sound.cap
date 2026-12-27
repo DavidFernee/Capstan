@@ -1,0 +1,11 @@
+// What the piano sounds like as those hands play it, worked out from its strings, hammers and board and the room's walls.     minuet_sound OUT.wav learnt.txt
+//
+// It needs the hands library of #1312 and the compiler and file writer of #1247: see sound.sh. Nothing is recorded.
+string plain_numbers(Tainted text){string s="";for(int i=0;i<text.len();i+=1){int c=text.at(i);if(c==32){s=s+" ";}if(c==45){s=s+"-";}if(c>47&&c<58){s=s+$"{c-48}";}}return s;}
+int main(){List<Tainted> a=args(2,4096,8000);if(a.len()!=2){return 2;}int ms=minuet_lasts(1);Pianist p=minuet(1);if(let here=host_start_directory("read")){if(let text=dir_read(here,"learnt.txt",1048576)){taught(p,lesson_of(plain_numbers(text)));}}
+    int end=ms+1500;p.run(ms);List<int> l=silence_(end);List<int> r=silence_(end);Board_ d=board_(end);
+    // No pedal: each string sounds until its key comes up.
+    for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];if(b.at_<LEAD_IN-60){continue;}d.strike_(b.at_,b.midi,b.hard,p.rings(b.midi,b.at_+40,end));}
+    d.sounds(l,r);List<int> both=new List<int>();for(int i=0;i<l.len();i+=1){both.push((l[i]+r[i])/2);}in_room(both,p3(qn(375,100),qn(57,10),qn(1,1)),false,l,r);
+    int most=1;for(int i=0;i<l.len();i+=1){most=m_max(most,m_max(m_abs(l[i]),m_abs(r[i])));}for(int i=0;i<l.len();i+=1){l[i]=l[i]*4096/most*3400;r[i]=r[i]*4096/most*3400;}
+    if(arg_write(0,wave16_stereo(l,r,RATE_))!=0){println("the file could not be written");return 1;}println($"{p.struck} of {p.due} notes struck, {p.wrong} other keys, {end/1000} seconds");return 0;}

@@ -19,3 +19,5 @@
   breasts, as studies have measured it, and have sliders and rings on everyday bras. Gym tanks come in three fits that hang rather than
   cling, and the cut edges of every top are smooth.
 - A shirt or jumper under a jacket stays outside the waistband of the trousers or skirt below it.
+- A bra strap runs into its cup in one line on every build, quilted jackets have clean edges, hems and cuffs, and clothes stay out
+  of the fold between a heavy belly and the thighs when their wearer runs.
