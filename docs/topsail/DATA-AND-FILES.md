@@ -1,7 +1,6 @@
 # How a page reaches a database and files
 
-**Status:** design, 28 December 2026. Nothing here is built. The database part is put to the Bosun's Locker work and not yet
-agreed. It continues [ROUTES-C1](../architecture/ROUTES-C1.md), "Running them", whose routes get only the request and the
+**Status:** design, 28 December 2026. Nothing here is built. The database part is agreed with the Bosun's Locker work (#1469). It continues [ROUTES-C1](../architecture/ROUTES-C1.md), "Running them", whose routes get only the request and the
 program's constants.
 
 ## 1. The rule
@@ -31,7 +30,7 @@ protected(CanRead) Html<Document> show_post(Grant<CanRead> g, Post p, Person wri
 | Who reads the database? | Topsail, from what the route declares. `by` functions only compute a key | The loader reads. It must then hold the database before anyone has decided anything, and the rule that a loader changes nothing would have to be loosened: reading a row changes fields inside Bosun's Locker, and the compiler refuses it today (section 6) | No lookups in a loop. A list of posts with each writer's name needs the name kept with the post, or joins in Bosun's Locker |
 | What does the handler get? | Only what the policy judged. The language already demands this (CWE-639) | The handler may read more. That is how one customer's page shows another's row | A page that needs one more row must declare it, and its policy must judge it |
 | Reading or writing? | A `GET` gets a `LockerView`, which has no way to write | A transaction for every route | None |
-| One moment or several? | One view for the whole request | A read for each step, so a row could change between the check and the page (CWE-367) | A page may be out of date by the time it arrives |
+| One moment or several? | One view for the whole request, which stays as it was while others commit | A read for each step, so a row could change between the check and the page (CWE-367) | A page may be out of date by the time it arrives |
 | Who names a file? | Never the visitor (section 4) | A checked path from the address. It is safe from `..`, but it still serves every file in the folder, the forgotten ones too (CWE-552) | Each of the site's own files is listed in the program |
 
 ## 3. The database
@@ -45,7 +44,11 @@ parameters are exactly those rows, in order. The compiler checks the names, the 
 
 **A list.** `from T each f`: `f` gives a range and how many, at most 100. The policy judges **each row alone**, and the rows that it
 refuses are left out. The page is not told that any were, since that would say they exist. The handler gets the rows that are left.
-How a list goes on after 100 is by the last key shown, never by a count.
+
+A list goes on after **the last key shown**, never by a count, with `table.rest(range, last)` of #1469. It never leaves the range, so the
+visitor may send `last`. A page is filled by reading on past the rows that were refused, up to 1,000 rows. If no row may be shown by
+then, the list ends there and the log says so. Going on from the last key read would tell the visitor of a row that they may not see.
+**Cost:** what lies behind 1,000 refused rows is not reached, so such a list needs a table or range of its own.
 
 **What a policy can decide on.** Numbers and flags from a row, which come back within the limits that their column declares. Stored
 text comes back `Tainted`, since a stranger may have written it, and a decision on it should be refused (CWE-807). So whose a row is
@@ -57,10 +60,15 @@ must be kept as a number, not a name.
 2. The policy judges them.
 3. The handler gives back new rows. **Topsail puts each under the key that was judged**, so a handler can't write to another row. A new
    row is declared as new, and is refused if there is one already.
-4. Topsail commits. Only `Applied` sends the visitor on.
-5. `Conflict` means that a row changed after it was judged: Topsail begins again at 1, at most three times, then answers 503.
-6. `Unknown` means that nobody can say whether it was kept. Topsail answers 500, never tries again by itself, and takes no more
-   changes until the database has been opened again.
+4. Topsail ends the transaction with `locker_save()`, when the policy refused too, since it may have read what is not on the disk yet. The
+   visitor is answered only once `Saved` covers its ticket.
+5. `Conflict` means that a row changed after it was judged: Topsail begins again at 1, at most three times, then answers 503. When all
+   of it happens in one behaviour of one actor it can't occur. `Busy` is answered with 503, and `Refused` with 500.
+6. `Stopped(ticket, maybe, why)` means that the disk failed. Up to `ticket` is saved. From there up to `maybe` nobody can say: 500, and
+   never tried again by itself. Later ones did not happen: 503. After that nothing is served from this database, reading included,
+   until it has been opened again.
+
+New rows go in with `add()`. Its `false` also means a refusal, so Topsail doesn't tell the visitor that the row was there already.
 
 A handler that changes rows has no other effect, so doing it again is safe. A check that is out of date by the time of the change
 (CWE-367), a change kept by half, and a lost update can't be written.
@@ -122,8 +130,9 @@ On 28 December, with Bosun's Locker from `main` (69d685c1) and this branch's com
 
 ## 7. Limits
 
-- All the rows of a database take at most 8 MiB, and all are in memory (`LOCKER-CORE-V0.1.md`, section 7). That is a small site. Larger
-  ones wait for Bosun's Locker.
+- All the rows of a database take at most 8 MiB, and all are in memory; a row takes at most 64 KiB (`LOCKER-CORE-V0.1.md`). That is a
+  small site. Nothing larger is planned: it needs another way of storing.
 - The time taken can still tell a refusal from a missing page (CWE-208), and a database read makes the difference larger.
 - Nobody knows who is asking until sign-in. Until then a policy can decide only on what the row says, such as "published".
-- One actor owns the database, so its requests are answered one after another.
+- Actor `Main` owns the database, and a view can't be sent, so its rows are read there, one request after another. Rows can be sent.
+- A view doesn't notice that another program has opened the database. `Stopped` is what tells.
