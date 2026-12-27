@@ -276,8 +276,8 @@ In a swell of 0.6 m and 5.5 s with 5 kN of wind off the quay, no line passes 47 
 | its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
 | groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
 | greatest load, 72 t on to a pile at 0.2 m/s | 20.281 kN | 20.310 kN, v root (k m) | 0.15% |
-| energy the ship loses on a rock at 1 m/s | 7.669 kJ | 7.680 kJ, work done on her side | 0.14% |
-| the same with half the step | 7.663 kJ | 7.669 kJ | 0.09% |
+| energy the ship loses on a rock at 1 m/s | 7.749 kJ | 7.761 kJ, work done on her side | 0.16% |
+| the same with half the step | 7.744 kJ | 7.749 kJ | 0.07% |
 | give and bending of a plank whose nails stretch or are gone, or that ends near by (`sprung_checks.cap`) | 18 cases | finite elements | under a thousandth |
 | what one 11 gauge copper nail bears | 1.6919 kN | 1.6919 kN, by hand | 6 millionths |
 
@@ -307,15 +307,16 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 | Speed on to the rock | Average endless planks, held fast: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN | Frames where nails are drawn 1 mm, and parted, in all 24 |
 |---|---|---|---|---|---|
 | 0.15 m/s | 0 | 0 | 0 | 53 to 82 | 0 |
-| 0.20 m/s | 0 | 1 | 0 or 1 | 66 to 107 | 0 |
-| 0.25 m/s | 0 | 5 | 0 or 1 | 66 to 133 | 24 |
-| 0.30 m/s | 1 | 18 | 0 or 1 | 66 to 158 | 40 |
-| 0.50 m/s | 1 | 24 | 1 or 2 | 84 to 268 | 48 |
-| 1.00 m/s | 4 | 24 | 4 | 272 to 611 | 199, parted at 60 |
+| 0.20 m/s | 0 | 0 | 0 | 67 to 107 | 0 |
+| 0.25 m/s | 0 | 4 | 0 or 1 | 75 to 133 | 28 |
+| 0.30 m/s | 1 | 6 | 0 or 1 | 76 to 158 | 42 |
+| 0.50 m/s | 1 | 24 | 1 or 2 | 91 to 256 | 48 |
+| 1.00 m/s | 4 | 24 | 4 | 307 to 652 | 180, parted at 32 |
 
+- **A quick blow is not a slow test.** Timber broken in one second bears a tenth more than in the usual test of five minutes (Wood Handbook), and her blows are over in a fraction of one. Until this was counted, 1, 5 and 18 ships broke a plank at 0.20, 0.25 and 0.30 m/s; now 0, 4 and 6 do. The first column leaves it out, as it leaves out everything since her planks were all alike.
 - **Nails hardly change when a plank breaks.** With fastenings that never stretch the same number of ships break one at every speed. What nails change is how much of the plank is loose afterwards.
-- **The seams' drag matters, and it is a guess.** With none, 3, 6 and 20 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 5 and 15. The first are nearly the 3, 6 and 21 of the version before this one.
-- **Nails do not go back in.** Once she is off the rock, nails drawn farther than the plank gives before it breaks hold it no more. `programs/many_blows.cap` strikes each of the 24 ships four times at the same place, at five speeds from 0.20 to 0.50 m/s. It breaks as many planks as if the nails were made good between blows, though loose nails spread, from none to 36 frames at 0.30 m/s. The study cannot show planks tiring, which is not modelled.
+- **The seams' drag is a guess, and matters less than it did.** With none, 0, 5 and 6 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 2 and 6.
+- **Blows add up, a little.** `programs/many_blows.cap` strikes each of the 24 ships eight times at the same place. At 0.25 m/s 4 have broken a plank after the first blow and 5 by the eighth; at 0.30, 6 and then 8. Without tiring there would be no more after the first. Drawn nails do not go back in, and loose ones spread from none to 16 frames at 0.30 m/s, but they break no more planks.
 - **No water comes in** in any of these runs: her planks are stove in less than half their thickness.
 
 **Faster.** The side worked out her shape again at every step. Now that is done once, and a step costs 45 microseconds along a pile and 28 on the rock, where it was 377 and 336.
@@ -328,14 +329,14 @@ On the first run four checks failed. Three were real: numbers as small as a plan
 
 **Known from a rule and not from her:** two 11 gauge copper nails for each plank at each bent frame, clenched over roves, is what the UK asks of planks 45 mm thick ([MGN 628, part 7](https://assets.publishing.service.gov.uk/media/65ae5ced75154600107b4ac8/MGN628_Part_7_Wood_Construction_R07.20.pdf)). All that was found about hers is "bronze and copper fastened", [on a page that sells cruises](https://www.adrenaline.com.au/en/melbourne/melbourne-sailing-1hr-tall-ship-cruise-aboard-enterprize-williamstown-). The copper's strength, 248 MPa, is the materials library's.
 
-**Assumed:** planks 45 mm thick; three nails in strakes over 150 mm wide; the size of a nail's head and how far a nail stretches before it parts; how hard her seams press and drag, and that they let go at half a plank's thickness; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+**Assumed:** planks 45 mm thick; three nails in strakes over 150 mm wide; the size of a nail's head and how far a nail stretches before it parts; how hard her seams press and drag, and that they let go at half a plank's thickness; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine (62 MPa in bending; `research/keel-materials` now has 76 dry from a published table, and works out 69 for planks in damp air and 60 at 18% moisture); strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
 
 **Still crude**
 
 - The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
 - Water comes in only through opened seams, not through the break itself or round drawn nails. It lies still in the middle of her; in a real ship it runs to the low side and makes her tender. Nobody pumps. Once her deck is under, the sums mean nothing.
 - The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
-- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Blows do not tire a plank.
+- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Tiring goes by tests of small clear pieces under many quick bendings; nobody seems to have tested a few heavy ones.
 - Butts are taken to lie on frames, though #1219 draws them anywhere. The pictures show neither drawn nails nor open seams.
 - Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
 - Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.

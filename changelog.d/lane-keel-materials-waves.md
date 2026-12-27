@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has a bolted joint worked by the waves: how many it bears before the wood gives or the bolt breaks, as the joint ages.

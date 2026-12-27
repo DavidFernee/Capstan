@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library says what canvas bears by its weight, how hard the wind pulls a sail, and what corners, slits, seams and months of weather take away.

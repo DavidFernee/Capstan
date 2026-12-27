@@ -23,6 +23,7 @@ bad=0
 "$N/build/sea_checks" || bad=1
 "$N/build/holed_checks" || bad=1
 "$N/build/tether_checks" || bad=1
+make_ splash_checks "$N/lib/number.cap" "$N/lib/splash.cap" "$N/programs/splash_checks.cap"; "$N/build/splash_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes memory short); long=$(bytes memory long)

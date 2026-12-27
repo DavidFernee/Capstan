@@ -1,0 +1,14 @@
+// How stiff timber is across the grain at about 12% moisture, by its weight: hardwoods by ten timbers, three of them eucalypts; softwoods by nineteen.
+//
+//   cross_stiff(q_int(820),true)          MPa: a hardwood of 820 kg/m3, pressed along its rays; false for round the rings
+//   soft_stiff(q_int(530),true)           MPa: a softwood of 530 kg/m3
+//
+// Densities kg/m3. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated. Needs real.cap and load.cap.
+//
+// This takes the place of across_stiff in swollen.cap, whose seven timbers stop at 707 kg/m3: carried on to the weight of the gums, their line is 1.6 to 2.4 times too stiff. Three eucalypts are added to them, all pressed in small clear blocks: southern blue gum, 854 kg/m3, 1,775 and
+// 1,820 MPa along the rays and 686 and 821 round the rings, by two ways of measuring, of which the middle is taken (Crespo and others, BioResources 12, 3728, 2017, table 5); spotted gum, 1,060 kg/m3, 2,602 and 1,540, and tallowwood, 1,090 kg/m3, 2,372 and 1,535 (Dackermann and others, https://opus.lib.uts.edu.au/rest/bitstreams/bc3344d6-01e7-4c3e-9f41-1fcbb3fab346/retrieve , table 1).
+// All read in summaries. The line is a power of the density, least squares on the logarithms, each timber counting once: 2,501 MPa and 1,434 at 1,000 kg/m3, to the 1.336 and the 1.121. The worst of the ten is out by 1.72 times.
+export int cross_stiff(int density,bool rays){if(density<=0){return 0;}int l=lg(q_min(density,q_int(1500)))-1854286438;if(rays){return up(2100353850+q_mul(l,qn(13356,10000)));}return up(1951063817+q_mul(l,qn(11206,10000)));}
+// SOFTWOODS: the nineteen of the Wood Handbook's table 4-1 (as kept by https://www.online-pdh.com/file.php/60/Mechanical_Properties_of_Wood.pdf , read in a summary): its two ratios, times the stiffness along the grain of its table 4-3a and a tenth more, as it says to do. A power of the density, least squares on the logarithms:
+// 1,359 MPa and 1,017 at 1,000 kg/m3, to the 0.371 and the 0.693. WEIGHT TELLS LITTLE HERE: kinds of one weight differ by a quarter along the rays and a third round the rings, the worst by 1.46 and 1.64 times, and a single figure for all, 1,031 and 607, would do nearly as well. Where a kind has been tested take that.
+export int soft_stiff(int density,bool rays){if(density<=0){return 0;}int l=lg(q_min(density,q_int(1500)))-1854286438;if(rays){return up(1936573780+q_mul(l,qn(3712,10000)));}return up(1858715599+q_mul(l,qn(6927,10000)));}

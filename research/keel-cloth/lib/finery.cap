@@ -75,7 +75,7 @@ export Fabric jet_beadwork(){Fabric f=beaded(silk_satin().dyed(0x0F0F12),4,0x232
 // Satin with flowers of the same silk woven flat into it, so that they show only by how they take the light: damask. After the silks woven at Lyon for the House of
 // Worth in the 1880s, such as the green one of an evening ensemble of 1887 (Metropolitan Museum of Art, 155770; https://www.metmuseum.org/art/collection/search/155770;
 // Charles Frederick Worth, 1825-1895). The lilies are drawn here by rule and are not that silk's flowers.
-export Fabric lily_damask(int rgb){Fabric flat_=to_look_at(silk_satin(),TWILL,22,blend_rgb(rgb,0x000000,3),blend_rgb(rgb,0x000000,8),150,60);Fabric f=rumpled(figured(silk_satin().dyed(rgb),flat_,LILIES,270),750);f.name="lily damask";f.grams=190;f.stiff=230;f.stiff_across=200;return f;}
+export Fabric lily_damask(int rgb){Fabric flat_=to_look_at(silk_satin(),TWILL,22,blend_rgb(rgb,0x000000,5),blend_rgb(rgb,0x000000,10),70,60);Fabric f=rumpled(figured(silk_satin().dyed(rgb),flat_,LILIES,170),750);f.name="lily damask";f.grams=190;f.stiff=230;f.stiff_across=200;return f;}
 // ---- drawing the patterns ----
 // How a line turns: 4096ths of a turn, by a short formula good to a third of a degree.
 int turn_of(int x,int y){if(x==0&&y==0){return 0;}int a=m_abs(x);int b=m_abs(y);int lo=m_min(a,b);int hi=m_max(a,b);int z=lo*1024/hi;int t=z/2+z*(1024-z)/1024*178/1024;if(b>a){t=1024-t;}if(x<0){t=2048-t;}if(y<0){t=4096-t;}return t&4095;}
@@ -119,7 +119,7 @@ export int inside_figure(int which,int u,int v,int m,int h){
 }
 // ---- the face at one place ----
 // What the renderer asks: which cloth is seen there, and anything about it that the cloth's own weave does not say.
-export struct Face_ { Fabric of;int metal;int rgb;int rgb2;int tu;int tv;int dark;int rough;bool sewn;int high; }      // high: how far what is sewn on stands off the cloth, sixteenths of a millimetre
+export struct Face_ { Fabric of;int metal;int rgb;int rgb2;int tu;int tv;int dark;int rough;bool sewn;int high; }      // high: how far what is sewn on, or a figure woven into it, stands off the cloth, sixteenths of a millimetre
 export Face_ no_face(){return new Face_{of:viscose(),metal:0,rgb:0,rgb2:0,tu:0,tv:0,dark:1024,rough:0,sewn:false,high:0};}
 // tu and tv: how the surface leans, 16384ths; u, v and foot in sixteenths of a millimetre; foot is how much one sample covers.
 // Leaves in pairs on a stem that sways, across a band m wide: how far inside, as inside_figure has it.
@@ -143,7 +143,7 @@ export void face_at(Fabric f,Finish k,int u,int v,int h,int wide,int foot,Face_ 
 }
 void cloth_face(Fabric f,Finish k,int u,int v,int h,int foot,Face_ o){
     o.of=f;o.metal=k.metal;o.sewn=false;o.high=0;o.tu=0;o.tv=0;o.dark=1024;o.rough=0;
-    if(let g=k.other){int m=k.across*16;int d=inside_figure(k.pattern,u,v,m,h);if(k.border>0&&v>h-k.border*16){d=k.border;}if(d>0){o.of=g;if(let z=g.finish){o.metal=z.metal;}if(k.fade>0){int w=smooth_lump(u,v,m*9/10)*7/10+smooth_lump(u+9000,v,m/4)*3/10;int rub=smooth_lump(u*2,v*2,22);o.metal=m_clamp(o.metal*(1000-m_clamp((w-330)*k.fade/420,0,k.fade))/1000*(620+rub*6/10)/1000,0,1000);}}
+    if(let g=k.other){int m=k.across*16;int d=inside_figure(k.pattern,u,v,m,h);if(k.border>0&&v>h-k.border*16){d=k.border;}if(d>0){o.of=g;if(let z=g.finish){o.metal=z.metal;}if(k.lift==0&&k.fade==0&&g.weave==TWILL){o.high=m_min(d,8)+2;}if(k.fade>0){int w=smooth_lump(u,v,m*9/10)*7/10+smooth_lump(u+9000,v,m/4)*3/10;int rub=smooth_lump(u*2,v*2,22);o.metal=m_clamp(o.metal*(1000-m_clamp((w-330)*k.fade/420,0,k.fade))/1000*(620+rub*6/10)/1000,0,1000);}}
         // Where one stands above the other its edge throws a thin shade on the lower and rolls over.
         if(k.lift>0&&foot<k.lift*6&&d>-k.lift*2&&d<k.lift){int du=m_clamp(inside_figure(k.pattern,u+8,v,m,h)-d,-8,8);int dv=m_clamp(inside_figure(k.pattern,u,v+8,m,h)-d,-8,8);int lean=5200;if(d<=0){lean=0;o.dark=620+m_abs(d)*404/(k.lift*2);}o.tu=-du*lean/8;o.tv=-dv*lean/8;}
         // Metal laid on pile sits on its tips: gold melts into bronze and silver from place to place.

@@ -39,7 +39,12 @@ export struct Kept_ways { int lines;int wrong;int most;int left;List<int> joints
     void moved(Stance a,Stance c,int i){if(i<0){return;}for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){if(k==3){continue;}self.most=m_max(self.most,degrees_apart_(one_long(a.w(s,k)),one_long(c.w(s,k))));}}}
     string says(){string o=$"{self.wrong} of {self.lines} moments were not what a body can do: {self.inside} with a limb in its owner, the deepest {self.deepest} mm at line {self.at}";for(int k=0;k<JOINTS_SEEN;k+=1){if(self.joints[k]>0){o+=$"; {JOINT_NAMES[k]} too far in {self.joints[k]}";}}return o+$". Put right, by {self.most} degrees at most";}
 }
-export Recording recording_from(Tainted bytes){Recording r=new Recording{rate:50,stature:0,leg:0,n:new List<int>()};int i=0;int n=bytes.len();List<int> row=new List<int>();int line=0;
-    while(i<n){int c=bytes.at(i);if(c==35){while(i<n&&bytes.at(i)!=10){i+=1;}continue;}if(c==10){if(line==0&&row.len()==3){r.rate=m_clamp(row[0],1,1000);r.stature=row[1];r.leg=row[2];}else if(row.len()==COLUMNS){for(int k=0;k<COLUMNS;k+=1){r.n.push(row[k]);}}row.clear();line+=1;i+=1;continue;}
-        if(line==0&&(c<48||c>57)){i+=1;continue;}if(c==32||c==13||c==9){i+=1;continue;}bool under=c==45;if(under){i+=1;}int v=0;int digits=0;while(i<n&&bytes.at(i)>=48&&bytes.at(i)<58&&digits<9){v=v*10+bytes.at(i)-48;i+=1;digits+=1;}if(digits==0){break;}if(under){v=-v;}row.push(v);}
+export Recording recording_from(Tainted text){
+    Recording r=new Recording{rate:50,stature:0,leg:0,n:new List<int>()};
+    List<int> first=figures_among(text,40);
+    if(first.len()==3){r.rate=m_clamp(first[0],1,1000);r.stature=first[1];r.leg=first[2];}
+    if(let lines=text_split(text,10,400000)){for(int i=1;i<lines.len();i+=1){
+        if(lines[i]==""||text_starts_with(lines[i],taint("#"))){continue;}
+        if(let rows=figures_in(lines[i],32,COLUMNS+1)){for(int j=0;j<rows.len();j+=1){if(rows[j].len()==COLUMNS){for(int k=0;k<COLUMNS;k+=1){r.n.push(rows[j][k]);}}}}
+    }}
     return r;}

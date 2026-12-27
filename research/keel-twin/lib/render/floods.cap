@@ -1,0 +1,41 @@
+// Keel library: render/floods. Banks of floodlights, and the sky after the sun has gone.
+//
+//   Floods f=floods(87000,74500,false);                       a field, by half its length and half its breadth; square: with corners
+//   f.bank(at,looks,14000,11000);                             a bank of lamps: its middle, the level way it looks, how wide and how high
+//   eye.lit_by(f,altitude_lux(-4000));                        from now on that is the light, under what is left in the sky
+//
+// How a bank throws its light is not guessed at lamp by lamp. A lighting designer aims each lamp at its own patch, further ones harder, until the field is evenly lit; so each bank here
+// sends towards any place on the field whatever puts its share there, and past the field's edge falls away as spill, least of all straight down onto its own stand's roof, where visors keep it off. The whole field gets FIELD_LUX on the level;
+// and as roofs and stands keep some of it off, gain makes that up, so that what arrives is right on the average (Eye.lit_by sees to it).
+//
+// PUBLISHED: 1400 lux for international events and major professional grounds (Free TV Australia, Operational Practice OP-31, issue 4, 2019). There it is the light that comes to the camera; here it is
+// taken for the light on the level as well. SUPPOSED: how fast the spill falls away, the colour of the lamps (daylight white, a little cool), and that every bank gives the same.
+export const int FIELD_LUX=1400;export const int FIELD_LIGHT=16000;                 // the same in the renderer's units. By day a lux is about a quarter of one unit; here it is eleven, so that lamplight keeps its fineness in whole numbers, and the camera's exposure is what it is by day
+export const int MOST_BANKS=30;export const int LANTERN=76;                         // LANTERN: a lamp's face, which shines when there are floods and is grey glass when there are none
+const int SPAN=16;                                                                 // lengths here are in sixteens of a millimetre
+export struct Bank { P3 mid;P3 look;P3 across;P3 up;int wide;int high;int near; }       // near: how far out from its foot the field begins, in SPANs
+export struct Floods { List<Bank> banks;int long_;int wide;bool square;List<int> worth;int gain;int all_;int lx;int ly;int lz;int sx;int sy;int sz;int far;Roots root;
+    void bank(P3 mid,P3 look,int wide,int high){if(self.banks.len()>=MOST_BANKS){return;}P3 l=p_unit(p3(look.x,0,look.z));P3 a=p3(l.z,0,-l.x);int t=m_cos(171);int n=m_sin(171);int ex=mid.x*1024/self.long_;int ez=mid.z*1024/self.wide;int rho=0;if(self.square){rho=m_max(m_abs(ex),m_abs(ez));}else{rho=self.root.of(ex*ex+ez*ez);}int near=0;if(rho>1024){near=self.root.of(mid.x*mid.x+mid.z*mid.z)/SPAN*(rho-1024)/rho;}self.banks.push(new Bank{near:near,mid:mid,look:l,across:a,up:p3(l.x*n/16384,t,l.z*n/16384),wide:wide,high:high});self.worth.push(0);}
+    // The light of one bank on a surface at a place that faces n, 1/16384 each way; n of nought: on one that faces the bank. leaf: light comes through from behind as well.
+    int from_bank(Bank b,int x,int y,int z,int nx,int ny,int nz,bool leaf){
+        int vx=(x-b.mid.x)/SPAN;int vy=(y-b.mid.y)/SPAN;int vz=(z-b.mid.z)/SPAN;if(vx*b.look.x+vz*b.look.z<=0){return 0;}int d2=vx*vx+vy*vy+vz*vz;int d=m_max(self.root.of(d2),1);int c=16384;
+        if(nx!=0||ny!=0||nz!=0){c=-(vx*nx+vy*ny+vz*nz)/d;if(leaf&&c<0){c=-c*7/10;}if(c<=0){return 0;}}
+        // Where it would come down on the level, and how far that is from the middle: 1024 at the field's edge.
+        int drop=m_max(-vy,d/40+1);int hang=b.mid.y/SPAN;int gx=b.mid.x/SPAN+vx*hang/drop;int gz=b.mid.z/SPAN+vz*hang/drop;int ex=gx*SPAN*1024/self.long_;int ez=gz*SPAN*1024/self.wide;int rho=0;if(self.square){rho=m_max(m_abs(ex),m_abs(ez));}else{rho=self.root.of(m_min(ex*ex+ez*ez,1<<40));}
+        int part=1024;if(rho>1024){gx=gx*1024/rho;gz=gz*1024/rho;int over=m_min(rho-1024,20000);part=1024*1024/(1024+over*over/60);int hx=hang*vx/drop;int hz=hang*vz/drop;int out_=m_abs(self.root.of(m_min(hx*hx+hz*hz,1<<40)));if(out_<b.near){int q=out_*1024/b.near;part=part*q/1024*q/1024*q/1024*q/1024;}}
+        int kx=gx-b.mid.x/SPAN;int kz=gz-b.mid.z/SPAN;int k2=kx*kx+kz*kz+hang*hang;int throw_=FIELD_LIGHT/self.banks.len()*part/1024*k2/hang*self.root.of(k2);     // what it sends that way: light on the level there, by the square of the distance, over how steeply it falls
+        return throw_/m_max(d2,390625)*c/16384*self.gain/1024;}
+    // Which bank to ask, by chance in proportion to what each would give if nothing were in the way: -1 if none gives anything. all_: what they would give together, which is then what the one asked stands for.
+    int choose(int x,int y,int z,int nx,int ny,int nz,bool leaf,int chance){int sum=0;for(int i=0;i<self.banks.len();i+=1){int w=self.from_bank(self.banks[i],x,y,z,nx,ny,nz,leaf);self.worth[i]=w;sum+=w;}self.all_=sum;if(sum<=0){return -1;}int want=sum*chance/65536;int i=0;while(i+1<self.banks.len()&&want>=self.worth[i]){want-=self.worth[i];i+=1;}return i;}
+    // From a place to the middle of a bank, lx ly lz, and to some spot on its face, sx sy sz, 1/2^20: two chance numbers. far: how much of the way must be clear.
+    void way_to(int i,int x,int y,int z,int u,int v){Bank b=self.banks[i];int a=(u-32768)*b.wide/65536;int c=(v-32768)*b.high/65536;int gx=b.mid.x-x;int gy=b.mid.y-y;int gz=b.mid.z-z;int d=m_max(self.root.of(gx*gx+gy*gy+gz*gz),1);self.lx=gx*16384/d;self.ly=gy*16384/d;self.lz=gz*16384/d;
+        gx+=(b.across.x*a+b.up.x*c)/16384;gy+=(b.across.y*a+b.up.y*c)/16384;gz+=(b.across.z*a+b.up.z*c)/16384;d=m_max(self.root.of(gx*gx+gy*gy+gz*gz),1);self.sx=gx*1048576/d;self.sy=gy*1048576/d;self.sz=gz*1048576/d;self.far=m_max(d-40,1);}
+    // The least and the most each part of that way can be, from anywhere in a cube w across to anywhere on a bank: six numbers put into l from o. false if the cube is too near for it to be worth while.
+    bool ways(int i,int x,int y,int z,int w,List<int> l,int o){Bank b=self.banks[i];int half=(b.wide+b.high)/2;int cx=b.mid.x-x-w/2;int cy=b.mid.y-y-w/2;int cz=b.mid.z-z-w/2;int d=self.root.of(cx*cx+cy*cy+cz*cz);int r=w*7/8+half;if(d<r*4){return false;}int more=r*1048576/d*11/10+64;
+        int ax=cx*1048576/d;int ay=cy*1048576/d;int az=cz*1048576/d;l[o]=ax-more;l[o+1]=ax+more;l[o+2]=ay-more;l[o+3]=ay+more;l[o+4]=az-more;l[o+5]=az+more;return true;}
+}
+export Floods floods(int half_long,int half_wide,bool square){return new Floods{banks:new List<Bank>(),long_:half_long,wide:half_wide,square:square,worth:new List<int>(),gain:1024,all_:0,lx:0,ly:0,lz:0,sx:0,sy:0,sz:0,far:0,root:roots()};}
+// Light on the level from a clear sky when the sun's middle is so many thousandths of a degree above the horizon, or below it, in hundredths of a lux. Published: between about 585 and 410 lux at sunset
+// and between about 3.5 and 2 at six degrees down (American Meteorological Society, Glossary), and very nearly a straight line in its logarithm down to thirteen degrees (National Research Council, 1987).
+// Never less than a city's own glow, which is supposed: 0.3 lux.
+export int altitude_lux(int alt){int e=m_clamp(alt,-14000,0);return m_max(q_to(q_exp(q_mul(qn(e,1000),qn(853,1000))),45000),30);}
