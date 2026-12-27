@@ -197,9 +197,11 @@ Sewn cut_vest_(Physique b,int ease,int long_,int neck,int deep,int flare){
     for(int i=0;i<g.points();i+=1){P3 v=t.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>sy-24*per-shoulder_drop(b)*per*m_abs(v.x)/sx&&m_abs(v.x)<sx-44*per){g.held[i]=90;g.bone[i*3]=2;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}}return g;}
 // The cutting leaves out a patch or two now and then, 7 mm across. Such a hole, of twelve sides or fewer, is closed; an opening that somebody goes into has many times that.
 export Sewn darned(Sewn g){Carved f=g.cast.f;int m=f.tri.len();int n=g.points();Table_ way=pairs_(m);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;way.put(f.tri[i],f.tri[j],1);}
-    List<int> next_=new List<int>(n,-1);for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;if(way.find(f.tri[j],f.tri[i])<0){next_[f.tri[j]]=f.tri[i];}}
-    for(int i=0;i<n;i+=1){if(next_[i]<0){continue;}List<int> l=new List<int>();int k=i;while(k>=0&&l.len()<13){l.push(k);k=next_[k];if(k==i){break;}}if(k!=i||l.len()<3||l.len()>12){continue;}
-        for(int e=1;e+1<l.len();e+=1){put3_(f.tri,l[0],l[e],l[e+1]);f.of_.push(f.of_[0]);}for(int e=0;e<l.len();e+=1){next_[l[e]]=-1;}}return g;}
+    // Round every edge of the cloth, by whichever way out of a corner has not been taken yet: two holes may share a corner, or a hole the hem.
+    List<int> first=new List<int>(n,-1);List<int> after=new List<int>();List<int> to=new List<int>();for(int i=0;i<m;i+=1){int j=i-i%3+(i+1)%3;if(way.find(f.tri[j],f.tri[i])<0){after.push(first[f.tri[j]]);first[f.tri[j]]=to.len();to.push(f.tri[i]);}}
+    List<int> at_=new List<int>(n,-1);for(int i=0;i<n;i+=1){while(first[i]>=0){List<int> l=new List<int>();l.push(i);at_[i]=0;int k=i;
+        while(first[k]>=0){int e=first[k];first[k]=after[e];k=to[e];if(at_[k]<0){at_[k]=l.len();l.push(k);continue;}int from=at_[k];int many=l.len()-from;if(many>=3&&many<=12){for(int c=1;c+1<many;c+=1){put3_(f.tri,l[from],l[from+c],l[from+c+1]);f.of_.push(f.of_[0]);}}while(l.len()>from+1){at_[l[l.len()-1]]=-1;l.pop();}}
+        for(int c=0;c<l.len();c+=1){at_[l[c]]=-1;}}}return g;}
 // The same by their old names, for the sports that use them: whatever makes a cut better makes theirs better.
 export Sewn cut_top(Physique b,int ease,int sleeve,int hem,int neck){return pulled_on(b,a_top(ease,sleeve,hem,neck));}
 export Sewn cut_shorts(Physique b,int ease,int long_,int loose){Pattern s=some_legs(long_,loose);s.ease=ease;return pulled_on(b,s);}

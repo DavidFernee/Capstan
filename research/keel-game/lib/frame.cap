@@ -1,0 +1,302 @@
+// Keel game: frame. What every game has, whatever it is about: a beginning, equal ticks, controls, saves and replays.
+//
+//     export struct Boat { int speed; }                              // 1. what the game is made of
+//     Boat boat_new(int seed, int players) { ... }                   // 2. how it begins
+//     impl KeelRules<Boat> for Boat {                                // 3. its rules, and what a save holds
+//         void tick(Boat self, KeelHands hands) { ... }
+//         void keep(Boat self, KeelSave save) { self.speed = save.number(self.speed, 0, 9000); }
+//     }
+//     KeelGame<Boat> game = keel_game<Boat>("boat", 1, 60,           // 4. all of it together: its name, version and ticks a second,
+//         |int seed, int players| -> Boat { return boat_new(seed, players); },
+//         keel_controls().held(STEER, "ArrowLeft", -1000));
+//
+//     game.pass(16700);                   // time went by: the ticks that are due are played
+//     game.rules().speed                  // for drawing
+//     game.saved()                        // the game as text
+//     game.load(text)                     // back from such a text, which may have come from anybody
+//     game.taped()  game.watch(text)      // the same for a replay
+//
+// Two rules keep a replay true. A game's tick may change only what its keep names, and may look at nothing else that changes: the frame marks the whole every ten
+// seconds and finds it out if they are broken. And a tick may make nothing new, no list, no text, no struct and no enum, because a page has no room for it.
+export interface KeelRules<T> {
+    void tick(T self, KeelHands hands);
+    void keep(T self, KeelSave save);
+}
+
+// What became of a file that was given to load or watch. All but Done leave the game exactly as it was.
+export enum KeelOpened { Done, NotOne, AnotherGame, AnotherVersion, Damaged }
+// What a replay has shown so far: nothing being watched, still going, over and just as it was, or not the same as the game that was played.
+export enum KeelShown { Nothing, Going, Same, Differs }
+
+// Which edition of the engine is showing the game: all of it, or the lighter one for phones. For whatever draws. A game's rules are never told, so both play the same game.
+export enum KeelEdition { Full, Mobile }
+
+const string GF_SAVE_HEAD = "keel-save-1";
+const string GF_TAPE_HEAD = "keel-tape-1";
+const int GF_ALL = 9223372036854775807;
+const int GF_SEEDS = 0xFFFFFFFFFFFF;
+const int GF_TICKS = 1000000000000;
+const int GF_SAVED = 150000;                    // the most numbers in a save, so that a tape has room for one and all its presses
+const int GF_SECONDS = 10;                      // between marks
+
+export opaque struct KeelGame<T: KeelRules<T>> {
+    string name;
+    int number;
+    int oldest;
+    fn(int, int) -> T maker;
+    T game;
+    int seed;
+    int how_many;
+    int tick;                                   // since the game began, through any saves
+    int played;                                 // and since its tape began
+    KeelClock time;
+    KeelControls board;
+    KeelHands asked;
+    KeelSave marker;
+    KeelTape tape;
+    List<int> start;                            // where the tape begins, if that was a save
+    bool watching;
+    int press;                                  // the next press to be shown, and the tick of the one before
+    int pressed;
+    bool phone;
+    int pictures;
+    int wrong;                                  // the tick by which a replay was no longer the game it was; -1 if it never was
+
+    // Saves of older versions can still be loaded, back to this one. `save.version()` tells `keep` which it is reading.
+    KeelGame<T> opens_since(int version) {
+        self.oldest = gf_within(version, 1, self.number);
+        return self;
+    }
+
+    // The mobile edition draws thirty pictures a second unless a game asks for something else; the ticks are as many as ever.
+    void show_by(KeelEdition edition) {
+        self.phone = edition == KeelEdition.Mobile;
+        self.pictures = 0;
+        if (self.phone) { self.pictures = 30; }
+    }
+    KeelEdition edition() {
+        if (self.phone) { return KeelEdition.Mobile; }
+        return KeelEdition.Full;
+    }
+    // How many pictures a second to draw at the most; nought is as many as the screen shows.
+    void draw_at_most(int a_second) { self.pictures = gf_within(a_second, 0, 1000); }
+    int pictures_a_second() { return self.pictures; }
+
+    // From the beginning. The same seed and the same hands give the same game.
+    void begin(int seed, int players) {
+        self.seed = seed & GF_SEEDS;
+        self.how_many = gf_within(players, 1, KEEL_PLAYERS);
+        fn(int, int) -> T gf_make = self.maker;
+        self.game = gf_make(self.seed, self.how_many);
+        self.tick = 0;
+        self.start = new List<int>();
+        gf_fresh_tape(self);
+    }
+
+    T rules() { return self.game; }
+    KeelControls controls() { return self.board; }
+    KeelClock clock() { return self.time; }
+    // What was asked in the last tick: for a camera, or for drawing a hand on a wheel.
+    KeelHands hands() { return self.asked; }
+    int ticks() { return self.tick; }
+    int seconds() { return self.tick / self.time.ticks_a_second(); }
+    int players() { return self.how_many; }
+
+    // Time went by. Gives how many ticks were played.
+    int pass(int millionths) {
+        int due = self.time.pass(millionths);
+        for (int i = 0; i < due; i += 1) { self.step(); }
+        return due;
+    }
+    // One tick.
+    void step() {
+        if (self.watching && gf_tape_over(self)) { return; }
+        gf_turn_hands(self.asked);
+        if (self.watching) { gf_hands_from_tape(self); } else { gf_hands_from_player(self); }
+        self.game.tick(self.asked);
+        self.tick += 1;
+        self.played += 1;
+        if (self.watching) { gf_compare(self); } else { gf_mark_tape(self); }
+    }
+
+    // ---- saves ----
+    // The game as text. Nothing, if something in it is outside its own range: that is a fault in the game, and such a save could never be loaded.
+    string? saved() {
+        KeelSave save = gf_writing(self.number);
+        gf_put_down(self, save);
+        if (!save.good() || gf_numbers(save).len() > GF_SAVED) { return none; }
+        return gf_text(save, GF_SAVE_HEAD);
+    }
+    KeelOpened load(Tainted text) {
+        if (let numbers = gf_untext(text, GF_SAVE_HEAD)) { return gf_start_from(self, numbers); }
+        return KeelOpened.NotOne;
+    }
+
+    // ---- replays ----
+    // The game so far, from its beginning or from when it was loaded. When a tape was full (after some hours) it holds the first part.
+    string? taped() {
+        if (!self.watching && !gf_full(self.tape)) { gf_ends(self.tape, gf_standing(self)); }
+        KeelSave save = gf_writing(self.number);
+        gf_keep_top(self, save);
+        save.row(self.start, GF_SAVED, -GF_ALL, GF_ALL);
+        gf_keep_tape(self.tape, save, self.how_many, gf_between_marks(self));
+        if (!save.good()) { return none; }
+        return gf_text(save, GF_TAPE_HEAD);
+    }
+    // Shows such a game from its beginning. Only the version that made a replay can show it, because it holds what was asked and not what came of it.
+    KeelOpened watch(Tainted text) {
+        if (let numbers = gf_untext(text, GF_TAPE_HEAD)) {
+            KeelSave save = gf_reading(numbers);
+            KeelOpened top = gf_right_game(self, save, self.number);
+            if (top != KeelOpened.Done) { return top; }
+            int seed = save.number(0, 0, GF_SEEDS);
+            int players = save.number(1, 1, KEEL_PLAYERS);
+            List<int> from = new List<int>();
+            save.row(from, GF_SAVED, -GF_ALL, GF_ALL);
+            KeelTape shown = gf_tape();
+            gf_keep_tape(shown, save, players, gf_between_marks(self));
+            if (!gf_all_read(save)) { return KeelOpened.Damaged; }
+            if (from.len() > 0) {
+                // The third and fourth numbers of a save are its seed and its players, which have to be the tape's.
+                if (from.len() < 4 || from[2] != seed || from[3] != players) { return KeelOpened.Damaged; }
+                KeelOpened begun = gf_start_from(self, from);
+                if (begun != KeelOpened.Done) { return begun; }
+            } else {
+                self.begin(seed, players);
+            }
+            self.tape = shown;
+            self.watching = true;
+            return KeelOpened.Done;
+        }
+        return KeelOpened.NotOne;
+    }
+    KeelShown replay() {
+        if (self.wrong >= 0) { return KeelShown.Differs; }
+        if (!self.watching) { return KeelShown.Nothing; }
+        if (gf_tape_over(self)) { return KeelShown.Same; }
+        return KeelShown.Going;
+    }
+    // The player takes over from where a replay has come to.
+    void play_from_here() {
+        if (!self.watching) { return; }
+        self.watching = false;
+        self.wrong = -1;
+        gf_cut(self.tape, self.press, self.pressed, self.played, self.played / gf_between_marks(self));
+        gf_set_levers(self.board, self.asked);
+    }
+}
+
+int gf_between_marks<T: KeelRules<T>>(KeelGame<T> me) { return me.time.ticks_a_second() * GF_SECONDS; }
+bool gf_tape_over<T: KeelRules<T>>(KeelGame<T> me) { return me.played >= gf_length(me.tape); }
+// The first lines of a save or a tape: whose it is.
+void gf_keep_top<T: KeelRules<T>>(KeelGame<T> me, KeelSave save) {
+    save.part(me.name);
+    int _version = save.number(me.number, 1, 1000000);
+    int _seed = save.number(me.seed, 0, GF_SEEDS);
+    int _players = save.number(me.how_many, 1, KEEL_PLAYERS);
+}
+KeelOpened gf_right_game<T: KeelRules<T>>(KeelGame<T> me, KeelSave save, int oldest) {
+    save.part(me.name);
+    if (!save.good()) { return KeelOpened.AnotherGame; }
+    int version = save.number(0, 1, 1000000);
+    if (!save.good()) { return KeelOpened.Damaged; }
+    if (version < oldest || version > me.number) { return KeelOpened.AnotherVersion; }
+    gf_is_version(save, version);
+    return KeelOpened.Done;
+}
+void gf_put_down<T: KeelRules<T>>(KeelGame<T> me, KeelSave save) {
+    gf_keep_top(me, save);
+    int _tick = save.number(me.tick, 0, GF_TICKS);
+    gf_keep_hands(me.asked, save);
+    me.game.keep(save);
+}
+// A save is read into a new game. Only when all of it is right does that become the game that is played.
+KeelOpened gf_start_from<T: KeelRules<T>>(KeelGame<T> me, List<int> numbers) {
+    if (numbers.len() > GF_SAVED) { return KeelOpened.Damaged; }
+    KeelSave save = gf_reading(numbers);
+    KeelOpened top = gf_right_game(me, save, me.oldest);
+    if (top != KeelOpened.Done) { return top; }
+    int seed = save.number(0, 0, GF_SEEDS);
+    int players = save.number(1, 1, KEEL_PLAYERS);
+    int tick = save.number(0, 0, GF_TICKS);
+    KeelHands hands = gf_hands();
+    gf_keep_hands(hands, save);
+    if (!save.good()) { return KeelOpened.Damaged; }
+    fn(int, int) -> T gf_make = me.maker;
+    T game = gf_make(seed, players);
+    game.keep(save);
+    if (!gf_all_read(save)) { return KeelOpened.Damaged; }
+    me.seed = seed;
+    me.how_many = players;
+    me.game = game;
+    me.tick = tick;
+    me.start = numbers;
+    gf_fresh_tape(me);
+    me.asked = hands;
+    gf_set_levers(me.board, me.asked);
+    return KeelOpened.Done;
+}
+void gf_fresh_tape<T: KeelRules<T>>(KeelGame<T> me) {
+    me.tape = gf_tape();
+    me.asked = gf_hands();
+    me.board.let_go();
+    gf_set_levers(me.board, me.asked);
+    me.watching = false;
+    me.press = 0;
+    me.pressed = 0;
+    me.played = 0;
+    me.wrong = -1;
+}
+int gf_standing<T: KeelRules<T>>(KeelGame<T> me) {
+    gf_marks_again(me.marker);
+    me.game.keep(me.marker);
+    return gf_mark(me.marker);
+}
+// What changed in the hands is written down before the tick that it is for.
+void gf_hands_from_player<T: KeelRules<T>>(KeelGame<T> me) {
+    gf_take(me.board, me.asked, me.how_many, me.time.ticks_a_second());
+    if (gf_full(me.tape)) { return; }
+    int presses = gf_presses(me.tape);
+    int last = gf_last(me.tape);
+    for (int i = 0; i < me.how_many * KEEL_ACTIONS; i += 1) {
+        if (gf_asked(me.asked, i) != gf_asked_before(me.asked, i)) {
+            gf_note(me.tape, me.played, i, gf_asked(me.asked, i));
+        }
+    }
+    // No room for all of this tick: the tape ends before it.
+    if (gf_full(me.tape)) {
+        gf_cut(me.tape, presses, last, me.played, gf_marks(me.tape));
+        gf_ends_here(me.tape, gf_standing(me));
+    }
+}
+void gf_mark_tape<T: KeelRules<T>>(KeelGame<T> me) {
+    if (gf_full(me.tape)) { return; }
+    gf_ticked(me.tape);
+    if (me.played % gf_between_marks(me) == 0) { gf_put_mark(me.tape, gf_standing(me)); }
+    if (gf_full(me.tape)) { gf_ends_here(me.tape, gf_standing(me)); }
+}
+void gf_hands_from_tape<T: KeelRules<T>>(KeelGame<T> me) {
+    while (me.press < gf_presses(me.tape) && me.pressed + gf_gap(me.tape, me.press) == me.played) {
+        gf_ask(me.asked, gf_which(me.tape, me.press), gf_much(me.tape, me.press));
+        me.pressed = me.played;
+        me.press += 1;
+    }
+}
+void gf_compare<T: KeelRules<T>>(KeelGame<T> me) {
+    if (me.played % gf_between_marks(me) == 0) {
+        int i = me.played / gf_between_marks(me) - 1;
+        if (i < gf_marks(me.tape) && gf_mark_at(me.tape, i) != gf_standing(me) && me.wrong < 0) { me.wrong = me.played; }
+    }
+    if (gf_tape_over(me) && gf_end(me.tape) != gf_standing(me) && me.wrong < 0) { me.wrong = me.played; }
+}
+
+// name: letters that no other game uses. version: 1, and one more whenever the rules or what is saved change. ticks_a_second: 1 to 240.
+export KeelGame<T> keel_game<T: KeelRules<T>>(string name, int version, int ticks_a_second,
+    fn(int, int) -> T maker, KeelControls controls) {
+    int number = gf_within(version, 1, 1000000);
+    return new KeelGame<T>{name: name, number: number, oldest: number, maker: maker, game: maker(1, 1), seed: 1,
+        how_many: 1, tick: 0, played: 0, time: keel_clock(ticks_a_second),
+        board: controls, asked: gf_hands(), marker: gf_marking(number), tape: gf_tape(), start: new List<int>(),
+        watching: false, press: 0, pressed: 0, phone: false, pictures: 0, wrong: -1
+    };
+}

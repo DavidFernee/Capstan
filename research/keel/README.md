@@ -58,9 +58,12 @@ An effort is a share of her own best, so there is nowhere to ask for more than s
 **Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do.
 
 ```java
-KeelPlayer wing = keel_player(ava, 7).called("wing").wearing(0x7A1F2B, 0x20242C);
+KeelKit ours = keel_kit(KeelUniform.Guernsey, 0x7A1F2B, 0xF2E3C6, 0x20242C);      // its colour, trim and shorts
+KeelPlayer wing = keel_player(ava, 7).called("wing").wears(ours.numbered(14));
 Pixmap picture = wing.photo(kick, kick.strikes_at(), KeelCare.Quick);
 ```
+
+A kit (`doors/kits.cap`) is a list of plain garments from `keel-wardrobe`: a shirt, a singlet, a guernsey, a basketball vest, a netball dress or a training top, in a team's colours. `keel_team` numbers a whole squad in one.
 
 **Physics** (`doors/physics.cap`). Balls and boxes on level or sloping ground, in grams, millimetres and milliseconds.
 
