@@ -93,7 +93,7 @@ What was measured of the class before the feet were made again, all five dancers
 
 Worst first, as we see it:
 
-- What they wear does not crease where a body bends, and tights have no seams or hems.
+- Tights have no seams or hems. They and leotards fold where a joint closes (keel-athletes' `lib/creases.cap`).
 - Faces are still. Close to, the corners of the eyes are too pink and an iris is one flat colour; both are the shared face's.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
 - Hair drawn back for a bun looks like a cap from in front.
@@ -106,8 +106,7 @@ Worst first, as we see it:
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
 - The teacher's voice has only been measured, not judged by ear. How loud she is beside the piano, how much of her the walls get, and how long her consonants last are assumed.
-- A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
-  the chest, and evening its creases alone were each tried and looked no better.
+- A leotard's straps go as one with their turned edges and lie on a lifted shoulder (`sewn_as_one` in `lib/clinging.cap`), but their edges are still a little rough at its very top.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
   when it is lifted high to the side; forward means little for a leg out there, and every other joint of all five stays within its limits.
 - The knee of a leg held high is a little too square under tights.
