@@ -644,7 +644,8 @@ the desktop behaves as if somebody had taken it over, on both boards. No theorem
 tell the network program of an approval is proved for the plan's source (`approve` in `lib/hol/plan_start.cap`).
 
 What this does not do: the approver is still told by the desktop what to ask about, so it must show the site itself and never the desktop's words for it. A desktop that
-somebody has taken over can draw a false approver, but what is pressed there approves nothing. And the board has to show the screen that the kernel names,
+somebody has taken over can draw a false approver, but what is pressed there approves nothing. The approver has the fine clock, as storage and the network program do, because
+Seachest draws chance from it for what it says to the person's phone; so a fault in it could time other programs. And the board has to show the screen that the kernel names,
 and to tell the truth about when it does.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
