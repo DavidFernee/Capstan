@@ -7,8 +7,8 @@
 // the last step to what it will be at the next. How near the ground counts as down, and how far a foot may be moved, are set by eye.
 export const int DOWN_=22;const int FARTHEST_=260;export const int UPRIGHT_=550;             // mm: a sole lower than this is down; the most a foot is moved; hips lower than this and she is falling or lying, and only kept out of the ground
 export struct Footfall_ { P3 at_;int low;P3 by_;bool down; }                         // the ball of the foot; its lowest place above the ground; what the foot is moved by; whether it is on the ground
-export Footfall_ footfall_(Physique b,Rig r,int s){int h=b.tall*PER_MM;int sole=-h*46/1000;int low=1<<40;P3 toe=r.foot[s].put(0,sole,h*106/1000);
-    for(int k=0;k<4;k+=1){int side=h*20/1000;if(k%2==1){side=-side;}int on=-h*40/1000;if(k>1){on=h*106/1000;}low=m_min(low,r.foot[s].put(side,sole,on).y);}return new Footfall_{at_:toe,low:low,by_:p3(0,0,0),down:false};}
+// The sole is the shared one, whose toes bend: they lie flat while the heel comes up, and she turns over the ball.
+export Footfall_ footfall_(Physique b,Rig r,int s){int low=1<<40;for(int e=0;e<3;e+=1){low=m_min(low,sole_of(b,r,s,e).y);}return new Footfall_{at_:sole_of(b,r,s,BALL_END),low:low,by_:p3(0,0,0),down:false};}
 export int flat_long_(P3 v){return whole_root_(v.x*v.x+v.z*v.z);}
 // Her leg, bent and turned at the hip so that the ankle is moved by as much as is wanted, or as near to it as the leg is long.
 void leg_moved_(Physique b,Stance p,int s,P3 by_){Rig r=rigged(b,p);P3 hip=r.thigh[s].o;P3 knee=r.shin[s].o;P3 ankle=r.foot[s].o;int upper=long_(less(knee,hip));int lower=long_(less(ankle,knee));P3 to=p3(ankle.x+by_.x-hip.x,ankle.y+by_.y-hip.y,ankle.z+by_.z-hip.z);

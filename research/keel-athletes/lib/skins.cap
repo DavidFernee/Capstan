@@ -36,7 +36,7 @@ Corners_ fewer_(Corners_ f,int cell,int head,int hairs,P3 face){Corners_ o=no_co
     return o;}
 // What clothes hide. Clothes and skin are carried by the same bones but not quite alike, so what lies just under cloth can come through it when she bends. Whatever has cloth over it here and
 // a little way off to each side is left out; whatever is under cloth but near its hem is drawn in a few millimetres.
-const int CELL_=512;const int NEAR_EDGE=1920;const int SCALP_=256;const int DRAWN_IN=170;const int SHORTS_IN=450;      // 1/32 mm: how wide a cube is; how far from a hem skin is kept; how far that is drawn in; and how far shorts are under a top
+const int CELL_=512;const int NEAR_EDGE=1920;const int SCALP_=256;const int SKIN_DRAWN_IN=170;const int SHORTS_IN=450;      // 1/32 mm: how wide a cube is; how far from a hem skin is kept; how far that is drawn in; and how far shorts are under a top
 struct Over_ { Table_ first;List<int> next; }
 int cube_(int v){return (v+262144)/CELL_;}
 // Whether cloth of `above` lies over a place with this slope (of 16384), no further than 45 mm out.
@@ -53,7 +53,7 @@ Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=
     for(int i=0;i<n;i+=1){if(f.of_[i]==1||f.of_[i]>=6){int a=cube_(f.pos[i*3])*4096+cube_(f.pos[i*3+1]);int b=cube_(f.pos[i*3+2]);g.next[i]=g.first.find(a,b);g.first.put(a,b,i);}}
     List<bool> gone=new List<bool>();List<P3> to=new List<P3>();
     for(int i=0;i<n;i+=1){int kind=f.of_[i];int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];P3 at_=p3(x,y,z);P3 d_=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);bool hid=false;
-        if(kind==0||kind==6||kind==7){int above=6;int far=NEAR_EDGE;int by=DRAWN_IN;if(kind==6||kind==7){above=1;far=NEAR_EDGE/4;by=SHORTS_IN;}P3 d=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);
+        if(kind==0||kind==6||kind==7){int above=6;int far=NEAR_EDGE;int by=SKIN_DRAWN_IN;if(kind==6||kind==7){above=1;far=NEAR_EDGE/4;by=SHORTS_IN;}P3 d=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);
             if(cloth_on_(f,g,x,y,z,d,above)){P3 a=one_long(p3(d.z*64+64,0,-d.x*64));P3 u=p3((d.y*(a.z/64)-d.z*(a.y/64))/16384,(d.z*(a.x/64)-d.x*(a.z/64))/16384,(d.x*(a.y/64)-d.y*(a.x/64))/16384);a=p3(a.x/64,a.y/64,a.z/64);
                 hid=cloth_on_(f,g,x+a.x*far/16384,y+a.y*far/16384,z+a.z*far/16384,d,above)&&cloth_on_(f,g,x-a.x*far/16384,y-a.y*far/16384,z-a.z*far/16384,d,above)&&cloth_on_(f,g,x+u.x*far/16384,y+u.y*far/16384,z+u.z*far/16384,d,above)&&cloth_on_(f,g,x-u.x*far/16384,y-u.y*far/16384,z-u.z*far/16384,d,above);
                 at_=p3(x-d.x*by/16384,y-d.y*by/16384,z-d.z*by/16384);}}

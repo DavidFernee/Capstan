@@ -1,0 +1,32 @@
+// Is hair kept inside a hat?     hat_checks     Hats here are a head's own shape with 7 mm to spare, with and without an opening behind, so that no other library is needed.
+// Real ones are research/keel-wardrobe's; `hat_room` there gives the same table.
+struct Results_ { int bad;void say(bool ok,string what){if(ok){println("PASS: "+what);}else{println("FAIL: "+what);self.bad+=1;}}}
+struct Plain_ { List<int> out;int tall; }
+const int SPARE_=7*16;
+// How far out the head is, all round at 32 heights over the edge, 1/16 mm, and as much more as the hat has to spare.
+Plain_ plain_hat(Clay q,At_ f){P3 o=f.o;Cast m=q.mould(96,0,p3(o.x-5600,o.y-6400,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600));List<int> p=m.f.pos;int top=0;for(int i=0;i+2<p.len();i+=3){top=m_max(top,f.back(p3(p[i],p[i+1],p[i+2])).y);}
+    int tall=top/2+SPARE_;List<int> out=new List<int>(32*64,0);
+    for(int i=0;i+2<p.len();i+=3){P3 v=f.back(p3(p[i],p[i+1],p[i+2]));int d=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);v=p3(v.x+v.x*SPARE_*2/d,v.y+v.y*SPARE_*2/d,v.z+v.z*SPARE_*2/d);if(v.y<0){continue;}int r=m_clamp(v.y*31/(tall*2),0,31);int j=(((turn_of(v.z,v.x)&4095)+32)/64)%64;out[r*64+j]=m_max(out[r*64+j],whole_root_(v.x*v.x+v.z*v.z)/2);}
+    // A row or a way that no place fell in is as wide as the one below it.
+    for(int r=1;r<32;r+=1){for(int j=0;j<64;j+=1){if(out[r*64+j]==0){out[r*64+j]=m_max(out[(r-1)*64+j]*9/10,SPARE_);}}}
+    // Sewn cloth is smooth, and near the top few places fall in each: the mean of the nine ways about each.
+    List<int> even_=new List<int>();for(int r=0;r<32;r+=1){for(int j=0;j<64;j+=1){int sum=0;for(int k=60;k<=68;k+=1){sum+=out[r*64+(j+k)%64];}even_.push(sum/9);}}
+    return new Plain_{out:even_,tall:tall};}
+// How many places of the hair over the edge are outside the hat, but for those by its opening, which are counted in `by_`.
+struct Seen_ { int in_;int over;int by_;int highest; }
+Seen_ seen_in(Carved c,At_ f,Plain_ w,int gap,int gap_tall){Seen_ s=new Seen_{in_:0,over:0,by_:0,highest:0};
+    for(int e=0;e+2<c.pos.len();e+=3){P3 v=f.back(p3(c.pos[e],c.pos[e+1],c.pos[e+2]));if(v.y<2*PER_MM){continue;}s.in_+=1;int h=v.y*31*256/(w.tall*2);if(h>=31*256){s.over+=1;continue;}int i=h/256;int g=h%256;int a=turn_of(v.z,v.x)&4095;int j=a/64;int k=(j+1)%64;int t=a%64;
+        int is=((w.out[i*64+j]*(64-t)+w.out[i*64+k]*t)/64*(256-g)+(w.out[i*64+64+j]*(64-t)+w.out[i*64+64+k]*t)/64*g)/128;int far=whole_root_(v.x*v.x+v.z*v.z)-is;if(far<=PER_MM/2){continue;}
+        if(gap>0&&v.z<0&&v.y<gap_tall*2+PER_MM*4&&m_abs(v.x)<gap*2+PER_MM*4){s.by_+=1;s.highest=m_max(s.highest,far);}else{s.over+=1;}}
+    return s;}
+int main(){Physique b=adult_of(Grown.Woman,1700,64,26).trained(500);Rig r=rigged(b,standing_pose());Clay q=body_clay(b,r);
+    Mane m=new Mane{high:0,style:TIED_BACK,red:0,green:0,blue:0,grey:0,recede:0,beard:0,beard_long:8,lash:40,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0};Sculptor s=headed(q,b,r,looks(4),m);
+    At_ f=r.head;f.o=along_by(f.o,f.y,62*PER_MM);Plain_ w=plain_hat(q,f);int gap=36*16;int gap_tall=48*16;HatPress shut=hat_press(q,f,w.out,w.tall,0,0);HatPress open_=hat_press(q,f,w.out,w.tall,gap,gap_tall);
+    List<string> names=new List<string>();List<int> curls=new List<int>();names.push("Textured crop");curls.push(1);names.push("Long layers");curls.push(3);names.push("Afro");curls.push(7);names.push("Ponytail");curls.push(2);Results_ t=new Results_{bad:0};List<int> up=new List<int>();
+    for(int i=0;i<names.len();i+=1){Haircut h=find_style(names[i]);Head_ is_=dry_hair(hair_type(curls[i]));bool tail=goes_out_behind(h);Carved c=hair_on(skull_for_cut(q,s,new List<Carved>(),h),s,h,is_,natural(2),7,p3(0,0,0));up.push(shut.rides(c,is_));
+        Seen_ was=seen_in(c,f,w,0,0);Carved z=shut.pressed(c,tail);Seen_ a=seen_in(z,f,w,0,0);Seen_ e=seen_in(open_.pressed(c,tail),f,w,gap,gap_tall);
+        t.say(z.pos.len()==c.pos.len()&&a.in_>1000&&a.over*10000<=a.in_,names[i]+$": {a.over} of {a.in_} places are through a hat with no opening, where {was.over} would be with the hair as it was");
+        t.say(e.over*10000<=e.in_&&(tail||e.highest<=20*PER_MM),names[i]+$": {e.over} through one with an opening; {e.by_} out by the opening, {e.highest/PER_MM} mm at most");
+        if(tail){t.say(e.by_>1000&&e.highest>40*PER_MM,"the tail does go out by it");}}
+    t.say(up[0]<=PER_MM,$"a hat rides {up[0]*10/PER_MM} tenths of a millimetre up on a crop");t.say(up[2]>=5*PER_MM&&up[2]<45*PER_MM,$"and {up[2]*10/PER_MM} on an afro");t.say(up[1]<=up[2],$"on long layers {up[1]*10/PER_MM}");
+    if(t.bad>0){return 1;}return 0;}

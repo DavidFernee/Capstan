@@ -59,5 +59,11 @@
 - Keel athletes: the gym's squat, lunge, stretches and lifts are there for every sport (`lib/squats.cap`, `lib/stretches.cap`, `training/lifts.cap`).
 - Keel athletes: people set off from a stand as measured players do. One foot holds and pushes while the other comes through, the trunk leans well in, the knees drive up in front and the elbows go back behind the body. The first three steps
   are held to published times and leans, for a man and a woman. Legs that keep apart from each other give way smoothly, and `mirrored` now carries the feet and toes over too (found by the basketball work).
-- Keel athletes: a match fits the compiler again. Poses no movement needs (`lib/playing.cap`), how soft parts sway (`lib/swaying.cap`) and the ready stance (`holding/ready.cap`) are files of their own, the club bench is in `lib/scenes.cap`,
+- Keel athletes: a match fits the compiler again. Poses no movement needs (`lib/moments.cap`), how soft parts sway (`lib/swaying.cap`) and the ready stance (`holding/ready.cap`) are files of their own, the club bench is in `lib/scenes.cap`,
   and a program short of room can take only the points of Keel's geometry (`$(boatless "...")` in `sources.sh`). Programs that load `$PHOTO` get everything they did.
+- Keel athletes: hands no longer go into thighs and hips in weaves and changes of side, shins no longer cross in a shuffle that stops and goes back, and a foot closing up no longer slides. Arms are held out and bent for as long as
+  somebody turns. In a weave and a T-test at three speeds 142 such places are now none, for every sport that uses `lib/footwork.cap`.
+- Keel athletes: running made by the muscles (`run_of`), 2.6 to 3.8 m/s, for each body its own. `keel_own_strides(ava)` (`research/keel/doors/strides.cap`) gives an athlete the walk and the run their own muscles make. The knee does not
+  yet fold as far as measured runners' as the leg comes through, so it is for a game to ask for; without it everybody runs as measured people do.
+- Keel athletes: in a tight turn a planted foot pivots on its ball, so the knees no longer cross, and somebody stopping hard from 6.5 m/s no longer sinks into a crouch (found by the football work). Over twenty-two drills one thing is left
+  that no body can do, from two.
