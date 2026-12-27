@@ -1,8 +1,8 @@
 # RFC: more than one processor core
 
-**Status:** 27 December 2026. David chose a kernel on each core (CR-D1) on 27 December 2026. Built: two cores on QEMU's ARM
+**Status:** 28 December 2026. David chose a kernel on each core (CR-D1) on 27 December 2026. Built: two cores on QEMU's ARM
 board, each with a kernel and memory of its own (MC-1); a program's core in the start plan, and services that programs on another
-core can ask (MC-3, §4.1); CR-3 (§7.2); and CR-1 for the kernels' own maps (§7.1).
+core can ask (MC-3, §4.1); CR-3 (§7.2); CR-1 (§7.1); and windows between cores on ARM (MC-5, §4.2).
 **Builds on:** the [kernel core RFC](RFC-schooner-kernel-core.md), the [robot RFC](RFC-schooner-robot.md) §6 (what is proved),
 the [windows RFC](RFC-schooner-windows.md) §5 (time) and D3 of the [security theorem](S0-SECURITY-THEOREM.md), uniprocessor first.
 
@@ -38,7 +38,7 @@ a machine with another number of them. `cores_fault` in `kernel/helm/plan.cap` h
   is refused if it is otherwise. Then an AI program that uses all of its core takes nothing from the motors' core but
   what §6 names.
 - **Devices:** the screen, the storage and the network card are on the first core, whose kernel sets their devices up.
-- **A desktop:** the desktop and storage on one core, other programs on the others. An app with a window is on the desktop's core until MC-5.
+- **A desktop:** the desktop and storage on one core, other programs on the others. An app with a window may be on either (§4.2).
 - **Training an AI:** a core of its own, or several (§5).
 
 Not offered: programs that move to whichever core is idle. How busy one program is would show in the time another gets.
@@ -89,8 +89,9 @@ handles it, so those can tell that somebody asked.
 ### 4.2 Windows
 
 Windows need more than a message: an app's picture is read by a desktop on another core. That is one page in two maps, with
-one writer, as now. The desktop copies what it is told has changed, and may see a picture that is half drawn, as it may
-on one core.
+one writer, as on one core. The desktop copies what it is told has changed, and may see a picture that is half drawn, as it may
+on one core. This is built (MC-5; windows RFC §5.1): the window lies at the end of its core's part of the memory, at a place that both kernels work out
+from the plan. Which app is in front goes the other way, as one number in a box of the desktop's core.
 
 Withdrawing a permission across cores is not needed at first: nothing is withdrawn after the start (RB-D8 is about one
 kernel's records). A program that is started again keeps its permissions (robot RFC §9.3).
@@ -136,10 +137,16 @@ cores' boxes. One part ends where the next one's boxes begin, so **no page of me
 page that a kernel can write is one of another core's boxes, so **each box has one core that writes it**. No kernel can run any of them (`dep`). `tools/hol_home_check.py` checks that the source of the
 check, and the places in the compiler that work out a part, are the ones that this is about.
 
-What it does not say:
+**Programs' maps** have a theorem of their own (`lib/hol/cores.cap`), about two systems of maps that both pass their kernel's check
+and whose parts of the memory lie one behind the other. If a program of each reaches the same page, the program of the earlier core has it in a part
+for looking at windows, or it is a device's page for both (`between`). In the first case that program can neither write nor run it (`looks`). It is said for two
+cores, and so for each pair of them. `tools/hol_space_check.py` holds the source to it: where a part begins and ends is worked out in one place, from the core's
+number and the size of a part (`this_machine` in `kernel/helm/start.cap`), and a view is the only part of a program that may lie beyond its own core's.
 
-- **Programs' maps.** The pages that a program gets come from its kernel's list of free pages, whose length the compiled start of the kernel
-  works out. `lib/hol/space.cap` proves that programs of one kernel share nothing, not that the list ends with the part.
+What none of this says:
+
+- **Whose window it is.** That a page seen across cores is the window that the plan names, and that the desktop is who looks, is checked on both cores before
+  anything starts (`windows_fault`), and tested, not proved.
 - **Devices.** The serial line is in every kernel's map, and nothing stops two kernels from writing at once. Only messages for people go
   there. A device that a program uses must be given to one core, which the plan sees to: the first.
 - **The start.** Before it has a map, each kernel reads the board's description, which lies in front of the first kernel's code.
@@ -176,10 +183,10 @@ A fault in one kernel copy is a fault in all, since they are the same program. C
 | Step | What |
 |---|---|
 | MC-1 | Start a second core on both of QEMU's boards, with a kernel of its own in its own part of the memory, and one program on each. Done on ARM (`tests/helm/cores.py`); the PC board is next, and then the hostile programs on one core with honest ones on the other |
-| MC-2 | CR-1, and the second part of the check of the kernel's map. Done for the kernels' own maps (§7.1); programs' maps are left |
+| MC-2 | CR-1, and the second part of the check of the kernel's map. Done, for the kernels' own maps and for programs' (§7.1) |
 | MC-3 | A program's core in the plan, and boxes, with CR-3 and CR-4. Done, but CR-4 has no theorem of its own (§4.1, §7.2) |
 | MC-4 | The robot with its motor programs on a core of their own, and its times with the others busy. The plan refuses any other arrangement (`cores_fault`). It cannot be timed in QEMU, which runs two cores in turns of milliseconds when it counts time by instructions, and at the mercy of the host when it does not: tried on 28 December 2026, a robot misses its cycles there and stays without power. It needs a real processor, or a virtual machine with real cores |
-| MC-5 | Windows between cores |
+| MC-5 | Windows between cores. Done on ARM (`tests/helm/windows_cores.py`) |
 | MC-6 | Pages with one writer between programs, for training |
 
 On x86-64 a second core starts in the processor's oldest mode and has to be brought up from there; on ARM the firmware starts it

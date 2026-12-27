@@ -1,7 +1,7 @@
 # RFC: several programs on one desktop
 
-**Status:** 27 December 2026. Built, and proved for the source: the plan's rules and the memory maps for windows (W-1, §6), and
-the time for the window in front (W-4, §5). Windows have their pages, and a test desktop shows what test apps draw there (W-2). The
+**Status:** 28 December 2026. Built, and proved for the source: the plan's rules and the memory maps for windows (W-1, §6), and
+the time for the window in front (W-4, §5). Windows have their pages, and a test desktop shows what test apps draw there (W-2), also when an app runs on another processor core than the desktop (§5.1). The
 real desktop is still one program (W-3).
 **Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
 [kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
@@ -102,17 +102,31 @@ on both processors: the one in front has its own time and the front part, the ot
 forward, and when the one in front ends nobody gets its place.
 
 **What this costs the desktop, and what comes before W-3.** The desktop answers in time today because it has nearly all of one core. On
-the slowed machine of the tests (robot RFC §9.2) its menu is whole after 279 ms, against an aim of 250. With the timetable above, on one core,
+the slowed machine of the tests (robot RFC §9.2) its menu is whole after 249 ms, against a limit of 250. With the timetable above, on one core,
 it would have only its own part: with half of the time the same menu would take about twice as long. David asked on 27 December 2026 that it be
 responsive "on even the worst hardware", so W-3 must not take time from the desktop. The way that costs neither speed nor
-separation is to give the desktop a core of its own and to run the apps on another. A plan refuses that now ("an app with a window
-is not on the desktop's core"), because each core has a kernel and memory of its own. A window would have to be the one thing that two
-cores share, read by one and written by the other, with a proof of its own. A machine with one core would keep the desktop as one
-program, or be slower: that choice is David's, and is not needed before the first app is moved.
+separation is to give the desktop a core of its own and to run the apps on another, which works since 28 December 2026 (§5.1). A machine
+with one core would keep the desktop as one program, or be slower: that choice is David's, and is not needed before the first app is moved.
 
 **What can still leak.** The app in front can tell that it is, and for how long, so whoever chooses the window sends the
 apps something: with a sound desktop that is the person. A message from the app in front to a service reaches it sooner than
 one from the back.
+
+### 5.1 Apps on another core than the desktop
+
+Each core has a kernel and memory of its own (cores RFC), and a window is the one thing that two of them share: its app writes it on one, the
+desktop reads it on the other.
+
+- **Where it lies follows from the plan alone** (`window_place`): at the end of its core's part of the memory. Each kernel works that out for itself.
+  Neither tells the other an address, so there is none to believe. The app's kernel starts nothing if the window is elsewhere, and the
+  desktop's looks nowhere else (`windows_fault`).
+- **Who is in front** is one number in a box that the desktop's kernel writes, with the checks of §5. The kernels of the other cores read it once in a round
+  and hold it against their bounds. If the program in front runs elsewhere, a core's front part stays empty. So the front time comes a round or two after the press.
+- **The apps' messages** to the desktop go through the boxes, as every call between cores does, and take up to three rounds.
+
+`tests/helm/windows_cores.py` runs it on QEMU's ARM board: one app beside the desktop that floods it, and on the other core an app whose pictures arrive whole
+and in order, the hostile ones of §6, and one that the desktop brings forward. QEMU runs the two cores in turns, so it does not say how quick a real machine is.
+There is no second core on the PC board yet, and none in the Mac's virtual machine.
 
 ## 6. What is proved
 
@@ -130,6 +144,10 @@ The memory maps know programs by number only. That the one that looks is the des
 that its plan gives it, is checked by `windows_fault` (`kernel/helm/windows.cap`) on the pages as they were given out, and
 `kernel/helm/live.cap` checks that the desktop knows each window by the badge of the program that draws it. Otherwise nothing
 starts. Both are tested, not proved.
+
+Between two cores (`lib/hol/cores.cap`), of any two systems of maps that pass the check, whose parts of the memory lie one behind the other: if a program
+of each reaches the same page, the first core's has it in a part for looking at windows, or it is a device's page for both (`between`); and if it is no
+device's, that program can neither write nor run it (`looks`). So of two cores one can only look, and the other cannot look back.
 
 And for the plan (PC-1 to PC-3, `lib/hol/plan_start.cap`): whoever can send on the door `Window` is an `App`, with its own
 badge; only the screen program can receive there; and a robot that starts has no apps. An app may use no other door at all, by

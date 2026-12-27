@@ -25,6 +25,7 @@ export struct Loaded {
     int stack_first;
     int screen_first;
     int window_first;
+    int end;                    // the page after its own, one after another. A window may lie elsewhere: see `Windows`
     List<View> views;           // for the desktop: every other program's window
     Room room;
     List<int> words;            // of the image, as far as they were read, for a program that can start afresh
@@ -32,6 +33,13 @@ export struct Loaded {
 
 // A window that the desktop looks at: the badge of the program that draws it, and its pages.
 export struct View { int badge; int first; int pages; }
+
+// What the plan says of windows when the desktop is on another core than an app (kernel/helm/windows.cap, window_place): where the
+// window of each of this core's programs begins, or -1 if it lies behind the program's other pages, and what the desktop, if
+// it is here, sees of other cores' programs.
+export struct Windows { List<int> places; List<View> others; }
+
+export Windows windows_here(int programs) { return new Windows{places: new List<int>(programs, -1), others: new List<View>()}; }
 
 // What a program gets beside its code, its data and its stack, in pages. Only the kernel's image says so, for each
 // program: there is no default.
@@ -102,20 +110,25 @@ export ProgramImage? program_image(string hex) {
 }
 
 // Take pages for a program, from page `next` on.
-export Loaded program_pages(ProgramImage p, Room room, int next) {
+export Loaded program_pages(ProgramImage p, Room room, int next, int window) {
     int data_first = next + pages_for(p.code);
     int heap_first = data_first + pages_for(p.data);
     int stack_first = heap_first + room.heap;
     int screen_first = stack_first + PROGRAM_STACK_PAGES;
     int window_first = screen_first + room.screen;
+    int end = window_first + room.window;
+    if (window >= 0) {
+        end = window_first;
+        window_first = window;
+    }
     if (room.sound) { screen_first = machine_sound() + 1; }     // the first is the kernel's
     return new Loaded{
         image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first, screen_first: screen_first,
-        window_first: window_first, views: new List<View>(), room: room, words: new List<int>()
+        window_first: window_first, end: end, views: new List<View>(), room: room, words: new List<int>()
     };
 }
 
-export int program_end(Loaded l) { return l.window_first + l.room.window; }
+export int program_end(Loaded l) { return l.end; }
 
 // The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen, the pages
 // with sound, its window, the windows it looks at, the flash chip or the network card. Nothing else can be asked for here.

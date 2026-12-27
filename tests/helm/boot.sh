@@ -234,6 +234,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/windows.py" "$ROOT" "$C" arm >"$tmp/windows.out" 2>&1; then pass; else fail "windows on ARM: $(tail -40 "$tmp/windows.out")"; fi
         if $PY "$ROOT/tests/helm/cores.py" "$ROOT" "$C" >"$tmp/cores.out" 2>&1; then pass; else fail "two cores on ARM: $(tail -25 "$tmp/cores.out")"; fi
         if $PY "$ROOT/tests/helm/across.py" "$ROOT" "$C" >"$tmp/across.out" 2>&1; then pass; else fail "programs on two cores that ask each other: $(tail -25 "$tmp/across.out")"; fi
+        if $PY "$ROOT/tests/helm/windows_cores.py" "$ROOT" "$C" >"$tmp/windows_cores.out" 2>&1; then pass; else fail "windows of programs on another core: $(tail -40 "$tmp/windows_cores.out")"; fi
         if $PY "$ROOT/tests/helm/again.py" "$ROOT" "$C" arm >"$tmp/again.out" 2>&1; then pass; else fail "programs that are started again, on ARM: $(tail -25 "$tmp/again.out")"; fi
         if $PY "$ROOT/tests/helm/visit.py" "$ROOT" "$C" arm >"$tmp/visit.out" 2>&1; then pass; else fail "a program started afresh for each approval, on ARM: $(tail -25 "$tmp/visit.out")"; fi
         if $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" arm >"$tmp/gone.out" 2>&1; then pass; else fail "services that stop while others wait, on ARM: $(tail -25 "$tmp/gone.out")"; fi

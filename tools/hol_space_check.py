@@ -14,7 +14,7 @@ the kernel's own. The names a term may use are WORLD:
   - nr, rt i: how many maps there are, and the page that map i starts from;
   - tf, tn, tk: the first page of the tables, how many pages they may fill, and how many they do;
   - kf ke ft tp pe me: the machine's kernel_first, kernel_end, first_table, table_pages, programs_end and
-    memory_end;
+    memory_end; ms and mz: its machine_first and machine_end;
   - es, hf, mp, mq, mx: SPACE_ENTRIES, half of it, SPACE_MAX_PART, SPACE_MAX_PARTS and SPACE_MAX_PAGE.
 
 What an entry lets a program do is worked out here from the constants of the source, for both processors
@@ -45,12 +45,26 @@ from hol_plan_check import body, both, either  # noqa: E402
 SOURCE = "kernel/helm/space.cap"
 START = "kernel/helm/start.cap"
 OUTPUT = "lib/hol/space_check.cap"
-WORLD = "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me es hf mp mq mx"
-MACHINE = {"kernel_first": "kf", "kernel_end": "ke", "first_table": "ft", "table_pages": "tp", "programs_end": "pe", "memory_end": "me"}
+WORLD = "en pg lt lk mk ni np us fi sz nr rt tf tn tk kf ke ft tp pe me ms mz es hf mp mq mx"
+MACHINE = {"kernel_first": "kf", "kernel_end": "ke", "first_table": "ft", "table_pages": "tp", "programs_end": "pe", "memory_end": "me", "machine_first": "ms", "machine_end": "mz"}
 TABLES = {"first": "tf", "pages": "tn", "taken": "tk"}
 PART = {"first": "fi", "pages": "sz"}
 LIMITS = {"SPACE_ENTRIES": "es", "SPACE_MAX_PART": "mp", "SPACE_MAX_PARTS": "mq", "SPACE_MAX_PAGE": "mx"}
 FLIP = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
+# How start.cap tells one core's part of the memory from the others': theorem `between` is about two such parts, one behind the other.
+PARTS = """    int begins = memory_first();
+    int ends = begins + memory;
+    if (machine_cores() > 1) {
+        memory = machine_share();
+        begins = all_memory_first();
+        ends = begins + machine_cores() * memory;
+    }
+    return new Machine{
+        processor: processor, kernel_first: memory_first(), kernel_end: after_kernel(), kernel_table: kernel_table(),
+        first_table: first_tables(), table_pages: tables,
+        programs_end: first_frame() + machine_frames(), memory_end: memory_first() + memory, machine_first: begins, machine_end: ends
+    };
+"""
 SAFE = "    if (!spaces_safe(s, images, on)) { return Built.Refused(\"the maps did not come out as they should\"); }\n    return Built.Safe(s);\n}\n"
 
 
@@ -396,6 +410,8 @@ def one_way(root, src):
         if not path.endswith("_tests.cap") and rel != SOURCE and not rel.endswith("_trace.cap"):
             texts[rel] = re.sub(r"//[^\n]*", "", open(path).read())
     start = texts.pop(START)
+    if start.count(PARTS) != 1 or start.count("int all_memory_first() { return memory_first() - machine_core() * machine_share(); }") != 1 or start.count("new Machine{") != 1:
+        raise Refused(f"{START}: the parts of the memory that the cores have are worked out in another way")
     for text, times in (("match (spaces_build(", 1), ("case Safe(s) { return put_in_place(s, loaded); }", 1), ("put_in_place(", 2),
                         ("write_tables(", 3), ("write_tables(s.tables, 0);", 1), ("maps: s, number: i,", 1), ("match (spaces_again(r.maps, parts, this_machine(r.maps.tables.pages), again, chance)) {", 1),
                         ("parts.push(program_parts(all[i].loaded));", 1), ("case Safe(s) {\n            write_tables(s.tables, s.settled);\n", 1), ("r.root = s.roots[again];", 1),
