@@ -4,13 +4,14 @@
 //   athlete.sheet=own_face(...)     is what `enter` does for everybody who has none; a program may put its own there
 export const int SHEET_WIDE=1024;          // ways across a sheet that is read from a file, from -1 to 1 of x/(1+z), so a quarter turn to either side. Others say for themselves (`wide`)
 export const int SHEET_LOW=30;                   // millimetres below the eyes that the place inside the head lies
-export struct Sheet_ { int wide;bool open;List<int> brow;List<P3> eyes;List<int> a;List<int> b;      // a: how far, 1/256 mm, and how much it is this and not the shared head, and how much an eye; b: colour, 110 for the usual, and how much of it to use
+export struct FaceSheet { int wide;bool open;List<int> brow;List<P3> eyes;List<int> a;List<int> b;      // a: how far, 1/256 mm, and how much it is this and not the shared head, and how much an eye; b: colour, 110 for the usual, and how much of it to use
     // Which way a place of the head lies, 1/1024 of a dot, and how far; false behind the head.
     P3 way_of(P3 v){int x=v.x;int y=v.y+SHEET_LOW*PER_MM;int z=v.z;int r=whole_root_(x*x+y*y+z*z);int d=r+z;if(d<r/2||r==0){return p3(-1,-1,r);}return p3((x*(self.wide/2)*1024)/d+self.wide*512-512,(y*(self.wide/2)*1024)/d+self.wide*512-512,r);}
     int read(List<int> l,P3 w,int down,int most){int i=w.x>>10;int j=w.y>>10;if(w.x<0||w.y<0||i<0||j<0||i>self.wide-2||j>self.wide-2){return -1;}int fx=w.x&1023;int fy=w.y&1023;int o=j*self.wide+i;int n=o+self.wide;return ((((l[o]>>down)&most)*(1024-fx)+((l[o+1]>>down)&most)*fx)*(1024-fy)+(((l[n]>>down)&most)*(1024-fx)+((l[n+1]>>down)&most)*fx)*fy)>>12;}      // 256 times what is there
 }
 // The shared head's skin, drawn over towards the sheet round its edge and cut away where the sheet has it all; then the sheet itself.
-export Cast sheeted(Cast m,Sheet_ s,At_ h,int u){Carved f=m.f;List<int> g=new List<int>();List<bool> gone=new List<bool>();
+// coarse: how much coarser than for a portrait, thousandths, as an athlete's own `coarse` is.
+export Cast sheeted(Cast m,FaceSheet s,At_ h,int u,int coarse){Carved f=m.f;List<int> g=new List<int>();List<bool> gone=new List<bool>();
     for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));v=p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u);P3 w=s.way_of(v);int on=s.read(s.a,w,16,255);bool inner=w.z<58*PER_MM;if(on<=0||inner){g.push(-1);gone.push(false);continue;}
         int far=s.read(s.a,w,0,65535)/256*PER_MM/256;
         // An ear stands out in front of the jaw's far edge, as seen from inside: it is not flattened onto it.
@@ -18,7 +19,7 @@ export Cast sheeted(Cast m,Sheet_ s,At_ h,int u){Carved f=m.f;List<int> g=new Li
     List<int> sum=new List<int>(f.nor.len(),0);for(int t=0;t<f.of_.len();t+=1){int a=f.tri[t*3];int b=f.tri[t*3+1];int c=f.tri[t*3+2];if(!gone[a]&&!gone[b]&&!gone[c]){continue;}P3 p=p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]);P3 q=p3(f.pos[b*3]-p.x,f.pos[b*3+1]-p.y,f.pos[b*3+2]-p.z);P3 r=p3(f.pos[c*3]-p.x,f.pos[c*3+1]-p.y,f.pos[c*3+2]-p.z);
         int nx=q.y*r.z-q.z*r.y;int ny=q.z*r.x-q.x*r.z;int nz=q.x*r.y-q.y*r.x;for(int k=0;k<3;k+=1){int o=f.tri[t*3+k]*3;sum[o]=sum[o]+nx;int o1=o+1;sum[o1]=sum[o1]+ny;int o2=o+2;sum[o2]=sum[o2]+nz;}}
     for(int i=0;i<gone.len();i+=1){if(!gone[i]){continue;}P3 n=one_long(p3(sum[i*3],sum[i*3+1],sum[i*3+2]));if(n.x*f.nor[i*3]+n.y*f.nor[i*3+1]+n.z*f.nor[i*3+2]<0){n=p3(-n.x,-n.y,-n.z);}f.nor[i*3]=n.x>>6;f.nor[i*3+1]=n.y>>6;f.nor[i*3+2]=n.z>>6;}
-    Cast o=cut_along(m,g);Carved e=o.f;int step=s.wide/512;int wide=s.wide/step;int base=o.near.len();List<int> id=new List<int>(wide*wide,-1);int count=0;
+    Cast o=cut_along(m,g);Carved e=o.f;int step=m_max(s.wide/512,1);if(coarse>=12000){step=step*12;}else if(coarse>=4000){step=step*4;}else if(coarse>=1900){step=step*2;}int wide=s.wide/step;int base=o.near.len();List<int> id=new List<int>(wide*wide,-1);int count=0;
     for(int j=1;j<wide-1;j+=1){for(int i=1;i<wide-1;i+=1){int c=j*step*s.wide+i*step;int on=(s.a[c]>>16)&255;if(on<240&&(s.eyes.len()==0||on<30)){continue;}P3 at_=sheet_place_(s,i*step,j*step);if(on<240){int sink=992-(240-on)*7/10;int up=SHEET_LOW*PER_MM*256;at_=p3(at_.x*sink/1000,(at_.y+up)*sink/1000-up,at_.z*sink/1000);}          // past its edge it goes on under the skin of the head, so that no gap is seen beside an ear
         P3 l=sheet_place_(s,i*step-1,j*step);P3 r=sheet_place_(s,i*step+1,j*step);P3 d=sheet_place_(s,i*step,j*step-1);P3 t=sheet_place_(s,i*step,j*step+1);P3 x=less(r,l);P3 y=less(t,d);P3 n=one_long(p3(x.y*y.z-x.z*y.y,x.z*y.x-x.x*y.z,x.x*y.y-x.y*y.x));n=h.way(n.x>>10,n.y>>10,n.z>>10);
         P3 p=h.put((at_.x*u/PER_MM)>>8,(at_.y*u/PER_MM)>>8,(at_.z*u/PER_MM)>>8);e.pos.push(p.x);e.pos.push(p.y);e.pos.push(p.z);e.nor.push(n.x>>6);e.nor.push(n.y>>6);e.nor.push(n.z>>6);e.grain.push(230);e.grain.push(0);e.grain.push(0);o.near.push(200);id[j*wide+i]=base+count;count+=1;}}
@@ -34,7 +35,7 @@ export Cast sheeted(Cast m,Sheet_ s,At_ h,int u){Carved f=m.f;List<int> g=new Li
     for(int v=0;v<many;v+=1){int c=v*3+2;if(q.grain[c]>45000){q.grain[c]=(q.grain[c]-90001)/2;}else{q.grain[c]=0;}}
     size_up(q);return lid;}
 // Lashes: along the upper edge of each lid as it was cut, thin, tapered and curled up, longest towards the outer corner.
-export Carved lashes_on(Cast m,Sheet_ s,At_ h,int u,int rgb,int long_){Carved f=m.f;Carved o=carved();int part=o.part(OF_HAIR,rgb,7);
+export Carved lashes_on(Cast m,FaceSheet s,At_ h,int u,int rgb,int long_){Carved f=m.f;Carved o=carved();int part=o.part(OF_HAIR,rgb,7);
     for(int k=0;k<2;k+=1){P3 eye=p3(s.eyes[k].x*u/PER_MM,s.eyes[k].y*u/PER_MM,s.eyes[k].z*u/PER_MM);int side_=k*2-1;
         for(int v=0;v<m.near.len();v+=1){if(f.grain[v*3+1]!=240||f.grain[v*3]!=300){continue;}P3 q=h.back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));P3 d=less(q,eye);if(q.x*side_<0||d.y<40){continue;}
             P3 out=one_long(d);P3 root=along_by(q,out,168);int aside_=d.x*side_;for(int n=0;n<2;n+=1){int roll=dice(v*2+n,3);int long2=long_*(620+m_clamp(aside_*12/10,-200,380)+roll*300/1024)/1000;P3 way_=one_long(p3(d.x*13/10+(dice(v*2+n,5)-512)*60/512,m_max(d.y,60)*7/10,d.z));P3 across=one_long(p3(way_.z,0,-way_.x));int first=o.pos.len()/3;
@@ -42,41 +43,41 @@ export Carved lashes_on(Cast m,Sheet_ s,At_ h,int u,int rgb,int long_){Carved f=
                     if(i>0){int a=first+i*2;o.face_(part,a-2,a-1,a,false);o.face_(part,a-1,a+1,a,false);}}}}}
     size_up(o);return o;}
 // What the sheet says of a place on it: 256 times finer than the rest is measured, so that its lie is smooth.
-export P3 sheet_place_(Sheet_ s,int i,int j){int far=(s.a[j*s.wide+i]&65535)*PER_MM;int x=i*2+1-s.wide;int y=j*2+1-s.wide;int q=x*x+y*y;int one=s.wide*s.wide;int all_=one+q;return p3(far*(2*x*s.wide)/all_,far*(2*y*s.wide)/all_-SHEET_LOW*PER_MM*256,far*(one-q)/all_);}
+export P3 sheet_place_(FaceSheet s,int i,int j){int far=(s.a[j*s.wide+i]&65535)*PER_MM;int x=i*2+1-s.wide;int y=j*2+1-s.wide;int q=x*x+y*y;int one=s.wide*s.wide;int all_=one+q;return p3(far*(2*x*s.wide)/all_,far*(2*y*s.wide)/all_-SHEET_LOW*PER_MM*256,far*(one-q)/all_);}
 // The colour of it, over the skin that everybody has.
-export void sheet_look(Look_ k,Sheet_ s,P3 v,int u){P3 w=s.way_of(p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u));if(w.z<58*PER_MM){return;}int r=s.read(s.b,w,16,255);if(r<0){return;}int g=s.read(s.b,w,8,255);int b=s.read(s.b,w,0,255);k.r=k.r*r/28160;k.g=k.g*g/28160;k.b=k.b*b/28160;int eye=0;if(s.eyes.len()==0){eye=s.read(s.a,w,24,255)*1000/65280;}if(r+g<30000||eye>300){k.through=0;}if(eye>0){k.rough+=(90-k.rough)*eye/1000;k.bump=k.bump*(1000-eye)/1000;k.dent_x=k.dent_x*(1000-eye)/1000;k.dent_y=k.dent_y*(1000-eye)/1000;k.dent_z=k.dent_z*(1000-eye)/1000;}}
-export int sheet_on(Sheet_ s,P3 v,int u){P3 w=s.way_of(p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u));if(w.z<58*PER_MM){return 0;}return m_max(s.read(s.b,w,24,255),0)*1000/65280;}
+export void sheet_look(Look_ k,FaceSheet s,P3 v,int u){P3 w=s.way_of(p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u));if(w.z<58*PER_MM){return;}int r=s.read(s.b,w,16,255);if(r<0){return;}int g=s.read(s.b,w,8,255);int b=s.read(s.b,w,0,255);k.r=k.r*r/28160;k.g=k.g*g/28160;k.b=k.b*b/28160;int eye=0;if(s.eyes.len()==0){eye=s.read(s.a,w,24,255)*1000/65280;}if(r+g<30000||eye>300){k.through=0;}if(eye>0){k.rough+=(90-k.rough)*eye/1000;k.bump=k.bump*(1000-eye)/1000;k.dent_x=k.dent_x*(1000-eye)/1000;k.dent_y=k.dent_y*(1000-eye)/1000;k.dent_z=k.dent_z*(1000-eye)/1000;}}
+export int sheet_on(FaceSheet s,P3 v,int u){P3 w=s.way_of(p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u));if(w.z<58*PER_MM){return 0;}return m_max(s.read(s.b,w,24,255),0)*1000/65280;}
 // The rest of the head, drawn after the sheet: where the two meet each place of the shared head is a little off the sheet, and that distance is shared out
 // over the skull, ears and hair behind, dying away over some 70 mm, so that a slim face does not sit on a broad head like a mask.
-const int CELL_=8;                          // millimetres from one place of the lattice to the next
-const int CELLS_=47;                       // and how many each way
-export struct Drawn_ { int far;List<int> at;List<int> by;List<int> lattice;
+const int NEAR_CELL_=8;                          // millimetres from one place of the lattice to the next
+const int NEAR_CELLS_=47;                       // and how many each way
+export struct SkullPull_ { int far;List<int> at;List<int> by;List<int> lattice;
     // How far each place of a lattice round the head goes, 1/1024 of a unit: hair has millions of places, and each only looks up the eight about it.
     void spread_(){int far=self.far*PER_MM;int most=far*far/1024;int near=self.at.len();
-        for(int k=0;k<CELLS_;k+=1){for(int j=0;j<CELLS_;j+=1){for(int i=0;i<CELLS_;i+=1){int x=(i-CELLS_/2)*CELL_*PER_MM;int y=(j-CELLS_/2)*CELL_*PER_MM;int z=(k-CELLS_/2)*CELL_*PER_MM;int a=0;int b=0;int c=0;int sum=0;
+        for(int k=0;k<NEAR_CELLS_;k+=1){for(int j=0;j<NEAR_CELLS_;j+=1){for(int i=0;i<NEAR_CELLS_;i+=1){int x=(i-NEAR_CELLS_/2)*NEAR_CELL_*PER_MM;int y=(j-NEAR_CELLS_/2)*NEAR_CELL_*PER_MM;int z=(k-NEAR_CELLS_/2)*NEAR_CELL_*PER_MM;int a=0;int b=0;int c=0;int sum=0;
             // The skin of the neck stays where the body has it.
             int keep=m_clamp((y+128*PER_MM)*1000/(22*PER_MM),0,1000);
             if(keep>0){for(int q=0;q<near;q+=3){int ex=x-self.at[q];int ey=y-self.at[q+1];int ez=z-self.at[q+2];if(ex>=far||ex<=-far||ey>=far||ey<=-far||ez>=far||ez<=-far){continue;}int d=(ex*ex+ey*ey+ez*ez)/1024;if(d>=most){continue;}int t=(most-d)*1000/most;int w=t*t/1000*t/1000*200/(d+40);a+=self.by[q]*w;b+=self.by[q+1]*w;c+=self.by[q+2]*w;sum+=w;}}
             int low=m_max(sum,900);self.lattice.push(a*1024/low*keep/1000);self.lattice.push(b*1024/low*keep/1000);self.lattice.push(c*1024/low*keep/1000);}}}}
-    int off_(int x,int y,int z,int way_){int side=CELL_*PER_MM;int i=x/side;int j=y/side;int k=z/side;int fx=x-i*side;int fy=y-j*side;int fz=z-k*side;int o=((k*CELLS_+j)*CELLS_+i)*3+way_;int up=CELLS_*3;int out_=CELLS_*CELLS_*3;
+    int off_(int x,int y,int z,int way_){int side=NEAR_CELL_*PER_MM;int i=x/side;int j=y/side;int k=z/side;int fx=x-i*side;int fy=y-j*side;int fz=z-k*side;int o=((k*NEAR_CELLS_+j)*NEAR_CELLS_+i)*3+way_;int up=NEAR_CELLS_*3;int out_=NEAR_CELLS_*NEAR_CELLS_*3;
         int a=self.lattice[o]*(side-fx)+self.lattice[o+3]*fx;int b=self.lattice[o+up]*(side-fx)+self.lattice[o+up+3]*fx;int c=self.lattice[o+out_]*(side-fx)+self.lattice[o+out_+3]*fx;int d=self.lattice[o+out_+up]*(side-fx)+self.lattice[o+out_+up+3]*fx;
         return ((a*(side-fy)+b*fy)/side*(side-fz)+(c*(side-fy)+d*fy)/side*fz)/side/side;}
-    void carry(Carved f,At_ h,int u){if(self.lattice.len()==0){self.spread_();}int ox=h.o.x;int oy=h.o.y;int oz=h.o.z;int half=CELLS_/2*CELL_*PER_MM;int most=(CELLS_-1)*CELL_*PER_MM-1;
+    void carry(Carved f,At_ h,int u){if(self.lattice.len()==0){self.spread_();}int ox=h.o.x;int oy=h.o.y;int oz=h.o.z;int half=NEAR_CELLS_/2*NEAR_CELL_*PER_MM;int most=(NEAR_CELLS_-1)*NEAR_CELL_*PER_MM-1;
         for(int i=0;i<f.pos.len();i+=3){int px=f.pos[i]-ox;int py=f.pos[i+1]-oy;int pz=f.pos[i+2]-oz;
             int x=((px*(h.x.x>>10)+py*(h.x.y>>10)+pz*(h.x.z>>10))>>10)*PER_MM/u+half;int y=((px*(h.y.x>>10)+py*(h.y.y>>10)+pz*(h.y.z>>10))>>10)*PER_MM/u+half;int z=((px*(h.z.x>>10)+py*(h.z.y>>10)+pz*(h.z.z>>10))>>10)*PER_MM/u+half;if(x<0||y<0||z<0||x>=most||y>=most||z>=most){continue;}
             int a=self.off_(x,y,z,0)*u/PER_MM;int b=self.off_(x,y,z,1)*u/PER_MM;int c=self.off_(x,y,z,2)*u/PER_MM;if(a==0&&b==0&&c==0){continue;}
             f.pos[i]=f.pos[i]+((a*(h.x.x>>10)+b*(h.y.x>>10)+c*(h.z.x>>10))>>20);int i1=i+1;f.pos[i1]=f.pos[i1]+((a*(h.x.y>>10)+b*(h.y.y>>10)+c*(h.z.y>>10))>>20);int i2=i+2;f.pos[i2]=f.pos[i2]+((a*(h.x.z>>10)+b*(h.y.z>>10)+c*(h.z.z>>10))>>20);}size_up(f);}
 }
-export Drawn_ drawn_to(Cast m,Sheet_ s,At_ h,int u,int far_){Drawn_ o=new Drawn_{far:far_,lattice:new List<int>(),at:new List<int>(),by:new List<int>()};List<int> near=new List<int>(64*64,-1);
+export SkullPull_ drawn_to(Cast m,FaceSheet s,At_ h,int u,int far_){SkullPull_ o=new SkullPull_{far:far_,lattice:new List<int>(),at:new List<int>(),by:new List<int>()};List<int> near=new List<int>(64*64,-1);
     for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));v=p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u);P3 w=s.way_of(v);int on=s.read(s.a,w,16,255)/256;if(on<100||(on>200&&v.y<34*PER_MM)||w.z<58*PER_MM){continue;}          // all of the forehead, since hair stands on it
         int key=(w.y>>14)*64+(w.x>>14);if(near[key]>=0){continue;}near[key]=1;int far=s.read(s.a,w,0,65535)/256*PER_MM/256;
         o.at.push(v.x);o.at.push(v.y);o.at.push(v.z);o.by.push(v.x*(far-w.z)/w.z);o.by.push((v.y+SHEET_LOW*PER_MM)*(far-w.z)/w.z);o.by.push(v.z*(far-w.z)/w.z);}
     return o;}
 // The shared head brought to the sheet's edge, first as a whole and then, for what is left over, nearer and nearer to it. What it gives back takes the hair along.
-export List<Drawn_> follows_(Cast m,Sheet_ s,At_ h,int u){List<Drawn_> l=new List<Drawn_>();if(s.eyes.len()==0){return l;}for(int far=70;far>12;far=far*55/100){Drawn_ d=drawn_to(m,s,h,u,far);d.carry(m.f,h,u);l.push(d);}return l;}
+export List<SkullPull_> skull_follows_(Cast m,FaceSheet s,At_ h,int u){List<SkullPull_> l=new List<SkullPull_>();if(s.eyes.len()==0){return l;}for(int far=70;far>12;far=far*55/100){SkullPull_ d=drawn_to(m,s,h,u,far);d.carry(m.f,h,u);l.push(d);}return l;}
 // How far teeth, gums and tongue go to lie behind the lips of a sheet: the edge of the upper teeth a little above the lower lip, and no more than 8 mm below the upper; their front 5 mm behind the skin of the lip.
-export P3 teeth_to_sheet(Carved teeth,Sheet_ s,At_ h,int u){int n=s.wide/2;int top=0;int low=0;int lip=0;for(int j=1;j<s.wide-1;j+=1){P3 q=sheet_place_(s,n,j);int y=q.y/256;if(y>-40*PER_MM||y< -120*PER_MM||((s.a[j*s.wide+n]>>24)&255)<128){continue;}if(low==0||y<low){low=y;}if(top==0||y>top){top=y;lip=q.z/256;}}if(top==0){return p3(0,0,0);}
+export P3 teeth_to_sheet(Carved teeth,FaceSheet s,At_ h,int u){int n=s.wide/2;int top=0;int low=0;int lip=0;for(int j=1;j<s.wide-1;j+=1){P3 q=sheet_place_(s,n,j);int y=q.y/256;if(y>-40*PER_MM||y< -120*PER_MM||((s.a[j*s.wide+n]>>24)&255)<128){continue;}if(low==0||y<low){low=y;}if(top==0||y>top){top=y;lip=q.z/256;}}if(top==0){return p3(0,0,0);}
     int far=0;int edge=0;for(int way_=0;way_<2;way_+=1){for(int v=0;v<teeth.pos.len();v+=3){P3 q=h.back(p3(teeth.pos[v],teeth.pos[v+1],teeth.pos[v+2]));if(m_abs(q.x)>8*u){continue;}int z=q.z*PER_MM/u;int y=q.y*PER_MM/u;if(way_==0){far=m_max(far,z);}else if(z>far-4*PER_MM){edge=m_min(edge,y);}}}
     far=0;for(int v=0;v<teeth.pos.len();v+=3){P3 q=h.back(p3(teeth.pos[v],teeth.pos[v+1],teeth.pos[v+2]));if(m_abs(q.x)<8*u&&q.y*PER_MM/u<edge+3*PER_MM){far=m_max(far,q.z*PER_MM/u);}}
     return p3(0,(m_max(low+5*PER_MM/2,top-8*PER_MM)-edge)*u/PER_MM,(lip-5*PER_MM-far)*u/PER_MM);}
-export void moved_in_(Carved f,At_ h,P3 by){P3 o=h.put(by.x,by.y,by.z);P3 d=less(o,h.o);for(int v=0;v<f.pos.len();v+=3){f.pos[v]=f.pos[v]+d.x;int b=v+1;f.pos[b]=f.pos[b]+d.y;int c=v+2;f.pos[c]=f.pos[c]+d.z;}size_up(f);}
+export void mouth_moved_(Carved f,At_ h,P3 by){P3 o=h.put(by.x,by.y,by.z);P3 d=less(o,h.o);for(int v=0;v<f.pos.len();v+=3){f.pos[v]=f.pos[v]+d.x;int b=v+1;f.pos[b]=f.pos[b]+d.y;int c=v+2;f.pos[c]=f.pos[c]+d.z;}size_up(f);}
