@@ -18,10 +18,13 @@ export struct Covering_ { List<Carved> l;List<List<int>> head;List<List<int>> ne
             for(int e=0;e<27;e+=1){int q=self.head[g][peg_(bx+e%3-1,by+e/3%3-1,bz+e/9-1)];while(q>=0){int o=q*3;int x=c.pos[o]-p.x;int y=c.pos[o+1]-p.y;int z=c.pos[o+2]-p.z;int d=x*x+y*y+z*z;if(d<near&&c.nor[o]*out.x+c.nor[o+1]*out.y+c.nor[o+2]*out.z>0){near=d;in_=c.grain[o+2];}q=self.next[g][q];}}
             if(in_>=100*PER_MM){in_-=100*PER_MM;}if(in_>=0){best=m_min(best,-in_);}}return best;}
 }
-const int PEGS=65536;const int PEG=9;const int NEAR_ENOUGH=448;      // pegs 16 mm apart, and 14 mm is near enough
+const int PEGS=65536;const int PEG=10;const int NEAR_ENOUGH=900;     // pegs 32 mm apart, and 28 mm is near enough: cloth spans the hollow beside a breast without lying in it
 int peg_(int x,int y,int z){return (x*7919+y*104729+z*1299709)&(PEGS-1);}
 export Covering_ nothing_on(){return new Covering_{l:new List<Carved>(),head:new List<List<int>>(),next:new List<List<int>>()};}
 // A leg warmer ends where the ankle does, in the rolls it settles in: whatever of it came down over the foot is drawn up again.
 export void settled_at_ankle(Carved f,At_ shin,int shank,int per){int end_=-shank+34*per;bool any=false;for(int i=0;i<f.pos.len();i+=3){P3 v=shin.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));if(v.y>=end_){continue;}any=true;int y=end_-m_min((end_-v.y)/5,20*per);
         int round_=m_max(whole_root_(v.x*v.x+v.z*v.z),1);int most=47*per;int now=m_min(round_,most);P3 q=shin.put(v.x*now/round_,y,v.z*now/round_);f.pos[i]=q.x;f.pos[i+1]=q.y;f.pos[i+2]=q.z;}
     if(any){List<int> n=slopes_of(f);for(int i=0;i<n.len();i+=1){f.nor[i]=n[i];}size_up(f);}}
+// What of somebody's skin lies well under a garment is not there to come through it. deep: how far in from the garment's edge that is.
+export void bared(Carved skin,Carved cloth,int deep){Covering_ on=nothing_on();on.over(cloth);int n=skin.pos.len()/3;List<bool> hid=new List<bool>(n,false);for(int k=0;k<n;k+=1){int o=k*3;hid[k]=on.at(p3(skin.pos[o],skin.pos[o+1],skin.pos[o+2]),p3(skin.nor[o],skin.nor[o+1],skin.nor[o+2]))< -deep;}
+    List<int> tri=new List<int>();List<int> whose=new List<int>();for(int t=0;t<skin.of_.len();t+=1){int a=skin.tri[t*3];int b=skin.tri[t*3+1];int c=skin.tri[t*3+2];if(hid[a]&&hid[b]&&hid[c]){continue;}tri.push(a);tri.push(b);tri.push(c);whose.push(skin.of_[t]);}skin.tri=tri;skin.of_=whose;}
