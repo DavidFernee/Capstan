@@ -16,6 +16,8 @@ P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/ha
 K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
 V = "lib/halyard/jpeg_write.cap"
 C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
+TO, BO, SO, DO, UO, NO, AO = ("lib/halyard/opus_" + n + ".cap" for n in ("tables", "bits", "shape", "bands", "share", "tones", "read"))
+L9 = "lib/halyard/film.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -171,6 +173,31 @@ BREAKS = [
     ("a film's index with no limit", W9, "    if (n > WEBM_INDEX) { return; }\n", ""),
     ("stepping over nothing for ever", W9, "        if (n < 1) { return webm_wait(w); }\n        webm_take(w, n);", "        webm_take(w, n);"),
     ("a film longer than any file", W9, "            if (at >= WEBM_FAR) { return webm_wrong(w, \"too_large\"); }\n", ""),
+    ("a table of the sound read past its end", TO, "if (at < 0 || at >= t.len()) { return 0; }\n    ByteInt v", "if (at < 0 || at > t.len()) { return 0; }\n    ByteInt v"),
+    ("a number of the sound read before the first", TO, "if (at < 0 || at >= x.len()) { return 0; }", "if (at >= x.len()) { return 0; }"),
+    ("a number of the sound with no limit", TO, "    if (v > most) { return most; }\n    if (v < -most)", "    if (v < -most)"),
+    ("a number of the sound put past the end", TO, "if (at < 0 || at >= x.len()) { return; }", "if (at < 0 || at > x.len()) { return; }"),
+    ("sound data read past the end", BO, "b.at < b.end && b.at < b.data.len()", "b.at < b.end"),
+    ("sound data read past the end, from behind", BO, "if (place < b.data.len()) { v = b.data.at(place); }", "v = b.data.at(place);"),
+    ("sound data read before the beginning, from behind", BO, "if (b.back < b.end - b.from) {", "if (b.back <= b.end - b.from) {"),
+    ("a range of nothing divided by", BO, "    if (part < 1) { return 0; }\n", ""),
+    ("a count of bits with no limit", BO, "if (b.used < 1099511627768) { b.used += 8; }", "b.used += 8;"),
+    ("a band divided by a sum of nothing", SO, "opus_between(1, 1099511627776, sum)", "opus_between(0, 1099511627776, sum)"),
+    ("a shape made whole that is nothing", SO, "    if (size < 1) { return; }\n", ""),
+    ("a shape's squares added past what a number holds", SO, "opus_make_whole(List<ByteInt> x, int at, int n, ByteInt gain) {", "opus_make_whole(List<ByteInt> x, int at, int n, ByteInt gain) {\n    n = n * 65536;"),
+    ("pulses moved up without end", SO, "opus_between(0, 6, (entry >>> 3) - 1)", "((entry >>> 3) - 1)"),
+    ("a band of no width", DO, "            if (n < 1 || n > 176) { return; }\n", ""),
+    ("bits left over that pile up", DO, "spare = opus_between(-1099511627776, 1099511627776, spare + opus_get", "spare = (spare + opus_get"),
+    ("bands asked for without end", UO, "                turn += 1;\n", ""),
+    ("bits shared among no bands", UO, "opus_between(1, 100, wide));\n        ByteInt rest", "wide);\n        ByteInt rest"),
+    ("a step in loudness that never ends", NO, "            turn += 1;\n", ""),
+    ("a sound moved down too far", NO, "ByteInt down = opus_between(10, 62, 42 - (level >> 24));", "ByteInt down = 42 - (level >> 24);"),
+    ("an echo from as far as a file likes", NO, "h.period = opus_between(0, 1022, (16 << octave) + opus_plain(b, 4 + octave) - 1);", "h.period = (16 << octave) + opus_plain(b, 4 + octave) - 1;"),
+    ("a sound packet with no first byte", AO, "    if (data.len() < 1) { return \"truncated\"; }\n", ""),
+    ("more moments of a sound than there is room for", AO, "    if (o.moments + n > OPUS_MOST_MOMENTS) { return; }\n", ""),
+    ("a sound packet of no frames", AO, "if (frames < 1 || frames > 48)", "if (frames > 48)"),
+    ("bytes to pass over that never end", AO, "            at += 1;\n            if (pad", "            if (pad"),
+    ("a time in the sound with no limit", L9, "film.sound_next = opus_between(-FILM_FAR, FILM_FAR, place + moments);", "film.sound_next = place * 64;"),
 ]
 
 

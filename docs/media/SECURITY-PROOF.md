@@ -67,7 +67,7 @@ which claims hold and for which decoder.
    A note may also set limits on every item a list holds; then each write to that list is shown to keep it.
 4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
    bits of two numbers can be. Each is proved in general form in the same file.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 154 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 179 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
@@ -76,7 +76,7 @@ caller is shown to give it what it needs. A function that calls itself is refuse
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
 statements: that is the reading, about 1,850 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 154 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 179 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -92,12 +92,13 @@ evidence that it does not; they are not a proof.
 | FLAC music (`flac_read.cap`) | proved | in part | in part | by the reading | in part | checked each time |
 | Writing the clean copy (`pack.cap`, `png_write.cap`, `jpeg_write.cap`, `flac_write.cap`, `rebuild.cap`) | proved | in part | in part | by the reading | - | - |
 | VP9 film (`video.cap`, `vp9_*.cap`) | proved | in part | in part | by the reading | in part | not yet |
+| Opus music, the sound in film (`opus_*.cap`) | proved | in part | in part | by the reading | - | not yet |
 | WebM, in pieces as it arrives (`webm_read.cap`), and the player (`film.cap`) | proved | in part | in part | by the reading | - | not yet |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 460 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
-  the three `shanty_flac` functions, the `vp9_`, `webm_` and `film_` calls can reach, and the writers behind
-  `halyard_rebuild_picture` and `halyard_rebuild_music`: 4,732 different statements. It takes for granted that there is memory for the lists and buffers.
+- **HP-1** covers 616 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
+  the three `shanty_flac` functions, the `vp9_`, `opus_`, `webm_` and `film_` calls can reach, and the writers behind
+  `halyard_rebuild_picture` and `halyard_rebuild_music`: 6,451 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
   no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
   code checks it), and how long the lists of codes grow.
@@ -144,6 +145,11 @@ lossless), every sample exact, and about 15,000 damaged clips decoded side by si
 thousand came out different: numbers that pass 16 bits, which the format forbids and where decoders may differ. WebM against
 FFmpeg's reader on nine files, handed over in three sizes of piece: every packet the same, in the same order; times differ by the sound's
 7 ms lead, which FFmpeg takes off. Of 6 million damaged WebM files, none stopped the reader.
+
+Opus against libopus on 47 made pieces (one and two speakers, every length of frame from 2.5 to 120 ms, 24 to 500 kbit/s):
+no number more than 1 of 65,536 away. About 500,000 damaged sound packets were given to one decoder after another,
+and about 20,000 damaged films with sound were played with skipping. None stopped the decoder. Opus has a second way of
+carrying sound, made for speech at low rates. Halyard refuses it by name and goes on showing the pictures.
 
 Clean copies: about 600 made files were rebuilt. Python's zlib, libpng (through Pillow) and libFLAC opened each PNG and FLAC
 copy to exactly what Halyard had opened; libjpeg-turbo opened 262 JPEG files and their JPEG copies to the same

@@ -13,7 +13,8 @@
 | Other PCM containers | RF64, WAVE64, AIFF, AU, CAF | Uncompressed and archival audio | Target |
 | FLAC | RFC 9639, 4 to 24 bits, 1 to 8 channels, whole or a frame at a time; tags and pictures left behind; MD5 not checked | Archival, production | Capstan prototype in `lib/halyard/flac_read.cap`; checked against made pieces and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
 | Other lossless | ALAC, WavPack, Monkey's Audio | Archival, production | Target |
-| Lossy | MP3, AAC, Vorbis, Opus | Consumer and streaming | Target |
+| Opus | RFC 6716 and 8251, the part that carries music, one or two speakers, every packing; the part for speech at low rates refused | Sound in web film | Capstan prototype in `lib/halyard/opus_read.cap`; checked against libopus ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| Other lossy | MP3, AAC, Vorbis | Consumer and streaming | Target |
 | Broadcast/pro | BWF, ADM metadata, AC-3, E-AC-3, DTS | Broadcast and delivery | Target |
 | High-resolution | DSD/DSF/DFF, DXD | Specialist audio | Target |
 | Event/music | MIDI 1.0, MIDI 2.0, MOD, XM, IT, S3M | Synthesis and tracker music | Target |
@@ -25,7 +26,7 @@
 | Family | Formats / codecs | Intended use | Initial status |
 |---|---|---|---|
 | Containers | MP4/ISO BMFF, QuickTime MOV, Matroska (other codecs), AVI, MPEG-TS | Packaging and tracks | Target |
-| WebM | Matroska in its web form, read in pieces as they arrive; VP9 pictures; index for skipping; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; sound (Opus) not decoded yet |
+| WebM | Matroska in its web form, read in pieces as they arrive; VP9 pictures; index for skipping; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; plays with its Opus sound |
 | VP9 | Profile 0: 8 bits, colours at half size, up to 8,912,896 dots a picture | Film on the web | Capstan prototype in `lib/halyard/vp9_read.cap`; checked against libvpx |
 | Modern video | AV1, AVC/H.264, HEVC/H.265, VVC/H.266 | General and high-efficiency video | Target |
 | Open/legacy video | VP8, Theora, MPEG-1/2, Cinepak, Indeo, RealVideo | Compatibility and archival | Target |

@@ -15,6 +15,7 @@ const int OPUS_LOW = 0 - 469762048;             // as quiet as a band can be, 2 
 export struct OpusTones {
     OpusShape s;
     OpusTurns t;
+    OpusShares q;
     List<ByteInt> past;     // for each channel 1,100 moments that were given already, the frame, and 120 more
     List<ByteInt> fades;    // the end of the last frame, for each channel
     List<ByteInt> held;
@@ -32,7 +33,7 @@ export struct OpusTones {
 
 export OpusTones opus_tones_new() {
     OpusTones o = new OpusTones{
-        s: opus_shape(), t: opus_turns(), past: opus_zeros(4360), fades: opus_zeros(240), held: opus_zeros(2), levels: opus_zeros(42), before: opus_zeros(42),
+        s: opus_shape(), t: opus_turns(), q: opus_sharing(), past: opus_zeros(4360), fades: opus_zeros(240), held: opus_zeros(2), levels: opus_zeros(42), before: opus_zeros(42),
         earlier: opus_zeros(42), tones: opus_zeros(1920), period: 0, period_old: 0, gain: 0, gain_old: 0, taps: 0, taps_old: 0
     };
     opus_tones_reset(o);
@@ -72,18 +73,24 @@ ByteInt opus_step_of(OpusBits b, ByteInt zero, ByteInt keeps) {
         n = 1;
         low = zero;
         wide = ((((32736 - zero) * (16384 - keeps)) >> 15) & 32767) + 1;
-        //! keeps 0 <= low, low <= 32768, 1 <= wide, wide <= 32768, 1 <= n, n <= turn + 1
-        for (int turn = 0; turn < 4096; turn += 1) {
+        Tainted bool more = true;
+        int turn = 0;
+        //! keeps 0 <= low, low <= 32768, 1 <= wide, wide <= 32768, 1 <= n, n <= turn + 1, 0 <= turn, turn <= 4096
+        //! falls 4096 - turn
+        while (more && turn < 4096) {
+            turn += 1;
+            more = false;
             if (wide > 1 && got >= low + 2 * wide) {
                 low = opus_between(0, 32768, low + 2 * wide);
                 wide = opus_between(1, 32768, (((2 * wide - 2) * keeps) >>> 15) + 1);
                 n += 1;
-            } else { break; }
+                more = true;
+            }
         }
         if (wide <= 1) {
-            ByteInt more = opus_between(0, 32767, (got - low) >> 1);
-            n += more;
-            low = opus_between(0, 32768, low + 2 * more);
+            ByteInt further = opus_between(0, 32767, (got - low) >> 1);
+            n += further;
+            low = opus_between(0, 32768, low + 2 * further);
         }
         if (got < low + wide) { n = -n; } else { low = opus_between(0, 32768, low + wide); }
     }
@@ -127,11 +134,11 @@ void opus_levels(OpusTones o, int first, int past, int length, int channels, Byt
 }
 
 // Halves the steps of a band's loudness as often as it has bits for.
-void opus_finer_levels(OpusTones o, OpusShares q) {
+void opus_finer_levels(OpusTones o) {
     for (int band = 0; band < 21; band += 1) {
-        for (int c = 0; c < q.channels; c += 1) {
-            if (band >= q.first && band < q.past && c <= 1) {
-                ByteInt n = opus_between(0, 24, opus_get(q.fine, band, 8));
+        for (int c = 0; c < o.q.channels; c += 1) {
+            if (band >= o.q.first && band < o.q.past && c <= 1) {
+                ByteInt n = opus_between(0, 24, opus_get(o.q.fine, band, 8));
                 if (n > 0) {
                     ByteInt v = opus_plain(o.s.bits, n);
                     opus_louder(o, c * 21 + band, (((2 * v + 1) * 8388608) >>> n) - 8388608);
@@ -141,26 +148,26 @@ void opus_finer_levels(OpusTones o, OpusShares q) {
     }
 }
 
-//! needs 0 - 1099511627776 <= more, more <= 1099511627776
+//! needs 0 - 1125899906842624 <= more, more <= 1125899906842624
 void opus_louder(OpusTones o, int at, ByteInt more) { opus_put(o.levels, at, opus_between(OPUS_LOW, 1073741824, opus_get(o.levels, at, 1073741824) + more)); }
 
 // The bits left at the end halve them once more, first where the sharing was least fair.
 //! needs 0 <= total, total <= 1099511627776
-void opus_last_levels(OpusTones o, OpusShares q, ByteInt total) {
+void opus_last_levels(OpusTones o, ByteInt total) {
     ByteInt left = total - opus_used(o.s.bits);
     //! keeps left <= 1099511627816
     for (int turn = 0; turn < 42; turn += 1) {
         int band = turn % 21;
-        if (band >= q.first && band < q.past && left >= q.channels) {
-            ByteInt fine = opus_between(0, 24, opus_get(q.fine, band, 1048576));
-            if (fine < 8 && opus_get(q.last, band, 1) == turn / 21) {
-                for (int c = 0; c < q.channels; c += 1) {
+        if (band >= o.q.first && band < o.q.past && left >= o.q.channels) {
+            ByteInt fine = opus_between(0, 24, opus_get(o.q.fine, band, 1048576));
+            if (fine < 8 && opus_get(o.q.last, band, 1) == turn / 21) {
+                for (int c = 0; c < o.q.channels; c += 1) {
                     if (c <= 1) {
                         ByteInt v = opus_plain(o.s.bits, 1);
                         opus_louder(o, c * 21 + band, ((2 * v - 1) * 8388608) >> (fine + 1));
                     }
                 }
-                left -= q.channels;
+                left -= o.q.channels;
             }
         }
     }
@@ -177,26 +184,25 @@ ByteInt opus_below_one(ByteInt v) {
 
 // ---- noise where a loud moment left a hole --------------------------------------------
 
-//! needs 0 <= band, band <= 20
-void opus_fill_holes(OpusTones o, OpusShares q) {
+void opus_fill_holes(OpusTones o) {
     for (int band = 0; band < 21; band += 1) {
-        if (band >= q.first && band < q.past) {
-            int at = opus_begins(o.s, band, q.length);
-            int n = opus_begins(o.s, band + 1, q.length) - at;
+        if (band >= o.q.first && band < o.q.past) {
+            int at = opus_begins(o.s, band, o.q.length);
+            int n = opus_begins(o.s, band + 1, o.q.length) - at;
             if (n >= 1 && n <= 176) {
-                ByteInt deep = opus_between(0, 1048576, (1 + opus_get(q.plan.shares, band, 1048576)) / n);
+                ByteInt deep = opus_between(0, 1000, (1 + opus_get(o.q.plan.shares, band, 1048576)) / n);
                 ByteInt most = opus_below_one(-(deep * 2097152)) >>> 1;
-                for (int c = 0; c < q.channels; c += 1) { if (c <= 1) { opus_fill_band(o, q, band, c, at, n, most); } }
+                for (int c = 0; c < o.q.channels; c += 1) { if (c <= 1) { opus_fill_band(o, band, c, at, n, most); } }
             }
         }
     }
 }
 
 //! needs 0 <= band, band <= 20, 0 <= c, c <= 1, 0 <= at, at <= 800, 1 <= n, n <= 176, 0 <= most, most <= 1073741824
-void opus_fill_band(OpusTones o, OpusShares q, int band, int c, int at, int n, ByteInt most) {
+void opus_fill_band(OpusTones o, int band, int c, int at, int n, ByteInt most) {
     ByteInt one = opus_get(o.before, c * 21 + band, 1073741824);
     ByteInt two = opus_get(o.earlier, c * 21 + band, 1073741824);
-    if (q.channels == 1) {
+    if (o.q.channels == 1) {
         if (opus_get(o.before, 21 + band, 1073741824) > one) { one = opus_get(o.before, 21 + band, 1073741824); }
         if (opus_get(o.earlier, 21 + band, 1073741824) > two) { two = opus_get(o.earlier, 21 + band, 1073741824); }
     }
@@ -204,13 +210,13 @@ void opus_fill_band(OpusTones o, OpusShares q, int band, int c, int at, int n, B
     ByteInt rise = opus_get(o.levels, c * 21 + band, 1073741824) - one;
     if (rise < 0) { rise = 0; }
     ByteInt loud = opus_below_one(-rise) * 2;
-    if (q.length == 3) { loud = (loud * 1518500250) >>> 30; }
+    if (o.q.length == 3) { loud = (loud * 1518500250) >>> 30; }
     if (loud > most) { loud = most; }
     loud = loud * 1048576 / opus_between(1, 2147483648, opus_root(n * 1099511627776));
     loud = loud >>> 6;
-    int blocks = 1 << q.length;
+    int blocks = 1 << o.q.length;
     int each = n / blocks;
-    ByteInt mask = opus_get(q.plan.marks, c * 21 + band, 65535) & 65535;
+    ByteInt mask = opus_get(o.q.plan.marks, c * 21 + band, 65535) & 65535;
     ByteInt filled = 0;
     for (int k = 0; k < blocks; k += 1) {
         if (k <= 7) {
@@ -230,18 +236,18 @@ void opus_fill_band(OpusTones o, OpusShares q, int band, int c, int at, int n, B
 // ---- from tones to sound --------------------------------------------------------------
 
 // The shapes with their loudness, as tones.
-void opus_loud_tones(OpusTones o, OpusShares q, bool silent) {
+void opus_loud_tones(OpusTones o, bool silent) {
     opus_clear(o.tones, 0, 1920);
     if (silent) { return; }
-    for (int c = 0; c < q.channels; c += 1) {
+    for (int c = 0; c < o.q.channels; c += 1) {
         for (int band = 0; band < 21; band += 1) {
-            if (band >= q.first && band < q.past && c <= 1) {
+            if (band >= o.q.first && band < o.q.past && c <= 1) {
                 ByteInt level = opus_get(o.levels, c * 21 + band, 1073741824) + opus_int(o.s.tables.usual, band, 127) * 1048576;
                 level = opus_between(-536870912, 536870912, level);
                 ByteInt loud = opus_power((level & 16777215) * 64);
                 ByteInt down = opus_between(10, 62, 42 - (level >> 24));
-                int from = c * 960 + opus_begins(o.s, band, q.length);
-                int to = c * 960 + opus_begins(o.s, band + 1, q.length);
+                int from = c * 960 + opus_begins(o.s, band, o.q.length);
+                int to = c * 960 + opus_begins(o.s, band + 1, o.q.length);
                 for (int i = from; i < to; i += 1) { opus_put(o.tones, i, (opus_get(o.s.shape, i, 67108864) * loud) >> down); }
             }
         }
@@ -277,7 +283,7 @@ void opus_to_moments(OpusTones o, int c, int size, bool short) {
 }
 
 // How much of the moments 0, 1 and 2 away from one period ago the filter adds, in units of 1/2^22.
-//! needs 0 <= taps, taps <= 2, 0 <= gain, gain <= 24576
+//! needs 0 <= taps, taps <= 2, 0 <= which, which <= 2, 0 <= gain, gain <= 24576
 //! gives 0 <= result, result <= 4194304
 ByteInt opus_tap(OpusTones o, ByteInt taps, int which, ByteInt gain) {
     ByteInt v = opus_entry(o.s.tables.few, OPUS_TAPS + taps * 3 + which, 32767);
@@ -314,7 +320,7 @@ void opus_repeats(OpusTones o, int at, int n, ByteInt from, ByteInt to, ByteInt 
     }
 }
 
-//! needs 0 <= a, a <= 4194304, 0 <= b, b <= 4194304, 0 <= c, c <= 4194304
+//! needs 0 <= a, a <= 4194304, 0 <= b, b <= 4194304, 0 <= c, c <= 4194304, 0 - 4096 <= at, at <= 8192
 //! gives 0 - 1099511627776 <= result, result <= 1099511627776
 ByteInt opus_echo(List<ByteInt> x, int at, ByteInt a, ByteInt b, ByteInt c) {
     ByteInt v = (opus_get(x, at, OPUS_LOUD) * a) >> 22;
@@ -357,7 +363,7 @@ OpusHints opus_hints(OpusTones o, int first, int length, ByteInt total) {
 
 // Which bands have finer tones in fewer blocks, or coarser ones in more.
 //! needs 0 <= total, total <= 1099511627776, 0 <= length, length <= 3
-void opus_changes(OpusTones o, OpusShares q, ByteInt total, int length, bool short) {
+void opus_changes(OpusTones o, ByteInt total, int length, bool short) {
     OpusBits b = o.s.bits;
     ByteInt left = total;
     ByteInt chance = 4;
@@ -368,12 +374,12 @@ void opus_changes(OpusTones o, OpusShares q, ByteInt total, int length, bool sho
     ByteInt any = 0;
     //! keeps 1 <= chance, chance <= 5, 0 <= now, now <= 1, 0 <= any, any <= 1
     for (int band = 0; band < 21; band += 1) {
-        if (band >= q.first && band < q.past) {
+        if (band >= o.q.first && band < o.q.past) {
             if (opus_used(b) + chance <= left) {
                 now = (now ^ opus_yes(b, chance)) & 1;
                 if (now == 1) { any = 1; }
             }
-            opus_put(q.plan.changes, band, now);
+            opus_put(o.q.plan.changes, band, now);
             chance = 5;
             if (short) { chance = 4; }
         }
@@ -385,8 +391,8 @@ void opus_changes(OpusTones o, OpusShares q, ByteInt total, int length, bool sho
         if (opus_entry(o.s.tables.few, row + any, 6) != opus_entry(o.s.tables.few, row + 2 + any, 6)) { other = opus_yes(b, 1); }
     }
     for (int band = 0; band < 21; band += 1) {
-        ByteInt which = row + 2 * other + opus_get(q.plan.changes, band, 1);
-        opus_put(q.plan.changes, band, opus_entry(o.s.tables.few, which, 6) - 3);
+        ByteInt which = row + 2 * other + opus_get(o.q.plan.changes, band, 1);
+        opus_put(o.q.plan.changes, band, opus_entry(o.s.tables.few, which, 6) - 3);
     }
 }
 
@@ -408,25 +414,25 @@ export void opus_tones_frame(OpusTones o, ByteInt bytes, int first, int past, in
     bool silent = false;
     if (h.silent == 1) { silent = true; }
     opus_levels(o, first, past, size, channels, opus_between(0, 1, h.fresh), total);
-    OpusShares q = opus_shares_of(o.s, first, past, size, channels);
-    opus_changes(o, q, total, size, short);
+    opus_shares_begin(o.s, o.q, first, past, size, channels);
+    opus_changes(o, total, size, short);
     o.s.spread = 2;
     if (opus_used(b) + 4 <= total) { o.s.spread = opus_answer(b, o.s.tables.few, OPUS_SPREADS, 5); }
-    ByteInt fine = opus_read_extra(q, total * 8);
+    ByteInt fine = opus_read_extra(o.s, o.q, total * 8);
     ByteInt tilt = 5;
     if (opus_used_finely(b) + 48 <= fine) { tilt = opus_between(0, 10, opus_answer(b, o.s.tables.few, OPUS_TILTS, 7)); }
     ByteInt left = total * 8 - opus_used_finely(b) - 1;
     ByteInt filling = 0;
     if (short && size >= 2 && left >= (size + 2) * 8) { filling = 8; }
-    opus_share_out(q, tilt, opus_between(0, 1099511627776, left - filling));
-    opus_finer_levels(o, q);
-    q.plan.total = opus_between(0, 1099511627776, total * 8 - filling);
-    opus_all_bands(o.s, q.plan, first, past, size, short, channels == 2);
+    opus_share_out(o.s, o.q, tilt, opus_between(0, 1099511627776, left - filling));
+    opus_finer_levels(o);
+    o.q.plan.total = opus_between(0, 1099511627776, total * 8 - filling);
+    opus_all_bands(o.s, o.q.plan, first, past, size, short, channels == 2);
     ByteInt fill = 0;
     if (filling > 0) { fill = opus_plain(b, 1); }
-    opus_last_levels(o, q, total);
-    if (fill == 1) { opus_fill_holes(o, q); }
-    opus_loud_tones(o, q, silent);
+    opus_last_levels(o, total);
+    if (fill == 1) { opus_fill_holes(o); }
+    opus_loud_tones(o, silent);
     if (silent) { for (int i = 0; i < 42; i += 1) { opus_put(o.levels, i, OPUS_LOW); } }
     opus_heard_frame(o, h, size, short, channels, speakers);
     opus_remember(o, first, past, channels, short);

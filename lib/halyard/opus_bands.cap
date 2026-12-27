@@ -302,7 +302,7 @@ ByteInt opus_channel(OpusShape s, int band, int at, int n, ByteInt bits, int who
     // Fewer blocks with finer tones, or more blocks with coarser ones.
     int joined = 0;
     int parted = 0;
-    //! keeps 1 <= blocks, blocks <= 8, joined == i, 0 <= has, has <= 65535
+    //! keeps 1 <= blocks, blocks <= 8, 0 <= joined, joined <= i, 0 <= has, has <= 65535
     for (int i = 0; i < 3; i += 1) {
         if (i < change) {
             if (lent >= 0) { opus_sum_pairs(s.lent, 0, n >>> i, 1 << i); }
@@ -310,7 +310,7 @@ ByteInt opus_channel(OpusShape s, int band, int at, int n, ByteInt bits, int who
             joined += 1;
             blocks = blocks / 2;
             if (blocks < 1) { blocks = 1; }
-        } else { break; }
+        }
     }
     //! keeps 1 <= blocks, blocks <= 16, parted <= i, 0 <= parted, 0 <= has, has <= 65535
     for (int i = 0; i < 3; i += 1) {
@@ -372,6 +372,7 @@ void opus_left_right(OpusShape s, int at, int n, ByteInt loud) {
         ByteInt a = opus_get(s.shape, at + i, 67108864);
         ByteInt b = opus_get(s.shape, at + 960 + i, 67108864);
         across += a * b;
+        if (b < 0) { b = -b; }
         side += b * b;
     }
     across = (across >> 15) * loud;
@@ -496,19 +497,106 @@ ByteInt opus_lenders(OpusShape s, OpusPlan p, int channel, int length, int low, 
     return mask;
 }
 
-// Lets the second band borrow all it needs of the first, by repeating the end of what the first keeps.
+// Lets the second band, which has n tones, borrow all it needs of the first, which has `width`, by repeating the end
+// of what the first keeps.
+//! needs 0 <= start, start <= 800, 1 <= n, n <= 176
+void opus_repeat_both(OpusShape s, int start, int width, int n) {
+    if (width < 0 || width >= n) { return; }
+    opus_repeat(s, start, width, n - width);
+    opus_repeat(s, 960 + start, width, n - width);
+}
+
+// Repeats the last `more` of n kept tones after them.
 //! needs 0 <= at, at <= 1920, 0 <= n, n <= 176, 0 <= more, more <= 176
 void opus_repeat(OpusShape s, int at, int n, int more) {
     for (int i = 0; i < more; i += 1) { opus_put(s.kept, at + n + i, opus_get(s.kept, at + n - more + i, 67108864)); }
+}
+
+// Where a band may borrow its shape from, or -1. `lender` is the last band worth borrowing from.
+//! needs 0 <= lender, lender <= 20, 0 <= length, length <= 3, 1 <= n, n <= 176, 0 <= start, start <= 800
+//! gives 0 - 1 <= result, result <= 800
+int opus_lent_from(OpusShape s, int lender, int length, int n, int start, Tainted bool may) {
+    if (lender == 0 || !may) { return -1; }
+    int from = opus_begins(s, lender, length) - n;
+    if (from < start) { return start; }
+    return from;
+}
+
+// Makes both channels lend the middle of the two, up to a place.
+//! needs 0 <= start, to <= 800
+void opus_lend_middle(OpusShape s, int start, int to) {
+    for (int i = start; i < to; i += 1) { opus_put(s.kept, i, (opus_get(s.kept, i, 67108864) + opus_get(s.kept, i + 960, 67108864)) >> 1); }
+}
+
+// The bits for a band: its share, and a part of what is left over from the bands before.
+//! needs 0 <= band, band <= 20, 0 - 1099511627776 <= spare, spare <= 1099511627776
+//! gives 0 <= result, result <= 16383
+ByteInt opus_bits_for(OpusShape s, OpusPlan p, int band, ByteInt spare) {
+    if (band >= p.coded) { return 0; }
+    ByteInt over = opus_between(1, 3, opus_between(0, 21, p.coded) - band);
+    ByteInt bits = opus_between(0, 16383, opus_get(p.shares, band, 1048576) + opus_between(-1099511627776, 1099511627776, spare / over));
+    if (bits > s.left + 1) { return opus_between(0, 16383, s.left + 1); }
+    return bits;
+}
+
+// Reads one band of one or both channels, from place `at`. It may borrow from place `from`, where that is not -1.
+//! needs 0 <= band, band <= 20, 0 <= at, at <= 800, 1 <= n, n <= 176, 1 <= blocks, blocks <= 8, 0 - 1 <= from, from <= 800, 0 <= length, length <= 3
+//! needs 0 <= bits, bits <= 16383
+void opus_one_band(OpusShape s, OpusPlan p, int band, int at, int n, ByteInt bits, int blocks, int from, int length, bool two, ByteInt apart) {
+    ByteInt mask = (1 << blocks) - 1;
+    ByteInt mask_two = mask;
+    if (from >= 0) {
+        mask = opus_lenders(s, p, 0, length, from, from + n, band);
+        mask_two = opus_lenders(s, p, 1, length, from, from + n, band);
+    }
+    int change = opus_change(p, band);
+    if (n < 2) {
+        opus_single(s, at);
+        opus_put(s.kept, at, opus_get(s.shape, at, 67108864) >> 4);
+        if (two) {
+            opus_single(s, at + 960);
+            opus_put(s.kept, at + 960, opus_get(s.shape, at + 960, 67108864) >> 4);
+        }
+        opus_mark(p, band, 1, 1);
+        return;
+    }
+    if (!two) {
+        mask = opus_channel(s, band, at, n, bits, blocks, change, from, at, length, mask, 1073741824);
+        opus_mark(p, band, mask, mask);
+        return;
+    }
+    if (apart != 1) {
+        mask = opus_both(s, band, at, n, bits, blocks, change, from, at, length, mask | mask_two, band >= p.one_from);
+        opus_mark(p, band, mask, mask);
+        return;
+    }
+    int from_two = -1;
+    if (from >= 0) { from_two = from + 960; }
+    mask = opus_channel(s, band, at, n, bits / 2, blocks, change, from, at, length, mask, 1073741824);
+    mask_two = opus_channel(s, band, at + 960, n, bits / 2, blocks, change, from_two, at + 960, length, mask_two, 1073741824);
+    opus_mark(p, band, mask, mask_two);
+}
+
+//! needs 0 <= band, band <= 20
+void opus_mark(OpusPlan p, int band, ByteInt one, ByteInt two) {
+    opus_put(p.marks, band, one);
+    opus_put(p.marks, 21 + band, two);
+}
+
+// By how much a band's blocks are fewer, or, below 0, more.
+//! needs 0 <= band, band <= 20
+//! gives 0 - 3 <= result, result <= 3
+int opus_change(OpusPlan p, int band) {
+    ByteInt v = opus_get(p.changes, band, 3);
+    if (v < 0) { return -opus_small(-v, 3); }
+    return opus_small(v, 3);
 }
 
 // Reads the bands from `first` to before `past`.
 //! needs 0 <= first, first <= 20, past <= 21, 0 <= length, length <= 3, 0 <= p.total, p.total <= 1099511627776
 export void opus_all_bands(OpusShape s, OpusPlan p, int first, int past, int length, bool short, bool two) {
     int blocks = 1;
-    if (short && length == 1) { blocks = 2; }
-    if (short && length == 2) { blocks = 4; }
-    if (short && length == 3) { blocks = 8; }
+    if (short) { blocks = 1 << length; }
     ByteInt spare = opus_between(-1099511627776, 1099511627776, p.spare);
     ByteInt apart = p.apart;
     int lender = 0;
@@ -521,65 +609,18 @@ export void opus_all_bands(OpusShape s, OpusPlan p, int first, int past, int len
             int n = opus_begins(s, band + 1, length) - at;
             if (n < 1 || n > 176) { return; }
             ByteInt used = opus_used_finely(s.bits);
-            if (band != first) { spare -= used; }
+            if (band != first) { spare = opus_between(-1099511627776, 1099511627776, spare - used); }
             s.left = opus_between(-1099511627776, 1099511627776, p.total - used - 1);
-            ByteInt share = opus_get(p.shares, band, 1048576);
-            ByteInt bits = 0;
-            if (band < p.coded) {
-                ByteInt over = opus_between(1, 3, p.coded - band);
-                bits = opus_between(0, 16383, share + spare / over);
-                if (bits > s.left + 1) { bits = opus_between(0, 16383, s.left + 1); }
-            }
+            ByteInt bits = opus_bits_for(s, p, band, spare);
             if ((at - n >= start || band == first + 1) && (moving == 1 || lender == 0)) { lender = band; }
-            if (band == first + 1) {
-                int width = at - start;
-                int more = n - width;
-                if (more > 0 && width <= 176) {
-                    opus_repeat(s, start, width, more);
-                    opus_repeat(s, 960 + start, width, more);
-                }
-            }
-            int change = opus_small(opus_get(p.changes, band, 3), 3) - opus_small(-opus_get(p.changes, band, 3), 3);
-            ByteInt mask = (1 << blocks) - 1;
-            ByteInt mask_two = mask;
-            int from = -1;
-            int from_two = -1;
-            if (lender != 0 && (s.spread != 3 || blocks > 1 || change < 0)) {
-                from = opus_begins(s, lender, length) - n;
-                if (from < start) { from = start; }
-                from_two = from + 960;
-                mask = opus_lenders(s, p, 0, length, from, from + n, band);
-                mask_two = mask;
-                if (two) { mask_two = opus_lenders(s, p, 1, length, from, from + n, band); }
-            }
+            if (band == first + 1) { opus_repeat_both(s, start, at - start, n); }
             if (apart == 1 && band >= p.one_from) {
                 apart = 0;
-                for (int i = start; i < at; i += 1) {
-                    if (i <= 960) { opus_put(s.kept, i, (opus_get(s.kept, i, 67108864) + opus_get(s.kept, i + 960, 67108864)) >> 1); }
-                }
+                opus_lend_middle(s, start, at);
             }
-            if (n == 1) {
-                opus_single(s, at);
-                opus_put(s.kept, at, opus_get(s.shape, at, 67108864) >> 4);
-                mask = 1;
-                mask_two = 1;
-                if (two) {
-                    opus_single(s, at + 960);
-                    opus_put(s.kept, at + 960, opus_get(s.shape, at + 960, 67108864) >> 4);
-                }
-            } else if (two && apart == 1) {
-                mask = opus_channel(s, band, at, n, bits / 2, blocks, change, from, at, length, mask, 1073741824);
-                mask_two = opus_channel(s, band, at + 960, n, bits / 2, blocks, change, from_two, at + 960, length, mask_two, 1073741824);
-            } else if (two) {
-                mask = opus_both(s, band, at, n, bits, blocks, change, from, at, length, mask | mask_two, band >= p.one_from);
-                mask_two = mask;
-            } else {
-                mask = opus_channel(s, band, at, n, bits, blocks, change, from, at, length, mask, 1073741824);
-                mask_two = mask;
-            }
-            opus_put(p.marks, band, mask);
-            opus_put(p.marks, 21 + band, mask_two);
-            spare = opus_between(-1099511627776, 1099511627776, spare + share + used);
+            int from = opus_lent_from(s, lender, length, n, start, s.spread != 3 || blocks > 1 || opus_change(p, band) < 0);
+            opus_one_band(s, p, band, at, n, bits, blocks, from, length, two, apart);
+            spare = opus_between(-1099511627776, 1099511627776, spare + opus_get(p.shares, band, 1048576) + used);
             moving = 0;
             if (bits > n * 8) { moving = 1; }
         }

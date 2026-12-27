@@ -30,7 +30,7 @@ export const int FILM_SOUND = 5;
 
 const int FILM_LATE = 480;                      // sound this near to where the last ended goes straight on, 10 ms
 const int FILM_SETTLE = 3840;                   // how much sound to leave out after a skip, 80 ms (RFC 7845)
-const ByteInt FILM_FAR = 1152921504606846976;
+const int FILM_FAR = 288230376151711744;
 
 //! always 0 <= time, time <= 4611686018427387903, 0 <= sound_from, sound_from <= 5760, 0 <= sound_to, sound_to <= 5760
 //! always 0 - FILM_FAR <= sound_place, sound_place <= FILM_FAR, 0 - FILM_FAR <= sound_next, sound_next <= FILM_FAR, 0 - FILM_FAR <= quiet_to, quiet_to <= FILM_FAR
@@ -168,7 +168,7 @@ export int film_speakers(Film film) { return opus_speakers(film.sound); }
 export void film_sound(Film film, ByteBuffer out) {
     int size = opus_speakers(film.sound) * 2;
     int all = opus_moments(film.sound) * size;
-    //! keeps i <= 23040
+    //! keeps out.len() == i
     for (ByteInt i = out.len(); i < all; i += 1) { out.push(0); }
     ByteInt from = film.sound_from * size;
     ByteInt to = film.sound_to * size;
@@ -179,7 +179,7 @@ export void film_sound(Film film, ByteBuffer out) {
 //! gives 0 <= result, result <= 4611686018427387903
 export ByteInt film_sound_time(Film film) {
     if (film.sound_place < 0) { return 0; }
-    return (film.sound_place / 48) * 1000 + ((film.sound_place % 48) * 1000) / 48;
+    return opus_between(0, 4611686018427387903, (film.sound_place / 48) * 1000 + ((film.sound_place % 48) * 1000) / 48);
 }
 
 // Whether the film has a sound track.
@@ -288,4 +288,71 @@ test "a film that breaks off says so, and what came before was shown" {
         if (film_next(film) == FILM_PICTURE) { shown += 1; }
     }
     assert(shown == 4 && film_why(film) == "truncated" && film_next(film) == FILM_WRONG);
+}
+
+// An invented film of two plain pictures and a fifth of a second of music, written by an independent program.
+List<string> film_test_music_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d428781044285810218538067010000000000055b114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81c64dbb8c53ab841254c36753ac8201724dbb8c53ab841c53bb6b53ac8202");
+    v.push("1dec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966a02ad7b1830f42");
+    v.push("404d80844c6176665741844c61766644898840698000000000001654ae6b40a6ae0100000000000038d7810173c58800000000000000019c810022b59c83756e648881008685565f56503983810123e3838405f5e100e089b08110ba81109a8102ae010000000000005cd7810273");
+    v.push("c58800000000000000029c810022b59c83756e648881008686415f4f50555356aa832625a056bb8404c4b400838102e1919f8101b58840e77000000000006264811063a2934f707573486561640101780080bb00000000001254c36740a57373d163c08b63c58800000000000000");
+    v.push("0167c89c45a387454e434f44455244878f4c617663206c69627670782d76703967c8a145a3884455524154494f4e44879330303a30303a30302e323030303030303030007373ce63c08b63c588000000000000000267c89945a387454e434f44455244878c4c617663206c69626f");
+    v.push("70757367c8a145a3884455524154494f4e44879330303a30303a30302e323034303030303030001c53bb6b91bb8fb38100b78af78101f1820233f081541f43b6754322e78100a3cf82000080f8df9a5e60f7e9db9a5a1f2a65212dfcf96d54efc294e89f9e73c4707f23dc2bd780");
+    v.push("a9ba0c300d1175417fef626689b561ac4e9485527c3d80bfea2971cb103582016848bf12d8e1a0836ea3a981000080824983420000f000f60038241c184200003060000010bffff83b4ffffff9307fffff50f000a3b282001580f8de5a2e36ca418f308398ea818dd8e9a4b4d927");
+    v.push("7d1d6c7fbcb579c62ca60161cd9cbb9fdbc60650208f52d37e6fa3dc82002980f8dfe2362b1659a52985acc170c507371ee001f11502513d1323347d0c8943d460d67ecfd0ac50ebc364d3f747a5e86f67d4cb2f587f9135569765f1b7d872378872ee296417332a4461a958bbaa");
+    v.push("e9ee79d89c90cdcc0b6ea3d482003d80f8dfd6aae637215e7ca7e680b63ccd52541a29b60b75969b295d8b7f4fe7761924bf81707db1adcea3405c4ea6e2e6cc9eeb21d2e800d5880e34a2170a9c82d49620d9fb670488870871d38b84f5466fa3b482005180f8dcd65a916624d9");
+    v.push("284ff965ab33e816d09bf7b898239611201480dfc1e327b45402c015069a6f98e5c91db44774ee6fa3b282006580f8da94bcf24ffd29e2e16dc0dfb8646032d1ebfff3fe049a262a1e1b65997576caec6d7bd44d07a5cdbafe81be6fa39381006400860040929c00494000032000");
+    v.push("004240a3b082007980f8db11ef76f11f17ed1b590a7109eab16b7086b56b2eb6f77d26598d9bae1e27d0450f4c73740e3f09915e6fa3b182008d80f8daf88e4db767cf76e7fcdc916aba27ae04a729707e9e78a2e4302050432174b4a2ae44e7b35acd8de192266fa3b38200a180");
+    v.push("f8dc1d062abb3d7f170a2d0d3d6352eba9f6b0c0450b1220ebb9ed9bc4702f7683b98cc43d65ebebb8203f9291866fa3b28200b580f8d81fd3e6ed00ce886d75afb4a2ad63933d84b16e84caed66b3df0f7af768baed8297c03f0f67dd860d6aa1866fa0eca1e38200c900f87e6c");
+    v.push("59d9b9a0653b815a6eb11f8aa62de21685a963b3bf0aa4313cb361769de6f5a6034ba2921b924f14b3c50106d42dc4baf700082288d741226e59bf10398dc75feaacc1d00003d46020003c0048240003fe60dc603c7ab407e24e7fe775a284010b0760");
+    return v;
+}
+
+test "a film's sound comes with its pictures, goes on without a gap, and ends where the film says" {
+    // What it must be is from an independent decoder, every 1,000 moments, with 36,536 added below 0.
+    List<int> want = halyard_numbers("1197 26523 32872 1552 32802 32121 3976 6644 2414 2176");
+    List<string> rows = film_test_music_rows();
+    ByteBuffer data = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { data.append(halyard_test_bytes(rows[i])); }
+    Film film = film_open();
+    assert(film_push(film, data.freeze()));
+    film_end(film);
+    ByteBuffer sound = byte_buffer(0);
+    ByteInt moments = 0;
+    int pictures = 0;
+    int right = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt found = film_next(film);
+        assert(found != FILM_WRONG);
+        if (found == FILM_PICTURE) { pictures += 1; }
+        if (found == FILM_SOUND) {
+            ByteInt off = film_sound_time(film) - moments * 1000 / 48;
+            assert(off >= -1 && off <= 1);
+            film_sound(film, sound);
+            for (int k = 1; k < want.len(); k += 1) {
+                ByteInt at = k * 1000 - moments;
+                if (at >= 0 && at < film_sound_moments(film)) {
+                    ByteInt v = video_at(sound, at * 2) + 256 * video_at(sound, at * 2 + 1);
+                    if (v > 32767) { v -= 65536; }
+                    ByteInt w = want[k];
+                    if (w > 20000) { w = w - 36536; }
+                    if (v - w >= -1 && v - w <= 1) { right += 1; }
+                }
+            }
+            moments += film_sound_moments(film);
+        }
+    }
+    assert(film_has_sound(film) && film_sound_why(film) == "" && film_speakers(film) == 1);
+    assert(pictures == 2 && right == want.len() - 1 && moments == 9600);
+}
+
+test "a film whose sound cannot be read still shows its pictures" {
+    Bytes data = webm_test_film();
+    Film film = film_open();
+    assert(film_push(film, data));
+    film_end(film);
+    int pictures = 0;
+    for (int i = 0; i < 200; i += 1) { if (film_next(film) == FILM_PICTURE) { pictures += 1; } }
+    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "unsupported_speech" && film_sound_moments(film) == 0);
 }

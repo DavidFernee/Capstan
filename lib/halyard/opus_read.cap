@@ -60,8 +60,8 @@ export string opus_begin(Opus o, Bytes head) {
 // What is wrong with a sound's beginning, or "".
 string opus_head_wrong(Bytes head) {
     if (head.len() < 19) { return "truncated"; }
-    Bytes name = bytes_of_text("OpusHead");
-    for (int i = 0; i < 8; i += 1) { if (opus_told(head, i) != opus_told(name, i)) { return "not_opus"; } }
+    List<int> name = halyard_numbers("79 112 117 115 72 101 97 100");      // OpusHead
+    for (int i = 0; i < 8; i += 1) { if (opus_told(head, i) != opus_int(name, i, 255)) { return "not_opus"; } }
     if (opus_told(head, 8) > 15) { return "unsupported_version"; }
     ByteInt speakers = opus_told(head, 9);
     if (opus_told(head, 18) != 0 || speakers < 1 || speakers > 2) { return "unsupported_speakers"; }
@@ -104,6 +104,7 @@ export string opus_packet(Opus o, Bytes data) {
     if (way < 28) { past = 19; }
     if (way < 24) { past = 17; }
     if (way < 20) { past = 13; }
+    //! keeps 0 <= at, at <= 1048576
     for (int f = 0; f < frames; f += 1) {
         ByteInt n = opus_between(0, OPUS_MOST_BYTES, opus_get(o.sizes, f, OPUS_MOST_BYTES));
         ByteInt end = at + n;
@@ -151,7 +152,7 @@ void opus_write(Opus o, int n) {
 //! gives 0 - 134217728 <= result, result <= 134217728
 ByteInt opus_louder_by(ByteInt v, ByteInt by) {
     ByteInt times = by * 10885;                     // as a power of 2, in units of 1/2^24
-    ByteInt whole = opus_between(0, 64, 30 - (times >> 24));
+    ByteInt whole = opus_between(0, 63, 30 - (times >> 24));
     return opus_between(-134217728, 134217728, (v * opus_power((times & 16777215) * 64)) >> whole);
 }
 
@@ -236,7 +237,7 @@ ByteInt opus_many_frames(Opus o, Bytes data) {
         return frames * 65536 + opus_between(0, 65535, at);
     }
     ByteInt all = 0;
-    //! keeps 0 <= all, all <= 1275 * f, 2 <= at, at <= 65536 + 2 * f
+    //! keeps 0 <= all, all <= 61440, 2 <= at, at <= 65536 + 2 * f
     for (int f = 0; f < 47; f += 1) {
         if (f < frames - 1) {
             if (at > 65535) { return 0; }
@@ -244,11 +245,116 @@ ByteInt opus_many_frames(Opus o, Bytes data) {
             if (size < 0) { return 0; }
             opus_put(o.sizes, f, size);
             at = opus_after_size(at, size);
-            all += size;
+            all = opus_between(0, 61440, all + size);
         }
     }
     ByteInt last = end - at - all;
     if (last < 0 || last > OPUS_MOST_BYTES) { return 0; }
     opus_put(o.sizes, opus_small(frames - 1, 47), last);
     return frames * 65536 + opus_between(0, 65535, at);
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// An invented sound of 80 ms, a note for each speaker and a sharp tap, written by an independent encoder. What it must
+// be is from an independent decoder, here with 36,536 added to each number below 0. The standard lets decoders differ by a little, and these may by 1 of 65,536.
+
+List<string> opus_test_packets() {
+    List<string> v = new List<string>();
+    v.push("fcdfe8a9555c159b04d710a523cca680ece46b17cefc3abc1ae7b908ca61080f4c794c6791f1d90a0b72f392e65e124bfb947b08d637f05afb82f60853acec8c5540a9f1c01a0fc546d5a027f74fae897db68ca04885712fcf634dfdffcacc033edc7d905bc63e96277d01840bc21fd45195a562b16f65eaaf9e2dd16628b07c3093e221c70c10a4309a2f49a624cded3357f28fd2d2157e159191233c7cfed2a8e671e8817a2018d78ae9eeb01b4358924e6f8629e1dc40ed0fb1a1913c472099a7f28ebd636e");
+    v.push("fcddf821cce3d27669d942d451b4568b132b88b24703cfc73f0e64638c78c78acc67b808d87740128bbb13d1cfda052f3d8f8c29cd0e2ad83faf29f02002c5bb5de15041dfd6d00bca1b1579c1be56f7431f8e79ef1c6ef3a7e438d3cc4c1a082de4a289680e70e493efd626f7e577114e5b35c51235ec6ebfcd46b6ecf44923e4a4bc571db5864322f3d8ffb52c06df34ce632a0b96e1680fc93e6f");
+    v.push("fcdfdd9b70db92007940f21ea391db8da59eb7b825097925dd2e72b8ab213ddb1809f35f5a4177a5c34d78ec1fd70596599c159c5544085e3c3cc31afd52d69e819b4c480a6a1598e5475833b08a590538105f395e572f73a67da9665f92155d4ed99cc7e2a6bf8660613141e5e36007997e61ff3bd57ae1cf9986a3d2f437b3ead7d83beb0e964382017bfde8131eec54676c2cae5aaa67a3440aaa16f7418493fbbb68275d2c8536621ef5f7e8e817127cc977be0c4c012dbc0e85b0b3cafee0124fa4a0187b2b339a48cd1fbb6e");
+    v.push("fcdfdd962fd65adb24f739c2d182544413bd9549a6099b287f1f35acd22648648648648480e7e5f29a97e6c506701181dcab5f9c1767ac1b9a7eb9087224dc94bd8c4a1047fecdaf96cc3036aa241f1b71823fe342da3d39c9a73875d1bffb8bfed536398929f95d87f7b174782d9192af2c02d12bac81cece0a8422c6497911df7d6321b7697cb134ad09ac73a9bba5bb8ad02ad35d326813e8945c669ba58632f00eaf651e454b5e89b19abb09188fd8e2c29486db51f589608a89df392a3b112a0e84b9017255a9dc5f6855cd6488c7594bc9ebbada21266f");
+    return v;
+}
+
+Bytes opus_test_head() { return halyard_test_bytes("4f707573486561640102780080bb0000000000"); }
+
+// Moment `at` of the last packet for a speaker.
+ByteInt opus_test_moment(Opus o, int at, int speaker) {
+    int i = (at * opus_speakers(o) + speaker) * 2;
+    ByteInt v = opus_byte(o, i) + 256 * opus_byte(o, i + 1);
+    if (v > 32767) { v -= 65536; }
+    return v;
+}
+
+// Whether the second packet and the two after it sound as they must, when each has these bytes in place of its first.
+bool opus_test_right(string first) {
+    List<int> sound = halyard_numbers("11459 34652 25871 27756 3026 7159 840 4595 32982 26837 10296 827 27489 10979 35673 29348 8176 30990 28409 9201 6442 32 30431 27091");
+    List<string> packets = opus_test_packets();
+    Opus o = opus_open();
+    if (opus_begin(o, opus_test_head()) != "") { return false; }
+    for (int p = 0; p < 4; p += 1) {
+        ByteBuffer packet = byte_buffer(300);
+        Bytes was = halyard_test_bytes(packets[p]);
+        Bytes begin = halyard_test_bytes(first);
+        for (int i = 0; i < begin.len(); i += 1) { packet.push(begin.at(i)); }
+        for (int i = 1; i < was.len(); i += 1) { packet.push(was.at(i)); }
+        // Bytes to pass over at the end, if the packet says that there are three.
+        if (begin.len() == 3) { for (int i = 0; i < 3; i += 1) { packet.push(9); } }
+        if (opus_packet(o, packet.freeze()) != "" || opus_moments(o) != 960) { return false; }
+        if (p > 0) {
+            for (int i = 0; i < 4; i += 1) {
+                for (int c = 0; c < 2; c += 1) {
+                    ByteInt want = sound[(p - 1) * 8 + i * 2 + c];
+                    if (want > 20000) { want = want - 36536; }
+                    ByteInt off = opus_test_moment(o, i * 240, c) - want;
+                    if (off < -1 || off > 1) { return false; }
+                }
+            }
+        }
+    }
+    return true;
+}
+
+test "Opus sound comes out as another decoder has it, however its packets are wrapped" {
+    assert(opus_test_right("fc"));          // one frame
+    assert(opus_test_right("ff01"));        // any number of them, and one
+    assert(opus_test_right("ff4103"));      // and three bytes to pass over
+}
+
+test "Opus packets that are put together wrongly are refused by name, and the next can still be read" {
+    Opus o = opus_open();
+    Bytes good = halyard_test_bytes(opus_test_packets()[0]);
+    assert(opus_packet(o, good) == "not_begun");
+    assert(opus_begin(o, bytes("")) == "truncated");
+    assert(opus_begin(o, halyard_test_bytes("4f707573486561650102780080bb0000000000")) == "not_opus");
+    assert(opus_begin(o, halyard_test_bytes("4f707573486561640106780080bb0000000001")) == "unsupported_speakers");
+    assert(opus_begin(o, opus_test_head()) == "" && opus_speakers(o) == 2 && opus_early(o) == 120);
+    assert(opus_packet(o, bytes("")) == "truncated");
+    List<string> wrong = new List<string>();
+    wrong.push("fd0102030405");             // two frames of the same size, in five bytes
+    wrong.push("fe");                       // two frames, and no size
+    wrong.push("fefc");                     // half a size
+    wrong.push("fe0901");                   // a frame longer than the packet
+    wrong.push("ff");                       // any number of frames, and no number
+    wrong.push("ff00");                     // none
+    wrong.push("ff31");                     // more than there may be
+    wrong.push("ff07");                     // 140 ms
+    wrong.push("ff41ffff");                 // more to pass over than there is
+    wrong.push("ff8309");                   // three frames of their own sizes, and only one size
+    wrong.push("ff02010203");               // two frames of the same size, in three bytes
+    for (int i = 0; i < wrong.len(); i += 1) { assert(opus_packet(o, halyard_test_bytes(wrong[i])) == "bad_packet" && opus_moments(o) == 0); }
+    assert(opus_packet(o, halyard_test_bytes("0801020304")) == "unsupported_speech");
+    assert(opus_packet(o, good) == "" && opus_moments(o) == 960);
+    // Frames that were left out, and the shortest ones there are.
+    assert(opus_packet(o, halyard_test_bytes("fc")) == "" && opus_moments(o) == 960);
+    assert(opus_packet(o, halyard_test_bytes("e2050102030405")) == "" && opus_moments(o) == 240);
+}
+
+test "Opus sound is made louder if its beginning asks for it" {
+    Opus plain = opus_open();
+    Opus loud = opus_open();
+    assert(opus_begin(plain, opus_test_head()) == "");
+    // 1541 / 256 of a decibel is twice as loud.
+    assert(opus_begin(loud, halyard_test_bytes("4f707573486561640102780080bb0000050600")) == "");
+    Bytes packet = halyard_test_bytes(opus_test_packets()[0]);
+    assert(opus_packet(plain, packet) == "" && opus_packet(loud, packet) == "");
+    int heard = 0;
+    for (int i = 0; i < 960; i += 1) {
+        ByteInt a = 2 * opus_test_moment(plain, i, 0);
+        ByteInt b = opus_test_moment(loud, i, 0);
+        if (a > 1000 && a < 32000) { heard += 1; assert(b >= a - 5 && b <= a + 5); }
+    }
+    assert(heard > 100);
 }
