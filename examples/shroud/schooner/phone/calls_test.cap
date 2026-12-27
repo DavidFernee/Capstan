@@ -1,0 +1,68 @@
+// The calling rules, tried in every state the phone can be in.   sh calls_test.sh
+
+int wrong(bool right, string what) { if (right) { return 0; } println($"WRONG: {what}"); return 1; }
+
+List<Party> people() {
+    List<Party> l = new List<Party>();
+    l.push(new Party{name: "Sam Rivers", number: "0491570156", organization: false, accepted: true, chosen: false});
+    l.push(new Party{name: "Harbour Bank", number: "1800975707", organization: true, accepted: true, chosen: false});
+    l.push(new Party{name: "Bayside Hospital", number: "0370101234", organization: true, accepted: false, chosen: false});
+    return l;
+}
+// A person's own number, two listed ones, a stranger's, one from overseas, none, and nonsense.
+string shown(int i) {
+    if (i == 0) { return "0491570156"; } if (i == 1) { return "1800975707"; } if (i == 2) { return "0370101234"; }
+    if (i == 3) { return "0491570157"; } if (i == 4) { return "+442079460123"; } if (i == 5) { return ""; }
+    return "000";
+}
+
+int main() {
+    int bad = 0; int T = 1000000;
+    // As it comes: no ordinary call rings, whatever it shows, and each leaves one line.
+    Phone p = new_phone(people());
+    for (int i = 0; i < 7; i += 1) { bad += wrong(p.line_call(taint(shown(i)), T) == QUIET && p.quiet.len() == i + 1, "an ordinary call"); }
+    bad += wrong(p.quiet[1].like == 1 && p.quiet[3].like == -1 && p.quiet[5].like == -1, "whose number it looks like");
+    // Every mixture of openings: a call rings only for an opening that is open.
+    for (int s = 0; s < 32; s += 1) {
+        for (int i = 0; i < 7; i += 1) {
+            for (int late = 0; late < 2; late += 1) {
+                Phone q = new_phone(people()); int now = T + 60;
+                if ((s & 1) != 0) { bad += wrong(q.dial("000", T), "000 goes"); }
+                if ((s & 2) != 0) { q.expect_call(true, T, HOUR); }
+                if ((s & 4) != 0) { q.allow_anyone(true, T, 7); }
+                if ((s & 8) != 0) { q.choose_number(true, 0, true); }
+                if ((s & 16) != 0) { q.proved_only(); }
+                if (late == 1) { now = T + 31 * DAY; }
+                int got = q.line_call(taint(shown(i)), now);
+                bool open = late == 0 && (s & 6) != 0 && (s & 16) == 0;
+                if (i == 0 && (s & 8) != 0 && (s & 16) == 0) { open = true; }
+                bad += wrong((got != QUIET) == open, $"state {s}, number {i}, late {late}");
+                bad += wrong(got != RING_PROVED, "an ordinary call is never called proved");
+                // Whatever is open or shut, 000 and 112 go.
+                bad += wrong(q.dial("000", now) && q.dial("112", now), "emergency calls go");
+            }
+        }
+    }
+    // Opening takes the right finger; a refusal changes nothing.
+    p = new_phone(people());
+    bad += wrong(!p.allow_anyone(false, T, 7) && !p.allow_anyone(true, T, 31) && !p.allow_anyone(true, T, 0) && p.anyone_until == 0, "anyone");
+    bad += wrong(!p.expect_call(false, T, HOUR) && !p.expect_call(true, T, DAY) && p.expect_until == 0, "expecting");
+    bad += wrong(!p.choose_number(false, 0, true) && !p.choose_number(true, 9, true) && !p.parties[0].chosen, "a number");
+    p.expect_call(true, T, HOUR); bad += wrong(p.line_call(taint(""), T + 1) == RING_EXPECTED, "the doctor"); p.answered_expected(); bad += wrong(p.line_call(taint(""), T + 2) == QUIET, "and then nobody");
+    // Aldis: proved and accepted, both.
+    bad += wrong(p.aldis_call(0, true) == RING_PROVED && p.aldis_call(0, false) == QUIET && p.aldis_call(2, true) == QUIET && p.aldis_call(-1, true) == QUIET && p.aldis_call(3, true) == QUIET, "aldis");
+    // Notices: once, in time, from an accepted organization.
+    bad += wrong(p.notice(1, true, 77, T, T + 120, T + 5) == RING_PROVED, "a notice");
+    bad += wrong(p.notice(1, true, 77, T, T + 120, T + 6) == QUIET, "not twice");
+    bad += wrong(p.notice(1, true, 78, T, T + 120, T + 120) == QUIET, "not late");
+    bad += wrong(p.notice(1, true, 79, T, T + 121, T) == QUIET && p.notice(1, true, 80, T + 1, T + 60, T) == QUIET, "not long, not early");
+    bad += wrong(p.notice(1, false, 81, T, T + 60, T) == QUIET && p.notice(2, true, 82, T, T + 60, T) == QUIET && p.notice(0, true, 83, T, T + 60, T) == QUIET, "not unproved, not unaccepted, not a person");
+    // While the bank's own notice is ringing, a call faking its number does nothing.
+    p.notice(1, true, 90, T, T + 60, T); bad += wrong(p.line_call(taint("1800975707"), T + 1) == QUIET, "the faker at the same moment");
+    if (let n = p.number_to_ring(1)) { bad += wrong(n == "1800975707", "the listed number"); } else { bad += 1; }
+    // The quiet list can't be made to grow without end.
+    for (int i = 0; i < 1000; i += 1) { p.line_call(taint("0491570157"), T + i); }
+    bad += wrong(p.quiet.len() == QUIET_KEPT, "the list is kept short");
+    if (bad == 0) { println("calls: every check passed"); return 0; }
+    println($"calls: {bad} wrong"); return 1;
+}
