@@ -1,6 +1,6 @@
 // Keel wardrobe: loose. A garment by itself, with nobody in it: corners, threads and triangles, and what its cloth weighs, how it stretches, folds and grips. For physics.
 //
-//   if(let g=loose_from(text)){ ... }        read from a file that programs/loose.cap wrote; none if it is not whole
+//   if(let g=loose_from(text)){ ... }        read from a file that programs/loose.cap wrote (lib/loose_read)
 //   g.pos  g.tri                             corners, x y z in 1/32 mm, as it was cut round a body of its size, arms held out; three to a triangle
 //   g.a[e]  g.b[e]  g.len[e]                 a thread runs between two corners, and is so long, 1/512 mm
 //   g.pull[e]                                the force that would stretch it to double, mN. It pulls and hardly pushes: cloth buckles
@@ -10,7 +10,7 @@
 //   g.cloth                                  the cloth's own figures
 //   Loose h=simpler(g,25);                   the same garment with a corner about every 25 mm, for something that has to move at once; it weighs the same
 //
-// THIS FILE STANDS ALONE. It needs no body, no paint and no other file of any Keel library.
+// THIS FILE STANDS ALONE. It needs no body, no paint and no other file of any Keel library. To read one from a file as well, take $LOOSE of sources.sh: this, lib/loose_read, and what reads numbers.
 //
 // WHERE THE FIGURES COME FROM. They are those of the Fabric it was made in, research/keel-cloth/lib/fabric: weights, stretch, bending and grip are typical of each kind of cloth, from general knowledge of textiles,
 // and not measured on any one; only shear, and the friction inside cotton, linen, silk and wool, follow published means. What seams, hems, pockets, a waistband and buttons add to the weight is a guess of ours for each kind of garment, spread evenly over it.
@@ -359,123 +359,4 @@ int loose_apart_(Loose g, int i, int j) {
     int z = g.pos[i * 3 + 2] - g.pos[j * 3 + 2];
     return loose_root_((x * x + y * y + z * z) * 256);
 }
-// ---- the file ----
-// Least byte first. "KLG1"; the ten figures of ClothFigures, four bytes each; how many corners, triangles, threads and ties, four bytes each; the corners, three bytes to a number with 2^23 added; the triangles, three bytes to a corner;
-// then threads and ties: two corners of three bytes and a length of four; then what each corner weighs, four bytes.
-export const int LOOSE_MOST = 8000000;            // bytes
-struct LooseLeaf_ {
-    Tainted t;
-    int at_;
-    int next(int n) {
-        int v = 0;
-        for (int k = 0; k < n; k += 1) { v = v | (self.t.at(self.at_ + k) << (k * 8)); }
-        self.at_ += n;
-        return v;
-    }
-}
-export Loose? loose_from(Tainted t) {
-    int all_ = t.len();
-    if (all_ < 60 || all_ > LOOSE_MOST) { return none; }
-    LooseLeaf_ r = new LooseLeaf_{t: t, at_: 0};
-    if (r.next(4) != 0x31474C4B) { return none; }
-    List<int> f = new List<int>();
-    for (int i = 0; i < 14; i += 1) {
-        int v = r.next(4);
-        if (v > 2000000000) { return none; }
-        f.push(v);
-    }
-    int n = f[10];
-    int m = f[11];
-    int e = f[12];
-    int s = f[13];
-    if (n > 200000 || m > 400000 || e > 600000 || s > 100000 || all_ != 60 + n * 13 + m * 9 + (e + s) * 10) { return none; }
-    Loose g = empty_loose(new ClothFigures{grams: f[0], firm: f[1], firm_across: f[2], skew: f[3], bend: f[4],
-        bend_across: f[5], grip: f[6], thick: f[7], holds: f[8], most: f[9]});
-    if (f[0] > 5000 || f[1] > 1000000 || f[2] > 1000000) { return none; }
-    for (int i = 0; i < n * 3; i += 1) { g.pos.push(r.next(3) - 8388608); }
-    for (int i = 0; i < m * 3; i += 1) {
-        int v = r.next(3);
-        if (v >= n) { return none; }
-        g.tri.push(v);
-    }
-    for (int i = 0; i < e + s; i += 1) {
-        int a = r.next(3);
-        int b = r.next(3);
-        int l = r.next(4);
-        if (a >= n || b >= n || a == b || l > 16777216) { return none; }
-        if (i < e) {
-            g.a.push(a);
-            g.b.push(b);
-            g.len.push(l);
-        } else {
-            g.tie_a.push(a);
-            g.tie_b.push(b);
-            g.tie_len.push(l);
-        }
-    }
-    for (int i = 0; i < n; i += 1) {
-        int v = r.next(4);
-        if (v > 100000000) { return none; }
-        g.mass.push(v);
-    }
-    g.strengthen();
-    return g;
-}
-struct LooseInk_ {
-    StandardOutput to;
-    string part;
-    string bit;
-    List<string> code;
-    bool bad;
-    void many(int v, int n) {
-        for (int i = 0; i < n; i += 1) { self.bit += self.code[(v >> (i * 8)) & 255]; }
-        if (self.bit.len() >= 48) {
-            self.part += self.bit;
-            self.bit = "";
-            if (self.part.len() > 3000) { self.send(); }
-        }
-    }
-    void send() {
-        self.part += self.bit;
-        self.bit = "";
-        if (self.part.len() > 0) {
-            if (stdout_write(self.to, self.part) != 0) { self.bad = true; }
-            self.part = "";
-        }
-    }
-}
-export bool send_loose(StandardOutput to, Loose g) {
-    LooseInk_ o = new LooseInk_{to: to, part: "", bit: "", code: new List<string>(), bad: false};
-    for (int i = 0; i < 256; i += 1) { o.code.push(char_str(i)); }
-    ClothFigures c = g.cloth;
-    o.many(0x31474C4B, 4);
-    o.many(c.grams, 4);
-    o.many(c.firm, 4);
-    o.many(c.firm_across, 4);
-    o.many(c.skew, 4);
-    o.many(c.bend, 4);
-    o.many(c.bend_across, 4);
-    o.many(c.grip, 4);
-    o.many(c.thick, 4);
-    o.many(c.holds, 4);
-    o.many(c.most, 4);
-    o.many(g.corners(), 4);
-    o.many(g.tri.len() / 3, 4);
-    o.many(g.a.len(), 4);
-    o.many(g.tie_a.len(), 4);
-    for (int i = 0; i < g.pos.len(); i += 1) { o.many(g.pos[i] + 8388608, 3); }
-    for (int i = 0; i < g.tri.len(); i += 1) { o.many(g.tri[i], 3); }
-    for (int e = 0; e < g.a.len(); e += 1) {
-        o.many(g.a[e], 3);
-        o.many(g.b[e], 3);
-        o.many(g.len[e], 4);
-    }
-    for (int e = 0; e < g.tie_a.len(); e += 1) {
-        o.many(g.tie_a[e], 3);
-        o.many(g.tie_b[e], 3);
-        o.many(g.tie_len[e], 4);
-    }
-    for (int i = 0; i < g.mass.len(); i += 1) { o.many(g.mass[i], 4); }
-    o.send();
-    return !o.bad;
-}
+

@@ -31,14 +31,13 @@ export struct Deed { int which;List<LivingHand> hands;List<Will> wills;List<Held
         int go=0;if(t>=300&&t<700){go=between_way(t,300,150);if(t>=500){go=Q_ONE-between_way(t,500,200);}}self.carry=p3(0,-q_mul(mm_(2610),go),0);bag.a=v_add(bag.across_,self.carry_back());bag.b=p3(bag.a.x,bag.a.y,-bag.a.z);bag.a=p3(bag.a.x,bag.a.y,mm_(3000));bag.b=p3(bag.a.x,bag.a.y,mm_(-3000));self.hands[0].live(self.things);self.peak=q_max(self.peak,bag.touch);}
     P3 carry_back(){return v_neg(self.carry);}
 }
-export int between_way(int t,int from,int long_){int x=m_clamp(t-from,0,long_)*4096/long_;return (x*x/4096*(12288-2*x)/4096)*65536;}
 // Where the other person's hand is: turned to face this one, and `off` metres away.
 export Seat_ other_hand(int off){Seat_ s=plain_seat();s=new Seat_{o:s.o,x:v_neg(s.x),y:v_neg(s.y),z:s.z};s=s.leant(deg_(-46));P3 web=v_(-165,-640,120);return s.moved(v_sub(p3(web.x-off,web.y,web.z),s.way(web)));}
 export P3 back_in(Seat_ s,P3 p){P3 d=v_sub(p,s.o);return p3(v_dot(d,s.x),v_dot(d,s.y),v_dot(d,s.z));}
 // Every pad of one hand, as things the other can touch. The way there and the way back are the same turn.
 void bars_of(LivingHand h,Seat_ to,List<Held_> l){List<Pad_> p=h.bones_().pads;Laid d=h.laid_();for(int i=0;i<p.len();i+=1){Seat_ s=d.at_[p[i].piece];P3 a=s.put(p[i].a);P3 b=s.put(p[i].b);if(l.len()<=i){l.push(held_bar(a,b,p[i].r));}l[i].a=to.put(a);l[i].b=to.put(b);l[i].r=p[i].r*96/100;}}
 export Deed deed(int which,int strength){
-    Bones b=bones(1000,1000);Deed d=new Deed{which:which,hands:new List<LivingHand>(),wills:new List<Will>(),things:new List<Held_>(),t:0,b:b,plan:new List<Wish>(),fired:0,least_hold:1000*Q_ONE,peak:0,notes:new List<int>(),other:plain_seat(),apart:mm_(450),theirs:new List<List<Held_>>(),load:0,grip:600,carry:p3(0,0,0)};
+    Bones b=hand_that_learnt(1000,1000);Deed d=new Deed{which:which,hands:new List<LivingHand>(),wills:new List<Will>(),things:new List<Held_>(),t:0,b:b,plan:new List<Wish>(),fired:0,least_hold:1000*Q_ONE,peak:0,notes:new List<int>(),other:plain_seat(),apart:mm_(450),theirs:new List<List<Held_>>(),load:0,grip:600,carry:p3(0,0,0)};
     int hands=1;if(which==SHAKE_){hands=2;}
     if(which==ROPE_){d.plan.push(flat_open().wrist(-6,0).thumb(-14,46,4,8).finger(0,30,4,24,12).finger(1,32,1,24,12).finger(2,34,-3,24,12).finger(3,36,-8,24,12));d.plan.push(fist().wrist(-6,0).thumb(36,34,50,66).finger(0,82,1,88,46).finger(1,84,0,88,46).finger(2,86,0,88,46).finger(3,88,0,88,46));
         Held_ r=held_bar(v_(-355,-1040,1500),v_(-355,-590,-1500),mm_(140));r.way=p3(Q_ONE,0,0);r.far=mm_(320);r.mass=Q_ONE;r.drag=60*Q_ONE;r.weight=-Q_ONE;d.things.push(r);}

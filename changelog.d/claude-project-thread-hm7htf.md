@@ -27,4 +27,9 @@
   men no longer look heavy-browed, noses are level underneath with nostrils that open downwards, eyes are longer and have
   no gap beside the ball, lips are redder and free of stubble, the palest skin is as light as was measured and
   no lighter; and skulls differ in length, breadth and slope, so that two people are no longer taken for brothers;
-  eyes stay behind their lids; and feet and shoes bend at the ball. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  eyes stay behind their lids; feet and shoes bend at the ball; faces vary about as much as surveyed people's do, with
+  lids and corners of the eye of their own; and a kneecap lies in its groove between two tendons and slides as the knee bends,
+  and stands out as a shield when it is straight; soles are flat and on the ground, a bare foot's too; shoulder blades
+  move under the skin; and a body is shaped in half the time. Women's hips are as broad as measured women's and dancers' are,
+  and every woman wears a bra that holds her shape, which no program can leave out, with swimsuits that have their own.
+  `research/keel-athletes/`, Capstan only. The language is unchanged.
