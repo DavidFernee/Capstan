@@ -89,7 +89,7 @@ const paint=L=>{const o=m.draw(L.id),v=ints(),b=o>>2,p=v[b],w=L.w*DOTS,h=L.h*DOT
   if(!el){el=act===FOUND&&n>0?field(L,n,label):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
    // A right press, or a long one, brings the menu up with that thing or program already on the line.
    if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
-  if(act===CARD||act===PUT_BY)el.dataset.card=n;
+  if(act===CARD||act===PUT_BY)el.dataset.card=n;if(act===PUT_BY)el.className='away';
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
  for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
