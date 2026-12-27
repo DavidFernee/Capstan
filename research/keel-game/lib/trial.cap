@@ -1,0 +1,41 @@
+// Keel game: trial. For a game's own checks: hands it saves and replays that somebody has altered.
+//
+//     bool safe = keel_withstands(game, text, false, "9", 1);           // a save, with every character in turn made a 9
+//     bool safe = keel_withstands(game, tape, true, "", 5);             // a replay, with every fifth in turn taken out
+// Every character of a file in turn is made into something else. Each such file must be refused with the game as it was, or give a game that can be played and saved.
+export bool keel_withstands<T: KeelRules<T>>(KeelGame<T> g, string text, bool tape, string with,
+    int every) {
+    string before = gf_or(g.saved());
+    int opened = 0;
+    int refused = 0;
+    for (int i = 0; i < text.len(); i += every) {
+        string bad = text.slice(0, i) + with + text.slice(i + 1, text.len());
+        if (bad == text) { continue; }
+        KeelOpened got = KeelOpened.NotOne;
+        if (tape) { got = g.watch(taint(bad)); } else { got = g.load(taint(bad)); }
+        if (got == KeelOpened.Done) {
+            opened += 1;
+            for (int t = 0; t < 40; t += 1) { g.step(); }
+            if (gf_or(g.saved()) == "") { return false; }
+            if (g.load(taint(before)) != KeelOpened.Done) { return false; }
+        } else {
+            refused += 1;
+            if (gf_or(g.saved()) != before) { return false; }
+        }
+    }
+    println($"        {opened} opened and were played, {refused} were refused");
+    return refused > 0;
+}
+string gf_or(string? text) {
+    if (let s = text) { return s; }
+    return "";
+}
+// A replay and how it ends, a line at a time, for web/same.js to play again in WebAssembly.
+export void keel_hands_over<T: KeelRules<T>>(KeelGame<T> g) {
+    if (let lines = text_split_text(gf_or(g.taped()), 10, 30000)) {
+        for (int i = 0; i < lines.len(); i += 1) { println($"tape {lines[i]}"); }
+    }
+    if (let lines = text_split_text(gf_or(g.saved()), 10, 30000)) {
+        for (int i = 0; i < lines.len(); i += 1) { println($"save {lines[i]}"); }
+    }
+}

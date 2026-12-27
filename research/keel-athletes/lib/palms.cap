@@ -60,13 +60,13 @@ export void crease_colours(Cast m,Rig r,int i,int per,List<int> had,int flush,in
 void even_out_(Carved f,int which,int times){int n=f.grain.len()/3;for(int k=0;k<times;k+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int c=f.tri[t+2];int all=f.grain[a*3+which]+f.grain[b*3+which]+f.grain[c*3+which];sum[a]=sum[a]+all;sum[b]=sum[b]+all;sum[c]=sum[c]+all;many[a]=many[a]+3;many[b]=many[b]+3;many[c]=many[c]+3;}for(int v=0;v<n;v+=1){if(many[v]>0){f.grain[v*3+which]=sum[v]/many[v];}}}}
 // The part of a cast that is a head (0) or a hand (1 left, 2 right), or everything but that part. What a raised hand is held near is not hand.
 export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=4*per;int far=172*per;if(rest){at_+=5*per;}       // the two meet with a little to spare, or their edges leave pinholes
-    if(which>0){a=r.hand[which-1];mid=a.put(0,-84*per,0);at_=12*per;far=113*per;if(rest){far=110*per;}}      // no more than hand_skin draws, or a much bent wrist takes a piece out of the forearm
-    for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;}else{v=q.y-at_;int n=s.near[i];if(n<40||n>=50||n%2!=which-1){v=far;}}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
+    if(which>0){a=r.hand[which-1];mid=a.put(0,-84*per,0);at_=12*per;far=113*per;if(rest){far=110*per;}}      // no more than hand_skin draws, or a much bent wrist takes a piece out of the forearm; and an arm held up beside a head is no part of the head
+    for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;if(s.near[i]>=30&&s.near[i]<50){v=far;}}else{v=q.y-at_;int n=s.near[i];if(n<40||n>=50||n%2!=which-1){v=far;}}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
 // ---- the wrist
 // Bare skin is made in three meshes: the arm's, the hand's, finer, and between them the wrist's, finer than either, so that palm and forearm run into
 // each other in one piece of skin with the wrist bent any way. The three are told apart by one rule, so that where one ends the next begins.
 export const int THE_ARM=0;export const int THE_WRIST=1;export const int THE_HAND=2;
-const int CUFF_UP=32;const int CUFF_DOWN=20;const int CUFF_ROOM=62;          // mm: how far up the forearm and down the hand it goes, and what is searched for it
+const int CUFF_UP=32;export const int CUFF_DOWN=20;const int CUFF_ROOM=62;          // mm: how far up the forearm and down the hand it goes, and what is searched for it
 export const int CUFF_CELL=16;                // half a millimetre
 export Cast of_three(Cast m,Rig r,int i,int which,int per){List<int> g=new List<int>();At_ d=r.hand[i];At_ a=r.fore[i];int far=300*per;int over_=per/2;P3 mid=r.hand[i].o;
     for(int v=0;v<m.near.len();v+=1){P3 p=p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]);int n=m.near[v];int arm_=far;int hand_=far;if(n<46){arm_=CUFF_UP*per-(a.back(p).y+r.forearm);}else{hand_=d.back(p).y+CUFF_DOWN*per;}

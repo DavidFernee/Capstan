@@ -9,12 +9,14 @@ make_() { out=$1; shift; build/capstanc-native native --strict --release --root 
 make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"; make_ clear_checks $TESTS "$N/lib/crew.cap" "$N/programs/clear_checks.cap"; make_ spread_checks $TESTS "$N/lib/spread.cap" "$N/programs/spread_checks.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
+make_ footing_checks $FOOTING "$N/programs/footing_checks.cap"; "$N/build/footing_checks" || bad=1
 "$N/build/contact_checks" || bad=1
 "$N/build/joint_checks" || bad=1
 "$N/build/clear_checks" || bad=1
 "$N/build/spread_checks" || bad=1
 "$N/build/sprung_checks" || bad=1
 "$N/build/timber_checks" || bad=1
+make_ splash_checks "$N/lib/number.cap" "$N/lib/splash.cap" "$N/programs/splash_checks.cap"; "$N/build/splash_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes memory short); long=$(bytes memory long)

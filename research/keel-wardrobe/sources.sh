@@ -8,6 +8,6 @@ GARMENTS="$(bald $(blind $CUTTING $KINDS))"             # to cut one, with no pi
 PICTURED="$CUTTING $KINDS"                      # to cut one and photograph it
 HEADWEAR="$GARMENTS $D/lib/headwear.cap"               # to cut a hat, which needs a head
 UNDERWEAR="$GARMENTS $D/lib/underwear.cap"             # to cut underwear or swimwear
-STRETCH="$(bald $CUTTING $KINDS) $D/lib/underwear.cap $D/lib/stretch.cap $M/lib/positions.cap"      # to cut stretch clothes and photograph them
-DANCED=""; for f in $PICTURED $D/lib/underwear.cap $D/lib/stretch.cap $D/lib/over_dancewear.cap; do case $f in */socks.cap|*/gloves.cap|*/jackets.cap|*/sports.cap|*/trousers.cap|*/wardrobe.cap|*/scenes.cap|*/hats.cap) ;; *) DANCED="$DANCED $f";; esac; done      # and to put them on people
-LOOSE="$D/lib/loose.cap"                                                                                  # to read one: this file and no other
+STRETCH="$(bald $CUTTING $KINDS) $D/lib/underwear.cap $D/lib/stretch.cap $M/lib/positions.cap $M/lib/fewer.cap"      # to cut stretch clothes and photograph them
+DANCED=""; for f in $PICTURED $D/lib/underwear.cap $D/lib/stretch.cap $D/lib/over_dancewear.cap $M/lib/fewer.cap; do case $f in */socks.cap|*/gloves.cap|*/jackets.cap|*/sports.cap|*/trousers.cap|*/wardrobe.cap|*/scenes.cap|*/hats.cap) ;; *) DANCED="$DANCED $f";; esac; done      # and to put them on people
+LOOSE="lib/std/text.cap $N/lib/figures.cap $D/lib/loose.cap $D/lib/loose_read.cap"; SENT="$N/lib/sender.cap $D/lib/loose_sent.cap"                                                                                  # to read one, and nothing else of Keel; and what to add to write one

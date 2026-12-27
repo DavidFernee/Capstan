@@ -12,6 +12,23 @@ export const int PAD_BREAST=0;export const int PAD_BELLY=2;export const int PAD_
 export List<P3> pads_at_rest(){List<P3> l=new List<P3>();for(int i=0;i<PADS_;i+=1){l.push(p3(0,-WHOLE,0));}return l;}
 // A place on something soft, `mm` being how far (1/32 mm) it would move if the pull on it went from nothing to the ground's. Standing upright it is where it was put.
 export P3 hanging_(Rig r,At_ f,P3 at_,int mm,int pad){P3 d=r.felt[pad];return p3(at_.x+(((d.x+f.y.x)*mm)>>20),at_.y+(((d.y+f.y.y)*mm)>>20),at_.z+(((d.z+f.y.z)*mm)>>20));}
+// ---- a bra
+// A WOMAN ALWAYS WEARS A BRA. It is a rule of the body and not of the clothes: every woman is made in the shape a bra holds her in, whatever goes over it and whoever draws her. Which one can be
+// chosen, `b.bra=EVERYDAY_BRA`, and not none: any other number is the first, a sports bra. A leotard and a swimsuit have theirs built in.
+//
+// What one does: of 124 women scanned without and with two moulded bras (PMC10002063), the fullest point came up 12 and 22 mm and the two came 17 and 21 mm nearer to each other. An everyday bra here
+// does the middle of that. How much a sports bra and a swimsuit flatten, how much of what age and weight let down each takes back, and how much of the hanging and the bounce each stops, are set by eye.
+export const int SPORTS_BRA=0;export const int EVERYDAY_BRA=1;export const int LEOTARD_BRA=2;export const int RACING_BRA=3;
+export struct Bra_ { int up;int less_;int in_;int flat;int wide;int moves; }      // the fullest point comes up `up` mm and `less_` thousandths of how far it had come down, and `in_` mm nearer the middle; it is `flat` 1024ths as deep and `wide` thousandths as broad, and moves `moves` thousandths as far
+export Bra_ bra_of(Physique b){if(b.bra==EVERYDAY_BRA){return new Bra_{up:15,less_:600,in_:9,flat:900,wide:1000,moves:500};}if(b.bra==LEOTARD_BRA){return new Bra_{up:10,less_:500,in_:6,flat:830,wide:1020,moves:340};}
+    if(b.bra==RACING_BRA){return new Bra_{up:7,less_:400,in_:4,flat:700,wide:1060,moves:250};}return new Bra_{up:12,less_:600,in_:7,flat:800,wide:1030,moves:320};}
+// Where the fullest part of a side is, 1/32 mm from the middle, below the top of the breastbone and in front of the chest's middle, how big it is round, and how far it hangs.
+export struct Bust_ { int x;int down;int z;int r;int hangs; }
+export Bust_ bust_of(Physique b,int fat,int per){Bra_ h=bra_of(b);int low=fat*13/1000+m_max(b.age.years()-28,0)/3;int cup=45+m_min(fat,400)*14/1000+cover_of(b,fat).breast;return new Bust_{x:(70+fat*9/1000-h.in_)*per,down:(132+low-h.up-low*h.less_/1000)*per,z:(66+fat*19/1000)*per,r:cup*per*h.wide/1000,hangs:(5+fat*13/1000)*per*h.moves/1000};}
+// What close clothes see of her: knit goes straight across from the fullest part of one side to the fullest part of the other, and is never drawn in between them.
+export void spanned(Clay c,Physique b,Rig r){if(!b.woman||b.fat<=0){return;}int per=PER_MM*(b.tall*1000/1750)/1000;At_ t=r.chest;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Bust_ u=bust_of(b,b.fat,per);int flat=bra_of(b).flat;int thin=u.r*3/5;c.again(IN_TRUNK);c.tag=100;c.k=12*per;c.stout=b.stout;c.flatten(t.z,flat);
+    // twice: at the fullest, and higher up, where the cloth goes on up to the shoulders
+    for(int i=0;i<2;i+=1){int up=i*20*per;int z=u.z-i*7*per+(u.r-thin)*flat/1024*b.stout/1000-per;c.bar(hanging_(r,t,t.put(-u.x,sy-u.down+up,z),u.hangs,PAD_BREAST+1),hanging_(r,t,t.put(u.x,sy-u.down+up,z),u.hangs,PAD_BREAST),thin,thin,0);}c.round_();}
 // Whether somebody carries more above the waist (over 0) or below it (under 0), thousandths, beyond what their sex does.
 export int carries_high(Physique b){if(b.own==0){return 0;}return dice(b.own*23+11,5)+dice(b.own*23+11,6)-1023;}
 // Fat inside the belly, behind the muscle and round the bowels, square centimetres of a slice at the third bone of the low back. By scans of 1,787 adults (README,
