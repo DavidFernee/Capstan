@@ -1,8 +1,9 @@
-// Reads "<kind> <hex>" lines and prints what Shackle's SH2 parsers make of the
-// bytes, for tests/shackle/check_sh2.py. Kinds: cose (a CBOR COSE_Key), u2fkey,
+// Reads "<kind> <hex>" lines, each followed by a line with what tests/shackle/check_sh2.py expects
+// Shackle's SH2 parsers to make of the bytes, and answers "same", "error" for a rejection or
+// "differs". (Decoding hex is arithmetic on input, and what is computed from input may only be
+// compared, not printed.) Kinds: cose (a CBOR COSE_Key), u2fkey,
 // sig256, sig384, authdata, clientdata, b64 (base64url text). Byte strings are
-// printed as decimal byte values joined by "." (printing untrusted text is not
-// allowed); a rejection prints "error: " and the reason.
+// written as decimal byte values joined by "."; a rejection is "error: " and the reason.
 
 // A number of input for the output, which takes plain text: validated as a number.
 string num(Tainted int n) {
@@ -72,6 +73,12 @@ int main() {
         } else {
             break;
         }
+        Tainted want = taint("");
+        if (let got = read_line(1048576)) {
+            want = got;
+        } else {
+            return 2;
+        }
         int sp = -1;
         for (int i = 0; i < line.len(); i += 1) {
             if (sp < 0 && text_byte(line, i) == 32) { sp = i; }
@@ -84,7 +91,14 @@ int main() {
             if (hi < 0 || lo < 0) { return 2; }
             raw.push(taint_char(hi * 16 + lo));
         }
-        println(run_kind(text_part(line, 0, sp), join(raw, "")));
+        string made = run_kind(text_part(line, 0, sp), join(raw, ""));
+        if (made == want) {
+            println("same");
+        } else if (made.len() > 7 && made.slice(0, 7) == "error: ") {
+            println("error");
+        } else {
+            println("differs");
+        }
     }
     return 0;
 }

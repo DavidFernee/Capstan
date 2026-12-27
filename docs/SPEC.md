@@ -1106,10 +1106,11 @@ includes. The evaluators that the compiler's tests build to run other programs a
 (`--privileged-tests`), an option that the released compiler refuses. The pinned tests of Seachest may print
 the digests of known inputs, in the test compiler alone.
 
-What the rule does not see: a value rebuilt from repeated yes-or-no comparisons, or a count laid out as text,
-as for text that input chooses, above. What an audited decoder (its text is pinned) reads out of input is
-input still, not derived; what a clock answers is not something that input gave; and a digest under a key that
-the program itself wrote down counts as a digest with a key.
+What the rule does not see: a value rebuilt from yes-or-no comparisons, as by counting up to it in a loop; the
+length of a text that was cut at a computed place; or a count laid out as text, as for text that input
+chooses, above. A program written to let a digest out this way can still do so. What an audited decoder (its
+text is pinned) reads out of input is input still, not derived; what a clock answers is not something that
+input gave; and a digest under a key that the program itself wrote down counts as a digest with a key.
 
 ## Built-in functions
 

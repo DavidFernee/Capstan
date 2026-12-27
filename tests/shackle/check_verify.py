@@ -257,10 +257,17 @@ def main():
         r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"verify: {cc} failed:\n{r.stdout}{r.stderr}")
-        r = subprocess.run([exe], cwd=ROOT, input="".join(l + "\n" for l in lines), capture_output=True, text=True, timeout=900)
+        # The program compares the values; it may not print what it computed. The last case is a wrong
+        # expectation, which it must tell from a right one.
+        wrong = next((l, w + "0") for l, w in fixed if w.startswith("ok "))
+        asked = fixed + [(l, "-") for l in fuzz] + [wrong]
+        r = subprocess.run([exe], cwd=ROOT, input="".join(f"{l}\n{w}\n" for l, w in asked), capture_output=True, text=True, timeout=900)
         if r.returncode != 0:
             sys.exit(f"verify: driver exit {r.returncode}:\n{r.stderr[-2000:]}")
         got = r.stdout.splitlines()
+    if not got or not got.pop().startswith("ok "):
+        sys.exit("verify: the program takes a wrong answer for the expected one")
+    got = [w if out == "same" else out for (_, w), out in zip(asked, got)] if len(got) == len(lines) else got
     if len(got) != len(lines):
         sys.exit(f"verify: {len(got)} results for {len(lines)} inputs")
     # The sign-count rule is unreachable end to end until a signature can verify (Seachest

@@ -163,6 +163,18 @@ SET = KEEPING % ("if (let q = coll_set_new<int>(9)) { match (q.add(%s)) { case A
 SORTED = KEEPING % ("List<int> xs = new List<int>(); xs.push(%s); xs.push(3); coll_sort<int>(xs); "
                     "if (let once = coll_dedup_sorted<int>(xs)) { println(int_to_str(once[0])); }")
 # what -> the library's files, the program, its statements, the refusal expected or ""
+ENCODING = ["lib/std/utf8.cap", "lib/std/text.cap", "lib/std/num.cap", "lib/std/encoding.cap"]
+NETWORK = ["lib/shroud/host_errors.cap", "lib/net/net_errors.cap"]
+SHACKLE = ["lib/seachest/api.cap", "lib/shackle/", "lib/std/text.cap"]
+# A site that lets people sign in has to keep each one's credential, key and count.
+REGISTERING = """List<string> origins = new List<string>(); origins.push("https://example.com");
+        RpPolicy site = rp_policy(seachest_open(), "example.com", origins);
+        List<int> algs = new List<int>(); algs.push(COSE_ALG_ES256);
+        if (let sent = read_line(65536)) { if (let challenge = b64url_decode(line, 0, line.len())) { if (let answer = b64url_decode(sent, 0, sent.len())) {
+            RegistrationOutcome r = verify_registration(site, challenge, true, algs, answer);
+            if (r.ok) { println(escape_log(r.credential_id)); println(escape_log(r.key.x)); println(escape_log(int_to_str(r.sign_count))); }
+            println(escape_log(challenge));
+        } } }"""
 LIBRARIES = {
     "a Count that input gave, printed": (COUNT, COUNTING, "println(count_text(c));", ""),
     "two Counts added, printed": (COUNT, COUNTING, "show(count_add(c, c));", ""),
@@ -185,6 +197,16 @@ LIBRARIES = {
     "a sum out of a set": (COLLECTIONS, SET, "v * 3", DERIVED),
     "numbers sorted, each once": (COLLECTIONS, SORTED, "v", ""),
     "sums sorted, each once": (COLLECTIONS, SORTED, "v * 3", DERIVED),
+    "base64 of input, read": (ENCODING, PROGRAM, "if (let t = enc_base64_decode(line, v)) { println(escape_log(t)); }", ""),
+    "base64 of a digest, read": (ENCODING, PROGRAM, "if (let t = enc_base64_decode(taint(hash(int_to_str(v))), 99)) { println(escape_log(t)); }", DERIVED),
+    "a digest, cut short": (ENCODING, PROGRAM, "if (let t = utf8_truncate(taint(hash(int_to_str(v))), 9)) { println(escape_log(t)); }", DERIVED),
+    "a sum, written as hex": (ENCODING, PROGRAM, "println(num_to_hex(v * 3, 9));", DERIVED),
+    "a number typed, written as CBOR": (SHACKLE, PROGRAM, "println(escape_log(cbor_enc_int(v)));", ""),
+    "a sum, written as CBOR": (SHACKLE, PROGRAM, "println(escape_log(cbor_enc_int(v * 3)));", DERIVED),
+    "what a new sign-in key is, saved": (SHACKLE, PROGRAM, REGISTERING, ""),
+    "a digest, read as base64": (SHACKLE, PROGRAM, "if (let t = b64url_decode(taint(hash(int_to_str(v))), 12, 20)) { println(escape_log(t)); }", DERIVED),
+    "why the network failed": (NETWORK, PROGRAM, "if (let peer = host_arg_address(0)) { if (let may = host_udp(peer, 1024, 1, \"loopback\")) { "
+                                                 "println(net_error_name(net_status(udp_open(may)))); } }", ""),
     "typed text, drawn": (SHROUD, DRAWING, "draw_text(cv, f, fx(12), int_to_str(v), fx(2), fx(20), 0xFF000000); put(d, pm);", ""),
     "a place that input gave, drawn at": (SHROUD, DRAWING, "cv.fill_rect(rect_px(v, 0, 5, 5), solid(0xFF000000)); put(d, pm);", ""),
     "a digest, drawn": (SHROUD, DRAWING, "draw_text(cv, f, fx(12), hash(int_to_str(v)), fx(2), fx(20), 0xFF000000); put(d, pm);", DERIVED),

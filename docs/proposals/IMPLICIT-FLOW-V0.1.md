@@ -441,7 +441,8 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     adds and takes away, and its text may leave the program. It has no other arithmetic, and a `Count` made of a
     derived value is derived. Accepted with it: a determined author can build a scramble of numbers, though not of
     letters, from many additions, comparisons and moves of decimal digits.
-  - *Open*: a value rebuilt bit by bit from such yes-or-no answers (limit 1 of section 6.4).
+  - *Open*: a value rebuilt from such yes-or-no answers (limit 1 of section 6.4), even by counting up to it in a
+    loop, and the length of a text cut at a computed place.
 - **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):
   `unmark()` is allowed only when every file of the program is in the pinned set, in practice the
   compiler building itself, whose pins are computed from its own sources when it is built. Any

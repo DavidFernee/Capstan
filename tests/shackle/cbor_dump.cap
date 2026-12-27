@@ -1,7 +1,9 @@
-// Reads hex-encoded CBOR, one item per line, and prints Shackle's decoding in a
-// diagnostic form for tests/shackle/check_cbor.py: integers in decimal, byte
-// strings as b[..] and text strings as t[..] (byte values in decimal, since
-// printing untrusted text is not allowed), arrays [..], maps {k: v, ..}, then
+// Reads hex-encoded CBOR, one item per line, each followed by a line with the decoding that
+// tests/shackle/check_cbor.py expects, and says whether Shackle's is the same. (Decoding hex is
+// arithmetic on input, and what is computed from input may only be compared, not printed.)
+// The decoding is in a diagnostic form: integers in decimal, byte
+// strings as b[..] and text strings as t[..] (byte values in decimal),
+// arrays [..], maps {k: v, ..}. The answer is "same" or "differs", then
 // " =" if re-encoding the tree canonically reproduces the input exactly, or
 // " ~" if not. A rejected item prints "error: " and the reason.
 
@@ -95,6 +97,12 @@ int main() {
         } else {
             break;
         }
+        Tainted want = taint("");
+        if (let got = read_line(1048576)) {
+            want = got;
+        } else {
+            return 2;
+        }
         if (line.len() % 2 != 0) { return 2; }
         List<Tainted> raw = new List<Tainted>();
         for (int i = 0; i < line.len(); i += 2) {
@@ -110,7 +118,11 @@ int main() {
         } else {
             string same = " ~";
             if (cbor_reencode(d, 0) == bytes) { same = " ="; }
-            println(cbor_dump_node(d, 0) + same);
+            if (cbor_dump_node(d, 0) == want) {
+                println("same" + same);
+            } else {
+                println("differs" + same);
+            }
         }
     }
     return 0;
