@@ -87,19 +87,22 @@ RETIRED = {"retired", "reason", "replacement"}
 
 # Vocabularies.
 ENVIRONMENTS = {"capstan-native-linux-x86-64": "Capstan native backend, Linux x86-64"}
-UNITS = {"bytes", "iterations", "invocations"}
+UNITS = {"bytes", "iterations", "invocations", "secrets"}
 # A bound's unit follows from its name.
 UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iterations"), (r"^workMax$", "iterations"),
-                (r"^invocationsPerKeyMax$", "invocations")]
+                (r"^invocationsPerKeyMax$", "invocations"), (r"Secrets(Min|Max)$", "secrets")]
 REFUSALS = {"<", ">", "<=", ">=", "!=", "=="}
 PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signature", "key-establishment",
             "key-derivation", "password-based-key-derivation", "key-wrapping"}
 INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driver", "known-answer-data",
                         "constant-time-and-zeroisation"}
-CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope"}
+CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope", "selects-an-allowance-charge"}
 # The functions whose comparisons may choose how far a failure reaches (a test handle's own
 # deliberate failure stays local): reviewed here, not stated by the manifest alone.
 FAILURE_SCOPE_FUNCTIONS = {"seachest_fail_from"}
+# The functions that may choose how much of the module's allowance of live secrets a session is
+# charged (the more of its own secrets and the floor set aside for it): reviewed here likewise.
+ALLOWANCE_CHARGE_FUNCTIONS = {"seachest_session_charge"}
 COMPOSITION_KINDS = {"all-must-verify", "one-kdf-over-both-secrets"}
 RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded"}
 # The algorithm each CAVP registration entry tests, and the standards each algorithm is
@@ -149,7 +152,7 @@ INDICATOR = {
 # Key handle types and the purpose a service that takes or returns one serves.
 KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestCmacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
              "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
-             "SeachestWrapKey": "key-wrapping"}
+             "SeachestWrapKey": "key-wrapping", "SeachestSecret": "key-derivation"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
 KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation", "PBKDF2": "password-based-key-derivation",
                 "RSA-SigVer": "digital-signature"}
@@ -172,7 +175,10 @@ MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_c
 
 
 def unit_of_subject(subject):
-    """What a bound's subject counts: invocations of a key, iterations, else bytes."""
+    """What a bound's subject counts: invocations of a key, iterations, secret handles (the
+    input and output lists of seachest_hkdf_secrets, and the number a session is asked to hold), else bytes."""
+    if subject in ("inputs.len()", "parts.len()", "secrets"):
+        return "secrets"
     if subject.endswith(".uses"):
         return "invocations"
     if subject == "iterations":
@@ -651,6 +657,8 @@ def against_module(m, src, registration):
         where = "controlFlow: %s's %s %s %s" % (c["function"], c["subject"], c["compare"], c["limit"])
         if c["reason"] == "selects-a-failure-scope" and c["function"] not in FAILURE_SCOPE_FUNCTIONS:
             e.append("%s: only %s select a failure scope" % (where, sorted(FAILURE_SCOPE_FUNCTIONS)))
+        if c["reason"] == "selects-an-allowance-charge" and c["function"] not in ALLOWANCE_CHARGE_FUNCTIONS:
+            e.append("%s: only %s select an allowance charge" % (where, sorted(ALLOWANCE_CHARGE_FUNCTIONS)))
         body = src.funcs.get(c["function"], ("", ""))[1]
         pat = (r"(?<![A-Za-z0-9_.])" + re.escape(c["subject"]) + r"\s*" + re.escape(c["compare"]) + r"\s*"
                + re.escape(c["limit"]) + r"\s*(\)|\|\||&&|;|$)")
@@ -1229,13 +1237,15 @@ def broken(m):
                    c["controlFlow"].append({"function": "seachest_open_known_answer_test", "subject": "entropy.len()", "compare": "<", "limit": "32", "reason": "selects-a-limit"})))
     mut("a failure scope chosen outside the reviewed functions", "only ['seachest_fail_from'] select a failure scope",
         lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "selects-a-failure-scope"}))
+    mut("an allowance charge chosen outside the reviewed functions", "only ['seachest_session_charge'] select an allowance charge",
+        lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "selects-an-allowance-charge"}))
     mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
         lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
 
 
 HELPER_SOURCE = """
-private string sc_example_refusal(List<int> info, int length) {
+private string sc_example_refusal(List<Tainted int> info, int length) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info too long"; }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "bad length"; }
     return "";
@@ -1247,8 +1257,8 @@ def helper_param_errors():
     """The rule that a private helper's parameter is a caller's argument only when some call site
     passes it one, checked on a synthetic source: a service that fixes the helper's length with a
     literal needs no length bound, and one that passes its own length still does."""
-    fixed = "SeachestOut seachest_fixed(List<int> info) {\n    string bad = sc_example_refusal(info, 32);\n}"
-    passed = "SeachestOut seachest_passed(List<int> info, int length) {\n    string bad = sc_example_refusal(info, length);\n}"
+    fixed = "SeachestOut seachest_fixed(List<Tainted int> info) {\n    string bad = sc_example_refusal(info, 32);\n}"
+    passed = "SeachestOut seachest_passed(List<Tainted int> info, int length) {\n    string bad = sc_example_refusal(info, length);\n}"
     src = Source.__new__(Source)
     src.consts, src.files = {}, {"api.cap"}
     src.funcs = {"sc_example_refusal": ("api.cap", HELPER_SOURCE.strip()), "seachest_fixed": ("api.cap", fixed),
@@ -1264,7 +1274,7 @@ def helper_param_errors():
     if not any("length" in x for x in e2):
         out.append("a helper's length passed on from a caller's argument was not required to be stated")
     # a local spelt in capitals is not one of the module's constants
-    src.funcs["seachest_local"] = ("api.cap", "SeachestOut seachest_local(List<int> info, int length) {\n    int LEN = length;\n    string bad = sc_example_refusal(info, LEN);\n}")
+    src.funcs["seachest_local"] = ("api.cap", "SeachestOut seachest_local(List<Tainted int> info, int length) {\n    int LEN = length;\n    string bad = sc_example_refusal(info, LEN);\n}")
     src.public.add("seachest_local")
     e3 = completeness_errors("local", {"functions": ["seachest_local"], "bounds": {"info": info}}, src, m)
     if not any("length" in x for x in e3):

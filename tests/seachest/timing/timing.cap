@@ -14,34 +14,42 @@
 //
 // Input: one line, the number of samples per operation (default 2000).
 
-List<int> bytes_from(ScDrbg d, int n) {
-    match (sc_drbg_generate(d, n, new List<int>(), false, new List<int>())) {
+List<Tainted int> bytes_from(ScDrbg d, int n) {
+    match (sc_drbg_generate(d, n, new List<Tainted int>(), false, new List<Tainted int>())) {
         case Ok(b) { return b; }
-        case ReseedRequired { return new List<int>(); }
-        case Error(_why) { return new List<int>(); }
+        case ReseedRequired { return new List<Tainted int>(); }
+        case Error(_why) { return new List<Tainted int>(); }
     }
 }
 
-int coin(ScDrbg d) {
-    List<int> b = bytes_from(d, 1);
+Tainted int coin(ScDrbg d) {
+    List<Tainted int> b = bytes_from(d, 1);
     return b[0] & 1;
 }
 
-List<int> fill(int n, int v) {
-    List<int> out = new List<int>();
+// a for class 0, b for class 1, chosen without branching on the class: which list is taken is
+// itself secret here, so it is not an index (decision 19).
+List<Tainted int> pick(List<Tainted int> a, List<Tainted int> b, Tainted int cls) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i] ^ ((a[i] ^ b[i]) & (0 - cls))); }
+    return out;
+}
+
+List<Tainted int> fill(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(v); }
     return out;
 }
 
-List<int> copy_flip(List<int> a, int at) {
-    List<int> out = new List<int>();
+List<Tainted int> copy_flip(List<Tainted int> a, Tainted int at) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     out[at] = out[at] ^ 1;
     return out;
 }
 
-List<int> join_bytes(List<int> a, List<int> b) {
-    List<int> out = new List<int>();
+List<Tainted int> join_bytes(List<Tainted int> a, List<Tainted int> b) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
     return out;
@@ -49,9 +57,9 @@ List<int> join_bytes(List<int> a, List<int> b) {
 
 // A scalar in [1, n-1] for the curve: class 0 is the fixed scalar 1 (almost every bit
 // zero), class 1 a random one (drawn as a key-pair candidate, so in range).
-List<int> scalar(ScDrbg d, ScEcCurve c, int cls) {
+List<Tainted int> scalar(ScDrbg d, ScEcCurve c, int cls) {
     if (cls == 0) {
-        List<int> one = fill(c.bytes, 0);
+        List<Tainted int> one = fill(c.bytes, 0);
         one[c.bytes - 1] = 1;
         return one;
     }
@@ -65,7 +73,7 @@ List<int> scalar(ScDrbg d, ScEcCurve c, int cls) {
 // The positive control: an ordinary early-exit comparison, which leaks where the first
 // difference is. check.py requires a large |t| here, so a quiet result elsewhere means the
 // code is constant-time, not that the measurement is too coarse to see a leak.
-bool leaky_equal(List<int> a, List<int> b) {
+bool leaky_equal(List<Tainted int> a, List<Tainted int> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
         if (a[i] != b[i]) { return false; }
@@ -75,16 +83,12 @@ bool leaky_equal(List<int> a, List<int> b) {
 
 void main() {
     int samples = 2000;
+    // The count is validated rather than decoded byte by byte (IMPLICIT-FLOW-V0.1 R1).
     if (let line = read_line(16)) {
-        int v = 0;
-        for (int i = 0; i < line.len(); i += 1) {
-            int dg = line.at(i) - '0';
-            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
-        }
-        if (v > 0 && v <= 1000000) { samples = v; }
+        if (let v = validate_range(line, 1, 1000000)) { samples = v; }
     }
-    ScDrbg d = sc_drbg_instantiate(fill(32, 7), fill(16, 9), new List<int>());
-    int check = 0;
+    ScDrbg d = sc_drbg_instantiate(fill(32, 7), fill(16, 9), new List<Tainted int>());
+    Tainted int check = 0;
 
     // Inputs are prepared a batch at a time, before any is timed, so both classes see the
     // same work (and the same cache state) between measurements, as dudect requires.
@@ -92,12 +96,12 @@ void main() {
 
     // AES-256 block encryption: the fixed all-zero key against random keys.
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
-        List<List<int>> keys = new List<List<int>>();
-        List<List<int>> blocks = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> keys = new List<List<Tainted int>>();
+        List<List<Tainted int>> blocks = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
-            List<int> rk = bytes_from(d, 32);
+            Tainted int c = coin(d);
+            List<Tainted int> rk = bytes_from(d, 32);
             if (c == 0) { rk = fill(32, 0); }
             cls.push(c);
             keys.push(rk);
@@ -105,7 +109,7 @@ void main() {
         }
         for (int i = 0; i < batch; i += 1) {
             int t0 = seachest_clock_ns();
-            List<int> out = sc_aes256_encrypt(keys[i], blocks[i]);
+            List<Tainted int> out = sc_aes256_encrypt(keys[i], blocks[i]);
             int t1 = seachest_clock_ns();
             check = check ^ out[0];
             println("aes256 " + to_text(cls[i]) + " " + to_text(t1 - t0));
@@ -114,20 +118,20 @@ void main() {
 
     // AES-256-GCM decryption with a wrong tag: wrong in the first byte against wrong in the
     // last, so an early-exit tag comparison would show. Both fail: the outcome is the same.
-    List<int> gkey = bytes_from(d, 32);
-    List<int> giv = bytes_from(d, 12);
-    List<int> gaad = bytes_from(d, 16);
-    List<int> sealed = new List<int>();
+    List<Tainted int> gkey = bytes_from(d, 32);
+    List<Tainted int> giv = bytes_from(d, 12);
+    List<Tainted int> gaad = bytes_from(d, 16);
+    List<Tainted int> sealed = new List<Tainted int>();
     match (sc_gcm_seal(gkey, giv, gaad, bytes_from(d, 64))) {
         case Ok(sl) { sealed = sl; }
         case Fail(_why) { sealed = fill(80, 0); }
     }
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
-        List<List<int>> bads = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> bads = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
-            int at = sealed.len() - 16;
+            Tainted int c = coin(d);
+            Tainted int at = sealed.len() - 16;
             if (c == 1) { at = sealed.len() - 1; }
             cls.push(c);
             bads.push(copy_flip(sealed, at));
@@ -148,12 +152,12 @@ void main() {
     // The AES-256 inverse cipher (key unwrapping uses it): the fixed all-zero key against
     // random keys.
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
+        List<Tainted int> cls = new List<Tainted int>();
         List<ScAes256> ctxs = new List<ScAes256>();
-        List<List<int>> blocks = new List<List<int>>();
+        List<List<Tainted int>> blocks = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
-            List<int> rk = bytes_from(d, 32);
+            Tainted int c = coin(d);
+            List<Tainted int> rk = bytes_from(d, 32);
             if (c == 0) { rk = fill(32, 0); }
             cls.push(c);
             ctxs.push(sc_aes256_init(rk));
@@ -172,10 +176,10 @@ void main() {
     // AES-256 KW unwrapping (the wrap services' 48-byte texts) that must fail: a wrong
     // integrity value in the first byte against the last, so an early-exit check would show.
     // Both are made by running W on a chosen first semiblock, so they reach the check intact.
-    List<int> wkey = bytes_from(d, 32);
-    List<List<int>> kw_bad = new List<List<int>>();
+    List<Tainted int> wkey = bytes_from(d, 32);
+    List<List<Tainted int>> kw_bad = new List<List<Tainted int>>();
     for (int v = 0; v < 2; v += 1) {
-        List<int> sv = join_bytes(fill(8, 0xA6), bytes_from(d, 40));
+        List<Tainted int> sv = join_bytes(fill(8, 0xA6), bytes_from(d, 40));
         if (v == 0) { sv[0] = 0xA7; } else { sv[7] = 0xA7; }
         ScAes256 wctx = sc_aes256_init(wkey);
         if (!sc_kw_w(wctx, sv, 6, fill(16, 0))) { check = check + 1; }
@@ -185,9 +189,9 @@ void main() {
     // KWP unwrapping that must fail: a wrong ICV2 against a valid ICV2 with a length
     // indicator out of range, so the length and padding checks must cost what the ICV
     // check costs.
-    List<List<int>> kwp_bad = new List<List<int>>();
+    List<List<Tainted int>> kwp_bad = new List<List<Tainted int>>();
     for (int v2 = 0; v2 < 2; v2 += 1) {
-        List<int> head = new List<int>();
+        List<Tainted int> head = new List<Tainted int>();
         head.push(0xA6);
         head.push(0x59);
         head.push(0x59);
@@ -198,19 +202,20 @@ void main() {
         head.push(0);
         head.push(21);
         if (v2 == 1) { head[7] = 33; }
-        List<int> sv2 = join_bytes(head, join_bytes(bytes_from(d, 21), fill(3, 0)));
+        List<Tainted int> sv2 = join_bytes(head, join_bytes(bytes_from(d, 21), fill(3, 0)));
         ScAes256 pctx = sc_aes256_init(wkey);
         if (!sc_kw_w(pctx, sv2, 4, fill(16, 0))) { check = check + 1; }
         sc_aes256_wipe(pctx);
         kwp_bad.push(sv2);
     }
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
+        List<Tainted int> cls = new List<Tainted int>();
         for (int i = 0; i < batch; i += 1) { cls.push(coin(d)); }
         for (int i = 0; i < batch; i += 1) {
+            List<Tainted int> chosen = pick(kw_bad[0], kw_bad[1], cls[i]);
             int t0 = seachest_clock_ns();
             bool ok = false;
-            match (sc_kw_unwrap(wkey, false, kw_bad[cls[i]])) {
+            match (sc_kw_unwrap(wkey, false, chosen)) {
                 case Ok(_p) { ok = true; }
                 case Fail(_why) { ok = false; }
             }
@@ -219,9 +224,10 @@ void main() {
             println("kw-unwrap-bad " + to_text(cls[i]) + " " + to_text(t1 - t0));
         }
         for (int i = 0; i < batch; i += 1) {
+            List<Tainted int> chosen = pick(kwp_bad[0], kwp_bad[1], cls[i]);
             int t0 = seachest_clock_ns();
             bool ok = false;
-            match (sc_kw_unwrap(wkey, true, kwp_bad[cls[i]])) {
+            match (sc_kw_unwrap(wkey, true, chosen)) {
                 case Ok(_p) { ok = true; }
                 case Fail(_why) { ok = false; }
             }
@@ -232,14 +238,14 @@ void main() {
     }
 
     // HMAC-SHA-256 verification with a wrong tag: first byte against last byte.
-    List<int> hkey = bytes_from(d, 32);
-    List<int> hmsg = bytes_from(d, 64);
-    List<int> tag = sc_hmac(SC_HMAC_SHA256, hkey, hmsg);
+    List<Tainted int> hkey = bytes_from(d, 32);
+    List<Tainted int> hmsg = bytes_from(d, 64);
+    List<Tainted int> tag = sc_hmac(SC_HMAC_SHA256, hkey, hmsg);
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
-        List<List<int>> bads = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> bads = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
+            Tainted int c = coin(d);
             int at = 0;
             if (c == 1) { at = 31; }
             cls.push(c);
@@ -247,7 +253,7 @@ void main() {
         }
         for (int i = 0; i < batch; i += 1) {
             int t0 = seachest_clock_ns();
-            bool ok = sc_hmac_verify(SC_HMAC_SHA256, hkey, hmsg, bads[i]);
+            Tainted bool ok = sc_hmac_verify(SC_HMAC_SHA256, hkey, hmsg, bads[i]);
             int t1 = seachest_clock_ns();
             if (ok) { check = check + 1; }
             println("hmac-verify-bad-tag " + to_text(cls[i]) + " " + to_text(t1 - t0));
@@ -256,12 +262,12 @@ void main() {
 
     // Constant-time comparison of 64 bytes: differing in the first byte against differing
     // in the last. Both compare unequal, so only where they differ changes.
-    List<int> x = bytes_from(d, 64);
+    List<Tainted int> x = bytes_from(d, 64);
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
-        List<List<int>> ys = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> ys = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
+            Tainted int c = coin(d);
             int at = 0;
             if (c == 1) { at = 63; }
             cls.push(c);
@@ -269,7 +275,7 @@ void main() {
         }
         for (int i = 0; i < batch; i += 1) {
             int t0 = seachest_clock_ns();
-            bool eq = sc_ct_equal(x, ys[i]);
+            Tainted bool eq = sc_ct_equal(x, ys[i]);
             int t1 = seachest_clock_ns();
             if (eq) { check = check + 1; }
             println("ct-equal " + to_text(cls[i]) + " " + to_text(t1 - t0));
@@ -278,12 +284,12 @@ void main() {
 
     // The positive control (not Seachest code): 1024 bytes differing in the first byte
     // against differing in the last.
-    List<int> big = bytes_from(d, 1024);
+    List<Tainted int> big = bytes_from(d, 1024);
     for (int b = 0; b < samples; b += batch) {
-        List<int> cls = new List<int>();
-        List<List<int>> ys = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> ys = new List<List<Tainted int>>();
         for (int i = 0; i < batch; i += 1) {
-            int c = coin(d);
+            Tainted int c = coin(d);
             int at = 0;
             if (c == 1) { at = 1023; }
             cls.push(c);
@@ -309,11 +315,11 @@ void main() {
         ScEcCurve c = curves[ci];
         ScEcKeyPair peer = sc_ec_keypair_from_candidate(c, fill(c.bytes, 5));
         for (int b = 0; b < slow; b += sbatch) {
-            List<int> cls = new List<int>();
-            List<List<int>> ds = new List<List<int>>();
+            List<Tainted int> cls = new List<Tainted int>();
+            List<List<Tainted int>> ds = new List<List<Tainted int>>();
             for (int i = 0; i < sbatch; i += 1) {
-                int k = coin(d);
-                List<int> rnd = scalar(d, c, 1);
+                Tainted int k = coin(d);
+                List<Tainted int> rnd = scalar(d, c, 1);
                 if (k == 0) { rnd = scalar(d, c, 0); }
                 cls.push(k);
                 ds.push(rnd);
@@ -330,14 +336,14 @@ void main() {
 
     // ECDSA P-384 signing: per-message secret k = 1 against random k, fixed key and digest.
     ScEcCurve p384 = sc_p384_curve();
-    List<int> sk = scalar(d, p384, 1);
-    List<int> digest = bytes_from(d, 48);
+    List<Tainted int> sk = scalar(d, p384, 1);
+    List<Tainted int> digest = bytes_from(d, 48);
     for (int b = 0; b < slow; b += sbatch) {
-        List<int> cls = new List<int>();
-        List<List<int>> ks = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> ks = new List<List<Tainted int>>();
         for (int i = 0; i < sbatch; i += 1) {
-            int k = coin(d);
-            List<int> rnd = scalar(d, p384, 1);
+            Tainted int k = coin(d);
+            List<Tainted int> rnd = scalar(d, p384, 1);
             if (k == 0) { rnd = scalar(d, p384, 0); }
             cls.push(k);
             ks.push(rnd);
@@ -356,12 +362,12 @@ void main() {
     ScMlkemParams mp = sc_mlkem_1024();
     ScMlkemKeys keys = sc_mlkem_keygen(mp, bytes_from(d, 32), bytes_from(d, 32));
     for (int b = 0; b < slow; b += sbatch) {
-        List<int> cls = new List<int>();
-        List<List<int>> cts = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> cts = new List<List<Tainted int>>();
         for (int i = 0; i < sbatch; i += 1) {
-            int k = coin(d);
+            Tainted int k = coin(d);
             ScMlkemEncaps e = sc_mlkem_encaps(mp, keys.ek, bytes_from(d, 32));
-            List<int> ct = bytes_from(d, sc_mlkem_ct_len(mp));
+            List<Tainted int> ct = bytes_from(d, sc_mlkem_ct_len(mp));
             if (k == 0) { ct = e.c; }
             cls.push(k);
             cts.push(ct);
@@ -376,24 +382,24 @@ void main() {
     }
 
     // PBKDF2-HMAC-SHA-256 over a fixed password against random passwords of the same length.
-    List<int> salt = bytes_from(d, 16);
+    List<Tainted int> salt = bytes_from(d, 16);
     for (int b = 0; b < slow; b += sbatch) {
-        List<int> cls = new List<int>();
-        List<List<int>> pws = new List<List<int>>();
+        List<Tainted int> cls = new List<Tainted int>();
+        List<List<Tainted int>> pws = new List<List<Tainted int>>();
         for (int i = 0; i < sbatch; i += 1) {
-            int k = coin(d);
-            List<int> pw = bytes_from(d, 16);
+            Tainted int k = coin(d);
+            List<Tainted int> pw = bytes_from(d, 16);
             if (k == 0) { pw = fill(16, 65); }
             cls.push(k);
             pws.push(pw);
         }
         for (int i = 0; i < sbatch; i += 1) {
             int t0 = seachest_clock_ns();
-            List<int> dk = sc_pbkdf2(SC_HMAC_SHA256, pws[i], salt, 100, 32);
+            List<Tainted int> dk = sc_pbkdf2(SC_HMAC_SHA256, pws[i], salt, 100, 32);
             int t1 = seachest_clock_ns();
             check = check ^ dk[0];
             println("pbkdf2-sha256 " + to_text(cls[i]) + " " + to_text(t1 - t0));
         }
     }
-    println("done " + to_text(check & 0xFF) + " " + to_text(join_bytes(fill(1, 0), new List<int>()).len()));
+    println("done " + to_text(check & 0xFF) + " " + to_text(join_bytes(fill(1, 0), new List<Tainted int>()).len()));
 }

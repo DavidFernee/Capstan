@@ -17,6 +17,8 @@ const int B = 8;    // bool
 const int I = 9;    // int
 const int SQ = 10;  // bytes secret?
 const int S2 = 11;  // bytes secret
+const int TI = 12;  // int tainted
+const int TB = 13;  // bool tainted
 
 // A program with one register of each label; its body is `body` then `ret 0`.
 Prog labelled(List<CCAMMInstr> body) {
@@ -25,6 +27,8 @@ Prog labelled(List<CCAMMInstr> body) {
     for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
     g.f.register_types.push("bytes secret?");
     g.f.register_types.push("bytes secret");
+    g.f.register_types.push("int tainted");
+    g.f.register_types.push("bool tainted");
     g.p.literals.push(ccam_m_ascii("x"));
     for (int i = 0; i < body.len(); i += 1) { emit(g, body[i]); }
     emit(g, ccam_m_const_i(I, 0));
@@ -105,7 +109,7 @@ test "v0.2-M labels: secret bytes are never read" {
     assert(label_verdict(ccam_m_op3("bytes_cmp", I, S, S2)) == "label_secret_read");
     assert(label_verdict(ccam_m_op2("bytes_len", I, S)) == "undecided:Q-S1");
     assert(label_verdict(ccam_m_op4("bytes_slice", S, S, I, I)) == "undecided:Q-S1");
-    assert(label_verdict(ccam_m_op3("bytes_eq", B, U, T)) == "ok");
+    assert(label_verdict(ccam_m_op3("bytes_eq", TB, U, T)) == "ok");
     assert(label_verdict(ccam_m_op3("secret_eq", B, S, S2)) == "ok");
     assert(label_verdict(ccam_m_op3("secret_eq", B, S, T)) == "undecided:Q-S2");
     assert(label_verdict(ccam_m_op3("secret_eq", I, S, S2)) == "type_mismatch");
@@ -127,10 +131,59 @@ test "v0.2-M labels: literals and new bytes" {
     assert(label_verdict(ccam_m_bytes_lit(C, 0)) == "ok");
     assert(label_verdict(ccam_m_bytes_lit(S, 0)) == "label_secret_literal");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", U, I)) == "ok");
-    assert(label_verdict(ccam_m_op2("bytes_from_byte", T, I)) == "undecided:Q-L6");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", T, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", U, TI)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", T, TI)) == "label_result");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", L, I)) == "label_result");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", H, I)) == "label_result");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", S, I)) == "label_result");
-    assert(label_verdict(ccam_m_op2("int_to_bytes", U, I)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", U, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", T, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", U, TI)) == "ok");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", T, TI)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", H, I)) == "label_result");
+}
+
+test "v0.2-M labels: numbers and truth values computed from input are labelled (decisions 9, 11, 19)" {
+    // What is read from input is input, and so is what is computed from it.
+    assert(label_verdict(ccam_m_op3("bytes_at", I, U, I)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_at", TI, U, I)) == "ok");
+    assert(label_verdict(ccam_m_op3("bytes_at", I, T, TI)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_at", I, T, I)) == "ok");
+    // Escaped text is made of input too.
+    assert(label_verdict(ccam_m_op3("bytes_at", I, H, I)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_eq", B, L, T)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_eq", B, U, T)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_cmp", I, T, U)) == "label_scalar");
+    assert(label_verdict(ccam_m_op2("bytes_len", I, U)) == "label_scalar");
+    assert(label_verdict(ccam_m_op2("bytes_len", TI, U)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_len", I, T)) == "ok");
+    List<string> sums = names("add_i", "sub_i", "mul_i", "div_i");
+    sums.push("rem_i");
+    for (int k = 0; k < sums.len(); k += 1) {
+        assert(label_verdict(ccam_m_op3(sums[k], I, TI, I)) == "label_scalar");
+        assert(label_verdict(ccam_m_op3(sums[k], I, I, TI)) == "label_scalar");
+        assert(label_verdict(ccam_m_op3(sums[k], TI, I, TI)) == "ok");
+        // More label than is needed only loses trust.
+        assert(label_verdict(ccam_m_op3(sums[k], TI, I, I)) == "ok");
+    }
+    assert(label_verdict(ccam_m_op3("eq_i", B, TI, I)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("lt_i", B, I, TI)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("lt_i", TB, I, TI)) == "ok");
+    assert(label_verdict(ccam_m_op2("not_b", B, TB)) == "label_scalar");
+    // Nothing else changes a label: a copy is exact both ways.
+    assert(label_verdict(ccam_m_op2("move", I, TI)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("move", TI, I)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("move", B, TB)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op1("ret", TI)) == "type_mismatch");
+}
+
+test "v0.2-M labels: a position computed from input selects only input (decision 19)" {
+    assert(label_verdict(ccam_m_op4("bytes_slice", T, T, I, I)) == "ok");
+    assert(label_verdict(ccam_m_op4("bytes_slice", T, T, TI, I)) == "label_position");
+    assert(label_verdict(ccam_m_op4("bytes_slice", T, T, I, TI)) == "label_position");
+    assert(label_verdict(ccam_m_op4("bytes_slice", H, H, TI, I)) == "label_position");
+    assert(label_verdict(ccam_m_op4("bytes_slice", U, U, TI, TI)) == "ok");
 }
 
 test "v0.2-M labels: errors are located, in every function" {
@@ -310,28 +363,33 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
     List<CCAMMInstr> b = new List<CCAMMInstr>();
     b.push(ccam_m_bytes_lit(U, 0));                     // tainted "x"
     b.push(ccam_m_const_i(I, 0));
-    b.push(ccam_m_op3("bytes_at", I, U, I));            // I = a tainted byte
-    b.push(ccam_m_op2("bytes_from_byte", T, I));        // laundering attempt
+    b.push(ccam_m_op3("bytes_at", TI, U, I));           // TI = a tainted byte
+    b.push(ccam_m_op2("bytes_from_byte", T, TI));       // laundering attempt
     b.push(cat(H, H, T));                               // the html route: trusted joins html
     CCAMMValidation v = ccam_m_validate(labelled(b).p);
-    assert(!v.ok && v.error == "undecided:Q-L6" && v.pc == 3);
+    assert(!v.ok && v.error == "label_result" && v.pc == 3);
+    // Read as a plain number, it is refused where it is read.
+    b[2] = ccam_m_op3("bytes_at", I, U, I);
+    CCAMMValidation plain = ccam_m_validate(labelled(b).p);
+    assert(!plain.ok && plain.error == "label_scalar" && plain.pc == 2);
+    b[2] = ccam_m_op3("bytes_at", TI, U, I);
     // Directly into html, or log, is not a byte constructor's label at all.
-    b[3] = ccam_m_op2("bytes_from_byte", H, I);
+    b[3] = ccam_m_op2("bytes_from_byte", H, TI);
     assert(ccam_m_validate(labelled(b).p).error == "label_result");
-    b[3] = ccam_m_op2("bytes_from_byte", L, I);
+    b[3] = ccam_m_op2("bytes_from_byte", L, TI);
     assert(ccam_m_validate(labelled(b).p).error == "label_result");
     // Rebuilt as tainted, it stays tainted: it cannot join html or reach a sink.
-    b[3] = ccam_m_op2("bytes_from_byte", U, I);
+    b[3] = ccam_m_op2("bytes_from_byte", U, TI);
     b[4] = cat(H, H, U);
     assert(ccam_m_validate(labelled(b).p).error == "label_concat");
     b[4] = out(U);
     assert(ccam_m_validate(labelled(b).p).error == "label_sink");
-    // int_to_bytes of the same integer gives only '-' and digits. This is today's behaviour,
-    // a known open gap: by decisions 9 (I3, I8), 11 and 19 of 13 December, a labelled integer
-    // turned into text is tainted. When CCAM's integer labels land with the source rule of the
-    // implicit-flow stack, this case is reversed (the join below becomes label_concat).
-    b[3] = ccam_m_op2("int_to_bytes", T, I);
+    // Its digits are tainted text as well (decision 11).
+    b[3] = ccam_m_op2("int_to_bytes", T, TI);
     b[4] = cat(H, H, T);
+    assert(ccam_m_validate(labelled(b).p).error == "label_result");
+    b[3] = ccam_m_op2("int_to_bytes", U, TI);
+    b[4] = cat(U, U, U);
     assert(ccam_m_validate(labelled(b).p).ok);
     List<CCAMMInstr> run_b = new List<CCAMMInstr>();
     run_b.push(ccam_m_bytes_lit(H, 0));
@@ -342,12 +400,12 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
 
 // Review follow-up (LOW): the bytes bytes_from_byte produces are checked, not only its label.
 test "v0.2-M labels: bytes_from_byte makes exactly the byte asked for" {
-    Prog g = prog(none_list(), names("int", "bytes tainted", "bytes tainted", "bool"), "int");
+    Prog g = prog(none_list(), names("int", "bytes trusted", "bytes trusted", "bool"), "int");
     g.f.register_types.push("int");
     g.p.literals.push(ccam_m_ascii("<"));
     emit(g, ccam_m_const_i(0, 60));
-    emit(g, ccam_m_op2("bytes_from_byte", 1, 0));        // tainted "<"
-    emit(g, ccam_m_bytes_lit(2, 0));                     // tainted literal "<"
+    emit(g, ccam_m_op2("bytes_from_byte", 1, 0));        // "<" from its number
+    emit(g, ccam_m_bytes_lit(2, 0));                     // literal "<"
     emit(g, ccam_m_op3("bytes_eq", 3, 1, 2));
     emit(g, ccam_m_op2("bytes_len", 4, 1));
     emit(g, ccam_m_const_i(0, 0));

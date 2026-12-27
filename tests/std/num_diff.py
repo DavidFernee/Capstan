@@ -85,7 +85,8 @@ def main():
     n = int(argv[argv.index("--records") + 1]) if "--records" in argv else 20000
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 20261208
     capstanc = os.path.join(root, "build", "capstanc")
-    srcs = [os.path.join(root, "lib", "std", "num.cap"), os.path.join(root, "tests", "std", "num_diff.cap")]
+    srcs = [os.path.join(root, "lib", "std", "num.cap"), os.path.join(root, "lib", "std", "text.cap"),
+            os.path.join(root, "tests", "std", "num_diff.cap")]
     recs = [r for r in records(n, seed) if b"\n" not in r]
     with tempfile.TemporaryDirectory() as tmp:
         data = os.path.join(tmp, "in.txt")

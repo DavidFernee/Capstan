@@ -43,8 +43,8 @@ export struct RegistrationOutcome {
     string step;              // "" when ok; otherwise the step that rejected
     Tainted credential_id;
     CoseKey key;
-    int sign_count;
-    int flags;
+    Tainted int sign_count;
+    Tainted int flags;
     Tainted aaguid;
     string attestation;       // "none", "packed-self", "packed-x5c" or "fido-u2f"
 }
@@ -52,7 +52,7 @@ export struct RegistrationOutcome {
 export struct StoredCredential {
     Tainted id;
     CoseKey key;
-    int sign_count;
+    Tainted int sign_count;
     bool backup_eligible;
     Tainted user_handle;
 }
@@ -61,8 +61,8 @@ export struct AssertionOutcome {
     bool ok;
     string step;
     int credential;           // index into the candidates
-    int sign_count;
-    int flags;
+    Tainted int sign_count;
+    Tainted int flags;
     bool possibly_cloned;     // the sign-count rule fired
 }
 
@@ -73,7 +73,7 @@ RegistrationOutcome reg_reject(string step) {
 // WebAuthn L3 7.2 step 21: if either count is non-zero, the new count must be
 // greater than the stored one; otherwise the authenticator may have been cloned.
 // When both are zero the authenticator keeps no counter, and that is accepted.
-export bool shk_sign_count_ok(int new_count, int stored) {
+export Tainted bool shk_sign_count_ok(Tainted int new_count, Tainted int stored) {
     if (new_count == 0 && stored == 0) { return true; }
     return new_count > stored;
 }
@@ -122,12 +122,12 @@ string shk_check_envelope(JsonObject o, Tainted raw_id) {
 
 // Reads through SH1's checked accessors. Each check below tests the node's kind first; these
 // give -1 or empty bytes otherwise, which every comparison then rejects.
-int shk_count(CborDoc d, int n) {
+Tainted int shk_count(CborDoc d, int n) {
     if (let c = cbor_get_count(d, n)) { return c; }
     return -1;
 }
 
-int shk_int(CborDoc d, int n) {
+Tainted int shk_int(CborDoc d, int n) {
     if (let v = cbor_get_int(d, n)) { return v; }
     return 0;
 }
@@ -202,7 +202,7 @@ export RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, b
         if (alg < 0 || sg < 0 || shk_count(ao, stmt) != expect || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
         int ak = cbor_kind(ao, alg);
         if (ak != CBOR_UINT && ak != CBOR_NEGINT) { return reg_reject("attestation"); }
-        int salg = shk_int(ao, alg);
+        Tainted int salg = shk_int(ao, alg);
         if (cose_size_of(salg) == 0) { return reg_reject("attestation"); }
         if (x5c < 0) {
             if (salg != a.key.alg) { return reg_reject("attestation"); }

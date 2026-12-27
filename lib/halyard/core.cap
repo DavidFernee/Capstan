@@ -8,8 +8,8 @@
 // This module performs no filesystem, network, device or codec operations.
 
 export struct HalyardByteSource {
-    List<int> bytes;
-    int position;
+    List<Tainted int> bytes;
+    Tainted int position;
     int max_bytes;
     bool closed;
 }
@@ -22,18 +22,18 @@ export struct HalyardByteSourceResult {
 
 struct HalyardReadResult {
     bool ok;
-    int value;
+    Tainted int value;
     string error;
 }
 
 export struct HalyardBytesResult {
     bool ok;
-    List<int> bytes;
+    List<Tainted int> bytes;
     string error;
 }
 
 struct HalyardByteSink {
-    List<int> bytes;
+    List<Tainted int> bytes;
     int max_bytes;
     bool closed;
 }
@@ -46,13 +46,13 @@ struct HalyardByteSinkResult {
 
 struct HalyardSinkWriteResult {
     bool ok;
-    int written;
+    Tainted int written;
     string error;
 }
 
 struct HalyardSinkSnapshotResult {
     bool ok;
-    List<int> bytes;
+    List<Tainted int> bytes;
     string error;
 }
  
@@ -78,7 +78,7 @@ HalyardByteSinkResult halyard_sink_create(int max_bytes) {
         return new HalyardByteSinkResult{ok: false, sink: none, error: "negative_limit"};
     }
     HalyardByteSink sink = new HalyardByteSink{
-        bytes: new List<int>(), max_bytes: max_bytes, closed: false
+        bytes: new List<Tainted int>(), max_bytes: max_bytes, closed: false
     };
     return new HalyardByteSinkResult{ok: true, sink: sink, error: ""};
 }
@@ -91,14 +91,14 @@ bool halyard_sink_state_valid(HalyardByteSink sink) {
     return true;
 }
 
-int halyard_sink_remaining(HalyardByteSink sink) {
+Tainted int halyard_sink_remaining(HalyardByteSink sink) {
     if (sink.closed || !halyard_sink_state_valid(sink)) { return 0; }
     return sink.max_bytes - sink.bytes.len();
 }
 
 // All validation and capacity checks precede allocation and state replacement.
 // A rejected write leaves the previous sink contents unchanged.
-HalyardSinkWriteResult halyard_sink_write_exact(HalyardByteSink sink, List<int> input) {
+HalyardSinkWriteResult halyard_sink_write_exact(HalyardByteSink sink, List<Tainted int> input) {
     if (sink.closed) {
         return new HalyardSinkWriteResult{ok: false, written: 0, error: "closed"};
     }
@@ -114,7 +114,7 @@ HalyardSinkWriteResult halyard_sink_write_exact(HalyardByteSink sink, List<int> 
         }
     }
 
-    List<int> replacement = new List<int>();
+    List<Tainted int> replacement = new List<Tainted int>();
     for (int j = 0; j < sink.bytes.len(); j += 1) {
         replacement.push(sink.bytes[j]);
     }
@@ -128,10 +128,10 @@ HalyardSinkWriteResult halyard_sink_write_exact(HalyardByteSink sink, List<int> 
 HalyardSinkSnapshotResult halyard_sink_snapshot(HalyardByteSink sink) {
     if (!halyard_sink_state_valid(sink)) {
         return new HalyardSinkSnapshotResult{
-            ok: false, bytes: new List<int>(), error: "invalid_state"
+            ok: false, bytes: new List<Tainted int>(), error: "invalid_state"
         };
     }
-    List<int> snapshot = new List<int>();
+    List<Tainted int> snapshot = new List<Tainted int>();
     for (int i = 0; i < sink.bytes.len(); i += 1) {
         snapshot.push(sink.bytes[i]);
     }
@@ -220,7 +220,7 @@ bool halyard_managed_sink_cleanup_retired(
 }
 
 HalyardSinkWriteResult halyard_managed_sink_write_exact(
-    HalyardLedger ledger, HalyardManagedByteSink managed, List<int> input
+    HalyardLedger ledger, HalyardManagedByteSink managed, List<Tainted int> input
 ) {
     if (managed.closed || managed.sink.closed) {
         return new HalyardSinkWriteResult{
@@ -250,7 +250,7 @@ HalyardSinkWriteResult halyard_managed_sink_write_exact(
         }
     }
 
-    int replacement_length = managed.sink.bytes.len() + input.len();
+    Tainted int replacement_length = managed.sink.bytes.len() + input.len();
     HalyardBudgetCharge replacement_charge = new HalyardBudgetCharge{
         input_bytes: 0, retained_bytes: replacement_length,
         output_bytes: replacement_length, decoded_units: 0, work_units: 0,
@@ -296,7 +296,7 @@ HalyardSinkSnapshotResult halyard_managed_sink_snapshot(
 ) {
     if (managed.closed) {
         return new HalyardSinkSnapshotResult{
-            ok: false, bytes: new List<int>(), error: "closed"
+            ok: false, bytes: new List<Tainted int>(), error: "closed"
         };
     }
     return halyard_sink_snapshot(managed.sink);
@@ -332,11 +332,11 @@ export struct HalyardLedger {
     int limit_nesting_slots;
     int limit_track_slots;
     int limit_chunk_slots;
-    int used_input_bytes;
-    int used_retained_bytes;
-    int used_output_bytes;
-    int used_decoded_units;
-    int used_work_units;
+    Tainted int used_input_bytes;
+    Tainted int used_retained_bytes;
+    Tainted int used_output_bytes;
+    Tainted int used_decoded_units;
+    Tainted int used_work_units;
     int used_allocation_units;
     int used_metadata_entries;
     int used_queue_slots;
@@ -353,21 +353,21 @@ export struct HalyardLedgerResult {
 }
 
 export struct HalyardConsumptionBudget {
-    int limit_input_bytes;
-    int limit_output_bytes;
+    Tainted int limit_input_bytes;
+    Tainted int limit_output_bytes;
     int limit_decoded_units;
     int limit_work_units;
-    int used_input_bytes;
-    int used_output_bytes;
-    int used_decoded_units;
-    int used_work_units;
+    Tainted int used_input_bytes;
+    Tainted int used_output_bytes;
+    Tainted int used_decoded_units;
+    Tainted int used_work_units;
 }
 
 export struct HalyardConsumptionCharge {
-    int input_bytes;
-    int output_bytes;
-    int decoded_units;
-    int work_units;
+    Tainted int input_bytes;
+    Tainted int output_bytes;
+    Tainted int decoded_units;
+    Tainted int work_units;
 }
 
 export struct HalyardConsumptionBudgetResult {
@@ -377,7 +377,7 @@ export struct HalyardConsumptionBudgetResult {
 }
 
 export HalyardConsumptionBudgetResult halyard_consumption_budget_create(
-    int input_limit, int output_limit, int decoded_limit, int work_limit
+    Tainted int input_limit, Tainted int output_limit, int decoded_limit, int work_limit
 ) {
     if (input_limit < 0 || output_limit < 0 ||
         decoded_limit < 0 || work_limit < 0) {
@@ -398,7 +398,7 @@ export HalyardConsumptionBudgetResult halyard_consumption_budget_create(
     return new HalyardConsumptionBudgetResult{ok: true, budget: budget, error: ""};
 }
 
-export bool halyard_consumption_budget_valid(HalyardConsumptionBudget budget) {
+export Tainted bool halyard_consumption_budget_valid(HalyardConsumptionBudget budget) {
     return budget.limit_input_bytes >= 0 &&
         budget.limit_output_bytes >= 0 &&
         budget.limit_decoded_units >= 0 &&
@@ -443,8 +443,8 @@ export bool halyard_consumption_budget_consume(
 
 export struct HalyardBudgetCharge {
     int input_bytes;
-    int retained_bytes;
-    int output_bytes;
+    Tainted int retained_bytes;
+    Tainted int output_bytes;
     int decoded_units;
     int work_units;
     int allocation_units;
@@ -460,7 +460,7 @@ export struct HalyardBudgetCharge {
 // defensive snapshot; it never exposes the caller's original list through its
 // read APIs. The caller must reserve aggregate input bytes before this copy.
 // This is deliberately not an ambient file/network source.
-export HalyardByteSourceResult halyard_source_from_list(List<int> input, int max_bytes) {
+export HalyardByteSourceResult halyard_source_from_list(List<Tainted int> input, int max_bytes) {
     if (max_bytes < 0) {
         return new HalyardByteSourceResult{ok: false, source: none, error: "negative_limit"};
     }
@@ -472,7 +472,7 @@ export HalyardByteSourceResult halyard_source_from_list(List<int> input, int max
             return new HalyardByteSourceResult{ok: false, source: none, error: "invalid_byte"};
         }
     }
-    List<int> snapshot = new List<int>();
+    List<Tainted int> snapshot = new List<Tainted int>();
     for (int j = 0; j < input.len(); j += 1) {
         snapshot.push(input[j]);
     }
@@ -482,7 +482,7 @@ export HalyardByteSourceResult halyard_source_from_list(List<int> input, int max
     return new HalyardByteSourceResult{ok: true, source: source, error: ""};
 }
 
-export bool halyard_source_shape_valid(HalyardByteSource source) {
+export Tainted bool halyard_source_shape_valid(HalyardByteSource source) {
     return !source.closed && source.max_bytes >= 0 &&
         source.bytes.len() <= source.max_bytes &&
         source.position >= 0 && source.position <= source.bytes.len();
@@ -497,12 +497,12 @@ export bool halyard_source_validate(HalyardByteSource source) {
 }
 
 // Constant-time metadata query. Byte-domain validation is a separate bounded scan.
-export int halyard_source_length(HalyardByteSource source) {
+export Tainted int halyard_source_length(HalyardByteSource source) {
     if (!halyard_source_shape_valid(source)) { return -1; }
     return source.bytes.len();
 }
 
-export int halyard_source_remaining(HalyardByteSource source) {
+export Tainted int halyard_source_remaining(HalyardByteSource source) {
     if (!halyard_source_shape_valid(source)) {
         return 0;
     }
@@ -525,7 +525,7 @@ HalyardReadResult halyard_read_u8(HalyardByteSource source) {
     if (source.position == source.bytes.len()) {
         return new HalyardReadResult{ok: false, value: 0, error: "eof"};
     }
-    int value = source.bytes[source.position];
+    Tainted int value = source.bytes[source.position];
     if (value < 0 || value > 255) {
         return new HalyardReadResult{ok: false, value: 0, error: "invalid_byte"};
     }
@@ -535,15 +535,15 @@ HalyardReadResult halyard_read_u8(HalyardByteSource source) {
 
 // Read exactly count bytes. On every failure the cursor is unchanged.
 // The subtraction-form range check avoids position+count overflow.
-export HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count) {
-    List<int> empty = new List<int>();
+export HalyardBytesResult halyard_read_exact(HalyardByteSource source, Tainted int count) {
+    List<Tainted int> empty = new List<Tainted int>();
     if (source.closed) {
         return new HalyardBytesResult{ok: false, bytes: empty, error: "closed"};
     }
     if (count < 0) {
         return new HalyardBytesResult{ok: false, bytes: empty, error: "negative_count"};
     }
-    int length = source.bytes.len();
+    Tainted int length = source.bytes.len();
     if (!halyard_source_shape_valid(source)) {
         return new HalyardBytesResult{ok: false, bytes: empty, error: "invalid_state"};
     }
@@ -553,12 +553,12 @@ export HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count
     // Preflight only the requested span; avoid rescanning the entire source
     // on every read. No cursor advance or result copy on malformed bytes.
     for (int j = 0; j < count; j += 1) {
-        int value = source.bytes[source.position + j];
+        Tainted int value = source.bytes[source.position + j];
         if (value < 0 || value > 255) {
             return new HalyardBytesResult{ok: false, bytes: empty, error: "invalid_byte"};
         }
     }
-    List<int> result = new List<int>();
+    List<Tainted int> result = new List<Tainted int>();
     for (int i = 0; i < count; i += 1) {
         result.push(source.bytes[source.position + i]);
     }
@@ -566,9 +566,9 @@ export HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count
     return new HalyardBytesResult{ok: true, bytes: result, error: ""};
 }
 
-export bool halyard_skip(HalyardByteSource source, int count) {
+export bool halyard_skip(HalyardByteSource source, Tainted int count) {
     if (source.closed || count < 0) { return false; }
-    int length = source.bytes.len();
+    Tainted int length = source.bytes.len();
     if (!halyard_source_shape_valid(source)) { return false; }
     if (count > length - source.position) { return false; }
     source.position += count;
@@ -580,7 +580,7 @@ HalyardReadResult halyard_read_u32_be(HalyardByteSource source) {
     if (!read.ok) {
         return new HalyardReadResult{ok: false, value: 0, error: read.error};
     }
-    int value = (read.bytes[0] << 24) | (read.bytes[1] << 16) |
+    Tainted int value = (read.bytes[0] << 24) | (read.bytes[1] << 16) |
                 (read.bytes[2] << 8) | read.bytes[3];
     return new HalyardReadResult{ok: true, value: value, error: ""};
 }
@@ -629,7 +629,7 @@ HalyardLedgerResult halyard_ledger_create(int input_limit, int retained_limit,
     );
 }
 
-export bool halyard_ledger_state_valid(HalyardLedger ledger) {
+export Tainted bool halyard_ledger_state_valid(HalyardLedger ledger) {
     return ledger.limit_input_bytes >= 0 &&
         ledger.limit_retained_bytes >= 0 &&
         ledger.limit_output_bytes >= 0 &&
@@ -745,13 +745,13 @@ bool halyard_ledger_release(HalyardLedger ledger, HalyardBudgetCharge charge) {
 
 struct HalyardCheckedIntResult {
     bool ok;
-    int value;
+    Tainted int value;
     string error;
 }
 
 export struct HalyardTimebase {
-    int numerator;
-    int denominator;
+    Tainted int numerator;
+    Tainted int denominator;
 }
 
 export struct HalyardTimebaseResult {
@@ -762,7 +762,7 @@ export struct HalyardTimebaseResult {
 
 struct HalyardTimestampResult {
     bool ok;
-    int ticks;
+    Tainted int ticks;
     string error;
 }
 
@@ -773,21 +773,21 @@ const int HALYARD_I64_MIN = 0x8000000000000000;
 
 // Greatest common divisor of abs(a) and positive b. The remainder magnitude
 // is strictly less than b, so negating it cannot overflow even when a is MIN.
-int halyard_gcd_with_positive(int a, int b) {
+Tainted int halyard_gcd_with_positive(Tainted int a, Tainted int b) {
     if (b <= 0) { return 0; }
-    int remainder = a % b;
+    Tainted int remainder = a % b;
     if (remainder < 0) { remainder = -remainder; }
-    int left = b;
-    int right = remainder;
+    Tainted int left = b;
+    Tainted int right = remainder;
     while (right != 0) {
-        int next = left % right;
+        Tainted int next = left % right;
         left = right;
         right = next;
     }
     return left;
 }
 
-HalyardCheckedIntResult halyard_checked_mul(int a, int b) {
+HalyardCheckedIntResult halyard_checked_mul(Tainted int a, Tainted int b) {
     if (a == 0 || b == 0) {
         return new HalyardCheckedIntResult{ok: true, value: 0, error: ""};
     }
@@ -819,7 +819,7 @@ export HalyardTimebaseResult halyard_timebase_create(int numerator, int denomina
     if (numerator <= 0 || denominator <= 0) {
         return new HalyardTimebaseResult{ok: false, timebase: none, error: "invalid_timebase"};
     }
-    int divisor = halyard_gcd_with_positive(numerator, denominator);
+    Tainted int divisor = halyard_gcd_with_positive(numerator, denominator);
     if (divisor <= 0) {
         return new HalyardTimebaseResult{ok: false, timebase: none, error: "invalid_timebase"};
     }
@@ -830,7 +830,7 @@ export HalyardTimebaseResult halyard_timebase_create(int numerator, int denomina
     return new HalyardTimebaseResult{ok: true, timebase: value, error: ""};
 }
 
-export bool halyard_timebase_valid(HalyardTimebase timebase) {
+export Tainted bool halyard_timebase_valid(HalyardTimebase timebase) {
     return timebase.numerator > 0 &&
         timebase.denominator > 0 &&
         halyard_gcd_with_positive(timebase.numerator, timebase.denominator) == 1;
@@ -851,18 +851,18 @@ HalyardTimestampResult halyard_timestamp_rescale(
         return new HalyardTimestampResult{ok: true, ticks: 0, error: ""};
     }
 
-    List<int> numerator_factors = new List<int>();
+    List<Tainted int> numerator_factors = new List<Tainted int>();
     numerator_factors.push(ticks);
     numerator_factors.push(source.numerator);
     numerator_factors.push(target.denominator);
 
-    List<int> denominator_factors = new List<int>();
+    List<Tainted int> denominator_factors = new List<Tainted int>();
     denominator_factors.push(source.denominator);
     denominator_factors.push(target.numerator);
 
     for (int i = 0; i < numerator_factors.len(); i += 1) {
         for (int j = 0; j < denominator_factors.len(); j += 1) {
-            int divisor = halyard_gcd_with_positive(
+            Tainted int divisor = halyard_gcd_with_positive(
                 numerator_factors[i], denominator_factors[j]
             );
             if (divisor > 1) {
@@ -892,8 +892,8 @@ HalyardTimestampResult halyard_timestamp_rescale(
         return new HalyardTimestampResult{ok: false, ticks: 0, error: "overflow"};
     }
 
-    int quotient = numerator.value / denominator.value;
-    int remainder = numerator.value % denominator.value;
+    Tainted int quotient = numerator.value / denominator.value;
+    Tainted int remainder = numerator.value % denominator.value;
     if (remainder == 0) {
         return new HalyardTimestampResult{ok: true, ticks: quotient, error: ""};
     }
@@ -904,7 +904,7 @@ HalyardTimestampResult halyard_timestamp_rescale(
         return new HalyardTimestampResult{ok: true, ticks: quotient, error: ""};
     }
 
-    int remainder_magnitude = remainder;
+    Tainted int remainder_magnitude = remainder;
     if (remainder_magnitude < 0) { remainder_magnitude = -remainder_magnitude; }
 
     if (rounding == HalyardRounding.Floor) {
@@ -928,10 +928,10 @@ HalyardTimestampResult halyard_timestamp_rescale(
     }
 
     if (rounding == HalyardRounding.NearestEven) {
-        bool above_half = remainder_magnitude > denominator.value / 2;
-        bool exactly_half = denominator.value % 2 == 0 &&
+        Tainted bool above_half = remainder_magnitude > denominator.value / 2;
+        Tainted bool exactly_half = denominator.value % 2 == 0 &&
             remainder_magnitude == denominator.value / 2;
-        bool adjust = above_half || (exactly_half && quotient % 2 != 0);
+        Tainted bool adjust = above_half || (exactly_half && quotient % 2 != 0);
         if (adjust) {
             if (numerator.value > 0) {
                 if (quotient == HALYARD_I64_MAX) {
@@ -1046,7 +1046,7 @@ struct HalyardManagedByteSourceResult {
 // This API is sequential and trusted-caller only until opaque types and
 // synchronised ownership are available.
 HalyardManagedByteSourceResult halyard_managed_source_create(
-    HalyardLedger ledger, List<int> input, int max_bytes
+    HalyardLedger ledger, List<Tainted int> input, int max_bytes
 ) {
     if (max_bytes < 0) {
         return new HalyardManagedByteSourceResult{
@@ -1112,7 +1112,7 @@ HalyardManagedByteSourceResult halyard_managed_source_create(
     };
 }
 
-int halyard_managed_source_remaining(HalyardManagedByteSource managed) {
+Tainted int halyard_managed_source_remaining(HalyardManagedByteSource managed) {
     if (managed.closed || managed.source.closed) { return 0; }
     return halyard_source_remaining(managed.source);
 }
@@ -1129,7 +1129,7 @@ HalyardBytesResult halyard_managed_source_read_exact(
 ) {
     if (managed.closed) {
         return new HalyardBytesResult{
-            ok: false, bytes: new List<int>(), error: "closed"
+            ok: false, bytes: new List<Tainted int>(), error: "closed"
         };
     }
     return halyard_read_exact(managed.source, count);
@@ -1157,7 +1157,7 @@ bool halyard_managed_source_close(
 // import or a second implementation in a different source file.
 
 test "Halyard source snapshots caller bytes" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2);
     HalyardByteSourceResult created = halyard_source_from_list(input, 2);
     assert(created.ok);
@@ -1171,7 +1171,7 @@ test "Halyard source snapshots caller bytes" {
 }
 
 test "Halyard exact read failure preserves cursor" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2); input.push(3); input.push(4);
     HalyardByteSourceResult created = halyard_source_from_list(input, 4);
     assert(created.ok);
@@ -1196,7 +1196,7 @@ test "Halyard exact read failure preserves cursor" {
 }
 
 test "Halyard big endian word decoding is exact" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2); input.push(3); input.push(4);
     HalyardByteSourceResult created = halyard_source_from_list(input, 4);
     assert(created.ok);
@@ -1210,10 +1210,10 @@ test "Halyard big endian word decoding is exact" {
 }
 
 test "Halyard source rejects invalid byte and oversized input" {
-    List<int> invalid = new List<int>();
+    List<Tainted int> invalid = new List<Tainted int>();
     invalid.push(256);
     assert(!halyard_source_from_list(invalid, 1).ok);
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2);
     assert(!halyard_source_from_list(input, 1).ok);
     assert(!halyard_source_from_list(input, -1).ok);
@@ -1325,7 +1325,7 @@ test "Halyard ledger rejects negative limits and charges" {
 
 test "Halyard exact reads exhaustively preserve cursor boundaries" {
     for (int count = 0; count <= 5; count += 1) {
-        List<int> bytes = new List<int>();
+        List<Tainted int> bytes = new List<Tainted int>();
         bytes.push(10); bytes.push(20); bytes.push(30); bytes.push(40);
         HalyardByteSourceResult made = halyard_source_from_list(bytes, 4);
         assert(made.ok);
@@ -1644,11 +1644,11 @@ test "Halyard bounded sink appends bytes and returns defensive snapshots" {
     HalyardByteSinkResult made = halyard_sink_create(4);
     assert(made.ok);
     if (let sink = made.sink) {
-        List<int> first = new List<int>();
+        List<Tainted int> first = new List<Tainted int>();
         first.push(1); first.push(2);
         HalyardSinkWriteResult wrote = halyard_sink_write_exact(sink, first);
         assert(wrote.ok && wrote.written == 2);
-        List<int> second = new List<int>();
+        List<Tainted int> second = new List<Tainted int>();
         second.push(3); second.push(4);
         HalyardSinkWriteResult appended = halyard_sink_write_exact(sink, second);
         assert(appended.ok && appended.written == 2);
@@ -1669,14 +1669,14 @@ test "Halyard bounded sink rejects invalid and oversized writes atomically" {
     HalyardByteSinkResult made = halyard_sink_create(3);
     assert(made.ok);
     if (let sink = made.sink) {
-        List<int> initial = new List<int>();
+        List<Tainted int> initial = new List<Tainted int>();
         initial.push(10); initial.push(20);
         assert(halyard_sink_write_exact(sink, initial).ok);
-        List<int> invalid = new List<int>();
+        List<Tainted int> invalid = new List<Tainted int>();
         invalid.push(256);
         HalyardSinkWriteResult invalid_write = halyard_sink_write_exact(sink, invalid);
         assert(!invalid_write.ok && invalid_write.error == "invalid_byte");
-        List<int> too_large = new List<int>();
+        List<Tainted int> too_large = new List<Tainted int>();
         too_large.push(30); too_large.push(40);
         HalyardSinkWriteResult large_write = halyard_sink_write_exact(sink, too_large);
         assert(!large_write.ok && large_write.error == "output_limit");
@@ -1695,7 +1695,7 @@ test "Halyard bounded sink close is one-shot and prevents writes" {
     if (let sink = made.sink) {
         assert(halyard_sink_close(sink));
         assert(!halyard_sink_close(sink));
-        List<int> byte = new List<int>();
+        List<Tainted int> byte = new List<Tainted int>();
         byte.push(1);
         HalyardSinkWriteResult wrote = halyard_sink_write_exact(sink, byte);
         assert(!wrote.ok && wrote.error == "closed");
@@ -1709,10 +1709,10 @@ test "Halyard bounded sink handles zero capacity and empty writes" {
     HalyardByteSinkResult made = halyard_sink_create(0);
     assert(made.ok);
     if (let sink = made.sink) {
-        List<int> empty = new List<int>();
+        List<Tainted int> empty = new List<Tainted int>();
         HalyardSinkWriteResult zero = halyard_sink_write_exact(sink, empty);
         assert(zero.ok && zero.written == 0);
-        List<int> byte = new List<int>();
+        List<Tainted int> byte = new List<Tainted int>();
         byte.push(1);
         HalyardSinkWriteResult denied = halyard_sink_write_exact(sink, byte);
         assert(!denied.ok && denied.error == "output_limit");
@@ -1727,7 +1727,7 @@ test "Halyard bounded sink rejects corrupted public state" {
     assert(made.ok);
     if (let sink = made.sink) {
         sink.bytes.push(300);
-        List<int> empty = new List<int>();
+        List<Tainted int> empty = new List<Tainted int>();
         HalyardSinkWriteResult wrote = halyard_sink_write_exact(sink, empty);
         assert(!wrote.ok && wrote.error == "invalid_state");
         HalyardSinkSnapshotResult snapshot = halyard_sink_snapshot(sink);
@@ -1746,12 +1746,12 @@ test "Halyard managed sink charges both old and replacement payload during commi
         HalyardManagedByteSinkResult created = halyard_managed_sink_create(ledger, 4);
         assert(created.ok);
         if (let managed = created.managed) {
-            List<int> first = new List<int>();
+            List<Tainted int> first = new List<Tainted int>();
             first.push(1); first.push(2);
             assert(halyard_managed_sink_write_exact(ledger, managed, first).ok);
             assert(ledger.used_retained_bytes == 2);
             assert(ledger.used_output_bytes == 2);
-            List<int> second = new List<int>();
+            List<Tainted int> second = new List<Tainted int>();
             second.push(3); second.push(4);
             assert(halyard_managed_sink_write_exact(ledger, managed, second).ok);
             assert(ledger.used_retained_bytes == 4);
@@ -1773,7 +1773,7 @@ test "Halyard managed sink accounts for old and replacement allocation overlap" 
         assert(created.ok);
         assert(ledger.used_allocation_units == 1);
         if (let managed = created.managed) {
-            List<int> input = new List<int>();
+            List<Tainted int> input = new List<Tainted int>();
             input.push(4);
             HalyardSinkWriteResult rejected =
                 halyard_managed_sink_write_exact(ledger, managed, input);
@@ -1795,10 +1795,10 @@ test "Halyard managed sink rejects capacity before acquiring replacement lease" 
         HalyardManagedByteSinkResult created = halyard_managed_sink_create(ledger, 3);
         assert(created.ok);
         if (let managed = created.managed) {
-            List<int> first = new List<int>();
+            List<Tainted int> first = new List<Tainted int>();
             first.push(1); first.push(2);
             assert(halyard_managed_sink_write_exact(ledger, managed, first).ok);
-            List<int> extra = new List<int>();
+            List<Tainted int> extra = new List<Tainted int>();
             extra.push(3);
             HalyardSinkWriteResult rejected =
                 halyard_managed_sink_write_exact(ledger, managed, extra);
@@ -1817,7 +1817,7 @@ test "Halyard managed sink close retries after ledger repair without double rele
         HalyardManagedByteSinkResult created = halyard_managed_sink_create(ledger, 2);
         assert(created.ok);
         if (let managed = created.managed) {
-            List<int> data = new List<int>();
+            List<Tainted int> data = new List<Tainted int>();
             data.push(5); data.push(6);
             assert(halyard_managed_sink_write_exact(ledger, managed, data).ok);
             ledger.used_output_bytes = 0;
@@ -1840,10 +1840,10 @@ test "Halyard managed sink preserves prior payload after invalid write" {
         HalyardManagedByteSinkResult created = halyard_managed_sink_create(ledger, 4);
         assert(created.ok);
         if (let managed = created.managed) {
-            List<int> first = new List<int>();
+            List<Tainted int> first = new List<Tainted int>();
             first.push(9);
             assert(halyard_managed_sink_write_exact(ledger, managed, first).ok);
-            List<int> invalid = new List<int>();
+            List<Tainted int> invalid = new List<Tainted int>();
             invalid.push(300);
             HalyardSinkWriteResult rejected =
                 halyard_managed_sink_write_exact(ledger, managed, invalid);
@@ -1857,7 +1857,7 @@ test "Halyard managed sink preserves prior payload after invalid write" {
 }
 
 test "Halyard source validation rejects forged bounds and bytes" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2);
     HalyardByteSourceResult made = halyard_source_from_list(input, 2);
     assert(made.ok);
@@ -1882,7 +1882,7 @@ test "Halyard source validation rejects forged bounds and bytes" {
 
 
 test "Halyard source shape preflight is separate from byte-domain validation" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2);
     HalyardByteSourceResult made = halyard_source_from_list(input, 2);
     assert(made.ok);
@@ -2215,7 +2215,7 @@ test "Halyard managed source holds retained-byte lease until close" {
     HalyardLedgerResult made = halyard_ledger_create_bounded(0, 4, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0);
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(11); input.push(22); input.push(33);
         HalyardManagedByteSourceResult created =
             halyard_managed_source_create(ledger, input, 3);
@@ -2239,7 +2239,7 @@ test "Halyard managed source rejects admission before snapshot" {
     HalyardLedgerResult made = halyard_ledger_create_bounded(0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0);
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(1); input.push(2); input.push(3);
         HalyardManagedByteSourceResult rejected =
             halyard_managed_source_create(ledger, input, 3);
@@ -2252,7 +2252,7 @@ test "Halyard managed source rolls back lease on invalid input" {
     HalyardLedgerResult made = halyard_ledger_create_bounded(0, 4, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0);
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(1); input.push(256);
         HalyardManagedByteSourceResult rejected =
             halyard_managed_source_create(ledger, input, 4);
@@ -2427,7 +2427,7 @@ test "Halyard managed source close can retry lease release after ledger repair" 
     HalyardLedgerResult made = halyard_ledger_create_bounded(0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0);
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(7); input.push(8);
         HalyardManagedByteSourceResult created =
             halyard_managed_source_create(ledger, input, 2);
@@ -2449,7 +2449,7 @@ test "Halyard managed source charges allocation slot through source lifetime" {
     );
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(7); input.push(8);
         HalyardManagedByteSourceResult created =
             halyard_managed_source_create(ledger, input, 2);
@@ -2470,7 +2470,7 @@ test "Halyard managed source rejects zero allocation slots without mutation" {
     );
     assert(made.ok);
     if (let ledger = made.ledger) {
-        List<int> input = new List<int>();
+        List<Tainted int> input = new List<Tainted int>();
         input.push(7);
         HalyardManagedByteSourceResult created =
             halyard_managed_source_create(ledger, input, 1);
@@ -2536,7 +2536,7 @@ test "Halyard live lease release never refunds cumulative decode or work" {
 }
 
 test "Halyard byte operations reject forged source capacity without advancing" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2);
     HalyardByteSourceResult made = halyard_source_from_list(input, 2);
     assert(made.ok);
@@ -2556,7 +2556,7 @@ test "Halyard byte operations reject forged source capacity without advancing" {
 }
 
 test "Halyard malformed byte reads are failure atomic" {
-    List<int> input = new List<int>();
+    List<Tainted int> input = new List<Tainted int>();
     input.push(1); input.push(2); input.push(3); input.push(4);
     HalyardByteSourceResult made = halyard_source_from_list(input, 4);
     assert(made.ok);

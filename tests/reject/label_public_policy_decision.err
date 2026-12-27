@@ -1,10 +1,13 @@
+tests/reject/label_public_policy_decision.cap:10:1: warning[CAP-ROLE]: policy 'Gate' compares against a string literal; use an enum for roles so a typo cannot fail open
+    public policy Gate(string user) { if (let t = read_line(9)) { return t == "open"; } return false; }
+    ^
 tests/reject/label_public_policy_decision.cap:10:1: error[CWE-862]: policy 'Gate' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches read_line()
-    public policy Gate(string user) { if (let t = read_line(9)) { return t.len() > 3; } return false; }
+    public policy Gate(string user) { if (let t = read_line(9)) { return t == "open"; } return false; }
     ^
 tests/reject/label_public_policy_decision.cap:13:29: error[CWE-862]: route GET /: policy 'Gate' runs before the access decision, so it must not act on the world or change shared state, but it reaches read_line()
     route GET "/" public policy Gate load load_home handle home;
                                 ^
 tests/reject/label_public_policy_decision.cap:10:1: warning[AUDIT]: public policy 'Gate' grants every request without an access decision: what its routes serve, they serve to anyone
-    public policy Gate(string user) { if (let t = read_line(9)) { return t.len() > 3; } return false; }
+    public policy Gate(string user) { if (let t = read_line(9)) { return t == "open"; } return false; }
     ^
 2 error(s); no code generated

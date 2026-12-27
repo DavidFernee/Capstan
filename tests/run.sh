@@ -171,7 +171,7 @@ doc_current() {   # doc_current file label generator-output
 # alternate lines of that list, so each library is in exactly one part whatever is added to
 # HOL_LIBS. CAPSTAN_SHARD=all runs them all at once, as before. tests/unit/run_shards.py checks
 # that shard hol runs and reports part 1 and shard hol2 part 0.
-HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" ccam_cmp:"cap_sem related to CCAM v0.1 (RFC D3): every comparison of two integer expressions, lowered to lt_i, eq_i and not_b, leaves the condition in a bool register" ccam_stmt:"cap_sem related to CCAM v0.1 (RFC D3): every statement (assignment, sequence, if, while, return), lowered as ccam_lowering.cap lowers it, is simulated for every fuel within a stated step count" ccam_fn:"cap_sem related to CCAM v0.1 (RFC D3): a function from its entry frame to Halt(value), integer_overflow or the fall-through trap" ccam_lfun:"cap_sem related to CCAM v0.1 by proof: the expression lowering as a function (LEL), placement of a list (CPL), LAT derived from it" ccam_lcmp:"cap_sem related to CCAM v0.1 by proof: the comparison lowering as functions (BEL the code, BTL the register types), BAT derived from them" ccam_lstmt:"cap_sem related to CCAM v0.1 by proof: the statement lowering as functions (SEL the code, STL the register types), SAT derived from them, ssim and fsim about their output" ccam_inst:"cap_sem related to CCAM v0.1 (RFC D3): closed instances with every hypothesis discharged: 1 + 2 leaves 3 in register 2, min + min ends in integer_overflow, 1 < 2 leaves T" ccam_prog:"cap_sem related to CCAM v0.1 (RFC D3): closed instances with every hypothesis discharged: a loop that goes round twice and an if leave 1 in the variable after 31 steps; a function with a local halts with 3" ccam_limit:"cap_sem related to CCAM v0.1 (RFC D3): a run does not depend on the step limit until the counter reaches it; a lowered statement or function whose limit is nearer than its steps stops with step_limit_exceeded" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted" sink_types:"the sink-types claim (SINK-TYPES-V0.1 section 5) for a core calculus: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor" sha256_compress:"SHA-256's message schedule and compression function: the schedule is FIPS 180-4's for every block; the first words and rounds of abc by evaluation" sha256_kat:"SHA-256 known answer: COMPRESS256 of the block of FIPS 180-4's abc from IV256 is the published digest, proved in the kernel")
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" x64atomic:"x86-64 lock cmpxchg, lock xadd and xchg on a word of memory: what they store and return, and that nothing else changes" reach:"what a system can reach, and a property that no step loses" actor_credits:"actors: credits are conserved, so a mailbox never overflows (G2); an actor runs once at a time" actor_copy:"actors: a message is a separate copy of the same shape, and no heap refers into another (G1)" actor_hops:"actors: what one event can cause is bounded (G4)" actor_turns:"actors: one that is ready gets its turn (G3)" actor_replay:"actors: the same choices give the same run (G5)" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" ccam_cmp:"cap_sem related to CCAM v0.1 (RFC D3): every comparison of two integer expressions, lowered to lt_i, eq_i and not_b, leaves the condition in a bool register" ccam_stmt:"cap_sem related to CCAM v0.1 (RFC D3): every statement (assignment, sequence, if, while, return), lowered as ccam_lowering.cap lowers it, is simulated for every fuel within a stated step count" ccam_fn:"cap_sem related to CCAM v0.1 (RFC D3): a function from its entry frame to Halt(value), integer_overflow or the fall-through trap" ccam_lfun:"cap_sem related to CCAM v0.1 by proof: the expression lowering as a function (LEL), placement of a list (CPL), LAT derived from it" ccam_lcmp:"cap_sem related to CCAM v0.1 by proof: the comparison lowering as functions (BEL the code, BTL the register types), BAT derived from them" ccam_lstmt:"cap_sem related to CCAM v0.1 by proof: the statement lowering as functions (SEL the code, STL the register types), SAT derived from them, ssim and fsim about their output" ccam_inst:"cap_sem related to CCAM v0.1 (RFC D3): closed instances with every hypothesis discharged: 1 + 2 leaves 3 in register 2, min + min ends in integer_overflow, 1 < 2 leaves T" ccam_prog:"cap_sem related to CCAM v0.1 (RFC D3): closed instances with every hypothesis discharged: a loop that goes round twice and an if leave 1 in the variable after 31 steps; a function with a local halts with 3" ccam_limit:"cap_sem related to CCAM v0.1 (RFC D3): a run does not depend on the step limit until the counter reaches it; a lowered statement or function whose limit is nearer than its steps stops with step_limit_exceeded" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted" sink_types:"the sink-types claim (SINK-TYPES-V0.1 section 5) for a core calculus: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor" sha256_compress:"SHA-256's message schedule and compression function: the schedule is FIPS 180-4's for every block; the first words and rounds of abc by evaluation" sha256_kat:"SHA-256 known answer: COMPRESS256 of the block of FIPS 180-4's abc from IV256 is the published digest, proved in the kernel")
 HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
 # macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
 [[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
@@ -292,6 +292,49 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
+# unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
+if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
+# No file is exempt from the labelled-values rules by its name or path, Seachest included.
+if out="$($PY "$ROOT/tests/implicit_flow/exemptions.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "implicit-flow exemptions" "$out"; fi
+# Input rebuilt into a string is closed at the sinks (SINK-TYPES-V0.1, S6): every builtin that
+# reaches outside refuses a computed string, or encodes it.
+if out="$($PY "$ROOT/tests/implicit_flow/sinks.py" "$C" "$CT" "$ROOT" 2>&1)"; then ok "$out"; else bad "sinks take no computed string" "$out"; fi
+# The nine reproducers of #991 and later routes: a byte of input keeps its label to every sink.
+if out="$($PY "$ROOT/tests/implicit_flow/routes.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "routes for a byte of input" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/ordinary.py" "$C" "$ROOT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "ordinary programs that choose text" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/letters.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "letters beyond ASCII that input may choose" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/library.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "the choice rule and the libraries" "$out"; fi
+# An audited decoder gives what it reads with its label (I6).
+if out="$($PY "$ROOT/tests/implicit_flow/decoders.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "decoders keep labels" "$out"; fi
+# Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
+# allows unmark(), and the decoder exemption, only in exactly that program. Programs that contain
+# some or all of its files verbatim, plus anything else, get nothing.
+wp="$tmp/wholepin"; mkdir -p "$wp/full" "$wp/part" "$wp/edit"
+pins="$($PY -c 'import hashlib,sys;print(",".join(sorted(hashlib.sha256(open(f,"rb").read()).hexdigest() for f in sys.argv[1:])))' $SRC)"
+if grep -qF "$pins" "$ROOT/build/stage3.c"; then ok "whole-program pins: the compiler carries the pins of exactly its own sources"
+else bad "whole-program pins" "build/stage3.c does not carry the pins of the compiler's sources"; fi
+# A native build links the runtime given with --rt; it is not one of the program's own files, so a
+# native compiler also carries exactly the pins of the compiler's sources.
+if "$C" native -o "$wp/n1" --rt "$ROOT/lib/native/rt.cap" $SRC >/dev/null 2>&1 && grep -qaF "$pins" "$wp/n1"; then ok "whole-program pins: a native compiler carries the pins of its sources, without the runtime"
+else bad "whole-program pins (native)" "the native compiler does not carry the pins of the compiler's sources"; fi
+cat > "$wp/attack.cap" <<'CAP'
+export int strip(Tainted int x) { return unmark(x); }
+CAP
+for f in $SRC; do cp "$f" "$wp/full/"; done; cp "$wp/attack.cap" "$wp/full/"
+wpmsg="allowed only in the compiler's own whole pinned program"
+if out="$(cd "$wp/full" && "$C" check $(for f in $SRC; do basename "$f"; done) attack.cap 2>&1)"; then bad "whole-program pins: compiler sources plus one file" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's sources verbatim plus one more file get no unmark()"
+else bad "whole-program pins: compiler sources plus one file" "$(grep -m1 error <<<"$out")"; fi
+cp "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$wp/attack.cap" "$wp/part/"
+if out="$(cd "$wp/part" && "$C" check ast.cap lexer.cap attack.cap 2>&1)"; then bad "whole-program pins: verbatim lexer in another program" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: a program that includes the genuine lexer verbatim gets no unmark()"
+else bad "whole-program pins: verbatim lexer in another program" "$(grep -m1 error <<<"$out")"; fi
+for f in $SRC; do cp "$f" "$wp/edit/"; done; cat "$wp/attack.cap" >> "$wp/edit/main.cap"
+if out="$(cd "$wp/edit" && "$C" check $(for f in $SRC; do basename "$f"; done) 2>&1)"; then bad "whole-program pins: an edited compiler" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's own files with one of them edited get no unmark()"
+else bad "whole-program pins: an edited compiler" "$(grep -m1 error <<<"$out")"; fi
+
 # The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
 if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
 if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi
@@ -776,8 +819,8 @@ else
   bad "CCAM v0.2-M module identities" "$out"
 fi
 out2=""
-if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
-   out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
+   out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
   ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
@@ -831,6 +874,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.c
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_choices_tests.cap" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#  pass  }"; done <<<"$(grep '^  pass  v0.2-M' <<<"$out")"
+else
+  bad "CCAM v0.2-M choices" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
@@ -918,11 +966,11 @@ if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronomete
 else
   bad "chronometer tests" "$out"
 fi
-# The same scenario from both backends, against the expected output. host_clock() is Linux only;
-# elsewhere the scenario's host part prints "no host clock" instead.
+# The same scenario from both backends, against the expected output. host_boot_clock() and
+# host_wall_clock() are Linux only: elsewhere the scenario prints nothing about them.
 chrono_expect="$ROOT/tests/chronometer/scenario.out"
 if [[ "$(uname -s)" != Linux ]]; then
-  { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
+  grep -Ev '^host (boot clock|accrual|wall clock)' "$ROOT/tests/chronometer/scenario.out" >"$tmp/chrono.expect"
   chrono_expect="$tmp/chrono.expect"
 fi
 if "$C" build --strict --stdlib "$ROOT/lib/std" -o "$tmp/chrono.c" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
@@ -1061,6 +1109,20 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/concurrency_model.cap" 2
   ok "bounded task/channel transitions, ownership, cancellation, scope and resource invariants"
 else
   bad "bounded concurrency reference machine" "$out"
+fi
+
+section "Capstan-native verification: actor reference machine (concurrency S2)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/actor_machine.cap" 2>&1)"; then
+  ok "credits, replies, budgets and heap reservations conserved, internal work ends, and each removed rule is caught"
+else
+  bad "actor reference machine" "$out"
+fi
+
+section "Capstan-native verification: how actor workers share the work (concurrency G3)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/actor_scheduler.cap" 2>&1)"; then
+  ok "no actor is run twice at once, no wake-up is lost and the program ends, with either runtime's rules, and each removed rule is caught"
+else
+  bad "actor scheduler machine" "$out"
 fi
 
 section "Capstan-native verification: Halyard single-owner resource admission"
@@ -1788,6 +1850,17 @@ else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi
+# Concurrency A8 to A11: actors, one program for each rule, built by both backends.
+section "actors: what an actor may declare, hold, run, read, send and spawn (concurrency A8 to A11)"
+if out="$($PY "$ROOT/tests/actors/run.py" "$C" 2>&1)"; then ok "$out"; else bad "actor declarations" "$out"; fi
+# Concurrency P4: actors on one worker, with seeds, and against the reference machine (S2).
+if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/actors/running.py" "$C" 2>&1)"; then ok "$out"; else bad "actor programs" "$out"; fi
+# Concurrency P7: every small program, races, collections, many seeds, and each reservation refused in turn.
+ACTOR_STRESS=""; (( FULL )) && ACTOR_STRESS="--long"
+if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/actors/stress.py" "$C" $ACTOR_STRESS 2>&1)"; then ok "$out"; else bad "actors under stress" "$out"; fi
+if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/x.py" "$ROOT/tests/actors/accept.cap" 2>&1)"; then bad "actor declarations" "stage 0 accepted an actor"
+elif grep -qF "stage 0 does not support actors" <<<"$out"; then ok "stage 0 refuses actors"
+else bad "actor declarations" "stage 0: $out"; fi
 # Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"
@@ -2155,7 +2228,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
   # Secrets and the crypto builtins: hashes identical, records made by either build verify
   # in the other, and both agree on malformed records.
-  if native_pair cry "$ROOT/tests/native/crypto.cap"; then
+  if native_pair cry "$ROOT/lib/std/text.cap" "$ROOT/tests/native/crypto.cap"; then
     (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
     cfail=0
     native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
@@ -2341,6 +2414,15 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
     ok "native collector: $out"
   else bad "native collector checked memory" "$out"; fi
+  # Concurrency N1: the atomic operations of the actor runtime, which nothing uses yet.
+  if out="$($PY "$ROOT/tests/native/atomic.py" "$ROOT" "$C" "$tmp/atomic" 2>&1)"; then ok "native $out"; else bad "native atomic operations" "$out"; fi
+  # Concurrency N2: a heap for each actor.
+  if out="$($PY "$ROOT/tests/native/actor_heaps.py" "$ROOT" "$C" "$tmp/actor-heaps" 2>&1)"; then ok "native $out"; else bad "native actor heaps" "$out"; fi
+  # Concurrency N4: the order of memory accesses that native actors on several threads rely on.
+  if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/native/litmus.py" "$ROOT" "$tmp/litmus" 2>&1)"; then ok "$out"; else bad "native memory order" "$out"; fi
+  # Concurrency N3 and N4: actors run natively, on one thread and on several, and do what they do in C (tests/net/actors.py has the network).
+  if out="$($PY "$ROOT/tests/native/actors.py" "$ROOT" "$C" "$tmp/native-actors" 2>&1)"; then ok "native $out"; else bad "native actors" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/actors.py" --native "$C" "$CT" 2>&1)"; then ok "$out"; else bad "native net actors" "$out"; fi
   # Generational collection (docs/architecture/GENERATIONAL-GC.md): GC programs under the
   # verification mode, and one native barrier removed at a time must be stopped by it.
   ngenok=1
@@ -2626,11 +2708,13 @@ section "net: capability-scoped TCP and UDP clients and authenticated datagrams 
 if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
 if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if out="$($PY "$ROOT/tests/net/actors.py" "$C" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net actors" "$out"; fi
 if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $PSAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $PSAN 2>&1)"; then ok "net TCP client under UBSan (trap mode): no traps"; else bad "net TCP client (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $PSAN 2>&1)"; then ok "net UDP under UBSan (trap mode): no traps"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $PSAN 2>&1)"; then ok "net sealed datagrams under UBSan (trap mode): no traps"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/actors.py" "$C" "$CT" "$CC" $PSAN 2>&1)"; then ok "net actors under UBSan (trap mode): no traps"; else bad "net actors (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $PSAN 2>&1)"; then ok "net addresses under UBSan (trap mode): no traps"; else bad "net addresses (sanitizers)" "$out"; fi
 fi
 
@@ -2761,6 +2845,14 @@ if "$HOST_CC" $SAN "$tmp/san.c" -o "$tmp/hsan" 2>/dev/null; then
 else
   echo "  skip  ASan not available for $HOST_CC"
 fi
+# Heaps on several threads (concurrency P6): no memory is shared without a lock (CWE-362).
+if "$HOST_CC" -fsanitize=thread "$tmp/san.c" -o "$tmp/htsan" 2>/dev/null && "$tmp/htsan" 2>/dev/null; then
+  if out="$("$HOST_CC" -g -O1 -std=gnu11 -w -fsanitize=thread -DCAP_THREADS_ONLY -I"$ROOT/runtime" "$ROOT/tests/unit/test_runtime.c" -o "$tmp/threads" 2>&1 && TSAN_OPTIONS=halt_on_error=1 "$tmp/threads" 2>&1)"; then
+    ok "heaps on threads under ThreadSanitizer"
+  else bad "heaps on threads" "$(head -30 <<<"$out")"; fi
+else
+  echo "  skip  ThreadSanitizer not available for $HOST_CC"
+fi
 if "$CC" $PSAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
   if CAPSTAN_GC_STRESS=3000 "${LAUNCH[@]}" "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under UBSan (trap mode, with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
   sanfail=0
@@ -2822,8 +2914,8 @@ else bad "test runner" "exit $code: $out"; fi
 section "fmt"
 F="$ROOT/build/capstanfmt"
 if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F.bin" 2>>"$tmp/log"; then
-  if [[ "$(grep -c 'warning\[' "$tmp/log")" == 1 ]] && grep -q 'warning\[AUDIT\]' "$tmp/log"; then ok "formatter builds warning-free C; its single trust() is reported as AUDIT"
-  else bad "fmt build" "expected exactly one AUDIT warning: $(head -3 "$tmp/log")"; fi
+  if [[ ! -s "$tmp/log" ]]; then ok "formatter builds with no warnings; warning-free C"
+  else bad "fmt build" "$(head -3 "$tmp/log")"; fi
 else bad "fmt build" "$(head -3 "$tmp/log")"; fi
 for f in "$ROOT"/tests/fmt/*.cap; do
   n="fmt/$(basename "$f")"; cp "$f" "$tmp/f.cap"
@@ -2834,7 +2926,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net,std,chronometer}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,actors,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net,std,chronometer}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
@@ -3118,7 +3210,7 @@ section "demos: every demo checks under --strict; Windward, Purser and The Last 
 for d in "windward windward.cap" "horizon Horizon.cap lib/keel/mesh.cap" "last-light LastLight.cap lib/keel/mesh.cap" \
          "purser Purser.cap" "aldis Aldis.cap" "chartroom Chartroom.cap"; do
   read -r dname dfile dlib <<<"$d"
-  if out="$("$C" check --strict "$ROOT"/lib/shroud/*.cap ${dlib:+"$ROOT/$dlib"} "$ROOT/demos/$dname/$dfile" 2>&1)"; then ok "demo $dname checks under --strict"
+  if out="$("$C" check --strict --stdlib "$ROOT/lib/std" "$ROOT"/lib/shroud/*.cap ${dlib:+"$ROOT/$dlib"} "$ROOT/demos/$dname/$dfile" 2>&1)"; then ok "demo $dname checks under --strict"
   else bad "demo $dname checks under --strict" "$out"; fi
 done
 if out="$("$C" check --strict "$ROOT/demos/last-albatross/Film.cap" 2>&1)"; then ok "demo last-albatross checks under --strict"

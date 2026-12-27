@@ -4,18 +4,24 @@
 // printed as decimal byte values joined by "." (printing untrusted text is not
 // allowed); a rejection prints "error: " and the reason.
 
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
 string bl(Tainted t) {
     List<string> out = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { out.push(int_to_str(t.at(i))); }
+    for (int i = 0; i < t.len(); i += 1) { out.push(num(text_byte(t, i))); }
     return join(out, ".");
 }
 
 string key_line(CoseKey k) {
     if (!k.ok) { return "error: " + k.error; }
-    return "ok alg=" + int_to_str(k.alg) + " x=" + bl(k.x) + " y=" + bl(k.y);
+    return "ok alg=" + num(k.alg) + " x=" + bl(k.x) + " y=" + bl(k.y);
 }
 
-int hexv(int c) {
+Tainted int hexv(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     return -1;
@@ -38,9 +44,9 @@ string run_kind(Tainted kind, Tainted b) {
     if (kind == "authdata") {
         AuthData a = authdata_parse(b);
         if (!a.ok) { return "error: " + a.error; }
-        string line = "ok rp=" + bl(a.rp_id_hash) + " flags=" + int_to_str(a.flags) + " count=" + int_to_str(a.sign_count);
+        string line = "ok rp=" + bl(a.rp_id_hash) + " flags=" + num(a.flags) + " count=" + num(a.sign_count);
         if (a.has_credential) { line = line + " aaguid=" + bl(a.aaguid) + " cred=" + bl(a.credential_id) + " " + key_line(a.key); }
-        if (a.has_extensions) { line = line + " ext=" + int_to_str(sh2_count(a.extensions)); }
+        if (a.has_extensions) { line = line + " ext=" + num(sh2_count(a.extensions)); }
         if (!authdata_flags_consistent(a)) { line = line + " inconsistent"; }
         return line;
     }
@@ -49,7 +55,7 @@ string run_kind(Tainted kind, Tainted b) {
         if (!c.ok) { return "error: " + c.error; }
         string top = "-";
         if (c.has_top_origin) { top = bl(c.top_origin); }
-        return "ok type=" + bl(c.type) + " challenge=" + bl(c.challenge) + " origin=" + bl(c.origin) + " cross=" + int_to_str(c.cross_origin) + " top=" + top;
+        return "ok type=" + bl(c.type) + " challenge=" + bl(c.challenge) + " origin=" + bl(c.origin) + " cross=" + num(c.cross_origin) + " top=" + top;
     }
     if (kind == "b64") {
         if (let d = b64url_decode(b, 0, b.len())) { return "ok " + bl(d); }
@@ -68,22 +74,22 @@ int main() {
         }
         int sp = -1;
         for (int i = 0; i < line.len(); i += 1) {
-            if (sp < 0 && line.at(i) == 32) { sp = i; }
+            if (sp < 0 && text_byte(line, i) == 32) { sp = i; }
         }
         if (sp < 0 || (line.len() - sp - 1) % 2 != 0) { return 2; }
         List<Tainted> raw = new List<Tainted>();
         for (int i = sp + 1; i < line.len(); i += 2) {
-            int hi = hexv(line.at(i));
-            int lo = hexv(line.at(i + 1));
+            Tainted int hi = hexv(text_byte(line, i));
+            Tainted int lo = hexv(text_byte(line, i + 1));
             if (hi < 0 || lo < 0) { return 2; }
             raw.push(taint_char(hi * 16 + lo));
         }
-        println(run_kind(line.slice(0, sp), join(raw, "")));
+        println(run_kind(text_part(line, 0, sp), join(raw, "")));
     }
     return 0;
 }
 
-int sh2_count(CborDoc d) {
+Tainted int sh2_count(CborDoc d) {
     if (let c = cbor_get_count(d, 0)) { return c; }
     return -1;
 }

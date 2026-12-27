@@ -8,16 +8,22 @@
 // validated module, so no result is approved; "validated" lines give
 // seachest_approved_for_test(), what a build of the validated module would report.
 
+// A number of input as a plain one: validated, as the services take plain lengths.
+int plain(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return v; }
+    return -1;
+}
+
 string status(SeachestModule m) {
     SeachestStatus s = seachest_status(m);
     return to_text(s.operational) + " [" + s.reason + "]";
 }
 
 string digest(SeachestModule m) {
-    List<int> abc = new List<int>();
+    List<Tainted int> abc = new List<Tainted int>();
     abc.push(97); abc.push(98); abc.push(99);
     match (seachest_digest(m, SEACHEST_SHA256, abc)) {
-        case Ok(d, approved) { return "ok " + to_text(d.len()) + " " + to_text(approved); }
+        case Ok(d, approved) { return "ok " + to_text(plain(d.len())) + " " + to_text(approved); }
         case Error(why) { return "error " + why; }
     }
 }
@@ -26,7 +32,7 @@ int main() {
     List<Tainted> a = args(2, 16, 64);
     SeachestModule early = seachest_open();
     SeachestMacKey? kept = none;
-    List<int> key = new List<int>();
+    List<Tainted int> key = new List<Tainted int>();
     for (int i = 0; i < 32; i += 1) { key.push(i); }
     match (seachest_mac_key_import(early, SEACHEST_SHA256, key)) {
         case Ok(k, _ap) { kept = k; }

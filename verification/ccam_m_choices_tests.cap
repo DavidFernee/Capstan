@@ -1,0 +1,534 @@
+// Conformance vectors for the CCAM v0.2-M choice analysis (verification/ccam_m_choices.cap):
+// obligation M-LABEL-02. Each refused program would write text that its input spells out, choice by
+// choice; each accepted one chooses text in a way that cannot (IMPLICIT-FLOW-V0.1, R3 to R6).
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_choices.cap";
+import "ccam_m_testkit.cap";
+
+// Registers after the `out` capability (0).
+const int U = 1;    // bytes tainted: the input
+const int OUT = 2;  // the text built; its label is the program's parameter
+const int LIT = 3;  // a literal of OUT's label
+const int I = 4;    // int: the loop's counter
+const int ONE = 5;  // int
+const int K = 6;    // int
+const int N = 7;    // int tainted: the input's length
+const int C = 8;    // int tainted: a byte of it
+const int M = 9;    // bool tainted: go on
+const int B = 10;   // bool tainted: the choice
+const int P = 11;   // bool: a choice of the program's own
+const int J = 12;   // int
+const int H = 13;   // bytes html
+
+const int NL = 1;   // literals: "<x>", "\n", "", "x", "<"
+const int EMPTY = 2;
+const int X = 3;
+const int LT = 4;
+
+Prog blank(string label) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes tainted", "bytes " + label, "bytes " + label, "int"), "int");
+    List<string> more = names("int", "int", "int tainted", "int tainted");
+    more.push("bool tainted");
+    more.push("bool tainted");
+    more.push("bool");
+    more.push("int");
+    more.push("bytes html");
+    for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
+    g.p.literals.push(ccam_m_ascii("<x>"));
+    g.p.literals.push(ccam_m_ints1(10));
+    g.p.literals.push(new List<int>());
+    g.p.literals.push(ccam_m_ascii("x"));
+    g.p.literals.push(ccam_m_ascii("<"));
+    return g;
+}
+
+CCAMMInstr sink(string op, int r) { return ccam_m_effect(0, false, 0, op, ccam_m_ints1(r)); }
+
+CCAMMInstr cat(int d, int a, int b) { return ccam_m_op3("bytes_concat", d, a, b); }
+
+void finish(Prog g) {
+    emit(g, ccam_m_const_i(K, 0));
+    emit(g, ccam_m_op1("ret", K));
+}
+
+// for (i = 0; i < input.len(); i += 1) { if (input.at(i) == '<') { then } else { other } }, then
+// `after` and `return 0`. `then` and `other` are straight code. The first arm starts at 11.
+Prog bytewise(string label, List<CCAMMInstr> then, List<CCAMMInstr> other, List<CCAMMInstr> after) {
+    Prog g = blank(label);
+    int alt = 11 + then.len() + 1;
+    int join = alt + other.len();
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_bytes_lit(OUT, EMPTY));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_const_i(ONE, 1));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    emit(g, ccam_m_op3("lt_i", M, I, N));               // 5: the loop's header
+    emit(g, ccam_m_branch(M, 7, join + 2));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_branch(B, 11, alt));
+    for (int i = 0; i < then.len(); i += 1) { emit(g, then[i]); }
+    emit(g, ccam_m_jump(join));
+    for (int i = 0; i < other.len(); i += 1) { emit(g, other[i]); }
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_jump(5));
+    for (int i = 0; i < after.len(); i += 1) { emit(g, after[i]); }
+    finish(g);
+    return g;
+}
+
+List<CCAMMInstr> nothing() { return new List<CCAMMInstr>(); }
+
+List<CCAMMInstr> code(CCAMMInstr a, CCAMMInstr b) {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(a);
+    l.push(b);
+    return l;
+}
+
+List<CCAMMInstr> just(CCAMMInstr a) {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(a);
+    return l;
+}
+
+bool refused(Prog g, string error, int function, int pc) {
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (!v.ok && v.error == error && v.function == function && v.pc == pc) { return true; }
+    println("got " + v.error + " in " + int_to_str(v.function) + " at " + int_to_str(v.pc));
+    return false;
+}
+
+bool accepted(Prog g) {
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (!v.ok) { println("got " + v.error + " in " + int_to_str(v.function) + " at " + int_to_str(v.pc)); }
+    return v.ok;
+}
+
+test "v0.2-M choices: the classes of a literal" {
+    assert(ccam_m_ch_literal(ccam_m_ascii("Plain words_1")) == 0);
+    assert(ccam_m_ch_literal(ccam_m_ascii("a,b")) == 4);
+    assert(ccam_m_ch_literal(ccam_m_ints1(10)) == 6);
+    assert(ccam_m_ch_literal(ccam_m_ascii("\\")) == 6);
+    assert(ccam_m_ch_literal(ccam_m_ints2(0xC3, 0xA9)) == 4);       // e acute, which escape_log keeps
+    assert(ccam_m_ch_literal(ccam_m_ints1(0xC3)) == 6);             // a lead byte alone
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xE2, 0x80, 0xAE)) == 6); // right-to-left override
+    assert(ccam_m_ch_literal(ccam_m_ints2(0xC2, 0x85)) == 6);       // NEL
+    assert(ccam_m_ch_literal(ccam_m_ints2(0xD8, 0x9C)) == 6);       // Arabic letter mark
+    assert(ccam_m_ch_literal(ccam_m_ints2(0xD8, 0xA7)) == 4);       // Arabic alef
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xE0, 0xA4, 0x85)) == 4); // Devanagari a
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xE0, 0x9F, 0xBF)) == 6); // longer than it needs to be
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xE2, 0x80, 0x94)) == 4); // em dash
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xED, 0x95, 0x9C)) == 4); // Hangul han
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xED, 0xA0, 0x80)) == 6); // a surrogate
+    assert(ccam_m_ch_literal(ccam_m_ints3(0xEF, 0xBB, 0xBF)) == 6); // byte-order mark
+}
+
+test "v0.2-M choices: a literal chosen byte by byte does not join text or reach a sink (R4)" {
+    // Log text: the literal's line feed is one that escape_log would have changed.
+    List<CCAMMInstr> grow = code(ccam_m_bytes_lit(LIT, NL), cat(OUT, OUT, LIT));
+    assert(refused(bytewise("log", grow, nothing(), just(sink("print", OUT))), "label_choice", 0, 12));
+    // Printed at once, in either arm.
+    assert(refused(bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing()), "label_choice", 0, 12));
+    assert(refused(bytewise("log", nothing(), code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing()), "label_choice", 0, 13));
+    // Csv text: any byte but a letter, a digit, "_" and a space.
+    assert(refused(bytewise("csv", code(ccam_m_bytes_lit(LIT, LT), cat(OUT, OUT, LIT)), nothing(), nothing()), "label_choice", 0, 12));
+    // Kept for later in a variable of its own.
+    assert(refused(bytewise("log", just(ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 11));
+}
+
+test "v0.2-M choices: a literal the encoder would not change is input's to choose (R4)" {
+    assert(accepted(bytewise("log", code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)))));
+    assert(accepted(bytewise("log", code(ccam_m_bytes_lit(LIT, LT), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)))));
+    assert(accepted(bytewise("csv", code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT)), nothing(), nothing())));
+}
+
+test "v0.2-M choices: trusted text that input chose reaches no sink (decision 15)" {
+    List<CCAMMInstr> grow = code(ccam_m_bytes_lit(LIT, LT), cat(OUT, OUT, LIT));
+    assert(refused(bytewise("trusted", grow, nothing(), just(sink("write", OUT))), "label_origin", 0, 16));
+    assert(refused(bytewise("trusted", grow, nothing(), code(ccam_m_bytes_lit(H, EMPTY), cat(H, H, OUT))), "label_origin", 0, 17));
+    // It may still be built, compared and dropped.
+    assert(accepted(bytewise("trusted", grow, nothing(), nothing())));
+    // Text of the program's own is written as before, inside the loop and after it.
+    assert(accepted(bytewise("trusted", nothing(), nothing(), code(ccam_m_bytes_lit(LIT, LT), sink("write", LIT)))));
+    // A number that input chose, turned into a byte.
+    List<CCAMMInstr> number = code(ccam_m_const_i(J, 60), ccam_m_jump(13));
+    Prog g = bytewise("trusted", number, just(ccam_m_const_i(J, 62)), code(ccam_m_op2("bytes_from_byte", LIT, J), sink("write", LIT)));
+    assert(refused(g, "label_origin", 0, 18));
+}
+
+test "v0.2-M choices: what is decided once is accepted (R5)" {
+    // An arm that ends the program: `println("bad\n"); return 1;`.
+    Prog g = bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing());
+    g.f.instructions[13] = ccam_m_op1("ret", K);
+    assert(accepted(g));
+    // An arm that leaves the loop.
+    Prog h = bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing());
+    h.f.instructions[13] = ccam_m_jump(16);
+    assert(accepted(h));
+    // A choice made after the loop.
+    Prog w = blank("log");
+    emit(w, ccam_m_bytes_lit(U, 0));
+    emit(w, ccam_m_op2("bytes_len", N, U));
+    emit(w, ccam_m_const_i(K, 2));
+    emit(w, ccam_m_op3("lt_i", B, K, N));
+    emit(w, ccam_m_branch(B, 5, 7));
+    emit(w, ccam_m_bytes_lit(LIT, NL));
+    emit(w, sink("print", LIT));
+    finish(w);
+    assert(accepted(w));
+}
+
+// for (i = 0; i < 9; i += 1) { if (i < from) { print("\n") } }, starting at instruction `at`; from is
+// a plain int.
+List<CCAMMInstr> layout(int at, int from) {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(ccam_m_const_i(I, 0));
+    l.push(ccam_m_const_i(K, 9));
+    l.push(ccam_m_op3("lt_i", P, I, K));
+    l.push(ccam_m_branch(P, at + 4, at + 10));
+    l.push(ccam_m_op3("lt_i", P, I, from));
+    l.push(ccam_m_branch(P, at + 6, at + 8));
+    l.push(ccam_m_bytes_lit(LIT, NL));
+    l.push(sink("print", LIT));
+    l.push(ccam_m_op3("add_i", I, I, ONE));
+    l.push(ccam_m_jump(at + 2));
+    return l;
+}
+
+test "v0.2-M choices: the program's own counters choose, and counts of the input do not (R3)" {
+    Prog own = blank("log");
+    emit(own, ccam_m_const_i(ONE, 1));
+    emit(own, ccam_m_const_i(J, 4));
+    List<CCAMMInstr> l = layout(2, J);
+    for (int i = 0; i < l.len(); i += 1) { emit(own, l[i]); }
+    finish(own);
+    assert(accepted(own));
+    // The same loop, with a number counted under a choice.
+    Prog chosen = bytewise("log", just(ccam_m_op3("add_i", J, J, ONE)), nothing(), layout(15, J));
+    chosen.f.instructions[0] = ccam_m_bytes_lit(U, 0);
+    chosen.f.instructions[1] = ccam_m_const_i(J, 0);
+    assert(refused(chosen, "label_choice", 0, 22));
+    // With a number counted on every pass of a loop that input counts: how many there were.
+    Prog counted = bytewise("log", nothing(), nothing(), layout(14, J));
+    counted.f.instructions[1] = ccam_m_const_i(J, 0);
+    counted.f.instructions[11] = ccam_m_op3("add_i", J, J, ONE);
+    counted.f.instructions[10] = ccam_m_jump(11);
+    assert(refused(counted, "label_choice", 0, 21));
+}
+
+test "v0.2-M choices: a mark follows fields, arrays and calls" {
+    // A field remembers a place; the layout is chosen from it.
+    Prog g = bytewise("log", just(ccam_m_set_field(14, 0, I)), nothing(), nothing());
+    g.f.register_types.push("ref Box");
+    CCAMMDescriptor box = t_record("Box");
+    ccam_m_add_field(box, "int", true);
+    g.p.descriptors.push(box);
+    // box = Box{n: i}; the arm is `box.n = i`, and the field is read after the loop.
+    g.f.instructions[1] = ccam_m_const_i(I, 0);
+    g.f.instructions[2] = ccam_m_new_record(14, "Box", ccam_m_ints1(I));
+    g.f.instructions.pop();
+    g.f.instructions.pop();
+    emit(g, ccam_m_get_field(J, 14, 0));
+    int at = g.f.instructions.len();
+    assert(at == 16);
+    List<CCAMMInstr> l = layout(at, J);
+    for (int i = 0; i < l.len(); i += 1) { emit(g, l[i]); }
+    finish(g);
+    assert(refused(g, "label_choice", 0, at + 7));
+    // A callee prints: it runs under the choice of its caller.
+    Prog c = bytewise("log", just(ccam_m_call(0, false, "line", ccam_m_ints1(0))), nothing(), nothing());
+    CCAMMFunction f = t_function("line", names("cap stdout", "bytes log", "", ""), 1, "void");
+    f.instructions.push(ccam_m_bytes_lit(1, NL));
+    f.instructions.push(ccam_m_effect(0, false, 0, "print", ccam_m_ints1(1)));
+    f.instructions.push(ccam_m_instr("ret_void"));
+    c.p.functions.push(f);
+    assert(refused(c, "label_choice", 1, 1));
+    // Called once for every byte, it is accepted: input decides how often, not what.
+    c.f.instructions[10] = ccam_m_jump(11);
+    assert(accepted(c));
+    // A callee's literal, joined under the choice of its caller.
+    Prog r = bytewise("log", code(ccam_m_call(LIT, true, "line", new List<int>()), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)));
+    CCAMMFunction t = t_function("line", names("bytes log", "", "", ""), 0, "bytes log");
+    t.instructions.push(ccam_m_bytes_lit(0, NL));
+    t.instructions.push(ccam_m_op1("ret", 0));
+    r.p.functions.push(t);
+    assert(refused(r, "label_choice", 0, 12));
+}
+
+test "v0.2-M choices: a function that calls itself repeats" {
+    // void each(cap out, bytes tainted u, int i) { if (i < u.len()) { if (u.at(i) == 60) print("\n"); each(u, i + 1); } }
+    Prog g = blank("log");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_call(0, false, "each", ccam_m_ints3(0, U, I)));
+    finish(g);
+    List<string> types = names("cap stdout", "bytes tainted", "int", "int tainted");
+    types.push("bool tainted");
+    types.push("int");
+    types.push("bytes log");
+    CCAMMFunction f = t_function("each", types, 3, "void");
+    f.instructions.push(ccam_m_op2("bytes_len", 3, 1));
+    f.instructions.push(ccam_m_op3("lt_i", 4, 2, 3));
+    f.instructions.push(ccam_m_branch(4, 3, 12));
+    f.instructions.push(ccam_m_op3("bytes_at", 3, 1, 2));
+    f.instructions.push(ccam_m_const_i(5, 60));
+    f.instructions.push(ccam_m_op3("eq_i", 4, 3, 5));
+    f.instructions.push(ccam_m_branch(4, 7, 9));
+    f.instructions.push(ccam_m_bytes_lit(6, NL));
+    f.instructions.push(ccam_m_effect(0, false, 0, "print", ccam_m_ints1(6)));
+    f.instructions.push(ccam_m_const_i(5, 1));
+    f.instructions.push(ccam_m_op3("add_i", 2, 2, 5));
+    f.instructions.push(ccam_m_call(0, false, "each", ccam_m_ints3(0, 1, 2)));
+    f.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(f);
+    assert(refused(g, "label_choice", 1, 8));
+    // Not calling itself, it chooses once.
+    f.instructions[11] = ccam_m_instr("ret_void");
+    assert(accepted(g));
+}
+
+test "v0.2-M choices: a function that two places call repeats" {
+    // void one(cap out, bytes tainted u) { if (u.at(0) == 60) print("\n"); }
+    Prog g = blank("log");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_call(0, false, "one", ccam_m_ints2(0, U)));
+    emit(g, ccam_m_call(0, false, "one", ccam_m_ints2(0, U)));
+    finish(g);
+    List<string> types = names("cap stdout", "bytes tainted", "int", "int tainted");
+    types.push("bool tainted");
+    types.push("bytes log");
+    CCAMMFunction f = t_function("one", types, 2, "void");
+    f.instructions.push(ccam_m_const_i(2, 0));
+    f.instructions.push(ccam_m_op3("bytes_at", 3, 1, 2));
+    f.instructions.push(ccam_m_const_i(2, 60));
+    f.instructions.push(ccam_m_op3("eq_i", 4, 3, 2));
+    f.instructions.push(ccam_m_branch(4, 5, 7));
+    f.instructions.push(ccam_m_bytes_lit(5, NL));
+    f.instructions.push(ccam_m_effect(0, false, 0, "print", ccam_m_ints1(5)));
+    f.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(f);
+    assert(refused(g, "label_choice", 1, 6));
+    g.p.functions[0].instructions[2] = ccam_m_const_i(K, 0);
+    assert(accepted(g));
+}
+
+test "v0.2-M choices: input does not pick one of several literals (R4)" {
+    // Two log texts in an array, one picked for each byte by a number that input chose.
+    Prog g = bytewise("log", just(ccam_m_const_i(J, 0)), just(ccam_m_const_i(J, 1)), nothing());
+    g.f.register_types.push("ref Texts");
+    g.p.descriptors.push(t_array("Texts", "bytes log"));
+    // 1: text = "x"; 2: i = 0; 4: n; the array is made before the loop.
+    List<CCAMMInstr> code2 = new List<CCAMMInstr>();
+    code2.push(ccam_m_bytes_lit(LIT, NL));
+    code2.push(ccam_m_const_i(K, 2));
+    code2.push(ccam_m_new_array(14, "Texts", K, LIT));
+    for (int i = 0; i < g.f.instructions.len(); i += 1) {
+        CCAMMInstr ins = ccam_m_instr_copy(g.f.instructions[i]);
+        for (int k = 0; k < ins.targets.len(); k += 1) { ins.targets[k] = ins.targets[k] + 3; }
+        code2.push(ins);
+    }
+    // The join (3 + 14) adds one to i; read the text there first.
+    assert(code2[17].op == "add_i" && code2[18].op == "jump");
+    g.f.instructions.clear();
+    for (int i = 0; i < 17; i += 1) { g.f.instructions.push(code2[i]); }
+    g.f.instructions.push(ccam_m_op3("array_get", OUT, 14, J));
+    g.f.instructions.push(code2[17]);
+    g.f.instructions.push(code2[18]);
+    for (int i = 19; i < code2.len(); i += 1) { g.f.instructions.push(code2[i]); }
+    g.f.instructions[9] = ccam_m_branch(M, 10, 20);
+    assert(refused(g, "label_choice", 0, 17));
+}
+
+test "v0.2-M choices: text that grows keeps what it held (R4)" {
+    // line = line + "x", where line starts with a line feed the program put there: only "x" is chosen.
+    Prog g = bytewise("log", code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)));
+    g.f.instructions[1] = ccam_m_bytes_lit(OUT, NL);
+    assert(accepted(g));
+    // The same through a temporary, as the lowering writes it.
+    Prog t = bytewise("log", code(ccam_m_bytes_lit(LIT, X), cat(14, OUT, LIT)), nothing(), nothing());
+    t.f.register_types.push("bytes log");
+    t.f.instructions[1] = ccam_m_bytes_lit(OUT, NL);
+    t.f.instructions[13] = ccam_m_op2("move", OUT, 14);
+    t.f.instructions[14] = ccam_m_op3("add_i", I, I, ONE);
+    assert(accepted(t));
+    // Another variable's text joined to is chosen whole.
+    Prog o = bytewise("log", code(ccam_m_bytes_lit(LIT, X), cat(OUT, 14, LIT)), nothing(), just(sink("print", OUT)));
+    o.f.register_types.push("bytes log");
+    o.f.instructions[1] = ccam_m_bytes_lit(14, NL);
+    assert(refused(o, "label_choice", 0, 12));
+}
+
+test "v0.2-M choices: a loop entered at two places is judged whole" {
+    // The first branch enters the loop at its middle or its start, so no one instruction begins a pass.
+    Prog g = blank("log");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_op3("lt_i", M, I, N));
+    emit(g, ccam_m_branch(M, 5, 7));
+    emit(g, ccam_m_bytes_lit(LIT, NL));                 // 5: the loop is 5 to 9
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));           // 7
+    emit(g, ccam_m_op3("lt_i", B, C, I));
+    emit(g, ccam_m_branch(B, 5, 10));
+    emit(g, ccam_m_op3("lt_i", B, C, N));
+    emit(g, ccam_m_branch(B, 7, 12));
+    finish(g);
+    assert(refused(g, "label_choice", 0, 6));
+}
+
+// x starts each pass as `first`, which input may replace with `other`; then out = out + x, or x is printed.
+Prog replaced(string label, int first, int other, bool join) {
+    Prog g = blank(label);
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_bytes_lit(OUT, EMPTY));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_const_i(ONE, 1));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    emit(g, ccam_m_op3("lt_i", M, I, N));               // 5
+    emit(g, ccam_m_branch(M, 7, 17));
+    emit(g, ccam_m_bytes_lit(LIT, first));              // 7
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_branch(B, 12, 14));
+    emit(g, ccam_m_bytes_lit(LIT, other));              // 12
+    emit(g, ccam_m_jump(14));
+    if (join) { emit(g, cat(OUT, OUT, LIT)); } else { emit(g, sink("print", LIT)); }    // 14
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    return g;
+}
+
+test "v0.2-M choices: a literal that input may replace is a literal input picked (R4)" {
+    assert(refused(replaced("log", NL, EMPTY, true), "label_choice", 0, 14));
+    assert(refused(replaced("log", NL, EMPTY, false), "label_choice", 0, 14));
+    assert(refused(replaced("csv", NL, EMPTY, true), "label_choice", 0, 14));
+    // Two texts the encoder leaves alone, and one text on every pass, are not.
+    assert(accepted(replaced("log", EMPTY, EMPTY, true)));
+}
+
+const int AT = 14;  // int: what is laid out now
+const int NOW = 15; // bool
+
+// Appends: print a line break where AT is J and "x" elsewhere, for AT = 0, 1, 2; then `return 0`.
+Prog laid_out(Prog g) {
+    int at = g.f.instructions.len();
+    emit(g, ccam_m_const_i(AT, 0));
+    emit(g, ccam_m_const_i(K, 3));
+    emit(g, ccam_m_op3("lt_i", NOW, AT, K));
+    emit(g, ccam_m_branch(NOW, at + 4, at + 13));
+    emit(g, ccam_m_op3("eq_i", NOW, AT, J));
+    emit(g, ccam_m_branch(NOW, at + 6, at + 9));
+    emit(g, ccam_m_bytes_lit(LIT, NL));
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_jump(at + 11));
+    emit(g, ccam_m_bytes_lit(LIT, X));
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_op3("add_i", AT, AT, ONE));
+    emit(g, ccam_m_jump(at + 1));
+    finish(g);
+    return g;
+}
+
+Prog wide() {
+    Prog g = blank("log");
+    g.f.register_types.push("int");
+    g.f.register_types.push("bool");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_const_i(ONE, 1));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    return g;
+}
+
+// J is a constant on every pass of a loop over the input, and after it says how far the loop got.
+Prog counted_in_constants() {
+    Prog g = wide();
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the loop's header
+    emit(g, ccam_m_branch(M, 7, 14));
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_op3("eq_i", P, I, ONE));
+    emit(g, ccam_m_branch(P, 10, 12));
+    emit(g, ccam_m_const_i(J, 1));
+    emit(g, ccam_m_jump(5));
+    emit(g, ccam_m_const_i(J, 2));               // 12
+    emit(g, ccam_m_jump(5));
+    return laid_out(g);
+}
+
+// J counts the passes of a loop that the program's own test ends, where input decides which passes
+// get as far as that test.
+Prog skipped_end() {
+    Prog g = wide();
+    emit(g, ccam_m_op3("add_i", J, J, ONE));     // 5: the loop's header
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_const_i(I, 1));
+    emit(g, ccam_m_branch(B, 5, 11));
+    emit(g, ccam_m_op3("eq_i", P, I, ONE));      // 11
+    emit(g, ccam_m_branch(P, 13, 5));
+    return laid_out(g);
+}
+
+test "v0.2-M choices: what a loop over input leaves behind is input's, even a constant" {
+    assert(refused(counted_in_constants(), "label_choice", 0, 20));
+    assert(refused(skipped_end(), "label_choice", 0, 19));
+    Prog own = laid_out(wide());
+    assert(accepted(own));
+}
+
+// For each byte of the input, an inner loop prints a line break and only then asks the input whether
+// to go round again.
+test "v0.2-M choices: what stands before the way out of an inner loop is chosen too" {
+    Prog g = wide();
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the outer loop's header
+    emit(g, ccam_m_branch(M, 7, 20));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_bytes_lit(LIT, NL));          // 11: the inner loop's header
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_op3("add_i", J, J, ONE));
+    emit(g, ccam_m_branch(B, 18, 15));
+    emit(g, ccam_m_const_i(K, 2));
+    emit(g, ccam_m_op3("eq_i", P, J, K));
+    emit(g, ccam_m_branch(P, 18, 11));
+    emit(g, ccam_m_op3("add_i", I, I, ONE));     // 18
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    assert(refused(g, "label_choice", 0, 12));
+}
+
+// For each byte of the input, print one of the two bytes of the literal "\nx".
+test "v0.2-M choices: a part of a literal, cut where input chose, is a literal input picked" {
+    Prog g = wide();
+    g.p.literals.push(ccam_m_ints1(10));
+    g.p.literals[5].push(120);
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the loop's header
+    emit(g, ccam_m_branch(M, 7, 20));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_branch(B, 11, 13));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_jump(14));
+    emit(g, ccam_m_const_i(J, 1));               // 13
+    emit(g, ccam_m_bytes_lit(LIT, 5));           // 14
+    emit(g, ccam_m_op3("add_i", AT, J, ONE));
+    CCAMMInstr part = ccam_m_op3("bytes_slice", OUT, LIT, J);
+    part.regs.push(AT);
+    emit(g, part);
+    emit(g, sink("print", OUT));                 // 17
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    assert(refused(g, "label_choice", 0, 17));
+}
