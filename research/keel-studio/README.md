@@ -10,7 +10,7 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). What
   any dancer needs who is made once and then carried by their bones is `keel-swan`'s `lib/carried.cap`. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
 - **What they wear**: the leotards, T-shirts and leg warmers of `research/keel-wardrobe`, cut and sewn to each dancer and then carried on the body as skin is (`lib/garments.cap`), so that what is made
-  better there is better here. Ours (`lib/studiocloth.cap`) are tights so fine that skin shows through where one looks straight at them, the pianist's and the teacher's jersey and trousers,
+  better there is better here. Ours (`lib/studiocloth.cap`) are tights and slippers dyed to match whoever wears them, their colour worked out from the wearer's own melanin by the shared table of skin (`MATCHED` in a cast; a colour may be given instead), the pianist's and the teacher's jersey and trousers,
   and slippers (`lib/slipper.cap`) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
@@ -110,4 +110,5 @@ Worst first, as we see it:
 - A leotard's straps go as one with their turned edges and lie on a lifted shoulder (`sewn_as_one` in `lib/clinging.cap`), but their edges are still a little rough at its very top.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
   when it is lifted high to the side; forward means little for a leg out there, and every other joint of all five stays within its limits.
-- The knee of a leg held high is a little too square under tights.
+- The knee of a bent leg is a little too square under tights.
+- A slight corner is left on the outside of the hip in a deep plié, where `filled_out` in `lib/clinging.cap` fills what the bones alone leave as a step.
