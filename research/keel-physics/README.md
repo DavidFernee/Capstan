@@ -95,6 +95,7 @@ After `make native`: `research/keel-physics/check.sh`, about four minutes. 173 c
 | Pill rolling; ball rolling and block sliding down a hillside of triangles | -1, 1 and 4 ppm |
 | Ball slowed by rolling resistance | -50 ppm |
 | **Ten boxes standing for a minute** | sideways 4 millionths of a metre, down 66; asleep, 0 sideways |
+| **Planks on blocks that began 40 mm inside them**, as when a joint gives way | come clear and sleep in 3 s; a piano fallen in 206 pieces lies still 2.6 s after landing |
 | Ten boxes set down carelessly, each turned from the last | still standing after a minute |
 | 100 kg on 1 kg for a minute | sinks 0.2 mm |
 | 20 mm ball at 100 m/s against a 10 mm plate | does not pass through |

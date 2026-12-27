@@ -1,6 +1,6 @@
 // Stage 2 held to known answers: collisions, bounces, stacks, hills, rolling resistance, sleep. Tolerances were set before the first run.
 int main(){
-    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);corners_in(t);crowd(t);sleepers(t);
+    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);corners_in(t);crowd(t);sleepers(t);jammed(t);
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
 int q26(int a){return a*4;}
@@ -102,3 +102,10 @@ void crowd(Tester t){
 }
 List<int> carried(World w){List<int> l=new List<int>(6,0);for(int i=1;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];int m=f_to_q(b.mass);int px=q_mul(m,q26(b.vx));int py=q_mul(m,q26(b.vy));int pz=q_mul(m,q26(b.vz));int x=q26(b.x());int y=q26(b.y());int z=q26(b.z());int mk=b.moment();l[0]=l[0]+px;l[1]=l[1]+py;l[2]=l[2]+pz;l[3]=l[3]+q_mul(y,pz)-q_mul(z,py)+q_mul(mk,q26(b.sx));l[4]=l[4]+q_mul(z,px)-q_mul(x,pz)+q_mul(mk,q26(b.sy));l[5]=l[5]+q_mul(x,py)-q_mul(y,px)+q_mul(mk,q26(b.sz));}return l;}
 void sleepers(Tester t){World w=tower(5,true);w.run(480);bool slept=true;for(int i=1;i<=5;i+=1){if(!w.bodies[i].asleep){slept=false;}}Rigid b=solid_ball(si(2,1),si(1,10));b.put(si(-2,1),si(7,10),0);b.moving(si(6,1),0,0);int _i=w.add(b);w.run(240);t.that(slept&&w.bodies[4].y()<si(6,10),$"a sleeping tower struck by a ball wakes and falls: the fourth box comes down from 700 mm to {f_to(w.bodies[4].y(),1000)}");}
+// Two heavy planks pinned one on the other, laid on four small light blocks that start far inside both the planks and the ground, as when a joint gives way and leaves its two sides in each other.
+void jammed(Tester t){World w=world(480);w.rest=true;w.slope(0,si(5,10));for(int k=0;k<2;k+=1){Rigid b=solid_block(si(75,1),si(1,2),si(1,40),si(2,10));b.put(0,si(75+k*52,1000),0);int _i=w.add(b);}
+    for(int k=0;k<4;k+=1){Rigid b=solid_block(si(15,100),si(3,100),si(4,100),si(3,100));b.put(si(4*(k%2*2-1),10),si(3,100),si(k/2*2-1,10));int _i=w.add(b);}
+    for(int k=0;k<3;k+=1){w.pin(1,2,si(k-1,3),si(101,1000),si(k%2*2-1,10));}
+    w.run(1440);bool slept=true;for(int i=1;i<=6;i+=1){if(!w.bodies[i].asleep){slept=false;}}int y=f_to(w.bodies[1].y(),1000);
+    t.that(slept&&y>=103&&y<=106,$"planks laid on light blocks that began 40 mm inside them come clear and sleep: the lower from 75 mm to {y} (standing on them it is 105)");
+    w.run(960);int v=0;for(int i=1;i<=6;i+=1){Rigid b=w.bodies[i];v=f_most(v,f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz));}t.that(v==0,$"asleep for two seconds more, what is pinned gathers no speed: {f_to(v,1000000)} millionths");}

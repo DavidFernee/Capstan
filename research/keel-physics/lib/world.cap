@@ -75,10 +75,10 @@ export struct World {
     int oz;
     List<bool> going;
     List<bool> stir_;
-    List<bool> back;
+    List<bool> back; List<int> kept;
     List<bool> moves;
     Meeting probe;
-    int deep; int parted; int stopped; int tangled;                                                                   // pushed apart so far; put back so far; pairs that stand in each other and never were clear
+    int deep; int parted; int stopped; int tangled;                                                                   // pushed apart so far; put back so far; pairs that stood in each other when the step began and still do
 
     int add(Rigid b) {
         self.bodies.push(b);
@@ -207,6 +207,7 @@ export struct World {
             self.going.push(false);
             self.stir_.push(true);
             self.back.push(false);
+            for (int k = 0; k < 7; k += 1) { self.kept.push(0); }
             self.moves.push(!self.bodies[i].held);
             self.thin.push(thinnest(self.bodies[i]));
             for (int k = 0; k < 3; k += 1) {
@@ -245,6 +246,7 @@ export struct World {
         self.count_ = 1;
         for (int i = 0; i < np; i += 1) {
             Pin p = self.pins[i];
+            if (self.sleeps(p)) { continue; }
             self.ready(p);
             int s = self.bearable(p, p.p1, p.p2, p.p3);
             if (s < F_ONE) {
@@ -296,6 +298,7 @@ export struct World {
         }
         for (int i = 0; i < np; i += 1) {
             Pin p = self.pins[i];
+            if (self.sleeps(p)) { continue; }
             self.ready(p);
             int s = self.bearable(p, p.g1, p.g2, p.g3);
             if (s < F_ONE) {
@@ -419,6 +422,12 @@ export struct World {
     void strike(Pin p, int x, int y, int z) {
         self.bodies[p.a].blow(p.rx, p.ry, p.rz, p.to_a(x, 0), p.to_a(y, 1), p.to_a(z, 2));
         self.bodies[p.b].blow(p.ox, p.oy, p.oz, p.to_b(x, 0), p.to_b(y, 1), p.to_b(z, 2));
+    }
+    // A pin between things at rest is left alone, or its blows would gather in them while they sleep.
+    bool sleeps(Pin p) {
+        Rigid a = self.bodies[p.a];
+        Rigid b = self.bodies[p.b];
+        return (a.asleep || a.held) && (b.asleep || b.held);
     }
     // First half: look at where the two sides will be when the step ends, and close what would be open.
     void close_(Pin p) {
@@ -831,7 +840,10 @@ export struct World {
         // A few meetings can be solved to the end for next to nothing: at least four hundred looks a half step, whoever is there.
         int most = self.passes; if (np == 0) { most = f_most(most, f_least(400 / f_most(self.acting, 1), 100) / 2 * 2); }
         for (int g = 0; g < most; g += 1) { bool any = np > 0;
-            for (int i = 0; i < np; i += 1) { if (second) { self.still(self.pins[i]); } else { self.close_(self.pins[i]); } }
+            for (int i = 0; i < np; i += 1) {
+                if (self.sleeps(self.pins[i])) { continue; }
+                if (second) { self.still(self.pins[i]); } else { self.close_(self.pins[i]); }
+            }
             for (int e = 0; e < self.acting; e += 1) {
                 int k = e;
                 if (g % 2 == 1) { k = self.acting - 1 - e; }
@@ -1106,6 +1118,10 @@ export struct World {
     bool either(int i, int j, int land, int round) { if (round < PARTINGS) { return self.part(i, j, land, round); }
         // No room: back to where they were.
         if (!self.minds(i, j) || self.inside(i, j, land) <= self.may_sink(i, j)) { return false; }
+        if (self.stood_in(i, j, land)) {
+            self.tangled += 1;
+            return false;
+        }
         Rigid a = self.bodies[i];
         Rigid b = self.bodies[j];
         bool loose = j > 0 && !a.held && !b.held;
@@ -1133,6 +1149,41 @@ export struct World {
         if (one || two) { return true; }
         self.tangled += 1;
         return false;
+    }
+    // Whether these two were too far in each other when the step began. Then to put them back would mend nothing, and would hold them and all
+    // that leans on them where they are for good; they are left as far apart as they have come, and come further next time.
+    bool stood_in(int i, int j, int land) {
+        self.before(i);
+        if (j > 0) { self.before(j); }
+        bool in_ = self.inside(i, j, land) > self.may_sink(i, j);
+        self.after(i);
+        if (j > 0) { self.after(j); }
+        return in_;
+    }
+    // A body as it was when the step began, and then again as it is.
+    void before(int i) {
+        Rigid b = self.bodies[i];
+        int o = i * 7;
+        List<int> k = self.kept;
+        k[o] = b.px;
+        k[o + 1] = b.py;
+        k[o + 2] = b.pz;
+        k[o + 3] = b.qw;
+        k[o + 4] = b.qx;
+        k[o + 5] = b.qy;
+        k[o + 6] = b.qz;
+        self.lay_(b, self.pose, o);
+    }
+    void after(int i) { self.lay_(self.bodies[i], self.kept, i * 7); }
+    void lay_(Rigid b, List<int> p, int o) {
+        b.px = p[o];
+        b.py = p[o + 1];
+        b.pz = p[o + 2];
+        b.tw = p[o + 3];
+        b.tx = p[o + 4];
+        b.ty = p[o + 5];
+        b.tz = p[o + 6];
+        b.adopt();
     }
     bool put_back(int i) {
         Rigid b = self.bodies[i];
@@ -1403,6 +1454,6 @@ export World world(int hz) {
         act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0, bounced: 0, eased: 0, f: finder(), ticks: 0,
         loaded: false, pose: new List<int>(7, 0), goal: new List<int>(3, 0), last: new List<int>(3, 0),
         thin: new List<int>(1, F_ONE * 500), way: new List<int>(3, 0), ox: 0, oy: 0, oz: 0, going: new List<bool>(1, false),
-        stir_: new List<bool>(1, false), back: new List<bool>(1, false), moves: new List<bool>(1, false),
+        stir_: new List<bool>(1, false), back: new List<bool>(1, false), kept: new List<int>(7, 0), moves: new List<bool>(1, false),
         probe: meeting_(), deep: 0, parted: 0, stopped: 0, tangled: 0};
 }
