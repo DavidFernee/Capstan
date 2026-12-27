@@ -28,8 +28,10 @@ export enum Form_ {
 }
 
 export struct Rigid {
+    // its form as numbers, from form_numbers(): form() turns them back. Kept so because a body that holds an enum must be asked its form before it can be put down.
+    int form_; int form_a; int form_b; int form_c;
     int swift;                                                                            // spin below which it cannot be turning too fast to count
-    Form_ form; int mass;                                                                 // kg
+    int mass;                                                                             // kg
     int k1; int k2; int k3; int k;                                                        // squared radii of gyration about its own axes, and the largest; 1/2^40 m2
     int r1; int r2; int r3; int rm; int lo; int hi;                                       // k over each; the middle one of the three; which axes are left over
     bool held; int ik; int is;                                                            // the ground, or anything nothing moves; one over k, 1/m2, as ik over 2^is
@@ -54,6 +56,14 @@ export struct Rigid {
     int crew;                                                                         // parts of one thing, such as a person, have the same number and do not push each other; 0: by itself
     int h1; int h2; int h3;                                                           // answers from the methods below, which allocate nothing
 
+    Form_ form() {
+        if (self.form_ == 1) { return Form_.Ball(self.form_a); }
+        if (self.form_ == 2) { return Form_.Block(self.form_a, self.form_b, self.form_c); }
+        if (self.form_ == 3) { return Form_.Drum(self.form_a, self.form_b); }
+        if (self.form_ == 4) { return Form_.Pill(self.form_a, self.form_b); }
+        if (self.form_ == 5) { return Form_.Hull; }
+        return Form_.Ground;
+    }
     bool fixed() { return self.held; }
     void put(int x, int y, int z) {
         self.px = x * FINE_PER_F;
@@ -649,6 +659,24 @@ int share_left(int spin, int r, int limit) {
     if (spin <= most) { return F_ONE; }
     return f_div(most, spin);
 }
+List<int> four_of_(int kind, int a, int b, int c) {
+    List<int> l = new List<int>();
+    l.push(kind);
+    l.push(a);
+    l.push(b);
+    l.push(c);
+    return l;
+}
+List<int> form_numbers(Form_ f) {
+    match (f) {
+        case Ground { return four_of_(0, 0, 0, 0); }
+        case Ball(r) { return four_of_(1, r, 0, 0); }
+        case Block(x, y, z) { return four_of_(2, x, y, z); }
+        case Drum(r, h) { return four_of_(3, r, h, 0); }
+        case Pill(r, h) { return four_of_(4, r, h, 0); }
+        case Hull { return four_of_(5, 0, 0, 0); }
+    }
+}
 Rigid body_(Form_ f, int kg, int k1, int k2, int k3) {
     int k = f_most(k1, f_most(k2, k3));
     int r1 = ratio(k, k1);
@@ -673,7 +701,8 @@ Rigid body_(Form_ f, int kg, int k1, int k2, int k3) {
         is -= 1;
     }
     if (ik < (1 << 20)) { ik = q_div(1 << K_BITS, k / 1024); is += 12; }               // large bodies: more figures
-    Rigid b = new Rigid{swift: f_div(SWIFTEST, f_most(f_most(r1, f_most(r2, r3)), 1)), form: f, mass: kg, k1: k1,
+    List<int> n = form_numbers(f);
+    Rigid b = new Rigid{form_: n[0], form_a: n[1], form_b: n[2], form_c: n[3], swift: f_div(SWIFTEST, f_most(f_most(r1, f_most(r2, r3)), 1)), mass: kg, k1: k1,
         k2: k2, k3: k3, k: k, r1: r1, r2: r2, r3: r3, rm: rm, lo: lo, hi: hi, held: false, ik: ik, is: is, px: 0, py: 0, pz: 0, vx: 0, vy: 0,
         vz: 0, qw: A_ONE, qx: 0, qy: 0, qz: 0, sx: 0, sy: 0, sz: 0, wx: 0, wy: 0, wz: 0,
         m11: F_ONE, m12: 0, m13: 0, m21: 0, m22: F_ONE, m23: 0, m31: 0, m32: 0, m33: F_ONE, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0,
