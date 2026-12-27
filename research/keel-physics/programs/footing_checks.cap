@@ -1,0 +1,85 @@
+// What lib/footing promises, tried: that nothing but a foot on the ground moves anybody, and that it moves them as physics says.
+struct FootingTally {
+    int bad;
+    void that(bool ok, string what) {
+        if (ok) { println("PASS: " + what); } else { println("FAIL: " + what); self.bad += 1; }
+    }
+    void near(int v, int low, int high, string what) { self.that(v >= low && v <= high, $"{what}: {v}, wanted {low} to {high}"); }
+}
+SolePlace sole_at(int x, int z) { return new SolePlace{heel_x: x, heel_z: z - 70, toe_x: x, toe_z: z + 185, half_wide: 45}; }
+Upright somebody() { return upright(980, 64000, 700, sole_at(100, 0), sole_at(-100, 0)); }
+
+int main() {
+    FootingTally t = new FootingTally{bad: 0};
+    Upright u = somebody();
+    for (int i = 0; i < 500; i += 1) { int _off = u.pushes_from(u.fine_across(), u.fine_ahead(), 10); }
+    t.that(u.across() == 0 && u.speed_ahead() == 0, "pushed from straight under their weight, nobody goes anywhere");
+
+    // Toppling from 50 mm off: x = 50 cosh(root(g / h) t), which after 0.6 s is 170.0 mm.
+    u = somebody();
+    int start = u.fine_ahead();
+    for (int i = 0; i < 600; i += 1) { int _off = u.pushes_from(0, start - 50000, 1); }
+    t.near((u.fine_ahead() - start + 50000) / 100, 1690, 1710, "toppling for 0.6 s from 5 cm off, tenths of a mm; worked out by hand, 1700");
+    u = somebody();
+    for (int i = 0; i < 60; i += 1) { int _off = u.pushes_from(0, start - 50000, 10); }
+    t.near((u.fine_ahead() - start + 50000) / 100, 1680, 1750, "and the same in steps of 10 ms");
+
+    // Asked to be pushed from a metre behind them, the ground can only push from their heels.
+    u = somebody();
+    int off = u.pushes_from(0, -1000000, 10);
+    t.that(u.pushed_ahead() == -70 && off == 930, "the ground pushes from under a sole and from nowhere else");
+    int gained = u.speed_ahead();
+    t.near(gained, 12, 13, "so the most anybody can gain from a stand in 10 ms is what their heels give, mm/s");
+    u = somebody();
+    off = u.pushes_from(500000, start, 10);
+    t.that(u.pushed_across() == 145, "nor from beyond the outside of a foot");
+    off = u.pushes_from(0, start, 10);
+    t.that(off == 0, "but from between two feet it can, when both are down");
+
+    u = somebody();
+    t.that(!u.lifts(0) && !u.lifts(1), "with their weight between their feet neither comes up");
+    while (u.over_by_on(1) > -10) { off = u.pushes_from(u.carried_across() + 60000, start, 10); }
+    t.that(!u.lifts(1), "going over to the right foot, the right one stays down");
+    for (int i = 0; i < 6; i += 1) { off = u.pushes_from(u.carried_across(), u.carried_ahead(), 10); }
+    t.that(u.lifts(0), "and the left comes up once all of the weight is over the right");
+    t.that(!u.lifts(1), "the last foot on the ground stays there");
+    off = u.pushes_from(100000, start, 10);
+    t.that(u.pushed_across() < -50, "a foot in the air pushes nobody");
+    t.that(!u.puts_down(1, sole_at(-100, 300), 900), "a foot that is down is not put anywhere else");
+    t.that(!u.puts_down(0, sole_at(100, 1500), 900), "nor is one put down further off than a leg reaches");
+    t.that(u.puts_down(0, sole_at(100, 400), 900), "within reach it is");
+
+    // Whether they can be saved: a shove that carries them to just inside their toes, and one to just outside.
+    for (int go = 0; go < 2; go += 1) {
+        u = somebody();
+        int room = 185000 - start;
+        int hard = room * u.topples() / 1000000 * 64;
+        if (go == 0) { hard = hard * 93 / 100; } else { hard = hard * 107 / 100; }
+        u.shoved(0, hard);
+        int out = u.over_by();
+        for (int i = 0; i < 300; i += 1) { off = u.pushes_from(0, 185000, 10); if (u.ahead() < 40) { break; } }
+        if (go == 0) { t.that(out < 0 && u.ahead() < 185, $"shoved with {hard} newton-milliseconds they are still over their feet, and stay up"); }
+        else { t.that(out > 0 && u.ahead() > 400, $"shoved with {hard} they are past them, and go over unless they step"); }
+    }
+
+    // Ice: the grip is all that slows them.
+    u = somebody();
+    u.grips(50);
+    u.shoved(0, 32000);
+    int was = u.speed_ahead();
+    for (int i = 0; i < 10; i += 1) { off = u.pushes_from(0, 185000, 10); }
+    t.that(u.slipping() && was - u.speed_ahead() <= 50, "on ice nobody is slowed by more than it grips");
+
+    // A tram that leaves at 1.2 m/s2 with somebody in it who does nothing.
+    u = somebody();
+    u.ground_gains(0, 1200);
+    for (int i = 0; i < 50; i += 1) { off = u.pushes_from(0, start, 10); }
+    t.that(u.ahead() < start / 1000 - 100, "a tram that leaves takes their feet and not their weight: they go over backwards in it");
+    u = somebody();
+    u.ground_gains(0, 1200);
+    for (int i = 0; i < 500; i += 1) { off = u.pushes_from(0, (u.carried_ahead() * 3 - start) / 2 - 119800, 10); }
+    t.near(u.ahead() * 10 - start / 100, -60, 60, "unless they push from their heels, which holds them, tenths of a mm");
+    if (t.bad > 0) { return 1; }
+    println("footing: all of it holds");
+    return 0;
+}

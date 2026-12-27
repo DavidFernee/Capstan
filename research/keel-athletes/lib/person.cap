@@ -76,6 +76,7 @@ export struct Athlete {
         self.pose.head(self.pose.n[6] + degrees_of(n.bend(TURN)), self.pose.n[7] + degrees_of(n.bend(BOW)),
             self.pose.n[8] + degrees_of(n.bend(LEAN)));
     }
+    List<Thing> hairs;                           // as it stands before the camera they last entered, for a hat to press
     Hair_of? hairdo;                             // their own hair; without it, what `cut` and `hair` say (lib/barber)
     LivingNeck? minded;
     Swinger? swings;                             // long hair of somebody made once to be carried, ready to swing (keel-hair onto/swings)
@@ -265,9 +266,10 @@ export struct Athlete {
             }
         }
         // the skin last: hair and brows are rooted in it as it was made
+        int bare_ = c.l.len();
         if (!self.again(c, 3, r.head)) {
             HairWorn worn_ = hair_worn(q, s, cloth_, own_hair, self.l.seed, p3(self.air.x, 0, self.air.z), r,
-                self.whole && self.cap < 0, self.few);
+                self.whole && self.cap < 0 && self.coarse <= 1000, self.few);
             Carved mane = worn_.f;
             if (self.cap < 0) { self.swings = worn_.swings; }
             if (mane.of_.len() > 0 && self.cap < 0) {
@@ -286,6 +288,8 @@ export struct Athlete {
             c.stand(brows);
             self.kept.push(new Kept_{what: 3, f: brows, at: r.head});
         }
+        self.hairs = new List<Thing>();
+        for (int i = bare_; i < c.l.len(); i += 1) { self.hairs.push(c.l[i]); }
         settled(face.f, s, true);
         c.stand(face.f);
         c.stand(balls);
@@ -700,14 +704,14 @@ export Athlete athlete(Physique b0, int seed) {
     Physique b = weighed(b0);
     Rig r = rigged(b, standing_pose());
     Clay c = clay();
-    return new Athlete{limits: body_limits(), strain: new List<int>(), worn: new List<Sewn>(), sweat: 260,
-        stood: none, kept: new List<Kept_>(), coarse: 1000, few: 1, since: 3, gloved: false, pads: 0, tucked: false, deep: 0,
-        flare: 0, close: false, close_low: false, bare: false, whole: false, barefoot: false, suit: 0, cap: -1, goggled: -1,
-        placed: none, minded: none, swings: none, hairdo: none, b: b, l: looks(seed), pose: standing_pose(), cut: SHORT,
-        hair: 0x4A3426, grey: 0, eyes: 0x5B4630, beard: 0, shadow: 300, flush: 90, top: 0, sleeve: 0, hem: -22, neck: 72,
-        ease: 8, number: 0, bottoms: 0, leg: 230, loose: 16, socks: 0, sock_top: 95,
-        shoe: new Shoe{upper: 0x1C1C20, sole: 0x202022, trim: 0xE8E8E8, kind: 0}, under: 0, held: new List<Held>(),
-        hands: new List<Wish>(), air: p3(0, -9800, 0), lungs: lungs_of(b), rig: r,
+    return new Athlete{hairs: new List<Thing>(), limits: body_limits(), strain: new List<int>(),
+        worn: new List<Sewn>(), sweat: 260, stood: none, kept: new List<Kept_>(), coarse: 1000, few: 1, since: 3,
+        gloved: false, pads: 0, tucked: false, deep: 0, flare: 0, close: false, close_low: false, bare: false, whole: false,
+        barefoot: false, suit: 0, cap: -1, goggled: -1, placed: none, minded: none, swings: none, hairdo: none, b: b,
+        l: looks(seed), pose: standing_pose(), cut: SHORT, hair: 0x4A3426, grey: 0, eyes: 0x5B4630, beard: 0, shadow: 300,
+        flush: 90, top: 0, sleeve: 0, hem: -22, neck: 72, ease: 8, number: 0, bottoms: 0, leg: 230, loose: 16, socks: 0,
+        sock_top: 95, shoe: new Shoe{upper: 0x1C1C20, sole: 0x202022, trim: 0xE8E8E8, kind: 0}, under: 0,
+        held: new List<Held>(), hands: new List<Wish>(), air: p3(0, -9800, 0), lungs: lungs_of(b), rig: r,
         face: sculptor_of(c, b, r, looks(seed)), clay: c};
 }
 // How wide a dot of a picture 1200 across is, at a place that camera looks at, 1/32 mm.
