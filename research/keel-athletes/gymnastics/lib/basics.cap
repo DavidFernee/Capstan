@@ -1,19 +1,23 @@
-// Keel gymnastics: basics. The drills that came after lib/training: cartwheels, jumps off the springboard, and a run and hurdle step into a round-off; and what these two learnt of them.
+// Keel gymnastics: basics. The drills that came after lib/training: cartwheels, jumps off the springboard, a run and hurdle step into a round-off, and a somersault straight on from that; and what these two learnt of them.
 //
 //   Done d=basic(p,CARTWHEEL);         Wheeled w=cartwheel_of(p);
-export const int CARTWHEEL=12;export const int BOARD_JUMP=13;export const int RUN_ROUND=14;
-export string basic_name(int what){if(what==BOARD_JUMP){return "jump off the springboard";}if(what==RUN_ROUND){return "run and hurdle step into a round-off";}return "cartwheel";}
+export const int CARTWHEEL=12;export const int BOARD_JUMP=13;export const int RUN_ROUND=14;export const int RUN_TUCK=15;
+export string basic_name(int what){if(what==BOARD_JUMP){return "jump off the springboard";}if(what==RUN_ROUND){return "run and hurdle step into a round-off";}if(what==RUN_TUCK){return "run, round-off, single back somersault";}return "cartwheel";}
 export List<int> basics_learnt(int what,bool woman){List<int> q=new List<int>();
     if(what==CARTWHEEL&&woman){six_more_(q,155,330,-198,-257,46,58);six_more_(q,171,98,-6,2,180,600);six_more_(q,-9,190,881,35,7,38);six_more_(q,114,622,49,1651,126,0);}
     if(what==BOARD_JUMP&&woman){six_more_(q,4604,21,122,129,15,32);six_more_(q,115,15,54,154,310,49);six_more_(q,23,274,35,8,11,13);six_more_(q,168,72,26,14,8,46);six_more_(q,25,0,0,0,0,0);}
+    if(what==RUN_TUCK&&woman){six_more_(q,-26,38,5,42,7,13);six_more_(q,148,311,664,877,28,12);six_more_(q,257,24,0,-20,83,56);six_more_(q,12,-16,18,17,-5,4);six_more_(q,51,12,18,17,57,24);six_more_(q,-2,2,0,0,0,0);}
+    if(what==RUN_TUCK&&!woman){six_more_(q,17,-12,65,6,-10,21);six_more_(q,163,136,558,808,76,30);six_more_(q,93,7,219,-6,-5,212);six_more_(q,16,-28,15,-10,3,-35);six_more_(q,50,-5,18,34,46,3);six_more_(q,0,0,0,0,0,0);}
     if(what==CARTWHEEL&&!woman){six_more_(q,155,332,-120,-234,50,55);six_more_(q,167,103,-11,10,137,584);six_more_(q,-10,146,721,33,-5,45);six_more_(q,115,822,41,1485,127,0);}
     if(what==BOARD_JUMP&&!woman){six_more_(q,4433,42,101,121,30,55);six_more_(q,92,9,53,156,395,50);six_more_(q,45,173,24,549,20,11);six_more_(q,130,44,19,33,11,40);six_more_(q,18,0,0,0,0,0);}
     return q;}
 export Wheeled cartwheel_of(Able p){Physique b=gymnasts_body(p);return cartwheel(b,limits_of(p),sprung_floor(),basics_learnt(CARTWHEEL,b.woman),3000);}
-export Done basic(Able p,int what){if(what==CARTWHEEL){return cartwheel_of(p).d;}if(what==RUN_ROUND){return runs_into_round_off(p).r.d;}Physique b=gymnasts_body(p);return board_jump(b,limits_of(p),p.top_speed(),basics_learnt(BOARD_JUMP,b.woman),3000);}
+export Done basic(Able p,int what){if(what==CARTWHEEL){return cartwheel_of(p).d;}if(what==RUN_ROUND){return runs_into_round_off(p).r.d;}if(what==RUN_TUCK){return all_of(runs_and_tucks(p));}Physique b=gymnasts_body(p);return board_jump(b,limits_of(p),p.top_speed(),basics_learnt(BOARD_JUMP,b.woman),3000);}
 // First the numbers of lib/hurdle and then the round-off's from its sixth on, without the one that says to which side of the line they set out.
 export bool run_learnt_yet(bool _woman){return true;}
 export List<int> run_learnt(bool woman){List<int> q=new List<int>();
     if(woman){six_more_(q,4462,-585,-3,7,41,129);six_more_(q,-18,84,135,298,22,42);six_more_(q,80,16,148,179,5,64);six_more_(q,24,24,169,14,99,-26);six_more_(q,345,33,-23,43,-8,-1);six_more_(q,142,12,373,55,17,7);six_more_(q,-3,-2,5,7,8,70);six_more_(q,24,130,19,133,57,110);six_more_(q,53,-60,30,114,153,27);six_more_(q,3,12,-35,0,0,0);}
     else{six_more_(q,4680,-569,-5,8,41,141);six_more_(q,-17,91,159,296,21,39);six_more_(q,82,15,149,169,8,66);six_more_(q,23,24,165,13,93,-27);six_more_(q,374,34,-19,37,-12,-1);six_more_(q,146,11,386,57,17,8);six_more_(q,-3,-2,7,10,45,37);six_more_(q,52,107,19,226,54,116);six_more_(q,55,-59,40,200,159,27);six_more_(q,-5,22,-13,0,0,0);}return q;}
 export RunRound runs_into_round_off(Able p){Physique b=gymnasts_body(p);List<int> q=run_learnt(b.woman);List<int> run=new List<int>();List<int> round=new List<int>(6,0);for(int i=0;i<HURDLE_NUMBERS+17;i+=1){if(i<HURDLE_NUMBERS){run.push(q[i]);}else{if(round.len()==ROUND_NUMBERS-1){round.push(0);}round.push(q[i]);}}return run_round_off(b,limits_of(p),sprung_floor(),run,round,900);}
+// And straight on into one tucked somersault backwards: the run, the round-off and this are one go.
+export Pass runs_and_tucks(Able p){Physique b=gymnasts_body(p);return and_on(runs_into_round_off(p).r,b,limits_of(p),sprung_floor(),SINGLE_TUCK,basics_learnt(RUN_TUCK,b.woman),3000);}

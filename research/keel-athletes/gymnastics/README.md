@@ -25,14 +25,16 @@ both invented:
 
 ![A running step, a skip, a long step on to the left foot and a round-off, hers above and his below, from left to right](images/run-round-off.jpg)
 
+![The same run and round-off with a tucked back somersault straight after it, hers above and his below](images/run-somersault.jpg)
+
 ![Round-offs that go straight on: hers into a double somersault, hers into a full twist, his into a double somersault](images/passes.jpg)
 
-All but the cartwheels and the run were drawn before the two of them had the shared people's newest bodies, and show the same moves by the bodies of
+All but the cartwheels and the two with a run were drawn before the two of them had the shared people's newest bodies, and show the same moves by the bodies of
 the day before.
 
 They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands, a back handspring from
 standing, cartwheels, jumps off the springboard, a round-off, a round-off out of a
-run, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+run, the same with a somersault straight after it, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
 
 ## What training showed
 
@@ -88,6 +90,8 @@ first, and each fault was mended where every skill uses it.
   4.0 m/s and turned only about 50 degrees, and the round-off had to be learnt again to suit.
 - **Turning the wrong way still nearly works.** To put the left hand down first they must turn to the right. Practice first found the other
   way, and every try drifted sideways. Our own measure of which way they faced was wrong for somebody upside down, so nothing had said so.
+- **A run finds what a chosen start hides.** What a round-off leaves uneven, a few degrees off square or one side a little higher, becomes sideways
+  drift as soon as the feet push off again: 0.42 m/s for her and 0.62 for him. A slight bend to one side during the push takes some of it back.
 - **Elbows held straight jolt the second hand.** They now give a little all the way through.
 
 ## How it works
@@ -171,6 +175,10 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | the most on the second hand alone, body weights (aimed at) | 2.25 | 2.67 | women 1.48 to 2.38 |
 | goes back at (aimed at) | 3.80 | 4.09 | women 4.30, men 4.32 |
 | comes down at (aimed at) | 1.57 | 1.32 | women 1.50, men 1.20 |
+| **Run, round-off and straight on: single back somersault, tucked** | | | (none was found) |
+| on the floor between them, ms (aimed at) | 123 | 145 | 112 to 130, before double ones |
+| up off it (aimed at) | 2.44 | 2.65 | |
+| still going back | 2.99 | 3.51 | |
 | **Round-off and straight on: double back somersault** | | | |
 | on the floor between them, ms (aimed at) | 89 | 100 | 112 to 130 |
 | up off it (aimed at) | 4.01 | 3.51 | as above |
@@ -195,11 +203,13 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 
 - **All the somersaults are landed deeper than real gymnasts land them.** Knees bend to about 135 degrees, and stay 170 to 280 mm
   clear of the mat. Bracing the legs harder beforehand did not help: they then bounced over.
-- **Eight checks fail, all by a little, and are left failing.** Five are of older skills. The man's full twist leaves the floor at 3.69 m/s where 3.70 is asked, and
+- **Eleven checks fail, all by a little, and are left failing.** Five are of older skills. The man's full twist leaves the floor at 3.69 m/s where 3.70 is asked, and
   his knees come to 146 mm off the mat where 150 is. She finishes her cartwheel turned about 30 degrees from square to the line. He takes
   a small step at the end of his, and his second foot is 50 ms late. Both cartwheels still leave the floor for about 70 ms.
   In the round-off out of a run she comes out 9 degrees short of facing back, where 8 is allowed, and asks her shoulders for 57% more
   than they hold, where 50% is allowed; he drifts sideways at 0.15 m/s, where 0.12 is allowed.
+  In the somersault after it her knees come to 143 mm off the floor where 150 is asked, and he brings that 0.15 m/s with him and drifts at
+  0.62 m/s in the air, where 0.50 is allowed.
 - **The man's landings are delicate.** A small change to one of his numbers can make him fall, so he is not yet a gymnast who could
   land on a bad day.
 - **The jump is too low.** The man rises 0.39 m where men of national teams were measured at 0.61. The check asks only for
@@ -212,8 +222,8 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - **The man cannot yet do a round-off into a full twist.** He turns and twists the right amount and comes down on his feet, then goes
   over backwards. The checks say "not learnt yet" for it and check nothing else about it.
 - In the passes they still drift sideways at 0.30 to 0.44 m/s in the air, which the landing has to take up.
-- **Nothing goes on from the round-off that is run into yet.** It ends as the feet come down. The passes with a somersault still begin as the first
-  hand comes down, at about 5 m/s, a speed and turn that practice chose and faster than the run gives them.
+- **Only a single somersault comes out of the run so far.** It is low, and he hops and rocks before he stands still. The double and the full twist still
+  begin as the first hand comes down, at about 5 m/s, a speed and turn that practice chose and faster than the run gives them.
 - The run is one running step long: it begins as the right foot comes down, at a speed practice chose.
   In a round-off arms follow a plan and give at the shoulder and elbow. The four skills by themselves still begin as the feet touch out of a round-off, with the speeds measured of real
   gymnasts there; only the passes begin from their own round-off. The vault begins at the board.

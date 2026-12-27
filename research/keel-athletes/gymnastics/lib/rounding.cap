@@ -40,10 +40,11 @@ export RunRound run_round_off(Physique b,Limits can,Pad on,List<int> run,List<in
     Plan p=plan();round_and_snap_(p,q);g.now(p);Rounded r=from_hand_to_feet_(g,q,ms);return new RunRound{h:h,r:r};}
 // ---- the pass: out of a round-off and straight on into a somersault, with the place, speed, spin and way they face that the round-off left them. Nothing is put square or put right in between.
 export struct Pass { Rounded into_;Done d; }
-export Pass tumbling_pass(Physique b,Limits can,Pad on,List<int> round,int what,List<int> q,int ms){return and_on_(round_off(b,can,on,round,900),b,can,on,what,q,ms);}
+export Pass tumbling_pass(Physique b,Limits can,Pad on,List<int> round,int what,List<int> q,int ms){return and_on(round_off(b,can,on,round,900),b,can,on,what,q,ms);}
 // The same with its run and hurdle step.
-export Pass running_pass(Physique b,Limits can,Pad on,List<int> run,List<int> round,int what,List<int> q,int ms){return and_on_(run_round_off(b,can,on,run,round,900).r,b,can,on,what,q,ms);}
-Pass and_on_(Rounded r,Physique b,Limits can,Pad on,int what,List<int> q,int ms){List<Pad> l=new List<Pad>();l.push(on);Going a=r.d.g;Shown s=a.shown[m_clamp(r.feet/SHOWN_US,0,a.shown.len()-1)];
+export Pass running_pass(Physique b,Limits can,Pad on,List<int> run,List<int> round,int what,List<int> q,int ms){return and_on(run_round_off(b,can,on,run,round,900).r,b,can,on,what,q,ms);}
+// From a round-off that is done already.
+export Pass and_on(Rounded r,Physique b,Limits can,Pad on,int what,List<int> q,int ms){List<Pad> l=new List<Pad>();l.push(on);Going a=r.d.g;Shown s=a.shown[m_clamp(r.feet/SHOWN_US,0,a.shown.len()-1)];
     Going g=going(b,plan(),l,s.mid,p3(s.v.x/PER_MM,s.v.y/PER_MM,s.v.z/PER_MM),s.f,s.l);can.hold(g);if(r.feet==0){return new Pass{into_:r,d:r.d};}return new Pass{into_:r,d:perform(g,tumble_stages(can,what,q),ms)};}
 // The two parts as one, from the first hand down to standing still.
 export Done all_of(Pass p){Going a=p.into_.d.g;Going g=p.d.g;int k=m_clamp(p.into_.feet/SHOWN_US,0,a.shown.len()-1);List<Shown> shown=new List<Shown>();List<Moment_> kept=new List<Moment_>();for(int i=0;i<k&&i<a.kept.len();i+=1){shown.push(a.shown[i]);kept.push(a.kept[i]);}int on=shown.len()*SHOWN_US;
