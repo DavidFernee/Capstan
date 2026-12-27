@@ -179,12 +179,16 @@ screen=$!
 # And (16) a house of twelve programs, three of them taken over: no lock moves but after the right finger.
 $PY "$ROOT/tests/helm/house.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/house.out" 2>&1 &
 house=$!
+# And (17) a program whose work is there after the power was cut, sealed, and that nobody else can reach.
+$PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/storage.out" 2>&1 &
+storage=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
 if wait "$house"; then pass; else fail "the house: $(tail -25 "$tmp/house.out")"; fi
 if wait "$screen"; then pass; else fail "a program with a screen: $(tail -25 "$tmp/screen.out")"; fi
 if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
 if wait "$seachest"; then pass; else fail "Seachest in a program: $(tail -25 "$tmp/seachest.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
+if wait "$storage"; then pass; else fail "storage: $(tail -25 "$tmp/storage.out")"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
 #     not its own, on both processors.
@@ -209,6 +213,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/house.py" "$ROOT" "$C" arm >"$tmp/house.out" 2>&1; then pass; else fail "the house on ARM: $(tail -25 "$tmp/house.out")"; fi
         if $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" arm >"$tmp/seachest.out" 2>&1; then pass; else fail "Seachest in a program on ARM: $(tail -25 "$tmp/seachest.out")"; fi
         if $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" arm >"$tmp/screen.out" 2>&1; then pass; else fail "a program with a screen on ARM: $(tail -25 "$tmp/screen.out")"; fi
+        if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
     else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi
 else
@@ -223,4 +228,4 @@ if [[ -n "$missing" ]]; then
     echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, a house whose locks move only after the right finger, a program that draws on its own screen only, hostile programs kept in, a program that uses Seachest and spoiled copies that may not, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, a house whose locks move only after the right finger, a program that draws on its own screen only, hostile programs kept in, a program that uses Seachest and spoiled copies that may not, saved work that survives a power cut and that nobody else can read, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"

@@ -1,8 +1,9 @@
 # RFC: Schooner's first storage
 
-**Status: draft, 27 December 2026.** The areas (ST-B, §8) are written and tested on a simulated flash chip
-(`kernel/storage/areas.cap`). That no two areas ever meet is proved
-(ST-1 and ST-2, §6). No image has storage yet. It is the first step towards the
+**Status: draft, 27 December 2026.** Storage works on both of QEMU's boards: a program saves, the power is cut at any moment,
+and after a restart it finds its last finished save (`tests/helm/storage.py`). That no two areas ever meet, and that a power cut
+never spoils a save, is proved (ST-1, ST-2 and ST-4, §6). No image but the test's uses it, because no board yet has a place to keep the key
+(§5). It is the first step towards the
 [files RFC](RFC-schooner-files.md), whose decisions FS-D1 to FS-D4 David approved on 7 December 2026.
 Nothing here changes those. Choices made here are ours, and §9 lists them.
 
@@ -88,11 +89,11 @@ Erasing is slow and works on whole sectors of flash, so each root and each half 
 
 FS-D3 requires it, so an image that has storage without it is not built, not even as a trial.
 
-- **Each save has a new key of its own**, drawn from the machine's random numbers. Its blocks are sealed with
-  AES-256-GCM, with the block's number as the nonce. A key is used for one save only, so no nonce is ever used twice, even when a save was cut
-  off and begun again.
-- **The root carries that key, wrapped** with the area's key. The root is authenticated together with the
-  owner and the save's number. A block moved from another place, another save or another program does not open.
+- **Each save has a new key of its own**, drawn by Seachest for it alone. Its blocks are sealed with AES-256-GCM.
+  Each seal also covers whose save it is, which save, and which block. So a block that was moved from another place, another save or
+  another program does not open.
+- **The root carries that key, sealed** with the machine's key. That seal covers the owner, the save's number and how many blocks it
+  has, so a save cannot be made shorter either.
 - **Replacing a save destroys its key**, so what is left on the device cannot be read.
 - **Where the first key comes from.** The files RFC wants it from the device's own hardware, after a
   measured boot and sign-in. No emulated board has that. On the MacBook, macOS can keep it and hand it to the virtual
@@ -126,12 +127,22 @@ In Capstan's own proof checker, from the service's source as a tool reads it, li
 **ST-1 and ST-2 are proved** (`lib/hol/storage.cap`), for any number of areas of any sizes and any offsets, and
 hold for erasing too. `tools/hol_storage_check.py` reads from `kernel/storage/areas.cap` where an area lies. It refuses a source in which the chip
 is reached for an area in any other way, an area is changed after it was made, or a request could use another area than
-that of the program that asks. 23 faults planted in the source were all refused. Doing this found one weakness: the store kept
-the chip's shape in a record that its caller could still change. It now keeps a copy. ST-3, ST-4 and ST-5 are not proved.
+that of the program that asks. 39 faults planted in the source were all refused. Doing this found one weakness: the store kept
+the chip's shape in a record that its caller could still change. It now keeps a copy.
 
-ST-4 rests on the device doing what it promised: that what it says is written is written, in that
-order. It also rests on a half-written root not checking out. ST-5 rests on no theorem about the cipher; it is about places and
-order. That nothing is stored unsealed is a matter of the tool's reading: the source has one place that writes blocks.
+**ST-4 is proved** (`lib/hol/power_cut.cap`): after any number of steps, each done or cut off, some save that was asked
+for is there whole, never an older one than the last finished, and it is the one that is read after a restart. The same
+tool refuses a source that writes a save in another order. The proof rests on three things about the chip: a power cut
+changes only the word or the sector that was being changed; what the chip says is there to stay is; and a sector
+whose erasing was cut off does not by chance begin with the mark. It needs nothing of the check word. Planning it
+found a weak spot that the tests had not: a mark that had been cut off was cleared before its sector was erased, and clearing it in part
+could have made it whole for a moment. Such a mark is now left alone. ST-3 and ST-5 are not proved. ST-5 is about places and order,
+not about the cipher. That nothing is stored unsealed is a matter of the tool's reading: the source has one place that
+writes blocks.
+
+**ST-3** follows from what is proved already. Only a program that the plan links to the storage can send to it (PC-1 to PC-3, whose
+proof was run again with the new role), and no two programs share a page (PC-5), the chip's included. That the program with the chip is
+the storage program is the function `chip_for` of `kernel/helm/live.cap`: three lines, tested and not proved.
 
 Tests, besides: power cut after every single write of a save, with the last write torn at each word; a hostile
 program that sends every request with extreme numbers; a head and roots spoiled at every word; two
@@ -145,6 +156,8 @@ storage works that way, virtio disks and NVMe included. So the first device is o
 
 - **In QEMU, on both processors: a flash chip** in the processor's address space (CFI, `-drive if=pflash`). It
   is read as memory and written through its own registers, and QEMU keeps it in a file. It is small: 64 MiB a bank on the ARM board, less on the PC.
+  The driver (`kernel/storage_flash.cap`) finds out which of the two it has. On a PC the chip lies right below the
+  start-up code, on the ARM board in the second bank.
 - **On the MacBook: a flash chip of the same kind, or larger, in the virtual machine's own board**, so that the same
   driver serves both. That part belongs to the thread that keeps the board.
 
@@ -156,9 +169,11 @@ so that a block does not travel in messages, and later an IOMMU and a real disk.
 
 1. **ST-A** Seachest in a program that is moved: its self-test over the program as it was before. **Written and tested** on both processors.
 2. **ST-B** Areas, halves and roots as tested Capstan code on a simulated device that can lose power at any write (§4). **Written and
-   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1 and ST-2 are proved; ST-4 and ST-5 are next.
-3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. The tools that read the plan and the role table are run again.
-4. **ST-D** The flash driver, and an image that saves, restarts and reads in QEMU.
+   tested**, with a power cut at each of the 876 steps of a run of four saves, four times each. ST-1, ST-2 and ST-4 are proved; ST-5 is not.
+3. **ST-C** `Role.Storage`, its door and the areas in the plan, with ST-3. **Done.** A plan that gives storage wrongly is refused, and one with storage
+   does not start without a key.
+4. **ST-D** The flash driver, and an image that saves, restarts and reads in QEMU. **Done** on both processors, with the power cut in the middle of
+   saves, another key, a changed bit and blocks that changed places.
 5. **ST-E** The same on the MacBook.
 6. Then the files RFC: labels first (FS-2), since every object needs them.
 
@@ -183,5 +198,8 @@ ST-B comes before any device, because the rule of this project is that nothing i
 | An owner is known by the name that the plan gives it, not by its code. A plan that gives an old name to another program gives it the data | signed images, with the signer as the owner |
 | The storage service has a fine clock, so a fault in it could time other programs | it runs only this one source; the clock could be given only until it is ready |
 | The sizes of saves, and when they were made, can be seen on the device | nothing planned |
+| If the storage program stops, a program that waits for its answer waits for ever | time limits on calls, which the kernel does not have yet |
+| What lies in a program's message buffer from before is not wiped by the kernel. A service that answers with too many words would tell one program what another one said | the storage program wipes it itself, and a hostile program looks for it in the test; a limit in the kernel would be better |
+| A program reads the words of a message as plain numbers, though another program wrote them | their type should say that they are input |
 | A program can wear out a flash chip by saving without end | a budget for writing, with the memory budgets |
 | Whoever runs a virtual machine can read its memory, and with it the keys | nothing: that computer is trusted |

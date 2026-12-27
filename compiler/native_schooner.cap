@@ -34,7 +34,10 @@ const int NK_CODE_PD = 16822272;                   // 0x0100b000
 const int NK_CODE_PT = 16826368;                   // 0x0100c000: seven pages
 export const int NK_HOME = 16855040;               // 0x01013000: the kernel's own map
 const int NK_PARTS = 16859136;                     // 0x01014000: two tables for each part that only the kernel sees
-const int NK_DEVICES_PART = 4;                     // the last, which only ARM has
+const int NK_DEVICES_PART = 3;                     // which only ARM has
+const int NK_PROGRAMS_PART = 4;                    // the last: the pages for programs, with NK_WINDOW_TABLES in place of its second
+const int NK_WINDOW_TABLES = 9;                    // one after another, each for 1 GiB
+export const int NK_PAGES_USED = 38;               // from NK_TABLES to the end of these
 
 // The kernel's own words, in its data.
 export const int NKW_NEXT = 0;                     // memory that mmap hands out: the next free byte,
@@ -59,7 +62,9 @@ const int NKW_BYTES = 120;
 const int NK_LOWER = 67108864;
 const int NK_LOWER_PAGES = 49152;
 const int NK_FIRST_FRAME = 131072;          // the pages for programs, in a kernel that runs any: NK_REGION
-const int NK_OWN_TABLES = 22;               // from NK_SHUT on, copied to the end of those for kernel/helm/home.cap to check
+const int NK_MOST_MEMORY = 8589934592;      // 8 GiB, counted from where memory begins: what a kernel that runs programs uses at most
+const int NK_OWN_TABLES = 30;               // from NK_SHUT on, copied to the first of those for kernel/helm/home.cap to check,
+const int NK_COPY_AT = 32;                  // ... after this many that have the registers of programs (start.cap)
 
 // The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
 export const int NK_REG_RAX = 14;
@@ -139,6 +144,12 @@ int heap_at(NGen g) {
     return NK_REGION;
 }
 
+// Where the memory that a kernel uses ends at the latest.
+export int most_memory(NGen g) {
+    if (g.hosts) { return NK_MOST_MEMORY; }
+    return NK_MAPPED;
+}
+
 int frames_at(NGen g) {
     if (g.hosts) { return NK_FIRST_FRAME * 4096; }
     return NK_LOWER;
@@ -154,12 +165,15 @@ void upper_blocks(NGen g) {
 }
 
 // Give r12 pages of 2 MiB, which begin at `first` in memory, a random place that only the kernel's map has:
-// one of 255 * 512 * (511 - r12), with nothing on either side. rax = that place.
+// one of 255 * 512 * (511 - r12), with nothing on either side. rax = that place. The pages for programs may be more than one
+// table has: theirs is one of 255 * 504 * (4607 - r12), and r12 is at most 3840.
 void private_place(NGen g, int part, int first) {
     int entry = NEVER_RUN + first + 131;     // present, writable, 2 MiB
     if (g.arm) { entry = arm_private_block(NK_ARM_RAM + first); }
     if (part == NK_DEVICES_PART) { entry = arm_device_block(first); }
     int pdpt = NK_PARTS + 8192 * part;
+    int lasts = 1;
+    if (part == NK_PROGRAMS_PART) { lasts = NK_WINDOW_TABLES; }
     int again = new_label(g);
     bind(g, again);
     draw(g, 255);
@@ -170,11 +184,13 @@ void private_place(NGen g, int part, int first) {
     jcc_l(g, CC_NE, again);
     mov_ri(g, RAX, ram(g) + pdpt + 3);
     table_word(g, NK_HOME, R8, true);
-    draw(g, 512);
+    draw(g, 513 - lasts);
     mov_rr(g, R9, RAX);
-    mov_ri(g, RAX, ram(g) + pdpt + 4096 + 3);
-    table_word(g, pdpt, R9, true);
-    mov_ri(g, RDI, 511);
+    for (int i = 0; i < lasts; i += 1) {
+        mov_ri(g, RAX, ram(g) + pdpt + 4096 * (i + 1) + 3);
+        table_word(g, pdpt + 8 * i, R9, true);
+    }
+    mov_ri(g, RDI, 512 * lasts - 1);
     op_rr(g, 41, RDI, R12);
     call_l(g, rt_label(g, "machine_draw"));
     alu_ri(g, 0, RAX, 1);
@@ -189,7 +205,7 @@ void private_place(NGen g, int part, int first) {
     shift_ri(g, 4, RAX, 9);
     op_rr(g, 9, RAX, R9);
     shift_ri(g, 4, RAX, 9);
-    op_rr(g, 9, RAX, R10);
+    op_rr(g, 1, RAX, R10);
     shift_ri(g, 4, RAX, 21);
 }
 
@@ -304,7 +320,7 @@ export void emit_kernel_move(NGen g) {
     op_rr(g, 1, RAX, R12);
     store(g, R14, NKW_END, RAX);   // heap-store: scalar
     if (g.hosts) { upper_blocks(g); } else { mov_ri(g, R12, NK_LOWER_PAGES * 4096 / NK_PAGE_2M); }
-    private_place(g, 2, frames_at(g));
+    private_place(g, NK_PROGRAMS_PART, frames_at(g));
     mov_ri(g, RCX, ram(g) + frames_at(g));
     op_rr(g, 41, RAX, RCX);
     store(g, R14, NKW_WINDOW, RAX);   // heap-store: scalar
@@ -316,7 +332,7 @@ export void emit_kernel_move(NGen g) {
         mov_rr(g, R11, RAX);
     }
     load(g, R12, R14, NKW_DATA_BIG);
-    private_place(g, 3, NX_DATA_BASE);
+    private_place(g, 2, NX_DATA_BASE);
     mov_rr(g, R8, RAX);
 
     // Every address in the image. Only here can the kernel write its own code: nothing else has run yet. On ARM
@@ -354,10 +370,7 @@ export void emit_kernel_move(NGen g) {
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, each);
     mov_ri(g, RSI, ram(g) + NK_SHUT);
-    load(g, RDI, R14, NKW_FRAMES);
-    shift_ri(g, 4, RDI, 12);
-    mov_ri(g, RAX, ram(g) + frames_at(g) - NK_OWN_TABLES * 4096);
-    op_rr(g, 1, RDI, RAX);
+    mov_ri(g, RDI, ram(g) + frames_at(g) + NK_COPY_AT * 4096);
     mov_ri(g, RCX, NK_OWN_TABLES * 4096);
     rep_movsb(g);   // heap-copy: nonheap (a page for programs)
     if (g.arm) {
@@ -867,8 +880,8 @@ int machine_args(string name) {
 
 // The same for a program's functions.
 int program_args(string name) {
-    if (name == "schooner_word") { return 1; }
-    if (name == "schooner_set_word" || name == "schooner_show") { return 2; }
+    if (name == "schooner_word" || name == "schooner_chip") { return 1; }
+    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip") { return 2; }
     if (name == "schooner_ask") { return 5; }
     if (name == "schooner_least_room") { return 0; }
     return -1;
@@ -980,6 +993,8 @@ const int NP_HEAP_SIZE = 16;
 const int NP_STACK = 24;
 const int NP_SCREEN = 32;                   // where its screen is and how many words it has, which the kernel says; 0 if none
 const int NP_SCREEN_WORDS = 40;
+const int NP_CHIP = 48;                     // the same for a flash chip, in words of 32 bits
+const int NP_CHIP_WORDS = 56;
 const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
@@ -988,6 +1003,7 @@ const int NP_OWN_BYTES = 2112;
 const int NP_ASK_WRITE = 1;                 // requests of the runtime; kernel/helm/machine.cap names them too
 const int NP_ASK_CHANCE = 2;
 const int NP_ASK_END = 3;
+const int NP_ASK_CLOCK = 4;
 
 // Link at one of two places that no ordinary number of a program is likely to equal, both too high for the
 // short forms of an instruction.
@@ -1029,6 +1045,8 @@ void own_words(NGen g, int reg) {
 //   getrandom           the same, the other way
 //   mmap                the next part of the heap, which the kernel gave zeroed; -ENOMEM at its end
 //   getrlimit, sysinfo  the stack's size; as total memory, three quarters of the heap less 256 KiB
+//   clock_gettime       whatever clock is asked for, the nanoseconds of the kernel's, all in the second word; -ENOSYS for
+//                       a program that the kernel does not tell the time so finely
 //   exit, exit_group    ends the program
 //   anything else       -ENOSYS
 export void emit_program_syscalls(NGen g) {
@@ -1038,14 +1056,18 @@ export void emit_program_syscalls(NGen g) {
     int mmap_l = new_label(g);
     int rlimit_l = new_label(g);
     int sysinfo_l = new_label(g);
+    int clock_l = new_label(g);
     int exit_l = new_label(g);
     ask_if(g, 1, write_l);
     ask_if(g, 318, chance_l);
     ask_if(g, 9, mmap_l);
     ask_if(g, 97, rlimit_l);
     ask_if(g, 99, sysinfo_l);
+    ask_if(g, 228, clock_l);
     ask_if(g, 60, exit_l);
     ask_if(g, 231, exit_l);
+    int unknown = new_label(g);
+    bind(g, unknown);
     mov_ri(g, RAX, -38);
     ret_i(g);
 
@@ -1129,6 +1151,16 @@ export void emit_program_syscalls(NGen g) {
     mov_ri(g, RCX, 1);
     store(g, RDI, 104, RCX);
     mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    bind(g, clock_l);
+    mov_ri(g, RAX, NP_ASK_CLOCK);
+    ask_kernel(g);
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, unknown);
+    store(g, RSI, 8, RAX);
+    mov_ri(g, RAX, 0);
+    store(g, RSI, 0, RAX);
     ret_i(g);
 
     bind(g, exit_l);
@@ -1226,6 +1258,25 @@ void emit_program_function(NGen g, string name) {
         op_rr(g, 1, RCX, RAX);
         load(g, RAX, RBP, arg_disp(1, 2));
         store(g, RCX, 0, RAX);   // heap-store: scalar
+        return;
+    }
+    if (name == "schooner_chip" || name == "schooner_set_chip") {
+        own_words(g, RAX);
+        load(g, RCX, RBP, arg_disp(0, n));
+        load(g, RDX, RAX, NP_CHIP_WORDS);
+        op_rr(g, 57, RCX, RDX);
+        jcc_l(g, CC_B, ok);
+        stop_i(g);                           // the kernel stops the program
+        bind(g, ok);
+        shift_ri(g, 4, RCX, 2);
+        load(g, RAX, RAX, NP_CHIP);
+        op_rr(g, 1, RCX, RAX);
+        if (n == 1) {
+            load32(g, RAX, RCX, 0);
+        } else {
+            load(g, RAX, RBP, arg_disp(1, 2));
+            store32(g, RCX, 0, RAX);   // heap-store: scalar
+        }
         return;
     }
     load(g, RCX, RBP, arg_disp(0, n));

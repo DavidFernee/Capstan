@@ -42,10 +42,12 @@ bool tried(Running r, string name) {
     }
 }
 
+const int LARGEST = 131072;             // pages in one part of a program
+
 bool refused(List<string> images, int first, int second, string reason) {
     List<Room> rooms = new List<Room>();
-    rooms.push(new Room{heap: first, screen: 0});
-    rooms.push(new Room{heap: second, screen: 0});
+    rooms.push(new Room{heap: first, screen: 0, chip: 0});
+    rooms.push(new Room{heap: second, screen: 0, chip: 0});
     match (start_in_rooms(images, rooms)) {
         case Programs(_programs) { println("programs started although: " + reason); }
         case Not(why) {
@@ -63,10 +65,17 @@ int main() {
     // All get the memory that is stated for them, or none starts.
     if (!refused(images, 0, 256, "a program's memory is not said")) { return 1; }
     if (!refused(images, 256, -1, "a program's memory is not said")) { return 1; }
-    if (!refused(images, 65000, 65536, "the programs would need more memory than this machine has")) { return 1; }
+    // Where there is more than 1 GiB for programs, both get as much as any may have, so the second lies beyond the first.
+    int heap = 6000;
+    int second_heap = 256;
+    if (machine_frames() > 2 * LARGEST) {
+        println("more than 1 GiB for programs");
+        heap = LARGEST;
+        second_heap = LARGEST;
+    } else if (!refused(images, LARGEST, 256, "the programs would need more memory than this machine has")) { return 1; }
     List<Room> rooms = new List<Room>();
-    rooms.push(new Room{heap: 6000, screen: SCREEN_PAGES});
-    rooms.push(new Room{heap: 256, screen: 0});
+    rooms.push(new Room{heap: heap, screen: SCREEN_PAGES, chip: 0});
+    rooms.push(new Room{heap: second_heap, screen: 0, chip: 0});
     match (start_in_rooms(images, rooms)) {
         case Not(why) { println("not started: " + why); }
         case Programs(p) {

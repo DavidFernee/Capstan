@@ -1,0 +1,501 @@
+// A power cut never spoils a save (docs/schooner/RFC-schooner-storage.md section 6, ST-4).
+//
+// kernel/storage/areas.cap keeps the last finished save of a program in one area of a flash chip, which has two roots and
+// two halves. tools/hol_storage_check.py reads from it where these lie, and refuses a source that writes them in another
+// order. Here `m x` is word x of the area, a sector has `w` words, a half has `k` sectors, `r` is a root, whose words are
+// the mark, the save's number, its half and more, and `C` is what the half holds. `ok r` is whether a root checks out.
+//
+//     CUT_SEES ok mark                    a root that checks out begins with the mark, has a number from 1 on and half 0 or
+//                                         1; and whether it does depends on its 13 words alone
+//     CUT_KEPT ok w k m A B r C           the root at A is r and checks out, its half holds C, and the root at B does not
+//                                         check out or has a lower number
+//     CUT_STEP ok mark w k Q m B r t      what the chip may hold after one step, whether that was done or cut off:
+//         clear      only the mark of the other root has changed, which was whole
+//         fill       anything in the other root and the other half has changed, in any order, but the other mark is not there
+//         last       only the other mark has changed; the root behind it is a new one, with the next number, that
+//                    checks out, and the other half holds what was saved with it. Q says so: Q q D is "D was saved with q"
+//     CUT_READS ok m S n                  the number that is read for the root at S: 0 if it does not check out
+//
+//     |- after any step the same save is kept, or the one that was being finished, whole                     (step)
+//     |- after any number of steps, some save that was asked for is kept, whole                              (always)
+//     |- the root that the source takes, by the two numbers, is that of the save that is kept                (taken)
+//
+// What this rests on: a chip whose power fails changes nothing but the word or the sector that it was asked to; what
+// it says is there to stay is; and a sector whose erasing was cut off does not by chance begin with the mark (`fill`).
+// Nothing is assumed of the check word: no step can put the mark on a root that is not whole.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "arith_dp.cap";
+import "authority_kernel.cap";
+import "storage_ops.cap";
+
+export struct CutProof {
+    AuthorityKernel a;
+    ArithDP dp;
+    Thm? slots;             // the two roots do not meet, and lie before the halves
+    Thm? above;
+    Thm? halves;            // the two halves do not meet
+    Thm? same;              // a save whose root and half did not change is still kept, unless the other mark is there
+    Thm? clear;
+    Thm? fill;
+    Thm? last;
+    Thm? step;
+    Thm? always;
+    Thm? taken;
+}
+
+const string CUT_ALL = "ok mark w k m A B r C t";
+
+export CutProof cut_proof() {
+    AuthorityKernel a = authority_kernel_words();
+    CutProof g = new CutProof{
+        a: a, dp: arith_dp_from(a.num), slots: none, above: none, halves: none, same: none, clear: none, fill: none, last: none, step: none, always: none, taken: none
+    };
+    ctx_vars(a.ctx, "ok", "(num -> num) -> bool");
+    ctx_vars(a.ctx, "Q", "(num -> num) -> (num -> num) -> bool");
+    ctx_vars(a.ctx, "M", "num -> num -> num");
+    ctx_vars(a.ctx, "m t r q C D", "num -> num");
+    ctx_vars(a.ctx, "mark w k A B X Y h g e z", "num");
+    define(a, "CUT_SEES", "\\ok mark. (!r. ok r ==> r 0 = mark /\\ 1 <= r 1 /\\ r 2 <= 1) /\\ (!r q. (!i. i < 13 ==> r i = q i) ==> ok r ==> ok q)");
+    define(a, "CUT_HALF", "\\w k h. " + storage_cells());
+    define(a, "CUT_SLOT", "\\w s. " + storage_root());
+    define(a, "CUT_SLOTS", "\\w A B. (A = CUT_SLOT w 0 /\\ B = CUT_SLOT w 1) \\/ (A = CUT_SLOT w 1 /\\ B = CUT_SLOT w 0)");
+    define(a, "CUT_KEPT", "\\ok w k m A B r C. CUT_SLOTS w A B /\\ ok r /\\ (!i. i < 13 ==> m (A + i) = r i) /\\ (!j. j < k * w ==> m (CUT_HALF w k (r 2) + j) = C j) /\\ (ok (\\i. m (B + i)) ==> m (B + 1) < r 1)");
+    define(a, "CUT_CLEAR", "\\mark m B t. m B = mark /\\ (!x. ~(x = B) ==> t x = m x)");
+    define(a, "CUT_FILL", "\\mark w k m B Y t. ~(t B = mark) /\\ (!x. ~(B <= x /\\ x < B + w) ==> ~(Y <= x /\\ x < Y + k * w) ==> t x = m x)");
+    define(a, "CUT_LAST", "\\ok w k m B r t q D. (!x. ~(x = B) ==> t x = m x) /\\ ok q /\\ q 2 + r 2 = 1 /\\ q 1 = r 1 + 1 /\\ (!i. 0 < i ==> i < 13 ==> m (B + i) = q i) /\\ (!j. j < k * w ==> m (CUT_HALF w k (q 2) + j) = D j)");
+    define(a, "CUT_STEP", "\\ok mark w k Q m B r t. CUT_CLEAR mark m B t \\/ (?g. g + r 2 = 1 /\\ CUT_FILL mark w k m B (CUT_HALF w k g) t) \\/ (?q. ?D. Q q D /\\ CUT_LAST ok w k m B r t q D)");
+    define(a, "CUT_READS", "\\ok m S n. (ok (\\i. m (S + i)) /\\ n = m (S + 1)) \\/ (~(ok (\\i. m (S + i))) /\\ n = 0)");
+    cut_slots(g);
+    cut_halves(g);
+    cut_same(g);
+    cut_clear(g);
+    cut_fill(g);
+    cut_last(g);
+    cut_step(g);
+    cut_always(g);
+    cut_taken(g);
+    return g;
+}
+
+// |- goal, which follows from the facts by linear arithmetic
+export Thm? cut_so(CutProof g, List<Thm> facts, string goal) {
+    HolTerm out = ak(g.a, goal);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { if (let t = mk_imp(hol_concl(facts[i]), out)) { out = t; } }
+    Thm? th = arith_prove(g.dp, out);
+    for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+    return th;
+}
+
+List<Thm> cut_none() { return new List<Thm>(); }
+
+// |- s, from |- x = y and |- s with y for x
+export Thm? cut_put(CutProof g, List<Thm> eqs, string s, Thm? th) { return eq_mp(sym(rewrite_with(eqs, ak(g.a, s))), th); }
+
+// |- the place of a root or of a half, with the products done
+export Thm? cut_place(CutProof g, string name, string s, string is) {
+    AuthorityKernel a = g.a;
+    List<Thm> eqs = thms(definition(a, name), a.num.nm.et.dt.ot.at.right_distrib, none, none);
+    add_all(eqs, thms(cut_so(g, cut_none(), "0 * k = 0"), cut_so(g, cut_none(), "1 * k = k"), cut_so(g, cut_none(), "0 * w = 0"), none));
+    Thm? open = rewrite_with(eqs, ak(a, s));
+    if (let o = open) {
+        if (let r = rhs_of(hol_concl(o))) {
+            if (let goal = hol_mk_eq(r, ak(a, is))) { return trans(open, arith_prove(g.dp, goal)); }
+        }
+    }
+    return none;
+}
+
+const string CUT_ORDER = "(A + w <= B \\/ B + w <= A) /\\ A + w <= 2 * w /\\ B + w <= 2 * w";
+
+void cut_slots(CutProof g) {
+    AuthorityKernel a = g.a;
+    Thm? zero = cut_place(g, "CUT_SLOT", "CUT_SLOT w 0", "0");
+    Thm? one = cut_place(g, "CUT_SLOT", "CUT_SLOT w 1", "w");
+    Thm? both = none;
+    for (int turn = 0; turn < 2; turn += 1) {
+        string is = "A = CUT_SLOT w 0 /\\ B = CUT_SLOT w 1";
+        if (turn == 1) { is = "A = CUT_SLOT w 1 /\\ B = CUT_SLOT w 0"; }
+        Thm? eqs = given(a, is);
+        Thm? at_a = none;
+        Thm? at_b = none;
+        Thm? far = none;
+        if (turn == 0) {
+            at_a = trans(conjunct1(eqs), zero);
+            at_b = trans(conjunct2(eqs), one);
+            far = disj1(cut_so(g, thms(at_a, at_b, none, none), "A + w <= B"), ak(a, "B + w <= A"));
+        } else {
+            at_a = trans(conjunct1(eqs), one);
+            at_b = trans(conjunct2(eqs), zero);
+            far = disj2(ak(a, "A + w <= B"), cut_so(g, thms(at_a, at_b, none, none), "B + w <= A"));
+        }
+        Thm? low = conj(cut_so(g, thms(at_a, none, none, none), "A + w <= 2 * w"), cut_so(g, thms(at_b, none, none, none), "B + w <= 2 * w"));
+        if (turn == 0) { both = conj(far, low); } else { both = disj_cases(unfolded(a, "CUT_SLOTS", "CUT_SLOTS w A B"), both, conj(far, low)); }
+    }
+    g.slots = rule(a, "w A B", texts("CUT_SLOTS w A B", "", "", ""), both);
+}
+
+void cut_halves(CutProof g) {
+    AuthorityKernel a = g.a;
+    Thm? zero = cut_place(g, "CUT_HALF", "CUT_HALF w k 0", "2 * w");
+    Thm? one = cut_place(g, "CUT_HALF", "CUT_HALF w k 1", "2 * w + k * w");
+    Thm? is_zero = cut_so(g, thms(given(a, "h < 1"), none, none, none), "h = 0");
+    Thm? is_one = cut_so(g, thms(given(a, "h <= 1"), given(a, "~(h < 1)"), none, none), "h = 1");
+    string low = "2 * w <= CUT_HALF w k h";
+    Thm? low0 = cut_put(g, thms(is_zero, none, none, none), low, cut_so(g, thms(zero, none, none, none), "2 * w <= CUT_HALF w k 0"));
+    Thm? low1 = cut_put(g, thms(is_one, none, none, none), low, cut_so(g, thms(one, none, none, none), "2 * w <= CUT_HALF w k 1"));
+    g.above = rule(a, "w k h", texts("h <= 1", "", "", ""), disj_cases(spec(ak(a, "h < 1"), excluded_middle()), low0, low1));
+
+    Thm? sum = given(a, "g + h = 1");
+    string up = "CUT_HALF w k h + k * w <= CUT_HALF w k g";
+    string down = "CUT_HALF w k g + k * w <= CUT_HALF w k h";
+    Thm? g1 = cut_so(g, thms(sum, is_zero, none, none), "g = 1");
+    Thm? h1 = cut_so(g, thms(sum, given(a, "~(h < 1)"), none, none), "h = 1");
+    Thm? g0 = cut_so(g, thms(sum, given(a, "~(h < 1)"), none, none), "g = 0");
+    Thm? is_up = cut_put(g, thms(is_zero, g1, none, none), up, cut_so(g, thms(zero, one, none, none), "CUT_HALF w k 0 + k * w <= CUT_HALF w k 1"));
+    Thm? is_down = cut_put(g, thms(h1, g0, none, none), down, cut_so(g, thms(zero, one, none, none), "CUT_HALF w k 0 + k * w <= CUT_HALF w k 1"));
+    g.halves = rule(a, "w k h g", texts("g + h = 1", "", "", ""), disj_cases(spec(ak(a, "h < 1"), excluded_middle()), disj1(is_up, ak(a, down)), disj2(ak(a, up), is_down)));
+}
+
+// The parts of CUT_KEPT for memory `m`: slots, ok, the root's words, the half's, and the other root.
+List<Thm> cut_parts(CutProof g, string kept) { return parts_of(unfolded(g.a, "CUT_KEPT", kept)); }
+
+const string CUT_SAME_ROOT = "!i. i < 13 ==> t (A + i) = m (A + i)";
+const string CUT_SAME_HALF = "!j. j < k * w ==> t (CUT_HALF w k (r 2) + j) = m (CUT_HALF w k (r 2) + j)";
+const string CUT_WAS = "CUT_KEPT ok w k m A B r C";
+const string CUT_IS = "CUT_KEPT ok w k t A B r C";
+const string CUT_EYES = "CUT_SEES ok mark";
+
+// |- the mark is at the other root in `t`, if that checks out
+Thm? cut_marked(CutProof g, string t, string s) {
+    AuthorityKernel a = g.a;
+    Thm? sees = conjunct1(unfolded(a, "CUT_SEES", CUT_EYES));
+    string root = "(\\i. " + t + " (" + s + " + i))";
+    Thm? th = conjunct1(mp(beta_all(spec(ak(a, root), sees)), beta_all(given(a, "ok " + root))));
+    return rewrite_rule(thms(cut_so(g, cut_none(), s + " + 0 = " + s), none, none, none), th);
+}
+
+void cut_same(CutProof g) {
+    AuthorityKernel a = g.a;
+    List<Thm> was = cut_parts(g, CUT_WAS);
+    if (was.len() != 5) { return; }
+    Thm? word = given(a, "i < 13");
+    Thm? root = trans(mp(at(a, "i", given(a, CUT_SAME_ROOT)), word), mp(at(a, "i", was[2]), word));
+    Thm? cell = given(a, "j < k * w");
+    Thm? half = trans(mp(at(a, "j", given(a, CUT_SAME_HALF)), cell), mp(at(a, "j", was[3]), cell));
+    string other = "ok (\\i. t (B + i))";
+    Thm? never = mp(not_elim(given(a, "~(t B = mark)")), cut_marked(g, "t", "B"));
+    List<Thm> all = thms(was[0], was[1], rule(a, "i", texts("i < 13", "", "", ""), root), rule(a, "j", texts("j < k * w", "", "", ""), half));
+    add_all(all, thms(disch(ak(a, other), contr(ak(a, "t (B + 1) < r 1"), never)), none, none, none));
+    if (all.len() != 5) { return; }
+    g.same = rule(a, CUT_ALL, cut_froms(CUT_SAME_ROOT, CUT_SAME_HALF, "~(t B = mark)"), folded(a, "CUT_KEPT", CUT_IS, all_of(all)));
+}
+
+// What the lemmas start from: how roots are read, a sector longer than a root, the save that is kept, and more.
+List<string> cut_froms(string x, string y, string z) {
+    List<string> l = texts(CUT_EYES, "13 <= w", CUT_WAS, x);
+    if (y != "") { l.push(y); }
+    if (z != "") { l.push(z); }
+    return l;
+}
+
+// What is known of the places: which root comes first, that both lie before the halves, and where the half that is
+// kept lies.
+export struct CutPlaces { Thm? order; Thm? low_a; Thm? low_b; Thm? half; Thm? half_low; }
+
+CutPlaces cut_places(CutProof g) {
+    AuthorityKernel a = g.a;
+    List<Thm> was = cut_parts(g, CUT_WAS);
+    CutPlaces p = new CutPlaces{order: none, low_a: none, low_b: none, half: none, half_low: none};
+    if (was.len() != 5) { return p; }
+    Thm? order = mp(at(a, "w A B", g.slots), was[0]);
+    p.order = conjunct1(order);
+    p.low_a = conjunct1(conjunct2(order));
+    p.low_b = conjunct2(conjunct2(order));
+    Thm? seen = at(a, "r", conjunct1(unfolded(a, "CUT_SEES", CUT_EYES)));
+    p.half = conjunct2(conjunct2(mp(seen, was[1])));
+    p.half_low = mp(spec(ak(a, "r 2"), at(a, "w k", g.above)), p.half);
+    return p;
+}
+
+// |- ~s, from |- F in each of two cases, given s
+Thm? cut_never(CutProof g, Thm? cases, Thm? one, Thm? two, string s) { return not_intro(disch(ak(g.a, s), disj_cases(cases, one, two))); }
+
+const string CUT_A_FIRST = "A + w <= B";
+const string CUT_B_FIRST = "B + w <= A";
+const string CUT_IN_B = "B <= x /\\ x < B + w";
+
+// |- ~(e = B) for e a word of the root at A or of a half. `near` says where e is.
+Thm? cut_not_b(CutProof g, CutPlaces p, string e, List<Thm> near) {
+    AuthorityKernel a = g.a;
+    string is = e + " = B";
+    List<Thm> one = thms(given(a, CUT_A_FIRST), given(a, is), given(a, "13 <= w"), none);
+    List<Thm> two = thms(given(a, CUT_B_FIRST), given(a, is), given(a, "13 <= w"), none);
+    add_all(one, near);
+    add_all(two, near);
+    return cut_never(g, p.order, cut_so(g, one, "F"), cut_so(g, two, "F"), is);
+}
+
+// Both kinds of word stay the same if every word but B does.
+List<Thm> cut_kept_words(CutProof g, CutPlaces p) {
+    AuthorityKernel a = g.a;
+    Thm? rest = given(a, "!x. ~(x = B) ==> t x = m x");
+    Thm? in_root = given(a, "i < 13");
+    Thm? root = mp(beta_all(spec(ak(a, "A + i"), rest)), cut_not_b(g, p, "A + i", thms(in_root, none, none, none)));
+    string cell = "CUT_HALF w k (r 2) + j";
+    Thm? off = cut_not_b(g, p, cell, thms(p.half_low, p.low_b, none, none));
+    Thm? half = mp(beta_all(spec(ak(a, cell), rest)), off);
+    return thms(rule(a, "i", texts("i < 13", "", "", ""), root), rule(a, "j", texts("j < k * w", "", "", ""), half), none, none);
+}
+
+// |- CUT_IS from the same lemma, for the words that stayed and a mark that is not there
+Thm? cut_by_same(CutProof g, List<Thm> words, Thm? unmarked) {
+    AuthorityKernel a = g.a;
+    if (words.len() != 2) { return none; }
+    Thm? th = at(a, CUT_ALL, g.same);
+    th = mp(mp(mp(th, given(a, CUT_EYES)), given(a, "13 <= w")), given(a, CUT_WAS));
+    return mp(mp(mp(th, words[0]), words[1]), unmarked);
+}
+
+void cut_clear(CutProof g) {
+    AuthorityKernel a = g.a;
+    string step = "CUT_CLEAR mark m B t";
+    Thm? cleared = unfolded(a, "CUT_CLEAR", step);
+    Thm? rest = conjunct2(cleared);
+    CutPlaces p = cut_places(g);
+    // Cut off before anything changed: the mark is still there, and all is as it was.
+    Thm? here = given(a, "t B = mark");
+    Thm? eq = given(a, "x = B");
+    Thm? it = cut_put(g, thms(eq, none, none, none), "t x = m x", trans(here, sym(conjunct1(cleared))));
+    Thm? all = gen(ak(a, "x"), disj_cases(spec(ak(a, "x = B"), excluded_middle()), it, mp(at(a, "x", rest), given(a, "~(x = B)"))));
+    Thm? in_m = rewrite_with(thms(definition(a, "CUT_KEPT"), all, none, none), ak(a, CUT_IS));
+    Thm? unchanged = eq_mp(trans(meaning(a, "CUT_KEPT", CUT_WAS), sym(in_m)), given(a, CUT_WAS));
+    List<Thm> words = cut_kept_words(g, p);
+    Thm? changed = cut_by_same(g, words, given(a, "~(t B = mark)"));
+    // the words of the memory are the step's
+    changed = mp(disch(ak(a, "!x. ~(x = B) ==> t x = m x"), changed), rest);
+    Thm? done = disj_cases(spec(ak(a, "t B = mark"), excluded_middle()), unchanged, changed);
+    g.clear = rule(a, CUT_ALL, cut_froms(step, "", ""), done);
+}
+
+void cut_fill(CutProof g) {
+    AuthorityKernel a = g.a;
+    string step = "CUT_FILL mark w k m B (CUT_HALF w k g) t";
+    Thm? filled = unfolded(a, "CUT_FILL", step);
+    Thm? rest = conjunct2(filled);
+    CutPlaces p = cut_places(g);
+    Thm? sum = given(a, "g + r 2 = 1");
+    Thm? other_low = mp(at(a, "w k g", g.above), cut_so(g, thms(sum, none, none, none), "g <= 1"));
+    Thm? apart = mp(spec(ak(a, "g"), spec(ak(a, "r 2"), at(a, "w k", g.halves))), sum);
+
+    // a word of the root at A
+    Thm? in_root = given(a, "i < 13");
+    string e = "A + i";
+    string in_b = "B <= A + i /\\ A + i < B + w";
+    List<Thm> one = thms(given(a, CUT_A_FIRST), conjunct1(given(a, in_b)), given(a, "13 <= w"), in_root);
+    List<Thm> two = thms(given(a, CUT_B_FIRST), conjunct2(given(a, in_b)), none, none);
+    Thm? not_b = cut_never(g, p.order, cut_so(g, one, "F"), cut_so(g, two, "F"), in_b);
+    string in_y = "CUT_HALF w k g <= A + i /\\ A + i < CUT_HALF w k g + k * w";
+    List<Thm> low = thms(other_low, p.low_a, conjunct1(given(a, in_y)), given(a, "13 <= w"));
+    add_all(low, thms(in_root, none, none, none));
+    Thm? not_y = not_intro(disch(ak(a, in_y), cut_so(g, low, "F")));
+    Thm? root = mp(mp(spec(ak(a, e), rest), not_b), not_y);
+
+    // a word of the half of the save that is kept
+    string c = "CUT_HALF w k (r 2) + j";
+    string c_b = "B <= " + c + " /\\ " + c + " < B + w";
+    Thm? cell_b = not_intro(disch(ak(a, c_b), cut_so(g, thms(p.half_low, p.low_b, conjunct2(given(a, c_b)), none), "F")));
+    string c_y = "CUT_HALF w k g <= " + c + " /\\ " + c + " < CUT_HALF w k g + k * w";
+    string up = "CUT_HALF w k (r 2) + k * w <= CUT_HALF w k g";
+    string down = "CUT_HALF w k g + k * w <= CUT_HALF w k (r 2)";
+    Thm? f_up = cut_so(g, thms(given(a, up), conjunct1(given(a, c_y)), given(a, "j < k * w"), none), "F");
+    Thm? f_down = cut_so(g, thms(given(a, down), conjunct2(given(a, c_y)), none, none), "F");
+    Thm? cell_y = cut_never(g, apart, f_up, f_down, c_y);
+    Thm? half = mp(mp(spec(ak(a, c), rest), cell_b), cell_y);
+
+    List<Thm> words = thms(rule(a, "i", texts("i < 13", "", "", ""), root), rule(a, "j", texts("j < k * w", "", "", ""), half), none, none);
+    g.fill = rule(a, CUT_ALL + " g", cut_froms("g + r 2 = 1", step, ""), cut_by_same(g, words, conjunct1(filled)));
+}
+
+const string CUT_NEXT = "CUT_KEPT ok w k t B A q D";
+
+void cut_last(CutProof g) {
+    AuthorityKernel a = g.a;
+    string step = "CUT_LAST ok w k m B r t q D";
+    List<Thm> parts = parts_of(unfolded(a, "CUT_LAST", step));
+    List<Thm> was = cut_parts(g, CUT_WAS);
+    if (parts.len() != 6 || was.len() != 5) { return; }
+    CutPlaces p = cut_places(g);
+    Thm? rest = parts[0];
+    Thm? sees = unfolded(a, "CUT_SEES", CUT_EYES);
+    Thm? new_seen = mp(at(a, "q", conjunct1(sees)), parts[1]);
+
+    // Cut off before the mark is whole: the old save is kept.
+    List<Thm> words = cut_kept_words(g, p);
+    Thm? old = mp(disch(ak(a, "!x. ~(x = B) ==> t x = m x"), cut_by_same(g, words, given(a, "~(t B = mark)"))), rest);
+
+    // The mark is there, so the root is the new one, whole.
+    Thm? here = given(a, "t B = mark");
+    Thm? first = trans(here, sym(conjunct1(new_seen)));
+    Thm? is0 = cut_so(g, thms(given(a, "i < 1"), none, none, none), "i = 0");
+    Thm? at0 = cut_so(g, cut_none(), "B + 0 = B");
+    Thm? word0 = cut_put(g, thms(at0, is0, none, none), "t (B + i) = q i", first);
+    Thm? some = given(a, "~(i < 1)");
+    Thm? off = not_intro(disch(ak(a, "B + i = B"), cut_so(g, thms(given(a, "B + i = B"), some, none, none), "F")));
+    Thm? moved = mp(spec(ak(a, "B + i"), rest), off);
+    Thm? word1 = trans(moved, mp(mp(at(a, "i", parts[4]), cut_so(g, thms(some, none, none, none), "0 < i")), given(a, "i < 13")));
+    Thm? root = rule(a, "i", texts("i < 13", "", "", ""), disj_cases(spec(ak(a, "i < 1"), excluded_middle()), word0, word1));
+
+    string cell = "CUT_HALF w k (q 2) + j";
+    Thm? low = mp(spec(ak(a, "q 2"), at(a, "w k", g.above)), conjunct2(conjunct2(new_seen)));
+    Thm? cell_off = cut_not_b(g, p, cell, thms(low, p.low_b, none, none));
+    Thm? half = trans(mp(spec(ak(a, cell), rest), cell_off), mp(at(a, "j", parts[5]), given(a, "j < k * w")));
+
+    // The root at A is still the old one, with the lower number.
+    Thm? one = cut_so(g, cut_none(), "1 < 13");
+    Thm? a1 = mp(spec(ak(a, "A + 1"), rest), cut_not_b(g, p, "A + 1", cut_none()));
+    Thm? number = trans(a1, mp(beta_all(spec(ak(a, "1"), was[2])), one));
+    Thm? less = cut_so(g, thms(number, parts[3], none, none), "t (A + 1) < q 1");
+    Thm? swap = mp(spec(ak(a, "B"), spec(ak(a, "A"), cut_swap(g))), was[0]);
+
+    List<Thm> all = thms(swap, parts[1], root, rule(a, "j", texts("j < k * w", "", "", ""), half));
+    add_all(all, thms(disch(ak(a, "ok (\\i. t (A + i))"), less), none, none, none));
+    if (all.len() != 5) { return; }
+    Thm? next = folded(a, "CUT_KEPT", CUT_NEXT, all_of(all));
+    Thm? done = disj_cases(spec(ak(a, "t B = mark"), excluded_middle()), disj2(ak(a, CUT_IS), next), disj1(old, ak(a, CUT_NEXT)));
+    g.last = rule(a, CUT_ALL + " q D", cut_froms(step, "", ""), done);
+}
+
+// |- !A B. CUT_SLOTS w A B ==> CUT_SLOTS w B A
+Thm? cut_swap(CutProof g) {
+    AuthorityKernel a = g.a;
+    string one = "A = CUT_SLOT w 0 /\\ B = CUT_SLOT w 1";
+    string two = "A = CUT_SLOT w 1 /\\ B = CUT_SLOT w 0";
+    string back_one = "B = CUT_SLOT w 0 /\\ A = CUT_SLOT w 1";
+    string back_two = "B = CUT_SLOT w 1 /\\ A = CUT_SLOT w 0";
+    Thm? from_one = disj2(ak(a, back_one), conj(conjunct2(given(a, one)), conjunct1(given(a, one))));
+    Thm? from_two = disj1(conj(conjunct2(given(a, two)), conjunct1(given(a, two))), ak(a, back_two));
+    Thm? th = disj_cases(unfolded(a, "CUT_SLOTS", "CUT_SLOTS w A B"), from_one, from_two);
+    return rule(a, "A B", texts("CUT_SLOTS w A B", "", "", ""), folded(a, "CUT_SLOTS", "CUT_SLOTS w B A", th));
+}
+
+const string CUT_ONE_STEP = "CUT_STEP ok mark w k Q m B r t";
+const string CUT_NEW = "?q. ?D. Q q D /\\ q 1 = r 1 + 1 /\\ CUT_KEPT ok w k t B A q D";
+
+// The lemma `th` for the names of CUT_ALL and `more`, given what all of them start from.
+Thm? cut_use(CutProof g, Thm? th, string more, List<Thm> facts) {
+    AuthorityKernel a = g.a;
+    Thm? out = mp(mp(mp(at(a, CUT_ALL + more, th), given(a, CUT_EYES)), given(a, "13 <= w")), given(a, CUT_WAS));
+    for (int i = 0; i < facts.len(); i += 1) { out = mp(out, facts[i]); }
+    return out;
+}
+
+void cut_step(CutProof g) {
+    AuthorityKernel a = g.a;
+    HolTerm is = ak(a, CUT_IS);
+    HolTerm new_one = ak(a, CUT_NEW);
+    Thm? cleared = disj1(cut_use(g, g.clear, "", thms(given(a, "CUT_CLEAR mark m B t"), none, none, none)), new_one);
+    string fill = "g + r 2 = 1 /\\ CUT_FILL mark w k m B (CUT_HALF w k g) t";
+    Thm? f = given(a, fill);
+    Thm? filled = disj1(cut_use(g, g.fill, " g", thms(conjunct1(f), conjunct2(f), none, none)), new_one);
+    filled = choose(ak(a, "g"), given(a, "?g. " + fill), filled);
+    string last = "Q q D /\\ CUT_LAST ok w k m B r t q D";
+    Thm? l = given(a, last);
+    Thm? ends = cut_use(g, g.last, " q D", thms(conjunct2(l), none, none, none));
+    List<Thm> parts = parts_of(unfolded(a, "CUT_LAST", "CUT_LAST ok w k m B r t q D"));
+    if (parts.len() != 6) { return; }
+    Thm? number = mp(disch(ak(a, "CUT_LAST ok w k m B r t q D"), parts[3]), conjunct2(l));
+    Thm? next = conj(conjunct1(l), conj(number, given(a, CUT_NEXT)));
+    next = exists_intro(ak(a, "?D. Q q D /\\ q 1 = r 1 + 1 /\\ CUT_KEPT ok w k t B A q D"), ak(a, "D"), next);
+    next = exists_intro(new_one, ak(a, "q"), next);
+    ends = disj_cases(ends, disj1(given(a, CUT_IS), new_one), disj2(is, next));
+    ends = choose(ak(a, "D"), given(a, "?D. " + last), ends);
+    ends = choose(ak(a, "q"), given(a, "?q. ?D. " + last), ends);
+    Thm? done = disj_cases(unfolded(a, "CUT_STEP", CUT_ONE_STEP), cleared, disj_cases(given(a, "(?g. " + fill + ") \\/ (?q. ?D. " + last + ")"), filled, ends));
+    g.step = rule(a, "ok mark w k Q m A B r C t", cut_froms(CUT_ONE_STEP, "", ""), done);
+}
+
+// Some save that Q allows is kept in `m`, with a number from n on.
+string cut_some(string m) { return "?A. ?B. ?r. ?C. Q r C /\\ n <= r 1 /\\ CUT_KEPT ok w k (" + m + ") A B r C"; }
+
+const string CUT_RUN = "!e A B r C. CUT_KEPT ok w k (M e) A B r C ==> CUT_STEP ok mark w k Q (M e) B r (M (SUC e))";
+
+void cut_always(CutProof g) {
+    AuthorityKernel a = g.a;
+    ctx_vars(a.ctx, "n", "num");
+    string body = cut_some("M e");
+    string goal = cut_some("M (SUC e)");
+    string now = "Q r C /\\ n <= r 1 /\\ CUT_KEPT ok w k (M e) A B r C";
+    Thm? is = given(a, now);
+    Thm? kept = conjunct2(conjunct2(is));
+    Thm? step = mp(at(a, "e A B r C", given(a, CUT_RUN)), kept);
+    Thm? th = spec(ak(a, "M (SUC e)"), at(a, "r C", spec(ak(a, "B"), spec(ak(a, "A"), spec(ak(a, "M e"), at(a, "ok mark w k Q", g.step))))));
+    th = mp(mp(mp(mp(th, given(a, CUT_EYES)), given(a, "13 <= w")), kept), step);
+    string still = "CUT_KEPT ok w k (M (SUC e)) A B r C";
+    Thm? old = cut_exists(g, "A B r C", conj(conjunct1(is), conj(conjunct1(conjunct2(is)), given(a, still))));
+    string other = "Q q D /\\ q 1 = r 1 + 1 /\\ CUT_KEPT ok w k (M (SUC e)) B A q D";
+    Thm? o = given(a, other);
+    Thm? more = cut_so(g, thms(conjunct1(conjunct2(o)), conjunct1(conjunct2(is)), none, none), "n <= q 1");
+    Thm? next = cut_exists(g, "B A q D", conj(conjunct1(o), conj(more, conjunct2(conjunct2(o)))));
+    next = choose(ak(a, "D"), given(a, "?D. " + other), next);
+    next = choose(ak(a, "q"), given(a, "?q. ?D. " + other), next);
+    Thm? both = disj_cases(th, old, next);
+    List<string> names = texts("C", "r", "B", "A");
+    string left = now;
+    for (int i = 0; i < names.len(); i += 1) {
+        left = "?" + names[i] + ". " + left;
+        both = choose(ak(a, names[i]), given(a, left), both);
+    }
+    Thm? ind = beta_all(spec(ak(a, "\\e. " + body), a.num.nm.et.dt.ot.at.nt.induction));
+    Thm? all = mp(ind, conj(given(a, cut_some("M 0")), gen(ak(a, "e"), disch(ak(a, body), both))));
+    if (let g_is = concl_of(both)) { if (!hol_tm_eq(g_is, ak(a, goal))) { return; } }
+    List<string> from = texts(CUT_EYES, "13 <= w", cut_some("M 0"), CUT_RUN);
+    g.always = rule(a, "ok mark w k Q M n", from, all);
+}
+
+// |- cut_some("M (SUC e)"), for the four names given
+Thm? cut_exists(CutProof g, string names, Thm? th) {
+    AuthorityKernel a = g.a;
+    Tokens use = tokenize(names);
+    Thm? out = th;
+    if (use.toks.len() != 4) { return none; }
+    string x = use.toks[0];
+    string y = use.toks[1];
+    string z = use.toks[2];
+    string end = " /\\ CUT_KEPT ok w k (M (SUC e)) ";
+    out = exists_intro(ak(a, "?C. Q " + z + " C /\\ n <= " + z + " 1" + end + x + " " + y + " " + z + " C"), ak(a, use.toks[3]), out);
+    out = exists_intro(ak(a, "?r. ?C. Q r C /\\ n <= r 1" + end + x + " " + y + " r C"), ak(a, z), out);
+    // under another name than B, which x may be
+    out = exists_intro(ak(a, "?Y. ?r. ?C. Q r C /\\ n <= r 1" + end + x + " Y r C"), ak(a, y), out);
+    return exists_intro(ak(a, cut_some("M (SUC e)")), ak(a, x), out);
+}
+
+void cut_taken(CutProof g) {
+    AuthorityKernel a = g.a;
+    List<Thm> was = cut_parts(g, CUT_WAS);
+    if (was.len() != 5) { return; }
+    // The root at A has r's number, and that at B a lower one, whether it checks out or not.
+    Thm? sees = unfolded(a, "CUT_SEES", CUT_EYES);
+    Thm? high = conjunct1(conjunct2(mp(at(a, "r", conjunct1(sees)), was[1])));
+    Thm? a1 = mp(spec(ak(a, "1"), was[2]), cut_so(g, cut_none(), "1 < 13"));
+    string at_a = "ok (\\i. m (A + i))";
+    Thm? word = sym(mp(at(a, "i", was[2]), given(a, "i < 13")));
+    Thm? ext = beta_all(spec(ak(a, "\\i. m (A + i)"), at(a, "r", conjunct2(sees))));
+    Thm? sound = mp(mp(ext, rule(a, "i", texts("i < 13", "", "", ""), word)), was[1]);
+    Thm? read_a = unfolded(a, "CUT_READS", "CUT_READS ok m A h");
+    string yes = at_a + " /\\ h = m (A + 1)";
+    string no = "~(" + at_a + ") /\\ h = 0";
+    Thm? h_is = disj_cases(read_a, trans(conjunct2(given(a, yes)), a1), contr(ak(a, "h = r 1"), mp(not_elim(conjunct1(given(a, no))), sound)));
+    Thm? read_b = unfolded(a, "CUT_READS", "CUT_READS ok m B g");
+    string at_b = "ok (\\i. m (B + i))";
+    string yes_b = at_b + " /\\ g = m (B + 1)";
+    string no_b = "~(" + at_b + ") /\\ g = 0";
+    Thm? lower = cut_so(g, thms(mp(was[4], conjunct1(given(a, yes_b))), conjunct2(given(a, yes_b)), none, none), "g < r 1");
+    Thm? none_there = cut_so(g, thms(high, conjunct2(given(a, no_b)), none, none), "g < r 1");
+    Thm? g_is = disj_cases(read_b, lower, none_there);
+    Thm? less = cut_so(g, thms(h_is, g_is, none, none), "g < h");
+    g.taken = rule(a, "ok mark w k m A B r C h g", cut_reads(), less);
+}
+
+List<string> cut_reads() { return texts(CUT_EYES, CUT_WAS, "CUT_READS ok m A h", "CUT_READS ok m B g"); }

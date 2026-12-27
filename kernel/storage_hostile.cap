@@ -1,0 +1,55 @@
+// A program that has storage of its own and tries to reach another's through it, for tests/helm/storage.py. It sends the
+// storage program every request with every kind of number, too short and too long, and reads all that it is told. Whatever
+// it does, it may only ever see words that it wrote itself, or zeros.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/saves.cap";
+
+const int MINE = 777;
+const int ROUNDS = 200;
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+int odd_number(Random r) {
+    int pick = below(r, 6);
+    if (pick == 0) { return 0x7FFFFFFFFFFFFFFF; }
+    if (pick == 1) { return -0x7FFFFFFFFFFFFFFF - 1; }
+    if (pick == 2) { return -1; }
+    if (pick == 3) { return 1 << below(r, 62); }
+    return below(r, 6);
+}
+
+// Fill the whole message, ask, and count the words that came back and are neither its own nor zero.
+int strange_words(int what, int n, int words) {
+    for (int i = 0; i < MESSAGE_MOST; i += 1) { schooner_set_word(i, MINE); }
+    schooner_set_word(0, what);
+    schooner_set_word(1, n);
+    if (call(door_number(Door.Store), words) != SAID_DONE) { return 0; }
+    int strange = 0;
+    int from = SAVE_BLOCK;
+    if (what == SAVE_LOOK) { from = 4; }
+    for (int i = from; i < schooner_word(MESSAGE_COUNT); i += 1) { if (schooner_word(i) != MINE && schooner_word(i) != 0) { strange += 1; } }
+    return strange;
+}
+
+int main() {
+    Random r = new Random{state: 2712};
+    int strange = 0;
+    for (int i = 0; i < ROUNDS; i += 1) {
+        // A save that says too little, so that the storage program would have to take the rest from what lies there.
+        if (i % 20 == 0) {
+            strange += strange_words(SAVE_BEGIN, 0, 2);
+            strange += strange_words(SAVE_WRITE, 0, 2);
+            strange += strange_words(SAVE_FINISH, 0, 2);
+            strange += strange_words(SAVE_READ, 0, 2);
+        }
+        strange += strange_words(below(r, 8) - 1, odd_number(r), below(r, MESSAGE_MOST + 1));
+    }
+    println("strange words: " + int_to_str(strange));
+    return 0;
+}

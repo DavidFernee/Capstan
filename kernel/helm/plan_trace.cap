@@ -17,8 +17,8 @@ const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
 const int TRIES = 200;
-const int ROLES = 13;
-const int ROBOT_ROLES = 10;            // the first of them, which a robot can have
+const int ROLES = 14;
+const int ROBOT_ROLES = 11;            // the first of them, which a robot can have
 
 struct Random { int state; }
 
@@ -43,8 +43,9 @@ Role role_at(int n) {
     if (n == 7) { return Role.Agent; }
     if (n == 8) { return Role.Network; }
     if (n == 9) { return Role.Screen; }
-    if (n == 10) { return Role.HouseRules; }
-    if (n == 11) { return Role.HouseDevice; }
+    if (n == 10) { return Role.Storage; }
+    if (n == 11) { return Role.HouseRules; }
+    if (n == 12) { return Role.HouseDevice; }
     return Role.PersonReader;
 }
 
@@ -194,7 +195,7 @@ int somewhere(Random r, Started s, Plan p, int field) {
     }
     if (below(r, 5) == 0) { return below(r, 50); }
     int cnode = s.kernel.pages[s.threads[below(r, s.threads.len())]].cnode;
-    return cnode * OBJ_SLOTS + below(r, PLAN_DOORS + 2);
+    return cnode * OBJ_SLOTS + below(r, PLAN_REGISTERS + 2);
 }
 
 string cell(int field, int at, int value) { return " " + int_to_str(field) + " " + int_to_str(at) + " " + int_to_str(value); }
@@ -240,7 +241,7 @@ void link(Plan p, int program, Door d) { p.links.push(new PlanLink{program: prog
 
 Plan empty_plan(Edition e, List<Role> roles) {
     Plan p = new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(),
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
     };
     for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0}); }
@@ -255,7 +256,9 @@ int main() {
     Plan robot = empty_plan(Edition.Robot, all);
     for (int i = 0; i < all.len(); i += 1) {
         for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d)) && server_of(door_at(d)) != Role.HouseRules) { link(robot, i, door_at(d)); } }
+        if (may_use(all[i], Door.Store)) { robot.areas.push(new PlanArea{program: i, owner: i + 1, blocks: 8}); }
     }
+    robot.chip = 64;
     one_system(r, robot);
     robot.balances = true;
     one_system(r, robot);

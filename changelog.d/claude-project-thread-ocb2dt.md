@@ -53,8 +53,12 @@
 - Schooner: a design draft for the first storage (`docs/schooner/RFC-schooner-storage.md`): one encrypted area for a
   program that saves, which survives a restart and a power cut.
 - Schooner: storage areas for one saved thing for each program, on a simulated flash chip (`kernel/storage/areas.cap`). A save
-  survives a power cut at any step, or did not happen. No image uses them yet.
+  survives a power cut at any step, or did not happen.
 - HOL: `lib/hol/storage.cap` proves that no two areas of Schooner's storage ever meet, whatever a program asks for. The proof is
   about where `tools/hol_storage_check.py` reads from the source that an area lies.
 - Schooner: a program can use Seachest. Its test of the program that it is in now works wherever the kernel puts that; a changed
   program still stops. The kernel cannot use Seachest.
+- HOL: `lib/hol/power_cut.cap` proves that a power cut never spoils a save in Schooner's storage, whatever step it comes at.
+- Schooner: storage that survives a restart. A plan says which programs may save, and how much; only the storage program has the flash
+  chip (`kernel/storage_program.cap`, `kernel/storage_flash.cap`), and nothing is kept unsealed. Tested on both of QEMU's boards with the
+  power cut in the middle of saves (`tests/helm/storage.py`).

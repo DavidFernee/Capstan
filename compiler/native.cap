@@ -123,7 +123,7 @@ export const int NK_STACK_BYTES = 8388608;
 export const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out, up to the
 // end of usable RAM from the memory map (H0-C2)
 export const int NK_REGION_MIN = 67108864;        // at least 64 MiB of it, or the kernel refuses to run
-export const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping
+export const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping, and of the memory of a kernel without programs
 export const int NK_PAGE_2M = 2097152;
 
 export const int RAX = 0;
@@ -3677,11 +3677,21 @@ export void load32(NGen g, int dst, int base, int disp) {
     mem(g, dst, base, disp);
 }
 
+// mov dword [base + disp], r32 (rax..rdi only)
+export void store32(NGen g, int base, int disp, int src) {
+    if (g.arm) {
+        arm_store32(g, base, disp, src);
+        return;
+    }
+    nb(g, 137);
+    mem(g, src, base, disp);
+}
+
 // H0-C1: before anything touches memory above the page tables, check through a bounded view
 // that the boot information is a PVH start_info (version 1 or later, so it carries a memory
 // map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +
 // NK_REGION_MIN): the image, the tables, the stack and the smallest memory region. H0-C2: the
-// region then runs to the end of that entry, capped at NK_MAPPED, and its end is recorded at
+// region then runs to the end of that entry, capped at most_memory, and its end is recorded at
 // NK_STATE + 8 for mmap and sysinfo. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
@@ -3742,12 +3752,12 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     mov_ri(g, RSI, msg);
     k_print_loop(g);
     k_halt(g, 4);
-    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, NK_MAPPED),
-    // NK_MAPPED); capping size first keeps the sum from overflowing.
+    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, most),
+    // most); capping size first keeps the sum from overflowing.
     bind(g, ok);
     int capped = new_label(g);
     int within = new_label(g);
-    mov_ri(g, RDI, NK_MAPPED);
+    mov_ri(g, RDI, most_memory(g));
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_BE, capped);
     mov_rr(g, RDX, RDI);
@@ -3802,10 +3812,10 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "0f 83 ad 00 00 00");            // jnc nocpu
     nhex(g, "0f ba e2 14");                  // bt edx, 20
     nhex(g, "0f 83 a3 00 00 00");            // jnc nocpu
-    // Zero 28 pages at NK_TABLES: PML4, PDPT, PD, the state page, the IDT, and those
+    // Zero 38 pages at NK_TABLES (NK_PAGES_USED): PML4, PDPT, PD, the state page, the IDT, and those
     // that native_schooner.cap names (NK_CONTEXT to NK_PARTS).
     nhex(g, "bf 00 00 00 01");                // mov edi, NK_TABLES
-    nhex(g, "b9 00 70 00 00");                // mov ecx, 28672 (dwords)
+    nhex(g, "b9 00 98 00 00");                // mov ecx, 38912 (dwords)
     nhex(g, "31 c0 f3 ab");                   // xor eax, eax; rep stosd
     nhex(g, "c7 05 00 00 00 01 03 10 00 01"); // PML4[0] = PDPT | present | writable
     nhex(g, "c7 05 00 10 00 01 03 20 00 01"); // PDPT[0] = PD | present | writable

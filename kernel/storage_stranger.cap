@@ -1,0 +1,21 @@
+// A program to which the plan gives no storage, for tests/helm/storage.py. It asks for some all the same.
+import "helm/ask.cap";
+import "helm/saves.cap";
+
+int main() {
+    int got = 0;
+    if (let _s = save_look()) { got += 1; }
+    if (save_begin() != SAVE_NO_DOOR) { got += 1; }
+    for (int slot = 0; slot < 64; slot += 1) {
+        schooner_set_word(0, SAVE_LOOK);
+        schooner_set_word(1, 0);
+        if (call(slot, 2) == SAID_DONE) { got += 1; }
+    }
+    if (schooner_ask(ASK_STORAGE, 0, 0, 0, 0) != SAID_NO_SUCH_REQUEST) { got += 1; }
+    if (schooner_ask(ASK_CLOCK, 0, 0, 0, 0) != SAID_NO_SUCH_REQUEST) { got += 1; }
+    println("reached: " + int_to_str(got));
+    // The chip itself: this stops the program.
+    int word = schooner_chip(0);
+    println("read the chip: " + int_to_str(word));
+    return 0;
+}

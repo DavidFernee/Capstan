@@ -97,5 +97,7 @@ standard, and is not advice on food safety.
   needed, but it could be misled. Schooner has to draw the questions itself, which this doesn't do yet.
 - How a guest's finger is enrolled; adding someone who lives there; removing an owner by a reset at the hub; key fobs; more than one
   house screen at once. A device's six digits are compared by eye, and nothing yet ties them to a key that the device holds.
+- The house in Schooner forgets everything when it restarts. Schooner now has a storage program (`Door.Store`), but the plan
+  doesn't let the house's rules use it yet.
 - What is left in the fridge, from a camera or by habit. No shop has agreed to take orders.
 - Whether a lock or camera that uses Matter should ever be allowed.

@@ -50,18 +50,21 @@ void put(Made m, int table, int entry, int value) { m.home.words[table * ENTRIES
 
 int get(Made m, int table, int entry) { return m.home.words[table * ENTRIES + entry]; }
 
-// Two tables and `blocks` large pages from `page` on, somewhere.
+// Two tables and `blocks` large pages from `page` on, somewhere. The part for programs, the last, has nine for its second.
 void private_part(Made m, Random r, int part, int page, int blocks, int device) {
     int table = 12 + 2 * part;
     int entry = 1 + below(r, 255);
     while (get(m, 11, entry) != 0) { entry = 1 + below(r, 255); }
     put(m, 11, entry, table_at(m, table));
-    put(m, table, below(r, ENTRIES), table_at(m, table + 1));
-    int from = 1 + below(r, 511 - blocks);
+    int lasts = 1;
+    if (part == 4) { lasts = 9; }
+    int second = below(r, ENTRIES + 1 - lasts);
+    for (int i = 0; i < lasts; i += 1) { put(m, table, second + i, table_at(m, table + 1 + i)); }
+    int from = 1 + below(r, ENTRIES * lasts - 1 - blocks);
     for (int i = 0; i < blocks; i += 1) {
         int value = block(m, page + ENTRIES * i);
         if (device != 0) { value = at(device + ENTRIES * i, 3073 + ARM_NONE_RUNS); }
-        put(m, table + 1, from + i, value);
+        put(m, table + 1 + (from + i) / ENTRIES, (from + i) % ENTRIES, value);
     }
 }
 
@@ -96,10 +99,10 @@ Made made(Random r, bool arm) {
         put(m, 2, gates + 3, at(4103, NO_RUN + 3));
     }
     private_part(m, r, 0, 129024, 4, 0);
-    private_part(m, r, 1, 131072, 20 + below(r, 230), 0);
-    private_part(m, r, 2, 16384, 96, 0);
-    private_part(m, r, 3, 65536, 1 + below(r, 3), 0);
-    if (arm) { private_part(m, r, 4, 0, 9, 32768); }
+    private_part(m, r, 1, 16384, 96, 0);
+    private_part(m, r, 2, 65536, 1 + below(r, 3), 0);
+    if (arm) { private_part(m, r, 3, 0, 9, 32768); }
+    private_part(m, r, 4, 131072, 20 + below(r, 3821), 0);
     return m;
 }
 
