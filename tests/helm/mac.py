@@ -102,6 +102,8 @@ def judge(to):
         problems.append("the robot ended with %s; not said: %s; it said:\n%s%s" % (ended, missing, said[-3000:], err))
     board = Board("arm")
     hostile = isolation.attacks(board, {int(k): v for k, v in expected["places"].items()})
+    # This machine has no counters at all, so an attempt to read one is an instruction it does not know.
+    hostile = [(*h, isolation.UNKNOWN) if h[0] == "counts the processor's cycles" else h for h in hostile]
     ended, said, err = said_by("isolation")
     wrong, runs = isolation.judge(board, hostile, ended, said)
     problems += wrong

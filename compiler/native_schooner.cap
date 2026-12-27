@@ -698,10 +698,21 @@ void emit_machine_enter(NGen g) {
         store(g, RDX, 8 * NK_REG_SS, RCX);
     }
     store(g, RDX, 8 * NK_REG_FLAGS, RAX);
-    // The timer, for 1 to NK_LONGEST microseconds.
+    run_length(g, 2, 3);
+    if (g.arm) { arm_set_timer(g); } else { x86_set_timer(g); }
+    push_r(g, RBX);
+    push_r(g, RBP);
+    kernel_words(g, RDX);
+    store(g, RDX, NKW_KERNEL_RSP, RSP);
+    if (g.arm) { arm_go(g); } else { x86_go(g); }
+    bind(g, home);
+}
+
+// rax = argument `arg` of `args`, a time of 1 to NK_LONGEST microseconds.
+void run_length(NGen g, int arg, int args) {
     int least = new_label(g);
     int most = new_label(g);
-    load(g, RAX, RBP, arg_disp(2, 3));
+    load(g, RAX, RBP, arg_disp(arg, args));
     alu_ri(g, 7, RAX, 1);
     jcc_l(g, CC_GE, least);
     mov_ri(g, RAX, 1);
@@ -710,13 +721,6 @@ void emit_machine_enter(NGen g) {
     jcc_l(g, CC_LE, most);
     mov_ri(g, RAX, NK_LONGEST);
     bind(g, most);
-    if (g.arm) { arm_set_timer(g); } else { x86_set_timer(g); }
-    push_r(g, RBX);
-    push_r(g, RBP);
-    kernel_words(g, RDX);
-    store(g, RDX, NKW_KERNEL_RSP, RSP);
-    if (g.arm) { arm_go(g); } else { x86_go(g); }
-    bind(g, home);
 }
 
 // The timer counts down once, 1,193,182 times a second, for rax microseconds.
@@ -806,9 +810,9 @@ void copy_registers(NGen g) {
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
     if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made") { return 0; }
-    if (name == "machine_clear") { return 1; }
+    if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read") { return 2; }
-    if (name == "machine_enter" || name == "machine_write") { return 3; }
+    if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
     return -1;
 }
 
@@ -845,12 +849,15 @@ void emit_kernel_function(NGen g, string name) {
         frame_page(g, 0, 2);
         add_word(g, 1, 2, 512);
         load(g, RAX, RAX, 0);
-    } else if (name == "machine_write") {
+    } else if (name == "machine_write" || name == "machine_show") {
         frame_page(g, 0, 3);
         add_word(g, 1, 3, 512);
         load(g, RCX, RBP, arg_disp(2, 3));
         store(g, RAX, 0, RCX);   // heap-store: scalar
-        if (g.arm) { arm_written(g); }
+        if (g.arm && name == "machine_write") { arm_written(g); }
+    } else if (name == "machine_rest") {
+        run_length(g, 0, 1);
+        if (g.arm) { arm_rest(g); } else { nhex(g, "f3 90"); }      // pause: back at once
     } else if (name == "machine_clear") {
         frame_page(g, 0, 1);
         mov_rr(g, RDI, RAX);

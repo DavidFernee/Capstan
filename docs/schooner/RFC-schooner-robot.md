@@ -376,9 +376,9 @@ The aim is that none can. These are the places where that is not yet true.
 
 | Gap | Closed by |
 |---|---|
-| The kernel trusts the processor's generator to be good. A failure it reports stops the start, but bad numbers that look good cannot be noticed. | mixing in a second source |
-| Many ARM processors in today's robots have no random number instruction, among them the Cortex-A76 and A78 families. Schooner refuses to start on them, so nothing is open, but it does not run there either. The kernel must ask the board's own generator or its firmware instead. | a port to each board (RB-7) |
-| On ARM, what one program taught the branch predictor is kept from another by the processor's own promise (CSV2), which an emulated processor cannot show to be kept. A processor that does not promise it is refused. Nor can it show that the kernel throws away what the processor remembers of the maps: the emulated one forgets them by itself, and the test does not notice when that instruction is left out. | a real processor (RB-7) |
+| The kernel trusts whoever gives it random numbers: the processor's own instruction, or on an ARM processor without one the firmware (ARM's standard call, DEN0098), which in a virtual machine is the program that makes the machine. A failure it reports stops the start, but bad numbers that look good cannot be noticed. | mixing in a second source |
+| Many ARM processors in today's robots have no random number instruction, among them the Cortex-A76 and A78 families. Schooner starts on them only if the firmware answers the standard call for random numbers, and stops if an answer is an error, zero, or the same twice (`tests/helm/chance_arm.py`). Firmware without that call is refused, so nothing is open, but it does not run there either. | a port to each board (RB-7) |
+| On ARM, what one program taught the branch predictor is kept from another by the processor's own promise (CSV2), which an emulated processor cannot show to be kept, and no test here has tried on a real one. A processor that does not promise it is refused. Nor can it show that the kernel throws away what the processor remembers of the maps: the emulated one forgets them by itself, and the test does not notice when that instruction is left out. | a real processor (RB-7) |
 | Which memory page is a device's comes from the description of the board. A wrong one could give the motor driver a page of some other device. | a board description checked and signed with the image |
 | The kernel's code is in every program's map, closed to it. A processor with the Meltdown fault could leak it, and exact timing could give away where it is (programs have no clock for that, but two programs together might make one). Neither gives a program anything it may use, only the kernel's place. | a map for coming and going that has only a few instructions of the kernel; timing needs a real processor |
 | The kernel's parts have 25 to 27 bits of chance in their places, fewer than a program's 33. A wrong guess from inside the kernel stops the machine, so nobody guesses twice. | nothing planned |
@@ -462,12 +462,18 @@ the start plan, the motion gate and the robot's programs are the same Capstan co
 | Memory maps | the same shape, other bits (`kernel/helm/space.cap`, §6.2) |
 | Code generation | `compiler/native.cap` writes every program with a small set of operations, and `compiler/native_arm.cap` writes each of those in ARM instructions. So every check of the language is made by the same code of the compiler. A condition that the last comparison does not answer on ARM is an error when a program is built, not a wrong jump |
 | Addresses | none is in the code. Data is reached from a register, and code from where it is, so nothing ever writes in code, not even while the kernel moves |
-| Starting | the kernel starts at a kernel's level (EL1), reads how much memory there is from the board's description, and refuses a processor without random numbers, PAN (which keeps the kernel off programs' pages), CSV2 and CSV3 (which promise that one map's branches and closed memory do not leak into another's work) or map numbers of 16 bits. It refuses to start above EL1 |
+| Starting | the kernel starts at a kernel's level (EL1), reads how much memory there is from the board's description, and refuses a processor without random numbers, PAN (which keeps the kernel off programs' pages), CSV2 and CSV3 (which promise that one map's branches and closed memory do not leak into another's work). It refuses to start above EL1 |
 | DEP | besides the page tables, the processor refuses to run any page that can be written (`SCTLR_EL1.WXN`) |
 | ASLR | as on x86-64, for the same parts, and for the board's devices too. Where the kernel's data is, is kept in a register that no program can read, so it is not in the code that every map shows |
-| Entering and leaving programs | one table of entry points; each map has its own number, and what the processor remembers of the maps is thrown away before every run of a program all the same. That costs time and leaves less to go wrong |
+| Entering and leaving programs | one table of entry points; the kernel's map is number 0 and a program's is one of 1 to 32, so numbers of 8 bits are enough (an Apple M2 gives a virtual machine no more), and two programs can share one. That is safe because what the processor remembers of the maps is thrown away before every run of a program, which costs time |
 | Timer and interrupts | the processor's own timer and the interrupt controller (GIC version 2), with only the timer let through |
 | Switching off | the firmware's standard call (PSCI). There is no way to hand a number to whoever started the board, so the kernel prints it |
+
+The same kernel also starts on a real processor, in a virtual machine on an Apple M2: `tools/schooner_mac` makes the
+machine and `tests/helm/mac.py` checks what ran there. It is not in the test suite, since it needs a Mac. On 27 December
+2026 the 218 language programs gave the right results and the 58 hostile programs were kept in. The robot's image kept
+every safety rule but was up to 25 microseconds late, against a limit of 10, and one program was cut off once; the cause is
+not known yet, and macOS shares that processor.
 
 Not done: a real board. Each needs its serial port, its interrupt controller (many have GIC version 3), its random
 number generator, often a start at EL2, and care for caches that the emulated processor does not have. The

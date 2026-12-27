@@ -654,6 +654,15 @@ export void arm_clock_rate(NGen g) {
     unary(g, 6, RCX);
 }
 
+// Set the timer for rax microseconds and wait for it, or for whatever else wakes the processor. The kernel hears no
+// interrupts, so the timer only ends the wait.
+export void arm_rest(NGen g) {
+    arm_set_timer(g);
+    arm_code(g, "d503207f");       // wfi
+    arm_code(g, "d51be33f");       // msr cntv_ctl_el0, xzr
+    mov_ri(g, RAX, 0);
+}
+
 // What was just written at [rax] may be a program's code: let the processor find it when it fetches that.
 export void arm_written(NGen g) {
     arm_code(g, "d50b7b20");       // dc cvau, x0
