@@ -64,7 +64,16 @@ It needs `make native` and `pip install 'ziglang<0.16'`. Ziglang 0.17 does not l
 
 ## Trying models
 
-`model/try.py` asks a free model on this computer for sheets and holds it, and the word reader, to the same dozen asks in `model/asks.json`.
+`model/try.py` asks a free model on this computer for sheets, and holds it and the word reader to the same dozen asks, `model/asks.json`. We wrote those before trying any of them, in wording that the word reader was not made for. Between them they name 43 things a game should have. On four processor cores, 27 December 2026:
+
+| Who writes the sheet | Valid sheets | Things asked for that are there | Asks met in full | Time each |
+|---|---|---|---|---|
+| The word reader | 12 of 12 | 26 of 43 | 2 | at once |
+| Qwen2.5-Coder 1.5B, writing freely | 0 of 12 | none, as nothing was accepted | 0 | 7 s |
+| The same, held to the sheet's words | 12 of 12 | 30 of 43 | 3 | 8 s |
+| Qwen2.5-Coder 7B, held to the sheet's words | 12 of 12 | 34 of 43 | 5 | 19 s |
+
+So a small free model already reads free wording better than the list does, but only when a grammar keeps it to our words. The first run of the grammar let a boat go on land and a kind of thing come twice, and half the sheets were refused; `try.py` now rules out the first and drops the second. A dozen asks is a small test, and both models still get more than half of them partly wrong. A model's sheet can also be a game with nothing to win, which `mk_can_be_won` mends for the word reader and would have to here.
 
 ## Limits
 
