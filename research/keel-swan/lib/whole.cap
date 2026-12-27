@@ -1,0 +1,32 @@
+// Keel swan: whole. A skin without pinholes, and with a hem along its cut edges.
+//
+//   whole_skinned(m,h,u,per)    fills every hole of up to eight sides, and lays a hem a millimetre wide under what lies beside each cut edge at the front of a head
+//
+// A skin is moulded block by block, and where a groove runs along the join of two blocks they do not always agree on which side of it a place is: the patch between
+// them is then left out, and shows as a black speck. The front of a face is moulded finer than the rest, and the two are cut to meet with a quarter of a millimetre to spare,
+// which is not enough at the corners, under the jaw: a hem from each closes the slit.
+const int SIDES_=8;
+P3 spot_at_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
+struct Seams_ { List<int> tri;List<int> first;List<int> after;List<int> open_;List<int> begins;List<int> then_;List<bool> done;
+    // Where corner e of the triangles leads: the next corner of the same triangle.
+    int to_(int e){if(e%3==2){return self.tri[e-2];}return self.tri[e+1];}
+    bool leads(int a,int b){int e=self.first[a];while(e>=0){if(self.to_(e)==b){return true;}e=self.after[e];}return false;}
+    // From `at_` back to `home` along open edges, in `left` more steps at the most; the edges gone along are left in `path`.
+    bool round_(int at_,int home,int left,List<int> path){int o=self.begins[at_];while(o>=0){if(!self.done[o]){bool mine=false;for(int i=0;i<path.len();i+=1){if(path[i]==o){mine=true;}}
+        if(!mine){path.push(o);int t=self.tri[self.open_[o]];if(t==home){return true;}if(left>1&&self.round_(t,home,left-1,path)){return true;}path.pop();}}o=self.then_[o];}return false;}
+}
+// The open edges of a skin, each kept as the way that a patch beside it would run.
+Seams_ seams_of(Carved f){int n=f.pos.len()/3;Seams_ s=new Seams_{tri:f.tri,first:new List<int>(n,-1),after:new List<int>(f.tri.len(),-1),open_:new List<int>(),begins:new List<int>(n,-1),then_:new List<int>(),done:new List<bool>()};
+    for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];s.after[e]=s.first[a];s.first[a]=e;}
+    for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];int b=s.to_(e);if(s.leads(b,a)){continue;}s.then_.push(s.begins[b]);s.begins[b]=s.open_.len();s.open_.push(e);s.done.push(false);}return s;}
+int holes_filled(Carved f,Seams_ s){int many=0;for(int o=0;o<s.open_.len();o+=1){if(s.done[o]){continue;}int e=s.open_[o];int home=s.to_(e);List<int> path=new List<int>();bool found=false;for(int left=2;left<SIDES_&&!found;left+=1){path.clear();path.push(o);found=s.round_(s.tri[e],home,left,path);}
+        if(!found){continue;}many+=1;List<int> ring=new List<int>();for(int i=0;i<path.len();i+=1){s.done[path[i]]=true;ring.push(s.to_(s.open_[path[i]]));}for(int i=1;i+1<ring.len();i+=1){f.face_(0,ring[0],ring[i],ring[i+1],false);}}return many;}
+void hemmed_(Cast m,Seams_ s,At_ h,int u,int per){Carved f=m.f;int n=m.near.len();List<int> out=new List<int>(n*3,0);List<int> hem=new List<int>(n,-1);List<int> edges=new List<int>();
+    for(int o=0;o<s.open_.len();o+=1){if(s.done[o]){continue;}int e=s.open_[o];int a=s.tri[e];int b=s.to_(e);int c=s.tri[e-e%3]+s.tri[e-e%3+1]+s.tri[e-e%3+2]-a-b;P3 v=h.back(spot_at_(f,a));if(v.z<10*u||v.y< -98*u||v.y>24*u){continue;}edges.push(a);edges.push(b);
+        P3 pa=spot_at_(f,a);P3 along=less(spot_at_(f,b),pa);P3 in_=less(spot_at_(f,c),pa);int ll=m_max(along.x*along.x+along.y*along.y+along.z*along.z,1);int d=along.x*in_.x+along.y*in_.y+along.z*in_.z;P3 w=p3(along.x*d/ll-in_.x,along.y*d/ll-in_.y,along.z*d/ll-in_.z);int l=m_max(whole_root_((w.x*w.x+w.y*w.y+w.z*w.z)*256),1);
+        for(int k=0;k<2;k+=1){int q=a;if(k>0){q=b;}int y=q*3+1;int z=q*3+2;out[q*3]=out[q*3]+w.x*16384/l;out[y]=out[y]+w.y*16384/l;out[z]=out[z]+w.z*16384/l;}}
+    for(int i=0;i<edges.len();i+=1){int q=edges[i];if(hem[q]>=0){continue;}hem[q]=m.near.len();m.near.push(m.near[q]);int x=out[q*3];int y=out[q*3+1];int z=out[q*3+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);
+        f.pos.push(f.pos[q*3]+x*per/l-f.nor[q*3]*per/110000);f.pos.push(f.pos[q*3+1]+y*per/l-f.nor[q*3+1]*per/110000);f.pos.push(f.pos[q*3+2]+z*per/l-f.nor[q*3+2]*per/110000);for(int k=0;k<3;k+=1){f.nor.push(f.nor[q*3+k]);f.grain.push(f.grain[q*3+k]);}}
+    for(int i=0;i<edges.len();i+=2){int a=edges[i];int b=edges[i+1];f.face_(0,b,a,hem[a],false);f.face_(0,b,hem[a],hem[b],false);}}
+// How many holes were filled is returned, for programs/heads to say.
+export int whole_skinned(Cast m,At_ h,int u,int per){Seams_ s=seams_of(m.f);int many=holes_filled(m.f,s);hemmed_(m,s,h,u,per);size_up(m.f);return many;}

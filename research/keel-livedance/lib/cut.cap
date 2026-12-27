@@ -1,0 +1,13 @@
+// Keel live dance: cut. The net and the feathers of the skirt as places on its moving sheet, so that a graphics chip can hang them from it by itself.
+//
+// keel-swan's lib/tutu works every ruffle and feather out again at each moment. Nearly all of that is the same each time: where on the sheet a corner is, and how
+// far off it. Those are written down here once, by the same rules as `nets` and `feathers` there; web/check.py holds the two against each other.
+// A net corner: how far round and how far out (steps of the finer sheet), how far off the sheet, 1/32 mm, and how much stuff there is.
+export List<int> net_plan(int p){List<int> o=new List<int>();for(int k=0;k<NETS;k+=1){int rows=16-k;for(int j=0;j<=rows;j+=1){for(int i=0;i<384;i+=1){int u=j*1024/16;int a=(i*WHOLE_TURN/384*(58+k*5)+k*9000+(soft(i*40+k*7000,j*30+900,700)-512)*46)&65535;int ruffle=(turn_sine_(a)>>10)*(2+u*9/1024)*p/1024;int off=-(k*6*u/1024)*p-3*p*k/2+ruffle;if(j==0){off=-k*p/2;}
+                o.push(i);o.push(j);o.push(off);o.push(m_max(240-u,0)+(ruffle*30/p));}}}return o;}
+// A feather's corner, twelve numbers: how far out and round, 1024 to a step; the way to its tip, out and round; how high the shaft is held at the root and at the tip; how free it is there, of 1024;
+// how far to the side; how far the vane falls; how much its slope leans; then t, e and its own number, which are its grain.
+export List<int> feather_plan(int p){List<int> o=new List<int>();for(int row=2;row>=0;row-=1){int n=40+row*8;for(int i=0;i<n;i+=1){int own=row*100+i;int a0=((i*2+row%2)*384*512/n)+(dice(own,1)-512)*4;int drift=(dice(own,4)-512)*9;int j0=row*2300+dice(own,2);int run=6300+row*200+dice(own,6)*2400/1024;int up0=(5+(2-row)*3)*p+dice(own,5)*3*p/1024;int up1=(5+dice(own,9)*11/1024)*p;int wide=(44+row*5+dice(own,8)*14/1024)*p;int cup=150+dice(own,33)*150/1024;bool turned=dice(own,32)>512;int narrow=720+dice(own,31)*220/1024;int curl=(dice(own,3)-512)*7;
+            for(int k=0;k<=11;k+=1){int t=k*1024/11;int j=j0+run*t/1024;int a=a0+drift*t/1024+curl*(t*t/1024)/1024;int go=(drift+curl*2*t/1024)*500/run;int w=wide*(300+t*2)/1024;if(t>380){int q=(t-380)*1024/644;w=wide*(1042-q*q/1024*q/1024*960/1024)/1024;}w=w/2;
+                for(int e=-2;e<=2;e+=1){int vane=1024;if((e<0)==turned){vane=narrow;}int off=w*e/2*vane/1024;o.push(j);o.push(a);o.push(go);o.push(up0);o.push(up1);o.push(t*t/1024);o.push(off);o.push(-m_abs(off)*m_abs(e)/2*cup/1024);o.push(e*cup);o.push(t*1000/1024);o.push(e*500);o.push(own);}}}}
+    return o;}

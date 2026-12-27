@@ -1,0 +1,31 @@
+// The studio for a graphics chip: what stands in it, and the light that falls in it when nobody is there. That light never changes, so it is worked out once, here, by the film's own camera.
+//
+//   class_room told                 reads minuet.txt; writes keys.txt (how far each of 88 keys is down, 1/32 mm, every 20 ms), and room-told.txt (the corners of the room and the piano, and how they look) and floor-0.png to floor-15.png (the boards in sixteen parts, 4 mm to a dot; colours as their square roots)
+//   class_room lit FROM MANY N      reads points.txt (six whole numbers each: a place, 1/32 mm, and which way it faces, 1/2^14) and writes lit-FROM.txt, for each of MANY of them from the FROM-th on, with N rays to a window:
+//                                   the light that comes by way of the walls, red, green and blue; then how much of each window it sees, first the six and then the same six in the mirror
+int whole_of(Tainted a,int most){if(let v=validate_int(a)){return m_clamp(v,0,most);}return 0;}
+Teller_ telling(){return new Teller_{lines:new List<string>(),row:new List<string>(),n:0};}
+bool written_out(Directory here,string name,Teller_ t){t.lines.push(join(t.row," "));return told_to(here,name,t.lines,0,t.lines.len());}
+void standing_told(Teller_ t,Paints p,Carved f){t.all_of(f.pos);t.all_of(f.nor);t.all_of(f.tri);t.all_of(f.of_);t.say(f.parts.len());for(int i=0;i<f.parts.len();i+=1){t.say(f.parts[i].matter);}
+    List<int> of=new List<int>(f.pos.len()/3,0);for(int i=0;i<f.of_.len();i+=1){for(int c=0;c<3;c+=1){of[f.tri[i*3+c]]=f.of_[i];}}Look_ k=new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0,glow:0,dent_x:0,dent_y:0,dent_z:0};
+    for(int i=0;i<of.len();i+=1){k.sheen=0;k.through=0;k.glow=0;studio_look(p,k,f.parts[of[i]],f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],4000,false,16384);t.say(k.r);t.say(k.g);t.say(k.b);t.say(k.rough);t.say(k.shine);t.say(k.sheen);}}
+List<int> points_from(Directory here){List<int> n=new List<int>();if(let text=dir_read(here,"points.txt",16777216)){int i=0;int many=text.len();while(i<many){int c=text.at(i);if(c<=32){i+=1;continue;}bool minus=c==45;if(minus){i+=1;}int v=0;int digits=0;while(i<many&&text.at(i)>=48&&text.at(i)<58&&digits<12){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){break;}if(minus){v=-v;}n.push(v);}}return n;}
+int as_root_(int c){return m_clamp(whole_root_(m_clamp(c,0,4096)*4096*16)*255/16384,0,255);}
+int seen_of(Camera_ c,Lamp q,int px,int py,int pz,int nx,int ny,int nz,int n){int sum=0;c.by_glass=q.glass;
+    for(int i=0;i<n;i+=1){c.turn=i;c.dim=0;int j=c.chance();int u=((j-32768)*q.broad)>>15;int v=((c.two-32768)*q.high)>>15;int dx=q.at.x-((q.way.z*u)>>20)-px;int dy=q.at.y+v-py;int dz=q.at.z+((q.way.x*u)>>20)-pz;int d=m_max(whole_root_(dx*dx+dy*dy+dz*dz),64);int e=-(((dx*(q.way.x>>4)+dy*(q.way.y>>4)+dz*(q.way.z>>4))/d)<<4);if(e<=0){continue;}
+        int lx=dx*WHOLE/d;int ly=dy*WHOLE/d;int lz=dz*WHOLE/d;int nl=(nx*lx+ny*ly+nz*lz)>>20;if(nl<=0||c.dark(px+((nx*24)>>14),py+((ny*24)>>14),pz+((nz*24)>>14),lx,ly,lz,d)){continue;}int k=(q.broad>>4)*(q.high>>4)*1333/m_max((d>>4)*(d>>4),1);sum+=(m_min((k*(e>>10))>>10,2600)*nl)>>10;}
+    return sum/n;}
+int main(){List<Tainted> l=args(4,8,48);if(l.len()==0){return 2;}
+    if(let here=host_start_directory("read,write,create")){Paints p=paints();Studio room=studio();Grand g=grand(grand_place());
+        if(l[0]=="told"){Teller_ t=telling();List<int> down=new List<int>(GRAND_KEYS,320);List<int> up=new List<int>(GRAND_KEYS,0);standing_told(t,p,room.walls);standing_told(t,p,room.rails);standing_told(t,p,room.panes);standing_told(t,p,g.body);standing_told(t,p,g.lid);standing_told(t,p,g.keys_at(up));standing_told(t,p,g.keys_at(down));if(!written_out(here,"room-told.txt",t)){return 1;}
+            if(let m=played_from(here,"minuet.txt")){t=telling();for(int ms=0;ms<=CLASS_MS;ms+=20){List<int> now=m.down_at(ms+m.begins);for(int i=0;i<now.len();i+=1){t.say(now[i]);}}if(!written_out(here,"keys.txt",t)){return 1;}}else{return 1;}
+            Look_ k=new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0,glow:0,dent_x:0,dent_y:0,dent_z:0};for(int e=0;e<16;e+=1){Pixmap m=new_pixmap(750,500);for(int y=0;y<500;y+=1){for(int x=0;x<750;x+=1){timber_floor(p,k,((x+e%4*750)*4+2-6000)*PER_MM,((y+e/4*500)*4+2-4000)*PER_MM,128);m.px[y*750+x]=(255<<24)|(as_root_(k.r)<<16)|(as_root_(k.g)<<8)|as_root_(k.b);}}
+                if(let name=validate_name($"floor-{e}.png")){if(!png_write(here,name,m)){return 1;}}}return 0;}
+        if(l.len()<4){return 2;}int from=whole_of(l[1],1000000);int many=whole_of(l[2],1000000);int n=m_clamp(whole_of(l[3],1024),1,1024);List<int> q=points_from(here);Camera_ c=camera_at(spot_mm(0,1500,0),spot_mm(0,1500,-1000),35,0,p);room.into(c);int first=c.l.len();c.stand(g.body);c.stand(g.lid);c.stand(g.keys_at(new List<int>(GRAND_KEYS,0)));c.company(first);
+        int bits=1;while(bits<n){bits=bits*2;}c.cut_=bits-1;Teller_ t=telling();
+        for(int i=from;i<m_min(from+many,q.len()/6);i+=1){c.seed=i+1;int px=q[i*6];int py=q[i*6+1];int pz=q[i*6+2];int nx=q[i*6+3];int ny=q[i*6+4];int nz=q[i*6+5];int r=0;int e=0;int b=0;int rays=n*4;
+            for(int s=0;s<rays;s+=1){c.turn=s&(bits-1);c.dim=40+s/bits*8;int a=c.chance();int high=c.two/2-16384;int side=whole_root_(m_max(268435456-high*high,0));int x=nx+((side*c.ring[a>>6])>>10);int y=ny+high;int z=nz+((side*c.ring[((a>>6)+256)&1023])>>10);int w=m_max(whole_root_(x*x+y*y+z*z),1);c.follow(px+((nx*24)>>14),py+((ny*24)>>14),pz+((nz*24)>>14),x*WHOLE/w,y*WHOLE/w,z*WHOLE/w,40);
+                // A window met straight on is not counted here: how much of each is seen comes after.
+                if(c.lot0>=0&&c.l[c.lot0].f.parts[0].matter==OF_WINDOW){continue;}r+=m_min(c.o_r+c.m_r,3000);e+=m_min(c.o_g+c.m_g,3000);b+=m_min(c.o_b+c.m_b,3000);}
+            t.say(r/rays);t.say(e/rays);t.say(b/rays);for(int k=0;k<c.lamps.len();k+=1){t.say(seen_of(c,c.lamps[k],px,py,pz,nx,ny,nz,n));}}
+        if(written_out(here,$"lit-{from}.txt",t)){return 0;}}return 1;}

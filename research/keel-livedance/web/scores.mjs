@@ -1,0 +1,9 @@
+// Whether the page's score reader and dancer take keel-stave's own scores, and refuse its faulty ones by line.   node web/scores.mjs build/page ../keel-stave
+import fs from 'fs'; import path from 'path'; const [page, stave] = process.argv.slice(2); let bad = 0; const ask = (ok, what) => { if (!ok) { bad++; console.log('FAIL: ' + what); } };
+const made = async f => { const w = (await WebAssembly.instantiate(fs.readFileSync(path.join(page, f)), new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) }))).instance.exports; w._initialize?.(); return w; };
+const s = await made('score.wasm'), read = t => { const b = Buffer.from(t); new Uint8Array(s.memory.buffer, s.text(), b.length).set(b); const r = s.dance(b.length); return [r, Buffer.from(new Uint8Array(s.memory.buffer, s.said(), s.length())).toString()]; };
+const files = d => fs.readdirSync(path.join(stave, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(d, e.name)) : e.name.endsWith('.txt') ? [path.join(d, e.name)] : []);
+let danced = 0, refused = 0; for (const f of files('scores')) { const [r, o] = read(fs.readFileSync(path.join(stave, f), 'utf8')); ask(r === 0 && o.length > 1000, f + ' is read'); if (r !== 0 || o.length > 1500000) continue;
+  const w = await made('dance.wasm'), b = Buffer.from(o); w.anew(); const at = w.room(b.length, 3); new Uint8Array(w.memory.buffer, at, b.length).set(b); new Int32Array(w.memory.buffer, w.cut(), 3).fill(0); ask(w.ready() > 0, f + ' is danced'); danced++; }
+for (const f of files('refused')) { const [r, o] = read(fs.readFileSync(path.join(stave, f), 'utf8')); ask(r === 1 && /^line \d+: /.test(o), f + ' is refused by line'); refused++; }
+console.log(`${danced} scores danced, ${refused} faulty ones refused, ${bad} failures`); process.exit(bad ? 1 : 0);

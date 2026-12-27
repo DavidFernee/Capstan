@@ -16,3 +16,7 @@
   Her feet pass one before the other as she runs on pointe. Her hips are narrower, her shoulder blades slide under skin and bodice, and her tights fold a little where a knee closes.
   The main lamp stands to one side of her, so her face and body have shape. No net or feather is drawn inside a leg (`programs/hems` measures it), a kneeling knee slides without a jump, and
   on pointe her ankles stand over the tips of her shoes. She has a dancer's hands, with the thumb tucked in and fingers that trail the hand.
+  Bent right over, she has the front of the skirt between her chest and her thighs and no longer through her, and her knees close no further than a dancer's do. No pinhole is left in the skin of
+  her head (`lib/whole`), lamps shine in her eyes, her brows and the bridge of her nose are finer, and her headdress narrows to points over her ears.
+  Where her arms cross over her head they make an open round, a hand's length over her hair (`lib/high_arms`, `enliven arms`).
+  Her shoulders stay smooth with both arms up, and her sorrow no longer draws her nose together.
