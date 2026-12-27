@@ -383,6 +383,8 @@ Rules:
 4. **Nothing counts in the first second.** A taken-over desktop could time its request so that the approver's screen appears just
    as the person presses or touches something else. So the kernel holds back all input for about a second after that screen
    is shown, and until every key and button is up. The approver holds the reader to the same rule.
+   The second runs from when the picture is really on the display, so the board has to say when that is. Input
+   from before a switch is dropped, and a key held across one counts for neither side, both on the way in and on the way back.
 5. **One kind, one service.** Each kind of action has one service that carries it out, a door of its own to that
    service, and a message of its own form. A service refuses every other kind. Adding a kind means changing the plan's rules.
 6. **What the approver keeps itself needs no message.** Enrolments and administrator marks are its own records.
@@ -422,7 +424,10 @@ After a no, or after 60 seconds, the browser goes back to its page for a site th
   still mislead somebody about what has happened. A strip that is always the approver's would show the
   difference, but takes screen from everybody all the time, and a thin one could not hold a long host. We leave it out.
 
-The cost is one more program, memory for a second screen (about 4 MiB at 1280 by 800, more on sharper screens), a screen that is
+- *Schooner in a window on a Mac.* There the picture, the keys and the switch pass through our program on the Mac and through
+  macOS, and another Mac program could draw a window that looks like the approver. The promise holds only where Schooner runs the machine itself.
+
+The cost is one more program, memory for a second screen (about 4 MiB at 1280 by 800, 16 MiB for the sharp picture on the Mac), a screen that is
 taken over for a moment, and one more check by finger, face or key for each site.
 
 Before it is called done, tests should show that a desktop which sends random requests never gets a site approved, that each
