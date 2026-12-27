@@ -1,0 +1,6 @@
+- Shackle now checks signatures: sign-ins with P-256 and P-384 security keys and passkeys, and packed
+  self-attestations, are verified by Seachest instead of always being refused. Tested against the
+  W3C's published WebAuthn Level 3 examples. Statements signed by a certificate are still refused.
+- Schooner: added a draft RFC for signing in with a phone, on televisions and on devices with no
+  screen (`docs/schooner/RFC-schooner-phone-signin.md`), recording David's decision of 27 December
+  2026 to build Schooner's own phone app as an extra that no machine depends on.

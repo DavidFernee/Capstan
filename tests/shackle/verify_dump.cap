@@ -73,6 +73,10 @@ int main() {
     // hash it is asked for afterwards is refused.
     RpPolicy rpz = rp_policy(seachest_open(), "example.com", origins);
     seachest_zeroise(rpz.seachest);
+    // Lines starting "w" are the W3C's test vectors, whose relying party is "example.org".
+    List<string> w3c = new List<string>();
+    w3c.push("https://example.org");
+    RpPolicy rpw = rp_policy(seachest_open(), "example.org", w3c);
     List<int> algs = new List<int>();
     algs.push(COSE_ALG_ES256);
     algs.push(COSE_ALG_ES384);
@@ -96,6 +100,10 @@ int main() {
         int k = 0;
         if (text_byte(line, 0) == 122) {
             p = rpz;
+            k = 1;
+        }
+        if (text_byte(line, 0) == 119) {
+            p = rpw;
             k = 1;
         }
         if (text_part(line, k, k + 3) == "reg") {

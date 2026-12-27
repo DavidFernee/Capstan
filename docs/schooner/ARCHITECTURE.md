@@ -140,7 +140,7 @@ Status lines are each document's own; nothing below is implemented or proved unl
   6. [boot, update and supply chain](RFC-schooner-boot-supply.md);
   7. [session, Shroud and trusted path](RFC-schooner-session.md);
   8. [audit and security response](RFC-schooner-audit.md).
-- **Also in the suite:** [AI agents as native programs (Mate)](RFC-schooner-agents.md), [identity: passwordless sign-in, enrolment and recovery](RFC-schooner-identity.md) (draft) and the [driver model](RFC-schooner-driver-model.md) (draft).
+- **Also in the suite:** [AI agents as native programs (Mate)](RFC-schooner-agents.md), [identity: passwordless sign-in, enrolment and recovery](RFC-schooner-identity.md) (draft), [signing in with a phone, on televisions and on devices with no screen](RFC-schooner-phone-signin.md) (draft) and the [driver model](RFC-schooner-driver-model.md) (draft).
 - **Security theorem and assurance:** [S0 security theorem](S0-SECURITY-THEOREM.md), [S1 reference-model assurance](S1-ASSURANCE.md), [S1 concurrency contract](S1-CONCURRENCY.md), [threat model](THREAT-MODEL.md), [research agenda](RESEARCH-AGENDA.md).
 - **Helm, the kernel:** [ADR-001](../architecture/HELM-ADR-001.md), [invariants](../architecture/HELM-INVARIANTS.md), [threat model](../architecture/HELM-THREAT-MODEL.md), and [H0-C, the first boot](../architecture/HELM-H0C-BOOT.md) (in QEMU, with no third-party boot loader).
 - **Classification:** every file carries a classification and a file without one cannot exist (decision D2; [CLASSIFICATION-RFC](../architecture/CLASSIFICATION-RFC.md) CL-D10, CL-D11 and CL-D13; [PROTECTED-BY-DEFAULT](../architecture/PROTECTED-BY-DEFAULT.md) §3a). The decisions D2, SF1–SF4 and NS1–NS8 are to be recorded in `DESIGN-DECISIONS.md` (#896, in review).

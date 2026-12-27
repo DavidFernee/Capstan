@@ -5,9 +5,9 @@
 // - SHA-256 comes from Seachest's API (lib/seachest/api.cap), through the module handle the
 //   relying party holds, so it runs the module's self-tests and error state. A failed module
 //   gives no digest, and every caller then rejects.
-// - ECDSA verification arrives with Seachest stage L4. Until then
-//   shk_ecdsa_verify reports SHK_SIG_UNAVAILABLE, and every caller treats any
-//   result other than SHK_SIG_VALID as a rejection: no build ever accepts an
+// - ECDSA verification comes from the same module (seachest_verify). If the module cannot
+//   check a signature, shk_ecdsa_verify gives SHK_SIG_UNAVAILABLE, and every caller treats
+//   any result other than SHK_SIG_VALID as a rejection: no build ever accepts an
 //   unchecked signature.
 
 export const int SHK_SIG_VALID = 1;
@@ -46,9 +46,20 @@ export Tainted bool shk_ct_equal(Tainted a, Tainted b) {
     return diff == 0;
 }
 
-// ECDSA verification of a DER signature over message with an allowed COSE key.
-// Seachest stage L4 provides it; until then: SHK_SIG_UNAVAILABLE.
-export int shk_ecdsa_verify(CoseKey key, Tainted message, EcdsaSig sig) {
-    if (!key.ok || !sig.ok || message.len() < 0) { return SHK_SIG_INVALID; }
-    return SHK_SIG_UNAVAILABLE;
+// ECDSA verification of a DER signature over message with an allowed COSE key: ES256 is P-256
+// with SHA-256, ES384 is P-384 with SHA-384. Seachest hashes the message, and refuses a public
+// key that is not a point on the curve. The module only checks here and draws nothing at random,
+// so its "approved" flag is ignored, as for SHA-256 above.
+export int shk_ecdsa_verify(SeachestModule m, CoseKey key, Tainted message, EcdsaSig sig) {
+    if (!key.ok || !sig.ok) { return SHK_SIG_INVALID; }
+    int kind = 0;
+    if (key.alg == COSE_ALG_ES256) { kind = SEACHEST_ECDSA_P256; }
+    if (key.alg == COSE_ALG_ES384) { kind = SEACHEST_ECDSA_P384; }
+    match (seachest_verify(m, kind, shk_bytes(key.x + key.y), shk_bytes(message), new List<Tainted int>(), shk_bytes(sig.r + sig.s))) {
+        case Ok(valid, _approved) {
+            if (valid) { return SHK_SIG_VALID; }
+            return SHK_SIG_INVALID;
+        }
+        case Error(_reason) { return SHK_SIG_UNAVAILABLE; }
+    }
 }

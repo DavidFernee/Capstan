@@ -10,10 +10,9 @@
 // come last, before anything is returned. The one exception is the assertion's sign
 // count, which comes after the signature because it is evidence only once the
 // authenticator data is known to be signed (see verify_assertion). All checks must pass either way; this
-// order makes each one testable while Seachest's ECDSA (stage L4) is pending, and
-// does the expensive work only for otherwise valid responses. Until then the
-// signature step always rejects (seachest_port.cap), so the only ceremony that can
-// complete is a registration with "none" attestation.
+// order lets each one be tested on its own, and does the expensive work only for otherwise
+// valid responses. Statements signed by a certificate (packed with x5c, and fido-u2f) are
+// always rejected until stage SH7 reads certificates.
 
 const int SHK_MAX_RESPONSE_BYTES = 65536;
 
@@ -22,8 +21,9 @@ const int SHK_MAX_RESPONSE_BYTES = 65536;
 // The relying party also holds the Seachest module handle its hashing goes through. If the
 // module cannot hash the RP ID, rp_id_hash is empty, and no authenticator data matches it
 // (its rpIdHash is always 32 bytes, and shk_ct_equal is false for different lengths).
-// Shackle ignores the digest's "approved" flag and accepts a test-mode handle: it uses the
-// module only for SHA-256, which is deterministic, so neither can weaken a check. Revisit
+// Shackle ignores the module's "approved" flag and accepts a test-mode handle: it uses the
+// module only for SHA-256 and to verify signatures, which are deterministic, so neither can
+// weaken a check. Revisit
 // both when Shackle draws from the module's DRBG (challenges or keys).
 export struct RpPolicy {
     string rp_id;
@@ -235,10 +235,10 @@ export RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, b
     }
     if (kind != "none") {
         // packed self-attestation is signed by the credential key; x5c and fido-u2f
-        // statements by the certificate's key, which SH7 extracts. Until then (and
-        // until Seachest L4) the check cannot succeed, so it rejects.
+        // statements by the certificate's key, which SH7 extracts. Until then the check
+        // cannot succeed, so it rejects.
         if (kind != "packed-self") { return reg_reject("signature"); }
-        if (shk_ecdsa_verify(signer, signed, sig) != SHK_SIG_VALID) { return reg_reject("signature"); }
+        if (shk_ecdsa_verify(rp.seachest, signer, signed, sig) != SHK_SIG_VALID) { return reg_reject("signature"); }
     }
     return new RegistrationOutcome{ok: true, step: "", credential_id: a.credential_id, key: a.key, sign_count: a.sign_count, flags: a.flags, aaguid: a.aaguid, attestation: kind};
 }
@@ -297,7 +297,7 @@ export AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool re
     if (!sig.ok) { return assert_reject("signature"); }
     Tainted cdh = taint("");
     if (let ch = shk_sha256(rp.seachest, cdj)) { cdh = ch; } else { return assert_reject("crypto"); }
-    if (shk_ecdsa_verify(cred.key, ad + cdh, sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
+    if (shk_ecdsa_verify(rp.seachest, cred.key, ad + cdh, sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
     // Sign count (WebAuthn L3 7.2 step 21), only after the signature (step 20) has
     // proved the authenticator data came from the credential's key. Checked earlier,
     // anyone who knows a credential ID could raise the "possibly cloned" flag

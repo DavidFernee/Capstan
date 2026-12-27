@@ -1,0 +1,250 @@
+# RFC: Signing in to Schooner with a phone, and on machines without a keyboard
+
+- **Status:** Draft. PH-D1 is David's decision; everything else is proposed. Nothing here is implemented or proved
+- **Date:** 27 December 2026
+- **Programme:** Schooner
+- **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
+- **Builds on:** [session](RFC-schooner-session.md) §3 (trusted path), Shackle ([SHACKLE-FIDO-RFC](../architecture/SHACKLE-FIDO-RFC.md)),
+  Seachest, [approved cryptography](../architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md)
+
+## 1. Summary
+
+The identity RFC says how a person signs in to a computer with a security chip and a fingerprint reader.
+It does not say what happens on a computer with no reader, on a television with only a remote, or on a
+device with no screen, and its installer would refuse every Mac with Apple silicon. This RFC fills those
+gaps and adds Schooner's own phone app.
+
+The app is **an extra**. No machine needs it: everything it does, a security key can do too.
+
+This covers PCs, Macs, televisions and other devices. It gives no authority over a robot. In particular,
+the app cannot restart a stopped robot, whose reset belongs to a control a person touches.
+
+## 2. Decisions
+
+| ID | Decision |
+|---|---|
+| PH-D1 | Schooner has its own phone app for signing in, as an extra that no machine depends on. **David, 27 December 2026.** |
+| PH-P1 | *Proposed.* A key that can be copied to a cloud account is not a Schooner factor (§3). |
+| PH-P2 | *Proposed.* A Mac's own security chip is accepted as a hardware root of trust, once Schooner can drive it (§7). |
+| PH-P3 | *Proposed.* A television with nobody signed in plays broadcast channels and shows nothing personal (§5). |
+| PH-P4 | *Proposed.* A PIN is accepted only where a security key checks it inside itself (§8). This answers the identity RFC's Q2, and Q1 with it. |
+
+## 3. Why not the phone's own passkeys
+
+A passkey is a good factor when its key cannot leave the device. The passkeys that phones make by
+default are copied between a person's devices through an Apple, Google or other account.
+
+- **It breaks ID-D3 and ID-D6.** Whoever takes over that account may obtain the key, so an identity
+  provider alone could supply a sign-in factor.
+- **NIST draws the same line:** syncing "violates the non-exportability requirements of AAL3"
+  ([SP 800-63B-4][syncable]).
+- **Another app cannot offer an uncopyable one on an iPhone.** An Apple engineer wrote in June 2026 that
+  "a device-bound credential is not a passkey and cannot be returned as part of a credential provider
+  extension" ([Apple forums][apple]).
+
+WebAuthn marks a copyable credential with its backup-eligible flag (BE). Under PH-P1, Schooner's sign-in
+refuses to enrol a credential with BE set. The refusal is part of the sign-in service, with no setting.
+Shackle already refuses a credential whose BE flag changes after it is enrolled.
+
+An app of our own can create a key in the phone's secure hardware directly, limited to the face or
+finger enrolled when it was made, with no passcode alternative ([Apple][flags]). The key is then
+something the person has, released by something they are: two factors on one device.
+
+It also helps with ASD's end date for ECDSA (ISM-0475, end of 2030). Apple's Secure Enclave offers
+ML-DSA-87 to apps ([CryptoKit][enclave]), and Android 17's Keystore does too ([Google][android]).
+
+## 4. The exchange between phone and machine
+
+### 4.1 What each side holds
+
+- **The machine** holds its device key (identity RFC §4 stage 3), and for each enrolled phone its public
+  key, its name and the date it was enrolled.
+- **The phone** holds one signing key per person per machine, in its secure hardware, and each machine's
+  public key and name. A separate key for each machine means two machines cannot tell that they know the
+  same phone.
+
+### 4.2 Enrolment
+
+A phone is enrolled only from a session that is already signed in with both factors, on the trusted
+path, or by the installer. The machine shows a code holding its public key's digest and a one-time
+secret. The phone scans it, so each side learns the other's key over a channel an attacker on the network
+is not part of. The new phone then appears in the list of factors, and the event is recorded.
+
+### 4.3 Sign-in
+
+1. The machine draws a fresh 32-byte challenge and a one-time secret, and shows them as a code on the
+   trusted path. The code lasts 60 seconds and works once.
+2. The phone scans the code and answers over **Bluetooth Low Energy only**. There is no internet path and
+   no relay server, so the phone must be within radio range.
+3. The two agree on session keys with Seachest's hybrid key establishment (ECDH P-384 with ML-KEM-1024).
+   The one-time secret and both sides' long-term keys are bound in.
+4. The machine signs its side. The phone checks that signature against the key it enrolled, and shows the
+   machine's enrolled name with the request. The words come from the request's type, never from text
+   the machine sends.
+5. The person presents a face or finger. The phone signs the statement in §4.4.
+6. The machine checks the signature and every field, then uses up the challenge.
+
+A first enrolment cannot be mistaken for a sign-in, because the request's type is in the signed statement.
+
+### 4.4 The signed statement
+
+One fixed-length binary form, with no optional fields and no version negotiation:
+
+| Field | Bytes | Stops |
+|---|---|---|
+| Label `schooner-phone-v1`, padded | 32 | a signature being used in another protocol |
+| Request type (sign in, enrol, recover) | 1 | one kind of approval serving as another |
+| SHA-384 of the machine's public key | 48 | use at another machine |
+| SHA-384 of the phone's public key | 48 | claiming another phone's approval |
+| Challenge | 32 | replay |
+| SHA-384 of the key-establishment transcript | 48 | a middleman joining two conversations |
+
+It is signed with ML-DSA-87, with ECDSA P-384 beside it where the phone's hardware holds such a key.
+**Open:** the Secure Enclave's only ECDSA curve is P-256, so a hybrid as Seachest defines it cannot be
+made inside an iPhone's hardware. The choices are ML-DSA-87 alone, or beside P-256.
+
+### 4.5 Properties to prove
+
+Over a model in which the attacker controls every message:
+
+| ID | Property |
+|---|---|
+| PH-O1 | The machine accepts only if the enrolled phone signed this challenge, for this machine and this type of request. |
+| PH-O2 | Each challenge is accepted at most once, including when two answers race. |
+| PH-O3 | An attacker without the phone's key gains nothing by relaying, reordering or repeating messages. |
+| PH-O4 | No sequence of messages leads to acceptance with fewer factors. The protocol has no message that asks for one. |
+
+**What a proof will not cover.** Being in radio range is a physical fact, not a property of messages: an
+attacker with a radio near each person can still carry the signal between them. Showing the machine's
+name, and asking for a face or finger each time, is the remaining protection.
+
+### 4.6 What is left out
+
+| Left out | Why |
+|---|---|
+| "Approve?" messages sent to the phone | People approve them out of habit. NIST does not count them as phishing-resistant ([SP 800-63B-4][auth]). The machine must start every sign-in, with a code on its own screen. |
+| Typed codes | Dropped by David on 8 December 2026. |
+| Moving the key to a new phone, or backing it up | It would then be a copyable key (§3). A new phone is enrolled afresh. |
+| Remembering a phone so that no face or finger is needed | It would drop a factor. |
+| A server of ours | It would be a party whose compromise matters (G3), and sign-in would need the internet (G4). |
+
+The IETF's guidance on signing in across devices uses a television's code relayed to a victim elsewhere
+as its first example of attack, and says that implementers should include proximity among the defences
+([RFC 10027][rfc10027]).
+
+**Why not FIDO's own phone protocol.** CTAP 2.3's hybrid transport is close to this and also checks
+proximity by Bluetooth. It is not used because the phone's end is the phone maker's, so it offers
+copyable passkeys on an iPhone; its fallback runs through a relay on the internet; and it needs
+HMAC and HKDF beyond the exception David allowed for security keys. This is revisited if phones offer
+uncopyable keys through it.
+
+## 5. Each kind of machine
+
+| Machine | Everyday sign-in | Without the app |
+|---|---|---|
+| PC with a fingerprint reader | The reader and the PC's root of trust (identity RFC §5) | unchanged |
+| PC without one | The app, or a biometric security key | Biometric security key |
+| Mac | A biometric security key or the app; Touch ID later (§7) | Biometric security key |
+| Television | The app scans the television's code | Biometric security key in its USB port |
+| Device with no screen | Nobody signs in on it (§6) | Enrol it from a Schooner computer |
+
+**Televisions.** The remote is never used to enter anything about identity. The code is drawn by the
+trusted-path domain. A television needs a hardware root of trust like any other machine.
+
+*Nobody signed in (PH-P3).* A television stands in a shared room, and people expect it to turn on. That
+state is a session with no person: it holds the tuner and the screen, and no capability to personal
+data, purchases, messages, settings or the home network. So nothing is unlocked with fewer than two
+factors, because nothing personal is reachable.
+
+*Two people.* Each signs in as themselves, and a session ends when that person signs out, another person
+signs in, or the television is off for a set time.
+
+## 6. Devices with no screen
+
+A lamp, a lock or a sensor has nobody at it to sign in. It obeys only machines its owner has enrolled.
+
+- **It arrives with no account and no shared key.** Its root of trust makes its key at manufacture, and
+  the box holds a label with that key's digest and a one-time secret.
+- **Claiming it** takes the label and a press of a button on the device, from the app or a Schooner
+  computer whose owner is signed in with both factors. The label works once.
+- **After that** it accepts only its owner's enrolled machines. Orders are signed or arrive on an
+  authenticated channel (NS5).
+- **A factory reset** needs a long press. It erases the volume key first, so it never opens what the
+  device held. The device can then be claimed again with its label.
+- **For organisations** with many devices, the FIDO Alliance's Device Onboard protocol hands ownership over
+  without anyone touching each one ([FIDO][fdo]). Whether to support it is left for later.
+
+**Open:** a label that works again after a reset means that somebody who holds the device can take it
+over. They gain a device, never its data. A recorded owner that survives a reset would stop resale
+of stolen devices, but would also stop honest ones.
+
+## 7. Macs
+
+Identity RFC §4 stage 2 requires TPM 2.0 on ARM64. Macs with Apple silicon have none, so the installer
+would refuse them all. Under PH-P2, stage 2 also accepts Apple's Secure Enclave once these are shown:
+
+1. Schooner can make and use a non-exportable key in it.
+2. The volume key can be released only to Schooner's own measured boot.
+3. Touch ID's answer can be tied to the use of that key, and is not only a yes that software could forge.
+
+None of the three is shown. The only Touch ID support outside macOS that we found is one person's work on
+the 2020 MacBook Air, which reports matching inside the Enclave but does not say whether keys are tied to
+the match ([PlumTouch][plumtouch]). Until then, Schooner on a Mac runs in a virtual machine for
+development and is not a supported installation. A security key or phone does not remove the need for
+a root of trust.
+
+## 8. People who cannot use a face or finger, and the PIN on a security key
+
+NIST requires that a non-biometric alternative always be offered. Yubico's fingerprint keys also need a
+PIN to enrol a finger, and ask for it after three failed touches ([Yubico][bio]). So a rule against every
+memorised secret would exclude some people, and today's fingerprint keys too.
+
+Under PH-P4 the exception is as narrow as it can be. The PIN is checked by the key, which locks itself
+after a few wrong tries. Schooner passes it on without keeping it. It opens nothing without the key in
+hand, so a stolen PIN is useless alone. The person still presents two factors.
+
+## 9. Recovery
+
+The phone may serve as factor R3, the second device of identity RFC §6. Everything there still holds:
+any two of three recover, and no single one does.
+
+| Lost | What still works | Next step |
+|---|---|---|
+| Phone | The machine's own sign-in and the security key | Remove the phone, enrol the new one |
+| Security key | The machine's own sign-in and the phone | Enrol a new key at once |
+| Machine | Its data stays locked | Recover onto a new one with the phone and the security key |
+| Two at once | Usually nothing | The data may be lost for good; the installer says so |
+
+A person whose only everyday factor is the phone, on a computer without a reader, must keep the security
+key to hand. The installer makes the key compulsory already.
+
+## 10. The app itself
+
+- **Two apps,** for iPhone and Android, because each phone's secure hardware is reached through its
+  maker's own interfaces. Capstan does not build phone apps yet. Until it does, a thin part in Swift and
+  Kotlin calls the hardware and the camera, and everything that decides anything is Capstan.
+- **The Swift and Kotlin parts are trusted code.** They are kept small and listed in the trusted base.
+- **Phones too old** for hardware ML-DSA-87 are refused, not served with something weaker.
+- **An update through an app store** could carry a harmful version. The key cannot be read even then, but a
+  harmful app could misdescribe a request. Reproducible builds and a published log are the defence
+  (boot and supply RFC §3).
+
+## 11. Order of work
+
+1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
+2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software.
+3. **PH-3** Proofs of PH-O1 to PH-O4, and an outside review of the protocol.
+4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
+5. **PH-5** Security keys over USB, when Schooner has USB.
+6. **PH-6** The app, and Bluetooth in Schooner. The television's sign-in screen follows.
+
+[syncable]: https://pages.nist.gov/800-63-4/sp800-63b/syncable
+[auth]: https://pages.nist.gov/800-63-4/sp800-63b/authenticators
+[apple]: https://developer.apple.com/forums/thread/829541
+[flags]: https://developer.apple.com/documentation/security/secaccesscontrolcreateflags
+[enclave]: https://developer.apple.com/documentation/cryptokit/secureenclave
+[android]: https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/
+[rfc10027]: https://www.rfc-editor.org/rfc/rfc10027.html
+[fdo]: https://fidoalliance.org/device-onboarding-overview/
+[plumtouch]: https://github.com/B4nJuice/PlumTouch
+[bio]: https://docs.yubico.com/hardware/yubikey/yk-tech-manual/bio-specifics.html
