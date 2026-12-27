@@ -11,7 +11,7 @@ async function open(set) {
   const give = (i, l) => { if (l.length > D.most()) throw Error('A list is too long to draw.'); new Int32Array(D.memory.buffer, D.in_(i), l.length).set(l); return l.length; };
   const send = () => { const p = D.told(), b = D.memory.buffer; screen.do_(new Int32Array(b, p + 4, new Int32Array(b, p, 1)[0])); };
   let blocks = 0, wide = 0, high = 0, sky = null, land = null;
-  D.open(set.light ? 1 : 0, whole(set.near), whole(set.far)); const p = D.wrong(), b = new Uint8Array(D.memory.buffer), why = new TextDecoder().decode(b.subarray(p, b.indexOf(0, p))); if (why) throw Error(why); send();
+  D.open(set.small ? 2 : set.light ? 1 : 0, whole(set.near), whole(set.far)); const p = D.wrong(), b = new Uint8Array(D.memory.buffer), why = new TextDecoder().decode(b.subarray(p, b.indexOf(0, p))); if (why) throw Error(why); send();
   return { screen, get triangles() { return D.triangles(); }, get memory() { return D.memory.buffer.byteLength; }, stopped: () => D.stopped(), FAIR,
     weather(s) { sky = Object.assign({}, FAIR, s); D.weather(give(0, SKY.flatMap(n => n === 'thick' ? Math.round(sky[n] * 1e6) : [].concat(sky[n]).map(whole)))); send(); },
     // Oblongs where no grass grows, x0, z0, x1, z1 in metres.
