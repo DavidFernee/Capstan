@@ -74,6 +74,15 @@ export opaque struct KeelOrders {
         dr_four(self, 3, 4, id, block, corners, indices);
         return new KeelShape{id: id, indices: indices};
     }
+    // One of the shared people, by lib/people.cap: six numbers a corner, four bytes to a number, as FORMAT.md of keel-people has them. The fifth thing a corner has takes the place of
+    // a row's first, so such a shape is drawn by draw_piece only.
+    KeelShape figure(List<int> corners, List<int> indices) {
+        int id = dr_next(self, 0);
+        dr_four(self, 14, 3, id, corners.len() / 6, indices.len(), 0);
+        dr_all(self.list, corners);
+        dr_all(self.list, indices);
+        return new KeelShape{id: id, indices: indices.len()};
+    }
     // wrap: 1 across, 2 up, 4 deep. smooth: 0 the nearest dot, 1 blended, 3 blended and sharp when seen edge on.
     KeelPicture picture(KeelForm form, int wide, int high, int levels, int wrap, int smooth) { return dr_picture(self, 0, form, wide, high, 1, levels, wrap, smooth); }
     KeelPicture sheets(KeelForm form, int side, int count, int levels, int wrap, int smooth) { return dr_picture(self, 1, form, side, side, count, levels, wrap, smooth); }
@@ -151,6 +160,12 @@ export opaque struct KeelOrders {
         int how = dr_lay(lay);
         if (close) { how = how | 64; }
         if (count > 0 && indices > 0) { dr_ten(self, 13, 9, p.id, s.id, joined.id, first, indices, r.id, from, count, how, 0); }
+    }
+    // Part of a shape, once, with no row.
+    void draw_piece(KeelProgram p, KeelShape s, int first, int indices, KeelLay lay, bool close) {
+        int how = dr_lay(lay);
+        if (close) { how = how | 64; }
+        if (indices > 0) { dr_ten(self, 13, 9, p.id, s.id, s.id, first, indices, -1, 0, 1, how, 0); }
     }
     // Copies told apart only by their number, with no rows.
     void draw_many(KeelProgram p, KeelShape s, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, s.id, s.id, 0, s.indices, -1, 0, count, dr_lay(lay), 0); } }

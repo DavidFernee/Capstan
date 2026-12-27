@@ -1,5 +1,5 @@
 // The only JavaScript between Capstan and a graphics card. It reads a list of whole numbers that lib/orders.cap wrote and does what each
-// says, out of a closed set of thirteen things; README.md lists them. It holds no rule of any game and no look of any picture.
+// says, out of a closed set of fourteen things; README.md lists them. It holds no rule of any game and no look of any picture.
 //
 //   const screen = Screen.open(canvas);     screen.do_(list);     screen.block(n, bytes);     screen.photo(id, image);
 //
@@ -68,11 +68,12 @@ function open(canvas, set = {}) {
   // Left until it is first drawn with, so that the card can make them all at once.
   function ready(q) { if (!gl.getProgramParameter(q.g, gl.LINK_STATUS) && !gl.isContextLost()) throw Error('The graphics card would not take a shader: ' + (gl.getProgramInfoLog(q.g) || '') + gl.getAttachedShaders(q.g).map(s => gl.getShaderInfoLog(s)).join('')); gl.useProgram(q.g); q.seen.forEach((_, i) => { const u = gl.getUniformLocation(q.g, 's' + i); if (u) gl.uniform1i(u, i); }); q.at = ['F', 'K'].map(n => gl.getUniformLocation(q.g, n)); q.ready = true; }
   const buffer = (kind, data, use) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, use || gl.STATIC_DRAW); return b; };
-  // How a corner is laid out: 0 as page.py packs it (place in three shorts, way in two bytes, colour and stuff), 1 the same with bones after, 2 as a list gives it.
+  // How a corner is laid out: 0 as page.py packs it (place in three shorts, way in two bytes, colour and stuff), 1 the same with bones after, 2 as a list gives it, 3 one of the shared people, whose fifth thing is where a row's first would be.
   function shape(i, layout, corners, indices, bones) {
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(gl.ARRAY_BUFFER, corners); const at = layout === 2 ? [gl.INT, 20, 12, 4, 16] : [gl.SHORT, 12, 6, 2, 8]; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, at[0], false, at[1], 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, at[3], gl.BYTE, true, at[1], at[2]); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, at[1], at[4]);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(gl.ARRAY_BUFFER, corners); const at = layout === 3 ? [gl.SHORT, 24, 8, 4, 12] : layout === 2 ? [gl.INT, 20, 12, 4, 16] : [gl.SHORT, 12, 6, 2, 8]; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, layout === 3 ? 4 : 3, at[0], false, at[1], 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, at[3], gl.BYTE, true, at[1], at[2]); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, at[1], at[4]);
     if (bones) { buffer(gl.ARRAY_BUFFER, bones); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 4, 0); } for (let j = 4; j < 8; j++) gl.vertexAttribDivisor(j, 1);
-    gl.bindVertexArray(null); const wide = indices instanceof Uint32Array; shapes[i] = { vao, index: indices.length ? buffer(gl.ELEMENT_ARRAY_BUFFER, indices) : null, n: indices.length, kind: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: wide ? 4 : 2, rows: null, from: -1 };
+    if (layout === 3) { gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 24, 16); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 24, 20); gl.vertexAttribDivisor(4, 0); }
+    gl.bindVertexArray(null); const wide = indices instanceof Uint32Array; shapes[i] = { vao, index: indices.length ? buffer(gl.ELEMENT_ARRAY_BUFFER, indices) : null, n: indices.length, kind: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: wide ? 4 : 2, rows: null, from: -1, layout };
   }
   function picture(i, kind, form, w, h, d, levels, wrap, smooth) {
     if (kind < 0 || kind > 3 || !FORMS[form] || (form === 3) !== (kind === 3 || smooth === 2) || w < 1 || h < 1 || d < 1 || w > 8192 || h > 8192 || d > 256 || levels < 1 || levels > 14) bad('a picture'); const t = gl.createTexture(), K = KINDS[kind]; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(K, t); const f = FORMS[form][0];
@@ -101,7 +102,7 @@ function open(canvas, set = {}) {
   function draw(p, s, x, first, n, r, from, copies, how) {
     const q = own(programs, p, 'a program'); if (!now || n < 0 || first < 0 || copies < 1 || copies > 1 << 20 || n > 1 << 24 || how < 0 || how > 511) bad('a drawing'); if (!q.ready) ready(q); else gl.useProgram(q.g);
     for (let j = 0; j < 2; j++) if (q.stamp[j] !== stamp[j]) { q.stamp[j] = stamp[j]; const m = j ? Math.max(q.n - 64, 1) : 64; if (q.at[j]) gl.uniform4fv(q.at[j], held[j], 0, m * 4); } q.seen.forEach((kind, i) => { const o = pictures[looks[i]]; if (!o || o.kind !== kind) bad('a shader that looks at a picture it was not given'); }); put(how); const mode = [gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.LINES][how >> 7] ?? bad('a drawing');
-    if (s < 0) { gl.bindVertexArray(none); gl.drawArraysInstanced(mode, first, n, copies); return; } const S = own(shapes, s, 'a shape'), X = own(shapes, x, 'a shape'), R = r < 0 ? null : r === 0 ? stream || bad('rows') : own(rows, r, 'rows'); if (first + n > X.n || from < 0 || R && from + copies > R.n) bad('more than there is'); gl.bindVertexArray(S.vao);
+    if (s < 0) { gl.bindVertexArray(none); gl.drawArraysInstanced(mode, first, n, copies); return; } const S = own(shapes, s, 'a shape'), X = own(shapes, x, 'a shape'), R = r < 0 ? null : r === 0 ? stream || bad('rows') : own(rows, r, 'rows'); if (R && S.layout === 3 || first + n > X.n || from < 0 || R && from + copies > R.n) bad('more than there is'); gl.bindVertexArray(S.vao);
     if (R && (S.rows !== R || S.from !== from)) { gl.bindBuffer(gl.ARRAY_BUFFER, R.b); for (let j = 0; j < 4; j++) { gl.enableVertexAttribArray(4 + j); gl.vertexAttribPointer(4 + j, 4, gl.INT, false, 64, from * 64 + j * 16); } S.rows = R; S.from = from; } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, X.index); gl.drawElementsInstanced(mode, n, X.kind, first * X.size, copies);
   }
   const taken = (l, k, n) => { if (n < 0 || k + n > l.length) bad('it ends too soon'); return l.subarray(k, k + n); };
@@ -114,6 +115,7 @@ function open(canvas, set = {}) {
     8: [2, ([kind, i], l, k) => { forget(kind, i); return k; }], 9: [10, ([c, sheet, level, d, samples, x, y, w, h, clear], l, k) => { now = target(c, sheet, level, d, samples); gl.bindFramebuffer(gl.FRAMEBUFFER, now.soft || now.f); gl.viewport(x, y, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); if (clear) { gl.depthMask(true); state = -1; gl.depthRange(0, 1); gl.clearColor(0, 0, 0, 1); gl.clear((clear & 1 ? gl.COLOR_BUFFER_BIT : 0) | (clear & 2 ? gl.DEPTH_BUFFER_BIT : 0)); } return k; }],
     10: [0, (_, l, k) => { settle(); return k; }], 11: [2, ([first, n], l, k) => { const v = taken(l, k, n * 8), j = first < 64 ? 0 : 1, at = (first - j * 64) * 4; if (first < 0 || at + n * 4 > held[j].length) bad('constants'); for (let i = 0; i < n * 4; i++) held[j][at + i] = v[i * 2] + (v[i * 2 + 1] >>> 0) * WIDE; stamp[j]++; return k + n * 8; }],
     12: [2, ([i, p], l, k) => { if (i < 0 || i > 14) bad('a place to look'); if (p < 0) { looks[i] = -1; return k; } const o = own(pictures, p, 'a picture'); gl.activeTexture(gl.TEXTURE0 + i); if (looks[i] >= 0 && pictures[looks[i]] && pictures[looks[i]].K !== o.K) gl.bindTexture(pictures[looks[i]].K, null); gl.bindTexture(o.K, o.t); looks[i] = p; return k; }], 13: [9, (v, l, k) => { draw(...v); return k; }],
+    14: [3, ([i, c, t], l, k) => { const a = Int32Array.from(taken(l, k, c * 6)), x = taken(l, k + c * 6, t); shape(id(i, shapes), 3, a, Uint16Array.from(x)); return k + c * 6 + t; }],
   };
   return { gl, canvas, block(n, kind, data) { blocks.set(n, { kind, data }); },
     // A photograph the page brought, into a picture the list made: its size must be the picture's.

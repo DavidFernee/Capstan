@@ -38,6 +38,8 @@ API(now) void now_(int what, int much) { cv_fn_draw_now(the, what, much); }
 API(grass) void grass(int shape, int n) { keeping(); CapList *t = taken(0, n), *l = cap_alloc(sizeof *l); l->len = l->cap = n; l->items = cap_alloc((size_t)n * sizeof(CapVal)); memcpy(l->items, t->items, (size_t)n * sizeof(CapVal)); cv_fn_draw_grass(the, shape, l); kept_(); }
 API(country) void country(int side, int side2, int a, int b, int c, int d) { keeping(); cv_fn_draw_country(the, side, side2, a, b, c, d); kept_(); }
 API(photograph) int photograph(int which) { return (int)cv_fn_draw_photograph(the, which); }
+API(person) int person(int n, int m) { keeping(); int r = (int)cv_fn_draw_person(the, taken(0, n), taken(1, m)); kept_(); return r; }
+API(person_picture) int person_picture(int key, int which) { return (int)cv_fn_draw_person_picture(the, key, which); }
 API(cleared) void cleared(void) { keeping(); cv_fn_draw_cleared(the); kept_(); }
 API(model) void model(int k, int reach, int n) { keeping(); cv_fn_draw_model(the, k, reach, taken(0, n)); kept_(); }
 /* The first six numbers of the second list are given back in it. */
