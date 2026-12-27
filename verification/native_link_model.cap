@@ -143,3 +143,28 @@ test "native linker rejects invalid bytes and symbol count one over limit" {
     NativeLinkResult over = native_link_image(image, symbols, fixups);
     assert(!over.ok && over.bytes.len() == 0);
 }
+
+test "native linker accepts 1,024 fixups and 1,048,576 bytes, and not one more (I06 N01)" {
+    List<int> image = new List<int>();
+    for (int i = 0; i < 4100; i += 1) { image.push(0); }
+    List<NativeSymbol> symbols = new List<NativeSymbol>();
+    symbols.push(new NativeSymbol{id: 0, offset: 0});
+    List<NativeFixup> fixups = new List<NativeFixup>();
+    for (int i = 0; i < 1024; i += 1) { fixups.push(new NativeFixup{field: i * 4, symbol: 0}); }
+    NativeLinkResult most = native_link_image(image, symbols, fixups);
+    assert(most.ok && most.bytes.len() == 4100);
+    assert(most.bytes[4092] == 0 && most.bytes[4093] == 240 && most.bytes[4094] == 255);
+    fixups.push(new NativeFixup{field: 4096, symbol: 0});
+    NativeLinkResult more = native_link_image(image, symbols, fixups);
+    assert(!more.ok && more.bytes.len() == 0);
+
+    while (image.len() < 1048576) { image.push(0); }
+    List<NativeFixup> last = new List<NativeFixup>();
+    last.push(new NativeFixup{field: 1048572, symbol: 0});
+    NativeLinkResult largest = native_link_image(image, symbols, last);
+    assert(largest.ok && largest.bytes.len() == 1048576);
+    assert(largest.bytes[1048572] == 0 && largest.bytes[1048574] == 240 && largest.bytes[1048575] == 255);
+    image.push(0);
+    NativeLinkResult larger = native_link_image(image, symbols, last);
+    assert(!larger.ok && larger.bytes.len() == 0);
+}

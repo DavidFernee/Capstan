@@ -129,3 +129,16 @@ test "native ELF64 rejects negative byte and entry atomically in stack profile" 
     assert(!end_entry.ok && end_entry.bytes.len() == 0);
     assert(code[0] == 144 && code[1] == 195);
 }
+
+test "native ELF64 writes an image of 1,048,752 bytes and not one byte more (I06 N05)" {
+    List<int> code = new List<int>();
+    for (int i = 0; i < 1048576; i += 1) { code.push(144); }
+    NativeElfImage largest = native_elf64_image_with_stack(code, 1048575, true);
+    assert(largest.ok && largest.bytes.len() == 1048752);
+    // The file size field of the loaded segment, and the entry at the last byte (0x5000af).
+    assert(largest.bytes[96] == 176 && largest.bytes[97] == 0 && largest.bytes[98] == 16 && largest.bytes[99] == 0);
+    assert(largest.bytes[24] == 175 && largest.bytes[25] == 0 && largest.bytes[26] == 80 && largest.bytes[27] == 0);
+    code.push(144);
+    NativeElfImage larger = native_elf64_image_with_stack(code, 0, true);
+    assert(!larger.ok && larger.bytes.len() == 0);
+}

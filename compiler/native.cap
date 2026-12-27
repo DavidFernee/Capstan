@@ -271,6 +271,34 @@ export bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int
     return true;
 }
 
+// Whether every rel32 field lies inside the code, no two share a byte, and every target is a byte of
+// the code (I06 section 4, as native_link_image checks for the direct backend). The fields are not in
+// order (frame_finish patches one behind the others), so the bytes taken are kept as bits, 32 to a word.
+bool nx_fixups_apart(Ctx ctx, int size, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
+    List<int> taken = new List<int>();
+    for (int w = 0; w < size; w += 32) { taken.push(0); }
+    for (int q = 0; q < fix_at.len(); q += 1) {
+        int field = fix_at[q];
+        if (field < 0 || field > size - 4) {
+            report(ctx, 0, 0, true, "", "native backend: a code fixup is outside the code (internal error)");
+            return false;
+        }
+        if (lab_pos[fix_lab[q]] >= size) {
+            report(ctx, 0, 0, true, "", "native backend: a code label is outside the code (internal error)");
+            return false;
+        }
+        for (int i = field; i < field + 4; i += 1) {
+            int bit = 1 << (i % 32);
+            if ((taken[i / 32] & bit) != 0) {
+                report(ctx, 0, 0, true, "", "native backend: two code fixups overlap (internal error)");
+                return false;
+            }
+            taken[i / 32] = taken[i / 32] | bit;
+        }
+    }
+    return true;
+}
+
 export bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
     for (int q = 0; q < fix_at.len(); q += 1) {
         int target = lab_pos[fix_lab[q]];
@@ -283,6 +311,7 @@ export bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List
             return false;
         }
     }
+    if (!nx_fixups_apart(ctx, code.len(), fix_at, fix_lab, lab_pos)) { return false; }
     for (int q2 = 0; q2 < fix_at.len(); q2 += 1) {
         if (!nx_patch_code_fixup(ctx, code, fix_at[q2], lab_pos[fix_lab[q2]], fix_at[q2] + 4)) { return false; }
     }

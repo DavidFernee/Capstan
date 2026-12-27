@@ -122,3 +122,61 @@ test "direct ELF reads call arguments before writing an aliased destination" {
     CCAMDirectResult image = ccam_direct_elf(functions, 0, 10);
     assert(!image.ok && image.bytes.len() == 0 && image.error == "uninitialised_register");
 }
+
+// `count` instructions that end in a return, for a function that is only counted.
+List<CCAMInstruction> direct_counted_code(int count) {
+    List<CCAMInstruction> code = new List<CCAMInstruction>();
+    CCAMInstruction assign = ccam_instruction(CCAM_OP_CONST_I);
+    assign.dst = 0;
+    for (int i = 0; i < count - 1; i += 1) { code.push(assign); }
+    CCAMInstruction terminal = ccam_instruction(CCAM_OP_RET);
+    terminal.lhs = 0;
+    code.push(terminal);
+    return code;
+}
+
+test "direct ELF accepts 256 labels in all its functions and rejects 257 (I06 N04)" {
+    List<int> types = new List<int>();
+    types.push(CCAM_TYPE_INT);
+    // Each function has a label for every instruction and four more.
+    List<CCAMFunction> functions = direct_test_program(direct_counted_code(100), types);
+    for (int i = 0; i < 2; i += 1) {
+        functions.push(new CCAMFunction{
+            name: "helper", register_types: types, parameter_count: 0,
+            return_type: CCAM_RETURN_INT, instructions: direct_counted_code(72),
+            call_sites: new List<CCAMCallSite>()
+        });
+    }
+    functions[1].name = "helper_one";
+    assert(ccam_validate_multi_function(functions, 0).ok);
+    CCAMDirectResult most = ccam_direct_elf(functions, 0, 1000);
+    assert(most.ok && most.bytes.len() > 176);
+    functions[2].instructions = direct_counted_code(73);
+    assert(ccam_validate_multi_function(functions, 0).ok);
+    CCAMDirectResult more = ccam_direct_elf(functions, 0, 1000);
+    assert(!more.ok && more.error == "unsupported_direct_profile" && more.bytes.len() == 0);
+}
+
+string direct_letters(int count) {
+    string text = "a";
+    while (text.len() < count) { text = text + text; }
+    return text.slice(0, count);
+}
+
+// The largest programs of this profile do not reach half the image ceiling of 1,048,752 bytes: the
+// most labels, all but four of them traps, each with a result record that carries the longest name
+// and the longest reason. The ceiling itself is tested where it is checked, in native_elf64.cap.
+test "direct ELF images of the longest names and reasons stay below half the ceiling (I06 N05)" {
+    List<int> types = new List<int>();
+    types.push(CCAM_TYPE_INT);
+    CCAMInstruction trap = ccam_instruction(CCAM_OP_TRAP);
+    trap.reason = direct_letters(64);
+    List<CCAMInstruction> code = new List<CCAMInstruction>();
+    for (int i = 0; i < CCAM_DIRECT_INSTRUCTION_LIMIT; i += 1) { code.push(trap); }
+    List<CCAMFunction> functions = direct_test_program(code, types);
+    functions[0].name = direct_letters(CCAM_MAX_FUNCTION_NAME_BYTES);
+    CCAMDirectResult largest = ccam_direct_elf_with_record(functions, 0, 1000, true);
+    assert(largest.ok && largest.bytes.len() > 176 && largest.bytes.len() < 524376);
+    functions[0].name = direct_letters(CCAM_MAX_FUNCTION_NAME_BYTES + 1);
+    assert(!ccam_direct_elf_with_record(functions, 0, 1000, true).ok);
+}

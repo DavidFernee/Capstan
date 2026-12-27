@@ -42,6 +42,7 @@ test "production rel32 rejects outside endpoints without patching" {
 test "production fixup batch rejects late errors without partial patches" {
     Ctx ctx = rel32_context();
     List<int> code = rel32_bytes();
+    code.push(170);   // so that position 10, a target below, is a byte of the code
     List<int> positions = new List<int>();
     positions.push(1);
     positions.push(5);
@@ -64,6 +65,49 @@ test "production fixup batch rejects late errors without partial patches" {
     assert(nx_patch_code_fixups(ctx, code, positions, labels, targets));
     assert(code[0] == 170 && code[1] == 5 && code[2] == 0 && code[3] == 0 && code[4] == 0);
     assert(code[5] == 0 && code[6] == 0 && code[7] == 0 && code[8] == 0 && code[9] == 170);
+}
+
+// Tries two fixups, at `first` and `second`, to labels at `target` and 0, in ten bytes of code.
+string rel32_pair(int first, int second, int target) {
+    Ctx ctx = rel32_context();
+    List<int> code = rel32_bytes();
+    List<int> positions = new List<int>();
+    positions.push(first);
+    positions.push(second);
+    List<int> labels = new List<int>();
+    labels.push(0);
+    labels.push(1);
+    List<int> targets = new List<int>();
+    targets.push(target);
+    targets.push(0);
+    bool ok = nx_patch_code_fixups(ctx, code, positions, labels, targets);
+    if (ok) {
+        if (ctx.diags.len() != 0 || rel32_unchanged(code)) { return "accepted, but not cleanly"; }
+        return "";
+    }
+    if (!rel32_unchanged(code) || ctx.diags.len() != 1 || !ctx.diags[0].error) {
+        return "refused, but not cleanly";
+    }
+    return ctx.diags[0].msg;
+}
+
+test "production fixups may not overlap or leave the code (I06 N02)" {
+    string overlap = "native backend: two code fixups overlap (internal error)";
+    string field = "native backend: a code fixup is outside the code (internal error)";
+    string label = "native backend: a code label is outside the code (internal error)";
+    assert(rel32_pair(0, 4, 9) == "");
+    assert(rel32_pair(6, 2, 9) == "");
+    assert(rel32_pair(6, 0, 0) == "");
+    for (int by = 0; by < 4; by += 1) {
+        assert(rel32_pair(2, 2 + by, 9) == overlap);
+        assert(rel32_pair(2 + by, 2, 9) == overlap);
+    }
+    assert(rel32_pair(0, 7, 9) == field);
+    assert(rel32_pair(7, 0, 9) == field);
+    assert(rel32_pair(0, -1, 9) == field);
+    assert(rel32_pair(0, 100, 9) == field);
+    assert(rel32_pair(0, 4, 10) == label);
+    assert(rel32_pair(0, 4, 1000) == label);
 }
 
 test "native image ceilings hold at their limits and refuse one more" {

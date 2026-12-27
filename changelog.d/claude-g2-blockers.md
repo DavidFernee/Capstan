@@ -12,6 +12,10 @@
   It now fixes every header field, wants the data at the first page after the code with zero bytes
   between, refuses bytes after the data, and refuses a symbol map with a malformed line or no function
   (`tests/native/check_image.py`: 1,045 changed images and maps; the earlier checker fails 327).
+- **The native backend refuses jump distances that overlap or lie outside the code** (interface I06,
+  F03), as the direct backend's linker does; no program's image changes. New tests hold the linker's,
+  the label and the image limits at their exact values, and `tests/native/rel32_boundaries.py` has
+  objdump confirm that every direct call and jump in the compiler's own image goes to an instruction.
 - **A direct native image is bound by digest to what it was made from**
   (`docs/architecture/CCAM-BINDING.md`): its sources, import manifest, options, checker, target
   contract, CCAM program and budget. `tools/ccam_binding.py` computes every digest again before the
