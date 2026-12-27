@@ -54,7 +54,7 @@ said=$("$N/build/pinch" 1); echo "$said"; case $said in *FAIL*) bad=1;; esac
 # The orchestra, one instrument to a program, four at a time.
 seq 0 14 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
 # String players at a sheet of music: two of Haydn's, and one of our own that is played.
-for s in "haydn-op76-3-theme theme" "haydn-op76-1-opening opening" "plucked plucked" "repeats repeats" "bach-bwv1007-prelude prelude" "bach-bwv1009-bourree bourree" "bach-bwv1007-sarabande sarabande"; do said=$(python3 -I bin/capstan-launch "$N/build/strung_checks" "$N/scores/${s% *}.xml" "${s#* }") || bad=1; printf '%s\n' "$said" | grep -v ' cost ' || bad=1; done
+for s in "haydn-op76-3-theme theme" "haydn-op76-1-opening opening" "plucked plucked" "repeats repeats" "bach-bwv1007-prelude prelude" "bach-bwv1009-bourree bourree" "bach-bwv1007-sarabande sarabande" "bach-bwv1009-bourree fingers"; do said=$(python3 -I bin/capstan-launch "$N/build/strung_checks" "$N/scores/${s% *}.xml" "${s#* }") || bad=1; printf '%s\n' "$said" | grep -v ' cost ' || bad=1; done
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
