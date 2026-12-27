@@ -41,3 +41,19 @@
 - Keel athletes: nobody can be drawn round the body rules any more. People placed bone by bone, and the bones a web page or a game is sent, are put right like poses, and the only way round it has to be asked for in plain words.
   `lib/recording.cap` keeps a whole recorded movement to what a body can do, smoothly, before it is handed to another program.
 - Keel athletes: feet bend at the ball in running, walking, turning and getting up, not only in a jump.
+- Keel athletes: turning right round is done on a foot. Somebody running or backing away counts their steps in, plants the foot on the side they came towards well out, sinks over it, and has the other down before it leaves; both feet
+  used to be off the ground there. In tight turns the legs no longer cross, a foot is never put down further off than they can reach without sitting, a free foot does not drag its toes, and heads turn back by the same side as the hips.
+  `lib/drills.cap` has an eleventh drill, the spider run tennis players do. Over twenty-two sessions three things are left that no body can do, from twenty.
+- Keel athletes: people turn and stop no harder than the ground lets them. `lib/possible.cap` only looked for that in movements sampled coarsely, so it had missed it in every drill; looking properly found about a hundred in fifty-five
+  sessions, and two are left. Beside a mark they turn back over, the foot has the chest to turn as well as the hips, so they brake sooner and leave it more gently. Setting off sideways they no longer sink nearly to the ground, and a
+  step that lands late lands further on. A match is also told of hips that drop faster than a fall and of running in a crouch.
+- Keel athletes: the throw's back foot lands side on, and the leading leg swings where the hips face. A fast bowler's arm no longer passes through the belly, a rugby pass is thrown without the legs going through each other, and the hips
+  no longer bounce as a spiker plants both feet. Over the seventeen sports moves 50 things that no body can do are asked for, from 66.
+- Keel athletes: feet no longer slide in a golf drive, a hockey hit, a baseball swing, a cover drive, a forehand or a serve, where they went up to 20 cm. A movement can say where each foot stands, and the hips and legs are
+  worked out from that; a server leaves the ground and comes down as a thrown body does. Their arms keep clear of the body and within their joints. A foot swinging through after a landing is held clear of the ground until it lands.
+  Over the seventeen sports moves 23 things that no body can do are asked for, from 50, and 6 are left once a body has done its best with them, from 16.
+- Keel athletes: kicks, marks, headers, bowling and spikes are held up by their own weight. Off the ground it is the middle of the body that falls freely, so the hips shift as the arms swing and the trunk bends; a leg that lands gives until
+  it has stopped the fall, and then lifts. A leg passes clear of the one that is stood on. Over the seventeen sports moves 2 things that no body can do are asked for, from 23, and none are left once a body has done its best with them.
+- Keel: the front door for athletes (`research/keel/doors/athletes.cap`) lets a game send somebody anywhere as they go, watching something else, and gives their breath, how tired they are, where their hands are, how two people make
+  room for each other, squads for twenty-three places in a team, and a sport's own drills. Five people sent about for eleven seconds each do one thing no body can.
+- Keel athletes: the gym's squat, lunge, stretches and lifts are there for every sport (`lib/squats.cap`, `lib/stretches.cap`, `training/lifts.cap`).

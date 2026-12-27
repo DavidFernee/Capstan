@@ -1,6 +1,6 @@
 // Keel cycle: written. A rider and a bicycle written out, so that a program without this library can put a hundred of them on a road.
 //
-//   write_rider(o,rider,machine,camera,triangles);     KFM1: 48 poses of 64 bones, then one body whose corners know the bones they follow
+//   write_rider(o,rider,machine,camera,[triangles]);   KFM1: 48 poses of 66 bones, then one body whose corners know the bones they follow
 //   write_bicycle(o,machine,livery,camera,ring,cog,triangles);   KBK1: the parts, each about its own pivot
 //
 // Places are 1/32 mm from the ground under the bottom bracket; +z is forward and +x the rider's left. Step k is k/24 of a turn, and at 0 the left pedal is forward and level.
@@ -20,30 +20,30 @@ export const int WRITTEN_FRAME=0;export const int WRITTEN_FORK=1;export const in
 // The crank as the rest of this library has it, from the right crank straight up.
 export int crank_at(int step){return (Q_TURN/4*3+Q_TURN/STEPS_ROUND*step)%Q_TURN;}
 void mark_(Flock_ f,int from,Carved c,int part,int as_){int base=from;for(int t=0;t<c.of_.len();t+=1){if(c.of_[t]==part){for(int q=0;q<3;q+=1){int v=base+c.tri[t*3+q];f.of_[v]=as_;f.ink[v]=0;}}}}
-// As few triangles as asked: a coarser and coarser cube, until there are.
-Flock_ no_more_than(Flock_ f,int most){if(f.tri.len()/3<=most){return f;}int lo=PER_MM;int hi=130*PER_MM;Flock_ best=thinned(f,hi);for(int i=0;i<9;i+=1){int mid=(lo+hi)/2;Flock_ o=thinned(f,mid);if(o.tri.len()/3<=most){hi=mid;best=o;}else{lo=mid;}}return best;}
+// As few triangles as asked, by keel-athletes' lib/ease: what is missed least goes first, and a little more is allowed each time round until there are. to: which corner each of the old ones is now, or -1.
+struct Fewer_ { Flock_ f;List<int> to; }
+Fewer_ no_more_than(Flock_ f,int most){int n=f.of_.len();List<int> to=new List<int>(n,-1);List<int> tag=new List<int>();for(int v=0;v<n;v+=1){int k=f.of_[v]*2;if(f.hair[v]){k+=1;}tag.push(k);}
+    Easing e=easing(f.pos,f.nor,f.ink,tag,f.tri);e.loose=most<FROM_AFAR_;e.count_();int by=2*PER_MM;while(e.tri.len()/3>most&&by<=128*PER_MM){e.ease(by,LONGEST_*PER_MM,most);by=by*4;}
+    Flock_ o=flock_();for(int t=0;t<e.own.len();t+=1){int v=e.own[t];if(to[v]<0){to[v]=o.of_.len();for(int q=0;q<3;q+=1){o.pos.push(f.pos[v*3+q]);o.nor.push(f.nor[v*3+q]);}for(int q=0;q<4;q+=1){o.bone.push(f.bone[v*4+q]);o.share.push(f.share[v*4+q]);}o.ink.push(f.ink[v]);o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);o.piece.push(f.piece[v]);}o.tri.push(to[v]);}
+    return new Fewer_{f:o,to:to};}
+const int FROM_AFAR_=3000;const int LONGEST_=160;                  // below so many triangles somebody is so far off that holes may close; no side is longer than so many mm
 void put_by_(Flock_ f,P3 by){for(int i=0;i<f.pos.len();i+=3){f.pos[i]=f.pos[i]+by.x;f.pos[i+1]=f.pos[i+1]+by.y;f.pos[i+2]=f.pos[i+2]+by.z;}}
 void word_(Sender o,int v){o.bytes(v+2147483648,4);}
-export void write_rider(Sender o,Rider w,Machine m,Camera_ c,int most){
-    o.bytes(0x314D464B,4);o.bytes(STEPS_ROUND*2,2);o.bytes(0,2);o.bytes(28,2);int back=-m.cranks_at.z;
-    for(int i=0;i<STEPS_ROUND*2;i+=1){Rig g=posed_(w,m,i);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}
-    o.bytes(700,2);Flock_ all_=flock_();Flock_ short_=flock_();P3 brow=w.rest.head.o;List<Borne_> seen=new List<Borne_>();List<int> eyes=new List<int>();
+// most: how many triangles each copy may have, the most first, for each is made from the one before. One file for each, one after the other.
+export void write_rider(Sender o,Rider w,Machine m,Camera_ c,List<int> most){
+    Flock_ all_=flock_();Flock_ short_=flock_();P3 brow=w.rest.head.o;List<Borne_> seen=new List<Borne_>();
     for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int stuff=e.f.parts[0].matter;if(stuff==OF_HAIR&&!w.tailed(i)){gather_in_(short_,e,c,brow,-1,-1,-1);continue;}if(stuff==OF_EYEBALL){e=front_of_(e,w.rest.head.z);}else if(stuff==OF_HAIR){e=solid_tail_(e);}
-        int from=all_.of_.len();gather_in_(all_,e,c,brow,w.jersey,w.shorts,-1);if(i==w.helmet){mark_(all_,from,e.f,0,3);}seen.push(e);List<int> hem=new List<int>();if((all_.of_.len()>from&&(all_.of_[from]==1||all_.of_[from]==2))||i==w.helmet){hem=open_edge(e.f);}for(int v=from;v<all_.of_.len();v+=1){int fine=1000;if(hem.len()>0&&hem[(v-from)*2]>=0){fine=400;if(i==w.helmet||e.f.pos[(v-from)*3+1]>brow.y-300*PER_MM){fine=300;}}if(stuff==OF_SKIN&&all_.bone[v*4]!=OF_HEAD_&&e.f.pos[(v-from)*3+1]>brow.y-260*PER_MM&&m_abs(e.f.pos[(v-from)*3]-brow.x)<130*PER_MM){fine=350;}if(i==w.straps){fine=300;}          // a collar and a helmet are told by their edges, the neck must reach under the one, and a strap is narrow
-        if(stuff==OF_EYEBALL){fine=140;eyes.push(v);}else if(all_.of_[v]==4&&all_.bone[v*4]==OF_HEAD_){fine=520;}all_.fine.push(fine);}}
-    finer_about_(all_,eyes,w.rest.head);painted_with_(all_,short_);Flock_ few=no_more_than(all_,most);even_cloth_(few);send_flock_(o,few);send_gives_(o,w,m,few,seen);}
-// A corner that several have become follows the bones of the first of them, so the jersey's are evened out once more; not where it ends.
-void even_cloth_(Flock_ f){int n=f.of_.len();Table_ t=pairs_(f.tri.len()+16);List<bool> free=new List<bool>();for(int v=0;v<n;v+=1){free.push(f.of_[v]==1);}for(int e=0;e<f.tri.len();e+=1){t.put(f.tri[e]+1,f.tri[e/3*3+(e+1)%3]+1,1);}
-    for(int e=0;e<f.tri.len();e+=1){int a=f.tri[e];int b=f.tri[e/3*3+(e+1)%3];if(t.find(b+1,a+1)<0){free[a]=false;free[b]=false;}}shares_evened(f.tri,f.bone,f.share,free,30);}
+        int from=all_.of_.len();gather_in_(all_,e,c,brow,w.jersey,w.shorts,-1);if(i==w.helmet){mark_(all_,from,e.f,0,3);}seen.push(e);}
+    painted_with_(all_,short_);Fewer_ few=no_more_than(all_,most[0]);
+    for(int i=0;i<most.len();i+=1){if(i>0){Fewer_ next=no_more_than(few.f,most[i]);for(int v=0;v<few.to.len();v+=1){if(few.to[v]>=0){few.to[v]=next.to[few.to[v]];}}few.f=next.f;}send_poses_(o,w,m);o.bytes(700,2);send_flock_(o,few.f);send_gives_(o,w,m,few,seen);}}
+void send_poses_(Sender o,Rider w,Machine m){
+    o.bytes(0x314D464B,4);o.bytes(STEPS_ROUND*2,2);o.bytes(0,2);o.bytes(28,2);int back=-m.cranks_at.z;
+    for(int i=0;i<STEPS_ROUND*2;i+=1){Rig g=posed_(w,m,i);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}}
 // What of an eye can be seen between its lids: the front of it. The rest would only take triangles.
 Borne_ front_of_(Borne_ e,P3 ahead){Carved o=carved();for(int i=0;i<e.f.parts.len();i+=1){o.parts.push(e.f.parts[i]);}List<int> now=new List<int>(e.f.pos.len()/3,-1);List<int> bone=new List<int>();List<int> share=new List<int>();
     for(int t=0;t<e.f.of_.len();t+=1){int least=1<<30;for(int q=0;q<3;q+=1){int v=e.f.tri[t*3+q]*3;least=m_min(least,(e.f.nor[v]*(ahead.x>>10)+e.f.nor[v+1]*(ahead.y>>10)+e.f.nor[v+2]*(ahead.z>>10))>>10);}if(least<6500){continue;}
         for(int q=0;q<3;q+=1){int v=e.f.tri[t*3+q];if(now[v]<0){now[v]=o.pos.len()/3;for(int k=0;k<3;k+=1){o.pos.push(e.f.pos[v*3+k]);o.nor.push(e.f.nor[v*3+k]);o.grain.push(e.f.grain[v*3+k]);}for(int k=0;k<4;k+=1){bone.push(e.bone[v*4+k]);share.push(e.share[v*4+k]);}}o.tri.push(now[v]);}o.of_.push(e.f.of_[t]);}
     size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
-// About the eyes and the mouth a face is told by a millimetre or two, so its corners are kept closer together there.
-void finer_about_(Flock_ f,List<int> eyes,At_ head){int n=f.of_.len();List<P3> mid=new List<P3>();P3 a=p3(0,0,0);P3 b=p3(0,0,0);int na=0;int nb=0;for(int i=0;i<eyes.len();i+=1){P3 p=head.back(p3(f.pos[eyes[i]*3],f.pos[eyes[i]*3+1],f.pos[eyes[i]*3+2]));if(p.x>0){a=plus(a,p);na+=1;}else{b=plus(b,p);nb+=1;}}if(na==0||nb==0){return;}
-    mid.push(p3(a.x/na,a.y/na,a.z/na));mid.push(p3(b.x/nb,b.y/nb,b.z/nb));P3 mouth=p3((mid[0].x+mid[1].x)/2,(mid[0].y+mid[1].y)/2-(mid[0].x-mid[1].x)*105/100,(mid[0].z+mid[1].z)/2);int wide=mid[0].x-mid[1].x;          // a mouth lies about as far below the eyes as they are apart
-    for(int v=0;v<n;v+=1){if(f.fine[v]!=520){continue;}P3 p=head.back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));if(p.z<mid[0].z-wide/2){if(p.y>mid[0].y){f.fine[v]=1000;}continue;}for(int i=0;i<2;i+=1){if(m_abs(p.x-mid[i].x)<wide*30/100&&m_abs(p.y-mid[i].y)<wide*19/100){f.fine[v]=250;}}if(m_abs(p.x)<wide*50/100&&m_abs(p.y-mouth.y)<wide*28/100){f.fine[v]=330;}}}
 // Short hair, brows and stubble are strands a tenth of a millimetre wide. Joined into a few triangles they would be dark splinters standing on the face, so their colour goes into the skin they
 // cover, as much of it as they cover, and the strands themselves are left out.
 const int SMEAR_=80;                                               // how wide a cube their colour is gathered in: 2.5 mm
@@ -61,17 +61,17 @@ Borne_ solid_tail_(Borne_ e){Carved o=carved();for(int i=0;i<e.f.parts.len();i+=
     size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
 // The same rig a pose is written from, before it is moved to the bracket.
 Rig posed_(Rider w,Machine m,int i){Riding r=riding();r.g.crank=crank_at(i%STEPS_ROUND);if(i>=STEPS_ROUND){r.up=1024;}return w.rig_on(m,r);}
-// A corner that several have become moves as they do on the whole.
-void send_gives_(Sender o,Rider w,Machine m,Flock_ f,List<Borne_> seen){int things=giving(w.w.b,w.w.rest,w.w.rest).len();int n=f.of_.len();List<int> sum=new List<int>(n*things*6,0);List<int> many=new List<int>(n,0);int base=0;bool same=f.became.len()==0;
-    for(int i=0;i<seen.len();i+=1){Borne_ e=seen[i];int c=e.f.pos.len()/3;for(int k=0;k<c;k+=1){int to=base+k;if(!same){to=f.became[to];}many[to]=many[to]+1;}
-        for(int t=0;t<e.gives.len();t+=1){List<int> g=e.gives[t];for(int k=0;k+6<g.len();k+=7){int to=base+g[k]/3;if(!same){to=f.became[to];}int at_=(to*things+t)*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+g[k+1+q];}}}base+=c;}
-    List<int> kept=new List<int>();for(int v=0;v<n;v+=1){for(int t=0;t<things;t+=1){int at_=(v*things+t)*6;int most=0;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]/(m_max(many[v],1)*16);if(q<3){most=m_max(most,m_abs(sum[at_+q]));}}if(most>=LEAST_GIVEN){kept.push(v*things+t);}}}
+void send_gives_(Sender o,Rider w,Machine m,Fewer_ few,List<Borne_> seen){int things=giving(w.w.b,w.w.rest,w.w.rest).len();int n=few.f.of_.len();List<int> sum=new List<int>(n*things*6,0);int base=0;
+    for(int i=0;i<seen.len();i+=1){Borne_ e=seen[i];for(int t=0;t<e.gives.len();t+=1){List<int> g=e.gives[t];for(int k=0;k+6<g.len();k+=7){int to=few.to[base+g[k]/3];if(to<0){continue;}int at_=(to*things+t)*6;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]+g[k+1+q];}}}base+=e.f.pos.len()/3;}
+    List<int> kept=new List<int>();for(int v=0;v<n;v+=1){for(int t=0;t<things;t+=1){int at_=(v*things+t)*6;int most=0;for(int q=0;q<6;q+=1){sum[at_+q]=sum[at_+q]/16;if(q<3){most=m_max(most,m_abs(sum[at_+q]));}}if(most>=LEAST_GIVEN){kept.push(v*things+t);}}}
     o.bytes(0x3156474B,4);o.bytes(things,2);for(int i=0;i<STEPS_ROUND*2;i+=1){List<int> l=giving(w.w.b,w.w.rest,posed_(w,m,i));for(int t=0;t<things;t+=1){o.bytes(m_clamp(l[t]+32768,0,65535),2);}}
     o.bytes(kept.len(),4);for(int i=0;i<kept.len();i+=1){o.bytes(kept[i]/things,3);o.byte_(kept[i]%things);for(int q=0;q<6;q+=1){o.bytes(m_clamp(sum[kept[i]*6+q]+32768,0,65535),2);}}}
-void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most));}
+void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most).f);}
 // The fork and bars with both levers let go: in a file they are one thing.
 List<Carved> forked_(Machine m){List<Carved> l=just_(m.fork);for(int i=0;i<2;i+=1){l.push(m.levers[i]);}return l;}
 List<Carved> just_(Carved a){List<Carved> l=new List<Carved>();l.push(a);return l;}
+// The same chain some half links further on, in the gear it is in: for a bicycle that is drawn without working its chain out again.
+LaidChain chain_later(LaidChain l,int halves){List<P3> pins=new List<P3>();int n=l.pins.len();for(int i=0;i<n;i+=1){P3 a=l.pins[(i+halves/2)%n];P3 b=l.pins[(i+halves/2+1)%n];if(halves%2==0){pins.push(a);}else{pins.push(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));}}return new LaidChain{pins:pins,path:l.path,base:l.base,cassette:l.cassette,guide:l.guide};}
 // most: how many triangles the whole of it may have, more or less.
 export void write_bicycle(Sender o,Machine m,Livery v,Camera_ c,int ring,int cog,int most){
     o.bytes(0x314B424B,4);for(int i=0;i<STEPS_ROUND;i+=1){int k=crank_at(i);word_(o,q_to(rocked(k,1024),WHOLE));word_(o,q_to(pedal_lies(k,0),WHOLE));word_(o,q_to(pedal_lies(k,1),WHOLE));}o.byte_(11);

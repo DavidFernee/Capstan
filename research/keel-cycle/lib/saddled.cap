@@ -69,10 +69,10 @@ void webbing_(Carved f,int part,At_ h,List<P3> l,List<P3> n,int half,int thick){
             if(i>0){f.face_(part,was0,k0,was1,false);f.face_(part,was1,k0,k1,false);}was0=k0;was1=k1;}}}
 export const int TAIL_RINGS=10;
 // Long hair, tied low at the nape under the helmet's edge and hanging down the back of the neck. It goes with the head at its root and with the chest at its end.
-Borne_ tail_of(Rig r,int per,int rgb,int seed){
+Borne_ tail_of(Rig r,int per,int rgb,int seed,List<P3> skin){int nape=60*per;for(int i=0;i<skin.len();i+=1){P3 q=skin[i];if(m_abs(q.x)<15*per&&m_abs(q.y+24*per)<6*per){nape=m_max(nape,-q.z);}}
     Carved f=carved();int part=f.part(OF_HAIR,rgb,seed);f.parts[part].seed=seed;At_ h=r.head;List<int> bone=new List<int>();List<int> share=new List<int>();int last=TAIL_RINGS-1;
     for(int i=0;i<420;i+=1){int way_=chance_(seed+i,3,WHOLE_TURN);int out=whole_root_(chance_(seed+i,4,1000000));int long_=170+chance_(seed+i,5,70);int g0=chance_(seed+i,6,1000);P3 c=p3((turn_cosine_(way_)*out/1000)>>10,0,(turn_sine_(way_)*out/1000)>>10);int side=(chance_(seed+i,7,3)-1);
-        for(int k=0;k<=last;k+=1){int t=k*1000/last;int wide=7+m_min(k,3)*3-t*7/1000;int x=c.x*wide*per/1024+side*per*t/500;int y=-34*per-long_*per*t/1000;int z=-104*per-(m_min(t,300)*20*per/300)+c.z*wide*per/1024;P3 at_=h.put(x,y,z);P3 run=h.way(0,-WHOLE,0);
+        for(int k=0;k<=last;k+=1){int t=k*1000/last;int wide=7+m_min(k,3)*3-t*7/1000;int x=c.x*wide*per/1024+side*per*t/500;int y=-24*per-long_*per*t/1000;int z=-nape-2*per-(m_min(t,300)*20*per/300)+c.z*wide*per/1024;P3 at_=h.put(x,y,z);P3 run=h.way(0,-WHOLE,0);
             for(int e=0;e<2;e+=1){P3 v=along_by(at_,h.x,(2*e-1)*per/2);f.pos.push(v.x);f.pos.push(v.y);f.pos.push(v.z);f.nor.push(run.x>>6);f.nor.push(run.y>>6);f.nor.push(run.z>>6);f.grain.push(g0);f.grain.push(m_min(200+t,1000));f.grain.push(0);bone.push(OF_HEAD_);bone.push(2);bone.push(0);bone.push(0);int far=t*1024/1000;share.push(1024-far);share.push(far);share.push(0);share.push(0);}
             if(k>0){int n=f.pos.len()/3;f.face_(part,n-4,n-3,n-2,false);f.face_(part,n-3,n-1,n-2,false);}}}
     size_up(f);return new Borne_{f:f,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
@@ -140,7 +140,7 @@ export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
     int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int out=b.shoulder*b.tall/2000*PER_MM-16*per;List<Edge_> u=new List<Edge_>();At_ hem=new At_{o:h.o,x:h.x,y:one_long(p3(h.y.x-h.z.x*16/100,h.y.y-h.z.y*16/100,h.y.z-h.z.z*16/100)),z:h.z};u.push(new Edge_{kind:1,f:hem,g:hem,a:68*per,b:0,c:0,d:0,r:0});          // a cyclist's hem is lower behind
     u.push(new Edge_{kind:2,f:t,g:t,a:58*per,b:sy+80*per,c:0,d:-40*per,r:0});for(int i=0;i<2;i+=1){u.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-r.arm*72/100,b:out,c:3,d:1-2*i,r:0});}
     Cast je=largest_(worn_tight(q,86,72*a.coarse/1000,p3(t.o.x-20000,t.o.y-11000,t.o.z-9000),p3(t.o.x+20000,t.o.y+14000,t.o.z+9000),u));int of_jersey=kit_(paints,0,k.jersey,k.jersey,k.jersey,0,2);edge_relaxed(je.f,40);je.f.parts[0]=stock_of(OF_CLOTH,of_jersey,0,0);
-    List<Glade> worn=new List<Glade>();worn.push(glade(sh.f));worn.push(glade(je.f));bool dressed=sh.f.of_.len()>1000&&je.f.of_.len()>1000;Sharer s=sharer(b,r);MovingPerson w=new MovingPerson{b:b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(b)};
+    List<Glade> worn=new List<Glade>();worn.push(glade(sh.f));worn.push(glade(je.f));bool dressed=sh.f.of_.len()>1000&&je.f.of_.len()>1000;Sharer s=sharer(b,r);MovingPerson w=new MovingPerson{b:b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(b),swings:none,mane:-1};
     List<P3> face_=new List<P3>();P3 need=p3(0,0,0);P3 low=p3(1<<40,0,1<<40);P3 top=p3(-(1<<40),0,-(1<<40));
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;bool shoe=false;for(int n=0;n<a.kept.len();n+=1){if(same_kept(a.kept[n].f,f)){int what=a.kept[n].what;bone=OF_HEAD_;if(what<2){shoe=true;}}}
         if(shoe){continue;}if(f.parts.len()==0||f.of_.len()==0){continue;}int m=f.parts[0].matter;if(m==OF_EYEBALL){bone=OF_HEAD_;}
@@ -152,7 +152,7 @@ export Rider rider_of(Athlete a,Sizes z,Paints paints,Colours k){
     w.l.push(borne_by(s,beyond_(sh.f,s,u,30*per,false)));Borne_ shirt=borne_by(s,je.f);for(int i=0;i<shirt.bone.len();i+=1){int j=shirt.bone[i]-FIRST_SIDE;if(j>=0&&j%SIDE_BONES==IN_HIP){shirt.bone[i]=0;}}carried_evenly(shirt,100);w.l.push(shirt);          // its hem stays with the hips when a thigh comes up
     for(int i=0;i<2;i+=1){w.l.push(borne_whole(road_shoe(b,r,i,k.shoes),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));}
     int straps=w.l.len();w.l.push(borne_whole(straps_on(r,per,face_),OF_HEAD_));
-    if(b.woman){w.l.push(tail_of(r,per,a.hair,a.l.seed));}
+    if(b.woman){w.l.push(tail_of(r,per,a.hair,a.l.seed,face_));}
     P3 mid=p3(0,38*per,(low.z+top.z)/2);need=p3(m_max(-low.x,top.x),top.y-mid.y,(top.z-low.z)/2);w.l.push(borne_whole(helmet_over(r,per,mid,need,k.helmet),OF_HEAD_));
     find_what_gives(b,r,w.l);Fit fit=fit_of(b,z);List<P3> hood=gripping(b,z,fit.chest,ROUND_HOOD);return new Rider{w:w,fit:fit,colours:k,rods:on_levers_(b,z,fit.chest,hood,0),pulling:on_levers_(b,z,fit.chest,hood,1024),rods_low:gripping(b,z,fit.chest,ROUND_DROPS),rods_round:gripping(b,z,fit.chest,ROUND_BOTTLE),open:gripping(b,z,fit.chest,ROUND_NOTHING),rest:r,jersey:of_jersey,shorts:of_shorts,helmet:w.l.len()-1,straps:straps};}
 bool same_kept(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}

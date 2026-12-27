@@ -1,0 +1,42 @@
+// Canvas: lib/canvas.cap against sums done by hand, its edges, HMS Victory's sail, and one sail like the Enterprize's.
+bool sound_(int v){return v>=0&&v<=FULL;}
+int end_of(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
+int all_canvas(int a,int b,int c){int bad=0;if(!sound_(cloth_bears(a,b,c))){bad+=1;}if(!sound_(wind_presses(a,b,c))){bad+=1;}if(!sound_(belly_curve(a,b))){bad+=1;}if(!sound_(canvas_pulls(a,belly_curve(b,c)))){bad+=1;}if(!sound_(corner_pulls(a,b))){bad+=1;}
+    int s=slit_leaves(a,b);if(s<0||s>Q_ONE){bad+=1;}int m=weather_leaves(a);if(m<0||m>Q_ONE){bad+=1;}if(!sound_(seam_bears(a,b,c))){bad+=1;}if(!sound_(splits_in(a,b,c,belly_curve(b,a)))){bad+=1;}if(!sound_(flap_speed(a,b))){bad+=1;}if(!sound_(flap_beats(a,b))){bad+=1;}if(!sound_(cloth_stiff(a,b,c))){bad+=1;}if(!sound_(snap_pull(a,b,c))){bad+=1;}if(!sound_(flogs_in(a,b,c,a))){bad+=1;}return bad;}
+int threads_of(int i){if(i==0){return 1570515;}if(i==1){return 1299385;}return 1068100;}      // g/m2 along the pull, and kN/m, in ten thousandths: T3 warp, T3 weft, T4 warp, T4 weft
+int bore_(int i){if(i==0){return 262453;}if(i==1){return 249434;}if(i==2){return 212075;}return 240943;}
+int knots_of(int metres_a_second){return q_mul(metres_a_second,qn(3600,1852));}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(words_[0]=="long"){n=100000;}int x=0;for(int i=0;i<n;i+=1){x+=all_canvas(q_int(1+i%500),qn(1+i%90,10),qn(1+i%7,100));}if(x!=0){return 1;}return 0;}
+    Proof t=proof();int half_=Q_ONE/2;int air=qn(1225,1000);int linen=cloth_bears(q_int(590),half_,LINEN_THREAD);
+    t.close_to(linen,qn(54575000,1000000),100,"linen canvas of 590 g/m2 bears, kN/m");t.close_to(cloth_bears(q_int(1109),half_,COTTON_THREAD),qn(81433978,1000000),100,"number 2/0 cotton duck comes back to the 465 lb an inch it was tested at, kN/m");
+    int push_=wind_presses(air,qn(9260000,1000000),SQUARE_SAIL);t.close_to(push_,qn(63024486,1000000),200,"push of 18 knots on a square sail, Pa");int curve=belly_curve(q_int(4),half_);t.close_to(curve,qn(4250000,1000000),100,"curve of a sail 4 m deep that bellies half a metre, m");
+    int pull=canvas_pulls(push_,curve);t.close_to(pull,qn(267854,1000000),300,"pull in it, kN/m");t.close_to(corner_pulls(q_mul(pull,qn(5,2)),qn(5,100)),qn(10419109,1000000),400,"at 50 mm from its corner, 5 m wide, kN/m");
+    t.close_to(splits_in(pull,air,SQUARE_SAIL,curve),qn(9260000,1000000),300,"and backwards, from the pull to the wind, m/s");
+    t.close_to(slit_leaves(qn(3175,100000),SLIT_OWN),qn(4452,10000),200,"airship cloth keeps what was measured with a slit of 31.75 mm");t.that(slit_leaves(0,SLIT_OWN)==Q_ONE,"whole cloth keeps all");
+    t.close_to(weather_leaves(q_int(4)),qn(107,133),100,"left after 4 months' weather, as measured");t.close_to(weather_leaves(q_int(12)),qn(50,133),100,"and after 12");
+    bool falls=true;int was=Q_ONE+1;for(int i=0;i<40;i+=1){int v=weather_leaves(qn(i,3));if(v>was){falls=false;}was=v;}t.that(falls,"more weather never makes it stronger");
+    t.close_to(seam_bears(q_int(100),q_int(300),q_int(2)),q_int(60),100,"twine of 100 N, 300 stitches a metre in two rows, kN/m");
+    // Four pulls to breaking that were found after cloth_bears was written, which was not changed for them. Threads shared out by count; strips 53 mm wide.
+    int worst=0;int all_out=0;for(int i=0;i<4;i+=1){int threads=threads_of(i);int says=cloth_bears(qn(threads,10000),Q_ONE,LINEN_THREAD);int is_=qn(bore_(i),10000);int out_=q_div(says-is_,is_);worst=q_max(worst,q_abs(out_));all_out+=q_abs(out_);println($"NOTE: linen of {threads/10000} g/m2 along the pull bore {q_to(is_,10)} tenths of a kN/m; the rule says {q_to(says,10)}");}
+    println($"NOTE: out by {q_to(all_out/4,100)}% on average, {q_to(worst,100)}% at the worst");t.that(worst<Q_ONE/4,"four linen canvases pulled apart: the rule is within a quarter of every one");
+    // Cotton duck of 526 g/m2 broke at 182 lb an inch along the warp and 180 along the fill: US Army report ADA138920, https://apps.dtic.mil/sti/tr/pdf/ADA138920.pdf (seen in a search extract).
+    int duck=cloth_bears(q_int(526),half_,COTTON_THREAD);int bore=qn(181*175127,1000000);println($"NOTE: army duck of 526 g/m2 bore {q_to(bore,10)} tenths of a kN/m; the rule, from cloth gripped over an inch, says {q_to(duck,10)}");t.that(q_abs(duck-bore)<bore/4,"army duck: the rule is within a quarter, on the strong side, as gripped tests are");
+    int stiff=cloth_stiff(q_int(590),half_,LINEN_STIFFENS);t.close_to(stiff,qn(1193076142,1000000),200,"stiffness of 590 g/m2 linen, threads straight, kN/m");int edge_=flap_speed(qn(9260000,1000000),SWING_USUAL);t.close_to(edge_,qn(5818230,1000000),200,"loose edge in 18 knots, m/s");
+    int snap=snap_pull(edge_,stiff,q_int(590));t.close_to(snap,qn(4881474,1000000),300,"the most that one snap pulls, kN/m");t.close_to(flogs_in(snap,stiff,q_int(590),SWING_USUAL),qn(9260000,1000000),300,"and backwards, to the wind, m/s");
+    t.close_to(flap_beats(q_int(15),q_int(4)),qn(1987500,1000000),200,"beats a second, 4 m deep in 15 m/s");t.that(snap>10*pull,"a snap pulls more than ten times what the same wind does steadily");
+    int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){bad+=all_canvas(end_of(i),end_of(j),end_of(k));}}}t.that(bad==0,"every formula at 216 sets of extreme arguments stays between nought and its limit");
+    t.that(belly_curve(q_int(4),0)==FULL&&splits_in(linen,air,SQUARE_SAIL,FULL)<Q_ONE,"a sail drawn quite flat would split in any breath of wind: no cloth can stay flat");
+    // HMS Victory's fore topsail, 1805: 8.5 N for each warp thread and 21.6 threads a centimetre (https://www.researchgate.net/publication/242414208), its linen now some 30% as strong as
+    // new (https://www.spectroscopyeurope.com/article/raman-spectroscopy-forensic-conservation-unique-marine-artefact-hms-victory-trafalgar-sail), both seen in search extracts.
+    int victory=qn(1836,100);int fresh=q_div(victory,qn(3,10));println($"NOTE: Victory's sail bears {q_to(victory,10)} tenths of a kN/m today and by that share bore {q_to(fresh,10)} new; canvas.cap gives new linen of 590 g/m2 {q_to(linen,10)}, {100-q_to(q_div(linen,fresh),100)}% less");
+    t.close_to(linen,fresh,120000,"new linen canvas against Victory's when new, kN/m, by quite another road");
+    // One square sail, 5 m wide and 4 m deep, about a tenth of the Enterprize's 190 m2, hung from its yard and by two corners. ASSUMED: its size, belly, cloth and four layers at the corners.
+    println("NOTE: steady wind, knots, that splits the sail | in the middle | at its corner, one layer | four layers | middle, slit 100 mm | slit 300 mm");
+    for(int k=0;k<4;k+=1){int months=4*k;if(k==2){months=9;}int left_=q_mul(linen,weather_leaves(q_int(months)));int unit_=canvas_pulls(Q_ONE,curve);int corner=corner_pulls(q_mul(unit_,qn(5,2)),qn(5,100));int more_=q_div(corner,unit_);
+        int whole_=splits_in(left_,air,SQUARE_SAIL,curve);int one_=splits_in(q_div(left_,more_),air,SQUARE_SAIL,curve);int four_=splits_in(q_div(4*left_,more_),air,SQUARE_SAIL,curve);
+        int a=splits_in(q_mul(left_,slit_leaves(qn(1,10),SLIT_OWN)),air,SQUARE_SAIL,curve);int b=splits_in(q_mul(left_,slit_leaves(qn(3,10),SLIT_OWN)),air,SQUARE_SAIL,curve);
+        println($"NOTE: after {months} months of weather | {q_to(knots_of(whole_),1)} | {q_to(knots_of(one_),1)} | {q_to(knots_of(four_),1)} | {q_to(knots_of(a),1)} | {q_to(knots_of(b),1)}");}
+    println("NOTE: least wind, knots, in which one snap could split it | usual swing | most | usual, slit 100 mm | slit 300 mm");
+    for(int k=0;k<4;k+=1){int months=4*k;if(k==2){months=9;}int left_=q_mul(linen,weather_leaves(q_int(months)));
+        println($"NOTE: after {months} months of weather | {q_to(knots_of(flogs_in(left_,stiff,q_int(590),SWING_USUAL)),1)} | {q_to(knots_of(flogs_in(left_,stiff,q_int(590),SWING_MOST)),1)} | {q_to(knots_of(flogs_in(q_mul(left_,slit_leaves(qn(1,10),SLIT_OWN)),stiff,q_int(590),SWING_USUAL)),1)} | {q_to(knots_of(flogs_in(q_mul(left_,slit_leaves(qn(3,10),SLIT_OWN)),stiff,q_int(590),SWING_USUAL)),1)}");}
+    return t.close();}

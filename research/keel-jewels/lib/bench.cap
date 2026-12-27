@@ -1,0 +1,47 @@
+// Keel jewels: bench. The jeweller's bench: metal drawn into wire, raised into petals and beaded over stones, enamel laid in it, pearls strung.
+//
+//   Jewel j=new_jewel();   j.wire(path,400,GOLD);   j.set_stone(at,out_,1500,CUT_OLD,0,BLACKENED);   j.pearl(at,3000,cream());
+//
+// Lengths are thousandths of a millimetre. x is to the right, y up, and z towards whoever looks.
+export const int GOLD=0;export const int SILVER=1;export const int BLACKENED=2;export const int PLATINUM=3;export const int ROSE_GOLD=4;export const int ENAMEL=5;export const int GLASS_ENAMEL=6;   // GLASS_ENAMEL: light comes through it, as through a window
+export const int A_TRIANGLE=0;export const int A_STONE=1;export const int A_PEARL=2;
+export struct Pearl { P3 at_;int r;int rgb;int glow; }                           // glow: how strongly its colour changes towards its edge, thousandths
+export struct SetStone { P3 at_;P3 a;P3 b;P3 up;int r;int cut;int stone;int seat; }    // three directions of the stone's own, 16384 long; seat: the metal it lies in
+export struct Jewel {
+    List<int> v;List<int> n;List<int> tri;List<int> mat;List<int> rgb;           // corners, their normals (16384), three corners to a triangle; what each is made of, and an enamel's colour
+    List<SetStone> stones;List<Pearl> pearls;List<Cut> cuts;List<Stone> kinds;
+    int point_(P3 p,P3 o){self.v.push(p.x);self.v.push(p.y);self.v.push(p.z);self.n.push(o.x);self.n.push(o.y);self.n.push(o.z);return self.v.len()/3-1;}
+    void three(int a,int b,int c,int mat_,int rgb_){self.tri.push(a);self.tri.push(b);self.tri.push(c);self.mat.push(mat_);self.rgb.push(rgb_);}
+    // A sheet through a grid of points, its normals taken from the points beside each. round: its last column joins its first.
+    void sheet_(List<P3> p,int cols,bool round,int mat_,int rgb_){
+        int rows=p.len()/cols;int base=self.v.len()/3;for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){int l=m_max(j-1,0);int r=m_min(j+1,cols-1);if(round){l=(j+cols-1)%cols;r=(j+1)%cols;}P3 across=p_sub(p[i*cols+r],p[i*cols+l]);P3 down=p_sub(p[m_min(i+1,rows-1)*cols+j],p[m_max(i-1,0)*cols+j]);self.point_(p[i*cols+j],p_unit(p_cross(shorter(across),shorter(down))));}}
+        int last=cols-1;if(round){last=cols;}for(int i=0;i+1<rows;i+=1){for(int j=0;j<last;j+=1){int k=(j+1)%cols;int a=base+i*cols+j;int b=base+i*cols+k;int c=a+cols;int d=b+cols;self.three(a,c,b,mat_,rgb_);self.three(b,c,d,mat_,rgb_);}}
+    }
+    // Wire along a path, as thick at each point as the list says (radius), closed at both ends.
+    void wire_by(List<P3> path,List<int> thick,int mat_,int rgb_){
+        int n=path.len();if(n<2){return;}int sides=10;List<P3> p=new List<P3>();P3 up=p3(0,0,16384);
+        for(int i=0;i<n;i+=1){P3 d=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));P3 a=p_unit(p_cross(d,up));if(a.x==0&&a.y==0&&a.z==0){a=p3(16384,0,0);}P3 b=p_unit(p_cross(a,d));
+            int times=1;if(i==0||i==n-1){times=3;}for(int e=0;e<times;e+=1){int r=thick[i];int on=0;if(times==3){int k=e;if(i==0){k=2-e;}on=r*(k*50)/100;if(k==1){r=r*82/100;on=r*55/100;}if(k==2){r=m_max(r*8/100,1);on=thick[i]*96/100;}if(i==0){on=-on;}}
+                for(int j=0;j<sides;j+=1){int t=j*4096/sides;int c=m_cos(t);int s=m_sin(t);p.push(p3(path[i].x+((a.x*c+b.x*s)/16384*r+d.x*on)/16384,path[i].y+((a.y*c+b.y*s)/16384*r+d.y*on)/16384,path[i].z+((a.z*c+b.z*s)/16384*r+d.z*on)/16384));}}}
+        self.sheet_(p,sides,true,mat_,rgb_);
+    }
+    void wire(List<P3> path,int r,int mat_){self.wire_by(path,new List<int>(path.len(),r),mat_,0);}
+    // A small ball of metal, such as the beads that hold a stone.
+    void bead(P3 c,int r,int mat_){List<P3> p=new List<P3>();for(int i=0;i<=5;i+=1){int a=i*2048/5;int s=m_max(m_sin(a),300);for(int j=0;j<8;j+=1){int b=j*512;p.push(p3(c.x+r*(s*m_cos(b)/16384)/16384,c.y+r*(s*m_sin(b)/16384)/16384,c.z+r*m_cos(a)/16384));}}self.sheet_(p,8,true,mat_,0);}
+    // A stone in its seat: the collar round it, and beads or claws over its edge. up: the way its table looks. claws 0: grain set, held by beads raised from the metal.
+    void set_stone(P3 at_,P3 up,int r,int cut,int stone,int seat,int claws,int turn_){
+        P3 u=p_unit(up);P3 side=p3(16384,0,0);if(m_abs(u.x)>14000){side=p3(0,16384,0);}P3 a=p_unit(p_cross(side,u));P3 b=p_unit(p_cross(u,a));int c0=m_cos(turn_);int s0=m_sin(turn_);P3 a2=p3((a.x*c0+b.x*s0)/16384,(a.y*c0+b.y*s0)/16384,(a.z*c0+b.z*s0)/16384);P3 b2=p_unit(p_cross(u,a2));self.stones.push(new SetStone{at_:at_,a:a2,b:b2,up:u,r:r,cut:cut,stone:stone,seat:seat});
+        List<P3> p=new List<P3>();int sides=20;for(int i=0;i<4;i+=1){int out_=r*103/100;int h=r*6/100;if(i==1){out_=r*112/100;}if(i==2){out_=r*113/100;h=-r*20/100;}if(i==3){out_=r*70/100;h=-r*85/100;}if(claws>0){h-=r*16/100;}for(int j=0;j<sides;j+=1){int t=j*4096/sides;p.push(self.beside_(at_,a2,b2,u,out_,t,h));}}self.sheet_(p,sides,true,seat,0);
+        if(claws==0){for(int j=0;j<4;j+=1){self.bead(self.beside_(at_,a2,b2,u,r*103/100,j*1024+500,r*10/100),r*15/100,seat);}return;}
+        for(int j=0;j<claws;j+=1){int t=j*4096/claws+300;List<P3> l=new List<P3>();l.push(self.beside_(at_,a2,b2,u,r*80/100,t,-r*90/100));l.push(self.beside_(at_,a2,b2,u,r*110/100,t,-r*20/100));l.push(self.beside_(at_,a2,b2,u,r*106/100,t,r*8/100));l.push(self.beside_(at_,a2,b2,u,r*90/100,t,r*17/100));self.wire(smooth_path(l,4),r*7/100+20,seat);}
+    }
+    P3 beside_(P3 o,P3 a,P3 b,P3 u,int out_,int turn_,int h){int x=out_*m_cos(turn_)/16384;int y=out_*m_sin(turn_)/16384;return p3(o.x+(a.x*x+b.x*y+u.x*h)/16384,o.y+(a.y*x+b.y*y+u.y*h)/16384,o.z+(a.z*x+b.z*y+u.z*h)/16384);}
+    void pearl(P3 at_,int r,int rgb_,int glow){self.pearls.push(new Pearl{at_:at_,r:r,rgb:rgb_,glow:glow});}
+}
+P3 shorter(P3 a){int most=m_max(m_abs(a.x),m_max(m_abs(a.y),m_abs(a.z)));if(most==0){return a;}return p3(a.x*16384/most,a.y*16384/most,a.z*16384/most);}
+export const int CUT_BRILLIANT=0;export const int CUT_OLD=1;export const int CUT_ROSE=2;export const int CUT_STEP=3;
+export const int DIAMOND=0;export const int SAPPHIRE=1;export const int RUBY=2;export const int EMERALD=3;export const int AMETHYST=4;export const int ROCK_CRYSTAL=5;
+export Jewel new_jewel(){
+    List<Cut> c=new List<Cut>();c.push(brilliant());c.push(old_cut());c.push(rose_cut());c.push(step_cut(130));List<Stone> k=new List<Stone>();k.push(diamond_stone());k.push(sapphire_stone());k.push(ruby_stone());k.push(emerald_stone());k.push(amethyst_stone());k.push(crystal_stone());
+    return new Jewel{v:new List<int>(),n:new List<int>(),tri:new List<int>(),mat:new List<int>(),rgb:new List<int>(),stones:new List<SetStone>(),pearls:new List<Pearl>(),cuts:c,kinds:k};
+}

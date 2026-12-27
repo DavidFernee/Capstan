@@ -1,0 +1,26 @@
+// Keel library: land/ride. How a vehicle stands on uneven ground, and how fast her engine can push her.
+//
+//   Ride r=stand(wheels,mass,cg);   r.lift, r.nose, r.lean       r.load[i], r.squat[i]
+//
+// Each wheel hangs from a spring, and the ground pushes up on it or not at all. The body settles where the pushes carry its weight and
+// balance about its centre of gravity: three equations, solved again whenever a wheel leaves the ground or meets it. Standing still
+// only; movement belongs to the physics engine.
+export struct Contact { int x;int z;int hang;int ground;int stiff; }     // place from the centre of gravity, mm; height of the wheel's foot with the spring free and the body level at nought, mm; height of the ground there; N/mm
+export struct Ride { int lift;int nose;int lean;List<int> load;List<int> squat; }           // lift in 1/256 mm; nose, lean: rise for each mm along x and z, 1/1048576; newtons; mm of spring
+export Ride stand(List<Contact> w,int kg){
+    int n=w.len();List<bool> down=new List<bool>(n,true);int a=0;int b=0;int c=0;int newtons=kg*9807/1000;
+    for(int pass=0;pass<12;pass+=1){
+        // In decimetres and sixteenths, so that the products of three fit.
+        int s=0;int sx=0;int sz=0;int xx=0;int zz=0;int xz=0;int f=0;int fx=0;int fz=0;for(int i=0;i<n;i+=1){if(!down[i]){continue;}Contact q=w[i];int k=q.stiff*4;int x=q.x;int z=q.z;s+=k;sx+=k*x/100;sz+=k*z/100;xx+=k*x/100*x/100;zz+=k*z/100*z/100;xz+=k*x/100*z/100;int e=k*(q.ground-q.hang);f+=e;fx+=e/100*x;fz+=e/100*z;}
+        f-=newtons*4;if(s==0){break;}int det=s*(xx*zz-xz*xz)-sx*(sx*zz-xz*sz)+sz*(sx*xz-xx*sz);if(det/1048576==0){break;}
+        // Cramer's rule in the project's fixed point: each numerator over the determinant.
+        int m1=f/16*((xx*zz-xz*xz)/256)-sx*((fx*zz-xz*fz)/4096)+sz*((fx*xz-xx*fz)/4096);int m2=s*((fx*zz-xz*fz)/4096)-f/16*((sx*zz-xz*sz)/256)+sz*((sx*fz-fx*sz)/4096);int m3=s*((xx*fz-fx*xz)/4096)-sx*((sx*fz-fx*sz)/4096)+f/16*((sx*xz-xx*sz)/256);
+        a=q_to(q_div(m1,det/4096),256);b=q_to(q_div(m2,det/4096),10486);c=q_to(q_div(m3,det/4096),10486);
+        // Let go only of the wheel that is pulled hardest, one at a time; take back any the ground has reached.
+        bool same=true;int worst=-1;int most=-256;for(int i=0;i<n;i+=1){int e=w[i].ground*256-w[i].hang*256-a-(b*w[i].x+c*w[i].z)/4096;if(down[i]&&e<most){most=e;worst=i;}if(!down[i]&&e>256){down[i]=true;same=false;}}if(worst>=0){down[worst]=false;same=false;}if(same){break;}
+    }
+    List<int> load=new List<int>();List<int> squat=new List<int>();for(int i=0;i<n;i+=1){int e=m_max(w[i].ground*256-w[i].hang*256-a-(b*w[i].x+c*w[i].z)/4096,0);load.push(e*w[i].stiff/256);squat.push(e/256);}
+    return new Ride{lift:a,nose:b,lean:c,load:load,squat:squat};
+}
+// The most speed, mm/s, that so much power at the wheels gives up a slope: rolling resistance and slope in thousandths of her weight, drag area in 1/100 m2.
+export int fastest(int kg,int kilowatts,int through,int roll,int slope,int drag){int lo=0;int hi=80000;for(int i=0;i<24;i+=1){int v=(lo+hi)/2;int force=kg*9807/1000*(roll+slope)/1000+v/10*(v/10)/10000*drag*1225/200000;if(force*v/1000>kilowatts*through){hi=v;}else{lo=v;}}return lo;}
