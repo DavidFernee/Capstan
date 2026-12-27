@@ -17,13 +17,14 @@ export struct Punch { Held fist_;Held palm;Ball b;int t;int phase;int since;int 
     // The end of the ball nearest the fist, the ball there and tilted so (16ths of a degree).
     P3 end_of(P3 at,int n){return p3(at.x-q_mul(self.b.half_long,q_cos(deg_(n)/16)),at.y-q_mul(self.b.half_long,q_sin(deg_(n)/16)),0);}
     int turn_seen(){P3 a=self.b.along();return q_to(q_div(turn_of(a.y,a.x),deg_(1)),16);}
-    Wish cup(){return at_rest().thumb(-6,26,8,14).finger(0,22,10,28,10).finger(1,24,1,30,10).finger(2,24,-8,30,10).finger(3,28,-16,30,10).wrist(self.palm.wrist_for(10),0).firmly(1500);}
+    // A person's fingers curl round the ball just far enough that it settles in one place and lies still, wherever it was put down: any flatter or tighter and it rolls across the palm while the fist is on its way.
+    Wish cup(){if(let _h=self.palm.h){return at_rest().thumb(-6,26,8,14).finger(0,24,10,29,11).finger(1,26,1,31,11).finger(2,26,-8,31,11).finger(3,30,-16,31,11).wrist(self.palm.wrist_for(10),0).firmly(1500);}return at_rest().thumb(-6,26,8,14).finger(0,22,10,28,10).finger(1,24,1,30,10).finger(2,24,-8,30,10).finger(3,28,-16,30,10).wrist(self.palm.wrist_for(10),0).firmly(1500);}
     void tick(){Ball b=self.b;int w=q_div(self.fast,self.reach);int far=self.meets-self.from_;int soon=q_div(q_mul(w,w),2*far);
         if(self.phase==SETTING){if(self.t<500){b.at_=self.starts;b.speed=p3(0,0,0);b.spin=p3(0,0,0);nose_at(b,self.nose/16+self.tilt);}self.turned=self.from_;self.turning=0;int close=q_mul(qn(30,100),TICK);self.palm_in=q_clamp(self.palm_in+q_mul(q_clamp((5*Q_ONE-self.palm.s.touch)/5+q_mul(40*Q_ONE,self.c.y-b.at_.y),-Q_ONE,Q_ONE),close),mm_(-1600),mm_(300));if(self.t>=SWINGS){self.next(SWINGING);}}
         else if(self.phase==SWINGING){self.turning+=q_mul(soon,TICK);self.turned+=q_mul(self.turning,TICK);if(self.away||self.turned>self.meets+deg_(12)){self.next(THROUGH);}}
         else{int slow=q_mul(q_clamp(self.turning,-Q_ONE,Q_ONE),250*Q_ONE);self.turning-=q_mul(slow,TICK);self.turned+=q_mul(self.turning,TICK);}
         P3 to=self.wrist_at(self.turned);P3 v=self.going_at(self.turned,self.turning);
-        P3 u=laid_on_(b,self.c,self.nose,-90,self.palm_in,true,mm_(820));P3 still=p3(0,0,0);u=p3(u.x+self.on_hand,u.y-qn(self.touch_ms,1000),u.z);if(self.phase!=THROUGH&&self.t>=500){u=v_add(u,p3(0,0,q_clamp((b.at_.z+b.speed.z/8)*self.gain/100,-mm_(300),mm_(300))));}
+        P3 u=laid_on_(b,self.c,self.nose,-90,self.palm_in,true,self.seat());P3 still=p3(0,0,0);u=p3(u.x+self.on_hand,u.y-qn(self.touch_ms,1000),u.z);if(self.phase!=THROUGH&&self.t>=500){u=v_add(u,p3(0,0,q_clamp((b.at_.z+b.speed.z/8)*self.gain/100,-mm_(300),mm_(300))));}
         // The fist goes for where the ball is seen to be.
         if(self.touch_ms==0){self.side=b.at_.z;P3 e=v_sub(self.end_of(b.at_,self.turn_seen()),self.end_of(self.c,self.nose));self.lift=p3(q_clamp(e.x,-mm_(400),mm_(400)),q_clamp(e.y,-mm_(400),mm_(400)),0);}to=v_on(v_add(to,self.lift),p3(0,0,Q_ONE),self.side+q_mul(self.across,q_div(q_mul(self.turned-self.meets,self.reach),self.fast)));if(self.phase==THROUGH){u=p3(u.x-qn(self.since,2000),u.y-qn(self.since,1000),u.z);}
         if(self.phase!=SETTING||self.t>=500){b.falls(TICK,firm_turf());}
@@ -33,6 +34,7 @@ export struct Punch { Held fist_;Held palm;Ball b;int t;int phase;int since;int 
         if(!self.away&&self.touch_ms==0&&b.at_.y<self.c.y-qn(15,100)){self.dropped=true;}if(self.phase!=SETTING&&self.t%2==0){self.watch_();}self.t+=1;self.since+=1;}
     // The least gap there has been between the fist and the hand the ball sits in, metres; less than nothing if one went into the other.
     void watch_(){self.gap=q_min(self.gap,between_hands(self.fist_,self.palm));}
+    int seat(){if(let _h=self.palm.h){return seat_of_(false);}return seat_of_(true);}
     int swings(){return SWINGS;}
     void next(int p){self.phase=p;self.since=0;}
     bool over(){return self.t>=1500||self.dropped||(self.away&&self.since>40);}
@@ -49,13 +51,15 @@ void pads_(List<P3> l,Seat_ s,Laid at,List<Pad_> p){for(int i=0;i<p.len();i+=1){
 // The knees are bent and both elbows too: the shoulders are 1.2 m up, the one on the ball's side about 10 cm lower.
 // rise: how steeply the fist is going when it meets the ball, degrees in 16ths; low: how far below the ball's end the fist lands, metres; across: how fast the fist is going to the side, metres a second.
 // nth: the ball never sits in the palm twice alike. 0 is as it is meant to be; the others are a little off in place and in tilt.
-export Punch punch(bool robot,int fast,int rise,int low,int across,int point,int nth){Ball b=footy();int gain=40;int on_hand=0;if(robot){gain=0;on_hand=mm_(80);}          // on_hand: how far along the holding hand towards the wrist the ball sits from the middle, metres, to leave the fist room
-   int nose=point*16;P3 o=p3(0,0,0);int reach=qn(44,100);int meets=deg_(rise)/16+deg_(6);int from_=deg_(-62);P3 base=p3(0,qn(120,100),0);
+export Punch punch(bool robot,int fast,int rise,int low,int across,int point,int nth){Ball b=footy();int gain=-200;int on_hand=mm_(150);int back=75;if(robot){gain=0;on_hand=mm_(80);back=62;}else{fast=fast*112/100;}          // gain: how much the holding hand gives to a ball that rolls sideways, which rolls it back; on_hand: how far along the holding hand towards the wrist the ball sits from the middle, metres, where it comes to rest and leaves the fist room; back: how far the arm is drawn back, degrees. A person's arm lags what is asked of it, so more is asked.
+   int nose=point*16;P3 o=p3(0,0,0);int reach=qn(44,100);int meets=deg_(rise)/16+deg_(6);int from_= -deg_(back);P3 base=p3(0,qn(120,100),0);
     P3 wr=p3(q_mul(reach,q_sin(meets)),base.y-q_mul(reach,q_cos(meets)),0);P3 knuckles=v_on(v_on(wr,p3(q_sin(meets),-q_cos(meets),0),mm_(700)),p3(q_cos(meets),q_sin(meets),0),mm_(450));
     P3 c=p3(knuckles.x+q_mul(b.half_long,q_cos(deg_(point))),knuckles.y+q_mul(b.half_long,q_sin(deg_(point)))+low,0);P3 mean=c;int tilt=0;if(nth>0){tilt=nth*7%5-2;c=v_add(c,p3((nth*5%7-3)*mm_(20),0,(nth*3%7-3)*mm_(20)));}nose_at(b,point+tilt);b.put(c);List<Held> l=new List<Held>();
-    for(int i=0;i<2;i+=1){bool under=i==1;Arm m=human_arm();if(robot){m=robot_arm();}m.base=base;if(under){m.base=p3(0,c.y+qn(32,100),0);}P3 w=p3(q_mul(reach,q_sin(from_)),base.y-q_mul(reach,q_cos(from_)),0);Wish h=clenched_();if(under){w=laid_on_(b,mean,nose,-90,mm_(-1000),true,mm_(820));h=at_rest();}List<int> q=reach_two(m,w);m.q[0]=q[0];m.q[1]=q[1];Held d=held_(m,b,Q_ONE);if(robot){d=held_by_robot(m,b,h);}else{d=held(m,hand_that_learnt(1050,1000),1000,b,h);}d.under=under;d.right=!under;if(!under){d.roll=deg_(90);}l.push(d);}
+    for(int i=0;i<2;i+=1){bool under=i==1;Arm m=human_arm();if(robot){m=robot_arm();}m.base=base;if(under){m.base=p3(0,c.y+qn(32,100),0);}P3 w=p3(q_mul(reach,q_sin(from_)),base.y-q_mul(reach,q_cos(from_)),0);Wish h=clenched_();if(under){w=laid_on_(b,mean,nose,-90,mm_(-1000),true,seat_of_(robot));h=at_rest();}List<int> q=reach_two(m,w);m.q[0]=q[0];m.q[1]=q[1];Held d=held_(m,b,Q_ONE);if(robot){d=held_by_robot(m,b,h);}else{d=held(m,bones(1050,1000),1000,b,h);}d.under=under;d.right=!under;if(!under){d.roll=deg_(90);}l.push(d);}
     return new Punch{fist_:l[0],palm:l[1],b:b,t:0,phase:SETTING,since:0,nose:nose,c:mean,reach:reach,from_:from_,meets:meets,fast:fast,turned:from_,turning:0,low:low,palm_in:mm_(-1000),on_hand:on_hand,gain:gain,gap:Q_ONE,side:0,lift:o,across:across,firm:4000,tilt:tilt,starts:c,hit_at:0,fist_was:0,touch_ms:0,hardest:0,left_at:o,left:o,left_spin:o,away:false,dropped:false};}
-// Tighter than Keel hands' own fist, so that its face is flat. The person's is still the hand this was learnt with: with the longer fingers people are measured to have, the holding hand's thumb gets in the fist's way.
+// From the wrist to the middle of the palm, where the ball sits.
+int seat_of_(bool robot){if(robot){return mm_(820);}return mm_(770);}
+// Tighter than Keel hands' own fist, so that its face is flat.
 Wish clenched_(){return fist().finger(0,90,0,101,80).finger(1,90,0,101,80).finger(2,90,0,101,80).finger(3,90,0,101,80);}
 // Practice: handball to somebody's hands `far` away and `high` up. Each round is eight of them, the ball never sitting quite the same way, and what is put right
 // afterwards is where they went on the whole, not where one of them did.
@@ -67,11 +71,11 @@ export struct Coach { bool robot;int fast;int far;int high;int low;int first;int
     bool takes(Punch p){P3 m=self.miss(p);return p.away&&q_abs(m.y)<qn(65,100)&&q_abs(m.z)<qn(65,100);}
     void round_of(){P3 all=p3(0,0,0);self.gap=Q_ONE;for(int i=0;i<8;i+=1){Punch p=self.once(i);all=v_add(all,self.miss(p));self.gap=q_min(self.gap,p.gap);}self.miss_up=all.y/8;self.miss_aside=all.z/8;self.rounds+=1;}
     // To send it higher the fist rises more steeply, as far as it can without passing over the ball; after that it lands lower on it, but never so low that it met the holding hand.
-    void higher(int by){int most=30;if(self.robot){most=34;}int want=self.rise+q_to(q_div(by,self.far),900);self.rise=m_clamp(want,4*16,most*16);
-        if(want>most*16||(by<0&&self.low>self.first)){self.low+=q_div(by,self.far)/10;}
+    void higher(int by){int most=27;int step=6;if(self.robot){most=34;step=10;}int want=self.rise+q_to(q_div(by,self.far),900);self.rise=m_clamp(want,4*16,most*16);
+        if(want>most*16||(by<0&&self.low>self.first)){self.low+=q_div(by,self.far)/step;}
         if(self.gap<mm_(15)){self.lowest=q_min(self.lowest,self.low_was-mm_(30));}else if(self.gap>mm_(40)){self.lowest=q_min(self.lowest+mm_(30),self.deepest);}self.low=q_clamp(self.low,-mm_(300),self.lowest);}
     // Until they go within 15 cm on the whole with the fist clear of the holding hand, or that many rounds.
     void until_true(int most){self.round_of();while(self.rounds<most&&(q_abs(self.miss_up)>qn(15,100)||q_abs(self.miss_aside)>qn(15,100)||self.gap<mm_(15))){self.low_was=self.low;self.higher(-self.miss_up);self.across=q_clamp(self.across-q_div(6*self.miss_aside,self.far),-2*Q_ONE,2*Q_ONE);self.round_of();}}
 }
 // A living palm lets the ball's nose sink where a robot's holds it up, so a person holds the ball flatter and goes lower on it with the fist.
-export Coach coach(bool robot,int fast,int far,int high){int low=qn(28,1000);int point=20;int lowest=mm_(520);if(robot){low=-qn(22,1000);point=30;lowest=0;}return new Coach{robot:robot,fast:fast,far:far,high:high,low:low,first:low,lowest:lowest,deepest:lowest,low_was:low,gap:Q_ONE,point:point,rise:24*16,across:0,rounds:0,miss_up:0,miss_aside:0};}
+export Coach coach(bool robot,int fast,int far,int high){int low=qn(42,1000);int point=20;int lowest=mm_(600);int rise=27;if(robot){low=-qn(22,1000);point=30;lowest=0;rise=24;}return new Coach{robot:robot,fast:fast,far:far,high:high,low:low,first:low,lowest:lowest,deepest:lowest,low_was:low,gap:Q_ONE,point:point,rise:rise*16,across:0,rounds:0,miss_up:0,miss_aside:0};}

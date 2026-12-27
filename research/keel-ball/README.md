@@ -9,11 +9,11 @@ Bouncing a basketball, bouncing an Australian football on the run, handballing i
 | Basketball, for 8 s | 15 bounces, none lost, 240 ms in the hand | 15 bounces, none lost, 174 ms in the hand |
 | Football, running at 3 m/s | learnt in 7 tries, then 12 catches in 12 varied throws | 7 tries, then 12 in 12 |
 | Football, running at 4 m/s | 6 tries, then 11 in 12 | 6 tries, then 12 in 12 |
-| Handball to a team-mate 6 m away | learnt in 6 rounds of eight, then 12 of 12 can be taken; ball at 8.6 m/s | 5 rounds, then 12 of 12; 8.5 m/s |
+| Handball to a team-mate 6 m away | learnt in 6 rounds of eight, then 12 of 12 can be taken, 17 cm low on the whole; ball at 8.2 m/s | 5 rounds, then 12 of 12; 8.5 m/s |
 | Overhead mark, 12 varied balls | 10 held with the ball arriving at 9 m/s, 12 at 11.5 | 12 held at 10.5 m/s, and 12 at 13 |
 | Drop punt from the hands, running at 3 m/s | boot 18.3 m/s, ball 24.2, carries 33 m | 18.2, 23.4, 31 m |
 | That same kick marked by a second player | 8 of 8 at 33 m, and at 23 m | 8 of 8 at 31 m, and at 21 m |
-| Cricket, one fast ball | 34.5 m/s, pitching 6.8 m short of the stumps, seam spinning back at 107 rad/s | 33.3 m/s, 7.1 m, 132 rad/s |
+| Cricket, one fast ball | 32.7 m/s, pitching 6.9 m short of the stumps, seam spinning back at 83 rad/s | 33.3 m/s, 7.1 m, 132 rad/s |
 
 ## Use it
 
@@ -41,7 +41,7 @@ Recordings use the row format of [keel-hands](../keel-hands/lib/recording.cap), 
 | Handball | one distance, 6 m | 3 to 6 m, a robot 7, and high over a tackler's arms |
 | Bowling | one ball | to a chosen length: yorker, full, good, short |
 
-**Whose hand.** Since 27 December 2026 Keel's hands have fingers and palms as long as people are measured to have: longer fingers, a palm about 5 mm shorter. Basketball, football bounces, marks and kicks are done with those. A person's bowling and handball still use `hand_that_learnt`, the earlier hand: with the longer fingers the grip sends the ball elsewhere, and the holding hand's thumb gets in the fist's way about one time in six.
+**Whose hand.** Since 27 December 2026 Keel's hands have fingers and palms as long as people are measured to have: longer fingers, a palm about 5 mm shorter. Every skill here is done with those. Bowling needed a new grip, found by a search of several hundred, because the old one let no ball go. The handball showed a fault the earlier hand had too: the ball was never at rest. It rolled about 5 cm across the palm while the fist was on its way. The fingers now curl just far enough that it settles in one place and lies nearly still from any start.
 
 What it taught:
 
@@ -65,7 +65,7 @@ It is met deep in the palm, by firm hands that wait close. Those settings came f
 
 **A throw to rely on.** The throw that is practised is one that still comes back with its nose two degrees out either way. It is no harder than about four and a half metres a second: thrown harder, the ball leaves the hand turning, and never twice alike.
 
-**The handball.** The ball sits on the palm and the clenched fist of the other hand strikes its end, for about 25 thousandths of a second. The fist swings round the shoulder and then goes straight on at the target: when it kept curling upwards it dragged the ball for twice as long.
+**The handball.** The ball sits on the palm and the clenched fist of the other hand strikes its end, for about 20 thousandths of a second. The fist swings round the shoulder and then goes straight on at the target: when it kept curling upwards it dragged the ball for twice as long.
 It lines up on where the ball is, not on where it should be. Practice sets how steeply the fist rises and how much it goes across, from where eight handballs went on the whole.
 On the living palm the ball's nose sinks, so a person holds it flatter (20 degrees) than the robot (30) and strikes lower on it. The fist is measured against the holding hand all the way through, and never touches it.
 
@@ -110,7 +110,7 @@ For the football it also needs a forearm that rolls a quarter turn at up to 700Â
 - **The robot is not a real one.** Every motor figure is assumed. Its hand has the joints of a human hand, which few robots have. It is not the hand in `keel-robot`, which has no thumb, palm, wrist or arm yet.
 - **Arms move in one upright plane**, with a slide to the side. The turn of a bowler's shoulders is left out, and so is swing from the seam.
 - **Legs are not simulated.** How the hips move is given.
-- **The person's bowling is touchy.** With the ball 2 mm out of place in the fingers, two of four deliveries were full tosses. The robot's stayed within 10 cm of its length.
+- **The person's bowling is touchy.** With the ball 2 mm out of place in the fingers, one of six deliveries was a full toss and two pitched more than 2 m short of where they were meant to. The robot's stayed within 10 cm of its length.
 - **The football is one bounce**, not a run of them. Neither hand catches every try.
 - **The handball mostly tumbles forwards.** Whether good players' handballs turn that way was not found in a source. It is done standing still, and nobody catches it at the other end yet. At the fist speeds measured in players a person's reaches a team-mate 6 m away and a robot's 7; at 10 m neither got there on the full.
 - **Marks faster than about 20 m/s beat the person's hands**, which feel up to 2,000 N for a moment. The marker stands still, already in the right place, with nobody else in the contest; contests are in [Keel Football](../keel-athletes/football/README.md), where the hold is given.
