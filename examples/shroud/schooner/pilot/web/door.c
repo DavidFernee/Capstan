@@ -71,16 +71,11 @@ API(print_in) void print_in(int k) {
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
     cv_fn_harbour_print(it(), k, m);
 }
-/* The three photographs, one after another, in the same way; then the programs' objects, 1152 by 128 with an alpha. */
+/* The three photographs, one after another, in the same way. */
 API(photo_in) void photo_in(void) {
     cv_St_Pixmap *m = cv_fn_blank(800, 500);
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
     cv_fn_photo_print(it(), m);
-}
-API(emblems_in) void emblems_in(void) {
-    cv_St_Pixmap *m = cv_fn_blank(1152, 128);
-    for (int i = 0; i < 1152 * 128; i++) { uint8_t *o = out + i * 4; int64_t a = o[3]; m->cv_f_px->items[i].i = a << 24 | (o[0] * a + 127) / 255 << 16 | (o[1] * a + 127) / 255 << 8 | (o[2] * a + 127) / 255; }
-    cv_fn_put_emblems(it(), m);
 }
 API(moving) int moving(void) { return it()->cv_f_d->cv_f_moving; }
 API(calm) int calm(void) { return (int)it()->cv_f_d->cv_f_calm; }

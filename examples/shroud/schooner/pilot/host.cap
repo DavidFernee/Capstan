@@ -39,7 +39,7 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
 }
 
@@ -136,24 +136,6 @@ export void harbour_print(Screen s, int k, Pixmap small) {
 export void photo_print(Screen s, Pixmap small) {
     if (small.w != THUMB_W || small.h != THUMB_H || s.photos.len() >= PHOTOS) { return; }
     s.photos.push(small); s.d.stale_all();
-}
-// The programs' objects: EMBLEMS squares of EMBLEM dots in one row, colour already multiplied by
-// alpha. Without them each program has its signal flag.
-export void put_emblems(Screen s, Pixmap row) {
-    if (row.w != EMBLEMS * EMBLEM || row.h != EMBLEM) { return; }
-    List<Pixmap> l = new List<Pixmap>(); l.push(row);
-    for (int side = EMBLEM / 2; side >= 32; side = side / 2) {
-        Pixmap a = l[l.len() - 1]; Pixmap b = blank(EMBLEMS * side, side);
-        for (int y = 0; y < side; y += 1) { for (int x = 0; x < b.w; x += 1) {
-            int at = y * 4 * EMBLEMS * side + x * 2; int under = at + 2 * EMBLEMS * side;
-            b.px[y * EMBLEMS * side + x] = quarter(a.px[at], a.px[at + 1], a.px[under], a.px[under + 1]);
-        } }
-        l.push(b);
-    }
-    s.emblems = l; s.d.stale_all();
-}
-Tainted int quarter(Tainted int a, Tainted int b, Tainted int c, Tainted int d) {
-    return (((ch_a(a) + ch_a(b) + ch_a(c) + ch_a(d) + 2) / 4) << 24) | (((ch_r(a) + ch_r(b) + ch_r(c) + ch_r(d) + 2) / 4) << 16) | (((ch_g(a) + ch_g(b) + ch_g(c) + ch_g(d) + 2) / 4) << 8) | ((ch_b(a) + ch_b(b) + ch_b(c) + ch_b(d) + 2) / 4);
 }
 // The person's own picture, made small: it stands for itself in the sheet, and says whether
 // the clock needs dark figures. The full one goes straight to the screen.

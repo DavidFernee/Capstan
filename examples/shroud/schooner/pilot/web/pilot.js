@@ -128,7 +128,6 @@ let last=new Date().getMinutes();setInterval(()=>{const n=new Date().getMinutes(
 const was=keep.get('picture'),own=keep.get('own'),still=keep.get('moving');const set=(a,n)=>{m.press(19,0);m.press(a,n);m.press(17,0)};
 for(const[k,n]of[0,1,2,3,6].entries()){const i=await createImageBitmap(blob('print'+n,'image/webp')),t=document.createElement('canvas');t.width=800;t.height=500;const c=t.getContext('2d');c.drawImage(i,0,0,800,500);bytes().set(c.getImageData(0,0,800,500).data,m.own_room());m.print_in(k)}
 for(let k=0;k<3;k++){const p=await dotsOf('photo'+k);bytes().set(new Uint8Array(p.b),m.own_room());m.photo_in()}
-{const p=await dotsOf('emblems');bytes().set(new Uint8Array(p.b),m.own_room());m.emblems_in()}
 if(still==='0'||(still===null&&calmly.matches))set(MOVING,0);
 if(own)try{const i=new Image;i.src=own;await i.decode();take(i);set(PICTURE,was===null?0:+was)}catch{}
 else if(was!==null&&+was!==OWN)set(PICTURE,+was);

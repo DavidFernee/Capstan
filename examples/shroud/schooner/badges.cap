@@ -1,0 +1,85 @@
+// The marks of Schooner's own programs: portholes. Each has the same brass rim, a colour of its own and
+// one plain sign, so that it can be told by colour, by shape and by its name, which always stands with it.
+// Every one is drawn here from points, sharp at any size; none is taken from another set.
+//
+// A sign is written on the same square of 240 by 240 as the small icons in icons.cap.
+
+const int DARK = 0xFF12303C;
+const int PLAIN = 0xFFFFFFFF;
+const int LAMP = 0xFFFFC94F;
+
+export struct Glass { int high; int low; }              // its colour at the top and at the foot
+
+// The colours of the mark for a program of this name, or none for a program the system doesn't know.
+export Glass? glass_of(string name) {
+    if (name == "My things") { return new Glass{high: 0xFFFFC94F, low: 0xFFE08A14}; }
+    if (name == "Aldis") { return new Glass{high: 0xFF3ED0AE, low: 0xFF0C7F70}; }
+    if (name == "Letters") { return new Glass{high: 0xFFFF7F66, low: 0xFFC7332B}; }
+    if (name == "Drafting") { return new Glass{high: 0xFF5FB4FF, low: 0xFF1A5BB5}; }
+    if (name == "Photographs") { return new Glass{high: 0xFFB79BFF, low: 0xFF5F3CB5}; }
+    if (name == "Find") { return new Glass{high: 0xFFFFFFFF, low: 0xFFD5DEDC}; }
+    if (name == "Anchor") { return new Glass{high: 0xFF7C93A8, low: 0xFF2F465C}; }
+    if (name == "Game Library") { return new Glass{high: 0xFFFF9BC4, low: 0xFFB92E74}; }
+    if (name == "Mainmast") { return new Glass{high: 0xFF58DDF2, low: 0xFF0B7C9E}; }
+    return none;
+}
+
+void round_glass(Nib n, int r, int high, int low) {
+    int x = n.at_x(120 - r); int y = n.at_y(120 - r); int side = n.at_x(120 + r) - x;
+    n.p.cv.fill_path(path_ellipse(rect(x, y, side, side)), linear_gradient(x, y, high, x, y + side, low), FILL_NONZERO);
+}
+
+void glass_sign(Nib n, string name, Glass g) {
+    if (name == "My things") {                          // a sea chest
+        n.full("M 58 110 L 58 98 Q 58 62 94 62 L 146 62 Q 182 62 182 98 L 182 110 Z", DARK);
+        n.full("M 58 121 L 100 121 L 100 132 Q 100 148 120 148 Q 140 148 140 132 L 140 121 L 182 121 L 182 166 Q 182 178 170 178 L 70 178 Q 58 178 58 166 Z", DARK);
+        n.dot(120, 126, 11, PLAIN);
+    }
+    if (name == "Aldis") {                              // words, through the shutters of a signalling lamp
+        n.full("M 86 56 L 154 56 Q 186 56 186 88 L 186 126 Q 186 158 154 158 L 128 158 L 92 188 L 92 158 L 86 158 Q 54 158 54 126 L 54 88 Q 54 56 86 56 Z", PLAIN);
+        n.pen_of(12); n.trace("M 82 84 L 158 84 M 82 107 L 158 107 M 82 130 L 158 130", g.low);
+    }
+    if (name == "Letters") {                            // sealed with wax
+        n.full("M 66 70 L 174 70 Q 188 70 188 84 L 188 156 Q 188 170 174 170 L 66 170 Q 52 170 52 156 L 52 84 Q 52 70 66 70 Z", PLAIN);
+        n.pen_of(11); n.trace("M 60 82 L 120 126 L 180 82", 0xFFD8453A); n.dot(120, 130, 20, 0xFFF2B33D);
+    }
+    if (name == "Drafting") {                           // a set square and a pencil
+        n.full("M 58 74 Q 58 60 69 70 L 166 167 Q 176 178 162 178 L 68 178 Q 58 178 58 168 Z", PLAIN);
+        n.full("M 84 118 L 84 152 L 118 152 Z", 0xFF2A6CC4);
+        n.pen_of(24); n.trace("M 112 66 L 160 114", LAMP);
+        n.full("M 176 113 L 159 130 L 188 142 Z", PLAIN); n.full("M 183 127 L 173 137 L 188 142 Z", DARK);
+    }
+    if (name == "Photographs") {                        // a print, with its white edge
+        n.full("M 66 60 L 174 60 Q 186 60 186 72 L 186 168 Q 186 180 174 180 L 66 180 Q 54 180 54 168 L 54 72 Q 54 60 66 60 Z", PLAIN);
+        n.full("M 68 74 L 172 74 L 172 166 L 68 166 Z", 0xFF5B3BAC); n.dot(98, 102, 14, LAMP);
+        n.full("M 68 166 L 68 150 L 98 122 L 120 144 L 142 112 L 172 146 L 172 166 Z", 0xFFD9CCFF);
+    }
+    if (name == "Find") {
+        n.pen_of(24); n.trace("M 142 140 L 174 172", DARK); n.dot(108, 106, 49, DARK); n.dot(108, 106, 32, 0xFFA9DCEB);
+    }
+    if (name == "Anchor") {
+        n.dot(120, 64, 20, PLAIN); n.dot(120, 64, 8, 0xFF6B8297);
+        n.pen_of(15); n.trace("M 120 84 L 120 178 M 90 102 L 150 102", PLAIN); n.trace("M 62 132 Q 68 178 120 180 Q 172 178 178 132", PLAIN);
+        n.full("M 44 142 L 62 110 L 84 138 Z M 196 142 L 156 138 L 178 110 Z", PLAIN);
+    }
+    if (name == "Game Library") {                       // a die
+        n.full("M 80 58 L 160 58 Q 182 58 182 80 L 182 160 Q 182 182 160 182 L 80 182 Q 58 182 58 160 L 58 80 Q 58 58 80 58 Z", PLAIN);
+        n.dot(88, 88, 13, g.low); n.dot(152, 88, 13, g.low); n.dot(120, 120, 13, g.low); n.dot(88, 152, 13, g.low); n.dot(152, 152, 13, g.low);
+    }
+    if (name == "Mainmast") {                           // under sail, on a globe
+        n.dot(120, 120, 72, PLAIN); n.dot(120, 120, 60, 0xFF1C93B4);
+        n.full("M 112 82 L 112 138 L 80 138 Z", 0xFFCFF4FB); n.full("M 124 68 L 164 138 L 124 138 Z", PLAIN);
+        n.pen_of(11); n.trace("M 78 154 Q 120 168 162 154", PLAIN);
+    }
+}
+
+// The mark for a program of this name, `s` points square with its corner at (x, y). False if there is none.
+export bool badge(Pen p, string name, int x, int y, int s) {
+    if (let g = glass_of(name)) {
+        Nib n = new Nib{p: p, x: x * 10, y: y * 10, s: s * 10, wide: 10, ink: PLAIN, gold: LAMP};
+        round_glass(n, 119, 0xFFFFE7A6, 0xFFA86C1C); n.dot(120, 120, 108, 0xFF0A1E28); round_glass(n, 104, g.high, g.low);
+        glass_sign(n, name, g);
+        return true;
+    }
+    return false;
+}
