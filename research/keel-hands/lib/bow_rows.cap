@@ -1,8 +1,10 @@
 // Keel hands: bow_rows. One thousandth of a second of a string player's two hands, as a row for whoever makes the sound.
 // A plucked string's row has no bow in it, and in the one for the moment it is let go, `other` is -2, the force the pull in newtons, the bridge how far from it the finger is, and `other_stop` half the fingertip's width.
-export string bow_row(Violinist p){int now=m_clamp(p.now(),0,p.said.plucks.len()-1);if(now>=0&&p.said.plucks[now]>0){int s=p.said.string_[now];return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} 0 {p.said.plucks[now]} {mm_(p.left.lay.n.whole)*PLUCKED_FAR/100} -2 {PLUCKED_WIDE} 0 0";}
+export string bow_row(Violinist p){int now=m_clamp(p.now(),0,p.said.plucks.len()-1);if(now>=0&&p.said.plucks[now]>0){int s=plucks_which(p,now);return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} 0 {p.said.plucks[now]} {mm_(p.left.lay.n.whole)*PLUCKED_FAR/100} -2 {PLUCKED_WIDE} 0 0";}
     Drawn_ d=p.bow();int s=m_clamp((d.lean+512)/1024,0,3);int off=d.lean-s*1024;int o=-1;int share=0;if(m_abs(off)>ON_ONE&&d.force>0){o=s+1;if(off<0){o=s-1;}share=(m_abs(off)-ON_ONE)*d.force/(1024-2*ON_ONE);}
         if(o<0){int was=left_behind(p,s);if(was>=0&&firm_on(p,was)>0){o=was;share=0;}else if(was>=0&&p.left.air.reads()){return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} {d.speed} {d.force} {d.bridge} {was} {mm_(p.left.lay.n.whole)*55/100} {SPARE_FINGER} 0";}}string end_=" -1 0 0 0";if(o>=0){end_=$" {o} {sounding(p,o)} {firm_on(p,o)} {share}";}return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} {d.speed} {d.force-share} {d.bridge}{end_}";}
+// Which string is let go now: in a sweep over several, each is let go before the hand is told of the next.
+int plucks_which(Violinist p,int now){List<Bowed_> l=p.left.air.l;for(int i=0;i<l.len();i+=1){if(l[i].at_+PLUCKED_AT==now){return l[i].string_;}}return p.said.string_[now];}
 const int PLUCKED_FAR=26;const int PLUCKED_WIDE=1073742;          // hundredths of the string: over the end of the fingerboard; metres x 2^28:  4 mm
 const int ON_ONE=300;                                                     // how far the bow may lean from a string's own height before it touches the next, 1024 being the whole way
 // A finger on its way up or down touches the string before it stops it, and that quietens it.
@@ -11,7 +13,9 @@ int firm_on(Violinist p,int s){int f=p.left.finger_on(s);if(f<0){if(touches(p,s)
 int touches(Violinist p,int s){for(int f=0;f<4;f+=1){P3 t=p.left.pulp(f);if(t.z<=TOUCHED_FROM&&m_abs(t.y-p.left.lay.n.across_neck(s,t.x))<=TOUCHED_BY){return f;}}return -1;}
 const int TOUCHED_FROM=20;const int TOUCHED_BY=40;          // tenths of a millimetre: how high a string lies over the board, and how far to its side a pulp still meets it
 // The string the bow has just left, on which a finger may still lie and quieten it, or -1.
-int left_behind(Violinist p,int s){for(int t=QUIET_STEP;t<=QUIET_FOR;t+=QUIET_STEP){int was=m_clamp((p.said.drawn_at(m_max(p.now()-t,0)).lean+512)/1024,0,3);if(was!=s){return was;}}return -1;}
+int left_behind(Violinist p,int s){for(int t=QUIET_STEP;t<=QUIET_FOR;t+=QUIET_STEP){int was=m_clamp((p.said.drawn_at(m_max(p.now()-t,0)).lean+512)/1024,0,3);if(was!=s&&!rings_on(p,was)){return was;}}return -1;}
+// Of strings swept over together all ring on, until the next note.
+bool rings_on(Violinist p,int s){Fiddler f=p.left;int k=-1;for(int i=0;i<f.air.l.len();i+=1){if(f.air.l[i].at_<=p.now()){k=i;}}if(k<0||!f.swept(k)){return false;}int from=f.sweep(k);for(int i=from;i<f.air.l.len()&&f.sweep(i)==from;i+=1){if(f.air.l[i].string_==s){return true;}}return false;}
 // Players rest a spare finger on a string they have done with, or it would ring on through what follows: a cello's open C covers the notes above it for seconds. This is said here, not yet done by the hand's own muscles.
 const int SPARE_FINGER=107374182;          // four tenths of a newton
 const int QUIET_STEP=20;const int QUIET_FOR=320;          // ms

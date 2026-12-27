@@ -13,7 +13,7 @@ export Adorned_ adorned(Score s,List<Written> sheet,List<bool> bowed_,int tempo)
     for(int i=0;i<all_.len();i+=1){Written o=all_[i];int k=n.len()-1;if(o.grace||k<0||n[k].grace){n.push(o);on.push(slurred[i]);continue;}Written q=n[k];
         if(o.at_<q.at_+q.long_-2){if(o.voice>q.voice){if(o.midi==q.midi&&o.turns){q.turns=true;}continue;}n[k]=as_written(q,q.at_,o.at_-q.at_,q.midi);}n.push(o);on.push(slurred[i]);}
     for(int i=0;i<n.len();i+=1){Written o=n[i];int beats=tempo;if(beats<=0){beats=s.said_at(0,SAYS_TEMPO,o.at_,100000);}int quick=m_max(TICKS*ORNAMENT/1000*beats/60000,1);int at_=o.at_;int left=o.long_;
-        if(o.grace){int m=i;while(m+1<n.len()&&n[m].grace){m+=1;}if(n[m].grace){continue;}int many=m-i;int slow=GRACED;if(n[i].rolled){slow=CHORD_BY;if(many==1){slow=TOGETHER_BY;}}int each=m_min(quick*slow/100,n[m].long_/(many+1)/2);for(int k=0;k<many;k+=1){a.n.push(as_written(n[i+k],n[m].at_+k*each,each,n[i+k].midi));a.n[a.n.len()-1].rolled=n[i+k].rolled;a.on.push(k>0||on[i]);}
+        if(o.grace){int m=i;while(m+1<n.len()&&n[m].grace){m+=1;}if(n[m].grace){continue;}int many=m-i;int slow=GRACED;if(n[i].rolled){slow=CHORD_BY;if(many==1){slow=TOGETHER_BY;}if(s.said_at(o.part,SAYS_PLUCK,o.at_,0)==1){slow=STRUM_BY;}}int each=m_min(quick*slow/100,n[m].long_/(many+1)/2);for(int k=0;k<many;k+=1){a.n.push(as_written(n[i+k],n[m].at_+k*each,each,n[i+k].midi));a.n[a.n.len()-1].rolled=n[i+k].rolled;a.on.push(k>0||on[i]);}
             i=m;o=n[m];at_=o.at_+many*each;left=o.long_-many*each;adds(s,a,o,at_,left,true,quick);continue;}
         adds(s,a,o,at_,left,on[i],quick);}
     return a;}
@@ -22,7 +22,7 @@ Adorned_ broken_(List<Written> l,List<bool> slurred){Adorned_ a=new Adorned_{n:n
     while(i<l.len()){int j=i;while(j+1<l.len()&&!l[i].grace&&l[j+1].at_==l[i].at_&&!l[j+1].grace){j+=1;}bool slur=false;for(int k=i;k<=j;k+=1){if(slurred[k]){slur=true;}}
         for(int k=i;k<j;k+=1){Written o=as_written(l[k],l[k].at_,0,l[k].midi);o.grace=true;o.rolled=true;a.n.push(o);a.on.push(slur&&k==i);}a.n.push(l[j]);a.on.push(slur&&i==j);i=j+1;}
     return a;}
-const int ORNAMENT=95;const int GRACED=95;const int CHORD_BY=165;const int TOGETHER_BY=50;          // ms: a note of a trill, about what the fingers here can do; hundredths of that: a grace note, a note of a broken chord, and how far the lower of only two goes before the other
+const int ORNAMENT=95;const int GRACED=95;const int CHORD_BY=165;const int TOGETHER_BY=50;const int STRUM_BY=15;          // ms: a note of a trill, about what the fingers here can do; hundredths of that: a grace note, a note of a broken chord, and how far the lower of only two goes before the other, and one plucked string before the next: the hand sweeps over them all, as on a guitar
 void adds(Score s,Adorned_ a,Written o,int at_,int left,bool on_,int quick){int first=a.n.len();
     if(o.shakes&&left>=quick*3){int many=m_max(left/quick/2*2,4);int up=beside_(s,o,1);for(int k=0;k<many;k+=1){int from=left*k/many;int midi=o.midi;if(k%2==0){midi=up;}a.n.push(as_written(o,at_+from,left*(k+1)/many-from,midi));a.on.push(k>0||on_);}}
     else if(o.turns&&left>=quick*4){int each=m_min(quick,left/5);int stays=left-each*4;List<int> l=new List<int>();l.push(beside_(s,o,1));l.push(o.midi);l.push(beside_(s,o,-1));l.push(o.midi);a.n.push(as_written(o,at_,stays,o.midi));a.on.push(on_);for(int k=0;k<4;k+=1){a.n.push(as_written(o,at_+stays+k*each,each,l[k]));a.on.push(true);}}
