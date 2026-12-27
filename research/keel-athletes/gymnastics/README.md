@@ -21,8 +21,10 @@ both invented:
 
 ![A round-off, hers above and his below, from left to right](images/round-offs.jpg)
 
+![Round-offs that go straight on: hers into a double somersault, hers into a full twist, his into a double somersault](images/passes.jpg)
+
 They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands, a back handspring from
-standing and a round-off. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+standing, a round-off, and a round-off that goes straight on into a somersault. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
 
 ## What training showed
 
@@ -62,6 +64,11 @@ first, and each fault was mended where every skill uses it.
 - **A stiff arm is thrown off the floor.** At 5 m/s the first round-offs bounced off the hands at once. Coming in with the shoulders
   and elbows a little closed, and pushing them open, keeps the hands down longer. And some came in turned already, with both hands
   down together, which is half a handspring: a check now asks that they go in sideways.
+- **A round-off is only as good as what follows it.** By itself it passed every check. With a somersault straight after it, two faults
+  showed: the feet came down too far under them, so they skimmed off low and long, and they faced ten degrees off the way they were
+  going, so they drifted sideways and fell on landing. Both round-offs were learnt again, and the checks now ask for it.
+- **A tuck can start to twist by itself.** The little sideways spin a round-off leaves grew into half a twist in the woman's tuck. Holding
+  one arm a little further out than the other stops it.
 
 ## How it works
 
@@ -130,11 +137,18 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | the most the mat pushes, body weights | 7.9 | 9.0 | girls 7.17 ± 0.42 |
 | the knees bend to, degrees | 100 | 115 | girls 83 ± 14 |
 | **Round-off, from the first hand down** | | | |
-| on the hands, ms | 118 | 133 | |
-| first hand to feet, ms | 285 | 295 | 300 ± 30, on to a vaulting board |
-| the most on the second hand alone, body weights (aimed at) | 2.15 | 1.64 | women 1.48 to 2.38 |
-| goes back at (aimed at) | 4.30 | 4.32 | women 4.30, men 4.32 |
-| comes down at (aimed at) | 1.34 | 1.09 | women 1.50, men 1.20 |
+| on the hands, ms | 109 | 109 | |
+| first hand to feet, ms | 263 | 262 | 300 ± 30, on to a vaulting board |
+| the most on the second hand alone, body weights (aimed at) | 2.20 | 2.02 | women 1.48 to 2.38 |
+| goes back at (aimed at) | 4.32 | 4.32 | women 4.30, men 4.32 |
+| comes down at (aimed at) | 1.61 | 1.40 | women 1.50, men 1.20 |
+| **Round-off and straight on: double back somersault** | | | |
+| on the floor between them, ms (aimed at) | 93 | 91 | 112 to 130 |
+| up off it (aimed at) | 4.27 | 3.97 | as above |
+| still going back (aimed at) | 2.04 | 2.47 | as above |
+| **Round-off and straight on: full twist** | | not learnt yet | |
+| on the floor between them, ms (aimed at) | 94 | | |
+| up off it (aimed at) | 4.44 | | |
 | **Jump from standing, hands by the head** | 0.33 | 0.40 | men of national teams 0.61 ± 0.05 |
 
 The measured vaults are of several kinds, most of them harder than a plain handspring, and the measured gymnasts are among the
@@ -156,10 +170,13 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - The woman's plain vault goes too high and too far, and lands at 26 times body weight, which is too hard.
 - **A full twist off the vault did not come.** The best tried went four fifths of the way round and fell, so the
   vault has a half twist.
-- The round-off is a drill by itself and not yet joined to a somersault, and the run and hurdle step before it are not built: it begins
-  as the first hand comes down, with a speed and turn that practice chose, 4.9 to 5.2 m/s. That is faster than the 3.3 to 3.7 m/s
-  of the hurdle steps measured. In it, arms follow a plan and give only at the shoulder. Each floor skill begins as the feet touch out of a round-off, with
-  the speeds measured of real gymnasts there. The vault begins at the board.
+- **The man cannot yet do a round-off into a full twist.** He turns and twists the right amount and comes down on his feet, then goes
+  over backwards. The checks say "not learnt yet" for it and check nothing else about it.
+- In the passes they still drift sideways at 0.34 to 0.41 m/s in the air, which the landing has to take up.
+- The run and hurdle step before a round-off are not built: it begins as the first hand comes down, with a speed and turn that practice
+  chose, 4.8 and 5.0 m/s. That is faster than the 3.3 to 3.7 m/s of the hurdle steps measured. In it, arms follow a plan and give only at
+  the shoulder. The four skills by themselves still begin as the feet touch out of a round-off, with the speeds measured of real
+  gymnasts there; only the passes begin from their own round-off. The vault begins at the board.
 - Left and right do the same on the ground, so nobody twists while still on the floor, as many real gymnasts do.
 - Take-offs are shorter than measured, 89 to 102 ms on the floor against 112 to 130.
 - Landings are stuck more often than in real life, because practice was told to stick them.
@@ -198,7 +215,7 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/routine.cap`, `tumbling.cap`, `vaulting.cap` | the skills |
 | `lib/pushing.cap` | legs and arms that stand on something by the pull of their muscles |
 | `lib/training.cap` | drop landings, jumps, rolls, handstands, back handsprings, and what these two learnt |
-| `lib/rounding.cap` | round-offs |
+| `lib/rounding.cap` | round-offs, and going straight on from one |
 | `lib/judging.cap` | how far from well done anything was, for practice and the checks |
 | `lib/skills.cap`, `learnt.cap`, `practice.cap` | the four skills by name, what these two learnt, and practising |
 | `lib/no_cap.cap`, `no_turf.cap` | stand in for shared parts that no gymnast needs, so that the drawing program fits the compiler |

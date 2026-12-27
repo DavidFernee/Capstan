@@ -3,5 +3,6 @@
   their joints; how high they go, how they spin and twist and how they land come from Newton's laws, and are held beside
   published measurements of real gymnasts. No joint holds more than that person's muscle can, and the compiler refuses a
   program that tries to say otherwise. `lib/aloft.cap` can throw and land any of the shared bodies. They
-  also train: drop landings, jumps, rolls, handstands and a back handspring, in which muscle and ground bend the legs and no
+  also train: drop landings, jumps, rolls, handstands, a back handspring, and a round-off alone or straight on into a
+  somersault, in which muscle and ground bend the legs and no
   plan does (`lib/pushing.cap`). The floor, mats and vaulting table give as the sport's own drop tests require.
