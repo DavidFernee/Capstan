@@ -85,7 +85,7 @@ export struct World {
     int oz;
     List<bool> going;
     List<bool> stir_;
-    List<bool> back; List<int> kept; List<int> prop; List<int> shoved; List<int> stuck; List<int> tied; List<int> freed; List<bool> lately;
+    List<bool> back; List<int> kept; List<int> prop; List<int> shoved; List<int> stuck; List<int> pressed; List<int> since; List<bool> lies; List<int> lay; List<int> tied; List<int> freed; List<bool> lately;
     List<bool> moves;
     Meeting probe;
     int deep; int parted; int stopped; int tangled;                                                                   // pushed apart so far; put back so far; pairs that stood in each other when the step began and still do
@@ -474,6 +474,10 @@ export struct World {
             self.prop.push(0);
             self.shoved.push(0);
             self.stuck.push(0);
+            self.pressed.push(-1);
+            self.since.push(0);
+            self.lies.push(false);
+            self.lay.push(-1000000);
             self.lately.push(false);
             for (int k = 0; k < 7; k += 1) { self.kept.push(0); }
             self.moves.push(!self.bodies[i].held);
@@ -989,16 +993,18 @@ export struct World {
         for (int i = 0; i < nb; i += 1) {
             self.bodies[i].root = i;
             self.bodies[i].stirred = 0;
+            self.lies[i] = i > 0 && self.bodies[i].held;
         }
         for (int k = 0; k < self.met; k += 1) {
             Meeting m = self.pool[self.now_[k]];
-            if (m.b == 0 || self.bodies[m.b].held) { continue; }
             bool touch = false;
             for (int i = 0; i < m.count; i += 1) {
                 Touch t = m.t[i];
                 if (t.gap <= SKIN_ / 10 || t.n1 > 0) { touch = true; }
             }
-            if (touch) { self.join_(m.a, m.b); }
+            if (m.b == 0 || self.bodies[m.b].held) {
+                if (touch) { self.lies[m.a] = true; }
+            } else if (touch) { self.join_(m.a, m.b); }
         }
         for (int k = 0; k < self.pins.len(); k += 1) {
             Pin p = self.pins[k];
@@ -1012,6 +1018,8 @@ export struct World {
             Strut t = self.struts[k];
             if (t.a != 0 && t.b != 0) { self.join_(t.a, t.b); }
         }
+        for (int i = 1; i < nb; i += 1) { if (self.lies[i]) { self.lies[self.root(i)] = true; } }
+        for (int i = 1; i < nb; i += 1) { if (self.lies[self.root(i)]) { self.lay[i] = self.ticks; } }
         // One awake wakes its heap; a heap all quiet for half a second sleeps. quiet of the root counts the least quiet.
         for (int i = 1; i < nb; i += 1) {
             Rigid b = self.bodies[i];
@@ -1474,7 +1482,32 @@ export struct World {
             self.stir_[j] = true;
             if (b.asleep) { self.wake(j); }
         }
+        if (j > 0 && !a.held && !b.held) {
+            self.squeezed(i);
+            self.squeezed(j);
+        }
         self.parted += 1; return true; }
+    // Loose things that must be moved apart step after step are packed tighter than the blows between them can settle, a row of keys on its side for
+    // one. Rubbing there would soon use up what drives them, so in a heap that lies on something fixed, or did a tenth of a second ago, they lose a part of their speed each step until
+    // they are let be: the ground takes it up. In the air there is nothing to take it, and they lose none.
+    void squeezed(int i) {
+        if (self.pressed[i] == self.ticks) { return; }
+        if (self.pressed[i] != self.ticks - 1) { self.since[i] = self.ticks; }
+        self.pressed[i] = self.ticks;
+    }
+    void rub_away() {
+        for (int i = 1; i < self.bodies.len(); i += 1) {
+            if (self.pressed[i] != self.ticks || self.ticks - self.since[i] < SQUEEZED || self.ticks - self.lay[i] > self.hz / 10) { continue; }
+            Rigid b = self.bodies[i];
+            b.vx -= b.vx / 4;
+            b.vy -= b.vy / 4;
+            b.vz -= b.vz / 4;
+            b.sx -= b.sx / 4;
+            b.sy -= b.sy / 4;
+            b.sz -= b.sz / 4;
+            b.whirl();
+        }
+    }
     // Everything that might be too far in: who was near when the step began, and all round whatever has been moved in some other way.
     int all_pairs(int round) {
         int bad = 0; int nb = self.bodies.len(); int ground = self.slabs.len() + self.lands.len();
@@ -1759,6 +1792,7 @@ export struct World {
             }
         }
         int round = 0; while (round < PARTINGS + nb + 1 && self.all_pairs(round) > 0) { round += 1; }
+        self.rub_away();
         for (int i = 1; i < nb; i += 1) {
             Rigid b = self.bodies[i];
             if (!b.asleep || self.stir_[i]) {
@@ -1836,6 +1870,7 @@ const int NOWHERE = 1 << 40; const int CATCH_UP = 134217728;     // 2 m/s
 int part_of_way(int a, int part_) { return (a / 256 * (part_ >> 4)) >> 14; }
 const int EASY_ = 1024 * F_ONE;
 const int WELL_OPEN = F_ONE / 1000;                   // m, how far a pin is open before it is shut by degrees
+const int SQUEEZED = 8;                               // steps running that a loose thing is moved apart before it counts as squeezed
 const int JAMMED = 4;                                 // steps running that a thing is put back before it counts as jammed
 const int PROPPING = 8;                               // rounds before what stands on the ground gives way no more
 const int PARTINGS = 24;                              // times things are moved apart before they are put back
@@ -1868,6 +1903,6 @@ export World world(int hz) {
         act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0, bounced: 0, eased: 0, f: finder(), ticks: 0,
         loaded: false, pose: new List<int>(7, 0), goal: new List<int>(3, 0), last: new List<int>(3, 0),
         thin: new List<int>(1, F_ONE * 500), way: new List<int>(3, 0), ox: 0, oy: 0, oz: 0, going: new List<bool>(1, false),
-        stir_: new List<bool>(1, false), back: new List<bool>(1, false), kept: new List<int>(7, 0), prop: new List<int>(1, 0), shoved: new List<int>(1, 0), stuck: new List<int>(1, 0), tied: new List<int>(), freed: new List<int>(), lately: new List<bool>(1, false), moves: new List<bool>(1, false),
+        stir_: new List<bool>(1, false), back: new List<bool>(1, false), kept: new List<int>(7, 0), prop: new List<int>(1, 0), shoved: new List<int>(1, 0), stuck: new List<int>(1, 0), pressed: new List<int>(1, -1), since: new List<int>(1, 0), lies: new List<bool>(1, false), lay: new List<int>(1, -1000000), tied: new List<int>(), freed: new List<int>(), lately: new List<bool>(1, false), moves: new List<bool>(1, false),
         probe: meeting_(), deep: 0, parted: 0, stopped: 0, tangled: 0};
 }
