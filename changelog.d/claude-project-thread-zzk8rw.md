@@ -28,4 +28,7 @@
   Shoulder blades show under the skin and turn as the arm goes up (`lib/blade`), and the furrow of the
   spine runs between two long muscles all the way up. The blades turn on people carried by their
   bones too, and a straight arm lifted past level no longer turns over and tears the shoulder.
+  Swimmers' chests and shoulders are narrower and their waists wider, as tapes found them, women
+  who swim are now held to measured women, and with an arm overhead the edge of the ribs shows on
+  somebody lean.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
