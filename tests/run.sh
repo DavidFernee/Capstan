@@ -2672,6 +2672,14 @@ if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "#871 evidence record" "$out"; fi
+# The record against today's compiler and runtime: the artifact is built again and compared, byte by
+# byte, with the record, the proved model and the theorem's constants (G1-C7, G1-C8). It fails on every
+# change to compiler/native.cap or lib/native/rt.cap until the record is pinned again and the theorem
+# in lib/hol/x64enc_eval_tests.cap is proved again; the message says how.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  mkdir -p "$tmp/a871"
+  if out="$($PY "$ROOT/tools/artifact_evidence.py" "$ROOT" "$C" "$tmp/a871" 2>&1)"; then ok "$out"; else bad "#871 artifact against its record, the model and the theorem" "$out"; fi
+fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do

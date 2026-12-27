@@ -14,3 +14,9 @@
   statements are proved: only a guarding child, code in its file and a parent's running method can refer
   to the parent object inside it, and no value of one class is ever taken for another. For each of five rules a
   program shows what goes wrong without it. `docs/architecture/LEAN-INHERITANCE-PROOF.md` states the limits.
+- **The machine code record is checked on every pull request.** `tools/artifact_evidence.py` now runs in
+  `tests/run.sh`: it builds the recorded program again and compares it with the record, the proved model
+  and the theorem's constants. The record had gone stale, and is pinned again, with its theorem proved
+  again, on current code. `--write` pins it after a change to `compiler/native.cap` or `lib/native/rt.cap`.
+- **The route to a proof of the whole compiler** is set out in
+  `docs/architecture/COMPILER-CORRECTNESS-ROUTE.md`: the claim, what is proved, and the steps left.
