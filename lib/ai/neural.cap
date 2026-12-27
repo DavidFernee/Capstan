@@ -12,6 +12,10 @@
 // are formed exactly in 64 bits and divided back, rounding toward zero. exp() comes from a table
 // built at start-up by exact integer arithmetic.
 //
+// Under the compare-only rule this file computes nothing from what it reads: every sum, product,
+// lookup and comparison of a learned value is a call into lib/ai/maths.cap, the one pinned library
+// allowed to compute on input. This file only fixes the sizes and moves values between those calls.
+//
 // This is the stepping stone to a transformer: the same fixed-point parts (embedding, dense layers,
 // softmax, back-propagation) at a size that trains in minutes, so each part can be checked.
 
@@ -20,8 +24,8 @@ export const int NN_CONTEXT = 8;               // bytes of context
 export const int NN_EMBED = 16;                // numbers per byte embedding
 export const int NN_HIDDEN = 128;              // hidden units
 const int NN_IN = 128;                         // NN_CONTEXT * NN_EMBED
-const int NN_EXP_STEPS = 4096;                 // exp table: -16 .. 0 in steps of 1/256
-const int NN_CLIP = 4 * 65536;                 // gradients are clipped to +-4
+const int NN_CLIP = 262144;                    // gradients are clipped to +-4 (Q16)
+const int NN_RELU_CAP = 2097152;               // the rectifier's ceiling, 32 (Q16)
 
 export struct NeuralModel {
     List<Tainted int> embed;        // AI_SYMBOLS x NN_EMBED
@@ -29,42 +33,11 @@ export struct NeuralModel {
     List<Tainted int> b1;           // NN_HIDDEN
     List<Tainted int> w2;           // AI_SYMBOLS x NN_HIDDEN
     List<Tainted int> b2;           // AI_SYMBOLS
-    List<Tainted int> exp_table;    // exp(-k/256) in Q30, k = 0 .. NN_EXP_STEPS
+    MmCtx mm;                       // the exp table and the work count (lib/ai/maths.cap)
     int lr_shift;                   // learning rate 2^-lr_shift
 }
 
-// exp(-k / 256) in Q30 for k = 0 .. NN_EXP_STEPS, from exp(-1/256) by its Taylor series in Q60
-// split as two Q30 steps, then repeated multiplication. Exact and the same everywhere.
-private List<Tainted int> nn_exp_table() {
-    // exp(-1/256) = 0.99610137...; Q30 value computed by the series sum (-1/256)^n / n!.
-    int one = 1073741824;
-    int term = one;
-    int sum = one;
-    int n = 1;
-    while (n < 12) {
-        term = -term / (256 * n);
-        sum += term;
-        n += 1;
-    }
-    List<Tainted int> t = new List<Tainted int>();
-    int v = one;
-    int k = 0;
-    while (k <= NN_EXP_STEPS) {
-        t.push(v);
-        v = (v * sum) / one;
-        k += 1;
-    }
-    return t;
-}
-
-// exp(x) in Q30 for x <= 0 in Q16 (anything below -16 is taken as -16).
-private Tainted int nn_exp_neg(NeuralModel m, Tainted int x) {
-    Tainted int k = (-x) / 256;
-    if (k > NN_EXP_STEPS) { k = NN_EXP_STEPS; }
-    return m.exp_table[k];
-}
-
-// A deterministic uniform number in [-a, a] (Q16) from the generator state.
+// A deterministic uniform number in [-a, a] (Q16) from the generator state. Made from no input.
 private int nn_uniform(List<int> state, int a) {
     state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
     return (state[0] % (2 * a + 1)) - a;
@@ -84,10 +57,10 @@ export NeuralModel neural_new(int seed) {
     NeuralModel m = new NeuralModel{
         embed: nn_init(state, AI_SYMBOLS * NN_EMBED, NN_ONE / 4),
         w1: nn_init(state, NN_HIDDEN * NN_IN, NN_ONE / 11),        // ~1/sqrt(128)
-        b1: new List<Tainted int>(NN_HIDDEN, 0),
+        b1: mm_table(NN_HIDDEN, 0),
         w2: nn_init(state, AI_SYMBOLS * NN_HIDDEN, NN_ONE / 11),
-        b2: new List<Tainted int>(AI_SYMBOLS, 0),
-        exp_table: nn_exp_table(),
+        b2: mm_table(AI_SYMBOLS, 0),
+        mm: mm_ctx(),
         lr_shift: 6};
     return m;
 }
@@ -97,115 +70,45 @@ struct NnStep {
     List<Tainted int> ctx;      // NN_CONTEXT symbols
     List<Tainted int> x;        // NN_IN
     List<Tainted int> h;        // NN_HIDDEN, after the rectifier
+    List<Tainted int> z;        // AI_SYMBOLS scores
     List<Tainted int> p;        // AI_SYMBOLS probabilities, Q30
+    List<Tainted int> gz;       // AI_SYMBOLS: d cost / d score
+    List<Tainted int> gh;       // NN_HIDDEN: d cost / d hidden
+    List<Tainted int> gx;       // NN_IN: d cost / d input
 }
 
 private NnStep nn_step_new() {
-    return new NnStep{ctx: new List<Tainted int>(NN_CONTEXT, 0), x: new List<Tainted int>(NN_IN, 0),
-        h: new List<Tainted int>(NN_HIDDEN, 0), p: new List<Tainted int>(AI_SYMBOLS, 0)};
+    return new NnStep{ctx: mm_table(NN_CONTEXT, 0), x: mm_table(NN_IN, 0), h: mm_table(NN_HIDDEN, 0),
+        z: mm_table(AI_SYMBOLS, 0), p: mm_table(AI_SYMBOLS, 0), gz: mm_table(AI_SYMBOLS, 0),
+        gh: mm_table(NN_HIDDEN, 0), gx: mm_table(NN_IN, 0)};
 }
 
-private Tainted int nn_clip(Tainted int g) {
-    if (g > NN_CLIP) { return NN_CLIP; }
-    if (g < -NN_CLIP) { return -NN_CLIP; }
-    return g;
-}
-
-// Forward pass: the probabilities of each symbol after the context st.ctx.
+// The forward pass: the probabilities of the next symbol after st.ctx, into st.p.
 private void nn_forward(NeuralModel m, NnStep st) {
     int c = 0;
     while (c < NN_CONTEXT) {
-        Tainted int base = st.ctx[c] * NN_EMBED;
-        int e = 0;
-        while (e < NN_EMBED) { st.x[c * NN_EMBED + e] = m.embed[base + e]; e += 1; }
+        mm_copy_row(m.embed, AI_SYMBOLS, NN_EMBED, st.ctx[c], st.x, NN_IN, c * NN_EMBED);
         c += 1;
     }
-    int j = 0;
-    while (j < NN_HIDDEN) {
-        Tainted int acc = 0;
-        int row = j * NN_IN;
-        int i = 0;
-        while (i < NN_IN) { acc += m.w1[row + i] * st.x[i]; i += 1; }
-        Tainted int v = acc / NN_ONE + m.b1[j];
-        if (v < 0) { v = 0; }
-        if (v > 32 * NN_ONE) { v = 32 * NN_ONE; }
-        st.h[j] = v;
-        j += 1;
-    }
-    List<Tainted int> logits = new List<Tainted int>(AI_SYMBOLS, 0);
-    Tainted int best = -2147483647 * 4;
-    int s = 0;
-    while (s < AI_SYMBOLS) {
-        Tainted int acc = 0;
-        int row = s * NN_HIDDEN;
-        int k = 0;
-        while (k < NN_HIDDEN) { acc += m.w2[row + k] * st.h[k]; k += 1; }
-        Tainted int z = acc / NN_ONE + m.b2[s];
-        logits[s] = z;
-        if (z > best) { best = z; }
-        s += 1;
-    }
-    Tainted int total = 0;
-    s = 0;
-    while (s < AI_SYMBOLS) {
-        Tainted int ev = nn_exp_neg(m, logits[s] - best);
-        st.p[s] = ev;
-        total += ev;
-        s += 1;
-    }
-    s = 0;
-    while (s < AI_SYMBOLS) {
-        Tainted int q = (st.p[s] * 1024) / (total / 1048576 + 1);
-        if (q < 1) { q = 1; }
-        st.p[s] = q;
-        s += 1;
-    }
+    mm_dense(m.mm, m.w1, m.b1, st.x, st.h, NN_HIDDEN, NN_IN);
+    mm_relu(st.h, NN_HIDDEN, NN_RELU_CAP);
+    mm_dense(m.mm, m.w2, m.b2, st.h, st.z, AI_SYMBOLS, NN_HIDDEN);
+    mm_softmax(m.mm, st.z, st.p, AI_SYMBOLS);
 }
 
 // Back-propagation of the cost of symbol y after a forward pass, with the weights updated in place.
 private void nn_backward(NeuralModel m, NnStep st, Tainted int y) {
-    List<Tainted int> dh = new List<Tainted int>(NN_HIDDEN, 0);
-    int s = 0;
-    while (s < AI_SYMBOLS) {
-        // d cost / d logit = p - [s == y], in Q16 (p is Q30).
-        Tainted int g = st.p[s] / 16384;
-        if (s == y) { g -= NN_ONE; }
-        if (g != 0) {
-            int row = s * NN_HIDDEN;
-            int k = 0;
-            while (k < NN_HIDDEN) {
-                dh[k] += (m.w2[row + k] * g) / NN_ONE;
-                m.w2[row + k] = m.w2[row + k] - nn_clip((g * st.h[k]) / NN_ONE) / ai_pow2_int(m.lr_shift);
-                k += 1;
-            }
-            m.b2[s] = m.b2[s] - nn_clip(g) / ai_pow2_int(m.lr_shift);
-        }
-        s += 1;
-    }
-    List<Tainted int> dx = new List<Tainted int>(NN_IN, 0);
-    int j = 0;
-    while (j < NN_HIDDEN) {
-        if (st.h[j] > 0) {
-            Tainted int g = nn_clip(dh[j]);
-            int row = j * NN_IN;
-            int i = 0;
-            while (i < NN_IN) {
-                dx[i] += (m.w1[row + i] * g) / NN_ONE;
-                m.w1[row + i] = m.w1[row + i] - nn_clip((g * st.x[i]) / NN_ONE) / ai_pow2_int(m.lr_shift);
-                i += 1;
-            }
-            m.b1[j] = m.b1[j] - g / ai_pow2_int(m.lr_shift);
-        }
-        j += 1;
-    }
+    mm_softmax_back(st.p, y, st.gz, AI_SYMBOLS);
+    int k = 0;
+    while (k < NN_HIDDEN) { st.gh[k] = 0; k += 1; }
+    mm_dense_back(m.mm, m.w2, m.b2, st.h, st.gz, st.gh, AI_SYMBOLS, NN_HIDDEN, NN_CLIP, m.lr_shift);
+    mm_relu_back(st.h, st.gh, NN_HIDDEN);
+    int i = 0;
+    while (i < NN_IN) { st.gx[i] = 0; i += 1; }
+    mm_dense_back(m.mm, m.w1, m.b1, st.x, st.gh, st.gx, NN_HIDDEN, NN_IN, NN_CLIP, m.lr_shift);
     int c = 0;
     while (c < NN_CONTEXT) {
-        Tainted int base = st.ctx[c] * NN_EMBED;
-        int e = 0;
-        while (e < NN_EMBED) {
-            m.embed[base + e] = m.embed[base + e] - nn_clip(dx[c * NN_EMBED + e]) / ai_pow2_int(m.lr_shift);
-            e += 1;
-        }
+        mm_step_row(m.embed, AI_SYMBOLS, NN_EMBED, st.ctx[c], st.gx, c * NN_EMBED, NN_CLIP, m.lr_shift);
         c += 1;
     }
 }
@@ -219,18 +122,32 @@ export int ai_pow2_int(int n) {
 }
 
 // The context before position i of seq: the NN_CONTEXT symbols before it in the same file, with
-// the boundary symbol standing for anything before the file's start.
+// the boundary symbol standing for anything before the file's start. Positions are the program's;
+// the symbols are only compared and copied.
 private void nn_context(List<Tainted int> seq, int i, NnStep st) {
     Tainted bool open = true;
     int c = NN_CONTEXT - 1;
     int j = i - 1;
     while (c >= 0) {
         if (j < 0) { open = false; }
-        if (open && seq[j] == AI_BOUNDARY) { open = false; }
+        if (j >= 0) {
+            if (seq[j] == AI_BOUNDARY) { open = false; }
+        }
         if (open) { st.ctx[c] = seq[j]; } else { st.ctx[c] = AI_BOUNDARY; }
         c -= 1;
         j -= 1;
     }
+}
+
+// One prediction and, if learn, one update, at position i. Gives the cost in bits (Q16) of the
+// symbol there as it was predicted.
+private Tainted int nn_one(NeuralModel m, NnStep st, List<Tainted int> seq, int i, bool learn) {
+    Tainted int y = seq[i];
+    nn_context(seq, i, st);
+    nn_forward(m, st);
+    Tainted int cost = mm_bits(m.mm, mm_get(st.p, AI_SYMBOLS, y));
+    if (learn) { nn_backward(m, st, y); }
+    return cost;
 }
 
 // One pass of training over seq[from .. to), one symbol at a time. Gives the cost in bits (Q16)
@@ -240,11 +157,7 @@ export Tainted int neural_train(NeuralModel m, List<Tainted int> seq, int from, 
     Tainted int bits = 0;
     int i = from;
     while (i < to) {
-        Tainted int y = seq[i];
-        nn_context(seq, i, st);
-        nn_forward(m, st);
-        bits += ai_bits_q16(st.p[y]);
-        nn_backward(m, st, y);
+        bits = mm_total(bits, nn_one(m, st, seq, i, true));
         i += 1;
     }
     return bits;
@@ -256,10 +169,29 @@ export Tainted int neural_bits(NeuralModel m, List<Tainted int> seq, int from, i
     Tainted int bits = 0;
     int i = from;
     while (i < to) {
-        nn_context(seq, i, st);
-        nn_forward(m, st);
-        bits += ai_bits_q16(st.p[seq[i]]);
+        bits = mm_total(bits, nn_one(m, st, seq, i, false));
         i += 1;
     }
     return bits;
 }
+
+// Training spread across all of seq, so that the model sees every kind of file in turn rather
+// than one file at a time. Positions step by a large prime through [0, NN_SPAN), an order fixed by
+// seed and by nothing read; of count positions tried, those inside seq are learned. Gives the cost
+// in bits (Q16) of the symbols learned, as they were predicted before each update.
+export const int NN_SPAN = 16777216;           // 2^24: positions tried; the corpus is about 11 MB
+export Tainted int neural_train_spread(NeuralModel m, List<Tainted int> seq, int count, int seed) {
+    NnStep st = nn_step_new();
+    Tainted int bits = 0;
+    int at = (seed * 7919) % NN_SPAN;
+    int tried = 0;
+    while (tried < count) {
+        at = (at + 1000003) % NN_SPAN;
+        if (at < seq.len()) { bits = mm_total(bits, nn_one(m, st, seq, at, true)); }
+        tried += 1;
+    }
+    return bits;
+}
+
+// Sets the learning rate to 2^-shift.
+export void neural_set_rate(NeuralModel m, int shift) { m.lr_shift = shift; }

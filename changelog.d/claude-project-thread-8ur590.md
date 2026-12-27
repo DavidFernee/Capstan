@@ -5,7 +5,12 @@
   evidence for every attempt. The agent writes only its scratch directory and never commits or pushes.
 - Capstan AI asks free open-weight helper models (`lib/ai/helper.cap`, `tools/ai/helper_model.py`,
   `CAPSTAN_AI_HELPER`), run locally with no network and judged by the compiler and tests like its own
-  proposals, and is scored on eight original exercises (`tests/ai-exercises/`, `bin/capstan-ai
+  proposals, and is scored on twelve original exercises (`tests/ai-exercises/`, `bin/capstan-ai
   exercises`) whose reference answers `tests/run.sh` checks and the corpus never reads.
 - Capstan AI stage 1a (`lib/ai/neural.cap`): a small byte-level neural language model trained by
   back-propagation in Q16 fixed point, giving the same weights for the same seed on every machine.
+- Capstan AI: `lib/ai/maths.cap`, the one small model-maths library that may compute on input
+  under the compare-only rule (draft, pending #1438 and David's yes), with tests of its four limits
+  (checked lookups, sizes never from input, saturating arithmetic, fixed-shape work). The neural
+  model now does all its arithmetic through it, with the same results, and trains spread across
+  the corpus, which brought its held-out cost from 4.7 to 2.8 bits a byte.

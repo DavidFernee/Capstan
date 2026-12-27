@@ -1,0 +1,177 @@
+// Tests of lib/ai/maths.cap: one or more for each of the four limits of the compare-only exemption,
+// and that the maths is right. The fifth check, that no size or loop count can come from input,
+// is the compiler's: tests/run.sh builds a program that passes a Tainted int as a size and expects
+// it to be refused.
+//   bin/capstan test lib/ai/maths.cap lib/ai/maths_tests.cap
+
+// ---- limit 1: every lookup is checked against a fixed table size ----
+
+test "limit 1: a lookup outside the table gives 0 and does not stop the program" {
+    List<Tainted int> t = mm_table(4, 7);
+    assert(mm_get(t, 4, 0) == 7);
+    assert(mm_get(t, 4, 3) == 7);
+    assert(mm_get(t, 4, 4) == 0);
+    assert(mm_get(t, 4, -1) == 0);
+    assert(mm_get(t, 4, 9223372036854775807) == 0);
+    assert(mm_get(t, 4, -9223372036854775807) == 0);
+}
+
+test "limit 1: a write outside the table writes nothing" {
+    List<Tainted int> t = mm_table(4, 0);
+    mm_put(t, 4, 4, 5);
+    mm_put(t, 4, -1, 5);
+    mm_put(t, 4, 2, 5);
+    assert(t.len() == 4);
+    assert(t[0] == 0 && t[1] == 0 && t[2] == 5 && t[3] == 0);
+}
+
+test "limit 1: an embedding row outside the table copies zeros and is not moved" {
+    List<Tainted int> t = mm_table(6, 3);   // 3 rows of 2
+    List<Tainted int> dst = mm_table(2, 9);
+    mm_copy_row(t, 3, 2, 5, dst, 2, 0);
+    assert(dst[0] == 0 && dst[1] == 0);
+    mm_copy_row(t, 3, 2, -1, dst, 2, 0);
+    assert(dst[0] == 0 && dst[1] == 0);
+    List<Tainted int> g = mm_table(2, 65536);
+    mm_step_row(t, 3, 2, 3, g, 0, 262144, 0);
+    int i = 0;
+    while (i < 6) { assert(t[i] == 3); i += 1; }
+}
+
+test "limit 1: the exp table is read only within its size, whatever the exponent" {
+    MmCtx c = mm_ctx();
+    assert(mm_exp_neg(c, 0) == MM_P_ONE);
+    assert(mm_exp_neg(c, 65536) == MM_P_ONE);                            // above 0 counts as 0
+    assert(mm_exp_neg(c, -9223372036854775807) == c.exp[MM_EXP_STEPS]);  // below -16 as -16
+    assert(mm_exp_neg(c, -16 * 65536) == c.exp[MM_EXP_STEPS]);
+}
+
+// ---- limit 2: sizes and loop counts come from the program ----
+
+test "limit 2: tables keep the size the program gave them" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(6, 65536);
+    List<Tainted int> b = mm_table(2, 0);
+    List<Tainted int> x = mm_table(3, 9223372036854775807);   // the largest values change no size
+    List<Tainted int> out = mm_table(2, 0);
+    mm_dense(c, w, b, x, out, 2, 3);
+    assert(w.len() == 6 && b.len() == 2 && x.len() == 3 && out.len() == 2);
+    assert(c.exp.len() == MM_EXP_SIZE);
+}
+
+// ---- limit 3: arithmetic saturates, never wraps and never stops ----
+
+test "limit 3: sums and products saturate at the limit" {
+    assert(mm_add(MM_LIMIT, MM_LIMIT) == MM_LIMIT);
+    assert(mm_add(-MM_LIMIT, -MM_LIMIT) == -MM_LIMIT);
+    assert(mm_sub(-MM_LIMIT, MM_LIMIT) == -MM_LIMIT);
+    assert(mm_mul(9223372036854775807, 9223372036854775807) == MM_LIMIT);
+    assert(mm_mul(-9223372036854775807, 9223372036854775807) == -MM_LIMIT);
+    assert(mm_mul(-9223372036854775807, -9223372036854775807) == MM_LIMIT);
+    assert(mm_mul(3 * 65536, 2 * 65536) == 6 * 65536);
+    assert(mm_mul(-3 * 65536, 65536 / 2) == -3 * 65536 / 2);
+}
+
+test "limit 3: a dense layer of the largest values saturates instead of overflowing" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(4, 9223372036854775807);
+    List<Tainted int> b = mm_table(1, 9223372036854775807);
+    List<Tainted int> x = mm_table(4, 9223372036854775807);
+    List<Tainted int> out = mm_table(1, 0);
+    mm_dense(c, w, b, x, out, 1, 4);
+    assert(out[0] == MM_LIMIT);
+    List<Tainted int> xn = mm_table(4, -9223372036854775807);
+    mm_dense(c, w, mm_table(1, 0), xn, out, 1, 4);
+    assert(out[0] == -MM_LIMIT);
+}
+
+test "limit 3: running totals saturate at their own bound" {
+    assert(mm_total(MM_WIDE, MM_WIDE) == MM_WIDE);
+    assert(mm_total(9223372036854775807, 1) == MM_WIDE);
+    assert(mm_total(-MM_WIDE, -9223372036854775807) == -MM_WIDE);
+    assert(mm_total(5, 6) == 11);
+}
+
+test "limit 3: backward steps of the largest values saturate" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(2, MM_LIMIT);
+    List<Tainted int> b = mm_table(1, -MM_LIMIT);
+    List<Tainted int> x = mm_table(2, -9223372036854775807);
+    List<Tainted int> g = mm_table(1, 9223372036854775807);
+    List<Tainted int> dx = mm_table(2, MM_LIMIT);
+    mm_dense_back(c, w, b, x, g, dx, 1, 2, 262144, 0);
+    assert(dx[0] == MM_LIMIT && dx[1] == MM_LIMIT);
+    assert(w[0] == MM_LIMIT && b[0] == -MM_LIMIT);
+}
+
+// ---- limit 4: the same work for every value ----
+
+private int dense_work(Tainted int wv, Tainted int xv) {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(12, wv);
+    List<Tainted int> b = mm_table(3, 0);
+    List<Tainted int> x = mm_table(4, xv);
+    List<Tainted int> out = mm_table(3, 0);
+    mm_dense(c, w, b, x, out, 3, 4);
+    List<Tainted int> p = mm_table(3, 0);
+    mm_softmax(c, out, p, 3);
+    List<Tainted int> g = mm_table(3, 0);
+    mm_softmax_back(p, 1, g, 3);
+    List<Tainted int> dx = mm_table(4, 0);
+    mm_dense_back(c, w, b, x, g, dx, 3, 4, 262144, 4);
+    Tainted int bits = mm_bits(c, p[1]);
+    if (bits < 0) { return -1; }
+    return mm_work(c);
+}
+
+test "limit 4: a layer does the same work for zeros, ones and the largest values" {
+    int zeros = dense_work(0, 0);
+    assert(zeros > 0);
+    assert(dense_work(65536, 65536) == zeros);
+    assert(dense_work(-65536, 3) == zeros);
+    assert(dense_work(9223372036854775807, -9223372036854775807) == zeros);
+}
+
+test "limit 4: log2 takes the same steps for every number" {
+    MmCtx a = mm_ctx();
+    Tainted int r1 = mm_log2(a, 1);
+    int one = mm_work(a);
+    MmCtx b = mm_ctx();
+    Tainted int r2 = mm_log2(b, MM_LIMIT);
+    MmCtx c = mm_ctx();
+    Tainted int r3 = mm_log2(c, -5);
+    assert(r1 == 0 && r2 > r1 && r3 == 0);
+    assert(mm_work(b) == one && mm_work(c) == one);
+}
+
+// ---- the maths is right ----
+
+test "log2 and bits in Q16 are exact" {
+    MmCtx c = mm_ctx();
+    assert(mm_log2(c, 1) == 0);
+    assert(mm_log2(c, 2) == 65536);
+    assert(mm_log2(c, 3) == 103872);         // log2(3) = 1.5849625..., rounded down
+    assert(mm_log2(c, 10) == 217705);        // log2(10) = 3.3219280...
+    assert(mm_log2(c, 1073741824) == 30 * 65536);
+    assert(mm_bits(c, MM_P_ONE) == 0);
+    assert(mm_bits(c, MM_P_ONE / 2) == 65536);
+    assert(mm_bits(c, MM_P_ONE / 256) == 8 * 65536);
+    assert(mm_bits(c, 0) == 30 * 65536);      // below 1 counts as 1
+}
+
+test "a softmax sums to one and favours the larger score" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> z = mm_table(3, 0);
+    z[2] = 2 * 65536;
+    List<Tainted int> p = mm_table(3, 0);
+    mm_softmax(c, z, p, 3);
+    assert(p[2] > p[0] && p[0] == p[1]);
+    Tainted int sum = mm_total(mm_total(p[0], p[1]), p[2]);
+    assert(sum > MM_P_ONE - MM_P_ONE / 1000 && sum < MM_P_ONE + MM_P_ONE / 1000);
+}
+
+test "a report of a Q16 number" {
+    assert(mm_q16_text(65536 + 32768) == taint("1.500"));
+    assert(mm_q16_text(65536 * 2 - 1) == taint("2.000"));
+    assert(mm_q16_text(65536 / 100) == taint("0.010"));
+}

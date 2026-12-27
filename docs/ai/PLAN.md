@@ -48,7 +48,8 @@ specification, never answers to exercises.
 Scores on the eight exercises (27 December 2026, 4 cloud cores): the stage 0 model alone passed 0;
 with Qwen2.5-Coder 7B as helper, 5 passed with the first primer and all 8 after the primer learned
 from the failures (one model attempt, up to four helper rounds; three exercises needed the second
-round at a higher temperature). Eight exercises is a start, not a measure of skill.
+round at a higher temperature). Eight exercises is a start, not a measure of skill. Four more
+(maps, sorting, palindromes, division that cannot fail) have been added since and are not yet scored.
 
 ## Character
 
@@ -92,19 +93,85 @@ sources conflict: "Hypothesis, experimentation, evidence."
 ## Language needs found so far
 
 - Numbers: fixed point in `int`, as `FIXED-POINT-V0.1` plans; no decimals.
-- Arithmetic on input: training is arithmetic on `Tainted int`. The compare-only rule (draft #1438)
-  would forbid it without an exemption like drawing's; open with David.
+- Arithmetic on input: training is arithmetic on `Tainted int`. See "The model-maths exemption".
 - Writing model output verbatim: no sink takes `Tainted` text as written; a proposal sink may be
   wanted.
 - `run()`: see above.
+
+## The model-maths exemption
+
+Capstan's compare-only rule (decision 14b, draft PR #1438) lets a program compare what it read but
+not compute with it, except in modules the compiler pins by the SHA-256 of their text (drawing). A
+model learns by computing with what it reads, so David agreed (27 December 2026) to one narrow
+addition: **one small pinned library, `lib/ai/maths.cap`, may compute on input**, and everything it
+hands back is still derived from input for every other file (it may be compared, stored and passed
+on, never computed with). It is not merged; that needs David's yes, after #1438.
+
+The four limits, each with a test (`lib/ai/maths_tests.cap`, and two programs in
+`tests/ai-maths-refused/` that must fail to compile):
+
+1. Every lookup is checked against the size the program declared; a position outside gives 0 or
+   writes nothing, so crafted input cannot stop the program through a lookup.
+2. Sizes and loop counts are plain `int`, which no `Tainted int` ever becomes, so input cannot set
+   a size or a loop's length. The compiler enforces this; the refused programs show it.
+3. Arithmetic saturates (values within +-(2^31 - 1), running totals within +-(2^61 - 1)), so it
+   neither wraps nor stops the program on overflow.
+4. Fixed shape: each function does the same work for every value of the same sizes; a choice on a
+   value picks between results already computed. A counter of inner steps checks this.
+
+`lib/ai/neural.cap` now does no arithmetic of its own on what it reads: it fixes the sizes and
+moves values between calls into the library. It gives the same result, to the bit, as before
+(1.893 bits a byte on the benchmark), and runs 2.2 times slower, which is the cost of saturating
+every step. `ngram.cap` and `generate.cap` still do their own sums and must move onto the library
+before both #1438 and this work are on `main`.
+
+**Keying:** the library is pinned as drawing is, by the SHA-256 of its text in the Makefile's
+pinned lists, so any change to it changes its digest and needs a new pin and a review. It calls no
+other file, so the closure rule (everything a pinned file reaches is pinned) holds. Which list it
+joins is being agreed with the owner of #1438.
+
+### What it opens us up to (David's question)
+
+- **A general calculator for input.** As built, any program can call the library's arithmetic on
+  what it read and then compare the result: for example, sum the bytes of a message and branch on
+  the total. The results stay derived, so they never become a size, an index into trusted data or
+  trusted text, but branching on computed input is part of what compare-only was meant to stop.
+  The stricter option, which we recommend, is to pin the callers too: only the pinned model files
+  may call `lib/ai/maths.cap`, as only pinned compiler modules may call Seachest's internals. The
+  cost is a second pinned list, and a new pin whenever a model file changes.
+- **A bug in the library is a bug on input's path.** It is the one place where input is computed
+  with, so a mistake there (a missing saturation, a wrong bound) is where an attacker would look.
+  It stays memory-safe (Capstan checks every index), so the worst case is wrong numbers or a
+  stopped program, not code execution. Kept small, pinned and tested to limit this.
+- **Timing.** Fixed shape means the same operations for every value, but caches and the processor's
+  divide can still take different times for different numbers. That matters only if a model is
+  given secrets to read. It should never be: it reads public code.
+- **Poisoning.** Learning from text means crafted text can steer what the model writes. This is
+  not new with the exemption, but the exemption is what makes learning possible. Defences: the
+  corpus is the repository only; everything the model writes stays untrusted, passes the compiler
+  and tests, and is reviewed by a person before it goes anywhere.
+- **Silent zeros.** A lookup outside a table gives 0 rather than stopping. That trades a crash an
+  attacker could cause for a wrong number in a model, which only costs accuracy.
 
 ## Stage 1a: the first neural model
 
 `lib/ai/neural.cap` trains in Capstan, in whole numbers, and gives the same weights for the same
 seed on every machine. On its first run (1 million training bytes, learning rate 2^-6) its cost on
 bytes it had not yet learned from fell to 1.75 bits per byte, but on held-out files it stayed near
-4.7: it adapts to the file it is reading rather than learning Capstan in general. That is the next
-thing to fix (a smaller learning rate, more data, shuffled training), before the transformer.
+4.7: it adapts to the file it is reading rather than learning Capstan in general.
+
+Hypothesis: it was learning one file at a time. Experiment: `neural_train_spread` steps through the
+whole corpus by a large prime, so each run of steps sees every kind of file, at three learning
+rates, 2 million steps each, scored on 50,000 held-out bytes. Evidence:
+
+| learning rate | held-out bits a byte after 0.5M | 1M | 2M |
+|---|---|---|---|
+| 2^-6 | 2.94 | 2.90 | 2.80 |
+| 2^-8 | 3.01 | 2.89 | 3.35 (unstable after 1.5M) |
+
+Training and held-out costs now agree, so it generalises. At 2^-6 it was still improving at 2
+million steps. It is far behind the counting model (1.29), as expected of 8 bytes of context and
+one small layer; the transformer is what should close that gap.
 
 ## Next
 

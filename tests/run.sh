@@ -680,7 +680,21 @@ else
 fi
 
 section "Capstan AI: whole-number helpers, generator and counting model (lib/ai)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/neural.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/maths.cap" "$ROOT/lib/ai/maths_tests.cap" 2>&1)"; then
+  ok "lib/ai/maths.cap: the four limits of the model-maths exemption"
+else
+  bad "lib/ai/maths.cap limits" "$out"
+fi
+for f in "$ROOT"/tests/ai-maths-refused/*.cap; do
+  if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/maths.cap" "$f" 2>&1)"; then
+    bad "lib/ai/maths.cap accepted a size or count from input: $(basename "$f")" "$out"
+  elif grep -q "expected int, found Tainted int" <<<"$out"; then
+    ok "lib/ai/maths.cap refuses a size or count from input: $(basename "$f")"
+  else
+    bad "lib/ai/maths.cap refused $(basename "$f") for another reason" "$out"
+  fi
+done
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/maths.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/neural.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
   ok "lib/ai tests"
 else
   bad "lib/ai tests" "$out"
