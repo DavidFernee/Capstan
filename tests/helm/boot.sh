@@ -7,8 +7,8 @@
 # PVH note. Exit codes reach the harness through QEMU's isa-debug-exit device: QEMU exits
 # with (code << 1) | 1, so a clean halt (code 0) is 1 and a failed run-time check (101) is 203.
 #
-# Exit status: 0 all cases passed; 1 a case failed; 3 QEMU is not installed (the caller
-# reports the gate as deferred rather than passed).
+# Exit status: 0 all cases passed; 1 a case failed; 3 QEMU, or a tool for the ARM case, is not
+# installed (the caller reports the gate as deferred rather than passed).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -109,11 +109,24 @@ build recursion "$ROOT/tests/helm/recursion.cap" && {
 cp "$tmp/helm.elf" "$tmp/nonx.elf"
 st="$(boot nonx qemu64,-nx)"
 expect nonx "$st" 5 "Helm: this CPU lacks long mode or no-execute; halted"
+# So is one that could not keep the kernel off a program's pages.
+for lacks in smep smap; do
+    cp "$tmp/helm.elf" "$tmp/no$lacks.elf"
+    st="$(boot "no$lacks" "max,-$lacks")"
+    expect "no$lacks" "$st" 5 "Helm: this CPU lacks SMEP or SMAP; halted"
+    if grep -a -q "self-tests" "$tmp/no$lacks.out"; then fail "no$lacks: the kernel ran on such a processor"; fi
+done
 
-# 6. Without a hardware random generator the runtime refuses to run (maps need secure keys).
+# So is one that would let a program find what the last one taught the branch predictor.
+cp "$tmp/helm.elf" "$tmp/remembers.elf"
+st="$(boot remembers max,-tcg-cpuid)"
+expect remembers "$st" 5 "Helm: this CPU cannot clear its branch predictor; halted"
+if grep -a -q "self-tests" "$tmp/remembers.out"; then fail "remembers: the kernel ran on such a processor"; fi
+
+# 6. Without a hardware random generator the kernel refuses to run: it cannot put itself at a random place.
 cp "$tmp/helm.elf" "$tmp/nornd.elf"
-st="$(boot nornd qemu64,-rdrand)"
-expect nornd "$st" 207 "capstan: no secure randomness available"
+st="$(boot nornd max,-rdrand)"
+expect nornd "$st" 5 "Helm: this CPU gives no random numbers; halted"
 
 # 7. Too little memory for the layout: refused from the PVH memory map (H0-C1), before the
 #    stack or the memory region is touched.
@@ -143,32 +156,76 @@ build spin "$ROOT/tests/helm/spin.cap" && {
     expect spin "$st" 7 "Helm: CPU exception; halted"
 }
 
-# 10. No page is both writable and executable, and the code pages are not writable. QEMU's
-#     `info tlb` lists each 2 MiB mapping; flag X means no-execute and W writable.
-if [[ -f "$tmp/spin.elf" ]]; then
-    (sleep 3; printf 'info tlb\nquit\n') | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
-        -serial null -monitor stdio -kernel "$tmp/spin.elf" >"$tmp/tlb.txt" 2>&1 || :
-    if out="$($PY - "$tmp/tlb.txt" "$tmp/spin.elf" <<'PYEOF'
-import re, struct, sys
-pages = {}
-for line in open(sys.argv[1], errors="replace"):
-    m = re.match(r"^([0-9a-f]{16}): ([0-9a-f]{16}) (\S{9})\s*$", line.strip())
-    if m:
-        pages[int(m.group(1), 16)] = m.group(3)
-d = open(sys.argv[2], "rb").read()
-text_end = 0x400000 + struct.unpack_from("<Q", d, 64 + 32)[0]
-assert len(pages) >= 500, "only %d mappings listed" % len(pages)
-for va, f in pages.items():
-    assert not (f.endswith("W") and not f.startswith("X")), "page %#x is writable and executable" % va
-    if 0x400000 <= va < text_end:
-        assert not f.endswith("W") and not f.startswith("X"), "code page %#x is %s" % (va, f)
-print("%d mappings, none writable and executable" % len(pages))
-PYEOF
-)"; then pass; else fail "page permissions: $out"; fi
+# 10. At every start each part of the kernel is at another random place, nothing else is mapped, no page is
+#     both writable and executable, and the processor's protections are on, by QEMU's own account.
+if out="$($PY "$ROOT/tests/helm/kernel_places.py" "$tmp/helm.elf" x86 "$QEMU" 2>&1)"; then pass; else fail "the kernel's places: $out"; fi
+
+# 11. The robot image starts from a checked plan and refuses an insecure one. Its eight programs run in
+#     memory of their own and reach each other only through the kernel's messages. A planner overruns, a
+#     network program tries every capability it has, and the controller crashes: the arm stays on time,
+#     is lowered and stops. At the same time (12), hostile programs try what they may not do, and a simulated
+#     robot meets something in the ground and has to leave it to a person (Mine Clearance).
+$PY "$ROOT/tests/helm/robot.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/robot.out" 2>&1 &
+robot=$!
+$PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/isolation.out" 2>&1 &
+isolation=$!
+$PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/mine.out" 2>&1 &
+mine=$!
+# At the same time (15), a program that uses Seachest, which tests the program that it is in, and spoiled copies of it.
+$PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/seachest.out" 2>&1 &
+seachest=$!
+$PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/screen.out" 2>&1 &
+screen=$!
+# And (16) a house of twelve programs, three of them taken over: no lock moves but after the right finger.
+$PY "$ROOT/tests/helm/house.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/house.out" 2>&1 &
+house=$!
+# And (17) a program whose work is there after the power was cut, sealed, and that nobody else can reach.
+$PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/storage.out" 2>&1 &
+storage=$!
+if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
+if wait "$house"; then pass; else fail "the house: $(tail -25 "$tmp/house.out")"; fi
+if wait "$screen"; then pass; else fail "a program with a screen: $(tail -25 "$tmp/screen.out")"; fi
+if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
+if wait "$seachest"; then pass; else fail "Seachest in a program: $(tail -25 "$tmp/seachest.out")"; fi
+if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
+if wait "$storage"; then pass; else fail "storage: $(tail -25 "$tmp/storage.out")"; fi
+
+# 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
+#     not its own, on both processors.
+missing=""
+if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trace" 2>"$tmp/space.err" &&
+    QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" x86 >"$tmp/space.out" 2>&1; then
+    pass
+    status=0
+    $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" arm >"$tmp/space.out" 2>&1 || status=$?
+    if (( status == 0 )); then pass
+    elif (( status == 3 )); then missing="$(cat "$tmp/space.out")"
+    else fail "programs' memory maps on ARM: $(tail -12 "$tmp/space.out")"; fi
+
+    # 14. Schooner on a 64-bit ARM board: everything above again, and Capstan programs that must give the same
+    #     results there as here.
+    status=0
+    $PY "$ROOT/tests/helm/arm.py" "$ROOT" "$C" >"$tmp/arm.out" 2>&1 || status=$?
+    if (( status == 0 )); then
+        pass
+        tail -1 "$tmp/arm.out"
+        if $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" arm >"$tmp/mine.out" 2>&1; then pass; else fail "Mine Clearance on ARM: $(tail -25 "$tmp/mine.out")"; fi
+        if $PY "$ROOT/tests/helm/house.py" "$ROOT" "$C" arm >"$tmp/house.out" 2>&1; then pass; else fail "the house on ARM: $(tail -25 "$tmp/house.out")"; fi
+        if $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" arm >"$tmp/seachest.out" 2>&1; then pass; else fail "Seachest in a program on ARM: $(tail -25 "$tmp/seachest.out")"; fi
+        if $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" arm >"$tmp/screen.out" 2>&1; then pass; else fail "a program with a screen on ARM: $(tail -25 "$tmp/screen.out")"; fi
+        if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi
+    elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
+    else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi
+else
+    fail "programs' memory maps: $(tail -12 "$tmp/space.err" "$tmp/space.out" 2>&1)"
 fi
 
 if (( fails > 0 )); then
     echo "Helm H0-C: $fails case(s) failed, $passed passed"
     exit 1
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page)"
+if [[ -n "$missing" ]]; then
+    echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
+    exit 3
+fi
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, a house whose locks move only after the right finger, a program that draws on its own screen only, hostile programs kept in, a program that uses Seachest and spoiled copies that may not, saved work that survives a power cut and that nobody else can read, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"

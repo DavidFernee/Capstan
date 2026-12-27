@@ -136,6 +136,10 @@ int rt_seachest_jitter_steps(int steps, int loc) {
 // that hold build-time pointers. Ranges are [start][end] pairs. Read a word at a time
 // through the checked accessors for the text segment and the compiler's tables.
 //
+// A program for Schooner is moved to a random place before it starts. The digest is over the image as it was
+// before that, so at each place that holds an address its base is taken off again. The data ends with these places
+// and how many there are, which the digest covers too; in an executable there are none.
+//
 // Only Seachest calls this, and a native build that links Seachest always seals it, so a
 // missing or out-of-range seal can only be corruption: stop rather than report the test as not
 // applicable (a single changed bit in these words must not switch the integrity test off).
@@ -168,6 +172,8 @@ List<int> rt_seachest_code_block() {
     }
     int ds = rt_word(RT_D_SEACHEST_DATA);
     int de = rt_word(RT_D_SEACHEST_DATA + 8);
+    int data_from = out.len();
+    if (ds < pe || de < ds + 8) { rt_mem_fault("Seachest's sealed data range is missing or corrupt", "CWE-354"); }
     for (int d = ds; d < de; d += 8) {
         int w2 = rt_table(d);
         for (int b2 = 0; b2 < 8; b2 += 1) { out.push((w2 >>> (8 * b2)) & 255); }
@@ -189,13 +195,50 @@ List<int> rt_seachest_code_block() {
         int w3 = rt_word(words[k]);
         for (int b3 = 0; b3 < 8; b3 += 1) { out.push((w3 >>> (8 * b3)) & 255); }
     }
+    int count = rt_table(de - 8);
+    if (count < 0 || count > (de - ds) / 8 - 1) { rt_mem_fault("Seachest's list of moved addresses is corrupt", "CWE-354"); }
+    int words_from = data_from + (de - ds);
+    for (int m = 0; m < count; m += 1) {
+        int place = rt_table(de - 8 - 8 * (count - m));
+        int at = place / 4;
+        int base2 = start;
+        if ((place & 1) != 0) { base2 = rt_data_base(); }
+        int i = -1;
+        if ((place & 2) == 0) {
+            if (at >= 0 && at + 8 <= end - start) { i = at; }
+        } else if (at >= ds - rt_data_base() && at + 8 <= de - rt_data_base()) {
+            i = data_from + at - (ds - rt_data_base());
+        } else if (at >= RT_D_FIXED_END && at + 8 <= pe - rt_data_base()) {
+            i = data_from - (pe - ps) + at - RT_D_FIXED_END;
+        } else {
+            for (int k2 = 0; k2 < words.len(); k2 += 1) {
+                if (words[k2] == at) { i = words_from + 8 * k2; }
+            }
+        }
+        if (i < 0) { rt_mem_fault("Seachest's list of moved addresses is corrupt", "CWE-354"); }
+        rt_take_base(out, i, base2);
+    }
     return out;
+}
+
+// Take `base` off the 8-byte number at out[at].
+void rt_take_base(List<int> out, int at, int base) {
+    int borrow = 0;
+    for (int i = 0; i < 8; i += 1) {
+        int v = out[at + i] - ((base >>> (8 * i)) & 255) - borrow;
+        borrow = 0;
+        if (v < 0) {
+            v += 256;
+            borrow = 1;
+        }
+        out[at + i] = v;
+    }
 }
 
 // A word of the text segment, at an 8-byte aligned address in the 8-byte aligned span
 // covering [start, end): the sealed code. Anything else stops the program.
 int rt_text_word(int a, int start, int end) {
-    if ((a & 7) != 0 || a < start - (start & 7) || a >= end || start < 4194304 || end > rt_data_base()) {
+    if ((a & 7) != 0 || a < start - (start & 7) || a >= end || start < 4194304 || (start <= rt_data_base() && end > rt_data_base())) {
         rt_mem_fault("a read outside the sealed code", "CWE-125");
     }
     return rt_peek(a);
@@ -768,7 +811,6 @@ const int RT_QUARANTINED = 8;
 const int RT_POISON = -6510615555426900571;
 const int RT_SMALL_BLOCK = 512;
 const int RT_MIN_BLOCK = 24;
-const int RT_MIN_TRIGGER = 4194304;
 const int RT_KIND_ATOMIC = 1;
 const int RT_KIND_REFARRAY = 2;
 const int RT_KIND_FIXED = 3;
@@ -973,7 +1015,6 @@ int rt_free_head(int size) {
 // RT_D_FREE + 8 (no block is 8 bytes, so no list uses it) holds a bit per small size class,
 // set while that class's list may be non-empty: bit size / 8 - 1.
 const int RT_D_CLASSES = 4256;
-
 
 void rt_free_block(int block, int size) {
     if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
@@ -1427,12 +1468,17 @@ void rt_verify_minor(int frame, int ret, int sp, int stack) {
     }
 }
 
+// The least that is allocated between two collections. A program for Schooner has its own, far less
+// (emit_program_function in compiler/native_schooner.cap): it works in cycles of a millisecond or two, and what a
+// collection takes grows with what has been allocated since the last.
+int schooner_least_room() { return 4194304; }
+
 // The heap a full-only collector lets the program reach before it collects again, with L
-// the live size at the last full collection: L + max(L, RT_MIN_TRIGGER). The generational
+// the live size at the last full collection: L + max(L, schooner_least_room()). The generational
 // policy keeps within it (GENERATIONAL-GC.md §3).
 int rt_gc_basis() {
     int at_full = rt_word(RT_D_LIVE_AT_FULL);
-    if (at_full < RT_MIN_TRIGGER) { return RT_MIN_TRIGGER; }
+    if (at_full < schooner_least_room()) { return schooner_least_room(); }
     return at_full;
 }
 
@@ -1480,13 +1526,13 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
         // The peak bound (GENERATIONAL-GC.md §3): the old generation (survivors and old
         // garbage alike) already holds part of the budget a full-only collector would
         // use, so the next collection comes after only the rest of it, and after at least
-        // RT_MIN_TRIGGER. The heap then stays within the budget plus 5/4 of RT_MIN_TRIGGER
+        // schooner_least_room(). The heap then stays within the budget plus 5/4 of schooner_least_room()
         // between collections (the bound and why it is not tighter: GENERATIONAL-GC.md §3).
         // Near the limit, sooner, as rt_sweep decides.
         int room = rt_gc_budget() - rt_word(RT_D_LIVE);
         int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
         if (room > left) { room = left; }
-        if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+        if (room < schooner_least_room()) { room = schooner_least_room(); }
         rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
     }
     rt_set_word(RT_D_INGC, 0);
@@ -1617,7 +1663,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     int room = live;
     int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
     if (room > left) { room = left; }
-    if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+    if (room < schooner_least_room()) { room = schooner_least_room(); }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
 }
 
@@ -1650,7 +1696,7 @@ void rt_sweep_quarantine(bool clear_marks) {
     }
     rt_set_word(RT_D_LIVE, live);
     int room = live;
-    if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+    if (room < schooner_least_room()) { room = schooner_least_room(); }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
 }
 
@@ -3809,7 +3855,7 @@ int rt_fs_may_fold(int dirfd) {
     if (rt_le(sf, 0, 8) != 0) { return 1; }
     int t = rt_le(sf, 8, 8) & 4294967295;
     if (t == 2435016766 || t == 40864 || t == 1650812274 || t == 2240043254) { return 0; }   // btrfs, proc, sysfs, ramfs
-    if (t == 1481003842) {   // xfs: the file system's ascii-ci flag
+    if (t == 1481003842) {                                                                   // xfs: the file system's ascii-ci flag
         int xfd = rt_sys_openat(dirfd, ".", 589824, 0);
         if (xfd < 0) { return 3; }
         string g = rt_sys_xfsgeom(xfd);

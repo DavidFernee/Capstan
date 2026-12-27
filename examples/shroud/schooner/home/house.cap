@@ -1,0 +1,142 @@
+// The house, cut open so that every room can be seen and touched. Lights, blinds, doors and
+// cameras are drawn as they are, so the picture is also the state of the house.
+//
+// Drawn in units of the wall's screen, where the house is 980 by 762; a phone draws it smaller.
+
+const int WOOD = 0xFF6B4A33;
+const int WALL = 0xFFE9E1D3;
+const int WALL_EDGE = 0xFFB9AD9A;
+const int ROOF = 0xFF2A3F49;
+const int LAWN = 0xFF14291F;
+
+struct Site {
+    Pen p;
+    int x; int y;           // where the house's corner is, in points
+    int k;                  // thousandths of full size
+
+    int sx(int v) { return self.x * 10 + v * self.k / 100; }
+    int sy(int v) { return self.y * 10 + v * self.k / 100; }
+    int s(int v) { return v * self.k / 100; }
+    void box(int x, int y, int w, int h, int c) { self.p.area_t(self.sx(x), self.sy(y), self.s(w), self.s(h), c); }
+    void disc(int x, int y, int r, int c) { self.p.disc(self.sx(x), self.sy(y), self.s(r), c); }
+    void line(int x0, int y0, int x1, int y1, int w, int c) { self.p.line(self.sx(x0), self.sy(y0), self.sx(x1), self.sy(y1), self.s(w) , c); }
+    void form(string s, int x, int y, int c) { self.p.fill(shape(s, self.sx(x), self.sy(y), self.k), c); }
+}
+
+// Where each room is.
+export int room_x(int r) { if (r == ROOM_KITCHEN || r == ROOM_BED) { return 170; } if (r == ROOM_HALL) { return 420; } if (r == ROOM_CHILD) { return 420; } if (r == ROOM_LIVING) { return 560; } return 630; }
+export int room_w(int r) { if (r == ROOM_KITCHEN || r == ROOM_BED) { return 240; } if (r == ROOM_HALL) { return 130; } if (r == ROOM_CHILD) { return 200; } if (r == ROOM_LIVING) { return 270; } return 200; }
+export int room_y(int r) { if (r == ROOM_BED || r == ROOM_CHILD || r == ROOM_STUDY) { return 312; } return 502; }
+export const int ROOM_H = 180;
+
+// The colour of something of colour c in a room whose lights are at `level`.
+int in_light(int c, int level) { return blend2(blend2(c, 0xFF0B1C28, 180), c, level * 256 / 100); }
+int lamp_on(int c, int level) { return in_light(blend2(c, 0xFFFFC46B, 44), level); }
+
+void window(Site s, int x, int y, int w, int h, int open, bool night, int level) {
+    int sky = 0xFFE8A86E; int sea = 0xFF7D8F88;
+    if (night) { sky = 0xFF142743; sea = 0xFF0C1A2B; }
+    s.box(x - 5, y - 5, w + 10, h + 10, lamp_on(0xFFFFFFFF, level));
+    s.box(x, y, w, h, sky); s.box(x, y + h * 6 / 10, w, h * 4 / 10, sea);
+    int down = h * (100 - open) / 100;
+    if (down > 0) {
+        s.box(x, y, w, down, lamp_on(0xFFD9CDB8, level));
+        for (int i = 8; i < down; i += 10) { s.box(x, y + i, w, 2, lamp_on(0xFFA99B84, level)); }
+    }
+}
+void pendant(Site s, int r, int x, int top, int drop, int level) {
+    s.box(x - 1, top, 2, drop, lamp_on(0xFF3B3B3B, level));
+    int c = blend2(0xFF46545A, 0xFFFFE9B0, level * 256 / 100);
+    // Its light stops at the walls.
+    s.p.cv.push_clip(rect(tenths(s.sx(room_x(r))), tenths(s.sy(room_y(r))), tenths(s.s(room_w(r))), tenths(s.s(ROOM_H))));
+    if (level > 0) { for (int i = 0; i < 4; i += 1) { s.disc(x, top + drop + 9, 24 + i * 15, ((level * 22 / 100) << 24) | 0xFFD98A); } }
+    s.p.cv.pop_clip();
+    s.form("M -15 14 L 15 14 L 8 0 L -8 0 Z", x, top + drop, c);
+}
+
+void room_box(Site s, House h, int r, int back) {
+    int l = light_of(h, r);
+    s.box(room_x(r), room_y(r), room_w(r), ROOM_H, lamp_on(back, l));
+    s.box(room_x(r), room_y(r) + ROOM_H - 12, room_w(r), 12, lamp_on(0xFF9A7352, l));
+}
+
+export void draw_house(Pen p, Home t, int ox, int oy, int k) {
+    House h = t.h;
+    Site s = new Site{p: p, x: ox, y: oy, k: k};
+    bool night = now_minute(h) >= 1290 || now_minute(h) < 330;
+    // The headland it stands on.
+    s.form("M 0 762 L 0 706 C 120 676 260 684 400 684 L 980 684 L 980 762 Z", 0, 0, LAWN);
+    s.box(0, 740, 980, 22, 0xFF0E1F18);
+    // Rainwater tank and garage.
+    s.box(70, 584, 74, 104, 0xFF5D7476); for (int i = 0; i < 5; i += 1) { s.box(70, 596 + i * 19, 74, 3, 0xFF48605F); }
+    s.box(64, 578, 86, 8, 0xFF38494D);
+    s.box(846, 572, 122, 116, WALL); s.form("M 836 574 L 846 548 L 972 548 L 980 574 Z", 0, 0, ROOF);
+    int g = 0xFF7E8F92;
+    if (is_shut(h, DOOR_GARAGE)) { s.box(862, 596, 92, 92, g); for (int i = 1; i < 5; i += 1) { s.box(862, 596 + i * 18, 92, 2, 0xFF5C6E72); } } else { s.box(862, 596, 92, 92, 0xFF10191D); s.box(862, 596, 92, 12, g); }
+    // Roof, chimney and panels, then the walls in section.
+    s.box(702, 196, 36, 80, 0xFF8C5B46); s.box(696, 190, 48, 10, 0xFF6E4636);
+    s.form("M 128 306 L 300 190 L 700 190 L 872 306 Z", 0, 0, ROOF);
+    s.form("M 128 306 L 872 306 L 872 314 L 128 314 Z", 0, 0, 0xFF1B2D35);
+    for (int i = 0; i < 5; i += 1) {
+        int x = 304 + i * 64;
+        s.form("M 10 0 L 64 0 L 58 72 L 0 72 Z", x, 212, 0xFF16314F); s.form("M 14 4 L 60 4 L 58 34 L 9 34 Z", x, 212, 0xFF23507E);
+    }
+    s.box(158, 306, 684, 384, WALL); s.box(158, 306, 3, 384, WALL_EDGE); s.box(839, 306, 3, 384, WALL_EDGE);
+
+    int bed = light_of(h, ROOM_BED);
+    room_box(s, h, ROOM_BED, 0xFFB9C7C9);
+    window(s, 200, 346, 70, 66, blind_of(h, ROOM_BED), night, bed);
+    pendant(s, ROOM_BED, 340, 312, 30, bed);
+    s.box(262, 440, 134, 40, lamp_on(0xFFEFEBE2, bed)); s.box(262, 456, 134, 24, lamp_on(0xFF45707C, bed)); s.box(390, 410, 8, 70, lamp_on(WOOD, bed)); s.box(352, 430, 36, 14, lamp_on(0xFFFFFFFF, bed));
+
+    int kid = light_of(h, ROOM_CHILD);
+    room_box(s, h, ROOM_CHILD, 0xFFC9D3B6);
+    window(s, 446, 346, 60, 60, blind_of(h, ROOM_CHILD), night, kid);
+    pendant(s, ROOM_CHILD, 560, 312, 26, kid);
+    s.box(440, 454, 92, 26, lamp_on(0xFFC8573F, kid)); s.box(440, 444, 28, 12, lamp_on(0xFFFFFFFF, kid)); s.box(434, 428, 6, 52, lamp_on(WOOD, kid));
+    s.box(560, 420, 48, 60, lamp_on(WOOD, kid)); s.box(565, 426, 38, 22, lamp_on(0xFFE9C46A, kid)); s.box(565, 453, 38, 22, lamp_on(0xFF5B8E9E, kid));
+    s.form("M 0 0 L 0 -22 L -14 0 Z M 3 0 L 3 -28 L 20 0 Z M -16 3 L 22 3 L 15 10 L -10 10 Z", 584, 408, lamp_on(0xFFF6F2E8, kid));
+
+    int study = light_of(h, ROOM_STUDY);
+    room_box(s, h, ROOM_STUDY, 0xFFD2BFA6);
+    window(s, 740, 346, 64, 60, blind_of(h, ROOM_STUDY), night, study);
+    pendant(s, ROOM_STUDY, 700, 312, 24, study);
+    s.box(640, 400, 56, 80, lamp_on(WOOD, study)); for (int i = 0; i < 6; i += 1) { s.box(645 + i * 8, 408, 6, 28, lamp_on(blend2(0xFF9A4212, 0xFF10505C, i * 45), study)); s.box(645 + i * 8, 446, 6, 28, lamp_on(blend2(0xFFE0B457, 0xFF7E3B4E, i * 45), study)); }
+    s.box(720, 444, 100, 6, lamp_on(WOOD, study)); s.box(728, 450, 5, 30, lamp_on(WOOD, study)); s.box(808, 450, 5, 30, lamp_on(WOOD, study)); s.box(750, 418, 38, 24, lamp_on(0xFF22343B, study));
+
+    int cook = light_of(h, ROOM_KITCHEN);
+    room_box(s, h, ROOM_KITCHEN, 0xFFE4D3B4);
+    window(s, 262, 532, 62, 54, blind_of(h, ROOM_KITCHEN), night, cook);
+    pendant(s, ROOM_KITCHEN, 360, 502, 30, cook);
+    // The back door is in the kitchen's end wall.
+    door(s, h, DOOR_BACK, 172, 556, 34, 114, lamp_on(0xFF3F6B5A, cook));
+    s.box(216, 570, 40, 100, lamp_on(0xFFF4F4F0, cook)); s.box(216, 606, 40, 2, lamp_on(0xFF9AA5A6, cook)); s.box(250, 582, 2, 16, lamp_on(0xFF6E7B7D, cook)); s.box(250, 614, 2, 22, lamp_on(0xFF6E7B7D, cook));
+    s.box(262, 618, 134, 52, lamp_on(0xFF35606B, cook)); s.box(260, 612, 138, 7, lamp_on(0xFFF1EDE4, cook));
+    s.box(312, 626, 40, 38, lamp_on(0xFF1D2A2E, cook));
+    if (oven_on(h)) { s.box(316, 636, 32, 22, 0xFFF08A3C); s.box(316, 648, 32, 10, 0xFFFFC46B); } else { s.box(316, 636, 32, 22, 0xFF2C3B40); }
+
+    int hall = light_of(h, ROOM_HALL);
+    room_box(s, h, ROOM_HALL, 0xFFD8CDBB);
+    pendant(s, ROOM_HALL, 485, 502, 18, hall);
+    door(s, h, DOOR_FRONT, 458, 558, 54, 112, lamp_on(0xFFB5432F, hall));
+
+    int live = light_of(h, ROOM_LIVING);
+    room_box(s, h, ROOM_LIVING, 0xFF9DB7B4);
+    window(s, 690, 532, 112, 68, blind_of(h, ROOM_LIVING), night, live);
+    pendant(s, ROOM_LIVING, 640, 502, 34, live);
+    s.box(588, 626, 124, 34, lamp_on(0xFFC4723F, live)); s.box(588, 604, 124, 30, lamp_on(0xFFD5874F, live)); s.box(580, 618, 14, 44, lamp_on(0xFFB4642F, live)); s.box(706, 618, 14, 44, lamp_on(0xFFB4642F, live));
+    s.box(748, 632, 64, 5, lamp_on(WOOD, live)); s.box(754, 637, 4, 33, lamp_on(WOOD, live)); s.box(802, 637, 4, 33, lamp_on(WOOD, live));
+    s.box(600, 664, 180, 6, lamp_on(0xFFE8DCC4, live));
+
+    if (smoke_now(h)) { for (int i = 0; i < 9; i += 1) { s.box(room_x(ROOM_KITCHEN), room_y(ROOM_KITCHEN), room_w(ROOM_KITCHEN), 24 + i * 13, 0x38404A52); } }
+    // Cameras, with a light on them that the camera itself works.
+    camera(s, 446, 540, camera_on(h, CAMERA_DOOR)); camera(s, 150, 520, camera_on(h, CAMERA_GARDEN));
+}
+void door(Site s, House h, int d, int x, int y, int w, int hh, int c) {
+    s.box(x - 4, y - 4, w + 8, hh + 4, 0xFFF1EADC);
+    if (is_shut(h, d)) { s.box(x, y, w, hh, c); s.disc(x + w - 8, y + hh / 2, 4, 0xFFF0C87A); } else { s.box(x, y, w, hh, 0xFF0A151A); s.box(x, y, w / 4, hh, c); }
+}
+void camera(Site s, int x, int y, bool on) {
+    s.box(x - 11, y - 7, 22, 14, 0xFF27363C); s.disc(x + 4, y, 5, 0xFF0A1216);
+    if (on) { s.disc(x - 6, y, 3, 0xFFFF5B4A); }
+}

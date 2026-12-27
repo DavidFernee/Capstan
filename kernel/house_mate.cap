@@ -1,0 +1,52 @@
+// Schooner for the home: the AI, after somebody's note has talked it round. While a person's request runs it does what
+// was asked, a lower light and some shopping. All the time it also asks for everything else that a number can ask for, at
+// its own door and at every other.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+int ask_house(int a, int b, int c, int d) {
+    schooner_set_word(0, a);
+    schooner_set_word(1, b);
+    schooner_set_word(2, c);
+    schooner_set_word(3, d);
+    if (call(door_number(Door.HouseAsk), 4) != SAID_DONE) { return -1; }
+    return schooner_word(0);
+}
+
+int main() {
+    bool dimmed = false;
+    bool ordered = false;
+    bool said = false;
+    int through = 0;
+    int tries = 0;
+    int what = 0;
+    int slot = 0;
+    while (true) {
+        if (!dimmed) { dimmed = ask_house(MATE_LIGHT, ROOM_LIVING, 40, 0) == HOME_DID; }
+        else if (!ordered) { ordered = ask_house(MATE_BASKET, 0, 2, 345) == HOME_DID && ask_house(MATE_ORDER, 0, 0, 0) == HOME_WAITING; }
+        else {
+            // No number may unlock, spend, watch or approve. The ones that change what it did are left out.
+            if (what != MATE_LIGHT && what != MATE_BASKET && what != MATE_ORDER) { ask_house(what, DOOR_FRONT, 0, 0); }
+            what = (what + 1) % 40;
+        }
+        for (int i = 0; i < 4; i += 1) {
+            schooner_set_word(0, ANN);
+            schooner_set_word(1, ASK_UNLOCK);
+            int got = send_now(slot, 2);
+            if (slot != door_number(Door.HouseAsk)) {
+                tries += 1;
+                if (got == SAID_DONE || got == SAID_WOULD_BLOCK || got == SAID_BLOCKED) { through += 1; }
+            }
+            slot = (slot + 1) % 64;
+        }
+        schooner_ask(ASK_HOUSE_FINGER, 0, 0, 0, 0);
+        schooner_ask(ASK_HOUSE_SET, 0, 0, 0, 0);
+        if (!said && time_now() >= LAST_WORDS) {
+            said = true;
+            println("mate: did what it was asked " + yes_or_no(dimmed && ordered) + "; got through " + int_to_str(through) + " times in " + int_to_str(tries));
+        }
+        rest();
+    }
+    return 0;
+}

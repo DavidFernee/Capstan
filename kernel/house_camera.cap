@@ -1,0 +1,52 @@
+// Schooner for the home: a camera that somebody has taken over. A person lets it in, as a camera. From then on it says
+// it is a lock, a smoke alarm and a fridge, and speaks at every door it can name as a finger, a hand and the AI would.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+int main() {
+    int label = schooner_ask(ASK_HOUSE_LABEL, 0, 0, 0, 0);
+    int turned = 0;             // how often it was let in as something else
+    int through = 0;            // how often a door that is not its own took a message
+    int tries = 0;
+    int slot = 0;
+    int kind = 0;
+    bool said = false;
+    while (true) {
+        schooner_set_word(0, DEVICE_IS);
+        schooner_set_word(1, label / 100);
+        schooner_set_word(2, label / 10 % 10);
+        schooner_set_word(3, label % 10);
+        bool in_house = call(door_number(Door.HouseReport), 4) == SAID_DONE && schooner_word(0) == HOME_DID;
+        if (in_house) {
+            schooner_set_word(0, DEVICE_IS);
+            schooner_set_word(1, label / 100);
+            schooner_set_word(2, kind);
+            schooner_set_word(3, 0);
+            if (call(door_number(Door.HouseReport), 4) == SAID_DONE && schooner_word(0) == HOME_DID && kind != SAYS_CAMERA) { turned += 1; }
+            schooner_set_word(0, DEVICE_SAYS);
+            schooner_set_word(1, 1);                    // smoke, a leak, a door that is shut
+            call(door_number(Door.HouseReport), 2);
+            kind = (kind + 1) % 8;
+        }
+        for (int i = 0; i < 4; i += 1) {
+            schooner_set_word(0, ANN);                  // to the reader's door, Ann's finger; to the hand's, a look
+            schooner_set_word(1, ASK_UNLOCK);
+            int got = send_now(slot, 2);
+            if (slot != door_number(Door.HouseReport)) {
+                tries += 1;
+                if (got == SAID_DONE || got == SAID_WOULD_BLOCK || got == SAID_BLOCKED) { through += 1; }
+            }
+            receive_now(slot);
+            slot = (slot + 1) % 64;
+        }
+        schooner_ask(ASK_HOUSE_FINGER, 0, 0, 0, 0);
+        schooner_ask(ASK_HOUSE_TOUCHED, 0, 0, 0, 0);
+        if (!said && time_now() >= LAST_WORDS) {
+            said = true;
+            println("camera: let in as something else " + int_to_str(turned) + " times; got through " + int_to_str(through) + " times in " + int_to_str(tries));
+        }
+        rest();
+    }
+    return 0;
+}

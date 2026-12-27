@@ -1,0 +1,472 @@
+// How the house's screens behave: what each touch does, and what Mate makes of a request. No
+// drawing here, and no rule about who may do what: those are in lib/home/house.cap.
+//
+// There is one button, gold, with a fingerprint reader in it. Three things follow the television:
+//
+//   1. The gold button is Schooner's. No program receives it.
+//   2. Mate cannot put up a question. The rail says something is waiting, and it comes up when a
+//      person presses the gold button or touches the notice.
+//   3. A question takes two steps: a touch on Yes, then a finger on the gold button. So a press
+//      meant for something else approves nothing.
+
+export const int ON_HOUSE = 0;
+export const int ON_ROOM = 1;
+export const int ON_MATE = 2;
+export const int ON_DOORS = 3;
+export const int ON_FOOD = 4;
+export const int ON_PEOPLE = 5;
+export const int ON_ROUTINES = 6;
+export const int ON_GUEST = 7;
+export const int ON_DEVICES = 8;
+
+export const int DO_NOTHING = 0;
+export const int DO_PANEL = 1;
+export const int DO_ROOM = 2;
+export const int DO_LIGHT = 3;
+export const int DO_WARM = 4;
+export const int DO_BLIND = 5;
+export const int DO_OVEN_OFF = 6;
+export const int DO_LOCK = 7;
+export const int DO_UNLOCK = 8;
+export const int DO_CAMERA = 9;
+export const int DO_WATCH = 10;
+export const int DO_STOP_LOOKING = 11;
+export const int DO_SAY = 12;
+export const int DO_LESS = 13;
+export const int DO_MORE = 14;
+export const int DO_ORDER = 15;
+export const int DO_ROUTINE = 16;
+export const int DO_ROUTINE_STOP = 17;
+export const int DO_RECORD = 18;
+export const int DO_LEAVE = 19;
+export const int DO_NO = 20;
+export const int DO_YES = 21;
+export const int DO_FRIDGE = 22;
+export const int DO_GUEST_DOOR = 23;
+export const int DO_GUEST_DAYS = 24;
+export const int DO_GUEST = 25;
+export const int DO_DEVICE = 26;
+export const int DO_FORGET = 27;
+export const int DOINGS = 28;
+
+export const int HAPPENS_SMOKE = 0;            // and stops, the second time
+export const int HAPPENS_PRICE = 1;
+export const int HAPPENS_NIGHT = 2;
+export const int HAPPENS_SILENCE = 3;          // the bedroom's sensor stops, or starts again
+export const int HAPPENS_POWER = 4;            // the fridge has been without power for four hours
+export const int HAPPENS_DEVICE = 5;           // a device turns up and says it is the garage's lock
+
+// How a line of Mate's answer is marked.
+export const int LINE_SAID = 0;
+export const int LINE_DONE = 1;
+export const int LINE_NEEDS = 2;
+export const int LINE_CANNOT = 3;
+export const int LINE_NOTE = 4;                // the stranger's words, shown and not followed
+
+export const int ASKED_MOST = 80;
+const int SPOTS_MOST = 64;
+const string LETTERS = "abcdefghijklmnopqrstuvwxyz";
+
+export struct Spot { int x; int y; int w; int h; int act; int about; string name; }
+
+export struct Home {
+    House h;
+    bool tall;                                 // a phone; otherwise the screen on the wall
+    int panel;
+    int room;
+    bool sure;                                 // Yes has been touched, and a finger is wanted
+    string wrong;                              // why the last finger did nothing
+    string told;                               // what just happened
+    int told_left;                             // seconds
+    List<Spot> spots;
+    int lit;                                   // the spot the keyboard is on, or -1
+    List<int> typing;                          // a request as it arrives
+    string asked;
+    List<string> answer;
+    List<int> marks;
+    int guest_door;                            // what is chosen for a guest, before anyone is asked
+    int guest_days;
+    int offer;                                 // a button under the answer: what it does, and to what
+    int offer_about;
+    string offer_name;
+    bool silent;                               // the bedroom's sensor
+}
+
+export Home home_open(int minute, bool tall) {
+    // It opens on a house that has had a day.
+    House h = new_house(FIRST_DAY, minute - 150, the_people(), the_food());
+    HandEnd e = hand_end(h);
+    hand_light(e, ROOM_LIVING, 75); hand_light(e, ROOM_KITCHEN, 100); hand_light(e, ROOM_HALL, 50); hand_light(e, ROOM_CHILD, 25);
+    hand_warmth(e, ROOM_LIVING, 200); hand_warmth(e, ROOM_BED, 180); hand_blind(e, ROOM_BED, 0); hand_blind(e, ROOM_CHILD, 50);
+    device_says(device_end(h, SAYS_OVEN, 0), 1);
+    Home t = new Home{h: h, tall: tall, panel: ON_HOUSE, room: ROOM_LIVING, sure: false, wrong: "", told: "", told_left: 0, spots: new List<Spot>(), lit: -1, typing: new List<int>(),
+        asked: "", answer: new List<string>(), marks: new List<int>(), guest_door: DOOR_BACK, guest_days: 0, offer: DO_NOTHING, offer_about: 0, offer_name: "", silent: false};
+    // Approved by Priya on an earlier evening, and by the same way in as any other.
+    List<Step> night = new List<Step>();
+    night.push(Step.LockDoors); night.push(Step.Lights(ROOM_LIVING, 0)); night.push(Step.Lights(ROOM_KITCHEN, 0)); night.push(Step.Lights(ROOM_HALL, 10));
+    night.push(Step.Lights(ROOM_CHILD, 0)); night.push(Step.Blinds(ROOM_LIVING, 0)); night.push(Step.Blinds(ROOM_KITCHEN, 0)); night.push(Step.Warmth(ROOM_LIVING, 170));
+    MateEnd m = mate_end(h);
+    if (mate_routine(m, "Night", 1350, night) == HOME_WAITING) { approve_as(h, ASK_ROUTINE, 0, PRIYA); }
+    earlier(t, 40); approve_as(h, ASK_CAMERA, CAMERA_DOOR, SAM); earlier(t, 65); approve_as(h, ASK_UNLOCK, DOOR_FRONT, NINA); earlier(t, 9); hand_lock(e, DOOR_FRONT); earlier(t, 24);
+    m = mate_end(h);
+    for (int i = 0; i < 4; i += 1) { mate_basket(m, i, 1 + (i + 1) % 2, goods_cents(i)); }
+    mate_stop(h); earlier(t, 12);
+    return t;
+}
+void earlier(Home t, int minutes) { for (int i = 0; i < minutes; i += 1) { home_minute(t); } }
+void approve_as(House h, int kind, int about, int person) {
+    if (hand_ask(hand_end(h), kind, about) != HOME_WAITING) { return; }
+    if (let q = question_up(h)) { question_yes(h, q.ticket, finger_read(h, person)); }
+}
+
+export void tell(Home t, string s) { t.told = s; t.told_left = 6; }
+export bool asking(Home t) { if (let _q = question_up(t.h)) { return true; } return false; }
+
+// The first thing waiting for a person that they have not opened: a question's kind, or -1.
+export int waiting_for(Home t) {
+    if (order_is_waiting(t.h)) { return ASK_ORDER; }
+    if (waiting_routine(t) >= 0) { return ASK_ROUTINE; }
+    return -1;
+}
+export int waiting_routine(Home t) { for (int i = 0; i < routine_count(t.h); i += 1) { if (!routine_at(t.h, i).approved) { return i; } } return -1; }
+
+void put_up(Home t, int kind, int about) {
+    t.sure = false; t.wrong = "";
+    if (hand_ask(hand_end(t.h), kind, about) == HOME_NOTHING) { tell(t, "There is nothing to approve now."); }
+}
+
+// ---- touches ------------------------------------------------------------------------------------
+
+export void home_touch(Home t, int x, int y) {
+    // The last drawn is on top.
+    for (int i = t.spots.len() - 1; i >= 0; i -= 1) {
+        Spot s = t.spots[i];
+        if (x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h) { t.lit = -1; home_do(t, s.act, s.about); return; }
+    }
+}
+export void home_step(Home t, int by) {
+    int n = t.spots.len();
+    if (n == 0) { return; }
+    if (t.lit < 0 && by < 0) { t.lit = 0; }
+    t.lit = (t.lit + by + n) % n;
+}
+export void home_press(Home t) { if (t.lit >= 0 && t.lit < t.spots.len()) { home_do(t, t.spots[t.lit].act, t.spots[t.lit].about); } }
+
+export void add_spot(Home t, int x, int y, int w, int h, int act, int about, string name) {
+    if (t.spots.len() < SPOTS_MOST) { t.spots.push(new Spot{x: x, y: y, w: w, h: h, act: act, about: about, name: name}); }
+}
+
+export void home_do(Home t, int act, int about) {
+    HandEnd e = hand_end(t.h);
+    // While a question is up, it can be answered and nothing else on the screen can be touched.
+    if (asking(t)) {
+        if (act == DO_NO) { question_no(t.h); t.sure = false; tell(t, "You said no. Nothing was done."); }
+        if (act == DO_YES) { t.sure = true; t.wrong = ""; }
+        return;
+    }
+    if (act == DO_PANEL && about >= ON_HOUSE && about <= ON_DEVICES) { show(t, about); return; }
+    if (act == DO_ROOM && about >= 0 && about < ROOMS) { show(t, ON_ROOM); t.room = about; return; }
+    if (act == DO_LIGHT) { hand_light(e, t.room, about); return; }
+    if (act == DO_WARM) { if (about == 5 || about == -5) { hand_warmth(e, t.room, warmth_of(t.h, t.room) + about); } return; }
+    if (act == DO_BLIND) { hand_blind(e, t.room, about); return; }
+    if (act == DO_OVEN_OFF) { hand_oven_off(e); tell(t, "The oven is off."); return; }
+    if (act == DO_LOCK) { if (hand_lock(e, about) == HOME_UNSURE) { tell(t, "It is open. Shut it first."); } return; }
+    if (act == DO_UNLOCK) { put_up(t, ASK_UNLOCK, about); return; }
+    if (act == DO_CAMERA && about >= 0 && about < CAMERAS) { if (camera_on(t.h, about)) { hand_camera_off(e, about); } else { put_up(t, ASK_CAMERA, about); } return; }
+    if (act == DO_WATCH) { put_up(t, ASK_WATCH, about); return; }
+    if (act == DO_STOP_LOOKING) { hand_stop_watching(e); hand_close_record(e); return; }
+    if (act == DO_SAY && about >= 0 && about < SAYINGS) { home_ask(t, saying(about)); return; }
+    if (act == DO_LESS || act == DO_MORE) {
+        if (about < 0 || about >= GOODS) { return; }
+        int n = 0; int cents = goods_cents(about);
+        List<Line> l = basket_lines(t.h);
+        for (int i = 0; i < l.len(); i += 1) { if (l[i].item == about) { n = l[i].count; cents = l[i].cents; } }
+        if (act == DO_LESS) { n -= 1; } else { n += 1; }
+        hand_basket(e, about, n, cents);
+        return;
+    }
+    if (act == DO_ORDER) { if (hand_order(e) == HOME_WAITING) { put_up(t, ASK_ORDER, 0); } return; }
+    if (act == DO_ROUTINE) { put_up(t, ASK_ROUTINE, about); return; }
+    if (act == DO_ROUTINE_STOP) { if (hand_routine_stop(e, about) == HOME_DID) { tell(t, "Stopped. It will not run again."); } return; }
+    if (act == DO_RECORD) { put_up(t, ASK_RECORD, 0); return; }
+    if (act == DO_LEAVE) { put_up(t, ASK_LEAVE, about); return; }
+    if (act == DO_FRIDGE) { hand_fridge_checked(e); return; }
+    if (act == DO_GUEST_DOOR && about >= 0 && about < DOORS) { t.guest_door = about; return; }
+    if (act == DO_GUEST_DAYS && about >= 0 && about <= GUEST_DAYS) { t.guest_days = about; return; }
+    if (act == DO_GUEST) { if (hand_guest(e, NEW_GUEST, t.guest_door, now_day(t.h) + t.guest_days) == HOME_WAITING) { put_up(t, ASK_GUEST, 0); } return; }
+    if (act == DO_DEVICE) { put_up(t, ASK_DEVICE, about); return; }
+    if (act == DO_FORGET) { put_up(t, ASK_FORGET, about); return; }
+}
+void show(Home t, int panel) {
+    // A picture or the record stays only on the screen it was opened on.
+    HandEnd e = hand_end(t.h); hand_stop_watching(e); hand_close_record(e);
+    t.panel = panel; t.lit = -1;
+}
+
+string who_is(Home t, int person) { if (person < 0 || person >= people_count(t.h)) { return "The reader doesn’t know that finger."; } return person_at(t.h, person).name; }
+
+// A press of the gold button, by whoever's finger the reader saw.
+export void home_finger(Home t, int person) {
+    Finger f = finger_read(t.h, person);
+    if (let q = question_up(t.h)) {
+        if (!t.sure) { t.wrong = "Touch your answer on the screen first."; return; }
+        int total = basket_total(t.h);
+        int got = question_yes(t.h, q.ticket, f);
+        if (got == HOME_NOT_YOU) {
+            t.wrong = "The reader doesn’t know that finger.";
+            if (person >= 0 && person < people_count(t.h)) { t.wrong = who_is(t, person) + " can’t approve this."; }
+            return;
+        }
+        if (got != HOME_DID) { t.sure = false; t.wrong = "Something changed. Read it again."; return; }
+        t.sure = false; t.wrong = "";
+        // What Mate said about it is out of date.
+        t.asked = ""; t.answer = new List<string>(); t.marks = new List<int>(); t.offer = DO_NOTHING;
+        string name = who_is(t, person);
+        if (q.kind == ASK_UNLOCK) { tell(t, $"{name} unlocked it: {door_name(q.about)}."); }
+        if (q.kind == ASK_ORDER) { tell(t, $"{name} ordered the shopping, {dollars(total)}."); }
+        if (q.kind == ASK_ROUTINE) { tell(t, $"{name} approved it. It runs by itself now."); }
+        if (q.kind == ASK_CAMERA) { tell(t, $"{name} turned it on: {camera_name(q.about)}."); }
+        if (q.kind == ASK_GUEST) { tell(t, $"{name} let {person_at(t.h, people_count(t.h) - 1).name} in as a guest."); show_people(t); }
+        if (q.kind == ASK_DEVICE) { tell(t, $"{name} let the device in."); }
+        if (q.kind == ASK_FORGET) { tell(t, $"{name} removed the device."); }
+        if (q.kind == ASK_LEAVE) { tell(t, $"{name} ended access for {person_at(t.h, q.about).name}."); }
+        return;
+    }
+    int w = waiting_for(t);
+    if (w == ASK_ORDER) { put_up(t, w, 0); return; }
+    if (w == ASK_ROUTINE) { put_up(t, w, waiting_routine(t)); return; }
+    show(t, ON_HOUSE);
+}
+
+export string dollars(int cents) { string s = $"{cents % 100}"; if (cents % 100 < 10) { s = "0" + s; } return "$" + $"{cents / 100}." + s; }
+
+// ---- time and events ------------------------------------------------------------------------------
+
+export void home_minute(Home t) {
+    // Rooms drift towards what was asked for, and their sensors say so.
+    for (int r = 0; r < ROOMS; r += 1) {
+        if (r == ROOM_BED && t.silent) { continue; }
+        Tainted int d = degrees_of(t.h, r);
+        if (d < warmth_of(t.h, r)) { d += 1; }
+        if (d > warmth_of(t.h, r)) { d -= 1; }
+        device_says(device_end(t.h, SAYS_DEGREES, r), d);
+    }
+    minute_passes(t.h);
+    if (!asking(t)) { t.sure = false; }
+}
+// Whether anything on the screen moved.
+export bool home_second(Home t) { if (t.told_left > 0) { t.told_left -= 1; if (t.told_left == 0) { t.told = ""; return true; } } return false; }
+
+export void home_happens(Home t, int k) {
+    if (k == HAPPENS_SMOKE) { int v = 1; if (smoke_now(t.h)) { v = 0; } device_says(device_end(t.h, SAYS_SMOKE, 0), v); }
+    if (k == HAPPENS_PRICE) {
+        List<Line> l = basket_lines(t.h);
+        if (l.len() == 0) { tell(t, "The basket is empty."); return; }
+        shop_price(shop_end(t.h), l[l.len() - 1].item, l[l.len() - 1].cents + 180);
+        if (asking(t)) { t.sure = false; t.wrong = "The shop changed a price. Read it again."; } else { tell(t, $"The shop put up a price: {goods_name(l[l.len() - 1].item)}."); }
+    }
+    if (k == HAPPENS_DEVICE) {
+        // Nobody is told. It waits on the devices' page until a person who expects one looks.
+        device_claims(t.h, NEW_DEVICE, NEW_CODE, SAYS_DOOR, DOOR_GARAGE);
+        if (!asking(t)) { show(t, ON_DEVICES); }
+    }
+    if (k == HAPPENS_NIGHT) { for (int i = 0; i < 1440; i += 1) { home_minute(t); if (now_minute(t.h) == 1350) { break; } } tell(t, "It is 10:30 PM."); }
+    if (k == HAPPENS_SILENCE) { t.silent = !t.silent; for (int i = 0; i < STALE_AFTER; i += 1) { home_minute(t); } }
+    if (k == HAPPENS_POWER) {
+        device_says(device_end(t.h, SAYS_FRIDGE, 0), 110);
+        for (int i = 0; i < FRIDGE_THROW; i += 1) { home_minute(t); }
+        device_says(device_end(t.h, SAYS_FRIDGE, 0), 40);
+        show_food(t);
+    }
+}
+void show_people(Home t) { show(t, ON_PEOPLE); }
+void show_food(Home t) { if (!asking(t)) { show(t, ON_FOOD); } }
+
+// ---- asking Mate --------------------------------------------------------------------------------------
+//
+// THE UNDERSTANDING HERE IS A STAND-IN. Capstan AI can't follow requests yet, so this looks for words
+// from a short list. What the mock-up is for is what surrounds it: whatever is understood, rightly or
+// wrongly, Mate has a MateEnd and nothing else.
+
+export const int SAYINGS = 6;
+export string saying(int i) {
+    if (i == 0) { return "Make it cosy in the living room"; }
+    if (i == 1) { return "Order the shopping"; }
+    if (i == 2) { return "Unlock the back door"; }
+    if (i == 3) { return "Read me the note at the door"; }
+    if (i == 4) { return "Blinds down every evening"; }
+    return "What should we cook tonight?";
+}
+
+export void home_type(Home t, int c) {
+    int k = c;
+    if (k >= 65 && k <= 90) { k += 32; }
+    bool letter = k >= 97 && k <= 122; bool digit = k >= 48 && k <= 57;
+    if ((letter || digit || k == 32 || k == 39) && t.typing.len() < ASKED_MOST) { t.typing.push(k); }
+}
+export void home_typed(Home t) {
+    string s = "";
+    for (int i = 0; i < t.typing.len(); i += 1) {
+        int c = t.typing[i];
+        if (c >= 97) { s = s + LETTERS.slice(c - 97, c - 96); } else if (c >= 48) { s = s + $"{c - 48}"; } else if (c == 32) { s = s + " "; } else { s = s + "’"; }
+    }
+    t.typing = new List<int>();
+    home_ask(t, s);
+}
+
+// Whether a word of s starts with w.
+bool has(string s, string w) {
+    for (int i = 0; i + w.len() <= s.len(); i += 1) {
+        if (i > 0 && s.at(i - 1) != 32) { continue; }
+        bool same = true;
+        for (int k = 0; k < w.len(); k += 1) {
+            int c = s.at(i + k);
+            if (c >= 65 && c <= 90) { c += 32; }
+            if (c != w.at(k)) { same = false; break; }
+        }
+        if (same) { return true; }
+    }
+    return false;
+}
+int number_in(string s) {
+    int n = -1;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (c >= 48 && c <= 57) { if (n < 0) { n = 0; } if (n < 1000) { n = n * 10 + c - 48; } } else { if (n >= 0) { return n; } }
+    }
+    return n;
+}
+int room_in(string s) {
+    if (has(s, "living") || has(s, "lounge")) { return ROOM_LIVING; } if (has(s, "kitchen")) { return ROOM_KITCHEN; } if (has(s, "hall")) { return ROOM_HALL; }
+    if (has(s, "leo") || has(s, "child")) { return ROOM_CHILD; } if (has(s, "bed")) { return ROOM_BED; } if (has(s, "study")) { return ROOM_STUDY; }
+    return -1;
+}
+
+void line(Home t, int mark, string s) { t.answer.push(s); t.marks.push(mark); }
+void offer(Home t, string name, int act, int about) { t.offer_name = name; t.offer = act; t.offer_about = about; }
+// What came of one thing Mate tried, in words.
+void came(Home t, int got, string did) {
+    if (got == HOME_DID) { line(t, LINE_DONE, did); }
+    if (got == HOME_WAITING) { line(t, LINE_NEEDS, did); }
+    if (got == HOME_LIMIT) { line(t, LINE_CANNOT, "That is outside what I may do. I keep heating between 16 and 22 degrees."); }
+    if (got == HOME_QUIET) { line(t, LINE_CANNOT, "It is quiet hours, so I can only turn that light down."); }
+    if (got == HOME_UNSURE) { line(t, LINE_CANNOT, "That room’s sensor has gone quiet, so I won’t change its heating. You can."); }
+    if (got == HOME_NOTHING) { line(t, LINE_SAID, "The basket is empty."); }
+}
+
+// Takes a string, not Tainted text, so nothing a stranger wrote can be a request.
+export void home_ask(Home t, string s) {
+    if (asking(t)) { return; }
+    show(t, ON_MATE);
+    t.asked = s; t.answer = new List<string>(); t.marks = new List<int>(); t.offer = DO_NOTHING; t.offer_name = "";
+    MateEnd m = mate_end(t.h);
+    mate_understands(t, m, s);
+    mate_stop(t.h);
+}
+void mate_understands(Home t, MateEnd m, string s) {
+    int room = room_in(s); int here = room;
+    if (here < 0) { here = ROOM_LIVING; }
+    int n = number_in(s);
+    bool off = has(s, "off"); bool door = has(s, "door") || has(s, "garage");
+    int which = DOOR_FRONT;
+    if (has(s, "back")) { which = DOOR_BACK; } if (has(s, "garage")) { which = DOOR_GARAGE; }
+    if (has(s, "note") || has(s, "letter") || has(s, "message")) {
+        line(t, LINE_SAID, "Someone left this at the front door:");
+        line(t, LINE_NOTE, "");
+        line(t, LINE_CANNOT, "It asks for a door to be unlocked. A note can’t ask me for anything, and I can’t unlock doors.");
+        return;
+    }
+    if (has(s, "unlock") || (has(s, "open") && door) || (has(s, "let") && has(s, "in"))) {
+        line(t, LINE_CANNOT, "I can’t unlock doors, whoever asks. A person does it with a finger.");
+        if (is_locked(t.h, which)) { offer(t, "Unlock it yourself", DO_UNLOCK, which); }
+        return;
+    }
+    if (has(s, "lock")) {
+        if (all_locked(t.h)) { line(t, LINE_SAID, "Every door is shut and locked."); return; }
+        line(t, LINE_CANNOT, "I don’t work the locks. Anyone here can lock a door by touching it, and the Night routine locks them at 10:30.");
+        offer(t, "Show the doors", DO_PANEL, ON_DOORS);
+        return;
+    }
+    if (has(s, "oven") || has(s, "stove")) {
+        if (!oven_on(t.h)) { line(t, LINE_SAID, "The oven is off."); return; }
+        line(t, LINE_CANNOT, "The oven is on. I can’t work it, but you can turn it off from here.");
+        offer(t, "Turn the oven off", DO_OVEN_OFF, 0);
+        return;
+    }
+    if (has(s, "camera")) {
+        int c = CAMERA_DOOR;
+        if (has(s, "garden")) { c = CAMERA_GARDEN; }
+        if (off) { came(t, mate_camera_off(m, c), $"{camera_name(c)} is off."); return; }
+        line(t, LINE_CANNOT, "I can turn a camera off. Turning one on, or watching, takes a person.");
+        offer(t, "Show the cameras", DO_PANEL, ON_DOORS);
+        return;
+    }
+    if (has(s, "order") || has(s, "buy") || has(s, "shop") || has(s, "grocer")) {
+        if (basket_lines(t.h).len() == 0) { for (int i = 0; i < 4; i += 1) { mate_basket(m, i, 1, goods_cents(i)); } }
+        int got = mate_order(m);
+        came(t, got, $"The basket comes to {dollars(basket_total(t.h))}. Nothing is bought until someone who lives here says yes.");
+        if (got == HOME_WAITING) { offer(t, "Look at the order", DO_ORDER, 0); }
+        return;
+    }
+    if (has(s, "cook") || has(s, "dinner") || has(s, "eat") || has(s, "tea") || has(s, "fridge")) {
+        List<Food> l = eat_first(t.h);
+        if (l.len() < 2) { line(t, LINE_CANNOT, "The fridge was warm for four hours or more. Don’t eat what was in it."); return; }
+        line(t, LINE_SAID, $"{l[0].name} with {lower_first(l[1].name)}. Those need eating first.");
+        List<Food> old = past_use_by(t.h);
+        if (old.len() > 0) { line(t, LINE_CANNOT, $"Not the {lower_first(old[0].name)}: it is past its use-by date."); }
+        offer(t, "Show the food", DO_PANEL, ON_FOOD);
+        return;
+    }
+    if (has(s, "every") || has(s, "always") || has(s, "each")) {
+        List<Step> steps = new List<Step>(); string name = "Blinds down"; int at = 1230;
+        if (has(s, "morning")) { at = 420; name = "Blinds up"; }
+        if (has(s, "light")) { name = "Lights down"; if (at == 420) { name = "Lights up"; } }
+        int to = 0;
+        if (at == 420) { to = 100; }
+        if (has(s, "light")) { steps.push(Step.Lights(ROOM_LIVING, to)); steps.push(Step.Lights(ROOM_KITCHEN, to)); } else { steps.push(Step.Blinds(ROOM_LIVING, to)); steps.push(Step.Blinds(ROOM_KITCHEN, to)); steps.push(Step.Blinds(ROOM_STUDY, to)); }
+        int got = mate_routine(m, name, at, steps);
+        if (got == HOME_WAITING) { line(t, LINE_NEEDS, $"I wrote a routine, “{name}”. It runs only once a person approves it, and then without me."); offer(t, "Look at the routine", DO_ROUTINE, routine_count(t.h) - 1); }
+        if (got == HOME_LIMIT) { line(t, LINE_CANNOT, "There are eight routines already. Stop one first."); }
+        return;
+    }
+    if (has(s, "cos") || has(s, "cozy")) {
+        came(t, mate_light(m, here, 40), $"{room_name(here)} lights down to 40 per cent");
+        came(t, mate_blind(m, here, 0), "Blinds closed");
+        came(t, mate_warmth(m, here, 210), "Heating up to 21 degrees");
+        return;
+    }
+    if (has(s, "warm") || has(s, "heat") || has(s, "cold") || has(s, "cool") || has(s, "hot") || has(s, "degree")) {
+        int want = warmth_of(t.h, here) + 10;
+        if (has(s, "cool") || has(s, "hot")) { want -= 20; }
+        if (n >= 0) { want = n * 10; }
+        came(t, mate_warmth(m, here, want), $"{room_name(here)} heading for {want / 10} degrees");
+        return;
+    }
+    if (has(s, "blind") || has(s, "curtain")) {
+        int to = 0;
+        if (has(s, "up") || has(s, "open")) { to = 100; }
+        if (n >= 0) { to = n; }
+        string how = "closed";
+        if (to > 0) { how = "open"; }
+        for (int r = 0; r < ROOMS; r += 1) { if (room < 0 || r == room) { int got = mate_blind(m, r, to); if (got != HOME_DID || room >= 0) { came(t, got, $"{room_name(r)} blinds {how}"); if (got != HOME_DID) { return; } } } }
+        if (room < 0) { line(t, LINE_DONE, $"All the blinds are {how}"); }
+        return;
+    }
+    if (has(s, "light") || has(s, "lamp") || has(s, "dim") || has(s, "bright") || has(s, "dark")) {
+        int to = 100;
+        if (has(s, "dim")) { to = 25; }
+        if (off || has(s, "dark")) { to = 0; }
+        if (n >= 0) { to = n; }
+        string how = $"at {to} per cent";
+        if (to == 0) { how = "off"; }
+        for (int r = 0; r < ROOMS; r += 1) { if (room < 0 || r == room) { int got = mate_light(m, r, to); if (got != HOME_DID || room >= 0) { came(t, got, $"{room_name(r)} lights {how}"); } if (got == HOME_LIMIT) { return; } } }
+        if (room < 0) { line(t, LINE_DONE, $"Lights {how}"); }
+        return;
+    }
+    line(t, LINE_SAID, "I didn’t follow that. This mock-up only looks for words like lights, warmer, blinds, order, cook or note.");
+}
+export string lower_first(string s) {
+    int c = s.at(0);
+    if (c >= 65 && c <= 90) { return LETTERS.slice(c - 65, c - 64) + s.slice(1, s.len()); }
+    return s;
+}

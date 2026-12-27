@@ -1,0 +1,71 @@
+// Draws stills of the house's screens.   schooner-home OUT FONTS NAME wall|phone [KEY...]
+//
+// Each KEY is done before the picture is taken: "x,y" touches the screen there, f0 to f9 is a finger
+// on the gold button (0 Priya, 1 Sam, 2 Leo, 3 Nina, 4 a new guest, 9 nobody known), e0 to e5 is an event, p0 to p8
+// opens a panel, r0 to r5 a room, s0 to s5 asks one of the examples, and y touches Yes.
+// Shroud's PNG writer holds 4 MB of pixels at most, so a picture is written in bands, NAME-0.png and on.
+
+const int BAND_H = 160;
+
+Font? face_of(Directory d, string name) {
+    if (let p = validate_name(name + "-Latin.ttf")) {
+        if (let b = dir_read(d, p, 262144)) { return font_load(b); }
+    }
+    return none;
+}
+
+bool put_bands(Directory out, string name, Pixmap pm, int high) {
+    int k = 0;
+    for (int from = 0; from < high; from += BAND_H * DOTS) {
+        Pixmap band = new_pixmap(pm.w, int_min(BAND_H * DOTS, high - from));
+        for (int i = 0; i < band.px.len(); i += 1) { band.px[i] = pm.px[from * pm.w + i]; }
+        if (let p = validate_name($"{name}-{k}.png")) { if (!png_write(out, p, band)) { return false; } }
+        k += 1;
+    }
+    return true;
+}
+
+void key(Home t, Tainted s) {
+    if (s == "y") { home_do(t, DO_YES, 0); return; }
+    for (int i = 0; i < 10; i += 1) {
+        if (s == $"f{i}") { home_finger(t, i); }
+        if (s == $"e{i}") { home_happens(t, i); }
+        if (s == $"p{i}") { home_do(t, DO_PANEL, i); }
+        if (s == $"r{i}") { home_do(t, DO_ROOM, i); }
+        if (s == $"s{i}") { home_do(t, DO_SAY, i); }
+        if (s == $"o{i}") { home_do(t, t.offer, t.offer_about); }
+        if (s == $"u{i}") { home_do(t, DO_UNLOCK, i); }
+        if (s == $"l{i}") { home_do(t, DO_LEAVE, i); }
+        if (s == $"w{i}") { home_do(t, DO_WATCH, i); }
+        if (s == $"g{i}") { home_do(t, DO_GUEST, 0); }
+        if (s == $"d{i}") { home_do(t, DO_DEVICE, i); }
+        if (s == $"h{i}") { home_do(t, DO_RECORD, 0); }
+    }
+}
+
+int main() {
+    List<Tainted> a = args(64, 4096, 8192);
+    List<string> names = new List<string>();
+    names.push("Figtree-Medium"); names.push("Figtree-Bold");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) {
+        for (int i = 0; i < names.len(); i += 1) { if (let f = face_of(d, names[i])) { fonts.push(f); } }
+    }
+    if (fonts.len() != names.len() || a.len() < 4) { println("schooner-home OUT FONTS NAME wall|phone [KEY...]: could not load the fonts"); return 1; }
+    if (let out = host_arg_directory(0, "write,create")) {
+        if (let name = validate_ident(a[2])) {
+            bool tall = false;
+            if (a[3] == "phone") { tall = true; }
+            Pixmap pm = new_pixmap(wide_of(tall) * DOTS, high_of(tall) * DOTS);
+            Pixmap sky = new_pixmap(pm.w, pm.h);
+            List<int> sky_is = new List<int>(); sky_is.push(-1);
+            Home t = home_open(1182, tall);
+            for (int i = 4; i < a.len(); i += 1) { key(t, a[i]); }
+            home_sky(t, sky, sky_is);
+            println(home_draw(new Pen{cv: new_canvas(pm), fonts: fonts}, t, sky));
+            if (put_bands(out, name, pm, high_of(tall) * DOTS)) { return 0; }
+        }
+    }
+    println("could not write the picture");
+    return 1;
+}

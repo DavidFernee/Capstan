@@ -1,0 +1,352 @@
+// The ground round a find stays closed until a person says that it has been dealt with
+// (docs/schooner/RFC-mine-clearance.md section 4, theorem MC-1).
+//
+// kernel/robot/mine_clearance.cap stands between the program that controls a searching robot and the motion
+// gate. tools/hol_clearance_ops.py reads each of its operations into terms about one find, any one, and its
+// first lines say what the names in them mean. Here W stands for `close low`, the two questions about where the
+// arm would be, and A for what an operation is given and answers, `to me idle o`.
+//
+//     FIND_BEGINS W k         the ways that a find is when it comes into the list
+//     OP_clearance_tick W A k t    clearance_tick takes the find from k to t; and the same for each operation
+//     FIND_STEP W A k t       any operation but clearance_dealt_with, which only a person can ask for
+//     FIND_ANY W A k t        any operation
+//     FIND_RUN W k u          any number of operations but clearance_dealt_with, with any arguments
+//     FIND_LIFE W k u         any number of operations
+//     FIND_SOUND k            a find that the robot has been 500 mm from is not being left still
+//
+//     |- a find is sound when it comes into the list                                             (begins)
+//     |- every operation keeps it sound and where it is, takes back none of what is noted of it, and
+//        orders and starts the robot only as FIND_SHUT says; only clearance_dealt_with ever
+//        says that it is dealt with                                                              (keeps)
+//     |- and then only when a person has read the record, and the motors have no power           (dealt)
+//     |- take any find at any time while it is not dealt with. Whatever is asked after that, as often as
+//        anybody likes, but that a person says it is dealt with:
+//          no order is taken for a place that is lower than 50 mm, once the blade has left the ground;
+//          no order is taken for a place within 500 mm of it, once the robot has been that far away;
+//          the robot does not start again, once it has been handed over                          (closed)
+//
+// An order is what the module gives to the gate. Not proved here: that `arm_place` and `nearest` work out
+// rightly where an order puts the arm, which is tested; that the arm goes where it is told; and that nobody
+// pushes it. This is about the source, like motion_gate.cap: it relies on the tool's reading of it and on the
+// compiler.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "authority_kernel.cap";
+import "clearance_ops.cap";
+import "facts.cap";
+
+export struct ClearanceProof {
+    AuthorityKernel a;
+    List<Thm> numbers;      // the choices as numbers, which tell them apart
+    Thm? begins;
+    List<Thm> keeps;        // for each operation, in the order of clearance_ops()
+    Thm? dealt;
+    Thm? step;              // the same as `keeps` for any operation but clearance_dealt_with
+    Thm? always;
+    Thm? stays;             // what is still so of a find after a run
+    Thm? closed;
+}
+
+const string MC_W = "close low";
+const string MC_A = "to me idle o";
+const string MC_PERSON = "clearance_dealt_with";
+const string MC_SOUND = "FIND_SOUND k";
+
+string mc_op(string name, string from, string to) { return "OP_" + name + " " + MC_W + " " + MC_A + " " + from + " " + to; }
+
+string mc_step(string name, string from, string to) { return name + " " + MC_W + " " + MC_A + " " + from + " " + to; }
+
+string mc_run(string name, string from, string to) { return name + " " + MC_W + " " + from + " " + to; }
+
+string mc_is(string state, string flag) { return "(" + state + " Find_" + flag + " 0 = YES)"; }
+
+export ClearanceProof clearance_proof() { return clearance_proof_from(authority_kernel_words()); }
+
+export ClearanceProof clearance_proof_from(AuthorityKernel a) {
+    ClearanceProof g = new ClearanceProof{
+        a: a, numbers: new List<Thm>(), begins: none, keeps: new List<Thm>(), dealt: none, step: none, always: none, stays: none, closed: none
+    };
+    mc_words(g);
+    mc_begins(g);
+    List<string> ops = clearance_ops();
+    for (int i = 0; i < ops.len(); i += 1) {
+        string goal = mc_step("FIND_KEEPS", "k", "t");
+        if (ops[i] == MC_PERSON) { goal = mc_step("FIND_DEALT", "k", "t"); }
+        Thm? th = mc_rule(g, ops[i], goal);
+        if (ops[i] == MC_PERSON) { g.dealt = th; } else { add_all(g.keeps, thms(th, none, none, none)); }
+    }
+    if (g.keeps.len() == ops.len() - 1) {
+        g.step = mc_every_step(g);
+        mc_always(g);
+        mc_closed(g);
+    }
+    return g;
+}
+
+string mc_join(List<string> from) {
+    string out = "";
+    for (int i = 0; i < from.len(); i += 1) {
+        if (i > 0) { out = out + " \\/ "; }
+        out = out + from[i];
+    }
+    return out;
+}
+
+void mc_words(ClearanceProof g) {
+    AuthorityKernel a = g.a;
+    ctx_vars(a.ctx, "close", "num -> num -> num -> bool");
+    ctx_vars(a.ctx, "low", "num -> bool");
+    ctx_vars(a.ctx, "idle", "bool");
+    ctx_vars(a.ctx, "to me o", "num");
+    ctx_vars(a.ctx, "s", "num -> num -> num");
+    List<string> fields = clearance_fields();
+    for (int i = 0; i < fields.len(); i += 1) { define(a, fields[i], numeral(i)); }
+    List<string> outs = clearance_outs();
+    for (int i = 0; i < outs.len(); i += 1) {
+        define(a, outs[i], numeral(i));
+        add_all(g.numbers, thms(definition(a, outs[i]), none, none, none));
+    }
+    add_all(g.numbers, a.rw);
+
+    define(a, "FIND_BEGINS", "\\" + MC_W + " k. " + mc_join(clearance_births()));
+    List<string> ops = clearance_ops();
+    List<string> calm = new List<string>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        define(a, "OP_" + ops[i], "\\" + MC_W + " " + MC_A + " k t. " + mc_join(clearance_cases(ops[i])));
+        if (ops[i] != MC_PERSON) { calm.push(mc_op(ops[i], "k", "t")); }
+    }
+    string all = "\\" + MC_W + " " + MC_A + " k t. ";
+    define(a, "FIND_STEP", all + mc_join(calm));
+    define(a, "FIND_ANY", all + mc_step("FIND_STEP", "k", "t") + " \\/ " + mc_op(MC_PERSON, "k", "t"));
+    string run = "\\" + MC_W + " k u. !Q. Q k /\\ (!" + MC_A + " k t. Q k /\\ ";
+    define(a, "FIND_RUN", run + mc_step("FIND_STEP", "k", "t") + " ==> Q t) ==> Q u");
+    define(a, "FIND_LIFE", run + mc_step("FIND_ANY", "k", "t") + " ==> Q t) ==> Q u");
+
+    define(a, "FIND_SOUND", "\\k. " + mc_is("k", "away") + " ==> ~" + mc_is("k", "leaving"));
+    // What is noted of a find is not taken back.
+    define(a, "FIND_NOTED", "\\k t. FIND_SOUND t /\\ t Find_x 0 = k Find_x 0 /\\ t Find_z 0 = k Find_z 0 /\\ (" + mc_is("k", "away") + " ==> " + mc_is("t", "away")
+        + ") /\\ (~" + mc_is("k", "leaving") + " ==> ~" + mc_is("t", "leaving") + ") /\\ (" + mc_is("k", "complete") + " ==> " + mc_is("t", "complete") + ")");
+    // What may be ordered while it is not dealt with, and what must have been for it to count as left behind.
+    define(a, "FIND_SHUT", all + "(o = OUT_Moved ==> t Arm_at 0 = to) /\\ (o = OUT_Moved ==> ~" + mc_is("k", "dealt") + " ==> (" + mc_is("k", "away")
+        + " ==> ~(close to (k Find_x 0) (k Find_z 0))) /\\ (~" + mc_is("k", "leaving") + " ==> ~(low to))) /\\ (o = OUT_Started ==> ~" + mc_is("k", "dealt") + " ==> ~"
+        + mc_is("k", "complete") + ") /\\ (~" + mc_is("k", "away") + " ==> " + mc_is("t", "away") + " ==> o = OUT_Moved /\\ ~(close to (k Find_x 0) (k Find_z 0)) /\\ ~(low to))");
+    define(a, "FIND_KEEPS", all + "FIND_NOTED k t /\\ " + mc_step("FIND_SHUT", "k", "t") + " /\\ t Find_dealt 0 = k Find_dealt 0");
+    define(a, "FIND_DEALT", all + "FIND_NOTED k t /\\ " + mc_step("FIND_SHUT", "k", "t") + " /\\ o = OUT_Nothing /\\ (" + mc_is("k", "dealt") + " ==> " + mc_is("t", "dealt")
+        + ") /\\ (~" + mc_is("k", "dealt") + " ==> " + mc_is("t", "dealt") + " ==> " + mc_is("k", "read") + " /\\ idle)");
+}
+
+// Each fact as a rule to rewrite with: an equation as it is, ~p as p = F, and anything else as p = T.
+List<Thm> mc_rules(List<Thm> facts) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < facts.len(); i += 1) {
+        if (let _eq = lhs_of(hol_concl(facts[i]))) {
+            add_all(out, thms(facts[i], none, none, none));
+            continue;
+        }
+        Thm? no = eqf_intro(facts[i]);
+        if (let _n = no) { add_all(out, thms(no, none, none, none)); } else { add_all(out, thms(eqt_intro(facts[i]), none, none, none)); }
+    }
+    return out;
+}
+
+// |- goal, from one way that things may be, `text`, and that the find is sound, if `sound`
+Thm? mc_case(ClearanceProof g, string text, string goal, bool sound) {
+    AuthorityKernel a = g.a;
+    List<Thm> rules = mc_rules(parts_of(given(a, text)));
+    add_all(rules, g.numbers);
+    List<Thm> facts = new List<Thm>();
+    if (sound) {
+        List<Thm> known = parts_of(rewrite_rule(rules, unfolded(a, "FIND_SOUND", MC_SOUND)));
+        for (int i = 0; i < known.len(); i += 1) {
+            if (same(false_tm(), hol_concl(known[i]))) { return contr(ak(a, goal), known[i]); }
+            if (!same(truth_tm(), hol_concl(known[i]))) { add_all(facts, thms(known[i], none, none, none)); }
+        }
+        add_all(rules, mc_rules(facts));
+    }
+    List<string> words = texts("FIND_SOUND", "FIND_NOTED", "FIND_SHUT", "FIND_KEEPS");
+    words.push("FIND_DEALT");
+    for (int i = 0; i < words.len(); i += 1) { add_all(rules, thms(definition(a, words[i]), none, none, none)); }
+    Thm? short = rewrite_with(rules, ak(a, goal));
+    if (let s = concl_of(short)) {
+        if (let left = rhs_of(s)) {
+            if (same(truth_tm(), left)) { return eq_mp(sym(short), truth()); }
+            return eq_mp(sym(short), follows(facts, left));
+        }
+    }
+    return none;
+}
+
+// |- goal from `ways`, |- c1 \/ (c2 \/ ...), and the goal from each of them
+Thm? mc_by_cases(Thm? ways, List<Thm> proved) {
+    if (let any = concl_of(ways)) {
+        List<HolTerm> rests = new List<HolTerm>();
+        HolTerm rest = any;
+        for (int n = 0; n + 1 < proved.len(); n += 1) {
+            rests.push(rest);
+            if (let two = dest_binop(or_const(), rest)) { rest = two.body; }
+        }
+        Thm? out = proved[proved.len() - 1];
+        for (int n = proved.len() - 2; n >= 0; n -= 1) { out = disj_cases(hol_assume(rests[n]), proved[n], out); }
+        return mp(disch(any, out), ways);
+    }
+    return none;
+}
+
+void mc_begins(ClearanceProof g) {
+    AuthorityKernel a = g.a;
+    string begins = "FIND_BEGINS " + MC_W + " k";
+    List<string> births = clearance_births();
+    List<Thm> cases = new List<Thm>();
+    string goal = MC_SOUND + " /\\ ~" + mc_is("k", "dealt") + " /\\ ~" + mc_is("k", "away");
+    for (int i = 0; i < births.len(); i += 1) { add_all(cases, thms(mc_case(g, births[i], goal, false), none, none, none)); }
+    if (cases.len() != births.len()) { return; }
+    g.begins = rule(a, MC_W + " k", texts(begins, "", "", ""), mc_by_cases(unfolded(a, "FIND_BEGINS", begins), cases));
+}
+
+// |- FIND_SOUND k ==> the operation takes k to t ==> goal
+Thm? mc_rule(ClearanceProof g, string op, string goal) {
+    AuthorityKernel a = g.a;
+    List<string> cases = clearance_cases(op);
+    List<Thm> proved = new List<Thm>();
+    for (int i = 0; i < cases.len(); i += 1) { add_all(proved, thms(mc_case(g, cases[i], goal, true), none, none, none)); }
+    if (proved.len() != cases.len()) { return none; }
+    Thm? out = mc_by_cases(unfolded(a, "OP_" + op, mc_op(op, "k", "t")), proved);
+    return rule(a, MC_W + " " + MC_A + " k t", texts(MC_SOUND, mc_op(op, "k", "t"), "", ""), out);
+}
+
+// ---- Any number of operations ----
+
+Thm? mc_applied(ClearanceProof g, Thm? th, Thm? sound, Thm? step) { return mp(mp(at(g.a, MC_W + " " + MC_A + " k t", th), sound), step); }
+
+Thm? mc_every_step(ClearanceProof g) {
+    AuthorityKernel a = g.a;
+    List<string> ops = clearance_ops();
+    List<Thm> each = new List<Thm>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        if (ops[i] == MC_PERSON) { continue; }
+        add_all(each, thms(mc_applied(g, g.keeps[each.len()], given(a, MC_SOUND), given(a, mc_op(ops[i], "k", "t"))), none, none, none));
+    }
+    if (each.len() != g.keeps.len()) { return none; }
+    string step = mc_step("FIND_STEP", "k", "t");
+    return rule(a, MC_W + " " + MC_A + " k t", texts(MC_SOUND, step, "", ""), mc_by_cases(unfolded(a, "FIND_STEP", step), each));
+}
+
+// The parts of what an operation is known to keep: `word` is FIND_KEEPS or FIND_DEALT.
+List<Thm> mc_kept(ClearanceProof g, string word, Thm? th) {
+    AuthorityKernel a = g.a;
+    Thm? all = eq_mp(meaning(a, word, mc_step(word, "k", "t")), th);
+    List<Thm> out = parts_of(eq_mp(meaning(a, "FIND_NOTED", "FIND_NOTED k t"), conjunct1(all)));
+    add_all(out, parts_of(conjunct2(all)));
+    return out;
+}
+
+// |- `holds` of u, if it holds where the run begins and every step keeps it
+Thm? mc_through(ClearanceProof g, string run, string from, string step, string holds, Thm? first, Thm? next) {
+    AuthorityKernel a = g.a;
+    string one = mc_step(step, "k", "t");
+    Thm? both = given(a, "(" + holds + ") /\\ " + one);
+    Thm? kept = mp(disch(ak(a, holds), next), conjunct1(both));
+    kept = mp(disch(ak(a, one), kept), conjunct2(both));
+    kept = rule(a, MC_A + " k t", texts("(" + holds + ") /\\ " + one, "", "", ""), kept);
+    Thm? all = beta_all(spec(ak(a, "\\k. " + holds), unfolded(a, run, mc_run(run, from, "u"))));
+    return mp(all, conj(first, kept));
+}
+
+void mc_always(ClearanceProof g) {
+    AuthorityKernel a = g.a;
+    Thm? sound = given(a, MC_SOUND);
+    List<Thm> calm = mc_kept(g, "FIND_KEEPS", mc_applied(g, g.step, sound, given(a, mc_step("FIND_STEP", "k", "t"))));
+    List<Thm> person = mc_kept(g, "FIND_DEALT", mc_applied(g, g.dealt, sound, given(a, mc_op(MC_PERSON, "k", "t"))));
+    if (calm.len() == 0 || person.len() == 0) { return; }
+    Thm? next = disj_cases(unfolded(a, "FIND_ANY", mc_step("FIND_ANY", "k", "t")), calm[0], person[0]);
+    string begins = "FIND_BEGINS " + MC_W + " s";
+    Thm? first = conjunct1(mp(at(a, MC_W + " s", g.begins), given(a, begins)));
+    Thm? end = mc_through(g, "FIND_LIFE", "s", "FIND_ANY", MC_SOUND, first, next);
+    g.always = rule(a, MC_W + " s u", texts(begins, mc_run("FIND_LIFE", "s", "u"), "", ""), end);
+}
+
+// What is so of the find at k, if it was h when it was first watched.
+List<string> mc_still(string k) {
+    List<string> out = texts("FIND_SOUND " + k, k + " Find_x 0 = h Find_x 0", k + " Find_z 0 = h Find_z 0", mc_is("h", "away") + " ==> " + mc_is(k, "away"));
+    out.push("~" + mc_is("h", "leaving") + " ==> ~" + mc_is(k, "leaving"));
+    out.push(mc_is("h", "complete") + " ==> " + mc_is(k, "complete"));
+    out.push(k + " Find_dealt 0 = h Find_dealt 0");
+    return out;
+}
+
+string mc_all(List<string> still) {
+    string out = "";
+    for (int i = 0; i < still.len(); i += 1) {
+        if (i > 0) { out = out + " /\\ "; }
+        out = out + "(" + still[i] + ")";
+    }
+    return out;
+}
+
+void mc_closed(ClearanceProof g) {
+    AuthorityKernel a = g.a;
+    string holds = mc_all(mc_still("k"));
+    List<Thm> was = parts_of(given(a, holds));
+    List<Thm> kept = mc_kept(g, "FIND_KEEPS", mc_applied(g, g.step, was[0], given(a, mc_step("FIND_STEP", "k", "t"))));
+    if (was.len() != 7 || kept.len() < 7) { return; }
+    // both lists are in one order: sound, x, z, away, leaving, complete; and last whether it is dealt with
+    Thm? next = trans(kept[kept.len() - 1], was[6]);
+    for (int i = 5; i > 0; i -= 1) {
+        Thm? one = trans(kept[i], was[i]);
+        if (i > 2) {
+            string so = "~" + mc_is("h", "leaving");
+            if (i == 3) { so = mc_is("h", "away"); }
+            if (i == 5) { so = mc_is("h", "complete"); }
+            one = disch(ak(a, so), mp(kept[i], mp(was[i], given(a, so))));
+        }
+        next = conj(one, next);
+    }
+    next = conj(kept[0], next);
+    // at the start each of them says only what it assumes
+    List<string> at_first = mc_still("h");
+    Thm? first = hol_refl(ak(a, "h Find_dealt 0"));
+    for (int i = 5; i >= 0; i -= 1) {
+        Thm? one = given(a, "FIND_SOUND h");
+        if (i == 1) { one = hol_refl(ak(a, "h Find_x 0")); }
+        if (i == 2) { one = hol_refl(ak(a, "h Find_z 0")); }
+        if (i > 2) {
+            if (let two = dest_binop(imp_const(), ak(a, at_first[i]))) { one = disch(two.var, hol_assume(two.var)); }
+        }
+        first = conj(one, first);
+    }
+    Thm? end = mc_through(g, "FIND_RUN", "h", "FIND_STEP", holds, first, next);
+    g.stays = rule(a, MC_W + " h u", texts("FIND_SOUND h", mc_run("FIND_RUN", "h", "u"), "", ""), end);
+
+    // and then anything at all is asked
+    List<Thm> here = parts_of(mp(mp(at(a, MC_W + " h k", g.stays), given(a, "FIND_SOUND h")), given(a, mc_run("FIND_RUN", "h", "k"))));
+    if (here.len() != 7) { return; }
+    string shut = mc_step("FIND_SHUT", "k", "t");
+    Thm? calm = eq_mp(meaning(a, "FIND_KEEPS", mc_step("FIND_KEEPS", "k", "t")), mc_applied(g, g.step, here[0], given(a, mc_step("FIND_STEP", "k", "t"))));
+    Thm? person = eq_mp(meaning(a, "FIND_DEALT", mc_step("FIND_DEALT", "k", "t")), mc_applied(g, g.dealt, here[0], given(a, mc_op(MC_PERSON, "k", "t"))));
+    string asked = mc_step("FIND_ANY", "k", "t");
+    Thm? says = disj_cases(unfolded(a, "FIND_ANY", asked), conjunct1(conjunct2(calm)), conjunct1(conjunct2(person)));
+    List<Thm> same_as = thms(here[1], here[2], here[6], none);
+    List<Thm> s = parts_of(rewrite_rule(same_as, eq_mp(meaning(a, "FIND_SHUT", shut), says)));
+    if (s.len() != 4) { return; }
+    Thm? open = given(a, "~" + mc_is("h", "dealt"));
+    Thm? moved = given(a, "o = OUT_Moved");
+    Thm? order = mp(mp(s[1], moved), open);
+    Thm? gone = given(a, mc_is("h", "away"));
+    Thm? not_leaving = mp(unfolded(a, "FIND_SOUND", "FIND_SOUND h"), gone);
+    Thm? up = mp(disch(ak(a, "~" + mc_is("h", "leaving")), mp(conjunct2(order), mp(here[4], given(a, "~" + mc_is("h", "leaving"))))), not_leaving);
+    Thm? far = disch(ak(a, mc_is("h", "away")), conj(mp(conjunct1(order), mp(here[3], gone)), up));
+    Thm? above = disch(ak(a, "~" + mc_is("h", "leaving")), mp(conjunct2(order), mp(here[4], given(a, "~" + mc_is("h", "leaving")))));
+    Thm? orders = disch(ak(a, "o = OUT_Moved"), conj(mp(s[0], moved), conj(above, far)));
+    Thm? started = given(a, "o = OUT_Started");
+    Thm? waiting = given(a, mc_is("h", "complete"));
+    Thm? never = not_intro(disch(ak(a, "o = OUT_Started"), mp(not_elim(mp(mp(s[2], started), open)), mp(here[5], waiting))));
+    Thm? all = conj(orders, disch(ak(a, mc_is("h", "complete")), never));
+
+    // for any find, at any time
+    Thm? sound = mp(mp(at(a, MC_W + " s h", g.always), given(a, "FIND_BEGINS " + MC_W + " s")), given(a, mc_run("FIND_LIFE", "s", "h")));
+    all = mp(disch(ak(a, "FIND_SOUND h"), all), sound);
+    List<string> from = texts("FIND_BEGINS " + MC_W + " s", mc_run("FIND_LIFE", "s", "h"), "~" + mc_is("h", "dealt"), mc_run("FIND_RUN", "h", "k"));
+    from.push(asked);
+    g.closed = rule(a, MC_W + " " + MC_A + " s h k t", from, all);
+}

@@ -38,6 +38,19 @@ executable: QEMU boots it directly through a PVH note, and the runtime's few sys
 answered inside the image. The Linux output is unchanged. See
 `docs/architecture/HELM-H0C-BOOT.md`; `tests/helm/boot.sh` is its test.
 
+`capstanc native --program -o NAME.cap` builds a program that such a kernel runs in user mode, in memory
+of its own. The output is Capstan source: a function `NAME_image()` that returns the program's image, to be
+given to the kernel's build like any other file. A program is made for no fixed address. The compiler links
+it twice, for two places, and writes down every position where the two differ, so that the kernel can put it
+anywhere. Only the functions that a program can reach are in it, and one that uses Seachest is refused for
+now. What a program may ask of the kernel is in `kernel/helm/ask.cap`; how it is kept in is described in
+[the robot RFC](schooner/RFC-schooner-robot.md), section 6.2. The code is in `compiler/native_schooner.cap`.
+
+With `--arm64` both are made for a 64-bit ARM processor, and only for Schooner: there is no Linux target for ARM.
+`compiler/native_arm.cap` writes each of the backend's operations in ARM instructions, and
+`compiler/native_schooner_arm.cap` has what the kernel does differently there (section 9.1 of the same RFC).
+`tests/helm/arm.py` holds programs built this way against the same programs on x86-64.
+
 ## Status (29 November 2026)
 
 | Milestone | Criterion | Status |

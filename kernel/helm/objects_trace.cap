@@ -1,0 +1,250 @@
+// Random requests to the kernel, and what each did to its record of authority, printed for
+// tests/helm/kernel_ops.py, which checks them against lib/hol/kernel_ops.cap: the terms the proofs of
+// lib/hol/authority_kernel.cap are about.
+//
+//     size PAGES SLOTS        slots in one page of a table
+//     set FIELD PLACE VALUE   a field of the state; one that is not printed is 0 at the start
+//     op NAME ARG=VALUE ...   a request, followed by the fields it changed
+//
+// Threads hold rights of every kind, unlike in a system started from a plan, so that every way
+// through every operation is taken.
+
+import "objects.cap";
+
+const int PAGES = 30;
+const int ROOT = 1;
+const int RUNS = 60;
+const int STEPS = 100;
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 1103515245 + 12345) % 2147483648;
+    return r.state / 65536 % n;
+}
+
+int number_of(ObjKind kind) {
+    match (kind) {
+        case Free { return 0; }
+        case Untyped { return 1; }
+        case Frame { return 2; }
+        case CNode { return 3; }
+        case Thread { return 4; }
+        case Endpoint { return 5; }
+        case Notification { return 6; }
+    }
+}
+
+int number_if(bool b) {
+    if (b) { return 1; }
+    return 0;
+}
+
+// The fields of the state, in order: slots first, a slot's fields together, then pages.
+void read(Kernel k, List<int> out) {
+    int n = 0;
+    for (int i = 0; i < PAGES * OBJ_SLOTS; i += 1) {
+        ObjSlot s = k.slots[i];
+        out[n] = number_if(s.used);
+        out[n + 1] = s.serial;
+        out[n + 2] = s.object;
+        out[n + 3] = s.epoch;
+        out[n + 4] = s.rights;
+        out[n + 5] = s.badge;
+        out[n + 6] = s.parent;
+        out[n + 7] = s.parent_serial;
+        out[n + 8] = s.parent_withdrawn;
+        out[n + 9] = s.withdrawn;
+        n += 10;
+    }
+    for (int i = 0; i < PAGES; i += 1) {
+        ObjPage p = k.pages[i];
+        out[n] = p.epoch;
+        out[n + 1] = p.cnode;
+        out[n + 2] = p.cnode_epoch;
+        out[n + 3] = number_of(p.kind);
+        out[n + 4] = p.owner;
+        out[n + 5] = p.reclaimed;
+        out[n + 6] = p.pages;
+        n += 7;
+    }
+}
+
+List<string> names(string a, string b, string c, string d, string e) {
+    List<string> out = new List<string>();
+    out.push(a);
+    out.push(b);
+    out.push(c);
+    out.push(d);
+    out.push(e);
+    return out;
+}
+
+string field(int at) {
+    int slots = PAGES * OBJ_SLOTS * 10;
+    if (at >= slots) {
+        int n = (at - slots) % 7;
+        if (n < 5) { return names("Page_epoch", "Page_cnode", "Page_cnode_epoch", "Page_kind", "Page_owner")[n]; }
+        return names("Page_reclaimed", "Page_pages", "", "", "")[n - 5];
+    }
+    int n = at % 10;
+    if (n < 5) { return names("Slot_used", "Slot_serial", "Slot_object", "Slot_epoch", "Slot_rights")[n]; }
+    return names("Slot_badge", "Slot_parent", "Slot_parent_serial", "Slot_parent_withdrawn", "Slot_withdrawn")[n - 5];
+}
+
+int place(int at) {
+    int slots = PAGES * OBJ_SLOTS * 10;
+    if (at < slots) { return at / 10; }
+    return (at - slots) / 7;
+}
+
+void changes(List<int> before, List<int> after) {
+    for (int i = 0; i < after.len(); i += 1) {
+        if (before[i] != after[i]) { println("set " + field(i) + " " + int_to_str(place(i)) + " " + int_to_str(after[i])); }
+        before[i] = after[i];
+    }
+}
+
+// Retype to kind number n.
+KResult retype(Kernel k, int n, int me, int slot, int pages, int into) {
+    if (n == 0) { return k_retype(k, me, slot, ObjKind.Frame, pages, into); }
+    if (n == 1) { return k_retype(k, me, slot, ObjKind.CNode, pages, into); }
+    if (n == 2) { return k_retype(k, me, slot, ObjKind.Thread, pages, into); }
+    if (n == 3) { return k_retype(k, me, slot, ObjKind.Endpoint, pages, into); }
+    if (n == 4) { return k_retype(k, me, slot, ObjKind.Notification, pages, into); }
+    if (n == 5) { return k_retype(k, me, slot, ObjKind.Untyped, pages, into); }
+    return k_retype(k, me, slot, ObjKind.Free, pages, into);
+}
+
+string arg(string name, int value) { return " " + name + "=" + int_to_str(value); }
+
+// Two more threads, which share an endpoint and a notification with the root and one another, and a
+// third that has not been started, in slot 9.
+void set_up(Kernel k) {
+    bool fine = k_retype(k, ROOT, 2, ObjKind.Endpoint, 1, 3) == KResult.Done && k_retype(k, ROOT, 2, ObjKind.Notification, 1, 4) == KResult.Done;
+    for (int i = 0; i < 2; i += 1) {
+        fine = fine && k_retype(k, ROOT, 2, ObjKind.CNode, 1, 5 + 2 * i) == KResult.Done;
+        fine = fine && k_retype(k, ROOT, 2, ObjKind.Thread, 1, 6 + 2 * i) == KResult.Done;
+        fine = fine && k_mint(k, ROOT, 3, rights_of(ObjKind.Endpoint), i, 5 + 2 * i, 0) == KResult.Done;
+        fine = fine && k_mint(k, ROOT, 4, rights_of(ObjKind.Notification), i, 5 + 2 * i, 1) == KResult.Done;
+        fine = fine && k_start(k, ROOT, 6 + 2 * i, 5 + 2 * i) == KResult.Done;
+    }
+    fine = fine && k_retype(k, ROOT, 2, ObjKind.Thread, 1, 9) == KResult.Done;
+    if (!fine) { println("the threads could not be started"); }
+}
+
+// A slot of the thread's that works, most of the time.
+int some_slot(Random r, Kernel k, int me) {
+    int at = below(r, 12);
+    for (int i = 0; i < 12; i += 1) {
+        int own = own_slot(k, me, (at + i) % 12);
+        if (own != OBJ_NONE && slot_works(k, own)) { return (at + i) % 12; }
+    }
+    return below(r, 40) - 2;
+}
+
+string said(KResult got, string asked) {
+    if (got == KResult.NotRunning) { return "op " + asked + " refused=1"; }
+    return "op " + asked;
+}
+
+string request(Random r, Kernel k, List<int> threads) {
+    int me = threads[below(r, threads.len())];
+    int slot = some_slot(r, k, me);
+    int into = below(r, 12);
+    int act = below(r, 30);
+    // Often enough, what the request is for: messages on the endpoint, new objects from memory.
+    bool aimed = below(r, 4) != 0;
+    if (aimed && act >= 16 && act < 25) {
+        slot = 0;
+        if (me == ROOT) { slot = 3; }
+    }
+    if (aimed && act >= 11 && act < 16) {
+        me = ROOT;
+        slot = 2;
+        if (act == 15) {
+            slot = 9;
+            into = 5;
+        }
+    }
+    string by = arg("me", me) + arg("slot", slot);
+    if (act < 6) {
+        int rights = 1 + below(r, 8191);
+        int own = own_slot(k, me, slot);
+        if (own != OBJ_NONE && below(r, 3) != 0) { rights = rights & k.slots[own].rights; }
+        int badge = below(r, 3);
+        int table = OBJ_NONE;
+        if (below(r, 3) == 0) { table = some_slot(r, k, me); }
+        if (aimed && me == ROOT) { table = 5; }
+        return said(k_mint(k, me, slot, rights, badge, table, into), "k_mint" + by + arg("rights", rights) + arg("badge", badge) + arg("table", table) + arg("into", into));
+    }
+    if (act < 9) {
+        return said(k_move(k, me, slot, into), "k_move" + by + arg("into", into));
+    }
+    if (act < 10) {
+        return said(k_delete(k, me, slot), "k_delete" + by);
+    }
+    if (act == 10) {
+        return said(k_revoke_children(k, me, slot), "k_revoke_children" + by);
+    }
+    if (act == 29 && below(r, 3) == 0) {
+        return said(k_revoke(k, me, slot), "k_revoke" + by);
+    }
+    if (act < 14) {
+        int pages = 1 + below(r, 3);
+        int kind = below(r, 7);
+        return said(retype(k, kind, me, slot, pages, into), "k_retype" + by + arg("pages", pages) + arg("into", into));
+    }
+    if (act == 14 && below(r, 3) == 0) {
+        return said(k_reclaim(k, me, slot), "k_reclaim" + by);
+    }
+    if (act == 15) {
+        return said(k_start(k, me, slot, into), "k_start" + by + arg("table", into));
+    }
+    if (act < 20) {
+        List<int> caps = new List<int>();
+        if (below(r, 3) != 0) { caps.push(some_slot(r, k, me)); }
+        return said(k_send(k, me, slot, new List<int>(), caps, false, below(r, 2) == 0), "k_send" + by);
+    }
+    if (act < 25) {
+        return said(k_receive(k, me, slot, into, below(r, 2) == 0), "k_receive" + by + arg("receive_at", into));
+    }
+    if (act == 25) {
+        return said(k_reply(k, me, new List<int>()), "k_reply" + arg("me", me));
+    }
+    if (act == 26) {
+        return said(k_signal(k, me, slot), "k_signal" + by);
+    }
+    if (act == 27) {
+        return said(k_wait(k, me, slot, below(r, 2) == 0), "k_wait" + by);
+    }
+    if (act == 28 && can_run(k, me)) { return "op can_run" + arg("me", me); }
+    bool _woken = runnable(k, me);
+    return "op runnable" + arg("me", me);
+}
+
+void one_run(Random r, Kernel k) {
+    set_up(k);
+    List<int> threads = new List<int>();
+    for (int i = 0; i < PAGES; i += 1) { if (k.pages[i].kind == ObjKind.Thread) { threads.push(i); } }
+    List<int> state = new List<int>(PAGES * OBJ_SLOTS * 10 + PAGES * 7, 0);
+    List<int> now = new List<int>(state.len(), 0);
+    println("start");
+    read(k, now);
+    changes(state, now);
+    for (int step = 0; step < STEPS; step += 1) {
+        println(request(r, k, threads));
+        read(k, now);
+        changes(state, now);
+    }
+}
+
+int main() {
+    println("size " + int_to_str(PAGES) + " " + int_to_str(OBJ_SLOTS));
+    Random r = new Random{state: 2512};
+    for (int run = 0; run < RUNS; run += 1) {
+        if (let k = kernel_new(PAGES, 1)) { one_run(r, k); }
+    }
+    println("end");
+    return 0;
+}

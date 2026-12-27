@@ -1,0 +1,116 @@
+# RFC: several programs on one desktop
+
+**Status:** proposal, 27 December 2026. Nothing here is built, and no part of it is relied on before its proof (§6).
+**Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
+[kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
+[robot RFC](RFC-schooner-robot.md) (the start plan; RB-D8, one call at a time; RB-D9, only the kernel arranges memory).
+
+Today the whole desktop is one program (robot RFC §9.2). It is kept from the rest of the machine, but its windows are not
+kept from each other. This says how each becomes a program of its own, so that a fault in Letters gives nobody Anchor's
+code.
+
+## 1. Who does what
+
+| Program | Role | It has | It can never |
+|---|---|---|---|
+| The desktop | `Screen`, one of them | the screen; the pointer and the keyboard; every window's pixels, to read | be drawn over, or run another program's code |
+| Letters, Anchor, Aldis and the others | `App`, a new role | its own window's pixels, to write; what the person does inside that window | see another window, know where its own is, or draw outside it |
+| The kernel | | which page belongs to whom, fixed as the system starts | be asked to change that |
+
+The desktop program draws the reserved strip, the shelf, the home screen, the sheets that ask the person something, and
+round each window its frame, name, flag and classification. The name and the flag come from the plan, not from the program.
+An app that draws a sheet of its own draws it inside its own frame, under its own name, and never on the strip.
+
+## 2. A window is written in the plan
+
+`PlanProgram` gets one more number, `window`: how many pages of pixels the program has to show. As with `memory`, it must be
+said, there is no default, and a plan in which it does not fit is refused. Only an `App` can have one.
+
+There is no field for who may look at it. Its owner can write those pages and the desktop can read them; neither can run
+them, and nobody else has them at all. So a plan cannot say "Letters may see Anchor's window": there are no words for it.
+Two apps never share memory.
+
+The largest window of the design is 1120 by 760 points. At two pixels to a point that is 3,325 pages (13 MiB).
+
+**Reading what another program is changing.** Checking a shared value and then reading it again is a known kind of fault,
+since its owner can change it in between. A pixel needs no check: each of its values is some colour, the desktop keeps 24
+bits of it, and it uses it only as a colour. The size of a window and which part has changed do need checks. They come in a
+message, which is copied and cannot change afterwards, and are never read from the window's pages. The worst that an app can do
+to its picture while it is read is to spoil its own picture.
+
+## 3. What they say to each other
+
+One new door, `Window`: the desktop serves it, and only an `App` may use it. The badge on a message, which the kernel sets,
+says which app sent it.
+
+An app calls with "this part of my window has changed", and is answered with what the person has done inside it since:
+keys, if its window is in front, and the pointer in the window's own coordinates. Then it draws, and calls again. The desktop
+always answers at once and never calls an app, so an app that hangs or crashes holds up nobody. Its window
+stays where it was, and the desktop says on the frame that it has stopped.
+
+So that an app need not keep asking, the desktop signals it when something has happened (a `Notification`, which the
+kernel has already). A signal carries no words.
+
+An app is not told where its window is, what else is open, or what was pressed elsewhere. It cannot come to the front by
+itself. It can ask to be noticed, and then its flag on the shelf is marked.
+
+## 4. Files
+
+An app does not open files, and there is no name or path that it could ask for. The person chooses in a sheet that the
+desktop draws, and the app is told that it has been given item 7. After that it asks for item 7. The files service keeps
+which items each app has been given, and knows from the badge who asks. "Until you close the letter" is a record that the
+service removes. This needs no new kernel permission: what a started system can reach still only shrinks (robot RFC §6.1).
+
+## 5. Time
+
+This is where the secure choice costs most. The schedule gives every program fixed time, and time that one leaves over goes to
+nobody, because a program that got it could tell how busy the others are. With seven programs, each would have about a
+seventh of the processor. The desktop's longest answer on an M2 took 0.45 s with nearly all of it, so that would take about three seconds.
+
+| Way | Gain | Cost |
+|---|---|---|
+| A. Equal fixed parts | nothing leaks | far too slow on one core |
+| B. Time left over goes to whoever wants it | quick | programs can time each other, and two of them can talk that way |
+| **C. One timetable for each window that can be in front** | the window in front gets most of the time | the others are slow until they are brought forward |
+
+**C is proposed.** The timetables are fixed when the system starts, and they are all checked then. The only thing that
+changes from one to another is the person bringing a window to the front, which the desktop program tells the kernel. A program
+cannot cause it. It can learn from it that it is not in front, which it knows already. A program that has to go on
+in the background, such as a call in Aldis, says so in the plan and has its part in every timetable.
+
+It is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
+first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
+
+## 6. What has to be proved first
+
+The theorem about memory (PC-5, `lib/hol/space.cap`) says that two programs that reach the same page are the same program. That
+stops being true, so it has to be replaced, not dropped. For every map that passes the check:
+
+1. if two programs reach the same page, it is a window's page, one is the app that the plan gives it to, and the other is
+   the desktop;
+2. the app can write it and the desktop cannot;
+3. nobody can run it, and nobody can turn that off;
+4. everything else that PC-5 says stays as it is.
+
+And for the plan (PC-1 to PC-3): only an `App` reaches the door `Window`, and an app reaches no door of a robot's. The robot
+edition has no apps, and a plan that gives it one is refused.
+
+Tests beside the proofs, on both processors: an app that writes past its window; one that reads another's; a desktop
+that writes to a window; an app that changes its pixels while they are read; one that floods the door; one that never answers;
+one that draws a false strip or a false sheet.
+
+## 7. Order of work
+
+| Step | What | Who |
+|---|---|---|
+| W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6 | the rules and proofs with the microkernel's work, the plan and the pages here |
+| W-2 | An image with the desktop and two small apps, and the hostile ones of §6 | here |
+| W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
+| W-4 | The timetables of §5, once David has decided | here, and a proof that every timetable keeps the plan's times |
+
+## 8. Decisions
+
+| ID | Decision | State |
+|---|---|---|
+| WN-1 | Only the desktop can read a window, and only its owner can write it; two apps never share memory. | proposed; it follows from SE-D3 and RB-D9 |
+| WN-2 | The program in front gets most of the time, by timetables that are fixed at the start, and only the person changes which one is used (§5, C). | **David's to decide** |

@@ -1,0 +1,701 @@
+// Helm: kernel objects, capabilities and messages (RFC-schooner-kernel-core.md, work package KC-1).
+//
+// This is the kernel's authority, as decisions without the hardware: which program may do what to
+// which object, where memory comes from, how messages move, and how authority is withdrawn. What makes
+// a program use these operations at all is elsewhere: user mode and page tables (space.cap, start.cap),
+// and the requests a program can make (calls.cap). Address spaces, mappings and faults are not here.
+//
+// Four rules shape it.
+//   - Possession is authority. Every operation names a slot in the caller's own capability table,
+//     and nothing else, no name, number or address, lets a program act on an object.
+//   - Memory pays for everything. An object is made from pages of an Untyped region its creator
+//     holds, and the kernel's record of an object belongs to the object's first page, so the
+//     kernel never needs memory of its own. All records exist from boot; no operation here
+//     creates a Capstan object.
+//   - Check and use are one step. Each operation checks its capabilities and acts, or changes
+//     nothing. Authority a waiting thread relied on is checked again when its wait ends.
+//   - Work is bounded. Each operation takes a number of steps bounded by the constants below.
+//     Taking back a region is done in pieces, and everything in it is dead from the first.
+//
+// Withdrawing authority takes no walk. A capability works only while its whole line of
+// ancestors does, so withdrawing one ancestor withdraws every descendant at that moment, and
+// each use checks at most OBJ_MAX_DEPTH ancestors. Deleting a capability therefore also withdraws
+// what was derived from it.
+
+export const int OBJ_MAX_PAGES = 4096;
+export const int OBJ_SLOTS = 32;            // capability slots in one page of a CNode
+export const int OBJ_MAX_CNODE_PAGES = 8;
+export const int OBJ_MAX_DEPTH = 16;        // longest line of derived capabilities
+export const int OBJ_MAX_NEST = 8;          // Untyped regions inside one another
+export const int OBJ_WORDS = 120;           // words in a message (KC-D6)
+export const int OBJ_CAPS = 4;              // capabilities in a message (KC-D6)
+export const int OBJ_RECLAIM_STEP = 4;      // pages taken back in one kernel entry
+export const int OBJ_NONE = -1;
+
+export const int MAY_READ = 1;              // Frame
+export const int MAY_WRITE = 2;
+export const int MAY_EXECUTE = 4;
+export const int MAY_SEND = 8;              // Endpoint
+export const int MAY_RECEIVE = 16;
+export const int MAY_GRANT = 32;            // send capabilities
+export const int MAY_SIGNAL = 64;           // Notification
+export const int MAY_WAIT = 128;
+export const int MAY_FILL = 256;            // CNode: put capabilities in it, give it to a thread
+export const int MAY_RETYPE = 512;          // Untyped
+export const int MAY_RECLAIM = 1024;
+export const int MAY_CONFIGURE = 2048;      // Thread
+export const int MAY_REVOKE = 4096;         // any object
+
+export enum ObjKind { Free, Untyped, Frame, CNode, Thread, Endpoint, Notification }
+
+export enum ThreadStatus { Inactive, Ready, Sending, Receiving, AwaitingReply, Waiting }
+
+export enum KResult {
+    Done,
+    Blocked,            // the thread now waits; its `result` says how the wait ended
+    WouldBlock,
+    Again,              // someone else's wait was cancelled instead; nothing else happened
+    More,               // a long operation has more to do; call it again
+    NoCapability,       // the slot is empty, or its capability has been withdrawn
+    NotAllowed,         // the capability lacks the right, or is for another kind of object
+    BadArgument,
+    SlotInUse,
+    OutOfMemory,
+    TooDeep,
+    HasChildren,        // withdraw what was derived from it first
+    OwesReply,
+    NotRunning,
+    Cancelled
+}
+
+// The kernel's record of the object that begins at a page. One record serves every kind; a field
+// belongs to the kind named beside it.
+export struct ObjPage {
+    ObjKind kind;
+    int pages;
+    int owner;              // the Untyped region it was made from, or OBJ_NONE at boot
+    int epoch;              // changes whenever capabilities to the object must stop working
+    int next_free;          // Untyped
+    int reclaimed;          // Untyped: next page to take back, or OBJ_NONE
+    int first;              // Endpoint, Notification: the waiting threads, oldest first
+    int last;
+    int flags;              // Notification
+    ThreadStatus status;    // Thread, from here on
+    KResult result;
+    int cnode;
+    int cnode_epoch;
+    int on;                 // what it waits on, and that object's epoch when it began
+    int on_epoch;
+    int before;             // its neighbours in the queue
+    int after;
+    int through;            // the slot, by number in its own table, whose capability it waits with
+    int through_serial;
+    bool calling;
+    int owes;               // the caller it must answer
+    int badge;              // of the last message or signal received
+    int count;
+    List<int> words;
+    int cap_count;
+    List<int> caps;         // slots it is sending, by number in its own table
+    int receive_at;         // where received capabilities go, or OBJ_NONE to refuse them
+}
+
+export struct ObjSlot {
+    bool used;
+    int serial;             // changes whenever the slot is emptied
+    int object;
+    int epoch;
+    int rights;
+    int badge;
+    int parent;             // the slot it was derived from, or OBJ_NONE at boot
+    int parent_serial;
+    int parent_withdrawn;
+    int withdrawn;          // changes whenever everything derived from it is withdrawn
+    int depth;
+    bool derived;           // something has been derived from it since then
+}
+
+export struct Kernel {
+    List<ObjPage> pages;
+    List<ObjSlot> slots;    // page p's slots start at p * OBJ_SLOTS; used only while p is in a CNode
+}
+
+ObjPage blank_page() {
+    return new ObjPage{
+        kind: ObjKind.Free, pages: 0, owner: OBJ_NONE, epoch: 1, next_free: 0, reclaimed: OBJ_NONE,
+        first: OBJ_NONE, last: OBJ_NONE, flags: 0, status: ThreadStatus.Inactive, result: KResult.Done,
+        cnode: OBJ_NONE, cnode_epoch: 0, on: OBJ_NONE, on_epoch: 0, before: OBJ_NONE, after: OBJ_NONE,
+        through: OBJ_NONE, through_serial: 0, calling: false, owes: OBJ_NONE, badge: 0,
+        count: 0, words: new List<int>(OBJ_WORDS, 0), cap_count: 0, caps: new List<int>(OBJ_CAPS, 0),
+        receive_at: OBJ_NONE
+    };
+}
+
+ObjSlot blank_slot() {
+    return new ObjSlot{
+        used: false, serial: 1, object: 0, epoch: 0, rights: 0, badge: 0, parent: OBJ_NONE,
+        parent_serial: 0, parent_withdrawn: 0, withdrawn: 0, depth: 0, derived: false
+    };
+}
+
+export int rights_of(ObjKind kind) {
+    match (kind) {
+        case Free { return 0; }
+        case Untyped { return MAY_RETYPE | MAY_RECLAIM | MAY_REVOKE; }
+        case Frame { return MAY_READ | MAY_WRITE | MAY_EXECUTE | MAY_REVOKE; }
+        case CNode { return MAY_FILL | MAY_REVOKE; }
+        case Thread { return MAY_CONFIGURE | MAY_REVOKE; }
+        case Endpoint { return MAY_SEND | MAY_RECEIVE | MAY_GRANT | MAY_REVOKE; }
+        case Notification { return MAY_SIGNAL | MAY_WAIT | MAY_REVOKE; }
+    }
+}
+
+// Make a page the start of a fresh object. The epoch is kept, because it must never repeat.
+void set_object(Kernel k, int page, ObjKind kind, int pages, int owner) {
+    ObjPage p = k.pages[page];
+    p.kind = kind;
+    p.pages = pages;
+    p.owner = owner;
+    p.next_free = page + 1;
+    p.reclaimed = OBJ_NONE;
+    p.first = OBJ_NONE;
+    p.last = OBJ_NONE;
+    p.flags = 0;
+    p.status = ThreadStatus.Inactive;
+    p.result = KResult.Done;
+    p.cnode = OBJ_NONE;
+    p.on = OBJ_NONE;
+    p.before = OBJ_NONE;
+    p.after = OBJ_NONE;
+    p.through = OBJ_NONE;
+    p.calling = false;
+    p.owes = OBJ_NONE;
+    p.badge = 0;
+    p.count = 0;
+    p.cap_count = 0;
+    p.receive_at = OBJ_NONE;
+    for (int i = 0; i < OBJ_WORDS; i += 1) { p.words[i] = 0; }
+}
+
+void set_slot(Kernel k, int at, int object, int rights, int badge, int parent) {
+    ObjSlot s = k.slots[at];
+    s.used = true;
+    s.object = object;
+    s.epoch = k.pages[object].epoch;
+    s.rights = rights;
+    s.badge = badge;
+    s.parent = parent;
+    s.depth = 0;
+    s.derived = false;
+    if (parent != OBJ_NONE) {
+        ObjSlot from = k.slots[parent];
+        s.parent_serial = from.serial;
+        s.parent_withdrawn = from.withdrawn;
+        s.depth = from.depth + 1;
+        from.derived = true;
+    }
+}
+
+void clear_slot(Kernel k, int at) {
+    ObjSlot s = k.slots[at];
+    s.used = false;
+    s.serial += 1;
+}
+
+// The machine at boot: the first `table` pages are the root thread's capability table, the next is
+// the root thread, and the rest one Untyped region. The root holds a capability to each, in slots
+// 0, 1 and 2.
+export Kernel? kernel_new(int pages, int table) {
+    if (table < 1 || table > OBJ_MAX_CNODE_PAGES || pages < table + 3 || pages > OBJ_MAX_PAGES) { return none; }
+    Kernel k = new Kernel{pages: new List<ObjPage>(), slots: new List<ObjSlot>()};
+    for (int i = 0; i < pages; i += 1) { k.pages.push(blank_page()); }
+    for (int i = 0; i < pages * OBJ_SLOTS; i += 1) { k.slots.push(blank_slot()); }
+    set_object(k, 0, ObjKind.CNode, table, OBJ_NONE);
+    set_object(k, table, ObjKind.Thread, 1, OBJ_NONE);
+    set_object(k, table + 1, ObjKind.Untyped, pages - table - 1, OBJ_NONE);
+    set_slot(k, 0, 0, rights_of(ObjKind.CNode), 0, OBJ_NONE);
+    set_slot(k, 1, table, rights_of(ObjKind.Thread), 0, OBJ_NONE);
+    set_slot(k, 2, table + 1, rights_of(ObjKind.Untyped), 0, OBJ_NONE);
+    k.pages[table].cnode = 0;
+    k.pages[table].cnode_epoch = k.pages[0].epoch;
+    k.pages[table].status = ThreadStatus.Ready;
+    return k;
+}
+
+// An object lives until its region, or any region around that, begins to be taken back.
+bool alive(Kernel k, int object) {
+    if (k.pages[object].kind == ObjKind.Free) { return false; }
+    int region = k.pages[object].owner;
+    for (int i = 0; i <= OBJ_MAX_NEST && region != OBJ_NONE; i += 1) {
+        if (k.pages[region].reclaimed != OBJ_NONE) { return false; }
+        region = k.pages[region].owner;
+    }
+    return region == OBJ_NONE;
+}
+
+// Whether the capability in a slot works: it and every ancestor are in place, not withdrawn, and
+// for objects that have not been revoked since.
+export bool slot_works(Kernel k, int at) {
+    int here = at;
+    for (int i = 0; i <= OBJ_MAX_DEPTH; i += 1) {
+        ObjSlot s = k.slots[here];
+        if (!s.used || s.epoch != k.pages[s.object].epoch) { return false; }
+        if (s.parent == OBJ_NONE) { return alive(k, k.slots[at].object); }
+        ObjSlot from = k.slots[s.parent];
+        if (from.serial != s.parent_serial || from.withdrawn != s.parent_withdrawn) { return false; }
+        here = s.parent;
+    }
+    return false;
+}
+
+// Slot number `slot` of a CNode, as an index into k.slots, or OBJ_NONE.
+int slot_in(Kernel k, int cnode, int slot) {
+    if (slot < 0 || slot >= k.pages[cnode].pages * OBJ_SLOTS) { return OBJ_NONE; }
+    return cnode * OBJ_SLOTS + slot;
+}
+
+// The slot that thread `me` calls `slot`, or OBJ_NONE if the thread has no working table.
+export int own_slot(Kernel k, int me, int slot) {
+    ObjPage t = k.pages[me];
+    if (t.cnode == OBJ_NONE || k.pages[t.cnode].epoch != t.cnode_epoch || !alive(k, t.cnode)) { return OBJ_NONE; }
+    return slot_in(k, t.cnode, slot);
+}
+
+// Only a live thread that is not waiting can ask the kernel for anything.
+export bool can_run(Kernel k, int me) {
+    return me >= 0 && me < k.pages.len() && k.pages[me].kind == ObjKind.Thread && alive(k, me) &&
+        k.pages[me].status == ThreadStatus.Ready;
+}
+
+// Look up the caller's slot. KResult.Done means the capability works, is for an object of this
+// kind and has all these rights.
+KResult check(Kernel k, int me, int slot, ObjKind kind, int rights) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return KResult.NoCapability; }
+    ObjSlot s = k.slots[at];
+    if (k.pages[s.object].kind != kind || (s.rights & rights) != rights) { return KResult.NotAllowed; }
+    return KResult.Done;
+}
+
+int object_in(Kernel k, int me, int slot) { return k.slots[own_slot(k, me, slot)].object; }
+
+// ---- Memory ----
+
+// Make one object from the Untyped region in `slot`, with its capability in `into`.
+export KResult k_retype(Kernel k, int me, int slot, ObjKind kind, int pages, int into) {
+    KResult r = check(k, me, slot, ObjKind.Untyped, MAY_RETYPE);
+    if (r != KResult.Done) { return r; }
+    int region = object_in(k, me, slot);
+    ObjPage u = k.pages[region];
+    if (u.reclaimed != OBJ_NONE) { return KResult.More; }
+    if (kind == ObjKind.Free || pages < 1) { return KResult.BadArgument; }
+    if (kind == ObjKind.CNode && pages > OBJ_MAX_CNODE_PAGES) { return KResult.BadArgument; }
+    if (kind == ObjKind.Untyped && pages < 2) { return KResult.BadArgument; }
+    if (kind != ObjKind.CNode && kind != ObjKind.Untyped && kind != ObjKind.Frame && pages != 1) { return KResult.BadArgument; }
+    if (kind == ObjKind.Untyped) {
+        int nest = 0;
+        for (int up = region; up != OBJ_NONE && nest <= OBJ_MAX_NEST; up = k.pages[up].owner) { nest += 1; }
+        if (nest >= OBJ_MAX_NEST) { return KResult.TooDeep; }
+    }
+    int to = own_slot(k, me, into);
+    if (to == OBJ_NONE) { return KResult.BadArgument; }
+    if (slot_works(k, to)) { return KResult.SlotInUse; }
+    int from = own_slot(k, me, slot);
+    if (k.slots[from].depth >= OBJ_MAX_DEPTH) { return KResult.TooDeep; }
+    if (pages > region + u.pages - u.next_free) { return KResult.OutOfMemory; }
+    int page = u.next_free;
+    u.next_free += pages;
+    set_object(k, page, kind, pages, region);
+    clear_slot(k, to);
+    set_slot(k, to, page, rights_of(kind), 0, from);
+    return KResult.Done;
+}
+
+// Take back everything made from an Untyped region. All of it stops working at the first call.
+// Each call clears a few pages; until one returns Done, nothing new can be made from the region.
+export KResult k_reclaim(Kernel k, int me, int slot) {
+    KResult r = check(k, me, slot, ObjKind.Untyped, MAY_RECLAIM);
+    if (r != KResult.Done) { return r; }
+    int region = object_in(k, me, slot);
+    ObjPage u = k.pages[region];
+    if (u.reclaimed == OBJ_NONE) { u.reclaimed = region + 1; }
+    int until = u.reclaimed + OBJ_RECLAIM_STEP;
+    if (until > u.next_free) { until = u.next_free; }
+    while (u.reclaimed < until) {
+        int page = u.reclaimed;
+        ObjPage p = k.pages[page];
+        if (p.kind == ObjKind.Thread) { leave_queue(k, page); }
+        p.kind = ObjKind.Free;
+        p.epoch += 1;
+        for (int i = 0; i < OBJ_SLOTS; i += 1) { clear_slot(k, page * OBJ_SLOTS + i); }
+        u.reclaimed += 1;
+    }
+    if (u.reclaimed < u.next_free) { return KResult.More; }
+    u.next_free = region + 1;
+    u.reclaimed = OBJ_NONE;
+    return KResult.Done;
+}
+
+// ---- Capabilities ----
+
+// Derive a capability with some of the rights of `slot`, into slot `into` of the CNode in slot
+// `table`, or of the caller's own table if `table` is OBJ_NONE. A badge can be given once: a
+// capability that has one passes it on unchanged, so no client can pose as another.
+export KResult k_mint(Kernel k, int me, int slot, int rights, int badge, int table, int into) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int from = own_slot(k, me, slot);
+    if (from == OBJ_NONE || !slot_works(k, from)) { return KResult.NoCapability; }
+    ObjSlot s = k.slots[from];
+    if (rights <= 0 || (s.rights & rights) != rights) { return KResult.NotAllowed; }
+    if (badge < 0) { return KResult.BadArgument; }
+    if (s.badge != 0 && badge != s.badge) { return KResult.NotAllowed; }
+    int to = own_slot(k, me, into);
+    if (table != OBJ_NONE) {
+        KResult r = check(k, me, table, ObjKind.CNode, MAY_FILL);
+        if (r != KResult.Done) { return r; }
+        to = slot_in(k, object_in(k, me, table), into);
+    }
+    if (to == OBJ_NONE) { return KResult.BadArgument; }
+    if (slot_works(k, to)) { return KResult.SlotInUse; }
+    if (s.depth >= OBJ_MAX_DEPTH) { return KResult.TooDeep; }
+    clear_slot(k, to);
+    set_slot(k, to, s.object, rights, badge, from);
+    return KResult.Done;
+}
+
+// Move a capability within the caller's table. Refused while anything is derived from it, because
+// its children know it by its place.
+export KResult k_move(Kernel k, int me, int slot, int into) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int from = own_slot(k, me, slot);
+    if (from == OBJ_NONE || !slot_works(k, from)) { return KResult.NoCapability; }
+    int to = own_slot(k, me, into);
+    if (to == OBJ_NONE) { return KResult.BadArgument; }
+    if (slot_works(k, to)) { return KResult.SlotInUse; }
+    ObjSlot s = k.slots[from];
+    if (s.derived) { return KResult.HasChildren; }
+    clear_slot(k, to);
+    ObjSlot d = k.slots[to];
+    d.used = true;
+    d.object = s.object;
+    d.epoch = s.epoch;
+    d.rights = s.rights;
+    d.badge = s.badge;
+    d.parent = s.parent;
+    d.parent_serial = s.parent_serial;
+    d.parent_withdrawn = s.parent_withdrawn;
+    d.depth = s.depth;
+    d.derived = false;
+    clear_slot(k, from);
+    return KResult.Done;
+}
+
+// Give up a capability, and with it everything derived from it.
+export KResult k_delete(Kernel k, int me, int slot) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return KResult.NoCapability; }
+    clear_slot(k, at);
+    return KResult.Done;
+}
+
+// Withdraw everything derived from a capability, which itself keeps working.
+export KResult k_revoke_children(Kernel k, int me, int slot) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return KResult.NoCapability; }
+    k.slots[at].withdrawn += 1;
+    k.slots[at].derived = false;
+    return KResult.Done;
+}
+
+// Withdraw every capability to an object, the caller's included, and everything derived from one.
+// For an Untyped region that includes the capabilities to whatever was made from it. The memory
+// comes back through the region the object itself was made from. A thread is stopped for good, and
+// lets go of its table.
+export KResult k_revoke(Kernel k, int me, int slot) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    int at = own_slot(k, me, slot);
+    if (at == OBJ_NONE || !slot_works(k, at)) { return KResult.NoCapability; }
+    ObjSlot s = k.slots[at];
+    if ((s.rights & MAY_REVOKE) == 0) { return KResult.NotAllowed; }
+    ObjPage p = k.pages[s.object];
+    if (p.kind == ObjKind.Thread) {
+        leave_queue(k, s.object);
+        set_status(k, s.object, ThreadStatus.Inactive);
+        p.cnode = OBJ_NONE;     // stopped for good, it holds nothing
+    }
+    p.epoch += 1;
+    p.first = OBJ_NONE;         // its waiting threads find the epoch changed: see `runnable`
+    p.last = OBJ_NONE;
+    return KResult.Done;
+}
+
+// ---- Threads ----
+
+// Give a thread its capability table, which it can use from now on, and let it run. Only once.
+export KResult k_start(Kernel k, int me, int slot, int table) {
+    KResult r = check(k, me, slot, ObjKind.Thread, MAY_CONFIGURE);
+    if (r != KResult.Done) { return r; }
+    r = check(k, me, table, ObjKind.CNode, MAY_FILL);
+    if (r != KResult.Done) { return r; }
+    ObjPage t = k.pages[object_in(k, me, slot)];
+    if (t.status != ThreadStatus.Inactive) { return KResult.BadArgument; }
+    t.cnode = object_in(k, me, table);
+    t.cnode_epoch = k.pages[t.cnode].epoch;
+    t.status = ThreadStatus.Ready;
+    return KResult.Done;
+}
+
+// A thread that is not active has not been started, or has been stopped for good. Only `k_start`
+// makes one active, so nothing that ends a wait can bring a stopped thread back.
+void set_status(Kernel k, int me, ThreadStatus status) {
+    ObjPage t = k.pages[me];
+    if (t.status == ThreadStatus.Inactive) { return; }
+    t.status = status;
+}
+
+void join_queue(Kernel k, int me, int slot, ThreadStatus status) {
+    ObjPage t = k.pages[me];
+    int at = own_slot(k, me, slot);
+    int object = k.slots[at].object;
+    ObjPage o = k.pages[object];
+    set_status(k, me, status);
+    t.on = object;
+    t.on_epoch = o.epoch;
+    t.through = slot;
+    t.through_serial = k.slots[at].serial;
+    t.before = o.last;
+    t.after = OBJ_NONE;
+    if (o.last == OBJ_NONE) { o.first = me; } else { k.pages[o.last].after = me; }
+    o.last = me;
+}
+
+bool queued(ObjPage t) {
+    return t.status == ThreadStatus.Sending || t.status == ThreadStatus.Receiving || t.status == ThreadStatus.Waiting;
+}
+
+// Take a thread out of the queue it waits in. If that object has been revoked or taken back, its
+// queue is already gone.
+void leave_queue(Kernel k, int me) {
+    ObjPage t = k.pages[me];
+    if (!queued(t) || k.pages[t.on].epoch != t.on_epoch) { return; }
+    ObjPage o = k.pages[t.on];
+    if (t.before == OBJ_NONE) { o.first = t.after; } else { k.pages[t.before].after = t.after; }
+    if (t.after == OBJ_NONE) { o.last = t.before; } else { k.pages[t.after].before = t.before; }
+}
+
+void finish(Kernel k, int me, KResult result) {
+    leave_queue(k, me);
+    set_status(k, me, ThreadStatus.Ready);
+    k.pages[me].result = result;
+}
+
+// Whether a wait can still end properly: what it waits on is there, and the thread still holds the
+// capability it began with.
+bool wait_stands(Kernel k, int me) {
+    ObjPage t = k.pages[me];
+    if (k.pages[t.on].epoch != t.on_epoch || !alive(k, t.on)) { return false; }
+    if (t.status == ThreadStatus.AwaitingReply) { return true; }
+    int at = own_slot(k, me, t.through);
+    return at != OBJ_NONE && k.slots[at].serial == t.through_serial && slot_works(k, at);
+}
+
+// Asked by the scheduler before it picks a thread. A wait that can no longer end is cancelled
+// here, so nobody waits for ever on an object that has gone or a right that was withdrawn. Flags
+// left by a signal whose first waiter had gone are taken here too.
+export bool runnable(Kernel k, int me) {
+    if (me < 0 || me >= k.pages.len() || k.pages[me].kind != ObjKind.Thread || !alive(k, me)) { return false; }
+    ThreadStatus status = k.pages[me].status;
+    if (status == ThreadStatus.Inactive) { return false; }
+    if (status != ThreadStatus.Ready && !wait_stands(k, me)) { finish(k, me, KResult.Cancelled); }
+    if (k.pages[me].status == ThreadStatus.Waiting && k.pages[k.pages[me].on].flags != 0) { take_flags(k, me); }
+    return k.pages[me].status == ThreadStatus.Ready;
+}
+
+// ---- Messages ----
+
+// Move one message from thread `from`, sending through its own slot `slot`, to thread `to`. All of its
+// capabilities arrive, derived from the sender's, or none does and nothing changes. The right to send
+// capabilities is checked here, where they move, however long the sender has waited.
+KResult deliver(Kernel k, int from, int slot, int to) {
+    ObjPage s = k.pages[from];
+    ObjPage r = k.pages[to];
+    int through = own_slot(k, from, slot);
+    if (through == OBJ_NONE || !slot_works(k, through)) { return KResult.NoCapability; }
+    if (s.cap_count > 0) {
+        KResult c = pass_caps(k, from, through, to);
+        if (c != KResult.Done) { return c; }
+    }
+    for (int i = 0; i < s.count; i += 1) { r.words[i] = s.words[i]; }
+    r.count = s.count;
+    r.cap_count = s.cap_count;
+    r.badge = k.slots[through].badge;
+    return KResult.Done;
+}
+
+KResult pass_caps(Kernel k, int from, int through, int to) {
+    if ((k.slots[through].rights & MAY_GRANT) == 0) { return KResult.NotAllowed; }
+    ObjPage s = k.pages[from];
+    ObjPage r = k.pages[to];
+    for (int i = 0; i < s.cap_count; i += 1) {
+        int at = own_slot(k, from, s.caps[i]);
+        if (at == OBJ_NONE || !slot_works(k, at)) { return KResult.NoCapability; }
+        if (k.slots[at].depth >= OBJ_MAX_DEPTH) { return KResult.TooDeep; }
+        if (r.receive_at == OBJ_NONE) { return KResult.NotAllowed; }
+        int place = own_slot(k, to, r.receive_at + i);
+        if (place == OBJ_NONE || slot_works(k, place)) { return KResult.SlotInUse; }
+    }
+    for (int i = 0; i < s.cap_count; i += 1) {
+        int at = own_slot(k, from, s.caps[i]);
+        int place = own_slot(k, to, r.receive_at + i);
+        clear_slot(k, place);
+        set_slot(k, place, k.slots[at].object, k.slots[at].rights, k.slots[at].badge, at);
+    }
+    return KResult.Done;
+}
+
+// After delivery: a caller waits for its answer, a plain sender goes on.
+void settle_sender(Kernel k, int from, int to) {
+    ObjPage s = k.pages[from];
+    if (!s.calling) {
+        finish(k, from, KResult.Done);
+        return;
+    }
+    leave_queue(k, from);
+    set_status(k, from, ThreadStatus.AwaitingReply);
+    s.on = to;
+    s.on_epoch = k.pages[to].epoch;
+    k.pages[to].owes = from;
+}
+
+// Send words and capabilities to whoever receives on the endpoint in `slot`. `call` also asks for
+// an answer. If nobody is receiving, the thread waits, or with `wait` false gives up.
+export KResult k_send(Kernel k, int me, int slot, List<int> words, List<int> caps, bool call, bool wait) {
+    int rights = MAY_SEND;
+    if (caps.len() > 0) { rights = MAY_SEND | MAY_GRANT; }
+    KResult r = check(k, me, slot, ObjKind.Endpoint, rights);
+    if (r != KResult.Done) { return r; }
+    if (words.len() > OBJ_WORDS || caps.len() > OBJ_CAPS || (call && !wait)) { return KResult.BadArgument; }
+    ObjPage o = k.pages[object_in(k, me, slot)];
+    int first = o.first;
+    bool receiving = first != OBJ_NONE && k.pages[first].status == ThreadStatus.Receiving;
+    if (receiving && !runnable_waiter(k, first)) { return KResult.Again; }
+    if (!receiving && !wait) { return KResult.WouldBlock; }
+    ObjPage t = k.pages[me];
+    t.calling = call;
+    t.count = words.len();
+    for (int i = 0; i < words.len(); i += 1) { t.words[i] = words[i]; }
+    t.cap_count = caps.len();
+    for (int i = 0; i < caps.len(); i += 1) { t.caps[i] = caps[i]; }
+    if (!receiving) {
+        join_queue(k, me, slot, ThreadStatus.Sending);
+        return KResult.Blocked;
+    }
+    r = deliver(k, me, slot, first);
+    if (r != KResult.Done) { return r; }
+    finish(k, first, KResult.Done);
+    settle_sender(k, me, first);
+    if (call) { return KResult.Blocked; }
+    return KResult.Done;
+}
+
+// Whether the thread at the head of a queue may still be there. If not, its wait is cancelled.
+bool runnable_waiter(Kernel k, int first) {
+    if (!alive(k, first)) {
+        leave_queue(k, first);
+        set_status(k, first, ThreadStatus.Inactive);
+        return false;
+    }
+    if (wait_stands(k, first)) { return true; }
+    finish(k, first, KResult.Cancelled);
+    return false;
+}
+
+// Receive one message. Its words, badge and counts are left in the thread's record, and its
+// capabilities in the slots from `receive_at`. A thread answers one call before it takes another.
+// If nobody is sending, the thread waits, or with `wait` false gives up.
+export KResult k_receive(Kernel k, int me, int slot, int receive_at, bool wait) {
+    KResult r = check(k, me, slot, ObjKind.Endpoint, MAY_RECEIVE);
+    if (r != KResult.Done) { return r; }
+    ObjPage t = k.pages[me];
+    if (t.owes != OBJ_NONE) { return KResult.OwesReply; }
+    if (receive_at != OBJ_NONE && own_slot(k, me, receive_at) == OBJ_NONE) { return KResult.BadArgument; }
+    ObjPage o = k.pages[object_in(k, me, slot)];
+    int first = o.first;
+    bool sending = first != OBJ_NONE && k.pages[first].status == ThreadStatus.Sending;
+    if (!sending && !wait) { return KResult.WouldBlock; }
+    t.receive_at = receive_at;
+    if (!sending) {
+        join_queue(k, me, slot, ThreadStatus.Receiving);
+        return KResult.Blocked;
+    }
+    if (!runnable_waiter(k, first)) { return KResult.Again; }
+    r = deliver(k, first, k.pages[first].through, me);
+    if (r != KResult.Done) {
+        finish(k, first, r);        // the sender is told why; this thread may try the next one
+        return KResult.Again;
+    }
+    settle_sender(k, first, me);
+    return KResult.Done;
+}
+
+// Answer the last call. Works once, and only for the thread that received it. If the caller has
+// gone, or stopped waiting, the answer is dropped.
+export KResult k_reply(Kernel k, int me, List<int> words) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    if (words.len() > OBJ_WORDS) { return KResult.BadArgument; }
+    ObjPage t = k.pages[me];
+    int caller = t.owes;
+    if (caller == OBJ_NONE) { return KResult.NoCapability; }
+    t.owes = OBJ_NONE;
+    ObjPage c = k.pages[caller];
+    // Only a thread whose call this one took can be waiting for its answer, so a new thread made on
+    // the caller's page cannot be mistaken for the caller.
+    if (!alive(k, caller) || c.status != ThreadStatus.AwaitingReply || c.on != me) { return KResult.Cancelled; }
+    c.count = words.len();
+    for (int i = 0; i < words.len(); i += 1) { c.words[i] = words[i]; }
+    c.cap_count = 0;
+    c.badge = 0;
+    finish(k, caller, KResult.Done);
+    return KResult.Done;
+}
+
+// ---- Notifications ----
+
+// Give a waiting thread the flags that are set, and end its wait.
+void take_flags(Kernel k, int waiter) {
+    ObjPage o = k.pages[k.pages[waiter].on];
+    k.pages[waiter].badge = o.flags;
+    o.flags = 0;
+    finish(k, waiter, KResult.Done);
+}
+
+// Set the flags the capability is badged with (flag 1 if it has no badge). Never waits.
+export KResult k_signal(Kernel k, int me, int slot) {
+    KResult r = check(k, me, slot, ObjKind.Notification, MAY_SIGNAL);
+    if (r != KResult.Done) { return r; }
+    int flags = k.slots[own_slot(k, me, slot)].badge;
+    if (flags == 0) { flags = 1; }
+    ObjPage o = k.pages[object_in(k, me, slot)];
+    o.flags = o.flags | flags;
+    // If the oldest waiting thread cannot take them, they stay for the next: see `runnable`.
+    if (o.first != OBJ_NONE && runnable_waiter(k, o.first)) { take_flags(k, o.first); }
+    return KResult.Done;
+}
+
+// Take the flags, waiting for one unless `wait` is false. They are left in the thread's `badge`.
+export KResult k_wait(Kernel k, int me, int slot, bool wait) {
+    KResult r = check(k, me, slot, ObjKind.Notification, MAY_WAIT);
+    if (r != KResult.Done) { return r; }
+    ObjPage o = k.pages[object_in(k, me, slot)];
+    if (o.flags != 0) {
+        k.pages[me].badge = o.flags;
+        o.flags = 0;
+        return KResult.Done;
+    }
+    if (!wait) { return KResult.WouldBlock; }
+    join_queue(k, me, slot, ThreadStatus.Waiting);
+    return KResult.Blocked;
+}

@@ -134,7 +134,17 @@ export Thm? rewr_conv(Thm eqn, HolTerm t) {
     return none;
 }
 
-bool thm_mentions_hyp(Thm th, HolTerm v) {
+// th with the variables pvars of p instantiated so that p becomes t; none if they do not match.
+export Thm? match_inst(HolTerm p, HolTerm t, List<HolTerm> pvars, Thm th) {
+    Subst s = empty_subst();
+    if (!match_tm(p, t, pvars, s)) { return none; }
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int j = 0; j < s.vars.len(); j += 1) { vars.push(hol_mk_var(hol_name(s.vars[j]), hol_ty_subst(s.tynames, s.tys, hol_type_of(s.vars[j])))); }
+    if (let typed = hol_inst_type(s.tynames, s.tys, th)) { return hol_inst(vars, s.terms, typed); }
+    return none;
+}
+
+export bool thm_mentions_hyp(Thm th, HolTerm v) {
     for (int i = 0; i < hol_hyp_count(th); i += 1) {
         if (let h = hol_hyp(th, i)) {
             if (hol_free_in(v, h)) { return true; }

@@ -1,0 +1,199 @@
+// The house's rules as a program of its own: what each message to it does. In Schooner every end of
+// lib/home/house.cap is a door that the start plan gives to one kind of program (kernel/helm/plan.cap), and
+// the kernel says which door a message came through and which program sent it. So this file is where a
+// message, which may say anything at all, becomes a call on one end, and on no other.
+//
+// A message is a list of whole numbers: what is wanted, then what it is about. The answer is what came of it,
+// then what the sender may know. Nothing here needs the kernel, so it can be tested anywhere.
+
+// The doors, as the caller of `hub_answer` names them.
+export enum HubDoor { Hand, Touch, Report, Ask, Price }
+
+// From the screen, for whoever is touching it.
+export const int HAND_LOOK = 0;
+export const int HAND_LIGHT = 1;               // room, level
+export const int HAND_BLIND = 2;               // room, how far open
+export const int HAND_WARMTH = 3;              // room, tenths of a degree
+export const int HAND_LOCK = 4;                // door
+export const int HAND_CAMERA_OFF = 5;          // camera
+export const int HAND_OVEN_OFF = 6;
+export const int HAND_BASKET = 7;              // item, count, cents
+export const int HAND_ORDER = 8;
+export const int HAND_ROUTINE_STOP = 9;        // which
+export const int HAND_ASK = 10;                // kind, about
+export const int HAND_YES = 11;                // the ticket of the question that was on the screen
+export const int HAND_NO = 12;
+export const int HAND_MATE = 13;               // a person has asked the AI for something
+export const int HAND_GUEST = 14;              // door, last day, then the name, a letter to a word
+export const int HAND_MATE_STOP = 15;
+
+// From the AI.
+export const int MATE_LIGHT = 1;
+export const int MATE_BLIND = 2;
+export const int MATE_WARMTH = 3;
+export const int MATE_CAMERA_OFF = 5;
+export const int MATE_BASKET = 7;
+export const int MATE_ORDER = 8;
+export const int MATE_ROUTINE = 9;             // minute, how many steps, three words for each step, then the name
+export const int STEP_LIGHTS = 0;              // room, level
+export const int STEP_BLINDS = 1;
+export const int STEP_WARMTH = 2;
+export const int STEP_LOCK = 3;
+
+// From a device.
+export const int DEVICE_IS = 0;                // its six digits, what it says it is, where
+export const int DEVICE_SAYS = 1;              // what it measures
+
+const int NO_TICKET = -1;
+
+// What HAND_LOOK is told, after what came of it.
+export const int LOOK_ASK = 1;                 // the question that is up, or -1; what about; its ticket
+export const int LOOK_ABOUT = 2;
+export const int LOOK_TICKET = 3;
+export const int LOOK_ORDERS = 4;
+export const int LOOK_SPENT = 5;
+export const int LOOK_LOCKED = 6;              // of each door, 1 if it is
+export const int LOOK_WAITING = 9;             // whether an order waits, and devices that nobody has let in
+export const int LOOK_STRANGERS = 10;
+export const int LOOK_LIGHTS = 11;             // of each room
+export const int LOOK_WORDS = 17;
+
+export opaque struct Hub {
+    House h;
+    MateEnd mate;
+    int sure;                                  // the ticket whose Yes was touched, or none
+}
+
+export Hub new_hub(House h) {
+    Hub u = new Hub{h: h, mate: mate_end(h), sure: NO_TICKET};
+    mate_stop(h);                              // the AI has nothing to do until a person asks
+    return u;
+}
+
+// For Schooner's own drawing, and for tests. A hub is never handed to a program.
+export House hub_house(Hub u) { return u.h; }
+
+export void hub_minute(Hub u) {
+    minute_passes(u.h);
+    if (let _q = question_up(u.h)) { return; }
+    u.sure = NO_TICKET;
+}
+
+int number_of(bool yes) { if (yes) { return 1; } return 0; }
+
+// Word i, or -1, which no function of the house takes for anything.
+int word(List<int> m, int i) { if (i < 0 || i >= m.len()) { return -1; } return m[i]; }
+
+// The letters from word `from` on. Anything but letters, spaces and a few marks is left out.
+string name_from(List<int> m, int from) {
+    string s = "";
+    for (int i = from; i < m.len() && s.len() < NAME_MOST; i += 1) {
+        int c = m[i];
+        bool letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+        if (letter || c == 32 || c == 39 || c == 45) { s = s + char_str(c); }
+    }
+    return s;
+}
+
+List<int> only(int got) { List<int> l = new List<int>(); l.push(got); return l; }
+
+// What came of message m, which program `from` sent to this door.
+export List<int> hub_answer(Hub u, HubDoor door, int from, List<int> m) {
+    match (door) {
+        case Hand { return by_hand(u, m); }
+        case Touch { return only(by_finger(u, word(m, 0))); }
+        case Report { return by_device(u, from, m); }
+        case Ask { return only(by_mate(u, m)); }
+        case Price { shop_price(shop_end(u.h), word(m, 0), word(m, 1)); return only(HOME_DID); }
+    }
+}
+
+List<int> by_hand(Hub u, List<int> m) {
+    House h = u.h;
+    HandEnd e = hand_end(h);
+    int what = word(m, 0); int a = word(m, 1); int b = word(m, 2);
+    if (what == HAND_LOOK) { return looked(u); }
+    if (what == HAND_YES) {
+        if (let q = question_up(h)) { if (q.ticket == a) { u.sure = a; return only(HOME_WAITING); } return only(HOME_CHANGED); }
+        return only(HOME_NOTHING);
+    }
+    if (what == HAND_NO) { question_no(h); u.sure = NO_TICKET; return only(HOME_DID); }
+    if (what == HAND_LIGHT) { return only(hand_light(e, a, b)); }
+    if (what == HAND_BLIND) { return only(hand_blind(e, a, b)); }
+    if (what == HAND_WARMTH) { return only(hand_warmth(e, a, b)); }
+    if (what == HAND_LOCK) { return only(hand_lock(e, a)); }
+    if (what == HAND_CAMERA_OFF) { return only(hand_camera_off(e, a)); }
+    if (what == HAND_OVEN_OFF) { hand_oven_off(e); return only(HOME_DID); }
+    if (what == HAND_BASKET) { return only(hand_basket(e, a, b, word(m, 3))); }
+    if (what == HAND_ORDER) { return only(hand_order(e)); }
+    if (what == HAND_ROUTINE_STOP) { return only(hand_routine_stop(e, a)); }
+    if (what == HAND_ASK) { return only(hand_ask(e, a, b)); }
+    if (what == HAND_GUEST) { return only(hand_guest(e, name_from(m, 3), a, b)); }
+    if (what == HAND_MATE) { u.mate = mate_end(h); return only(HOME_DID); }
+    if (what == HAND_MATE_STOP) { mate_stop(h); return only(HOME_DID); }
+    return only(HOME_LIMIT);
+}
+
+List<int> looked(Hub u) {
+    House h = u.h;
+    List<int> l = only(HOME_DID);
+    int kind = -1; int about = 0; int ticket = 0;
+    if (let q = question_up(h)) { kind = q.kind; about = q.about; ticket = q.ticket; }
+    l.push(kind); l.push(about); l.push(ticket);
+    l.push(order_count(h)); l.push(spent_so_far(h));
+    for (int d = 0; d < DOORS; d += 1) { l.push(number_of(is_locked(h, d))); }
+    l.push(number_of(order_is_waiting(h)));
+    int strangers = 0;
+    for (int i = 0; i < claim_count(h); i += 1) { if (!claim_at(h, i).approved) { strangers += 1; } }
+    l.push(strangers);
+    for (int r = 0; r < ROOMS; r += 1) { l.push(light_of(h, r)); }
+    return l;
+}
+
+// A finger counts only after a touch on Yes, and only for the question that was on the screen then.
+int by_finger(Hub u, int person) {
+    Finger f = finger_read(u.h, person);
+    if (u.sure == NO_TICKET) { return HOME_NOTHING; }
+    int got = question_yes(u.h, u.sure, f);
+    if (got != HOME_NOT_YOU) { u.sure = NO_TICKET; }
+    return got;
+}
+
+List<int> by_device(Hub u, int from, List<int> m) {
+    if (word(m, 0) == DEVICE_IS) { return only(device_claims(u.h, from, word(m, 1), word(m, 2), word(m, 3))); }
+    if (word(m, 0) == DEVICE_SAYS && m.len() == 2) {
+        if (let e = device_let_in(u.h, from)) {
+            device_says(e, m[1]);
+            List<int> l = only(HOME_DID);
+            l.push(device_told(e));
+            return l;
+        }
+        return only(HOME_WAITING);
+    }
+    return only(HOME_LIMIT);
+}
+
+int by_mate(Hub u, List<int> m) {
+    MateEnd e = u.mate;
+    int what = word(m, 0); int a = word(m, 1); int b = word(m, 2);
+    if (what == MATE_LIGHT) { return mate_light(e, a, b); }
+    if (what == MATE_BLIND) { return mate_blind(e, a, b); }
+    if (what == MATE_WARMTH) { return mate_warmth(e, a, b); }
+    if (what == MATE_CAMERA_OFF) { return mate_camera_off(e, a); }
+    if (what == MATE_BASKET) { return mate_basket(e, a, b, word(m, 3)); }
+    if (what == MATE_ORDER) { return mate_order(e); }
+    if (what == MATE_ROUTINE) {
+        if (b < 1 || b > STEPS_MOST || m.len() < 3 + 3 * b) { return HOME_LIMIT; }
+        List<Step> steps = new List<Step>();
+        for (int i = 0; i < b; i += 1) {
+            int kind = m[3 + 3 * i]; int room = m[4 + 3 * i]; int value = m[5 + 3 * i];
+            if (kind == STEP_LIGHTS) { steps.push(Step.Lights(room, value)); }
+            else if (kind == STEP_BLINDS) { steps.push(Step.Blinds(room, value)); }
+            else if (kind == STEP_WARMTH) { steps.push(Step.Warmth(room, value)); }
+            else if (kind == STEP_LOCK) { steps.push(Step.LockDoors); }
+            else { return HOME_LIMIT; }
+        }
+        return mate_routine(e, name_from(m, 3 + 3 * b), a, steps);
+    }
+    return HOME_LIMIT;
+}

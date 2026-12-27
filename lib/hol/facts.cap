@@ -1,0 +1,85 @@
+// Small steps from known facts, for proofs that would otherwise name every instance by hand:
+//
+//     match_mp(|- !x. A x ==> B x, |- A a)      |- B a, with x found by matching
+//     by(rule, n, facts)                        the same for a rule with n premises, each proved by
+//                                               one of the facts, trying them in order
+//     follows(facts, goal)                      the goal, if it follows from the facts by
+//                                               propositional reasoning alone
+//
+// Untrusted, like the other libraries: a wrong step here is a proof that fails, never a false
+// theorem.
+
+import "taut.cap";
+
+// A rule's free variables that its hypotheses do not mention are matched too.
+export Thm? match_mp(Thm? rule, Thm? fact) {
+    Thm? open = spec_all(rule);
+    if (let r = open) {
+        if (let f = fact) {
+            if (let imp = dest_binop(imp_const(), hol_concl(r))) {
+                List<HolTerm> pvars = new List<HolTerm>();
+                List<HolTerm> frees = hol_frees(imp.var);
+                for (int i = 0; i < frees.len(); i += 1) {
+                    if (!thm_mentions_hyp(r, frees[i])) { pvars.push(frees[i]); }
+                }
+                return mp(match_inst(imp.var, hol_concl(f), pvars, r), fact);
+            }
+        }
+    }
+    return none;
+}
+
+export Thm? by(Thm? rule, int premises, List<Thm> facts) {
+    if (premises == 0) { return rule; }
+    for (int i = 0; i < facts.len(); i += 1) {
+        Thm? next = by_one(match_mp(rule, facts[i]), premises - 1, facts);
+        if (let _found = next) { return next; }
+    }
+    return none;
+}
+
+Thm? by_one(Thm? rule, int premises, List<Thm> facts) {
+    if (let _r = rule) { return by(rule, premises, facts); }
+    return none;
+}
+
+// p with each part that no connective reaches replaced by a boolean variable, the same one for the
+// same part.
+struct Skeleton {
+    List<HolTerm> parts;
+    List<HolTerm> vars;
+}
+
+HolTerm? connect(HolTerm? op, OpenedAbs sides, Skeleton s) { return mk_comb(mk_comb(op, skeleton(sides.var, s)), skeleton(sides.body, s)); }
+
+HolTerm? skeleton(HolTerm p, Skeleton s) {
+    if (same(truth_tm(), p) || same(false_tm(), p)) { return p; }
+    if (let c = dest_binop(and_const(), p)) { return connect(and_const(), c, s); }
+    if (let d = dest_binop(or_const(), p)) { return connect(or_const(), d, s); }
+    if (let i = dest_binop(imp_const(), p)) { return connect(imp_const(), i, s); }
+    if (let op = hol_rator(p)) {
+        if (same(not_const(), op)) {
+            if (let q = hol_rand(p)) { return mk_comb(op, skeleton(q, s)); }
+        }
+    }
+    for (int i = 0; i < s.parts.len(); i += 1) {
+        if (hol_tm_eq(s.parts[i], p)) { return s.vars[i]; }
+    }
+    HolTerm v = hol_mk_var("part" + int_to_str(s.parts.len()), hol_ty_bool());
+    s.parts.push(p);
+    s.vars.push(v);
+    return v;
+}
+
+// The cost doubles with each distinct part, so give it only the facts it needs.
+export Thm? follows(List<Thm> facts, HolTerm goal) {
+    Skeleton s = new Skeleton{parts: new List<HolTerm>(), vars: new List<HolTerm>()};
+    HolTerm? whole = skeleton(goal, s);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { whole = mk_comb(mk_comb(imp_const(), skeleton(hol_concl(facts[i]), s)), whole); }
+    Thm? th = none;
+    if (let w = whole) {
+        if (let t = taut(w)) { th = hol_inst(s.vars, s.parts, t); }
+    }
+    for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+    return th;
+}

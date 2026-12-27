@@ -1,0 +1,15 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the ground round a find are re-derived
+// by the checker that shares no code with the proof kernel, and what it derived is the proof kernel's
+// statement.
+import "mine_clearance.cap";
+import "checkpoint.cap";
+
+test "replay: no order brings a robot back to a find until a person says that it is dealt with" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    ClearanceProof g = clearance_proof();
+    for (int i = 0; i < g.keeps.len(); i += 1) { assert(checkpoint(c, g.keeps[i], "keeps_" + int_to_str(i)) == "ok" && replayed(c, g.keeps[i])); }
+    if (let th = g.dealt) { assert(checkpoint(c, th, "dealt") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.closed) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "closed") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

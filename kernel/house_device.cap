@@ -1,0 +1,25 @@
+// Schooner for the home: the driver of one honest device. It says what is printed on it until a person lets it in,
+// then what it measures, and does what it is told.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "house_words.cap";
+
+int main() {
+    int label = schooner_ask(ASK_HOUSE_LABEL, 0, 0, 0, 0);
+    List<int> levels = new List<int>(2, 0);
+    while (true) {
+        schooner_set_word(0, DEVICE_IS);
+        schooner_set_word(1, label / 100);
+        schooner_set_word(2, label / 10 % 10);
+        schooner_set_word(3, label % 10);
+        if (call(door_number(Door.HouseReport), 4) == SAID_DONE && schooner_word(0) == HOME_DID) {
+            schooner_set_word(0, DEVICE_SAYS);
+            schooner_set_word(1, schooner_ask(ASK_HOUSE_SENSE, 0, 0, 0, 0));
+            if (call(door_number(Door.HouseReport), 2) == SAID_DONE && schooner_word(0) == HOME_DID) { schooner_ask(ASK_HOUSE_SET, schooner_word(1), 0, 0, 0); }
+        }
+        // The lamp's program has a mistake in it.
+        if (label / 10 % 10 == SAYS_LIGHT && time_now() >= LAMP_CRASH) { levels[0] = levels[2]; }
+        rest();
+    }
+    return 0;
+}

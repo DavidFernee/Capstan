@@ -1,0 +1,558 @@
+// Schooner's desktop: stacks the layers that the design draws, and tells it what was pressed and typed.
+//
+// The design (examples/shroud/schooner/pilot, all of it behind host.cap) says what every screen holds and what
+// a press does. This file does what a web page did for the pilot: it keeps the drawn layers, puts them over
+// each other with their shadows, marks what the pointer or the keyboard is on, and draws again only what
+// changed. It knows nothing of the machine: whoever runs it gives `screen_row`, which takes one finished part
+// of a line, and calls pointer(), press_down(), press_up(), wheel(), key() and hour().
+//
+// What comes from the pointer and the keyboard is untrusted. A place is used only once `within_bounds` has
+// found it on the screen, and what is typed is only ever drawn.
+
+export struct Box { int x; int y; int w; int h; }                  // in pixels
+
+export struct Kept {                                               // a layer as it was last drawn
+    int id;
+    int x;                                                  // in points
+    int y;
+    int w;
+    int h;
+    List<Tainted int> px;
+    List<Spot> spots;
+    List<int> along;                                        // its shadow's strength: along it, and down it
+    List<int> down;
+}
+
+export struct Field { List<Tainted int> cps; int count; int caret; }  // what is typed into one box, and how many letters
+
+export struct Desktop {
+    Screen s;
+    List<Kept> kept;                                        // from back to front
+    List<Tainted int> back;                                 // the picture behind everything
+    int scene;
+    List<Box> hurt;                                         // what must be put together again
+    int px;                                                 // the pointer, in points; -1 when it is elsewhere
+    int py;
+    int over_id;                                            // the layer and spot under the pointer
+    int over_spot;
+    int held_id;                                            // the one pressed and not yet let go
+    int held_spot;
+    int drag;                                               // the window being moved, and where it is held
+    int drag_x;
+    int drag_y;
+    int on_id;                                              // what the keyboard is on
+    int on_spot;
+    bool by_keys;                                           // it was reached with the keyboard: show the ring
+    Field words;                                            // what is in the box the keyboard is on
+    bool more;                                              // the design has something under way, such as a message going
+}
+
+const int HOVER = 0x7FB4C4;
+const int RING = 0xE79B2E;
+
+// Keys that are not letters, as the machine names them.
+export const int TYPED_BACK = 8;
+export const int TYPED_TAB = 9;
+export const int TYPED_ENTER = 13;
+export const int TYPED_ESCAPE = 27;
+export const int TYPED_DELETE = 127;
+export const int TYPED_LEFT = 0x110000;                       // beyond every letter there is
+export const int TYPED_RIGHT = 0x110001;
+export const int TYPED_UP = 0x110002;
+export const int TYPED_DOWN = 0x110003;
+export const int TYPED_HOME = 0x110004;
+export const int TYPED_END = 0x110005;
+export const int TYPED_TAB_BACK = 0x110006;
+
+export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted prose, Tainted faces, Tainted code) {
+    if (let s = open_screen(w, h, 1120 * 760, sans, bold, prose, faces)) {
+        add_code_font(s, code);
+        Desktop d = new Desktop{s: s, kept: new List<Kept>(), back: new List<Tainted int>(), scene: -1, hurt: new List<Box>(), px: -1, py: -1,
+            over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
+            words: no_words(), more: false};
+        return d;
+    }
+    return none;
+}
+
+// A number from outside, if it lies from lo to hi.
+int? within_bounds(Tainted int v, int lo, int hi) { return validate_range(taint("") + $"{v}", lo, hi); }
+
+// ---- where things are ----------------------------------------------------------------
+
+int index_of(List<Kept> kept, int id) {
+    for (int i = 0; i < kept.len(); i += 1) { if (kept[i].id == id) { return i; } }
+    return -1;
+}
+
+bool is_window(int id) { return id >= 0 && id < PROGRAMS; }
+
+// While a sheet is up, only it and the rail can be used.
+bool usable(Desktop d, int id) { return d.s.d.sheet == SHEET_NONE || id == LAYER_SHEET || id == LAYER_RAIL; }
+
+// The layer at a point, or -1. What is dimmed keeps its place but takes no press.
+int layer_at(Desktop d, int x, int y) {
+    for (int i = d.kept.len() - 1; i >= 0; i -= 1) {
+        Kept k = d.kept[i];
+        if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) {
+            if (!usable(d, k.id)) { return -1; }
+            // The clock, the shelf and the like are shapes on glass: beside a button there is only the picture.
+            if (is_window(k.id) || k.id == LAYER_SHEET || k.id == LAYER_RAIL || spot_at(k, x, y) >= 0) { return i; }
+        }
+    }
+    return -1;
+}
+
+int spot_at(Kept k, int x, int y) {
+    for (int i = k.spots.len() - 1; i >= 0; i -= 1) {
+        Spot p = k.spots[i];
+        if (x >= k.x + p.x && x < k.x + p.x + p.w && y >= k.y + p.y && y < k.y + p.y + p.h) { return i; }
+    }
+    return -1;
+}
+
+bool is_field(Spot p) { return p.act == ACT_FOUND && p.n > 0; }
+
+// ---- what must be put together again ---------------------------------------------------
+
+void hurt_points(Desktop d, int x, int y, int w, int h) {
+    int l = clamp(x * DOTS, 0, d.s.d.w * DOTS) / 2 * 2;                     // whole pairs of pixels
+    int t = clamp(y * DOTS, 0, d.s.d.h * DOTS);
+    int r = (clamp((x + w) * DOTS, 0, d.s.d.w * DOTS) + 1) / 2 * 2;
+    int b = clamp((y + h) * DOTS, 0, d.s.d.h * DOTS);
+    if (r > l && b > t) { d.hurt.push(new Box{x: l, y: t, w: r - l, h: b - t}); }
+}
+
+void hurt_layer(Desktop d, Kept k) {
+    int far = shade_far(k.id);
+    hurt_points(d, k.x - far, k.y - far, k.w + 2 * far, k.h + 2 * far + shade_drop(k.id));
+}
+
+void hurt_spot(Desktop d, int id, int spot) {
+    int i = index_of(d.kept, id);
+    if (i < 0 || spot < 0 || spot >= d.kept[i].spots.len()) { return; }
+    Kept k = d.kept[i]; Spot p = k.spots[spot];
+    hurt_points(d, k.x + p.x - 4, k.y + p.y - 4, p.w + 8, p.h + 8);
+}
+
+// ---- shadows ---------------------------------------------------------------------------
+
+// A window's reaches 44 points and falls 14 below it; a sheet's, 60 and 18.
+int shade_far(int id) { if (is_window(id)) { return 44; } if (id == LAYER_SHEET) { return 60; } return 0; }
+int shade_drop(int id) { if (is_window(id)) { return 14; } if (id == LAYER_SHEET) { return 18; } return 0; }
+int shade_dark(int id) { if (id == LAYER_SHEET) { return 170; } return 119; }
+
+// How much of a blurred edge has been reached `at` pixels into it, of 256; the edge is `far` wide on each side.
+int reached(int at, int far) {
+    int t = clamp((at + far) * 256 / (2 * far), 0, 256);
+    return t * t * (768 - 2 * t) / 65536;
+}
+
+List<int> shade_run(int points, int far_points) {
+    int n = points * DOTS; int far = far_points * DOTS;
+    List<int> l = new List<int>();
+    for (int i = 0; i < n + 2 * far; i += 1) { l.push(reached(i - far, far) * reached(n + far - i, far) / 256); }
+    return l;
+}
+
+// ---- drawing what changed ---------------------------------------------------------------
+
+Kept draw_kept(Desktop d, Layer l) {
+    draw(d.s, l.id);
+    int n = l.w * DOTS * l.h * DOTS;
+    List<Tainted int> px = new List<Tainted int>(n, 0);
+    List<Tainted int> from = d.s.p.cv.pm.px;
+    for (int i = 0; i < n; i += 1) { px[i] = from[i]; }
+    List<int> along = new List<int>(); List<int> down = new List<int>();
+    if (shade_far(l.id) > 0) { along = shade_run(l.w, shade_far(l.id)); down = shade_run(l.h, shade_far(l.id)); }
+    return new Kept{id: l.id, x: l.x, y: l.y, w: l.w, h: l.h, px: px, spots: d.s.spots, along: along, down: down};
+}
+
+// Draw the layers that changed, and show whatever is different on the screen.
+export void refresh(Desktop d) {
+    List<Layer> now = layers(d.s);
+    List<Kept> next = new List<Kept>();
+    int last = -1;                                          // the layers seen so far were in this order before
+    for (int i = 0; i < now.len(); i += 1) {
+        Layer l = now[i];
+        int was = index_of(d.kept, l.id);
+        if (was < 0) {
+            Kept k = draw_kept(d, l);
+            next.push(k);
+            hurt_layer(d, k);
+            if (l.id == LAYER_SHEET) { hurt_points(d, 0, 0, d.s.d.w, d.s.d.h); }
+            continue;
+        }
+        Kept old = d.kept[was];
+        Kept k = old;
+        if (l.changed || old.w != l.w || old.h != l.h) { k = draw_kept(d, l); }
+        bool moved = old.x != l.x || old.y != l.y || old.w != l.w || old.h != l.h;
+        if (moved) { hurt_layer(d, old); k.x = l.x; k.y = l.y; }
+        if (moved || was < last) { hurt_layer(d, k); }
+        else if (l.changed) { hurt_points(d, k.x, k.y, k.w, k.h); }
+        last = int_max(last, was);
+        next.push(k);
+    }
+    for (int i = 0; i < d.kept.len(); i += 1) {
+        if (index_of(next, d.kept[i].id) < 0) {
+            hurt_layer(d, d.kept[i]);
+            if (d.kept[i].id == LAYER_SHEET) { hurt_points(d, 0, 0, d.s.d.w, d.s.d.h); }
+        }
+    }
+    d.kept = next;
+    settled(d.s);
+    int scene = d.s.d.scene();
+    if (scene != d.scene && scene < HARBOURS) {
+        d.scene = scene;
+        d.back = harbour(scene, d.s.d.w * DOTS, d.s.d.h * DOTS, FX * DOTS).px;
+        hurt_points(d, 0, 0, d.s.d.w, d.s.d.h);
+    }
+    look_under(d);
+    keep_on(d);
+    join_boxes(d);
+    for (int i = 0; i < d.hurt.len(); i += 1) { put_together(d, d.hurt[i]); }
+    d.hurt = new List<Box>();
+}
+
+// Boxes that overlap much are done as one.
+void join_boxes(Desktop d) {
+    int i = 0;
+    while (i < d.hurt.len()) {
+        int j = i + 1; bool joined = false;
+        while (j < d.hurt.len() && !joined) {
+            Box a = d.hurt[i]; Box b = d.hurt[j];
+            int x = int_min(a.x, b.x); int y = int_min(a.y, b.y);
+            Box both = new Box{x: x, y: y, w: int_max(a.x + a.w, b.x + b.w) - x, h: int_max(a.y + a.h, b.y + b.h) - y};
+            if (both.w * both.h <= a.w * a.h + b.w * b.h) {
+                d.hurt[i] = both;
+                d.hurt[j] = d.hurt[d.hurt.len() - 1];
+                d.hurt.pop();
+                joined = true;
+            }
+            j += 1;
+        }
+        if (joined) { i = 0; } else { i += 1; }
+    }
+}
+
+void put_together(Desktop d, Box b) {
+    List<Tainted int> row = new List<Tainted int>(b.w, 0);
+    for (int y = b.y; y < b.y + b.h; y += 1) {
+        put_run(d, b, y, 0, b.w, d.kept.len() - 1, row);
+        screen_row(b.x, y, row);
+    }
+}
+
+// Pixels `from` to `to` of a box's line, of the picture and the layers up to `top`. What a window hides is not drawn.
+void put_run(Desktop d, Box b, int y, int from, int to, int top, List<Tainted int> row) {
+    if (from >= to) { return; }
+    if (top < 0) {
+        int start = y * d.s.d.w * DOTS + b.x;
+        for (int i = from; i < to; i += 1) { row[i] = d.back[start + i]; }
+        return;
+    }
+    Kept k = d.kept[top];
+    int left = clamp(k.x * DOTS - b.x, from, to); int right = clamp((k.x + k.w) * DOTS - b.x, from, to);
+    // Only a window's corners can be seen through.
+    if (is_window(k.id) && left < right && y >= (k.y + 12) * DOTS && y < (k.y + k.h - 12) * DOTS) {
+        put_run(d, b, y, from, left, top - 1, row);
+        put_run(d, b, y, right, to, top - 1, row);
+        shade_row(k, b, y, from, left, row);
+        shade_row(k, b, y, right, to, row);
+        int start = (y - k.y * DOTS) * k.w * DOTS + b.x - k.x * DOTS;
+        for (int i = left; i < right; i += 1) { row[i] = k.px[start + i]; }
+    } else {
+        put_run(d, b, y, from, to, top - 1, row);
+        if (k.id == LAYER_SHEET) { for (int i = from; i < to; i += 1) { row[i] = over(DIM_PIXEL, row[i]); } }
+        if (k.along.len() > 0) { shade_row(k, b, y, from, to, row); }
+        if (y >= k.y * DOTS && y < (k.y + k.h) * DOTS) {
+            int start = (y - k.y * DOTS) * k.w * DOTS + b.x - k.x * DOTS;
+            for (int i = left; i < right; i += 1) { row[i] = over(k.px[start + i], row[i]); }
+        }
+    }
+    if (k.id == d.over_id && d.over_spot >= 0) { mark_row(d, k, d.over_spot, false, b, y, from, to, row); }
+    if (k.id == d.on_id && d.on_spot >= 0 && d.by_keys) { mark_row(d, k, d.on_spot, true, b, y, from, to, row); }
+}
+const int DIM_PIXEL = 0xA0061015;                           // 0x0A1A22 at 160 of 255, multiplied by that
+
+void shade_row(Kept k, Box b, int y, int from, int to, List<Tainted int> row) {
+    int far = shade_far(k.id) * DOTS;
+    int j = y - (k.y + shade_drop(k.id)) * DOTS + far;
+    if (j < 0 || j >= k.down.len()) { return; }
+    int dark = shade_dark(k.id) * k.down[j];
+    int left = k.x * DOTS - far;
+    for (int i = int_max(from, left - b.x); i < int_min(to, left + k.along.len() - b.x); i += 1) {
+        row[i] = over(((dark * k.along[b.x + i - left]) >> 16) << 24, row[i]);
+    }
+}
+
+// ---- the pointer's light and the keyboard's ring ----------------------------------------
+
+// How much of a pixel lies in a box with round corners, of 256. All in pixels.
+int in_round(int px, int py, int x, int y, int w, int h, int r) {
+    if (px < x || py < y || px >= x + w || py >= y + h) { return 0; }
+    int dx = int_max(0, int_max(2 * (x + r) - (2 * px + 1), (2 * px + 1) - 2 * (x + w - r)));
+    int dy = int_max(0, int_max(2 * (y + r) - (2 * py + 1), (2 * py + 1) - 2 * (y + h - r)));
+    if (dx == 0 || dy == 0) { return 256; }
+    return clamp(r * 256 + 128 - root((dx * dx + dy * dy) * 256) * 8, 0, 256);
+}
+
+void mark_row(Desktop d, Kept k, int spot, bool ring, Box b, int y, int from, int to, List<Tainted int> row) {
+    if (spot >= k.spots.len()) { return; }
+    Spot p = k.spots[spot];
+    if (!ring && is_field(p)) { return; }
+    int x = (k.x + p.x) * DOTS; int top = (k.y + p.y) * DOTS; int w = p.w * DOTS; int h = p.h * DOTS;
+    int out = 4 * DOTS; int near = DOTS;
+    int alpha = 0x24;
+    if (d.held_id == k.id && d.held_spot == spot) { alpha = 0x3A; }
+    if (y < top - out || y >= top + h + out) { return; }
+    for (int i = int_max(from, x - out - b.x); i < int_min(to, x + w + out - b.x); i += 1) {
+        int at = b.x + i;
+        if (ring) {
+            int c = in_round(at, y, x - out, top - out, w + 2 * out, h + 2 * out, 12 * DOTS) - in_round(at, y, x - near, top - near, w + 2 * near, h + 2 * near, 9 * DOTS);
+            if (c > 0) { row[i] = over(scale_px(0xFF000000 | RING, c * 255 / 256), row[i]); }
+        } else {
+            int c = in_round(at, y, x, top, w, h, 8 * DOTS);
+            if (c > 0) { row[i] = over(scale_px(0xFF000000 | HOVER, alpha * c / 256), row[i]); }
+        }
+    }
+}
+
+// Find what is under the pointer now, which changes also when a window comes or goes.
+void look_under(Desktop d) {
+    int id = -1; int spot = -1;
+    if (d.px >= 0 && d.drag < 0) {
+        int i = layer_at(d, d.px, d.py);
+        if (i >= 0) { id = d.kept[i].id; spot = spot_at(d.kept[i], d.px, d.py); }
+    }
+    if (id == d.over_id && spot == d.over_spot) { return; }
+    hurt_spot(d, d.over_id, d.over_spot);
+    d.over_id = id; d.over_spot = spot;
+    hurt_spot(d, id, spot);
+}
+
+// The keyboard cannot be on what is no longer there.
+void keep_on(Desktop d) {
+    if (d.on_id < 0) { return; }
+    int i = index_of(d.kept, d.on_id);
+    if (i < 0 || !usable(d, d.on_id) || d.on_spot >= d.kept[i].spots.len()) { leave(d); }
+}
+
+// ---- pressing ---------------------------------------------------------------------------
+
+export void pointer(Desktop d, Tainted int tx, Tainted int ty) {
+    if (let x = within_bounds(tx, 0, d.s.d.w - 1)) {
+        if (let y = within_bounds(ty, 0, d.s.d.h - 1)) {
+            d.px = x; d.py = y;
+            if (d.drag >= 0) { move(d.s, d.drag, x - d.drag_x, y - d.drag_y); return; }
+            look_under(d);
+            return;
+        }
+    }
+    if (d.drag < 0) { d.px = -1; d.py = -1; look_under(d); }
+}
+
+export void press_down(Desktop d) {
+    if (d.px < 0) { return; }
+    int i = layer_at(d, d.px, d.py);
+    if (i < 0) { leave(d); return; }
+    int id = d.kept[i].id;
+    if (is_window(id) && d.s.d.front() != id) { press(d.s, ACT_FRONT, id); refresh(d); i = index_of(d.kept, id); }
+    if (i < 0) { return; }
+    Kept k = d.kept[i];
+    int spot = spot_at(k, d.px, d.py);
+    if (spot < 0) {
+        leave(d);
+        if (is_window(id) && d.py - k.y < BAND) { d.drag = id; d.drag_x = d.px - k.x; d.drag_y = d.py - k.y; }
+        return;
+    }
+    d.held_id = id; d.held_spot = spot;
+    hurt_spot(d, id, spot);
+    if (is_field(k.spots[spot])) { go_to(d, id, spot, false); } else { leave(d); }
+}
+
+export void press_up(Desktop d) {
+    d.drag = -1;
+    int id = d.held_id; int spot = d.held_spot;
+    d.held_id = -1; d.held_spot = -1;
+    if (id < 0) { look_under(d); return; }
+    hurt_spot(d, id, spot);
+    int i = index_of(d.kept, id);
+    if (i < 0 || d.px < 0 || layer_at(d, d.px, d.py) != i || spot_at(d.kept[i], d.px, d.py) != spot) { return; }
+    act_on(d, d.kept[i].spots[spot]);
+}
+
+void act_on(Desktop d, Spot p) {
+    if (is_field(p)) { return; }
+    // There is no picture of the person's own to choose yet: the trusted picker comes with real files.
+    if (p.act == ACT_PICTURE && p.n == PICTURE_OWN && !d.s.d.own_ready) { return; }
+    bool sheet = d.s.d.sheet != SHEET_NONE;
+    press(d.s, p.act, p.n);
+    d.more = true;
+    read_field(d);
+    refresh(d);
+    if (p.act == ACT_FOUND) { go_to_field(d, AT_FILES, 1); }
+    // From the keyboard, a new sheet is where it goes next.
+    if (d.by_keys && !sheet && d.s.d.sheet != SHEET_NONE) { go_to(d, LAYER_SHEET, 0, true); }
+}
+
+export void wheel(Desktop d, Tainted int by) {
+    if (d.px < 0) { return; }
+    int i = layer_at(d, d.px, d.py);
+    if (i < 0 || (d.kept[i].id != AT_FILES && d.kept[i].id != AT_ALDIS && d.kept[i].id != AT_ANCHOR)) { return; }
+    if (let n = within_bounds(by, -2000, 2000)) { roll(d.s, d.kept[i].id, d.px - d.kept[i].x, n); }
+}
+
+// ---- the keyboard ------------------------------------------------------------------------
+
+void go_to(Desktop d, int id, int spot, bool by_keys) {
+    if (d.on_id == id && d.on_spot == spot && d.by_keys == by_keys) { return; }
+    leave(d);
+    int i = index_of(d.kept, id);
+    if (i < 0 || spot >= d.kept[i].spots.len()) { return; }
+    d.on_id = id; d.on_spot = spot; d.by_keys = by_keys;
+    hurt_spot(d, id, spot);
+    read_field(d);
+    d.words.caret = d.words.count;
+    tell_field(d, true);
+}
+
+void go_to_field(Desktop d, int id, int n) {
+    int i = index_of(d.kept, id);
+    if (i < 0) { return; }
+    for (int j = 0; j < d.kept[i].spots.len(); j += 1) {
+        if (is_field(d.kept[i].spots[j]) && d.kept[i].spots[j].n == n) { go_to(d, id, j, false); }
+    }
+}
+
+void leave(Desktop d) {
+    if (d.on_id < 0) { return; }
+    hurt_spot(d, d.on_id, d.on_spot);
+    tell_field(d, false);
+    d.on_id = -1; d.on_spot = -1;
+}
+
+// The box the keyboard is on: 1 to find something, 2 the letter, 3 a message, 4 what Anchor is asked, 0 none.
+int field_on(Desktop d) {
+    int i = index_of(d.kept, d.on_id);
+    if (d.on_id < 0 || i < 0 || d.on_spot >= d.kept[i].spots.len()) { return 0; }
+    Spot p = d.kept[i].spots[d.on_spot];
+    if (is_field(p)) { return p.n; }
+    return 0;
+}
+
+int most_in(int which) {
+    if (which == 1) { return 60; }
+    if (which == 2) { return 1200; }
+    if (which == 4) { return 240; }
+    return 500;
+}
+
+// The design has the words, and may change them; here they are only held while someone types.
+void read_field(Desktop d) {
+    int which = field_on(d);
+    if (which == 0) { return; }
+    List<Tainted int> cps = utf8_decode(tainted_bytes(words_in(d.s, which)));
+    Field f = no_words();
+    for (int i = 0; i < most_in(which) && i < cps.len(); i += 1) { f.cps.push(cps[i]); f.count += 1; }
+    f.caret = int_min(d.words.caret, f.count);
+    d.words = f;
+}
+
+// While something is under way, call this about ten times a second.
+export void later_on(Desktop d) {
+    if (d.more) { d.more = later(d.s); }
+}
+export bool busy(Desktop d) { return d.more; }
+
+// Tell the design what is in the box and where the next letter goes, or that the keyboard has left it.
+void tell_field(Desktop d, bool on) {
+    int which = field_on(d);
+    if (which == 0) { return; }
+    Field f = d.words;
+    int caret = -1;
+    if (on) { caret = f.caret; }
+    if (let words = utf8_encode(f.cps)) { type(d.s, which, words, caret); }
+}
+
+// Keys go round what can be pressed on the sheet, or on the window in front, then on the shelf and the rest.
+void step_on(Desktop d, int by) {
+    List<int> ids = new List<int>(); List<int> spots = new List<int>();
+    int here = -1;
+    for (int n = d.kept.len() - 1; n >= 0; n -= 1) {
+        Kept k = d.kept[n];
+        if (!usable(d, k.id)) { continue; }
+        for (int j = 0; j < k.spots.len(); j += 1) {
+            if (k.id == d.on_id && j == d.on_spot) { here = ids.len(); }
+            ids.push(k.id); spots.push(j);
+        }
+    }
+    if (ids.len() == 0) { return; }
+    int to = (here + by + ids.len()) % ids.len();
+    if (here < 0) { to = 0; if (by < 0) { to = ids.len() - 1; } }
+    go_to(d, ids[to], spots[to], true);
+}
+
+export void key(Desktop d, Tainted int typed) {
+    if (typed == TYPED_TAB) { step_on(d, 1); return; }
+    if (typed == TYPED_TAB_BACK) { step_on(d, -1); return; }
+    if (typed == TYPED_ESCAPE) {
+        if (d.s.d.sheet != SHEET_NONE) { press(d.s, ACT_SHEET_NO, 0); refresh(d); } else { leave(d); }
+        return;
+    }
+    int which = field_on(d);
+    if (which == 0) {
+        int i = index_of(d.kept, d.on_id);
+        if ((typed == TYPED_ENTER || typed == ' ') && i >= 0 && d.on_spot < d.kept[i].spots.len()) { act_on(d, d.kept[i].spots[d.on_spot]); }
+        return;
+    }
+    Field f = d.words;
+    int most = most_in(which);
+    if (typed == TYPED_BACK) { if (f.caret > 0) { f.caret -= 1; take_out(f); } }
+    else if (typed == TYPED_DELETE) { if (f.caret < f.count) { take_out(f); } }
+    else if (typed == TYPED_LEFT) { f.caret = int_max(0, f.caret - 1); }
+    else if (typed == TYPED_RIGHT) { f.caret = int_min(f.count, f.caret + 1); }
+    else if (typed == TYPED_HOME || typed == TYPED_UP) { f.caret = 0; }
+    else if (typed == TYPED_END || typed == TYPED_DOWN) { f.caret = f.count; }
+    else if (typed == TYPED_ENTER) { 
+        if (which == 2) { put_in(f, 10, most); }
+        if (which == 3) { press(d.s, ACT_SPEAK, 0); d.more = true; read_field(d); }
+        if (which == 4) { press(d.s, ACT_ASKING, 0); d.more = true; read_field(d); }
+    }
+    else {
+        // Letters only: no controls, and nothing that turns the direction of the words around it.
+        if (typed < 32 || (typed >= 127 && typed < 160) || typed > 0x10FFFF || (typed >= 0xD800 && typed <= 0xF8FF) || (typed >= 0x200B && typed <= 0x200F) || (typed >= 0x2028 && typed <= 0x202E) || (typed >= 0x2066 && typed <= 0x2069)) { return; }
+        put_in(f, typed, most);
+    }
+    tell_field(d, true);
+}
+
+Field no_words() { return new Field{cps: new List<Tainted int>(), count: 0, caret: 0}; }
+
+void put_in(Field f, Tainted int cp, int most) {
+    if (f.count >= most) { return; }
+    f.cps.push(cp);
+    for (int i = f.count; i > f.caret; i -= 1) { f.cps[i] = f.cps[i - 1]; }
+    f.cps[f.caret] = cp;
+    f.count += 1;
+    f.caret += 1;
+}
+
+// Take out the letter after the caret.
+void take_out(Field f) {
+    for (int i = f.caret; i + 1 < f.count; i += 1) { f.cps[i] = f.cps[i + 1]; }
+    f.cps.pop();
+    f.count -= 1;
+}
+
+// ---- the hour ------------------------------------------------------------------------------
+
+export void hour(Desktop d, Tainted int minutes, Tainted int weekday, Tainted int date, Tainted int month) {
+    if (let a = within_bounds(minutes, 0, 1439)) {
+        if (let b = within_bounds(weekday, 0, 6)) {
+            if (let c = within_bounds(date, 1, 31)) {
+                if (let e = within_bounds(month, 0, 11)) { put_time(d.s, a, b, c, e); }
+            }
+        }
+    }
+}

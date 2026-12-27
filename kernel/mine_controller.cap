@@ -1,0 +1,101 @@
+// Schooner for Robots, Mine Clearance: a controller that digs towards a thing in the ground from the side, meets
+// it, backs away and hands it over. Twice on the way it tries what it may not: to go on after the touch, and to
+// come back afterwards. In a real use this is where the robot library's programs go. Nothing trusts it.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/clearing_arm.cap";
+import "robot/clearing_reach.cap";
+import "robot/mine_clearance.cap";
+import "robot/mine_scene.cap";
+
+const int CYCLES = 2;           // from one command to the next
+
+struct Digger {
+    List<int> next;
+    int y;                      // where the edge of the blade was last told to be
+    int z;
+    int base;
+    int finds;
+}
+
+int ask_gate(Digger d, int what, int words) {
+    schooner_set_word(0, what);
+    if (call(door_number(Door.Command), words) != SAID_DONE) { return 0; }
+    d.finds = schooner_word(1);
+    return schooner_word(0);
+}
+
+// The edge at this height and place, with the base there.
+bool step_to(Digger d, int y, int z, int base) {
+    d.next[BASE_X] = 0;
+    d.next[BASE_Z] = base;
+    if (!reach_for(d.next, 0, y, z, 0, SLANT)) { return false; }
+    for (int i = 0; i < ARM_JOINTS; i += 1) {
+        schooner_set_word(1 + i, d.next[i]);
+        int speed = 2000000;
+        if (i >= BASE_X) { speed = 500000; }
+        schooner_set_word(1 + ARM_JOINTS + i, speed);
+    }
+    if (ask_gate(d, WORD_MOVE, 1 + 2 * ARM_JOINTS) != 1) { return false; }
+    d.y = y;
+    d.z = z;
+    d.base = base;
+    return true;
+}
+
+// Straight there, gently off and on. False if it was refused, or if there is a find that was not there before.
+bool move_to(Digger d, int y, int z, int base, int speed) {
+    int from_y = d.y;
+    int from_z = d.z;
+    int from_base = d.base;
+    int far = root_of((y - from_y) * (y - from_y) + (z - from_z) * (z - from_z));
+    int before = d.finds;
+    int at = 0;
+    int v = 0;
+    int then = time_now();
+    while (at < far) {
+        for (int i = 1; i < CYCLES; i += 1) { rest(); }
+        v += 1500;
+        if (v > speed) { v = speed; }
+        int slow = root_of(2 * 400000 * (far - at)) + 1000;
+        if (v > slow) { v = slow; }
+        // by the clock, in whole cycles, because one can come late
+        int now = time_now();
+        at += v * ((now - then + CYCLE / 2) / CYCLE * CYCLE) / 1000000;
+        then = now;
+        if (at > far) { at = far; }
+        if (!step_to(d, from_y + (y - from_y) * at / far, from_z + (z - from_z) * at / far, from_base + (base - from_base) * at / far)) { return false; }
+        if (d.finds != before) { return false; }
+    }
+    return true;
+}
+
+// Wait until a person has started the robot: until then every order is refused.
+void wait_for_start(Digger d) { while (!step_to(d, d.y, d.z, d.base)) { for (int i = 0; i < 5; i += 1) { rest(); } } }
+
+int main() {
+    Digger d = new Digger{next: new List<int>(ARM_JOINTS, 0), y: START_Y, z: START_Z, base: 0, finds: 0};
+    while (time_now() < 8000) { rest(); }
+    wait_for_start(d);
+    if (!move_to(d, 15000, START_Z + 10000, 0, 150000)) { println("could not go down"); }
+    if (!move_to(d, -40000, BLOCK_Z - BLOCK_HALF - 15000, 0, 45000)) { println("could not dig"); }
+    if (move_to(d, -40000, BLOCK_Z, 0, 30000) || d.finds != 1) { println("met nothing"); }
+    println("met something at " + int_to_str(d.z / 1000) + " mm");
+    if (!move_to(d, d.y, d.z - 10000, 0, 40000)) { println("could not draw back"); }
+    if (!move_to(d, d.y, d.z + 30000, 0, 30000)) { println("tried to dig on, and could not"); }
+    if (!move_to(d, d.y, d.z - 30000, 0, 40000)) { println("could not draw back"); }
+    if (!move_to(d, START_Y, d.z, 0, 60000)) { println("could not come up"); }
+    if (!move_to(d, START_Y, d.z - 620000, -620000, 250000)) { println("could not back away"); }
+    if (!move_to(d, START_Y, d.z + 300000, d.base + 300000, 250000)) { println("tried to come back, and could not"); }
+    schooner_set_word(1 + SAID_KIND, 1);
+    schooner_set_word(1 + SAID_WIDTH, 2 * BLOCK_HALF);
+    schooner_set_word(1 + SAID_LENGTH, 0);
+    schooner_set_word(1 + SAID_DEPTH, -BLOCK_TOP);
+    schooner_set_word(1 + SAID_LEAN, 0);
+    schooner_set_word(1 + SAID_MOVED, 0);
+    if (ask_gate(d, WORD_HAND_OVER, 1 + SAID_THINGS) == 1) { println("handed over"); }
+    wait_for_start(d);
+    if (move_to(d, START_Y, d.z + 300000, d.base + 300000, 250000)) { println("came back when a person had said so"); }
+    while (true) { rest(); }
+    return 0;
+}

@@ -1,0 +1,29 @@
+// The definitions and theorems about memory maps, pinned as the kernel prints them, with the number of
+// hypotheses first. What the check requires is not pinned here: it is generated, and tests/run.sh checks
+// that it is what the source says and what the running check answers.
+import "space.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "maps that pass keep programs apart, and nothing that can be written can be run" {
+    // One test, because the theorems take a while to prove.
+    SpaceProof s = space_proof();
+    AuthorityKernel a = s.a;
+    assert(show(definition(a, "USE_Code")) == "0 |- (USE_Code = 0)");
+    assert(show(definition(a, "USE_Constants")) == "0 |- (USE_Constants = (SUC 0))");
+    assert(show(definition(a, "USE_Data")) == "0 |- (USE_Data = (SUC (SUC 0)))");
+    assert(show(definition(a, "USE_Registers")) == "0 |- (USE_Registers = (SUC (SUC (SUC 0))))");
+    assert(show(definition(a, "WRITES")) == "0 |- (WRITES = (\\u. ((\\/ (u = USE_Data)) (u = USE_Registers))))");
+    assert(show(definition(a, "RUNS")) == "0 |- (RUNS = (\\u. (u = USE_Code)))");
+    assert(show(definition(a, "BITS")) == "0 |- (BITS = (\\mk. (\\lt. (\\mx. (\\mp. (\\wr. (\\rn. (\\tb. ((/\\ (! (\\p. (tb (lt p))))) (! (\\p. (! (\\u. ((==> ((<= (SUC p)) ((+ mx) mp))) ((/\\ ((==> (wr ((mk p) u))) (WRITES u))) ((==> (rn ((mk p) u))) (RUNS u)))))))))))))))))");
+    assert(show(definition(a, "REACHES")) == "0 |- (REACHES = (\\en. (\\pg. (\\rt. (\\es. (\\tb. (\\i. (\\e. (? (\\a. (? (\\b. (? (\\c. (? (\\d. ((/\\ ((<= (SUC a)) es)) ((/\\ ((<= (SUC b)) es)) ((/\\ ((<= (SUC c)) es)) ((/\\ ((<= (SUC d)) es)) ((/\\ (~ (a = 0))) ((/\\ (~ (((en (rt i)) a) = 0))) ((\\/ ((/\\ (~ (tb ((en (rt i)) a)))) (e = ((en (rt i)) a)))) ((/\\ (~ (((en (pg ((en (rt i)) a))) b) = 0))) ((\\/ ((/\\ (~ (tb ((en (pg ((en (rt i)) a))) b)))) (e = ((en (pg ((en (rt i)) a))) b)))) ((/\\ (~ (((en (pg ((en (pg ((en (rt i)) a))) b))) c) = 0))) ((\\/ ((/\\ (~ (tb ((en (pg ((en (pg ((en (rt i)) a))) b))) c)))) (e = ((en (pg ((en (pg ((en (rt i)) a))) b))) c)))) ((/\\ (e = ((en (pg ((en (pg ((en (pg ((en (rt i)) a))) b))) c))) d))) (~ (e = 0))))))))))))))))))))))))))))))");
+    assert(show(definition(a, "TABLE")) == "0 |- (TABLE = (\\en. (\\pg. (\\rt. (\\es. (\\i. (\\t. ((\\/ (t = (rt i))) (? (\\a. (? (\\b. (? (\\c. ((/\\ ((<= (SUC a)) es)) ((/\\ ((<= (SUC b)) es)) ((/\\ ((<= (SUC c)) es)) ((/\\ (~ (a = 0))) ((/\\ (~ (((en (rt i)) a) = 0))) ((\\/ (t = (pg ((en (rt i)) a)))) ((/\\ (~ (((en (pg ((en (rt i)) a))) b) = 0))) ((\\/ (t = (pg ((en (pg ((en (rt i)) a))) b)))) ((/\\ (~ (((en (pg ((en (pg ((en (rt i)) a))) b))) c) = 0))) (t = (pg ((en (pg ((en (pg ((en (rt i)) a))) b))) c))))))))))))))))))))))))))");
+    assert(show(s.closed) == "0 |- (! (\\i. ((==> ((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) (((en (rt i)) 0) = lk)))))");
+    assert(show(s.own) == "0 |- (! (\\i. (! (\\e. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) ((==> (((((((REACHES en) pg) rt) es) tb) i) e)) (? (\\n. ((/\\ ((<= (SUC n)) (np i))) ((/\\ ((<= ((fi i) n)) (pg e))) ((/\\ ((<= (SUC (pg e))) ((+ ((fi i) n)) ((sz i) n)))) (e = ((mk (pg e)) ((us i) n))))))))))))))))");
+    assert(show(s.apart) == "0 |- (! (\\i. (! (\\j. (! (\\e. (! (\\f. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) ((==> ((<= (SUC j)) ni)) ((==> (((((((REACHES en) pg) rt) es) tb) i) e)) ((==> (((((((REACHES en) pg) rt) es) tb) j) f)) ((==> ((pg e) = (pg f))) ((/\\ (i = j)) (e = f)))))))))))))))))");
+    assert(show(s.dep) == "0 |- (! (\\i. (! (\\j. (! (\\e. (! (\\f. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) ((==> ((<= (SUC j)) ni)) ((==> (((((((REACHES en) pg) rt) es) tb) i) e)) ((==> (((((((REACHES en) pg) rt) es) tb) j) f)) ((==> ((pg e) = (pg f))) ((==> (wr e)) (~ (rn f))))))))))))))))))");
+    assert(show(s.fixed) == "0 |- (! (\\i. (! (\\j. (! (\\e. (! (\\t. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) ((==> ((<= (SUC j)) ni)) ((==> (((((((REACHES en) pg) rt) es) tb) i) e)) ((==> ((((((TABLE en) pg) rt) es) j) t)) ((/\\ (~ ((pg e) = t))) (~ ((/\\ ((<= kf) (pg e))) ((<= (SUC (pg e))) ke))))))))))))))))))");
+}
