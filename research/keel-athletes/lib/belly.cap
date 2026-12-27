@@ -31,7 +31,11 @@ int tile_(int u,int v){int p=1000-u*u/1000;int q=1000-v*v/1000;return (p+p*(1000
 export int hump_(int d,int w){int q=w*w;int e=1000*q/(q+d*d);return e*e/1000;}                                         // 1000 on a line, 250 at w from it
 export int rise_(int v,int a,int b){if(a==b){return 0;}int t=m_clamp((v-a)*1000/(b-a),0,1000);return t*t/1000*(3000-2*t)/1000;}          // nothing at a, 1000 at b
 // The trunk of a cast, before anything is cut from it. Places are in tenths of a millimetre of a body of usual height: x to the left, y up from the hip joints.
-export void muscled(Cast m,OwnSkin h,Physique b,Rig r){
+export void muscled(Cast m,OwnSkin h,Physique b,Rig r){pressed_(m,h,b,r,false);}
+// The same for a close stretched suit over it: the knit lies on what stands out and goes nearly straight across what dips. Over a woman's front it is left as it was cut. How far it dips is judged by eye.
+export void muscled_through(Cast suit,OwnSkin h,Physique b,Rig r){pressed_(suit,h,b,r,true);}
+const int TAUT_DIPS=450;
+void pressed_(Cast m,OwnSkin h,Physique b,Rig r,bool taut){
     Middle_ d=middle_of(b,h.seed);int lean=m_clamp((520-b.fat)*1000/400,0,1000);int back_=lean*(300+b.muscle*700/1000)/1000;// How the trunk is bent, thousandths of a right angle's sine: over (bowed), back (arched), and down to the left (leaned).
     int bowed=dot_(r.chest.y,r.pelvis.z)/1024;int leaned=dot_(r.chest.y,r.pelvis.x)/1024;int crease=rise_(bowed,200,760);int hollow=rise_(-bowed,220,620);int pinch=rise_(m_abs(leaned),160,560);if(d.abs<40&&back_<60&&crease<20&&pinch<20&&hollow<20){return;}int per=PER_MM*(b.tall*1000/1750)/1000;Rig rest=rigged(b,standing_pose());int up=(rest.chest.o.y-rest.pelvis.o.y)*10/per;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=up+spine*340/1000*10/per;
     int mid=1340+dice(h.seed*13+5,38)*160/1024;Carved f=m.f;int n=m.near.len();List<int> go=new List<int>(n,0);int a=d.abs;if(bowed>0){a=a*(1000+bowed*300/1000)/1000;}else{a=a*(1000+bowed*550/1000)/1000;}int along_=m_clamp(1000-bowed*9/10,350,1600);int bone_=bone_shows(b);List<Blade_> blades=new List<Blade_>();for(int i=0;i<2;i+=1){blades.push(blade_under(b,r,i,sy,up));}int man=1;if(b.woman){man=0;}int fold=man*430;int top=sy-1500-fold;int step=(top-mid)/d.rows;
@@ -70,7 +74,7 @@ export void muscled(Cast m,OwnSkin h,Physique b,Rig r){
             int wing=up-1150+(e-250)*(150+e*50/1000)/100;int far3=(y-wing)*50/100;g+=(130*rise_(far3,-60,300)/1000*(1000-rise_(far3,300,900))/1000-50*hump_(far3+40,170)/1000)*rise_(e,300,600)/1000*behind/1000*back_/1000;
             // the two dimples over the back of the pelvis
             int dx=e-430;int dy=y-760;g-=250*hump_(whole_root_(dx*dx+dy*dy),120)/1000*behind/1000*back_/1000;}
-        if(man==0){g=g*(1000-rise_(y,sy-2720,sy-2420))/1000;}if(g>0){g=g*rise_(y,760,1000)/1000;}int arm=m_min(far_apart(p,r.upper[0].o),far_apart(p,r.upper[1].o))*10/per;go[v]=g*rise_(arm,600,1150)/1000*per/100;}
+        if(taut){if(man==0){g=g*rise_(-out,500,5000)/1000;}if(g<0){g=g*TAUT_DIPS/1000;}}else if(man==0){g=g*(1000-rise_(y,sy-2720,sy-2420))/1000;}if(g>0){g=g*rise_(y,760,1000)/1000;}int arm=m_min(far_apart(p,r.upper[0].o),far_apart(p,r.upper[1].o))*10/per;go[v]=g*rise_(arm,600,1150)/1000*per/100;}
     for(int v=0;v<n;v+=1){if(go[v]==0){continue;}int o=v*3;f.pos[o]=f.pos[o]+f.nor[o]*go[v]/16384;f.pos[o+1]=f.pos[o+1]+f.nor[o+1]*go[v]/16384;f.pos[o+2]=f.pos[o+2]+f.nor[o+2]*go[v]/16384;}
     turned_again_(f,go);}
 // The way corners face, from the triangles that meet there, wherever anything near them moved.

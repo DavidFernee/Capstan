@@ -59,6 +59,7 @@ EASEL="$N/lib/easel.cap"                                                # a body
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
 BYSPORT="$N/lib/bysport.cap"         # what each sport's players are built like: after $PHOTO or $MOVING
+FITTED="$N/lib/fitted.cap"         # skin and close suits kept on the body in every pose, for people written out: after $PHOTO
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
 MATCHES="$(boatless $(bare $(without "swaying scenes likeness feeling tape girths outline touch crowd borne moments ready veins suit swim_cap"))) $N/lib/plain_arms.cap $N/lib/no_swimmers.cap $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_

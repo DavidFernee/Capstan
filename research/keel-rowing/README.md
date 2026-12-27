@@ -8,6 +8,8 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
 - `lib/shell`: the boats and the rowing machine. `lib/seated`: a person's body sitting in one, from the catch to the finish. `lib/stroke`: the pull, the blades and the water, a thousandth of a second at a time.
 - `lib/rowers`, `lib/kit`: sixteen invented people from Keel's shared bodies, a different one in every seat, in one-piece suits of our own colours. No club's name, crest, colours or rowers. Their builds are held to a national team's tape measurements
   (`programs/builds`, 47 heavyweights, <https://www.frontiersin.org/articles/10.3389/fspor.2023.1115336>): arms, thighs and calves come within 5 in 100, and the shared body's chest is still 15 to 27 in 100 too big round. No thickness of the lats was found, so ours are taken with the rest of the back; they stand out as the arms pull (keel-athletes `lib/swell`), by an amount set by eye.
+  The suits are cut from each body (keel-athletes `lib/suit`, `SINGLET`), and take the relief of the back as stretched knit does, over what stands out and most of the way across what dips. In every place of the stroke skin and suit are asked how far
+  off the body they are and brought back where they strayed (`lib/fitted`); `programs/fit_checks WHO` counts what is astray before and after.
 - `lib/boathouses`, `lib/university`, `lib/yarra`, `lib/banks`, `lib/grammar`, `lib/mercantile`, `lib/melbourne`, `lib/richmond`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
 ## The water
@@ -56,8 +58,7 @@ a rower's bones are placed on the handle and not posed. The outside elbow comes 
 Tried with one oar each: the near knee further out frees the chest and puts the thigh into the arm; more lean, or thighs further up, reaches further and presses harder.
 
 Each cox can call through a headset or an old-fashioned megaphone strapped to the head, whichever the visitor picks (`web/calls.js`). A call comes 0.16 s before the blades go in and another as the hands go away, off the same stroke the boat is moved by.
-Heard aloud, both have the one voice that the visitor's own device speaks with: how each would change it is not worked out.
-Spoken aloud, once asked for, they are in the voice of the visitor's own device, and sound the same through either.
+Spoken aloud, once asked for, they are in the voice of the visitor's own device and sound the same through either: how each would change it is not worked out.
 
 The page has the same drills, with a pause and square blades. The speed of each is worked out for that drill; the bodies in them are taken from the whole stroke, at the same place of the handle.
 
