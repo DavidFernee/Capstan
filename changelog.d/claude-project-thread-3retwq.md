@@ -8,4 +8,5 @@
   ends, tested in software against replayed, redirected, altered and forged messages. A new phone is
   added only after the person compares six digits on both screens. A bounded search
   for attacks on a model of it finds none. There is no app,
-  radio or proof yet. Recorded David's decision that Schooner has no PIN anywhere.
+  radio or proof yet. Recorded David's decisions that Schooner has no PIN
+  anywhere, and that a television with nobody signed in plays broadcast channels only.

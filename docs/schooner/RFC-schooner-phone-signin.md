@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 and PH-D2 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). Nothing is proved, and there is no radio or app
+- **Status:** Draft. PH-D1 to PH-D3 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). Nothing is proved, and there is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
@@ -25,9 +25,9 @@ the app cannot restart a stopped robot, whose reset belongs to a control a perso
 |---|---|
 | PH-D1 | Schooner has its own phone app for signing in, as an extra that no machine depends on. **David, 27 December 2026.** |
 | PH-D2 | No PIN anywhere, including one that a security key checks inside itself. This answers the identity RFC's Q2: ID-D1 rules it out (§8). **David, 27 December 2026.** |
+| PH-D3 | A television with nobody signed in plays broadcast channels, and shows nothing personal (§5). **David, 27 December 2026.** |
 | PH-P1 | *Proposed.* A key that can be copied to a cloud account is not a Schooner factor (§3). |
 | PH-P2 | *Proposed.* A Mac's own security chip is accepted as a hardware root of trust, once Schooner can drive it (§7). |
-| PH-P3 | *Proposed.* A television with nobody signed in plays broadcast channels and shows nothing personal (§5). |
 | PH-P4 | *Proposed.* On a machine with no fingerprint reader, a security key with its own reader supplies the biometric (§8). This answers the identity RFC's Q1. |
 
 ## 3. Why not the phone's own passkeys
@@ -176,10 +176,13 @@ uncopyable keys through it.
 **Televisions.** The remote is never used to enter anything about identity. The code is drawn by the
 trusted-path domain. A television needs a hardware root of trust like any other machine.
 
-*Nobody signed in (PH-P3).* A television stands in a shared room, and people expect it to turn on. That
+*Nobody signed in (PH-D3).* A television stands in a shared room, and people expect it to turn on. That
 state is a session with no person: it holds the tuner and the screen, and no capability to personal
 data, purchases, messages, settings or the home network. So nothing is unlocked with fewer than two
 factors, because nothing personal is reachable.
+
+*What it costs.* The tuner's software reads broadcasts before anyone has signed in, so a hostile broadcast
+can reach it. It must be a program of its own, holding the tuner and the screen and nothing else.
 
 *Two people.* Each signs in as themselves, and a session ends when that person signs out, another person
 signs in, or the television is off for a set time.
