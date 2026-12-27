@@ -4,7 +4,7 @@
 //   then the rows. A row: the hips from where they were when the ball was met (or, going round, from where a steady body would be), 1/32 mm; sixteen turns from the rest pose of lib/borne, four numbers each, 1/2^14; which feet are down, 1 the left and 2 the right; the curl and spread of each hand.
 //   then for each of the 22 players and the referee what they can do (squad.cap), and where sixteen bones are in their own rest pose, 1/32 mm; and last how fingers close (netball/lib/moving.cap).
 // Every row goes through lib/doable: the nearest thing to what was written that her joints allow, with no limb through her and no foot sliding while it is stood on. Getting up is left as lib/rising has it, since its hands are on the ground.
-// Going along is lib/footwork's, at each speed: measured steps. The rest are the moves of ../moves.cap, and a few written here.
+// Going along is lib/footwork's, at each speed: measured steps; and after everything else, for each of them, their own walk at the first two speeds (lib/walked). The rest are the moves of ../moves.cap, and a few written here.
 const int MAGIC_=0x3153434B;const int GOES_ROUND=32;
 const List<int> SPEEDS_F_=speeds_8_(900,1500,2400,3500,4800,6200,7600,8800);const List<int> SPEEDS_B_=speeds_5_(900,1800,3000,4200,5400);const List<int> SPEEDS_O_=speeds_4_(900,1800,3000,4000);
 List<int> speeds_8_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
@@ -14,7 +14,7 @@ struct Made_ { Physique b;Rig rest;List<Clip_> l;List<int> m; }
 void row_(Made_ d,Clip_ c,Stance asked,P3 home,int down){row_as_it_is_(d,c,nearest_doable(d.b,asked),home,down);}
 void row_as_it_is_(Made_ d,Clip_ c,Stance p,P3 home,int down){Rig r=boned(d.b,p);P3 o=r.pelvis.o;c.rows.push(o.x-home.x);c.rows.push(o.y);c.rows.push(o.z-home.z);for(int k=0;k<16;k+=1){turn_into_(d.m,0,frame_of_(d.rest,k),frame_of_(r,k));List<int> q=four_of_(d.m,0);for(int i=0;i<4;i+=1){c.rows.push(q[i]>>6);}}c.rows.push(down);for(int s=0;s<2;s+=1){P3 g=p.w(s,7);c.rows.push(m_clamp(g.x*255/1000,0,255));c.rows.push(m_clamp(g.y*255/1000,0,255));}c.n+=1;}
 // Steady, `along` degrees to the left of the way they face: one stride out of the middle of a long way, beginning as the left foot lands.
-void goes_round_(Made_ d,int speed,int along,int way_,int near){List<P3> q=new List<P3>();List<int> f=new List<int>();int s=si64_(along*64)>>10;int c=co64_(along*64)>>10;int step=10;for(int t=0;t<=4000;t+=step){int u=t-2000;q.push(p3(((s*speed)>>10)*u/1000,0,((c*speed)>>10)*u/1000));f.push(0);}Tread t=treads(q,f,step,d.b,0);
+void goes_round_(Made_ d,int speed,int along,int way_,int near,OwnWalk own){List<P3> q=new List<P3>();List<int> f=new List<int>();int s=si64_(along*64)>>10;int c=co64_(along*64)>>10;int step=10;for(int t=0;t<=4000;t+=step){int u=t-2000;q.push(p3(((s*speed)>>10)*u/1000,0,((c*speed)>>10)*u/1000));f.push(0);}Tread t=treads_of(q,f,step,d.b,0,own);
     int a=160;while(a<300&&!(t.phase[a]<t.phase[a-1])){a+=1;}int z=a+10;while(z<390&&!(t.phase[z]<t.phase[z-1])){z+=1;}Clip_ o=new Clip_{n:0,apart:(z-a)*step*1000/GOES_ROUND,met:0,round:1,fast:speed,way_:way_,rows:new List<int>()};
     for(int k=0;k<GOES_ROUND;k+=1){int i=a+((z-a)*k+GOES_ROUND/2)/GOES_ROUND;Stance p=going_there(d.b,t,i,near);int down=0;for(int e=0;e<2;e+=1){if(foot_at_(d.b,t,e,i*step).down){down+=1+e;}}row_(d,o,p,p3(q[i].x*PER_MM,0,q[i].z*PER_MM),down);}d.l.push(o);}
 void still_(Made_ d,Stance p){Clip_ o=new Clip_{n:0,apart:1000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};row_(d,o,p,p3(0,0,0),3);d.l.push(o);}
@@ -48,15 +48,19 @@ Stance tripped_(Physique b,int t){int tall=b.tall;int u=PER_MM;Stance p=standing
 void gets_up_(Made_ d){Clip_ o=new Clip_{n:0,apart:20000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};List<P3> q=new List<P3>();List<int> f=new List<int>();for(int t=0;t<3600;t+=10){int z=0;if(t>600){z=up_and_away(t-600);}q.push(p3(0,0,z));f.push(0);}Tread t=treads(q,f,10,d.b,0);Rise r=rises(d.b,t,600);
     for(int u=600;u<=r.away+260;u+=20){row_as_it_is_(d,o,rising_there(d.b,t,r,u/10,0),p3(q[u/10].x*PER_MM,0,q[u/10].z*PER_MM),0);}d.l.push(o);}
 void trips_(Made_ d){Clip_ o=new Clip_{n:0,apart:20000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};for(int t=0;t<=900;t+=20){row_(d,o,tripped_(d.b,t),p3(0,0,0),0);}d.l.push(o);}
+// Player i of the 22, or the referee.
+Able able_of_(int i){if(i==22){return soccer_able(REFEREE_WOMAN,REFEREE_WHO);}return soccer_able(QUANDONG_WOMEN+i/11,i%11);}
+// Their own walk at the two speeds people walk at here, made by their own muscles. Written as the rest is, for legs as long as those of the one body it is all worked out from: acting.cap makes it as long as theirs again.
+void walks_their_own_way_(Made_ d,int i){Physique b=able_of_(i).body();OwnWalk own=own_walk(b);Made_ o=new Made_{b:b,rest:as_made_(b),l:new List<Clip_>(),m:new List<int>(12,0)};int theirs=b.tall*b.legs/1000;int ours=d.b.tall*d.b.legs/1000;for(int k=0;k<2;k+=1){goes_round_(o,SPEEDS_F_[k],0,0,0,own);Clip_ c=o.l[k];c.apart=c.apart*ours/theirs;for(int n=0;n<c.n;n+=1){for(int e=0;e<3;e+=1){c.rows[n*72+e]=c.rows[n*72+e]*ours/theirs;}}d.l.push(c);}}
 // All of it in numbers, as the top of this file says.
 export Physique whose_strides(){return soccer_able(QUANDONG_WOMEN,6).body();}
 export List<int> written_down(){Physique b=whose_strides();List<int> o=new List<int>();Made_ d=new Made_{b:b,rest:as_made_(b),l:new List<Clip_>(),m:new List<int>(12,0)};
         List<P3> here=new List<P3>();List<int> face=new List<int>();for(int i=0;i<60;i+=1){here.push(p3(0,0,m_min(i-25,0)*36));face.push(0);}Tread t=treads(here,face,40,b,0);       // walks up and stops
         for(int e=0;e<2;e+=1){Stance p=going_there(b,t,45,e*1024);p.n[2]=0;if(e==1){arms_low_(p);}still_(d,p);}
-        for(int i=0;i<8;i+=1){goes_round_(d,SPEEDS_F_[i],0,0,0);}for(int i=0;i<5;i+=1){goes_round_(d,SPEEDS_B_[i],180,1,0);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],90,2,0);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],-90,3,0);}
+        OwnWalk nobodys=no_walk_of_their_own();for(int i=0;i<8;i+=1){goes_round_(d,SPEEDS_F_[i],0,0,0,nobodys);}for(int i=0;i<5;i+=1){goes_round_(d,SPEEDS_B_[i],180,1,0,nobodys);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],90,2,0,nobodys);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],-90,3,0,nobodys);}
         once_(d,INSIDE_PASS,360,480);once_(d,TRAP,300,460);once_(d,SOCCER_SHOT,440,620);once_(d,SOCCER_HEADER,560,700);once_(d,THROW_IN,640,480);once_(d,KEEPER_DIVE,700,1500);once_(d,BLOCK_TACKLE,320,560);picks_up_(d,360,360);
-        still_(d,arms_up_(38,92));still_(d,hands_ready_());gets_up_(d);trips_(d);
+        still_(d,arms_up_(38,92));still_(d,hands_ready_());gets_up_(d);trips_(d);for(int i=0;i<23;i+=1){walks_their_own_way_(d,i);}
         List<Clip_> l=d.l;o.push(MAGIC_);o.push(l.len());o.push(23);o.push(72);for(int i=0;i<l.len();i+=1){Clip_ c=l[i];o.push(c.n);o.push(c.apart);o.push(c.met);o.push(c.round);o.push(c.fast);o.push(c.way_);}
         for(int i=0;i<l.len();i+=1){List<int> r=l[i].rows;for(int k=0;k<r.len();k+=1){o.push(r[k]);}}
-        for(int i=0;i<23;i+=1){int side=QUANDONG_WOMEN+i/11;int w=i%11;if(i==22){side=REFEREE_WOMAN;w=REFEREE_WHO;}{Able a=soccer_able(side,w);List<int> n=can_do(a);for(int k=0;k<16;k+=1){o.push(n[k]);}Rig r=as_made_(a.body());for(int k=0;k<16;k+=1){P3 p=frame_of_(r,k).o;o.push(p.x);o.push(p.y);o.push(p.z);}}}
+        for(int i=0;i<23;i+=1){{Able a=able_of_(i);List<int> n=can_do(a);for(int k=0;k<16;k+=1){o.push(n[k]);}Rig r=as_made_(a.body());for(int k=0;k<16;k+=1){P3 p=frame_of_(r,k).o;o.push(p.x);o.push(p.y);o.push(p.z);}}}
         return o;}

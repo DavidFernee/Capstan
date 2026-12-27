@@ -21,10 +21,10 @@ export void again_(Acting a,int i){int o=i*COLS_;for(int c=0;c<3;c+=1){a.p[c]=a.
 // ---- put right, every step
 const int G_FLESH=20;const int G_CLOSE=15;const int G_LEAVES=4;                                              // mm: how far flesh gives, how much more by the armpit and the ribs, and how much less than what is looked for is left
 // One way a rod is pushed off another, 1/2^14 long, leaning to (sx,sy,sz) so that two through the middle of each other always part the same way.
-int pushes_(Acting a,int m,int n,int give,int sx,int sy,int sz){int d=shares_(a,m,n)-(give-G_LEAVES)*PU;if(d<=0){return 0;}List<int> e=a.near;int x=e[2]*8+sx/8;int y=e[3]*8+sy/8;int z=e[4]*8+sz/8;int l=g_max(g_root(x*x+y*y+z*z),1);e[2]=x*ONE4/l;e[3]=y*ONE4/l;e[4]=z*ONE4/l;return d;}
+int pushes_out_(Acting a,int m,int n,int give,int sx,int sy,int sz){int d=shares_(a,m,n)-(give-G_LEAVES)*PU;if(d<=0){return 0;}List<int> e=a.near;int x=e[2]*8+sx/8;int y=e[3]*8+sy/8;int z=e[4]*8+sz/8;int l=g_max(g_root(x*x+y*y+z*z),1);e[2]=x*ONE4/l;e[3]=y*ONE4/l;e[4]=z*ONE4/l;return d;}
 void arm_out_(Acting a,int tall,int s,bool holds){List<int> p=a.p;List<int> e=a.near;List<int> v=a.v;int k=4+s*6;int o=5+s*6;int other=5+(1-s)*6;
     for(int go=0;go<4;go+=1){rods_in_(a,tall);g_spin(a.w,8,(1-2*s)*ONE4,0,0,v,3);int sx=v[3];int sy=v[4];int sz=v[5];int worst=0;for(int c=0;c<6;c+=1){v[6+c]=0;}
-        for(int j=0;j<G_RODS;j+=1){if(j==3||(j>=o&&j<o+3)){continue;}bool arm=j>=other&&j<other+3;for(int f=0;f<3;f+=1){if((f==0&&(j==2||j==4))||(f==2&&j==other+2)){continue;}int give=G_FLESH;if((f==0&&j<5)||(f==1&&j<3)){give+=G_CLOSE;}int d=pushes_(a,o+f,j,give,sx,sy,sz);if(d<=0){continue;}worst=g_max(worst,d);if(arm){d=(d+1)/2;}
+        for(int j=0;j<G_RODS;j+=1){if(j==3||(j>=o&&j<o+3)){continue;}bool arm=j>=other&&j<other+3;for(int f=0;f<3;f+=1){if((f==0&&(j==2||j==4))||(f==2&&j==other+2)){continue;}int give=G_FLESH;if((f==0&&j<5)||(f==1&&j<3)){give+=G_CLOSE;}int d=pushes_out_(a,o+f,j,give,sx,sy,sz);if(d<=0){continue;}worst=g_max(worst,d);if(arm){d=(d+1)/2;}
                 int at=e[0];int elbow=d;int hand=0;if(f==0){elbow=d*1024/g_max(at,350);}else if(f==1){int b=1024-at;int all_=g_max((b*b+at*at)>>10,1);elbow=d*b/all_;hand=d*at/all_;}else{elbow=d/3;hand=d;}
                 for(int c=0;c<3;c+=1){v[6+c]=v[6+c]+((e[2+c]*elbow)>>14);v[9+c]=v[9+c]+((e[2+c]*hand)>>14);}}}
         if(worst<=PU){return;}if(holds&&go<2){for(int c=0;c<3;c+=1){v[6+c]=v[6+c]+v[9+c];v[9+c]=0;}}
