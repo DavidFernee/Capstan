@@ -8,5 +8,5 @@
   contests between two players with weight, who see each other coming, shuffle into line, brace on a
   held breath, fall, get up again and step apart.
   Every contest is also run by itself as a drill that looks for what no body can do; joints now have
-  stops, players take steps where their feet used to slide, their toes bend, and 15 of the 158
+  stops, players take steps where their feet used to slide, their toes bend, they get up by way of a hand and a knee, and 11 of the 158
   joint and limb faults the first drill found are left.
