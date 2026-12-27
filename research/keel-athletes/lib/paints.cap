@@ -76,12 +76,13 @@ export int digit_on(int n,int x,int y){                 // is a place inside fig
 export bool number_on(int n,int x,int y,int high){int u=0;if(n<10){return digit_on(n,x*1000/high+300,y*1000/high)==1;}u=x*1000/high;if(u<0){return digit_on(n/10,u+660,y*1000/high)==1;}return digit_on(n%10,u-60,y*1000/high)==1;}
 // Clothes: x to the wearer's left, y up from the hip joints, z to the front, 1/32 mm, as they hung in the fitting room on a body of usual height.
 export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){
-    if(c.cloth>=5){knit_look(p,k,c,gx,gy,gz,foot,near);return;}                                            // cut from cloth by keel-cloth
-    // A racing suit (lib/suit): gy is how far off the nearest seam is, gz how far in from the edge. Wet, the knit is darker and has a film of water on it; dry it is soft and dull.
-    if(c.cloth==13){int wet=m_clamp(s.extra,0,1000);p.rgb(k,c.a);k.rough=760-wet*470/1000;k.shine=200+wet*700/1000;k.sheen=500-wet*400/1000;k.through=0;k.bump=120-wet*80/1000;int v=1000-wet*220/1000;
-        if(gz<20*PER_MM){v=v*88/100;k.rough+=70;if(near&&m_abs(gz-(18*PER_MM))<20){v=v*70/100;}if(near&&foot<30&&((gz+99999)/28)%2==0){v=v*92/100;}}
-        else if(gy<2*PER_MM){v=v*68/100;k.rough+=90;}else if(gy<3*PER_MM){v=v*118/100;}
+    // A racing suit (lib/suit): gy is how far off the nearest seam is, less than nought in the panel down each side, which has the second colour if `style` is 1, and the seams the third; gz how far in from the edge. Wet, the knit is darker and has a film of water on it; dry it is soft and dull.
+    if(c.cloth==13){int wet=m_clamp(s.extra,0,1000);p.rgb(k,c.a);if(c.style==1&&gy<0){p.rgb(k,c.b);}k.rough=760-wet*400/1000;k.shine=200+wet*560/1000;k.sheen=500-wet*400/1000;k.through=0;k.bump=120-wet*80/1000;int v=1000-wet*220/1000;
+        if(gz<11*PER_MM){v=v*84/100;k.rough+=60;if(gz>10*PER_MM){v=v*62/100;}}                       // the bonded edge, and the step where it ends
+        else if(gy>=(1<<21)){int off=gy-(1<<21);v=v*55/100;if(off<3*PER_MM&&((gx+4000000)/64)%2==0){p.rgb(k,0x8A8F96);}k.rough=420;}      // a zip: its tape, and the teeth
+        else if(m_abs(gy)<6*PER_MM){v=v*80/100;k.rough+=40;if(m_abs(gy)>5*PER_MM){v=v*66/100;}else if(c.style==1&&m_abs(gy)<PER_MM*3/2){p.rgb(k,c.c);}}      // tape over a seam, and its thread
         else if(near&&foot<14){if(((gx+4000000)/14+(gy+gz)/14)%2==0){v=v*93/100;}}times_(k,v,v,v);return;}
+    if(c.cloth>=5){knit_look(p,k,c,gx,gy,gz,foot,near);return;}                                            // cut from cloth by keel-cloth
     int x=gx/PER_MM;int y=gy/PER_MM;bool front=gz>0;p.rgb(k,c.a);k.rough=640;k.shine=520;k.sheen=2600;k.through=0;int i=c.style;
     if(s.extra==2){p.rgb(k,c.c);k.bump=260;return;}                                                         // the band round every edge
     if(i==1){if(y>250){p.rgb(k,c.b);}if(m_abs(y-250)<26){p.rgb(k,c.c);}}                                    // a yoke
