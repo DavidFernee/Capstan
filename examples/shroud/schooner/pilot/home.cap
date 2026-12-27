@@ -117,13 +117,17 @@ export void draw_rail(Screen s) {
     s.spot(8, 3, 110, 30, ACT_HOME, 0, "Go to the home screen", false);
     int mid = d.w / 2;
     if (d.sheet != SHEET_NONE) { p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE); }
-    else if (d.mic) {
-        // A program using the microphone cannot hide it.
-        p.disc((mid - 88) * 10, 185, 45, 0xFFFF8A5C);
-        p.say("Aldis can hear you", mid - 76, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
-        s.ring_button("Stop", "Stop Aldis hearing you", mid + 52, 6, 52, 24, LANTERN, ACT_HUSH, 0);
+    else if (d.mic || d.cam) {
+        // A program using the microphone or camera cannot hide it.
+        string can = "Aldis can hear you"; int half = 88;
+        if (d.cam) { can = "Aldis can see you"; if (d.mic) { can = "Aldis can hear and see you"; half = 112; } }
+        if (d.narrow()) { mid = int_min(mid, d.w - 98 - half); if (d.w < 372) { mid = d.w / 2; } }
+        p.disc((mid - half) * 10, 185, 45, 0xFFFF8A5C);
+        p.say(can, mid - half + 12, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
+        s.ring_button("Stop", $"{can}. Stop it", mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
     } else { p.say("Nothing can hear or see you", mid, 23, SANS, 126, PALE, AT_MIDDLE); }
-    p.say(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT);
+    // On the narrowest screens the sign matters more than the time.
+    if (d.w >= 372 || (!d.mic && !d.cam)) { p.say(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
     if (!d.narrow()) {
         p.outline(d.w - 124, 13, 24, 11, 3, 12, PALE);
         p.area(d.w - 122, 15, 16, 7, PALE);

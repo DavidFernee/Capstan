@@ -113,7 +113,9 @@ export struct Desk {
     int picture;
     bool own_ready;
     bool own_light;         // whether it is light behind the clock
-    bool mic;
+    bool mic;               // whether Aldis can hear, and see
+    bool cam;
+    Talk talk;
     int call_from;
     int sink;               // hundredths along the bench
     int letter_has;         // the thing attached, or -1
@@ -188,6 +190,7 @@ export struct Desk {
         self.write_down(item, said);
         if (prog == AT_LETTERS && self.letter_has == item) { self.letter_has = -1; }
         if (prog == AT_PHOTOS && self.photo == item) { self.photo = -1; }
+        if (prog == AT_ALDIS) { talk_lost(self, item); }
         self.stale_all();
     }
 
@@ -229,13 +232,13 @@ export struct Desk {
         // What a program was given for one job goes when the job does.
         if (prog == AT_LETTERS && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "Letters lost it when you closed the letter"); }
         if (prog == AT_PHOTOS && self.photo >= 0) { self.take(self.photo, AT_PHOTOS, "Photographs lost it when you closed it"); }
-        if (prog == AT_ALDIS && self.mic) { self.hush(); }
+        if (prog == AT_ALDIS) { talk_closed(self); }
         int next = self.front();
         if (next >= 0) { self.wins[next].dirty = true; }
         self.home_dirty = true;
     }
     void hush() {
-        self.mic = false;
+        self.mic = false; self.cam = false;
         self.wins[AT_ALDIS].dirty = true;
         self.rail_dirty = true;
     }
@@ -249,7 +252,7 @@ export struct Desk {
                 v.x = 0; v.y = 38; v.w = self.w; v.h = self.h - 38 - 84;
             } else {
                 int w = 1120; int h = 720;
-                if (i == AT_ALDIS) { w = 460; h = 600; }
+                if (i == AT_ALDIS) { w = 1000; h = 660; }
                 if (i == AT_LETTERS) { w = 720; h = 640; }
                 if (i == AT_DRAFTING) { w = 860; h = 600; }
                 if (i == AT_PHOTOS) { w = 800; h = 580; }
@@ -317,11 +320,6 @@ export struct Desk {
             self.rail_dirty = true;
         }
         if (what == ACT_HUSH) { self.hush(); }
-        if (what == ACT_CALL) {
-            if (self.mic) { self.hush(); return; }
-            self.mic = true; self.call_from = self.minutes;
-            self.wins[AT_ALDIS].dirty = true; self.rail_dirty = true;
-        }
         if (what == ACT_LOCKER) {
             self.locker = n; self.picked = -1; self.scroll = 0; self.find = taint(""); self.find_caret = -1; self.scroll_side = 0;
             self.wins[AT_FILES].dirty = true;
@@ -343,6 +341,7 @@ export struct Desk {
             self.sink = clamp(n, 12, 88);
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
         }
+        talk_act(self, what, n);
         self.act_sheet(what, n);
     }
 
@@ -385,7 +384,7 @@ export struct Desk {
             if (self.sheet_for == AT_LETTERS) { self.give(pick, AT_LETTERS, MAY_READ, "until you close the letter"); }
             if (self.sheet_for == AT_PHOTOS) { self.give(pick, AT_PHOTOS, MAY_READ, "until you close it"); }
             if (self.sheet_for == AT_DRAFTING) { self.give(pick, AT_DRAFTING, MAY_CHANGE, ""); }
-            if (self.sheet_for == AT_ALDIS) { self.give(pick, AT_ALDIS, MAY_READ, "to send it"); self.write_down(pick, "Aldis sent a copy to Marie Tran"); }
+            if (self.sheet_for == AT_ALDIS) { self.give(pick, AT_ALDIS, MAY_READ, "to send it"); start_send(self, pick); }
         }
         if (self.sheet == SHEET_LET && pick < PROGRAMS && self.suits(pick, self.sheet_for)) {
             string until = "";
@@ -400,7 +399,9 @@ export struct Desk {
         self.rail_dirty = true;
     }
 
-    void roll(int layer_x, int by) {
+    void roll(int prog, int layer_x, int by) {
+        if (prog == AT_ALDIS) { talk_roll(self, by); }
+        if (prog != AT_FILES) { return; }
         Win v = self.wins[AT_FILES];
         bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
         if (side) { self.scroll_side = clamp(self.scroll_side + by, 0, self.deep_side); }
@@ -417,7 +418,7 @@ export string program_name(int p) {
     return "Photographs";
 }
 export string friend(int n) {
-    if (n == 0) { return "Marie Tran"; }
+    if (n == 0) { return contact_name(0); }
     if (n == 1) { return "Sam Okafor"; }
     return "Priya Nair";
 }
@@ -461,10 +462,11 @@ export Desk new_desk(int w, int h) {
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, sheet_may: 0,
-        picture: DUSK, own_ready: false, own_light: false, mic: false, call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];
+        if (t.source == "Marie Tran") { t.source = contact_name(0); }      // the mockups' name for the same friend
         if (t.kind == KIND_LOCKER) { continue; }
         int look = i;
         put(d, 0, t.name, t.kind, look, t.from, t.source, t.days, $"{(i * 37 + 24) % 90 + 8} KB");
@@ -485,7 +487,7 @@ export Desk new_desk(int w, int h) {
     put(d, 4, "First light", KIND_PHOTO, 101, FROM_HERE, "", 4, "3.2 MB");                   // 26
     put(d, 4, "Moonrise", KIND_PHOTO, 103, FROM_HERE, "", 4, "2.8 MB");
     put(d, 4, "Evening on the bay", KIND_PHOTO, 100, FROM_HERE, "", 0, "3.4 MB");            // 28
-    put(d, 4, "Midday sail", KIND_PHOTO, 102, FROM_PERSON, "Marie Tran", 9, "3.0 MB");
+    put(d, 4, "Midday sail", KIND_PHOTO, 102, FROM_PERSON, "Emma Harper", 9, "3.0 MB");
     d.grants.push(new Leave{item: 0, prog: AT_DRAFTING, may: MAY_CHANGE, until: ""});
     d.grants.push(new Leave{item: 0, prog: AT_ALDIS, may: MAY_READ, until: "to send it"});
     d.grants.push(new Leave{item: 4, prog: AT_DRAFTING, may: MAY_READ, until: ""});

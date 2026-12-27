@@ -37,6 +37,7 @@ export struct Screen {
     int lo;                                 // spots are cut off above and below these
     int hi;
     List<Pixmap> prints;                    // the four harbours, small; then the person's own picture
+    Pixmap faces;                           // Aldis's sample people, or one dot
 
     void start(int w, int h) {
         Pixmap pm = new Pixmap{w: w * DOTS, h: h * DOTS, px: self.dots};
@@ -102,6 +103,44 @@ export struct Screen {
                 self.dots[yy * pm.w + xx] = mix2(top, low, fy & 255);
             }
         }
+    }
+
+    bool has_faces() { if (self.faces.w == FACES_W) { return true; } return false; }
+    // Part of the sheet of faces, cut to fill the space, with round corners.
+    void still(int ax, int ay, int aw, int ah, int x, int y, int w, int h, int r) {
+        Pixmap a = self.faces; Pixmap pm = self.p.cv.pm;
+        int ow = w * DOTS; int oh = h * DOTS; int rr = r * DOTS;
+        int cw = aw; int ch = ah;
+        if (aw * oh > ah * ow) { cw = ah * ow / oh; } else { ch = aw * oh / ow; }
+        int sx = ax + (aw - cw) / 2; int sy = ay + (ah - ch) / 3;
+        for (int j = 0; j < oh; j += 1) {
+            int fy = clamp(sy * 256 + (j * 2 + 1) * ch * 128 / oh - 128, ay * 256, (ay + ah - 1) * 256 - 1);
+            int down = int_max(rr - j, j + 1 - (oh - rr));
+            for (int i = 0; i < ow; i += 1) {
+                int cover = 256;
+                int over_ = int_max(rr - i, i + 1 - (ow - rr));
+                if (down > 0 && over_ > 0) { cover = clamp(rr * 256 + 128 - far(over_ * 16 - 8, down * 16 - 8) * 16, 0, 256); }
+                if (cover == 0) { continue; }
+                int fx_ = clamp(sx * 256 + (i * 2 + 1) * cw * 128 / ow - 128, ax * 256, (ax + aw - 1) * 256 - 1);
+                Tainted int at = (fy >> 8) * a.w + (fx_ >> 8);
+                Tainted int top = mix2(a.px[at], a.px[at + 1], fx_ & 255);
+                Tainted int low = mix2(a.px[at + a.w], a.px[at + a.w + 1], fx_ & 255);
+                Tainted int c = mix2(top, low, fy & 255);
+                Tainted int to = (y * DOTS + j) * pm.w + x * DOTS + i;
+                if (cover < 256) { c = mix2(self.dots[to], c, cover); }
+                self.dots[to] = c;
+            }
+        }
+    }
+    // Cuts a window's two lower corners round again, after a program has filled them.
+    void round_foot(int w, int h, int r) {
+        int rr = r * DOTS; int ow = w * DOTS; int oh = h * DOTS;
+        for (int j = 0; j < rr; j += 1) { for (int i = 0; i < rr; i += 1) {
+            int cover = clamp(rr * 256 + 128 - far((rr - i) * 16 - 8, (j + 1) * 16 - 8) * 16, 0, 256);
+            if (cover == 256) { continue; }
+            int row = (oh - rr + j) * ow;
+            self.dots[row + i] = thin(self.dots[row + i], cover); self.dots[row + ow - 1 - i] = thin(self.dots[row + ow - 1 - i], cover);
+        } }
     }
 
     // Whether the picture is light where the clock stands: dark figures then, not white.
@@ -174,8 +213,10 @@ export struct Screen {
     }
     // One line, cut short with dots if it will not go in `room` points.
     void fit(string s, int x, int y, int room, int font, int size, int color) {
+        self.fit_typed(utf8_decode(string_bytes(s)), x, y, room, font, size, color);
+    }
+    void fit_typed(List<Tainted int> cps, int x, int y, int room, int font, int size, int color) {
         Font f = self.fonts[font];
-        List<Tainted int> cps = utf8_decode(string_bytes(s));
         if (text_width(f, tenths(size), cps, 0, cps.len()) <= pts(room)) { self.typed(cps, 0, cps.len(), x, y, font, size, color); return; }
         Tainted int n = cps.len();
         while (n > 1 && text_width(f, tenths(size), cps, 0, n) > pts(room - 10)) { n -= 1; }
@@ -222,6 +263,20 @@ export struct Screen {
         self.spot(bx - 36, 4, 32, 32, ACT_HIDE, prog, $"Put {program_name(prog)} away", false);
         self.p.say(marking, bx - 46, 25, SANS, 124, soft, AT_RIGHT);
     }
+}
+
+Tainted int thin(Tainted int c, int cover) {
+    return ((ch_a(c) * cover / 256) << 24) | ((ch_r(c) * cover / 256) << 16) | ((ch_g(c) * cover / 256) << 8) | (ch_b(c) * cover / 256);
+}
+
+export const int FACES_W = 336;
+export const int FACES_H = 305;
+export Pixmap faces_from(Tainted raw) {
+    if (raw.len() != FACES_W * FACES_H * 3) { return blank(1, 1); }
+    Pixmap m = blank(FACES_W, FACES_H);
+    List<Tainted int> b = tainted_bytes(raw);
+    for (int i = 0; i < FACES_W * FACES_H; i += 1) { m.px[i] = 0xFF000000 | (b[i * 3] << 16) | (b[i * 3 + 1] << 8) | b[i * 3 + 2]; }
+    return m;
 }
 
 // The lockers' own mark: a chest of drawers, one left a little open.

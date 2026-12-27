@@ -1,0 +1,166 @@
+// What Aldis knows and does, apart from how it looks: who is there, what was said, the call,
+// and the one thing being sent. Every person and message is made up, and nothing goes anywhere.
+//
+// Aldis never decides who hears or sees, or what it may read. A press asks for the microphone
+// or the camera; the desk keeps whether each is on, and the rail says so.
+
+export const int ACT_SECTION = 30;
+export const int ACT_TALK = 31;
+export const int ACT_SPEAK = 32;
+export const int ACT_END = 33;
+export const int ACT_MUTE = 34;
+export const int ACT_CAMERA = 35;
+export const int ACT_TAB = 36;
+export const int ACT_RECEIPTS = 37;
+export const int ACT_STOP_SEND = 38;
+export const int ACT_CHECK = 39;
+export const int ACT_CHECKED = 40;
+export const int ACT_SEND_HELD = 41;
+
+export const int IN_TALK = 0;
+export const int IN_CONTACTS = 1;
+export const int IN_CALLS = 2;
+export const int IN_FILES = 3;
+export const int IN_IDENTITY = 4;
+export const int IN_SETTINGS = 5;
+export const int SECTIONS = 6;
+
+export const int CONTACTS = 6;
+export const int SEND_NONE = 0;
+export const int SEND_GOING = 1;
+export const int SEND_DONE = 2;
+export const int SEND_STOPPED = 3;
+
+export struct Said {
+    int who;                // whose conversation
+    bool mine;
+    Tainted words;          // only ever drawn
+    int item;               // a thing from the lockers, or -1
+    string when;
+}
+
+export struct Talk {
+    int section;
+    int who;
+    bool inside;            // on a phone: the conversation, not the list of them
+    List<Said> said;
+    Tainted words;          // being typed
+    int caret;
+    int scroll;             // up from the newest; in Files, down from the top
+    int deep;
+    int call;               // who the call is with, or -1
+    int tab;
+    int checking;           // whose number is being checked, or -1
+    List<bool> checked;
+    bool receipts;
+    int send;               // SEND_
+    int send_item;
+    int send_who;
+    int send_part;          // of a hundred
+
+    int last(int who) {
+        for (int i = self.said.len() - 1; i >= 0; i -= 1) { if (self.said[i].who == who) { return i; } }
+        return -1;
+    }
+    void fresh() { self.words = taint(""); self.caret = -1; self.scroll = 0; }
+}
+
+export string contact_name(int n) {
+    if (n == 0) { return "Emma Harper"; }
+    if (n == 1) { return "Bridge Team"; }
+    if (n == 2) { return "James Ward"; }
+    if (n == 3) { return "Research"; }
+    if (n == 4) { return "Sam Okafor"; }
+    return "Priya Nair";
+}
+export string first_name(int n) {
+    if (n == 0) { return "Emma"; }
+    if (n == 2) { return "James"; }
+    if (n == 4) { return "Sam"; }
+    if (n == 5) { return "Priya"; }
+    return contact_name(n);
+}
+export bool is_group(int n) { return n == 1 || n == 3; }
+
+export Talk new_talk() {
+    List<Said> l = new List<Said>();
+    l.push(new Said{who: 3, mine: false, words: taint("The protocol notes are ready to read."), item: -1, when: "Friday"});
+    l.push(new Said{who: 2, mine: false, words: taint("The build completed successfully."), item: -1, when: "10:18"});
+    l.push(new Said{who: 2, mine: true, words: taint("Excellent. Shall we run the tests?"), item: -1, when: "10:20"});
+    l.push(new Said{who: 2, mine: false, words: taint("Yes, I’ll start them now."), item: -1, when: "10:24"});
+    l.push(new Said{who: 1, mine: false, words: taint("Priya: Design review at 2 o’clock tomorrow."), item: -1, when: "3:50"});
+    l.push(new Said{who: 0, mine: false, words: taint("Here’s the kitchen plan from the builder."), item: 0, when: "6:40"});
+    l.push(new Said{who: 0, mine: true, words: taint("Could the sink go under the window?"), item: -1, when: "6:52"});
+    l.push(new Said{who: 0, mine: false, words: taint("Yes! It saves moving the drain too. Call me when you’re free."), item: -1, when: "7:05"});
+    List<bool> seen = new List<bool>();
+    for (int i = 0; i < CONTACTS; i += 1) { seen.push(i == 0 || i == 4); }
+    return new Talk{section: IN_TALK, who: 0, inside: false, said: l, words: taint(""), caret: -1, scroll: 0, deep: 0, call: -1, tab: 0, checking: -1, checked: seen,
+        receipts: false, send: SEND_NONE, send_item: -1, send_who: 0, send_part: 0};
+}
+
+// Only called once the person has let Aldis read the thing.
+export void start_send(Desk d, int item) {
+    Talk t = d.talk;
+    if (!d.holds(AT_ALDIS, item) || t.send == SEND_GOING) { return; }
+    t.send = SEND_GOING; t.send_item = item; t.send_who = t.who; t.send_part = 0;
+    t.section = IN_FILES; t.scroll = 0;
+    d.wins[AT_ALDIS].dirty = true;
+}
+
+// A moment has passed. Answers whether there is more to wait for.
+export bool talk_later(Desk d) {
+    Talk t = d.talk;
+    if (t.send != SEND_GOING) { return false; }
+    t.send_part = int_min(100, t.send_part + 4);
+    if (t.send_part == 100) {
+        t.send = SEND_DONE;
+        t.said.push(new Said{who: t.send_who, mine: true, words: taint(""), item: t.send_item, when: d.hands()});
+        d.write_down(t.send_item, $"Aldis sent a copy to {contact_name(t.send_who)}");
+        d.wins[AT_FILES].dirty = true;
+    }
+    d.wins[AT_ALDIS].dirty = true;
+    return t.send == SEND_GOING;
+}
+
+// Aldis has lost a thing: if it was part way through sending it, that stops.
+export void talk_lost(Desk d, int item) {
+    Talk t = d.talk;
+    if (t.send == SEND_GOING && t.send_item == item) { t.send = SEND_STOPPED; }
+}
+
+export void talk_closed(Desk d) {
+    d.talk.call = -1; d.hush(); d.talk.fresh();
+}
+
+export void talk_act(Desk d, int what, int n) {
+    if (what < ACT_SECTION && what != ACT_CALL) { return; }
+    Talk t = d.talk;
+    bool person = n >= 0 && n < CONTACTS;
+    if (what == ACT_SECTION && n >= 0 && n < SECTIONS) { t.section = n; t.inside = false; t.checking = -1; t.fresh(); }
+    if (what == ACT_TALK && person) { t.section = IN_TALK; t.who = n; t.inside = true; t.fresh(); }
+    if (what == ACT_SPEAK && t.section == IN_TALK && t.words.len() > 0) {
+        t.said.push(new Said{who: t.who, mine: true, words: t.words, item: -1, when: d.hands()});
+        t.fresh();
+    }
+    // A call starts with sound only. The camera waits for its own press, every time.
+    if (what == ACT_CALL && person && t.call < 0) {
+        t.call = n; t.section = IN_CALLS; d.mic = true; d.cam = false; d.call_from = d.minutes; d.rail_dirty = true;
+        t.fresh();
+    }
+    if (what == ACT_END && t.call >= 0) { t.call = -1; d.hush(); }
+    if (what == ACT_MUTE && t.call >= 0) { d.mic = !d.mic; d.rail_dirty = true; }
+    if (what == ACT_CAMERA && t.call >= 0) { d.cam = !d.cam; d.rail_dirty = true; }
+    if (what == ACT_TAB && n >= 0 && n < 3) { t.section = IN_IDENTITY; t.tab = n; t.checking = -1; }
+    if (what == ACT_RECEIPTS) { t.receipts = n == 1; }
+    if (what == ACT_STOP_SEND && t.send == SEND_GOING) { d.take(t.send_item, AT_ALDIS, "You stopped Aldis before it was sent"); }
+    if (what == ACT_CHECK && person && !is_group(n)) { t.section = IN_IDENTITY; t.tab = 1; t.checking = n; }
+    if (what == ACT_CHECKED && t.checking >= 0) { t.checked[t.checking] = n == 1; t.checking = -1; }
+    if (what == ACT_SEND_HELD && n >= 0) { start_send(d, n); }
+    d.wins[AT_ALDIS].dirty = true;
+}
+
+export void talk_roll(Desk d, int by) {
+    int way = -1; if (d.talk.section == IN_FILES) { way = 1; }
+    d.talk.scroll = clamp(d.talk.scroll + way * by, 0, d.talk.deep);
+    d.wins[AT_ALDIS].dirty = true;
+}
