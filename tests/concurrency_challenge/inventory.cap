@@ -3,6 +3,11 @@
 // Native Watch inventory qualification workload. No actor or thread claim.
 // Operations: reserve A/B; release; transfer to the other store. Authority
 // is the sender's Watch scope, not the claimed reservation identity.
+//
+// Standard input holds what the reference model (oracle.py) expects, one line for each event of an
+// exhaustive group and one for each group's counts, balances and digest. The program says for each
+// group whether its own are the same: they are computed from the command line, and what is
+// computed from input may only be compared, not printed.
 const int CLIENTS = 8;
 const int CAPACITY = 8;
 const int PRIME = 2147483647;
@@ -24,6 +29,15 @@ struct Inventory {
     int denied;
     int digest;
     bool trace;
+    bool events_differ;
+}
+
+// Whether the next line of standard input is this one.
+bool expected(string line) {
+    if (let want = read_line(256)) {
+        if (want == line) { return true; }
+    }
+    return false;
 }
 
 void require_check(bool ok) { if (!ok) { println("inventory invariant failed"); exit(1); } }
@@ -32,7 +46,8 @@ int fold(int d, int x) { return (d * 65599 + x + 1000003) % PRIME; }
 
 void record(Inventory s, int kind, int a, int b, int c) {
     s.digest = fold(fold(fold(fold(s.digest, kind), a), b), c);
-    if (s.trace) { println($"E {kind} {a} {b} {c}"); }
+    // After the first difference the lines no longer correspond, so no more are read.
+    if (s.trace && !s.events_differ && !expected($"E {kind} {a} {b} {c}")) { s.events_differ = true; }
 }
 
 void invariant(Inventory s, int total, Watch w) {
@@ -152,7 +167,7 @@ Inventory fresh(Watch w, int stock, bool trace) {
     }
     return new Inventory{a: stock, b: stock, held: held, origin: origin, scopes: scopes,
         submitted: 0, admitted: 0, full: 0, delivered: 0, dropped: 0, cancelled: 0,
-        refused: 0, accepted: 0, denied: 0, digest: 1, trace: trace};
+        refused: 0, accepted: 0, denied: 0, digest: 1, trace: trace, events_differ: false};
 }
 
 int advance_rng(int x) { return (x * 48271) % PRIME; }
@@ -198,7 +213,10 @@ void exercise(Clock c, int group, int steps, int seed, bool exhaustive) {
             invariant(s, stock * 2, w);
         }
         require_check(s.a + s.b == stock * 2 && w.queued() == 0 && w.pending_timers() == 0);
-        println($"{group} {s.submitted} {s.admitted} {s.full} {s.delivered} {s.dropped} {s.cancelled} {s.refused} {s.accepted} {s.denied} {s.a} {s.b} {s.digest}");
+        string counts = $"{group} {s.submitted} {s.admitted} {s.full} {s.delivered} {s.dropped} {s.cancelled} {s.refused} {s.accepted} {s.denied} {s.a} {s.b} {s.digest}";
+        if (s.events_differ) { println($"{group} events differ"); }
+        else if (expected(counts)) { println($"{group} same"); }
+        else { println($"{group} counts differ"); }
     } else { require_check(false); }
 }
 

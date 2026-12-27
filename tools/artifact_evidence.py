@@ -126,7 +126,8 @@ def derived_kind(data, o, segs):
 
 
 def model_bytes(root, src, symbol, tmp):
-    conv = [os.path.join(root, "bin", "capstan"), "run"] + [os.path.join(root, "compiler", m + ".cap") for m in ("ast", "lexer", "parser")]
+    # One of the compiler's own tools (docs/proposals/IMPLICIT-FLOW-V0.1.md): the test compiler builds it.
+    conv = [os.path.join(root, "bin", "capstan-test"), "run", "--privileged-tests"] + [os.path.join(root, "compiler", m + ".cap") for m in ("ast", "lexer", "parser")]
     conv += [os.path.join(root, "tools", "e2e_tree.cap"), "--", src, symbol]
     r = subprocess.run(conv, capture_output=True, text=True)
     if r.returncode != 0:
