@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 to PH-D4 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
+- **Status:** Draft. PH-D1 to PH-D5 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
@@ -27,8 +27,10 @@ the app cannot restart a stopped robot, whose reset belongs to a control a perso
 | PH-D2 | No PIN anywhere, including one that a security key checks inside itself. This answers the identity RFC's Q2: ID-D1 rules it out (§8). **David, 27 December 2026.** |
 | PH-D3 | A television with nobody signed in plays broadcast channels, and shows nothing personal (§5). **David, 27 December 2026.** |
 | PH-D4 | Whoever sets a machine up is its first administrator, and can make other people administrators with their own approval (§9a). **David, 27 December 2026.** |
+| PH-D5 | Hardware we deploy has a face camera that a photo cannot fool, never only an ordinary webcam (§8a). **David, 27 December 2026.** |
 | PH-P1 | *Proposed.* A key that can be copied to a cloud account is not a Schooner factor (§3). |
 | PH-P2 | *Proposed.* A Mac's own security chip is accepted as a hardware root of trust, once Schooner can drive it (§7). |
+| PH-P5 | *Proposed.* The face camera must measure depth, be built in, and match inside its own hardware. Infrared alone is not enough (§8a). |
 | PH-P4 | *Proposed.* On a machine with no fingerprint reader, a security key with its own reader supplies the biometric (§8). This answers the identity RFC's Q1. |
 
 ## 3. Why not the phone's own passkeys
@@ -185,8 +187,8 @@ uncopyable keys through it.
 
 | Machine | Everyday sign-in | Without the app |
 |---|---|---|
-| PC with a fingerprint reader | The reader and the PC's root of trust (identity RFC §5) | unchanged |
-| PC without one | The app, or a biometric security key | Biometric security key |
+| PC with a fingerprint reader, or a face camera that passes §8a | The reader or camera, and the PC's root of trust (identity RFC §5) | unchanged |
+| PC with neither, even if it has a webcam | The app, or a biometric security key | Biometric security key |
 | Mac | A biometric security key or the app; Touch ID later (§7) | Biometric security key |
 | Television | The app scans the television's code | Biometric security key in its USB port (§8) |
 | Device with no screen | Nobody signs in on it (§6) | Enrol it from a Schooner computer |
@@ -267,7 +269,30 @@ NIST requires that an alternative to biometrics always be offered, so Schooner d
 requirement. Two security keys used together would memorise nothing, but both are things a person has, so
 they are one kind of factor and not two. That is recorded here and not proposed.
 
+## 8a. Signing in with a face
+
+An ordinary webcam sees a flat picture, so a photo can pass for a person. David decided that the hardware
+we deploy will not rely on one (PH-D5). The same test applies to every machine. *Proposed (PH-P5),* a face
+camera is accepted, for signing in and for administrator actions, only if all of these hold:
+
+1. **It measures depth.** Printed and on-screen pictures have none, which is Apple's stated reason for using
+   it ([Apple][faceid]).
+2. **It matches inside its own hardware,** as identity RFC §4 stage 4 already requires. The answer is signed
+   by that hardware and bound to the request, so ordinary software cannot forge a yes.
+3. **It is built in.** A face camera plugged in by USB is never accepted.
+
+Infrared alone fails the first test. In 2021 CyberArk signed in to Windows with a device that posed as a USB
+camera and sent one captured infrared picture of the person's face, followed by a black one
+([CyberArk][hello]).
+
+**What it costs.** Many PCs sold with infrared face sign-in will not be able to use it in Schooner, and a depth
+camera with matching of its own costs more to build in. On those PCs people use a fingerprint reader, a security
+key with its own fingerprint reader, or the phone app. We have not chosen or priced a camera.
+
 ## 9. Recovery
+
+David described recovery by voice on 27 December 2026 as the security key with a registered device. That is
+factors R1 and R3 below, and it recovers a machine without any outside account.
 
 The phone may serve as factor R3, the second device of identity RFC §6. Everything there still holds:
 any two of three recover, and no single one does.
@@ -342,6 +367,8 @@ proposed. None of it is built or covered by the proof in §4.5.**
 [rfc10027]: https://www.rfc-editor.org/rfc/rfc10027.html
 [fdo]: https://fidoalliance.org/device-onboarding-overview/
 [plumtouch]: https://github.com/B4nJuice/PlumTouch
+[faceid]: https://support.apple.com/102381
+[hello]: https://www.cyberark.com/resources/threat-research-blog/bypassing-windows-hello-without-masks-or-plastic-surgery
 [biopass]: https://www.ftsafe.com/download/files/FIDO/Manual/BioPass%20FIDO2%20Manual.pdf
 [atkey]: https://www.digikey.ca/en/product-highlight/a/authentrend/fido-biometric-security-keys
 [bio]: https://docs.yubico.com/hardware/yubikey/yk-tech-manual/bio-specifics.html
