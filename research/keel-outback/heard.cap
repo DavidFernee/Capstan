@@ -6,7 +6,7 @@
 //   live_get(game,p,40)                          how many notes there have been; the last NOTES of them are kept, five numbers each, from 64 on
 export const int NOTES=96;export const int NOTE_EACH=5;
 const int NOTE_SHOT=0;const int NOTE_EARTH=4;const int NOTE_BODY=5;const int NOTE_MUD=6;const int NOTE_FLOOR=7;const int NOTE_STAIR=8;const int NOTE_FALL=9;const int NOTE_DOOR=10;const int NOTE_LOAD=11;const int NOTE_CLOTH=12;const int NOTE_CRACK=13;       // 1 to 3 are the weapons
-const int PACE=750;const int LOW_PACE=560;
+const int LANDS=3500;       // how far through a stride a foot comes down, after it was furthest ahead
 export struct Notes { List<int> kept;int made;List<int> paces;List<int> loads;int stage; }
 export Notes no_notes(){return new Notes{kept:new List<int>(NOTES*NOTE_EACH,0),made:0,paces:new List<int>(MEN,0),loads:new List<int>(MEN,0),stage:0};}
 void note_(Notes n,int kind,int x,int y,int z,int loud){int k=n.made%NOTES*NOTE_EACH;n.made+=1;List<int> l=n.kept;l[k]=kind;l[k+1]=x;l[k+2]=y;l[k+3]=z;l[k+4]=loud;}
@@ -14,7 +14,7 @@ void note_(Notes n,int kind,int x,int y,int z,int loud){int k=n.made%NOTES*NOTE_
 export void hears_(Game o){Notes n=o.notes;Escape e=o.e;Field f=e.f;
     for(int i=0;i<FLASHES;i+=1){int k=i*5;if(f.flash[k+3]!=2){continue;}int kind=NOTE_SHOT+f.guns[i];if(f.flash[k+4]==1){kind=NOTE_EARTH;}if(f.flash[k+4]==2){kind=NOTE_BODY;}note_(n,kind,f.flash[k],f.flash[k+1],f.flash[k+2],1000);}
     for(int i=0;i<TRAILS;i+=1){int k=i*8;if(f.trail[k+6]!=2||f.trail[k+7]!=THEIRS){continue;}for(int p=0;p<o.players;p+=1){passes_(n,f.men[p],f.trail,k);}}
-    for(int i=0;i<MEN;i+=1){Man m=f.men[i];int v=m_isqrt(m.vx*m.vx+m.vz*m.vz);int every=PACE;if(m.low){every=LOW_PACE;}int now=m.gait/every;
+    for(int i=0;i<MEN;i+=1){Man m=f.men[i];int v=m_isqrt(m.vx*m.vx+m.vz*m.vz);int now=((m.step-LANDS)&65535)/32768;
         if(now!=n.paces[i]){n.paces[i]=now;if(m.up()&&!m.seated&&v>8){int kind=NOTE_MUD;if(m.y>FLOOR_Y+900&&f.c.g.height(m.x,m.z)<m.y-700){kind=NOTE_STAIR;}else if(under_roof(m.x,m.z,0)||sealed(m.x,m.z)){kind=NOTE_FLOOR;}note_(n,kind,m.x,m.y,m.z,m_clamp(v*11,120,1000));}}
         if(m.load>n.loads[i]){note_(n,NOTE_LOAD,m.x,m.chest(),m.z,1000);}n.loads[i]=m.load;
         if(m.state==DOWN&&m.since==26){note_(n,NOTE_FALL,m.x,m.y,m.z,1000);}

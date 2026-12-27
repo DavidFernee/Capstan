@@ -65,5 +65,9 @@ void seconds_(Hand h,Walk_ w){Game g=h.g;Escape e=g.e;Man m=e.f.men[1];Man a=e.f
     if(e.f.loud&&shoots_(h)){return;}if(m.gun!=BARE&&m.rounds<12){does_(h,9,(g.ticks/6%2)*1000);}else{does_(h,9,0);}bool low=e.stage<ARMS;if(low!=m.low){does_(h,10,(g.ticks/4%2)*1000);}else{does_(h,10,0);}
     if(e.stage==TOWER&&m.gun!=RIFLE){goes_(h,w,-311000,339300,true);return;}if(e.stage==TRUCK_){goes_(h,w,goal_(g,0),goal_(g,2)-2400,true);if(m.x> -60000){straight_(h,goal_(g,0),goal_(g,2)-2400);}return;}
     if(near_place_(m,a.x,a.z)>4000&&m_abs(a.y-m.y)<1000){goes_(h,w,a.x,a.z,true);}else{halts_(h);}}
-int main(){Sum s=new Sum{ok:0,bad:0};
+// All nine at every pace of a walk, whose steps are the lower the slower it is, for two strides each: how far a foot that is flat on the ground slips in a sixtieth of a second, mm.
+void walks_(Sum s){List<int> w=told_ways();int worst=0;int near=1<<30;int many=0;string at_="";for(int who=0;who<CAST;who+=1){Build b=cast(who);for(int v=6;v<=30;v+=4){int d=stride_of(w,who,v);int flat=92+m_min(v,20)/5;int step=0;P3 l=p3(0,0,0);P3 r=l;
+        for(int i=0;i<2*d/v;i+=1){step=step+v*65536/d;Posture p=upright_(w,who,v,step,i,b);if(i>0&&p.foot_l.y<flat&&l.y<flat){int off=m_abs(p.foot_l.x-l.x-v);if(off>worst){worst=off;at_=$"{who} at {v}, {i}";}many+=1;}if(i>0&&p.foot_r.y<flat&&r.y<flat){worst=m_max(worst,m_abs(p.foot_r.x-r.x-v));many+=1;}near=m_min(near,m_min(p.foot_l.y,p.foot_r.y));l=p.foot_l;r=p.foot_r;}}}
+    println($"  walking: a foot that is down slips {worst} mm a tick at worst ({at_}), of {many}; the lowest ankle is {near} mm up");expect(s,many>4000&&worst<=6&&near>=84,"everybody walks by Keel's rules, and a foot that is down stays where it is");}
+int main(){Sum s=new Sum{ok:0,bad:0};walks_(s);
     whole_(s,2);whole_(s,1);println($"{s.ok} ok, {s.bad} failed");if(s.bad>0){return 1;}return 0;}

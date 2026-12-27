@@ -24,6 +24,8 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 | `men.cap` | Everybody on foot: walking, seeing, hearing, shooting |
 | `mission.cap` | The seven steps of mission one, what is said, and starting again |
 | `cast.cap`, `figures.cap` | How everybody is built, and how they stand and hold things |
+| `gaits.cap`, `ways.cap` | How each of the nine stands and walks, by the rules everybody in Keel stands and walks by (`research/keel-athletes/lib/afoot.cap` at the commit in `people-from`), and how the game plays it. Running is the game's own until those rules cover it |
+| `strides.sh`, `strides.py`, `programs/strides.cap` | Make `ways.cap` again; run it when `people-from` or the list of people changes |
 | `people.cap`, `kit.cap` | Everybody made once from Keel's athletes (`research/keel-athletes`): body, face, hair, hands and cloth, laid out for a game, and what they wear over it |
 | `people-from`, `people.sh` | The commit whose shared people (`research/keel-athletes`, `research/keel-hands`) everybody is made from, laid out in `build/shared-people` and not copied here. For newer people, write the newer commit there and build |
 | `props.cap` | Outside shapes of three weapons and two doors |

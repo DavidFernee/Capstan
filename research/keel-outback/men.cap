@@ -10,7 +10,7 @@ export const int POST=0;export const int WARY=1;export const int FIGHT=2;export 
 export const int BARE=0;export const int AK=1;export const int RIFLE=2;export const int PISTOL=3;
 export const int WIDE=330;const int EYE_UP=1620;const int LOW_EYE=1050;
 export struct Man { int side;int kind;int x;int y;int z;int fall;int face;int pitch;int vx;int vz;                    // mm; face in 65536ths of a turn, to the right; mm a tick
-    int life;int state;int since;bool low;int gait;int gun;int rounds;int spare;int second;int second_rounds;int wait;int load;int kick;         // since: ticks in that state; gait: mm walked; wait: ticks to the next shot; load: ticks of reloading left; kick: how far the weapon has jumped
+    int life;int state;int since;bool low;int step;int gun;int rounds;int spare;int second;int second_rounds;int wait;int load;int kick;         // since: ticks in that state; step: how far through a stride, 65536 to one; wait: ticks to the next shot; load: ticks of reloading left; kick: how far the weapon has jumped
     int ax;int az;int bx;int bz;bool to_b;int idle;                                            // the two ends of his beat
     int notice;int foe;int lx;int lz;int burst;int side_step;int aim_up;int hurt;int wakes;int hold_;int other;int struck;int aided;bool seated;int cx;int cz;int lie;                         // cx, cz: where he last stood clear; lie: which way he turns as he falls, or -1
     int eye(){if(self.low){return self.y+LOW_EYE;}return self.y+EYE_UP;}
@@ -18,7 +18,7 @@ export struct Man { int side;int kind;int x;int y;int z;int fall;int face;int pi
     bool up(){return self.state!=DOWN&&self.state!=ASLEEP;}
     void becomes(int s){if(self.state!=s){self.state=s;self.since=0;}}
 }
-export Man man_(int side,int kind,int x,int z,int gun){return new Man{side:side,kind:kind,x:x,y:FLOOR_Y,z:z,fall:0,face:0,pitch:0,vx:0,vz:0,life:100,state:POST,since:0,low:false,gait:kind*311,gun:gun,rounds:magazine(gun),spare:0,second:0,second_rounds:0,wait:0,load:0,kick:0,ax:x,az:z,bx:x,bz:z,to_b:true,idle:0,notice:0,foe:-1,lx:x,lz:z,burst:0,side_step:0,aim_up:0,hurt:0,wakes:0,hold_:0,other:-1,struck:0,aided:0,seated:false,cx:x,cz:z,lie:-1};}
+export Man man_(int side,int kind,int x,int z,int gun){return new Man{side:side,kind:kind,x:x,y:FLOOR_Y,z:z,fall:0,face:0,pitch:0,vx:0,vz:0,life:100,state:POST,since:0,low:false,step:kind*9311,gun:gun,rounds:magazine(gun),spare:0,second:0,second_rounds:0,wait:0,load:0,kick:0,ax:x,az:z,bx:x,bz:z,to_b:true,idle:0,notice:0,foe:-1,lx:x,lz:z,burst:0,side_step:0,aim_up:0,hurt:0,wakes:0,hold_:0,other:-1,struck:0,aided:0,seated:false,cx:x,cz:z,lie:-1};}
 export int magazine(int gun){if(gun==AK||gun==RIFLE){return 30;}if(gun==PISTOL){return 15;}return 0;}
 int damage_(int gun){if(gun==AK){return 34;}if(gun==RIFLE){return 40;}return 26;}
 int between_(int gun){if(gun==AK){return 6;}if(gun==RIFLE){return 5;}return 11;}
@@ -30,7 +30,7 @@ export int turn_between(int a,int b){int d=(b-a)&65535;if(d>32767){d-=65536;}ret
 export int ahead_x(int face){return -cos_fine(face);}export int ahead_z(int face){return -sin_fine(face);}
 int far_(int dx,int dz){return m_isqrt(dx*dx+dz*dz);}
 // ---- the field they are on, and what has just happened on it for the page to show
-export struct Field { Camp c;List<Man> men;int seed;int ticks;int players;bool loud;int stage;int heard;                // loud: they know
+export struct Field { Camp c;List<int> ways;List<Man> men;int seed;int ticks;int players;bool loud;int stage;int heard;                // loud: they know
     List<int> trail;int trails;List<int> flash;int flashes;List<int> guns;                                    // shots in the air: from, to, age; flashes and knocks: place, age, kind, and which weapon
     List<int> marks;List<int> pains;List<int> shots;List<int> last_foe; }                       // for each player: a hit just made; a hit just taken, and from where
 export const int TRAILS=48;export const int FLASHES=64;
@@ -38,7 +38,10 @@ export int dice_(Field f,int i,int k){return toss(f.ticks,i*31+k,f.seed);}
 void trail_(Field f,int x,int y,int z,int tx,int ty,int tz,int side){int k=(f.trails%TRAILS)*8;f.trails+=1;List<int> t=f.trail;t[k]=x;t[k+1]=y;t[k+2]=z;t[k+3]=tx;t[k+4]=ty;t[k+5]=tz;t[k+6]=1;t[k+7]=side;}
 export void flash_(Field f,int x,int y,int z,int kind){int k=(f.flashes%FLASHES)*5;f.flashes+=1;List<int> t=f.flash;t[k]=x;t[k+1]=y;t[k+2]=z;t[k+3]=1;t[k+4]=kind;}
 // ---- walking
-export void walk_(Field f,Man m,bool climbs){m.x+=m.vx;m.z+=m.vz;f.c.push_out(m,WIDE);int g=f.c.floor(m.x,m.z,m.y);if(m.y>g+30&&m.y-g>460){m.fall+=3;m.y=m_max(m.y-m.fall,g);}else{m.fall=0;m.y+=m_clamp(g-m.y,-60,70);if(m_abs(g-m.y)<4){m.y=g;}}int v=far_(m.vx,m.vz);m.gait+=v;}
+export void walk_(Field f,Man m,bool climbs){m.x+=m.vx;m.z+=m.vz;f.c.push_out(m,WIDE);int g=f.c.floor(m.x,m.z,m.y);if(m.y>g+30&&m.y-g>460){m.fall+=3;m.y=m_max(m.y-m.fall,g);}else{m.fall=0;m.y+=m_clamp(g-m.y,-60,70);if(m_abs(g-m.y)<4){m.y=g;}}steps_on_(f,m);}
+// How far through his stride that brings him. Backwards, the legs go the other way.
+const int LOW_STRIDE=1100;
+void steps_on_(Field f,Man m){int v=far_(m.vx,m.vz);if(v<2){return;}int far=LOW_STRIDE;if(!m.low){far=stride_of(f.ways,cast_of(m.side,m.kind),v);}int by=v*65536/far;if(m.vx*ahead_x(m.face)+m.vz*ahead_z(m.face)<0){by=-by;}m.step=(m.step+by)&65535;}
 export void steer_(Man m,int wx,int wz,int quick){m.vx+=m_clamp(wx-m.vx,-quick,quick);m.vz+=m_clamp(wz-m.vz,-quick,quick);}
 export void turn_to_(Man m,int face,int most){int d=turn_between(m.face,face);m.face=(m.face+m_clamp(d,-most,most))&65535;}
 // Towards a place in sight, at so many mm a tick. True when he is there.

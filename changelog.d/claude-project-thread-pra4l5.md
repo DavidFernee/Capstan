@@ -37,3 +37,5 @@
   between the fingers or at the wrist. Shirts are tucked in, sleeves are whole, cuffs cover the wrist, the lips shut along a clean line and the curved magazine is one piece.
 - Keel, research: the outback game's people are made straight from the shared people at the commit in `research/keel-outback/people-from`, with nothing
   copied; and shut solids in models made for a page have their corners face outwards (`research/keel-live/bake.cap`).
+- Keel, research: in the outback game everybody stands and walks by Keel's own rules for people on their feet, each in their own way: weight shifts, heads
+  turn, and a foot that is down stays where it is (the check measures it). Steps are heard as each foot lands. Fingers close on a grip of a grip's own thickness.

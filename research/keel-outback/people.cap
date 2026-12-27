@@ -6,7 +6,7 @@
 // lengths of that rest. The page bends skin by 31 moves: the thirteen bones the game works out, twelve that lie at a joint and turn half as far
 // as it does, so that an elbow or a knee keeps its thickness, and three a side for the hand, its wrist and its four fingers. Every corner follows three of them.
 //
-// Both hands are made closed round a bar 40 mm thick, held as a pistol grip is, and research/keel-outback/figures.cap lays that bar along whatever part of a weapon the hand holds.
+// Both hands are made closed round a bar 30 mm thick, held as a pistol grip is, and research/keel-outback/figures.cap lays that bar along whatever part of a weapon the hand holds.
 //
 // Nobody here is a likeness of a real person. What they wear is by eye, and no army's pattern or badge.
 export const int CAST_=9;
@@ -39,10 +39,10 @@ export int dim_(int rgb,int by){return (m_min(((rgb>>16)&255)*by/100,255)<<16)|(
 P3 there_(int j,int s){int m=1-2*s;if(j==0){return p3(0,1430,185*m);}if(j==1){return p3(0,1170,290*m);}if(j==2){return p3(0,920,370*m);}if(j==3){return p3(0,930,95*m);}if(j==4){return p3(0,510,105*m);}return p3(10,90,110*m);}
 export Stance at_sides_(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int m=1-2*s;p.upper_arm(s,105*m,-260,0);p.forearm(s,80*m,-250,0);p.hand(s,0,-250,0);p.palm(s,-100*m,0,0);p.thigh(s,10*m,-420,0);p.shin(s,5*m,-420,-10);p.foot(s,15*m,0,98);p.knee(s,8*m,0,99);}
     return p;}
-// Each hand closed until skin meets the bar all the way round, worked out by the athletes' own `closed_on_` for a man's hand and a woman's: the bar's middle is 78 mm from the wrist (66 for
-// hers) and 24 mm in from the middle of the palm, and leans 12 degrees across it. The first finger of the right hand goes straight on past the grip instead, and in across the trigger with its last two joints.
-// The thumbs come round over the fingers.
-export Wish round_a_bar_(bool she,int side){Wish w=at_rest();if(she){w.wrist(0,0).thumb(60,36,50,15).finger(0,48,2,61,40).finger(1,54,0,67,44).finger(2,53,-2,66,43).finger(3,46,-4,59,39);}else{w.wrist(0,0).thumb(56,28,44,30).finger(0,55,2,68,45).finger(1,59,0,74,48).finger(2,60,-2,75,49).finger(3,54,-4,67,44);}
+// Each hand closed until every bone of its fingers meets the bar, worked out by the athletes' own `closed_on_` for a man's hand and a woman's, and then pressed a degree or two into it: the bar's
+// middle is 86 mm from the wrist (73 for hers) and 22 mm in from the middle of the palm, and leans 12 degrees across it. The first finger of the right hand goes straight on past the grip instead, and
+// in across the trigger with its last two joints. The thumbs come round over the fingers.
+export Wish round_a_bar_(bool she,int side){Wish w=at_rest();if(she){w.wrist(0,0).thumb(72,38,50,15).finger(0,49,2,63,47).finger(1,57,0,73,51).finger(2,56,-2,70,58).finger(3,47,-4,61,46);}else{w.wrist(0,0).thumb(72,22,50,60).finger(0,53,2,76,50).finger(1,61,0,84,55).finger(2,59,-2,84,57).finger(3,50,-4,76,49);}
     if(side==RIGHT_SIDE){w.finger(INDEX,-6,3,85,30);}return w;}
 // One stretch of a limb, from where it is to where it should be; past its ends it is only moved.
 export struct Bar_ { P3 a;P3 b;P3 to;P3 way_;int l;int want;
@@ -140,7 +140,7 @@ Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>()
 int square_(int v,int g){return near_unit_(v,g*8);}
 const int SLEEVE_ENDS=1000;      // below this an arm is as fine as its hand: both sides of the wrist must fall in the same squares, or they part there
 const int TUCKED=976;             // shirts are cut off here, behind the belt: a hem hung over the trousers came out ragged
-const int CUFF_FROM=921;         // a wrist is drawn in from here up, so that it does not come through its cuff
+const int CUFF_FROM=917;         // a wrist is drawn in from here up, so that it does not come through its cuff
 const int LOWER_LIP=5000;        // what faces up round the mouth: where the lips meet, the one would be drawn into the other and leave holes
 const int ALL_SKIN=4000;         // the piece that hands, wrists, arms and all skin but the face count as
 // How fine a square, quarters of a millimetre. how: 0 close to, 1 far off, 2 your own arms.
@@ -149,7 +149,7 @@ int grid_(int how,int matter,int piece,P3 p,int face,int eyes){int y=p.y/PER_MM;
     if(how==2){if(hand){return 15;}return 48;}if(how==1){if(piece==face){return 60;}if(hand){return 70;}return 150;}
     if(matter==OF_EYEBALL){return 6;}if(piece==face){if(x< -45&&y>1455){if(y>eyes-88&&y<eyes-52&&m_abs(p.z)<34*PER_MM){return 6;}return 11;}if(y>eyes-60&&y<eyes+45&&m_abs(p.z)>58*PER_MM){return 13;}return 30;}if(hand){return 20;}if(matter==OF_SKIN){return 36;}if(matter==OF_RUBBER||matter==OF_PLAIN){return 44;}if(matter==OF_TOOTH){return 10;}return 62;}
 // Skin that is well inside a sleeve, a trouser leg or a shirt is never seen, and is left out.
-P3 drawn_in_(P3 p){int s=1;if(p.z<0){s= -1;}int up=p.y/PER_MM-920;P3 mid=p3(0,p.y,(370-up*32/100)*s*PER_MM);int by=m_clamp((p.y-CUFF_FROM*PER_MM)*10/(14*PER_MM),0,10);P3 d=less(p,mid);int far=m_max(far_apart(p,mid),1);return along_by(mid,one_long(d),m_max(far-m_min(by*PER_MM,far/3),0));}
+P3 drawn_in_(P3 p){int s=1;if(p.z<0){s= -1;}int up=p.y/PER_MM-920;P3 mid=p3(0,p.y,(370-up*32/100)*s*PER_MM);int by=m_clamp((p.y-CUFF_FROM*PER_MM)*12/(9*PER_MM),0,12);P3 d=less(p,mid);int far=m_max(far_apart(p,mid),1);return along_by(mid,one_long(d),m_max(far-m_min(by*PER_MM,far/3),0));}
 bool hidden_(P3 p){int y=p.y/PER_MM;int z=m_abs(p.z)/PER_MM;return !(z>200&&y<950)&&!(z<112&&y>1395);}
 bool on_arm_(List<int> w,int o){return w[o+3]+w[o+4]+w[o+5]+w[o+6]+w[o+17]+w[o+18]+w[o+25]+w[o+26]+w[o+27]+w[o+28]+w[o+29]+w[o+30]>700;}
 // Cloth goes over from one bone to the next little by little: each corner takes some of what its neighbours follow, a few times over, so that no seam at an armpit or a hem tears.

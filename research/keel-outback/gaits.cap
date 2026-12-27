@@ -1,0 +1,28 @@
+// The Big Wet: gaits. Everybody stands and walks as Keel's rules for people on their feet have them do it (keel-athletes' lib/afoot): ways.cap has what each of
+// them did by those rules, and here it is played.
+//
+//   List<int> w=told_ways();                          once, before the game
+//   int mm=stride_of(w,who,v);                        how far a whole stride goes at v mm a tick; it makes nothing, so a step of the game may ask
+//   Posture p=upright_(w,who,v,phase,t,build);        standing, walking or running; t in hundredths of a second
+//
+// phase: 65536 to a stride, 0 as the left foot is furthest ahead. It goes on by the ground covered, so that a foot that is down stays where it is. The rules
+// go up to a brisk walk; past that people run as they did, by research/keel-k7/lib/people/motion.cap, in step with it.
+const int WAY_STILL_=96;const int WAY_EACH_=25;const int WAY_STRIDE_=32;const int WAY_ROW_=23;const int WAY_LONG_=2+(WAY_STILL_+WAY_STRIDE_*2)*WAY_ROW_;
+const int BEAT_=20;const int BRISK_=28;const int EASY_=34;export const int RUNS_=55;       // mm a tick: the two paces that ways.cap has, the most a walk is stretched to, and where all is running
+const int RUN_STRIDE_=1743;
+int letter_(int c){if(c>=97){return c-71;}if(c>=65){return c-65;}if(c>=48){return c+4;}if(c==43){return 62;}return 63;}
+export List<int> told_ways(){List<int> l=new List<int>();for(int who=0;who<CAST;who+=1){string s=told_way(who);int at_=l.len();for(int i=0;i+1<s.len();i+=2){l.push(letter_(s.at(i))*64+letter_(s.at(i+1))-2048);}int legs=cast(who).legs();l[at_]=l[at_]*legs/1000;l[at_+1]=l[at_+1]*legs/1000;}return l;}
+// The place between two moments, k of 1024 from one to the next.
+Posture moment_(List<int> w,int a,int b,int k){int c=1024-k;return new Posture{hip:p3((w[a]*c+w[b]*k)/1024,(w[a+1]*c+w[b+1]*k)/1024,(w[a+2]*c+w[b+2]*k)/1024),chest:p3((w[a+3]*c+w[b+3]*k)/1024,(w[a+4]*c+w[b+4]*k)/1024,(w[a+5]*c+w[b+5]*k)/1024),
+    twist:(w[a+6]*c+w[b+6]*k)/1024,look:(w[a+7]*c+w[b+7]*k)/1024,nod:(w[a+8]*c+w[b+8]*k)/1024,left:p3((w[a+9]*c+w[b+9]*k)/1024,(w[a+10]*c+w[b+10]*k)/1024,(w[a+11]*c+w[b+11]*k)/1024),right:p3((w[a+12]*c+w[b+12]*k)/1024,(w[a+13]*c+w[b+13]*k)/1024,(w[a+14]*c+w[b+14]*k)/1024),
+    foot_l:p3((w[a+15]*c+w[b+15]*k)/1024,(w[a+16]*c+w[b+16]*k)/1024,(w[a+17]*c+w[b+17]*k)/1024),foot_r:p3((w[a+18]*c+w[b+18]*k)/1024,(w[a+19]*c+w[b+19]*k)/1024,(w[a+20]*c+w[b+20]*k)/1024),toe_l:(w[a+21]*c+w[b+21]*k)/1024,toe_r:(w[a+22]*c+w[b+22]*k)/1024};}
+Posture stood_(List<int> w,int who,int t){int o=who*WAY_LONG_+2;int u=(t+who*371)%(WAY_STILL_*WAY_EACH_);int i=u/WAY_EACH_;return moment_(w,o+i*WAY_ROW_,o+(i+1)%WAY_STILL_*WAY_ROW_,u%WAY_EACH_*1024/WAY_EACH_);}
+Posture strode_(List<int> w,int who,int which,int phase){int o=who*WAY_LONG_+2+(WAY_STILL_+which*WAY_STRIDE_)*WAY_ROW_;int u=phase&65535;int i=u/2048;return moment_(w,o+i*WAY_ROW_,o+(i+1)%WAY_STRIDE_*WAY_ROW_,u%2048/2);}
+int brisk_(int v){return m_clamp((v-BEAT_)*1024/(BRISK_-BEAT_),0,1024);}
+int running_(int v){return ease(m_clamp((v-EASY_)*1024/(RUNS_-EASY_),0,1024));}
+// Slower than a beat, the steps are as many and shorter.
+export int stride_of(List<int> w,int who,int v){int o=who*WAY_LONG_;int d=blend_(w[o],w[o+1],brisk_(v));if(v<BEAT_){d=d*m_max(v,4)/BEAT_;}return blend_(d,RUN_STRIDE_,running_(v));}
+export Posture upright_(List<int> w,int who,int v,int phase,int t,Build b){int run=running_(v);Actor a=actor(who,b);if(run==1024){return ran_(a,phase);}
+    Posture p=stood_(w,who,t);if(v>1){Posture q=strode_(w,who,0,phase);if(v>BEAT_){q=q.blend(strode_(w,who,1,phase),brisk_(v));}q.foot_l.x=q.foot_l.x*b.legs()/1000;q.foot_r.x=q.foot_r.x*b.legs()/1000;p=p.blend(q,m_clamp(v*1024/BEAT_,0,1024));}
+    p=p.fit(b,false);if(run>0){p=p.blend(ran_(a,phase),run);}return p;}
+Posture ran_(Actor a,int phase){return a.walk((((phase&65535)/64-a.who*97)&1023)*STRIDE/1024*a.build.legs()/1000);}
