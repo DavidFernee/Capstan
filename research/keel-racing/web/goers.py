@@ -205,6 +205,12 @@ if __name__ == '__main__':
         lined = lined.reshape(-1, 3) + len(place)
         place, slope, bone, share = (np.concatenate([a, a[used]]) for a in (place, slope, bone, share))
         rgb, kind = np.concatenate([rgb, dye]), np.concatenate([kind, np.full(len(used), CLOTH)])
+        # a head has the colour of its hair where hair lies on it: so few locks do not hide all of it
+        hair, scalp = t[np.isin(kind[t[:, 0]], (HAIR, LOCK))], np.concatenate([f[kind[f[:, 0]] == SKIN] for f in (t, fine)])
+        if len(hair):
+            under = np.nonzero(beneath(place / 32., slope, scalp[place[scalp][:, :, 1].min(1) / 32 > most - 235], hair, 6))[0]
+            spots, which = dotted(place / 32., hair)
+            rgb[under] = rgb[hair[which[cKDTree(spots).query(place[under] / 32.)[1]], 0]]
         what, head = parts(fine, 275)                       # an inch further down than where the rest leaves off, so that there is no gap
         some = [fine[what == EYE], fine[(what == SKIN) & head]]
         what, head = parts(t, 250)

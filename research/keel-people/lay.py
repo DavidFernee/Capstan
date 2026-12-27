@@ -258,7 +258,8 @@ def tufts(c, cap, most, size=27., sunk=7.):
     # As far apart from one another as they can be.
     pick = [0]; far = np.full(len(at), 1e9)
     for _ in range(most - 1): far = np.minimum(far, ((at - at[pick[-1]]) ** 2).sum(1)); pick.append(int(far.argmax()))
-    at = at[pick]; i = cKDTree(v).query(at)[1]; out = cap['n'][i]; r_ = rng.normal(size=(most, 3)); r_ -= out * (r_ * out).sum(1)[:, None]; r_ /= np.linalg.norm(r_, axis=1)[:, None]; lean = np.radians(rng.uniform(15, 62, most))[:, None]; up = out * np.cos(lean) + r_ * np.sin(lean); side = np.cross(up, out); side /= np.linalg.norm(side, axis=1)[:, None]
+    at = at[pick]; i = cKDTree(v).query(at)[1]; out = cap['n'][i]; flat = np.linalg.norm(out, axis=1) < .5; away = at - v.mean(0); out = np.where(flat[:, None], away / np.maximum(np.linalg.norm(away, axis=1), 1e-6)[:, None], out)          # where two sheets fold onto one another there is no way out: away from the middle
+    r_ = rng.normal(size=(most, 3)); r_ -= out * (r_ * out).sum(1)[:, None]; r_ /= np.linalg.norm(r_, axis=1)[:, None]; lean = np.radians(rng.uniform(15, 62, most))[:, None]; up = out * np.cos(lean) + r_ * np.sin(lean); side = np.cross(up, out); side /= np.linalg.norm(side, axis=1)[:, None]
     one = (size * rng.uniform(.75, 1.25, most))[:, None]; low = at - out * sunk - up * one * .25; col = rng.integers(0, STRIPS, most); n = np.arange(most); P = np.concatenate([low - side * one / 2, low + side * one / 2, low + up * one - side * one / 2, low + up * one + side * one / 2]); N = np.concatenate([out * 1.6 - side * .35, out * 1.6 + side * .35, out * 1.6 + up * .5 - side * .35, out * 1.6 + up * .5 + side * .35])
     U = np.concatenate([np.column_stack([(col + e) / STRIPS, np.full(most, h)]) for h in (0., 1.) for e in (.04, .96)]); F = np.concatenate([np.column_stack([n, n + most, n + 2 * most]), np.column_stack([n + 2 * most, n + most, n + 3 * most])]); return dict(p=P, n=N / np.linalg.norm(N, axis=1)[:, None], f=F, bone=np.tile(cap['bone'][i], (4, 1)), share=np.tile(cap['share'][i], (4, 1)), kind=np.zeros(4 * most, int), swatch=U)
 def locks(c, mid, most, wide):
@@ -350,7 +351,7 @@ def laid(parts, cloth, near=11000, pose=None):
         lab = pieces(hard); up_ = np.bincount(lab, hard['p'][hard['f'][:, 0], 1]) / np.maximum(np.bincount(lab), 1) > level - 90; fine = up_[lab]
         if fine.any(): put(only(hard, fine), 1200 * share, K_HARD, 'cloth_hard', 4., 5., 2., 0)
         if not fine.all(): bag_ = only(hard, ~fine); put(grown(bag_, seen(bag_, all_), 25), 1500 * share, K_HARD, 'cloth_hard', 4., 5., 1.3)
-        q = o[-1]; low_ = q['p'][:, 1] < level - 90
+        q = o[-1]; low_ = (q['p'][:, 1] < level - 90) & (q['kind'] == K_HARD)          # a bag that is wholly hidden was not put, and the last thing is somebody's trousers
         if low_.any():
             # A strap lies on what it is worn over and goes where that goes; the bag on it goes as one, with the hips or the back it hangs by.
             on_ = join(sheets); d, i = cKDTree(on_['p']).query(q['p'], workers=-1); W = np.zeros((len(d), 66)); np.add.at(W, (np.arange(len(d))[:, None], on_['bone'][i]), on_['share'][i]); arms = np.array([10 <= b < 64 and (b - 10) % 27 not in (0,) for b in range(66)]); W[:, arms] = 0; W += 1e-6 * np.isin(np.arange(66), on_['bone'][i[low_]][:, 0]) ; W /= W.sum(1)[:, None]; far = low_ & (d > 30)
