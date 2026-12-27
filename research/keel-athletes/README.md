@@ -454,7 +454,7 @@ On 28 December 2026 whole finished heads, with their skin and hair on, were meas
 | Between the pupils | 60.3 / 58.7 | 64.3 / 61.3 | 64.5 (3.6) / 61.9 (3.5) |
 
 `programs/survey.cap`, which `check.sh` runs on sixteen people, requires each average in that table to lie within one standard deviation of theirs. Other surveys took what follows, of fewer people, and they
-differ from each other, so these are printed and not judged:
+differ from each other, so these are printed and not judged. Ears were measured apart, from the side, to within some 2 mm:
 
 | Measure | Before | Now | Published |
 |---|---|---|---|
@@ -466,6 +466,7 @@ differ from each other, so these are printed and not judged:
 | Between the eyes | 34.2 / 32.9 | 36.0 / 33.5 | 31.4 to 38.5, by group |
 | Outer corner to outer corner | 95.9 / 93.7 | 95.1 / 91.9 | Kenyans 98.2 / 94.4; white North Americans 91.2 / 87.8; south Indians 97.2 / 91.8 |
 | An eye, how far it opens | 11.5 / 12.3 | 10.3 / 11.0 | south Indians 11.1 / 11.5 |
+| Ear, length, on eight people | 54.8 / 50.3 | 60.0 / 54.8 | Nepalese 59.3 / 55.6; Swiss, 60 years old on average, 69.1 / 64.4 |
 
 Bodies, a man of 1754 mm and 78 kg and a woman of 1625 mm and 63 kg:
 
@@ -520,5 +521,6 @@ through automatic summaries of the papers, not copied by hand from their pages. 
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Heads and faces of 3,997 people at work: Z. Zhuang and B. Bradtmiller (2005), table VI ([NIOSH](https://stacks.cdc.gov/view/cdc/190020/cdc_190020_DS1.pdf)). Kenyans beside white North Americans: Virdi and others 2019 ([article](https://www.springermedizin.de/normative-anthropometry-and-proportions-of-the-kenyan-african-fa/16501568)). A hundred adults of southern Spain ([PMC6714104](https://pmc.ncbi.nlm.nih.gov/articles/PMC6714104)). Between the eyes, 22,638 people of many studies ([PMC9029890](https://pmc.ncbi.nlm.nih.gov/articles/PMC9029890)). Eyes of 300 south Indians ([PMC3482776](https://pmc.ncbi.nlm.nih.gov/articles/PMC3482776)). Foreheads of 297 people of Jazan ([Open Dentistry Journal](https://www.opendentistryjournal.com/VOLUME/20/ELOCATOR/e18742106428778/FULLTEXT/)).
+- Ears: Nepalese adults ([PMC7580430](https://pmc.ncbi.nlm.nih.gov/articles/PMC7580430)); 671 Swiss adults by CT, found with PubMed (Schulz and others 2024, [doi 10.4329/wjr.v16.i12.760](https://doi.org/10.4329/wjr.v16.i12.760)).
 - Feet by country, Australia's among them: [Health Scope](https://brieflands.com/journals/healthscope/articles/14063).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
