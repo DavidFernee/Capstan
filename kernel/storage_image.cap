@@ -1,0 +1,108 @@
+// Storage that survives a restart (docs/schooner/RFC-schooner-storage.md): the image that tests/helm/storage.py builds, boots,
+// stops at any moment and boots again. One program saves its work, one that has storage too tries to reach the first
+// one's, and one that has none tries to get some.
+//
+// The key here is the test's, from a file that it makes. A real machine's must come from its hardware (RFC section 5).
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int STORAGE = 0;
+const int SAVER = 1;
+const int HOSTILE = 2;
+const int STRANGER = 3;
+const int END = 90000000;               // microseconds
+const int SEACHEST_PAGES = 76800;       // the storage program's memory: its noise source alone uses 64 MiB
+const int PC_CHIP = 256;                // pages
+const int ARM_CHIP = 16384;
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: PC_CHIP, safety_time: 100, control_time: 100, planning_time: 9700, network_time: 100, front_time: 0
+    };
+    if (machine_arm() != 0) { p.chip = ARM_CHIP; }
+    p.programs.push(new PlanProgram{role: Role.Storage, budget: 6000, period: 10000, memory: SEACHEST_PAGES, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 1000, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1000, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1000, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.links.push(new PlanLink{program: SAVER, door: Door.Store});
+    p.links.push(new PlanLink{program: HOSTILE, door: Door.Store});
+    p.areas.push(new PlanArea{program: SAVER, owner: 1, blocks: 16});
+    p.areas.push(new PlanArea{program: HOSTILE, owner: 2, blocks: 4});
+    return p;
+}
+
+string name_of(int i) {
+    if (i == STORAGE) { return "keeper"; }
+    if (i == SAVER) { return "saver"; }
+    if (i == HOSTILE) { return "hostile"; }
+    return "stranger";
+}
+
+int watch(Live l) {
+    List<bool> told = new List<bool>(l.programs.len(), false);
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        if (i >= 0) {
+            Running r = l.programs[i];
+            int first = register_of(r, REG_RDI);
+            if (register_of(r, REG_RAX) == 1) {
+                say(name_of(i), program_text(r.loaded, first));
+                flush();                    // before the power can go
+            }
+            set_register(r, REG_RAX, 0);
+        }
+        bool all = true;
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING && !told[k]) {
+                println(name_of(k) + " stopped: " + int_to_str(l.ended[k]));
+                told[k] = true;
+            }
+            all = all && (told[k] || k == STORAGE);
+        }
+        if (all || told[STORAGE]) { break; }
+    }
+    println("storage image: done");
+    return 0;
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(storage_program_image());
+    images.push(storage_saver_image());
+    images.push(storage_hostile_image());
+    images.push(storage_stranger_image());
+    List<int> key = new List<int>();
+    match (start_planned(p, images)) {
+        case Programs(_all) {
+            println("it started without a key");
+            return 1;
+        }
+        case Not(why) { println("without a key: " + why); }
+    }
+    for (int i = 0; i < 4; i += 1) { key.push(test_key_word(i)); }
+    if (let system = started(p)) {
+        match (start_with_key(p, images, key)) {
+            case Programs(programs) { return watch(live_new(system, p, programs)); }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

@@ -1,0 +1,69 @@
+// Reading calls and printing answers, for tests/net/parts.cap and tests/net/talk.cap. For tests only.
+//
+// A call is a letter, the number of its arguments, and each argument as four bytes of length and its
+// bytes. Everything printed is numbers.
+
+export struct Call {
+    Bytes what;
+    List<Bytes> args;
+}
+
+// The next call, or one that is nothing at the end.
+export Call next_call() {
+    if (let head = read_bytes(2)) {
+        Bytes h = bytes_of_text(head);
+        if (h.len() < 2) { return new Call{what: bytes(""), args: new List<Bytes>()}; }
+        List<Bytes> a = new List<Bytes>();
+        for (ByteInt i = 0; i < h.at(1); i += 1) {
+            if (let one = part_read(2097152)) { a.push(one); } else { return new Call{what: bytes(""), args: new List<Bytes>()}; }
+        }
+        return new Call{what: h.slice(0, 1), args: a};
+    }
+    return new Call{what: bytes(""), args: new List<Bytes>()};
+}
+
+Bytes? part_read(int most) {
+    ByteInt long = 0;
+    for (int i = 0; i < 4; i += 1) {
+        if (let b = read_bytes(1)) { long = (long << 8) | bytes_of_text(b).at(0); } else { return none; }
+    }
+    if (long > most) { return none; }
+    ByteBuffer out = byte_buffer(0);
+    while (out.len() < long) {
+        if (let b = read_bytes(1)) { out.append(bytes_of_text(b)); } else { return none; }
+    }
+    return out.freeze();
+}
+
+export void show(Bytes b) {
+    print(" x");
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        print(".");
+        print(int_to_str(b.at(i)));
+    }
+}
+
+export void number(ByteInt n) {
+    print(" ");
+    print(int_to_str(n));
+}
+
+export void truth(Tainted bool b) {
+    if (b) { print(" 1"); } else { print(" 0"); }
+}
+
+export void maybe(Bytes? b) {
+    if (let it = b) { show(it); } else { print(" none"); }
+}
+
+export Bytes arg(List<Bytes> a, int i) {
+    if (i < a.len()) { return a[i]; }
+    return bytes("");
+}
+
+export ByteInt eight(List<Bytes> a, int i) {
+    ByteInt n = 0;
+    Bytes b = arg(a, i);
+    for (ByteInt k = 0; k < b.len() && k < 8; k += 1) { n = (n << 8) | b.at(k); }
+    return n;
+}

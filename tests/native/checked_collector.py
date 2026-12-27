@@ -3,7 +3,7 @@
 
 usage: checked_collector.py ROOT CAPSTANC WORKDIR
 
-1. Raw memory (rt_peek, rt_poke, rt_zero) is used only by the functions the section
+1. Raw memory (rt_peek, rt_poke, rt_zero, rt_actor_copy) is used only by the functions the section
    names: every other function in rt.cap reaches memory through a checked accessor.
 2. Fault injection: each mutation below plants one collector bug in a copy of rt.cap.
    The program built with it must stop with status 101 and the expected message,
@@ -17,7 +17,7 @@ import sys
 
 RAW_USERS = {
     # the intrinsics' own declarations
-    "rt_peek", "rt_poke", "rt_zero",
+    "rt_peek", "rt_poke", "rt_zero", "rt_atomic_cas", "rt_atomic_add", "rt_atomic_swap", "rt_atomic_fence",
     # accessors, one region each
     "rt_word", "rt_set_word", "rt_in_heap", "rt_hword", "rt_set_hword", "rt_bitmap_at",
     "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
@@ -25,6 +25,14 @@ RAW_USERS = {
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
     "rt_safepoint", "rt_sweep", "rt_clear_marks",
+    # the actor runtime's own memory (concurrency step N2)
+    "rt_area_word", "rt_actor_set", "rt_actor_start", "rt_actor_reserve", "rt_actor_wipe", "rt_actor_heap_end",
+    # and a message on its way (step N3)
+    "rt_actor_copy", "rt_actor_pack_set", "rt_actor_pack_word", "rt_actor_pack_ref", "rt_actor_pack_drop", "rt_actor_pack_copy", "rt_actor_unpack",
+    # the lock on it, the claim on a heap, and a new thread's own words (step N4)
+    "rt_world_lock", "rt_world_unlock", "rt_quota_more", "rt_actor_worker_new", "rt_actor_worker_start", "rt_actor_threads_end",
+    # words that all threads share, in the first copy of the fixed words
+    "rt_seachest_process_flags", "rt_seachest_jitter_steps", "rt_actor_stdin_left",
 }
 
 PROGRAM = """
@@ -161,7 +169,7 @@ MUTATIONS = [
 ]
 
 FN = re.compile(r"^(?:export )?[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
-RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero)\(")
+RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero|rt_actor_copy|rt_atomic_\w+)\(")
 
 
 def raw_users(text):

@@ -1,0 +1,211 @@
+// Schooner: a network card of the NE2000 kind, for the one program that has its registers.
+//
+// This kind has memory of its own, 48 KiB, and everything goes in and out through one register. It cannot reach the
+// computer's memory, so a card that misbehaves can give wrong frames, and nothing else. What it says is checked: a
+// frame that does not fit, or a place that is not in its own memory, has the card set up again from the beginning.
+import "helm/ask.cap";
+import "helm/wire.cap";
+
+const int CR = 0;                       // the command register, in every set of the others
+const int CR_STOP = 33;                 // stopped
+const int CR_START = 34;                // running
+const int CR_SEND = 38;                 // ... and sending
+const int CR_READ = 10;                 // take bytes out of the card's memory
+const int CR_WRITE = 18;                // put bytes into it
+const int CR_SECOND = 64;               // the second set of registers
+const int CR_BUSY = 4;                  // it is sending
+const int RING_FIRST = 1;               // registers of the first set
+const int RING_END = 2;
+const int RING_READ = 3;
+const int SEND_FROM = 4;
+const int SEND_BYTES = 5;               // and 6
+const int EVENTS = 7;
+const int EVENTS_MOVED = 64;            // all bytes went through
+const int EVENTS_RESET = 128;
+const int EVENTS_FULL = 16;             // frames were lost because the ring was full
+const int AT = 8;                       // and 9
+const int COUNT = 10;                   // and 11
+const int LISTENS_TO = 12;
+const int SENDS_HOW = 13;
+const int WIDTH = 14;
+const int INTERRUPTS = 15;
+const int ADDRESS = 1;                  // registers of the second set: 1 to 6,
+const int RING_WRITE = 7;
+const int GROUPS = 8;                   // ... and 8 to 15
+const int FRAMES = 16;
+const int RESET = 31;
+
+const int SEND_PAGE = 64;               // the card's memory, in pages of 256 bytes: six for the frame that is sent,
+const int FIRST_PAGE = 70;              // ... and a ring for those that come
+const int END_PAGE = 128;
+const int PATIENCE = 200000;            // looks at a card that is busy
+
+export struct Card {
+    int address;                        // 48 bits, the first byte lowest
+    int next;                           // the page of the ring to read next
+    bool works;
+    int again;                          // how often it was set up again
+}
+
+// The program's card, set up.
+export Card card_open() {
+    Card c = new Card{address: 0, next: FIRST_PAGE + 1, works: false, again: 0};
+    card_set_up(c);
+    return c;
+}
+
+// Look until all these bits of the events are there.
+bool wait_for(int bits) {
+    for (int i = 0; i < PATIENCE; i += 1) { if ((schooner_card(EVENTS) & bits) == bits) { return true; } }
+    return false;
+}
+
+void card_set_up(Card c) {
+    c.works = false;
+    schooner_set_card(RESET, schooner_card(RESET));
+    if (!wait_for(EVENTS_RESET)) { return; }
+    schooner_set_card(CR, CR_STOP);
+    schooner_set_card(WIDTH, 73);               // 16 bits at a time, and not on its own
+    schooner_set_card(COUNT, 0);
+    schooner_set_card(COUNT + 1, 0);
+    schooner_set_card(LISTENS_TO, 32);          // to nothing yet
+    schooner_set_card(SENDS_HOW, 2);            // to itself
+    schooner_set_card(RING_FIRST, FIRST_PAGE);
+    schooner_set_card(RING_END, END_PAGE);
+    schooner_set_card(RING_READ, FIRST_PAGE);
+    schooner_set_card(EVENTS, 255);
+    schooner_set_card(INTERRUPTS, 0);
+    // Its address lies at the beginning of its memory, each byte twice.
+    List<int> kept = new List<int>(4, 0);
+    if (!take_out(0, 4, kept)) { return; }
+    int address = 0;
+    for (int i = 5; i >= 0; i -= 1) { address = (address << 8) | ((kept[i / 2] >>> (16 * (i % 2))) & 255); }
+    if (address == 0 || (address & 1) == 1) { return; }     // nobody's, or a group's
+    c.address = address;
+    schooner_set_card(CR, CR_STOP + CR_SECOND);
+    for (int i = 0; i < 6; i += 1) { schooner_set_card(ADDRESS + i, (address >>> (8 * i)) & 255); }
+    for (int i = 0; i < 8; i += 1) { schooner_set_card(GROUPS + i, 255); }
+    schooner_set_card(RING_WRITE, FIRST_PAGE + 1);
+    c.next = FIRST_PAGE + 1;
+    schooner_set_card(CR, CR_START);
+    schooner_set_card(SENDS_HOW, 0);
+    schooner_set_card(LISTENS_TO, 8);           // to its own address and to groups, for which IPv6 needs no broadcast
+    c.works = true;
+}
+
+void set_up_again(Card c) {
+    c.again += 1;
+    card_set_up(c);
+}
+
+void point_at(int at, int bytes, int command) {
+    schooner_set_card(EVENTS, EVENTS_MOVED);
+    schooner_set_card(AT, at & 255);
+    schooner_set_card(AT + 1, at / 256);
+    schooner_set_card(COUNT, bytes & 255);
+    schooner_set_card(COUNT + 1, bytes / 256);
+    schooner_set_card(CR, command);
+}
+
+// Take so many words of 32 bits from the card's memory, the first at byte `at`.
+bool take_out(int at, int words, List<int> into) {
+    point_at(at, 4 * words, CR_READ);
+    for (int i = 0; i < words; i += 1) { into[i] = schooner_card(FRAMES); }
+    return wait_for(EVENTS_MOVED);
+}
+
+// Whether a frame may pass: it is IPv6.
+Tainted bool passes(Tainted int second_word) { return ((second_word >>> 32) & 65535) == 56710; }      // 86 dd
+
+// Send a frame of so many bytes. Its sender must be this card.
+export int card_send(Card c, List<Tainted int> words, int bytes) {
+    if (!c.works) { return WIRE_BROKEN; }
+    if (bytes < 14 || bytes > WIRE_MOST || words.len() < (bytes + 7) / 8) { return WIRE_REFUSED; }
+    if ((words[0] >>> 48) != (c.address & 65535) || (words[1] & 4294967295) != (c.address >>> 16) || !passes(words[1])) { return WIRE_REFUSED; }
+    int looks = 0;
+    while ((schooner_card(CR) & CR_BUSY) != 0) {
+        looks += 1;
+        if (looks > PATIENCE) {
+            set_up_again(c);
+            return WIRE_BROKEN;
+        }
+    }
+    int whole = bytes;
+    if (whole < WIRE_LEAST) { whole = WIRE_LEAST; }
+    int halves = (whole + 3) / 4;
+    point_at(SEND_PAGE * 256, 4 * halves, CR_WRITE);
+    for (int i = 0; i < halves; i += 1) {
+        Tainted int v = 0;
+        if (4 * i < bytes) { v = (words[i / 2] >>> (32 * (i % 2))) & 4294967295; }
+        schooner_set_card(FRAMES, v);
+    }
+    if (!wait_for(EVENTS_MOVED)) {
+        set_up_again(c);
+        return WIRE_BROKEN;
+    }
+    schooner_set_card(SEND_FROM, SEND_PAGE);
+    schooner_set_card(SEND_BYTES, whole & 255);
+    schooner_set_card(SEND_BYTES + 1, whole / 256);
+    schooner_set_card(CR, CR_SEND);
+    return WIRE_DONE;
+}
+
+// The next frame that may pass: its words go to `into`, from the first on, and the result is its bytes. 0 if none has come. Frames
+// that may not pass are dropped, but never more at once than the ring can hold.
+export int card_next(Card c, List<Tainted int> into) {
+    if (!c.works) { return 0; }
+    if ((schooner_card(EVENTS) & EVENTS_FULL) != 0) {
+        set_up_again(c);
+        return 0;
+    }
+    for (int n = 0; n < END_PAGE - FIRST_PAGE; n += 1) {
+        schooner_set_card(CR, CR_START + CR_SECOND);
+        int newest = schooner_card(RING_WRITE);
+        schooner_set_card(CR, CR_START);
+        if (newest == c.next) { return 0; }
+        List<int> head = new List<int>(1, 0);
+        bool out = take_out(c.next * 256, 1, head);
+        int after = (head[0] >>> 8) & 255;
+        int bytes = (head[0] >>> 16) - 4;
+        // What the card says must fit a frame and the pages that the frame takes.
+        int end = c.next + (bytes + 4 + 255) / 256;
+        if (end >= END_PAGE) { end -= END_PAGE - FIRST_PAGE; }
+        int end_with_sum = c.next + (bytes + 8 + 255) / 256;
+        if (end_with_sum >= END_PAGE) { end_with_sum -= END_PAGE - FIRST_PAGE; }
+        if (!out || bytes < 14 || bytes > WIRE_MOST + 4 || (after != end && after != end_with_sum)) {
+            set_up_again(c);
+            return 0;
+        }
+        if (bytes > WIRE_MOST) { bytes = WIRE_MOST; }       // some cards count the sum behind the frame
+        bool taken = take_frame(c.next * 256 + 4, bytes, into);
+        c.next = after;
+        int read = after - 1;
+        if (read < FIRST_PAGE) { read = END_PAGE - 1; }
+        schooner_set_card(RING_READ, read);
+        if (!taken) {
+            set_up_again(c);
+            return 0;
+        }
+        if (passes(into[1])) { return bytes; }
+    }
+    return 0;
+}
+
+// Take a frame out of the ring, whose end leads back to its beginning.
+bool take_frame(int at, int bytes, List<Tainted int> into) {
+    int halves = (bytes + 3) / 4;
+    int before_end = (END_PAGE * 256 - at) / 4;
+    if (before_end > halves) { before_end = halves; }
+    List<int> first = new List<int>(before_end, 0);
+    List<int> second = new List<int>(halves - before_end, 0);
+    if (!take_out(at, before_end, first)) { return false; }
+    if (second.len() > 0 && !take_out(FIRST_PAGE * 256, second.len(), second)) { return false; }
+    for (int i = 0; i < (bytes + 7) / 8; i += 1) { into[i] = 0; }
+    for (int i = 0; i < halves; i += 1) {
+        int v = 0;
+        if (i < before_end) { v = first[i]; } else { v = second[i - before_end]; }
+        if (i == halves - 1 && bytes % 4 != 0) { v = v & ((1 << (8 * (bytes % 4))) - 1); }
+        into[i / 2] = into[i / 2] | wrapping_shl(v, 32 * (i % 2));
+    }
+    return true;
+}

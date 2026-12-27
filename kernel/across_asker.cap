@@ -1,0 +1,29 @@
+// An honest program for tests/helm/across.py: it asks a service on its own core and one on the other in turn, with messages of
+// every size, and looks at each word that comes back. Then it tells one of them something and does not wait for an answer.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int TIMES = 24;
+
+int content(int n, int i) { return wrapping_mul(n * 1000 + i + 1, 6364136223846793005); }
+
+int size_of(int n) { return n * 59 % MESSAGE_MOST; }
+
+int main() {
+    int right = 0;
+    int wrong = 0;
+    int me = 0;
+    for (int n = 0; n < TIMES; n += 1) {
+        int door = door_number(Door.Ask);
+        if (n % 2 == 1) { door = door_number(Door.Internet); }
+        int count = size_of(n);
+        for (int i = 0; i < count; i += 1) { schooner_set_word(i, content(n, i)); }
+        bool good = call(door, count) == SAID_DONE && schooner_word(MESSAGE_COUNT) == count + 1;
+        for (int i = 0; i < count; i += 1) { good = good && schooner_word(i) == wrapping_add(wrapping_mul(content(n, i), 3), i); }
+        if (n == 0) { me = schooner_word(count); }
+        good = good && schooner_word(count) == me;
+        if (good) { right += 1; } else { wrong += 1; }
+    }
+    println("program " + int_to_str(me - 1) + ": " + int_to_str(right) + " right, " + int_to_str(wrong) + " wrong");
+    return 0;
+}

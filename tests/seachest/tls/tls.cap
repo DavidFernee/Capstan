@@ -1,0 +1,63 @@
+// Lets check.py use Seachest's TLS 1.3 service one step at a time. For tests only.
+//
+// Build with tests/net/calls.cap and lib/seachest/api.cap.
+
+List<Tainted int> list_of(Bytes b) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (ByteInt i = 0; i < b.len(); i += 1) { out.push(text_byte(taint_char(b.at(i)), 0)); }
+    return out;
+}
+
+void tell(SeachestBytes r) {
+    match (r) {
+        case Ok(b, approved) {
+            maybe(bytes_of_list(b));
+            truth(approved);
+        }
+        case Error(_why) { print(" no"); }
+    }
+}
+
+int main() {
+    SeachestModule m = seachest_open();
+    List<SeachestTls> open = new List<SeachestTls>();
+    while (true) {
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        List<Bytes> a = c.args;
+        if (c.what == bytes("O")) {
+            match (seachest_tls_start(m)) {
+                case Ok(t, approved) {
+                    open.clear();
+                    open.push(t);
+                    truth(approved);
+                }
+                case Error(_why) { print(" no"); }
+            }
+        }
+        if (open.len() == 1) { step(open[0], c.what, a); }
+        println("");
+        flush();
+    }
+}
+
+int group_of(Bytes b) {
+    if (b == bytes("256")) { return SEACHEST_TLS_P256; }
+    if (b == bytes("384")) { return SEACHEST_TLS_P384; }
+    if (b == bytes("both")) { return SEACHEST_TLS_HYBRID; }
+    return 29;
+}
+
+void step(SeachestTls t, Bytes what, List<Bytes> a) {
+    if (what == bytes("K")) { tell(seachest_tls_share(t, group_of(arg(a, 0)))); }
+    if (what == bytes("A")) { truth(seachest_tls_agree(t, group_of(arg(a, 0)), list_of(arg(a, 1)), list_of(arg(a, 2)))); }
+    if (what == bytes("V")) { truth(seachest_tls_server_finished(t, list_of(arg(a, 0)), list_of(arg(a, 1)))); }
+    if (what == bytes("F")) { tell(seachest_tls_finished(t, list_of(arg(a, 0)))); }
+    if (what == bytes("P")) { truth(seachest_tls_application(t, list_of(arg(a, 0)))); }
+    if (what == bytes("U")) { truth(seachest_tls_update(t, true)); }
+    if (what == bytes("N")) { truth(seachest_tls_update(t, false)); }
+    if (what == bytes("D")) { truth(seachest_tls_update_due(t)); }
+    if (what == bytes("S")) { tell(seachest_tls_seal(t, list_of(arg(a, 0)))); }
+    if (what == bytes("R")) { tell(seachest_tls_open(t, list_of(arg(a, 0)))); }
+    if (what == bytes("C")) { seachest_tls_close(t); }
+}

@@ -1,0 +1,21 @@
+// Run only in a logging build (see tests/run.sh): Schooner's authority theorems are re-derived by the
+// checker that shares no code with the kernel, and what it derived is the kernel's statement.
+import "authority.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+bool rederived(Thm? theorem) {
+    if (let th = theorem) {
+        Replay st = replay_new();
+        return replay_cert(st, serialise(th, 0), "th") == "ok" && replay_statement(st, "th") == thm_statement(th);
+    }
+    return false;
+}
+
+test "replay: authority stays within each role" {
+    assert(hol_logging());
+    assert(rederived(authority_theory().within));
+}
+
+test "replay: only one program reaches the motors" { assert(rederived(authority_theory().only)); }

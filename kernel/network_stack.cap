@@ -1,0 +1,527 @@
+// Schooner: the network program (docs/schooner/RFC-schooner-network-plan.md). It alone may ask the card's program for frames, and it
+// alone has the list of sites. It fetches what other programs ask for, over IPv6, TCP and TLS 1.3 to port 443, and gives them
+// the site's answer or a reason. The protocols are lib/net's, whose claims are in docs/net/SECURITY-PROOF.md.
+//
+// Which sites a program may reach follows from the badge on its request, which the kernel sets, and from the plan: helm/reach.cap has the whole
+// rule. The name it allowed is the one that is looked up and that the certificate must have. A program is told nothing of the others.
+//
+// Names are asked of the one directory that the plan names, over HTTPS (RFC 8484), at the address that the plan gives.
+//
+// Built with lib/net/{wire,packet,tcp,names,tls_keys,certificate,tls,http,exchange}.cap, lib/std/text.cap, lib/seachest/api.cap and a file that
+// gives network_roots(), whose word is taken for who a site is, and network_date(), the date when the machine started in seconds since 1970. That
+// date is set by hand: Schooner has no other yet.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/wire.cap";
+import "helm/internet.cap";
+import "helm/reach.cap";
+
+const int MOST_AT_ONCE = 4;                 // programs that wait for an answer at one time: each connection may keep some megabytes
+const int LONGEST = 60000;                  // milliseconds for an answer, looking up the name included
+const int LINGER = 3000;                    // ... for a last word after it
+const int KNOWN_FOR = 300;                  // seconds that a site's address is remembered for the program that asked
+const int FRAMES_A_TURN = 16;
+const int ASKS_A_TURN = 8;
+
+// What a program has asked for. stage: 0 nothing, 1 its body is coming, 2 looking up the name, 3 asking the site, 4 answered, 5 refused.
+struct Asker {
+    int badge;
+    int start;                              // how often the program was started again: nothing goes from one start to the next
+    int stage;
+    int way;
+    int kind;
+    Bytes site;
+    Bytes path;
+    ByteBuffer body;
+    int body_long;
+    int most;
+    ByteInt began;                          // milliseconds
+    NetExchange? running;
+    int port;
+    int status;
+    Bytes answer;
+    Bytes? body_kind;                       // what the site said that the answer is, and where it said to ask instead; none if that is no good
+    Bytes? place;
+    string why;
+    Bytes known;                            // the name whose addresses are kept, and until when, in milliseconds
+    List<NetAddressFound> addresses;
+    ByteInt known_until;
+}
+
+struct Ending { NetExchange exchange; int badge; int port; ByteInt until; }
+
+// Where the machine is, as the plan says: addresses of 16 bytes, the router's card of 6.
+struct Where { Bytes own; Bytes router_card; Bytes directory; Bytes directory_address; int browser; int visitor; }
+
+struct Stack {
+    SeachestModule module;
+    Where place;
+    ByteInt date;                           // when the machine started, in seconds since 1970
+    List<NetRoot> roots;
+    Bytes card;
+    Reach reach;                            // which sites each program may reach
+    List<Asker> askers;
+    List<Ending> endings;                   // connections whose answer is there, and that are being closed
+}
+
+ByteInt now_ms() { return time_now() / 1000; }
+
+// ---- Frames ----
+
+void send_frame(Bytes? frame) {
+    if (let f = frame) {
+        List<Tainted int> words = new List<Tainted int>();
+        for (ByteInt p = 0; p < f.len(); p += 8) {
+            Tainted int w = 0;
+            for (ByteInt k = 7; k >= 0; k -= 1) {
+                w = wrapping_shl(w, 8);
+                if (p + k < f.len()) { w = w | text_byte(taint_char(f.at(p + k)), 0); }
+            }
+            words.push(w);
+        }
+        // A frame that is lost here is sent again, as one that is lost on the way.
+        if (let long = validate_int(int_to_str(word_of(f.len())))) { wire_send(words, long); }
+    }
+}
+
+Bytes frame_of(List<Tainted int> words, int long) {
+    ByteBuffer out = byte_buffer(0);
+    for (int i = 0; i < long; i += 1) { out.push((words[i / 8] >>> (8 * (i % 8))) & 255); }
+    return out.freeze();
+}
+
+// ---- Connections ----
+
+bool port_free(Stack s, int port) {
+    for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].port == port) { return false; } }
+    for (int i = 0; i < s.endings.len(); i += 1) { if (s.endings[i].port == port) { return false; } }
+    return true;
+}
+
+// A connection of a's to one address of host, with this to say. Nothing is running if it cannot be.
+void begin(Stack s, Asker a, Bytes host, Bytes to, Bytes say, int most, bool bare) {
+    a.running = none;
+    a.port = 0;
+    for (int n = 0; n < 4; n += 1) {
+        match (seachest_random(s.module, 6)) {
+            case Ok(chance, _approved) {
+                int port = 49152 + number_of(chance, 0, 2) % 16384;
+                if (!port_free(s, port)) { continue; }
+                ByteInt today = net_date(s.date + time_now() / 1000000);
+                a.running = net_exchange_open(s.module, host, s.roots, today, to, port, number_of(chance, 2, 6), say, most, bare).exchange;
+                a.port = port;
+                return;
+            }
+            case Error(_why) { return; }
+        }
+    }
+}
+
+int number_of(List<Tainted int> chance, int from, int to) {
+    int n = 0;
+    for (int i = from; i < to; i += 1) { if (let b = validate_int(int_to_str(chance[i]))) { n = (n << 8) | (b & 255); } }
+    return n;
+}
+
+void refuse(Asker a, string why) {
+    a.stage = 5;
+    a.why = why;
+}
+
+// Ask the directory for the site's addresses, or the site itself if they are known.
+void look_up(Stack s, Asker a) {
+    if (a.known == a.site && now_ms() < a.known_until && a.addresses.len() > 0) {
+        ask_site(s, a);
+        return;
+    }
+    a.stage = 2;
+    if (let question = net_dns_question(a.site)) {
+        List<NetHeader> more = new List<NetHeader>();
+        more.push(new NetHeader{name: bytes("content-type"), value: bytes("application/dns-message")});
+        more.push(new NetHeader{name: bytes("accept"), value: bytes("application/dns-message")});
+        if (let say = net_http_request(bytes("POST"), s.place.directory, bytes("/dns-query"), more, question)) {
+            begin(s, a, s.place.directory, s.place.directory_address, say, 65535, false);
+            if (let _e = a.running) { return; }
+        }
+    }
+    refuse(a, "no connection to be had");
+}
+
+void ask_site(Stack s, Asker a) {
+    a.stage = 3;
+    List<NetHeader> more = new List<NetHeader>();
+    if (a.kind == BODY_JSON) { more.push(new NetHeader{name: bytes("content-type"), value: bytes("application/json")}); }
+    if (a.kind == BODY_BYTES) { more.push(new NetHeader{name: bytes("content-type"), value: bytes("application/octet-stream")}); }
+    Bytes way = bytes("GET");
+    if (a.way == WAY_HEAD) { way = bytes("HEAD"); }
+    if (a.way == WAY_POST) { way = bytes("POST"); }
+    if (let say = net_http_request(way, a.site, a.path, more, a.body.freeze())) {
+        begin(s, a, a.site, a.addresses[0].address, say, a.most, a.way == WAY_HEAD);
+        if (let _e = a.running) { return; }
+        refuse(a, "no connection to be had");
+        return;
+    }
+    refuse(a, "a request that cannot be sent");
+}
+
+// The connection has done its work, but may have a last word to send. A program has one such at most, so that it can't fill the memory by asking often.
+void let_go(Stack s, Asker a) {
+    if (let e = a.running) {
+        List<Ending> left = new List<Ending>();
+        for (int i = 0; i < s.endings.len(); i += 1) { if (s.endings[i].badge != a.badge) { left.push(s.endings[i]); } else { net_exchange_drop(s.endings[i].exchange); } }
+        left.push(new Ending{exchange: e, badge: a.badge, port: a.port, until: now_ms() + LINGER});
+        s.endings = left;
+    }
+    a.running = none;
+    a.port = 0;
+}
+
+// What a header says, whole or not at all: empty if it is not there, none if it is too long or has other than visible characters and spaces.
+Bytes? said_well(NetHeaderFound h, int longest) {
+    if (!h.found) { return bytes(""); }
+    if (h.value.len() > longest) { return none; }
+    for (ByteInt i = 0; i < h.value.len(); i += 1) { if (h.value.at(i) < 32 || h.value.at(i) > 126) { return none; } }
+    return h.value;
+}
+
+// What a running connection has come to.
+void step(Stack s, Asker a) {
+    if (let e = a.running) {
+        if (now_ms() > a.began + LONGEST) {
+            net_exchange_drop(e);
+            a.running = none;
+            a.port = 0;
+            refuse(a, "no answer in time");
+            return;
+        }
+        if (net_exchange_is_refused(e)) {
+            let_go(s, a);
+            if (a.stage == 2) { refuse(a, "the directory: " + net_exchange_why(e)); } else { refuse(a, net_exchange_why(e)); }
+            return;
+        }
+        if (!net_exchange_is_whole(e)) { return; }
+        ByteInt status = net_exchange_status(e);
+        Bytes body = net_exchange_take(e);
+        Bytes? body_kind = said_well(net_exchange_header(e, bytes("content-type")), ABOUT_LONGEST_KIND);
+        Bytes? place = bytes("");
+        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) { place = said_well(net_exchange_header(e, bytes("location")), INTERNET_PART); }
+        let_go(s, a);
+        if (a.stage == 2) {
+            if (status != 200) { refuse(a, "the directory could not say"); return; }
+            NetAddresses found = net_dns_open(body, a.site);
+            if (found.refused != "") { refuse(a, found.refused); return; }
+            if (found.found.len() == 0) { refuse(a, "no address for this site"); return; }
+            a.addresses = found.found;
+            a.known = a.site;
+            a.known_until = now_ms() + KNOWN_FOR * 1000;
+            ask_site(s, a);
+            return;
+        }
+        a.stage = 4;
+        a.status = 0;
+        if (let n = validate_int(int_to_str(word_of(status)))) { a.status = n; }
+        a.answer = body;
+        a.body_kind = body_kind;
+        a.place = place;
+    }
+}
+
+// Send all that a connection has to send now. Returns whether that was anything.
+bool send_all(Stack s, NetExchange e) {
+    bool any = false;
+    for (int n = 0; n < 64; n += 1) {
+        if (let g = net_exchange_next(e, now_ms()).segment) {
+            send_frame(net_segment_frame(s.card, s.place.router_card, s.place.own, net_exchange_to(e), g));
+            any = true;
+        } else { return any; }
+    }
+    return any;
+}
+
+// Hand a frame to the connection that it is for, if there is one. Anything else gets no answer, but for a router that asks for this machine.
+void take_frame(Stack s, Bytes frame) {
+    if (let p = net_packet_open(frame, s.card, s.place.router_card, s.place.own).packet) {
+        send_frame(net_neighbour_answer(p, s.card, s.place.router_card, s.place.own));
+        if (let g = net_segment_open(p).segment) {
+            if (g.from_port != 443) { return; }
+            for (int i = 0; i < s.askers.len(); i += 1) {
+                if (let e = s.askers[i].running) { if (g.to_port == s.askers[i].port && p.from == net_exchange_to(e)) { net_exchange_arrived(e, g, now_ms()); } }
+            }
+            for (int i = 0; i < s.endings.len(); i += 1) {
+                NetExchange e = s.endings[i].exchange;
+                if (g.to_port == s.endings[i].port && p.from == net_exchange_to(e)) { net_exchange_arrived(e, g, now_ms()); }
+            }
+        }
+    }
+}
+
+// ---- What programs ask ----
+
+int running(Stack s) {
+    int n = 0;
+    for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].stage == 1 || s.askers[i].stage == 2 || s.askers[i].stage == 3) { n += 1; } }
+    return n;
+}
+
+void forget(Asker a) {
+    if (let e = a.running) { net_exchange_drop(e); }
+    a.running = none;
+    a.port = 0;
+    a.stage = 0;
+    a.answer = bytes("");
+    a.body_kind = none;
+    a.place = none;
+    a.body = byte_buffer(0);
+    a.why = "";
+}
+
+int new_ask(Stack s, Asker a, int count) {
+    if (count < INTERNET_ASK_WORDS) { return INTERNET_REFUSED; }
+    int way = schooner_word(1);
+    int site_long = schooner_word(2);
+    int path_long = schooner_word(3);
+    int body_long = schooner_word(4);
+    int most = schooner_word(5);
+    int kind = schooner_word(6);
+    if (way < WAY_GET || way > WAY_POST || kind < BODY_NONE || kind > BODY_BYTES) { return INTERNET_REFUSED; }
+    if (site_long < 1 || site_long > PLAN_LONGEST_SITE || path_long < 1 || path_long > INTERNET_LONGEST_PATH) { return INTERNET_REFUSED; }
+    if (body_long < 0 || body_long > INTERNET_LONGEST_BODY || most < 0 || most > INTERNET_LONGEST_ANSWER) { return INTERNET_REFUSED; }
+    if (way != WAY_POST && (body_long > 0 || kind != BODY_NONE)) { return INTERNET_REFUSED; }
+    if (count != INTERNET_ASK_WORDS + (site_long + path_long + 7) / 8) { return INTERNET_REFUSED; }
+    Bytes names = get_bytes(INTERNET_ASK_WORDS, site_long + path_long);
+    Bytes site = names.slice(0, site_long);
+    if (reach_allows(s.reach, a.badge, a.start, site)) {
+        forget(a);
+        if (running(s) >= MOST_AT_ONCE) { return INTERNET_BUSY; }
+        a.stage = 1;
+        a.way = way;
+        a.kind = kind;
+        a.site = site;
+        a.path = names.slice(site_long, site_long + path_long);
+        a.body_long = body_long;
+        a.most = most;
+        a.began = now_ms();
+        return INTERNET_DONE;
+    }
+    return INTERNET_REFUSED;
+}
+
+int more_body(Asker a, int count) {
+    if (a.stage != 1 || count < INTERNET_PART_WORDS) { return INTERNET_REFUSED; }
+    int long = schooner_word(2);
+    if (schooner_word(1) != a.body.len() || long < 1 || long > INTERNET_PART || a.body.len() + long > a.body_long || count != INTERNET_PART_WORDS + (long + 7) / 8) { return INTERNET_REFUSED; }
+    a.body.append(get_bytes(INTERNET_PART_WORDS, long));
+    return INTERNET_DONE;
+}
+
+// Nothing that it asked for, got or looked up is there any more.
+void begin_again(Asker a, int start) {
+    forget(a);
+    a.start = start;
+    a.known = bytes("");
+    a.addresses = new List<NetAddressFound>();
+    a.known_until = 0;
+}
+
+// Answer one message of the desktop: a site that a person approved for one start of the visitor.
+void approve(Stack s) {
+    int count = schooner_word(MESSAGE_COUNT);
+    int start = schooner_word(0);
+    int long = schooner_word(1);
+    int signed = schooner_word(2);
+    int said = INTERNET_REFUSED;
+    if (count >= APPROVE_WORDS && long >= 0 && long <= PLAN_LONGEST_SITE && signed == 0 && count == APPROVE_WORDS + (long + 7) / 8) {
+        if (long == 0) {
+            reach_take_back(s.reach);
+            said = INTERNET_DONE;
+        } else if (reach_give(s.reach, start, get_bytes(APPROVE_WORDS, long))) { said = INTERNET_DONE; }
+    } else { reach_take_back(s.reach); }
+    // Whatever the visitor had is over, also if this was no approval.
+    for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].badge == s.place.visitor) { begin_again(s.askers[i], s.askers[i].start); } }
+    schooner_set_word(0, said);
+    reply(1);
+}
+
+// Answer one message.
+void answer(Stack s) {
+    int badge = schooner_word(MESSAGE_BADGE);
+    int count = schooner_word(MESSAGE_COUNT);
+    int what = 0;
+    if (count > 0) { what = schooner_word(0); }
+    int at = 0;
+    while (at < s.askers.len() && s.askers[at].badge != badge) { at += 1; }
+    int said = INTERNET_REFUSED;
+    int words = 1;
+    int start = schooner_word(MESSAGE_START);
+    if (at < s.askers.len() && start >= s.askers[at].start) {
+        Asker a = s.askers[at];
+        if (start > a.start) { begin_again(a, start); }
+        reach_saw(s.reach, badge, start);
+        if (what == INTERNET_ASK) { said = new_ask(s, a, count); }
+        if (what == INTERNET_BODY) { said = more_body(a, count); }
+        if (what == INTERNET_FORGET) {
+            forget(a);
+            said = INTERNET_DONE;
+        }
+        if (what == INTERNET_LOOK) {
+            if (a.stage >= 1 && a.stage <= 3) { said = INTERNET_WAIT; }
+            if (a.stage == 4) {
+                said = INTERNET_DONE;
+                schooner_set_word(1, a.status);
+                schooner_set_word(2, word_of(a.answer.len()));
+                words = 3;
+            }
+            if (a.stage == 5) {
+                said = INTERNET_NOTHING;
+                Bytes why = bytes_of_text(a.why);
+                if (why.len() > 200) { why = why.slice(0, 200); }
+                schooner_set_word(1, word_of(why.len()));
+                schooner_set_word(2, 0);
+                words = INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, why, 0, why.len());
+            }
+        }
+        if (what == INTERNET_TAKE && count == 2 && a.stage == 4) {
+            int from = schooner_word(1);
+            if (from >= 0 && from < a.answer.len()) {
+                ByteInt to = net_least(a.answer.len(), from + INTERNET_PART);
+                said = INTERNET_DONE;
+                schooner_set_word(1, word_of(to - from));
+                schooner_set_word(2, 0);
+                words = INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, a.answer, from, to);
+            }
+        }
+        if (what == INTERNET_ABOUT && count == 2 && a.stage == 4 && (schooner_word(1) == ABOUT_KIND || schooner_word(1) == ABOUT_PLACE)) {
+            Bytes? about = a.body_kind;
+            if (schooner_word(1) == ABOUT_PLACE) { about = a.place; }
+            said = INTERNET_NOTHING;
+            if (let b = about) {
+                said = INTERNET_DONE;
+                schooner_set_word(1, word_of(b.len()));
+                schooner_set_word(2, 0);
+                words = INTERNET_PART_WORDS + put_bytes(INTERNET_PART_WORDS, b, 0, b.len());
+            }
+        }
+        // The whole body is there: the request goes out.
+        if (a.stage == 1 && a.body.len() == a.body_long) { a.stage = 2; }
+    }
+    schooner_set_word(0, said);
+    reply(words);
+}
+
+// ---- The program ----
+
+// One round of everything. Returns whether there was anything to do.
+bool turn(Stack s) {
+    bool any = false;
+    if (s.place.visitor != NO_WINDOW && receive_now(door_number(Door.Approve)) == SAID_DONE) {
+        approve(s);
+        any = true;
+    }
+    for (int n = 0; n < ASKS_A_TURN; n += 1) {
+        if (receive_now(door_number(Door.Internet)) != SAID_DONE) { break; }
+        answer(s);
+        any = true;
+    }
+    for (int n = 0; n < FRAMES_A_TURN; n += 1) {
+        List<Tainted int> words = new List<Tainted int>();
+        int long = wire_next(words);
+        if (long == 0) { break; }
+        take_frame(s, frame_of(words, long));
+        any = true;
+    }
+    for (int i = 0; i < s.askers.len(); i += 1) {
+        Asker a = s.askers[i];
+        bool idle = true;
+        if (let _e = a.running) { idle = false; }
+        if (a.stage == 2 && idle) { look_up(s, a); }
+        if (a.stage == 1 && now_ms() > a.began + LONGEST) { refuse(a, "the request never came whole"); }
+        if (let e = a.running) { any = send_all(s, e) || any; }
+        step(s, a);
+    }
+    List<Ending> left = new List<Ending>();
+    for (int i = 0; i < s.endings.len(); i += 1) {
+        Ending e = s.endings[i];
+        any = send_all(s, e.exchange) || any;
+        if (!net_exchange_is_closed(e.exchange) && now_ms() < e.until) { left.push(e); }
+    }
+    s.endings = left;
+    return any;
+}
+
+// The last so many bytes of n, the highest first.
+void put_number(ByteBuffer out, int n, int count) {
+    for (int i = count - 1; i >= 0; i -= 1) { out.push((n >>> (8 * i)) & 255); }
+}
+
+Bytes address_of(int high, int low) {
+    ByteBuffer out = byte_buffer(16);
+    put_number(out, high, 8);
+    put_number(out, low, 8);
+    return out.freeze();
+}
+
+Where? place_now() {
+    if (let plan = place_of_plan()) {
+        PlanNetwork p = plan.at;
+        ByteBuffer router = byte_buffer(6);
+        put_number(router, p.router, 6);
+        return new Where{own: address_of(p.own_high, p.own_low), router_card: router.freeze(), directory: bytes_of_text(p.directory), directory_address: address_of(p.directory_high, p.directory_low),
+            browser: plan.browser, visitor: plan.visitor};
+    }
+    return none;
+}
+
+Asker new_asker(int badge) {
+    return new Asker{badge: badge, start: 0, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
+        status: 0, answer: bytes(""), body_kind: none, place: none, why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0};
+}
+
+Stack? open_stack() {
+    int own = 0;
+    if (let found = wire_look()) { own = found; } else {
+        println("network: no card");
+        return none;
+    }
+    ByteBuffer card = byte_buffer(6);
+    for (int i = 0; i < 6; i += 1) { card.push((own >>> (8 * i)) & 255); }
+    SeachestModule m = seachest_open();
+    if (seachest_status(m).reason != "") {
+        println("network: Seachest does not work: " + seachest_status(m).reason);
+        return none;
+    }
+    Where place = new Where{own: bytes(""), router_card: bytes(""), directory: bytes(""), directory_address: bytes(""), browser: NO_WINDOW, visitor: NO_WINDOW};
+    if (let p = place_now()) { place = p; } else {
+        println("network: the plan does not say where the machine is");
+        return none;
+    }
+    List<ListedSite> listed = new List<ListedSite>();
+    List<Asker> askers = new List<Asker>();
+    for (int n = 0; n < PLAN_MOST_SITES; n += 1) {
+        if (let site = site_of_plan(n)) {
+            listed.push(new ListedSite{badge: site.badge, name: bytes_of_text(site.name), below: site.below});
+            bool known = false;
+            for (int i = 0; i < askers.len(); i += 1) { if (askers[i].badge == site.badge) { known = true; } }
+            if (!known) { askers.push(new_asker(site.badge)); }
+        }
+    }
+    if (place.visitor != NO_WINDOW) { askers.push(new_asker(place.visitor)); }
+    if (let reach = reach_new(listed, place.browser, place.visitor)) {
+        return new Stack{module: m, place: place, date: network_date(), roots: network_roots(), card: card.freeze(), reach: reach, askers: askers, endings: new List<Ending>()};
+    }
+    println("network: the plan's sites are not as they must be");
+    return none;
+}
+
+int main() {
+    if (let s = open_stack()) {
+        println("network: ready");
+        while (true) { if (!turn(s)) { rest(); } }
+    }
+    // Whoever asks is told that there will be nothing.
+    while (true) {
+        if (receive(door_number(Door.Internet)) == SAID_DONE) {
+            schooner_set_word(0, INTERNET_REFUSED);
+            reply(1);
+        }
+    }
+}

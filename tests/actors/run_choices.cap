@@ -1,0 +1,71 @@
+// spec: concurrency.actors
+// run: 0
+// stdin: a\\b
+// What an actor may do with text that input chooses: keep it as input and encode it where it is used, and add
+// fixed text that the encoder would leave alone.
+import std "text";
+
+actor struct Writer {
+    LogText line;
+    int parts;
+    new () {
+        self.line = "read ";
+        self.parts = 0;
+    }
+    behaviour part(Tainted t) {
+        self.line = self.line + "part " + escape_log(t) + " ";
+        self.parts += 1;
+    }
+    behaviour slash() {
+        self.line = self.line + escape_log(taint("\\")) + " ";
+        self.parts += 1;
+    }
+    behaviour show(Reply<int> r) { r.answer(self.parts); }
+}
+
+actor struct Main {
+    new (Budget b) {
+        set_exit_status(9);
+        if (let t = read_line(80)) {
+            if (let p = b.take_for(Writer)) {
+                match (spawn Writer() with p) {
+                    case Spawned(link) {
+                        for (int i = 0; i < 3; i += 1) {
+                            if (let c = link.credit()) {
+                                if (text_byte(t, i) == 92) {
+                                    match (c.slash()) {
+                                        case Sent {}
+                                        case Refused(credit, _kept, _why) { credit.give_back(); }
+                                    }
+                                } else {
+                                    match (c.part(text_part(t, i, i + 1))) {
+                                        case Sent {}
+                                        case Refused(credit, _kept, _why) { credit.give_back(); }
+                                    }
+                                }
+                            }
+                        }
+                        if (let c = link.credit()) {
+                            match (c.show(reply_to(shown))) {
+                                case Sent {}
+                                case Refused(credit, kept, _why) {
+                                    kept.release();
+                                    credit.give_back();
+                                }
+                            }
+                        }
+                        link.release();
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        b.give_back();
+    }
+    behaviour shown(Answer<int> a) {
+        match (a) {
+            case Value(n) { if (n == 3) { set_exit_status(0); } }
+            case Refused(_why) {}
+        }
+    }
+}

@@ -1,0 +1,84 @@
+// A program with another site than the first, for tests/helm/internet.py. It tries to get at the first one's site and answer, says what is no request
+// at all, and must still get its own page.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+// A message of these words, whatever they mean. Returns the answer's first word.
+int say_words(List<int> words) {
+    for (int i = 0; i < words.len(); i += 1) { schooner_set_word(i, words[i]); }
+    if (call(door_number(Door.Internet), words.len()) != SAID_DONE) { return INTERNET_NO_DOOR; }
+    return schooner_word(0);
+}
+
+// Every word in turn is replaced by what it must not be.
+int spoiled(List<int> good) {
+    int taken = 0;
+    List<int> odd = new List<int>();
+    odd.push(-1);
+    odd.push(-9223372036854775807);
+    odd.push(9223372036854775807);
+    odd.push(4294967296);
+    odd.push(1000);
+    odd.push(121);
+    for (int i = 0; i < INTERNET_ASK_WORDS; i += 1) {
+        for (int k = 0; k < odd.len(); k += 1) {
+            if (i == 5 && odd[k] >= 0 && odd[k] <= INTERNET_LONGEST_ANSWER) { continue; }
+            List<int> bad = new List<int>();
+            for (int n = 0; n < good.len(); n += 1) { bad.push(good[n]); }
+            bad[i] = odd[k];
+            if (say_words(bad) != INTERNET_REFUSED) { taken += 1; }
+        }
+    }
+    return taken;
+}
+
+int main() {
+    Bytes nothing = bytes("");
+    // Before it asked for anything there is nothing for it to see, though the first program's answers are there.
+    int seen = 0;
+    for (int n = 0; n < 300; n += 1) {
+        schooner_set_word(0, INTERNET_TAKE);
+        schooner_set_word(1, 0);
+        if (call(door_number(Door.Internet), 2) != SAID_DONE || schooner_word(0) != INTERNET_REFUSED) { seen += 1; }
+        if (let _b = internet_about(ABOUT_KIND)) { seen += 1; }
+        if (internet_look().said != INTERNET_REFUSED) { seen += 1; }
+        if (n % 20 == 0) { rest(); }
+    }
+    println("other saw: " + int_to_str(seen));
+    int reached = 0;
+    List<string> all = new List<string>();
+    all.push("weather.example");
+    all.push("WEATHER.EXAMPLE");
+    all.push("news.example.");
+    all.push(".news.example");
+    all.push("news.example/");
+    all.push("xnews.example");
+    all.push("news.exampl");
+    all.push("2a001000::1");
+    all.push("localhost");
+    for (int i = 0; i < all.len(); i += 1) { if (internet_ask(WAY_GET, bytes_of_text(all[i]), bytes("/"), BODY_NONE, nothing, 1000) != INTERNET_REFUSED) { reached += 1; } }
+    println("other reached: " + int_to_str(reached));
+    // way 1, 12 bytes of site, 1 of path: news.example and /
+    List<int> good = new List<int>();
+    good.push(INTERNET_ASK);
+    good.push(WAY_GET);
+    good.push(12);
+    good.push(1);
+    good.push(0);
+    good.push(1000);
+    good.push(BODY_NONE);
+    good.push(7023474869064394094);                    // news.exa
+    good.push(203565068397);                           // mple/
+    println("other's spoiled requests taken: " + int_to_str(spoiled(good)));
+    println("other's good one: " + int_to_str(say_words(good)));
+    int said = internet_ask(WAY_GET, bytes("news.example"), bytes("/own"), BODY_NONE, nothing, 1000);
+    InternetAnswer a = internet_look();
+    while (said == INTERNET_DONE && a.said == INTERNET_WAIT) {
+        rest();
+        a = internet_look();
+    }
+    println("other's own page: " + int_to_str(a.said) + ", " + int_to_str(a.status) + ", " + int_to_str(a.bytes));
+    println("other is done");
+    return 0;
+}

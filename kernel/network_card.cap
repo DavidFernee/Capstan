@@ -1,0 +1,74 @@
+// Schooner: the network card's program (docs/schooner/RFC-schooner-network-plan.md). It alone has the card, and it can only answer the
+// network program: it holds nothing that it could send with (lib/hol/plan_start.cap, `card`).
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/wire.cap";
+import "network_ne2000.cap";
+
+const int FRAME_WORDS = 190;
+
+struct Desk {
+    Card card;
+    List<Tainted int> out;                  // the frame that is being handed in
+    int out_bytes;                          // ... or 0
+    List<Tainted int> came;                 // the last one that came
+    int came_bytes;
+}
+
+// Take the words of a frame, and send it once all of them are there.
+int answer_send(Desk d, int count) {
+    int part = schooner_word(1);
+    int bytes = schooner_word(2);
+    if (part == 0) { d.out_bytes = bytes; }
+    if (part < 0 || part > 1 || bytes < 14 || bytes > WIRE_MOST || bytes != d.out_bytes) { return WIRE_REFUSED; }
+    int words = wire_part_words(bytes, part);
+    if (words == 0 || count != WIRE_WORDS + words) { return WIRE_REFUSED; }
+    for (int i = 0; i < words; i += 1) { d.out[part * WIRE_PART + i] = schooner_word(WIRE_WORDS + i); }
+    if (part == 0 && wire_part_words(bytes, 1) > 0) { return WIRE_DONE; }
+    d.out_bytes = 0;
+    return card_send(d.card, d.out, bytes);
+}
+
+// Give words of the last frame. Returns how many words the answer has.
+int give(Desk d, int part) {
+    int words = wire_part_words(d.came_bytes, part);
+    for (int i = 0; i < words; i += 1) { schooner_set_word(WIRE_WORDS + i, d.came[part * WIRE_PART + i]); }
+    schooner_set_word(1, d.came_bytes);
+    schooner_set_word(2, 0);
+    return WIRE_WORDS + words;
+}
+
+void answer(Desk d) {
+    int count = schooner_word(MESSAGE_COUNT);
+    int what = 0;
+    if (count > 0) { what = schooner_word(0); }
+    int said = WIRE_REFUSED;
+    int words = 1;
+    if (!d.card.works) {
+        said = WIRE_BROKEN;
+    } else if (what == WIRE_LOOK) {
+        said = WIRE_DONE;
+        schooner_set_word(1, d.card.address);
+        words = 2;
+    } else if (what == WIRE_SEND && count > WIRE_WORDS) {
+        said = answer_send(d, count);
+    } else if (what == WIRE_NEXT) {
+        d.came_bytes = card_next(d.card, d.came);
+        said = WIRE_NOTHING;
+        if (d.came_bytes > 0) {
+            said = WIRE_DONE;
+            words = give(d, 0);
+        }
+    } else if (what == WIRE_MORE && wire_part_words(d.came_bytes, 1) > 0) {
+        said = WIRE_DONE;
+        words = give(d, 1);
+    }
+    schooner_set_word(0, said);
+    reply(words);
+}
+
+int main() {
+    Desk d = new Desk{card: card_open(), out: new List<Tainted int>(FRAME_WORDS, 0), out_bytes: 0, came: new List<Tainted int>(FRAME_WORDS, 0), came_bytes: 0};
+    if (!d.card.works) { println("no network card answers"); }
+    while (true) { if (receive(door_number(Door.Wire)) == SAID_DONE) { answer(d); } }
+}

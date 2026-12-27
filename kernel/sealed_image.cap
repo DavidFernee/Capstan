@@ -1,0 +1,46 @@
+// Seachest in programs for Schooner (tests/helm/seachest.py builds, boots and reads this). Each image is a copy of
+// kernel/sealed_program.cap, and the test has spoiled all but the first. Only that one may give a digest.
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int SLICE = 100000;
+const int HEAP = 8192;              // pages: Seachest reads the whole program into a list to test it
+
+const int ASK_WRITE = 1;
+const int ASK_CHANCE = 2;
+const int ASK_END = 3;
+
+void run_to_end(string name, Running r) {
+    while (true) {
+        int why = run(r, SLICE);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) {
+            println(name + ": stopped " + int_to_str(why));
+            return;
+        }
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        if (what == ASK_END) {
+            println(name + ": ended " + int_to_str(a));
+            return;
+        }
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WRITE) { say(name, program_text(r.loaded, a)); }
+        if (what == ASK_CHANCE) { give_chance(r.loaded); }
+    }
+}
+
+int main() {
+    List<string> names = copy_names();
+    for (int i = 0; i < names.len(); i += 1) {
+        List<string> images = new List<string>();
+        images.push(copy_image(i));
+        match (start_in_rooms(images, new List<Room>(1, new Room{heap: HEAP, screen: 0, chip: 0, card: false, keys: false, again: false}))) {
+            case Not(why) { println(names[i] + ": refused: " + why); }
+            case Programs(p) { run_to_end(names[i], p[0]); }
+        }
+    }
+    println("seachest: done");
+    return 0;
+}

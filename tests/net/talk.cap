@@ -1,0 +1,33 @@
+// Lets tests/net/tls.py hold a TLS conversation through the network library, byte by byte. For tests only.
+//
+// Build with tests/net/calls.cap, lib/net/{wire,names,tls_keys,certificate,tls,http}.cap, lib/std/text.cap
+// and lib/seachest/api.cap.
+
+void talk(Bytes call, List<Bytes> a, NetTls t) {
+    if (call == bytes("A")) { net_tls_arrived(t, arg(a, 0)); }
+    if (call == bytes("Y")) { truth(net_tls_say(t, arg(a, 0))); }
+    if (call == bytes("E")) { net_tls_end(t); }
+    if (call == bytes("C")) { net_tls_line_closed(t); }
+    if (call == bytes("X")) { show(net_tls_next(t)); }
+    if (call == bytes("T")) { show(net_tls_take(t)); }
+    if (call == bytes("W")) { truth(net_tls_is_open(t)); truth(net_tls_is_over(t)); truth(net_tls_heard_all(t)); print(" " + escape_log(net_tls_why(t))); }
+}
+
+int main() {
+    SeachestModule m = seachest_open();
+    List<NetRoot> roots = new List<NetRoot>();
+    NetTls? tls = none;
+    while (true) {
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        List<Bytes> a = c.args;
+        if (c.what == bytes("R")) { roots.push(new NetRoot{name: arg(a, 0), curve: eight(a, 1), point: arg(a, 2), until: eight(a, 3)}); }
+        if (c.what == bytes("Z")) { number(net_date(eight(a, 0))); }
+        if (c.what == bytes("O")) {
+            tls = net_tls_open(m, arg(a, 0), roots, eight(a, 1)).tls;
+        }
+        if (let t = tls) { talk(c.what, a, t); }
+        println("");
+        flush();
+    }
+}

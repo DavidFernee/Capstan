@@ -1,0 +1,102 @@
+// Lets tests/net/parts.py call the network library: it reads calls from standard input and prints
+// what they gave (tests/net/calls.cap). For tests only.
+void segment(NetSegmentResult r) {
+    if (let s = r.segment) {
+        number(s.from_port); number(s.to_port); number(s.seq); number(s.ack); number(s.flags);
+        number(s.window); number(s.most); show(s.data);
+    } else {
+        print(" none");
+    }
+}
+
+void packet_calls(Bytes call, List<Bytes> a) {
+    NetPacketResult r = net_packet_open(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3));
+    if (let p = r.packet) {
+        if (call == bytes("P")) { number(p.kind); number(p.hops); show(p.from); show(p.to); show(p.body); }
+        if (call == bytes("N")) { maybe(net_neighbour_answer(p, arg(a, 1), arg(a, 2), arg(a, 3))); }
+        if (call == bytes("S")) { segment(net_segment_open(p)); }
+        if (call == bytes("U")) {
+            if (let d = net_datagram_open(p).datagram) { number(d.from_port); number(d.to_port); show(d.data); } else { print(" none"); }
+        }
+    } else {
+        print(" refused " + escape_log(r.refused));
+    }
+}
+
+void name_calls(Bytes call, List<Bytes> a) {
+    if (call == bytes("n")) { truth(net_name_ok(arg(a, 0))); }
+    if (call == bytes("a")) { truth(net_address_public(arg(a, 0))); }
+    if (call == bytes("Q")) { maybe(net_dns_question(arg(a, 0))); }
+    if (call == bytes("D")) {
+        NetAddresses got = net_dns_open(arg(a, 0), arg(a, 1));
+        for (int i = 0; i < got.found.len(); i += 1) { show(got.found[i].address); }
+        if (got.refused != "") { print(" refused " + escape_log(got.refused)); }
+    }
+}
+
+void http_calls(Bytes call, List<Bytes> a, NetHttp h) {
+    if (call == bytes("b")) { net_http_arrived(h, arg(a, 0)); }
+    if (call == bytes("c")) { net_http_line_closed(h, arg(a, 0).len() > 0); }
+    if (call == bytes("t")) { show(net_http_take(h)); }
+    if (call == bytes("g")) {
+        NetHeaderFound f = net_http_header(h, arg(a, 0));
+        truth(f.found);
+        show(f.value);
+    }
+    if (call == bytes("w")) { truth(net_http_is_whole(h)); truth(net_http_is_wrong(h)); number(net_http_status(h)); print(" " + escape_log(net_http_why(h))); }
+}
+
+void tcp_calls(Bytes call, List<Bytes> a, NetTcp t) {
+    if (call == bytes("A")) {
+        NetPacketResult r = net_packet_open(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3));
+        if (let p = r.packet) {
+            if (let s = net_segment_open(p).segment) { net_tcp_arrived(t, s, eight(a, 4)); truth(true); } else { truth(false); }
+        } else {
+            truth(false);
+        }
+    }
+    if (call == bytes("X")) {
+        if (let s = net_tcp_next(t, eight(a, 4)).segment) { maybe(net_segment_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), s)); } else { print(" none"); }
+    }
+    if (call == bytes("Y")) { truth(net_tcp_say(t, arg(a, 0))); }
+    if (call == bytes("E")) { net_tcp_end(t); }
+    if (call == bytes("T")) { show(net_tcp_take(t)); }
+    if (call == bytes("W")) { truth(net_tcp_is_open(t)); truth(net_tcp_is_over(t)); truth(net_tcp_heard_all(t)); print(" " + escape_log(net_tcp_why(t))); }
+}
+
+int main() {
+    NetTcp? tcp = none;
+    NetHttp? http = none;
+    while (true) {
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        Bytes call = c.what;
+        List<Bytes> a = c.args;
+        if (call == bytes("O")) {
+            tcp = net_tcp_open(eight(a, 0), eight(a, 1), eight(a, 2)).tcp;
+            Tainted bool made = false;
+            if (let _t = tcp) { made = true; }
+            truth(made);
+        }
+        if (let t = tcp) { tcp_calls(call, a, t); }
+        if (call == bytes("s")) {
+            NetSegment s = new NetSegment{from_port: eight(a, 4), to_port: eight(a, 5), seq: eight(a, 6), ack: eight(a, 7), flags: eight(a, 8), window: eight(a, 9), most: eight(a, 10), data: arg(a, 11)};
+            maybe(net_segment_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), s));
+        }
+        if (call == bytes("u")) {
+            NetDatagram d = new NetDatagram{from_port: eight(a, 4), to_port: eight(a, 5), data: arg(a, 6)};
+            maybe(net_datagram_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), d));
+        }
+        if (call == bytes("P") || call == bytes("N") || call == bytes("S") || call == bytes("U")) { packet_calls(call, a); }
+        name_calls(call, a);
+        if (call == bytes("h")) { http = net_http_open(eight(a, 0), arg(a, 1).len() > 0).http; }
+        if (let h = http) { http_calls(call, a, h); }
+        if (call == bytes("q")) {
+            List<NetHeader> more = new List<NetHeader>();
+            for (int i = 4; i + 1 < a.len(); i += 2) { more.push(new NetHeader{name: a[i], value: a[i + 1]}); }
+            maybe(net_http_request(arg(a, 0), arg(a, 1), arg(a, 2), more, arg(a, 3)));
+        }
+        println("");
+        flush();
+    }
+}

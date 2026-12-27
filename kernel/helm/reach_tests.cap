@@ -1,0 +1,151 @@
+// Tests of reach.cap. Built with it, lib/net/wire.cap and lib/net/names.cap.
+
+const int ORDINARY = 3;
+const int UNTRUSTED = 4;
+const int WEATHER = 5;
+
+void list(List<ListedSite> l, int badge, string name, bool below) { l.push(new ListedSite{badge: badge, name: bytes_of_text(name), below: below}); }
+
+List<ListedSite> listed() {
+    List<ListedSite> l = new List<ListedSite>();
+    list(l, ORDINARY, "gov.au", true);
+    list(l, ORDINARY, "abc.net.au", false);
+    list(l, WEATHER, "weather.example", false);
+    return l;
+}
+
+Reach a_reach() {
+    if (let r = reach_new(listed(), ORDINARY, UNTRUSTED)) { return r; }
+    assert(false);
+    return a_reach();
+}
+
+bool allows(Reach r, int badge, int run, string name) { return reach_allows(r, badge, run, bytes_of_text(name)); }
+bool gives(Reach r, int run, string name) { return reach_give(r, run, bytes_of_text(name)); }
+
+test "an entry covers its name, and what is below it only if it says so" {
+    Reach r = a_reach();
+    assert(allows(r, ORDINARY, 1, "gov.au"));
+    assert(allows(r, ORDINARY, 1, "vic.gov.au"));
+    assert(allows(r, ORDINARY, 9, "www.vic.gov.au"));
+    assert(allows(r, ORDINARY, 1, "abc.net.au"));
+    assert(!allows(r, ORDINARY, 1, "www.abc.net.au"));
+    assert(allows(r, WEATHER, 1, "weather.example"));
+}
+
+test "a name that only looks like a listed one is not reached" {
+    Reach r = a_reach();
+    List<string> names = new List<string>();
+    names.push("evilgov.au");
+    names.push("gov.au.evil.example");
+    names.push("gov.au.");
+    names.push(".gov.au");
+    names.push("a..gov.au");
+    names.push("GOV.AU");
+    names.push("www.GOV.au");
+    names.push("vic-.gov.au");
+    names.push("vic/.gov.au");
+    names.push("evil.example/.gov.au");
+    names.push("evil.example#.gov.au");
+    names.push("evil.example@www.gov.au");
+    names.push("a b.gov.au");
+    names.push("ov.au");
+    names.push("au");
+    names.push("net.au");
+    names.push("");
+    names.push("127.0.0.1");
+    for (int i = 0; i < names.len(); i += 1) {
+        for (int badge = -2; badge < 8; badge += 1) { assert(!allows(r, badge, 1, names[i])); }
+    }
+}
+
+test "a program does not reach another's sites" {
+    Reach r = a_reach();
+    assert(!allows(r, WEATHER, 1, "gov.au"));
+    assert(!allows(r, ORDINARY, 1, "weather.example"));
+    assert(!allows(r, UNTRUSTED, 1, "gov.au"));
+    assert(!allows(r, UNTRUSTED, 1, "weather.example"));
+}
+
+test "an approval is for one whole name, one program and one run" {
+    Reach r = a_reach();
+    assert(!allows(r, UNTRUSTED, 7, "other.example"));
+    assert(gives(r, 7, "other.example"));
+    assert(allows(r, UNTRUSTED, 7, "other.example"));
+    assert(!allows(r, UNTRUSTED, 6, "other.example"));
+    assert(!allows(r, UNTRUSTED, 8, "other.example"));
+    assert(!allows(r, UNTRUSTED, 7, "www.other.example"));
+    assert(!allows(r, UNTRUSTED, 7, "another.example"));
+    assert(!allows(r, ORDINARY, 7, "other.example"));
+    assert(!allows(r, WEATHER, 7, "other.example"));
+}
+
+test "a run is given one site at most, and a refused approval leaves none" {
+    Reach r = a_reach();
+    assert(gives(r, 7, "one.example"));
+    assert(!gives(r, 7, "two.example"));
+    assert(!allows(r, UNTRUSTED, 7, "one.example"));
+    assert(!allows(r, UNTRUSTED, 7, "two.example"));
+    assert(gives(r, 8, "two.example"));
+    assert(allows(r, UNTRUSTED, 8, "two.example"));
+    assert(!gives(r, 9, "www.vic.gov.au"));
+    assert(!allows(r, UNTRUSTED, 8, "two.example"));
+    assert(!allows(r, UNTRUSTED, 9, "www.vic.gov.au"));
+    assert(gives(r, 9, "one.example"));
+    reach_take_back(r);
+    assert(!allows(r, UNTRUSTED, 9, "one.example"));
+    assert(!gives(r, 9, "one.example"));
+}
+
+test "an approval for a run that is over is refused, and one that was given ends with its run" {
+    Reach r = a_reach();
+    reach_saw(r, UNTRUSTED, 5);
+    assert(!gives(r, 4, "other.example"));
+    assert(!allows(r, UNTRUSTED, 4, "other.example"));
+    assert(gives(r, 5, "other.example"));
+    reach_saw(r, WEATHER, 9);
+    reach_saw(r, UNTRUSTED, 5);
+    assert(allows(r, UNTRUSTED, 5, "other.example"));
+    reach_saw(r, UNTRUSTED, 6);
+    assert(!allows(r, UNTRUSTED, 5, "other.example"));
+    assert(!gives(r, 5, "other.example"));
+    assert(gives(r, 8, "other.example"));
+    assert(!gives(r, 7, "other.example"));
+}
+
+test "what the ordinary window lists, and what is no name, cannot be approved" {
+    Reach r = a_reach();
+    assert(!gives(r, 1, "gov.au"));
+    assert(!gives(r, 1, "abc.net.au"));
+    assert(!gives(r, 1, "localhost"));
+    assert(!gives(r, 1, "*.example"));
+    assert(!gives(r, 1, "10.0.0.1"));
+    assert(!gives(r, 1, ""));
+    assert(gives(r, 1, "www.abc.net.au"));
+}
+
+test "without an untrusted window nothing can be approved" {
+    if (let r = reach_new(listed(), ORDINARY, NO_WINDOW)) {
+        assert(!gives(r, 1, "other.example"));
+        assert(!allows(r, NO_WINDOW, 1, "other.example"));
+        assert(allows(r, ORDINARY, 1, "gov.au"));
+    } else { assert(false); }
+}
+
+test "a wrong plan is refused" {
+    assert(refused(listed(), ORDINARY, ORDINARY));
+    assert(refused(listed(), ORDINARY, WEATHER));
+    assert(refused(listed(), WEATHER, UNTRUSTED));         // the wide entry is not the ordinary window's then
+    assert(refused(listed(), NO_WINDOW, UNTRUSTED));
+    List<ListedSite> l = listed();
+    list(l, WEATHER, "example", false);
+    assert(refused(l, ORDINARY, UNTRUSTED));
+    List<ListedSite> one = new List<ListedSite>();
+    list(one, WEATHER, "weather.example", false);
+    assert(refused(one, ORDINARY, ORDINARY));
+}
+
+bool refused(List<ListedSite> l, int ordinary, int untrusted) {
+    if (let _r = reach_new(l, ordinary, untrusted)) { return false; }
+    return true;
+}

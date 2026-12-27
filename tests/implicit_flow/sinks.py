@@ -12,6 +12,8 @@ builtin added later fails this test until someone says what it is:
 - ENCODES: it takes a computed string and encodes it itself (the terminal and a log file: escape_log()
   on every computed part). tests/run.sh checks what the backends print for one; here the C is checked to call
   the encoder.
+- The start_ functions of an actor (start_dir_write and so on) are not builtins. Each takes what the call
+  without start_ takes, so each is tried with that call's templates.
   The transports (tcp_send, udp_send, display_send) are ordinary entries: they take Bytes, never text.
 
 Usage: sinks.py <capstanc> <capstanc-test> <repository root>
@@ -34,7 +36,7 @@ host_display host_shm host_clock host_close clock_now_ms display_receive display
 display_expect_fd display_read_fd shm_create shm_write_pixels host_boot_clock host_wall_clock
 boot_clock_now_ms wall_clock_read host_stdout host_temp_directory arg_name dir_error json_text
 file_bytes path_name path_parent net_deadline_after net_deadline_left_ms tcp_connect tcp_receive
-net_status udp_open udp_receive host_arg_address assert""".split()
+net_status tcp_open net_bytes udp_open udp_receive host_arg_address assert""".split()
 
 # Removed from the language: naming one is an error whatever it is given.
 REMOVED = """read_file write_file write_html_file write_log_file write_csv_file workspace_open
@@ -87,6 +89,27 @@ for name, ext, good in [("dir_write", "txt", '"abc"'), ("dir_create", "txt", '"a
     path = '"a.%s"' % ext if ext else '"a"'
     SINKS[name] = [(DIR % (CALL % (name + "(d, " + path + ", {})")), good), (DIR % (CALL % (name + "(d, {}, " + good + ")")), path)]
 
+# A sink's call in a template, with what its answer is used for, and an actor that starts it instead. The
+# call stays on line 5, where main() has it.
+ANSWERS = {"dir_read": "FileRead", "dir_list": "FileNames"}
+ACTOR = """actor struct Main {
+    behaviour done(Answer<%s> _a) {} void started(StartOutcome o) { if (o != StartOutcome.Started) { set_exit_status(1); } } new () {
+    string s = made(); println(s);
+    %s
+    }
+}
+"""
+
+
+def started(name, text):
+    """The template `text` of `name` as an actor's, or what cannot be found in it."""
+    for use in (r'println\(int_to_str\(%s\((.*?)\)\)\);', r'if \(let _t = %s\((.*?)\)\) \{ println\("x"\); \}'):
+        out, n = re.subn(use % name, lambda m: "self.started(start_%s(%s, reply_to(done)));" % (name, m[1]), text)
+        if n == 1:
+            return ACTOR % (ANSWERS.get(name, "int"), out)
+    raise SystemExit("no call of %s in its template: %s" % (name, text))
+
+
 COMPUTED = 'string made() { List<string> l = new List<string>(); l.push(char_str(97)); return join(l, ""); }\n'
 
 
@@ -95,7 +118,11 @@ def main():
     checker = open(os.path.join(root, "compiler", "checker.cap"), encoding="utf-8").read()
     body = checker[checker.index("List<string> builtin_names() {"):]
     names = set(re.findall(r'b\.push\("([A-Za-z0-9_]+)"\)', body[:body.index("\n}\n")]))
-    errors = []
+    # What an actor may start, and does with text: every operation of that name above.
+    at = checker.index("string start_parameters(string fn) {")
+    starts = set(re.findall(r'op == "(\w+)"', checker[at:checker.index("\n}\n", at)])) | {n for n in SINKS if n.startswith("dir_write_")}
+    errors = ["start_%s() is not tried: '%s' is no sink here, nor known to take no text" % (n, n)
+              for n in sorted(starts - set(SINKS) - {"tcp_connect", "tcp_receive", "udp_receive"})]
     listed = INSIDE + REMOVED + [n for n in ENCODES if n not in SINKS] + list(SINKS)
     for name in sorted(names - set(listed)):
         errors.append("builtin '%s' is not classified: say in tests/implicit_flow/sinks.py whether it reaches outside, "
@@ -108,13 +135,15 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         def check(job):
             i, text = job
+            whole = text if text.startswith("actor ") else "int main() {\n    string s = made();\n    println(s);\n    " + text + "\n    return 0;\n}\n"
             path = os.path.join(work, "p%d.cap" % i)
             with open(path, "w") as f:
-                f.write(COMPUTED + "int main() {\n    string s = made();\n    println(s);\n    " + text + "\n    return 0;\n}\n")
+                f.write(COMPUTED + whole)
             p = subprocess.run([testing, "check", "--net-ipv4", "--privileged-tests", path], capture_output=True, text=True, errors="replace")
             return p.returncode == 0, p.stdout + p.stderr
 
         jobs = [(name, t.replace("{}", v), t.replace("{}", "s")) for name in sorted(SINKS) for t, v in SINKS[name]]
+        jobs += [("start_" + name, started(name, good), started(name, bad)) for name, good, bad in jobs if name in starts]
         with ThreadPoolExecutor(4) as pool:
             results = list(pool.map(check, enumerate(x for j in jobs for x in j[1:])))
         for k, (name, good, bad) in enumerate(jobs):
@@ -149,7 +178,7 @@ def main():
         print("\n".join(errors))
         sys.exit(1)
     print("sinks: %d builtins classified; the %d that reach outside refuse a computed string in all %d places text goes; "
-          "%s encode it" % (len(names), len(SINKS), len(jobs), " and ".join(ENCODES)))
+          "%s encode it; so do the %d functions with which an actor starts them" % (len(names), len(SINKS), len(jobs), " and ".join(ENCODES), len(starts & set(SINKS))))
 
 
 if __name__ == "__main__":

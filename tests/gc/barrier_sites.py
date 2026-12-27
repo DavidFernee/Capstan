@@ -6,7 +6,7 @@ usage: barrier_sites.py [--compiler <capstanc>] [--list]
 A missed write barrier is a use after free (CWE-416). This test makes every place that
 stores into a heap object visible, so that a new one without a barrier fails here:
 
-(a) runtime helpers (runtime/capstan_rt.h): every store through a pointer (an assignment
+(a) runtime helpers (runtime/capstan_rt.h, runtime/capstan_actors.h): every store through a pointer (an assignment
     through `->`, `[]` or unary `*`, and the destination of memcpy, memmove and memset) must
     be listed, by function, in tests/gc/barrier_sites.txt with its class. A `wb` site must be
     followed in the same basic block, before any call that can allocate, by cap_gc_wb on the
@@ -30,6 +30,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RT = os.path.join(ROOT, "runtime", "capstan_rt.h")
 GC = os.path.join(ROOT, "runtime", "capstan_gc.h")
+ACTORS = os.path.join(ROOT, "runtime", "capstan_actors.h")
 INVENTORY = os.path.join(ROOT, "tests", "gc", "barrier_sites.txt")
 CLASSES = {"wb", "fresh", "atomic", "null", "scalar", "stack", "caller", "nonheap"}
 
@@ -42,19 +43,20 @@ mkdir unlink rename ftruncate fcntl ioctl isatty dup dup2 pipe poll select socke
 listen accept accept4 connect send recv sendto recvfrom sendmsg recvmsg shutdown
 setsockopt getsockopt getsockname getpeername getaddrinfo freeaddrinfo inet_pton inet_ntop
 htons htonl ntohs ntohl clock_gettime gettimeofday time nanosleep usleep sleep sysconf
-syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
+pause sched_yield syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
 abort atexit raise signal sigaction sigemptyset sigaltstack setjmp longjmp
 pthread_self pthread_getattr_np pthread_attr_getstack pthread_attr_destroy
 pthread_get_stackaddr_np pthread_get_stacksize_np strtol strtoll strtoull qsort
 getrandom arc4random_buf errno waitpid fork execve posix_spawn kill getpid getppid
 memfd_create opendir readdir closedir fsync fdatasync realpath getcwd chdir umask
 CMSG_FIRSTHDR CMSG_NXTHDR CMSG_DATA CMSG_LEN CMSG_SPACE sizeof offsetof
+__atomic_load_n __atomic_store_n __atomic_compare_exchange_n
 __builtin_expect __builtin_unwind_init __builtin_add_overflow __builtin_mul_overflow
 __builtin_sub_overflow __builtin_clzll __builtin_ctzll __builtin_popcountll
 va_start va_end va_arg isalpha isdigit isspace tolower toupper
 if while for switch return do else case defined
 """.split())
-ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind"}
+ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind", "cap_heap_collect_at_rest"}
 # Macros known not to allocate. Any other name that is not a function of the headers and not
 # in LIBC counts as allocating, whatever its case (review rv33 item 4).
 NONALLOC_MACROS = {"CAP_LOC_FILE", "CAP_LOC_LINE", "CAP_UNLIKELY", "S_ISDIR", "S_ISLNK", "S_ISREG"}
@@ -271,9 +273,9 @@ def loose_definitions(text):
 
 
 def runtime_check(listing):
-    text = strip_comments(open(GC).read() + "\n" + open(RT).read())
+    text = strip_comments(open(GC).read() + "\n" + open(RT).read() + "\n" + open(ACTORS).read())
     funcs = functions(text)
-    for path in (GC, RT):
+    for path in (GC, RT, ACTORS):
         one = strip_comments(open(path).read())
         missed = loose_definitions(one) - set(functions(one))
         if missed:
@@ -317,8 +319,13 @@ def runtime_check(listing):
         errors.append("cap_gc_alloc does not begin with the compiler barrier")
     callers = [f for f, (x, y) in funcs.items() if re.search(r"\bcap_gc_collect(_kind)?\s*\(", text[x:y])]
     for f in callers:
-        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect"):
-            errors.append(f"{f} starts a collection: only cap_gc_alloc (after its compiler barrier) may")
+        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect", "cap_heap_collect_at_rest"):
+            errors.append(f"{f} starts a collection: only cap_gc_alloc and cap_heap_collect_at_rest (after their compiler barriers) may")
+    # An actor's heap is also collected between two of its handlers, when no compiled code of the
+    # actor is running (concurrency plan, P2). That entry begins with the same barrier.
+    a, b = funcs["cap_heap_collect_at_rest"]
+    if not text[a:b].lstrip().startswith("__asm__ __volatile__("):
+        errors.append("cap_heap_collect_at_rest does not begin with the compiler barrier")
     # cap_gc_alloc_body is the allocator itself, split from its entry so that an allocation that
     # collects takes its roots in an entry frame of its own (#1190). It is reached only through
     # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting,
@@ -372,13 +379,20 @@ NATIVE_ALLOW = {
     "emit_init_globals": "globals in the data segment (roots, scanned at every collection)",
     "emit_init_seachest_globals": "globals in the data segment (roots, scanned at every collection)",
     "emit_start": "the collector's fixed words in the data segment",
+    "emit_gates": "the kernel's processor tables, outside the heap",
+    "emit_protections": "one of the kernel's own words, an integer",
+    "x86_come_back": "the kernel's page of saved registers, outside the heap",
+    "emit_machine_enter": "the kernel's page of saved registers, outside the heap",
+    "emit_program_start": "a program's own words in its data segment, all integers",
+    "emit_program_syscalls": "a program's own words, and buffers the runtime gave on its stack or in fixed words",
 }
+NATIVE_FILES = ("native.cap", "native_schooner.cap", "native_schooner_arm.cap")
 NATIVE_TAGS = {"scalar", "null", "atomic", "collector"}
 NATIVE_COPY_TAGS = {"atomic", "fresh", "null", "nonheap", "stack", "collector"}
 
 
-def native_check(src=None):
-    """compiler/native.cap: every store(g, ...) not through store_heap is to the stack, to
+def native_check(src=None, name="native.cap"):
+    """the files of NATIVE_FILES (`name`): every store(g, ...) not through store_heap is to the stack, to
     the fixed data words, in an allowlisted function, or tagged with why it needs no barrier.
     A store whose base is not a register name (a variable) is reported, since what it
     addresses cannot be read from the call (rv33 item 6). Byte stores (storeb) and block
@@ -388,7 +402,7 @@ def native_check(src=None):
     fn = None
     count = 0
     if src is None:
-        src = open(os.path.join(ROOT, "compiler", "native.cap")).read()
+        src = open(os.path.join(ROOT, "compiler", name)).read()
     for n, line in enumerate(src.split("\n"), 1):
         m = re.match(r"(?:export )?\w[\w<>]* (\w+)\(", line)
         if m and line.rstrip().endswith("{"):
@@ -399,7 +413,7 @@ def native_check(src=None):
             if fn in NATIVE_ALLOW:
                 continue
             if not re.fullmatch(r"R[A-Z0-9]+", base):
-                errors.append(f"compiler/native.cap:{n}: store through '{base}', not a named register, in {fn}: "
+                errors.append(f"compiler/{name}:{n}: store through '{base}', not a named register, in {fn}: "
                               "use store_heap, or a register the check can classify")
                 continue
             if base in ("RBP", "RSP") or "ND_" in disp:
@@ -407,16 +421,16 @@ def native_check(src=None):
             tag = re.search(r"// heap-store: (\w+)", line)
             if tag and tag.group(1) in NATIVE_TAGS:
                 continue
-            errors.append(f"compiler/native.cap:{n}: store into [{base} + {disp.strip()}] in {fn} is not through store_heap "
+            errors.append(f"compiler/{name}:{n}: store into [{base} + {disp.strip()}] in {fn} is not through store_heap "
                           "and not tagged '// heap-store: scalar|null|atomic|collector'")
-        copy = re.search(r"(?<![\w])(storeb\(g,|rep_movsb\(g\)|nb\(g, 243\);)", line)
-        if copy and fn not in NATIVE_ALLOW and fn not in ("storeb", "rep_movsb", "repe_cmpsb"):
+        copy = re.search(r"(?<![\w])(storeb\(g,|rep_movsb\(g\)|rep_stos[bq]\(g\)|nb\(g, 243\);)", line)
+        if copy and fn not in NATIVE_ALLOW and fn not in ("storeb", "rep_movsb", "rep_stosb", "rep_stosq", "repe_cmpsb"):
             if copy.group(1) == "nb(g, 243);" and "nb(g, 170)" not in src.split("\n")[n] and "170" not in line:
                 continue          # a rep prefix for something other than stosb (repe cmpsb)
             count += 1
             tag = re.search(r"// heap-copy: (\w+)", line)
             if not (tag and tag.group(1) in NATIVE_COPY_TAGS):
-                errors.append(f"compiler/native.cap:{n}: byte store or block copy in {fn} without a "
+                errors.append(f"compiler/{name}:{n}: byte store or block copy in {fn} without a "
                               "'// heap-copy: atomic|fresh|null|nonheap|stack|collector' tag")
     return errors, count
 
@@ -572,7 +586,11 @@ def main():
         return
     errors, nsites = runtime_check(False)
     errors += generator_check()
-    nerr, nnative = native_check()
+    nerr, nnative = [], 0
+    for name in NATIVE_FILES:
+        found, stores = native_check(name=name)
+        nerr += found
+        nnative += stores
     errors += nerr
     summary = f"{nsites} runtime store sites classified, {nnative} native emitter stores checked"
     if "--compiler" in args:

@@ -1,0 +1,192 @@
+// Halyard: plays a WebM film with VP9 pictures as its bytes arrive.
+//
+// Open a film, and then again and again ask film_next. It does the work of one packet at most, and answers
+//   FILM_PICTURE  there is a picture: film_rgba writes it, and film_time says when to show it;
+//   FILM_AGAIN    something was read and there is nothing to show yet: ask again;
+//   FILM_MORE     hand over the file's next bytes with film_push, or say with film_end that there are none;
+//   FILM_OVER     the film is over;
+//   FILM_WRONG    the film cannot be played on, and film_why says why.
+// One picture is kept at a time, so a long film needs no more room than a short one.
+//
+// To skip, ask film_place_for where in the file to fetch from, call film_restart, and hand over the bytes from
+// there. Pictures come from a little before the time asked for: leave out those whose time is earlier.
+
+import "picture.cap";
+import "inflate.cap";
+import "video.cap";
+import "vp9_read.cap";
+import "webm_read.cap";
+
+export const int FILM_MORE = 0;
+export const int FILM_PICTURE = 1;
+export const int FILM_AGAIN = 2;
+export const int FILM_OVER = 3;
+export const int FILM_WRONG = 4;
+
+//! always 0 <= time, time <= 4611686018427387903
+export opaque struct Film {
+    WebM web;
+    Vp9Film pictures;
+    ByteInt time;
+    string wrong;
+    Tainted bool landing;       // whether pictures are left out until one that needs no others
+}
+
+export Film film_open() { return new Film{web: webm_open(), pictures: vp9_film(), time: 0, wrong: "", landing: true}; }
+
+// Takes the file's next bytes. The answer is false, and nothing is taken, for more than 8 MiB at once or if
+// there is no room until film_next has been asked for what is there.
+export Tainted bool film_push(Film film, Bytes data) { return webm_push(film.web, data); }
+
+// Says that the file has no more bytes.
+export void film_end(Film film) { webm_end(film.web); }
+
+// Does the next piece of work and says what came of it.
+//! gives 0 <= result, result <= 4
+export ByteInt film_next(Film film) {
+    if (film.wrong != "") { return FILM_WRONG; }
+    ByteInt found = webm_next(film.web);
+    if (found == WEBM_MORE) { return FILM_MORE; }
+    if (found == WEBM_OVER) { return FILM_OVER; }
+    if (found == WEBM_SOUND) { return FILM_AGAIN; }
+    if (found != WEBM_PICTURE) {
+        film.wrong = webm_why(film.web);
+        return FILM_WRONG;
+    }
+    Bytes packet = webm_packet(film.web);
+    if (film.landing) {
+        if (!film_stands_alone(packet)) { return FILM_AGAIN; }
+        film.landing = false;
+    }
+    string why = vp9_packet(film.pictures, packet);
+    if (why != "") {
+        film.wrong = why;
+        return FILM_WRONG;
+    }
+    film.time = webm_time(film.web);
+    if (vp9_film_width(film.pictures) < 1) { return FILM_AGAIN; }
+    return FILM_PICTURE;
+}
+
+// Whether a packet begins with a picture that needs no others.
+Tainted bool film_stands_alone(Bytes packet) {
+    if (packet.len() < 1) { return false; }
+    return (packet.at(0) & 0xFC) == 0x80;
+}
+
+// What is wrong, or "".
+export string film_why(Film film) { return film.wrong; }
+
+// ---- the picture ----------------------------------------------------------------------
+
+// The size of the picture there is, or 0 for none. It may change during a film.
+//! gives 0 <= result, result <= 16384
+export ByteInt film_width(Film film) { return vp9_film_width(film.pictures); }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_height(Film film) { return vp9_film_height(film.pictures); }
+
+// Writes the picture into `out`, which is made longer if it has to be: red, green, blue and 255 for each dot,
+// row by row. The same buffer can be used for every picture.
+export void film_rgba(Film film, ByteBuffer out) { vp9_film_rgba(film.pictures, out); }
+
+// When to show it, in millionths of a second from the beginning.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt film_time(Film film) { return film.time; }
+
+// ---- the film ------------------------------------------------------------------------
+
+// Whether the film's size and length are known. They are as soon as film_next has read the file's beginning.
+export Tainted bool film_ready(Film film) { return webm_ready(film.web); }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_full_width(Film film) { return webm_width(film.web); }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_full_height(Film film) { return webm_height(film.web); }
+
+// In millionths of a second, or 0 if the film does not say.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt film_length(Film film) { return webm_length(film.web); }
+
+// ---- skipping -------------------------------------------------------------------------
+//
+// These places are what the file says. They may be anywhere, so a caller checks them against the file's length.
+
+// Where in the file its index is, or 0 if that is not known.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_index_at(Film film) { return webm_index_at(film.web); }
+
+// Whether the index has been read.
+export Tainted bool film_indexed(Film film) { return webm_indexed(film.web); }
+
+// Where to fetch from so as to show this time (in millionths of a second), or 0 if that is not known.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_place_for(Film film, ByteInt time) { return webm_place_for(film.web, time); }
+
+// Begins again at a place in the file. The next bytes handed over are from there.
+export Tainted bool film_restart(Film film, ByteInt place) {
+    if (!webm_restart(film.web, place)) { return false; }
+    film.wrong = "";
+    film.landing = true;
+    return true;
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// The film is the one in webm_read.cap. What its pictures must be is from an independent decoder, turned into
+// colours by an independent program, as the Adler-32 of each in two halves.
+
+// Whether the pictures from now on have these sums, from number `next` of them, when the bytes are handed over
+// from a place on in pieces of this size.
+Tainted bool film_test_right(Film film, Bytes data, ByteInt from, int piece, List<int> sums, int first) {
+    ByteInt at = from;
+    ByteBuffer dots = byte_buffer(0);
+    int next = first;
+    for (int turn = 0; turn < 10000; turn += 1) {
+        ByteInt found = film_next(film);
+        if (found == FILM_WRONG) { return false; }
+        if (found == FILM_OVER) { return next == sums.len(); }
+        if (found == FILM_PICTURE) {
+            film_rgba(film, dots);
+            if (next + 1 >= sums.len() || film_width(film) != 64 || film_height(film) != 48 || dots.len() != 12288) { return false; }
+            if (halyard_adler32(dots.freeze()) != sums[next] * 65536 + sums[next + 1]) { return false; }
+            next += 2;
+        }
+        if (found == FILM_MORE) {
+            if (at >= data.len()) { film_end(film); } else {
+                ByteInt to = video_less(at + piece, data.len());
+                if (!film_push(film, data.slice(at, to))) { return false; }
+                at = to;
+            }
+        }
+    }
+    return false;
+}
+
+test "a film's pictures come out exactly, in pieces of any size, and again after skipping" {
+    Bytes data = webm_test_film();
+    List<int> sums = halyard_numbers("4954 15616 4954 15616 36886 12278 36886 12278 13340 7848 13340 7848 13340 7848 13340 7848");
+    Film film = film_open();
+    assert(!film_ready(film) && film_width(film) == 0);
+    assert(film_test_right(film, data, 0, 61, sums, 0));
+    assert(film_ready(film) && film_full_width(film) == 64 && film_full_height(film) == 48 && film_length(film) == 848000);
+    assert(film_test_right(film_open(), data, 0, 100000, sums, 0));
+    // The fifth picture needs no others. The one before it, which begins the place, is left out.
+    ByteInt place = film_place_for(film, 500000);
+    assert(film_indexed(film) && place > 1000 && film_restart(film, place));
+    assert(film_test_right(film, data, place, 61, sums, 8));
+    assert(film_time(film) == 707000);
+}
+
+test "a film that breaks off says so, and what came before was shown" {
+    Bytes data = webm_test_film();
+    Film film = film_open();
+    assert(film_push(film, data.slice(0, 1700)));
+    film_end(film);
+    int shown = 0;
+    for (int i = 0; i < 100; i += 1) {
+        if (film_next(film) == FILM_PICTURE) { shown += 1; }
+    }
+    assert(shown == 4 && film_why(film) == "truncated" && film_next(film) == FILM_WRONG);
+}

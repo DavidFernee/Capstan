@@ -1,0 +1,106 @@
+// Programs that are stopped and started again (docs/schooner/RFC-schooner-robot.md section 9.3): tests/helm/again.py boots this on one
+// core and on two. The two services are on the first core, the two programs that ask on the last.
+import "helm/boxes.cap";
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int END = 3000000;                // microseconds
+const int ASK_PRINT = 1;
+const int SPARES = 2;
+
+PlanProgram program(Role role, int core, int spares) {
+    return new PlanProgram{role: role, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: core, spares: spares};
+}
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 5000, network_time: 4800, front_time: 0
+    };
+    int last = machine_cores() - 1;
+    p.programs.push(program(Role.Planner, 0, SPARES));
+    p.programs.push(program(Role.Network, 0, 0));
+    p.programs.push(program(Role.Agent, last, 0));
+    p.programs.push(program(Role.Agent, last, SPARES));
+    p.links.push(new PlanLink{program: 2, door: Door.Ask});
+    p.links.push(new PlanLink{program: 3, door: Door.Internet});
+    p.sites.push(new PlanSite{program: 3, name: "news.example", below: false});
+    p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 0x53};
+    return p;
+}
+
+List<int> just(int n) {
+    List<int> out = new List<int>();
+    out.push(n);
+    return out;
+}
+
+// How many different places there are among those where the runs of program `i` stopped.
+int places(Live l, int i) {
+    int first = 0;
+    for (int k = 0; k < i; k += 1) { if (l.here[k] >= 0) { first += 1; } }
+    List<int> seen = just(register_of(l.programs[first], REG_RIP));
+    for (int k = l.next_spare[i] - SPARES; k < l.next_spare[i]; k += 1) {
+        int at = register_of(l.programs[k], REG_RIP);
+        bool known = false;
+        for (int j = 0; j < seen.len(); j += 1) { known = known || seen[j] == at; }
+        if (!known) { seen.push(at); }
+    }
+    return seen.len();
+}
+
+// What the programs of this core say until the end, and how those that had spares ended.
+List<string> watch(Live l) {
+    List<string> heard = new List<string>();
+    while (live_time(l) < END) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        Running r = live_program(l, i);
+        if (register_of(r, REG_RAX) == ASK_PRINT) {
+            string text = program_text(r.loaded, register_of(r, REG_RDI));
+            heard.push("program " + int_to_str(i) + ": " + text.slice(0, text.len() - 1));
+        }
+        set_register(r, REG_RAX, 0);
+    }
+    for (int i = 0; i < l.ended.len(); i += 1) {
+        if (l.here[i] < 0 || l.ended[i] == STILL_RUNNING) { continue; }
+        if (l.system.kernel.pages[l.system.threads[i]].starts == SPARES) { heard.push("program " + int_to_str(i) + " stopped for good, " + int_to_str(l.spares[i]) + " spares left, at " + int_to_str(places(l, i)) + " places"); }
+        else { heard.push("program " + int_to_str(i) + " ended"); }
+    }
+    return heard;
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(again_service_image());
+    images.push(again_witness_image());
+    images.push(again_asker_image());
+    images.push(again_faulty_image());
+    match (plan_start(p, machine_core())) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    Live l = live_new(system, p, programs);
+                    List<string> heard = watch(l);
+                    // The last core speaks first, and the first one turns the machine off.
+                    while (machine_core() + 1 < machine_cores() && machine_box(machine_core() + 1, BOX_SPOKEN) == 0 && live_time(l) < 4 * END) { machine_rest(1000); }
+                    for (int i = 0; i < heard.len(); i += 1) { println(heard[i]); }
+                    if (machine_core() == 0) { println("again image: done"); }
+                    flush();
+                    if (machine_cores() > 1) { machine_set_box(BOX_SPOKEN, 1); }
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}

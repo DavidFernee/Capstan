@@ -1,0 +1,14 @@
+// Run only in a logging build (see tests/run.sh): the theorems about a power cut are re-derived by the checker that
+// shares no code with the proof kernel, and what it derived is the proof kernel's statement.
+import "power_cut.cap";
+import "checkpoint.cap";
+
+test "replay: a power cut never spoils a save" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    CutProof g = cut_proof();
+    if (let th = g.step) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "step") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.always) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "always") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.taken) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "taken") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

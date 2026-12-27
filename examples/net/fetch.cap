@@ -1,0 +1,32 @@
+// Asks a site for one page over HTTPS and says what came.
+//
+//     fetch "[2606:4700::1]:443" SECONDS HOST PATH
+//
+// ADDRESS is one of HOST's, SECONDS the date as `date +%s` gives it: a Capstan program on Linux can neither
+// look a name up nor read the calendar yet. An address that is not HOST's gives a refusal, never another's page.
+//
+// Build with lib/net/{wire,names,tls_keys,certificate,tls,http,https,roots,net_errors}.cap,
+// lib/shroud/host_errors.cap, lib/std/text.cap and lib/seachest/api.cap.
+
+int main() {
+    List<Tainted> a = args(4, 4096, 16384);
+    if (a.len() != 4) { println("fetch ADDRESS SECONDS HOST PATH"); return 2; }
+    ByteInt now = 0;
+    if (let n = validate_int(a[1])) { now = n; }
+    if (let site = host_arg_address(0)) {
+        if (let clock = host_clock()) {
+            if (let may = host_tcp(site, 16777216, 1, "public")) {
+                NetDeadline d = net_deadline_after(clock, 20000);
+                TcpStream line = tcp_connect(may, d);
+                if (net_status(line) != 0) { println("no line: " + net_error_name(net_status(line))); return 1; }
+                NetHttpsAnswer r = net_https_ask(seachest_open(), line, net_roots(), now, bytes("GET"), bytes_of_text(a[2]), bytes_of_text(a[3]),
+                    new List<NetHeader>(), bytes(""), 8388608, d);
+                if (r.refused != "") { println("refused: " + r.refused); return 1; }
+                println(int_to_str(r.status) + ", " + int_to_str(r.body.len()) + " bytes");
+                return 0;
+            }
+        }
+    }
+    println("that is not a public address and a port");
+    return 1;
+}

@@ -1,0 +1,80 @@
+// One request to a site over a line of the machine this runs on (Linux). On Schooner the same
+// parts run over tcp.cap instead.
+//
+// This file may read raw bytes from a line, because its text and that of everything it runs are pinned
+// (the Makefile's PRIV_NET_RECEIVE). It gives a program none of them: only what came sealed from the
+// site that was asked for, whose certificate was found right, and whole.
+//
+// Build with lib/net/{wire,names,tls_keys,certificate,tls,http}.cap, lib/std/text.cap, lib/seachest/api.cap,
+// lib/shroud/host_errors.cap and lib/net/net_errors.cap.
+
+import "wire.cap";
+import "certificate.cap";
+import "tls.cap";
+import "http.cap";
+
+const int HTTPS_PIECE = 65536;
+
+// The answer, or why there is none. Then body is empty, and answer has no headers to give.
+export struct NetHttpsAnswer {
+    ByteInt status;
+    Bytes body;
+    NetHttp? answer;
+    string refused;
+}
+
+NetHttpsAnswer https_none(string why) { return new NetHttpsAnswer{status: 0, body: bytes(""), answer: none, refused: why}; }
+
+// Asks host for path over line, a fresh connection to its port 443, and waits for the whole answer, of at
+// most `most` bytes. now: seconds since 1970. The line is closed in every case. An address that is not host's
+// leads to a refusal, never to another's answer: host has to show its certificate.
+export NetHttpsAnswer net_https_ask(SeachestModule m, TcpStream line, List<NetRoot> roots, ByteInt now, Bytes way, Bytes host, Bytes path, List<NetHeader> more, Bytes body, ByteInt most, NetDeadline d) {
+    NetHttpsAnswer a = https_talk(m, line, roots, now, way, host, path, more, body, most, d);
+    host_close(line);
+    return a;
+}
+
+NetHttpsAnswer https_talk(SeachestModule m, TcpStream line, List<NetRoot> roots, ByteInt now, Bytes way, Bytes host, Bytes path, List<NetHeader> more, Bytes body, ByteInt most, NetDeadline d) {
+    Bytes say = bytes("");
+    if (let r = net_http_request(way, host, path, more, body)) { say = r; } else { return https_none("a request that cannot be sent"); }
+    if (let t = net_tls_open(m, host, roots, net_date(now)).tls) {
+        if (let h = net_http_open(most, way == bytes("HEAD")).http) { return https_wait(line, t, h, say, d); }
+        return https_none("too long an answer asked for");
+    }
+    return https_none("no keys, or not a name");
+}
+
+NetHttpsAnswer https_wait(TcpStream line, NetTls t, NetHttp h, Bytes say, NetDeadline d) {
+    ByteInt said = 0;
+    Tainted bool heard = false;
+    while (!heard) {
+        while (said < say.len() && net_tls_is_open(t)) {
+            ByteInt to = net_least(say.len(), said + 16384);
+            if (!net_tls_say(t, say.slice(said, to))) { return https_none("the line would not take the request"); }
+            said = to;
+            if (!https_send(line, t, d)) { return https_none("the line closed"); }
+        }
+        if (!https_send(line, t, d)) { return https_none("the line closed"); }
+        if (net_tls_is_over(t) && net_tls_why(t) != "") { return https_none(net_tls_why(t)); }
+        if (let got = tcp_receive(line, HTTPS_PIECE, d)) {
+            if (got.len() == 0) { return https_none("no answer in time"); }
+            net_tls_arrived(t, bytes_of_text(got));
+        } else {
+            net_tls_line_closed(t);
+        }
+        net_http_arrived(h, net_tls_take(t));
+        if (net_tls_heard_all(t)) { net_http_line_closed(h, true); }
+        if (net_http_is_wrong(h)) { return https_none(net_http_why(h)); }
+        heard = net_http_is_whole(h);
+        if (!heard && net_tls_is_over(t) && net_tls_why(t) == "") { return https_none("cut short"); }
+    }
+    net_tls_end(t);
+    if (!https_send(line, t, d)) { heard = true; }          // it has said all it will: nothing is lost
+    return new NetHttpsAnswer{status: net_http_status(h), body: net_http_take(h), answer: h, refused: ""};
+}
+
+Tainted bool https_send(TcpStream line, NetTls t, NetDeadline d) {
+    Bytes out = net_tls_next(t);
+    if (out.len() == 0) { return true; }
+    return tcp_send(line, out, d) == 0;
+}
