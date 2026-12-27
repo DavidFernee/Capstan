@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14;
+const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 const code=await WebAssembly.compile(raw('wasm'));
 const fresh=async()=>{const i=await WebAssembly.instantiate(code,{});if(i.exports._initialize)i.exports._initialize();i.exports.begin();return i.exports};
@@ -68,9 +68,9 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssText='position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:#081820;color:#f2c878;padding:12px 18px;border-radius:9px;font:600 15px system-ui;z-index:99';document.body.append(p);setTimeout(()=>p.remove(),4000)};
 
 // ---- the layers
-const live=new Map();let dragging=null,back=null;
+const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving();
 const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;bytes().set(b,m.words());const on=document.activeElement===el;m.type(where,b.length,on?[...el.value.slice(0,el.selectionStart)].length:-1)};
-const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();n===3?did(SPEAK,0):did(TRY,0)}});
+const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
 const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
  m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);see();wait();
@@ -79,7 +79,9 @@ const paint=L=>{const o=m.draw(L.id),v=ints(),b=o>>2,p=v[b],w=L.w*DOTS,h=L.h*DOT
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4).slice(),w,h),0,0);
  const old=L.els,now=new Map(),many={};let q=b+2,after=L.see;
  for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k0=act+':'+n,k=k0+':'+(many[k0]=(many[k0]??-1)+1),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
-  if(!el){el=act===FOUND&&n>0?field(L,n,label):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON')el.addEventListener('click',()=>{if(!L.slid)did(act,n)})}
+  if(!el){el=act===FOUND&&n>0?field(L,n,label):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
+   // A right press, or a long one, brings the menu up with that thing or program already on the line.
+   if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
  for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
@@ -88,27 +90,37 @@ const see=()=>{let guard=0;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+97),n=v
   if(made){const box=document.createElement('div');box.className='layer'+(id<10?' win':id===SHEET?' sheet':'');L={id,box,see:document.createElement('canvas'),els:new Map()};L.see.setAttribute('aria-hidden','true');box.append(L.see);if(id<10||id===SHEET)box.setAttribute('role',id===SHEET?'dialog':'group');live.set(id,L);stage.append(box);hands(L)}
   L.x=x;L.y=y;L.w=w;L.h=h;L.box.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${id===RAIL?60:id===SHEET?50:10+i}`;L.box.inert=sheet&&id!==SHEET&&id!==RAIL;
   if(made||changed)paint(L);
-  if(made&&id===SHEET){back=document.activeElement;[...L.els.values()].at(-1)?.focus({preventScroll:true})}}
+  if(made&&id===SHEET){back=document.activeElement;if(m.sheet()!==9)[...L.els.values()].at(-1)?.focus({preventScroll:true})}}
  m.settled();
  // Capstan has the words; a box only holds them while they are typed.
  for(const L of live.values())for(const el of L.els.values())if(el.box){const k=m.holds(el.box),a=m.words(),t=text.decode(bytes().slice(a,a+k));if(el.value!==t)el.value=t}
  for(const[id,L]of live)if(!seen.has(id)){L.box.remove();live.delete(id);if(id===SHEET&&back?.isConnected)back.focus({preventScroll:true})}
+ // In the menu the keyboard goes to the box, and once the sentence is whole, to the button that does it.
+ if(m.sheet()===9){const L=live.get(SHEET),at=document.activeElement;if(L&&!L.box.contains(at)){const box=L.els.get('26:7:0'),go=L.els.get(DO+':0:0');(go||(hovers.matches?box:null)||L.els.values().next().value)?.focus({preventScroll:true})}}
+ if(m.moving()!==wasMoving){wasMoving=m.moving();keep.put('moving',wasMoving)}
  $('dim').hidden=!sheet;$('dim').style.zIndex=45;const rail=live.get(RAIL);const mic=rail?.els.get('5:0:0');const t=mic?mic.getAttribute('aria-label').split('.')[0]:'';if($('hear').textContent!==t)$('hear').textContent=t;paper()};
 const hands=L=>{const box=L.box;
  box.addEventListener('pointerdown',e=>{L.slid=false;if(e.button)return;const r=box.getBoundingClientRect(),x=(e.clientX-r.left)/scale,y=(e.clientY-r.top)/scale;if(L.id<10){m.press(25,L.id);see();const btn=e.target.tagName==='BUTTON';
    if(y<40&&!btn&&W>=700){dragging={L,dx:e.clientX/scale-L.x,dy:e.clientY/scale-L.y};box.setPointerCapture(e.pointerId)}
-   else if(e.pointerType!=='mouse'&&L.id<=ALDIS&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}});
+   else if(e.pointerType!=='mouse'&&L.id<=ALDIS&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}else if(e.pointerType!=='mouse'&&L.id===SHEET&&m.sheet()===9)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}});
  box.addEventListener('pointermove',e=>{const d=dragging;if(!d||d.L!==L)return;if(d.roll){if(Math.abs(e.clientY-d.from)>8)L.slid=true;if(L.slid){m.roll(L.id,Math.round(d.x),Math.round((d.at-e.clientY)/scale));d.at=e.clientY;soon()}}else{m.move(L.id,Math.round(e.clientX/scale-d.dx),Math.round(e.clientY/scale-d.dy));soon()}});
  for(const n of['pointerup','pointercancel'])box.addEventListener(n,()=>{dragging=null});
- if(L.id<=ALDIS)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
+ if(L.id<=ALDIS||L.id===SHEET)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
 let due=false;const soon=()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;see()})}};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&m.sheet()>0){e.preventDefault();did(17,0)}});
+// Escape closes what the system has raised; with nothing raised it opens the menu. Arrows go to the nearest thing that way.
+addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();m.sheet()>0?did(17,0):did(MENU,0);return}
+ const L=m.sheet()>0&&live.get(SHEET),at=document.activeElement,way={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];if(!L||!way||!L.box.contains(at)||(at.box&&(way[0]||at.box!==LINE)))return;
+ if(at.box){[...L.els].find(([k])=>/^6[234]:/.test(k))?.[1].focus({preventScroll:true});e.preventDefault();return}
+ const mid=x=>{const r=x.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]},a=mid(at);let best=null,least=1/0;for(const x of L.els.values()){if(x===at)continue;const b=mid(x),dx=b[0]-a[0],dy=b[1]-a[1],on=dx*way[0]+dy*way[1],off=Math.abs(dx*way[1]+dy*way[0]);if(on<4||(way[0]&&off>20))continue;const far=on+off*.4;if(far<least){least=far;best=x}}
+ if(best){e.preventDefault();best.focus({preventScroll:true})}});
 let settle=0;addEventListener('resize',()=>{clearTimeout(settle);settle=setTimeout(()=>{measure();m.size(W,H);see()},120)});
 let last=new Date().getMinutes();setInterval(()=>{const n=new Date().getMinutes();if(n!==last){last=n;clock();see()}},1000);
 // The picture chosen last time, on this computer only.
 const was=keep.get('picture'),own=keep.get('own'),still=keep.get('moving');const set=(a,n)=>{m.press(19,0);m.press(a,n);m.press(17,0)};
 for(let k=0;k<4;k++){const i=await createImageBitmap(blob('print'+k,'image/webp')),t=document.createElement('canvas');t.width=800;t.height=500;const c=t.getContext('2d');c.drawImage(i,0,0,800,500);bytes().set(c.getImageData(0,0,800,500).data,m.own_room());m.print_in(k)}
+for(let k=0;k<3;k++){const p=await dotsOf('photo'+k);bytes().set(new Uint8Array(p.b),m.own_room());m.photo_in()}
+{const p=await dotsOf('emblems');bytes().set(new Uint8Array(p.b),m.own_room());m.emblems_in()}
 if(still==='0'||(still===null&&calmly.matches))set(MOVING,0);
 if(own)try{const i=new Image;i.src=own;await i.decode();take(i);set(PICTURE,was===null?0:+was)}catch{}
 else if(was!==null&&+was<OWN)set(PICTURE,+was);

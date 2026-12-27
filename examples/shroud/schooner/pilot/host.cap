@@ -38,7 +38,7 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     List<Pixmap> prints = new List<Pixmap>();
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
 }
 
@@ -58,7 +58,9 @@ export List<Layer> layers(Screen s) {
         if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty}); }
     }
     l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.rail_dirty});
-    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: (d.w - sheet_w(d)) / 2, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.sheet_dirty}); }
+    // The menu hangs under its own button; the other sheets, in the middle.
+    int sx = (d.w - sheet_w(d)) / 2; if (d.sheet == SHEET_MENU) { sx = int_min(12, sx); }
+    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.sheet_dirty}); }
     l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.rail_dirty});
     return l;
 }
@@ -88,7 +90,7 @@ export void settled(Screen s) {
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
 export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
 export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
-export void roll(Screen s, int prog, int x, int by) { s.d.roll(prog, x, by); }
+export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET && s.d.sheet == SHEET_MENU) { menu_roll(s.d, by); return; } s.d.roll(prog, x, by); }
 // Call every tenth of a second or so while it answers true: something is being sent.
 export bool later(Screen s) { return talk_later(s.d); }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
@@ -97,12 +99,13 @@ export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.home_dirty = true; s.d.rail_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
-// What was typed into the box to find something (1) the letter (2) a message (3) or a picture (5).
+// What was typed into the box to find something (1) the letter (2) a message (3), a picture (5) or in the menu (7).
 export void type(Screen s, int where, Tainted words, int caret) {
     if (words.len() > 4000) { return; }
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
     if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
     if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
+    if (where == 7) { if (words != s.d.line.find) { s.d.line.scroll = 0; } s.d.line.find = words; s.d.line.caret = caret; s.d.sheet_dirty = true; }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
 }
 // What each holds now, for a screen that keeps its own copy while someone types.
@@ -110,6 +113,7 @@ export Tainted words_in(Screen s, int where) {
     if (where == 1) { return s.d.find; }
     if (where == 2) { return s.d.letter; }
     if (where == 5) { return s.d.asked; }
+    if (where == 7) { return s.d.line.find; }
     return s.d.talk.words;
 }
 // What stands for harbour k in the sheet and among the photographs, once whoever shows the
@@ -117,6 +121,29 @@ export Tainted words_in(Screen s, int where) {
 export void harbour_print(Screen s, int k, Pixmap small) {
     if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k >= HARBOURS) { return; }
     s.prints[k] = small; s.d.sheet_dirty = true; s.d.home_dirty = true; s.d.wins[AT_PHOTOS].dirty = true; s.d.wins[AT_FILES].dirty = true;
+}
+// The three photographs of the house, in their order, each THUMB_W by THUMB_H. Without them, simple drawings.
+export void photo_print(Screen s, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H || s.photos.len() >= PHOTOS) { return; }
+    s.photos.push(small); s.d.stale_all();
+}
+// The programs' objects: EMBLEMS squares of EMBLEM dots in one row, colour already multiplied by
+// alpha. Without them each program has its signal flag.
+export void put_emblems(Screen s, Pixmap row) {
+    if (row.w != EMBLEMS * EMBLEM || row.h != EMBLEM) { return; }
+    List<Pixmap> l = new List<Pixmap>(); l.push(row);
+    for (int side = EMBLEM / 2; side >= 32; side = side / 2) {
+        Pixmap a = l[l.len() - 1]; Pixmap b = blank(EMBLEMS * side, side);
+        for (int y = 0; y < side; y += 1) { for (int x = 0; x < b.w; x += 1) {
+            int at = y * 4 * EMBLEMS * side + x * 2; int under = at + 2 * EMBLEMS * side;
+            b.px[y * EMBLEMS * side + x] = quarter(a.px[at], a.px[at + 1], a.px[under], a.px[under + 1]);
+        } }
+        l.push(b);
+    }
+    s.emblems = l; s.d.stale_all();
+}
+Tainted int quarter(Tainted int a, Tainted int b, Tainted int c, Tainted int d) {
+    return (((ch_a(a) + ch_a(b) + ch_a(c) + ch_a(d) + 2) / 4) << 24) | (((ch_r(a) + ch_r(b) + ch_r(c) + ch_r(d) + 2) / 4) << 16) | (((ch_g(a) + ch_g(b) + ch_g(c) + ch_g(d) + 2) / 4) << 8) | ((ch_b(a) + ch_b(b) + ch_b(c) + ch_b(d) + 2) / 4);
 }
 // The person's own picture, made small: it stands for itself in the sheet, and says whether
 // the clock needs dark figures. The full one goes straight to the screen.

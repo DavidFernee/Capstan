@@ -1,0 +1,234 @@
+// Our own small icons: one line of one weight with round ends, and one part of each filled
+// in lantern gold. Every one is drawn here from points; none is taken from another set.
+// Each is always shown beside its word, so nobody has to guess one.
+//
+// A drawing is written on a square of 240 by 240: M x y starts a line, L goes straight and
+// Q cx cy x y bends.
+
+export const int ICON_EYE = 0;
+export const int ICON_PENCIL = 1;
+export const int ICON_SEND = 2;            // a paper boat, sailing away
+export const int ICON_TAKE = 3;
+export const int ICON_OPEN = 4;
+export const int ICON_AWAY = 5;
+export const int ICON_CLOSE = 6;
+export const int ICON_GIVE = 7;
+export const int ICON_WRITE = 8;
+export const int ICON_CALL = 9;            // a speaking trumpet
+export const int ICON_CHECK = 10;
+export const int ICON_HOME = 11;           // a lamp on a harbour wall
+export const int ICON_PICTURE = 12;
+export const int ICON_WAVES = 13;
+export const int ICON_STILL = 14;
+export const int ICON_HUSH = 15;
+export const int ICON_FIND = 16;
+export const int ICON_HISTORY = 17;
+export const int ICON_HOUSE = 18;
+export const int ICON_BOAT = 19;
+export const int ICON_LETTER = 20;
+export const int ICON_MONEY = 21;
+export const int ICON_EVERYTHING = 22;
+export const int ICON_BACK = 23;
+export const int ICON_PERSON = 24;
+export const int ICON_PEOPLE = 25;
+export const int ICON_LOWER = 26;          // take the last flag down
+export const int ICON_SHOW = 27;
+export const int ICON_LOCK = 28;
+export const int ICONS = 29;
+
+export const int BRASS = 0xFFE3A435;
+
+export struct Nib {
+    Pen p;
+    int x;                  // the corner, in tenths of a point
+    int y;
+    int s;                  // the side, in tenths
+    int wide;               // the line, in tenths
+    int ink;
+    int gold;
+
+    int at_x(int v) { return tenths(self.x) + v * tenths(self.s) / 240; }
+    int at_y(int v) { return tenths(self.y) + v * tenths(self.s) / 240; }
+
+    void line(string d) { self.trace(d, self.ink); }
+    void dot(int cx, int cy, int r, int color) {
+        self.p.cv.fill_path(path_ellipse(rect(self.at_x(cx - r), self.at_y(cy - r), 2 * r * tenths(self.s) / 240, 2 * r * tenths(self.s) / 240)), solid(color), FILL_NONZERO);
+    }
+    void ring(int cx, int cy, int r) { self.p.hoop(self.x + cx * self.s / 240, self.y + cy * self.s / 240, r * self.s / 240 + self.wide / 2, self.wide, self.ink); }
+    void full(string d, int color) { self.p.fill(shape(d, self.x, self.y, self.s * 100 / 240), color); }
+
+    // One line, drawn as a single shape so that it has the same strength where it crosses itself.
+    void trace(string d, int color) {
+        List<int> n = strokes_in(d);
+        Path out = new_path(); int half = int_max(FX / 2, tenths(self.wide) / 2);
+        int i = 0; int px = 0; int py = 0;
+        while (i < n.len()) {
+            int verb = n[i];
+            if (verb == 77) { px = self.at_x(n[i + 1]); py = self.at_y(n[i + 2]); knob(out, px, py, half); i += 3; continue; }
+            if (verb == 76) { int qx = self.at_x(n[i + 1]); int qy = self.at_y(n[i + 2]); bar(out, px, py, qx, qy, half); knob(out, qx, qy, half); px = qx; py = qy; i += 3; continue; }
+            int cx = self.at_x(n[i + 1]); int cy = self.at_y(n[i + 2]); int ex = self.at_x(n[i + 3]); int ey = self.at_y(n[i + 4]);
+            int ax = px; int ay = py;
+            for (int k = 1; k <= 8; k += 1) {
+                int u = 8 - k; int qx = (u * u * ax + 2 * u * k * cx + k * k * ex) / 64; int qy = (u * u * ay + 2 * u * k * cy + k * k * ey) / 64;
+                bar(out, px, py, qx, qy, half); knob(out, qx, qy, half); px = qx; py = qy;
+            }
+            i += 5;
+        }
+        self.p.cv.fill_path(out, solid(color), FILL_NONZERO);
+    }
+}
+
+// The letters and numbers of a drawing in order; a letter that is used again may be left out.
+List<int> strokes_in(string d) {
+    List<int> out = new List<int>(); int verb = 77; int left = 0; int i = 0;
+    while (i < d.len()) {
+        int c = d.at(i);
+        if (c >= 65) { verb = c; left = 0; i += 1; continue; }
+        if (c < 48 || c > 57) { i += 1; continue; }
+        int v = 0;
+        while (i < d.len()) { int k = d.at(i); if (k < 48 || k > 57) { break; } v = v * 10 + k - 48; i += 1; }
+        if (left == 0) { out.push(verb); left = 2; if (verb == 81) { left = 4; } }
+        out.push(v); left -= 1;
+    }
+    return out;
+}
+
+int length_of(int dx, int dy) {
+    int n = dx * dx + dy * dy; int x = 0;
+    for (int bit = 1 << 24; bit > 0; bit = bit >> 1) { if ((x + bit) * (x + bit) <= n) { x += bit; } }
+    return x;
+}
+void bar(Path out, int ax, int ay, int bx, int by, int half) {
+    int len = length_of(bx - ax, by - ay); if (len == 0) { return; }
+    int nx = -(by - ay) * half / len; int ny = (bx - ax) * half / len;
+    out.move_to(ax + nx, ay + ny); out.line_to(ax - nx, ay - ny); out.line_to(bx - nx, by - ny); out.line_to(bx + nx, by + ny); out.close();
+}
+// A round end, going the same way round as a bar does.
+void knob(Path out, int x, int y, int r) {
+    int k = r * 414 / 1000; int t = r * 1000 / 1414;
+    out.move_to(x + r, y);
+    out.quad_to(x + r, y + k, x + t, y + t); out.quad_to(x + k, y + r, x, y + r); out.quad_to(x - k, y + r, x - t, y + t); out.quad_to(x - r, y + k, x - r, y);
+    out.quad_to(x - r, y - k, x - t, y - t); out.quad_to(x - k, y - r, x, y - r); out.quad_to(x + k, y - r, x + t, y - t); out.quad_to(x + r, y - k, x + r, y);
+    out.close();
+}
+
+// Icon `which`, `s` points square with its corner at (x, y).
+export void icon(Pen p, int which, int x, int y, int s, int ink, int gold) {
+    Nib n = new Nib{p: p, x: x * 10, y: y * 10, s: s * 10, wide: int_max(12, s * 10 * 17 / 240), ink: ink, gold: gold};
+    if (which == ICON_EYE) {
+        n.dot(120, 120, 34, gold);
+        n.line("M 24 120 Q 68 56 120 56 Q 172 56 216 120 Q 172 184 120 184 Q 68 184 24 120");
+        n.dot(120, 120, 14, ink);
+    }
+    if (which == ICON_PENCIL) {
+        n.full("M 52 148 L 92 188 L 40 200 Z", gold);
+        n.line("M 40 200 L 52 148 L 156 44 Q 170 32 184 44 L 196 56 Q 208 70 196 84 L 92 188 L 40 200 M 134 66 L 174 106 M 130 206 L 204 206");
+    }
+    if (which == ICON_SEND) {
+        n.full("M 120 40 L 120 132 L 68 132 Z", gold);
+        n.line("M 120 40 L 68 132 L 172 132 L 120 40 L 120 132 M 28 132 L 212 132 L 172 184 L 68 184 L 28 132 M 24 210 Q 48 196 72 210 Q 96 224 120 210 Q 144 196 168 210 Q 192 224 216 210");
+    }
+    if (which == ICON_TAKE) {
+        n.full("M 96 92 L 200 92 L 200 196 L 96 196 Z", gold);
+        n.line("M 96 92 L 200 92 L 200 196 L 96 196 L 96 92 M 148 58 Q 148 38 124 38 L 60 38 Q 40 38 40 60 L 40 148 M 14 122 L 40 150 L 66 122");
+    }
+    if (which == ICON_OPEN) {
+        n.full("M 36 150 L 204 150 L 204 202 L 36 202 Z", gold);
+        n.line("M 36 150 L 36 202 L 204 202 L 204 150 M 36 150 L 84 150 Q 120 186 156 150 L 204 150 M 120 128 L 120 34 M 84 68 L 120 32 L 156 68");
+    }
+    if (which == ICON_AWAY) {
+        n.full("M 36 150 L 204 150 L 204 202 L 36 202 Z", gold);
+        n.line("M 36 150 L 36 202 L 204 202 L 204 150 M 36 150 L 84 150 Q 120 186 156 150 L 204 150 M 120 34 L 120 126 M 84 92 L 120 128 L 156 92");
+    }
+    if (which == ICON_CLOSE) { n.line("M 62 62 L 178 178 M 178 62 L 62 178"); }
+    if (which == ICON_GIVE) {
+        n.dot(130, 66, 34, gold);
+        n.line("M 24 134 L 70 134 Q 96 118 122 134 L 150 134 Q 168 134 168 148 Q 168 162 150 162 L 116 162 M 164 154 L 200 132 Q 214 126 220 140 Q 222 148 212 156 L 150 200 L 24 200 L 24 134");
+        n.ring(130, 66, 34);
+    }
+    if (which == ICON_WRITE) {
+        n.full("M 34 44 L 206 44 L 206 168 L 110 168 L 66 206 L 66 168 L 34 168 Z", gold);
+        n.line("M 48 40 L 192 40 Q 208 40 208 56 L 208 152 Q 208 168 192 168 L 112 168 L 66 208 L 66 168 L 48 168 Q 32 168 32 152 L 32 56 Q 32 40 48 40 M 72 84 L 168 84 M 72 124 L 134 124");
+    }
+    if (which == ICON_CALL) {
+        n.full("M 66 102 L 140 60 L 140 180 L 66 138 Z", gold);
+        n.line("M 66 102 L 140 58 L 140 182 L 66 138 L 66 102 M 66 102 L 34 102 L 34 138 L 66 138 M 74 146 L 84 190 L 108 190 L 102 162 M 170 92 Q 188 120 170 148 M 196 66 Q 232 120 196 174");
+    }
+    if (which == ICON_CHECK) {
+        n.dot(84, 74, 34, gold);
+        n.ring(84, 74, 36);
+        n.line("M 20 200 Q 20 140 84 140 Q 112 140 128 152 M 132 182 L 160 208 L 216 144");
+    }
+    if (which == ICON_HOME) {
+        n.dot(120, 82, 20, gold);
+        n.line("M 90 116 L 90 50 L 120 26 L 150 50 L 150 116 M 78 116 L 162 116 M 92 116 L 80 204 M 148 116 L 160 204 M 28 204 L 212 204");
+    }
+    if (which == ICON_PICTURE) {
+        n.dot(156, 92, 22, gold);
+        n.line("M 44 40 L 196 40 Q 212 40 212 56 L 212 184 Q 212 200 196 200 L 44 200 Q 28 200 28 184 L 28 56 Q 28 40 44 40 M 30 176 L 88 108 L 134 160 L 162 132 L 210 176");
+    }
+    if (which == ICON_WAVES) {
+        n.dot(168, 60, 26, gold);
+        n.line("M 24 124 Q 48 96 72 124 Q 96 152 120 124 Q 144 96 168 124 Q 192 152 216 124 M 24 180 Q 48 152 72 180 Q 96 208 120 180 Q 144 152 168 180 Q 192 208 216 180");
+    }
+    if (which == ICON_STILL) {
+        n.dot(168, 60, 26, gold);
+        n.line("M 24 128 L 216 128 M 48 180 L 192 180");
+    }
+    if (which == ICON_HUSH) {
+        n.full("M 66 160 Q 70 60 120 60 Q 170 60 174 160 Z", gold);
+        n.line("M 42 164 L 198 164 M 62 164 Q 68 132 68 108 Q 68 56 120 56 Q 172 56 172 108 Q 172 132 178 164 M 120 56 L 120 36 M 98 192 Q 120 214 142 192 M 34 34 L 206 206");
+    }
+    if (which == ICON_FIND) {
+        n.dot(104, 104, 42, gold);
+        n.ring(104, 104, 66);
+        n.line("M 152 152 L 206 206");
+    }
+    if (which == ICON_HISTORY) {
+        n.full("M 74 200 Q 78 158 120 146 Q 162 158 166 200 Z", gold);
+        n.line("M 52 32 L 188 32 M 52 208 L 188 208 M 70 32 Q 70 90 112 120 Q 70 150 70 208 M 170 32 Q 170 90 128 120 Q 170 150 170 208");
+    }
+    if (which == ICON_HOUSE) {
+        n.full("M 98 136 L 142 136 L 142 204 L 98 204 Z", gold);
+        n.line("M 24 116 L 120 34 L 216 116 M 52 96 L 52 204 L 188 204 L 188 96 M 98 204 L 98 136 L 142 136 L 142 204");
+    }
+    if (which == ICON_BOAT) {
+        n.full("M 134 48 Q 186 82 196 138 L 134 138 Z", gold);
+        n.line("M 112 26 L 112 164 M 92 52 Q 46 94 42 138 L 92 138 L 92 52 M 134 48 Q 186 82 196 138 L 134 138 L 134 48 M 22 164 L 218 164 Q 206 206 172 206 L 66 206 Q 32 206 22 164");
+    }
+    if (which == ICON_LETTER) {
+        n.dot(120, 134, 26, gold);
+        n.line("M 28 54 L 212 54 L 212 190 L 28 190 L 28 54 M 30 58 L 120 134 L 210 58");
+    }
+    if (which == ICON_MONEY) {
+        n.dot(158, 146, 56, gold);
+        n.ring(158, 146, 56);
+        n.line("M 158 118 L 158 174 M 92 132 Q 28 132 28 84 Q 28 38 84 38 Q 130 38 138 72 M 70 84 L 98 84");
+    }
+    if (which == ICON_EVERYTHING) {
+        n.full("M 134 134 L 206 134 L 206 206 L 134 206 Z", gold);
+        n.line("M 34 34 L 106 34 L 106 106 L 34 106 L 34 34 M 134 34 L 206 34 L 206 106 L 134 106 L 134 34 M 34 134 L 106 134 L 106 206 L 34 206 L 34 134 M 134 134 L 206 134 L 206 206 L 134 206 L 134 134");
+    }
+    if (which == ICON_BACK) { n.line("M 200 120 L 44 120 M 104 56 L 40 120 L 104 184"); }
+    if (which == ICON_PERSON || which == ICON_PEOPLE) {
+        if (which == ICON_PEOPLE) { n.trace("M 172 54 Q 200 62 200 88 Q 200 114 176 122 M 186 146 Q 222 156 222 204", ink); }
+        int off = 0; if (which == ICON_PERSON) { off = 26; }
+        Nib q = new Nib{p: p, x: x * 10 + s * off * 10 / 240, y: y * 10, s: s * 10, wide: n.wide, ink: ink, gold: gold};
+        q.dot(94, 84, 40, gold);
+        q.ring(94, 84, 42);
+        q.line("M 18 206 Q 18 150 94 150 Q 170 150 170 206");
+    }
+    if (which == ICON_LOWER) {
+        n.full("M 88 40 L 196 40 L 172 76 L 196 112 L 88 112 Z", gold);
+        n.line("M 88 40 L 196 40 L 172 76 L 196 112 L 88 112 L 88 40 M 48 28 L 48 206 M 20 178 L 48 208 L 76 178");
+    }
+    if (which == ICON_SHOW) {
+        n.dot(150, 150, 30, gold);
+        n.ring(150, 150, 42);
+        n.line("M 82 200 L 30 200 L 30 36 L 194 36 L 194 86 M 30 90 L 96 90 M 30 145 L 82 145 M 100 62 L 124 62 M 180 180 L 212 212");
+    }
+    if (which == ICON_LOCK) {
+        n.full("M 48 104 L 192 104 L 192 204 L 48 204 Z", gold);
+        n.line("M 48 104 L 192 104 L 192 204 L 48 204 L 48 104 M 76 104 L 76 76 Q 76 32 120 32 Q 164 32 164 76 L 164 104 M 120 140 L 120 168");
+    }
+}

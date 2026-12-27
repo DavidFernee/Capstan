@@ -77,8 +77,8 @@ export void draw_shelf(Screen s) {
     if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = PROGRAMS; }
     else { s.p.rounded(0, 0, w, SHELF_H - 10, 14, 0xF00A1E28); s.p.outline(0, 0, w, SHELF_H - 10, 14, 8, 0xFF2F505C); }
     int cell = (w - 20) / n;
-    int top = 14; int size = 40;
-    if (d.narrow()) { top = 22; size = 32; }
+    int top = 10; int size = 46;
+    if (d.narrow()) { top = 19; size = 38; }
     for (int i = 0; i < PROGRAMS; i += 1) {
         int mid = 10 + cell * i + cell / 2;
         Win v = d.wins[i];
@@ -96,8 +96,7 @@ export void draw_shelf(Screen s) {
     if (!d.narrow()) {
         int mid = 10 + cell * PROGRAMS + cell / 2;
         s.p.area(10 + cell * PROGRAMS, 18, 1, 52, 0xFF2F505C);
-        s.p.hoop(mid * 10 - 20, (top + 18) * 10, 110, 22, PALE);
-        s.p.line(mid * 10 + 62, (top + 18) * 10 + 82, mid * 10 + 140, (top + 18) * 10 + 160, 26, PALE);
+        if (s.emblems.len() > 0) { s.emblem(EMBLEM_FIND, mid - size / 2, top, size); } else { icon(s.p, ICON_FIND, mid - size / 2, top, size, PALE, LANTERN); }
         s.p.say("Find", mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
         s.spot(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, ACT_FOUND, 0, "Find something", false);
     }
@@ -112,11 +111,15 @@ export void draw_rail(Screen s) {
     p = s.p;
     s.flood(0, 0, d.w, RAIL_H, INK_DARK);
     p.area_t(0, RAIL_H * 10 - 15, d.w * 10, 15, LANTERN);
+    // The way into the menu, and the way home.
+    bool open = d.sheet == SHEET_MENU; int plate = 0xFF1D3D49; if (open) { plate = 0xFF2F5D6B; }
+    p.rounded(6, 4, 90, 28, 7, plate);
     p.fill(shape("M 0 0 L 0 -13 L -9 0 Z M 2 0 L 2 -16 L 13 0 Z M -10 2 L 14 2 L 10 6 L -7 6 Z", 250, 230, 1000), LANTERN);
-    if (!d.narrow()) { p.say("Schooner", 48, 23, SANS_BOLD, 134, WHITE, AT_LEFT); }
-    s.spot(8, 3, 110, 30, ACT_HOME, 0, "Go to the home screen", false);
+    p.say("Menu", 47, 23, SANS_BOLD, 138, WHITE, AT_LEFT);
+    s.spot(6, 3, 90, 30, ACT_MENU, 0, "Schooner’s menu", open);
+    if (!d.narrow() || (d.w >= 388 && !d.mic && !d.cam)) { int home = 34; icon(p, ICON_HOME, 105, 7, 23, WHITE, LANTERN); if (!d.narrow()) { p.say("Home", 133, 23, SANS_BOLD, 134, WHITE, AT_LEFT); home = 76; } s.spot(100, 3, home, 30, ACT_HOME, 0, "Go to the home screen", false); }
     int mid = d.w / 2;
-    if (d.sheet != SHEET_NONE) { p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE); }
+    if (d.sheet != SHEET_NONE && !open) { p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE); }
     else if (d.mic || d.cam) {
         // A program using the microphone or camera cannot hide it.
         string can = "Aldis can hear you"; int half = 88;
@@ -125,7 +128,11 @@ export void draw_rail(Screen s) {
         p.disc((mid - half) * 10, 185, 45, 0xFFFF8A5C);
         p.say(can, mid - half + 12, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
         s.ring_button("Stop", $"{can}. Stop it", mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
-    } else { p.say("Nothing can hear or see you", mid, 23, SANS, 126, PALE, AT_MIDDLE); }
+    } else {
+        // On a phone it stands between the buttons and the time, in fewer words if it must.
+        string quiet = "Nothing can hear or see you"; if (d.narrow()) { mid = (d.w + 56) / 2; if (d.w < 372) { quiet = "No one can hear"; mid = (d.w + 20) / 2; } else if (d.w < 388) { mid = (d.w + 18) / 2; } }
+        p.say(quiet, mid, 23, SANS, 126, PALE, AT_MIDDLE);
+    }
     // On the narrowest screens the sign matters more than the time.
     if (d.w >= 372 || (!d.mic && !d.cam)) { p.say(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
     if (!d.narrow()) {
@@ -139,8 +146,7 @@ export int dress_w() { return 156; }
 export void draw_dress(Screen s) {
     s.start(dress_w(), 36);
     s.p.rounded(0, 0, dress_w(), 34, 9, 0xD00A1E28);
-    s.p.outline(13, 10, 18, 14, 2, 12, PALE);
-    s.p.fill(shape("M 15 22 L 20 16 L 23 19 L 25 17 L 29 22 Z", 0, 0, 1000), PALE);
+    icon(s.p, ICON_PICTURE, 11, 6, 22, WHITE, LANTERN);
     s.p.say("Change picture", 40, 22, SANS_BOLD, 134, WHITE, AT_LEFT);
     s.spot(0, 0, dress_w(), 34, ACT_PICTURES, 0, "Change the picture", false);
 }

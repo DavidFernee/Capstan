@@ -8,6 +8,11 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 
 ## What can be done
 
+- **The menu**, a signal line: press Menu or Escape, or press a thing or a program with the right button. Instead of lists
+  of commands it builds one plain sentence, a flag at a time: what, what to do, who with. Only what
+  is possible is offered. Before anything is given, sent, taken back or switched on, it says what
+  will be different and shows who will be able to open the thing afterwards, then waits for "Do it".
+  Type to find; Enter takes the first, Backspace takes the last flag down, arrows move about.
 - **My things:** lockers, where things came from, finding by name, pictures or a list. Each thing
   shows who can open it, its marking, its checked kind and its history.
 - **Take back** what a program holds, and see the program lose it at once.
@@ -29,6 +34,10 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | File | What it does |
 |---|---|
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
+| `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
+| `../icons.cap` | Our 29 small icons, drawn from points |
+| `papers.cap` | What stands for each document: its own first words, rows or colours |
+| `keepsakes/` | The programs' objects and three photographs, and how Keel draws them |
 | `living.cap`, [`BACKGROUNDS.md`](BACKGROUNDS.md) | The moving picture, and the format anyone's background is written in: data that can draw and do nothing else. `living_test.sh` checks it |
 | `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them |
 | `harbour.cap`, `brush.cap` | The first still harbours, `harbour(which, w, h, unit)`, now used only for small prints |
@@ -45,6 +54,22 @@ into one shared area as rows from the top left, `0xAARRGGBB`, colour multiplied 
 no file and no clock: fonts and Aldis's sample faces come as bytes (without faces it draws initials) and the time is
 told to it. Call `later` about ten times a second while it answers true: something is being sent. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
+
+## The programs' objects and the icons
+
+A program's mark is an object the system keeps for the programs it knows (a sea chest, a signalling
+lamp, a sealed letter, dividers, a camera, a spyglass; an anchor, dice and a globe wait for Anchor, the
+Game Library and Mainmast), chosen by the program's own signed name. Any other program gets the signal
+flag of its first letter. A program never supplies a picture of itself. `put_emblems` and `photo_print` in
+`host.cap` take the pictures; without them the flags and simple drawings are used.
+
+`keepsakes/keepsakes.cap` builds the way `harbour-scene/plates.cap` does, below. Run it as
+`keepsakes WHICH DOTS SAMPLES STRIP STRIPS`: 0 to 8 are the objects (we used 256 dots, 72 samples) and 9 to 11 the
+photographs (800, 36). Join the strips as `WHICH.png` and run `keepsakes/pack.py`.
+
+All of it is our own drawing. The idea of choosing a thing, then an action, then a target is not new:
+Quicksilver and other launchers work that way. The signal line, the words, the look and the menu being
+where permission is given were worked out here. No search of patents has been made.
 
 ## The moving harbour
 
@@ -72,5 +97,5 @@ draws everything at one dot to a point. `pack.py … coarse` makes smaller pictu
   trusted picker and be checked first.
 - `web/capstan_rt.h` is a stand-in for the Capstan runtime and carries none of its assurance.
 - Windows can be moved but not resized. There is no sign-in, settings or notices.
-- Two programs with the same first letter would have the same flag. That is not designed yet.
+- Two programs the system doesn't know, with the same first letter, would have the same flag. That is not designed yet.
 - Not in the test suite.

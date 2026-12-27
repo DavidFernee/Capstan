@@ -5,13 +5,25 @@
 const int SIDE = 206;
 const int FACTS = 300;
 
+int locker_icon(int n) {
+    if (n == 0) { return ICON_HOUSE; } if (n == 1) { return ICON_BOAT; } if (n == 2) { return ICON_LETTER; } if (n == 3) { return ICON_MONEY; } if (n == 4) { return ICON_PICTURE; }
+    return ICON_EVERYTHING;
+}
+
+// A button with one of our small icons before its words.
+void icon_button(Screen s, int which, string words, int x, int y, int w, int fill, int ink, int gold, int act) {
+    s.p.rounded(x, y, w, 40, 8, fill); icon(s.p, which, x + 14, y + 9, 22, ink, gold);
+    s.p.say(words, x + 46, y + 25, SANS_BOLD, 142, ink, AT_LEFT); s.spot(x, y, w, 40, act, 0, words, false);
+}
+
 void side_row(Screen s, string name, int which, int y, int sign) {
     Desk d = s.d;
     bool on = d.locker == which;
     if (on) { s.p.rounded(10, y - 21, SIDE - 20, 31, 7, CHOSEN); }
     int f = SANS;
     if (on) { f = SANS_BOLD; }
-    int x = 24;
+    int x = 48;
+    if (sign < 0) { icon(s.p, locker_icon(which), 21, y - 16, 20, NAVY, BRASS); }
     if (sign >= 0) { origin_sign(s.p, sign, 290, y * 10 - 45); x = 44; }
     s.p.say(name, x, y, f, 142, NAVY, AT_LEFT);
     s.p.say($"{d.count(which)}", SIDE - 24, y, SANS, 128, GREY, AT_RIGHT);
@@ -43,7 +55,7 @@ Tainted int small_letter(Tainted int c) {
 }
 
 // Whether `name` has the words being looked for in it, wherever they start.
-Tainted bool has_words(string name, List<Tainted int> want) {
+export Tainted bool has_words(string name, List<Tainted int> want) {
     int n = name.len(); Tainted int k = want.len();
     if (k == 0) { return true; }
     for (int i = 0; i + k <= n; i += 1) {
@@ -80,7 +92,7 @@ export void draw_files(Screen s) {
     if (one) { fx_ = v.w - 16 - fw - 80; }
     s.p.rounded(fx_, top + 20, fw, 34, 8, WHITE); s.p.outline(fx_, top + 20, fw, 34, 8, 9, 0xFF9DB0B5);
     List<Tainted int> want = tainted_bytes(d.find);
-    if (d.find.len() == 0) { s.p.say("Find by name", fx_ + 12, top + 42, SANS, 142, 0xFF5B727B, AT_LEFT); }
+    if (d.find.len() == 0) { icon(s.p, ICON_FIND, fx_ + fw - 28, top + 27, 20, GREY, 0); s.p.say("Find by name", fx_ + 12, top + 42, SANS, 142, 0xFF5B727B, AT_LEFT); }
     else {
         List<Tainted int> cps = utf8_decode(want);
         s.p.cv.push_clip(rect(pts(fx_ + 8), pts(top), pts(fw - 16), pts(60)));
@@ -216,7 +228,7 @@ void facts(Screen s, int x, int w, int h) {
 
     s.p.say("Who can open it", ix, y, SANS_BOLD, 156, NAVY, AT_LEFT);
     y += 18;
-    s.p.disc(ix * 10 + 130, y * 10 + 80, 48, NAVY); s.p.fill(shape("M -10 12 Q -10 1 0 1 Q 10 1 10 12 Z", ix * 10 + 130, y * 10 + 140, 1000), NAVY);
+    icon(s.p, ICON_PERSON, ix, y, 28, NAVY, BRASS);
     s.p.say("You", ix + 38, y + 19, SANS_BOLD, 142, NAVY, AT_LEFT);
     y += 40;
     int held = 0;
@@ -236,8 +248,8 @@ void facts(Screen s, int x, int w, int h) {
     if (held == 0) { y = s.p.prose("No program on this computer can open it, or knows it is here.", ix, y + 14, room, 19, SANS, 138, NAVY) + 4; }
     else { y = s.p.prose("Nothing else can open it, or knows it is here.", ix, y + 10, room, 19, SANS, 138, NAVY) + 4; }
     if (t.kind != KIND_LOCKER) {
-        s.button("Let a program open it", ix, y, room, 38, NAVY, WHITE, ACT_LET, 0); y += 46;
-        s.button("Send a copy", ix, y, room, 38, LINEN_DIM, NAVY, ACT_SEND, 0); y += 64;
+        icon_button(s, ICON_EYE, "Let a program open it", ix, y, room, NAVY, WHITE, LANTERN, ACT_LET); y += 48;
+        icon_button(s, ICON_SEND, "Send a copy", ix, y, room, LINEN_DIM, NAVY, BRASS, ACT_SEND); y += 66;
     }
     y = fact(s, "Came from", it.arrived, ix, y, room);
     y = fact(s, "Kind", $"{kind_word(t.kind)}, {it.size}, checked when it arrived", ix, y, room);
