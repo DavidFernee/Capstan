@@ -1,0 +1,24 @@
+// Keel physics: felt. How hard things press on each other, and rub, read off after a step: for fingertips, feet, wheels and gauges. It changes nothing in the world.
+//
+//   Felt f=felt(64);                    room for 64 places; nothing is allocated after this
+//   f.read(w,hand);                     every place where that body touches anything, over the step just taken
+//   f.count  f.at[i].press  f.at[i].rub    newtons, along the way out of the other body, and along the surface
+//   f.push_x  f.push_y  f.push_z        the whole force on the body, newtons
+//
+// Numbers are the engine's (number.cap). The engine keeps a blow as the speed it gives the lighter of the two bodies, once for each half of the step; mass times speed over
+// time is force. So these are means over one step, not the peak of a knock. A BOUNCE IS NOT COUNTED: the engine settles it by itself, at the moment it happens, and `knocks`
+// says how many the world has had. Pins and joints are not touches, and are not counted either.
+// Corners of one face may rub against each other's rubbing, as feet braced apart do: add the forces (fx, fy, fz), not the sizes, to know what holds a thing on a slope.
+// f_mul stops at 2,047; a ship presses harder than that. Science/real's product takes any size.
+int any_mul(int a,int b){return q_mul(a,b*4);}
+export struct Pressed { int other;int x;int y;int z;int out_x;int out_y;int out_z;int press;int rub;int fx;int fy;int fz; }         // other body, 0 the ground; where, m; the way out of the other body; newtons on this one
+export struct Felt { List<Pressed> at;int count;int missed;int push_x;int push_y;int push_z;int press;int knocks;                      // missed: places there was no room for
+    void read(World w,int body){
+        self.count=0;self.missed=0;self.push_x=0;self.push_y=0;self.push_z=0;self.press=0;self.knocks=w.bounced;
+        for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.a!=body&&m.b!=body){continue;}Rigid a=w.bodies[m.a];Rigid b=w.bodies[m.b];int light=f_least(a.mass,b.mass);if(b.held){light=a.mass;}int side=1;int other=m.b;if(m.b==body){side=-1;other=m.a;}
+            for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int n=any_mul(light,t.n1+t.n2)*w.hz;int u=any_mul(light,t.u1+t.u2)*w.hz;int v=any_mul(light,t.t1+t.t2)*w.hz;if(n==0&&u==0&&v==0){continue;}
+                if(self.count>=self.at.len()){self.missed+=1;continue;}Pressed p=self.at[self.count];self.count+=1;p.other=other;p.x=a.x()+t.rx;p.y=a.y()+t.ry;p.z=a.z()+t.rz;p.out_x=t.nx*side;p.out_y=t.ny*side;p.out_z=t.nz*side;p.press=n;p.rub=q_to_f(q_sqrt(q_mul(f_to_q(u),f_to_q(u))+q_mul(f_to_q(v),f_to_q(v))));
+                p.fx=(any_mul(n,t.nx)+any_mul(u,t.ux)+any_mul(v,t.tx))*side;p.fy=(any_mul(n,t.ny)+any_mul(u,t.uy)+any_mul(v,t.ty))*side;p.fz=(any_mul(n,t.nz)+any_mul(u,t.uz)+any_mul(v,t.tz))*side;self.push_x+=p.fx;self.push_y+=p.fy;self.push_z+=p.fz;self.press+=n;}}
+    }
+}
+export Felt felt(int room){List<Pressed> l=new List<Pressed>();for(int i=0;i<room;i+=1){l.push(new Pressed{other:0,x:0,y:0,z:0,out_x:0,out_y:0,out_z:0,press:0,rub:0,fx:0,fy:0,fz:0});}return new Felt{at:l,count:0,missed:0,push_x:0,push_y:0,push_z:0,press:0,knocks:0};}

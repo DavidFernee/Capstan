@@ -1,0 +1,32 @@
+// expect: error[CWE-252]: 'xs' may hold, passed with it to put_ok(), the Out that wrap() returned
+// spec: types.enum types.list stmt.match decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A helper may take a result out of an enum's payload (a match) and store it in a list passed
+// with it (B1 of #1188): the list holds it afterwards, and nothing reads the list.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+enum Out { Done(Saved s), Nothing }
+Out wrap(Saved s) {
+    return Out.Done(s);
+}
+void put_ok(List<Saved> q, Out r) {
+    match (r) {
+        case Done(v) { q.push(v); }
+        case Nothing {}
+    }
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    put_ok(xs, wrap(save(-1)));
+    return 0;
+}
