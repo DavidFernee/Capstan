@@ -305,6 +305,10 @@ proposed. None of it is built or covered by the proof in §4.5.**
 - **Who is first (PH-D4).** The person enrolled by the installer has the mark. They can give it to somebody
   else, which is itself an administrator action. The cost, which David accepted: if they are away and have
   given it to nobody, nobody can approve.
+- **Changing a setting is an administrator action.** David said on 27 December 2026 that some settings may be
+  made friendlier later, "but it'll be admins". *Proposed:* an administrator chooses only among settings
+  Schooner ships, and every one of those has to be safe. None turns off a factor, adds a password or PIN, or
+  lets the ordinary browser window open an unlisted site.
 - **The last mark on a machine cannot be removed.** *Proposed.*
 
 ## 10. The app itself

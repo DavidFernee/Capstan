@@ -63,7 +63,7 @@ The installer is a minimal Schooner image, signed under the release keys covered
 5. **Enrol the recovery factors** (§6). At least the hardware security key is enrolled at install. The federated identity and the third factor may be enrolled at install or within a bounded period afterwards; until both are, the setup screen says plainly that recovery is incomplete.
 6. **Choose the classification.** The installer asks for the system's classification (default OFFICIAL: Sensitive) and generates the OS configuration from the ISM baseline for that level. No control can later be set below that level without lowering the classification (CLASSIFICATION-RFC.md §6a, decision CL-D10).
 7. **Install.** The volume key for full-disk encryption is generated in the installer and sealed to the device key, the boot measurements and user presence. An altered boot chain therefore cannot release it.
-8. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account.
+8. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account. That person is the machine's first administrator (PH-D4, [phone sign-in](RFC-schooner-phone-signin.md) §9a). No password is set or asked for at any stage.
 
 ## 5. Daily unlock
 
@@ -126,7 +126,7 @@ A provider is accepted only if:
 ## 9. Effect on the S0 assumption ledger and the Trusted Hardware Base
 
 - **A2 (boot hand-over):** §4 stages 1–2 and 6 give S-12's measured boot a concrete form. A2 is not discharged until the measured-boot chain is specified and checked.
-- **A6 (initial configuration is the intended policy):** §4 stage 7 requires the enrolled identity's capabilities to come from the reviewed declarative description.
+- **A6 (initial configuration is the intended policy):** §4 stage 8 requires the enrolled identity's capabilities to come from the reviewed declarative description.
 - **New Trusted Hardware Base entries** (RFC-schooner-driver-model.md §7.4): the root of trust (key generation, non-exportability, sealing); the biometric matcher (error rates, liveness, template confinement); FIDO2 authenticators (attestation, user verification).
 - **Outside the trusted base:** identity providers and the escrow service. By §6 and §7, compromising either one alone breaks no goal in §3.
 
