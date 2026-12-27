@@ -15,3 +15,7 @@
   (checked lookups, sizes never from input, saturating arithmetic, fixed-shape work). The neural
   model now does all its arithmetic through it, with the same results, and trains spread across
   the corpus, which brought its held-out cost from 4.7 to 2.8 bits a byte.
+- Capstan AI keeps its weights: only `lib/ai/model.cap` may save and read back its trained weights
+  (`neural-1a.txt`, refused unless exactly right), and `bin/capstan-ai train` trains in rounds that
+  carry on from the last saved weights. `docs/ai/PLAN.md` gives the training programme and the bar
+  the model must meet before it is given real work.

@@ -109,7 +109,7 @@ on, never computed with). It is not merged; that needs David's yes, after #1438.
 
 **Only the model may use the maths.** The maths is private to that file, and the model that uses
 it lives there too; only the model's entry points (`neural_new`, `neural_train`, `neural_bits`,
-`neural_report` and the like) are exported. So no other program can use the maths as a calculator
+`neural_save`, `neural_load`, `neural_print` and the like) are exported. So no other program can use the maths as a calculator
 on input. The compiler enforces this today (`private`), and `tests/ai-maths-refused/` holds a
 program that tries and is refused. This is the stricter option, taken under David's rule "I prefer
 the more secure option" (27 December). Its cost: any change to the model changes the file's digest,
@@ -156,6 +156,56 @@ joins is being agreed with the owner of #1438.
   and tests, and is reviewed by a person before it goes anywhere.
 - **Silent zeros.** A lookup outside a table gives 0 rather than stopping. That trades a crash an
   attacker could cause for a wrong number in a model, which only costs accuracy.
+
+## Saving weights
+
+David agreed (27 December 2026) that the model's own pinned file, and no other, may save its
+trained weights and read them back: `neural_save` and `neural_load` in `lib/ai/model.cap`, one fixed
+format (`neural-1a.txt`: a format line, then every weight as decimal), only in the scratch folder
+the program is given. A file that is not exactly right (wrong format line, a missing or malformed
+number, anything after the last) is refused and the model is left as it was; weights read back are
+as derived as before for every other file. Scores are printed by the same file (`neural_print`),
+because a score is derived too. `#1438`'s compiler refuses both writes until the file is pinned,
+which is done on this branch once #1438 is on `main`.
+
+## The training programme (first run: David's MacBook)
+
+David offered his MacBook (27 December 2026). It runs in a Remote Control session he allows, in one
+scratch folder, `~/capstan-ai`; nothing from the Mac leaves it except the score lines and the saved
+weights, and nothing private goes to it.
+
+1. **Set-up.** Xcode command line tools (clang, make, python3; David confirms the install). The
+   branch is fetched as a tarball over HTTPS from GitHub (the repository is public, so no login or
+   key), unpacked into the scratch folder, and built with `make bootstrap`.
+2. **What it reads, in this order.** Only Capstan's own `.cap` files from that checkout, one file in
+   twenty held out by a hash of its path. Our exercises are never read: they are the test. The
+   public-domain reading (Plato to Dickens) is not mixed in; it trains a separate model later, so
+   code and prose can each be measured on their own.
+3. **How long.** `bin/capstan-ai train ~/capstan-ai/rN ROUNDS STEPS SEED`, one run per spare core,
+   each a separate experiment: learning rates 2^-6 and 2^-7, two seeds, 16 rounds of 500,000 steps
+   (8 million steps each; about 2.7 hours a run on a cloud core, likely less on the Mac). After every
+   round the weights are saved, so a run can stop and carry on.
+4. **What it is scored on.** Held-out bits a byte after every round (the first measure below); the
+   twelve exercises every night (`bin/capstan-ai exercises`), with and without a free helper model;
+   the next-line and compile measures once the generator uses the neural model.
+5. **Evidence.** Each run's command, commit, seed, rate and score lines are kept beside its weights.
+   The best run is chosen by held-out score alone, never by training score.
+
+## Trusted enough for real work
+
+David's plan (27 December 2026): once we trust the model, it gets real Capstan work on the MacBook.
+It earns that in steps. At every step everything it writes still goes through the compiler, the
+tests and a person's or a Claude thread's review, it writes only its scratch folder, and it never
+commits, pushes or merges.
+
+| Step | What it may do | The bar, all measured on work it never trained on |
+|---|---|---|
+| 0, now | Exercises only | none |
+| 1 | Small tasks whose answer can be checked in full by tests written first: a function to a written specification, a missing test, a program the compiler refuses that needs mending | 90% of at least 50 exercises across subjects, on fresh variants, three nights running; at least half of 20 small tasks cut from the repository's history passed by its tests; under 5 compiler security refusals per 100 proposals; 15 of its first 20 passing patches accepted by review with no more than small edits |
+| 2 | Larger tasks in one library, still with tests first | step 1's bars held for two weeks, and 80% of its patches accepted |
+
+Honestly: our own small model will not reach step 1 by itself; the free helper models on the
+MacBook may, which is why the exercises are scored with and without them and the scores say which.
 
 ## Stage 1a: the first neural model
 

@@ -1,0 +1,63 @@
+// capstan-ai-train: trains Capstan AI's stage 1a model and keeps its weights (tools/ai/train.cap).
+// Run it through bin/capstan-ai train.
+//
+//   capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED]
+//
+// Reads every .cap file under REPO (one in twenty held out by a hash of its path), and trains for
+// ROUNDS rounds of STEPS steps, each spread across the whole corpus. Before the first round it
+// reads SCRATCH/neural-1a.txt if it is there and good, so a run carries on from the last. After
+// every round it prints the cost in bits a byte on the training steps and on HELD_SCORE held-out
+// bytes, and saves the weights to SCRATCH/neural-1a.txt (only lib/ai/model.cap can write them).
+//
+// Capabilities: REPO is opened to read and list only; SCRATCH to read, write and create, and is the
+// only place this program writes. It starts no program, opens no network connection and reads no
+// secret.
+
+const int HELD_SCORE = 50000;
+
+private int usage() {
+    println("usage: capstan-ai-train REPO SCRATCH ROUNDS STEPS [SEED]");
+    return 2;
+}
+
+int main() {
+    List<Tainted> a = args(6, 4096, 65536);
+    if (a.len() < 4) { return usage(); }
+    int rounds = 0;
+    int steps = 0;
+    int seed = 1;
+    if (let r = validate_range(a[2], 1, 10000)) { rounds = r; } else { return usage(); }
+    if (let s = validate_range(a[3], 1000, 100000000)) { steps = s; } else { return usage(); }
+    if (a.len() >= 5) {
+        if (let sd = validate_range(a[4], 1, 1000000)) { seed = sd; } else { return usage(); }
+    }
+    if (let repo = host_arg_directory(0, "read,list")) {
+        if (let scratch = host_arg_directory(1, "read,write,create")) {
+            Corpus c = corpus_read(repo);
+            println("files: " + int_to_str(c.train_files) + " to learn from, " + int_to_str(c.test_files) + " held out");
+            if (c.held.len() < HELD_SCORE) {
+                println("capstan-ai-train: too few held-out bytes to score");
+                return 1;
+            }
+            NeuralModel m = neural_new(seed);
+            if (neural_load(m, scratch)) { println("carrying on from the saved weights"); } else { println("starting from new weights"); }
+            neural_print("held-out bits per byte at the start: ", neural_bits(m, c.held, 0, HELD_SCORE), HELD_SCORE);
+            int round = 1;
+            while (round <= rounds) {
+                Tainted int bits = neural_train_spread(m, c.train, steps, seed * 100003 + round);
+                Tainted int held = neural_bits(m, c.held, 0, HELD_SCORE);
+                int saved = neural_save(m, scratch);
+                string at = "round " + int_to_str(round) + " of " + int_to_str(rounds) + ", " + int_to_str(steps) + " steps";
+                neural_print(at + ", training bits per byte: ", bits, steps);
+                neural_print(at + ", held-out bits per byte: ", held, HELD_SCORE);
+                println(at + ", weights saved: " + int_to_str(saved));
+                round += 1;
+            }
+            return 0;
+        }
+        println("capstan-ai-train: cannot open the scratch folder");
+        return 1;
+    }
+    println("capstan-ai-train: cannot open the repository");
+    return 1;
+}

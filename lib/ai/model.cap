@@ -591,9 +591,96 @@ export Tainted int neural_train_spread(NeuralModel m, List<Tainted int> seq, int
 // Sets the learning rate to 2^-shift.
 export void neural_set_rate(NeuralModel m, int shift) { m.lr_shift = shift; }
 
-// The cost in bits a byte of `count` symbols whose total cost is `bits`, as text with three
-// decimals, for reports. The only arithmetic on a model's results that other files are given.
-export Tainted neural_report(Tainted int bits, int count) { return mm_q16_text(mm_per(bits, count)); }
+// ---- saving and reading back the weights (David, 27 December 2026: "Yes") ----
+//
+// Trained weights are computed from everything the model read, so the compare-only rule counts them
+// as derived and no other file may save them. David agreed that this file alone may write them, in
+// one fixed format, into the scratch folder it is given, and read them back; what it reads back is
+// as derived as before for every other file. The format is the text "capstan-ai neural 1a", then
+// every weight in a fixed order (embed, w1, b1, w2, b2) as canonical decimal, each after one space.
+// Reading takes exactly as many numbers as the program's sizes say (limit 2), each saturated (limit
+// 3), and changes nothing unless the whole file is good. It uses lib/std/text.cap and
+// lib/std/num.cap to find and read the numbers, so those are pinned beside this file.
+
+const string NN_FORMAT = "capstan-ai neural 1a";
+const int NN_WEIGHTS = 59521;                  // 257*16 + 128*128 + 128 + 257*128 + 257
+const string NN_WEIGHTS_FILE = "neural-1a.txt";
+
+private void nn_put_all(List<Tainted> out, List<Tainted int> t) {
+    int i = 0;
+    while (i < t.len()) {
+        out.push(int_to_str(mm_sat(t[i])));
+        i += 1;
+    }
+}
+
+// Writes the weights to the scratch folder as neural-1a.txt. Gives what dir_write_log() gives.
+export int neural_save(NeuralModel m, Directory scratch) {
+    List<Tainted> parts = new List<Tainted>();
+    parts.push(taint(NN_FORMAT));
+    nn_put_all(parts, m.embed);
+    nn_put_all(parts, m.w1);
+    nn_put_all(parts, m.b1);
+    nn_put_all(parts, m.w2);
+    nn_put_all(parts, m.b2);
+    return dir_write_log(scratch, NN_WEIGHTS_FILE, escape_log(join(parts, " ")));
+}
+
+// Reads n numbers of text from position at (after a space each) into dst; gives the position after
+// them, or -1 if any is missing or not canonical decimal.
+private Tainted int nn_read_into(Tainted text, Tainted int at, List<Tainted int> dst, int n) {
+    Tainted int pos = at;
+    int i = 0;
+    while (i < n) {
+        Tainted bool ok = pos >= 0 && pos < text.len() && text_byte(text, pos) == 32;
+        Tainted int from = pos + 1;
+        Tainted int end = text_find(text, taint(" "), from);
+        if (end < 0) { end = text.len(); }
+        Tainted int v = 0;
+        if (ok) {
+            if (let got = num_parse_dec(text_part(text, from, end))) { v = got; } else { ok = false; }
+        }
+        dst[i] = mm_sat(v);
+        if (ok) { pos = end; } else { pos = -1; }
+        i += 1;
+    }
+    return pos;
+}
+
+// Reads neural-1a.txt from the scratch folder into m. True only if the whole file is good: the
+// format line, exactly NN_WEIGHTS numbers and nothing after them; otherwise m is unchanged.
+export Tainted bool neural_load(NeuralModel m, Directory scratch) {
+    if (let text = dir_read(scratch, NN_WEIGHTS_FILE, 16 * NN_WEIGHTS + 64)) {
+        Tainted int head = taint(NN_FORMAT).len();
+        if (text.len() < head || text_part(text, 0, head) != taint(NN_FORMAT)) { return false; }
+        NeuralModel n = neural_new(0);
+        Tainted int pos = nn_read_into(text, head, n.embed, NN_SYMBOLS * NN_EMBED);
+        pos = nn_read_into(text, pos, n.w1, NN_HIDDEN * NN_IN);
+        pos = nn_read_into(text, pos, n.b1, NN_HIDDEN);
+        pos = nn_read_into(text, pos, n.w2, NN_SYMBOLS * NN_HIDDEN);
+        pos = nn_read_into(text, pos, n.b2, NN_SYMBOLS);
+        if (pos != text.len()) { return false; }
+        nn_copy_all(n.embed, m.embed);
+        nn_copy_all(n.w1, m.w1);
+        nn_copy_all(n.b1, m.b1);
+        nn_copy_all(n.w2, m.w2);
+        nn_copy_all(n.b2, m.b2);
+        return true;
+    }
+    return false;
+}
+
+private void nn_copy_all(List<Tainted int> src, List<Tainted int> dst) {
+    int i = 0;
+    while (i < dst.len()) { dst[i] = src[i]; i += 1; }
+}
+
+// Prints one line of a training report: label, then the cost in bits a byte of `count` symbols
+// whose total cost is `bits`, with three decimals. A score is derived from what the model read, so
+// under the compare-only rule only this pinned file prints it; no other file is given the number.
+export void neural_print(string label, Tainted int bits, int count) {
+    println(escape_log(taint(label) + mm_q16_text(mm_per(bits, count))));
+}
 
 // ======== tests of the four limits and of the maths ========
 
