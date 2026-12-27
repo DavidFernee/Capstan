@@ -64,11 +64,14 @@ files_of() {
             done
         done
         for one in $door; do printf '%s\n' "$one"; done
+        with=$(about "$1" with)          # other libraries this one stands on, by their cards
+        for one in $with; do files_of "$one" || exit 1; done
         exit 0
     )
 }
 
-files_of_all() { for library in "$@"; do files_of "$library" || exit 1; done; }
+# Some libraries are only ever a part of another: a kit is nothing without a player to wear it. Its card says "inside:", and a program that uses it is given the whole.
+files_of_all() { for library in "$@"; do whole=$(about "$library" inside); files_of "${whole:-$library}" || exit 1; done; }
 
 # What a program says it uses, on a line of its own that begins "// uses:".
 used_by() {
