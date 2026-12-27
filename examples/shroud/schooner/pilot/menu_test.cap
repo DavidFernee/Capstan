@@ -66,6 +66,11 @@ int main() {
     d.open(AT_LETTERS); bad += wrong(d.cards() == 0, "and it stays off"); bad += wrong(d.items.len() == things && d.grants.len() == held_now, "with nothing else touched");
     menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_CARDS); bad += wrong(d.cards() == CARDS && d.cards_on, "and on again");
     d.act(ACT_CARDS, 0); bad += wrong(d.cards() == 0, "by its own x"); d.act(ACT_CARDS, 1);
+    // The fact of the day goes and comes back in the same ways, and leaves the cards alone.
+    bad += wrong(d.fact_on, "the fact is there to begin with"); d.act(ACT_OVER, CARDS + 2); bad += wrong(d.over == CARDS + 2, "pointed at");
+    d.act(ACT_FACT, 0); bad += wrong(!d.fact_on && d.over == -1 && d.cards() == CARDS, "the fact off by its x");
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_FACT); bad += wrong(d.fact_on && d.sheet == SHEET_NONE, "on from the menu"); menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_FACT); bad += wrong(!d.fact_on, "and off"); d.act(ACT_FACT, 1);
+    for (int day = 1; day <= SHIP_FACTS; day += 1) { ShipFact f = ship_fact(day); bad += wrong(f.words.len() <= 150 && f.who.len() > 0 && f.at.slice(0, 8) == "https://", "a fact that fits, with its page"); if (day > 1) { bad += wrong(ship_fact(day - 1).words != f.words, "a new one each day"); } }
     if (bad == 0) { println("menu: every check passed"); return 0; }
     println($"menu: {bad} wrong"); return 1;
 }

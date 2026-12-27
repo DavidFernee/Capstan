@@ -98,6 +98,8 @@ API(speak) void speak(int n) { cv_fn_speak(it(), n); }
 /* The code of the language spoken now, or what the display has to say in it, left where words() is; the answer is its length. */
 API(speaking) int speaking(void) { return leave(cv_fn_speaking(it())); }
 API(says) int says_(int k) { return leave(cv_fn_display_says(it(), k)); }
+API(fact) int fact(void) { return it()->cv_f_d->cv_f_fact_on; }
+API(source) int source(void) { return leave(cv_fn_fact_source(it())); }
 API(cards) int cards(void) { return it()->cv_f_d->cv_f_cards_on; }
 API(moving) int moving(void) { return it()->cv_f_d->cv_f_moving; }
 API(calm) int calm(void) { return (int)it()->cv_f_d->cv_f_calm; }

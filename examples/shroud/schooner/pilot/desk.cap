@@ -58,8 +58,10 @@ export const int ACT_PUT_BY = 42;          // take a card off the home screen; w
 export const int ACT_LANGUAGES = 100;     // choose a language
 export const int ACT_LANGUAGE = 101;      // this one: 0 is English, and the packs follow
 export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points,
-                                           // CARDS + 1 the x that turns them all off
+                                           // CARDS + 1 the x that turns them all off, CARDS + 2 the fact of the day
 export const int ACT_CARDS = 44;           // the row of cards: 1 shows it, with all of them; 0 turns it off
+export const int ACT_FACT = 45;            // the fact of the day: 1 shows it, 0 turns it off
+export const int ACT_FACT_OPEN = 46;       // where it comes from: whoever shows the screens opens fact_source()
 export const int CARDS = 3;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
@@ -155,6 +157,8 @@ export struct Desk {
     int photo;              // what Photographs was given, or -1
     bool home_dirty;
     List<bool> put_by;      // the cards taken off the home screen
+    bool fact_on;           // the fact of the day
+    bool fact_dirty;
     bool cards_on;          // whether the row of them is there at all
     int over;               // the card that shows its x
     bool cards_dirty;
@@ -374,7 +378,11 @@ export struct Desk {
         if (what == ACT_FOUND && n == 0) { self.locker = EVERYTHING; self.picked = -1; self.find = taint(""); self.scroll = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
         if (what == ACT_CARRY) { self.carry(n); }
         if (what == ACT_PUT_BY && n >= 0 && n < CARDS) { self.put_by[n] = true; self.over = -1; self.home_dirty = true; }
-        if (what == ACT_OVER && n >= -1 && n <= CARDS + 1 && n != self.over) { self.over = n; self.cards_dirty = true; }
+        if (what == ACT_OVER && n >= -1 && n <= CARDS + 2 && n != self.over) {
+            if (n >= CARDS || self.over >= CARDS) { self.fact_dirty = true; }
+            self.over = n; self.cards_dirty = true;
+        }
+        if (what == ACT_FACT) { self.fact_on = n == 1; self.over = -1; self.fact_dirty = true; self.cards_dirty = true; }
         if (what == ACT_CARDS) {
             self.cards_on = n == 1; self.over = -1; self.home_dirty = true;
             for (int i = 0; i < CARDS && self.cards_on; i += 1) { self.put_by[i] = false; }
@@ -567,7 +575,7 @@ export Desk new_desk(int w, int h) {
     Helpers helpers = new_helpers();
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, fact_on: true, fact_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];
