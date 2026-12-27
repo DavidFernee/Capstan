@@ -56,7 +56,7 @@ static void send_event(u64 kind, u64 says) {
 
 static u64 place(int x, int y) { return (u64)(x & 0xffff) | (u64)(y & 0xffff) << 16; }
 
-enum { MOVED = 1, DOWN = 2, UP = 3, ROLLED = 4, TYPED = 5, HOUR = 6 };
+enum { MOVED = 1, DOWN = 2, UP = 3, ROLLED = 4, TYPED = 5, HOUR = 6, OTHER = 7 };
 
 static void send_key(id event) {
     static const struct { unsigned short from; u32 to; } named[] = {
@@ -137,7 +137,7 @@ void show(u8 *ram, u64 ram_bytes) {
                 }
                 continue;
             }
-            if ((kind == 1 || kind == 2 || kind == 5 || kind == 6 || kind == 22) && ask(event, "window") == window) {
+            if ((kind == 1 || kind == 2 || kind == 3 || kind == 5 || kind == 6 || kind == 22) && ask(event, "window") == window) {
                 point p = SAY(point)(event, SEL("locationInWindow"));
                 int x = (int)p.x, y = h - 1 - (int)p.y, inside = p.x >= 0 && p.y >= 0 && x < w && y >= 0;
                 if (!inside && kind != 2 && kind != 6) { x = -1; y = -1; }
@@ -149,7 +149,10 @@ void show(u8 *ram, u64 ram_bytes) {
                 moved |= x != at_x || y != at_y;
                 at_x = x;
                 at_y = y;
-                if (kind == 1 && inside) { send_event(DOWN, place(x, y)); moved = 0; }
+                /* the right button, or the control key and the left one */
+                int other = kind == 3 || (kind == 1 && (SAY(u64)(event, SEL("modifierFlags")) >> 18 & 1));
+                if (other && inside) { send_event(OTHER, place(x, y)); moved = 0; }
+                if (kind == 1 && !other && inside) { send_event(DOWN, place(x, y)); moved = 0; }
                 if (kind == 2) { send_event(UP, place(x, y)); moved = 0; }
             }
             tell_id(app, "sendEvent:", event);

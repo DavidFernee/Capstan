@@ -1,0 +1,197 @@
+// The moving picture behind Schooner's desktop, a few rows at a time.
+//
+// The design's living.cap works out what the sky, the water and the ships look like at any moment. This keeps the last
+// such picture, works out the next one in pieces so small that a press never waits for one, and hands the desktop lines
+// of it. Sky and water have one dot to a point and are made finer as they are shown; the shore and the ships have as many
+// dots as the screen. It keeps no time: helm/desktop.cap says which moment to draw, and when.
+//
+// Whoever runs it gives `background_words`, the list that says how a picture moves, and `background_plate`, one of the
+// pictures that come with it.
+import "plate.cap";
+
+export const int STILL = 12000;                             // the moment that is shown while the picture is still, in milliseconds
+const int SKY_EVERY = 330;                                  // clouds are slow: how often the whole sky is worked out again
+
+// What a piece of work is, for the size of the next one of its kind.
+export const int DOES_PRINT = 0;
+export const int DOES_SHORE = 1;
+export const int DOES_SKY = 2;
+export const int DOES_WATER = 3;
+export const int DOES_AFLOAT = 4;
+export const int KINDS = 5;
+
+export struct Scenery {
+    int scene;
+    Living l;
+    int t;                                                  // the moment that is being drawn, or was
+    int sky_at;                                             // the moment of the sky, or -1 if none is drawn yet
+    Pixmap sky;
+    Pixmap sea;
+    int shore_from;                                         // the first line of the shore, in pixels
+    Pixmap shore;                                           // all of it below that; empty where the sky has it already
+    List<int> which;                                        // what is afloat: its place in the list, where it can be, and how it looks
+    List<Box> where;
+    List<Pixmap> afloat;
+    Plate plate;                                            // the picture that is being unpacked
+    List<Box> todo;                                         // parts of the sky to work out, in points; the last comes first
+    int kind;                                               // what is being worked out: a DOES_, or KINDS when all is done
+    int part;                                               // which picture, or which of those afloat
+    int line;                                               // and its next row
+}
+
+// A picture of which nothing is drawn yet: call view_work() until it says that all of it is there.
+export Scenery? new_view(int scene, int w, int h, List<List<int>> lean, List<List<int>> cant) {
+    if (let b = background_from(background_words(scene))) {
+        Living l = living_on(b, w, h, lean, cant);
+        List<int> which = new List<int>(); List<Box> where = new List<Box>(); List<Pixmap> afloat = new List<Pixmap>();
+        for (int i = 0; i < b.moves.len(); i += 1) {
+            if (b.moves[i].kind != MOVE_AFLOAT) { continue; }
+            Box a = afloat_box(l, b.moves[i]);
+            which.push(i); where.push(a); afloat.push(blank(a.w * DOTS, a.h * DOTS));
+        }
+        int from = l.hz * DOTS;
+        if (DOTS > 1) { from = shore_top(l, DOTS); }
+        return new Scenery{scene: scene, l: l, t: STILL, sky_at: -1, sky: blank(w, l.hz), sea: blank(w, h - l.hz),
+            shore_from: from, shore: blank(w * DOTS, l.hz * DOTS - from), which: which, where: where, afloat: afloat,
+            plate: background_plate(scene, 0), todo: new List<Box>(), kind: DOES_PRINT, part: 0, line: 0};
+    }
+    return none;
+}
+
+// Keep what is shown, and drop the pictures it was made of: no other moment can be drawn. They are most of its memory.
+export void stop_moving(Scenery v) {
+    v.kind = KINDS; v.l.b = new Background{moves: new List<Move>(), prints: new List<Print>()}; v.l.back = new List<Tainted int>();
+}
+
+export bool view_done(Scenery v) { return v.kind == KINDS; }
+
+// Begin to draw another moment.
+export void view_at(Scenery v, int t, int calm) {
+    v.t = t; v.l.calm = calm; v.kind = DOES_SKY; v.part = 0; v.line = 0;
+    v.todo = new List<Box>();
+    if (v.sky_at < 0 || t - v.sky_at >= SKY_EVERY || t < v.sky_at) {
+        v.todo.push(new Box{x: 0, y: 0, w: v.l.w, h: v.l.hz}); v.sky_at = t;
+        return;
+    }
+    // Between two of those only what blinks, falls or walks is different.
+    for (int i = 0; i < v.l.b.moves.len(); i += 1) {
+        if (!beats(v.l.b.moves[i])) { continue; }
+        Box b = beat_box(v.l, v.l.b.moves[i]);
+        if (b.w == v.l.w && b.h == v.l.hz) { v.todo = new List<Box>(); v.todo.push(b); return; }
+        v.todo.push(b);
+    }
+}
+
+// Work out at most `most` rows more.
+export void view_work(Scenery v, int most) {
+    if (v.kind == DOES_PRINT) {
+        if (v.part == v.l.b.prints.len()) { v.kind = DOES_SHORE; v.line = 0; return; }
+        Print q = v.l.b.prints[v.part];
+        if (v.line == 0) { v.plate = background_plate(v.scene, v.part); print_room(v.l, v.part); }
+        int to = int_min(q.h, v.line + int_max(16, most / 16 * 16));
+        plate_rows(v.plate, v.line, to, q.px);
+        print_rows(v.l, v.part, v.line, to);
+        v.line = to;
+        if (to == q.h) { v.part += 1; v.line = 0; }
+        return;
+    }
+    if (v.kind == DOES_SHORE) {
+        int high = v.l.hz * DOTS - v.shore_from; int to = int_min(high, v.line + most);
+        shore_rows(v.l, v.shore, DOTS, v.shore_from, v.shore_from + v.line, v.shore_from + to);
+        v.line = to;
+        if (to == high) { view_at(v, v.t, v.l.calm); }
+        return;
+    }
+    if (v.kind == DOES_SKY) {
+        if (v.todo.len() == 0) { v.kind = DOES_WATER; v.line = v.l.hz; return; }
+        Box b = v.todo[v.todo.len() - 1]; int n = int_min(b.h, most);
+        back_at(v.l, v.sky, v.t, b.x, b.y, b.x + b.w, b.y + n);
+        if (n == b.h) { v.todo.pop(); } else { v.todo[v.todo.len() - 1] = new Box{x: b.x, y: b.y + n, w: b.w, h: b.h - n}; }
+        return;
+    }
+    if (v.kind == DOES_WATER) {
+        int to = int_min(v.l.h, v.line + most);
+        water_rows(v.l, v.sea, v.t, v.line, to);
+        v.line = to;
+        if (to == v.l.h) { v.kind = DOES_AFLOAT; v.part = 0; v.line = 0; }
+        return;
+    }
+    if (v.kind == DOES_AFLOAT) {
+        if (v.part == v.which.len()) { v.kind = KINDS; return; }
+        int high = v.where[v.part].h * DOTS; int to = int_min(high, v.line + most);
+        afloat_rows(v.l, v.which[v.part], v.afloat[v.part], DOTS, v.t, v.line, to);
+        v.line = to;
+        if (to == high) { v.part += 1; v.line = 0; }
+    }
+}
+
+// What is different from the moment before, in points. `sky` says whether the whole sky was worked out.
+export List<Box> view_moved(Scenery v) {
+    List<Box> l = new List<Box>(); int hz = v.l.hz;
+    l.push(new Box{x: 0, y: hz, w: v.l.w, h: v.l.h - hz});
+    if (v.sky_at == v.t) { l.push(new Box{x: 0, y: 0, w: v.l.w, h: hz}); return l; }
+    for (int i = 0; i < v.l.b.moves.len(); i += 1) { if (beats(v.l.b.moves[i])) { l.push(beat_box(v.l, v.l.b.moves[i])); } }
+    for (int i = 0; i < v.where.len(); i += 1) {
+        Box b = v.where[i];
+        if (b.y < hz) { l.push(new Box{x: b.x, y: b.y, w: b.w, h: int_min(hz, b.y + b.h) - b.y}); }
+    }
+    return l;
+}
+
+// Half of one colour and half of another, opaque.
+Tainted int between(Tainted int a, Tainted int b) { return 0xFF000000 | (((a & 0xFEFEFE) >> 1) + ((b & 0xFEFEFE) >> 1)); }
+
+// A box of the picture, in pixels, x and w even, into a list from `at` on, whose lines are `wide` apart.
+export void view_box(Scenery v, Box b, List<Tainted int> out, int at, int wide) {
+    int w = v.l.w; int hz = v.l.hz;
+    for (int y = b.y; y < b.y + b.h; y += 1) {
+        int row = y / DOTS; int to = at + (y - b.y) * wide;
+        if (DOTS > 1) { if (row < hz) { finer(v.sky.px, w, row, b.x, y, b.w, out, to); } else { finer(v.sea.px, w, row - hz, b.x, y, b.w, out, to); } }
+        else if (row < hz) { lay_run(out, to, v.sky.px, row * w + b.x, b.w, 1); }
+        else { lay_run(out, to, v.sea.px, (row - hz) * w + b.x, b.w, 1); }
+    }
+    lay_box(v.shore.px, new Box{x: 0, y: v.shore_from, w: w * DOTS, h: hz * DOTS - v.shore_from}, b, out, at, wide);
+    for (int i = 0; i < v.where.len(); i += 1) { lay_box(v.afloat[i].px, dotted(v.where[i]), b, out, at, wide); }
+}
+
+export Box dotted(Box b) { return new Box{x: b.x * DOTS, y: b.y * DOTS, w: b.w * DOTS, h: b.h * DOTS}; }
+
+// Lay what a picture that lies at `a` has in box `b`.
+export void lay_box(List<Tainted int> px, Box a, Box b, List<Tainted int> out, int at, int wide) {
+    int l = int_max(a.x, b.x); int r = int_min(a.x + a.w, b.x + b.w);
+    if (l >= r) { return; }
+    for (int y = int_max(a.y, b.y); y < int_min(a.y + a.h, b.y + b.h); y += 1) {
+        lay_run(out, at + (y - b.y) * wide + l - b.x, px, (y - a.y) * a.w + l - a.x, r - l, 1);
+    }
+}
+
+// Whether nothing lies on the sky or the sea in a box, on a screen that has as many dots as they do.
+export bool view_bare(Scenery v, Box b) {
+    if (DOTS > 1) { return false; }
+    for (int i = 0; i < v.where.len(); i += 1) {
+        Box a = v.where[i];
+        if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) { return false; }
+    }
+    return true;
+}
+
+// Pixels x to x + n of line y, two for each dot of row `row` of a picture w dots wide, and half way between them.
+void finer(List<Tainted int> px, int w, int row, int x, int y, int n, List<Tainted int> out, int at) {
+    int i = row * w + x / DOTS; int last = row * w + w - 1; int o = at;
+    if (y % DOTS == 0 || i + w >= px.len()) {
+        Tainted int a = px[i];
+        for (int k = 0; k < n; k += DOTS) {
+            Tainted int b = px[int_min(i + 1, last)];
+            out[o] = a; out[o + 1] = between(a, b);
+            a = b; i += 1; o += DOTS;
+        }
+        return;
+    }
+    Tainted int a = between(px[i], px[i + w]);              // half way to the row below
+    for (int k = 0; k < n; k += DOTS) {
+        int next = int_min(i + 1, last);
+        Tainted int b = between(px[next], px[next + w]);
+        out[o] = a; out[o + 1] = between(a, b);
+        a = b; i += 1; o += DOTS;
+    }
+}

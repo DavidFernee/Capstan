@@ -1,0 +1,61 @@
+// What kernel/desktop_program.cap is made of, but for its main(): the screen, events, and what the build put in. The program
+// that tests the desktop, desktop_same_program.cap, has these too.
+import "helm/ask.cap";
+import "helm/desktop.cap";
+import "helm/plate.cap";
+import "desktop_words.cap";
+
+// Show `n` pixels of a list, from `from` on, with the colour `over` laid on them, from pixel x of line y on. Both x and n are
+// even. A pixel is 32 bits, of which the screen uses 0x00RRGGBB.
+export void screen_run(int x, int y, List<Tainted int> px, int from, int n, int over) {
+    schooner_show_run((y * SCREEN_WIDE * DOTS + x) / 2, px, from, n / 2, over);
+}
+
+// Lay `n` pixels of one list, from `start` on, on those of another, from `at` on; with step 0 it is one pixel n times.
+export void lay_run(List<Tainted int> to, int at, List<Tainted int> from, int start, int n, int step) {
+    schooner_lay_run(to, at, from, start, n, step);
+}
+
+// What an event says, from bit `from` on.
+Tainted int bits_of(Tainted int e, int from, int bits) { return (e >> from) & ((1 << bits) - 1); }
+Tainted int signed(Tainted int v, int bits) { if (v >= (1 << (bits - 1))) { return v - (1 << bits); } return v; }
+
+export void take_event(Desktop d, Tainted int e) {
+    Tainted int kind = bits_of(e, 44, 4);
+    if ((kind >= 1 && kind <= 4) || kind == 7) { pointer(d, signed(bits_of(e, 0, 16), 16), signed(bits_of(e, 16, 16), 16)); }
+    if (kind == 2) { press_down(d); refresh(d); }           // a press is answered before what follows it
+    if (kind == 3) { press_up(d); refresh(d); }
+    if (kind == 4) { wheel(d, signed(bits_of(e, 32, 12), 12)); }
+    if (kind == 7) { press_other(d); }
+    if (kind == 5) { key(d, bits_of(e, 0, 21)); }
+    if (kind == 6) { hour(d, bits_of(e, 0, 11), bits_of(e, 11, 3), bits_of(e, 14, 5), bits_of(e, 19, 4)); }
+}
+
+int hex_digit(int ch) { if (ch >= 'a') { return ch - 87; } return ch - 48; }
+
+// The four fonts and the sample faces, which the build puts in as hexadecimal text.
+export Tainted built_in(int which) {
+    string hex = built_in_text(which);
+    List<string> bytes = new List<string>();
+    for (int i = 0; i + 1 < hex.len(); i += 2) { bytes.push(char_str(16 * hex_digit(hex.at(i)) + hex_digit(hex.at(i + 1)))); }
+    return taint(join(bytes, ""));
+}
+
+// The harbours that move behind everything (helm/moving.cap): the list that says how each does, and its pictures.
+export Tainted background_words(int scene) { return taint(harbour_words(scene)); }
+export Plate background_plate(int scene, int p) { return open_plate(plate_text(16 + 8 * scene + p)); }
+
+Pixmap photograph(int which) {
+    Pixmap pm = blank(THUMB_W, THUMB_H);
+    plate_rows(open_plate(plate_text(which)), 0, THUMB_H, pm.px);
+    return pm;
+}
+
+export Desktop? whole_desktop() {
+    if (let d = open_desktop(SCREEN_WIDE, SCREEN_HIGH, built_in(0), built_in(1), built_in(2), built_in(3), built_in(4))) {
+        for (int i = 0; i < 3; i += 1) { photo_print(d.s, photograph(i)); }
+        for (int i = 0; i < HARBOURS; i += 1) { harbour_print(d.s, i, photograph(3 + i)); }
+        return d;
+    }
+    return none;
+}

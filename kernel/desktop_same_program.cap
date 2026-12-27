@@ -1,0 +1,145 @@
+// Whether what the desktop shows is what it should be, whichever way it got there. helm/desktop.cap draws layers in pieces,
+// keeps what it drew, and copies what it can. Here presses are made up, and after every few of them each layer is drawn
+// again as a whole and the screen is put together dot by dot, from the back to the front, with Shroud's own over(). A
+// program cannot read its screen, so desktop_same_image.cap keeps what was shown, and compares.
+import "desktop_words.cap";
+import "desktop_parts.cap";
+import "desktop_same_words.cap";
+import "helm/ask.cap";
+import "helm/desktop.cap";
+
+const int WIDE = SCREEN_WIDE * DOTS;
+const int HIGH = SCREEN_HIGH * DOTS;
+
+struct Hand { int state; int time; }
+int pick(Hand h, int n) { h.state = (h.state * 1103515245 + 12345) % 2147483648; return (h.state >> 12) % n; }
+
+int event(int kind, int x, int y) { return (kind << 44) | (y << 16) | x; }
+void press_on(Desktop d, int x, int y) { take_event(d, event(1, x, y)); take_event(d, event(2, x, y)); take_event(d, event(3, x, y)); }
+void type_in(Desktop d, int key) { take_event(d, (5 << 44) | key); refresh(d); }
+void some_work(Desktop d, int pieces) { for (int i = 0; i < pieces; i += 1) { if (!work(d)) { return; } } }
+
+const int SHELF = 745;
+
+void step(Desktop d, Hand h, int n) {
+    if (n == 0) { take_event(d, (6 << 44) | 1122 | (27 << 14) | (11 << 19)); }
+    else if (n <= 6) { press_on(d, 315 + 85 * n, SHELF); }
+    else if (n == 7) { some_work(d, 100000); type_in(d, TYPED_ESCAPE); }
+    else if (n == 8) { type_in(d, 'l'); some_work(d, 2); type_in(d, 'e'); }
+    else if (n == 9) { type_in(d, TYPED_ESCAPE); }
+    else if (n == 10) { for (int i = 0; i < 6; i += 1) { type_in(d, TYPED_TAB); } }
+    else if (n == 11) {                                     // a window is moved
+        take_event(d, event(1, 420, 75)); take_event(d, event(2, 420, 75)); take_event(d, event(1, 520, 175)); refresh(d); some_work(d, 3);
+        take_event(d, event(1, 471, 131)); refresh(d); some_work(d, 1); take_event(d, event(3, 471, 131));
+    } else if (n == 12) { for (int i = 0; i < 6; i += 1) { press_on(d, 400 + 85 * i, SHELF); some_work(d, pick(h, 4)); } }
+    else if (n % 7 == 0) { type_in(d, TYPED_ESCAPE); some_work(d, pick(h, 8)); }
+    else if (n % 7 == 3) { take_event(d, event(4, 600, 400) | (200 << 32)); refresh(d); }
+    else {
+        for (int i = 0; i < 3; i += 1) { press_on(d, pick(h, SCREEN_WIDE), 40 + pick(h, SCREEN_HIGH - 40)); some_work(d, pick(h, 6)); }
+        if (n % 2 == 0) { passed(d, 5000); }
+    }
+    refresh(d);
+    if (n % 8 == 6) { press(d.s, ACT_PICTURE, pick(h, HARBOURS)); refresh(d); some_work(d, pick(h, 40)); }
+    if (n % 4 == 1) { while (!settled(d)) { work(d); } move_on(d, h); }
+}
+
+// ---- the same screen, put together slowly ---------------------------------------------------
+
+int reach_of(int at, int far) { int t = clamp((at + far) * 256 / (2 * far), 0, 256); return t * t * (768 - 2 * t) / 65536; }
+int strength(int at, int long, int far) { if (at < -far || at >= long + far) { return 0; } return reach_of(at, far) * reach_of(long - at, far) / 256; }
+
+void lay_on(List<Tainted int> screen, int at, Tainted int p) {
+    if ((p >> 24) == 255) { screen[at] = p; } else if ((p >> 24) > 0) { screen[at] = over(p, screen[at]); }
+}
+
+// The shadow of a layer, which is of one strength for every two pixels.
+void lay_shadow(List<Tainted int> screen, Kept k) {
+    int far = 44; int drop = 14; int dark = 119;
+    if (k.id == LAYER_SHEET) { far = 60; drop = 18; dark = 170; } else if (!is_window(k.id)) { return; }
+    int x = k.x * DOTS; int y = (k.y + drop) * DOTS; int w = k.w * DOTS; int h = k.h * DOTS; far = far * DOTS;
+    List<int> along = new List<int>(WIDE, 0);
+    for (int i = 0; i < WIDE; i += 1) { along[i] = strength(i / 2 * 2 - x, w, far); }
+    for (int j = clamp(y - far, 0, HIGH); j < clamp(y + h + far, 0, HIGH); j += 1) {
+        int down = strength(j - y, h, far) * dark;
+        for (int i = clamp(x - far - 2, 0, WIDE); i < clamp(x + w + far + 2, 0, WIDE); i += 1) {
+            if (i > x + CLEAR && i < x + w - CLEAR && j > k.y * DOTS + CLEAR && j < k.y * DOTS + h - CLEAR) { i = x + w - CLEAR - 1; continue; }
+            lay_on(screen, j * WIDE + i, ((down * along[i]) >> 16) << 24);
+        }
+    }
+}
+const int CLEAR = 20 * DOTS;                // this far inside, a window or a sheet hides its own shadow
+
+void lay_mark(List<Tainted int> screen, Desktop d, Kept k, int spot, bool ring) {
+    if (spot < 0 || spot >= k.spots.len()) { return; }
+    Spot p = k.spots[spot];
+    if (!ring && is_field(p)) { return; }
+    int x = (k.x + p.x) * DOTS; int y = (k.y + p.y) * DOTS; int w = p.w * DOTS; int h = p.h * DOTS;
+    int alpha = 0x24; if (d.held_id == k.id && d.held_spot == spot) { alpha = 0x3A; }
+    for (int j = clamp(y - 4 * DOTS, 0, HIGH); j < clamp(y + h + 4 * DOTS, 0, HIGH); j += 1) {
+        for (int i = clamp(x - 4 * DOTS, 0, WIDE); i < clamp(x + w + 4 * DOTS, 0, WIDE); i += 1) {
+            if (ring) {
+                int c = in_round(i, j, x - 4 * DOTS, y - 4 * DOTS, w + 8 * DOTS, h + 8 * DOTS, 12 * DOTS) - in_round(i, j, x - DOTS, y - DOTS, w + 2 * DOTS, h + 2 * DOTS, 9 * DOTS);
+                if (c > 0) { lay_on(screen, j * WIDE + i, scale_px(0xFF000000 | RING, c * 255 / 256)); }
+            } else { lay_on(screen, j * WIDE + i, scale_px(0xFF000000 | HOVER, alpha * in_round(i, j, x, y, w, h, 8 * DOTS) / 256)); }
+        }
+    }
+}
+
+// The picture behind everything at its moment, worked out at once by the design's own living_all(). On a screen with more
+// dots than points that has fewer than are shown, so there it is only what the desktop itself has.
+void lay_picture(Desktop d, List<Tainted int> screen) {
+    Scenery v = d.back[0];
+    if (DOTS > 1) { view_box(v, new Box{x: 0, y: 0, w: WIDE, h: HIGH}, screen, 0, WIDE); return; }
+    living_all(v.l, new Pixmap{w: WIDE, h: HIGH, px: screen}, v.t);
+}
+
+// The picture moves on by five seconds, all of it.
+void move_on(Desktop d, Hand h) {
+    h.time += 5000;
+    for (int i = 0; i < 100000 && drift(d, h.time) == 0; i += 1) { took(d, 6000); }
+    while (work(d)) {}
+}
+
+// Draws every layer again and lays them on each other. Returns whether each came out as it was kept.
+bool slowly(Desktop d, List<Tainted int> screen) {
+    bool same = true;
+    lay_picture(d, screen);
+    for (int n = 0; n < d.kept.len(); n += 1) {
+        Kept k = d.kept[n];
+        List<Tainted int> before = d.s.dots; List<Spot> spots = d.s.spots;
+        List<Tainted int> px = new List<Tainted int>(k.w * DOTS * k.h * DOTS, 0);
+        d.s.dots = px; draw_part(d.s, k.id, 0, 0, k.w, k.h);
+        d.s.dots = before; d.s.spots = spots;
+        Tainted int differ = 0;
+        for (int i = 0; i < px.len(); i += 1) { differ = differ | (px[i] ^ k.px[i]); }
+        if (let _none = validate_range($"{differ}", 0, 0)) {} else { println("layer " + int_to_str(k.id) + " was kept wrong"); same = false; }
+        if (k.id == LAYER_SHEET) { for (int i = 0; i < screen.len(); i += 1) { lay_on(screen, i, DIM_PIXEL); } }
+        lay_shadow(screen, k);
+        for (int j = int_max(0, k.y * DOTS); j < int_min(HIGH, (k.y + k.h) * DOTS); j += 1) {
+            for (int i = int_max(0, k.x * DOTS); i < int_min(WIDE, (k.x + k.w) * DOTS); i += 1) { lay_on(screen, j * WIDE + i, px[(j - k.y * DOTS) * k.w * DOTS + i - k.x * DOTS]); }
+        }
+        if (d.over_id == k.id) { lay_mark(screen, d, k, d.over_spot, false); }
+        if (d.on_id == k.id && d.by_keys) { lay_mark(screen, d, k, d.on_spot, true); }
+    }
+    return same;
+}
+
+int main() {
+    if (let d = whole_desktop()) {
+        List<Tainted int> screen = new List<Tainted int>(WIDE * HIGH, 0); Hand h = new Hand{state: 4, time: 0};
+        int steps = schooner_ask(ASK_WHICH_STEPS, 0, 0, 0, 0);
+        refresh(d);
+        for (int n = 0; n < steps; n += 1) {
+            step(d, h, n);
+            while (!settled(d)) { work(d); }
+            schooner_ask(ASK_KEEP, 0, 0, 0, 0);
+            if (!slowly(d, screen)) { schooner_ask(ASK_FAILED, n, 0, 0, 0); }
+            for (int y = 0; y < HIGH; y += 1) { screen_run(0, y, screen, y * WIDE, WIDE, 0); }
+            schooner_ask(ASK_COMPARE, n, 0, 0, 0);
+            hurt_all(d);
+            while (!settled(d)) { work(d); }
+        }
+        schooner_ask(ASK_DONE, steps, 0, 0, 0);
+    }
+    return 1;
+}

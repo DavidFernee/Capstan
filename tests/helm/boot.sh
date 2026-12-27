@@ -203,6 +203,9 @@ if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out
 if wait "$seachest"; then pass; else fail "Seachest in a program: $(tail -25 "$tmp/seachest.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
 if wait "$storage"; then pass; else fail "storage: $(tail -25 "$tmp/storage.out")"; fi
+#     The flash chips that the Mac's virtual machine keeps in a file (tools/schooner_mac/flash.c) are tried alone, on this machine.
+if out="$($PY "$ROOT/tests/helm/flash_chip.py" "$ROOT" 2>&1)"; then pass; else fail "the Mac's flash chips: $out"; fi
+if out="$($PY "$ROOT/tests/helm/board_cores.py" "$ROOT" 2>&1)"; then pass; else fail "the cores of the Mac's board: $out"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
 #     not its own, on both processors.
@@ -223,9 +226,14 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
     if (( status == 0 )); then
         pass
         tail -1 "$tmp/arm.out"
+        if $PY "$ROOT/tests/helm/quick_code.py" "$ROOT" "$C" >"$tmp/made.out" 2>&1; then pass; else fail "made-up programs on ARM: $(tail -25 "$tmp/made.out")"; fi
         if $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" arm >"$tmp/mine.out" 2>&1; then pass; else fail "Mine Clearance on ARM: $(tail -25 "$tmp/mine.out")"; fi
         if $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" arm >"$tmp/seachest.out" 2>&1; then pass; else fail "Seachest in a program on ARM: $(tail -25 "$tmp/seachest.out")"; fi
         if $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" arm >"$tmp/screen.out" 2>&1; then pass; else fail "a program with a screen on ARM: $(tail -25 "$tmp/screen.out")"; fi
+        # The desktop needs the files of the design, which come in a pull request of their own.
+        if grep -qs draw_place_as "$ROOT/examples/shroud/schooner/pilot/host.cap"; then
+            if $PY "$ROOT/tests/helm/desktop_quick.py" "$ROOT" "$C" "$ROOT/examples/shroud/schooner" >"$tmp/quick.out" 2>&1; then pass; else fail "the desktop on a slow processor: $(tail -60 "$tmp/quick.out")"; fi
+        fi
         if $PY "$ROOT/tests/helm/front.py" "$ROOT" "$C" arm >"$tmp/front.out" 2>&1; then pass; else fail "more time for the app in front on ARM: $(tail -25 "$tmp/front.out")"; fi
         if $PY "$ROOT/tests/helm/windows.py" "$ROOT" "$C" arm >"$tmp/windows.out" 2>&1; then pass; else fail "windows on ARM: $(tail -40 "$tmp/windows.out")"; fi
         if $PY "$ROOT/tests/helm/cores.py" "$ROOT" "$C" >"$tmp/cores.out" 2>&1; then pass; else fail "two cores on ARM: $(tail -25 "$tmp/cores.out")"; fi

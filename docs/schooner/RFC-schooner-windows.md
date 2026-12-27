@@ -102,7 +102,7 @@ on both processors: the one in front has its own time and the front part, the ot
 forward, and when the one in front ends nobody gets its place.
 
 **What this costs the desktop, and what comes before W-3.** The desktop answers in time today because it has nearly all of one core. On
-the slowed machine of the tests (robot RFC §9.2) its menu is whole after 279 ms, against an aim of 250. With the timetable above, on one core,
+the slowed machine of the tests (robot RFC §9.2) its menu is whole after 249 ms, against a limit of 250. With the timetable above, on one core,
 it would have only its own part: with half of the time the same menu would take about twice as long. David asked on 27 December 2026 that it be
 responsive "on even the worst hardware", so W-3 must not take time from the desktop. The way that costs neither speed nor
 separation is to give the desktop a core of its own and to run the apps on another, which works since 28 December 2026 (§5.1). A machine

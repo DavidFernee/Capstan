@@ -48,7 +48,8 @@ def built(compiler, path, out):
         if os.path.exists(out):
             os.remove(out)
     for flags, what in ((["--kernel"], "Schooner"), (["--program"], "Schooner"),
-                        (["--kernel", "--arm64"], "a 64-bit ARM processor"), (["--program", "--arm64"], "a 64-bit ARM processor")):
+                        (["--kernel", "--arm64"], "a 64-bit ARM processor"), (["--program", "--arm64"], "a 64-bit ARM processor"),
+                        (["--macos"], "a 64-bit ARM processor")):
         image = os.path.join(os.path.dirname(out), "actors_image.cap") if "--program" in flags else out
         status, text = run(compiler, ["native", *flags, "--rt", NATIVE_RUNTIME, "--stdlib", STDLIB, path, "-o", image])
         if status != 1 or os.path.exists(image) or f"cannot be built for {what} yet" not in text:
