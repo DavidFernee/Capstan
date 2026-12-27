@@ -19,26 +19,26 @@ Pilates: the hundred, one leg stretch, spine stretch, teaser, swimming, leg pull
 | `floor/programs/floor_checks` | 936 poses: six builds from 49 to 97 kg, stiff, middling and supple. It fails if a joint is past its end, a limb is in another, somebody would topple by more than 30 mm, or a part is more than 12 mm under the floor |
 | `floor/programs/floor_look` | all of them as jointed wooden figures, in under a second |
 | `floor/programs/floor_felt` | how far the skin itself is from the floor, part by part, mm. Half a minute a pose |
-| `floor/programs/mat` | one person photographed on a mat; a new number for every picture. Six minutes or more |
+| `floor/programs/mat` | one person photographed on a mat; a new number for every picture. Ten minutes or more; a tenth number, NEAR, goes close to the chest and shoulders |
 
 ## Clothes
 
-`floor/lib/class.cap` picks what each person wears from `keel-wardrobe`: leggings or close shorts; a sports bra or a crop top; over it, for half the women, a close tank, a loose vest or a loose T-shirt; for men a close or a loose T-shirt, and often loose shorts. The shared bra and briefs are under it all, and nothing leaves them out: a sports bra or crop top that covers the breasts in full takes the bra's place.
+`floor/lib/class.cap` picks what each person wears from `keel-wardrobe`: leggings or close shorts; a sports bra or a crop top; over it, for half the women, a close tank, a loose gym tank or a loose T-shirt; for men a close or a loose T-shirt, and often loose shorts. The shared bra and briefs are under it all, and nothing leaves them out: a sports bra or crop top that covers the breasts in full takes the bra's place.
 
 `dressed_closely(athlete,layers,paints,0)` in `keel-wardrobe/lib/close_dress.cap` puts it on, for any program. It cuts the clothes to the person, takes them into the pose, draws elastic edges on to the skin (`gripped_`: cloth pulled straight from the seat to the back of a lifted thigh otherwise stands 20 mm off it), and lets hems hang. `floor/sources.sh` lists the files, and `whittle.py` keeps the program under the compiler's limit.
 
 How far the loose tops stand off, standing still (`floor/programs/hang_look`), mm, beside scans of men in shirts:
 
-| Where | our man, T-shirt | our woman, T-shirt | our woman, vest | measured |
+| Where | our man, T-shirt | our woman, T-shirt | our woman, gym tank | measured |
 |---|---|---|---|---|
 | chest, front | 6 | 13 | 13 | 7 |
-| waist, front | 24 | 27 | 22 | 14 |
-| belly | 19 | 25 | 18 | 12 |
-| small of the back | 24 | 27 | 24 | 32 to 35 |
+| waist, front | 24 | 27 | 25 | 14 |
+| belly | 19 | 25 | 21 | 12 |
+| small of the back | 24 | 27 | 27 | 32 to 35 |
 
 Measured: loose shirts on men, core.ac.uk document 229216499. A second study of a male mannequin, https://proc.3dbody.tech/papers/2010/10107_38frackiewics.pdf, has 6 to 9 mm nearly all over in a close T-shirt and more than 30 mm at the lower back. No study found has women region by region. So ours hangs too evenly front and back: a real shirt falls back on to the belly and stands further off behind.
 
-In downward dog our vest stays at the hips behind and falls to the waist in front, and the T-shirt's hem rises to the waist, as in photographs of classes on Wikimedia Commons, looked at by eye. A T-shirt used to slide up to the shoulders there: raised arms took the sides of the trunk with them as well as the sleeves (`cut_sleeved_` in `lib/tailor.cap`).
+In downward dog the gym tank stays at the hips behind and falls to the waist in front, and the T-shirt's hem rises to the waist, as in photographs of classes on Wikimedia Commons, looked at by eye. A T-shirt used to slide up to the shoulders there: raised arms took the sides of the trunk with them as well as the sleeves (`cut_sleeved_` in `lib/tailor.cap`).
 
 ## Against what was measured
 
