@@ -101,8 +101,10 @@ const some=(L,from,to)=>{if(L.left>0){if(L.y+L.left>L.h||from===0&&to===L.h){aga
 const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.height!==h){L.see.width=w;L.see.height=h}
  const o=m.draw(L.id,y0,y1),v=ints(),b=o>>2,p=v[b];
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0,0,y0*DOTS,w,(y1-y0)*DOTS);if(!L.fresh)return;
- const old=L.els,now=new Map(),many={};let q=b+2,after=L.see;
- for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k0=act+':'+n,k=k0+':'+(many[k0]=(many[k0]??-1)+1),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
+ const old=L.els,now=new Map(),count=many=>(act,n)=>{const k=act+':'+n;return k+':'+(many[k]=(many[k]??-1)+1)},key=count({});let q=b+2,after=L.see;
+ // What has gone goes first. Otherwise what comes after it would be moved in the page, and a box that is moved loses the person's typing.
+ {const stays=new Set(),next=count({});for(let i=0,j=q;i<v[b+1];i++,j+=9)stays.add(next(v[j+4],v[j+5]));for(const[k,el]of old)if(!stays.has(k)){el.remove();old.delete(k)}}
+ for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k=key(act,n),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
   if(!el){el=act===FOUND&&n>0?field(L,n,label):act===SOURCE?Object.assign(document.createElement('a'),{target:'_blank',rel:'noopener noreferrer'}):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
    // A right press, or a long one, brings the menu up with that thing or program already on the line.
    if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
@@ -111,7 +113,7 @@ const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.he
   if(act===SOURCE)el.href=heard(m.source());
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
- for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
+ L.els=now};
 const make=id=>{const box=document.createElement('div');box.className='layer'+(id<10?' win':id===SHEET?' sheet':'');const L={id,box,see:document.createElement('canvas'),els:new Map(),left:0};L.see.setAttribute('aria-hidden','true');box.append(L.see);if(id<10||id===SHEET)box.setAttribute('role',id===SHEET?'dialog':'group');hands(L);return L};
 // While nothing else happens, the windows nobody has opened yet are drawn, so that each is there when it is asked for.
 // So are the letters of the menu and of the pictures' sheet.

@@ -1,5 +1,5 @@
 // Anchor's engine, part two: what a project says about itself. Where each name is made and used, what
-// could be typed next, what the compiler answered, and which powers a piece of code reaches for.
+// the compiler answered, and which powers a piece of code reaches for.
 //
 // It goes by words and layout, as Capstan's formatter leaves them, so it can be wrong about a name that
 // means two things. That is why a change to many places is put to the compiler before it is made.
@@ -13,19 +13,20 @@ export const int SIGN_METHOD = 5;
 export const int SIGNS = 2000;
 
 // Something that has a name: where it is made, and the line that makes it.
-export struct Sign { int file; int line; int col; int kind; Tainted name; Tainted said; }
+// `of` is the struct that a field or a method belongs to.
+export struct Sign { int file; int line; int col; int kind; Tainted name; Tainted said; Tainted of; }
 export struct Place { int file; int line; int col; int long; }
 
 // The end of the word that starts at `from`.
-int word_end(List<Tainted int> b, int from) { int j = from; while (j < b.len()) { if (letter_kind(b[j]) != 2) { break; } j += 1; } return j; }
-bool begins(List<Tainted int> b, int at, string s) {
+export int word_end(List<Tainted int> b, int from) { int j = from; while (j < b.len()) { if (letter_kind(b[j]) != 2) { break; } j += 1; } return j; }
+export bool begins(List<Tainted int> b, int at, string s) {
     for (int i = 0; i < s.len(); i += 1) { if (at + i >= b.len()) { return false; } if (b[at + i] != s.at(i)) { return false; } }
     return true;
 }
 
 // The names made in one file, in order.
 export List<Sign> signs_in(Doc d, int file) {
-    List<Sign> l = new List<Sign>(); bool inside = false;
+    List<Sign> l = new List<Sign>(); bool inside = false; Tainted of = taint("");
     for (int n = 0; n < d.by.len() && l.len() < SIGNS; n += 1) {
         Tainted t = d.lines[n]; int in_ = space_before(t); if (in_ != 0 && in_ != 4) { continue; }
         List<Tainted int> b = letters_of(t); int i = in_;
@@ -36,13 +37,13 @@ export List<Sign> signs_in(Doc d, int file) {
         }
         if (in_ == 0 && begins(b, i, "test \"")) {
             int j = i + 6; while (j < b.len()) { if (b[j] == 34) { break; } j += 1; }
-            l.push(new Sign{file: file, line: n, col: i + 6, kind: SIGN_TEST, name: piece(t, i + 6, j), said: t}); continue;
+            l.push(new Sign{file: file, line: n, col: i + 6, kind: SIGN_TEST, name: piece(t, i + 6, j), said: t, of: taint("")}); continue;
         }
         int kind = SIGN_FUNCTION; if (in_ == 4) { kind = SIGN_FIELD; }
         if (in_ == 0 && begins(b, i, "import")) { continue; }
         if (in_ == 0 && (begins(b, i, "struct ") || begins(b, i, "enum "))) {
             int j = i + 7; if (begins(b, i, "enum ")) { j = i + 5; }
-            l.push(new Sign{file: file, line: n, col: j, kind: SIGN_STRUCT, name: piece(t, j, word_end(b, j)), said: t});
+            of = piece(t, j, word_end(b, j)); l.push(new Sign{file: file, line: n, col: j, kind: SIGN_STRUCT, name: of, said: t, of: taint("")});
             inside = !begins(b, long_of(t) - 1, "}"); continue;
         }
         if (begins(b, i, "const ")) { i += 6; if (in_ == 0) { kind = SIGN_CONST; } }
@@ -64,7 +65,8 @@ export List<Sign> signs_in(Doc d, int file) {
         if (begins(b, g, "(")) { if (in_ == 4) { kind = SIGN_METHOD; } }
         else if (kind == SIGN_FUNCTION) { continue; }
         else if (kind == SIGN_FIELD && !begins(b, g, ";")) { continue; }
-        l.push(new Sign{file: file, line: n, col: f, kind: kind, name: piece(t, f, g), said: t});
+        Tainted whose = taint(""); if (in_ == 4) { whose = of; }
+        l.push(new Sign{file: file, line: n, col: f, kind: kind, name: piece(t, f, g), said: t, of: whose});
     }
     return l;
 }
@@ -122,32 +124,6 @@ export List<Tainted> put_places(Doc d, List<Place> l, int file, Tainted to) {
     return out;
 }
 
-// ---- what could come next --------------------------------------------------------------------
-
-export struct Next { Tainted word; Tainted said; int file; }
-export const int NEXTS = 7;
-// Words that start as the one before the caret does. After a dot, only what belongs to something.
-export List<Next> nexts(List<Doc> docs, int file, List<Sign> signs, List<Tainted> near) {
-    List<Next> l = new List<Next>(); Doc d = docs[file]; Tainted t = d.lines[d.line]; List<int> w = word_at(t, d.col);
-    if (d.selecting() || d.col != w[1]) { return l; }
-    bool dot = letter_at(t, w[0] - 1) == 46; Tainted start = piece(t, w[0], d.col); int n = d.col - w[0];
-    if (n == 0 && !dot) { return l; }
-    if (n > 0 && letter_at(start, 0) >= 48 && letter_at(start, 0) <= 57) { return l; }
-    List<int> s = shades_of(t); if (d.col > 0) { if (s[d.col - 1] == SHADE_NOTE || s[d.col - 1] == SHADE_TEXT) { return l; } }
-    // This file's own first, then the others'.
-    for (int turn = 0; turn < 2; turn += 1) { for (int i = 0; i < signs.len(); i += 1) {
-        Sign g = signs[i]; bool member = g.kind == SIGN_FIELD || g.kind == SIGN_METHOD;
-        if ((g.file == file) != (turn == 0) || member != dot || g.kind == SIGN_TEST) { continue; }
-        offer_next(l, start, n, g.name, g.said, g.file);
-    } }
-    if (dot) { offer_next(l, start, n, taint("len"), taint("int len()"), -1); offer_next(l, start, n, taint("push"), taint("void push(item)"), -1); offer_next(l, start, n, taint("slice"), taint("slice(int from, int to)"), -1); return l; }
-    for (int i = 0; i < near.len() && l.len() < NEXTS; i += 1) { offer_next(l, start, n, near[i], taint(""), file); }
-    if (let known = text_split_text(BUILT_IN, 124, 100)) { for (int i = 0; i < known.len(); i += 1) {
-        string say = known[i]; int cut = 0; while (cut < say.len() && say.at(cut) != 40 && say.at(cut) != 32) { cut += 1; }
-        offer_next(l, start, n, taint(say.slice(0, cut)), taint(say), -1);
-    } }
-    return l;
-}
 // Every word a file uses in its code, once each. They are gathered now and then, not for every letter typed.
 export List<Tainted> words_used(Doc d) {
     List<Tainted> l = new List<Tainted>();
@@ -162,13 +138,6 @@ export List<Tainted> words_used(Doc d) {
     }
     return l;
 }
-void offer_next(List<Next> l, Tainted start, int n, Tainted word, Tainted said, int file) {
-    if (l.len() >= NEXTS) { return; }
-    if (word == start || !text_starts_with(text_ascii_lower(word), text_ascii_lower(start)) || (n == 1 && word.len() < 3)) { return; }
-    for (int i = 0; i < l.len(); i += 1) { if (l[i].word == word) { return; } }
-    l.push(new Next{word: word, said: said, file: file});
-}
-const string BUILT_IN = "println(string)|print(string)|assert(bool)|escape_log(Tainted): safe to print|escape_html(Tainted): safe in a page|escape_json(Tainted): safe in JSON|validate_int(Tainted): a number or none|validate_range(Tainted, low, high)|validate_name(Tainted)|taint(string): mark as untrusted|int_to_str(int)|return|const|string|struct|while|import|export|false|true|Tainted: untrusted words|List<T>|break|continue|else|none";
 
 // ---- what the compiler said ------------------------------------------------------------------
 

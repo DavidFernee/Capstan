@@ -83,6 +83,25 @@ void compile(Screen s, string said) {
         code_done(s, job, code_serial(s), a);
     }
 }
+// Anchor while a function is chosen from the list and filled in: letter by letter, up and down the list, and out of the brackets.
+Tainted int choosing(Screen s) {
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Work k = s.d.work;
+    s.d.open(AT_ANCHOR); compile(s, "");
+    for (int round = 0; round < 3; round += 1) {
+        press(s, ACT_FILE, 3 - round); k.doc().go(3, 0, false); code_key(s, CODE_ENTER, 0); code_key(s, CODE_UP, 0);
+        string word = "split"; if (round == 1) { word = "until_"; } if (round == 2) { word = "path_"; }
+        for (int i = 0; i < word.len(); i += 1) { code_typed(s, taint(word.slice(i, i + 1)), true); bad += look(s, seen, all, step, "a letter with the list", false, -1); step += 1; }
+        if (k.nexts.len() == 0) { println("WRONG: nothing is offered"); bad += 1; }
+        code_key(s, CODE_UP, 0); bad += look(s, seen, all, step, "the last in the list", false, -1); step += 1; code_key(s, CODE_DOWN, 0); bad += look(s, seen, all, step, "the first in the list", false, -1); step += 1;
+        code_key(s, CODE_TAB, 0); bad += look(s, seen, all, step, "taking it", false, -1); step += 1;
+        if (k.calls.len() == 0) { println("WRONG: how it is called isn't shown"); bad += 1; }
+        code_typed(s, taint("9"), true); bad += look(s, seen, all, step, "a number", false, -1); step += 1; code_typed(s, taint(","), true); bad += look(s, seen, all, step, "the next part", false, -1); step += 1;
+        compile(s, ""); bad += look(s, seen, all, step, "the compiler's word", false, -1); step += 1;
+        code_key(s, CODE_END, 0); if (k.calls.len() > 0) { println("WRONG: how it is called is still shown"); bad += 1; } bad += look(s, seen, all, step, "leaving the brackets", false, -1); step += 1;
+    }
+    return bad;
+}
+
 // Anchor from asking to undoing, which pressing at random seldom reaches: closed halfway, scrolled, refused, accepted, put back, discarded.
 Tainted int asking(Screen s) {
     List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Work k = s.d.work;
@@ -171,7 +190,9 @@ int main() {
         if (first) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { bad += menu_typing(s); } }
         // Anchor by itself.
         if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); } }
+        if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += choosing(s); } }
         if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); } }
+        if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += choosing(s); } }
         if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
         println($"{bad} wrong"); return 1;
     } } } } }

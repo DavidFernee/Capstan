@@ -7,7 +7,7 @@ const typedIn=(s,letters)=>{give(s);m.code_typed(letters?1:0);see();wait()};
 const KEYS={ArrowLeft:1,ArrowRight:2,ArrowUp:3,ArrowDown:4,Home:5,End:6,PageUp:7,PageDown:8,Backspace:9,Delete:10,Enter:11,Tab:12,Escape:13};
 // The commands of anchor_rules.cap that have keys; -1 for none.
 const commandOf=e=>{const k=e.key.toLowerCase(),main=mac?e.metaKey:e.ctrlKey,s=e.shiftKey;if(main&&!e.altKey)return(s?{f:2,z:9,k:14,p:0}:{k:0,p:0,f:1,'.':7,z:8,y:9,'/':10,a:15,i:19,'[':18})[k]??-1;
- if(e.altKey&&!e.ctrlKey&&!e.metaKey)return e.key==='ArrowUp'&&!s?11:e.key==='ArrowDown'?(s?13:12):e.code==='KeyF'&&s?16:-1;return e.key==='F12'?(s?4:3):e.key==='F2'?5:e.key==='F8'?6:-1};
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey)return e.key==='ArrowUp'&&!s?11:e.key==='ArrowDown'?(s?13:12):e.code==='KeyF'&&s?16:e.code==='Slash'&&!s?29:-1;return e.key==='F12'?(s?4:3):e.key==='F2'?5:e.key==='F8'?6:-1};
 const codeKey=e=>{const n=KEYS[e.key];if(!n)return false;let key=n,w=(e.shiftKey?1:0)+((mac?e.altKey:e.ctrlKey)?2:0);if(mac&&e.metaKey&&n<5){key=[0,5,6,5,6][n];w=(e.shiftKey?1:0)+(n>2?2:0)}else if(mac&&e.metaKey&&n!==9)return false;return m.code_key(key,w)===1};
 const anchorKeys=e=>{if(e.isComposing||m.sheet()>0||!anchorBox()?.contains(document.activeElement))return false;const c=commandOf(e),at=document.activeElement.box;
  // In an ordinary box, undo, selecting all and the rest stay the box's own.

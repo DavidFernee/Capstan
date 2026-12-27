@@ -38,7 +38,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   in the menu, takes all of it away until it is turned on in the menu. A phone has only the menu's line.
 - **Anchor**, Capstan's own editor, with a small project of four files in it. Type, and Capstan's own compiler
   checks every file after each pause and marks what is wrong in the code. "Mend" makes the change the compiler names. There
-  are tabs, an outline, completion, find and replace, find in every file, go to where a name is made or used, rename, tidy,
+  are tabs, an outline, completion with what each function takes and is for, find and replace, find in every file, go to where a name is made or used, rename, tidy,
   undo, a box that finds any file, name, line or command (Ctrl K), and a layout for a phone.
   **Its assistants:** Capstan AI is on from the start; Claude and ChatGPT are off, and only the person can turn one on, on
   Schooner's own sheet. What would go to either is shown on another sheet, every word, and goes only when the person

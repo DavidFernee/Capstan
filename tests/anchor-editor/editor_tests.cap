@@ -86,11 +86,68 @@ test "a name is found where it is code, and changed there" {
     assert(places_of(d, taint("tide"), false).len() == 8); assert(places_of(d, taint("tide"), true).len() == 0);
 }
 test "names a thing may have" { assert(is_(word_here(page("until_high(now)")), "until_high")); bool good = false; if (can_name(taint("a_1")) && !can_name(taint("1a")) && !can_name(taint("a b")) && !can_name(taint("return")) && !can_name(taint("int")) && !can_name(taint(""))) { good = true; } assert(good); }
-test "what could come next" {
-    List<Doc> d = two(TIDES, "int main() {\n    int until_now = 3;\n    return unt\n    last.\n    // unt\n}"); List<Sign> s = all_signs(d);
-    d[1].go(2, 14, false); List<Next> l = nexts(d, 1, s, words_used(d[1])); assert(l.len() == 2 && is_(l[0].word, "until_high") && l[0].file == 0 && is_(l[1].word, "until_now"));
-    d[1].go(3, 9, false); List<Next> m = nexts(d, 1, s, words_used(d[1])); assert(m.len() == 6 && is_(m[0].word, "at")); d[1].go(4, 10, false); assert(nexts(d, 1, s, words_used(d[1])).len() == 0);
+// The last file is the one being written, and | is where the caret is.
+Look at_mark(List<Doc> d) {
+    int f = d.len() - 1;
+    for (int y = 0; y < d[f].by.len(); y += 1) { List<Tainted int> b = letters_of(d[f].lines[y]); for (int x = 0; x < b.len(); x += 1) { if (b[x] == 124) { d[f].select(y, x, y, x + 1); d[f].type_in(taint(""), false); return new Look{docs: d, file: f, signs: all_signs(d), known: all_known()}; } } }
+    return new Look{docs: d, file: f, signs: all_signs(d), known: all_known()};
 }
+List<Next> offered(Look k) { return nexts(k, words_used(k.docs[k.file]), false); }
+List<Doc> alone(string s) { List<Doc> d = new List<Doc>(); d.push(page(s)); return d; }
+int place_of(List<Next> l, string word) { for (int i = 0; i < l.len(); i += 1) { if (is_(l[i].word, word)) { return i; } } return -1; }
+bool only(string s, string words) { List<Next> l = offered(at_mark(alone(s))); Tainted got = taint(""); for (int i = 0; i < l.len(); i += 1) { got = got + l[i].word + " "; } return is_(got, words); }
+// Takes the first that is called so, and says whether the file then reads as it should.
+bool taken(string s, string word, string after) { Look k = at_mark(alone(s)); List<Next> l = offered(k); int i = place_of(l, word); if (i < 0) { return false; } return take(k.docs, 0, l[i]) && reads(k.docs[0], after); }
+
+test "the project's own names come first, with how they are called" {
+    Look k = at_mark(two(TIDES, "int main() {\n    int until_now = 3;\n    return unt|\n}")); List<Next> l = offered(k);
+    assert(l.len() == 2 && is_(l[0].word, "until_now") && l[0].call == CALL_NOT && is_(l[1].word, "until_high") && l[1].file == 0 && l[1].call == CALL_WITH);
+    assert(offered(at_mark(alone("int main() {\n    // unt|\n}"))).len() == 0 && offered(at_mark(alone("int main() {\n    println(\"pri|\");\n}"))).len() == 0);
+    // A name that is being made isn't one to pick from a list.
+    assert(offered(at_mark(alone("int main() {\n    int pri|\n}"))).len() == 0);
+}
+test "Capstan's functions and the library's are offered, with what they are for" {
+    List<Next> l = offered(at_mark(alone("int main() {\n    escape_|\n}"))); int i = place_of(l, "escape_log"); assert(i >= 0); assert(is_(l[i].said, "LogText escape_log(Tainted words)") && how_long(l[i].what) > 10 && l[i].from == "");
+    List<Next> m = offered(at_mark(alone("int main() {\n    split|\n}"))); int j = place_of(m, "text_split"); assert(j >= 0); assert(m[j].from == "text" && m[j].call == CALL_WITH && how_long(m[j].what) > 10);
+    assert(place_of(offered(at_mark(alone("int main() {\n    TEXT_M|\n}"))), "TEXT_MAX_PARTS") == 0 && place_of(offered(at_mark(alone("int main() {\n    coll_s|\n}"))), "coll_sort") >= 0);
+    // Asked for, there is a list before a letter is typed.
+    Look k = at_mark(two(TIDES, "int main() {\n    |\n}")); assert(offered(k).len() == 0 && nexts(k, words_used(k.docs[1]), true).len() == NEXTS);
+    // What the language no longer has, or keeps for itself, isn't.
+    assert(place_of(offered(at_mark(alone("int main() {\n    trus|\n}"))), "trust") < 0 && place_of(offered(at_mark(alone("int main() {\n    read_|\n}"))), "read_file") < 0);
+}
+test "after a dot, only what belongs to the thing before it" {
+    assert(only("int main() {\n    string s = \"a\";\n    s.|\n}", "len at slice "));
+    assert(only("int main() {\n    Map<int> m = new Map<int>();\n    m.|\n}", "has get set remove keys "));
+    assert(only("void f(List<string> l) {\n    l[0].|\n}", "len at slice ") && only("void f(List<string> l) {\n    l.p|\n}", "push pop "));
+    assert(only("struct High {\n    int at;\n    int deep;\n}\nstruct Low {\n    int far;\n}\nHigh top() { return new High{at: 1, deep: 2}; }\nvoid f(List<High> l) {\n    top().|\n}", "at deep "));
+    assert(only("struct High {\n    int at;\n    int later() {\n        return self.|\n    }\n}\nstruct Low {\n    int far;\n}", "at later "));
+    assert(only("struct High {\n    int at;\n}\nstruct Day {\n    List<High> all;\n}\nvoid f(Day d) {\n    d.all[0].|\n}", "at "));
+    assert(only("void f(List<string> l) {\n    if (let w = l.pop()) {\n        w.|\n    }\n}", "len at slice ") && only("void f(Tainted t) {\n    t.|\n}", "len "));
+    assert(only("void f(Clock c) {\n    if (let t = c.now()) {\n        t.be|\n    }\n}", "before "));
+    // A name of the same letters in another function says nothing about this one.
+    assert(only("void g() {\n    int s = 1;\n}\nvoid f(string s) {\n    s.sl|\n}", "slice ") && only("int main() {\n    int n = 3;\n    n.|\n}", ""));
+}
+test "a function comes with its brackets and its import" {
+    assert(taken("int main() {\n    escape_lo|\n}", "escape_log", "int main() {\n    escape_log()\n}") && taken("int main() {\n    escape_lo|(x)\n}", "escape_log", "int main() {\n    escape_log(x)\n}"));
+    assert(taken("// Tides.\nint main() {\n    split|\n}", "text_split", "// Tides.\nimport std \"text\";\n\nint main() {\n    text_split()\n}"));
+    assert(taken("import std \"text\";\n\nint main() {\n    split|\n}", "text_split", "import std \"text\";\n\nint main() {\n    text_split()\n}"));
+    Look k = at_mark(two(TIDES, "import std \"num\";\n\nint main() {\n    return until_h|;\n}")); assert(take(k.docs, 1, offered(k)[0]));
+    assert(reads(k.docs[1], "import std \"num\";\nimport \"a.cap\";\n\nint main() {\n    return until_high();\n}") && k.docs[1].line == 4 && k.docs[1].col == 22);
+    // What another file already brings in needn't be brought in again.
+    Look m = at_mark(two("import std \"text\";\n" + TIDES, "import \"a.cap\";\nint main() {\n    split|\n}")); List<Next> l = offered(m); assert(is_(import_for(m.docs, 1, l[place_of(l, "text_split")]), ""));
+    assert(k.docs[1].undo() && k.docs[1].undo() && reads(k.docs[1], "import std \"num\";\n\nint main() {\n    return until_h;\n}"));
+}
+bool hinted(string s, string said, string part) { Look k = at_mark(alone(s)); if (let c = call_here(k)) { return is_(c.said, said) && is_(piece(c.said, c.from, c.to), part); } return said == ""; }
+test "how the function being called is called, and where in it the caret is" {
+    string split = "List<Tainted>? text_split(Tainted t, int sep, int max_parts)";
+    assert(hinted("int main() {\n    text_split(|)\n}", split, "Tainted t") && hinted("int main() {\n    text_split(f(a, b), |)\n}", split, "int sep") && hinted("int main() {\n    text_split(a, \"(,\",\n        3|)\n}", split, "int max_parts"));
+    assert(hinted("int main() {\n    text_split(1, 2, 3, |)\n}", split, "") && hinted("int main() {\n    path_join(a, b, c, |)\n}", "RelPath path_join(RelPath a, RelPath b...)", "RelPath b..."));
+    assert(hinted("// Later.\nint later(int now, int by) {\n    return now + by;\n}\nint main() {\n    return later(1, |);\n}", "int later(int now, int by)", "int by"));
+    assert(hinted("void f(string s) {\n    s.slice(1, |)\n}", "string slice(int from, int to)", "int to") && hinted("void f(List<int> s) {\n    s.insert(|)\n}", "void insert(int i, T item)", "int i"));
+    assert(hinted("int main() {\n    if (|) { }\n}", "", "") && hinted("int main() {\n    println(1); |\n}", "", "") && hinted("int main() {\n    println(\"a\") |\n}", "", "") && hinted("int later(|int now) {\n}", "", ""));
+    assert(hinted("int main() {\n    println($\"{int_to_str(|)}\");\n}", "string int_to_str(int n)", "int n"));
+}
+int how_long(Tainted t) { return long_of(t); }
 List<List<Tainted>> texts(List<Doc> d) { List<List<Tainted>> l = new List<List<Tainted>>(); for (int i = 0; i < d.len(); i += 1) { l.push(d[i].lines); } return l; }
 test "a report is read whole or not at all" {
     List<List<Tainted>> f = texts(two("a\nb(c);", "x"));

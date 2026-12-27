@@ -4,3 +4,8 @@
   `lib/anchor/`.
 - An assistant's suggestion in Anchor goes to the compiler first, and can't be accepted if it brings a
   new problem. What is accepted stays marked until somebody has read it.
+- Anchor offers functions as you type: the project's own, Capstan's built-in ones and the standard
+  library's, each with how it is called and what it is for. After a dot it offers only what belongs to
+  the thing before it. Choosing one adds its brackets and the import it needs, and while they are
+  filled in Anchor shows what goes there. `tests/anchor-editor/known_test.py` checks the list against
+  the compiler; after changing `lib/std`, run `python3 -I tools/anchor/library.py`.

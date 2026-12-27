@@ -225,19 +225,60 @@ void code_pane(Screen s, Room r) {
     for (int i = 0; i < k.troubles.len(); i += 1) { if (k.troubles[i].file == k.file && !offer) { p.area(r.x + r.w - 9, r.y + (r.h - 4) * k.troubles[i].line / int_max(1, n), 6, 3, 0xFFC2341E); } }
     s.without();
     if (offer) { offer_bar(s, r, bar); return; }
-    next_list(s, r); hover_card(s, r);
+    call_card(s, r); next_list(s, r); hover_card(s, r);
 }
 
-// Words that would fit, under the caret.
-void next_list(Screen s, Room r) {
-    Work k = s.d.work; Doc c = k.doc(); int n = k.nexts.len(); if (n == 0) { return; }
-    int w = int_min(400, r.w - 20); int h = n * 24 + 8; int x = clamp(r.x + r.gut - c.side + c.col * k.size * 6 / 100, r.x + 8, r.x + r.w - w - 8); int y = r.y + 6 - c.top + (c.line + 1) * r.lead;
-    if (y + h > r.y + r.h) { y = int_max(r.y, y - r.lead - h - 4); }
-    s.p.rounded(x, y, w, h, 7, WHITE); s.p.outline(x, y, w, h, 7, 11, 0xFF8FA5A8);
-    for (int i = 0; i < n; i += 1) {
-        Next e = k.nexts[i]; int at = y + 4 + i * 24; if (i == k.next) { s.p.rounded(x + 4, at, w - 8, 24, 5, CHOSEN); }
-        s.fitting(e.word, x + 12, at + 17, 150, code_face(s), 128, NAVY); s.fitting(text_trim_ascii(e.said), x + 168, at + 17, w - 180, SANS, 122, GREY); s.spotting(x + 4, at, w - 8, 24, ACT_NEXT_WORD, i, e.word, i == k.next);
+// How something is called, over as many rows as it takes, with the part the caret is at in `now`.
+// Letters of code are all six tenths as wide as they are tall. Only says how many rows where `y` is below 0.
+int called(Screen s, Tainted said, int from, int to, int x, int y, int w, int size, int ink, int now) {
+    int room = int_max(12, w * 100 / (size * 6)); int n = long_of(said); int at = 0; int rows = 0;
+    while (at < n && rows < 6) {
+        // A row ends after a comma, or where it must.
+        int end = int_min(n, at + room); if (end < n) { int cut = end; while (cut > at + 8 && letter_at(said, cut - 1) != 44) { cut -= 1; } if (cut > at + 8) { end = cut; } }
+        if (y >= 0) {
+            int row = y + rows * 18; int a = clamp(from, at, end); int b = clamp(to, a, end);
+            code_words(s, said, at, a, x, row, size, ink); code_words(s, said, a, b, x + (a - at) * size * 6 / 100, row, size, now); code_words(s, said, b, end, x + (b - at) * size * 6 / 100, row, size, ink);
+        }
+        at = end; while (at < n && letter_at(said, at) == 32) { at += 1; } rows += 1;
     }
+    return rows;
+}
+void code_words(Screen s, Tainted said, int from, int to, int x, int y, int size, int ink) { if (to > from) { s.p.saying(piece(said, from, to), x, y, code_face(s), size, ink, AT_LEFT); } }
+
+// Words that would fit, under the caret, and what the chosen one is for.
+const int NEXT_ROWS = 7;
+void next_list(Screen s, Room r) {
+    Work k = s.d.work; Doc c = k.doc(); int all = k.nexts.len(); if (all == 0) { return; }
+    int n = int_min(NEXT_ROWS, all); int lead = 24; if (r.narrow) { lead = 34; }
+    int w = int_min(460, r.w - 20); Next now = k.nexts[k.next]; int rows = 0; int note = 0; if (now.said.len() > 0) { rows = called(s, now.said, 0, 0, 0, -1, w - 24, 120, NAVY, NAVY); } if (now.what.len() > 0) { note = int_min(3, s.p.rows_of(now.what, w - 24, SANS, 126)); }
+    int foot = 0; if (rows + note > 0) { foot = rows * 18 + note * 17 + 14; }
+    // Below the line, or above it where there is more room, and never over it: the list is shorter then.
+    int x = clamp(r.x + r.gut - c.side + c.col * k.size * 6 / 100, r.x + 8, r.x + r.w - w - 8); int y = r.y + 6 - c.top + (c.line + 1) * r.lead; int below = r.y + r.h - y; int above = y - r.lead - 4 - r.y;
+    bool up = n * lead + 8 + foot > below && above > below; int room = below; if (up) { room = above; }
+    if (room < 2 * lead + 8 + foot) { foot = 0; } n = int_min(n, int_max(1, (room - 8 - foot) / lead)); int first = int_max(0, k.next - n + 1);
+    int h = n * lead + 8 + foot; if (up) { y = y - r.lead - 4 - h; }
+    s.p.rounded(x, y, w, h, 7, WHITE); s.p.outline(x, y, w, h, 7, 11, 0xFF8FA5A8);
+    // Where it comes from, on the right: a library file or a file of the project.
+    for (int i = first; i < first + n; i += 1) {
+        Next e = k.nexts[i]; int at = y + 4 + (i - first) * lead; int base = at + lead / 2 + 5; if (i == k.next) { s.p.rounded(x + 4, at, w - 8, lead, 5, CHOSEN); }
+        Tainted name = e.word; if (e.call != CALL_NOT) { name = name + "()"; } s.fitting(name, x + 12, base, w - 150, code_face(s), 128, NAVY);
+        Tainted from = taint(e.from); if (e.file >= 0 && e.file != k.file) { from = k.docs[e.file].name; } if (from.len() > 0) { s.p.saying(from, x + w - 14, base, SANS, 120, GREY, AT_RIGHT); }
+        s.spotting(x + 4, at, w - 8, lead, ACT_NEXT_WORD, i, e.word, i == k.next);
+    }
+    if (foot > 0) {
+        int at = y + 4 + n * lead; s.p.area(x + 10, at + 2, w - 20, 1, RULE); at += 18;
+        if (rows > 0) { called(s, now.said, 0, 0, x + 12, at, w - 24, 120, NAVY, NAVY); at += rows * 18; }
+        if (note > 0) { s.p.prosing(now.what, x + 12, at, w - 24, 17, SANS, 126, GREY); }
+    }
+}
+// How the function is called whose brackets the caret is in, above the line, or below where there is no room.
+void call_card(Screen s, Room r) {
+    Work k = s.d.work; if (k.calls.len() == 0 || k.card.len() > 0) { return; }
+    Call e = k.calls[0]; Doc c = k.doc(); int w = int_min(int_max(240, long_of(e.said) * 72 / 10 + 30), int_min(560, r.w - 20)); int rows = called(s, e.said, 0, 0, 0, -1, w - 28, 120, WHITE, WHITE); int note = 0; if (e.what.len() > 0) { note = int_min(3, s.p.rows_of(e.what, w - 28, SANS, 128)); }
+    int h = rows * 18 + note * 17 + 14; int x = clamp(r.x + r.gut - c.side + e.col * k.size * 6 / 100, r.x + 8, r.x + r.w - w - 8); int y = r.y + 4 - c.top + int_min(e.line, c.line) * r.lead - h - 3;
+    if (y < r.y) { if (k.nexts.len() > 0) { return; } y = r.y + 8 - c.top + (c.line + 1) * r.lead; }
+    s.p.rounded(x, y, w, h, 7, NAVY); called(s, e.said, e.from, e.to, x + 14, y + 19, w - 28, 120, 0xFFC7D6D8, 0xFFFFC94F);
+    if (note > 0) { s.p.prosing(e.what, x + 14, y + 19 + rows * 18, w - 28, 17, SANS, 128, WHITE); }
 }
 void hover_card(Screen s, Room r) {
     Work k = s.d.work; if (k.card.len() == 0) { return; }

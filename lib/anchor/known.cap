@@ -1,0 +1,147 @@
+// What Anchor knows about Capstan's own functions: how each is called and, in a line, what it is for.
+// tests/anchor-editor/known_test.py calls every one of them with the types given here and compares what
+// the compiler says, and fails when the compiler has a function that is neither here nor left out there.
+
+// `gives` is the type of what comes back, `of` is the type a method belongs to, and `from` the library file to import, each empty where there is none.
+export struct Known { string name; string gives; string said; string what; string from; string of; }
+
+// The name is the word before the first bracket, or before the = or the end where there is none.
+export void know(List<Known> l, string from, string of, string said, string what) {
+    int end = 0; while (end < said.len() && said.at(end) != 40 && said.at(end) != 61) { end += 1; }
+    if (end > 0 && end < said.len() && said.at(end) == 61) { end -= 1; }
+    // A type of its own, as in sort<T: Ordered<T>>(...), comes between the name and the bracket.
+    if (end > 0 && said.at(end - 1) == 62) { int deep = 0; int i = end - 1; while (i > 0) { if (said.at(i) == 62) { deep += 1; } if (said.at(i) == 60) { deep -= 1; } if (deep == 0) { break; } i -= 1; } end = i; }
+    int at = end; while (at > 0 && said.at(at - 1) != 32) { at -= 1; }
+    string gives = ""; if (at > 0) { gives = said.slice(0, at - 1); }
+    l.push(new Known{name: said.slice(at, end), gives: gives, said: said, what: what, from: from, of: of});
+}
+
+export void built_in(List<Known> l) {
+    know(l, "", "", "void print(string words)", "Shows words, with no new line after them. What isn't fixed text is made safe to show.");
+    know(l, "", "", "void println(string words)", "Shows words on a line of their own. What isn't fixed text is made safe to show.");
+    know(l, "", "", "string int_to_str(int n)", "The number as words, such as \"12\".");
+    know(l, "", "", "string char_str(int c)", "The one letter with this byte value, 0 to 255.");
+    know(l, "", "", "string to_text(T value)", "What $\"{value}\" makes of a value: words for a number, true or false, or words.");
+    know(l, "", "", "Tainted? read_line(int max)", "A line typed or piped in, at most max bytes, or none at the end. It is untrusted.");
+    know(l, "", "", "Tainted? read_bytes(int n)", "Exactly n bytes that were piped in, or none at the end. They are untrusted.");
+    know(l, "", "", "void flush()", "Sends out everything printed so far.");
+    know(l, "", "", "List<Tainted> args(int max_count, int max_bytes, int max_total)", "What was typed after the program's name, within these limits. It is untrusted.");
+    know(l, "", "", "void exit(int code)", "Ends the program, with a code from 0 to 255.");
+    know(l, "", "", "string join(List<string> parts, string between)", "One text from many, with something between them.");
+    know(l, "", "", "void assert(bool so)", "Stops a test, or the program, if this isn't so.");
+    know(l, "", "", "void run(const string program, Arg args...)", "Starts another program, with no shell in between.");
+    know(l, "", "", "Tainted taint(string words)", "Marks words as untrusted, to try things out in tests.");
+    know(l, "", "", "Tainted taint_char(int c)", "The one letter with this byte value, still untrusted.");
+    know(l, "", "", "string? validate_ident(Tainted words)", "The words if they are a name of letters, digits and _, or none.");
+    know(l, "", "", "int? validate_int(Tainted words)", "The number if the words are one, or none.");
+    know(l, "", "", "int? validate_range(Tainted words, int min, int max)", "The number if it is one from min to max, or none.");
+    know(l, "", "", "RelPath? validate_path(Tainted words)", "The path if it is safe and stays inside its folder, or none.");
+    know(l, "", "", "PathName? validate_name(Tainted words)", "The words if they are safe as one file's name, or none.");
+    know(l, "", "", "LogText escape_log(Tainted words)", "Safe to print or to write in a log: it can't forge other lines.");
+    know(l, "", "", "Html escape_html(Tainted words)", "Safe to put in a web page: it can't become part of the page's code.");
+    know(l, "", "", "string escape_json(Tainted words)", "Safe between the quotes of a JSON text.");
+    know(l, "", "", "CsvText escape_csv(Tainted words)", "One quoted cell for a CSV file, which can't become a formula.");
+    know(l, "", "", "string escape_c(Tainted words)", "The inside of a C text.");
+    know(l, "", "", "Url? url(Tainted address)", "A web address that is safe in a link, or none. Only plain web and mail links get through.");
+    know(l, "", "", "void sql_query(const string query, string values...)", "A database question whose words are fixed. Values go in separately, so they can't change it.");
+    know(l, "", "", "Secret? secret_env(const string name, int max)", "A secret from the environment, or none. Only in main or a test.");
+    know(l, "", "", "bool secret_eq(Secret a, Secret b)", "Whether two secrets are the same, without the time taken giving anything away.");
+    know(l, "", "", "string hash(string data)", "A fingerprint of data, to notice changes. Not for passwords.");
+    know(l, "", "", "bool hash_verify(string data, string made)", "Whether data still has the fingerprint that hash() made.");
+    know(l, "", "", "string hash_password(Secret password)", "What to keep instead of a password.");
+    know(l, "", "", "bool verify_password(Secret password, string kept)", "Whether this is the password that hash_password() was given.");
+    know(l, "", "", "bool needs_rehash(string kept)", "Whether a kept password should be made again with the newest method.");
+    know(l, "", "", "Bytes bytes(const string words)", "The bytes of fixed words.");
+    know(l, "", "", "Bytes bytes_of_text(string words)", "The bytes of any words.");
+    know(l, "", "", "Bytes? bytes_of_list(List<int> list)", "One byte for each number, or none if one isn't 0 to 255.");
+    know(l, "", "", "ByteBuffer byte_buffer(int capacity)", "An empty row of bytes that can grow. freeze() makes Bytes of it.");
+    know(l, "", "", "Tainted? text_of_bytes(Bytes b)", "The words these bytes spell, or none if they aren't proper text. Untrusted.");
+    know(l, "", "", "int wrapping_add(int a, int b)", "Adds, and starts over at the largest number instead of stopping.");
+    know(l, "", "", "int wrapping_sub(int a, int b)", "Takes away, and wraps round instead of stopping.");
+    know(l, "", "", "int wrapping_mul(int a, int b)", "Multiplies, and wraps round instead of stopping.");
+    know(l, "", "", "int wrapping_shl(int a, int n)", "Moves the bits n places left, 0 to 63, and drops what falls off.");
+    know(l, "", "", "void destroy(T value)", "Ends a thing that has one owner, now rather than later.");
+    know(l, "", "", "RelPath path_join(RelPath a, RelPath b...)", "One path from two or more, with / between them.");
+    know(l, "", "", "string path_text(RelPath p)", "A path as words.");
+    know(l, "", "", "PathName path_name(RelPath p)", "The last name in a path.");
+    know(l, "", "", "RelPath? path_parent(RelPath p)", "The path without its last name, or none if it has only one.");
+    know(l, "", "", "Directory? host_start_directory(const string rights)", "The folder the program was started in. Rights are read, write, create and list. Only in main or a test.");
+    know(l, "", "", "Directory? host_temp_directory()", "A new empty folder of the program's own. Only in main or a test.");
+    know(l, "", "", "Directory? host_arg_directory(int i, const string rights)", "The folder that argument i names. Only in main or a test.");
+    know(l, "", "", "Directory? host_arg_parent(int i, const string rights)", "The folder that holds the file argument i names. Only in main or a test.");
+    know(l, "", "", "PathName? arg_name(int i)", "The name of the file that argument i names.");
+    know(l, "", "", "int arg_write(int i, FileBytes data)", "Writes the file that argument i names. 0, or less than 0 for an error.");
+    know(l, "", "", "Directory? dir_sub(Directory d, RelPath path, const string rights)", "A folder inside this one, with no more rights than it.");
+    know(l, "", "", "Tainted? dir_read(Directory d, RelPath path, int max)", "What a file holds, at most max bytes, or none. It is untrusted.");
+    know(l, "", "", "List<Tainted>? dir_list(Directory d, int max)", "The names in a folder, at most max of them, or none.");
+    know(l, "", "", "int dir_write(Directory d, RelPath path, string data)", "Writes a file whole or not at all. The data is fixed words or Bytes. 0, or less than 0 for an error.");
+    know(l, "", "", "int dir_create(Directory d, RelPath path, string data)", "Writes a new file, and fails if there is one already.");
+    know(l, "", "", "int dir_make(Directory d, RelPath path)", "Makes a folder.");
+    know(l, "", "", "int dir_remove(Directory d, RelPath path)", "Removes one file.");
+    know(l, "", "", "int dir_remove_dir(Directory d, RelPath path)", "Removes one folder, which must be empty.");
+    know(l, "", "", "int dir_write_html(Directory d, RelPath path, Html data)", "Writes a web page. The name ends in .html.");
+    know(l, "", "", "int dir_write_log(Directory d, RelPath path, LogText data)", "Writes plain words that were made safe. The name ends in .txt or .log.");
+    know(l, "", "", "int dir_write_csv(Directory d, RelPath path, CsvText data)", "Writes a table. The name ends in .csv.");
+    know(l, "", "", "int dir_write_json(Directory d, RelPath path, JsonText data)", "Writes JSON. The name ends in .json.");
+    know(l, "", "", "int dir_write_png(Directory d, RelPath path, FileBytes data)", "Writes a picture. The name ends in .png.");
+    know(l, "", "", "int dir_write_bin(Directory d, RelPath path, FileBytes data)", "Writes plain data. The name ends in .bin.");
+    know(l, "", "", "int dir_error(Directory d)", "Why the last thing done in this folder failed, or 0 if it didn't.");
+    know(l, "", "", "StandardOutput? host_stdout()", "Where data for another program goes. Only in main or a test.");
+    know(l, "", "", "int stdout_write(StandardOutput out, FileBytes data)", "Sends data to another program as it is.");
+    know(l, "", "", "Environment? host_env(const string names)", "Leave to read these settings, with commas between them. Only in main or a test.");
+    know(l, "", "", "Tainted? env_get(Environment e, const string name, int max)", "A setting, or none if it isn't set. It is untrusted.");
+    know(l, "", "", "MonotonicClock? host_clock()", "A clock that only goes forward. Only in main or a test.");
+    know(l, "", "", "BootClock? host_boot_clock()", "A clock that goes on while the machine sleeps. Only in main or a test.");
+    know(l, "", "", "WallClock? host_wall_clock()", "The time of day, as the machine has it. Only in main or a test.");
+    know(l, "", "", "int clock_now_ms(MonotonicClock clock)", "Milliseconds on this clock.");
+    know(l, "", "", "int boot_clock_now_ms(BootClock clock)", "Milliseconds on this clock, sleep included.");
+    know(l, "", "", "Tainted? wall_clock_read(WallClock clock)", "The time of day. It is untrusted, because anyone could have set it.");
+    know(l, "", "", "void host_close(T handle)", "Gives back something the machine lent, once.");
+    know(l, "", "", "NetAddress net_address(const string address)", "A place on the network, fixed in the program, such as \"[::1]:443\".");
+    know(l, "", "", "NetAddress? host_arg_address(int i)", "The place on the network that argument i names. Only in main or a test.");
+    know(l, "", "", "TcpAuthority? host_tcp(NetAddress a, int max_bytes, int max_live, const string reach)", "Leave to connect to one place, within limits. Reach is public, private or loopback. Only in main or a test.");
+    know(l, "", "", "TcpAuthority? host_tcp4(NetAddress a, int max_bytes, int max_live, const string reach)", "As host_tcp(), for the older kind of address. Only in main or a test.");
+    know(l, "", "", "UdpAuthority? host_udp(NetAddress a, int max_bytes, int max_live, const string reach)", "Leave to send single messages to one place, within limits. Only in main or a test.");
+    know(l, "", "", "UdpAuthority? host_udp4(NetAddress a, int max_bytes, int max_live, const string reach)", "As host_udp(), for the older kind of address. Only in main or a test.");
+    know(l, "", "", "NetDeadline net_deadline_after(MonotonicClock clock, int ms)", "The moment to give up waiting for the network.");
+    know(l, "", "", "int net_deadline_left_ms(NetDeadline until)", "Milliseconds left before giving up.");
+    know(l, "", "", "TcpStream tcp_connect(TcpAuthority a, NetDeadline until)", "Connects. Ask net_status() whether it worked.");
+    know(l, "", "", "int tcp_send(TcpStream s, Bytes data, NetDeadline until)", "Sends bytes. 0, or less than 0 for an error.");
+    know(l, "", "", "int net_status(TcpStream s)", "0 while a connection works, or less than 0 for what went wrong.");
+    know(l, "", "", "UdpChannel udp_open(UdpAuthority a)", "Opens a way to send single messages.");
+    know(l, "", "", "int udp_send(UdpChannel c, Bytes data, NetDeadline until)", "Sends one message. 0, or less than 0 for an error.");
+    know(l, "", "", "DisplayConnection? host_display()", "The screen, on Linux. Only in main or a test.");
+    know(l, "", "", "int display_send(DisplayConnection c, Bytes data, SharedMemory? shm, int timeout_ms)", "Sends to the screen. 0, or less than 0 for an error.");
+    know(l, "", "", "Tainted? display_receive(DisplayConnection c, int max, int timeout_ms)", "What the screen sent, or none once it has gone. It is untrusted.");
+    know(l, "", "", "int display_status(DisplayConnection c)", "0 while the screen answers, or less than 0 for what went wrong.");
+    know(l, "", "", "int display_expect_fd(DisplayConnection c)", "Says that one file is about to come from the screen.");
+    know(l, "", "", "Tainted? display_read_fd(DisplayConnection c, int size, const int max)", "What is in the file that came from the screen. It is untrusted.");
+    know(l, "", "", "ShmAuthority? host_shm(int ceiling)", "Leave to share memory with the screen, up to this many bytes. Only in main or a test.");
+    know(l, "", "", "SharedMemory? shm_create(ShmAuthority a, int n)", "Memory of n bytes to share with the screen, or none.");
+    know(l, "", "", "int shm_write_pixels(SharedMemory m, int offset, List<int> px, int first, int count)", "Puts dots into shared memory. 0, or less than 0 for an error.");
+    know(l, "", "string", "int len()", "How many bytes.");
+    know(l, "", "string", "int at(int i)", "The byte at i, counting from 0. Stops the program if there is none.");
+    know(l, "", "string", "string slice(int from, int to)", "The part from one byte up to another.");
+    know(l, "", "Tainted", "Tainted int len()", "How many bytes. It is untrusted.");
+    know(l, "", "List", "int len()", "How many things are in it.");
+    know(l, "", "List", "void push(T item)", "Adds one at the end.");
+    know(l, "", "List", "T? pop()", "Takes the last one out, or none if it is empty.");
+    know(l, "", "List", "void insert(int i, T item)", "Puts one in at i, before what is there.");
+    know(l, "", "List", "T remove_at(int i)", "Takes out the one at i.");
+    know(l, "", "List", "void clear()", "Takes everything out.");
+    know(l, "", "List", "void sort()", "Puts numbers or words in order.");
+    know(l, "", "Map", "bool has(string key)", "Whether something is kept under this key.");
+    know(l, "", "Map", "T? get(string key)", "What is kept under this key, or none.");
+    know(l, "", "Map", "void set(string key, T value)", "Keeps a value under this key.");
+    know(l, "", "Map", "bool remove(string key)", "Takes out what is under this key. Says whether there was anything.");
+    know(l, "", "Map", "List<string> keys()", "All the keys.");
+    know(l, "", "Bytes", "ByteInt len()", "How many bytes.");
+    know(l, "", "Bytes", "ByteInt at(int i)", "The byte at i, counting from 0.");
+    know(l, "", "Bytes", "Bytes slice(int from, int to)", "The part from one byte up to another.");
+    know(l, "", "ByteBuffer", "ByteInt len()", "How many bytes so far.");
+    know(l, "", "ByteBuffer", "ByteInt at(int i)", "The byte at i, counting from 0.");
+    know(l, "", "ByteBuffer", "void set(int i, int value)", "Changes the byte at i.");
+    know(l, "", "ByteBuffer", "void push(int value)", "Adds a byte at the end.");
+    know(l, "", "ByteBuffer", "void append(Bytes b)", "Adds many bytes at the end.");
+    know(l, "", "ByteBuffer", "Bytes freeze()", "Makes Bytes of it.");
+}

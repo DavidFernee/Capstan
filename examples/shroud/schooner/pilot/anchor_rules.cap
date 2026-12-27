@@ -102,6 +102,8 @@ export struct Work {
     List<Row> rows;
     List<List<Tainted>> near;                  // the words in each file, as of the last check
     List<Next> nexts;
+    List<Known> known;                         // what Capstan and its library have
+    List<Call> calls;                          // the function whose brackets the caret is in, while that is shown
     int next;
     List<int> back;                            // places to go back to
     List<Tainted> card;                        // about what is pointed at
@@ -156,7 +158,7 @@ export Work new_work(Helpers h) {
     List<Doc> docs = new List<Doc>(); List<int> tabs = new List<int>();
     for (int i = 0; i < SAMPLE_FILES; i += 1) { docs.push(new_doc(taint(sample_name(i)), taint(sample_text(i)))); if (i > 0) { tabs.push(i); } }
     Work k = new Work{end: ask_end(h), docs: docs, tabs: tabs, file: 3, signs: new List<Sign>(), troubles: new List<Trouble>(), broken: false, serial: 1, looked: 0, tidy: 0, dock: DOCK_TROUBLE, dock_top: 0, found: new List<Place>(), found_name: false, found_what: taint(""), found_now: -1,
-        over: OVER_NONE, typed: taint(""), typed_caret: -1, swap: taint(""), swap_caret: -1, row: 0, rows: new List<Row>(), near: new List<List<Tainted>>(), nexts: new List<Next>(), next: 0, back: new List<int>(), card: new List<Tainted>(), card_line: 0, card_col: 0, size: 132, left: true, right: true, side: SIDE_CODE, ask_top: 0, late_line: 0, late_col: 0, copied: taint(""),
+        over: OVER_NONE, typed: taint(""), typed_caret: -1, swap: taint(""), swap_caret: -1, row: 0, rows: new List<Row>(), near: new List<List<Tainted>>(), nexts: new List<Next>(), known: all_known(), calls: new List<Call>(), next: 0, back: new List<int>(), card: new List<Tainted>(), card_line: 0, card_col: 0, size: 132, left: true, right: true, side: SIDE_CODE, ask_top: 0, late_line: 0, late_col: 0, copied: taint(""),
         who: HELP_CAPSTAN, words: taint(""), caret: -1, kind: ASK_CHANGE, asked: taint(""), again: false, part_file: 0, part_from: 0, part_to: 0, part: new List<Tainted>(), offer_by: -1, offer: new List<Tainted>(), why: taint(""), answer: taint(""), answer_by: -1, trial: new List<List<Tainted>>(), trying: TRY_NONE, renaming: false, worse: new List<Trouble>(), powers: new List<int>(), mended: 0,
         mac: false, real: false, waited: 0, told: "", deep: 0, dock_deep: 0, ask_deep: 0, row_from: 0, row_to: 0};
     index(k);
@@ -226,7 +228,10 @@ void jump(Desk d, int file, int line, int col, int end) {
     remember(k); show_file(d, file); k.doc().select(line, col, line, end); keep_seen(d); all_rows(d);
 }
 // What was only there for the caret goes away when it does.
-void quiet(Work k) { k.nexts = new List<Next>(); k.next = 0; k.card = new List<Tainted>(); }
+void quiet(Work k) { k.nexts = new List<Next>(); k.next = 0; k.card = new List<Tainted>(); k.calls = new List<Call>(); }
+Look look_in(Work k) { return new Look{docs: k.docs, file: k.file, signs: k.signs, known: k.known}; }
+void offer_words(Work k, bool asked) { List<Tainted> near = new List<Tainted>(); if (k.file < k.near.len()) { near = k.near[k.file]; } k.nexts = nexts(look_in(k), near, asked); k.next = 0; }
+void show_call(Work k) { k.calls = new List<Call>(); if (let c = call_here(look_in(k))) { k.calls.push(c); } }
 
 export bool anchor_sees(Desk d) { return d.holds(AT_ANCHOR, TIDE_CLOCK); }
 export bool anchor_may(Desk d) { return d.may_change(AT_ANCHOR, TIDE_CLOCK); }
@@ -243,11 +248,12 @@ void changed(Desk d) { Work k = d.work; k.serial += 1; k.card = new List<Tainted
 
 // After something was done at the caret: marks the least that has to be drawn again.
 void after_edit(Desk d, int line, int lines, bool had, bool letters) {
-    Work k = d.work; Doc c = k.doc(); int boxes = k.nexts.len();
-    if (letters) { List<Tainted> near = new List<Tainted>(); if (k.file < k.near.len()) { near = k.near[k.file]; } k.nexts = nexts(k.docs, k.file, k.signs, near); } else { k.nexts = new List<Next>(); }
-    k.next = 0; k.told = "";
+    Work k = d.work; Doc c = k.doc(); int boxes = k.nexts.len() + k.calls.len(); int key = letter_at(c.lines[c.line], c.col - 1);
+    if (letters) { offer_words(k, false); } else { k.nexts = new List<Next>(); k.next = 0; }
+    if (k.calls.len() > 0 || (letters && (key == 40 || key == 44 || key == 32))) { show_call(k); }
+    k.told = "";
     if (keep_seen(d) || had || c.selecting() || c.by.len() != lines) { all_rows(d); return; }
-    int low = c.line; int more = int_max(boxes, k.nexts.len()); if (more > 0) { low += more + 2; }
+    int low = c.line; int more = int_max(boxes, k.nexts.len() + k.calls.len()); if (more > 0) { low += more + 2; }
     if (low >= c.by.len() || more > 0) { Room r = room_in(d); some_rows(d, r.y, r.y + r.h); }
     line_rows(d, int_min(line, c.line), low);
 }
@@ -297,7 +303,7 @@ export bool anchor_key(Desk d, int key, int with) {
         if (key == CODE_TAB || key == CODE_ENTER) { take_next(d, k.next); return true; }
     }
     if (key == CODE_ESCAPE) {
-        if (how_many(k.card) > 0) { quiet(k); all_rows(d); return true; }
+        if (how_many(k.card) > 0 || k.calls.len() > 0) { quiet(k); all_rows(d); return true; }
         if (k.offer_by >= 0) { anchor_act(d, ACT_DISCARD, 0); return true; }
         if (c.selecting()) { c.go(c.line, c.col, false); all_rows(d); return true; }
         return false;
@@ -322,7 +328,7 @@ export bool anchor_key(Desk d, int key, int with) {
 }
 // The caret was somewhere else.
 void moved(Desk d, int line, bool had) {
-    Work k = d.work; Doc c = k.doc(); bool boxes = k.nexts.len() > 0; quiet(k); k.told = "";
+    Work k = d.work; Doc c = k.doc(); bool call = k.calls.len() > 0; bool boxes = k.nexts.len() > 0 || call; quiet(k); if (call) { show_call(k); } k.told = "";
     if (keep_seen(d) || had || boxes || c.selecting() || marked_far(c)) { all_rows(d); return; }
     line_rows(d, line, c.line);
 }
@@ -348,8 +354,9 @@ export void anchor_hover(Desk d, int line, int col) {
         for (int i = 0; i < k.troubles.len(); i += 1) { Trouble t = k.troubles[i]; if (t.file == k.file && t.line == line && col >= t.col - 1 && col <= t.end) { Tainted said = t.said; if (t.code.len() > 0) { said = t.code + ": " + said; } l.push(said); } }
         List<int> w = word_at(c.lines[line], col);
         if (w[1] > w[0] && col < w[1]) {
-            int at = made_at(k, piece(c.lines[line], w[0], w[1]));
-            if (at >= 0) { Sign g = k.signs[at]; if (g.file != k.file || g.line != line) { l.push(text_trim_ascii(g.said)); if (g.line > 0) { Tainted above = text_trim_ascii(k.docs[g.file].lines[g.line - 1]); if (text_starts_with(above, taint("//"))) { l.push(above); } } } }
+            Tainted name = piece(c.lines[line], w[0], w[1]); int at = made_at(k, name);
+            if (at >= 0) { Sign g = k.signs[at]; if (g.file != k.file || g.line != line) { l.push(head_of(g.said)); Tainted note = note_on(k.docs, g); if (note.len() > 0) { l.push(note); } } }
+            else if (letter_at(c.lines[line], w[0] - 1) != 46) { for (int i = 0; i < k.known.len(); i += 1) { Known g = k.known[i]; if (g.of == "" && name == g.name) { l.push(taint(g.said)); l.push(taint(g.what)); break; } } }
         }
         if (l.len() > 0) { k.card_line = line; k.card_col = col; }
     }
@@ -358,8 +365,11 @@ export void anchor_hover(Desk d, int line, int col) {
 }
 void take_next(Desk d, int n) {
     Work k = d.work; if (n < 0 || n >= k.nexts.len() || !can_edit(d)) { return; }
-    Doc c = k.doc(); List<int> w = word_at(c.lines[c.line], c.col); Tainted word = k.nexts[n].word;
-    c.select(c.line, w[0], c.line, c.col); c.type_in(word, false); quiet(k); changed(d); keep_seen(d); all_rows(d);
+    Doc c = k.doc(); int lines = c.by.len(); Next e = k.nexts[n]; quiet(k); all_rows(d);
+    if (!take(k.docs, k.file, e)) { k.told = "That is more than one file or line may hold. Nothing was changed."; return; }
+    changed(d); k.told = ""; if (c.by.len() > lines) { k.told = "The import it needs was added at the top."; }
+    if (e.call == CALL_WITH) { show_call(k); }
+    keep_seen(d);
 }
 // Leaves what is selected, or the whole line, to be copied; `cut` takes it out as well.
 export Tainted anchor_copied(Desk d, bool cut) {
@@ -400,7 +410,8 @@ export const int CMD_RIGHT = 25;
 export const int CMD_DOCK = 26;
 export const int CMD_LARGER = 27;
 export const int CMD_SMALLER = 28;
-export const int COMMANDS = 29;
+export const int CMD_OFFER = 29;
+export const int COMMANDS = 30;
 export string command_name(int n) {
     if (n == CMD_GO) { return "Go to anything"; } if (n == CMD_FIND) { return "Find in this file"; } if (n == CMD_FIND_ALL) { return "Find in every file"; }
     if (n == CMD_MADE) { return "Go to where it is made"; } if (n == CMD_USED) { return "Show where it is used"; } if (n == CMD_RENAME) { return "Rename it everywhere"; }
@@ -408,14 +419,14 @@ export string command_name(int n) {
     if (n == CMD_COMMENT) { return "Make it a comment, or not"; } if (n == CMD_UP) { return "Move the line up"; } if (n == CMD_DOWN) { return "Move the line down"; } if (n == CMD_COPY) { return "Copy the line below"; } if (n == CMD_DROP) { return "Delete the line"; }
     if (n == CMD_ALL) { return "Select everything"; } if (n == CMD_TIDY) { return "Tidy this file"; } if (n == CMD_NEW) { return "New file"; } if (n == CMD_BACK) { return "Go back"; }
     if (n == CMD_ASK) { return "Ask an assistant to change it"; } if (n == CMD_EXPLAIN) { return "Ask an assistant to explain it"; } if (n == CMD_TEST) { return "Ask an assistant for a test"; } if (n == CMD_ASK_MEND) { return "Ask an assistant about the problem here"; }
-    if (n == CMD_WROTE) { return "Show what assistants wrote"; } if (n == CMD_LEFT) { return "Show or hide the files"; } if (n == CMD_RIGHT) { return "Show or hide the assistant"; } if (n == CMD_DOCK) { return "Show or hide the problems"; } if (n == CMD_LARGER) { return "Larger code"; }
+    if (n == CMD_WROTE) { return "Show what assistants wrote"; } if (n == CMD_LEFT) { return "Show or hide the files"; } if (n == CMD_RIGHT) { return "Show or hide the assistant"; } if (n == CMD_DOCK) { return "Show or hide the problems"; } if (n == CMD_LARGER) { return "Larger code"; } if (n == CMD_OFFER) { return "Show what could go here"; }
     return "Smaller code";
 }
 // The keys for it, with + for Command on a Mac and Ctrl elsewhere.
 export string command_keys(int n) {
     if (n == CMD_GO) { return "+K"; } if (n == CMD_FIND) { return "+F"; } if (n == CMD_FIND_ALL) { return "Shift +F"; } if (n == CMD_MADE) { return "F12"; } if (n == CMD_USED) { return "Shift F12"; } if (n == CMD_RENAME) { return "F2"; } if (n == CMD_NEXT_TROUBLE) { return "F8"; }
     if (n == CMD_MEND) { return "+."; } if (n == CMD_UNDO) { return "+Z"; } if (n == CMD_REDO) { return "Shift +Z"; } if (n == CMD_COMMENT) { return "+/"; } if (n == CMD_UP) { return "Alt Up"; } if (n == CMD_DOWN) { return "Alt Down"; } if (n == CMD_COPY) { return "Shift Alt Down"; } if (n == CMD_DROP) { return "Shift +K"; }
-    if (n == CMD_ALL) { return "+A"; } if (n == CMD_TIDY) { return "Shift Alt F"; } if (n == CMD_BACK) { return "+["; } if (n == CMD_ASK) { return "+I"; }
+    if (n == CMD_ALL) { return "+A"; } if (n == CMD_TIDY) { return "Shift Alt F"; } if (n == CMD_BACK) { return "+["; } if (n == CMD_ASK) { return "+I"; } if (n == CMD_OFFER) { return "Alt /"; }
     return "";
 }
 
@@ -470,6 +481,7 @@ void command(Desk d, int n) {
     if (n == CMD_WROTE) { k.dock = DOCK_WROTE; k.dock_top = 0; if (d.narrow()) { k.side = SIDE_DOCK; } }
     if (n == CMD_LEFT) { k.left = !k.left; if (d.narrow()) { k.side = SIDE_FILES; } } if (n == CMD_RIGHT) { k.right = !k.right; if (d.narrow()) { k.side = SIDE_ASK; } }
     if (n == CMD_DOCK) { if (k.dock >= 0) { k.dock = -1; } else { k.dock = DOCK_TROUBLE; } if (d.narrow()) { k.dock = DOCK_TROUBLE; k.side = SIDE_DOCK; } }
+    if (n == CMD_OFFER && can_edit(d)) { quiet(k); show_call(k); offer_words(k, true); if (k.nexts.len() == 0 && k.calls.len() == 0) { k.told = "Nothing is known that could go here."; } }
     if (n == CMD_LARGER) { k.size = int_min(200, k.size + 12); } if (n == CMD_SMALLER) { k.size = int_max(108, k.size - 12); }
 }
 // Where a name is made: in this file before another, and a thing by itself before a part of one.
