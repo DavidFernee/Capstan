@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library puts sails on a mast that whips: they draw by the wind that they feel, flog when the sheet is let go, and still the mast as it sways.

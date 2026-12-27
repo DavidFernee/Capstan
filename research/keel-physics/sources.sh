@@ -11,3 +11,11 @@ K=research/keel-k7
 SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap"
 ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
 FOOTING="$N/lib/footing.cap"                     # how somebody on their feet is held up and moved: only from under a sole that is down. Needs nothing else
+# Trains into trains, cars and buffers, live.
+PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
+ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+PIANO="$ORCHESTRA $N/lib/orchestra/piano.cap"
+# The clarinet player's lungs, the same as every Keel body's.
+LUNGS="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap research/keel-athletes/lib/lungs.cap $N/lib/orchestra/winded.cap"
+CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
+WHISTLE="$N/lib/orchestra/player.cap $N/lib/orchestra/hall.cap $N/lib/whistle.cap"

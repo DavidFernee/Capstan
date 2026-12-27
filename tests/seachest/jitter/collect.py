@@ -50,12 +50,14 @@ def run(exe, n):
     return data, (quantum, steps)
 
 
-# The flags bin/capstan compiles a C build with (its CFLAGS and HARDEN_FLAGS), so the capture's
-# timing matches a program built as it ships: optimisation, stack protector, position-independent
-# code, and no sibling-call optimisation all change the code the walk runs.
-C_FLAGS = ["-O2", "-std=gnu11", "-w", "-fstack-protector-strong", "-fPIE", "-fno-optimize-sibling-calls"]
-if platform.system() == "Linux":
-    C_FLAGS += ["-pie", "-D_FORTIFY_SOURCE=2"]
+# A C build is linked as bin/capstan links it, by tools/capstan-cc with bin/capstan's CFLAGS, so the
+# capture's timing matches a program built as it ships (the script adds the stack protector,
+# position-independent code and no sibling-call optimisation, which all change the code the walk
+# runs), and the program runs at all: one linked any other way refuses to (static-pie against musl
+# on Linux, the hardened runtime on macOS). The C compiler given names the compiler under it (CC).
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(ROOT, "tools", "capstan-cc")
+C_FLAGS = ["-O2", "-std=gnu11", "-w"]
 
 
 def build(capstanc, cc, out):
@@ -68,8 +70,8 @@ def build(capstanc, cc, out):
     else:
         r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", exe + ".c"] + prog, capture_output=True, text=True)
         if r.returncode == 0:
-            r = subprocess.run([cc] + C_FLAGS + ["-I" + os.path.join(ROOT, "runtime"), exe + ".c", "-o", exe, "-lm"],
-                               capture_output=True, text=True)
+            r = subprocess.run([CAPSTAN_LINK] + C_FLAGS + ["-I" + os.path.join(ROOT, "runtime"), exe + ".c", "-o", exe, "-lm"],
+                               capture_output=True, text=True, env=dict(os.environ, CC=cc, CAPSTAN_CC=cc))
     if r.returncode != 0:
         raise SystemExit("capture program does not build:\n" + (r.stdout + r.stderr)[-2000:])
     os.chmod(exe, 0o700)
