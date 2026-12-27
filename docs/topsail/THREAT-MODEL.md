@@ -104,6 +104,7 @@ Nothing in this table is built.
   new TLS connection. `lib/net` made the same choice for its client. HTTP/2 would bring its own framing, with a gate of
   its own.
 - **How a route reaches stored things**, such as a file or a database. Today it gets only the request and the program's constants.
+  [DATA-AND-FILES.md](DATA-AND-FILES.md) is the design.
 - **The programme's TOPSAIL-2** still speaks of cookies; the decision of December (MM-D1) is that there are none.
 
 ## Standards

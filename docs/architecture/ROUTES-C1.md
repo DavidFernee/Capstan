@@ -130,7 +130,7 @@ if (topsail_is(r, bytes("GET"), bytes("/doc/{id}"))) {
 What it can't do yet:
 
 - **Reach stored things.** A loader and a handler get only the request and the program's constants. How a route is given a file or a
-  database, without letting a stranger's request choose it, is the next design question.
+  database, without letting a stranger's request choose it, is designed in [DATA-AND-FILES.md](../topsail/DATA-AND-FILES.md).
 - **Know who is asking.** That comes with sign-in (Gangway). A policy can't decide on a visitor's own words (CWE-807), and text that
   `validate_ident()` let through says who the visitor claims to be, not who they are.
 - **Read the request on a public route.** Rule R3 lets a public route serve only public types, and what a request holds is not in one,
