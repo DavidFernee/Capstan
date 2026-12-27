@@ -18,3 +18,5 @@
   I01): evaluation order, short circuit, arithmetic at the least int, nested loops and literal forms
   run as direct images; 1,000 levels of nesting are taken and 1,001 refused; at most 50 syntax errors
   are reported; and a program outside the profile leaves no image.
+  Every image's whole result record is compared with the reference machine running the CCAM document of
+  its binding record, for these programs and 60 random ones of several functions (interfaces I02 and I03).
