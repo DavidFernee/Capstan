@@ -1,0 +1,195 @@
+// Deadeye: writes a picture as a PNG file of one strict form, always the same way.
+//
+// The form: the signature; IHDR; one IDAT; IEND; nothing else, before, between or after. Eight bits a
+// sample, not interlaced. Grey if every pixel is grey and none is clear, else red, green and blue, and
+// those with alpha only if some pixel is not solid. A pixel that cannot be seen at all is written as
+// 0, 0, 0, 0, whatever colour the file gave it, so that nothing is hidden there. The packing is
+// halyard_deflate's. So the file follows from the picture alone, and one picture has one file.
+
+import "picture.cap";
+import "pack.cap";
+import "png_read.cap";
+
+const int PNG_WRITE_MOST = 1073000000;
+const int PNG_WRITE_PIXELS = 67108864;
+
+// The picture with every pixel that cannot be seen set to 0, 0, 0, 0.
+//! needs rgba.len() == pixels * 4, 0 <= pixels, pixels <= 67108864
+//! gives result.len() == pixels * 4
+export Bytes deadeye_seen(Bytes rgba, ByteInt pixels) {
+    ByteBuffer out = byte_buffer(0);
+    ByteInt from = 0;
+    //! keeps 0 <= from, from <= 4 * p, out.len() == from, p <= pixels
+    for (ByteInt p = 0; p < pixels; p += 1) {
+        ByteInt at = p * 4;
+        if (rgba.at(at + 3) == 0 && (rgba.at(at) != 0 || rgba.at(at + 1) != 0 || rgba.at(at + 2) != 0)) {
+            out.append(rgba.slice(from, at));
+            out.push(0);
+            out.push(0);
+            out.push(0);
+            out.push(0);
+            from = at + 4;
+        }
+    }
+    out.append(rgba.slice(from, pixels * 4));
+    return out.freeze();
+}
+
+// How many samples a pixel needs: 1, 3 or 4.
+//! needs rgba.len() == pixels * 4, 0 <= pixels
+//! gives 1 <= result, result <= 4
+ByteInt png_samples(Bytes rgba, ByteInt pixels) {
+    ByteInt need = 1;
+    //! keeps 1 <= need, need <= 3
+    for (ByteInt p = 0; p < pixels; p += 1) {
+        ByteInt at = p * 4;
+        if (rgba.at(at + 3) != 255) { return 4; }
+        if (rgba.at(at) != rgba.at(at + 1) || rgba.at(at) != rgba.at(at + 2)) { need = 3; }
+    }
+    return need;
+}
+
+// What a row filter takes away from a sample: what those to the left, above, and above to the left say.
+//! needs 0 <= a, a <= 255, 0 <= b, b <= 255, 0 <= c, c <= 255
+//! gives 0 <= result, result <= 255
+ByteInt png_guess(ByteInt filter, ByteInt a, ByteInt b, ByteInt c) {
+    if (filter == 1) { return a; }
+    if (filter == 2) { return b; }
+    if (filter == 3) { return (a + b) >>> 1; }
+    if (filter == 4) { return png_nearest(a, b, c); }
+    return 0;
+}
+
+// How large a sample is once a guess is taken away, as a number near 0 on either side.
+//! needs 0 <= v, v <= 255, 0 <= guess, guess <= 255
+//! gives 0 <= result, result <= 255
+ByteInt png_cost(ByteInt v, ByteInt guess) {
+    ByteInt d = (v - guess) & 255;
+    if (d > 127) { return 256 - d; }
+    return d;
+}
+
+// The filter that leaves the least of a row, judged by every third pixel.
+//! needs 0 <= row, row + wide <= rgba.len(), 4 <= wide, wide <= 262140
+//! gives 0 <= result, result <= 4
+ByteInt png_filter(Bytes rgba, ByteInt row, ByteInt wide) {
+    ByteInt plain = 0;
+    ByteInt left = 0;
+    ByteInt up = 0;
+    ByteInt middle = 0;
+    ByteInt nearest = 0;
+    ByteInt pixels = wide / 4;
+    ByteInt above = row - wide;
+    //! keeps 1 <= x
+    //! keeps 0 <= plain, plain <= 765 * x, 0 <= left, left <= 765 * x, 0 <= up, up <= 765 * x
+    //! keeps 0 <= middle, middle <= 765 * x, 0 <= nearest, nearest <= 765 * x
+    for (ByteInt x = 1; x < pixels; x += 3) {
+        //! keeps plain <= start(plain) + 255 * k, left <= start(left) + 255 * k, up <= start(up) + 255 * k
+        //! keeps middle <= start(middle) + 255 * k, nearest <= start(nearest) + 255 * k, k <= 3
+        for (int k = 0; k < 3; k += 1) {
+            ByteInt at = row + x * 4 + k;
+            ByteInt v = rgba.at(at);
+            ByteInt a = rgba.at(at - 4);
+            ByteInt b = 0;
+            ByteInt c = 0;
+            if (above >= 0) { b = rgba.at(above + x * 4 + k); c = rgba.at(above + x * 4 + k - 4); }
+            plain += png_cost(v, 0);
+            left += png_cost(v, a);
+            up += png_cost(v, b);
+            middle += png_cost(v, (a + b) >>> 1);
+            nearest += png_cost(v, png_nearest(a, b, c));
+        }
+    }
+    ByteInt best = 0;
+    ByteInt least = plain;
+    if (left < least) { least = left; best = 1; }
+    if (up < least) { least = up; best = 2; }
+    if (middle < least) { least = middle; best = 3; }
+    if (nearest < least) { best = 4; }
+    return best;
+}
+
+// The picture's rows, each with its filter's number before it.
+//! needs rgba.len() == wide * rows, 4 <= wide, wide <= 262140, 0 <= rows, 1 <= samples, samples <= 4
+Bytes png_filtered(Bytes rgba, ByteInt wide, ByteInt rows, ByteInt samples) {
+    ByteBuffer out = byte_buffer(0);
+    ByteInt row = 0;
+    ByteInt pixels = wide / 4;
+    //! keeps row == y * wide, y <= rows
+    for (ByteInt y = 0; y < rows; y += 1) {
+        ByteInt above = row - wide;
+        ByteInt filter = png_filter(rgba, row, wide);
+        if (out.len() > PNG_WRITE_MOST) { return out.freeze(); }
+        out.push(filter);
+        //! keeps out.len() <= start(out.len()) + 4 * x, 0 <= x, x <= pixels
+        for (ByteInt x = 0; x < pixels; x += 1) {
+            //! keeps out.len() <= start(out.len()) + k, k <= 4
+            for (int k = 0; k < 4; k += 1) {
+                if (k < samples) {
+                    ByteInt at = row + x * 4 + k;
+                    ByteInt a = 0;
+                    ByteInt b = 0;
+                    ByteInt c = 0;
+                    if (x > 0) { a = rgba.at(at - 4); }
+                    if (above >= 0) {
+                        b = rgba.at(at - wide);
+                        if (x > 0) { c = rgba.at(at - wide - 4); }
+                    }
+                    out.push((rgba.at(at) - png_guess(filter, a, b, c)) & 255);
+                }
+            }
+        }
+        row += wide;
+    }
+    return out.freeze();
+}
+
+//! needs 0 <= v, v <= 4294967295, out.len() <= 1073740000
+//! gives out.len() == was(out.len()) + 4
+void png_be32(ByteBuffer out, ByteInt v) {
+    out.push(v >>> 24);
+    out.push((v >>> 16) & 255);
+    out.push((v >>> 8) & 255);
+    out.push(v & 255);
+}
+
+// A chunk: how long it is, its name and what it holds (both in `body`), and the check on those.
+//! needs table.len() == 256, 4 <= body.len(), out.len() + body.len() <= 1073738000
+//! gives out.len() == was(out.len()) + body.len() + 8
+void png_chunk(ByteBuffer out, List<int> table, Bytes body) {
+    png_be32(out, body.len() - 4);
+    out.append(body);
+    png_be32(out, png_read_crc(table, body, 0, body.len()) & 0xFFFFFFFF);
+}
+
+// The file, or none for a picture too large, or one whose bytes are not those of its size.
+export Bytes? deadeye_png_write(DeadeyePicture p) {
+    if (p.width < 1 || p.height < 1 || p.width > 65535 || p.height > 65535 || p.width > PNG_WRITE_PIXELS / p.height) { return none; }
+    ByteInt pixels = p.width * p.height;
+    if (p.rgba.len() != pixels * 4) { return none; }
+    Bytes rgba = p.rgba;
+    ByteInt samples = png_samples(rgba, pixels);
+    if (samples == 4) { rgba = deadeye_seen(rgba, pixels); }
+    ByteBuffer head = byte_buffer(0);
+    png_be32(head, 0x49484452);     // IHDR
+    png_be32(head, p.width);
+    png_be32(head, p.height);
+    head.push(8);
+    if (samples == 1) { head.push(0); } else if (samples == 3) { head.push(2); } else { head.push(6); }
+    head.push(0);
+    head.push(0);
+    head.push(0);
+    ByteBuffer last = byte_buffer(0);
+    png_be32(last, 0x49454E44);     // IEND
+    ByteBuffer data = byte_buffer(0);
+    png_be32(data, 0x49444154);     // IDAT
+    if (!halyard_deflate(png_filtered(rgba, p.width * 4, p.height, samples), data) || data.len() < 4 || data.len() > PNG_WRITE_MOST) { return none; }
+    List<int> table = png_read_crc_table();
+    ByteBuffer out = byte_buffer(0);
+    png_be32(out, 0x89504E47);
+    png_be32(out, 0x0D0A1A0A);
+    png_chunk(out, table, head.freeze());
+    png_chunk(out, table, data.freeze());
+    png_chunk(out, table, last.freeze());
+    return out.freeze();
+}
