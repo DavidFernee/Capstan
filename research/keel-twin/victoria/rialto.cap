@@ -1,0 +1,381 @@
+// The Rialto and the Winfield, 497 to 503 and 487 to 495 Collins Street, Melbourne, 1890 to 1891. The Rialto is by William Pitt: Victorian Heritage Register H0041, places/743.
+//
+//   Made m=rialto_and_winfield();                                             the pair, as they were built, with the lane between
+//
+// Published, in the owner's conservation management plan (heritage.vic.gov.au), which quotes the Argus of 6 October 1890 and 4 June 1891:
+//   The Rialto   67 ft of Collins Street and 320 ft deep. Four storeys and an attic to Collins Street; seven storeys behind, since the ground falls to Flinders Lane. Red brick, grey-ochre render,
+//                patterned tiles in pointed tracery, a faceted tower at the north-east corner with a zinc turret, many gables. Balconies 6 ft wide on iron brackets with crossed iron rails, all along
+//                the east side. The west side is plain red brick with cream bands. A stack of iron closets with pointed windows stands on the Flinders Lane end.
+//   The Winfield 66 ft by 318. Four storeys, and rooms for caretakers over them. Queen Anne: red brick banded with render, bluestone foot, granite columns, a cut-off corner under a pointed turret, a tall
+//                Flemish gable before a steep slate roof. Balconies on every floor of its west side.
+//   A right of way 24 ft wide. Collins Street's floor is 7.77 m above Flinders Lane, the lower ground 3.835 m below it, and the first floor 4.82 m above it.
+// SUPPOSED: every storey's height over the first floor, how many bays there are and all windows, how deep the front blocks are, the tower, gables, turret and roofs, how the lane falls, colours.
+// That the lane is shared, and that the cut-off corner is the one beside the lane, are readings of the plan. The two accounts differ on where the tower stood; the plan's survey is followed.
+// MISSING: everything within, the iron stairs, hoists, names, and the pattern of any tile. The lane's narrow end by Collins Street is as wide as the rest.
+// Axes: Collins Street is on -z, which is north; +x is east. y up from Flinders Lane, mm.
+export const int RIALTO_WIDE = 20422;
+export const int RIALTO_LONG = 97536;
+export const int RIALTO_STREET = 7770;   // Collins Street over Flinders Lane
+export const int RIALTO_STOREYS = 7;
+export const int RIALTO_BALCONY = 1829;
+export const int WINFIELD_WIDE = 20117;
+export const int WINFIELD_LONG = 96926;
+export const int RIALTO_LANE = 7315;
+const int RI_BLOCK = 14000;              // how far the front blocks go back
+const int RI_RED = 0x8E4030;
+const int RI_OCHRE = 0xB0A282;
+const int RI_CREAM = 0xCDBD94;
+const int RI_ZINC = 0x868D90;
+const int RI_SLATE = 0x4C5058;
+const int RI_IRON = 0x2E3A34;
+const int RI_TILE = 0xB5764A;
+const int RI_STONE = 0x55585C;
+
+// The floor of each storey, from Flinders Lane up; the seventh is the eaves of the wings behind.
+int ri_floor_(int k) { return nums("0 3935 7770 12590 16690 20790 24890 28490")[k]; }
+Side ri_up_(Side f, int y) { return new Side{a: f.a, t: f.t, n: f.n, long_: f.long_, base: f.base + y}; }
+
+// A band of render on a wall, broken at the openings it meets.
+void ri_band_(Soup s, Side f, List<Gap> g, int rgb, int y, int tall, int proud) {
+    int left = -f.long_ / 2;
+    for (int i = 0; i < g.len(); i += 1) {
+        int half = g[i].wide / 2 + g[i].trim + 10;
+        if (y + tall < g[i].foot || y > crown(g[i]) + g[i].trim) { continue; }
+        f.slab(s, FLOATED, rgb, left, g[i].mid - half, y, y + tall, 0, proud);
+        left = g[i].mid + half;
+    }
+    f.slab(s, FLOATED, rgb, left, f.long_ / 2, y, y + tall, 0, proud);
+}
+
+// One storey of a front: brick, dressed openings, render under and over.
+void ri_storey_(Soup s, Side f, int high, List<Gap> g, int rgb, int band) {
+    f.wall(s, BRICK, rgb, high, g);
+    if (band > 0) { for (int y = 700; y < high - 500; y += band) { ri_band_(s, f, g, RI_OCHRE, y, 170, 22); } }
+    f.slab(s, FLOATED, RI_OCHRE, -f.long_ / 2, f.long_ / 2, high - 260, high, 0, 170);
+    f.slab(s, FLOATED, RI_OCHRE, -f.long_ / 2, f.long_ / 2, high - 380, high - 260, 0, 90);
+}
+
+// Openings in groups: so many to a bay, over some of the bays, from the first to the last.
+List<Gap> ri_bays_(int long_, int n, int first, int last, int each, int apart, int wide, int foot, int spring, int head, int trim, int paint) {
+    List<Gap> g = no_gaps();
+    for (int i = first; i < last; i += 1) {
+        for (int k = 0; k < each; k += 1) {
+            Gap q = gap((i * 2 - n + 1) * long_ / (n * 2) + (k * 2 - each + 1) * apart / 2, wide, foot, spring, head, SASH);
+            q.trim = trim;
+            q.paint = paint;
+            g.push(q);
+        }
+    }
+    return g;
+}
+
+// A balcony along a wall at one floor: slab, iron brackets, and a rail with crossed bars.
+void ri_balcony_(Soup s, Side f, int n) {
+    int h = f.long_ / 2;
+    int out = RIALTO_BALCONY;
+    f.slab(s, FLOATED, 0x8C8A82, -h, h, -140, 0, 0, out);
+    f.slab(s, METAL, RI_IRON, -h, h, 1010, 1065, out - 70, out - 15);
+    f.slab(s, METAL, RI_IRON, -h, h, 90, 130, out - 60, out - 25);
+    int half = n * 2;
+    for (int i = 0; i <= half; i += 1) {
+        int m = m_clamp(-h + f.long_ * i / half, -h + 40, h - 40);
+        f.slab(s, METAL, RI_IRON, m - 22, m + 22, 0, 1010, out - 65, out - 20);
+        if (i == half) { break; }
+        int e = m_clamp(-h + f.long_ * (i + 1) / half, -h + 40, h - 40);
+        tube(s, METAL, RI_IRON, f.at_(m, 120, out - 42), f.at_(e, 1010, out - 42), 14, 14, 4, false);
+        tube(s, METAL, RI_IRON, f.at_(m, 1010, out - 42), f.at_(e, 120, out - 42), 14, 14, 4, false);
+        if (i % 2 == 0) {
+            tube(s, METAL, RI_IRON, f.at_(m, -1150, 30), f.at_(m, -160, out - 200), 34, 34, 5, false);
+            f.slab(s, METAL, RI_IRON, m - 30, m + 30, -210, -140, 0, out - 60);
+            f.slab(s, METAL, RI_IRON, m - 30, m + 30, -1250, -140, 0, 60);
+        }
+    }
+}
+
+// The long wing behind a front block. gallery: 3 if its balconies are on the east, 1 on the west. The other long side is plain, with bands.
+void ri_wing_(Soup s, int x0, int x1, int z0, int z1, int gallery, int rgb, int head) {
+    int n = 25;
+    for (int k = 0; k < RIALTO_STOREYS; k += 1) {
+        int y = ri_floor_(k);
+        int high = ri_floor_(k + 1) - y;
+        Side f = of_box(gallery, x0, z0, x1, z1, y);
+        List<Gap> g = no_gaps();
+        for (int i = 0; i < n; i += 1) {
+            int mid = (i * 2 - n + 1) * f.long_ / (n * 2);
+            Gap q = gap(mid, 1250, 750, 1900, head, SASH);
+            if (i % 2 == 0) {
+                q = gap(mid, 1250, 1, 2150, head, DOOR);
+                q.paint = 0x3E4A44;
+            }
+            q.trim = 110;
+            g.push(q);
+        }
+        f.wall(s, BRICK, rgb, high, g);
+        ri_band_(s, f, g, RI_CREAM, 1900, 120, 12);
+        if (k > 0) { ri_balcony_(s, f, n); }
+        Side b = of_box(4 - gallery, x0, z0, x1, z1, y);
+        g = ri_bays_(b.long_, 12, 0, 12, 1, 0, 1200, 1100, 2300, SHALLOW, 0, 0xD0C8B4);
+        b.wall(s, BRICK, rgb, high, g);
+        ri_band_(s, b, g, RI_CREAM, 900, 160, 12);
+        ri_band_(s, b, g, RI_CREAM, high - 420, 160, 12);
+        // The end on Flinders Lane: a stack of doors for goods, a window on either side.
+        Side e = of_box(2, x0, z0, x1, z1, y);
+        g = no_gaps();
+        g.push(gap(-6200, 1500, 900, 2100, head, SASH));
+        Gap goods = gap(0, 2200, 1, 2000, head, DOOR);
+        goods.paint = 0x3E4A44;
+        g.push(goods);
+        g.push(gap(6200, 1500, 900, 2100, head, SASH));
+        e.wall(s, BRICK, rgb, high, g);
+        ri_band_(s, e, g, RI_CREAM, high - 300, 160, 12);
+    }
+    int top = ri_floor_(RIALTO_STOREYS);
+    for (int i = 0; i < 4; i += 1) {
+        Side f = of_box(i, x0, z0, x1, z1, top);
+        f.slab(s, BRICK, rgb, -f.long_ / 2, f.long_ / 2, 0, 900, -300, 0);
+        f.slab(s, FLOATED, RI_OCHRE, -f.long_ / 2, f.long_ / 2, 900, 1050, -340, 90);
+    }
+    block_of(s, SHEET_IRON, 0x9AA0A2, x0 + 200, top - 150, z0, x1 - 200, top, z1 - 200);
+}
+
+// A gable over one bay of the Rialto's front, with its own roof of zinc tiles going back.
+void ri_gable_(Soup s, Side f, int mid, int half, int y, int wall_, int rise, int deep) {
+    Side q = new Side{a: f.at_(mid - half, 0, 0), t: f.t, n: f.n, long_: half * 2, base: y};
+    List<Gap> g = ri_bays_(half * 2, 1, 0, 1, 2, 1500, 950, 700, 1650, POINTED, 130, 0x6A5A44);
+    q.wall(s, BRICK, RI_RED, wall_, g);
+    tri(s, 0, BRICK, RI_RED, q.at_(-half, wall_, 0), 0, 0, q.at_(half, wall_, 0), 0, 0, q.at_(0, wall_ + rise, 0), 0, 0);
+    q.slab(s, FLOATED, RI_OCHRE, -half, half, wall_ - 90, wall_ + 90, 0, 110);
+    q.slab(s, FLOOR_TILE, RI_TILE, -750, 750, wall_ + 250, wall_ + 1000, 0, 25);
+    for (int e = -1; e <= 1; e += 2) {
+        tube(s, FLOATED, RI_OCHRE, q.at_(e * half, wall_ - 40, 60), q.at_(0, wall_ + rise + 60, 60), 170, 170, 4, true);
+        quad(s, 0, SLATE, RI_ZINC, q.at_(e * half, wall_, 40), q.at_(0, wall_ + rise, 40), q.at_(0, wall_ + rise, -deep), q.at_(e * half, wall_, -deep), 0, 0, deep / 100, rise / 100);
+        q.sheet(s, BRICK, RI_RED, m_min(e * half, e * half - e * 20), m_max(e * half, e * half - e * 20), 0, wall_, -deep);
+    }
+    tri(s, 0, BRICK, RI_RED, q.at_(half, wall_, -deep), 0, 0, q.at_(-half, wall_, -deep), 0, 0, q.at_(0, wall_ + rise, -deep), 0, 0);
+    q.sheet(s, BRICK, RI_RED, -half, half, 0, wall_, -deep);
+    turned(s, FLOATED, RI_OCHRE, q.at_(0, wall_ + rise, 60), nums("190 0 190 200 90 300 150 620 60 900 0 1200"), 8, false);
+}
+
+// The tower at the corner: eight sides, a pointed window on each at every floor, small gables round the foot of its spire.
+void ri_tower_(Soup s, int cx, int cz, int r) {
+    int top = ri_floor_(6) + 4600;
+    for (int i = 0; i < 8; i += 1) {
+        P3 a = polar(p3(cx, 0, cz), r, i * 512 - 256, 0);
+        P3 b = polar(p3(cx, 0, cz), r, i * 512 + 256, 0);
+        Side f = side(b, a, 0);
+        if ((f.n.x * (a.x - cx) + f.n.z * (a.z - cz)) < 0) { f = side(a, b, 0); }
+        if (f.n.z > 9000 || f.n.x < -9000) { continue; }      // these face into the building
+        for (int k = 2; k <= 6; k += 1) {
+            int y = ri_floor_(k);
+            int high = ri_floor_(k + 1) - y;
+            if (k == 6) { high = top - y; }
+            List<Gap> g = ri_bays_(f.long_, 1, 0, 1, 1, 0, 820, 900, high - 1900, POINTED, 110, 0x6A5A44);
+            ri_storey_(s, ri_up_(f, y), high, g, RI_RED, 0);
+            if (k > 2) { f.slab(s, FLOOR_TILE, RI_TILE, -500, 500, y + 180, y + 700, 0, 25); }
+        }
+    }
+    for (int i = 0; i < 8; i += 1) {
+        P3 a = polar(p3(cx, 0, cz), r + 60, i * 512 - 256, top);
+        P3 b = polar(p3(cx, 0, cz), r + 60, i * 512 + 256, top);
+        P3 m = polar(p3(cx, 0, cz), (r + 60) * 92 / 100, i * 512, top + 1700);
+        P3 in_ = polar(p3(cx, 0, cz), r * 45 / 100, i * 512, top + 1700);
+        tri(s, 0, FLOATED, RI_OCHRE, a, 0, 0, b, 0, 0, m, 0, 0);
+        tri(s, 0, SLATE, RI_ZINC, a, 0, 0, m, 9, 0, in_, 9, 9);
+        tri(s, 0, SLATE, RI_ZINC, b, 0, 0, m, 9, 0, in_, 9, 9);
+    }
+    List<int> l = new List<int>();
+    l.push(r + 120);
+    l.push(0);
+    l.push(r * 70 / 100);
+    l.push(1700);
+    l.push(r * 32 / 100);
+    l.push(5200);
+    l.push(60);
+    l.push(8400);
+    turned(s, SLATE, RI_ZINC, p3(cx, top, cz), l, 8, false);
+    turned(s, METAL, RI_IRON, p3(cx, top + 8300, cz), nums("150 0 60 160 110 420 30 560 25 1500 0 1700"), 8, true);
+}
+
+void ri_rialto_(Soup s) {
+    int x1 = -RIALTO_LANE / 2;
+    int x0 = x1 - RIALTO_WIDE;
+    int n = 4;
+    int up = ri_floor_(6);
+    for (int i = 0; i < 4; i += 1) {
+        if (i == 2) { continue; }
+        Side f = of_box(i, x0, 0, x1, RI_BLOCK, 0);
+        int bays = n;
+        int first = 0;
+        int last = n;
+        int from = 0;
+        if (i == 0) { first = 1; } else { bays = 3; last = 3; }
+        for (int k = from; k < 6; k += 1) {
+            int y = ri_floor_(k);
+            int high = ri_floor_(k + 1) - y;
+            List<Gap> g = no_gaps();
+            if (k == 2) { g = ri_bays_(f.long_, bays, first, last, 1, 0, 3000, 500, 1950, POINTED, 190, 0x4A3A2A); }
+            if (k == 3) { g = ri_bays_(f.long_, bays, first, last, 2, 1900, 1350, 900, 2050, POINTED, 150, 0x6A5A44); }
+            if (k == 4) { g = ri_bays_(f.long_, bays, first, last, 3, 1250, 880, 850, 2100, POINTED, 110, 0x6A5A44); }
+            if (k == 5) { g = ri_bays_(f.long_, bays, first, last, 2, 1900, 1400, 850, 1950, POINTED, 150, 0x6A5A44); }
+            if (k == 2 && i == 0) {
+                Gap q = g[2];                                   // the way in for carts
+                q.fill = GRILLE;
+                q.foot = 1;
+                q.deep = 900;
+            }
+            ri_storey_(s, ri_up_(f, y), high, g, RI_RED, 0);
+            if (k < 3) { continue; }
+            // Tiles in the wall under each group of windows, framed.
+            for (int b = first; b < last; b += 1) {
+                int mid = (b * 2 - bays + 1) * f.long_ / (bays * 2);
+                f.slab(s, FLOATED, RI_OCHRE, mid - 1750, mid + 1750, y + 60, y + 690, 0, 40);
+                f.slab(s, FLOOR_TILE, RI_TILE, mid - 1680, mid + 1680, y + 130, y + 620, 40, 52);
+            }
+        }
+        if (i == 0) {
+            for (int b = first; b <= n; b += 1) {
+                int m = m_min(-f.long_ / 2 + b * f.long_ / n, f.long_ / 2 - 260);
+                f.slab(s, BRICK, RI_RED, m - 260, m + 260, RIALTO_STREET, up, 0, 190);
+                f.slab(s, FLOATED, RI_OCHRE, m - 330, m + 330, RIALTO_STREET, RIALTO_STREET + 900, 0, 250);
+                f.slab(s, FLOATED, RI_OCHRE, m - 330, m + 330, up - 500, up + 120, 0, 290);
+            }
+        }
+        if (i != 0) { f.slab(s, BRICK, RI_RED, -f.long_ / 2, f.long_ / 2, up, up + 900, -300, 0); }
+    }
+    Side front = of_box(0, x0, 0, x1, RI_BLOCK, 0);
+    for (int i = 0; i < n; i += 1) { ri_gable_(s, front, (i * 2 - n + 1) * RIALTO_WIDE / (n * 2), RIALTO_WIDE / (n * 2), up, 2500, 3900, RI_BLOCK + 200); }
+    ri_tower_(s, x1 - 1700, 1700, 2250);
+    ri_wing_(s, x0, x1, RI_BLOCK, RIALTO_LONG, 3, RI_RED, POINTED);
+    // The iron closets on the end, five floors of them, each floor with its pointed windows.
+    for (int k = 1; k < 6; k += 1) {
+        int y = ri_floor_(k);
+        int high = ri_floor_(k + 1) - y;
+        for (int i = 1; i < 4; i += 1) {
+            Side f = of_box(i, x0 + 6300, RIALTO_LONG, x0 + 9000, RIALTO_LONG + 1300, y);
+            f.wall(s, SHEET_IRON, 0x9AA0A2, high, ri_bays_(f.long_, 1, 0, 1, 1, 0, 600, 1500, 2200, POINTED, 0, 0x6A706C));
+        }
+    }
+    block_of(s, SHEET_IRON, 0x9AA0A2, x0 + 6200, ri_floor_(6), RIALTO_LONG, x0 + 9100, ri_floor_(6) + 90, RIALTO_LONG + 1400);
+    block_of(s, METAL, RI_IRON, x0 + 6200, ri_floor_(1) - 160, RIALTO_LONG, x0 + 9100, ri_floor_(1), RIALTO_LONG + 1400);
+}
+
+void ri_winfield_(Soup s) {
+    int x0 = RIALTO_LANE / 2;
+    int x1 = x0 + WINFIELD_WIDE;
+    int cut = 2600;
+    int up = ri_floor_(6);
+    List<Side> walls = new List<Side>();
+    walls.push(side(p3(x1, 0, 0), p3(x0 + cut, 0, 0), 0));
+    walls.push(side(p3(x0 + cut, 0, 0), p3(x0, 0, cut), 0));
+    walls.push(side(p3(x0, 0, cut), p3(x0, 0, RI_BLOCK), 0));
+    walls.push(side(p3(x1, 0, RI_BLOCK), p3(x1, 0, 0), 0));
+    for (int i = 0; i < 4; i += 1) {
+        Side f = walls[i];
+        int bays = nums("4 1 3 3")[i];
+        for (int k = 0; k < 6; k += 1) {
+            int y = ri_floor_(k);
+            int high = ri_floor_(k + 1) - y;
+            List<Gap> g = no_gaps();
+            if (k == 2) { g = ri_bays_(f.long_, bays, 0, bays, 1, 0, 2400, 1000, 3300, LINTEL, 160, 0x3A2E24); }
+            if (k == 3) { g = ri_bays_(f.long_, bays, 0, bays, 2, 1450, 1050, 850, 2500, SHALLOW, 120, 0xD8D0B8); }
+            if (k == 4) { g = ri_bays_(f.long_, bays, 0, bays, 2, 1450, 1050, 850, 2300, ROUND, 120, 0xD8D0B8); }
+            if (k == 5) { g = ri_bays_(f.long_, bays, 0, bays, 2, 1450, 1050, 850, 2700, LINTEL, 120, 0xD8D0B8); }
+            if (k == 2 && i == 1) {
+                g[0].fill = DOOR;
+                g[0].foot = 1;
+                g[0].wide = 1700;
+                g[0].paint = 0x3A2E24;
+            }
+            ri_storey_(s, ri_up_(f, y), high, g, 0x96452F, 620);
+        }
+        f.slab(s, RUBBLE, RI_STONE, -f.long_ / 2, f.long_ / 2, RIALTO_STREET - 40, RIALTO_STREET + 640, 0, 60);
+        f.slab(s, BRICK, 0x96452F, -f.long_ / 2, f.long_ / 2, up, up + 800, -300, 0);
+        f.slab(s, FLOATED, RI_OCHRE, -f.long_ / 2, f.long_ / 2, up + 800, up + 960, -340, 90);
+        if (i == 0) {
+            for (int b = 0; b <= bays; b += 1) {
+                int m = m_clamp(-f.long_ / 2 + b * f.long_ / bays, -f.long_ / 2 + 300, f.long_ / 2 - 300);
+                P3 o = f.at_(m, RIALTO_STREET + 640, 210);
+                roman_doric(s, SAWN_GRANITE, 0x7A5A54, o, 200, 3500);
+                f.slab(s, FLOATED, RI_OCHRE, m - 330, m + 330, RIALTO_STREET + 4140, RIALTO_STREET + 4560, 0, 440);
+                f.slab(s, RUBBLE, RI_STONE, m - 330, m + 330, RIALTO_STREET, RIALTO_STREET + 640, 0, 470);
+            }
+        }
+    }
+    // The tall gable, in steps that curve in between: each a wall with render on its shoulders.
+    Side f = walls[0];
+    int y = up;
+    for (int k = 0; k < 4; k += 1) {
+        int half = nums("4600 3700 2500 1300")[k];
+        int high = nums("3000 1900 1700 1200")[k];
+        Side q = new Side{a: f.at_(-half, 0, 90), t: f.t, n: f.n, long_: half * 2, base: y};
+        List<Gap> g = no_gaps();
+        if (k == 0) { g = ri_bays_(half * 2, 4, 0, 4, 1, 0, 1150, 900, 2450, LINTEL, 110, 0xD8D0B8); }
+        if (k == 1) { g = ri_bays_(half * 2, 1, 0, 1, 2, 1500, 950, 350, 1100, ROUND, 110, 0xD8D0B8); }
+        q.wall(s, BRICK, 0x96452F, high, g);
+        q.sheet(s, BRICK, 0x96452F, -half, half, 0, high, -450);
+        for (int e = -1; e <= 1; e += 2) {
+            q.slab(s, BRICK, 0x96452F, m_min(e * half, e * (half - 60)), m_max(e * half, e * (half - 60)), 0, high, -450, 0);
+            for (int j = 0; j < 6; j += 1) {
+                int a = j * 1024 / 6;
+                int b = (j + 1) * 1024 / 6;
+                tube(s, FLOATED, RI_OCHRE, q.at_(e * (half + 700 - 700 * m_sin(a) / 16384), 700 - 700 * m_cos(a) / 16384, -200), q.at_(e * (half + 700 - 700 * m_sin(b) / 16384), 700 - 700 * m_cos(b) / 16384, -200), 160, 160, 6, true);
+            }
+        }
+        ri_band_(s, q, g, RI_OCHRE, high - 200, 200, 80);
+        q.slab(s, FLOATED, RI_OCHRE, -half - 90, half + 90, high, high + 110, -540, 130);
+        y += high;
+    }
+    tri(s, 0, FLOATED, RI_OCHRE, f.at_(-1400, y + 110, 150), 0, 0, f.at_(1400, y + 110, 150), 0, 0, f.at_(0, y + 1000, 150), 0, 0);
+    for (int e = -1; e <= 1; e += 2) { quad(s, 0, FLOATED, RI_OCHRE, f.at_(e * 1400, y + 110, 150), f.at_(0, y + 1000, 150), f.at_(0, y + 1000, -450), f.at_(e * 1400, y + 110, -450), 0, 0, 9, 9); }
+    // Slate, steep, with a crest of iron and two dormers to the lane.
+    mansard(s, x0 + 350, 350, x1 - 350, RI_BLOCK, up + 100, 7200, 4300, SLATE, RI_SLATE);
+    for (int x = x0 + 4900; x < x1 - 4800; x += 320) { for (int z = 4750; z < RI_BLOCK; z += RI_BLOCK - 9400) { tube(s, METAL, RI_IRON, p3(x, up + 7300, z), p3(x, up + 8050, z), 26, 4, 4, true); } }
+    for (int i = 0; i < 2; i += 1) {
+        int z = 6000 + i * 4200;
+        Side d = side(p3(x0 + 700, 0, z - 800), p3(x0 + 700, 0, z + 800), up + 900);
+        d.wall(s, BRICK, 0x96452F, 2200, ri_bays_(1600, 1, 0, 1, 1, 0, 1000, 500, 1700, LINTEL, 80, 0xD8D0B8));
+        tri(s, 0, FLOATED, RI_OCHRE, d.at_(-900, 2200, 60), 0, 0, d.at_(900, 2200, 60), 0, 0, d.at_(0, 3300, 60), 0, 0);
+        for (int e = -1; e <= 1; e += 2) {
+            quad(s, 0, SLATE, RI_SLATE, d.at_(e * 900, 2200, 90), d.at_(0, 3300, 90), d.at_(0, 3300, -2600), d.at_(e * 900, 2200, -2600), 0, 0, 26, 14);
+            quad(s, 0, SLATE, RI_SLATE, d.at_(e * 800, 0, 0), d.at_(e * 800, 2200, 0), d.at_(e * 800, 2200, -2600), d.at_(e * 800, 0, -2600), 0, 0, 26, 22);
+        }
+    }
+    // The turret over the cut-off corner.
+    P3 o = p3(x0 + 1500, up - 1300, 1500);
+    turned(s, FLOATED, RI_OCHRE, o, nums("300 0 900 300 1500 900 1950 1300"), 24, true);
+    turned(s, BRICK, 0x96452F, p_add(o, 0, 1300, 0), nums("1900 0 1900 3300"), 24, true);
+    for (int i = 0; i < 10; i += 1) {
+        int a = i * 4096 / 10;
+        P3 p = polar(p_add(o, 0, 0, 0), 1925, a - 190, 2100);
+        P3 q = polar(p_add(o, 0, 0, 0), 1925, a + 190, 2100);
+        quad(s, 0, PANE, 0x202428, p, q, p_add(q, 0, 1750, 0), p_add(p, 0, 1750, 0), 0, 0, 9, 9);
+        tube(s, PAINT, 0xD8D0B8, p, p_add(p, 0, 1750, 0), 60, 60, 6, false);
+        tube(s, PAINT, 0xD8D0B8, q, p_add(q, 0, 1750, 0), 60, 60, 6, false);
+    }
+    turned(s, FLOATED, RI_OCHRE, p_add(o, 0, 1950, 0), nums("1900 0 2060 60 2060 190 1900 240"), 24, false);
+    turned(s, FLOATED, RI_OCHRE, p_add(o, 0, 3950, 0), nums("1900 0 2100 160 2300 420 2300 640"), 24, false);
+    turned(s, SLATE, RI_SLATE, p_add(o, 0, 4590, 0), nums("2380 0 1500 1700 0 6400"), 24, true);
+    turned(s, METAL, RI_IRON, p_add(o, 0, 10850, 0), nums("120 0 60 160 130 380 30 520 20 1300 0 1500"), 8, true);
+    ri_wing_(s, x0, x1, RI_BLOCK, WINFIELD_LONG, 1, 0x96452F, SHALLOW);
+}
+
+export Made rialto_and_winfield() {
+    Made m = new_made();
+    Soup s = m.s;
+    ri_rialto_(s);
+    ri_winfield_(s);
+    // Collins Street and its pavement stand over Flinders Lane; the lane between keeps to the street's height as far as the front blocks go, then falls away. The Rialto's west lane slopes all the way.
+    int h = RIALTO_LANE / 2;
+    int west = -h - RIALTO_WIDE;
+    int east = h + WINFIELD_WIDE;
+    block_of(s, SAWN_GRANITE, 0x6E7074, west - RIALTO_LANE, 0, -4200, east + 9000, RIALTO_STREET, 0);
+    block_of(s, FLOATED, 0x5A5A5E, west - RIALTO_LANE - 20000, 0, -60000, east + 29000, RIALTO_STREET - 130, -4200);
+    block_of(s, COBBLES, RI_STONE, -h, 0, 0, h, RIALTO_STREET - 5, RI_BLOCK - 1500);
+    Side edge = side(p3(-h, 0, RI_BLOCK - 1500), p3(h, 0, RI_BLOCK - 1500), RIALTO_STREET);
+    edge.slab(s, RUBBLE, RI_STONE, -h, h, 0, 1000, -350, 0);
+    int far = RIALTO_LONG;
+    quad(s, 0, COBBLES, RI_STONE, p3(west - RIALTO_LANE, RIALTO_STREET, 0), p3(west, RIALTO_STREET, 0), p3(west, 20, far), p3(west - RIALTO_LANE, 20, far), 0, 0, 73, 978);
+    tri(s, 0, RUBBLE, RI_STONE, p3(west - RIALTO_LANE, RIALTO_STREET, 0), 0, 0, p3(west - RIALTO_LANE, 0, 0), 0, 0, p3(west - RIALTO_LANE, 0, far), 0, 0);
+    block_of(s, COBBLES, RI_STONE, -h, -200, RI_BLOCK - 1500, h, 20, far);
+    return m;
+}

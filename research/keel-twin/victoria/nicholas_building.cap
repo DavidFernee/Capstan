@@ -1,0 +1,233 @@
+// The Nicholas Building, Swanston Street and Flinders Lane, Melbourne, 1925 to 1926, by Harry Norris. Victorian Heritage Register H2119, places/2764, and the Heritage Council's determination of 23 December 2024.
+//
+//   Made m=nicholas_building();                                               the outside, as it was first built
+//
+// Published: nine floors, up to the city's limit of 132 ft; two fronts in grey terracotta made to look like granite. Shops on the ground and first floors; over them two floors behind a Doric
+// colonnade, with a heavy cornice; then tall Ionic pilasters that part the front into bays; then an attic storey under a wide cornice. Solid piers stand slightly forward at the corners. The two
+// other sides are plain. A light well goes down to the roof of the second floor, with the lifts and stairs on one side of it.
+// SUPPOSED: how long each front is and how many bays it has, every storey's height but not their sum, that the pilasters cover four floors (nine less those the sources place), all depths and
+// mouldings, the shopfronts and verandah, which bays lead to the arcade, the windows of the plain sides, the light well's size and place.
+// MISSING: Cathedral Arcade and all else inside, since nothing here can yet be lit by its own lamps; ornament in the terracotta; names and signs; the addition of 1939, which was pulled down in 2017.
+// Axes: Flinders Lane is on -z, which is north; Swanston Street is on +x, which is east. y up from the pavement, mm.
+export const int NICHOLAS_TOP = 40234;
+export const int NICHOLAS_STOREYS = 9;
+const int NB_X = 41000;                  // along Flinders Lane
+const int NB_Z = 26000;                  // along Swanston Street
+const int NB_PIER = 3000;                // a solid pier at each end of a front
+const int NB_BAY = 5000;
+const int NB_BACK = -350;                // the glass stands this far behind the wall's face
+const int NB_SHOPS = 9300;               // where the colonnade stands
+const int NB_BEAM = 16400;               // what it carries
+const int NB_TALL = 18600;               // where the pilasters begin
+const int NB_BEAM_2 = 33000;
+const int NB_ATTIC = 34800;
+const int NB_CORNICE = 38600;
+const int NB_ROOF = 39300;
+const int NB_GREY = 0x85847F;
+const int NB_PALE = 0x94938C;
+const int NB_BRONZE = 0x5A4A34;
+const int NB_FRAME = 0x3A4240;
+const int NB_BRICK = 0x9C8672;
+const int NB_CREAM = 0xCFC7B2;
+
+// A front moved out from the wall, for what stands proud of it.
+Side nb_out_(Side f, int d) { return new Side{a: p_add(f.a, f.n.x * d / 16384, 0, f.n.z * d / 16384), t: f.t, n: f.n, long_: f.long_, base: f.base}; }
+
+// A flat column with a scroll at each side of its head.
+void nb_ionic_(Soup s, Side f, int mid, int wide, int y, int high) {
+    pilaster(s, FLOATED, NB_PALE, f, mid, wide, y, high);
+    int up = y + high - wide * 62 / 100;
+    for (int e = -1; e <= 1; e += 2) {
+        int c = mid + e * wide * 52 / 100;
+        tube(s, FLOATED, NB_PALE, f.at_(c, up, 0), f.at_(c, up, wide * 48 / 100), wide * 21 / 100, wide * 21 / 100, 16, true);
+        tube(s, FLOATED, NB_GREY, f.at_(c, up, 0), f.at_(c, up, wide * 52 / 100), wide * 8 / 100, wide * 8 / 100, 10, true);
+    }
+}
+
+// Three lights between two uprights, over so many floors, with a panel at each floor between.
+void nb_lights_(Soup s, Side f, int mid, int wide, int y0, int y1, int floors, int panel) {
+    int high = (y1 - y0) / floors;
+    int h = wide / 2;
+    for (int k = 0; k < floors; k += 1) {
+        int y = y0 + k * high;
+        f.slab(s, FLOATED, NB_GREY, mid - h, mid + h, y - 250, y + panel, NB_BACK, -170);
+        for (int i = 0; i < 3; i += 1) {
+            int c = mid + (i - 1) * wide / 3;
+            f.slab(s, FLOATED, NB_PALE, c - wide / 9, c + wide / 9, y + 60, y + panel - 130, -170, -135);
+            f.slab(s, PAINT, NB_FRAME, c - wide / 6, c + wide / 6, y + panel + (high - panel - 250) * 60 / 100, y + panel + (high - panel - 250) * 60 / 100 + 55, NB_BACK, -290);
+            f.slab(s, PAINT, NB_FRAME, c - 25, c + 25, y + panel, y + high - 250, NB_BACK, -300);
+        }
+    }
+    f.slab(s, FLOATED, NB_GREY, mid - h, mid + h, y1 - 250, y1, NB_BACK, -170);
+    for (int e = -1; e <= 1; e += 2) { f.slab(s, FLOATED, NB_GREY, mid + e * wide / 6 - 130, mid + e * wide / 6 + 130, y0, y1, NB_BACK, -90); }
+}
+
+// A bay of shops: a window to the pavement, the first floor's window over it with small leaded lights along its head.
+void nb_shop_(Soup s, Side f, int mid, int wide) {
+    int h = wide / 2;
+    f.slab(s, ENAMEL, 0x1E1F22, mid - h, mid + h, 0, 500, NB_BACK, -40);
+    f.slab(s, FLOATED, NB_GREY, mid - h, mid + h, 4300, 5250, NB_BACK, -20);
+    f.slab(s, FLOATED, NB_GREY, mid - h, mid + h, 8450, NB_SHOPS, NB_BACK, -20);
+    for (int k = 0; k < 2; k += 1) {
+        int y0 = 500 + k * 4750;
+        int y1 = 4300 + k * 4150;
+        int bar = y1 - 900;
+        f.slab(s, BRASS, NB_BRONZE, mid - h, mid + h, y0, y0 + 90, NB_BACK, -180);
+        f.slab(s, BRASS, NB_BRONZE, mid - h, mid + h, bar, bar + 90, NB_BACK, -180);
+        for (int i = 0; i <= 4; i += 1) {
+            int c = mid - h + i * wide / 4;
+            f.slab(s, BRASS, NB_BRONZE, m_max(c - 35, mid - h), m_min(c + 35, mid + h), y0, y1, NB_BACK, -180);
+        }
+        for (int i = 1; i < 16; i += 1) { f.slab(s, METAL, 0x4A4A48, mid - h + i * wide / 16 - 9, mid - h + i * wide / 16 + 9, bar + 90, y1, NB_BACK, -325); }
+        for (int i = 1; i < 3; i += 1) { f.slab(s, METAL, 0x4A4A48, mid - h, mid + h, bar + 90 + i * 270 - 9, bar + 90 + i * 270 + 9, NB_BACK, -322); }
+    }
+}
+
+// The bay that leads to the arcade: a round arch with a fanlight over the way in.
+void nb_way_in_(Soup s, Side f, int mid, int wide) {
+    Side q = new Side{a: f.at_(mid - wide / 2, 0, -20), t: f.t, n: f.n, long_: wide, base: 0};
+    List<Gap> g = no_gaps();
+    Gap way = gap(0, 3000, 1, 2750, ROUND, EMPTY);
+    way.deep = 320;
+    g.push(way);
+    q.wall(s, FLOATED, NB_GREY, 5250, g);
+    q.slab(s, BRASS, NB_BRONZE, -1500, 1500, 2700, 2830, -320, -180);
+    for (int i = 1; i < 8; i += 1) {
+        int a = i * 256;
+        tube(s, BRASS, NB_BRONZE, q.at_(450 * m_cos(a) / 16384, 2830 + 450 * m_sin(a) / 16384, -290), q.at_(1430 * m_cos(a) / 16384, 2760 + 1430 * m_sin(a) / 16384, -290), 18, 18, 5, false);
+    }
+    for (int i = 0; i < 12; i += 1) {
+        int a = i * 2048 / 12;
+        int b = (i + 1) * 2048 / 12;
+        tube(s, BRASS, NB_BRONZE, q.at_(450 * m_cos(a) / 16384, 2830 + 450 * m_sin(a) / 16384, -290), q.at_(450 * m_cos(b) / 16384, 2830 + 450 * m_sin(b) / 16384, -290), 18, 18, 5, false);
+    }
+    for (int i = -1; i <= 1; i += 1) { q.slab(s, BRASS, NB_BRONZE, i * 750 - 40, i * 750 + 40, 0, 2700, -320, -200); }
+}
+
+// A solid pier, in courses, with a thin joint between each and the next.
+void nb_pier_(Soup s, Side f, int s0, int s1) {
+    f.slab(s, FLOATED, NB_GREY, s0 + 12, s1 - 12, 0, NICHOLAS_TOP, NB_BACK, 226);
+    f.slab(s, SAWN_GRANITE, 0x4A4A4C, s0 - 30, s1 + 30, 0, 640, NB_BACK, 290);
+    int n = (NB_CORNICE - 640) / 620;
+    for (int i = 0; i < n; i += 1) {
+        int y = 640 + (NB_CORNICE - 640) * i / n;
+        f.slab(s, FLOATED, NB_GREY, s0, s1, y + 12, 640 + (NB_CORNICE - 640) * (i + 1) / n - 12, 200, 250);
+    }
+}
+
+// One front. start: whether the street corner is where it begins, seen from outside, and not where it ends. arcade: which bay leads in.
+void nb_front_(Soup s, Side f, bool start, int arcade, bool verandah) {
+    int h = f.long_ / 2;
+    int n = (f.long_ - NB_PIER * 2) / NB_BAY;
+    int s0 = -h;
+    int s1 = h;
+    int on = 0;                          // which end runs out to meet the other front
+    if (start) { on = -1; } else { on = 1; }
+    f.sheet(s, PANE, 0x202428, -h, h, 0, NB_CORNICE, NB_BACK);
+    int a = s0;
+    int b = s1;
+    if (on < 0) { a -= 250; } else { b += 250; }
+    nb_pier_(s, f, a, s0 + NB_PIER);
+    nb_pier_(s, f, s1 - NB_PIER, b);
+    int clear = NB_BAY - 1500;
+    for (int i = 0; i < n; i += 1) {
+        int mid = -h + NB_PIER + i * NB_BAY + NB_BAY / 2;
+        nb_shop_(s, f, mid, NB_BAY - 900);
+        if (i == arcade) { nb_way_in_(s, f, mid, NB_BAY - 900); }
+        nb_lights_(s, f, mid, NB_BAY - 800, NB_SHOPS, NB_BEAM, 2, 650);
+        nb_lights_(s, f, mid, clear, NB_TALL + 600, NB_BEAM_2, 4, 900);
+        nb_lights_(s, f, mid, clear, NB_ATTIC, NB_CORNICE, 1, 900);
+    }
+    for (int i = 0; i <= n; i += 1) {
+        int m = -h + NB_PIER + i * NB_BAY;
+        f.slab(s, FLOATED, NB_GREY, m - 450, m + 450, 0, NB_SHOPS, NB_BACK, 100);
+        f.slab(s, SAWN_GRANITE, 0x4A4A4C, m - 470, m + 470, 0, 640, NB_BACK, 130);
+        f.slab(s, FLOATED, NB_GREY, m - 400, m + 400, NB_SHOPS, NB_BEAM, NB_BACK, -160);
+        f.slab(s, FLOATED, NB_GREY, m - 750, m + 750, NB_TALL, NB_CORNICE, NB_BACK, 0);
+        int c = m_clamp(m, -h + NB_PIER + 620, h - NB_PIER - 620);
+        roman_doric(s, FLOATED, NB_PALE, f.at_(c, NB_SHOPS, 300), 460, NB_BEAM - NB_SHOPS);
+        c = m_clamp(m, -h + NB_PIER + 780, h - NB_PIER - 780);
+        nb_ionic_(s, f, c, 1100, NB_TALL + 600, NB_BEAM_2 - NB_TALL - 600);
+        f.slab(s, FLOATED, NB_PALE, c - 550, c + 550, NB_ATTIC, NB_CORNICE, 0, 130);
+    }
+    // The bands: over the shops, on the colonnade, under the pilasters, over them, and the wide one at the top. Each runs past the street corner to meet the other front's.
+    int out = 740;
+    if (on < 0) { a = s0 - out; b = s1 - 500; } else { a = s0 + 500; b = s1 + out; }
+    f.slab(s, FLOATED, NB_PALE, a, b, NB_SHOPS - 420, NB_SHOPS, NB_BACK, out + 60);
+    f.slab(s, FLOATED, NB_GREY, a, b, NB_BEAM, NB_TALL, NB_BACK, out);
+    entablature(s, FLOATED, NB_PALE, nb_out_(f, out), a, b, NB_BEAM, NB_TALL - NB_BEAM, 300, NB_BAY / 3);
+    f.slab(s, FLOATED, NB_GREY, s0, s1, NB_TALL, NB_TALL + 600, NB_BACK, 260);
+    out = 440;
+    if (on < 0) { a = s0 - out; b = s1 - 400; } else { a = s0 + 400; b = s1 + out; }
+    f.slab(s, FLOATED, NB_GREY, a, b, NB_BEAM_2, NB_ATTIC, NB_BACK, out);
+    entablature(s, FLOATED, NB_PALE, nb_out_(f, out), a, b, NB_BEAM_2, NB_ATTIC - NB_BEAM_2, 210, 0);
+    for (int k = 0; k < 3; k += 1) {
+        int d = nums("380 620 1500")[k];
+        int y0 = nums("0 230 520")[k];
+        int y1 = nums("230 520 900")[k];
+        a = s0;
+        b = s1;
+        if (on < 0) { a -= d; } else { b += d; }
+        f.slab(s, FLOATED, NB_PALE, a, b, NB_CORNICE + y0, NB_CORNICE + y1, NB_BACK, d);
+    }
+    int teeth = f.long_ / 1000;
+    for (int i = 0; i < teeth; i += 1) {
+        int c = -h + (i * 2 + 1) * f.long_ / (teeth * 2);
+        f.slab(s, FLOATED, NB_GREY, c - 170, c + 170, NB_CORNICE + 250, NB_CORNICE + 520, 600, 1330);
+    }
+    f.slab(s, FLOATED, NB_GREY, s0, s1, NB_CORNICE + 900, NICHOLAS_TOP, NB_BACK, 0);
+    if (!verandah) { return; }
+    f.slab(s, METAL, 0x4A4640, -h, h, 3900, 4040, 100, 3000);
+    f.slab(s, PAINT, NB_CREAM, -h, h, 3800, 4220, 2960, 3050);
+    for (int i = 0; i <= n; i += 1) {
+        int m = -h + NB_PIER + i * NB_BAY;
+        tube(s, METAL, 0x3A3630, f.at_(m, 6300, 100), f.at_(m, 4040, 2700), 20, 20, 6, false);
+    }
+}
+
+// A plain wall of brick with a row of windows at each floor from the third up.
+void nb_plain_(Soup s, Side f, int rgb, int from, int to, int n) {
+    int foot = from;
+    f.sheet(s, BRICK, rgb, -f.long_ / 2, f.long_ - f.long_ / 2, 0, foot, 0);
+    int rows = (to - from) / 3600;
+    for (int k = 0; k < rows; k += 1) {
+        int y0 = from + (to - from) * k / rows;
+        int y1 = from + (to - from) * (k + 1) / rows;
+        Side q = new Side{a: f.a, t: f.t, n: f.n, long_: f.long_, base: f.base + y0};
+        q.wall(s, BRICK, rgb, y1 - y0, row(n, f.long_ / n, 1500, 950, 2850, LINTEL, BIG_PANES));
+    }
+}
+
+export Made nicholas_building() {
+    Made m = new_made();
+    Soup s = m.s;
+    int x0 = -NB_X / 2;
+    int x1 = NB_X / 2;
+    nb_front_(s, of_box(0, x0, 0, x1, NB_Z, 0), true, 3, false);
+    nb_front_(s, of_box(3, x0, 0, x1, NB_Z, 0), false, 1, true);
+    nb_plain_(s, of_box(1, x0, 0, x1, NB_Z, 0), NB_BRICK, 16400, NB_ROOF, 4);
+    nb_plain_(s, of_box(2, x0, 0, x1, NB_Z, 0), NB_BRICK, 16400, NB_ROOF, 7);
+    for (int i = 1; i < 3; i += 1) {
+        Side f = of_box(i, x0, 0, x1, NB_Z, NB_ROOF);
+        f.slab(s, BRICK, NB_BRICK, -f.long_ / 2, f.long_ / 2, 0, NICHOLAS_TOP - NB_ROOF, -330, 0);
+    }
+    // The roof, round the light well, and the well's own walls, which look in on it.
+    int wx = -8000;
+    int wz = 9000;
+    int ex = 4000;
+    int ez = 17500;
+    int low = NB_SHOPS + 3550;
+    block_of(s, FLOATED, 0x8A8578, x0 + 10, NB_ROOF - 200, 340, x1 - 340, NB_ROOF, wz);
+    block_of(s, FLOATED, 0x8A8578, x0 + 10, NB_ROOF - 200, ez, x1 - 340, NB_ROOF, NB_Z - 10);
+    block_of(s, FLOATED, 0x8A8578, x0 + 10, NB_ROOF - 200, wz, wx, NB_ROOF, ez);
+    block_of(s, FLOATED, 0x8A8578, ex, NB_ROOF - 200, wz, x1 - 340, NB_ROOF, ez);
+    block_of(s, FLOATED, 0x8A8578, wx, low - 200, wz, ex, low, ez);
+    nb_plain_(s, side(p3(wx, 0, wz), p3(ex, 0, wz), low), NB_CREAM, 100, NB_ROOF - low, 4);
+    nb_plain_(s, side(p3(ex, 0, wz), p3(ex, 0, ez), low), NB_CREAM, 100, NB_ROOF - low, 3);
+    nb_plain_(s, side(p3(ex, 0, ez), p3(wx, 0, ez), low), NB_CREAM, 100, NB_ROOF - low, 4);
+    nb_plain_(s, side(p3(wx, 0, ez), p3(wx, 0, wz), low), NB_CREAM, 100, NB_ROOF - low, 3);
+    // Lifts and stairs come up beside it.
+    block_of(s, PLASTER, NB_CREAM, wx - 6500, NB_ROOF, wz + 500, wx - 300, NB_ROOF + 3400, ez - 500);
+    block_of(s, SHEET_IRON, 0x8A8F90, wx - 6700, NB_ROOF + 3400, wz + 300, wx - 100, NB_ROOF + 3520, ez - 300);
+    return m;
+}
