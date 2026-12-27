@@ -85,13 +85,14 @@ export struct Screen {
 
     // A plain block of one solid colour, written straight in.
     void flood(int x, int y, int w, int h, int color) {
-        Pixmap pm = self.p.cv.pm;
+        Pixmap pm = self.p.cv.pm; List<Tainted int> px = self.dots;
         Rect c = self.p.cv.clip();
         Tainted int x0 = max_in(x * DOTS, c.x); Tainted int x1 = min_in((x + w) * DOTS, c.right());
         Tainted int y1 = min_in((y + h) * DOTS, c.bottom());
         for (Tainted int yy = max_in(y * DOTS, c.y); yy < y1; yy += 1) {
-            Tainted int row = yy * pm.w;
-            for (Tainted int xx = x0; xx < x1; xx += 1) { self.dots[row + xx] = color; }
+            Tainted int i = yy * pm.w + x0; Tainted int end = yy * pm.w + x1;
+            while (i + 4 <= end) { px[i] = color; px[i + 1] = color; px[i + 2] = color; px[i + 3] = color; i += 4; }
+            while (i < end) { px[i] = color; i += 1; }
         }
     }
     // The same with round corners.

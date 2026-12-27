@@ -27,8 +27,13 @@ Tainted int shaded(Canvas cv, Tainted int color, Tainted int coverage) {
 // Pixels x0 up to x1 of a line, all covered alike. They must be inside the clip.
 void quick_run(Pixmap pm, Tainted int x0, Tainted int x1, Tainted int y, Tainted int src) {
     Tainted int from = y * pm.w + x0; Tainted int to = y * pm.w + x1;
-    if (ch_a(src) == 255) { for (Tainted int i = from; i < to; i += 1) { pm.px[i] = src; } return; }
-    for (Tainted int i = from; i < to; i += 1) { pm.px[i] = over_shaded(src, pm.px[i]); }
+    List<Tainted int> px = pm.px;
+    if (ch_a(src) == 255) {
+        while (from + 4 <= to) { px[from] = src; px[from + 1] = src; px[from + 2] = src; px[from + 3] = src; from += 4; }
+        while (from < to) { px[from] = src; from += 1; }
+        return;
+    }
+    for (Tainted int i = from; i < to; i += 1) { px[i] = over_shaded(src, px[i]); }
 }
 
 export void quick_rect(Canvas cv, Rect r, int color) {
@@ -210,6 +215,16 @@ export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
             Tainted int cover = (min_in(total, COVERED) * 255 + COVERED / 2) / COVERED;
             if (cover != last) { last = cover; src = shaded(cv, shade, cover); }
             for (Tainted int at = line + x2; at < line + x2 + (down - y) * cv.pm.w; at += cv.pm.w) { cv.pm.px[at] = over_shaded(src, cv.pm.px[at]); }
+            // Between two sides every pixel is covered alike, and is laid down with the first of them.
+            if (run > 0) {
+                Tainted int first = x2 + 1; Tainted int alike_to = first;
+                while (alike_to < width && diff[alike_to] == 0 && cov[alike_to] == 0) { alike_to += 1; }
+                if (alike_to > first) {
+                    Tainted int inside = shaded(cv, shade, (min_in(run * weight, COVERED) * 255 + COVERED / 2) / COVERED);
+                    for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, px0 + first, px0 + alike_to, yy, inside); }
+                    x2 = alike_to - 1;
+                }
+            }
         }
         diff[width] = 0;
         cov[width] = 0;
