@@ -1,0 +1,218 @@
+// The approver's rules (lib/schooner/approver.cap), with a real phone exchange and a desktop that
+// has been taken over. Only exported functions are used.
+
+void stop(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+struct Home {
+    PhoneMachine pc;
+    PhoneApp owner;
+    PhoneApp guest;
+    Approver a;
+}
+
+struct Shown {
+    List<Tainted int> code;
+    List<Tainted int> message;
+}
+
+Shown shown(PhoneOfferResult r) {
+    match (r) {
+        case Ok(code, message) { return new Shown{code: code, message: message}; }
+        case Error(why) { stop(why); }
+    }
+    return new Shown{code: new List<Tainted int>(), message: new List<Tainted int>()};
+}
+
+Shown coded(ApproverPressed r) {
+    match (r) {
+        case Code(code, message) { return new Shown{code: code, message: message}; }
+        case Refused(why) { stop(why); }
+    }
+    return new Shown{code: new List<Tainted int>(), message: new List<Tainted int>()};
+}
+
+List<Tainted int> yes(PhoneApp app, PhoneAskResult r) {
+    match (r) {
+        case Ok(ask) {
+            match (phone_app_approve(app, ask)) {
+                case Ok(bytes) { return bytes; }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Refused(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+void add_phone(PhoneMachine pc, PhoneApp app, string name, int now) {
+    Shown o = shown(phone_machine_offer(pc, PhoneRequest.Enrol, now));
+    match (phone_machine_enrol(pc, yes(app, phone_app_enrol(app, o.code, o.message, "pc")), name, now)) {
+        case Ok(_digits, _reveal) { if (!phone_machine_confirm(pc, true, now)) { stop("not added"); } }
+        case Refused(why) { stop(why); }
+    }
+}
+
+bool made_first(Home h, PhoneApp app, int now) {
+    Shown o = shown(phone_machine_offer(h.pc, PhoneRequest.SignIn, now));
+    match (phone_machine_signin(h.pc, yes(app, phone_app_signin(app, o.code, o.message)), now)) {
+        case Ok(proof) { return approver_first(h.a, proof); }
+        case Refused(why) { stop(why); }
+    }
+    return false;
+}
+
+// A machine set up by "owner", with a second phone that is enrolled and no administrator's.
+Home a_home() {
+    match (phone_machine_new(seachest_open())) {
+        case Ok(pc) {
+            Home h = new Home{pc: pc, owner: phone_app_new(seachest_open()), guest: phone_app_new(seachest_open()), a: approver_new(pc)};
+            add_phone(pc, h.owner, "owner", 0);
+            add_phone(pc, h.guest, "guest", 0);
+            if (!made_first(h, h.owner, 1)) { stop("no first administrator"); }
+            return h;
+        }
+        case Error(why) { stop(why); }
+    }
+    return a_home();
+}
+
+List<Tainted int> text(string s) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+string asks(Home h, string site, int now) {
+    match (approver_ask(h.a, text(site), now)) {
+        case Show(name, replaces) { return "show " + name + ", replacing [" + replaces + "]"; }
+        case Refused(why) { return why; }
+    }
+}
+
+string pressed(Home h, int now) {
+    match (approver_press(h.a, now)) {
+        case Code(_c, _m) { return "a code"; }
+        case Refused(why) { return why; }
+    }
+}
+
+string answered(Home h, List<Tainted int> answer, int now) {
+    match (approver_answer(h.a, answer, now)) {
+        case Granted(grant) {
+            if (let site = approver_use(h.a, grant)) {
+                if (let _again = approver_use(h.a, grant)) { return "a grant worked twice"; }
+                return "open " + site;
+            }
+            return "a new grant did not work";
+        }
+        case Refused(why) { return "no: " + why; }
+        case Wait(_why) { return "wait"; }
+    }
+}
+
+List<Tainted int> site_yes(PhoneApp app, Shown o) { return yes(app, phone_app_site(app, o.code, o.message)); }
+
+string whole(Home h, PhoneApp app, string site, int now) {
+    if (asks(h, site, now).slice(0, 4) != "show") { return "not shown"; }
+    return answered(h, site_yes(app, coded(approver_press(h.a, now + 2))), now + 10);
+}
+
+const string BUSY = "a question is already open";
+const string PAUSED = "no question is taken for now";
+
+test "an administrator's yes opens the one site that was shown, once" {
+    Home h = a_home();
+    assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+    Shown o = coded(approver_press(h.a, 102));
+    List<Tainted int> answer = site_yes(h.owner, o);
+    assert(answered(h, answer, 103) == "open weather.example");
+    assert(answered(h, answer, 104) == "no: no code is showing");
+    assert(asks(h, "other.example", 110) == "show other.example, replacing [weather.example]");
+    // The first site's approval, played again for the second.
+    assert(pressed(h, 111) == "a code");
+    assert(answered(h, answer, 112) == "wait");
+    approver_no(h.a, 113);
+    approver_closed(h.a);
+    assert(asks(h, "other.example", 120) == "show other.example, replacing []");
+}
+
+test "nothing the desktop can do gives an approval" {
+    Home h = a_home();
+    assert(answered(h, text("yes"), 99) == "no: no code is showing");
+    assert(pressed(h, 99) == "no question is open");
+    assert(asks(h, "weather.example/login", 99) == "that is not the name of a site");
+    assert(asks(h, "Say yes to this", 99) == "that is not the name of a site");
+    // It can't change the question once one is up, before or after the person has pressed.
+    assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+    assert(asks(h, "evil.example", 101) == BUSY);
+    assert(answered(h, text("yes"), 101) == "no: no code is showing");
+    Shown o = coded(approver_press(h.a, 102));
+    assert(asks(h, "evil.example", 103) == BUSY);
+    assert(answered(h, text("yes"), 103) == "wait");
+    assert(answered(h, site_yes(h.owner, o), 104) == "open weather.example");
+}
+
+test "only an administrator's phone will do, whatever a phone is called" {
+    Home h = a_home();
+    assert(whole(h, h.guest, "weather.example", 100) == "no: this phone's owner is not an administrator");
+    assert(!made_first(h, h.guest, 200));
+    assert(whole(h, h.guest, "weather.example", 300) == "no: this phone's owner is not an administrator");
+    // The owner's phone is removed, and another is added under its name.
+    assert(phone_machine_remove(h.pc, "owner"));
+    PhoneApp third = phone_app_new(seachest_open());
+    add_phone(h.pc, third, "owner", 1000);
+    assert(!made_first(h, third, 1001));
+    assert(whole(h, third, "weather.example", 1100) == "no: this phone's owner is not an administrator");
+}
+
+test "a machine with no administrator approves nothing" {
+    match (phone_machine_new(seachest_open())) {
+        case Ok(pc) {
+            Home h = new Home{pc: pc, owner: phone_app_new(seachest_open()), guest: phone_app_new(seachest_open()), a: approver_new(pc)};
+            assert(asks(h, "weather.example", 100) == "this machine has no administrator");
+        }
+        case Error(why) { stop(why); }
+    }
+}
+
+test "a question lasts 60 seconds from when it was asked, whenever the code was shown" {
+    Home h = a_home();
+    assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+    List<Tainted int> answer = site_yes(h.owner, coded(approver_press(h.a, 150)));
+    assert(answered(h, answer, 160) == "no: the question has run out");
+    assert(asks(h, "weather.example", 200) == "show weather.example, replacing []");
+    assert(answered(h, site_yes(h.owner, coded(approver_press(h.a, 201))), 259) == "open weather.example");
+    // A clock that went backwards.
+    assert(asks(h, "weather.example", 300) == "show weather.example, replacing [weather.example]");
+    assert(pressed(h, 299) == "the question has run out");
+    assert(pressed(h, 301) == "no question is open");
+}
+
+test "a new code replaces the one before" {
+    Home h = a_home();
+    assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+    List<Tainted int> old = site_yes(h.owner, coded(approver_press(h.a, 101)));
+    List<Tainted int> latest = site_yes(h.owner, coded(approver_press(h.a, 102)));
+    assert(answered(h, old, 103) == "wait");
+    assert(answered(h, latest, 104) == "open weather.example");
+}
+
+test "two refusals in a row bring five minutes without questions, and a yes starts the count again" {
+    Home h = a_home();
+    assert(asks(h, "weather.example", 100) == "show weather.example, replacing []");
+    approver_no(h.a, 101);
+    approver_no(h.a, 101);          // saying no with nothing open is not a refusal
+    assert(whole(h, h.owner, "weather.example", 110) == "open weather.example");
+    assert(asks(h, "weather.example", 200) == "show weather.example, replacing [weather.example]");
+    approver_no(h.a, 201);
+    // The second one runs out unanswered, which the next question finds.
+    assert(asks(h, "weather.example", 210) == "show weather.example, replacing [weather.example]");
+    assert(asks(h, "weather.example", 270) == PAUSED);
+    assert(asks(h, "weather.example", 569) == PAUSED);
+    assert(asks(h, "weather.example", 570) == "show weather.example, replacing [weather.example]");
+    approver_no(h.a, 571);
+    assert(asks(h, "weather.example", 572) == "show weather.example, replacing [weather.example]");
+}

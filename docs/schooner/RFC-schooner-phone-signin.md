@@ -110,10 +110,11 @@ One fixed-length binary form, with no optional fields and no version negotiation
 | Field | Bytes | Stops |
 |---|---|---|
 | Label `schooner-phone-v1`, padded | 32 | a signature being used in another protocol |
-| Request type (sign in, enrol, recover) | 1 | one kind of approval serving as another |
+| Request type (sign in, enrol, open a site; recover is not built) | 1 | one kind of approval serving as another |
 | SHA-384 of the machine's public key | 48 | use at another machine |
 | SHA-384 of the phone's public key | 48 | claiming another phone's approval |
 | Challenge | 32 | replay |
+| SHA-384 of what is approved: the site's name, or nothing for the other types | 48 | approval of one site serving for another |
 | SHA-384 of the key-establishment transcript | 48 | a middleman joining two conversations |
 
 It is signed with ML-DSA-87, with ECDSA P-384 beside it where the phone's hardware holds such a key.
@@ -133,6 +134,7 @@ Over a model in which the attacker controls every message:
 | PH-O3 | An attacker without the phone's key gains nothing by relaying, reordering or repeating messages. |
 | PH-O4 | No sequence of messages leads to acceptance with fewer factors. The protocol has no message that asks for one. |
 | PH-O5 | A phone is added only after the person confirms it, and a phone other than theirs shows the same six digits with a chance of at most one in a million for each attempt. |
+| PH-O6 | The machine opens a site only if the enrolled phone's holder was shown that very site, for this challenge and at this machine. |
 
 **Proved, for a model.** [`PhoneSignin.lean`](../../verification/lean/CapstanVerification/PhoneSignin.lean)
 proves these in Lean, for any number of machines, phones, codes and approvals:
@@ -142,10 +144,11 @@ proves these in Lean, for any number of machines, phones, codes and approvals:
 | PH-O1 | `signed_in_was_approved`, `accepted_was_approved` |
 | PH-O2 | `code_taken_once`, `approval_taken_once` |
 | PH-O3 | `approval_taken_once`, and `unread_code_is_safe` for a code nobody else read |
-| PH-O4 | No theorem of its own: no message asks for fewer factors, and PH-O1 covers every sign-in |
+| PH-O4 | No theorem of its own: no message asks for fewer factors, and PH-O1 covers every answer that is taken |
 | PH-O5 | `added_phone_is_own`, and `reveal_unknown` for the number behind the digits |
+| PH-O6 | `opened_was_approved`; `approval_taken_once` says that the approval serves for no other site |
 
-`sign_in_happens` shows that the model is not empty: a phone can be added and then sign in. The attacker
+`sign_in_happens` and `opening_happens` show that the model is not empty: a phone can be added, then sign in or open a site. The attacker
 reads and replaces every message, reads any code, and owns any number of other machines and phones.
 
 **What the proof does not show:**
@@ -154,10 +157,12 @@ reads and replaces every message, reads any code, and owns any number of other m
 - **That the cryptography is sound.** The model takes signatures, sealing and digests as ideal.
 - **That six digits are enough.** The model compares the whole digest. One in a million follows from cutting
   it to six digits, with `reveal_unknown` ruling out a search beforehand. That step is argued, not proved.
+- **Who is an administrator.** The model says whose phone approved. That the phone is an administrator's is a rule of the
+  approver (§9a.1), which is tested.
 - **That a face or finger was presented.** An approval in the model is the phone's holder approving.
 
 `tests/schooner/phone_model.py` checks the same properties by search within small bounds, and shows that
-five weakened exchanges are each broken.
+six weakened exchanges are each broken.
 
 **What no proof of messages can cover.** Being in radio range is a physical fact, not a property of messages: an
 attacker with a radio near each person can still carry the signal between them. Showing the machine's
@@ -311,7 +316,7 @@ key to hand. The installer makes the key compulsory already.
 
 David asked on 27 December 2026 that opening a site off the browser's trusted list be "an admin action",
 not easily done. This section says how such an action is approved. **PH-D4 is decided and the rest is
-proposed. None of it is built or covered by the proof in §4.5.**
+proposed. §9a.2 says what is built.**
 
 - **An administrator is a mark, not an account.** It is kept with a person's enrolment on one machine and
   names the types of request they may approve. It gives no access to other people's data and no right that
@@ -320,7 +325,7 @@ proposed. None of it is built or covered by the proof in §4.5.**
   fingerprint security key or the phone. Being signed in is not enough, and an approval is not remembered.
 - **Each kind of action is its own request type.** The first is *open an untrusted site*. An approval of one
   type never serves as another, as in §4.4.
-- **The statement gains one field,** 48 bytes, present for every type: SHA-384 of what is being approved.
+- **The statement has a field for it,** 48 bytes, present for every type: SHA-384 of what is being approved.
   For a site it covers the exact host. David decided on 28 December 2026 that an approval is for one site,
   so there is no value that means "any site". For a sign-in it covers nothing.
 - **The phone shows the host.** This is the one exception to the rule that no text from the machine is
@@ -342,7 +347,7 @@ proposed. None of it is built or covered by the proof in §4.5.**
 
 ### 9a.1 How an approval reaches what it opens
 
-**Proposed, agreed with the kernel's and the browser's designs, not built.** It needs changes to the kernel's plan, which belong to the
+**Proposed, agreed with the kernel's and the browser's designs, partly built (§9a.2).** It needs changes to the kernel's plan, which belong to the
 robot edition's design (`RFC-schooner-robot.md`) and the network plan (`RFC-schooner-network-plan.md`, on its own branch).
 
 *The problem.* In the first version of the browser's untrusted window, the desktop tells the network program
@@ -433,6 +438,21 @@ taken over for a moment, and one more check by finger, face or key for each site
 Before it is called done, tests should show that a desktop which sends random requests never gets a site approved, that each
 missing piece makes the plan refuse to start, and that an approval is refused when it is late, used twice, for another start or of another kind.
 
+### 9a.2 What is built
+
+| Part | Where | State |
+|---|---|---|
+| Opening one site, approved by phone | `lib/schooner/phone.cap` | both ends in software, tested; PH-O6 proved for the model |
+| The approver's rules | `lib/schooner/approver.cap` | tested with a real exchange and a desktop that has been taken over |
+| Its own screen and input, and the door for approvals | the kernel, on the robot edition's branch | tested on emulated boards by that branch, not joined with the rest |
+| The network program's side | the network library's branch | not joined with the rest |
+| The approver as a program with a picture | nowhere | next: on an emulated computer, with a simulated phone labelled as one |
+| Finger and face readers, security keys, radio | nowhere | need drivers |
+| Making or removing an administrator, settings | nowhere | each needs its own request type |
+
+An administrator's mark is on a phone's key, not on the name it was given, so another phone added later under the same name
+does not inherit it. The first mark goes to the first sign-in, once in the life of the machine. Neither the marks nor the phones are stored yet.
+
 ## 10. The app itself
 
 - **Two apps,** for iPhone and Android, because each phone's secure hardware is reached through its
@@ -449,7 +469,7 @@ missing piece makes the plan refuse to start, and that an approval is refused wh
 1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
 2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software. *Done:
    `lib/schooner/phone.cap`, `tests/schooner/`. Recovery (§9) is not in it.*
-3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol. *Proved for a model (§4.5).
+3. **PH-3** Proofs of PH-O1 to PH-O6, and an outside review of the protocol. *Proved for a model (§4.5).
    No outside review yet, and no proof that the code matches the model.*
 4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
 5. **PH-5** Security keys over USB, when Schooner has USB.

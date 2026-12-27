@@ -136,7 +136,8 @@ SeachestSigningKey phone_key(SeachestModule m) {
 }
 
 // Which byte of the signed statement to change before signing; -1 for none. The statement:
-// label 0..31, request 32, machine 33..80, phone 81..128, challenge 129..160, transcript 161..208.
+// label 0..31, request 32, machine 33..80, phone 81..128, challenge 129..160, what is approved 161..208,
+// transcript 209..256.
 List<Tainted int> forged(SeachestModule m, SeachestSigningKey key, List<Tainted int> claim, List<Tainted int> code, List<Tainted int> message, bool enrol, int change) {
     int at = 0;
     if (enrol) { at = 2688; }
@@ -153,8 +154,11 @@ List<Tainted int> forged(SeachestModule m, SeachestSigningKey key, List<Tainted 
             add(s, part(code, 1, 49));
             add(s, sha384(m, claim));
             add(s, part(code, 49, 81));
+            List<Tainted int> about = new List<Tainted int>();
+            if (code[0] == 3) { about = part(message, 1664, 1917); }
+            add(s, sha384(m, about));
             add(s, sha384(m, t));
-            if (s.len() != 209) { stop("the statement is not 209 bytes"); }
+            if (s.len() != 257) { stop("the statement is not 257 bytes"); }
             if (change >= 0) { s = flipped(s, change); }
             match (seachest_sign(m, key, s, text("schooner-phone-v1"))) {
                 case Ok(sig, _b) {
@@ -346,6 +350,8 @@ test "every field of the signed statement is checked" {
     fields.push(160);
     fields.push(161);
     fields.push(208);
+    fields.push(209);
+    fields.push(256);
     for (int i = 0; i < fields.len(); i += 1) {
         Shown o = offered(pc, PhoneRequest.SignIn, 100);
         assert(signed_in(pc, forged(m, mine, my_public, o.code, o.message, false, fields[i]), 101) == "the phone's signature is wrong");
@@ -524,4 +530,151 @@ test "what a caller is given is a copy" {
     o.code[0] = 2;
     o.message[0] = o.message[0] ^ 1;
     assert(signed_in(pc, answer, 101) == "ok phone");
+}
+
+// --- Opening a site ---------------------------------------------------------------------------
+
+const string SITE = "weather.example";
+
+Shown site_offered(PhoneMachine pc, string site, int now) {
+    match (phone_machine_offer_site(pc, site, now)) {
+        case Ok(code, message) { return new Shown{code: code, message: message}; }
+        case Error(why) { stop(why); }
+    }
+    return site_offered(pc, site, now);
+}
+
+List<Tainted int> site_answer(PhoneApp app, Shown o) { return approved(app, phone_app_site(app, o.code, o.message)); }
+
+string opened(PhoneMachine pc, List<Tainted int> answer, int now) {
+    match (phone_machine_site(pc, answer, now)) {
+        case Ok(p) { return phone_site_approved_by(p) + " approved " + phone_site_approved(p); }
+        case Refused(why) { return why; }
+    }
+}
+
+test "a phone shows the site, and its approval is for that site, once" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "the study PC", "my phone", 0);
+    Shown o = site_offered(pc, SITE, 100);
+    assert(o.message.len() == 6640);
+    match (phone_app_site(app, o.code, o.message)) {
+        case Ok(ask) {
+            assert(phone_ask_words(ask) == "Open this site on the study PC? It is not one of its trusted sites.");
+            assert(phone_ask_site(ask) == SITE);
+        }
+        case Refused(why) { stop(why); }
+    }
+    List<Tainted int> answer = site_answer(app, o);
+    assert(opened(pc, answer, 101) == "my phone approved weather.example");
+    assert(opened(pc, answer, 101) == USED);
+    // An approval of one site when the machine has gone on to ask about another.
+    Shown a = site_offered(pc, SITE, 200);
+    List<Tainted int> old = site_answer(app, a);
+    Shown b = site_offered(pc, "other.example", 201);
+    assert(opened(pc, old, 202) == UNREAD);
+    assert(opened(pc, site_answer(app, b), 260) == "my phone approved other.example");
+    Shown c = site_offered(pc, SITE, 300);
+    assert(opened(pc, site_answer(app, c), 360) == "this code has run out");
+}
+
+test "opening a site, signing in and adding a phone never serve as one another" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown o = site_offered(pc, SITE, 100);
+    List<Tainted int> answer = site_answer(app, o);
+    assert(signed_in(pc, answer, 101) == "this code opens a site; it cannot sign anyone in");
+    assert(enrolled(pc, answer, "another", 101) == "this code opens a site; it cannot add a phone");
+    assert(asked(phone_app_signin(app, o.code, o.message)) == "this is not a Schooner sign-in code");
+    assert(asked(phone_app_enrol(app, o.code, o.message, "x")) == "this is not a Schooner code for adding a phone");
+    assert(opened(pc, answer, 101) == "phone approved weather.example");
+    Shown s = offered(pc, PhoneRequest.SignIn, 200);
+    assert(asked(phone_app_site(app, s.code, s.message)) == "this is not a Schooner code for opening a site");
+    assert(opened(pc, signin_answer(app, s), 201) == "this code does not open a site");
+    Shown e = offered(pc, PhoneRequest.Enrol, 300);
+    assert(opened(pc, enrol_answer(phone_app_new(module()), e, "pc"), 301) == "this code does not open a site");
+}
+
+test "the site is signed by the machine, and what is approved is signed by the phone" {
+    SeachestModule m = module();
+    PhoneMachine pc = a_machine(module());
+    SeachestSigningKey mine = phone_key(m);
+    List<Tainted int> my_public = seachest_signing_public_key(mine);
+    Shown e = offered(pc, PhoneRequest.Enrol, 0);
+    assert(enrolled(pc, forged(m, mine, my_public, e.code, e.message, true, -1), "phone", 1) == "ok");
+    Shown o = site_offered(pc, SITE, 100);
+    assert(opened(pc, forged(m, mine, my_public, o.code, o.message, false, -1), 101) == "phone approved weather.example");
+    List<int> fields = new List<int>();
+    fields.push(32);
+    fields.push(161);
+    fields.push(208);
+    for (int i = 0; i < fields.len(); i += 1) {
+        Shown q = site_offered(pc, SITE, 200);
+        assert(opened(pc, forged(m, mine, my_public, q.code, q.message, false, fields[i]), 201) == "the phone's signature is wrong");
+    }
+    // The site's first letter and its last zero, changed on the way to the phone.
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "app", 300);
+    Shown p = site_offered(pc, SITE, 400);
+    assert(asked(phone_app_site(app, p.code, flipped(p.message, 1664))) == NOT_THEM);
+    assert(asked(phone_app_site(app, p.code, flipped(p.message, 1916))) == NOT_THEM);
+}
+
+string named(List<Tainted int> bytes) {
+    if (let name = phone_site_name(bytes)) { return name; }
+    return "none";
+}
+
+string times(string s, int n) {
+    string out = "";
+    for (int i = 0; i < n; i += 1) { out += s; }
+    return out;
+}
+
+void good(string s) {
+    if (named(text(s)) != s) { stop("refused a site: " + s); }
+}
+
+void bad(string s) {
+    if (named(text(s)) != "none") { stop("took for a site: " + s); }
+}
+
+test "only the whole name of a site is taken for one" {
+    good("a.b");
+    good("weather.example");
+    good("xn--bcher-kva.example");
+    good("1.2.3.example");
+    good(times("a", 63) + ".example");
+    good(times("a.", 126) + "b");
+    bad(times("a", 64) + ".example");
+    bad(times("a.", 126) + "bb");
+    bad("");
+    bad("example");
+    bad(".example");
+    bad("a..example");
+    bad("a.example.");
+    bad("-a.example");
+    bad("a-.example");
+    bad("a.-example");
+    bad("a.example-");
+    bad("A.example");
+    bad("a_b.example");
+    bad("a.example/x");
+    bad("a.example:80");
+    bad("a.example ");
+    bad("127.0.0.1");
+    bad("a.123");
+    List<Tainted int> padded = text(SITE);
+    padded.push(0);
+    padded.push(0);
+    assert(named(padded) == SITE);
+    padded.push('x');
+    assert(named(padded) == "none");
+    PhoneMachine pc = a_machine(module());
+    match (phone_machine_offer_site(pc, "127.0.0.1", 0)) {
+        case Ok(_c, _m) { assert(false); }
+        case Error(why) { assert(why == "that is not the name of a site"); }
+    }
 }

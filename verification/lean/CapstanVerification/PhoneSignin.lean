@@ -75,18 +75,31 @@ inductive Derive (bad : Key → Prop) (H : Msg → Prop) : Msg → Prop where
 
 /-! ### The messages -/
 
+/-- The kind of request, which is all that a code says of it. -/
+inductive Kind where
+  | signIn
+  | enrol
+  | openSite
+
+def Kind.msg : Kind → Msg
+  | .signIn => tag 1
+  | .enrol => tag 2
+  | .openSite => tag 3
+
+/-- What a machine asks for. A site is a number here: one for each name. -/
 inductive Request where
   | signIn
   | enrol
-  deriving DecidableEq
+  | openSite (site : Nat)
 
-def Request.msg : Request → Msg
-  | .signIn => tag 1
-  | .enrol => tag 2
+def Request.kind : Request → Kind
+  | .signIn => .signIn
+  | .enrol => .enrol
+  | .openSite _ => .openSite
 
-/-- A code: the request, the machine's key, the challenge and the one-time secret. -/
+/-- A code: the kind of request, the machine's key, the challenge and the one-time secret. -/
 structure Code where
-  request : Request
+  request : Kind
   machine : Key
   challenge : Msg
   secret : Msg
@@ -106,28 +119,36 @@ def machineMessage (c : Code) (kem : Kem) (commitment : Msg) : Msg :=
 def transcript (c : Code) (message ct : Msg) : Msg :=
   digest (pair (tag 12) (pair c.msg (pair (digest message) ct)))
 
-/-- What the phone signs (RFC section 4.4). -/
-def phoneStatement (c : Code) (phone : Key) (message ct : Msg) : Msg :=
+/-- What is approved: the site for a request to open one, and nothing for the others. -/
+def about : Kind → Msg → Msg
+  | .openSite, extra => digest extra
+  | _, _ => digest (tag 0)
+
+/-- What the phone signs (RFC section 4.4). `extra` is the part of the machine's message that only this
+kind of request has. -/
+def phoneStatement (c : Code) (phone : Key) (extra message ct : Msg) : Msg :=
   pair (tag 11) (pair c.request.msg (pair (digest (publicKey c.machine)) (pair (digest (publicKey phone))
-    (pair c.challenge (transcript c message ct)))))
+    (pair c.challenge (pair (about c.request extra) (transcript c message ct))))))
 
-def answerSealed (c : Code) (phone : Key) (message : Msg) (kem : Kem) (r : Name) : Msg :=
+def answerSealed (c : Code) (phone : Key) (extra message : Msg) (kem : Kem) (r : Name) : Msg :=
   sealed (kdf (shared kem r) c.msg) message
-    (pair (publicKey phone) (sign phone (phoneStatement c phone message (cipher kem r))))
+    (pair (publicKey phone) (sign phone (phoneStatement c phone extra message (cipher kem r))))
 
-def answer (c : Code) (phone : Key) (message : Msg) (kem : Kem) (r : Name) : Msg :=
-  pair (cipher kem r) (answerSealed c phone message kem r)
+def answer (c : Code) (phone : Key) (extra message : Msg) (kem : Kem) (r : Name) : Msg :=
+  pair (cipher kem r) (answerSealed c phone extra message kem r)
 
 /-- What the six digits are cut from. -/
 def digits (statement reveal : Msg) : Msg := digest (pair (tag 13) (pair statement reveal))
 
 /-- What machine `m` shows and sends for its code number `o`. -/
 def codeOf (o : Nat) (m : Key) (q : Request) : Code :=
-  { request := q, machine := m, challenge := name (.challenge o), secret := name (.secret o) }
+  { request := q.kind, machine := m, challenge := name (.challenge o), secret := name (.secret o) }
 
+/-- The part of the message that only this kind of request has: the commitment behind the digits, or the site. -/
 def commitmentOf (o : Nat) : Request → Msg
   | .signIn => tag 0
   | .enrol => digest (name (.reveal o))
+  | .openSite site => tag site
 
 def messageOf (o : Nat) (m : Key) (q : Request) : Msg :=
   machineMessage (codeOf o m q) (.offer o) (commitmentOf o q)
@@ -154,7 +175,7 @@ abbrev Run := List Event
 def Event.sent : Event → Msg → Prop
   | .offer o m q, x => x = messageOf o m q
   | .codeSeen o m q, x => x = (codeOf o m q).msg
-  | .approve a k c kem commitment, x => x = answer c k (machineMessage c kem commitment) kem (.sealing a)
+  | .approve a k c kem commitment, x => x = answer c k commitment (machineMessage c kem commitment) kem (.sealing a)
   | .accept o _ .enrol _ _, x => x = name (.reveal o)
   | _, _ => False
 
@@ -176,18 +197,18 @@ inductive Reach (bad : Key → Prop) : Run → Prop where
       ((∃ o m q, .offer o m q ∈ t ∧ c = codeOf o m q) ∨ Derive bad (Sent t) c.msg) →
       Derive bad (Sent t) (machineMessage c kem commitment) →
       Reach bad (.approve a k c kem commitment :: t)
-  /-- The machine opens the answer, checks the phone's signature, and for a sign-in finds the phone in
+  /-- The machine opens the answer, checks the phone's signature, and unless it is adding a phone finds the phone in
   its list. -/
   | accept {t o m q k r} : Reach bad t → .offer o m q ∈ t → ¬ Used t o →
-      Derive bad (Sent t) (answer (codeOf o m q) k (messageOf o m q) (.offer o) r) →
-      (q = .signIn → ∃ o' a, .confirm o' m k a ∈ t) →
+      Derive bad (Sent t) (answer (codeOf o m q) k (commitmentOf o q) (messageOf o m q) (.offer o) r) →
+      (q ≠ .enrol → ∃ o' a, .confirm o' m k a ∈ t) →
       Reach bad (.accept o m q k r :: t)
   | spoil : Reach bad t → .offer o m q ∈ t → ¬ Used t o → Reach bad (.spoil o :: t)
   /-- The person says that the digits on the machine and on their phone are the same. -/
   | confirm {t o m k r a k' c kem commitment n} : Reach bad t → .accept o m .enrol k r ∈ t → .approve a k' c kem commitment ∈ t →
       c.request = .enrol → commitment = digest (name n) →
-      digits (phoneStatement (codeOf o m .enrol) k (messageOf o m .enrol) (cipher (.offer o) r)) (name (.reveal o))
-        = digits (phoneStatement c k' (machineMessage c kem commitment) (cipher kem (.sealing a))) (name n) →
+      digits (phoneStatement (codeOf o m .enrol) k (commitmentOf o .enrol) (messageOf o m .enrol) (cipher (.offer o) r)) (name (.reveal o))
+        = digits (phoneStatement c k' commitment (machineMessage c kem commitment) (cipher kem (.sealing a))) (name n) →
       Reach bad (.confirm o m k a :: t)
 
 /-! ### Every honest signature was made by its owner -/
@@ -233,7 +254,7 @@ theorem Derive.signatures (hbad : ∀ k m, bad k → P k m) (hH : ∀ x, H x →
 def Made (bad : Key → Prop) (t : Run) (k : Key) (x : Msg) : Prop :=
   bad k ∨ (∃ o m q, .offer o m q ∈ t ∧ k = m ∧ x = machineStatement (codeOf o m q) (.offer o) (commitmentOf o q)) ∨
   (∃ a c kem commitment, .approve a k c kem commitment ∈ t ∧
-    x = phoneStatement c k (machineMessage c kem commitment) (cipher kem (.sealing a)))
+    x = phoneStatement c k commitment (machineMessage c kem commitment) (cipher kem (.sealing a)))
 
 theorem Made.cons (h : Made bad t k x) : Made bad (e :: t) k x := by
   rcases h with h | ⟨o, m, q, h, r⟩ | ⟨a, c, kem, com, h, r⟩
@@ -244,7 +265,10 @@ theorem Made.cons (h : Made bad t k x) : Made bad (e :: t) k x := by
 theorem sent_cons {e : Event} : Sent (e :: t) x ↔ e.sent x ∨ Sent t x := by
   simp [Sent]
 
-theorem signatures_request (q : Request) : Signatures bad P q.msg := by cases q <;> trivial
+theorem signatures_request (q : Kind) : Signatures bad P q.msg := by cases q <;> trivial
+
+theorem signatures_about (q : Kind) (h : Signatures bad P x) : Signatures bad P (about q x) := by
+  cases q <;> first | exact h | trivial
 
 theorem reach_signatures (h : Reach bad t) : ∀ x, Sent t x → Signatures bad (Made bad t) x := by
   induction h with
@@ -255,12 +279,12 @@ theorem reach_signatures (h : Reach bad t) : ∀ x, Sent t x → Signatures bad 
     · subst hx
       have hc : Signatures bad (Made bad (.offer o m q :: t)) (commitmentOf o q) := by cases q <;> trivial
       exact ⟨trivial, trivial, hc, .inr (.inl ⟨o, m, q, List.mem_cons_self .., rfl, rfl⟩),
-        trivial, signatures_request q, trivial, trivial, trivial, hc⟩
+        trivial, signatures_request q.kind, trivial, trivial, trivial, hc⟩
     · exact (ih x hx).mono fun _ _ => Made.cons
   | @codeSeen t o m q _ _ ih =>
     intro x hx
     rcases sent_cons.1 hx with hx | hx
-    · subst hx; exact ⟨signatures_request q, trivial, trivial, trivial⟩
+    · subst hx; exact ⟨signatures_request q.kind, trivial, trivial, trivial⟩
     · exact (ih x hx).mono fun _ _ => Made.cons
   | @approve t a k c kem com _ _ _ hcode hmsg ih =>
     intro x hx
@@ -271,11 +295,12 @@ theorem reach_signatures (h : Reach bad t) : ∀ x, Sent t x → Signatures bad 
       have hm := up hmsg
       have hc : Signatures bad (Made bad (.approve a k c kem com :: t)) c.msg := by
         rcases hcode with ⟨o, m, q, _, rfl⟩ | d
-        · exact ⟨signatures_request q, trivial, trivial, trivial⟩
+        · exact ⟨signatures_request q.kind, trivial, trivial, trivial⟩
         · exact up d
       exact ⟨trivial, ⟨trivial, hc⟩, hm, trivial,
         .inr (.inr ⟨a, c, kem, com, List.mem_cons_self .., rfl⟩),
-        trivial, hc.1, trivial, trivial, hc.2.2.1, trivial, hc, hm, trivial⟩
+        trivial, hc.1, trivial, trivial, hc.2.2.1,
+        signatures_about _ hm.2.2.1, trivial, hc, hm, trivial⟩
     · exact (ih x hx).mono fun _ _ => Made.cons
   | @accept t o m q k r _ _ _ _ _ ih =>
     intro x hx
@@ -283,6 +308,7 @@ theorem reach_signatures (h : Reach bad t) : ∀ x, Sent t x → Signatures bad 
     · cases q
       · exact hx.elim
       · cases hx; trivial
+      · exact hx.elim
     · exact (ih x hx).mono fun _ _ => Made.cons
   | spoil _ _ _ ih | confirm _ _ _ _ _ _ ih =>
     intro x hx
@@ -290,19 +316,19 @@ theorem reach_signatures (h : Reach bad t) : ∀ x, Sent t x → Signatures bad 
     · exact hx.elim
     · exact (ih x hx).mono fun _ _ => Made.cons
 
-theorem request_inj {q q' : Request} (h : q.msg = q'.msg) : q = q' := by
+theorem kind_inj {q q' : Kind} (h : q.msg = q'.msg) : q = q' := by
   cases q <;> cases q' <;> first | rfl | (injection h with h; cases h)
 
 theorem code_inj {c d : Code} (h : c.msg = d.msg) : c = d := by
   cases c; cases d
   simp only [Code.msg, pair.injEq, digest.injEq, publicKey.injEq] at h
   obtain ⟨h1, h2, h3, h4⟩ := h
-  cases request_inj h1; subst h2 h3 h4; rfl
+  cases kind_inj h1; subst h2 h3 h4; rfl
 
 theorem reach_mem_accept (h : Reach bad t) (ha : .accept o m q k r ∈ t) :
     ∃ s, Reach bad s ∧ (∀ e ∈ s, e ∈ t) ∧ .offer o m q ∈ s ∧ ¬ Used s o ∧
-      Derive bad (Sent s) (answer (codeOf o m q) k (messageOf o m q) (.offer o) r) ∧
-      (q = .signIn → ∃ o' a, .confirm o' m k a ∈ s) := by
+      Derive bad (Sent s) (answer (codeOf o m q) k (commitmentOf o q) (messageOf o m q) (.offer o) r) ∧
+      (q ≠ .enrol → ∃ o' a, .confirm o' m k a ∈ s) := by
   induction h with
   | start => cases ha
   | @accept t o' m' q' k' r' hr ho hu hd hc ih =>
@@ -326,7 +352,7 @@ theorem accepted_was_approved (h : Reach bad t) (ha : .accept o m q k r ∈ t) (
   · exact absurd hb hk
   · simp [phoneStatement, machineStatement] at hx
   · simp only [phoneStatement, transcript, pair.injEq, digest.injEq, cipher.injEq] at hx
-    obtain ⟨_, _, _, _, _, _, hc, hmsg, hkem, hr⟩ := hx
+    obtain ⟨_, _, _, _, _, _, _, hc, hmsg, hkem, hr⟩ := hx
     cases code_inj hc
     simp only [messageOf, machineMessage, pair.injEq] at hmsg
     obtain ⟨_, _, hcom, _⟩ := hmsg
@@ -373,15 +399,21 @@ theorem approval_unique (h : Reach bad t) (h1 : .approve a k c e m ∈ t) (h2 : 
       · cases h2
       · exact ih h1 h2
 
+/-- A request is settled by its kind and the part of the message that only this kind has. -/
+theorem request_inj {q q' : Request} (hk : q.kind = q'.kind) (hc : commitmentOf o q = commitmentOf o q') : q = q' := by
+  cases q <;> cases q' <;> simp_all [Request.kind, commitmentOf]
+
 /-- **PH-O2, PH-O3.** One approval is never used for two codes: repeating it elsewhere gains nothing. -/
 theorem approval_taken_once (h : Reach bad t) (h1 : .accept o m q k r ∈ t) (h2 : .accept o' m' q' k' r ∈ t)
     (hk : ¬ bad k) (hk' : ¬ bad k') : o = o' ∧ m = m' ∧ q = q' ∧ k = k' := by
   obtain ⟨a, ha, rfl⟩ := accepted_was_approved h h1 hk
   obtain ⟨b, hb, hr⟩ := accepted_was_approved h h2 hk'
   cases hr
-  obtain ⟨e1, e2, _, _⟩ := approval_unique h ha hb
+  obtain ⟨e1, e2, _, e4⟩ := approval_unique h ha hb
   simp only [codeOf, Code.mk.injEq, name.injEq, Name.challenge.injEq] at e2
-  exact ⟨e2.2.2.1, e2.2.1, e2.1, e1⟩
+  obtain ⟨hq, hm, ho, _⟩ := e2
+  subst ho
+  exact ⟨rfl, hm, request_inj hq e4, e1⟩
 
 /-! ### What the attacker cannot learn -/
 
@@ -394,7 +426,7 @@ def Hidden (t : Run) (n : Name) : Msg → Prop
   | .kdf a b => Hidden t n a ∧ Hidden t n b
   | .sealed k a p => Hidden t n a ∧ Hidden t n p ∧ (Hidden t n k ∨
       ∃ i k' c kem commitment, .approve i k' c kem commitment ∈ t ∧
-        Msg.sealed k a p = answerSealed c k' (machineMessage c kem commitment) kem (.sealing i))
+        Msg.sealed k a p = answerSealed c k' commitment (machineMessage c kem commitment) kem (.sealing i))
   | _ => True
 
 theorem Hidden.cons : ∀ {x}, Hidden t n x → Hidden (e :: t) n x := by
@@ -440,7 +472,9 @@ theorem Kept.not_attacker (h : Kept t n) : ∀ i, n ≠ .attacker i := by
 theorem Kept.not_challenge (h : Kept t n) : ∀ i, .challenge i ≠ n := by
   rcases h with ⟨o, rfl, _⟩ | ⟨o, rfl, _⟩ <;> intro i h <;> cases h
 
-theorem hidden_request (q : Request) : Hidden t n q.msg := by cases q <;> trivial
+theorem hidden_request (q : Kind) : Hidden t n q.msg := by cases q <;> trivial
+
+theorem hidden_about (q : Kind) : Hidden t n (about q x) := by cases q <;> trivial
 
 theorem reach_hidden (h : Reach bad t) : Kept t n → ∀ x, Sent t x → Hidden t n x := by
   induction h with
@@ -450,13 +484,13 @@ theorem reach_hidden (h : Reach bad t) : Kept t n → ∀ x, Sent t x → Hidden
     rcases sent_cons.1 hx with hx | hx
     · subst hx
       have hc : Hidden (.offer o m q :: t) n (commitmentOf o q) := by cases q <;> trivial
-      exact ⟨trivial, trivial, hc, trivial, hidden_request q, trivial, hk.not_challenge o, trivial, hc⟩
+      exact ⟨trivial, trivial, hc, trivial, hidden_request q.kind, trivial, hk.not_challenge o, trivial, hc⟩
     · exact (ih hk.tail x hx).cons
   | @codeSeen t o m q _ _ ih =>
     intro hk x hx
     rcases sent_cons.1 hx with hx | hx
     · subst hx
-      refine ⟨hidden_request q, trivial, hk.not_challenge o, ?_⟩
+      refine ⟨hidden_request q.kind, trivial, hk.not_challenge o, ?_⟩
       rcases hk with ⟨o', rfl, g⟩ | ⟨o', rfl, _⟩
       · intro h; cases h; exact g m q (List.mem_cons_self ..)
       · intro h; cases h
@@ -471,7 +505,7 @@ theorem reach_hidden (h : Reach bad t) : Kept t n → ∀ x, Sent t x → Hidden
         rcases hcode with ⟨o, m, q, _, rfl⟩ | d
         · exact hk.not_challenge o
         · exact (up d).2.2.1
-      exact ⟨trivial, up hmsg, ⟨trivial, trivial, hidden_request _, trivial, trivial, hc, trivial⟩,
+      exact ⟨trivial, up hmsg, ⟨trivial, trivial, hidden_request _, trivial, trivial, hc, hidden_about _, trivial⟩,
         .inr ⟨a, k, c, kem, com, List.mem_cons_self .., rfl⟩⟩
     · exact (ih hk.tail x hx).cons
   | @accept t o m q k r _ _ _ _ _ ih =>
@@ -483,6 +517,7 @@ theorem reach_hidden (h : Reach bad t) : Kept t n → ∀ x, Sent t x → Hidden
         rcases hk with ⟨o', rfl, _⟩ | ⟨o', rfl, g⟩
         · intro h; cases h
         · intro h; cases h; exact g _ _ _ (List.mem_cons_self ..)
+      · exact hx.elim
     · exact (ih hk.tail x hx).cons
   | spoil _ _ _ ih | confirm _ _ _ _ _ _ ih =>
     intro hk x hx
@@ -524,7 +559,7 @@ theorem reach_mem_confirm (h : Reach bad t) (hc : .confirm o m k a ∈ t) :
     rcases List.mem_cons.1 hc with hc | hc
     · cases hc
       simp only [digits, phoneStatement, transcript, pair.injEq, digest.injEq, publicKey.injEq] at hd
-      obtain ⟨_, ⟨_, _, _, hkey, _, _, hcode, _⟩, _⟩ := hd
+      obtain ⟨_, ⟨_, _, _, hkey, _, _, _, hcode, _⟩, _⟩ := hd
       subst hkey
       exact ⟨c, kem, com, List.mem_cons_of_mem _ hap, (code_inj hcode).symm⟩
     · obtain ⟨c, kem, com, h1, h2⟩ := ih hc
@@ -554,22 +589,36 @@ theorem added_phone_is_own (h : Reach bad t) (hc : .confirm o m k a ∈ t) :
   obtain ⟨c, kem, com, ha, rfl⟩ := reach_mem_confirm h hc
   exact ⟨approver_honest h ha, kem, com, ha⟩
 
-/-- **The whole of it.** A machine signs somebody in only when the holder of a phone that was added to it,
-with the digits compared, has approved signing in to that machine, for the very code it showed. Nothing
-is assumed about who read the codes or which other phones and machines the attacker owns. -/
-theorem signed_in_was_approved (h : Reach bad t) (ha : .accept o m .signIn k r ∈ t) :
-    ∃ a, .approve a k (codeOf o m .signIn) (.offer o) (commitmentOf o .signIn) ∈ t := by
+/-- **The whole of it.** Unless it is adding a phone, a machine takes an answer only when the holder of a
+phone that was added to it, with the digits compared, has approved that request at that machine, for the very
+code it showed. Nothing is assumed about who read the codes or which other phones and machines the
+attacker owns. -/
+theorem taken_was_approved (h : Reach bad t) (ha : .accept o m q k r ∈ t) (hq : q ≠ .enrol) :
+    ∃ a, .approve a k (codeOf o m q) (.offer o) (commitmentOf o q) ∈ t := by
   obtain ⟨s, hs, _, _, _, _, hc⟩ := reach_mem_accept h ha
-  obtain ⟨o', a, hc⟩ := hc rfl
+  obtain ⟨o', a, hc⟩ := hc hq
   obtain ⟨b, hb, _⟩ := accepted_was_approved h ha (added_phone_is_own hs hc).1
   exact ⟨b, hb⟩
 
-/-! ### The model is not empty: a phone can be added and then sign in -/
+/-- Signing in. -/
+theorem signed_in_was_approved (h : Reach bad t) (ha : .accept o m .signIn k r ∈ t) :
+    ∃ a, .approve a k (codeOf o m .signIn) (.offer o) (commitmentOf o .signIn) ∈ t :=
+  taken_was_approved h ha (by intro h; cases h)
 
-theorem sign_in_happens (m k : Key) (hk : ¬ bad k) : ∃ t r, Reach bad t ∧ .accept 1 m .signIn k r ∈ t := by
+/-- **PH-O6.** A machine opens a site only when the holder of an added phone approved opening a site at that
+machine, for that code, and was shown that very site. -/
+theorem opened_was_approved (h : Reach bad t) (ha : .accept o m (.openSite site) k r ∈ t) :
+    ∃ a, .approve a k { request := .openSite, machine := m, challenge := name (.challenge o), secret := name (.secret o) }
+      (.offer o) (tag site) ∈ t :=
+  taken_was_approved h ha (by intro h; cases h)
+
+/-! ### The model is not empty: a phone can be added, then sign in or open a site -/
+
+theorem request_happens (m k : Key) (hk : ¬ bad k) (q : Request) :
+    ∃ t r, Reach bad t ∧ .accept 1 m q k r ∈ t := by
   have step : ∀ {t : Run} (o : Nat) (q : Request), Reach bad t → (∀ m' q', .offer o m' q' ∉ t) →
       (∀ k' c' e' m', .approve o k' c' e' m' ∉ t) → ¬ Used t o →
-      (q = .signIn → ∃ o' a, .confirm o' m k a ∈ t) →
+      (q ≠ .enrol → ∃ o' a, .confirm o' m k a ∈ t) →
       Reach bad (.accept o m q k (.sealing o) ::
         .approve o k (codeOf o m q) (.offer o) (commitmentOf o q) :: .offer o m q :: t) := by
     intro t o q h f1 f2 f3 hc
@@ -585,10 +634,17 @@ theorem sign_in_happens (m k : Key) (hk : ¬ bad k) : ∃ t r, Reach bad t ∧ .
     · intro hq
       obtain ⟨o', a, x⟩ := hc hq
       exact ⟨o', a, by simp [x]⟩
-  have h1 := step 0 .enrol .start (by simp) (by simp) (by simp [Used]) (by intro h; cases h)
+  have h1 := step 0 .enrol .start (by simp) (by simp) (by simp [Used]) (fun h => absurd rfl h)
   have h2 := Reach.confirm (n := .reveal 0) h1 (List.mem_cons_self ..)
     (List.mem_cons_of_mem _ (List.mem_cons_self ..)) rfl rfl rfl
-  have h3 := step 1 .signIn h2 (by simp) (by simp) (by simp [Used]) (fun _ => ⟨0, 0, List.mem_cons_self ..⟩)
+  have h3 := step 1 q h2 (by simp) (by simp) (by simp [Used]) (fun _ => ⟨0, 0, List.mem_cons_self ..⟩)
   exact ⟨_, _, h3, List.mem_cons_self ..⟩
+
+theorem sign_in_happens (m k : Key) (hk : ¬ bad k) : ∃ t r, Reach bad t ∧ .accept 1 m .signIn k r ∈ t :=
+  request_happens m k hk _
+
+theorem opening_happens (m k : Key) (hk : ¬ bad k) (site : Nat) :
+    ∃ t r, Reach bad t ∧ .accept 1 m (.openSite site) k r ∈ t :=
+  request_happens m k hk _
 
 end CapstanVerification.PhoneSignin

@@ -12,6 +12,7 @@ It checks, in every run:
   O1  M signs P in only if P approved "sign in to M" for the very code M is showing;
   O2  M accepts at most one answer for a code, and one approval signs in at most once;
   O3  when the attacker never saw a code, M takes no answer to it that P did not make for it;
+  O6  M opens a site only if P approved opening that very site at M, for that code;
   O5  when P's digits and M's digits are the same, the phone M is adding is P's.
 O4 (no run with fewer factors) needs no search: there is no request or message that asks for one.
 
@@ -41,6 +42,10 @@ def transcript(code, m1, ct, weak):
 
 def statement(code, pid, m1, ct, weak):
     kind, mid, challenge, _secret = code
+    about = m1[1] if kind == "open" else None
+    if "site left out of every signature and seal" in weak:
+        about = None
+        m1 = (m1[0], None, None)
     if "no challenge or transcript" in weak:
         challenge, tr = None, None
     else:
@@ -49,10 +54,12 @@ def statement(code, pid, m1, ct, weak):
         kind, tr = None, None
     if "machine not signed" in weak:
         mid, tr = None, None
-    return (kind, mid, pid, challenge, tr)
+    return (kind, mid, pid, challenge, about, tr)
 
 
-def machine_statement(code, kem, commit):
+def machine_statement(code, kem, commit, weak=frozenset()):
+    if code[0] == "open" and "site left out of every signature and seal" in weak:
+        commit = None
     return code[:3] + (kem, commit)
 
 
@@ -83,11 +90,11 @@ def search(weak=frozenset(), seen=True):
         # M shows a new code, which closes the last one.
         if len(offers) < OFFERS:
             i = len(offers)
-            for kind in ("signin", "enrol"):
+            for kind in ("signin", "enrol", "open"):
                 code = (kind, "M", "n%d" % i, "s%d" % i)
-                commit = "h(r%d)" % i if kind == "enrol" else None
+                commit = {"signin": None, "enrol": "h(r%d)" % i, "open": "site a"}[kind]
                 kem = "k%d" % i
-                m1 = (kem, commit, ("M signs", machine_statement(code, kem, commit)))
+                m1 = (kem, commit, ("M signs", machine_statement(code, kem, commit, weak)))
                 go((offers + ((code, m1),), i, approvals, signed_in))
 
         # P approves a request. Its code and message are whatever the attacker can put together, or
@@ -106,7 +113,7 @@ def search(weak=frozenset(), seen=True):
         code, m1 = offers[open_]
         for ct, sealed, source in answers(offers, open_, approvals, weak, seen):
             key, aad, (pid, sig) = sealed
-            if ct[1] != m1[0] or key != key_of(ct, code, weak) or aad != m1:
+            if ct[1] != m1[0] or key != key_of(ct, code, weak) or (aad != m1 and "site left out of every signature and seal" not in weak):
                 continue            # it does not open, and M's state is unchanged
             after = open_ if "code works more than once" in weak else None
             good = sig == ("phone signs", pid, statement(code, pid, m1, ct, weak))
@@ -115,12 +122,14 @@ def search(weak=frozenset(), seen=True):
             if not good:
                 go((offers, after, approvals, signed_in))
                 continue
-            if code[0] == "signin":
+            if code[0] in ("signin", "open"):
                 if pid != p_at_m:
                     go((offers, after, approvals, signed_in))   # Q, or P's key for E: not enrolled
                     continue
                 if not any(a[0] == code for a in approvals):
                     raise Attack("O1: M signed P in without P approving this code")
+                if code[0] == "open" and not any(a[0] == code and a[1][1] == m1[1] for a in approvals):
+                    raise Attack("O6: M opened a site that P was not shown")
                 if code in signed_in:
                     raise Attack("O2: one code signed in twice")
                 go((offers, after, approvals, signed_in + (code,)))
@@ -139,6 +148,8 @@ def phone_inputs(offers, seen, weak):
     """Every code and message that P would accept: M's signature is on it, or it names E."""
     for code, m1 in offers:
         yield code, m1
+        if code[0] == "open" and "site left out of every signature and seal" in weak:
+            yield code, (m1[0], "site b", m1[2])
         if "machine's message not signed" in weak:
             yield code, ("ke",) + m1[1:]
         yield code[:3] + ("sa",), m1    # swapping in a secret of its own needs no knowledge
@@ -149,8 +160,8 @@ def phone_inputs(offers, seen, weak):
     nonces = ["na"] + ["n%d" % i for i in range(n)]
     secrets = ["sa"] + (["s%d" % i for i in range(n)] if seen else [])
     kems = ["ke"] + ["k%d" % i for i in range(n)]
-    for kind, c, s, k in itertools.product(("signin", "enrol"), nonces, secrets, kems):
-        commits = [None] if kind == "signin" else ["h(ra)"] + ["h(r%d)" % i for i in range(n)]
+    for kind, c, s, k in itertools.product(("signin", "enrol", "open"), nonces, secrets, kems):
+        commits = {"signin": [None], "enrol": ["h(ra)"] + ["h(r%d)" % i for i in range(n)], "open": ["site a", "site b"]}[kind]
         for commit in commits:
             code = (kind, "E", c, s)
             yield code, (k, commit, ("E signs", machine_statement(code, k, commit)))
@@ -185,6 +196,7 @@ WEAKER = [
     ({"one phone key for all machines", "machine not signed"}, True, "O1"),
     ({"code not in the session key"}, False, "O3"),
     ({"digits without the statement"}, True, "O5"),
+    ({"site left out of every signature and seal"}, True, "O6"),
 ]
 
 

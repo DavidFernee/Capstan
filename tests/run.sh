@@ -2710,6 +2710,19 @@ if "$C" build --strict -o "$tmp/phone_forged.c" "${SCHOONER_PHONE[@]}" "$ROOT/te
 elif grep -q 'CAP-PRIVATE.*PhoneSignedIn may be constructed only within its defining module' "$tmp/log"; then
   ok "schooner phone sign-in: a program cannot make its own proof of sign-in (does not compile)"
 else bad "schooner phone sign-in" "$(tail -5 "$tmp/log")"; fi
+SCHOONER_APPROVER=("${SCHOONER_PHONE[@]}" "$ROOT/lib/schooner/approver.cap")
+if "$C" test --strict -o "$tmp/approver.c" "${SCHOONER_APPROVER[@]}" "$ROOT/tests/schooner/approver_test.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $WFLAGS "$tmp/approver.c" -o "$tmp/approver" >>"$tmp/log" 2>&1 && "$tmp/approver" >>"$tmp/log" 2>&1; then
+  ok "schooner approver: an administrator's phone opens the one site shown, once; a taken-over desktop gets no approval"
+else bad "schooner approver" "$(tail -5 "$tmp/log")"; fi
+if "$CC" $PSAN "$tmp/approver.c" -o "$tmp/approver_san" >"$tmp/log" 2>&1 && "$tmp/approver_san" >>"$tmp/log" 2>&1; then
+  ok "schooner approver under UBSan (trap mode): no traps"
+else bad "schooner approver (sanitizers)" "$(tail -5 "$tmp/log")"; fi
+if "$C" build --strict -o "$tmp/approver_forged.c" "${SCHOONER_APPROVER[@]}" "$ROOT/tests/schooner/forged_grant.cap" >"$tmp/log" 2>&1; then
+  bad "schooner approver" "a program made its own approval"
+elif grep -q 'CAP-PRIVATE.*ApproverGrant may be constructed only within its defining module' "$tmp/log"; then
+  ok "schooner approver: a program cannot make its own approval (does not compile)"
+else bad "schooner approver" "$(tail -5 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/schooner/phone_model.py" 2>&1)"; then ok "schooner phone sign-in, attack search on a model: $out"; else bad "schooner phone sign-in (attack search)" "$out"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
