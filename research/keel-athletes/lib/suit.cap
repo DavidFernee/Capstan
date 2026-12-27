@@ -23,7 +23,9 @@ int suit_scoop_(int h){return 64*whole_root_(m_clamp((h+80)*1000000/76,0,1000000
 int suit_split_(int h){if(h< -140){return -60;}return 64-rise_(-h,0,128)*64/1000;}
 int suit_edge_(int which,int h,int bust){if(which==0){return suit_front_(h,bust);}if(which==1){return suit_back_(h);}if(which==2){return suit_scoop_(h);}return suit_split_(h);}
 // How far x and h are from an edge, 1/32 mm: the nearest place on it within 72 mm up or down is looked for, since it runs aslant. Less than nought nearer the middle than the edge is.
-int from_edge_(int which,int x,int h,int bust,int per){int best=1<<30;for(int k=-24;k<=24;k+=1){int g=h+k*3;if(which==2&&g< -80){continue;}int d=x-suit_edge_(which,g,bust)*per;int up=k*3*per;best=m_min(best,d*d+up*up);}int far=whole_root_(best);if(x<suit_edge_(which,h,bust)*per){return -far;}return far;}
+// The edge is taken as straight from each 3 mm of height to the next: under an arm it runs nearly level, and from its corners alone the cloth came out scalloped.
+int from_edge_(int which,int x,int h,int bust,int per){int best=1<<30;int px=0;int py=0;bool had=false;for(int k=-24;k<=24;k+=1){int g=h+k*3;if(which==2&&g< -80){continue;}int ex=suit_edge_(which,g,bust)*per-x;int ey=k*3*per;best=m_min(best,ex*ex+ey*ey);
+        if(had){int ux=ex-px;int uy=ey-py;int long=ux*ux+uy*uy;int t=m_clamp(-(px*ux+py*uy)*1024/long,0,1024);int cx=px+ux*t/1024;int cy=py+uy*t/1024;best=m_min(best,cx*cx+cy*cy);}px=ex;py=ey;had=true;}int far=whole_root_(best);if(x<suit_edge_(which,h,bust)*per){return -far;}return far;}
 export int suit_top_(Rig r,int sy,int bust,P3 p,int per){P3 q=r.chest.back(p);int h=(q.y-sy)/per;int x=m_abs(q.x);int far=70*per;
     int f=from_edge_(0,x,h,bust,per);if(h> -80){f=m_max(f,-from_edge_(2,x,h,bust,per));}
     int k=from_edge_(1,x,h,bust,per);if(h> -140){k=m_max(k,-from_edge_(3,x,h,bust,per));}
