@@ -8,10 +8,13 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 ## How it works
 
 1. **Bake, once** (`programs/bake.cap`, `programs/plan.cap`, about 3 minutes). Writes down the dancer at rest, how each corner of her looks, what her breath, muscles and face change, and the stage.
-2. **Pack, once** (`web/pack.py`, about 40 seconds). Turns that into numbers a graphics chip reads. Only corners that are drawn are kept: 127,633 of 657,796, within 0.1 mm of the whole. The skin at her shoulders is drawn smooth by 140 passes in the
+2. **Pack, once** (`web/pack.py`, about 40 seconds). Turns that into numbers a graphics chip reads. Only corners that are drawn are kept: 147,437, within 0.1 mm of the whole. The skin at her shoulders is drawn smooth by 140 passes in the
    film; each corner's place after them is a sum over her bones whose terms never change, so they are worked out here and the page does it in one step.
 3. **Every picture.** Capstan, compiled to WebAssembly (`programs/live_web.cap`), works out where her bones are, her face and her skirt. The chip (`web/shaders.js`, WebGPU) then moves her skin, draws eight shadows, passes light from one part of her to
    another, lights net and feathers corner by corner, and draws the picture.
+4. **Shoulder blades** (`web/blades.py`, `web/blades.js`). `keel-swan`'s `lib/blade` raises her skin by a height that changes as a blade slides. That is packed as 20 fixed shapes a side, and each picture finds how much of each from the blade's height at
+   60 places: within 0.22 mm for 99 corners in 100. **Creases** at a bent knee, hip or elbow are among what gives, and the coarser cuts of her skin keep the corners that anything there moves; without that the knees had jagged steps.
+5. **Paint.** Lips and the black round her eyes are laid on dot by dot, as the film does. Laid on at the corners they had ragged edges.
 
 `programs/score_web.cap` is `keel-stave`'s own reader for the page. A fault in a score is told by its line, in the reader's words.
 
@@ -25,18 +28,19 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 
 ## Checks
 
-- `web/check.py FOLDER posed.bin` holds the skin the chip moved against Capstan's own. On 27 December, at 20 s: half of her corners within 0.04 mm and all but one in a hundred within 0.1 mm, except neck and shoulders: 0.2 mm for half of them, 1.1 mm for 99 in 100.
+- `web/check.py FOLDER posed.bin` holds the skin the chip moved against Capstan's own. On 27 December, at 20 s: half of her corners within 0.04 mm and all but one in a hundred within 0.1 mm, except neck and shoulders (0.2 mm for half of them, 1.0 mm for 99 in 100) and the bodice's edge at the armpit (2 mm at most).
 - `programs/rules.cap [mend]` counts joints past their limits, limbs in each other and sudden changes, as written or as the page draws it. The Dying Swan, 8,676 moments: none with a limb in another.
 - `programs/through.cap` counts limbs through the skirt's sheet, its layers and its feathers.
 - Light, held against the film's own frames in two poses at 960 by 540: 4.2 and 6.3 apart of 255, dot for dot.
 
 ## What is wrong
 
-- **Her legs come through the net** in 63 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. All of them are the last fold on the floor, in the crease between belly and thigh. Her hands touch the net in 18, where they rest on it.
+- **Her legs come through the net** in 65 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. All of them are the last fold on the floor, in the crease between belly and thigh. Her hands touch the net in 23, where they rest on it. The satin edge of her bodice touches feathers in 57, all in that same fold.
 - **In typed scores** her low arms are laid over the skirt when a score is read (`keel-swan`'s `lib/low_arms.cap`), about 2 ms for each moment of the dance. Over thirteen scores, 2,232 pictures at five a second, hands are in the net in 8, all in the deep bend of `plies` at 22 s, and a leg in 4.
 - A leg lifted high tips the whole skirt, as a stiff tutu does: 26 to 41 cm up at the hem on that side, and up to 11 cm down on the other.
 - **Her feet pass through each other** in some small steps of typed scores: `getting-about`, 30 of 951 moments.
-- Against the film: feathers are crisper, lips paler, lashes heavier, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
+- Her skin was made before the shared hand's tearing between spread fingers was mended.
+- Against the film: feathers are crisper, lashes heavier, the black at the corner of her eyes broken in places, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
 - A typed score is kept to what a body can do (`keel-athletes`' `lib/recording.cap`, then `lib/limits.cap` at each step), so no limb goes through another by more than 12 mm. Where a score sends one foot through the other leg, as `getting-about` does, the leg is moved aside in one step, and that shows as a jerk of up to 28 cm. The score reader has to choose another way for the foot.
 - Speed: 113.6 ms a picture on a MacBook Pro with an Apple chip at 1496 by 1104 on 26 December, before most of the work above. Not measured there since.
 - The page needs WebGPU: recent Chrome, Edge or Safari.

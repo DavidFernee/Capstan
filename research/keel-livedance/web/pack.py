@@ -1,7 +1,7 @@
 """Packs what Capstan wrote down of the dancer (programs/bake, programs/plan) for the page: numbers as a graphics chip reads them, and coarser cuts of her for far off and for shadows.
       python3 -I pack.py FOLDER OUT       writes OUT/her-1.bin and her-2.bin (one row of numbers in two halves, each gzip), OUT/cloth.webp, OUT/boards.webp; and FOLDER/order.npy, which of her corners went where, for the check"""
 import sys, os, json, gzip, ctypes; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import numpy as np, meshoptimizer as mo, kept
+import numpy as np, meshoptimizer as mo, kept, blades
 from PIL import Image
 from meshoptimizer import simplifier
 SKIN, EYE, HAIR, NET, FEATHER, SATIN, TIGHT, BODICE, SHOE = 1, 2, 3, 42, 43, 44, 45, 46, 50
@@ -25,19 +25,26 @@ def threads(pos, grain, tri):
     t = np.cross(np.cross(e1, e2), e2 * d1 - e1 * d2); t /= np.maximum(np.linalg.norm(t, axis=1), 1e-9)[:, None]; o = np.zeros_like(p)
     for k in range(3): np.add.at(o, tri[:, k], t)
     o[np.linalg.norm(o, axis=1) < 1e-6] = (1, 0, 0); return o
-WEIGHTS = np.array([9.] * 3 + [60.] * 3 + [9.] * 3, np.float32)       # how far wrong a slope, a colour or the bones followed may go before it counts as much as a place a whole step out
+HEAD_ = 2; WEIGHTS = np.array([9.] * 3 + [60.] * 3 + [9.] * 3, np.float32)       # how far wrong a slope, a colour or the bones followed may go before it counts as much as a place a whole step out
 def follows(bone, share):
     """Three numbers that change where the bones a corner follows change, so that the coarser cuts keep corners at her joints."""
     k = np.random.default_rng(1).normal(size=(256, 3)); return (k[bone] * (share / 1024)[:, :, None]).sum(1)
+def bends(gives, n, new):
+    """The same for what gives: where a fold or a muscle begins to move her, as three numbers in 1/32 mm and three of slope, each thing pulling its own way."""
+    k = np.random.default_rng(2).normal(size=(256, 1)); o = np.zeros((n, 6), np.float32)
+    for i, e in gives:
+        v = new[e[:, 0] // 3]; ok = v >= 0; np.add.at(o, v[ok], (e[ok, 1:7] * k[i] * (.6 / 16, .6 / 16, .6 / 16, .6 / 16384, .6 / 16384, .6 / 16384)).astype(np.float32))
+    return o
 # Spots: a few thousand places that stand for all of her when light is passed from one part to another. Places finer than these share the light of the four nearest.
 UNDER = (TIGHT, SHOE)                                                             # what hangs below the skirt, which it keeps apart from the rest
 def spots(items, V, order, meta):
     from scipy.spatial import cKDTree
     put = []; near = np.zeros((len(V), 3), np.uint32); tops = {}; sizes = {}
+    legs = max((it for it in meta['items'] if it['matter'] == TIGHT), key=lambda it: np.ptp(items[it['i']]['pos'][:, 1]))['i']      # her other tights are close clothes under these and under the bodice
     for it in meta['items']:
         t = items[it['i']]; k = slice(it['base'], it['base'] + it['n']); old = order[k, 1]; p = t['pos'].astype(float); n = t['nor'] / 16384; tri = t['tri']; sizes[it['i']] = np.ptp(p, 0).max(); area = np.zeros(len(p)); w = np.linalg.norm(np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]), axis=1) / 6
         for c in range(3): np.add.at(area, tri[:, c], w)
-        hidden = it['i'] in (19, 20); small = it['n'] < 14000 or it['matter'] in (FEATHER, HAIR, EYE)
+        hidden = it['matter'] == TIGHT and it['i'] != legs; small = it['n'] < 14000 or it['matter'] in (FEATHER, HAIR, EYE)
         if hidden or small: continue
         cell = np.where(p[:, 1] > 1520 * 32, 13, 30) * 32. if it['matter'] == SKIN and sizes[it['i']] < 330 * 32 else np.full(len(p), 32 * 32.); cell = np.full(len(p), 13 * 32.) if it['matter'] == SKIN and sizes[it['i']] < 230 * 32 else cell
         key = np.c_[np.floor(p / cell[:, None]).astype(np.int64), (n > 0).astype(np.int64)]; _, of = np.unique(key[old], axis=0, return_inverse=True); of = of.reshape(-1); m = of.max() + 1; a = np.bincount(of, area[old], m); mid = np.stack([np.bincount(of, p[old, c] * area[old], m) for c in range(3)], 1) / np.maximum(a, 1e-9)[:, None]
@@ -97,7 +104,11 @@ def thinned(p, begin, end, mm):
         first = np.cumsum(n) - n; most = np.maximum.reduceat(e, first); hit = np.flatnonzero(e == np.repeat(most, n)); own = np.repeat(np.arange(len(a)), n)[hit]; _, u = np.unique(own, return_index=True); at = i[hit[u]]; far = most > mm * mm; keep[at[far]] = True; a, b = np.r_[a[far], at[far]], np.r_[at[far], b[far]]
     return keep
 def main(folder, out):
-    os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; meta = dict(bones=len(kept.moment(folder)['moves']), mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
+    os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; m = kept.moment(folder); ways = blades.Ways(kept.blades(folder)); AIRY = len(m['by']) - 18; meta = dict(things=AIRY, blades=ways.page(), bones=len(m['moves']), mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
+    # What bare skin has learnt of a bent elbow is let go, as lib/supple's `elbows_unlearnt` has it: the last two of each side's folds, before a breath and the 16 creases.
+    for t in items:
+        if t['parts'][0, 0] == SKIN and len(t['gives']):
+            for k in (AIRY - 34, AIRY - 35, AIRY - 18, AIRY - 19): t['gives'][k] = t['gives'][k][:0]
     V = []; order = []; base = 0; gives = []; learn_of = []; learn = []; who_all = []; ring = []; first = [0]; part_w = []; edge_total = 0; cuts = {k: [] for k in range(4)}; learnt = {l[0]: l for l in d['learnt']}
     for i, t in enumerate(items):
         if i == HAIR_ITEM: continue
@@ -113,14 +124,18 @@ def main(folder, out):
         if matter[0] == BODICE: g = two(grain[:, 0], grain[:, 1] - 80000)
         if matter[0] == EYE: g = two(grain[:, 0] + 1024, grain[:, 1] + 1024 + 32768 * (grain[:, 2] < 0))
         if matter[0] == FEATHER: g = (np.clip(grain[:, 0], 0, 1023) | np.clip(grain[:, 1] + 1000, 0, 2047) << 10 | (grain[:, 2] & 2047) << 21).astype(np.uint32)
+        # Lips and black round the eyes are laid on where they are looked at, not at the corners (keel-swan's lib/limelight), so that their edges stay sharp.
+        paint = np.zeros((n, 2))
+        if matter[0] == SKIN: head_ = np.zeros(n0, bool); head_[t['tri'][(t['parts'][t['of'], 3] - 1) % 32 == HEAD_]] = True; paint = np.clip(grain[:, 1:3], 0, 2000) * [1, 1]; paint[~head_[old], 0] = 0; g = two(paint[:, 0].astype(int), paint[:, 1].astype(int)); g[kind != 1] = 0
         if matter[0] == SHOE and seed == 0: g = octa(threads(pos, grain, tri))
         c, r = looks_packed(l); s = share; packed = np.stack([two(pos[:, 0], pos[:, 1] - MID), two(pos[:, 2], kind | i << 8), octa(nor), (bone[:, 0] | bone[:, 1] << 8 | bone[:, 2] << 16 | bone[:, 3] << 24).astype(np.uint32),
             (np.minimum(s[:, 1], 1023) | np.minimum(s[:, 2], 1023) << 10 | np.minimum(s[:, 3], 1023) << 20).astype(np.uint32), c, r, g], 1); V.append(packed); order.append(np.stack([np.full(n, i), old], 1))
-        # What gives: which corner, how far, how its slope changes, by what. A breath in is thing 91.
-        for k, e in enumerate(t['gives']):
+        # What gives: which corner, how far, how its slope changes, by what. After what Capstan tells come a breath in, the shapes of her shoulder blades, and what is there always.
+        slid = ways.gives(t['over'], t['nor']); several = [(AIRY + 1 + k, slid[slid[:, 7] == k][:, :7]) for k in range(blades.SHAPES * 2 + 1)]
+        for k, e in [*enumerate(t['gives']), *several]:
             if len(e): v = new[e[:, 0] // 3]; ok = (v >= 0) & ((np.abs(e[:, 1:4]).max(1) >= 6) | (np.abs(e[:, 4:]).max(1) >= 60)); gives.append(np.concatenate([(v[ok] + base)[:, None], e[ok, 1:], np.full((ok.sum(), 1), k)], 1))
         e = more[i]['airy']
-        if len(e): v = new[e[:, 0]]; ok = v >= 0; gives.append(np.concatenate([(v[ok] + base)[:, None], e[ok, 1:] * 16, np.zeros((ok.sum(), 3), int), np.full((ok.sum(), 1), 91)], 1))
+        if len(e): v = new[e[:, 0]]; ok = v >= 0; gives.append(np.concatenate([(v[ok] + base)[:, None], e[ok, 1:] * 16, np.zeros((ok.sum(), 3), int), np.full((ok.sum(), 1), AIRY)], 1))
         if i in learnt:
             _, who, about, by = learnt[i]; v = new[who]; ok = (v >= 0) & (np.abs(by).max((0, 2)) > 0); rows = by.transpose(1, 0, 2)[ok].reshape(-1, 30); learn_of.append(np.stack([v[ok] + base, about[ok]], 1)); learn.append(rows)
         # Shoulders: each corner drawn smooth, with the two others of every triangle it is in, the right way round.
@@ -130,10 +145,10 @@ def main(folder, out):
             who_all.append(who + base); part_w.append(w[who]); ring.append(e[:, 1:] + base); first.extend((np.cumsum(count) + edge_total).tolist()); edge_total += len(e)
         # Coarser cuts of the same corners: within 0.1, 0.2, 0.7 and 2.5 mm. Only corners that one of these keeps are sent.
         whole = tri.reshape(-1); f = np.ascontiguousarray(pos.astype(np.float32)); thin = matter[0] in (FEATHER, HAIR)
-        marks = np.ascontiguousarray(np.concatenate([nor / 16384, np.sqrt(np.maximum(l[:, :3], 0) / 4096), follows(bone, share)], 1).astype(np.float32))
+        marks = np.ascontiguousarray(np.concatenate([nor / 16384, np.sqrt(np.maximum(l[:, :3], 0) / 4096), follows(bone, share), paint / 1000, bends([*enumerate(t['gives']), *several], n, new)], 1).astype(np.float32))
         for k, mm in ((0, .1), (1, .2), (2, .7), (3, 2.5)):
             if thin: cuts[k].append(whole + base); continue
-            o = np.zeros(whole.size, np.uint32); got = int(mo.simplify_with_attributes(o, whole.astype(np.uint32), f, marks, (WEIGHTS * mm * 32 / np.ptp(pos, 0).max()).astype(np.float32), target_index_count=12, target_error=mm * 32, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, n); cuts[k].append(o2 + base)
+            o = np.zeros(whole.size, np.uint32); got = int(mo.simplify_with_attributes(o, whole.astype(np.uint32), f, marks, (np.r_[WEIGHTS * mm * 32, [40. * mm * 32] * 2, [1.] * 3, [9. * mm * 32] * 3] / np.ptp(pos, 0).max()).astype(np.float32), target_index_count=12, target_error=mm * 32, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, n); cuts[k].append(o2 + base)
         meta['items'].append(dict(i=i, matter=int(matter[0]), base=base, n=n, cuts=[int(cuts[k][-1].size) for k in range(4)])); base += n
     V = np.concatenate(V); order = np.concatenate(order); G = np.concatenate(gives); cuts = [np.concatenate(cuts[k]).astype(np.int64) for k in range(4)]; lof = np.concatenate(learn_of); learn = np.concatenate(learn)
     spot, by = spots(items, V, order, meta); G, first, extra, tilt, bones, soft_ = eased(V, order, items, G, np.concatenate(who_all), np.concatenate(part_w), np.array(first), np.concatenate(ring).astype(np.int64), cuts, spot[:, 4])

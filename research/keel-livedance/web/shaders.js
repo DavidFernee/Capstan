@@ -8,8 +8,8 @@ fn octa(n0: vec3f) -> u32 { let n = n0 / max(abs(n0.x) + abs(n0.y) + abs(n0.z), 
 struct Corner { a: u32, b: u32, nor: u32, bone: u32, share: u32, colour: u32, look: u32, grain: u32 }
 `;
 // ---- carrying her ----
-export const CARRY = (MID) => COMMON + /* wgsl */`
-struct Now { by: array<vec4f, 23>, does: array<vec4f, 2>, eye: array<vec4f, 2>, counts: vec4u }
+export const CARRY = (MID, ROWS) => COMMON + /* wgsl */`
+struct Now { by: array<vec4f, ${ROWS}>, does: array<vec4f, 2>, eye: array<vec4f, 2>, counts: vec4u }
 @group(0) @binding(0) var<uniform> now: Now;
 @group(0) @binding(1) var<storage, read> V: array<Corner>;
 @group(0) @binding(2) var<storage, read> start: array<u32>;
@@ -35,14 +35,14 @@ fn learnt(k: u32, d: u32, c: u32) -> f32 { let i = k * 30u + d * 6u + c; return 
 `;
 // ---- the skin about her shoulders drawn smooth (keel-swan's lib/supple) ----
 // Where a corner of a sheet drawn smooth ends up is a sum over her bones whose terms never change (pack.py's `eased` works them out), so all of it takes one step here.
-export const EASE = COMMON + /* wgsl */`
+export const EASE = (ROWS) => COMMON + /* wgsl */`
 struct Term { more: vec4f, u: vec4f, v: vec4f, u0: vec4f, v0: vec4f }    // for one bone: what to add to the place, two edges of the smooth sheet there, and the same two as it was
 @group(0) @binding(0) var<storage, read> first: array<vec4u>;            // which corner of hers, where its terms begin, where what gives with other bones than its own, and where what gives to its edges
 @group(0) @binding(1) var<storage, read> bone: array<u32>;
 @group(0) @binding(2) var<storage, read> terms: array<Term>;
 @group(0) @binding(3) var<storage, read> bones: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> posed: array<vec4f>;
-@group(0) @binding(5) var<uniform> by: array<vec4f, 23>;
+@group(0) @binding(5) var<uniform> by: array<vec4f, ${ROWS}>;
 @group(0) @binding(6) var<storage, read> gives: array<vec2u>;
 @group(0) @binding(7) var<storage, read> tilts: array<array<vec4u, 2>>;
 @group(0) @binding(8) var<storage, read> V: array<Corner>;
@@ -145,7 +145,7 @@ fn facing(n0: vec3f, p: vec3f, thin: bool) -> vec3f { let v = normalize(F.stood 
 export const DRAW = SEEN + LIGHT + /* wgsl */`
 struct Out { @builtin(position) at: vec4f, @location(0) @interpolate(perspective, centroid) p: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) colour: vec3f, @location(3) @interpolate(perspective, centroid) look: vec4f, @location(4) @interpolate(perspective, centroid) grain: vec3f, @location(5) @interpolate(perspective, centroid) thread: vec3f, @location(6) @interpolate(flat, either) kind: u32, @location(7) @interpolate(perspective, centroid) bounce: vec3f, @location(8) @interpolate(perspective, centroid) rest: vec3f }
 @vertex fn stand(@builtin(vertex_index) i: u32) -> Out { let v = V[i]; let q = posed[i]; var o: Out; o.p = q.xyz; o.n = un_octa(bitcast<u32>(q.w)); o.at = F.eye * vec4f(q.xyz, 1.0); o.colour = un_colour(v.colour); o.look = un_look(v.look); let k = (v.b >> 16u) & 255u; o.kind = k; let a = un16(v.a); o.rest = vec3f(a.x, a.y, un16(v.b).x);
-  if (k == 2u) { let g = un16(v.grain & 0x7FFF7FFFu) - 1024.0; o.grain = vec3f(g, f32(v.grain >> 31u)); } else if (k == 3u) { o.grain = vec3f(f32(v.grain & 1023u), f32((v.grain >> 10u) & 2047u) - 1000.0, f32(v.grain >> 21u)); } else if (k == 5u) { o.grain = vec3f(f32(v.grain & 65535u), f32(v.grain >> 16u), 0.0); } else if (k == 8u) { o.grain = vec3f(f32(v.grain) / 1000.0, 0.0, 0.0); }
+  if (k == 2u) { let g = un16(v.grain & 0x7FFF7FFFu) - 1024.0; o.grain = vec3f(g, f32(v.grain >> 31u)); } else if (k == 3u) { o.grain = vec3f(f32(v.grain & 1023u), f32((v.grain >> 10u) & 2047u) - 1000.0, f32(v.grain >> 21u)); } else if (k == 5u) { o.grain = vec3f(f32(v.grain & 65535u), f32(v.grain >> 16u), 0.0); } else if (k == 8u) { o.grain = vec3f(f32(v.grain) / 1000.0, 0.0, 0.0); } else if (k == 1u) { o.grain = vec3f(un16(v.grain), 0.0); }
   if (k == 6u) { o.thread = un_octa(v.grain); } let b = of_bounce[i]; let w = unpack4x8unorm(b[2]); o.bounce = bounce[b[0] & 65535u].xyz * w.x + bounce[b[0] >> 16u].xyz * w.y + bounce[b[1] & 65535u].xyz * w.z + bounce[b[1] >> 16u].xyz * w.w; if (i >= u32(F.flags.z)) { o.colour = lit[i - u32(F.flags.z)].xyz; if (k == 3u) { o.kind = 9u; } } return o; }
 struct Seen { @location(0) other: vec4f, @location(1) flesh: vec4f, @location(2) skin: vec4f }
 struct Seen_part { @location(0) other: vec4f, @location(1) flesh: vec4f, @location(2) skin: vec4f, @builtin(sample_mask) mask: u32 }
@@ -157,7 +157,9 @@ fn eye_look(g: vec3f) -> Look { var k: Look; k.rough = 0.07; k.shine = 0.0342; v
   if (r > iris) { k.colour = mix(vec3f(1190.0, 1080.0, 990.0), vec3f(1230.0, 760.0, 640.0), clamp((r - iris - 60.0) * 0.003, 0.0, 0.5)); k.colour = mix(k.colour, vec3f(700.0, 650.0, 650.0), clamp((iris + 26.0 - r) * 0.03, 0.0, 0.7)) / 4096.0; }
   else if (r > 56.0) { let a = atan2(g.y, g.x); let v = (hash1(u32(a * 40.0 + 200.0)) * 0.34 + hash1(u32(a * 17.0 + 700.0)) * 0.1 + 0.45 + (r - 56.0) * 0.002) * 1.25; k.colour = c * v; let grey = dot(k.colour, vec3f(1.0 / 3.0)); k.colour = mix(k.colour, vec3f(grey), 0.12) * 0.64 * (1.0 - clamp((r - iris + 44.0) * 0.02, 0.0, 0.64)); } else { k.colour = vec3f(0.005); }
   k.colour *= 1.0 - clamp((g.y - 30.0) * 0.004, 0.0, 0.48); return k; }
-fn worn(i: Out) -> Look { var k: Look; k.colour = i.colour; k.rough = i.look.x; k.shine = i.look.y; k.sheen = i.look.z; k.through = i.look.w; if (i.kind == 1u) { k.through = 0.0; }
+// Lips, and the black round her eyes (keel-swan's lib/limelight, rouged and blacked).
+fn painted_face(k0: Look, g: vec2f) -> Look { var k = k0; let red = select(0.0, clamp(g.x * 1.3 - 200.0, 0.0, 1000.0) / 1000.0, g.x > 0.0); k.colour = mix(k.colour, vec3f(1560.0, 520.0, 520.0) / 4096.0, red * 0.62); k.rough -= red * 0.09; if (g.y > 1000.0) { k.colour = mix(k.colour, vec3f(60.0, 46.0, 44.0) / 4096.0, clamp((g.y - 1000.0) * 0.0013, 0.0, 0.94)); k.rough = 0.52; } return k; }
+fn worn(i: Out) -> Look { var k: Look; k.colour = i.colour; k.rough = i.look.x; k.shine = i.look.y; k.sheen = i.look.z; k.through = i.look.w; if (i.kind == 1u) { k.through = 0.0; k = painted_face(k, i.grain.xy); }
   let fine = max(length(fwidth(i.rest)), 1.0); let one = max(fwidth(i.grain.x), 1.0);
   if (i.kind == 4u) { let near = clamp((24.0 - fine) / 12.0, 0.0, 1.0); let q = i.rest; if (near > 0.0) { let u = fract((q.x + q.z + q.y * 2.0) / 26.0); let w = fract(q.y / 30.0); if (u < 0.346 || w < 0.267) { k.colour *= 1.0 - 0.07 * near; } } }
   if (i.kind == 5u) { let s = abs(fract((i.grain.x + 2048.0) / 4096.0) * 4096.0 - 2048.0); let sewn = select(clamp((34.0 - s) / one + 0.5, 0.0, 1.0) * min(68.0 / one, 1.0), 0.0, one > 1500.0); if (s < 230.0) { k.colour *= 1.04 - (230.0 - s) / 6000.0; } k.colour *= 1.0 - 0.3 * sewn; }
@@ -201,7 +203,7 @@ fn set_lit(i: Set) -> vec3f { let v = normalize(F.stood - i.p); var n = normaliz
   let at = i.at.xy / F.size; let low = textureSampleLevel(mirror, even, at, 4.0); let up = low.w; let wide = up * 0.13 / max(distance(F.stood, i.p) + up, 0.5) / F.dot_ * 0.5; let seen = textureSampleLevel(mirror, even, at, clamp(log2(max(wide, 1.0)), 0.0, 6.0)).xyz;
   o.other = vec4f((broad + F.glow) * k.colour + gleam + seen * fr, 1.0); return o; }
 // The same, seen in the floor: plainly lit, since it is only ever seen blurred. How high each place is goes along.
-@fragment fn her_low(i: Out) -> @location(0) vec4f { if (i.p.y < 0.0) { discard; } let v = normalize(F.stood - i.p); var n = normalize(i.n); if (dot(n, v) < 0.0) { n = -n; } if (i.kind == 8u && hash2(i.at.xy + f32(i.at.z) * 999.0) > i.grain.x * 1.6) { discard; } if (i.kind >= 8u) { return vec4f(i.colour, i.p.y); } let k = Look(i.colour, i.look.x, i.look.y, i.look.z, i.look.w, 0.0); let s = shine_on(k, i.p, n, n, vec3f(1.0, 0.0, 0.0), 0.0, i.kind == 1u, 3); return vec4f((s.broad + F.glow + i.bounce) * k.colour + s.gleam, i.p.y); }
+@fragment fn her_low(i: Out) -> @location(0) vec4f { if (i.p.y < 0.0) { discard; } let v = normalize(F.stood - i.p); var n = normalize(i.n); if (dot(n, v) < 0.0) { n = -n; } if (i.kind == 8u && hash2(i.at.xy + f32(i.at.z) * 999.0) > i.grain.x * 1.6) { discard; } if (i.kind >= 8u) { return vec4f(i.colour, i.p.y); } var k = Look(i.colour, i.look.x, i.look.y, i.look.z, i.look.w, 0.0); if (i.kind == 1u) { k = painted_face(k, i.grain.xy); } let s = shine_on(k, i.p, n, n, vec3f(1.0, 0.0, 0.0), 0.0, i.kind == 1u, 3); return vec4f((s.broad + F.glow + i.bounce) * k.colour + s.gleam, i.p.y); }
 @fragment fn set_low(i: Set) -> @location(0) vec4f { return vec4f(set_lit(i), i.p.y); }
 // Shadows.
 struct Cast { @builtin(position) at: vec4f, @location(0) grain: vec3f, @location(1) @interpolate(flat, either) kind: u32, @location(2) n: vec3f, @location(3) p: vec3f, @location(4) @interpolate(flat, either) which: u32 }
