@@ -1,0 +1,25 @@
+// expect: whose one parameter is an Answer
+actor struct Peer {
+    int n;
+    new () { self.n = 0; }
+    behaviour add(int k) { self.n += k; }
+    behaviour ask(Reply<int> r) { r.answer(self.n); }
+    behaviour take(Link<Peer> l) { l.release(); }
+}
+
+actor struct Host {
+    Link<Peer> out;
+    new (Link<Peer> l) { self.out = l; }
+    behaviour got(int n) { assert(n == n); }
+    behaviour go() {
+        if (let c = self.out.credit()) {
+            match (c.ask(reply_to(got))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    credit.give_back();
+                    kept.release();
+                }
+            }
+        }
+    }
+}
