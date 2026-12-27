@@ -32,8 +32,12 @@ export At_ fore_foot(At_ f,int fl,int arch){int s=turn_sine_(arch&65535);int c=t
 export int arch_share(P3 v,int fl){return softly_((v.z-fl*(ARCH_Z-12)/100)*1024/(fl*29/100))*(1024-softly_((v.y-fl*2/100)*1024/(fl*20/100)))/1024;}
 export P3 arch_bent(P3 v,int fl,int an){int s=turn_sine_(an&65535);int c=turn_cosine_(an&65535);int y=v.y+fl*ARCH_Y/100;int z=v.z-fl*ARCH_Z/100;return p3(v.x,((y*c-z*s)>>20)-fl*ARCH_Y/100,((z*c+y*s)>>20)+fl*ARCH_Z/100);}
 export P3 arch_turned(P3 n,int an){int s=turn_sine_(an&65535);int c=turn_cosine_(an&65535);return p3(n.x,(n.y*c-n.z*s)>>20,(n.z*c+n.y*s)>>20);}
-// Which corners of somebody's surface are in the front of each foot, and how much of its bend each has: found once, as they were made, so that no other foot is caught.
-export struct Arching { List<int> at;List<int> share;
-    void bends(Carved now,At_ foot,int fl,int an){if(m_abs(an)<8){return;}for(int i=0;i<self.at.len();i+=1){int k=self.at[i]*3;P3 v=arch_bent(foot.back(p3(now.pos[k],now.pos[k+1],now.pos[k+2])),fl,an*self.share[i]/1024);P3 p=foot.put(v.x,v.y,v.z);now.pos[k]=p.x;now.pos[k+1]=p.y;now.pos[k+2]=p.z;}}
+// The same for the toes, where they join the foot: how much of their bend a place has, 1024ths, and where it goes. Skin, slipper and elastic all bend by this and by the arch, or one of them comes out of another.
+export int toe_share(P3 v,int fl){return softly_((v.z-fl*39/100)*1024/(fl*16/100));}
+export P3 toe_bent(P3 v,int fl,int an){int s=turn_sine_(an&65535);int c=turn_cosine_(an&65535);int y=v.y+fl*24/100;int z=v.z-fl*47/100;return p3(v.x,((y*c+z*s)>>20)-fl*24/100,((z*c-y*s)>>20)+fl*47/100);}
+export P3 toe_turned(P3 n,int an){return arch_turned(n,-an);}
+// Which corners of somebody's surface are in the front of each foot, and how much of its two bends each has: found once, as they were made, so that no other foot is caught.
+export struct Arching { List<int> at;List<int> share;List<int> toe;
+    void bends(Carved now,At_ foot,int fl,int an,int toes){if(m_abs(an)<8&&m_abs(toes)<8){return;}for(int i=0;i<self.at.len();i+=1){int k=self.at[i]*3;P3 v=foot.back(p3(now.pos[k],now.pos[k+1],now.pos[k+2]));if(self.toe[i]>0){v=toe_bent(v,fl,toes*self.toe[i]/1024);}v=arch_bent(v,fl,an*self.share[i]/1024);P3 p=foot.put(v.x,v.y,v.z);now.pos[k]=p.x;now.pos[k+1]=p.y;now.pos[k+2]=p.z;}}
 }
-export Arching arching(Carved f,At_ foot,int fl){Arching a=new Arching{at:new List<int>(),share:new List<int>()};for(int i=0;i<f.pos.len()/3;i+=1){P3 v=foot.back(place_(f,i));if(m_abs(v.x)>fl*35/100||v.y>fl*25/100||v.y< -fl*60/100||v.z>fl*110/100){continue;}int w=arch_share(v,fl);if(w>0){a.at.push(i);a.share.push(w);}}return a;}
+export Arching arching(Carved f,At_ foot,int fl){Arching a=new Arching{at:new List<int>(),share:new List<int>(),toe:new List<int>()};for(int i=0;i<f.pos.len()/3;i+=1){P3 v=foot.back(place_(f,i));if(m_abs(v.x)>fl*35/100||v.y>fl*25/100||v.y< -fl*60/100||v.z>fl*110/100){continue;}int w=arch_share(v,fl);int t=toe_share(v,fl);if(w>0||t>0){a.at.push(i);a.share.push(w);a.toe.push(t);}}return a;}
