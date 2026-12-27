@@ -23,6 +23,8 @@ int face_most_(int rung){if(rung==0){return 44000;}if(rung==1){return 16000;}ret
 int hairs_at_(int rung){if(rung==0){return 9000;}if(rung==1){return 3500;}if(rung==2){return 1200;}if(rung==3){return 350;}return 60;}
 // How far the colours of cloth are mixed: two or three pixels of whoever is seen so.
 int mixed_over_(int rung){if(rung==2){return 28*PER_MM;}if(rung==3){return 60*PER_MM;}return 120*PER_MM;}
+// How far from where it lay a hair may be drawn: less than it lies above the head.
+int lies_within_(int rung){if(rung==0){return PER_MM/4;}return width_at(rung)/2;}
 int rows_at_(int rung){if(rung==0){return 9;}if(rung==1){return 5;}if(rung==2){return 3;}return 2;}
 // Whose face stands for several ways of sitting that feel much the same.
 export int face_for(int how){if(how==LEANING||how==CHIN_IN_HAND){return 1;}if(how==CLAPPING||how==ON_FEET||how==HOLDING_CUP||how==FILMING){return 2;}if(how==RISING){return 3;}if(how==CHEERING||how==FIST_UP||how==ARMS_UP){return 4;}if(how==HANDS_ON_HEAD){return 5;}if(how==SLUMPED){return 6;}return 0;}
@@ -139,7 +141,7 @@ void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
 const int FAR_ONES_=1100;                          // triangles across the ground, but for the hair
 // A face with no more than that detail needs.
-Flock_ face_at_(Flock_ f,int rung){int most=face_most_(rung);if(rung==DETAILS-1){most=m_max(FAR_ONES_/4,most);}return combed(eased_flock(f,width_at(rung)*4/5,longest_at_(rung),most,rung<2),hairs_at_(rung)/4,rows_at_(rung));}
+Flock_ face_at_(Flock_ f,int rung){int most=face_most_(rung);if(rung==DETAILS-1){most=m_max(FAR_ONES_/4,most);}return combed(eased_flock(f,width_at(rung)*4/5,longest_at_(rung),most,rung<2),hairs_at_(rung)/4,rows_at_(rung),lies_within_(rung));}
 // Of a whole head of hair a long one alone is several gigabytes, and nine in ten of its hairs would be left out again: only one in so many is drawn to begin with.
 const int FEW_HAIRS_=4;
 // Such a hair is drawn as wide as all those it stands for. `combed` makes a hair stand for others by the root of how many, or they turn to straw: so these are made as wide as that.
@@ -165,12 +167,12 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
         if(hooded){under_hat_pressed_(f,brim_,r.head.o);}shaded_scalp_(f,body,r.head.o,m_max(a.few,1));faces.push(face_at_(f,0));}
     if(!dressed){clothe_(body,a,r);}
     // The finest detail is most of what there is, and only whoever is beside a camera is seen so close: it goes first, by itself, and programs/apart.sh keeps it in a file of its own.
-    int near=width_at(0);shaded_scalp_(body,body,r.head.o,m_max(a.few,1));body=combed(eased_flock(body,near,longest_at_(0),0,true),hairs_at_(0),rows_at_(0));o.bytes(0x324E464B,4);send_flock_(o,body);for(int k=0;k<faces.len();k+=1){send_flock_(o,faces[k]);}o.flush_();println("# from further off");
+    int near=width_at(0);shaded_scalp_(body,body,r.head.o,m_max(a.few,1));body=combed(eased_flock(body,near,longest_at_(0),0,true),hairs_at_(0),rows_at_(0),lies_within_(0));o.bytes(0x324E464B,4);send_flock_(o,body);for(int k=0;k<faces.len();k+=1){send_flock_(o,faces[k]);}o.flush_();println("# from further off");
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
     for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
     for(int rung=1;rung<DETAILS;rung+=1){int by=width_at(rung);
         // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
-        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}if(rung>=2){mixed_inks_(body,mixed_over_(rung));}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
+        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}if(rung>=2){mixed_inks_(body,mixed_over_(rung));}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung),lies_within_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
         send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
