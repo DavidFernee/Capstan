@@ -1,0 +1,67 @@
+// What the three displays share: small signs for the buttons in the corner.
+
+export const int ICON_MENU = 0;
+export const int ICON_VIEW = 1;
+export const int ICON_SOUND = 2;
+export const int ICON_SILENT = 3;
+export const int ICON_PAUSE = 4;
+export const int ICON_GO = 5;
+
+// A sign in the middle of the button's place. The page's button under it says the same in words.
+export void icon(Hud h, Spots s, int id, int sign, int rgb) {
+    int i = s.find(id);
+    if (i < 0) { return; }
+    int x = s.at[i + 1] + s.at[i + 3] / 2;
+    int y = s.at[i + 2] + s.at[i + 4] / 2;
+    int wide = h.px(2);
+    int a = 235;
+    if (sign == ICON_MENU) {
+        for (int k = -1; k <= 1; k += 1) { h.line(x - h.px(9), y + k * h.px(6), x + h.px(9), y + k * h.px(6), wide, rgb, a); }
+    } else if (sign == ICON_VIEW) {
+        h.ring(x, y + h.px(8), h.px(14), wide, -8600, 17200, rgb, a);
+        h.ring(x, y - h.px(8), h.px(14), wide, 24168, 17200, rgb, a);
+        h.disc(x, y, h.px(3), rgb, a);
+    } else if (sign == ICON_SOUND || sign == ICON_SILENT) {
+        h.box(x - h.px(11), y - h.px(4), h.px(6), h.px(8), 0, rgb, a);
+        h.tri(x - h.px(8), y, x, y - h.px(9), x, y + h.px(9), rgb, a);
+        if (sign == ICON_SOUND) {
+            h.ring(x, y, h.px(6), wide, 9000, 14768, rgb, a);
+            h.ring(x, y, h.px(11), wide, 9000, 14768, rgb, a);
+        } else {
+            h.line(x + h.px(4), y - h.px(4), x + h.px(12), y + h.px(4), wide, rgb, a);
+            h.line(x + h.px(4), y + h.px(4), x + h.px(12), y - h.px(4), wide, rgb, a);
+        }
+    } else if (sign == ICON_PAUSE) {
+        h.line(x - h.px(5), y - h.px(7), x - h.px(5), y + h.px(7), h.px(4), rgb, a);
+        h.line(x + h.px(5), y - h.px(7), x + h.px(5), y + h.px(7), h.px(4), rgb, a);
+    } else if (sign == ICON_GO) {
+        h.tri(x - h.px(6), y - h.px(9), x - h.px(6), y + h.px(9), x + h.px(10), y, rgb, a);
+    }
+}
+
+// Buttons along the top right, the last of them in the corner.
+export void corner(Hud h, Spots s, int first, int count) {
+    int each = h.px(46);
+    int edge = h.px(10);
+    for (int i = 0; i < count; i += 1) { s.add(first + i, h.right - edge - each * (count - i), h.top + edge, each, each); }
+}
+
+// A button with a word in it: dark glass, an edge, and full of colour while it is held or wanted.
+export void pad_box(Hud h, Spots s, int id, Face f, string name, int rgb, int ink, bool full, int alpha) {
+    int i = s.find(id);
+    if (i < 0) { return; }
+    int x = s.at[i + 1];
+    int y = s.at[i + 2];
+    int w = s.at[i + 3];
+    int t = s.at[i + 4];
+    int was = h.halo;
+    h.halo = 0;
+    if (full) { h.box(x, y, w, t, h.px(8), rgb, alpha); } else {
+        h.box(x, y, w, t, h.px(8), 0x0A1218, 120);
+        h.frame(x, y, w, t, h.px(8), h.px(2), rgb, alpha * 170 / 255);
+    }
+    int c = rgb;
+    if (full) { c = ink; }
+    h.words(f, name, x + w / 2, y + t / 2 + f.cap / 2, MIDDLE, 0, c, 255);
+    h.halo = was;
+}

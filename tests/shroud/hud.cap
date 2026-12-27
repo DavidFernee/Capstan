@@ -1,0 +1,163 @@
+// Shroud's heads-up displays: words that wrap and carry keys, figures, pointers, and what is
+// refused. Built with lib/shroud/*.cap and run by tests/shroud/check.py.
+
+struct Count {
+    int failed;
+    int passed;
+}
+
+void want(Count c, int got, int expected, string name) {
+    if (got == expected) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}: got {got}, want {expected}");
+    }
+}
+
+void hold(Count c, bool ok, string name) {
+    if (ok) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}");
+    }
+}
+
+// The figures of a run, read back from the marks: which glyph each is, by its place in the atlas.
+int glyphs(Hud h) {
+    int n = 0;
+    for (int i = 0; i < h.n; i += 1) { if (h.marks[i * MARK_INTS] == MARK_GLYPH) { n += 1; } }
+    return n;
+}
+
+void words_checks(Count c, Hud h, Face f, Face k) {
+    Said s = no_words();
+    hold(c, s.say("Hold [Down] or [S], *gently*, and keep her straight along the runway"), "new words are new");
+    hold(c, !s.say("Hold [Down] or [S], *gently*, and keep her straight along the runway"), "the same words are not");
+    int one = h.lay(f, k, s, h.px(4000), 0, 0, LEFT, 0, 0, 0, 0);
+    want(c, one, 1, "with room enough there is one line");
+    int whole = h.spare[0];
+    int lines = 1;
+    for (int room = 900; room >= 200; room -= 50) {
+        int now = h.lay(f, k, s, h.px(room), 0, 0, LEFT, 0, 0, 0, 0);
+        hold(c, now >= lines, $"no fewer lines in less room, {room}");
+        hold(c, h.spare[0] <= h.px(room), $"no line is wider than its room, {room}");
+        lines = now;
+    }
+    hold(c, lines >= 3, "and in little room there are several");
+    int even = h.even_room(f, k, s, whole * 3 / 4);
+    want(c, h.lay(f, k, s, even, 0, 0, LEFT, 0, 0, 0, 0), 2, "evened out, it takes no more lines");
+    hold(c, even < whole * 3 / 4, "and less room");
+    // Marks that are never closed, and words too long for any line.
+    List<string> odd = new List<string>();
+    odd.push("[");
+    odd.push("[E");
+    odd.push("*");
+    odd.push("**");
+    odd.push("] *a");
+    odd.push("   ");
+    odd.push("[]");
+    odd.push("Donaudampfschifffahrtsgesellschaftskapitaensmuetze");
+    string long_ = "";
+    for (int i = 0; i < 60; i += 1) { long_ = long_ + "[E] *go* on "; }
+    odd.push(long_);
+    for (int i = 0; i < odd.len(); i += 1) {
+        s.say(odd[i]);
+        h.begin();
+        int n = h.lay(f, k, s, h.px(120), 0, 0, MIDDLE, h.px(20), 0xFFFFFF, 0xFFFFFF, 255);
+        hold(c, n >= 0 && n <= MAX_WORDS && h.lost == 0, $"odd words {i} are laid out");
+        hold(c, s.n <= MAX_WORDS, $"and cut to what there is room for, {i}");
+    }
+}
+
+void figure_checks(Count c, Hud h, Face f) {
+    want(c, h.figures(0, 1, 0), 1, "nought has one figure");
+    want(c, h.figures(1080, 1, 0), 4, "1080 has four");
+    want(c, h.spare[0] * 1000 + h.spare[1] * 100 + h.spare[2] * 10 + h.spare[3], 0x31 * 1000 + 0x30 * 100 + 0x38 * 10 + 0x30, "in order");
+    want(c, h.figures(7, 2, 0), 2, "7 in two figures is 07");
+    want(c, h.figures(-42, 1, 0), 3, "a minus is a figure too");
+    // Rolling figures standing still: only what is in the window counts.
+    int y = h.px(200);
+    for (int v = 0; v < 1300; v += 37) {
+        h.begin();
+        h.counter(f, v * 256, 1, 4, h.px(400), y, h.px(30), 0xFFFFFF, 255);
+        int inside = 0;
+        for (int i = 0; i < h.n; i += 1) {
+            // the glyph's own top, which leaves the middle out by less than half a figure's step
+            int top = h.marks[i * MARK_INTS + 2];
+            if (int_abs(top + h.marks[i * MARK_INTS + 4] * DOT / 2 - (y - f.cap / 2)) < f.cap / 2) { inside += 1; }
+        }
+        want(c, inside, h.figures(v, 1, 0), $"{v} on the rolling figures");
+    }
+}
+
+void sight_checks(Count c, Hud h) {
+    int rx = h.px(300);
+    int ry = h.px(200);
+    keep_in_sight(h, h.px(50), h.px(-40), false, rx, ry);
+    want(c, h.spare[0], h.px(50), "what is in sight stays where it is");
+    want(c, h.spare[3], 0, "and is in sight");
+    // Everything else ends on the oval, on the side it lies.
+    for (int i = 0; i < 64; i += 1) {
+        int t = i * 1024;
+        int x = sin16(t) * 90000 / 65536;
+        int y = -cos16(t) * 90000 / 65536;
+        keep_in_sight(h, x, y, false, rx, ry);
+        int u = h.spare[0] * 1000 / rx;
+        int v = h.spare[1] * 1000 / ry;
+        hold(c, int_abs(u * u + v * v - 1000000) < 12000, $"{i}/64 of a turn lands on the oval");
+        hold(c, h.spare[0] * x >= 0 && h.spare[1] * y >= 0, $"{i}/64 on the right side");
+        int off = ((turn_of(x, y) - t + 98304) & 65535) - 32768;
+        hold(c, int_abs(off) < 60, $"{i}/64 and its way is right to a third of a degree: {off}");
+    }
+    // Behind you the picture is the wrong way round: right is left.
+    keep_in_sight(h, h.px(500), 0, true, rx, ry);
+    hold(c, h.spare[0] < 0 && h.spare[3] == 1, "behind, it is on the other side");
+    keep_in_sight(h, 0, 0, true, rx, ry);
+    want(c, h.spare[3], 1, "straight behind is out of sight");
+    keep_in_sight(h, 1 << 31, -(1 << 31), false, rx, ry);
+    hold(c, int_abs(h.spare[0]) <= rx && int_abs(h.spare[1]) <= ry, "far off the edge is no trouble");
+}
+
+void bounds_checks(Count c, Hud h, Face f) {
+    h.begin();
+    for (int i = 0; i < MAX_MARKS + 25; i += 1) { h.disc(0, 0, 16, 0xFFFFFF, 255); }
+    want(c, h.n, MAX_MARKS, "there is an end to the marks");
+    want(c, h.lost, 25, "and what is over is counted");
+    h.begin();
+    for (int i = 0; i < 100; i += 1) { h.within(0, 0, 100, 100, 0, 0); }
+    want(c, h.lost, 0, "too many windows do no harm");
+    h.whole();
+    h.strong = 0;
+    h.words(f, "nothing", 0, 0, LEFT, 0, 0xFFFFFF, 255);
+    want(c, h.n, 0, "what cannot be seen is not sent");
+    h.begin();
+    Said said = no_words();
+    said.say("It’s 5 × 4°");
+    h.lay(f, f, said, h.px(900), 0, 0, LEFT, 0, 0xFFFFFF, 0xFFFFFF, 255);
+    want(c, glyphs(h), 8, "signs beyond ASCII are drawn, and spaces are not");
+    Spots s = no_spots();
+    for (int i = 0; i < MAX_SPOTS + 5; i += 1) { s.add(i, 0, 0, 1, 1); }
+    want(c, s.n, MAX_SPOTS, "there is an end to the buttons");
+    want(c, s.find(99), -1, "a button that is not there is not found");
+}
+
+int main() {
+    Count c = new Count{failed: 0, passed: 0};
+    if (let cwd = host_start_directory("read")) {
+        if (let bytes = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
+            if (let font = font_load(bytes)) {
+                Hud h = new_hud(1280, 720, 256, 0, 0, 0, 0, false);
+                Face f = hud_face(h, font, 20, true);
+                Face k = hud_face(h, font, 14, true);
+                words_checks(c, h, f, k);
+                figure_checks(c, h, f);
+                sight_checks(c, h);
+                bounds_checks(c, h, f);
+            } else { hold(c, false, "the font loads"); }
+        } else { hold(c, false, "the font is there"); }
+    }
+    bool took = false;
+    if (let bad = font_load(taint("not a font"))) { took = bad.units_per_em > 0; }
+    hold(c, !took, "what is not a font is refused");
+    println($"{c.passed} checks, {c.failed} failed");
+    if (c.failed > 0 || c.passed < 100) { return 1; }
+    return 0;
+}

@@ -26,6 +26,7 @@ import hashlib, os, random, re, struct, subprocess, sys, tempfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
 FONTS = ["lib/shroud/fonts/DejaVuSans-Latin.ttf", "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf"]
+HUDS = [("wet", "BarlowCondensed-SemiBold", "BarlowCondensed-Medium"), ("solo", "B612-Bold", "B612-Regular"), ("rail", "Overpass-ExtraBold", "Overpass-SemiBold")]
 GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 
 
@@ -539,6 +540,17 @@ def main():
         if r.returncode != 0:
             sys.exit(f"stage and relief:\n{r.stdout}{r.stderr}")
         report.append("stage and relief: " + r.stdout.strip().split("\n")[-1])
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/hud.cap", "hud"), check=False)
+        if r.returncode != 0:
+            sys.exit(f"heads-up displays:\n{r.stdout}{r.stderr}")
+        report.append("heads-up displays: " + r.stdout.strip().split("\n")[-1])
+        for game, heavy, plain in HUDS:
+            parts = ["examples/shroud/huds/parts.cap", f"examples/shroud/huds/{game}.cap"]
+            exe = build(capstanc, cc, cflags, tmp, "tests/shroud/hud_games.cap", "hud_" + game, parts)
+            r = run(exe, *(f"examples/shroud/huds/fonts/{n}-Latin.ttf" for n in (heavy, plain)), *(["two"] if game == "wet" else []), check=False)
+            if r.returncode != 0:
+                sys.exit(f"display {game}:\n{r.stdout}{r.stderr}")
+            report.append(f"display {game}: " + r.stdout.strip().split("\n")[-1])
         parts = [f"examples/shroud/menus/sound/{n}.cap" for n in ("real", "struck", "thunder", "propeller", "numbers", "noises")]
         r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/noises.cap", "noises", parts), check=False)
         if r.returncode != 0:
