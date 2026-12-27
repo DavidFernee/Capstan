@@ -5,14 +5,11 @@
 
 1. Recomputes every KAT_ constant in tests/aldis/*_kat.cap from an independent model: the
    typed encoding, transcript, signed-record message and key schedule written again here in
-   Python over hashlib and hmac, never through Seachest. A constant that differs fails.
+   Python over hashlib and hmac (and pyca/cryptography's AES-GCM for P8's media), never through Seachest. A constant that differs fails.
 2. Builds and runs each test program with `capstan-test test --strict --seachest-tests` against
-   lib/seachest/api.cap and lib/aldis/. Programs that drive a whole handshake or ratchet link
-   tests/aldis/agree_double.cap in place of lib/aldis/agree.cap (a test double for the ECDH
-   service Seachest does not offer yet; see lib/aldis/README.md). p4_fail_closed.cap links the
-   real lib/aldis/agree.cap and checks that the library refuses without it.
+   lib/seachest/api.cap, all of lib/aldis/ and tests/aldis/secrets_help.cap.
 """
-import glob, hashlib, hmac, os, re, subprocess, sys
+import concurrent.futures, glob, hashlib, hmac, importlib.util, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -51,7 +48,7 @@ def hkdf384(salt, ikm, info, length):
 # Seachest binds what each derived secret is for into its derivation (lib/seachest/api.cap,
 # seachest_part_info): after the caller's info, a label, the usage's code, the length and the
 # position. These are the codes.
-USE_ROOT, USE_CHAIN, USE_HEADER, USE_MESSAGE, USE_AES_KEY = 1, 2, 3, 4, 6
+USE_ROOT, USE_CHAIN, USE_HEADER, USE_MESSAGE, USE_AES_KEY, USE_MEDIA = 1, 2, 3, 4, 6, 7
 
 
 def part(info, code, length, index):
@@ -74,7 +71,7 @@ def header_key(sk, label):
     return secrets(bytes(48), sk, label, [(USE_HEADER, 32)])[0]
 
 
-# The AES-256 key each secret leads to (probe, in tests/aldis/agree_double.cap): the tests cannot see
+# The AES-256 key each secret leads to (probe, in tests/aldis/secrets_help.cap): the tests cannot see
 # a secret's bytes, so they compare these.
 def probe_root(sk):
     return header_key(sk, b"probe").hex()
@@ -129,7 +126,28 @@ def p5_header(dh, pn, n, target, ct, ek):
             + enc(T_KEM_TARGET, target) + enc(T_RATCHET_CT, ct) + enc(T_RATCHET_EK, ek))
 
 
+def seachest_model():
+    """tests/seachest/secrets/check.py, whose model of media frames is checked against RFC 9605."""
+    spec = importlib.util.spec_from_file_location("seachest_secrets", os.path.join(ROOT, "tests", "seachest", "secrets", "check.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def p8_frames():
+    """One packet from the caller and one from the callee, under the keys of a call whose secrets,
+    Offer and Accept are patterns. The key id and the number are this model's choice."""
+    dh, ss, xk, offer, accept = pat(48, 20), pat(32, 21), pat(48, 22), pat(300, 23), pat(200, 24)
+    info = b"Aldis-v1-P8-call" + hashlib.sha384(offer + accept).digest()
+    keys = secrets(bytes(48), dh + ss + xk, info, [(USE_MEDIA, 48), (USE_MEDIA, 48)])
+    sframe = seachest_model().frame
+    metadata = enc(T_LABEL, b"Aldis-v1-P8-media")
+    return ((b"\x01" + sframe(keys[0], 0x4142434445464748, 0, metadata + b"\x01", b"caller's voice")).hex(),
+            (b"\x02" + sframe(keys[1], 0x5152535455565758, 9, metadata + b"\x02", b"callee's picture")).hex())
+
+
 def expected():
+    caller, callee = p8_frames()
     d = [pat(48, v) for v in (1, 2, 3, 4)]
     ss, th = pat(32, 5), pat(48, 6)
     mks, ck3 = chain(pat(48, 9), 3)
@@ -158,6 +176,8 @@ def expected():
         "KAT_P5_NHKB": header_key(pat(48, 5), b"Aldis-v1-P5-NHKB").hex(),
         "KAT_P5_KEM_TARGET": hashlib.sha384(enc(T_IK_KEM, pat(1568, 6))).hexdigest(),
         "KAT_P5_HEADER": hashlib.sha384(p5_header(pat(96, 10), 3, 1000, pat(48, 7), pat(1568, 8), pat(1568, 9))).hexdigest(),
+        "KAT_P8_CALLER": caller,
+        "KAT_P8_CALLEE": callee,
         "KAT_RECORD_MESSAGE": hashlib.sha384(record_message(pat(48, 90), T_SPK, 7, 1900000000, pat(96, 91))).hexdigest(),
     }
 
@@ -177,27 +197,28 @@ def check_kats(model):
     return found, bad
 
 
-LIB = ["bytes", "encoding", "schedule", "validate", "prekeys", "handshake", "ratchet"]
-# test program -> the agreement it links: the double, or the library's fail-closed function.
-PROGRAMS = {"p4_kat.cap": "double", "p4_handshake.cap": "double", "p4_fail_closed.cap": "library", "p5_kat.cap": "double", "p5_ratchet.cap": "double"}
+LIB = ["bytes", "encoding", "schedule", "agree", "validate", "prekeys", "handshake", "ratchet", "call_state", "call"]
+PROGRAMS = ["p4_agree.cap", "p4_kat.cap", "p4_handshake.cap", "p5_kat.cap", "p5_ratchet.cap", "p8_kat.cap", "p8_call.cap", "call_state_tests.cap"]
+
+
+def run_program(capstan, prog):
+    """(tests passed, None) or (0, why)."""
+    files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
+    files += [os.path.join(HERE, "secrets_help.cap"), os.path.join(HERE, prog)]
+    # The test toolchain, with --seachest-tests: each program opens Seachest's known-answer-test
+    # handle, a test service that only Seachest's pinned tests (these among them) may call.
+    p = subprocess.run([capstan, "test", "--strict", "--seachest-tests"] + files, capture_output=True, text=True, timeout=1800)
+    out = p.stdout + p.stderr
+    m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
+    if p.returncode != 0 or not m or m.group(2) != "0":
+        return 0, "%s:\n%s" % (prog, out[-3000:])
+    return int(m.group(1)), None
 
 
 def run_programs(capstan):
-    total, failures = 0, []
-    for prog, agree in PROGRAMS.items():
-        files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
-        files.append(os.path.join(HERE, "agree_double.cap") if agree == "double" else os.path.join(ROOT, "lib", "aldis", "agree.cap"))
-        files.append(os.path.join(HERE, prog))
-        # The test toolchain, with --seachest-tests: each program opens Seachest's known-answer-test
-        # handle, a test service that only Seachest's pinned tests (these among them) may call.
-        p = subprocess.run([capstan, "test", "--strict", "--seachest-tests"] + files, capture_output=True, text=True, timeout=1800)
-        out = p.stdout + p.stderr
-        m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
-        if p.returncode != 0 or not m or m.group(2) != "0":
-            failures.append("%s:\n%s" % (prog, out[-3000:]))
-        else:
-            total += int(m.group(1))
-    return total, failures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        done = list(pool.map(lambda prog: run_program(capstan, prog), PROGRAMS))
+    return sum(n for n, _ in done), [why for _, why in done if why]
 
 
 def main():

@@ -94,11 +94,15 @@ P-384 secrets and one ML-KEM secret, bound to a hash of the whole exchange:
 SK = HKDF-SHA384(salt = 0^48, DH1 || DH2 || DH3 || DH4 || ss, "Aldis-v1-P4-SK" || SHA384(T))
 ```
 
+Every HKDF and HMAC label also carries a suffix naming the output's use, length and place; the P4 and
+P5 draft gives it exactly. Rotated prekeys answer messages already on their way until 30 days after
+they expire (180 at most, in field mode), and are then erased.
+
 Bob deletes one-time keys only after a message decrypts, so forged messages cannot use them up, and
 rejects replays. A bundle without a valid ML-KEM prekey is refused outright.
 
 **P5, the ratchet.** A Double Ratchet over P-384 with SHA-384, plus a sparse ML-KEM-1024 ratchet
-that opens a new epoch at the first change of speaker after 50 messages or 24 hours. Two
+in which each side opens a new epoch when it next speaks after 50 messages or 24 hours with one key. Two
 improvements over Signal:
 
 - **Post-quantum authentication of the initiator.** Bob's first reply encapsulates to Alice's
@@ -225,7 +229,6 @@ by each journalist; background proof of work with no invitation shortcut.
 **Open:**
 
 - ASD's answer on an approved VRF for key transparency (asked 7 December 2026).
-- Whether Seachest has ML-KEM-1024 and ML-DSA-87 yet.
 - Who runs the servers and relays, and in which jurisdiction.
 - Activation delay and history transfer for new devices; whether contacts see a new device.
 - Desktop clients at launch, or phones only.
