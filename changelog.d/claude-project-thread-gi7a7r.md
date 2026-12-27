@@ -30,3 +30,5 @@
   were written again for it: feet stay where they are put, people turn and step instead of gliding, and batters brake before they turn.
   A whole ball of the match is watched for people, bats and stumps going through each other, by the rules of `keel-physics`. A batter gives way to a bowler
   who is after the ball, and a bowler who picks it up near the bat no longer winds up to throw. The people are the newest shared ones, whose toes bend.
+  The bat keeps clear of the batter's legs in every stroke, fielders' hands stop on top of the grass, and a batter turning for a second run goes wide of
+  whoever waits at the stumps.
