@@ -1,0 +1,283 @@
+// Tests for lib/folio/folio.cap. Run with
+//   bin/capstan test --strict lib/folio/folio.cap tests/folio/folio_tests.cap
+// tests/folio/refused/ holds programs that must not compile.
+
+import std "core";
+import std "json";
+import std "text";
+
+FolioBody words(string t) { return FolioBody.Words(FolioKind.Text, taint(t)); }
+
+List<FolioBody> three() {
+    List<FolioBody> out = new List<FolioBody>();
+    out.push(words("one"));
+    out.push(words("two"));
+    out.push(words("three"));
+    return out;
+}
+
+// A desk whose document holds one, two and three, with ids 1, 2 and 3.
+FolioHand started() {
+    FolioHand h = folio_open();
+    string why = folio_edit(h, FolioFile.Document, FolioEdit.Insert(FolioPlace.End, three()));
+    if (why != "") { println("started(): " + why); }
+    return h;
+}
+
+// What stops a reply, "" if it is waiting as a proposal.
+string offer(FolioHand h, string reply) { return offer_text(h, taint(reply)); }
+
+string offer_text(FolioHand h, Tainted reply) {
+    match (folio_read_reply(reply)) {
+        case Ok(r) {
+            match (folio_propose(folio_desk(h), r)) {
+                case Ok(_ticket) { return ""; }
+                case Err(why) { return why; }
+            }
+        }
+        case Err(why) { return why; }
+    }
+}
+
+string edits(string list) { return "{\"file\":\"document\",\"edits\":[" + list + "]}"; }
+
+string mark_letter(FolioMark m) {
+    match (m) {
+        case Same { return "="; }
+        case Added { return "+"; }
+        case Changed { return "~"; }
+        case Moved { return ">"; }
+        case Removed { return "-"; }
+    }
+}
+
+// The marks and ids of the file's pieces, such as "=1 -2 +4 ".
+string marks(FolioHand h, FolioFile file) {
+    FolioView v = folio_look(folio_desk(h), file);
+    string out = "";
+    for (int i = 0; i < v.pieces.len(); i += 1) {
+        out = out + mark_letter(v.pieces[i].mark) + int_to_str(v.pieces[i].id) + " ";
+    }
+    return out;
+}
+
+string doc_marks(FolioHand h) { return marks(h, FolioFile.Document); }
+
+Tainted text_of(FolioHand h, int at) {
+    match (folio_look(folio_desk(h), FolioFile.Document).pieces[at].body) {
+        case Words(_k, t) { return t; }
+        else { return taint("not words"); }
+    }
+}
+
+test "the person's edits count at once and can be undone and redone" {
+    FolioHand h = started();
+    assert(doc_marks(h) == "=1 =2 =3 ");
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Move(3, FolioPlace.Start)) == "");
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Delete(1)) == "");
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Replace(2, words("deux"))) == "");
+    assert(doc_marks(h) == "=3 =2 ");
+    assert(text_of(h, 1) == taint("deux"));
+    assert(folio_undo(h));
+    assert(text_of(h, 1) == taint("two"));
+    assert(folio_undo(h));
+    assert(doc_marks(h) == "=3 =1 =2 ");
+    assert(folio_redo(h));
+    assert(doc_marks(h) == "=3 =2 ");
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Rename(taint("New"))) == "");
+    assert(!folio_redo(h));
+}
+
+test "a proposal changes nothing until it is kept" {
+    FolioHand h = started();
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":2},{\"do\":\"insert\",\"after\":3,\"items\":[{\"kind\":\"bullet\",\"text\":\"four\"}]}")) == "");
+    assert(doc_marks(h) == "=1 -2 =3 +4 ");
+    folio_discard(h);
+    assert(doc_marks(h) == "=1 =2 =3 ");
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":2}")) == "");
+    assert(folio_keep(h, folio_waiting(folio_desk(h))));
+    assert(doc_marks(h) == "=1 =3 ");
+    assert(folio_undo(h));
+    assert(doc_marks(h) == "=1 =2 =3 ");
+}
+
+test "only the proposal that was shown can be kept" {
+    FolioHand h = started();
+    assert(!folio_keep(h, 0));
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1}")) == "");
+    int seen = folio_look(folio_desk(h), FolioFile.Document).ticket;
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":2}")) == "");
+    assert(!folio_keep(h, seen));
+    assert(doc_marks(h) == "-1 -2 =3 ");
+    int now = folio_waiting(folio_desk(h));
+    assert(folio_keep(h, now));
+    assert(!folio_keep(h, now));
+    assert(doc_marks(h) == "=3 ");
+}
+
+test "the person's edits wait while a proposal does, and undo throws it away" {
+    FolioHand h = started();
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1}")) == "");
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Delete(2)) == "a proposal is waiting");
+    assert(!folio_redo(h));
+    assert(folio_undo(h));
+    assert(folio_waiting(folio_desk(h)) == 0);
+    assert(doc_marks(h) == "=1 =2 =3 ");
+}
+
+test "one bad edit refuses the whole reply and leaves what was waiting" {
+    FolioHand h = started();
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1}")) == "");
+    int ticket = folio_waiting(folio_desk(h));
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":2},{\"do\":\"delete\",\"id\":99}")) == "no such piece");
+    assert(folio_waiting(folio_desk(h)) == ticket);
+    assert(doc_marks(h) == "-1 =2 =3 ");
+}
+
+test "every change is marked: moves, new names and colours too" {
+    FolioHand h = started();
+    assert(offer(h, edits("{\"do\":\"move\",\"id\":3,\"after\":\"start\"},{\"do\":\"replace\",\"id\":2,\"item\":{\"kind\":\"text\",\"text\":\"zwei\"}},{\"do\":\"rename\",\"title\":\"T\"}")) == "");
+    assert(doc_marks(h) == ">3 >1 ~2 ");
+    assert(folio_look(folio_desk(h), FolioFile.Document).title_changed);
+    folio_discard(h);
+    assert(offer(h, "{\"file\":\"slides\",\"edits\":[{\"do\":\"recolour\",\"colour\":\"ink\"}]}") == "");
+    assert(folio_look(folio_desk(h), FolioFile.Deck).colour_changed);
+    assert(doc_marks(h) == "=1 =2 =3 ");
+}
+
+test "replies ask for nothing but the known edits" {
+    FolioHand h = started();
+    string known = "an edit is not one of the known edits";
+    assert(offer(h, edits("{\"do\":\"run\",\"command\":\"x\"}")) == known);
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1,\"also\":\"send\"}")) == known);
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":\"1\"}")) == known);
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1.5}")) == known);
+    assert(offer(h, edits("{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"kind\":\"script\",\"text\":\"x\"}]}")) == known);
+    assert(offer(h, edits("{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"kind\":\"text\",\"text\":\"x\",\"link\":\"y\"}]}")) == known);
+    assert(offer(h, edits("{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"layout\":\"title\",\"title\":\"x\"}]}")) == known);
+    assert(offer(h, edits("{\"do\":\"recolour\",\"colour\":\"ink\"}")) == "only slides have colours");
+    assert(offer(h, edits("{\"do\":\"insert\",\"after\":7,\"items\":[]}")) == "no such piece");
+    assert(offer(h, edits("{\"do\":\"move\",\"id\":1,\"after\":1}")) == "no such place");
+    assert(offer(h, edits("")) == "no edits");
+    assert(offer(h, "{\"file\":\"passwords\",\"edits\":[]}") == "no such file");
+    assert(offer(h, "{\"file\":\"document\",\"edits\":[],\"run\":1}") == "not a reply");
+    assert(offer(h, "Sure! {\"file\":\"document\",\"edits\":[]}") == "not JSON");
+    assert(offer(h, "[]") == "not a reply");
+    assert(folio_waiting(folio_desk(h)) == 0);
+}
+
+string insert_text(string escaped) {
+    return edits("{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"kind\":\"text\",\"text\":\"" + escaped + "\"}]}");
+}
+
+test "text that hides or reorders itself is refused from anyone" {
+    FolioHand h = started();
+    string no = "the content is not allowed";
+    assert(offer(h, insert_text("a\\u202Eb")) == no);
+    assert(offer(h, insert_text("a\\u2066b")) == no);
+    assert(offer(h, insert_text("a\\u200Fb")) == no);
+    assert(offer(h, insert_text("a\\u2060b")) == no);
+    assert(offer(h, insert_text("a\\uFEFFb")) == no);
+    assert(offer(h, insert_text("a\\uDB40\\uDC41b")) == no);
+    assert(offer(h, insert_text("a\\nb")) == no);
+    assert(offer(h, insert_text("a\\u0000b")) == no);
+    assert(offer(h, insert_text("a\\u007Fb")) == no);
+    assert(offer(h, insert_text("caf\\u00E9 \\uD83D\\uDE00 <b>&amp;")) == "");
+    folio_discard(h);
+    assert(folio_edit(h, FolioFile.Document, FolioEdit.Rename(taint("a\tb"))) == "the title is not allowed");
+}
+
+List<Tainted> row(int n) {
+    List<Tainted> out = new List<Tainted>();
+    for (int i = 0; i < n; i += 1) { out.push(taint("c")); }
+    return out;
+}
+
+string try_table(int first, int second) {
+    List<List<Tainted>> rows = new List<List<Tainted>>();
+    rows.push(row(first));
+    rows.push(row(second));
+    return folio_edit(folio_open(), FolioFile.Document, one_edit(FolioBody.Table(rows)));
+}
+
+FolioEdit one_edit(FolioBody b) {
+    List<FolioBody> bodies = new List<FolioBody>();
+    bodies.push(b);
+    return FolioEdit.Insert(FolioPlace.Start, bodies);
+}
+
+string long_text(int n) {
+    List<string> parts = new List<string>(n, "x");
+    return join(parts, "");
+}
+
+test "sizes are bounded" {
+    assert(try_table(8, 8) == "");
+    assert(try_table(9, 9) != "");
+    assert(try_table(2, 3) != "");
+    assert(try_table(0, 0) != "");
+    FolioHand h = folio_open();
+    assert(folio_edit(h, FolioFile.Document, one_edit(words(long_text(FOLIO_MAX_TEXT)))) == "");
+    assert(folio_edit(h, FolioFile.Document, one_edit(words(long_text(FOLIO_MAX_TEXT + 1)))) != "");
+    for (int i = 1; i < FOLIO_MAX_PIECES; i += 1) {
+        assert(folio_edit(h, FolioFile.Document, one_edit(words("x"))) == "");
+    }
+    assert(folio_edit(h, FolioFile.Document, one_edit(words("x"))) == "the file is full");
+    int back = 0;
+    while (folio_undo(h)) { back += 1; }
+    assert(back == FOLIO_MAX_UNDO);
+}
+
+test "slides are read whole, and a document's pieces are refused among them" {
+    FolioHand h = folio_open();
+    string s = "{\"say\":\"Done\",\"file\":\"slides\",\"edits\":[{\"do\":\"replace-all\",\"items\":["
+        + "{\"layout\":\"title\",\"title\":\"Shed\"},"
+        + "{\"layout\":\"bars\",\"title\":\"Hours\",\"bars\":[{\"label\":\"Doors\",\"value\":24}],\"notes\":\"n\"},"
+        + "{\"layout\":\"columns\",\"left\":[\"a\"],\"right\":[\"b\",\"c\"]}]}]}";
+    assert(offer(h, s) == "");
+    assert(marks(h, FolioFile.Deck) == "+1 +2 +3 ");
+    assert(folio_keep(h, folio_waiting(folio_desk(h))));
+    match (folio_look(folio_desk(h), FolioFile.Deck).pieces[1].body) {
+        case Slide(x) {
+            assert(x.layout == FolioLayout.Bars);
+            assert(x.bars[0].value == 24);
+            assert(x.notes == taint("n"));
+        }
+        else { assert(false); }
+    }
+    assert(folio_edit(h, FolioFile.Deck, one_edit(words("x"))) == "the content is not allowed");
+    assert(offer(h, "{\"file\":\"slides\",\"edits\":[{\"do\":\"insert\",\"after\":\"end\",\"items\":[{\"layout\":\"bars\",\"bars\":[{\"label\":\"x\",\"value\":-1}]}]}]}") == "the content is not allowed");
+}
+
+test "what is looked at is a copy" {
+    FolioHand h = folio_open();
+    List<List<Tainted>> rows = new List<List<Tainted>>();
+    rows.push(row(2));
+    assert(folio_edit(h, FolioFile.Document, one_edit(FolioBody.Table(rows))) == "");
+    rows[0][0] = taint("changed by the caller");
+    match (folio_look(folio_desk(h), FolioFile.Document).pieces[0].body) {
+        case Table(seen) {
+            assert(seen[0][0] == taint("c"));
+            seen[0][1] = taint("changed by the drawing");
+        }
+        else { assert(false); }
+    }
+    match (folio_look(folio_desk(h), FolioFile.Document).pieces[0].body) {
+        case Table(seen) { assert(seen[0][1] == taint("c")); }
+        else { assert(false); }
+    }
+}
+
+test "plain words are commands only when they are the whole of what was said" {
+    FolioHand h = started();
+    FolioDesk d = folio_desk(h);
+    assert(folio_command(d, taint("Keep it.")) == FolioCommand.NotOne);
+    assert(folio_command(d, taint(" Undo that. ")) == FolioCommand.Undo);
+    assert(folio_command(d, taint("next slide")) == FolioCommand.NextSlide);
+    assert(offer(h, edits("{\"do\":\"delete\",\"id\":1}")) == "");
+    assert(folio_command(d, taint("Keep it.")) == FolioCommand.Keep);
+    assert(folio_command(d, taint("keep it short")) == FolioCommand.NotOne);
+    assert(folio_command(d, taint("no")) == FolioCommand.Discard);
+    assert(folio_command(d, taint("no|discard")) == FolioCommand.NotOne);
+    assert(folio_command(d, taint("")) == FolioCommand.NotOne);
+}
