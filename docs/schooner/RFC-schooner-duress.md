@@ -73,6 +73,14 @@ by the installer, does not wait, because there is nothing yet to protect.
 wait too, somebody who is made to hand over both could be robbed through it. If it does, a person whose
 computer breaks loses a day.
 
+**Open: a wait could make things worse.** An attacker might hold somebody for the whole day. A review of
+carjacking research warns that remote kill switches and biometric ignition can expose victims "to more serious
+violence or even abduction" once offenders know of them, which is its authors' judgement and not a measurement
+([Jacobs and Cherbonneau][carjacking]). The closest example is Brazil, where in 2021 the central bank capped
+night transfers and made requests for a higher limit wait at least 24 hours, after São Paulo reported 40% more
+short kidnappings ([CNN Brasil][pix]). We found no study of what either did to the length or number of
+kidnappings.
+
 ## 6. When the attacker lives with the person
 
 - Each person sets their own signal and contacts. An administrator cannot see, change or remove them.
@@ -116,7 +124,11 @@ Schooner never refuses to open under a signal, because a refusal could get someb
 ## 9. Before it is built
 
 - The usability questions of §7 are settled with David.
+- People who study robbery and kidnapping say whether a day's wait helps more than it harms.
 - People who work with family violence review it.
 - Somebody independent tries to tell a signalled opening from an ordinary one.
 - A trial measures how often it goes off by accident.
 - Triple Zero's operator is asked about automatic alerts. We found no public rule, and nobody has been contacted.
+
+[carjacking]: https://doi.org/10.1146/annurev-criminol-030421-042141
+[pix]: https://www.cnnbrasil.com.br/economia/seu-bolso/meu-dinheiro/pix-limite-em-valor-esta-entre-medidas-do-bc-para-aumentar-seguranca-do-sistema/
