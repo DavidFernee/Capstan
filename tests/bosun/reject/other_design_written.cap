@@ -1,0 +1,16 @@
+// expect: type mismatch
+// A row of one design cannot be written to a database of another.
+struct Other {}
+
+int main() {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    LockerDesign<Other> d = locker_design<Other>("other");
+    LockerTable<Other, int, int> t = locker_table<Other, int, int>(
+        d, "numbers", 1, |int n, LockerWriter w| -> void { w.number(n); }, |LockerReader r| -> int { return r.number(0, 9); }
+    );
+    LockerTxn<Books> x = locker_begin(l);
+    x.put(t.entry(1, 1));
+    locker_abandon(x);
+    return 0;
+}

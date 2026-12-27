@@ -1,0 +1,265 @@
+// spec: concurrency.actors
+// run: 0
+// std/actors: Main gives half of the room in each of its three workers to a second actor. Then both have more
+// work than they have room for: each keeps what is left and goes on when there is room. What a pool holds is
+// counted before anything is sent, because later it depends on how quick the workers are.
+import std "actors";
+
+actor struct Worker limits { mailbox: 4 } {
+    new () {}
+    behaviour square(int n, Reply<int> r) { r.answer(n * n); }
+    behaviour half(int n, Reply<int> r) { if (n % 2 == 0) { r.answer(n / 2); } else { r.refuse(); } }
+}
+
+linear struct Counted<A> {
+    Pool<A> pool;
+    int room;
+}
+
+// How many messages a pool has room for: takes every credit, and gives each back.
+Counted<A> count_room<A>(Pool<A> p) {
+    match (pool_next(p)) {
+        case Ready(q, credit) {
+            Counted<A> c = count_room<A>(q);
+            c.room += 1;
+            credit.give_back();
+            return c;
+        }
+        case Busy(q) { return new Counted<A>{pool: q, room: 0}; }
+    }
+}
+
+// Asks for the halves of 0 to 29, and answers with their sum, 1000 for each number that has none
+// and 100,000 for each message that it had room for at first.
+actor struct Second limits { replies: 64 } {
+    Pool<Worker> pool;
+    Gather<int> halves;
+    int next;
+    int room;
+    Reply<int>? done;
+
+    new () {
+        self.pool = pool_new<Worker>();
+        self.halves = gather_new<int>();
+        self.next = 0;
+        self.room = 0;
+        self.done = none;
+    }
+
+    behaviour worker(Link<Worker> link) { self.pool = pool_add(self.pool, link); }
+
+    behaviour go(Reply<int> done) {
+        if (let old = self.done) { old.refuse(); }
+        self.done = done;
+        Counted<Worker> c = count_room(self.pool);
+        self.room = c.room;
+        self.pool = c.pool;
+        destroy(c);
+        self.send();
+    }
+
+    void send() {
+        while (self.next < 30) {
+            match (pool_next(self.pool)) {
+                case Ready(p, credit) {
+                    self.pool = p;
+                    match (credit.half(self.next, reply_to(halved))) {
+                        case Sent {
+                            self.halves.asked();
+                            self.next += 1;
+                        }
+                        case Refused(back, kept, _why) {
+                            kept.release();
+                            back.give_back();
+                            return;
+                        }
+                    }
+                }
+                case Busy(p) {
+                    self.pool = p;
+                    self.ask();
+                    return;
+                }
+            }
+        }
+    }
+
+    void ask() {
+        match (pool_take(self.pool)) {
+            case Took(q, link) {
+                match (link.notify()) {
+                    case Asked {}
+                    case HopsSpent { self.next = 30; }
+                }
+                self.pool = pool_add<Worker>(q, link);
+            }
+            case Empty(q) { self.pool = q; }
+        }
+    }
+
+    behaviour credit_returned() { self.send(); }
+
+    behaviour halved(Answer<int> a) {
+        self.halves.answered(a);
+        self.send();
+        if (self.halves.waits() || self.next < 30) { return; }
+        int sum = self.halves.refused() * 1000 + self.room * 100000;
+        for (int i = 0; i < self.halves.values().len(); i += 1) { sum += self.halves.values()[i]; }
+        if (let r = self.done) { r.answer(sum); }
+        self.done = none;
+        pool_release(self.pool);
+        self.pool = pool_new<Worker>();
+    }
+}
+
+actor struct Main limits { replies: 64 } {
+    Pool<Worker> pool;
+    Gather<int> squares;
+    int next;
+    int right;
+
+    new (Budget budget) {
+        Pool<Worker> p = pool_new<Worker>();
+        for (int i = 0; i < 3; i += 1) {
+            if (let b = budget.take_for(Worker)) {
+                match (spawn Worker() with b) {
+                    case Spawned(link) { p = pool_add(p, link); }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        self.pool = p;
+        self.squares = gather_new<int>();
+        self.next = 0;
+        self.right = 0;
+        set_exit_status(99);
+        if (let b = budget.take_for(Second)) {
+            match (spawn Second() with b) {
+                case Spawned(second) { self.share(second); }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+        self.send();
+    }
+
+    // Gives `second` two of the four credits of each worker.
+    void share(Link<Second> second) {
+        Counted<Worker> before = count_room(self.pool);
+        if (before.room == 12) { self.right += 1; }
+        Pool<Worker> p = before.pool;
+        destroy(before);
+        for (int i = 0; i < 3; i += 1) {
+            match (pool_share(p, 2)) {
+                case Part(q, link) {
+                    p = q;
+                    hand_over(second.credit(), link);
+                }
+                case Short(q) { p = q; }
+            }
+        }
+        // No worker can spare more than it has room for.
+        match (pool_share(p, 3)) {
+            case Part(q, link) {
+                p = q;
+                link.release();
+            }
+            case Short(q) {
+                p = q;
+                self.right += 1;
+            }
+        }
+        Counted<Worker> after = count_room(p);
+        if (after.room == 6 && after.pool.size() == 3) { self.right += 1; }
+        self.pool = after.pool;
+        destroy(after);
+        if (let c = second.credit()) {
+            match (c.go(reply_to(halved))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    kept.release();
+                    credit.give_back();
+                }
+            }
+        }
+        second.release();
+    }
+
+    void send() {
+        while (self.next < 40) {
+            match (pool_next(self.pool)) {
+                case Ready(p, credit) {
+                    self.pool = p;
+                    match (credit.square(self.next, reply_to(squared))) {
+                        case Sent {
+                            self.squares.asked();
+                            self.next += 1;
+                        }
+                        case Refused(back, kept, _why) {
+                            kept.release();
+                            back.give_back();
+                            return;
+                        }
+                    }
+                }
+                case Busy(p) {
+                    self.pool = p;
+                    self.ask();
+                    return;
+                }
+            }
+        }
+    }
+
+    void ask() {
+        match (pool_take(self.pool)) {
+            case Took(q, link) {
+                match (link.notify()) {
+                    case Asked {}
+                    case HopsSpent { self.next = 40; }
+                }
+                self.pool = pool_add<Worker>(q, link);
+            }
+            case Empty(q) { self.pool = q; }
+        }
+    }
+
+    behaviour credit_returned() { self.send(); }
+
+    behaviour squared(Answer<int> a) {
+        self.squares.answered(a);
+        self.send();
+        if (self.squares.waits() || self.next < 40) { return; }
+        int sum = self.squares.refused() * 100000;
+        for (int i = 0; i < self.squares.values().len(); i += 1) { sum += self.squares.values()[i]; }
+        if (sum == 20540) { self.right += 1; }
+        pool_release(self.pool);
+        self.pool = pool_new<Worker>();
+        self.end();
+    }
+
+    behaviour halved(Answer<int> a) {
+        match (a) {
+            // 0 to 14, fifteen odd numbers, and room for six
+            case Value(n) { if (n == 615105) { self.right += 1; } }
+            case Refused(_why) {}
+        }
+        self.end();
+    }
+
+    void end() { if (self.right == 5) { set_exit_status(0); } }
+}
+
+void hand_over(Credit<Second>? given, Link<Worker> link) {
+    if (let c = given) {
+        match (c.worker(link)) {
+            case Sent {}
+            case Refused(credit, kept, _why) {
+                credit.give_back();
+                kept.release();
+            }
+        }
+    } else {
+        link.release();
+    }
+}
