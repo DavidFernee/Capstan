@@ -48,7 +48,7 @@ void half_(List<int> m,int i,int one,int two,List<At_> p,List<At_> q){int o=i*12
     m[o]=x.x;m[o+3]=x.y;m[o+6]=x.z;m[o+1]=y.x;m[o+4]=y.y;m[o+7]=y.z;m[o+2]=z.x;m[o+5]=z.y;m[o+8]=z.z;pinned_(m,o,p[two].o,q[two].o);}
 const int WEB_RUNS=12;const int SHARES_FINE=64;             // mm along the skin over which one finger's part gives way to the next's
 // Which bones a place on the skin follows in the rest pose, and how much.
-export struct Sharer { bool cloth;bool body;Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;List<int> part;int corner;int off;
+export struct Sharer { bool cloth;bool body;bool close;Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;List<int> part;int corner;int off;
     void give(int bone,int w){self.all_[bone]=self.all_[bone]+w;}
     // w shared out among three in a row as t goes from 0 to 1024
     void three(int a,int b,int c,int t,int w){if(t<512){self.give(a,w*(512-t)/512);self.give(b,w*t/512);}else{self.give(b,w*(1024-t)/512);self.give(c,w*(t-512)/512);}}
@@ -88,7 +88,7 @@ export struct Sharer { bool cloth;bool body;Rig r;List<int> at_;int per;int hu;i
         for(int i=0;i<2;i+=1){P3 u=r.upper[i].back(p);int d=m_min(off_line_(p,r.upper[i].o,r.fore[i].o),m_min(off_line_(p,r.fore[i].o,r.hand[i].o),m_max(off_line_(p,r.hand[i].o,r.hand[i].put(0,-190*per,0))-40*per,0)));if(self.cloth){int off_=d;d-=gently_(-u.y,120*per,240*per)*80/1024*per;d=m_max(d-m_max(m_abs(r.chest.back(p).x)-m_abs(r.chest.back(r.upper[i].o).x),0)*2,0);d+=m_max(off_-180*per,0)*3;}        // what hangs further out than the shoulder is sleeve, however loose: shared out like skin, it stayed behind with the trunk and the arm came out of it
             P3 up=less(p,r.upper[i].o);int over=dot_(up,r.chest.y)+u.y*dot_(r.upper[i].y,r.chest.y)/-WHOLE;int in_=gently_(-u.y+over*self.at_[4]/100,-self.at_[0]*per,self.at_[1]*per)*(1024-gently_(d,self.fat+self.at_[2]*per,self.fat+(self.at_[2]+self.at_[3])*per))/1024;
             // The body of a garment goes no further with an arm than the shoulder, however near the arm hangs to it.
-            if(self.body){in_=m_min(in_,512)*(1024-gently_(-u.y,60*per,200*per))/1024;}if(in_<=0){continue;}int o=FIRST_SIDE+i*SIDE_BONES;
+            if(self.close){in_=m_min(in_,512)*(1024-gently_(-u.y,0,70*per))/1024;}else if(self.body){in_=m_min(in_,512)*(1024-gently_(-u.y,60*per,200*per))/1024;}if(in_<=0){continue;}int o=FIRST_SIDE+i*SIDE_BONES;
             if(in_<512){self.give(o+IN_SHOULDER,in_*2);left_-=in_*2;}else{int far=(in_-512)*2;self.give(o+IN_SHOULDER,1024-far);self.arm(i,p,far);left_=0;}}
         if(left_>0){int i=0;P3 v=r.pelvis.back(p);if(v.x<0){i=1;}P3 u=r.thigh[i].back(p);int bow=v.z*self.at_[7]/100;if(v.z<0){bow=v.z*self.at_[23]/100;}int in_=gently_(-u.y-bow,-self.at_[5]*per,self.at_[6]*per);if(v.y>110*per){in_=0;}
             // The seam between the legs of shorts stays with the hips. Shared out like skin, a thread across it went with both thighs, and in a long stride one of 6 mm was drawn out to 200.
@@ -105,7 +105,7 @@ export List<int> reaches_(){List<int> l=new List<int>();
     l.push(48);l.push(48);l.push(0);l.push(56);l.push(30);l.push(8);     // the small of the back; the root of the neck; the edge of the jaw
     l.push(-48);                                                  // hip: the same behind
     l.push(60);return l;}                                        // the edge of the jaw again: how much steeper it is in front of the ears, hundredths, so that a chin goes with the skull and the throat does not
-export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{cloth:false,body:false,r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>(),part:new List<int>(),corner:-1,off:0};}
+export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{cloth:false,body:false,close:false,r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>(),part:new List<int>(),corner:-1,off:0};}
 // Which of a side's folds pose t teaches a corner that follows a bone most; -1 for none.
 int joint_of_(int bone,int t){int k= -1;if(bone>=IN_TOES){return -1;}if(bone>=FIRST_SIDE){k=(bone-FIRST_SIDE)%SIDE_BONES;}if(t<HIPS_){if(bone<2||k==IN_HIP||k==IN_THIGH){return t;}if(bone<OF_HEAD_||k==IN_SHOULDER||k==IN_UPPER){return HIPS_+t;}return -1;}if(k>=IN_THIGH&&k<=IN_SHIN){return ARMS_+t;}if(k>=IN_UPPER&&k<=IN_FORE){return ARMS_+BENDS_+t;}return -1;}
 // One thing somebody is made of, in the rest pose; bone and share have four numbers for each of its corners.
@@ -235,7 +235,7 @@ export MovingPerson moving_person(Athlete a,Paints paints){a.pose=rest_pose();a.
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;int shoe=-1;for(int k=0;k<a.kept.len();k+=1){if(same_shape_(a.kept[k].f,f)){int what=a.kept[k].what;bone=OF_HEAD_;if(what==3&&w.mane<0){w.mane=w.l.len();}if(what<2){shoe=what;}}}
         if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(shoe>=0){w.l.push(borne_shoe(a.b,r,f,shoe));}else if(bone>=0){w.l.push(borne_whole(f,bone));}else{s.cloth=f.parts.len()>0&&f.parts[0].matter==OF_CLOTH;
             // Underwear has no sleeves, so none of it goes further with an arm than the shoulder: beside a broad chest or hip a bra's band and the top of the briefs lie as near the arm as a sleeve would.
-            s.body=false;for(int k=0;k<a.close_fit.len();k+=1){if(same_shape_(a.close_fit[k],f)){s.body=true;}}w.l.push(borne_by(s,f));}}
+            s.close=false;for(int k=0;k<a.close_fit.len();k+=1){if(same_shape_(a.close_fit[k],f)){s.close=true;}}w.l.push(borne_by(s,f));}}
     find_what_gives(a.b,r,w.l);for(int i=0;i<w.l.len();i+=1){w.l[i].finds_blades(a.b,r,a.l.seed,a.bare);}w.clothes=cloth_moving(a.b,r,w.l);return w;}
 // The old name of `moving_person`, kept for the programs that still use it.
 export MovingPerson borne_of(Athlete a,Paints paints){return moving_person(a,paints);}
