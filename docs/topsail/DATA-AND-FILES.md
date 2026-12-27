@@ -80,8 +80,8 @@ Three kinds, kept apart.
 **The site's own files** (styles, pictures, fonts) are part of the program's design, not of its data.
 
 ```
-file "/style.css" from "style.css";
-file "/logo.png" from "logo.png";
+file "/style.css" from "style.css" policy SignedIn;
+file "/logo.png" from "logo.png" policy SignedIn;
 ```
 
 - Both names are fixed text. The request's path is compared with them byte for byte and never becomes a path on the disk, so leaving
@@ -93,10 +93,22 @@ file "/logo.png" from "logo.png";
 - At most 1 MiB each and 16 MiB together.
 - **Cost:** a changed picture needs a restart, and each file a line.
 
-**Everyone may see them, so they have no policy. That needs David's word:** by the decision of 10 December 2026 a release build serves
-nothing without an access decision that can refuse. As that stands, a released site can't send its own style sheet, or a front page that
-is the same for everyone. The proposal is one exception, for what can hold nobody's data: a `file`, and a fixed page that is given
-neither the request nor any row. Every other public route stays refused in a release.
+**They need an access decision like everything else** (David, 28 December 2026: "No, keep the rule whole"). A `file` names a policy that can
+refuse, such as "is signed in", and a refusal looks like a file that isn't there. A release has no exception for what is the same for
+everyone. **Cost:** a released site has no front page, style sheet or picture for everyone. A page that is shown because of what its row
+says, such as "published", can be public, but it arrives without styles or pictures until its visitor has signed in.
+
+**The site has one classification** (David, 28 December 2026, by voice; the wording here is ours). Every file, page and row that a site might
+serve has one too, and the site serves only what matches its own. What has none is refused when the program is compiled, and nothing is
+public unless somebody marked it so. What doesn't match, higher or lower, isn't served to somebody who knows its name, and its name isn't
+given away either: not on a page, in a list, in an error or in a log that the site serves. Asking for it gets the same 404 as a name that
+doesn't exist. How a classification is written, and how one is kept with a row, is not designed yet.
+
+**What goes to the general public is always unclassified, and can only ever be** (David, the same day). A site for the general public is an
+unclassified site, so no policy, and no grant, can send it anything classified. A program that tries should not compile.
+
+**Open, asked of David:** whether a public site may show what was deliberately marked public without a sign-in. Until there is an answer the
+rule above stands: a policy that can refuse, for everything.
 
 **A visitor's files** (a picture with a post) come after sign-in. Topsail chooses the name on the disk at random and keeps it in a row, as a
 type that only Topsail can make. A file is reached only through a row that the policy has judged, so guessing a name leads nowhere
@@ -107,14 +119,13 @@ never as a page (CWE-434). Quotas are for each person.
 
 ## 5. What has to be built, in order
 
-1. `file` declarations and fixed pages, if David agrees. They wait for nothing else here.
-2. `from ... by`, for one and several rows, in the function that the compiler writes. It waits for #1469, so that a site doesn't start
+1. `from ... by`, for one and several rows, in the function that the compiler writes. It waits for #1469, so that a site doesn't start
    on the fault that it mends.
-3. `from ... each`.
-4. Changes, with sign-in.
-5. Visitors' files, with sign-in.
+2. `from ... each`.
+3. Changes, with sign-in.
+4. The site's own files, and visitors' files, with sign-in.
 
-**Found on the way, needed for 2:** the compiler runs a policy's denial test, but not `taint()` inside one. So a policy over a row with a
+**Found on the way, needed for 1:** the compiler runs a policy's denial test, but not `taint()` inside one. So a policy over a row with a
 text column can't be shown to refuse, and doesn't compile. `taint()` of fixed text has no effect, so the compiler can learn to run it.
 
 ## 6. What was tried
@@ -126,7 +137,7 @@ On 28 December, with Bosun's Locker from `main` (69d685c1) and this branch's com
   that may be seen gave its page. One that may not, one that isn't there and a key that isn't a number gave the same 404.
 - **A handler given a row that its policy didn't judge** is refused (CWE-639).
 - **A policy over a row with text** couldn't be tested, as section 5 says. So that a decision on stored text inside a row is refused was
-  **not** shown, and must be before step 2.
+  **not** shown, and must be before step 1.
 
 ## 7. Limits
 

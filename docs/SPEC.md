@@ -1645,7 +1645,7 @@ claimed to provide that property.
   that gives `none` and a policy that refuses give the same answer. In a program that calls it, every route must be a `GET`
   (CWE-352), its loader must take a `TopsailRequest` and give a struct with no private field (CAP-PRIVATE), its handler must give
   `Html<Document>` or `TopsailAnswer`, and the handler must reach no effect but the program's own log, even with a grant
-  (CWE-650). A program that declares a route may not declare the name `run_routes` (CWE-694). There is no server yet.
+  (CWE-650). A program that declares a route may not use the name `run_routes` for anything of its own, a local variable or a parameter included (CWE-694). There is no server yet.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is an
   error (CAP-TEST) in every build. The compiler also evaluates the denial tests and needs one
   that it finds denied (see "Policy analysis" above), so a test that exists but would fail, or

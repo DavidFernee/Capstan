@@ -27,7 +27,7 @@ That an answer says what it should is tested too: `tests/topsail/answer.py` read
 and compares every header, with names and text chosen to break out of them.
 
 That a request reaches its own route and no handler runs for a visitor who is refused is tested (`tests/topsail/routes.py`), as are
-13 changes that must not compile (`tests/topsail/refused.py`). The function that the compiler writes is not proved.
+17 changes that must not compile (`tests/topsail/refused.py`). The function that the compiler writes is not proved.
 
 How many headers, fields and names there can be follows from checks that are read and tested, not from a statement of its own.
 
