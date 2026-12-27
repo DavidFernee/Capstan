@@ -37,10 +37,14 @@ from math import gcd
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
          "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
          "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/jpeg_write.cap",
-         "lib/halyard/rebuild.cap"]
+         "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
+         "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/vp9_read.cap", "lib/halyard/webm_read.cap", "lib/halyard/film.cap"]
 ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
            "shanty_flac_open", "shanty_flac_next", "shanty_flac", "halyard_deflate", "deadeye_png_write", "halyard_rebuild_picture", "halyard_is_rebuilt",
-           "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music"]
+           "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music", "vp9_film", "vp9_packet", "vp9_film_width", "vp9_film_height", "vp9_film_rgba",
+           "webm_open", "webm_push", "webm_end", "webm_next", "webm_why", "webm_ready", "webm_has_picture", "webm_has_sound", "webm_width", "webm_height", "webm_length", "webm_packet", "webm_time", "webm_discard", "webm_sound_head", "webm_index_at", "webm_indexed", "webm_place_for", "webm_restart",
+           "film_open", "film_push", "film_end", "film_next", "film_why", "film_width", "film_height", "film_rgba", "film_time", "film_ready", "film_full_width",
+           "film_full_height", "film_length", "film_index_at", "film_indexed", "film_place_for", "film_restart"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)
@@ -1770,10 +1774,46 @@ class Follower:
                     raise Refused(f"a struct kept in a list holds another: {t}.{f}")
 
 
+def in_full(x, short):
+    """x with every short name written out: `T n = a.b;` for a value that can change makes n another
+    name for a.b until its block ends. That is always the same value, because what can change is never
+    put in a second place (see Follower.put), so writing a.b for n says the same."""
+    if isinstance(x, list):
+        out, short = [], dict(short)
+        for y in x:
+            y = in_full(y, short)
+            if isinstance(y, tuple) and y and y[0] == "decl" and y[4] is None and y[3][0] == "field" and may_change(y[1]) and is_path(y[3]):
+                if y[2] in short:
+                    raise Refused(f"{y[-1]}: {y[2]} hides another")
+                short[y[2]] = y[3]
+            else:
+                out.append(y)
+        return out
+    if isinstance(x, dict):
+        return {k: in_full(y, short) for k, y in x.items()}
+    if not isinstance(x, tuple):
+        return x
+    if len(x) == 3 and x[0] == "name" and x[1] in short:
+        return short[x[1]]
+    if x and x[0] in ("decl", "iflet") and x[2 if x[0] == "decl" else 1] in short:
+        raise Refused(f"{x[-1]}: a second name is hidden by another")
+    return tuple(in_full(y, short) for y in x)
+
+
+def may_change(t):
+    return isinstance(t, str) and t not in FIXED and t not in ("int", "ByteInt", "bool") or isinstance(t, tuple) and t[0] == "List"
+
+
+def is_path(e):
+    return e[0] == "name" or e[0] == "field" and is_path(e[1])
+
+
 def read_all(texts):
     program = Program()
     for path, text in texts:
         program.read(path, text)
+    for f in program.functions.values():
+        f["body"] = in_full(f["body"], {})
     return program
 
 

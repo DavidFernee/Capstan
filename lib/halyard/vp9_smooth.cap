@@ -12,8 +12,7 @@ const int SMOOTH_MOST = 63;
 const int SMOOTH_DOUBLE = 32;       // from this on, a change counts twice
 
 // How strongly blocks of each kind are smoothed: for each segment, picture and kind of motion.
-ByteBuffer smooth_levels(Vp9 d) {
-    ByteBuffer levels = video_room(64, 0);
+void smooth_levels(Vp9 d) {
     for (int segment = 0; segment < 8; segment += 1) {
         ByteInt level = d.head.level;
         if (vp9_segment_has(d, segment, 1)) {
@@ -30,11 +29,10 @@ ByteBuffer smooth_levels(Vp9 d) {
                     if (d.head.level >= SMOOTH_DOUBLE) { more = more * 2; }
                     v = video_between(0, 63, level + more);
                 }
-                video_set(levels, segment * 8 + picture * 2 + kind, v);
+                video_set(d.levels, segment * 8 + picture * 2 + kind, v);
             }
         }
     }
-    return levels;
 }
 
 //! needs -255 <= a, a <= 255, -255 <= b, b <= 255
@@ -58,11 +56,16 @@ void smooth_wide(ByteBuffer frames, ByteBuffer work, ByteInt at, ByteInt step, i
     int shift = 3;
     if (n == 7) { shift = 4; }
     for (int i = 0; i < 16; i += 1) { video_set(work, i, video_at(frames, at + (i - 8) * step)); }
+    // The sum of the 2 * n + 1 samples around the first one. The samples beyond the last count again and again.
+    ByteInt first = video_at(work, 7 - n);
+    ByteInt last = video_at(work, 8 + n);
+    ByteInt sum = first * n + (1 << (shift - 1));
+    //! keeps 0 <= sum, sum <= 2048 + 255 * j, j <= n + 1
+    for (int j = 0; j <= n; j += 1) { sum += video_at(work, 8 - n + j); }
+    //! keeps -8192 - 255 * (i + n) <= sum, sum <= 8192 + 255 * (i + n)
     for (int i = 0 - n; i < n; i += 1) {
-        ByteInt sum = video_at(work, 8 + i) + (1 << (shift - 1));
-        //! keeps 0 <= sum, sum <= 511 + 255 * (j + n)
-        for (int j = 0 - n; j <= n; j += 1) { sum += video_at(work, 8 + video_between(0 - n - 1, n, i + j)); }
-        video_set(frames, at + i * step, (sum >>> shift) & 255);
+        video_set(frames, at + i * step, ((sum + video_at(work, 8 + i)) >> shift) & 255);
+        if (i < 0) { sum += video_at(work, 9 + n + i) - first; } else { sum += last - video_at(work, 8 + i - n); }
     }
 }
 
@@ -128,7 +131,7 @@ Tainted bool smooth_flat(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt p,
 // Four samples' length of an edge. x and y are where it begins in the picture, in samples of brightness;
 // edge is how many quarters of 8 it is from the large square's side.
 //! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15
-void smooth_piece(Vp9 d, ByteBuffer levels, ByteBuffer work, ByteInt base, int part, Tainted bool down, ByteInt x, ByteInt y, int edge) {
+void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, ByteInt y, int edge) {
     if (x >= d.head.cols * 8 || y >= d.head.rows * 8) { return; }
     if ((!down && x == 0) || (down && y == 0)) { return; }
     ByteInt square = ((y >>> (3 + part)) << part) * d.head.cols + ((x >>> (3 + part)) << part);
@@ -136,7 +139,7 @@ void smooth_piece(Vp9 d, ByteBuffer levels, ByteBuffer work, ByteInt base, int p
     ByteInt size = vp9_of(d, square, 2);
     ByteInt turn = vp9_of(d, square, 1) & 3;
     if (part == 1) {
-        if (size < 3) { turn = 0; } else { turn = video_less(turn, video_at(d.small, VP9_BLOCKS + size * 8 + 5) & 3); }
+        if (size < 3) { turn = 0; } else { turn = video_at_most(turn, video_at(d.small, VP9_BLOCKS + size * 8 + 5) & 3); }
     }
     ByteInt whole = size;
     if (part == 1 && size < 6) { whole = 6; }
@@ -152,7 +155,7 @@ void smooth_piece(Vp9 d, ByteBuffer levels, ByteBuffer work, ByteInt base, int p
     }
     ByteInt mode = vp9_of(d, square, 3);
     ByteInt kind = video_is(mode == 10 || mode == 11 || mode == 13);
-    ByteInt level = video_at(levels, (vp9_of(d, square, 4) & 7) * 8 + one * 2 + kind);
+    ByteInt level = video_at(d.levels, (vp9_of(d, square, 4) & 7) * 8 + one * 2 + kind);
     if (level < 1 || level > SMOOTH_MOST) { return; }
     if (turn == 0 && (edge & 7) == 0) { turn = 1; }
     if (turn > 2) { turn = 2; }
@@ -165,30 +168,31 @@ void smooth_piece(Vp9 d, ByteBuffer levels, ByteBuffer work, ByteInt base, int p
     ByteInt step = 1;
     ByteInt next = stride;
     if (down) { step = stride; next = 1; }
-    for (int i = 0; i < 4; i += 1) { smooth_line(d.frames, work, at + i * next, step, level, d.head.sharp, turn); }
+    for (int i = 0; i < 4; i += 1) { smooth_line(d.frames, d.work, at + i * next, step, level, d.head.sharp, turn); }
 }
 
 // Smooths the picture that begins at `base`.
 //! needs 0 <= base, base <= 1073741824
 export void vp9_smooth(Vp9 d, ByteInt base) {
     if (d.head.level == 0) { return; }
-    ByteBuffer levels = smooth_levels(d);
-    ByteBuffer work = video_room(16, 0);
+    smooth_levels(d);
     ByteInt all = d.wide_room * d.high_room;
     for (int row = 0; row < 2048 && row < d.head.rows; row += 8) {
         for (int col = 0; col < 2048 && col < d.head.cols; col += 8) {
             for (int plane = 0; plane < 3; plane += 1) {
                 int part = 1;
+                int edges = 8;
+                int each = 8;
                 ByteInt from = base + all;
-                if (plane == 0) { part = 0; from = base; }
+                if (plane == 0) { part = 0; edges = 16; each = 4; from = base; }
                 if (plane == 2) { from = base + all + (all >>> 2); }
                 for (int pass = 0; pass < 2; pass += 1) {
-                    for (int edge = 0; edge < (16 >> part); edge += 1) {
-                        for (int k = 0; k < (16 >> part); k += 1) {
-                            int near = edge * (4 << part);
-                            int far = k * (4 << part);
-                            if (pass == 0) { smooth_piece(d, levels, work, from, part, false, col * 8 + near, row * 8 + far, edge); }
-                            if (pass == 1) { smooth_piece(d, levels, work, from, part, true, col * 8 + far, row * 8 + near, edge); }
+                    for (int edge = 0; edge < edges; edge += 1) {
+                        for (int k = 0; k < edges; k += 1) {
+                            int near = edge * each;
+                            int far = k * each;
+                            if (pass == 0) { smooth_piece(d, from, part, false, col * 8 + near, row * 8 + far, edge); }
+                            if (pass == 1) { smooth_piece(d, from, part, true, col * 8 + far, row * 8 + near, edge); }
                         }
                     }
                 }

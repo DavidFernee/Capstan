@@ -15,6 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
 K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
 V = "lib/halyard/jpeg_write.cap"
+C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -139,6 +140,37 @@ BREAKS = [
     ("a level kept in a place that is not there", V, "o.last[which] = level;", "o.last[which + 1] = level;"),
     ("a compared picture shorter than the other", R, "    if (a.len() != b.len()) { return false; }\n", ""),
     ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
+    ("a film's sample past the end", C, "if (at < 0 || at >= b.len()) { return 0; }\n    return b.at(at);", "if (at < 0 || at > b.len()) { return 0; }\n    return b.at(at);"),
+    ("a film's sample below 0", C, "if (at < 0 || at >= b.len()) { return 0; }", "if (at >= b.len()) { return 0; }"),
+    ("a film's sample written past the end", C, "if (at < 0 || at >= b.len() || v < 0 || v > 255) { return; }", "if (at < 0 || v < 0 || v > 255) { return; }"),
+    ("a film's sample that is not a byte", C, "|| v < 0 || v > 255) { return; }", "|| v < 0) { return; }"),
+    ("a number of two bytes half past the end", C, "if (at < 0 || at >= b.len() / 2) { return 0; }", "if (at < 0 || at > b.len() / 2) { return 0; }"),
+    ("bits of a film's header past the end", B9, "b.at < 8589934592 && place < b.data.len()", "b.at < 8589934592"),
+    ("a film's data past the end", B9, "b.at < b.end && b.at < b.data.len()", "b.at < b.end"),
+    ("more bits held than a number has, in a film", B9, "while (b.count <= 40)", "while (b.count <= 48)"),
+    ("filling that never ends", B9, "        b.count += 8;\n", "        b.count += 0;\n"),
+    ("a film's picture larger than any may be", H9, "    if (width > VP9_MOST_SIDE || height > VP9_MOST_SIDE) { return \"too_large\"; }\n", ""),
+    ("a chance divided by nothing counted", H9, "if (all < 1) { video_set", "if (all < 0) { video_set"),
+    ("an average of no samples", G9, "    if (n < 1) { return 128; }\n", ""),
+    ("motion scaled from a picture of no size", K9, "if (from < 0 || from > HALYARD_MOST_BYTES || step_x > 80 || step_y > 80", "if (from < 0 || from > HALYARD_MOST_BYTES || step_y > 80"),
+    ("motion from as far as a file likes", K9, "    if (start_x > HALYARD_MOST_BYTES || ", "    if ("),
+    ("a kind of block there is not", K9, "    if (size > 12) { return true; }\n", ""),
+    ("smoothing more than there is", S9, "if (level < 1 || level > SMOOTH_MOST) { return; }", "if (level < 1) { return; }"),
+    ("a film's room with no limit", R9, "    if (all > VP9_MOST_ROOM) { return \"too_large\"; }\n", ""),
+    ("a tile longer than the data", R9, "if (size > end - at) { return \"truncated\"; }\n                stop", "stop"),
+    ("a frame longer than its packet", R9, "        if (size > end - at) { return \"truncated\"; }\n        if (size > 0)", "        if (size > 0)"),
+    ("a tile that begins past the picture", R9, "    if (at > squares) { return squares; }\n", ""),
+    ("rows moved for ever", R9, "for (ByteInt i = high; i > 0; i -= 1)", "for (ByteInt i = high; i > 0; i -= 0)"),
+    ("more bytes of a film kept than there is room for", W9, "    if (w.to + data.len() > WEBM_ROOM) { return false; }\n    ByteInt to", "    ByteInt to"),
+    ("a part of a film longer than what holds it", W9, "        if (w.size > end - body) { return \"damaged\"; }\n        if (w.id == WEBM_TICK)", "        if (w.id == WEBM_TICK)"),
+    ("a part of no length read for ever", W9, "        if (n < 1) { return \"damaged\"; }\n        ByteInt body = at + n;\n        if (w.size > end - body) { return \"damaged\"; }\n        ByteInt next = body + w.size;\n        if (w.id == WEBM_SEEK)", "        ByteInt body = at + n;\n        if (w.size > end - body) { return \"damaged\"; }\n        ByteInt next = body + w.size;\n        if (w.id == WEBM_SEEK)"),
+    ("a part used before it has arrived", W9, "    if (size > w.to - w.from - head) { return webm_wait(w); }\n    ByteInt body", "    ByteInt body"),
+    ("a unit of time with no limit", W9, "if (tick < 1 || tick > 1000000000) { return \"damaged\"; }", "if (tick < 1) { return \"damaged\"; }"),
+    ("a time later than any", W9, "        if (ticks > WEBM_MOST_TICKS) { return webm_wrong(w, \"damaged\"); }\n", ""),
+    ("a fraction moved too far", W9, "if (down < 0 || down > 60) { return 0; }", "if (down > 60) { return 0; }"),
+    ("a film's index with no limit", W9, "    if (n > WEBM_INDEX) { return; }\n", ""),
+    ("stepping over nothing for ever", W9, "        if (n < 1) { return webm_wait(w); }\n        webm_take(w, n);", "        webm_take(w, n);"),
+    ("a film longer than any file", W9, "            if (at >= WEBM_FAR) { return webm_wrong(w, \"too_large\"); }\n", ""),
 ]
 
 

@@ -71,15 +71,29 @@ export struct Vp9Tile {
     Tainted bool broken;
 }
 
-export Vp9Tile vp9_tile(Vp9 d, Vp9Bits b, ByteInt base) {
+// A film of which nothing has been read yet.
+export Vp9Tile vp9_tile() {
+    Vp9 d = vp9_new();
     return new Vp9Tile{
-        d: d, b: b, x: vp9_turns(), w: vp9_bench(), coefficients: video_room(2048, 0), energy: video_room(1024, 0), steps: video_room(64, 0),
+        d: d, b: vp9_bits(), x: vp9_turns(), w: vp9_bench(), coefficients: video_room(2048, 0), energy: video_room(1024, 0), steps: video_room(64, 0),
         above_marks: video_room(12480, 0), left_marks: video_room(48, 0), above_parts: video_room(2112, 0), left_parts: video_room(8, 0),
         above_guess: video_room(2112, 0), left_guess: video_room(8, 0), modes: video_room(4, 0), motion: video_room(32, 0), best: video_room(24, 0),
-        base: base, from: 0, to: 0, row: 0, col: 0, size: 0, across: 1, down: 1, segment: 0, skip: 0, turn: 0, moved: 0, mode: 0, colour_mode: 0,
+        base: 0, from: 0, to: 0, row: 0, col: 0, size: 0, across: 1, down: 1, segment: 0, skip: 0, turn: 0, moved: 0, mode: 0, colour_mode: 0,
         one: 0, two: 0, filter: 0, up: 0, left: 0, up_one: 0, up_two: 0, left_one: 0, left_two: 0, here: 0, over: 0, beside: 0, about: 0,
         found: 0, first: 0, second: 0, added: false, broken: false
     };
+}
+
+// Begins a frame, whose picture is made at `base`.
+//! needs 0 <= base, base <= 1073741824
+export void vp9_begin(Vp9Tile t, ByteInt base) {
+    video_fill(t.above_marks, 0, 12480, 0);
+    video_fill(t.above_parts, 0, 2112, 0);
+    video_fill(t.above_guess, 0, 2112, 0);
+    video_fill(t.coefficients, 0, 2048, 0);
+    t.base = base;
+    t.segment = 0;
+    t.broken = false;
 }
 
 // Reads an answer from a tree and counts it.
@@ -104,7 +118,7 @@ ByteInt vp9_ask(Vp9Tile t, ByteInt chance, ByteInt count) {
 // 4 segment, 5 and 6 the pictures used, 7 filter, 8 to 11 the quarters' modes. Motion is numbers 4 to 11.
 //! needs 0 <= square, square <= 4194304, 0 <= at, at <= 47
 //! gives 0 <= result, result <= 255
-export ByteInt vp9_of(Vp9 d, ByteInt square, int at) { return video_at(d.squares, square * 48 + at); }
+export ByteInt vp9_of(Vp9 d, ByteInt square, int at) { return video_at(d.squares, (d.squares_now + square) * 48 + at); }
 
 // Whether a segment has a number of its own for `what`: 0 step, 1 smoothing, 2 picture, 3 nothing added.
 //! needs 0 <= segment, segment <= 7, 0 <= what, what <= 3
@@ -156,7 +170,7 @@ void vp9_keep_segment(Vp9Tile t) {
     for (int i = 0; i < 8 && i < t.down; i += 1) {
         for (int j = 0; j < 8 && j < t.across; j += 1) {
             if (t.row + i < t.d.head.rows && t.col + j < t.d.head.cols) {
-                video_set(t.d.segment_now, (t.row + i) * t.d.head.cols + t.col + j, t.segment);
+                video_set(t.d.maps, t.d.maps_now + (t.row + i) * t.d.head.cols + t.col + j, t.segment);
             }
         }
     }
@@ -171,7 +185,7 @@ ByteInt vp9_old_segment(Vp9Tile t) {
         //! keeps 0 <= least, least <= 7
         for (int j = 0; j < 8 && j < t.across; j += 1) {
             if (t.row + i < t.d.head.rows && t.col + j < t.d.head.cols) {
-                ByteInt v = video_at(t.d.segment_before, (t.row + i) * t.d.head.cols + t.col + j);
+                ByteInt v = video_at(t.d.maps, t.d.maps_before + (t.row + i) * t.d.head.cols + t.col + j);
                 if (v < least) { least = v; }
             }
         }
@@ -288,22 +302,22 @@ void vp9_found(Vp9Tile t, ByteInt m) {
     if (t.found == 1 && m != t.first) { t.second = m; t.found = 2; }
 }
 
-// Motion that a square had, from the picture `which`, if it had any.
-//! needs 0 <= square, square <= 4194304, 1 <= which, which <= 3
-void vp9_found_same(Vp9Tile t, ByteBuffer squares, ByteInt square, ByteInt which) {
+// Motion that a square of either half had, from the picture `which`, if it had any.
+//! needs 0 <= square, square <= 8388608, 1 <= which, which <= 3
+void vp9_found_same(Vp9Tile t, ByteInt square, ByteInt which) {
     ByteInt at = square * 12;
-    if (video_at(squares, at * 4 + 5) == which) { vp9_found(t, halyard_get(squares, at + 7)); return; }
-    if (video_at(squares, at * 4 + 6) == which) { vp9_found(t, halyard_get(squares, at + 11)); }
+    if (video_at(t.d.squares, at * 4 + 5) == which) { vp9_found(t, halyard_get(t.d.squares, at + 7)); return; }
+    if (video_at(t.d.squares, at * 4 + 6) == which) { vp9_found(t, halyard_get(t.d.squares, at + 11)); }
 }
 
 // Motion that a square had from any other picture, turned round if that one lies the other way in time.
-//! needs 0 <= square, square <= 4194304, 1 <= which, which <= 3
-void vp9_found_other(Vp9Tile t, ByteBuffer squares, ByteInt square, ByteInt which) {
+//! needs 0 <= square, square <= 8388608, 1 <= which, which <= 3
+void vp9_found_other(Vp9Tile t, ByteInt square, ByteInt which) {
     ByteInt at = square * 12;
-    ByteInt one = video_at(squares, at * 4 + 5);
-    ByteInt two = video_at(squares, at * 4 + 6);
-    ByteInt m = halyard_get(squares, at + 7);
-    ByteInt n = halyard_get(squares, at + 11);
+    ByteInt one = video_at(t.d.squares, at * 4 + 5);
+    ByteInt two = video_at(t.d.squares, at * 4 + 6);
+    ByteInt m = halyard_get(t.d.squares, at + 7);
+    ByteInt n = halyard_get(t.d.squares, at + 11);
     if (one > 0 && one != which) { vp9_found(t, vp9_turned(t, one, which, m)); }
     if (two > 0 && two != which && m != n) { vp9_found(t, vp9_turned(t, two, which, n)); }
 }
@@ -351,16 +365,16 @@ void vp9_find(Vp9Tile t, ByteInt which, int quarter) {
     if (about <= 6) { t.about = about; }
     for (int k = 2; k < 8; k += 1) {
         ByteInt square = vp9_look(t, k);
-        if (square >= 0) { any = true; vp9_found_same(t, t.d.squares, square, which); }
+        if (square >= 0) { any = true; vp9_found_same(t, t.d.squares_now + square, which); }
     }
-    if (t.d.same_motion) { vp9_found_same(t, t.d.squares_before, t.here, which); }
+    if (t.d.same_motion) { vp9_found_same(t, t.d.squares_before + t.here, which); }
     if (any && t.found < 2) {
         for (int k = 0; k < 8; k += 1) {
             ByteInt square = vp9_look(t, k);
-            if (square >= 0) { vp9_found_other(t, t.d.squares, square, which); }
+            if (square >= 0) { vp9_found_other(t, t.d.squares_now + square, which); }
         }
     }
-    if (t.d.same_motion) { vp9_found_other(t, t.d.squares_before, t.here, which); }
+    if (t.d.same_motion) { vp9_found_other(t, t.d.squares_before + t.here, which); }
     t.first = vp9_near_picture(t, t.first, 128);
     t.second = vp9_near_picture(t, t.second, 128);
 }
@@ -372,8 +386,8 @@ void vp9_found_part(Vp9Tile t, ByteInt square, ByteInt which, int quarter, Taint
     if (quarter == 0) { if (above) { part = 2; } else { part = 1; } }
     if (quarter == 1) { if (above) { part = 3; } else { part = 1; } }
     if (quarter == 2) { if (above) { part = 2; } else { part = 3; } }
-    if (vp9_of(t.d, square, 5) == which) { vp9_found(t, halyard_get(t.d.squares, square * 12 + 4 + part)); return; }
-    if (vp9_of(t.d, square, 6) == which) { vp9_found(t, halyard_get(t.d.squares, square * 12 + 8 + part)); }
+    if (vp9_of(t.d, square, 5) == which) { vp9_found(t, halyard_get(t.d.squares, (t.d.squares_now + square) * 12 + 4 + part)); return; }
+    if (vp9_of(t.d, square, 6) == which) { vp9_found(t, halyard_get(t.d.squares, (t.d.squares_now + square) * 12 + 8 + part)); }
 }
 
 // Whether motion is small enough to be told in eighths.
@@ -813,6 +827,40 @@ ByteInt vp9_about_place(Vp9Tile t, ByteInt at, ByteInt turn, ByteInt kind) {
     return v;
 }
 
+// Where the order begins in which a block's coefficients come.
+//! needs 0 <= turn, turn <= 3, 0 <= kind, kind <= 3
+//! gives 0 <= result, result <= 65535
+ByteInt vp9_order(ByteInt turn, ByteInt kind) {
+    if (turn == 3) { return VP9_SCAN32; }
+    ByteInt way = kind;
+    if (kind == 3) { way = 0; }
+    if (turn == 0) { return VP9_SCAN4 + way * 16; }
+    if (turn == 1) { return VP9_SCAN8 + way * 64; }
+    return VP9_SCAN16 + way * 256;
+}
+
+// The band of coefficient c.
+//! needs 0 <= c, c <= 1024
+//! gives 0 <= result, result <= 7
+ByteInt vp9_band(Vp9Tile t, ByteInt turn, int c) {
+    int place = c;
+    if (c > 21) { place = 21; }
+    if (turn > 0) { place += 16; }
+    return video_at(t.d.small, VP9_BANDS + place) & 7;
+}
+
+// Puts a coefficient of this size at its place.
+//! needs 0 <= at, at <= 1023, 0 <= size, size <= 131071, 0 <= c, 0 <= plane, plane <= 2
+void vp9_put_coefficient(Vp9Tile t, int plane, ByteInt turn, int c, ByteInt at, ByteInt size) {
+    ByteInt step = t.segment * 4;
+    if (plane > 0) { step += 2; }
+    if (c > 0) { step += 1; }
+    ByteInt v = size * video_wide(t.steps, step);
+    if (turn == 3) { v = v >>> 1; }
+    if (vp9_bool(t.b, 128) == 1) { v = -v; }
+    video_set_wide(t.coefficients, at, v);
+}
+
 // Reads one block of coefficients, multiplied out. Gives how many of its rows have any, or 0.
 //! needs 0 <= plane, plane <= 2, 0 <= turn, turn <= 3, 0 <= kind, kind <= 3, 0 <= about, about <= 2
 //! gives 0 <= result, result <= 32
@@ -820,15 +868,7 @@ ByteInt vp9_coefficients(Vp9Tile t, int plane, ByteInt turn, ByteInt kind, ByteI
     ByteInt all = 16 << (turn * 2);
     ByteInt set = turn * 144 + t.moved * 36;
     if (plane > 0) { set += 72; }
-    ByteInt order = VP9_SCAN32;
-    if (turn == 0) { order = VP9_SCAN4; }
-    if (turn == 1) { order = VP9_SCAN8; }
-    if (turn == 2) { order = VP9_SCAN16; }
-    if (turn < 3 && kind < 3) { order += kind * all; }
-    ByteInt step_at = t.segment * 4;
-    if (plane > 0) { step_at += 2; }
-    ByteInt first = video_wide(t.steps, step_at);
-    ByteInt others = video_wide(t.steps, step_at + 1);
+    ByteInt order = vp9_order(turn, kind);
     ByteInt rows = 0;
     Tainted bool ask = true;
     Tainted bool done = false;
@@ -837,11 +877,7 @@ ByteInt vp9_coefficients(Vp9Tile t, int plane, ByteInt turn, ByteInt kind, ByteI
         ByteInt at = video_wide(t.d.wide, order + c) & 1023;
         ByteInt near = about;
         if (c > 0) { near = vp9_about_place(t, at, turn, kind); }
-        ByteInt place = c;
-        if (c > 21) { place = 21; }
-        ByteInt band = 0;
-        if (turn == 0) { band = video_at(t.d.small, VP9_BANDS + place); } else { band = video_at(t.d.small, VP9_BANDS + 16 + place); }
-        ByteInt group = set + band * 6 + near;
+        ByteInt group = set + vp9_band(t, turn, c) * 6 + near;
         if (ask) { done = vp9_ask(t, group * 3, VP9_C_TOKEN + group * 5 + 3) == 0; }
         if (!done) {
             if (rows < 1) { rows = 1; }
@@ -849,11 +885,7 @@ ByteInt vp9_coefficients(Vp9Tile t, int plane, ByteInt turn, ByteInt kind, ByteI
             video_set(t.energy, at, video_at(t.d.small, VP9_ENERGY + (token & 15)));
             ask = token > 0;
             if (token > 0) {
-                ByteInt v = (token >>> 4) * others;
-                if (c == 0) { v = (token >>> 4) * first; }
-                if (turn == 3) { v = v >>> 1; }
-                if (vp9_bool(t.b, 128) == 1) { v = -v; }
-                video_set_wide(t.coefficients, at, v);
+                vp9_put_coefficient(t, plane, turn, c, at, token >>> 4);
                 ByteInt row = (at >>> (turn + 2)) + 1;
                 if (row > rows && row <= 32) { rows = row; }
             }
@@ -1009,10 +1041,15 @@ void vp9_from_picture(Vp9Tile t, int plane, int q, int k, ByteInt which, ByteInt
     }
     if (from < 0 || from > HALYARD_MOST_BYTES || step_x > 80 || step_y > 80 || step_x < 0 || step_y < 0) { t.broken = true; return; }
     if (start_x > HALYARD_MOST_BYTES || start_y > HALYARD_MOST_BYTES || start_x < -HALYARD_MOST_BYTES || start_y < -HALYARD_MOST_BYTES) { t.broken = true; return; }
-    Vp9From f = new Vp9From{
-        base: from, stride: t.d.wide_room >>> part, last_x: ((width + part) >>> part) - 1, last_y: ((height + part) >>> part) - 1,
-        x: start_x, y: start_y, step_x: step_x, step_y: step_y
-    };
+    Vp9From f = t.w.from;
+    f.base = from;
+    f.stride = t.d.wide_room >>> part;
+    f.last_x = (width - 1) >>> part;
+    f.last_y = (height - 1) >>> part;
+    f.x = start_x;
+    f.y = start_y;
+    f.step_x = step_x;
+    f.step_y = step_y;
     // Nothing right of the picture's last whole square, or below it, is ever used.
     ByteInt see_wide = video_less(wide, ((t.d.head.cols * 8) >>> part) - left);
     ByteInt see_high = video_less(high, ((t.d.head.rows * 8) >>> part) - top);
@@ -1022,7 +1059,6 @@ void vp9_from_picture(Vp9Tile t, int plane, int q, int k, ByteInt which, ByteInt
 
 //! needs 0 <= plane, plane <= 2
 void vp9_from_pictures(Vp9Tile t, int plane) {
-    ByteInt part = video_is(plane > 0);
     if (t.size < 3 && plane == 0) {
         for (int q = 0; q < 4; q += 1) {
             if (t.one > 0) { vp9_from_picture(t, plane, q, 0, t.one, (q & 1) * 4, (q >>> 1) * 4, 4, 4); }
@@ -1030,8 +1066,10 @@ void vp9_from_pictures(Vp9Tile t, int plane) {
         }
         return;
     }
-    if (t.one > 0) { vp9_from_picture(t, plane, 0, 0, t.one, 0, 0, (t.across * 8) >>> part, (t.down * 8) >>> part); }
-    if (t.two > 0) { vp9_from_picture(t, plane, 0, 1, t.two, 0, 0, (t.across * 8) >>> part, (t.down * 8) >>> part); }
+    int each = 8;
+    if (plane > 0) { each = 4; }
+    if (t.one > 0) { vp9_from_picture(t, plane, 0, 0, t.one, 0, 0, t.across * each, t.down * each); }
+    if (t.two > 0) { vp9_from_picture(t, plane, 0, 1, t.two, 0, 0, t.across * each, t.down * each); }
 }
 
 //! needs 0 <= plane, plane <= 2
@@ -1041,7 +1079,7 @@ void vp9_samples(Vp9Tile t, int plane) {
     if (plane > 0) {
         turn = 0;
         ByteInt most = vp9_kind(t, 5) & 3;
-        if (t.size >= 3) { turn = video_less(t.turn, most); }
+        if (t.size >= 3) { turn = video_at_most(t.turn, most); }
     }
     ByteInt wide = (t.across * 2) >>> part;
     ByteInt high = (t.down * 2) >>> part;
@@ -1068,7 +1106,7 @@ void vp9_keep(Vp9Tile t) {
     for (int i = 0; i < 8 && i < t.down; i += 1) {
         for (int j = 0; j < 8 && j < t.across; j += 1) {
             if (t.row + i < t.d.head.rows && t.col + j < t.d.head.cols) {
-                ByteInt at = ((t.row + i) * t.d.head.cols + t.col + j) * 12;
+                ByteInt at = (t.d.squares_now + (t.row + i) * t.d.head.cols + t.col + j) * 12;
                 halyard_put(t.d.squares, at, (t.skip << 24) | (t.turn << 16) | (t.size << 8) | t.mode);
                 halyard_put(t.d.squares, at + 1, (t.segment << 24) | (t.one << 16) | (t.two << 8) | t.filter);
                 if (t.moved == 1) {
@@ -1125,18 +1163,19 @@ ByteInt vp9_parting(Vp9Tile t, ByteInt row, ByteInt col, int level) {
     ByteInt up = (video_at(t.above_parts, col) >>> (3 - level)) & 1;
     ByteInt left = (video_at(t.left_parts, row & 7) >>> (3 - level)) & 1;
     ByteInt about = level * 4 + left * 2 + up;
-    ByteBuffer chances = t.d.chances;
     ByteInt first = VP9_NOW + VP9_P_PART + about * 3;
-    if (t.d.head.alone) { chances = t.d.small; first = VP9_KEY_PARTITION + about * 3; }
+    ByteInt alone = VP9_KEY_PARTITION + about * 3;
     Tainted bool below = row + half < t.d.head.rows;
     Tainted bool right = col + half < t.d.head.cols;
     ByteInt v = 3;
     if (below && right) {
-        v = vp9_tree(t.b, VP9_TREE_PARTITION, chances, first) & 3;
-    } else if (right) {
-        if (vp9_bool(t.b, video_at(chances, first + 1)) == 0) { v = 1; }
-    } else if (below) {
-        if (vp9_bool(t.b, video_at(chances, first + 2)) == 0) { v = 2; }
+        if (t.d.head.alone) { v = vp9_tree(t.b, VP9_TREE_PARTITION, t.d.small, alone) & 3; } else { v = vp9_tree(t.b, VP9_TREE_PARTITION, t.d.chances, first) & 3; }
+    } else if (right || below) {
+        int side = 1;
+        if (below) { side = 2; }
+        ByteInt chance = video_at(t.d.chances, first + side);
+        if (t.d.head.alone) { chance = video_at(t.d.small, alone + side); }
+        if (vp9_bool(t.b, chance) == 0) { v = side; }
     }
     vp9_count(t.d.counts, VP9_C_PART + about * 4 + v);
     return v;
@@ -1158,7 +1197,8 @@ Tainted bool vp9_square(Vp9Tile t, ByteInt row, ByteInt col, int level) {
     }
     ByteInt across = 15 >>> (video_at(t.d.small, VP9_BLOCKS + size * 8 + 2) & 7);
     ByteInt down = 15 >>> (video_at(t.d.small, VP9_BLOCKS + size * 8 + 3) & 7);
-    for (int i = 0; i < (1 << level); i += 1) {
+    int whole = 1 << level;
+    for (int i = 0; i < 8 && i < whole; i += 1) {
         video_set(t.above_parts, col + i, across);
         video_set(t.left_parts, (row + i) & 7, down);
     }

@@ -75,6 +75,14 @@ export ByteInt video_less(ByteInt a, ByteInt b) {
     return b;
 }
 
+// v, or `most` if v is more.
+//! needs 0 <= v, 0 <= most
+//! gives 0 <= result, result <= v, result <= most
+export ByteInt video_at_most(ByteInt v, ByteInt most) {
+    if (v < most) { return v; }
+    return most;
+}
+
 // 1 for yes and 0 for no.
 //! gives 0 <= result, result <= 1
 export ByteInt video_is(Tainted bool yes) {
@@ -102,7 +110,8 @@ export void video_fill(ByteBuffer b, ByteInt at, ByteInt n, int v) {
 export void video_add(ByteBuffer out, string words) {
     List<int> v = halyard_numbers(words);
     for (int i = 0; i < v.len(); i += 1) {
-        if (v[i] >= 0 && v[i] <= 255 && out.len() < 65536) { out.push(v[i]); }
+        int n = v[i];
+        if (n >= 0 && n <= 255 && out.len() < 65536) { out.push(n); }
     }
 }
 
@@ -110,6 +119,7 @@ export void video_add(ByteBuffer out, string words) {
 export void video_add_wide(ByteBuffer out, string words) {
     List<int> v = halyard_numbers(words);
     for (int i = 0; i < v.len(); i += 1) {
-        if (v[i] >= 0 && v[i] <= 65535 && out.len() < 65536) { out.push(v[i] >>> 8); out.push(v[i] & 255); }
+        int n = v[i];
+        if (n >= 0 && n <= 65535 && out.len() < 65536) { out.push(n >>> 8); out.push(n & 255); }
     }
 }

@@ -55,7 +55,7 @@ export const int VP9_COUNTS = 3308;
 export const int VP9_NOW = 8192;            // the chances of this frame begin here
 
 export const int VP9_MOST_SIDE = 16384;
-export const int VP9_MOST_PIXELS = 16777216;
+export const int VP9_MOST_PIXELS = 8912896;
 export const int VP9_SQUARE = 12;           // four-byte numbers kept for each 8 by 8 square
 
 // One frame's header. Yes is 1 and no is 0.
@@ -65,6 +65,7 @@ export const int VP9_SQUARE = 12;           // four-byte numbers kept for each 8
 //! always 0 <= context, context <= 3, 0 <= filter, filter <= 4, 0 <= size_mode, size_mode <= 4, 0 <= pairs, pairs <= 2
 //! always 0 <= tiles_across, tiles_across <= 6, 0 <= tiles_down, tiles_down <= 3, 0 <= refresh, refresh <= 255
 //! always 0 <= fixed, fixed <= 3, 0 <= first, first <= 3, 0 <= second, second <= 3, 0 <= colours, colours <= 7
+//! always 0 <= next, next <= 65535
 export struct Vp9Head {
     Tainted bool again;         // show a picture that is there, and nothing else
     ByteInt which;              // and which one
@@ -103,12 +104,15 @@ export struct Vp9Head {
     ByteInt second;
     ByteInt colours;
     Tainted bool full;          // samples use all of 0 to 255
+    ByteInt next;               // how long the part with chances is
 }
 
 // `kept`: two-byte numbers. 4 changes of smoothing by picture and 2 by motion, then from 8 on 4 numbers for
 // each of 8 segments, and from 40 on whether they are used.
 //! always 0 <= wide_room, wide_room <= 16384, 0 <= high_room, high_room <= 16384
-//! always 0 <= last_width, last_width <= 16384, 0 <= last_height, last_height <= 16384
+//! always 0 <= last_width, last_width <= 16384, 0 <= last_height, last_height <= 16384, 0 <= cells, cells <= 4194304
+//! always 0 <= squares_now, squares_now <= 4194304, 0 <= squares_before, squares_before <= 4194304
+//! always 0 <= maps_now, maps_now <= 4194304, 0 <= maps_before, maps_before <= 4194304
 export struct Vp9 {
     ByteBuffer small;
     ByteBuffer wide;
@@ -116,6 +120,9 @@ export struct Vp9 {
     ByteBuffer counts;
     ByteBuffer kept;
     ByteBuffer segment_chances;
+    ByteBuffer sums;            // places to work in
+    ByteBuffer levels;
+    ByteBuffer work;
     ByteBuffer against;         // for each kind of reference, whether it lies ahead
     ByteBuffer uses;            // the places of the three pictures this frame uses
     ByteBuffer places;          // for each of 8 places, the number of the picture there, and 1 more
@@ -123,10 +130,13 @@ export struct Vp9 {
     ByteBuffer frames;          // nine pictures, each wide_room by high_room and its colours
     ByteInt wide_room;
     ByteInt high_room;
-    ByteBuffer squares;         // what each square of this frame was, VP9_SQUARE numbers each
-    ByteBuffer squares_before;
-    ByteBuffer segment_now;
-    ByteBuffer segment_before;
+    ByteInt cells;              // how many squares there is room for in each half of the next two
+    ByteBuffer squares;         // what each square was, VP9_SQUARE numbers each: a half for this frame and one for the last
+    ByteInt squares_now;        // where this frame's half begins, in squares
+    ByteInt squares_before;
+    ByteBuffer maps;            // the segment of each square, in halves too
+    ByteInt maps_now;
+    ByteInt maps_before;
     ByteInt last_width;
     ByteInt last_height;
     Tainted bool last_shown;
@@ -141,7 +151,7 @@ Vp9Head vp9_no_head() {
         again: false, which: 0, key: false, shown: false, strict: false, alone: false, refresh: 0, width: 1, height: 1, cols: 1, rows: 1,
         eighths: false, filter: 0, keeps: false, steady: false, context: 0, level: 0, sharp: 0, varies: false, step: 0, step_first: 0,
         step_colour_first: 0, step_colour: 0, lossless: false, segments: false, segment_map: false, segment_guess: false,
-        segment_plain: false, tiles_across: 0, tiles_down: 0, size_mode: 0, pairs: 0, fixed: 0, first: 0, second: 0, colours: 0, full: false
+        segment_plain: false, tiles_across: 0, tiles_down: 0, size_mode: 0, pairs: 0, fixed: 0, first: 0, second: 0, colours: 0, full: false, next: 0
     };
 }
 
@@ -149,9 +159,9 @@ Vp9Head vp9_no_head() {
 export Vp9 vp9_new() {
     return new Vp9{
         small: vp9_small_tables(), wide: vp9_wide_tables(), chances: video_room(10240, 0), counts: video_room(VP9_COUNTS * 4, 0),
-        kept: video_room(160, 0), segment_chances: video_room(16, 255), against: video_room(4, 0), uses: video_room(4, 0),
+        kept: video_room(160, 0), segment_chances: video_room(16, 255), sums: video_room(64, 0), levels: video_room(64, 0), work: video_room(16, 0), against: video_room(4, 0), uses: video_room(4, 0),
         places: video_room(8, 0), shapes: video_room(80, 0), frames: byte_buffer(0), wide_room: 0, high_room: 0,
-        squares: byte_buffer(0), squares_before: byte_buffer(0), segment_now: byte_buffer(0), segment_before: byte_buffer(0),
+        cells: 0, squares: byte_buffer(0), squares_now: 0, squares_before: 0, maps: byte_buffer(0), maps_now: 0, maps_before: 0,
         last_width: 0, last_height: 0, last_shown: false, last_key: false, same_motion: false, started: false, head: vp9_no_head()
     };
 }
@@ -169,8 +179,8 @@ string vp9_size(Vp9 d, ByteInt width, ByteInt height) {
     if (width * height > VP9_MOST_PIXELS) { return "too_large"; }
     d.head.width = width;
     d.head.height = height;
-    d.head.cols = (width + 7) >>> 3;
-    d.head.rows = (height + 7) >>> 3;
+    d.head.cols = (width - 1) / 8 + 1;
+    d.head.rows = (height - 1) / 8 + 1;
     return "";
 }
 
@@ -260,7 +270,8 @@ void vp9_forget(Vp9 d) {
     video_set_wide(d.kept, 2, -1);
     video_set_wide(d.kept, 3, -1);
     d.head.segment_plain = false;
-    video_fill(d.segment_before, 0, d.segment_before.len(), 0);
+    video_fill(d.against, 0, 4, 0);
+    video_fill(d.maps, d.maps_before, d.cells, 0);
     vp9_copy(d.small, VP9_PROBS, d.chances, VP9_NOW);
 }
 
@@ -363,8 +374,8 @@ void vp9_tiles(Vp9 d, Vp9Plain b) {
     if (vp9_plain(b, 1) == 1) { d.head.tiles_down = 1 + (vp9_plain(b, 1) & 1); }
 }
 
-// Reads the plain header. Gives "" or what is wrong; `size` gets how long the next part is.
-export string vp9_head(Vp9 d, Vp9Plain b, ByteBuffer size) {
+// Reads the plain header. Gives "" or what is wrong.
+export string vp9_head(Vp9 d, Vp9Plain b) {
     if (vp9_plain(b, 2) != 2) { return "bad_header"; }
     ByteInt low = vp9_plain(b, 1);
     ByteInt high = vp9_plain(b, 1);
@@ -406,9 +417,9 @@ export string vp9_head(Vp9 d, Vp9Plain b, ByteBuffer size) {
     vp9_steps(d, b);
     vp9_segments(d, b);
     vp9_tiles(d, b);
-    halyard_put(size, 0, vp9_plain(b, 16));
+    d.head.next = vp9_plain(b, 16);
     if (b.ran_out) { return "truncated"; }
-    if (halyard_get(size, 0) == 0) { return "bad_header"; }
+    if (d.head.next == 0) { return "bad_header"; }
     return "";
 }
 
@@ -557,7 +568,7 @@ export void vp9_count(ByteBuffer counts, ByteInt at) {
 void vp9_lean(Vp9 d, ByteInt at, ByteInt no, ByteInt yes, int enough, int pull) {
     ByteInt before = video_at(d.chances, d.head.context * 2048 + at);
     ByteInt all = no + yes;
-    if (all == 0) { video_set(d.chances, VP9_NOW + at, before); return; }
+    if (all < 1) { video_set(d.chances, VP9_NOW + at, before); return; }
     ByteInt seen = (no * 256 + (all >>> 1)) / all;
     if (seen < 1) { seen = 1; }
     if (seen > 255) { seen = 255; }
@@ -569,13 +580,12 @@ void vp9_lean(Vp9 d, ByteInt at, ByteInt no, ByteInt yes, int enough, int pull) 
 // The same for a whole tree of `n` branches.
 //! needs 0 <= tree, tree <= 65535, 1 <= n, n <= 10, 0 <= at, at <= 4096, 0 <= count, count <= 65535
 void vp9_lean_tree(Vp9 d, int tree, int n, ByteInt at, ByteInt count) {
-    ByteBuffer sums = video_room(64, 0);
     //! keeps -1 <= i, i < n
     //! falls i + 1
     for (int i = n - 1; i >= 0; i -= 1) {
-        ByteInt left = vp9_lean_side(d, sums, video_at(d.small, tree + i * 2), count);
-        ByteInt right = vp9_lean_side(d, sums, video_at(d.small, tree + i * 2 + 1), count);
-        halyard_put(sums, i, left + right);
+        ByteInt left = vp9_lean_side(d, video_at(d.small, tree + i * 2), count);
+        ByteInt right = vp9_lean_side(d, video_at(d.small, tree + i * 2 + 1), count);
+        halyard_put(d.sums, i, left + right);
         vp9_lean(d, at + i, left, right, 20, 128);
     }
 }
@@ -583,9 +593,9 @@ void vp9_lean_tree(Vp9 d, int tree, int n, ByteInt at, ByteInt count) {
 // How often one side of a branch was taken.
 //! needs 0 <= next, next <= 255, 0 <= count, count <= 65535
 //! gives 0 <= result, result <= 4294967295
-ByteInt vp9_lean_side(Vp9 d, ByteBuffer sums, ByteInt next, ByteInt count) {
+ByteInt vp9_lean_side(Vp9 d, ByteInt next, ByteInt count) {
     if (next >= 128) { return halyard_get(d.counts, count + next - 128); }
-    return halyard_get(sums, next >>> 1);
+    return halyard_get(d.sums, next >>> 1);
 }
 
 //! needs 0 <= at, at <= 4096, 0 <= count, count <= 32768, 0 <= n, n <= 1024
