@@ -87,7 +87,9 @@ private void corpus_walk(Corpus c, Directory d, RelPath? at, int depth) {
             i += 1;
             RelPath? child = none;
             if (let p = at) {
-                if (let nm = validate_name(name)) { child = path_join(p, nm); }
+                // The whole path is validated afresh rather than joined (path_join), which the
+                // compare-only rule of draft #1438 refuses to pass on to dir_list() and dir_read().
+                if (let _nm = validate_name(name)) { child = validate_path(taint(path_text(p)) + taint("/") + name); }
             } else {
                 child = validate_path(name);
             }
