@@ -107,7 +107,8 @@ not open earlier calls.
 **Call key.** The Offer carries the caller's fresh P-384 key and ML-KEM-1024 encapsulation key. The
 Accept carries the callee's fresh P-384 key and an ML-KEM ciphertext. The call key is derived from
 both secrets plus an export key from the current P5 session, with label `Aldis-v1-P8-call` and a
-hash of the Offer and Accept. All of these are erased when the call ends.
+hash of the Offer and Accept. All of these are erased when the call ends. The implementation derives
+one key for each direction, and says what its export key is (`lib/aldis/README.md`, A21 to A24).
 
 **Media encryption.** Audio and video frames are encrypted end to end with SFrame (RFC 9605), cipher
 suite AES-256-GCM with SHA-512. Relays see only encrypted frames and the sizes and timings of

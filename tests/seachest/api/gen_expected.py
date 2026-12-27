@@ -76,6 +76,7 @@ def main():
         e = f"error state: {what} pairwise consistency test failed"
         want(f"pct-{which}", "error " + e)
         want(f"pct-{which}-after", f"Seachest 0.3.0 operational=false approved=false random=false [{e}]")
+    want("fail-secrets-live", "1 then 0")
     want("owner-before", "32")
     want("owner-fail", "error error state: CTR_DRBG self-test failed")
     want("owner-key-on-own-handle", "error error state: CTR_DRBG self-test failed")
