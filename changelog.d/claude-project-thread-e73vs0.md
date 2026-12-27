@@ -65,3 +65,5 @@
   somebody turns. In a weave and a T-test at three speeds 142 such places are now none, for every sport that uses `lib/footwork.cap`.
 - Keel athletes: running made by the muscles (`run_of`), 2.6 to 3.8 m/s, for each body its own. `keel_own_strides(ava)` (`research/keel/doors/strides.cap`) gives an athlete the walk and the run their own muscles make. The knee does not
   yet fold as far as measured runners' as the leg comes through, so it is for a game to ask for; without it everybody runs as measured people do.
+- Keel athletes: in a tight turn a planted foot pivots on its ball, so the knees no longer cross, and somebody stopping hard from 6.5 m/s no longer sinks into a crouch (found by the football work). Over twenty-two drills one thing is left
+  that no body can do, from two.
