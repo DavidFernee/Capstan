@@ -1,0 +1,18 @@
+// Keel swan: high_arms. Arms that meet or cross over the head make an open round there, and do not rest on the hair.
+//
+//   high_arms(dance,body,fit)        once, before lib/apart_from puts right what now touches
+//
+// As the dance was written down, her palms lay on her crown for some fifteen seconds of it, her elbows folded past a right angle, like somebody holding her head. In the fifth position an elbow
+// is bent by some sixty degrees and there is a hand's length of air over the hair. So where both hands are over her head they go up along it and a little forward, and each elbow follows.
+const int CROWN_UP=160;const int CROWN_ON=26;          // mm
+// How much an arm is over the head, of 1024: the palm above the brow, and no further out than a shoulder.
+int over_head_(Rig r,int s){P3 h=r.head.back(r.hand[s].put(0,-60*PER_MM,0));return slow_in_((400*PER_MM-m_abs(h.x))*1024/(210*PER_MM))*slow_in_((h.y+60*PER_MM)*1024/(120*PER_MM))/1024;}
+// The elbow of an arm from `so` to `to`, on the side of that line it was on.
+P3 elbow_for_(P3 so,P3 was,P3 to,int arm,int fore){int far=m_clamp(far_apart(so,to),m_abs(arm-fore)+8,(arm+fore)*985/1000);P3 w=one_long(less(to,so));int along=(far*far+arm*arm-fore*fore)/(2*far);P3 e=less(was,so);int d=dot_(e,w);P3 out=one_long(p3((e.x-((w.x*d)>>20))*16,(e.y-((w.y*d)>>20))*16,(e.z-((w.z*d)>>20))*16));
+    return along_by(along_by(so,w,along),out,whole_root_(m_max(arm*arm-along*along,0)));}
+export int high_arms(Dance d,Physique b,List<Fit> fit){int n=d.moments();List<Rig> rigs=new List<Rig>();List<int> much=new List<int>();int found=0;
+    for(int i=0;i<n;i+=1){Rig r=placed(b,d.at(d.n[i*MOMENT]),fit);rigs.push(r);much.push(m_min(over_head_(r,0),over_head_(r,1)));}
+    for(int i=0;i<n;i+=1){int sum=0;int all_=0;for(int e=-15;e<=15;e+=1){int k=16-m_abs(e);all_+=k;sum+=much[m_clamp(i+e,0,n-1)]*k;}int w=sum/all_;if(w<8){continue;}found+=1;Rig r=rigs[i];Moment m=d.line(i);
+        for(int s=0;s<2;s+=1){P3 so=r.upper[s].o;P3 to=along_by(along_by(r.hand[s].o,r.head.y,CROWN_UP*PER_MM*w/1024),r.head.z,CROWN_ON*PER_MM*w/1024);P3 el=elbow_for_(so,r.fore[s].o,to,r.arm,r.forearm);P3 fore=one_long(less(to,el));P3 old=less_(r.fore[s].y);
+            P3 h=carried_round_(m.way_at(s,2),old,fore);P3 pm=carried_round_(m.way_at(s,3),old,fore);way_put_(d,i,s,0,one_long(less(el,so)));way_put_(d,i,s,1,fore);way_put_(d,i,s,2,one_long(h));way_put_(d,i,s,3,one_long(pm));}}
+    return found;}
