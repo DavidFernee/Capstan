@@ -26,3 +26,4 @@
   Her bodice has boned, stitched seams and small folds at the waist, and its satin, like that of her shoes, shines along its weave.
   Her lips meet in a dark line and part a little as she breathes. Standing on the whole foot, her arch goes down with her weight; her ribbons lie on her tights however the ankle bends, and the
   tights no longer tear behind a kneeling knee.
+  Her bodice holds her ribs in, so that with her arms up one line runs from arm to waist.

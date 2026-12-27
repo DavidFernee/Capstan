@@ -38,7 +38,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
   when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
 - **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
-- **Her bodice** is satin in ten panels, with a bone in a narrow channel over each seam, sewn down along both sides, and small folds between the bones at the waist (`bodice_look` in `lib/stagecloth.cap`).
+- **Her bodice** holds her ribs in by up to 10 mm a side under the arms (`laced`), and is satin in ten panels, with a bone in a narrow channel over each seam, sewn down along both sides, and small folds between the bones at the waist (`bodice_look` in `lib/stagecloth.cap`).
   Which way a cloth's threads run (`up_the_cloth_` in `lib/limelight.cap`) used to come out as nothing on small triangles, so neither her shoes nor her ribbons shone along their weave; now they do.
 - **Her skin in the shade** is lit only by what comes off other things, and few rays find it. Each choice a ray makes (which lamp to ask, which way to go on) takes the rays in an order of its own
   (`chance` in `lib/limelight.cap`, after Laine and Karras 2011). In one order for all, a dot missed with every ray what the next dot found, and shade looked like dirt however many rays there were.

@@ -50,7 +50,7 @@ Borne_ trunk_only(Borne_ e){
 // the colour of her tights.
 Borne_ under_bodice(Borne_ e,Sharer s,Clay slip,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;if((f.lo.y+f.hi.y)/2<r.waist.o.y){f.parts[0]=stock_of(OF_TIGHT,HOSE,1,0);return e;}
     Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){bool in_=true;for(int c=0;c<3;c+=1){P3 v=r.chest.back(corner_(f,f.tri[t*3+c]));if(v.y>neckline(v,sy,per)-3*per){in_=false;}}if(!in_){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);
-    for(int i=0;i<o.pos.len();i+=3){P3 at_=drawn_in(slip,p3(o.pos[i],o.pos[i+1],o.pos[i+2]),10);o.pos[i]=at_.x;o.pos[i+2]=at_.z;}size_up(o);
+    for(int i=0;i<o.pos.len();i+=3){P3 at_=drawn_in(slip,p3(o.pos[i],o.pos[i+1],o.pos[i+2]),10);o.pos[i]=at_.x;o.pos[i+2]=at_.z;}laced(o,r,sy,per);
     return by_the_trunk(s,o);}
 // What lies under the bodice gives as the nearest place on the bodice does, or the bodice would be drawn in through it when her back rounds.
 void gives_like(Borne_ under,Borne_ over){List<int> a=under.f.pos;List<int> b=over.f.pos;int n=b.len()/3;List<List<int>> has=new List<List<int>>();for(int i=0;i<n;i+=1){has.push(new List<int>());}
@@ -76,7 +76,7 @@ void one_colour(Borne_ e,Sculptor s,int per){if(e.bone.len()==0){return;}Carved 
     else if(first>=FIRST_SIDE&&(first-FIRST_SIDE)%SIDE_BONES<IN_HIP){for(int i=0;i<f.grain.len();i+=3){f.grain[i]=f.grain[i]-20;}}}
 // Skin without what lies well under the bodice, where nobody sees it and a raised arm might push it through.
 Borne_ laid_bare(Borne_ e,Clay slip,Rig r,Physique b,int per){e=still_sides(e,slip,r,b,per);int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;List<bool> under=new List<bool>();for(int i=0;i<f.pos.len()/3;i+=1){P3 p=corner_(f,i);P3 v=r.chest.back(p);int mine=0;for(int c=0;c<4;c+=1){int k=e.bone[i*4+c];if(k<3||(k>=FIRST_SIDE&&(k-FIRST_SIDE)%SIDE_BONES==IN_HIP)){mine+=e.share[i*4+c];}}bool in_=mine>900;under.push(in_&&v.y<neckline(v,sy,per)-14*per&&r.pelvis.back(p).y>-30*per);}
-    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}
+    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}laced(o,r,sy,per);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}
 P3 corner_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
 void grained(Cast s,At_ f){for(int k=0;k<s.near.len();k+=1){P3 q=f.back(corner_(s.f,k));s.f.grain[k*3]=q.x+q.z;s.f.grain[k*3+1]=q.y;s.f.grain[k*3+2]=q.z;}}
 void grained_flat(Carved f,At_ by){for(int k=0;k<f.pos.len();k+=3){P3 q=by.back(p3(f.pos[k],f.pos[k+1],f.pos[k+2]));f.grain[k]=q.x+q.z;f.grain[k+1]=q.y;f.grain[k+2]=q.z;}}
@@ -89,12 +89,16 @@ int neckline(P3 v,int sy,int per){int x=m_abs(v.x);int heart=m_clamp(x*1024/(58*
     int fore=m_clamp((v.z+45*per)*1024/(60*per),0,1024);return (sy-118*per+x*16/100)*(1024-fore)/1024+top*fore/1024;}
 // Her clay without its arms, the yoke of the shoulders and what else runs out to them, to fit a bodice on: with them there, nothing says where her sides end and the arms begin.
 Clay armless(Clay q,Physique b,Rig r){int out=b.shoulder*b.tall*PER_MM/2000*78/100;Clay c=clay();c.knit=q.knit;c.wide=q.wide;c.join_=q.join_;c.at_=same_again(q.at_);c.stout=q.stout;for(int o=0;o<q.b.len();o+=BAR){int g=q.b[o+15];if(g==ARM_L||g==ARM_R||g>=HAND_L){continue;}P3 one=r.chest.back(p3(q.b[o]/FINE_,q.b[o+1]/FINE_,q.b[o+2]/FINE_));P3 two=r.chest.back(p3((q.b[o]+q.b[o+3])/FINE_,(q.b[o+1]+q.b[o+4])/FINE_,(q.b[o+2]+q.b[o+5])/FINE_));if(g==IN_TRUNK&&(m_abs(one.x)>out||m_abs(two.x)>out||(m_abs(one.x)<PER_MM&&m_abs(two.x)>out*85/100))){continue;}if(g==IN_TRUNK&&q.b[o+17]<0&&one.y<0){continue;}for(int k=0;k<BAR;k+=1){c.b.push(q.b[o+k]);}}return c;}
+// A boned bodice holds the ribs in: under the arms, where it stood out from her like the shoulder of a jar when they rose, everything is drawn in by up to 10 mm a side, the bodice and what is beneath it alike.
+void laced(Carved f,Rig r,int sy,int per){for(int k=0;k<f.pos.len();k+=3){P3 v=r.chest.back(p3(f.pos[k],f.pos[k+1],f.pos[k+2]));int wide=m_abs(v.x);if(wide<60*per||wide>190*per){continue;}int below=neckline(v,sy,per)-v.y;if(below<=0||below>180*per){continue;}
+        int by=smooth_(below*1024/(40*per))*(1024-smooth_((below-80*per)*1024/(100*per)))/1024*smooth_((wide-60*per)*1024/(50*per))/1024*10*per/1024;if(v.x>0){by=-by;}P3 to=along_by(p3(f.pos[k],f.pos[k+1],f.pos[k+2]),r.chest.x,by);f.pos[k]=to.x;f.pos[k+1]=to.y;f.pos[k+2]=to.z;}size_up(f);}
 Carved bodice(Clay q,Physique b,Rig r,int per,int coarse){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;P3 o=r.waist.o;Cast s=q.mould(56*coarse/1000,104,p3(o.x-10000,o.y-9000,o.z-9000),p3(o.x+10000,o.y+15000,o.z+9000));List<int> g=new List<int>();
     for(int k=0;k<s.near.len();k+=1){P3 p=corner_(s.f,k);P3 v=r.chest.back(p);int t=m_max(v.y-neckline(v,sy,per),20*per-r.pelvis.back(p).y);g.push(t);}
     Cast t=largest_(cut_along(s,g));t.f.parts[0]=stock_of(OF_BODICE,0,1,0);
     // Towards its upper edge it is boned and hooked close against her, with nothing between. Moulding leaves the clay with only the bars it last asked for.
     q.all_bars();
     for(int k=0;k<t.near.len();k+=1){P3 p=corner_(t.f,k);P3 v=r.chest.back(p);int w=1024-m_clamp((neckline(v,sy,per)-v.y)*1024/(60*per),0,1024);if(w<=0){continue;}P3 in_=drawn_in(q,p,36);t.f.pos[k*3]=p.x+(in_.x-p.x)*w/1024;t.f.pos[k*3+2]=p.z+(in_.z-p.z)*w/1024;}
+    laced(t.f,r,sy,per);
     // Ten panels, seamed from the edge down to the waist: how far round her a place is, 4096 to a panel, from the closing at the middle of the back.
     for(int k=0;k<t.near.len();k+=1){P3 v=r.waist.back(corner_(t.f,k));int d=m_max(m_abs(v.x)+m_abs(v.z),1);int round_=v.x*10240/d;if(v.z>=0){if(v.x>=0){round_=20480-round_;}else{round_=-20480-round_;}}t.f.grain[k*3]=round_+40960;t.f.grain[k*3+1]=v.y+90000;t.f.grain[k*3+2]=0;}
     size_up(t.f);return t.f;}
