@@ -11,6 +11,7 @@ Plain cuts that belong to nobody: no badge, no maker's mark, no team. Each is ma
 | `BUCKET`, `SUN_HAT` | a wall and a flat top; a brim of 57 mm that falls, or of 92 mm that waves |
 | `FELT_HAT` | a pinched crown, a ribbon, a brim snapped down in front |
 | `BEANIE` | knitted in 84 ribs, its foot turned up |
+| `SLOUCH` | khaki felt, the left of its brim pinned up against the crown, and a band of cotton in seven pleats. It isn't one of the hats picked from by number, and wears no badge |
 
 Caps have what sewn ones have: panels that meet in drawn-in seams, two rows of stitches beside each, an eyelet to a panel, a button, a bound opening at the back, a sweatband, and a peak of cloth over board with its rows of stitches.
 

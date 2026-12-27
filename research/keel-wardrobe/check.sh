@@ -24,12 +24,16 @@ printf '%s\n' "t_shirt M 0 0 25 120 200 4" "t_shirt M 1 0 25 90 170 4" "singlet 
 [ $(grep -c PASS $B/check.log) = 31 ] || bad=1
 # Hats are made to the head they go on, and heads differ: none may come through. Different people for every pair of kinds.
 fits() { if $B/hat_fits $1 2 $2 $3 > $B/fits_$1.log; then echo "PASS hats $2 to $3 fit people $1 and on: $(head -1 $B/fits_$1.log)"; else echo "FAIL hats $2 to $3 on people $1 and on"; cat $B/fits_$1.log; fi; }
-export -f fits; printf '%s\n' "410 2 3" "523 4 5" "637 6 7" "749 8 9" | xargs -P 4 -I{} bash -c 'fits {}' | tee $B/fits.log; [ $(grep -c PASS $B/fits.log) = 4 ] || bad=1
+export -f fits; printf '%s\n' "410 2 3" "523 4 5" "637 6 7" "749 8 9" "860 10 10" | xargs -P 4 -I{} bash -c 'fits {}' | tee $B/fits.log; [ $(grep -c PASS $B/fits.log) = 5 ] || bad=1
 # Nor may hair. One person with all their hair and one with the light hair of a crowd, in every kind.
 under() { if $B/hat_hair $1 $2 > $B/hair_$1.log; then echo "PASS hair of $1 keeps inside every hat"; else echo "FAIL hair of $1 comes through a hat"; cat $B/hair_$1.log; fi; }
 export -f under; printf '%s\n' "611 1" "428 2" | xargs -P 2 -I{} bash -c 'under {}' | tee $B/hair.log; [ $(grep -c PASS $B/hair.log) = 2 ] || bad=1
 # What a bra's straps and band press, held to what has been measured on women.
 if make_ strap_checks "$STRETCH" && $B/strap_checks > $B/strap_checks.log; then cat $B/strap_checks.log; else echo "FAIL strap_checks"; cat $B/strap_checks.log; bad=1; fi
+# What a light horseman wears doesn't go into him, whatever his build: 12 is short and broad, 77 heavy, 905 as he comes. Two at a time, for each takes 5 GB.
+( . research/keel-modern/sources.sh; make_ light_horse_checks "$MODERN $MOUNTED" ) || bad=1
+worn() { if $B/light_horse_checks $1 > $B/worn_$1.log; then echo "PASS a light horseman's clothes on $(head -1 $B/worn_$1.log)"; else echo "FAIL a light horseman's clothes on person $1"; cat $B/worn_$1.log; fi; }
+export -f worn; printf '%s\n' 12 77 905 | xargs -P 2 -I{} bash -c 'worn {}' | tee $B/worn.log; [ $(grep -c PASS $B/worn.log) = 3 ] || bad=1
 # What is not a garment is refused.
 cd $B; head -c 5000 t_shirt_M_0.klg > half.klg; head -c 3000 /dev/zero > none.klg; for f in half none; do if [ "$(./weighed $f.klg)" = "not a garment" ]; then echo "PASS $f refused"; else echo "FAIL $f read"; bad=1; fi; done
 exit $bad

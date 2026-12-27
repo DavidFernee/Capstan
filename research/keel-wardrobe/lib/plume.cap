@@ -1,0 +1,17 @@
+// Keel wardrobe: a plume of emu feathers, as light horsemen wore in the side of the hat.
+//
+//   Carved f=emu_plume(shape,air,seed,paints);
+//
+// READ: Australian War Memorial REL28700, "emu plume, Australian Light Horse": a patch of skin with its feathers still on. JUDGED by eye: about 190 mm long, from inside the pinned brim up and back over it. An emu's feather is two
+// limp shafts whose barbs do not hold together, so it hangs as loose brown strands: here 420 of them, each a flat ribbon 0.9 mm wide that comes to a point.
+export Carved emu_plume(HatShape w,P3 air,int seed,Paints p){Carved o=carved();int per=PER_MM;int m=o.part(OF_CLOTH,p.kit(new Strip_{style:0,a:0x5B4B3A,b:0x2A2019,c:0,number:0,cloth:POPLIN}),0);o.parts[m].extra=1000;int n=o.part(OF_CLOTH,p.kit(new Strip_{style:0,a:0x33281F,b:0x2A2019,c:0,number:0,cloth:POPLIN}),0);o.parts[n].extra=1000;
+    // The wind, or the wind of going, in the hat's own directions. It lays a feather over far more than it moves wool.
+    P3 blow=p3(dot_of_(air,w.f.x),dot_of_(air,w.f.y),dot_of_(air,w.f.z));
+    for(int i=0;i<420;i+=1){int turn=WHOLE_TURN*(170+dice(seed+i,1)*90/1024)/1000;int root=300+dice(seed+i,2)*300/1024;P3 q=along_by(w.crown(turn,root),w.out_of_(turn,root),per*(1+dice(seed+i,3)*3/1024));int long_=per*(150+dice(seed+i,4)*80/1024);
+        // Straight up out of the band, between the crown and the pinned brim, and once clear of the brim leaning out and back, then drooping under its own weight.
+        int x=170+dice(seed+i,5)*360/1024;int z=-160-dice(seed+i,6)*560/1024;P3 way=one_long(p3(0,1000,z/2));int steps=9;int step=long_/steps;P3 side=one_long(p3(-way.z,0,way.x));int base=o.pos.len()/3;int turn_=dice(seed+i,7)-512;
+        for(int k=0;k<=steps;k+=1){int wide=per*9/20*(steps-k)/steps+1;P3 a=along_by(q,side,wide);P3 b=along_by(q,side,-wide);P3 s=w.put(a);P3 t=w.put(b);put3_(o.pos,s.x,s.y,s.z);put3_(o.pos,t.x,t.y,t.z);P3 up=one_long(across_both(side,way));P3 v=w.f.way(up.x>>10,up.y>>10,up.z>>10);for(int c=0;c<2;c+=1){put3_(o.nor,v.x>>6,v.y>>6,v.z>>6);put3_(o.grain,c*20,k*step,200);}
+            if(k==2||k==3){way=one_long(p3(way.x+x*560,way.y,way.z+z*280));}q=along_by(q,way,step);int bend=WHOLE/11*(k+1)/steps*3;way=one_long(p3(way.x+(side.x>>5)*turn_/2048+blow.x*90*k/steps,way.y-bend+blow.y*90*k/steps,way.z+(side.z>>5)*turn_/2048+blow.z*90*k/steps));}
+        int which=m;if(i%3==0){which=n;}for(int k=0;k<steps;k+=1){int a=base+k*2;o.face_(which,a,a+2,a+1,false);o.face_(which,a+1,a+2,a+3,false);}}
+    size_up(o);return o;}
+int dot_of_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)>>20;}

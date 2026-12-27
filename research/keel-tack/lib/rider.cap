@@ -79,7 +79,7 @@ export struct Figure { List<int> n;List<int> c;List<int> tri;int corners;int tri
         for(int i=0;i<self.triangles*3;i+=1){s.tri.push(base+self.tri[i]);}bound(s);}
 }
 export enum FigureFile { Seated(Figure f), NoFigure(string why) }
-export FigureFile figure_in(Directory d,RelPath file){if(let t=dir_read(d,file,1<<25)){return figure_from(t);}return FigureFile.NoFigure("There is no such figure file. programs/mounts.cap of research/keel-cloth writes them.");}
+export FigureFile figure_in(Directory d,RelPath file){if(let t=dir_read(d,file,1<<26)){return figure_from(t);}return FigureFile.NoFigure("There is no such figure file. programs/mounts.cap of research/keel-cloth writes them.");}
 export FigureFile figure_from(Tainted t){
     List<int> n=new List<int>();int v=0;bool any=false;bool minus=false;int len=t.len();for(int i=0;i<=len;i+=1){int c=10;if(i<len){c=t.at(i);}if(c>=48&&c<=57){v=m_min(v*10+c-48,1<<40);any=true;}else if(c==45&&!any){minus=true;}else if(c==44||c==10){if(any){if(minus){v=-v;}n.push(v);}v=0;any=false;minus=false;}else{return FigureFile.NoFigure("There is something in that figure file that is not a number.");}}
         if(n.len()<HEAD||n[HEAD-2]<3||n[HEAD-2]>4000000||n[HEAD-1]<1||n[HEAD-1]>4000000||n.len()!=HEAD+n[HEAD-2]*7+n[HEAD-1]*3){return FigureFile.NoFigure("That figure file is cut short.");}int e=HEAD+n[HEAD-2]*7;for(int i=e;i<n.len();i+=1){if(n[i]<0||n[i]>=n[HEAD-2]){return FigureFile.NoFigure("A triangle in that figure file has a corner that is not there.");}}

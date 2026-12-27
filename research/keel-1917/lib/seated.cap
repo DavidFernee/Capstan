@@ -1,0 +1,21 @@
+// Keel 1917: seated. A trooper put where lib/seat and programs/gallopers.cap say that he sits, as one of Keel's shared people.
+//
+// j: eighteen joints, mm, x behind, y up and z to his left: hip, chest, neck; shoulder, elbow, wrist, left and then right; hip, knee, ankle, toe, left and then right; and his nose.
+// Where the first two of those lie in a shared person: a little under the middle of his hips, and a little under the root of his neck.
+int spine_(Physique b){return b.tall*(1000-b.legs)/1000*PER_MM;}
+int near_top_(Physique b,Rig f){int bust=f.chest.o.y+spine_(b)*340/1000-132*PER_MM*(b.tall*1000/1750)/1000-f.pelvis.o.y;int top=f.upper[0].o.y-f.pelvis.o.y;return bust+(top-bust)*1300/1600;}
+export P3 hip_place(Physique b,Rig f){int bust=f.chest.o.y+spine_(b)*340/1000-132*PER_MM*(b.tall*1000/1750)/1000-f.pelvis.o.y;return p3(0,f.pelvis.o.y+bust*200/3400,f.pelvis.o.z);}
+export P3 chest_place(Physique b,Rig f){return p3(0,f.pelvis.o.y+near_top_(b,f),f.chest.o.z);}
+export Stance arms_out(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*90,-42,2);p.forearm(s,a*90,-42,8);p.hand(s,a*90,-42,8);}return p;}
+// A joint in the shared people's own axes: to the left, up, and ahead.
+export P3 joint_there(List<int> j,int i){return p3(j[i*3+2],j[i*3+1],-j[i*3]);}
+int turn_towards(int y,int x){int best=0;int most=-(1<<60);for(int a=-80;a<=80;a+=1){int e=x*(turn_cosine_(a*WHOLE_TURN/360)>>6)+y*(turn_sine_(a*WHOLE_TURN/360)>>6);if(e>most){most=e;best=a;}}return best;}
+// Every limb points the way that it does there.
+export Stance posed_as(List<int> j){Stance p=standing_pose();P3 up=less(joint_there(j,1),joint_there(j,0));P3 across=less(joint_there(j,9),joint_there(j,13));P3 over=less(joint_there(j,3),joint_there(j,6));int lean=turn_towards(up.z,up.y);
+    p.pelvis(turn_towards(-across.z,across.x),lean*4/10,-turn_towards(across.y,across.x)/2);p.chest(turn_towards(-over.z,over.x),lean,-turn_towards(over.y,over.x)/2);p.head(0,m_max(lean-6,0),0);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int m=3+s*3;int l=9+s*4;P3 u=less(joint_there(j,m+1),joint_there(j,m));P3 f=less(joint_there(j,m+2),joint_there(j,m+1));P3 t=less(joint_there(j,l+1),joint_there(j,l));P3 k=less(joint_there(j,l+2),joint_there(j,l+1));P3 e=less(joint_there(j,l+3),joint_there(j,l+2));
+        p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);p.hand(s,f.x,f.y,f.z);p.palm(s,-a*96,-10,12);p.fingers(s,520,60,520);p.thigh(s,t.x,t.y,t.z);p.shin(s,k.x,k.y,k.z);p.foot(s,e.x,e.y,e.z);p.knee(s,a*8,0,99);}
+    return p;}
+// Him and what he sits on, for his tunic to lie on: a saddle 118 mm under the joints of his hips, its cantle up behind him, on a round back. Only a stand-in, whose sizes are by eye; the horse's own shape is where his legs have already been pushed out to (programs/gallopers.cap).
+export Felt on_a_saddle(Physique b,Rig r){Clay q=clothed_clay(b,r,true);P3 h=p3((r.thigh[0].o.x+r.thigh[1].o.x)/2,(r.thigh[0].o.y+r.thigh[1].o.y)/2,(r.thigh[0].o.z+r.thigh[1].o.z)/2);int m=PER_MM;int seat=h.y-118*m;q.k=20*m;q.bar(p3(h.x,seat-300*m,h.z-900*m),p3(h.x,seat-300*m,h.z+700*m),262*m,262*m,0);
+    q.bar(p3(h.x,seat-95*m,h.z-170*m),p3(h.x,seat-95*m,h.z+190*m),95*m,95*m,0);q.bar(p3(h.x-120*m,seat-40*m,h.z-205*m),p3(h.x+120*m,seat-40*m,h.z-205*m),70*m,70*m,40*m);P3 o=r.waist.o;return felt(q,p3(o.x-36000,o.y-40000,o.z-36000),p3(o.x+36000,o.y+34000,o.z+36000),288);}

@@ -1,0 +1,39 @@
+// Keel wardrobe: tunics. The Australian service dress jacket of the war of 1914 to 1918, for anybody, in any pose.
+//
+//   PlainGarment g=service_tunic();            // for an outfit, as any jacket is
+//   Tunic t=tunic_on(g,b,pose,40,air,felt,beneath,paints);   t.cloth, t.trim: to stand before the camera, or to be written out
+//
+// What it is. Khaki wool twill, loose in the body, unlined, a collar that stands and falls, five large brown buttons, a patch pocket with a box pleat on each breast and a larger one below the waist on each side, all four with
+// pointed flaps, straps on the shoulders, a box pleat 50 mm wide down the back, and a waistband of its own with a brass buckle.
+//   READ   Australian War Memorial C105295, the tunic of a private of the 5th Light Horse Field Ambulance; and its article on the other ranks' uniform of 1914 to 1918
+//   JUDGED by eye from photographs of the time: every other length here in mm, the shade of the cloth, how deep its folds are
+// Left out: the badges, titles, patches and stripes, since whose they were would have to be known.
+// The seven fastenings of lib/shirt hold its front together out of sight, and the five buttons lie over them.
+const int KHAKI=0x77704C;const int OXIDISED=0x2A221C;                        // brown buttons
+export ShirtCut service_tunic_cut(bool woman){ShirtCut c=womans_shirt();if(!woman){c=mans_shirt();}c.ease=14;c.sleeve=-3;c.tail=205;c.neck=40;c.collar=58;c.point=74;c.stand=34;c.curve=0;c.limp=95;c.firm=330;c.waist=16;c.room=8;c.broad=120;return c;}
+export PlainGarment service_tunic(){return jacket_("service tunic",wool_serge().weighing(420),WOOLLEN,service_tunic_cut(false),service_tunic_cut(true),0,260).coloured(KHAKI,KHAKI,OXIDISED);}
+export struct Tunic { Carved cloth;Carved trim;Shirt cut_; }
+// beneath: what it lies on. air: how the wind pulls at it, besides its weight, mm/s². frames: how many sixtieths of a second it is let hang.
+export Tunic tunic_on(PlainGarment g,Physique b,Stance pose,int frames,P3 air,Felt f,Glade beneath,Paints p){ShirtCut c=service_tunic_cut(b.woman);if(let w=front_of(g,b.woman)){c=w;}Shirt s=shirt_worn(c,g.open,b);s.air=air;s.put_on(b,pose,frames,f,beneath);return tunic_from(g,s,f,beneath,p);}
+// The same from one already hung, so that wind or a gallop can have had it first.
+export Tunic tunic_from(PlainGarment g,Shirt s,Felt f,Glade beneath,Paints p){int cloth=p.kit(new Strip_{style:g.pattern,a:g.ink[0],b:g.ink[1],c:g.ink[2],number:0,cloth:g.paint});
+    return new Tunic{cloth:unbuttoned_(s.sewn(cloth,cloth,f,beneath)),trim:carved(),cut_:s};}
+// Without the buttons that lib/shirt puts on.
+Carved unbuttoned_(Carved f){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(f.parts[f.of_[t]].extra>=1900){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
+List<int> shape_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
+List<int> flap_(int mid,int top,int half,int side,int point){List<int> l=shape_(mid-half,top,mid+half,top,mid+half,top-side,mid,top-point);l.push(mid-half);l.push(top-side);return l;}
+// Its sleeves are gathered into straight cuffs, 60 mm deep, a finger's breadth off the wrist.
+export void cuffed_(Tunic t,Rig r,Physique b){int per=PER_MM*(b.tall*1000/1750)/1000;for(int i=0;i<2;i+=1){At_ f=r.fore[i];Ring w=ring_even(new At_{o:f.put(0,-r.forearm+22*per,0),x:f.x,y:f.y,z:f.z},60*per,(43+b.fat*6/1000+b.muscle*4/1000)*per);w.draws_in(t.cloth,0,ITS_SLEEVES,60*PER_MM,50);}}
+// Its pockets, flaps, shoulder straps and buttons, once straps and belts have drawn it in: they are cut from the cloth as it then lies.
+export void trimmed_(Tunic t,PlainGarment g,Rig r,Physique b,Paints p){Carved o=t.trim;Carved w=t.cloth;int m=o.part(OF_CLOTH,p.kit(new Strip_{style:g.pattern,a:g.ink[0],b:g.ink[1],c:g.ink[2],number:0,cloth:g.paint}),0);o.parts[m].extra=1000+IS_BODY*4;int n=o.part(OF_CLOTH,p.kit(new Strip_{style:0,a:g.ink[2],b:0x1A1512,c:0,number:0,cloth:SHIRT_BUTTON}),0);o.parts[n].extra=1900;int up=PER_MM;
+    for(int side=-1;side<2;side+=2){int x=side*88;
+        // On the breast: 135 mm across and 150 deep, a pleat 40 mm wide down its middle, and a flap that comes to a point.
+        sewn_on(o,m,w,shape_(x-62,-162,x+62,-162,x+62,-300,x-62,-300),up*3/2,up*3);sewn_on(o,m,w,shape_(x-19,-164,x+19,-164,x+19,-298,x-19,-298),up*4,up*2);sewn_on(o,m,w,flap_(x,-156,66,42,60),up*6,up*2);if(let a=on_garment(w,x,-202)){button_on(o,n,along_by(a.o,a.z,up*8),a.z,less(p3(0,0,0),a.y),PER_MM*8/10);}
+        // Below the waist: 185 across and 170 deep.
+        int y=-528;int lx=side*122;sewn_on(o,m,w,shape_(lx-84,y-8,lx+84,y-8,lx+84,y-152,lx-84,y-152),up*3/2,up*5);sewn_on(o,m,w,flap_(lx,y,88,52,58),up*7,up*2);if(let a=on_garment(w,lx,y-42)){button_on(o,n,along_by(a.o,a.z,up*9),a.z,less(p3(0,0,0),a.y),PER_MM*8/10);}}
+    for(int i=0;i<5;i+=1){if(let a=on_garment(w,0,-34-i*96)){button_on(o,n,along_by(a.o,a.z,up),a.z,less(p3(0,0,0),a.y),PER_MM*11/10);}}
+    shoulder_straps_(o,m,n,w,r,b,p);size_up(o);}
+// From beside the collar out to the seam of the sleeve, 40 mm wide there and 52 here, buttoned beside the collar; and the pleat down the back, from the yoke to the waist.
+void shoulder_straps_(Carved o,int m,int n,Carved w,Rig r,Physique b,Paints p){int per=PER_MM*(b.tall*1000/1750)/1000;Glade g=glade(w);At_ t=r.chest;for(int i=0;i<2;i+=1){int s=1-2*i;P3 tip=t.back(r.upper[i].o);int from=80*per;int to=m_abs(tip.x)-10*per;P3 x=t.x;if(s<0){x=less(p3(0,0,0),x);}
+        At_ at=new At_{o:t.put(s*from,tip.y,-8*per),x:x,y:t.z,z:t.y};List<P3> l=laid_strip(o,m,g,at,to-from,18*per,7*per,2*PER_MM);P3 q=l[4*7+3];button_on(o,n,along_by(q,t.y,PER_MM),t.y,t.z,PER_MM*8/10);}
+    P3 nape=t.back(r.upper[0].o);At_ back=new At_{o:t.put(0,nape.y-70*per,0),x:less(p3(0,0,0),t.y),y:t.x,z:less(p3(0,0,0),t.z)};P3 waist=t.back(r.pelvis.put(0,150*per,0));List<P3> _l=laid_strip(o,m,g,back,nape.y-70*per-waist.y,25*per,0,2*PER_MM);}

@@ -17,3 +17,6 @@
 - Keel's Walers: the back, croup, hips and thighs follow published measurements, so the hump behind the saddle and the ball of the buttock
   are gone. At canter and gallop the body rises and falls, the pelvis turns and the head and neck swing as in filmed horses. How head and
   neck swing at a full gallop is supposed (`research/keel-twin/programs/rear_checks.cap`).
+- Keel's shared wardrobe (`research/keel-wardrobe`): a 1903 service tunic, riding breeches, leather leggings, a waist belt, a bandolier of nine pouches, an emu plume and a slouch hat, each to fit anybody in any pose, and
+  `as_light_horseman`, which puts them all on. Sizes that no source gives are by eye. A shoe can now be a laced leather ankle boot.
+- Keel's charge at Beersheba: the riders wear those shared clothes and the shared hat, sewn onto each man in the saddle, in place of a uniform of their own.
