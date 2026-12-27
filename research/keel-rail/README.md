@@ -32,12 +32,12 @@ Sources are in [SOURCES.md](SOURCES.md), with what is real and what is made up.
 
 The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2 and PIL, `pip install ziglang==0.13.0`, and Node with Playwright. None of it is kept in the repository.
 
-`web/bake.sh` leaves the people out unless `DIR/people` holds what `people/passengers.sh` wrote; making and packing them needs `pip install scikit-image meshoptimizer fast-simplification scipy trimesh embreex xatlas`.
-When the shared people change, run `people/passengers.sh TREE BUILT DIR/people` from a checkout of them, then `web/people.py DIR/people build/page`.
+`web/bake.sh` leaves the people out unless `DIR/people` holds what `people/passengers.sh` wrote; making and packing them needs `pip install scikit-image meshoptimizer fast-simplification scipy trimesh embreex xatlas pymeshlab`.
+When the shared people change, run `people/passengers.sh TREE BUILT DIR/people` from a checkout of them (with this branch's `research/keel-people/lay.py`, which is newer than people number 3's), then `web/people.py DIR/people build/page`.
 
 ## What it does not do
 
 How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
 falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length and follow a US crash test of an older carriage (SOURCES.md); how long a fold is, is supposed. After a hard crash the carriages are drawn empty. There is no
 night. Points, crossings and overhead wire are simplified. Speed on a real phone's graphics chip has not been measured: the checks draw in software. Nobody has judged the sound by ear.
-Close up, some passengers' hems are ragged, and hands held up do not quite meet a strap.
+Hands held up do not quite meet a strap, and a sleeve on a raised arm is a little rough close up.

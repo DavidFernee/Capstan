@@ -47,10 +47,15 @@ class People {
     let n = 0; for (const c of trains) { if (c.bare || !/lead|middle/.test(c.shape)) continue; if (!aboard && c.own) { n++; continue; } const kind = /lead/.test(c.shape) ? 'lead' : 'middle', m = c.part; n++; if (Math.hypot(m[12], m[14]) > 160) continue; const sway = Math.sin(t * 1.9 + n) * .01, head = Math.atan2(m[2], m[0]); for (const p of this.riders[kind][n % 6]) { const [x, y, z] = p.p; l.push([p, [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]), p.turn + head + sway, p.pose, p.other, this.shifts(p, t), 0, this.looks(p, t) * (p.sits ? .6 : 1)]); const q = l[l.length - 1]; q[6] = Math.hypot(...q[1]); } } return l; }
 }
 // ---- drawing them ----
+// Long hair hangs as it does standing, which in a seat is through the back of it: here it goes no farther back than the cushion (keel-twin's stock.cap, `pair`: its face leans from 115 mm behind a sitter to 210), but over the top it may.
+function leaning(poses) {
+  const sits = poses.map((n, i) => /^sit/.test(n) ? i : -1).filter(i => i >= 0), mark = '  // Which way the axes they were at rest in go now', first = sits[0], last = sits[sits.length - 1]; if (last - first !== sits.length - 1 || !FIGURES.V.includes(mark)) throw Error('leaning: the ways of sitting, or figures.js, are not as they were');
+  return FIGURES.V.replace(mark, `  int way = a % ${poses.length}; if ((int(aKind) == 2 || int(aKind) == 5) && way >= ${first} && way <= ${last}) q.x = min(q.x, mix(.135, .23, (q.y - .44) / .62) + smoothstep(1.03, 1.12, q.y) * .25);\n${mark}`);
+}
 Object.assign(Painter.prototype, {
   // Everybody comes with their two smallest sizes; the rest, and their pictures, once the train can be driven (`closer`).
   people(folk) {
-    const gl = this.gl, F = folk.f, i = F.index, rows = i.people.length * i.poses.length, one = i.poses.length * FIGURES.BONES * 12, n = one * i.people.length; this.folk = folk; this.man = this.program(TOP_ + FIGURES.V, TOP_ + LIGHT_ + FIGURES.F); this.man0 = this.program(TOP_ + FIGURES.V, NONE_F); this.poses_ = i.poses.length; this.crowd_ = gl.createBuffer();
+    const gl = this.gl, F = folk.f, i = F.index, rows = i.people.length * i.poses.length, one = i.poses.length * FIGURES.BONES * 12, n = one * i.people.length; this.folk = folk; const V = leaning(i.poses); this.man = this.program(TOP_ + V, TOP_ + LIGHT_ + FIGURES.F); this.man0 = this.program(TOP_ + V, NONE_F); this.poses_ = i.poses.length; this.crowd_ = gl.createBuffer();
     this.figures = new Figures(gl, { side: this.small ? 512 : 1024, most: i.people.length, fine: this.card.fine }); for (const p of i.people) this.figures.add(Figures.read(new Uint8Array(F.buffer, F.base + p.at, p.n)));
     const packed = new Int16Array(n), low = new Uint8Array(F.buffer, F.base + i.bones, n), high = new Uint8Array(F.buffer, F.base + i.bones + n, n); for (let k = 0; k < n; k++) packed[k] = (low[k] | high[k] << 8) + (k < one ? 0 : packed[k % one]);          // everybody's ways as they differ from the first person's
     this.figures.moves(Float32Array.from(packed, (v, k) => v / (k % 4 === 3 ? 8192 : 16384)), rows); gl.bindTexture(gl.TEXTURE_2D, null);
