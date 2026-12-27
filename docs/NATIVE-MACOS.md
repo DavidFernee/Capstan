@@ -65,7 +65,7 @@ The signature is "ad hoc": it says that the file is as it was made, not who made
 ## What is refused
 
 Windows, shared memory and network connections (`host_display`, `host_shm`, `host_tcp`, `host_udp`), when the program is
-built. Actors are not in this branch; a target that lacks them must refuse them too.
+built. Actors are refused too, as for every 64-bit ARM target (`refuse_actors` in `compiler/checker.cap`).
 
 ## Starting a program
 

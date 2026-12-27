@@ -1,0 +1,14 @@
+// expect: fixed text is joined into LogText under a choice that input makes again and again
+// Two behaviours run in the order in which what they wait for happens, and input can decide how long that takes.
+actor struct Main {
+    LogText line;
+    new () {
+        self.line = "";
+        if (let clock = host_clock()) {
+            if (start_timer(clock, 5, reply_to(tick)) != StartOutcome.Started) { set_exit_status(2); }
+        }
+        if (start_read_line(80, reply_to(read)) != StartOutcome.Started) { set_exit_status(2); }
+    }
+    behaviour tick(Answer<int> _a) { self.line = self.line + "\\"; }
+    behaviour read(Answer<Tainted?> _a) { self.line = self.line + "x"; }
+}

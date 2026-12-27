@@ -37,6 +37,7 @@ const int NK_PARTS = 16859136;                     // 0x01014000: two tables for
 const int NK_DEVICES_PART = 3;                     // which only ARM has
 const int NK_PROGRAMS_PART = 4;                    // the last: the pages for programs, with NK_WINDOW_TABLES in place of its second
 const int NK_WINDOW_TABLES = 9;                    // one after another, each for 1 GiB
+export const int NK_STATE_CARD = 16;               // of NK_STATE: NKW_CARD, until the kernel has moved
 export const int NK_PAGES_USED = 38;               // from NK_TABLES to the end of these
 
 // The kernel's own words, in its data.
@@ -55,7 +56,8 @@ export const int NKW_PLACES = 88;                  // ... and the list of the ad
 export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
 const int NKW_FRAMES = 112;                    // how many pages there are for programs
-const int NKW_BYTES = 120;
+export const int NKW_CARD = 120;               // the page of the network card's registers, or 0
+const int NKW_BYTES = 128;
 
 // Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
 // The larger is for the kernel's heap, or for programs if it runs any (`hosts`), and the smaller for the other.
@@ -376,6 +378,9 @@ export void emit_kernel_move(NGen g) {
     rep_movsb(g);   // heap-copy: nonheap (a page for programs)
     if (g.arm) {
         store(g, R14, NKW_DEVICES, R11);   // heap-store: scalar
+        mov_ri(g, RCX, ram(g) + NK_STATE);
+        load(g, RAX, RCX, NK_STATE_CARD);
+        store(g, R14, NKW_CARD, RAX);   // heap-store: scalar
         arm_go_there(g);
     } else {
         nhex(g, "0f 20 c0 48 0f ba e8 10 0f 22 c0"); // mov rax, cr0; bts rax, 16; mov cr0, rax
@@ -872,7 +877,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames" || name == "machine_card") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
@@ -881,14 +886,12 @@ int machine_args(string name) {
 
 // The same for a program's functions.
 int program_args(string name) {
-    if (name == "schooner_word" || name == "schooner_chip") { return 1; }
-    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip") { return 2; }
+    if (name == "schooner_word" || name == "schooner_chip" || name == "schooner_card") { return 1; }
+    if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip" || name == "schooner_set_card") { return 2; }
     if (name == "schooner_ask") { return 5; }
     if (name == "schooner_least_room") { return 0; }
     return -1;
 }
-
-bool starts_with(string s, string with) { return s.len() >= with.len() && s.slice(0, with.len()) == with; }
 
 // Generate a function whose code is written here. False for any other function.
 export bool emit_machine(NGen g, Node f) {
@@ -941,6 +944,9 @@ void emit_kernel_function(NGen g, string name) {
         mov_ri(g, RAX, ram(g) / 4096);
     } else if (name == "machine_share") {
         mov_ri(g, RAX, most_memory(g) / 4096);
+    } else if (name == "machine_card") {
+        kernel_words(g, RAX);
+        load(g, RAX, RAX, NKW_CARD);
     } else if (name == "machine_clock_rate" && g.arm) {
         arm_clock_rate(g);
     } else if (name == "machine_clock_rate") {
@@ -1003,7 +1009,11 @@ const int NP_CHIP_WORDS = 56;
 const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
-const int NP_OWN_BYTES = 2112;
+const int NP_CARD = 2112;                   // where the network card's registers are, which the kernel says; 0 if it has none
+const int NP_OWN_BYTES = 2120;
+
+const int NP_CARD_REGISTERS = 32;
+const int NP_CARD_FRAMES = 16;              // the register that frames go through
 
 const int NP_ASK_WRITE = 1;                 // requests of the runtime; kernel/helm/machine.cap names them too
 const int NP_ASK_CHANCE = 2;
@@ -1265,6 +1275,10 @@ void emit_program_function(NGen g, string name) {
         store(g, RCX, 0, RAX);   // heap-store: scalar
         return;
     }
+    if (name == "schooner_card" || name == "schooner_set_card") {
+        emit_card(g, n, ok);
+        return;
+    }
     if (name == "schooner_chip" || name == "schooner_set_chip") {
         own_words(g, RAX);
         load(g, RCX, RBP, arg_disp(0, n));
@@ -1298,6 +1312,32 @@ void emit_program_function(NGen g, string name) {
         load(g, RAX, RBP, arg_disp(1, 2));
         store(g, RCX, NP_MESSAGE, RAX);   // heap-store: scalar
     }
+}
+
+// Read or write (n = 2) register rcx of the network card: 8 bits, or 32 for the one that frames go through.
+void emit_card(NGen g, int n, int ok) {
+    int none_such = new_label(g);
+    int wide = new_label(g);
+    int over = new_label(g);
+    own_words(g, RAX);
+    load(g, RDX, RAX, NP_CARD);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, none_such);
+    load(g, RCX, RBP, arg_disp(0, n));
+    alu_ri(g, 7, RCX, NP_CARD_REGISTERS);
+    jcc_l(g, CC_B, ok);
+    bind(g, none_such);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, ok);
+    op_rr(g, 1, RDX, RCX);
+    if (n == 2) { load(g, RAX, RBP, arg_disp(1, 2)); }
+    alu_ri(g, 7, RCX, NP_CARD_FRAMES);
+    jcc_l(g, CC_E, wide);
+    if (n == 2) { storeb(g, RDX, 0, RAX); } else { loadb(g, RAX, RDX, 0); }   // heap-store: scalar
+    jmp_l(g, over);
+    bind(g, wide);
+    if (n == 2) { store32(g, RDX, 0, RAX); } else { load32(g, RAX, RDX, 0); }   // heap-store: scalar
+    bind(g, over);
 }
 
 // Only the functions that a program can come to are in its image: the fewer there are, the less there is to

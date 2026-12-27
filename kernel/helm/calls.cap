@@ -95,7 +95,7 @@ export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
         set_register(r, REG_RAX, SAID_BAD_ARGUMENT);
         return After.GoesOn;
     }
-    if (what == ASK_CLOCK && r.loaded.room.chip > 0) {
+    if (what == ASK_CLOCK && r.loaded.room.keys) {
         set_register(r, REG_RAX, clock_now(d.rate));
         return After.GoesOn;
     }
@@ -105,6 +105,15 @@ export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
             r.told[i] = 0;                      // the key: from here on only the storage program has it
         }
         r.told = new List<int>();
+        return After.GoesOn;
+    }
+    if (what == ASK_SITE && r.sites.len() > 0) {
+        int answer = SAID_BAD_ARGUMENT;
+        if (a >= 0 && a < r.sites.len()) {
+            for (int i = 0; i < r.sites[a].len(); i += 1) { set_message_word(r.loaded, i, r.sites[a][i]); }
+            answer = SAID_DONE;
+        }
+        set_register(r, REG_RAX, answer);
         return After.GoesOn;
     }
     int result = SAID_NO_SUCH_REQUEST;

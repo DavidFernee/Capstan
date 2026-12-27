@@ -35,17 +35,20 @@ export enum Role {
     Network,
     Screen,
     Storage,            // the one program that holds the flash chip
-    App                 // a program with a window on the desktop, which the screen program is
+    App,                // a program with a window on the desktop, which the screen program is
+    NetworkCard         // the one program that has the network card: it moves frames and knows nothing of what is in them
 }
 
 // A door is a service's endpoint. One role serves it; the plan says which programs use it.
-export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window }
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire }
 
-export const int PLAN_DOORS = 12;
+export const int PLAN_DOORS = 13;
 export const int PLAN_MAX_PROGRAMS = 16;
 export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
 export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
 export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
+export const int PLAN_MOST_SITES = 64;
+export const int PLAN_LONGEST_SITE = 120;      // characters
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
 const int ROOT = 2;                         // the root thread's page, after its table
@@ -67,6 +70,10 @@ export struct PlanLink { int program; Door door; }
 // program has in the plan: what was saved is found by it.
 export struct PlanArea { int program; int owner; int blocks; }
 
+// A site that a program may reach through the network program, by its whole name, and always encrypted (port 443:
+// docs/schooner/RFC-schooner-networking.md). There is no word for any site, for all below a name, or for an address.
+export struct PlanSite { int program; string name; }
+
 export struct Plan {
     Edition edition;
     bool balances;              // whether it would fall without power
@@ -74,6 +81,7 @@ export struct Plan {
     List<PlanLink> links;
     List<PlanArea> areas;       // one for each program that is linked to the storage
     int chip;                   // pages of the flash chip that the storage holds, or 0
+    List<PlanSite> sites;       // one or more for each program that is linked to the network
     int safety_time;            // the slots of the frame, in microseconds; see `domain_of`
     int control_time;
     int planning_time;
@@ -103,7 +111,8 @@ export Door door_at(int n) {
     if (n == 8) { return Door.Display; }
     if (n == 9) { return Door.Lower; }
     if (n == 10) { return Door.Store; }
-    return Door.Window;
+    if (n == 11) { return Door.Window; }
+    return Door.Wire;
 }
 
 export int door_number(Door d) {
@@ -120,6 +129,7 @@ export int door_number(Door d) {
         case Lower { return 9; }
         case Store { return 10; }
         case Window { return 11; }
+        case Wire { return 12; }
     }
 }
 
@@ -137,6 +147,7 @@ export Role server_of(Door d) {
         case Lower { return Role.MotionGate; }
         case Store { return Role.Storage; }
         case Window { return Role.Screen; }
+        case Wire { return Role.NetworkCard; }
     }
 }
 
@@ -146,7 +157,7 @@ export bool may_use(Role role, Door d) {
         case Motors { return role == Role.MotionGate; }
         case Command { return role == Role.Controller; }
         case Sense { return role == Role.JointSensors; }
-        case Stop { return role != Role.MotionGate && role != Role.App; }
+        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard; }
         case Reset { return role == Role.ResetControl; }
         case Goals { return role == Role.Planner; }
         case Ask { return role == Role.Agent || role == Role.Network || role == Role.Screen; }
@@ -155,6 +166,7 @@ export bool may_use(Role role, Door d) {
         case Lower { return role == Role.StopController; }
         case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
         case Window { return role == Role.App; }
+        case Wire { return role == Role.Network; }
     }
 }
 
@@ -178,6 +190,7 @@ export int domain_of(Role role) {
         case Storage { return 2; }
         case App { return 2; }
         case Network { return 3; }
+        case NetworkCard { return 3; }
     }
 }
 
@@ -245,6 +258,58 @@ string storage_fault(Plan p) {
     return "";
 }
 
+bool is_letter(int ch) { return ch >= 'a' && ch <= 'z'; }
+
+bool is_digit(int ch) { return ch >= '0' && ch <= '9'; }
+
+// Whether this is the whole name of a site: two or more parts with dots between them, each of small letters, digits and
+// inner hyphens, and the last one with a letter, so that no address passes for a name.
+export bool is_site(string name) {
+    if (name.len() < 1 || name.len() > PLAN_LONGEST_SITE) { return false; }
+    int parts = 1;
+    int part = 0;                           // characters of this part
+    bool letter = false;
+    for (int i = 0; i < name.len(); i += 1) {
+        int ch = name.at(i);
+        if (ch == '.') {
+            if (part == 0 || name.at(i - 1) == '-') { return false; }
+            parts += 1;
+            part = 0;
+            letter = false;
+            continue;
+        }
+        if (!is_letter(ch) && !is_digit(ch) && (ch != '-' || part == 0)) { return false; }
+        if (is_letter(ch)) { letter = true; }
+        part += 1;
+        if (part > 63) { return false; }
+    }
+    return parts > 1 && part > 0 && letter && name.at(name.len() - 1) != '-';
+}
+
+bool has_site(Plan p, int program) {
+    for (int i = 0; i < p.sites.len(); i += 1) { if (p.sites[i].program == program) { return true; } }
+    return false;
+}
+
+// The reason a plan's network is refused, or "". The links were checked before.
+string network_fault(Plan p) {
+    if (count_of(p, Role.NetworkCard) > 0 && !linked(p, Role.Network, Door.Wire)) { return "a network card needs the network program, linked to it"; }
+    if (p.sites.len() > PLAN_MOST_SITES) { return "too many sites"; }
+    for (int i = 0; i < p.sites.len(); i += 1) {
+        PlanSite s = p.sites[i];
+        if (s.program < 0 || s.program >= p.programs.len()) { return "a site names no program"; }
+        if (!is_site(s.name)) { return "a site has no such name"; }
+        for (int j = 0; j < i; j += 1) { if (p.sites[j].program == s.program && p.sites[j].name == s.name) { return "a site is given twice"; } }
+        bool uses = false;
+        for (int j = 0; j < p.links.len(); j += 1) { if (p.links[j].program == s.program && p.links[j].door == Door.Internet) { uses = true; } }
+        if (!uses) { return "a site is given to a program that is not linked to the network"; }
+    }
+    for (int j = 0; j < p.links.len(); j += 1) {
+        if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program)) { return "a program that uses the network has no site"; }
+    }
+    return "";
+}
+
 // The reason a plan is refused, or "".
 export string plan_fault(Plan p) {
     if (p.programs.len() < 1 || p.programs.len() > PLAN_MAX_PROGRAMS) { return "wrong number of programs"; }
@@ -282,6 +347,8 @@ export string plan_fault(Plan p) {
     }
     if (p.front_time < 0) { return "there is no such time"; }
     if (p.front_time > 0 && count_of(p, Role.App) == 0) { return "nothing can come to the front of a system without apps"; }
+    string fault = network_fault(p);
+    if (fault != "") { return fault; }
     return storage_fault(p);
 }
 

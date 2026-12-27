@@ -1,0 +1,116 @@
+// spec: concurrency.actors
+// Concurrency A11 and A8: budgets, spawns, limits and what only actor Main may do.
+actor struct Counter limits { mailbox: 8, heap: 2 * 1024 * 1024, steps: 1 << 20 } {
+    int total;
+    new (int start) { self.total = start; }
+    behaviour add(int n) { self.total += n; }
+}
+
+actor struct Quiet limits {} { new () {} }
+
+// Holds a budget of its own, and spawns from it while it runs.
+actor struct Keeper {
+    Budget budget;
+    Link<Counter>? last;
+    Reply<int>? first;
+
+    new (Budget budget, Link<Counter> given, Reply<int>? first) {
+        self.budget = budget;
+        self.last = given;
+        self.first = first;
+    }
+
+    behaviour more(int start) {
+        if (let old = self.last) { old.release(); }
+        if (let one = self.budget.take_for(Counter)) {
+            self.last = start_counter(one, start);
+        } else {
+            self.last = none;
+        }
+    }
+
+    // A budget sent in a message comes back from a refusal.
+    behaviour refill(Budget b) {
+        Budget old = self.budget;
+        old.give_back();
+        self.budget = b;
+    }
+
+    behaviour finish() {
+        if (let l = self.last) { l.release(); }
+        if (let r = self.first) { r.refuse(); }
+        Budget b = self.budget;
+        b.give_back();
+        stop();
+    }
+}
+
+// Spawning is not only for actors' own code: whoever holds a budget may.
+Link<Counter>? start_counter(Budget b, int start) {
+    match (spawn Counter(start) with b) {
+        case Spawned(link) { return link; }
+        case Refused(back, _kept, why) {
+            back.give_back();
+            if (why == SpawnRefusal.HopsSpent) { return none; }
+        }
+    }
+    return none;
+}
+
+actor struct Main {
+    int spawn;
+    int limits;
+
+    new (Budget budget) {
+        self.spawn = 0;
+        self.limits = 0;
+        // Before the first spawn it may wait, issue host authority and end the program.
+        if (let out = host_stdout()) {
+            int _sent = stdout_write(out, "starting\n");
+        } else {
+            exit(2);
+        }
+        if (let b = budget.take_for(Counter)) {
+            if (let link = start_counter(b, 1)) {
+                if (let mine = budget.take(8, 1 << 27, 256)) {
+                    if (let room = budget.take(1, 1 << 20, 4)) {
+                        match (spawn Keeper(mine, link, none) with room) {
+                            case Spawned(keeper) { self.hand_over(keeper); }
+                            case Refused(back, kept, _why) {
+                                back.give_back();
+                                Budget unused = kept.budget;
+                                Link<Counter> counter = kept.given;
+                                Reply<int>? first = kept.first;
+                                destroy(kept);
+                                unused.give_back();
+                                counter.release();
+                                if (let r = first) { r.refuse(); }
+                                set_exit_status(1);
+                            }
+                        }
+                    } else {
+                        mine.give_back();
+                        link.release();
+                    }
+                } else {
+                    link.release();
+                }
+            }
+        }
+        budget.give_back();
+    }
+
+    void hand_over(Link<Keeper> keeper) {
+        if (let c = keeper.credit()) {
+            match (c.more(5)) {
+                case Sent {}
+                case Refused(credit, _kept, _why) { credit.give_back(); }
+            }
+        }
+        keeper.release();
+        self.spawn += 1;
+    }
+}
+
+// Neither word is reserved.
+int with(int spawn) { return spawn; }

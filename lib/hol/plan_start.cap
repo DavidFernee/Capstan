@@ -27,6 +27,8 @@
 //        lower, and only the motor driver holds the registers           (motors, reset, command, lower, registers)
 //     |- whoever can send on the door that windows come by is an app, and the badge says which (window)
 //     |- and only the screen program can receive there                                      (desktop)
+//     |- only the network program can send to the program with the network card               (wire)
+//     |- and that one holds nothing but the receiving end of its door: it can only answer    (card)
 //     |- and if it is a robot, its safety parts are there and connected, and it has no apps (robot)
 //
 // This is about the source, like authority_kernel.cap: it relies on the two tools' reading of it and on
@@ -59,6 +61,8 @@ export struct PlanStart {
     Thm? registers;
     Thm? window;
     Thm? desktop;
+    Thm? wire;
+    Thm? card;
     Thm? robot;
 }
 
@@ -78,13 +82,13 @@ string starts() { return world("STARTS_SAFELY"); }
 // All that the start is assumed to say, for the head of a rule.
 List<string> begun() { return texts(BOOKS, starts(), "", ""); }
 
-export PlanStart plan_start_theory() { return plan_start_windows(plan_start_robot(plan_start_from(authority_kernel_theory()))); }
+export PlanStart plan_start_theory() { return plan_start_network(plan_start_windows(plan_start_robot(plan_start_from(authority_kernel_theory())))); }
 
 // What the rest builds on, from a.within alone: the one theorem about the kernel's operations that is used here.
 export PlanStart plan_start_from(AuthorityKernel a) {
     PlanStart p = new PlanStart{
         a: a, numbers: new List<Thm>(), doors: new List<Thm>(), books: new List<Thm>(), passed: new List<Thm>(), same_slot: none, inside: none, sound: none, allowed: none, within: none, fit: none, stays: none, each: none,
-        motors: none, reset: none, command: none, lower: none, registers: none, window: none, desktop: none, robot: none
+        motors: none, reset: none, command: none, lower: none, registers: none, window: none, desktop: none, wire: none, card: none, robot: none
     };
     ps_words(p);
     ps_slots(p);
@@ -92,12 +96,12 @@ export PlanStart plan_start_from(AuthorityKernel a) {
     ps_within(p);
     ps_fit(p);
     ps_stays(p);
+    ps_each(p);
     return p;
 }
 
-// The theorems about each program, a robot's parts and its motors.
+// The theorems about a robot's parts and its motors.
 export PlanStart plan_start_robot(PlanStart p) {
-    ps_each(p);
     p.motors = only_role(p, "DOOR_Motors", "ROLE_MotionGate");
     p.reset = only_role(p, "DOOR_Reset", "ROLE_ResetControl");
     p.command = only_role(p, "DOOR_Command", "ROLE_Controller");
@@ -111,6 +115,13 @@ export PlanStart plan_start_robot(PlanStart p) {
 export PlanStart plan_start_windows(PlanStart p) {
     ps_window(p);
     p.desktop = only_server(p, "DOOR_Window", "ROLE_Screen");
+    return p;
+}
+
+// The theorems about the network card.
+export PlanStart plan_start_network(PlanStart p) {
+    p.wire = only_role(p, "DOOR_Wire", "ROLE_Network");
+    ps_card(p);
     return p;
 }
 
@@ -533,6 +544,31 @@ void ps_window(PlanStart p) {
     List<string> from = begun();
     add_strings(from, texts("KERNEL_RUN al si has k u", "HOLDS al si has u p (dr DOOR_Window) b MAY_SEND", "", ""));
     p.window = rule(a, "u p b", from, chosen(p, "i", d.means, some));
+}
+
+// After any run, whatever the network card's program holds is the receiving end of its door.
+void ps_card(PlanStart p) {
+    AuthorityKernel a = p.a;
+    string goal = "o = dr DOOR_Wire /\\ r = MAY_RECEIVE";
+    string holds = "HOLDS al si has u (th j) o b r";
+    Thm? is_card = given(a, "ro j = ROLE_NetworkCard");
+    Thm? own = at(a, "j u o b r", p.each);
+    List<string> from = begun();
+    add_strings(from, texts("KERNEL_RUN al si has k u", "PLACE ing j", holds, ""));
+    for (int i = 0; i < from.len(); i += 1) { if (from[i] != "") { own = mp(own, given(a, from[i])); } }
+    own = eq_mp(meaning(a, "ALLOWS", "ALLOWS ro dr rg j o b r"), own);
+    Thm? drives = conjunct1(conjunct2(given(a, "o = rg /\\ ro j = ROLE_MotorDriver /\\ (r = MAY_READ \\/ r = MAY_WRITE)")));
+    Thm? never = contr(ak(a, goal), mp(not_elim(not_from_numbers(p, "ROLE_NetworkCard = ROLE_MotorDriver")), trans(sym(is_card), drives)));
+    List<Thm> rules = thms(definition(a, "SERVES"), definition(a, "MAY_USE"), is_card, none);
+    add_all(rules, p.numbers);
+    string talks = "IS_DOOR d /\\ o = dr d /\\ ((SERVES (ro j) d /\\ r = MAY_RECEIVE) \\/ (MAY_USE (ro j) d /\\ r = MAY_SEND /\\ b = SUC j))";
+    List<Thm> t = parts_of(given(a, talks));
+    Thm? serves = trans(rewrite_with(rules, ak(a, "SERVES (ro j) d")), sym(rewrite_with(p.doors, ak(a, "d = DOOR_Wire"))));
+    Thm? answers = one_of(p, "d = DOOR_Wire /\\ r = MAY_RECEIVE", thms(rewrite_rule(thms(serves, none, none, none), t[2]), eqt_elim(rewrite_with(rules, ak(a, "~(MAY_USE (ro j) d)"))), none, none));
+    Thm? its = conj(trans(t[1], ap_term(ak(a, "dr"), conjunct1(answers))), conjunct2(answers));
+    Thm? always = each_way(p, own, never, chosen(p, "d", given(a, "?d. " + talks), its));
+    add_strings(from, texts("ro j = ROLE_NetworkCard", "", "", ""));
+    p.card = rule(a, "j u o b r", from, always);
 }
 
 void add_strings(List<string> to, List<string> more) { for (int i = 0; i < more.len(); i += 1) { to.push(more[i]); } }

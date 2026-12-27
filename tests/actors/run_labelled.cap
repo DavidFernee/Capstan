@@ -1,0 +1,40 @@
+// spec: concurrency.actors
+// run: 0
+// Bytes and numbers that come from input go in messages as they are, with their labels.
+struct Pack { Bytes b; ByteInt n; Tainted int t; Tainted bool q; List<Tainted int> l; Bytes? more; }
+actor struct Other {
+    new () {}
+    behaviour take(Pack p, Bytes b, Tainted int n, Reply<Tainted int> r) {
+        if (p.b == b && p.l.len() == 2 && p.n == 98) {
+            if (let _more = p.more) { r.answer(0); } else { r.answer(n + 1); }
+        } else { r.answer(0); }
+    }
+}
+actor struct Main {
+    new (Budget b) {
+        set_exit_status(9);
+        if (let p = b.take_for(Other)) {
+            match (spawn Other() with p) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        Bytes x = bytes("abcd");
+                        Tainted int t = taint("ab").len();
+                        List<Tainted int> l = new List<Tainted int>();
+                        l.push(t);
+                        l.push(3);
+                        match (c.take(new Pack{b: x, n: x.at(1), t: t, q: t > 1, l: l, more: none}, x, t, reply_to(got))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) { credit.give_back(); kept.release(); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        b.give_back();
+    }
+    behaviour got(Answer<Tainted int> a) {
+        match (a) { case Value(n) { if (n == 3) { set_exit_status(0); } } case Refused(_w) {} }
+    }
+}
