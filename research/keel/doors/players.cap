@@ -1,0 +1,39 @@
+// Keel players, the simple way in: somebody who plays a sport, to be seen.
+//
+//     KeelPlayer wing = keel_player(keel_athlete(7).woman().tall(1720).trains(KeelTraining.Sprinting, 100), 7)
+//         .called("wing")
+//         .wearing(0x7A1F2B, 0x20242C);                   // the team's colours, 0xRRGGBB
+//     KeelMotion kick = wing.athlete().plays(KeelMove.DropPunt, KeelEffort.FlatOut);
+//     Pixmap picture = wing.photo(kick, 500, KeelCare.Quick);
+//
+// Three levels, each holding the one before it: a person, an athlete, a player.
+//   person    who they are and how they look: body, face, skin, hair, clothes          doors/people.cap
+//   athlete   what their body and training let them do, and how they move              doors/athletes.cap
+//   player    their place in a team and its colours, and the moves of one sport        this file, and one for each sport
+// A game asks for players and for nothing below them. It makes no body, face, hair, clothes or way of running of its own, so
+// when any of those is made better the game only has to be built again.
+
+export opaque struct KeelPlayer {
+    KeelAthlete who;
+    int number;
+    string position;
+    int top;
+    int shorts;
+
+    KeelPlayer called(string position) { return new KeelPlayer{who: self.who, number: self.number, position: position, top: self.top, shorts: self.shorts}; }
+    KeelPlayer wearing(int top, int shorts) {
+        return new KeelPlayer{who: self.who, number: self.number, position: self.position, top: top & 0xFFFFFF, shorts: shorts & 0xFFFFFF};
+    }
+
+    string plays_at() { return self.position; }
+    // The levels beneath: what they can do, and how they look. The person has the athlete's own body, as training has left it.
+    KeelAthlete athlete() { return self.who; }
+    KeelPerson person() { return keel_person_of(self.who.body(), self.number).wearing(self.top, self.shorts); }
+    // A photograph of one moment of something they do, so many milliseconds in. It takes minutes.
+    Pixmap photo(KeelMotion doing, int ms, KeelCare care) { return self.person().standing_as(doing.pose(ms)).photo(care); }
+}
+
+// Somebody who plays. The number says whose face, hair and skin they have; the same number is the same person.
+export KeelPlayer keel_player(KeelAthlete who, int number) {
+    return new KeelPlayer{who: who, number: m_clamp(number, 0, 1000000), position: "", top: 0x2E5E8C, shorts: 0x20242C};
+}

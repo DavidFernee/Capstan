@@ -1,0 +1,61 @@
+// Royal Terrace, Nicholson Street, Fitzroy, 1854-57. Victorian Heritage Register H0172.
+//
+// Published: ten houses of three storeys in one row; axed bluestone in level courses, sandstone dressings, the ground floor stuccoed; the end houses stand a little forward; one
+// sandstone parapet hides the roof, with a name plate in the middle and urns added about 1880; one verandah on timber columns, its roof concave, broken by the walls between
+// houses, floored with slate and white marble in diamonds; an iron fence; wings behind.
+// This is an OUTLINE: no size was found published, so every one is SUPPOSED, and so is every room, stair and window. They are people's homes: the rooms are invented on purpose.
+export const int HOUSES=10;const int T_WIDE=7000;const int T_DEEP=11000;const int T_PARTY=360;const int T_F0=300;const int T_F1=4300;const int T_F2=8050;const int T_TOP=11450;const int T_PARAPET=12700;const int T_FORWARD=450;const int T_VERANDAH=2300;
+const int BLUE=0x5C6064;const int SAND_=0xCDB98E;const int STUCCO=0xDDD2B8;
+void walls_(Soup s,Side f,int mat,int rgb,int high,List<Gap> g,int thick){f.lined(s,mat,rgb,high,g,thick,PLASTER,0xEFE9DC,0);}
+List<Gap> three_(int wide,int foot,int spring){List<Gap> l=row(3,2300,wide,foot,spring,LINTEL,SASH);for(int i=0;i<3;i+=1){l[i].trim=130;l[i].paint=0xEDE7D8;l[i].deep=180;}return l;}
+export Side raised_(Side f,int y){return new Side{a:f.a,t:f.t,n:f.n,long_:f.long_,base:y};}
+// One house, its party walls' middles at x0 and x0 + T_WIDE; the passage and stairs along the first. z0: its front.
+void house_(Made m,int x0,int z0){
+    Soup s=m.s;int x1=x0+T_WIDE;int zb=T_DEEP;int ix0=x0+T_PARTY/2;int ix1=x1-T_PARTY/2;int iz0=z0+450;int iz1=zb-400;int part=ix0+2100;
+    Side f=side(p3(x1,0,z0),p3(x0,0,z0),0);Side b=side(p3(x0,0,zb),p3(x1,0,zb),0);
+    List<Gap> g=three_(1100,T_F0+250,T_F0+2900);Gap d=gap(2300,1100,T_F0,T_F0+2700,LINTEL,DOOR);d.paint=0x23382E;d.trim=150;d.deep=260;g[2]=d;walls_(s,f,PLASTER,STUCCO,T_F1-150,g,450);
+    walls_(s,raised_(f,T_F1-150),ASHLAR,BLUE,T_F2-T_F1,three_(1050,850,3000),450);walls_(s,raised_(f,T_F2-150),ASHLAR,BLUE,T_TOP-T_F2+150,three_(1050,850,2550),450);
+    f.slab(s,ASHLAR,SAND_,-T_WIDE/2,T_WIDE/2,T_F1-330,T_F1-150,0,110);f.slab(s,ASHLAR,SAND_,-T_WIDE/2,T_WIDE/2,T_F2-290,T_F2-150,0,90);
+    List<Gap> back=no_gaps();Gap y=gap(-2300,950,T_F0,T_F0+2200,LINTEL,DOOR);y.paint=0x23382E;back.push(y);Gap w0=gap(1200,1100,T_F0+800,T_F0+2700,LINTEL,SASH);w0.deep=180;back.push(w0);walls_(s,b,RUBBLE,BLUE,T_F1-150,back,400);
+    for(int k=0;k<2;k+=1){int at_=T_F1-150;int high=T_F2-T_F1;if(k==1){at_=T_F2-150;high=T_TOP-T_F2+150;}List<Gap> u=no_gaps();for(int i=0;i<2;i+=1){Gap w=gap(-2300+i*3500,950,1000,2500,LINTEL,SASH);w.deep=180;u.push(w);}walls_(s,raised_(b,at_),RUBBLE,BLUE,high,u,400);}
+    // Floors, ceilings, and the stairs, which stand one flight over the other against the partition.
+    int run=250;int sx=part-1000;int sz=iz0+2300;
+    for(int k=0;k<3;k+=1){int fl=T_F0;int next_=T_F1;if(k==1){fl=T_F1;next_=T_F2;}if(k==2){fl=T_F2;next_=T_TOP;}int n=(next_-fl)/182;int n0=0;if(k>0){int was=T_F0;if(k==2){was=T_F1;}n0=(fl-was)/182;}
+        deck_(s,JOINERY,0x9A7650,ix0-20,iz0-60,ix1+20,iz1+60,fl,sx*m_min(k,1),sz-20,(sx+1000)*m_min(k,1),sz+n0*run+12,300);int c=next_-300;if(k==2){c=T_TOP-200;}if(k<2){deck_(s,PLASTER,0xF2EDE2,ix0-20,iz0-60,ix1+20,iz1+60,c,sx,sz-20,sx+1000,sz+n*run+12,0);flight(s,p3(sx,fl,sz),1000,next_-fl,n,run,false);}else{deck_(s,PLASTER,0xF2EDE2,ix0-20,iz0-60,ix1+20,iz1+60,c,0,0,0,0,0);}
+        // The partition along the passage, with a door to the front room and one to the back; the wall between the rooms, with folding doors stood open.
+        int tall=c-fl;int cut=(iz0+iz1)/2;List<Gap> pg=no_gaps();Side p=side(p3(part,0,iz1),p3(part,0,iz0),fl);if(p.n.x>0){p=side(p3(part,0,iz0),p3(part,0,iz1),fl);}int mid=(iz0+iz1)/2;int s0=iz0+1200-mid;int s1=iz1-900-mid;if(p.t.z<0){int h=s0;s0=-s1;s1=-h;}pg.push(gap(s0,900,1,2150,LINTEL,EMPTY));pg.push(gap(s1,900,1,2150,LINTEL,EMPTY));p.lined(s,PLASTER,0xEDE6D4,tall,pg,150,PLASTER,0xE8E0CC,0);
+        Side q=side(p3(ix1,0,cut),p3(part+150,0,cut),fl);List<Gap> qg=no_gaps();if(k==0){qg.push(gap(0,2000,1,2700,LINTEL,EMPTY));}q.lined(s,PLASTER,0xE8E0CC,tall,qg,200,PLASTER,0xE8E0CC,0);
+        for(int j=0;j<2;j+=1){int a=iz0;int e=cut;if(j==1){a=cut+200;e=iz1;}int cx=(part+ix1)/2;int cz=(a+e)/2;m.rooms.push(p3(part+750,fl,cz));
+            // A chimney breast on the far party wall, a grate and a shelf; then what the room is for.
+            block_of(s,PLASTER,0xE8E0CC,ix1-380,fl,cz-800,ix1+5,c,cz+800);block_of(s,MASONRY,0xE9E6DE,ix1-450,fl,cz-720,ix1-370,fl+1150,cz+720);block_of(s,METAL,0x1C1A18,ix1-460,fl+20,cz-430,ix1-440,fl+850,cz+430);block_of(s,MASONRY,0xE9E6DE,ix1-560,fl+1150,cz-850,ix1-370,fl+1200,cz+850);
+            int tone=0x6A3A34+(m_abs(x0/T_WIDE)*7+k*3+j)%5*0x040A08;rug(s,tone,cx-1000,cz-1300,cx+900,cz+1300,fl);
+            if(k==0&&j==1){table_(s,cx-500,fl,cz-800,cx+400,cz+800,740);chair_(s,cx-50,fl,cz-1100,false);chair_(s,cx-50,fl,cz+1100,true);}else if(k==0){table_(s,cx-350,fl,cz-350,cx+350,cz+350,700);chair_(s,cx,fl,cz-800,false);chair_(s,cx,fl,cz+800,true);}
+            else{int zz=e-1650;if(j==1){zz=a+150;}block_of(s,JOINERY,0x5E3A20,cx-400,fl,zz,cx+1500,fl+380,zz+1400);block_of(s,LIMEWASH,0xF0EADC,cx-370,fl+380,zz+30,cx+1480,fl+570,zz+1370);block_of(s,RUG,tone,cx-380,fl+560,zz+20,cx+900,fl+590,zz+1380);}}
+        m.rooms.push(p3(ix0+450,fl,iz0+800));
+        // A rail round the well.
+        if(k>0){int e=sz+n0*run;tube(s,JOINERY,0x5A3A22,p3(sx-30,fl+950,sz-60),p3(sx-30,fl+950,e),30,30,8,true);if(k==2){tube(s,JOINERY,0x5A3A22,p3(sx-30,fl+950,sz-60),p3(part,fl+950,sz-60),30,30,8,true);}for(int i=0;i*250<e-sz;i+=1){tube(s,PAINT,0xE6DFCE,p3(sx-30,fl,sz-60+i*250),p3(sx-30,fl+950,sz-60+i*250),13,13,5,false);}}}
+    // Step, wing behind with its kitchen, door from the yard.
+    block_of(s,ASHLAR,0x7A7E80,x0+400,-50,z0-330,x0+2000,150,z0+20);
+    int wx0=part+200;int wz=zb+4600;for(int i=1;i<4;i+=1){Side w=of_box(i,wx0,zb,x1-400,wz,0);List<Gap> k=no_gaps();if(i==1){Gap v=gap(-600,950,160,2350,LINTEL,DOOR);v.paint=0x5A6A60;if(w.t.z<0){v.mid=600;}k.push(v);}if(i==2){Gap v=gap(0,1100,1000,2300,LINTEL,SASH);v.deep=160;k.push(v);}w.lined(s,RUBBLE,BLUE,3200,k,350,PLASTER,0xE8E0CC,350);}
+    block_of(s,ASHLAR,0x8A8680,wx0+300,-50,zb,x1-700,160,wz-300);block_of(s,PLASTER,0xE8E0CC,wx0+20,3100,zb-20,x1-420,3190,wz-20);quad(s,0,SLATE,0x59606A,p3(wx0-200,3150,zb),p3(wx0-200,3150,wz+200),p3(x1-300,4300,wz+200),p3(x1-300,4300,zb),0,0,9,9);tri(s,0,RUBBLE,BLUE,p3(wx0,3200,wz),0,0,p3(x1-400,3200,wz),0,0,p3(x1-400,4250,wz),0,0);quad(s,0,RUBBLE,BLUE,p3(x1-400,3200,zb),p3(x1-400,3200,wz),p3(x1-400,4250,wz),p3(x1-400,4250,zb),0,0,9,9);
+    table_(s,wx0+1300,160,zb+1700,wx0+2500,zb+2500,740);block_of(s,METAL,0x26221E,x1-1500,160,zb+3200,x1-760,1000,zb+4100);m.rooms.push(p3(wx0+850,160,zb+2300));
+}
+export Made terrace(){
+    Made m=new_made();Soup s=m.s;int all=HOUSES*T_WIDE;int left=-all/2;
+    for(int i=0;i<HOUSES;i+=1){int z0=0;if(i==0||i==HOUSES-1){z0=-T_FORWARD;}house_(m,left+i*T_WIDE,z0);}
+    for(int i=0;i<=HOUSES;i+=1){int x=left+i*T_WIDE;int z0=0;if(i<2||i>HOUSES-2){z0=-T_FORWARD;}int a=x-T_PARTY/2;int b=x+T_PARTY/2;if(i==0){a=x;}if(i==HOUSES){b=x;}block_of(s,ASHLAR,BLUE,a,-50,z0+3,b,T_TOP+1200,T_DEEP-3);
+        block_of(s,PLASTER,STUCCO,x-150,-50,-T_VERANDAH-T_FORWARD,x+150,3350,z0+10);block_of(s,ASHLAR,SAND_,x-190,3350,-T_VERANDAH-T_FORWARD-40,x+190,3470,z0+10);
+        for(int k=0;k<2;k+=1){block_of(s,BRICK,0xB08A62,x-500,T_TOP+300,2600+k*4800,x+500,T_TOP+3300,3300+k*4800);block_of(s,MASONRY,SAND_,x-560,T_TOP+3300,2540+k*4800,x+560,T_TOP+3420,3360+k*4800);for(int j=0;j<4;j+=1){List<int> pot=new List<int>();pot.push(110);pot.push(0);pot.push(85);pot.push(520);turned(s,CLAY_TILE,0xB0603C,p3(x-370+j*245,T_TOP+3420,2950+k*4800),pot,10,true);}}}
+    // Parapet and cornice, following the houses that stand forward; the name plate and the urns.
+    for(int i=0;i<HOUSES;i+=1){int x0=left+i*T_WIDE;int z0=0;if(i==0||i==HOUSES-1){z0=-T_FORWARD;}block_of(s,ASHLAR,SAND_,x0,T_TOP,z0,x0+T_WIDE,T_PARAPET,z0+380);block_of(s,ASHLAR,SAND_,x0-60,T_TOP-50,z0-420,x0+T_WIDE+60,T_TOP+190,z0+100);block_of(s,ASHLAR,SAND_,x0-30,T_TOP-250,z0-190,x0+T_WIDE+30,T_TOP-50,z0+50);block_of(s,ASHLAR,SAND_,x0-40,T_PARAPET,z0-70,x0+T_WIDE+40,T_PARAPET+130,z0+430);
+        P3 u=p3(x0,T_PARAPET+130,z0+180);List<int> l=new List<int>();l.push(260);l.push(0);l.push(260);l.push(150);l.push(90);l.push(260);l.push(110);l.push(380);l.push(330);l.push(720);l.push(350);l.push(860);l.push(230);l.push(940);l.push(100);l.push(1180);l.push(0);l.push(1300);turned(s,MASONRY,SAND_,u,l,14,true);block_of(s,ASHLAR,SAND_,x0-20,T_TOP,T_DEEP-300,x0+T_WIDE+20,T_TOP+500,T_DEEP);}
+    block_of(s,ASHLAR,SAND_,-3400,T_PARAPET+130,-20,3400,T_PARAPET+1150,360);block_of(s,ASHLAR,shade_by(SAND_,112),-2900,T_PARAPET+350,-60,2900,T_PARAPET+950,-10);
+    // The roof behind it.
+    int rz=T_DEEP/2;quad(s,0,SLATE,0x59606A,p3(left,T_TOP+150,300-T_FORWARD),p3(-left,T_TOP+150,300-T_FORWARD),p3(-left,T_TOP+2300,rz),p3(left,T_TOP+2300,rz),0,0,9,9);quad(s,0,SLATE,0x59606A,p3(-left,T_TOP+150,T_DEEP-200),p3(left,T_TOP+150,T_DEEP-200),p3(left,T_TOP+2300,rz),p3(-left,T_TOP+2300,rz),0,0,9,9);for(int e=-1;e<=1;e+=2){tri(s,0,ASHLAR,BLUE,p3(e*all/2,T_TOP,0),0,0,p3(e*all/2,T_TOP,T_DEEP),0,0,p3(e*all/2,T_TOP+2350,rz),0,0);}
+    // Verandah: floor of diamonds, columns, and a roof that hangs in a curve.
+    int v0=-T_VERANDAH-T_FORWARD;block_of(s,MASONRY,0xE6E4DE,left,-50,v0,-left,148,20);for(int i=0;i<all/600;i+=1){for(int k=0;k<4;k+=1){int cx=left+300+i*600;int cz=v0+330+k*600;if(cz>-300){continue;}quad(s,0,MASONRY,0x3E4448,p3(cx-298,150,cz),p3(cx,150,cz-298),p3(cx+298,150,cz),p3(cx,150,cz+298),0,0,9,9);}}
+    for(int i=0;i<HOUSES*2;i+=1){int x=left+(i*2+1)*T_WIDE/4;List<int> c=new List<int>();c.push(150);c.push(148);c.push(150);c.push(330);c.push(95);c.push(360);c.push(80);c.push(2950);c.push(140);c.push(3000);c.push(140);c.push(3100);turned(s,PAINT,0xEFE9DA,p3(x,0,v0+200),c,14,true);}block_of(s,PAINT,0xEFE9DA,left,3100,v0+110,-left,3330,v0+290);
+    for(int k=0;k<6;k+=1){int za=v0-40+k*(T_VERANDAH+40)/6;int zc=v0-40+(k+1)*(T_VERANDAH+40)/6;int ya=3340+k*k*22;int yc=3340+(k+1)*(k+1)*22;if(k==5){zc=0;}quad(s,0,SHEET_IRON,0x8FA097,p3(left,ya,za),p3(-left,ya,za),p3(-left,yc,zc),p3(left,yc,zc),0,0,9,9);}
+    // The iron fence on its bluestone kerb, with a gate stood open to each house.
+    int fz=-7200;for(int i=0;i<HOUSES;i+=1){int x0=left+i*T_WIDE;for(int h=0;h<2;h+=1){int a=x0;int b=x0+700;if(h==1){a=x0+1700;b=x0+T_WIDE;}block_of(s,ASHLAR,BLUE,a,-50,fz-120,b,220,fz+120);block_of(s,METAL,0x20302A,a,1150,fz-20,b,1190,fz+20);block_of(s,METAL,0x20302A,a,380,fz-18,b,415,fz+18);for(int x=a+80;x<b;x+=160){tube(s,METAL,0x20302A,p3(x,200,fz),p3(x,1380,fz),12,9,4,false);tube(s,METAL,0x20302A,p3(x,1380,fz),p3(x,1500,fz),26,2,4,false);}}}
+    return m;}

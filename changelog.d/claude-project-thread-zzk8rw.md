@@ -23,4 +23,9 @@
   Thighs no longer narrow above the knee: their muscles run down to it. `male_dancer_of` joins
   `dancer_of`, both long and even in the leg and held to measured dancers. `lib/bysport` builds
   players of twelve sports to published girths, and says which are estimates.
+  Chests are smaller round, from a fuller hollow under the arm than people have, and the broad
+  muscles of the back stand out as the arms pull.
+  Shoulder blades show under the skin and turn as the arm goes up (`lib/blade`), and the furrow of the
+  spine runs between two long muscles all the way up. The blades turn on people carried by their
+  bones too, and a straight arm lifted past level no longer turns over and tears the shoulder.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

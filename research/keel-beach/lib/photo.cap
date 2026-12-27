@@ -1,0 +1,576 @@
+// Keel beach: photo. Takes the photograph: sand, water, forest and sky, by following light through each picture point.
+//
+//   Beach b = beach(place, sea, water_light(whitehaven_water()), heaven(sun, haze, cloud), sea(wind, towards));
+//   BeachView v = beach_view(eye, target, wide, w, h);
+//   b.see(v, px, py, 1000);  b.r b.g b.b          light from that point, in render/heaven's unit
+//
+// WATER. Where a line of sight meets the sea, part of it is turned back to the sky (Fresnel) and the rest bends (Snell) and goes on
+// down to the real sea floor. What comes back up is worked out by optics: the sand's own light, dimmed by the way down and the way up,
+// and what the water sends back itself. The ripples that bend the sunlight also gather it, which draws the net of bright
+// lines on the sand: that net is traced, a sunbeam at a time, for eight depths.
+// FOREST. The satellites' own colours and heights, with crowns raised on them. The crowns are ASSUMED: 5 to 9 m across.
+
+const int BEACH_NET = 256;                              // the net of light: points along a side of a tile of water
+const int BEACH_NETS = 8;
+const int BEACH_FARTHEST = 16000000;               // mm
+
+export struct BeachView { P3 eye; P3 right; P3 up; P3 ahead; int w; int h; int focal; }
+export BeachView beach_view(P3 eye, P3 target, int wide, int w, int h) {
+    P3 a = p_unit(p_sub(target, eye));
+    P3 r = p_unit(p3(-a.z, 0, a.x));
+    P3 u = p3((r.y * a.z - r.z * a.y) / 16384, (r.z * a.x - r.x * a.z) / 16384, (r.x * a.y - r.y * a.x) / 16384);
+    return new BeachView{eye: eye, right: r, up: u, ahead: a, w: w, h: h, focal: w * 500 / wide};
+}
+
+export struct Beach {
+    Coast place;
+    BeachSea sea;
+    WaterLight water;
+    Heaven sky;
+    Sea wind;                                     // keel-twin's ripples: only its two finest tiles, 6.7 and 1.6 m, are used
+    Roots root;
+    List<int> net;                                // how much sunlight falls on the floor, 1/1024 of even
+    List<int> net_deep;                           // mm, the depth each net is for
+    int ms;
+    int fine;                                     // mm: nothing smaller than this need be worked out where the eye is looking
+    int r;
+    int g;
+    int b;
+    int dist;
+    // The light that falls on level ground, over pi: from the sun and from the sky.
+    int sun_r;
+    int sun_g;
+    int sun_b;
+    int air_r;
+    int air_g;
+    int air_b;
+    int crown_;                                   // after leaves(): which tree, and how far below its top, 1/1024
+    int below_;
+
+    // Height of the leaves over the ground there. The height map already counts the trees, so crowns go down from it.
+    int leaves(int x, int z, int green) {
+        int cell = 6500;
+        int gx = x + 40000000;
+        int gz = z + 40000000;
+        int i = gx / cell;
+        int j = gz / cell;
+        int best = -9000;
+        for (int q = -1; q <= 1; q += 1) {
+            for (int p = -1; p <= 1; p += 1) {
+                int k = (i + p) * 7919 + (j + q);
+                int a = dice(k, 1);
+                int b = dice(k, 2);
+                int c = dice(k, 3);
+                int dx = gx - (i + p) * cell - a * cell / 1024;
+                int dz = gz - (j + q) * cell - b * cell / 1024;
+                int wide = 3000 + c * 2;
+                int d = (dx * dx + dz * dz) * 1024 / (wide * wide);
+                int h = c * 4 - 2500 - d * 5 / 2;
+                if (h > best) {
+                    best = h;
+                    self.crown_ = k;
+                }
+            }
+        }
+        // Boughs, then sprays, then leaves, as far as they can be told apart from here.
+        best += (soft(gx, gz, 2300) - 512) * 2;
+        int fine = self.fine;
+        if (fine < 900) { best += (soft(gx + gz / 3, gz - gx / 3, 1050) - 512) * 7 / 4; }
+        if (fine < 330) { best += (soft(gx - gz / 4, gz + gx / 4, 390) - 512) * 9 / 10; }
+        if (fine < 120) { best += (soft(gx, gz, 140) - 512) * 4 / 10; }
+        self.below_ = m_clamp(-best * 1024 / 6500 + 260, 0, 1024);
+        return m_max(best, -6000) * green / 1024;
+    }
+
+    // Everything solid: ground, and trees where there are any.
+    int solid(int x, int z) {
+        int h = self.place.ground(x, z);
+        if (h < 600) { return h; }
+        self.place.look(x, z);
+        if (self.place.green > 30) { return m_max(h + self.leaves(x, z, self.place.green), m_min(h, 700)); }
+        if (self.fine < 300 && self.place.sea == 0) { return h + (soft(x, z, 2600) - 512) / 9 + (soft(x, z, 640) - 512) / 26; }
+        return h;
+    }
+
+    // Is the sun hidden there? A few long strides towards it.
+    int sunlit(int x, int y, int z, int first) {
+        P3 s = self.sky.sun;
+        int t = first;
+        int clear = 1024;
+        for (int i = 0; i < 14; i += 1) {
+            int over = y + s.y * t / 16384 - self.solid(x + s.x * t / 16384, z + s.z * t / 16384);
+            clear = m_min(clear, 1024 + over * 9000 / m_max(t, 1));
+            if (clear <= 0) { return 0; }
+            t = t * 3 / 2;
+        }
+        return m_clamp(clear, 0, 1024);
+    }
+
+    void light(int ar, int ag, int ab, int sun, int open) {
+        self.r = ar * (self.sun_r * sun / 1024 + self.air_r * open / 1024) / 65536;
+        self.g = ag * (self.sun_g * sun / 1024 + self.air_g * open / 1024) / 65536;
+        self.b = ab * (self.sun_b * sun / 1024 + self.air_b * open / 1024) / 65536;
+    }
+
+    // Slopes of the finest ripples, 1/16384, into wind.sx and wind.sz; wind.lost is what is too fine to see from here.
+    void ripples(int x, int z, int foot) {
+        Sea w = self.wind;
+        int sx = 0;
+        int sz = 0;
+        int lost = 0;
+        for (int c = 2; c < 4; c += 1) {
+            int cell = w.across[c] / 256;
+            int k = 0;
+            while (k < 7 && (cell << (k + 1)) <= foot) { k += 1; }
+            int n = 256 >> k;
+            List<int> t = w.tile[c * 8 + k];
+            int pu = ((x * w.per[c]) >> 24) & 65535;
+            int pv = ((z * w.per[c]) >> 24) & 65535;
+            int fu = pu >> k;
+            int fv = pv >> k;
+            int i = (fu >> 8) & (n - 1);
+            int j = (fv >> 8) & (n - 1);
+            fu = fu & 255;
+            fv = fv & 255;
+            int i2 = (i + 1) & (n - 1);
+            int j2 = (j + 1) & (n - 1);
+            int a = t[j * n + i];
+            int b = t[j * n + i2];
+            int d = t[j2 * n + i];
+            int e = t[j2 * n + i2];
+            int wa = (256 - fu) * (256 - fv);
+            int wb = fu * (256 - fv);
+            int wd = (256 - fu) * fv;
+            int we = fu * fv;
+            int px = (((a >> 42) * wa + (b >> 42) * wb + (d >> 42) * wd + (e >> 42) * we) >> 16) - 131072;
+            int pz = ((((a >> 24) & 262143) * wa + ((b >> 24) & 262143) * wb + ((d >> 24) & 262143) * wd + ((e >> 24) & 262143) * we) >> 16) - 131072;
+            int q = ((a & 16777215) * wa + (b & 16777215) * wb + (d & 16777215) * wd + (e & 16777215) * we) >> 16;
+            sx += px;
+            sz += pz;
+            lost += m_max(q - (px * px + pz * pz) / 64, 0);
+        }
+        w.sx = sx;
+        w.sz = sz;
+        w.lost = lost;
+    }
+
+    // The net of light at a place on the floor, 1/1024.
+    int gathered(int x, int z, int deep, int foot) {
+        if (foot > 500) { return 1024; }
+        int k = 0;
+        while (k < BEACH_NETS - 2 && self.net_deep[k + 1] < deep) { k += 1; }
+        int part = m_clamp((deep - self.net_deep[k]) * 256 / (self.net_deep[k + 1] - self.net_deep[k]), 0, 256);
+        int u = ((x * self.wind.per[2]) >> 24) & 65535;
+        int v = ((z * self.wind.per[2]) >> 24) & 65535;
+        int i = u >> 8;
+        int j = v >> 8;
+        u = u & 255;
+        v = v & 255;
+        int i2 = (i + 1) & 255;
+        int j2 = (j + 1) & 255;
+        int out_ = 0;
+        for (int q = 0; q < 2; q += 1) {
+            int o = (k + q) * BEACH_NET * BEACH_NET;
+            int a = (self.net[o + j * BEACH_NET + i] * (256 - u) + self.net[o + j * BEACH_NET + i2] * u) * (256 - v);
+            a += (self.net[o + j2 * BEACH_NET + i] * (256 - u) + self.net[o + j2 * BEACH_NET + i2] * u) * v;
+            if (q == 0) { out_ += (a >> 16) * (256 - part); } else { out_ += (a >> 16) * part; }
+        }
+        out_ = out_ / 256;
+        int near = m_clamp(500 - foot, 0, 400);
+        // At the very edge there is not yet room to gather.
+        near = near * m_clamp(deep, 0, 250) / 250;
+        return 1024 + (out_ - 1024) * near / 400;
+    }
+
+    // Dry or damp sand at a place out of the water. foot: how much of it one point of the picture covers, mm.
+    void sand(int x, int y, int z, P3 d, int foot) {
+        self.place.look(x, z);
+        int ar = self.place.r;
+        int ag = self.place.g;
+        int ab = self.place.b;
+        if (self.place.sea > 0) {
+            // A cell the satellites saw as sea, dry at this tide: its sand is the beach's own.
+            int s = self.place.sea;
+            ar = (ar * (1024 - s) + 38000 * s) / 1024;
+            ag = (ag * (1024 - s) + 35600 * s) / 1024;
+            ab = (ab * (1024 - s) + 32600 * s) / 1024;
+        }
+        int bright = 1000 + (soft(x, z, 9000) - 512) / 11 + (soft(x, z, 2100) - 512) / 16;
+        ar = ar * bright / 1000;
+        ag = ag * bright / 1000;
+        ab = ab * bright / 1000;
+        int up = y - self.sea.tide;
+        int edge = 260 + self.sea.height / 3 + (soft(x, z, 4200) - 512) * 260 / 1024;
+        int damp = m_clamp((edge - up) * 1024 / 160, 0, 1024);
+        // Fine quartz loses a tenth of its brightness wetted, http://web3.physics.miami.edu/~voss/ken/RefPapers/056_ZV_AO_2006.pdf (bright grains).
+        int keep = 1024 - damp * 20 / 100;
+        int nx = 0;
+        int nz = 0;
+        int step = m_clamp(foot * 2, 60, 6000);
+        nx = (self.place.ground(x - step - 1500, z) - self.place.ground(x + step + 1500, z)) * 16384 / (2 * step + 3000);
+        nz = (self.place.ground(x, z - step - 1500) - self.place.ground(x, z + step + 1500)) * 16384 / (2 * step + 3000);
+        if (foot < 700) {
+            // Hollows left by feet and wind, smoothed away where the sea has been.
+            int rough = (1024 - damp) * m_clamp(700 - foot, 0, 500) / 500;
+            int e = m_max(foot, 40);
+            int c = self.hollows(x, z, foot);
+            nx += (c - self.hollows(x + e, z, foot)) * 16384 / e * rough / 1024;
+            nz += (c - self.hollows(x, z + e, foot)) * 16384 / e * rough / 1024;
+            keep = keep * (1000 + (soft(x, z, 3) - 512) * m_clamp(14 - foot, 0, 12) / 100) / 1000;
+        }
+        P3 n = self.root.unit(nx, 16384, nz);
+        P3 s = self.sky.sun;
+        int sun = m_max(n.x * s.x + n.y * s.y + n.z * s.z, 0) / 16384 * 1024 / m_max(s.y, 1);
+        sun = sun * self.sunlit(x, y + 150, z, 1200) / 1024;
+        self.light(ar * keep / 1024, ag * keep / 1024, ab * keep / 1024, sun, 1024);
+        if (damp > 500 && up < edge) {
+            // A film of water: it shines.
+            int film = m_clamp((edge * 55 / 100 - up) * 1024 / 120, 0, 1024);
+            if (film > 0) {
+                int nv = m_clamp(-d.y, 0, 16384);
+                int f = self.shine(nv) * film / 1024 * 7 / 10;
+                self.sky.dome(d.x, m_abs(d.y), d.z);
+                self.r += (self.sky.r - self.r) * f / 16384;
+                self.g += (self.sky.g - self.g) * f / 16384;
+                self.b += (self.sky.b - self.b) * f / 16384;
+            }
+        }
+    }
+    int hollows(int x, int z, int foot) {
+        int h = (soft(x, z, 900) - 512) / 14;
+        if (foot < 260) { h += (m_min(soft(x + 777, z, 300), 560) - 512) / 11; }
+        if (foot < 60) { h += (soft(x, z + 333, 75) - 512) / 80; }
+        return h;
+    }
+
+    // How much still water mirrors, 1/16384, by the cosine of the glance.
+    int shine(int nv) {
+        int m = 16384 - m_clamp(nv, 0, 16384);
+        int m2 = m * m / 16384;
+        return 328 + 16056 * (m2 * m2 / 16384 * m / 16384) / 16384;
+    }
+
+    void water_at(int x, int z, P3 d, int t, int foot) {
+        int e = m_clamp(foot, 120, 1500);
+        int here = self.sea.swell_(x, z, self.ms);
+        int breaks = self.sea.breaking;
+        int turn = self.sea.phase_;
+        int sx = 0;
+        int sz = 0;
+        int lost = 0;
+        if (foot < 1400) {
+            sx = (self.sea.swell_(x + e, z, self.ms) - here) * 16 / e;
+            sz = (self.sea.swell_(x, z + e, self.ms) - here) * 16 / e;
+        } else {
+            lost += 26000;
+        }
+        self.ripples(x, z, foot);
+        // Gusts darken the water in patches, and it lies smoother close in.
+        int gust = 500 + self.wind.lumps(x, z, 60000);
+        int deep_here = self.sea.depth_mm(x, z) + here / 1024;
+        gust = gust * m_clamp(400 + deep_here / 3, 400, 1000) / 1000;
+        sx += self.wind.sx * gust / 1000;
+        sz += self.wind.sz * gust / 1000;
+        lost += self.wind.lost * gust / 1000 * gust / 1000;
+        P3 n = self.root.unit(-sx, 16384, -sz);
+        int nv = -(n.x * d.x + n.y * d.y + n.z * d.z) / 16384;
+        if (nv < 400) {
+            n = self.root.unit(n.x - d.x * (400 - nv) / 16384, n.y - d.y * (400 - nv) / 16384, n.z - d.z * (400 - nv) / 16384);
+            nv = 400;
+        }
+        int rough = self.root.of((lost + 150) * 64);
+        int mirrored = self.wind.mirrors(nv, rough);
+        if (foot < 60) { mirrored = self.shine(nv); }
+
+        // Down into the water: Snell's law, 1.34.
+        int k = 16384 - (16384 - nv * nv / 16384) * 10000 / 17956;
+        int bend = m_isqrt(k * 16384);
+        int by = nv * 10000 / 13400 - bend;
+        int wx = d.x * 10000 / 13400 + n.x * by / 16384;
+        int wy = d.y * 10000 / 13400 + n.y * by / 16384;
+        int wz = d.z * 10000 / 13400 + n.z * by / 16384;
+        wy = m_min(wy, -5200);
+        int y = self.sea.tide + here / 1024;
+        int deep = m_max(deep_here, 0);
+        int fx = x;
+        int fz = z;
+        for (int i = 0; i < 4; i += 1) {
+            int on = m_min(deep, 40000) * 16384 / -wy;
+            fx = x + wx * on / 16384;
+            fz = z + wz * on / 16384;
+            deep = m_max((deep + y - self.place.ground(fx, fz)) / 2, 0);
+        }
+        // Down with the sun and up with the eye.
+        P3 s = self.sky.sun;
+        int sun_down = m_isqrt((16384 - (16384 - s.y * s.y / 16384) * 10000 / 17956) * 16384);
+        int path = deep * 16384 / sun_down + deep * 16384 / -wy;
+        int path_air = deep * 120 / 100 + deep * 16384 / -wy;
+        int bright = self.gathered(fx, fz, deep, foot);
+        // Little ridges in the sand, square to the waves.
+        int ridge = 1000;
+        if (foot < 120 && deep > 150) {
+            int c = m_sin(self.sea.time_in(fx, fz) * 14 + soft(fx, fz, 700) * 5 + soft(fx, fz, 190) * 2);
+            ridge += c * m_clamp(120 - foot, 0, 90) / 16384 * m_clamp(deep - 150, 0, 500) / 500;
+        }
+        // Wet white sand: the satellites' measure of the dry, less a tenth and a little.
+        int ar = 36000 * ridge / 1000;
+        int ag = 34000 * ridge / 1000;
+        int ab = 31000 * ridge / 1000;
+        int in_ = 16384 - self.shine(s.y);
+        WaterLight w = self.water;
+        w.through(path);
+        int tr = m_max(w.r, 0);
+        int tg = m_max(w.g, 0);
+        int tb = m_max(w.b, 0);
+        w.through(path_air);
+        int cr = self.sun_r * bright / 1024 * tr / 65536 + self.air_r * m_max(w.r, 0) / 65536;
+        int cg = self.sun_g * bright / 1024 * tg / 65536 + self.air_g * m_max(w.g, 0) / 65536;
+        int cb = self.sun_b * bright / 1024 * tb / 65536 + self.air_b * m_max(w.b, 0) / 65536;
+        w.glow(path);
+        // Light leaving water is spread out by half and more, and some is turned back down and tries again.
+        cr = self.out_of(cr * ar / 65536 + (self.sun_r + self.air_r) * w.r / 65536, ar * tr / 65536) * in_ / 16384;
+        cg = self.out_of(cg * ag / 65536 + (self.sun_g + self.air_g) * w.g / 65536, ag * tg / 65536) * in_ / 16384;
+        cb = self.out_of(cb * ab / 65536 + (self.sun_b + self.air_b) * w.b / 65536, ab * tb / 65536) * in_ / 16384;
+        // Within a hand's depth it is only wet sand, not yet a sea.
+        if (deep < 60) {
+            cr = cr + (ar * (self.sun_r + self.air_r) / 65536 * 88 / 100 - cr) * (60 - deep) / 60;
+            cg = cg + (ag * (self.sun_g + self.air_g) / 65536 * 88 / 100 - cg) * (60 - deep) / 60;
+            cb = cb + (ab * (self.sun_b + self.air_b) / 65536 * 88 / 100 - cb) * (60 - deep) / 60;
+        }
+
+        // The sky in it, and the sun.
+        int rx = d.x + 2 * nv * n.x / 16384;
+        int ry = m_abs(d.y + 2 * nv * n.y / 16384);
+        int rz = d.z + 2 * nv * n.z / 16384;
+        P3 m = self.root.unit(rx, ry + rough, rz);
+        Heaven h = self.sky;
+        // Rough water shows a smear of sky, not one point of it: four looks, spread as the facets are.
+        int hr = 0;
+        int hg = 0;
+        int hb = 0;
+        for (int i = 0; i < 4; i += 1) {
+            int a = (soft_die(x, z, i) - 512) * m_max(rough, 500) / 200;
+            int c = (soft_die(z, x, i + 7) - 256) * rough / 500;
+            P3 o = self.root.unit(m.x + a * d.z / 16384, m_max(m.y + c, 60), m.z - a * d.x / 16384);
+            h.dome(o.x, o.y, o.z);
+            hr += h.r / 4;
+            hg += h.g / 4;
+            hb += h.b / 4;
+        }
+        P3 half = self.root.unit(s.x - d.x, s.y - d.y, s.z - d.z);
+        int spread = (lost + 900) * 64 / 16384 + 2;
+        int hx = half.x * 16384 / m_max(half.y, 1000) + sx;
+        int hz = half.z * 16384 / m_max(half.y, 1000) + sz;
+        int off = (hx * hx + hz * hz) / 16384 * 256 / spread;
+        int glint = 0;
+        if (off < 2500) {
+            // Cox and Munk's way: the share of facets that lie just so.
+            glint = h.ex(off) / 4 * (4096 / 4) / m_max(spread, 1) * 16384 / m_max(nv, 1200) / 4;
+            glint = m_min(glint, 400000);
+        }
+        self.r = (cr * (16384 - mirrored) + hr * mirrored) / 16384 + self.sun_r * glint / 65536 * mirrored / 16384;
+        self.g = (cg * (16384 - mirrored) + hg * mirrored) / 16384 + self.sun_g * glint / 65536 * mirrored / 16384;
+        self.b = (cb * (16384 - mirrored) + hb * mirrored) / 16384 + self.sun_b * glint / 65536 * mirrored / 16384;
+
+        // Foam where the long waves break, thinning behind the crest, and lace along the edge.
+        int foam = 0;
+        if (deep_here < 900) {
+            int behind = (1100 - turn) & 4095;
+            int fresh = 1024 - m_clamp(behind * 1024 / 1500, 0, 1024);
+            foam = breaks * fresh / 1024;
+            // The edge itself, wider here and narrower there, and gone in places.
+            int broad = 6 + soft(x, z, 1900) * 26 / 1024;
+            int lip = m_clamp(1024 - m_abs(deep_here - broad) * 1024 / broad, 0, 1024) * m_clamp(soft(x + 500, z, 3300) * 2, 200, 1024) / 1024;
+            foam = m_max(foam, lip * 8 / 10);
+            int lace = 0;
+            if (foot < 400) {
+                lace = soft(x, z, 260) * 45 / 100 + soft(x + z / 4, z, 70) * 35 / 100;
+                if (foot < 60) { lace += soft(x, z, 18) * 20 / 100; } else { lace += 100; }
+            } else {
+                lace = 512;
+            }
+            foam = m_clamp((foam + lace - 1024) * 3, 0, 950);
+        }
+        if (foam > 0) {
+            self.r += (40000 * (self.sun_r + self.air_r) / 65536 - self.r) * foam / 1024;
+            self.g += (40500 * (self.sun_g + self.air_g) / 65536 - self.g) * foam / 1024;
+            self.b += (41000 * (self.sun_b + self.air_b) / 65536 - self.b) * foam / 1024;
+        }
+    }
+    // Lee's 0.5 r / (1 - 1.5 r), with r the light over pi; share is what this water sends back of all that falls on it.
+    int out_of(int light, int share) { return light * 54 / 100 * 65536 / m_max(65536 - share * 48 / 100, 20000); }
+
+    void forest(int x, int y, int z, P3 d, int foot) {
+        int e = m_clamp(foot, 90, 1500);
+        int here = self.solid(x, z);
+        int crown = self.crown_;
+        int below = self.below_;
+        int nx = (here - self.solid(x + e, z)) * 16384 / e;
+        int nz = (here - self.solid(x, z + e)) * 16384 / e;
+        self.place.look(x, z);
+        int ar = self.place.r;
+        int ag = self.place.g;
+        int ab = self.place.b;
+        int green = self.place.green;
+        P3 n = self.root.unit(m_clamp(nx, -40000, 40000), 16384, m_clamp(nz, -40000, 40000));
+        P3 s = self.sky.sun;
+        int sun = m_max((n.x * s.x + n.y * s.y + n.z * s.z) / 16384 + 1500, 0) * 1024 / 17884;
+        sun = sun * 16384 / m_max(s.y, 1) * self.sunlit(x, y + 300, z, 1500) / 1024;
+        int open = 1024 - below * 85 / 100;
+        // What the satellites saw is leaves and the dark between them together; leaves alone are brighter.
+        int gain = 2100 + (dice(crown, 9) - 512) * 6 / 10;
+        int warm = (dice(crown, 8) - 512) / 9;
+        gain = 1000 + (gain - 1000) * green / 1024;
+        ar = ar * gain / 1000 * (1000 + warm) / 1000;
+        ag = ag * gain / 1000;
+        ab = ab * gain / 1000 * (1000 - warm / 2) / 1000;
+        self.light(ar, ag, ab, sun * open / 1024, open);
+    }
+
+    // Follow one line of sight. px, py in 1/16 of a point.
+    void see(BeachView v, int px, int py, int jitter) {
+        int a = px - v.w * 8;
+        int b = v.h * 8 - py;
+        int f = v.focal * 16;
+        // Kept finer than a unit vector's 1/16384, for things far off.
+        int lx = v.ahead.x * f + v.right.x * a + v.up.x * b;
+        int ly = v.ahead.y * f + v.right.y * a + v.up.y * b;
+        int lz = v.ahead.z * f + v.right.z * a + v.up.z * b;
+        int len = m_max(m_isqrt((lx / 256) * (lx / 256) + (ly / 256) * (ly / 256) + (lz / 256) * (lz / 256)), 1);
+        int dx = lx * 4096 / len;                 // 1/2^20
+        int dy = ly * 4096 / len;
+        int dz = lz * 4096 / len;
+        P3 d = p3(dx / 64, dy / 64, dz / 64);
+        P3 o = v.eye;
+        int tide = self.sea.tide;
+        int t = 300;
+        int last = 0;
+        int point = m_max(1048576 / v.focal, 1);  // how wide a point of the picture is, for each 2^20 away
+        bool hit = false;
+        bool wet = false;
+        int top_of_all = 360000;
+        for (int i = 0; i < 520 && t < BEACH_FARTHEST; i += 1) {
+            int x = o.x + ((dx * t) >> 20);
+            int y = o.y + ((dy * t) >> 20);
+            int z = o.z + ((dz * t) >> 20);
+            if (dy >= 0 && y > top_of_all) { break; }
+            self.fine = m_max((point * (t / 64)) >> 14, 1);
+            int g = self.solid(x, z);
+            int s = tide;
+            if (g < tide + 400 && t < 180000) { s = self.sea.at_mm(x, z, self.ms); }
+            int over = y - m_max(g, s);
+            if (over <= m_max((point * t) >> 21, 2)) {
+                hit = true;
+                wet = s > g;
+                break;
+            }
+            last = t;
+            int stride = 0;
+            if (g < tide - 300 && (y - tide < 3000 + t / 50 || (dy < 0 && y - tide < 400000))) {
+                // Over open water, stride for its surface, but no further than land could rise.
+                stride = m_max(over * 7 / 10, t / 60 + 60);
+            } else {
+                stride = m_max(over * 45 / 100, t / 260 + 25);
+            }
+            t += m_min(stride, 60000 + t / 30);
+        }
+        if (hit) {
+            // Close in on it.
+            int lo = last;
+            int hi = t;
+            for (int i = 0; i < 9; i += 1) {
+                int mid = (lo + hi) / 2;
+                int x = o.x + ((dx * mid) >> 20);
+                int y = o.y + ((dy * mid) >> 20);
+                int z = o.z + ((dz * mid) >> 20);
+                int g = self.solid(x, z);
+                int s = tide;
+                if (g < tide + 400 && mid < 180000) { s = self.sea.at_mm(x, z, self.ms); }
+                if (y <= m_max(g, s)) { hi = mid; wet = s > g; } else { lo = mid; }
+            }
+            t = hi;
+            int x = o.x + ((dx * t) >> 20);
+            int y = o.y + ((dy * t) >> 20);
+            int z = o.z + ((dz * t) >> 20);
+            int foot = m_max((point * (t / 64)) >> 14, 1);
+            if (wet) {
+                // Seen at a slant a point covers more water than it is wide.
+                int slant = m_min(foot * 16384 / m_max(-d.y, 500), foot * 6);
+                self.water_at(x, z, d, t, m_isqrt(foot * slant));
+            } else {
+                self.place.look(x, z);
+                if (self.place.green > 200) { self.forest(x, y, z, d, foot); } else { self.sand(x, y, z, d, foot); }
+            }
+            self.dist = t;
+            self.air_between(d, t);
+        } else {
+            self.dist = 0;
+            if (dy <= 0) {
+                // Past all land: where this line of sight comes down to the sea, or 60 km off if it never does.
+                int far = m_min((o.y - tide) * 1048576 / m_max(-dy, 1), 60000000);
+                self.water_at(o.x + ((dx * far) >> 20), o.z + ((dz * far) >> 20), d, far, m_max((point * (far / 64)) >> 14, 1) * 6);
+                self.air_between(d, far);
+            } else {
+                self.sky.air(d.x, d.y, d.z);
+                self.sky.cloud(d.x, d.y, d.z, 48, jitter);
+                self.r = self.sky.r;
+                self.g = self.sky.g;
+                self.b = self.sky.b;
+            }
+        }
+    }
+    // Clear sea air: half of what is seen is lost in 19 km. ASSUMED.
+    void air_between(P3 d, int t) {
+        int left = self.sky.ex(t / 1000 * 256 / 27000);
+        // The far air is as bright as the clear sky just over the horizon, brighter on the sun's side.
+        Heaven h = self.sky;
+        int side = 1024 + (d.x * h.sun.x + d.z * h.sun.z) / 16384 * 300 / 16384;
+        self.r = (self.r * left + h.hr * side / 1024 * 8 / 10 * (65536 - left)) / 65536;
+        self.g = (self.g * left + h.hg * side / 1024 * 9 / 10 * (65536 - left)) / 65536;
+        self.b = (self.b * left + h.hb * side / 1024 * (65536 - left)) / 65536;
+    }
+}
+
+int soft_die(int x, int z, int i) { return dice(x * 31 + i, z); }
+
+export Beach beach(Coast place, BeachSea sea_, WaterLight water, Heaven sky, Sea wind) {
+    Beach b = new Beach{place: place, sea: sea_, water: water, sky: sky, wind: wind, root: roots(), net: new List<int>(), net_deep: new List<int>(), ms: 0, fine: 1,
+        r: 0, g: 0, b: 0, dist: 0, sun_r: 0, sun_g: 0, sun_b: 0, air_r: 0, air_g: 0, air_b: 0, crown_: 0, below_: 0};
+    // The sun over pi, on level ground.
+    b.sun_r = sky.sun_r * sky.sun.y / 16384 * 100 / 314;
+    b.sun_g = sky.sun_g * sky.sun.y / 16384 * 100 / 314;
+    b.sun_b = sky.sun_b * sky.sun.y / 16384 * 100 / 314;
+    b.air_r = sky.mean_r;
+    b.air_g = sky.mean_g;
+    b.air_b = sky.mean_b;
+    // The nets of light: sunbeams, two by two for each point of the finest tile but one, bent where they enter and counted where they land.
+    int deep = 120;
+    int side = wind.across[2];
+    for (int k = 0; k < BEACH_NETS; k += 1) {
+        b.net_deep.push(deep);
+        int base = b.net.len();
+        for (int i = 0; i < BEACH_NET * BEACH_NET; i += 1) { b.net.push(0); }
+        for (int j = 0; j < BEACH_NET * 2; j += 1) {
+            for (int i = 0; i < BEACH_NET * 2; i += 1) {
+                // A slope turns a beam by about a quarter of itself, which is 1 - 1/1.34. The fine tile does not repeat with this one: leave it out.
+                int a = wind.tile[16][(j / 2) * 256 + i / 2];
+                int sx = (a >> 42) - 131072;
+                int sz = ((a >> 24) & 262143) - 131072;
+                int tx = i * 128 - sx * 26 / 100 * deep / 16384 * 65536 / side;
+                int tz = j * 128 - sz * 26 / 100 * deep / 16384 * 65536 / side;
+                int u = (tx >> 8) & 255;
+                int v = (tz >> 8) & 255;
+                int fu = tx & 255;
+                int fv = tz & 255;
+                int u2 = (u + 1) & 255;
+                int v2 = (v + 1) & 255;
+                b.net[base + v * BEACH_NET + u] = b.net[base + v * BEACH_NET + u] + (256 - fu) * (256 - fv) / 256;
+                b.net[base + v * BEACH_NET + u2] = b.net[base + v * BEACH_NET + u2] + fu * (256 - fv) / 256;
+                b.net[base + v2 * BEACH_NET + u] = b.net[base + v2 * BEACH_NET + u] + (256 - fu) * fv / 256;
+                b.net[base + v2 * BEACH_NET + u2] = b.net[base + v2 * BEACH_NET + u2] + fu * fv / 256;
+            }
+        }
+        deep = deep * 17 / 10;
+    }
+    return b;
+}
