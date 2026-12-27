@@ -36,6 +36,7 @@
 const int AFOOT_LOST = 700;                                // how far past their feet nobody comes back from, thousandths of their height
 const int AFOOT_ACROSS = 500;                              // how far from over the foot they will stand on they begin to fall forward, mm
 const int AFOOT_SINKS = 915;                               // how low their hips go for a foot left behind, thousandths of standing height
+const int AFOOT_PASSES = 300;                              // ms in which they go over from what they meant to do to what they mean now
 const int AFOOT_DRAGS = 3;
 const int AFOOT_WAFTS = 320;                               // how restless the push under them is, thousandths of a mm every 10 ms: set so that it goes as far in a second as it does under people
 const int AFOOT_UNSTEADY = 500;                            // and how badly before they stop to get their balance
@@ -104,7 +105,7 @@ export struct AfootShare { int grows; int first; int second; int last; }
 
 export int afoot_turned(int from_, int to) { return ((to - from_) % 3600 + 5400) % 3600 - 1800; }
 P3 afoot_plus(P3 a, P3 b, int k) { return p3(a.x + b.x * k / 1024, 0, a.z + b.z * k / 1024); }
-P3 afoot_along(int yaw, int far) { return p3(tenths_sine_(yaw) / 1024 * far / 1024, 0, tenths_cosine_(yaw) / 1024 * far / 1024); }
+export P3 afoot_along(int yaw, int far) { return p3(tenths_sine_(yaw) / 1024 * far / 1024, 0, tenths_cosine_(yaw) / 1024 * far / 1024); }
 // No longer than so much.
 P3 afoot_within(P3 a, int most) {
     int far = long_flat_(a);
@@ -1066,6 +1067,9 @@ export opaque struct Afoot {
     Tread shown;
     int shown_from;
     int shown_to;
+    List<int> passes;                                      // what they were seen to do and no longer mean to: it goes out of them little by little
+    int passes_from;
+    bool thought_again;                                    // and so not yet shown as it now is
 
     // ---------------- what is asked of them
     // To (x, z), mm, at so many mm/s and no faster than a brisk walk. It can be said again and again as they go.
@@ -1075,22 +1079,26 @@ export opaque struct Afoot {
         AfootTold was = self.ahead_.told;
         if (!self.ahead_.going || self.ahead_.is_told || far_apart(was.goal, goal) > 300 || m_abs(was.pace - v) > 150) { self.goes_back(); }
         self.ahead_.is_to_go(goal, v);
+        self.bears_in_mind();
     }
     void stays() {
         self.goes_back();
         self.ahead_.stays();
+        self.bears_in_mind();
     }
     void faces(int tenths) {
         if (m_abs(afoot_turned(self.ahead_.turned_to, tenths)) > 100) { self.goes_back(); }
         self.ahead_.turned_to = tenths;
+        self.bears_in_mind();
     }
     void watches(int x, int z) {
         P3 what = p3(x, 0, z);
         if (!self.ahead_.sees_it || far_apart(what, self.ahead_.sight) > 1000) { self.goes_back(); }
         self.ahead_.sight = what;
         self.ahead_.sees_it = true;
+        self.bears_in_mind();
     }
-    void looks_about() { self.ahead_.sees_it = false; }
+    void looks_about() { self.ahead_.sees_it = false; self.bears_in_mind(); }
     // A push of so many gram metres a second, to the left (+x) and on (+z). It tells as they next have a foot down.
     void shoved(int left, int on) {
         self.goes_back();
@@ -1150,6 +1158,11 @@ export opaque struct Afoot {
             }
         }
     }
+    // What they have just been asked holds from the place it was asked at, and so also when they are taken back there to be asked something else.
+    void bears_in_mind() {
+        int i = self.marks.len() - 1;
+        if (i >= 0 && self.marks[i].clock == self.ahead_.clock) { self.marks[i] = self.ahead_.again(); }
+    }
     void back_to(int i) {
         AfootAhead a = self.marks[i].again();
         a.comes_after(self.ahead_);
@@ -1157,8 +1170,7 @@ export opaque struct Afoot {
         List<AfootAhead> l = new List<AfootAhead>();
         for (int k = 0; k <= i; k += 1) { l.push(self.marks[k]); }
         self.marks = l;
-        self.shown_to = 0;
-        self.shown_from = 1 << 40;
+        self.thought_again = true;
     }
     void lives(int ms) {
         self.seen += ms;
@@ -1168,6 +1180,11 @@ export opaque struct Afoot {
             if (self.marks[i].clock >= self.seen) { l.push(self.marks[i]); }
         }
         self.marks = l;
+        self.minds_themselves();
+        int old = (self.seen - self.kept - self.ahead_.log_from) / AFOOT_EACH;
+        if (old > 200) { self.ahead_.forgets(old); }
+    }
+    void minds_themselves() {
         self.looks_ahead();
         // They would fall: from wherever that can still be helped, the latest first, they come to a stand instead.
         int tries = self.marks.len() * 2 - 1;
@@ -1177,8 +1194,6 @@ export opaque struct Afoot {
             self.looks_ahead();
             tries -= 1;
         }
-        int old = (self.seen - self.kept - self.ahead_.log_from) / AFOOT_EACH;
-        if (old > 200) { self.ahead_.forgets(old); }
     }
     void looks_ahead() {
         while (self.ahead_.clock < self.seen + AFOOT_AHEAD) {
@@ -1193,13 +1208,36 @@ export opaque struct Afoot {
     // ---------------- what they look like
     Stance stance() {
         int now_ = self.seen / AFOOT_EACH * AFOOT_EACH;
-        if (now_ < self.shown_from || now_ > self.shown_to) {
+        if (self.thought_again || now_ < self.shown_from || now_ > self.shown_to) {
+            // Whatever they have just been told, they have to have thought about before it can be seen.
+            self.minds_themselves();
+            // What they were about to do and now won't: if they were being looked at, they go over from it, and not from one moment to the next.
+            int i = (now_ - self.shown_from) / AFOOT_EACH;
+            bool goes_over = self.thought_again && now_ >= self.shown_from && now_ <= self.shown_to + 300 && i < self.shown.path.len();
+            Stance was = standing_pose();
+            if (goes_over) { was = self.passing(self.as_they_stand(self.shown, i, self.ahead_.moment(now_))); }
             int from_ = m_max(now_ - 500, self.ahead_.log_from);
             self.shown = self.ahead_.tread_of(from_, now_ + 700);
             self.shown_from = from_;
             self.shown_to = now_ + 200;
+            self.thought_again = false;
+            if (goes_over) {
+                Stance is_ = self.as_they_stand(self.shown, (now_ - from_) / AFOOT_EACH, self.ahead_.moment(now_));
+                self.passes = new List<int>();
+                for (int k = 0; k < was.n.len(); k += 1) { self.passes.push(was.n[k] - is_.n[k]); }
+                self.passes_from = self.seen;
+            }
         }
-        return self.as_they_stand(self.shown, (now_ - self.shown_from) / AFOOT_EACH, self.ahead_.moment(now_));
+        return self.passing(self.as_they_stand(self.shown, (now_ - self.shown_from) / AFOOT_EACH, self.ahead_.moment(now_)));
+    }
+    // As they are to be, and as much as is left of what they were about to be instead.
+    Stance passing(Stance p) {
+        int since = self.seen - self.passes_from;
+        if (since < AFOOT_PASSES && self.passes.len() == p.n.len()) {
+            int left = 1024 - soft_step_(since, 0, AFOOT_PASSES);
+            for (int k = 0; k < p.n.len(); k += 1) { p.n[k] = p.n[k] + self.passes[k] * left / 1024; }
+        }
+        return p;
     }
     // How far a foot is out to its own side, degrees at the hip, beyond where it hangs: the arm on that side goes out with it.
     int thigh_out(Tread t, int i, AfootMoment m, int s) {
@@ -1278,7 +1316,7 @@ export Afoot afoot(Physique b, OwnWalk own, int x, int z, int face, int habits) 
     a.remembers();
     Afoot r = new Afoot{b: b, lungs: lungs_of(b), ahead_: a, marks: new List<AfootAhead>(), seen: 0, kept: AFOOT_KEPT,
         shown: new Tread{path: new List<P3>(), face: new List<int>(), step: AFOOT_EACH, feet: new List<List<Footstep_>>(), phase: new List<int>(), fast: new List<int>(), high: new List<int>(), push: new List<P3>(), own: own},
-        shown_from: 1 << 40, shown_to: 0};
+        shown_from: 0, shown_to: 0 - 1000, passes: new List<int>(), passes_from: 0 - AFOOT_PASSES, thought_again: true};
     int _air = r.lungs.quietly(a.rolls(1, 3800));
     r.lives(0);
     return r;
