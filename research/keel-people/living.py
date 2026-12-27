@@ -70,14 +70,14 @@ def roots(c, first, last):
 
 # ---- one person ----
 def alive(got, tall, name):
-    feet = Feet(tall); still = got[STAND]; stood = still.bones[0]; mid = (feet.place(stood, 0)[:2] + feet.place(stood, 1)[:2]) / 2; home = np.array([*mid, 0.]); walks, pieces, w_at = {}, {}, {}
+    feet = Feet(tall); still = got[STAND]; stood = still.bones[0]; mid = (feet.place(stood, 0)[:2] + feet.place(stood, 1)[:2]) / 2; home = np.array([*mid, 0.]); walks, pieces = {}, {}
     # A stride, from one landing of the left foot to the next, that goes round and round.
-    def stride(k, before):
-        c = got[k]; l = [i for i in feet.lands(feet.down(c), 0) if i <= before and i > 38]
+    def stride(k, before, after_=38):
+        c = got[k]; l = [i for i in feet.lands(feet.down(c), 0) if after_ < i <= before]
         # Whichever comes back most nearly to where it began, both feet and all.
         def out(a, b): return np.abs(moved(c.bones[a - 8:a + 1], onto(feet, 0, c.bones[a], c.bones[b])) - c.bones[b - 8:b + 1])[..., 3].max()
-        a, b = min(zip(l, l[1:]), key=lambda p: out(*p)); w_at[k] = a; print(name, k, a, b, '%.1f mm' % out(a, b)); by = onto(feet, 0, c.bones[a], c.bones[b]); w = c.cut(a, b + 1); ends_as(w, b - a, moved(c.bones[a], by), 9); w.root[-1] = after(by, c.root[a]); w.root[-1, 2] += 360 * round((c.root[b, 2] - w.root[-1, 2]) / 360); w.lands_right = next(i - a for i in feet.lands(feet.down(c), 1) if i > a); return w
-    for k, before in ((GO, 6400 // 40 + 1), (SLOW, 9999), (LEFT, 9999), (RIGHT, 9999)): walks[k] = stride(k, before)
+        a, b = min(zip(l, l[1:]), key=lambda p: out(*p)); by = onto(feet, 0, c.bones[a], c.bones[b]); w = c.cut(a, b + 1); ends_as(w, b - a, moved(c.bones[a], by), 9); w.root[-1] = after(by, c.root[a]); w.root[-1, 2] += 360 * round((c.root[b, 2] - w.root[-1, 2]) / 360); w.lands_right = next(i - a for i in feet.lands(feet.down(c), 1) if i > a); return w
+    for k, *when in ((GO, 6400 // 40 + 1), (SLOW, 9999), (LEFT, 9999, 80), (RIGHT, 9999, 80)): walks[k] = stride(k, *when)         # they begin to bend after two seconds
     walk = walks[GO]
     # Setting off, from a stand to where the stride begins.
     c = got[GO]; l = [i for i in feet.lands(feet.down(c), 0) if i * 40 >= 1500][0]; go = c.cut(0, l + LAPS + 1); roots(go, home, go.root[-1].copy()); pieces['go'] = go
