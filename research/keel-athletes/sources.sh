@@ -7,12 +7,23 @@ FURNISHED=""; for f in $PICTURES; do case "$f" in */seats.cap|*/tables.cap|*/sto
 NEEDED="$LENT"
 HANDS=""; for f in bones sinews living will complexion skin worn; do HANDS="$HANDS research/keel-hands/lib/$f.cap"; done      # the hand every body wears
 BODY="$NEEDED $HANDS $N/lib/build.cap $N/lib/rig.cap $N/lib/thews.cap $N/lib/neck.cap $N/lib/clay.cap $N/lib/fat.cap $N/lib/swell.cap $N/lib/lungs.cap $N/lib/breath.cap $N/lib/flesh.cap $N/lib/palms.cap $N/lib/touch.cap $VISAGE $N/lib/head.cap"
-W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/face.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
+W=research/keel-hair; HAIR="research/keel-cloth/lib/weather.cap $W/lib/fibre.cap $W/lib/curl.cap $W/lib/weathered.cap $W/lib/rod.cap $W/lib/solid.cap $W/lib/moving.cap $W/lib/skull.cap $W/onto/any_head.cap $W/lib/style.cap $W/lib/beard.cap $W/lib/groom.cap $W/lib/catalogue.cap $W/onto/athlete.cap $W/onto/swings.cap $W/onto/face.cap $W/onto/picker.cap"      # what its own sources.sh calls ONTO
 PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_knit.cap $N/lib/hide.cap $N/lib/veins.cap $N/lib/blade.cap $N/lib/belly.cap $N/lib/relief.cap $N/lib/tail.cap $N/lib/tresses.cap $HAIR $N/lib/barber.cap $N/lib/person_parts.cap $N/lib/felt.cap $N/lib/tailor.cap $N/lib/shod.cap $N/lib/oval.cap $N/lib/moves.cap $N/lib/limits.cap $N/lib/swung.cap $N/lib/gait.cap $N/lib/gear.cap $N/lib/person.cap $N/lib/borne.cap $N/lib/plays.cap $N/lib/moments.cap $N/lib/tape.cap $N/lib/girths.cap $N/lib/outline.cap $N/holding/holding.cap $N/holding/ready.cap $N/holding/three.cap $N/lib/posing.cap $N/lib/sports.cap $N/lib/viewing.cap $N/lib/scenes.cap $N/lib/anyone.cap $N/lib/likeness.cap"
 # The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
 #   $(without "likeness feeling")        $PHOTO, but for those files
-leaving() { gone_=" $1 "; shift; kept_=""; for f in "$@"; do case "$gone_" in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+leaving() {
+    gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving still unmoving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
+    kept_=""; for f in "$@"; do
+        case "$gone_" in *" $(basename "$f" .cap) "*) continue;; esac
+        case "$f$gone_" in */swings.cap*" borne "*) f="research/keel-hair/onto/still.cap";; */keel-hair/lib/moving.cap*" borne "*) f="research/keel-hair/lib/unmoving.cap";; esac
+        kept_="$kept_ $f"
+    done; echo "$kept_"
+}
 without() { leaving "$1" $PHOTO; }
+#   $(calm FILES...)                     those files, but for hair that swings: for people written out with their bones, whose hair goes with the head
+calm() { kept_=""; for f in "$@"; do case "$f" in */keel-hair/onto/swings.cap) f=research/keel-hair/onto/still.cap;; */keel-hair/lib/moving.cap) f=research/keel-hair/lib/unmoving.cap;; esac; kept_="$kept_ $f"; done; echo "$kept_"; }
+# People and how they walk, run and are carried, with every hair and garment, but no sport: $PHOTO is now so near that size that a program with more than a page of its own should start from this.
+PEOPLE=$(without "sports ready three moments scenes likeness tape girths outline")
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
@@ -26,6 +37,9 @@ BODIES=$(without "viewing touch feeling weather curl weathered rod solid skull a
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding ready three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
+SQUATS="$N/lifting/named.cap $N/lib/squats.cap"          # the squat, the lunge and a stance with one foot in front, for any sport: after $PULLS and $FOOTWORK
+STRETCHED="$N/lib/stretches.cap"                                          # stretches: after $BRAWN and $SQUATS
+LIFTING="$SQUATS $N/lifting/places.cap $N/training/lifts.cap $STRETCHED"          # lifting weights, and stretching: after $SKILLED $PULLS $FOOTWORK $BRAWN; a program that only draws a lift needs named.cap and gym.cap
 DRILLS="$N/lib/drills.cap"                                               # training sessions with witches hats, timed and looked over: after $FOOTWORK and $POSSIBLE
 POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                          # whether what somebody did is something a body can do, and the nearest thing that is: after any of these that has holding
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
@@ -43,4 +57,16 @@ SKILLED="$MOVING $TRAINING"                                           # the same
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_="$(bare $(without "likeness feeling tape girths outline"))"
+# Keel football's match: its sides, and players written out for a stadium.
+MATCH_="$(leaving "png touch crowd" $LEAN_) $TRAINING $N/lib/sender.cap $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/side.cap $N/lib/hometown.cap research/keel-cloth/onto/guernsey.cap $N/football/match/squad.cap $N/football/match/footing.cap"
+MOVER_="$(calm $(leaving "plays moments three sports scenes viewing gear oval breathing" $(blind $MATCH_))) $N/football/match/unplayed.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
+GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
+ROAM_="$GAME_ $N/lib/footwork.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
+# The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.
+ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell flesh neck palms ear visage measured settle folk head hide veins blade belly relief tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne scenes anyone hometown ease apart sent bundle squad guernsey carry" $MOVER_ $ROAM_) $POSSIBLE $N/football/game/steps.cap $N/football/training/drills.cap"
+# One player who has been told what to do, dressed: the other half of that.
+DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
+CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap research/keel-modern/lib/unpacked.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
+# The umpires' whistles in a match, from physics: a program of its own.
+P_=research/keel-physics/lib; WHISTLES_="$AIR research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap $N/lib/sender.cap $P_/orchestra/player.cap $P_/whistle.cap"
 RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding

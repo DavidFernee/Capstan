@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out how timber held tight under a bolt or wedge goes slack with time and drying.

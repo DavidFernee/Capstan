@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has measured stiffness for soft and old brick, hemp rope and cotton canvas, and its rigging results are worked again with hemp's measured stretch.

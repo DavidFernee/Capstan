@@ -1,0 +1,72 @@
+// Keel hands: wire. What a piano sounds like, worked out from its strings, its hammers and its board. Nothing is recorded or added up by ear.
+//
+//   Board_ d=board_(ms);  d.strike_(at_ms,midi,speed,until_ms);  ...  d.sounds(left,right)          speed: of the key, millimetres a second
+//
+// THE HAMMER. A felt head flies at the string and is squeezed against it. The more felt is squeezed the harder it is, so a fast blow is a
+// shorter and brighter one, and the string, coming back from its near end, is what throws the hammer off. Force = K x^p.
+// THE STRING. Steel wire under tension that also resists being bent, so its upper partials are sharper than whole multiples; it loses its
+// motion the faster the more it is bent. Followed in its own shapes, one for each partial, all pushed by the one hammer.
+// THE BOARD. A plate of spruce, pushed by the strings at the bridge, that rings at a few hundred pitches of its own. What is heard is the
+// air it pushes, from every part of it, with the time that each part's sound takes to come to each ear.
+//
+// WHAT IS LEFT OUT. The string pushes the board, and the board does not push back, but for the loss that was measured with it; so the
+// strings of one note do not trade their motion through the bridge. A string moves up and down only. No knock of the key on its bed.
+//
+// The figures for the string and the hammer were measured for three notes, C2, C4 and C7, and lie between those for the others; SOURCES.md
+// says by whom. Inside: tenths of a millimetre, newtons, grams, thousandths of a second.
+const int FINE=192;                                    // steps a millisecond while the hammer is on the string
+const int TIGHT=650;                                   // newtons in a plain string
+const int THROW=5;                                     // a hammer goes this many times as fast as the front of its key. Assumed
+const int PI2=1686629713;
+struct Wire_ { int long_;int khz;int bent;int slow;int slower;int line;int head;int hard;int power; }          // metres; pitch; how much sharper the partials; the two losses; grams a metre; grams; newtons at a tenth of a millimetre; p
+// A figure measured for C2, C4 and C7: between them, and beyond, it goes evenly by its logarithm.
+int among(int midi,int a,int b,int c){int l=q_ln(b);if(midi<60){return q_exp(l+(l-q_ln(a))/24*(midi-60));}return q_exp(l+(q_ln(c)-l)/36*(midi-60));}
+Wire_ wire_(int midi){int long_=among(midi,qn(123,100),qn(63,100),qn(10,100));int khz=pitch_of(midi)*(Q_ONE/1000)/1000;int c=2*q_mul(long_,khz);                      // c: how fast a bend runs along it, kilometres a second
+    int k=q_div(q_mul(among(midi,qn(58,100),qn(125,100),qn(124,100)),PI2/2)/1000,q_mul(c,long_));
+    int p=qn(25,10)+qn(2,240)*(midi-60);if(midi>60){p=qn(25,10)+qn(5,360)*(midi-60);}
+    return new Wire_{long_:long_,khz:khz,bent:q_mul(k,k),slow:among(midi,qn(25,100),qn(11,10),qn(917,100)),slower:among(midi,qn(75,1000000),qn(27,100000),qn(21,10000)),line:q_div(q_div(qn(TIGHT,1000),c),c),
+        head:among(midi,qn(49,10),qn(297,100),qn(22,10)),hard:among(midi,qn(2524,10000),qn(45,100),Q_ONE),power:p};}
+export struct Struck_ { List<int> x;List<int> w;List<int> khz;List<int> loss;List<int> bridge;int most;int lasts; }          // each partial: where, and how fast over its rate; its pitch; its loss, a thousandth of a second; what it pushes the bridge with; the hammer's hardest push, newtons; how long it stays, ms
+// One string, struck an eighth of the way along by a hammer at this many metres a second.
+export Struck_ struck_(int midi,int speed){Wire_ s=wire_(midi);Struck_ o=new Struck_{x:new List<int>(),w:new List<int>(),khz:new List<int>(),loss:new List<int>(),bridge:new List<int>(),most:0,lasts:0};
+    List<int> shape=new List<int>();List<int> c=new List<int>();List<int> t=new List<int>();List<int> gain=new List<int>();int half=q_mul(s.line,s.long_)/2;
+    for(int n=1;n<=80;n+=1){int f=q_mul(n*s.khz,q_sqrt(Q_ONE+s.bent*n*n));if(f>12*Q_ONE){break;}int turn=q_mul(PI2,f);int b=q_div(PI2/2*n,s.long_);int loss=(s.slow+q_mul3(s.slower,b,b))/1000;
+        int left=q_exp(-loss/FINE);c.push(q_mul(left,q_cos(turn/FINE)));t.push(q_mul(left,q_sin(turn/FINE)));shape.push(q_sin(PI2/16*(n%16)));
+        gain.push(q_div(q_div(shape[n-1]*10/FINE,half),turn));                               // tenths of a millimetre, for a newton for one step
+        o.x.push(0);o.w.push(0);o.khz.push(f);o.loss.push(loss);int sign=1;if(n%2==0){sign=-1;}o.bridge.push(sign*q_mul(TIGHT*Q_ONE,b/10000));}
+    int z=0;int v=q_mul(speed,10*Q_ONE)/FINE;int per=q_div(10*Q_ONE,s.head)/(FINE*FINE);int many=c.len();
+    for(int i=0;i<FINE*14;i+=1){int y=0;for(int n=0;n<many;n+=1){y+=(o.x[n]*(shape[n]>>8))>>20;}
+        z+=v;int in_=z-y;int f=0;if(in_>0){f=q_mul(s.hard,q_exp(q_mul(s.power,q_ln(in_))));v-=q_mul(f,per);o.lasts=i;}else if(v<0&&z<y-Q_ONE){break;}
+        o.most=q_max(o.most,f);
+        for(int n=0;n<many;n+=1){int w=o.w[n]+q_mul(f,gain[n]);int x=o.x[n];o.x[n]=((x*(c[n]>>4))>>24)+((w*(t[n]>>4))>>24);o.w[n]=((w*(c[n]>>4))>>24)-((x*(t[n]>>4))>>24);}}
+    o.lasts=o.lasts*Q_ONE/FINE;return o;}
+// The board is 1.39 by 0.91 m and 9 kg, with a pitch of its own every 19.5 hertz, and loses a fiftieth. Taken as even all over and resting on its rim; a real one is ribbed.
+const int BOARD_X=qn(139,100);const int BOARD_Y=qn(91,100);const int PLACES=6;const int HIGHEST=5;
+export struct Board_ { int ms;List<List<int>> push;
+    void strike_(int at_ms,int midi,int hard,int until_ms){Struck_ s=struck_(midi,q_clamp(qn(hard*THROW,1000),qn(2,10),7*Q_ONE));List<int> o=self.push[place_of(midi)];int per=RATE_/1000;int first=at_ms*per;int last=m_min(o.len(),first+9000*per);
+        // Two strings to a low note and three to the rest, tuned as near alike as a tuner leaves them.
+        int strings=3;if(midi<45){strings=2;}
+        for(int j=0;j<strings;j+=1){for(int n=0;n<s.x.len();n+=1){int f=s.khz[n]+s.khz[n]/10000*(j*7-6);int turn=q_mul(PI2,f)/per;int left=q_exp(-s.loss[n]/per);int c=q_mul(left,q_cos(turn))>>4;int t=q_mul(left,q_sin(turn))>>4;int damp=q_exp(-qn(35,1000)/per)>>4;
+                int x=s.x[n];int w=s.w[n];int b=s.bridge[n]>>8;int off=until_ms*per;
+                for(int i=first;i<last;i+=1){o[i]=o[i]+((x*b)>>20);int y=((x*c)>>24)+((w*t)>>24);w=((w*c)>>24)-((x*t)>>24);x=y;
+                    if(i>=off){x=(x*damp)>>24;w=(w*damp)>>24;}                             // the felt that stops it takes about a thirtieth of a second. Assumed
+                    if((i&255)==0&&m_abs(x)+m_abs(w)<600){break;}}}}}
+    void sounds(List<int> left,List<int> right){int per=RATE_/1000;int count=m_min(left.len(),self.ms*per);
+        for(int m=1;m<60;m+=1){for(int n=1;n<40;n+=1){int f=q_mul(qn(195,10000),q_div(q_int(m*m),q_mul(BOARD_X,BOARD_X))+q_div(q_int(n*n),q_mul(BOARD_Y,BOARD_Y)));if(f>HIGHEST*Q_ONE){break;}
+            int turn=q_mul(PI2,f)/per;int fall=q_exp(-turn/100);int c=q_mul(fall,q_cos(turn))>>4;int t=q_mul(fall,q_sin(turn))>>4;List<int> at_=new List<int>();for(int k=0;k<PLACES;k+=1){at_.push(q_mul(wave(m,qn(18+k*13,100)),wave(n,qn(70-k*7,100)))>>8);}
+            // What each ear hears of this shape: the push of the air from every part of it, some of it late.
+            List<int> hear=reaches(m,n,f);int x=0;int w=0;int a=hear[0]>>8;int b=hear[1]>>8;int d=hear[2]>>8;int e=hear[3]>>8;
+            for(int i=0;i<count;i+=1){int p=0;for(int k=0;k<PLACES;k+=1){p+=((self.push[k][i]>>8)*at_[k])>>12;}w+=p>>4;int y=((x*c)>>24)+((w*t)>>24);w=((w*c)>>24)-((x*t)>>24);x=y;left[i]=left[i]+((x*a+w*b)>>20);right[i]=right[i]+((x*d+w*e)>>20);}}}}
+}
+// How far along the bridge a note's strings cross it, in sixths.
+int place_of(int midi){return m_clamp((midi-21)*PLACES/88,0,PLACES-1);}
+// A plate's own shape along one side, n half waves of it.
+int wave(int n,int u){return q_sin(q_mul(PI2/2*n,u));}
+const int ACROSS=24;const int DEEP_=16;
+List<int> reaches(int m,int n,int khz){List<int> o=new List<int>();int k=q_div(q_mul(PI2,khz),qn(343,1000));                          // radians a metre
+    for(int ear=0;ear<2;ear+=1){int a=0;int b=0;P3 at_=p3(qn(60+ear*17,100),qn(-90,100),qn(75,100));
+        for(int i=0;i<ACROSS;i+=1){int u=qn(2*i+1,2*ACROSS);int p=wave(m,u);for(int j=0;j<DEEP_;j+=1){int v=qn(2*j+1,2*DEEP_);int q=q_mul(p,wave(n,v));int far=v_len(v_sub(at_,p3(q_mul(BOARD_X,u),q_mul(BOARD_Y,v),0)));int late=q_mul(k,far);int s=q_div(q,far)/(ACROSS*DEEP_);a+=q_mul(s,q_cos(late));b+=q_mul(s,q_sin(late));}}
+        // Air is pushed by how suddenly the board moves, which goes as its pitch twice over; a push moves it by as much less as its pitch is higher.
+        o.push(-q_mul(a,khz));o.push(q_mul(b,khz));}
+    return o;}
+export Board_ board_(int ms){List<List<int>> l=new List<List<int>>();for(int i=0;i<PLACES;i+=1){l.push(new List<int>(ms*(RATE_/1000),0));}return new Board_{ms:ms,push:l};}
