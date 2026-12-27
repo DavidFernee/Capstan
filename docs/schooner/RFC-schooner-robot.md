@@ -490,6 +490,29 @@ when the work on concurrency is joined with this, until ARM's memory order is se
 Memory order is the main thing that ARM makes harder: it lets one core see another's writes in a
 different order. Helm starts on one core, and code for more waits for the language's rules on concurrency.
 
+### 9.2 A screen
+
+The desktop (`kernel/helm/desktop.cap`, from the Harbour at dusk design) is a program like any other
+(`kernel/desktop_program.cap`). The kernel image that starts it (`kernel/desktop_image.cap`) draws nothing. It gives
+the program two things that others do not have (`Room` in `kernel/helm/program.cap`): a larger heap, and a part
+of memory that the board shows. The program writes there with `schooner_show(word, pixels)`, which stops the program
+at a word beyond its screen, and the screen is an ordinary part of its map, so the theorems of §6.1 about memory cover it
+as they cover the rest. What was pressed comes to it as numbers that are Tainted until they are checked.
+
+The kernel and the board speak through two pages that are given to no program: where the screen is, and what was
+pressed. The kernel passes an event on without looking at more than its number.
+
+A part of a program can have up to 65,536 pages, where 256 was the most. A large one takes several tables one after another,
+and still has 255 places or more to start at within them. All programs together share the 192 MiB set aside for them.
+The kernel's own data begins where those end; a larger area was tried and overlapped it, and the check of the kernel's own
+map (PC-6) refused to start. `tools/hol_home_check.py` now refuses such a layout before anything is built.
+
+`tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
+no test in the suite yet: it needs the files of the design, which are in another pull request.
+
+What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
+gives. A fine screen, with two pixels to a point, needs more memory than programs can share today.
+
 ## 10. Decisions (David, 25 to 27 December 2026)
 
 | ID | Decision |

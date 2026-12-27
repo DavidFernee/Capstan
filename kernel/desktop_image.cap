@@ -4,7 +4,7 @@
 // The screen is memory of that program which the board shows. The kernel tells the board where it is, in a page that
 // no program can reach, and hears there what was pressed:
 //     word 0    SCREEN_MARK, once the rest is true          word 4    how often the screen has changed
-//     word 1    its width in pixels                         word 5    how many events have been taken
+//     word 1    its width in pixels                         word 5    how many events the screen shows
 //     word 2    its height                                  word 6    pixels to a point
 //     word 3    its first page, counted from the start of memory
 // The page after it holds up to EVENTS events, each one word that the board writes: from the top, 16 bits of number (1 to
@@ -47,7 +47,6 @@ int pass_on(Board b, Running r) {
         b.taken += 1;
         count += 1;
     }
-    machine_write(b.page, 5, b.taken);
     return count;
 }
 
@@ -93,6 +92,7 @@ int serve(Board b, Running r) {
         else if (what == ASK_DESKTOP) {
             b.changes += 1;
             machine_write(b.page, 4, b.changes);
+            machine_write(b.page, 5, b.taken);
             if (b.changes == 1) { show_board(b, r); }
             note_time(b, from);
             set_register(r, REG_RAX, wait_for_events(b, r, a));
