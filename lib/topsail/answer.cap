@@ -1,0 +1,208 @@
+// What Topsail sends back to a visitor (HTTP/1.1, RFC 9112).
+//
+// There are four answers: a page, some data, "go to that page of ours", and a refusal. An answer says what it is
+// because of how it was made: a page only from a whole Html document, data only from JsonText. So text can't be
+// sent as a page, and there is no way to give a header, a kind or a number of one's own (CWE-79, 113, 434, 436).
+//
+// Every answer carries the same strict headers, and nothing takes one off: a browser runs no script from it,
+// shows it in no other site's page, guesses no other kind for it, and keeps no copy.
+//
+// Lines that begin //! are for the proof (tools/hol_topsail_check.py).
+
+const int ANSWER_BODY = 16777216;                   // the longest body
+const int ANSWER_PLACE = 8000;                      // the longest path to go to
+const int ANSWER_PARTS = 32;                        // names in it, as many as a request may have
+
+// kind: 1 a page, 2 data, 0 neither.
+//! always 0 <= kind, kind <= 2, 200 <= code, code <= 505, body.len() <= 16777216, to.len() <= 8000
+export opaque struct TopsailAnswer {
+    ByteInt code;
+    ByteInt kind;
+    Bytes body;
+    Bytes to;                               // where to go instead, or nothing
+}
+
+// ---- Making one ------------------------------------------------------------------------------------
+
+export TopsailAnswer topsail_page(Html<Document> page) { return topsail_whole(1, bytes_of_text(page)); }
+
+export TopsailAnswer topsail_data(JsonText data) { return topsail_whole(2, bytes_of_text(data)); }
+
+// Nothing here. It is also the answer to a visitor who may not see what is here, so that nobody can find
+// out what there is by asking (CWE-204).
+export TopsailAnswer topsail_not_found() { return topsail_bare(404); }
+
+// The answer to a request that was refused: topsail_code's number. The reason stays with us (CWE-209).
+export TopsailAnswer topsail_refusal(ByteInt code) {
+    if (code < 400 || code > 505) { return topsail_bare(500); }
+    return topsail_bare(code);
+}
+
+// "Go to this page of ours": /doc/7 is the names "doc" and "7". It can't lead to another site, whatever the
+// names are (CWE-601): each is written with % wherever it is not a letter, a digit or one of - . _ ~
+export TopsailAnswer topsail_go(List<TopsailPart> to) {
+    if (to.len() > ANSWER_PARTS) { return topsail_bare(500); }
+    ByteBuffer out = byte_buffer(0);
+    if (to.len() == 0) { out.push(47); }
+    //! keeps out.len() <= 8000
+    for (int i = 0; i < to.len(); i += 1) {
+        Bytes name = to[i].name;
+        if (name.len() == 0 || name == bytes(".") || name == bytes("..")) { return topsail_bare(500); }
+        if (out.len() + 3 * name.len() + 1 > ANSWER_PLACE) { return topsail_bare(500); }
+        out.push(47);
+        topsail_put_name(out, name);
+    }
+    return new TopsailAnswer{code: 303, kind: 0, body: bytes(""), to: out.freeze()};
+}
+
+//! needs 1 <= kind, kind <= 2
+TopsailAnswer topsail_whole(ByteInt kind, Bytes body) {
+    if (body.len() > ANSWER_BODY) { return topsail_bare(500); }
+    return new TopsailAnswer{code: 200, kind: kind, body: body, to: bytes("")};
+}
+
+// Every refusal has the same page.
+//! needs 400 <= code, code <= 505
+TopsailAnswer topsail_bare(ByteInt code) {
+    if (code == 404) {
+        return new TopsailAnswer{code: code, kind: 1, body: bytes("<!DOCTYPE html><html lang=en><head><meta charset=utf-8><title>Not found</title></head><body><p>There is nothing here.</p></body></html>"), to: bytes("")};
+    }
+    return new TopsailAnswer{code: code, kind: 1, body: bytes("<!DOCTYPE html><html lang=en><head><meta charset=utf-8><title>Not answered</title></head><body><p>That could not be answered.</p></body></html>"), to: bytes("")};
+}
+
+//! needs out.len() + 3 * name.len() <= 8000
+//! gives out.len() <= was(out.len()) + 3 * name.len()
+void topsail_put_name(ByteBuffer out, Bytes name) {
+    //! keeps out.len() <= start(out.len()) + 3 * i, i <= name.len()
+    for (ByteInt i = 0; i < name.len(); i += 1) {
+        ByteInt c = name.at(i);
+        if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 46 || c == 95 || c == 126) {
+            out.push(c);
+        } else {
+            out.push(37);
+            topsail_put_digit(out, c >>> 4);
+            topsail_put_digit(out, c & 15);
+        }
+    }
+}
+
+//! needs 0 <= n, n <= 15, out.len() <= 8000
+//! gives out.len() == was(out.len()) + 1
+void topsail_put_digit(ByteBuffer out, ByteInt n) {
+    if (n < 10) { out.push(48 + n); } else { out.push(55 + n); }
+}
+
+// ---- Sending it ------------------------------------------------------------------------------------
+
+export ByteInt topsail_answer_code(TopsailAnswer a) { return a.code; }
+
+// The bytes to send. way: how the visitor asked; the answer to HEAD is the head alone.
+export Bytes topsail_send(TopsailAnswer a, Bytes way) {
+    ByteBuffer out = byte_buffer(0);
+    topsail_put_first(out, a);
+    topsail_put_place(out, a.to);
+    topsail_put_rules(out);
+    topsail_put_ends(out);
+    if (way != bytes("HEAD")) { out.append(a.body); }
+    return out.freeze();
+}
+
+// The first line, what the body is and how long it is.
+//! needs out.len() == 0
+//! gives out.len() <= 200
+void topsail_put_first(ByteBuffer out, TopsailAnswer a) {
+    out.append(bytes("HTTP/1.1 "));
+    topsail_put_number(out, a.code);
+    out.append(topsail_words(a.code));
+    topsail_end_line(out);
+    if (a.kind == 1) { topsail_put_header(out, bytes("content-type: text/html; charset=utf-8")); }
+    if (a.kind == 2) { topsail_put_header(out, bytes("content-type: application/json")); }
+    out.append(bytes("content-length: "));
+    topsail_put_number(out, a.body.len());
+    topsail_end_line(out);
+}
+
+// Where to go instead, and that this was the last answer here: one request for each connection (request.cap).
+//! needs out.len() <= 200, to.len() <= 8000
+//! gives out.len() <= 9000
+void topsail_put_place(ByteBuffer out, Bytes to) {
+    if (to.len() > 0) {
+        out.append(bytes("location: "));
+        out.append(to);
+        topsail_end_line(out);
+    }
+    topsail_put_header(out, bytes("connection: close"));
+}
+
+// What a browser may do with every answer.
+//! needs out.len() <= 9000
+//! gives out.len() <= 9500
+void topsail_put_rules(ByteBuffer out) {
+    // Pictures and styles only from here, no script, forms that only come back here, in nobody's frame.
+    topsail_put_header(out, bytes("content-security-policy: default-src 'none'; img-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"));
+    topsail_put_header(out, bytes("x-content-type-options: nosniff"));
+    topsail_put_header(out, bytes("referrer-policy: no-referrer"));
+}
+
+// The rest of what every answer says, and the empty line that ends the head.
+//! needs out.len() <= 9500
+//! gives out.len() <= 10000
+void topsail_put_ends(ByteBuffer out) {
+    topsail_put_header(out, bytes("cache-control: no-store"));
+    topsail_put_header(out, bytes("cross-origin-opener-policy: same-origin"));
+    topsail_put_header(out, bytes("cross-origin-resource-policy: same-origin"));
+    topsail_put_header(out, bytes("strict-transport-security: max-age=63072000"));
+    topsail_end_line(out);
+}
+
+//! needs out.len() <= 100000, line.len() <= 200
+//! gives out.len() == was(out.len()) + line.len() + 2
+void topsail_put_header(ByteBuffer out, Bytes line) {
+    out.append(line);
+    topsail_end_line(out);
+}
+
+//! needs out.len() <= 200000
+//! gives out.len() == was(out.len()) + 2
+void topsail_end_line(ByteBuffer out) {
+    out.push(13);
+    out.push(10);
+}
+
+// n in digits, with no 0 before it.
+//! needs out.len() <= 100000, 0 <= n, n <= 99999999
+//! gives out.len() <= was(out.len()) + 8, out.len() >= was(out.len())
+void topsail_put_number(ByteBuffer out, ByteInt n) {
+    ByteInt unit = 10000000;
+    Tainted bool begun = false;
+    ByteInt left = n;
+    //! keeps 0 <= unit, unit <= 10000000, 0 <= left, left <= 99999999, out.len() <= start(out.len()) + i, out.len() >= start(out.len())
+    for (int i = 0; i < 8; i += 1) {
+        ByteInt digit = 0;
+        if (unit > 0) { digit = left / unit; }
+        if (digit > 9) { digit = 9; }
+        if (digit > 0 || i == 7) { begun = true; }
+        if (begun) { out.push(48 + digit); }
+        if (unit > 0) { left = left % unit; }
+        unit = unit / 10;
+    }
+}
+
+//! gives result.len() <= 40
+Bytes topsail_words(ByteInt code) {
+    if (code == 200) { return bytes(" OK"); }
+    if (code == 303) { return bytes(" See Other"); }
+    if (code == 404) { return bytes(" Not Found"); }
+    if (code == 408) { return bytes(" Request Timeout"); }
+    if (code == 411) { return bytes(" Length Required"); }
+    if (code == 413) { return bytes(" Content Too Large"); }
+    if (code == 414) { return bytes(" URI Too Long"); }
+    if (code == 415) { return bytes(" Unsupported Media Type"); }
+    if (code == 417) { return bytes(" Expectation Failed"); }
+    if (code == 421) { return bytes(" Misdirected Request"); }
+    if (code == 431) { return bytes(" Request Header Fields Too Large"); }
+    if (code == 500) { return bytes(" Internal Server Error"); }
+    if (code == 501) { return bytes(" Not Implemented"); }
+    if (code == 505) { return bytes(" HTTP Version Not Supported"); }
+    return bytes(" Bad Request");
+}

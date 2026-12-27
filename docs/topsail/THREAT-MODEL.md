@@ -1,8 +1,8 @@
 # Topsail: the attacks a web server must rule out
 
 **Status:** step TOPSAIL-0 of the [platform programme](../architecture/PLATFORM-PROGRAMME.md), section 6, in
-draft. The reader of requests (`lib/topsail/request.cap`) is built. **There is no server yet**: nothing here
-listens, answers, or runs a route. The last table says what is still to be ruled out, and by what.
+draft. The reader of requests (`lib/topsail/request.cap`) and the answers (`lib/topsail/answer.cap`) are built.
+**There is no server yet**: nothing here listens. The last table says what is still to be ruled out, and by what.
 
 Topsail is Capstan's web application and service platform. Capstan's principle is that vulnerabilities should
 be inexpressible, so each attack below is to be ruled out by there being no way to write it, not by a setting,
@@ -45,11 +45,27 @@ The reason given for a refusal is always our own words, never the visitor's, so 
 What a request holds is still a stranger's: every name, value and body is `Bytes`, which the language doesn't turn
 into trusted text, a position or a path.
 
+## Ruled out by the answers
+
+There are four answers: a page, some data, "go to that page of ours", and a refusal. A program can't write a header, a
+number or a kind of its own.
+
+| Attack | CWE | How it is ruled out | Cost |
+|---|---|---|---|
+| Script in a page, or text sent as a page | 79, 436 | A page is made only from a whole `Html<Document>`, and data only from `JsonText`. Browsers are told to run no script at all | No page can use JavaScript, or a style written inside it |
+| Lines of our own answer written by a visitor | 113 | No header takes text from the program. The one that changes, where to go, is written with `%` wherever it is not a letter, a digit or one of `-._~` | No headers of one's own |
+| Sending a visitor on to another site | 601 | The place is a list of names on our own site. An empty name, `.` and `..` are refused, so `//evil.example` can't come out | Links to other sites are links on a page, which the visitor presses |
+| Another site reading an answer, or showing our page inside its own | 942, 1021 | Fixed headers on every answer | Our pages can't be shown inside another site's |
+| Something private kept by a cache or on a shared computer | 524, 525 | Every answer says not to keep it | Nothing is kept, pictures and styles included, so pages load slower |
+| Telling a visitor how the server failed | 209 | Every refusal has one page. The reason stays with the server. No answer says what the server is | Visitors aren't told why |
+| Finding out what there is by asking | 204 | "Nothing here" and "not for you" are the same answer, to the byte | A visitor without a right to a page isn't told so |
+| Coming back without TLS | 319 | Browsers are told to use only TLS here for two years | Browsers remember it for that long |
+
 ## Already ruled out by the language, on main
 
 | Attack | CWE | How |
 |---|---|---|
-| Script in a page | 79 | `Html` is a type; text can't become markup ([HTML-TYPED-TREE](../HTML-TYPED-TREE.md)) |
+| Text that becomes markup | 79 | `Html` is a type; text can't become markup ([HTML-TYPED-TREE](../HTML-TYPED-TREE.md)) |
 | A page with no access check | 862 | A `route` without a policy doesn't compile ([ROUTES-C1](../architecture/ROUTES-C1.md)). Nothing runs routes yet |
 | Fields that a JSON reader and a checker read differently | 436 | `std/json` is strict and refuses a name that comes twice |
 
@@ -62,18 +78,13 @@ Nothing in this table is built.
 | Holding connections open by sending slowly | 400 | A time by which the head, and then the body, must be here, measured from the start and never extended; `topsail_line_closed` is what is called then | TOPSAIL-1, 3 |
 | Opening more connections than the server can hold | 770 | A fixed number in all and for each address; the rest are turned away, never queued without limit | TOPSAIL-3 |
 | Reading or changing what is on the way | 319, 757 | TLS 1.3 only. `lib/net` has only the calling side today | with `lib/net` |
-| Lines of our own answer written by a visitor | 113 | An answer's headers are values with one written form, never text that is joined | TOPSAIL-1 |
-| Sending a visitor on to another site | 601 | An answer can only point to one of our own routes, or to an address written in the program | TOPSAIL-1 |
-| Telling a visitor how the server failed | 209 | One page for every failure; the reason goes to the log | TOPSAIL-1 |
 | Another site making a visitor act here | 352 | No cookies: every request is signed with a key on the visitor's device (MM-D1, [AUTH-FORMS-RFC](../architecture/AUTH-FORMS-RFC.md)). Until that is built, no route may change anything | TOPSAIL-2 |
 | Changing something with a `GET` | 650 | A `GET` route can't name a policy that changes state (rule C2 of AUTH-FORMS-RFC, designed) | TOPSAIL-1 |
-| Another site reading an answer, or showing our page inside its own | 942, 1021 | Fixed headers on every answer, which no program can take off | TOPSAIL-1 |
 | Guessing passwords, stealing or keeping sessions | 307, 384, 613 | Gangway | TOPSAIL-2 |
 | Seeing another person's things by changing a number in the path | 639 | The route's policy gets the loaded thing and the visitor, not the number | TOPSAIL-2 |
 | An uploaded file that is run, or shown as a page | 434 | Uploads are kept apart, never under a name the visitor chose, and never served as what they say they are | TOPSAIL-4 |
 | A database asked something else than was meant | 89 | Bosun's Locker has no language of questions to inject into | TOPSAIL-4 |
 | Making the server fetch from inside the network | 918 | A program names the sites it may reach; `lib/net` refuses addresses that lead inside | TOPSAIL-4 |
-| Something private kept by a cache | 524 | Answers may not be kept unless the route says it is public | TOPSAIL-1 |
 
 ## Open
 

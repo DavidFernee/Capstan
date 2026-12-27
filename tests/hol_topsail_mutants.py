@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Breaks Topsail's request reader on purpose, one small change at a time: tools/hol_topsail_check.py must refuse each.
+"""Breaks Topsail's request reader and its answers on purpose, one small change at a time: tools/hol_topsail_check.py must refuse each.
 
-Every change here lets a request read or write outside, overflow, take more memory than was agreed, or
-never finish. `python3 -I tests/hol_topsail_mutants.py`.
+Every change here lets a request or an answer read or write outside, overflow, take more memory than was
+agreed, or never finish. `python3 -I tests/hol_topsail_mutants.py`.
 """
 import importlib.util
 import multiprocessing
@@ -12,6 +12,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R = "lib/topsail/request.cap"
+A = "lib/topsail/answer.cap"
 BREAKS = [
     ("a line with no limit", R, "if (t.line.len() >= TOPSAIL_LINE || t.head >= TOPSAIL_HEAD)", "if (t.head >= TOPSAIL_HEAD)"),
     ("a head with no limit", R, "if (t.line.len() >= TOPSAIL_LINE || t.head >= TOPSAIL_HEAD)", "if (t.line.len() >= TOPSAIL_LINE)"),
@@ -37,6 +38,13 @@ BREAKS = [
     ("a length of any size", R, "        if (n > 16777217) { n = 16777217; }\n", ""),
     ("an answer that is not a refusal", R, 'topsail_refuse(t, 421, "another site")', 'topsail_refuse(t, 200, "another site")'),
     ("a part of the path that is not there", R, "if (place < 0 || place >= r.parts.len())", "if (place < 0 || place > r.parts.len())"),
+    ("a page with no limit", A, "    if (body.len() > ANSWER_BODY) { return topsail_bare(500); }\n", ""),
+    ("a place to go with no limit", A, "        if (out.len() + 3 * name.len() + 1 > ANSWER_PLACE) { return topsail_bare(500); }\n", ""),
+    ("a place to go that is longer than was counted", A, "out.len() + 3 * name.len() + 1 > ANSWER_PLACE", "out.len() + name.len() + 1 > ANSWER_PLACE"),
+    ("a refusal with any number", A, "    if (code < 400 || code > 505) { return topsail_bare(500); }\n", ""),
+    ("a hex digit that is not one", A, "topsail_put_digit(out, c & 15);", "topsail_put_digit(out, c);"),
+    ("a number divided by nothing", A, "if (unit > 0) { left = left % unit; }", "left = left % unit;"),
+    ("a digit that is not a byte", A, "        if (digit > 9) { digit = 9; }\n", ""),
 ]
 
 
@@ -73,7 +81,7 @@ def main():
         missed += not good
         if not good or "-v" in sys.argv:
             print(text)
-    print(f"{len(BREAKS) - missed} of {len(BREAKS)} broken request readers refused")
+    print(f"{len(BREAKS) - missed} of {len(BREAKS)} broken readers and answers refused")
     return 1 if missed else 0
 
 

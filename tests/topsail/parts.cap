@@ -1,5 +1,8 @@
-// Lets tests/topsail/*.py call Topsail's request reader: it reads calls from standard input and prints
+// Lets tests/topsail/*.py call Topsail's request reader and its answers: it reads calls from standard input and prints
 // what they gave (tests/net/calls.cap). For tests only.
+
+import std "json";
+
 void pair(TopsailFound f) {
     truth(f.found);
     show(f.value);
@@ -15,6 +18,36 @@ void request_calls(Bytes call, List<Bytes> a, TopsailRequest r) {
     if (call == bytes("d")) { show(topsail_body(r)); }
 }
 
+// The page and the data that say what the visitor said.
+Html<Document> page_with(Tainted said) {
+    return html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Said</title></head><body><p>{said}</p></body></html>";
+}
+
+TopsailAnswer data_with(Tainted said) {
+    match (jv_text(JsonValue.Str(said), jv_limits())) {
+        case Ok(text) { return topsail_data(text); }
+        case Err(_e) { return topsail_refusal(500); }
+    }
+}
+
+// How the visitor asked, which answer, and what it is about.
+void answer_call(List<Bytes> a) {
+    Bytes which = arg(a, 1);
+    Tainted said = taint("");
+    if (let t = text_of_bytes(arg(a, 2))) { said = t; }
+    TopsailAnswer answer = topsail_not_found();
+    if (which == bytes("p")) { answer = topsail_page(page_with(said)); }
+    if (which == bytes("j")) { answer = data_with(said); }
+    if (which == bytes("r")) { answer = topsail_refusal(eight(a, 2)); }
+    if (which == bytes("g")) {
+        List<TopsailPart> to = new List<TopsailPart>();
+        for (int i = 2; i < a.len(); i += 1) { to.push(new TopsailPart{name: a[i]}); }
+        answer = topsail_go(to);
+    }
+    number(topsail_answer_code(answer));
+    show(topsail_send(answer, arg(a, 0)));
+}
+
 int main() {
     TopsailReader? reader = none;
     TopsailRequest? request = none;
@@ -22,6 +55,7 @@ int main() {
         Call c = next_call();
         if (c.what.len() == 0) { return 0; }
         List<Bytes> a = c.args;
+        if (c.what == bytes("a")) { answer_call(a); }
         if (c.what == bytes("o")) {                             // the longest body, then the hosts
             List<TopsailPart> hosts = new List<TopsailPart>();
             for (int i = 1; i < a.len(); i += 1) { hosts.push(new TopsailPart{name: a[i]}); }
