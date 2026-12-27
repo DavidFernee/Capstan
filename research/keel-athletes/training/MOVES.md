@@ -53,7 +53,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
 4.3 m/s its thighs swing 56 to 60 degrees where 38 to 42 were measured, people differing by 9.6: about two of those, so at the top of what
 people do. The feet are held to where and for how long real ones are down, and that asks for more thigh than the average measured.
-Setting off hard, one foot holds and pushes while the other comes through, the steps are shorter and quicker by up to four tenths, the trunk leans in and rises again as the push falls away, and the knee drives up in front. Stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
+Setting off hard, one foot holds and pushes while the other comes through, the steps are shorter and quicker by up to four tenths, the trunk leans in and rises again as the push falls away, following it over about a fifth of a second as something heavy does, and the knee drives up in front. Stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
 Looked at beside slow-motion film of two people running backwards and one forwards (watched only, nothing kept): backwards, the foot went by too high at an easy pace,
 and the knee now folds less there; forwards, the real runner leaned a little further than ours do.
 Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.

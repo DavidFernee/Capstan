@@ -84,3 +84,4 @@
   through `KeelAthlete` has both without asking (`performs`, `KeelRunner`), and can say otherwise. A runner who stood still between two runs no longer sends the breathing sums round for ever, and a pose
   whose hips had come down to keep the feet still is no longer drawn that much too high.
 - `keel build` leaves out more of what a program does not use (`whittle.py`): unused enums, words that only stand in a message, and a `<` that means smaller than.
+- Keel athletes: heads are no longer flung about when somebody turns back or stops hard. The trunk leans by what pushes it over the fifth of a second round each moment (`leans_there_` in `lib/footwork.cap`), where it used to change from one hundredth to the next: the most a head's step changes in a fiftieth of a second is 28 mm in twenty-two drills, from 164.

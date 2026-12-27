@@ -325,14 +325,24 @@ export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i]
     for(int s=0;s<2;s+=1){int d=(f[s].down_by*WHOLE_TURN/360)&65535;int c=turn_cosine_(d)>>10;p.n[76+s]=f[s].toes;p.foot(s,(tenths_sine_(f[s].yaw)*c)>>10,-turn_sine_(d),(tenths_cosine_(f[s].yaw)*c)>>10);}hips_to_(b,p,low);
     for(int s=0;s<2;s+=1){int yaw=(f[s].yaw+t.face[i]+(1-2*s)*60)/2;leg_to_(b,p,s,f[s].at_,p3(tenths_sine_(yaw),0,tenths_cosine_(yaw)));}}
 // ---- the rest of them: the trunk leans and turns, and an arm goes with the other side's leg, whichever way they are going
+// How far the trunk leans, to be asked for at any moment: forwards and to its own left, the chest's own lean, and how hard they push along. 64ths of a degree, mm/s2.
+struct Leans_ { int lean;int over;int tip;int gains; }
+Leans_ leans_when_(Tread t,int i,int near){int v=t.fast[i];int ms=i*t.step;Ways_ w=ways_(t.path,t.face,t.step,ms);int ready=near*m_max(1400-v,0)/1400;
+    P3 a=t.push[i];int si=tenths_sine_(t.face[i]);int co=tenths_cosine_(t.face[i]);int fore=(a.x*si+a.z*co)>>20;int left=(a.x*co-a.z*si)>>20;int quick=m_min(v,1000);
+    int lean=(going_at_(LEAN_F_,v)*64*w.f+(going_at_(TRUNK_B_,v)-2)*64*w.b+24*64*w.s*quick/1000)/1024+14*64*ready/1024;
+    // Pushed from in front, to stop or to go backwards, nobody goes over like a plank: they sit. The hips give and go back, and the chest comes forward over them.
+    int sits=m_clamp(0-fore,0,6000);int pushed=m_max(fore,0);int gains=leans_to_(t.path,t.face,t.step,ms,t.own);int leans=m_max(pushed*64*32/10000,by_push_(LEANS_IN_,gains)*64);lean=m_clamp(lean+leans-sits*64*6/10000+sits*w.b/1024*64*14/10000,-4*64,52*64);int over=m_clamp(left*64*34/10000,-26*64,26*64);int tip=lean+2*64+(9*64*w.s*quick/1000+6*64*ready)/1024+sits*64*16/6000;
+    return new Leans_{lean:lean,over:over,tip:tip,gains:gains};}
+// A trunk weighs too much to change how it leans from one hundredth of a second to the next: it leans by what pushes it over the fifth of a second or so round each moment, most by what is nearest.
+const int LEANS_ROUND_=5;const int LEANS_EVERY_=20;                        // so many looks before and after, so many ms apart
+Leans_ leans_there_(Tread t,int i,int near){Leans_ sum=new Leans_{lean:0,over:0,tip:0,gains:0};int by=0;int n=t.path.len();for(int k=-LEANS_ROUND_;k<=LEANS_ROUND_;k+=1){int e=LEANS_ROUND_+1-m_abs(k);Leans_ l=leans_when_(t,m_clamp(i+k*LEANS_EVERY_/t.step,0,n-1),near);sum.lean+=l.lean*e;sum.over+=l.over*e;sum.tip+=l.tip*e;sum.gains+=l.gains*e;by+=e;}
+    return new Leans_{lean:sum.lean/by,over:sum.over/by,tip:sum.tip/by,gains:sum.gains/by};}
 export Stance going_there(Physique b,Tread t,int i,int near){Stance p=standing_pose();p.n[75]=1000;P3 at_=t.path[i];p.n[0]=at_.x;p.n[2]=at_.z;int ms=i*t.step;int v=t.fast[i];int face=t.face[i]*64/10;Ways_ w=ways_(t.path,t.face,t.step,ms);int ready=near*m_max(1400-v,0)/1400;
     int part=(w.f-w.b*3/4)*(1024-ready/2)/1024;int hips=0-round_in_(t.phase[i],going_at_(HIPS_LEAD_,v)*w.f/1024)*(w.f-w.b*5/4)/1024*(1024-ready/2)/1024;int split=0-round_in_(t.phase[i],going_at_(ARMS_LEAD_,v)*w.f/1024)*part/1024;
     P3 a=t.push[i];int si=tenths_sine_(t.face[i]);int co=tenths_cosine_(t.face[i]);int fore=(a.x*si+a.z*co)>>20;int left=(a.x*co-a.z*si)>>20;int quick=m_min(v,1000);
     // Both ways of going along: the hips up on the side they stand on and the chest down on it, 0.15 of a stride after the foot; and the trunk a little further forward then.
     int along=(1024-w.s)*(1024-ready/2)/1024;int stood=round_in_(t.phase[i],-154)*along/1024;int bow=(turn_cosine_(((t.phase[i]-154+2048)*128)&65535)>>10)*along/1024*m_min(v,3000)/3000;
-    int lean=(going_at_(LEAN_F_,v)*64*w.f+(going_at_(TRUNK_B_,v)-2)*64*w.b+24*64*w.s*quick/1000)/1024+14*64*ready/1024;
-    // Pushed from in front, to stop or to go backwards, nobody goes over like a plank: they sit. The hips give and go back, and the chest comes forward over them.
-    int sits=m_clamp(0-fore,0,6000);int pushed=m_max(fore,0);int gains=leans_to_(t.path,t.face,t.step,ms,t.own);int drives=by_push_(DRIVES_,gains);int leans=m_max(pushed*64*32/10000,by_push_(LEANS_IN_,gains)*64);lean=m_clamp(lean+leans-sits*64*6/10000+sits*w.b/1024*64*14/10000,-4*64,52*64);int over=m_clamp(left*64*34/10000,-26*64,26*64);int tip=lean+2*64+(9*64*w.s*quick/1000+6*64*ready)/1024+bow*2*64/1024+sits*64*16/6000;
+    Leans_ leant=leans_there_(t,i,near);int lean=leant.lean;int over=leant.over;int gains=leant.gains;int drives=by_push_(DRIVES_,gains);int tip=leant.tip+bow*2*64/1024;
     // Women's hips tip more as they run, and their chests turn more (Ford and others 2013: 13.1 and 8.9 degrees, 34.5 and 22.6).
     int runs=m_clamp(v-2000,0,1000);int tips=1024-90*runs/1000;int turns=1024-330*runs/1000;if(b.woman){tips=1024+290*runs/1000;turns=1024;}
     int turned=face-split*going_at_(CHEST_TURN_,v)*turns/1024*64/1024;p.finely(0,face+hips*going_at_(HIPS_TURN_,v)*64/1024,lean,over*7/10-stood*going_at_(HIPS_TIP_,v)*tips/1024*64/1024);p.finely(1,turned,tip,over+stood*going_at_(CHEST_TIP_,v)*64/1024);p.finely(2,face,lean/4+2*64,over/3);
