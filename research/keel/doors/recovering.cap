@@ -1,0 +1,22 @@
+// Keel athletes: getting up off the ground, and getting their breath back. After doors/athletes.cap, with $PULLS $SQUATS
+// $GROUNDED $OFF_THE_BACK $SPENT of keel-athletes/sources.sh.
+//
+//     KeelMotion up = keel_gets_up(ava, KeelEffort.FlatOut);      // from flat on the back, pushing with one hand; which one goes by their number
+//     KeelMotion bent = keel_gets_breath_back(ava, 6000);         // hands on the knees, for so many milliseconds
+//
+// Both are done by this person's own body. How deep and how often they breathe comes of what they have just done, so let them run
+// first; what they do here does not rest them, so say ava.rests(6000) as well.
+
+// From about 3.7 seconds taking it easy, as young adults do, to 2.1 flat out.
+export KeelMotion keel_gets_up(KeelAthlete who, KeelEffort effort) {
+    int hurry = m_clamp((keel_share_of(effort) - 400) * 1000 / 600, 0, 1000);
+    int lasts = EASY_UP - (EASY_UP - HURRY_UP) * hurry / 1000;
+    int hand = LEFT_SIDE;
+    if (keel_number_of(who) % 2 == 1) { hand = RIGHT_SIDE; }
+    return keel_breathing(who, up_off_the_back(who.body(), hand, lasts));
+}
+// They bend over, stay there for that long, and stand up again.
+export KeelMotion keel_gets_breath_back(KeelAthlete who, int ms) {
+    int stays = m_clamp(ms, 0, 60000);
+    return keel_breathing(who, hands_on_knees(who.body(), stays, keel_how_full(who, stays + HANDS_GO * 2)));
+}

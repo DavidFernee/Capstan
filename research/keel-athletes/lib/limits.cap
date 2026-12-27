@@ -75,6 +75,10 @@ export List<BodyRod> body_rods_of(Physique b,Rig r){List<BodyRod> l=new List<Bod
     for(int s=0;s<2;s+=1){At_ u=r.upper[s];l.push(new BodyRod{a:u.put(0,-r.arm/4,0),b:r.fore[s].o,rad:h*23/1000*w/1000});l.push(new BodyRod{a:r.fore[s].o,b:r.hand[s].o,rad:h*18/1000*w/1000});l.push(new BodyRod{a:r.hand[s].o,b:r.hand[s].put(0,-h*(80-r.grip[s*3]*40/1000)/1000,0),rad:h*10/1000});
         At_ t=r.thigh[s];l.push(new BodyRod{a:t.put(0,-r.leg/4,0),b:t.put(0,-r.leg*95/100,0),rad:h*36/1000*w/1000});At_ k=r.shin[s];l.push(new BodyRod{a:k.put(0,-r.shank/10,0),b:k.put(0,-r.shank*95/100,0),rad:h*25/1000*w/1000});l.push(new BodyRod{a:r.foot[s].put(0,-h*22/1000,-h*20/1000),b:r.foot[s].put(0,-h*26/1000,h*90/1000),rad:h*18/1000});}
     return l;}
+// The two bones somebody sits on, with the flesh under them pressed flat.
+export BodyRod seat_of(Physique b,Rig r){int h=b.tall*PER_MM;return new BodyRod{a:r.pelvis.put(-h*40/1000,-h*25/1000,-h*18/1000),b:r.pelvis.put(h*40/1000,-h*25/1000,-h*18/1000),rad:h*36/1000*thick_(b)/1000};}
+// How thick somebody is for their height, 1000 for a body mass index of 23: the rods of lib/limits grow by the same.
+export int thick_(Physique b){int bmi=b.weight*1000000/(b.tall*b.tall/1000)/1000;return whole_root_(m_clamp(bmi,16,40)*1000000/23);}
 // How far apart two rods' middles are at their nearest, 1/32 mm.
 export int rods_apart_(P3 a,P3 b,P3 c,P3 d){P3 u=less(b,a);P3 v=less(d,c);P3 w=less(a,c);int uu=m_max((u.x*u.x+u.y*u.y+u.z*u.z)>>8,1);int vv=m_max((v.x*v.x+v.y*v.y+v.z*v.z)>>8,1);int uv=(u.x*v.x+u.y*v.y+u.z*v.z)>>8;int uw=(u.x*w.x+u.y*w.y+u.z*w.z)>>8;int vw=(v.x*w.x+v.y*w.y+v.z*w.z)>>8;
     int det=uu*vv-uv*uv;int s=0;if(det>uu*vv/1024&&det>0){s=m_clamp((uv*vw-vv*uw)/m_max(det>>10,1),0,1024);}

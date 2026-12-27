@@ -36,8 +36,6 @@ export int wrist_down_(Physique b){return b.tall*PER_MM*WRIST_HIGH/1000;}
 export void sole_down_(Stance p,int s,int out){int a=1-2*s;p.foot(s,a*(whole_sine(out)>>10),0,whole_cosine(out)>>10);}
 // How far above the floor the underside of one rod is.
 export int under_of_(Physique b,List<BodyRod> l,int i){return m_min(l[i].a.y,l[i].b.y)-l[i].rad;}
-// The two bones somebody sits on, with the flesh under them pressed flat.
-export BodyRod seat_of(Physique b,Rig r){int h=b.tall*PER_MM;return new BodyRod{a:r.pelvis.put(-h*40/1000,-h*25/1000,-h*18/1000),b:r.pelvis.put(h*40/1000,-h*25/1000,-h*18/1000),rad:h*36/1000*thick_(b)/1000};}
 // The lowest of a body, 1/32 mm, and which part it is.
 export struct Lowest_ { int y;int part;P3 at_; }
 export Lowest_ lowest_of_(Physique b,Rig r){List<BodyRod> l=body_rods_of(b,r);Lowest_ low=new Lowest_{y:1<<40,part:0,at_:r.pelvis.o};
@@ -66,7 +64,5 @@ export List<P3> rests_on(Physique b,Rig r){List<P3> on=new List<P3>();BodyRod se
 export int off_balance_(Physique b,Rig r){List<P3> on=rests_on(b,r);if(on.len()==0){return 9999;}P3 mid=weight_middle_(b,r,new List<P3>(),0);int worst=-(1<<40);
     for(int d=0;d<360;d+=5){int x=whole_sine(d)>>10;int z=whole_cosine(d)>>10;int most=-(1<<40);for(int i=0;i<on.len();i+=1){most=m_max(most,(on[i].x*x+on[i].z*z)>>10);}worst=m_max(worst,((mid.x*x+mid.z*z)>>10)-most);}
     return worst/PER_MM;}
-// How thick somebody is for their height, 1000 for a body mass index of 23: the rods of lib/limits grow by the same.
-export int thick_(Physique b){int bmi=b.weight*1000000/(b.tall*b.tall/1000)/1000;return whole_root_(m_clamp(bmi,16,40)*1000000/23);}
 // What `part` of the way from the first to the second: how far somebody goes who is as supple as this, 0 to 1000.
 export int as_supple_(Physique b,int stiff,int free){return stiff+(free-stiff)*b.supple/1000;}
