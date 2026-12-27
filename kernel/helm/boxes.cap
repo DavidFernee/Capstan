@@ -1,0 +1,268 @@
+// Schooner: what the kernels of different processor cores tell each other (docs/schooner/RFC-schooner-cores.md section 4).
+//
+// Each core has boxes that it alone writes and all others read: kernel/helm/home.cap checks that, and lib/hol/home.cap proves
+// what follows. No program has them in its map. Here is what lies in them, a page of 512 words each:
+//
+//     page I                  what program I, which runs on this core, asks of a service on another
+//     page ANSWERS + I        what a service on this core answers program I, which runs on another
+//     page STARTED            1 when this core's programs are in place
+//     pages from PLAN on      the plan that this kernel starts
+//
+// Word 0 of a question or an answer is its number, and is written last. A program waits for its answer before it asks again, so
+// what lies there does not change while the other core reads it: the number is new only when the rest is written.
+//
+// The kernel of the service's core does what is asked in its own records, in the name of the thread that the program has there.
+// All cores start the same plan, so those records say what the plan says, and neither the right to ask nor the badge comes
+// from the box. The numbers there are looked at as if a stranger had written them.
+import "calls.cap";
+import "machine.cap";
+import "objects.cap";
+import "plan.cap";
+
+const int BOX_PAGE = 512;               // words
+const int ANSWERS = 32;
+const int STARTED = 47;
+export const int BOX_SPOKEN = 24065;       // a word that the kernel leaves to the system that is built on it
+const int PLAN = 48;
+const int BOXES_END = 64;
+const int SLOT = 1;                     // of a question
+const int CALLS = 2;
+const int WAITS = 3;
+const int RESULT = 1;                   // of an answer
+const int HAS_MESSAGE = 2;
+const int BADGE = 3;
+const int COUNT = 4;                    // of both
+const int WORDS = 5;
+const int PATIENCE = 500;               // in steps of 10 milliseconds: how long to wait for another core to start
+const int MIXER = 18014398509481951;    // a prime below 2 to the 54th
+
+export struct Boxes {
+    int core;                   // this one
+    List<int> runs_on;          // the core of each program
+    List<int> served_on;        // the core of the program behind each door, or -1
+    List<int> asked;            // the number of each program's last question
+    List<int> waits_for;        // the core whose answer it waits for, or -1
+    List<int> taken;            // the number of the last question of each program that this core has seen
+    List<bool> open;            // whether that is still to be answered
+}
+
+export Boxes boxes_of(Plan p, int core) {
+    int n = p.programs.len();
+    Boxes b = new Boxes{
+        core: core, runs_on: new List<int>(), served_on: new List<int>(PLAN_DOORS, -1), asked: new List<int>(n, 0), waits_for: new List<int>(n, -1), taken: new List<int>(n, 0),
+        open: new List<bool>(n, false)
+    };
+    for (int i = 0; i < n; i += 1) {
+        b.runs_on.push(p.programs[i].core);
+        for (int d = 0; d < PLAN_DOORS; d += 1) { if (server_of(door_at(d)) == p.programs[i].role) { b.served_on[d] = p.programs[i].core; } }
+    }
+    return b;
+}
+
+// Whether what lies behind this slot of a program's table is served on another core.
+export bool is_elsewhere(Boxes b, int slot) { return slot >= 0 && slot < PLAN_DOORS && b.served_on[slot] >= 0 && b.served_on[slot] != b.core; }
+
+// ---- The program's core ----
+
+// Ask for program `i`, which may, and rests from now on.
+export void ask_elsewhere(Boxes b, int i, int slot, List<int> words, bool call, bool wait) {
+    int at = i * BOX_PAGE;
+    for (int w = 0; w < words.len(); w += 1) { machine_set_box(at + WORDS + w, words[w]); }
+    machine_set_box(at + SLOT, slot);
+    machine_set_box(at + CALLS, flag(call));
+    machine_set_box(at + WAITS, flag(wait));
+    machine_set_box(at + COUNT, words.len());
+    b.asked[i] += 1;
+    machine_set_box(at, b.asked[i]);
+    b.waits_for[i] = b.served_on[slot];
+}
+
+int flag(bool set) {
+    if (set) { return 1; }
+    return 0;
+}
+
+// Whether program `i` has its answer, in `t`: how it ended, and the message if there is one.
+export bool has_answer(Boxes b, int i, Answer t) {
+    int from = b.waits_for[i];
+    int at = (ANSWERS + i) * BOX_PAGE;
+    if (from < 0 || machine_box(from, at) != b.asked[i]) { return false; }
+    b.waits_for[i] = -1;
+    t.result = machine_box(from, at + RESULT);
+    t.asker = machine_box(from, at + BADGE);
+    t.message = machine_box(from, at + HAS_MESSAGE) == 1;
+    t.count = machine_box(from, at + COUNT);
+    if (t.count < 0 || t.count > OBJ_WORDS) { t.count = 0; }
+    for (int w = 0; w < t.count; w += 1) { t.words[w] = machine_box(from, at + WORDS + w); }
+    return true;
+}
+
+export struct Answer { int result; int asker; bool message; int count; List<int> words; }
+
+export Answer new_answer() { return new Answer{result: 0, asker: 0, message: false, count: 0, words: new List<int>(OBJ_WORDS, 0)}; }
+
+// ---- The service's core ----
+
+// Look once at what the programs of other cores ask of services here, and at what has been answered.
+export void serve_elsewhere(Boxes b, Started s, Desk d) {
+    for (int i = 0; i < b.runs_on.len(); i += 1) {
+        if (b.runs_on[i] == b.core) { continue; }
+        if (b.open[i]) {
+            if (runnable(s.kernel, s.threads[i])) {
+                b.open[i] = false;
+                answer(b, s.kernel, s.threads[i], i, said(s.kernel.pages[s.threads[i]].result), true);
+            }
+            continue;
+        }
+        int number = machine_box(b.runs_on[i], i * BOX_PAGE);
+        if (number == b.taken[i]) { continue; }
+        b.taken[i] = number;
+        take(b, s, d, i);
+    }
+}
+
+// Do what program `i` of another core asks, if it asks this one.
+void take(Boxes b, Started s, Desk d, int i) {
+    int from = b.runs_on[i];
+    int at = i * BOX_PAGE;
+    int slot = machine_box(from, at + SLOT);
+    if (slot < 0 || slot >= PLAN_DOORS || b.served_on[slot] != b.core) { return; }
+    int count = machine_box(from, at + COUNT);
+    KResult r = KResult.BadArgument;
+    if (count >= 0 && count <= OBJ_WORDS) {
+        List<int> words = d.messages[count];
+        for (int w = 0; w < count; w += 1) { words[w] = machine_box(from, at + WORDS + w); }
+        r = k_send(s.kernel, s.threads[i], slot, words, d.no_caps, machine_box(from, at + CALLS) == 1, machine_box(from, at + WAITS) == 1);
+    }
+    if (r == KResult.Blocked) { b.open[i] = true; } else { answer(b, s.kernel, s.threads[i], i, said(r), false); }
+}
+
+void answer(Boxes b, Kernel k, int thread, int i, int result, bool message) {
+    int at = (ANSWERS + i) * BOX_PAGE;
+    ObjPage t = k.pages[thread];
+    int count = 0;
+    if (message) { count = t.count; }
+    for (int w = 0; w < count; w += 1) { machine_set_box(at + WORDS + w, t.words[w]); }
+    machine_set_box(at + RESULT, result);
+    machine_set_box(at + HAS_MESSAGE, flag(message));
+    machine_set_box(at + BADGE, t.badge);
+    machine_set_box(at + COUNT, count);
+    machine_set_box(at, b.taken[i]);
+}
+
+// ---- The start ----
+
+// All that a plan says, and which programs are to be started, in numbers. Two plans have the same only if they are the same.
+List<int> plan_words(Plan p, List<string> images) {
+    List<int> w = new List<int>();
+    w.push(edition_number(p.edition));
+    w.push(flag(p.balances));
+    w.push(p.chip);
+    w.push(p.safety_time);
+    w.push(p.control_time);
+    w.push(p.planning_time);
+    w.push(p.network_time);
+    w.push(p.front_time);
+    w.push(p.programs.len());
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        PlanProgram g = p.programs[i];
+        w.push(role_number(g.role));
+        w.push(g.budget);
+        w.push(g.period);
+        w.push(g.memory);
+        w.push(g.screen);
+        w.push(g.window);
+        w.push(g.core);
+    }
+    w.push(p.links.len());
+    for (int i = 0; i < p.links.len(); i += 1) {
+        w.push(p.links[i].program);
+        w.push(door_number(p.links[i].door));
+    }
+    w.push(p.areas.len());
+    for (int i = 0; i < p.areas.len(); i += 1) {
+        w.push(p.areas[i].program);
+        w.push(p.areas[i].owner);
+        w.push(p.areas[i].blocks);
+    }
+    w.push(p.sites.len());
+    for (int i = 0; i < p.sites.len(); i += 1) {
+        w.push(p.sites[i].program);
+        w.push(p.sites[i].name.len());
+        for (int k = 0; k < p.sites[i].name.len(); k += 1) { w.push(p.sites[i].name.at(k)); }
+    }
+    for (int i = 0; i < images.len(); i += 1) {
+        w.push(images[i].len());
+        w.push(mixed(images[i]));
+    }
+    return w;
+}
+
+// A number that two builds of a program do not share but by a rare chance. It finds a mistake, not an attack: whoever can choose
+// what a machine starts from needs none.
+int mixed(string image) {
+    int out = 1;
+    for (int i = 0; i < image.len(); i += 1) { out = (out * 257 + image.at(i)) % MIXER; }
+    return out;
+}
+
+int edition_number(Edition e) {
+    match (e) {
+        case Devices { return 0; }
+        case Television { return 1; }
+        case Robot { return 2; }
+    }
+}
+
+int role_number(Role role) {
+    match (role) {
+        case MotionGate { return 0; }
+        case MotorDriver { return 1; }
+        case JointSensors { return 2; }
+        case ResetControl { return 3; }
+        case StopController { return 4; }
+        case Controller { return 5; }
+        case Planner { return 6; }
+        case Agent { return 7; }
+        case Network { return 8; }
+        case Screen { return 9; }
+        case Storage { return 10; }
+        case App { return 11; }
+        case NetworkCard { return 12; }
+    }
+}
+
+// Wait until every other core has written to this word, and say whether they have.
+bool all_said(int cores, int word) {
+    int began = machine_clock();
+    for (int core = 0; core < cores; core += 1) {
+        while (machine_box(core, word) == 0) {
+            if ((machine_clock() - began) / machine_clock_rate() >= PATIENCE) { return false; }
+            machine_rest(100);
+        }
+    }
+    return true;
+}
+
+// Whether the kernels of all cores start this plan with these programs, or why not. What one of them takes from its own plan
+// about a program that another runs is only true if they do.
+export string cores_fault_now(Plan p, List<string> images, int cores) {
+    if (cores == 1) { return ""; }
+    List<int> mine = plan_words(p, images);
+    if (mine.len() + 1 > (BOXES_END - PLAN) * BOX_PAGE) { return "the plan is too long for several cores"; }
+    for (int i = 0; i < mine.len(); i += 1) { machine_set_box(PLAN * BOX_PAGE + 1 + i, mine[i]); }
+    machine_set_box(PLAN * BOX_PAGE, mine.len());
+    if (!all_said(cores, PLAN * BOX_PAGE)) { return "another core does not start"; }
+    for (int core = 0; core < cores; core += 1) {
+        if (machine_box(core, PLAN * BOX_PAGE) != mine.len()) { return "another core has another plan"; }
+        for (int i = 0; i < mine.len(); i += 1) { if (machine_box(core, PLAN * BOX_PAGE + 1 + i) != mine[i]) { return "another core has another plan"; } }
+    }
+    return "";
+}
+
+// This core's programs are in place. Whether those of all others are too.
+export bool all_in_place(int cores) {
+    if (cores == 1) { return true; }
+    machine_set_box(STARTED * BOX_PAGE, 1);
+    return all_said(cores, STARTED * BOX_PAGE);
+}

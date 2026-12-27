@@ -101,12 +101,15 @@ def ask_monitor(path, line):
         return answer()
 
 
-def turn_on(path, place):
-    """Let the device at this place of the bus do everything, before the kernel starts, and then let the machine run."""
+def turn_on(path, place, monitor):
+    """Let the device at this place of the bus do everything, before the kernel starts, and then let the machine run. Returns what
+    `commands_of` says between the two."""
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(10)
         s.connect(path)
         for packet in (b"Qqemu.PhyMemMode:1", b"M%x,2:0700" % (CONFIG + (place << 15) + 4), b"D"):
+            if packet == b"D":
+                before = commands_of(monitor)
             s.sendall(b"$%s#%02x" % (packet, sum(packet) & 255))
             answer = b""
             while not answer.endswith(b"$OK#9a"):
@@ -115,6 +118,7 @@ def turn_on(path, place):
                     sys.exit("QEMU did not turn the device on: %r" % answer)
                 answer += more
             s.sendall(b"+")
+    return before
 
 
 def commands_of(monitor):
@@ -151,8 +155,7 @@ def start(board, kernel, tmp):
         end = time.time() + LONGEST
         while not os.path.exists(debugger) and time.time() < end:
             time.sleep(0.05)
-        turn_on(debugger, 3)
-        before = commands_of(monitor)
+        before = turn_on(debugger, 3, monitor)
         while machine.poll() is None and time.time() < end:
             if bus is None and "stack says address" in said():
                 bus = commands_of(monitor)

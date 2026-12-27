@@ -1,0 +1,114 @@
+// Programs on two processor cores that ask each other (docs/schooner/RFC-schooner-cores.md section 4): tests/helm/across.py builds this
+// twice, once for each core, and boots both as one image. Each core has a service, an honest program that uses both services,
+// and one that means harm.
+import "helm/boxes.cap";
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+
+const int END = 30000000;               // microseconds, at most
+const int QUIET = 1000000;              // this long without a question from the other core, and it has no more
+const int APART = 300000;               // between what the cores say if nothing starts: they have one serial line
+const int ASKER = 3;                    // the honest program of the first core; the one before it is on the second
+const int PLANNING_TIME = 5000;
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(),
+        chip: 0, safety_time: 100, control_time: 100, planning_time: PLANNING_TIME, network_time: 4800, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 1});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0});
+    for (int i = 2; i < 4; i += 1) {
+        p.links.push(new PlanLink{program: i, door: Door.Ask});
+        p.links.push(new PlanLink{program: i, door: Door.Internet});
+        p.sites.push(new PlanSite{program: i, name: "news.example"});
+    }
+    p.links.push(new PlanLink{program: 4, door: Door.Ask});
+    return p;
+}
+
+// The text without the end of its line.
+string line(string text) {
+    if (text.len() > 0 && text.at(text.len() - 1) == 10) { return text.slice(0, text.len() - 1); }
+    return text;
+}
+
+// What the programs of this core say, kept until its turn.
+List<string> watch(Live l) {
+    List<string> heard = new List<string>();
+    int heard_last = 0;
+    int questions = 0;
+    while (live_time(l) < END && live_time(l) < heard_last + QUIET) {
+        int i = live_until(l, live_time(l) + 10000);
+        int now = 0;
+        for (int k = 0; k < l.boxes.taken.len(); k += 1) { now += l.boxes.taken[k] + l.boxes.asked[k]; }
+        if (now != questions || (l.ended[ASKER - machine_core()] == STILL_RUNNING)) { heard_last = live_time(l); }
+        questions = now;
+        if (i < 0) { continue; }
+        Running r = live_program(l, i);
+        if (register_of(r, REG_RAX) == ASK_PRINT) { heard.push(line(program_text(r.loaded, register_of(r, REG_RDI)))); }
+        set_register(r, REG_RAX, 0);
+    }
+    for (int i = 0; i < l.ended.len(); i += 1) { if (l.ended[i] != STILL_RUNNING) { heard.push("program " + int_to_str(i) + " ended: " + int_to_str(l.ended[i]) + ""); } }
+    int missed = 0;
+    for (int i = 0; i < l.here.len(); i += 1) { if (l.here[i] >= 0) { missed += sched_context(l.system.schedule, l.domains[i], l.threads[i]).missed; } }
+    heard.push("core " + int_to_str(machine_core()) + ": " + int_to_str(missed) + " missed, late by " + int_to_str(l.latest) + " at most");
+    return heard;
+}
+
+const int ASK_PRINT = 1;
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, machine_core())) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+void pause(int microseconds) {
+    int from = machine_clock();
+    while ((machine_clock() - from) * 10000 / machine_clock_rate() < microseconds) { machine_rest(1000); }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    for (int i = 0; i < 2; i += 1) { images.push(across_service_image()); }
+    for (int i = 0; i < 2; i += 1) { images.push(across_asker_image()); }
+    for (int i = 0; i < 2; i += 1) { images.push(across_hostile_image()); }
+    if (let system = started(p)) {
+        match (start_planned(p, images)) {
+            case Programs(programs) {
+                Live l = live_new(system, p, programs);
+                List<string> heard = watch(l);
+                while (machine_core() == 0 && machine_box(1, BOX_SPOKEN) == 0 && live_time(l) < 2 * END) { machine_rest(1000); }
+                for (int i = 0; i < heard.len(); i += 1) { println(heard[i]); }
+                flush();
+                machine_set_box(BOX_SPOKEN, 1);
+                if (machine_core() == 0) { println("across image: done"); }
+                return 0;
+            }
+            case Not(why) {
+                pause(APART * (machine_cores() - machine_core()));
+                println("core " + int_to_str(machine_core()) + ": " + int_to_str(count(system)) + " programs did not start: " + why);
+                flush();
+                pause(APART * machine_cores() * machine_core());        // the first core that ends turns the machine off
+            }
+        }
+    }
+    return 1;
+}

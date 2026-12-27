@@ -11,11 +11,11 @@ Machine machine() { return new Machine{processor: Processor.X86, kernel_first: 0
 // The smallest robot that starts: gate, driver, sensors, reset, and the network beside them.
 Plan robot() {
     List<PlanProgram> programs = new List<PlanProgram>();
-    programs.push(new PlanProgram{role: Role.MotionGate, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
-    programs.push(new PlanProgram{role: Role.MotorDriver, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
-    programs.push(new PlanProgram{role: Role.JointSensors, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
-    programs.push(new PlanProgram{role: Role.ResetControl, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
-    programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
+    programs.push(new PlanProgram{role: Role.MotionGate, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    programs.push(new PlanProgram{role: Role.MotorDriver, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    programs.push(new PlanProgram{role: Role.JointSensors, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    programs.push(new PlanProgram{role: Role.ResetControl, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
     List<PlanLink> links = new List<PlanLink>();
     links.push(new PlanLink{program: 0, door: Door.Motors});
     links.push(new PlanLink{program: 2, door: Door.Sense});
@@ -43,7 +43,7 @@ List<Image> images_for(int programs, int odd, Use use, int first, int pages) {
 // What system_spaces says of the robot with these images and this many random numbers, and for each
 // program how many of its parts are registers.
 string answer(List<Image> images, int chance) {
-    match (plan_start(robot())) {
+    match (plan_start(robot(), 0)) {
         case Refused(why) { return "no system: " + why; }
         case Running(s) {
             match (system_spaces(s, images, machine(), MOTORS, new List<int>(chance, 5))) {
@@ -87,12 +87,12 @@ test "a program without an image, or without chance for the registers, stops the
 // A system without a motor driver still keeps the motors' page from everyone.
 test "a television's programs cannot hold the motors' registers either" {
     List<PlanProgram> programs = new List<PlanProgram>();
-    programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
+    programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
     Plan p = new Plan{
         edition: Edition.Television, balances: false, programs: programs, links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
-    match (plan_start(p)) {
+    match (plan_start(p, 0)) {
         case Refused(why) { assert(why == ""); }
         case Running(s) {
             string said = "";

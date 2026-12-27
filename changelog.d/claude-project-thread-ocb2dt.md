@@ -70,9 +70,12 @@
 - HOL: `lib/hol/front_time.cap` proves that every program keeps its own time, whoever is in front. The proof is about the
   scheduler's source, which `tools/hol_sched_check.py` compares with the text that it is about.
 - Schooner: more than one processor core, with a whole kernel on each (`docs/schooner/RFC-schooner-cores.md`). Two cores work at the same
-  time on QEMU's ARM board, each with its own kernel, memory and programs (`tests/helm/cores.py`). They cannot send each other messages yet.
+  time on QEMU's ARM board, each with its own kernel, memory and programs (`tests/helm/cores.py`). A plan names the core of
+  each program, and one can ask a service on another core (`kernel/helm/boxes.cap`, `tests/helm/across.py`). A robot's moving programs share
+  their core with nothing else. Kernels that start different plans start nothing.
 - `capstanc native --kernel --arm64 --core=K/N/GIB` makes the kernel for one core of several; `scripts/join-cores.py` joins them into one file.
-- HOL: `lib/hol/home.cap` proves that every page in a kernel's own map is a device's or lies in its core's part of memory.
+- HOL: `lib/hol/home.cap` proves that every page in a kernel's own map is a device's, lies in its core's part of memory, or is one of
+  the boxes in which a core tells the others something, and that each of those has one core that writes it.
 - Schooner: a plan names each site that a program may reach, by its whole name, and one program alone has the network card
   (`docs/schooner/RFC-schooner-network-plan.md`). Real frames go out and come back on QEMU's ARM board (`tests/helm/network.py`), with a card that
   cannot reach memory by itself; every other device on the bus is off. There are no network protocols yet.

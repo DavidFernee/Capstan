@@ -13,7 +13,8 @@ WORLD:
   - wl, wn: how many words the copy has, and should have;
   - cs ce ga cx sg ls ds: the pages HOME_CODE to HOME_DATA, counted from the first address, and de the page where what this
     kernel may use ends;
-  - dv, ve: home_devices and home_devices_end.
+  - dv, ve: home_devices and home_devices_end;
+  - bo: the page where this core's boxes are, HOME_BOXES; bx c: where those of core c are (home_boxes); nc: how many cores have boxes.
 
 What an entry lets the kernel or a program do is worked out here from the constants of the source, for both
 processors, and given to the theorems as HOME_WRITES and HOME_RUNS: the uses whose pages the kernel can write,
@@ -43,9 +44,9 @@ SPACE = "kernel/helm/space.cap"
 START = "kernel/helm/start.cap"
 COMPILER = "compiler/native_schooner.cap"
 OUTPUT = "lib/hol/home_check.cap"
-WORLD = "en pg mk lt ta lv md nt es bl st sh wl wn cs ce ga cx sg ls ds de dv ve"
+WORLD = "en pg mk lt ta lv md nt es bl st sh wl wn cs ce ga cx sg ls ds de dv ve bo bx nc"
 PLACES = {"HOME_CODE": "cs", "HOME_CODE_END": "ce", "HOME_GATES": "ga", "HOME_CONTEXT": "cx", "HOME_SEGMENTS": "sg", "HOME_LAST_STACK": "ls",
-          "HOME_DATA": "ds"}
+          "HOME_DATA": "ds", "HOME_BOXES": "bo"}
 NAMES = {"HOME_TABLES": "nt", "SPACE_ENTRIES": "es", "HOME_BLOCK": "bl", "HOME_START": "st"}
 MEMORY = ("field", ("name", "home"), "memory")
 MOST = ("field", ("name", "home"), "most")
@@ -57,7 +58,10 @@ ENTER = '    if (!home_safe(home_map(this_machine(1).processor))) { return Begun
 # What makes `memory` and `most` the bounds of this kernel's part of the memory, and of no other core's: where the compiler puts
 # everything, where it lets the memory end, and what it tells the check.
 SHARING = [
-    ("home", "Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), words: new List<int>()};"),
+    ("home", "    int cores = machine_cores();\n    if (cores == 1) { cores = 0; }\n    Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), "
+             "start: memory_first() - machine_core() * machine_share(), cores: cores, words: new List<int>()};\n"),
+    ("home", "int home_boxes(Home home, int core) { return home.start + core * home.most + HOME_BOXES; }\n"),
+    ("compiler", "    } else if (name == \"machine_core\") {\n        mov_ri(g, RAX, g.c.share.core);\n    } else if (name == \"machine_cores\") {\n        mov_ri(g, RAX, g.c.share.cores);\n"),
     ("compiler", "        mov_ri(g, RAX, ram(g) / 4096);\n    } else if (name == \"machine_share\") {\n        mov_ri(g, RAX, most_memory(g) / 4096);\n"),
     ("compiler", "    if (g.c.share.cores > 1) { return share_bytes(g); }\n    if (g.hosts) { return NK_MOST_MEMORY; }\n    return NK_MAPPED;\n"),
     ("arm", "    if (g.arm) { return NK_ARM_RAM + g.c.share.core * share_bytes(g); }\n    return 0;\n"),
@@ -114,6 +118,8 @@ class Home(Maps):
             return ("int", "wn")
         if e == ("call", ("field", ("field", name("home"), "words"), "len"), []):
             return ("int", "wl")
+        if e == ("field", name("home"), "cores"):
+            return ("int", "nc")
         if e[0] == "bin" and e[1] == "%" and e[3] == name("HOME_BLOCK"):
             return ("int", f"(md {self.number(e[2], env)})")
         if e[0] == "bin" and e[1] == "+":
@@ -135,6 +141,8 @@ class Home(Maps):
                 return ("int", f"(lv {self.number(args[0], env)})")
             if called == "home_word" and len(args) == 3 and args[0] == name("home"):
                 return ("int", f"(en (ta {self.table(args[1], env)}) {self.number(args[2], env)})")
+            if called == "home_boxes" and len(args) == 2 and args[0] == name("home"):
+                return ("int", f"(bx {self.number(args[1], env)})")
             if called in ("home_devices", "home_devices_end") and args == [("field", name("home"), "processor")]:
                 return ("int", "dv" if called == "home_devices" else "ve")
         if e[0] == "name" and (e[1] in env):
@@ -194,7 +202,7 @@ def meanings(home):
     for on in ("X86", "Arm"):
         for use in home.uses:
             b = bits(home, "home_bits", {"on": on, "use": use})
-            large = use in ("Block", "Device")
+            large = use in ("Block", "Boxes", "Device")
             if b & page_mask or not b & 1:
                 raise Refused(f"{on}, {use}: the bits reach into the page's number, or lead nowhere")
             if on == "X86":
@@ -219,14 +227,20 @@ def layout(home):
         raise Refused("the map does not start from the first of four tables")
     if any(home.level(t) not in (1, 2, 3, 4) for t in range(c["HOME_TABLES"])):
         raise Refused("a table at no level")
-    # On ARM a kernel for a later core begins up to 7 parts of 8 GiB further on. Of these only `de` and `memory` change.
-    for on, memory, most in [("X86", 0, m) for m in SHARES] + [("Arm", GIB * (1 + n), m) for n in (0, 1, 56) for m in SHARES]:
+    # On ARM a kernel for a later core begins up to 7 parts of 8 GiB further on. Of these only `de`, `memory` and the boxes change.
+    for on, begin, core, most in [("X86", 0, 0, m) for m in SHARES] + [("Arm", GIB, n, m) for n in range(8) for m in SHARES]:
+        memory = begin + core * most
         at = {short: memory + c[long] for long, short in PLACES.items()}
         first, end = memory + c["HOME_FIRST"], memory + c["HOME_FIRST"] + c["HOME_TABLES"]
         dv, ve = (bits(home, f, {"on": on}) for f in ("home_devices", "home_devices_end"))
-        order = [ve, at["cs"], at["ce"], at["ga"], at["ga"] + 1, at["cx"], at["cx"] + 1, at["sg"], at["sg"] + 1, at["ls"], at["ls"] + 1, first, end, at["ds"], memory + most]
+        order = [ve, at["bo"], at["bo"] + c["HOME_BLOCK"], at["cs"], at["ce"], at["ga"], at["ga"] + 1, at["cx"], at["cx"] + 1, at["sg"], at["sg"] + 1, at["ls"], at["ls"] + 1, first, end, at["ds"], memory + most]
         if order != sorted(order) or dv > ve or memory + most > bit(35):
             raise Refused(f"{on}: two parts of memory overlap")
+        for other in range(8 if on == "Arm" else 0):
+            boxes = begin + other * most + c["HOME_BOXES"]
+            apart = boxes + c["HOME_BLOCK"] <= at["bo"] or memory + most <= boxes
+            if not (ve <= boxes and boxes + c["HOME_BLOCK"] <= bit(35) and (boxes == at["bo"] if other == core else apart)):
+                raise Refused(f"{on}: another core's boxes lie in this one's memory")
 
 
 def no_other_way(root, home):
@@ -255,6 +269,8 @@ def no_other_way(root, home):
     if numbers["NK_LOWER"] + numbers["NK_LOWER_PAGES"] * 4096 > numbers["NX_DATA_BASE"] or numbers["NK_REGION"] < numbers["NK_STACK_TOP"]:
         raise Refused(f"{COMPILER}: the kernel's heap or the pages for programs reach into the kernel's own data or stack")
     arm = open(os.path.join(root, "compiler/native_schooner_arm.cap")).read()
+    if int(re.search(r"^const int NK_BOXES = (\d+);", arm, re.M).group(1)) != c["HOME_BOXES"] * 4096:
+        raise Refused(f"{COMPILER} puts the cores' boxes somewhere else")
     for where, text in SHARING:
         if {"home": home_text(root), "compiler": compiler, "arm": arm}[where].count(text) != 1:
             raise Refused("a kernel's part of the memory is worked out in another way than was read: " + text.strip().split("\n")[0])
