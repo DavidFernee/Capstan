@@ -9,7 +9,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from meshoptimizer._loader import lib
-SKIN, NAIL, EYE, HAIR, CLOTH, OTHER = 30, 31, 32, 33, 34, 35; WANT = {1: 13000, 4: 6500, 3: 5000, 2: 500, 11: 2600}          # triangles kept, by Keel's name for the stuff
+SKIN, NAIL, EYE, HAIR, CLOTH, OTHER = 30, 31, 32, 33, 34, 35; WANT = {1: 13000, 4: 6500, 3: 5000, 2: 500, 11: 2600, 9: 2400, 5: 500}          # triangles kept, by Keel's name for the stuff
 def joined(f, places, size):                                                                # corners closer than `size` in all the places given are made one
     u, q = np.unique(f, return_inverse=True); _, first, back = np.unique(np.round(places[u] / size).astype(np.int64), axis=0, return_index=True, return_inverse=True); f = u[first[back.ravel()][q.reshape(-1, 3)]]
     return np.unique(f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])], axis=0)
@@ -120,6 +120,16 @@ def over(skin, cloth, f, poses, by=2.5):
         for k in range(3): np.add.at(n, g[:, k], a)
         n = n[skin]; n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; d, k = cKDTree(p[skin]).query(p[cloth], 4, distance_upper_bound=30.); ok = np.isfinite(d).all(1); k = np.where(np.isfinite(d), k, 0); m = n[k].mean(1); m /= np.maximum(np.linalg.norm(m, axis=1), 1e-9)[:, None]; h = ((p[cloth][:, None] - p[skin][k]) * n[k]).sum(2).mean(1); up = np.where(ok, np.clip(by - h, 0, 25), 0); o = o.copy(); o[cloth] = np.round((p[cloth] + m * up[:, None]) * 32); out.append(o)
     return out
+def shod(sock, shoe, f, poses, by=2.):
+    """A sock goes with the shin and the foot, and a shoe with the foot alone, so at a bent ankle the one comes out through the other. What is out of a shoe's side is put back in; what stands above its opening is left."""
+    g = f[np.isin(f[:, 0], shoe)]; used = np.unique(g); out = []
+    if not len(used) or not len(sock): return poses
+    _, rim = joins(g); edge = np.zeros(len(poses[0]), bool); edge[rim] = True
+    for o in poses:
+        p = o / 32.; n = np.zeros((len(p), 3)); a = np.cross(p[g[:, 1]] - p[g[:, 0]], p[g[:, 2]] - p[g[:, 0]])
+        for k in range(3): np.add.at(n, g[:, k], a)
+        n = n[used]; n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; d, k = cKDTree(p[used]).query(p[sock], distance_upper_bound=22.); ok = np.isfinite(d); k = np.where(ok, k, 0); h = ((p[sock] - p[used][k]) * n[k]).sum(1); ok &= ~edge[used[k]] & (h > -by); q = o.copy(); q[sock[ok]] = np.round((p[sock] - n[k] * (h + by)[:, None])[ok] * 32); out.append(q)
+    return out
 def person(path):
     v, f, seats, P = written(path)
     mat = v[:, 9]; p0 = v[:, :3] / 32.; n0 = v[:, 3:6] / 16384.; print(path, len(v), len(f), {int(m): int((mat[f[:, 0]] == m).sum()) for m in np.unique(mat)}, len(P), 'poses', flush=True)
@@ -131,13 +141,17 @@ def person(path):
         # the skin beneath is given the hair's colour, so that none shows at its edge; a beard is that and nothing more
         a = cKDTree(p0[locks]).query(p0[dyed], 6)[0].max(1); mix = np.clip((9. - a) / 5., 0, 1)[:, None] * np.where(p0[dyed, 1] < mid[1] - 28, .8, 1.)[:, None]; v[dyed, 6:9] = np.round(v[dyed, 6:9] * (1 - mix) + tone * mix)
         w, F, moved = shell(v, f, P, p0, mid, locks[~beard] if (~beard).sum() > 1000 else locks, skin_); f = f[~((mat == 3) & ~brow)[f[:, 0]]]; F = F + len(v); v = np.concatenate([v, w]); f = np.concatenate([f, F]); P = [(k, np.concatenate([o, m])) for (k, o), m in zip(P, moved)]; mat = v[:, 9]; p0 = v[:, :3] / 32.; n0 = v[:, 3:6] / 16384.; brow = np.concatenate([brow, np.zeros(len(w), bool)])
+    # skin is sewn before its corners are joined loosely: the two rims at a wrist lie a millimetre apart, and joined first they ran into each other here and there, and were no rims any more
+    ours = mat[f[:, 0]] == 1; g = f[ours]; u = np.unique(g); _, first, back = np.unique(np.round(np.column_stack([p0[u], P[unlike(P)][1][u] / 32.]) * 5).astype(np.int64), axis=0, return_index=True, return_inverse=True); to = np.arange(len(v)); to[u] = u[first[back.ravel()]]; g = to[g]
+    g = g[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 0] != g[:, 2])]; g, seam = met(np.unique(g, axis=0), p0); f = np.concatenate([f[~ours], g])
     for loose, those in ((1., (mat != 3) & (mat != 4)), (5., mat == 4), (.3, (mat == 3) & ~brow), (1.5, brow)):
-        key = np.round(np.column_stack([p0 / loose, P[unlike(P)][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]
+        key = np.round(np.column_stack([p0 / loose, P[unlike(P)][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]; seam = to[seam]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = np.unique(f, axis=0); used = np.unique(f); cloth = used[(mat[used] == 4) | (mat[used] == 11)]; skin = used[mat[used] == 1]
-    ours = mat[f[:, 0]] == 1; sewn, seam = met(f[ours], p0); f = np.concatenate([f[~ours], sewn]); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
+    sewn = f[mat[f[:, 0]] == 1]; seam = np.unique(seam); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
     # only below the ribs: a reaching arm really does stretch the cloth of the armpit, which must not be evened away
     worn = np.unique(wear); low, high = np.percentile(p0[worn[mat[worn] == 4], 1], [1, 99]) if (mat[worn] == 4).any() else (0., 1.); up = np.where(mat[worn] == 4, np.clip((.62 - (p0[worn, 1] - low) / (high - low)) / .12, 0, 1), 1.)[:, None]
     for (_, o), q in zip(P, whole): q[worn] = np.round(o[worn] + (q[worn] - o[worn]) * up)
+    whole = shod(used[mat[used] == 11], used[mat[used] == 9], f, whole)
     P = [(k, o) for (k, _), o in zip(P, whole)]; v = v.copy(); v[:, :3] = whole[0]; p0 = v[:, :3] / 32.
     gone = np.zeros(len(v), bool); gone[beneath(v, f, P, skin, cloth)] = True; print('  hidden', gone.sum(), 'of', len(used)); f = f[~gone[f].all(1)]; places = np.column_stack([p0, P[unlike(P)][1] / 32., v[:, 6] / 40.]); near = np.linalg.norm(p0[f].mean(1) - mid, axis=1); care = v[:, 6] / 4096.
     for m in np.unique(mat[f[:, 0]]):

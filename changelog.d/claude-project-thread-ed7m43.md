@@ -4,4 +4,4 @@
   wakes come from the force on each blade and the weight and speed of each hull; the MCG, Hamer Hall and the Arts Centre spire stand behind.
   Sixteen different people sit in the seats, each boat is drawn from its real parts, all seven boat sheds are made all the way round from photographs of both ends, and the
   coxswains call the stroke through a headset or a megaphone. A leaning person's chin no longer follows the neck (`keel-athletes`, `lib/borne`).
-  In `keel-athletes`, a man's close suit can go over the shoulders (`SINGLET` in `lib/suit`), one that does shows the muscles under it (`lib/belly`), and `lib/fitted` keeps skin and close suits on the body in any pose.
+  In `keel-athletes`, a man's close suit can go over the shoulders (`SINGLET` in `lib/suit`), one that does shows the muscles under it (`lib/belly`), and `lib/fitted` keeps skin and close suits on the body in any pose. `lib/shod` has a rowing shoe with straps.
