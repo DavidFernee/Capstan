@@ -35,15 +35,20 @@ export bool read_down(Bank k,Tainted t){List<int> l=new List<int>();int v=0;bool
 Swift part_of_(Drawn d,Bank k,int m2,int goods,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int share=nearest_open_(d.of(OPENINGS));int at=banked(k,size,share,false);int then=at;if(size>=ROOFED){then=banked(k,size,share,true);}Swift s=swift(k.all[at],k.all[then]);int wide=q_sqrt(q_int(goods)*3/4);int long=q_div(q_int(goods),wide);
     Goods g=s.put(0,0,long,wide,fuel("goods",d.of(HEAT),d.of(FUEL),edge_speed(d.of(HEAT),d.of(GROWS)),d.of(CATCHES),5,FACES,d.of(REACH)));if(from_side){g.light_side();}else{g.light(long/3,wide/2);}if(size>=ROOFED){s.beam(6,550);}return s;}
 const int MOST_ROOMS=8;
-export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int room;int left;int now;         // left: m2 the fire has not come to yet, beyond the last wall it broke
+const int INDOORS=15;                             // m a low pressure jet cools ahead of a crew indoors, roughly (NIPV, When water goes up in smoke)
+export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int room;int left;int now;int inside;         // left: m2 the fire has not come to yet, beyond the last wall it broke
     int burning(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].burning();}return a;}
     int burnt(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].burnt();}return a;}
     int kilowatts(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].heat();}return q_to(a,1);}
     int flame_dm(){int a=0;for(int i=0;i<self.parts.len();i+=1){a=q_max(a,self.parts[i].flames());}return q_to(a,10);}
-    // The water is shared out by how much burns in each part.
-    void wet(Swift s,int litres,int all_){int here=s.burning();int each=0;s.mist=0;if(litres>0&&all_>0){int share=q_mul(qn(litres,STEP),q_div(here,all_));s.mist=share*BOILS/1000;each=share-s.mist;}for(int i=0;i<s.goods.len();i+=1){s.goods[i].hose=each;}}
-    void step(int litres){int all_=self.burning();self.now+=STEP;
-        for(int i=0;i<self.parts.len();i+=1){Swift s=self.parts[i];self.wet(s,litres,all_);s.step(STEP*Q_ONE);Goods g=s.goods[0];if(self.full[i]<0&&g.edge>=g.far()){self.full[i]=self.now;}}
+    // Crews go in from the door, `advance` millimetres a second behind their hose, and wet what is up to INDOORS ahead. How much of part i they have come to, 0 to 1:
+    int come_to(int i){if(self.inside<0){return 0;}int far=INDOORS*Q_ONE+q_mul(qn(self.d.of(ADVANCE),1000),q_int(self.inside));for(int n=0;n<i;n+=1){far-=self.parts[n].goods[0].long;}return q_clamp(q_div(far,self.parts[i].goods[0].long),0,Q_ONE);}
+    // The water is shared out by how much burns where crews have come to, and none goes on what is out already.
+    void wet_all(int litres){if(litres>0){self.inside=m_most_(self.inside,0)+STEP;}List<int> can=new List<int>();int sum=0;
+        for(int i=0;i<self.parts.len();i+=1){Goods g=self.parts[i].goods[0];int c=self.come_to(i);int left=q_max(q_mul(q_max(g.reached-g.spent,0),c)-g.out,0);if(c>=Q_ONE){left=g.alight;}can.push(left);sum+=left;}
+        for(int i=0;i<self.parts.len();i+=1){Swift s=self.parts[i];s.mist=0;s.goods[0].hose=0;if(litres>0&&sum>0){int share=q_mul(qn(litres,STEP),q_div(can[i],sum));s.mist=share*BOILS/1000;s.goods[0].hose=share-s.mist;}}}
+    void step(int litres){self.wet_all(litres);self.now+=STEP;
+        for(int i=0;i<self.parts.len();i+=1){Swift s=self.parts[i];s.step(STEP*Q_ONE);Goods g=s.goods[0];if(self.full[i]<0&&g.edge>=g.far()){self.full[i]=self.now;}}
         // the wall or door between the last room and the next gives way, if that room has burnt from end to end for as long as it holds, and still burns
         int last=self.parts.len()-1;if(self.left>0&&self.full[last]>=0&&self.now-self.full[last]>=self.d.of(WALL_HOLDS)*60&&self.parts[last].burning()>0){
             int m2=m_least_(self.room,self.left);if(self.left-m2<5||last+2>=MOST_ROOMS){m2=self.left;}self.left-=m2;self.parts.push(part_of_(self.d,self.k,m2,m2,true));self.full.push(-1);}}
@@ -51,7 +56,7 @@ export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int roo
 export Premises premises(Drawn d,Bank k){int room=m_least_(d.of(CELL),d.of(FLOOR));int left=d.of(FLOOR)-room;if(left<5){left=0;}int goods=room;
     // some fires never leave the thing they started on
     if(chance_of(d.seed,FIGURES)%1000<d.of(STAYS)){goods=m_least_(d.of(ITEM),room);left=0;}
-    Premises p=new Premises{d:d,k:k,parts:new List<Swift>(),full:new List<int>(),room:room,left:left,now:0};p.parts.push(part_of_(d,k,room,goods,false));p.full.push(-1);return p;}
+    Premises p=new Premises{d:d,k:k,parts:new List<Swift>(),full:new List<int>(),room:room,left:left,now:0,inside:-1};p.parts.push(part_of_(d,k,room,goods,false));p.full.push(-1);return p;}
 export int m_most_(int a,int b){if(a>b){return a;}return b;}
 export int m_least_(int a,int b){if(a<b){return a;}return b;}
 // How fast its edge walks, micrometres a second: area = pi (speed t)^2, and heat x area = 1 MW at t = grows.
