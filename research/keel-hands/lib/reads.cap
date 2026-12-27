@@ -10,7 +10,7 @@ export List<int> meant_for(Reading r,int hand){List<int> l=new List<int>();List<
 // What going over it has taught: for each note how hard to go for it, how far to one side to aim, how much deeper to press, how much sooner to be told, and how clear of the keys to keep.
 export struct Learnt { List<int> how;List<int> aim;List<int> deep;List<int> soon;List<int> clear_;List<int> cost;List<int> kept; }
 export Learnt nothing_learnt(Reading r,int hand){int n=hand_of_it(r,hand).len();return new Learnt{how:meant_for(r,hand),aim:new List<int>(n,0),deep:new List<int>(n,0),soon:new List<int>(n,0),clear_:new List<int>(n,0),cost:new List<int>(n,1<<30),kept:new List<int>(n*5,0)};}
-export Pianist with_learnt(Reading r,int hand,Learnt l,int into){Pianist p=at_keys(r,hand,l.how,into);List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];o.aim=l.aim[i];o.deep+=l.deep[i];o.ahead=m_clamp(o.ahead+l.soon[i],40,260);o.hover=l.clear_[i];}return p;}
+export Pianist with_learnt(Reading r,int hand,Learnt l,int into){Pianist p=at_keys(r,hand,l.how,into);List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];o.aim=l.aim[i];o.deep+=l.deep[i];o.ahead=m_clamp(o.ahead+l.soon[i]-SETS_OFF_EARLY,40,260);o.hover=l.clear_[i];}return p;}
 // What each note cost, counting its neighbours, since a finger put wrong upsets the next; what worked is kept, and the rest is put right by what was heard and felt: louder by as much as it was
 // too soft, sooner by as much as it was late, aimed to the side by as far as it was off.
 export void went_over(Pianist p,Learnt l){List<Note_> n=p.parts[0].n;int c=n.len();List<int> bad=new List<int>(c,0);List<int> brushed=new List<int>(c,0);
@@ -61,4 +61,5 @@ void differently_(Pianist q,Pianist best,int from,int to,int a,int seed){List<No
         if(w.done){o.ahead=m_clamp(o.ahead+(w.heard-w.at_)*8/10,40,280);int more=(w.want-w.hit);o.deep=m_clamp(o.deep+more*2/3,-300,1100);if(m_abs(off)>25){o.aim=m_clamp(o.aim-off/4,-160,160);}if(more>40&&o.touch>30){o.touch=m_max(o.touch*9/10,28);}if(more< -40){o.touch=m_min(o.touch*11/10+2,300);}}
         else{o.aim=m_clamp(o.aim-off*4/10,-200,200);o.ahead=m_min(o.ahead+14,280);if(m_abs(off)<70){o.deep=m_min(o.deep+140,1100);}}
         if(a>0){o.aim=m_clamp(o.aim+d1*12,-200,200);o.hover=m_clamp(o.hover+d2*70,0,600);}if(a>1){int s=(a%2*2-1)*(20+a*10);for(int j=0;j<n.len();j+=1){if(m_abs(n[j].at_-o.at_)<25){q.parts[0].where[j]=best.parts[0].where[j]+s;}}}if(a>2){o.ahead=m_clamp(o.ahead+(d3-2)*10,40,280);}}}
-const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int CLEAN_ENOUGH=140;
+const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
+const int CLEAN_ENOUGH=140;

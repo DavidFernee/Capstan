@@ -18,12 +18,12 @@ export List<Key_> fingered(List<Key_> l,int hand){
             int cost=0;int arm=0;for(int k=0;k<n;k+=1){Key_ o=l[a+k];arm+=key_at(o.midi)-lies_(hand,f[k]);if(is_black(o.midi)){if(f[k]==1){cost+=220;}if(f[k]==5){cost+=90;}}if(f[k]==4){cost+=15;}if(n>1&&f[k]==4&&is_black(o.midi)){cost+=FOURTH_UP_;}if(k>0&&f[k]+f[k-1]==7&&m_abs(f[k]-f[k-1])==1&&o.midi-l[a+k-1].midi>2){cost+=THIRD_APART_;}if(f[k]==5&&n==1){cost+=15;}if(o.given>0&&o.given!=f[k]){cost+=2000;}}arm=arm/n;
             for(int k=0;k<n;k+=1){int off=(key_at(l[a+k].midi)-lies_(hand,f[k])-arm)/10;cost+=off*off/4;if(m_abs(off)>38){cost+=(m_abs(off)-38)*60;}}
             // Is there anywhere at all the arm could be for every finger of it to reach, with a little to spare?
-            int from_=-(1<<30);int to_=1<<30;for(int k=0;k<n&&n>1;k+=1){int s=1;if(hand==1){s=-1;}int x=key_at(l[a+k].midi)-s*reach_in(f[k]);int y=key_at(l[a+k].midi)-s*reach_out(f[k]);from_=m_max(from_,m_min(x,y));to_=m_min(to_,m_max(x,y));}if(from_+TO_SPARE_>to_){cost+=(from_+TO_SPARE_-to_)*STRAINS_/10;}
+            int from_=-(1<<30);int to_=1<<30;for(int k=0;k<n&&n>1;k+=1){int s=1;if(hand==1){s=-1;}int x=key_at(l[a+k].midi)-s*gets_in(f[k]);int y=key_at(l[a+k].midi)-s*gets_out(f[k]);from_=m_max(from_,m_min(x,y));to_=m_min(to_,m_max(x,y));}if(from_+TO_SPARE_>to_){cost+=(from_+TO_SPARE_-to_)*STRAINS_/10;}
             Way_ best=new Way_{f:f,cost:1<<40,from:0,arm:arm};
             if(c==0){best.cost=cost;}else{int gap=m_max(l[a].at_-l[first[c-1]].at_,30);List<Way_> was=all_[c-1];int p0=first[c-1];
                 for(int w=0;w<was.len();w+=1){Way_ q=was[w];int moves=m_abs(arm-q.arm)/10;int more=0;if(moves>FREE_){more=(moves-FREE_)*4*m_clamp(50000/gap,30,200)/100+60;}
                     for(int k=0;k<n;k+=1){for(int j=0;j<q.f.len();j+=1){bool same=l[p0+j].midi==l[a+k].midi;if(q.f[j]==f[k]&&!same){more+=60*m_clamp(50000/gap,20,300)/100;}if(q.f[j]!=f[k]&&same){more+=45;}}}
-                    if(n==1&&q.f.len()==1&&gap<700){bool up=(l[a].midi>l[p0].midi)==(hand==1);bool out=f[0]>q.f[0];if(l[a].midi!=l[p0].midi&&f[0]!=q.f[0]&&up!=out){if(f[0]==1||q.f[0]==1){more=CROSSES_;if(f[0]+q.f[0]==3){more+=40;}if(f[0]+q.f[0]==6){more+=200;}}else{more+=350;}}}
+                    if(n==1&&q.f.len()==1&&gap<700){bool up=(l[a].midi>l[p0].midi)==(hand==1);bool out=f[0]>q.f[0];if(l[a].midi!=l[p0].midi&&f[0]!=q.f[0]&&up!=out){if(f[0]==1||q.f[0]==1){more=CROSSES_+m_max(m_abs(l[a].midi-l[p0].midi)-2,0)*CROSSES_FAR_;if(f[0]+q.f[0]==3){more+=40;}if(f[0]+q.f[0]==6){more+=200;}}else{more+=350;}}}
                     if(q.cost+cost+more<best.cost){best.cost=q.cost+cost+more;best.from=w;}}}
             ways.push(best);}
         all_.push(ways);}
@@ -31,10 +31,10 @@ export List<Key_> fingered(List<Key_> l,int hand){
     for(int c=all_.len()-1;c>=0;c-=1){Way_ w=all_[c][at_];for(int k=0;k<w.f.len();k+=1){l[first[c]+k].finger=w.f[k];}at_=w.from;}
     // One place for as long as one lie of the hand will do.
     int place=1;int lo=-(1<<30);int hi=1<<30;int sign=1;if(hand==1){sign=-1;}
-    for(int c=0;c+1<first.len();c+=1){int a=lo;int b=hi;int one=-(1<<30);int two=1<<30;for(int i=first[c];i<first[c+1];i+=1){int f=l[i].finger;int in_=reach_in(f);int out_=reach_out(f);if(f==1){out_+=DRAWS_IN;}else{in_+=DRAWS_IN;}int x=key_at(l[i].midi)-sign*in_;int y=key_at(l[i].midi)-sign*out_;one=m_max(one,m_min(x,y));two=m_min(two,m_max(x,y));}
+    for(int c=0;c+1<first.len();c+=1){int a=lo;int b=hi;int one=-(1<<30);int two=1<<30;for(int i=first[c];i<first[c+1];i+=1){int f=l[i].finger;int in_=gets_in(f);int out_=gets_out(f);if(f==1){out_+=DRAWS_IN;}else{in_+=DRAWS_IN;}int x=key_at(l[i].midi)-sign*in_;int y=key_at(l[i].midi)-sign*out_;one=m_max(one,m_min(x,y));two=m_min(two,m_max(x,y));}
         a=m_max(a,one);b=m_min(b,two);if(a>b){place+=1;a=one;b=two;}lo=a;hi=b;for(int i=first[c];i<first[c+1];i+=1){l[i].place=place;}}
     return l;}
 const int FOURTH_UP_=150;const int THIRD_APART_=0;          // this hand's fourth finger is slow to lift a black key's height, or to open a third from the third finger, while its neighbours hold
-const int TO_SPARE_=120;const int STRAINS_=60;          // tenths of a millimetre; what each millimetre short of that costs
-const int CROSSES_=120;          // what a thumb passed under, or a finger over it, costs: the hand has not moved yet
+const int TO_SPARE_=0;const int STRAINS_=60;          // tenths of a millimetre; what each millimetre short of that costs
+const int CROSSES_FAR_=60;const int CROSSES_=120;          // what a thumb passed under, or a finger over it, costs: the hand has not moved yet
 const int FREE_=12;const int ONE_CHORD_=25;const int DRAWS_IN=160;          // mm the arm may move and still be thought of as keeping still; ms; tenths of a millimetre
