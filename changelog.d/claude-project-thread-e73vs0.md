@@ -73,3 +73,4 @@
 - Keel athletes: a run can start from however a stroke, a throw or a catch left the feet (`treads_from`, `stood_on`, `gone_from`; from the cricket work). Standing astride, the arms keep clear of the thighs.
 - Keel athletes: nobody sinks into a crouch turning about while they slow, and the first foot off backwards stays off its toes. The fast bowler goes over a straighter front leg. A throwing arm may be drawn back as far as throwers were measured to draw it.
 - Keel athletes: the legs have the short head of the biceps femoris, a tenth muscle, and joints damped as measured; walk and run are learned again with them, and the running knee folds 86 to 91 degrees (from the soccer work).
+- Keel athletes: somebody who has stood for a while no longer buckles at the knee as they walk on.
