@@ -43,9 +43,9 @@ export bool cloth_kept(Felt f,int x,int y,int z,int whose,int off){
 // Somebody without their arms: what lies under a shirt.
 export Felt cloth_trunk(Felt f){if(f.parts.len()==0){cloth_parts_(f);}return f.parts[0];}
 // What each point of a garment is worn round, by where it was when it was cut, with the arms held out.
-export List<int> cloth_whose(Sewn s){List<int> l=new List<int>();List<int> p=s.cast.f.pos;if(p.len()!=s.x.len()){p=s.rest;}Rig r=s.fit;int up=r.arm*22/100;P3 mid=r.chest.back(r.upper[0].o);
+export List<int> cloth_whose(Sewn s){List<int> l=new List<int>();List<int> p=s.cast.f.pos;List<int> nor=s.cast.f.nor;if(p.len()!=s.x.len()){p=s.rest;}if(nor.len()!=p.len()){nor=new List<int>(p.len(),0);}Rig r=s.fit;int up=r.arm*22/100;P3 mid=r.chest.back(r.upper[0].o);
     for(int i=0;i<p.len();i+=3){P3 q=p3(p[i],p[i+1],p[i+2]);P3 v=r.chest.back(q);int e=0;if(v.x<0){e=1;}P3 k=r.upper[e].back(q);int far=whole_root_(k.x*k.x+k.z*k.z);int whose=ROUND_TRUNK;bool level=v.y>mid.y-r.arm;
-        if(level&&-k.y>up&&m_abs(v.x)>mid.x+m_min(up,far/2)/2){whose=ROUND_LEFT+e;}else if(level&&m_abs(v.x)>mid.x*2/3){if(v.y>mid.y-r.arm/12){whose=ON_SHOULDER+e;}else if(v.y>mid.y-r.arm/2){whose=IN_ARMPIT+e;}}
+        if(level&&-k.y>up&&m_abs(v.x)>mid.x+m_min(up,far/2)/2&&beside_an_arm(r,e,q,nor[i],nor[i+1],nor[i+2])<512){whose=ROUND_LEFT+e;}else if(level&&m_abs(v.x)>mid.x*2/3){if(v.y>mid.y-r.arm/12){whose=ON_SHOULDER+e;}else if(v.y>mid.y-r.arm/2){whose=IN_ARMPIT+e;}}
         l.push(whose);}
     return l;}
 // Half way between two places on a garment.

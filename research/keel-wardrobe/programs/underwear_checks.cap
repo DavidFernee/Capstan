@@ -9,9 +9,10 @@ int cloth_near_(Sewn s,P3 on,int way){int best=1<<40;for(int i=0;i<s.points();i+
 int sunk_(Sewn s,Clay q){int worst=-(1<<30);for(int i=0;i<s.points();i+=1){int x=s.x[i*3]/PIN;int y=s.x[i*3+1]/PIN;int z=s.x[i*3+2]/PIN;if(i%64==0||q.pick.len()==0){q.all_bars();}q.choose(x,y,z,40*PER_MM);worst=m_max(worst,-q.look(x,y,z)/FINE_);}return worst;}
 // The same when worn and moving, and beside it how many corners lie where an arm and the trunk press into each other, and how deep the deepest. Two bodies cannot be in one place: flesh gives way there, and
 // the cloth between them is held half way (keel-athletes lib/cloth_rules, rule 3), so it is inside both as they are drawn. A corner counts as held only if it is inside the arm and the trunk each by itself, and about as far in either; more than 16 mm is a fault all the same.
+// Beside such a place, within 15 mm of the arm, the skin of the two is drawn melted into one web. Cloth lies on the trunk there and not on the web, so it is held to the trunk by itself.
 List<int> worn_deep_(Sewn s,Clay q,Felt f){int worst=-(1<<30);int held=0;int most=0;Felt trunk=cloth_trunk(f);
     for(int i=0;i<s.points();i+=1){int x=s.x[i*3]/PIN;int y=s.x[i*3+1]/PIN;int z=s.x[i*3+2]/PIN;if(i%64==0||q.pick.len()==0){q.all_bars();}q.choose(x,y,z,40*PER_MM);int d=-q.look(x,y,z)/FINE_;
-        if(d>32&&d<=16*PER_MM){trunk.feel(x,y,z);int in_=-trunk.d;bool pressed_=false;for(int k=1;k<3;k+=1){f.parts[k].feel(x,y,z);int arm=-f.parts[k].d;if(in_>0&&arm>0&&m_abs(arm-in_)<3*PER_MM){pressed_=true;}}if(pressed_){held+=1;most=m_max(most,d);continue;}}
+        if(d>32&&d<=16*PER_MM){trunk.feel(x,y,z);int in_=-trunk.d;bool pressed_=false;bool web=false;for(int k=1;k<3;k+=1){f.parts[k].feel(x,y,z);int arm=-f.parts[k].d;if(arm<=0&&arm> -15*PER_MM){web=true;}if(in_>0&&arm>0&&m_abs(arm-in_)<3*PER_MM){pressed_=true;}}if(pressed_){held+=1;most=m_max(most,d);continue;}if(web){d=in_;}}
         worst=m_max(worst,d);}
     List<int> l=new List<int>();l.push(worst);l.push(held);l.push(most);return l;}
 // A runner's, with one knee forward and the other leg behind; the heavier, the further out the arms swing.
