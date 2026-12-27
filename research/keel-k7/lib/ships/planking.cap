@@ -24,7 +24,7 @@ export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,
 // Enterprize is one red-brown from her rail to the water, and antifouling below it: David, who sails in her, and David's photograph.
 // Her eyes, open right through her bulwarks: which of them a run of plank from t0 to t1 meets, or -1; and where along her its square of timber starts and ends.
 void strake_bit(Soup s,Hull h,int g,int tint,int side,int l0,int l1,int e,int t0,int t1,int proud,int first,int lay){
-    plank_piece(s,g,tint,hull_at(h,l0,t0,side,9),hull_at(h,l0,t1,side,9),hull_at(h,l1,t1,side,9),hull_at(h,l1,t0,side,9),hull_at(h,l0+e,t0,side,proud),hull_at(h,l0+e,t1,side,proud),hull_at(h,l1-e,t1,side,proud),hull_at(h,l1-e,t0,side,proud),first+t0*lay/1024,first+t1*lay/1024);}
+    plank_piece(s,g,tint,hull_at(h,l0,t0,side,4),hull_at(h,l0,t1,side,4),hull_at(h,l1,t1,side,4),hull_at(h,l1,t0,side,4),hull_at(h,l0+e,t0,side,proud),hull_at(h,l0+e,t1,side,proud),hull_at(h,l1-e,t1,side,proud),hull_at(h,l1-e,t0,side,proud),first+t0*lay/1024,first+t1*lay/1024);}
 int eye_from(Hull h,int i){return t_of_x(h,eye_x(i)-EYE_HALF);}
 int eye_to(Hull h,int i){return t_of_x(h,eye_x(i)+EYE_HALF);}
 int eye_met(Hull h,int t0,int t1){for(int i=0;i<EYES;i+=1){if(t0<eye_to(h,i)&&t1>eye_from(h,i)){return i;}}return -1;}
@@ -57,22 +57,23 @@ void pierced_inside(Soup s,Hull h,int side,int g,int nt){
     for(int i=0;i<EYES;i+=1){int x0=eye_x(i)-t_of_x(h,eye_x(i))*(h.post[0]-h.stem[0])/10240;eye_face(s,g,PLANKED,h.paint_inner,h,side,i,EYE_LEVEL-150,EYE_LEVEL+150,90,(x0+30000)/10,(h.post[0]-h.stem[0])/100,(EYE_LEVEL-150)*900/1024,(EYE_LEVEL+150)*900/1024);eyelet(s,h,i,side);}
 }
 export void strakes(Soup s,Hull h,int side){
+    // Enterprize is kept smooth: her seams are payed almost flush, and show as a hairline.
     // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
-    bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
+    bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=92;int vary=15;int deep=4;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;deep=9;}
     for(int j=0;j<rows;j+=1){
-        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=4*1024-300&&(h.id!=1||l0>=4*1024-60)){rgb=h.paint_low;}
+        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)*deep/99;int rgb=h.paint_top;if(l0>=4*1024-300&&(h.id!=1||l0>=4*1024-60)){rgb=h.paint_low;}
         int at_=0;int n=0;
         while(at_<10240){
             int to=at_+run+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}
             int proud=-(dice(j*31+n,side+5)*4/1023);int tint=shade_by(rgb,low+dice(j*17+n,side+9)*vary/1023);int g=group(s);int steps=m_max((to-at_+100)*lay/24750,1);int first=(at_+dice(j,n)*7)%9000;
             for(int i=0;i<steps;i+=1){
-                int t0=at_+(to-at_)*i/steps;int t1=at_+(to-at_)*(i+1)/steps;int i0=9;int i1=9;int f0=proud;int f1=proud;
+                int t0=at_+(to-at_)*i/steps;int t1=at_+(to-at_)*(i+1)/steps;int i0=deep;int i1=deep;int f0=proud;int f1=proud;
                 int met=-1;if(h.id==1&&j==1){met=eye_met(h,t0,t1);}
                 if(met>=0){ // the plank stops at the square of timber round an eye, which is drawn once, by whichever piece of plank its middle is in
                     int u=first+t0*lay/1024;int v=first+t1*lay/1024;int from=m_max(eye_from(h,met),t0);int to_=m_min(eye_to(h,met),t1);int mid=t_of_x(h,eye_x(met));
                     if(t0<from){strake_bit(s,h,g,tint,side,l0,l1,e,t0,from,proud,first,lay);}if(to_<t1){strake_bit(s,h,g,tint,side,l0,l1,e,to_,t1,proud,first,lay);}
                     if(mid>=t0&&mid<t1){int f=eye_from(h,met);int k=eye_to(h,met);eye_face(s,g,PLANK,tint,h,side,met,l0+e,l1-e,proud,first,lay,7000,58500);u=first+f*lay/1024;v=first+k*lay/1024;
-                        quad(s,g,PLANK,tint,hull_at(h,l0,f,side,9),hull_at(h,l0,k,side,9),hull_at(h,l0+e,k,side,proud),hull_at(h,l0+e,f,side,proud),u,0,v,7000);quad(s,g,PLANK,tint,hull_at(h,l1-e,f,side,proud),hull_at(h,l1-e,k,side,proud),hull_at(h,l1,k,side,9),hull_at(h,l1,f,side,9),u,58500,v,65535);}
+                        quad(s,g,PLANK,tint,hull_at(h,l0,f,side,4),hull_at(h,l0,k,side,4),hull_at(h,l0+e,k,side,proud),hull_at(h,l0+e,f,side,proud),u,0,v,7000);quad(s,g,PLANK,tint,hull_at(h,l1-e,f,side,proud),hull_at(h,l1-e,k,side,proud),hull_at(h,l1,k,side,4),hull_at(h,l1,f,side,4),u,58500,v,65535);}
                     continue;}
                 P3 a=hull_at(h,l0,t0,side,i0);P3 b=hull_at(h,l0,t1,side,i1);P3 c=hull_at(h,l1,t1,side,i1);P3 d=hull_at(h,l1,t0,side,i0);
                 P3 p=hull_at(h,l0+e,t0,side,f0);P3 q=hull_at(h,l0+e,t1,side,f1);P3 r=hull_at(h,l1-e,t1,side,f1);P3 w=hull_at(h,l1-e,t0,side,f0);
@@ -158,10 +159,18 @@ void stern_name(Soup s,Hull h){
 // A row of slots above the wale, where the deck drains.
 void scuppers(Soup s,Hull h,int side){for(int i=0;i<15;i+=1){int t=3100+i*330;if(i%5==4){continue;}P3 a=hull_at(h,870,t,side,-5);P3 b=hull_at(h,870,t+190,side,-5);P3 c=hull_at(h,950,t+190,side,-5);P3 d=hull_at(h,950,t,side,-5);
     if(side>0){quad(s,0,CLOTH,0x15110D,a,b,c,d,0,0,9,9);}else{quad(s,0,CLOTH,0x15110D,d,c,b,a,0,0,9,9);}}}
+// Freeing slots just above the wale between her masts, where a sea that comes aboard runs off again: the dark of the slot, and along its foot the deck beyond, in the light.
+void freeing_slots(Soup s,Hull h,int side){for(int i=0;i<5;i+=1){int x=-620+i*690;int t=t_of_x(h,x);int u=t_of_x(h,x+560);
+    for(int k=0;k<2;k+=1){int l0=905;int l1=1000;int rgb=0x0D0A08;int mat=CLOTH;if(k==1){l0=965;l1=1004;rgb=0xA8906A;mat=TIMBER;}P3 a=hull_at(h,l0,t,side,-9-k*3);P3 b=hull_at(h,l0,u,side,-9-k*3);P3 c=hull_at(h,l1,u,side,-9-k*3);P3 d=hull_at(h,l1,t,side,-9-k*3);if(side>0){quad(s,0,mat,rgb,a,b,c,d,0,0,9,56);}else{quad(s,0,mat,rgb,d,c,b,a,0,0,9,56);}}}}
+// The dark behind the planks: one skin with no seams in it, so that no daylight comes through between two planks when the hull is drawn in fewer triangles.
+void behind_planks(Soup s,Hull h,int side){
+    for(int i=0;i<40;i+=1){int t0=i*10240/40;int t1=(i+1)*10240/40;for(int j=0;j<12;j+=1){int l0=1100+j*(7168-1100)/12;int l1=1100+(j+1)*(7168-1100)/12;P3 a=hull_at(h,l0,t0,side,42);P3 b=hull_at(h,l0,t1,side,42);P3 c=hull_at(h,l1,t1,side,42);P3 d=hull_at(h,l1,t0,side,42);
+        if(side>0){quad(s,0,CLOTH,0x120C09,a,b,c,d,0,0,9,9);}else{quad(s,0,CLOTH,0x120C09,b,a,d,c,0,0,9,9);}}}
+}
 export void hull_mesh(Soup s,Hull h){
     int nt=72;int nk=30;
     for(int side=-1;side<=1;side+=2){
-        if(h.id==1||h.id==2){strakes(s,h,side);}else{int g=group(s);
+        if(h.id==1||h.id==2){strakes(s,h,side);behind_planks(s,h,side);}else{int g=group(s);
         for(int i=0;i<nt;i+=1){for(int j=0;j<nk;j+=1){
             int t0=i*10240/nt;int t1=(i+1)*10240/nt;int l0=j*7168/nk;int l1=(j+1)*7168/nk;
             P3 a=hull_at(h,l0,t0,side,0);P3 b=hull_at(h,l0,t1,side,0);P3 c=hull_at(h,l1,t1,side,0);P3 d=hull_at(h,l1,t0,side,0);
@@ -184,8 +193,9 @@ export void hull_mesh(Soup s,Hull h){
             P3 p=hull_at(h,0,t,side,45);p.y+=35;cap.push(p);
             int w=t;if(h.id==1){w=m_max(t,110);}wale.push(hull_at(h,1024+140,w,side,-25));
         }
-        sweep(s,TIMBER,h.paint_wale,cap,95,38);
-        int deep=75;if(h.id==1){deep=42;}sweep(s,PLANKED,h.paint_wale,wale,45,deep);if(h.id==2){scuppers(s,h,side);}
+        int capped=h.paint_wale;int band=h.paint_wale;if(h.id==1){capped=shade_by(h.paint_top,88);band=0x1F1B18;}sweep(s,TIMBER,capped,cap,95,38);
+        int deep=75;if(h.id==1){deep=58;}sweep(s,PLANKED,band,wale,45,deep);
+        if(h.id==1){freeing_slots(s,h,side);List<P3> line=new List<P3>();for(int i=0;i<=30;i+=1){line.push(hull_at(h,2010,500+i*9500/30,side,-4));}sweep(s,TIMBER,0x2A1A12,line,18,17);}if(h.id==2){scuppers(s,h,side);}
         // Bulwark stanchions.
         for(int i=2;i<22;i+=1){
             int at=i*10240/22;if(h.id==1){int e=eye_met(h,at-60,at+60);if(e>=0){if(at<t_of_x(h,eye_x(e))){at=eye_from(h,e)-60;}else{at=eye_to(h,e)+60;}}}   // clear of an eye

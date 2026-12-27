@@ -222,16 +222,16 @@ void main(){
       float cl=m.x/.61;float seam=line(cl,.030,max(fwidth(cl),.004));
       float stitch=line(cl,.05,max(fwidth(cl),.004));
       float tone=h11(floor(cl)*1.7+W);float dirt=fbm(m*.42+W)*.6+fbm(m*2.1)*.4;
-      alb=vec3(.70,.668,.600)*(.86+.12*tone)*(.70+.48*dirt);
+      float age=h11(W*3.1+H*7.3);alb=mix(vec3(.80,.775,.715),vec3(.74,.695,.60),age*.7)*(.93+.07*tone)*(.84+.24*dirt); // some of her sails are older than others
       float edge=min(min(u.x,1.-u.x)*Wv,min(m.y,H-m.y));float tab=smoothstep(.13,.11,edge);
       float thick=max(max(seam,tab),0.);
       // Reef bands with their points.
       int nb=W>6.5?(H>9.4?3:2):2;for(int i=1;i<=nb;i++){float y=(H-m.y)-float(i)*.95;if(H<4.||hr<.2||sq)break;thick=max(thick,1.-smoothstep(.07,.09,abs(y)));}
-      alb*=1.-.10*stitch-.05*thick;trans=.42*(1.-.62*thick);
+      alb*=1.-.07*stitch-.03*thick;trans=.50*(1.-.36*thick);
       // Creases radiating from the corners under load.
-      vec2 c=vec2(1.-u.x,1.-u.y);float an=atan(c.y*H,c.x*Wv);float cr=sin(an*34.)*exp(-length(c*vec2(Wv,H))*.42);
+      vec2 c=vec2(1.-u.x,1.-u.y);float an=atan(c.y*H,c.x*Wv);float away=length(c*vec2(Wv,H)),cr=((n12(vec2(an*17.,away*.35+W))-.5)*1.5+(n12(vec2(an*41.,away*.5+H))-.5)*.7)*exp(-away*.30);float pucker=(n12(vec2(cl*2.,m.y*3.1))-.5)*exp(-pow((fract(cl+.5)-.5)/.16,2.));
       float wr=(n12(m*vec2(1.6,.55))-.5)*.34+(n12(m*vec2(5.,2.))-.5)*.10;
-      vec3 T=normalize(cross(vec3(0,1,0),N));N=normalize(N+T*(wr+cr*.30)+vec3(0,1,0)*cr*.12);rough=.88;
+      vec3 T=normalize(cross(vec3(0,1,0),N));N=normalize(N+T*(wr*.8+cr*.30)+vec3(0,1,0)*(cr*.12+pucker*.16));rough=.88;
     }
   }else if(vM==30){ // bare aluminium plate: rolled one way, clouded by salt and weather, brighter where it has been rubbed, with a seam here and there
     vec3 a=abs(normalize(cross(dFdx(vL),dFdy(vL))));vec2 q=a.y>.7?vL.xz:a.x>.7?vL.zy:vL.xy;float near=1.-smoothstep(.0008,.006,fwidth(q.x)),cloud=fbm(q*vec2(.9,1.7)),fine=fbm(q*vec2(3.1,9.));
@@ -489,7 +489,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     else{alb=mix(alb,alb*vec3(1.35,1.30,1.22)+.006,pale*.40);rough=(gloss?.30:rough)+.22*pale;
       float run=fbm(vec2(vL.x*5.,vL.y*.5));alb*=.80+.34*run;}
     // Worn arrises, then the seam itself.
-    float ed=min(a,1.-a);alb*=1.+.22*near*smoothstep(.135,.095,ed)*smoothstep(.055,.095,ed);float seam=1.-smoothstep(.035,.035+max(.05,w*1.4),ed);
+    float ed=min(a,1.-a);alb*=1.+(deck?.22:.08)*near*smoothstep(.135,.095,ed)*smoothstep(.055,.095,ed);float seam=deck?1.-smoothstep(.035,.035+max(.05,w*1.4),ed):(1.-smoothstep(.012,.012+max(.022,w*1.2),ed))*min(.034/max(w,.02),1.); // a side is payed almost flush: a hairline, and from afar next to nothing
     alb=mix(alb,deck?vec3(.012,.011,.010):alb*.24,seam*mix(.35,1.,far));cavity=1.-.72*seam;rough=mix(rough,.55,seam);
     // Pairs of fastenings at every frame, bunged with timber across the grain.
     float fr=along/.46,fc=(fract(fr)-.5)*.46;float fy=(abs(a-.5)-.24)*.15;float r=length(vec2(fc,fy+(mod(floor(fr),2.)<.5?.004:-.004)));float bung=1.-smoothstep(.0085,.0105,r);float ringd=exp(-pow((r-.0095)/.0014,2.));
@@ -501,7 +501,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     // below whatever is bolted on, iron weeping from the fastenings, old oil gone black low down, and the salt of the last passage.
     if(!deck&&vC.r>vC.g*1.35&&vC.r<.45&&dot(vN.xz,vP.xz-uShip.xy)>0.&&vL.y<4.6){
       float h=vP.y,up=smoothstep(.7,2.6,h),old=h11(id*91.+3.),cloud=fbm(vL.xy*vec2(.55,1.1)+id*3.),fleck=fbm(vL.xy*vec2(5.,9.));
-      vec3 dark=alb*vec3(.44,.52,.58);alb=mix(alb,dark,.50+.14*(old-.5));
+      vec3 dark=alb*vec3(.44,.52,.58);alb=mix(alb,dark,.24+.14*(old-.5));
       float grey=dot(alb,vec3(.33)),silver=clamp((.20+.75*up)*smoothstep(.36,.72,cloud*.95+old*.10)*(.55+.75*fleck),0.,1.);alb=mix(alb,vec3(grey)*vec3(1.45,1.22,1.05)+.006,silver*.34);
       alb*=mix(.70,1.,smoothstep(.25,1.5,h+.35*(cloud-.5)));                                                                     // blackened towards the water
       float lane=vL.x*1.35+.12*n12(vec2(vL.x*3.,h*.8)),cell=floor(lane),off_=fract(lane)-.3-.4*h11(cell+7.),from=1.5+1.7*h11(cell+19.),fall=(from-h)/(.5+1.3*h11(cell+31.));

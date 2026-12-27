@@ -49,3 +49,8 @@
   from the chest over the trousers instead of following the hips.
 - Research prototype (`research/keel-k7/`): *Enterprize*'s crew wear easier trousers, which fall from the knee; the coils beside her mooring posts are smaller and lie
   clear of the windlass and of whoever works there, which `tests/apart.c` now checks.
+- Enterprize's side is as in David's photographs again: stout chain plates outside her rail and over a channel that stands well out, preventer plates bolted to her
+  planking below it (never drawn before), a dark wale, freeing slots, and smooth planking in a truer brown. No daylight comes between her planks on a telephone, her
+  anchors hang clear of her side, her sails are whiter with natural creases, and a telephone's trees are full. `tests/test_whole.py` looks at every part from
+  alongside, on the ship whole and on both plainer copies, and fails if one is missing or cannot be seen.
+- Whoever reefs the mainsail stands on deck to do it: the boom is hauled in over them first.
