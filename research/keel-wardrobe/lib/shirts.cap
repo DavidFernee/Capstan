@@ -6,10 +6,10 @@
 PlainGarment shirt_top_(string name, Fabric f, int paint, int ease, int sleeve, int hem, int neck) {
     return plain_garment(name, f, paint, a_top(ease, sleeve, hem, neck));
 }
-export PlainGarment t_shirt() { return shirt_top_("t-shirt", jersey(), JERSEY, 12, 230, -70, 8); }
-export PlainGarment singlet() { return shirt_top_("singlet", jersey(), JERSEY, 9, 0, -50, 8); }
+export PlainGarment t_shirt() { return shirt_top_("t-shirt", jersey(), JERSEY_KNIT, 12, 230, -70, 8); }
+export PlainGarment singlet() { return shirt_top_("singlet", jersey(), JERSEY_KNIT, 9, 0, -50, 8); }
 export PlainGarment long_sleeved_top() {
-    return shirt_top_("long-sleeved top", jersey(), JERSEY, 10, 565, -60, 8);
+    return shirt_top_("long-sleeved top", jersey(), JERSEY_KNIT, 10, 565, -60, 8);
 }
 export PlainGarment jumper() { return shirt_top_("jumper", knitted_wool(), JUMPER_KNIT, 20, 565, -60, 10); }
 export PlainGarment sweatshirt() {
@@ -44,28 +44,14 @@ export PlainGarment polo() {
     g.made = 120;
     return g;
 }
-// Cut, and done up as it is worn.
-export Shirt shirt_worn(ShirtCut w, int open, Physique b) {
-    Shirt s = cut_shirt(b, w);
-    if (w.zip) { s.zipped(open); } else if (w.polo) { s.pulled_on_with(open); } else {
-        s.done_up(ALL_DONE & (ALL_DONE << open));
-    }
-    return s;
+ShirtCut shirt_loose_(ShirtCut w) {
+    w.ease = 12;
+    w.sleeve = 6;
+    w.tail = 115;
+    return w;
 }
-export Loose shirt_alone_for(PlainGarment g, Physique b) {
-    ShirtCut? cut = g.front;
-    if (b.woman) { cut = g.front_woman; }
-    if (let w = cut) {
-        Shirt s = shirt_worn(w, g.open, b);
-        Hanging h = s.h;
-        List<int> ties = new List<int>();
-        for (int e = 0; e < h.ea.len(); e += 1) {
-            if (h.pull[e] == 500 && h.side[h.ea[e]] != h.side[h.eb[e]] && h.side[h.ea[e]] > 0 && h.side[h.eb[e]] > 0) {
-                ties.push(e);
-            }
-        }
-        return loosened(g, h.x, h.tri, h.ea, h.eb, h.len, ties);
-    }
-    return pulled_alone(g, b);
+// A thicker shirt, cut loose, to hang open over something else.
+export PlainGarment overshirt() {
+    return shirt_front_("overshirt", cotton_poplin().weighing(170), FLANNEL, shirt_loose_(mans_shirt()),
+        shirt_loose_(womans_shirt()), BUTTONS);
 }
-export Loose shirt_alone(PlainGarment g, GarmentSize s) { return shirt_alone_for(g, standing_in(s)); }
