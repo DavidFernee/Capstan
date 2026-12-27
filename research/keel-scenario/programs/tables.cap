@@ -1,7 +1,7 @@
 // Works out how smoke fills every size of building the scenarios use, once, for programs that run many fires.
-//   tables PART OF        writes numbers.csv, that part of the work: join the parts, less their first lines, as tables.txt beside scenario.csv
+//   tables PART OF WINDS        writes numbers.csv, that part of the work: join the parts, less their first lines, as tables.txt beside scenario.csv. WINDS: 1 for still air, 2 for 6 m/s too, 3 for 12 as well (much slower)
 int part_asked_(Tainted a){int v=0;if(a.len()<1||a.len()>2){return -1;}for(int i=0;i<a.len();i+=1){int c=a.at(i);if(c<48||c>57){return -1;}v=v*10+c-48;}return v;}
-int main(){List<Tainted> a=args(2,2,8);if(a.len()<2){return 2;}int mine=part_asked_(a[0]);int of=part_asked_(a[1]);if(mine<0||of<1||mine>=of){return 2;}
+int main(){List<Tainted> a=args(3,2,8);if(a.len()<3){return 2;}int mine=part_asked_(a[0]);int of=part_asked_(a[1]);int winds=part_asked_(a[2]);if(mine<0||of<1||mine>=of||winds<1||winds>3){return 2;}
     Bank k=new Bank{exact:0,keys:new List<int>(),all:new List<Known>()};int n=0;
-    for(int size=20;size<=2560;size=size*2){int again_=1;if(size==2560){again_=2;}for(int e=0;e<again_;e+=1){int area=size;if(e==1){area=2000;}for(int share=25;share<=100;share=share*2){for(int roof=0;roof<2;roof+=1){if(roof==1&&area<ROOFED){continue;}if(n%of==mine){banked(k,area,share,roof==1);}n+=1;}}}}
+    for(int size=20;size<=2560;size=size*2){int again_=1;if(size==2560){again_=2;}for(int e=0;e<again_;e+=1){int area=size;if(e==1){area=2000;}for(int share=25;share<=100;share=share*2){for(int roof=0;roof<2;roof+=1){if(roof==1&&area<ROOFED){continue;}for(int w=0;w<winds;w+=1){int wind=w*6;if(n%of==mine){int t0=0;if(let c=host_clock()){t0=clock_now_ms(c);}banked(k,area,share,roof==1,wind);if(let c=host_clock()){println($"{area} {share} {roof} {wind}: {clock_now_ms(c)-t0} ms");}}n+=1;}}}}}
     if(let dir=host_start_directory("read,write,create")){List<int> l=written_down(k);CsvText t="numbers\n";for(int i=0;i<l.len();i+=1){t+=$"{l[i]}\n";}if(dir_write_csv(dir,"numbers.csv",t)!=0){return 4;}return 0;}return 4;}

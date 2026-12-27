@@ -13,7 +13,7 @@ int main(){Tally z=new Tally{good:0,bad:0};if(let dir=host_start_directory("read
     s.set(FOUND,17,284,4700);int waited=0;int shorter=0;for(int i=0;i<20000;i+=1){int v=s.one(FOUND,chance_of(i,FOUND));waited+=v;if(v<284){shorter+=1;}}z.check($"fires are found after 9.1 min on average, as London's were: {waited/20000} s",near_(waited/20000,546,60));z.check($"and half of them within the likeliest time: {shorter}",near_(shorter,10000,30));
     int both=0;for(int i=0;i<20000;i+=1){if((chance_of(i,GROWS)<524288)==(chance_of(i,FOUND)<524288)){both+=1;}}z.check("figures are drawn apart",near_(both,10000,30));
     // a fire nobody fights, in a hall too big and open to feel its own smoke: 1 MW at `grows`, four times that at twice the time
-    s.set(GROWS,300,300,300);s.set(HEAT,500,500,500);s.set(FUEL,1180,1180,1180);s.set(CATCHES,1000,1000,1000);s.set(OPENINGS,100,100,100);s.set(CELL,2000,2000,2000);s.set(FLOOR,2000,2000,2000);Bank big=bank(s);Premises h=premises(s.draw(1),big);int one=0;int two=0;
+    s.set(WIND,0,0,0);s.set(HIDDEN,0,0,0);s.set(GROWS,300,300,300);s.set(HEAT,500,500,500);s.set(FUEL,1180,1180,1180);s.set(CATCHES,1000,1000,1000);s.set(OPENINGS,100,100,100);s.set(CELL,2000,2000,2000);s.set(FLOOR,2000,2000,2000);Bank big=bank(s);Premises h=premises(s.draw(1),big);int one=0;int two=0;
     for(int i=1;i<=120;i+=1){h.step(0);if(i==60){one=q_to(h.burnt(),100);}if(i==120){two=q_to(h.burnt(),100);}}
     // it starts a quarter of a metre wide each way, which puts it 94 s ahead
     z.check($"1 MW, 2 m2, at 300 s from nought: {one}",near_(one,200*394/300*394/300,60));z.check($"grows as the square of time: {two}",near_(two,200*694/300*694/300,60));
@@ -24,6 +24,7 @@ int main(){Tally z=new Tally{good:0,bad:0};if(let dir=host_start_directory("read
     s.set(STAYS,1000,1000,1000);s.set(ITEM,4,4,4);Premises it=premises(s.draw(1),small);for(int i=0;i<1440;i+=1){it.step(0);}z.check("a fire that stays on 4 m2 burns 4 m2",near_(q_to(it.burnt(),100),400,20));s.set(STAYS,0,0,0);
     // water: enough puts it out, a trickle does not
     s.set(CELL,400,400,400);s.set(REACH,100,100,100);Bank one_=bank(s);Premises w=premises(s.draw(1),one_);Premises dry=premises(s.draw(1),one_);for(int i=0;i<120;i+=1){w.step(0);dry.step(0);}for(int i=0;i<120;i+=1){w.step(100);dry.step(1);}z.check("20 L/s puts out a small fire",w.burning()<Q_ONE/20);z.check("a fifth of a litre a second does not",dry.burning()>Q_ONE);
+    s.set(HIDDEN,1000,1000,1000);s.set(HIDES,300,300,300);s.set(UNCOVER,600,600,600);Premises hid=premises(s.draw(1),one_);for(int i=0;i<120;i+=1){hid.step(0);}for(int i=0;i<30;i+=1){hid.step(100);}bool burns=hid.burning()>=Q_ONE/20;for(int i=0;i<120;i+=1){hid.step(100);}z.check("hidden fire burns on until it is uncovered, then goes out",burns&&hid.burning()<Q_ONE/20);s.set(HIDDEN,0,0,0);
     // a hose at its rated flow where the pump can push it, less where it cannot
     s.set(JET_FLOW,475,475,475);s.set(HOSE_RUN,60,60,60);s.set(HOSE_BENDS,1000,1000,1000);s.set(PUMP_PRESSURE,1000,1000,1000);z.check("60 m of 45 mm hose gives 475 L/min at 10 bar",jet_gives(s.draw(1))==475);s.set(PUMP_PRESSURE,700,700,700);z.check($"and less at 7: {jet_gives(s.draw(1))}",near_(jet_gives(s.draw(1)),414,10));
     // books: with no hydrant and no more trucks, no more water is used than was brought

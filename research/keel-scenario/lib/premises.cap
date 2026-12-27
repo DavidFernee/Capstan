@@ -15,13 +15,17 @@ export const int ROOFED=300;                             // m2: smaller rooms ar
 export struct Bank { int exact;List<int> keys;List<Known> all; }
 export Bank bank(Scenario s){int exact=0;if(s.low[CELL]==s.high[CELL]){exact=s.low[CELL];}return new Bank{exact:exact,keys:new List<int>(),all:new List<Known>()};}
 int nearest_size_(int area){int a=20;while(area*5>a*7&&a<2560){a=a*2;}return a;}
+int nearest_wind_(int speed){if(speed<3){return 0;}if(speed<9){return 6;}return 12;}                      // m/s
 int nearest_open_(int share){if(share<36){return 25;}if(share<71){return 50;}return 100;}
 int storey_(int area){if(area<150){return 3;}if(area<600){return 5;}return 7;}                       // m high. A guess
-Inside shell_(int area,int share,bool roof){Inside b=inside(15);int wide=q_sqrt(q_int(area)*3/4);int high=q_int(storey_(area));Stuff walls=plasterboard();if(area>=ROOFED){walls=sheet_and_wool();}
-    int r=b.room(q_div(q_int(area),wide),wide,high,walls,concrete());int top=high*7/10;b.gap(r,OUTSIDE,q_div(qn(area*share,1000),top),0,top);if(roof){b.hole(r,q_int(area)/10);}return b;}
-int bank_key_(int area,int share,bool roof){int k=area*2000+share*2;if(roof){k+=1;}return k;}
-export int banked(Bank k,int area,int share,bool roof){int key=bank_key_(area,share,roof);for(int i=0;i<k.keys.len();i+=1){if(k.keys[i]==key){return i;}}
-    k.all.push(known(shell_(area,share,roof),0));k.keys.push(key);return k.keys.len()-1;}
+Inside shell_(int area,int share,bool roof,int wind){Inside b=inside(15);int wide=q_sqrt(q_int(area)*3/4);int high=q_int(storey_(area));Stuff walls=plasterboard();if(area>=ROOFED){walls=sheet_and_wool();}
+    int r=b.room(q_div(q_int(area),wide),wide,high,walls,concrete());int top=high*7/10;
+    // half the openings face the wind and half are at the back, so that it blows through
+    for(int side=0;side<2;side+=1){int g=b.gap(r,OUTSIDE,q_div(qn(area*share,2000),top),0,top);if(wind>0){int push=qn(7,10);if(side==1){push=-qn(3,10);}b.gaps[g].wind=wind_push(q_int(wind),push);}}
+    if(roof){b.hole(r,q_int(area)/10);}return b;}
+int bank_key_(int area,int share,bool roof,int wind){int k=(area*2000+share*2)*100+wind*2;if(roof){k+=1;}return k;}
+export int banked(Bank k,int area,int share,bool roof,int wind){int key=bank_key_(area,share,roof,wind);for(int i=0;i<k.keys.len();i+=1){if(k.keys[i]==key){return i;}}
+    k.all.push(known(shell_(area,share,roof,wind),0));k.keys.push(key);return k.keys.len()-1;}
 // Working a building out takes about two seconds, so programs/tables does it once for all and writes the answers down, a number to a line:
 // for each its key, then what is in its Known. A bank that has read them works out only what is missing.
 export const int TABLES_MOST=4194304;const int READINGS=320;const int HEADS=4;
@@ -32,11 +36,11 @@ export bool read_down(Bank k,Tainted t){List<int> l=new List<int>();int v=0;bool
     for(int at=0;at<l.len();at+=each){Known a=new Known{high:l[at+1],outside:l[at+2],least:l[at+3],falls:new List<int>(),air:new List<int>(),hot:new List<int>(),fire:new List<int>(),low:new List<int>()};if(a.least<=0||a.high<=0){return false;}
         for(int j=0;j<READINGS;j+=1){int n=at+HEADS+j*5;a.falls.push(l[n]);a.air.push(l[n+1]);a.hot.push(l[n+2]);a.fire.push(l[n+3]);a.low.push(l[n+4]);}k.keys.push(l[at]);k.all.push(a);}
     return true;}
-Swift part_of_(Drawn d,Bank k,int m2,int goods,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int share=nearest_open_(d.of(OPENINGS));int at=banked(k,size,share,false);int then=at;if(size>=ROOFED){then=banked(k,size,share,true);}Swift s=swift(k.all[at],k.all[then]);int wide=q_sqrt(q_int(goods)*3/4);int long=q_div(q_int(goods),wide);
+Swift part_of_(Drawn d,Bank k,int m2,int goods,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int share=nearest_open_(d.of(OPENINGS));int wind=nearest_wind_(d.of(WIND));int at=banked(k,size,share,false,wind);int then=at;if(size>=ROOFED){then=banked(k,size,share,true,wind);}Swift s=swift(k.all[at],k.all[then]);int wide=q_sqrt(q_int(goods)*3/4);int long=q_div(q_int(goods),wide);
     Goods g=s.put(0,0,long,wide,fuel("goods",d.of(HEAT),d.of(FUEL),edge_speed(d.of(HEAT),d.of(GROWS)),d.of(CATCHES),5,FACES,d.of(REACH)));if(from_side){g.light_side();}else{g.light(long/3,wide/2);}if(size>=ROOFED){s.beam(6,550);}return s;}
 const int MOST_ROOMS=8;
 const int INDOORS=15;                             // m a low pressure jet cools ahead of a crew indoors, roughly (NIPV, When water goes up in smoke)
-export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int room;int left;int now;int inside;         // left: m2 the fire has not come to yet, beyond the last wall it broke
+export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int room;int left;int now;int inside;int hides;         // left: m2 the fire has not come to yet, beyond the last wall it broke
     int burning(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].burning();}return a;}
     int burnt(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].burnt();}return a;}
     int kilowatts(){int a=0;for(int i=0;i<self.parts.len();i+=1){a+=self.parts[i].heat();}return q_to(a,1);}
@@ -44,7 +48,10 @@ export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int roo
     // Crews go in from the door, `advance` millimetres a second behind their hose, and wet what is up to INDOORS ahead. How much of part i they have come to, 0 to 1:
     int come_to(int i){if(self.inside<0){return 0;}int far=INDOORS*Q_ONE+q_mul(qn(self.d.of(ADVANCE),1000),q_int(self.inside));for(int n=0;n<i;n+=1){far-=self.parts[n].goods[0].long;}return q_clamp(q_div(far,self.parts[i].goods[0].long),0,Q_ONE);}
     // The water is shared out by how much burns where crews have come to, and none goes on what is out already.
-    void wet_all(int litres){if(litres>0){self.inside=m_most_(self.inside,0)+STEP;}List<int> can=new List<int>();int sum=0;
+    void wet_all(int litres){if(litres>0){self.inside=m_most_(self.inside,0)+STEP;}
+        // what hides behind and under goods is uncovered bit by bit while crews are at work
+        int hid=q_mul(self.hides,q_max(Q_ONE-qn(m_most_(self.inside,0),m_most_(self.d.of(UNCOVER),1)),0));for(int i=0;i<self.parts.len();i+=1){self.parts[i].goods[0].hides=hid;}
+        List<int> can=new List<int>();int sum=0;
         for(int i=0;i<self.parts.len();i+=1){Goods g=self.parts[i].goods[0];int c=self.come_to(i);int left=q_max(q_mul(q_max(g.reached-g.spent,0),c)-g.out,0);if(c>=Q_ONE){left=g.alight;}can.push(left);sum+=left;}
         for(int i=0;i<self.parts.len();i+=1){Swift s=self.parts[i];s.mist=0;s.goods[0].hose=0;if(litres>0&&sum>0){int share=q_mul(qn(litres,STEP),q_div(can[i],sum));s.mist=share*BOILS/1000;s.goods[0].hose=share-s.mist;}}}
     void step(int litres){self.wet_all(litres);self.now+=STEP;
@@ -56,7 +63,8 @@ export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int roo
 export Premises premises(Drawn d,Bank k){int room=m_least_(d.of(CELL),d.of(FLOOR));int left=d.of(FLOOR)-room;if(left<5){left=0;}int goods=room;
     // some fires never leave the thing they started on, and some take the goods around it and stop there
     int kind=chance_of(d.seed,FIGURES)%1000;if(kind<d.of(STAYS)){goods=m_least_(d.of(ITEM),room);left=0;}else if(kind<d.of(STAYS)+d.of(PILES)){goods=m_least_(d.of(PILE),room);left=0;}
-    Premises p=new Premises{d:d,k:k,parts:new List<Swift>(),full:new List<int>(),room:room,left:left,now:0,inside:-1};p.parts.push(part_of_(d,k,room,goods,false));p.full.push(-1);return p;}
+    int hides=0;if(chance_of(d.seed,FIGURES+1)%1000<d.of(HIDDEN)){hides=qn(d.of(HIDES),1000);}
+    Premises p=new Premises{d:d,k:k,parts:new List<Swift>(),full:new List<int>(),room:room,left:left,now:0,inside:-1,hides:hides};p.parts.push(part_of_(d,k,room,goods,false));p.full.push(-1);return p;}
 export int m_most_(int a,int b){if(a>b){return a;}return b;}
 export int m_least_(int a,int b){if(a<b){return a;}return b;}
 // How fast its edge walks, micrometres a second: area = pi (speed t)^2, and heat x area = 1 MW at t = grows.
