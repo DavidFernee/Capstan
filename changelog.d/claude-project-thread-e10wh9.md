@@ -3,3 +3,7 @@
   crowded code one statement to a line without changing a word. People, movement, clothes and
   crowds are joined in one place, with a person, an athlete and a player each holding the one before; `keel rebuild`
   builds again whatever the shared files have changed, and `keel lacks` finds what a program mended and has not passed back.
+  Programs that write people down for each other send numbers as text and read them with one shared reader, so that they
+  meet the compiler's rules on untrusted text. Every library's checks build
+  programs the same way, whatever their size (`research/keel/making.sh`).
+  The Luna Park work's light people, for pages and crowds, are made here from the same classes (`research/keel-people`).

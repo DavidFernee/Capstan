@@ -1,12 +1,15 @@
-// Keel athletes: walked. Everybody's own walk, for lib/footwork: what their own muscles make of walking (lib/stride) at six speeds.
+// Keel athletes: walked. Everybody's own walk and run, for lib/footwork: what their own muscles make of walking (lib/stride) at six speeds, and of running at up to five.
 //
 //   OwnWalk w=own_walk(b);                          once for each person: about a second of work
+//   OwnWalk w=own_walk_and_run(b);                  or with their run: about four seconds
 //   Tread t=treads_of(path,face,40,b,which,w);      and then as before: going_there(b,t,i,0)
 //
-// Slower than 0.6 m/s, faster than 2, backwards, sideways, and where they turn or stop hard, it is the measured averages of lib/footwork as before; between, some of each. Side to side, the arms and the trunk's turning are always those.
-export OwnWalk own_walk(Physique b){OwnWalk o=no_walk_of_their_own();for(int v=800;v<=1800;v+=200){Stride s=stride_of(b,v);if(!s.steady||(o.fast.len()>0&&s.speed<=o.fast[o.fast.len()-1]+20)){continue;}o.fast.push(s.speed);o.steps.push(own_stride_(b,s));}return o;}
+// Slower than 0.6 m/s, faster than their walk or their run goes, backwards, sideways, and where they turn or stop hard, it is the measured averages of lib/footwork as before; between, some of each. Side to side, the arms and the trunk's turning are always those.
+export OwnWalk own_walk(Physique b){OwnWalk o=no_walk_of_their_own();for(int v=800;v<=1800;v+=200){Stride s=stride_of(b,v);if(!s.steady||(o.fast.len()>0&&s.speed<=o.fast[o.fast.len()-1]+20)){continue;}o.fast.push(s.speed);o.steps.push(own_stride_(b,s));}o.walks=o.fast.len();return o;}
+// Their walk and their run, 2.6 to 3.8 m/s, or as fast as they can keep up; somebody too weak for their weight to run that far has only the walk.
+export OwnWalk own_walk_and_run(Physique b){OwnWalk o=own_walk(b);for(int v=2600;v<=3800;v+=300){Stride s=run_of(b,v);if(!s.steady||(o.fast.len()>0&&s.speed<=o.fast[o.fast.len()-1]+20)){continue;}o.fast.push(s.speed);o.steps.push(own_stride_(b,s));}return o;}
 // How long a foot is down, ms: until the floor first lets it go, past the middle of the stride.  A toe that brushes the floor on its way through does not count.
-int down_for_(Stride s){int i=480;while(i<800&&s.at(FLOOR_,i)>65536/25){i+=2;}return s.lasts*i/1024;}
+int down_for_(Stride s){int i=480;if(s.runs){i=200;}while(i<800&&s.at(FLOOR_,i)>65536/25){i+=2;}return s.lasts*i/1024;}
 int deg_64_(int a){return a/1024;}
 // Where a foot stands is one place for as long as it is down, and what the leg does says where that is at every moment of it: the ankle under the hip, less how far it has rolled over the heel or the toes, and the ground gone by. They take the middle of them all.
 // The walker's foot is stiff and goes over one place, 0.083 of height in front of the ankle; a foot here goes over the ball, 0.065 in front, and then its toes, 0.106: at the end of a step the ankle is as high either way, to 3 thousandths.

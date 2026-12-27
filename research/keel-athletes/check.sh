@@ -5,17 +5,9 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
-native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; }
-# A program is built whole; only one past the compiler's limit on size is built again without what it never uses.
-make_() {
-    out=$1; shift; rm -f "$N/build/$out"
-    if ! said=$(native_ "$@" 2>&1); then
-        case "$said" in *"AST-node limit"*) native_ $(python3 -I "$N/whittle.py" "$N/build/whittled/$out" "$@") || return 1;; *) echo "$out: $said"; return 1;; esac
-    fi
-    chmod 700 "$N/build/$out"
-}
+. research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 bad=0
-make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(calm $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png")))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(bare $(without "likeness outline tape girths touch scenes feeling anyone borne moments ready veins")) $N/lib/plain_arms.cap "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -26,10 +18,9 @@ make_ stride_checks $MOVING $FOOTWORK $BRAWN $WALKED "$N/programs/watching.cap" 
 make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.cap" "$N/programs/drills_checks.cap"; "$N/build/drills_checks" || bad=1
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
-make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS research/keel/doors/athletes.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
+make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
-make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
@@ -66,7 +57,7 @@ make_ carried $DRESSED "$N/programs/carried.cap"
 make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
-make_ sheet $DRESSED $BYSPORT $EASEL "$N/programs/sheet.cap"
+make_ sheet $(calm $DRESSED) $BYSPORT $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ layered $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes moments veins likeness")) $N/lib/plain_arms.cap $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
@@ -76,8 +67,9 @@ make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
+if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.cap; then echo "FAIL: lib/points.cap has the lines above, which research/keel-k7/lib/core/mesh.cap has not"; bad=1; fi
 make_ match $MATCHES "$N/programs/match.cap"
-make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
+make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/carry.cap $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"

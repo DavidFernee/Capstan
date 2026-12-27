@@ -28,11 +28,12 @@ export List<Mark> set_out(int drill){List<Mark> l=new List<Mark>();
     if(drill==SPIDER){List<int> x=new List<int>();List<int> z=new List<int>();x.push(4115);z.push(0);x.push(4115);z.push(5485);x.push(0);z.push(5485);x.push(-4115);z.push(5485);x.push(-4115);z.push(0);for(int i=0;i<5;i+=1){l.push(hat_at_(x[i],z[i]));l.push(hat_at_(0,0));}}
     return l;}
 // What was wrong with it as it was worked out, and what is left once lib/doable has put it right, which is how every sport draws people: `left` is what somebody watching would see.
-export struct Session { string name;int ms;Movement m;Doable drawn;Watch before;Watch left;Course way;
-    string says(int most){return self.left.says(most);}
-    int faults(){return self.left.faults.len();}
-    int faults_before(){return self.before.faults.len();} }
+const int TOLD_=60;      // of the worst
+export struct Session { string name;int ms;Movement m;Doable drawn;Course way;int before;int left;string told;      // before, left: how many; told: the worst of what is left, the worst first, a line each after a line that counts them
+    string says(int most){int lines=0;for(int i=0;i<self.told.len();i+=1){if(self.told.at(i)==10){lines+=1;if(lines>most){return self.told.slice(0,i+1);}}}return self.told;}
+    int faults(){return self.left;}
+    int faults_before(){return self.before;} }
 export Session trained_round(Physique b,Going g,string name,List<Mark> marks,bool lying){Course c=course_from(marks,g,lying,0);Movement m=round_it(b,c,lying,0);int over=c.over;if(lying){over-=LIES;}Doable can=doable_move(b,m);Played h=played(b,m);Watch w=watching();int k=w.player(name,b,g.best);
     for(int i=0;i<can.many();i+=1){int t=i*can.every();Rig r=boned(b,can.at(i));P3 q=h.hip_at(t);r.shift(q.x-r.pelvis.o.x,q.y-r.pelvis.o.y,q.z-r.pelvis.o.z);w.sees(k,t,r);w.together(t);}
-    return new Session{name:name,ms:over,m:m,drawn:can,before:looked_over(name,b,m,g.best),left:w,way:c};}
+    int before=looked_over(name,b,m,g.best).faults.len();return new Session{name:name,ms:over,m:m,drawn:can,way:c,before:before,left:w.faults.len(),told:w.says(TOLD_)};}
 export Session trained_on(Physique b,Going g,int drill){return trained_round(b,g,DRILL_NAMES[drill],set_out(drill),drill==ILLINOIS);}
