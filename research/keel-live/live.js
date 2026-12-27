@@ -64,7 +64,7 @@ vec3 country(vec2 w,vec3 c){ if(land_.y<=0.) return c; float r=max(abs(w.x),abs(
 const FS = HEAD + SHADE + Light.LEAVES + OUT + OVER + `
 in vec3 p,n,c,q,own; in vec2 card; flat in float stuff,picture,seed; in vec4 l0,l1; in float hold; out vec4 o; uniform vec4 tint; uniform float mud; uniform vec3 eye;
 float n3(vec3 a){ return mix(n2(a.xy+floor(a.z)*17.3),n2(a.xy+floor(a.z)*17.3+17.3),smoothstep(0.,1.,fract(a.z))); }
-void main(){ vec3 v=-normalize(p),w=normalize(n),a=pow((int(stuff+.5)==1?country(p.xz+eye.xz,c):c)*tint.rgb,vec3(2.2)); vec3 face=cross(dFdx(p),dFdy(p)); if(dot(face,v)<0.) face=-face; if(dot(w,face)<0.&&stuff!=2.) w=-w;
+void main(){ vec3 v=-normalize(p),w=normalize(n),a=pow((int(stuff+.5)==1?country(p.xz+eye.xz,c):c)*tint.rgb,vec3(2.2)); vec3 face=cross(dFdx(p),dFdy(p)); if(dot(face,v)<0.) face=-face; float away=dot(w,face); if(away<0.&&stuff!=2.) w=stuff==13.?normalize(w-face*away*1.05):-w; // skin is shut all round: a soft slope that leans off its own flat is bent back to it, not turned over
  float d=length(p),s=dot(w,sun),rough=.9,f0=.03,k=lit(l0,l1,max(s,0.)),lake=0.,hole=1.; vec3 e,m=normalize(own); int is=int(stuff+.5);
  if(is==2){ float there=1.; if(picture>=0.){ vec2 t; there=leaf(card,picture,t); if(there<.03) discard; a*=t.r*1.55; a=mix(a,vec3(dot(a,vec3(.33)))*vec3(1.45,1.15,.62),t.g*.55); if(picture>2.){ w=normalize(w+vec3(0.,.4,0.)); a=mix(vec3(dot(a,vec3(.35,.5,.15))),a,.74)*vec3(.92,.86,.98); } } a*=.80+.40*seed; float back=pow(max(dot(-v,sun),0.),3.); e=a*(sunlight*((.30+.70*max(s,0.))*mix(.12,1.,k)*.62+(back*.7+.12)*k*vec3(.95,1.05,.5))+sky_on(normalize(w+vec3(0.,.35,0.)))*.95+lamps_on(p,w,.6)); o=vec4(far(e,p),there); DEEP return; }
  if(is==10){ o=vec4(far(a*16.,p),1.); DEEP return; }

@@ -128,6 +128,18 @@ struct Drawn_ { List<int> sum;List<int> w;List<int> stuff;List<int> tri;List<int
             for(int e=0;e<3;e+=1){int q=self.tri[t+e]*3;way_[q]=way_[q]+m.x;way_[q+1]=way_[q+1]+m.y;way_[q+2]=way_[q+2]+m.z;}}
         int agree=0;for(int i=0;i<n;i+=1){if(soft[i]){P3 is_=one_long(p3(way_[i*3],way_[i*3+1],way_[i*3+2]));P3 was=one_long(p3(self.sum[i*10+3],self.sum[i*10+4],self.sum[i*10+5]));if(dot_(was,is_)<0){agree-=1;}else{agree+=1;}}}int side=1;if(agree<0){side= -1;}
         for(int i=0;i<n;i+=1){if(!soft[i]||many[i]<2){continue;}int o=i*10;int m=m_max(self.sum[o+9],1);for(int j=0;j<3;j+=1){self.sum[o+j]=p[i*3+j]*m/64;}P3 was=one_long(p3(self.sum[o+3]/m,self.sum[o+4]/m,self.sum[o+5]/m));P3 is_=one_long(p3(way_[i*3],way_[i*3+1],way_[i*3+2]));int old=3*(1000-tight[i]);int new_=7000+3*tight[i];self.sum[o+3]=(was.x*old+is_.x*new_*side)/10000*m;self.sum[o+4]=(was.y*old+is_.y*new_*side)/10000*m;self.sum[o+5]=(was.z*old+is_.z*new_*side)/10000*m;}}
+    // The cuffs of arms seen from the eye itself. Drawn in to the wrist and smoothed, a sleeve ends in a torn edge that dips into the skin. Here it ends at one height all round and stands CUFF_CLEAR off the
+    // skin under it, with nothing of the sleeve below its edge.
+    void cuffs_evened(){int n=self.n;List<int> s=self.sum;List<bool> rim=self.rims_();
+        for(int side= -1;side<2;side+=2){List<int> cuff=new List<int>();List<int> skin=new List<int>();int low=2000*PER_MM;
+            for(int i=0;i<n;i+=1){int k=m_max(s[i*10+9],1);int y=s[i*10+1]/k;if(s[i*10+2]/k*side<200*PER_MM||y>950*PER_MM){continue;}if(self.stuff[i]==IS_CAMO&&y<945*PER_MM){cuff.push(i);if(rim[i]){low=m_min(low,y);}}if(self.stuff[i]==IS_SKIN&&y>895*PER_MM){skin.push(i);}}
+            low+=2*PER_MM;int x=0;int z=0;int many=0;for(int e=0;e<skin.len();e+=1){int o=skin[e]*10;int k=m_max(s[o+9],1);if(m_abs(s[o+1]/k-low-4*PER_MM)<8*PER_MM){x+=s[o]/k;z+=s[o+2]/k;many+=1;}}if(many==0){continue;}P3 mid=p3(x/many,0,z/many);
+            for(int c=0;c<cuff.len();c+=1){int o=cuff[c]*10;int k=m_max(s[o+9],1);int y=m_max(s[o+1]/k,low);if(rim[cuff[c]]){y=low;}P3 d=p3(s[o]/k-mid.x,0,s[o+2]/k-mid.z);int far=m_max(far_apart(d,p3(0,0,0)),1);int want=0;
+                for(int e=0;e<skin.len();e+=1){int q=skin[e]*10;int m=m_max(s[q+9],1);int up=s[q+1]/m-y;if(up< -PER_MM||up>9*PER_MM){continue;}P3 u=p3(s[q]/m-mid.x,0,s[q+2]/m-mid.z);int l=far_apart(u,p3(0,0,0));if((d.x*u.x+d.z*u.z)*100>94*far*l){want=m_max(want,l+CUFF_CLEAR);}}
+                want=m_max(m_min(want,38*PER_MM),far);s[o]=(mid.x+d.x*want/far)*k;s[o+1]=y*k;s[o+2]=(mid.z+d.z*want/far)*k;}}}
+    // The corners on an edge of cloth: those of a side that has one triangle only.
+    List<bool> rims_(){List<bool> rim=new List<bool>(self.n,false);Table_ seen=pairs_(self.tri.len()+8);List<int> two=new List<int>();List<int> sides=new List<int>();for(int t=0;t<self.tri.len();t+=1){int a=self.tri[t];int b=self.tri[t/3*3+(t+1)%3];if(!cloth_(self.stuff[a])||!cloth_(self.stuff[b])){continue;}int lo=m_min(a,b);int hi=m_max(a,b);int at_=seen.find(lo,hi);if(at_>=0){sides[at_]=sides[at_]+1;continue;}seen.put(lo,hi,sides.len());sides.push(1);two.push(lo);two.push(hi);}
+        for(int k=0;k<sides.len();k+=1){if(sides[k]==1){rim[two[k*2]]=true;rim[two[k*2+1]]=true;}}return rim;}
     // Into a model. Quarters of a millimetre.
     void into(Pack k){List<int> to=new List<int>(self.n,-1);Table_ seen=pairs_(self.tri.len()/3+8);
         for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int mid=a+b+c-lo-hi;int two=lo*200000+mid;if(seen.find(two,hi)>=0){continue;}seen.put(two,hi,1);
@@ -149,6 +161,7 @@ Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>()
 int square_(int v,int g){return near_unit_(v,g*8);}
 const int SLEEVE_ENDS=1000;      // below this an arm is as fine as its hand: both sides of the wrist must fall in the same squares, or they part there
 const int TUCKED=976;             // shirts are cut off here, behind the belt: a hem hung over the trousers came out ragged
+const int CUFF_CLEAR=3*PER_MM;   // how far a cuff stands off the wrist
 const int CUFF_FROM=917;         // a wrist is drawn in from here up, so that it does not come through its cuff
 const int LOWER_LIP=5000;        // what faces up round the mouth: where the lips meet, the one would be drawn into the other and leave holes
 const int ALL_SKIN=4000;         // the piece that hands, wrists, arms and all skin but the face count as
@@ -193,7 +206,7 @@ export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_
             int g=grid_(how,matter,i,p,face,eyes);int x=d.corner(own,square_(at_.x,g),square_(at_.y,g),square_(at_.z,g),stuff);to[v]=x;d.add(x,p,m,red,green,blue,w,v*PAGE_BONES);}
         for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}
         if(i==face&&how!=2){worn_on_head_(q,d,f,c,w,how);}}
-    if(how==0){d.folds_evened(eyes,q.who.who>=5&&q.who.who!=6);}if(how==1){d.settled(4);d.smoothed(3,q.who.she);}else{d.settled(14);d.smoothed(14,q.who.she);}Pack p=pack(1);p.unit=4;d.into(p);return p;}
+    if(how==0){d.folds_evened(eyes,q.who.who>=5&&q.who.who!=6);}if(how==1){d.settled(4);d.smoothed(3,q.who.she);}else{d.settled(14);d.smoothed(14,q.who.she);}if(how==2){d.cuffs_evened();}Pack p=pack(1);p.unit=4;d.into(p);return p;}
 // How high the eyes are, in millimetres: the middle of all that is eyeball.
 int eyes_up_(Laid_ q){int sum=0;int many=0;List<int> w=new List<int>(PAGE_BONES,0);w[2]=1024;for(int i=0;i<q.w.l.len();i+=1){Borne_ e=q.w.l[i];if(e.f.parts.len()==0||e.f.parts[0].matter!=OF_EYEBALL){continue;}Carved c=e.carried(q.moves);
         for(int v=0;v<c.pos.len()/3;v+=1){sum+=q.settle(turned_(p3(c.pos[v*3],c.pos[v*3+1],c.pos[v*3+2])),w,0).y/PER_MM;many+=1;}}return sum/m_max(many,1);}
