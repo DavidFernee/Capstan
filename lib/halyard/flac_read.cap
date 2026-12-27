@@ -27,7 +27,6 @@ struct FlacBits {
 //! always 0 <= total, total <= 68719476735, 0 <= done, dots.len() == channels * 65536, weights.len() == 32, crc.len() == 256
 //! items dots -16777216 <= item, item <= 16777215
 //! items weights -16384 <= item, item <= 16383
-//! items crc 0 <= item, item <= 65535
 export opaque struct ShantyFlac {
     Bytes data;
     ByteInt at;             // where the next frame begins
@@ -223,7 +222,7 @@ string flac_guessed(ShantyFlac s, FlacBits b, int base, ByteInt block, ByteInt b
 
 //! needs 0 <= from, from <= to, to <= b.len()
 //! gives 0 <= result, result <= 255
-ByteInt flac_crc8(Bytes b, ByteInt from, ByteInt to) {
+export ByteInt flac_crc8(Bytes b, ByteInt from, ByteInt to) {
     ByteInt crc = 0;
     //! keeps from <= i, 0 <= crc, crc <= 255
     for (ByteInt i = from; i < to; i += 1) {
@@ -237,12 +236,28 @@ ByteInt flac_crc8(Bytes b, ByteInt from, ByteInt to) {
     return crc;
 }
 
-//! needs 0 <= from, from <= to, to <= s.data.len()
+//! gives result.len() == 256
+export List<ByteInt> flac_crc16_table() {
+    List<ByteInt> crc = new List<ByteInt>();
+    //! keeps crc.len() == i
+    for (int i = 0; i < 256; i += 1) {
+        ByteInt v = i << 8;
+        //! keeps 0 <= v, v <= 65535
+        for (int k = 0; k < 8; k += 1) {
+            v = v << 1;
+            if (v > 65535) { v = (v ^ 0x8005) & 65535; }
+        }
+        crc.push(v);
+    }
+    return crc;
+}
+
+//! needs table.len() == 256, 0 <= from, from <= to, to <= b.len()
 //! gives 0 <= result, result <= 65535
-ByteInt flac_crc16(ShantyFlac s, ByteInt from, ByteInt to) {
+export ByteInt flac_crc16(List<ByteInt> table, Bytes b, ByteInt from, ByteInt to) {
     ByteInt crc = 0;
     //! keeps from <= i, 0 <= crc, crc <= 65535
-    for (ByteInt i = from; i < to; i += 1) { crc = ((crc & 255) << 8) ^ s.crc[(crc >>> 8) ^ s.data.at(i)]; }
+    for (ByteInt i = from; i < to; i += 1) { crc = (((crc & 255) << 8) ^ table[(crc >>> 8) ^ b.at(i)]) & 65535; }
     return crc;
 }
 
@@ -379,7 +394,7 @@ Tainted bool flac_frame(ShantyFlac s, ByteBuffer out, HalyardAllowance allowance
     if (place < s.at || place > s.data.len()) { return flac_stop(s, "truncated"); }
     ByteInt check = flac_take(b, 16);
     if (b.ran_out) { return flac_stop(s, "truncated"); }
-    if (check != flac_crc16(s, s.at, place)) { return flac_stop(s, "bad_check"); }
+    if (check != flac_crc16(s.crc, s.data, s.at, place)) { return flac_stop(s, "bad_check"); }
     ByteInt after = flac_place(b);
     if (after <= s.at || after > s.data.len()) { return flac_stop(s, "truncated"); }
     if (how >= 8) {
@@ -444,18 +459,7 @@ export ShantyFlac shanty_flac_open(Bytes b) {
     List<ByteInt> weights = new List<ByteInt>();
     //! keeps weights.len() == i
     for (int i = 0; i < FLAC_MOST_ORDER; i += 1) { weights.push(0); }
-    //! items crc 0 <= item, item <= 65535
-    List<ByteInt> crc = new List<ByteInt>();
-    //! keeps crc.len() == i
-    for (int i = 0; i < 256; i += 1) {
-        ByteInt v = i << 8;
-        //! keeps 0 <= v, v <= 65535
-        for (int k = 0; k < 8; k += 1) {
-            v = v << 1;
-            if (v > 65535) { v = (v ^ 0x8005) & 65535; }
-        }
-        crc.push(v);
-    }
+    List<ByteInt> crc = flac_crc16_table();
     return new ShantyFlac{
         data: b, at: at, rate: rate, channels: channels, depth: depth, total: total, done: 0, dots: dots, weights: weights, crc: crc, error: why
     };

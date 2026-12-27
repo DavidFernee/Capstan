@@ -13,6 +13,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
+K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -113,6 +114,24 @@ BREAKS = [
     ("the same frame for ever", F, "    if (after <= s.at || after > s.data.len())", "    if (after > s.data.len())"),
     ("a whole piece with no limit", F, " || out.len() > FLAC_MOST_BYTES)", ")"),
     ("a file part way through that anyone may change", F, "export opaque struct ShantyFlac", "export struct ShantyFlac"),
+    ("a table read past its end", K, "if (at < 0 || at >= table.len() / 4) { return 0; }", "if (at < 0 || at > table.len() / 4) { return 0; }"),
+    ("a table written before its start", K, "if (at < 0 || at >= table.len() / 4 || v < 0", "if (at >= table.len() / 4 || v < 0"),
+    ("a match that runs past the end", K, "while (n < 258 && at + n < data.len() &&", "while (n < 258 &&"),
+    ("four bytes read where there are fewer", K, "if (data.len() - at >= 4) {", "if (data.len() - at >= 3) {"),
+    ("a match with what is yet to come", K, "if (before >= 0 && before < at &&", "if (before >= 0 &&"),
+    ("a match that moves nothing on", K, "            at += same;\n", "            at += same - same;\n"),
+    ("packing with no limit", K, "    if (b.out.len() > PACK_MOST) { b.full = true; return; }\n", ""),
+    ("a code of too many bits", K, "if (length < 2 || length > 15) { return; }", "if (length < 2) { return; }"),
+    ("a row above the first", W, "if (above >= 0) {\n                        b = ", "{\n                        b = "),
+    ("a sample before the row", W, "if (x > 0) { a = rgba.at(at - 4); }", "a = rgba.at(at - 4);"),
+    ("a picture whose bytes are not those of its size", W, "    if (p.rgba.len() != pixels * 4) { return none; }\n", ""),
+    ("rows with no limit", W, "        if (out.len() > PNG_WRITE_MOST) { return out.freeze(); }\n", ""),
+    ("a sound's sample past the end", M, "    if (p + width > samples.len()) { return 0; }\n", ""),
+    ("music written with no limit", M, "    if (o.out.len() > FLAC_WRITE_MOST) { o.full = true; return; }\n", ""),
+    ("frames with no limit", M, "    if (out.len() > FLAC_WRITE_MOST - body.len()) { return false; }\n", ""),
+    ("a sound of no channels", M, "s.channels < 1 || ", ""),
+    ("a sound that says it is longer than any", M, "total > 1073000000 || ", ""),
+    ("a compared picture shorter than the other", R, "    if (a.len() != b.len()) { return false; }\n", ""),
     ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
 ]
 

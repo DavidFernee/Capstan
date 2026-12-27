@@ -2701,7 +2701,7 @@ section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 # HOL shards prove are the ones today's decoders give, and a decoder broken on purpose gives none.
 if out="$($PY -I "$ROOT/tools/hol_halyard_check.py" --check 2>&1)"; then ok "$out"; else bad "halyard proof" "$(head -5 <<<"$out")"; fi
 if out="$($PY -I "$ROOT/tests/hol_halyard_mutants.py" 2>&1)"; then ok "Halyard's proof: $out"; else bad "halyard proof mutants" "$(head -5 <<<"$out")"; fi
-for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap" "$ROOT/lib/halyard/png_read.cap" "$ROOT/lib/halyard/jpeg_read.cap" "$ROOT/lib/halyard/gif_read.cap" "$ROOT/lib/halyard/still.cap" "$ROOT/lib/halyard/flac_read.cap"; do
+for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap" "$ROOT/lib/halyard/png_read.cap" "$ROOT/lib/halyard/jpeg_read.cap" "$ROOT/lib/halyard/gif_read.cap" "$ROOT/lib/halyard/still.cap" "$ROOT/lib/halyard/flac_read.cap" "$ROOT/lib/halyard/rebuild.cap"; do
   media_name="${media_file#$ROOT/}"
   if out="$( "$ROOT/bin/capstan" test "$media_file" 2>&1)"; then
     ok "$media_name ($out)"

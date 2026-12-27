@@ -1,0 +1,316 @@
+// Halyard: packs bytes as DEFLATE (RFC 1951) in its zlib wrapper (RFC 1950), always the same way.
+//
+// The same bytes always pack into the same file. Every block is of the one kind that brings its own
+// codes, every code is complete, and nothing is left for a reader to interpret: that is what makes a
+// rebuilt picture (rebuild.cap) one of a single strict form. It is a plain packer, not the tightest.
+//
+// Tables are ByteBuffers of four-byte numbers. A place that is worked out from the data can be used in
+// one of those, and never as a place in a list.
+
+import "picture.cap";
+import "inflate.cap";
+
+const int PACK_ITEMS = 32000;       // at most this many literals and matches in a block, so that no code is longer than 15 bits
+const int PACK_SLOTS = 32768;       // places in the table of what was seen, and how far back a match may reach
+const int PACK_MOST = 1073000000;   // no more than this is written
+const int PACK_END = 256;           // the symbol that ends a block
+const int PACK_FAR = 288;           // the distances' part of a table of symbols begins here
+const int PACK_SYMBOLS = 320;
+
+//! always 0 <= hold, hold <= 255, 0 <= count, count <= 7
+struct PackBits {
+    ByteBuffer out;
+    ByteInt hold;           // bits not written yet, the first one lowest
+    ByteInt count;
+    Tainted bool full;
+}
+
+// ---- tables ---------------------------------------------------------------------------
+
+// Number `at` of a table, or 0 for one it has not got.
+//! gives 0 <= result, result <= 4294967295
+export ByteInt halyard_get(ByteBuffer table, ByteInt at) {
+    if (at < 0 || at >= table.len() / 4) { return 0; }
+    ByteInt p = at * 4;
+    return (table.at(p) << 24) | (table.at(p + 1) << 16) | (table.at(p + 2) << 8) | table.at(p + 3);
+}
+
+// Puts v at a place the table has. Anything else does nothing.
+export void halyard_put(ByteBuffer table, ByteInt at, ByteInt v) {
+    if (at < 0 || at >= table.len() / 4 || v < 0 || v > 4294967295) { return; }
+    ByteInt p = at * 4;
+    table.set(p, v >>> 24);
+    table.set(p + 1, (v >>> 16) & 255);
+    table.set(p + 2, (v >>> 8) & 255);
+    table.set(p + 3, v & 255);
+}
+
+// ---- codes ----------------------------------------------------------------------------
+
+// How long each symbol's code is, for `n` symbols from place `first` of `often`, which says how often each
+// is used. Rare symbols get longer codes, and what room is left over shortens the ones that gain most, until
+// the code is complete. A symbol that is not used gets none.
+//! needs 0 <= first, first <= 288, 1 <= n, n <= 288
+void pack_lengths(ByteBuffer often, ByteBuffer lengths, int first, int n) {
+    ByteInt total = 0;
+    //! keeps 0 <= total, total <= 4294967295 * i
+    for (int i = 0; i < n; i += 1) { total += halyard_get(often, first + i); }
+    ByteInt spare = 32768;
+    //! keeps spare <= 32768, spare >= 0 - 32768 * i
+    for (int i = 0; i < n; i += 1) {
+        ByteInt f = halyard_get(often, first + i);
+        ByteInt length = 0;
+        if (f > 0) {
+            length = 1;
+            //! keeps 1 <= length, length <= 15
+            while (length < 15 && f * (1 << length) < total) { length += 1; }
+            spare -= 1 << (15 - length);
+        }
+        halyard_put(lengths, first + i, length);
+    }
+    ByteInt best = 0;
+    //! keeps spare <= 32768, -1 <= best, best <= 288
+    for (int turn = 0; turn < 32768 && spare > 0 && best >= 0; turn += 1) {
+        ByteInt gain = 0;
+        best = -1;
+        //! keeps -1 <= best, best <= 288
+        for (int i = 0; i < n; i += 1) {
+            ByteInt length = halyard_get(lengths, first + i);
+            if (length > 1 && length <= 15) {
+                ByteInt g = halyard_get(often, first + i) * (1 << length);
+                if (g > gain && (1 << (15 - length)) <= spare) { gain = g; best = i; }
+            }
+        }
+        if (best >= 0) {
+            ByteInt length = halyard_get(lengths, first + best);
+            if (length < 2 || length > 15) { return; }
+            halyard_put(lengths, first + best, length - 1);
+            spare -= 1 << (15 - length);
+        }
+    }
+}
+
+// The codes for those lengths, as the format gives them out, first bit lowest: code * 16 + length.
+//! needs 0 <= first, first <= 288, 1 <= n, n <= 288
+void pack_codes(ByteBuffer lengths, ByteBuffer codes, int first, int n) {
+    ByteInt code = 0;
+    //! keeps 0 <= code, code <= 65535
+    for (int length = 1; length <= 15; length += 1) {
+        code = (code * 2) & 65535;
+        //! keeps 0 <= code, code <= 65535
+        for (int i = 0; i < n; i += 1) {
+            if (halyard_get(lengths, first + i) == length) {
+                ByteInt turned = 0;
+                ByteInt left = code;
+                //! keeps 0 <= turned, turned <= 65535, 0 <= left, left <= 65535
+                for (int k = 0; k < length; k += 1) {
+                    turned = ((turned * 2) & 65535) | (left & 1);
+                    left = left >>> 1;
+                }
+                halyard_put(codes, first + i, turned * 16 + length);
+                code = (code + 1) & 65535;
+            }
+        }
+    }
+}
+
+// ---- bits -----------------------------------------------------------------------------
+
+//! needs 0 <= v, v <= 65535, 0 <= n, n <= 16
+void pack_bits(PackBits b, ByteInt v, ByteInt n) {
+    if (b.out.len() > PACK_MOST) { b.full = true; return; }
+    ByteInt hold = b.hold | (v << b.count);
+    ByteInt count = b.count + n;
+    if (count >= 8) { b.out.push(hold & 255); hold = hold >>> 8; count -= 8; }
+    if (count >= 8) { b.out.push(hold & 255); hold = hold >>> 8; count -= 8; }
+    b.hold = hold & 255;
+    b.count = count & 7;
+}
+
+void pack_symbol(PackBits b, ByteBuffer codes, ByteInt symbol) {
+    ByteInt c = halyard_get(codes, symbol);
+    pack_bits(b, (c >>> 4) & 65535, c & 15);
+}
+
+// The place of the highest 1 in v.
+//! needs 0 <= v, v <= 65535
+//! gives 0 <= result, result <= 15
+ByteInt pack_high(ByteInt v) {
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 15
+    while (n < 15 && (1 << (n + 1)) <= v) { n += 1; }
+    return n;
+}
+
+// How a length (3 to 258) or a distance (1 to 32768) is written: the symbol * 16 + how many bits come after it.
+//! needs 3 <= length, length <= 258
+//! gives 0 <= result, result <= 65535
+ByteInt pack_length_symbol(ByteInt length) {
+    ByteInt v = length - 3;
+    if (length == 258) { return 285 * 16; }
+    if (v < 8) { return (257 + v) * 16; }
+    ByteInt more = pack_high(v) - 2;
+    if (more < 1 || more > 5) { return 0; }
+    return (257 + 4 * more + (v >>> more)) * 16 + more;
+}
+
+//! needs 1 <= distance, distance <= 32768
+//! gives 0 <= result, result <= 65535
+ByteInt pack_far_symbol(ByteInt distance) {
+    ByteInt v = distance - 1;
+    if (v < 4) { return v * 16; }
+    ByteInt more = pack_high(v) - 1;
+    if (more < 1 || more > 13) { return 0; }
+    return ((2 * more + (v >>> more)) & 31) * 16 + more;
+}
+
+// ---- a block --------------------------------------------------------------------------
+
+//! needs 0 <= n, n <= 32000
+void pack_block(PackBits b, ByteBuffer items, ByteInt n, ByteBuffer often, Tainted bool last) {
+    ByteBuffer lengths = halyard_zeros(PACK_SYMBOLS * 4);
+    ByteBuffer codes = halyard_zeros(PACK_SYMBOLS * 4);
+    pack_lengths(often, lengths, 0, 286);
+    pack_lengths(often, lengths, PACK_FAR, 30);
+    pack_codes(lengths, codes, 0, 286);
+    pack_codes(lengths, codes, PACK_FAR, 30);
+    if (last) { pack_bits(b, 5, 3); } else { pack_bits(b, 4, 3); }
+    // 286 and 30 symbols; then the lengths of the sixteen codes for lengths, always four bits each.
+    pack_bits(b, 29, 5);
+    pack_bits(b, 29, 5);
+    pack_bits(b, 15, 4);
+    for (int i = 0; i < 19; i += 1) { if (i < 3) { pack_bits(b, 0, 3); } else { pack_bits(b, 4, 3); } }
+    for (int i = 0; i < 316; i += 1) {
+        int at = i;
+        if (i >= 286) { at = i + 2; }
+        ByteInt length = halyard_get(lengths, at) & 15;
+        pack_bits(b, ((length & 1) << 3) | ((length & 2) << 1) | ((length & 4) >>> 1) | (length >>> 3), 4);
+    }
+    for (int i = 0; i < n; i += 1) {
+        ByteInt item = halyard_get(items, i);
+        ByteInt length = item >>> 16;
+        if (length < 3 || length > 258) {
+            pack_symbol(b, codes, item & 255);
+        } else {
+            ByteInt s = pack_length_symbol(length);
+            ByteInt more = s & 15;
+            pack_symbol(b, codes, s >>> 4);
+            pack_bits(b, (length - 3) & ((1 << more) - 1), more);
+            ByteInt distance = (item & 65535) + 1;
+            if (distance <= 32768) {
+                s = pack_far_symbol(distance);
+                more = s & 15;
+                pack_symbol(b, codes, PACK_FAR + (s >>> 4));
+                pack_bits(b, (distance - 1) & ((1 << more) - 1), more);
+            }
+        }
+    }
+    pack_symbol(b, codes, PACK_END);
+}
+
+// Begins the table of how often each symbol is used anew. Two of each kind are always there, so that both
+// codes are complete.
+void pack_anew(ByteBuffer often) {
+    for (int i = 0; i < PACK_SYMBOLS; i += 1) { halyard_put(often, i, 0); }
+    halyard_put(often, 0, 1);
+    halyard_put(often, PACK_END, 1);
+    halyard_put(often, PACK_FAR, 1);
+    halyard_put(often, PACK_FAR + 1, 1);
+}
+
+void pack_count(ByteBuffer often, ByteInt symbol) { halyard_put(often, symbol, halyard_get(often, symbol) + 1); }
+
+// How many bytes from `at` on are the same as from `before` on, up to 258.
+//! needs 0 <= before, before < at, at <= data.len()
+//! gives 0 <= result, result <= 258, result <= data.len() - at
+ByteInt pack_same(Bytes data, ByteInt before, ByteInt at) {
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 258, n <= data.len() - at
+    while (n < 258 && at + n < data.len() && data.at(before + n) == data.at(at + n)) { n += 1; }
+    return n;
+}
+
+// Adds data, packed, to `out`. False if there is not the room.
+export Tainted bool halyard_deflate(Bytes data, ByteBuffer out) {
+    if (out.len() > PACK_MOST) { return false; }
+    out.push(0x78);
+    out.push(0x01);
+    PackBits b = new PackBits{out: out, hold: 0, count: 0, full: false};
+    ByteBuffer seen = halyard_zeros(PACK_SLOTS * 4);    // where four bytes like these were last, and one more
+    ByteBuffer items = halyard_zeros(PACK_ITEMS * 4);
+    ByteBuffer often = halyard_zeros(PACK_SYMBOLS * 4);
+    pack_anew(often);
+    ByteInt n = 0;
+    ByteInt at = 0;
+    //! keeps 0 <= n, n <= 31999, 0 <= at, at <= data.len()
+    while (at < data.len()) {
+        ByteInt same = 0;
+        ByteInt distance = 0;
+        if (data.len() - at >= 4) {
+            ByteInt slot = ((halyard_be32(data, at) * 506832829) >>> 17) & (PACK_SLOTS - 1);
+            ByteInt before = halyard_get(seen, slot) - 1;
+            halyard_put(seen, slot, at + 1);
+            if (before >= 0 && before < at && at - before <= PACK_SLOTS) {
+                distance = at - before;
+                same = pack_same(data, before, at);
+            }
+        }
+        if (same >= 4) {
+            halyard_put(items, n, (same << 16) | (distance - 1));
+            pack_count(often, pack_length_symbol(same) >>> 4);
+            pack_count(often, PACK_FAR + (pack_far_symbol(distance) >>> 4));
+            at += same;
+        } else {
+            ByteInt v = data.at(at);
+            halyard_put(items, n, v);
+            pack_count(often, v);
+            at += 1;
+        }
+        n += 1;
+        if (n >= PACK_ITEMS) {
+            pack_block(b, items, n, often, false);
+            pack_anew(often);
+            n = 0;
+            if (b.full) { return false; }
+        }
+    }
+    pack_block(b, items, n, often, true);
+    pack_bits(b, 0, 7);
+    ByteInt sum = halyard_adler32(data);
+    if (b.full || out.len() > PACK_MOST) { return false; }
+    out.push((sum >>> 24) & 255);
+    out.push((sum >>> 16) & 255);
+    out.push((sum >>> 8) & 255);
+    out.push(sum & 255);
+    return true;
+}
+
+// ---- tests ----------------------------------------------------------------------------
+
+Tainted bool pack_test_back(Bytes data) {
+    ByteBuffer out = byte_buffer(0);
+    if (!halyard_deflate(data, out)) { return false; }
+    InflateResult r = halyard_inflate(out.freeze(), data.len(), halyard_photo_allowance());
+    if (let d = r.data) { return d == data; }
+    return false;
+}
+
+test "Halyard unpacks what it packs, whatever it is" {
+    assert(pack_test_back(byte_buffer(0).freeze()));
+    ByteBuffer b = byte_buffer(0);
+    int seed = 7;
+    for (int i = 0; i < 90000; i += 1) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        if (i < 40000) { b.push((seed / 65536) % 256); } else if (i < 60000) { b.push(3); } else { b.push((seed / 65536) % 7 * (i / 1000 % 3)); }
+        if (i == 0 || i == 1 || i == 3 || i == 700) {
+            ByteBuffer part = byte_buffer(0);
+            for (int k = 0; k <= i; k += 1) { part.push(b.at(k)); }
+            assert(pack_test_back(part.freeze()));
+        }
+    }
+    Bytes data = b.freeze();
+    assert(pack_test_back(data));
+    ByteBuffer out = byte_buffer(0);
+    assert(halyard_deflate(data, out));
+    assert(out.len() < 53000);
+}

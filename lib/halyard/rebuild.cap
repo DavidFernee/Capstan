@@ -1,0 +1,181 @@
+// Halyard: rebuilds a file from outside in one strict form (SF3 in docs/schooner/DESIGN-DECISIONS.md).
+//
+// The file is opened, and what it showed is written anew: a picture as PNG (png_write.cap). Not one byte
+// is copied across. Names, places, dates, profiles, colours under pixels that cannot be seen, and anything
+// after the end are left behind. Before the new file is given out it is opened again and compared, so what
+// comes out opens to the same picture or does not come out.
+
+import "picture.cap";
+import "still.cap";
+import "png_read.cap";
+import "png_write.cap";
+import "sound.cap";
+import "flac_read.cap";
+import "flac_write.cap";
+
+// Either a file or the reason there is none.
+export struct HalyardRebuilt {
+    Bytes? file;
+    string error;
+}
+
+HalyardRebuilt halyard_not_rebuilt(string why) { return new HalyardRebuilt{file: none, error: why}; }
+
+// A PNG, JPEG or GIF (its first frame) from outside, as a new PNG.
+export HalyardRebuilt halyard_rebuild_picture(Bytes b, HalyardAllowance allowance) {
+    DeadeyePictureResult first = deadeye_still(b, allowance);
+    if (let p = first.picture) {
+        if (let file = deadeye_png_write(p)) {
+            HalyardAllowance enough = halyard_photo_allowance();
+            DeadeyePictureResult again = deadeye_png(file, enough);
+            if (let q = again.picture) {
+                if (q.width != p.width || q.height != p.height || !deadeye_looks_same(p.rgba, q.rgba)) { return halyard_not_rebuilt("not_the_same"); }
+                return new HalyardRebuilt{file: file, error: ""};
+            }
+            return halyard_not_rebuilt(again.error);
+        }
+        return halyard_not_rebuilt("too_large");
+    }
+    return halyard_not_rebuilt(first.error);
+}
+
+// Is b, byte for byte, the file Halyard would write for the picture in it?
+export Tainted bool halyard_is_rebuilt(Bytes b, HalyardAllowance allowance) {
+    HalyardRebuilt r = halyard_rebuild_picture(b, allowance);
+    if (let file = r.file) { return file == b; }
+    return false;
+}
+
+// Are all pixels the same, but for those that cannot be seen in either?
+Tainted bool deadeye_looks_same(Bytes a, Bytes b) {
+    if (a.len() != b.len()) { return false; }
+    ByteInt pixels = a.len() / 4;
+    for (ByteInt i = 0; i < pixels; i += 1) {
+        ByteInt at = i * 4;
+        if (a.at(at + 3) != b.at(at + 3)) { return false; }
+        if (a.at(at + 3) != 0 && (a.at(at) != b.at(at) || a.at(at + 1) != b.at(at + 1) || a.at(at + 2) != b.at(at + 2))) { return false; }
+    }
+    return true;
+}
+
+// Music from outside, as a new FLAC file. `most` is how many bytes of samples it may have.
+export HalyardRebuilt halyard_rebuild_music(Bytes b, int most, HalyardAllowance allowance) {
+    ShantySoundResult first = shanty_flac(b, most, allowance);
+    if (let s = first.sound) {
+        if (let file = shanty_flac_write(s)) {
+            HalyardAllowance enough = halyard_music_allowance();
+            ShantySoundResult again = shanty_flac(file, most, enough);
+            if (let t = again.sound) {
+                if (t.rate != s.rate || t.channels != s.channels || t.width != s.width || t.samples != s.samples) { return halyard_not_rebuilt("not_the_same"); }
+                return new HalyardRebuilt{file: file, error: ""};
+            }
+            return halyard_not_rebuilt(again.error);
+        }
+        return halyard_not_rebuilt("too_large");
+    }
+    return halyard_not_rebuilt(first.error);
+}
+
+// Is b, byte for byte, the file Halyard would write for the music in it?
+export Tainted bool halyard_is_rebuilt_music(Bytes b, int most, HalyardAllowance allowance) {
+    HalyardRebuilt r = halyard_rebuild_music(b, most, allowance);
+    if (let file = r.file) { return file == b; }
+    return false;
+}
+
+// ---- tests ----------------------------------------------------------------------------
+
+DeadeyePicture rebuild_test_picture(int width, int height, int kind) {
+    ByteBuffer b = byte_buffer(0);
+    for (int y = 0; y < height; y += 1) {
+        for (int x = 0; x < width; x += 1) {
+            int v = (x * 7 + y * 13 + x * y % 31) % 256;
+            b.push(v);
+            if (kind == 1) { b.push(v); b.push(v); } else { b.push((v * 3 + x) % 256); b.push(y % 256); }
+            if (kind == 4) { b.push((x + y) % 4 * 85); } else { b.push(255); }
+        }
+    }
+    return new DeadeyePicture{width: width, height: height, rgba: b.freeze()};
+}
+
+// Is there a file, does it open to what looks the same, and does rebuilding it change nothing?
+Tainted bool rebuild_test_kept(DeadeyePicture p) {
+    if (let file = deadeye_png_write(p)) {
+        if (!halyard_is_rebuilt(file, halyard_photo_allowance())) { return false; }
+        DeadeyePictureResult r = deadeye_png(file, halyard_photo_allowance());
+        if (let q = r.picture) { return q.width == p.width && q.height == p.height && deadeye_looks_same(p.rgba, q.rgba); }
+    }
+    return false;
+}
+
+test "Halyard's own picture opens to the same picture, and rebuilds to the same file" {
+    for (int kind = 1; kind <= 4; kind += 1) {
+        assert(rebuild_test_kept(rebuild_test_picture(1, 1, kind)));
+        assert(rebuild_test_kept(rebuild_test_picture(2, 41, kind)));
+        assert(rebuild_test_kept(rebuild_test_picture(67, 3, kind)));
+        assert(rebuild_test_kept(rebuild_test_picture(90, 80, kind)));
+    }
+}
+
+test "Halyard leaves behind what a picture hides: colours that cannot be seen, and bytes after the end" {
+    Bytes hidden = bytes_of_text("secret!").slice(0, 3);
+    ByteBuffer b = byte_buffer(0);
+    b.append(hidden);
+    b.push(0);
+    DeadeyePicture p = new DeadeyePicture{width: 1, height: 1, rgba: b.freeze()};
+    if (let file = deadeye_png_write(p)) {
+        DeadeyePictureResult r = deadeye_png(file, halyard_photo_allowance());
+        if (let q = r.picture) { assert(q.rgba == halyard_test_bytes("00000000")); } else { assert(false); }
+        ByteBuffer longer = byte_buffer(0);
+        longer.append(file);
+        longer.append(hidden);
+        Bytes outside = longer.freeze();
+        assert(!halyard_is_rebuilt(outside, halyard_photo_allowance()));
+        HalyardRebuilt again = halyard_rebuild_picture(outside, halyard_photo_allowance());
+        if (let clean = again.file) { assert(clean == file); } else { assert(false); }
+    } else {
+        assert(false);
+    }
+}
+
+bool rebuild_test_none(Bytes? file) {
+    if (let _f = file) { return false; }
+    return true;
+}
+
+test "Halyard writes no picture or sound that is not what it says it is" {
+    Bytes four = halyard_test_bytes("01020304");
+    assert(rebuild_test_none(deadeye_png_write(new DeadeyePicture{width: 2, height: 1, rgba: four})));
+    assert(rebuild_test_none(deadeye_png_write(new DeadeyePicture{width: 0, height: 0, rgba: four})));
+    assert(rebuild_test_none(shanty_flac_write(new ShantySound{rate: 8000, channels: 1, width: 2, moments: 3, samples: four})));
+    assert(rebuild_test_none(shanty_flac_write(new ShantySound{rate: 0, channels: 1, width: 2, moments: 2, samples: four})));
+    assert(halyard_rebuild_picture(four, halyard_photo_allowance()).error != "");
+    assert(halyard_rebuild_music(four, 1000, halyard_music_allowance()).error == "not_flac");
+}
+
+test "Shanty's own file opens to the same sound, and rebuilds to the same file" {
+    for (int channels = 1; channels <= 3; channels += 1) {
+        for (int width = 2; width <= 3; width += 1) {
+            for (int turn = 0; turn < 3; turn += 1) {
+                int moments = 5000 * turn + 7;
+                ByteBuffer b = byte_buffer(0);
+                int seed = 11;
+                for (int i = 0; i < moments; i += 1) {
+                    seed = (seed * 1103515245 + 12345) % 2147483648;
+                    for (int c = 0; c < channels * width; c += 1) {
+                        if (i > 9000) { b.push((seed / 65536 + c * 77) % 256); } else { b.push((i * i / 300 + c) % 256); }
+                    }
+                }
+                Bytes samples = b.freeze();
+                ShantySound s = new ShantySound{rate: 44100, channels: channels, width: width, moments: moments, samples: samples};
+                if (let file = shanty_flac_write(s)) {
+                    ShantySoundResult r = shanty_flac(file, 1000000, halyard_music_allowance());
+                    if (let t = r.sound) { assert(t.samples == samples && t.rate == 44100 && t.channels == channels && t.width == width); } else { assert(false); }
+                    assert(halyard_is_rebuilt_music(file, 1000000, halyard_music_allowance()));
+                } else {
+                    assert(false);
+                }
+            }
+        }
+    }
+}

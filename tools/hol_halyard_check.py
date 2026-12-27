@@ -36,9 +36,11 @@ from math import gcd
 
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
          "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
-         "lib/halyard/sound.cap", "lib/halyard/flac_read.cap"]
+         "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap",
+         "lib/halyard/rebuild.cap"]
 ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
-           "shanty_flac_open", "shanty_flac_next", "shanty_flac"]
+           "shanty_flac_open", "shanty_flac_next", "shanty_flac", "halyard_deflate", "deadeye_png_write", "halyard_rebuild_picture", "halyard_is_rebuilt",
+           "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)
@@ -1533,8 +1535,11 @@ class Follower:
             some = []
             if v != NONE:
                 st.env[x[1]] = v if v[0] == "obj" else self.fresh(st, v[1], x[1])
-                if st.env[x[1]][2] not in FIXED and x[2][0] != "call":
-                    raise Refused(f"{line}: a second name for a value that can change")
+                t = st.env[x[1]][2]
+                if t not in FIXED and x[2][0] != "call":
+                    if t not in self.p.structs:
+                        raise Refused(f"{line}: a second name for a value that can change")
+                    self.listed.add(t)      # a second name is harmless for a struct that nothing ever changes: see frozen
                 some = self.run([st], x[3], out)
                 for s in some:
                     s.env.pop(x[1])
