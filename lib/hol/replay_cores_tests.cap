@@ -1,0 +1,21 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the programs of two processor cores are re-derived by the checker
+// that shares no code with the proof kernel, and what it derived is the proof kernel's statement. They are derived here from one
+// assumption, that each page a program reaches is one of its parts' (`own` in space.cap). replay_space_tests.cap re-derives that by
+// itself: both at once need more memory than a test machine has.
+import "cores.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+test "replay: programs on two cores share no memory but what one of them only looks at" {
+    assert(hol_logging());
+    CoresProof c = cores_from(space_own_assumed(authority_kernel_words()));
+    if (let th = conj(c.lies, conj(c.between, c.looks))) {
+        Replay st = replay_new();
+        assert(hol_hyp_count(th) == 1);
+        assert(replay_cert(st, serialise(th, 0), "th") == "ok");
+        assert(replay_statement(st, "th") == thm_statement(th));
+    } else {
+        assert(false);
+    }
+}

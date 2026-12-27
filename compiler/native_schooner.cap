@@ -464,7 +464,7 @@ export void moved_label(NGen g, int reg, int label) {
 
 // The kernel's image: linked twice, like a program, with the list of its addresses behind its data.
 export string? native_kernel(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool arm) {
-    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, true, arm)) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, true, 1, arm)) {
         List<int> places = take_places(g);
         d_align8(g);
         int at = g.data.len();
@@ -897,8 +897,9 @@ int machine_args(string name) {
 int program_args(string name) {
     if (name == "schooner_word" || name == "schooner_chip" || name == "schooner_card") { return 1; }
     if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip" || name == "schooner_set_card") { return 2; }
-    if (name == "schooner_ask") { return 5; }
-    if (name == "schooner_least_room") { return 0; }
+    if (name == "schooner_ask" || name == "schooner_show_run" || name == "schooner_see_run") { return 5; }
+    if (name == "schooner_lay_run") { return 6; }
+    if (name == "schooner_least_room" || name == "schooner_large_count" || name == "schooner_tidy") { return 0; }
     return -1;
 }
 
@@ -907,7 +908,12 @@ export bool emit_machine(NGen g, Node f) {
     int n = -1;
     if (g.kernel && starts_with(f.s, "machine_")) { n = machine_args(f.s); } else if (g.program && starts_with(f.s, "schooner_")) { n = program_args(f.s); } else { return false; }
     bool whole = n >= 0 && f.n == n && f.s2 == "" && ty_of(f).k == TY_INT;
-    for (int i = 0; i < f.n; i += 1) { whole = whole && ty_of(f.kids[i]).k == TY_INT; }
+    for (int i = 0; i < f.n; i += 1) {
+        Type t = ty_of(f.kids[i]);
+        // Some take pixels as they lie in a list.
+        if ((f.s == "schooner_show_run" && i == 1) || (f.s == "schooner_see_run" && i == 0) || (f.s == "schooner_lay_run" && (i == 0 || i == 2))) { whole = whole && t.k == TY_LIST && t.args.len() == 1 && t.args[0].k == TY_INT; }
+        else { whole = whole && t.k == TY_INT; }
+    }
     if (!whole) {
         error_at(g.c.ctx, f, "", "names that begin with machine_ in a kernel, or schooner_ in a program for Schooner, are the backend's own: there is no such function");
         g.failed = true;
@@ -1028,7 +1034,9 @@ const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
 const int NP_CARD = 2112;                   // where the network card's registers are, which the kernel says; 0 if it has none
-const int NP_OWN_BYTES = 2120;
+const int NP_VIEWS = 2120;                  // for each badge from 1 on, where its window is and how many words that has: 0 if none
+const int NP_MOST_VIEWS = 16;
+const int NP_OWN_BYTES = 2376;
 
 const int NP_CARD_REGISTERS = 32;
 const int NP_CARD_FRAMES = 16;              // the register that frames go through
@@ -1261,6 +1269,252 @@ export int least_room(NGen g) {
     return 4194304;
 }
 
+// schooner_show_run(at, pixels, from, words, over): pixels from..from + 2 * words of a list, two to a word, become words
+// at..at + words of the screen, with the colour `over` laid on each (0xAARRGGBB, already multiplied by its alpha; 0: none).
+// All of both runs must be there, or the kernel stops the program before anything is written. Each number is compared
+// without its sign, and `words` first, with the screen's size, so that nothing below can pass 2^63.
+void emit_show_run(NGen g) {
+    int bad = new_label(g);
+    int plain = new_label(g);
+    int mixed = new_label(g);
+    int done = new_label(g);
+    own_words(g, RAX);
+    load(g, R8, RBP, arg_disp(3, 5));        // words
+    load(g, RDX, RAX, NP_SCREEN_WORDS);
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, R8);
+    load(g, RDI, RBP, arg_disp(0, 5));       // at
+    op_rr(g, 57, RDI, RDX);
+    jcc_l(g, CC_A, bad);
+    load(g, RCX, RBP, arg_disp(1, 5));
+    load(g, RDX, RCX, 0);                    // how many pixels the list has
+    load(g, RSI, RBP, arg_disp(2, 5));       // from
+    op_rr(g, 57, RSI, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, RSI);
+    shift_ri(g, 5, RDX, 1);
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    shift_ri(g, 4, RDI, 3);
+    load(g, RAX, RAX, NP_SCREEN);
+    op_rr(g, 1, RDI, RAX);
+    shift_ri(g, 4, RSI, 3);
+    load(g, RCX, RCX, 16);
+    op_rr(g, 1, RSI, RCX);
+    load(g, R11, RBP, arg_disp(4, 5));       // over
+    shift_ri(g, 4, R11, 32);
+    op_rr(g, 133, R11, R11);
+    jcc_l(g, CC_E, plain);
+    mov_rr(g, R9, R11);
+    shift_ri(g, 5, R9, 56);
+    alu_ri(g, 6, R9, 255);                   // how much of the pixel is left, of 255
+    mov_rr(g, RAX, R11);
+    shift_ri(g, 5, RAX, 32);
+    op_rr(g, 9, R11, RAX);
+    mov_ri(g, R10, 0x00FF00FF00FF00FF);
+    bind(g, mixed);
+    op_rr(g, 133, R8, R8);
+    jcc_l(g, CC_E, done);
+    two_pixels(g);
+    // As laid() in kernel/helm/desktop.cap does it, red and blue, then alpha and green, of both pixels at once.
+    mov_rr(g, RCX, RAX);
+    op_rr(g, 33, RCX, R10);
+    parts_left(g, RCX);
+    shift_ri(g, 5, RAX, 8);
+    op_rr(g, 33, RAX, R10);
+    parts_left(g, RAX);
+    shift_ri(g, 4, RAX, 8);
+    op_rr(g, 9, RAX, RCX);
+    op_rr(g, 1, RAX, R11);
+    next_word(g);
+    jmp_l(g, mixed);
+    bind(g, plain);
+    op_rr(g, 133, R8, R8);
+    jcc_l(g, CC_E, done);
+    two_pixels(g);
+    next_word(g);
+    jmp_l(g, plain);
+    bind(g, bad);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, done);
+}
+
+// schooner_lay_run(to, at, from, start, n, step): n pixels of one list, from `start` on, are laid on those of another, from
+// `at` on: what is there shows through as far as their alpha says. With step 0 it is n times the pixel at `start`, which
+// must be there also when n is 0; with 1 they follow each other. Nothing is written unless all of both runs is there, and
+// the numbers are compared as above.
+void emit_lay_run(NGen g) {
+    int bad = new_label(g);
+    int same = new_label(g);
+    int start = new_label(g);
+    int each = new_label(g);
+    int solid = new_label(g);
+    int done = new_label(g);
+    load(g, R8, RBP, arg_disp(4, 6));        // n
+    load(g, RCX, RBP, arg_disp(0, 6));
+    load(g, RDX, RCX, 0);                    // how many pixels the list has
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, R8);
+    load(g, RDI, RBP, arg_disp(1, 6));       // at
+    op_rr(g, 57, RDI, RDX);
+    jcc_l(g, CC_A, bad);
+    shift_ri(g, 4, RDI, 3);
+    load(g, RCX, RCX, 16);
+    op_rr(g, 1, RDI, RCX);
+    load(g, RCX, RBP, arg_disp(2, 6));
+    load(g, RDX, RCX, 0);
+    load(g, RSI, RBP, arg_disp(3, 6));       // start
+    op_rr(g, 57, RSI, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, RSI);                  // how many there are from there on
+    load(g, R11, RBP, arg_disp(5, 6));       // step
+    op_rr(g, 133, R11, R11);
+    jcc_l(g, CC_E, same);
+    alu_ri(g, 7, R11, 1);
+    jcc_l(g, CC_NE, bad);
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    jmp_l(g, start);
+    bind(g, same);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, bad);
+    bind(g, start);
+    shift_ri(g, 4, R11, 3);
+    shift_ri(g, 4, RSI, 3);
+    load(g, RCX, RCX, 16);
+    op_rr(g, 1, RSI, RCX);
+    mov_ri(g, R10, 0x00FF00FF00FF00FF);
+    bind(g, each);
+    op_rr(g, 133, R8, R8);
+    jcc_l(g, CC_E, done);
+    load(g, RAX, RSI, 0);
+    shift_ri(g, 4, RAX, 32);
+    shift_ri(g, 5, RAX, 32);
+    mov_rr(g, R9, RAX);
+    shift_ri(g, 5, R9, 24);
+    alu_ri(g, 6, R9, 255);                   // how much is left of the pixel under it, of 255
+    op_rr(g, 133, R9, R9);
+    jcc_l(g, CC_E, solid);
+    load(g, RCX, RDI, 0);
+    mov_rr(g, RDX, RCX);
+    shift_ri(g, 4, RCX, 40);                 // red and blue stay in the low half; alpha and green go to the high one
+    shift_ri(g, 5, RCX, 40);
+    shift_ri(g, 5, RDX, 8);
+    shift_ri(g, 4, RDX, 32);
+    op_rr(g, 9, RCX, RDX);
+    op_rr(g, 33, RCX, R10);
+    parts_left(g, RCX);
+    mov_rr(g, RDX, RCX);
+    shift_ri(g, 5, RDX, 32);
+    shift_ri(g, 4, RDX, 8);
+    shift_ri(g, 4, RCX, 32);
+    shift_ri(g, 5, RCX, 32);
+    op_rr(g, 1, RAX, RCX);
+    op_rr(g, 1, RAX, RDX);
+    bind(g, solid);
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    alu_ri(g, 0, RDI, 8);
+    op_rr(g, 1, RSI, R11);
+    alu_ri(g, 5, R8, 1);
+    jmp_l(g, each);
+    bind(g, bad);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, done);
+}
+
+// schooner_see_run(to, at, badge, from, words): words from..from + words of another program's window become pixels
+// at..at + 2 * words of a list, all of them solid. Nothing is written unless all of both runs is there, and the numbers are
+// compared as above. The other program may be writing: each word is read once, and any value it can have is two colours.
+void emit_see_run(NGen g) {
+    int bad = new_label(g);
+    int each = new_label(g);
+    int done = new_label(g);
+    own_words(g, RAX);
+    load(g, RCX, RBP, arg_disp(2, 5));       // badge
+    alu_ri(g, 5, RCX, 1);
+    alu_ri(g, 7, RCX, NP_MOST_VIEWS);
+    jcc_l(g, CC_AE, bad);
+    shift_ri(g, 4, RCX, 4);
+    op_rr(g, 1, RAX, RCX);
+    load(g, RDX, RAX, NP_VIEWS + 8);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, bad);                     // that program has no window
+    load(g, R8, RBP, arg_disp(4, 5));        // words
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, R8);
+    load(g, RSI, RBP, arg_disp(3, 5));       // from
+    op_rr(g, 57, RSI, RDX);
+    jcc_l(g, CC_A, bad);
+    load(g, RCX, RBP, arg_disp(0, 5));
+    load(g, RDX, RCX, 0);                    // how many pixels the list has
+    load(g, RDI, RBP, arg_disp(1, 5));       // at
+    op_rr(g, 57, RDI, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, RDI);
+    shift_ri(g, 5, RDX, 1);
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    shift_ri(g, 4, RSI, 3);
+    load(g, RAX, RAX, NP_VIEWS);
+    op_rr(g, 1, RSI, RAX);
+    shift_ri(g, 4, RDI, 3);
+    load(g, RCX, RCX, 16);
+    op_rr(g, 1, RDI, RCX);
+    mov_ri(g, R11, 0xFF000000);
+    bind(g, each);
+    op_rr(g, 133, R8, R8);
+    jcc_l(g, CC_E, done);
+    load(g, RAX, RSI, 0);
+    mov_rr(g, RDX, RAX);
+    shift_ri(g, 4, RAX, 32);
+    shift_ri(g, 5, RAX, 32);
+    op_rr(g, 9, RAX, R11);
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    shift_ri(g, 5, RDX, 32);
+    op_rr(g, 9, RDX, R11);
+    store(g, RDI, 8, RDX);   // heap-store: scalar
+    alu_ri(g, 0, RSI, 8);
+    alu_ri(g, 0, RDI, 16);
+    alu_ri(g, 5, R8, 1);
+    jmp_l(g, each);
+    bind(g, bad);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, done);
+}
+
+// rax = the two pixels at rsi, the first in the low half.
+void two_pixels(NGen g) {
+    load(g, RAX, RSI, 0);
+    shift_ri(g, 4, RAX, 32);
+    shift_ri(g, 5, RAX, 32);
+    load(g, RDX, RSI, 8);
+    shift_ri(g, 4, RDX, 32);
+    op_rr(g, 9, RAX, RDX);
+}
+
+// Four numbers of 8 bits in lanes of 16, each times r9 of 255, rounded.
+void parts_left(NGen g, int r) {
+    imul_rr(g, r, R9);
+    mov_ri(g, RDX, 0x0080008000800080);
+    op_rr(g, 1, r, RDX);
+    mov_rr(g, RDX, r);
+    shift_ri(g, 5, RDX, 8);
+    op_rr(g, 33, RDX, R10);
+    op_rr(g, 1, r, RDX);
+    shift_ri(g, 5, r, 8);
+    op_rr(g, 33, r, R10);
+}
+
+void next_word(NGen g) {
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    alu_ri(g, 0, RSI, 16);
+    alu_ri(g, 0, RDI, 8);
+    alu_ri(g, 5, R8, 1);
+}
+
 // schooner_word(i), schooner_set_word(i, value): the message buffer. schooner_ask(what, a, b, c, d).
 void emit_program_function(NGen g, string name) {
     if (name == "schooner_ask") {
@@ -1274,6 +1528,28 @@ void emit_program_function(NGen g, string name) {
     }
     if (name == "schooner_least_room") {
         mov_ri(g, RAX, least_room(g));
+        return;
+    }
+    if (name == "schooner_large_count") {
+        mov_ri(g, RAX, 0);
+        return;
+    }
+    if (name == "schooner_tidy") {
+        words_base(g, RCX);
+        mov_ri(g, RAX, 0);
+        store(g, RCX, ND_TRIGGER, RAX);
+        return;
+    }
+    if (name == "schooner_show_run") {
+        emit_show_run(g);
+        return;
+    }
+    if (name == "schooner_lay_run") {
+        emit_lay_run(g);
+        return;
+    }
+    if (name == "schooner_see_run") {
+        emit_see_run(g);
         return;
     }
     int n = program_args(name);
@@ -1412,7 +1688,7 @@ bool only_places_differ(NGen a, NGen b, List<int> x, List<int> y, List<int> at, 
 // addresses; each address as 4 * (byte offset) + 2 if it lies in the data + 1 if it points at the data;
 // the code and the data, where each address holds an offset in what it points at.
 export string? native_program(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, string name, bool arm) {
-    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, arm)) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, 1, arm)) {
         return "// Generated by capstanc native --program: the image of a program for Schooner. Do not edit.\n"
             + "export string " + name + "_image() {\n    return \"" + program_words(g) + "\";\n}\n";
     }
@@ -1420,10 +1696,11 @@ export string? native_program(Checker c, List<Node> decls, int rt_file, string m
 }
 
 // A program or the kernel, linked at two places that differ only in the addresses it lists.
-NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, bool arm) {
-    if (let a = native_link(c, decls, rt_file, map_path, map_out, file_names, kernel, 1, arm)) {
+// `layout` is the first of the two places (native_link).
+export NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, int layout, bool arm) {
+    if (let a = native_link(c, decls, rt_file, map_path, map_out, file_names, kernel, layout, arm)) {
         List<string> no_map = new List<string>();
-        if (let b = native_link(c, decls, rt_file, "", no_map, file_names, kernel, 2, arm)) {
+        if (let b = native_link(c, decls, rt_file, "", no_map, file_names, kernel, layout + 1, arm)) {
             if (only_places_differ(a, b, a.code, b.code, a.rel_code, b.rel_code) && only_places_differ(a, b, a.data, b.data, a.rel_data, b.rel_data)) { return a; }
             report(c.ctx, 0, 0, true, "", "internal error: the image's addresses are not all known, so it cannot be put at a random place");
         }

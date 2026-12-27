@@ -8,6 +8,7 @@ here, comments and spacing aside, because that text is what makes each step one 
     and says for which door the question is. From then on the program waits, and no program asks while it waits;
   - has_answer reads the answer's words only when its number is that of the program's last question;
   - serve_elsewhere reads the number alone, and notes it. It reads on only if the question is for a service of this core;
+  - tell_front and front_told are no question: one word says which app is in front, and the last that was written is all that counts;
   - take reads the question, and answer writes an answer's words first and the number noted last. While one is owed, no other is taken.
 It also refuses a source in which anything else in the kernel writes a box, or what these functions note; in which two pages
 have one place; or in which the compiler's words of a box are not written with `stlr` and read with `ldar`.
@@ -99,6 +100,15 @@ TEXT = {
             machine_set_box(at + COUNT, count);
             machine_set_box(at + START, t.from_start);
             machine_set_box(at, b.taken[i]); }""",
+    "tell_front": """{
+            b.front = (b.front / FRONTS + 1) * FRONTS + badge;
+            machine_set_box(FRONT, b.front); }""",
+    "front_told": """{
+            int told = machine_box(desktop, FRONT);
+            if (told == b.front) { return -1; }
+            b.front = told;
+            if (told < 0 || told % FRONTS > b.runs_on.len()) { return 0; }
+            return told % FRONTS; }""",
     "all_said": """{
             int began = machine_clock();
             for (int core = 0; core < cores; core += 1) {
@@ -162,6 +172,9 @@ def places(src, plan):
     page = int(number(src, "BOX_PAGE"))
     if int(number(src, "BOX_SPOKEN")) // page != int(number(src, "STARTED")) or int(number(src, "BOX_SPOKEN")) % page == 0:
         raise Refused("the word that is left to a system lies in another page")
+    front = int(number(src, "FRONT"))
+    if front // page != int(number(src, "STARTED")) or front % page == 0 or front == int(number(src, "BOX_SPOKEN")) or int(number(src, "FRONTS")) <= most:
+        raise Refused("the word that says which app is in front has another use")
     heads = [[int(number(src, n)) for n in names] for names in (("CALLS", "WAITS", "COUNT", "START", "WORDS"), ("RESULT", "HAS_MESSAGE", "BADGE", "COUNT", "START", "WORDS"))]
     for head in heads:
         if sorted(set(head)) != sorted(head) or min(head) < 1 or max(head) != head[-1]:
@@ -200,7 +213,7 @@ def elsewhere(root):
                 raise Refused(path + " writes a box")
             if re.search(r"\bboxes%s" % NOTES.pattern, src) or len(re.findall(r"\bBoxes>? +\w|<Boxes\b", src)) != (path == LIVE):
                 raise Refused(path + " writes what is noted about a box")
-            if path != LIVE and re.search(r"\b(?:ask_elsewhere|has_answer|serve_elsewhere)\(", src):
+            if path != LIVE and re.search(r"\b(?:ask_elsewhere|has_answer|serve_elsewhere|tell_front|front_told)\(", src):
                 raise Refused(path + " uses a box")
 
 

@@ -5,7 +5,7 @@
 //
 //     page I                  what program I, which runs on this core, asks of a service on another
 //     page ANSWERS + I        what a service on this core answers program I, which runs on another
-//     page STARTED            1 when this core's programs are in place
+//     page STARTED            1 when this core's programs are in place; and, on the desktop's core, which app is in front
 //     pages from PLAN on      the plan that this kernel starts
 //
 // Word 0 of a question or an answer is its number, and is written last. A program waits for its answer before it asks again, so
@@ -28,6 +28,8 @@ const int BOX_PAGE = 512;               // words
 const int ANSWERS = 16;                 // PLAN_MAX_PROGRAMS
 const int STARTED = 47;
 export const int BOX_SPOKEN = 24065;       // a word that the kernel leaves to the system that is built on it
+const int FRONT = 24066;                   // a number that goes up each time, times FRONTS, and the badge of the app in front, or 0
+const int FRONTS = 32;
 const int PLAN = 48;
 const int BOXES_END = 64;
 const int CALLS = 2;                    // of a question
@@ -49,13 +51,14 @@ export struct Boxes {
     List<int> waits_for;        // the core whose answer it waits for, or -1
     List<int> taken;            // the number of the last question of each program that this core has seen
     List<bool> open;            // whether that is still to be answered
+    int front;                  // what this core last wrote or read at FRONT
 }
 
 export Boxes boxes_of(Plan p, int core) {
     int n = p.programs.len();
     Boxes b = new Boxes{
         core: core, runs_on: new List<int>(), served_on: new List<int>(PLAN_DOORS, -1), asked: new List<int>(n, 0), waits_for: new List<int>(n, -1), taken: new List<int>(n, 0),
-        open: new List<bool>(n, false)
+        open: new List<bool>(n, false), front: 0
     };
     for (int i = 0; i < n; i += 1) {
         b.runs_on.push(p.programs[i].core);
@@ -158,6 +161,24 @@ void answer(Boxes b, Kernel k, int thread, int i, int result, bool message) {
     machine_set_box(at + COUNT, count);
     machine_set_box(at + START, t.from_start);
     machine_set_box(at, b.taken[i]);
+}
+
+// ---- The app in front ----
+
+// Tell the other cores which app the person brought forward, or 0. Only the desktop's core does. One that looks later than the next
+// change learns of that alone, which is all it needs.
+export void tell_front(Boxes b, int badge) {
+    b.front = (b.front / FRONTS + 1) * FRONTS + badge;
+    machine_set_box(FRONT, b.front);
+}
+
+// The badge that the desktop's core told since this one last looked, or -1.
+export int front_told(Boxes b, int desktop) {
+    int told = machine_box(desktop, FRONT);
+    if (told == b.front) { return -1; }
+    b.front = told;
+    if (told < 0 || told % FRONTS > b.runs_on.len()) { return 0; }
+    return told % FRONTS;
 }
 
 // ---- The start ----

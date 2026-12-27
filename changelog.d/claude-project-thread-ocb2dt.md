@@ -100,4 +100,10 @@
   given (`tests/helm/sound.py`). Nothing records.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only
   answer. The proof is about the plan's source.
+- Schooner: a window has its pages. An app draws in them, the desktop reads them with one instruction, and the processor stops everyone else
+  (`docs/schooner/RFC-schooner-windows.md` §6, `tests/helm/windows.py`).
+- Schooner: an app with a window may run on another processor core than the desktop, so that the desktop can have a core of its own
+  (`docs/schooner/RFC-schooner-windows.md` §5.1, `tests/helm/windows_cores.py`). Works on QEMU's ARM board.
+- HOL: `lib/hol/cores.cap` proves that the programs of two of Schooner's processor cores share no memory but a window, or a device that both plans
+  name, and that the one that looks at a window from another core can neither write nor run it.
 - `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

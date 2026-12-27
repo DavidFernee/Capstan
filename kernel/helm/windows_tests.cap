@@ -20,6 +20,8 @@ Plan desktop() {
     return p;
 }
 
+Core alone() { return new Core{core: 0, begins: 0, share: 16384}; }
+
 int first_of(int app) { return FIRST + 100 * app; }
 
 const int WINDOW_USE = 0;
@@ -67,14 +69,17 @@ bool changed(List<Part> parts, List<int> others, int program, int at) {
 }
 
 // What each of them has: code, and then the windows. Part 1 + i of the desktop is its view of app 1 + i.
-List<Image> images(List<int> others) {
+List<Image> images(List<int> others) { return images_of(others, 3); }
+
+// The same where only so many of the programs run on this core: the others have no parts.
+List<Image> images_of(List<int> others, int here) {
     List<Image> all = new List<Image>();
     for (int i = 0; i < 3; i += 1) {
         List<Part> parts = new List<Part>();
-        parts.push(new Part{use: Use.Code, first: first_of(i), pages: 1});
+        if (i < here) { parts.push(new Part{use: Use.Code, first: first_of(i), pages: 1}); }
         if (i == 0) {
             for (int app = 1; app < 3; app += 1) { if (!changed(parts, others, 0, app)) { add_part(parts, VIEW_USE, first_of(app) + 10, WINDOW - 1 + app); } }
-        } else if (!changed(parts, others, i, 1)) { add_part(parts, WINDOW_USE, first_of(i) + 10, WINDOW - 1 + i); }
+        } else if (i < here && !changed(parts, others, i, 1)) { add_part(parts, WINDOW_USE, first_of(i) + 10, WINDOW - 1 + i); }
         bool _more = changed(parts, others, i, MORE);
         all.push(new Image{parts: parts});
     }
@@ -86,7 +91,7 @@ List<Image> as_planned() { return images(new List<int>()); }
 string built(List<Image> images) {
     int parts = 0;
     for (int i = 0; i < images.len(); i += 1) { parts += images[i].parts.len(); }
-    Machine on = new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: 2048, kernel_table: 768, first_table: 2048, table_pages: 100, programs_end: 16384, memory_end: 16384};
+    Machine on = new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: 2048, kernel_table: 768, first_table: 2048, table_pages: 100, programs_end: 16384, memory_end: 16384, machine_first: 0, machine_end: 16384};
     match (spaces_build(images, on, new List<int>(parts * SPACE_CHANCE, 12345))) {
         case Safe(_spaces) { return ""; }
         case Refused(why) { return why; }
@@ -95,11 +100,11 @@ string built(List<Image> images) {
 
 test "a desktop that looks at each app's window is as its plan says" {
     assert(plan_fault(desktop()) == "");
-    assert(windows_fault(desktop(), as_planned()) == "");
+    assert(windows_fault(desktop(), alone(), as_planned()) == "");
     assert(built(as_planned()) == "");
 }
 
-string fault(List<int> others) { return windows_fault(desktop(), images(others)); }
+string fault(List<int> others) { return windows_fault(desktop(), alone(), images(others)); }
 
 string maps(List<int> others) { return built(images(others)); }
 
@@ -112,7 +117,7 @@ test "a window that is missing, larger, or somebody else's is refused" {
     assert(fault(other(1, MORE, WINDOW_USE, at + 50, WINDOW)) == another);
     assert(fault(two(other(1, MORE, WINDOW_USE, at + 50, WINDOW), other(0, MORE, VIEW_USE, at + 50, WINDOW))) == another);
     assert(fault(other(0, MORE, WINDOW_USE, first_of(0) + 50, 1)) == another);
-    assert(windows_fault(desktop(), new List<Image>()) == "not one image for each program");
+    assert(windows_fault(desktop(), alone(), new List<Image>()) == "not one image for each program");
 }
 
 test "only the desktop looks, at whole windows, and at each of them once" {
@@ -139,5 +144,49 @@ test "nothing but a window can be shared, and it only with one that looks" {
     assert(maps(two(other(0, 1, VIEW_USE, at, 0), other(0, 2, VIEW_USE, at, 0))) == "");
     assert(maps(other(0, 1, VIEW_USE, 2047, 1)) == "a part lies in the kernel's memory or beyond the machine's");
     assert(maps(other(0, 1, VIEW_USE, 2048, 1)) == "a part lies in the memory of the tables");
-    assert(maps(other(0, 1, VIEW_USE, 20000, 1)) == "a part lies outside the memory for programs");
+    assert(maps(other(0, 1, VIEW_USE, 20000, 1)) == "a window lies beyond the machine's memory");
+}
+
+// The same with the second app on the second core.
+Plan two_cores() {
+    Plan p = desktop();
+    p.programs[2].core = 1;
+    p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 2, core: 1, spares: 0});
+    p.links.push(new PlanLink{program: 3, door: Door.Window});
+    return p;
+}
+
+Core second() { return new Core{core: 1, begins: 0, share: 16384}; }
+
+const int ITS_WINDOW = 32762;           // 2 * 16384 - WINDOW - 1
+
+// What the first core's kernel has, and what the second's. With `off`, the window of the app on the second core lies that much further on.
+string first_core(int off) {
+    List<Image> all = images_of(two(other(0, 2, VIEW_USE, ITS_WINDOW + off, WINDOW + 1), other(0, MORE, VIEW_USE, ITS_WINDOW - 2, 2)), 2);
+    all.push(new Image{parts: new List<Part>()});
+    return windows_fault(two_cores(), alone(), all);
+}
+
+string second_core(int off, int use) {
+    List<Image> all = new List<Image>();
+    for (int i = 0; i < 4; i += 1) { all.push(new Image{parts: new List<Part>()}); }
+    add_part(all[2].parts, use, ITS_WINDOW + off, WINDOW + 1);
+    add_part(all[3].parts, WINDOW_USE, ITS_WINDOW - 2, 2);
+    return windows_fault(two_cores(), second(), all);
+}
+
+test "a window on another core lies where the plan alone puts it, and both kernels hold it to that" {
+    assert(plan_fault(two_cores()) == "");
+    assert(window_place(two_cores(), alone(), 1) == -1 && window_place(two_cores(), alone(), 0) == -1);
+    assert(window_place(two_cores(), alone(), 2) == ITS_WINDOW && window_place(two_cores(), second(), 2) == ITS_WINDOW);
+    assert(window_place(two_cores(), alone(), 3) == ITS_WINDOW - 2);
+    assert(first_core(0) == "" && second_core(0, WINDOW_USE) == "");
+    assert(first_core(1) == "the desktop looks at what is nobody's window");
+    assert(second_core(1, WINDOW_USE) == "a window is not where the desktop's core looks for it");
+    assert(second_core(0, DATA_USE) == "a program has another window than its plan says");
+    assert(second_core(0, VIEW_USE) == "a program that is not the desktop looks at a window");
+    assert(windows_fault(two_cores(), alone(), images(new List<int>())) == "not one image for each program");
+    List<Image> all = as_planned();
+    all.push(new Image{parts: new List<Part>()});
+    assert(windows_fault(two_cores(), alone(), all) == "a program is on another core than its plan says");
 }

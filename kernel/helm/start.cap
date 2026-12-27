@@ -41,6 +41,8 @@ int after_kernel() { return sound_page() + 1; }
 // Behind them: the programs' tables, then the programs.
 int first_tables() { return after_kernel() + SOUND_PAGES; }
 
+const int TABLES_FOR_VIEW = 4;          // beside one for every 512 pages: see tables_for
+
 // How many tables programs with so many pages can need: one that each starts from, and for each of five parts two, one
 // more to begin in the middle of, and one for every 512 pages.
 int tables_for(int programs, int pages) { return 32 * programs + pages / SPACE_ENTRIES; }
@@ -56,6 +58,9 @@ int tables_again(List<Room> rooms, List<Loaded> programs) {
     return most;
 }
 
+// The first page of the first core's part of the memory. Each core has as much, one after another.
+export int all_memory_first() { return memory_first() - machine_core() * machine_share(); }
+
 Machine this_machine(int tables) {
     Processor processor = Processor.X86;
     int memory = KERNEL_MEMORY_PC;
@@ -63,27 +68,70 @@ Machine this_machine(int tables) {
         processor = Processor.Arm;
         memory = KERNEL_MEMORY;
     }
+    int begins = memory_first();
+    int ends = begins + memory;
+    if (machine_cores() > 1) {
+        memory = machine_share();
+        begins = all_memory_first();
+        ends = begins + machine_cores() * memory;
+    }
     return new Machine{
         processor: processor, kernel_first: memory_first(), kernel_end: after_kernel(), kernel_table: kernel_table(),
         first_table: first_tables(), table_pages: tables,
-        programs_end: first_frame() + machine_frames(), memory_end: memory_first() + memory
+        programs_end: first_frame() + machine_frames(), memory_end: memory_first() + memory, machine_first: begins, machine_end: ends
     };
 }
 
 // The images' pages, one after another from this one on; or none if an image cannot be read.
-List<Loaded>? pages_of(List<string> images, List<Room> rooms, int from) {
+List<Loaded>? pages_of(List<string> images, List<Room> rooms, Windows windows, int from) {
     List<Loaded> all = new List<Loaded>();
     int next = from;
     for (int i = 0; i < images.len(); i += 1) {
         if (let image = program_image(images[i])) {
-            Loaded l = program_pages(image, rooms[i], next);
+            Loaded l = program_pages(image, rooms[i], next, windows.places[i]);
             next = program_end(l);
             all.push(l);
         } else {
             return none;
         }
     }
+    look_at_windows(all, windows.others);
     return all;
+}
+
+// The reason these windows cannot be, or "". One program looks at all of them, and knows each by its badge.
+string windows_refused(List<Room> rooms, Windows elsewhere) {
+    int windows = 0;                // that nobody but a program here can look at
+    int desktops = 0;
+    for (int i = 0; i < rooms.len(); i += 1) {
+        Room r = rooms[i];
+        if (r.looks) { desktops += 1; }
+        if (r.window < 0) { return "a window has no such size"; }
+        if (r.window == 0) { continue; }
+        if (elsewhere.places[i] < 0) { windows += 1; }
+        if (r.looks || shown_pages(r) > 0) { return "a program that has a window has the screen too"; }
+        if (r.badge < 1 || r.badge > MOST_VIEWS) { return "a window is without a badge"; }
+        for (int k = 0; k < i; k += 1) { if (rooms[k].window > 0 && rooms[k].badge == r.badge) { return "two windows have one badge"; } }
+        for (int k = 0; k < elsewhere.others.len(); k += 1) { if (elsewhere.others[k].badge == r.badge) { return "two windows have one badge"; } }
+    }
+    for (int i = 0; i < elsewhere.others.len(); i += 1) {
+        if (elsewhere.others[i].badge < 1 || elsewhere.others[i].badge > MOST_VIEWS) { return "a window is without a badge"; }
+        for (int k = 0; k < i; k += 1) { if (elsewhere.others[k].badge == elsewhere.others[i].badge) { return "two windows have one badge"; } }
+    }
+    if (desktops > 1) { return "two programs look at windows"; }
+    if (windows + elsewhere.others.len() > 0 && desktops == 0) { return "nobody looks at a window"; }
+    return "";
+}
+
+// Let the desktop see each window. Only it has views, and they are on the list before any map is made.
+void look_at_windows(List<Loaded> all, List<View> others) {
+    for (int i = 0; i < all.len(); i += 1) {
+        if (!all[i].room.looks) { continue; }
+        for (int k = 0; k < all.len(); k += 1) {
+            if (all[k].room.window > 0) { all[i].views.push(new View{badge: all[k].room.badge, first: all[k].window_first, pages: all[k].room.window}); }
+        }
+        for (int k = 0; k < others.len(); k += 1) { all[i].views.push(others[k]); }
+    }
 }
 
 // Write the tables where the processor will read them, from this one on.
@@ -107,11 +155,16 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
 }
 
 // Start programs from their images, each with the room that is stated for it. All of them get theirs, or none starts.
-export Begun start_in_rooms(List<string> images, List<Room> rooms) {
+export Begun start_in_rooms(List<string> images, List<Room> rooms) { return start_with_windows(images, rooms, windows_here(images.len())); }
+
+// The same for one core of several, whose windows may be another core's to look at.
+export Begun start_with_windows(List<string> images, List<Room> rooms, Windows elsewhere) {
     if (!home_safe(home_map(this_machine(1).processor))) { return Begun.Not("the kernel's own map is not as it should be"); }
-    if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
+    if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len() || elsewhere.places.len() != images.len()) { return Begun.Not("too many programs"); }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].chip < 0 || rooms[i].chip > most_chip()) { return Begun.Not("the board has no flash chip of that size"); } }
+    string refused = windows_refused(rooms, elsewhere);
+    if (refused != "") { return Begun.Not(refused); }
     int sounds = 0;
     int cards = 0;
     for (int i = 0; i < rooms.len(); i += 1) {
@@ -129,16 +182,26 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (sounds > 1) { return Begun.Not("two programs have the sound chip"); }
     int pages = 0;                          // of all programs together
     int again = 0;                          // tables for one that can be started afresh
-    if (let counted = pages_of(images, rooms, 0)) {
+    if (let counted = pages_of(images, rooms, elsewhere, 0)) {
         if (counted.len() > 0) { pages = program_end(counted[counted.len() - 1]); }
         again = tables_again(rooms, counted);
     }
-    int shown = pages;                      // and with the flash chip's, which are not memory but need tables too
-    for (int i = 0; i < rooms.len(); i += 1) { shown += rooms[i].chip; }
-    int tables = tables_for(images.len(), shown) + again;
+    int shown = pages;                      // and with the flash chip's, which are not memory but need tables too,
+    int windows = 0;                        // and the windows once more, for the desktop
+    for (int i = 0; i < rooms.len(); i += 1) {
+        shown += rooms[i].chip + rooms[i].window;
+        if (rooms[i].window > 0) { windows += 1; }
+    }
+    int free = first_frame() + machine_frames();        // where the windows begin that another core looks at
+    for (int i = 0; i < rooms.len(); i += 1) { if (elsewhere.places[i] >= 0 && elsewhere.places[i] < free) { free = elsewhere.places[i]; } }
+    for (int i = 0; i < elsewhere.others.len(); i += 1) {
+        shown += elsewhere.others[i].pages;
+        windows += 1;
+    }
+    int tables = tables_for(images.len(), shown) + windows * TABLES_FOR_VIEW + again;
     int first = first_tables() + tables;
-    if (first + pages > first_frame() + machine_frames()) { return Begun.Not("the programs would need more memory than this machine has"); }
-    if (let loaded = pages_of(images, rooms, first)) {
+    if (first + pages > free) { return Begun.Not("the programs would need more memory than this machine has"); }
+    if (let loaded = pages_of(images, rooms, elsewhere, first)) {
         List<Image> parts = new List<Image>();
         List<int> chance = new List<int>();
         for (int i = 0; i < loaded.len(); i += 1) {
