@@ -131,7 +131,7 @@ void first_choices(Desk d, List<Choice> l) {
         string line = "Not running"; if (d.wins[i].up) { line = "Running"; }
         offer(l, ACT_HANG, HANG_PROGRAM * 1000 + i, d.words.of(program_name(i)), d.words.of(line), HANG_PROGRAM, i, "Programs");
     }
-    for (int i = 0; i < CONTACTS; i += 1) { offer(l, ACT_HANG, HANG_PERSON * 1000 + i, taint(contact_name(i)), d.words.of("In Aldis"), HANG_PERSON, i, "People"); }
+    for (int i = 0; i < CONTACTS; i += 1) { if (!d.talk.knows(i)) { continue; } offer(l, ACT_HANG, HANG_PERSON * 1000 + i, taint(contact_name(i)), d.words.of("In Aldis"), HANG_PERSON, i, "People"); }
     if (d.mic || d.cam) { offer(l, ACT_VERB, DO_HUSH, d.words.of("Stop listening"), d.words.of("Turns the microphone and camera off"), HANG_NONE, ICON_HUSH, "This screen"); }
     offer(l, ACT_VERB, DO_HOME, d.words.of("Home screen"), d.words.of("Puts every window away"), HANG_NONE, ICON_HOME, "This screen");
     offer(l, ACT_VERB, DO_PICTURE, d.words.of("Change picture"), d.words.of("What is behind everything"), HANG_NONE, ICON_PICTURE, "This screen");
@@ -196,7 +196,7 @@ void with_choices(Desk d, List<Choice> l) {
             offer(l, ACT_WITH, p, d.words.of(program_name(p)), d.words.of(line), HANG_PROGRAM, p, "");
         }
     }
-    if (v == DO_SEND) { for (int n = 0; n < CONTACTS; n += 1) { string line = "Checked"; if (is_group(n)) { line = "Everyone in it"; } else if (!d.talk.checked[n]) { line = "Not checked yet"; } offer(l, ACT_WITH, n, taint(contact_name(n)), d.words.of(line), HANG_PERSON, n, ""); } }
+    if (v == DO_SEND) { for (int n = 0; n < CONTACTS; n += 1) { if (!d.talk.knows(n)) { continue; } string line = "Checked"; if (is_group(n)) { line = "Everyone in it"; } else if (!d.talk.checked[n]) { line = "Not checked yet"; } offer(l, ACT_WITH, n, taint(contact_name(n)), d.words.of(line), HANG_PERSON, n, ""); } }
     if (v == DO_GIVE || v == DO_POST) {
         int p = AT_ALDIS; if (v == DO_GIVE) { p = y.what; }
         for (int i = 0; i < d.items.len(); i += 1) { if (d.suits(p, i) && (v == DO_POST || !d.holds(p, i))) { offer_thing(d, l, i, ACT_WITH, i, ""); } }

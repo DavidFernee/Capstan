@@ -16,6 +16,19 @@ export const int ACT_STOP_SEND = 38;
 export const int ACT_CHECK = 39;
 export const int ACT_CHECKED = 40;
 export const int ACT_SEND_HELD = 41;
+export const int ACT_INVITE = 47;          // ADD_: go there; a new invitation is made on the way to ADD_MADE
+export const int ACT_INVITE_BACK = 48;     // take this invitation back
+export const int ACT_INVITE_USED = 49;     // only here, where nobody is real: Carol uses the one made for her
+
+// An invitation is the only way in. There is no search, no request and no notice of a stranger who tries.
+export const int ADD_NOBODY = 0;           // the list of contacts
+export const int ADD_ASK = 1;              // who is it for?
+export const int ADD_MADE = 2;             // here it is
+export const int ADD_THEIRS = 3;           // somebody else's, to use
+export const int ADD_TRY = 4;              // which is this press; it goes back to ADD_THEIRS
+export const int ADD_USED = 5;             // they have used it: is it really them?
+export const int INVITES = 4;              // open at once
+export const int NEWCOMER = 6;             // Carol, a contact only once her invitation is used
 
 export const int IN_TALK = 0;
 export const int IN_CONTACTS = 1;
@@ -25,7 +38,7 @@ export const int IN_IDENTITY = 4;
 export const int IN_SETTINGS = 5;
 export const int SECTIONS = 6;
 
-export const int CONTACTS = 6;
+export const int CONTACTS = 7;
 export const int SEND_NONE = 0;
 export const int SEND_GOING = 1;
 export const int SEND_DONE = 2;
@@ -37,6 +50,13 @@ export struct Said {
     Tainted words;          // only ever drawn
     int item;               // a thing from the lockers, or -1
     int at;                 // minutes since midnight; or a day of the week, -1 for Sunday to -7
+}
+
+export struct Invite {
+    Tainted who;            // a name the person wrote for themselves; it isn't in the invitation
+    int left;               // days until it ends
+    int mark;               // which one it is
+    bool hers;              // the one the sample newcomer has
 }
 
 export struct Talk {
@@ -52,12 +72,21 @@ export struct Talk {
     int tab;
     int checking;           // whose number is being checked, or -1
     List<bool> checked;
+    bool joined;            // whether the newcomer is a contact
+    int adding;             // ADD_
+    List<Invite> invites;   // those not used yet
+    Tainted typed;          // the name for a new one, or somebody else's invitation
+    int typed_caret;
+    bool refused;           // the one typed wasn't any good
+    int marks;              // how many were ever made
     bool receipts;
     int send;               // SEND_
     int send_item;
     int send_who;
     int send_part;          // of a hundred
 
+    bool knows(int n) { return n >= 0 && n < CONTACTS && (n != NEWCOMER || self.joined); }
+    void untype() { self.typed = taint(""); self.typed_caret = -1; self.refused = false; }
     int last(int who) {
         for (int i = self.said.len() - 1; i >= 0; i -= 1) { if (self.said[i].who == who) { return i; } }
         return -1;
@@ -71,6 +100,7 @@ export string contact_name(int n) {
     if (n == 2) { return "James Ward"; }
     if (n == 3) { return "Research"; }
     if (n == 4) { return "Sam Okafor"; }
+    if (n == NEWCOMER) { return "Carol Reyes"; }
     return "Priya Nair";
 }
 export string first_name(int n) {
@@ -78,6 +108,7 @@ export string first_name(int n) {
     if (n == 2) { return "James"; }
     if (n == 4) { return "Sam"; }
     if (n == 5) { return "Priya"; }
+    if (n == NEWCOMER) { return "Carol"; }
     return contact_name(n);
 }
 export bool is_group(int n) { return n == 1 || n == 3; }
@@ -94,7 +125,8 @@ export Talk new_talk() {
     l.push(new Said{who: 0, mine: false, words: taint("Yes! It saves moving the drain too. Call me when you’re free."), item: -1, at: 1145});
     List<bool> seen = new List<bool>();
     for (int i = 0; i < CONTACTS; i += 1) { seen.push(i == 0 || i == 4); }
-    return new Talk{section: IN_TALK, who: 0, inside: false, said: l, words: taint(""), caret: -1, scroll: 0, deep: 0, call: -1, tab: 0, checking: -1, checked: seen,
+    List<Invite> open = new List<Invite>(); open.push(new Invite{who: taint("Carol"), left: 6, mark: 1, hers: true});
+    return new Talk{joined: false, adding: ADD_NOBODY, invites: open, typed: taint(""), typed_caret: -1, refused: false, marks: 1, section: IN_TALK, who: 0, inside: false, said: l, words: taint(""), caret: -1, scroll: 0, deep: 0, call: -1, tab: 0, checking: -1, checked: seen,
         receipts: false, send: SEND_NONE, send_item: -1, send_who: 0, send_part: 0};
 }
 
@@ -132,11 +164,42 @@ export void talk_closed(Desk d) {
     d.talk.call = -1; d.hush(); d.talk.fresh();
 }
 
-export void talk_act(Desk d, int what, int n) {
-    if ((what < ACT_SECTION && what != ACT_CALL) || what > ACT_SEND_HELD) { return; }
+void invite_act(Talk t, int what, int n) {
+    if (what == ACT_INVITE_BACK) { t.invites = without(t.invites, n); return; }
+    if (what == ACT_INVITE_USED) {
+        if (n < 0 || n >= t.invites.len()) { return; } if (!t.invites[n].hers) { return; }
+        t.invites = without(t.invites, n);              // it worked once, and is gone
+        t.joined = true; t.checked[NEWCOMER] = false; t.adding = ADD_USED; t.untype(); return;
+    }
+    if (n < ADD_NOBODY || n >= ADD_USED) { return; }
+    if (n == ADD_TRY) { if (t.adding == ADD_THEIRS && t.typed.len() > 0) { t.refused = true; } return; }
+    if (n == ADD_MADE) {
+        if (t.adding != ADD_ASK || t.invites.len() >= INVITES || t.typed.len() == 0) { return; }
+        t.marks += 1; t.invites.push(new Invite{who: t.typed, left: 7, mark: t.marks, hers: false});
+    }
+    t.adding = n; t.untype();
+}
+List<Invite> without(List<Invite> l, int n) {
+    List<Invite> left = new List<Invite>();
+    for (int i = 0; i < l.len(); i += 1) { if (i != n) { left.push(l[i]); } }
+    return left;
+}
+// It wasn't who the invitation was for: they go, with everything said to them.
+void turn_away(Desk d) {
     Talk t = d.talk;
-    bool person = n >= 0 && n < CONTACTS;
-    if (what == ACT_SECTION && n >= 0 && n < SECTIONS) { t.section = n; t.inside = false; t.checking = -1; t.fresh(); }
+    if (t.send == SEND_GOING && t.send_who == NEWCOMER) { d.take(t.send_item, AT_ALDIS, "You stopped Aldis before it was sent"); }
+    if (t.call == NEWCOMER) { t.call = -1; d.hush(); }
+    List<Said> kept = new List<Said>();
+    for (int i = 0; i < t.said.len(); i += 1) { if (t.said[i].who != NEWCOMER) { kept.push(t.said[i]); } }
+    t.said = kept; t.joined = false; t.checked[NEWCOMER] = false;
+    if (t.who == NEWCOMER) { t.who = 0; t.inside = false; t.fresh(); }
+}
+
+export void talk_act(Desk d, int what, int n) {
+    if ((what < ACT_SECTION && what != ACT_CALL) || (what > ACT_SEND_HELD && what < ACT_INVITE) || what > ACT_INVITE_USED) { return; }
+    Talk t = d.talk;
+    bool person = t.knows(n);
+    if (what == ACT_SECTION && n >= 0 && n < SECTIONS) { t.section = n; t.inside = false; t.checking = -1; t.adding = ADD_NOBODY; t.untype(); t.fresh(); }
     if (what == ACT_TALK && person) { t.section = IN_TALK; t.who = n; t.inside = true; t.fresh(); }
     if (what == ACT_SPEAK && t.section == IN_TALK && t.words.len() > 0) {
         t.said.push(new Said{who: t.who, mine: true, words: t.words, item: -1, at: d.minutes});
@@ -153,8 +216,11 @@ export void talk_act(Desk d, int what, int n) {
     if (what == ACT_TAB && n >= 0 && n < 3) { t.section = IN_IDENTITY; t.tab = n; t.checking = -1; }
     if (what == ACT_RECEIPTS) { t.receipts = n == 1; }
     if (what == ACT_STOP_SEND && t.send == SEND_GOING) { d.take(t.send_item, AT_ALDIS, "You stopped Aldis before it was sent"); }
-    if (what == ACT_CHECK && person && !is_group(n)) { t.section = IN_IDENTITY; t.tab = 1; t.checking = n; }
-    if (what == ACT_CHECKED && t.checking >= 0) { t.checked[t.checking] = n == 1; t.checking = -1; }
+    if (what == ACT_CHECK && n == NEWCOMER && person) { t.section = IN_CONTACTS; t.adding = ADD_USED; }
+    else if (what == ACT_CHECK && person && !is_group(n)) { t.section = IN_IDENTITY; t.tab = 1; t.checking = n; }
+    if (what == ACT_CHECKED && t.adding == ADD_USED && t.joined) { t.adding = ADD_NOBODY; if (n == 1) { t.checked[NEWCOMER] = true; } else { turn_away(d); } }
+    else if (what == ACT_CHECKED && t.checking >= 0) { t.checked[t.checking] = n == 1; t.checking = -1; }
+    if (what >= ACT_INVITE && t.section == IN_CONTACTS) { invite_act(t, what, n); }
     if (what == ACT_SEND_HELD && n >= 0) { start_send(d, n); }
     d.wins[AT_ALDIS].dirty = true;
 }

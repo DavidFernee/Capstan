@@ -166,7 +166,7 @@ export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
 // What was typed into the box to find something (1), the letter (2), a message (3), what to ask an
-// assistant (4), a picture (5) or in the menu (7).
+// assistant (4), a picture (5), in the menu (7), who an invitation is for (8) or somebody else's invitation (9).
 export void type(Screen s, int where, Tainted words, int caret) {
     if (words.len() > 4000) { return; }
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
@@ -174,6 +174,7 @@ export void type(Screen s, int where, Tainted words, int caret) {
     if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
     if (where == 7) { if (words != s.d.line.find) { s.d.line.scroll = 0; } s.d.line.find = words; s.d.line.caret = caret; s.d.sheet_dirty = true; }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
+    if (where == 8 || where == 9) { if (words != s.d.talk.typed) { s.d.talk.refused = false; } s.d.talk.typed = words; s.d.talk.typed_caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
     if (where == 4) { s.d.work.words = words; s.d.work.caret = caret; s.d.wins[AT_ANCHOR].dirty = true; }
 }
 // What each holds now, for a screen that keeps its own copy while someone types.
@@ -183,6 +184,7 @@ export Tainted words_in(Screen s, int where) {
     if (where == 4) { return s.d.work.words; }
     if (where == 5) { return s.d.asked; }
     if (where == 7) { return s.d.line.find; }
+    if (where == 8 || where == 9) { return s.d.talk.typed; }
     return s.d.talk.words;
 }
 // What stands for harbour k in the sheet and among the photographs, once whoever shows the

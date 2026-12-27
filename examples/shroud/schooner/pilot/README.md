@@ -27,6 +27,11 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   comes from; its x, or "Hide the ship fact" in the menu, puts it away until the menu brings it back. The facts are in
   `facts.cap`, each checked against its page, on a site from Mainmast's trusted list. The core never opens anything: action 46
   asks whoever shows the screens to open `fact_source()`. Here that is the person's own browser; in Schooner, Mainmast.
+- **Trusted people only:** an invitation is the only way into Aldis. Contacts, "Add someone" makes one: a square code or six
+  words, for one person, which works once and ends in 7 days. Open ones can be taken back. When one is used, six words are
+  compared before the person is ticked. There is no search and no request, and a stranger who tries shows nowhere. No setting
+  turns this off. Letters go by Aldis, so it holds there too; ordinary email isn't here. All of it is drawn, not real: the
+  codes hold nothing, and "Try: use it" stands in for Carol. The real design is the Aldis thread's.
 - **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up just
   outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
   opening the thing again brings it back. The row is a widget: "Turn cards off", above its right end, or the same line

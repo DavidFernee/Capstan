@@ -71,6 +71,14 @@ int main() {
     d.act(ACT_FACT, 0); bad += wrong(!d.fact_on && d.over == -1 && d.cards() == CARDS, "the fact off by its x");
     menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_FACT); bad += wrong(d.fact_on && d.sheet == SHEET_NONE, "on from the menu"); menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_FACT); bad += wrong(!d.fact_on, "and off"); d.act(ACT_FACT, 1);
     for (int day = 1; day <= SHIP_FACTS; day += 1) { ShipFact f = ship_fact(day); bad += wrong(f.words.len() <= 150 && f.who.len() > 0 && f.at.slice(0, 8) == "https://", "a fact that fits, with its page"); if (day > 1) { bad += wrong(ship_fact(day - 1).words != f.words, "a new one each day"); } }
+    // An invitation is the only way into Aldis, and works once.
+    Talk t = d.talk; d.act(ACT_END, 0); menu_act(d, ACT_MENU, 0); bad += wrong(!t.knows(NEWCOMER) && !offers(d, ACT_HANG, HANG_PERSON * 1000 + NEWCOMER), "a stranger isn't there to be picked"); d.lower_sheet();
+    d.act(ACT_TALK, NEWCOMER); d.act(ACT_CALL, NEWCOMER); d.act(ACT_CHECK, NEWCOMER); bad += wrong(t.who != NEWCOMER && t.call < 0 && t.adding == ADD_NOBODY, "nor talked to, called or checked");
+    d.act(ACT_SECTION, IN_CONTACTS); d.act(ACT_INVITE, ADD_ASK); d.act(ACT_INVITE, ADD_MADE); bad += wrong(t.invites.len() == 1, "one with no name isn't made");
+    for (int i = 0; i < 6; i += 1) { t.typed = taint("Theo"); d.act(ACT_INVITE, ADD_ASK); t.typed = taint("Theo"); d.act(ACT_INVITE, ADD_MADE); } bad += wrong(t.invites.len() == INVITES, "four open and no more");
+    d.act(ACT_INVITE_BACK, 3); d.act(ACT_INVITE_BACK, 9); bad += wrong(t.invites.len() == INVITES - 1, "one taken back"); d.act(ACT_INVITE_USED, 1); bad += wrong(!t.joined, "only Carol has one here");
+    d.act(ACT_INVITE_USED, 0); bad += wrong(t.joined && !t.checked[NEWCOMER] && t.invites.len() == INVITES - 2 && t.adding == ADD_USED, "used, gone, and not yet checked"); d.act(ACT_INVITE_USED, 0); bad += wrong(t.invites.len() == INVITES - 2, "it works once");
+    d.act(ACT_INVITE, ADD_NOBODY); d.act(ACT_CALL, NEWCOMER); d.act(ACT_CHECK, NEWCOMER); d.act(ACT_CHECKED, 0); bad += wrong(!t.joined && t.call < 0 && !d.mic, "turned away, and the call with them ended");
     if (bad == 0) { println("menu: every check passed"); return 0; }
     println($"menu: {bad} wrong"); return 1;
 }

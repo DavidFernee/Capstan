@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,LANGUAGE=101,CARD=23,PUT_BY=42,OVER=43,CARDS=44,FACT=45,SOURCE=46,PROGRAMS=6;
+const FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,LANGUAGE=101,CARD=23,PUT_BY=42,OVER=43,CARDS=44,FACT=45,SOURCE=46,INVITE=47,PROGRAMS=6;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 // Two dots to a point, or on a plain screen one, which is a quarter of the work. It is settled when the page opens.
 const fine=devicePixelRatio*Math.max(innerWidth/1800,innerHeight/1200,1)>1.05,code=await WebAssembly.compile(raw(fine?'fine':'plain'));
@@ -82,7 +82,7 @@ const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssT
 // ---- the layers
 const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving(),wasCards=m.cards(),wasFact=m.fact();
 const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;bytes().set(b,m.words());const on=document.activeElement===el;m.type(where,b.length,on?[...el.value.slice(0,el.selectionStart)].length:-1)};
-const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
+const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:n===8?40:n===9?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):n===8?did(INVITE,2):n===9?did(INVITE,4):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
 const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
  m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);if(act===LANGUAGE)keep.put('language',spoken());see();wait();
