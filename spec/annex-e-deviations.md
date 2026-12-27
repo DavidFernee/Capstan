@@ -22,6 +22,12 @@ three is for the language's owner to decide.
 
 {{example: deviations/method_as_function.cap}}
 
+**E.1.2 The native backend's executables are not position-independent.** §15.1 requires the
+addresses of a program's code and data to be randomised. The native backend (`capstanc native`,
+`capstan native --x64`) and the CCAM routes (`capstan native` without `--x64`, and `--direct`)
+write static `ET_EXEC` executables whose code and data are at fixed addresses; their stack, heap
+and buffers are randomised, and their start-up check refuses every other condition of §15.1.
+
 Entries for the following were removed when the compiler was corrected: a constant read before
 it had a value (§7.3, now `CWE-457`); holes of interpolated strings that were not one expression
 (§5.9); a variable of a function type named like a built-in function or a function, `to_text`
@@ -50,6 +56,10 @@ found:
 **E.2.2** Stage 0 has no check of call depth and no storage limit: unbounded recursion ends the
 Python interpreter (a segmentation fault, status 139), where the compiler stops with
 `CWE-674`.
+
+**E.2.3** Stage 0 makes no check of address-space layout randomisation or data execution
+prevention before a program starts (§15.1): a translated program runs in whatever process the
+Python interpreter has.
 
 ## E.3 Rules outside the stable core that the compiler applies to core programs
 

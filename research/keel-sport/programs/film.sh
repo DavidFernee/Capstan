@@ -15,10 +15,11 @@ mover=${MOVER:-$here/build/mover}; photo=${FILM_PHOTO:-$here/build/film_photo}; 
 kicker=${stamp}_kicker.kfm marker=${stamp}_marker.kfm; pids=
 [ -s "$kicker" ] || { "$mover" 0 5 9 40 4500 40 2400 3000 > "$kicker.part" && mv "$kicker.part" "$kicker"; } & pids=$!
 [ -s "$marker" ] || { "$mover" 0 13 4 40 2200 8 4000 1600 > "$marker.part" && mv "$marker.part" "$marker"; } & pids="$pids $!"
-for p in $pids; do wait "$p"; done; pids=; i=0
+for p in $pids; do wait "$p"; done; pids=; i=0; mine=$(($$*100))
 while [ "$i" -lt "$workers" ]; do a=$((many*i/workers)); b=$((many*(i+1)/workers))
-    CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))} "$photo" 0 ${VIEW:-46500 1700 1000 37000 1800 -4000 10500} "$w" "$h" "$samples" "$plate" 870 $((from+a*40)) 40 $((b-a)) "$kicker" 9000 -4000 270 "$marker" 30000 > "$part/$(printf %04d "$i")" & pids="$pids $!"; i=$((i+1))
+    CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))} "$photo" $((mine+i)) 0 ${VIEW:-46500 1700 1000 37000 1800 -4000 10500} "$w" "$h" "$samples" "$plate" 870 $((from+a*40)) 40 $((b-a)) "$kicker" 9000 -4000 270 "$marker" 30000 & pids="$pids $!"; i=$((i+1))
 done
 for p in $pids; do wait "$p"; done
-[ "$(cat "$part"/0* | wc -c)" -eq $((w*h*3*many)) ] || { echo "some pictures are missing" >&2; exit 1; }
-cat "$part"/0* | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "${w}x$h" -r 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "$out"
+k=0; for f in picture_$$[0-9][0-9]_*.png; do mv "$f" "$part/$(printf %06d "$k").png"; k=$((k+1)); done
+[ "$k" -eq "$many" ] || { echo "some pictures are missing" >&2; exit 1; }
+ffmpeg -loglevel error -y -framerate 25 -i "$part/%06d.png" -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "$out"

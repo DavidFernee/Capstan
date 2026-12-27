@@ -1,4 +1,8 @@
 # G1 I06/I07 object and certificate contract candidates
+
+**Superseded.** This candidate is kept as the record of the original design pass. Its I06 half is
+replaced by `G1-WP6-I06-CONTRACT.md`, and its I07 half by `G1-WP7-I07-CONTRACT.md`. Both were
+re-grounded for the G1 close on 23 December 2026. Where they and this text differ, they govern.
 Authority: architecture RFC §§3.6,4,6,10–12; CAP-006; RTM-003/007. Proposed, not frozen; G0 acceptance remains prerequisite. Native/Formal/Security and Integration review required.
 
 ## I06 — target stream to executable
