@@ -184,6 +184,7 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Knee opening at up to 1874 degrees a second, thigh forward at up to 745, ankle at 860, in kicks | [Kellis and Katis 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3786235), a review of nine studies |
 | The best serves: chest turning at 870 degrees a second, hips 440, elbow opening 1510, wrist 1950, shoulder turning 2420 in men and 1370 in women | [Fleisig 2003](https://research-repository.uwa.edu.au/en/publications/kinematics-used-by-word-class-tennis-players-to-produce-high-velo/), 20 players at an Olympics (not read in full) |
 | A two-handed pass from the chest: shoulder 731, elbow 1265 and wrist 1531 degrees a second, ball at 11.8 m/s | According to PubMed, [Li 2021](https://doi.org/10.3390/ijerph18020700), 11 young basketball players |
+| An arm drawn back to throw is turned out 144 degrees (SD 11): the shoulder 106, the shoulder blade tipping 24, the upper back 9 | According to PubMed, [Miyashita 2010](https://doi.org/10.1177/0363546509347542) (not read in full), 20 college baseball players |
 
 The most a joint may turn in `lib/possible.cap` is over all of these. A pitcher's shoulder turns several times faster than a server's; 8500 is this
 thread's own ceiling for it, not a figure read in a paper, and so are the limits for the head, for bending aside and for stopping (11 m/s2).
