@@ -46,14 +46,14 @@ const int NX_OUT_CAP = 65536;              // standard-output buffer
 // Fixed words at the start of the data segment.
 const int ND_HEAP = 0;
 const int ND_HEAP_END = 8;
-const int ND_ARGC = 16;
-const int ND_ARGV = 24;
+export const int ND_ARGC = 16;
+export const int ND_ARGV = 24;
 const int ND_OUTBUF = 32;
 const int ND_OUTLEN = 40;
 const int ND_FILES = 48;
 const int ND_NFILES = 56;
 const int ND_CHARS = 64;                   // 256 one-byte strings, 16 bytes each
-const int ND_ENVP = 4160;
+export const int ND_ENVP = 4160;
 const int ND_ENVC = 4168;
 const int ND_STACK_LIMIT = 4176;
 const int ND_MAPKEY = 4184;                // two words, then a flag
@@ -86,12 +86,12 @@ const int ND_SEACHEST = 4888;              // Seachest's process-wide flags (sea
 // initialisers) and every literal Seachest's functions use (curve parameters, known
 // answers), which are emitted into one contiguous data range. These words hold the two
 // ranges and the SHA-256 of code || data, computed once every call has been patched.
-const int ND_SEACHEST_CODE = 4896;         // [start][end]
-const int ND_SEACHEST_DATA = 4912;         // [start][end]
-const int ND_SEACHEST_DIGEST = 4928;       // 32 bytes
-const int ND_SEACHEST_JITTER = 4960;       // the noise source's calibration (seachest_jitter_steps)
-const int ND_SEACHEST_PRE = 4968;          // [start][end]: the file names and their table, sealed
-const int ND_HEAP_SHORT = 4984;            // nonzero: the address space refused the heap limit, less is reserved
+export const int ND_SEACHEST_CODE = 4896;         // [start][end]
+export const int ND_SEACHEST_DATA = 4912;         // [start][end]
+const int ND_SEACHEST_DIGEST = 4928;              // 32 bytes
+const int ND_SEACHEST_JITTER = 4960;              // the noise source's calibration (seachest_jitter_steps)
+const int ND_SEACHEST_PRE = 4968;                 // [start][end]: the file names and their table, sealed
+const int ND_HEAP_SHORT = 4984;                   // nonzero: the address space refused the heap limit, less is reserved
 // Generational collection (docs/architecture/GENERATIONAL-GC.md), rt.cap RT_D_GEN...:
 const int ND_GEN = 4992;                   // nonzero: minor collections allowed (CAPSTAN_GC_GEN, default on)
 const int ND_GEN_VERIFY = 5000;            // CAPSTAN_GC_GEN_VERIFY
@@ -201,6 +201,7 @@ export struct NGen {
     bool arm;
     int flags;               // FLAGS_*: what last set the processor's flags
     List<bool> called;       // labels that calls go to
+    bool mac;                // for a Mac (native_mac.cap)
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -294,13 +295,13 @@ export void d_align8(NGen g) {
 }
 
 // Whether the image is put at random addresses by the code that starts it: a program for Schooner, or its
-// kernel. The addresses in it are then listed (rel_code, rel_data).
-bool moves(NGen g) { return g.program || g.kernel; }
+// kernel, or for a Mac. The addresses in it are then listed (rel_code, rel_data).
+bool moves(NGen g) { return g.program || g.kernel || g.mac; }
 
-int d_here(NGen g) { return g.data_base + g.data.len(); }
+export int d_here(NGen g) { return g.data_base + g.data.len(); }
 
 // A string object in the data segment: length, bytes, NUL, padding.
-int d_string(NGen g, string bytes) {
+export int d_string(NGen g, string bytes) {
     if (let a = g.lits.get(bytes)) { return a; }
     d_align8(g);
     int at = d_here(g);
@@ -312,14 +313,14 @@ int d_string(NGen g, string bytes) {
     return at;
 }
 
-void d_set64(NGen g, int addr, int v) {
+export void d_set64(NGen g, int addr, int v) {
     int off = addr - g.data_base;
     if (moves(g) && is_place(g, v)) { g.rel_data.push(off); }
     for (int i = 0; i < 8; i += 1) { g.data[off + i] = nx_byte(v, i); }
 }
 
 // The 64-bit little-endian word at data offset off.
-int d_get64(NGen g, int off) {
+export int d_get64(NGen g, int off) {
     int v = 0;
     for (int i = 7; i >= 0; i -= 1) { v = (v << 8) | g.data[off + i]; }
     return v;
@@ -546,7 +547,7 @@ export void shift_ri(NGen g, int ext, int r, int n) {
 }
 
 // setcc al; movzx rax, al
-void setcc_rax(NGen g, int cc) {
+export void setcc_rax(NGen g, int cc) {
     if (g.arm) {
         arm_setcc(g, cc);
         return;
@@ -603,9 +604,9 @@ export void stop_i(NGen g) {
 }
 
 void syscall_i(NGen g) {
-    if (g.kernel || g.program) {
+    if (g.kernel || g.program || g.mac) {
         // No kernel below: the image answers its own system calls (emit_kernel_syscalls). Nor is
-        // there one like Linux below a program for Schooner (emit_program_syscalls).
+        // there one like Linux below a program for Schooner (emit_program_syscalls) or macOS (emit_mac_syscalls).
         call_l(g, rt_label(g, "ksys"));
         return;
     }
@@ -2932,6 +2933,10 @@ string prelude_builtin(string f) {
 
 void nx_call(NGen g, Node e) {
     string f = e.s;
+    if (g.mac && mac_lacks(f)) {
+        unsupported(g, e, f + "() on macOS");
+        return;
+    }
     string sb = seachest_builtin_fn(f);
     // The checker refuses a declaration named like a builtin (CWE-694, #800), so the second
     // test never fails; it stays as defence in depth.
@@ -3469,8 +3474,12 @@ export void nx_function(NGen g, Node f) {
     string label = f.s;
     if (f.k == N_POLICY) { label = policy_label(f.s); }
     bind(g, fn_label(g, label));
-    if (f.file == g.rt_file && is_intrinsic(f.s)) {
+    if (f.file == g.rt_file && is_intrinsic(f.s) && !(g.mac && mac_has_own(f.s))) {
         emit_intrinsic(g, f.s);
+        return;
+    }
+    if (g.mac && f.file == g.rt_file && is_mac_intrinsic(f.s)) {
+        emit_mac_intrinsic(g, f.s);
         return;
     }
     if ((g.kernel || g.program) && f.k == N_FN && emit_machine(g, f)) { return; }
@@ -4256,16 +4265,18 @@ void emit_start(NGen g, List<Node> decls) {
     int mapped = new_label(g);
     int no_heap = new_label(g);
     // argc, argv and envp, as the kernel laid them out.
-    load(g, RAX, RSP, 0);
-    mov_rr(g, RCX, RSP);
-    alu_ri(g, 0, RCX, 8);
-    words_base(g, RDX);
-    store(g, RDX, ND_ARGC, RAX);
-    store(g, RDX, ND_ARGV, RCX);
-    shift_ri(g, 4, RAX, 3);
-    op_rr(g, 1, RCX, RAX);
-    alu_ri(g, 0, RCX, 8);
-    store(g, RDX, ND_ENVP, RCX);
+    if (g.mac) { emit_mac_arguments(g); } else {
+        load(g, RAX, RSP, 0);
+        mov_rr(g, RCX, RSP);
+        alu_ri(g, 0, RCX, 8);
+        words_base(g, RDX);
+        store(g, RDX, ND_ARGC, RAX);
+        store(g, RDX, ND_ARGV, RCX);
+        shift_ri(g, 4, RAX, 3);
+        op_rr(g, 1, RCX, RAX);
+        alu_ri(g, 0, RCX, 8);
+        store(g, RDX, ND_ENVP, RCX);
+    }
     mov_ri(g, RAX, 0);
     bind(g, env_loop);
     load(g, RSI, RCX, 0);
@@ -4662,31 +4673,41 @@ List<int> nx_sealed_words() {
 // Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
 // collector's state and settings, the stack limit, the process flags and jitter calibration,
 // the digest itself) and the constant slots, which init_globals writes at start-up.
+// For a Mac, whose images move, the addresses in the data are sealed as what they point at (mac_unmoved), and the
+// header is left to the file's own signature.
 void nx_seal_seachest(NGen g, int data_start, int entry) {
+    if (g.mac) { mac_list_places(g); }
     int data_end = g.data.len();
-    d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base);
+    List<int> header = new List<int>();
+    if (g.mac) {
+        d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base + NX_HDR);
+    } else {
+        d_set64(g, g.data_base + ND_SEACHEST_CODE, g.text_base);
+        header = elf_header(g, entry);
+    }
     d_set64(g, g.data_base + ND_SEACHEST_CODE + 8, g.text_base + NX_HDR + g.code.len());
     d_set64(g, g.data_base + ND_SEACHEST_DATA, g.data_base + data_start);
     d_set64(g, g.data_base + ND_SEACHEST_DATA + 8, g.data_base + data_end);
-    List<int> header = elf_header(g, entry);
+    List<int> data = g.data;
+    if (g.mac) { data = mac_unmoved(g); }
     List<Tainted int> image = new List<Tainted int>();
     for (int h = 0; h < header.len(); h += 1) { image.push(header[h]); }
     for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
-    for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(g.data[c]); }
+    for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(data[c]); }
     int pre_start = d_get64(g, ND_SEACHEST_PRE) - g.data_base;
     int pre_end = d_get64(g, ND_SEACHEST_PRE + 8) - g.data_base;
-    for (int p = pre_start; p < pre_end; p += 1) { image.push(g.data[p]); }
-    for (int j = data_start; j < data_end; j += 1) { image.push(g.data[j]); }
+    for (int p = pre_start; p < pre_end; p += 1) { image.push(data[p]); }
+    for (int j = data_start; j < data_end; j += 1) { image.push(data[j]); }
     List<int> words = nx_sealed_words();
     for (int k = 0; k < words.len(); k += 1) {
-        for (int b = 0; b < 8; b += 1) { image.push(g.data[words[k] + b]); }
+        for (int b = 0; b < 8; b += 1) { image.push(data[words[k] + b]); }
     }
     string digest = bytes_sha256(image);
     for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = nx_hex_digit(digest.at(2 * k2)) * 16 + nx_hex_digit(digest.at(2 * k2 + 1)); }
 }
 
 // The value of a lower-case hexadecimal digit.
-int nx_hex_digit(int c) {
+export int nx_hex_digit(int c) {
     if (c >= 'a') { return c - 'a' + 10; }
     return c - '0';
 }
@@ -4709,7 +4730,7 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
 }
 
 // The code and data of a checked program, linked, with its entry point in k_entry. `layout` is 0 for an
-// executable, and 1 or 2 for Schooner's kernel or a program for it, linked at one of two places.
+// executable, 1 or 2 for Schooner's kernel or a program for it, linked at one of two places, and 3 or 4 for a Mac.
 export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, int layout, bool arm) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
@@ -4720,8 +4741,8 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
         kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
-        arm: arm, flags: FLAGS_NONE, called: new List<bool>()};
-    if (layout > 0) { moving_layout(g, layout); }
+        arm: arm, flags: FLAGS_NONE, called: new List<bool>(), mac: false};
+    if (layout > 2) { mac_layout(g, layout); } else if (layout > 0) { moving_layout(g, layout); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -4773,11 +4794,12 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     for (int i5 = 0; i5 < decls.len(); i5 += 1) {
         if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
     }
-    if (moves(g) && any_seachest_fn) {
+    if ((g.kernel || g.program) && any_seachest_fn) {
         report(c.ctx, 0, 0, true, "", "Schooner's kernel and its programs cannot use Seachest yet: its integrity test needs an image that is not moved");
         return none;
     }
     if (g.kernel) { emit_kernel_entry(g); }
+    if (g.mac) { emit_mac_entry(g); }
     emit_start(g, decls);
     emit_init_globals(g, decls, any_seachest_fn);
     // Every function outside Seachest, then Seachest's as one contiguous block (its
@@ -4815,6 +4837,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         emit_machine_traps(g);
         emit_kernel_syscalls(g);
     }
+    if (g.mac) { emit_mac_syscalls(g); }
     if (g.program) {
         emit_program_syscalls(g);
         emit_used_functions(g, decls);
@@ -4826,6 +4849,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     if (g.failed) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
+    if (let s = g.rt_lab.get("mac_start")) { entry = g.lab_pos[s] + 4; }    // not called by Capstan: past the push of a call
     if (g.kernel) {
         // The executable pages end at the next 2 MiB boundary after the code; the page tables
         // and the data must lie beyond them, and the data below the stack.
@@ -4838,6 +4862,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         if (!g.arm) { patch32(g.code, g.k_rx_at, rx_end); }
         entry = g.k_entry;
     }
+    if (g.mac) { mac_find_data(g); }
     if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
     // The symbol map is a file the operator named (--map): main writes it (arg_write, S2).
     if (map_path != "") { map_out.push(native_symbol_map(g)); }

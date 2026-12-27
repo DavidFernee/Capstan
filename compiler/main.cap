@@ -10,7 +10,8 @@
 //                   docs/architecture/HELM-H0C-BOOT.md)
 //   capstanc native --program -o NAME.cap ...  (a program for Schooner, as Capstan source that a
 //                   kernel imports: compiler/native_schooner.cap)
-//   --arm64 with either makes it for a 64-bit ARM processor (compiler/native_arm.cap)
+//   capstanc native --macos ...  (an executable for Macs with Apple's own processors, signed: compiler/native_mac.cap)
+//   --arm64 with --kernel or --program makes it for a 64-bit ARM processor (compiler/native_arm.cap)
 //
 // The native executable records each input's name, for run-time check messages. The name is
 // path_text() of the file's RelPath, relative by construction (SINK-TYPES-PATHS-V0.1 section
@@ -162,7 +163,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [(--kernel | --program) [--arm64]] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [(--kernel | --program) [--arm64] | --macos] [--strict] [--release] [--net-ipv4] file.cap...");
     println("       capstanc check (--blocks | --blocks-as-actor FUNCTION | --blocks-as-main-new FUNCTION) file.cap...");
     println("       capstanc check (--const-reads | --const-reads-as-actor FUNCTION) file.cap...");
 }
@@ -201,6 +202,7 @@ int main() {
     bool kernel = false;
     bool program = false;
     bool arm = false;
+    bool mac = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
     string query = "";
@@ -231,6 +233,8 @@ int main() {
             program = true;
         } else if (arg == "--arm64") {
             arm = true;
+        } else if (arg == "--macos") {
+            mac = true;
         } else if (arg == "--const-reads" || arg == "--const-reads-as-actor") {
             // Concurrency A5: report which constants are confined and which functions read them,
             // or apply A9's rule to one function as if it were an actor's behaviour (check only).
@@ -354,8 +358,12 @@ int main() {
         println("capstanc: --kernel applies to native only");
         return 2;
     }
+    if (mac && (cmd != "native" || kernel || program || arm)) {
+        println("capstanc: --macos applies to native only, and not together with --kernel, --program or --arm64");
+        return 2;
+    }
     if (arm && !kernel && !program) {
-        println("capstanc: --arm64 applies only to native with --kernel or --program: Schooner is all that Capstan compiles to for that processor");
+        println("capstanc: --arm64 applies only to native with --kernel or --program, for Schooner; --macos makes programs for Macs");
         return 2;
     }
     // A program for Schooner is written as Capstan source, whose one function has the file's name.
@@ -422,7 +430,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, arm, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, arm, mac, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -466,6 +474,21 @@ string program_file_name(int at) {
     return "";
 }
 
+// A Mac's part of the native runtime, lib/native/rt_mac.cap, is read as the end of lib/native/rt.cap. It declares some
+// of that file's functions again, in Apple's way, and a program for a Mac gets those: the last of each name. Nothing
+// else can replace a function: `part` is that one file.
+List<Node> without_replaced(List<Node> part) {
+    Map<int> last = new Map<int>();
+    for (int i = 0; i < part.len(); i += 1) { if (part[i].k == N_FN) { last.set(part[i].s, i); } }
+    List<Node> kept = new List<Node>();
+    for (int i = 0; i < part.len(); i += 1) {
+        bool replaced = false;
+        if (part[i].k == N_FN) { if (let l = last.get(part[i].s)) { replaced = l != i; } }
+        if (!replaced) { kept.push(part[i]); }
+    }
+    return kept;
+}
+
 // What compile produced: the generated C in pieces, or the native executable image, and the
 // native symbol map (--map) when one was asked for.
 export struct Emitted {
@@ -491,7 +514,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, bool arm, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, bool arm, bool mac, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -578,7 +601,15 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         Tainted int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
         Tainted int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
-        if (let src = read_source(here, file_limit)) {
+        if (let first = read_source(here, file_limit)) {
+            Tainted src = first;
+            if (mac && path == rt_path) {
+                if (let more = read_source(source_beside(here, "rt_mac.cap"), file_limit)) {
+                    src = first + more;
+                } else {
+                    report(ctx, index, 0, true, "", "cannot read rt_mac.cap, which a program for a Mac needs beside this file");
+                }
+            }
             budget.source_bytes += src.len();
             ctx.sources.push(src);
             hashes[index] = text_sha256(src);
@@ -594,6 +625,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             List<Token> toks = lex_bounded(ctx, src, index, budget);
             if (error_count(ctx) == 0 && !budget.exhausted) {
                 List<Node> part = parse_program(ctx, toks);
+                if (mac && path == rt_path) { part = without_replaced(part); }
                 if (!charge_ast_nodes(budget, part)) {
                     report(ctx, index, 0, true, "CWE-400", "import graph exceeds AST-node limit (" + int_to_str(MAX_TOTAL_AST_NODES) + ")");
                     break;
@@ -727,7 +759,9 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
         string? made = none;
-        if (program_name != "") {
+        if (mac) {
+            made = native_mac(c, decls, rt_file, map_file.name, em.map, names);
+        } else if (program_name != "") {
             made = native_program(c, decls, rt_file, map_file.name, em.map, names, program_name, arm);
         } else {
             made = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel, arm);

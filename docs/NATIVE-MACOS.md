@@ -1,0 +1,70 @@
+# Capstan programs for Macs, without Apple's developer tools
+
+```sh
+capstanc native --macos -o program --rt lib/native/rt.cap program.cap
+chmod 755 program
+```
+
+makes an executable for a Mac with Apple's own processor (ARM64, macOS 13 or later). The compiler writes the file and
+its signature itself: no clang, assembler, linker or `codesign` is involved. It can do so on Linux as well as on a Mac.
+
+**State.** It works on a real Mac: on 27 December 2026 `tests/mac/on_a_mac.zsh` passed on a MacBook Pro (Apple M2, macOS
+27.2.1) that has no developer tools. macOS accepts the file and its signature, a changed file is killed, the compiler
+built on Linux compiles itself there to the very same file in about 5 seconds, and all 233 test programs, built there, end
+as on x86-64. That is one Mac and one version of macOS. The faults at the start (below) were tried only in the stand-in for
+macOS, on an emulated processor, which is also what the automatic tests use (`tests/mac/`).
+
+## How it is made
+
+- `compiler/native.cap` writes the program as for every processor, with the ARM instructions of
+  `compiler/native_arm.cap`. So each check the language makes is the same code as on x86-64.
+- `compiler/native_mac.cap` has the rest: the file (Mach-O), the list of addresses that macOS moves, the signature, the way
+  in, and the system calls. Apple keeps only the functions of libSystem stable, so the program calls those. The runtime asks
+  as it asks Linux, and one routine turns each request into Apple's and each answer back; one it does not know gets ENOSYS.
+- `lib/native/rt_mac.cap` replaces those functions of `lib/native/rt.cap` that differ on a Mac: the checks at the start, and
+  how files are opened. It is read as the end of that file.
+
+The program is linked twice, for two places, and only the listed addresses may differ, as for Schooner. There are none in
+the code. The same sources make the same file, byte for byte.
+
+## Protections, beside those of an x86-64 executable
+
+| | Linux x86-64 | macOS |
+|---|---|---|
+| Overflow, bounds, slices, conversions, null, stack depth, heap limit | checked, status 101 | the same code, the same messages and status |
+| Memory both writable and executable | none; the program looks at all its memory before it starts, and refuses (104) | the same |
+| Random addresses | stack, heap and buffers; the code and data are at fixed addresses | the code and data too: a program that was not moved refuses to start (104) |
+| Libraries | none | libSystem alone. The hardened runtime and a `__RESTRICT` segment keep others out, and the program refuses to start if any image is not part of the system |
+| The addresses of libSystem's functions | no such table | read-only once dyld has filled it in |
+| Below the stack | the kernel's guard | 64 KiB that nothing may touch, and the same depth check |
+| A changed file | runs | its signature no longer fits, and macOS does not run it |
+| Seachest's integrity test | the program in memory | the same; an address is compared by what it points at, since it has moved |
+| Set-user-ID | no directories or addresses from the command line | the same (`issetugid`) |
+
+The signature is "ad hoc": it says that the file is as it was made, not who made it.
+
+## What is refused
+
+Windows, shared memory and network connections (`host_display`, `host_shm`, `host_tcp`, `host_udp`), when the program is
+built. Actors are not in this branch; a target that lacks them must refuse them too.
+
+## Starting a program
+
+A Capstan program opens no path from its command line; what starts it opens the directories and passes them on
+(decision 18). A Mac has no Python for `bin/capstan-launch`, so `bin/capstan-launch.zsh` does the same with zsh, which every
+Mac has. A program that takes no file names can be started by itself.
+
+```sh
+bin/capstan-launch.zsh ./capstanc native --macos -o program --rt lib/native/rt.cap program.cap
+```
+
+## Tests
+
+- `tests/mac/mac.py`: every program of `tests/runtime` and `tests/accept` that builds for x86-64 must say the same and end
+  the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
+  `--compiler`, the compiler for a Mac compiles itself to the very same file.
+- `tests/mac/launch.py`: the two launchers pass the same.
+- `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.
+- `tests/mac/bundle.py` packs the check for a real Mac, `tests/mac/on_a_mac.zsh`.
+
+The stand-in, `tests/mac/loader.c`, is our own reading of Apple's headers. Only a Mac can show that we read them rightly.

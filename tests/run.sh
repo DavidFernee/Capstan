@@ -95,7 +95,7 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 launch_wrap() {
   mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
 }
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,native_arm,native_schooner,native_schooner_arm,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,native_arm,native_schooner,native_schooner_arm,native_mac,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
 SRCF="$SRC"
@@ -1295,7 +1295,7 @@ fi
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/native_arm.cap" "$ROOT/compiler/native_schooner.cap" "$ROOT/compiler/native_schooner_arm.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/native_arm.cap" "$ROOT/compiler/native_schooner.cap" "$ROOT/compiler/native_schooner_arm.cap" "$ROOT/compiler/native_mac.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"
@@ -1545,6 +1545,16 @@ out="$("$ROOT/tests/helm/boot.sh" 2>&1)" || helm_status=$?
 if (( helm_status == 0 )); then ok "$(tail -1 <<<"$out")"
 elif (( helm_status == 3 )); then echo "  defer Helm H0-C boot test: $out"
 else bad "Helm H0-C boot" "$(tail -12 <<<"$out")"; fi
+
+section "Programs for a Mac: the file, its signature, and every test program in a stand-in for macOS"
+# These exit with 3 when the emulator, the C compiler for it or zsh is not installed: reported as deferred, not passed.
+for mac_test in "mac.py $ROOT $ROOT/build/capstanc" "mac.py $ROOT $ROOT/build/capstanc --compiler $(sed "s|$ROOT/||g" <<<"$SRC" | tr '\n' ' ')" "launch.py $ROOT"; do
+  mac_status=0
+  out="$($PY "$ROOT/tests/mac/"$mac_test 2>&1)" || mac_status=$?
+  if (( mac_status == 0 )); then ok "$(tail -1 <<<"$out")"
+  elif (( mac_status == 3 )); then echo "  defer programs for a Mac: $out"
+  else bad "programs for a Mac: ${mac_test%% *}" "$(tail -12 <<<"$out")"; fi
+done
 
 section "Capstan-native repository inventory"
 inventory_report="$tmp/capstan-inventory.csv"

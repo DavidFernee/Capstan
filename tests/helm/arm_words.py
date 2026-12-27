@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402
 import kernel_places  # noqa: E402
 
-SOURCES = ("native_arm.cap", "native_schooner_arm.cap", "native_schooner.cap")
+SOURCES = ("native_arm.cap", "native_schooner_arm.cap", "native_schooner.cap", "native_mac.cap")
 CALL = re.compile(r'\barm_code\(g, "([^"]*)"\);(?:.*?// (.*))?')
 
 
