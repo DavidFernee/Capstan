@@ -2,7 +2,7 @@
   where people are drawn: a garment stays outside the skin, garments stay in the order they were put
   on, hands and forearms press cloth in, a leg pushes cloth aside, and no thread is drawn out to more
   than about twice its length. In six poses, shorts come through a shirt in less than a third of the
-  places they did, and its hems are torn at 17 edges in place of 23. Somebody
+  places they did, and its hems are torn at 13 edges in place of 26. Somebody
   with broad hips no longer has a shirt and shorts open down the side, and sleeves stay on a shirt when
   both arms go up. The hem of a jumper lies clean over shorts. Close-fitting knit takes folds
   where a joint bends, and a leotard is held to the tights it lies on. A woman always wears a bra,
