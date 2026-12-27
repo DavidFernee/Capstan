@@ -143,6 +143,21 @@ Making somebody takes about two minutes on one core. `moving_person(a,paints)` d
 
 Loose cloth does not swing when carried. `programs/borne_fit` found how far the skin about each joint shares its bones; `programs/borne_checks` holds it to what is said here.
 
+## Clothes
+
+Cloth is a material, and every garment keeps to the same rules without being asked (`lib/cloth_rules`, `lib/cloth_limbs`, `lib/cloth_moving`):
+
+1. It stays outside the skin, and garments stay in the order they were put on: shorts first, then a shirt.
+2. A hand or a forearm presses cloth in and takes the cloth about it along, so it makes a dent and not a hole. It never goes through.
+3. A raised thigh pushes cloth aside: a shirt lies over it, and the leg of a pair of shorts hangs from it, close on top and loose below.
+4. Skin and shorts that something covers lie 8 mm further in, and close to the hips, so there is nothing to come through with. This fades out before any edge one can look in at.
+
+- **In a still**, `enter` hangs the clothes by these rules. **Moving**, `moving_person` measures once what there is to keep and `at_rig` keeps to it in every pose. `w.clothes.off=true` leaves it out, to see the difference.
+- **A garment that swings by itself**, such as a tutu, keeps its own points off the body with `cloth_leg`, `cloth_arm` and `cloth_hand`: `l.keep(x,y,z,more)` says where a point has to go. A push is not speed: a cloth that takes it for speed is flung. An arm always counts as over a skirt, however low it hangs when the skirt first settles; pass 1 for `was` to `cloth_side` where it begins under what is worn, as under a cloak.
+- **Only cloth from `lib/tailor` is dented smoothly**, as its corners are drawn between those of a coarser cloth. Other garments are kept out corner by corner.
+
+What it costs, on one core through the C back end, for a whole person whose shirt and shorts have 650,000 corners: 59 thousandths of a second to pose them without the rules, 114 with them, and 205 when a hand presses on cloth. It grows with the number of corners, so people made lighter for a crowd or a game pay less; that has not been timed. What there is to keep takes 2 to 3 seconds to find, once.
+
 ## Meeting other things
 
 `touch_of(clay,place,reach)` in `lib/touch` says how far any place is from somebody's skin, which way is out, and which part is nearest. `rounds_of` gives 70 rounded pieces that cover the same body, always in the same order, for a physics engine; `rounds_at` carries them to another pose. Neither moves anybody: that is for whoever keeps bodies and things apart.
@@ -173,6 +188,32 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/hide`, `lib/veins`, `lib/blade`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
+
+## On their feet
+
+`lib/afoot.cap` (`$AFOOT`, after `$FOOTWORK $BRAWN $WALKED`) is how anybody stands, sets off, walks, turns and stops, for every program. A program says where to go, which way to stand and what to look at, and cannot move anybody itself:
+
+```
+Afoot a = afoot(body, own_walk(body), 0, 0, 0, 7);     // `own_walk` once a person; 7: whose habits
+a.goes_to(3000, 12000, 1200);                          // mm, and mm a second at the most
+a.lives(16);                                           // ms go by
+Stance p = a.stance();
+```
+
+They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
+
+`afoot_checks`, eight people, 168 checks, all passing:
+
+| What | Here | Measured in people |
+|---|---|---|
+| Standing: how far the push under them wanders | 8 to 12 mm a second | 9.2, give or take 1.6 (Błaszczyk and Beck 2023) |
+| Right round on the spot | 2.8 to 3.4 s, by steps | sooner, about 2 to 3 s (Khobkhun and others 2021) |
+| Jostled at 0.2 m/s from a side; pushed from behind at 0.6 | They stay up, stepping if they must | |
+| Hit from a side at 1.8 m/s | They fall | |
+| Sent somewhere new every few seconds for 40 s, at random | At most 1 in 20 falls. In longer runs, 3 of 480 | |
+| Feet that slide, hang or sink, by `lib/possible` | None | |
+
+**Limits.** Up to about 2 m/s: running is `lib/footwork` and `lib/errand`. Flat ground, no stairs. They do not see each other, so a program must steer them apart. Told to turn back at a fast walk, a trailing ankle bends up to 30 degrees past its limit for a tenth or two of a second, and `lib/limits` puts it right as it is drawn. While walking they take less of a push from a side than while standing: at 0.4 m/s most fall. How long they look at a thing, how far hips tip and how often a foot moves are by eye.
 
 ## Ball sports, moving
 
@@ -309,6 +350,7 @@ According to PubMed, where most of these papers were found.
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
+| A man and a woman in shirt and shorts, carried into six poses | Running, kicking, reaching up, with hands on hips or arms folded, shorts come through the shirt in 0 places (up to 1,201 without the rules). Sitting, in 0 and 306 (2,430 and 2,807) |
 | Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:
@@ -436,6 +478,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
+- **Cloth.** Folds of one garment still cross each other, between the legs of a pair of shorts above all, and in up to twice as many places as without the rules; it does not show at the size of a whole figure. Close under an arm, cloth still meets skin. With both arms up, the cloth in front of the shoulders stands off in a flap. Carried cloth does not swing.
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
 - **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
@@ -472,3 +515,4 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
+- On their feet, those marked * found with PubMed: standing, Błaszczyk and Beck 2023* ([doi 10.5114/jhk/159452](https://doi.org/10.5114/jhk/159452)) and Yamamoto and others 2015* ([doi 10.14814/phy2.12329](https://doi.org/10.14814/phy2.12329)); standing for long, Duarte and Zatsiorsky 1999; the first step, Mille, Simoneau and Rogers 2014* ([doi 10.1152/jn.00436.2014](https://doi.org/10.1152/jn.00436.2014)); where feet go, Bruijn and van Dieën 2018* ([doi 10.1098/rsif.2017.0816](https://doi.org/10.1098/rsif.2017.0816)); turning, Khobkhun and others 2021 ([doi 10.3390/s21082827](https://doi.org/10.3390/s21082827)); stopping, *Applied Sciences* 13(12) 7323, 2023 ([article](https://www.mdpi.com/2076-3417/13/12/7323)).
