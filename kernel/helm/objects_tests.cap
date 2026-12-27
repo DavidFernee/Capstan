@@ -328,6 +328,30 @@ test "when a server ends, its caller, whoever waits to ask and whoever asks late
     assert(!works(k, ROOT, mine));
 }
 
+test "a spare that goes on in a server's place has its rights, no more, and nothing of what it was asked" {
+    Pair p = pair();
+    Kernel k = p.k;
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_anew(k, p.server, 1) == KResult.NotRunning);                       // one that waits has not stopped
+    assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(k.pages[p.server].from_start == 0 && k.pages[p.server].count == 1);
+    assert(k_anew(k, p.server, 1) == KResult.Done);
+    assert(k.pages[p.server].count == 0 && runnable(k, p.client) && k.pages[p.client].result == KResult.Cancelled);
+    assert(k_reply(k, p.server, just(2)) == KResult.NoCapability);              // the question died with the one that had it
+    assert(k_anew(k, p.server, 0) == KResult.BadArgument);                      // the count never goes back
+    // The same doors, for the same people; and each side is told which start of the other it hears
+    assert(k_anew(k, p.client, 4) == KResult.Done);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.Blocked);
+    assert(k.pages[p.server].from_start == 4 && k.pages[p.server].words[0] == 3);
+    assert(k_reply(k, p.server, just(5)) == KResult.Done);
+    assert(k.pages[p.client].from_start == 1 && k.pages[p.client].words[0] == 5);
+    // What was sent keeps the count of when it was sent
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(6), nothing(), false, true) == KResult.Done);
+    assert(k_anew(k, p.client, 5) == KResult.Done && k.pages[p.server].from_start == 4);
+}
+
 test "only who may receive on an endpoint can close it" {
     Pair p = pair();
     assert(k_close(p.k, p.client, 0) == KResult.NotAllowed && works(p.k, p.client, 0) && works(p.k, p.server, 0));

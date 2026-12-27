@@ -48,6 +48,8 @@ export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program
 export const int PLAN_MOST_CORES = 4;
 export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
 export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
+export const int PLAN_MOST_SPARES = 7;
+export const int PLAN_MOST_RUNS = 30;           // programs and their spares on one core
 export const int PLAN_MOST_SITES = 64;
 export const int PLAN_LONGEST_SITE = 120;       // characters
 const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
@@ -64,8 +66,10 @@ const int FIRST_PROGRAM = 24;
 // of 4 KiB. Both must be said: there is no default, and no word for as much as it wants. Only the screen has pages
 // that the display shows, and only an app has a window: so many pages of picture, which it draws and the screen program
 // reads. There is no word for who else may look (docs/schooner/RFC-schooner-windows.md). A program stays on its core, counted from 0
-// (docs/schooner/RFC-schooner-cores.md).
-export struct PlanProgram { Role role; int budget; int period; int memory; int screen; int window; int core; }
+// (docs/schooner/RFC-schooner-cores.md). A spare is the same program once more, set up before the clock starts, with memory and places
+// of its own: when a program is stopped for doing what it may not, its next spare goes on in its place. So `spares` is how often
+// it may be started again, and also how many more guesses somebody has who attacks it.
+export struct PlanProgram { Role role; int budget; int period; int memory; int screen; int window; int core; int spares; }
 
 export struct PlanLink { int program; Door door; }
 
@@ -386,6 +390,21 @@ string cores_fault(Plan p) {
     return "";
 }
 
+// The reason the spares are refused, or "". A device cannot change hands, since what the last program did to it is still there; and
+// nothing that moves a robot starts by itself: only a person starts a stopped robot again.
+string spares_fault(Plan p) {
+    List<int> runs = new List<int>(PLAN_MOST_CORES, 0);
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        PlanProgram g = p.programs[i];
+        if (g.spares < 0 || g.spares > PLAN_MOST_SPARES) { return "a program has no such number of spares"; }
+        if (g.spares > 0 && robots_only(g.role)) { return "only a person starts what moves a robot again"; }
+        if (g.spares > 0 && (holds_device(g.role) || g.window > 0)) { return "a program with a device or a window has no spare"; }
+        runs[g.core] = runs[g.core] + 1 + g.spares;
+        if (runs[g.core] > PLAN_MOST_RUNS) { return "too many spares"; }
+    }
+    return "";
+}
+
 // The reason a plan is refused, or "".
 export string plan_fault(Plan p) {
     if (p.programs.len() < 1 || p.programs.len() > PLAN_MAX_PROGRAMS) { return "wrong number of programs"; }
@@ -425,6 +444,7 @@ export string plan_fault(Plan p) {
     if (p.front_time > 0 && count_of(p, Role.App) == 0) { return "nothing can come to the front of a system without apps"; }
     string fault = network_fault(p);
     if (fault == "") { fault = cores_fault(p); }
+    if (fault == "") { fault = spares_fault(p); }
     if (fault != "") { return fault; }
     return storage_fault(p);
 }

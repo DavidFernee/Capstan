@@ -1,4 +1,4 @@
-// Services that stop while others wait for them (docs/schooner/RFC-schooner-robot.md section 6.3): tests/helm/gone.py boots this on
+// Services that stop while others wait for them (docs/schooner/RFC-schooner-robot.md section 9.3): tests/helm/gone.py boots this on
 // one core and on two. The services and the first two programs that ask are on the first core, the others on the last.
 import "helm/boxes.cap";
 import "helm/live.cap";
@@ -17,12 +17,12 @@ Plan plan() {
         edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
         chip: 0, safety_time: 100, control_time: 100, planning_time: 5000, network_time: 4800, front_time: 0
     };
-    p.programs.push(new PlanProgram{role: Role.Planner, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0});
-    p.programs.push(new PlanProgram{role: Role.Network, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     for (int i = 0; i < ASKERS; i += 1) {
         int core = 0;
         if (i >= ASKERS / 2) { core = machine_cores() - 1; }
-        p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: core});
+        p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 10000, memory: 256, screen: 0, window: 0, core: core, spares: 0});
         p.links.push(new PlanLink{program: SERVICES + i, door: Door.Ask});
         p.links.push(new PlanLink{program: SERVICES + i, door: Door.Internet});
         p.sites.push(new PlanSite{program: SERVICES + i, name: "news.example"});

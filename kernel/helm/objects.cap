@@ -94,6 +94,8 @@ export struct ObjPage {
     int owes;               // the caller it must answer
     int badge;              // of the last message or signal received
     int count;
+    int starts;             // how often its program was started again
+    int from_start;         // the same of the program that the last message came from, when it was sent
     List<int> words;
     int cap_count;
     List<int> caps;         // slots it is sending, by number in its own table
@@ -126,7 +128,7 @@ ObjPage blank_page() {
         first: OBJ_NONE, last: OBJ_NONE, flags: 0, status: ThreadStatus.Inactive, result: KResult.Done,
         cnode: OBJ_NONE, cnode_epoch: 0, on: OBJ_NONE, on_epoch: 0, before: OBJ_NONE, after: OBJ_NONE,
         through: OBJ_NONE, through_serial: 0, calling: false, owes: OBJ_NONE, badge: 0,
-        count: 0, words: new List<int>(OBJ_WORDS, 0), cap_count: 0, caps: new List<int>(OBJ_CAPS, 0),
+        count: 0, starts: 0, from_start: 0, words: new List<int>(OBJ_WORDS, 0), cap_count: 0, caps: new List<int>(OBJ_CAPS, 0),
         receive_at: OBJ_NONE
     };
 }
@@ -172,6 +174,8 @@ void set_object(Kernel k, int page, ObjKind kind, int pages, int owner) {
     p.owes = OBJ_NONE;
     p.badge = 0;
     p.count = 0;
+    p.starts = 0;
+    p.from_start = 0;
     p.cap_count = 0;
     p.receive_at = OBJ_NONE;
     for (int i = 0; i < OBJ_WORDS; i += 1) { p.words[i] = 0; }
@@ -454,6 +458,26 @@ export KResult k_end(Kernel k, int me) {
     return KResult.Done;
 }
 
+// The program of this thread has stopped, and a spare of it goes on in its place, for the `starts`th time. It has what the thread
+// had, no more: nothing is granted and nothing withdrawn. A caller that waits for an answer learns that none will come;
+// whoever waits to ask is served by the spare.
+export KResult k_anew(Kernel k, int me, int starts) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    ObjPage t = k.pages[me];
+    if (starts < t.starts) { return KResult.BadArgument; }
+    int caller = t.owes;
+    t.owes = OBJ_NONE;
+    if (caller != OBJ_NONE && alive(k, caller) && k.pages[caller].status == ThreadStatus.AwaitingReply && k.pages[caller].on == me) {
+        finish(k, caller, KResult.Cancelled);
+    }
+    t.starts = starts;
+    t.badge = 0;
+    t.count = 0;
+    t.cap_count = 0;
+    t.receive_at = OBJ_NONE;
+    return KResult.Done;
+}
+
 // ---- Threads ----
 
 // Give a thread its capability table, which it can use from now on, and let it run. Only once.
@@ -554,6 +578,7 @@ KResult deliver(Kernel k, int from, int slot, int to) {
     r.count = s.count;
     r.cap_count = s.cap_count;
     r.badge = k.slots[through].badge;
+    r.from_start = s.starts;
     return KResult.Done;
 }
 
@@ -680,6 +705,7 @@ export KResult k_reply(Kernel k, int me, List<int> words) {
     for (int i = 0; i < words.len(); i += 1) { c.words[i] = words[i]; }
     c.cap_count = 0;
     c.badge = 0;
+    c.from_start = t.starts;
     finish(k, caller, KResult.Done);
     return KResult.Done;
 }

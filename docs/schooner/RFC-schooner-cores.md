@@ -93,7 +93,7 @@ one writer, as now. The desktop copies what it is told has changed, and may see 
 on one core.
 
 Withdrawing a permission across cores is not needed at first: nothing is withdrawn after the start (RB-D8 is about one
-kernel's records). A supervisor that restarts programs would need it.
+kernel's records). A program that is started again keeps its permissions (robot RFC §9.3).
 
 ## 5. One program on several cores
 

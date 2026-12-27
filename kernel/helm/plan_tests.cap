@@ -38,7 +38,7 @@ Plan robot() { return robot_in(Edition.Robot); }
 
 Plan robot_in(Edition e) {
     Plan p = empty_plan(e);
-    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0}); }
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     link(p, 0, Door.Motors);
     link(p, 2, Door.Sense);
     link(p, 3, Door.Reset);
@@ -75,8 +75,8 @@ string started(Plan p) {
 test "a sound robot starts, and so do a television and a device" {
     assert(started(robot()) == "");
     Plan tv = empty_plan(Edition.Television);
-    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
-    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     link(tv, 0, Door.Internet);
     tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
     tv.network = a_place();
@@ -130,9 +130,9 @@ Plan desktop() { return desktop_in(Edition.Devices); }
 
 Plan desktop_in(Edition e) {
     Plan p = empty_plan(e);
-    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0, core: 0, spares: 0});
     for (int i = 0; i < 2; i += 1) {
-        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325, core: 0});
+        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325, core: 0, spares: 0});
         link(p, 1 + i, Door.Window);
     }
     return p;
@@ -183,7 +183,7 @@ test "only an app has a window, it says how large, and it has a desktop to show 
 
 test "a system that came up with an app on a robot does not pass" {
     Plan p = robot();
-    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     match (plan_start(p, 0)) {
         case Refused(_reason) { assert(false); }
         case Running(s) {
@@ -290,7 +290,7 @@ Plan online() {
     roles.push(Role.Planner);
     roles.push(Role.Network);
     roles.push(Role.NetworkCard);
-    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0}); }
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     for (int i = 0; i < 2; i += 1) {
         link(p, i, Door.Internet);
         p.sites.push(new PlanSite{program: i, name: "weather.example"});
@@ -462,6 +462,41 @@ string started_on(Plan p, int core) {
 
 bool is_whole(Scheduler s) { return s.now == 0 && s.frame > 0; }
 
+test "a program with a device, a window or a part in moving a robot has no spare, and there are only so many" {
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        Plan p = robot();
+        p.programs[i].spares = 1;
+        string said = started(p);
+        int d = domain_of(role_at(i));
+        if (role_at(i) == Role.Screen || role_at(i) == Role.Storage || role_at(i) == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); }
+        else if (d < 2) { assert(said == "only a person starts what moves a robot again"); }
+        else { assert(said == ""); }
+    }
+    Plan p = online();
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        Role role = p.programs[i].role;
+        p.programs[i].spares = 7;
+        string said = started(p);
+        if (role == Role.Screen || role == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); } else { assert(said == ""); }
+        p.programs[i].spares = 8;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = -1;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = 0;
+    }
+    assert(started(p) == "");
+    // Thirty programs and spares on a core, and no more
+    Plan few = empty_plan(Edition.Devices);
+    for (int i = 0; i < 4; i += 1) { few.programs.push(new PlanProgram{role: Role.Agent, budget: 40, period: 2000, memory: 1, screen: 0, window: 0, core: 0, spares: 6}); }
+    few.programs[0].spares = 7;
+    few.programs[1].spares = 7;
+    assert(started(few) == "");
+    few.programs[2].spares = 7;
+    assert(started(few) == "too many spares");
+    few.programs[3].core = 1;
+    assert(started(few) == "");
+}
+
 test "on several cores nothing shares a robot's moving programs' core, and devices are on the first" {
     for (int core = 0; core < PLAN_MOST_CORES; core += 1) { assert(started_on(robot_on_two(), core) == ""); }
     assert(cores_of(robot()) == 1);
@@ -504,9 +539,9 @@ test "each core has the time of a whole one, and one that is late stops all" {
     p.network_time = 100;
     p.safety_time = 25;
     p.control_time = 25;
-    for (int i = 0; i < 2; i += 1) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0}); }
+    for (int i = 0; i < 2; i += 1) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     assert(started_on(p, 0) == "");
-    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     assert(started_on(p, 0) == "a program could miss its deadline");
     p.programs[2].core = 1;
     assert(started_on(p, 0) == "" && started_on(p, 1) == "");
@@ -523,7 +558,7 @@ string repeat(string s, int n) {
 test "a plan that is malformed or cannot keep time is refused" {
     assert(started(empty_plan(Edition.Devices)) == "wrong number of programs");
     Plan p = robot();
-    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0}); }
+    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     assert(started(p) == "wrong number of programs");
     PlanProgram _extra = p.programs.remove_at(PLAN_MAX_PROGRAMS);
     assert(started(p) == "");

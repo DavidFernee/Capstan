@@ -81,6 +81,8 @@
   cannot reach memory by itself; every other device on the bus is off. There are no network protocols yet.
 - Schooner: when a program stops, the doors that it served close, and every program that waits for it, on any core, is told. Before, they
   waited for ever (`tests/helm/gone.py`).
+- Schooner: a plan can give a program spares, set up and checked before the clock starts. When the program is stopped for doing what it may
+  not, the next one goes on in its place, with fresh memory at new places and no other rights. Nothing that moves a robot has any (`tests/helm/again.py`).
 - Schooner: a plan with sites also says where the machine is on its network: its address, its router's card and the directory that is asked
   for names. Only the network program is told, and nothing on the network changes it.
 - HOL: `lib/hol/plan_start.cap` proves that only Schooner's network program can ask the network card's program, which itself can only

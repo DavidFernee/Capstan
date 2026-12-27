@@ -2,7 +2,8 @@
 //
 // The schedule of sched.cap decides who runs and for how long; the timer enforces it; each program runs
 // in its own memory; and what it asks goes through calls.cap. A program that does something it may not,
-// or stops itself, never runs again. Its time is still its own: nobody runs early because of it.
+// or stops itself, never runs again; if the plan gives it a spare, that goes on in its place. Its time is still its own: nobody
+// runs early because of it.
 //
 // The schedule's clock follows the processor's. When the kernel itself makes a decision late, the next one
 // has that much less time, and `latest` keeps the worst such delay. The first microseconds of each slot,
@@ -23,8 +24,11 @@ const int LOOKS_IN = 3;                 // the slot of the schedule that belongs
 
 export struct Live {
     Started system;
-    List<Running> programs;     // those of this core, in the plan's order
+    List<Running> programs;     // those of this core, in the plan's order, and then their spares in the same order
     List<int> here;             // the place of each program of the plan among them, or -1 if another core runs it
+    List<int> spares;           // how many each still has, and the place of the next
+    List<int> next_spare;
+    List<int> last_stop;        // STILL_RUNNING, or why its last run was stopped
     Boxes boxes;                // what goes between the cores
     Answer answer;
     int looked;                 // the round of the schedule in which this core last looked at the others' boxes
@@ -125,12 +129,18 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     if (cores_of(p) != machine_cores()) { return Begun.Not("the plan is for another number of cores"); }
     fault = cores_fault_now(p, images, machine_cores());
     if (fault != "") { return Begun.Not(fault); }
-    List<int> mine = new List<int>();           // the programs of this core
+    List<int> mine = new List<int>();           // the programs of this core, and then their spares
     List<string> their_images = new List<string>();
     List<Room> rooms = new List<Room>();
     for (int i = 0; i < images.len(); i += 1) {
+        if (p.programs[i].core == machine_core()) { mine.push(i); }
+    }
+    for (int i = 0; i < images.len(); i += 1) {
         if (p.programs[i].core != machine_core()) { continue; }
-        mine.push(i);
+        for (int k = 0; k < p.programs[i].spares; k += 1) { mine.push(i); }
+    }
+    for (int n = 0; n < mine.len(); n += 1) {
+        int i = mine[n];
         their_images.push(images[i]);
         rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i)});
     }
@@ -157,7 +167,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
     Desk desk = new_desk();
     int all = p.programs.len();
     Live l = new Live{
-        system: system, programs: programs, here: new List<int>(all, -1), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
+        system: system, programs: programs, here: new List<int>(all, -1), spares: new List<int>(all, 0), next_spare: new List<int>(all, 0), last_stop: new List<int>(all, STILL_RUNNING), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(all, false), asked: new List<bool>(all, false), ended: new List<int>(all, STILL_RUNNING),
         slowest: new List<int>(all, 0), desk: desk, began: 0, rate: desk.rate,
         current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false
@@ -178,6 +188,12 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         l.apps.push(p.programs[i].role == Role.App);
         if (p.programs[i].role == Role.Screen) { l.desktop = i; }
     }
+    for (int i = 0; i < all; i += 1) {
+        if (l.here[i] < 0) { continue; }
+        l.spares[i] = p.programs[i].spares;
+        l.next_spare[i] = next;
+        next += l.spares[i];
+    }
     for (int i = 0; i < all; i += 1) { if (l.here[i] >= 0) { get_ready(l, i); } }
     l.began = machine_clock();
     return l;
@@ -186,9 +202,25 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
 // Program `i` of the plan, which this core runs.
 export Running live_program(Live l, int i) { return l.programs[l.here[i]]; }
 
-// A program has stopped for good. The doors it served close, and whoever waits for its answer, on any core, learns that none will
+// The next spare of program `i` goes on in the place of the one that was stopped, when the schedule next has time for it. All of it was
+// made and looked at before the clock started: this only says which one is meant.
+bool spare_goes_on(Live l, int i) {
+    if (l.spares[i] == 0) { return false; }
+    int me = l.system.threads[i];
+    if (k_anew(l.system.kernel, me, l.system.kernel.pages[me].starts + 1) != KResult.Done) { return false; }
+    l.here[i] = l.next_spare[i];
+    l.next_spare[i] += 1;
+    l.spares[i] -= 1;
+    l.waits[i] = false;
+    l.asked[i] = false;
+    return true;
+}
+
+// A program has stopped. One that was stopped for what it did goes on as its next spare, if it has one. Otherwise that is for good: the doors it served close, and whoever waits for its answer, on any core, learns that none will
 // come: nobody waits for ever for a program that has gone.
 void program_over(Live l, int i, int why) {
+    l.last_stop[i] = why;
+    if (why != STOPPED_TO_ASK && spare_goes_on(l, i)) { return; }
     l.ended[i] = why;
     Kernel k = l.system.kernel;
     int me = l.system.threads[i];
@@ -285,6 +317,7 @@ void look_elsewhere(Live l) {
         for (int w = 0; w < l.answer.count; w += 1) { set_message_word(r.loaded, w, l.answer.words[w]); }
         set_message_word(r.loaded, MESSAGE_COUNT, l.answer.count);
         set_message_word(r.loaded, MESSAGE_BADGE, l.answer.asker);
+        set_message_word(r.loaded, MESSAGE_START, l.answer.start);
     }
     serve_elsewhere(l.boxes, l.system, l.desk);
 }
@@ -299,7 +332,7 @@ bool asks_elsewhere(Live l, int i) {
     bool wait = register_of(r, REG_R10) != 0;
     if (register_of(r, REG_RAX) != ASK_SEND || !is_elsewhere(l.boxes, slot) || count < 0 || count > OBJ_WORDS || (call && !wait)) { return false; }
     if (!can_reach(l.system, i, l.system.doors[slot], MAY_SEND)) { return false; }
-    ask_elsewhere(l.boxes, i, slot, take_words(l.desk, r, count), call, wait);
+    ask_elsewhere(l.boxes, i, l.system.kernel.pages[l.system.threads[i]].starts, slot, take_words(l.desk, r, count), call, wait);
     return true;
 }
 

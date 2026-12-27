@@ -411,7 +411,7 @@ The aim is that none can. These are the places where that is not yet true.
 | A program's request that takes the kernel longer than the 10 microseconds set aside at each change of program can make the next program that much late. The longest seen in the robot images is 20, on an emulated processor. | copying messages faster, and a bound that is checked for each request |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
 | A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers still leaves its callers waiting. | time limits on calls |
-| A started system cannot restart a failed program. Allowing that must not reopen step 4. | a supervisor with fixed powers |
+| A started system cannot start a program with a device or a window again (§9.3), so a storage or a screen that fails is gone until the machine restarts. | setting the device back to a known state first |
 | Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
 
 ## 7. The robot library
@@ -541,6 +541,32 @@ own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample an
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
 gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
 pixels, and the runtime keeps about 44% of a program's heap for its collector.
+
+### 9.3 When a program stops
+
+A program stops when it ends, or is stopped when it does what it may not. Either way the doors that it served close, and
+whoever waits for its answer, on any core, is told that none will come (`k_close` and `k_end` in `kernel/helm/objects.cap`,
+`tests/helm/gone.py`). Whether it did what it was asked last is not known, and a caller must reckon with both.
+
+**Spares.** A plan can give a program spares, up to seven. A spare is the same program once more, set up before the clock starts: with its own
+memory, at random places of its own, and looked at by the same checks as every other program. If the program is stopped for doing
+what it may not, the next spare goes on in its place, in the program's own time. Nothing is made while the system runs, so:
+
+- **No new power.** The spare has the thread and the permissions that the plan gave the program. `k_anew` grants and withdraws nothing; as
+  `tools/hol_kernel_ops.py` reads it, it leaves the kernel's record of authority as it is, and the proof of §6.1 covers it. The root thread stays gone.
+- **Nothing left over.** The spare's memory was never the last one's, so nothing that an attacker wrote is there. The theorem that programs
+  share no memory covers spares as it covers programs, for they are the same to it.
+- **No endless guessing.** Each start is at other places, and there are only as many as the plan says. Whoever attacks a program by guessing its places
+  gets one guess for each. After the last the program has gone for good.
+- **No delay.** Changing over takes no more than a few numbers.
+- **What one start was granted is not the next one's.** Beside the badge, each message says how often the program it came from had been started again when it
+  sent it (`MESSAGE_START`). An answer says the same of the service, so a caller notices that its session there has gone.
+
+Nothing that moves a robot has a spare, so RB-D3 stands: only a person starts a stopped robot again. A program with a device or a window has none
+either, because the device stays as the last one left it, and the storage's key is wiped once it has been handed over. A program that ends by itself is not started again.
+
+The price is memory: a program with two spares takes three times its share. `tests/helm/again.py` runs a service and an asking
+program through three starts each, on both boards and across two cores. That the plan refuses the wrong spares is tested, not proved.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 
