@@ -25,7 +25,7 @@ export struct Winder { Pipe_ pipe;Tune_ tune;List<PipeGrip> hands;Bones b;int t;
         self.blow+=(press-self.blow)/14;self.bite+=(b.bite(Q_ONE/1000*self.pipe.lip[i],t)-self.bite)/18;self.tongue+=(Q_ONE/1024*b.tongue(t)-self.tongue)/4;}
     // The clarinet's high written C has two fingerings: slurred up to, the plain one, thumb and register key; tongued, the long one, which starts more surely, unless a slur goes on from it to a note close by, whose fingers are nearly all up as well.
     // In a rest the fingers go to where the next note has them.
-    int wanted_down(int t){int i=self.note_at(t);List<Tone_> l=self.tune.l;if(i+1<l.len()&&t>l[i].at_+l[i].long_+LETS_RING){i+=1;}Tone_ o=l[i];if(self.pipe.lowest==50&&o.midi==82&&(i+1==l.len()||l[i+1].midi!=82)&&(!o.tongued||(i+1<l.len()&&!l[i+1].tongued&&l[i+1].midi>79))){return PLAIN_C;}return self.pipe.down[o.midi-self.pipe.lowest];}
+    int wanted_down(int t){int i=self.note_at(t);List<Tone_> l=self.tune.l;if(i+1<l.len()&&t>l[i].at_+l[i].long_+LETS_RING){i+=1;}Tone_ o=l[i];if(self.pipe.lowest==50&&o.midi==82&&high_c_plain(l,i)){return PLAIN_C;}return self.pipe.down[o.midi-self.pipe.lowest];}
     Wish wanted(PipeGrip g,int t){Wish w=g.idle.again_();w.firm=1500;int held=self.wanted_down(t+self.pipe.soon)&self.wanted_down(t+self.pipe.soon*2-52);          // a long way down is a long way up again, so what must be let go is let go first
         for(int i=0;i<self.pipe.stops.len();i+=1){Stop_ s=self.pipe.stops[i];if(s.early>0&&((self.wanted_down(t+self.pipe.soon+s.early)>>i)&1)==0){held=held&~(1<<i);}}
         // A finger with two places goes to the one that is wanted, or waits over its first.
@@ -44,6 +44,9 @@ export struct Winder { Pipe_ pipe;Tune_ tune;List<PipeGrip> hands;Bones b;int t;
     // Whether a stop is where the note now sounding wants it: a hole shut within a tenth of a millimetre, or lifted a millimetre, or a little open if the finger is only drawn aside; a key well down, or well up.
     bool right(int i){bool want=((self.pipe.down[self.tune.l[self.note_at(self.t)].midi-self.pipe.lowest]>>i)&1)==1;if(self.pipe.stops[i].goes==0){int gap=self.lifted(i);if(want){return gap<=qn(1,10);}if(self.aside(i)){return gap>=qn(15,100);}return gap>=Q_ONE;}int k=self.key_down(i);if(want){return k>=qn(8,10);}return k<=qn(1,10);}
 }
+// The high C is fingered plainly where the line runs through it: when it is slurred to from below, or a slur goes on from it to a near note. One that is said again keeps the fingering of the last, so that nothing
+// moves between them.
+bool high_c_plain(List<Tone_> l,int from){int i=from;while(i+1<l.len()&&l[i+1].midi==82){i+=1;}return !l[i].tongued||(i+1<l.len()&&!l[i+1].tongued&&l[i+1].midi>79);}
 const int TONGUED=22;const int FILLS=7;const int OVER_HOLE=90;const int OVER_KEY=35;const int OVER_THROAT=80;const int OVER_REED=60;const int PLAIN_C=129;const int LETS_RING=60;const int COMES_SOON=2500;const int INTO_HOLE=30;const int INTO_KEY=20;          // ms; tenths of a millimetre: how far a finger's pulp fills in round a rim, assumed; how high it waits; how far it means to press
 export P3 facing_(PipeGrip g,Stop_ o){int a=o.round_*WHOLE_ROUND/360;return v_unit(v_on(v_by(g.out,q_cos_(a)),g.in_,q_sin_(a)));}
 const int MENDS=480;                                                     // the most a thumb's joint is mended by, sixteenths of a degree

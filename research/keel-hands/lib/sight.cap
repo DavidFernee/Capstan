@@ -34,7 +34,9 @@ Clock_ beaten(Score s,List<Phrase_> p,int until,int tempo,bool strict){Clock_ c=
     for(int b=0;b<s.bars.len()&&s.bars[b].at_<until;b+=1){Bar r=s.bars[b];int beat=TICKS*4/r.kind;for(int t=r.at_;t<r.at_+r.long_;t+=beat){c.tick.push(t);c.us.push(us);n+=1;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}
             int bpm=tempo;if(bpm<=0){bpm=s.said_at(0,SAYS_TEMPO,t,72000);}int long_=60000000/bpm*1000/TICKS*beat;int by=1000;
             if(k<p.len()&&p[k].to>p[k].from){int x=m_clamp((t+beat/2-p[k].from)*1000/(p[k].to-p[k].from),0,1000);int d=x-400;by+=(GIVES+p[k].weight*GIVES_MORE/1000)*(d*d*4/1000-250)/1000;}
-            int left=(until-t+beat-1)/beat;if(left<=3){by+=listed_in("0 380 170 60")[left];}by+=unlike(n,41)*12/100;if(strict){by=1000;}us+=long_/1000*by;}}
+            int left=(until-t+beat-1)/beat;if(left<=3){by+=listed_in("0 380 170 60")[left];}by+=unlike(n,41)*12/100;
+            // In strict time nothing may be lost in the rounding: a thousandth would be a sixth of a second by the end of The Swan.
+            if(strict){us+=2000000000/bpm*30/(TICKS/60)*(beat/60);}else{us+=long_/1000*by;}}}
     c.tick.push(until);c.us.push(us);return c;}
 const int GIVES=70;const int GIVES_MORE=100;          // thousandths of a beat, from its longest to its shortest in a phrase, and how much more when its end is final
 // How loud the tune is meant to be at a moment, thousandths.
@@ -73,7 +75,7 @@ List<Key_> keys_of(Score s,List<Phrase_> p,Clock_ c,int part,int staff,int until
     // A key struck again must first come up.
     for(int i=0;i<l.len();i+=1){for(int j=i+1;j<l.len()&&l[j].at_<l[i].at_+l[i].long_+AGAIN_AFTER;j+=1){if(l[j].midi==l[i].midi){l[i].long_=m_max(l[j].at_-l[i].at_-AGAIN_AFTER,70);}}}
     return l;}
-const int UNDER_HIM=62;const int LAGS=14;const int LETS_GO_IN=45;const int AGAIN_AFTER=140;          // hundredths of the tune's loudness, under a soloist; ms: how long after the tune the notes under it sound; how long a finger takes to leave a key; a key to come up and be struck again
+const int UNDER_HIM=50;const int LAGS=14;const int LETS_GO_IN=45;const int AGAIN_AFTER=140;          // hundredths of the tune's loudness, under a soloist; ms: how long after the tune the notes under it sound; how long a finger takes to leave a key; a key to come up and be struck again
 // The foot: up as the harmony changes and down again once the new notes are sounding. Harmony has changed when the bass moves to a note that was not there, or when a new note lies next to one still ringing.
 List<Press_on> trodden(Score s,Clock_ c,int part,int until){List<Press_on> l=new List<Press_on>();List<Written> n=s.of(part,0);List<int> rings=new List<int>();int bass=-1;bool down=false;int heard=0;
     int i=0;while(i<n.len()&&n[i].at_<until){int t=n[i].at_;List<int> now=new List<int>();int j=i;while(j<n.len()&&n[j].at_==t){now.push(n[j].midi);j+=1;}int low=200;for(int k=0;k<now.len();k+=1){low=m_min(low,now[k]);}
