@@ -220,12 +220,17 @@ KeelTone dr_leaf_lit(KeelShade s, KeelTone p, KeelTone v, KeelTone w0, KeelTone 
     return albedo.times(o);
 }
 KeelTone dr_is(KeelTone stuff, int which) { return stuff.add(-which * 1000).bare().under(500); }
-KeelTone dr_way_in(KeelShade s) {
+// Which way a surface faces, on the side that is seen. A sheet's other side faces the other way. Skin is shut all round and has no other side: where it
+// folds, a soft slope can lean off its own flat, and it is bent back to that; turned right over, it would be a dark patch with a jagged edge.
+KeelTone dr_way_in(KeelShade s, KeelTone stuff) {
     KeelTone p = s.input(0);
     KeelTone w = s.input(1).unit();
-    KeelTone face = p.across().cross(p.down());
-    KeelTone toward = face.times(face.dot(p).above(0).by(-2000).add(1000));           // turned to the eye
-    return w.times(w.dot(toward).under(0).by(-2000).add(1000));
+    KeelTone flat = p.across().cross(p.down()).unit();
+    KeelTone toward = flat.times(flat.dot(p).above(0).by(-2000).add(1000));           // turned to the eye
+    KeelTone away = w.dot(toward);
+    KeelTone over = w.times(away.under(0).by(-2000).add(1000));
+    KeelTone bent = w.minus(toward.times(away.by(1050))).unit();
+    return over.mixed(bent, away.under(0).times(dr_is(stuff, DR_SKIN)));
 }
 // Grass, and nothing else.
 export KeelShade dr_grass_pixels(int lamps, bool two) {
@@ -270,7 +275,7 @@ export KeelShade dr_thing_pixels(int constants, int lamps, bool two, bool people
     KeelTone mud = s.constant(DR_SET_).x();
     KeelTone v = p.unit().turned();
     KeelTone d = p.length();
-    KeelTone w = s.hold(dr_way_in(s));
+    KeelTone w = s.hold(dr_way_in(s, stuff));
     // The far side of a solid shows for a fraction of a dot along its outline. It is met edge on, so it would shine like glass: it is given no shine. (So the
     // ways of a solid must point out of it. A sheet that is open to both sides is let shine on both.)
     KeelTone front = s.hold(s.input(1).dot(w).above(0).most(mark.w().under(500)));
