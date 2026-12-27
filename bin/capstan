@@ -368,7 +368,11 @@ GDB
       "$ROOT/verification/ccam_direct_elf.cap" \
       "$ROOT/tools/native_driver.cap"
     fi
-    "${LINK[@]}" $CFLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    # The tests' driver (--direct) is built for each tiny program it compiles, so it is optimised less: that
+    # takes about half the time, and the program that comes out is the same.
+    driver_cflags="$CFLAGS"
+    if [[ "$direct" -gt 0 || "$direct_aggregate" -gt 0 ]]; then driver_cflags="${CFLAGS/-O2/-O1}"; fi
+    "${LINK[@]}" $driver_cflags "$tmp/native-driver.c" -o "$tmp/native-driver"
     check_output "$tmp/native-driver"
     workspace_root="${workspace_root:-$(pwd -P)}"
     workspace_root="$(cd "$workspace_root" 2>/dev/null && pwd -P)" || {

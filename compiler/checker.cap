@@ -18849,6 +18849,9 @@ struct ChState {
     bool changed;
     bool report;
     Map<int> told;           // the places of the errors reported
+    List<string> vars;       // binding -> its slot; ch_var()
+    List<string> vars_which; // ch_var_which()
+    List<string> vars_put;   // ch_var_put()
 }
 
 ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref}; }
@@ -19092,7 +19095,7 @@ void ch_put(ChState s, Node e, int bits) {
     int b = bits & CH_CARRIED;
     if (b == 0) { return; }
     string slot = "";
-    if (e.k == N_VAR && e.binding_id > 0) { slot = ch_var(e); }
+    if (e.k == N_VAR && e.binding_id > 0) { slot = ch_var(s, e); }
     if (e.k == N_GETF) { slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s; }
     // An element may be a collection of its own; the place it stands in has its marks.
     if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { ch_put(s, e.kids[0], b); return; }
@@ -19119,7 +19122,7 @@ bool ch_holds(Type t) { return ch_collection(t) || t.k == TY_BBUF; }
 
 // What was put into the collection that e names.
 int ch_puts(ChState s, Node e) {
-    if (e.k == N_VAR && e.binding_id > 0) { return ch_get(s, ch_var(e) + "+"); }
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_get(s, ch_var_put(s, e)); }
     if (e.k == N_GETF) { return ch_get(s, "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s + "+"); }
     if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { return ch_puts(s, e.kids[0]); }
     int put = 0;
@@ -19145,7 +19148,7 @@ void ch_shared(ChState s, string slot, Node from, Type t) {
 // what is in it: a map that counts words holds computed numbers under keys that are not computed.
 int ch_which(ChState s, Node e) {
     if (e.k == N_NEWLIST || e.k == N_NEWMAP) { return 0; }
-    if (e.k == N_VAR) { return ch_get(s, "w:" + ch_var(e)); }
+    if (e.k == N_VAR) { return ch_get(s, ch_var_which(s, e)); }
     if (e.k == N_GETF) {
         // A struct has no marks but those of what said which one it is.
         return (ch_expr(s, e.kids[0]).bits & CH_ALL_DERIVED) | ch_get(s, "w:f:" + ch_named(ty_of(e.kids[0])) + "." + e.s);
@@ -19218,7 +19221,7 @@ void ch_hold_at(ChState s, string slot, Type t, Type of, Map<int> seen, List<str
 void ch_share(ChState s, Node name, Node from) {
     Type t = ty_of(from);
     if (!ch_holds(t)) { return; }
-    if (name.k == N_VAR && name.binding_id > 0) { ch_shared(s, ch_var(name), from, t); }
+    if (name.k == N_VAR && name.binding_id > 0) { ch_shared(s, ch_var(s, name), from, t); }
     if (name.k == N_GETF) { ch_shared(s, "f:" + ch_named(ty_of(name.kids[0])) + "." + name.s, from, t); }
     if ((name.k == N_INDEX || name.k == N_METHOD) && name.kids.len() > 0) { ch_share(s, name.kids[0], from); }
     if (name.k == N_CALL) {
@@ -19291,7 +19294,34 @@ void ch_changes(ChState s, string slot) {
     ch_late(s, slot);
 }
 
-string ch_var(Node n) { return "v" + int_to_str(n.binding_id); }
+// The slot of the variable that n declares or names, and those of which collection it is ("w:") and of what is put
+// into it ("+"). Each is written once, since the check asks for them again and again.
+string ch_var(ChState s, Node n) {
+    if (n.binding_id < 0) { return "v" + int_to_str(n.binding_id); }
+    ch_named_slots(s, n.binding_id);
+    return s.vars[n.binding_id];
+}
+
+string ch_var_which(ChState s, Node n) {
+    if (n.binding_id < 0) { return "w:v" + int_to_str(n.binding_id); }
+    ch_named_slots(s, n.binding_id);
+    return s.vars_which[n.binding_id];
+}
+
+string ch_var_put(ChState s, Node n) {
+    if (n.binding_id < 0) { return "v" + int_to_str(n.binding_id) + "+"; }
+    ch_named_slots(s, n.binding_id);
+    return s.vars_put[n.binding_id];
+}
+
+void ch_named_slots(ChState s, int id) {
+    while (s.vars.len() <= id) { s.vars.push(""); s.vars_which.push(""); s.vars_put.push(""); }
+    if (s.vars[id] != "") { return; }
+    string slot = "v" + int_to_str(id);
+    s.vars[id] = slot;
+    s.vars_which[id] = "w:" + slot;
+    s.vars_put[id] = slot + "+";
+}
 
 // The marks of the literal t.
 int ch_literal(string t) {
@@ -19338,7 +19368,7 @@ bool ch_fixed(ChState s, Node e, int depth) {
     if (depth > 512) { return false; }
     if (e.k == N_STR) { return true; }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return ch_fixed(s, e.kids[0], depth + 1) && ch_fixed(s, e.kids[1], depth + 1); }
-    if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(e)); }
+    if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(s, e)); }
     if (e.k == N_VAR) {
         if (let known = s.constant.get(e.s)) { return known == 1; }
         s.constant.set(e.s, 0);
@@ -19370,7 +19400,7 @@ int ch_mask(Type t) {
 // Does e read the slot `into`, so that joining more to it builds on what is there?
 bool ch_builds_on(ChState s, Node e, string into) {
     if (into == "") { return false; }
-    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(e) == into; }
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(s, e) == into; }
     if (e.k == N_CALL) { return into == "r:" + e.s && e.s == s.fname; }
     return false;
 }
@@ -19523,7 +19553,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
     if (e.k == N_STR) { return ch_val(ch_literal(c_literal_value(e.s)), ""); }
     if (e.k == N_VAR) {
         string slot = "c:" + e.s;
-        if (e.binding_id > 0) { slot = ch_var(e); }
+        if (e.binding_id > 0) { slot = ch_var(s, e); }
         return ch_val(ch_held(s, slot), slot);
     }
     if (e.k == N_GETF) {
@@ -19680,8 +19710,8 @@ void ch_grow(ChState s, Node e, ChVal whole, bool chosen) {
         ch_changes(s, size);
     }
     if (e.k == N_VAR && e.binding_id > 0) {
-        if (chosen || ch_chosen(s)) { ch_add(s, ch_var(e), CH_IN); }
-        ch_late(s, ch_var(e));
+        if (chosen || ch_chosen(s)) { ch_add(s, ch_var(s, e), CH_IN); }
+        ch_late(s, ch_var(s, e));
         return;
     }
     if (!chosen && !ch_chosen(s) && !ch_counted(s)) { return; }
@@ -19736,7 +19766,7 @@ int ch_user_call(ChState s, Node e, Node g) {
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
         Type t = ty_of(g.kids[i]);
-        string slot = ch_var(g.kids[i]);
+        string slot = ch_var(s, g.kids[i]);
         ChVal a = ch_into(s, e.kids[i], t, slot);
         int lent = a.bits & CH_CARRIED;
         // How many steps a search may take decides between an answer and none, as a choice does.
@@ -19759,18 +19789,20 @@ int ch_user_call(ChState s, Node e, Node g) {
     // A function called from two places runs twice, and what it calls four times if it does the
     // same: a chain of such calls repeats as a loop does. So does a function that calls itself, directly
     // or through others: one call of it is in that circle, and another comes from outside.
-    string site = s.fname + " " + ch_place(e);
-    bool again = ch_repeats(s);
     string origin = ch_origin(e.s);
-    if (let first = s.sites.get(origin)) { again = again || first != site; } else { s.sites.set(origin, site); }
-    if (again && !s.repeated.has(origin)) { s.repeated.set(origin, 1); s.changed = true; }
+    if (!s.repeated.has(origin)) {
+        string site = s.fname + " " + ch_place(e);
+        bool again = ch_repeats(s);
+        if (let first = s.sites.get(origin)) { again = again || first != site; } else { s.sites.set(origin, site); }
+        if (again) { s.repeated.set(origin, 1); s.changed = true; }
+    }
     if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
     if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
     // What the function put into a collection it was given.
     for (int i = 0; i < e.kids.len() && i < g.n && !seachest; i += 1) {
         Type t = ty_of(g.kids[i]);
         if (ch_collection(t) || t.k == TY_BBUF) {
-            int put = ch_returned(ch_get(s, ch_var(g.kids[i]) + "+"), given);
+            int put = ch_returned(ch_get(s, ch_var_put(s, g.kids[i])), given);
             if (ch_hands(s, e.file, g) && !(ch_collection(t) && ch_words(ch_element(t)))) { put = ch_computes(put); }
             ch_put(s, e.kids[i], put);
         }
@@ -19810,7 +19842,7 @@ void ch_outside(ChState s, Node e, Node g) {
     }
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (!starts_with(e.kids[i].s, "$reply$")) { continue; }
-        if (let b = s.c.fns.get(e.kids[i].s.slice(7, e.kids[i].s.len()))) { ch_add(s, ch_var(b.kids[1]), told); }
+        if (let b = s.c.fns.get(e.kids[i].s.slice(7, e.kids[i].s.len()))) { ch_add(s, ch_var(s, b.kids[1]), told); }
     }
 }
 
@@ -19969,12 +20001,12 @@ bool ch_constant(Node e) {
 void ch_stmt(ChState s, Node n) {
     if (n.k == N_DECL) {
         if (n.kids.len() > 0) {
-            ch_write(s, ch_var(n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
-            ch_shared(s, ch_var(n), n.kids[0], ty_of(n));
+            ch_write(s, ch_var(s, n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
+            ch_shared(s, ch_var(s, n), n.kids[0], ty_of(n));
             // A copy of a counter is as late as the counter. What is declared in the arm that ends the loops
             // (s.over) is made once, and what changes it there is no pass of theirs.
-            if (s.over > 0) { s.born.set(ch_var(n), s.over); }
-            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(n)); }
+            if (s.over > 0) { s.born.set(ch_var(s, n), s.over); }
+            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(s, n)); }
         }
         return;
     }
@@ -20016,7 +20048,7 @@ void ch_stmt(ChState s, Node n) {
         if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
         if (t.k == N_INDEX) { ch_put(s, t.kids[0], v.bits); }
         ch_share(s, t, n.kids[1]);
-        if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
+        if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(s, t)); }
         return;
     }
     if (n.k == N_BREAK) { ch_leave(s, 4); return; }
@@ -20037,9 +20069,9 @@ void ch_stmt(ChState s, Node n) {
     if (n.k == N_IF) {
         ChVal cond = ch_expr(s, n.kids[0]);
         if (n.n == 1) {
-            ch_write(s, ch_var(n), cond, ty_of(n.kids[0]));
-            ch_shared(s, ch_var(n), n.kids[0], ty_of(n.kids[0]));
-            ch_late(s, ch_var(n));
+            ch_write(s, ch_var(s, n), cond, ty_of(n.kids[0]));
+            ch_shared(s, ch_var(s, n), n.kids[0], ty_of(n.kids[0]));
+            ch_late(s, ch_var(s, n));
         }
         List<Node> arms = new List<Node>();
         for (int i = 1; i < n.kids.len(); i += 1) { arms.push(n.kids[i]); }
@@ -20060,18 +20092,18 @@ void ch_stmt(ChState s, Node n) {
                 if (file_in_seachest(s.c, cs.file)) { from = from & ~CH_CARRIED; } else if (ch_seachest_answer(ty_of(n.kids[0]))) { held = held & ~CH_CARRIED; }
                 ChVal pv = ch_val(held | from, slot);
                 ch_pick(s, cs.kids[b], scr.bits, pv.bits);
-                ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
-                ch_add(s, ch_var(cs.kids[b]), pv.bits);
+                ch_write(s, ch_var(s, cs.kids[b]), pv, ty_of(cs.kids[b]));
+                ch_add(s, ch_var(s, cs.kids[b]), pv.bits);
                 if (ch_holds(ty_of(cs.kids[b]))) {
                     // The arm's name and the place in the enum are one collection.
-                    string arm = ch_var(cs.kids[b]);
+                    string arm = ch_var(s, cs.kids[b]);
                     int put = ch_get(s, arm + "+") | ch_get(s, slot + "+");
                     ch_add(s, slot, ch_kept(slot, put));
                     ch_add(s, slot + "+", ch_kept(slot, put));
                     ch_add(s, arm + "+", ch_kept(arm, put));
                     ch_add(s, "w:" + arm, ch_kept(arm, (scr.bits & CH_ALL_DERIVED) | ch_get(s, "w:" + slot)));
                 }
-                ch_late(s, ch_var(cs.kids[b]));
+                ch_late(s, ch_var(s, cs.kids[b]));
             }
             if (cs.kids.len() > 0) { arms.push(cs.kids[cs.kids.len() - 1]); }
         }
@@ -20095,7 +20127,7 @@ bool ch_statement(Node n) {
 
 // The slot an assignment to t writes.
 string ch_slot(ChState s, Node t) {
-    if (t.k == N_VAR && t.binding_id > 0) { return ch_var(t); }
+    if (t.k == N_VAR && t.binding_id > 0) { return ch_var(s, t); }
     if (t.k == N_GETF) { return "f:" + ch_named(ty_of(t.kids[0])) + "." + t.s; }
     if (t.k == N_INDEX) {
         ChVal base = ch_expr(s, t.kids[0]);
@@ -20188,7 +20220,7 @@ void ch_round(ChState s, List<Node> decls, bool back) {
         if (d.k == N_CONST && d.kids.len() > 0) { ch_write(s, "c:" + d.s, ch_expr(s, d.kids[0]), ty_of(d)); }
         if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
             s.fname = d.s;
-            for (int p = 0; p < d.n; p += 1) { if (ch_input_type(ty_of(d.kids[p]))) { ch_add(s, ch_var(d.kids[p]), CH_IN); } }
+            for (int p = 0; p < d.n; p += 1) { if (ch_input_type(ty_of(d.kids[p]))) { ch_add(s, ch_var(s, d.kids[p]), CH_IN); } }
             ch_stmt(s, d.kids[d.n]);
         }
         if (d.k == N_TEST && d.kids.len() > 0) {
@@ -20220,7 +20252,7 @@ void check_choices(Checker c, List<Node> decls) {
     if (c.whole_pinned) { return; }
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
         born: new Map<int>(), counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
-        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
+        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>(), vars: new List<string>(), vars_which: new List<string>(), vars_put: new List<string>()};
     s.sites.set("main", "");     // the call that starts the program
     ch_actors(s, decls);
     int rounds = 0;
