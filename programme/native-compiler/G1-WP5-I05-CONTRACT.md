@@ -8,9 +8,11 @@
   `Directory` (Q2), are **met on `main` at `66ea208b`**; the evidence is in the section
   "Re-grounding for the G1 close (23 December 2026)" near the end, with its findings. David
   decided those findings on 23 December 2026 (G1-C4 and G1-C11, with G1-C5 and G1-C8), and the
-  text carries the decisions. Still unmet: the acknowledgements, and the conditions of
-  `G1-DECISION-RECORD.md` §6, among them integration train 4 merged to `main`, since §4.2
-  describes its platform prologue [G1-C4, David, 23 December 2026]. It becomes frozen when the
+  text carries the decisions. David decided findings RG-12 to RG-14, which train 6 raised, on 27
+  December 2026 (G1-C14), and the text carries that too. Still unmet: the acknowledgements and the
+  conditions of `G1-DECISION-RECORD.md` §6. Met since: integration train 4, whose platform prologue §4.2 describes [G1-C4, David,
+  23 December 2026], merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and the citations were
+  re-checked at `main` `8625c498` (`G1-POST-MERGE-CITATIONS.md`). It becomes frozen when the
   acknowledgements in §13 are recorded; until then nothing here is normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
   `lane/native/g1-wp4-i04`) and depends on WP2 (I01) and WP3 (I03,
   `G1-WP3-I03-CONTRACT.md`, branch `lane/native/g1-wp3-i03`).
@@ -137,7 +139,7 @@ later is in the most restricted class until it is classified.
 
 | Class | Builtins | Where |
 | --- | --- | --- |
-| E0, computes or reads | conversions (`int_to_str`, `char_str`, `to_text`), `join`, `taint`, `taint_char`, the `validate_*` functions (`validate_ident`, `validate_int`, `validate_path`, `validate_name`, `validate_range`) and `escape_*` functions (`escape_c`, `escape_html`, `escape_log`, `escape_csv`, `escape_json`), `url`, the path functions `path_join`, `path_text`, `path_name` and `path_parent`, the C-text makers `c_ident`, `c_digits` and `c_string`, the `Bytes` makers and readers (`bytes`, `bytes_of_text`, `bytes_of_list`, `byte_buffer`, `text_of_bytes`, `Bytes.len`, `Bytes.at`, `Bytes.slice`, `Bytes.eq`, `ByteBuffer.len`, `ByteBuffer.at`), the `wrapping_*` functions, `hash`, `hash_verify`, `verify_password`, `needs_rehash`, `secret_eq`, `clock_now_ms`, `boot_clock_now_ms` [G1-C11, David, 23 December 2026] | `rt_effect_builtin`, lines 14970–14983 |
+| E0, computes or reads | conversions (`int_to_str`, `char_str`, `to_text`), `join`, `taint`, `taint_char`, the `validate_*` functions (`validate_ident`, `validate_int`, `validate_path`, `validate_name`, `validate_range`) and `escape_*` functions (`escape_c`, `escape_html`, `escape_log`, `escape_csv`, `escape_json`), `url`, the path functions `path_join`, `path_text`, `path_name` and `path_parent`, the C-text makers `c_ident`, `c_digits` and `c_string`, the `Bytes` makers and readers (`bytes`, `bytes_of_text`, `bytes_of_list`, `byte_buffer`, `text_of_bytes`, `Bytes.len`, `Bytes.at`, `Bytes.slice`, `Bytes.eq`, `ByteBuffer.len`, `ByteBuffer.at`), the `wrapping_*` functions, `hash`, `hash_verify`, `verify_password`, `needs_rehash`, `secret_eq`, `clock_now_ms`, `boot_clock_now_ms` [G1-C11, David, 23 December 2026]; at the candidate also `unmark`, which §4.5 bars and which is to be removed [G1-C14, David, 27 December 2026] | `rt_effect_builtin`, lines 14970–14983 |
 | E1, output to the program's own log, or a change to the program's own memory | `print`, `println`, `flush`, `assert`, and the `ByteBuffer` mutators `ByteBuffer.push`, `ByteBuffer.set`, `ByteBuffer.append` and `ByteBuffer.freeze` [G1-C11, David, 23 December 2026] | `pe_builtin`, lines 15075–15081 |
 | E2, critical effect | every other builtin, including every file write, `run`, `sql_query`, every `host_*`, `dir_*`, `display_*`, `shm_*`, network and `workspace_*` operation, and `exit` | the complement of E0 and E1 |
 | Reading method | `len`, `at`, `get`, `has`, `keys`, `slice`; every other built-in method changes a collection | `rt_read_method`, lines 14988–14990 |
@@ -331,6 +333,17 @@ differ from the design note `PROTECTED-BY-DEFAULT.md`, §11 says how.
   first grounding commit returned `List<string>` (finding F06e, issue #989). **Met at
   `66ea208b`:** `args()` returns `List<Tainted>` (`checker.cap` lines 5733–5744); the evidence is
   in the re-grounding section.
+  Numbers and Booleans computed from input are labelled as well (`Tainted int`, `Tainted bool`),
+  and where control repeats, a literal that the sink's encoder would have changed is refused under
+  a choice that input made (CWE-20; `docs/SPEC.md`, "Text that input chooses"). The builtin
+  `unmark()`, which clears the label of a number, is not to be used: the compiler refuses it in
+  every program but its own, the reviewed count of its uses is 0 and stays 0, and it is to be
+  removed from the language [G1-C14, David, 27 December 2026].
+  **The compiler's own program is exempt.** When a program is exactly the files the compiler was
+  built from, compared by digest, its labels are dropped by ordinary assignment and the rule on
+  chosen text is not run (decision 16 of 13 December 2026, `IMPLICIT-FLOW-V0.1.md`; `label_exempt`
+  and `check_choices` in `checker.cap`). That is a trusted part of the compiler. Removing
+  `unmark()` does not remove it.
 - **`main` and tests.** Code reached only from `main` or a test is not subject to R2, R3 or the
   labels: the operating system authenticated the user who runs it (assumption A1).
 
@@ -446,9 +459,8 @@ effect attempts are bounded separately from steps, memory and wall time (X10).
   in the language under an "unassured" label. **Met at `66ea208b`:** retired in favour of
   `Directory` (`checker.cap` lines 5179–5192); the evidence is in the re-grounding section.
 - **Recorded decisions.** Every `public` route, `public struct`, `public enum` and
-  `public policy` is a visible, greppable declaration. `trust()` is not among them: it is an
-  error under `--release` (pull request #1001), so no release build contains one, and it is to
-  be removed.
+  `public policy` is a visible, greppable declaration. `trust()` is not among them: it
+  was removed from the language by train 6, and any use is an error in every build [G1-C14, David, 27 December 2026].
 - **Public observables.** §4.4, item 2. No noninterference (D-G1-4).
 - **Wipe.** §4.3; nothing after an external kill.
 - **Not claimed.** That a `Directory` is a sandbox against a process with other authority; that
@@ -557,8 +569,9 @@ The HOL kernel in Capstan is the proof of record (RFC Amendment 2). I05 must sat
    a typing theorem of the checker, preserved by lowering.
 6. **Sink context.** A value reaches a sink only with that sink's context type, and no operation
    turns `Tainted` into a trusted or contextual type except a registered validator or escaper
-   that succeeded. `trust()` is no exception to this: it is an error under `--release` (pull
-   request #1001) and is to be removed.
+   that succeeded. There is no exception for ordinary programs: `trust()` is removed, and
+   `unmark()` is refused in them and is to be removed. The compiler's own exact program is outside
+   this property (§4.5) [G1-C14, David, 27 December 2026].
 7. **Checker soundness for R2, R3, L1 and L2.** If the checker accepts, no execution from a
    public entry point performs a class E2 effect without a grant, reads a non-public type
    without a grant, or stores or returns a labelled value where L1 or L2 forbids it. This is the
@@ -710,7 +723,8 @@ he engages can acknowledge the contract against current evidence.
   its arguments as `List<Tainted>` (`compiler/main.cap` 169), so the self-build exercises the rule.
 - Limit of the claim: outside `--release`, `trust()` still turns `Tainted` into `string` with an
   `AUDIT` warning (`checker.cap` 5926–5940), for an argument as for any input; under `--release`
-  it is an error. That is the state §4.5 and §10 item 6 already record.
+  it is an error. That is the state §4.5 and §10 item 6 already record. [At the candidate, train 6,
+  `trust()` is an error in every build: RG-14.]
 
 **Q2, integer workspace descriptors retired in favour of `Directory`: met at `66ea208b`.**
 
@@ -768,7 +782,9 @@ by David on 23 December 2026 (G1-C4, G1-C11) and are in the text of v0.1.0, so n
 needed. Because §4.2, §5.2 item 8 and §10 item 1 now describe train 4's platform prologue, train 4
 merged to `main` is a condition of freezing I05, as for I03 and I06 (G1-C4). With it, and the §13
 rows acknowledged by David or an outside reviewer he engages, I05 can be acknowledged as frozen at
-v0.1.0 (`G1-DECISION-RECORD.md` §6).
+v0.1.0 (`G1-DECISION-RECORD.md` §6). [27 December 2026: train 4 is merged. Train 6 then changed what
+the checker enforces; David chose train 6 as the candidate and decided findings RG-12 to RG-14
+(G1-C14), and the text above carries that decision.]
 
 ### Ledger items
 
@@ -808,3 +824,18 @@ contract:
 RG-2, RG-3 and RG-7 to RG-11 keep the dispositions given above. I05's compile-time rules and
 I01's exit-status rule (G1-C3) are separate: CWE-681 is not added to §6.1's list, which is that of
 the effect rules.
+
+### After trains 4, 5 and 6 (27 December 2026)
+
+Prepared by Claude (G1/G2 readiness session); the dispositions are David's (G1-C14, 27 December
+2026). Trains 5 (`9a23d5b3`) and 6 (`fa12dbf5`) merged after
+the re-grounding above. The label sources (§3.4), class E1, the reading methods, the host kinds and
+the runtime (`lib/native/rt.cap`) are the same at `8625c498` as at train 4. Train 6 (untrusted text,
+#1370) changed three things that this contract states. I05-S is untouched by all three: its effect
+set is still empty, and its emitter is byte for byte the same.
+
+| ID | The contract says | `main` at `8625c498` does | Proposed disposition |
+| --- | --- | --- | --- |
+| RG-12 | §3.5 lists the E0 builtins; §1 makes a change of classification a new version | `unmark(n)`, new in train 6, is in class E0 (`rt_effect_builtin`, `compiler/checker.cap` from line 15719). It turns a `Tainted int` or `Tainted bool` into a plain one, only when the program is exactly the compiler's own pinned files, and every site is reported in the audit. The source has none (`tests/unmark_ceiling.txt` is 0). `build_source_pins()`, also new, is on no list, so it is E2 by the allow-list rule | **Decided (G1-C14):** §3.5 records `unmark` as the candidate has it; §4.5 bars its use; it is to be removed from the language after the concurrency train, by a change that needs David's yes to merge. The removal takes one name off E0 and gives nothing new, and is recorded as an I05 correction then |
+| RG-13 | §4.5 "Untrusted input (D3)"; §10 item 6: "no operation turns `Tainted` into a trusted or contextual type except a registered validator or escaper that succeeded" | Numbers and Booleans computed from input are labelled as well (`Tainted int`, `Tainted bool`). Where control repeats, a literal that the sink's encoder would have changed is refused under a choice that input made (CWE-20; `docs/SPEC.md`, "Text that input chooses"). The rule is tested, not proved. The compiler's own exact program is exempt from both (decision 16), without any call of `unmark()` | **Decided (G1-C14):** both rules are in §4.5, and `unmark()` is no exception in §10 item 6. The compiler's exemption is older than this decision; §4.5 and §10 item 6 now state it, because the contract did not |
+| RG-14 | §8 and §10 item 6: `trust()` is an error under `--release` and is to be removed; RG-7 | Removed from the language: any use is an error (CWE-20) in every build (`compiler/checker.cap` line 6149) | **Done (G1-C14):** the sentences about `trust()` say "removed". RG-7's correction to `CCAM-V02-MANAGED.md` is no longer needed |
