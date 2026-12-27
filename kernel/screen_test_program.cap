@@ -40,10 +40,26 @@ bool lays_right(int at, int start, int n, int step) {
     return true;
 }
 
+// Wherever a program puts its next collection, a heap that is full is collected, and nothing that is in use is lost: this
+// makes three times what the heap has room for, and keeps a little.
+bool keeps_right(int room) {
+    schooner_room(room);
+    List<List<int>> kept = new List<List<int>>();
+    for (int i = 0; i < 3000; i += 1) {
+        List<int> l = new List<int>(128, i);
+        if (i % 100 == 0) { kept.push(l); }
+    }
+    for (int i = 0; i < kept.len(); i += 1) {
+        for (int j = 0; j < 128; j += 1) { if (kept[i][j] != i * 100) { return false; } }
+    }
+    return true;
+}
+
 int main() {
     int words = schooner_ask(ASK_SCREEN_WORDS, 0, 0, 0, 0);
     int which = schooner_ask(ASK_WHICH, 0, 0, 0, 0);
     if (which > 0) {
+        if (which == 1 && !(keeps_right(-1) && keeps_right(0) && keeps_right(1) && keeps_right(500000) && keeps_right(1 << 40))) { return 1; }
         List<Tainted int> pixels = new List<Tainted int>(2 * words, 0);
         schooner_show_run(0, pixels, 0, words, 0);          // all of it, which is allowed
         schooner_show_run(words, pixels, 2 * words, 0, 0);  // and nothing

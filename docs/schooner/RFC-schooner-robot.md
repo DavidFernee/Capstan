@@ -541,7 +541,8 @@ press; a window that was drawn before is whole within 100 ms, and anything else 
 everything is, which draws nothing, and then does one small piece of work at a time, what the screen shows before what lies in
 a window, and shadows last. Between any two pieces it takes what was pressed. It keeps the pixels of closed windows, and while
 nothing happens it draws the windows that nobody has opened yet, the letters of the menu, and how each title bar and each
-place on the shelf will look when another window is in front. Then it collects its garbage, so that a press seldom waits for that.
+place on the shelf will look when another window is in front. Then it collects its garbage, and leaves room for what a press
+needs, so that a press seldom waits for that (`schooner_tidy` and `schooner_room`). A heap that is full is still collected.
 
 Two instructions beside `schooner_show` do the copying: `schooner_show_run` shows many pixels of a list with one colour laid on them,
 and `schooner_lay_run` lays pixels of one list on those of another. Each compares all its numbers with the ends of the lists
@@ -552,8 +553,8 @@ how much there is in small blocks, not in large ones such as pictures.
 nanosecond, without a graphics chip, and compares what it shows after each of 32 rounds of presses with the same screen drawn slowly, dot
 by dot. It needs the files of the design, which are in another pull request, so `boot.sh` runs it only where they are. On that
 processor on 28 December 2026 the first change showed after 1 to 21 ms, a window was whole within 100 ms, a letter typed in the menu
-within 140, and the menu itself within 280, not 250. The test holds the menu to 320 ms until that is mended. One gap: while the menu, or a
-window that nobody has opened, is being drawn, a single piece can take up to 240 ms there, and a press made in it waits that long.
+within 125, and the menu itself within 250. One gap: while the menu, or a window that nobody has opened, is being drawn for the
+first time, a single piece can take up to 155 ms there, and a press made in it waits that long. The test holds that to 160 ms.
 With two pixels to a point there is four times as much to draw, and the times are not held to anything.
 
 **The picture behind everything moves, and gives way.** `kernel/helm/moving.cap` draws the design's moving harbours a few rows at a

@@ -15,7 +15,7 @@ import "helm/start.cap";
 const int SEEN = 50000;
 const int WHOLE_AGAIN = 100000;
 const int WHOLE = 250000;
-const int MENU = 320000;                    // the aim is WHOLE; the design takes long over each piece of it (robot RFC, 9.2)
+const int BETWEEN_LOOKS = 160000;           // a press made while something is drawn for the first time waits until that piece is done
 const int HAND = 100000;                    // nobody presses again sooner after seeing it whole, but for IN_HASTE
 
 const int IN_HASTE = 0;
@@ -74,8 +74,8 @@ List<Press> presses() {
     l[l.len() - 1].quiet = true;
     for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " on the shelf", 400 + 85 * i, SHELF, WHOLE); }
     for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " to the front", 400 + 85 * i, SHELF, WHOLE_AGAIN); }
-    key_press(l, "the menu", 27, MENU);
-    key_press(l, "a letter in the menu", 'l', MENU);
+    key_press(l, "the menu", 27, WHOLE);
+    key_press(l, "a letter in the menu", 'l', WHOLE);
     key_press(l, "the menu closed", 27, WHOLE_AGAIN);
     for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " in haste", 400 + 85 * i, SHELF, IN_HASTE); }
     key_press(l, "the menu, in haste", 27, IN_HASTE);
@@ -122,7 +122,7 @@ int serve(Running r) {
             if (done || haste) {
                 if (next == l.len()) {
                     println("the longest between two looks at what was pressed: " + int_to_str(w.slowest / 1000) + " ms");
-                    if (w.late) { println("quick: no"); return 1; }
+                    if (w.late || w.slowest > BETWEEN_LOOKS) { println("quick: no"); return 1; }
                     println("quick: yes");
                     return 0;
                 }

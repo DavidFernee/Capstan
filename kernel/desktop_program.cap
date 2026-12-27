@@ -12,6 +12,14 @@ import "desktop_parts.cap";
 import "desktop_words.cap";
 
 const int TOLD = 20;
+const int ROOM = (16 << 20) * DOTS * DOTS;                  // bytes: more than any press takes at once
+
+// Collects what has been thrown away, and leaves room for the next press, so that nothing is collected while it is answered.
+void tidy() {
+    schooner_tidy();
+    List<int> any = new List<int>(); any.push(0);           // it is collected when something is made
+    schooner_room(ROOM);
+}
 
 int main() {
     if (let d = whole_desktop()) {
@@ -22,7 +30,7 @@ int main() {
             int from = time_now();
             int most = 1000;
             if (work(d)) { most = 0; took(d, time_now() - from); }
-            else if (untidy) { schooner_tidy(); untidy = false; most = 0; }
+            else if (untidy) { tidy(); untidy = false; most = 0; }
             else {
                 most = drift(d, from / 1000);
                 if (most == 0) { took(d, time_now() - from); }

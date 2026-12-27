@@ -79,6 +79,8 @@ export struct Desktop {
     List<Tainted int> white;
     List<Tainted int> one;                                  // one colour, to be laid on a row of dots
     List<int> tall;                                         // for each layer, how many lines to draw at a time, in points
+    int few;                                                // rows in a piece of what nobody has asked for yet, which has all the time it needs
+    bool unasked;                                           // whether the last piece was of that
     int ahead;                                              // the window, and then the sheet, to draw while nothing else is to be done
     int ahead_line;
     int piece;                                              // how many to put together at a time, and whether the last piece of work was that
@@ -125,7 +127,7 @@ export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted p
     if (let s = open_screen(w, h, 1, sans, bold, prose, faces)) {
         add_code_font(s, code);
         Desktop d = new Desktop{s: s, kept: new List<Kept>(), away: new List<Kept>(), back: new List<Scenery>(), coming: new List<Scenery>(), drift: new_drift(), strip: new List<Tainted int>(PIECE + w * DOTS, 0), floor_hurt: new List<Box>(), scene: -1,
-            hurt: new List<Box>(), later: new List<Box>(), plain: new List<Tainted int>(w * DOTS, LINEN), white: new List<Tainted int>(w * DOTS, WHITE), one: new List<Tainted int>(1, 0), tall: new List<int>(LAYERS, 40), ahead: 0, ahead_line: 0, piece: PIECE, pieced: false, drew: -1, px: -1, py: -1,
+            hurt: new List<Box>(), later: new List<Box>(), plain: new List<Tainted int>(w * DOTS, LINEN), white: new List<Tainted int>(w * DOTS, WHITE), one: new List<Tainted int>(1, 0), tall: new List<int>(LAYERS, 40), few: 8, unasked: false, ahead: 0, ahead_line: 0, piece: PIECE, pieced: false, drew: -1, px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
             words: no_words(), more: false, card: -1, leaving: 0};
         return d;
@@ -503,7 +505,7 @@ const int PIECE = 65536;                                    // the most pixels t
 
 // Do the most telling piece of what is left. Returns whether there was any.
 export bool work(Desktop d) {
-    d.drew = -1; d.drift.doing = -1; d.pieced = true;
+    d.drew = -1; d.unasked = false; d.drift.doing = -1; d.pieced = true;
     if (let b = piece_of(d.hurt, d.piece)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
     if (let b = piece_of(d.floor_hurt, d.piece)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
     d.pieced = false;
@@ -611,7 +613,7 @@ bool draw_ahead_piece(Desktop d) {
             Kept k = new_kept(new Layer{id: d.ahead, x: v.x, y: v.y, w: v.w, h: v.h, changed: true, band: false, from: 0, to: v.h});
             cast_shadow(k); renew(d, k, 0, k.h);
             d.away.push(k);
-        } else if (d.away[i].left > 0) { draw_piece(d, d.away[i], false); }
+        } else if (d.away[i].left > 0) { d.unasked = true; draw_piece(d, d.away[i], false); }
         else { d.ahead += 1; }
         return true;
     }
@@ -620,8 +622,9 @@ bool draw_ahead_piece(Desktop d) {
     int which = SHEET_MENU; if (sheet == 1) { which = SHEET_PICTURE; }
     d.drew = LAYER_SHEET;
     int room = sheet_room(d, which); if (d.s.dots.len() < room) { d.s.dots = new List<Tainted int>(room, 0); }
-    draw_ahead(d.s, which, d.ahead_line, d.tall[LAYER_SHEET]);
-    d.ahead_line += d.tall[LAYER_SHEET];
+    d.unasked = true;
+    draw_ahead(d.s, which, d.ahead_line, d.few);
+    d.ahead_line += d.few;
     if (d.ahead_line >= d.s.d.h) { d.ahead += 1; d.ahead_line = 0; d.s.dots = new List<Tainted int>(1, 0); }
     return true;
 }
@@ -666,6 +669,10 @@ export void took(Desktop d, int time) {
     }
     if (d.drew < 0) { return; }
     f.busy = true;
+    if (d.unasked) {
+        if (time > 25000) { d.few = int_max(4, d.few / 2); } else if (time < 10000) { d.few = int_min(16, d.few * 2); }
+        return;
+    }
     int tall = d.tall[d.drew];
     if (time > 30000) { d.tall[d.drew] = int_max(16, tall / 2); } else if (time < 12000) { d.tall[d.drew] = int_min(160, tall * 2); }
 }
@@ -689,7 +696,8 @@ Box? piece_of(List<Box> l, int most) {
 
 void draw_piece(Desktop d, Kept k, bool shown) {
     d.drew = k.id;
-    Box b = new Box{x: 0, y: k.next, w: k.w, h: int_min(d.tall[k.id], int_min(k.left, k.h - k.next))};
+    int tall = d.tall[k.id]; if (d.unasked) { tall = d.few; }
+    Box b = new Box{x: 0, y: k.next, w: k.w, h: int_min(tall, int_min(k.left, k.h - k.next))};
     if (k.first.len() > 0) {
         b = k.first[k.first.len() - 1]; k.first.pop(); draw_box(d, k, b);
         for (int i = 0; i < k.spots.len() && k.id == LAYER_SHELF; i += 1) {

@@ -21,7 +21,8 @@
 - Schooner: the desktop answers every press at once, also on a slow processor without a graphics chip. It draws in small pieces, takes
   what was pressed between any two, and draws ahead while nothing happens. `tests/helm/desktop_quick.py` holds it to limits.
 - Schooner: programs have `schooner_show_run` and `schooner_lay_run`, which copy and blend many pixels at a time and check every end first, and
-  `schooner_tidy`, which collects garbage when the program has nothing to do. Large lists no longer make its collections rarer and longer.
+  `schooner_tidy`, which collects garbage when the program has nothing to do. With `schooner_room` it can then leave room, so that
+  nothing is collected in the middle of an answer. Large lists no longer make its collections rarer and longer.
 - Schooner: the harbour behind the desktop moves, as the design has it: clouds, water, ships at anchor and a lighthouse. It is drawn a
   few rows at a time when nothing else is to be done, and stands still on a machine that is too slow for it. The desktop also has the
   tall ship fact of the day, which can be turned off.
