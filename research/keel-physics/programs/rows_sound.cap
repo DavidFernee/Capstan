@@ -7,6 +7,7 @@
 //
 // `-`: the rows are piped in, and played as they come. ROWS.txt: one heading line, then a row a thousandth of a second; all but the first two of the violin's, and `other`, are SI x 2^28.
 //   violin    ms, string, stop, firm, speed, force, bridge, other, other_stop, other_firm, other_force
+//             plucked: in the row where the finger lets the string go, `other` is -2, force how hard it was pulled, bridge how far from the bridge, other_stop half the fingertip's width
 //   clarinet  ms, breath (pascals x 2^18), lips, tongue, h1 to h24: how far open each hole is, the nearest the bell first; or, for a tune of six notes, thumb, hole_1 to hole_6 (mm lifted), register, g_sharp, low_e
 int main(){List<Tainted> a=args(3,4096,8192);if(a.len()<1){println("rows_sound ROWS.txt");return 2;}int most=100000000;if(a.len()>1){for(int i=0;i<1000000;i+=1000){if(a[1]==$"{i}"){most=i;}}}
     if(let lines=lines_of(host_arg_parent(0,"read"))){int seat=-1;if(a.len()>2){for(int i=0;i<4;i+=1){if(a[2]==seat_(i)){seat=i;}}}Fiddle f=violin();if(seat==2){f=viola();}if(seat==3){f=cello();}Reeded c=clarinet();Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));if(a.len()>2&&a[2]=="recital"){h.stands_by_piano();}else if(seat>=0){h.sits_in_quartet(seat);}else{h.sits(q_int(7),q_int(9),qn(14,10),qn(805,100),qn(935,100),qn(20,10));}f.hears(h.ways);c.hears(h.ways);Echo e=h.echoes();List<int> out=new List<int>();
@@ -19,7 +20,7 @@ int main(){List<Tainted> a=args(3,4096,8192);if(a.len()<1){println("rows_sound R
                 if(ms==0){c.blows(0,row[2],row[3]);for(int i=0;i<100;i+=1){c.run(dry);dry.clear();}c.blows(qn(want,1000),row[2],row[3]);}
                 c.run(dry);if(air){println($"{want} {c.drew} {l.fills()}");dry.clear();ms+=1;continue;}}
             else if(row.len()==11&&row[1]>=0&&row[1]<4){int on=row[1];if(last>=0&&last!=on&&last!=row[7]){f.bows(last,0,0,row[6]);}if(also>=0&&also!=on&&also!=row[7]){f.bows(also,0,0,row[6]);}
-                f.stops(on,row[2],row[3]);f.bows(on,row[4],row[5],row[6]);if(row[7]>=0&&row[7]<4){f.stops(row[7],row[8],row[9]);f.bows(row[7],row[4],row[10],row[6]);}last=on;also=row[7];f.run(dry);}
+                f.stops(on,row[2],row[3]);if(row[7]==-2){f.bows(on,0,0,row[6]);f.plucks(on,row[5],row[6],row[8]);}else{f.bows(on,row[4],row[5],row[6]);}if(row[7]>=0&&row[7]<4){f.stops(row[7],row[8],row[9]);f.bows(row[7],row[4],row[10],row[6]);}last=on;also=row[7];f.run(dry);}
             else{continue;}
             e.takes(dry,out);says(out);ms+=1;}
         // The last note and the hall ring on after the player has stopped.
