@@ -41,7 +41,7 @@ They are #1289's sculpture, not a new face: `face/` is a copy of its files as th
 
 ![Ponytails, pigtails, plaits and a crown plait](images/ties.jpg)
 
-Tied hair keeps to the side it came from, draws in over its last few centimetres, turns, and goes through a band that bites into it. Below, a tail springs open in locks with loose ends, by the ponytail equation; a plait is held at both ends. A tie at the height of an ear goes behind it, and hair that grows before the ear is tucked over it.
+Tied hair keeps to the side it came from, draws in over its last few centimetres, turns, and goes through a band that bites into it. Below, a tail springs open in locks with loose ends, by the ponytail equation; a plait is held at both ends. A tie at the height of an ear goes behind it, and hair that grows before the ear is tucked over it. A bun sits on the head by a narrow neck: hair lies close all the way to it and goes in underneath.
 
 Until now the weave of every plait and twist in the library was drawn sixteen times too long, so that plaits looked like straps. That was a mistake in units, and is mended.
 
@@ -74,7 +74,7 @@ camera.stand(hair_on(k,sculptor,c,dry_hair(hair_type(2)),0x4A3629,seed,p3(0,0,0)
 camera.stand(face_hair_on(head,sculptor,clay,b,8,0x4A3629,0,seed));                     // brows, and stubble 0.8 mm long
 ```
 
-**Hair grows out of the skin (`onto/face.cap`).** One line, `grows_in`, says where hair begins. The colour of the skin, the hairs and how they thin, shorten and grow finer over the last 13 mm all go by it. A cut can set it back over the temples (`set_back`) and say how low it comes before the ears (`burned`). Brows are single hairs in short pieces, up at the inner end and over at the outer. Stubble is some 8,000 hairs, placed by the area of skin, as thick as a beard's. `skull_on` is still there for a cut that leaves the line alone.
+**Hair grows out of the skin (`onto/face.cap`).** One line, `grows_in`, says where hair begins. The colour of the skin, the hairs and how they thin, shorten and grow finer over the last 13 mm (6 on a buzz cut) all go by it. A cut can set it back over the temples (`set_back`) and say how low it comes before the ears (`burned`). Brows are single hairs in short pieces, up at the inner end and over at the outer. Stubble is some 8,000 hairs, placed by the area of skin, as thick as a beard's. `skull_on` is still there for a cut that leaves the line alone.
 
 A portrait must be focused on the eyes. Focused on the middle of the head, at a wide stop, the face is smeared by millimetres and none of this can be seen.
 
@@ -144,14 +144,14 @@ int up=t.rides(hair,own.is_);                                 // how much higher
 c.stand(t.pressed(hair,goes_out_behind(own.cut_)));           // tails and plaits go out by the opening in the back of a cap; loose hair only swells there
 ```
 
-Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin, so hairs keep their order and none comes through the cloth. `onto/hat_checks.cap` counts them, in a plain hat with 7 mm to spare, with and without an opening:
+Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin, so hairs keep their order and none comes through the cloth. Below the edge hair leaves the band lying flat and opens out from there, late for straight hair and soon for coils (`hat_press_for` takes the curl); a tail goes out by the opening only on its way down from its tie, and hangs from there. The hats thread wrote these two. `onto/hat_checks.cap` counts them, in a plain hat with 7 mm to spare, with and without an opening:
 
 | | Places of its hairs over the edge | Through the hat | If it were not pressed | The hat rides up |
 |---|---|---|---|---|
-| Textured crop | 592,695 | 0 | 179,735 | 0 mm |
-| Long layers | 831,723 | 0 | 476,209 | 0 mm |
-| Afro | 3,860,743 | 0 | 3,410,217 | 10 mm |
-| Ponytail | 2,251,203 | 0; 74 beside the opening | 1,090,142 | not checked |
+| Textured crop | 592,700 | 0 | 179,735 | 0 mm |
+| Long layers | 832,678 | 0 | 476,209 | 0 mm |
+| Afro | 3,862,557 | 0 | 3,410,217 | 10 mm |
+| Ponytail | 2,251,255 | 0; 4 beside the opening | 1,090,142 | not checked |
 
 Looked at in the hats thread's own cap, beanie and sun hat (#1424) on an afro, long layers, a crop, a ponytail and box braids. How far a hat rides up is worked out from how much hair there is, but how closely each type packs, and that a hat finds 2 mm of room for every 3 it goes up, are judged. It is a shape and not a force: hair does not keep the hat's mark when it comes off, and a high bun or a very large style is flattened where a real one would not fit. `strap` is how high the strap across the foot of a cap's opening is: a tail goes out over it, and hair swells only above it. The hats library (#1435) calls this.
 
@@ -161,7 +161,17 @@ Otherwise it keeps the hairline that their own face has. It hangs as it should f
 
 **Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging. 
 
-That was still not enough with the arms straight up against the ears: what of an arm was near enough to the head was still felt as scalp, and hair caught under it was laid over it, so braids stood like horns (found by the yoga thread). An arm is now told by what lies under each corner of the skin and not by how far off it is. Hair is done with the arms down; then an arm that goes up puts what is in its way behind it, and what it presses to the head stays under it. The scalp's darkening no longer runs on to the arm. `onto/arm_checks.cap` checks both, with cornrows, box braids and long layers. It is not checked for hands behind the head.
+That was still not enough with the arms straight up against the ears: what of an arm was near enough to the head was still felt as scalp, and hair caught under it was laid over it, so braids stood like horns (found by the yoga thread). An arm is now told by what lies under each corner of the skin and not by how far off it is. Hair is done with the arms down; then an arm that goes up puts what is in its way behind it, and what it presses to the head stays under it. The scalp's darkening no longer runs on to the arm. `onto/arm_checks.cap` checks both, with cornrows, box braids and long layers. It is not checked for hands behind the head. Hair may be hidden in an arm that is pressed to it.
+
+An arm held out under a bowed head, as in a kick at football, made one lock stand straight out like a wire (found by the Keel libraries thread). The arm was level with the lower part of the head and was in the table of its shape, so ends of hair were laid out along it. A lifted arm is now solid and no part of that table, and no hair is moved by the table from more than 20 mm inside it. The check has that pose too: 189 pieces of hair jumped before, by up to 186 mm, and none now.
+
+**Short hair in the air, and short hair that looked like a bald front** (found by the human rendering thread on the newest people). The grid that hair is kept out of the head by ended 130 mm over the middle of the head, so the crown of a tall head came out through its top, and hair there was thrown up to 19 mm into the air. It ends at 162 mm now. A short hair caught behind an ear was drawn out by up to 46 mm, and because it was then measured as it had become, it no longer counted as short and was not left out; hair is now judged by its own length. `onto/arm_checks` has three tall heads in a taper: 4 hairs stood over the crown and 7 were drawn out before, and none now.
+
+Short hair is thin over its first 13 mm, so a buzz cut was seen to begin about 90 mm over the eyes and looked like a man going bald. The thin edge is now 6 mm on a buzz cut (judged), the line is 5 mm lower and up to 6 mm further forward over the temples, and more hairs are drawn of a tight curl cut close. Foreheads were 61.4 mm high, give or take 9.7, in young Turkish men ([Sirinturk and others 2017](https://doi.org/10.1007/s00276-016-1771-1)) and 66.5 mm in Japanese men ([Kashiyama and others 2021](https://doi.org/10.1097/GOX.0000000000003751)), who mostly had an M-shaped or a straight line. We found no such measurements of men of African descent.
+
+After both: 106 of 106 checks pass, `sweep 7 100` has no style at fault, in `through 3 12` none of 516,554 hairs went through and 480 were cut short, and none of 258,601 went through anybody on the 28 people, with number 7 at fault as before. Still wrong: a side ponytail in the tightest curl has pieces of hair that jump by 16 mm and more where it is moved off the body.
+
+**A man bun that looked like a lump** (found by the eating thread, on the back of a man's head). Hair was led straight to the outside of the bun, so from the nape and sides it stood off the head like a tent and hid that there was a bun. It now follows the head and goes in at the bun's foot, in every style with a coiled bun. A new check in `programs/checks.cap` measures hair within 25 mm of four kinds of bun: 38,733 of 141,528 places were more than 10 mm off the head before, and 14 of 123,390 are now. The 10 mm is judged: hair drawn back by hand is given about 7 mm of body. After this: none of 254,391 hairs through anybody on the 28 people, 1,452 cut short, and number 7 at fault as before.
 
 **Loose curls, twists and fringes.** After the changes to these, against #1367 at `ecaad3cd`: none of 254,634 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105 with the native compiler; `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through, both with the C back end.
 
@@ -280,7 +290,7 @@ These were read as abstracts, single pages or extracts, not whole papers.
 
 ## Checked
 
-`programs/checks.cap` (72) and `programs/checks_light.cap` (33), 105 checks, all passing on this code with the native compiler. They are two programs because together they are more than the native compiler takes in one (250,000 nodes):
+`programs/checks.cap` (73) and `programs/checks_light.cap` (33), 106 checks, all passing on this code with the native compiler. They are two programs because together they are more than the native compiler takes in one (250,000 nodes):
 
 | What | Result |
 |---|---|

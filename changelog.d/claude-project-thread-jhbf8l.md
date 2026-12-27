@@ -26,3 +26,8 @@
   the cloth, a tail goes out by the opening in the back of a cap, and a hat sits higher on thick hair (`onto/under_hat.cap`).
 - Research prototype (`research/keel-hair/`): long hair and braids hang behind arms that are held up beside the head, where braids stood up like horns, and
   such arms are no longer darkened as if they were scalp. `hat_press` takes how high the strap across a cap's opening is.
+- Research prototype (`research/keel-hair/`): no lock of hair stands straight out like a wire when somebody bows their head with an arm held out, as in a kick.
+- Research prototype (`research/keel-hair/`): hair drawn back into a bun lies close to the head all the way to it, where it stood off in a tent and the bun
+  looked like a lump on the back of the head.
+- Research prototype (`research/keel-hair/`): on tall heads no short hair stands in the air over the crown, and none is drawn out sideways from behind an ear.
+  Short hair begins lower on the forehead and at the temples, with a crisper edge, so that a buzz cut no longer looks like a bald front.
