@@ -26,6 +26,7 @@ import CapstanVerification.Validator
 import CapstanVerification.ProgramValidator
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
+import CapstanVerification.Inheritance
 import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
@@ -627,3 +628,15 @@ import CapstanVerification.Source.OneFrame
 #print axioms CapstanVerification.Compiler.OneFrame.toCcam
 #print axioms CapstanVerification.Compiler.OneFrame.readName_nameOf
 #print axioms CapstanVerification.Source.evaluator_follows_machine
+
+#print axioms CapstanVerification.Inheritance.parent_is_private
+#print axioms CapstanVerification.Inheritance.types_are_exact
+#print axioms CapstanVerification.Inheritance.Example.not_exposed
+#print axioms CapstanVerification.Inheritance.Example.good_accepted
+#print axioms CapstanVerification.Inheritance.Example.good_runs
+#print axioms CapstanVerification.Inheritance.Example.needs_new_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_fixed_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_hidden_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_self_not_kept
+#print axioms CapstanVerification.Inheritance.Example.needs_honest_maker
+#print axioms CapstanVerification.Inheritance.Example.handed_on

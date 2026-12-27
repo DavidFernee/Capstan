@@ -10,3 +10,7 @@
   first state. For a program without calls, the older model in `Machine.lean` is proved to be the same
   machine. New tests fail if the source and the trees differ, or if Lean and Capstan disagree on what the source
   does. `docs/architecture/LEAN-EVALUATOR-PROOF.md` states what is covered and what stays trusted.
+- **Lean model of inheritance.** The rules of the inheritance design are modelled in Lean, and two
+  statements are proved: only a guarding child, code in its file and a parent's running method can refer
+  to the parent object inside it, and no value of one class is ever taken for another. For each of five rules a
+  program shows what goes wrong without it. `docs/architecture/LEAN-INHERITANCE-PROOF.md` states the limits.

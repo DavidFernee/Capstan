@@ -15,6 +15,7 @@ import CapstanVerification.SFVectors
 import CapstanVerification.Output
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
+import CapstanVerification.Inheritance
 import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
