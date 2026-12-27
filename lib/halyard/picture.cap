@@ -46,6 +46,14 @@ export struct DeadeyePictureResult {
     string error;
 }
 
+// How large a picture says it is, read from its header alone: 0 by 0 if it does not say. A place can be
+// kept for a picture before it is opened. It is a claim: what opens may turn out to be nothing.
+//! always 0 <= width, width <= 4294967295, 0 <= height, height <= 4294967295
+export struct DeadeyeSize {
+    ByteInt width;
+    ByteInt height;
+}
+
 //! needs rgba.len() == width * height * 4, width >= 1, height >= 1
 export DeadeyePictureResult deadeye_picture(ByteInt width, ByteInt height, Bytes rgba) {
     DeadeyePicture p = new DeadeyePicture{width: width, height: height, rgba: rgba};
@@ -64,19 +72,25 @@ export Tainted bool deadeye_size_allowed(HalyardAllowance a, ByteInt width, Byte
         width <= PICTURE_MOST_PIXELS / height && width <= a.max_pixels / height;
 }
 
-// n zero bytes. The caller has already checked n against its allowance.
-//! needs 0 <= n, n <= 1073741824
-//! gives result.len() == n
-export ByteBuffer halyard_zeros(ByteInt n) {
+// Adds n zero bytes. The caller has already checked n against its allowance.
+//! needs 0 <= n, out.len() + n <= 1073741824
+//! gives out.len() == was(out.len()) + n
+export void halyard_add_zeros(ByteBuffer out, ByteInt n) {
     ByteBuffer block = byte_buffer(4096);
     //! keeps block.len() == i
     for (int i = 0; i < 4096; i += 1) { block.push(0); }
     Bytes zeros = block.freeze();
-    ByteBuffer out = byte_buffer(0);
     ByteInt left = n;
-    //! keeps left >= 0, out.len() + left == n, zeros.len() == 4096
+    //! keeps left >= 0, out.len() + left == start(out.len()) + n, zeros.len() == 4096
     while (left >= 4096) { out.append(zeros); left -= 4096; }
     if (left > 0) { out.append(zeros.slice(0, left)); }
+}
+
+//! needs 0 <= n, n <= 1073741824
+//! gives result.len() == n
+export ByteBuffer halyard_zeros(ByteInt n) {
+    ByteBuffer out = byte_buffer(0);
+    halyard_add_zeros(out, n);
     return out;
 }
 
@@ -88,6 +102,49 @@ export ByteInt halyard_be16(Bytes b, ByteInt at) { return (b.at(at) << 8) | b.at
 //! gives 0 <= result, result <= 4294967295
 export ByteInt halyard_be32(Bytes b, ByteInt at) {
     return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
+}
+
+// What a list holds at a place, or 0 for a place it has not got.
+export ByteInt halyard_look(List<ByteInt> list, ByteInt at) {
+    if (at < 0 || at >= list.len()) { return 0; }
+    return list[at];
+}
+
+// The numbers in a line of them.
+export List<int> halyard_numbers(string words) {
+    List<int> out = new List<int>();
+    int n = 0;
+    for (int i = 0; i < words.len(); i += 1) {
+        int c = words.at(i);
+        if (c == ' ' || n > 100000) { out.push(n); n = 0; } else if (c >= '0') { n = n * 10 + c - '0'; }
+    }
+    out.push(n);
+    return out;
+}
+
+// Entry `at` of a table of the format, or 0 for one it has not got.
+//! needs 0 <= most, most <= 65535
+//! gives 0 <= result, result <= most
+export ByteInt halyard_fixed(List<int> table, ByteInt at, int most) {
+    if (at < 0 || at >= table.len()) { return 0; }
+    ByteInt v = table[at];
+    if (v < 0 || v > most) { return 0; }
+    return v;
+}
+
+// The byte at a place, or 0 for a place there is not.
+//! gives 0 <= result, result <= 255
+export ByteInt halyard_byte(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// v held between 0 and 255.
+//! gives 0 <= result, result <= 255
+export ByteInt halyard_clamp(ByteInt v) {
+    if (v < 0) { return 0; }
+    if (v > 255) { return 255; }
+    return v;
 }
 
 test "Halyard spends an allowance once, and refuses what is not there" {

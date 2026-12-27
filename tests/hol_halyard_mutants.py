@@ -8,13 +8,14 @@ finish, or takes away a promise that others lean on. `python3 -I tests/hol_halya
 import importlib.util
 import multiprocessing
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-P, I, N = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap"
+P, I, N, J = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap"
 BREAKS = [
-    ("an index one past the end of a list", I, "at >= list.len()", "at > list.len()"),
-    ("an index below 0", I, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
+    ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
+    ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
     ("a copy from before the start", I, "if (n < 1 || far < 1 || far > out.len())", "if (n < 1 || far < 1)"),
     ("a copy from what is not written yet", I, "if (n < 1 || far < 1 || far > out.len())", "if (n < 1 || far > out.len())"),
     ("more unpacked than was agreed, by a copy", I, 'if (n > want - out.len()) { return "too_long"; }\n            ByteInt from', "ByteInt from"),
@@ -45,10 +46,44 @@ BREAKS = [
     ("a transparent colour too short to compare", N, "f.clear.len() >= 6", "f.clear.len() >= 2"),
     ("the same chunk for ever", N, "at = data + len + 4;", "at = data - 8;"),
     ("a picture of another size than it says", N, "halyard_zeros(f.width * f.height * 4)", "halyard_zeros(f.width * f.height * 3)"),
-    ("a function that calls itself", I, "    return list[at];", "    return inflate_look(list, at);"),
+    ("a function that calls itself", P, "    return list[at];", "    return halyard_look(list, at);"),
     ("a call out of the decoder", N, "    f.kind = kind;", "    f.kind = kind;\n    println(\"x\");"),
     ("a promise nobody keeps", N, "//! gives 1 <= result, result <= 4\n", "//! gives 2 <= result, result <= 4\n"),
     ("a need nobody meets", I, "to <= 1000, to <= lengths.len()", "to <= 300, to <= lengths.len()"),
+    ("bits read past the end of a photo", J, "b.count <= 48 && b.at < b.data.len()", "b.count <= 48"),
+    ("a byte looked at past the end", J, "            if (b.at + 1 >= b.data.len()) { return; }\n", ""),
+    ("more bits held than a number has", J, "b.count <= 48 && b.at", "b.count <= 56 && b.at"),
+    ("bits taken that are not there", J, "    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }\n", ""),
+    ("a code longer than the bits that are left", J, "    if (length > b.count) { b.ran_out = true; return -1; }\n", ""),
+    ("more symbols than the file has", J, " || n > total - next)", ")"),
+    ("a code's first number that grows for ever", J, " || first > 65536 - n", ""),
+    ("a coefficient put before the store", J, "    if (at < 0 || at > store.len() - 2 || v <", "    if (at > store.len() - 2 || v <"),
+    ("a coefficient put half outside the store", J, "    if (at < 0 || at > store.len() - 2 || v <", "    if (at < 0 || at > store.len() - 1 || v <"),
+    ("a coefficient too large for two bytes", J, " || v > JPEG_MOST)", ")"),
+    ("a level that adds up without end", J, '    if (level < JPEG_LEAST || level > JPEG_MOST) { return "bad_level"; }\n', ""),
+    ("a part the picture has not got", J, "if (which < 0 || which >= f.parts.len())", "if (which < 0)"),
+    ("a first part the picture has not got", J, "if (one < 0 || one >= f.parts.len())", "if (one < 0)"),
+    ("a scan with fewer codes than parts", J, " || bands.len() != chosen.len()", ""),
+    ("a part of no width", J, "if (part_across < 1 || part_across > 4", "if (part_across > 4"),
+    ("a second header", J, '    if (f.parts.len() > 0) { return "bad_order"; }\n', ""),
+    ("a store larger than can be", J, '            if (first > HALYARD_MOST_BYTES) { return "too_large"; }\n', ""),
+    ("a header shorter than its parts", J, '    if (size != 6 + count * 3) { return "bad_header"; }\n', ""),
+    ("a fifth table of divisors", J, "table > 3 || wide > 1 ||", "wide > 1 ||"),
+    ("a table that runs past its end", J, " || end - from < long)", ")"),
+    ("symbols that run past their end", J, " if (total > end - from - 17) { return \"bad_codes\"; }", ""),
+    ("an Exif entry past the end", J, "    if (at + 2 > end) { return 0; }\n", ""),
+    ("a sum of cosines with no limit", J, "    if (v > JPEG_MOST_WORKED) { return JPEG_MOST_WORKED; }\n", ""),
+    ("an item its list may not hold", J, "ByteInt same = jpeg_kept(w.held[c] * 8);", "ByteInt same = w.held[c] * 8;"),
+    ("an item put past the end of its list", J, "w.held[r * 8 + c] = same;", "w.held[r * 8 + c + 1] = same;"),
+    ("a sample put outside the plane", J, "if (at + c < plane.len()) { ", "if (at + c <= plane.len()) { "),
+    ("a sample above 255", J, "plane.set(at + c, halyard_clamp(w.held[r * 8 + c] + 128))", "plane.set(at + c, w.held[r * 8 + c] + 128)"),
+    ("a dot turned out of the picture", J, "first += down * (f.height - 1)", "first += down * f.height"),
+    ("a segment longer than the file", J, '            if (size > b.len() - data) { return deadeye_no_picture("truncated"); }\n', ""),
+    ("a segment with less than no length", J, '            if (size < 0) { return deadeye_no_picture("bad_header"); }\n', ""),
+    ("a scan that begins again at itself", J, "next = jpeg_next_marker(b, s.bits.at);", "next = at;"),
+    ("a shift the format has not got", J, " || shift > 13 ", " "),
+    ("a code changed after it is in the list", J, "{ codes[i] = code; }", "{ codes[i] = code; code.counts.push(1); }"),
+    ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
 ]
 
 
@@ -64,7 +99,11 @@ def refuses(which):
     if old not in texts[path]:
         return False, f"FAIL {name}: the text to change is not there"
     try:
-        check.follow(list(dict(texts, **{path: texts[path].replace(old, new, 1)}).items()))
+        # The function that was changed first: it is nearly always there that it shows.
+        heads = [(m.start(), m.group(1)) for m in re.finditer(r"^(?:export )?(?:Tainted )?[\w<>]+\??\s(\w+)\(", texts[path], re.M)]
+        at = texts[path].index(old)
+        inside = [n for where, n in heads if where <= at][-1:]
+        check.follow(list(dict(texts, **{path: texts[path].replace(old, new, 1)}).items()), inside)
     except check.Refused as e:
         return True, f"refused: {name}: {str(e).splitlines()[0]}"
     return False, f"FAIL {name}: accepted"

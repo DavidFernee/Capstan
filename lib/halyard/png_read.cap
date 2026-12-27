@@ -314,6 +314,11 @@ export Tainted bool deadeye_is_png(Bytes b) {
     return b.len() >= 8 && halyard_be32(b, 0) == 0x89504E47 && halyard_be32(b, 4) == 0x0D0A1A0A;
 }
 
+export DeadeyeSize deadeye_png_size(Bytes b) {
+    if (!deadeye_is_png(b) || b.len() < 24) { return new DeadeyeSize{width: 0, height: 0}; }
+    return new DeadeyeSize{width: halyard_be32(b, 16), height: halyard_be32(b, 20)};
+}
+
 export DeadeyePictureResult deadeye_png(Bytes b, HalyardAllowance allowance) {
     if (!deadeye_is_png(b)) { return deadeye_no_picture("not_png"); }
     if (!halyard_spend(allowance, b.len() * 2)) { return deadeye_no_picture("too_much_work"); }

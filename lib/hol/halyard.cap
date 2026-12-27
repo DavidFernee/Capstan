@@ -21,18 +21,188 @@ export struct HalyardProver {
     NumeralTheory nm;
     HolContext ctx;
     List<HolTerm> names;        // K0, K1, ...
-    Map<Thm> shapes;    // what is proved with the names still in it: one proof serves many numbers
+    Map<Thm> shapes;            // what is proved with the names still in it: one proof serves many numbers
+    Map<Thm> copies;            // |- c * m = m + (m + ...), by c
+    Thm? assoc;                 // |- (x + a) + b = x + (a + b)
+    Thm? swap;                  // |- a + (y + b) = y + (a + b)
+    Thm? turn;                  // |- a + y = y + a
+    Thm? left_0;                // |- 0 + a = a
+    Thm? right_0;               // |- a + 0 = a
+    Thm? once;                  // |- 1 * a = a
+    Thm? one_more;              // |- (1 + b) * a = a + b * a
+    Thm? above;                 // |- ~(a <= b) ==> 1 + b <= a
+    Thm? never;                 // |- a + (1 + b) <= a ==> F
 }
 
 export HalyardProver halyard_prover(ArithDP dp) {
     HolContext ctx = ctx_with_vars(dp.ctx);
-    HalyardProver p = new HalyardProver{dp: dp, nm: dp.lt.nm, ctx: ctx, names: new List<HolTerm>(), shapes: new Map<Thm>()};
+    HalyardProver p = new HalyardProver{dp: dp, nm: dp.lt.nm, ctx: ctx, names: new List<HolTerm>(), shapes: new Map<Thm>(), copies: new Map<Thm>(),
+        assoc: none, swap: none, turn: none, left_0: none, right_0: none, once: none, one_more: none, above: none, never: none};
+    ctx_vars(ctx, "a b x y", "num");
+    p.assoc = arith_prove(dp, atm(ctx, "(x + a) + b = x + (a + b)"));
+    p.swap = arith_prove(dp, atm(ctx, "a + (y + b) = y + (a + b)"));
+    p.turn = arith_prove(dp, atm(ctx, "a + y = y + a"));
+    p.left_0 = arith_prove(dp, atm(ctx, "0 + a = a"));
+    p.right_0 = arith_prove(dp, atm(ctx, "a + 0 = a"));
+    p.once = arith_prove(dp, atm(ctx, "1 * a = a"));
+    p.one_more = dp_ring(dp, atm(ctx, "(1 + b) * a = a + b * a"));
+    p.above = arith_prove(dp, atm(ctx, "~(a <= b) ==> 1 + b <= a"));
+    p.never = arith_prove(dp, atm(ctx, "a + (1 + b) <= a ==> F"));
     for (int i = 0; i < 24; i += 1) {
         string n = int_to_str(i);
         ctx_vars(ctx, "x" + n + " y" + n + " K" + n, "num");
         p.names.push(atm(ctx, "K" + n));
     }
     return p;
+}
+
+// ---- sums in order, a quick way
+//
+// arith_prove would do for every statement, but it puts sums in order by general rewriting, which
+// takes most of its time. Here each sum is put in order, x + (y + (z + ...)), by merging, and the
+// facts are added up once. As everywhere, what is found is only as good as the kernel's word for it:
+// a mistake here could lose a proof and never make one.
+
+Thm? halyard_put(string names, List<HolTerm> terms, HalyardProver p, Thm? th) { return dp_inst(p.dp, names, terms, th); }
+
+// |- A + B = their sum in order, for A and B in order.
+Thm? halyard_merge(HalyardProver p, HolTerm a, HolTerm b) {
+    if (hol_is_const(a) && hol_name(a) == "0") { return halyard_put("a", one_term(b), p, p.left_0); }
+    if (hol_is_const(b) && hol_name(b) == "0") { return halyard_put("a", one_term(a), p, p.right_0); }
+    bool a_sum = is_app2(a, "+");
+    bool b_sum = is_app2(b, "+");
+    HolTerm x = a;
+    HolTerm y = b;
+    if (a_sum) { x = arg1(a); }
+    if (b_sum) { y = arg1(b); }
+    if (str_cmp(hol_name_of_atom(x), hol_name_of_atom(y)) <= 0) {
+        if (!a_sum) { return halyard_same_sum(p, a, b); }
+        Thm? step = halyard_put("x a b", tl3(x, arg2(a), b), p, p.assoc);
+        return trans(step, ap_term_opt(halyard_plus(p, x), halyard_merge(p, arg2(a), b)));
+    }
+    if (!b_sum) { return halyard_put("a y", tl2(a, y), p, p.turn); }
+    Thm? step = halyard_put("a y b", tl3(a, y, arg2(b)), p, p.swap);
+    return trans(step, ap_term_opt(halyard_plus(p, y), halyard_merge(p, a, arg2(b))));
+}
+
+List<HolTerm> one_term(HolTerm t) {
+    List<HolTerm> l = new List<HolTerm>();
+    l.push(t);
+    return l;
+}
+
+string hol_name_of_atom(HolTerm t) {
+    if (hol_is_var(t) || hol_is_const(t)) { return hol_name(t); }
+    return hol_tm_string(t);
+}
+
+HolTerm? halyard_plus(HalyardProver p, HolTerm x) { return mk_comb(const_named(p.dp.ctx, "+"), x); }
+
+Thm? halyard_same_sum(HalyardProver p, HolTerm a, HolTerm b) {
+    if (let t = dp_plus(p.dp, a, b)) { return hol_refl(t); }
+    return none;
+}
+
+// |- c * a = a + (a + ...), from c = 1 + (c - 1).
+Thm? halyard_copies(HalyardProver p, int c) {
+    for (int i = 1; i <= c; i += 1) {
+        string key = int_to_str(i);
+        if (p.copies.has(key)) { continue; }
+        Thm? th = p.once;
+        if (i > 1) {
+            string before = int_to_str(i - 1);
+            Thm? split = num_prove(p.nm, key + " = 1 + " + before);
+            Thm? first = ap_thm(ap_term_opt(const_named(p.dp.ctx, "*"), split), atm(p.ctx, "a"));
+            Thm? next = halyard_put("b", one_term(atm(p.ctx, before)), p, p.one_more);
+            th = trans(trans(first, next), ap_term_opt(halyard_plus(p, atm(p.ctx, "a")), p.copies.get(before)));
+        }
+        if (let t = th) { p.copies.set(key, t); } else { return none; }
+    }
+    return p.copies.get(int_to_str(c));
+}
+
+// |- t = the same sum in order, multiples written out.
+Thm? halyard_sorted(HalyardProver p, HolTerm t) {
+    if (is_app2(t, "+")) {
+        Thm? l = halyard_sorted(p, arg1(t));
+        Thm? r = halyard_sorted(p, arg2(t));
+        Thm? both = mk_comb_th(ap_term_opt(const_named(p.dp.ctx, "+"), l), r);
+        if (let lt = l) {
+            if (let rt = r) {
+                if (let a = rhs_of(hol_concl(lt))) {
+                    if (let b = rhs_of(hol_concl(rt))) { return trans(both, halyard_merge(p, a, b)); }
+                }
+            }
+        }
+        return none;
+    }
+    if (is_app2(t, "*") && num_val(arg1(t)) >= 1) {
+        return halyard_put("a", one_term(arg2(t)), p, halyard_copies(p, num_val(arg1(t))));
+    }
+    return hol_refl(t);
+}
+
+// |- F from |- L <= R for several L and R, by adding them up.
+Thm? halyard_refute(HalyardProver p, List<Thm> facts) {
+    List<Lin> base = new List<Lin>();
+    for (int i = 0; i < facts.len(); i += 1) { base.push(slack(arg1(hol_concl(facts[i])), arg2(hol_concl(facts[i])))); }
+    List<int> times = fm_search(base);
+    Thm? all = none;
+    for (int i = 0; i < times.len(); i += 1) {
+        for (int k = 0; k < times[i]; k += 1) {
+            if (let a = all) {
+                List<HolTerm> four = tl2(arg1(hol_concl(a)), arg2(hol_concl(a)));
+                four.push(arg1(hol_concl(facts[i])));
+                four.push(arg2(hol_concl(facts[i])));
+                all = mp(mp(halyard_put("m n a b", four, p, p.dp.le_add2), a), facts[i]);
+            } else {
+                all = facts[i];
+            }
+        }
+    }
+    if (let a = all) {
+        HolTerm l = arg1(hol_concl(a));
+        HolTerm r = arg2(hol_concl(a));
+        // L is R + (1 + rest).
+        Lin over = slack(r, l);
+        HolTerm? rest = atm(p.ctx, "0");
+        for (int i = 1; i < over.c; i += 1) { if (let q = rest) { rest = dp_plus(p.dp, atm(p.ctx, "1"), q); } }
+        List<string> ks = over.co.keys();
+        for (int i = 0; i < ks.len(); i += 1) {
+            for (int k = 0; k < coef(over, ks[i]); k += 1) {
+                if (let v = over.at.get(ks[i])) { if (let q = rest) { rest = dp_plus(p.dp, v, q); } }
+            }
+        }
+        if (let q = rest) {
+            if (let more = dp_plus(p.dp, atm(p.ctx, "1"), q)) {
+                if (let whole = dp_plus(p.dp, r, more)) {
+                    Thm? same = trans(halyard_sorted(p, l), sym(halyard_sorted(p, whole)));
+                    return mp(halyard_put("a b", tl2(r, q), p, p.never), eq_mp(dp_cong_le(p.dp, same, hol_refl(r)), a));
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- sums = other sums ==> facts ==> L <= R, or none.
+Thm? halyard_linear(HalyardProver p, HolTerm goal) {
+    List<HolTerm> given = new List<HolTerm>();
+    List<Thm> facts = new List<Thm>();
+    HolTerm c = goal;
+    while (is_app2(c, "==>")) {
+        given.push(arg1(c));
+        le_facts(p.dp, hol_assume(arg1(c)), facts);
+        c = arg2(c);
+    }
+    if (!is_app2(c, "<=")) { return none; }
+    if (let not_c = mk_comb(const_named(p.dp.ctx, "~"), c)) {
+        if (let f = mp(halyard_put("a b", tl2(arg1(c), arg2(c)), p, p.above), hol_assume(not_c))) { facts.push(f); }
+        Thm? th = disj_cases(spec(c, excluded_middle()), hol_assume(c), contr(c, halyard_refute(p, facts)));
+        for (int i = given.len() - 1; i >= 0; i -= 1) { th = disch(given[i], th); }
+        return th;
+    }
+    return none;
 }
 
 List<string> halyard_split(string s, string by) {
@@ -72,7 +242,7 @@ export Thm? halyard_prove(HalyardProver p, string line) {
     string shape = parts[0] + " ==> " + parts[1];
     Thm? th = p.shapes.get(shape);
     if (!p.shapes.has(shape)) {
-        th = arith_prove(p.dp, atm(p.ctx, shape));
+        th = halyard_linear(p, atm(p.ctx, shape));
         if (let t = th) { p.shapes.set(shape, t); }
     }
     List<HolTerm> names = new List<HolTerm>();

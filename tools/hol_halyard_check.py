@@ -23,6 +23,7 @@ The lines it reads, just before what they are about:
     //! gives ...    true when it returns; `result`, and was(x) for x when it was called
     //! yes ...      true when a function that answers yes or no answers yes
     //! always ...   (struct) true of every such value, between calls
+    //! items x ...  (struct, or a list as it is made) true of every `item` that the list x ever holds
     //! keeps ...    (loop) true each time round; start(x) is x when the loop began
     //! falls ...    (loop) a number that goes down each time round and cannot go down for ever
     //! claims ...   (statement) true here
@@ -33,8 +34,9 @@ import sys
 from fractions import Fraction
 from math import gcd
 
-FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap"]
-ENTRIES = ["deadeye_is_png", "deadeye_png", "halyard_inflate"]
+FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
+         "lib/halyard/still.cap"]
+ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_still", "deadeye_still_size"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)
@@ -53,8 +55,8 @@ TOKEN = re.compile(r"""
   | (?P<char>'(?:\\.|[^'\\])') | (?P<str>"(?:\\.|[^"\\])*") | (?P<name>[A-Za-z_]\w*)
   | (?P<op>>>>|<<|>>|<=|>=|==|!=|&&|\|\||\+=|-=|\*=|/=|[-+*/%&|^!<>=(){}\[\];:,.?])
 """, re.X)
-LEVELS = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", ">", ">="], ["<<", ">>>"], ["+", "-"], ["*", "/", "%"]]
-BITS = {"|", "^", "&", "<<", ">>>"}
+LEVELS = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", ">", ">="], ["<<", ">>>", ">>"], ["+", "-"], ["*", "/", "%"]]
+BITS = {"|", "^", "&", "<<", ">>>", ">>"}
 
 
 def tokens(text, path):
@@ -106,7 +108,9 @@ class Parser:
         while self.kind() == "ann":
             line, text = self.line(), self.next()[3:].strip()
             word, _, rest = text.partition(" ")
-            if word not in ("needs", "gives", "yes", "always", "keeps", "falls", "claims"):
+            if word == "items":
+                of, _, rest = rest.partition(" ")
+            if word not in ("items", "needs", "gives", "yes", "always", "keeps", "falls", "claims"):
                 raise Refused(f"{line}: unknown note {word!r}")
             p = Parser(tokens(rest, line), line)
             es = [p.expr()]
@@ -115,7 +119,12 @@ class Parser:
                 es.append(p.expr())
             if p.kind() != "end":
                 p.fail("the note does not end here")
-            got.setdefault(word, []).extend(es)
+            if word == "items":
+                if of in got.setdefault(word, {}):
+                    raise Refused(f"{line}: two notes about the items of {of}")
+                got[word][of] = es
+            else:
+                got.setdefault(word, []).extend(es)
         return got
 
     def only(self, notes, *allowed):
@@ -260,11 +269,11 @@ class Parser:
         if self.type_ahead():
             t, n = self.type(), self.name()
             self.eat("=")
-            return ("decl", t, n, self.expr(), line)
+            return ("decl", t, n, self.expr(), None, line)
         e = self.expr()
         if self.peek() in ("=", "+=", "-=", "*=", "/="):
             op = self.next()
-            if e[0] not in ("name", "field"):
+            if e[0] not in ("name", "field", "index"):
                 raise Refused(f"{line}: cannot follow a change to this")
             return ("set", e, op[:-1], self.expr(), line)
         return ("expr", e, line)
@@ -287,7 +296,13 @@ class Parser:
                 cond = self.expr()
             self.eat(")")
             return ("loop", init, cond, step, self.block(), notes.get("keeps", []), notes.get("falls", []), line)
-        self.only(notes, "claims")
+        self.only(notes, "claims", "items")
+        if "items" in notes:
+            s = self.simple()
+            self.eat(";")
+            if s[0] != "decl" or list(notes["items"]) != [s[2]] or s[3][0] != "newlist" or "claims" in notes:
+                raise Refused(f"{line}: the note is not about the list made here")
+            return s[:4] + (notes["items"][s[2]], line)
         if notes:
             return ("claims", notes["claims"], line)
         if w == "if":
@@ -340,7 +355,7 @@ class Parser:
 
 class Program:
     def __init__(self):
-        self.structs, self.always, self.consts, self.functions = {}, {}, {}, {}
+        self.structs, self.always, self.items, self.consts, self.functions = {}, {}, {}, {}, {}
 
     def once(self, table, name, value, line):
         if name in table:
@@ -376,7 +391,7 @@ class Program:
                 self.once(self.consts, n, p.expr(), line)
                 p.eat(";")
             elif p.peek() == "struct":
-                p.only(notes, "always")
+                p.only(notes, "always", "items")
                 p.next()
                 n = p.name()
                 p.eat("{")
@@ -388,6 +403,10 @@ class Program:
                 p.eat("}")
                 self.once(self.structs, n, fields, line)
                 self.always[n] = notes.get("always", [])
+                self.items[n] = notes.get("items", {})
+                for f in self.items[n]:
+                    if fields.get(f) != ("List", "int"):
+                        raise Refused(f"{line}: {f} is not a list of numbers")
                 for e in self.always[n]:
                     self.own(e)
             else:
@@ -535,6 +554,14 @@ def whole_names(facts):
     return out
 
 
+class Fact(dict):
+    """A polynomial that is at least 0, and the names in it."""
+
+    def __init__(self, p):
+        super().__init__(p)
+        self.names = {a for m in p for a in m}
+
+
 def fact_key(f):
     return tuple(sorted(f.items()))
 
@@ -553,13 +580,13 @@ class Solver:
         for _ in range(6):
             rest, more = [], False
             for f in left:
-                if any(a in names for m in f[0] for a in m) and (wide or not f[1]):
+                if (wide or not f[1]) and not names.isdisjoint(f[0].names):
                     out.append(f[0])
                     more = True
                 else:
                     rest.append(f)
             for f in out:
-                names |= {a for m in f for a in m}
+                names |= f.names
             left = rest
             if not more:
                 break
@@ -627,7 +654,7 @@ class Writer:
     def inequality(self, p, symbols, whole, names):
         """p >= 0 as  L <= R : everything with a minus sign on the left."""
         left, right = [], []
-        for m, c in sorted(p.items()):
+        for m, c in sorted(p.items(), key=lambda mc: (mc[0] != (), mc[0] not in symbols, symbols.get(mc[0], ""), len(mc[0]), mc[1], mc[0])):
             if m == ():
                 (right if c > 0 else left).append(self.number(abs(c), names))
                 continue
@@ -652,6 +679,9 @@ class Writer:
         slack = const_of(rest)
         if slack is None or slack + size < 1:
             raise Refused(f"{why}: the search was wrong")
+        # In an order that depends on their form alone, so that like statements come out the same.
+        ks.sort(key=lambda fk: (len(fk[0]), fk[1], sorted((len(m), c, all(a in whole for a in m)) for m, c in fk[0].items() if m),
+                                fk[0].get((), 0)))
         # The numbers alone: size*goal0 + size = sum k*fact0 + slack + size, with every sign plus.
         names, symbols = {}, {}
         facts = [self.inequality(f, symbols, whole, names) for f, _ in ks]
@@ -696,8 +726,8 @@ class State:
         return s
 
     def learn(self, p, far=False):
-        if const_of(p) is None:
-            self.facts.append((p, far))
+        if const_of(p) is None and (p, far) not in self.facts[-30:]:
+            self.facts.append((Fact(p), far))
 
     def same_place(self, o):
         return self.env == o.env and self.heap == o.heap
@@ -709,6 +739,8 @@ class Follower:
         self.names, self.quiet = 0, 0
         self.effects_seen, self.done, self.doing = {}, set(), []
         self.listed, self.changed = set(), set()
+        self.rules = {}             # what is true of every item of a list, by the list
+        self.kinds, self.grown = {}, set()
         self.count = {}
 
     # ---- making and proving
@@ -740,6 +772,9 @@ class Follower:
             st.heap[i] = {}
             for f, ft in self.p.structs[t].items():
                 st.heap[i][f] = self.fresh(st, ft, f"{hint}.{f}")
+                if f in self.p.items[t]:
+                    self.rules[st.heap[i][f][1]] = self.rule(self.p.items[t][f])
+            self.kinds[i] = t
             self.assume_always(st, i, t)
         else:
             raise Refused(f"a value of type {t!r}")
@@ -750,10 +785,40 @@ class Follower:
         st.heap[i] = {"len": length}
         return ("obj", i, t)
 
+    # ---- the items of a list: a note about them holds for as long as the list does, since the one
+    # way to write an item, here or in a function that is given the struct, has to show it
+
+    def rule(self, notes):
+        """The note as inequalities about `item`, in a form that can be compared."""
+        s, out = State(), []
+        s.env["item"] = {("item",): 1}
+        for e in notes:
+            b = self.eval(s, e, {})
+            if b[0] != "ge" or not all(m in ((), ("item",)) for m in b[1]):
+                raise Refused(f"{e[-1]}: a note about items may only set limits")
+            out.append(fact_key(b[1]))
+        return sorted(out)
+
+    def item_rules(self, i, v):
+        return [("ge", add(con(dict(k).get((), 0)), times(v, con(dict(k).get(("item",), 0))))) for k in self.rules.get(i, [])]
+
+    def keep_item(self, st, o, v, line):
+        """v is about to be an item of the list o."""
+        t = o[2][1]
+        if t in self.p.structs:
+            if not isinstance(v, tuple) or v[0] != "obj" or v[2] != t:
+                raise Refused(f"{line}: this is not a {t}")
+            self.listed.add(t)
+            self.show_always(st, v[1], t, line)
+        elif t != "int":
+            raise Refused(f"{line}: a list of {t}")
+        for b in self.item_rules(o[1], v) if t == "int" else []:
+            self.must(st, b, "what is true of every item is true of this one", line)
+
     def solve(self, st, p, why, best=False):
         got = self.solver.solve(st.facts, p, best)
         if got and got[0] > -1 and not best and any(v > 1000 for _, v in got[1]):
-            none = self.solver.solve([(f, False) for f, _ in got[1]], con(-1))
+            none = self.solver.solve([(Fact(f), False) for f, _ in got[1]], con(-1))
             if none:                    # the facts contradict each other: that is the plainer thing to say
                 p, got = con(-1), none
         if got and got[0] > -1 and not self.quiet and (const_of(p) or -1) < 0:
@@ -888,6 +953,13 @@ class Follower:
             raise Refused(f"{line}: this is not a struct")
         return v
 
+    def place(self, st, v, i, line):
+        if v[0] != "obj" or v[2][0] != "List":
+            raise Refused(f"{line}: this is not a list")
+        n = st.heap[v[1]]["len"]
+        self.must(st, ("ge", i), "the place in a list is not below 0", line)
+        self.must(st, ("ge", add(add(n, i, -1), con(1), -1)), "the place in a list is inside it", line)
+
     def eval(self, st, e, old=None):
         """The value of e. old is None in the program, and in a note the states was() and start() mean."""
         k, line = e[0], e[-1]
@@ -913,14 +985,15 @@ class Follower:
             return st.heap[v[1]][e[2]]
         if k == "index":
             v, i = self.eval(st, e[1], old), self.eval(st, e[2], old)
-            if v[0] != "obj" or v[2][0] != "List" or note:
-                raise Refused(f"{line}: this is not a list")
-            n = st.heap[v[1]]["len"]
-            self.must(st, ("ge", i), "the place in a list is not below 0", line)
-            self.must(st, ("ge", add(add(n, i, -1), con(1), -1)), "the place in a list is inside it", line)
+            if note:
+                raise Refused(f"{line}: an item does not belong in a note")
+            self.place(st, v, i, line)
             if v[2][1] in self.p.structs:
                 self.listed.add(v[2][1])
-            return self.fresh(st, v[2][1], "item")
+            got = self.fresh(st, v[2][1], "item")
+            for b in self.item_rules(v[1], got) if v[2][1] == "int" else []:
+                self.assume(st, b, True)
+            return got
         if k == "un":
             v = self.eval(st, e[2], old)
             if e[1] == "!":
@@ -946,7 +1019,13 @@ class Follower:
             held = [o for v in parts.values() for o in self.reach(st, v)]
             if len(held) != len(set(held)):
                 raise Refused(f"{line}: one value in two places")
+            for f, v in parts.items():
+                if isinstance(want[f], tuple) and want[f][0] == "List":
+                    note = self.p.items[e[1]].get(f)
+                    if (self.rule(note) if note else None) != self.rules.get(v[1]):
+                        raise Refused(f"{line}: the notes about the items of {f} are not the same here")
             st.heap[i] = parts
+            self.kinds[i] = e[1]
             self.show_always(st, i, e[1], line)
             return ("obj", i, e[1])
         raise Refused(f"{line}: cannot follow {k}")
@@ -1013,8 +1092,15 @@ class Follower:
             if (x is not None and abs(x) <= SMALL) or (y is not None and abs(y) <= SMALL):
                 return self.fits(st, p, "the product", line)
             la, ha, lb, hb = low(a), high(a), low(b), high(b)
-            if None in (la, ha, lb, hb) or la < 0 or lb < 0:
+            if None in (la, ha, lb, hb):
                 raise Refused(f"{line}: a product of numbers that may be anything")
+            if la < 0 or lb < 0:
+                if x is not None or y is not None:
+                    p = self.symbol(st, "product", None, None)
+                most = max(-la, ha) * max(-lb, hb)
+                st.learn(add(p, con(most)))                 # LAW mul_most, on the sizes of a and b
+                st.learn(add(con(most), p, -1))
+                return self.fits(st, p, "the product", line)
             if x is not None or y is not None:
                 p = self.symbol(st, "product", None, None)
             st.learn(add(p, con(la * lb), -1))              # LAW mul_least
@@ -1077,6 +1163,11 @@ class Follower:
             return self.symbol(st, "shifted", la * 2**ln, ha * 2**hn)                  # LAW shl_least, shl_most
         if x is not None and y is not None and x >= 0:
             return con(x >> y)
+        if op == ">>" and (la is None or la < 0):
+            ha = high(a)
+            if la is None or ha is None:
+                return self.symbol(st, "shifted")
+            return self.symbol(st, "shifted", la >> ln, ha >> ln if ha >= 0 else -1)   # LAW shr_mono, on a or on -a - 1
         if la is not None and la >= 0:
             r = self.symbol(st, "shifted", 0, high(a) >> ln)                           # LAW shr_mono
             st.learn(add(a, r, -1))                                                    # LAW shr_most
@@ -1116,11 +1207,7 @@ class Follower:
                 byte(xs[0])
                 self.must(st, ("ge", add(con(BYTES_MAX - 1), n, -1)), "there is room for one more byte", line)
             elif isinstance(t, tuple):
-                if t[1] in self.p.structs:
-                    self.listed.add(t[1])
-                    self.show_always(st, xs[0][1], t[1], line)
-                elif t[1] != "int":
-                    raise Refused(f"{line}: a list of {t[1]}")
+                self.keep_item(st, v, xs[0], line)
             else:
                 raise Refused(f"{line}: .push")
             self.resize(st, v[1], add(n, con(1)))
@@ -1135,6 +1222,7 @@ class Follower:
             byte(xs[1])
             return NONE
         if name == "freeze" and not xs and t == "ByteBuffer":
+            self.resize(st, v[1], {})   # the buffer hands its bytes over and is empty
             return self.sized(st, "Bytes", n, "frozen")
         raise Refused(f"{line}: .{name} is not something this reader knows")
 
@@ -1143,6 +1231,7 @@ class Follower:
         for s, parts in st.heap.items():
             if any(isinstance(v, tuple) and v[0] == "obj" and v[1] == i for v in parts.values()):
                 st.clean.discard(s)
+                self.grown.add(self.kinds[s])
 
     # ---- what is always true of a struct
 
@@ -1224,9 +1313,11 @@ class Follower:
             return
         hit = None
         if k == "set":
-            c = self.chain(x[1])
-            hit = (c, "it") if c else None
-        elif k == "method" and x[2] in ("push", "append"):
+            c = self.chain(x[1][1] if x[1][0] == "index" else x[1])
+            hit = (c, "item" if x[1][0] == "index" else "it") if c else None
+            if c is None:
+                raise Refused(f"{x[-1]}: cannot tell what this changes")
+        elif k == "method" and x[2] in ("push", "append", "freeze"):
             c = self.chain(x[1])
             hit = (c, "len") if c else None
             if c is None:
@@ -1256,7 +1347,7 @@ class Follower:
                     raise Refused(f"{f['line']}: changes {path[0]}, which is not its own")
                 if len(path) == 1 and what == "it" and types[path[0]] not in ("int", "bool"):
                     raise Refused(f"{f['line']}: puts another value in {path[0]}")
-            self.effects_seen[f["name"]] = {(p, w) for p, w in out if len(p) > 1 or w == "len"}
+            self.effects_seen[f["name"]] = {(p, w) for p, w in out if (len(p) > 1 and w != "item") or w == "len" or (len(p) == 1 and w == "item")}
         return self.effects_seen[f["name"]]
 
     def find(self, st, path, line):
@@ -1316,7 +1407,11 @@ class Follower:
         inner.env, inner.heap, inner.facts, inner.clean = dict(zip(params, xs)), st.heap, st.facts, st.clean
         for n in f["notes"].get("needs", []):
             self.must(st, self.eval(inner, n, {}), f"what {name} needs", line)
-        effects = sorted(self.effects(f))
+        for path, what in self.effects(f):
+            x = xs[params.index(path[0])]
+            if len(path) == 1 and what in ("len", "item") and x[1] in self.rules:
+                raise Refused(f"{line}: {name} may put anything in a list whose items have a note")
+        effects = sorted((p, w) for p, w in self.effects(f) if w != "item")
         before = st.copy()
         before.env = inner.env
         if effects:
@@ -1362,6 +1457,11 @@ class Follower:
         return states
 
     def put(self, st, target, v, line):
+        if target[0] == "index":
+            o, i = self.eval(st, target[1]), self.eval(st, target[2])
+            self.place(st, o, i, line)
+            self.keep_item(st, o, v, line)
+            return
         if isinstance(v, tuple) and v[0] == "obj" and v[2] not in FIXED:
             raise Refused(f"{line}: a value that can change, in two places")
         if target[0] == "name":
@@ -1380,8 +1480,11 @@ class Follower:
             v = self.eval(st, x[3])
             if x[2] in st.env:
                 raise Refused(f"{line}: {x[2]} hides another")
-            if isinstance(v, tuple) and v[0] == "obj" and v[2] not in FIXED and x[3][0] not in ("new", "newlist", "call"):
+            if isinstance(v, tuple) and v[0] == "obj" and v[2] not in FIXED and x[3][0] not in ("new", "newlist", "call") and \
+                    not (x[3][0] == "index" and v[2] in self.p.structs):        # what a list holds never changes: see frozen
                 raise Refused(f"{line}: a second name for a value that can change")
+            if x[4]:
+                self.rules[v[1]] = self.rule(x[4])
             st.env[x[2]] = v
             return [st]
         if k == "set":
@@ -1412,7 +1515,7 @@ class Follower:
             some = []
             if v != NONE:
                 st.env[x[1]] = v if v[0] == "obj" else self.fresh(st, v[1], x[1])
-                if st.env[x[1]][2] not in FIXED:
+                if st.env[x[1]][2] not in FIXED and x[2][0] != "call":
                     raise Refused(f"{line}: a second name for a value that can change")
                 some = self.run([st], x[3], out)
                 for s in some:
@@ -1436,7 +1539,7 @@ class Follower:
             [st] = self.step(st, init, out)
         what = set()
         self.changes([cond, body, [step] if step else []], what, set())
-        what = sorted(what)
+        what = sorted((p, w) for p, w in what if w != "item")
         moved = [(p, w) for p, w in what if w == "len" or is_num(self.find(st, p, line))]
         whole = {i for p, w in what for i in ([self.find(st, p[:-1], line)[1]] if w == "it" and len(p) > 1 else
                                               [self.find(st, p, line)[1]] if w == "len" else [])}
@@ -1514,15 +1617,22 @@ class Follower:
             return begin, ends, self.merged(self.assume(s, b, False))
 
         self.quiet += 1
+        settled = None
         while guesses:
-            _, ends, _ = round_([])
+            returns = []
+            settled = round_(returns)
+            ends = settled[1]
             good = [g for g in guesses if all(self.holds(e, guess(e, g), "") for e in ends)]
             if good == guesses:
                 break
             guesses = good
         self.quiet -= 1
 
-        begin, ends, leave = round_(out)
+        if self.quiet and guesses:      # nothing is written down, so the last round will do
+            begin, ends, leave = settled
+            out += returns
+        else:
+            begin, ends, leave = round_(out)
         if not self.quiet:
             for g in guesses:
                 self.must(st, guess(st, g), "what a loop keeps is true when it begins", line)
@@ -1594,6 +1704,8 @@ class Follower:
             v = v if not (isinstance(v, tuple) and v[0] == "obj" and v[2] != f["type"] and ("maybe", v[2]) != f["type"]) else None
             if v is None:
                 raise Refused(f"{line}: an answer of another type")
+            if isinstance(v, tuple) and v[0] == "maybe" and v[1] not in FIXED:
+                raise Refused(f"{line}: gives back what may be a part of another value")
             shared = {i for x in given.values() for i in self.reach(s, x)}
             if shared & set(self.reach(s, v)):
                 raise Refused(f"{line}: gives back a part of what it was given")
@@ -1616,8 +1728,16 @@ class Follower:
             if self.p.functions[name]["notes"].get("needs"):
                 raise Refused(f"{name} is called from outside, so it may not need anything")
             self.function(name)
-        if self.listed & self.changed:
-            raise Refused(f"a struct kept in a list is changed: {self.listed & self.changed}")
+        self.frozen()
+
+    def frozen(self):
+        """What a list of structs holds may have several names, so nothing may ever change it."""
+        if self.listed & (self.changed | self.grown):
+            raise Refused(f"a struct kept in a list is changed: {self.listed & (self.changed | self.grown)}")
+        for t in self.listed:
+            for f, ft in self.p.structs[t].items():
+                if ft in self.p.structs or isinstance(ft, tuple) and ft[0] == "maybe":
+                    raise Refused(f"a struct kept in a list holds another: {t}.{f}")
 
 
 def read_all(texts):
@@ -1645,8 +1765,10 @@ def write_out(follower):
     return HEADER + "\n".join(lines) + "\n    return c;\n}\n"
 
 
-def follow(texts):
+def follow(texts, first=()):
     f = Follower(read_all(texts))
+    for name in first:
+        f.function(name)
     f.all(ENTRIES)
     return f
 
