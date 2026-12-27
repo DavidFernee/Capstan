@@ -21,7 +21,18 @@ export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int 
 export Flock_ eased_flock(Flock_ f,int by,int longest,int most,bool near){
     List<bool> roll=new List<bool>(f.of_.len(),false);if(!near){roll=in_rolls_(f);}List<int> tag=new List<int>();for(int v=0;v<f.of_.len();v+=1){tag.push(f.piece[v]*8+f.of_[v]);}List<int> solid=new List<int>();List<int> hairs=new List<int>();for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];if(roll[a]){continue;}for(int q=0;q<3;q+=1){if(f.hair[a]){hairs.push(f.tri[t+q]);}else{solid.push(f.tri[t+q]);}}}
     Easing e=easing(f.pos,f.nor,f.ink,tag,solid);e.loose=!near;e.ease(by,longest,most);
+    // From across the ground the number comes first: where that much out of place does not reach it, more is allowed.
+    if(!near&&most>0){for(int k=3;k<=6&&e.tri.len()/3>most;k+=1){e.ease(by*k/2,longest*k/2,most);}}
     Flock_ o=flock_();List<int> to=new List<int>(f.of_.len(),-1);for(int i=0;i<e.own.len()+hairs.len();i+=1){int v=0;if(i<e.own.len()){v=e.own[i];}else{v=hairs[i-e.own.len()];}if(to[v]<0){to[v]=o.of_.len();copied_corner_(o,f,v);}o.tri.push(to[v]);}return o;}
+// Seen from further off a print is no more than its colours mixed. Each corner of cloth takes the mean of what is round it, by how much cloth is of each colour, so that thinning has no pattern left to smear. `cell`, 1/32 mm: how far that is.
+export void mixed_inks_(Flock_ f,int cell){Table_ at_=pairs_(f.of_.len()*2+4096);List<int> sum=new List<int>();
+    for(int t=0;t+2<f.tri.len()+f.of_.len()*3;t+=3){bool ask=t+2>=f.tri.len();int a=0;int b=0;int c=0;if(ask){a=(t-f.tri.len())/3;b=a;c=a;}else{a=f.tri[t];b=f.tri[t+1];c=f.tri[t+2];}
+        if(f.piece[a]==0||(f.of_[a]>=1&&f.of_[a]<=SKINNED_)||f.hair[a]){continue;}int big=1;if(!ask){P3 u=less(p3(f.pos[b*3],f.pos[b*3+1],f.pos[b*3+2]),p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]));P3 v=less(p3(f.pos[c*3],f.pos[c*3+1],f.pos[c*3+2]),p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]));P3 g=across_both(p3(u.x*WHOLE,u.y*WHOLE,u.z*WHOLE),v);big=m_max(whole_root_(g.x*g.x+g.y*g.y+g.z*g.z)/64,1);}
+        int x=(f.pos[a*3]+f.pos[b*3]+f.pos[c*3])/3+131072;int y=(f.pos[a*3+1]+f.pos[b*3+1]+f.pos[c*3+1])/3+131072;int z=(f.pos[a*3+2]+f.pos[b*3+2]+f.pos[c*3+2])/3+131072;List<int> got=new List<int>(4,0);
+        for(int q=0;q<8;q+=1){int gx=x/cell+q%2;int gy=y/cell+q/2%2;int gz=z/cell+q/4;int w=1;if(q%2==0){w=cell-x%cell;}else{w=x%cell;}if(q/2%2==0){w=w*(cell-y%cell)/cell;}else{w=w*(y%cell)/cell;}if(q/4==0){w=w*(cell-z%cell)/cell;}else{w=w*(z%cell)/cell;}w=w*1024/cell;
+            int k=at_.find(gx*4096+gy,gz*256+f.piece[a]);if(ask){if(k>=0&&sum[k*4+3]>0){for(int e=0;e<4;e+=1){got[e]=got[e]+sum[k*4+e]/m_max(sum[k*4+3]/65536,1)*w/1024;}}continue;}
+            if(k<0){k=sum.len()/4;at_.put(gx*4096+gy,gz*256+f.piece[a],k);for(int e=0;e<4;e+=1){sum.push(0);}}for(int e=0;e<3;e+=1){int hue=(((f.ink[a]>>(e*10))&1023)+((f.ink[b]>>(e*10))&1023)+((f.ink[c]>>(e*10))&1023))/3;sum[k*4+e]=sum[k*4+e]+hue*big*w;}sum[k*4+3]=sum[k*4+3]+big*w;}
+        if(ask&&got[3]>0){int ink=0;for(int e=0;e<3;e+=1){ink=ink|(m_clamp(got[e]/m_max(got[3]/1024,1)/1024,0,1023)<<(e*10));}f.ink[a]=ink;}}}
 // All of one flock put into another.
 export void flock_in(Flock_ o,Flock_ f){int base=o.of_.len();for(int v=0;v<f.of_.len();v+=1){copied_corner_(o,f,v);}for(int t=0;t<f.tri.len();t+=1){o.tri.push(base+f.tri[t]);}}
 // The roll round an edge is a closed tube, a piece of its own: it alone has two triangles or more to a corner.
@@ -34,14 +45,17 @@ export void send_flock_(Sender o,Flock_ f){int n=f.of_.len();o.bytes(n,4);o.byte
 // A hair is a ribbon, two corners to a row (onto/athlete in keel-hair), and never knotted to its neighbours. So that there are no more than `most` of them, some are left out and the rest drawn wider; and no more than `rows` steps along each.
 export Flock_ combed(Flock_ f,int most,int rows){
     int n=f.of_.len();List<bool> on=new List<bool>(n,false);List<bool> after=new List<bool>(n,false);List<int> rest=new List<int>();
-    for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int d=f.tri[t+2];if(!f.hair[a]){rest.push(t);}else if(b==a+1&&d==a+2){on[a]=true;after[d]=true;}else if(b!=a+2||d!=a+1){rest.push(t);}}
+    for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int d=f.tri[t+2];if(!f.hair[a]){rest.push(t);}else if(b==a+1&&d==a+2&&d+1<n){on[a]=true;after[d]=true;}else if(b!=a+2||d!=a+1){rest.push(t);}}
     int many=0;for(int v=0;v<n;v+=1){if(on[v]&&!after[v]){many+=1;}}int every=m_max((many+most-1)/most,1);int wide=whole_root_(every*1500);if(every==1){wide=39;}
+    // Two corners of a hair that a hat has pressed in, one more than the other, may stand centimetres apart: none is let be more than twice as wide as most are.
+    int all_=0;int most_=1<<30;for(int pass=0;pass<2;pass+=1){int sum=0;int seen=0;for(int v=0;v+1<n;v+=1){if(!on[v]){continue;}int d=across_a_hair_(f,v);if(d<=most_){sum+=d;seen+=1;}}all_=sum/m_max(seen,1);most_=m_max(all_*2,1);}
     Flock_ o=flock_();List<int> to=new List<int>(n,-1);for(int i=0;i<rest.len();i+=1){for(int q=0;q<3;q+=1){int v=f.tri[rest[i]+q];if(to[v]<0){to[v]=o.of_.len();copied_corner_(o,f,v);}o.tri.push(to[v]);}}
     int nth=0;for(int v=0;v<n;v+=1){if(!on[v]||after[v]){continue;}nth+=1;if(nth%every!=0){continue;}
         int m=1;int z=v;while(z<n&&on[z]){z+=2;m+=1;}int own=rows;if(curled_(f,v,m)){own=rows*2;}int step=m_max((m+own-2)/own,1);int before=-1;int k=0;
-        while(k<m){int w=v+k*2;int base=o.of_.len();copied_corner_(o,f,w);copied_corner_(o,f,w+1);for(int q=0;q<3;q+=1){int a=f.pos[w*3+q];int b=f.pos[w*3+3+q];o.pos[base*3+q]=(a+b)/2+(a-b)*wide/78;o.pos[base*3+3+q]=(a+b)/2+(b-a)*wide/78;}
+        while(k<m){int w=v+k*2;int base=o.of_.len();copied_corner_(o,f,w);copied_corner_(o,f,w+1);int thin=m_max(across_a_hair_(f,w),1);int by_=wide;if(thin>most_){by_=wide*most_/thin;}for(int q=0;q<3;q+=1){int a=f.pos[w*3+q];int b=f.pos[w*3+3+q];o.pos[base*3+q]=(a+b)/2+(a-b)*by_/78;o.pos[base*3+3+q]=(a+b)/2+(b-a)*by_/78;}
             if(before>=0){o.tri.push(before);o.tri.push(before+1);o.tri.push(base);o.tri.push(before+1);o.tri.push(base+1);o.tri.push(base);}before=base;if(k==m-1){break;}k=m_min(k+step,m-1);}}
     return o;}
+int across_a_hair_(Flock_ f,int v){return far_apart(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]),p3(f.pos[v*3+3],f.pos[v*3+4],f.pos[v*3+5]));}
 // Whether a strand is a good deal longer than it reaches: with too few places along it a curl becomes a bent straw.
 bool curled_(Flock_ f,int v,int m){if(m<4){return false;}int long_=0;for(int k=1;k<m;k+=1){long_+=far_apart(p3(f.pos[(v+k*2)*3],f.pos[(v+k*2)*3+1],f.pos[(v+k*2)*3+2]),p3(f.pos[(v+k*2-2)*3],f.pos[(v+k*2-2)*3+1],f.pos[(v+k*2-2)*3+2]));}int w=(v+m*2-2)*3;return far_apart(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]),p3(f.pos[w],f.pos[w+1],f.pos[w+2]))*10<long_*7;}
 void copied_corner_(Flock_ o,Flock_ f,int v){for(int q=0;q<3;q+=1){o.pos.push(f.pos[v*3+q]);o.nor.push(f.nor[v*3+q]);}for(int e=0;e<4;e+=1){o.bone.push(f.bone[v*4+e]);o.share.push(f.share[v*4+e]);}o.ink.push(f.ink[v]);o.of_.push(f.of_[v]);o.hair.push(f.hair[v]);o.piece.push(f.piece[v]);}

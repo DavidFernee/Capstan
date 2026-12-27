@@ -218,11 +218,11 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 | The house | Drawn from [AWM H00312](https://www.awm.gov.au/collection/C39226), taken in that street after the riot: three upper floors, iron balconies, louvred doors. Heights are judged by eye. The ground floor, neighbours, colours and road are **supposed**, and no source says which house it was |
 | The fall | Worked out. It lands after 1.54 s at 15.1 m/s, which is what gravity alone gives; air is left out |
 | The inside | The size of every part, and the frame's 75 kg, are **supposed**. A modern Steinway upright 111 cm high weighs 220 kg |
-| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 141 pins part; from the third floor, 297 |
+| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 208 pins part, which is too many (see below); from the third floor, 278 |
 
-**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. After five seconds some falls still creep by up to 44 mm a second. It has not been compared with a real fall.
+**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. It has not been compared with a real fall.
 
-**Not right at present.** Since the engine's rule that nothing goes through anything, the smallest pieces are nudged for ever and do not lie still: 153 of 206 were quiet after 5.8 s, a fall takes some two minutes to work out where it took half a minute, and `programs/drop_checks` does not finish in 25 minutes. The numbers of pins above are from before that. The physics engine's keepers have the case.
+**Not right at present.** In the fall `drop_checks` looks at first, all 206 pieces lie still after six seconds. In four of eight others some still slide, by 101 to 394 mm in the sixth second, where the check allows 60. From 30 cm 208 pins part, against 278 from the third floor: a short drop breaks far too much. So two of the nine checks fail. The physics engine's keepers have the case.
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 

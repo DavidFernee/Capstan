@@ -318,8 +318,9 @@ Strands_ grow_out(Hairdo d,int apart,int seed){
 int swept_to(Haircut s){if(s.part!=NONE_&&s.part>0){return 4;}return 6;}
 int zone_of(Haircut s,Root r){if(s.comb==OUTWARD){return 7;}if(in_front(r)&&s.fringe!=NO_FRINGE){if(s.fringe==CURTAIN){if(r.side<0){return 4;}return 6;}if(s.fringe==SWEPT){return swept_to(s);}return 5;}if(s.part==NONE_){return 0;}if(r.side<s.part*10){return -1;}return 1;}
 // Onto the list, 1/256 mm; never inside the head.
+const int WELL_IN=20*16;                             // what is further inside than this is not in the head: a shoulder or an arm is there, and `kept_out` knows their shape
 void put_out(Strands_ o,Skull k,int x,int y,int z,bool check){
-    if(check&&y/16>k.middle_y()-1500){P3 p=p3(x/16,y/16,z/16);int h=height_over(k,p);if(h<5){P3 q=laid_on(k,p,5,false);o.p.push(q.x*16);o.p.push(q.y*16);o.p.push(q.z*16);return;}}
+    if(check&&y/16>k.middle_y()-1500){P3 p=p3(x/16,y/16,z/16);int h=height_over(k,p);if(h<5&&h> -WELL_IN){P3 q=laid_on(k,p,5,false);o.p.push(q.x*16);o.p.push(q.y*16);o.p.push(q.z*16);return;}}
     o.p.push(x);o.p.push(y);o.p.push(z);}
 // A hair too short for the tie, or worked loose from it: the soft ones along the edge of the face, and the few that stand off the head. It goes the way that the rest are drawn, bending as it likes.
 void wisp_of(Strands_ o,Hairdo d,Root r,int tint,int i,int seed,bool edge){
