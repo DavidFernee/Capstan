@@ -76,5 +76,6 @@
 - Keel athletes: somebody who has stood for a while no longer buckles at the knee as they walk on.
 - Keel athletes: somebody flat on the back gets up the way filmed adults most often did, one hand pushing, the other reaching, up through a lopsided squat (`up_off_the_back`), and nothing in it is more than a body can do.
 - Keel athletes: called back while still walking away fast, nobody's ankle bends past where ankles stop as they turn (found by the work on how people stand and step). A foot just off the ground lets its toes hang until the shin has come upright.
+- Keel athletes: and somebody on their side comes up on the elbow and over the hip, the upper leg stepping across (`up_off_the_side`).
 - Keel athletes: out of breath, people bend over with their hands on their knees, and the hands stay there while the chest fills and empties. A game asks with `keel_gets_up` and `keel_gets_breath_back` (`doors/recovering.cap`).
 - Keel: a program too large for the native compiler is linked the way every Capstan program is (`tools/capstan-cc`), as they refuse to start otherwise.

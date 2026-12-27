@@ -2,6 +2,7 @@
 // $GROUNDED $OFF_THE_BACK $SPENT of keel-athletes/sources.sh.
 //
 //     KeelMotion up = keel_gets_up(ava, KeelEffort.FlatOut);      // from flat on the back, pushing with one hand; which one goes by their number
+//     KeelMotion over = keel_gets_up_from(ava, KeelSide.Left, KeelEffort.Hard);      // from lying on the left side
 //     KeelMotion bent = keel_gets_breath_back(ava, 6000);         // hands on the knees, for so many milliseconds
 //
 // Both are done by this person's own body. How deep and how often they breathe comes of what they have just done, so let them run
@@ -9,11 +10,22 @@
 
 // From about 3.7 seconds taking it easy, as young adults do, to 2.1 flat out.
 export KeelMotion keel_gets_up(KeelAthlete who, KeelEffort effort) {
-    int hurry = m_clamp((keel_share_of(effort) - 400) * 1000 / 600, 0, 1000);
-    int lasts = EASY_UP - (EASY_UP - HURRY_UP) * hurry / 1000;
     int hand = LEFT_SIDE;
     if (keel_number_of(who) % 2 == 1) { hand = RIGHT_SIDE; }
-    return keel_breathing(who, up_off_the_back(who.body(), hand, lasts));
+    return keel_breathing(who, up_off_the_back(who.body(), hand, keel_up_takes(effort)));
+}
+// The same from one side or the other.
+export KeelMotion keel_gets_up_from(KeelAthlete who, KeelSide side, KeelEffort effort) {
+    int lies_on = LEFT_SIDE;
+    match (side) {
+        case Left { }
+        case Right { lies_on = RIGHT_SIDE; }
+    }
+    return keel_breathing(who, up_off_the_side(who.body(), lies_on, keel_up_takes(effort)));
+}
+int keel_up_takes(KeelEffort effort) {
+    int hurry = m_clamp((keel_share_of(effort) - 400) * 1000 / 600, 0, 1000);
+    return EASY_UP - (EASY_UP - HURRY_UP) * hurry / 1000;
 }
 // They bend over, stay there for that long, and stand up again.
 export KeelMotion keel_gets_breath_back(KeelAthlete who, int ms) {
