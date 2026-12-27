@@ -16,7 +16,7 @@ import "plan.cap";
 const int FIELDS = 23;
 const int KIND = 13;
 const int ROLE = 17;
-const int ROLES = 13;
+const int ROLES = 15;
 const int TRIES = 200;
 
 struct Random { int state; }
@@ -44,7 +44,9 @@ Role role_at(int n) {
     if (n == 9) { return Role.Screen; }
     if (n == 10) { return Role.Storage; }
     if (n == 11) { return Role.App; }
-    return Role.NetworkCard;
+    if (n == 12) { return Role.NetworkCard; }
+    if (n == 13) { return Role.Browser; }
+    return Role.Visitor;
 }
 
 int role_number(Role role) {
@@ -248,13 +250,13 @@ Plan empty_plan(Edition e, List<Role> roles) {
 int main() {
     Random r = new Random{state: 1225};
     List<Role> all = new List<Role>();
-    for (int i = 0; i < ROLES; i += 1) { if (role_at(i) != Role.App) { all.push(role_at(i)); } }
+    for (int i = 0; i < ROLES; i += 1) { if (!is_app(role_at(i))) { all.push(role_at(i)); } }
     all.push(Role.Agent);
     Plan robot = empty_plan(Edition.Robot, all);
     for (int i = 0; i < all.len(); i += 1) {
-        for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d))) { link(robot, i, door_at(d)); } }
+        for (int d = 0; d < PLAN_DOORS; d += 1) { if (may_use(all[i], door_at(d)) && door_at(d) != Door.Approve) { link(robot, i, door_at(d)); } }
         if (may_use(all[i], Door.Store)) { robot.areas.push(new PlanArea{program: i, owner: i + 1, blocks: 8}); }
-        if (may_use(all[i], Door.Internet)) { robot.sites.push(new PlanSite{program: i, name: "weather.example"}); }
+        if (may_use(all[i], Door.Internet)) { robot.sites.push(new PlanSite{program: i, name: "weather.example", below: false}); }
     }
     robot.chip = 64;
     robot.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83};
@@ -267,7 +269,7 @@ int main() {
     few.push(Role.Agent);
     Plan tv = empty_plan(Edition.Television, few);
     link(tv, 0, Door.Internet);
-    tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
+    tv.sites.push(new PlanSite{program: 0, name: "weather.example", below: false});
     tv.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83};
     link(tv, 2, Door.Display);
     one_system(r, tv);
@@ -275,6 +277,14 @@ int main() {
         tv.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 8, core: 0, spares: 0});
         link(tv, 3 + i, Door.Window);
     }
+    one_system(r, tv);
+    // The windows for the internet, in the place of the apps
+    tv.programs[3].role = Role.Browser;
+    tv.programs[4].role = Role.Visitor;
+    link(tv, 0, Door.Approve);
+    link(tv, 3, Door.Internet);
+    link(tv, 4, Door.Internet);
+    tv.sites.push(new PlanSite{program: 3, name: "gov.example", below: true});
     one_system(r, tv);
     println("end");
     return 0;

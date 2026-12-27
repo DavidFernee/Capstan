@@ -21,10 +21,10 @@ What an entry lets a program do is worked out here from the constants of the sou
 and every page that a part can have, and given to the theorems as WRITES and RUNS: the uses whose pages
 can be written, and those whose pages a program can run, on either processor.
 
-The tool also refuses a source in which maps could come about in any other way: spaces_build must hand
-them out in one place, straight after spaces_safe has passed them; start.cap writes them once, before any
-program runs, from places drawn by the processor's own random number generator, and nothing changes the
-page that a program's map starts from.
+The tool also refuses a source in which maps could come about in any other way: spaces_build, and
+spaces_again for a program that starts afresh, must hand them out in one place, straight after spaces_safe has
+passed all of them together; start.cap writes what was handed out, before the program runs, from places drawn by
+the processor's own random number generator, and nothing else changes the page that a program's map starts from.
 
 What must be trusted here is this reading: the few forms of statement below, and what is said of the
 processors' bits. Whatever they do not cover is an error, never a guess. tests/helm/space_check.py holds
@@ -381,13 +381,14 @@ def meanings(maps):
 # ---- No other way ----
 
 def one_way(root, src):
-    """Maps are handed out once, after spaces_safe has passed them, and written once, before a program runs."""
+    """Maps are handed out in one place, after spaces_safe has passed them, and written before their program runs."""
     plain = re.sub(r"//[^\n]*", "", src)
-    if src.count(SAFE) != 1 or src.count("Built.Safe(") != 1 or not src.index("export Built spaces_build(") < src.index(SAFE) < src.index("// ---- Checking"):
-        raise Refused("maps must be handed out once, straight after spaces_safe")
+    if src.count(SAFE) != 1 or src.count("Built.Safe(") != 1 or not src.index("export Built spaces_build(") < src.index("export Built spaces_again(") < src.index("Built handed_out(") < src.index(SAFE) < src.index("// ---- Checking")\
+            or src.count("    return handed_out(s, images, on);\n") != 2 or src.count("handed_out(") != 3:
+        raise Refused("maps must be handed out in one place, straight after spaces_safe")
     fns = functions(without_strings(src))
     writers = sorted(n for n, f in fns.items() if n != "set_entry" and re.search(r"\bset_entry\(|\.words\b[^;]*[^=!<>]=[^=]", f.text))
-    if writers != ["place_part", "spaces_build"] or len(re.findall(r"\bwords\[[^;]*\] = ", plain)) != 1:
+    if writers != ["place_image", "place_part", "spaces_again"] or len(re.findall(r"\bwords\[[^;]*\] = ", plain)) != 1:
         raise Refused(f"entries are written by {', '.join(writers)}")
     texts = {}
     for path in sorted(glob.glob(os.path.join(root, "kernel", "**", "*.cap"), recursive=True)):
@@ -395,16 +396,18 @@ def one_way(root, src):
         if not path.endswith("_tests.cap") and rel != SOURCE and not rel.endswith("_trace.cap"):
             texts[rel] = re.sub(r"//[^\n]*", "", open(path).read())
     start = texts.pop(START)
-    for text, times in (("match (spaces_build(", 1), ("case Safe(s) { return put_in_place(s, loaded); }", 1), ("put_in_place(", 2), ("write_tables(", 2),
-                        ("write_tables(s.tables);", 1), ("chance.push(", 1), ("chance.push(machine_random());", 1), ("new Running", 1), ("root: s.roots[i]", 1), ("machine_enter(r.root, r.registers, microseconds)", 1), ("machine_enter(", 1)):
+    for text, times in (("match (spaces_build(", 1), ("case Safe(s) { return put_in_place(s, loaded); }", 1), ("put_in_place(", 2),
+                        ("write_tables(", 3), ("write_tables(s.tables, 0);", 1), ("maps: s, number: i}", 1), ("match (spaces_again(r.maps, parts, this_machine(r.maps.tables.pages), again, chance)) {", 1),
+                        ("parts.push(program_parts(all[i].loaded));", 1), ("case Safe(s) {\n            write_tables(s.tables, s.settled);\n", 1), ("r.root = s.roots[again];", 1),
+                        ("r.root = ", 1), ("chance.push(", 2), ("chance.push(machine_random());", 2), ("new Running", 1), ("root: s.roots[i]", 1), ("machine_enter(r.root, r.registers, microseconds)", 1), ("machine_enter(", 1)):
         if start.count(text) != times:
             raise Refused(f"{START}: {text!r} stands there {start.count(text)} times, not {times}")
     for rel, text in list(texts.items()) + [(START, start)]:
-        if "Running" in text and re.search(r"\.root [-+]?= ", text):
+        if rel != START and "Running" in text and re.search(r"\.(?:root|maps|number) [-+]?= ", text):
             raise Refused(f"{rel} may give a program another map")
         if re.search(r"\bnew Tables\b|\bnew Spaces\b|\bBuilt\.Safe\(", text) or (re.search(r"\bTables\b|\.tables\b", text) and re.search(r"\.words\[[^;]*\] [-+]?= ", text)):
             raise Refused(f"{rel} may change a map")
-        if rel != START and re.search(r"\bnew Running\b|\bput_in_place\(|\bwrite_tables\(", text):
+        if rel != START and re.search(r"\bnew Running\b|\bput_in_place\(|\bwrite_tables\(|\bspaces_again\(", text):
             raise Refused(f"{rel} may start a program without a map that was checked")
         if rel not in (START, "kernel/helm/machine.cap") and "machine_enter(" in text:
             raise Refused(f"{rel} may enter a program without a map that was checked")

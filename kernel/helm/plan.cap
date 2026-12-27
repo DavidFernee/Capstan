@@ -34,15 +34,17 @@ export enum Role {
     Agent,              // AI programs
     Network,
     Screen,
-    Storage,            // the one program that holds the flash chip
-    App,                // a program with a window on the desktop, which the screen program is
-    NetworkCard         // the one program that has the network card: it moves frames and knows nothing of what is in them
+    Storage,                // the one program that holds the flash chip
+    App,                    // a program with a window on the desktop, which the screen program is
+    NetworkCard,            // the one program that has the network card: it moves frames and knows nothing of what is in them
+    Browser,                // the window for the sites that the plan names, and the names below those that it says so of
+    Visitor                 // the window for one site at a time, which a person has approved: started afresh for each
 }
 
 // A door is a service's endpoint. One role serves it; the plan says which programs use it.
-export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire }
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve }
 
-export const int PLAN_DOORS = 13;
+export const int PLAN_DOORS = 14;
 export const int PLAN_MAX_PROGRAMS = 16;
 export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
 export const int PLAN_MOST_CORES = 4;
@@ -50,7 +52,7 @@ export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 
 export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
 export const int PLAN_MOST_SPARES = 7;
 export const int PLAN_MOST_RUNS = 30;           // programs and their spares on one core
-export const int PLAN_MOST_SITES = 64;
+export const int PLAN_MOST_SITES = 256;
 export const int PLAN_LONGEST_SITE = 120;       // characters
 const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
 const int PAGES = 64;
@@ -78,8 +80,9 @@ export struct PlanLink { int program; Door door; }
 export struct PlanArea { int program; int owner; int blocks; }
 
 // A site that a program may reach through the network program, by its whole name, and always encrypted (port 443:
-// docs/schooner/RFC-schooner-networking.md). There is no word for any site, for all below a name, or for an address.
-export struct PlanSite { int program; string name; }
+// docs/schooner/RFC-schooner-networking.md). With `below` it is also every name that ends in a dot and this one: only the browser may be
+// given that. There is no word for any site, or for an address.
+export struct PlanSite { int program; string name; bool below; }
 
 // Where the machine is on its network, as numbers in the order in which they are written: the two halves of an IPv6 address, and
 // the six bytes of a card's. Every frame goes to the router's card. The directory is the one that says where a site is, and is asked
@@ -132,7 +135,8 @@ export Door door_at(int n) {
     if (n == 9) { return Door.Lower; }
     if (n == 10) { return Door.Store; }
     if (n == 11) { return Door.Window; }
-    return Door.Wire;
+    if (n == 12) { return Door.Wire; }
+    return Door.Approve;
 }
 
 export int door_number(Door d) {
@@ -150,6 +154,7 @@ export int door_number(Door d) {
         case Store { return 10; }
         case Window { return 11; }
         case Wire { return 12; }
+        case Approve { return 13; }
     }
 }
 
@@ -168,6 +173,7 @@ export Role server_of(Door d) {
         case Store { return Role.Storage; }
         case Window { return Role.Screen; }
         case Wire { return Role.NetworkCard; }
+        case Approve { return Role.Network; }
     }
 }
 
@@ -177,16 +183,17 @@ export bool may_use(Role role, Door d) {
         case Motors { return role == Role.MotionGate; }
         case Command { return role == Role.Controller; }
         case Sense { return role == Role.JointSensors; }
-        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard; }
+        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor; }
         case Reset { return role == Role.ResetControl; }
         case Goals { return role == Role.Planner; }
         case Ask { return role == Role.Agent || role == Role.Network || role == Role.Screen; }
-        case Internet { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
+        case Internet { return role == Role.Planner || role == Role.Agent || role == Role.Screen || role == Role.Browser || role == Role.Visitor; }
         case Display { return role == Role.Planner || role == Role.Agent; }
         case Lower { return role == Role.StopController; }
         case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen; }
-        case Window { return role == Role.App; }
+        case Window { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
         case Wire { return role == Role.Network; }
+        case Approve { return role == Role.Screen; }
     }
 }
 
@@ -209,13 +216,18 @@ export int domain_of(Role role) {
         case Screen { return 2; }
         case Storage { return 2; }
         case App { return 2; }
+        case Browser { return 2; }
+        case Visitor { return 2; }
         case Network { return 3; }
         case NetworkCard { return 3; }
     }
 }
 
+// Whether a program with this role draws in a window, and can come to the front.
+export bool is_app(Role role) { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
+
 int priority_of(Role role) {
-    if (role == Role.Agent || role == Role.App) { return 1; }
+    if (role == Role.Agent || is_app(role)) { return 1; }
     return 2;
 }
 
@@ -247,12 +259,13 @@ int area_of(Plan p, int program) {
 string window_fault(Plan p, int program) {
     int window = p.programs[program].window;
     if (window < 0 || window > PLAN_MOST_MEMORY) { return "a window has no such size"; }
-    if (p.programs[program].role != Role.App) {
+    if (!is_app(p.programs[program].role)) {
         if (window > 0) { return "only an app has a window"; }
         return "";
     }
     if (p.edition == Edition.Robot) { return "a robot has no apps"; }
-    if (window < 1) { return "an app's window is not said"; }
+    if (window < 1 && p.programs[program].role == Role.App) { return "an app's window is not said"; }
+    if (window < 1) { return ""; }              // until windows get their pages (RFC-schooner-windows.md, W-2)
     for (int i = 0; i < p.links.len(); i += 1) { if (p.links[i].program == program && p.links[i].door == Door.Window) { return ""; } }
     return "an app is not linked to the desktop";
 }
@@ -329,6 +342,25 @@ string place_fault(PlanNetwork n) {
     return "";
 }
 
+int program_with(Plan p, Role role) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == role) { return i; } }
+    return -1;
+}
+
+// The reason the window for one approved site at a time is refused, or "". The desktop has it started afresh, and tells the network
+// program which site it may reach. All of them are on one core, so that nothing it asked before is still on the way when it starts again.
+string visitor_fault(Plan p) {
+    int visitor = program_with(p, Role.Visitor);
+    if (visitor < 0) {
+        if (linked(p, Role.Screen, Door.Approve)) { return "there is nobody to approve a site for"; }
+        return "";
+    }
+    if (p.programs[visitor].spares > 0) { return "a visitor is started again when a person says so, and has no spare"; }
+    if (!linked(p, Role.Visitor, Door.Internet) || !linked(p, Role.Screen, Door.Approve)) { return "a visitor needs the network, and the desktop to approve its sites"; }
+    if (p.programs[program_with(p, Role.Network)].core != 0 || p.programs[visitor].core != 0) { return "a visitor is not on the core of the desktop and the network program"; }
+    return "";
+}
+
 // The reason a plan's network is refused, or "". The links were checked before.
 string network_fault(Plan p) {
     if (count_of(p, Role.NetworkCard) > 0 && !linked(p, Role.Network, Door.Wire)) { return "a network card needs the network program, linked to it"; }
@@ -337,19 +369,24 @@ string network_fault(Plan p) {
         PlanSite s = p.sites[i];
         if (s.program < 0 || s.program >= p.programs.len()) { return "a site names no program"; }
         if (!is_site(s.name)) { return "a site has no such name"; }
+        if (s.below && p.programs[s.program].role != Role.Browser) { return "only a browser reaches the names below a site"; }
+        if (p.programs[s.program].role == Role.Visitor) { return "a visitor has no sites of its own"; }
         for (int j = 0; j < i; j += 1) { if (p.sites[j].program == s.program && p.sites[j].name == s.name) { return "a site is given twice"; } }
         bool uses = false;
         for (int j = 0; j < p.links.len(); j += 1) { if (p.links[j].program == s.program && p.links[j].door == Door.Internet) { uses = true; } }
         if (!uses) { return "a site is given to a program that is not linked to the network"; }
     }
     for (int j = 0; j < p.links.len(); j += 1) {
-        if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program)) { return "a program that uses the network has no site"; }
+        if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program) && p.programs[p.links[j].program].role != Role.Visitor) { return "a program that uses the network has no site"; }
     }
+    string fault = visitor_fault(p);
+    if (fault != "") { return fault; }
+    bool reaches = p.sites.len() > 0 || linked(p, Role.Visitor, Door.Internet);
     if (let n = p.network) {
-        if (p.sites.len() == 0) { return "a place on the network is given to a plan that reaches no site"; }
+        if (!reaches) { return "a place on the network is given to a plan that reaches no site"; }
         return place_fault(n);
     }
-    if (p.sites.len() > 0) { return "sites are given without the machine's place on the network"; }
+    if (reaches) { return "sites are given without the machine's place on the network"; }
     return "";
 }
 
@@ -376,7 +413,7 @@ string cores_fault(Plan p) {
         PlanProgram g = p.programs[i];
         if (g.core < 0 || g.core >= PLAN_MOST_CORES) { return "there is no such core"; }
         if (g.core > 0 && holds_device(g.role)) { return "a program with a device is not on the first core"; }
-        if (g.core > 0 && g.role == Role.App && g.window > 0) { return "an app with a window is not on the desktop's core"; }
+        if (g.core > 0 && g.window > 0) { return "an app with a window is not on the desktop's core"; }
         if (robots_only(g.role)) {
             if (moves >= 0 && g.core != moves) { return "a robot's programs that move it are on different cores"; }
             moves = g.core;
@@ -441,7 +478,7 @@ export string plan_fault(Plan p) {
         if (fault != "") { return fault; }
     }
     if (p.front_time < 0) { return "there is no such time"; }
-    if (p.front_time > 0 && count_of(p, Role.App) == 0) { return "nothing can come to the front of a system without apps"; }
+    if (p.front_time > 0 && count_of(p, Role.App) + count_of(p, Role.Browser) + count_of(p, Role.Visitor) == 0) { return "nothing can come to the front of a system without apps"; }
     string fault = network_fault(p);
     if (fault == "") { fault = cores_fault(p); }
     if (fault == "") { fault = spares_fault(p); }

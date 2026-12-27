@@ -182,12 +182,15 @@ $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/gone.out" 2>&1 &
 gone=$!
 $PY "$ROOT/tests/helm/again.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/again.out" 2>&1 &
 again=$!
+$PY "$ROOT/tests/helm/visit.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/visit.out" 2>&1 &
+visit=$!
 # And (16) a program whose work is there after the power was cut, sealed, and that nobody else can reach.
 $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/storage.out" 2>&1 &
 storage=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
 if wait "$screen"; then pass; else fail "a program with a screen: $(tail -25 "$tmp/screen.out")"; fi
 if wait "$again"; then pass; else fail "programs that are started again: $(tail -25 "$tmp/again.out")"; fi
+if wait "$visit"; then pass; else fail "a program started afresh for each approval: $(tail -25 "$tmp/visit.out")"; fi
 if wait "$gone"; then pass; else fail "services that stop while others wait: $(tail -25 "$tmp/gone.out")"; fi
 if wait "$front"; then pass; else fail "more time for the app in front: $(tail -25 "$tmp/front.out")"; fi
 if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
@@ -221,6 +224,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/cores.py" "$ROOT" "$C" >"$tmp/cores.out" 2>&1; then pass; else fail "two cores on ARM: $(tail -25 "$tmp/cores.out")"; fi
         if $PY "$ROOT/tests/helm/across.py" "$ROOT" "$C" >"$tmp/across.out" 2>&1; then pass; else fail "programs on two cores that ask each other: $(tail -25 "$tmp/across.out")"; fi
         if $PY "$ROOT/tests/helm/again.py" "$ROOT" "$C" arm >"$tmp/again.out" 2>&1; then pass; else fail "programs that are started again, on ARM: $(tail -25 "$tmp/again.out")"; fi
+        if $PY "$ROOT/tests/helm/visit.py" "$ROOT" "$C" arm >"$tmp/visit.out" 2>&1; then pass; else fail "a program started afresh for each approval, on ARM: $(tail -25 "$tmp/visit.out")"; fi
         if $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" arm >"$tmp/gone.out" 2>&1; then pass; else fail "services that stop while others wait, on ARM: $(tail -25 "$tmp/gone.out")"; fi
         if $PY "$ROOT/tests/helm/network.py" "$ROOT" "$C" >"$tmp/network.out" 2>&1; then pass; else fail "the network card on ARM: $(tail -25 "$tmp/network.out")"; fi
         if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi

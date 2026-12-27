@@ -332,7 +332,6 @@ test "a spare that goes on in a server's place has its rights, no more, and noth
     Pair p = pair();
     Kernel k = p.k;
     assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
-    assert(k_anew(k, p.server, 1) == KResult.NotRunning);                       // one that waits has not stopped
     assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
     assert(k.pages[p.server].from_start == 0 && k.pages[p.server].count == 1);
     assert(k_anew(k, p.server, 1) == KResult.Done);
@@ -350,6 +349,27 @@ test "a spare that goes on in a server's place has its rights, no more, and noth
     assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
     assert(k_send(k, p.client, 0, just(6), nothing(), false, true) == KResult.Done);
     assert(k_anew(k, p.client, 5) == KResult.Done && k.pages[p.server].from_start == 4);
+}
+
+test "a program that waits can be started afresh, and what it waited for is gone" {
+    Pair p = pair();
+    Kernel k = p.k;
+    // One that waits for a question
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_anew(k, p.server, 1) == KResult.Done && runnable(k, p.server));
+    assert(k_send(k, p.client, 0, just(1), nothing(), false, false) == KResult.WouldBlock);     // nobody receives any more
+    // One that waits to ask: the question is never heard
+    assert(k_send(k, p.client, 0, just(2), nothing(), true, true) == KResult.Blocked);
+    assert(k_anew(k, p.client, 1) == KResult.Done && runnable(k, p.client));
+    assert(k_receive(k, p.server, 0, OBJ_NONE, false) == KResult.WouldBlock);
+    // One that waits for its answer: the answer to the old start does not reach the new one, also when that has asked again
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.Blocked);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].from_start == 1);
+    assert(k_anew(k, p.client, 2) == KResult.Done && runnable(k, p.client));
+    assert(k_send(k, p.client, 0, just(4), nothing(), true, true) == KResult.Blocked);
+    assert(k_reply(k, p.server, just(33)) != KResult.Done && !runnable(k, p.client));
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Done && k.pages[p.server].from_start == 2 && k.pages[p.server].words[0] == 4);
+    assert(k_reply(k, p.server, just(44)) == KResult.Done && k.pages[p.client].words[0] == 44);
 }
 
 test "only who may receive on an endpoint can close it" {

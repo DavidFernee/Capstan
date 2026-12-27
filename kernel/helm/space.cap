@@ -63,6 +63,7 @@ export struct Spaces {
     Tables tables;
     List<int> roots;            // of each program: the page its map starts from
     List<List<int>> places;     // of each program: the address page of each part
+    int settled;                // how many tables the first maps took. Those after them are for one that is made again
 }
 
 export enum Built { Safe(Spaces spaces), Refused(string reason) }
@@ -232,6 +233,20 @@ int place_part(Processor on, Tables t, int root, Part p, List<int> chance, int f
     return ((top * SPACE_ENTRIES + second) * SPACE_ENTRIES + third) * SPACE_ENTRIES + last;
 }
 
+// Give each part of a program its place, from this one of the random numbers on, and note them. Returns the page that the map starts
+// from, or -1 if the tables are full.
+int place_image(Machine on, Tables t, Image image, List<int> chance, int from, List<int> places) {
+    int root = new_table(t);
+    if (root < 0) { return -1; }
+    set_entry(t, root, 0, leads_to_kernel(on.processor, on.kernel_table));
+    for (int n = 0; n < image.parts.len(); n += 1) {
+        int place = place_part(on.processor, t, root, image.parts[n], chance, from + n * SPACE_CHANCE);
+        if (place < 0) { return -1; }
+        places.push(place);
+    }
+    return root;
+}
+
 // Build a map for each program.
 export Built spaces_build(List<Image> images, Machine on, List<int> chance) {
     if (on.table_pages < 1 || on.table_pages > 4096 || on.first_table < on.kernel_end || on.first_table > SPACE_MAX_PAGE) {
@@ -247,22 +262,34 @@ export Built spaces_build(List<Image> images, Machine on, List<int> chance) {
     int parts = 0;
     for (int i = 0; i < images.len(); i += 1) { parts += images[i].parts.len(); }
     if (chance.len() != parts * SPACE_CHANCE) { return Built.Refused("not enough chance to place every part"); }
-    Spaces s = new Spaces{tables: t, roots: new List<int>(), places: new List<List<int>>()};
+    Spaces s = new Spaces{tables: t, roots: new List<int>(), places: new List<List<int>>(), settled: 0};
     int from = 0;
     for (int i = 0; i < images.len(); i += 1) {
-        int root = new_table(t);
-        if (root < 0) { return Built.Refused("no memory for the tables"); }
-        set_entry(t, root, 0, leads_to_kernel(on.processor, on.kernel_table));
-        List<int> places = new List<int>();
-        for (int n = 0; n < images[i].parts.len(); n += 1) {
-            int place = place_part(on.processor, t, root, images[i].parts[n], chance, from);
-            if (place < 0) { return Built.Refused("no memory for the tables"); }
-            places.push(place);
-            from += SPACE_CHANCE;
-        }
-        s.roots.push(root);
-        s.places.push(places);
+        s.places.push(new List<int>());
+        s.roots.push(place_image(on, t, images[i], chance, from, s.places[i]));
+        if (s.roots[i] < 0) { return Built.Refused("no memory for the tables"); }
+        from += images[i].parts.len() * SPACE_CHANCE;
     }
+    s.settled = t.taken;
+    return handed_out(s, images, on);
+}
+
+// Make the map of one program again, at new places, for the same pages as before. Everyone else's stays as it is, and all of them
+// are looked at together again: what comes out is as safe as what was built at first, by the same check.
+export Built spaces_again(Spaces s, List<Image> images, Machine on, int again, List<int> chance) {
+    if (again < 0 || again >= images.len() || again >= s.roots.len()) { return Built.Refused("there is no such program"); }
+    if (chance.len() != images[again].parts.len() * SPACE_CHANCE) { return Built.Refused("not enough chance to place every part"); }
+    Tables t = s.tables;
+    t.taken = s.settled;
+    for (int page = t.first + t.taken; page < t.first + t.pages; page += 1) { for (int e = 0; e < SPACE_ENTRIES; e += 1) { set_entry(t, page, e, 0); } }
+    s.places[again] = new List<int>();
+    s.roots[again] = place_image(on, t, images[again], chance, 0, s.places[again]);
+    if (s.roots[again] < 0) { return Built.Refused("no memory for the tables"); }
+    return handed_out(s, images, on);
+}
+
+// Maps leave this file here and nowhere else.
+Built handed_out(Spaces s, List<Image> images, Machine on) {
     if (!spaces_safe(s, images, on)) { return Built.Refused("the maps did not come out as they should"); }
     return Built.Safe(s);
 }

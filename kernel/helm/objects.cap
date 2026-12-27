@@ -458,11 +458,11 @@ export KResult k_end(Kernel k, int me) {
     return KResult.Done;
 }
 
-// The program of this thread has stopped, and a spare of it goes on in its place, for the `starts`th time. It has what the thread
-// had, no more: nothing is granted and nothing withdrawn. A caller that waits for an answer learns that none will come;
-// whoever waits to ask is served by the spare.
+// The program of this thread is over, and starts afresh for the `starts`th time. It has what the thread had, no more: nothing is
+// granted and nothing withdrawn. What it waited for is forgotten. A caller that waits for its answer learns that none will come;
+// whoever waits to ask is served by the new start.
 export KResult k_anew(Kernel k, int me, int starts) {
-    if (!can_run(k, me)) { return KResult.NotRunning; }
+    if (me < 0 || me >= k.pages.len() || k.pages[me].kind != ObjKind.Thread || !alive(k, me) || k.pages[me].status == ThreadStatus.Inactive) { return KResult.NotRunning; }
     ObjPage t = k.pages[me];
     if (starts < t.starts) { return KResult.BadArgument; }
     int caller = t.owes;
@@ -470,6 +470,7 @@ export KResult k_anew(Kernel k, int me, int starts) {
     if (caller != OBJ_NONE && alive(k, caller) && k.pages[caller].status == ThreadStatus.AwaitingReply && k.pages[caller].on == me) {
         finish(k, caller, KResult.Cancelled);
     }
+    finish(k, me, KResult.Cancelled);
     t.starts = starts;
     t.badge = 0;
     t.count = 0;

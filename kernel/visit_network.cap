@@ -1,0 +1,47 @@
+// The network program of tests/helm/visit.py: it keeps one grant, for one start of the visitor, and notes which start reached what.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/wire.cap";
+
+const int VISITS = 8;
+const int QUIET = 300000;               // microseconds without a question: it is over
+
+int main() {
+    int visitor = 0;
+    if (let place = place_of_plan()) { visitor = place.visitor; }
+    int start = -1;                     // the grant
+    int site = 0;
+    int last = 0;
+    int dirty = 0;
+    int stale = 0;                      // questions of a start that the grant is not for
+    List<int> reached = new List<int>(VISITS + 1, 0);
+    int heard = time_now();
+    while (last < VISITS || time_now() < heard + QUIET) {
+        if (receive_now(door_number(Door.Approve)) == SAID_DONE) {
+            start = schooner_word(0);
+            site = schooner_word(1);
+            reply(0);
+        }
+        if (receive_now(door_number(Door.Internet)) != SAID_DONE) {
+            rest();
+            continue;
+        }
+        int from = schooner_word(MESSAGE_START);
+        if (schooner_word(MESSAGE_BADGE) != visitor || from < last || from > VISITS) { dirty += 1; }
+        if (from > last) { heard = time_now(); }
+        last = from;
+        if (schooner_word(1) != 0) { dirty += 1; }
+        int may = 0;
+        if (from == start && schooner_word(0) == site) {
+            may = 1;
+            if (reached[from] == 0) { reached[from] = site; }
+        }
+        if (from != start) { stale += 1; }
+        schooner_set_word(0, may);
+        reply(1);
+    }
+    int right = 0;
+    for (int n = 1; n <= VISITS; n += 1) { if (reached[n] == 100 + n) { right += 1; } }
+    println("network: " + int_to_str(right) + " starts reached their own site, " + int_to_str(dirty) + " odd questions, and " + int_to_str(stale) + " before their start had its site");
+    return 0;
+}

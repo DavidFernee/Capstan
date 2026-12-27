@@ -47,6 +47,8 @@ export struct Live {
     List<bool> apps;            // which programs may come to the front
     int desktop;                // the program that says which one does, or -1
     bool pressed;               // whether the person has pressed something since it last said so
+    int visitor;                // the program that the desktop can have started afresh, or -1
+    bool pressed_afresh;        // whether the person has pressed something since it last did
 }
 
 // Whether these are the words of a key. One that is all the same number was never drawn.
@@ -63,17 +65,19 @@ int chip_for(Plan p, int program) {
 }
 
 // Whether a program makes keys, and so needs the fine clock: Seachest draws chance from it.
-bool makes_keys(Plan p, int program) { return p.programs[program].role == Role.Storage || (p.programs[program].role == Role.Network && p.sites.len() > 0); }
+bool makes_keys(Plan p, int program) { return p.programs[program].role == Role.Storage || (p.programs[program].role == Role.Network && place_words(p).len() > 0); }
 
-// A site as the network program is told of it: the badge of the program that may reach it, how long its name is, and the name.
+// A site as the network program is told of it: the badge of the program that may reach it, whether it may reach the names below too, how
+// long the name is, and the name.
 List<int> site_words(PlanSite s) {
     List<int> words = new List<int>(1, s.program + 1);          // the badge that plan_start gives it
+    if (s.below) { words.push(1); } else { words.push(0); }
     add_name(words, s.name);
     return words;
 }
 
-// Where the machine is, as the network program is told: its address, the router's card, the directory's address, how long that one's
-// name is, and the name.
+// Where the machine is, as the network program is told: its address, the router's card, the directory's address, the badges of the browser
+// and of the visitor, or 0, how long the directory's name is, and the name.
 List<int> place_words(Plan p) {
     List<int> words = new List<int>();
     if (let n = p.network) {
@@ -82,9 +86,17 @@ List<int> place_words(Plan p) {
         words.push(n.router);
         words.push(n.directory_high);
         words.push(n.directory_low);
+        words.push(badge_of(p, Role.Browser));
+        words.push(badge_of(p, Role.Visitor));
         add_name(words, n.directory);
     }
     return words;
+}
+
+// The badge that comes with the requests of the one program with this role, or 0.
+int badge_of(Plan p, Role role) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == role) { return i + 1; } }
+    return 0;
 }
 
 // How long a name is, and the name, eight characters in a word.
@@ -142,7 +154,7 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     for (int n = 0; n < mine.len(); n += 1) {
         int i = mine[n];
         their_images.push(images[i]);
-        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i)});
+        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor});
     }
     match (start_in_rooms(their_images, rooms)) {
         case Not(why) { return Begun.Not(why); }
@@ -170,7 +182,7 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
         system: system, programs: programs, here: new List<int>(all, -1), spares: new List<int>(all, 0), next_spare: new List<int>(all, 0), last_stop: new List<int>(all, STILL_RUNNING), boxes: boxes_of(p, machine_core()), answer: new_answer(), looked: -1, domains: new List<int>(), threads: new List<int>(),
         waits: new List<bool>(all, false), asked: new List<bool>(all, false), ended: new List<int>(all, STILL_RUNNING),
         slowest: new List<int>(all, 0), desk: desk, began: 0, rate: desk.rate,
-        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false
+        current: -1, until: 0, latest: 0, apps: new List<bool>(), desktop: -1, pressed: false, visitor: -1, pressed_afresh: false
     };
     int next = 0;
     List<int> seen = new List<int>(SCHED_MAX_DOMAINS, 0);
@@ -185,7 +197,8 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
             l.here[i] = next;
             next += 1;
         }
-        l.apps.push(p.programs[i].role == Role.App);
+        l.apps.push(is_app(p.programs[i].role));
+        if (p.programs[i].role == Role.Visitor && l.here[i] >= 0) { l.visitor = i; }
         if (p.programs[i].role == Role.Screen) { l.desktop = i; }
     }
     for (int i = 0; i < all; i += 1) {
@@ -222,6 +235,7 @@ void program_over(Live l, int i, int why) {
     l.last_stop[i] = why;
     if (why != STOPPED_TO_ASK && spare_goes_on(l, i)) { return; }
     l.ended[i] = why;
+    if (i == l.visitor) { return; }             // it serves nobody, and may be started afresh
     Kernel k = l.system.kernel;
     int me = l.system.threads[i];
     int closed = 0;
@@ -259,7 +273,27 @@ void get_ready(Live l, int i) {
 export int live_time(Live l) { return (machine_clock() - l.began) * 10000 / l.rate; }
 
 // The person pressed a key or a button, and the desktop is told. Whatever passes that on calls this.
-export void live_pressed(Live l) { l.pressed = true; }
+export void live_pressed(Live l) {
+    l.pressed = true;
+    l.pressed_afresh = true;
+}
+
+// Start the visitor afresh, whatever it is doing: when the person approves a site for it, and when they close its window. Nothing that it
+// had is left, and the count that goes with its badge has gone up, so what the network program granted the last start is over.
+int visit_afresh(Live l, int asker) {
+    if (asker != l.desktop || l.visitor < 0 || !l.pressed_afresh) { return SAID_NOT_ALLOWED; }
+    int i = l.visitor;
+    int me = l.system.threads[i];
+    int starts = l.system.kernel.pages[me].starts + 1;
+    l.pressed_afresh = false;
+    l.ended[i] = STOPPED_TO_ASK;                // until it has all it needs, it does not run
+    if (k_anew(l.system.kernel, me, starts) != KResult.Done || start_over(l.programs, l.here[i]) != "") { return SAID_BAD_ARGUMENT; }
+    l.waits[i] = false;
+    l.asked[i] = false;
+    l.ended[i] = STILL_RUNNING;
+    set_message_word(live_program(l, asker).loaded, 0, starts);
+    return SAID_DONE;
+}
 
 // Bring an app forward, or none. One press allows one change, so a desktop that somebody has taken over cannot pass
 // messages by switching to and fro, nor can an app ever cause a change by itself.
@@ -388,6 +422,10 @@ export int live_until(Live l, int end) {
         Running r = live_program(l, i);
         if (register_of(r, REG_RAX) == ASK_FRONT) {
             set_register(r, REG_RAX, come_forward(l, i, register_of(r, REG_RDI)));
+            continue;
+        }
+        if (register_of(r, REG_RAX) == ASK_AFRESH) {
+            set_register(r, REG_RAX, visit_afresh(l, i));
             continue;
         }
         if (asks_elsewhere(l, i)) {
