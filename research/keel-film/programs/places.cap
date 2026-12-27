@@ -1,0 +1,23 @@
+// Prints every place, at night and by day, with nobody in it, for programs/look.mjs to photograph.
+void said(string what, List<int> l) {
+    List<string> w = new List<string>();
+    w.push(what);
+    for (int i = 0; i < l.len(); i += 1) { w.push($"{l[i]}"); }
+    println(join(w, " "));
+}
+int main() {
+    KeelSea sea = fm_sea();
+    for (int place = 0; place < FM_PLACES; place += 1) {
+        for (int light = 0; light < FM_LIGHTS; light += 2) {
+            FmWall w = fm_wall();
+            int name = place * 10 + light;
+            fm_place_shapes(place, light, w);
+            for (int i = 0; i < w.count(); i += 1) { said($"shape {name} {w.key(i)} {w.reach(i)}", w.numbers(i)); }
+            int weather = FM_CLEAR; if (light == FM_NIGHT) { weather = FM_RAIN; }
+            fm_place_puts(place, light, weather, 6600, sea, w);
+            said($"list {name}", w.all());
+            said($"sky {name}", fm_sky(place, light, weather));
+        }
+    }
+    return 0;
+}

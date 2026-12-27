@@ -1,0 +1,256 @@
+// Keel film: mould. Shapes for a film's characters and places, with soft forms and a colour at every corner, as the shared renderer (research/keel-draw) takes them.
+//
+//     FmMould m = fm_mould();                           // everything is told in mm, and kept in sixteenths of them
+//     m.lump(0, 190, 0, 235, 205, 205);                 // a few round lumps, middle and half widths ...
+//     m.grown(0, 180, 0, 48, 36, 56, FM_FELT, paint);   // ... grown together into one skin, as seen from a place inside it: how many round and up, how soft, and its colours
+//     m.turned(profile, 1000, 940, 40, FM_CLOTH, paint);// or a profile turned about the upright: heights and widths by turns
+//     m.numbers()                                       // the renderer's own list
+//
+// The world here is the renderer's: x to the right, y up and z towards whoever looks.
+export const int FM_DULL = 0;
+export const int FM_GLASS = 4;
+export const int FM_STEEL = 5;
+export const int FM_RUBBER = 7;
+export const int FM_LIT = 10;
+export const int FM_CLOTH = 12;
+export const int FM_SKIN = 13;
+export const int FM_POLISHED = 14;
+export const int FM_ROCK = 16;
+export const int FM_LEATHER = 17;
+export const int FM_BOARDS = 18;
+export const int FM_EYE = 21;
+export const int FM_FELT = 22;
+export const int FM_MM = 16;
+const int FM_BIG = 1000000000;
+
+export struct FmMould {
+    List<int> at_;                       // three to a corner
+    List<int> way;
+    List<int> look;                      // colour and stuff, two to a corner
+    List<int> join;
+    List<int> lumps;                     // six to a lump
+    int first;                           // the first corner and join of what is being made
+    int first_join;
+
+    void lump(int x, int y, int z, int rx, int ry, int rz) {
+        self.lumps.push(x * FM_MM); self.lumps.push(y * FM_MM); self.lumps.push(z * FM_MM); self.lumps.push(rx * FM_MM); self.lumps.push(ry * FM_MM); self.lumps.push(rz * FM_MM);
+    }
+    // In sixteenths of a mm.
+    void corner(int x, int y, int z, int rgb, int stuff) {
+        self.at_.push(x); self.at_.push(y); self.at_.push(z);
+        self.look.push(rgb); self.look.push(stuff);
+        for (int i = 0; i < 3; i += 1) { self.way.push(0); }
+    }
+    int corners() { return self.at_.len() / 3; }
+    void begins() { self.first = self.corners(); self.first_join = self.join.len(); }
+    void three(int a, int b, int c) { self.join.push(a); self.join.push(b); self.join.push(c); }
+
+    // What the lumps make together, seen from a place inside: one distance for each way out.
+    void grown(int from_x, int from_y, int from_z, int round, int up, int melts, int stuff, fn(int, int, int) -> int fm_paint) {
+        self.begins();
+        int x = from_x * FM_MM; int y = from_y * FM_MM; int z = from_z * FM_MM; int soft = melts * FM_MM;
+        int far = 0;
+        for (int i = 0; i < self.lumps.len(); i += 6) {
+            for (int j = 0; j < 3; j += 1) {
+                int away = self.lumps[i + 3 + j];
+                if (j == 0) { away += gf_size(self.lumps[i] - x); }
+                if (j == 1) { away += gf_size(self.lumps[i + 1] - y); }
+                if (j == 2) { away += gf_size(self.lumps[i + 2] - z); }
+                far = gf_most(far, away * 5 / 4);
+            }
+        }
+        for (int j = 0; j <= up; j += 1) {
+            int b = j * 32768 / up - 16384;
+            int cb = keel_cos(b); int sb = keel_sin(b);
+            for (int i = 0; i <= round; i += 1) {
+                int a = i % round * 65536 / round;
+                int dx = keel_sin(a) * cb / KEEL_ONE; int dy = sb; int dz = keel_cos(a) * cb / KEEL_ONE;
+                int out = far; int step = far / 14;
+                // Inwards until it is in, and then by halves.
+                while (out > 0 && fm_off(self.lumps, soft, x + dx * out / KEEL_ONE, y + dy * out / KEEL_ONE, z + dz * out / KEEL_ONE) > 0) { out -= step; }
+                int lo = gf_most(out, 0); int hi = lo + step;
+                while (hi - lo > 1) {
+                    int mid = (lo + hi) / 2;
+                    if (fm_off(self.lumps, soft, x + dx * mid / KEEL_ONE, y + dy * mid / KEEL_ONE, z + dz * mid / KEEL_ONE) > 0) { hi = mid; } else { lo = mid; }
+                }
+                int px = x + dx * hi / KEEL_ONE; int py = y + dy * hi / KEEL_ONE; int pz = z + dz * hi / KEEL_ONE;
+                self.corner(px, py, pz, fm_paint(px / FM_MM, py / FM_MM, pz / FM_MM), stuff);
+            }
+        }
+        fm_sheet(self, round + 1, up + 1, false);
+        fm_ways(self, round + 1, up + 1, true);
+        self.lumps = new List<int>();
+    }
+    void blob(int x, int y, int z, int rx, int ry, int rz, int fineness, int stuff, int rgb) {
+        self.begins();
+        int round = fineness * 2;
+        for (int j = 0; j <= fineness; j += 1) {
+            int b = j * 32768 / fineness - 16384;
+            for (int i = 0; i <= round; i += 1) {
+                int a = i % round * 65536 / round;
+                self.corner(x * FM_MM + keel_sin(a) * keel_cos(b) / KEEL_ONE * rx / (KEEL_ONE / FM_MM), y * FM_MM + keel_sin(b) * ry / (KEEL_ONE / FM_MM), z * FM_MM + keel_cos(a) * keel_cos(b) / KEEL_ONE * rz / (KEEL_ONE / FM_MM), rgb, stuff);
+            }
+        }
+        fm_sheet(self, round + 1, fineness + 1, false);
+        fm_ways(self, round + 1, fineness + 1, true);
+    }
+    // Heights and widths by turns, from the bottom up if the outside is to be seen. Across and deep are its shares of the widths, in thousandths.
+    void turned(int x, int y, int z, List<int> profile, int across, int deep, int round, int stuff, fn(int, int, int) -> int fm_paint) {
+        self.begins();
+        int up = profile.len() / 2;
+        for (int j = 0; j < up; j += 1) {
+            int r = profile[j * 2 + 1];
+            for (int i = 0; i <= round; i += 1) {
+                int a = i % round * 65536 / round;
+                int px = x * FM_MM + keel_sin(a) * r / (KEEL_ONE / FM_MM) * across / 1000; int py = (y + profile[j * 2]) * FM_MM; int pz = z * FM_MM + keel_cos(a) * r / (KEEL_ONE / FM_MM) * deep / 1000;
+                self.corner(px, py, pz, fm_paint(px / FM_MM, py / FM_MM, pz / FM_MM), stuff);
+            }
+        }
+        fm_sheet(self, round + 1, up, false);
+        fm_ways(self, round + 1, up, true);
+    }
+    // A round bar through places, three numbers each and then its half width there; closed at both ends if the first and the last are of no width.
+    void bar(List<int> path, int round, int stuff, int rgb) {
+        self.begins();
+        int n = path.len() / 4;
+        int sx = 0; int sy = 0; int sz = 0;
+        for (int j = 0; j < n; j += 1) {
+            int a = gf_most(j - 1, 0) * 4; int b = gf_least(j + 1, n - 1) * 4;
+            int tx = (path[b] - path[a]) * FM_MM; int ty = (path[b + 1] - path[a + 1]) * FM_MM; int tz = (path[b + 2] - path[a + 2]) * FM_MM;
+            int l = gf_most(gf_root(tx * tx + ty * ty + tz * tz), 1);
+            tx = tx * KEEL_ONE / l; ty = ty * KEEL_ONE / l; tz = tz * KEEL_ONE / l;
+            if (j == 0) { if (gf_size(ty) > 12000) { sx = KEEL_ONE; } else { sy = KEEL_ONE; } }
+            // One side goes along with it, so that it is not wrung.
+            int dot = (sx * tx + sy * ty + sz * tz) / KEEL_ONE;
+            sx -= tx * dot / KEEL_ONE; sy -= ty * dot / KEEL_ONE; sz -= tz * dot / KEEL_ONE;
+            l = gf_most(gf_root(sx * sx + sy * sy + sz * sz), 1);
+            sx = sx * KEEL_ONE / l; sy = sy * KEEL_ONE / l; sz = sz * KEEL_ONE / l;
+            int ux = (ty * sz - tz * sy) / KEEL_ONE; int uy = (tz * sx - tx * sz) / KEEL_ONE; int uz = (tx * sy - ty * sx) / KEEL_ONE;
+            int r = path[j * 4 + 3] * FM_MM;
+            for (int i = 0; i <= round; i += 1) {
+                int turn = i % round * 65536 / round;
+                int c = keel_cos(turn) * r / KEEL_ONE; int s = -keel_sin(turn) * r / KEEL_ONE;
+                self.corner(path[j * 4] * FM_MM + (sx * c + ux * s) / KEEL_ONE, path[j * 4 + 1] * FM_MM + (sy * c + uy * s) / KEEL_ONE, path[j * 4 + 2] * FM_MM + (sz * c + uz * s) / KEEL_ONE, rgb, stuff);
+            }
+        }
+        fm_sheet(self, round + 1, n, true);
+        fm_ways(self, round + 1, n, true);
+    }
+    // Rows of corners, put down one by one with corner() after begins(), and joined. Turned over, it is seen from its other side.
+    void joined(int across, int rows, bool over) { fm_sheet(self, across, rows, over); fm_ways(self, across, rows, false); }
+    // What was made last takes its light from above, as the ground under it does: grass, so that no blade is dark.
+    void lit_from_above() { for (int i = self.first; i < self.corners(); i += 1) { self.way[i * 3] = 0; self.way[i * 3 + 1] = 16383; self.way[i * 3 + 2] = 0; } }
+    // Keel's own triangles, in whole mm.
+    void take(Soup s) {
+        if (let c = compile_mesh(s)) {
+            int before = self.corners();
+            for (int i = 0; i < c.pos.len() / 3; i += 1) {
+                int rgb = c.attr[i * 3 + 2];
+                self.at_.push(c.pos[i * 3] * FM_MM); self.at_.push(c.pos[i * 3 + 1] * FM_MM); self.at_.push(c.pos[i * 3 + 2] * FM_MM);
+                self.look.push(((rgb & 255) << 16) | (rgb & 65280) | ((rgb >> 16) & 255)); self.look.push(gf_within(((rgb >> 24) & 255) - 100, 0, 255));
+                fm_unpacked(self.way, c.attr[i * 3]);
+            }
+            for (int i = 0; i < c.index.len(); i += 1) { self.join.push(before + c.index[i]); }
+        }
+    }
+    List<int> numbers() {
+        List<int> l = new List<int>();
+        l.push(0); l.push(0); l.push(0); l.push(0); l.push(1); l.push(0);
+        l.push(self.corners());
+        l.push(self.join.len() / 3);
+        for (int i = 0; i < self.corners(); i += 1) {
+            for (int j = 0; j < 3; j += 1) { l.push(self.at_[i * 3 + j]); }
+            for (int j = 0; j < 3; j += 1) { l.push(self.way[i * 3 + j]); }
+            l.push(self.look[i * 2]); l.push(self.look[i * 2 + 1]);
+        }
+        for (int i = 0; i < self.join.len(); i += 1) { l.push(self.join[i]); }
+        return l;
+    }
+}
+export FmMould fm_mould() {
+    return new FmMould{at_: new List<int>(), way: new List<int>(), look: new List<int>(), join: new List<int>(), lumps: new List<int>(), first: 0, first_join: 0};
+}
+export fn(int, int, int) -> int fm_plain(int rgb) {
+    fn(int, int, int) -> int f = |int _x, int _y, int _z| -> int { return rgb; };
+    return f;
+}
+// Between two colours, k of 1000.
+export int fm_mix(int a, int b, int k) {
+    int m = gf_within(k, 0, 1000);
+    int o = 0;
+    for (int i = 16; i >= 0; i -= 8) { int p = (a >> i) & 255; int q = (b >> i) & 255; o = o | ((p + (q - p) * m / 1000) << i); }
+    return o;
+}
+// From 0 to 1000 as v goes from a to b, gently at both ends.
+export int fm_ramp(int v, int a, int b) {
+    int k = 0;
+    if (b != a) { k = gf_within((v - a) * 1000 / (b - a), 0, 1000); }
+    return k * k / 1000 * (3000 - 2 * k) / 1000;
+}
+export int gf_most(int a, int b) { if (a > b) { return a; } return b; }
+
+// About how far a place is outside the lumps, each melted into the next.
+int fm_off(List<int> l, int soft, int x, int y, int z) {
+    int d = FM_BIG;
+    for (int i = 0; i < l.len(); i += 6) {
+        int a = (x - l[i]) * 4096 / l[i + 3]; int b = (y - l[i + 1]) * 4096 / l[i + 4]; int c = (z - l[i + 2]) * 4096 / l[i + 5];
+        int k = gf_root(a * a + b * b + c * c);
+        int e = (k - 4096) * gf_least(l[i + 3], gf_least(l[i + 4], l[i + 5])) / 4096;
+        int h = soft - gf_size(d - e);
+        d = gf_least(d, e);
+        if (h > 0) { d -= h * h / (4 * soft); }
+    }
+    return d;
+}
+void fm_sheet(FmMould m, int across, int rows, bool over) {
+    for (int j = 0; j + 1 < rows; j += 1) {
+        for (int i = 0; i + 1 < across; i += 1) {
+            int a = m.first + j * across + i; int b = a + 1; int c = a + across + 1; int d = a + across;
+            if (over) { m.three(a, c, b); m.three(a, d, c); } else { m.three(a, b, c); m.three(a, c, d); }
+        }
+    }
+}
+// Which way each corner faces: that of the faces about it, by their size. round: the last of a row is the first again, and a row of no width is one corner.
+void fm_ways(FmMould m, int across, int rows, bool round) {
+    int n = across * rows;
+    List<int> sum = new List<int>(n * 3, 0);
+    for (int i = m.first_join; i < m.join.len(); i += 3) {
+        int a = m.join[i] * 3; int b = m.join[i + 1] * 3; int c = m.join[i + 2] * 3;
+        int ux = m.at_[b] - m.at_[a]; int uy = m.at_[b + 1] - m.at_[a + 1]; int uz = m.at_[b + 2] - m.at_[a + 2];
+        int vx = m.at_[c] - m.at_[a]; int vy = m.at_[c + 1] - m.at_[a + 1]; int vz = m.at_[c + 2] - m.at_[a + 2];
+        int nx = uy * vz - uz * vy; int ny = uz * vx - ux * vz; int nz = ux * vy - uy * vx;
+        for (int k = 0; k < 3; k += 1) { int o = m.join[i + k] - m.first; sum[o * 3] = sum[o * 3] + nx; sum[o * 3 + 1] = sum[o * 3 + 1] + ny; sum[o * 3 + 2] = sum[o * 3 + 2] + nz; }
+    }
+    if (round) {
+        for (int j = 0; j < rows; j += 1) {
+            int a = j * across; int b = a + across - 1;
+            bool point = m.at_[(m.first + a) * 3] == m.at_[(m.first + a + across / 2) * 3] && m.at_[(m.first + a) * 3 + 1] == m.at_[(m.first + a + across / 2) * 3 + 1] && m.at_[(m.first + a) * 3 + 2] == m.at_[(m.first + a + across / 2) * 3 + 2];
+            for (int k = 0; k < 3; k += 1) {
+                int both_ = sum[a * 3 + k] + sum[b * 3 + k];
+                if (point) { both_ = 0; for (int i = 0; i < across; i += 1) { both_ += sum[(a + i) * 3 + k]; } for (int i = 0; i < across; i += 1) { sum[(a + i) * 3 + k] = both_; } }
+                sum[a * 3 + k] = both_; sum[b * 3 + k] = both_;
+            }
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        int x = sum[i * 3]; int y = sum[i * 3 + 1]; int z = sum[i * 3 + 2];
+        while (gf_size(x) > 1000000000 || gf_size(y) > 1000000000 || gf_size(z) > 1000000000) { x = x / 8; y = y / 8; z = z / 8; }
+        int l = gf_root(x * x + y * y + z * z);
+        int o = (m.first + i) * 3;
+        if (l == 0) { m.way[o + 1] = 16383; } else { m.way[o] = x * 16383 / l; m.way[o + 1] = y * 16383 / l; m.way[o + 2] = z * 16383 / l; }
+    }
+}
+// A way out of the two numbers that compile_mesh keeps it in.
+void fm_unpacked(List<int> l, int packed) {
+    int a = packed & 65535; int b = (packed >> 16) & 65535;
+    if (a > 32767) { a -= 65536; }
+    if (b > 32767) { b -= 65536; }
+    int y = 32767 - gf_size(a) - gf_size(b);
+    if (y < 0) {
+        int c = 32767 - gf_size(b); int d = 32767 - gf_size(a);
+        if (a < 0) { c = -c; }
+        if (b < 0) { d = -d; }
+        a = c; b = d;
+    }
+    l.push(a / 2); l.push(y / 2); l.push(b / 2);
+}

@@ -1,0 +1,374 @@
+// Keel film: places. Where a film can happen: the ground, what stands on it, the sky over it, and what moves by itself.
+//
+//     fm_place_shapes(FM_LIGHTHOUSE, FM_NIGHT, wall);       // once, when the place is chosen
+//     fm_place_puts(FM_LIGHTHOUSE, FM_NIGHT, ms, wall);     // every picture: the turning beam, smoke, the sea
+//     int y = fm_ground(FM_LIGHTHOUSE, x, z);               // mm, for whoever stands there
+//
+// Lengths are mm. Whoever acts stands about the middle, x and z nought, and is looked at from the front, where z grows.
+export const int FM_LIGHTHOUSE = 0;
+export const int FM_MEADOW = 1;
+export const int FM_DESERT = 2;
+export const int FM_SNOW = 3;
+export const int FM_PLACES = 4;
+export const int FM_DAY = 0;
+export const int FM_SUNSET = 1;
+export const int FM_NIGHT = 2;
+export const int FM_LIGHTS = 3;
+export const int FM_CLEAR = 0;
+export const int FM_RAIN = 1;
+export const int FM_FOG = 2;
+export const int FM_WEATHERS = 3;
+
+const int FM_TOWER_X = 7400;
+const int FM_TOWER_Z = -17500;
+const int FM_TOWER_LAMP = 12650;         // over the ground there
+const int FM_TURN_MS = 7000;             // the beam's own round
+const int FM_K_GROUND = 10;
+const int FM_K_CLIFF = 11;
+const int FM_K_STANDS = 12;
+const int FM_K_TUFTS = 13;
+const int FM_K_LENS = 1900;
+
+export int fm_away(int x, int z) { return gf_root(x * x + z * z); }
+int fm_roll(int x, int z, int long_, int seed) { return (keel_sin(x * 65536 / long_ + seed * 9973) + keel_sin(z * 65536 / long_ + seed * 7919 + keel_sin(x * 32768 / long_) / 3)) / 2; }
+
+// ---- the ground ----
+int fm_middle_x(int place) { if (place == FM_LIGHTHOUSE) { return 5000; } return 0; }
+int fm_middle_z(int place) { if (place == FM_LIGHTHOUSE) { return -9000; } return -4000; }
+// The headland's edge from its middle, in the way that this place lies.
+int fm_edge(int turn) { return 21500 + (keel_sin(turn * 3 + 9000) * 1500 + keel_sin(turn * 7) * 800 + keel_sin(turn * 11 + 30000) * 500) / KEEL_ONE; }
+export int fm_ground(int place, int x, int z) {
+    int flat = fm_ramp(fm_away(x, z), 2200, 8000);
+    if (place == FM_LIGHTHOUSE) {
+        int hill = 1000 - fm_ramp(fm_away(x - FM_TOWER_X, z - FM_TOWER_Z), 3500, 17000);
+        return 7000 + hill * 17 / 10 + flat * fm_roll(x, z, 9000, 1) * 170 / KEEL_ONE / 1000;
+    }
+    int far = fm_away(x, z);
+    int h = flat * fm_roll(x, z, 14000, 2) * 260 / KEEL_ONE / 1000;
+    if (place == FM_DESERT) { h += fm_ramp(far, 7000, 60000) * (fm_roll(x + z / 3, z, 31000, 3) + KEEL_ONE / 3) * 38 / 10 / KEEL_ONE; }
+    else { h += fm_ramp(far, 8000, 70000) * (fm_roll(x, z, 43000, 4) + KEEL_ONE / 2) * 74 / 10 / KEEL_ONE; }
+    if (place == FM_SNOW) { h += fm_ramp(-z, 60000, 150000) * (KEEL_ONE + gf_size(fm_roll(x, z, 52000, 5)) * 2) * 11 / KEEL_ONE; }
+    return h;
+}
+// Whether the path runs there: from the middle to the tower's door, 0 to 1000.
+int fm_path(int place, int x, int z) {
+    if (place == FM_SNOW || place == FM_DESERT) { return 0; }
+    int along = -z; int middle = 0;
+    if (place == FM_LIGHTHOUSE) { middle = fm_ramp(along, 1500, 16000) * (FM_TOWER_X - 700) / 1000 + keel_sin(along * 65536 / 15000) * 700 / KEEL_ONE; if (along > 15500) { return 0; } }
+    else { middle = keel_sin(along * 65536 / 34000) * 4200 / KEEL_ONE; }
+    return 1000 - fm_ramp(gf_size(x - middle), 480, 900 + dice(x / 300, z / 300) / 6);
+}
+int fm_turf(int place, int x, int z, int h) {
+    int speck = dice(x / 210, z / 210) / 8 - 64;
+    int patch = fm_roll(x, z, 6100, 6) * 500 / KEEL_ONE + 500;
+    if (place == FM_DESERT) { return fm_mix(0xE0A766, 0xC97B45, patch * 7 / 10 + speck); }
+    if (place == FM_SNOW) { return fm_mix(0xF4F8FD, 0xDCE7F2, patch * 6 / 10 + speck); }
+    int c = fm_mix(0x6FA544, 0x4C8238, patch * 8 / 10 + speck);
+    if (place == FM_LIGHTHOUSE) { c = fm_mix(0x6E9A4B, 0x45733C, patch * 8 / 10 + speck); }
+    if (h > 5000 && place == FM_MEADOW) { c = fm_mix(c, 0x3F6E3A, fm_ramp(h, 5000, 9000) / 2); }
+    return fm_mix(c, 0xC4A273, fm_path(place, x, z) * 9 / 10);
+}
+FmMould fm_grounds(int place) {
+    FmMould m = fm_mould();
+    m.begins();
+    int round = 144; int rings = 76;
+    int mx = fm_middle_x(place); int mz = fm_middle_z(place);
+    for (int j = 0; j <= rings; j += 1) {
+        for (int i = 0; i <= round; i += 1) {
+            int a = i % round * 65536 / round;
+            int r = fm_edge(a) * j / rings;
+            if (place != FM_LIGHTHOUSE) { r = j * 160 + j * j * j * 420 / 1000; }
+            int x = mx + keel_sin(a) * r / KEEL_ONE; int z = mz + keel_cos(a) * r / KEEL_ONE;
+            int y = fm_ground(place, x, z);
+            m.corner(x * FM_MM, y * FM_MM, z * FM_MM, fm_turf(place, x, z, y), FM_DULL);
+        }
+    }
+    m.joined(round + 1, rings + 1, false);
+    return m;
+}
+FmMould fm_cliff() {
+    FmMould m = fm_mould();
+    m.begins();
+    int round = 200; int rows = 14;
+    for (int j = 0; j <= rows; j += 1) {
+        for (int i = 0; i <= round; i += 1) {
+            int a = i % round * 65536 / round;
+            int bulge = 0; if (j > 0) { bulge = 300 * j + dice(i % round, j) * (400 + j * 40) / 1024 + (keel_sin(a * 23 + j * 9000) + KEEL_ONE) * j * 60 / KEEL_ONE; }
+            int r = fm_edge(a) + bulge;
+            int x = 5000 + keel_sin(a) * r / KEEL_ONE; int z = -9000 + keel_cos(a) * r / KEEL_ONE;
+            int top = fm_ground(FM_LIGHTHOUSE, x, z);
+            int y = top - (top + 2500) * j / rows + dice(i % round + 7, j + 90) * 300 / 1024;
+            if (j == 0) { y = top; }
+            int c = fm_mix(0x8E8274, 0x5F5750, dice(i % round, j + 40) * 8 / 10);
+            if (j == 0) { c = 0x45733C; }
+            m.corner(x * FM_MM, y * FM_MM, z * FM_MM, fm_mix(c, 0x3A3B3C, 1000 - fm_ramp(y, 200, 1500)), FM_ROCK);
+        }
+    }
+    m.joined(round + 1, rows + 1, false);
+    // Rocks at its foot.
+    for (int i = 0; i < 16; i += 1) {
+        int a = i * 4096 + dice(i, 3) * 2; int r = fm_edge(a) + 5600 + dice(i, 5) * 4;
+        int w = 900 + dice(i, 6);
+        fm_rock(m, 5000 + keel_sin(a) * r / KEEL_ONE, -200, -9000 + keel_cos(a) * r / KEEL_ONE, w, 700 + dice(i, 8), 0x55524E, i);
+    }
+    return m;
+}
+
+// ---- what stands ----
+void fm_rock(FmMould m, int x, int y, int z, int wide, int high, int rgb, int seed) {
+    m.begins();
+    int round = 12; int up = 7;
+    for (int j = 0; j <= up; j += 1) {
+        for (int i = 0; i <= round; i += 1) {
+            int b = j * 32768 / up - 16384; int a = i % round * 65536 / round;
+            int k = 820 + dice(seed * 31 + i % round, j) * 360 / 1024;
+            if (j == 0 || j == up) { k = 1000; }
+            int r = keel_cos(b) * wide / KEEL_ONE * k / 1000;
+            m.corner((x + keel_sin(a) * r / KEEL_ONE) * FM_MM, (y + keel_sin(b) * high / KEEL_ONE * k / 1000) * FM_MM, (z + keel_cos(a) * r / KEEL_ONE) * FM_MM, fm_mix(rgb, 0x2E2C2A, dice(i % round + seed, j + 20) / 3), FM_ROCK);
+        }
+    }
+    m.joined(round + 1, up + 1, false);
+}
+// Four corners in mm, seen from where they go round to the left.
+void fm_pane(FmMould m, P3 a, P3 b, P3 c, P3 d, int rgb, int stuff) {
+    m.begins();
+    m.corner(a.x * FM_MM, a.y * FM_MM, a.z * FM_MM, rgb, stuff); m.corner(b.x * FM_MM, b.y * FM_MM, b.z * FM_MM, rgb, stuff);
+    m.corner(d.x * FM_MM, d.y * FM_MM, d.z * FM_MM, rgb, stuff); m.corner(c.x * FM_MM, c.y * FM_MM, c.z * FM_MM, rgb, stuff);
+    m.joined(2, 2, true);
+}
+void fm_block(FmMould m, int x, int y, int z, int wx, int wy, int wz, int rgb, int stuff) {
+    for (int e = -1; e <= 1; e += 2) {
+        fm_pane(m, p3(x - e * wx, y - wy, z + e * wz), p3(x + e * wx, y - wy, z + e * wz), p3(x + e * wx, y + wy, z + e * wz), p3(x - e * wx, y + wy, z + e * wz), rgb, stuff);
+        fm_pane(m, p3(x + e * wx, y - wy, z + e * wz), p3(x + e * wx, y - wy, z - e * wz), p3(x + e * wx, y + wy, z - e * wz), p3(x + e * wx, y + wy, z + e * wz), rgb, stuff);
+        fm_pane(m, p3(x - wx, y + e * wy, z + e * wz), p3(x + wx, y + e * wy, z + e * wz), p3(x + wx, y + e * wy, z - e * wz), p3(x - wx, y + e * wy, z - e * wz), rgb, stuff);
+    }
+}
+// A small house with its gables to the sides, windows lit when it is dark.
+void fm_house(FmMould m, int x, int y, int z, int light, int roof) {
+    int w = 2500; int h = 1150; int d = 1700; int wall = 0xF0E8D8; int glow = 0x33424F; int shine = FM_POLISHED;
+    if (light != FM_DAY) { glow = 0xE79A3C; shine = FM_LIT; }
+    fm_block(m, x, y + h - 200, z, w, h + 200, d, wall, FM_DULL);
+    int top = y + h * 2 + 1750; int eave = y + h * 2 - 180; int out = d + 330; int side = w + 260;
+    for (int e = -1; e <= 1; e += 2) {
+        fm_pane(m, p3(x - e * side, eave, z + e * out), p3(x + e * side, eave, z + e * out), p3(x + e * side, top, z), p3(x - e * side, top, z), roof, FM_BOARDS);
+        fm_pane(m, p3(x + e * side, eave, z + e * out), p3(x - e * side, eave, z + e * out), p3(x - e * side, top - 40, z), p3(x + e * side, top - 40, z), fm_mix(roof, 0xFFFFFF, 200), FM_BOARDS);
+        fm_pane(m, p3(x + e * w, y + h * 2, z + e * d), p3(x + e * w, y + h * 2, z - e * d), p3(x + e * w, top - 260, z), p3(x + e * w, top - 260, z), wall, FM_DULL);
+        fm_block(m, x + e * 1350, y + 1250, z + d + 20, 430, 430, 20, glow, shine);
+        fm_block(m, x + e * 1350, y + 1250, z + d + 45, 26, 430, 20, 0xFFFFFF, FM_DULL);
+        fm_block(m, x + e * 1350, y + 1250, z + d + 45, 430, 26, 20, 0xFFFFFF, FM_DULL);
+        fm_block(m, x + e * 1350, y + 760, z + d + 60, 520, 50, 90, 0xFFFFFF, FM_DULL);
+    }
+    fm_block(m, x, y + 850, z + d + 25, 430, 850, 25, 0x2F6C74, FM_BOARDS);
+    fm_block(m, x + 1500, top + 50, z - 300, 300, 800, 300, 0xA3573F, FM_ROCK);
+}
+void fm_tower(FmMould m, int light) {
+    int x = FM_TOWER_X; int z = FM_TOWER_Z; int y = fm_ground(FM_LIGHTHOUSE, x, z) - 200;
+    fn(int, int, int) -> int band = |int _x, int h, int _z| -> int {
+        int up = (h - y) / 2300;
+        if (up % 2 == 1) { return 0xC8372D; }
+        return 0xF5F0E6;
+    };
+    List<int> side = new List<int>();
+    for (int i = 0; i <= 46; i += 1) { int h = i * 250; side.push(h); side.push(2350 - fm_ramp(h, 0, 11500) * 95 / 100); }
+    m.turned(x, y, z, side, 1000, 1000, 48, FM_DULL, band);
+    // The gallery and its rail, the lantern room and its roof.
+    m.turned(x, y, z, fm_list("11300 1420 11480 1980 11560 2060 11700 2060 11700 0"), 1000, 1000, 48, FM_DULL, fm_plain(0x3A4148));
+    m.turned(x, y, z, fm_list("12500 2000 12460 2030 12500 2060 12540 2030 12500 2000"), 1000, 1000, 48, FM_STEEL, fm_plain(0x2C3238));
+    for (int i = 0; i < 16; i += 1) {
+        int px = x + keel_sin(i * 4096) * 2030 / KEEL_ONE; int pz = z + keel_cos(i * 4096) * 2030 / KEEL_ONE;
+        fm_post(m, px, y + 11700, pz, y + 12500, 24, 0x2C3238, FM_STEEL);
+        if (i % 2 == 0) { fm_post(m, x + keel_sin(i * 4096) * 1150 / KEEL_ONE, y + 11700, z + keel_cos(i * 4096) * 1150 / KEEL_ONE, y + 13900, 40, 0x3A4148, FM_STEEL); }
+    }
+    m.turned(x, y, z, fm_list("11700 1180 12150 1180 12150 1100"), 1000, 1000, 40, FM_DULL, fm_plain(0xF5F0E6));
+    m.turned(x, y, z, fm_list("13800 1100 13800 1480 13900 1480 14300 1180 14750 640 15000 200 15100 190 15300 210 15400 120 15420 0"), 1000, 1000, 40, FM_DULL, fm_plain(0xC8372D));
+    fm_post(m, x, y + 15400, z, y + 16400, 22, 0x2C3238, FM_STEEL);
+    int glow = 0x33424F; int shine = FM_POLISHED; if (light != FM_DAY) { glow = 0xE79A3C; shine = FM_LIT; }
+    for (int i = 0; i < 3; i += 1) { int h = 3900 + i * 2700; fm_block(m, x - 200, y + h, z + 2330 - fm_ramp(h, 0, 11500) * 95 / 100, 240, 420, 60, glow, shine); }
+    fm_block(m, x - 200, y + 1300, z + 2330, 560, 1050, 90, 0x2F6C74, FM_BOARDS);
+}
+void fm_post(FmMould m, int x, int low, int z, int high, int r, int rgb, int stuff) {
+    List<int> l = new List<int>();
+    l.push(x); l.push(low); l.push(z); l.push(r); l.push(x); l.push(high); l.push(z); l.push(r); l.push(x); l.push(high + r / 2); l.push(z); l.push(0);
+    m.bar(l, 8, stuff, rgb);
+}
+void fm_fence(FmMould m, int place) {
+    int rgb = 0xE9E2D2; if (place == FM_LIGHTHOUSE) { rgb = 0x9C8468; }
+    int px = 0; int py = 0; int pz = 0;
+    for (int i = 0; i < 13; i += 1) {
+        // It follows the headland's edge, or crosses the meadow.
+        int a = 43000 + i * 1500; int r = fm_edge(a) - 1500;
+        int x = 5000 + keel_sin(a) * r / KEEL_ONE; int z = -9000 + keel_cos(a) * r / KEEL_ONE;
+        if (place != FM_LIGHTHOUSE) { x = -15500 + i * 2300; z = -9500 - keel_sin(i * 5000) * 900 / KEEL_ONE; }
+        int y = fm_ground(place, x, z);
+        int tall = 950 + dice(i, 77) / 9;
+        fm_post(m, x, y - 200, z, y + tall, 70, rgb, FM_BOARDS);
+        if (i > 0) { for (int k = 0; k < 2; k += 1) {
+            List<int> l = new List<int>(); int up = 400 + k * 360;
+            l.push(px); l.push(py + up); l.push(pz); l.push(42); l.push((px + x) / 2); l.push((py + y) / 2 + up - 40); l.push((pz + z) / 2); l.push(42); l.push(x); l.push(y + up); l.push(z); l.push(42);
+            m.bar(l, 6, FM_BOARDS, rgb);
+        } }
+        px = x; py = y; pz = z;
+    }
+}
+void fm_tree(FmMould m, int x, int y, int z, int size, int seed) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < 5; i += 1) { l.push(x + i * i * (dice(seed, 1) - 512) * size / 1000 / 20); l.push(y - 300 + i * 700 * size / 1000); l.push(z); l.push((300 - i * 38) * size / 1000); }
+    m.bar(l, 10, FM_DULL, 0x7A5638);
+    int tx = l[16]; int ty = y + 3400 * size / 1000;
+    int leaf = fm_mix(0x5F9E3E, 0x3F7E3C, dice(seed, 2));
+    for (int i = 0; i < 5; i += 1) {
+        int a = i * 13107 + seed * 5000; int r = 900 * size / 1000; int s = (1150 + dice(seed, i + 9) / 3) * size / 1000;
+        if (i == 0) { m.lump(tx, ty + 900 * size / 1000, z, s * 5 / 4, s * 11 / 10, s * 5 / 4); }
+        else { m.lump(tx + keel_sin(a) * r / KEEL_ONE, ty + dice(seed, i) * size / 1600, z + keel_cos(a) * r / KEEL_ONE, s, s * 9 / 10, s); }
+    }
+    fn(int, int, int) -> int crown = |int px, int py, int pz| -> int { return fm_mix(fm_mix(leaf, 0x20472B, 1000 - fm_ramp(py, ty - 900, ty + 1500)), 0xA6CC5A, dice(px / 170, py / 170 + pz / 170) / 5); };
+    m.grown(tx, ty + 500 * size / 1000, z, 26, 18, 260, FM_FELT, crown);
+}
+void fm_pine(FmMould m, int x, int y, int z, int size, int seed) {
+    fm_post(m, x, y - 300, z, y + 1500 * size / 1000, 210 * size / 1000, 0x5E4330, FM_DULL);
+    for (int i = 0; i < 4; i += 1) {
+        int low = (900 + i * 1150) * size / 1000; int r = (1700 - i * 370 + dice(seed, i) / 8) * size / 1000; int h = 1750 * size / 1000;
+        List<int> l = new List<int>();
+        l.push(low + h / 7); l.push(0); l.push(low); l.push(r); l.push(low + h / 14); l.push(r); l.push(low + h / 2); l.push(r / 2); l.push(low + h); l.push(0);
+        int cap_ = y + low + h / 4;
+        fn(int, int, int) -> int needles = |int px, int py, int pz| -> int { return fm_mix(0x2E6248, 0xF7FAFE, fm_ramp(py + dice(px / 200, pz / 200) / 2, cap_, cap_ + 420)); };
+        m.turned(x, y, z, l, 1000, 1000, 14, FM_FELT, needles);
+    }
+}
+void fm_cactus(FmMould m, int x, int y, int z, int size) {
+    int green = 0x4F8A4C;
+    for (int e = -1; e <= 1; e += 1) {
+        List<int> l = new List<int>();
+        List<int> way = fm_list("0 -200 230 0 1200 250 0 2500 230 0 2760 150 0 2840 0");
+        if (e != 0) { way = fm_list("200 1100 150 620 1120 165 790 1300 170 800 1900 160 800 2050 100 800 2100 0"); }
+        for (int i = 0; i < way.len(); i += 3) { int px = way[i]; if (e < 0) { px = -px; } int lift = e * 170; l.push(x + px * size / 1000); l.push(y + (way[i + 1] + lift) * size / 1000); l.push(z); l.push(way[i + 2] * size / 1000); }
+        m.bar(l, 14, FM_FELT, green);
+    }
+    m.blob(x, y + 2830 * size / 1000, z, 130, 90, 130, 8, FM_FELT, 0xF06AA0);
+}
+// Tufts of grass, and flowers among them.
+FmMould fm_tufts(int place, int half) {
+    FmMould m = fm_mould();
+    int many = 1400; if (place == FM_DESERT) { many = 160; } if (place == FM_SNOW) { many = 60; }
+    for (int i = half; i < many; i += 4) {
+        int a = dice(i, 1) * 64 + dice(i, 2) / 16; int r = 900 + dice(i, 3) * dice(i, 4) / 52;
+        int x = keel_sin(a) * r / KEEL_ONE; int z = keel_cos(a) * r / KEEL_ONE - 1500;
+        if (place == FM_LIGHTHOUSE) { int dx = x - 5000; int dz = z + 9000; if (fm_away(dx, dz) > 19500 || fm_away(x - FM_TOWER_X, z - FM_TOWER_Z) < 2700) { continue; } }
+        if (fm_path(place, x, z) > 300 || fm_away(x, z) < 700) { continue; }
+        int y = fm_ground(place, x, z);
+        int green = fm_mix(0xC4F07A, 0x86CC62, dice(i, 5)); if (place == FM_DESERT) { green = 0xF0CE86; } if (place == FM_SNOW) { green = 0xD8C8A0; }
+        for (int k = 0; k < 5; k += 1) {
+            int b = k * 13107 + dice(i, k + 6) * 8; int h = 100 + dice(i, k + 14) / 9; int out = 30 + dice(i, k + 20) / 9;
+            int bx = x + keel_sin(b) * 26 / KEEL_ONE; int bz = z + keel_cos(b) * 26 / KEEL_ONE;
+            List<int> l = new List<int>();
+            l.push(bx); l.push(y - 20); l.push(bz); l.push(13); l.push(bx + keel_sin(b) * out / KEEL_ONE / 3); l.push(y + h * 6 / 10); l.push(bz + keel_cos(b) * out / KEEL_ONE / 3); l.push(10); l.push(bx + keel_sin(b) * out / KEEL_ONE); l.push(y + h); l.push(bz + keel_cos(b) * out / KEEL_ONE); l.push(0);
+            m.bar(l, 3, FM_DULL, fm_mix(green, 0xD5DE84, dice(i, k + 30) / 4));
+            m.lit_from_above();
+        }
+        if (i % 9 == 0 && place < FM_DESERT) {
+            int petal = 0xFFFFFF; if (i % 18 == 0) { petal = 0xF4C93B; } if (i % 27 == 0) { petal = 0xE88AB0; }
+            fm_post(m, x + 60, y, z, y + 210, 8, green, FM_DULL);
+            for (int k = 0; k < 5; k += 1) { m.blob(x + 60 + keel_sin(k * 13107) * 34 / KEEL_ONE, y + 222, z + keel_cos(k * 13107) * 34 / KEEL_ONE, 27, 10, 27, 4, FM_FELT, petal); }
+            m.blob(x + 60, y + 228, z, 17, 14, 17, 4, FM_FELT, 0xE8A020);
+        }
+    }
+    return m;
+}
+FmMould fm_stands(int place, int light) {
+    FmMould m = fm_mould();
+    if (place == FM_LIGHTHOUSE) {
+        fm_tower(m, light);
+        fm_house(m, 200, fm_ground(place, 200, -19000), -19000, light, 0x7A4038);
+        fm_fence(m, place);
+        for (int i = 0; i < 7; i += 1) { int x = -8200 + dice(i, 31) * 16; int z = -4500 - dice(i, 32) * 12; if (fm_path(place, x, z) > 0 || (z < -15500 && x > -4000)) { continue; } fm_rock(m, x, fm_ground(place, x, z) - 60, z, 260 + dice(i, 33) / 2, 230 + dice(i, 34) / 3, 0x8C8579, i); }
+    }
+    if (place == FM_MEADOW) {
+        fm_fence(m, place);
+        fm_house(m, 9500, fm_ground(place, 9500, -21000), -21000, light, 0xB4533C);
+        for (int i = 0; i < 26; i += 1) { int a = 20000 + i * 1000 + dice(i, 41); int r = 14000 + dice(i, 42) * 34; int x = keel_sin(a) * r / KEEL_ONE; int z = keel_cos(a) * r / KEEL_ONE; if (gf_size(x - 9500) < 4200 && z < -14000 && z > -26000) { continue; } fm_tree(m, x, fm_ground(place, x, z), z, 800 + dice(i, 43) / 2, i); }
+    }
+    if (place == FM_DESERT) {
+        for (int i = 0; i < 11; i += 1) { int a = 18000 + i * 2700 + dice(i, 51) * 2; int r = 8000 + dice(i, 52) * 26; int x = keel_sin(a) * r / KEEL_ONE; int z = keel_cos(a) * r / KEEL_ONE; fm_cactus(m, x, fm_ground(place, x, z), z, 700 + dice(i, 53) / 2); }
+        for (int i = 0; i < 6; i += 1) { int x = -60000 + i * 23000 + dice(i, 54) * 8; int z = -52000 - dice(i, 55) * 30; for (int k = 0; k < 4; k += 1) { fm_rock(m, x + dice(i, k) * 2, fm_ground(place, x, z) + k * 4200, z, 9000 - k * 1300, 4000, 0xB8623A - k * 0x040200, i * 4 + k); } }
+        for (int i = 0; i < 9; i += 1) { int x = -9000 + dice(i, 57) * 18; int z = -3000 - dice(i, 58) * 14; fm_rock(m, x, fm_ground(place, x, z) - 80, z, 250 + dice(i, 59) * 7 / 10, 220 + dice(i, 60) / 2, 0xA85F38, i); }
+    }
+    if (place == FM_SNOW) {
+        fm_house(m, 7000, fm_ground(place, 7000, -17000), -17000, light, 0xF2F6FB);
+        for (int i = 0; i < 60; i += 1) { int a = 16500 + i * 540 + dice(i, 61); int r = 13500 + dice(i, 62) * 46; int x = keel_sin(a) * r / KEEL_ONE; int z = keel_cos(a) * r / KEEL_ONE; if (gf_size(x - 7000) < 4200 && z < -10000 && z > -21000) { continue; } fm_pine(m, x, fm_ground(place, x, z), z, 800 + dice(i, 63) * 8 / 10, i); }
+    }
+    return m;
+}
+export void fm_place_shapes(int place, int light, FmWall wall) {
+    wall.shape(FM_K_GROUND, 900, fm_grounds(place));
+    if (place == FM_LIGHTHOUSE) { wall.shape(FM_K_CLIFF, 900, fm_cliff()); }
+    wall.shape(FM_K_STANDS, 900, fm_stands(place, light));
+    for (int half = 0; half < 4; half += 1) { wall.shape(FM_K_TUFTS + half, 60, fm_tufts(place, half)); }
+    FmMould lens = fm_mould();
+    lens.turned(0, 0, 0, fm_list("-560 0 -560 330 -380 470 -200 520 0 540 200 520 380 470 560 330 560 0"), 1000, 700, 24, FM_LIT, fm_plain(0xFFE2A0));
+    wall.shape(FM_K_LENS, 900, lens);
+}
+
+// ---- what moves by itself ----
+export KeelSea fm_sea() { return keel_sea(60).wave(9000, 17000, 520, 0).wave(15000, 9000, 260, 21000).wave(4000, 5200, 120, 9000); }
+export struct FmSpot { int x; int y; int z; }
+// Before the lit windows of the house there, and the middle of the tower's lamp.
+export FmSpot fm_home(int place) {
+    int x = 200; int z = -19000;
+    if (place == FM_MEADOW) { x = 9500; z = -21000; }
+    if (place == FM_SNOW) { x = 7000; z = -17000; }
+    return new FmSpot{x: x, y: fm_ground(place, x, z) + 1500, z: z + 2900};
+}
+export FmSpot fm_beacon() { return new FmSpot{x: FM_TOWER_X, y: fm_ground(FM_LIGHTHOUSE, FM_TOWER_X, FM_TOWER_Z) - 200 + FM_TOWER_LAMP + 350, z: FM_TOWER_Z}; }
+export void fm_place_puts(int place, int light, int weather, int ms, KeelSea sea, FmWall wall) {
+    int house_x = fm_home(place).x; int house_z = fm_home(place).z - 2900;
+    if (place != FM_DESERT) {
+        int y = fm_ground(place, house_x, house_z);
+        // Smoke from the chimney, blown along.
+        for (int i = 0; i < 9; i += 1) {
+            int age = (ms + i * 620) % 5580; int k = age * 1000 / 5580;
+            int faint = 70 * (1000 - k) / 1000 * fm_ramp(k, 0, 120) / 1000;
+            wall.puff((house_x + 1500 + k * k / 1000 * 26 / 10 + keel_sin(ms * 9 + i * 9000) * k / 9 / KEEL_ONE) * FM_MM, (y + 5100 + k * 3) * FM_MM, (house_z - 300) * FM_MM, (320 + k * 11 / 10) * FM_MM, (faint << 24) | 0xC9CDD2);
+        }
+        if (light != FM_DAY) { wall.lamp(house_x * FM_MM, (y + 1500) * FM_MM, (house_z + 2900) * FM_MM, 6500, 0x7A4418); }
+    }
+    if (place == FM_SNOW && weather == FM_RAIN) {
+        // It snows there, each flake going round a column of its own.
+        for (int i = 0; i < 260; i += 1) {
+            int fall = (ms * (700 + dice(i, 71) / 3) / 1000 + dice(i, 72) * 6) % 6000;
+            int x = (dice(i, 73) - 512) * 14 + keel_sin(ms * 14 + i * 5000) * 160 / KEEL_ONE; int z = 3800 - dice(i, 74) * 12;
+            wall.puff(x * FM_MM, (6000 - fall) * FM_MM, z * FM_MM, (13 + dice(i, 75) / 70) * FM_MM, 0xE0FFFFFF - 0x100000000);
+        }
+    }
+    if (place != FM_LIGHTHOUSE) { return; }
+    sea.at(ms * 60 / 1000);
+    wall.on_sea(sea);
+    int up = fm_beacon().y;
+    int turn = ms % FM_TURN_MS * 65536 / FM_TURN_MS;
+    wall.put(FM_K_LENS, fm_frame(FM_TOWER_X * FM_MM, up * FM_MM, FM_TOWER_Z * FM_MM, turn));
+    if (light == FM_DAY) { return; }
+    wall.lamp(FM_TOWER_X * FM_MM, up * FM_MM, FM_TOWER_Z * FM_MM, 6000, 0x6E5C3A);
+    int thick = 80; if (weather == FM_FOG) { thick = 110; } if (weather == FM_CLEAR) { thick = 52; }
+    for (int e = 0; e < 2; e += 1) {
+        int sx = keel_sin(turn + e * 32768); int sz = keel_cos(turn + e * 32768);
+        // Light that goes round with it, over the grass and along the beam itself.
+        for (int i = 0; i < 2; i += 1) { int r = 4500 + i * 9500; wall.lamp((FM_TOWER_X + sx * r / KEEL_ONE) * FM_MM, (up - r * 16 / 100) * FM_MM, (FM_TOWER_Z + sz * r / KEEL_ONE) * FM_MM, 10500, 0x6E6A58 - i * 0x1C1A14); }
+        for (int i = 0; i < 34; i += 1) {
+            int r = 900 + i * 700 + i * i * 34;
+            int faint = thick * (38 - i) / 38;
+            wall.puff((FM_TOWER_X + sx * r / KEEL_ONE) * FM_MM, (up - r * 5 / 100) * FM_MM, (FM_TOWER_Z + sz * r / KEEL_ONE) * FM_MM, (430 + r * 7 / 100) * FM_MM, (faint << 24) | 0xFFF0C4);
+        }
+    }
+}
+// The weather as the shared renderer's KeelWeather has it, in the order of its web/scene.js, in thousandths.
+export List<int> fm_sky(int place, int light, int weather) {
+    string how = "-450 700 550 3000 2800 2450 330 0 0 0 0 1000 0 0 0 130 150 90 90 1000 50 1080 0 0 1000 -10000000 3000 0 1000";
+    if (light == FM_SUNSET) { how = "-600 170 780 3300 1900 1000 450 0 250 300 0 1000 0 0 0 130 100 80 130 1050 90 1100 0 0 1000 -10000000 3000 0 1000"; }
+    if (light == FM_NIGHT) { how = "-420 600 680 360 640 1250 260 0 0 0 0 200 6 14 34 40 66 120 90 1500 60 1080 0 0 1000 -10000000 3000 0 1000"; }
+    List<int> l = fm_list(how);
+    if (weather == FM_RAIN) { l[6] = 900; l[7] = 700; l[23] = 1000; for (int i = 3; i < 6; i += 1) { l[i] = l[i] / 3; } l[18] = 500; if (light == FM_NIGHT) { for (int i = 3; i < 6; i += 1) { l[i] = l[i] * 3 / 2; } } }
+    if (weather == FM_FOG) { l[6] = 800; l[18] = 9000; for (int i = 3; i < 6; i += 1) { l[i] = l[i] * 2 / 3; } }
+    if (place == FM_SNOW) { l[23] = 0; }
+    if (place == FM_DESERT) { l[8] = l[8] + 200; l[15] = l[15] * 8 / 5; }
+    if (place == FM_SNOW && light != FM_NIGHT) { l[15] = 420; l[16] = 450; l[17] = 500; l[19] = l[19] * 85 / 100; }
+    return l;
+}

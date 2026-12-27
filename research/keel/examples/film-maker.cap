@@ -1,0 +1,13 @@
+// uses: film-maker
+// A script made into a film: it is read, written out as text, and read back from it.
+int main() {
+    string script = "EXT. LIGHTHOUSE - NIGHT\n\nWICK the wombat waves.\n\nWICK\n(happily)\nGood evening!\n";
+    FmFilm film = fm_told(taint(script)).film();
+    List<string> lines = mk_cut(film.text(), 10);
+    for (int i = 0; i < lines.len(); i += 1) { println(lines[i]); }
+    println($"{film.shot_count()} shots, {film.long()} ms; the second says: " + script.slice(film.line_begins(1), film.line_ends(1)));
+    if (let _again = fm_film_from(taint(film.text() + "line 2 Good evening!\n"))) { println("it reads back"); } else { return 1; }
+    if (let _bad = fm_film_from(taint("keel-film-1\nscene moon night clear\nshot 1 wide still 20 0 stands calm quiet\n"))) { return 1; }
+    println("and a film on the moon, which there is not, is refused");
+    return 0;
+}

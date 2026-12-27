@@ -1,0 +1,163 @@
+// Checks the film maker: that a film reads back as it was written, that nothing else is taken for one, that whatever anybody types is a film that can be shown, that whoever a
+// shot is about can be seen in it, and that nobody moves by leaps. Then it says what some scripts came to, for web/same.js to do again in WebAssembly.
+struct Dice { int at_; }
+int c_any(Dice d, int most) { d.at_ = gf_mixed(d.at_, 77); return (d.at_ & 0x3FFFFFFF) % most; }
+void c_says(bool good, string what, List<int> bad) { if (good) { println("PASS: " + what); } else { println("FAIL: " + what); bad.push(1); } }
+// The film with its names and lines, as the page puts them together.
+string c_whole(FmFilm f, string from) {
+    string t = f.text();
+    for (int m = 0; m < f.cast_count(); m += 1) { if (f.name_ends(m) > 0) { t = t + $"name {m + 1} " + from.slice(f.name_begins(m), f.name_ends(m)) + "\n"; } }
+    for (int i = 0; i < f.shot_count(); i += 1) { if (f.shot(i, FS_SPEAKS) == 1) { t = t + $"line {i + 1} " + from.slice(f.line_begins(i), f.line_ends(i)) + "\n"; } }
+    return t;
+}
+bool c_reads_back(FmFilm f, string from) {
+    string t = c_whole(f, from);
+    if (let g = fm_film_from(taint(t))) { return c_whole(g, t) == t && g.long() == f.long(); }
+    println(t);
+    return false;
+}
+bool c_no_film(string t) { if (let _f = fm_film_from(taint(t))) { return false; } return true; }
+int c_mark(FmFilm f, int each) {
+    KeelSea sea = fm_sea(); FmWall w = fm_wall(); int m = 7;
+    for (int ms = 0; ms < f.long(); ms += each) { fm_film_puts(f, ms, sea, w); List<int> l = w.all(); for (int i = 0; i < l.len(); i += 1) { m = gf_mixed(m, l[i]); } }
+    return m & 0xFFFFFFFF;
+}
+const string C_ONE = "EXT. LIGHTHOUSE - NIGHT - RAIN\n\nWICK, a wombat in a yellow raincoat, walks up the path with a lantern.\n\nWICK\n(worried)\nIs anybody out there?\n";
+const string C_TWO = "INT. MEADOW - DAY\nWide shot of the farm.\nCLOSE ON PIP, a penguin.\n\nPIP\n(happily, waving)\nHello! What a beautiful morning it is.\nWICK\nIt always is, somewhere.\n\nBoth jump. Wick points. Pip shakes. CUT TO:\n\nEXT. SNOW - NIGHT\n\nPip looks around, afraid. Wick runs in and turns. Pip nods. They both dance. Wick sleeps. Pip leaves.\n";
+const string C_THREE = "A penguin called Pip dances in the snow at sunset. Then a wombat in a blue coat arrives and they both laugh. \"Good night!\" says Pip.";
+
+// Where somebody's head is in the picture, in thousandths of half its height: across, up; or how far behind the eye it is.
+bool c_in_view(FmFilm f, int shot, int ms) {
+    int who = f.shot(shot, FS_WHO);
+    if (who == 0) { return true; }
+    bool good = true;
+    for (int m = 0; m < f.cast_count(); m += 1) {
+        if (who != FM_EVERYBODY && who != m + 1) { continue; }
+        FmActor a = fm_acts(f, shot, m, ms);
+        if (!a.there) { println($"  shot {shot + 1}: nobody there"); return false; }
+        FmWall w = fm_wall(); fm_film_puts(f, f.begins(shot) + ms, fm_sea(), w);
+        List<int> l = w.all();
+        int y = fm_ground(f.scene(f.shot(shot, FS_SCENE), 0), a.x, a.z) + 700;
+        int dx = a.x * FM_MM - l[1]; int dy = y * FM_MM - l[2]; int dz = a.z * FM_MM - l[3];
+        int across = (dx * (l[4] / 1024) + dy * (l[5] / 1024) + dz * (l[6] / 1024)) / KEEL_ONE; int up = (dx * (l[7] / 1024) + dy * (l[8] / 1024) + dz * (l[9] / 1024)) / KEEL_ONE;
+        int ahead = (dx * (l[10] / 1024) + dy * (l[11] / 1024) + dz * (l[12] / 1024)) / KEEL_ONE;
+        if (ahead < 8000 || gf_size(across * l[13] / ahead) > 1650 || gf_size(up * l[13] / ahead) > 900) { println($"  shot {shot + 1} at {ms}: {across * l[13] / gf_most(ahead, 1)} {up * l[13] / gf_most(ahead, 1)}, {ahead / 16} mm off"); good = false; }
+    }
+    return good;
+}
+// The most that anybody's place, way or pose changes in a sixtieth of a second within a shot.
+bool c_smooth(FmFilm f) {
+    bool good = true;
+    for (int shot = 0; shot < f.shot_count(); shot += 1) { for (int m = 0; m < f.cast_count(); m += 1) {
+        FmActor was = fm_acts(f, shot, m, 0);
+        for (int ms = 16; ms < f.shot(shot, FS_TENTHS) * 100; ms += 16) {
+            FmActor a = fm_acts(f, shot, m, ms);
+            if (a.there != was.there) { println($"  shot {shot + 1}: comes or goes"); return false; }
+            int turned = gf_size(a.yaw - was.yaw) % 65536; turned = gf_least(turned, 65536 - turned);
+            if (gf_size(a.x - was.x) + gf_size(a.z - was.z) > 60 || turned > 2600) { println($"  shot {shot + 1} at {ms}: moves {a.x - was.x} {a.z - was.z}, turns {turned}"); good = false; }
+            for (int i = 0; i < FP_ALL; i += 1) {
+                int most = 1500; if (i == FP_LIFT || i == FP_COAT || i == FP_LEFT_LEG + 1 || i == FP_RIGHT_LEG + 1) { most = 60 * FM_MM; } if (i == FP_TALL) { most = 60; } if (i == FP_LEFT_LEG || i == FP_RIGHT_LEG) { most = 2200; } if (i == FP_OPEN || i == FP_ROUND || i == FP_LID) { most = 400; }
+                if (gf_size(a.pose[i] - was.pose[i]) > most) { println($"  shot {shot + 1} at {ms}: number {i} goes from {was.pose[i]} to {a.pose[i]}"); good = false; }
+            }
+            was = a;
+            if (!good) { return false; }
+        }
+    } }
+    return good;
+}
+bool c_can_be_shown(FmFilm f, string from, Dice d) {
+    if (f.shot_count() < 1 || f.long() < 800) { return false; }
+    for (int i = 0; i < f.shot_count(); i += 1) { if (f.line_ends(i) > from.len() || f.line_begins(i) > f.line_ends(i)) { return false; } }
+    KeelSea sea = fm_sea(); FmWall w = fm_wall();
+    fm_film_puts(f, c_any(d, f.long()), sea, w); 
+    return w.all().len() > 14 && c_reads_back(f, from);
+}
+// Every act, feeling and place as a desktop's background: no leap from one of its pictures to the next, nor from the last to the first, and a list that is within what a list may say.
+void c_backdrops(List<string> scripts, List<int> bad) {
+    bool good = true; int many = 0; int most_ = 0;
+    for (int n = 0; n < 14 * 3; n += 1) {
+        FmFilm f = fm_film(); int _s = f.add_scene(n % FM_PLACES, n % FM_LIGHTS, n / 3 % FM_WEATHERS);
+        for (int m = 0; m <= n % 4; m += 1) { int _m = f.add_cast((m + n) % FM_KINDS, m, (n + m) % 2); }
+        int _i = f.add_shot(0, FM_CLOSE, FM_PAN, 30, FM_EVERYBODY, n / 3, n % 7);
+        if (let b = fm_backdrop(f)) {
+            many += 1;
+            FbCut c = b.where();
+            if (c.wide < 100 || c.tall < 100 || c.tall > FB_HIGH || gf_size(c.middle) > 1080 || c.foot < 0 || b.wide() * FB_ACROSS > 4400 || b.tall() * FB_DOWN > 4400) { good = false; println($"  {n}: {c.middle} {c.foot} {c.wide} {c.tall}"); }
+            most_ = gf_most(most_, b.wide() * b.tall() * FB_FRAMES + FB_WIDE * FB_HIGH * FB_FINE * FB_FINE / 4);
+            for (int m = 0; m < b.film().cast_count(); m += 1) {
+                // How much each number changes in a tenth of a second at most, but across the seam, and across the seam.
+                FmActor was = fm_backdrop_acts(b, m, 0); FmActor first = was; List<int> usual = new List<int>(FP_ALL + 1, 0);
+                for (int i = 1; i <= FB_FRAMES; i += 1) {
+                    FmActor a = first; if (i < FB_FRAMES) { a = fm_backdrop_acts(b, m, i); }
+                    for (int k = 0; k <= FP_ALL; k += 1) {
+                        int go = 0; if (k < FP_ALL) { go = gf_size(a.pose[k] - was.pose[k]); } else { go = gf_size(a.yaw - was.yaw) % 65536; go = gf_least(go, 65536 - go); }
+                        if (i < FB_FRAMES) { usual[k] = gf_most(usual[k], go); } else if (go > gf_most(usual[k], 60) * 5 / 4) { good = false; println($"  {n}, member {m + 1}: number {k} leaps by {go}, and by {usual[k]} at most before"); }
+                    }
+                    was = a;
+                }
+            }
+        } else { good = false; }
+    }
+    c_says(good && most_ <= 12000000, $"{many} backgrounds go round with no leap where they meet, and hold {most_} dots at most of 12000000", bad);
+    bool plain = true;
+    for (int i = 0; i < scripts.len(); i += 1) { if (let b = fm_backdrop(fm_told(taint(scripts[i])).film())) { string t = b.text(); if (t.len() > 400) { plain = false; } } else { plain = false; } }
+    if (let _b = fm_backdrop(fm_told(taint("The sea.")).film())) { plain = false; }
+    c_says(plain, "every script here has a background, and a place with nobody in it has none", bad);
+}
+int main() {
+    List<int> bad = new List<int>(); Dice d = new Dice{at_: 5};
+    List<string> three = new List<string>(); three.push(C_ONE); three.push(C_TWO); three.push(C_THREE);
+    bool back = true; bool seen = true; bool smooth = true;
+    for (int k = 0; k < 3; k += 1) {
+        FmFilm f = fm_told(taint(three[k])).film();
+        if (!c_reads_back(f, three[k])) { back = false; }
+        for (int i = 0; i < f.shot_count(); i += 1) { int long = f.shot(i, FS_TENTHS) * 100; for (int t = 0; t < 3; t += 1) { if (!c_in_view(f, i, long * (t * 45 + 5) / 100)) { seen = false; } } }
+        if (!c_smooth(f)) { smooth = false; }
+    }
+    c_says(back, "a film from a script reads back as it was written", bad);
+    c_says(seen, "whoever a shot is about is in the picture, at its beginning, middle and end", bad);
+    c_says(smooth, "nobody leaps or snaps between two pictures of a shot", bad);
+    // The first script, word for word as the plan promises it.
+    FmFilm one = fm_told(taint(C_ONE)).film();
+    c_says(one.shot_count() == 2 && one.long() == 7000 && one.member(0, 0) == FM_WOMBAT && one.member(0, 2) == 1 && one.shot(0, FS_ACT) == FM_WALK && one.shot(1, FS_SIZE) == FM_CLOSE && one.shot(1, FS_FEELS) == FM_WORRIED && C_ONE.slice(one.line_begins(1), one.line_ends(1)) == "Is anybody out there?", "four lines of script are seven seconds of film: two shots, a wombat with a lantern, a worried line", bad);
+    string other = "EXT. DESERT - DAY\n\nWICK, a penguin in a blue scarf, runs in.\n\nWICK\n(angrily)\nWho took my hat?\n";
+    FmFilm two = fm_told(taint(other)).film();
+    c_says(two.scene(0, 0) == FM_DESERT && two.member(0, 0) == FM_PENGUIN && two.shot(0, FS_ACT) == FM_RUN && two.shot(1, FS_FEELS) == FM_ANGRY && c_mark(one, 500) != c_mark(two, 500), "other words are another film", bad);
+    FmFilm pair = fm_told(taint("A penguin in a red scarf dances in the snow at sunset with a wombat in a blue coat.")).film();
+    c_says(pair.cast_count() == 2 && pair.member(0, 0) == FM_PENGUIN && pair.member(0, 1) == 1 && pair.member(1, 0) == FM_WOMBAT && pair.member(1, 1) == 2 && pair.shot(0, FS_WHO) == FM_EVERYBODY && pair.shot(0, FS_ACT) == FM_DANCE, "one who dances with another has company, and each wears their own colour", bad);
+    c_backdrops(three, bad);
+    // Spoiled, a letter at a time.
+    string good = c_whole(one, C_ONE); bool exact = true; int taken = 0;
+    List<string> with = new List<string>(); with.push("9"); with.push(" "); with.push("\n"); with.push("a"); with.push("<"); with.push("-"); with.push("");
+    for (int k = 0; k < with.len(); k += 1) { for (int i = 0; i < good.len(); i += 1) {
+        string t = good.slice(0, i) + with[k] + good.slice(i + 1, good.len());
+        if (let f = fm_film_from(taint(t))) { taken += 1; if (c_whole(f, t) != t) { exact = false; println("  taken for a film:\n" + t); } }
+    } }
+    c_says(exact && taken > 100, $"a film spoiled in one letter is refused, or says exactly what is written ({taken} of {with.len() * good.len()} were still films)", bad);
+    string many = "keel-film-1\nscene meadow day clear\ncast wombat red plain\n"; for (int i = 0; i < 49; i += 1) { many = many + "shot 1 wide still 20 1 stands calm quiet\n"; }
+    c_says(c_no_film("") && c_no_film("keel-film-1\n") && c_no_film("<script>") && c_no_film(many) && c_no_film(good + good) && c_no_film(good.slice(0, good.len() - 1)) && c_no_film("keel-film-1\nscene meadow day clear\nshot 1 wide still 20 1 stands calm quiet\n")
+        && c_no_film("keel-film-1\nscene meadow day clear\nshot 1 wide still 20 0 stands calm says\nline 1 Hello\n") && c_no_film("keel-film-1\nscene meadow day clear\nshot 1 wide still 999999999999 0 stands calm quiet\n"), "what is too long, cut short, or about somebody who is not in it is no film", bad);
+    // Words in any order, with all that a script has between them.
+    List<string> w = mk_cut("wick pip WICK PIP Mabel wombat penguin walks runs waves jumps dances laughs sleeps leaves turns looks nods shakes points and both they he another called red blue scarf coat happy sad angry close wide pan orbit lighthouse desert snow meadow night day rain fog lantern EXT. INT. the of robot <b> 9999 \"", ' ');
+    string gaps = "  \n.,:!()\n"; bool all_ = true; int shots = 0;
+    for (int i = 0; i < 700; i += 1) {
+        string t = "";
+        for (int n = c_any(d, 60); n >= 0; n -= 1) { int g = c_any(d, gaps.len()); t = t + w[c_any(d, w.len())] + gaps.slice(g, g + 1); if (c_any(d, 3) > 0) { t = t + " "; } }
+        FmFilm f = fm_told(taint(t)).film(); shots += f.shot_count();
+        if (!c_can_be_shown(f, t, d)) { all_ = false; println("  " + t); break; }
+    }
+    c_says(all_, $"700 scripts of words in any order are films that can be shown ({shots} shots)", bad);
+    string deep = ""; for (int i = 0; i < 9000; i += 1) { deep = deep + "WICK\n("; }
+    c_says(c_can_be_shown(fm_told(taint(deep)).film(), deep, d) && c_can_be_shown(fm_told(taint("\n\n\n")).film(), "\n\n\n", d), "a script of fifty thousand letters, and one of none, are still films", bad);
+    // Whatever is changed by hand is within its limits, and reads back.
+    bool held = true; FmFilm f = fm_told(taint(C_TWO)).film(); int took = 0;
+    for (int i = 0; i < 4000; i += 1) {
+        int a = c_any(d, 60) - 5; int b = c_any(d, 12) - 2; int v = c_any(d, 200) - 20; int what = c_any(d, 40); bool did = false;
+        if (what == 0) { did = f.shot_count() > 6 && f.drop(a); } else if (what < 28) { did = f.set_shot(a % 20, b, v % 20); } else if (what < 34) { did = f.set_cast(a % 5, b % 4, v % 12); } else { did = f.set_scene(a % 5, b % 4, v % 5); }
+        if (did) { took += 1; if (i % 7 == 0 && !c_reads_back(f, C_TWO)) { held = false; break; } }
+    }
+    c_says(held && took > 300, $"4000 changes by hand, {took} of them possible, leave a film", bad);
+    for (int k = 0; k < 3; k += 1) { FmFilm g = fm_told(taint(three[k])).film(); println($"SAME {g.shot_count()} {g.long()} {c_mark(g, 370)}"); }
+    if (bad.len() > 0) { return 1; }
+    return 0;
+}

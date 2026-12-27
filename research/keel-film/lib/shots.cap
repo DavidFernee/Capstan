@@ -1,0 +1,72 @@
+// Keel film: shots. A whole film as the shared renderer's pictures: which scene it is, who is there, and where the camera is.
+//
+//     fm_film_shapes(f, scene, wall);                       // once for each scene
+//     fm_film_puts(f, ms, sea, wall);                       // one picture, at that time from the beginning
+export const int FM_FIRST = 1000;                   // the cast's shapes, from here
+export struct FmView { int ex; int ey; int ez; int ax; int ay; int az; int lens; }
+
+export void fm_film_shapes(FmFilm f, int scene, FmWall wall) {
+    fm_place_shapes(f.scene(scene, 0), f.scene(scene, 1), wall);
+    for (int m = 0; m < f.cast_count(); m += 1) { fm_cast_shapes(f.member(m, 0), f.colour(m), f.member(m, 2) == 1, FM_FIRST + m * FK_ALL, wall); }
+}
+
+// ---- the camera ----
+int fm_head(int kind) { if (kind == FM_PENGUIN) { return 660; } return 740; }
+FmView fm_sees(FmFilm f, int shot, int ms) {
+    int long = f.shot(shot, FS_TENTHS) * 100; int size = f.shot(shot, FS_SIZE); int move = f.shot(shot, FS_MOVE); int who = f.shot(shot, FS_WHO); int place = f.scene(f.shot(shot, FS_SCENE), 0);
+    int k = fm_ramp(ms, -long / 3, long + long / 3);
+    // Whom it looks at: one of them at their mark, or the middle of all.
+    int tx = 0; int head = 700; int side = 1; if (shot % 2 == 1) { side = -1; }
+    if (who > 0 && who <= f.cast_count()) { tx = fm_mark(f, shot, who - 1); head = fm_head(f.member(who - 1, 0)); if (tx > 0) { side = -1; } if (tx < 0) { side = 1; } }
+    int far = 5200; int lens = 1950; int yaw = side * 1500; int up = 620; int look = head + 60; int off = 0;
+    if (size == FM_WIDE) {
+        // Low and wide, with room for what stands behind. The tower is to the right.
+        far = 3800; yaw = -2300; up = 520; look = 1000; off = 700;
+        if (place == FM_LIGHTHOUSE) { far = 4100; lens = 1500; look = 1650; off = 1350; }
+        if (who == 0) { far = 9000; up = 1500; look = 2600; lens = 1500; }
+    }
+    if (size == FM_MEDIUM) { far = 3300; lens = 2900; yaw = side * 3100; up = head - 60; look = head - 200; off = side * 190; if (who == FM_EVERYBODY) { far = 4300; off = 0; } }
+    if (size == FM_CLOSE) { far = 2500; lens = 5200; yaw = side * 3700; up = head + 20; look = head - 15; off = side * 100; if (who == FM_EVERYBODY) { far = 3700; off = 0; } }
+    if (move == FM_PUSH) { far = far * (1130 - k * 26 / 100) / 1000; }
+    if (move == FM_PULL) { far = far * (870 + k * 34 / 100) / 1000; }
+    if (move == FM_ORBIT) { yaw += (k - 500) * 11; }
+    if (move == FM_PAN) { off += (k - 500) * far / 2600; }
+    // It breathes a little, as one held by hand does.
+    int clock = f.begins(shot) + ms;
+    int ex = tx + keel_sin(yaw) * far / KEEL_ONE + keel_sin(clock * 9) * 9 / KEEL_ONE; int ez = keel_cos(yaw) * far / KEEL_ONE;
+    int here = fm_ground(place, tx, 0);
+    int ey = gf_most(here + up + keel_sin(clock * 7 + 9000) * 7 / KEEL_ONE, fm_ground(place, ex, ez) + 260);
+    return new FmView{ex: ex, ey: ey, ez: ez, ax: tx + off * keel_cos(yaw) / KEEL_ONE, ay: here + look, az: -off * keel_sin(yaw) / KEEL_ONE, lens: lens};
+}
+int fm_long_of(int a, int b, int c) { return gf_most(gf_root(a * a + b * b + c * c), 1); }
+export void fm_aims(FmView v, FmWall wall) {
+    int dx = v.ax - v.ex; int dy = v.ay - v.ey; int dz = v.az - v.ez; int l = fm_long_of(dx, dy, dz);
+    int fx = dx * KEEL_ONE / l; int fy = dy * KEEL_ONE / l; int fz = dz * KEEL_ONE / l;
+    int flat = gf_most(gf_root(fx * fx + fz * fz), 1);
+    int rx = -fz * KEEL_ONE / flat; int rz = fx * KEEL_ONE / flat;
+    List<int> a = new List<int>();
+    a.push(rx); a.push(0); a.push(rz);
+    a.push(-rz * fy / KEEL_ONE); a.push((rz * fx - rx * fz) / KEEL_ONE); a.push(rx * fy / KEEL_ONE);
+    a.push(fx); a.push(fy); a.push(fz);
+    wall.looks(v.ex * FM_MM, v.ey * FM_MM, v.ez * FM_MM, a, v.lens);
+}
+
+export void fm_film_puts(FmFilm f, int ms, KeelSea sea, FmWall wall) {
+    int time_ = gf_within(ms, 0, gf_most(f.long() - 1, 0));
+    int shot = f.at_time(time_); int t = time_ - f.begins(shot); int s = f.shot(shot, FS_SCENE);
+    int place = f.scene(s, 0); int light = f.scene(s, 1);
+    wall.clear();
+    fm_aims(fm_sees(f, shot, t), wall);
+    for (int m = 0; m < f.cast_count(); m += 1) {
+        FmActor a = fm_acts(f, shot, m, t);
+        if (!a.there) { continue; }
+        // A soft light on faces when it is dark, from beside the camera, as on any film's set.
+        if (light == FM_NIGHT) { wall.lamp((a.x + 750) * FM_MM, (fm_ground(place, a.x, a.z) + 1350) * FM_MM, (a.z + 1250) * FM_MM, 2300, 0x54503F); }
+        FmFrame stand = fm_frame(a.x * FM_MM, fm_ground(place, a.x, a.z) * FM_MM, a.z * FM_MM, a.yaw);
+        FmFrame? flame = fm_puts(wall, f.member(m, 0), FM_FIRST + m * FK_ALL, stand, a.pose, f.member(m, 2) == 1, a.swing);
+        if (let at_ = flame) { if (light != FM_DAY) { int flick = 3100 + keel_sin(time_ * 65536 / 390) * 90 / KEEL_ONE + keel_sin(time_ * 65536 / 910) * 130 / KEEL_ONE; wall.lamp(at_.x, at_.y, at_.z, flick, 0xFFB45E); } }
+    }
+    fm_place_puts(place, light, f.scene(s, 2), time_ + 5200, sea, wall);
+}
+// How much of the picture shows: it comes up out of the dark, and goes back into it.
+export int fm_shows(FmFilm f, int ms) { return fm_ramp(ms, 0, 450) * (1000 - fm_ramp(ms, f.long() - 500, f.long() - 40)) / 1000; }
