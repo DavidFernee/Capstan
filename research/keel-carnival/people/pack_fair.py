@@ -28,6 +28,9 @@ def front(b, keep=2):
     """The same file with its smallest sizes only."""
     n = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + n]); at = 8 + n; v, t = h['corners'], h['triangles']; k = len(v) - keep; put = max(v[k:]); tri = sum(t[k:]) * 6; whole = at + max(v) * h['stride']; h['corners'] = [0] * k + v[k:]; h['triangles'] = [0] * k + t[k:]; head = json.dumps(h, separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)
     return b'KLP1' + struct.pack('<I', len(head)) + head + b[at:at + put * h['stride']] + b[whole:whole + tri], h
+def in_skirt(b):
+    """Whether cloth hangs between the legs from front to back, a little above the knee."""
+    n = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + n]); v = np.frombuffer(b, np.uint8, h['corners'][0] * h['stride'], 8 + n).reshape(-1, h['stride']); p = v[:, :6].copy().view('<i2') / 16; at = p[((v[:, 6] & 127) == 0) & (abs(p[:, 1] - .34 * h['tall']) < .02 * h['tall']) & (abs(p[:, 2]) < 12), 0]; return bool(len(at) and np.ptp(at) > 180)
 def picture(path, side): i = Image.open(path).convert('RGBA'); i = i.resize((side, side), Image.BOX) if i.width != side else i; o = io.BytesIO(); i.save(o, 'WEBP', quality=80, method=5, exact=True); return o.getvalue()
 def main(people, ways, list_, page):
     index, blobs, bones, at = dict(people=[], poses=[]), [], [], 0
@@ -37,7 +40,7 @@ def main(people, ways, list_, page):
         v = line.split()
         if not v or not (people / f'{v[0]}.klp').exists(): continue
         n = v[0]; whole = (people / f'{n}.klp').read_bytes(); small, h = front(whole); poses, stride, hold, comes = told(ways / f'{n}.kfg'); index['poses'] = [p for p, _ in poses]; bones += [bones_of(m) for _, m in poses]
-        index['people'].append(dict(of=n, tall=round(h['tall'] / 1000, 3), stride=stride, hold=hold, comes=comes, works=len(v) > 4, at=put(small), n=len(small))); shape = gzip.compress(whole, 9, mtime=0); k = len(index['people']) - 1
+        index['people'].append(dict(of=n, tall=round(h['tall'] / 1000, 3), stride=stride, hold=hold, comes=comes, works=len(v) > 4, skirt=in_skirt(whole), at=put(small), n=len(small))); shape = gzip.compress(whole, 9, mtime=0); k = len(index['people']) - 1
         for name, side in (('who', 1024), ('small', 512)): l = [shape, picture(people / f'{n}.webp', side), picture(people / f'{n}-slope.webp', side // 2)]; (page / f'{name}_{k}.bin').write_bytes(struct.pack('<3I', *map(len, l)) + b''.join(l))
         print(n, len(poses), 'poses', stride, len(small), [len(x) for x in l], flush=True)
     b = np.array(bones); b[..., :3] *= 16384; b[..., 3] *= 8192; b = np.round(b).clip(-32768, 32767).astype(np.int16).reshape(len(index['people']), -1); b[1:] -= b[:1].copy(); b = b.astype('<i2').view(np.uint8).reshape(-1, 2); index['bones'] = put(b[:, 0].tobytes() + b[:, 1].tobytes())          # everybody's as how they differ from the first's, all low bytes and then all high ones: a third of the size once packed
