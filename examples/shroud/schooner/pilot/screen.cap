@@ -36,6 +36,7 @@ export struct Screen {
     List<Spot> spots;
     int lo;                                 // spots are cut off above and below these
     int hi;
+    Rect? part;                             // the only part of the layer that is wanted, in dots, or all of it
     List<Pixmap> prints;                    // the four harbours, small; then the person's own picture
     List<Pixmap> photos;                    // three more photographs, or none
     List<Pixmap> emblems;                   // the programs' objects in a row, at three sizes; or none
@@ -43,8 +44,14 @@ export struct Screen {
 
     void start(int w, int h) {
         Pixmap pm = new Pixmap{w: w * DOTS, h: h * DOTS, px: self.dots};
-        for (int i = 0; i < w * h * DOTS * DOTS; i += 1) { self.dots[i] = 0; }
         self.p = new Pen{cv: new_canvas(pm), fonts: self.fonts};
+        if (let only = self.part) { self.p.cv.push_clip(only); }
+        Rect c = self.p.cv.clip();
+        Tainted int right = c.right(); Tainted int foot = c.bottom();
+        for (Tainted int yy = c.y; yy < foot; yy += 1) {
+            Tainted int row = yy * pm.w;
+            for (Tainted int xx = c.x; xx < right; xx += 1) { self.dots[row + xx] = 0; }
+        }
         self.spots = new List<Spot>();
         self.whole();
     }
