@@ -150,6 +150,15 @@ def cloth_of(c, all_, cell=3., thick=6.):
     e = np.sort(np.concatenate([o['f'][:, [0, 1]], o['f'][:, [1, 2]], o['f'][:, [2, 0]]]), axis=1); u, k = np.unique(e, axis=0, return_counts=True); a, b = u[k == 1].T; N = len(o['p']); near = coo_matrix((np.ones(len(a) * 2), (np.r_[a, b], np.r_[b, a])), (N, N)).tocsr(); many = np.asarray(near.sum(1)).ravel(); e = np.flatnonzero(many)
     for _ in range(50): o['p'][e] += ((near @ o['p'])[e] / many[e][:, None] - o['p'][e]) * .6
     o['n'] = slopes(o['p'], o['f']); return o
+def rounded(p, f, n, on, wide=44., most=6.5):
+    """What is worn over a bust is held round by what is under it, a bra always being worn. Cloth let fall from one point there would stand out as a tent does from its pole: taken over `wide` mm, no place of the
+    corners `on` stands more than `most` mm proud of the cloth about it. Gives where they go."""
+    k = np.flatnonzero(on)
+    if len(k) < 40: return p
+    a = np.zeros(len(p)); g = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1); [np.add.at(a, f[:, j], g) for j in range(3)]; a, x, N = a[k] + 1e-6, p[k].copy(), n[k]; tree = cKDTree(x); m = tree.sparse_distance_matrix(tree, wide * 2, output_type='coo_matrix'); a_, b_, d = m.row, m.col, m.data
+    weigh = lambda by, also=1.: coo_matrix((np.exp(-d * d / by ** 2) * a[b_] * also, (a_, b_)), m.shape).tocsr(); w, near = weigh(wide, (N[a_] * N[b_]).sum(1) > .1), weigh(wide * .5); each, all_ = np.asarray(w.sum(1)), np.asarray(near.sum(1)).ravel(); first = None
+    for _ in range(40): h = ((x - w @ x / each) * N).sum(1); first = h.max() if first is None else first; go = near @ (h - most).clip(0) / all_; x -= N * go[:, None]
+    say('rounded', len(k), 'corners: stood', round(float(first), 1), 'mm proud, now', round(float(h.max()), 1), 'moved', round(float(np.linalg.norm(x - p[k], axis=1).max()), 1)); o = p.copy(); o[k] = x; return o
 def halved(c):
     """Each triangle as four, so that what is long and plain can bend."""
     f, N = c['f'], len(c['p']); e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1); u, back = np.unique(e, axis=0, return_inverse=True); a, b, d = back.reshape(3, -1) + N; o = {k: np.concatenate([v, (v[u[:, 0]] + v[u[:, 1]]) / 2 if k in ('p', 'n', 'rgb') else v[u[:, 0]]]) for k, v in c.items() if isinstance(v, np.ndarray) and k != 'f'}
@@ -197,14 +206,20 @@ def hung(c, on, skin, m, gap=6.):
     g = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1); u, sides = np.unique(g, axis=0, return_counts=True); edge = np.unique(u[sides == 1]); edge = edge[(high[edge] < 170) & (arm[edge] < .5) & (np.abs(x[edge, 2] - np.median(x[:, 2])) < 190)]
     if len(edge): free *= np.clip((cKDTree(x[edge]).query(x)[0] - 22) / 80, 0, 1)
     rest = x.copy(); a_, b_ = u[sides == 1].T; line = coo_matrix((np.ones(len(a_) * 2), (np.r_[a_, b_], np.r_[b_, a_])), (n, n)).tocsr(); two = np.flatnonzero(np.asarray(line.sum(1)).ravel() == 2)
+    # What lies on the body is kept off the body, and an arm that hangs beside it is kept outside it: held off whichever skin was nearest, a loose side came out through the arm.
+    limb_ = (skin['share'] * upper[skin['bone']]).sum(1) > .5; own_ = np.flatnonzero(~limb_); body_tree = cKDTree(body[own_]); side = np.flatnonzero((arm < .35) & (free > 0)); zm = np.median(x[:, 2]); hand_ = np.array([10 <= i < 64 and (i - 10) % 27 > 3 for i in range(66)]); arms_ = body[limb_ & ((skin['share'] * hand_[skin['bone']]).sum(1) < .5)]; row = lambda y: ((y - body[:, 1].min()) / 15).astype(int); rows = row(body[:, 1]).max() + 2; within = np.full((2, rows), 1e4)
+    for s_ in (0, 1): m_ = (arms_[:, 2] > zm) == bool(s_); np.minimum.at(within[s_], row(arms_[m_, 1]), np.abs(arms_[m_, 2] - zm)); within[s_] = ndimage.minimum_filter1d(within[s_], 5)
+    span = (arms_[:, 0].min() - 15, arms_[:, 0].max() + 15) if len(arms_) else (0, 0)
     for step in range(320):
         was = x.copy(); x[:, 1] -= .35 * free; mean = near @ x / many[:, None]; x += (mean - x) * (.06 * free)[:, None]
         for _ in range(4):
             d = x[b] - x[a]; l = np.linalg.norm(d, axis=1); off = l - long_; pull = np.where(off > 0, .9, .12) * off / np.maximum(l, 1e-6); w = free[a] + free[b]; g = d * (pull / np.maximum(w, 1e-6))[:, None]; g[w < 1e-3] = 0; s = np.zeros_like(x); np.add.at(s, a, g * free[a][:, None]); np.add.at(s, b, -g * free[b][:, None]); x += s / np.sqrt(many)[:, None]
-        if step % 3 == 0 or step > 310: i = tree.query(x, workers=-1)[1]
+        if step % 3 == 0 or step > 310: i = tree.query(x, workers=-1)[1]; i[side] = own_[body_tree.query(x[side], workers=-1)[1]]
         deep = gap - ((x - body[i]) * way[i]).sum(1); x += way[i] * (np.clip(deep, 0, 12) * (free > 0) * .7)[:, None]; x += (was - x) * (.55 * (deep > -1) * free)[:, None]          # and what lies on the skin does not slide
+        z_ = x[side, 2] - zm; most_ = np.maximum(within[(z_ > 0).astype(int), row(x[side, 1]).clip(0, rows - 1)] - 5, 60); out_ = (np.abs(z_) > most_) & (x[side, 0] > span[0]) & (x[side, 0] < span[1]); x[side[out_], 2] = zm + np.sign(z_[out_]) * (np.abs(z_[out_]) - np.minimum(np.abs(z_[out_]) - most_[out_], 6))
     for _ in range(8): x[two] += ((line @ x)[two] / 2 - x[two]) * (.5 * np.clip(free[two] * 3, 0, 1))[:, None]          # a hem hangs in one line
-    x = rest + (x - rest) * np.clip(free * 3, 0, 1)[:, None]; q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]; new = slopes(q['p'], f); new *= np.sign((new * q['n']).sum(1))[:, None]; soft = np.clip(free * 3, 0, 1)[:, None]; new = q['n'] * (1 - soft) + new * soft; q['n'] = new / np.maximum(np.linalg.norm(new, axis=1), 1e-6)[:, None]
+    x = rest + (x - rest) * np.clip(free * 3, 0, 1)[:, None]; way_ = slopes(x, f); way_ *= np.sign((way_ * q['n']).sum(1))[:, None]; side_ = np.abs(x[:, 2] - np.median(x[:, 2])); x = rounded(x, f, way_, (arm < .3) & (high > 150) & (high < 480) & (side_ < 200) & (way_[:, 0] < -.1)); free = np.maximum(free, np.linalg.norm(x - rest, axis=1) > .5)
+    q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]; new = slopes(q['p'], f); new *= np.sign((new * q['n']).sum(1))[:, None]; soft = np.clip(free * 3, 0, 1)[:, None]; new = q['n'] * (1 - soft) + new * soft; q['n'] = new / np.maximum(np.linalg.norm(new, axis=1), 1e-6)[:, None]
     say('hung', int((free > 0).sum()), 'of', n, 'corners, moved', round(float(np.linalg.norm(x - rest, axis=1)[free > .5].mean()), 1), 'mm')
     for a_ in ('p', 'n', 'bone', 'share'): c[a_][k] = q[a_][to]
 def carried(c, was, on, top, m):

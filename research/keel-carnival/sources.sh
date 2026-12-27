@@ -6,4 +6,4 @@ SHAPES="$RIDES $R/lib/fairground.cap $R/lib/stalls.cap $R/lib/ghosttrain.cap $R/
 # What is modelled in clay is a program by itself, for clay's names and those of the twins' buildings meet.
 SPOOKS="$(N=research/keel-furniture; . $N/sources.sh; echo "$MESH $TIMBERS $N/lib/carved.cap $N/lib/wood.cap") research/keel-visage/lib/putty.cap $R/lib/sculpt.cap research/keel-athletes/lib/clay.cap $R/lib/drape.cap $R/lib/spooks.cap"
 # The cars parked outside.
-CARS_="$ROAD research/keel-k7/lib/core/mesh.cap"
+CARS_="$ROAD"
