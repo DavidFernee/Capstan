@@ -1,0 +1,50 @@
+// Keel physics, orchestra: hall. A plain hall round a player, live: the straight sound, the first echo from each wall, and the long fade. Nothing recorded.
+//
+//   Hall h=hall(wide,deep,high,low,top);                   metres; seconds that low sound takes to fade by 60 dB, and sound at 8,000 a second
+//   h.sits(px,py,pz, x,y,z);                               where the player sits and where the listener is: metres from the back wall, from the right wall, up. The player faces away from the back wall
+//   violin.hears(h.ways);                                  the instrument is heard seven ways: straight, and as it leaves for each wall
+//   violin.run(dry);  h.run(dry,out);                      a thousandth of a second: 48 pairs, left and right; dry is emptied
+//
+// h.eases() before h.sits(): a lighter setting for games
+//
+// Numbers are science/real's, SI.
+//
+// Each first echo is the player seen in a mirror (Allen and Berkley, 1979): further off, weaker for what the wall takes and scatters, and with the tone the instrument has that way.
+// After those, a hall's sound comes from everywhere: sixteen long delays that feed each other through a mixing that loses nothing (Jot, 1991), each smeared by two shorter ones that pass every pitch alike (Schroeder, 1962), and each losing by its length what the hall would, high sound faster.
+// How loud that fade is follows from the hall's size and its time to fade (Sabine). It is one fade for the whole hall, and balconies, seats and people are only in the times you give.
+const int WAYS_=7;const int LINES=16;const int LONG=16383;const int SMEAR=qn(6,10);
+export struct Hall { int wide;int deep;int high;int low;int top;List<int> ways;List<int> late;List<int> loud;List<List<int>> past;int at;
+    List<List<int>> line;List<int> long_;List<int> keep;List<int> damp;List<int> held;List<int> out_;List<List<int>> smear;List<int> short_;int fade;int wait;List<int> feed;List<int> ear;int ears;
+    // For a live game, before sits: heard three ways in place of seven, straight, to the player's left and up. The other walls borrow those tones.
+    void eases(){self.ears=3;self.ear=numbers_("0 2 1 1 2 1 2");}
+    void sits(int px,int py,int pz,int x,int y,int z){self.ways.clear();self.late.clear();self.loud.clear();int walls=2*(q_mul(self.wide,self.deep)+q_mul(self.wide,self.high)+q_mul(self.deep,self.high));int takes=q_div(q_mul(qn(161,1000),q_mul(q_mul(self.wide,self.deep),self.high)),self.low);
+        int back=q_sqrt(q_mul(Q_ONE-q_clamp(q_div(takes,walls),0,qn(9,10)),qn(3,4)));int near=q_int(1000);
+        for(int w=0;w<WAYS_;w+=1){int ix=px;int iy=py;int iz=pz;if(w==1){ix=-px;}if(w==2){ix=2*self.deep-px;}if(w==3){iy=-py;}if(w==4){iy=2*self.wide-py;}if(w==5){iz=-pz;}if(w==6){iz=2*self.high-pz;}
+            int dx=x-ix;int dy=y-iy;int dz=z-iz;int r=q_sqrt(q_mul(dx,dx)+q_mul(dy,dy)+q_mul(dz,dz));near=q_min(near,r);int ux=q_div(dx,r);int uy=q_div(dy,r);int uz=q_div(dz,r);
+            // The way it left the player: the mirror's, turned back.
+            int lx=ux;int ly=uy;int lz=uz;if(w==1||w==2){lx=-lx;}if(w==3||w==4){ly=-ly;}if(w==5||w==6){lz=-lz;}if(self.ears==WAYS_||w==0||w==3||w==6){self.ways.push(lx);self.ways.push(ly);self.ways.push(lz);}
+            // Two microphones 17 cm apart, turned 55 degrees out, that hear best in front of them.
+            for(int e=0;e<2;e+=1){int side=1;if(e==1){side=-1;}int far=r+uy*side*85/1000;int faces=q_mul(ux,qn(574,1000))-q_mul(uy,qn(819,1000))*side;int g=q_div(Q_ONE/2+faces/2,far);if(w>0){g=q_mul(g,back);}self.late.push(q_to(q_div(far,q_int(345)),S_RATE));self.loud.push(g);}}
+        // The fade: mean square 16 pi over what the walls take, of the straight sound's at a metre; shared by two ears that each hear a third of it. What has faded before the delays first answer is left to the first echoes.
+        self.wait=q_to(q_div(near,q_int(345)),S_RATE)+576;int sum=self.shout_();int gone=0;for(int i=0;i<LINES;i+=1){gone+=self.long_[i]/LINES;}gone=q_exp(-q_div(qn(13816*(self.wait+gone)/S_RATE,1000),self.low));self.fade=q_sqrt(q_div(q_mul(q_div(16*PI_,takes)/3,gone),sum));}
+    // One sample of the long delays, fed by in_.
+    void mixes(List<int> in_){int n=LINES;int at=self.at;List<int> o=self.out_;for(int i=0;i<n;i+=1){List<int> l=self.line[i];int m=self.long_[i];int x=l[(at-m)&LONG];List<int> y=self.smear[i];int was=y[(at-self.short_[i])&2047];int in2=x+times(was,SMEAR);y[at&2047]=in2;x=was-times(in2,SMEAR);was=y[2048+((at-self.short_[i+LINES])&511)];in2=x+times(was,SMEAR);y[2048+(at&511)]=in2;x=was-times(in2,SMEAR);int h=self.held[i];h+=times(self.damp[i],x-h);self.held[i]=h;o[i]=times(h,self.keep[i]);}
+        int all=0;for(int i=0;i<n;i+=1){all+=o[i];}all=all/8;for(int i=0;i<n;i+=1){List<int> l=self.line[i];l[at&LONG]=in_[i]+o[i]-all;}}
+    // What one ear hears of the delays: every other one, by turns up and down.
+    int left_(List<int> o,int ear){int s=0;for(int i=0;i<LINES/4;i+=1){s+=o[4*i+ear]-o[4*i+ear+2];}return s;}
+    // How much comes of one clap in all, to set its loudness by; then silence again.
+    int shout_(){List<int> in_=new List<int>(LINES,q_div(Q_ONE,q_sqrt(q_int(LINES))));int sum=0;for(int s=0;s<S_RATE;s+=1){self.mixes(in_);if(s==0){for(int i=0;i<LINES;i+=1){in_[i]=0;}}self.at+=1;int a=self.left_(self.out_,0);sum+=times(a,a)/8;}
+        for(int i=0;i<LINES;i+=1){List<int> l=self.line[i];for(int k=0;k<l.len();k+=1){l[k]=0;}l=self.smear[i];for(int k=0;k<l.len();k+=1){l[k]=0;}self.held[i]=0;self.out_[i]=0;}return sum;}
+    void run(List<int> dry,List<int> out){int n=dry.len()/self.ears;List<int> in_=self.feed;
+        for(int s=0;s<n;s+=1){int at=self.at;for(int w=0;w<WAYS_;w+=1){List<int> p=self.past[w];p[at&16383]=dry[s*self.ears+self.ear[w]];in_[w]=times(p[(at-self.wait)&16383],qn(250,1000));}for(int w=WAYS_;w<LINES;w+=1){List<int> p=self.past[w%WAYS_];in_[w]=times(p[(at-self.wait-37*w)&16383],qn(250,1000));}
+            self.mixes(in_);List<int> o=self.out_;int left=0;int right=0;for(int w=0;w<WAYS_;w+=1){List<int> p=self.past[w];left+=times(p[(at-self.late[2*w])&16383],self.loud[2*w]);right+=times(p[(at-self.late[2*w+1])&16383],self.loud[2*w+1]);}
+            out.push(left+times(self.left_(o,0),self.fade)*10/28);out.push(right+times(self.left_(o,1),self.fade)*10/28);self.at+=1;}dry.clear();}
+}
+export Hall hall(int wide,int deep,int high,int low,int top){Hall h=new Hall{wide:wide,deep:deep,high:high,low:low,top:top,ways:new List<int>(),late:new List<int>(),loud:new List<int>(),past:new List<List<int>>(),at:0,line:new List<List<int>>(),long_:new List<int>(),keep:new List<int>(),damp:new List<int>(),held:new List<int>(LINES,0),out_:new List<int>(LINES,0),smear:new List<List<int>>(),short_:new List<int>(),fade:0,wait:0,feed:new List<int>(LINES,0),ear:numbers_("0 1 2 3 4 5 6"),ears:WAYS_};
+    for(int w=0;w<WAYS_;w+=1){h.past.push(new List<int>(16384,0));}
+    // Between walls sound goes 4 times the room over its walls, on the mean; the delays lie either side of that, no two in step.
+    int mean=q_div(4*q_mul(q_mul(wide,deep),high),2*(q_mul(wide,deep)+q_mul(wide,high)+q_mul(deep,high)));int m=q_to(q_div(mean,q_int(345)),S_RATE);List<int> odd=numbers_("1009 1163 1327 1481 1657 1811 1979 2131 2297 2459 2621 2789 2953 3121 3299 3467");List<int> small=numbers_("241 269 293 331 367 401 439 479 521 563 601 647 691 733 787 839 61 73 89 107 113 131 149 167 179 197 211 229 251 271 283 307");
+    h.short_=small;for(int i=0;i<LINES;i+=1){int l=q_clamp(m*odd[i]/1000,64,16000)|1;h.long_.push(l);h.line.push(new List<int>(LONG+1,0));h.smear.push(new List<int>(2560,0));l+=small[i]+small[i+LINES];int g=q_exp(-q_div(qn(6908*l,1000*S_RATE),low));int g8=q_exp(-q_div(qn(6908*l,1000*S_RATE),top));h.keep.push(g);
+        // One pole that lets low sound by and at 8,000 a second leaves g8/g: |H|2 = a2/(a2+2(1-a)(1-cos w)), w = 60 degrees, so cos w = 1/2.
+        int k=q_mul(q_div(g8,g),q_div(g8,g));int a=Q_ONE;if(k<qn(998,1000)){int c=q_div(k,Q_ONE-k);a=(q_sqrt(q_mul(c,c)+4*c)-c)/2;}h.damp.push(q_clamp(a,qn(1,100),Q_ONE));}
+    return h;}

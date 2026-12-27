@@ -3,6 +3,7 @@
  * too, and a failed one stops the program. There is no collector: each call from the page works in an arena that is emptied after it.
  * This is NOT the Capstan runtime and carries none of its assurance. */
 #ifndef CAPSTAN_WEB_SHIM_H
+#define CAP_PROGRAM_ENTRY /* the page starts it, not a system */
 #define CAPSTAN_WEB_SHIM_H
 #include <stdint.h>
 #include <stdbool.h>

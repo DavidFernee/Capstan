@@ -1,6 +1,6 @@
 #!/bin/sh
 # A moment of a match: dresses and poses everybody on a list with Keel's athletes, then takes the picture with this library, on all the machine's processors.
-#   research/keel-sport/programs/match.sh LIST OUT.ppm W H SAMPLES [THRIFT [WORKERS]]
+#   research/keel-sport/programs/match.sh LIST OUT.png W H SAMPLES [THRIFT [WORKERS]]
 # LIST has a line that begins `view` and then VENUE X Y Z AX AY AZ ACROSS MINUTES (programs/match_photo.cap says what each is), and a line for each player:
 #   SIDE WHO MOVE MS BALL COARSE FEW X Z TURN        the first seven as research/keel-athletes/football/match/figure.cap takes them. From a # on is a remark.
 # A player made once is kept in build/figures and used again. FIGURE and MATCH_PHOTO name the two built programs.
@@ -24,10 +24,12 @@ export figures=$here/build/figures
 xargs -r -P "$cpus" -L 1 sh -c 'cd "$takes"; f=$figures/$(echo "$stamp $*" | tr " " _).kfg; [ -s "$f" ] || { "$figure" "$@" > "$f.$$" && mv "$f.$$" "$f"; }' make < "$part/wanted"
 people=$(grep -v '^view' "$part/list" | while read -r side who move ms ball coarse few x z turn; do echo "${stamp}_${side}_${who}_${move}_${ms}_${ball}_${coarse}_${few}.kfg $x $z $turn"; done)
 view=$(grep '^view' "$part/list" | head -1 | sed 's/^view *//'); minutes=${view##* }; view=${view% *}
-i=0; pids=
+i=0; pids=; mine=$(($$*100))
 while [ "$i" -lt "$workers" ]; do
-    CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$heap} "$photo" $view "$w" "$h" "$samples" "$thrift" $((h*i/workers)) $((h*(i+1)/workers)) "$minutes" $people > "$part/$(printf %04d "$i")" & pids="$pids $!"; i=$((i+1))
+    CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$heap} "$photo" $((mine+i)) $view "$w" "$h" "$samples" "$thrift" $((h*i/workers)) $((h*(i+1)/workers)) "$minutes" $people & pids="$pids $!"; i=$((i+1))
 done
 for p in $pids; do wait "$p"; done
-{ printf 'P6\n%s %s\n255\n' "$w" "$h"; cat "$part"/0*; } > "$out"
-[ "$(wc -c < "$out")" -eq $((w*h*3+$(printf 'P6\n%s %s\n255\n' "$w" "$h" | wc -c))) ] || { echo "a strip is missing" >&2; exit 1; }
+# The strips are laid one under another.
+set --; how=; i=0; while [ "$i" -lt "$workers" ]; do f=picture_$((mine+i))_0000.png; [ -s "$f" ] || { echo "a strip is missing" >&2; exit 1; }; mv "$f" "$part/$i.png"; set -- "$@" -i "$part/$i.png"; how="$how[$i]"; i=$((i+1)); done
+if [ "$workers" -gt 1 ]; then how="${how}vstack=inputs=$workers"; else how=null; fi
+ffmpeg -loglevel error -y "$@" -filter_complex "$how" -frames:v 1 "$out"
