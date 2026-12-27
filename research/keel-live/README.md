@@ -31,7 +31,7 @@ A `struct Game` and these functions. Every length is whole: places are in 1/16 m
 **A frame**, in order: how many views, then 13 numbers each (eye; right, up and forward; focal length in thousandths of half the picture's height); how
 many things that move, then 14 each (shape, place, three axes, colour); how many puffs of dust or spray, then 5 each (place, size, colour with how thick in
 the top eight bits); and, if the game wants them, how many flat triangles of plain colour, then 11 each (which views, one bit each; colour as for puffs;
-three places); how many people, then 302 each (shape, colour, then for each of twenty-five bones its place in 1/16 mm and three axes; the last twelve lie at joints and turn half as far); how many lamps, then 5
+three places); how many people, then 374 each (shape, colour, then for each of thirty-one bones its place in 1/16 mm and three axes: thirteen of the body, twelve that lie at joints and turn half as far, then hands, wrists and fingers by sides); how many lamps, then 5
 each (place, reach in mm, colour). Bits 24 and 25 of a thing's or person's colour hide it from the first or second player, 26 takes away its shadow and
 27 draws it in front of everything, for what is in the hand. The page draws between the last two frames, so motion is smooth at any rate.
 

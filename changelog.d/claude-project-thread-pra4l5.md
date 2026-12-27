@@ -32,3 +32,8 @@
   through a shirt, and the display fits half a phone's screen each for two players.
 - Keel, research: the outback game follows the shared people to their new skulls and faces, with a correction of their own for the women, and to the toe
   joint, which goes with the foot here. The mouth is drawn finer than the rest of a face, so that the lips part along a line and not a row of pits.
+- Keel, research: in the outback game every hand closes round what it holds. A hand has its own wrist and its fingers open and shut; both hands are made closed
+  round a bar until skin meets it, and laid along the grip, fore-end or front grip of each weapon, with the first finger of the right hand on the trigger. Hands have no gaps
+  between the fingers or at the wrist. Shirts are tucked in, sleeves are whole, cuffs cover the wrist, the lips shut along a clean line and the curved magazine is one piece.
+- Keel, research: the outback game's people are made straight from the shared people at the commit in `research/keel-outback/people-from`, with nothing
+  copied; and shut solids in models made for a page have their corners face outwards (`research/keel-live/bake.cap`).

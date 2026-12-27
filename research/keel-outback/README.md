@@ -25,6 +25,7 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 | `mission.cap` | The seven steps of mission one, what is said, and starting again |
 | `cast.cap`, `figures.cap` | How everybody is built, and how they stand and hold things |
 | `people.cap`, `kit.cap` | Everybody made once from Keel's athletes (`research/keel-athletes`): body, face, hair, hands and cloth, laid out for a game, and what they wear over it |
+| `people-from`, `people.sh` | The commit whose shared people (`research/keel-athletes`, `research/keel-hands`) everybody is made from, laid out in `build/shared-people` and not copied here. For newer people, write the newer commit there and build |
 | `props.cap` | Outside shapes of three weapons and two doors |
 | `game.cap` | The game, as `research/keel-live` asks for it |
 | `heard.cap`, `noise.js` | What makes a noise, when and where; and how loud, from which side and how late it arrives |
