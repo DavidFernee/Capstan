@@ -31,3 +31,4 @@
 - Research prototype: Keel's piano no longer clicks when the sustain pedal comes up or goes down: strings that only ring in sympathy now die away under their dampers.
 - Research prototype: Keel's grand piano is worked out about two and a half times as fast as it plays, on one core, and the sound programs take playing piped in as it happens.
 - Research prototype: soft notes on Keel's grand piano are as bright as a real one's, to about 3 dB.
+- Research prototype: in Keel's physics engine, things left inside each other when a joint gives way now work free and come to rest, where before they jammed for good, and pinned things no longer gather speed while they sleep.
