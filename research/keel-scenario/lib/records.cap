@@ -1,0 +1,19 @@
+// Keel scenario: records. What published records of real building fires say of a fire that burnt as much, beside what the model did.
+//
+//   Beside b=beside(outcomes,100,300);        the middle run of those that burnt 100 to 299 m2; each figure is a percentage of the record's
+//
+//   London, 307 fires that were not homes, 1994 to 1997 (Sardqvist, Lund report 7003): 61 A^0.57 L/min; 0.11 A^1.1 m3; 1.88 A^0.52 min of water
+//   Great Britain, 402 fires of 1970 past the first room (Fire Research Report 5, 1974): ln(L/s) = -1.486 + 0.5996 ln(sq ft), taking the logs as natural
+//   Chicago, 134 fires (Labes 1968, in Fire Research Note 803): 1.24 A^0.664 L/s; held in 1.66 A^0.559 min.   Britain (Thomas 1959, there too): 3.3 A^0.5 min
+export struct Beside { int runs;int london_flow;int london_water;int london_time;int britain_flow;int chicago_flow;int chicago_hold;int thomas_hold; }
+int power_(int times,int area,int to){return q_mul(times,q_exp(q_mul(q_ln(q_int(area)),to)));}
+int mid_of_(List<int> l){int n=l.len();for(int gap=n/2;gap>0;gap=gap/2){for(int i=gap;i<n;i+=1){int v=l[i];int j=i;while(j>=gap&&l[j-gap]>v){l[j]=l[j-gap];j-=gap;}l[j]=v;}}if(n==0){return -1;}return l[n/2];}
+export Beside beside(List<Outcome> l,int from,int to){
+    List<int> lf=new List<int>();List<int> lw=new List<int>();List<int> lt=new List<int>();List<int> bf=new List<int>();List<int> cf=new List<int>();List<int> ch=new List<int>();List<int> th=new List<int>();
+    for(int i=0;i<l.len();i+=1){Outcome o=l[i];int m=o.area;if(o.out<0||m<from||m>=to){continue;}
+        // the flow is all the water over all the time it was at work, as London's is
+        int flow=q_div(q_int(o.water)*6000,q_int(m_most_(o.out,60)));int held=q_div(q_int(o.hold*100),q_int(60));int worked=q_div(q_int(o.out*100),q_int(60));int early=q_int(o.flow)*100;
+        lf.push(q_to(q_div(flow,power_(q_int(61),m,qn(57,100))),1));lw.push(q_to(q_div(q_int(o.water)/10,power_(qn(11,100),m,qn(11,10))),1));lt.push(q_to(q_div(worked,power_(qn(188,100),m,qn(52,100))),1));
+        bf.push(q_to(q_div(early,q_mul(q_int(60),q_exp(qn(-1486,1000)+q_mul(q_ln(q_int(m)*10764/1000),qn(5996,10000))))),1));cf.push(q_to(q_div(early,power_(qn(744,10),m,qn(664,1000))),1));
+        ch.push(q_to(q_div(held,power_(qn(166,100),m,qn(559,1000))),1));th.push(q_to(q_div(held,power_(qn(33,10),m,qn(5,10))),1));}
+    return new Beside{runs:lf.len(),london_flow:mid_of_(lf),london_water:mid_of_(lw),london_time:mid_of_(lt),britain_flow:mid_of_(bf),chicago_flow:mid_of_(cf),chicago_hold:mid_of_(ch),thomas_hold:mid_of_(th)};}

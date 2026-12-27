@@ -1,0 +1,57 @@
+// Keel fire: water. How much water puts out a thing that is burning, and how fast it has to arrive.
+//
+//   Blaze b=blaze("A wood pile",qn(703,100),Q_ONE);      7.03 m2 of burning surface; all of the water reaches it
+//   Doused d=b.douse(qn(25,1000));                       0.025 litres a second: d.out, d.litres, d.seconds
+//   b.least_flow()                                       below this the fire makes heat as fast as the water takes it
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire.
+//
+// The surface of burning wood is a hot layer that keeps the fire going. Every square metre of it holds HELD of heat, and the flames
+// give it GIVEN more each second. A litre of water takes TAKES as it warms and boils. The fire is out when the layer has lost its heat:
+//
+//   heat left  -=  (water that reaches the surface x TAKES  -  GIVEN) x time
+//
+// So there is a flow below which no amount of water is enough, and above it a fast attack uses less water than a slow one.
+// HELD and GIVEN were set from six burning wood piles put out with six flows (Sardqvist, Lund report 3106, 1999, runs 1 to 6).
+// The other nine piles in that report were not used, and are what programs/fire_checks.cap tests.
+export const int TAKES=2640;                      // kJ to warm a litre from 10 C and boil it, with what the steam takes (Hansen 2012)
+export const int HELD=634;                        // kJ in a square metre of burning wood's hot layer: 0.24 litres' worth. FITTED
+export const int GIVEN_MW=3960;                   // W the flames give back to each square metre: 0.0015 litres a second's worth. FITTED
+export struct Doused { bool out;int litres;int seconds; }        // all in science/real's numbers
+export struct Blaze { string name;
+    int area;                                     // m2 of surface alight
+    int reaches;                                  // the share of the water that lands on what burns and boils there, 0 to 1
+    int held;int given;                           // kJ and kW to the square metre
+    // Litres a second under which it never goes out.
+    int least_flow(){return q_div(q_mul(self.area,self.given),q_mul(q_int(TAKES),self.reaches));}
+    // The least water that could do it, however fast it came.
+    int least_water(){return q_div(q_mul(self.area,self.held),q_mul(q_int(TAKES),self.reaches));}
+    // Stepped, not solved, so that a caller may change the flow as it goes: see soak. Gives up after six hours.
+    Doused douse(int flow){
+        int left=self.held;int took=0;int used=0;int per=q_div(q_mul3(flow,self.reaches,q_int(TAKES)),self.area)-self.given;if(per<=0){return new Doused{out:false,litres:q_mul(flow,q_int(21600)),seconds:q_int(21600)};}
+        int step=q_max(q_div(left,per)/200,Q_ONE/1000);
+        while(left>0&&took<q_int(21600)){left-=q_mul(per,step);took+=step;used+=q_mul(flow,step);}
+        return new Doused{out:left<=0,litres:used,seconds:took};}
+}
+export Blaze blaze(string name,int area,int reaches){return new Blaze{name:name,area:area,reaches:reaches,held:q_int(HELD),given:q_int(GIVEN_MW)/1000};}
+
+// THE EDGE OF A GROUND FIRE. Millimetres of water (litres to the square metre) on the burning strip that put it out, for a fire giving
+// off `power` kW from each metre of its edge. A straight line through 22 beds of balsam fir slash (Stechishen and Little 1971, as
+// tabled by Hansen 2012), 187 to 892 kW/m. Past 2,000 kW/m a hose at the edge is not enough (Alexander 2000), and this says none.
+export const int HOSE_LIMIT=2000;
+export int? edge_mm(int power){if(power>q_int(HOSE_LIMIT)){return none;}return qn(234,1000)+q_mul(power,Q_ONE*168/100000);}
+// Litres to the metre of edge: the burning strip is as deep as the fire travels while one spot flames. speed in m/s, flaming in s.
+export int? edge_litres(int power,int speed,int flaming){if(let mm=edge_mm(power)){return q_mul(mm,q_max(q_mul(speed,flaming),Q_ONE*3/10));}return none;}
+
+// PEAT and other things that smoulder right through. Litres to the kilogram: 5.7, give or take 2.1 (Santoso and others 2021).
+export int peat_litres(int kg){return q_mul(kg,qn(57,10));}
+
+// A BATTERY makes its own heat, sealed in a case, so what counts is how much of each litre's cooling is used. `kwh` is its charge, `kg`
+// its cells. The heat is what it holds at 600 C, ASSUMED at 1 kJ/kg C over 550 C, and its charge let go. Best: every litre boils.
+// Worst: water runs off the case only 10 C warmer. ASSUMED, both ends; the real figure is anywhere between.
+export int battery_heat(int kwh,int kg){return q_mul(kwh,q_int(3600))+q_mul(kg,q_int(550));}
+export int battery_best(int kwh,int kg){return q_div(battery_heat(kwh,kg),q_int(TAKES));}
+export int battery_worst(int kwh,int kg){return q_div(battery_heat(kwh,kg),q_int(42));}
+
+// A POOL of fuel that gives off enough vapour to burn when it is colder than the water cannot be cooled below burning. flash in C.
+export bool water_can_cool(int flash,int water){return flash>water+q_int(10);}

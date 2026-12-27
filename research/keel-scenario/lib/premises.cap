@@ -1,0 +1,40 @@
+// Keel scenario: premises. The building on fire, from keel-fire's rooms, and the water that finds the fire.
+//
+//   Bank bank=bank(s);                             buildings already worked out: keep one for all the runs
+//   Premises p=premises(d,bank);   p.step(litres);     STEP seconds on;  p.burning()  p.burnt() (science/real's m2)
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire.
+//
+// keel-fire/lib/quick burns the goods and looks the smoke up from its detailed model, worked out once for a building: here one of eight sizes and three
+// amounts of opening, the nearest to what was drawn (or the very size, if the scenario has only one). The goods themselves have the floor that was drawn. A fire wall that fails lets the fire into the rest.
+export const int STEP=5;                          // seconds
+const int BOILS=500;                              // thousandths of the water that boil in the smoke, as in keel-fire's own hose tests: ASSUMED there
+const int FACES=60;                               // tenths of a m2 of burning surface over each m2 of floor, as its wood cribs
+const int ROOFED=300;                             // m2: smaller rooms are taken to have a floor above, not a roof that gives way. A guess
+export struct Bank { int exact;List<int> keys;List<Known> shut;List<Known> open; }
+export Bank bank(Scenario s){int exact=0;if(s.low[CELL]==s.high[CELL]){exact=s.low[CELL];}return new Bank{exact:exact,keys:new List<int>(),shut:new List<Known>(),open:new List<Known>()};}
+int nearest_size_(int area){int a=20;while(area*5>a*7&&a<2560){a=a*2;}return a;}
+int nearest_open_(int share){if(share<36){return 25;}if(share<71){return 50;}return 100;}
+int storey_(int area){if(area<150){return 3;}if(area<600){return 5;}return 7;}                       // m high. A guess
+Inside shell_(int area,int share,bool roof){Inside b=inside(15);int wide=q_sqrt(q_int(area)*3/4);int high=q_int(storey_(area));Stuff walls=plasterboard();if(area>=ROOFED){walls=sheet_and_wool();}
+    int r=b.room(q_div(q_int(area),wide),wide,high,walls,concrete());int top=high*7/10;b.gap(r,OUTSIDE,q_div(qn(area*share,1000),top),0,top);if(roof){b.hole(r,q_int(area)/10);}return b;}
+int banked_(Bank k,int area,int share){int key=area*1000+share;for(int i=0;i<k.keys.len();i+=1){if(k.keys[i]==key){return i;}}
+    Known shut=known(shell_(area,share,false),0);Known open=shut;if(area>=ROOFED){open=known(shell_(area,share,true),0);}k.keys.push(key);k.shut.push(shut);k.open.push(open);return k.keys.len()-1;}
+Swift part_of_(Drawn d,Bank k,int m2,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int at=banked_(k,size,nearest_open_(d.of(OPENINGS)));Swift s=swift(k.shut[at],k.open[at]);int wide=q_sqrt(q_int(m2)*3/4);int long=q_div(q_int(m2),wide);
+    Goods g=s.put(0,0,long,wide,fuel("goods",d.of(HEAT),d.of(FUEL),edge_speed(d.of(HEAT),d.of(GROWS)),d.of(CATCHES),5,FACES,d.of(REACH)));if(from_side){g.light_side();}else{g.light(long/3,wide/2);}if(size>=ROOFED){s.beam(6,550);}return s;}
+export struct Premises { Drawn d;Bank k;Swift first;Swift? rest;int behind;int full;int now;
+    int burning(){int a=self.first.burning();if(let r=self.rest){a+=r.burning();}return a;}
+    int burnt(){int a=self.first.burnt();if(let r=self.rest){a+=r.burnt();}return a;}
+    int kilowatts(){int a=self.first.heat();if(let r=self.rest){a+=r.heat();}return q_to(a,1);}
+    int flame_dm(){int a=self.first.flames();if(let r=self.rest){a=q_max(a,r.flames());}return q_to(a,10);}
+    // The water is shared out by how much burns in each part.
+    void wet(Swift s,int litres,int all_){int here=s.burning();int each=0;s.mist=0;if(litres>0&&all_>0){int share=q_mul(qn(litres,STEP),q_div(here,all_));s.mist=share*BOILS/1000;each=share-s.mist;}for(int i=0;i<s.goods.len();i+=1){s.goods[i].hose=each;}}
+    void step(int litres){int all_=self.burning();self.wet(self.first,litres,all_);self.first.step(STEP*Q_ONE);if(let r=self.rest){self.wet(r,litres,all_);r.step(STEP*Q_ONE);}
+        self.now+=STEP;Goods g=self.first.goods[0];if(self.full<0&&g.edge>=g.far()){self.full=self.now;}
+        if(self.behind>0&&self.full>=0&&self.now-self.full>=self.d.of(WALL_HOLDS)*60&&self.first.burning()>0){self.rest=part_of_(self.d,self.k,self.behind,true);self.behind=0;}}
+}
+export Premises premises(Drawn d,Bank k){int cell=m_least_(d.of(CELL),d.of(FLOOR));int behind=d.of(FLOOR)-cell;if(behind<5){behind=0;}return new Premises{d:d,k:k,first:part_of_(d,k,cell,false),rest:none,behind:behind,full:-1,now:0};}
+export int m_most_(int a,int b){if(a>b){return a;}return b;}
+export int m_least_(int a,int b){if(a<b){return a;}return b;}
+// How fast its edge walks, micrometres a second: area = pi (speed t)^2, and heat x area = 1 MW at t = grows.
+export int edge_speed(int heat,int grows){return int_root(1000000000000000/m_most_(heat,1)*1000/3142)/m_most_(grows,1);}
