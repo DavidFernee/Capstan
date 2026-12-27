@@ -1,0 +1,23 @@
+// expect: holds a value from the Result<Json, string> that parse_one() returned
+// spec: types.enum stmt.assign
+// Without `data`, an enum's values are results (§12.4): a Json taken out of a Result and never
+// read is an ignored result, where with `data enum Json` it is not (tests/accept/data_enum.cap).
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+enum Json {
+    Null,
+    Num(int n)
+}
+
+Result<Json, string> parse_one(int x) {
+    if (x < 0) { return Result.Err("negative"); }
+    return Result.Ok(Json.Num(x));
+}
+
+int main() {
+    match (parse_one(1)) {
+        case Ok(_j) { println("parsed"); }
+        case Err(e) { println(e); }
+    }
+    return 0;
+}

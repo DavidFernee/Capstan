@@ -15,6 +15,12 @@ against the same hostile tree on every platform.
 """
 import os, subprocess, sys, tempfile, threading, time
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 WALK = ["-DCAP_FS_FORCE_WALK"] if "--walk" in sys.argv else []
 # --no-rename2: the C runtime as on a file system with no rename that never replaces, so a new
 # file is placed by the hard-link fallback of cap_fs_place_new (rv14 L3).
@@ -106,7 +112,7 @@ def big(root):
         c = os.path.join(tmp, "l.c"); cexe = os.path.join(tmp, "l"); nexe = os.path.join(tmp, "ln")
         cc = os.path.join(root, "build", "capstanc")
         subprocess.run([cc, "build", "--strict", "-o", c, src], check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
+        subprocess.run([CAPSTAN_LINK, "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
         builds = [("C, component-wise resolution" if WALK else "C", cexe)]
         if sys.platform.startswith("linux") and os.uname().machine == "x86_64" and not WALK:
             subprocess.run([cc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
@@ -155,7 +161,7 @@ def main():
         c = os.path.join(tmp, "p.c"); exe = os.path.join(tmp, "p")
         subprocess.run([os.path.join(root, "build", "capstanc"), "build", "--strict", "-o", c,
                         os.path.join(root, "tests", "fs", "fs_ops.cap")], check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"),
+        subprocess.run([CAPSTAN_LINK, "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"),
                         c, "-o", exe], check=True)
         env = dict(os.environ)
         if "--stage0" in sys.argv:
@@ -172,8 +178,8 @@ def main():
             os.chmod(exe, 0o700)
         elif "--sanitize" in sys.argv:
             san = exe + "-san"
-            subprocess.run([os.environ.get("CC", "cc"), "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=address,undefined",
-                            "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
+            subprocess.run([CAPSTAN_LINK, "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=undefined",
+                            "-fsanitize-trap=undefined", "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
             exe = san
             env["CAPSTAN_GC_STRESS"] = "1"
         got = subprocess.run(launched(root, exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
@@ -210,7 +216,7 @@ def main():
         if fails:
             print("FAIL std/fs host operations:\n  " + "\n  ".join(fails))
             sys.exit(1)
-        mode = "C backend under ASan+UBSan with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
+        mode = "C backend under UBSan (trap mode) with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
         if "--native" in sys.argv:
             mode = "native backend, system calls from lib/native/rt.cap"
         if "--stage0" in sys.argv:

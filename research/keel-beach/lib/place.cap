@@ -7,7 +7,7 @@
 // The two numbers are where the middle of the world (0, 0) falls on the map, mm east and south of its corner.
 // A map is a square of cells, made from satellite pictures and a height map by tools/make_place.py, which says how.
 
-const int PLACE_HEAD = 64;
+const int PLACE_ACROSS = 1200;
 const int PLACE_COLOURS = 256;
 
 export struct Coast {
@@ -110,19 +110,40 @@ export struct Coast {
     }
 }
 
-int place_two(Tainted t, int i) { return t.at(i) * 256 + t.at(i + 1); }
-
-// None if the file is not a map, or is cut short.
+// None if the file is not a map, or is cut short. It is whole numbers in text, a row of the map to a line; tools/make_place.py says how they lie.
 export Coast? place_from(Tainted t, int at_x, int at_z) {
-    int n = 1200;
-    int heights = PLACE_HEAD + PLACE_COLOURS * 6;
-    if (t.len() != heights + n * n * 3) { return none; }
-    Coast p = new Coast{across: n, cell: 10000, at_x: at_x, at_z: at_z, high: new List<int>(), code: new List<int>(), colour: new List<int>(),
-        r: 0, g: 0, b: 0, sea: 0, green: 0};
-    for (int i = 0; i < PLACE_COLOURS * 3; i += 1) { p.colour.push(place_two(t, PLACE_HEAD + i * 2)); }
-    for (int i = 0; i < n * n; i += 1) {
-        p.high.push(place_two(t, heights + i * 2) * 20 - 100000);
-        p.code.push(t.at(heights + n * n * 2 + i));
+    if (let rows = figures_in(t, 32, PLACE_ACROSS)) {
+        int n = PLACE_ACROSS;
+        if (rows.len() != 2 + n * 2 || rows[0].len() != 2 || rows[0][0] != n || rows[0][1] != 10000) { return none; }
+        if (rows[1].len() != PLACE_COLOURS * 3) { return none; }
+        Coast p = new Coast{across: n, cell: 10000, at_x: at_x, at_z: at_z, high: new List<int>(), code: new List<int>(), colour: rows[1],
+            r: 0, g: 0, b: 0, sea: 0, green: 0};
+        for (int i = 0; i < PLACE_COLOURS * 3; i += 1) { if (p.colour[i] < 0 || p.colour[i] > 65535) { return none; } }
+        for (int j = 0; j < n; j += 1) {
+            List<int> row = rows[2 + j];
+            if (row.len() != n) { return none; }
+            int h = 0;
+            for (int i = 0; i < n; i += 1) {
+                int step = row[i];
+                if (step < -65535 || step > 65535) { return none; }
+                h += step;
+                if (h < 0 || h > 65535) { return none; }
+                p.high.push(h * 20 - 100000);
+            }
+        }
+        for (int j = 0; j < n; j += 1) {
+            List<int> runs = rows[2 + n + j];
+            int done = 0;
+            for (int i = 0; i < runs.len(); i += 1) {
+                int run = runs[i];
+                if (run < 0 || run >= 256 * n) { return none; }
+                done += run / 256 + 1;
+                if (done > n) { return none; }
+                for (int k = run / 256; k >= 0; k -= 1) { p.code.push(run % 256); }
+            }
+            if (done != n) { return none; }
+        }
+        return p;
     }
-    return p;
+    return none;
 }

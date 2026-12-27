@@ -1,0 +1,27 @@
+// Keel gymnastics: cartwheel. Hand, hand, foot, foot, in one line, with the body turning like a wheel over them; and they finish standing astride, facing the way they faced all along: to the side.
+//
+//   Wheeled w=cartwheel(b,can,sprung_floor(),q,2600);     w.down: when each hand and foot came down
+//
+// They go along -Z with the left hand leading. It begins as that hand reaches the floor, with the left foot just gone from it; the speeds it begins with are found by practice, since nobody we could read had measured a grown gymnast's cartwheel (README).
+// Numbers: 0 how far the head has gone over, degrees; 1 how fast they go over, thousandths of a turn a second; 2 how much faster along and 3 up they go than somebody swinging round that hand, mm a second; 4 how far each leg is out to its side as they go over, and 5 as the feet come down; 6 how far the arms are open; 7 how far out to the side they are; 8 how far the hips are bent
+// then, 9 and as the feet come down; 10 when the legs begin to change, ms, and 11 how long they take; 12 how far short of square to the line they face, degrees; 13 how long after they feel the first foot land they begin to come up, ms, and 14 how long that takes; 15 how far the chest leans to the side it came from as the feet come down; 16 and how far it is bowed; 17 how much further out the leg that lands first is then than the other, and 18 how far the arms have opened, pushing the floor away; 19 how stiffly the elbows are held as they give, newton metres a radian, 20 and against how fast, newton metre seconds a radian; 21 and 22 the same for the knees.
+export const int CARTWHEEL_NUMBERS=23;
+export List<int> first_cartwheel(){List<int> q=new List<int>();six_more_(q,132,420,0,0,50,45);six_more_(q,150,85,3,8,450,300);six_more_(q,0,60,300,0,0,20);q.push(170);q.push(400);q.push(20);q.push(500);q.push(30);return q;}
+export struct Wheeled { Done d;List<int> down;List<int> up;int gap;bool astride;int lifted;int square; }      // us: when the first hand, second hand, first foot and second foot came down, and when each left again; gap: the longest with nothing on the floor, us; astride: both feet down and nothing else; lifted: for how long either foot was off the floor again after that, us; square: how nearly they still face to the side at the end, thousandths of quite
+export Going into_cartwheel(Physique b,Limits can,Pad on,List<int> q){List<Pad> l=new List<Pad>();l.push(on);
+    Joints a=straight().both(HIP,q[8]).both(APART,q[4]).both(WIDE,q[7]).both(RAISE,q[6]).both(WRIST,75).both(ELBOW,12);
+    Joints z=a.both(APART,q[5]).both(HIP,q[9]).both(POINT,8).both(KNEE,14).with(BEND,q[15]).with(CURL,q[16]).with(APART+1,q[5]+q[17]).both(RAISE,q[18]);
+    Plan p=plan();p.key(0,a);int t=m_max(q[10],40);p.key(t,a);int e=t+m_max(q[11],60);p.key(e,z);p.key(20000,z);
+    At_ f=tipped_round(q[0]*D,(90+q[12])*D);Moment_ m=shape_at_(b,a);P3 hand=p3(0,9000*PER_MM,0);for(int i=PALMS;i<KNEES;i+=1){P3 h=out_of_(f,less(m.ends[i],m.mid));if(h.y<hand.y){hand=h;}}
+    int k=WHOLE/1000*6283/1000;Going g=going(b,p,l,p3(0,on.low*PER_MM-hand.y,0),p3(0,q[3]-hand.z/PER_MM*q[1]*6283/1000000,hand.y/PER_MM*q[1]*6283/1000000-q[2]),f,out_of_(f,m.t.of(into_(f,p3(-q[1]*k,0,0)))));can.hold(g);g.gives_softly(q[19],q[20],q[21],q[22]);return g;}
+export Wheeled cartwheel(Physique b,Limits can,Pad on,List<int> q,int ms){Going g=into_cartwheel(b,can,on,q);Wheeled o=new Wheeled{d:new Done{g:g,l:new List<Event>(),asked:g.asked,most:0},down:new List<int>(4,0),up:new List<int>(4,0),gap:0,astride:false,lifted:0,square:0};
+    int first=-1;int foot=-1;int bare=0;bool by=false;bool comes_up=false;int least=m_min(q[5],38);Joints stood=upright().both(APART,least).both(HIP,4).both(WIDE,90).both(RAISE,95);
+    while(g.us<ms*1000){g.step();for(int s=0;s<2;s+=1){bool h=g.on[PALMS+s]>=0||g.on[FINGERS+s]>=0;bool t=g.on[TOES+s]>=0||g.on[HEELS+s]>=0;
+            if(h&&first<0){first=s;}int i=0;if(s!=first){i=1;}if(h){if(o.down[i]==0){o.down[i]=g.us;}o.up[i]=g.us;}
+            if(t&&foot<0){foot=s;}i=2;if(s!=foot){i=3;}if(t){if(o.down[i]==0){o.down[i]=g.us;}o.up[i]=g.us;}}
+        if(foot>=0&&!comes_up){comes_up=true;Plan p=plan();if(q[13]>8){p.key(q[13],g.plan.at(g.us));}p.key(m_max(q[13],8)+m_max(q[14],150),stood);p.key(20000,stood);g.now(p);}
+        if(g.off_all()){bare+=STEP_US;o.gap=m_max(o.gap,bare);}else{bare=0;}
+        bool l=g.on[TOES]>=0||g.on[HEELS]>=0;bool r=g.on[TOES+1]>=0||g.on[HEELS+1]>=0;
+        if(by&&(!l||!r)){o.lifted+=STEP_US;}if(!by&&l&&r&&!g.on_hands()){by=true;o.astride=true;Aim aim=aim_(500,10,900,200);aim.keen=can.steady();g.by_muscle(can.legs(aim));}
+        if(g.on_body()||(g.us>400000&&g.fallen())){break;}}
+    o.square=m_abs(g.f.x.z>>10)*1000/1024;o.d.asked=g.asked;o.d.most=g.most;return o;}

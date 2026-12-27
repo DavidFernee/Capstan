@@ -30,8 +30,8 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   as a coarse clock. The full assessment is NIST's tool (docs/seachest/ENTROPY.md);
 - the capture program builds, for that assessment;
 - calibration, on Linux, against timers this machine does not have: a C build of the
-  health program runs with coarse_clock.c preloaded (a test-only clock_gettime shim that
-  no product build can reach). A 2 ns clock must be measured as quantum 2, then calibrated,
+  health program runs with coarse_clock.c linked in (a test-only clock_gettime shim, by
+  -Wl,--wrap=clock_gettime, that no product build can reach). A 2 ns clock must be measured as quantum 2, then calibrated,
   and must pass the health tests. On a 100 ns clock the source must find that quantum, then
   either calibrate and pass the health tests or refuse to start cleanly: whether 100 ns
   ticks carry enough jitter depends on the machine, but a random health-test failure is
@@ -55,7 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 
-def build(capstanc, cc, flags, files, exe, native, internals=False):
+def build(capstanc, cc, flags, files, exe, native, internals=False, coarse=False):
     # internals: the program reaches Seachest's internals (health.cap, capture.cap), which
     # only a build of Seachest's own tests may do (--seachest-tests). The fresh-starts gate
     # (opens.cap) uses only the public API and builds as an ordinary program would.
@@ -66,7 +66,9 @@ def build(capstanc, cc, flags, files, exe, native, internals=False):
     else:
         r = subprocess.run([capstanc, "build", "--strict"] + t + ["-o", exe + ".c"] + files, capture_output=True, text=True)
         if r.returncode == 0:
-            r = subprocess.run([cc] + flags + [exe + ".c", "-o", exe, "-lm"], capture_output=True, text=True)
+            # coarse: the C build with the simulated clock linked in (coarse_clock.c).
+            shim = [os.path.join(HERE, "coarse_clock.c"), "-Wl,--wrap=clock_gettime"] if coarse else []
+            r = subprocess.run([cc] + flags + [exe + ".c"] + shim + ["-o", exe, "-lm"], capture_output=True, text=True)
     if r.returncode != 0:
         return (r.stdout + r.stderr)[-2000:]
     os.chmod(exe, 0o700)
@@ -110,18 +112,14 @@ def fresh_starts(capstanc, cc, flags, native, api):
             p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
             if p.returncode != 0 or p.stdout.strip() != "ok 32":
                 return "FAIL fresh start %d of %d did not succeed (exit %d): %s" % (i + 1, OPENS, p.returncode, (p.stdout + p.stderr)[-400:])
-        simulated = "a simulated 100 ns clock not tried (needs LD_PRELOAD, Linux)"
+        simulated = "a simulated 100 ns clock not tried (needs the GNU linker's --wrap, Linux)"
         if platform.system() == "Linux":
-            shim = os.path.join(d, "coarse_clock.so")
-            r = subprocess.run([cc, "-shared", "-fPIC", "-O2", os.path.join(HERE, "coarse_clock.c"), "-o", shim, "-ldl"], capture_output=True, text=True)
-            if r.returncode != 0:
-                return "FAIL the coarse-clock shim does not build:\n" + (r.stdout + r.stderr)[-1000:]
             cexe = os.path.join(d, "opens_c")
-            why = build(capstanc, cc, flags, [api, os.path.join(HERE, "opens.cap")], cexe, False)
+            why = build(capstanc, cc, flags, [api, os.path.join(HERE, "opens.cap")], cexe, False, coarse=True)
             if why:
-                return "FAIL the C fresh-start program does not build:\n" + why
+                return "FAIL the C fresh-start program with the simulated clock does not build:\n" + why
             outcomes = {"ok": 0, "refused": 0}
-            env = dict(os.environ, LD_PRELOAD=shim, SEACHEST_TEST_CLOCK_QUANTUM="100")
+            env = dict(os.environ, SEACHEST_TEST_CLOCK_QUANTUM="100")
             for i in range(OPENS):
                 p = subprocess.run([cexe], capture_output=True, text=True, timeout=600, env=env)
                 out = p.stdout.strip()
@@ -278,21 +276,17 @@ def platform_table(capstanc, cc, flags, native, api):
 
 
 def coarse_clock(capstanc, cc, flags, api):
-    """Calibration against simulated clocks (Linux, C build, LD_PRELOAD shim)."""
+    """Calibration against simulated clocks (Linux, C build, coarse_clock.c linked in)."""
     if platform.system() != "Linux":
-        return "coarse-clock calibration tests need LD_PRELOAD (Linux): not run here"
+        return "coarse-clock calibration tests need the GNU linker's --wrap (Linux): not run here"
     with tempfile.TemporaryDirectory() as d:
-        shim = os.path.join(d, "coarse_clock.so")
-        r = subprocess.run([cc, "-shared", "-fPIC", "-O2", os.path.join(HERE, "coarse_clock.c"), "-o", shim, "-ldl"], capture_output=True, text=True)
-        if r.returncode != 0:
-            return "FAIL the coarse-clock shim does not build:\n" + (r.stdout + r.stderr)[-1000:]
         exe = os.path.join(d, "health_c")
-        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, False, internals=True)
+        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, False, internals=True, coarse=True)
         if why:
             return "FAIL C health program does not build:\n" + why
         out = {}
         for quantum in ("2", "100", "2000000", "0"):
-            env = dict(os.environ, LD_PRELOAD=shim, SEACHEST_TEST_CLOCK_QUANTUM=quantum)
+            env = dict(os.environ, SEACHEST_TEST_CLOCK_QUANTUM=quantum)
             p = subprocess.run([exe], input="64\n", capture_output=True, text=True, timeout=600, env=env)
             lines = p.stdout.splitlines()
             if p.returncode != 0 or len(lines) != 3:

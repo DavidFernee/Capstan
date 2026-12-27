@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Last Light • Windward</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 30%,#213850,#071426 75%);color:#fff4da;min-height:100vh;display:grid;place-items:center;font:16px/1.4 system-ui,sans-serif}main{width:min(96vw,1080px,145vh);padding:12px 0}header,footer{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:12px 0}header{letter-spacing:.12em;font-size:13px;color:#7bffe1}canvas{display:block;width:100%;aspect-ratio:1.6;border-radius:16px;box-shadow:0 12px 60px #020b1b99;touch-action:none;cursor:pointer}button{font:inherit;color:inherit;border:1px solid #62809a;border-radius:10px;background:#152e47;padding:10px 14px;cursor:pointer}button:hover,button:focus-visible{border-color:#ffbb72}footer{color:#d6e4f2;font-size:14px}#play{background:#ffbb72;color:#091727;font-weight:750;border:0;min-width:104px}nav{display:flex;gap:8px;flex-wrap:wrap}#best{color:#ffbb72}#live{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}@media(max-width:650px){main{width:100vw;padding:8px}footer{display:block}nav{margin-top:10px}nav button{flex:1}header{font-size:11px}canvas{border-radius:8px}}@media(max-height:480px){header,footer{display:none}main{width:min(100vw,160vh);padding:0}}
+</style>
+<main><header><b>WINDWARD &nbsp; / &nbsp; PORT PHILLIP</b><b id="best">BEST · 0</b></header>
+<canvas width="960" height="600" aria-label="Last Light sailing game. Up cycles sails. Left and right trim, Down releases. Steer with left and right when released. Space to start or pause."></canvas>
+<footer><div>Tap a sail and drag orange to mint. Zero furls. ↑ cycles sails, ↓ releases.<br>← → trim or steer. Tap a lane to steer. Space pauses. Pass 12 of 16 gates.</div>
+<nav><button id="play">Set sail</button><button id="restart">Restart</button><button id="sound">Sound off</button></nav></footer><div id="live" aria-live="polite"></div></main>
+<script>
+const $=q=>document.querySelector(q),canvas=$('canvas'),c=canvas.getContext('2d');
+const data=ASSETS;
+const pictures=data.map(src=>{let im=new Image();im.src=src;return im});
+const course=[2,1,3,4,2,0,1,4,3,1,0,3,4,2,0,2],pos=i=>150+165*i,span=i=>155-5*i;
+let r,best=0,loaded=false,sound=false,ac,prev=0,ms=0,clock=0;
+try{best=Number(localStorage.getItem('windward.lastlight'))||0}catch{}
+function fresh(state){return {state,trim:[3,3,3,3,3,3],chosen:-1,speed:60,heading:0,time:0,distance:0,travel:0,gate:0,tick:0,lane:2,x:480,lean:0,hits:0,streak:0,points:0,flash:0,good:false}}
+r=fresh(0);
+function tone(hz){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=hz;g.gain.setValueAtTime(.065,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.32);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.33)}
+function sync(){drag=null;ms=0;prev=0;$('#play').textContent=['Set sail','Pause','Resume','Sail again'][r.state];$('#best').textContent='BEST · '+best;$('#live').textContent=['Ready','Sailing','Paused',r.hits+' gates. '+r.points+' points.'][r.state]}
+function start(){if(!loaded)return;r=fresh(1);tone(392);sync()}
+function toggle(){if(!loaded)return;if(r.state===0||r.state===3)return start();r.state=3-r.state;sync()}
+function select(i){if(r.state===1)r.lane=Math.max(0,Math.min(4,i))}
+const names=['Topsail','Jib','Staysail','Foresail','Mainsail','Gaff top'], order=[1,2,0,3,4,5],orange='#ff761a';
+let drag=null;
+function breeze(q){return [0,1,-1,0][Math.floor(q.gate/4)]||0}
+function goal(q,i){return [3,2,2,3,4,3][i]+(i===0?-1:1)*breeze(q)}
+function power(q,i){return q.trim[i]===0?0:[10,6][Math.abs(q.trim[i]-goal(q,i))]||1}
+function color(q,i){return q.chosen===i?orange:({0:'#c4ad90',1:'#8d9db2',6:'#ffe1a6',10:'#ffffff'})[power(q,i)]}
+const clamp=(n,l,h)=>Math.max(l,Math.min(n,h)),layers=new Map();
+function layer(q,i){
+ const idx=2+6*i+q.trim[i],dye=color(q,i),key=idx+dye;
+ if(!layers.has(key)){
+  const a=document.createElement('canvas');a.width=152;a.height=224;
+  const g=a.getContext('2d',{willReadFrequently:true});g.drawImage(pictures[idx],0,0);
+  const img=g.getImageData(0,0,152,224),p=img.data;
+  const ink=[1,3,5].map(n=>parseInt(dye.slice(n,n+2),16));
+  for(let j=0;j<p.length;j+=4)for(let k=0;k<3;k++)p[j+k]*=ink[k]/255;
+  g.putImageData(img,0,0);layers.set(key,{a,p});
+ }
+ return layers.get(key)
+}
+const mirror=document.createElement('canvas');
+mirror.width=152;mirror.height=340;
+const mc=mirror.getContext('2d');
+let reflected='';
+function wave(y){return Math.cos(y*.82+clock*.00245)+.5*Math.cos(y*1.51+clock*.00184)}
+function water(){
+ const a=pictures[0];c.drawImage(a,0,0);
+ for(let y=224;y<600;y++){
+  const dx=(Math.cos(y*.209+clock*.00123)+.5*Math.cos(y*.528+clock*.00184))*(y-184)/230;
+  c.drawImage(a,0,y,960,1,dx,y,960,1)
+ }
+}
+function wake(x,speed){
+ c.save();
+ for(const side of [-1,1])for(let j=0;j<310;j++){
+  const k=(j*23917+(side+5)*71933+347)%104729,n=((k*k*157+k*691)%65521)%256;
+  const d=(17*j+r.distance)%127,spread=9+.6*d+(n-128)*(20+d)/770;
+  c.globalAlpha=(148-d)*speed/20400;
+  disk(x+side*spread,473+d,3+n%9,.75,'#74dce1');
+  if(n%4===0){c.globalAlpha+=.18;disk(x+side*spread,473+d,2+n%4,.8,'#e0faf3')}
+ }
+ c.restore()
+}
+function ship(q,x,y){
+ const key=q.trim.join('')+':'+q.chosen+':'+q.gate;
+ if(key!==reflected){
+  reflected=key;mc.clearRect(0,0,152,340);mc.save();
+  mc.beginPath();mc.moveTo(0,141);mc.lineTo(152,233);mc.lineTo(152,340);mc.lineTo(0,340);mc.closePath();mc.clip();
+  mc.transform(1,1,0,-2/3,0,235.67);
+  mc.drawImage(pictures[1],0,0);for(const i of order)mc.drawImage(layer(q,i).a,0,0);mc.restore()
+ }
+ c.save();
+ for(let row=141;row<334;row++){
+  const w=wave(row),shift=w*(row-130)/12;
+  c.globalAlpha=(334-row)/193*(.42+w*.16);
+  c.drawImage(mirror,0,row-w*3,152,1,x+shift,Math.round(y)+row,152,1)
+ }
+ c.restore();
+
+ c.save();c.translate(x+10*q.lean,y);c.transform(1,0,-q.lean/20,1,0,0);
+ c.drawImage(pictures[1],0,0);for(const i of order)c.drawImage(layer(q,i).a,0,0);c.restore()
+}
+const ready=fresh(0);
+function tick(){
+ if(r.state!==1)return;
+ const p=names.map((_,i)=>power(r,i));
+ r.speed+=Math.sign(24+p.reduce((a,b)=>a+b)-r.speed);
+ const limit=5+Math.floor(r.speed/8),delta=pos(r.lane)-r.x+Math.trunc((p[4]+p[5]-p[1]-p[2])/3);
+ r.heading+=clamp(clamp(delta,-limit,limit)-r.heading,-2,2);
+ r.lean=Math.sign(r.heading);r.x=clamp(r.x+r.heading,110,850);if(r.flash>0)r.flash--;
+ r.time++;r.distance+=r.speed/50; r.travel+=r.speed;while(r.travel>=144){r.travel-=144;r.tick++}
+ if(r.tick>=span(r.gate)){
+  r.good=Math.abs(r.x-pos(course[r.gate]))<=76;
+  if(r.good){r.hits++;r.points+=100+25*Math.min(4,r.streak++);tone(523+Math.min(5,r.streak)*52)}
+  else{r.streak=0;tone(155)}
+  r.flash=36;r.tick-=span(r.gate);r.gate++;
+  if(r.gate===16){r.state=3;best=Math.max(best,r.points);try{localStorage.setItem('windward.lastlight',best)}catch{}sync()}
+ }
+}
+const gold='#ffbb72',cream='#fff4da',mint='#7bffe1',navy='#0b1c30';
+function rect(x,y,w,h,col,rad=0){c.fillStyle=col;c.beginPath();if(rad&&c.roundRect)c.roundRect(x,y,w,h,rad);else c.rect(x,y,w,h);c.fill()}
+function disk(x,y,w,h,col){c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fill()}
+function txt(s,x,y,n,col=cream,b=700){c.fillStyle=col;c.textAlign='center';c.font=b+' '+n+'px system-ui,sans-serif';c.fillText(s,x,y)}
+function buoy(x,y,s,col,index){
+ disk(x,y+2,s+7,4,'#132f43');
+ c.save();
+ for(let d=0;d<3*s;d++){
+  const a=wave(x+d);c.globalAlpha=clamp((185-d*4+a*50)/255,0,.95);
+  disk(x+a*4,y+5+d,Math.max(1,s-d/3+a*3),.7,col)
+ }
+ c.restore();
+ const w=3*s,h=w*1.8;c.drawImage(pictures[index],36,64,80,144,x-w/2,y+6-h,w,h)
+}
+function gate(i,t){let z=.33+.67*t,x=480+(pos(course[i])-480)*z,y=224+251*t*t,w=99*z,s=5+10*t;
+for(let a=-w+10;a<w-8;a+=14)rect(x+a,y,7,2,cream);buoy(x-w,y,s,'#ff5f43',38);buoy(x+w,y,s,'#39e5b3',39)}
+function flyby(time){
+ const pass=Math.floor(time/1075),t=time%1075-190;
+ if(t<0||t>540)return;
+ const dir=pass%2?1:-1,phase=a=>Math.cos(a*Math.PI/256);
+ const x=480+dir*(t*2-540),y=244+pass%3*6+10*phase(t+pass*48);
+ const bank=13*phase(t+398),stroke=t>=265&&t<345?9*(1-phase((t-265)*512/80)):0;
+ const wrist=-3+stroke/3,tip=-4+stroke;
+ function wing(side,w,h,ink){
+  const m=(w+h)/2;
+  c.save();c.scale(side,1);c.beginPath();c.moveTo(0,-2);
+  c.bezierCurveTo(8,-3,15,w-3,23,w-3);c.lineTo(40,m-2);c.lineTo(40,m+2);
+  c.lineTo(23,w+3);c.lineTo(0,4);c.closePath();c.fillStyle=ink;c.fill();
+  c.beginPath();c.moveTo(39,m-2);c.bezierCurveTo(47,m-2,52,h-1,56,h);
+  c.lineTo(50,h+1);c.lineTo(35,m+2);c.closePath();c.fillStyle='#101927';c.fill();c.restore()
+ }
+ c.save();c.translate(x,y);c.scale(dir,1);
+ wing(-1,wrist-bank/2,tip-bank,'#d4dce2');
+ disk(-2,2,10,4,'#788594');disk(-1,1,10,4,'#fff3da');
+ wing(1,wrist+bank/2,tip+bank,'#fffbee');
+ disk(9,-2,5,4,'#fff8e6');disk(16,-1,4,1,'#efa553');disk(19,0,1,1,'#dc8940');disk(10,-3,1,1,'#202b3d');
+ c.restore()
+}
+function paint(){
+ water();
+ const bob=Math.sin(clock/480)*2;
+ if(r.state===0||r.state===3){
+  let end=r.state===3;
+  ship(ready,665,245+bob);rect(56,68,498,448,navy,22);
+  txt('WINDWARD   /   PORT PHILLIP',305,120,16,mint);
+  txt(end?(r.hits===16?'Perfect run':r.hits>=12?'Home safe':'Tide missed'):'Last Light',305,201,58);
+  txt(end?r.points+' points':'A race to the lighthouse',305,242,23,gold,500);
+  txt(end?r.hits+' of 16 gates cleared':'Tap a sail and drag to trim it.',305,301,20,cream,450);
+  txt(end?'A clean run is worth 2,950 points.':'Pass 12 of 16 gates to make harbour.',305,332,20,cream,450);
+  txt(end?'Take the helm for another run.':'Steer with the numbered lanes.',305,363,20,cream,450);
+  rect(127,396,356,60,gold,12);txt(end?'Sail again':'Set sail',305,435,24,navy);txt('Enter / Space   or   tap to start',305,489,16,cream,450);return
+ }
+ flyby(r.time);
+ let t=(r.tick+r.travel/144)/span(r.gate);
+ if(r.gate<15)gate(r.gate+1,t*.33);gate(r.gate,.33+.67*t);
+ wake(r.x,r.speed);
+ ship(r,r.x-76,268+bob);
+ rect(0,0,960,68,navy);txt('LAST LIGHT',90,41,21,gold);txt('Gate '+(r.gate+1)+' / 16',269,41,18);txt('Passed '+r.hits+' / 16',453,41,18,mint);txt(r.points+' pts',661,41,18);rect(804,11,138,46,'#25415b',10);txt('Pause',873,40,17);
+ let delta=pos(course[r.gate])-r.x;
+ rect(365,132,230,65,navy,14);txt(delta< -76?'←  Left':delta>76?'Right  →':'On course',480,160,21);
+ rect(386,175,188,6,'#304a5f',3);rect(386,175,188*(1-t),6,gold,3);
+ for(let i=0;i<5;i++){let x=pos(i),active=i===course[r.gate];rect(x-63,531,126,47,active?gold:'#40647a',10);
+ if(i===r.lane){disk(x,554,12,12,navy);disk(x,554,7,7,cream)}else txt(i+1,x,560,18,active?navy:cream)}
+ names.forEach((name,i)=>{let x=15+156*i,on=i===r.chosen;
+ rect(x,77,148,44,on?orange:navy,10);disk(x+18,99,6,6,color(r,i));txt(name,x+82,105,16,on?navy:cream)});
+ rect(15,132,333,65,navy,12);const i=r.chosen;
+ if(i>=0){
+  txt(names[i]+'   /   '+r.trim[i]+' of 5   /   '+({0:'Furled',1:'Luffing',6:'Partial',10:'Drawing'})[power(r,i)],181,156,16);
+  rect(46,176,270,4,'#47637d',2);for(let n=0;n<6;n++)disk(46+n*54,178,4,4,cream);
+  disk(46+54*goal(r,i),178,10,10,mint);disk(46+54*r.trim[i],178,7,7,orange)
+ }else{txt('Tap a sail to trim',181,158,16);txt('Drag orange to the mint marker',181,181,15,mint,450)}
+ rect(612,132,331,65,navy,12);
+ txt(['Close','Beam','Broad'][1+breeze(r)]+' reach    /    '+(r.speed/10).toFixed(1)+' kn',778,159,18,mint);
+ txt(r.flash?(r.good?'Clean streak  '+r.streak:'Missed'):'Steer with the lanes',778,182,15,cream,450);
+ if(r.state===2){rect(255,178,450,195,navy,18);txt('Paused',480,252,38);txt('Tap or press Space to resume',480,312,20,gold)}
+}
+function loop(now){let dt=prev?Math.min(250,now-prev):0;prev=now;if(r.state!==2)clock+=dt;
+if(r.state===1){ms+=dt;while(ms>=20&&r.state===1){ms-=20;tick()}}paint();requestAnimationFrame(loop)}
+function coords(e){const b=canvas.getBoundingClientRect();return [960*(e.clientX-b.left)/b.width,600*(e.clientY-b.top)/b.height]}
+canvas.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ const [x,y]=coords(e);drag=null;
+ if(r.state!==1||(x>=802&&y<70)){toggle();return}
+ let hit=y>=77&&y<=121&&x>=15&&x<951?Math.floor((x-15)/156):-1;
+ const v=Math.floor(y-268-Math.sin(clock/480)*2),u=Math.floor(x-r.x+76-r.lean*(200-v)/20);
+ if(u>=0&&u<152&&v>=0&&v<224)for(const i of order)if(layer(r,i).p[(v*152+u)*4+3]>50)hit=i;
+ if(hit>=0){
+  if(hit===r.chosen&&y<122){r.chosen=-1;return}
+  r.chosen=hit;drag={x,n:r.trim[hit],id:e.pointerId}
+ }else if(r.chosen>=0&&y>=132&&y<=197&&x<=348){
+  drag={x:46,n:0,id:e.pointerId};r.trim[r.chosen]=clamp(Math.round((x-46)/54),0,5)
+ }else{r.chosen=-1;if(y>=520)select(Math.round((x-150)/165));return}
+ canvas.setPointerCapture(e.pointerId)
+};
+canvas.onpointermove=e=>{if(drag&&drag.id===e.pointerId&&r.state===1&&r.chosen>=0)r.trim[r.chosen]=clamp(drag.n+Math.round((coords(e)[0]-drag.x)/54),0,5)};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+window.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key.startsWith('Arrow')){e.preventDefault();if(r.state!==1)return;drag=null;
+ if(e.key==='ArrowUp'){if(!e.repeat)r.chosen=(r.chosen+1)%6;return}
+ if(e.key==='ArrowDown'){r.chosen=-1;return}
+ const d=e.key==='ArrowLeft'?-1:1;
+ if(r.chosen>=0)r.trim[r.chosen]=clamp(r.trim[r.chosen]+d,0,5);else if(!e.repeat)select(r.lane+d);return}
+ if(e.repeat)return;
+ if(e.key===' '||e.key==='Enter'){if(e.target.tagName==='BUTTON'&&e.key==='Enter')return;e.preventDefault();
+ if(e.key==='Enter'&&r.state===1)r.chosen=-1;else toggle()}
+ if(e.key==='Escape'&&r.state===1)toggle();if(/^[1-5]$/.test(e.key))select(Number(e.key)-1)};
+$('#play').onclick=toggle;$('#restart').onclick=start;
+$('#sound').onclick=()=>{try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume();sound=!sound;$('#sound').textContent=sound?'Sound on':'Sound off';tone(659)}catch{$('#sound').textContent='Unavailable'}};
+document.onvisibilitychange=()=>{if(document.hidden&&r.state===1)toggle()};
+Promise.all(pictures.map(im=>im.decode())).then(()=>{loaded=true;sync();requestAnimationFrame(loop)}).catch(()=>txt('Reopen this file in a browser to play.',480,300,24));
+</script></html>

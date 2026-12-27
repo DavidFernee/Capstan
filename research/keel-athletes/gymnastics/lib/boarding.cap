@@ -1,0 +1,15 @@
+// Keel gymnastics: boarding. The springboard by itself: a run, both feet down on the board, straight up off it, and down on a mat to stand. It is what gymnasts do with a board before there is a table in front of it.
+//
+//   Done d=board_jump(b,can,p.top_speed(),q,3200);
+//
+// It begins as both feet come down on the board, out of a jump forward off one foot, as a vault does (lib/vaulting), but from a shorter and slower run.
+// Numbers: 0 how fast they come, mm a second; 1 the hips, 2 the arms and 3 how far back they lean, degrees (90 is upright), as the feet come down; 4 the knees give to, 5 by when, ms, 6 pushed out by; 7 the hips, 8 the feet and 9 the arms then; 10 when they are ready to land, ms after leaving the board; 11 to 18 the landing; 19 to 24 how they keep their balance in it.
+export const int BOARD_JUMP_NUMBERS=25;
+export List<int> first_board_jump(bool woman){List<int> q=new List<int>();six_more_(q,4800,40,110,110,24,45);six_more_(q,105,3,50,165,450,30);six_more_(q,25,300,20,100,0,10);six_more_(q,100,43,9,36,10,23);q.push(9);return q;}
+// A board with a mat close behind it.
+export List<Pad> board_and_mat(){List<Pad> l=new List<Pad>();List<Pad> all_=vaulting_hall(true,0);l.push(all_[0]);l.push(all_[1]);l.push(new Pad{name:"mat",from_:150,to:150+MAT_LONG,low:MAT_THICK,high:MAT_THICK,stiff:16000,damp:450,rub:900});return l;}
+export Done board_jump(Physique b,Limits can,int top,List<int> q,int ms){List<Pad> l=board_and_mat();int z=-330;int y=0;for(int i=0;i<l.len();i+=1){if(l[i].under(z*PER_MM)){y=l[i].top(z*PER_MM);}}
+    Joints a=straight().both(HIP,q[1]).both(KNEE,20).both(POINT,12).both(RAISE,q[2]).both(WIDE,25).both(ELBOW,15).with(CURL,5);Joints o=straight().both(HIP,q[7]).both(KNEE,6).both(POINT,q[8]).both(RAISE,q[9]);int by=m_max(q[6],q[5]+20);Plan p=plan();
+    p.key(-50,a.both(HIP,q[1]+5).both(RAISE,q[2]-20));p.key(0,a);p.key(q[5],a.both(KNEE,q[4]).both(HIP,q[1]-(q[1]-q[7])*q[5]/by).both(RAISE,q[2]+(q[9]-q[2])*q[5]/by).both(POINT,5));p.key(by,o);p.key(3000,o);List<Stage> s=new List<Stage>();s.push(by_plan_(AT_ONCE,p));
+    Plan f=plan();f.key(120,straight().both(RAISE,q[9]));make_ready_(f,q,11,m_max(q[10],180));s.push(by_plan_(OFF,f));s.push(landing_(can,q,11,19));
+    Placed w=set_down(b,a,TOES,p3(0,y,z*PER_MM),(180-q[3])*D);Going g=going(b,plan(),l,w.mid,p3(0,-950,m_min(q[0],top)),w.f,p3(0,0,0));can.hold(g);return perform(g,s,ms);}

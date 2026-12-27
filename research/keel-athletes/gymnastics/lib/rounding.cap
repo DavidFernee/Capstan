@@ -1,0 +1,39 @@
+// Keel gymnastics: rounding. A round-off: a run along the floor turned into a run backwards. In sideways, one hand and then the other, half round on them, both legs snapped down together.
+//
+//   Rounded r=round_off(b,can,sprung_floor(),q,900);     r.feet: how they came down on both feet
+//
+// They go along -Z, as tumbling does, and come out facing where they came from. It begins as the first hand reaches the floor, the left; the speeds it begins with come out of the hurdle step and are bounded by what was measured (README, Sources).
+// WHICH WAY UP. tip: how far the head has gone over the way they travel, 0 standing. face: how far round their own length they have turned, 0 facing where they go, 90 sideways with the left hand leading, 180 facing back.
+export At_ tipped_round(int tip,int face){P3 up=p3(0,cosine_in_64ths_(tip),-sine_in_64ths_(tip));int c=cosine_in_64ths_(face);P3 front=p3(sine_in_64ths_(face),-((c*sine_in_64ths_(tip))>>20),-((c*cosine_in_64ths_(tip))>>20));P3 x=one_long(across_both(up,front));return new At_{o:p3(0,0,0),x:x,y:up,z:across_both(x,up)};}
+// Numbers: 0 tip and 1 face to begin with, degrees; 2 how fast they go over and 3 round, thousandths of a turn a second; 4 along and 5 up, mm a second; 6 how far each leg is out to its side and 7 how much further forward the right one is than the left; 8 how far out the arms are;
+// 9 when the legs have come together, ms; 10 how far the hips are bent then; 11 when the push from the shoulders begins, 12 how long it takes, 13 where the arms and 14 the hips are after it; 15 how far the chest is turned on the hips to begin with and 16 when they come together; 17 when they are ready for the floor, ms after leaving it; 18 how far the shoulders and 19 the elbows are open and bent as the first hand comes down: arms held straight and stiff are thrown off the floor at once; 20 how far to one side of the line they set out, 64ths of a degree, so that they come out going straight along it.
+export const int ROUND_NUMBERS=21;
+export List<int> first_round_off(){List<int> q=new List<int>();six_more_(q,125,95,800,450,4300,300);six_more_(q,45,30,25,160,5,170);six_more_(q,100,140,35,0,150,110);q.push(150);q.push(15);q.push(0);return q;}
+// Turned about the upright by `a` 64ths of a degree.
+P3 set_out_(P3 v,int a){int s=sine_in_64ths_(a);int c=cosine_in_64ths_(a);return p3((v.x*c+v.z*s)>>20,v.y,(v.z*c-v.x*s)>>20);}
+export struct Rounded { Done d;int first;int second;int off;int feet;int apart;int most_second;P3 v;P3 l;int face;int level;int angle; }     // us: when each hand came down, both had left, and the feet came; apart: between one foot and the other, us; most_second: the most the second hand carried, newtons; how they come down: speed mm a second, spin, face degrees in 64ths, level: 1/2^20 of how much one side is higher than the other
+export Going into_round_off(Physique b,Limits can,Pad on,List<int> q){List<Pad> l=new List<Pad>();l.push(on);
+    Joints a=straight().both(HIP,5).with(HIP+1,5+q[7]).both(APART,q[6]).both(WIDE,q[8]).both(RAISE,q[18]).both(ELBOW,q[19]).both(WRIST,70).with(WRING,q[15]);At_ f=tipped_round(q[0]*D,q[1]*D);int off=0;if(q.len()>20){off=q[20];}f=new At_{o:f.o,x:set_out_(f.x,off),y:set_out_(f.y,off),z:set_out_(f.z,off)};
+    Joints up=straight().both(HIP,q[10]).both(APART,3).both(WIDE,q[8]).both(RAISE,176).both(WRIST,75);Joints snap=up.both(HIP,q[14]).both(RAISE,q[13]).both(WRIST,60).with(CURL,10);
+    Plan p=plan();p.key(0,a);p.key(m_max(q[9],40),up.with(WRING,q[16]));int t=m_max(q[11],m_max(q[9],40)+20);p.key(t,up);p.key(t+m_max(q[12],50),snap);p.key(6000,snap);
+    Moment_ m=shape_at_(b,a);int low=9000*PER_MM;for(int e=PALMS;e<KNEES;e+=1){low=m_min(low,out_of_(f,less(m.ends[e],m.mid)).y);}
+    int k=WHOLE/1000*6283/1000;P3 w=p3(-q[2]*k,0,0);int r=-q[3]*k;w=p3(w.x+((f.y.x*(r>>10))>>10),w.y+((f.y.y*(r>>10))>>10),w.z+((f.y.z*(r>>10))>>10));
+    Going g=going(b,p,l,p3(0,on.low*PER_MM-low,0),set_out_(p3(0,q[5],-q[4]),off),f,out_of_(f,m.t.of(into_(f,w))));can.hold(g);return g;}
+export Rounded round_off(Physique b,Limits can,Pad on,List<int> q,int ms){Going g=into_round_off(b,can,on,q);Rounded o=new Rounded{d:new Done{g:g,l:new List<Event>(),asked:g.asked,most:0},first:0,second:0,off:0,feet:0,apart:0,most_second:0,v:p3(0,0,0),l:p3(0,0,0),face:0,level:0,angle:0};
+    int one=0;
+    while(g.us<ms*1000){g.step();for(int s=0;s<2;s+=1){if(g.on[PALMS+s]>=0||g.on[FINGERS+s]>=0){if(o.first==0){o.first=g.us;one=s;}else if(o.second==0&&s!=one){o.second=g.us;}}}
+        if(o.second>0&&g.on[PALMS+one]<0&&g.on[FINGERS+one]<0){o.most_second=m_max(o.most_second,g.load);}
+        if(o.off==0&&o.second>0&&g.off_all()&&g.us-o.second>40000){o.off=g.us;Plan f=plan();f.key(m_max(q[17],40),snapped_down_());f.key(6000,snapped_down_());g.now(f);}
+        bool left=g.on[TOES]>=0||g.on[HEELS]>=0;bool right=g.on[TOES+1]>=0||g.on[HEELS+1]>=0;
+        if(o.feet==0&&(left||right)){o.feet=g.us;o.v=p3(g.v.x/FINE/PER_MM,g.v.y/FINE/PER_MM,g.v.z/FINE/PER_MM);o.l=g.l;o.level=g.f.x.y;o.angle=angle_over_(g,TOES);o.face=angle_of_(g.f.z.x,-g.f.z.z)*(360*D)/WHOLE_TURN;}
+        if(o.feet>0&&left&&right){o.apart=g.us-o.feet;break;}
+        if(o.feet>0&&g.us-o.feet>60000){o.apart=g.us-o.feet;break;}
+        if(g.on_body()){break;}}
+    o.d.asked=g.asked;o.d.most=g.most;return o;}
+// ---- the pass: out of a round-off and straight on into a somersault, with the place, speed, spin and way they face that the round-off left them. Nothing is put square or put right in between.
+export struct Pass { Rounded into_;Done d; }
+export Pass tumbling_pass(Physique b,Limits can,Pad on,List<int> round,int what,List<int> q,int ms){Rounded r=round_off(b,can,on,round,900);List<Pad> l=new List<Pad>();l.push(on);Going a=r.d.g;Shown s=a.shown[m_clamp(r.feet/SHOWN_US,0,a.shown.len()-1)];
+    Going g=going(b,plan(),l,s.mid,p3(s.v.x/PER_MM,s.v.y/PER_MM,s.v.z/PER_MM),s.f,s.l);can.hold(g);if(r.feet==0){return new Pass{into_:r,d:r.d};}return new Pass{into_:r,d:perform(g,tumble_stages(can,what,q),ms)};}
+// The two parts as one, from the first hand down to standing still.
+export Done all_of(Pass p){Going a=p.into_.d.g;Going g=p.d.g;int k=m_clamp(p.into_.feet/SHOWN_US,0,a.shown.len()-1);List<Shown> shown=new List<Shown>();List<Moment_> kept=new List<Moment_>();for(int i=0;i<k&&i<a.kept.len();i+=1){shown.push(a.shown[i]);kept.push(a.kept[i]);}int on=shown.len()*SHOWN_US;
+    for(int i=0;i<g.shown.len();i+=1){Shown s=g.shown[i];s.us+=on;shown.push(s);}for(int i=0;i<g.kept.len();i+=1){kept.push(g.kept[i]);}g.shown=shown;g.kept=kept;g.us+=on;for(int i=0;i<p.d.l.len();i+=1){p.d.l[i].us+=on;}return p.d;}
