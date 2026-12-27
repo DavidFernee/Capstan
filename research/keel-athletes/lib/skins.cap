@@ -60,7 +60,13 @@ void shaded_(Corners_ f,P3 face){int n=f.of_.len();Table_ g=pairs_(n+16);List<P3
     for(int i=0;i<n;i+=1){if(f.of_[i]!=0||f.bone[i*4]!=OF_HEAD_){continue;}int all_=0;P3 c=p3(0,0,0);P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);int x=(p.x+262144)/SCALP_;int y=(p.y+262144)/SCALP_;int z=(p.z+262144)/SCALP_;
         for(int e=0;e<125;e+=1){int k=g.find((x+e%5-2)*8192+y+e/5%5-2,z+e/25-2);if(k<0){continue;}int q=many[k];int dx=mid[k].x/q-p.x;int dy=mid[k].y/q-p.y;int dz=mid[k].z/q-p.z;int w=1024-(dx*dx+dy*dy+dz*dz)*1024/(SCALP_REACH*SCALP_REACH);if(w<=0){continue;}w=w*w/1024;all_+=w;c=p3(c.x+ink[k].x/q*w,c.y+ink[k].y/q*w,c.z+ink[k].z/q*w);}
         if(all_>0){int by=m_min(all_*88/3072,88);int k=f.ink[i];f.ink[i]=(((k&1023)*(100-by)+c.x/all_*by)/100)|((((((k>>10)&1023)*(100-by)+c.y/all_*by)/100)<<10)|(((((k>>20)&1023)*(100-by)+c.z/all_*by)/100)<<20));}}}
-Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=new Over_{first:pairs_(n+16),next:new List<int>(n,-1)};
+// WITHIN SHORTS. The inside of a thigh faces the other, not the cloth, and nothing told it that it was covered: as a leg went forward it came out through the front of the shorts. So nobody has skin inside them, from a little above the hem to the waistband.
+// How high the hem of each leg is all round, left and then right, and where the shorts end above; the hem of a leg is the highest of the lowest places in eight directions round it.
+const int HEM_SEEN=480;                       // 1/32 mm: how far up from the hem there is still skin
+List<int> within_shorts_(Corners_ f){List<int> o=new List<int>();int top=-(1<<30);for(int side=0;side<2;side+=1){int s=1-2*side;int low=1<<30;int n=0;int x=0;int z=0;for(int i=0;i<f.of_.len();i+=1){if(f.of_[i]==6&&f.pos[i*3]*s>0){low=m_min(low,f.pos[i*3+1]);top=m_max(top,f.pos[i*3+1]);}}
+        for(int i=0;i<f.of_.len();i+=1){if(f.of_[i]==6&&f.pos[i*3]*s>0&&f.pos[i*3+1]<low+2560){n+=1;x+=f.pos[i*3];z+=f.pos[i*3+2];}}int hem=-(1<<30);if(n>0){List<int> least=new List<int>(8,1<<30);for(int i=0;i<f.of_.len();i+=1){if(f.of_[i]==6&&f.pos[i*3]*s>0){int dx=f.pos[i*3]-x/n;int dz=f.pos[i*3+2]-z/n;int k=0;if(dx>0){k=1;}if(dz>0){k+=2;}if(m_abs(dx)>m_abs(dz)){k+=4;}least[k]=m_min(least[k],f.pos[i*3+1]);}}for(int k=0;k<8;k+=1){hem=m_max(hem,least[k]);}}o.push(hem);}
+    o.push(top);return o;}
+Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);List<int> shorts=within_shorts_(f);Over_ g=new Over_{first:pairs_(n+16),next:new List<int>(n,-1)};
     for(int i=0;i<n;i+=1){if(f.of_[i]==1||f.of_[i]>=6){int a=cube_(f.pos[i*3])*4096+cube_(f.pos[i*3+1]);int b=cube_(f.pos[i*3+2]);g.next[i]=g.first.find(a,b);g.first.put(a,b,i);}}
     List<bool> gone=new List<bool>();List<P3> to=new List<P3>();
     for(int i=0;i<n;i+=1){int kind=f.of_[i];int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];P3 at_=p3(x,y,z);P3 d_=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);bool hid=false;
@@ -68,6 +74,7 @@ Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=
             if(cloth_on_(f,g,x,y,z,d,above)){P3 a=one_long(p3(d.z*64+64,0,-d.x*64));P3 u=p3((d.y*(a.z/64)-d.z*(a.y/64))/16384,(d.z*(a.x/64)-d.x*(a.z/64))/16384,(d.x*(a.y/64)-d.y*(a.x/64))/16384);a=p3(a.x/64,a.y/64,a.z/64);
                 hid=cloth_on_(f,g,x+a.x*far/16384,y+a.y*far/16384,z+a.z*far/16384,d,above)&&cloth_on_(f,g,x-a.x*far/16384,y-a.y*far/16384,z-a.z*far/16384,d,above)&&cloth_on_(f,g,x+u.x*far/16384,y+u.y*far/16384,z+u.z*far/16384,d,above)&&cloth_on_(f,g,x-u.x*far/16384,y-u.y*far/16384,z-u.z*far/16384,d,above);
                 at_=p3(x-d.x*by/16384,y-d.y*by/16384,z-d.z*by/16384);}}
+        if(kind==0){int k=f.bone[i*4];int part=-1;if(k>=FIRST_SIDE&&k<IN_TOES){part=(k-FIRST_SIDE)%SIDE_BONES;}int leg=0;if(x<0){leg=1;}if((k<2||part==IN_HIP||part==IN_THIGH)&&y>shorts[leg]+HEM_SEEN&&y<shorts[2]-HEM_SEEN){hid=true;}}
         if(kind==7&&!hid){at_=p3(x+d_.x*96/16384,y+d_.y*96/16384,z+d_.z*96/16384);}
         gone.push(hid);to.push(at_);}
     for(int i=0;i<n;i+=1){f.pos[i*3]=to[i].x;f.pos[i*3+1]=to[i].y;f.pos[i*3+2]=to[i].z;}
