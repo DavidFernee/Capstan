@@ -1,0 +1,21 @@
+// The jackets of the guests who wear a suit, cut on each of them by Keel's shared wardrobe (research/keel-wardrobe/lib/tailored.cap) and written down for the ship's own program.
+//   suits_down WHO JOINTS > suit0.csv        WHO: 8 to 21, as in people/crew_down; JOINTS: 54 numbers, where their joints are aboard
+// The table is laid out as people/garment_down has it; piece 1 is the jacket, 2 its lapels and collar and 6 its buttons.
+const int MOST_=11000;                                                           // triangles
+const int LEAST_=PER_MM/2;const int MOST_MOVED_=2*PER_MM;                        // how far taking a corner away may move the cloth: a lapel lies close on the front behind it
+const int LONGEST_=50*PER_MM;
+int main(){
+    List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],21)-8;if(who<0){return 2;}List<int> want=joints_asked(l);if(want.len()==0){return 3;}
+    Physique b=guest_build_(who,want);hips_as_aboard(b,want);Rig r=rigged(b,standing_aboard());lay_fingers(b,r);
+    TailoredCut w=lounge_jacket(!b.woman);if(who==0){w=double_breasted(!b.woman);}if(who==5){w=dinner_jacket(!b.woman);}
+    Carved c=tailored_on(b,r,under_them(b,r),w,0,1,2);int n=c.pos.len()/3;Sharer h=sharer(b,r);h.cloth=true;Borne_ worn=borne_by(h,c);shares_evened_above(worn,r,4*LOOSE_PULL);   // canvas and padding bend less sharply than a shirt does
+    // The roll along each edge is twelve corners to every short side of it, joined to nothing else, and too fine to be seen across a deck.
+    List<int> up=new List<int>();List<int> many=new List<int>(n,0);for(int i=0;i<n;i+=1){up.push(i);}
+    for(int t=0;t<c.tri.len();t+=1){int p=named_by_(up,c.tri[t]);int q=named_by_(up,c.tri[t-t%3+(t+1)%3]);if(p!=q){up[m_max(p,q)]=m_min(p,q);}}
+    for(int i=0;i<n;i+=1){int p=named_by_(up,i);many[p]=many[p]+1;}
+    List<int> kind=new List<int>(n,1);List<int> tri=new List<int>();
+    for(int t=0;t<c.tri.len();t+=3){int part=c.of_[t/3];if(part!=2&&many[named_by_(up,c.tri[t])]<=12){continue;}for(int k=0;k<3;k+=1){int v=c.tri[t+k];tri.push(v);if(part==1){kind[v]=2;}if(part==2){kind[v]=6;}}}
+    List<int> ink=new List<int>(n,0);Easing e=easing(c.pos,c.nor,ink,kind,tri);int all_=e.tri.len()/3;e.even(4);int near=LEAST_;while(e.tri.len()/3>MOST_&&near<=MOST_MOVED_){e.ease(near,LONGEST_,MOST_);near=near*3/2;}
+    if(!garment_down(r,c,ink,kind,worn.bone,worn.share,e.own,b.tall)){return 4;}
+    println($"# {who}: {all_} triangles made {e.tri.len()/3}");return 0;
+}

@@ -1,0 +1,34 @@
+// Keel wardrobe: suits. The tailored jackets by name, as plain garments like any other, so that an outfit can have one in it.
+//
+//   l.push(suit_jacket().coloured(0x3A3D45,0x3A3D45,0x1A1612));        colours: the cloth, the lapels and collar, the buttons
+//   if(let w=tailoring_of(g,!b.woman)){l.push(tailored_as(g,w,b,a.rig,f,all_beneath_(a,o),p));}        where dressing hangs what is worn over the rest, before it asks for `front_of`
+//
+// Where nobody asks `tailoring_of`, one hangs as the soft coat it is made from.
+PlainGarment suit_(string name,int cloth,int lapels,int buttons){PlainGarment g=coat().coloured(cloth,lapels,buttons);g.name=name;return g;}
+export PlainGarment suit_jacket(){return suit_("suit jacket",0x3A3D45,0x3A3D45,0x1A1612);}
+export PlainGarment double_breasted_jacket(){return suit_("double-breasted jacket",0x2C3040,0x2C3040,0x15151A);}
+// Its lapels are faced in silk, and so are its buttons.
+export PlainGarment evening_jacket(){return suit_("evening jacket",0x15161A,0x050507,0x050507);}
+// How a garment is tailored; none if it is not.
+export TailoredCut? tailoring_of(PlainGarment g,bool man){if(g.name=="suit jacket"){return lounge_jacket(man);}if(g.name=="double-breasted jacket"){return double_breasted(man);}if(g.name=="evening jacket"){return dinner_jacket(man);}return none;}
+// Lets a jacket out where a shirt or trousers under it stand further out than it lies. How far is found for every small cube of the air it is in and evened out from
+// cube to cube, so that a lapel and the front it lies on, and the two sides of a seam, go out together. body: which way is out; clear: how far it stays off.
+const int CUBE_=14*PER_MM;const int LOOK_=34*PER_MM;
+void let_out(Carved j,Felt body,Glade beneath,int clear){
+    size_up(j);int n=j.pos.len()/3;if(n==0){return;}P3 lo=p3(j.pos[0],j.pos[1],j.pos[2]);P3 hi=lo;for(int v=0;v<n;v+=1){int x=j.pos[v*3];int y=j.pos[v*3+1];int z=j.pos[v*3+2];lo=p3(m_min(lo.x,x),m_min(lo.y,y),m_min(lo.z,z));hi=p3(m_max(hi.x,x),m_max(hi.y,y),m_max(hi.z,z));}
+    lo=p3(lo.x-3*CUBE_,lo.y-3*CUBE_,lo.z-3*CUBE_);int nx=(hi.x-lo.x)/CUBE_+4;int ny=(hi.y-lo.y)/CUBE_+4;int nz=(hi.z-lo.z)/CUBE_+4;List<int> far=new List<int>(nx*ny*nz,-1);
+    for(int v=0;v<n;v+=1){int x=j.pos[v*3];int y=j.pos[v*3+1];int z=j.pos[v*3+2];body.feel(x,y,z);int l=m_max(whole_root_(body.gx*body.gx+body.gy*body.gy+body.gz*body.gz),64);int dx=body.gx*16384/l;int dy=body.gy*16384/l;int dz=body.gz*16384/l;int go=0;
+        beneath.nearest(x+dx*LOOK_/16384,y+dy*LOOK_/16384,z+dz*LOOK_/16384,-dx*64,-dy*64,-dz*64,LOOK_+clear);if(beneath.hit>=0){go=LOOK_+clear-beneath.at_;}
+        int k=(((z-lo.z)/CUBE_)*ny+(y-lo.y)/CUBE_)*nx+(x-lo.x)/CUBE_;far[k]=m_max(far[k],go);}
+    // First the most there is round about, then twice the middle of it.
+    for(int pass=0;pass<3;pass+=1){List<int> was=far;far=new List<int>(nx*ny*nz,-1);for(int z=1;z<nz-1;z+=1){for(int y=1;y<ny-1;y+=1){for(int x=1;x<nx-1;x+=1){int most=-1;int sum=0;int of=0;for(int a=-1;a<=1;a+=1){for(int b=-1;b<=1;b+=1){for(int c=-1;c<=1;c+=1){int w=was[((z+a)*ny+y+b)*nx+x+c];if(w>=0){most=m_max(most,w);sum+=w;of+=1;}}}}
+        if(of>0){int k=(z*ny+y)*nx+x;if(pass==0){far[k]=most;}else{far[k]=sum/of;}}}}}}
+    for(int v=0;v<n;v+=1){int x=j.pos[v*3]-lo.x-CUBE_/2;int y=j.pos[v*3+1]-lo.y-CUBE_/2;int z=j.pos[v*3+2]-lo.z-CUBE_/2;int fx=x%CUBE_;int fy=y%CUBE_;int fz=z%CUBE_;int k=((z/CUBE_)*ny+y/CUBE_)*nx+x/CUBE_;int go=0;
+        for(int c=0;c<8;c+=1){int wx=CUBE_-fx;int at_=k;if(c%2==1){wx=fx;at_+=1;}int wy=CUBE_-fy;if(c/2%2==1){wy=fy;at_+=nx;}int wz=CUBE_-fz;if(c/4==1){wz=fz;at_+=nx*ny;}go+=m_max(far[at_],0)*wx/CUBE_*wy/CUBE_*wz/CUBE_;}
+        if(go<=0){continue;}body.feel(j.pos[v*3],j.pos[v*3+1],j.pos[v*3+2]);int l=m_max(whole_root_(body.gx*body.gx+body.gy*body.gy+body.gz*body.gz),64);j.pos[v*3]=j.pos[v*3]+body.gx*go/l;j.pos[v*3+1]=j.pos[v*3+1]+body.gy*go/l;j.pos[v*3+2]=j.pos[v*3+2]+body.gz*go/l;}
+    size_up(j);
+}
+// It on somebody who stands as r has them, over what `under` is the outside of and the clothes in `beneath`.
+export Carved tailored_as(PlainGarment g,TailoredCut w,Physique b,Rig r,Felt under,Glade beneath,Paints p){
+    int cloth=p.kit(new Strip_{style:g.pattern,a:g.ink[0],b:g.ink[0],c:g.ink[0],number:0,cloth:g.paint});int facing=cloth;if(g.ink[1]!=g.ink[0]){facing=p.kit(new Strip_{style:0,a:g.ink[1],b:g.ink[1],c:g.ink[1],number:0,cloth:SHELL});}
+    Carved j=tailored_on(b,r,under,w,cloth,facing,p.kit(new Strip_{style:0,a:g.ink[2],b:0x222222,c:0,number:0,cloth:SHIRT_BUTTON}));let_out(j,under,beneath,4*PER_MM);return j;}

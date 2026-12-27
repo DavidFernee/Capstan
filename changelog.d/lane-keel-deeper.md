@@ -64,3 +64,7 @@
 - Research prototype (`research/keel-k7/`): the shadows of *Enterprize*'s rigging fall softly on whoever stands under it, where they were stripes with ragged edges; and
   a chest no longer comes through a polo below the throat when its wearer leans.
 - Research prototype (`research/keel-k7/`): *Enterprize* carries her name at each bow on a small gilt board, from David's photograph of her under sail.
+- Research prototype (`research/keel-wardrobe/`): a suit jacket for anybody (`lib/tailored.cap`): single or double breasted or for the evening, with a collar and
+  lapels rolled in one, a padded shoulder, and a sleeve hung from its edge. `lib/suits.cap` gives each by name, as the other garments are.
+- Research prototype (`research/keel-k7/`): her crew's and the guests' trousers and shorts, and the guests' suits, are cut on their own bodies from the shared
+  wardrobe. A dress no longer catches on an arm, goes smoothly over the back, and a foot in a lady's shoe is joined to its leg.

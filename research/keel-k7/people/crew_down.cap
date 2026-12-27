@@ -6,42 +6,17 @@
 //   a corner for each line: where (1/32 mm; x aft, y up, z to their left), its normal (1/256), its colour, what it is, two of the ship's bones and how much of the second
 //   (1024), and one or two numbers more: where on an eye, or which part of a hand and how far along;
 //   then the triangles, and then the hairs: how many places, width, colour, and the places.
-int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
-struct Table { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
-    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
-Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0};}
 int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
 int seen_rgb(Paints p,Carved f,int part,int k){Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};seen_as(p,see,f.parts[part],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],0,0,0,f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2],60,true);return (bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);}
 P3 aboard_(P3 a){return p3(-a.z,a.y,a.x);}
 // ---- who they are ----
 // Height barefoot, weight, age, how trained, and skin; and the number that the rest of them comes from. Face, hair, brows, beard and eyes that belong with that skin are the library's choosing.
 Athlete hand_of(int i,Paints p){
-    int tall=1697;int kg=92;int age=58;bool she=false;int able=420;int skin=250;int face=501;
-    if(i==1){tall=1607;kg=54;age=27;she=true;able=520;skin=160;face=512;}
-    if(i==2){tall=1820;kg=92;age=34;able=860;skin=640;face=523;}
-    if(i==3){tall=1667;kg=80;age=46;she=true;able=420;skin=260;face=534;}
-    if(i==4){tall=1532;kg=49;age=22;she=true;able=560;skin=430;face=545;}
-    if(i==5){tall=1777;kg=96;age=39;able=620;skin=150;face=556;}
-    if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;face=567;}
-    if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;face=578;}
-    int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=face;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;
-    Athlete a=somebody_with(b,face,p);if(i==5){if(let h=a.hairdo){h.cut_=find_style("Taper");a.hairdo=h;}}return a;   // with their hair tied back for work, or cut short
-}
-// The guests, as people/person makes them up from their numbers: as tall, as old, as heavy, and their skin and hair of the same colours.
-struct Asked_ { int tall;int kg;int age;bool she;int skin;int hair;int grey;int eyes;int beard;int shadow;string cut_; }
-Asked_ guest_like(int tall,int kg,int age,bool she,int skin,int hair,int grey,int eyes,int shadow,string cut_){return new Asked_{tall:tall,kg:kg,age:age,she:she,skin:skin,hair:hair,grey:grey,eyes:eyes,beard:0,shadow:shadow,cut_:cut_};}
-Asked_ guest_asked(int i){
-    if(i==0){return guest_like(1814,75,31,false,600,0x17110C,0,0x3A2616,260,"Taper");}if(i==1){return guest_like(1642,55,45,true,340,0x1C1410,120,0x3A2616,0,"Long layers");}if(i==2){return guest_like(1666,68,33,true,340,0x1C1410,0,0x4A3220,0,"Bob");}
-    if(i==3){return guest_like(1758,70,41,false,740,0x17110C,120,0x3A2616,420,"Taper");}if(i==4){return guest_like(1682,64,26,true,600,0x1C1410,0,0x3A2616,0,"Rounded curls");}if(i==5){return guest_like(1822,78,49,false,200,0x8A4522,380,0x6E8C9A,160,"Side parting");}
-    if(i==6){return guest_like(1708,67,32,true,600,0x17110C,0,0x3A2616,0,"Shoulder length");}if(i==7){return guest_like(1642,61,45,true,100,0x5A3A22,160,0x6B7A5A,0,"Low bun");}if(i==8){return guest_like(1699,58,44,true,880,0x2A1B12,180,0x2E1C10,0,"Short afro");}
-    if(i==9){return guest_like(1795,80,60,false,600,0x1C1410,820,0x4A3220,200,"Side parting");}if(i==10){return guest_like(1628,53,36,true,100,0x5A3A22,0,0x6E8C9A,0,"Beach waves");}if(i==11){return guest_like(1676,60,36,true,450,0x0F0C0A,0,0x3A2616,0,"Bun");}
-    if(i==12){return guest_like(1594,62,30,true,240,0xA58A5A,0,0x6B7A5A,0,"Wavy lob");}return guest_like(1643,57,32,true,100,0x5A3A22,0,0x5E7A8C,0,"French twist");
+    Athlete a=somebody_with(hand_build(i),HAND_FACE+i*11,p);if(i==5){if(let h=a.hairdo){h.cut_=find_style("Taper");a.hairdo=h;}}return a;   // with their hair tied back for work, or cut short
 }
 Athlete guest_of_(int i,List<int> want,Paints p){
-    Asked_ q=guest_asked(i);Grown kind=Grown.Man;int able=460+dice(i,71)*160/1024;if(q.she){kind=Grown.Woman;able-=140;}Physique b=adult_of(kind,q.tall,q.kg,q.age).trained(able);int own=701+i*13;if(i==0){own=692;}b.own=own;   // 701 has crimson hair, as a few of the library's people do; it does not suit that suit
-    
-    b.shoulder=m_clamp(far_apart(p3(want[9],want[10],want[11]),p3(want[18],want[19],want[20]))*1000/q.tall,186,214);b.legs=m_clamp((want[28]+want[40])*500/q.tall-3,508,536);b.melanin=q.skin;
-Athlete a=person_with_skin(b,own,p);a.beard=q.beard;a.shadow=q.shadow;a.l.smile=90;
+    Asked_ q=guest_asked(i);Physique b=guest_build_(i,want);int own=b.own;
+    Athlete a=person_with_skin(b,own,p);a.beard=q.beard;a.shadow=q.shadow;a.l.smile=90;
     if(let h=a.hairdo){h.cut_=find_style(q.cut_);a.hairdo=h;}return a;
 }
 // ---- the ship's thirteen bones ----
@@ -55,8 +30,6 @@ void follows(List<int> to,int bone,int w){
     if(k==IN_HIP){one=0;two=leg;}if(k==IN_THIGH){one=leg;two=leg;}if(k==IN_KNEE){one=leg;two=leg+1;}if(k==IN_SHIN){one=leg+1;two=leg+1;}if(k==IN_ANKLE){one=leg+1;two=leg+2;}if(k==IN_FOOT){one=leg+2;two=leg+2;}
     to[one]=to[one]+w/2;to[two]=to[two]+w-w/2;
 }
-// The stance the ship's people are modelled in: standing, arms a little out, hands hanging with the palms in and the fingers a little curled.
-Stance hanging(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*105,-260,0);p.forearm(s,a*80,-250,0);p.hand(s,a*305,-952,0);p.palm(s,-a*939,-300,170);p.fingers(s,330,120,240);p.thigh(s,a*10,-420,0);p.shin(s,a*5,-420,-10);}return p;}
 // Which part of a hand a place on it is, and how far along: 0 none of these, 1 the thumb, 2 a finger; thousandths of 1024 from the knuckle.
 int finger_at(Rig r,int side,int bone,P3 q){int k=bone-FIRST_SIDE-side*SIDE_BONES-IN_FINGERS;if(k<0||k>=15){return 0;}int f=k/3;int j=k%3;P3 a=r.rods[(side*15+k)*2];P3 b=r.rods[(side*15+k)*2+1];int l=m_max(far_apart(a,b),1);int t=(j*1024+m_clamp(dot_(less(q,a),one_long(less(b,a)))*1024/l,0,1024))/3;int kind=2;if(f==4){kind=1;}return kind*4096+t;}
 // A hair in as few places as its bends allow: none that is left out lies further than a third of a millimetre from the line drawn past it.
@@ -79,14 +52,13 @@ P3 laid_down_(Athlete a,P3 q,bool eye){Carved f=carved();f.pos.push(q.x);f.pos.p
 P3 eye_of_(Athlete a,int side){return laid_down_(a,a.face.p(side*a.face.eye_x,a.face.eye_y,a.face.eye_z),true);}
 int main(){
     List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],29);if(who<0){return 2;}bool afar=who>21;if(afar){who-=22;}   // 22 to 29: the crew over again, plainer, to be seen from a boat's length off or more
-    List<int> want=new List<int>();for(int i=0;i<54;i+=1){Tainted t=l[i+1];int v=1048576;for(int k=0;k<=2400;k+=1){if(t==$"{k}"){v=k;}if(t==$"-{k}"){v=-k;}}if(v==1048576){return 3;}want.push(v);}
+    List<int> want=joints_asked(l);if(want.len()==0){return 3;}
     if(let here=host_start_directory("write,create")){
         Paints p=paints();Athlete a=hand_of(m_min(who,7),p);if(who>7){a=guest_of_(who-8,want,p);}a.coarse=3000;if(who==1||who==2){a.coarse=3400;}if(who>7){a.coarse=3800;}a.bare=true;a.number=0;a.sock_top=a.b.tall*165/1000;if(who>7){a.sock_top=480;}if(afar){a.coarse=9000;}int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
         Physique b=a.b;
         // Joints where the ship has them, so that nobody has to be stretched: hips as far apart; the ship's own list of its people has the shoulders and arms of these (people/build).
-        P3 hl=p3(want[27],want[28],want[29]);P3 hr=p3(want[39],want[40],want[41]);
-        b.hip=m_clamp((b.hip*2+far_apart(hl,hr)*1000/b.tall)/3,94,122);
-        MovingPerson w=moving_person(a,p);List<Carved> f=w.at_pose(hanging());Rig r=w.rig;
+        hips_as_aboard(b,want);
+        MovingPerson w=moving_person(a,p);List<Carved> f=w.at_pose(standing_aboard());Rig r=w.rig;
         P3 mid=p3((r.thigh[0].o.x+r.thigh[1].o.x)/2,(r.thigh[0].o.y+r.thigh[1].o.y)/2,(r.thigh[0].o.z+r.thigh[1].o.z)/2);
         int back_=far_apart(p3(want[0],want[1],want[2]),p3(want[3],want[4],want[5]))*PER_MM;int nape=far_apart(p3(want[3],want[4],want[5]),p3(want[6],want[7],want[8]))*PER_MM;
         // Where the face is on this head: the middle of the eyes stands 1 mm above the ship's joint for the head and 56 before it.
