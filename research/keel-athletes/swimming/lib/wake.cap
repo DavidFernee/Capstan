@@ -9,7 +9,8 @@ export struct Wake { Splash s;List<int> bore;int n;
     // The pieces of anybody in water, and the air in them, m3.
     void body(List<Bit_> l,int air){Splash s=self.s;self.n+=1;int dt=F_ONE/SWIM_HZ;s.step(dt);bool blow=self.n%WAKE_EVERY==0;while(self.bore.len()<l.len()){self.bore.push(0);}
         for(int i=0;i<l.len();i+=1){Bit_ q=l[i];if(!q.known||q.kind==4){continue;}int wet=f_least(f_most(F_HALF-f_div(q.y,q.thick),0),F_ONE);if(wet==0){self.bore[i]=0;continue;}int m3=f_mul(q.litres,wet);if(q.bone==2){m3+=f_mul(air,wet);}
-            int a=self.across_(q);self.bore[i]=self.bore[i]+(f_mul(m3*RHO,GRAVITY_)+q.fy)/WAKE_EVERY;s.under(q.x,q.z,a,m3);
+            int a=self.across_(q);if(q.bone==3){int r=q.wide/2;int share=wet;int down=-q.y;if(down>r){int u=f_div(r,down);u=f_mul(u,u);share=f_mul(share,f_mul(u,f_mul(u,u)));}s.parts(q.x,q.z+q.long_/2-r,r,q.vx,q.vz,share);} // the crown of the head goes first, and the water piles against it, unless it is all well under
+            self.bore[i]=self.bore[i]+(f_mul(m3*RHO,GRAVITY_)+q.fy)/WAKE_EVERY;s.under(q.x,q.z,a,m3);
             if(blow){int f=self.bore[i];self.bore[i]=0;s.bears(q.x-q.vx/(SWIM_HZ*2)*WAKE_EVERY,q.z-q.vz/(SWIM_HZ*2)*WAKE_EVERY,a,f,dt*WAKE_EVERY);}
             // through the surface: hands, forearms, feet and shins, and the crown of the head. A foot slants, so its toes come out while its middle stays under: only the part near the surface goes through
             int part=F_ONE;if(q.kind==3){wet=f_least(f_most(F_HALF-f_div(q.y,q.thick+q.slant*2),0),F_ONE);part=f_mul(wet,F_ONE-wet)*4;}

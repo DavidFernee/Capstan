@@ -1,0 +1,27 @@
+// Keel swimming: mapped. Which muscle lies under each place of the skin, for a page to show it work.
+//
+//   Mapped m=mapped(b,rest);  m.finds(place);  m.muscle;  m.much      0 to MAPPED_-1 for the left side and as many again for the right, the nearest; how surely, 0 to 255, nought outside it
+//
+// Each muscle is a line under the skin with a width: where on the bones it runs is from any atlas of anatomy, how wide is by eye. Those that lie side by side and work together share a place: three for the hip's side, two for
+// the thigh's outside. What lies deep (the cuff under the shoulder's cap, the deep back) shows where it is nearest to the skin.
+export const int MAPPED_=27;
+export struct Under_ { P3 a;P3 b;int wide;int of_; }
+export struct Mapped { List<Under_> l;int muscle;int much;
+    void finds(P3 p){int best=-1;int most=-(1<<40);for(int i=0;i<self.l.len();i+=1){Under_ u=self.l[i];int dx=(u.b.x-u.a.x)/8;int dy=(u.b.y-u.a.y)/8;int dz=(u.b.z-u.a.z)/8;int t=m_clamp(((p.x-u.a.x)/8*dx+(p.y-u.a.y)/8*dy+(p.z-u.a.z)/8*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);int d=far_apart(p,partly_to(u.a,u.b,t));int k=(u.wide-d)*1024/u.wide;if(k>most){most=k;best=u.of_;}}
+        self.muscle=best;self.much=m_clamp(most*255/700,0,255);}
+    void lies_(int side,int muscle,P3 a,P3 b,int wide){self.l.push(new Under_{a:a,b:b,wide:wide,of_:side*MAPPED_+muscle});}
+}
+// Places are in millimetres of somebody 1750 mm tall, in the frame of the bone each is fastened by: out to that side, up, and to the front.
+export Mapped mapped(Physique b,Rig r){Mapped m=new Mapped{l:new List<Under_>(),muscle:-1,much:0};int k=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM/k;int arm=r.arm/k;int fore=r.forearm/k;int leg=r.leg/k;int shank=r.shank/k;int sh=spine*338/1000;
+    for(int s=0;s<2;s+=1){int a=(1-2*s)*k;At_ c=r.chest;At_ p=r.pelvis;At_ u=r.upper[s];At_ f=r.fore[s];At_ t=r.thigh[s];At_ n=r.shin[s];int out=b.shoulder*b.tall/2000*PER_MM/k;int hip=b.hip*b.tall/2000*PER_MM/k;
+        m.lies_(s,0,u.put(a*8,8*k,34*k),u.put(a*22,-arm*45/100*k,22*k),46*k);m.lies_(s,1,u.put(a*34,12*k,-2*k),u.put(a*34,-arm*42/100*k,0),42*k);m.lies_(s,2,u.put(a*8,4*k,-38*k),u.put(a*24,-arm*42/100*k,-22*k),46*k);
+        m.lies_(s,3,c.put(a*24,(sh-24)*k,88*k),c.put(a*(out-40),(sh-8)*k,60*k),44*k);m.lies_(s,4,c.put(a*36,(sh-112)*k,112*k),c.put(a*(out-34),(sh-70)*k,70*k),66*k);
+        m.lies_(s,5,c.put(a*88,(sh-300)*k,-70*k),c.put(a*(out-34),(sh-130)*k,-66*k),84*k);m.lies_(s,6,c.put(a*96,(sh-128)*k,-104*k),c.put(a*(out-22),(sh-66)*k,-62*k),40*k);m.lies_(s,7,c.put(a*66,(sh-62)*k,-104*k),c.put(a*(out-34),(sh-26)*k,-72*k),46*k);
+        m.lies_(s,8,u.put(a*2,-arm*46/100*k,40*k),u.put(-a*2,-arm*88/100*k,36*k),40*k);m.lies_(s,9,u.put(a*30,-arm*62/100*k,16*k),u.put(a*24,-arm*k,24*k),28*k);m.lies_(s,10,f.put(a*28,4*k,18*k),f.put(a*22,-fore*52/100*k,20*k),34*k);m.lies_(s,11,u.put(-a*2,-arm*30/100*k,-40*k),u.put(0,-arm*86/100*k,-34*k),48*k);
+        m.lies_(s,12,f.put(-a*22,-fore*16/100*k,14*k),f.put(-a*8,-fore*70/100*k,18*k),38*k);m.lies_(s,13,f.put(a*16,-fore*16/100*k,-26*k),f.put(a*8,-fore*70/100*k,-20*k),38*k);
+        m.lies_(s,14,c.put(a*36,(sh-190)*k,104*k),p.put(a*30,30*k,88*k),52*k);m.lies_(s,15,c.put(a*112,(sh-250)*k,40*k),p.put(a*108,88*k,36*k),66*k);m.lies_(s,16,c.put(a*34,(sh-200)*k,-108*k),p.put(a*32,64*k,-88*k),50*k);
+        m.lies_(s,17,p.put(a*62,10*k,-116*k),p.put(a*78,-42*k,-108*k),92*k);m.lies_(s,18,p.put(a*(hip+34),64*k,-24*k),p.put(a*(hip+58),0,-4*k),58*k);m.lies_(s,19,p.put(a*92,42*k,78*k),t.put(a*8,-70*k,72*k),40*k);
+        m.lies_(s,20,t.put(a*6,-leg*28/100*k,82*k),t.put(a*2,-leg*80/100*k,64*k),44*k);m.lies_(s,21,t.put(a*56,-leg*34/100*k,40*k),t.put(a*42,-leg*88/100*k,36*k),50*k);m.lies_(s,21,t.put(-a*36,-leg*64/100*k,50*k),t.put(-a*36,-leg*88/100*k,34*k),42*k);
+        m.lies_(s,22,t.put(a*4,-leg*30/100*k,-76*k),t.put(a*4,-leg*88/100*k,-50*k),66*k);m.lies_(s,23,t.put(-a*56,-leg*14/100*k,16*k),t.put(-a*50,-leg*50/100*k,0),52*k);
+        m.lies_(s,24,n.put(a*22,-shank*10/100*k,-52*k),n.put(a*20,-shank*42/100*k,-56*k),42*k);m.lies_(s,24,n.put(-a*24,-shank*10/100*k,-52*k),n.put(-a*22,-shank*46/100*k,-54*k),42*k);m.lies_(s,25,n.put(0,-shank*54/100*k,-44*k),n.put(0,-shank*80/100*k,-34*k),42*k);m.lies_(s,26,n.put(a*22,-shank*14/100*k,26*k),n.put(a*12,-shank*72/100*k,26*k),38*k);}
+    return m;}
