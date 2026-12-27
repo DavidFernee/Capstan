@@ -28,6 +28,7 @@ void sys_dcache_flush(void *at, usize n);
 void sys_icache_invalidate(void *at, usize n);
 void _exit(int) __attribute__((noreturn));
 int pthread_create(void **thread, void *how, void *(*run)(void *), void *with);
+int pthread_set_qos_class_self_np(u32 kind, int below);
 u64 mach_absolute_time(void);
 int mach_wait_until(u64 when);
 
@@ -317,6 +318,7 @@ static void rest(void) {
 
 static void *run(void *entry) {
     hv_exit *why = 0;
+    sure(pthread_set_qos_class_self_np(0x21, 0), "macOS's promptest kind of work");     /* what a person is waiting for */
     sure(hv_vcpu_create(&cpu, &why, 0), "the machine's processor");
     set_pc((u64)entry);
     sure(hv_vcpu_set_reg(cpu, REG_CPSR, 0x3c5), "writing the state");

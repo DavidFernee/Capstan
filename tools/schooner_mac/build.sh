@@ -13,7 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 stub() { # name, where macOS has it, the symbols used
     printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\ninstall-name: %s\nexports:\n  - targets: [ arm64-macos ]\n    symbols: [ %s ]\n...\n' "$2" "$3" > "$tmp/$1.tbd"
 }
-stub libSystem /usr/lib/libSystem.B.dylib "_open, _read, _write, _lseek, _mmap, _alarm, _getentropy, _pthread_create, _mach_absolute_time, _mach_wait_until, _time, _localtime_r, _usleep, _sys_dcache_flush, _sys_icache_invalidate, __exit, _memcpy, _memset, _bzero, ___stack_chk_fail, ___stack_chk_guard, dyld_stub_binder"
+stub libSystem /usr/lib/libSystem.B.dylib "_open, _read, _write, _lseek, _mmap, _alarm, _getentropy, _pthread_create, _pthread_set_qos_class_self_np, _mach_absolute_time, _mach_wait_until, _time, _localtime_r, _usleep, _sys_dcache_flush, _sys_icache_invalidate, __exit, _memcpy, _memset, _bzero, ___stack_chk_fail, ___stack_chk_guard, dyld_stub_binder"
 stub Hypervisor /System/Library/Frameworks/Hypervisor.framework/Versions/A/Hypervisor "_hv_vm_create, _hv_vm_map, _hv_vcpu_create, _hv_vcpu_run, _hv_vcpu_get_reg, _hv_vcpu_set_reg, _hv_vcpu_get_sys_reg, _hv_vcpu_set_sys_reg, _hv_vcpu_set_pending_interrupt, _hv_vcpu_set_vtimer_mask, _hv_vcpu_get_vtimer_offset"
 stub libobjc /usr/lib/libobjc.A.dylib "_objc_getClass, _sel_registerName, _objc_msgSend, _objc_autoreleasePoolPush, _objc_autoreleasePoolPop"
 stub AppKit /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit "_NSApplicationLoad"

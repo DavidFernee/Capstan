@@ -1,0 +1,50 @@
+// Capstan AI's trainer on Schooner: one program, in memory of its own, with no screen, no files and nothing to ask for but
+// the time and a line of text. Its text to learn from is in its own constants, which it cannot write.
+//
+// One program has all the processor's time here. What it learns is lost when it ends: there is no storage yet.
+import "helm/ask.cap";
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int HEAP = 40000;                     // pages, 156 MiB
+
+int serve(Running r) {
+    int began = machine_clock();
+    int rate = machine_clock_rate();
+    while (true) {
+        int why = run(r, MACHINE_LONGEST);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) {
+            println("Schooner: the trainer did something it may not, and was stopped: " + int_to_str(why));
+            return 1;
+        }
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_END) { return a; }
+        if (what == ASK_WRITE) {
+            say("trainer", program_text(r.loaded, a));
+            flush();
+        }
+        else if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        else if (what == ASK_TIME) { set_register(r, REG_RAX, (machine_clock() - began) * 10 / rate * 1000); }
+        else { set_register(r, REG_RAX, SAID_NO_SUCH_REQUEST); }
+    }
+}
+
+int main() {
+    println("Schooner: Capstan AI's trainer, a program in memory of its own");
+    flush();
+    List<string> images = new List<string>();
+    images.push(train_schooner_image());
+    List<Room> rooms = new List<Room>();
+    rooms.push(new Room{heap: HEAP, screen: 0});
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) {
+            println("Schooner: the trainer did not start: " + why);
+            return 1;
+        }
+        case Programs(p) { return serve(p[0]); }
+    }
+}
