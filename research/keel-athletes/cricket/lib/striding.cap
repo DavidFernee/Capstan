@@ -1,0 +1,13 @@
+// Keel cricket: striding. Out of whatever somebody was doing and into a run that keel-athletes lib/footwork has worked out, from the two places where their feet already are.
+//
+//   Tread t=treads_from(path,face,GT,b,0,own,feet_of(b,first,face[0]));            each foot stays where `first` has it until the run takes it
+//   Stance p=off_into(b,first,c0,c,ms,lasts);                 ms since they set off; c, the run by then, and c0, as it began; both and `first` in the same place on the ground
+//
+// So nobody takes one set of steps to set off and another to run, and no foot that is down is dragged to where a run would sooner have had it.
+export List<Footstep_> feet_of(Physique b,Stance first,int facing){List<Footstep_> l=new List<Footstep_>();Rig r=boned(b,first);Rig flat=boned(b,standing_pose());for(int s=0;s<2;s+=1){P3 d=first.w(s,6);int yaw=way_to(d.x,d.z);while(yaw-facing>1800){yaw-=3600;}while(yaw-facing< -1800){yaw+=3600;}
+        P3 e=less(sole_of(b,flat,s,1),flat.foot[s].o);P3 tip=sole_of(b,r,s,1);P3 back=to_her_side_(p3(tip.x,0,tip.z),yaw,0,0-long_flat_(e));l.push(stood_on(p3(back.x/PER_MM,0,back.z/PER_MM),yaw));}return l;}
+const int FLATTENS=140;                                                             // ms in which a heel that was up, or a sole on its edge, is down as the run has it
+export Stance off_into(Physique b,Stance first,Stance c0,Stance c,int ms,int lasts){if(ms>=lasts){return c;}int e=easy_of_(ms,lasts);int soon=easy_of_(ms,FLATTENS);Stance p=turning_into(b,first,c,e,1024);Rig ra=boned(b,first);Rig r0=boned(b,c0);Rig rc=boned(b,c);P3 off=less(ra.pelvis.o,r0.pelvis.o);P3 hip=p3(rc.pelvis.o.x+off.x*(1024-e)/1024,rc.pelvis.o.y+off.y*(1024-e)/1024,rc.pelvis.o.z+off.z*(1024-e)/1024);
+    p.n[0]=hip.x/PER_MM;p.n[2]=hip.z/PER_MM;for(int s=0;s<2;s+=1){P3 u=partly_to(first.w(s,6),c.w(s,6),soon);p.foot(s,u.x,u.y,u.z);p.n[76+s]=first.n[76+s]+(c.n[76+s]-first.n[76+s])*soon/1024;}p.n[75]=c.n[75];hips_to_(b,p,hip.y);
+    // While a foot is flattened its toes stay where they are, not its ankle.
+    for(int s=0;s<2;s+=1){P3 o=less(sole_of(b,ra,s,1),sole_of(b,r0,s,1));P3 to=sole_of(b,rc,s,1);P3 now=sole_of(b,boned(b,p),s,1);leg_moved_(b,p,s,p3(to.x+o.x*(1024-soon)/1024-now.x,to.y+o.y*(1024-soon)/1024-now.y,to.z+o.z*(1024-soon)/1024-now.z));}return p;}

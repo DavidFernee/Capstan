@@ -1,0 +1,35 @@
+// Keel wardrobe: loose, sent. Writes a garment by itself, for lib/loose_read to read; the file is described there.
+export bool send_loose(StandardOutput to, Loose g) {
+    Sender o = sender(to);
+    ClothFigures c = g.cloth;
+    o.bytes(0x31474C4B, 4);
+    o.bytes(c.grams, 4);
+    o.bytes(c.firm, 4);
+    o.bytes(c.firm_across, 4);
+    o.bytes(c.skew, 4);
+    o.bytes(c.bend, 4);
+    o.bytes(c.bend_across, 4);
+    o.bytes(c.grip, 4);
+    o.bytes(c.thick, 4);
+    o.bytes(c.holds, 4);
+    o.bytes(c.most, 4);
+    o.bytes(g.corners(), 4);
+    o.bytes(g.tri.len() / 3, 4);
+    o.bytes(g.a.len(), 4);
+    o.bytes(g.tie_a.len(), 4);
+    for (int i = 0; i < g.pos.len(); i += 1) { o.bytes(g.pos[i] + 8388608, 3); }
+    for (int i = 0; i < g.tri.len(); i += 1) { o.bytes(g.tri[i], 3); }
+    for (int e = 0; e < g.a.len(); e += 1) {
+        o.bytes(g.a[e], 3);
+        o.bytes(g.b[e], 3);
+        o.bytes(g.len[e], 4);
+    }
+    for (int e = 0; e < g.tie_a.len(); e += 1) {
+        o.bytes(g.tie_a[e], 3);
+        o.bytes(g.tie_b[e], 3);
+        o.bytes(g.tie_len[e], 4);
+    }
+    for (int i = 0; i < g.mass.len(); i += 1) { o.bytes(g.mass[i], 4); }
+    o.flush_();
+    return o.bad == 0;
+}

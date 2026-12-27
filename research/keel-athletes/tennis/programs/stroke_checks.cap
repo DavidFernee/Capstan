@@ -8,16 +8,16 @@ int turned_apart_(P3 a,P3 c){return 90-arc_(m_clamp(dot_(a,c)>>10,-1024,1024));}
 int elbow_(Stance p,int s){return turned_apart_(one_long(p.w(s,0)),one_long(p.w(s,1)));}
 int wrist_(Stance p,int s){return turned_apart_(one_long(p.w(s,1)),one_long(p.w(s,2)));}
 int by_sine_(int v){int a=0;while(a<90&&turn_sine_((a+1)*WHOLE_TURN/360)<=m_clamp(m_abs(v),0,1024)*1024+400){a+=1;}if(v<0){return -a;}return a;}          // degrees, from a sine in 1/1024
-int knee_(Stance p,int s){return turned_apart_(one_long(p.w(s,4)),one_long(p.w(s,5)));}
+int knee_bend_(Stance p,int s){return turned_apart_(one_long(p.w(s,4)),one_long(p.w(s,5)));}
 Played at_stroke_(Physique b,int i,bool left){Movement m=stroke(i);if(i>1){m=to_send(b,m,usual_speed(i),usual_face(i));}if(left){m=left_handed(m);}return played(b,m);}
 void inside(Tally t,int v,int low,int high,string what){t.that(v>=low&&v<=high,$"{what}: {v} degrees, wanted {low} to {high}");}
 void joints(Tally t,Physique b,string who,bool left){int r=RIGHT_SIDE;int l=LEFT_SIDE;if(left){r=LEFT_SIDE;l=RIGHT_SIDE;}
     for(int i=2;i<STROKES;i+=1){Played g=at_stroke_(b,i,left);Movement m=g.m;int at_=m.strikes;Stance p=g.at(b,at_);string n=$"{who}, {stroke_name(i)}";
         // Knees are bent as the racquet starts forward: the most both are bent at one moment in the last third of a second before the ball is met.
-        int deep=0;for(int ms=m_max(at_-330,0);ms<at_;ms+=20){Stance q=g.at(b,ms);deep=m_max(deep,m_min(knee_(q,0),knee_(q,1)));}t.that(deep>=20,$"{n}: both knees are bent {deep} degrees or more as the racquet starts forward");
+        int deep=0;for(int ms=m_max(at_-330,0);ms<at_;ms+=20){Stance q=g.at(b,ms);deep=m_max(deep,m_min(knee_bend_(q,0),knee_bend_(q,1)));}t.that(deep>=20,$"{n}: both knees are bent {deep} degrees or more as the racquet starts forward");
         int off=0;for(int ms=0;ms<=m.lasts();ms+=20){off=m_max(off,led_arms(b,m,m.posed(ms),ms)/PER_MM);}t.that(off<=20,$"{n}: the hand is never more than {off} mm from the handle");
         if(i==FOREHAND_DRIVE){inside(t,elbow_(p,r),50,80,n+", elbow bent when the ball is met, between what an eastern and a western grip have");inside(t,wrist_(p,r),20,60,n+", wrist still laid back when the ball is met");}
-        if(i==FLAT_SERVE){int k=0;int f=0;for(int ms=500;ms<at_;ms+=20){Stance q=g.at(b,ms);if(knee_(q,l)>f){f=knee_(q,l);k=knee_(q,r);}}inside(t,f,45,84,n+", front knee at its most bent");inside(t,k,35,100,n+", back knee then");inside(t,elbow_(p,r),0,62,n+", elbow when the ball is met");}
+        if(i==FLAT_SERVE){int k=0;int f=0;for(int ms=500;ms<at_;ms+=20){Stance q=g.at(b,ms);if(knee_bend_(q,l)>f){f=knee_bend_(q,l);k=knee_bend_(q,r);}}inside(t,f,45,84,n+", front knee at its most bent");inside(t,k,35,100,n+", back knee then");inside(t,elbow_(p,r),0,62,n+", elbow when the ball is met");}
         if(i==FLAT_SERVE||i==SMASH){Wrist k=wrist_of(r,one_long(p.w(r,0)),one_long(p.w(r,1)),one_long(p.w(r,2)),one_long(p.w(r,3)));inside(t,by_sine_(k.back),0,42,n+", wrist laid back when the ball is met, where servers have been measured");inside(t,by_sine_(k.down),-10,30,n+", wrist bent towards the little finger then");}
         if(i==FOREHAND_VOLLEY||i==BACKHAND_VOLLEY){inside(t,elbow_(p,r),20,48,n+", elbow when the ball is met");}
         }}

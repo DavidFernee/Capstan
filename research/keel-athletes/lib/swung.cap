@@ -1,0 +1,8 @@
+// Keel athletes: swung. How an arm hangs and swings from a chest that faces somewhere, by itself, for programs with no room for the whole of lib/gait.
+export int si64_(int a){return turn_sine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
+export int co64_(int a){return turn_cosine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
+export P3 flat_way_(int face){int a=face*WHOLE_TURN/(360*64);return p3(turn_sine_(a),0,turn_cosine_(a));}
+export P3 left_of_(P3 f){return p3(f.z,0,-f.x);}
+export P3 hangs_(P3 w,P3 l,int fore,int out){int s=si64_(fore);int c=co64_(fore);int o=si64_(out);return one_long(p3((w.x>>10)*(s>>10)+(l.x>>10)*(o>>10),0-c,(w.z>>10)*(s>>10)+(l.z>>10)*(o>>10)));}
+// An arm hanging from the shoulder of a chest that faces cy: forward of straight down, bent at the elbow, out to the side and the forearm in towards the middle, 64ths of a degree.
+export void swung_arm_(Stance p,int s,int cy,int up,int bent,int out,int across){P3 f=flat_way_(cy);P3 o=left_of_(f);int k=1-2*s;P3 u=hangs_(f,o,up,k*out);int in_=0-k*across;P3 a=hangs_(f,o,up+bent,in_);P3 h=hangs_(f,o,up+bent+6*64,in_);p.upper_arm(s,u.x>>8,u.y>>8,u.z>>8);p.forearm(s,a.x>>8,a.y>>8,a.z>>8);p.hand(s,h.x>>8,h.y>>8,h.z>>8);p.palm(s,((0-k*o.x)+(f.x/6))>>8,-10*40,((0-k*o.z)+(f.z/6))>>8);}

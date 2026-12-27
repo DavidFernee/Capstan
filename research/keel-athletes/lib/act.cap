@@ -1,0 +1,28 @@
+// Keel athletes: act. One person making one movement, with what they play with, at any moment of it. Apart from the twelve people of lib/matches, for a sport that has players of its own.
+//
+// The people and their colours are invented, as in lib/scenes. Where a ball is before it is met and after comes from the hand or foot that has it
+// and from how fast that is going; the air is left out, for no more than a fifth of a second of flight is ever shown.
+export struct Act { Athlete a;Movement m;Played g;Paints p;int gear;int ball;int bounce;P3 home;P3 middle;int field;int turn;int far;int up;int lens;int high;int hood;    // home: what of the way travelled is left out; bounce: hundredths, how much faster the ball leaves than what struck it
+    Lead lead;
+    // The ball's middle at a moment, 1/32 mm, before `home` is taken off.
+    P3 ball_at(int ms){
+        Movement m=self.m;Physique b=self.a.b;int t=m.strikes;int rad=ball_size(self.ball)*PER_MM/10;Hit h=self.g.hit(b);P3 met=h.place;
+        if(m.with_==BY_HAND){if(ms<=t){return self.in_hand(boned(b,self.g.at(b,ms)),rad);}met=self.in_hand(boned(b,self.g.at(b,t)),rad);}
+        else if(m.with_==BY_FOOT){met=along_by(met,one_long(p3(0,WHOLE/3,WHOLE)),rad+24*PER_MM);}else if(m.with_==BY_HEAD){met=along_by(met,one_long(p3(0,0,WHOLE)),rad+56*PER_MM);}else{Lead l=self.g.gear_at(b,t);met=along_by(met,l.face,rad+20*PER_MM);}
+        int s=ms-t;if(s>=0){int k=self.bounce;return p3(met.x+h.going.x*PER_MM/1000*s/100*k,met.y+h.going.y*PER_MM/1000*s/100*k-EARTH*PER_MM/2000*s/1000*s,met.z+h.going.z*PER_MM/1000*s/100*k);}
+        if(self.ball==0){int let_go=t-250;P3 held=self.between(boned(b,self.g.at(b,m_min(ms,let_go))));if(ms<=let_go){return held;}int k=(ms-let_go)*1024/250;P3 q=partly_to(held,met,k);int drop=(held.y-met.y);return p3(q.x,held.y-drop*((k*k)>>10)/1024,q.z);}
+        if(self.ball==3&&m.with_==BY_FOOT){return met;}
+        return p3(met.x,met.y+m_min(-s,400)*PER_MM*2,met.z-s*PER_MM*14);}      // coming in at 14 m/s
+    P3 between(Rig r){int per=PER_MM*(self.a.b.tall*1000/1750)/1000;P3 l=r.hand[0].put(-70*per,-86*per,0);P3 q=r.hand[1].put(70*per,-86*per,0);return p3((l.x+q.x)/2,(l.y+q.y)/2,(l.z+q.z)/2);}
+    P3 in_hand(Rig r,int rad){int per=PER_MM*(self.a.b.tall*1000/1750)/1000;if(self.ball==0||self.ball==9){return self.between(r);}if(self.ball==2){return r.hand[1].put(50*per,-114*per,6*per);}return r.hand[1].put(rad+15*per,-105*per,0);}
+    Camera_ view(){P3 q=self.middle;Camera_ c=view_(self.p,p3(q.x*PER_MM,q.y*PER_MM,q.z*PER_MM),self.turn,self.far,self.up,self.lens,6);if(self.field==ON_COURT){c.field=ON_COURT;}else{grassed(c);}return c;}
+    void stand_in(Camera_ c,int ms){
+        Athlete a=self.a;Stance p=self.g.at(a.b,ms);p.n[0]=p.n[0]-self.home.x/PER_MM;p.n[2]=p.n[2]-self.home.z/PER_MM;a.pose=p;Rig r=boned(a.b,p);a.held=new List<Held>();P3 at_=self.ball_at(ms);int rad=ball_size(self.ball)*PER_MM/10;at_=p3(at_.x-self.home.x,m_max(at_.y,rad+12*PER_MM),at_.z-self.home.z);
+        if(self.m.led.len()>1){self.lead=self.g.gear_in(a.b,r,self.m.led_at(ms));a.holds(self.lead.grip,self.lead.along,15*PER_MM,1500*PER_MM);}
+        else if(ms<=self.m.strikes&&self.m.with_==BY_HAND&&self.m.name!="a spike"){int half=rad;if(self.ball==0){half=139*PER_MM;}if(self.ball==9){half=143*PER_MM;}a.holds(at_,self.lie(r),rad,half);}
+        a.enter(c);if(self.gear>=0){c.stand(gear_of(self.gear,seated(self.gear,self.lead,self.m)));}
+        if(self.hood>=0){c.stand(cap_on(a.face,a.clay,self.hood));}
+        c.stand(ball_of(self.ball,at_,self.lie(r),p3(3000,WHOLE/2,WHOLE*8/10)));}
+    P3 lie(Rig r){if(self.ball==0){return one_long(p3(0,WHOLE*8/10,-WHOLE/3));}if(self.ball==9){P3 l=r.hand[0].o;P3 q=r.hand[1].o;return one_long(p3((r.chest.z.x+r.chest.x.x/3)/2,(l.y-q.y)/64+WHOLE/9,(r.chest.z.z+r.chest.x.z/3)/2));}return one_long(p3(WHOLE/3,WHOLE,WHOLE/4));}
+}
+export void colours_(Athlete a,Paints p,int style,int one,int two,int three,int number,int cloth){a.top=kit_(p,style,one,two,three,number,cloth);a.bottoms=kit_(p,6,two,one,one,0,0);a.socks=kit_(p,1,one,two,0,0,0);}

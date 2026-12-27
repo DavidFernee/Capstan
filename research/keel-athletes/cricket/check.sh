@@ -4,8 +4,15 @@
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/cricket; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-big_() { out=$1; shift; bin/capstan build "$@" -o "$N/build/$out" --release --strict; }      # two that draw whole people are more than the native compiler takes (250,000 nodes) in this branch, so they go through C
+native_() { "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; }
+# A program is built whole; only one past the compiler's limit on size is built again without what it never uses.
+make_() {
+    out=$1; shift; rm -f "$N/build/$out"
+    if ! said=$(native_ "$@" 2>&1); then
+        case "$said" in *"AST-node limit"*) native_ $(python3 -I research/keel-athletes/whittle.py "$N/build/whittled/$out" "$@") ;; *) echo "$out: $said"; return 1;; esac
+    fi
+    chmod 700 "$N/build/$out"
+}
 make_ wicket_checks $WICKET "$N/programs/wicket_checks.cap"
 make_ laws_checks $LAWS "$N/programs/laws_checks.cap"
 make_ air_checks $WICKET "$N/programs/air_checks.cap"
@@ -23,10 +30,10 @@ make_ training_checks $RUNS_ "$N/programs/training_checks.cap"
 make_ clear_checks $CLEAR_ "$N/programs/clear_checks.cap"
 make_ people_checks $OVER_ "$N/programs/people_checks.cap"
 make_ bowl $WICKET "$N/programs/bowl.cap"
-big_ stumps $SEEN_ "$N/programs/stumps.cap"
+make_ stumps $SEEN_ "$N/programs/stumps.cap"
 make_ on_ground $OVER_ "$N/lib/told.cap" "$N/programs/on_ground.cap"
 make_ game_ground $TOLD_ "$N/programs/game_ground.cap"
-big_ dressed $DRESSED_ "$N/programs/dressed.cap"
+make_ dressed $DRESSED_ "$N/programs/dressed.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
 for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ catch_checks catch & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
 for p in shadow nets bowling keeping catching fielding running; do run_ training_checks $p & done; wait

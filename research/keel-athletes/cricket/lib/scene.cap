@@ -8,6 +8,9 @@ const int OTHER_X=-1500;const int OTHER_Z=-20250;
 Stance across_to(Stance a){a.n[0]+=OTHER_X;a.n[2]+=OTHER_Z;return a;}
 Lead lead_there(Lead l){return new Lead{at:l.at,grip:p3(l.grip.x+OTHER_X*PER_MM,l.grip.y,l.grip.z+OTHER_Z*PER_MM),along:l.along,face:l.face};}
 const int LANE=1700;                                           // mm to the off side: where each batter runs, clear of the other and of a bowler on the pitch
+// Wider of somebody who waits on that side of the far stumps for a throw.
+const int WIDE_OF_THEM=900;const int LANE_MOST=3000;
+int lane_past_(Play_ y){if(let _t=y.taker){if(y.end>0){return m_clamp(y.aims().x+WIDE_OF_THEM,LANE,LANE_MOST);}}return LANE;}
 export int gone_in(List<int> d,int ms){if(d.len()<2||ms<=0){return 0;}int i=m_min(ms/STEP,d.len()-2);return d[i]+(d[i+1]-d[i])*(ms%STEP)/STEP;}
 const int TURNS_TO_IT=320;                                                 // ms for a bowler to come out of the follow-through to a catch
 // Whoever it is, at any moment of the ball.
@@ -34,9 +37,9 @@ export struct Scene_ { Game_ g;Ended e;Ball_ d;Play_ y;bool past;int met_;List<i
     bool goes_for_it(int who){if(who==1){return self.y.who==BOWLER;}return who>=10&&who-10==self.y.who;}
     Seen_ one(int who){Play_ y=self.y;Physique b=self.body_of(who);P3 to=y.met_at;int legs_=BOWLER;if(who>=10){legs_=who-10;}List<int> gone=self.legs[legs_];
         Fielding_ k=fielding(b,self.stood_(legs_),to,y.met_ms-SEES);
-        Runner_ run_=striker_runs(self.d,self.met_,y,self.d_one,LANE);if(who==3){Stance f=across_to(self.rest.batter_own(0));run_=other_runs(b,f,lead_there(self.rest.bat_.bat(self.rest.batter_own(0),0)),self.met_,y,self.d_two,other_lane(y));}
+        Runner_ run_=striker_runs(self.d,self.met_,y,self.d_one,lane_past_(y));if(who==3){Stance f=across_to(self.rest.batter_own(0));run_=other_runs(b,f,lead_there(self.rest.bat_.bat(self.rest.batter_own(0),0)),self.met_,y,self.d_two,other_lane(y));}
         // The bowler after a ball that is theirs to field.
-        bool chases=self.goes_for_it(who);if(who==1&&chases){k=after_bowling(b,self.d.bowler_at(self.met_+SEES),to,y.met_ms-SEES);}int full=m_max(gone_in(gone,y.met_ms-SEES),1);k.in_time(full);if(self.sends()){k.throws_in(y.aims(),y.leaves_ms-y.met_ms,y.steps,y.quick);}if(who==1&&chases){k.runs_it(gone,BOWLER_GOES);}if(who>10&&chases){k.runs_it(gone,0);}
+        bool chases=self.goes_for_it(who);if(who==1&&chases){k=after_bowling(b,self.d.bowler_at(self.met_+SEES),to,y.met_ms-SEES);}int full=m_max(gone_in(gone,y.met_ms-SEES),1);k.in_time(full);if(self.sends()){k.throws_in(y.aims(),y.leaves_ms-y.met_ms,y.steps,y.quick);}if(who==1&&chases){k.bears=m_min(tried_for_(y),1);k.runs_it(gone,BOWLER_GOES);}if(who>10&&chases){k.runs_it(gone,0);}
         Receiving_? takes=none;if(let q=y.taker){if(self.sends()&&((who==1&&q.who==BOWLER)||(who>=10&&who-10==q.who))){takes=self.taker();}}Catching_? holds=none;if(chases){holds=self.catcher();}Keeping_? keeper=none;if(who==10){keeper=self.keeps();}
         int span=m_max(whole_root_((k.to.x-k.from.x)*(k.to.x-k.from.x)+(k.to.z-k.from.z)*(k.to.z-k.from.z)),1);return new Seen_{who:who,b:b,ball:self.d,run:run_,k:k,gone:gone,keeper:keeper,takes:takes,holds:holds,chases:chases,moves:self.met_+SEES,span:span,full:full};}
 }

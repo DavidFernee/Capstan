@@ -5,7 +5,7 @@
 // The court, its lines, the two posts, their rings and their nets are to the 2024 rules, by lib/court's and lib/goal's own numbers, so that what is seen is what the ball is worked out against.
 // SUPPOSED: a floor of beech boards laid over the tennis court for the night, its colours, the pads' colours, and how a net is knotted. No event's, sponsor's or maker's mark is on it.
 const int SURROUND_INK=0x1B3A57;const int CIRCLE_INK=0x2F8C86;const int LINE_INK=0xF6F6F1;const int BOARD=0xD9B07C;const int NET_INK=0xF7F7F4;
-const int BOARD_WIDE=130;const int BOARD_LONG=2200;                                       // mm
+const int PLANK_WIDE=130;const int PLANK_LONG=2200;                                       // mm
 export P3 on_floor(int x,int z){return p3(z,0,-x);}                                          // from the court's own axes, z towards the posts, to the arena's
 export Stadium netball_arena(){Stadium a=rod_laver();a.cams=netball_cameras();return a;}
 Station look_(string name,int kind,P3 eye,P3 aim,int fov,int iris){return new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:iris,round_:0};}
@@ -21,7 +21,7 @@ List<Station> netball_cameras(){List<Station> l=new List<Station>();
 void lie_(Soup s,int matter,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,matter,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,x1-x0,z1-z0);}
 int tinted_(int rgb,int thousandths){int r=((rgb>>16)&255)*thousandths/1000;int g=((rgb>>8)&255)*thousandths/1000;int b=(rgb&255)*thousandths/1000;return (m_min(r,255)<<16)|(m_min(g,255)<<8)|m_min(b,255);}
 // Boards run the length of the court, each its own shade; inside the goal circles they are painted.
-void boards_laid(Soup s,int x,int z){int row=0;int at=-z;while(at<z){int end=m_min(at+BOARD_WIDE,z);int from=-x-dice(row*7+3,1)*BOARD_LONG/1024;int k=0;while(from<x){int to=m_min(from+BOARD_LONG,x);lie_(s,PAINT,tinted_(BOARD,925+dice(row*131+k,2)*130/1024),m_max(from,-x),at,to,end,14);from+=BOARD_LONG;k+=1;}at=end;row+=1;}}
+void boards_laid(Soup s,int x,int z){int row=0;int at=-z;while(at<z){int end=m_min(at+PLANK_WIDE,z);int from=-x-dice(row*7+3,1)*PLANK_LONG/1024;int k=0;while(from<x){int to=m_min(from+PLANK_LONG,x);lie_(s,PAINT,tinted_(BOARD,925+dice(row*131+k,2)*130/1024),m_max(from,-x),at,to,end,14);from+=PLANK_LONG;k+=1;}at=end;row+=1;}}
 P3 round_at_(int mid,int side,int rad,int i,int n,int y){int a=i*2048/n;return p3(mid-side*rad*m_sin(a)/16384,y,rad*m_cos(a)/16384);}                         // round a half circle, from one end of the goal line to the other
 export void netball_laid(Soup s){int x=NET_LONG/2;int z=NET_WIDE/2;int k=NB_LINE;int ox=x+SURROUND;int oz=z+SURROUND;
     lie_(s,PAINT,SURROUND_INK,-FLOOR_LONG/2-1200,-FLOOR_WIDE/2-1200,FLOOR_LONG/2+1200,FLOOR_WIDE/2+1200,10);lie_(s,PAINT,tinted_(SURROUND_INK,1180),-ox,-oz,ox,oz,12);boards_laid(s,x,z);
