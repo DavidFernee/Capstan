@@ -26,6 +26,7 @@ make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watchi
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
 make_ mat $ON_A_MAT "$N/floor/programs/mat.cap"
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
+make_ afoot_checks $MOVING $FOOTWORK $BRAWN $WALKED $AFOOT $POSSIBLE "$N/programs/watching.cap" "$N/programs/afoot_checks.cap"; for part in 0 1 2 3; do "$N/build/afoot_checks" $part || bad=1; done
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
 make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"

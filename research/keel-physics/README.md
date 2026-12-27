@@ -222,6 +222,10 @@ Mistakes the checks found, stage 1. The value of g typed into the tests was wron
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
 
+### People on their feet
+
+`lib/footing.cap` holds one rule for anybody who stands or walks: **the ground pushes only from under a sole that is down, no harder than their weight and its grip allow**. `upright(...)` gives a sealed `Upright`: a program can put a foot down, lift one, choose where under the soles to push from, and shove, and cannot write where somebody is or how fast they go. Their weight is carried on legs of one length (a linear inverted pendulum), so from any push it can be worked out where they will be a step later (Hof, Gazendam and Sinke 2005, "the condition for dynamic stability"). A foot that is out of reach, or the last foot on the ground, is refused. `footing_checks` has 20 checks, all passing. `keel-athletes/lib/afoot.cap` walks people on it. It does not know heights: no stairs, slopes or jumps, and it hands over to the rest of the engine when somebody falls.
+
 ## How it works
 
 - **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.

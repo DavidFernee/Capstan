@@ -9,6 +9,7 @@ make_() { out=$1; shift; build/capstanc-native native --strict --release --root 
 make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"; make_ joint_checks $TESTS "$N/programs/joint_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
+make_ footing_checks $FOOTING "$N/programs/footing_checks.cap"; "$N/build/footing_checks" || bad=1
 "$N/build/contact_checks" || bad=1
 "$N/build/joint_checks" || bad=1
 "$N/build/sprung_checks" || bad=1

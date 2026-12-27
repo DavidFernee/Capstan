@@ -55,6 +55,7 @@ POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 BRAWN="$N/lib/brawn.cap"                                                # what each muscle can do: after $PHOTO, or after $MOVING with nobody drawn
 WALKED="$N/lib/stride.cap $N/lib/walked.cap"                           # walking made by the muscles, for each person: after $FOOTWORK and $BRAWN
+AFOOT="research/keel-physics/lib/footing.cap $N/lib/afoot.cap"           # anybody on their feet: standing, setting off, walking, turning, stopping, pushed: after $FOOTWORK $BRAWN $WALKED
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
