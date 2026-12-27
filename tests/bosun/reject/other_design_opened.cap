@@ -1,0 +1,19 @@
+// expect: type mismatch
+// A log is opened as the design it is used as.
+struct Other {}
+
+int main() {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    LockerDesign<Other> d = locker_design<Other>("other");
+    LockerTable<Other, int, int> t = locker_table<Other, int, int>(
+        d, "numbers", 1, |int n, LockerWriter w| -> void { w.number(n); }, |LockerReader r| -> int { return r.number(0, 9); }
+    );
+    match (locker_create(b.crypto, b.key, d)) {
+        case Ready(o) {
+            Locker<Books> wrong = o;
+            return locker_position(wrong);
+        }
+        case Refused(_why) { return 1; }
+    }
+}
