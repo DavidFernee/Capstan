@@ -122,29 +122,58 @@ The hair is left where it is in the world while the head moves under it, so its 
 
 | | Single plait | Ponytail | Long layers |
 |---|---|---|---|
-| Hairs through the body, in 20 poses | 0 of 176,500 | 34 of 173,860 | 181 of 171,220 |
-| The worst pose, in 1,000 hairs | 0 | 1 | 5 |
-| Its end hangs below where it is held | 446 mm | 322 mm | 486 mm |
-| Left behind on setting off | 401 mm | 272 mm | 436 mm |
-| Runs on after the stop | 201 mm | 288 mm | 169 mm |
+| Hairs through the body, in 20 poses | 0 of 175,800 | 30 of 173,160 | 316 of 170,520 |
+| The worst pose, in 1,000 hairs | 0 | 1 | 15 |
+| Its end hangs below where it is held | 447 mm | 322 mm | 485 mm |
+| Left behind on setting off | 405 mm | 272 mm | 435 mm |
+| Runs on after the stop | 258 mm | 288 mm | 165 mm |
 
-She sets off and stops all at once, which nobody can, so real swings are smaller. The body is felt in its shape when made: clothes that shift, a leg, or whoever is `beside` are only met as rods or not at all. Tried only with those three styles, and not beside a second person; hats are still to come.
+She sets off and stops all at once, which nobody can, so real swings are smaller. The body is felt in its shape when made: clothes that shift, a leg, or whoever is `beside` are only met as rods or not at all. These are on #1367's people at `f77b9715`. On those at `10a47061` loose long hair did better, 181 hairs through and 5 in 1,000 at worst; why was not looked into.
+
+Tried only with those three styles, and not beside a second person.
+
+![An afro, a ponytail and box braids under a cap, a beanie and a sun hat, and with no hat](images/under-hats.jpg)
+
+*The hats are the hats thread's (#1424), and the people those of that branch, from before the newest faces.*
+
+**Under a hat (`onto/under_hat.cap`).** Hair is pressed into the room there is inside a cap, a beanie or a brimmed hat, and comes out below the edge as it would:
+
+```
+HatPress t=hat_press(a.clay,frame,out,tall,gap,gap_tall,strap);     // the hat's frame, and a table of the room in it as `hat_room` of research/keel-wardrobe gives
+int up=t.rides(hair,own.is_);                                 // how much higher the hat sits for all that hair, 1/32 mm. Move the frame up by it and make the HatPress again
+c.stand(t.pressed(hair,goes_out_behind(own.cut_)));           // tails and plaits go out by the opening in the back of a cap; loose hair only swells there
+```
+
+Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin, so hairs keep their order and none comes through the cloth. `onto/hat_checks.cap` counts them, in a plain hat with 7 mm to spare, with and without an opening:
+
+| | Places of its hairs over the edge | Through the hat | If it were not pressed | The hat rides up |
+|---|---|---|---|---|
+| Textured crop | 592,695 | 0 | 179,735 | 0 mm |
+| Long layers | 831,723 | 0 | 476,209 | 0 mm |
+| Afro | 3,860,743 | 0 | 3,410,217 | 10 mm |
+| Ponytail | 2,251,203 | 0; 74 beside the opening | 1,090,142 | not checked |
+
+Looked at in the hats thread's own cap, beanie and sun hat (#1424) on an afro, long layers, a crop, a ponytail and box braids. How far a hat rides up is worked out from how much hair there is, but how closely each type packs, and that a hat finds 2 mm of room for every 3 it goes up, are judged. It is a shape and not a force: hair does not keep the hat's mark when it comes off, and a high bun or a very large style is flattened where a real one would not fit. `strap` is how high the strap across the foot of a cap's opening is: a tail goes out over it, and hair swells only above it. The hats library (#1435) calls this.
 
 Otherwise it keeps the hairline that their own face has. It hangs as it should from a head that is turned, bowed or leaned. All 188 named styles can be asked for; lashes and long beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
 
 **Since `onto/face.cap`,** built against #1367 at `dfd350c9`, `fits` has been run on 28 people, a few of them again after a mend to the stubble. No hair of the head went through anybody, and brows and stubble start at the skin on all of them. **One is at fault:** on number 7, who bows and leans their head, 18 of 201 long locks of "Long hippie hair, 1960s" do not hang. The code before gives the same. Run again against `1af4743b`, whose thread moved the outer end of the brow and keeps hair off the back of the ear: none of 254,593 hairs went through, and the same person is at fault, with 16 of 202. `fits` and `heads` need that commit or later now, for its `Mane` has one field more.
 
-**Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging.
+**Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging. 
+
+That was still not enough with the arms straight up against the ears: what of an arm was near enough to the head was still felt as scalp, and hair caught under it was laid over it, so braids stood like horns (found by the yoga thread). An arm is now told by what lies under each corner of the skin and not by how far off it is. Hair is done with the arms down; then an arm that goes up puts what is in its way behind it, and what it presses to the head stays under it. The scalp's darkening no longer runs on to the arm. `onto/arm_checks.cap` checks both, with cornrows, box braids and long layers. It is not checked for hands behind the head.
 
 **Loose curls, twists and fringes.** After the changes to these, against #1367 at `ecaad3cd`: none of 254,634 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105 with the native compiler; `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through, both with the C back end.
 
 **Since the styles were sorted,** against #1367 at `10a47061`: none of 254,705 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105, `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through and 457 were cut short. More are cut short than before (293), because of the next rule.
 
+**With a hat's pressing added,** against #1367 at `f77b9715`: none of 254,391 hairs through anybody on the same 28 people, 1,453 cut short, and number 7 still at fault, with 182 of 206 long locks hanging.
+
 **A hair does not crawl over a body.** One that comes out inside a shoulder or a shirt is moved out by the shortest way. For a few hairs of a ponytail that way led round the neck, and they lay over the chest in curls. A long hair now ends where it would have to be moved more than 70 mm, or 30 mm and more round a corner that it did not have. Both figures are judged.
 
-**Joined to the people.** #1367's branch is merged into this one at `10a47061`, so both are in one place: whoever builds with `research/keel-athletes/sources.sh` here has this hair, and `MovingPerson.lively` swings it when it is long. Where nobody moves (`without "... borne"`), `sources.sh` puts `lib/unmoving` and `onto/still` in the place of `lib/moving` and `onto/swings`, because the compiler takes a program of a certain size and no more. All 46 programs of keel-athletes' `check.sh` build so; of its checks, those of bodies, clothes, carrying, breathing and swelling were run again and pass, and the rest were not. Making somebody with a ponytail and moving them six times takes about two minutes, nearly all of it the making.
+**Joined to the people.** #1367's branch is merged into this one, at `f77b9715` now, so both are in one place: whoever builds with `research/keel-athletes/sources.sh` here has this hair, and `MovingPerson.lively` swings it when it is long. Where nobody moves (`without "... borne"`), `sources.sh` puts `lib/unmoving` and `onto/still` in the place of `lib/moving` and `onto/swings`, because the compiler takes a program of a certain size and no more. All 49 programs of keel-athletes' `check.sh` build so; of its checks, 13 have been run on this code. 12 pass: size and weight, necks, bodies, veins, wrists, shapes, carrying, shorts, fat, swelling, breathing and joint limits. `build_checks` has one fault in 24, a thigh 1 mm thicker at the knee than just above it, and has it on #1367 alone too. Making somebody with a ponytail and moving them six times takes about two minutes, nearly all of it the making.
 
-**`onto/` is not built by `check.sh` here yet.** It was first built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**`check.sh` builds `onto/hat_checks` and `onto/swing_checks`, and not the rest of `onto/` yet.** It was first built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: helmets, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
