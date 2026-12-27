@@ -10,4 +10,4 @@ make_ whole $(leaving "scenes sports three" $LEAN_) $CROWD build/people/whole.ca
 M=research/keel-modern; mkdir -p $M/build; . $M/sources.sh
 make_ packed $(leaving moments $PACKED) $M/programs/packed.cap
 make_ uniform $(leaving moments $PACKED) build/people/uniform.cap
-make_ alive $(leaving "scenes sports three" $LEAN_) $CROWD $FOOTWORK $BRAWN $WALKED $AFOOT build/people/living.cap build/people/alive.cap
+make_ alive $(leaving "scenes sports three" $LEAN_) $CROWD $FOOTWORK $BRAWN $WALKED $AFOOT $GESTURES build/people/living.cap build/people/alive.cap

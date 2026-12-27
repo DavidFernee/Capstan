@@ -14,7 +14,7 @@
 // What a cut is (ShirtCut), and the cuts themselves, are in lib/shirt_cut.
 export const int IS_SLEEVE=5;const int GAP=12;                                  // half of what is cut out of the middle of the front, mm; the bands are sewn to its two sides
 const int VENT_GAP=6;                                                      // and out of the opening at each side of the hem
-export struct Shirt { ShirtCut cut_;Hanging h;Rig stood;List<int> over_at;List<int> under_at;int mask;int threads;int high;int per;List<int> teeth;int low_;int solid;List<int> foot;int belt;     // belt: how high above the hip joints the top of what it is tucked into comes, mm, or 0 if it hangs out; where each button and its hole are: corners of the front that lies over, and of the other
+export struct Shirt { ShirtCut cut_;Hanging h;Rig stood;List<int> over_at;List<int> under_at;int mask;int threads;int high;int per;P3 air;List<int> teeth;int low_;int solid;List<int> foot;int belt;     // air: what wind pulls at it with, besides its weight, mm/s²; belt: how high above the hip joints the top of what it is tucked into comes, mm, or 0 if it hangs out; where each button and its hole are: corners of the front that lies over, and of the other
     void done_up(int mask){self.mask=mask;Hanging h=self.h;List<int> a=new List<int>();List<int> b=new List<int>();List<int> l=new List<int>();List<int> p=new List<int>();for(int i=0;i<self.threads;i+=1){a.push(h.ea[i]);b.push(h.eb[i]);l.push(h.len[i]);p.push(h.pull[i]);}h.ea=a;h.eb=b;h.len=l;h.pull=p;if(!self.cut_.zip){for(int i=0;i<BUTTONS;i+=1){if(((mask>>i)&1)==1&&self.over_at[i]>=0&&self.under_at[i]>=0){h.button(self.over_at[i],self.under_at[i]);}}}}
     // Between two buttons that are done up a band lies flat on the one beneath, as it was ironed to. The threads
     // that bend here are too weak near flat to keep it so by themselves, so while the two are near each is drawn to the other.
@@ -97,7 +97,7 @@ export struct Shirt { ShirtCut cut_;Hanging h;Rig stood;List<int> over_at;List<i
         for(int i=0;i<n*3;i+=1){h.was[i]=h.x[i];}}
     // Left to hang so much longer.
     Glade? outside_what_(Glade? under){if(self.belt>0){return none;}return under;}
-    void hang_on(int sixtieths,Felt f,Glade? under){for(int i=0;i<sixtieths;i+=1){int keep=990;if(i>sixtieths*2/3){keep=970;}self.h.live(f,p3(0,-9800,0),24,keep);if(let g=self.outside_what_(under)){if(i%2==0){self.over_(g);}}}}
+    void hang_on(int sixtieths,Felt f,Glade? under){for(int i=0;i<sixtieths;i+=1){int keep=990;if(i>sixtieths*2/3){keep=970;}self.h.live(f,p3(self.air.x,self.air.y-9800,self.air.z),24,keep);if(let g=self.outside_what_(under)){if(i%2==0){self.over_(g);}}}}
 }
 // Where a place on the fitting room's cast lies among the cuts: which is nearest, and how far, below zero kept.
 const int LEFT_OUT=28;const int BY_FRONT=1;const int BY_NECK=2;const int BY_HEM=3;const int BY_WRIST=4;
@@ -137,7 +137,7 @@ export Shirt cut_shirt(Physique b,ShirtCut w){
     List<int> round=way_round_(c.f.tri,n,h,w.polo);List<int> by=new List<int>();for(int i=0;i<round.len();i+=1){lines.at_(h.at_(round[i]));by.push(lines.by);}
     int m=round.len();List<int> top=new List<int>();List<int> foot=new List<int>();                 // for the wearer's left and right: where the front's edge begins and ends, along the way round
     for(int e=0;e<2;e+=1){int s1=1-2*e;int a=-1;int z=-1;for(int i=0;i<m;i+=1){P3 p=h.at_(round[i]);if(by[i]!=BY_FRONT||(p.x-t.o.x)*s1<0||(w.polo&&m_abs(p.x-t.o.x)<GAP*per*7/10)){continue;}if(a<0||p.y>h.at_(round[a]).y){a=i;}if(z<0||p.y<h.at_(round[z]).y){z=i;}}top.push(a);foot.push(z);}
-    Shirt out=new Shirt{cut_:w,h:h,stood:r,over_at:new List<int>(BUTTONS,-1),under_at:new List<int>(BUTTONS,-1),mask:0,threads:0,high:0,per:per,teeth:new List<int>(),low_:-(1<<30),solid:0,foot:new List<int>(),belt:0};if(top[0]<0||top[1]<0){return out;}
+    Shirt out=new Shirt{cut_:w,h:h,stood:r,over_at:new List<int>(BUTTONS,-1),under_at:new List<int>(BUTTONS,-1),mask:0,threads:0,high:0,per:per,air:p3(0,0,0),teeth:new List<int>(),low_:-(1<<30),solid:0,foot:new List<int>(),belt:0};if(top[0]<0||top[1]<0){return out;}
     // Which way the way round runs down a front: down on the first of them.
     int first=0;if((foot[0]-top[0]+m)%m>m/2){first=1;}int last=1-first;List<int> down=run_of(round,top[first],foot[first]);List<int> up=run_of(round,foot[last],top[last]);List<int> neck=run_of(round,top[last],top[first]);
     int high=h.at_(round[top[0]]).y;out.high=high;List<int> at_=new List<int>();for(int i=1;i<BUTTONS;i+=1){if(w.polo){if(i<=POLO_BUTTONS){at_.push(high-(14+(i-1)*46)*per);}}else{at_.push(high-(58+(i-1)*88)*per);}}straight_down(h,down,at_,t.o.x,per);straight_down(h,up,at_,t.o.x,per);
@@ -161,7 +161,7 @@ export int round_from(int x,int z,int radius){int l=m_max(whole_root_(x*x+z*z),1
 // Where a button lies when the cloth about it is not flat: on the highest of what is within 7 mm of its middle, up to 3 mm, or a fold beside it would swallow half of it.
 P3 button_clear_(List<int> pos,P3 p,P3 n,int per){P3 u=one_long(n);int up=0;for(int i=0;i<pos.len();i+=3){int x=pos[i]-p.x;int y=pos[i+1]-p.y;int z=pos[i+2]-p.z;if(x*x+y*y+z*z>49*per*per){continue;}up=m_max(up,(x*(u.x>>4)+y*(u.y>>4)+z*(u.z>>4))>>16);}return along_by(p,u,m_min(up,3*per));}
 // A button 11 mm across with a rim, sewn on through four holes: turned about n, its holes square to `down`.
-void button_on(Carved o,int part,P3 at_,P3 n,P3 down,int per){n=one_long(n);P3 y=one_long(down);P3 x=one_long(across_both(y,n));y=across_both(n,x);int base=o.pos.len()/3;int rings=7;int m=20;
+export void button_on(Carved o,int part,P3 at_,P3 n,P3 down,int per){n=one_long(n);P3 y=one_long(down);P3 x=one_long(across_both(y,n));y=across_both(n,x);int base=o.pos.len()/3;int rings=7;int m=20;
     for(int k=0;k<rings;k+=1){int rad=0;int up=0;int lean=0;if(k==1){rad=240;up=62;}if(k==0){rad=1;up=58;}if(k==2){rad=360;up=70;lean=-350;}if(k==3){rad=430;up=92;}if(k==4){rad=490;up=84;lean=700;}if(k==5){rad=520;up=58;lean=1500;}if(k==6){rad=500;up=16;lean=1500;}
         for(int i=0;i<m;i+=1){int c=turn_cosine_(i*WHOLE_TURN/m);int s=turn_sine_(i*WHOLE_TURN/m);int a=(((c>>4)*rad/3)>>16)*per/PER_MM;int b=(((s>>4)*rad/3)>>16)*per/PER_MM;P3 p=p3(at_.x+((x.x*a+y.x*b+n.x*up)>>20),at_.y+((x.y*a+y.y*b+n.y*up)>>20),at_.z+((x.z*a+y.z*b+n.z*up)>>20));o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);
             P3 w=one_long(p3((n.x+((x.x>>10)*(c>>10)+(y.x>>10)*(s>>10))*lean/1000)/16,(n.y+((x.y>>10)*(c>>10)+(y.y>>10)*(s>>10))*lean/1000)/16,(n.z+((x.z>>10)*(c>>10)+(y.z>>10)*(s>>10))*lean/1000)/16));o.nor.push(w.x>>6);o.nor.push(w.y>>6);o.nor.push(w.z>>6);put3_(o.grain,((c>>4)*rad/3)>>16,((s>>4)*rad/3)>>16,rad);}}

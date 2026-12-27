@@ -13,6 +13,8 @@ from told import Text
 BONES, FEET = 66, (21, 48)
 MANY, CLOSE = 32, 12                                                     # how many sums, and how many of those, the largest, are kept in two bytes and not in one
 STAND, GO, SLOW, LEFT, RIGHT, UP = 0, 1, 6, 7, 8, 9                        # the pieces, as programs/living.cap numbers them; 2 to 5 stop a little later than 1, and from 10 on they turn on the spot
+GESTURES = 'talks tells shrugs phone folds clasps hip head watch points waves cheers claps photo chin'.split(); FIRST_GESTURE = 40  # what hands do (keel-athletes lib/gestures), in its order
+HAND_SUMS, HAND_CLOSE = 16, 6                                             # the same as MANY and CLOSE, for those
 LAPS = 7                                                                 # moments that setting off goes on beside the stride, for the page to go from one to the other
 WHOLE_ = np.array([32767.] * CLOSE + [127.] * (MANY - CLOSE))
 BEATS = 28                                                               # moments kept of one stride
@@ -95,7 +97,7 @@ def alive(got, tall, name):
     assert 'stop_l' in pieces and 'stop_r' in pieces, f'{name}: both stops are from the same foot'
     turns = []
     for k in sorted(got):
-        if k < UP: continue
+        if k < UP or k >= FIRST_GESTURE: continue
         c = got[k]; last = to_a_stand(c); last[2] += 360 * round((c.root[-1, 2] - last[2]) / 360); roots(c, home, last)
         if k == UP: pieces['up'] = c
         else: turns.append((round(float(last[2]), 1), c))
@@ -132,6 +134,25 @@ def beats(w):
     """A stride in so many moments, whatever it took, with the right foot landing half way in all of them, so that one can become another."""
     r, h = w.lands_right, BEATS // 2; at = np.concatenate([np.linspace(0, r, h + 1), np.linspace(r, len(w) - 1, BEATS - h + 1)[1:]]); i = np.minimum(at.astype(int), len(w) - 2); f = at - i; o = Piece(w.bones[i] * (1 - f)[:, None, None, None] + w.bones[i + 1] * f[:, None, None, None], w.root[i] * (1 - f)[:, None] + w.root[i + 1] * f[:, None], (len(w) - 1) * w.ms / BEATS); return o
 
+ARMS_ = [i for i, b in enumerate(TURNS) if b >= 10 and (b - 10) % 27 not in range(6, 12) and b < 64]; HANDS = [i * 3 + k for i in ARMS_ for k in range(3)] + [len(TURNS) * 3 + SLIDES.index(b) * 3 + k for b in (11, 38) for k in range(3)]
+def gestures(got, joints, near):
+    """What the arms do, from the chest outwards, with how far down the head goes for it; as bytes, and what the pieces are. near: how they stand, so that every turn is told the same way round as there."""
+    rows, about, first = [], [], 0; down = []
+    for k, name in enumerate(GESTURES):
+        c = got[FIRST_GESTURE + k]; X = np.concatenate([TO_PAGE @ c.bones[..., :3] @ TO_PAGE.T, (TO_PAGE @ c.bones[..., 3:]) / 1000], 3); X[..., 3] += np.einsum('fbij,bj->fbi', X[..., :3], joints); t = as_turns(X); was = near
+        for f in range(len(t)):
+            for i in ARMS_:
+                v = t[f, i * 3:i * 3 + 3]; a = np.linalg.norm(v)
+                if a > 1e-6: v[:] = min((v, v * (1 - 2 * np.pi / a)), key=lambda q: np.linalg.norm(q - was[i * 3:i * 3 + 3]))
+            was = t[f]
+        part = c.root[:, 1]; held = np.flatnonzero(part == 1); about.append([name, len(t), c.ms, int(held[0]) - 1 if len(held) else 0, int(held[-1]) if len(held) else 0]); rows.append(t[:, HANDS]); down.append(c.root[:, 0] / 10); first += len(t)
+    T, down = np.concatenate(rows), np.concatenate(down); mean = T.mean(0); lever = np.array([1.] * len(HANDS)); n = len(ARMS_) // 2
+    for s in (0, 1):
+        for j in range(3, n): lever[(s * n + j) * 3:][:3] = .08
+    U, S, V = np.linalg.svd((T - mean) * lever, full_matrices=False); k = HAND_SUMS; much = U[:, :k] * S[:k]; ways = V[:k] / lever; top = np.abs(much).max(0); much, ways = much / top, ways * top[:, None]; most = np.abs(ways).max(); ways = np.round(ways / most * 32767); q = np.round(much * np.array([32767.] * HAND_CLOSE + [127.] * (k - HAND_CLOSE))).astype(np.int64)
+    out = np.degrees(np.abs((q / np.array([32767.] * HAND_CLOSE + [127.] * (k - HAND_CLOSE))) @ ways * most / 32767 + mean - T)[:, [s * n * 3 + j for s in (0, 1) for j in range(9)]]).max()
+    b = np.concatenate([[most / 32767], mean]).astype('<f4').tobytes() + ways.astype('<i2').tobytes() + q[:, :HAND_CLOSE].astype('<i2').tobytes() + np.concatenate([q[:, HAND_CLOSE:], np.round(down * 2).clip(-127, 127).astype(np.int64)[:, None]], 1).astype('i1').tobytes(); return b, about, out
+
 def main(list_, folder, out):
     index, blobs, at = [], [], 0
     for line in list_.read_text().split('\n'):
@@ -151,6 +172,6 @@ def main(list_, folder, out):
         lever[len(TURNS) * 3:][:3] = 3; U, S, V = np.linalg.svd((T - mean) * lever, full_matrices=False); k = MANY; much = U[:, :k] * S[:k]; ways = V[:k] / lever; top = np.abs(much).max(0); much, ways = much / top, ways * top[:, None]
         q = np.round(much * WHOLE_).astype(np.int64); e = (as_bones(mean + (q / WHOLE_) @ ways, joints) - X)[:, TURNS]; reach = np.sqrt((e[..., 3] ** 2).sum(-1)) + np.sqrt((e[..., :3] ** 2).sum((-1, -2))) * .1; soles = [TURNS.index(b) for b in FEET]
         print(n, len(X), 'moments; out by at most, mm: feet %.1f, all %.1f, mostly %.2f' % (reach[:, soles].max() * 1000, reach.max() * 1000, reach.mean() * 1000), [a[0] for a in about if 'turn' in a[0]], 'stride %.3f m' % steps[len(still):len(still) + BEATS, 0].sum(), flush=True)
-        b = np.concatenate([joints.ravel(), mean, ways.ravel()]).astype('<f4').tobytes() + (steps * [32000, 32000, 1000]).round().astype('<i2').tobytes() + b''.join(np.diff(a, axis=0, prepend=a[:1] * 0).astype(t).tobytes() for a, t in ((q[:, :CLOSE], '<i2'), (q[:, CLOSE:], 'i1'))); b += b'\0' * (-len(b) % 4); index.append(dict(of=n, at=at, n=len(X), pieces=about)); blobs.append(b); at += len(b)
-    head = json.dumps(dict(version=1, many=MANY, close=CLOSE, laps=LAPS, bones=BONES, people=index), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4); out.write_bytes(b'KLL1' + struct.pack('<I', len(head)) + head + b''.join(blobs)); print(len(index), 'people,', out.stat().st_size, 'bytes')
+        b = np.concatenate([joints.ravel(), mean, ways.ravel()]).astype('<f4').tobytes() + (steps * [32000, 32000, 1000]).round().astype('<i2').tobytes() + b''.join(np.diff(a, axis=0, prepend=a[:1] * 0).astype(t).tobytes() for a, t in ((q[:, :CLOSE], '<i2'), (q[:, CLOSE:], 'i1'))); b += b'\0' * (-len(b) % 4); hands, does, off = gestures(got, joints, T[0]); print('   gestures: arms out by at most %.1f degrees,' % off, len(hands), 'bytes'); index.append(dict(of=n, at=at, n=len(X), pieces=about, hands=at + len(b), gestures=does)); b += hands; b += b'\0' * (-len(b) % 4); blobs.append(b); at += len(b)
+    head = json.dumps(dict(version=2, many=MANY, close=CLOSE, hand_sums=HAND_SUMS, hand_close=HAND_CLOSE, laps=LAPS, bones=BONES, people=index), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4); out.write_bytes(b'KLL1' + struct.pack('<I', len(head)) + head + b''.join(blobs)); print(len(index), 'people,', out.stat().st_size, 'bytes')
 if __name__ == '__main__': main(*map(Path, sys.argv[1:4]))

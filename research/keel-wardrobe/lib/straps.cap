@@ -1,0 +1,100 @@
+// Keel wardrobe: straps. A leather belt or a bandolier drawn tight round somebody who is dressed, in any pose, and what is cut from the cloth of a garment and sewn onto it: pockets, flaps.
+//
+//   Ring w=ring_round(glade(shirt),at,48,9*PER_MM);   w.draws_in(tunic,2*PER_MM,ITS_BODY,70*PER_MM,90);   Carved belt=w.strap(leather,3*PER_MM);
+//
+// A strap lies in one plane. In every direction in that plane it is as far out as what is under it, and goes straight over a hollow, as leather under tension does. The clothes over it are drawn in under it, and come out again above and below.
+// Lengths are in 1/32 mm, but where they are said to be mm.
+export const int WHOLE_THING=0;export const int ITS_BODY=1;export const int ITS_SLEEVES=2;
+export const int STRAP_STEPS=192;                                   // steps round
+// Drawn in, cloth can go into whoever swells out again above or below the strap: there it is laid back on them, `gap` off the skin. Only within `half` of the plane of f, up or down.
+export void lies_on_him(Carved cloth,Clay q,At_ f,int half,int gap){int mm=PER_MM;for(int i=0;i<cloth.pos.len();i+=3){P3 c=p3(cloth.pos[i],cloth.pos[i+1],cloth.pos[i+2]);if(m_abs(f.back(c).y)>half){continue;}q.choose(c.x,c.y,c.z,3000);bool moved=false;
+        for(int pass=0;pass<4;pass+=1){int d=q.look(c.x,c.y,c.z)/FINE_;if(d>=gap){break;}P3 g=p3(q.look(c.x+mm,c.y,c.z)-q.look(c.x-mm,c.y,c.z),q.look(c.x,c.y+mm,c.z)-q.look(c.x,c.y-mm,c.z),q.look(c.x,c.y,c.z+mm)-q.look(c.x,c.y,c.z-mm));if(g.x==0&&g.y==0&&g.z==0){break;}c=along_by(c,one_long(g),gap-d);moved=true;}
+        if(moved){cloth.pos[i]=c.x;cloth.pos[i+1]=c.y;cloth.pos[i+2]=c.z;}}
+    List<int> n=slopes_(cloth.pos,cloth.tri);for(int i=0;i<n.len();i+=1){cloth.nor[i]=n[i];}size_up(cloth);}
+export struct Ring { At_ f;int wide;List<int> far;At_? other;      // other: the other leg, whose cloth is left alone. f: y square to the plane it lies in, z where the count begins; far: for its lower edge, its middle and its upper edge, how far out it is at each step
+    P3 way(int k){int a=k%STRAP_STEPS*WHOLE_TURN/STRAP_STEPS;return self.f.way(turn_sine_(a)>>4,0,turn_cosine_(a)>>4);}
+    P3 at_(int row,int k,int out){int a=k%STRAP_STEPS*WHOLE_TURN/STRAP_STEPS;int d=self.far[row*STRAP_STEPS+k%STRAP_STEPS]+out;return self.f.put(((turn_sine_(a)>>6)*d)>>14,(row-1)*self.wide/2,((turn_cosine_(a)>>6)*d)>>14);}
+    // Never nearer the skin than `gap`, for what it was measured round may leave a shoulder bare.
+    void clears(Clay q,int gap){for(int row=0;row<3;row+=1){for(int k=0;k<STRAP_STEPS;k+=1){int i=row*STRAP_STEPS+k;for(int pass=0;pass<12;pass+=1){P3 c=self.at_(row,k,0);q.choose(c.x,c.y,c.z,3000);int d=q.look(c.x,c.y,c.z)/FINE_;if(d>=gap){break;}self.far[i]=self.far[i]+gap-d+4;}}}}
+    // How far out it is in the direction of a place in its own frame.
+    int out_there(int x,int y,int z){int a=ring_turn_(x,z)*STRAP_STEPS;int k=a/WHOLE_TURN%STRAP_STEPS;int part=a%WHOLE_TURN;int row=1;int e=m_clamp(m_abs(y)*2*1024/m_max(self.wide,1),0,1024);int other=2;if(y<0){other=0;}int n=(k+1)%STRAP_STEPS;
+        int one=self.far[row*STRAP_STEPS+k]+(self.far[row*STRAP_STEPS+n]-self.far[row*STRAP_STEPS+k])*part/WHOLE_TURN;int two=self.far[other*STRAP_STEPS+k]+(self.far[other*STRAP_STEPS+n]-self.far[other*STRAP_STEPS+k])*part/WHOLE_TURN;return one+(two-one)*e/1024;}
+    // Cloth under the strap goes in under it, `gap` inside its inner face, and comes out again above and below, `out_` hundredths of a mm for every mm. near: what is this far outside it still goes right under; from there the cloth goes in less and less, and at twice as far it stays.
+    // which: WHOLE_THING, or of what lib/shirt sewed, ITS_BODY, with only what lies close under the arm of its sleeves, or ITS_SLEEVES.
+    void draws_in(Carved cloth,int gap,int which,int near,int out_){List<int> kind=new List<int>(cloth.pos.len()/3,0);if(which!=WHOLE_THING){for(int t=0;t<cloth.of_.len();t+=1){int e=cloth.parts[cloth.of_[t]].extra;if(e>=1000+IS_CUFF*4&&e<1900){for(int c=0;c<3;c+=1){kind[cloth.tri[t*3+c]]=1;}}}}
+        for(int i=0;i<kind.len();i+=1){if(which==ITS_SLEEVES&&kind[i]==0){continue;}P3 q=self.f.back(p3(cloth.pos[i*3],cloth.pos[i*3+1],cloth.pos[i*3+2]));int off=m_max(m_abs(q.y)-self.wide/2-2*PER_MM,0);if(off>80*PER_MM){continue;}int d=whole_root_(q.x*q.x+q.z*q.z);if(d<PER_MM){continue;}int most=self.out_there(q.x,m_clamp(q.y,-self.wide/2,self.wide/2),q.z)-gap+off*out_/100-off*off/(PER_MM*400);
+            int far=near;if(which==ITS_BODY&&kind[i]==1){far=14*PER_MM;}if(d<=most||d>=most+far*2){continue;}if(let e=self.other){P3 v=e.back(self.f.put(q.x,q.y,q.z));if(whole_root_(v.x*v.x+v.z*v.z)<d){continue;}}int now=most+m_max(d-most-far,0)*2;P3 w=self.f.put(q.x*now/d,q.y,q.z*now/d);cloth.pos[i*3]=w.x;cloth.pos[i*3+1]=w.y;cloth.pos[i*3+2]=w.z;}
+        List<int> n=slopes_(cloth.pos,cloth.tri);for(int i=0;i<n.len();i+=1){cloth.nor[i]=n[i];}size_up(cloth);}
+    // The strap itself, `thick` through. Its place on the leather: along it, across it, and how far from its edge.
+    Carved strap(int leather,int thick){Carved o=carved();int m=o.part(OF_CLOTH,leather,0);o.parts[m].extra=1000+IS_BAND*4;int rows=8;int half=self.wide/2;
+        for(int i=0;i<rows;i+=1){int v=half;int out=0;if(i==1){v=half;out=thick*3/4;}if(i==2){v=half-thick/3;out=thick;}if(i==3){v=half/3;out=thick;}if(i==4){v=-half/3;out=thick;}if(i==5){v=-half+thick/3;out=thick;}if(i==6){v=-half;out=thick*3/4;}if(i==7){v=-half;}
+            for(int k=0;k<=STRAP_STEPS;k+=1){P3 a=self.at_(1,k,out);int other=2;if(v<0){other=0;}P3 b=self.at_(other,k,out);int e=m_abs(v)*1024/m_max(half,1);put3_(o.pos,a.x+(b.x-a.x)*e/1024,a.y+(b.y-a.y)*e/1024,a.z+(b.z-a.z)*e/1024);put3_(o.nor,0,0,0);put3_(o.grain,k*260*PER_MM*6/STRAP_STEPS/2,v,m_max(half-m_abs(v),0));}}
+        for(int i=0;i+1<rows;i+=1){for(int k=0;k<STRAP_STEPS;k+=1){int a=i*(STRAP_STEPS+1)+k;int b=a+STRAP_STEPS+1;o.face_(m,a,a+1,b,true);o.face_(m,a+1,b+1,b,true);}}
+        strap_faced_(o,self.f);return o;}
+    // How far along it from its first step each step is.
+    List<int> along(){List<int> l=new List<int>();int sum=0;for(int k=0;k<=STRAP_STEPS;k+=1){l.push(sum);P3 a=self.at_(1,k,0);P3 b=self.at_(1,k+1,0);P3 d=less(b,a);sum+=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);}return l;}
+    // Where to fix a thing onto it, so many 1/32 mm along: its middle, x along the strap, y across it, z out.
+    At_ place(int s){List<int> l=self.along();int all_=l[STRAP_STEPS];s=(s%all_+all_)%all_;int k=0;while(k+1<STRAP_STEPS&&l[k+1]<s){k+=1;}int part=(s-l[k])*1024/m_max(l[k+1]-l[k],1);P3 a=self.at_(1,k,0);P3 b=self.at_(1,k+1,0);P3 o=p3(a.x+(b.x-a.x)*part/1024,a.y+(b.y-a.y)*part/1024,a.z+(b.z-a.z)*part/1024);
+        P3 x=one_long(less(self.at_(1,k+4,0),self.at_(1,k+STRAP_STEPS-3,0)));P3 up=less(self.at_(2,k,0),self.at_(0,k,0));P3 z=one_long(across_both(x,one_long(up)));P3 w=self.way(k);if((w.x>>10)*(z.x>>10)+(w.y>>10)*(z.y>>10)+(w.z>>10)*(z.z>>10)<0){z=p3(-z.x,-z.y,-z.z);}return new At_{o:o,x:x,y:one_long(across_both(z,x)),z:z};}
+}
+int ring_turn_(int x,int z){int l=m_max(whole_root_(x*x+z*z),1);int c=z*16384/l;int lo=0;int hi=WHOLE_TURN/2;for(int i=0;i<15;i+=1){int m=(lo+hi)/2;if((turn_cosine_(m)>>6)>c){lo=m;}else{hi=m;}}if(x<0){return (WHOLE_TURN-lo)%WHOLE_TURN;}return lo;}
+// Every face is turned to look away from the middle of the ring, and its slopes are worked out.
+void strap_faced_(Carved o,At_ f){int out=0;for(int t=0;t<o.tri.len();t+=3*31){P3 a=corner_of_(o,o.tri[t]);P3 b=corner_of_(o,o.tri[t+1]);P3 c=corner_of_(o,o.tri[t+2]);P3 n=across_both(p3((b.x-a.x)<<10,(b.y-a.y)<<10,(b.z-a.z)<<10),p3((c.x-a.x)<<10,(c.y-a.y)<<10,(c.z-a.z)<<10));P3 w=less(a,f.o);if((n.x>>6)*w.x+(n.y>>6)*w.y+(n.z>>6)*w.z>0){out+=1;}else{out-=1;}}
+    if(out<0){for(int t=0;t<o.tri.len();t+=3){int k=o.tri[t+1];o.tri[t+1]=o.tri[t+2];o.tri[t+2]=k;}}strap_smoothed_(o);}
+export void strap_smoothed_(Carved o){List<int> n=slopes_(o.pos,o.tri);for(int i=0;i<n.len();i+=1){o.nor[i]=n[i];}size_up(o);}
+export P3 corner_of_(Carved f,int i){return p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);}
+// The same distance out all round: a cuff.
+export Ring ring_even(At_ f,int wide,int far){return new Ring{f:f,wide:wide,far:new List<int>(STRAP_STEPS*3,far),other:none};}
+// Drawn tight over what is there. `under`: what it goes round. f: a place inside it, y square to its plane. over: how far off that it lies.
+export Ring ring_round(Glade under,At_ f,int wide,int over){int reach=620*PER_MM;List<int> far=new List<int>(STRAP_STEPS*3,-1);Ring g=new Ring{f:f,wide:wide,far:far,other:none};
+    for(int row=0;row<3;row+=1){P3 mid=f.put(0,(row-1)*wide/2,0);for(int k=0;k<STRAP_STEPS;k+=1){P3 w=g.way(k);P3 a=along_by(mid,w,reach);under.nearest(a.x,a.y,a.z,-w.x,-w.y,-w.z,reach);if(under.hit>=0){far[row*STRAP_STEPS+k]=reach-under.at_+over;}}
+        // Where there is nothing to lie on, straight across.
+        int least=1<<30;for(int k=0;k<STRAP_STEPS;k+=1){if(far[row*STRAP_STEPS+k]>=0){least=m_min(least,far[row*STRAP_STEPS+k]);}}if(least==(1<<30)){least=100*PER_MM;}for(int k=0;k<STRAP_STEPS;k+=1){if(far[row*STRAP_STEPS+k]<0){far[row*STRAP_STEPS+k]=least/2;}}
+        // Taut: never inside the straight line between two places it touches, however far apart.
+        List<int> was=new List<int>();for(int k=0;k<STRAP_STEPS;k+=1){was.push(far[row*STRAP_STEPS+k]);}for(int k=0;k<STRAP_STEPS;k+=1){int most=was[k];for(int i=1;i<44;i+=1){for(int j=1;j<44;j+=3){int a=was[(k-i+STRAP_STEPS)%STRAP_STEPS];int b=was[(k+j)%STRAP_STEPS];
+            int si=turn_sine_(i*WHOLE_TURN/STRAP_STEPS)>>10;int sj=turn_sine_(j*WHOLE_TURN/STRAP_STEPS)>>10;int s=turn_sine_((i+j)*WHOLE_TURN/STRAP_STEPS)>>10;int low=a*si+b*sj;if(low>0){most=m_max(most,a*b*s/low);}}}far[row*STRAP_STEPS+k]=most;}}
+    // Leather is not much narrower or wider at one place than another, so its two edges keep near its middle.
+    for(int pass=0;pass<3;pass+=1){for(int row=0;row<3;row+=1){List<int> was=new List<int>();for(int k=0;k<STRAP_STEPS;k+=1){was.push(far[row*STRAP_STEPS+k]);}for(int k=0;k<STRAP_STEPS;k+=1){far[row*STRAP_STEPS+k]=m_max(was[k],(was[(k+STRAP_STEPS-1)%STRAP_STEPS]+was[k]*2+was[(k+1)%STRAP_STEPS])/4);}}}
+    return g;}
+// ---- what is cut from the cloth and sewn on ----
+// A shape on the flat cloth: its corners in order round it, across and up, mm on somebody of 1750.
+struct Corner_ { int u;int v;P3 p;P3 n; }
+Corner_ part_way_(Corner_ a,Corner_ b,int part,int whole){return new Corner_{u:a.u+(b.u-a.u)*part/whole,v:a.v+(b.v-a.v)*part/whole,p:p3(a.p.x+(b.p.x-a.p.x)*part/whole,a.p.y+(b.p.y-a.p.y)*part/whole,a.p.z+(b.p.z-a.p.z)*part/whole),n:p3(a.n.x+(b.n.x-a.n.x)*part/whole,a.n.y+(b.n.y-a.n.y)*part/whole,a.n.z+(b.n.z-a.n.z)*part/whole)};}
+// How far inside one side of the shape a place is, 1/32 mm; under nought outside.
+int inside_side_(List<int> s,int e,int turn,int u,int v){int n=s.len()/2;int a=e*2;int b=(e+1)%n*2;int x=(s[b]-s[a]);int y=(s[b+1]-s[a+1]);int l=m_max(whole_root_((x*x+y*y)*1024),1);return (x*(v-s[a+1]*PER_MM)-y*(u-s[a]*PER_MM))*32/l*turn;}
+// A piece of the same cloth, cut to that shape and laid on a garment that lib/shirt sewed: so it follows every fold. It stands off it by `lift` at its edges and `full` more in its middle, and is closed round its edge.
+export void sewn_on(Carved o,int part,Carved cloth,List<int> shape,int lift,int full){int n=shape.len()/2;int area=0;int u0=1<<30;int u1=-(1<<30);int v0=1<<30;int v1=-(1<<30);for(int i=0;i<n;i+=1){int j=(i+1)%n;area+=shape[i*2]*shape[j*2+1]-shape[j*2]*shape[i*2+1];u0=m_min(u0,shape[i*2]*PER_MM);u1=m_max(u1,shape[i*2]*PER_MM);v0=m_min(v0,shape[i*2+1]*PER_MM);v1=m_max(v1,shape[i*2+1]*PER_MM);}int turn=1;if(area<0){turn=-1;}
+    for(int t=0;t<cloth.of_.len();t+=1){int e=cloth.parts[cloth.of_[t]].extra;if(e<1000||e>=1900||((e-1000)/4!=IS_BODY&&(e-1000)/4!=IS_BAND)){continue;}List<Corner_> l=new List<Corner_>();bool near=false;int lo_u=1<<30;int hi_u=-(1<<30);int lo_v=1<<30;int hi_v=-(1<<30);
+        for(int c=0;c<3;c+=1){int i=cloth.tri[t*3+c];int u=cloth.grain[i*3];int v=cloth.grain[i*3+1];lo_u=m_min(lo_u,u);hi_u=m_max(hi_u,u);lo_v=m_min(lo_v,v);hi_v=m_max(hi_v,v);l.push(new Corner_{u:u,v:v,p:corner_of_(cloth,i),n:p3(cloth.nor[i*3],cloth.nor[i*3+1],cloth.nor[i*3+2])});}near=lo_u<=u1&&hi_u>=u0&&lo_v<=v1&&hi_v>=v0&&hi_u-lo_u<60*PER_MM;if(!near){continue;}
+        for(int s=0;s<n&&l.len()>2;s+=1){List<Corner_> to=new List<Corner_>();for(int i=0;i<l.len();i+=1){Corner_ a=l[i];Corner_ b=l[(i+1)%l.len()];int da=inside_side_(shape,s,turn,a.u,a.v);int db=inside_side_(shape,s,turn,b.u,b.v);if(da>=0){to.push(a);}if((da<0)!=(db<0)){to.push(part_way_(a,b,m_abs(da),m_max(m_abs(da)+m_abs(db),1)));}}l=to;}
+        if(l.len()<3){continue;}int base=o.pos.len()/3;List<int> in_=new List<int>();
+        for(int i=0;i<l.len();i+=1){Corner_ a=l[i];int edge=1<<30;for(int s=0;s<n;s+=1){edge=m_min(edge,inside_side_(shape,s,turn,a.u,a.v));}edge=m_max(edge,0);in_.push(edge);int up=lift+full*rise_(edge,0,14*PER_MM)/1000;P3 w=strap_raised_(a,up);put3_(o.pos,w.x,w.y,w.z);put3_(o.nor,a.n.x,a.n.y,a.n.z);put3_(o.grain,a.u,a.v,edge);}
+        for(int i=1;i+1<l.len();i+=1){o.face_(part,base,base+i,base+i+1,false);}
+        // Its edge, down to the cloth.
+        for(int i=0;i<l.len();i+=1){int j=(i+1)%l.len();if(in_[i]>3||in_[j]>3){continue;}Corner_ a=l[i];Corner_ b=l[j];P3 out_=one_long(across_both(less_wide_(b.p,a.p),p3(a.n.x*64,a.n.y*64,a.n.z*64)));int k=o.pos.len()/3;for(int c=0;c<4;c+=1){Corner_ q=a;if(c==1||c==2){q=b;}int up=lift;if(c>1){up=-PER_MM/2;}P3 w=strap_raised_(q,up);put3_(o.pos,w.x,w.y,w.z);put3_(o.nor,out_.x>>6,out_.y>>6,out_.z>>6);put3_(o.grain,q.u,q.v,0);}o.face_(part,k,k+1,k+2,true);o.face_(part,k,k+2,k+3,true);}}
+    size_up(o);}
+P3 less_wide_(P3 a,P3 b){return p3((a.x-b.x)<<10,(a.y-b.y)<<10,(a.z-b.z)<<10);}
+P3 strap_raised_(Corner_ a,int up){return p3(a.p.x+((a.n.x*up)>>14),a.p.y+((a.n.y*up)>>14),a.p.z+((a.n.z*up)>>14));}
+// Where a place on the flat cloth is now: z out of the cloth, y up it. None where the garment has no cloth there.
+export At_? on_garment(Carved cloth,int u,int v){for(int t=0;t<cloth.of_.len();t+=1){int e=cloth.parts[cloth.of_[t]].extra;if(e<1000||e>=1900||((e-1000)/4!=IS_BODY&&(e-1000)/4!=IS_BAND)){continue;}int a=cloth.tri[t*3];int b=cloth.tri[t*3+1];int c=cloth.tri[t*3+2];List<int> g=cloth.grain;int bu=g[b*3]-g[a*3];int bv=g[b*3+1]-g[a*3+1];int cu=g[c*3]-g[a*3];int cv=g[c*3+1]-g[a*3+1];if(m_abs(bu)+m_abs(cu)>60*PER_MM){continue;}int d=bu*cv-cu*bv;if(d==0){continue;}int pu=u*PER_MM-g[a*3];int pv=v*PER_MM-g[a*3+1];int one=(pu*cv-cu*pv)*4096/d;int two=(bu*pv-pu*bv)*4096/d;if(one<0||two<0||one+two>4096){continue;}
+        P3 p=corner_of_(cloth,a);P3 q=corner_of_(cloth,b);P3 r=corner_of_(cloth,c);P3 o=p3(p.x+((q.x-p.x)*one+(r.x-p.x)*two)/4096,p.y+((q.y-p.y)*one+(r.y-p.y)*two)/4096,p.z+((q.z-p.z)*one+(r.z-p.z)*two)/4096);P3 z=one_long(p3(cloth.nor[a*3]*64,cloth.nor[a*3+1]*64,cloth.nor[a*3+2]*64));
+        P3 up=p3(((q.x-p.x)*(-cu)+(r.x-p.x)*bu)*1024/d,((q.y-p.y)*(-cu)+(r.y-p.y)*bu)*1024/d,((q.z-p.z)*(-cu)+(r.z-p.z)*bu)*1024/d);P3 y=one_long(p3(up.x<<10,up.y<<10,up.z<<10));P3 x=one_long(across_both(y,z));return new At_{o:o,x:x,y:across_both(z,x),z:z};}
+    return none;}
+// A strip of cloth laid down on a garment from outside, `long_` from a place on the way along, square to where it looks from: a shoulder strap, a pleat. at: x along it, y across it, z out. ends: how much narrower it is where it begins, thousandths.
+export List<P3> laid_strip(Carved o,int part,Glade g,At_ at,int long_,int half,int widen,int lift){int rows=24;int cols=6;int base=o.pos.len()/3;int from=o.tri.len();List<P3> l=new List<P3>();int reach=400*PER_MM;P3 d=p3(-at.z.x,-at.z.y,-at.z.z);
+    for(int k=0;k<=rows;k+=1){int wide=half+widen*k/rows;for(int j=0;j<=cols;j+=1){int y=(m_clamp(j-1,0,cols-2)*2-(cols-2))*wide/(cols-2);int x=long_*m_clamp(k-1,0,rows-2)/(rows-2);bool rim=j==0||j==cols||k==0||k==rows;P3 a=at.put(x,y,reach);g.nearest(a.x,a.y,a.z,d.x,d.y,d.z,reach*2);P3 q=at.put(x,y,0);if(l.len()>0){P3 w=at.back(l[l.len()-1]);q=at.put(x,y,w.z);}if(g.hit>=0){int off=lift;if(rim){off=-PER_MM/2;}q=along_by(a,d,g.at_-off);}l.push(q);put3_(o.pos,q.x,q.y,q.z);put3_(o.nor,0,0,0);put3_(o.grain,y,-x,m_max(m_min(wide-m_abs(y),x),0));}}
+    int c=cols+1;for(int k=0;k<rows;k+=1){for(int j=0;j<cols;j+=1){int a=base+k*c+j;o.face_(part,a,a+1,a+c,true);o.face_(part,a+1,a+c+1,a+c,true);}}turned_out_(o,from,at.z);List<int> nor=slopes_(o.pos,o.tri);for(int k=base*3;k<nor.len();k+=1){o.nor[k]=nor[k];}return l;}
+// ---- small things of leather and brass ----
+// A box of leather with rounded edges: w across, h up and d out, all 1/32 mm, sitting on a place with z out of it. grown: how far its skin is let out, for the flap over it. from: how far down it begins, thousandths of h from the top.
+export void pouch_on(Carved o,int part,At_ at,int w,int h,int d,int grown,int down){int t0=o.tri.len();int cols=14;int rows=12;int r=m_min(d*2/3,9*PER_MM);int base=o.pos.len()/3;int hw=w/2+grown;int top=h/2+grown;int foot=0;if(down<1000){foot=h/2-h*down/1000;}else{foot=-h/2-grown;}
+    for(int i=0;i<=rows+2;i+=1){for(int j=0;j<=cols+2;j+=1){bool rim=i==0||j==0||i==rows+2||j==cols+2;int x=-hw+2*hw*m_clamp(j-1,0,cols)/cols;int s=(m_clamp(i-1,0,rows)*2-rows)*1000/rows;int y=foot+(top-foot)*(s+1000)/2000;if(down<1000){y+=m_abs(x)*m_abs(x)/m_max(hw,1)*(1000-s)/2000*7/20;}
+        // Closer together near the edges, where it is round.
+        int in_=m_min(hw-m_abs(x),top-y);if(down>=1000){in_=m_min(in_,y-foot);}in_=m_max(in_,0);int up=d+grown;if(in_<r){int e=r-in_;up=d+grown-r+whole_root_(m_max(r*r-e*e,0));}if(down<1000&&i<=1){up=m_max(up-PER_MM/2,0);}if(rim){up=m_min(up,0);if(down<1000&&i==0){up=d-PER_MM/2;}}P3 p=at.put(x,y,up);put3_(o.pos,p.x,p.y,p.z);put3_(o.nor,0,0,0);put3_(o.grain,x,y,m_max(in_,0));}}
+    int m=cols+3;for(int i=0;i<rows+2;i+=1){for(int j=0;j<cols+2;j+=1){int a=base+i*m+j;o.face_(part,a,a+1,a+m,true);o.face_(part,a+1,a+m+1,a+m,true);}}
+    turned_out_(o,t0,at.z);}
+// Faces from one on, turned to look the way most of them should.
+export void turned_out_(Carved o,int t0,P3 z){int out=0;for(int t=t0;t<o.tri.len();t+=3){P3 a=corner_of_(o,o.tri[t]);P3 n=across_both(less_wide_(corner_of_(o,o.tri[t+1]),a),less_wide_(corner_of_(o,o.tri[t+2]),a));out+=((n.x>>10)*(z.x>>10)+(n.y>>10)*(z.y>>10)+(n.z>>10)*(z.z>>10))>>10;}if(out<0){for(int t=t0;t<o.tri.len();t+=3){int k=o.tri[t+1];o.tri[t+1]=o.tri[t+2];o.tri[t+2]=k;}}}
+// A stud or a button with a round face, r across its middle to its edge.
+export void stud_on(Carved o,int part,At_ at,int r,int up){int m=12;int base=o.pos.len()/3;for(int k=0;k<4;k+=1){int rad=r;int h=0;if(k==1){h=up*2/3;}if(k==2){rad=r*7/10;h=up;}if(k==3){rad=1;h=up;}for(int i=0;i<m;i+=1){int a=i*WHOLE_TURN/m;P3 p=at.put(((turn_cosine_(a)>>6)*rad)>>14,((turn_sine_(a)>>6)*rad)>>14,h);put3_(o.pos,p.x,p.y,p.z);put3_(o.nor,0,0,0);put3_(o.grain,rad,0,rad);}}for(int k=0;k<3;k+=1){for(int i=0;i<m;i+=1){int a=base+k*m+i;int b=base+k*m+(i+1)%m;o.face_(part,a,b,a+m,false);o.face_(part,b,b+m,a+m,false);}}}
+// A frame of brass wire, w across and h up, as thick as `wire`: a buckle, with its tongue.
+export void buckle_on(Carved o,int part,At_ at,int w,int h,int wire){for(int e=0;e<5;e+=1){int x=0;int y=0;int a=w/2;int b=wire/2;if(e==0){y=h/2;}if(e==1){y=-h/2;}if(e==2){x=w/2;a=wire/2;b=h/2+wire/2;}if(e==3){x=-w/2;a=wire/2;b=h/2+wire/2;}if(e==4){a=w/2;b=wire/3;}At_ q=new At_{o:at.put(x,y,0),x:at.x,y:at.y,z:at.z};pouch_on(o,part,q,a*2,b*2,wire,0,1000);}}

@@ -30,6 +30,7 @@ make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PIL
 ( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap"; make_ hang_look $MAT "$N/floor/programs/hang_look.cap" ) || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ afoot_checks $MOVING $FOOTWORK $BRAWN $WALKED $AFOOT $POSSIBLE "$N/programs/watching.cap" "$N/programs/afoot_checks.cap"; for part in 0 1 2 3; do "$N/build/afoot_checks" $part || bad=1; done
+make_ gesture_checks $MOVING $FOOTWORK $GESTURES "$N/programs/watching.cap" "$N/programs/gesture_checks.cap"; for part in 0 1 2 3; do "$N/build/gesture_checks" $part || bad=1; done
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
 make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
@@ -75,8 +76,9 @@ make_ cloth_checks $(ruled $(blind $(bare $(without "likeness anyone outline tap
 "$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
 "$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
 "$N/build/cloth_checks" broad > "$N/build/cloth_broad.txt" & broad=$!
+"$N/build/cloth_checks" skirt > "$N/build/cloth_skirt.txt" & skirt=$!
 "$N/build/cloth_checks" rules || bad=1
-wait $man || bad=1; wait $woman || bad=1; wait $broad || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt" "$N/build/cloth_broad.txt"
+wait $man || bad=1; wait $woman || bad=1; wait $broad || bad=1; wait $skirt || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt" "$N/build/cloth_broad.txt" "$N/build/cloth_skirt.txt"
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layered_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/lib/layered.cap" "$N/programs/layered_checks.cap"; "$N/build/layered_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done

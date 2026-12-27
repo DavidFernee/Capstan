@@ -16,7 +16,7 @@ const int INSIDE_UNDER=24;                // how far beneath its cover it then l
 List<int> beneath_by_(Carved f,Glade over){List<int> l=new List<int>();for(int i=0;i<f.pos.len();i+=3){int x=f.nor[i]*64;int y=f.nor[i+1]*64;int z=f.nor[i+2]*64;int back=INSIDE_THROUGH;
         over.nearest(f.pos[i]-((x*back)>>20),f.pos[i+1]-((y*back)>>20),f.pos[i+2]-((z*back)>>20),x,y,z,INSIDE_REACH+back);if(found_beneath(over,x,y,z)){l.push(m_max(back-over.at_+INSIDE_UNDER,0));}else{l.push(-1);}}return l;}
 // Which corners have something over them.
-export List<bool> covered_by_(Carved f,Glade over){List<bool> l=new List<bool>();List<int> by=beneath_by_(f,over);for(int i=0;i<by.len();i+=1){l.push(by[i]>=0);}return l;}
+export List<bool> hose_covered_by_(Carved f,Glade over){List<bool> l=new List<bool>();List<int> by=beneath_by_(f,over);for(int i=0;i<by.len();i+=1){l.push(by[i]>=0);}return l;}
 export Carved worn_inside(Carved f,Glade over){int n=f.pos.len()/3;List<int> press=beneath_by_(f,over);
     // How far inside each corner is, along the cloth, from the nearest one that can be seen. Corners in the same place, where two pieces are sewn together, are one.
     Table_ first=pairs_(n*2);List<int> same=new List<int>();for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+200000)*400000+f.pos[i*3+1]+200000;int b=f.pos[i*3+2]+200000;int x=first.find(a,b);if(x<0){x=i;first.put(a,b,i);}same.push(x);}
@@ -41,5 +41,5 @@ export Carved shown_past(Carved f,Glade over){int n=f.pos.len()/3;List<bool> see
     return what_is_seen_(f,seen);}
 // The same for a shirt under a jacket that is buttoned: below its button, `high` above the hips, nobody sees any of the shirt but the sleeves, whatever the lap does to the front of the jacket.
 const int ROUND_ARM=66*PER_MM;
-bool on_arm_(At_ bone,int long_,P3 p){P3 q=bone.back(p);return m_max(m_abs(q.x),m_abs(q.z))<ROUND_ARM&&m_abs(q.y+long_/2)<long_/2+ROUND_ARM;}
-export Carved shown_above(Carved f,Rig r,int high){List<bool> seen=new List<bool>();for(int i=0;i<f.pos.len();i+=3){P3 p=p3(f.pos[i],f.pos[i+1],f.pos[i+2]);bool arm=false;for(int e=0;e<2;e+=1){arm=arm||on_arm_(r.upper[e],r.arm,p)||on_arm_(r.fore[e],r.forearm,p);}seen.push(arm||r.pelvis.back(p).y>=high);}return what_is_seen_(f,seen);}
+bool hose_on_arm_(At_ bone,int long_,P3 p){P3 q=bone.back(p);return m_max(m_abs(q.x),m_abs(q.z))<ROUND_ARM&&m_abs(q.y+long_/2)<long_/2+ROUND_ARM;}
+export Carved shown_above(Carved f,Rig r,int high){List<bool> seen=new List<bool>();for(int i=0;i<f.pos.len();i+=3){P3 p=p3(f.pos[i],f.pos[i+1],f.pos[i+2]);bool arm=false;for(int e=0;e<2;e+=1){arm=arm||hose_on_arm_(r.upper[e],r.arm,p)||hose_on_arm_(r.fore[e],r.forearm,p);}seen.push(arm||r.pelvis.back(p).y>=high);}return what_is_seen_(f,seen);}

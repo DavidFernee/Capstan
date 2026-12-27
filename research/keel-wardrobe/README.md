@@ -25,9 +25,16 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
 | `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
 | `lib/sports.cap` | `playing_singlet`, `playing_shirt`, `training_top`, `playing_shorts`, `long_playing_shorts`, `playing_vest` (basketball), `playing_dress` and `under_dress_shorts` (netball), `guernsey` and `close_playing_shorts` (women's football); `numbered(7)` puts a number on the back |
+| `lib/tunics.cap` | `service_tunic`, a soldier's tunic of about 1903 to 1918: stand and fall collar, four flapped pockets, shoulder straps, a pleat down the back |
+| `lib/breeches.cap` | `riding_breeches`, corded, full in the thigh and close below the knee |
+| `lib/leather_leggings.cap` | `leather_leggings`, from the ankle to below the knee, over the ends of breeches |
+| `lib/bandolier.cap` | a leather waist belt, and a bandolier of nine pouches over one shoulder |
+| `lib/straps.cap` | what those are made with: a strap drawn tight round somebody, which draws the clothes in under it; pouches, buckles, studs, and patches cut from a garment's own cloth |
+| `lib/plume.cap` | `emu_plume`, for the side of a hat, blown by the wind |
+| `lib/light_horse.cap` | all of these on one person in any pose, standing or in the saddle: `as_light_horseman(athlete,paints,wind,frames,none)` |
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
-| `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
+| `lib/hats.cap` | ten hats to put on a person: see `HATS.md` |
 | `lib/hat_hair.cap` | presses the hair of whoever puts a hat on; `lib/hat_no_hair.cap` stands in for it where nobody has any |
 | `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
@@ -48,6 +55,8 @@ Whoever wears several gives each the ones beneath it with `beneath_all`, so that
 They are not yet garments that `dress` or `wears_kit` can take.
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
+
+A tutu, pointe shoes and soft slippers for any dancer are described in `DANCEWEAR.md` and checked by `check_dancewear.sh`.
 ## On somebody
 
 A kit, a uniform or an outfit is a list of these garments, and nothing else. There are two ways to put a list on:

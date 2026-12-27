@@ -1,0 +1,20 @@
+// Keel wardrobe: breeches. Riding breeches as they were cut about 1900 to 1920, for anybody: full in the thigh, so that a knee can bend and a leg part from the other in the saddle, and close from the knee down, where boots or leggings go over them.
+//
+//   Sewn w=riding_breeches(b,46);   dress_in(list,b,pose,air,14);   Carved c=breeches_sewn(w,kit,felt);
+//
+// READ: Australian War Memorial, "The Australian Imperial Force (AIF) other ranks uniform 1914-1918": khaki cord, of riding pattern, laced below the knee, worn with puttees or leather leggings. JUDGED by eye from photographs: how full
+// they are, 46 mm further off the thigh than trousers at the fullest, and their colour. The laces are left out, since what covers the calf hides them, and so is the second layer inside the knee.
+export const int CORDED=0x8D8160;                         // the colour of the wool: judged
+export Sewn riding_breeches(Physique b,int full){Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;int top=98*per;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});int big=b.fat*16/1000+b.muscle*6/1000;
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.thigh[i];At_ f=r.shin[i];q.again(LEG_L+i);q.k=14*per;int w=78+big;
+        // Fullest a little below the hip and to the outside, and gone by the knee.
+        q.bar(u.put(-s*6*per,-60*per,0),u.put(s*full*6/10*per,-r.leg*46/100,0),(w-22)*per,(w+full*4/10)*per,0);q.bar(u.put(s*full*6/10*per,-r.leg*46/100,0),u.put(s*2*per,-r.leg*88/100,0),(w+full*4/10)*per,(60+big*6/10)*per,0);
+        l.push(new Edge_{kind:3,f:f,g:p,a:-r.shank*46/100,b:0,c:8,d:s,r:0});}
+    P3 o=p.o;Sewn g=sewn_from(b,r,q,6*per,224,p3(o.x-24000,o.y-36000,o.z-13000),p3(o.x+24000,o.y+6000,o.z+13000),l,1000);g.stiff=420;
+    for(int i=0;i<g.points();i+=1){P3 at=p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN);P3 v=p.back(at);if(v.y>top-36*per){g.held[i]=260;g.bone[i*3]=0;g.share[i*3]=1024;g.share[i*3+1]=0;g.share[i*3+2]=0;}
+        // Laced below the knee: there they stay where they are on the leg.
+        for(int k=0;k<2;k+=1){P3 e=r.shin[k].back(at);if(e.y< -60*per&&whole_root_(e.x*e.x+e.z*e.z)<110*per){g.held[i]=300;}}}
+    for(int e=0;e<g.threads;e+=1){if(g.held[g.ea[e]]==260&&g.held[g.eb[e]]==260){g.len[e]=m_max(g.len[e]*92/100,16);}}return g;}
+// Below the top of a legging nothing of them is seen, and there they are left out, or they would come through it.
+export Carved under_leggings(Carved f,Rig r,int per){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){P3 p=corner_of_(f,f.tri[t*3]);bool gone=false;for(int s=0;s<2;s+=1){P3 v=r.shin[s].back(p);if(v.y< -78*per&&v.y> -r.shank&&whole_root_(v.x*v.x+v.z*v.z)<110*per){gone=true;}}if(gone){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
+export int breeches_cloth(Paints p,int rgb){return p.kit(new Strip_{style:0,a:rgb,b:rgb,c:rgb,number:0,cloth:CORD});}

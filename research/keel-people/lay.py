@@ -130,6 +130,10 @@ def mended(c, most, but=None):
     # Thousands of triangles round one corner take for ever to make fewer: each 40 mm of a hole's edge has a middle of its own, all in one place.
     _, one, by = np.unique(np.column_stack([at, np.floor(p / 40)]).astype(np.int64), axis=0, return_index=True, return_inverse=True); by = by.ravel(); mid, ok, ids, at = mid[at[one]], ok[at[one]], one, by; first = np.zeros(len(ids), int); first[at] = r[:, 0]; new = np.full(len(ids), -1); new[ok] = np.arange(ok.sum()) + N; use = ok[at]
     o = {k_: np.concatenate([v, v[first[ok]]]) for k_, v in c.items() if isinstance(v, np.ndarray) and k_ != 'f'}; o['p'][N:] = mid[ok]; o['f'] = np.concatenate([f, np.column_stack([r[use][:, 1], r[use][:, 0], new[at[use]]])]); return o
+def below(c, on, deep=5.):
+    """Skin that comes out through thin cloth, as the closed edges of what a body wears under it do, goes back in: to `deep` mm under the cloth."""
+    d, i = cKDTree(on['p']).query(c['p'], distance_upper_bound=30, workers=-1); k = np.flatnonzero(np.isfinite(d)); n = on['n'][i[k]]; n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; w = c['p'][k] - on['p'][i[k]]; h = (w * n).sum(1); beside = np.linalg.norm(w - n * h[:, None], axis=1); go = (h > -deep) & (beside < 5)
+    say('skin through cloth', int(go.sum())); c = dict(c, p=c['p'].copy()); c['p'][k[go]] -= n[go] * (h[go] + deep)[:, None]; return c
 def open_(c, all_, rays=48, low=-1.):
     """What part of all it could see, from no lower than `low`, each triangle does see."""
     p, f = c['p'], c['f']; m = p[f].mean(1); n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; got, full = np.zeros(len(f)), np.zeros(len(f)); m = m + n * 1.6
@@ -318,7 +322,8 @@ def tufts(c, cap, most, size=27., sunk=7.):
     # As far apart from one another as they can be.
     pick = [0]; far = np.full(len(at), 1e9)
     for _ in range(most - 1): far = np.minimum(far, ((at - at[pick[-1]]) ** 2).sum(1)); pick.append(int(far.argmax()))
-    at = at[pick]; i = cKDTree(v).query(at)[1]; out = cap['n'][i]; r_ = rng.normal(size=(most, 3)); r_ -= out * (r_ * out).sum(1)[:, None]; r_ /= np.linalg.norm(r_, axis=1)[:, None]; lean = np.radians(rng.uniform(15, 62, most))[:, None]; up = out * np.cos(lean) + r_ * np.sin(lean); side = np.cross(up, out); side /= np.linalg.norm(side, axis=1)[:, None]
+    at = at[pick]; i = cKDTree(v).query(at)[1]; out = cap['n'][i]; flat = np.linalg.norm(out, axis=1) < .5; away = at - v.mean(0); out = np.where(flat[:, None], away / np.maximum(np.linalg.norm(away, axis=1), 1e-6)[:, None], out)          # where two sheets fold onto one another there is no way out: away from the middle
+    r_ = rng.normal(size=(most, 3)); r_ -= out * (r_ * out).sum(1)[:, None]; r_ /= np.linalg.norm(r_, axis=1)[:, None]; lean = np.radians(rng.uniform(15, 62, most))[:, None]; up = out * np.cos(lean) + r_ * np.sin(lean); side = np.cross(up, out); side /= np.linalg.norm(side, axis=1)[:, None]
     one = (size * rng.uniform(.75, 1.25, most))[:, None]; low = at - out * sunk - up * one * .25; col = rng.integers(0, STRIPS, most); n = np.arange(most); P = np.concatenate([low - side * one / 2, low + side * one / 2, low + up * one - side * one / 2, low + up * one + side * one / 2]); N = np.concatenate([out * 1.6 - side * .35, out * 1.6 + side * .35, out * 1.6 + up * .5 - side * .35, out * 1.6 + up * .5 + side * .35])
     U = np.concatenate([np.column_stack([(col + e) / STRIPS, np.full(most, h)]) for h in (0., 1.) for e in (.04, .96)]); F = np.concatenate([np.column_stack([n, n + most, n + 2 * most]), np.column_stack([n + 2 * most, n + most, n + 3 * most])]); return dict(p=P, n=N / np.linalg.norm(N, axis=1)[:, None], f=F, bone=np.tile(cap['bone'][i], (4, 1)), share=np.tile(cap['share'][i], (4, 1)), kind=np.zeros(4 * most, int), swatch=U)
 def locks(c, mid, most, wide):
@@ -415,9 +420,10 @@ def laid(parts, cloth, near=11000, pose=None):
         c = was
         # A body comes without what its clothes lie on. Such holes are closed: what is by an opening may be seen as an arm goes up.
         c = mended(welded(c), 1e5, cKDTree(np.concatenate([x['p'][::5] for x in skins if not any(x is y for y in [was] + body_ + arms_)]))) if np.ptp(c['p'][:, 1]) > 700 else welded(c)
+        c = below(c, join(skins_)) if skins_ else c
         level_ = open_(c, all_, low=-.25) > .12; see = open_(c, all_); s = big(c, see > .08, 900); f_ = c['f'][s]; lab = pieces(dict(p=c['p'], f=f_)); most = np.zeros(lab.max() + 1 if len(lab) else 1); np.maximum.at(most, lab, see[s]); s[np.flatnonzero(s)[most[lab] < .3]] = False; d, i = top_.query(c['p']); under = ((d < 7) & (cKDTree(neck_).query(c['p'])[0] > 6 if neck_ is not None and len(neck_) else True))[c['f']].all(1); s &= ~under
         if s.sum() < 50: continue
-        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 190 if was is one_ else 80, 14., 30); c['shown'] = o_ or c['shown'];          # a sleeve rides up as an elbow bends: the arm goes on well inside it
+        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 190 if was is one_ else 80, 14., 30); q_ = c['shown']; c = below(c, join(skins_)) if skins_ else c; c['shown'] = o_ or q_;          # a sleeve rides up as an elbow bends: the arm goes on well inside it
         hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else np.clip(2700 * area(c) / 1e6, 700, 2700) if was is one_ else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.); o[-1]['trunk'] = was is one_ or np.ptp(c['p'][:, 1]) > 700
     say('skin')
     trim = [x for x in rest if not any(x is y for y in hard_) and not any(x is y for y in hats_)]; own = {}
@@ -430,7 +436,7 @@ def laid(parts, cloth, near=11000, pose=None):
         lab = pieces(hard); up_ = np.bincount(lab, hard['p'][hard['f'][:, 0], 1]) / np.maximum(np.bincount(lab), 1) > level - 90; fine = up_[lab]
         if fine.any(): put(only(hard, fine), 1200 * share, K_HARD, 'cloth_hard', 4., 5., 2., 0)
         if not fine.all(): bag_ = only(hard, ~fine); put(grown(bag_, seen(bag_, all_), 25), 1500 * share, K_HARD, 'cloth_hard', 4., 5., 1.3)
-        q = o[-1]; low_ = q['p'][:, 1] < level - 90
+        q = o[-1]; low_ = (q['p'][:, 1] < level - 90) & (q['kind'] == K_HARD)          # a bag that is wholly hidden was not put, and the last thing is somebody's trousers
         if low_.any():
             # A strap lies on what it is worn over and goes where that goes; the bag on it goes as one, with the hips or the back it hangs by.
             on_ = join(sheets); d, i = cKDTree(on_['p']).query(q['p'], workers=-1); W = np.zeros((len(d), 66)); np.add.at(W, (np.arange(len(d))[:, None], on_['bone'][i]), on_['share'][i]); arms = np.array([10 <= b < 64 and (b - 10) % 27 not in (0,) for b in range(66)]); W[:, arms] = 0; W += 1e-6 * np.isin(np.arange(66), on_['bone'][i[low_]][:, 0]) ; W /= W.sum(1)[:, None]; far = low_ & (d > 30)
