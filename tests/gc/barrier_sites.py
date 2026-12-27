@@ -386,7 +386,7 @@ NATIVE_ALLOW = {
     "emit_program_start": "a program's own words in its data segment, all integers",
     "emit_program_syscalls": "a program's own words, and buffers the runtime gave on its stack or in fixed words",
 }
-NATIVE_FILES = ("native.cap", "native_schooner.cap", "native_schooner_arm.cap")
+NATIVE_FILES = ("native.cap", "native_schooner.cap", "native_schooner_arm.cap", "native_mac.cap")
 NATIVE_TAGS = {"scalar", "null", "atomic", "collector"}
 NATIVE_COPY_TAGS = {"atomic", "fresh", "null", "nonheap", "stack", "collector"}
 

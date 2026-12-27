@@ -1,0 +1,116 @@
+# Capstan programs for Macs, without Apple's developer tools
+
+```sh
+capstanc native --macos -o program --rt lib/native/rt.cap program.cap
+chmod 755 program
+```
+
+makes an executable for a Mac with Apple's own processor (ARM64, macOS 13 or later). The compiler writes the file and
+its signature itself: no clang, assembler, linker or `codesign` is involved. It can do so on Linux as well as on a Mac.
+
+**State.** It works on a real Mac: on 27 December 2026 `tests/mac/on_a_mac.zsh` passed on a MacBook Pro (Apple M2, macOS
+27.2.1) that has no developer tools. macOS accepts the file and its signature, a changed file is killed, the compiler
+built on Linux compiles itself there to the very same file in about 3 seconds, and all 234 test programs, built there, end
+as on x86-64. That is one Mac and one version of macOS. The faults at the start (below) were tried only in the stand-in for
+macOS, on an emulated processor, which is also what the automatic tests use (`tests/mac/`).
+
+## How it is made
+
+- `compiler/native.cap` writes the program as for every processor, with the ARM instructions of
+  `compiler/native_arm.cap`. So each check the language makes comes from the same place as on x86-64.
+- `compiler/native_mac.cap` has the rest: the file (Mach-O), the list of addresses that macOS moves, the signature, the way
+  in, and the system calls. Apple keeps only the functions of libSystem stable, so the program calls those. The runtime asks
+  as it asks Linux, and one routine turns each request into Apple's and each answer back; one it does not know gets ENOSYS.
+- `lib/native/rt_mac.cap` replaces those functions of `lib/native/rt.cap` that differ on a Mac: the checks at the start, and
+  how files are opened. It is read as the end of that file.
+
+The program is linked twice, for two places, and only the listed addresses may differ, as for Schooner. There are none in
+the code. The same sources make the same file, byte for byte.
+
+## Speed
+
+Three things are done for a Mac only (`compiler/native_arm.cap` and `compiler/native.cap`); programs for other targets are as
+they were.
+
+- **Variables in registers.** Each function keeps the eleven variables it uses most in registers. A reference is also written
+  to the frame every time it changes, because the collector looks for references there and never moves what it finds.
+- **Small functions in place.** A call of a small function that does nothing but arithmetic, comparisons, fields, elements and
+  loops is replaced by its body. Every check in it stays and names the same line. A function that leads back to itself is
+  always called, so the depth of the stack is still checked wherever it could grow without end, and the limit on the
+  size of one frame counts the variables that came with the body.
+- **Numbers known when the program is built.** A check is left out only where the number itself rules the fault out: dividing by
+  8 can be neither a division by zero nor an overflow. A power of two is divided by with shifts.
+
+`tests/mac/registers.cap` tries these against x86-64, `faults.cap` stops 20 programs in the middle of them, and
+`collected.cap` runs the collector at every allocation while references are in registers. On the MacBook of 27 December 2026, 10,000 steps of Capstan AI's
+training took 73 seconds before any of this was done, 56 after the first change (fewer trips to the stack) and 26 with all
+three, and gave the same weights each time.
+
+## Protections, beside those of an x86-64 executable
+
+| | Linux x86-64 | macOS |
+|---|---|---|
+| Overflow, bounds, slices, conversions, null, stack depth, heap limit | checked, status 101 | the same checks, messages and status |
+| Memory both writable and executable | none; the program looks at all its memory before it starts, and refuses (104) | the same |
+| Random addresses | stack, heap and buffers; the code and data are at fixed addresses | the code and data too: a program that was not moved refuses to start (104) |
+| Libraries | none | libSystem alone. The hardened runtime and a `__RESTRICT` segment keep others out, and the program refuses to start if any image is not part of the system |
+| The addresses of libSystem's functions | no such table | read-only once dyld has filled it in |
+| Below the stack | the kernel's guard | 64 KiB that nothing may touch, and the same depth check |
+| A changed file | runs | its signature no longer fits, and macOS does not run it |
+| Seachest's integrity test | the program in memory | the same; an address is compared by what it points at, since it has moved |
+| Set-user-ID | no directories or addresses from the command line | the same (`issetugid`) |
+
+The signature is "ad hoc": it says that the file is as it was made, not who made it.
+
+## What is refused
+
+Windows, shared memory and network connections (`host_display`, `host_shm`, `host_tcp`, `host_udp`), when the program is
+built. Actors are refused too, as for every 64-bit ARM target (`refuse_actors` in `compiler/checker.cap`).
+
+## Starting a program
+
+A Capstan program opens no path from its command line; what starts it opens the directories and passes them on
+(decision 18). A Mac has no Python for `bin/capstan-launch`, so `bin/capstan-launch.zsh` does the same with zsh, which every
+Mac has. A program that takes no file names can be started by itself.
+
+```sh
+bin/capstan-launch.zsh ./capstanc native --macos -o program --rt lib/native/rt.cap program.cap
+```
+
+## Installing it on a Mac
+
+`make mac-pack`, on any machine that builds Capstan, makes two files in `build/mac/`: `capstan-macos-arm64.tar.gz` (the
+compiler, the formatter, the language server, the standard library and the commands) and `install.zsh`, which holds the
+pack's SHA-256 and takes no other. On the Mac, with both files in one folder:
+
+```sh
+zsh install.zsh capstan-macos-arm64.tar.gz
+~/.capstan/bin/capstan run hello.cap
+```
+
+Everything goes into `~/.capstan`; it needs no administrator's password and changes nothing else. A pack that does not
+work on the Mac is not installed, and an older one is replaced only by one that does. `capstan` has `run`, `build`,
+`test`, `check`, `fmt`, `lsp` and `version` there.
+
+`capstan test` makes its program with `--tests`: it lists the tests' names, or with `CAPSTAN_TEST=N` runs test N and ends
+with 0 if it passes. Each test runs in a process of its own, where the C backend runs them all in one, so constants that
+hold state begin afresh for each. Files without a test are an error, where the C backend says "0 test(s)".
+
+With `make mac-pack MAC_ADDRESS=https://...` the script fetches the pack from there itself. Nothing is published yet, so
+there is no such address. The SHA-256 is worth as much as the way the script itself came.
+
+On the same MacBook, on the same day, a pack made there was installed, installed again over itself, and refused with one
+byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of a small program takes 0.7 seconds.
+
+## Tests
+
+- `tests/mac/mac.py`: every program of `tests/runtime` and `tests/accept` that builds for x86-64 must say the same and end
+  the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
+  `--compiler`, the compiler for a Mac compiles itself to the very same file.
+- `tests/mac/made_up.py`: 64 made-up programs, aimed at what is done only for speed, end the same as on x86-64.
+- `tests/mac/launch.py`: the two launchers pass the same.
+- `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
+- `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.
+- `tests/mac/bundle.py` packs the check for a real Mac, `tests/mac/on_a_mac.zsh`.
+
+The stand-in, `tests/mac/loader.c`, is our own reading of Apple's headers. Only a Mac can show that we read them rightly.

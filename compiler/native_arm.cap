@@ -22,6 +22,9 @@ const int A_DATA = 27;
 const int A_STACK = 28;
 const int A_LINK = 30;
 const int A_ZERO = 31;
+const int A_KEEPS = 11;                     // how many registers hold variables: see keep_variables
+const int A_LOAD = 4181721088;              // ldr Xt, [Xn, number]
+const int A_STORE = 4177526784;             // str Xt, [Xn, number]
 const int A_T0 = 16;
 const int A_T1 = 17;
 
@@ -30,6 +33,7 @@ const int FLAGS_SUB = 1;                    // a subtraction or comparison: ever
 const int FLAGS_ADD = 2;                    // an addition: the carry is the other way round
 const int FLAGS_LOGIC = 3;                  // zero and sign
 const int FLAGS_MUL = 4;                    // whether a product fits, and nothing else
+const int FLAGS_BOOL = 16;                  // a truth value just made: 16 and ARM's condition for it
 
 // One instruction.
 export void a_word(NGen g, int w) { for (int i = 0; i < 4; i += 1) { nb(g, (w >>> (8 * i)) & 255); } }
@@ -59,15 +63,22 @@ void a_mov(NGen g, int d, int n) { a_ddd(g, 2852127712, d, 0, n); }             
 
 // Xd = a number, in as few instructions as it takes.
 export void a_number(NGen g, int d, int v) {
-    int fill = 0;
-    if (v < 0) { fill = 65535; }
+    int zeros = 0;
+    int ones = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int part = (v >>> (16 * i)) & 65535;
+        if (part == 0) { zeros += 1; }
+        if (part == 65535) { ones += 1; }
+    }
+    int fill = 0;                            // what the first instruction puts in the other parts
+    if (ones > zeros) { fill = 65535; }
     bool first = true;
     for (int i = 0; i < 4; i += 1) {
         int part = (v >>> (16 * i)) & 65535;
         if (part == fill) { continue; }
         if (!first) {
             a_word(g, 4068474880 | (i << 21) | (part << 5) | d);                 // movk
-        } else if (v < 0) {
+        } else if (fill != 0) {
             a_word(g, 2457862144 | (i << 21) | ((65535 - part) << 5) | d);       // movn
         } else {
             a_word(g, 3531603968 | (i << 21) | (part << 5) | d);                 // movz
@@ -75,7 +86,7 @@ export void a_number(NGen g, int d, int v) {
         first = false;
     }
     if (!first) { return; }
-    if (v < 0) { a_word(g, 2457862144 | d); } else { a_word(g, 3531603968 | d); }
+    if (fill != 0) { a_word(g, 2457862144 | d); } else { a_word(g, 3531603968 | d); }
 }
 
 // Xd = the address `off` bytes into the data segment.
@@ -112,6 +123,15 @@ export void arm_mov_ri(NGen g, int dst, int v) {
 // two forms follow.
 void a_memory(NGen g, int scaled, int size, int t, int base, int disp) {
     int n = a_reg(base);
+    int kept = kept_in(g, base, disp);
+    if (kept >= 0) {
+        if (scaled == A_LOAD) {
+            a_mov(g, t, a_keep(kept));
+            return;
+        }
+        a_mov(g, a_keep(kept), t);
+        if (!g.kept_ref[kept]) { return; }
+    }
     if (disp >= 0 && disp < 4096 * size && disp % size == 0) {
         a_word(g, scaled | ((disp / size) << 10) | (n << 5) | t);
     } else if (disp >= -256 && disp < 256) {
@@ -122,9 +142,9 @@ void a_memory(NGen g, int scaled, int size, int t, int base, int disp) {
     }
 }
 
-export void arm_load(NGen g, int dst, int base, int disp) { a_memory(g, 4181721088, 8, a_reg(dst), base, disp); }
+export void arm_load(NGen g, int dst, int base, int disp) { a_memory(g, A_LOAD, 8, a_reg(dst), base, disp); }
 
-export void arm_store(NGen g, int base, int disp, int src) { a_memory(g, 4177526784, 8, a_reg(src), base, disp); }
+export void arm_store(NGen g, int base, int disp, int src) { a_memory(g, A_STORE, 8, a_reg(src), base, disp); }
 
 export void arm_loadb(NGen g, int dst, int base, int disp) { a_memory(g, 960495616, 1, a_reg(dst), base, disp); }
 
@@ -150,6 +170,9 @@ export void arm_op(NGen g, int op, int d, int m) {
     } else if (op == 33) {
         a_ddd(g, 3925868544, d, d, m);       // ands
         g.flags = FLAGS_LOGIC;
+    } else if (op == 133 && d == 0 && m == 0 && just_made_a_bool(g)) {
+        // the flags still say what the comparison said: see just_made_a_bool
+        g.flags = FLAGS_BOOL + (((a_word_at(g.code, g.code.len() - 4) >> 12) & 15) ^ 1);
     } else if (op == 133) {
         a_ddd(g, 3925868544, A_ZERO, d, m);
         g.flags = FLAGS_LOGIC;
@@ -170,7 +193,12 @@ export void arm_op_rm(NGen g, int op, int reg, int base, int disp) {
         arm_load(g, reg, base, disp);
         return;
     }
-    a_memory(g, 4181721088, 8, A_T1, base, disp);
+    int kept = kept_in(g, base, disp);
+    if (kept >= 0) {
+        arm_op(g, op - 2, a_reg(reg), a_keep(kept));
+        return;
+    }
+    a_memory(g, A_LOAD, 8, A_T1, base, disp);
     arm_op(g, op - 2, a_reg(reg), A_T1);
 }
 
@@ -203,7 +231,56 @@ export void arm_push(NGen g, int r) { a_push(g, a_reg(r)); }
 
 void a_push(NGen g, int t) { a_word(g, 4162817024 | (A_STACK << 5) | t); }      // str t, [x28, -8]!
 
-export void arm_pop(NGen g, int r) { a_pop(g, a_reg(r)); }
+export void arm_pop(NGen g, int r) {
+    if (r != RAX || !without_stack(g)) { a_pop(g, a_reg(r)); }
+}
+
+// native.cap keeps a left operand on the stack while it works out the right one in x0, then moves that to x1 and takes
+// the left one back:
+//     push x0; (the right operand); mov x1, x0; pop x0
+// Where the right operand only loads and adds, in x0 alone, it is worked out in x1 to begin with and the stack is
+// not needed. Nothing else may reach these instructions from elsewhere (g.joined), and none of them says where it is.
+bool without_stack(NGen g) {
+    int end = g.code.len() - 4;
+    if (end < 0 || a_word_at(g.code, end) != 2852127713) { return false; }       // mov x1, x0
+    int at = end - 4;
+    while (at >= g.joined && at >= end - 24) {
+        int w = a_word_at(g.code, at);
+        if (w == (4162817024 | (A_STACK << 5))) { break; }                       // push x0
+        if (!in_x0(w)) { return false; }
+        at -= 4;
+    }
+    if (at < g.joined || at < end - 24 || at + 4 == end || reads_x0(a_word_at(g.code, at + 4))) { return false; }
+    for (int i = at + 4; i < end; i += 4) {
+        int w = a_word_at(g.code, i);
+        if (reads_x0(w) && !is_movk(w)) { w = w | 32; }                             // from x1
+        a_set_word(g.code, i - 4, w | 1);                                           // to x1
+    }
+    for (int i = 0; i < 8; i += 1) { g.code.pop(); }
+    return true;
+}
+
+bool is_movk(int w) { return (w & 4286578688) == 4068474880; }
+
+// Whether an instruction only loads or adds, or puts a number, into x0, from x0, x27, x29, a
+// variable's register or no register.
+bool in_x0(int w) {
+    if ((w & 31) != 0) { return false; }
+    if ((w & 4292935648) == 2852127712 && ((w >> 16) & 31) >= 12) { return true; }     // mov x0, a variable's register
+    int number = w & 4286578688;
+    if (number == 3531603968 || number == 2457862144 || is_movk(w)) { return true; }        // movz, movn, movk
+    int from = (w >> 5) & 31;
+    if (from != 0 && from != A_DATA && from != 29) { return false; }
+    int scaled = w & 4290772992;
+    return scaled == 4181721088 || scaled == 960495616 || scaled == 3107979264              // ldr, ldrb, ldr w
+        || (w & 4292873216) == 4164943872 || number == 2432696320;                          // ldur, add
+}
+
+bool reads_x0(int w) {
+    int number = w & 4286578688;
+    if (number == 3531603968 || number == 2457862144) { return false; }
+    return is_movk(w) || ((w >> 5) & 31) == 0;
+}
 
 void a_pop(NGen g, int t) { a_word(g, 4164977664 | (A_STACK << 5) | t); }       // ldr t, [x28], 8
 
@@ -219,6 +296,15 @@ export void arm_imul(NGen g, int dst, int src) {
     a_ddd(g, 2600500224, d, d, m);                                               // mul d, d, m
     a_word(g, 3951098880 | (d << 16) | (A_T1 << 5) | A_ZERO);                    // cmp x17, d, asr 63
     g.flags = FLAGS_MUL;
+}
+
+// rax divided by 2^power, for a power from 1 to 62, rounded towards zero: a number below zero is first moved up by
+// 2^power - 1.
+export void arm_divide_by_power(NGen g, int power) {
+    arm_code(g, "937ffc11");                                                     // asr x17, x0, 63
+    a_word(g, 2337341440 | ((64 - power) << 10));                                // add x0, x0, x17, lsr 64 - power
+    a_word(g, 2470509568 | (power << 16));                                       // asr x0, x0, power
+    g.flags = FLAGS_NONE;
 }
 
 // native.cap's unary: 2 not, 3 negate, 6 and 7 rax divided by r, without and with a sign: rax the quotient
@@ -263,12 +349,24 @@ export void arm_shift_ri(NGen g, int ext, int reg, int n) {
     g.flags = FLAGS_NONE;
 }
 
+// Whether the last instruction is `cset x0, condition`. It leaves the flags as they were, so whether x0 is 0 need not
+// be asked again.
+bool just_made_a_bool(NGen g) {
+    int at = g.code.len() - 4;
+    return at >= g.joined && (a_word_at(g.code, at) & 4294905855) == 2594113504;
+}
+
 // ARM's number for a condition of native.cap, after the operation that set the flags.
 int a_condition(NGen g, int cc) {
     if (g.flags == FLAGS_MUL && cc <= CC_O + 1) { return 1 - cc; }               // whether the halves disagree
     if (g.flags == FLAGS_NONE || g.flags == FLAGS_MUL) {
         arm_error(g, "a condition");
         return 0;
+    }
+    if (g.flags >= FLAGS_BOOL) {
+        if (cc == CC_NE) { return g.flags - FLAGS_BOOL; }
+        if (cc != CC_E) { arm_error(g, "a condition"); }
+        return (g.flags - FLAGS_BOOL) ^ 1;
     }
     if (cc == CC_E) { return 0; }
     if (cc == CC_NE) { return 1; }
@@ -334,11 +432,13 @@ export void arm_bind(NGen g, int lab) {
     g.flags = FLAGS_NONE;
     if (!g.called[lab]) {
         g.lab_pos[lab] = g.code.len();
+        g.joined = g.code.len();
         return;
     }
     if (falls_through(g)) { a_word(g, 335544322); }                              // b +8
     g.lab_pos[lab] = g.code.len();
     a_push(g, A_LINK);
+    g.joined = g.code.len();
 }
 
 // Whether the last instruction goes on to the next.
@@ -461,9 +561,9 @@ export void arm_set_bit(NGen g) {
 }
 
 export void arm_add_memory(NGen g, int base, int disp, int src) {
-    a_memory(g, 4181721088, 8, A_T1, base, disp);
+    a_memory(g, A_LOAD, 8, A_T1, base, disp);
     a_ddd(g, 2332033024, A_T1, A_T1, a_reg(src));
-    a_memory(g, 4177526784, 8, A_T1, base, disp);
+    a_memory(g, A_STORE, 8, A_T1, base, disp);
 }
 
 // ---- a function's frame: what is not known until its end is filled in then ----
@@ -510,6 +610,167 @@ export void arm_frame_jump_to(NGen g, int at, int lab) {
     a_set_word(g.code, at, 335544320);
     g.fix_at.push(at);
     g.fix_lab.push(lab);
+}
+
+// ---- variables in registers, for a Mac ----
+//
+// x20 to x26 and x12 to x15 hold the variables that a function uses most, counting a use inside a loop as eight outside it. A
+// variable still has its place in the frame. Every load from that place becomes a move from the register, and every
+// store to it a move to the register. A reference is stored in the frame as well, always, because that is where
+// the collector looks for it, and the collector never moves what it finds. So nothing above these few
+// functions, and no check, knows whether a variable is in a register.
+//
+// A function puts back the registers it used before it returns. The routines written in machine code do not use them.
+// libSystem keeps x20 to x26, and what calls it (emit_mac_syscalls, emit_mac_intrinsic) keeps x12 to x15.
+//
+// A call of a small function is replaced by its body (nx_inline), whose variables are then the caller's: they are
+// counted and kept under the function's name and their own.
+
+int a_keep(int i) {
+    if (i < 7) { return 20 + i; }
+    return 5 + i;
+}
+
+// The register, from 0, that holds what the frame has at disp, or -1.
+int kept_in(NGen g, int base, int disp) {
+    if (base != RBP || disp == 0) { return -1; }
+    for (int i = 0; i < g.kept_at.len(); i += 1) { if (g.kept_at[i] == disp) { return i; } }
+    return -1;
+}
+
+void count_name(NGen g, List<string> names, string name, int uses) {
+    int before = 0;
+    if (let n = g.keep.get(name)) { before = n; } else { names.push(name); }
+    if (before < 1000000000) { g.keep.set(name, before + uses); }
+}
+
+// `from` and `to`: parameters of a body put in place of a call that are the caller's variables under another name.
+void count_names(NGen g, List<string> names, Node n, int uses, string prefix, List<string> from, List<string> to) {
+    if ((n.k == N_VAR && n.n == 0) || n.k == N_DECL) {
+        string name = prefix + n.s;
+        for (int i = 0; i < from.len(); i += 1) {
+            if (from[i] == name) {
+                name = to[i];
+                break;
+            }
+        }
+        count_name(g, names, name, uses);
+    }
+    if (n.k == N_BIN && n.s != "&&" && n.s != "||" && !at_hand(g, n.kids[0]) && !at_hand(g, n.kids[1])) {
+        count_name(g, names, " aside", uses * 2);
+        count_name(g, names, " aside 2", uses);
+    }
+    int inside = uses;
+    if ((n.k == N_WHILE || n.k == N_FOR) && uses < 100000) { inside = uses * 8; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (n.k == N_FOR && i == 0) { count_names(g, names, n.kids[i], uses, prefix, from, to); } else { count_names(g, names, n.kids[i], inside, prefix, from, to); }
+    }
+    if (n.k != N_CALL || !can_inline(g, n.s)) { return; }
+    if (let f = g.c.fns.get(n.s)) {
+        List<string> from2 = new List<string>();
+        List<string> to2 = new List<string>();
+        for (int i = 0; i < f.n; i += 1) {
+            string name = f.s + "." + f.kids[i].s;
+            if (!same_variable(f, i, n.kids[i])) {
+                count_name(g, names, name, uses);
+                continue;
+            }
+            string other = prefix + n.kids[i].s;
+            for (int j = 0; j < from.len(); j += 1) { if (from[j] == other) { other = to[j]; } }
+            from2.push(name);
+            to2.push(other);
+        }
+        count_names(g, names, f.kids[f.n], uses, f.s + ".", from2, to2);
+    }
+}
+
+// At the start of a function: choose the names, and put away what their registers held. To put a register away
+// and back costs two trips to memory, so a name with fewer than four uses gains nothing.
+export void keep_variables(NGen g, Node f) {
+    if (!g.mac) { return; }
+    List<string> names = new List<string>();
+    g.keep = new Map<int>();
+    count_names(g, names, f.kids[f.n], 1, "", new List<string>(), new List<string>());
+    Map<int> chosen = new Map<int>();
+    for (int r = 0; r < A_KEEPS; r += 1) {
+        int best = -1;
+        int most = 3;
+        for (int i = 0; i < names.len(); i += 1) {
+            int uses = 0;
+            if (let n = g.keep.get(names[i])) { uses = n; }
+            if (uses > most && !chosen.has(names[i])) {
+                best = i;
+                most = uses;
+            }
+        }
+        if (best < 0) { break; }
+        chosen.set(names[best], r);
+        int put_away = new_slot(g, "", false);
+        arm_store_from(g, put_away, a_keep(r));
+        g.kept_at.push(0);
+        g.kept_ref.push(false);
+        g.put_away.push(put_away);
+    }
+    g.keep = chosen;
+    for (int i = 0; i < f.n; i += 1) {
+        int at = arg_disp(i, f.n);
+        int r = keep_variable(g, f.kids[i].s, 0, false);
+        if (r < 0) { continue; }
+        a_memory(g, A_LOAD, 8, a_keep(r), RBP, at);
+        g.kept_at[r] = at;
+        g.kept_ref[r] = nx_ref(ty_of(f.kids[i]));
+    }
+}
+
+void arm_store_from(NGen g, int disp, int t) { a_memory(g, A_STORE, 8, t, RBP, disp); }
+
+// A variable now has its place at disp: whether, and in which register, it is kept too. Two variables of one name
+// may be in scope at once in different blocks: only the first is kept.
+export int keep_variable(NGen g, string name, int disp, bool ref) {
+    if (g.kept_at.len() == 0) { return -1; }
+    if (let r = g.keep.get(name)) {
+        if (g.kept_at[r] != 0) { return -1; }
+        g.kept_at[r] = disp;
+        g.kept_ref[r] = ref;
+        return r;
+    }
+    return -1;
+}
+
+// Keeps rax, a number, in a register of its own while the other operand is worked out: which, or -1 if none is free.
+export int put_aside(NGen g) {
+    if (g.kept_at.len() == 0) { return -1; }
+    int free = -1;
+    if (let r = g.keep.get(" aside")) { if (g.kept_at[r] == 0) { free = r; } }
+    if (let r = g.keep.get(" aside 2")) { if (free < 0 && g.kept_at[r] == 0) { free = r; } }
+    if (free >= 0) {
+        a_mov(g, a_keep(free), RAX);
+        g.kept_at[free] = 1;                // no variable's place
+    }
+    return free;
+}
+
+export void take_back(NGen g, int aside) {
+    a_mov(g, RAX, a_keep(aside));
+    g.kept_at[aside] = 0;
+}
+
+// The variable at disp is out of scope.
+export void release_variable(NGen g, int disp) {
+    int r = kept_in(g, RBP, disp);
+    if (r >= 0) { g.kept_at[r] = 0; }
+}
+
+// Before every return.
+export void put_back(NGen g) {
+    for (int r = 0; r < g.put_away.len(); r += 1) { a_memory(g, A_LOAD, 8, a_keep(r), RBP, g.put_away[r]); }
+}
+
+// The function is finished.
+export void keep_nothing(NGen g) {
+    g.kept_at = new List<int>();
+    g.kept_ref = new List<bool>();
+    g.put_away = new List<int>();
 }
 
 // ---- for the kernel ----

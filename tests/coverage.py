@@ -35,7 +35,7 @@ FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap",
-           "compiler/native_schooner_arm.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/native_schooner_arm.cap", "compiler/native_mac.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
            "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
@@ -278,6 +278,14 @@ def compiler(work, counts, branches=None):
         jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
                  ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
     jobs += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, f] for arm in ([], ["--arm64"]) for f in tests("tests/helm", "tests/runtime")]
+    # Programs for a Mac, as tests/mac/mac.py builds them, with the two builtins that target refuses.
+    jobs += [["native", "--macos", "-o", out, "--rt", nrt, f] for f in tests("tests/accept", "tests/runtime")]
+    lacks = []
+    jobs += [["native", "--macos", "--tests", "--stdlib", STDLIB, "-o", out, "--rt", nrt] + files for files in LIBRARY_TESTS]
+    for name, use in (("display", "host_display()"), ("shm", "host_shm(64)")):
+        lacks.append(["native", "--macos", "-o", out, "--rt", nrt, os.path.join(work, "mac_%s.cap" % name)])
+        with open(lacks[-1][-1], "w") as f:
+            f.write("int main() { return %s; }\n" % use)
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
@@ -295,11 +303,13 @@ def compiler(work, counts, branches=None):
                        os.path.join(ROOT, "lib", "seachest", "api.cap")]]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "mine_image.cap")] + [parts[f] for f in mine]]
-    must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
+    must_reject = lacks + [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["native", "--program", "--kernel", "-o", os.path.join(work, "both.cap"), "--rt", nrt, r42],
                    ["native", "--program", "-o", os.path.join(work, "Not-a-name.cap"), "--rt", nrt, r42],
                    ["native", "--arm64", "-o", out, "--rt", nrt, r42],
+                   ["native", "--tests", "-o", out, "--rt", nrt, r42],
+                   ["native", "--macos", "--kernel", "-o", out, "--rt", nrt, r42],
                    ["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
                    ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
                    ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],
