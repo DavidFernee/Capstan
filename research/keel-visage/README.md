@@ -40,7 +40,8 @@ their skin, against 3,997 people at work in the United States (Z. Zhuang and B. 
 | Mouth | 50.4, 4.7 | 51.1, 4.2 | 47.2, 3.3 | 48.0, 4.0 |
 
 `research/keel-athletes/programs/crowd.cap` prints the measures, and `programs/checks.cap` there requires a smaller crowd to stay close to the survey. Only breadths are
-checked. The spreads of eyes, brows, chins and lips are by eye.
+checked there. Those are this library's own heads. Finished people have a finer face of their own, whose heights, eyes and skull are checked too:
+[Held to surveys](../keel-athletes/README.md#held-to-surveys).
 
 It needs three things from whoever uses it: `dice(seed,k)`, `Years` and `years_old`. `sources.sh` lists the files.
 

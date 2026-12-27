@@ -435,6 +435,50 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 
 1,629 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
+## Held to surveys
+
+On 28 December 2026 whole finished heads, with their skin and hair on, were measured as surveys measure people: 120 before anything was changed, and 30 after, two from each part of the world. Foreheads were
+5 to 11 mm too tall, faces 12 mm too long and skulls 10 mm too narrow, everybody's. Looking at pictures had not shown it. Men and then women, mm; the spread, one standard deviation, is in brackets.
+
+| Measure | Before | Now | 3,997 people at work in the United States |
+|---|---|---|---|
+| Skull, breadth | 143.9 / 136.1 | 152.2 / 147.7 | 153.0 (6.0) / 146.8 (5.6) |
+| Skull, length | 201.0 / 190.0 | 198.6 / 190.4 | 197.3 (7.4) / 187.5 (7.2) |
+| Skull, round | 565 / 536 | 569.8 / 548.7 | 575.7 (17.1) / 554.9 (17.8) |
+| Root of the nose to the chin | 135.0 / 126.6 | 123.0 / 114.8 | 122.7 (7.0) / 113.4 (6.1) |
+| Nose, height | 59.6 / 56.4 | 52.0 / 50.9 | 52.0 (4.1) / 48.2 (3.8) |
+| Nose, how far it stands out | 22.5 / 22.1 | 20.9 / 20.4 | 21.1 (2.7) / 19.8 (2.7) |
+| Nose, breadth | 37.2 / 33.3 | 36.6 / 33.7 | 36.6 (4.1) / 33.2 (3.9) |
+| Mouth, breadth | 48.4 / 47.1 | 48.9 / 49.2 | 51.1 (4.2) / 48.0 (4.0) |
+| Cheekbones, breadth | 141.0 / 134.6 | 143.9 / 134.4 | 143.5 (6.9) / 135.1 (6.5) |
+| Between the pupils | 60.3 / 58.7 | 64.3 / 61.3 | 64.5 (3.6) / 61.9 (3.5) |
+
+`programs/survey.cap`, which `check.sh` runs on sixteen people, requires each average in that table to lie within one standard deviation of theirs. Other surveys took what follows, of fewer people, and they
+differ from each other, so these are printed and not judged:
+
+| Measure | Before | Now | Published |
+|---|---|---|---|
+| Between the brows to the hairline | 67.5 / 66.9 | 60.9 / 54.4 | Kenyans 61.4 / 55.4; white North Americans 57.0 / 52.7; Saudis 63.6 / 63.3 |
+| Root of the nose to the hairline | 78.4 / 78.4 | 72.1 / 67.9 | Kenyans 72.2 / 67.5; white North Americans 67.1 / 63.0 |
+| Base of the nose to the chin | 77.6 / 72.2 | 73.2 / 65.9 | Kenyans 76.4 / 69.5; white North Americans 72.6 / 64.3 |
+| Base of the nose to the red of the lip | 9.9 / 11.8 | 15.2 / 13.6 | Spaniards 15.5 / 13.5 |
+| Jaw, corner to corner | 113.0 / 97.7 | 116.8 / 98.2 | United States 120.4 / 110.1; Spaniards 113.5 / 107.6; Kenyans 106.6 / 96.8; white North Americans 105.6 / 94.5 |
+| Between the eyes | 34.2 / 32.9 | 36.0 / 33.5 | 31.4 to 38.5, by group |
+| Outer corner to outer corner | 95.9 / 93.7 | 95.1 / 91.9 | Kenyans 98.2 / 94.4; white North Americans 91.2 / 87.8; south Indians 97.2 / 91.8 |
+| An eye, how far it opens | 11.5 / 12.3 | 10.3 / 11.0 | south Indians 11.1 / 11.5 |
+
+Bodies, a man of 1754 mm and 78 kg and a woman of 1625 mm and 63 kg:
+
+| Measure | Before | Now | Published |
+|---|---|---|---|
+| Bare foot, length | 267 / not measured | 263 / 246 | Australians 273.4 (13.6) / 245.6 (12.1) |
+| Bare foot, breadth at the ball | 78 / not measured | 103 / 97 | Australians 103.6 (6.3) / 92.8 (5.5) |
+
+Shoes grew with the feet: 286 mm long and 108 at the ball for that man.
+
+What this does not show. Averages are held, not every pairing of measures. Women's jaws are as broad as Kenyan and white North American women's and narrower than the other two surveys'. The published figures were read
+through automatic summaries of the papers, not copied by hand from their pages. Where a survey of a place exists it was used for that place's faces; for most places there is none of every measure.
+
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
@@ -475,4 +519,6 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
+- Heads and faces of 3,997 people at work: Z. Zhuang and B. Bradtmiller (2005), table VI ([NIOSH](https://stacks.cdc.gov/view/cdc/190020/cdc_190020_DS1.pdf)). Kenyans beside white North Americans: Virdi and others 2019 ([article](https://www.springermedizin.de/normative-anthropometry-and-proportions-of-the-kenyan-african-fa/16501568)). A hundred adults of southern Spain ([PMC6714104](https://pmc.ncbi.nlm.nih.gov/articles/PMC6714104)). Between the eyes, 22,638 people of many studies ([PMC9029890](https://pmc.ncbi.nlm.nih.gov/articles/PMC9029890)). Eyes of 300 south Indians ([PMC3482776](https://pmc.ncbi.nlm.nih.gov/articles/PMC3482776)). Foreheads of 297 people of Jazan ([Open Dentistry Journal](https://www.opendentistryjournal.com/VOLUME/20/ELOCATOR/e18742106428778/FULLTEXT/)).
+- Feet by country, Australia's among them: [Health Scope](https://brieflands.com/journals/healthscope/articles/14063).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
