@@ -68,5 +68,6 @@ How far a stiff or a supple body goes in each pose; how long an exercise lasts, 
 - The trunk bends in two places, so a rounded back looks like two straight pieces with a bend between them.
 - Contact with the floor is worked out with rods for limbs, set by what `floor_felt` measured on the skin of one woman: bare soles lie 1 to 9 mm into the mat all the way along, and palms come within 15 mm of it. Seats, backs and bellies go up to 27 mm into it, since flesh does not flatten on the mat, or against other flesh.
 - The shared bare foot now reaches the ground by itself (`r.unshod`), so the poses no longer bring the ankle down for it. Bare toes bend at the ball, but only when a still is drawn: `floor_felt` measures them before they bend, so it puts the foot of the leg pull 53 mm under the floor when it is not.
+- The briefs everybody wears came through leggings at the fold of the hip, in the color of the top. What clothes lie close over is now left out (`stood_beneath_` in `lib/person.cap`); looked at in boat pose.
 - In child's pose a close tank has a slit about 25 mm long at the fold of the hip, and its front hem is a little rough where the belly lies on the thighs. Before, it was torn to a fringe there.
 - The breath that belongs with each movement is not there.
