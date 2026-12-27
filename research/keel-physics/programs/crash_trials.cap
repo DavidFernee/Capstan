@@ -1,0 +1,70 @@
+// Crashes that were really done, and what the engine makes of them. Sources, and the aims, which were written down before this program first ran, are in CRASH.md.
+//   crash_trials            the comparisons, then checks of the arithmetic        crash_trials short|long     only runs, for check.sh to weigh its memory
+const int LB=121760275;                            // 0.45359237 kg
+const int INCH=6818261;                            // 0.0254 m
+const int MPH=120001386;                           // 0.44704 m/s
+const int KIP=1194060393585;                       // 4448.2216 N
+int a_of(int lb_in){return qn(lb_in*1751268,100000);}                     // tenths of a pound for an inch of width, to N/m
+int b_of(int lb_in2){return qn(lb_in2*6894757,10000);}                    // tenths of a pound for an inch of width and an inch of crush, to N/m2
+struct Score { int met;int missed;
+    void against(string what,int got,int real,int aim,string unit){int e=q_to(q_div(got-real,real),1000);string r="MEETS";if(q_abs(e)>aim*10){r="MISSES";self.missed+=1;}else{self.met+=1;}println(r+": "+what+$": engine {tenth(got)}, measured {tenth(real)} "+unit+$", out by {tenth(qn(e,10))}% (aim {aim}%)");}
+    void near_range(string what,int got,int lo,int hi,int aim,string unit){int real=lo;if(got>hi){real=hi;}if(got>=lo&&got<=hi){self.met+=1;println("MEETS: "+what+$": engine {tenth(got)}, measured {tenth(lo)} to {tenth(hi)} "+unit+", inside");}else{self.against(what+$" (measured {tenth(lo)} to {tenth(hi)})",got,real,aim,unit);}}
+}
+string tenth(int q){int n=q_to(q_abs(q),10);string s="";if(q<0&&n>0){s="-";}return s+$"{n/10}.{n%10}";}
+int lb(int n){return LB*n;} 
+// ---- a train into a car: FRA-OR&D-76-03, four tests in 1974
+struct Hit { World w;Rigid car;Crumpler s;RailRam r;int together;int start; }
+// into: how far along the car, from its middle towards its front, the middle of the locomotive strikes, engine's numbers.
+// The report's own table of events has the coupler touch at 7 ms and the flat front at 28 ms: 0.46 m ahead of it at that speed.
+Hit hit(int hz,int car_lb,int tenths,int into,bool coupler){
+    World w=world(hz);w.slope(0,si(7,10));
+    int hx=si(282,100);int hy=si(6,10);int hz_=si(101,100);Rigid car=solid_block(q_to_f(lb(car_lb)),hx,hy,hz_);car.grip=si(7,10);
+    // The car lies across the rails, its left side to the locomotive, its front towards +z.
+    car.put(0,hy,-into);car.turned(0,F_ONE,0,-q_to_f(HALF_TURN/2));int _b=w.add(car);w.load();
+    CrushLaws m=new CrushLaws{side_a:a_of(1765),side_b:b_of(471),end_a:a_of(3252),end_b:b_of(370),back:q_int(10000000)};
+    int at_=-qn(101,100);if(coupler){at_-=qn(46,100);}RailRam r=rail_ram(lb(260000),at_,MPH*tenths/10,qn(1,10),qn(183,100),qn(1524,1000),qn(4,10));if(coupler){r.nose(qn(46,100),qn(6,10),qn(11,10),qn(16,100));}
+    return new Hit{w:w,car:car,s:crumpler(car,hx,hy,hz_,3,m),r:r,together:0,start:MPH*tenths/10};}
+void goes_on(Hit h,int steps){for(int i=0;i<steps;i+=1){h.s.struck(h.r,h.w.hz);h.w.step();h.r.go(h.w.hz);if(h.together==0&&f_to_q(h.car.vx)>=h.r.v){h.together=h.w.ticks;}}}
+// What there is of energy: both bodies', less the car's height as it stands, and what crushing has taken. J
+int all_of(Hit e){return e.r.moving()+e.w.energy()+e.s.took()-q_mul(q_mul(lb(4666),STANDARD_G),qn(6,10));}
+// ---- a row of railway cars into a wall or a train
+Crush car_end(){List<int> at=new List<int>();List<int> f=new List<int>();at.push(0);f.push(0);at.push(qn(15,100));f.push(KIP*1000);at.push(qn(45,100));f.push(q_int(2508000));at.push(q_int(8));f.push(q_int(2508000));return crush(at,f,q_int(100000000));}
+// Two ends face to face give twice as far for the same push.
+Crush two_ends(){Crush c=car_end();for(int i=0;i<c.at.len();i+=1){c.at[i]=c.at[i]*2;}c.back=c.back/2;return c;}
+Smash into_wall(int hz,int kg,int v,Crush c){Smash s=smash(hz);int _i=s.add(kg,0,v);s.wall(0,c);return s;}
+void until_back(Smash s,int most){for(int i=0;i<most&&s.v[0]>0;i+=1){s.step();}s.run(s.hz/5);}
+int main(){
+    List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=200;if(words_[0]=="long"){n=6000;}Hit h=hit(1920,4693,491,0,true);goes_on(h,n);Smash s=into_wall(1920,q_int(1000),q_int(10),car_end());s.run(n);return 0;}
+    Score r=new Score{met:0,missed:0};
+    println("== A locomotive of 130 tons into the side of a standing 1973 sedan. Nothing here was fitted to these tests.");
+    List<int> weigh=new List<int>();weigh.push(4074);weigh.push(4693);List<int> speed=new List<int>();speed.push(519);speed.push(491);List<int> deep=new List<int>();deep.push(373);deep.push(298);List<int> lost=new List<int>();lost.push(8);lost.push(9);List<int> ms=new List<int>();ms.push(84);ms.push(110);List<string> name=new List<string>();name.push("test 1");name.push("test 3");
+    for(int i=0;i<2;i+=1){Hit h=hit(1920,weigh[i],speed[i],0,true);goes_on(h,1920);
+        r.against(name[i]+", dent at the middle of the door posts",q_div(h.s.worst(),INCH),qn(deep[i],10),25,"in");r.against(name[i]+", until the car goes with the locomotive",qn(h.together*1000,1920),q_int(ms[i]),25,"ms");
+        println($"      the locomotive loses {q_to(q_div(h.start-h.r.v,MPH),100)} hundredths of a mile an hour in a second; the report reckons {lost[i]*10} from momentum");
+        println($"      greatest push {q_to(h.s.peak/1000,1)} kN; taken in by the car {q_to(h.s.took()/1000,1)} kJ; the coupler goes in {tenth(q_div(h.s.deepest(),INCH))} in");}
+    for(int i=0;i<2;i+=1){Hit h=hit(1920,weigh[i],speed[i],0,false);goes_on(h,960);println("      "+name[i]+$" with no coupler, as first run: dent {tenth(q_div(h.s.worst(),INCH))} in, together after {tenth(qn(h.together*1000,1920))} ms");}
+    println("== The same into the left front wing: where the car comes to rest. How far along it was struck is not in the report as read, so four are tried. Shown, not scored.");
+    println("      measured: 93 ft along and 32 ft to the side (test 2); 90 and 35 (test 4)");
+    List<int> where_=new List<int>();where_.push(14);where_.push(18);where_.push(22);where_.push(26);for(int i=0;i<4;i+=1){Hit h=hit(960,4666,492,si(where_[i],10),true);goes_on(h,960*8);println($"      struck {where_[i]} dm ahead of its middle: {q_to(q_div(f_to_q(h.car.x()),INCH*12),1)} ft along, {q_to(q_div(q_abs(f_to_q(h.car.z())),INCH*12),1)} ft to the side");}
+    println("== Railway passenger cars, FRA. The curve is made from the first test, which is therefore not a prediction.");
+    Smash one=into_wall(9600,lb(75000),MPH*351/10,car_end());until_back(one,9600);r.against("one car into a wall at 35.1 mph (the test it was made from), crush",q_div(one.parts[0].stays(),INCH*12),q_int(5),10,"ft");
+    Smash two=smash(9600);int _a=two.add(lb(71708),0,MPH*2625/100);int _b=two.add(lb(77457),-q_int(26),MPH*2625/100);two.wall(0,car_end());two.between(1,0,two_ends());until_back(two,9600);
+    r.near_range("two cars into a wall at 26.25 mph, crush of the first",q_div(two.parts[0].stays(),INCH*12),qn(55,10),q_int(6),15,"ft");r.against("the same, greatest push between them",q_div(two.parts[1].most,KIP),q_int(872),25,"thousand lb");r.against("the same, energy taken in",two.took()/1000000,qn(465,100),10,"MJ");
+    Smash tr=smash(9600);int _c=tr.add(lb(635000),0,MPH*30);int _d=tr.add(lb(635000),q_int(20),0);tr.between(0,1,car_end());tr.run(9600);r.against("one train into another at 30 mph, crush of the leading car",q_div(tr.parts[0].stays(),INCH*12),qn(2175,100),25,"ft");
+    println("== A small car into a wall at 35 mph: Toyota Yaris, NHTSA tests 5677 and 6221, by the class averages of the 1980s.");
+    List<int> kg=new List<int>();kg.push(12706);kg.push(12446);List<int> kmh=new List<int>();kmh.push(563);kmh.push(562);List<int> mean=new List<int>();mean.push(4508);mean.push(4876);for(int i=0;i<2;i+=1){Smash y=into_wall(9600,qn(kg[i],10),qn(kmh[i],36),side_crush(a_of(2594),b_of(432),qn(169,100),q_int(12000000)));until_back(y,9600);r.against($"Yaris {i+1}, mean dent",y.parts[0].stays()*1000,qn(mean[i],10),25,"mm");}
+    Smash own=into_wall(9600,qn(12446,10),qn(562,36),tested_crush(qn(12706,10),qn(563,36),qn(4508,10000),qn(169,100),q_int(12000000)));until_back(own,9600);r.against("Yaris 2 by a curve made from the test of Yaris 1, mean dent",own.parts[0].stays()*1000,qn(4876,10),25,"mm");
+    println("== Square steel tubes under a falling weight: the crush worked out from the metal's strength (flow stress 300 MPa, from the paper's own tensile tests).");
+    List<int> v=new List<int>();v.push(4427);v.push(6442);v.push(8638);v.push(8963);v.push(10291);v.push(6142);v.push(6364);v.push(8631);v.push(10369);v.push(10698);List<int> d=new List<int>();d.push(257);d.push(501);d.push(931);d.push(1074);d.push(1610);d.push(199);d.push(312);d.push(572);d.push(807);d.push(760);List<int> l=new List<int>();l.push(1002);l.push(1320);l.push(1325);l.push(1330);l.push(2440);l.push(2890);l.push(1333);l.push(1001);l.push(2220);l.push(1332);int sum=0;
+    for(int i=0;i<10;i+=1){int w=qn(3707,100000);int h=qn(1152,1000000);if(i>=5){w=qn(4931,100000);h=qn(163,100000);}Smash t=into_wall(48000,qn(736,10),qn(v[i],1000),tube_crush(q_int(300),w,h,qn(l[i],10000),q_int(20000000)));until_back(t,48000);int got=t.parts[0].stays()*1000;sum+=q_div(got-qn(d[i],10),qn(d[i],10))/10;r.against($"tube {i+1}, {v[i]} mm/s, crushed by",got,qn(d[i],10),25,"mm");}
+    println($"      on average out by {tenth(sum*100)}%");
+    println($"== {r.met} meet the aim, {r.missed} miss it. A miss is a fact about the engine, not a failed check.");
+    Tester t=new Tester{passed:0,failed:0};
+    // By hand: a constant 1,000 N stops 2 kg at 10 m/s in 0.1 m; two like masses end at half the speed.
+    List<int> at=new List<int>();at.push(0);at.push(Q_ONE/1000000);at.push(Q_ONE);List<int> f=new List<int>();f.push(0);f.push(q_int(1000));f.push(q_int(1000));Smash h=into_wall(96000,q_int(2),q_int(10),crush(at,f,q_int(1000000000)));until_back(h,96000);t.near(h.parts[0].stays(),Q_ONE/10,1000,"a steady push of 1,000 N stops 2 kg from 10 m/s in, m");
+    int e0=q_mul(q_int(635)*1000,Q_ONE)*0+q_mul(lb(635000),q_mul(MPH*30,MPH*30))/2;t.near((tr.moving()+tr.took())/1000000,e0/1000000,1000,"train into train: moving and crushing add up to what there was, MJ");t.near(tr.going()/1000000,q_mul(lb(635000),MPH*30)/1000000,20,"and momentum is kept, millions of kg m/s");
+    // Nothing may gain: the locomotive's energy, the car's, and what is taken in by crushing, with friction only taking away.
+    for(int i=0;i<2;i+=1){Hit e=hit(1920,4666,492,si(i*20,10),true);int was=e.r.moving();int first=was;int most=0;int least=was;most=q_max(most,all_of(e)-first);for(int n=0;n<3840;n+=1){goes_on(e,1);int all=all_of(e);most=q_max(most,all-first);least=all;}t.that(most<q_int(600),$"struck {i*20} dm off the middle, energy never rises above what there was by more than 600 J of {q_to(first/1000,1)} kJ: {q_to(most,1)} J; {q_to((first-least)/1000,1)} kJ go to friction");}
+    Hit a=hit(1920,4693,491,0,true);goes_on(a,480);Hit b=hit(1920,4693,491,0,true);goes_on(b,480);t.that(a.w.checksum()==b.w.checksum()&&a.s.took()==b.s.took(),"the same crash twice is the same to the last bit");
+    Hit c=hit(7680,4693,491,0,true);goes_on(c,1920);t.near(a.s.worst(),c.s.worst(),10000,"the dent with steps four times as fine, m");Hit g=hit(240,4693,491,0,true);goes_on(g,60);t.near(g.s.worst(),c.s.worst(),50000,"the dent at 240 steps a second, as a game would run, m");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

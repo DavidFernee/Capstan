@@ -16,6 +16,12 @@ import CapstanVerification.Output
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
 import CapstanVerification.TransactionTypestate
+import CapstanVerification.SeverityBound
+import CapstanVerification.SB1
+import CapstanVerification.SB2
+import CapstanVerification.SB34
+import CapstanVerification.TransactionObservations
+import CapstanVerification.TransactionOutput
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
@@ -31,3 +37,10 @@ import NativeBoundedMarker
 
 import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
+import CapstanVerification.TransactionReturn
+import CapstanVerification.TransactionAdmission
+import CapstanVerification.TransactionSeries
+import CapstanVerification.TransactionRevocation
+import CapstanVerification.TransactionPrincipals
+import CapstanVerification.TransactionIndependence
+import CapstanVerification.BosunRecovery

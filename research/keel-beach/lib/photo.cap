@@ -26,6 +26,7 @@ export struct Beach {
     Coast place;
     BeachSea sea;
     WaterLight water;
+    Company company;                              // who is in the water, if anybody
     Heaven sky;
     Sea wind;                                     // keel-twin's ripples: only its two finest tiles, 6.7 and 1.6 m, are used
     Roots root;
@@ -110,6 +111,68 @@ export struct Beach {
         self.r = ar * (self.sun_r * sun / 1024 + self.air_r * open / 1024) / 65536;
         self.g = ag * (self.sun_g * sun / 1024 + self.air_g * open / 1024) / 65536;
         self.b = ab * (self.sun_b * sun / 1024 + self.air_b * open / 1024) / 65536;
+    }
+
+    // The top of the water, 1/1024 mm over still water: the sea's own waves, and what swimmers stir up.
+    int top_(int x, int z) { return self.sea.swell_(x, z, self.ms) + self.company.up(x, z) * 32; }
+
+    // Somebody out of the water, or that part of them that is: what `company.seek` has just found, at a place in 1/32 mm.
+    void body(int x, int y, int z, P3 d) {
+        Company c = self.company;
+        int kind = c.kind;
+        int cr = c.r;
+        int cg = c.g;
+        int cb = c.b;
+        P3 n = self.root.unit(c.nx, c.ny, c.nz);
+        int nv = -(n.x * d.x + n.y * d.y + n.z * d.z) / 16384;
+        if (nv < 0) {
+            n = p3(-n.x, -n.y, -n.z);
+            nv = -nv;
+        }
+        P3 s = self.sky.sun;
+        int to_sun = (n.x * s.x + n.y * s.y + n.z * s.z) / 16384;
+        int clear = 1024;
+        if (to_sun > -5000 && c.seek(x + n.x / 256, y + n.y / 256, z + n.z / 256, s.x * 64, s.y * 64, s.z * 64, 64000, true)) { clear = 0; }
+        // Light goes into skin and comes out a little way off, red furthest: the shadow's edge is soft, and warm.
+        int soft_r = 0;
+        int soft_g = 0;
+        if (kind == BODY_SKIN) {
+            soft_r = 3400;
+            soft_g = 1100;
+        }
+        int up = 16384 * 1024 / m_max(s.y, 1);
+        int sr = m_max(to_sun + soft_r, 0) * 1024 / (16384 + soft_r) * up / 1024 * clear / 1024;
+        int sg = m_max(to_sun + soft_g, 0) * 1024 / (16384 + soft_g) * up / 1024 * clear / 1024;
+        int sb = m_max(to_sun, 0) * 1024 / 16384 * up / 1024 * clear / 1024;
+        // The sky above, and the bright sea below.
+        int over = (16384 + n.y) / 32;
+        int under = 1024 - over;
+        self.r = cr * (self.sun_r * sr / 1024 + self.air_r * over / 1024 + (self.sun_r + self.air_r) * under / 1024 * 10 / 100) / 65536;
+        self.g = cg * (self.sun_g * sg / 1024 + self.air_g * over / 1024 + (self.sun_g + self.air_g) * under / 1024 * 28 / 100) / 65536;
+        self.b = cb * (self.sun_b * sb / 1024 + self.air_b * over / 1024 + (self.sun_b + self.air_b) * under / 1024 * 28 / 100) / 65536;
+        // Wet all over: a thin film of water mirrors the sky and the sun. ASSUMED how rough: less on skin than on cloth.
+        int film = self.shine(nv);
+        int blunt = 700;
+        if (kind == BODY_HAIR) { return; }
+        if (kind == 0) {
+            film = film * 6 / 10;
+            blunt = 2200;
+        }
+        if (kind == BODY_DROP) { film = m_max(film, 5000); }
+        int rx = d.x + 2 * nv * n.x / 16384;
+        int ry = d.y + 2 * nv * n.y / 16384;
+        int rz = d.z + 2 * nv * n.z / 16384;
+        P3 m = self.root.unit(rx, m_abs(ry), rz);
+        self.sky.dome(m.x, m.y, m.z);
+        int dim = 1024;
+        if (ry < 0) { dim = 500; }
+        P3 half = self.root.unit(s.x - d.x, s.y - d.y, s.z - d.z);
+        int off = 16384 - (half.x * n.x + half.y * n.y + half.z * n.z) / 16384;
+        int glint = 0;
+        if (off < blunt) { glint = self.sky.ex(off * 1024 / blunt) / 64 * 9000 / blunt * clear / 1024; }
+        self.r += (self.sky.r * dim / 1024 + self.sun_r * glint / 256) * film / 16384;
+        self.g += (self.sky.g * dim / 1024 + self.sun_g * glint / 256) * film / 16384;
+        self.b += (self.sky.b * dim / 1024 + self.sun_b * glint / 256) * film / 16384;
     }
 
     // Slopes of the finest ripples, 1/16384, into wind.sx and wind.sz; wind.lost is what is too fine to see from here.
@@ -252,17 +315,26 @@ export struct Beach {
 
     void water_at(int x, int z, P3 d, int t, int foot) {
         int e = m_clamp(foot, 120, 1500);
-        int here = self.sea.swell_(x, z, self.ms);
+        int here = self.top_(x, z);
         int breaks = self.sea.breaking;
         int turn = self.sea.phase_;
         int sx = 0;
         int sz = 0;
         int lost = 0;
         if (foot < 1400) {
-            sx = (self.sea.swell_(x + e, z, self.ms) - here) * 16 / e;
-            sz = (self.sea.swell_(x, z + e, self.ms) - here) * 16 / e;
+            int own = self.sea.swell_(x, z, self.ms);
+            sx = (self.sea.swell_(x + e, z, self.ms) - own) * 16 / e;
+            sz = (self.sea.swell_(x, z + e, self.ms) - own) * 16 / e;
         } else {
             lost += 26000;
+        }
+        // What a swimmer stirs is finer than the sea's own waves.
+        int still = self.company.up(x, z);
+        int wx_ = self.company.up(x + 60, z);
+        int wz_ = self.company.up(x, z + 60);
+        if ((still | wx_ | wz_) != 0) {
+            sx += m_clamp((wx_ - still) * 16384 / 1920, -9000, 9000);
+            sz += m_clamp((wz_ - still) * 16384 / 1920, -9000, 9000);
         }
         self.ripples(x, z, foot);
         // Gusts darken the water in patches, and it lies smoother close in.
@@ -303,6 +375,46 @@ export struct Beach {
         // Down with the sun and up with the eye.
         P3 s = self.sky.sun;
         int sun_down = m_isqrt((16384 - (16384 - s.y * s.y / 16384) * 10000 / 17956) * 16384);
+        // Somebody in the way of it.
+        Company who = self.company;
+        bool body = false;
+        int lit = 1024;                           // how much of the sun falls there, and of the sky
+        int open = 1024;
+        int skin_r = 0;
+        int skin_g = 0;
+        int skin_b = 0;
+        if (who.l.len() > 0) {
+            int sun_x = s.x * 10000 / 13400;
+            int sun_z = s.z * 10000 / 13400;
+            int way = m_min(deep + 100, 40000) * 32 * 16384 / -wy;
+            if (who.seek(x * 32, y * 32, z * 32, wx * 64, wy * 64, wz * 64, way, false)) {
+                body = true;
+                int hx = x * 32 + ((wx * who.at_) >> 14);
+                int hy = y * 32 + ((wy * who.at_) >> 14);
+                int hz = z * 32 + ((wz * who.at_) >> 14);
+                fx = hx / 32;
+                fz = hz / 32;
+                deep = m_max(y - hy / 32, 1);
+                P3 f = self.root.unit(who.nx, who.ny, who.nz);
+                if (f.x * wx + f.y * wy + f.z * wz > 0) { f = p3(-f.x, -f.y, -f.z); }
+                lit = m_max(f.x * sun_x + f.y * sun_down + f.z * sun_z, 0) / 16384 * 1024 / m_max(sun_down, 1);
+                open = 300 + (16384 + f.y) * 724 / 32768;
+                skin_r = who.r;
+                skin_g = who.g;
+                skin_b = who.b;
+                if (lit > 0 && who.seek(hx + f.x / 256, hy + f.y / 256, hz + f.z / 256, sun_x * 64, sun_down * 64, sun_z * 64, 64000, true)) { lit = 0; }
+            } else if (foot < 400) {
+                // Their shadow on the sand, bent about by the ripples the sun came through.
+                int in_x = fx + sun_x * deep / sun_down;
+                int in_z = fz + sun_z * deep / sun_down;
+                self.ripples(in_x, in_z, foot);
+                int tilt_x = sun_x - self.wind.sx * gust / 1000 * 26 / 100;
+                int tilt_z = sun_z - self.wind.sz * gust / 1000 * 26 / 100;
+                int up = m_max(sun_down, 1);
+                if (who.seek(fx * 32, (y - deep) * 32, fz * 32, tilt_x * 64, up * 64, tilt_z * 64, deep * 32 * 16384 / up, true)) { lit = 0; }
+                else if (who.seek(in_x * 32, y * 32, in_z * 32, s.x * 64, s.y * 64, s.z * 64, 64000, true)) { lit = 0; }
+            }
+        }
         int path = deep * 16384 / sun_down + deep * 16384 / -wy;
         int path_air = deep * 120 / 100 + deep * 16384 / -wy;
         int bright = self.gathered(fx, fz, deep, foot);
@@ -316,6 +428,12 @@ export struct Beach {
         int ar = 36000 * ridge / 1000;
         int ag = 34000 * ridge / 1000;
         int ab = 31000 * ridge / 1000;
+        if (body) {
+            ar = skin_r;
+            ag = skin_g;
+            ab = skin_b;
+        }
+        bright = bright * lit / 1024;
         int in_ = 16384 - self.shine(s.y);
         WaterLight w = self.water;
         w.through(path);
@@ -323,19 +441,29 @@ export struct Beach {
         int tg = m_max(w.g, 0);
         int tb = m_max(w.b, 0);
         w.through(path_air);
-        int cr = self.sun_r * bright / 1024 * tr / 65536 + self.air_r * m_max(w.r, 0) / 65536;
-        int cg = self.sun_g * bright / 1024 * tg / 65536 + self.air_g * m_max(w.g, 0) / 65536;
-        int cb = self.sun_b * bright / 1024 * tb / 65536 + self.air_b * m_max(w.b, 0) / 65536;
+        int cr = self.sun_r * bright / 1024 * tr / 65536 + self.air_r * open / 1024 * m_max(w.r, 0) / 65536;
+        int cg = self.sun_g * bright / 1024 * tg / 65536 + self.air_g * open / 1024 * m_max(w.g, 0) / 65536;
+        int cb = self.sun_b * bright / 1024 * tb / 65536 + self.air_b * open / 1024 * m_max(w.b, 0) / 65536;
         w.glow(path);
         // Light leaving water is spread out by half and more, and some is turned back down and tries again.
         cr = self.out_of(cr * ar / 65536 + (self.sun_r + self.air_r) * w.r / 65536, ar * tr / 65536) * in_ / 16384;
         cg = self.out_of(cg * ag / 65536 + (self.sun_g + self.air_g) * w.g / 65536, ag * tg / 65536) * in_ / 16384;
         cb = self.out_of(cb * ab / 65536 + (self.sun_b + self.air_b) * w.b / 65536, ab * tb / 65536) * in_ / 16384;
         // Within a hand's depth it is only wet sand, not yet a sea.
-        if (deep < 60) {
+        if (deep < 60 && !body) {
             cr = cr + (ar * (self.sun_r + self.air_r) / 65536 * 88 / 100 - cr) * (60 - deep) / 60;
             cg = cg + (ag * (self.sun_g + self.air_g) / 65536 * 88 / 100 - cg) * (60 - deep) / 60;
             cb = cb + (ab * (self.sun_b + self.air_b) / 65536 * 88 / 100 - cb) * (60 - deep) / 60;
+        }
+
+        // Bubbles beaten under make it milky.
+        int milk = who.fog(x, z);
+        if (milk > 0) {
+            int hid = 1024 - self.sky.ex(milk * 256 / 1000) / 64;
+            w.through(500);
+            cr += ((self.sun_r + self.air_r) * w.r / 65536 * 62 / 100 - cr) * hid / 1024;
+            cg += ((self.sun_g + self.air_g) * w.g / 65536 * 62 / 100 - cg) * hid / 1024;
+            cb += ((self.sun_b + self.air_b) * w.b / 65536 * 62 / 100 - cb) * hid / 1024;
         }
 
         // The sky in it, and the sun.
@@ -357,6 +485,13 @@ export struct Beach {
             hg += h.g / 4;
             hb += h.b / 4;
         }
+        // Or somebody, mirrored.
+        if (who.l.len() > 0 && foot < 400 && who.seek(x * 32, y * 32 + 40, z * 32, m.x * 64, m.y * 64, m.z * 64, 320000, false)) {
+            self.body(x * 32 + ((m.x * who.at_) >> 14), y * 32 + ((m.y * who.at_) >> 14), z * 32 + ((m.z * who.at_) >> 14), m);
+            hr = self.r;
+            hg = self.g;
+            hb = self.b;
+        }
         P3 half = self.root.unit(s.x - d.x, s.y - d.y, s.z - d.z);
         int spread = (lost + 900) * 64 / 16384 + 2;
         int hx = half.x * 16384 / m_max(half.y, 1000) + sx;
@@ -374,6 +509,15 @@ export struct Beach {
 
         // Foam where the long waves break, thinning behind the crest, and lace along the edge.
         int foam = 0;
+        // Water that a swimmer has beaten white: threads and holes, not a lid. Its edge wanders by a hand's breadth or two.
+        int stirred = m_clamp(who.white(x + (soft(x, z, 210) - 512) * 180 / 512, z + (soft(z, x, 210) - 512) * 180 / 512), 0, 1000);
+        int beaten = 0;
+        if (stirred > 0) {
+            int threads = m_clamp(1024 - m_abs(soft(x + 70000, z, 110) - 512) * 5, 0, 1024) * 5 / 10;
+            threads += m_clamp(1024 - m_abs(soft(x, z + 90000, 45) - 512) * 5, 0, 1024) * 3 / 10;
+            threads += soft(x, z, 16) * 2 / 10;
+            beaten = m_clamp((stirred * 9 / 10 + threads - 940) * 12 / 10, 0, 820);
+        }
         if (deep_here < 900) {
             int behind = (1100 - turn) & 4095;
             int fresh = 1024 - m_clamp(behind * 1024 / 1500, 0, 1024);
@@ -391,6 +535,7 @@ export struct Beach {
             }
             foam = m_clamp((foam + lace - 1024) * 3, 0, 950);
         }
+        foam = m_max(foam, beaten);
         if (foam > 0) {
             self.r += (40000 * (self.sun_r + self.air_r) / 65536 - self.r) * foam / 1024;
             self.g += (40500 * (self.sun_g + self.air_g) / 65536 - self.g) * foam / 1024;
@@ -448,6 +593,9 @@ export struct Beach {
         int point = m_max(1048576 / v.focal, 1);  // how wide a point of the picture is, for each 2^20 away
         bool hit = false;
         bool wet = false;
+        // Somebody nearer than all else?
+        int seen = 1 << 40;
+        if (self.company.l.len() > 0 && self.company.seek(o.x * 32, o.y * 32, o.z * 32, dx, dy, dz, 1 << 26, false)) { seen = self.company.at_ / 32; }
         int top_of_all = 360000;
         for (int i = 0; i < 520 && t < BEACH_FARTHEST; i += 1) {
             int x = o.x + ((dx * t) >> 20);
@@ -457,7 +605,7 @@ export struct Beach {
             self.fine = m_max((point * (t / 64)) >> 14, 1);
             int g = self.solid(x, z);
             int s = tide;
-            if (g < tide + 400 && t < 180000) { s = self.sea.at_mm(x, z, self.ms); }
+            if (g < tide + 400 && t < 180000) { s = tide + self.top_(x, z) / 1024; }
             int over = y - m_max(g, s);
             if (over <= m_max((point * t) >> 21, 2)) {
                 hit = true;
@@ -485,10 +633,21 @@ export struct Beach {
                 int z = o.z + ((dz * mid) >> 20);
                 int g = self.solid(x, z);
                 int s = tide;
-                if (g < tide + 400 && mid < 180000) { s = self.sea.at_mm(x, z, self.ms); }
+                if (g < tide + 400 && mid < 180000) { s = tide + self.top_(x, z) / 1024; }
                 if (y <= m_max(g, s)) { hi = mid; wet = s > g; } else { lo = mid; }
             }
             t = hi;
+        }
+        if (seen < (1 << 40) && (!hit || seen <= t + 1)) {
+            Company c = self.company;
+            if (c.seek(o.x * 32, o.y * 32, o.z * 32, dx, dy, dz, 1 << 26, false)) {
+                self.body(o.x * 32 + ((dx * c.at_) >> 20), o.y * 32 + ((dy * c.at_) >> 20), o.z * 32 + ((dz * c.at_) >> 20), d);
+            }
+            self.dist = seen;
+            self.air_between(d, seen);
+            return;
+        }
+        if (hit) {
             int x = o.x + ((dx * t) >> 20);
             int y = o.y + ((dy * t) >> 20);
             int z = o.z + ((dz * t) >> 20);
@@ -534,7 +693,7 @@ export struct Beach {
 int soft_die(int x, int z, int i) { return dice(x * 31 + i, z); }
 
 export Beach beach(Coast place, BeachSea sea_, WaterLight water, Heaven sky, Sea wind) {
-    Beach b = new Beach{place: place, sea: sea_, water: water, sky: sky, wind: wind, root: roots(), net: new List<int>(), net_deep: new List<int>(), ms: 0, fine: 1,
+    Beach b = new Beach{company: company(), place: place, sea: sea_, water: water, sky: sky, wind: wind, root: roots(), net: new List<int>(), net_deep: new List<int>(), ms: 0, fine: 1,
         r: 0, g: 0, b: 0, dist: 0, sun_r: 0, sun_g: 0, sun_b: 0, air_r: 0, air_g: 0, air_b: 0, crown_: 0, below_: 0};
     // The sun over pi, on level ground.
     b.sun_r = sky.sun_r * sky.sun.y / 16384 * 100 / 314;

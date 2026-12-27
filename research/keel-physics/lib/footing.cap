@@ -1,0 +1,290 @@
+// Keel physics: footing. Somebody's weight, held up by their feet. It is the engine's rule for how a person may move, for games, pages
+// and the engine's own worlds alike, and it needs no other file.
+//
+//   Upright u = upright(980, 64000, 700, left, right);   standing on two soles: the middle of their weight 980 mm up; 64 kg; grip, thousandths
+//   u.puts_down(0, sole, 900);                    a foot that is up, 0 the left and 1 the right, on a place within 900 mm of their weight
+//   u.pushes_from(x, z, 10);                      for 10 ms the ground pushes them from there, or from the nearest place under their soles
+//   u.across()  u.ahead()  u.speed_across()       where their weight is and how fast it goes
+//   u.over_by()                                   how far they are past what these feet can save, mm: over 0 and they must step or fall
+//   u.lifts(0)                                    a foot comes up, if none of their weight is on it
+//   u.shoved(4000, 0)                             somebody bumps into them: newton-milliseconds
+//   u.ground_gains(-800, 0)                       they stand in a tram, on a deck or on a ride that speeds up, mm/s2
+//
+// WHAT NOBODY CAN DO. Nothing here sets where somebody is or how fast they go: only the ground can change that, or a shove. The ground
+// pushes from somewhere under a sole that is down. So nobody sets off, stops or turns without a foot on the ground, or harder than that
+// foot can reach, or harder than it grips. A foot that is down stays exactly where it is. A foot with weight on it does not come up. And
+// one foot is always down: this is for standing and walking, and a jump is the engine's.
+//
+// THE PHYSICS. A person on their feet is a weight on a stiff leg, toppling away from the place where the ground pushes: its speed changes by
+// (how far off that place is) x gravity / height. That is all there is to it, and it is why a walker's weight goes over to one foot before
+// the other leaves. Whether they can still be saved is told by where the weight is plus its speed / root(gravity / height), which has to be
+// over their feet (Hof, Gazendam and Sinke, 2005, "The condition for dynamic stability"). The height is taken as steady, which it is to
+// some 4 cm in a walk; swinging arms and a bending trunk can save somebody a little further out, and that is left out.
+//
+// GRIP is the `friction` of the engine's ground (lib/contact), in thousandths. The engine's own numbers are 1/2^30 or finer: divide.
+//
+// Lengths mm where they are given and thousandths of a mm within; speeds mm a second; +z is ahead, and +x is to the left of somebody who
+// faces ahead. `way` is tenths of a degree to the left of +z. Steps of 1 to 20 ms: 10 is what the checks use.
+
+const int FOOTING_GRAVITY = 9810;
+export const int FOOTING_LEFT = 0;
+export const int FOOTING_RIGHT = 1;
+
+// A sole where it stands: the middle of its heel end and of its toe end, and half its width. mm.
+export struct SolePlace {
+    int heel_x;
+    int heel_z;
+    int toe_x;
+    int toe_z;
+    int half_wide;
+}
+
+int footing_root(int n) {
+    if (n <= 0) { return 0; }
+    int x = n;
+    int y = 1;
+    while (x > y) {
+        x = (x + y) / 2;
+        y = n / x;
+    }
+    return x;
+}
+int footing_most(int v, int most) {
+    if (v > most) { return most; }
+    if (v < 0 - most) { return 0 - most; }
+    return v;
+}
+struct FootingSpot { int x; int z; }
+
+export opaque struct Upright {
+    int x;                                       // where their weight is, and how fast it goes: thousandths of a mm
+    int z;
+    int vx;
+    int vz;
+    int from_x;                                  // where the ground pushed from last
+    int from_z;
+    int high;                                    // mm
+    int grams;
+    int grip;
+    int gains_x;                                 // of the ground itself, mm/s2
+    int gains_z;
+    List<SolePlace> soles;
+    List<bool> down;
+    List<FootingSpot> edge;                      // round everything that is stood on, anticlockwise
+    bool slips;
+
+    // Another just like this one, for trying something out on.
+    Upright again() {
+        List<SolePlace> soles = new List<SolePlace>();
+        List<bool> down = new List<bool>();
+        List<FootingSpot> edge = new List<FootingSpot>();
+        for (int i = 0; i < self.soles.len(); i += 1) { soles.push(self.soles[i]); }
+        for (int i = 0; i < self.down.len(); i += 1) { down.push(self.down[i]); }
+        for (int i = 0; i < self.edge.len(); i += 1) { edge.push(self.edge[i]); }
+        return new Upright{x: self.x, z: self.z, vx: self.vx, vz: self.vz, from_x: self.from_x, from_z: self.from_z, high: self.high, grams: self.grams,
+            grip: self.grip, gains_x: self.gains_x, gains_z: self.gains_z, soles: soles, down: down, edge: edge, slips: self.slips};
+    }
+    int across() { return self.x / 1000; }
+    int ahead() { return self.z / 1000; }
+    int speed_across() { return self.vx / 1000; }
+    int speed_ahead() { return self.vz / 1000; }
+    int pushed_across() { return self.from_x / 1000; }
+    int pushed_ahead() { return self.from_z / 1000; }
+    // The same to a thousandth of a mm, for whoever works out the next step from it.
+    int fine_across() { return self.x; }
+    int fine_ahead() { return self.z; }
+    int fine_pushed_across() { return self.from_x; }
+    int fine_pushed_ahead() { return self.from_z; }
+    // Where they are going to be over if nothing changes: their weight, and as much further as its speed takes it.
+    int carried_across() { return self.x + self.vx * 1000 / self.topples(); }
+    int carried_ahead() { return self.z + self.vz * 1000 / self.topples(); }
+    // root(gravity / height), thousandths of one in a second: how quickly somebody goes over.
+    int topples() { return footing_root(FOOTING_GRAVITY * 1000000 / self.high); }
+    bool stands_on(int foot) { return self.down[foot]; }
+    bool slipping() { return self.slips; }       // the ground was asked for more than it grips, the last time
+
+    // False, and nothing happens: that foot is down already, or the place is further from their weight than `reach`, mm.
+    bool puts_down(int foot, SolePlace at, int reach) {
+        if (self.down[foot]) { return false; }
+        bool near = false;
+        for (int e = 0; e < 2; e += 1) {
+            int dx = at.heel_x - self.across();
+            int dz = at.heel_z - self.ahead();
+            if (e == 1) {
+                dx = at.toe_x - self.across();
+                dz = at.toe_z - self.ahead();
+            }
+            if (dx * dx + dz * dz <= reach * reach) { near = true; }
+        }
+        if (!near) { return false; }
+        self.soles[foot] = new SolePlace{heel_x: at.heel_x, heel_z: at.heel_z, toe_x: at.toe_x, toe_z: at.toe_z, half_wide: at.half_wide};
+        self.down[foot] = true;
+        self.walk_round();
+        return true;
+    }
+    // False, and it stays: it is the only one down, or some of their weight is on it. All of it has to be over the other sole first.
+    bool lifts(int foot) {
+        if (!self.down[foot] || !self.down[1 - foot]) { return false; }
+        List<FootingSpot> other = footing_corners(self.soles[1 - foot]);
+        if (footing_outside(other, self.from_x, self.from_z) > 2000) { return false; }
+        self.down[foot] = false;
+        self.walk_round();
+        return true;
+    }
+    // So much time goes by with the ground pushing from (x, z), mm x 1000, or from the nearest place there is a sole. Gives how far off that was, mm.
+    int pushes_from(int x, int z, int ms) {
+        if (ms < 1) { return 0; }
+        if (ms > 20) { ms = 20; }
+        FootingSpot at = footing_nearest(self.edge, x, z);
+        self.from_x = at.x;
+        self.from_z = at.z;
+        int ax = (self.x - at.x) * FOOTING_GRAVITY / self.high;
+        int az = (self.z - at.z) * FOOTING_GRAVITY / self.high;
+        int most = self.grip * FOOTING_GRAVITY;
+        int hard = footing_root(ax * ax + az * az);
+        self.slips = hard > most;
+        if (self.slips) {
+            ax = ax * most / hard;
+            az = az * most / hard;
+        }
+        ax -= self.gains_x * 1000;
+        az -= self.gains_z * 1000;
+        self.vx += ax * ms / 1000;
+        self.vz += az * ms / 1000;
+        self.x += self.vx * ms / 1000;
+        self.z += self.vz * ms / 1000;
+        return footing_root((x - at.x) * (x - at.x) + (z - at.z) * (z - at.z)) / 1000;
+    }
+    // How far past their feet they are being carried, mm. Under 0: still over them, by so much.
+    int over_by() { return footing_outside(self.edge, self.carried_across(), self.carried_ahead()) / 1000; }
+    // The same, once one foot has come up.
+    int over_by_on(int foot) {
+        return footing_outside(footing_corners(self.soles[foot]), self.carried_across(), self.carried_ahead()) / 1000;
+    }
+    // Whether that foot could come up now.
+    bool light_on(int foot) {
+        return self.down[foot] && self.down[1 - foot] && footing_outside(footing_corners(self.soles[1 - foot]), self.from_x, self.from_z) <= 2000;
+    }
+    // Newton-milliseconds, from outside: a hand, a shoulder, a wave, or the engine's own blow. At most a big man at a run.
+    void shoved(int left, int on) {
+        self.vx += footing_most(left, 400000) * 1000000 / self.grams;
+        self.vz += footing_most(on, 400000) * 1000000 / self.grams;
+    }
+    // What they stand on speeds up, slows or turns, mm/s2, until this is said again. Everything here is measured from it.
+    void ground_gains(int left, int on) {
+        self.gains_x = footing_most(left, 20000);
+        self.gains_z = footing_most(on, 20000);
+    }
+    // They have come on to other ground: a wet floor is about 250, a dry one 700.
+    void grips(int thousandths) {
+        self.grip = thousandths;
+        if (self.grip < 20) { self.grip = 20; }
+        if (self.grip > 1500) { self.grip = 1500; }
+    }
+
+    // The line round every sole that is down.
+    void walk_round() {
+        List<FootingSpot> all = new List<FootingSpot>();
+        for (int s = 0; s < 2; s += 1) {
+            if (!self.down[s]) { continue; }
+            List<FootingSpot> four = footing_corners(self.soles[s]);
+            for (int i = 0; i < 4; i += 1) { all.push(four[i]); }
+        }
+        if (all.len() < 5) {
+            self.edge = all;
+            return;
+        }
+        int first = 0;
+        for (int i = 1; i < all.len(); i += 1) {
+            if (all[i].x < all[first].x || (all[i].x == all[first].x && all[i].z < all[first].z)) { first = i; }
+        }
+        List<FootingSpot> round = new List<FootingSpot>();
+        int at = first;
+        for (int turn = 0; turn < all.len(); turn += 1) {
+            round.push(all[at]);
+            int next = 0;
+            if (next == at) { next = 1; }
+            for (int i = 0; i < all.len(); i += 1) {
+                if (i == at) { continue; }
+                int over = (all[next].x - all[at].x) * (all[i].z - all[at].z) - (all[next].z - all[at].z) * (all[i].x - all[at].x);
+                if (over < 0) { next = i; }
+            }
+            at = next;
+            if (at == first) { break; }
+        }
+        self.edge = round;
+    }
+}
+
+// The four corners of a sole, anticlockwise, thousandths of a mm.
+List<FootingSpot> footing_corners(SolePlace s) {
+    int x = s.toe_x - s.heel_x;
+    int z = s.toe_z - s.heel_z;
+    int long = footing_root((x * x + z * z) * 1000000);
+    if (long < 1) { long = 1; }
+    int left_x = z * s.half_wide * 1000000 / long;
+    int left_z = 0 - x * s.half_wide * 1000000 / long;
+    List<FootingSpot> l = new List<FootingSpot>();
+    l.push(new FootingSpot{x: s.heel_x * 1000 + left_x, z: s.heel_z * 1000 + left_z});
+    l.push(new FootingSpot{x: s.toe_x * 1000 + left_x, z: s.toe_z * 1000 + left_z});
+    l.push(new FootingSpot{x: s.toe_x * 1000 - left_x, z: s.toe_z * 1000 - left_z});
+    l.push(new FootingSpot{x: s.heel_x * 1000 - left_x, z: s.heel_z * 1000 - left_z});
+    return l;
+}
+// How far outside a line that goes round anticlockwise a place is, thousandths of a mm; less than nothing inside it.
+int footing_outside(List<FootingSpot> l, int x, int z) {
+    int far = 0 - (1 << 40);
+    for (int i = 0; i < l.len(); i += 1) {
+        FootingSpot a = l[i];
+        FootingSpot b = l[(i + 1) % l.len()];
+        int ex = b.x - a.x;
+        int ez = b.z - a.z;
+        int long = footing_root(ex * ex + ez * ez);
+        if (long == 0) { continue; }
+        int off = (ez * (x - a.x) - ex * (z - a.z)) / long;
+        if (off > far) { far = off; }
+    }
+    return far;
+}
+// A place, if it is within that line, or the nearest that is.
+FootingSpot footing_nearest(List<FootingSpot> l, int x, int z) {
+    FootingSpot here = new FootingSpot{x: x, z: z};
+    if (l.len() == 0 || footing_outside(l, x, z) <= 0) { return here; }
+    int least = 1 << 60;
+    for (int i = 0; i < l.len(); i += 1) {
+        FootingSpot a = l[i];
+        FootingSpot b = l[(i + 1) % l.len()];
+        int ex = (b.x - a.x) / 100;
+        int ez = (b.z - a.z) / 100;
+        int all = ex * ex + ez * ez;
+        if (all == 0) { continue; }
+        int part = (ex * ((x - a.x) / 100) + ez * ((z - a.z) / 100)) * 1024 / all;
+        if (part < 0) { part = 0; }
+        if (part > 1024) { part = 1024; }
+        int px = a.x + (b.x - a.x) * part / 1024;
+        int pz = a.z + (b.z - a.z) * part / 1024;
+        int far = ((x - px) / 100) * ((x - px) / 100) + ((z - pz) / 100) * ((z - pz) / 100);
+        if (far < least) {
+            least = far;
+            here = new FootingSpot{x: px, z: pz};
+        }
+    }
+    return here;
+}
+
+// Somebody standing on two soles, still, with their weight half-way between the middles of them. Height 300 to 1500 mm; 20 to 400 kg.
+export Upright upright(int high, int grams, int grip, SolePlace left, SolePlace right) {
+    if (high < 300) { high = 300; }
+    if (high > 1500) { high = 1500; }
+    if (grams < 20000) { grams = 20000; }
+    if (grams > 400000) { grams = 400000; }
+    int x = (left.heel_x + left.toe_x + right.heel_x + right.toe_x) * 250;
+    int z = (left.heel_z + left.toe_z + right.heel_z + right.toe_z) * 250;
+    Upright u = new Upright{x: x, z: z, vx: 0, vz: 0, from_x: x, from_z: z, high: high, grams: grams, grip: 700, gains_x: 0, gains_z: 0,
+        soles: new List<SolePlace>(), down: new List<bool>(2, true), edge: new List<FootingSpot>(), slips: false};
+    u.soles.push(left);
+    u.soles.push(right);
+    u.grips(grip);
+    u.walk_round();
+    return u;
+}
