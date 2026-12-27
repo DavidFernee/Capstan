@@ -357,12 +357,13 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | A wrist straight, and bent four ways, a man and a woman | The forearm above it thickens by no more than 4 mm. Before, a hand bent back pushed a ball out of the front |
 | Skin of arm, wrist and hand together | No gap, and under 3 percent of it twice |
 
-`programs/fat_checks` has 19 on fat:
+`programs/fat_checks` has 22 on fat:
 
 | What | Result |
 |---|---|
 | Eight people of 51 to 128 kg, not athletes | Waist, hip, thigh and calf within 9 percent, and arm within 10, of the average person of that sex, age, height and weight. Before, a heavy waist was up to 25 cm too big and a heavy calf 6 to 8 cm too thin |
-| A man and a woman of one height and weight | His waist is 0.94 of his hips, hers 0.81 of hers |
+| A man and a woman of one height and weight | His waist is 0.94 of his hips, hers 0.84 of hers |
+| The hips of three full women, 77 to 108 kg | Widest 20 to 40 mm below the hip joints, and nowhere widening by more than 8 mm in 20. Before, they widened by 17 mm in 20 just below the waist and stood out in a shelf. How low the widest place lies is set by eye |
 | Somebody standing still | Nothing sways, and what hangs is where it was put |
 | At a jog | The pull a belly feels changes by four tenths of the ground's; three seconds later nothing is left of it. A woman's chest, in a bra, feels a third of what a bare man's does |
 | 25 pictures a second or 50 | The same sway, to 3 percent |
@@ -429,7 +430,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,626 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,629 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -438,7 +439,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
 - **Breath.** Ribs move as one and not each on its own joint. How far each part of the trunk goes was fitted to girths and volumes, not to a scan. How fast air can be drawn in is by eye, talking and sniffing are not made, and nostrils and throat do not move.
 - **Footballers.** Their girths come from one Italian study and their heights and weights from one Australian club; how fat and muscle spread between players is our estimate. No photograph or film of real players was used.
-- **Fat and muscle.** Very heavy people's hips come out 5 percent too wide, and calves of slight people 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
+- **Fat and muscle.** Very heavy men's hips come out 4 to 7 percent too big round, and the waists of heavy people of either sex 4 to 8 percent. Calves of slight people come out 5 to 7 percent too thin. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People carried by their bones bulge and sway. Muscles answer to how hard they pull only if a program says how hard, and how much more they then stand out is set by eye.
 - **Layers.** Fat under the skin adds up to less than people of that weight usually carry, partly because skin itself is not counted and partly because places between those measured are our estimate. Muscles are uppermost ones only. On arms and legs they are held to the order ordinary anatomy gives, as we know it and not from a scan or an atlas; on the trunk they are laid by eye. The picture of the belly cut across shows bowels and spine as plain shapes. Photographed people do not use the layers yet, beyond the waist.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
