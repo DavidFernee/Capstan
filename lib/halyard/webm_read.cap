@@ -73,7 +73,7 @@ const int WEBM_CHAPTERS = 0x1043A770;
 //! always 0 <= ticks, ticks <= 4398046511104, 0 <= cluster_ticks, cluster_ticks <= 4398046511104
 //! always 0 <= width, width <= 16384, 0 <= height, height <= 16384, 0 <= index_end, index_end <= 1048576
 //! always 0 <= time, time <= 4611686018427387903, 0 <= discard, discard <= 72057594037927935
-//! always 0 <= answer, answer <= 4, 0 <= index_at, index_at <= 1125899906842624
+//! always 0 <= answer, answer <= 4, 0 <= index_at, index_at <= 1125899906842624, 0 <= codec, codec <= 3
 export opaque struct WebM {
     ByteBuffer pool;            // the bytes from `from` to `to` have arrived and are not used
     ByteInt from;
@@ -101,6 +101,8 @@ export opaque struct WebM {
     ByteInt sound_track;
     ByteInt width;
     ByteInt height;
+    ByteInt codec;              // how the pictures are packed: 1 for VP9, 3 for AV1, 0 before that is known
+    Bytes picture_head;         // what the pictures' decoder has to know first
     Bytes sound_head;           // what the sound's decoder has to know first
     ByteBuffer index;
     ByteInt index_end;          // how much of it there is
@@ -111,7 +113,7 @@ export opaque struct WebM {
 }
 
 export WebM webm_open() {
-    return new WebM{pool: byte_buffer(0), from: 0, to: 0, place: 0, skip: 0, ended: false, wrong: "", answer: 0, id: 0, size: 0, named: false, in_segment: false, in_cluster: false, landing: false, segment_at: 0, segment_end: 0, cluster_end: 0, cluster_ticks: 0, tick: 1000000, ticks: 0, ready: false, locked: false, picture_track: 0, sound_track: 0, width: 0, height: 0, sound_head: bytes(""), index: byte_buffer(0), index_end: 0, index_at: 0, packet: bytes(""), time: 0, discard: 0};
+    return new WebM{pool: byte_buffer(0), from: 0, to: 0, place: 0, skip: 0, ended: false, wrong: "", answer: 0, id: 0, size: 0, named: false, in_segment: false, in_cluster: false, landing: false, segment_at: 0, segment_end: 0, cluster_end: 0, cluster_ticks: 0, tick: 1000000, ticks: 0, ready: false, locked: false, picture_track: 0, sound_track: 0, width: 0, height: 0, codec: 0, picture_head: bytes(""), sound_head: bytes(""), index: byte_buffer(0), index_end: 0, index_at: 0, packet: bytes(""), time: 0, discard: 0};
 }
 
 // ---- bytes coming in -----------------------------------------------------------------
@@ -539,10 +541,12 @@ Tainted bool webm_track(WebM w, ByteInt at, ByteInt end) {
         if (w.id == WEBM_VIDEO) { video_from = body; video_end = body + w.size; }
         at = body + w.size;
     }
-    if (number < 1 || number == WEBM_UNKNOWN || codec < 1 || codec != kind) { return true; }
+    if (number < 1 || number == WEBM_UNKNOWN || codec < 1 || (codec == 2 && kind != 2) || (codec != 2 && kind != 1)) { return true; }
     if (packed) { w.locked = true; return true; }
-    if (codec == 1 && w.picture_track == 0) {
+    if (codec != 2 && w.picture_track == 0) {
         if (!webm_video(w, video_from, video_end)) { return false; }
+        w.codec = codec;
+        if (head_size <= 4096) { w.picture_head = webm_copy(w.pool, head_at, head_size); }
         w.picture_track = number;
     }
     if (codec == 2 && w.sound_track == 0 && number != w.picture_track && head_size <= 4096) {
@@ -552,11 +556,13 @@ Tainted bool webm_track(WebM w, ByteInt at, ByteInt end) {
     return true;
 }
 
-// 1 for VP9, 2 for Opus, which are also the numbers for picture and sound, and 0 for anything else.
+// 1 for VP9, 2 for Opus, 3 for AV1, and 0 for anything else.
+//! gives 0 <= result, result <= 3
 //! needs 0 <= at, at <= 16777216, 0 <= n, n <= 16777216
 ByteInt webm_codec(ByteBuffer b, ByteInt at, ByteInt n) {
     if (webm_says(b, at, n, "V_VP9")) { return 1; }
     if (webm_says(b, at, n, "A_OPUS")) { return 2; }
+    if (webm_says(b, at, n, "V_AV1")) { return 3; }
     return 0;
 }
 
@@ -688,6 +694,13 @@ export ByteInt webm_time(WebM w) { return w.time; }
 
 // How much sound to leave out at its end, in nanoseconds.
 export ByteInt webm_discard(WebM w) { return w.discard; }
+
+// How the pictures are packed: 1 for VP9, 3 for AV1, and 0 if that is not known yet.
+//! gives 0 <= result, result <= 3
+export ByteInt webm_picture_codec(WebM w) { return w.codec; }
+
+// What the decoder of the pictures has to know first.
+export Bytes webm_picture_head(WebM w) { return w.picture_head; }
 
 // What the decoder of the sound has to know first.
 export Bytes webm_sound_head(WebM w) { return w.sound_head; }

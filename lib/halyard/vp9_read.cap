@@ -13,9 +13,9 @@ import "vp9_bits.cap";
 import "vp9_head.cap";
 import "vp9_block.cap";
 import "vp9_smooth.cap";
+import "film_colour.cap";
 
 const int VP9_MOST_ROOM = 16777216;     // samples of brightness in a picture's room
-const int VP9_LARGE_HEIGHT = 720;       // from this on, colours are most often made as for high definition
 const int VP9_PICTURES = 9;             // one for each place that keeps one, and the one being made
 
 // Makes room for pictures of this size. Those that are kept move to where they belong in the larger room.
@@ -31,7 +31,7 @@ string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
     ByteInt all = wide * high;
     if (all > VP9_MOST_ROOM) { return "too_large"; }
     ByteInt need = (all + (all >>> 1)) * VP9_PICTURES;
-    vp9_grow(d.frames, need);
+    video_grow(d.frames, need);
     ByteInt old = old_wide * old_high;
     // From the last sample to the first, so that none is written over before it has moved.
     //! keeps 0 <= i, i <= 9
@@ -46,14 +46,6 @@ string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
     d.wide_room = wide;
     d.high_room = high;
     return "";
-}
-
-// Makes a buffer n bytes long, if it is shorter.
-//! needs n <= 1073741824
-void vp9_grow(ByteBuffer b, ByteInt n) {
-    ByteInt start = b.len();
-    //! keeps b.len() == i
-    for (ByteInt i = start; i < n; i += 1) { b.push(0); }
 }
 
 // Moves `high` rows of `wide` samples on in the buffer, to rows that are at least as long.
@@ -89,8 +81,8 @@ void vp9_settle(Vp9 d) {
     if (!same) {
         ByteInt squares = d.head.cols * d.head.rows;
         if (d.cells < squares && squares <= 4194304) { d.cells = squares; }
-        vp9_grow(d.squares, d.cells * 96);
-        vp9_grow(d.maps, d.cells * 2);
+        video_grow(d.squares, d.cells * 96);
+        video_grow(d.maps, d.cells * 2);
         video_fill(d.squares, 0, d.cells * 96, 0);
         video_fill(d.maps, 0, d.cells * 2, 0);
         d.squares_now = 0;
@@ -190,9 +182,7 @@ export opaque struct Vp9Film {
 
 // A film of which nothing has been read yet.
 export Vp9Film vp9_film() {
-    ByteBuffer parts = byte_buffer(0);
-    video_add_wide(parts, "409 100 208 516 459 55 136 541 430 48 167 548 359 88 183 454 403 48 120 475 377 42 146 482");
-    return new Vp9Film{tile: vp9_tile(), parts: parts, picture: 0, width: 0, height: 0};
+    return new Vp9Film{tile: vp9_tile(), parts: colour_parts(), picture: 0, width: 0, height: 0};
 }
 
 string vp9_show_again(Vp9Film film) {
@@ -305,115 +295,17 @@ export ByteInt vp9_film_width(Vp9Film film) { return film.width; }
 //! gives 0 <= result, result <= 16384
 export ByteInt vp9_film_height(Vp9Film film) { return film.height; }
 
-// How much of each colour difference goes into red, green (twice) and blue, in units of 1/256.
-//! needs 0 <= way, way <= 3
-//! gives 0 <= result, result <= 1023
-ByteInt vp9_colour_part(ByteBuffer parts, ByteInt colours, Tainted bool full, int way) {
-    int at = way;
-    if (colours == 2 || colours == 4) { at += 4; }
-    if (colours == 5) { at += 8; }
-    if (full) { at += 12; }
-    return video_wide(parts, at) & 1023;
-}
-
 // Writes the picture to show into `out`, which is made longer if it has to be: red, green, blue and 255 for
 // each sample, row by row. Nothing is written if there is none.
-export void vp9_film_rgba(Vp9Film film, ByteBuffer out) { vp9_colour_all(film, out, false); }
+export void vp9_film_rgba(Vp9Film film, ByteBuffer out) { vp9_colour(film, out, false); }
 
 // The same at half the width and half the height, each rounded up. It takes about a third of the time.
-export void vp9_film_rgba_half(Vp9Film film, ByteBuffer out) { vp9_colour_all(film, out, true); }
+export void vp9_film_rgba_half(Vp9Film film, ByteBuffer out) { vp9_colour(film, out, true); }
 
-void vp9_colour_all(Vp9Film film, ByteBuffer out, bool half) {
+void vp9_colour(Vp9Film film, ByteBuffer out, bool half) {
     Vp9 d = film.tile.d;
-    ByteInt width = film.width;
-    ByteInt height = film.height;
-    ByteInt wide = d.wide_room;
-    ByteInt all = wide * d.high_room;
-    if (width * height > VP9_MOST_PIXELS) { return; }
-    ByteInt base = film.picture * (all + (all >>> 1));
-    // A film that does not say how its colours were made is taken to follow the habit for its size.
-    ByteInt colours = d.head.colours;
-    if (colours == 0 && height >= VP9_LARGE_HEIGHT) { colours = 2; }
-    Tainted bool full = d.head.full;
-    ByteInt red = vp9_colour_part(film.parts, colours, full, 0);
-    ByteInt green = vp9_colour_part(film.parts, colours, full, 1);
-    ByteInt green_more = vp9_colour_part(film.parts, colours, full, 2);
-    ByteInt blue = vp9_colour_part(film.parts, colours, full, 3);
-    int times = 298;
-    int least = 16;
-    if (full) { times = 256; least = 0; }
-    int more = 128 - least * times;
-    if (half) {
-        width = (width + 1) >>> 1;
-        height = (height + 1) >>> 1;
-        vp9_grow(out, width * height * 4);
-        for (ByteInt y = 0; y < height; y += 1) {
-            vp9_half_row(d.frames, out, base + y * 2 * wide, wide, base + all + y * (wide >>> 1), all >>> 2, y * width * 4, width, times, more, red, green, green_more, blue);
-        }
-        return;
-    }
-    vp9_grow(out, width * height * 4);
-    for (ByteInt y = 0; y < height; y += 1) {
-        vp9_colour_row(d.frames, out, base + y * wide, base + all + (y >>> 1) * (wide >>> 1), all >>> 2, y * width * 4, width, times, more, red, green, green_more, blue);
-    }
-}
-
-// Writes one row at half the size: each dot is four samples that share their colour differences.
-//! needs 0 <= line, line <= 1099511627776, 0 <= wide, wide <= 16384, 0 <= colour, colour <= 1099511627776, 0 <= apart, apart <= 1073741824, 0 <= to, to <= 1099511627776, 0 <= width, width <= 16384
-//! needs 256 <= times, times <= 298, -4640 <= more, more <= 128, 0 <= red, red <= 1023, 0 <= green, green <= 1023, 0 <= green_more, green_more <= 1023, 0 <= blue, blue <= 1023
-void vp9_half_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt wide, ByteInt colour, ByteInt apart, ByteInt to, ByteInt width, int times, int more, ByteInt red, ByteInt green, ByteInt green_more, ByteInt blue) {
-    ByteInt cr = red & 1023;
-    ByteInt cg = green & 1023;
-    ByteInt cm = green_more & 1023;
-    ByteInt cb = blue & 1023;
-    for (int i = 0; i < 8192 && i < width; i += 1) {
-        ByteInt b = (video_at(frames, colour + i) & 255) - 128;
-        ByteInt r = (video_at(frames, colour + apart + i) & 255) - 128;
-        ByteInt above = (video_at(frames, line + i * 2) & 255) + (video_at(frames, line + i * 2 + 1) & 255);
-        ByteInt below = (video_at(frames, line + wide + i * 2) & 255) + (video_at(frames, line + wide + i * 2 + 1) & 255);
-        ByteInt v = ((above + below) * times) >> 2;
-        vp9_dot(out, to + i * 4, (v + cr * r + more) >> 8, (v + more - cg * b - cm * r) >> 8, (v + cb * b + more) >> 8);
-    }
-}
-
-// Writes one row. Two samples that follow each other share the same two colour differences.
-//! needs 0 <= line, line <= 1099511627776, 0 <= colour, colour <= 1099511627776, 0 <= apart, apart <= 1073741824, 0 <= to, to <= 1099511627776, 0 <= width, width <= 16384
-//! needs 256 <= times, times <= 298, -4640 <= more, more <= 128, 0 <= red, red <= 1023, 0 <= green, green <= 1023, 0 <= green_more, green_more <= 1023, 0 <= blue, blue <= 1023
-void vp9_colour_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt colour, ByteInt apart, ByteInt to, ByteInt width, int times, int more, ByteInt red, ByteInt green, ByteInt green_more, ByteInt blue) {
-    ByteInt cr = red & 1023;
-    ByteInt cg = green & 1023;
-    ByteInt cm = green_more & 1023;
-    ByteInt cb = blue & 1023;
-    for (int i = 0; i < 8192 && i * 2 < width; i += 1) {
-        ByteInt b = (video_at(frames, colour + i) & 255) - 128;
-        ByteInt r = (video_at(frames, colour + apart + i) & 255) - 128;
-        ByteInt in_red = cr * r + more;
-        ByteInt in_green = more - cg * b - cm * r;
-        ByteInt in_blue = cb * b + more;
-        ByteInt v = (video_at(frames, line + i * 2) & 255) * times;
-        ByteInt at = to + i * 8;
-        vp9_dot(out, at, (v + in_red) >> 8, (v + in_green) >> 8, (v + in_blue) >> 8);
-        if (i * 2 + 1 < width) {
-            v = (video_at(frames, line + i * 2 + 1) & 255) * times;
-            vp9_dot(out, at + 4, (v + in_red) >> 8, (v + in_green) >> 8, (v + in_blue) >> 8);
-        }
-    }
-}
-
-// Writes one dot, each colour as near as a byte can be.
-void vp9_dot(ByteBuffer out, ByteInt at, ByteInt red, ByteInt green, ByteInt blue) {
-    if (at < 0 || at > out.len() - 4) { return; }
-    out.set(at, vp9_near(red));
-    out.set(at + 1, vp9_near(green));
-    out.set(at + 2, vp9_near(blue));
-    out.set(at + 3, 255);
-}
-
-//! gives 0 <= result, result <= 255
-ByteInt vp9_near(ByteInt v) {
-    if (v < 0) { return 0; }
-    if (v > 255) { return 255; }
-    return v & 255;
+    ByteInt all = d.wide_room * d.high_room;
+    colour_picture(film.parts, d.frames, out, film.picture * (all + (all >>> 1)), all, d.wide_room, film.width, film.height, d.head.colours, d.head.full, half);
 }
 
 // ---- tests ----------------------------------------------------------------------------

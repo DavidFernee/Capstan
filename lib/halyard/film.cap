@@ -1,4 +1,4 @@
-// Halyard: plays a WebM film with VP9 pictures and Opus sound as its bytes arrive.
+// Halyard: plays a WebM film with VP9 or AV1 pictures and Opus sound as its bytes arrive.
 //
 // Open a film, and then again and again ask film_next. It does the work of one packet at most, and answers
 //   FILM_PICTURE  there is a picture: film_rgba writes it, and film_time says when to show it;
@@ -21,6 +21,7 @@ import "picture.cap";
 import "inflate.cap";
 import "video.cap";
 import "vp9_read.cap";
+import "av1_read.cap";
 import "webm_read.cap";
 import "opus_read.cap";
 
@@ -33,6 +34,7 @@ export const int FILM_SOUND = 5;
 
 const int FILM_LATE = 480;                      // sound this near to where the last ended goes straight on, 10 ms
 const int FILM_SETTLE = 3840;                   // how much sound to leave out after a skip, 80 ms (RFC 7845)
+const int FILM_NEWER = 3;                       // what webm_picture_codec answers for AV1
 const int FILM_FAR = 288230376151711744;
 
 //! always 0 <= time, time <= 4611686018427387903, 0 <= sound_from, sound_from <= 5760, 0 <= sound_to, sound_to <= 5760
@@ -40,6 +42,9 @@ const int FILM_FAR = 288230376151711744;
 export opaque struct Film {
     WebM web;
     Vp9Film pictures;
+    Av1Film newer;              // for a film whose pictures are AV1
+    Tainted bool is_newer;      // whether they are
+    Tainted bool told;          // whether its decoder has been told what holds for the whole film
     ByteInt time;
     string wrong;
     Tainted bool landing;       // whether pictures are left out until one that needs no others
@@ -55,7 +60,7 @@ export opaque struct Film {
     ByteInt quiet_to;           // nothing before this is heard
 }
 
-export Film film_open() { return new Film{web: webm_open(), pictures: vp9_film(), time: 0, wrong: "", landing: true, sound: opus_open(), sounding: false, settling: true, skipped: false,
+export Film film_open() { return new Film{web: webm_open(), pictures: vp9_film(), newer: av1_film(), is_newer: false, told: false, time: 0, wrong: "", landing: true, sound: opus_open(), sounding: false, settling: true, skipped: false,
         sound_wrong: "", sound_from: 0, sound_to: 0, sound_place: 0, sound_next: 0, quiet_to: 0}; }
 
 // Takes the file's next bytes. The answer is false, and nothing is taken, for more than 8 MiB at once or if
@@ -78,17 +83,20 @@ export ByteInt film_next(Film film) {
         return FILM_WRONG;
     }
     Bytes packet = webm_packet(film.web);
+    film.is_newer = webm_picture_codec(film.web) == FILM_NEWER;
+    if (film.is_newer && !film.told) { film_tell(film); }
     if (film.landing) {
-        if (!film_stands_alone(packet)) { return FILM_AGAIN; }
+        if (!film_stands_alone(film, packet)) { return FILM_AGAIN; }
         film.landing = false;
     }
-    string why = vp9_packet(film.pictures, packet);
+    string why = "";
+    if (film.is_newer) { why = av1_packet(film.newer, packet); } else { why = vp9_packet(film.pictures, packet); }
     if (why != "") {
         film.wrong = why;
         return FILM_WRONG;
     }
     film.time = webm_time(film.web);
-    if (vp9_film_width(film.pictures) < 1) { return FILM_AGAIN; }
+    if (film_width(film) < 1) { return FILM_AGAIN; }
     return FILM_PICTURE;
 }
 
@@ -127,8 +135,17 @@ ByteInt film_hear(Film film) {
     return FILM_SOUND;
 }
 
+// Hands over what the file says of the whole film, which its pictures need not repeat. It follows four bytes that
+// say the same again in short. If something is wrong with it, the first picture says so.
+void film_tell(Film film) {
+    film.told = true;
+    Bytes head = webm_picture_head(film.web);
+    if (head.len() > 4) { av1_packet(film.newer, head.slice(4, head.len())); }
+}
+
 // Whether a packet begins with a picture that needs no others.
-Tainted bool film_stands_alone(Bytes packet) {
+Tainted bool film_stands_alone(Film film, Bytes packet) {
+    if (film.is_newer) { return av1_stands_alone(film.newer, packet); }
     if (packet.len() < 1) { return false; }
     return (packet.at(0) & 0xFC) == 0x80;
 }
@@ -144,18 +161,28 @@ export string film_why(Film film) { return film.wrong; }
 
 // The size of the picture there is, or 0 for none. It may change during a film.
 //! gives 0 <= result, result <= 16384
-export ByteInt film_width(Film film) { return vp9_film_width(film.pictures); }
+export ByteInt film_width(Film film) {
+    if (film.is_newer) { return av1_film_width(film.newer); }
+    return vp9_film_width(film.pictures);
+}
 
 //! gives 0 <= result, result <= 16384
-export ByteInt film_height(Film film) { return vp9_film_height(film.pictures); }
+export ByteInt film_height(Film film) {
+    if (film.is_newer) { return av1_film_height(film.newer); }
+    return vp9_film_height(film.pictures);
+}
 
 // Writes the picture into `out`, which is made longer if it has to be: red, green, blue and 255 for each dot,
 // row by row. The same buffer can be used for every picture.
-export void film_rgba(Film film, ByteBuffer out) { vp9_film_rgba(film.pictures, out); }
+export void film_rgba(Film film, ByteBuffer out) {
+    if (film.is_newer) { av1_film_rgba(film.newer, out); } else { vp9_film_rgba(film.pictures, out); }
+}
 
 // The same picture at half the width and half the height, each rounded up, in about a third of the time: for a
 // machine that is too slow for all of it, or a small screen.
-export void film_rgba_half(Film film, ByteBuffer out) { vp9_film_rgba_half(film.pictures, out); }
+export void film_rgba_half(Film film, ByteBuffer out) {
+    if (film.is_newer) { av1_film_rgba_half(film.newer, out); } else { vp9_film_rgba_half(film.pictures, out); }
+}
 
 // When to show it, in millionths of a second from the beginning.
 //! gives 0 <= result, result <= 4611686018427387903
@@ -436,4 +463,57 @@ test "a picture at half its size is the average of every four dots" {
         }
     }
     assert(looked > 1000);
+}
+
+// An invented film whose pictures are AV1, written by an independent program.
+List<string> film_test_newer_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810242858102185380670100000000000c2d114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81d84dbb8c53ab841254c36753ac8203104dbb8c53ab841c53bb6b53ac8203");
+    v.push("96ec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966b22ad7b1830f42");
+    v.push("404d808d4c61766636302e31362e31303157418d4c61766636302e31362e313031448988408e0000000000001654ae6b4232ae0100000000000229d7810173c58859d143ff2b2b2bb89c810022b59c83756e648881008685565f41563183810123e3838407270e00e089b08140ba");
+    v.push("81309a810263a29081000c000a0a00000002aff79b5f3008ec01000000000001d50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001254c36740807373a063c08067c89a45a387454e434f44455244878d4c61766636302e31362e3130317373da63c08b63");
+    v.push("c58859d143ff2b2b2bb867c8a545a387454e434f4445524487984c61766336302e33312e313032206c6962616f6d2d61763167c8a145a3884455524154494f4e44879330303a30303a30302e393630303030303030001c53bb6ba3bb8fb38100b78af78101f182045ef08103bb90");
+    v.push("b38201e0b78af78101f18207f3f08104ec010000000000009700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001f43b675438fe78100a341a6810000800a0a00000002aff79b5f30083293031000ab00bae4302408aa24c122");
+    v.push("b2889cd4a8e175902c1890b128aa968d037f39300150088a2c6639d283b6bc21bc386342c1a358a376b97788788ab68add7c948492256491d30319fc6758059bf40cbe13e79a54255b712dac9ef946d815221d56b9f66980d597edaa36999e5a1125a0319ab445da8b186d3c5069");
+    v.push("c465a0d39a149edf997069ef6e7170faf2cb32823dfc72ccb5ed202c36f3354b084113f3b410354e8d52591de7d8a38dbd29d30b865535b7861b15b86a7c0aa061438336a5a9c6ecdf45dab5d1101acd766bff9b9756cb7e8bca0052ed18b2523a07feee9fa0e344b9e217365fc7");
+    v.push("502c4341d6c5b52479ca3042ff08286a1ba5f4eef2c76d253465807e651c3a70ddbac36f70b663adc01ea1028b3fccba02ec75c09fdc96170122f13172e3e3d76f3521a231efd7394b60a287fa80bb5fdffff8cdd5142a56023016e14d026eaee83c297c66ca67c3f378e21f9315");
+    v.push("af2defc62ee4be30e21d462130673186132842f4fd14e0ae63ada3a5993b52d4d2c14bda256a141003990d08340fbd48fd81715ea1ed6640b865339ca3cf81007800324930038080000006cb80baf030284822b5006468b5c49bd327c59d50955f34aeff114674883bb6d93a8a47");
+    v.push("694fda52d0bab211f6b132c78cd624d83fd5dae24a293cdd9bd7202041820aa340cb8100f00032c4013004c100020046a800e39030240008a100d6f08a75e57cafafe1dbfe4de6704ce07abf5983dd5542de56b15175a9ee67dbf0a0784ffd695e4a3a0bbcef24080a2ba555bbca");
+    v.push("135037b96aee1ce1fb59ef497a042922ae6a8ea4c90833cac239afa95ff64f836128da25f7bdcd17fd3b6e64c3354f8da109b7104f08b27032f8c255dc58232708bda1a826e0e58ec52ef52021c93a639b48007aef12c672b9d600f01dd408eda47f2a424cf7acc348cd270249aa");
+    v.push("09a222e3c26fac5100dc6179d6bda059c2a340c18101680032ba013006c204040046a80092483024080a250098d827944cc0b5a1448884b32215fb5ae66ffc6dc4e9562408e6deced5a2a883e750e54025b4128b404b94a95092c426107a5e02564ff80157fc84c9ec761395be27");
+    v.push("7ed9ca373b93797d98889f2e789b74863a69a3e21fa8bcb44e4ed4873725947dee4df3b58a65c2249f3c468ba9852d9aed0b5af52ba6e627c08e5768fc7a91efb839d0014057130043eeaf9ce0d23c33fa88968a422f827efb71ab23f73dd7e3ba3c12c7fd00b01f43b6754434e7");
+    v.push("8201e0a34281810000800a0a00000002aff79b5f300832ee0410009280e3810c20082224801f69709ea61d9394f7af5a47d5e2277b986dd6d76c4baf6a7f686ffc05634d7a0e987d9e6d6bdf7e560852a069c82edf737fa47961eb5c980d2cc2b9b5ff1a7588146b10844f559c9c");
+    v.push("760a679815ff591bd1977e2113223b3b4fc52174424b37caae87039cb7cf9e9c473280e680efd5f26b86d7fe01b653f5c4db390f1e8e16b8de039927bcaa87e4f7e8f355ac845d60b886d98610b67f5ad0beace2add8c3d09af0aa9a8458ec91d966731ae2911c883496efede050");
+    v.push("04ecbb0d336d935af5aef0ee48fdfce167213e3281b6858f8f74950330e82e66172f81adb85b6dc0d1646cf9ab6a22d8fe83cb7f2744c19dd789e322595603af7922e7fedad8d54cbe323ee311ab28f772c42b7453cc06d233e6e661a77f8f10f4f5b2801b3ae4599b3f9d75c500");
+    v.push("1b0167dfc171bb74cb8494a6737583aaca4c397f9985d1d77e1fec5b676bc3399fcdd109272e48044bfef53d675b48ef4ed78c1f1456d0b394b7f36c11c20c757a0d6492c2e77494bf7b9dafb10a3cd8afdb3046d9e6d418390d1299d8f05dda368a8a39c2a93ad2d2cdd0945acf");
+    v.push("af6a2be19b2739fcb623b8dcab569d82d2dbe3c957656ecf5b86611c5b14fb61548147744ef7ce7b5bd8815a0df09fba058a9000bde1f1f09ebfc9a9966787e630ce55e92bbc9f0c846f944b6a11c317eb66ec8d1a003ed24a00fee94c7c121564dccce63ffaa1e419c1e984f0a7");
+    v.push("0618912f5c1e4e5b2851399212525799d9a3ff6393decc01ae1d85543a112ec8cf096b158c39622c270b73e0db664ff3f5fb06eb7ab704df25f8b4bada856b959692be8254095bb479a36cb3a6e9e478a462d0dd8d9b74b07be4ba3c4ff5cb9c3ea3c081007800323a3003808000");
+    v.push("0006cb811c67242840800800e1ae8e5f54c307398adc2ff0e5d77a6eda20165c091bccc4d6ad3846a5aa9f9dd4ff0b9ca1e15e474ba340d18100f00032ca013004c100020046a800db693c24002aa500da6b159c36384e22f0a71081d4a854d387970643449eaf330df84f63e82c");
+    v.push("4180a42d1da6366a0ccda5a6c21b2dbaf2f634d0016e9ba8b4f2e8e46701498f0f5e64e28e0eb0cff6b8c3cd6c9b8dcda36814555924f9f3d3f5055b711e520878ef3aeb764d7be51c9a1fddd34a5c6864c727d67020f37da2e5be07eb50ce176953251eb963710ce761a1331cd6");
+    v.push("c581047e439cfc9ca0824f6a03c34dfdedf7e9aad3127396c948fb8ada62e3a93b29e73e052caa36461140f028a3409381016800328c013006c204040046a8010c2b3a2408082a0096b0b7be37443e90d66f8795b1d6994e32d9ffcb8990b2d2673bd8d7ad68b07234e07738d51a");
+    v.push("494864f464d0fde8355e133e63813f7dda3316811558c627f5ac8ef59f3700731306f2d39820e615a8c7a770f3891ad4a1d575866f460e78ec5d11b71d42743c3259f34cc5b40c950a377775b2b3826b9533b7f986");
+    return v;
+}
+
+test "a film whose pictures are AV1 comes out exactly, and again after skipping" {
+    List<int> sums = halyard_numbers("46138 11284 1682 63507 21712 44232 64014 25229 37088 5197 26996 55829 42039 35258 20436 23729");
+    List<string> rows = film_test_newer_rows();
+    ByteBuffer made = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { made.append(halyard_test_bytes(rows[i])); }
+    Bytes data = made.freeze();
+    Film film = film_open();
+    assert(film_test_right(film, data, 0, 61, sums, 0));
+    assert(film_ready(film) && film_full_width(film) == 64 && film_full_height(film) == 48);
+    ByteInt place = film_place_for(film, 500000);
+    assert(place > 500 && film_restart(film, place) && film_test_right(film, data, place, 1000, sums, 8));
+    // Begun in the middle, before anything else of it was seen but what comes first.
+    Film other = film_open();
+    assert(film_push(other, data.slice(0, 1200)));
+    for (int i = 0; i < 20 && !film_ready(other); i += 1) { film_next(other); }
+    assert(film_restart(other, place) && film_test_right(other, data, place, 1000, sums, 8));
 }
