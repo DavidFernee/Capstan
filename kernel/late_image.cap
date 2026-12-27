@@ -1,0 +1,75 @@
+// A service that takes a question and does not answer it for a long while (docs/schooner/RFC-schooner-robot.md section 9.6):
+// tests/helm/late.py boots this on one core and on two. Four programs ask: the service is on the first core with two of them, the
+// others are on the last.
+import "helm/boxes.cap";
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int END = 13000000;               // microseconds
+const int SERVICES = 1;
+const int ASKERS = 4;
+const int ASK_PRINT = 1;
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 9700, network_time: 100, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 1500, period: 10000, memory: 256, screen: 1, window: 0, core: 0, spares: 0});
+    for (int i = 0; i < ASKERS; i += 1) {
+        int core = 0;
+        if (i >= ASKERS / 2) { core = machine_cores() - 1; }
+        p.programs.push(new PlanProgram{role: Role.Agent, budget: 1500, period: 10000, memory: 256, screen: 0, window: 0, core: core, spares: 0});
+        p.links.push(new PlanLink{program: SERVICES + i, door: Door.Display});
+    }
+    return p;
+}
+
+// What the programs of this core say until the end, and which of them have stopped.
+List<string> watch(Live l) {
+    List<string> heard = new List<string>();
+    while (live_time(l) < END) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        Running r = live_program(l, i);
+        if (register_of(r, REG_RAX) == ASK_PRINT) {
+            string text = program_text(r.loaded, register_of(r, REG_RDI));
+            heard.push("program " + int_to_str(i) + ": " + text.slice(0, text.len() - 1));
+        }
+        set_register(r, REG_RAX, 0);
+    }
+    for (int i = 0; i < l.ended.len(); i += 1) { if (l.ended[i] != STILL_RUNNING) { heard.push("program " + int_to_str(i) + " ended: " + int_to_str(l.ended[i])); } }
+    return heard;
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    for (int i = 0; i < SERVICES; i += 1) { images.push(late_service_image()); }
+    for (int i = 0; i < ASKERS; i += 1) { images.push(late_asker_image()); }
+    match (plan_start(p, machine_core())) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    Live l = live_new(system, p, programs);
+                    List<string> heard = watch(l);
+                    // The last core speaks first, and the first one turns the machine off.
+                    while (machine_core() + 1 < machine_cores() && machine_box(machine_core() + 1, BOX_SPOKEN) == 0 && live_time(l) < 4 * END) { machine_rest(1000); }
+                    for (int i = 0; i < heard.len(); i += 1) { println(heard[i]); }
+                    if (machine_core() == 0) { println("late image: done"); }
+                    flush();
+                    if (machine_cores() > 1) { machine_set_box(BOX_SPOKEN, 1); }
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}

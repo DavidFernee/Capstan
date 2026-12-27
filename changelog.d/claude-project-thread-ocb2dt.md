@@ -106,4 +106,7 @@
   (`docs/schooner/RFC-schooner-windows.md` §5.1, `tests/helm/windows_cores.py`). Works on QEMU's ARM board.
 - HOL: `lib/hol/cores.cap` proves that the programs of two of Schooner's processor cores share no memory but a window, or a device that both plans
   name, and that the one that looks at a window from another core can neither write nor run it.
+- Schooner: every call to a service has a time limit, which no plan and no program can change or leave out. Whoever waits longer is told that no answer
+  comes, on any core, and a late answer reaches nobody (`docs/schooner/RFC-schooner-robot.md` §9.6, `tests/helm/late.py`).
+- `tests/helm/kernel_ops.py` also covers closing a door, ending a program and starting one afresh: its random requests had never made those.
 - `capstanc native` refuses actors with `--program` and `--arm64`, as it already did with `--kernel`.

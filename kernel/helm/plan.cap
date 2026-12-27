@@ -57,6 +57,7 @@ export const int PLAN_MOST_RUNS = 30;           // programs and their spares on 
 export const int PLAN_MOST_SITES = 256;
 export const int PLAN_LONGEST_SITE = 120;       // characters
 const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
+const int A_SECOND = 1000000;
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
 const int ROOT = 2;                         // the root thread's page, after its table
@@ -182,6 +183,30 @@ export Role server_of(Door d) {
         case Approve { return Role.Network; }
         case Play { return Role.Sound; }
         case Consent { return Role.Approver; }
+    }
+}
+
+// The longest that a program waits for whoever serves this door, in microseconds from when it asks. Then the kernel tells it that no answer
+// will come. No plan can change these and no program can ask without one: there is nothing to forget. They are far longer than a service
+// that works takes, so they say that it is broken, never that it is busy.
+export int door_patience(Door d) {
+    match (d) {
+        case Motors { return A_SECOND; }              // what moves a robot answers within its cycle
+        case Command { return A_SECOND; }
+        case Sense { return A_SECOND; }
+        case Stop { return A_SECOND; }
+        case Reset { return A_SECOND; }
+        case Goals { return A_SECOND; }
+        case Lower { return A_SECOND; }
+        case Ask { return 60 * A_SECOND; }            // an AI thinks
+        case Internet { return 30 * A_SECOND; }
+        case Display { return 5 * A_SECOND; }
+        case Store { return 60 * A_SECOND; }          // a large save on a slow chip
+        case Window { return 10 * A_SECOND; }
+        case Wire { return 5 * A_SECOND; }
+        case Approve { return 10 * A_SECOND; }
+        case Play { return 5 * A_SECOND; }
+        case Consent { return 90 * A_SECOND; }        // the person has 60 to answer: see attention.cap
     }
 }
 

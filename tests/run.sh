@@ -2242,6 +2242,9 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_start_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: that a system which starts is safe, whatever its plan, re-derived by the separate checker"
   else bad "HOL replay (a system that starts)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_robot_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that a robot starts with its safety parts, and that only the motor driver has the motors' registers, re-derived by the separate checker"
+  else bad "HOL replay (a robot's parts)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_windows_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: that only an app sends on the door for windows, with its own badge, and only the desktop hears it, re-derived by the separate checker"
   else bad "HOL replay (the door for windows)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
