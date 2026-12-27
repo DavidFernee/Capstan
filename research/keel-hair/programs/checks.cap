@@ -1,5 +1,5 @@
 // The checks of the hair library but for those of light and colour, which are in programs/checks_light. Ends with status 1 if any fails.
-Fibre plain(){HairType t=hair_type(1);t.oval=100;t.hurt=0;t.bend=0;return bare_fibre(t,held_at(50,0));}
+Fibre plain(){HairType t=hair_type(1);t.oval=100;t.hurt=0;t.bend=0;return bare_fibre(t,water_held(50,0));}
 Rod lone(Fibre f,int mm,int n,P3 way){Rod r=rod(0,0,0,way,n,mm*MM/(n-1));r.stiff=m_max(f.stiff*1000/f.heavy*1000000,1);return r;}
 void let_go(Rod r,Bench k,Air_ a,P3 wind,int steps){for(int i=0;i<steps;i+=1){step_rod(r,k,a,wind,wind,none);}}
 int lengths_off(Rod r){int most=0;for(int i=0;i+1<r.n;i+=1){int x=(r.x[i*3+3]-r.x[i*3])/16;int y=(r.x[i*3+4]-r.x[i*3+1])/16;int z=(r.x[i*3+5]-r.x[i*3+2])/16;int l=m_isqrt(x*x+y*y+z*z)*16;int want=r.each/64*r.keeps[i]/64;most=m_max(most,m_abs(l-want)*10000/want);}return most;}
@@ -17,8 +17,8 @@ void rods(Tester t){
 }
 void curls(Tester t){
     // A small pull on a close-wound curl: the length it hangs to is pull / C k^2, which is the coil spring's G d^4 / 64 R^3 n.
-    Fibre f=bare_fibre(hair_type(6),held_at(50,120));f.tau=0;Curl c=curl_of(f);int q=60;int want=q*4096/1000*1024/f.twist;t.near(c.look(c.u,q),want,want*12/100,"a curl as a spring: length it opens to under a small pull, 4096ths");
-    for(int i=5;i<=8;i+=1){HairType h=hair_type(i);Fibre g=bare_fibre(h,held_at(50,120));Curl d=curl_of(g);t.near(409600/m_max(d.u[0],1),h.stretch,h.stretch*4/100,"type "+type_name(i)+": times longer pulled straight than as it lies, hundredths");}
+    Fibre f=bare_fibre(hair_type(6),water_held(50,120));f.tau=0;Curl c=curl_of(f);int q=60;int want=q*4096/1000*1024/f.twist;t.near(c.look(c.u,q),want,want*12/100,"a curl as a spring: length it opens to under a small pull, 4096ths");
+    for(int i=5;i<=8;i+=1){HairType h=hair_type(i);Fibre g=bare_fibre(h,water_held(50,120));Curl d=curl_of(g);t.near(409600/m_max(d.u[0],1),h.stretch,h.stretch*4/100,"type "+type_name(i)+": times longer pulled straight than as it lies, hundredths");}
     bool rises=true;for(int i=1;i<=PULLS;i+=1){if(c.u[i]<c.u[i-1]){rises=false;}}t.that(rises,"the harder a curl is pulled the longer it hangs");
 }
 void tails(Tester t){
@@ -27,12 +27,12 @@ void tails(Tester t){
     t.that(worst<65536/8,$"the ponytail equation is met at every place: worst left over, 65536ths of a slope of one, {worst}");t.that(r[TAIL_PARTS]>r[TAIL_PARTS/2]&&r[TAIL_PARTS/2]>r[0],$"a tail widens: {r[0]/6554}, {r[TAIL_PARTS/2]/6554}, {r[TAIL_PARTS]/6554} tenths of a millimetre");List<int> damp=tail_shape(5000,250,400,1700);t.that(damp[TAIL_PARTS]>r[TAIL_PARTS],"and widens more in damp air");
 }
 void water(Tester t){
-    HairType h=hair_type(2);h.hurt=120;t.near(held_at(65,120),126,1,"water held at 65 percent humidity, tenths of a percent (measured 12.55)");t.near(held_at(85,120),181,1,"at 85 percent (measured 18.07)");t.near(young(0)*100/young(320),270,3,"stiffness dry over wet, hundredths (published 2.7)");
+    HairType h=hair_type(2);h.hurt=120;t.near(water_held(65,120),126,1,"water held at 65 percent humidity, tenths of a percent (measured 12.55)");t.near(water_held(85,120),181,1,"at 85 percent (measured 18.07)");t.near(young(0)*100/young(320),270,3,"stiffness dry over wet, hundredths (published 2.7)");
     List<Weather> l=new List<Weather>();l.push(downpour());l.push(snowfall());l.push(sea_spray());l.push(sticky_heat());l.push(hard_frost());l.push(dry_heat());l.push(sea_fog());for(int i=0;i<l.len();i+=1){Head_ d=dry_hair(h);int had=d.held*d.dry;d.live(l[i],3600);d.live(fine(),1800);d.live(hard_frost(),900);int now=d.held*d.dry+d.film+d.ice+d.snow;t.that(m_abs(had+d.caught-d.gone-d.fell-now)<=2,$"weather {i}: every milligram of water is accounted for ({d.caught} caught, {d.gone} dried, {d.fell} dripped)");}
     Head_ w=dry_hair(h);w.live(downpour(),1500);t.that(w.held>=300&&w.film_of()>300,$"twenty-five minutes of downpour wets hair through: {w.held} tenths of a percent in it, {w.film_of()} thousandths on it");Fibre a=dry_hair(h).fibre();Fibre b=w.fibre();t.that(b.heavy*10>a.heavy*15&&b.stiff<a.stiff,$"wet hair is heavier and limper: {a.heavy} to {b.heavy} ng/mm, {a.stiff} to {b.stiff}");
     int film=w.film;w.live(hard_frost(),3600);t.that(film>0&&w.ice>w.film&&w.stands()>200,$"and freezes stiff in a hard frost: {w.ice} mg of ice");w.live(fine(),36000);t.that(w.ice==0&&w.film_of()<50,"and thaws and dries in ten hours of sun");
     // What is put in with heat stays in dry air and goes in damp.
-    int before=1001;for(int damp=30;damp<=100;damp+=14){Head_ c=dry_hair(h);c.put_in(CURLED,80,0);c.held=held_at(damp,120);c.live(fine().humid(damp).windy(0,0),7200);t.that(c.set_<=before,$"curls put in, after two hours at {damp} percent humidity: {c.set_} thousandths left");before=c.set_;}
+    int before=1001;for(int damp=30;damp<=100;damp+=14){Head_ c=dry_hair(h);c.put_in(CURLED,80,0);c.held=water_held(damp,120);c.live(fine().humid(damp).windy(0,0),7200);t.that(c.set_<=before,$"curls put in, after two hours at {damp} percent humidity: {c.set_} thousandths left");before=c.set_;}
     t.that(before<20,"in saturated air they are gone");Head_ s=dry_hair(h);s.put_in(STRAIGHTENED,3,0);Head_ k=dry_hair(hair_type(7));k.put_in(STRAIGHTENED,3,0);k.live(sticky_heat(),14400);t.that(k.fibre().bend>200,$"straightened tight coils come back in humid heat: {k.fibre().bend} to the metre of 290");
     Head_ sun=dry_hair(h);sun.live(dry_heat(),360000);t.that(sun.faded==360000000,"the sun is kept count of");Head_ e=dry_hair(h);e.live(sea_spray(),1800);t.that(e.salty()>100,"spray leaves salt");Head_ q=dry_hair(h);q.live(dry_heat(),1800);t.that(q.charged()>500&&dry_hair(h).charged()==0,"very dry air charges hair, a room does not");
 }
