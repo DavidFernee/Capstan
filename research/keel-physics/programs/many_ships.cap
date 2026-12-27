@@ -1,11 +1,13 @@
 // The rock of timber_checks.cap, 12 cm ahead of where she would touch it, and the same ship, built again and again from other trees: how much the damage depends on the luck of her planks. Some minutes. Nothing here passes or fails.
 //   many_ships SHIPS SPEED        speed in mm/s
-struct Fleet { int broken;int most;int hardest; }
-Fleet strikes(int which,int thousandths){World w=world(1920);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);if(which<0){s.alike();}else{s.pick(which);}int _i=w.add(b);b.moving(-si(thousandths,1000),0,0);w.load();
+struct Fleet { int broken;int most;int hardest;int drew;int off;int water; }
+// firm: her fastenings never stretch.
+Fleet strikes(int which,int thousandths,bool firm){World w=world(1920);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);if(which<0){s.alike();}else{s.pick(which);if(firm){s.fastened(q_int(100000),Q_ONE);}}int _i=w.add(b);b.moving(-si(thousandths,1000),0,0);w.load();
     Post p=boulder(-qn(33,10),-qn(11,10),qn(215,100),qn(45,100),9);int clear=0;bool met=false;
     for(int i=0;i<24000&&clear<1920;i+=1){s.sits=f_to_q(b.y());s.bear(b,p,1920);w.step();if(p.load>0){met=true;clear=0;}else if(met){clear+=1;}}      // until she has been off it for a second
-    int m=0;for(int i=0;i<s.worst.len();i+=1){m=q_max(m,s.worst[i]);}return new Fleet{broken:s.broken(),most:m,hardest:s.hardest};}
+    int m=0;for(int i=0;i<s.worst.len();i+=1){m=q_max(m,s.worst[i]);}return new Fleet{broken:s.broken(),most:m,hardest:s.hardest,drew:s.drawn_over(qn(1,1000)),off:s.parted_(),water:s.lets_in()};}
 int main(){
     List<Tainted> a=args(2,8,16);int ships=0;int v=0;if(a.len()==2){if(let n=validate_int(a[0])){ships=n;}if(let n=validate_int(a[1])){v=n;}}if(ships<1||ships>200||v<100||v>2000){return 2;}
-    Fleet plain_=strikes(-1,v);int some=0;int lo=9999;int hi=0;int sum=0;int soft=FULL;int hard=0;for(int i=0;i<ships;i+=1){Fleet f=strikes(i,v);if(f.broken>0){some+=1;}lo=f_least(lo,f.broken);hi=f_most(hi,f.broken);sum+=f.broken;soft=q_min(soft,f.hardest);hard=q_max(hard,f.hardest);}
-    println($"{v} mm/s: all planks average, {plain_.broken} bays broken, hardest {q_to(plain_.hardest,1)} N; {ships} ships: {some} break a plank; bays broken {lo} to {hi}, {sum} in all; hardest {q_to(soft,1)} to {q_to(hard,1)} N");return 0;}
+    Fleet plain_=strikes(-1,v,true);println($"{v} mm/s: planks all average and without end, fastenings that hold: {plain_.broken} bays broken, hardest {q_to(plain_.hardest,1)} N");
+    for(int k=0;k<2;k+=1){int some=0;int lo=9999;int hi=0;int sum=0;int soft=FULL;int hard=0;int drew=0;int off=0;int wet=0;for(int i=0;i<ships;i+=1){Fleet f=strikes(i,v,k==0);if(f.broken>0){some+=1;}lo=f_least(lo,f.broken);hi=f_most(hi,f.broken);sum+=f.broken;soft=q_min(soft,f.hardest);hard=q_max(hard,f.hardest);drew+=f.drew;off+=f.off;wet+=f.water/ships;}
+        string how="fastenings that hold";if(k==1){how="copper nails";}println("   "+how+$", {ships} ships: {some} break a plank; bays broken {lo} to {hi}, {sum} in all; hardest {q_to(soft,1)} to {q_to(hard,1)} N; nails drawn 1 mm at {drew} frames in all, parted at {off}; water {q_to(wet,1)} litres a second on average");}return 0;}

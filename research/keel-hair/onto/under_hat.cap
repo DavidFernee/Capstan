@@ -1,0 +1,65 @@
+// Keel hair: under a hat. Hair already drawn on somebody of research/keel-athletes, pressed into the room there is inside whatever they wear on their head.
+//
+//   HatPress t=hat_press(a.clay,frame,out,tall,gap,gap_tall,strap);    frame: the hat's own, y up through the crown from its edge and z forward; the rest as a HatRoom of research/keel-wardrobe has them. strap: how high the strap across the foot of the opening is, 1/16 mm, 0 for none
+//   int up=t.rides(hair,own.is_);                                how much higher the hat sits for all that hair, 1/32 mm: move the frame up its y by that, and press into the hat as it then is
+//   c.stand(t.pressed(hair,goes_out_behind(own.cut_)));          hair: as `hair_on` or a Swinger gives it, before the hat. The same places in the same order, so it may be done for each picture
+//
+// Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin: what lies close hardly at all, what stands far off as far as the cloth.
+// So hairs keep their order and none comes through. Below the edge the room opens out again, and hair with it. At the opening in the back of a cap
+// hair swells out a little, and a tail or a plait goes out by it, over the strap.
+// It is a shape and not a force: a hat takes no heed of how hard the hair pushes, but in `rides`, and hair does not keep the shape when the hat comes off.
+const int RISES=48;                             // rows of the two tables, from 61 degrees under level to straight up, by 64 ways round from the front towards their left
+const int OPENS=1<<20;                          // no cloth that way
+const int SWELLS=14*PER_MM;                    // judged
+const int OFF_CLOTH=32;                             // how far hair keeps from the cloth, 1/32 mm
+export struct HatPress { At_ f;List<int> skin;List<int> cloth;int gap;int gap_tall;int strap;
+    int from(List<int> t,int way,int rise){int c=m_clamp(way,0,4095);int j=c/64;int g=c%64;int k=(j+1)%64;int r=m_clamp((rise+700)*256/36,0,(RISES-1)*256-1);int i=r/256;int e=r%256;return ((t[i*64+j]*(64-g)+t[i*64+k]*g)/64*(256-e)+(t[i*64+64+j]*(64-g)+t[i*64+64+k]*g)/64*e)/256;}
+    // Which way a place is, how high, and how far.
+    int room_at(int way,int rise){return m_max(self.from(self.cloth,way,rise)-self.from(self.skin,way,rise)-OFF_CLOTH,24);}
+    bool by_the_gap(P3 v){return self.gap>0&&v.z<0&&v.y>=self.strap*2&&v.y<self.gap_tall*2&&m_abs(v.x)<self.gap*2;}
+    P3 pressed_at(P3 v){
+        int flat=whole_root_(v.x*v.x+v.z*v.z);int y=v.y-MIDDLE_UP;int d=whole_root_(flat*flat+y*y);if(d<PER_MM){return v;}int way=compass_of(v.z,v.x)&4095;int rise=rise_of(flat,y);
+        // Far below the edge no hat is felt.
+        int felt_=m_clamp((rise+640)*1024/360,0,1024);if(felt_==0){return v;}// Where the cloth lies on the skin or presses an ear in, it is the cloth that counts.
+        int room=self.room_at(way,rise);int s=m_min(self.from(self.skin,way,rise),self.from(self.cloth,way,rise)-OFF_CLOTH-room);int h=d-s;if(h<=0){return v;}
+        int to=s+room*h/(room+h);to=d+(to-d)*felt_/1024;return p3(v.x*to/d,MIDDLE_UP+y*to/d,v.z*to/d);}
+    Carved pressed(Carved c,bool tail){
+        Carved o=carved();o.parts=c.parts;o.nor=c.nor;o.grain=c.grain;o.tri=c.tri;o.of_=c.of_;bool out_=false;
+        for(int i=0;i+2<c.pos.len();i+=3){if(c.grain[i+1]==0){out_=false;}P3 w=p3(c.pos[i],c.pos[i+1],c.pos[i+2]);
+            if(!out_){P3 v=self.f.back(w);if(tail&&self.by_the_gap(v)&&self.beyond(v)){out_=true;}else{P3 q=self.pressed_at(v);w=self.f.put(q.x,q.y,q.z);}}
+            o.pos.push(w.x);o.pos.push(w.y);o.pos.push(w.z);}
+        size_up(o);return o;}
+    // Whether a place by the opening is outside it.
+    bool beyond(P3 v){int flat=whole_root_(v.x*v.x+v.z*v.z);return flat>self.edge_(compass_of(v.z,v.x)&4095);}
+    int edge_(int way){int least=OPENS;for(int i=0;i<4;i+=1){least=m_min(least,self.from(self.cloth,(way+4096-i*200-500)&4095,-100));}return least;}
+    // Hair takes room: all the hair there is under the hat, laid flat over the skin there as loosely as such hair lies when it is pressed, against the room there is without lifting it.
+    int rides(Carved c,Head_ is_){
+        int roots_=0;int long_=0;P3 was=p3(0,0,0);bool counts=false;
+        for(int i=0;i+2<c.pos.len();i+=6){P3 v=self.f.back(p3(c.pos[i],c.pos[i+1],c.pos[i+2]));if(c.grain[i+1]==0){counts=v.y>0;if(counts){roots_+=1;}}else if(counts&&v.y>0&&was.y>0){long_+=far_apart(v,was);}was=v;}
+        if(roots_==0){return 0;}int mean=long_/roots_;HairType t=is_.of;
+        // Of one hair, its section in square micrometres; of all, how thick they would be with no air between them, 1/32 mm.
+        int across_=t.thick*t.thick/100*785/1000;int solid_=mean*across_/1000*t.many/100000;int room=0;int n=0;
+        // It is the band that is tight, and a head draws in upwards, so a hat finds room by going up: about 3 mm for 2.
+        for(int r= -140;r<=100;r+=40){for(int w=0;w<4096;w+=128){room+=self.room_at(w,r);n+=1;}}
+        return m_clamp((solid_*1000/packs(t.curl)-room/m_max(n,1))*3/2,0,45*PER_MM);}
+}
+const int MIDDLE_UP=20*PER_MM;                  // the point that everything is measured from is so far over the edge
+// How much of the room that hair takes up is hair, when a hat lies on it, thousandths: straight hair packs close, coils hold each other off. Judged.
+int packs(int curl){return 250-m_clamp(curl-1,0,7)*28;}
+export bool goes_out_behind(Haircut c){return c.family==TAILS||c.family==PLAITS;}
+int rise_of(int flat,int y){int a=compass_of(m_max(flat,1),y)&4095;if(a>2048){a-=4096;}return a;}
+export HatPress hat_press(Clay q,At_ f,List<int> out,int tall,int gap,int gap_tall,int strap){
+    List<int> skin=new List<int>(RISES*64,0);List<int> cloth=new List<int>();int per=PER_MM;P3 o=f.o;
+    Cast m=q.mould(96,0,p3(o.x-5600,o.y-6400,o.z-5600),p3(o.x+5600,o.y+5600,o.z+5600));List<int> p=m.f.pos;
+    for(int i=0;i+2<p.len();i+=3){P3 v=f.back(p3(p[i],p[i+1],p[i+2]));int flat=whole_root_(v.x*v.x+v.z*v.z);int y=v.y-MIDDLE_UP;int a=rise_of(flat,y);if(a< -718){continue;}int r=m_clamp((a+718)/36,0,RISES-1);int j=(((compass_of(v.z,v.x)&4095)+32)/64)%64;int e=r*64+j;skin[e]=m_max(skin[e],whole_root_(flat*flat+y*y));}
+    // At the top all ways round are one place, and few places fall in each.
+    for(int r=0;r<RISES;r+=1){int s=0;int n=0;for(int j=0;j<64;j+=1){if(skin[r*64+j]>0){s+=skin[r*64+j];n+=1;}}for(int j=0;j<64;j+=1){int e=r*64+j;if(r>=RISES-6&&n>0){skin[e]=s/n;}else if(skin[e]==0){int a=0;int b=0;for(int k=1;k<32&&(a==0||b==0);k+=1){if(a==0){a=skin[r*64+(j+k)%64];}if(b==0){b=skin[r*64+(j+64-k)%64];}}if(a>0&&b>0){skin[e]=(a+b)/2;}else if(r>0){skin[e]=skin[e-64];}}}}
+    for(int r=0;r<RISES;r+=1){int a=r*36-700;for(int j=0;j<64;j+=1){int co=m_cos(a&4095);int si=m_sin(a&4095);int far=OPENS;
+        int step=per;for(int d=20*per;d<260*per;d+=step){int flat=d*co/16384;int y=MIDDLE_UP+d*si/16384;int most=0;
+            if(y<0){most=out[j]*2-y*6/10;}else if(y<tall*2){int h=y*31*256/(tall*2);int i=m_min(h/256,30);int g=h-i*256;most=(out[i*64+j]*(256-g)+out[i*64+64+j]*g)/128;
+                // Through the opening it swells as a cushion does, most in the middle.
+                if(gap>0&&y>=strap*2&&y<gap_tall*2&&j>16&&j<48){int x=m_abs(flat*m_sin(j*64)/16384);if(x<gap*2){int in_=1024-x*1024/(gap*2);int up_=1024-m_abs((y-strap*2)*2048/m_max((gap_tall-strap)*2,1)-700);most+=SWELLS*m_min(in_*2,1024)/1024*m_clamp(up_*2,0,1024)/1024;}}}
+            if(flat>most||y>=tall*2){if(step<per){far=d-step;break;}d-=step;step=per/16;}}
+        cloth.push(far);}}
+    return new HatPress{f:f,skin:skin,cloth:cloth,gap:gap,gap_tall:gap_tall,strap:strap};
+}

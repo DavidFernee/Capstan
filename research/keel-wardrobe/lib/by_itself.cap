@@ -1,0 +1,132 @@
+// Keel wardrobe: by itself. A garment with nobody in it, as lib/loose has it, for the physics demonstrations: cut round somebody, who is then taken away.
+//
+//   Loose l=shirt_alone(polo(),mens(SizeLetter.L));     Loose l=trousers_alone_for(jeans(),somebody);
+//
+// Socks, gloves and headwear have theirs in their own files.
+// The figures a physics program wants. Bending stiffness from Peirce's length: its cube, times the weight of the cloth.
+export ClothFigures figures_of(Fabric f, int most) {
+    return new ClothFigures{grams: f.grams, firm: f.firm, firm_across: f.firm_across, skew: f.skew,
+        bend: stiffness_(f.stiff, f.grams), bend_across: stiffness_(f.stiff_across, f.grams), grip: f.grip,
+        thick: f.thick, holds: f.holds, most: most};
+}
+int stiffness_(int tenths, int grams) { return tenths * tenths * tenths * grams / 1000 * 981 / 100000; }
+// Sides of the cut become threads; what else holds two corners together, a tie. Where the cut pinched two parts of the cloth together along a side, as between the roots of two fingers, they are parted, and tied.
+export Loose loosened(PlainGarment w, List<int> x, List<int> tri0, List<int> ea, List<int> eb, List<int> len,
+    List<int> ties) {
+    Loose g = empty_loose(figures_of(w.cloth, w.most));
+    int m = tri0.len();
+    for (int i = 0; i < x.len(); i += 1) { g.pos.push(x[i] / PIN); }
+    Table_ many = pairs_(m);
+    Table_ first = pairs_(m);
+    List<int> up = new List<int>();
+    for (int i = 0; i < m; i += 1) { up.push(i); }
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri0[i], tri0[j]);
+        int b = m_max(tri0[i], tri0[j]);
+        many.put(a, b, m_max(many.find(a, b), 0) + 1);
+    }
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri0[i], tri0[j]);
+        int b = m_max(tri0[i], tri0[j]);
+        if (many.find(a, b) != 2) { continue; }
+        int k = first.find(a, b);
+        if (k < 0) {
+            first.put(a, b, i);
+            continue;
+        }
+        int l = k - k % 3 + (k + 1) % 3;
+        if (tri0[k] != tri0[i]) {
+            int c = k;
+            k = l;
+            l = c;
+        }
+        up[top_(up, i)] = top_(up, k);
+        up[top_(up, j)] = top_(up, l);
+    }
+    List<int> had = new List<int>(x.len() / 3, -1);
+    List<int> new_ = new List<int>(m, -1);
+    List<int> tri = new List<int>();
+    for (int i = 0; i < m; i += 1) {
+        int k = top_(up, i);
+        int v = tri0[i];
+        if (new_[k] < 0) {
+            if (had[v] < 0) {
+                had[v] = k;
+                new_[k] = v;
+            } else {
+                new_[k] = g.pos.len() / 3;
+                for (int c = 0; c < 3; c += 1) { g.pos.push(x[v * 3 + c] / PIN); }
+                g.tie_a.push(v);
+                g.tie_b.push(new_[k]);
+                g.tie_len.push(16);
+            }
+        }
+        tri.push(new_[k]);
+        g.tri.push(new_[k]);
+    }
+    Table_ long_ = pairs_(ea.len());
+    for (int e = 0; e < ea.len(); e += 1) {
+        int a = m_min(ea[e], eb[e]);
+        int b = m_max(ea[e], eb[e]);
+        if (long_.find(a, b) < 0) { long_.put(a, b, len[e]); }
+    }
+    Table_ done = pairs_(m);
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri[i], tri[j]);
+        int b = m_max(tri[i], tri[j]);
+        if (done.find(a, b) >= 0) { continue; }
+        int l = long_.find(m_min(tri0[i], tri0[j]), m_max(tri0[i], tri0[j]));
+        if (l < 0) {
+            int p = tri0[i] * 3;
+            int q = tri0[j] * 3;
+            int dx = x[p] - x[q];
+            int dy = x[p + 1] - x[q + 1];
+            int dz = x[p + 2] - x[q + 2];
+            l = m_max(whole_root_(dx * dx + dy * dy + dz * dz), 16);
+        }
+        done.put(a, b, 1);
+        g.a.push(a);
+        g.b.push(b);
+        g.len.push(l);
+    }
+    for (int k = 0; k < ties.len(); k += 1) {
+        int e = ties[k];
+        g.tie_a.push(ea[e]);
+        g.tie_b.push(eb[e]);
+        g.tie_len.push(len[e]);
+    }
+    g.weigh(w.made);
+    g.strengthen();
+    return g;
+}
+// What is pulled on, by itself.
+export Loose pulled_alone(PlainGarment g, Physique b) {
+    Pattern p = g.cut;
+    if (p.kind == CutKind.Top || p.kind == CutKind.Dress) { p.neck = neck_for(b, p.ease, m_max(p.neck, 6)); }
+    Sewn s = pulled_on(b, p);
+    return loosened(g, s.x, s.cast.f.tri, s.ea, s.eb, s.len, new List<int>());
+}
+export Loose shirt_alone_for(PlainGarment g, Physique b) {
+    ShirtCut? cut = g.front;
+    if (b.woman) { cut = g.front_woman; }
+    if (let w = cut) {
+        Shirt s = shirt_worn(w, g.open, b);
+        Hanging h = s.h;
+        List<int> ties = new List<int>();
+        for (int e = 0; e < h.ea.len(); e += 1) {
+            if (h.pull[e] == 500 && h.side[h.ea[e]] != h.side[h.eb[e]] && h.side[h.ea[e]] > 0 && h.side[h.eb[e]] > 0) {
+                ties.push(e);
+            }
+        }
+        return loosened(g, h.x, h.tri, h.ea, h.eb, h.len, ties);
+    }
+    return pulled_alone(g, b);
+}
+export Loose shirt_alone(PlainGarment g, GarmentSize s) { return shirt_alone_for(g, standing_in(s)); }
+export Loose trousers_alone_for(PlainGarment g, Physique b) { return pulled_alone(g, b); }
+export Loose trousers_alone(PlainGarment g, GarmentSize s) { return pulled_alone(g, standing_in(s)); }
+export Loose skirt_alone_for(PlainGarment g, Physique b) { return pulled_alone(g, b); }
+export Loose skirt_alone(PlainGarment g, GarmentSize s) { return pulled_alone(g, standing_in(s)); }

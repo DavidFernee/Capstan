@@ -1,0 +1,68 @@
+// Keel library: buildings/civic. Public buildings put together from plain bodies: town halls, court houses, post offices, schools.
+//
+//   Bulk b=bulk(x0,z0,x1,z1,0,5000,457,RUBBLE,0xD8BE92);      outside corners, foot, top, thickness of wall
+//   b.cut(TO_FRONT,2400,gap(0,1000,900,2900,LINTEL,SASH));       an opening, by where it is in the world and not along the wall; heights are over the ground
+//   b.joins(TO_LEFT);                                            another body's wall stands on that side: only its inner face is drawn here
+//   doorway(a,TO_RIGHT,b,TO_LEFT,6000,1000,300);                       a doorway through both
+//   b.build(s);  b.floor_(s,...);
+//
+// Storeys are bodies stood on one another, because the openings of one wall may not stand above each other. Then roofs, porches, balustrades and fittings.
+export const int TO_FRONT=0;export const int TO_LEFT=1;export const int TO_BACK=2;export const int TO_RIGHT=3;        // front faces -z, left faces -x
+const int FACE_=10;
+export struct Bulk { int x0;int z0;int x1;int z1;int base;int top;int thick;int mat;int rgb;int inside;List<List<Gap>> g;List<bool> shared;
+    int along(int i,int at_){if(i==TO_FRONT){return (self.x0+self.x1)/2-at_;}if(i==TO_LEFT){return at_-(self.z0+self.z1)/2;}if(i==TO_BACK){return at_-(self.x0+self.x1)/2;}return (self.z0+self.z1)/2-at_;}
+    void cut(int i,int at_,Gap q){Gap v=gap(self.along(i,at_),q.wide,q.foot-self.base,q.spring-self.base,q.head,q.fill);v.deep=q.deep;v.trim=q.trim;v.paint=q.paint;v.shutters=q.shutters;List<Gap> l=self.g[i];l.push(v);int j=l.len()-1;while(j>0&&l[j-1].mid>v.mid){l[j]=l[j-1];j-=1;}l[j]=v;}
+    void joins(int i){self.shared[i]=true;}
+    int in_(int i){int t=self.thick;if(self.shared[i]){t=FACE_;}if(i==TO_FRONT){return self.z0+t;}if(i==TO_LEFT){return self.x0+t;}if(i==TO_BACK){return self.z1-t;}return self.x1-t;}
+    Side wall_(int i){return of_box(i,self.x0,self.z0,self.x1,self.z1,self.base);}
+    void build(Soup s){for(int i=0;i<4;i+=1){Side f=self.wall_(i);int high=self.top-self.base;if(!self.shared[i]){f.lined(s,self.mat,self.rgb,high,self.g[i],self.thick,PLASTER,self.inside,0);continue;}
+        List<Gap> l=new List<Gap>();for(int k=0;k<self.g[i].len();k+=1){Gap q=self.g[i][k];Gap v=gap(q.mid,q.wide,q.foot,q.spring,q.head,EMPTY);v.deep=0;l.push(v);}Side n=new Side{a:p_add(f.a,-f.n.x*FACE_/16384,0,-f.n.z*FACE_/16384),t:f.t,n:f.n,long_:f.long_,base:f.base};n.wall(s,PLASTER,self.inside,high,l);}}
+    // A level surface from wall to wall, with a well in it for stairs if hx1 is beyond hx0.
+    void level_at(Soup s,int mat,int rgb,int y,int hx0,int hz0,int hx1,int hz1,int depth){deck_(s,mat,rgb,self.in_(TO_LEFT),self.in_(TO_FRONT),self.in_(TO_RIGHT),self.in_(TO_BACK),y,hx0,hz0,hx1,hz1,depth);}
+    void plain(Soup s,int mat,int rgb,int y){self.level_at(s,mat,rgb,y,0,0,0,0,0);}
+    // A moulding round the sides that stand free.
+    void moulding(Soup s,int mat,int rgb,int y,int tall,int proud){for(int i=0;i<4;i+=1){if(self.shared[i]){continue;}Side f=self.wall_(i);f.slab(s,mat,rgb,-f.long_/2-proud,f.long_-f.long_/2+proud,y-self.base,y-self.base+tall,0,proud);}}
+    // A base course, broken at the doors.
+    void footings(Soup s,int mat,int rgb,int tall,int proud){for(int i=0;i<4;i+=1){if(self.shared[i]){continue;}Side f=self.wall_(i);int a=-f.long_/2-proud;for(int k=0;k<=self.g[i].len();k+=1){int b=f.long_-f.long_/2+proud;if(k<self.g[i].len()){Gap q=self.g[i][k];if(q.foot>=tall){continue;}b=q.mid-q.wide/2-q.trim;}if(b>a){f.slab(s,mat,rgb,a,b,0,tall,0,proud);}if(k<self.g[i].len()){Gap q=self.g[i][k];a=q.mid+q.wide/2+q.trim;}}}}
+    // Dressed stones up its free corners.
+    void corners(Soup s,int mat,int rgb,int y0,int y1){for(int k=0;y0+k*380<y1;k+=1){int y=y0+k*380;int h=m_min(372,y1-y);for(int i=0;i<4;i+=1){Side f=self.wall_(i);if(self.shared[i]){continue;}for(int e=-1;e<=1;e+=2){int j=(i+4-e)%4;if(e<0){j=(i+1)%4;}int w=560;if((k+i)%2==1){w=340;}bool free=!self.shared[(i+3)%4];if(e>0){free=!self.shared[(i+1)%4];}if(j<0||!free){continue;}int edge=e*(f.long_/2);f.slab(s,mat,shade_by(rgb,97+(k*7+i)%7),m_min(edge+e*18,edge-e*w),m_max(edge+e*18,edge-e*w),y-self.base,y-self.base+h,0,18);}}}}
+}
+export Bulk bulk(int x0,int z0,int x1,int z1,int base,int top,int thick,int mat,int rgb){List<List<Gap>> g=four_walls(no_gaps(),no_gaps(),no_gaps(),no_gaps());List<bool> n=new List<bool>(4,false);return new Bulk{x0:x0,z0:z0,x1:x1,z1:z1,base:base,top:top,thick:thick,mat:mat,rgb:rgb,inside:0xECE4D2,g:g,shared:n};}
+export void doorway(Bulk a,int i,Bulk b,int j,int at_,int wide,int floor){Gap q=gap(0,wide,floor,floor+2250,LINTEL,EMPTY);a.cut(i,at_,q);b.cut(j,at_,q);}
+export Gap window(int wide,int foot,int spring,int head,int paint,int trim){Gap g=gap(0,wide,foot,spring,head,SASH);g.paint=paint;g.trim=trim;g.deep=230;return g;}
+export Gap doors(int wide,int foot,int spring,int head,int paint,int trim){Gap g=gap(0,wide,foot,spring,head,DOOR);g.paint=paint;g.trim=trim;g.deep=260;return g;}
+// A wall inside, 200 mm thick, from a to b, left to right for somebody looking at its face. doors: how far along from a the middle of each doorway is.
+export void across_room(Soup s,P3 a,P3 b,int y,int top,int rgb,List<int> at_){Side f=side(a,b,y);List<Gap> g=no_gaps();for(int i=0;i<at_.len();i+=1){g.push(gap(at_[i]-f.long_/2,1000,1,2250,LINTEL,EMPTY));}f.lined(s,PLASTER,rgb,top-y,g,200,PLASTER,rgb,0);for(int i=0;i<g.len();i+=1){int m=g[i].mid;for(int e=-1;e<=1;e+=2){f.slab(s,JOINERY,0x5E4028,m+e*545-50,m+e*545+50,0,2340,-212,12);}f.slab(s,JOINERY,0x5E4028,m-595,m+595,2250,2340,-212,12);}}
+// Two slopes with the ridge from front to back, and a pediment at each end: the wall carried up in a triangle, inside and out, and a cornice along its slopes.
+export void pediment_roof(Soup s,Bulk b,int rise,int over,int mat,int rgb,int dressed,int dressed_rgb,bool back_too){
+    int m=(b.x0+b.x1)/2;int half=(b.x1-b.x0)/2;int y=b.top;int drop=over*rise/half;for(int k=0;k<2;k+=1){int up=230-k*170;int skin_=mat;int c=rgb;if(k==1){skin_=BOARDS;c=0xB88E5C;}for(int e=-1;e<=1;e+=2){quad(s,0,skin_,c,p3(m+e*(half+over),y-drop+up,b.z0-60),p3(m,y+rise+up,b.z0-60),p3(m,y+rise+up,b.z1+60),p3(m+e*(half+over),y-drop+up,b.z1+60),0,0,9,9);}}
+    for(int k=0;k<2;k+=1){int z=b.z0;int in_=b.z0+b.thick;int d=-1;if(k==1){z=b.z1;in_=b.z1-b.thick;d=1;}tri(s,0,b.mat,b.rgb,p3(b.x0,y,z),0,0,p3(b.x1,y,z),0,0,p3(m,y+rise,z),0,0);tri(s,0,PLASTER,b.inside,p3(b.x0,y,in_),0,0,p3(b.x1,y,in_),0,0,p3(m,y+rise,in_),0,0);
+        if(k==1&&!back_too){continue;}for(int e=-1;e<=1;e+=2){P3 u=p3(m+e*(half+330),y-330*rise/half-40,z);P3 v=p3(m,y+rise-40,z);for(int c=0;c<2;c+=1){int tall=430-c*250;int out_=230+c*130;int lift=c*250;P3 u0=p_add(u,0,lift,d*out_);P3 v0=p_add(v,0,lift,d*out_);P3 u1=p_add(u0,0,tall,0);P3 v1=p_add(v0,0,tall,0);P3 bk=p3(0,0,-d*(out_+40));quad(s,0,dressed,dressed_rgb,u0,v0,v1,u1,0,0,9,9);quad(s,0,dressed,dressed_rgb,u0,v0,p_add(v0,0,0,bk.z),p_add(u0,0,0,bk.z),0,0,9,9);quad(s,0,dressed,dressed_rgb,u1,v1,p_add(v1,0,0,bk.z),p_add(u1,0,0,bk.z),0,0,9,9);quad(s,0,dressed,dressed_rgb,u0,u1,p_add(u1,0,0,bk.z),p_add(u0,0,0,bk.z),0,0,9,9);}}}}
+// The timbers under such a roof: trusses with a tie, a post and two struts.
+export void trusses(Soup s,Bulk b,int rise,int n){int m=(b.x0+b.x1)/2;int half=(b.x1-b.x0)/2;int in_=half-b.thick;int foot=b.top+b.thick*rise/half;for(int i=0;i<n;i+=1){int z=b.in_(TO_FRONT)+(b.in_(TO_BACK)-b.in_(TO_FRONT))*(i*2+1)/(n*2);block_of(s,JOINERY,0x6B4728,m-in_,foot-220,z-90,m+in_,foot+20,z+90);block_of(s,JOINERY,0x6B4728,m-80,foot,z-80,m+80,b.top+rise-60,z+80);for(int e=-1;e<=1;e+=2){tube(s,JOINERY,0x6B4728,p3(m+e*in_,foot,z),p3(m,b.top+rise-70,z),105,105,4,false);tube(s,JOINERY,0x6B4728,p3(m,foot+200,z),p3(m+e*in_/2,foot+(rise-b.thick*rise/half)/2-90,z),75,75,4,false);}}}
+// A row of turned posts under a rail, between two places on a wall's line; d how far out its middle is.
+export void balustrade(Soup s,int mat,int rgb,Side f,int s0,int s1,int y,int d){if(s1-s0<300){return;}f.slab(s,mat,rgb,s0,s1,y,y+160,d-130,d+130);f.slab(s,mat,rgb,s0,s1,y+830,y+980,d-150,d+150);int n=m_max((s1-s0)/330,1);int bays=(s1-s0)/3000+1;for(int i=0;i<=bays;i+=1){int x=s0+170+(s1-s0-340)*i/bays;f.slab(s,mat,rgb,x-170,x+170,y+160,y+1060,d-170,d+170);}for(int i=0;i<n;i+=1){int x=s0+(s1-s0)*(i*2+1)/(n*2);bool post=false;for(int k=0;k<=bays;k+=1){if(m_abs(x-(s0+170+(s1-s0-340)*k/bays))<260){post=true;}}if(post){continue;}List<int> l=new List<int>();l.push(85);l.push(160);l.push(55);l.push(230);l.push(100);l.push(420);l.push(48);l.push(700);l.push(80);l.push(830);turned(s,mat,rgb,p_add(f.at_(x,0,d),0,y,0),l,7,true);}}
+// Broad steps up to a floor, in front of a wall at z, climbing towards +z.
+export void broad_steps(Soup s,int mat,int rgb,int x0,int x1,int z,int floor){int n=(floor+149)/150;for(int i=0;i<n-1;i+=1){block_of(s,mat,rgb,x0,-40,z-(n-i)*340,x1,floor*(i+1)/n,z+20);}}
+// The same against a wall at x, climbing the way e points.
+export void side_steps(Soup s,int mat,int rgb,int x,int e,int z0,int z1,int floor){int n=(floor+149)/150;for(int i=0;i<n-1;i+=1){int far=x-e*(n-i)*340;block_of(s,mat,rgb,m_min(far,x+e*20),-40,z0,m_max(far,x+e*20),floor*(i+1)/n,z1);}}
+export void stack_(Soup s,int mat,int rgb,int x,int z,int half,int y0,int y1){block_of(s,mat,rgb,x-half,y0,z-half,x+half,y1-420,z+half);block_of(s,mat,rgb,x-half-120,y1-420,z-half-120,x+half+120,y1-260,z+half+120);block_of(s,mat,rgb,x-half-230,y1-260,z-half-230,x+half+230,y1-60,z+half+230);block_of(s,mat,rgb,x-half+60,y1-60,z-half+60,x+half-60,y1,z+half-60);}
+// Fittings. A panelled front, waist high or more, from corner to corner.
+export void panel(Soup s,int x0,int z0,int x1,int z1,int y,int high){int t=45;block_of(s,JOINERY,0x7A4E2C,m_min(x0,x1)-t/2,y,m_min(z0,z1)-t/2,m_max(x0,x1)+t/2,y+high-60,m_max(z0,z1)+t/2);block_of(s,JOINERY,0x5E3A20,m_min(x0,x1)-60,y+high-60,m_min(z0,z1)-60,m_max(x0,x1)+60,y+high,m_max(z0,z1)+60);block_of(s,JOINERY,0x5E3A20,m_min(x0,x1)-40,y,m_min(z0,z1)-40,m_max(x0,x1)+40,y+140,m_max(z0,z1)+40);}
+// A long seat facing +z, or -z if back.
+export void form_(Soup s,int x0,int x1,int y,int z,bool back){int b=z-230;if(back){b=z+230;}block_of(s,JOINERY,0x8A5C34,x0,y+420,z-220,x1,y+460,z+220);block_of(s,JOINERY,0x8A5C34,x0,y+560,m_min(b,b+40),x1,y+900,m_max(b,b+40));int n=(x1-x0)/1600+1;for(int i=0;i<=n;i+=1){int x=x0+40+(x1-x0-80)*i/n;block_of(s,JOINERY,0x6E4626,x-30,y,z-210,x+30,y+420,z+210);block_of(s,JOINERY,0x6E4626,x-30,y+420,m_min(b,b+40)+2,x+30,y+900,m_max(b,b+40)-2);}}
+// A court's furniture in a room whose far wall is at z1 and which is 2*half wide: bench and canopy, clerk's and counsel's tables, jury, witness, dock, seats for the public.
+export void court_room(Soup s,int half,int y,int z0,int z1){
+    int up=720;block_of(s,JOINERY,0x8A6238,-2700,y,z1-2500,2700,y+up,z1);for(int e=-1;e<=1;e+=2){for(int i=0;i<3;i+=1){block_of(s,JOINERY,0x8A6238,m_min(e*2700,e*(2700+(3-i)*300)),y,z1-1300,m_max(e*2700,e*(2700+(3-i)*300)),y+180*(i+1),z1-200);}}
+    panel(s,-2200,z1-2450,2200,z1-2450,y,up+1050);block_of(s,JOINERY,0x6A4224,-2200,y+up+700,z1-2430,2200,y+up+750,z1-1900);for(int e=-1;e<=1;e+=2){panel(s,e*2200,z1-2450,e*2200,z1-1650,y+up,1050);}
+    chair_(s,0,y+up,z1-1150,true);block_of(s,JOINERY,0x6A4224,-1200,y+up,z1-120,1200,y+4000,z1-10);block_of(s,JOINERY,0x5E3A20,-1400,y+4000,z1-1150,1400,y+4160,z1-5);block_of(s,JOINERY,0x5E3A20,-1250,y+4160,z1-1000,1250,y+4300,z1-5);for(int e=-1;e<=1;e+=2){tube(s,JOINERY,0x5E3A20,p3(e*1200,y+3300,z1-60),p3(e*1250,y+4000,z1-1000),50,50,6,true);block_of(s,JOINERY,0x5E3A20,e*1130-70,y+up,z1-190,e*1130+70,y+4000,z1-5);}
+    table_(s,-1100,y,z1-3700,1100,z1-3000,760);chair_(s,-450,y,z1-2780,true);table_(s,-1700,y,z1-5900,1700,z1-4900,760);for(int i=0;i<4;i+=1){chair_(s,-1200+i*800,y,z1-6250,false);}
+    // The jury, twelve in two rows, along the left wall.
+    int j0=z1-8000;int j1=z1-3900;block_of(s,JOINERY,0x8A6238,-half,y,j0,-half+900,y+300,j1);for(int r=0;r<2;r+=1){int x=-half+80+r*1000;int h=y+300-r*300;block_of(s,JOINERY,0x8A5C34,x,h+400,j0+120,x+400,h+440,j1-120);block_of(s,JOINERY,0x8A5C34,x,h,j0+120,x+40,h+850,j1-120);}panel(s,-half+1950,j0,-half+1950,j1,y,950);panel(s,-half+30,j1,-half+1950,j1,y,950);panel(s,-half+30,j0,-half+1100,j0,y,950);
+    // The witness, on the right, standing a step up.
+    int w=half-1500;block_of(s,JOINERY,0x8A6238,w,y,z1-5400,half-300,y+200,z1-4200);panel(s,w,z1-5400,w,z1-4200,y,1250);panel(s,w,z1-4200,half-300,z1-4200,y,1250);
+    // The dock, in the middle, open on its right.
+    int d0=z1-9400;panel(s,-1150,d0,-1150,d0+1500,y,1250);panel(s,-1150,d0+1500,1150,d0+1500,y,1250);panel(s,-1150,d0,1150,d0,y,1250);block_of(s,JOINERY,0x8A5C34,-1000,y+400,d0+150,500,y+440,d0+500);
+    for(int z=d0-1100;z>z0+1500;z-=950){form_(s,-half+300,-650,y,z,false);form_(s,650,half-300,y,z,false);}}
+// Books on the wall that faces the way e points, 1 for +x, from z0 to z1 in bays.
+export void book_wall(Soup s,int x,int e,int y,int z0,int z1){int n=m_max((z1-z0)/1700,1);for(int i=0;i<n;i+=1){int a=z0+(z1-z0)*i/n;int b=z0+(z1-z0)*(i+1)/n;shelf_(s,x,-e,y,a+30,b-30,i+x/1000+40);}}

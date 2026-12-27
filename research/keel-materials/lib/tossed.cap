@@ -1,0 +1,61 @@
+// A mast in a ship that rolls, and in gusts: its own weight and its yards' swung from side to side, how long it takes to shake by itself, and how many rolls its wood stands.
+//
+//   Guyed g=...                                            the mast and its rigging, by guyed.cap; the loads that its spars have are the wind's
+//   Tossed t=new_tossed(g,q_int(448),q_int(530),-qn(6,10)) how heavy the timber of each spar is, kg/m3, and how high its heel is above the line she rolls about
+//   t.hangs(qn(115,10),q_int(150))                         150 kg of yard, sail and gear at 11.5 m; four such at most
+//   t.leaned(q_int(20),0,Q_ONE)                            the most of its strength used when she lies over so many degrees, still, in the wind as it was given; FULL if it does not stand
+//   t.shakes(q_int(10))                                    how many seconds it takes to sway over and back by itself, lying over 10 degrees
+//   t.rolls(q_int(10),q_int(15),q_int(5),Q_ONE)            she lies over 10 degrees and rolls 15 each way about that in 5 seconds: the most used, at the end of the roll to leeward or to windward
+//   t.worst_at  t.worst_top  t.shroud                      where that was, 1 if in the topmast, and what the second stay given pulled then: commonly the weather shroud
+//   t.lee  t.weather  t.stands_rolls()                     then: the share used at the worst place at each end of the roll, less than nought if it is bent the other way; and how many such rolls the wood there stands, FULL if it never tires
+//   gusty(qn(14,10),q_int(2),qn(12,10))                    how many times the steady wind's load a gust is, of 1.4 times its speed, that comes on in 2 seconds, on a mast that sways in 1.2
+//
+// Lengths metres, weights kg, angles degrees, times seconds. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated once made, and the spars are left with the loads they had. Needs what guyed.cap needs, and guyed.cap, heel.cap, waves.cap and pegs.cap with what they need.
+//
+// HOW. At the end of a roll everything on the mast is thrown outward, by as much as its height above the line she rolls about times the square of how fast she swings, and its weight hangs to that side as well. Textbook, for a ship that rolls as a pendulum swings, about a line that stays: her heaving and being thrown sideways, which can add as much again, are LEFT OUT.
+// The mast follows, and goes a little further, by one over one less the square of its own time over the roll's: exact for a swing without damping. The wind presses less as she leans (leaning_keeps in heel.cap), and is taken as the same through the roll; that the masthead swings into it and away is LEFT OUT.
+// Its own time is by Rayleigh's rule, from how far a little weight sent sideways moves it: never too long but by a little. ASSUMED: the slack stays stay slack in it.
+// TIRING. The European bridge code's rule for wood bent to and fro, EN 1995-2, annex A (the link in waves.cap), its figures for bending, 9.5 and 1.1, as pegs.cap has it. Nothing under a fifth of its strength in all.
+const int TOSS_LN_G=612854447;const int TOSS_SLICES=8;const int TOSS_LOADS=40;const int TOSS_HANGS=4;
+export int gusty(int faster,int rise,int sways){int f=q_clamp(faster,0,q_int(100));int l=q_mul(f,f);if(l<=Q_ONE){return l;}return Q_ONE+q_mul(l-Q_ONE,gust_lifts(rise,sways));}
+export int bend_tires(int greatest,int least){int f=q_clamp(greatest,0,Q_ONE);return grain_gives(f,q_clamp(least,-f,f),qn(95,10),qn(11,10),qn(2,10));}
+export struct Tossed { Guyed g;int heavy;int top_heavy;int foot;List<int> hung_at;List<int> hung;int hangs_;int lee;int weather;bool stood;int tells;int marked;int worst_at;int worst_top;int shroud;int first;int second;List<int> keepx;List<int> keepy;List<int> keept;List<int> keepu;List<int> was;
+    void hangs(int at_,int kilograms){if(self.hangs_>=TOSS_HANGS||kilograms<=0){return;}self.hung_at[self.hangs_]=q_clamp(at_,0,self.g.tall);self.hung[self.hangs_]=kilograms;self.hangs_+=1;}
+    // The wind so many times as hard, and then as it was.
+    void wind_(int times,bool back){Pole p=self.g.p;Pole q=self.g.top;if(back){p.loads=self.first;for(int i=0;i<self.first;i+=1){p.ahead[i]=self.keepx[i];p.aside[i]=self.keepy[i];}if(self.g.two){q.loads=self.second;for(int i=0;i<self.second;i+=1){q.ahead[i]=self.keept[i];q.aside[i]=self.keepu[i];}}return;}
+        self.first=p.loads;for(int i=0;i<p.loads;i+=1){self.keepx[i]=p.ahead[i];self.keepy[i]=p.aside[i];p.ahead[i]=self.times_(p.ahead[i],times);p.aside[i]=self.times_(p.aside[i],times);}
+        if(self.g.two){self.second=q.loads;for(int i=0;i<q.loads;i+=1){self.keept[i]=q.ahead[i];self.keepu[i]=q.aside[i];q.ahead[i]=self.times_(q.ahead[i],times);q.aside[i]=self.times_(q.aside[i],times);}}}
+    int times_(int v,int t){return q_mul(q_clamp(v,-q_int(1000000),q_int(1000000)),q_clamp(t,0,q_int(1000)));}
+    // Every piece of so many kilograms so high: pulled to the side by so many metres a second squared, and by so many more for every metre of its height, and down.
+    void weighs_(Pole p,int from,int density,int side,int more,int down){int h=p.long_/TOSS_SLICES;for(int i=0;i<TOSS_SLICES;i+=1){int s=h*i+h/2;int t=p.thickness(s);int kg=up(q_min(lg(q_clamp(density,0,q_int(20000)))+LN_PI-LN_4+2*lg(t)+lg(h),lg(q_int(1000000))));self.adds_(p,h*i,h*(i+1),kg,side+q_mul(more,self.foot+from+s),down);}}
+    void adds_(Pole p,int u,int v,int kg,int side,int down){int s=q_clamp(side,-q_int(1000),q_int(1000));int w=q_min(kg,q_int(1000000));p.put_(u,v,0,self.newtons_(w,s),self.newtons_(w,down));}
+    int newtons_(int kg,int a){int f=up(q_min(lg(kg)+lg(q_abs(a)),MILLION));if(a<0){return -f;}return f;}
+    // She lies over so far, is swung so hard, radians a second squared, and the wind is so many times as given; a little more sideways, for shakes.
+    bool lies_(int lean,int swung,int wind,int more){Guyed g=self.g;int d=q_clamp(lean,-q_int(90),q_int(90));int a=radians_(d);int side=up(lg(quick_sine(q_abs(a)))+TOSS_LN_G);if(a<0){side=-side;}int down=up(q_min(lg(q_max(quick_cosine(a),0))+TOSS_LN_G,LN_FULL));int t=q_clamp(swung,-q_int(100),q_int(100));
+        self.wind_(q_mul(q_clamp(wind,0,q_int(1000)),leaning_keeps(q_abs(d))),false);self.weighs_(g.p,0,self.heavy,side+more,t,down);if(g.two){self.weighs_(g.top,g.step,self.top_heavy,side+more,t,down);}
+        for(int i=0;i<self.hangs_;i+=1){int s=self.hung_at[i];int pull=side+more+q_mul(t,self.foot+s);if(g.two&&s>g.p.long_){self.adds_(g.top,s-g.step,s-g.step,self.hung[i],pull,down);}else{self.adds_(g.p,s,s,self.hung[i],pull,down);}}
+        bool ok=g.solve(Q_ONE);self.stood=ok;return ok;}
+    int leaned(int lean,int swung,int wind){bool ok=self.lies_(lean,swung,wind,0);int u=FULL;if(ok){u=self.g.worst();}self.wind_(0,true);self.notes_();return u;}
+    // Where the worst was, whether in the topmast, and what the second stay given, commonly the weather shroud, pulled.
+    void notes_(){self.worst_at=self.g.at;self.worst_top=0;if(self.g.aloft){self.worst_top=1;}self.shroud=self.g.pulls(1);}
+    // Upright, sent sideways by so many metres a second squared, all alike.
+    int sent(int side,int wind){bool ok=self.lies_(0,0,wind,q_clamp(side,-q_int(1000),q_int(1000)));int u=FULL;if(ok){u=self.g.worst();}self.wind_(0,true);self.notes_();return u;}
+    // Its own time to sway. It leaves in tells how high above the line she rolls about her swing tells on it, and in marked how far the first stay's hounds, or the head, went for the push. What of its weight is at each of its places goes by the wood on either side of it.
+    int shakes(int lean){return self.shakes_in(lean,Q_ONE);}
+    int shakes_in(int lean,int wind){Guyed g=self.g;bool ok=self.lies_(lean,0,wind,0);int n=g.n;for(int i=0;i<n;i+=1){self.was[i]=g.yy[i];}self.wind_(0,true);if(!ok){return FULL;}ok=self.lies_(lean,0,wind,Q_ONE/4);self.wind_(0,true);if(!ok){return FULL;}
+        // Weights as shares of a kilogram a metre of the first spar's heel; the push was a quarter of a metre a second squared.
+        int top=0;int under=0;int high=0;for(int i=0;i+1<n;i+=1){if(i+1==g.split){continue;}bool up_=i>=g.split;int s=q_mul((g.z[i]+g.z[i+1])/2,g.tall);int d=self.heavy;if(up_){d=self.top_heavy;}int r=q_div(g.thick_(s,up_),g.p.thickness(0));int kg=q_mul(q_mul(q_div(q_max(d,0),q_max(self.heavy,Q_ONE)),q_mul(r,r)),g.z[i+1]-g.z[i]);
+            int y=q_clamp((g.yy[i]-self.was[i]+g.yy[i+1]-self.was[i+1])/2,-Q_ONE,Q_ONE);top+=q_mul(kg,q_mul(TOSS_FINER*y,TOSS_FINER*y));under+=q_mul(kg,TOSS_FINER*y);high+=q_mul(q_mul(kg,TOSS_FINER*y),(g.z[i]+g.z[i+1])/2);}
+        int one=lg(q_max(self.heavy,Q_ONE))+LN_PI-LN_4+2*lg(g.p.thickness(0))+lg(g.tall);for(int k=0;k<self.hangs_;k+=1){int i=g.nth_(self.hung_at[k],g.two&&self.hung_at[k]>g.p.long_);int kg=up(q_min(lg(self.hung[k])-one,lg(q_int(1000))));int y=q_clamp(g.yy[i]-self.was[i],-Q_ONE,Q_ONE);top+=q_mul(kg,q_mul(TOSS_FINER*y,TOSS_FINER*y));under+=q_mul(kg,TOSS_FINER*y);high+=q_mul(q_mul(kg,TOSS_FINER*y),g.z[i]);}
+        if(top<=0||under<=0){return 0;}self.tells=self.foot+q_mul(q_div(high,under),g.tall);int mark=g.p.long_;if(g.stays>0){mark=q_min(g.high_[0],mark);}int m=g.nth_(mark,false);self.marked=q_mul(g.yy[m]-self.was[m],g.tall);return up(q_min(LN_2+LN_PI+(lg(top)-lg(under)+lg(g.tall)-lg(TOSS_FINER*Q_ONE)+LN_4)/2,LN_FULL));}
+    int rolls(int lies,int reach,int period,int wind){int a=q_clamp(reach,0,q_int(60));int l=q_clamp(lies,-q_int(30),q_int(30));if(period<=0){return FULL;}int own=self.shakes(l);if(own>=period){self.lee=FULL;self.weather=FULL;return FULL;}
+        // The roll's part goes further, by the mast's own sway: as if she rolled and swung so much more.
+        int k=q_div(own,period);int further=q_div(Q_ONE,q_max(Q_ONE-q_mul(k,k),Q_ONE/100));int w=up(q_min(2*(LN_2+LN_PI-lg(period)),LN_8));int swung=q_mul(q_mul(w,radians_(a)),further);int b=q_min(q_mul(a,further),q_int(60));
+        int u=self.leaned(l+b,swung,wind);self.lee=u;self.weather=u;if(u>=FULL){return FULL;}Guyed g=self.g;int a1=self.worst_at;int a2=self.worst_top;int a3=self.shroud;int spot=g.spot;bool turned=g.my[spot]<0;int v=self.leaned(l-b,-swung,wind);self.weather=v;if(v>=FULL){return FULL;}
+        if(v>u){int s2=g.spot;bool t2=g.my[s2]<0;self.weather=v;int x=self.leaned(l+b,swung,wind);if(x>=FULL){return FULL;}int o=g.used_at_(s2);if((g.my[s2]<0)!=t2){o=-o;}self.lee=o;return v;}
+        int o=g.used_at_(spot);if((g.my[spot]<0)!=turned){o=-o;}self.weather=o;self.worst_at=a1;self.worst_top=a2;self.shroud=a3;return u;}
+    int stands_rolls(){int f=q_max(self.lee,self.weather);int l=q_min(self.lee,self.weather);if(f>=Q_ONE){return Q_ONE;}return bend_tires(f,l);}
+}
+const int TOSS_FINER=64;
+export Tossed new_tossed(Guyed g,int heavy,int top_heavy,int foot){int l=TOSS_LOADS;return new Tossed{g:g,heavy:q_clamp(heavy,0,q_int(20000)),top_heavy:q_clamp(top_heavy,0,q_int(20000)),foot:q_clamp(foot,-q_int(100),q_int(100)),hung_at:new List<int>(TOSS_HANGS,0),hung:new List<int>(TOSS_HANGS,0),hangs_:0,lee:0,weather:0,stood:false,tells:0,marked:0,worst_at:0,worst_top:0,shroud:0,first:0,second:0,
+        keepx:new List<int>(l,0),keepy:new List<int>(l,0),keept:new List<int>(l,0),keepu:new List<int>(l,0),was:new List<int>(480,0)};}
