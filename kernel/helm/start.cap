@@ -76,6 +76,7 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (!home_safe(home_map(this_machine().processor))) { return Begun.Not("the kernel's own map is not as it should be"); }
     if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
     for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
+    for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].chip < 0 || rooms[i].chip > most_chip()) { return Begun.Not("the board has no flash chip of that size"); } }
     if (let loaded = pages_of(images, rooms)) {
         if (loaded.len() > 0 && program_end(loaded[loaded.len() - 1]) > first_frame() + machine_frames() - HOME_TABLES) { return Begun.Not("the programs would need more memory than this machine has"); }
         List<Image> parts = new List<Image>();
