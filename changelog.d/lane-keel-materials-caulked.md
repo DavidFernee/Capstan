@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out how a caulked seam spares a plank's bolts, and how it goes slack as the planks dry.

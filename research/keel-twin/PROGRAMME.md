@@ -22,7 +22,11 @@ The same libraries, begun with the F-35A at David's choice; all fifteen types in
 
 ## The Army
 
-Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. Then the vehicles: Bushmaster, Hawkei, Boxer, Abrams, with suspension and tracks that answer to the ground they stand on.
+Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. The Bushmaster, Hawkei, Boxer and Abrams stand on springs that answer to the ground. Next for them: bevelled edges, truer shapes, crew, dust behind the wheels, and driving, once the separate physics engine has wheels and tyres.
+
+## Buildings
+
+Beersheba stands ready for the horses, riders and garrison. Ten Victorian buildings stand, and domes can be tried. Next, in order: vaults; mortar, bluestone and old brick as the materials library gets them; experiments that break something, with the physics engine; then the Victorian Heritage Register by kinds ([victoria/REGISTER.md](victoria/REGISTER.md)).
 
 ## Libraries first
 

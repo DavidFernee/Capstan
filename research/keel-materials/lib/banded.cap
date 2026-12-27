@@ -1,0 +1,44 @@
+// An iron band round a wooden spar: how hard it grips through the years as the spar dries and swells, and when it is slack.
+//
+//   Banded b=new_banded(new_spar(qn(100,1000),q_int(14),SPAR_DAMP),qn(100,1000),round_stiff(q_int(972),q_int(715),qn(39,100)),qn(55,10),qn(19,10),qn(60,1000),qn(8,1000));    set-up: a spar of 100 mm radius at 14% moisture; its stiffness as below, what it crushes at, its shrinkage along the rays; a band 60 mm wide and 8 thick
+//   b.hot(q_int(300));     b.drives(q_int(2));     shrunk on 300 degrees hotter than the spar; or drawn up with wedges or bolts until it presses 2 MPa. Again whenever you like
+//   b.bare=true;           the spar is not kept painted or oiled, so rain wets its face. Not unless told
+//   b.day(s.rain,s.humidity,s.celsius);            a day of weather
+//   b.grips()    b.presses()    b.strained()    b.gap()        newtons before it slides along the spar; MPa on the wood; MPa in the iron; and once slack, how much wider the band is than the spar, m
+//   Spar p=new_spar(...);  p.day(q_int(12));  p.middling()  p.heart()        the damp alone: a day with its face at 12%; the mean along a radius, which is what its width follows; and at the middle
+//   round_stiff(1000,1000,0.3)                     MPa: how stiff a round spar is to being squeezed all round
+//
+// Lengths metres, stresses MPa, forces newtons, moisture and shrinkage per cent, temperatures degrees Celsius. Any argument from -1,000,000 to 1,000,000 is safe; a day allocates nothing. Needs real.cap, load.cap, seams.cap, slack.cap, wedged.cap and clamped.cap.
+//
+// THE DAMP INSIDE: Fick's law in sixteen rings of one thickness, each day solved all at once, so that it is steady for any spar. Checked against four hundred rings: 0.1 of a point of moisture at the worst.
+// SPAR_DAMP is 2.9 x 10^-10 m2/s, spruce across its rings from 12 to 20% moisture (https://www.researchgate.net/publication/311440239 , seen in a search extract); bridge engineers use 3.0 (https://www.bfh.ch/dam/jcr:efff71e4-f44f-47cf-bee3-2c99907a285c/19-ictb2021-franke.pdf , read in a summary, which has it agree with a beam wetted from 9 to 16%). That is six times IN_AIR of seams.cap, for oak. ASSUMED for any softwood.
+// THE WIDTH. A round spar shrinks more round its rings than along its rays, and so it splits. Its width follows its rays alone, and the splits take up the rest: ASSUMED, that it is free to split. The band closes no split: ASSUMED too, so an old spar that is full of them is softer than this.
+// THE SQUEEZE. A round body squeezed evenly all round, stiffer along its rays than round its rings, by the exact formula for that; the band stretches as iron does. For how it slackens, crushes and softens, Tight in slack.cap.
+export const int SPAR_DAMP=77846282240;                                      // 290 millionths of mm2/s
+const int RINGS_=16;const int LN_DAY_=3051236828;const int IRON_SWELLS_=12;       // seconds in a day; and iron swells 12 millionths a degree
+export struct Spar { List<int> damp;List<int> up_;List<int> now_;int goes;       // each ring's moisture, the heart first; two rows to work in; and how far damp goes in a day over a ring's thickness
+    void day(int face){int f=q_clamp(face,0,q_int(30));int q=self.goes;
+        for(int i=0;i<RINGS_;i+=1){int inner=q*i;int outer=q*(i+1);if(i==RINGS_-1){outer=2*q*RINGS_;}int mine=(2*i+1)*Q_ONE/2;int all=mine+inner+outer;int knows=q_mul(mine,self.damp[i]);if(i==RINGS_-1){knows+=q_mul(outer,f);}
+            if(i>0){all-=q_mul(inner,self.up_[i-1]);knows+=q_mul(inner,self.now_[i-1]);}self.up_[i]=q_div(outer,all);self.now_[i]=q_div(knows,all);}
+        self.damp[RINGS_-1]=self.now_[RINGS_-1];for(int i=RINGS_-2;i>=0;i-=1){self.damp[i]=self.now_[i]+q_mul(self.up_[i],self.damp[i+1]);}}
+    int middling(){int s=0;for(int i=0;i<RINGS_;i+=1){s+=self.damp[i];}return s/RINGS_;}
+    int heart(){return self.damp[0];}
+}
+// No thinner than a centimetre through; speed as in seams.cap.
+export Spar new_spar(int radius,int moisture,int speed){int r=q_clamp(radius,qn(5,1000),q_int(10));int m=q_clamp(moisture,0,q_int(30));int g=0;if(speed>0){g=q_min(up(q_min(lg(speed)-2*MILLION+LN_DAY_-2*lg(r/RINGS_),LN_MILLION_S)),q_int(1000));}
+    return new Spar{damp:new List<int>(RINGS_,m),up_:new List<int>(RINGS_,0),now_:new List<int>(RINGS_,0),goes:g};}
+const int LN_MILLION_S=3708572876;
+// rays and rings: stiffness along the rays and round the rings; sideways: Poisson's ratio, how much it bulges round the rings when pressed along the rays: 0.37 to 0.53 in softwoods (Wood Handbook 1999, table 4-2, read in a summary).
+export int round_stiff(int rays,int rings,int sideways){if(rays<=0||rings<=0){return 0;}int r=q_clamp(rays,Q_ONE,q_int(100000));int g=q_clamp(rings,Q_ONE,q_int(100000));int one=up((lg(r)-lg(g))/2);return q_div(r,q_max(one-q_clamp(sideways,0,qn(9,10)),qn(5,100)));}
+export struct Banded { Spar spar;Tight pad;int radius;int wide;int thick;bool bare;int face;      // face: how damp the spar's outside is today
+    void drives(int stress){self.pad.tighten(stress);}
+    // The band is made to fit the spar as it is, and goes on so many degrees hotter. What the wood chars is left out.
+    void hot(int hotter){int d=q_clamp(hotter,0,q_int(1000));if(d<=0){return;}self.pad.tighten(up(lg(self.pad.stiffness())+lg(d)+lg(q_int(IRON_SWELLS_))-MILLION-lg(Q_ONE+self.pad.follows)));}
+    void day(int rain,int humidity,int celsius){int f=air_damp(humidity,celsius);int w=UNDER_COVER;if(self.bare){w=WEATHERED;if(rain>=q_int(2)){f=q_int(30);}}self.face=f;self.spar.day(f);self.pad.passes(1,self.spar.middling(),w);}
+    int presses(){return self.pad.presses();}
+    int grips(){int p=self.pad.presses();if(p<=0){return 0;}return up(q_min(MILLION+lg(p)+LN_2+LN_PI+lg(self.radius)+lg(self.wide)+lg(damp_slip(self.face)),LN_FULL-LN_8));}
+    int strained(){int p=self.pad.presses();if(p<=0){return 0;}return up(q_min(lg(p)+lg(self.radius)-lg(self.thick),LN_FULL-LN_8));}
+    int gap(){return self.pad.gap(2*self.radius);}
+}
+export Banded new_banded(Spar spar,int radius,int stiff,int crush,int shrinks,int wide,int thick){int r=q_clamp(radius,qn(5,1000),q_int(10));int t=q_clamp(thick,Q_ONE/10000,Q_ONE);int s=q_clamp(stiff,Q_ONE,q_int(100000));int m=spar.middling();
+    int k=q_min(up(q_min(lg(s)+lg(r)-lg(q_int(200000))-lg(t),LN_MILLION_S)),q_int(1000));Tight p=new_tight(s,crush,shrinks,m,k);p.softens=true;p.crushes=true;return new Banded{spar:spar,pad:p,radius:r,wide:q_clamp(wide,Q_ONE/1000,q_int(10)),thick:t,bare:false,face:m};}

@@ -1,0 +1,33 @@
+// Keel wardrobe: socks. An ankle sock, a crew sock and one to the knee, by themselves, one foot at a time.
+//
+//   PlainGarment g=crew_sock();   Loose l=sock_alone(g,size,0);      0 the left foot, 1 the right
+//
+// A sock is cut from the leg and foot of a standard body of its size, 1 mm off the skin. cut.leg: how far above the ankle joint it comes, mm on somebody of 1750.
+PlainGarment sock_(string name, Fabric f, int up) {
+    PlainGarment g = plain_garment(name, f, JUMPER_KNIT, some_legs(up, 0));
+    g.made = 120;
+    g.most = 1600;
+    return g;
+}
+export PlainGarment ankle_sock() { return sock_("ankle sock", jersey().weighing(260), 55); }
+export PlainGarment crew_sock() { return sock_("crew sock", jersey().weighing(280), 190); }
+export PlainGarment long_sock() { return sock_("long sock", jersey().weighing(280), 370); }
+export Loose sock_alone_for(PlainGarment g, Physique b, int side) {
+    Rig r = rigged(b, fitting_pose());
+    Clay q = body_clay(b, r);
+    int per = PER_MM * (b.tall * 1000 / 1750) / 1000;
+    int i = m_clamp(side, 0, 1);
+    At_ f = r.shin[i];
+    List<Edge_> l = new List<Edge_>();
+    l.push(new Edge_{kind: 0, f: f, g: f, a: -r.shank + m_min(g.cut.leg * per, r.shank - 60 * per), b: 0, c: 0, d: 0, r: 0});
+    P3 o = f.put(0, -r.shank, 0);
+    int s = 1 - 2 * i;
+    int out = r.pelvis.o.x;
+    int x0 = m_min(out, out + s * 30000);
+    Sewn w = darned(sewn_from(b, r, q, 1 * per, 128, p3(x0, o.y - 6000, o.z - 12000),
+        p3(x0 + 30000, o.y + (g.cut.leg + 60) * per, o.z + 14000), l, 1000));
+    return loosened(g, w.x, w.cast.f.tri, w.ea, w.eb, w.len, new List<int>());
+}
+export Loose sock_alone(PlainGarment g, GarmentSize s, int side) {
+    return sock_alone_for(g, standing_in(s), side);
+}
