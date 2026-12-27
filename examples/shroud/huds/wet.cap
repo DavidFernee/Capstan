@@ -87,6 +87,8 @@ export struct Display {
     int empty_for;
     Spots spots;
     int hurt_for;               // steps since life last fell
+    int said_top;               // where the speech stood in the last picture, DOT: its top, and half its width
+    int said_half;              // 0 when nobody speaks
 }
 
 export Display? display_open(int w, int h, int dens, int l, int t, int r, int b, bool touch, Tainted heavy, Tainted plain) {
@@ -94,7 +96,7 @@ export Display? display_open(int w, int h, int dens, int l, int t, int r, int b,
         if (let light = font_load(plain)) {
             Hud d = new_hud(w, h, dens, l, t, r, b, touch);
             Display o = new Display{h: d, figure: hud_face(d, strong, 60, false), head: hud_face(d, strong, 38, true), body: hud_face(d, light, 24, true), name: hud_face(d, strong, 21, true), small: hud_face(d, strong, 16, true),
-                v: new List<int>(SLOTS, 0), who: no_words(), says: no_words(), order: no_words(), offer: no_words(), gun: no_words(), talk: spring(0, 14, 60), ask: spring(0, 30, 70), gap: spring(d.px(9), 40, 70), life: spring(25600, 30, 90), bled: spring(25600, 2, 40), speed: spring(0, 30, 90), seen: spring(0, 24, 80), drive: spring(0, 12, 60), hit_for: 1000, hit_kind: 0, empty_for: 0, spots: no_spots(), hurt_for: 1000};
+                v: new List<int>(SLOTS, 0), who: no_words(), says: no_words(), order: no_words(), offer: no_words(), gun: no_words(), talk: spring(0, 14, 60), ask: spring(0, 30, 70), gap: spring(d.px(9), 40, 70), life: spring(25600, 30, 90), bled: spring(25600, 2, 40), speed: spring(0, 30, 90), seen: spring(0, 24, 80), drive: spring(0, 12, 60), hit_for: 1000, hit_kind: 0, empty_for: 0, spots: no_spots(), hurt_for: 1000, said_top: 0, said_half: 0};
             o.v[WET_LIFE] = 100;
             o.v[WET_GOAL_FAR] = -1;
             lay_spots(o);
@@ -362,6 +364,12 @@ void goal(Display o) {
     int y = h.h / 2 + h.spare[1];
     int way = h.spare[2];
     bool out = h.spare[3] == 1;
+    // its distance is written under it, or beside it when the arrow points down there
+    bool beside = out && cos16(way) < -32768;
+    int under = h.px(35);
+    if (beside) { under = h.px(26); }
+    // neither may lie on what somebody is saying
+    if (o.said_half > 0 && int_abs(x - h.w / 2) < o.said_half + h.px(30)) { y = int_min(y, o.said_top - under); }
     int close = isqrt(h.spare[0] / DOT * (h.spare[0] / DOT) + h.spare[1] / DOT * (h.spare[1] / DOT)) * DOT;
     int a = 250;
     if (!out) { a = 90 + clamp((close - h.px(40)) * 160 / h.px(80), 0, 160); }
@@ -378,7 +386,7 @@ void goal(Display o) {
         h.tri(tx, ty, bx + wx, by + wy, bx - wx, by - wy, OCHRE, a);
     }
     int n = distance_words(h, far);
-    h.run(o.small, h.spare, 0, n, x, y + h.px(27), MIDDLE, 0, PAPER, a);
+    if (beside && sin16(way) > 13107) { h.run(o.small, h.spare, 0, n, x - h.px(14), y + o.small.cap / 2, RIGHT, 0, PAPER, a); } else if (beside) { h.run(o.small, h.spare, 0, n, x + h.px(14), y + o.small.cap / 2, LEFT, 0, PAPER, a); } else { h.run(o.small, h.spare, 0, n, x, y + h.px(27), MIDDLE, 0, PAPER, a); }
 }
 
 // ---- the top --------------------------------------------------------------------------------
@@ -627,6 +635,7 @@ void asked(Display o) {
 void talk(Display o) {
     Hud h = o.h;
     int a = clamp(o.talk.at, 0, 256);
+    o.said_half = 0;
     if (a <= 4 || o.says.n == 0) { return; }
     int x = h.w / 2;
     int foot = h.bottom - h.px(46);
@@ -651,6 +660,8 @@ void talk(Display o) {
         if (o.who.n > 0) { named = h.spread(o.small, o.who.cp, 0, o.who.n, 0) + h.px(8); }
         int from = x - (across + named) / 2;
         int top = h.bottom - h.px(40) - down * (rows - 1);
+        o.said_half = (across + named) / 2;
+        o.said_top = top - o.small.cap;
         h.strong = a;
         h.shade(from + h.px(20), top - h.px(8), across + named - h.px(40), down * (rows - 1) + h.px(6), h.px(50), 150);
         if (named > 0) { h.run(o.small, o.who.cp, 0, o.who.n, from, top, LEFT, 0, OCHRE, 255); }
@@ -666,6 +677,8 @@ void talk(Display o) {
     h.strong = a;
     int up = 0;
     if (o.who.n > 0) { up = o.name.size * DOT * 118 / 100; }
+    o.said_half = w / 2;
+    o.said_top = y - o.body.cap - up;
     h.shade(x - w / 2 + h.px(30), y - lead / 3 - up, w - h.px(60), lead * (lines - 1) + up + h.px(6), h.px(90), 150);
     if (up > 0) { h.run(o.name, o.who.cp, 0, o.who.n, x, y - lead * 100 / 118, MIDDLE, 0, OCHRE, 255); }
     h.lay(o.body, o.name, o.says, room, x, y, MIDDLE, lead, PAPER, OCHRE, 255);
