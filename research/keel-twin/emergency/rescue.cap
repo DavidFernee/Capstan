@@ -5,16 +5,21 @@
 //   e.tank("diesel",200,300,p3(3200,700,900),330,260,PAINT,0x1D1E20);  a tank to the litres it is said to hold
 //   e.stands(by,fair,plain,works_only);                             everything where it stands
 export struct Store { string what;int litres;P3 c;P3 half;bool round_; int holds(){if(self.round_){return (self.half.x*2*self.half.y*self.half.y/1000*3142/1000+500)/1000;}return (self.half.x*self.half.y*self.half.z*8+500000)/1000000;} }
-export struct Rescue { string name;Machine w;List<Soup> wheels;List<P3> hubs;List<bool> steers;List<Store> stores;Soup works;int length;int width;int height;P3 eye;int base;int track;int tyre_;
+// Where water joins or leaves her: the middle of the coupling's face, the way it faces, its bore in millimetres. A hose drawn elsewhere starts or ends here.
+export struct Joint_ { string what;int on;P3 at_;P3 way;int bore;bool in_; }
+export struct Rescue { List<Joint_> joints;string name;Machine w;List<Soup> wheels;List<P3> hubs;List<bool> steers;List<Store> stores;Soup works;int length;int width;int height;P3 eye;int base;int track;int tyre_;
     void axle(Tyre t,int x,int track,bool steers,bool pairs,int turned){int r=t.radius();if(steers&&self.track==0){self.track=track;self.tyre_=t.wide;self.base=x;}for(int k=-1;k<=1;k+=2){int n=1;if(pairs){n=2;}for(int q=0;q<n;q+=1){Soup a=soup();int face_=k;int z=track/2;if(pairs){int d=t.wide*58/100;if(q==0){z+=d;}else{z-=d;face_=-k;}}shod(a,t,TRUCK_WHEEL,face_,turned+x);self.wheels.push(a);self.hubs.push(p3(x,r,z*k));self.steers.push(steers);}}}
     void light_axle(Tyre t,int style,int x,int track,bool steers,int turned){int r=t.radius();if(steers){self.track=track;self.tyre_=t.wide;self.base=x;}for(int k=-1;k<=1;k+=2){Soup a=soup();shod(a,t,style,k,turned+x);self.wheels.push(a);self.hubs.push(p3(x,r,track/2*k));self.steers.push(steers);}}
     // Square tanks lie with half height hy and half width hz, round ones with radius hy; the length is what the litres need, with a twentieth left for air.
     int tank(string what,int litres,P3 c,int hy,int hz,int mat,int rgb){int full=litres*1000000/95*100;int hx=0;bool round_=hz==0;if(round_){hx=full*1000/3142/(hy*hy*2)+1;tube(self.works,mat,rgb,p3(c.x-hx,c.y,c.z),p3(c.x+hx,c.y,c.z),hy,hy,36,true);for(int k=-1;k<=1;k+=2){tube(self.works,METAL,0x3E4144,p3(c.x+k*hx/2-22,c.y,c.z),p3(c.x+k*hx/2+22,c.y,c.z),hy+5,hy+5,36,false);}}else{hx=full/(hy*hz*8)+1;box(self.works,mat,rgb,c,hx,hy,hz);for(int k=-1;k<=1;k+=1){box(self.works,mat,shade_by(rgb,84),p3(c.x+k*hx*6/10,c.y,c.z),14,hy+5,hz+5);}}
         self.stores.push(new Store{what:what,litres:litres,c:c,half:p3(hx,hy,hz),round_:round_});return hx;}
+    void joins(string what,int on,P3 c,P3 way,int bore,bool in_){self.joints.push(new Joint_{what:what,on:on,at_:c,way:p_unit(way),bore:bore,in_:in_});}
+    // The same point where it is when her parts stand so.
+    P3 joint_at(string what,List<int> by){for(int i=0;i<self.joints.len();i+=1){Joint_ j=self.joints[i];if(j.what==what){return self.w.where(j.on,by).at(j.at_);}}return p3(0,0,0);}
     void stands(List<int> by,List<Soup> fair,List<Soup> plain,bool works_only){if(!works_only){self.w.set(by,fair,plain);}plain.push(self.works);}
     Soup shod_with(int turn,int outer,int inner){Soup w=soup();for(int i=0;i<self.wheels.len();i+=1){int k=0;P3 h=self.hubs[i];if(self.steers[i]){int a=outer;if((h.z<0)==(turn>0)){a=inner;}k=a*turn/1000;}set_wheel(w,self.wheels[i],h,k);}return w;}
 }
-export Rescue rescue(string name,int length,int width,int height){return new Rescue{name:name,w:machine(),wheels:new List<Soup>(),hubs:new List<P3>(),steers:new List<bool>(),stores:new List<Store>(),works:soup(),length:length,width:width,height:height,eye:p3(1500,2000,-600),base:0,track:0,tyre_:0};}
+export Rescue rescue(string name,int length,int width,int height){return new Rescue{joints:new List<Joint_>(),name:name,w:machine(),wheels:new List<Soup>(),hubs:new List<P3>(),steers:new List<bool>(),stores:new List<Store>(),works:soup(),length:length,width:width,height:height,eye:p3(1500,2000,-600),base:0,track:0,tyre_:0};}
 // The colours of rescue, without any service's own markings.
 export const int FIRE_RED=0xB3141B;export const int LIME=0xC9E22A;export const int WHITE_=0xE4E5E1;
 // A frame of two rails with its cross pieces, axles and springs, drawn with the works.

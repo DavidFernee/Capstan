@@ -1,0 +1,21 @@
+// Keel library: render/rounded. No made thing has a perfectly sharp edge.
+//
+//   if(let s=scene(parts)){round_off(s,5);}                    every hard edge of the scene catches the light as if it were rounded to 5 mm
+//
+// A pressed panel, a folded locker door and a sawn plate all turn their corners over a few millimetres, and the bright line that runs
+// along such a corner is much of what tells the eye that a thing is real. The triangles stay as they are. Beside each edge where two
+// flat faces meet, the direction the surface faces is turned towards its neighbour's, until on the edge itself both agree.
+const int SAME_WAY=15560;                         // faces within 18 degrees of each other are already one smooth surface
+// Which edges are hard is found by the places of their ends, since parts do not share their corners.
+export void round_off(Scene s,int reach){
+    int n=s.tri.len()/3;int size=1024;while(size<n*6){size=size*2;}List<int> one=new List<int>(size,-1);List<int> two=new List<int>(size,0);List<int> whose=new List<int>(size,-1);List<int> beside=new List<int>(n*9,0);
+    for(int t=0;t<n;t+=1){for(int k=0;k<3;k+=1){int a=s.tri[t*3+k];int b=s.tri[t*3+(k+1)%3];int p=place_(s,a);int q=place_(s,b);if(p==q||p==0||q==0){continue;}if(p>q){int w=p;p=q;q=w;}
+        int h=((p^(p>>21))&0xFFFFFFFFFFF)*31+((q^(q>>19))&0xFFFFFFFFFFF)*17;h=(h^(h>>17)^(h>>31))&(size-1);while(whose[h]>=0&&(one[h]!=p||two[h]!=q)){h=(h+1)&(size-1);}
+        if(whose[h]<0){one[h]=p;two[h]=q;whose[h]=t*3+k;continue;}
+        // The other side of this edge has been here already.
+        int o=whose[h];int c=s.tri[o];int d=s.tri[o/3*3+(o%3+1)%3];int nx=(s.nor[a*3]+s.nor[b*3])/2;int ny=(s.nor[a*3+1]+s.nor[b*3+1])/2;int nz=(s.nor[a*3+2]+s.nor[b*3+2])/2;int mx=(s.nor[c*3]+s.nor[d*3])/2;int my=(s.nor[c*3+1]+s.nor[d*3+1])/2;int mz=(s.nor[c*3+2]+s.nor[d*3+2])/2;
+        int along=(nx*mx+ny*my+nz*mz)/16384;if(along>SAME_WAY||along< -SAME_WAY){continue;}set_down_(beside,(t*3+k)*3,mx,my,mz);set_down_(beside,o*3,nx,ny,nz);}}
+    s.beside=beside;s.reach=reach;}
+void set_down_(List<int> l,int o,int x,int y,int z){l[o]=x;l[o+1]=y;l[o+2]=z;}
+// Nought for what is more than half a kilometre off, where no such line could be seen.
+int place_(Scene s,int v){int x=s.pos[v*3]+524288;int y=s.pos[v*3+1]+524288;int z=s.pos[v*3+2]+524288;if(m_min(x,m_min(y,z))<0||m_max(x,m_max(y,z))>1048575){return 0;}return (x<<40)|(y<<20)|z;}

@@ -118,7 +118,7 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
     }
     int shown(int c){return self.tone[m_clamp(c/4,0,8191)];}
     Pixmap take(Lens want){
-        int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false};Sight v=sight(self.s,fine);Pixmap pm=new_pixmap(w,h);
+        int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false,iris:0,focus:0};Sight v=sight(self.s,fine);Pixmap pm=new_pixmap(w,h);
         for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*4*w+x*2;int a=v.which[o];int b=v.which[o+1];int c=v.which[o+w*2];int e=v.which[o+w*2+1];bool one=a==b&&a==c&&a==e;if(!one&&a>=0&&b>=0&&c>=0&&e>=0){one=self.alike(a,b)&&self.alike(a,c)&&self.alike(a,e);}
             int r=0;int g=0;int bl=0;if(one){self.sample(v,x*2,y*2);r=self.shown(self.r);g=self.shown(self.g);bl=self.shown(self.b);}else{for(int i=0;i<4;i+=1){self.sample(v,x*2+i%2,y*2+i/2);r+=self.shown(self.r);g+=self.shown(self.g);bl+=self.shown(self.b);}r=r/4;g=g/4;bl=bl/4;}
             pm.px[y*w+x]=(255<<24)|(r<<16)|(g<<8)|bl;}}if(self.flow.len()>0){pm=self.swept(want,v,pm);}if(self.dust.l.len()>0){self.raised(want,v,pm);}if(self.shot.open>0){pm=self.lensed(want,v,pm);}if(self.shot.grain>0){self.grained(pm,w,h);}return pm;}
