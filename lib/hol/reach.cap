@@ -1,0 +1,109 @@
+// What a system can reach: the states a transition relation leads to from its starting states.
+//
+//     REACH I R s  =  !P. (!x. I x ==> P x) /\ (!x y. P x ==> R x y ==> P y) ==> P s
+//
+// so a state is reachable when it has every property that the starting states have and that no step
+// loses. Proved, for states of any type:
+//
+//     start:   I s ==> REACH I R s
+//     step:    REACH I R x ==> R x y ==> REACH I R y
+//     induct:  !P. (!x. I x ==> P x) /\ (!x y. P x ==> R x y ==> P y) ==> !s. REACH I R s ==> P s
+//
+// The theorems about actors (actor_credits.cap, actor_copy.cap) rest on the third. Untrusted, like
+// the other libraries.
+
+import "arith_dp.cap";
+
+export struct Reach {
+    HolContext ctx;
+    Thm? def;
+    Thm? start;
+    Thm? step;
+    Thm? induct;
+}
+
+export Reach reach_theory(HolContext from) {
+    HolContext ctx = ctx_with_vars(from);
+    ctx_vars(ctx, "s x y", "'a");
+    ctx_vars(ctx, "I P", "'a->bool");
+    ctx_vars(ctx, "R", "'a->'a->bool");
+    Reach r = new Reach{ctx: ctx, def: none, start: none, step: none, induct: none};
+    string closed = "(!x. I x ==> P x) /\\ (!x y. P x ==> R x y ==> P y)";
+    r.def = hol_new_definition("REACH", atm(ctx, "\\I R s. !P. " + closed + " ==> P s"));
+    ctx_add_const(ctx, "REACH", defined(r.def));
+    HolTerm p = atm(ctx, "P");
+    HolTerm s = atm(ctx, "s");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm h = atm(ctx, closed);
+    HolTerm is = atm(ctx, "I s");
+    Thm? from_start = mp(spec(s, conjunct1(hol_assume(h))), hol_assume(is));
+    r.start = gen(s, disch(is, fold_thm(r.def, atm(ctx, "REACH I R s"), gen(p, disch(h, from_start)))));
+    HolTerm rx = atm(ctx, "REACH I R x");
+    HolTerm xy = atm(ctx, "R x y");
+    Thm? px = mp(spec(p, unfold_thm(r.def, hol_assume(rx))), hol_assume(h));
+    Thm? py = mp(mp(spec(y, spec(x, conjunct2(hol_assume(h)))), px), hol_assume(xy));
+    Thm? ry = fold_thm(r.def, atm(ctx, "REACH I R y"), gen(p, disch(h, py)));
+    r.step = gen(x, gen(y, disch(rx, disch(xy, ry))));
+    HolTerm rs = atm(ctx, "REACH I R s");
+    Thm? ps = mp(spec(p, unfold_thm(r.def, hol_assume(rs))), hol_assume(h));
+    r.induct = gen(p, disch(h, gen(s, disch(rs, ps))));
+    return r;
+}
+
+// |- !s. REACH start step s ==> inv s, for states of type ty, from
+// |- !x. start x ==> inv x  and  |- !x y. inv x ==> step x y ==> inv y.
+export Thm? reach_invariant(Reach r, HolType ty, HolTerm start, HolTerm step, HolTerm inv, Thm? base, Thm? kept) {
+    List<string> names = new List<string>();
+    names.push("a");
+    List<HolType> tys = new List<HolType>();
+    tys.push(ty);
+    if (let ind = r.induct) {
+        List<HolTerm> terms = new List<HolTerm>();
+        terms.push(start);
+        terms.push(step);
+        Tokens vars = tokenize("I R");
+        List<HolTerm> at = new List<HolTerm>();
+        for (int i = 0; i < vars.toks.len(); i += 1) { at.push(hol_mk_var(vars.toks[i], hol_type_of(terms[i]))); }
+        if (let t = hol_inst_type(names, tys, ind)) {
+            Thm? all = beta_all(spec(inv, hol_inst(at, terms, t)));
+            return mp(all, conj(base, kept));
+        }
+    }
+    return none;
+}
+
+// th with every beta-redex reduced.
+export Thm? beta_all(Thm? th) { return rewrite_rule(new List<Thm>(), th); }
+
+// Is th the statement s, with no hypotheses? For the tests. The names of bound variables do not count.
+export bool states(HolContext ctx, Thm? th, string s) {
+    if (let t = th) {
+        if (let want = parse_tm(ctx, s)) { return hol_hyp_count(t) == 0 && same(hol_concl(t), want); }
+    }
+    return false;
+}
+
+// |- goal, by linear arithmetic (arith_dp.cap) from the conjunction of facts.
+export Thm? from_facts(ArithDP dp, Thm? facts, HolTerm goal) {
+    if (let c = concl_of(facts)) {
+        if (let g = mk_imp(c, goal)) { return mp(arith_prove(dp, g), facts); }
+    }
+    return none;
+}
+
+// From |- ?v1 v2 ... body, and th, which may assume body, th without that assumption.
+export Thm? choose_all(HolContext ctx, string vars, string body, Thm? thex, Thm? th) {
+    List<string> vs = tokenize(vars).toks;
+    Thm? out = th;
+    for (int i = vs.len() - 1; i >= 0; i -= 1) {
+        Thm? from = thex;
+        if (i > 0) {
+            string bound = "";
+            for (int j = i; j < vs.len(); j += 1) { bound = bound + " " + vs[j]; }
+            from = hol_assume(atm(ctx, "?" + bound + ". " + body));
+        }
+        out = choose(atm(ctx, vs[i]), from, out);
+    }
+    return out;
+}

@@ -1,0 +1,32 @@
+import "reach.cap";
+
+test "reachable states: the start, a step, and a property that no step loses" {
+    ArithDP dp = arith_dp();
+    Reach r = reach_theory(dp.ctx);
+    HolContext c = r.ctx;
+    assert(states(c, r.def, "REACH = (\\I R s. !P. (!x. I x ==> P x) /\\ (!x y. P x ==> R x y ==> P y) ==> P s)"));
+    assert(states(c, r.start, "!s. I s ==> REACH I R s"));
+    assert(states(c, r.step, "!x y. REACH I R x ==> R x y ==> REACH I R y"));
+    assert(states(c, r.induct, "!P. (!x. I x ==> P x) /\\ (!x y. P x ==> R x y ==> P y) ==> !s. REACH I R s ==> P s"));
+    // states() tells statements apart, and refuses what is not one
+    assert(!states(c, r.start, "!s. REACH I R s"));
+    assert(!states(c, r.start, "!s. I s ==>"));
+    assert(!states(c, none, "T"));
+
+    // Counting up from 3 by one or two never comes to 2.
+    ctx_vars(c, "n m", "num");
+    HolTerm n = atm(c, "n");
+    HolTerm m = atm(c, "m");
+    HolTerm start = atm(c, "\\n. n = 3");
+    HolTerm step = atm(c, "\\n m. m = n + 1 \\/ m = n + 2");
+    HolTerm hs = atm(c, "m = n + 1 \\/ m = n + 2");
+    HolTerm hn = atm(c, "3 <= n");
+    Thm? by1 = mp(mp(arith_prove(dp, atm(c, "3 <= n ==> m = n + 1 ==> 3 <= m")), hol_assume(hn)), hol_assume(atm(c, "m = n + 1")));
+    Thm? by2 = mp(mp(arith_prove(dp, atm(c, "3 <= n ==> m = n + 2 ==> 3 <= m")), hol_assume(hn)), hol_assume(atm(c, "m = n + 2")));
+    Thm? base = gen(n, arith_prove(dp, atm(c, "n = 3 ==> 3 <= n")));
+    Thm? kept = gen(n, gen(m, disch(hn, disch(hs, disj_cases(hol_assume(hs), by1, by2)))));
+    Thm? inv = reach_invariant(r, hol_type_of(n), start, step, atm(c, "\\n. 3 <= n"), base, kept);
+    assert(states(c, inv, "!n. REACH (\\n. n = 3) (\\n m. m = n + 1 \\/ m = n + 2) n ==> 3 <= n"));
+    // A property that a step loses is not proved.
+    assert(!states(c, reach_invariant(r, hol_type_of(n), start, step, atm(c, "\\n. n = 3"), base, kept), "!n. REACH (\\n. n = 3) (\\n m. m = n + 1 \\/ m = n + 2) n ==> n = 3"));
+}
