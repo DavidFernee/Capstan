@@ -1,6 +1,4 @@
-// Aldis P4: the handshake end to end, and every way it must refuse. Links
-// tests/aldis/agree_double.cap for the elliptic-curve agreement (see that file); everything
-// else is real: hybrid ECDSA P-384 + ML-DSA-87 signatures, ML-KEM-1024, P-384 point validation,
+// Aldis P4: the handshake end to end, and every way x ECDSA P-384 + ML-DSA-87 signatures, ML-KEM-1024, P-384 point validation,
 // SHA-384, HKDF and AES-256-GCM from Seachest.
 //
 // The first P5 message is stood in for here by one AES-256-GCM seal under a key derived from SK,
@@ -213,6 +211,150 @@ test "round trip without OPK, under PQLR: accepted once, then refused as a repla
     assert(same_sk(p2.work, p2.sk, a2.work, a2.sk));
     assert(!same_sk(p2.work, p2.sk, a.work, a.sk));
     assert(!aldis_same(p2.th, a.th));
+}
+
+test "a last-resort prekey accepts 10,000 initial messages, then must be rotated" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = store(m, identity(m, 50));
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "last resort"));
+    AldisP4Pending p = receive(m, bob, msg);
+    for (int i = 0; i < 10000; i += 1) { bob.pqlr_seen.push(pat(48, i)); }
+    string full = "P4: the last-resort KEM prekey has been used too often and must be rotated";
+    assert(refusal(m, bob, msg) == full);
+    assert(accept_refusal(bob, p) == full);
+    // One-time prekeys still work.
+    AldisP4Initiated b = initiate(m, alice, bundle(bob, 0, 0));
+    AldisPrekeyStore after = accept(bob, receive(m, bob, aldis_p4_init_message(b.pub, seal_first(m, b, "one-time"))));
+    assert(after.pqlr_seen.len() == 10000);
+}
+
+AldisPrekeyStore stored(AldisStoreResult r) {
+    match (r) {
+        case Ok(s) { return s; }
+        case Error(why) {
+            fail(why);
+        }
+    }
+    return stored(r);
+}
+
+string store_refusal(AldisStoreResult r) {
+    match (r) {
+        case Ok(_s) { return "made"; }
+        case Error(why) { return why; }
+    }
+}
+
+string refusal_at(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg, int now) {
+    match (aldis_p4_receive(m, s, msg, now)) {
+        case Ok(p) {
+            aldis_p4_reject(p);
+            return "ACCEPTED";
+        }
+        case Error(why) { return why; }
+    }
+}
+
+const int WEEK = 604800;
+const int LATE_30 = 2592000;
+
+// A store whose prekeys last a week, of an identity that lasts far longer.
+AldisPrekeyStore week_store(SeachestModule m) { return stored(aldis_prekeys_new(m, identity(m, 50), 100, 2, 2, NOW + WEEK)); }
+
+test "Bob's own prekeys answer until 30 days past their expiry, or as long as field mode says" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = week_store(m);
+    string over = "P4: the message names a prekey that expired too long ago";
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "slow"));
+    int last = NOW + WEEK + LATE_30;
+    assert(refusal_at(m, bob, msg, last - 1) == "ACCEPTED");
+    assert(refusal_at(m, bob, msg, last) == over);
+    AldisPrekeyStore field = stored(aldis_prekeys_set_late(bob, 15552000));
+    assert(bob.spent && refusal_at(m, bob, msg, NOW) == "P4: this prekey store has been replaced by a newer one");
+    assert(refusal_at(m, field, msg, last) == "ACCEPTED");
+    assert(store_refusal(aldis_prekeys_set_late(field, 15552001)) == "P4: prekeys answer late messages for 0 to 180 days");
+    assert(store_refusal(aldis_prekeys_set_late(field, -1)) == "P4: prekeys answer late messages for 0 to 180 days");
+    // Each kind of key is checked for itself: here only the one-time keys, then only PQLR, are over.
+    AldisPrekeyStore old = week_store(m);
+    AldisP4Initiated o = initiate(m, alice, bundle(old, 0, -1));
+    AldisP4Initiated q = initiate(m, alice, bundle(old, -1, 0));
+    AldisP4Initiated r = initiate(m, alice, bundle(old, -1, -1));
+    old.spk.rec.expiry = LATER;
+    assert(refusal_at(m, old, aldis_p4_init_message(q.pub, seal_first(m, q, "x")), last) == over);
+    assert(refusal_at(m, old, aldis_p4_init_message(r.pub, seal_first(m, r, "x")), last) == over);
+    old.pqlr.rec.expiry = LATER;
+    assert(refusal_at(m, old, aldis_p4_init_message(o.pub, seal_first(m, o, "x")), last) == over);
+    assert(refusal_at(m, old, aldis_p4_init_message(r.pub, seal_first(m, r, "x")), last) == "ACCEPTED");
+}
+
+test "rotation: new keys are published, old ones answer what was on its way, and replays stay refused" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = week_store(m);
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "before"));
+    AldisP4Initiated b = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> slow = aldis_p4_init_message(b.pub, seal_first(m, b, "slow"));
+    AldisPrekeyStore one = accept(bob, receive(m, bob, msg));
+    AldisP4Pending waiting = receive(m, one, slow);
+    // A refusal makes nothing and spends nothing.
+    assert(store_refusal(aldis_prekeys_rotate(m, one, 1, 1, NOW, NOW)) == "P4: the new prekeys would have expired already");
+    assert(store_refusal(aldis_prekeys_rotate(m, one, -1, 1, NOW, LATER)) == "P4: negative prekey ids or counts");
+    assert(!one.spent);
+    AldisPrekeyStore two = stored(aldis_prekeys_rotate(m, one, 1, 1, NOW, NOW + 2 * WEEK));
+    assert(one.spent && store_refusal(aldis_prekeys_rotate(m, one, 1, 1, NOW, LATER)) == "P4: this prekey store has been replaced by a newer one");
+    // New ids, new keys, an empty list; one-time keys that can still answer stay.
+    assert(one.next_id == 106 && two.spk.rec.id == 106 && two.pqlr.rec.id == 109 && two.next_id == 110);
+    assert(!aldis_same(two.spk.rec.key, one.spk.rec.key) && !aldis_same(two.pqlr.rec.key, one.pqlr.rec.key));
+    assert(two.opks.len() == 3 && two.pqopks.len() == 3 && two.pqlr_seen.len() == 0);
+    assert(two.old_spks.len() == 1 && two.old_pqlrs.len() == 1 && two.old_pqlrs[0].seen.len() == 1);
+    assert(aldis_bundle_check(m, bundle(two, 2, -1), NOW + WEEK) == "");
+    // What was accepted before the rotation is still a replay; what was on its way is accepted, once.
+    assert(refusal(m, two, msg) == "P4: replayed initial message");
+    AldisP4Pending late = receive(m, two, slow);
+    assert(same_sk(late.work, late.sk, b.work, b.sk) && opens_first(m, late, "slow"));
+    AldisPrekeyStore three = accept(two, waiting);
+    assert(three.old_pqlrs[0].seen.len() == 2 && three.pqlr_seen.len() == 0);
+    assert(accept_refusal(three, late) == "P4: this initial message has been accepted already");
+    assert(refusal(m, three, slow) == "P4: replayed initial message");
+    // The new last-resort key has its own list.
+    AldisP4Initiated c = initiate(m, alice, bundle(three, -1, -1));
+    AldisPrekeyStore four = accept(three, receive(m, three, aldis_p4_init_message(c.pub, seal_first(m, c, "new"))));
+    assert(four.old_pqlrs[0].seen.len() == 2 && four.pqlr_seen.len() == 1);
+    // Once the first keys are past answering, the next rotation erases them and their unused one-time keys.
+    int then = NOW + WEEK + LATE_30;
+    AldisPrekeyStore five = stored(aldis_prekeys_rotate(m, four, 0, 0, then, then + WEEK));
+    assert(five.old_spks.len() == 1 && five.old_spks[0].rec.id == 106 && five.old_pqlrs.len() == 1);
+    assert(five.opks.len() == 1 && five.pqopks.len() == 1);
+    assert(refusal(m, five, msg) == "P4: unknown signed prekey");
+    match (aldis_agree(a.work, one.spk.key, alice.pub.dh.key, aldis_text("x"))) {
+        case Ok(_z) { assert(false); }
+        case Error(why) { assert(why == "ECDH P-384 key agreement refused: key has been zeroised"); }
+    }
+    assert(accept_refusal(five, late) == "P4: the last-resort KEM prekey has been erased");
+}
+
+test "a full last-resort list makes room by rotation, and at most 30 retired keys are kept" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore bob = store(m, identity(m, 50));
+    AldisP4Initiated a = initiate(m, alice, bundle(bob, -1, -1));
+    List<Tainted int> msg = aldis_p4_init_message(a.pub, seal_first(m, a, "x"));
+    AldisP4Pending p = receive(m, bob, msg);
+    for (int i = 0; i < 10000; i += 1) { bob.pqlr_seen.push(pat(48, i)); }
+    AldisPrekeyStore next = stored(aldis_prekeys_rotate(m, bob, 0, 0, NOW, LATER));
+    string full = "P4: the last-resort KEM prekey has been used too often and must be rotated";
+    assert(refusal(m, next, msg) == full && accept_refusal(next, p) == full);
+    AldisP4Initiated b = initiate(m, alice, bundle(next, -1, -1));
+    AldisPrekeyStore after = accept(next, receive(m, next, aldis_p4_init_message(b.pub, seal_first(m, b, "y"))));
+    for (int i = 0; i < 30; i += 1) { after = stored(aldis_prekeys_rotate(m, after, 0, 0, NOW, LATER)); }
+    assert(after.old_spks.len() == 30 && after.old_pqlrs.len() == 30);
+    assert(after.old_spks[0].rec.id == 106 && after.old_spks[29].rec.id == after.spk.rec.id - 2);
+    assert(refusal(m, after, msg) == "P4: unknown signed prekey");
 }
 
 test "a session exists only after its first message authenticates: forgeries burn nothing" {

@@ -1,0 +1,300 @@
+// spec: builtins.host
+// One phone of an Aldis conversation, for tests/net/aldis_phones.py, which runs two of these as
+// separate processes and is the untrusted server between them. Usage:
+//     aldis_phone (alice | bob) SIGNALLING MEDIA
+// SIGNALLING is the server's TCP address and MEDIA its UDP address, each "[::1]:PORT".
+//
+// Production Seachest throughout: seachest_open(), operating system randomness, no test service.
+// It may call the raw network receives because its text is pinned for the test toolchain (the
+// Makefile's PRIV_NET_RECEIVE_TESTS).
+
+const int NOW = 1800000000;
+const int LATER = 1900000000;
+const int WAIT_MS = 60000;
+const int FRAMES = 50;
+const int FRAMES_LOST = 1;             // what the server drops each way
+const int MAX_PART = 65536;
+const int MAX_MESSAGE = 1000000;
+
+// The app's own first byte of every plaintext: a message for the person, or signalling for a call.
+// Aldis's signalling is meaningful only where the app knows it is signalling.
+const int KIND_TEXT = 1;
+const int KIND_CALL = 2;
+
+struct Phone {
+    string name;
+    SeachestModule m;
+    AldisSession? session;
+    TcpStream server;
+    MonotonicClock clock;
+    Tainted unread;
+}
+
+void stop(string why) {
+    println("stopped: " + why);
+    exit(1);
+}
+
+NetDeadline soon(Phone p) { return net_deadline_after(p.clock, WAIT_MS); }
+
+// --- The server ----------------------------------------------------------------------------------
+
+// Every message to or from the server is its length in four bytes, then its bytes.
+void send(Phone p, List<Tainted int> message) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 3; i >= 0; i -= 1) { out.push((message.len() >>> (8 * i)) & 0xFF); }
+    aldis_put(out, message);
+    if (let data = bytes_of_list(out)) {
+        if (tcp_send(p.server, data, soon(p)) != 0) { stop("the server cannot be reached"); }
+    } else {
+        stop("not bytes");
+    }
+}
+
+void fill(Phone p, Tainted int wanted) {
+    while (p.unread.len() < wanted) {
+        if (let part = tcp_receive(p.server, MAX_PART, soon(p))) {
+            if (part.len() == 0) { stop("the server said nothing"); }
+            p.unread = p.unread + part;
+        } else {
+            stop("the server closed the connection");
+        }
+    }
+}
+
+List<Tainted int> receive(Phone p) {
+    fill(p, 4);
+    Tainted int n = 0;
+    for (int i = 0; i < 4; i += 1) { n = (n << 8) | p.unread.at(i); }
+    if (n > MAX_MESSAGE) { stop("the server sent too long a message"); }
+    fill(p, 4 + n);
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 4; i < p.unread.len(); i += 1) {
+        if (i < 4 + n) { out.push(p.unread.at(i)); }
+    }
+    p.unread = p.unread.slice(4 + n, p.unread.len());
+    return out;
+}
+
+// --- The conversation ----------------------------------------------------------------------------
+
+List<Tainted int> with_kind(int kind, List<Tainted int> body) {
+    List<Tainted int> out = new List<Tainted int>();
+    out.push(kind);
+    aldis_put(out, body);
+    return out;
+}
+
+void say(Phone p, int kind, List<Tainted int> body) {
+    if (let s = p.session) {
+        match (aldis_encrypt(p.m, s, with_kind(kind, body), NOW)) {
+            case Ok(next, message) {
+                p.session = next;
+                send(p, message);
+            }
+            case Error(why) { stop(why); }
+        }
+    }
+}
+
+// The body of the peer's next message, which must be of this kind.
+List<Tainted int> hear(Phone p, int kind) {
+    if (let s = p.session) {
+        match (aldis_decrypt(p.m, s, receive(p), NOW, 0)) {
+            case Ok(next, plaintext) {
+                p.session = next;
+                return body_of(plaintext, kind);
+            }
+            case Error(why) { stop(why); }
+        }
+    }
+    return new List<Tainted int>();
+}
+
+List<Tainted int> body_of(List<Tainted int> plaintext, int kind) {
+    if (plaintext.len() == 0 || plaintext[0] != kind) { stop("not the kind of message expected"); }
+    return aldis_slice(plaintext, 1, plaintext.len());
+}
+
+void expect_text(Phone p, List<Tainted int> got, string want) {
+    if (!aldis_same(got, aldis_text(want))) { stop("another text"); }
+    println(p.name + " read: " + want);
+}
+
+AldisIdentity identity(SeachestModule m, int base) {
+    match (aldis_identity_new(m, base, base + 1, LATER)) {
+        case Ok(id) { return id; }
+        case Error(why) {
+            println("stopped: " + why);
+            exit(1);
+        }
+    }
+}
+
+void alice_meets(Phone p) {
+    match (aldis_bundle_decode(receive(p))) {
+        case Ok(bundle) {
+            match (aldis_session_initiate(p.m, identity(p.m, 1), bundle, NOW, with_kind(KIND_TEXT, aldis_text("Coffee at ten?")))) {
+                case Ok(s, first) {
+                    p.session = s;
+                    send(p, first);
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+}
+
+void bob_meets(Phone p) {
+    match (aldis_prekeys_new(p.m, identity(p.m, 11), 20, 1, 1, LATER)) {
+        case Ok(store) {
+            match (aldis_bundle_from_store(store, 0, 0)) {
+                case Ok(bundle) { send(p, aldis_bundle_encode(bundle)); }
+                case Error(why) { stop(why); }
+            }
+            match (aldis_session_respond(p.m, store, receive(p), NOW, 0)) {
+                case Ok(_store, s, _peer, plaintext) {
+                    p.session = s;
+                    expect_text(p, body_of(plaintext, KIND_TEXT), "Coffee at ten?");
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+}
+
+// --- The call ------------------------------------------------------------------------------------
+
+AldisCall alice_calls(Phone p) {
+    if (let s = p.session) {
+        match (aldis_call_place(p.m, s)) {
+            case Ok(placed, offer) {
+                say(p, KIND_CALL, offer);
+                match (aldis_call_answered(placed, hear(p, KIND_CALL))) {
+                    case Ok(call) { return call; }
+                    case Error(why) { stop(why); }
+                }
+            }
+            case Error(why) { stop(why); }
+        }
+    }
+    return alice_calls(p);
+}
+
+AldisCall bob_answers(Phone p) {
+    List<Tainted int> offer = hear(p, KIND_CALL);
+    if (let s = p.session) {
+        match (aldis_call_ring(p.m, s, offer)) {
+            case Ok(ringing) {
+                println("bob's phone rings");
+                match (aldis_call_accept(ringing)) {
+                    case Ok(call, accept) {
+                        say(p, KIND_CALL, accept);
+                        return call;
+                    }
+                    case Error(why) { stop(why); }
+                }
+            }
+            case Error(why) { stop(why); }
+        }
+    }
+    return bob_answers(p);
+}
+
+List<Tainted int> sound(string name, int n) { return aldis_text(name + " speaking, piece " + int_to_str(n)); }
+
+void talk(Phone p, AldisCall call, UdpChannel media, string peer) {
+    if (!aldis_call_connected(call)) { stop("the call did not connect"); }
+    for (int i = 0; i < FRAMES; i += 1) {
+        match (aldis_call_send_audio(call, sound(p.name, i))) {
+            case Ok(packet) {
+                if (let data = bytes_of_list(packet)) {
+                    if (udp_send(media, data, soon(p)) != 0) { stop("the media server cannot be reached"); }
+                }
+            }
+            case Error(why) { stop(why); }
+        }
+    }
+    List<bool> heard = new List<bool>(FRAMES, false);
+    int count = 0;
+    int refused = 0;
+    while (count < FRAMES - FRAMES_LOST) {
+        if (let datagram = udp_receive(media, 2048, soon(p))) {
+            if (datagram.len() == 0) { stop("no more media"); }
+            List<Tainted int> packet = new List<Tainted int>();
+            for (int i = 0; i < datagram.len(); i += 1) { packet.push(datagram.at(i)); }
+            match (aldis_call_receive(call, packet)) {
+                case Ok(_video, words) {
+                    for (int n = 0; n < FRAMES; n += 1) {
+                        if (aldis_same(words, sound(peer, n))) {
+                            if (heard[n]) { stop("a piece was heard twice"); }
+                            heard[n] = true;
+                            count += 1;
+                        }
+                    }
+                }
+                case Error(_why) { refused += 1; }
+            }
+        } else {
+            stop("the media channel failed");
+        }
+    }
+    println(p.name + " heard " + int_to_str(count) + " pieces and refused " + int_to_str(refused));
+}
+
+void check_over(Phone p, AldisCall call) {
+    match (aldis_call_send_audio(call, sound(p.name, 0))) {
+        case Ok(_packet) { stop("media was sent after the call"); }
+        case Error(_why) { println(p.name + "'s call is over"); }
+    }
+}
+
+void converse(Phone p, UdpChannel media) {
+    if (p.name == "alice") {
+        alice_meets(p);
+        expect_text(p, hear(p, KIND_TEXT), "Yes. Call me?");
+        AldisCall call = alice_calls(p);
+        talk(p, call, media, "bob");
+        expect_text(p, hear(p, KIND_TEXT), "I heard you");
+        say(p, KIND_CALL, aldis_call_hang_up(call));
+        check_over(p, call);
+        expect_text(p, hear(p, KIND_TEXT), "See you at ten");
+    } else {
+        bob_meets(p);
+        say(p, KIND_TEXT, aldis_text("Yes. Call me?"));
+        AldisCall call = bob_answers(p);
+        talk(p, call, media, "alice");
+        say(p, KIND_TEXT, aldis_text("I heard you"));
+        if (!aldis_call_ended(call, hear(p, KIND_CALL))) { stop("not the end of this call"); }
+        check_over(p, call);
+        say(p, KIND_TEXT, aldis_text("See you at ten"));
+    }
+}
+
+int main() {
+    List<Tainted> a = args(4, 64, 256);
+    if (a.len() != 3) {
+        println("usage: aldis_phone (alice | bob) SIGNALLING MEDIA");
+        return 2;
+    }
+    string name = "alice";
+    if (a[0] == "bob") { name = "bob"; }
+    if (let clock = host_clock()) {
+        if (let signalling = host_arg_address(1)) {
+            if (let relay = host_arg_address(2)) {
+                if (let tcp = host_tcp4(signalling, 4194304, 1, "loopback")) {
+                    if (let udp = host_udp4(relay, 4194304, 1, "loopback")) {
+                        Phone p = new Phone{name: name, m: seachest_open(), session: none, server: tcp_connect(tcp, net_deadline_after(clock, WAIT_MS)), clock: clock, unread: taint("")};
+                        converse(p, udp_open(udp));
+                        println(name + " done");
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+    println("stopped: no network");
+    return 1;
+}
