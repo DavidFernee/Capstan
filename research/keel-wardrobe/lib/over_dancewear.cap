@@ -1,6 +1,6 @@
 // Keel wardrobe: over dancewear. What dancers pull on over leotard and tights: leg warmers, and a short skirt that floats.
 //
-//   Sewn s=leg_warmer(b,0);   dress_in(...);   Carved c=sewn_stretch(leg_warmers(),s,b,cloth,felt,beneath,false);      0 the left leg, 1 the right
+//   Sewn s=leg_warmer(b,0);   dress_in(...);   Carved c=sewn_stretch(leg_warmers(),s,b,cloth,felt,beneath,0);      0 the left leg, 1 the right
 //   PlainGarment g=practice_skirt();
 //
 // A leg warmer is a ribbed tube a third longer than the leg it is on, so it settles in rolls above the ankle. It is held up at the top, where it is knitted closer.
@@ -14,4 +14,13 @@ export Sewn leg_warmer(Physique b,int side){Rig r=rigged(b,fitting_pose());Clay 
     return w;}
 // One plain colour, in a light cloth. Its band is elastic and draws in to the waist, where an ordinary skirt's keeps the shape it was cut in: use practice_skirt_on to cut it.
 export PlainGarment practice_skirt(){return short_skirt().long_(300).in_cloth(viscose(),POPLIN);}
-export Sewn practice_skirt_on(Physique b){Sewn g=pulled_on(b,practice_skirt().cut);for(int e=0;e<g.ea.len();e+=1){if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){g.len[e]=m_max(g.len[e]*74/100,16);}}for(int i=0;i<g.points();i+=1){g.held[i]=0;}g.off=70;return g;}
+const int SKIRT_UP=74;      // mm: from where a skirt's band is cut up to the waist, where a dancer wears it
+export Sewn practice_skirt_on(Physique b){Sewn g=pulled_on(b,practice_skirt().cut);int per=PER_MM*(b.tall*1000/1750)/1000;Felt f=under_them(b,g.fit);
+    for(int i=0;i<g.points();i+=1){int o=i*3;g.x[o+1]=g.x[o+1]+SKIRT_UP*per*PIN;
+        if(g.held[i]>0){int x=g.x[o]/PIN;int y=g.x[o+1]/PIN;int z=g.x[o+2]/PIN;for(int k=0;k<6;k+=1){f.feel(x,y,z);int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int go=m_clamp(f.d-90,-900,900);x-=f.gx*go/l;z-=f.gz*go/l;}g.x[o]=x*PIN;g.x[o+2]=z*PIN;g.bone[o]=0;g.bone[o+1]=1;g.share[o]=512;g.share[o+1]=512;g.share[o+2]=0;}
+        for(int c=0;c<3;c+=1){g.old_[o+c]=g.x[o+c];}}
+    for(int e=0;e<g.threads;e+=1){int a=g.ea[e]*3;int c=g.eb[e]*3;if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){int dx=(g.x[a]-g.x[c])/16;int dy=(g.x[a+1]-g.x[c+1])/16;int dz=(g.x[a+2]-g.x[c+2])/16;g.len[e]=m_max(m_min(g.len[e],whole_root_(dx*dx+dy*dy+dz*dz)*16/PIN),16);}}
+    return g;}
+// Lays a skirt that has been hung clear of the legs beneath, so many mm: its threads run straight from corner to corner, and a thigh is round.
+export void lies_over(Sewn g,Felt legs,int mm){int off=mm*PER_MM;for(int k=0;k<3;k+=1){for(int i=0;i<g.points();i+=1){if(g.held[i]>0){continue;}int o=i*3;int x=g.x[o]/PIN;int y=g.x[o+1]/PIN;int z=g.x[o+2]/PIN;legs.feel(x,y,z);if(legs.d>=off||legs.d<-60*PER_MM){continue;}
+    int l=m_max(whole_root_(legs.gx*legs.gx+legs.gy*legs.gy+legs.gz*legs.gz),64);int go=m_min(off-legs.d,12*PER_MM);g.x[o]=(x+legs.gx*go/l)*PIN;g.x[o+1]=(y+legs.gy*go/l)*PIN;g.x[o+2]=(z+legs.gz*go/l)*PIN;}}}

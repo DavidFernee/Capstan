@@ -74,6 +74,8 @@ Swaying w=swaying();   w.live(b,r,17);                               // before e
 Girths g=girths(b);Girths e=expected(b);                             // what a tape finds, and what it finds on the average person
 ```
 
+**A woman always wears a bra.** It is a rule of the body and not of the clothes: every woman is made in the shape a bra holds her in, and `enter` puts one on her under a shirt, a singlet or nothing. A swimsuit has its own. `a.b.bra` chooses which before she is weighed or drawn: `SPORTS_BRA` (nobody need say), `EVERYDAY_BRA`, `LEOTARD_BRA` or `RACING_BRA`; any other number is a sports bra, and there is none for going without. Each lifts, gathers and flattens by its own amount and lets her move by a third to a half of what she would. Of 124 women scanned without and with two moulded bras ([PMC10002063](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10002063/)), the fullest point came up 12 and 22 mm and the two came 17 and 21 mm nearer to each other; the everyday bra here does the middle of that, and the rest is set by eye. Clothes go straight across from the fullest part of one side to the other (`clothed_clay`), within 4 mm, where the skin between goes in 21 to 33. Checked by `bra_checks` on three women standing, on the back, bent forward and upside down.
+
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
 
 **Dancers.** Muscle on a leg used to stop short, so a thigh was thinnest above the knee instead of at it, on everybody. The two heads beside the straight muscle, and the hamstrings, now run to the knee, and every thigh tapers all the way. `long_` in a `Physique` says how evenly a leg's muscle is carried along it: 0 usual, 1000 a ballerina, 500 a man who dances. Their builds are held to measured dancers; how much `long_` changes a shape is by eye.
@@ -101,7 +103,7 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 | Chest | Down from the collarbone, across from the breastbone, a lower edge that rises to the arm | Drawn up and thinned by a raised arm, bunched by arms crossed in front |
 | Trapezius | From skull, between the blades and low spine to the point of the shoulder | Rises with the arm and with the work of the neck |
 | Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm; stands out down the whole flank when it pulls, as at the end of a rower's stroke |
-| Over the shoulder blade | Two bars and the blade, which shows under the skin of anybody lean: its flat stands up, a hollow runs down its inner edge and under its tip (`lib/blade`) | The blade slides after the arm and turns as it goes up, 50 degrees by the time the arm is upright, as bone pins in eight people found ([McClure and others 2001](https://doi.org/10.1067/mse.2001.112954), found with PubMed, not read in full), so its tip swings out to the flank. Where it lies and how far it stands up are judged by eye from film of one consenting adult. **People carried by their bones keep the blade they were made with**: it moves with the skin and does not turn under it |
+| Over the shoulder blade | Two bars and the blade, which shows under the skin of anybody lean: its flat stands up, a hollow runs down its inner edge and under its tip (`lib/blade`) | The blade slides after the arm and turns as it goes up, 50 degrees by the time the arm is upright, as bone pins in eight people found ([McClure and others 2001](https://doi.org/10.1067/mse.2001.112954), found with PubMed, not read in full), so its tip swings out to the flank. Where it lies and how far it stands up are judged by eye from film of one consenting adult. On people carried by their bones it turns too: every corner over it goes in or out by what the blade does there in that pose, and a shirt close to the skin rides over it |
 | Long muscles of the back | Two ridges and a furrow from the pelvis to the neck | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
 | Straight muscle of the belly | Two to four uneven rows of round bellies between tendons that wander, an outer edge | Bunches bowed, flattens arched |
 | Slanting muscle, serratus | Full above the hip bone; four staggered fingers down the ribs | Follow the trunk only |
@@ -186,6 +188,32 @@ What it costs, on one core through the C back end, for a whole person whose shir
 | `lib/hide`, `lib/veins`, `lib/blade`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
 | `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
+
+## On their feet
+
+`lib/afoot.cap` (`$AFOOT`, after `$FOOTWORK $BRAWN $WALKED`) is how anybody stands, sets off, walks, turns and stops, for every program. A program says where to go, which way to stand and what to look at, and cannot move anybody itself:
+
+```
+Afoot a = afoot(body, own_walk(body), 0, 0, 0, 7);     // `own_walk` once a person; 7: whose habits
+a.goes_to(3000, 12000, 1200);                          // mm, and mm a second at the most
+a.lives(16);                                           // ms go by
+Stance p = a.stance();
+```
+
+They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
+
+`afoot_checks`, eight people, 168 checks, all passing:
+
+| What | Here | Measured in people |
+|---|---|---|
+| Standing: how far the push under them wanders | 8 to 12 mm a second | 9.2, give or take 1.6 (Błaszczyk and Beck 2023) |
+| Right round on the spot | 2.8 to 3.4 s, by steps | sooner, about 2 to 3 s (Khobkhun and others 2021) |
+| Jostled at 0.2 m/s from a side; pushed from behind at 0.6 | They stay up, stepping if they must | |
+| Hit from a side at 1.8 m/s | They fall | |
+| Sent somewhere new every few seconds for 40 s, at random | At most 1 in 20 falls. In longer runs, 3 of 480 | |
+| Feet that slide, hang or sink, by `lib/possible` | None | |
+
+**Limits.** Up to about 2 m/s: running is `lib/footwork` and `lib/errand`. Flat ground, no stairs. They do not see each other, so a program must steer them apart. Told to turn back at a fast walk, a trailing ankle bends up to 30 degrees past its limit for a tenth or two of a second, and `lib/limits` puts it right as it is drawn. While walking they take less of a push from a side than while standing: at 0.4 m/s most fall. How long they look at a thing, how far hips tip and how often a foot moves are by eye.
 
 ## Ball sports, moving
 
@@ -357,6 +385,8 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Two lean women, a heavy woman and a lean man without a shirt | Skin under the top and the close shorts never stands as high as the cloth does |
 | Calves trained by a quarter | Calves grow; arms and chest stay as they were |
 | The shoulder blade, a man and a woman | It turns 49 degrees from arms down to arms up and 23 to level; its tip goes from 77 mm from the spine to 110 |
+| The shoulder blade of somebody carried | Nothing moves in the pose they were made in; the lower half of the hollow along it goes from 12 mm further out than the upper to 65 on a man as the arms go up; lowered again, all is as it was |
+| A straight arm swung up by the side, by the front and between, to 160 degrees | The upper arm turns about itself by 3 degrees at most for one of lift. It used to turn right over as it passed level, which tore the skin of a carried shoulder |
 | The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.8 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
 
 `programs/vein_checks` has 11 and `programs/wrist_checks` 16:
@@ -441,7 +471,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,612 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,623 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -485,3 +515,4 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Veins of the arm: how they join at the elbow, 1,602 people (Melaku and others 2022, [doi 10.5115/acb.21.217](https://doi.org/10.5115/acb.21.217)) and 800 more (*Anatomy Journal of Africa* 7(2), 2018); the forearm, 300 arms, Anatomy Atlases; how wide, 12 adults ([doi 10.1016/j.artres.2009.10.127](https://doi.org/10.1016/j.artres.2009.10.127)). How long each shows is judged from photographs. One person in seven here lacks the long tendon in the middle of the wrist. That share is our estimate: according to PubMed, a review found that it differs with how it is tested (Pękala and others 2017, [doi 10.1016/j.bjps.2017.08.002](https://doi.org/10.1016/j.bjps.2017.08.002), abstract only).
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
+- On their feet, those marked * found with PubMed: standing, Błaszczyk and Beck 2023* ([doi 10.5114/jhk/159452](https://doi.org/10.5114/jhk/159452)) and Yamamoto and others 2015* ([doi 10.14814/phy2.12329](https://doi.org/10.14814/phy2.12329)); standing for long, Duarte and Zatsiorsky 1999; the first step, Mille, Simoneau and Rogers 2014* ([doi 10.1152/jn.00436.2014](https://doi.org/10.1152/jn.00436.2014)); where feet go, Bruijn and van Dieën 2018* ([doi 10.1098/rsif.2017.0816](https://doi.org/10.1098/rsif.2017.0816)); turning, Khobkhun and others 2021 ([doi 10.3390/s21082827](https://doi.org/10.3390/s21082827)); stopping, *Applied Sciences* 13(12) 7323, 2023 ([article](https://www.mdpi.com/2076-3417/13/12/7323)).
