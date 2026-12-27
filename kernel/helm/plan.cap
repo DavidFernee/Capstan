@@ -307,14 +307,18 @@ bool has_site(Plan p, int program) {
     return false;
 }
 
-// Whether the first half of an address is that of one machine: on the internet (2000::/3) or on a network of one's own (fd00::/8).
+// Whether the first half of an address is that of a machine on the internet (2000::/3).
+bool is_public(int high) { return (high >>> 61) == 1; }
+
+// Whether the first half of an address is that of one machine: on the internet or on a network of one's own (fd00::/8).
 // All else is for many at once, for this machine itself, for a neighbour, or an old address in disguise.
-bool is_one_machine(int high) { return (high >>> 61) == 1 || (high >>> 56) == 253; }
+bool is_one_machine(int high) { return is_public(high) || (high >>> 56) == 253; }
 
 // The reason where the machine is on its network is refused, or "".
 string place_fault(PlanNetwork n) {
     if (!is_one_machine(n.own_high)) { return "the machine has no such address"; }
-    if (!is_one_machine(n.directory_high)) { return "the directory has no such address"; }
+    // The network program reaches nothing but the internet, so with any other directory no name would ever be found.
+    if (!is_public(n.directory_high)) { return "the directory has no such address"; }
     if (n.own_high == n.directory_high && n.own_low == n.directory_low) { return "the machine is given as its own directory"; }
     if (n.router < 1 || n.router >= CARD_ADDRESSES || (n.router >>> 40) % 2 == 1) { return "the router's card has no such address"; }
     if (!is_site(n.directory)) { return "the directory has no such name"; }

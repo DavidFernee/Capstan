@@ -316,7 +316,7 @@ test "a plan with sites says where the machine is on its network, by the address
     p = robot();
     p.network = a_place();
     assert(started(p) == "a place on the network is given to a plan that reaches no site");
-    // fd00::, and the last of 2000::/3
+    // Both ends of 2000::/3, where the directory is too, and of fd00::/8, where only the machine may be
     List<int> good = new List<int>();
     good.push(0x2000000000000000);
     good.push(0x3fffffffffffffff);
@@ -337,7 +337,7 @@ test "a plan with sites says where the machine is on its network, by the address
         assert(placed(n) == "");
         n = a_place();
         n.directory_high = good[i];
-        assert(placed(n) == "");
+        if (i < 2) { assert(placed(n) == ""); } else { assert(placed(n) == "the directory has no such address"); }
     }
     for (int i = 0; i < bad.len(); i += 1) {
         PlanNetwork n = a_place();

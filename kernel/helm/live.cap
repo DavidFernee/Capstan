@@ -186,6 +186,17 @@ export Live live_new(Started system, Plan p, List<Running> programs) {
 // Program `i` of the plan, which this core runs.
 export Running live_program(Live l, int i) { return l.programs[l.here[i]]; }
 
+// A program has stopped for good. The doors it served close, and whoever waits for its answer, on any core, learns that none will
+// come: nobody waits for ever for a program that has gone.
+void program_over(Live l, int i, int why) {
+    l.ended[i] = why;
+    Kernel k = l.system.kernel;
+    int me = l.system.threads[i];
+    int closed = 0;
+    for (int d = 0; d < PLAN_DOORS; d += 1) { if (k_close(k, me, d) == KResult.Done) { closed += 1; } }
+    if (k_end(k, me) != KResult.Done) { println("Schooner: program " + int_to_str(i) + " did not end, with " + int_to_str(closed) + " doors closed"); }
+}
+
 // Before the clock starts, each program gets its memory and its first values in order, as far as its first
 // request to anyone but itself. Nothing is answered here that touches another program, so the order in which
 // they get ready makes no difference. One that never
@@ -206,7 +217,7 @@ void get_ready(Live l, int i) {
             r.ran = 0;
             return;
         }
-        l.ended[i] = why;
+        program_over(l, i, why);
         return;
     }
     r.ran = 0;
@@ -337,7 +348,7 @@ export int live_until(Live l, int end) {
         }
         if (why == STOPPED_BY_TIMER) { continue; }
         if (why != STOPPED_TO_ASK) {
-            l.ended[i] = why;
+            program_over(l, i, why);
             decision_over(l, true);
             continue;
         }
@@ -357,7 +368,7 @@ export int live_until(Live l, int end) {
                 decision_over(l, true);
             }
             case Ended {
-                l.ended[i] = why;
+                program_over(l, i, why);
                 decision_over(l, true);
             }
             case Other { return i; }

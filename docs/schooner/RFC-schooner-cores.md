@@ -82,8 +82,8 @@ desktop's rounds of 10 ms. That is why programs that talk much belong on one cor
 `tests/helm/across.py` runs it on QEMU's ARM board: a service, an honest program and a hostile one on each of two cores. Every answer came
 back right and under the name of who asked; the hostile ones reached one service, which their plan names, or none.
 
-What is still open: if the kernel of one core stops, whoever waits for a service there waits for ever, as with a service
-that has stopped on the same core. And the processor work for a message takes a few microseconds from the network programs of the core that
+What is still open: if the kernel of one core stops, whoever waits for a service there waits for ever. A service that stops by itself is
+another matter: its kernel closes its doors, and whoever waits for it, on any core, learns that it has gone (`tests/helm/gone.py`). And the processor work for a message takes a few microseconds from the network programs of the core that
 handles it, so those can tell that somebody asked.
 
 ### 4.2 Windows

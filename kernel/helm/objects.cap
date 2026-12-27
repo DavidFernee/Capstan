@@ -432,6 +432,28 @@ export KResult k_revoke(Kernel k, int me, int slot) {
     return KResult.Done;
 }
 
+// Close the endpoint that the thread receives on: whoever waits there learns that nobody will come, and nobody can send there
+// again. The kernel does this for a thread that has ended.
+export KResult k_close(Kernel k, int me, int slot) {
+    KResult r = check(k, me, slot, ObjKind.Endpoint, MAY_RECEIVE);
+    if (r != KResult.Done) { return r; }
+    ObjPage p = k.pages[object_in(k, me, slot)];
+    p.epoch += 1;
+    p.first = OBJ_NONE;         // its waiting threads find the epoch changed: see `runnable`
+    p.last = OBJ_NONE;
+    return KResult.Done;
+}
+
+// The thread has ended for good, and holds nothing. Whoever waits for its answer learns that none will come.
+export KResult k_end(Kernel k, int me) {
+    if (!can_run(k, me)) { return KResult.NotRunning; }
+    ObjPage p = k.pages[me];
+    set_status(k, me, ThreadStatus.Inactive);
+    p.cnode = OBJ_NONE;
+    p.epoch += 1;
+    return KResult.Done;
+}
+
 // ---- Threads ----
 
 // Give a thread its capability table, which it can use from now on, and let it run. Only once.

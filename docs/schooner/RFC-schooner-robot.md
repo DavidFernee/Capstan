@@ -410,6 +410,7 @@ The aim is that none can. These are the places where that is not yet true.
 | Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
 | A program's request that takes the kernel longer than the 10 microseconds set aside at each change of program can make the next program that much late. The longest seen in the robot images is 20, on an emulated processor. | copying messages faster, and a bound that is checked for each request |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
+| A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers still leaves its callers waiting. | time limits on calls |
 | A started system cannot restart a failed program. Allowing that must not reopen step 4. | a supervisor with fixed powers |
 | Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
 

@@ -1,0 +1,20 @@
+// A service for tests/helm/gone.py that stops while a program waits for its answer and others wait to ask. One of the two does
+// something it may not; the other just ends.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int ANSWERS = 3;
+
+int main() {
+    int door = door_number(Door.Ask);
+    int got = receive_now(door);                // this may bring the first question already
+    bool faults = got != SAID_NO_CAPABILITY;
+    if (!faults) { door = door_number(Door.Internet); }
+    for (int n = 0; n <= ANSWERS; n += 1) {
+        while (got != SAID_DONE) { got = receive(door); }
+        got = SAID_WOULD_BLOCK;
+        if (n < ANSWERS && reply(0) != SAID_DONE) { println("the service could not answer"); }
+    }
+    if (faults) { schooner_set_word(1 << 40, 1); }
+    return 0;
+}

@@ -305,6 +305,35 @@ test "a caller is released when its server is destroyed, and a late answer goes 
     assert(!runnable(p.k, p.client));
 }
 
+test "when a server ends, its caller, whoever waits to ask and whoever asks later all learn it" {
+    Pair p = pair();
+    Kernel k = p.k;
+    int second = new_thread(k, MEMORY, 20);
+    int endpoint = k.slots[own_slot(k, p.client, 0)].object;
+    int mine = OBJ_NONE;                        // the root's own slot for that endpoint
+    for (int s = 0; s < 20; s += 1) { if (works(k, ROOT, s) && object_at(k, ROOT, s) == endpoint && mine == OBJ_NONE) { mine = s; } }
+    assert(k_mint(k, ROOT, mine, MAY_SEND, 9, 21, 0) == KResult.Done);
+    assert(k_receive(k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(k_send(k, second, 0, just(2), nothing(), true, true) == KResult.Blocked);
+    assert(k_close(k, second, 0) == KResult.NotRunning && !runnable(k, second));        // nobody who waits closes anything
+    assert(k_close(k, p.server, 1) == KResult.NoCapability);
+    assert(k_close(k, p.server, 0) == KResult.Done);
+    assert(runnable(k, second) && k.pages[second].result == KResult.Cancelled);
+    assert(!runnable(k, p.client));             // the server has its question, and could still answer
+    assert(k_end(k, p.server) == KResult.Done);
+    assert(runnable(k, p.client) && k.pages[p.client].result == KResult.Cancelled);
+    assert(!runnable(k, p.server) && k_end(k, p.server) == KResult.NotRunning && own_slot(k, p.server, 0) == OBJ_NONE);
+    assert(k_send(k, p.client, 0, just(3), nothing(), true, true) == KResult.NoCapability);
+    assert(!works(k, ROOT, mine));
+}
+
+test "only who may receive on an endpoint can close it" {
+    Pair p = pair();
+    assert(k_close(p.k, p.client, 0) == KResult.NotAllowed && works(p.k, p.client, 0) && works(p.k, p.server, 0));
+    assert(k_close(p.k, ROOT, MEMORY) == KResult.NotAllowed && works(p.k, ROOT, MEMORY));
+}
+
 test "memory used again brings nothing back: no capability, no place in a queue" {
     Kernel k = booted();
     assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 5, 3) == KResult.Done);
