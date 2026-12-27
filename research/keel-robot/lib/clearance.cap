@@ -2,42 +2,45 @@
 //
 //   match(sweeper(guard,limits,site,1000)){case Works(s){...}case Unfit(why){...}}       it tries its detector on this ground first
 //   while(...){match(s.go_on()){case Clear(c){...} case Waits(f){ people look; f says where } case Stuck(why){...}}}
+//   f.about()      what it looks like, for the people who come (lib/findings)
 //   if(let p=s.people()){...the person in charge keeps this...}    p.dealt_with();     and only then does it go on
 //
 // THE WAY IT WORKS follows published humanitarian practice (README, "Mine clearance"): a lane 1 m wide, searched 10 cm past each edge; every
 // signal looked into, whatever it may be; each approached from ground already searched, by a hole dug to full depth at least 15 cm short of it and
 // then on towards it in level bites, never down on to it; and all of it searched again before it is called clear. A place is marked by paint from above, so
-// nothing is planted in the ground. The robot does not judge what it has found. It stops at the first firm touch, draws back, and waits.
+// nothing is planted in the ground. It stops at the first firm touch and draws back. Then, from above and touching nothing, it blows the loose sand off the top
+// of the thing with air, looks, watches whether it moves, and writes down what it looks like for the people who come. Whatever that says, it waits, and says to treat it as live.
 //
-// WHAT IT CANNOT BE TOLD TO DO. A Signal can only come from the detector, and only a Signal can be dug for. A Found has a place and no more:
+// WHAT IT CANNOT BE TOLD TO DO. A Signal can only come from the detector, and only a Signal can be dug for. A Found has a place and a description and no more:
 // nothing takes one, so there is no way to say touch it, move it or dig on. While one lies there the sweeper will neither search nor dig, and
 // only whoever holds the People key can say that it has been dealt with; the key is given out once. A Cleared is made in one place, by a
 // search in which the detector was over every part of the lane and heard nothing. And below the ground the blade goes down only where the
 // ground is open already, or slantwise in ground that was quiet.
 //
 // This is a program in a simulation, with an invented robot, ideal sand and plain blocks. It clears no real ground, and nothing here makes any safe.
-export const int LANE=1000;const int OVERLAP=100;                                        // mm: the lane's width, and how far past it on each side the search goes
 export const int DEPTH=130;                                                           // mm: how deep a thing may lie and must be found: the least that IMAS 09.10 allows where nothing else is laid down
-const int DIG_TO=150;const int LAYER=25;const int LAYERS=6;const int BITE=70;const int CUT_APART=50;const int SHORT_OF_IT=150;const int PAST_IT=60;const int LEAN=6;      // mm: how deep it digs; in layers; how far each bite goes; how far apart three cuts are; how far short the hole begins; how far beyond the signal it ends; and how much less far each layer goes than the one above, so that the face leans back
+const int SHORT_OF_IT=150;const int PAST_IT=60;      // mm: how far short the hole begins; how far beyond the signal it ends. The rest of how it sweeps and digs is keel-movement's search_asked
 const int HEARS=30;                                                                   // hundredths of the least thing's signal: more is a signal
 const int HEAD_UP=30;const int CARRY_UP=80;const int REST_AT=600;                     // mm over the ground: searching; and moving about; and how far out it rests
-const int FIRST_ROW=540;const int ROW=50;const int ROWS=5;const int STRIDE=150;const int SWEEP_HALF=350;const int STAND_ASIDE=250;       // mm: the rows of a strip, from the shoulder; how far it goes on for the next; how far to each side it sweeps, from two places
-const int SWEEPS=300;const int QUICK=100;const int SLOWLY=40;const int CREEPS=20;const int NEAR_IT=80;                         // mm/s: searching; digging in quiet ground; and everywhere else in the ground; and where the signal is that near, mm
+const int SWEEPS=300;const int NEAR_IT=80;                         // mm/s: searching; and where the signal is that near, mm, it creeps
 const int LOW_SPEED=140;const int SINK_SPEED=36;                                       // mm/s: near the ground and in it, any way and down: a little less than the guard lets it
 const int FIRM=2000;                                                                  // mN: more than sand gives a cut of one layer
+const int BARE_BY=30;const int BARE_MOST=60;const int AIR_DEEPER=25;const int AIR_DEEPEST=160;const int WATCHES=4000;const int OFF_ITS_MIDDLE=12;          // mm: how far below a thing's top the sand round it is blown away, so that it is not left standing on nothing, or as much as that while some of its top is still covered, because it leans; how much deeper each time over; how deep at most; ms that it is watched, to see whether it moves; and mm that the arm may be off its middle
 const int GRID=20;                                                                    // mm: a cell of what was heard
 const int ONE_THING=250;                                                                 // mm: two signals nearer than this may be one
 export opaque struct Signal { int x_;int z_;int strong; int x(){return self.x_;} int z(){return self.z_;} int heard(){return self.strong;} }          // mm, mm, and hundredths of the least thing's
-export opaque struct Found { int x_;int z_;bool firm; int x(){return self.x_;} int z(){return self.z_;} bool felt(){return self.firm;} }           // felt: the blade met something firm; otherwise a signal that it could not get to, or that stayed after it had dug
+export opaque struct Found { int x_;int z_;bool firm;Described looks; Described about(){return self.looks;} int x(){return self.x_;} int z(){return self.z_;} bool felt(){return self.firm;} }           // felt: the blade met something firm; otherwise a signal that it could not get to, or that stayed after it had dug
 export opaque struct Cleared { int long; int length(){return self.long;} }
 export enum Next { Clear(Cleared c), Waits(Found f), Stuck(string why) }
 export enum Tried { Works(Sweeper s), Unfit(string why) }
 export opaque struct People { Sweeper s; bool needed(){if(let _f=self.s.lies){return true;}return false;} void dealt_with(){if(let f=self.s.lies){int _n=self.s.site.people_came(mm_(f.x_),mm_(f.z_));self.s.lies=none;hole_filled_(self.s);}} }
 struct Reading { int x;int z;int s;int row; }
 export opaque struct Sweeper { Guard g;Limits lim;Site site;int long;Found? lies;bool given;int strip;int from_strip;int met_x;int met_z;List<int> painted;List<bool> quiet;List<int> heard;List<Reading> last;Signal? dug_for;
-    int x;int y;int z;int th;List<int> q;List<int> next;HandShape shape;bool felt;bool broke;int dug;int marked;int searched;int most_felt;
+    int x;int y;int z;int th;List<int> q;List<int> next;HandShape shape;bool felt;bool broke;int dug;int marked;int searched;int most_felt;int doing;List<int> spent;
     People? people(){if(self.given){return none;}self.given=true;return new People{s:self};}
     int holes(){return self.dug;} int marks(){return self.marked;} int strips(){return self.searched;} int hardest(){return self.most_felt;}
+    // How long it has been at each thing, ms: SEARCHING, DIGGING, MARKING or LOOKING.
+    int took(int what){return self.spent[what]*1000/self.site.w_hz();}
     // Goes on until something lies there for people to see to, or the lane is clear, or it cannot.
     Next go_on(){
         if(let f=self.lies){return Next.Waits(f);}
@@ -57,9 +60,21 @@ export opaque struct Sweeper { Guard g;Limits lim;Site site;int long;Found? lies
         }
     }
 }
+export const int SEARCHING=0;export const int DIGGING=1;export const int MARKING=2;export const int LOOKING=3;
 const int NOTHING=0;const int MET=1;const int BLOCKED=2;
 int mm_(int n){return si(n,1000);} int in_mm_(int f){return f_to(f,1000);}
-Next waits_(Sweeper s,int x,int z,bool firm){mark_(s,x,z,2);home_(s);s.site.base_to(0,s.site.base_z()-mm_(500));Found f=new Found{x_:x,z_:z,firm:firm};s.lies=f;return Next.Waits(f);}
+Next waits_(Sweeper s,int x,int z,bool firm){Described d=laid_bare_(s,x,z);if(s.broke){return Next.Stuck("the guard stopped it: "+why_of(s.g.why()));}int mx=x;int mz=z;if(d.seen()){mx=d.x();mz=d.z();}mark_(s,mx,mz,2);home_(s);s.site.base_to(0,s.site.base_z()-mm_(500));Found f=new Found{x_:x,z_:z,firm:firm,looks:d};s.lies=f;return Next.Waits(f);}
+// LOOKING. The camera is over the place, and nothing is under the arm but air.
+void stays_(Sweeper s,int ms){List<int> v=new List<int>(s.g.joints(),0);bool _a=poses_(s,s.next,s.x,s.y,s.z,s.th);for(int i=0;i<ms*s.site.w_hz()/1000&&!s.broke;i+=1){step_(s,v);}}
+// Blows the sand off it, a little deeper each time over, until its top stands clear by BARE_BY or there is nothing to that depth. The edge stays AIR_UP over the ground.
+Described laid_bare_(Sweeper s,int at_x,int at_z){int was=s.doing;s.doing=LOOKING;s.felt=false;int x=at_x;int z=at_z;int bx=stood_over_(s,x,z);List<Stroke> rows=air_rows();int down=0;int to=AIR_DEEPEST;View v=look_at(s.site,x,z);bool found=false;int went=0;
+    while(down<to&&!s.broke){down=f_least(down+AIR_DEEPER,to);for(int i=0;i<rows.len();i+=1){Stroke o=rows[i];if(!goes_(s,mm_(x-bx+o.side),mm_(o.up),mm_(640-o.back),0,o.fast,false)){break;}s.site.blows(mm_(down));}s.site.blows(0);
+        stays_(s,300);View last=v;v=look_at(s.site,x,z);Described d=described(v,last,x,z,0);went=f_most(went,d.moved());
+        if(d.seen()){to=f_least(d.deep()+BARE_BY,AIR_DEEPEST);if(d.part_covered()&&down>=to){to=f_least(f_least(down+10,d.deep()+BARE_MOST),AIR_DEEPEST);}
+            // Now that it can be seen, everything is done from over its middle, and once more to the same depth there.
+            if(!found&&f_abs(d.x()-x)+f_abs(d.z()-z)>OFF_ITS_MIDDLE){x=d.x();z=d.z();bx=stood_over_(s,x,z);v=look_at(s.site,x,z);down=f_most(down-AIR_DEEPER,0);}found=true;}}
+    s.site.blows(0);View first=v;stays_(s,WATCHES);v=look_at(s.site,x,z);home_(s);s.doing=was;return described(v,first,x,z,went);}
+int stood_over_(Sweeper s,int x,int z){int bx=f_least(f_most(x,-STAND_ASIDE),STAND_ASIDE);base_(s,mm_(bx),mm_(z-640));return bx;}
 // The hole is filled in, and every strip in which anything was heard is searched again.
 void hole_filled_(Sweeper s){s.site.fill_in();s.from_strip=0;}
 // HOW IT STANDS. The tool points down at 45 degrees and away from the shoulder, or along th, its flat level across; its edge is at x, y, z, in metres from the
@@ -69,7 +84,7 @@ bool poses_(Sweeper s,List<int> q,int x,int y,int z,int th){int c=cos_of(th);int
     for(int j=0;j<4;j+=1){if(out_(s,q,j)){return false;}}return !out_(s,q,SHOULDER_LIFT)&&!out_(s,q,ELBOW);}
 bool out_(Sweeper s,List<int> q,int j){return q[j]<s.lim.lo(j)+si(2,100)||q[j]>s.lim.hi(j)-si(2,100);}
 void curl_(List<int> q){q[THUMB_TURN]=0;for(int f=0;f<FINGERS;f+=1){q[5+3*f]=0;q[6+3*f]=0;q[7+3*f]=0;if(f>0){q[6+3*f]=si(11,10);q[7+3*f]=si(16,10);}}}
-void step_(Sweeper s,List<int> v){for(int j=0;j<s.g.joints();j+=1){s.g.order(j,s.next[j],v[j],-1);}s.site.tick();s.most_felt=f_most(s.most_felt,s.g.tool_feels());if(s.g.why()!=RUNNING){s.broke=true;}}
+void step_(Sweeper s,List<int> v){for(int j=0;j<s.g.joints();j+=1){s.g.order(j,s.next[j],v[j],-1);}s.site.tick();s.spent[s.doing]=s.spent[s.doing]+1;s.most_felt=f_most(s.most_felt,s.g.tool_feels());if(s.g.why()!=RUNNING){s.broke=true;}}
 // Straight on to a place, so many millimetres a second at most, and gently off and on. False if it cannot stand there or was stopped, or if it was to feel for something and felt it.
 bool goes_(Sweeper s,int x,int y,int z,int th,int speed,bool feels){if(s.broke){return false;}int x0=s.x;int y0=s.y;int z0=s.z;int t0=s.th;
     for(int i=0;i<=8;i+=1){if(!poses_(s,s.next,x0+(x-x0)*i/8,y0+(y-y0)*i/8,z0+(z-z0)*i/8,t0+(th-t0)*i/8)){return false;}}
@@ -89,7 +104,7 @@ void home_(Sweeper s){up_(s);bool _a=goes_(s,0,mm_(CARRY_UP),mm_(REST_AT),0,400,
 void base_(Sweeper s,int x,int z){home_(s);s.site.base_to(x,z);}
 int points_(int x,int z){return f_angle(x,z);}
 // THE SEARCH. Rows across the lane 5 cm apart, from two places side by side. A strip begins where the last but one row of the one before was.
-int row_at_(int strip,int row){return strip*STRIDE-ROW+row*ROW;}
+int row_at_(int strip,int row){return strip*STRIP_LONG-ROW+row*ROW;}
 int cell_at_(Sweeper s,int x,int z){int a=(x+LANE/2+OVERLAP);int b=z+OVERLAP;if(a<0||b<0||a>=LANE+2*OVERLAP||b>=s.long+3*OVERLAP){return -1;}return b/GRID*((LANE+2*OVERLAP)/GRID)+a/GRID;}
 int heard_(Sweeper s,int x,int z){int c=cell_at_(s,x,z);if(c<0){return -1;}return s.heard[c];}
 void hears_(Sweeper s,int row){int h=f_most(f_to(s.site.hears(),100),0);int x=in_mm_(s.x+s.site.base_x());int z=in_mm_(s.z+s.site.base_z());s.last.push(new Reading{x:x,z:z,s:h,row:row});
@@ -101,23 +116,24 @@ void sweeps_(Sweeper s,int row,int z,int from,int to){int a=mm_(from);int b=mm_(
         if(!poses_(s,s.next,s.x,s.y,s.z,s.th)){s.broke=true;return;}for(int j=0;j<v.len();j+=1){v[j]=(s.next[j]-s.q[j])*hz;s.q[j]=s.next[j];}step_(s,v);if(at*n/far>told){told=at*n/far;hears_(s,row);}}}
 void search_(Sweeper s,int strip){s.searched+=1;s.last=new List<Reading>();
     for(int z=row_at_(strip,0)-GRID;z<=row_at_(strip,ROWS-1)+GRID;z+=GRID/2){for(int x=-LANE/2-OVERLAP;x<LANE/2+OVERLAP;x+=GRID){int c=cell_at_(s,x,z);if(c>=0){s.heard[c]=-1;}}}
-    for(int k=0;k<2;k+=1){int side=2*k-1;base_(s,mm_(side*STAND_ASIDE),mm_(row_at_(strip,0)-FIRST_ROW));for(int r=0;r<ROWS&&!s.broke;r+=1){int way=1-2*(r%2);sweeps_(s,r,FIRST_ROW+r*ROW,-way*SWEEP_HALF,way*SWEEP_HALF);}}home_(s);}
+    List<Row> rows=sweep_rows();int stood=0;for(int i=0;i<rows.len()&&!s.broke;i+=1){Row o=rows[i];if(i==0||o.stand!=stood){base_(s,mm_(o.stand),mm_(row_at_(strip,0)-FIRST_ROW));stood=o.stand;}sweeps_(s,i%ROWS,o.out,o.from,o.to_);}home_(s);}
 // PINPOINTING. The loudest reading, and then the next that is not beside it. A thing's signal to the power of minus a third grows as the square of the distance, so that three
 // readings in a line, evenly spaced, say where it is least. The front row's are left for the next strip, which comes at them from further on.
 int dull_(int s){int v=f_most(s,1)*F_ONE/100;int by=1;while(v>F_ONE*8){v=v/8;by=2*by;}int c=F_ONE*2;for(int i=0;i<40;i+=1){int sq=f_div(f_div(v,c),c);c=(2*c+sq)/3;}return f_div(F_ONE,c)/by;}
-int near_(Sweeper s,int row,int x){int best=0;int far=1000;for(int i=0;i<s.last.len();i+=1){Reading r=s.last[i];int d=f_abs(r.x-x);if(r.row==row&&d<far){far=d;best=r.s;}}return best;}
+int read_near_(Sweeper s,int row,int x){int best=0;int far=1000;for(int i=0;i<s.last.len();i+=1){Reading r=s.last[i];int d=f_abs(r.x-x);if(r.row==row&&d<far){far=d;best=r.s;}}return best;}
 int least_(int a,int b,int c,int apart){int u=dull_(a);int v=dull_(b);int w=dull_(c);int k=u-2*v+w;if(k<=0){return 0;}return f_least(f_most(f_to(f_div(u-w,2*k),apart),-apart),apart);}
 List<Signal> signals_(Sweeper s,int strip){List<Signal> l=new List<Signal>();List<Reading> tops=new List<Reading>();
     while(tops.len()<20){int best=-1;for(int i=0;i<s.last.len();i+=1){Reading r=s.last[i];if(r.s<=HEARS||(best>=0&&r.s<=s.last[best].s)){continue;}bool by=false;for(int k=0;k<tops.len();k+=1){if(f_abs(tops[k].x-r.x)<ONE_THING&&f_abs(tops[k].z-r.z)<ONE_THING){by=true;}}if(!by){best=i;}}
         if(best<0){break;}Reading r=s.last[best];tops.push(r);if(r.row==ROWS-1&&strip+1<s.quiet.len()){continue;}
-        int x=r.x+least_(near_(s,r.row,r.x-30),r.s,near_(s,r.row,r.x+30),30);int z=r.z;if(r.row>0&&r.row<ROWS-1){z+=least_(near_(s,r.row-1,r.x),r.s,near_(s,r.row+1,r.x),ROW);}
+        int x=r.x+least_(read_near_(s,r.row,r.x-30),r.s,read_near_(s,r.row,r.x+30),30);int z=r.z;if(r.row>0&&r.row<ROWS-1){z+=least_(read_near_(s,r.row-1,r.x),r.s,read_near_(s,r.row+1,r.x),ROW);}
         l.push(new Signal{x_:x,z_:z,strong:r.s});}
     for(int i=1;i<l.len();i+=1){Signal t=l[i];int k=i;while(k>0&&l[k-1].z_>t.z_){l[k]=l[k-1];k-=1;}l[k]=t;}return l;}
 // Whether nothing was heard in a strip, but for its front row, which is the next one's too.
 bool still_strip_(Sweeper s,int strip){for(int i=0;i<s.last.len();i+=1){Reading r=s.last[i];if(r.s>HEARS&&(r.row<ROWS-1||strip+1==s.quiet.len())){return false;}}return true;}
 bool all_quiet_(Sweeper s){for(int z=0;z<s.long;z+=GRID){for(int x=-LANE/2-OVERLAP;x<LANE/2+OVERLAP;x+=GRID){int h=heard_(s,x+GRID/2,z+GRID/2);if(h<0||h>HEARS){return false;}}}return true;}
 // Paint on the ground over it, from above. The arm stands for it as it did to search there.
-void mark_(Sweeper s,int at_x,int at_z,int colour){for(int i=0;i+2<s.painted.len();i+=3){if(s.painted[i+2]==colour&&f_abs(s.painted[i]-at_x)<20&&f_abs(s.painted[i+1]-at_z)<20){return;}}
+void mark_(Sweeper s,int at_x,int at_z,int colour){int was=s.doing;s.doing=MARKING;marks_(s,at_x,at_z,colour);s.doing=was;}
+void marks_(Sweeper s,int at_x,int at_z,int colour){for(int i=0;i+2<s.painted.len();i+=3){if(s.painted[i+2]==colour&&f_abs(s.painted[i]-at_x)<20&&f_abs(s.painted[i+1]-at_z)<20){return;}}
     int bx=f_least(f_most(at_x,-STAND_ASIDE),STAND_ASIDE);base_(s,mm_(bx),mm_(at_z-640));int x=mm_(at_x-bx);int z=mm_(640);if(goes_(s,x,mm_(CARRY_UP),z,points_(x,z),400,false)){s.site.paints(mm_(at_x),mm_(at_z),colour);s.marked+=1;s.painted.push(at_x);s.painted.push(at_z);s.painted.push(colour);}home_(s);}
 // THE HOLE. Everything is measured back from the signal, along the way to it, which leads from the middle of the lane if the signal is near a side.
 struct Approach { int x;int z;int th;int sx;int cz; }
@@ -126,34 +142,31 @@ int along_x_(Approach w,int back,int side){return w.x-f_to(w.sx,back)+f_to(w.cz,
 void base_for_(Sweeper s,Approach w,int back,int out){base_(s,mm_(w.x)-f_mul(w.sx,mm_(back+out)),mm_(w.z)-f_mul(w.cz,mm_(back+out)));}
 bool to_(Sweeper s,Approach w,int back,int side,int up,int speed,bool feels){int x=mm_(w.x)-f_mul(w.sx,mm_(back))+f_mul(w.cz,mm_(side))-s.site.base_x();int z=mm_(w.z)-f_mul(w.cz,mm_(back))-f_mul(w.sx,mm_(side))-s.site.base_z();return goes_(s,x,mm_(up),z,w.th,speed,feels);}
 bool still_(Sweeper s,Approach w,int back,int side){int x=along_x_(w,back,side);int z=along_z_(w,back,side);int h=heard_(s,x,z);return z<-ROW||(h>=0&&h<=HEARS);}
-// How far back a layer must begin for the blade, lying at 45 degrees, to clear its lip when it is at the bottom.
-int begins_(int layer){return DIG_TO-layer*LAYER+15+(LAYERS-1)*LEAN;}
+// Those strokes, one after another. False if one that had to be made was not.
+bool strokes_(Sweeper s,Approach w,List<Stroke> l){for(int i=0;i<l.len();i+=1){Stroke o=l[i];if(!to_(s,w,o.back,o.side,o.up,o.fast,o.feels)&&(o.must||s.broke)){return false;}}return true;}
 bool open_(Sweeper s,Approach w,int back,int side,int deep){return s.site.seen(mm_(along_x_(w,back,side)),mm_(along_z_(w,back,side)))>=mm_(deep-4);}
-int dig_(Sweeper s,Signal t){
+// Digs for a signal, and only a signal.
+int dig_(Sweeper s,Signal t){s.doing=DIGGING;int went=digs_(s,t);s.doing=SEARCHING;return went;}
+int digs_(Sweeper s,Signal t){
     int d=f_least(f_most(f_div(mm_(f_most(f_abs(t.x_)-STAND_ASIDE,0)),mm_(700)),0),si(6,10));if(t.x_<0){d=-d;}Approach w=new Approach{x:t.x_,z:t.z_,th:0,sx:d,cz:f_root((F_ONE-f_mul(d,d))*F_ONE)};w.th=f_angle(w.sx,w.cz);
     // As near as 15 cm, but no nearer than where every slanting way in is quiet.
     int wall=SHORT_OF_IT;bool found=false;while(!found&&wall<=450){found=true;for(int side=-CUT_APART-30;side<=CUT_APART+30;side+=GRID){for(int b=wall+begins_(LAYERS-1)-10;b<=wall+begins_(0)+LAYER+10;b+=GRID){if(!still_(s,w,b,side)){found=false;}}}if(!found){wall+=50;}}
     if(!found){return BLOCKED;}s.dug+=1;s.felt=false;
     base_for_(s,w,wall,765);
-    for(int n=0;n<3;n+=1){int side=(n+1)%3*CUT_APART-CUT_APART;          // the middle first
-        for(int k=0;k<LAYERS;k+=1){int from=wall+begins_(k);int to=wall+k*LEAN;
-            if(!to_(s,w,from+LAYER+10,side,10-k*LAYER,300,true)||!to_(s,w,from,side,-(k+1)*LAYER,QUICK,true)){return missed_(s);}
-            int slow=to;while(slow<from&&!(still_(s,w,slow,side-30)&&still_(s,w,slow,side)&&still_(s,w,slow,side+30))){slow+=10;}
-            if(!to_(s,w,f_least(slow,from),side,-(k+1)*LAYER,QUICK,true)||!to_(s,w,to,side,-(k+1)*LAYER,SLOWLY,true)){return missed_(s);}
-            if(!to_(s,w,to+30,side,10-k*LAYER,150,false)&&s.broke){return missed_(s);}if(!to_(s,w,to+30,side,20,150,false)){return missed_(s);}}up_(s);}
-    int at=wall;int hole=(LAYERS-1)*LEAN+15;while(at>-PAST_IT){int pace=SLOWLY;if(at-BITE<NEAR_IT){pace=CREEPS;}base_for_(s,w,at,690);
-        for(int n=0;n<3;n+=1){int side=(n+1)%3*CUT_APART-CUT_APART;          // the middle first
-        if(!to_(s,w,at+hole,side,20,300,false)){return missed_(s);}
-            for(int k=0;k<LAYERS;k+=1){int y=-(k+1)*LAYER;if(!open_(s,w,at+hole,side,-y)){return BLOCKED;}
-                if(!to_(s,w,at+hole,side,y,60,true)||!to_(s,w,at+k*LEAN+8,side,y,QUICK,true)||!to_(s,w,at-BITE+k*LEAN,side,y,pace,true)||!to_(s,w,at+hole,side,y,150,false)){return missed_(s);}}
+    for(int n=0;n<3;n+=1){int side=cut_aside(n);
+        for(int k=0;k<LAYERS;k+=1){int slow=wall+k*LEAN;while(slow<wall+begins_(k)&&!(still_(s,w,slow,side-30)&&still_(s,w,slow,side)&&still_(s,w,slow,side+30))){slow+=10;}
+            if(!strokes_(s,w,cut_in(wall,side,k,slow))){return missed_(s);}}up_(s);}
+    int at=wall;while(at>-PAST_IT){int pace=DIGS_SLOWLY;if(at-BITE<NEAR_IT){pace=DIGS_CREEPING;}base_for_(s,w,at,690);
+        for(int n=0;n<3;n+=1){int side=cut_aside(n);if(!to_(s,w,hole_behind(at),side,20,300,false)){return missed_(s);}
+            for(int k=0;k<LAYERS;k+=1){if(!open_(s,w,hole_behind(at),side,(k+1)*LAYER)){return BLOCKED;}if(!strokes_(s,w,bite(at,side,k,pace))){return missed_(s);}}
             up_(s);}
         at-=BITE;}
     home_(s);return NOTHING;}
 // A cut that did not end where it should: it felt something, and so draws back the way it came, level, and up; or it could not stand so.
 int missed_(Sweeper s){if(!s.felt){home_(s);return BLOCKED;}s.felt=false;int far=mm_(30);bool _a=goes_(s,s.x-f_mul(sin_of(s.th),far),s.y,s.z-f_mul(cos_of(s.th),far),s.th,60,false);home_(s);return MET;}
 // Its detector is tried first, on this ground, over a test piece as faint and as deep as anything it must find, and over nothing.
-export Tried sweeper(Guard g,Limits l,Site site,int long){Sweeper s=new Sweeper{g:g,lim:l,site:site,long:long,lies:none,given:false,strip:0,from_strip:0,met_x:0,met_z:0,painted:new List<int>(),quiet:new List<bool>((long+OVERLAP+STRIDE-1)/STRIDE,false),heard:new List<int>((LANE+2*OVERLAP)/GRID*(long/GRID+3*OVERLAP/GRID+1),-1),last:new List<Reading>(),dug_for:none,
-        x:0,y:0,z:0,th:0,q:g.at_all(),next:g.at_all(),shape:g.stands(0),felt:false,broke:false,dug:0,marked:0,searched:0,most_felt:0};
+export Tried sweeper(Guard g,Limits l,Site site,int long){Sweeper s=new Sweeper{g:g,lim:l,site:site,long:long,lies:none,given:false,strip:0,from_strip:0,met_x:0,met_z:0,painted:new List<int>(),quiet:new List<bool>((long+OVERLAP+STRIP_LONG-1)/STRIP_LONG,false),heard:new List<int>((LANE+2*OVERLAP)/GRID*(long/GRID+3*OVERLAP/GRID+1),-1),last:new List<Reading>(),dug_for:none,
+        x:0,y:0,z:0,th:0,q:g.at_all(),next:g.at_all(),shape:g.stands(0),felt:false,broke:false,dug:0,marked:0,searched:0,most_felt:0,doing:SEARCHING,spent:new List<int>(4,0)};
     unfolds_(s,2000);if(s.broke){return Tried.Unfit("it did not come to rest: "+why_of(g.why()));}
     s.site.base_to(0,-mm_(1300));int piece=site.test_piece(0,-mm_(660),mm_(DEPTH));sweeps_(s,0,640,-150,150);int heard=0;for(int i=0;i<s.last.len();i+=1){heard=f_most(heard,s.last[i].s);}site.lift_piece(piece);
     s.last=new List<Reading>();sweeps_(s,0,640,150,-150);int murmur=0;for(int i=0;i<s.last.len();i+=1){murmur=f_most(murmur,s.last[i].s);}s.last=new List<Reading>();home_(s);

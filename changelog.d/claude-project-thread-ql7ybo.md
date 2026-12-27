@@ -6,8 +6,9 @@
   On two simulated arms the same hands take blocks of up to 120 g from a table, carry them and put them
   down, both at once. Together they hold up a tin whistle and finger a whole tune on it, the one the
   animated hands play. One arm clears a simulated lane of buried stand-ins: it searches with a detector,
-  digs to each signal from the side with a sprung blade that feels a touch, marks it, backs away and
-  waits for people. The stand-ins are plain blocks and balls with a greatest safe press, not models of
+  digs to each signal from the side with a sprung blade that feels a touch, blows the sand off what it
+  touched, marks it, backs away and waits for people, who get a picture and a note of its outer shape,
+  size, depth and lean. The stand-ins are plain blocks and balls with a greatest safe press, not models of
   any mine. Simulation only.
 - `research/keel-physics`: light jointed parts knocked into each other no longer overflow the engine,
   and motors can be solved together with the joints they turn (`World.firm`, off unless set).

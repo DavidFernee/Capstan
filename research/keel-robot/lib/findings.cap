@@ -1,0 +1,90 @@
+// Keel robot: findings. What a thing that was laid bare looks like, for the people who come to it: its outer shape, its size, how deep, how it leans.
+//
+//   Described d=described(view,x,z);      a view is what the camera saw, straight down; x, z: where the blade or the detector had it
+//   d.shape()  d.across()  d.deep()  d.leans()  d.moved()      d.told()      a note in words        d.pixel(i,k)      the picture
+//
+// THE KINDS ARE INVENTED: a ball, a puck, a box, a bar, a roller, a bit, and one that it is not sure of. They are only outlines, sorted by whether the edge is round
+// or square, whether the top is flat, and how long it is for its width. No real thing is described, named or compared with, here or anywhere in this robot.
+//
+// NO KIND IS SAFE. Every note says to treat it as live, whatever it looks like, and there is no word here for harmless, nor anything that takes a Described and
+// digs, touches or goes on. How tall a thing is, is given as "at least", since no more than its upper part is laid bare. How long ago it came to lean,
+// or whether it was once somewhere else, cannot be seen and is not said: `moved` is only since it was first looked at.
+export const int BALL_=0;export const int PUCK=1;export const int BOX=2;export const int BAR=3;export const int ROLLER=4;export const int BIT=5;export const int UNSURE=6;
+export string shape_name(int k){if(k==BALL_){return "ball: round all over";}if(k==PUCK){return "puck: a round edge and a flat top";}if(k==BOX){return "box: square edges and a flat top";}if(k==BAR){return "bar: long, with a flat top";}if(k==ROLLER){return "roller: long and round";}if(k==BIT){return "bit: too small to tell its shape";}return "not sure";}
+export const int VIEW_N=81;export const int VIEW_STEP=3;          // places to a side; mm between them
+const int TALL_SEEN=10;const int LEVEL_WITHIN=100;const int SMALL=25;const int MOVED_BY=5;const int FEWEST=12;          // thousandths of a radian: more is leaning; mm; mm; and places that make a thing
+// One look: how far down it is at each place, tenths of a millimetre, and 1 where that is not sand.
+export struct View { int x;int z;List<int> deep;List<int> thing; }          // the middle, mm
+export View look_at(Site s,int x,int z){View v=new View{x:x,z:z,deep:new List<int>(),thing:new List<int>()};for(int k=0;k<VIEW_N;k+=1){for(int i=0;i<VIEW_N;i+=1){int a=si(x+out_there(i),1000);int b=si(z+out_there(k),1000);v.deep.push(f_to(s.looks(a,b),10000));int t=1;if(s.looks_sand(a,b)){t=0;}v.thing.push(t);}}return v;}
+int out_there(int i){return (i-VIEW_N/2)*VIEW_STEP;}
+export opaque struct Described { int shape_;int across_;int long_;int deep_;int tall_;int leans_;int toward_;int moved_;int x_;int z_;int others_;bool cut_;bool covered_;bool flat_;List<int> deeps;List<int> marks;
+    int shape(){return self.shape_;} int across(){return self.across_;} int along(){return self.long_;}          // mm
+    int deep(){return self.deep_;} int at_least_tall(){return self.tall_;} int leans(){return self.leans_;} int moved(){return self.moved_;}          // mm, mm, thousandths of a radian, mm
+    int x(){return self.x_;} int z(){return self.z_;} int others(){return self.others_;}
+    bool seen(){return self.across_>0;} bool part_covered(){return self.covered_;} bool tilted(){return self.leans_>LEVEL_WITHIN;}
+    string told(){string s="TREAT AS LIVE. ";if(!self.seen()){return s+"Something is there that the detector hears, but it could not be laid bare. Its shape and depth are not known.";}
+        s=s+shape_name(self.shape_)+$". {self.across_} mm across";if(self.long_>self.across_+8){s=s+$" and {self.long_} long";}if(self.covered_){s=s+", as far as could be seen: some of it is still under sand";}else if(self.cut_){s=s+", as far as could be seen: some of it was out of the picture";}
+        s=s+$"; top {self.deep_} mm below the surface; ";if(self.tall_>=TALL_SEEN){s=s+$"at least {self.tall_} mm tall";}else{s=s+"how tall cannot be seen from above";}s=s+$"; middle at {self.x_}, {self.z_} mm. ";
+        if(!self.flat_){s=s+"Whether it leans cannot be told. ";}else if(self.tilted()){s=s+$"It leans by {(self.leans_*573+5000)/10000} degrees, towards {compass_(self.toward_)}. ";}else{s=s+"It lies level, to within 6 degrees. ";}
+        if(self.moved_>=MOVED_BY){s=s+$"IT MOVED {self.moved_} mm while it was watched. ";}else{s=s+"It did not move while it was watched. ";}if(self.others_>0){s=s+$"There is something else beside it ({self.others_}). ";}return s+"Whether it was once somewhere else is not known.";}
+    // The picture, seen from above with the lane going up: how bright, 0 to 255, the higher the brighter, with 1000 more where it is not sand.
+    int pixel(int i,int k){int at=(VIEW_N-1-k)*VIEW_N+i;int b=f_most(235-self.deeps[at]/8,20);if(self.marks[at]>0){return b+1000;}return b;}
+}
+string compass_(int t){int d=((t*573/10000+360+23)%360)/45;if(d==0){return "straight on";}if(d==1){return "on and right";}if(d==2){return "the right";}if(d==3){return "back and right";}if(d==4){return "straight back";}if(d==5){return "back and left";}if(d==6){return "the left";}return "on and left";}
+// The places of one thing: those that hang together and come nearest to where it was heard or felt. Specks are left out. How many other things there are is left in n.
+List<int> one_thing(View v,int x,int z,List<int> n){List<int> of_=new List<int>(VIEW_N*VIEW_N,0);int count=0;int best=0;int near=1000000;int others=0;
+    for(int i=0;i<of_.len();i+=1){if(v.thing[i]==0||of_[i]!=0){continue;}count+=1;List<int> l=new List<int>();l.push(i);of_[i]=count;int k=0;int nearest=1000000;while(k<l.len()){int a=l[k]%VIEW_N;int b=l[k]/VIEW_N;k+=1;int u=v.x+out_there(a)-x;int w=v.z+out_there(b)-z;nearest=f_least(nearest,u*u+w*w);
+            for(int d=0;d<4;d+=1){int e=a+(d%2)*(2-d);int f=b+(1-d%2)*(1-d);if(e<0||f<0||e>=VIEW_N||f>=VIEW_N){continue;}int j=f*VIEW_N+e;if(v.thing[j]>0&&of_[j]==0){of_[j]=count;l.push(j);}}}
+        if(l.len()<FEWEST){continue;}others+=1;if(nearest<near){near=nearest;best=count;}}
+    List<int> l=new List<int>();if(best>0){for(int i=0;i<of_.len();i+=1){if(of_[i]==best){l.push(i);}}others-=1;}n[0]=others;return l;}
+// How far the places reach along a direction, tenths of a millimetre, one place's width more than between their middles.
+int reach_(List<int> xs,List<int> zs,int c,int s){int lo=F_ONE*1000;int hi=-lo;for(int i=0;i<xs.len();i+=1){int d=xs[i]*c+zs[i]*s;lo=f_least(lo,d);hi=f_most(hi,d);}return f_to(hi-lo,1)+VIEW_STEP*8;}          // eight tenths of it: an edge is as often missed as seen
+// The flat or bent top that fits best: c0 + c1 u + c2 w + c3 u u + c4 w w, with u and w along two directions, in 64 mm. Least squares, by elimination. bent: whether to fit the last two.
+List<int> top_fits(List<int> us,List<int> ws,List<int> ds,bool bent){int n=5;if(!bent){n=3;}List<int> m=new List<int>(30,0);for(int i=0;i<us.len();i+=1){int u=us[i];int w=ws[i];List<int> r=new List<int>();r.push(F_ONE);r.push(u);r.push(w);r.push(f_mul(u,u));r.push(f_mul(w,w));for(int a=0;a<n;a+=1){for(int b=0;b<n;b+=1){m[a*6+b]=m[a*6+b]+f_mul(r[a],r[b]);}m[a*6+5]=m[a*6+5]+f_mul(r[a],ds[i]);}}
+    for(int a=0;a<30;a+=1){m[a]=m[a]*16/f_most(us.len(),1);}
+    for(int a=0;a<n;a+=1){int p=a;for(int b=a+1;b<n;b+=1){if(f_abs(m[b*6+a])>f_abs(m[p*6+a])){p=b;}}for(int b=0;b<6;b+=1){int t=m[a*6+b];m[a*6+b]=m[p*6+b];m[p*6+b]=t;}int d=m[a*6+a];if(f_abs(d)<64){d=64;}
+        for(int b=0;b<n;b+=1){if(b==a){continue;}int f=f_div(m[b*6+a],d);for(int c=a;c<6;c+=1){m[b*6+c]=m[b*6+c]-f_mul(f,m[a*6+c]);}}m[a*6+a]=d;}
+    List<int> o=new List<int>(5,0);for(int a=0;a<n;a+=1){o[a]=f_div(m[a*6+5],m[a*6+a]);}return o;}
+struct Outline { int across;int along;int turn;int square; }          // tenths of a millimetre; which way the short side goes, degrees; and how far it reaches at most, in thousandths of the box's diagonal: 1000 for a box, 707 for a round thing
+// The smallest box that goes round the places.
+Outline outlined(List<int> xs,List<int> zs){Outline o=new Outline{across:0,along:0,turn:0,square:0};int best=0;int most=0;for(int a=0;a<90;a+=5){int c=cos_of(si(a*31416,1800000));int s=sin_of(si(a*31416,1800000));int u=reach_(xs,zs,c,s);int w=reach_(xs,zs,-s,c);most=f_most(most,f_most(u,w));if(best==0||u*w<best){best=u*w;o.turn=a;o.across=u;o.along=w;if(u>w){o.across=w;o.along=u;o.turn=a+90;}}}
+    o.square=f_to(f_div(si(most,10000),f_most(f_length(si(o.across,10000),si(o.along,10000),0),1)),1000);return o;}
+// Whether some of it is still under sand: along more than a sixth of its edge the sand CLEAR_OF_IT places out stands no lower than it does.
+const int CLEAR_OF_IT=5;          // past the crumbs that cling to its edge
+bool still_covered(View v,List<int> l){int edge=0;int under=0;for(int i=0;i<l.len();i+=1){int a=l[i]%VIEW_N;int b=l[i]/VIEW_N;for(int d=0;d<4;d+=1){int right=(d%2)*(2-d);int on=(1-d%2)*(1-d);int e=a+right*CLEAR_OF_IT;int f=b+on*CLEAR_OF_IT;if(e<0||f<0||e>=VIEW_N||f>=VIEW_N){continue;}
+    if(v.thing[(b+on)*VIEW_N+a+right]==0&&v.thing[f*VIEW_N+e]==0){edge+=1;if(v.deep[f*VIEW_N+e]<v.deep[l[i]]+40){under+=1;}}}}return under*6>edge;}
+export Described not_seen(View v){return new Described{shape_:UNSURE,across_:0,long_:0,deep_:0,tall_:0,leans_:0,toward_:0,moved_:0,x_:0,z_:0,others_:0,cut_:false,covered_:false,flat_:false,deeps:copy_view(v.deep),marks:copy_view(v.thing)};}
+List<int> copy_view(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+// first: the same place, seen a little earlier, for whether it has moved since.
+// How far the thing has gone between two looks at it, mm. What could be seen of a thing that stays can still be seen, however much more of it is laid bare; so the least way
+// to move the first look's places until they are all still the thing, at the depth they were, is how far it went. Nought when hardly any are lost by not moving them.
+export int shifted(View a,View b,int x,int z){List<int> n=new List<int>(1,0);List<int> l=one_thing(a,x,z,n);if(l.len()<FEWEST*4){return 0;}int still=lost_(a,b,l,0,0);if(still<l.len()/20+4){return 0;}int least=still;int far=0;
+    for(int i=-WENT;i<=WENT;i+=1){for(int k=-WENT;k<=WENT;k+=1){int t=lost_(a,b,l,i,k);int d=i*i+k*k;if(t<least||(t==least&&d<far)){least=t;far=d;}}}
+    if(still-least<l.len()/20+4){return 0;}return root_(far*VIEW_STEP*VIEW_STEP);}
+int root_(int n){int r=0;while((r+1)*(r+1)<=n){r+=1;}return r;}
+int lost_(View a,View b,List<int> l,int i,int k){int lost=0;int di=(a.x-b.x)/VIEW_STEP+i;int dk=(a.z-b.z)/VIEW_STEP+k;for(int q=0;q<l.len();q+=1){int e=l[q]%VIEW_N+di;int f=l[q]/VIEW_N+dk;if(e<0||f<0||e>=VIEW_N||f>=VIEW_N){continue;}int j=f*VIEW_N+e;if(b.thing[j]==0||f_abs(b.deep[j]-a.deep[l[q]])>60){lost+=1;}}return lost;}
+const int WENT=8;          // places each way that it is looked for
+export Described described(View v,View first,int x,int z,int before){List<int> n=new List<int>(1,0);List<int> l=one_thing(v,x,z,n);Described d=not_seen(v);if(l.len()<FEWEST){return d;}d.others_=n[0];
+    List<int> xs=new List<int>();List<int> zs=new List<int>();List<int> ds=new List<int>();int mx=0;int mz=0;int low=0;for(int i=0;i<l.len();i+=1){int a=l[i]%VIEW_N;int b=l[i]/VIEW_N;if(a==0||b==0||a==VIEW_N-1||b==VIEW_N-1){d.cut_=true;}xs.push(out_there(a)*10);zs.push(out_there(b)*10);ds.push(v.deep[l[i]]);mx+=out_there(a)*10;mz+=out_there(b)*10;}
+    mx=mx/l.len();mz=mz/l.len();List<int> sorted=ordered(ds);int top=sorted[l.len()/50];low=sorted[l.len()-1-l.len()/50];Outline o=outlined(xs,zs);
+    // The top, from the places well inside the edge.
+    int wide=o.across;int c=cos_of(si(o.turn*31416,1800000));int s=sin_of(si(o.turn*31416,1800000));List<int> us=new List<int>();List<int> ws=new List<int>();List<int> fs=new List<int>();
+    for(int i=0;i<l.len();i+=1){int a=xs[i]-mx;int b=zs[i]-mz;int u=a*c+b*s;int w=b*c-a*s;if(f_abs(u)<o.across*F_ONE*35/100&&f_abs(w)<o.along*F_ONE*35/100){us.push(u/640);ws.push(w/640);fs.push(ds[i]*F_ONE/640);}}
+    bool small=o.along<SMALL*10||us.len()<FEWEST;int bend_across=0;int bend_along=0;bool flat=false;List<int> of_top=copy_view(l);
+    if(!small){List<int> f=top_fits(us,ws,fs,true);bend_across=f_mul(f[3],si(o.across,1280));bend_along=f_mul(f[4],si(o.along,1280));          // a ball's is about a half, and a flat top's nothing
+        // The flat top, if it has one: what does not lie in it, such as a side that shows because the thing leans, is left out and it is tried again.
+        List<int> g=top_fits(us,ws,fs,false);List<int> as_=new List<int>();List<int> bs=new List<int>();List<int> ls=new List<int>();for(int go=0;go<6;go+=1){us=new List<int>();ws=new List<int>();fs=new List<int>();as_=new List<int>();bs=new List<int>();ls=new List<int>();
+            for(int i=0;i<l.len();i+=1){int a=xs[i]-mx;int b=zs[i]-mz;int u=(a*c+b*s)/640;int w=(b*c-a*s)/640;int off=ds[i]*F_ONE/640-g[0]-f_mul(g[1],u)-f_mul(g[2],w);if(f_abs(off)<si(35,640)){us.push(u);ws.push(w);fs.push(ds[i]*F_ONE/640);as_.push(a);bs.push(b);ls.push(l[i]);}}
+            if(us.len()<FEWEST){break;}g=top_fits(us,ws,fs,false);}
+        flat=as_.len()*10>l.len()*6&&(bend_across<BENT*2||bend_along<BENT*2);          // a small ball is nearly flat on top, but bends both ways
+        if(flat){of_top=copy_view(ls);int lean=f_length(g[1],g[2],0);d.leans_=f_to(f_angle(lean,F_ONE),1000);int down_x=f_mul(g[1],c)-f_mul(g[2],s);int down_z=f_mul(g[1],s)+f_mul(g[2],c);d.toward_=f_to(f_angle(down_x,down_z),1000);
+            // Its outline again, from its top alone, and as it would be seen square on.
+            int ux=0;int uz=0;if(lean>0){ux=f_div(down_x,lean);uz=f_div(down_z,lean);}int more=f_root((F_ONE+f_mul(lean,lean))*F_ONE)-F_ONE;for(int i=0;i<as_.len();i+=1){int far=f_mul(as_[i]*ux+bs[i]*uz,more);as_[i]=as_[i]+f_to(f_mul(far,ux),1);bs[i]=bs[i]+f_to(f_mul(far,uz),1);}o=outlined(as_,bs);}}
+    d.across_=(o.across+5)/10;d.long_=(o.along+5)/10;d.deep_=f_most((top+5)/10,0);d.tall_=(low-top+5)/10;d.x_=v.x+(mx+5)/10;d.z_=v.z+(mz+5)/10;d.covered_=still_covered(v,of_top);d.flat_=flat;
+    if(small){d.shape_=BIT;}else if(d.cut_||(d.covered_&&flat)){d.shape_=UNSURE;}
+    else if(flat){if(o.square>860){d.shape_=BOX;if(o.along>o.across*16/10){d.shape_=BAR;}}else if(o.square<800&&o.along<o.across*12/10){d.shape_=PUCK;}}
+    else if(bend_across>BENT&&o.along>o.across*13/10){d.shape_=ROLLER;}else if(bend_across>BENT&&bend_along>BENT){d.shape_=BALL_;}
+    d.moved_=f_most(before,shifted(first,v,x,z));
+    if(wide==0){d.shape_=UNSURE;}return d;}
+const int BENT=9395241;          // 0.14: more is round
+List<int> ordered(List<int> l){List<int> n=new List<int>(4000,0);for(int i=0;i<l.len();i+=1){int k=f_least(f_most(l[i]+100,0),3999);n[k]=n[k]+1;}List<int> o=new List<int>();for(int k=0;k<4000;k+=1){for(int j=0;j<n[k];j+=1){o.push(k-100);}}return o;}

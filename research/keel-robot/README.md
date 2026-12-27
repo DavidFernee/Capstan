@@ -55,16 +55,34 @@ The guard keeps the arms 10 mm apart, off the table and off their own forearms, 
 
 **A simulation with harmless stand-ins. It clears no real ground, and nothing here makes a real robot safe near a mine.** Real clearance needs accredited people, tested equipment and an independent check of the ground afterwards ([IMAS 09.10](https://www.mineactionstandards.org/fileadmin/uploads/imas/Standards/English/IMAS_09.10_Ed.2_Am.6.pdf)). What is buried here is plain solid blocks and balls that count how hard they are pressed. No real mine is modelled, inside or out, and nothing says how to disarm one: the robot finds, uncovers, marks and stops.
 
-One arm carries a tool bolted to the back of its palm (`guard_with_tool`): a detector, and a flat blade 6 cm wide on a spring that gives the way it is pushed along. `lib/ground` is the field and `lib/clearance` is the work, which follows published humanitarian practice ([Lebanon's NMAS 09.13](https://lebmac.org/wp-content/uploads/2025/01/LEBANON_NMAS_09.13_Minefield_Clearance_E3.pdf) and [Andy Smith's notes on excavating](https://www.nolandmines.com)):
+One arm carries a tool bolted to the back of its palm (`guard_with_tool`): a detector, and a flat blade 6 cm wide on a spring that gives the way it is pushed along. `lib/ground` is the field and `lib/clearance` is the work. How it sweeps and digs, as strokes, is in `research/keel-movement/lib/search_asked.cap` with the other shared movements. The work follows published humanitarian practice ([Lebanon's NMAS 09.13](https://lebmac.org/wp-content/uploads/2025/01/LEBANON_NMAS_09.13_Minefield_Clearance_E3.pdf) and [Andy Smith's notes on excavating](https://www.nolandmines.com)):
 
 1. **Try the detector on this ground first,** over a test piece as faint and as deep as anything it must find, and over nothing. If it cannot tell them apart, the robot refuses to search.
 2. **Search** a lane 1 m wide, and 10 cm past each side, in rows 5 cm apart. Each strip overlaps the last, and the base stands only on ground already searched.
 3. **Mark** every signal with paint from above, so nothing is planted in the ground. Scrap is treated like anything else.
 4. **Dig in from the side.** A hole 16 cm wide goes down to 15 cm, starting at least 15 cm short of the signal and further if the ground there is not quiet. Then level bites go on towards it, at 2 cm a second near it.
-5. **Stop at the first firm touch,** at 2 N. Draw back level, mark the place, go back half a metre and wait for people.
-6. **Search again** once they have been, and call the lane clear only when the detector has been over all of it and heard nothing.
+5. **Stop at the first firm touch,** at 2 N, and draw back level.
+6. **Lay it bare without touching it.** A small jet of air beside the detector blows the loose sand off, from 6 cm above the ground, to 3 cm below the thing's top, or up to 6 while part of its top is still covered. Then look, watch it for four seconds, look again, mark the place, go back half a metre and wait for people.
+7. **Search again** once they have been, and call the lane clear only when the detector has been over all of it and heard nothing.
 
 The blade has its own limit in the guard, 3.5 N where a fingertip may push with 8. It may go no deeper than 16 cm, and near the ground no faster than 15 cm a second, or 4 downwards. In clearance it goes down only into an open hole, or slantwise in ground that was quiet. The robot never decides that something is harmless: whatever it touches, it waits for a person.
+
+**What the people are told.** Each find comes with a picture from above and a note (`lib/findings`; `finds.sh` makes four). The note always begins "TREAT AS LIVE". It gives the outer shape in plain made-up words (ball, puck, box, bar, roller, bit of something, or not sure), the width, the depth of the top, the least it can be tall, which way it leans and how far, whether it moved while it was watched, and whether something else lies beside it. No real thing is named or compared with, no word says harmless, and nothing in the robot reads the note. That something has shifted is known only if it shifts while watched: where it lay in earlier years cannot be told.
+
+Of 2,400 random shapes laid bare by hand, balls, drums and boxes 4 to 15 cm across and leaning up to 20 degrees, 2,398 were named rightly, 2 were "not sure" and none was named wrongly. Their tops were given to within 2 mm, their widths to 8 mm and their lean to 1 degree. That is only as good as the camera, which is assumed.
+
+**How fast it is, in the simulation.** Rolling the base forward takes no time here, and neither does taking away what is dug, which simply vanishes. Charging, dust, weather, clearing plants and the people's own work are not counted either, so a real one would be slower.
+
+| | |
+|---|---|
+| Quiet ground | 42 s for each strip 15 cm deep across the 1 m lane: about 12.8 m² an hour |
+| Each signal, scrap or not | about 7 minutes: 5 digging in from the side, 1½ laying bare, looking and marking, and most of 1 searching that strip again |
+| So with one signal in every 10 m² | about 11 m² an hour |
+| With one in every square metre | about 5 m² an hour |
+
+The minutes for a signal are the mean of eight in four fields nobody picked, none of which had anything missed, and went from about 6 to about 8½. A small bit of scrap 12 cm down took the longest. Of the eight, one, a bit of scrap a centimetre or two across, could not be laid bare, and its note said only that something is there. On quiet ground the sweep sets the pace: the detector hears a small patch, so it crosses the lane in rows 5 cm apart. A wider detector would save the most there, and telling scrap from a find without digging would save the most elsewhere; the robot does not try to.
+
+For comparison, GICHD found that a person with a detector most often clears [20 to 25 m² a day](https://www.gichd.org/fileadmin/uploads/gichd/Publications/Operational_Efficiency_in_Mine_Action.pdf), and that a machine such as a flail works over [3,000 to 15,000 m² a day](https://gichd.org/fileadmin/uploads/gichd/Publications/MechDem-Handbook-2009.pdf) of ground that suits it, usually with people or dogs following. Those are on real ground and this is not, so the comparison shows only rough size.
 
 ### Several keys at once
 
@@ -85,6 +103,7 @@ The aim is that an unsafe program cannot be written, not that it is caught. Thes
 
 In mine clearance the same goes for these, each refused by the compiler too:
 
+- digging at, or touching, what was laid bare and described, or writing a note that the camera did not give;
 - digging where the detector heard nothing: only the detector makes a signal, and only a signal can be dug for;
 - touching, moving or digging near what was found: no function takes one, and while it lies there the robot neither searches nor digs;
 - going on without the people who were called: their key is given out once, like the operator's;
@@ -105,6 +124,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **The robot is told where the whistle is.** It does not look or feel for it, pick it up, or notice a leak and press harder.
 - **The whistle stays still.** A player who sways with the tune cannot be copied yet.
 - **The minefield is far kinder than a real one.** The sand is level, dry and even, with no stones, roots, slopes, wet or plants. What is cut loose vanishes, where a real robot would have to lift it out, and the sides of a hole stand by themselves.
+- **The air jet and the camera are assumed.** The air takes dry sand away at 6 cm a second and pushes on a thing with no more than 0.3 N. The camera measures depth to 1 mm, tells sand from other things 99 times in 100, and is not troubled by dust, mud, rust, roots or shadow. A thing deeper than about 13 cm that leans is not laid bare all over, and is called "not sure".
 - **The detector is ideal,** a sixth power law with a little noise. Anything it does not hear at 13 cm is not found, and is only noticed if the blade happens to touch it. There are no tripwires, and nothing on the surface is looked for.
 - **How the base moves is not simulated.** With its arm up it is simply somewhere else, always on ground already searched.
 - The touch that is safe, 5 N, is an assumed number for every stand-in. It says nothing about any real mine.

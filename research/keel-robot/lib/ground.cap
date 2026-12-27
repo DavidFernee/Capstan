@@ -17,19 +17,29 @@
 // THE DETECTOR. A thing's signal falls as the sixth power of its distance, as a small loop's does from a small piece of metal: strong things near
 // the surface drown weak ones beside them. Strengths are in what the least thing to be found gives at 16 cm. The ground can take some of it away.
 //
+// THE AIR. Next to the detector is a small jet of air, which can blow this loose sand away from above without touching anything: AIR_RATE deeper in a second over a
+// patch AIR_WIDE across, but no deeper than it is told, and never what is beneath a thing. It pushes on whatever it blows at with an assumed AIR_PUSH.
+//
+// THE CAMERA looks straight down. It tells how far down the surface is that it sees, to within a millimetre or so, and whether that is sand, about which it is wrong once in a hundred
+// times. What sand still covers it cannot see.
+//
 // Places in the field: x across the lane from its middle, z along it from its start, metres; deep is downwards from the surface.
 export const int STAND_IN=0;export const int SCRAP=1;export const int HOT_PATCH=2;
 export const int SAFE_PRESS=5000;                                                     // mN: assumed, the same for every stand-in
 export const int FIELD_FLOOR=2000;                                                    // tenths of a millimetre: how high the surface is in the engine's world, whose own ground is under it all
-const int CELLS=200;const int ACROSS=320;const int BEHIND=160;const int FIELD_PAST=80;     // cells to a metre: across the lane, and behind and beyond it
+const int SAND_CELLS=200;const int ACROSS=320;const int BEHIND=160;const int FIELD_PAST=80;     // cells to a metre: across the lane, and behind and beyond it
 const int SANDS=27750;     // half of 15 000 N/m3, times 3.69
 const int AT_REACH=160;                                                               // mm: where a strength of 1 is heard as 1
-struct Hidden { int kind;int x;int z;int top;int half;int body;int strength;int gone;int pressed;int worst; }
+export const int FORM_BALL=0;export const int FORM_DRUM=1;export const int FORM_BOX=2;          // a drum stands on its flat end, unless it leans
+const int AIR_RATE=60;const int AIR_WIDE=50;const int AIR_PUSH=300;const int SETTLES_IN=960;          // mm/s; mm; mN; steps after its side is a centimetre bare that something loose settles
+// half: how far its top is above its middle; wide: how far it reaches from there sideways, at most; a, b, c: half its size across, upwards and along; loose: how far it will shift once it is bare
+struct Hidden { int kind;int x;int z;int top;int half;int body;int strength;int gone;int pressed;int worst;int form;int wide;int a;int b;int c;int tilt;int loose;int bare; }
 struct Painted { int x;int z;int colour; }
-export opaque struct Site { World w;Guard g;int long;List<int> dug;List<Hidden> things;List<Painted> paint;int bx;int bz;int keeps;int noise;int seed;int lx;int ly;int lz;int vx;int vy;int vz;int steps;int hardest_sand;int dragged;
+export opaque struct Site { World w;Guard g;int long;int moves;bool air;int air_to;List<int> dug;List<Hidden> things;List<Painted> paint;int bx;int bz;int keeps;int noise;int seed;int lx;int ly;int lz;int vx;int vy;int vz;int steps;int hardest_sand;int dragged;
     // Where the robot's base stands, its shoulder over that place. It moves only with its arm up, and nothing here says how: it is there.
     int base_x(){return self.bx;} int base_z(){return self.bz;}
-    void base_to(int x,int z){self.bx=x;self.bz=z;for(int i=0;i<self.things.len();i+=1){settle_(self,i);}}
+    int base_moves(){return self.moves;}
+    void base_to(int x,int z){if(f_abs(x-self.bx)+f_abs(z-self.bz)>mm(10)){self.moves+=1;}self.bx=x;self.bz=z;for(int i=0;i<self.things.len();i+=1){settle_(self,i);}}
     // What the detector in the tool's edge hears now: 1 is the least thing to be found, 16 cm away. In tenths of a second it hears it many times over.
     int hears(){Rigid b=self.w.bodies[self.g.tool_body()];int s=0;int x=tip_(b,b.x(),b.m13)+self.bx;int y=tip_(b,b.y(),b.m23)-mm(FIELD_FLOOR);int z=tip_(b,b.z(),b.m33)+self.bz;
         for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.gone>0){continue;}int dx=x-t.x;int dz=z-t.z;int dy=y+t.top;if(f_abs(dx)>F_ONE||f_abs(dz)>F_ONE){continue;}
@@ -37,41 +47,72 @@ export opaque struct Site { World w;Guard g;int long;List<int> dug;List<Hidden> 
         self.seed=(self.seed*1103515245+12345)%2147483648;return f_mul(s/1024,self.keeps)*1024+f_mul(self.noise,si((self.seed/65536)%201-100,100));}
     int w_hz(){return self.w.hz;}
     // The least thing that must be found, buried so deep for the detector to be tried on; and taken up again.
-    int test_piece(int x,int z,int deep){self.things.push(new Hidden{kind:HOT_PATCH,x:x,z:z,top:deep,half:0,body:-1,strength:F_ONE,gone:0,pressed:0,worst:0});return self.things.len()-1;}
+    int test_piece(int x,int z,int deep){self.things.push(new Hidden{kind:HOT_PATCH,x:x,z:z,top:deep,half:0,body:-1,strength:F_ONE,gone:0,pressed:0,worst:0,form:FORM_BALL,wide:0,a:0,b:0,c:0,tilt:0,loose:0,bare:0});return self.things.len()-1;}
     void lift_piece(int i){if(i==self.things.len()-1&&self.things[i].kind==HOT_PATCH){Hidden? _t=self.things.pop();}}
     // How deep the hole is there, which anybody can see.
-    int seen(int x,int z){int i=cell_(self,x,z);if(i<0){return 0;}return self.dug[i];}
+    int seen(int x,int z){int i=sand_cell_(self,x,z);if(i<0){return 0;}return self.dug[i];}
+    // Turns the air on, to blow the sand away down to so deep and no deeper, or off with nought.
+    void blows(int deep){self.air=deep>0;self.air_to=deep;}
+    // What the camera sees there: how far down, m; and whether it takes it for sand.
+    int looks(int x,int z){int d=self.seen(x,z);int o=self.bare_top(x,z);if(o>=0&&d>=o-mm(10)){d=o;}return d+self.chance(mm(10));}
+    bool looks_sand(int x,int z){int o=self.bare_top(x,z);bool sand=o<0||self.seen(x,z)<o-mm(10);if(f_abs(self.chance(100))==100){return !sand;}return sand;}
+    int chance(int most){self.seed=(self.seed*1103515245+12345)%2147483648;return ((self.seed/65536)%201-100)*most/100;}
+    // How far down the nearest thing is right under there, sand or no sand; or -1.
+    int bare_top(int x,int z){int best=-1;for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.body<0||t.gone>0||f_abs(x-t.x)>t.wide||f_abs(z-t.z)>t.wide){continue;}int d=under_(self.w.bodies[t.body],t,x-t.x,z-t.z);if(d>=0&&(best<0||d+t.top<best)){best=d+t.top;}}return best;}
     void paints(int x,int z,int colour){self.paint.push(new Painted{x:x,z:z,colour:colour});}
     int marks(){return self.paint.len();}
+    // The air's work done by hand, for trying the camera alone: the sand round there gone to so deep.
+    // How deep a cell of sand can be blown before nothing of it is left on the thing under it: to the thing's lowest part there, or -1, all the way, where the thing does not fill it.
+    int lowest_top(int x,int z){int half=F_ONE/SAND_CELLS*2/5;int low=self.bare_top(x,z);for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){if(low<0){return -1;}int d=self.bare_top(x+i*half,z+k*half);if(d<0){return -1;}low=f_most(low,d);}}return low;}
+    void lay_bare(int x,int z,int deep){int n=22;for(int i=-n;i<=n;i+=1){for(int k=-n;k<=n;k+=1){int a=x+F_ONE*i/SAND_CELLS;int b=z+F_ONE*k/SAND_CELLS;int c=sand_cell_(self,a,b);if(c<0){continue;}int to=deep;int o=self.lowest_top(a,b);if(o>=0){to=f_least(to,o);}self.dug[c]=f_most(self.dug[c],to);}}}
     void fill_in(){for(int i=0;i<self.dug.len();i+=1){self.dug[i]=0;}}
     // People have been, and have taken away or dealt with whatever lies within 15 cm of there. What they do is no part of this.
     int people_came(int x,int z){int n=0;for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.gone==0&&f_length(t.x-x,0,t.z-z)<=mm(1500)){t.gone=1;n+=1;settle_(self,i);}}return n;}
-    void tick(){sand_(self);self.g.tick();self.steps+=1;
-        for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.body<0||t.gone>0){continue;}int n=self.g.touches(t.body);int near=t.half+mm(300);if(self.sand_now()>0&&f_abs(self.lx+self.bx-t.x)<near&&f_abs(self.lz+self.bz-t.z)<near){n+=self.sand_now();}
+    void tick(){sand_(self);if(self.air){air_(self);}self.g.tick();self.steps+=1;
+        for(int i=0;i<self.things.len();i+=1){Hidden t=self.things[i];if(t.body<0||t.gone>0){continue;}if(t.bare>0&&t.loose!=0){t.bare+=1;if(t.bare>SETTLES_IN){t.x+=t.loose;t.loose=0;settle_(self,i);}}
+            int n=self.g.touches(t.body);if(self.air&&f_length(self.lx+self.bx-t.x,0,self.lz+self.bz-t.z)<t.wide+si(AIR_WIDE/2,1000)){n+=AIR_PUSH;}int near=t.wide+mm(300);if(self.sand_now()>0&&f_abs(self.lx+self.bx-t.x)<near&&f_abs(self.lz+self.bz-t.z)<near){n+=self.sand_now();}
             t.pressed=t.pressed+(n-t.pressed)/4;t.worst=f_most(t.worst,t.pressed);}}
     int sand_now(){return self.now_mn;} int now_mn;
 }
 int tip_(Rigid b,int at,int way){return at+f_mul(way,mm((TOOL_LONG-TOOL_FROM)/2));}
-int cell_(Site s,int x,int z){int i=f_to(x,CELLS)+ACROSS/2;int k=f_to(z,CELLS)+BEHIND;if(i<0||i>=ACROSS||k<0||k>=s.long){return -1;}return k*ACROSS+i;}
+int sand_cell_(Site s,int x,int z){int i=f_to(x,SAND_CELLS)+ACROSS/2;int k=f_to(z,SAND_CELLS)+BEHIND;if(i<0||i>=ACROSS||k<0||k>=s.long){return -1;}return k*ACROSS+i;}
 void settle_(Site s,int i){Hidden t=s.things[i];if(t.body<0){return;}Rigid b=s.w.bodies[t.body];int y=mm(FIELD_FLOOR)-t.top-t.half;if(t.gone>0){y=-F_ONE*5;}b.put(t.x-s.bx,y,t.z-s.bz);s.w.appear(t.body);}
+// The first of a thing's skin straight down from beside its middle, m below its top; or -1.
+int under_(Rigid r,Hidden t,int x,int z){int y=t.half+mm(100);if(t.form==FORM_BALL){int d=f_mul(t.a,t.a)-f_mul(x,x)-f_mul(z,z);if(d<0){return -1;}return t.a-f_root(d*F_ONE);}
+    r.inward(x,y,z);int ox=r.h1;int oy=r.h2;int oz=r.h3;r.inward(0,-F_ONE,0);int dx=r.h1;int dy=r.h2;int dz=r.h3;int in_=0;int out=F_ONE;
+    if(t.form==FORM_BOX){for(int k=0;k<3;k+=1){int o=ox;int d=dx;int h=t.a;if(k==1){o=oy;d=dy;h=t.b;}if(k==2){o=oz;d=dz;h=t.c;}if(f_abs(d)<F_ONE/1000){if(f_abs(o)>h){return -1;}continue;}int u=f_div(-h-o,d);int v=f_div(h-o,d);in_=f_most(in_,f_least(u,v));out=f_least(out,f_most(u,v));}}
+    else{if(f_abs(dz)<F_ONE/1000){if(f_abs(oz)>t.b){return -1;}}else{int u=f_div(-t.b-oz,dz);int v=f_div(t.b-oz,dz);in_=f_least(u,v);out=f_most(u,v);}
+        int a=f_mul(dx,dx)+f_mul(dy,dy);int c=f_mul(ox,ox)+f_mul(oy,oy)-f_mul(t.a,t.a);if(a<F_ONE/10000){if(c>0){return -1;}}else{int b=f_mul(ox,dx)+f_mul(oy,dy);int e=f_mul(b,b)-f_mul(a,c);if(e<0){return -1;}int s=f_root(e*F_ONE);in_=f_most(in_,f_div(-b-s,a));out=f_least(out,f_div(-b+s,a));}}
+    if(in_>out){return -1;}return f_most(in_-mm(100),0);}
+// What the air does in this step: it is beside the detector, and blows straight down from there.
+void air_(Site s){int x=s.lx+s.bx;int z=s.lz+s.bz;int half=si(AIR_WIDE/2,1000);int cell=F_ONE/SAND_CELLS;for(int a=x-half;a<=x+half;a+=cell){for(int b=z-half;b<=z+half;b+=cell){if(f_length(a-x,0,b-z)>half){continue;}int c=sand_cell_(s,a,b);if(c<0||s.dug[c]>=s.air_to){continue;}
+            int to=f_least(s.dug[c]+si(AIR_RATE,1000)/s.w.hz,s.air_to);int o=s.lowest_top(a,b);if(o>=0){if(s.dug[c]>=o){continue;}to=f_least(to,o);}else{for(int i=0;i<s.things.len();i+=1){Hidden t=s.things[i];if(t.gone==0&&t.bare==0&&to>t.top+mm(100)&&f_length(t.x-a,0,t.z-b)<=t.wide){t.bare=1;}}}s.dug[c]=to;}}}
 // What the sand does to the blade in this step, and what the blade does to the sand.
 void sand_(Site s){Rigid b=s.w.bodies[s.g.tool_body()];int x=tip_(b,b.x(),b.m13);int y=tip_(b,b.y(),b.m23);int z=tip_(b,b.z(),b.m33);s.vx=s.vx+((x-s.lx)*s.w.hz-s.vx)/10;s.vy=s.vy+((y-s.ly)*s.w.hz-s.vy)/10;s.vz=s.vz+((z-s.lz)*s.w.hz-s.vz)/10;int vx=s.vx;int vy=s.vy;int vz=s.vz;          // as it has gone for 20 ms: sand does not notice a tremble
     s.lx=x;s.ly=y;s.lz=z;s.now_mn=0;
     int deep=mm(FIELD_FLOOR)-y;if(deep<=0||s.steps<2){return;}int flat=f_most(f_length(b.m13,0,b.m33),mm(100));int hx=f_div(b.m13,flat);int hz=f_div(b.m33,flat);int sum=0;
     for(int i=-7;i<=7;i+=1){int e=mm(i*TOOL_WIDE/7);int ax=x+s.bx+f_mul(b.m12,e);int az=z+s.bz+f_mul(b.m32,e);int up=deep-s.seen(ax+f_mul(hx,mm(30)),az+f_mul(hz,mm(30)));if(up>0){sum+=f_mul(up,up);}
-        for(int d=0;d<=48;d+=1){int far=mm(d*50);int low=deep+f_mul(b.m23,far);if(low<=0){break;}int c=cell_(s,ax-f_mul(b.m13,far),az-f_mul(b.m33,far));if(c>=0&&low>s.dug[c]){if(d>6){s.dragged=f_most(s.dragged,low-s.dug[c]);}s.dug[c]=low;
+        for(int d=0;d<=48;d+=1){int far=mm(d*50);int low=deep+f_mul(b.m23,far);if(low<=0){break;}int c=sand_cell_(s,ax-f_mul(b.m13,far),az-f_mul(b.m33,far));if(c>=0&&low>s.dug[c]){if(d>6){s.dragged=f_most(s.dragged,low-s.dug[c]);}s.dug[c]=low;
                 for(int k=0;k<s.things.len();k+=1){Hidden t=s.things[k];if(t.kind==HOT_PATCH&&t.gone==0&&low>=t.top&&f_length(ax-t.x,0,az-t.z)<mm(150)){t.gone=2;}}}}}
     int ahead=f_most(f_mul(vx,hx)+f_mul(vz,hz),0)+f_most(-vy,0);if(sum<=0||ahead<=0){return;}int n=sum*(SANDS*2*TOOL_WIDE/15/10000);n=f_mul(n,f_least(f_div(ahead,mm(50)),F_ONE));
     int v=f_most(f_length(vx,vy,vz),mm(1));s.g.ground_pushes(-f_mul(n,f_div(vx,v)),-f_mul(n,f_div(vy,v)),-f_mul(n,f_div(vz,v)));s.now_mn=f_to(n,1000);s.hardest_sand=f_most(s.hardest_sand,s.now_mn);}
 // A field in front of a robot that has its tool: so many millimetres of lane. The ground keeps so much of every signal back, hundredths, and murmurs.
-export Site site_(World w,Guard g,int lane_mm,int keeps,int murmur,int seed){int long=lane_mm*CELLS/1000+BEHIND+FIELD_PAST;
-    return new Site{w:w,g:g,long:long,dug:new List<int>(long*ACROSS,0),things:new List<Hidden>(),paint:new List<Painted>(),bx:0,bz:0,keeps:si(100-keeps,100),noise:si(murmur,100),seed:seed,lx:0,ly:0,lz:0,vx:0,vy:0,vz:0,steps:0,hardest_sand:0,dragged:0,now_mn:0};}
+export Site site_(World w,Guard g,int lane_mm,int keeps,int murmur,int seed){int long=lane_mm*SAND_CELLS/1000+BEHIND+FIELD_PAST;
+    return new Site{w:w,g:g,long:long,moves:0,air:false,air_to:0,dug:new List<int>(long*ACROSS,0),things:new List<Hidden>(),paint:new List<Painted>(),bx:0,bz:0,keeps:si(100-keeps,100),noise:si(murmur,100),seed:seed,lx:0,ly:0,lz:0,vx:0,vy:0,vz:0,steps:0,hardest_sand:0,dragged:0,now_mn:0};}
 // Hides something: its middle at x, z, its top so deep, half as wide, all mm; and its strength in hundredths.
-export void hide(Site s,int kind,int x,int z,int deep,int half,bool round,int strength){Hidden t=new Hidden{kind:kind,x:si(x,1000),z:si(z,1000),top:si(deep,1000),half:si(half,1000),body:-1,strength:si(strength,100),gone:0,pressed:0,worst:0};
-    if(kind!=HOT_PATCH){Rigid b=lump_(t.half,round);b.held=true;b.grip=si(3,10);t.body=s.w.add(b);b.crew=s.g.tool_body()+1;}s.things.push(t);settle_(s,s.things.len()-1);}
-Rigid lump_(int half,bool round){if(round){return solid_ball(F_ONE,half);}return solid_block(F_ONE,half,half,half);}
+export void hide(Site s,int kind,int x,int z,int deep,int half,bool round,int strength){int form=FORM_BOX;if(round){form=FORM_BALL;}hide_shape(s,kind,form,x,z,deep,half,half,half,0,0,strength,0);}
+// The same for any plain shape: half its size across, upwards and along, mm (a drum's radius twice, a ball's three times); how far it leans, thousandths of a radian, and
+// towards where, from the way the lane goes; and how far to the right it shifts by itself, mm, a while after the sand is off it.
+export void hide_shape(Site s,int kind,int form,int x,int z,int deep,int a,int b,int c,int tilt,int toward,int strength,int loose){Hidden t=new Hidden{kind:kind,x:si(x,1000),z:si(z,1000),top:si(deep,1000),half:0,body:-1,strength:si(strength,100),gone:0,pressed:0,worst:0,form:form,wide:0,a:si(a,1000),b:si(b,1000),c:si(c,1000),tilt:tilt,loose:si(loose,1000),bare:0};
+    if(kind!=HOT_PATCH){int s1=sin_of(si(toward,1000));int c1=cos_of(si(toward,1000));int s2=sin_of(si(tilt,1000));int c2=cos_of(si(tilt,1000));Rigid r=lump_(t);
+        if(form==FORM_DRUM){r.along_z(f_mul(s1,s2),c2,f_mul(c1,s2));t.half=f_mul(t.b,f_abs(c2))+f_mul(t.a,f_abs(s2));}
+        else if(form==FORM_BOX){List<int> e=new List<int>();e.push(f_to_q(c1));e.push(f_to_q(f_mul(s1,s2)));e.push(f_to_q(f_mul(s1,c2)));e.push(0);e.push(f_to_q(c2));e.push(-f_to_q(s2));e.push(-f_to_q(s1));e.push(f_to_q(f_mul(c1,s2)));e.push(f_to_q(f_mul(c1,c2)));r.attitude(e);t.half=f_mul(f_abs(r.m21),t.a)+f_mul(f_abs(r.m22),t.b)+f_mul(f_abs(r.m23),t.c);}
+        else{t.half=t.a;}
+        t.wide=f_length(t.a,t.b,t.c);if(form==FORM_BALL){t.wide=t.a;}r.held=true;r.grip=si(3,10);t.body=s.w.add(r);r.crew=s.g.tool_body()+1;}s.things.push(t);settle_(s,s.things.len()-1);}
+Rigid lump_(Hidden t){if(t.form==FORM_BALL){return solid_ball(F_ONE,t.a);}if(t.form==FORM_DRUM){return solid_drum(F_ONE,t.a,t.b);}return solid_block(F_ONE,t.a,t.b,t.c);}
 // What really lies there. Nothing in lib/clearance.cap has one.
 export opaque struct Truth { Site s;
     int count(){return self.s.things.len();} int kind(int i){return self.s.things[i].kind;} bool there(int i){return self.s.things[i].gone==0;} int worst(int i){return self.s.things[i].worst;}
-    int x(int i){return self.s.things[i].x;} int z(int i){return self.s.things[i].z;} int sand(){return self.s.hardest_sand;} int dragged(){return self.s.dragged;} int steps(){return self.s.steps;} }
+    int x(int i){return self.s.things[i].x;} int z(int i){return self.s.things[i].z;}
+    int form(int i){return self.s.things[i].form;} int deep(int i){return self.s.things[i].top;} int across(int i){return 2*f_least(self.s.things[i].a,self.s.things[i].c);} int along(int i){return 2*f_most(self.s.things[i].a,self.s.things[i].c);} int tall(int i){return 2*self.s.things[i].b;} int leans(int i){return self.s.things[i].tilt;} int sand(){return self.s.hardest_sand;} int dragged(){return self.s.dragged;} int steps(){return self.s.steps;} }
 export Truth truth_of(Site s){return new Truth{s:s};}
