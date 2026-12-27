@@ -62,7 +62,7 @@ export void bridged(Carved f,int times){int n=f.pos.len();List<int> sum=new List
     List<int> is_=crease_slopes_(fine,f.tri,f.nor);for(int i=0;i<n;i+=1){f.pos[i]=(fine[i]+8)>>4;f.nor[i]=is_[i];}size_up(f);}
 // Whether a piece of cloth lies on the skin all over, no more than 4 mm off it: q is the body it is worn on.
 export bool fits_close(Clay q,Carved f){int n=f.pos.len()/3;int off=0;int all_=0;for(int k=0;k<n;k+=m_max(n/400,1)){int x=f.pos[k*3];int y=f.pos[k*3+1];int z=f.pos[k*3+2];q.choose(x,y,z,40*PER_MM);all_+=1;if(q.look(x,y,z)>4*PER_MM*FINE_){off+=1;}}return all_>0&&off*10<all_;}
-bool about_(Carved f,Carved g){P3 a=p3((g.lo.x+g.hi.x)/2,(g.lo.y+g.hi.y)/2,(g.lo.z+g.hi.z)/2);return a.x>f.lo.x&&a.x<f.hi.x&&a.y>f.lo.y&&a.y<f.hi.y&&a.z>f.lo.z&&a.z<f.hi.z;}
+bool crease_under_(Carved f,Carved g){P3 a=p3((g.lo.x+g.hi.x)/2,(g.lo.y+g.hi.y)/2,(g.lo.z+g.hi.z)/2);return a.x>f.lo.x&&a.x<f.hi.x&&a.y>f.lo.y&&a.y<f.hi.y&&a.z>f.lo.z&&a.z<f.hi.z;}
 // Which of what somebody wears takes creases: what fits close and has nothing loose over it, under which nobody would see them.
 export List<int> creasing_pieces(Clay q,List<Carved> l){List<int> close=new List<int>();List<int> loose=new List<int>();for(int i=0;i<l.len();i+=1){if(l[i].parts.len()==0||l[i].parts[0].matter!=OF_CLOTH){continue;}if(fits_close(q,l[i])){close.push(i);}else{loose.push(i);}}
-    List<int> o=new List<int>();for(int i=0;i<close.len();i+=1){bool hidden=false;for(int k=0;k<loose.len();k+=1){if(about_(l[loose[k]],l[close[i]])){hidden=true;}}if(!hidden){o.push(close[i]);}}return o;}
+    List<int> o=new List<int>();for(int i=0;i<close.len();i+=1){bool hidden=false;for(int k=0;k<loose.len();k+=1){if(crease_under_(l[loose[k]],l[close[i]])){hidden=true;}}if(!hidden){o.push(close[i]);}}return o;}
