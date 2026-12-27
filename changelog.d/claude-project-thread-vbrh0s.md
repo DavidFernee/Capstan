@@ -12,4 +12,5 @@
   Her tutu tilts as one stiff disc and never blows up like a loose skirt, and her tights and ribbons stay whole when she flexes her foot.
   Her hands trail her arms as a swan's feathers do, her two arms differ, her trunk leans and her hips give with each step (`lib/alive`, `programs/enliven`), after watching
   professionals dance the solo. She wears stage make-up, footlights light her from below, and she has the shared people's newest face, knees and bra.
+  Her make-up is lighter, her lips smaller and her eyes further open, so that they read from the stalls.
   Her feet pass one before the other as she runs on pointe. Her hips are narrower, her shoulder blades slide under skin and bodice, and her tights fold a little where a knee closes.

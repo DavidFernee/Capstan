@@ -10,7 +10,7 @@ Loose l = simpler(l, apart_most(w));                  // fewer corners, for some
 Sewn s = underwear_on(w, b);                          // cut to somebody, for lib/tailor's dress_in
 ```
 
-`programs/underwear_alone.cap` writes one to a file that `lib/loose.cap` reads with nothing else of Keel. `programs/on_a_stand.cap` draws one on a dressmaker's stand. `underwear.sh` checks them all.
+`programs/underwear_alone.cap` writes one to a file that `lib/loose_read.cap` reads with no body beside it. `programs/on_a_stand.cap` draws one on a dressmaker's stand. `underwear.sh` checks them all.
 
 ## What is ours and what is not
 

@@ -15,7 +15,7 @@ export Brows full_brows(){return new Brows{full:135,straight:55,down:10,curl:2,b
 // the face's own, but for what the cut does: set back over the temples, and as wide before the ears as a barber leaves it, cut off level.
 export int grows_in(Sculptor s,Haircut c,int x,int y,int z){
     int f=z+FORE;int out_=m_abs(x);int in_=within_hair(s.face.who.mane,s.l.seed,spot(-tenths(f),tenths(y),tenths(x)),f,y,out_);
-    if(c.temples>0&&f>0&&y>100){int a=turn_of(f,out_);int d=m_abs(a-480);int much=m_clamp((420-d)*1024/300,0,1024);much=much*much/1024*(3072-2*much)/1024;in_-=c.temples*much/1024;}
+    if(c.temples>0&&f>0&&y>100){int a=compass_of(f,out_);int d=m_abs(a-480);int much=m_clamp((420-d)*1024/300,0,1024);much=much*much/1024*(3072-2*much)/1024;in_-=c.temples*much/1024;}
     bool falls=s.face.who.mane.style==TIED_BACK||s.face.who.mane.style>=FALLING;
     if(!falls&&f>60&&f<460&&y<130){int low=-190;if(c.burns!=0){low=c.burns;}int ahead=322+m_max(y-low,0)*22/100-f;in_=m_max(in_,m_min(ahead,y-low));if(y<low){in_=m_min(in_,y-low);}}
     return in_;
@@ -23,7 +23,7 @@ export int grows_in(Sculptor s,Haircut c,int x,int y,int z){
 bool on_ear(int x,int y,int z){return m_abs(x)>715&&z<75&&z> -190&&y<290&&y> -330;}
 // How dark hair makes the skin that it grows from, thousandths: by how long it is there, for much more is seen through hair a few millimetres long.
 int under_hair(Sculptor s,Haircut c,int x,int y,int z){
-    if(y< -650||on_ear(x,y,z)){return 0;}int in_=grows_in(s,c,x,y,z);if(in_<= -15){return 0;}int long_=c.long_at(16572+m_max(y,-600)*1180/1010,turn_of(z+FORE+300,x));int full=m_clamp(330+long_*26/10,330,900);return full*m_min((in_+15)*1024/170,1024)/1024;}
+    if(y< -650||on_ear(x,y,z)){return 0;}int in_=grows_in(s,c,x,y,z);if(in_<= -15){return 0;}int long_=c.long_at(16572+m_max(y,-600)*1180/1010,compass_of(z+FORE+300,x));int full=m_clamp(330+long_*26/10,330,900);return full*m_min((in_+15)*1024/170,1024)/1024;}
 // How thickly the beard grows at a place, thousandths. A thin one keeps to the lip and the chin, and leaves the cheeks.
 int beard_at(Brows b,int x,int y,int f,int long_){int g=bearded(x,y,f,long_);if(b.beard<80){int side=m_clamp((m_abs(x)-230)*4,0,1000);g=g*(1000-side*m_min((80-b.beard)*16,850)/1000)/1000;}return m_min(g*b.beard/100,1300);}
 // How much a hair of the face bends to the metre: a third of what the same person's hair does, for it is thicker. Judged.
@@ -41,7 +41,8 @@ int under_brow(Sculptor s,Brows b,List<Spot> line,int x,int y,int z){
 // The third number of each corner of a painted head: how much hair darkens it. Lips are left as they are.
 export void roots_painted(Cast m,Sculptor s,Haircut c,Brows b,int shadow){
     Carved f=m.f;At_ h=s.f;int u=s.u;int long_=s.face.who.shape.face_long;List<Spot> left=brow_line(s,b,1);List<Spot> right=brow_line(s,b,-1);
-    for(int i=0;i<f.pos.len();i+=3){int lip=f.grain[i+1];if(lip>=400){continue;}P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
+    for(int i=0;i<f.pos.len();i+=3){int lip=f.grain[i+1];if(m.near[i/3]>=30&&m.near[i/3]<50){f.grain[i+2]=0;continue;}          // an arm held up beside the head has no roots in it
+        if(lip>=400){continue;}P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
         int dark=under_hair(s,c,x,y,z);int was=0;if(lip>0){was=f.grain[i+2];}if(shadow>0&&y<250){dark=m_max(dark,beard_at(b,x,y,z+FORE,long_)*shadow/1000);}dark=dark*(400-m_max(lip,0))/400;     // stubble thins into the red of the lip, with no bare ring round it
         List<Spot> line=left;if(x<0){line=right;}f.grain[i+2]=m_max(m_max(dark,under_brow(s,b,line,x,y,z)),was);}
 }
