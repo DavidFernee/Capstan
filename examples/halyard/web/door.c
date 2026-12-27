@@ -37,23 +37,30 @@ API(clean_why_long) int clean_why_long(void) { return (int)made->cv_f_error->len
 API(stopped) int stopped(void) { return cap_stopped_at; }
 API(used) unsigned used(void) { return (unsigned)cap_top; }
 /* A film, handed over in pieces of up to `film_room` bytes and asked for one step at a time. The same room is used
- * for every piece, since Halyard keeps its own copy, and one buffer for every picture. */
-static cv_St_Film *film; static CapStr *piece; static CapByteBuf *dots; static int piece_room;
+ * for every piece, since Halyard keeps its own copy, and one buffer for every picture and one for all the sound. */
+static cv_St_Film *film; static CapStr *piece; static CapByteBuf *dots, *tones; static int piece_room;
 API(film_begin) char *film_begin(int room) {
     if (room < 0) cap_stop(-8);
     cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; got = 0; heard = 0; made = 0;
     cap_init_globals();
-    film = cv_fn_film_open(); dots = cap_byte_buffer(0, -8); piece_room = room;
+    film = cv_fn_film_open(); dots = cap_byte_buffer(0, -8); tones = cap_byte_buffer(0, -8); piece_room = room;
     piece = cap_alloc(sizeof(CapStr) + (size_t)room + 1); return piece->data;
 }
 API(film_push) int film_push(int n) { if (n < 0 || n > piece_room) cap_stop(-8); piece->len = n; return cv_fn_film_push(film, piece); }
 API(film_end) void film_end(void) { cv_fn_film_end(film); }
-/* 0 more bytes, 1 a picture, 2 ask again, 3 over, 4 wrong. */
+/* 0 more bytes, 1 a picture, 2 ask again, 3 over, 4 wrong, 5 sound. */
 API(film_next) int film_next(void) { return (int)cv_fn_film_next(film); }
 API(film_picture) const char *film_picture(void) { cv_fn_film_rgba(film, dots); return dots->s->data; }
 API(film_width) int film_width(void) { return (int)cv_fn_film_width(film); }
 API(film_height) int film_height(void) { return (int)cv_fn_film_height(film); }
 API(film_time) double film_time(void) { return (double)cv_fn_film_time(film); }
+API(film_sound) const char *film_sound(void) { cv_fn_film_sound(film, tones); return tones->s->data; }
+API(film_sound_moments) int film_sound_moments(void) { return (int)cv_fn_film_sound_moments(film); }
+API(film_sound_time) double film_sound_time(void) { return (double)cv_fn_film_sound_time(film); }
+API(film_speakers) int film_speakers(void) { return (int)cv_fn_film_speakers(film); }
+API(film_has_sound) int film_has_sound(void) { return cv_fn_film_has_sound(film); }
+API(film_sound_why) const char *film_sound_why(void) { return cv_fn_film_sound_why(film)->data; }
+API(film_sound_why_long) int film_sound_why_long(void) { return (int)cv_fn_film_sound_why(film)->len; }
 API(film_length) double film_length(void) { return (double)cv_fn_film_length(film); }
 API(film_ready) int film_ready(void) { return cv_fn_film_ready(film); }
 API(film_index_at) double film_index_at(void) { return (double)cv_fn_film_index_at(film); }

@@ -51,7 +51,7 @@ ByteInt opus_same_ratio(ByteInt b, ByteInt a) {
 // How finely the angle is told, 1 for not at all.
 //! needs 1 <= n, n <= 176, 0 - 1024 <= cap, cap <= 1024, 0 - 1024 <= more, more <= 1024, 0 - 1099511627776 <= bits, bits <= 1099511627776
 //! gives 1 <= result, result <= 256
-ByteInt opus_fineness(int n, ByteInt bits, ByteInt more, ByteInt cap, bool two) {
+ByteInt opus_fineness(OpusShape s, int n, ByteInt bits, ByteInt more, ByteInt cap, bool two) {
     int by = 2 * n - 1;
     if (two && n == 2) { by -= 1; }
     ByteInt eighths = (bits + by * more) / opus_between(1, 1000, by);
@@ -59,7 +59,7 @@ ByteInt opus_fineness(int n, ByteInt bits, ByteInt more, ByteInt cap, bool two) 
     if (eighths > 64) { eighths = 64; }
     if (eighths < 4) { return 1; }
     int part = opus_small(eighths & 7, 7);
-    ByteInt v = opus_int(halyard_numbers("16384 17866 19483 21247 23170 25267 27554 30048"), part, 32767);
+    ByteInt v = opus_int(s.tables.few, OPUS_FINENESS + part, 32767);
     v = v >>> (14 - (opus_between(0, 64, eighths) >>> 3));
     return opus_between(1, 256, ((v + 1) >>> 1) * 2);
 }
@@ -118,7 +118,7 @@ OpusSplit opus_read_split(OpusShape s, int band, int n, ByteInt bits, int length
     ByteInt cap = opus_int(s.tables.widths, band, 64) + length * 8;
     ByteInt more = (cap >> 1) - 4;
     if (two && n == 2) { more = (cap >> 1) - 16; }
-    ByteInt fine = opus_fineness(n, bits, more, cap, two);
+    ByteInt fine = opus_fineness(s, n, bits, more, cap, two);
     if (one) { fine = 1; }
     if (fine >= 2) { return opus_split_of(opus_between(0, 16384, opus_read_angle(s, fine, two, n, blocks) * 16384 / fine), n, 0); }
     ByteInt turned = 0;

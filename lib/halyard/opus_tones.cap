@@ -94,8 +94,8 @@ ByteInt opus_step_of(OpusBits b, ByteInt zero, ByteInt keeps) {
 // The loudness of each band to the nearest doubling, as a difference from what the last frame and the band below make likely.
 //! needs 0 <= length, length <= 3, 0 <= fresh, fresh <= 1, 0 <= total, total <= 1099511627776
 void opus_levels(OpusTones o, int first, int past, int length, int channels, ByteInt fresh, ByteInt total) {
-    ByteInt keep = opus_int(halyard_numbers("29440 26112 21248 16384"), length, 32768);
-    ByteInt lose = opus_int(halyard_numbers("30147 22282 12124 6554"), length, 32768);
+    ByteInt keep = opus_int(o.s.tables.few, OPUS_KEEPS + length, 32768);
+    ByteInt lose = opus_int(o.s.tables.few, OPUS_LOSES + length, 32768);
     int row = length * 84;
     if (fresh == 1) { keep = 0; lose = 4915; row += 42; }
     List<ByteInt> below = opus_zeros(2);
@@ -109,7 +109,7 @@ void opus_levels(OpusTones o, int first, int past, int length, int channels, Byt
                     ByteInt keeps = opus_int(o.s.tables.level_chances, row + 2 * band + 1, 255) * 64;
                     n = opus_step_of(o.s.bits, zero, keeps);
                 } else if (left >= 2) {
-                    n = opus_answer(o.s.bits, halyard_numbers("2 1 0"), 0, 2);
+                    n = opus_answer(o.s.bits, o.s.tables.few, OPUS_THREE, 2);
                     if (n == 1) { n = -1; }
                     if (n == 2) { n = 1; }
                 } else if (left >= 1) {
@@ -279,8 +279,8 @@ void opus_to_moments(OpusTones o, int c, int size, bool short) {
 // How much of the moments 0, 1 and 2 away from one period ago the filter adds, in units of 1/2^22.
 //! needs 0 <= taps, taps <= 2, 0 <= gain, gain <= 24576
 //! gives 0 <= result, result <= 4194304
-ByteInt opus_tap(ByteInt taps, int which, ByteInt gain) {
-    ByteInt v = opus_entry(halyard_numbers("10048 7112 4248 15200 8784 0 26208 3280 0"), taps * 3 + which, 32767);
+ByteInt opus_tap(OpusTones o, ByteInt taps, int which, ByteInt gain) {
+    ByteInt v = opus_entry(o.s.tables.few, OPUS_TAPS + taps * 3 + which, 32767);
     return opus_between(0, 4194304, (v * gain) >>> 8);
 }
 
@@ -293,12 +293,12 @@ void opus_repeats(OpusTones o, int at, int n, ByteInt from, ByteInt to, ByteInt 
     if (back_from < 15) { back_from = 15; }
     if (back_to < 15) { back_to = 15; }
     if (gain_from == 0 && gain_to == 0) { return; }
-    ByteInt a = opus_tap(taps_from, 0, gain_from);
-    ByteInt b = opus_tap(taps_from, 1, gain_from);
-    ByteInt c = opus_tap(taps_from, 2, gain_from);
-    ByteInt d = opus_tap(taps_to, 0, gain_to);
-    ByteInt e = opus_tap(taps_to, 1, gain_to);
-    ByteInt f = opus_tap(taps_to, 2, gain_to);
+    ByteInt a = opus_tap(o, taps_from, 0, gain_from);
+    ByteInt b = opus_tap(o, taps_from, 1, gain_from);
+    ByteInt c = opus_tap(o, taps_from, 2, gain_from);
+    ByteInt d = opus_tap(o, taps_to, 0, gain_to);
+    ByteInt e = opus_tap(o, taps_to, 1, gain_to);
+    ByteInt f = opus_tap(o, taps_to, 2, gain_to);
     for (int i = 0; i < n; i += 1) {
         ByteInt sum = opus_get(o.past, at + i, OPUS_LOUD);
         if (i < 120) {
@@ -347,7 +347,7 @@ OpusHints opus_hints(OpusTones o, int first, int length, ByteInt total) {
             ByteInt octave = opus_between(0, 5, opus_even(b, 6));
             h.period = opus_between(0, 1022, (16 << octave) + opus_plain(b, 4 + octave) - 1);
             h.gain = opus_between(0, 24576, 3072 * (opus_plain(b, 3) + 1));
-            if (opus_used(b) + 2 <= total) { h.taps = opus_between(0, 2, opus_answer(b, halyard_numbers("2 1 0"), 0, 2)); }
+            if (opus_used(b) + 2 <= total) { h.taps = opus_between(0, 2, opus_answer(b, o.s.tables.few, OPUS_THREE, 2)); }
         }
     }
     if (length > 0 && opus_used(b) + 3 <= total) { h.short = opus_yes(b, 3); }
@@ -378,17 +378,15 @@ void opus_changes(OpusTones o, OpusShares q, ByteInt total, int length, bool sho
             if (short) { chance = 4; }
         }
     }
-    // For each length two rows of four, plain and then short; each entry is 3 more than it means.
-    List<int> means = halyard_numbers("3 2 3 2 3 2 3 2 3 2 3 1 4 3 4 2 3 1 3 0 5 3 4 2 3 1 3 0 6 3 4 2");
-    int row = length * 8;
+    int row = OPUS_MEANS + length * 8;
     if (short) { row += 4; }
     ByteInt other = 0;
     if (asked == 1) {
-        if (opus_entry(means, row + any, 6) != opus_entry(means, row + 2 + any, 6)) { other = opus_yes(b, 1); }
+        if (opus_entry(o.s.tables.few, row + any, 6) != opus_entry(o.s.tables.few, row + 2 + any, 6)) { other = opus_yes(b, 1); }
     }
     for (int band = 0; band < 21; band += 1) {
         ByteInt which = row + 2 * other + opus_get(q.plan.changes, band, 1);
-        opus_put(q.plan.changes, band, opus_entry(means, which, 6) - 3);
+        opus_put(q.plan.changes, band, opus_entry(o.s.tables.few, which, 6) - 3);
     }
 }
 
@@ -413,10 +411,10 @@ export void opus_tones_frame(OpusTones o, ByteInt bytes, int first, int past, in
     OpusShares q = opus_shares_of(o.s, first, past, size, channels);
     opus_changes(o, q, total, size, short);
     o.s.spread = 2;
-    if (opus_used(b) + 4 <= total) { o.s.spread = opus_answer(b, halyard_numbers("25 23 2 0"), 0, 5); }
+    if (opus_used(b) + 4 <= total) { o.s.spread = opus_answer(b, o.s.tables.few, OPUS_SPREADS, 5); }
     ByteInt fine = opus_read_extra(q, total * 8);
     ByteInt tilt = 5;
-    if (opus_used_finely(b) + 48 <= fine) { tilt = opus_between(0, 10, opus_answer(b, halyard_numbers("126 124 119 109 87 41 19 9 4 2 0"), 0, 7)); }
+    if (opus_used_finely(b) + 48 <= fine) { tilt = opus_between(0, 10, opus_answer(b, o.s.tables.few, OPUS_TILTS, 7)); }
     ByteInt left = total * 8 - opus_used_finely(b) - 1;
     ByteInt filling = 0;
     if (short && size >= 2 && left >= (size + 2) * 8) { filling = 8; }

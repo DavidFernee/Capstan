@@ -1,46 +1,254 @@
-// Shanty: Opus sound, packet by packet (RFC 6716).
+// Shanty: Opus sound, packet by packet (RFC 6716, with RFC 8251's corrections, and RFC 7845 for what comes before
+// the first packet).
+//
+// Opus writes sound in two ways: as tones, which music and nearly every film on the web uses, and as a voice, for
+// speech at low rates. The first is read here. A packet of the second is refused by name.
+//
+// Every packet gives up to 120 ms of sound at 48,000 moments a second, 16 bits for each speaker. A frame that the
+// sender left out, because there was nothing to hear, is given as silence that the last frame fades into.
 
 import "opus_tones.cap";
+import "video.cap";
 
+export const int OPUS_RATE = 48000;
+export const int OPUS_MOST_MOMENTS = 5760;      // in one packet, 120 ms
+const int OPUS_MOST_BYTES = 1275;               // in one frame
+
+//! always 1 <= speakers, speakers <= 2, 0 <= moments, moments <= 5760, out.len() == 23040, sizes.len() == 48
+//! always 0 <= early, early <= 65535, 0 - 32768 <= louder, louder <= 32767
 export opaque struct Opus {
     OpusTones tones;
     int speakers;
+    ByteInt early;              // how many moments at the beginning are not meant to be heard
+    ByteInt louder;             // how much louder to make it, in 1/256 of a decibel
     ByteBuffer out;
-    ByteInt moments;
+    int moments;
+    List<ByteInt> sizes;        // how many bytes each frame of the packet has
     string wrong;
 }
 
-export Opus opus_open(bool two) {
-    int speakers = 1;
-    if (two) { speakers = 2; }
-    return new Opus{tones: opus_tones_new(), speakers: speakers, out: byte_buffer(0), moments: 0, wrong: ""};
+// Byte `at` of a file, or 0 if there is none.
+//! gives 0 <= result, result <= 255
+ByteInt opus_told(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
 }
 
-void opus_frame(Opus o, Bytes data, ByteInt from, ByteInt end, ByteInt config, int channels) {
-    int size = opus_small(config & 3, 3);
+// ---- before the first packet ----------------------------------------------------------
+
+// A sound that has not begun: opus_begin comes first.
+export Opus opus_open() {
+    return new Opus{tones: opus_tones_new(), speakers: 1, early: 0, louder: 0, out: video_room(23040, 0), moments: 0, sizes: opus_zeros(48), wrong: "not_begun"};
+}
+
+// Begins a sound from what is written before its first packet (RFC 7845, section 5.1), and says "" or why it cannot
+// be played.
+export string opus_begin(Opus o, Bytes head) {
+    opus_tones_reset(o.tones);
+    o.moments = 0;
+    o.wrong = opus_head_wrong(head);
+    if (o.wrong != "") { return o.wrong; }
+    o.speakers = 1;
+    if (opus_told(head, 9) == 2) { o.speakers = 2; }
+    o.early = opus_told(head, 10) + 256 * opus_told(head, 11);
+    ByteInt louder = opus_told(head, 16) + 256 * opus_told(head, 17);
+    if (louder > 32767) { louder -= 65536; }
+    o.louder = louder;
+    return "";
+}
+
+// What is wrong with a sound's beginning, or "".
+string opus_head_wrong(Bytes head) {
+    if (head.len() < 19) { return "truncated"; }
+    Bytes name = bytes_of_text("OpusHead");
+    for (int i = 0; i < 8; i += 1) { if (opus_told(head, i) != opus_told(name, i)) { return "not_opus"; } }
+    if (opus_told(head, 8) > 15) { return "unsupported_version"; }
+    ByteInt speakers = opus_told(head, 9);
+    if (opus_told(head, 18) != 0 || speakers < 1 || speakers > 2) { return "unsupported_speakers"; }
+    return "";
+}
+
+// Forgets what came before, to go on from another place in the sound.
+export void opus_restart(Opus o) { opus_tones_reset(o.tones); }
+
+export string opus_why(Opus o) { return o.wrong; }
+
+// 1 or 2.
+//! gives 1 <= result, result <= 2
+export int opus_speakers(Opus o) { return o.speakers; }
+
+// How many moments to leave out at the very beginning.
+//! gives 0 <= result, result <= 65535
+export ByteInt opus_early(Opus o) { return o.early; }
+
+// ---- one packet -----------------------------------------------------------------------
+
+// Reads the next packet and says "" or what is wrong with it. A packet with something wrong gives no sound, and the
+// one after it can still be read.
+export string opus_packet(Opus o, Bytes data) {
+    o.moments = 0;
+    if (o.wrong != "") { return o.wrong; }
+    if (data.len() < 1) { return "truncated"; }
+    ByteInt first = data.at(0);
+    ByteInt way = first >>> 3;
+    ByteInt found = opus_frames(o, data, first & 3);
+    if (found < 1) { return "bad_packet"; }
+    int frames = opus_small(found >>> 16, 48);
+    ByteInt at = found & 65535;
+    if (way < 16) { return "unsupported_speech"; }
+    int size = opus_small(way & 3, 3);
+    if (frames * (120 << size) > OPUS_MOST_MOMENTS) { return "bad_packet"; }
+    int channels = 1;
+    if ((first & 4) != 0) { channels = 2; }
     int past = 21;
-    if (config < 28) { past = 19; }
-    if (config < 24) { past = 17; }
-    if (config < 20) { past = 13; }
-    opus_bits_begin(o.tones.s.bits, data, from, end);
-    opus_tones_frame(o.tones, end - from, 0, past, size, channels, o.speakers);
-    int n = 120 << size;
+    if (way < 28) { past = 19; }
+    if (way < 24) { past = 17; }
+    if (way < 20) { past = 13; }
+    for (int f = 0; f < frames; f += 1) {
+        ByteInt n = opus_between(0, OPUS_MOST_BYTES, opus_get(o.sizes, f, OPUS_MOST_BYTES));
+        ByteInt end = at + n;
+        if (n < 2) { n = 0; }
+        opus_bits_begin(o.tones.s.bits, data, at, at + n);
+        opus_tones_frame(o.tones, n, 0, past, size, channels, o.speakers);
+        opus_write(o, 120 << size);
+        at = opus_between(0, 1048576, end);
+    }
+    return "";
+}
+
+// How many moments the last packet gave.
+//! gives 0 <= result, result <= 5760
+export int opus_moments(Opus o) { return o.moments; }
+
+// Byte i of them: two bytes for each speaker, the lower one first, moment after moment.
+//! gives 0 <= result, result <= 255
+export ByteInt opus_byte(Opus o, int i) {
+    if (i < 0 || i >= o.moments * o.speakers * 2 || i >= o.out.len()) { return 0; }
+    return o.out.at(i);
+}
+
+// Writes a frame's moments after those that are there.
+//! needs 0 <= n, n <= 960
+void opus_write(Opus o, int n) {
+    if (o.moments + n > OPUS_MOST_MOMENTS) { return; }
     for (int i = 0; i < n; i += 1) {
         for (int c = 0; c < o.speakers; c += 1) {
-            ByteInt v = opus_between(-32768, 32767, (opus_moment(o.tones, c, i) + 2048) >> 12);
-            o.out.push(v & 255);
-            o.out.push((v >> 8) & 255);
+            if (c <= 1) {
+                ByteInt v = opus_moment(o.tones, c, i);
+                if (o.louder != 0) { v = opus_louder_by(v, o.louder); }
+                v = opus_between(-32768, 32767, (v + 2048) >> 12);
+                ByteInt at = ((o.moments + i) * o.speakers + c) * 2;
+                video_set(o.out, at, v & 255);
+                video_set(o.out, at + 1, (v >> 8) & 255);
+            }
         }
     }
     o.moments += n;
 }
 
-export void opus_packet(Opus o, Bytes data) {
-    if (data.len() < 1) { return; }
-    ByteInt toc = data.at(0);
-    int channels = 1;
-    if ((toc & 4) != 0) { channels = 2; }
-    if ((toc & 3) == 0) { opus_frame(o, data, 1, data.len(), toc >>> 3, channels); }
+// Makes a moment louder by so many 1/256 of a decibel.
+//! needs 0 - 134217728 <= v, v <= 134217728, 0 - 32768 <= by, by <= 32767
+//! gives 0 - 134217728 <= result, result <= 134217728
+ByteInt opus_louder_by(ByteInt v, ByteInt by) {
+    ByteInt times = by * 10885;                     // as a power of 2, in units of 1/2^24
+    ByteInt whole = opus_between(0, 64, 30 - (times >> 24));
+    return opus_between(-134217728, 134217728, (v * opus_power((times & 16777215) * 64)) >> whole);
 }
 
-export Bytes opus_samples(Opus o) { return o.out.freeze(); }
+// ---- the frames of a packet -----------------------------------------------------------
+
+// Finds the packet's frames and puts the size of each in o.sizes. The answer is where the first one is, and how many
+// there are times 65536, or 0 if the packet is not put together as it should be (RFC 6716, section 3.4).
+//! needs 0 <= kind, kind <= 3
+//! gives 0 <= result, result <= 3211263
+ByteInt opus_frames(Opus o, Bytes data, ByteInt kind) {
+    if (data.len() > 61440) { return 0; }
+    ByteInt left = data.len() - 1;
+    if (kind == 0) {
+        if (left > OPUS_MOST_BYTES) { return 0; }
+        opus_put(o.sizes, 0, left);
+        return 65536 + 1;
+    }
+    if (kind == 1) {
+        if ((left & 1) != 0 || left > 2 * OPUS_MOST_BYTES) { return 0; }
+        opus_put(o.sizes, 0, left >>> 1);
+        opus_put(o.sizes, 1, left >>> 1);
+        return 2 * 65536 + 1;
+    }
+    if (kind == 2) {
+        ByteInt one = opus_size_at(data, 1, data.len());
+        if (one < 0) { return 0; }
+        ByteInt after = opus_after_size(1, one);
+        ByteInt two = data.len() - after - one;
+        if (two < 0 || two > OPUS_MOST_BYTES) { return 0; }
+        opus_put(o.sizes, 0, one);
+        opus_put(o.sizes, 1, two);
+        return 2 * 65536 + opus_between(0, 65535, after);
+    }
+    return opus_many_frames(o, data);
+}
+
+// The size of a frame that is written at a place, or -1 if it is cut off.
+//! needs 0 <= at, at <= 65536
+//! gives 0 - 1 <= result, result <= 1275
+ByteInt opus_size_at(Bytes data, ByteInt at, ByteInt end) {
+    if (at >= end) { return -1; }
+    ByteInt one = opus_told(data, at);
+    if (one < 252) { return one; }
+    if (at + 1 >= end) { return -1; }
+    return opus_told(data, at + 1) * 4 + one;
+}
+
+// Where what follows a written size begins.
+//! needs 0 <= at, at <= 65536, 0 - 1 <= size, size <= 1275
+//! gives at + 1 <= result, result <= at + 2
+ByteInt opus_after_size(ByteInt at, ByteInt size) {
+    if (size < 252) { return at + 1; }
+    return at + 2;
+}
+
+// Any number of frames, with bytes to be passed over at the end of the packet if it says so.
+//! gives 0 <= result, result <= 3211263
+ByteInt opus_many_frames(Opus o, Bytes data) {
+    if (data.len() < 2 || data.len() > 61440) { return 0; }
+    ByteInt told = opus_told(data, 1);
+    ByteInt frames = told & 63;
+    if (frames < 1 || frames > 48) { return 0; }
+    ByteInt at = 2;
+    ByteInt end = data.len();
+    if ((told & 64) != 0) {
+        Tainted bool more = true;
+        //! keeps 2 <= at, at <= 65536, end <= data.len()
+        //! falls 65536 - at
+        while (more && at < 65536) {
+            if (at >= end) { return 0; }
+            ByteInt pad = opus_told(data, at);
+            at += 1;
+            if (pad == 255) { pad = 254; } else { more = false; }
+            end -= pad;
+        }
+    }
+    if (end < at) { return 0; }
+    if ((told & 128) == 0) {
+        ByteInt each = (end - at) / frames;
+        if (each * frames != end - at || each > OPUS_MOST_BYTES) { return 0; }
+        for (int f = 0; f < 48; f += 1) { opus_put(o.sizes, f, each); }
+        return frames * 65536 + opus_between(0, 65535, at);
+    }
+    ByteInt all = 0;
+    //! keeps 0 <= all, all <= 1275 * f, 2 <= at, at <= 65536 + 2 * f
+    for (int f = 0; f < 47; f += 1) {
+        if (f < frames - 1) {
+            if (at > 65535) { return 0; }
+            ByteInt size = opus_size_at(data, at, end);
+            if (size < 0) { return 0; }
+            opus_put(o.sizes, f, size);
+            at = opus_after_size(at, size);
+            all += size;
+        }
+    }
+    ByteInt last = end - at - all;
+    if (last < 0 || last > OPUS_MOST_BYTES) { return 0; }
+    opus_put(o.sizes, opus_small(frames - 1, 47), last);
+    return frames * 65536 + opus_between(0, 65535, at);
+}

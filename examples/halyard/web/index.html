@@ -67,7 +67,6 @@ ul{margin:12px 0 0;padding:0;list-style:none}li{padding:12px 0;border-top:1px so
 <li>To test the proof itself, the decoders were broken on purpose in 154 ways. The proof refused all 154.</li></ul></section>
 <section><h2>What is not</h2><ul>
 <li>That the colours and notes are right. Those were compared with other decoders on about 600 made files. PNG, GIF, FLAC and VP9 film matched exactly; JPEG was very close.</li>
-<li>Anything about a film’s sound, which Halyard does not decode yet. Films are WebM with VP9 pictures.</li>
 <li>That a file cannot be slow. The number of steps is limited as it runs, but the limit is not proved yet.</li>
 <li>Anything beneath the source: the program that reads it into logic, Capstan’s compiler, the browser and the processor.</li>
 <li>That a clean copy matches. Halyard opens each copy again and compares it before giving it out, and other decoders agreed on all of the 600 or so tried, but it is checked each time, not proved.</li></ul></section>
@@ -108,30 +107,42 @@ const work=()=>{
   const PIECE=16384;let reel=null;
   function thread(b){
     const x=new WebAssembly.Instance(mod,none).exports;x._initialize&&x._initialize();
-    return{x,b,at:0,room:x.film_begin(PIECE),drop:0};
+    return{x,b,at:0,room:x.film_begin(PIECE),drop:0,t:0,snd:[],end:0};
   }
-  // Goes on until there is a picture to show (1), the film is over (3) or it is wrong (4), or `till` says stop (5).
+  // Goes on until there is a picture to show (1), the film is over (3) or it is wrong (4), or `till` says stop (6). Sound is put by as it comes.
   function step(f,till){
     const x=f.x;
     for(;;){
-      if(till&&till())return 5;
+      if(till&&till())return 6;
       const a=x.film_next();
       if(a===0){
         if(f.at>=f.b.length){x.film_end();continue}
         const k=Math.min(PIECE,f.b.length-f.at);new Uint8Array(x.memory.buffer,f.room,k).set(f.b.subarray(f.at,f.at+k));f.at+=k;x.film_push(k);
-      }else if(a!==2)return a;
+      }else if(a===5)keepSound(f);else if(a!==2)return a;
     }
+  }
+  // Places in the sound are counted in moments, 48,000 to a second, so that one piece goes exactly on from another.
+  function keepSound(f){
+    const x=f.x,c=x.film_speakers(),n=x.film_sound_moments(),m=Math.round(x.film_sound_time()*.048),v=new DataView(x.memory.buffer,x.film_sound(),n*c*2);
+    const skip=Math.max(0,Math.min(n,Math.round(f.drop*48000)-m,n),f.end-m);if(skip>=n)return;
+    const ch=[];for(let k=0;k<c;k++){const s=new Float32Array(n-skip);for(let i=skip;i<n;i++)s[i-skip]=v.getInt16((i*c+k)*2,true)/32768;ch.push(s)}
+    f.snd.push({m:m+skip,n:n-skip,ch});f.end=m+n;
   }
   const filmWhy=x=>word(x,x.film_why(),x.film_why_long());
   function pull(f){
     try{
-      const x=f.x,t0=performance.now();let a,t;
+      const t0=performance.now();let a,t;
+      // Memory here is only ever added to, so a long film goes on in a new instance now and then.
+      if(f.x.used()>7e8&&f.t){const end=f.end,to=f.t;f=reel=seek(thread(f.b),to+.001);f.end=end}
+      const x=f.x;
       do{a=step(f);t=x.film_time()/1e6}while(a===1&&t<f.drop);
-      const o={fed:f.at,long:x.film_length()/1e6,ms:performance.now()-t0};
-      if(a===3)return[{...o,over:true},[]];
-      if(a===4)return[{...o,why:filmWhy(x)},[]];
+      if(a===1)f.t=t;
+      const snd=f.snd,give=snd.flatMap(s=>s.ch.map(k=>k.buffer));f.snd=[];
+      const o={fed:f.at,long:x.film_length()/1e6,ms:performance.now()-t0,snd,used:x.used(),mute:x.film_has_sound()?x.film_sound_why()&&word(x,x.film_sound_why(),x.film_sound_why_long()):'none'};
+      if(a===3)return[{...o,over:true},give];
+      if(a===4)return[{...o,why:filmWhy(x)},give];
       const w=x.film_width(),h=x.film_height(),at=x.film_picture(),px=x.memory.buffer.slice(at,at+w*h*4);
-      return[{...o,ms:performance.now()-t0,frame:{t,w,h,px}},[px]];
+      return[{...o,ms:performance.now()-t0,frame:{t,w,h,px}},[px,...give]];
     }catch(e){return[{stopped:String(e.message||e)},[]]}
   }
   // Goes to a time: to where the film's own index says, if it has one, and otherwise from the beginning.
@@ -140,13 +151,13 @@ const work=()=>{
       const x=f.x,go=p=>{if(p<=0||p>=f.b.length||!x.film_restart(p))return false;f.at=p;return true};
       if(!x.film_indexed()&&go(x.film_index_at()))step(f,()=>x.film_indexed());
       if(!go(x.film_place_for(t*1e6)))f=thread(f.b);
-      f.drop=t-.0005;
+      f.drop=t-.0005;f.snd=[];f.end=0;
     }catch(e){f=thread(f.b);f.drop=t-.0005}
     return f;
   }
   function tryFilm(b){
     const t=performance.now();
-    try{const f=thread(b);for(let i=0;i<12;i++){const a=step(f);if(a===4)return{why:filmWhy(f.x),ms:0};if(a===3)break}return{ms:0}}
+    try{const f=thread(b);for(let i=0;i<12;i++){f.snd=[];const a=step(f);if(a===4)return{why:filmWhy(f.x),ms:0};if(a===3)break}return{ms:0}}
     catch(e){return{stopped:String(e.message||e),ms:performance.now()-t}}
   }
   function show(b,music){
@@ -208,37 +219,60 @@ function open(){
 // ---- the film: a few pictures are kept ready, and each is shown when its time comes ----
 const film=()=>music==='film';
 let queue=[],asked=0,over=false,rolling=false,clock=0,shown=0,long=0,broke=null;
-function reset(){queue=[];asked=0;over=false;rolling=false;shown=0;broke=null;$('play').textContent='Play';$('play').hidden=true}
+// The sound is what time is kept by. Each piece of it is given to the browser ahead of time, to begin exactly
+// where the last one ends, and is kept until it has been heard in case the film is paused.
+let air=[],since=null,quietFilm='';
+const seconds=()=>since===null?(performance.now()-clock)/1000:ctx.currentTime-since;
+function hush(){for(const s of air)if(s.node){s.node.onended=null;s.node.stop();s.node=null}}
+function sing(s){
+  if(since===null||s.node)return;
+  let at=since+s.m/48000,cut=0;const now=ctx.currentTime+.005;
+  if(at<now){cut=Math.ceil((now-at)*48000);at+=cut/48000}
+  if(cut>=s.n)return;
+  const b=ctx.createBuffer(s.ch.length,s.n,48000);s.ch.forEach((f,i)=>b.copyToChannel(f,i));
+  s.node=ctx.createBufferSource();s.node.buffer=b;s.node.connect(ctx.destination);s.node.start(at,cut/48000);
+}
+// Sets the clock so that it is now `t` in the film.
+function setClock(t){
+  hush();clock=performance.now()-t*1000;since=null;
+  if(quietFilm)return;
+  try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)({sampleRate:48000});if(ctx.state!=='running'){ctx.resume().then(()=>{if(rolling&&since===null)setClock(shown)});return}
+    since=Math.round((ctx.currentTime+.02-t)*48000)/48000;air.forEach(sing)}catch(e){since=null}
+}
+function reset(){hush();air=[];queue=[];asked=0;over=false;rolling=false;shown=0;broke=null;$('play').textContent='Play';$('play').hidden=true}
 function more(){while(!over&&!broke&&queue.length+asked<6){asked++;w.postMessage({pull:true,id})}}
 function mark(t){shown=t;$('when').textContent=`${t.toFixed(1)} of ${long.toFixed(1)} s`;if(document.activeElement!==$('bar')||rolling)$('bar').value=long?Math.round(t/long*1000):0}
 function paint(p){const c=$('view');if(c.width!==p.w||c.height!==p.h){c.width=p.w;c.height=p.h}c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.px),p.w,p.h),0,0);mark(p.t)}
+function hear(o){if(o.mute!==undefined)quietFilm=o.mute==='none'?'It has no sound':o.mute?'Its sound is a kind Halyard does not play yet':'';for(const s of o.snd||[]){air.push(s);if(rolling)sing(s)}}
 function told(o){
   if(o.long)long=o.long;
   if(o.fed!==undefined){$('came').firstChild.style.width=100*o.fed/now.length+'%';$('fed').textContent=`${num(Math.round(o.fed/1000))} of ${num(Math.round(now.length/1000))} KB handed over`}
   if(o.first){
     clearTimeout(wait);
-    if(o.frame){$('no').hidden=true;$('ms').textContent=o.ms.toFixed(1)+' ms';$('what').textContent=`a film, ${num(o.frame.w)} by ${num(o.frame.h)}${long?', '+long.toFixed(1)+' s':''}. Its sound is not played yet`;$('play').hidden=false;paint(o.frame);more();return}
+    hear(o);if(!o.frame&&o.over){$('ms').textContent='';$('what').textContent='sound without pictures, which this page does not play'}
+    if(o.frame){$('no').hidden=true;$('ms').textContent=o.ms.toFixed(1)+' ms';$('what').textContent=`a film, ${num(o.frame.w)} by ${num(o.frame.h)}${long?', '+long.toFixed(1)+' s':''}${quietFilm&&'. '+quietFilm}`;$('play').hidden=false;paint(o.frame);if(rolling)setClock(shown);more();return}
   }else asked=Math.max(0,asked-1);
+  hear(o);
   if(o.frame)queue.push(o.frame);else if(o.over)over=true;else broke=o;
   if(!rolling&&o.first)end();
 }
 function end(){
-  rolling=false;$('play').textContent='Play';
+  rolling=false;if(broke)hush();$('play').textContent='Play';
   if(!broke)return;
   if(broke.stopped)refuse('The decoder stopped','This is a fault in Halyard. '+broke.stopped);
   else refuse(reasons[broke.why]||(broke.why.startsWith('unsupported')?'Refused: a kind Halyard does not open':'Refused: the file is damaged here'),'Halyard’s own reason: '+broke.why.replaceAll('_',' ')+'.');
 }
 function roll(){
-  if(rolling){rolling=false;$('play').textContent='Play';return}
+  if(rolling){rolling=false;hush();since=null;$('play').textContent='Play';return}
   if(broke&&!queue.length){end();return}
   if(over&&!queue.length){w.postMessage({seek:0,id:++id});reset();$('play').hidden=false}
-  rolling=true;$('play').textContent='Pause';clock=performance.now()-shown*1000;const mine=id;
+  rolling=true;$('play').textContent='Pause';setClock(shown);const mine=id;
   (function tick(){
     if(!rolling||mine!==id)return;
-    const t=(performance.now()-clock)/1000;let p=null;
+    const t=seconds();let p=null;while(air.length&&(air[0].m+air[0].n)/48000<t-.2)air.shift();
     while(queue.length&&queue[0].t<=t)p=queue.shift();
     if(p)paint(p);
-    if(!queue.length){if(over||broke){end();return}clock=performance.now()-shown*1000}
+    if(!queue.length){const z=air[air.length-1];if(broke||(over&&(!z||t>=(z.m+z.n)/48000))){end();return}if(!over&&t>shown+.25)setClock(shown)}
     more();requestAnimationFrame(tick);
   })();
 }

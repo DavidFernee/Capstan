@@ -275,6 +275,37 @@ List<int> opus_usual() {
     return t;
 }
 
+// Short tables, one after another. The names say where each begins.
+export const int OPUS_KEEPS = 0;                // how much of the last frame's loudness counts, for each length
+export const int OPUS_LOSES = 4;                // how much of the band below's
+export const int OPUS_THREE = 8;                // the chances of three answers, 2 to 1 to 1
+export const int OPUS_TAPS = 11;                // the last filter's three shapes
+export const int OPUS_MEANS = 20;               // what a change of a band's blocks means
+export const int OPUS_SPREADS = 52;
+export const int OPUS_TILTS = 56;
+export const int OPUS_FINENESS = 67;            // two to the power of 0 to 7 eighths
+export const int OPUS_KEPT = 75;                // bits kept for saying how many bands share one shape
+export const int OPUS_ROWS = 99;                // the order of blocks, for 2, 4, 8 and 16
+
+List<int> opus_few() {
+    List<int> t = new List<int>();
+    opus_add(t, "29440 26112 21248 16384");
+    opus_add(t, "30147 22282 12124 6554");
+    opus_add(t, "2 1 0");
+    opus_add(t, "10048 7112 4248 15200 8784 0 26208 3280 0");
+    // For each length two rows of four, plain and then short; each entry is 3 more than it means.
+    opus_add(t, "3 2 3 2 3 2 3 2 3 2 3 1 4 3 4 2 3 1 3 0 5 3 4 2 3 1 3 0 6 3 4 2");
+    opus_add(t, "25 23 2 0");
+    opus_add(t, "126 124 119 109 87 41 19 9 4 2 0");
+    opus_add(t, "16384 17866 19483 21247 23170 25267 27554 30048");
+    opus_add(t, "0 8 13 16 19 21 23 24 26 27 28 29 30 31 32 32 33 34 34 35 36 36 37 37");
+    opus_add(t, "1 0");
+    opus_add(t, "3 0 2 1");
+    opus_add(t, "7 0 4 3 6 1 5 2");
+    opus_add(t, "15 0 8 7 12 3 11 4 14 1 9 6 13 2 10 5");
+    return t;
+}
+
 export struct OpusTables {
     List<int> edges;
     List<int> widths;
@@ -284,12 +315,13 @@ export struct OpusTables {
     List<int> most;
     List<int> level_chances;
     List<int> usual;
+    List<int> few;
 }
 
 export OpusTables opus_tables() {
     return new OpusTables{
         edges: opus_edges(), widths: opus_widths(), shares: opus_shares(), cost_places: opus_cost_places(), costs: opus_costs(),
-        most: opus_most(), level_chances: opus_level_chances(), usual: opus_usual()
+        most: opus_most(), level_chances: opus_level_chances(), usual: opus_usual(), few: opus_few()
     };
 }
 

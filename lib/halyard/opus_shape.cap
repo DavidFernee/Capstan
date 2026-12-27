@@ -178,13 +178,10 @@ void opus_turn_pair_back(List<ByteInt> x, int at, int apart) {
 // Which row the block numbered i of `blocks` goes to when a long block's tones are put in order of time.
 //! needs 0 <= i, i <= 15
 //! gives 0 <= result, result <= 15
-int opus_row(int i, int blocks, bool long) {
+int opus_row(OpusShape s, int i, int blocks, bool long) {
     if (!long) { return i; }
-    if (blocks == 2) { return opus_int(halyard_numbers("1 0"), i, 15); }
-    if (blocks == 4) { return opus_int(halyard_numbers("3 0 2 1"), i, 15); }
-    if (blocks == 8) { return opus_int(halyard_numbers("7 0 4 3 6 1 5 2"), i, 15); }
-    if (blocks == 16) { return opus_int(halyard_numbers("15 0 8 7 12 3 11 4 14 1 9 6 13 2 10 5"), i, 15); }
-    return i;
+    if (blocks != 2 && blocks != 4 && blocks != 8 && blocks != 16) { return i; }
+    return opus_int(s.tables.few, OPUS_ROWS + blocks - 2 + i, 15);
 }
 
 // Puts the tones of `blocks` blocks, which lie side by side, one block after another, or back again.
@@ -192,7 +189,7 @@ int opus_row(int i, int blocks, bool long) {
 export void opus_sort(OpusShape s, List<ByteInt> x, int at, int each, int blocks, bool long, bool back) {
     for (int i = 0; i < blocks; i += 1) {
         if (i <= 15) {
-            int row = opus_row(i, blocks, long);
+            int row = opus_row(s, i, blocks, long);
             for (int j = 0; j < each; j += 1) {
                 if (j <= 175) {
                     int mixed = j * blocks + i;

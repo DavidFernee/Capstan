@@ -170,7 +170,7 @@ void opus_choose_rows(OpusShares q, ByteInt tilt, ByteInt total) {
 // Bits kept for saying from which band on both channels have one shape, by how many bands there are.
 //! needs 0 <= n, n <= 21
 //! gives 0 <= result, result <= 37
-ByteInt opus_kept_for(int n) { return opus_int(halyard_numbers("0 8 13 16 19 21 23 24 26 27 28 29 30 31 32 32 33 34 34 35 36 36 37 37"), n, 37); }
+ByteInt opus_kept_for(OpusShares q, int n) { return opus_int(q.s.tables.few, OPUS_KEPT + n, 37); }
 
 // What is still to be given out, while the sharing goes on.
 struct OpusPurse {
@@ -209,7 +209,7 @@ int opus_leave_out(OpusShares q, OpusPurse w, int stop) {
             bits -= 8;
         }
         ByteInt kept = 0;
-        if (w.one_kept > 0) { kept = opus_kept_for(band - q.first); }
+        if (w.one_kept > 0) { kept = opus_kept_for(q, band - q.first); }
         w.given = opus_between(-1099511627776, 1099511627776, w.given - has - opus_between(0, 64, w.one_kept) + kept);
         w.one_kept = kept;
         if (bits >= floor) {
@@ -271,7 +271,7 @@ export void opus_share_out(OpusShares q, ByteInt tilt, ByteInt total) {
     OpusPurse w = new OpusPurse{total: total, given: 0, one_kept: 0, apart_kept: 0, stop_kept: 0};
     if (w.total >= 8) { w.stop_kept = 8; w.total -= 8; }
     if (q.channels == 2) {
-        ByteInt kept = opus_kept_for(q.past - q.first);
+        ByteInt kept = opus_kept_for(q, q.past - q.first);
         if (kept <= w.total) {
             w.one_kept = kept;
             w.total -= kept;
