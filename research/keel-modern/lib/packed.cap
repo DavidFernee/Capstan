@@ -117,13 +117,14 @@ void with_the_arm_(Rig r,P3 q,int limb,List<int> bone,List<int> share,int o){if(
     for(int e=0;e<4;e+=1){share[o+e]=share[o+e]*(1024-on)/1024;if(bone[o+e]==arm){at_=o+e;}}if(at_<0){at_=o+3;bone[at_]=arm;share[at_]=0;}for(int e=0;e<4;e+=1){left-=share[o+e];}share[at_]=share[at_]+left;}
 // Beneath an arm the cloth is drawn from the side of the chest up to the sleeve, and what it follows has to change along all of that way: done within a few centimetres, those few were drawn out into spikes twenty or thirty centimetres long.
 // So the sleeve past ON_SLEEVE_, the top of the shoulder, the breast and the waist stay as they are (and the front of the shoulder, where the collarbone came through), and each place between them follows whatever lies in the middle of what its neighbours follow, the nearer counting for more, until nothing changes (Laplace's equation over the cloth).
-const int ON_SLEEVE_=150*PER_MM;const int UNDER_ARM_=430*PER_MM;const int IN_FROM_ARM_=70*PER_MM;const int EVEN_ROUNDS_=160;const int WHOLE_SHARE_=1<<20;
-bool drawn_up_(Rig r,P3 q,int limb){if(r.pelvis.back(q).y<90*PER_MM){return false;}
+const int ON_SLEEVE_=150*PER_MM;const int UNDER_ARM_=430*PER_MM;const int IN_FROM_ARM_=70*PER_MM;const int IN_UNDER_ZIP_=5*PER_MM;const int EVEN_ROUNDS_=160;const int WHOLE_SHARE_=1<<20;
+// in_most: how far in from the arm it goes. Less where a zip holds a jacket close to what is under it, or one went further with the arm than the other and the dress came through.
+bool drawn_up_(Rig r,P3 q,int limb,int in_most){if(r.pelvis.back(q).y<90*PER_MM){return false;}
     for(int s=0;s<2;s+=1){if(limb==2-s){continue;}At_ u=r.upper[s];P3 v=less(q,u.o);int along=-u.back(q).y;int level=whole_root_(m_max((1<<20)-(u.y.y>>10)*(u.y.y>>10),1));int over=(v.y*1024+(along>>4)*(u.y.y>>6))/m_max(level,64);
-        int in_=u.o.x-q.x;if(u.o.x<0){in_=-in_;}int least=0;if(limb!=s+1){least=45*PER_MM;}if(over> -least||v.y< -UNDER_ARM_||in_>IN_FROM_ARM_){continue;}if(limb==s+1&&along>ON_SLEEVE_){continue;}return true;}
+        int in_=u.o.x-q.x;if(u.o.x<0){in_=-in_;}int least=0;if(limb!=s+1){least=45*PER_MM;}if(over> -least||v.y< -UNDER_ARM_||in_>in_most){continue;}if(limb==s+1&&along>ON_SLEEVE_){continue;}return true;}
     return false;}
-void drawn_up_evenly_(Rig r,List<int> joined,List<int> pos,List<int> limb,List<int> bone,List<int> share,List<int> first){
-    int n=limb.len();List<int> which=new List<int>(n,-1);List<int> free=new List<int>();for(int i=0;i<n;i+=1){if(first[i]==i&&drawn_up_(r,p3(pos[i*3],pos[i*3+1],pos[i*3+2]),limb[i])){which[i]=free.len();free.push(i);}}if(free.len()==0){return;}
+void drawn_up_evenly_(Rig r,int in_most,List<int> joined,List<int> pos,List<int> limb,List<int> bone,List<int> share,List<int> first){
+    int n=limb.len();List<int> which=new List<int>(n,-1);List<int> free=new List<int>();for(int i=0;i<n;i+=1){if(first[i]==i&&drawn_up_(r,p3(pos[i*3],pos[i*3+1],pos[i*3+2]),limb[i],in_most)){which[i]=free.len();free.push(i);}}if(free.len()==0){return;}
     // Each free place's neighbours, and how much each counts for: one over how far off it is.
     List<int> from=new List<int>(free.len()+1,0);for(int t=0;t<joined.len();t+=1){int k=which[joined[t]];if(k>=0){from[k+1]=from[k+1]+2;}}for(int k=0;k<free.len();k+=1){from[k+1]=from[k+1]+from[k];}
     List<int> put=new List<int>(free.len(),0);List<int> by=new List<int>(from[free.len()],0);List<int> pull=new List<int>(from[free.len()],0);
@@ -160,6 +161,7 @@ export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
     if(most>=WHOLE_OUTFIT){for(int i=0;i<bits.len();i+=1){for(int v=0;v<bits[i].kind.len();v+=1){bits[i].like.push(v);}}}else{
         List<Easing> eased=new List<Easing>();List<Rolls_> rolls=new List<Rolls_>();for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];List<int> tag=new List<int>();bool shows=(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP);Rolls_ roll=new Rolls_{cloth:g.f.tri,ink:pairs_(16)};if(what[i]!=5&&what[i]!=6){roll=without_rolls_(g);}rolls.push(roll);List<int> cloth=finer_(p,g,roll.cloth,shows);for(int v=0;v<g.kind.len();v+=1){tag.push(g.kind[v]);}Easing one=easing(g.f.pos,g.f.nor,g.ink,tag,cloth);if(what[i]!=5&&what[i]!=6){one.even(10);}eased.push(one);}
         int by=PER_MM/2;while(true){int n=0;for(int i=0;i<eased.len();i+=1){int near=by;if(what[i]==5||what[i]==6){near=m_min(by,PER_MM*3/4);}eased[i].ease(near,45*PER_MM,0);n+=eased[i].corners();}if(n<=most||by>4*PER_MM){break;}by=by*3/2;}for(int i=0;i<bits.len();i+=1){int high=1<<30;int top_edge= -(1<<30);if(i==0&&!tucked_in(o)){high=r.pelvis.o.y;for(int v=1;v<l[0].tri.len();v+=1){top_edge=m_max(top_edge,l[0].pos[l[0].tri[v]*3+1]);}high=m_min(high,top_edge-HIDDEN_EDGE_);}bits[i]=kept_of_(bits[i],eased[i],rolls[i],high);}}
+    int in_most=IN_FROM_ARM_;if(zipped_over(o,b)){in_most=IN_UNDER_ZIP_;}
     // From here on in the rest pose.
     Rig hung=r;Sharer then=sharer(b,hung);then.cloth=true;r=rigged(b,rest_pose());lay_fingers(b,r);List<int> m=moves_between(r,hung);Sharer sh=sharer(b,r);
     for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];int base=out.corners();
@@ -172,7 +174,7 @@ export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
         // Collars and scarves lie on the shoulders and stay there when the head turns.
             for(int e=0;e<4;e+=1){int k=bone[v*4+e];if(k>2&&k<FIRST_SIDE&&what[i]<5){bone[v*4+e]=2;}}}
         if(what[i]<5){List<int> first=firsts_(g.f);List<int> joined=new List<int>();for(int t=0;t<g.f.tri.len();t+=1){joined.push(first[g.f.tri[t]]);}evened_out_(joined,bone,share,g.kind.len(),beneath_arms(r,g.f.pos));for(int v=0;v<g.kind.len();v+=1){with_the_arm_(r,p3(g.f.pos[v*3],g.f.pos[v*3+1],g.f.pos[v*3+2]),g.limb[v],bone,share,v*4);}
-            drawn_up_evenly_(r,joined,g.f.pos,g.limb,bone,share,first);
+            drawn_up_evenly_(r,in_most,joined,g.f.pos,g.limb,bone,share,first);
             // Whatever is in one place, or is the roll at that place, goes with it.
             for(int v=0;v<g.kind.len();v+=1){int k=first[g.like[v]];for(int e=0;e<4;e+=1){bone[v*4+e]=bone[k*4+e];share[v*4+e]=share[k*4+e];}}
             // Now that it is settled what each follows, just where it must be at rest to come to lie as it hung.
