@@ -26,7 +26,9 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
                 if(cloth_kept(f,x[o],x[o+1],x[o+2],whose[i],self.off)){x[o]=f.tox;x[o+1]=f.toy;x[o+2]=f.toz;for(int c=0;c<3;c+=1){old_[o+c]=old_[o+c]+(x[o+c]-old_[o+c])*700/1000;}}}
             if(s%2==1){cloth_parted(x,old_,self.rest,FOLDS_APART);}
         }
-        self.untied_();}
+        self.untied_();
+        // Folds let out of one another, or held apart in the step before, can end inside the fold of a belly on a thigh: out of the skin once more, last of all, and without a push.
+        for(int i=0;i<n;i+=1){int o=i*3;if(cloth_kept(f,x[o],x[o+1],x[o+2],whose[i],self.off)){old_[o]=old_[o]+f.tox-x[o];old_[o+1]=old_[o+1]+f.toy-x[o+1];old_[o+2]=old_[o+2]+f.toz-x[o+2];x[o]=f.tox;x[o+1]=f.toy;x[o+2]=f.toz;}}}
     // Any fold that has gone through another is let out flat, and starts again from there.
     void untied_(){List<int> x=self.x;List<int> pos=new List<int>();for(int i=0;i<x.len();i+=1){pos.push(x[i]/PIN);}int _l=cloth_untangled(pos,self.cast.f.tri,256,4);for(int i=0;i<x.len();i+=1){if(pos[i]!=x[i]/PIN){x[i]=pos[i]*PIN;self.old_[i]=x[i];}}}
     // Laid over what is worn beneath it, wherever it has come under it or too near.
