@@ -19,7 +19,7 @@ int main(int c,char**v){
     for(int i=0;i<n;i++){CapStr nm=cv_fn_stage_name(i);snprintf(said[i],sizeof said[i],"%s",nm);if(!*nm)continue;char f[256];snprintf(f,sizeof f,"build/light/%s.k7",said[i]);FILE*q=getenv("LIGHT")?fopen(f,"rb"):0;if(!q){snprintf(f,sizeof f,"build/%s.k7",said[i]);q=fopen(f,"rb");}if(!q)continue;fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}}
     uint8_t*px=malloc((size_t)w*h*4);static k7_frame F;
     for(int i=4;i<c;i++){int at=0,cam=0;float e[7]={0,0,0,0,0,0,850};char*q;at=strtol(v[i],&q,10);int own=*q=='@',az=0,el=0,off=0;if(*q=='~'){az=strtol(q+1,&q,10)*100;if(*q==',')el=strtol(q+1,&q,10)*100;if(*q==',')off=strtol(q+1,&q,10);}if(own){q++;for(int j=0;j<7&&*q;j++){e[j]=strtol(q,&q,10);if(*q==',')q++;}}else if(*q==':')cam=atoi(q+1);
-        if(v_read(4)>at)v_start();v_tick(at-v_read(4));int32_t*o=v_compose(0,own?1:cam,az,el,off,0);
+        if(v_read(4)>at)v_start();v_skip(at-v_read(4));int32_t*o=v_compose(0,own?1:cam,az,el,off,0);
         if(own){double y=v_read(2)*M_PI/1800,S=sin(y),C=cos(y);int E=v_read(0),N=v_read(1);for(int j=0;j<2;j++){float*p=e+j*3;o[j*3]=E+(int)(p[0]*S+p[1]*C);o[j*3+1]=(int)p[2];o[j*3+2]=-N+(int)(-p[0]*C+p[1]*S);}o[6]=(int)e[6];}
         memset(&F,0,sizeof F);memcpy(F.view,o,96);F.npose=o[793];memcpy(F.pose,o+794,sizeof F.pose);F.npress=o[7546];memcpy(F.press,o+7547,sizeof F.press);
         for(int j=0;j<o[24];j++){int32_t*u=o+25+j*8;if(!pk[u[0]]){continue;}memcpy(&F.draw[F.ndraw],u,32);F.draw[F.ndraw].pack=pk[u[0]];F.ndraw++;}

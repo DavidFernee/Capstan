@@ -26,6 +26,8 @@ static int DAY=-1; /* the day's weather, by its number: 0 is fair. The tests and
 EMSCRIPTEN_KEEPALIVE void v_day(int d){DAY=d;}
 EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();if(DAY<0){const char*d=getenv("DAY");DAY=d?atoi(d):0;}V=cv_fn_voyage_in(DAY);ST=cv_fn_stage_new();}
 EMSCRIPTEN_KEEPALIVE void v_tick(int n){while(V&&n-->0){SCRATCH(cv_fn_voyage_tick(V));}}
+/* Far on in one go: her lines are worked out over the last forty seconds only. */
+EMSCRIPTEN_KEEPALIVE void v_skip(int n){while(V&&n>400){n--;SCRATCH(cv_fn_voyage_skim(V));}v_tick(n);}
 EMSCRIPTEN_KEEPALIVE int v_read(int i){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_read(V,i));}return r;}
 EMSCRIPTEN_KEEPALIVE int v_beacon(int i,int w){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_beacon(V,i,w));}return r;}
 EMSCRIPTEN_KEEPALIVE int v_leg(int i,int w){int r=0;if(V){SCRATCH(r=(int)cv_fn_voyage_leg(V,i,w));}return r;}

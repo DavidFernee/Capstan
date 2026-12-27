@@ -10,8 +10,8 @@ export const int COILS_FROM=560;export const int SPLIT_AT=200; // hundredths of 
 const int RUNS_ON=220;                           // and after the catch, until what was thrown hangs as a line hangs
 const int ROPE_AT=16;                            // how high the middle of the rope is, lying down
 export struct Cast { Bight eye;Bight run;List<int> k;List<Tied> tied; }
-// k: 0 whether the eye is moving; 1 what had it last and 2 since when, 3-11 where that was; 12 whether the run is; 13 its lengths; 14 how many have left the thrower.
-export List<Cast> casts(){List<Cast> c=new List<Cast>();for(int i=0;i<4;i+=1){c.push(new Cast{eye:bight(LINKS,EYE_LINK,true),run:bight(LINKS*MOST_RUN+1,100,false),k:new List<int>(16,0),tied:new List<Tied>()});}return c;}
+// k: 0 whether the eye is moving; 1 what had it last and 2 since when, 3-11 where that was; 12 whether the run is; 13 its lengths; 14 how many have left the thrower; 16 for how many ticks the eye has lain still.
+export List<Cast> casts(){List<Cast> c=new List<Cast>();for(int i=0;i<4;i+=1){c.push(new Cast{eye:bight(LINKS,EYE_LINK,true),run:bight(LINKS*MOST_RUN+1,100,false),k:new List<int>(17,0),tied:new List<Tied>()});}return c;}
 export int quay_of(int e){if(e==0){return 0;}if(e==3){return 2;}return 1;}
 // The bollard an eye goes over, as something round: the horn at its top is wider than its stem.
 export Post bollard_of(Voyage v,int i,int e){P3 p=on_bollard(v,i,quay_of(e));p.y-=330;return new Post{foot:p,around:205+ROPE_AT,high:505};}
@@ -131,10 +131,14 @@ void run_moves(Voyage v,Cast q,int i,int e,int T,Warped w){
     P3 end_=w.fist;if(i!=1){end_=q.eye.at_(0);}b.hold(0,end_);P3 r=w.chock;r.y+=30;b.hold(n,r);
     List<int> g=new List<int>();int which=quay_of(e);for(int j=0;j<=n;j+=1){int up=ground_under(which,b.at_(j));if(j>n-3){up=-90000;}g.push(up);}b.settle(16,no_post(),g);off_the_face(b,which);over_the_edge(b,which);
 }
+bool left_alone(Voyage v,int i,int e){if(e==0||e==2){return v.time<let_go_at(v,i,e==0)-20;}return v.time>base_(v,e)+tight_at(i)+12;}   // fast, and before anybody comes to cast it off
 // Every line's slack, through the tenth of a second that has just begun.
 export void lines_move(Voyage v){
     int e=evolution(v,v.time*10);for(int i=0;i<4;i+=1){Cast q=v.casts[i];q.eye.begin();q.run.begin();if(e<0){q.k[0]=0;q.k[12]=0;continue;}
-        for(int c=1;c<=10;c+=1){int T=v.time*10+c;Warped w=warped(v,i,T);if(w.stage==0){q.k[0]=0;q.k[12]=0;continue;}eye_moves(v,q,i,e,T,w);if(e==1||e==3){run_moves(v,q,i,e,T,w);}}}
+        // An eye that lies still round its bollard with nobody at it is let be, and only looked at once a second.
+        if(q.k[16]>=5&&v.time%10!=i&&left_alone(v,i,e)){continue;}
+        for(int c=1;c<=10;c+=1){int T=v.time*10+c;Warped w=warped(v,i,T);if(w.stage==0){q.k[0]=0;q.k[12]=0;continue;}eye_moves(v,q,i,e,T,w);if(e==1||e==3){run_moves(v,q,i,e,T,w);}}
+        if(q.k[0]==1&&left_alone(v,i,e)&&q.eye.stirred()<60){q.k[16]=q.k[16]+1;}else{q.k[16]=0;}}
 }
 // ---- drawn ----
 export void in_packs(Stage s,int pack,List<P3> p){

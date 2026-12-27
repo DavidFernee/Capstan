@@ -18,7 +18,7 @@ const ROUND={step:6,from:1,at:39,near:5,got:{},wide:innerWidth>=innerHeight,r:in
   get:k=>ROUND.got[k]||(ROUND.got[k]=new Promise(f=>{const i=new Image();i.onload=()=>{i.here=true;f(i)};i.onerror=()=>f(null);i.src=ROUND.url(k);ROUND.got['i'+k]=i}))};
 const first_=[];for(let d=1;d<=ROUND.near;d++)for(const e of [d,-d])first_.push(ROUND.get(ROUND.at+e));
 const near_=Promise.race([Promise.all(first_),new Promise(f=>setTimeout(f,1200))]);
-const ask=n=>fetch(n,{cache:'no-cache'}),asked={};if(FEW)near_.then(()=>{for(const n of [...SMALL,...QUICK.slice().reverse()]){const u=(QUICK.includes(n)?'f_':'')+n+'.k7.txt';asked[u]=ask(u);asked[u].catch(()=>{})}});asked['coast.json']=ask('coast.json');asked['coast.json'].catch(()=>{});
+const ask=n=>fetch(n,{cache:'no-cache'}),asked={};near_.then(()=>{for(const n of [...SMALL,...QUICK.slice().reverse()]){const u=(QUICK.includes(n)?'f_':'')+n+'.k7.txt';asked[u]=ask(u);asked[u].catch(()=>{})}});asked['coast.json']=ask('coast.json');asked['coast.json'].catch(()=>{});
 // Her first forty seconds were drawn beforehand (tools/reel.sh), in pieces of eight, just as this page would draw them. They play from the moment she is
 // told to let go, and the ship herself takes over in the middle of whatever is going on as soon as she is here. Only so many pieces are fetched as are needed.
 const REEL={long:8,n:5,clock:5,wide:ROUND.wide,got:[],get:k=>k<REEL.n?REEL.got[k]??=fetch(`reel/${REEL.wide?'w':'t'}${k}.mp4`).then(r=>r.ok?r.arrayBuffer():null).then(b=>b&&URL.createObjectURL(new Blob([b],{type:'video/mp4'}))).catch(()=>null):Promise.resolve(null)};
@@ -203,9 +203,9 @@ function concert(){const u=R(26);if(!air||film)return;if(!sent&&(u>=0||Math.abs(
   if(!voice){voice=air.createBufferSource();voice.buffer=reeds;voice.loop=true;voice.loopEnd=Math.min(LAP,reeds.duration);swell=air.createGain();swell.gain.value=0;side_=air.createStereoPanner?air.createStereoPanner():null;voice.connect(swell);if(side_){swell.connect(side_);side_.connect(air.destination)}else swell.connect(air.destination);voice.start(0,at);voice.from=air.currentTime;voice.since=voice.from-at}
   const F=M.HEAP32,v=(M._w_frame()>>2)+2,h=R(2)/1800*Math.PI,x=R(0)+1000*Math.cos(h),z=-R(1)+1000*Math.sin(h),dx=x-F[v],dy=2000-F[v+1],dz=z-F[v+2],far=Math.max(500,Math.hypot(dx,dy,dz)),lx=F[v+3]-F[v],lz=F[v+5]-F[v+2],l=Math.hypot(lx,lz)||1;
   swell.gain.setTargetAtTime(Math.min(1,1700/far),air.currentTime,.08);if(side_)side_.pan.setTargetAtTime(Math.max(-1,Math.min(1,(dz*lx-dx*lz)/l/far))*.7,air.currentTime,.08)}
-function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_start();M._v_tick(t-R(4));acc=0;track=[];hud()}
+function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_start();M._v_skip(t-R(4));acc=0;track=[];hud()}
 // Pressed before everything has come: a screen of its own until it has, so that nothing turns up half way.
-let wanted=false,come=0;const COUNT=FEW?SMALL.length+QUICK.length:PACK.filter(n=>n&&!LATER.test(n)).length;
+let wanted=false,come=0;const COUNT=SMALL.length+QUICK.length;
 function arrived(n){const k=Math.round(100*++come/COUNT);$('wi').style.width=k+'%';$('wb').setAttribute('aria-valuenow',k);}
 function start(){if(!voyage.whole&&!film){wanted=true;$('card').hidden=true;if(reel<0)$('wait').hidden=false;if(!first&&!fell)roll();return}
   $('card').hidden=true;if(!touched_&&cam==0)cam=-1;arrive();if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
@@ -302,11 +302,11 @@ window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,sta
   mark('programs');await step('the drawing surfaces');open();
   M._v_start();times();for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
   const got=async(n,as)=>{await load(n,as);if(M.GL.currentContext.GLctx.isContextLost())throw Error('the graphics stopped.');upload(n,PACK.indexOf(n));arrived(n)};
-  if(FEW){await few([...SMALL,...QUICK],3,n=>got(n,QUICK.includes(n)?'f_':''))}else{let k=0;await few(PACK.filter(n=>n&&!LATER.test(n)),8,async n=>{await got(n);say('',`Loading the harbour… ${++k}`)})}
+  await few([...SMALL,...QUICK],PHONE?3:8,n=>got(n,QUICK.includes(n)?'f_':''));
   coast=await(await asked['coast.json']).json();mark('models');marks();if(first){await few(PACK.filter(n=>/^jacket/.test(n)),3,n=>got(n).catch(e=>lost.add(n)));weather(first)}
-  ready=true;hud();if(reel<0)say('','');if(PHONE&&!film)await gently();if(first&&!day)weather(first);if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell&&reel<0)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
+  ready=true;hud();if(reel<0)say('','');if(PHONE&&!film)await gently();if(first&&!day)weather(first);if(day)cam=-1;voyage.whole=true;mark('sail');if(film||fell)arrive();if(!wanted&&fell&&reel<0)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
   // Everything else, while she sails: one at a time, always the one wanted soonest from where she is now.
-  const rest=PACK.filter(n=>n&&!FOUL.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n)||awaited(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
+  const rest=PACK.filter(n=>n&&!FOUL.test(n)&&!SMALL.includes(n)&&!(QUICK.includes(n)&&spare>1)&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n)||awaited(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
   const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}if(!live&&!rest.some(n=>BETTER.test(n)))arrive()}catch(e){lost.add(n);console.warn(e.message);if(BETTER.test(n))arrive()}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
   setTimeout(()=>behind().catch(e=>console.warn(e.message)),wanted?900:0);
   // One picture is drawn behind the screen before it lifts, so that the first one seen is not the slow one.

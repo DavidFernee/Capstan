@@ -19,6 +19,7 @@ export struct Bight {
     // Somewhere new without a throw of its own, for what is laid out by hand: it still goes from where it was as the tick began.
     void put_soft(int i,P3 p){int o=i*3;self.now[o]=p.x*GRAIN;self.now[o+1]=p.y*GRAIN;self.now[o+2]=p.z*GRAIN;for(int k=0;k<3;k+=1){self.was[o+k]=self.now[o+k];}}
     void send(int i,P3 v){int o=i*3;self.was[o]=self.now[o]-v.x*GRAIN/100;self.was[o+1]=self.now[o+1]-v.y*GRAIN/100;self.was[o+2]=self.now[o+2]-v.z*GRAIN/100;}
+    int stirred(){int most=0;for(int o=0;o<self.n*3;o+=1){most=m_max(most,m_abs(self.now[o]-self.start[o]));}return most;}   // how far any of it has gone since the tick began, 1/256 mm
     void begin(){for(int o=0;o<self.n*3;o+=1){self.start[o]=self.now[o];}}
     void let_go(){for(int i=0;i<self.n;i+=1){self.held[i]=0;}}
     void hold(int i,P3 p){int o=i*3;self.was[o]=self.now[o];self.was[o+1]=self.now[o+1];self.was[o+2]=self.now[o+2];self.now[o]=p.x*GRAIN;self.now[o+1]=p.y*GRAIN;self.now[o+2]=p.z*GRAIN;self.held[i]=1;}
@@ -27,23 +28,25 @@ export struct Bight {
         for(int i=0;i<self.n;i+=1){if(self.held[i]>0){continue;}for(int k=0;k<3;k+=1){int o=i*3+k;int v=(self.now[o]-self.was[o])*keep/1000;self.was[o]=self.now[o];self.now[o]=self.now[o]+v;}self.now[i*3+1]=self.now[i*3+1]-251;}
     }
     // Two points brought to a distance, or let be if they are already within it (or beyond it, for a fold that is too sharp).
-    void bring(int i,int j,int far,bool apart){
-        int a=i*3;int b=j*3;int x=self.now[b]-self.now[a];int y=self.now[b+1]-self.now[a+1];int z=self.now[b+2]-self.now[a+2];int d=m_max(m_isqrt(x*x+y*y+z*z),1);int off=d-far;if(apart){if(off>=0){return;}off=off/3;}else if(off<=0){return;}
-        int wa=1-self.held[i];int wb=1-self.held[j];int w=(wa+wb)*d;if(w==0){return;}
-        self.now[a]=self.now[a]+x*off*wa/w;self.now[a+1]=self.now[a+1]+y*off*wa/w;self.now[a+2]=self.now[a+2]+z*off*wa/w;self.now[b]=self.now[b]-x*off*wb/w;self.now[b+1]=self.now[b+1]-y*off*wb/w;self.now[b+2]=self.now[b+2]-z*off*wb/w;
+    bool bring(int i,int j,int far,bool apart){   // whether it had anything to do
+        int a=i*3;int b=j*3;int x=self.now[b]-self.now[a];int y=self.now[b+1]-self.now[a+1];int z=self.now[b+2]-self.now[a+2];int all=x*x+y*y+z*z;if(apart){if(all>=far*far){return false;}}else if(all<=far*far){return false;}   // most are as they should be, and need no square root
+        int d=m_max(m_isqrt(all),1);int off=d-far;if(off==0){return false;}if(apart){off=off/3;}
+        int wa=1-self.held[i];int wb=1-self.held[j];int w=(wa+wb)*d;if(w==0){return false;}
+        self.now[a]=self.now[a]+x*off*wa/w;self.now[a+1]=self.now[a+1]+y*off*wa/w;self.now[a+2]=self.now[a+2]+z*off*wa/w;self.now[b]=self.now[b]-x*off*wb/w;self.now[b+1]=self.now[b+1]-y*off*wb/w;self.now[b+2]=self.now[b+2]-z*off*wb/w;return true;
     }
-    void lie_on(int i,int up){if(self.held[i]>0){return;}int o=i*3;if(self.now[o+1]<up*GRAIN){self.now[o+1]=up*GRAIN;self.was[o+1]=self.now[o+1];self.was[o]=self.now[o]-(self.now[o]-self.was[o])*self.slides/1000;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])*self.slides/1000;}}
+    bool lie_on(int i,int up){if(self.held[i]>0){return false;}int o=i*3;if(self.now[o+1]<up*GRAIN){self.now[o+1]=up*GRAIN;self.was[o+1]=self.now[o+1];self.was[o]=self.now[o]-(self.now[o]-self.was[o])*self.slides/1000;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])*self.slides/1000;return true;}return false;}
     void moved(int i,int x,int z){if(self.held[i]>0){return;}int o=i*3;self.now[o]=self.now[o]+x*GRAIN;self.now[o+2]=self.now[o+2]+z*GRAIN;self.was[o]=self.was[o]+x*GRAIN;self.was[o+2]=self.was[o+2]+z*GRAIN;}
-    void clear_of(int i,Post p){
-        if(self.held[i]>0||p.around<=0){return;}int o=i*3;if(self.now[o+1]>=(p.foot.y+p.high)*GRAIN){return;}int x=self.now[o]-p.foot.x*GRAIN;int z=self.now[o+2]-p.foot.z*GRAIN;int d=m_max(m_isqrt(x*x+z*z),1);int r=p.around*GRAIN;if(d>=r){return;}
-        self.now[o]=self.now[o]+x*(r-d)/d;self.now[o+2]=self.now[o+2]+z*(r-d)/d;self.was[o]=self.now[o]-(self.now[o]-self.was[o])/2;self.was[o+1]=self.now[o+1]-(self.now[o+1]-self.was[o+1])/2;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])/2;
+    bool clear_of(int i,Post p){
+        if(self.held[i]>0||p.around<=0){return false;}int o=i*3;if(self.now[o+1]>=(p.foot.y+p.high)*GRAIN){return false;}int x=self.now[o]-p.foot.x*GRAIN;int z=self.now[o+2]-p.foot.z*GRAIN;int r=p.around*GRAIN;if(x*x+z*z>=r*r){return false;}int d=m_max(m_isqrt(x*x+z*z),1);
+        self.now[o]=self.now[o]+x*(r-d)/d;self.now[o+2]=self.now[o+2]+z*(r-d)/d;self.was[o]=self.now[o]-(self.now[o]-self.was[o])/2;self.was[o+1]=self.now[o+1]-(self.now[o+1]-self.was[o+1])/2;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])/2;return true;
     }
     // Put right, over and over: first one way along it, then the other. grounds: how high the ground is under each point, or under all if there is one.
     void settle(int passes,Post p,List<int> grounds){
         int m=self.n-1;if(self.ring){m=self.n;}int fold=self.piece*GRAIN*145/100;int far=self.piece*GRAIN;
-        for(int pass=0;pass<passes;pass+=1){
-            for(int q=0;q<m;q+=1){int i=q;if(pass%2==1){i=m-1-q;}self.bring(i,(i+1)%self.n,far,false);if(self.ring||i+2<self.n){self.bring(i,(i+2)%self.n,fold,true);}}
-            for(int i=0;i<self.n;i+=1){self.clear_of(i,p);self.lie_on(i,grounds[m_min(i,grounds.len()-1)]);}
+        for(int pass=0;pass<passes;pass+=1){bool still=true;
+            for(int q=0;q<m;q+=1){int i=q;if(pass%2==1){i=m-1-q;}if(self.bring(i,(i+1)%self.n,far,false)){still=false;}if((self.ring||i+2<self.n)&&self.bring(i,(i+2)%self.n,fold,true)){still=false;}}
+            for(int i=0;i<self.n;i+=1){if(self.clear_of(i,p)){still=false;}if(self.lie_on(i,grounds[m_min(i,grounds.len()-1)])){still=false;}}
+            if(still){return;}   // nothing moved, so nothing would the next time
         }
     }
     int around_(){int l=0;int m=self.n-1;if(self.ring){m=self.n;}for(int i=0;i<m;i+=1){l+=m_len(p_sub(self.at_((i+1)%self.n),self.at_(i)));}return l;}
