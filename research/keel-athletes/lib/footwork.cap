@@ -25,7 +25,7 @@ export OwnStep_ no_step_(){return new OwnStep_{much:0,down:0,lasts:1,goes:new Li
 // Which of their strides are for that speed: the walks or the runs, whichever is nearer, first and last; and nothing if there is only one.
 struct Paces_ { int first;int last; }
 Paces_ paces_for_(OwnWalk o,int v){int w=o.walks;int n=o.fast.len();if(w>=n||(w>0&&v<(o.fast[w-1]+o.fast[w])/2)){return new Paces_{first:0,last:w-1};}return new Paces_{first:w,last:n-1};}
-OwnStep_ own_step_(OwnWalk o,int v,int much){Paces_ z=paces_for_(o,v);if(z.last<=z.first||much<=0){return no_step_();}int i=z.first;while(i<z.last-1&&v>o.fast[i+1]){i+=1;}int t=m_clamp((v-o.fast[i])*1024/(o.fast[i+1]-o.fast[i]),0,1024);OwnStep_ a=o.steps[i];OwnStep_ c=o.steps[i+1];List<List<int>> l=new List<List<int>>();
+export OwnStep_ own_step_(OwnWalk o,int v,int much){Paces_ z=paces_for_(o,v);if(z.last<=z.first||much<=0){return no_step_();}int i=z.first;while(i<z.last-1&&v>o.fast[i+1]){i+=1;}int t=m_clamp((v-o.fast[i])*1024/(o.fast[i+1]-o.fast[i]),0,1024);OwnStep_ a=o.steps[i];OwnStep_ c=o.steps[i+1];List<List<int>> l=new List<List<int>>();
     for(int k=0;k<a.goes.len();k+=1){List<int> g=new List<int>();for(int j=0;j<OWN_MOMENTS_;j+=1){g.push(a.goes[k][j]+(c.goes[k][j]-a.goes[k][j])*t/1024);}l.push(g);}return new OwnStep_{much:much,down:a.down+(c.down-a.down)*t/1024,lasts:a.lasts+(c.lasts-a.lasts)*t/1024,goes:l};}
 int own_at_(OwnStep_ o,int what,int ms){int u=m_clamp(ms,0,o.lasts*2-1)*OWN_MOMENTS_*64/m_max(o.lasts,1);int i=u/64;List<int> l=o.goes[what];return l[i%OWN_MOMENTS_]+(l[(i+1)%OWN_MOMENTS_]-l[i%OWN_MOMENTS_])*(u%64)/64;}
 // How far they walk as they do by themselves: forwards, at about the speeds they have a stride for, and not where they push hard.
@@ -37,15 +37,15 @@ struct Ways_ { int f;int b;int s;int left;int up; }                             
 const List<int> AT_SPEEDS_=of_nine_(0,700,1400,2000,2500,3500,5200,7000,9000);
 export List<int> of_nine_(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
 // ms from one foot landing to the other, forwards, backwards, sideways
-const List<int> STEP_F_=of_nine_(667,610,520,445,371,374,340,286,229);
+export const List<int> STEP_F_=of_nine_(667,610,520,445,371,374,340,286,229);
 const List<int> STEP_B_=of_nine_(667,700,520,410,355,312,237,225,220);
 const List<int> STEP_S_=of_nine_(667,330,234,210,195,162,145,145,145);
 // ms a foot is down
-const List<int> DOWN_F_=of_nine_(960,800,634,500,285,243,188,145,118);
+export const List<int> DOWN_F_=of_nine_(960,800,634,500,285,243,188,145,118);
 const List<int> DOWN_B_=of_nine_(960,851,600,335,260,214,142,132,130);
 const List<int> DOWN_S_=of_nine_(960,400,243,200,175,140,130,130,130);
 // mm from the middle to each foot
-const List<int> APART_F_=of_nine_(150,75,52,48,47,42,36,30,25);
+export const List<int> APART_F_=of_nine_(150,75,52,48,47,42,36,30,25);
 const List<int> APART_B_=of_nine_(150,75,70,66,62,58,55,52,50);
 const List<int> APART_S_=of_nine_(150,170,230,286,325,330,300,300,300);
 // mm the ankle is behind the hips half-way through its time down; less than nothing is in front
@@ -228,7 +228,7 @@ int walkers_hips_(Physique b,Tread t,Catch_ c,int ms){int v=long_flat_(speed_at_
 List<int> smoothed_(List<int> l,Tread t){List<int> o=new List<int>();int wide=m_max(120/t.step,1);for(int j=0;j<l.len();j+=1){int walk=walks_(t,j*t.step);if(walk<=0){o.push(l[j]);continue;}int sum=0;int by=0;for(int k=-wide;k<=wide;k+=1){int e=m_clamp(j+k,0,l.len()-1);int w=wide+1-m_abs(k);sum+=l[e]*w;by+=w;}o.push(l[j]+(sum/by-l[j])*walk/1024);}return o;}
 // Hips are not thrown up or dropped from one leg to the next: they begin to go down before a leg that needs them low, and come up from it no faster than legs push. Where they already go as a body does nothing changes, and they are never put higher.
 const int COMES_UP_=14;                                                      // m/s2, over and above standing, at the most
-List<int> as_bodies_go_(List<int> l,int step){int n=l.len();int wide=220/step;List<int> o=new List<int>();for(int j=0;j<n;j+=1){int least=l[j];for(int k=m_max(j-wide,0);k<=m_min(j+wide,n-1);k+=1){int ms=(j-k)*step;least=m_min(least,l[k]+COMES_UP_*PER_MM*ms*ms/2000);}o.push(least);}
+export List<int> as_bodies_go_(List<int> l,int step){int n=l.len();int wide=220/step;List<int> o=new List<int>();for(int j=0;j<n;j+=1){int least=l[j];for(int k=m_max(j-wide,0);k<=m_min(j+wide,n-1);k+=1){int ms=(j-k)*step;least=m_min(least,l[k]+COMES_UP_*PER_MM*ms*ms/2000);}o.push(least);}
     List<int> e=new List<int>();int near=m_max(70/step,1);for(int j=0;j<n;j+=1){int least=o[j];for(int k=m_max(j-near,0);k<=m_min(j+near,n-1);k+=1){least=m_min(least,o[k]);}e.push(least);}
     List<int> out=new List<int>();for(int j=0;j<n;j+=1){int much=0;int sum=0;int by=0;for(int k=0-2*near;k<=2*near;k+=1){int at_=m_clamp(j+k,0,n-1);much=m_max(much,(l[at_]-o[at_])*(1024-m_abs(k)*1024/(2*near+1))/1024);if(m_abs(k)<=near){int w=near+1-m_abs(k);sum+=e[at_]*w;by+=w;}}out.push(o[j]+(sum/by-o[j])*m_clamp(much*1024/(25*PER_MM),0,1024)/1024);}return out;}
 export List<int> hips_high_(Physique b,Tread t){List<P3> q=t.path;List<int> face=t.face;int step=t.step;List<Catch_> l=new List<Catch_>();List<int> at_=new List<int>(2,1);int sole=b.tall*46*PER_MM/1000;
@@ -299,7 +299,7 @@ void keep_apart_(Physique b,Tread t,int i,List<Lifted_> f){int much=closes_(t.pa
     int yaw=t.face[i];int c=tenths_cosine_(yaw)>>10;int s=tenths_sine_(yaw)>>10;int gap=((f[0].at_.x-f[1].at_.x)*c-(f[0].at_.z-f[1].at_.z)*s)>>10;int short_=(ROOM_*b.tall/1750*PER_MM-gap)*much/1024;if(short_<=0){return;}
     int a0=loose_(t,0,i*t.step);int a1=loose_(t,1,i*t.step);if(a0+a1<=0){return;}short_=short_*m_min(a0+a1,1024)/1024;for(int k=0;k<2;k+=1){int part=a0;if(k==1){part=a1;}P3 p=to_her_side_(f[k].at_,yaw,(1-2*k)*short_*part/(a0+a1),0);f[k]=new Lifted_{at_:p,down_by:f[k].down_by,yaw:f[k].yaw,down:f[k].down,toes:f[k].toes};}}
 // How free a foot is to go another way, of 1024: not at all while it is down, and wholly from 90 ms after it leaves until 90 ms before it lands.
-int loose_(Tread t,int s,int ms){List<Footstep_> l=t.feet[s];int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}if(ms<=l[k].to){return 0;}int left=90;if(k+1<l.len()){left=l[k+1].from_-ms;}return soft_step_(m_min(ms-l[k].to,left),0,90);}
+export int loose_(Tread t,int s,int ms){List<Footstep_> l=t.feet[s];int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}if(ms<=l[k].to){return 0;}int left=90;if(k+1<l.len()){left=l[k+1].from_-ms;}return soft_step_(m_min(ms-l[k].to,left),0,90);}
 // A foot in the air goes round the leg they stand on, as far as it is free to (`loose_`).
 export void keeps_clear_(List<Lifted_> l,int face,int free_l,int free_r){int si=tenths_sine_(face)>>10;int co=tenths_cosine_(face)>>10;int x=(l[0].at_.x-l[1].at_.x)/PER_MM;int z=(l[0].at_.z-l[1].at_.z)/PER_MM;int by=crowds_((x*co-z*si)/1024,(x*si+z*co)/1024);int free=free_l+free_r;if(by<=0||free<=0){return;}
     // Each gives way by as much as it is free to, so that nothing jumps as one of them lands or leaves.

@@ -30,9 +30,12 @@ List<bool> down_as_judged_(Physique b,List<Stance> l,int step,int s){int n=l.len
 const int STILL_=6;             // mm
 export List<List<bool> > feet_still(Physique b,List<Stance> l){List<List<bool> > o=new List<List<bool> >();int n=l.len();for(int s=0;s<2;s+=1){List<Footfall_> f=falls_(b,l,s);List<bool> on=new List<bool>();
         for(int i=0;i<n;i+=1){bool still=false;if(i>0&&flat_long_(less(f[i].at_,f[i-1].at_))<=STILL_*PER_MM){still=true;}if(i+1<n&&flat_long_(less(f[i].at_,f[i+1].at_))<=STILL_*PER_MM){still=true;}on.push(still&&f[i].low<DOWN_*PER_MM);}o.push(on);}return o;}
-export void holds_firm(Physique b,List<Stance> l,List<List<bool> > on){int n=l.len();
+export void holds_firm(Physique b,List<Stance> l,List<List<bool> > on){holds_within_(b,l,on,FARTHEST_);}
+// The same where it is known what she stands on at every moment, as a movement says it (LEFT_SIDE, RIGHT_SIDE, BOTH_FEET, IN_AIR): then a foot that turns on its ball under her, as in a pivot, is held as well.
+export void stands_as(Physique b,List<Stance> l,int step,List<int> said){if(said.len()!=l.len()){stands_firm(b,l,step);return;}List<List<bool> > on=new List<List<bool> >();for(int s=0;s<2;s+=1){List<bool> o=new List<bool>();for(int i=0;i<l.len();i+=1){o.push(said[i]==s||said[i]==BOTH_FEET);}on.push(o);}holds_within_(b,l,on,2*FARTHEST_);}
+void holds_within_(Physique b,List<Stance> l,List<List<bool> > on,int most){int n=l.len();
     for(int s=0;s<2;s+=1){List<Footfall_> f=falls_(b,l,s);for(int i=0;i<n;i+=1){f[i].down=on[s][i];}
-        int i=0;while(i<n){if(!f[i].down){i+=1;continue;}int e=i;while(e+1<n&&f[e+1].down){e+=1;}P3 stay=f[(i+e)/2].at_;for(int j=i;j<=e;j+=1){P3 d=p3(stay.x-f[j].at_.x,0,stay.z-f[j].at_.z);int far=flat_long_(d);if(far>FARTHEST_*PER_MM){d=p3(d.x*FARTHEST_*PER_MM/far,0,d.z*FARTHEST_*PER_MM/far);}f[j].by_=d;}i=e+1;}
+        int i=0;while(i<n){if(!f[i].down){i+=1;continue;}int e=i;while(e+1<n&&f[e+1].down){e+=1;}P3 stay=f[(i+e)/2].at_;for(int j=i;j<=e;j+=1){P3 d=p3(stay.x-f[j].at_.x,0,stay.z-f[j].at_.z);int far=flat_long_(d);if(far>most*PER_MM){d=p3(d.x*most*PER_MM/far,0,d.z*most*PER_MM/far);}f[j].by_=d;}i=e+1;}
         // In the air: from what it was to what it will be.
         int was=-1;for(int j=0;j<=n;j+=1){if(j<n&&!f[j].down){continue;}if(j-was>1){P3 a=p3(0,0,0);P3 c=p3(0,0,0);if(was>=0){a=f[was].by_;}if(j<n){c=f[j].by_;}for(int k=was+1;k<j;k+=1){int t=(k-was)*1024/(j-was);t=(t*t*(3072-2*t))>>20;f[k].by_=partly_to(a,c,t);}}was=j;}
         for(int j=0;j<n;j+=1){P3 d=f[j].by_;Rig r=rigged(b,l[j]);if(r.pelvis.o.y<UPRIGHT_*PER_MM){d.x=0;d.z=0;}if(f[j].low<0){d.y=-f[j].low;}if(m_abs(d.x)+m_abs(d.y)+m_abs(d.z)>PER_MM){leg_moved_(b,l[j],s,d);}}}}

@@ -1,0 +1,62 @@
+// expect: error[CWE-252]: this gives the unread result held in 'p' to settled() inside 'p', which may then still hold it
+// spec: types.enum types.list types.struct decl.function stmt.control
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// In a condition nothing can read the argument after the call (B6 of #1188), so a call that may
+// move a result within its argument is refused there: make it a statement of its own. The same
+// for a new value no name refers to, for a container passed with a result in a returned value, a
+// match subject or a loop condition, and for an element written in the call or inside another
+// expression.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct Bag {
+    Saved s;
+    List<Saved> xs;
+}
+Bag make_bag() {
+    return new Bag{s: save(-3), xs: new List<Saved>()};
+}
+bool settled(Bag p) {
+    p.xs.push(p.s);
+    return true;
+}
+Saved keep(List<Saved> q, Saved v) {
+    q.push(v);
+    return Saved.Written;
+}
+List<Saved> same(List<Saved> q) {
+    return q;
+}
+int store_count(List<Saved> q, Saved v) {
+    q.push(v);
+    return q.len();
+}
+int other() {
+    List<Saved> xs = new List<Saved>();
+    return store_count(xs, save(-4));
+}
+int main() {
+    Bag p = new Bag{s: save(-1), xs: new List<Saved>()};
+    if (settled(p)) { println("settled"); }
+    if (settled(make_bag())) { println("made"); }
+    List<Saved> ys = new List<Saved>();
+    match (keep(ys, save(-5))) {
+        case Written {}
+        case Unchanged {}
+    }
+    while (store_count(ys, save(-6)) < 0) {}
+    List<List<Saved>> xss = new List<List<Saved>>();
+    xss.push(new List<Saved>());
+    if (store_count(xss[0], save(-8)) > 0) { println("first"); }
+    if (store_count(same(xss[0]), save(-9)) > 0) { println("same"); }
+    return other() + count_written(ys);
+}

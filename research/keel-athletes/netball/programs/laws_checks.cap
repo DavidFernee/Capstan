@@ -1,0 +1,42 @@
+// The rules, held to plays worked out by hand.      laws_checks laws
+struct Marks_ { int good;int bad;void is(int v,int want,string what){if(v==want){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println($"FAIL: {what}: {v}; wanted {want}");}}
+    void yes(bool v,string what){int n=0;if(v){n=1;}self.is(n,1,what);} }
+// Play under way, with one person having the ball.
+Umpire with_ball(int who,int x,int z,int foot){Umpire u=umpire();u.starts_quarter();int c=u.takes(who_(0,CENTRE_),0,0,0);c=u.released(who_(0,CENTRE_),0,300,false,900);c=u.caught(who_(0,WING_ATTACK),2000,2500,BOTH_AT_ONCE,1300);c=u.touched(who_(1,WING_DEFENCE),2000,2600,1300);u.touched_since=true;u.from_third=third_of(z);u.thrower=-1;c=u.caught(who,x,z,foot,2000);return u;}
+int main(){List<Tainted> _l=args(1,8,16);Marks_ t=new Marks_{good:0,bad:0};
+    // ---- where each may go: rule 3's table, at the middle of each area
+    List<int> x=new List<int>();List<int> far=new List<int>();x.push(1500);far.push(13500);x.push(6000);far.push(9000);x.push(0);far.push(0);x.push(6000);far.push(-9000);x.push(-1500);far.push(-13500);List<string> want=new List<string>();want.push("GS 12");want.push("GA 123");want.push("WA 23");want.push("C 234");want.push("WD 34");want.push("GD 345");want.push("GK 45");
+    for(int p=0;p<SEVEN;p+=1){string s=bib(p)+" ";for(int a=0;a<5;a+=1){if(may_be_at(p,x[a],far[a])){s=s+$"{a+1}";}}t.yes(s==want[p],$"{want[p]}: the areas for the {position_name(p)}");}
+    t.yes(may_be_at(GOAL_SHOOTER,0,THIRD_LINE)&&!may_be_at(GOAL_SHOOTER,0,THIRD_LINE-60)&&may_be_at(WING_ATTACK,0,THIRD_LINE)&&may_be_at(WING_ATTACK,CIRCLE_RAD,NET_LONG/2)&&!may_be_at(WING_ATTACK,CIRCLE_RAD-60,NET_LONG/2),"a line belongs to both sides of it, and 60 mm past it does not");
+    t.yes(on_a_line(NET_WIDE/2-10,0)&&!on_a_line(NET_WIDE/2+10,0)&&on_a_line(0,NET_LONG/2-CIRCLE_RAD+10)&&on_a_line(440,0)&&!on_a_line(3000,0),"what is painted");
+    // ---- centre passes
+    Umpire u=umpire();u.starts_quarter();int c3=who_(0,CENTRE_);t.is(u.takes(who_(0,WING_ATTACK),0,0,0),NO_SHOT,"only a centre takes the centre pass");t.is(u.takes(c3,600,0,0),NO_SHOT,"and from in the circle");t.is(u.before_whistle(who_(0,GOAL_ATTACK),0,4000),BROKE_EARLY,"a goal attack over the line before the whistle breaks");t.is(u.next.team,1,"which is a free pass the other way");
+    u=umpire();u.starts_quarter();t.is(u.takes(c3,0,0,0),PLAY_ON_,"the centre pass");int c=u.released(c3,0,300,false,1200);t.is(u.caught(who_(0,GOAL_ATTACK),0,6000,LEFT_FOOT,1700),CENTRE_WRONG,"first caught past the centre third it is wrong");t.is(u.next.kind,FREE_PASS,"and a free pass");
+    // ---- thirds, short passes, replays, three seconds
+    int gd=who_(0,GOAL_DEFENCE);int gs=who_(0,GOAL_SHOOTER);u=with_ball(gd,0,-9000,LEFT_FOOT);c=u.released(gd,0,-9000,false,3000);t.is(u.caught(gs,0,6000,LEFT_FOOT,3900),OVER_A_THIRD,"from one goal third to the other is over a third");
+    u=with_ball(gd,0,-9000,LEFT_FOOT);c=u.released(gd,0,-9000,false,3000);c=u.touched(who_(1,CENTRE_),0,0,3400);t.is(u.caught(gs,0,6000,LEFT_FOOT,3900),PLAY_ON_,"but not if it is touched on the way");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.released(gd,0,-4000,false,3000);t.is(u.caught(gs,0,6000,LEFT_FOOT,3900),PLAY_ON_,"from the centre third to the goal third is not");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.released(gd,0,-4000,false,3000);t.is(u.caught(who_(0,CENTRE_),100,-3800,LEFT_FOOT,3100),SHORT_PASS,"handed to somebody beside her it is a short pass");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.released(gd,0,-4000,false,3000);t.is(u.caught(gd,0,-3000,LEFT_FOOT,3500),REPLAYED,"thrown up and caught again it is a replay");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);t.is(u.released(gd,0,-4000,false,5001),HELD_BALL,"3001 ms is held ball");u=with_ball(gd,0,-4000,LEFT_FOOT);t.is(u.released(gd,0,-4000,false,5000),PLAY_ON_,"3000 ms is not");
+    // ---- feet
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.foot_down(gd,RIGHT_FOOT,0,-3500);c=u.foot_up(gd,LEFT_FOOT);t.is(c,PLAY_ON_,"down on the left, step on the right, lift the left: nothing wrong");t.is(u.released(gd,0,-3500,false,2600),PLAY_ON_,"and the ball gone in time");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.foot_down(gd,RIGHT_FOOT,0,-3500);c=u.foot_up(gd,LEFT_FOOT);t.is(u.foot_down(gd,LEFT_FOOT,0,-3000),STEPPING,"left down again with the ball in hand is stepping");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);bool fair=true;for(int k=0;k<4;k+=1){c=u.foot_up(gd,RIGHT_FOOT);c=u.foot_down(gd,RIGHT_FOOT,k*200,-3500);fair=fair&&c==PLAY_ON_;}t.yes(fair,"she may pivot on the left as long as she likes");
+    u=with_ball(gd,0,-4000,BOTH_AT_ONCE);c=u.foot_up(gd,RIGHT_FOOT);c=u.foot_down(gd,RIGHT_FOOT,0,-3500);t.is(c,PLAY_ON_,"from both feet she may step with either");c=u.foot_up(gd,LEFT_FOOT);t.is(u.foot_down(gd,LEFT_FOOT,0,-3000),STEPPING,"and then the other is her landing foot");
+    t.is(with_ball(gd,0,-4000,LEFT_FOOT).dragged(gd,300,0,-4000),STEPPING,"dragging it is stepping too");
+    // ---- people
+    u=with_ball(gd,0,-4000,LEFT_FOOT);int ga=who_(1,GOAL_ATTACK);t.is(u.defends(ga,950,true,0,-3000),PLAY_ON_,"arms up from 0.95 m is fair");t.is(u.defends(ga,850,false,0,-3000),PLAY_ON_,"nearer with arms down is fair");t.is(u.defends(ga,850,true,0,-3000),OBSTRUCTION,"nearer with arms up is not");t.is(u.next.kind,PENALTY_PASS,"and is a penalty");t.is(u.next.beside,ga,"with whoever did it standing out of play");
+    u=with_ball(gd,0,-4000,LEFT_FOOT);t.is(u.bumps(ga,0,-4000),CONTACT,"contact");u=with_ball(gd,0,-4000,LEFT_FOOT);t.is(u.stands_at(who_(1,GOAL_KEEPER),0,0),OFFSIDE,"a goal keeper in the centre third is offside");
+    // ---- out, and in
+    u=with_ball(gd,0,-4000,LEFT_FOOT);c=u.released(gd,0,-4000,false,3000);t.is(u.comes_down(NET_WIDE/2,0),PLAY_ON_,"on the line is in");t.is(u.comes_down(NET_WIDE/2+30,0),OUT_OF_COURT,"past it is out");t.yes(u.next.kind==THROW_IN&&u.next.team==1,"and thrown in by whoever did not touch it last");
+    // ---- goals
+    u=with_ball(gs,0,13000,LEFT_FOOT);c=u.released(gs,0,13000,true,3500);t.is(u.through_ring(1),GOAL_SCORED,"a shooter's shot from the circle counts");t.is(u.score[0],1,"one goal");t.yes(u.next.kind==CENTRE_PASS&&u.next.team==1,"and the centre pass goes to the side whose turn it is");
+    u=with_ball(gs,0,10000,LEFT_FOOT);t.is(u.released(gs,0,10000,true,3500),NO_SHOT,"from outside the circle she may not shoot");u=with_ball(who_(0,WING_ATTACK),0,10000,LEFT_FOOT);c=u.released(who_(0,WING_ATTACK),0,10000,false,3500);t.is(u.through_ring(1),PLAY_ON_,"a pass that goes through the ring is no goal");
+    u=with_ball(gs,0,13000,LEFT_FOOT);c=u.released(gs,0,13000,true,3500);c=u.touched(who_(1,GOAL_KEEPER),0,13400,3600);t.is(u.through_ring(1),GOAL_SCORED,"a shot off a defender's fingers still counts");
+    u=with_ball(gs,0,13000,LEFT_FOOT);c=u.released(gs,0,13000,true,3500);u.off_the_post();t.is(u.caught(gs,0,13600,BOTH_AT_ONCE,4800),PLAY_ON_,"she may have her own rebound off the post");
+    u=with_ball(gs,0,13000,LEFT_FOOT);c=u.bumps(who_(1,GOAL_KEEPER),0,13500);c=u.takes(gs,0,13500,6000);c=u.released(gs,0,13500,true,7000);t.is(u.through_ring(1),GOAL_SCORED,"a penalty in the circle may be shot");u=with_ball(who_(1,GOAL_KEEPER),0,13000,LEFT_FOOT);c=u.dragged(who_(1,GOAL_KEEPER),300,0,13500);c=u.takes(gs,0,13500,6000);t.is(u.released(gs,0,13500,true,7000),NO_SHOT,"a free pass may not");
+    // ---- the clock
+    u=with_ball(gs,0,13000,LEFT_FOOT);u.runs(QUARTER_MS);t.yes(u.over(),"time");u=with_ball(gs,0,13000,LEFT_FOOT);c=u.bumps(who_(1,GOAL_KEEPER),0,13500);u.runs(QUARTER_MS);t.yes(!u.over(),"but a penalty shot already given is taken first");
+    u=umpire();u.starts_quarter();c=u.takes(c3,0,0,0);u.runs(QUARTER_MS);u.ends_quarter();u.starts_quarter();t.is(u.next.team,0,"a centre pass still in her hands at time is had again");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0||t.good==0){return 1;}return 0;}

@@ -304,6 +304,38 @@ static void test_secret_scratch_lifecycle(void) {
     cap_secret_scratch_test_wipe_hook = NULL;
 }
 
+#if defined(__linux__)
+/* cap_cmsg_next() (the control-message walk in display_receive()) on hand-made buffers: the
+   kernel's own messages never reach its refusals, so each is driven here. */
+static void test_cmsg_next(void) {
+    union { struct cmsghdr align; unsigned char b[256]; } buf;
+    struct msghdr m;
+    memset(&buf, 0, sizeof buf);
+    memset(&m, 0, sizeof m);
+    m.msg_control = buf.b;
+    size_t one = CMSG_SPACE(sizeof(int));
+    struct cmsghdr *a = (struct cmsghdr *)(void *)buf.b;
+    /* Two well-formed messages: the second is found, and nothing follows it. */
+    m.msg_controllen = 2 * one;
+    a->cmsg_len = CMSG_LEN(sizeof(int));
+    struct cmsghdr *b = (struct cmsghdr *)(void *)(buf.b + one);
+    b->cmsg_len = CMSG_LEN(sizeof(int));
+    CHECK(cap_cmsg_next(&m, a) == b);
+    CHECK(cap_cmsg_next(&m, b) == NULL);
+    /* A length shorter than a header ends the walk. */
+    a->cmsg_len = sizeof(struct cmsghdr) - 1;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+    /* Room after the first message for less than a header. */
+    a->cmsg_len = CMSG_LEN(sizeof(int));
+    m.msg_controllen = one + sizeof(struct cmsghdr) - 1;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+    /* A next message claiming more than the buffer holds. */
+    m.msg_controllen = 2 * one;
+    b->cmsg_len = 3 * one;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+}
+#endif
+
 static void test_validators(void) {
     int64_t *v;
     v = cap_validate_int(CAP_LIT("9223372036854775807", 19)); CHECK(v && *v == INT64_MAX);
@@ -789,6 +821,42 @@ __attribute__((noinline)) static int expect_runtime_panic(void (*fn)(void)) {
     }
     cap_test_mode = 0;
     return 1;
+}
+
+static void trigger_unreachable(void) { cap_unreachable(0); }
+
+/* A boolean list popped empty and popped back to empty; and the impossible-match stop. */
+static void test_blist_pop_and_unreachable(void) {
+    CapBList *b = cap_blist_new();
+    CHECK(cap_blist_pop(b) == NULL);
+    cap_blist_push(b, true);
+    cap_blist_push(b, false);
+    int64_t *v = cap_blist_pop(b);
+    CHECK(v && *v == 0 && b->len == 1);
+    v = cap_blist_pop(b);
+    CHECK(v && *v == 1 && b->len == 0);
+    CHECK(cap_blist_pop(b) == NULL);
+    CHECK(expect_runtime_panic(trigger_unreachable));
+}
+
+static void trigger_dir_list_zero(void) { (void)cap_dir_list(NULL, CAP_LIT("", 0), 0, 0); }
+static void trigger_dir_list_huge(void) { (void)cap_dir_list(NULL, CAP_LIT("", 0), (int64_t)CAP_FS_MAX_LIST + 1, 0); }
+
+/* Every errno class the network runtime names, and dir_list()'s limit refused before the
+   directory is touched. */
+static void test_net_errno_and_list_limit(void) {
+    CHECK(cap_net_errno(ECONNREFUSED) == CAP_NET_REFUSED);
+    CHECK(cap_net_errno(ENETUNREACH) == CAP_NET_UNREACHABLE && cap_net_errno(EHOSTUNREACH) == CAP_NET_UNREACHABLE);
+    CHECK(cap_net_errno(ETIMEDOUT) == CAP_HE_TIMED_OUT);
+    CHECK(cap_net_errno(ECONNRESET) == CAP_HE_PEER_CLOSED && cap_net_errno(EPIPE) == CAP_HE_PEER_CLOSED);
+    CHECK(cap_net_errno(EACCES) == CAP_HE_PERMISSION_DENIED && cap_net_errno(EPERM) == CAP_HE_PERMISSION_DENIED);
+    CHECK(cap_net_errno(EAFNOSUPPORT) == CAP_HE_UNSUPPORTED && cap_net_errno(ENOSYS) == CAP_HE_UNSUPPORTED);
+    CHECK(cap_net_errno(ENOMEM) == CAP_HE_RESOURCE_EXHAUSTED && cap_net_errno(EMFILE) == CAP_HE_RESOURCE_EXHAUSTED);
+    CHECK(cap_net_errno(EADDRNOTAVAIL) == CAP_HE_RESOURCE_EXHAUSTED);
+    CHECK(cap_net_errno(EMSGSIZE) == CAP_HE_LIMIT_EXCEEDED);
+    CHECK(cap_net_errno(EIO) == CAP_HE_PLATFORM_FAILURE);
+    CHECK(expect_runtime_panic(trigger_dir_list_zero));
+    CHECK(expect_runtime_panic(trigger_dir_list_huge));
 }
 
 static void trigger_bad_growth(void) {
@@ -2659,14 +2727,493 @@ static void test_gc_generational_policy(void) {
     cap_gc_collect();
 }
 
-int main(void) {
+
+/* What a child writes to the pipe, read to its end (the child exits); the buffer keeps the first
+   size - 1 bytes.
+   One read is not enough: musl writes an unbuffered stderr's fprintf in several pieces, and a
+   parent that closes the pipe after the first would cut the message and kill the child with
+   SIGPIPE on its next piece. */
+static void read_child_output(int fd, char *buf, size_t size) {
+    size_t got = 0;
+    for (;;) {
+        char spill[256];   /* past the buffer: read and dropped, so the child never blocks */
+        int full = got >= size - 1;
+        ssize_t n = full ? read(fd, spill, sizeof spill) : read(fd, buf + got, size - 1 - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        if (!full) got += (size_t)n;
+    }
+    buf[got] = 0;
+}
+
+/* CAPSTAN_GC_VERIFY (runtime/capstan_gc.h): a freed block is poisoned and never reused, and a
+   write to it after it is freed stops the program (CWE-416) at the next collection. Run in a
+   child, since the stop ends the process; the child turns the mode on as cap_gc_init does and
+   gives every existing page its quarantine map, as cap_gc_format_page does for new ones. */
+static uintptr_t quarantine_objs[200];
+__attribute__((noinline)) static void quarantine_make(void) {
+    for (int i = 0; i < 200; i++) {
+        CapStr *o = cap_str_new("quarantined-object-0123456789", 29);
+        quarantine_objs[i] = (uintptr_t)o ^ CAP_DISGUISE_GC;
+    }
+}
+__attribute__((noinline)) static void quarantine_collect(void) {
+    scrub_stack(16);
+    __asm__ volatile("" ::: "memory");
+#if defined(__x86_64__)
+    __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
+#endif
+    cap_gc_collect();
+}
+static void test_gc_quarantine(void) {
+    int err[2];
+    CHECK(pipe(err) == 0);
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        dup2(err[1], 2);
+        close(err[0]);
+        cap_gc.quarantine = 1;
+        for (size_t i = 0; i < cap_gc.npages; i++) {
+            CapPage *pg = cap_gc.pages[i];
+            if (!pg->quar) pg->quar = (uint8_t *)cap_gc_meta(pg->nobj);
+        }
+        quarantine_make();
+        quarantine_collect();
+        int quarantined = 0;
+        unsigned char *victim = NULL;
+        for (int i = 0; i < 200; i++) {
+            uintptr_t a = quarantine_objs[i] ^ CAP_DISGUISE_GC;
+            CapPage *pg = cap_gc_page_of(a);
+            if (!pg) _exit(10);
+            uint32_t j = (uint32_t)((a - (uintptr_t)pg->base) / pg->objsize);
+            if (!pg->quar[j]) continue;                       /* still reachable from somewhere */
+            unsigned char *b = (unsigned char *)pg->base + (size_t)j * pg->objsize;
+            for (uint32_t k = 0; k < pg->objsize; k++) if (b[k] != CAP_GC_POISON) _exit(11);
+            if (pg->alloc[j]) _exit(12);
+            quarantined++;
+            if (!victim) victim = b;
+        }
+        if (quarantined < 150) _exit(13);
+        for (int i = 0; i < 20000; i++) {                     /* never reused */
+            CapStr *o = cap_str_new("quarantined-object-0123456789", 29);
+            if ((unsigned char *)o == victim) _exit(14);
+        }
+        cap_gc_collect();                                     /* all still intact: no stop */
+        victim[5] = 'X';                                      /* a write after free */
+        cap_gc_collect();
+        _exit(15);                                            /* the collection must have stopped */
+    }
+    close(err[1]);
+    char buf[512];
+    read_child_output(err[0], buf, sizeof buf);
+    close(err[0]);
+    int st = 0;
+    CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 101 && strstr(buf, "CWE-416") && strstr(buf, "CAPSTAN_GC_VERIFY"));
+    if (!(WIFEXITED(st) && WEXITSTATUS(st) == 101)) fprintf(stderr, "quarantine child: status %d, %s\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1, buf);
+}
+
+/* CAPSTAN_GC_VERIFY with CAPSTAN_GC_STRESS (cap_gc_quarantine_due): the collections stress forces
+   check the quarantine only when it has doubled since the last full check, so a write after free
+   is still stopped (CWE-416): by the program's normal exit if no collection follows (mode 0), and
+   by a later forced collection once the quarantine has doubled (mode 1). */
+static void quarantine_stress_child(int mode) {
+    cap_gc.quarantine = 1;
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg->quar) pg->quar = (uint8_t *)cap_gc_meta(pg->nobj);
+    }
+    atexit(cap_gc_quarantine_exit);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    quarantine_make();
+    for (int i = 0; i < 2000; i++) (void)cap_str_new("quarantine-churn", 16);   /* a collection each */
+    cap_gc.stress = 0;
+    unsigned char *victim = NULL;
+    for (int i = 0; i < 200 && !victim; i++) {
+        uintptr_t a = quarantine_objs[i] ^ CAP_DISGUISE_GC;
+        CapPage *pg = cap_gc_page_of(a);
+        if (!pg) _exit(10);
+        uint32_t j = (uint32_t)((a - (uintptr_t)pg->base) / pg->objsize);
+        if (pg->quar[j]) victim = (unsigned char *)pg->base + (size_t)j * pg->objsize;
+    }
+    if (!victim) _exit(13);
+    if (cap_gc.qchecked == 0 || cap_gc.qbytes < cap_gc.qchecked) _exit(16);   /* the schedule ran */
+    victim[5] = 'X';                                          /* a write after free */
+    if (mode == 0) exit(0);                                   /* the check at exit must stop it */
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    for (int i = 0; i < 200000; i++) (void)cap_str_new("quarantine-churn", 16);
+    _exit(15);                                                /* a forced collection must have stopped */
+}
+static void test_gc_quarantine_stress(void) {
+    for (int mode = 0; mode < 2; mode++) {
+        int err[2];
+        CHECK(pipe(err) == 0);
+        fflush(NULL);
+        pid_t pid = fork();
+        if (pid == 0) {
+            dup2(err[1], 2);
+            close(err[0]);
+            quarantine_stress_child(mode);
+        }
+        close(err[1]);
+        char buf[512];
+        read_child_output(err[0], buf, sizeof buf);
+        close(err[0]);
+        int st = 0;
+        CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
+        CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 101 && strstr(buf, "CWE-416") && strstr(buf, "CAPSTAN_GC_VERIFY"));
+        if (!(WIFEXITED(st) && WEXITSTATUS(st) == 101)) fprintf(stderr, "quarantine stress child (mode %d): status %d, %s\n", mode, WIFEXITED(st) ? WEXITSTATUS(st) : -1, buf);
+    }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The runtime paths that Capstan programs exercised under AddressSanitizer before every program
+ * became static (decision 9 and the ruling on P2, 20 December 2026; a program cannot run under
+ * ASan's shared runtime). This file is not a program and still runs under ASan and UBSan
+ * (tests/run.sh, section "sanitizers"), so these tests carry that coverage for the runtime's C:
+ * packed and integer lists, bytes and byte buffers, text conversions, sorting, map compaction,
+ * the output and input wrappers, collector churn, and the fs, net and display host operations,
+ * each driven from C against real descriptors.
+ * ------------------------------------------------------------------------------------------- */
+
+static void test_program_paths_collections(void) {
+    CapBList *b = cap_blist_new_filled(40, true, 0);
+    for (int64_t i = 0; i < 40; i += 3) cap_blist_set(b, i, false, 0);
+    for (int64_t i = 0; i < 200; i++) cap_blist_insert(b, i % (b->len + 1), (i & 1) != 0, 0);
+    CHECK(b->len == 240);
+    int64_t trues = 0;
+    for (int64_t i = 0; i < b->len; i++) trues += cap_blist_get(b, i, 0);
+    while (b->len > 10) CHECK(cap_blist_remove(b, b->len / 2, 0) || true);
+    CapOptI last = cap_blist_pop_o(b);
+    CHECK(last.has && b->len == 9 && trues > 0);
+    CapList *il = cap_ilist_new_filled(5, 7, 0);
+    for (int64_t i = 0; i < 2000; i++) cap_ilist_push(il, (i * 7919) % 1009 - 500);
+    for (int64_t i = 0; i < 50; i++) cap_ilist_insert(il, i * 3, -i, 0);
+    cap_list_sort_i(il);
+    bool sorted = true;
+    for (int64_t i = 1; i < il->len; i++) if (il->items[i - 1].i > il->items[i].i) sorted = false;
+    CHECK(sorted && il->len == 2055);
+    CapList *sl = cap_list_new();
+    for (int i = 0; i < 600; i++) {
+        char w[16];
+        int n = snprintf(w, sizeof w, "w%05d", (i * 337) % 600);
+        CapVal v; v.p = cap_str_new(w, n);
+        cap_list_append(sl, v, 0);
+    }
+    cap_list_sort_s(sl);
+    sorted = true;
+    for (int64_t i = 1; i < sl->len; i++)
+        if (strcmp(((CapStr *)sl->items[i - 1].p)->data, ((CapStr *)sl->items[i].p)->data) > 0) sorted = false;
+    CHECK(sorted);
+    CapVal x; x.p = CAP_LIT("x", 1);
+    cap_list_insert(sl, 0, x, 0);
+    cap_list_set(sl, sl->len - 1, x, 0);
+    CHECK(str_is((CapStr *)sl->items[0].p, "x", 1) && str_is((CapStr *)sl->items[sl->len - 1].p, "x", 1));
+    /* bytes: from a list, sliced, compared, decoded */
+    CapList *bl = cap_list_new();
+    for (int i = 0; i < 300; i++) cap_ilist_push(bl, i % 256);
+    CapStr *bytes = cap_bytes_of_list(bl, 0);
+    CHECK(bytes && bytes->len == 300 && (unsigned char)bytes->data[299] == 299 % 256);
+    cap_ilist_push(bl, 256);
+    CHECK(cap_bytes_of_list(bl, 0) == NULL);
+    CapStr *mid = cap_bytes_slice(bytes, 10, 250, 0);
+    CHECK(mid->len == 240 && cap_bytes_eq(mid, cap_bytes_slice(bytes, 10, 250, 0)));
+    CHECK(cap_text_of_bytes(cap_bytes_slice(bytes, 1, 128, 0)) != NULL);
+    CHECK(cap_text_of_bytes(cap_bytes_slice(bytes, 0, 2, 0)) == NULL);          /* a NUL */
+    CHECK(cap_text_of_bytes(CAP_LIT("\xc0\xaf", 2)) == NULL);                    /* overlong */
+    CHECK(cap_text_of_bytes(CAP_LIT("\xed\xa0\x80", 3)) == NULL);                /* surrogate */
+    CHECK(cap_text_of_bytes(CAP_LIT("\xf4\x90\x80\x80", 4)) == NULL);            /* above U+10FFFF */
+    CHECK(cap_text_of_bytes(CAP_LIT("\xe2\x82", 2)) == NULL);                    /* cut short */
+    CHECK(cap_text_of_bytes(CAP_LIT("caf\xc3\xa9 \xf0\x9f\x9a\xa2", 10)) != NULL);
+    /* a byte buffer grown well past its first capacity, then frozen */
+    CapByteBuf *bb = cap_byte_buffer(4, 0);
+    for (int i = 0; i < 5000; i++) cap_bbuf_push(bb, i & 0xff, 0);
+    cap_bbuf_append(bb, bytes, 0);
+    cap_bbuf_set(bb, 0, 0xaa, 0);
+    CapStr *frozen = cap_bbuf_freeze(bb);
+    CHECK(frozen->len == 5300 && (unsigned char)frozen->data[0] == 0xaa && (unsigned char)frozen->data[5299] == 299 % 256);
+    /* text conversions at their edges */
+    CHECK(str_is(cap_str_concat_int(CAP_LIT("n=", 2), INT64_MIN, 0), "n=-9223372036854775808", 22));
+    CHECK(str_is(cap_str_concat_int(CAP_LIT("", 0), INT64_MAX, 0), "9223372036854775807", 19));
+    CHECK(str_is(cap_char_str(0, 0), "\0", 1) && str_is(cap_char_str(255, 0), "\xff", 1));
+    CHECK(str_is(cap_escape_json(CAP_LIT("a\"\\\n\x01", 5)), "a\\\"\\\\\\n\\u0001", 13));
+    /* a map grown, emptied by removal and compacted */
+    CapMap *m = cap_map_new();
+    for (int i = 0; i < 3000; i++) {
+        char k[16];
+        int n = snprintf(k, sizeof k, "key%d", i);
+        CapVal v; v.i = i;
+        cap_map_set(m, cap_str_new(k, n), v);
+    }
+    for (int i = 0; i < 3000; i += 2) {
+        char k[16];
+        int n = snprintf(k, sizeof k, "key%d", i);
+        cap_map_remove(m, cap_str_new(k, n));
+    }
+    cap_map_compact(m);
+    CHECK(m->len == 1500 && cap_map_has(m, CAP_LIT("key2999", 7)) && !cap_map_has(m, CAP_LIT("key2998", 7)));
+    CHECK(cap_map_invariants_hold(m));
+}
+
+/* The output buffer and the byte reader, against pipes in place of standard output and input. */
+static void test_program_paths_io(void) {
+    int in[2];
+    char opath[] = "/tmp/capstan-unit-out-XXXXXX";
+    int ofd = mkstemp(opath);        /* a file, not a pipe: the output is larger than a pipe holds */
+    CHECK(ofd >= 0 && pipe(in) == 0);
+    unlink(opath);
+    cap_flush();
+    int saved_out = dup(1), saved_in = dup(0);
+    CHECK(saved_out >= 0 && saved_in >= 0 && dup2(ofd, 1) == 1 && dup2(in[0], 0) == 0);
+    close(in[0]);
+    char big[70000];
+    for (int i = 0; i < (int)sizeof big; i++) big[i] = (char)('a' + i % 26);
+    cap_print(CAP_LIT("hello ", 6));
+    cap_out_int(-42);
+    cap_out_text(" ");
+    cap_println(cap_str_new(big, sizeof big));       /* longer than the output buffer */
+    cap_flush();
+    CHECK(dup2(saved_out, 1) == 1);
+    close(saved_out);
+    static char got[80000];
+    size_t n = 0;
+    ssize_t r;
+    CHECK(lseek(ofd, 0, SEEK_SET) == 0);
+    while ((r = read(ofd, got + n, sizeof got - n)) > 0) n += (size_t)r;
+    close(ofd);
+    CHECK(n == 6 + 3 + 1 + sizeof big + 1 && memcmp(got, "hello -42 ", 10) == 0 &&
+          memcmp(got + 10, big, sizeof big) == 0 && got[n - 1] == '\n');
+    const char msg[] = "0123456789abcdef";
+    CHECK(write(in[1], msg, 16) == 16);
+    close(in[1]);
+    clearerr(stdin);                 /* standard input is a fresh pipe now: no end-of-file yet */
+    CapStr *a = cap_read_bytes(10, 0);
+    CapStr *b = cap_read_bytes(100, 0);
+    CapStr *c = cap_read_bytes(5, 0);
+    CHECK(a && str_is(a, "0123456789", 10) && b && str_is(b, "abcdef", 6) && c == NULL);   /* then end of input */
+    CHECK(dup2(saved_in, 0) == 0);
+    close(saved_in);
+    clearerr(stdin);
+}
+
+/* Collector churn: many short-lived strings and lists while a few survive, collected often;
+   every survivor keeps its contents. */
+static void test_program_paths_gc_churn(void) {
+    CapList *keep = cap_list_new();
+    for (int round = 0; round < 40; round++) {
+        for (int i = 0; i < 2000; i++) {
+            char w[32];
+            int n = snprintf(w, sizeof w, "garbage-%d-%d", round, i);
+            CapStr *g = cap_str_concat(cap_str_new(w, n), CAP_LIT("!", 1), 0);
+            if (i % 500 == 0) { CapVal v; v.p = g; cap_list_append(keep, v, 0); }
+            CapList *t = cap_list_new();
+            for (int j = 0; j < 8; j++) cap_ilist_push(t, j);
+        }
+        if (round % 4 == 0) cap_gc_collect();
+    }
+    cap_gc_collect();
+    CHECK(keep->len == 160);
+    bool intact = true;
+    for (int64_t k = 0; k < keep->len; k++) {
+        char w[32];
+        int n = snprintf(w, sizeof w, "garbage-%d-%d!", (int)(k / 4), (int)(k % 4) * 500);
+        if (!str_is((CapStr *)keep->items[k].p, w, n)) intact = false;
+    }
+    CHECK(intact);
+}
+
+#if defined(__linux__)
+#include <netinet/in.h>
+#include <sys/un.h>
+
+/* fs: a temporary directory issued by the host, files written, read back, listed, a
+   subdirectory with fewer rights, and an escape by a symbolic link refused. */
+static void test_program_paths_fs(void) {
+    CapHost *t = cap_host_temp_directory();
+    CHECK(t != NULL);
+    if (!t) return;
+    for (int i = 0; i < 20; i++) {
+        char name[16], body[64];
+        int n = snprintf(name, sizeof name, "f%02d.txt", i), m = snprintf(body, sizeof body, "file %d\n", i);
+        CHECK(cap_dir_write(t, cap_str_new(name, n), cap_str_new(body, m)) == 0);
+    }
+    CapList *names = cap_dir_list(t, CAP_LIT(".", 1), 100, 0);
+    if (!names) names = cap_dir_list(t, CAP_LIT("", 0), 100, 0);
+    CHECK(names && names->len == 20);
+    CHECK(str_is(cap_dir_read(t, CAP_LIT("f07.txt", 7), 100, 0), "file 7\n", 7));
+    CHECK(cap_dir_make(t, CAP_LIT("sub", 3)) == 0);
+    CHECK(cap_dir_write(t, CAP_LIT("sub/inner", 9), CAP_LIT("deep", 4)) == 0);
+    CapHost *ro = cap_dir_sub(t, CAP_LIT("sub", 3), CAP_LIT("read", 4));
+    CHECK(ro && str_is(cap_dir_read(ro, CAP_LIT("inner", 5), 10, 0), "deep", 4));
+    CHECK(ro && cap_dir_write(ro, CAP_LIT("inner", 5), CAP_LIT("no", 2)) < 0);
+    CHECK(symlinkat("/etc", t->fd, "out") == 0);
+    CHECK(cap_dir_read(t, CAP_LIT("out/hostname", 12), 100, 0) == NULL && cap_dir_error(t) < 0);
+    CHECK(unlinkat(t->fd, "out", 0) == 0 && unlinkat(t->fd, "sub/inner", 0) == 0 && unlinkat(t->fd, "sub", AT_REMOVEDIR) == 0);
+    for (int i = 0; i < 20; i++) {
+        char name[16];
+        int n = snprintf(name, sizeof name, "f%02d.txt", i);
+        CHECK(cap_dir_remove(t, cap_str_new(name, n)) == 0);
+    }
+    if (ro) cap_host_close(ro);
+    cap_host_close(t);
+}
+
+/* net: TCP and UDP over the IPv6 loopback, through an authority for [::1]:port, against
+   peers this test holds; the byte budget is enforced. */
+static void test_program_paths_net(void) {
+    int lis = socket(AF_INET6, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (lis < 0 && errno == EAFNOSUPPORT) {
+        printf("skip: this kernel has no IPv6 (net host operations not exercised)\n");
+        return;
+    }
+    struct sockaddr_in6 a;
+    memset(&a, 0, sizeof a);
+    a.sin6_family = AF_INET6;
+    a.sin6_addr = in6addr_loopback;
+    socklen_t al = sizeof a;
+    CHECK(lis >= 0 && bind(lis, (struct sockaddr *)&a, sizeof a) == 0 && listen(lis, 4) == 0 &&
+          getsockname(lis, (struct sockaddr *)&a, &al) == 0);
+    if (lis < 0) return;
+    char text[64];
+    int tn = snprintf(text, sizeof text, "[::1]:%u", (unsigned)ntohs(a.sin6_port));
+    CapHost *addr = cap_net_address_text(text, tn);
+    CHECK(addr != NULL);
+    CHECK(cap_net_address_text("[::1]:0", 7) == NULL && cap_net_address_text("[::1]:65536", 11) == NULL &&
+          cap_net_address_text("[fd00:ec2::254]:80", 18) == NULL && cap_net_address_text("::1:80", 6) == NULL);
+    CapHost *auth = cap_host_tcp(addr, 4096, 2, CAP_LIT("loopback", 8));
+    CHECK(auth != NULL && cap_host_tcp(addr, 4096, 2, CAP_LIT("public", 6)) == NULL);
+    CapHost *clock = cap_host_clock();
+    CapHost *d = cap_deadline_after(clock, 5000);
+    CapHost *s = cap_tcp_connect(auth, d);
+    int peer = accept(lis, NULL, NULL);
+    CHECK(peer >= 0 && cap_net_status(s) == 0);
+    char block[3000];
+    memset(block, 'q', sizeof block);
+    CHECK(cap_tcp_send(s, cap_str_new(block, sizeof block), d) == 0);
+    size_t got = 0;
+    char buf[4096];
+    while (got < sizeof block) { ssize_t r = recv(peer, buf, sizeof buf, 0); if (r <= 0) break; got += (size_t)r; }
+    CHECK(got == sizeof block);
+    CHECK(send(peer, "pong", 4, 0) == 4);
+    CapStr *reply = cap_tcp_receive(s, 100, d);
+    CHECK(reply && str_is(reply, "pong", 4));
+    CHECK(cap_tcp_send(s, cap_str_new(block, sizeof block), d) == CAP_HE_LIMIT_EXCEEDED);  /* over the 4096 budget */
+    close(peer);
+    cap_host_close(s);
+    close(lis);
+    /* UDP */
+    int us = socket(AF_INET6, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    memset(&a, 0, sizeof a);
+    a.sin6_family = AF_INET6;
+    a.sin6_addr = in6addr_loopback;
+    al = sizeof a;
+    CHECK(us >= 0 && bind(us, (struct sockaddr *)&a, sizeof a) == 0 && getsockname(us, (struct sockaddr *)&a, &al) == 0);
+    tn = snprintf(text, sizeof text, "[::1]:%u", (unsigned)ntohs(a.sin6_port));
+    CapHost *uauth = cap_host_udp(cap_net_address_text(text, tn), 8192, 1, CAP_LIT("loopback", 8));
+    CapHost *u = cap_udp_open(uauth);
+    CHECK(cap_net_status(u) == 0 && cap_udp_send(u, CAP_LIT("datagram", 8), d) == 0);
+    struct sockaddr_in6 from;
+    socklen_t fl = sizeof from;
+    ssize_t r = recvfrom(us, buf, sizeof buf, 0, (struct sockaddr *)&from, &fl);
+    CHECK(r == 8 && memcmp(buf, "datagram", 8) == 0);
+    CHECK(sendto(us, "back", 4, 0, (struct sockaddr *)&from, fl) == 4);
+    CapStr *back = cap_udp_receive(u, 100, d);
+    CHECK(back && str_is(back, "back", 4));
+    CHECK(cap_udp_open(uauth) && cap_net_status(cap_udp_open(uauth)) == CAP_HE_LIMIT_EXCEEDED);  /* one live */
+    cap_host_close(u);
+    close(us);
+}
+
+/* The display connection (Shroud's Wayland host): bytes both ways over a Unix socket that this
+   test listens on, an announced descriptor received and read, an unannounced one refused. */
+static void test_program_paths_display(void) {
+    char dir[] = "/tmp/capstan-display-XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[200];
+    snprintf(path, sizeof path, "%s/wayland-unit", dir);
+    int lis = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sun_family = AF_UNIX;
+    memcpy(sa.sun_path, path, strlen(path) + 1);
+    CHECK(lis >= 0 && bind(lis, (struct sockaddr *)&sa, sizeof sa) == 0 && listen(lis, 1) == 0);
+    const char *old_dir = getenv("XDG_RUNTIME_DIR"), *old_name = getenv("WAYLAND_DISPLAY");
+    char *keep_dir = old_dir ? strdup(old_dir) : NULL, *keep_name = old_name ? strdup(old_name) : NULL;
+    setenv("XDG_RUNTIME_DIR", dir, 1);
+    setenv("WAYLAND_DISPLAY", "wayland-unit", 1);
+    CapHost *c = cap_host_display();
+    int peer = accept(lis, NULL, NULL);
+    CHECK(c != NULL && peer >= 0);
+    if (c && peer >= 0) {
+        CHECK(cap_display_send(c, CAP_LIT("request", 7), NULL, 1000) == 0);
+        char buf[64];
+        CHECK(recv(peer, buf, sizeof buf, 0) == 7 && memcmp(buf, "request", 7) == 0);
+        /* an announced descriptor: a file of 4096 bytes */
+        char fpath[220];
+        snprintf(fpath, sizeof fpath, "%s/keymap", dir);
+        int f = open(fpath, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        char page[4096];
+        for (int i = 0; i < 4096; i++) page[i] = (char)(i * 13);
+        CHECK(f >= 0 && write(f, page, sizeof page) == (ssize_t)sizeof page);
+        CHECK(cap_display_expect_fd(c) == 0);
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        struct iovec iov = { (void *)"event", 5 };
+        union { char b[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } ctl;
+        memset(&ctl, 0, sizeof ctl);
+        m.msg_iov = &iov; m.msg_iovlen = 1; m.msg_control = ctl.b; m.msg_controllen = sizeof ctl.b;
+        struct cmsghdr *cm = CMSG_FIRSTHDR(&m);
+        cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS; cm->cmsg_len = CMSG_LEN(sizeof(int));
+        memcpy(CMSG_DATA(cm), &f, sizeof f);
+        CHECK(sendmsg(peer, &m, 0) == 5);
+        CapStr *ev = cap_display_receive(c, 64, 1000);
+        CHECK(ev && str_is(ev, "event", 5));
+        CapStr *km = cap_display_read_fd(c, 4096, 1 << 20);
+        CHECK(km && km->len == 4096 && memcmp(km->data, page, 4096) == 0);
+        /* an unannounced descriptor poisons the connection */
+        CHECK(sendmsg(peer, &m, 0) == 5);
+        CHECK(cap_display_receive(c, 64, 1000) == NULL && cap_display_status(c) == CAP_HE_PROTOCOL_VIOLATION);
+        close(f);
+        unlink(fpath);
+        cap_host_close(c);
+    }
+    if (peer >= 0) close(peer);
+    close(lis);
+    unlink(path);
+    rmdir(dir);
+    if (keep_dir) { setenv("XDG_RUNTIME_DIR", keep_dir, 1); free(keep_dir); } else unsetenv("XDG_RUNTIME_DIR");
+    if (keep_name) { setenv("WAYLAND_DISPLAY", keep_name, 1); free(keep_name); } else unsetenv("WAYLAND_DISPLAY");
+}
+#endif
+
+/* Every test runs in this frame, which at -O2 holds the inlined locals of many tests (over 70 KB on
+   arm64 macOS). It is laid over stack that dyld used before main, so its slots start out holding
+   dyld's words, some pointing into memory that mmap later gives the collector again; main clears
+   that stack first (see main). */
+__attribute__((noinline)) static int run_unit_tests(void) {
     cap_gc_init();
     cap_files = unit_files;
+#if defined(__APPLE__)
+    /* The collector scans the main thread's stack only up to the top of main's frame. */
+    volatile char inside = 0;
+    CHECK(cap_gc.main_top != NULL);
+    CHECK((uintptr_t)cap_gc.main_top > (uintptr_t)&inside);
+    CHECK((uintptr_t)cap_gc.main_top <= (uintptr_t)cap_gc.stack_top);
+#endif
+    test_gc_large_secret_mapping();
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
     test_siphash_residue();
     test_list_growth_clears_old_storage();
     test_collector_clears_freed_blocks();
+#if defined(__linux__)
+    test_cmsg_next();
+#endif
     test_validators();
     test_escapers();
     test_escape_log();
@@ -2676,6 +3223,8 @@ int main(void) {
     test_secret_eq();
     test_files();
     test_bitwise();
+    test_blist_pop_and_unreachable();
+    test_net_errno_and_list_limit();
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
@@ -2706,9 +3255,32 @@ int main(void) {
     test_secret_env_equals_name();
     test_secret_wipe();
     test_gc_secret_free_slots();
-    test_gc_large_secret_mapping();
     test_gc_generational();
     test_gc_generational_policy();
+    test_program_paths_collections();
+    test_program_paths_io();
+    test_program_paths_gc_churn();
+    test_gc_quarantine();
+    test_gc_quarantine_stress();
+#if defined(__linux__)
+    test_program_paths_fs();
+    test_program_paths_net();
+    test_program_paths_display();
+#endif
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
+}
+
+/* Zero the stack below main before run_unit_tests' frame is laid over it, so that its slots hold
+   no word from before main that the collector would take for a reference. */
+__attribute__((noinline)) static void clear_stack_below_main(void) {
+    volatile unsigned char below[256 * 1024];
+    for (size_t i = 0; i < sizeof below; i++) below[i] = 0;
+}
+
+int main(void) {
+    clear_stack_below_main();
+    /* Not a tail call: main stays on the stack, under dyld's start, for the collector to find. */
+    volatile int status = run_unit_tests();
+    return status;
 }

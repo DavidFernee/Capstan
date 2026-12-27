@@ -1,0 +1,78 @@
+// Keel netball: laws. An umpire who is told what happened and says what it means, from World Netball's Rules of 2024.
+//
+//   Umpire u=umpire();   u.starts_quarter();   u.whistle(ms);   int c=u.caught(who,x,z,foot,ms);   if(c!=PLAY_ON_){println(u.said());}
+//
+// Whoever plays says what somebody did; nobody says what it was worth. An infringement stops play and sets `next`: how it begins again, where and for
+// whom. A player is numbered by team and bib: who_(team,pos). Places are court.cap's, mm, z towards team 0's goal.
+export const int PLAY_ON_=0;export const int STEPPING=1;export const int HELD_BALL=2;export const int REPLAYED=3;export const int SHORT_PASS=4;export const int OVER_A_THIRD=5;export const int OFFSIDE=6;export const int OUT_OF_COURT=7;export const int OBSTRUCTION=8;export const int CONTACT=9;export const int BROKE_EARLY=10;export const int CENTRE_WRONG=11;export const int GOAL_SCORED=12;export const int TIME_UP=13;export const int NO_SHOT=14;export const int CALLS=15;
+export const int CENTRE_PASS=0;export const int FREE_PASS=1;export const int PENALTY_PASS=2;export const int THROW_IN=3;
+export const int LEFT_FOOT=0;export const int RIGHT_FOOT=1;export const int BOTH_AT_ONCE=2;export const int NO_FOOT=3;
+export const int HOLDS_FOR=3000;export const int QUARTER_MS=900000;export const int OBSTRUCTS_AT=900;                    // ms; ms; mm from the landing foot to the nearer foot of whoever defends
+const int ROOM_BETWEEN=400;                                                                                        // mm between the hands of thrower and receiver: rule 12 asks for room for an opponent and gives no figure, so this is ours
+export int who_(int team,int pos){return team*SEVEN+pos;}
+export int team_of(int who){return who/SEVEN;}
+export int pos_of(int who){return who%SEVEN;}
+export string call_name(int c){if(c==STEPPING){return "stepping";}if(c==HELD_BALL){return "held ball";}if(c==REPLAYED){return "replayed ball";}if(c==SHORT_PASS){return "short pass";}if(c==OVER_A_THIRD){return "over a third";}if(c==OFFSIDE){return "offside";}if(c==OUT_OF_COURT){return "out of court";}if(c==OBSTRUCTION){return "obstruction";}if(c==CONTACT){return "contact";}if(c==BROKE_EARLY){return "breaking";}if(c==CENTRE_WRONG){return "centre pass not taken in the centre third";}if(c==GOAL_SCORED){return "goal";}if(c==TIME_UP){return "time";}if(c==NO_SHOT){return "a shot that may not be taken";}return "play on";}
+export string restart_name(int k){if(k==CENTRE_PASS){return "centre pass";}if(k==FREE_PASS){return "free pass";}if(k==PENALTY_PASS){return "penalty pass";}return "throw-in";}
+// How play begins again. beside: who must stand out of it, next to the taker, until the ball has gone, or -1; for a penalty in the circle the shooters may shoot.
+export struct Restart { int kind;int team;int x;int z;int beside; }
+export struct Umpire { List<int> score;int quarter;int left;int first;                 // left: ms of the quarter to go; first: whose centre pass is next
+    bool live;Restart next;int last_call;int last_by;List<int> calls;List<int> passes_;  // calls: how many of each, by team; passes_: how many centre passes each has had
+    int holder;int since;int landing;bool lifted;int moved;                // who has the ball, and since when; the landing foot, if there is one yet; whether it has left the floor; and which foot moved first of two that came down together
+    int thrower;int from_x;int from_z;int from_third;bool a_shot;bool touched_since;int last_touch;bool from_centre;int kind_taken;
+    // ---- beginning
+    void starts_quarter(){self.quarter+=1;self.left=QUARTER_MS;self.live=false;self.holder=-1;self.thrower=-1;self.next=new Restart{kind:CENTRE_PASS,team:self.first,x:0,z:0,beside:-1};}
+    // Whoever takes it has it in her hands and her foot where it must be. Rule 10: three seconds from then.
+    int takes(int who,int x,int z,int ms){Restart r=self.next;if(self.live||team_of(who)!=r.team||who==r.beside){return NO_SHOT;}if(r.kind==CENTRE_PASS){if(pos_of(who)!=CENTRE_||!in_centre_circle(x,z)){return NO_SHOT;}self.passes_[r.team]=self.passes_[r.team]+1;}else{if(r.kind!=THROW_IN&&!may_be_at(pos_of(who),x,z*way_up(r.team))){return NO_SHOT;}}
+        self.live=true;self.holder=who;self.since=ms;self.landing=NO_FOOT;self.lifted=false;self.moved=NO_FOOT;self.kind_taken=r.kind;self.from_centre=false;self.thrower=-1;self.last_touch=who;return PLAY_ON_;}
+    // ---- the ball
+    int caught(int who,int x,int z,int foot,int ms){if(!self.live){return PLAY_ON_;}int c=self.arrives_(who,x,z);if(c!=PLAY_ON_){return c;}
+        self.holder=who;self.since=ms;self.landing=foot;self.lifted=false;self.moved=NO_FOOT;self.kind_taken=-1;self.last_touch=who;self.a_shot=false;return PLAY_ON_;}
+    // She caught it in the air: this is the foot that comes down first, or both.
+    int lands(int who,int foot,int x,int z){if(!self.live||who!=self.holder||self.landing!=NO_FOOT){return PLAY_ON_;}self.landing=foot;if(!on_the_court(x,z)){return self.out_(x,z,1-team_of(who));}return PLAY_ON_;}
+    // A hand to it that does not hold it.
+    int touched(int who,int x,int z,int ms){if(!self.live){return PLAY_ON_;}int c=self.arrives_(who,x,z);if(c!=PLAY_ON_){return c;}self.last_touch=who;self.touched_since=true;self.from_centre=false;self.from_third=third_of(z);self.from_z=z;self.from_x=x;return PLAY_ON_;}
+    int arrives_(int who,int x,int z){
+        if(who==self.thrower&&!self.touched_since){return self.free_(REPLAYED,who,x,z);}
+        if(self.thrower>=0&&!self.touched_since){int dx=x-self.from_x;int dz=z-self.from_z;if(team_of(who)==team_of(self.thrower)&&!self.a_shot&&dx*dx+dz*dz<ROOM_BETWEEN*ROOM_BETWEEN){return self.free_(SHORT_PASS,self.thrower,x,z);}}
+        if(self.thrower>=0&&self.from_centre&&team_of(who)==team_of(self.thrower)&&m_abs(z)>THIRD_LINE){int e=1;if(z<0){e=-1;}return self.free_(CENTRE_WRONG,self.thrower,x,e*THIRD_LINE);}
+        if(self.thrower>=0&&m_abs(third_of(z)-self.from_third)>1){int e=third_of(z);return self.free_(OVER_A_THIRD,self.thrower,x,e*THIRD_LINE);}
+        return PLAY_ON_;}
+    int released(int who,int x,int z,bool shot,int ms){if(!self.live||who!=self.holder){return PLAY_ON_;}if(ms-self.since>HOLDS_FOR){return self.free_(HELD_BALL,who,x,z);}
+        int pos=pos_of(who);int far=z*way_up(team_of(who));if(shot&&(pos>GOAL_ATTACK||!in_circle(x,far)||(self.kind_taken==FREE_PASS||self.kind_taken==THROW_IN))){return self.free_(NO_SHOT,who,x,z);}
+        self.from_centre=self.kind_taken==CENTRE_PASS;self.thrower=who;self.holder=-1;self.from_x=x;self.from_z=z;self.from_third=third_of(z);self.a_shot=shot;self.touched_since=false;self.last_touch=who;return PLAY_ON_;}
+    // Off the post or ring: rule 11 lets the shooter have it again.
+    void off_the_post(){self.touched_since=true;}
+    int comes_down(int x,int z){if(!self.live||self.holder>=0){return PLAY_ON_;}if(on_the_court(x,z)){return PLAY_ON_;}return self.out_(x,z,1-team_of(self.last_touch));}
+    int through_ring(int end){if(!self.live||!self.a_shot||self.thrower<0){return PLAY_ON_;}int t=team_of(self.thrower);if(way_up(t)!=end){return PLAY_ON_;}self.score[t]=self.score[t]+1;self.live=false;self.holder=-1;self.first=1-self.first;self.next=new Restart{kind:CENTRE_PASS,team:self.first,x:0,z:0,beside:-1};self.a_shot=false;return self.call_(GOAL_SCORED,self.thrower);}
+    // ---- feet
+    // A foot of whoever has the ball leaves the floor, or comes to it. Rule 13: the one she landed on may be lifted, and the ball must be gone before it is down again.
+    int foot_up(int who,int foot){if(!self.live||who!=self.holder){return PLAY_ON_;}if(self.landing==BOTH_AT_ONCE&&self.moved==NO_FOOT){self.moved=foot;self.landing=1-foot;return PLAY_ON_;}if(foot==self.landing){self.lifted=true;}return PLAY_ON_;}
+    int foot_down(int who,int foot,int x,int z){if(!self.live||who!=self.holder){return PLAY_ON_;}if(!on_the_court(x,z)&&self.kind_taken!=THROW_IN){return self.out_(x,z,1-team_of(who));}if(foot==self.landing&&self.lifted){return self.free_(STEPPING,who,x,z);}return PLAY_ON_;}
+    // The landing foot dragged or slid over the floor while it should be still; or both in the air after a landing, which is a hop.
+    int dragged(int who,int mm,int x,int z){if(self.live&&who==self.holder&&mm>100){return self.free_(STEPPING,who,x,z);}return PLAY_ON_;}
+    // ---- people
+    int stands_at(int who,int x,int z){int far=z*way_up(team_of(who));if(!self.live&&!(self.next.kind==CENTRE_PASS)){return PLAY_ON_;}if(may_be_at(pos_of(who),x,far)||(self.holder==who&&self.kind_taken==THROW_IN)||!on_the_court(x,z)){return PLAY_ON_;}return self.free_(OFFSIDE,who,x,z);}
+    // Rule 8: until the whistle nobody but the two centres is in the centre third.
+    int before_whistle(int who,int x,int z){if(pos_of(who)==CENTRE_||m_abs(z)>THIRD_LINE-NB_LINE||!on_the_court(x,z)){return PLAY_ON_;}return self.free_(BROKE_EARLY,who,x,z);}
+    // Somebody defends whoever has the ball, `away` mm from her landing foot. Nearer than 0.9 m she may be there, but not with an arm out.
+    int defends(int who,int away,bool arms_out,int x,int z){if(!self.live||self.holder<0||team_of(who)==team_of(self.holder)||!arms_out||away>=OBSTRUCTS_AT){return PLAY_ON_;}return self.penalty_(OBSTRUCTION,who,x,z);}
+    int bumps(int who,int x,int z){if(!self.live){return PLAY_ON_;}return self.penalty_(CONTACT,who,x,z);}
+    // ---- the clock
+    void runs(int ms){self.left-=ms;}
+    int too_long(int ms,int x,int z){if(self.live&&self.holder>=0&&ms-self.since>HOLDS_FOR){return self.free_(HELD_BALL,self.holder,x,z);}return PLAY_ON_;}
+    // The quarter is over, but for a penalty already given to a shooter in the circle, or a shot in the air.
+    bool over(){if(self.left>0){return false;}if(self.live&&self.a_shot&&self.holder<0){return false;}Restart r=self.next;return !(!self.live&&r.kind==PENALTY_PASS&&in_circle(r.x,r.z*way_up(r.team)));}
+    // Who has the first centre pass next: it goes by turns, whoever scored; one not yet released when the whistle went is had again.
+    void ends_quarter(){if(self.live&&self.holder>=0&&self.kind_taken==CENTRE_PASS){self.passes_[team_of(self.holder)]=self.passes_[team_of(self.holder)]-1;}else if(!(!self.live&&self.next.kind==CENTRE_PASS)){self.first=1-self.first;}self.live=false;self.holder=-1;self.last_call=TIME_UP;}
+    // ---- what is given
+    int call_(int c,int by){self.last_call=c;self.last_by=by;int k=team_of(by)*CALLS+c;self.calls[k]=self.calls[k]+1;return c;}
+    int free_(int c,int by,int x,int z){return self.stops_(c,by,FREE_PASS,x,z,-1);}
+    int penalty_(int c,int by,int x,int z){return self.stops_(c,by,PENALTY_PASS,x,z,by);}
+    int stops_(int c,int by,int kind,int x,int z,int beside){int t=1-team_of(by);self.live=false;self.holder=-1;x=m_clamp(x,-NET_WIDE/2+100,NET_WIDE/2-100);z=m_clamp(z,-NET_LONG/2+100,NET_LONG/2-100);self.next=new Restart{kind:kind,team:t,x:x,z:z,beside:beside};return self.call_(c,by);}
+    // Thrown in from where it crossed, which is as near as makes no matter to where it came down.
+    int out_(int x,int z,int team){self.live=false;self.holder=-1;int by=self.last_touch;x=m_clamp(x,-NET_WIDE/2-150,NET_WIDE/2+150);z=m_clamp(z,-NET_LONG/2-150,NET_LONG/2+150);self.next=new Restart{kind:THROW_IN,team:team,x:x,z:z,beside:-1};return self.call_(OUT_OF_COURT,by);}
+    int called(int team,int c){return self.calls[team*CALLS+c];}
+    string said(){string s=$"{call_name(self.last_call)}: {position_name(pos_of(self.last_by))}, team {team_of(self.last_by)+1}";if(self.last_call==GOAL_SCORED){return s+$"; {self.score[0]} to {self.score[1]}";}return s+$"; {restart_name(self.next.kind)} to team {self.next.team+1}";}
+}
+export Umpire umpire(){return new Umpire{score:new List<int>(2,0),quarter:0,left:0,first:0,live:false,next:new Restart{kind:CENTRE_PASS,team:0,x:0,z:0,beside:-1},last_call:PLAY_ON_,last_by:0,calls:new List<int>(2*CALLS,0),passes_:new List<int>(2,0),holder:-1,since:0,landing:NO_FOOT,lifted:false,moved:NO_FOOT,thrower:-1,from_x:0,from_z:0,from_third:0,a_shot:false,touched_since:false,last_touch:0,from_centre:false,kind_taken:-1};}

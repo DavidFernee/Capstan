@@ -1,0 +1,25 @@
+// The ball, the ring and the net held to the rules and to sums done by hand.      goal_checks ball|ring|throws
+struct Tally_ { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+int mm(int a){return q_to(a,1000);}
+P3 mm3(int x,int y,int z){return p3(qn(x,1000),qn(y,1000),qn(z,1000));}
+void a_ball_(Tally_ t){Ball b=netball();int round_mm=mm(q_mul(b.round_,qn(628318,100000)));t.that(round_mm>=690&&round_mm<=710&&mm(b.mass)>=400&&mm(b.mass)<=450,$"the ball is {round_mm} mm round and weighs {mm(b.mass)} g; rule 1 allows 690 to 710 and 400 to 450");
+    b.put(p3(0,qn(1800,1000)+b.round_,0));int top=0;while(b.bounces==0||b.down||b.speed.y>0){b.live(boards());top=b.at_.y-b.round_;}t.that(mm(top)>1000&&mm(top)<1120,$"let fall from 1800 mm on to boards it comes back to {mm(top)}");
+    Post_ g=goalpost(0);t.that(mm(g.ring.y+qn(75,10000))==3050&&mm(g.ring.z)==15250-435,$"the ring's top is {mm(g.ring.y+qn(75,10000))} mm up and its middle {15250-mm(g.ring.z)} mm in from the goal line");}
+// Dropped or thrown at the ring from all over: the score must agree with where the ball went, nothing may go through steel, and energy may never rise.
+void ring_(Tally_ t){Post_ g=goalpost(0);int in_=0;int off=0;int deepest=0;int rose=0;int wrong=0;int n=0;int rim_in=0;
+    for(int k=0;k<150;k+=1){Ball b=netball();g.ready();P3 from_=mm3(dice(k,1)*5000/1023-2500,1500+dice(k,2)*900/1023,14815-600-dice(k,3)*3200/1023);P3 v=shot_at(b,from_,g,52+dice(k,4)*18/1023,p3(0,0,0));int s=960+dice(k,5)*80/1023;b.put(from_);b.going(p3(v.x*s/1000,v.y*s/1000,v.z*s/1000));int e=ball_energy(b);bool through=false;bool above=false;n+=1;
+        for(int i=0;i<2000;i+=1){on_court_with(b,g);int now=ball_energy(b);if(!g.touching&&!b.down&&g.side==0){rose=q_max(rose,now-e);e=q_min(e,now);}
+            Closest_ q=g.to_ring(b.at_);deepest=q_max(deepest,b.round_+q.thick-far_of(v_sub(b.at_,q.at_)));q=g.to_post(b.at_);deepest=q_max(deepest,b.round_-far_of(v_sub(b.at_,q.at_)));q=g.to_bar(b.at_);deepest=q_max(deepest,b.round_+q.thick-far_of(v_sub(b.at_,q.at_)));
+            // Judged again by eye, from places alone.
+            int l=far_of(p3(b.at_.x-g.ring.x,0,b.at_.z-g.ring.z));if(b.at_.y>g.ring.y){above=true;}else{if(above&&l>=qn(190,1000)){above=false;}if(above&&b.at_.y<g.ring.y-b.round_-qn(8,1000)){through=true;}}}
+        if(through!=g.scored){wrong+=1;}if(g.scored){in_+=1;if(g.touches>0){rim_in+=1;}}else{off+=1;}}
+    t.that(wrong==0,$"{n} shots up to 4 per cent too hard or too soft: {in_} in, {rim_in} of them off the ring first, {off} out, and {wrong} judged otherwise from places alone");t.that(in_>20&&off>40&&rim_in>10,"some of each happen");
+    t.that(mm(deepest)<60,$"the ball is never pressed more than {mm(deepest)} mm against steel or padding, half of its own {mm(netball().round_)}");t.that(rose<qn(3,1000),$"between touches its energy never rises by more than {q_to(rose,1000000)} microjoules");
+    Ball b=netball();g.ready();b.put(p3(g.ring.x,g.ring.y+qn(40,100),g.ring.z));b.going(p3(0,0,0));while(!g.scored&&b.bounces==0){on_court_with(b,g);}t.that(g.scored&&g.touches==0,"let fall through the middle it is a goal and touches nothing");
+    b=netball();g.ready();b.put(p3(g.ring.x,qn(24,10),g.ring.z));b.going(p3(0,qn(55,10),0));int top=0;for(int i=0;i<900;i+=1){on_court_with(b,g);top=q_max(top,b.at_.y);}t.that(!g.scored||top>g.ring.y+b.round_,"up through it from below is no goal by itself");}
+void throws_(Tally_ t){Ball b=netball();P3 a=mm3(0,1350,0);int worst=0;for(int d=2;d<=11;d+=3){for(int ms=400;ms<=1000;ms+=300){P3 to=mm3(500,1700,d*1000);P3 v=throw_to(b,a,to,ms,p3(0,0,0));Ball f=netball();f.put(a);f.going(v);for(int i=0;i<ms;i+=1){f.live(boards());}worst=q_max(worst,far_of(v_sub(f.at_,to)));}}
+    t.that(mm(worst)<=4,$"passes of 2 to 11 m in 0.4 to 1 s arrive within {mm(worst)} mm of where they were sent");
+    for(int d=3;d<=5;d+=1){Bounce_ r=bounce_to(b,mm3(0,1100,0),mm3(0,900,d*1000),qn(d*2+3,1),p3(0,0,0));t.that(r.found,$"a bounce pass of {d} m at {d*2+3} m/s: {r.ms} ms, sent down at {-mm(r.going.y)} mm/s");}
+    Post_ g=goalpost(0);for(int d=1;d<=4;d+=1){P3 from_=p3(0,qn(2230,1000),g.ring.z-q_int(d));int up=steep_for(from_,g);P3 v=shot_at(b,from_,g,up,p3(0,0,0));Ball f=netball();g.ready();f.put(from_);f.going(v);int top=0;int ms=0;while(!g.scored&&ms<3000){on_court_with(f,g);top=q_max(top,f.at_.y);ms+=1;}
+        t.that(g.scored&&g.touches==0,$"a shot from {d} m, let go at 2230 mm and {up} degrees, needs {mm(far_of(v))} mm/s, rises to {mm(top)} and is through in {ms} ms");}}
+int main(){List<Tainted> l=args(1,8,16);Tally_ t=new Tally_{good:0,bad:0};if(l.len()!=1){return 2;}if(l[0]=="ball"){a_ball_(t);}if(l[0]=="ring"){ring_(t);}if(l[0]=="throws"){throws_(t);}println($"{t.good} passed, {t.bad} failed");if(t.bad>0||t.good==0){return 1;}return 0;}

@@ -105,7 +105,7 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
     void touch_(Pad_ p,Held_ t,int which){
         if(let f=t.free){self.touch_ball_(p,t,f);return;}
         Seat_ s=self.l.at_[p.piece];P3 a=s.put(p.a);P3 b=s.put(p.b);
-        if(t.kind==A_BAR){P3 c=t.now(t.a);P3 d=t.now(t.b);if(t.carried){c=self.l.at_[0].put(c);d=self.l.at_[0].put(d);}int gone=p.r+t.r;int two=-1;if(t.carried){two=0;if(p.piece==0){return;}}if(apart_(a,b,c,d,gone)){return;}Near_ w=nearest_(a,b,c,d);P3 g=v_sub(w.p,w.q);int l=v_len(g);int deep=gone-l;if(deep<=0||l==0){return;}
+        if(t.kind==A_BAR){P3 c=t.now(t.a);P3 d=t.now(t.b);if(t.carried){c=self.l.at_[0].put(c);d=self.l.at_[0].put(d);}int gone=p.r+t.r;int two=-1;if(t.carried){two=0;if(p.piece==0){return;}}if(boxes_apart_(a,b,c,d,gone)){return;}Near_ w=nearest_(a,b,c,d);P3 g=v_sub(w.p,w.q);int l=v_len(g);int deep=gone-l;if(deep<=0||l==0){return;}
             P3 out=p3(q_div(g.x,l),q_div(g.y,l),q_div(g.z,l));
             // A finger lying along a bar touches at both ends of the shared stretch; one across it, once.
             self.press_(v_on(w.p,out,-p.r+deep/2),p.piece,two,out,deep,t,Q_ONE);
@@ -114,7 +114,7 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
         P3 m=t.now(t.a);for(int i=0;i<2;i+=1){P3 x=a;if(i==1){x=b;}int bit=1<<(which+i);bool was=(t.on&bit)!=0;t.on=t.on&~bit;P3 g=v_sub(x,m);int deep=p.r-v_dot(g,t.out);if(deep<=0){t.below=t.below&~bit;continue;}bool beneath=(t.below&bit)!=0;t.below=t.below|bit;if(deep>mm_(60)||(!was&&(beneath||deep>mm_(25)))){continue;}         // it must come on to a top from above: what slides in from the side is beside it, and what rises is beneath it
             if(q_abs(v_dot(g,t.b))>t.half_a||q_abs(v_dot(g,t.across_))>t.half_b){continue;}t.on=t.on|bit;self.press_(v_on(x,t.out,-p.r+deep/2),p.piece,-1,t.out,deep,t,Q_ONE);}}
     // Fingers against the palm, the thumb and each other.
-    void touch_self(){List<Pad_> p=self.b.pads;int n=p.len();for(int i=0;i<n;i+=1){for(int j=0;j<i;j+=1){int x=p[i].piece;int y=p[j].piece;if(!may_meet(x,y)){continue;}Seat_ s=self.l.at_[x];Seat_ t=self.l.at_[y];P3 a=s.put(p[i].a);P3 b=s.put(p[i].b);P3 c=t.put(p[j].a);P3 d=t.put(p[j].b);int gone=(p[i].r+p[j].r)*92/100;if(apart_(a,b,c,d,gone)){continue;}
+    void touch_self(){List<Pad_> p=self.b.pads;int n=p.len();for(int i=0;i<n;i+=1){for(int j=0;j<i;j+=1){int x=p[i].piece;int y=p[j].piece;if(!may_meet(x,y)){continue;}Seat_ s=self.l.at_[x];Seat_ t=self.l.at_[y];P3 a=s.put(p[i].a);P3 b=s.put(p[i].b);P3 c=t.put(p[j].a);P3 d=t.put(p[j].b);int gone=(p[i].r+p[j].r)*92/100;if(boxes_apart_(a,b,c,d,gone)){continue;}
         Near_ w=nearest_(a,b,c,d);P3 g=v_sub(w.p,w.q);int l=v_len(g);int deep=gone-l;if(deep<=0||l==0){continue;}P3 out=v_unit(g);self.press_(v_on(w.p,out,-p[i].r),x,y,out,deep,none,Q_ONE);}}}
     // One touch: `out` points from what is touched to the piece; the flesh gives way more stiffly the deeper it is pressed.
     void press_(P3 at_,int one,int two,P3 out,int deep,Held_? t,int share){
@@ -137,7 +137,7 @@ int drag_(int j){if(j<2){return qn(50,1000);}if(j<4){return qn(8,1000);}if(j<6){
 export int least_(int j){if(j==0){return deg_(-70);}if(j==1){return deg_(-35);}if(j==THUMB_SWING){return deg_(-34);}if(j==THUMB_LIFT){return deg_(-15);}if(j==THUMB_MID){return deg_(-5);}if(j==THUMB_END){return deg_(-15);}int k=(j-6)%4;if(k==0){return deg_(-25);}if(k==1){if(j==spread(LITTLE)){return deg_(-40);}return deg_(-20);}if(k==2){return 0;}return deg_(-5);}
 export int greatest_(int j){if(j==0){return deg_(75);}if(j==1){return deg_(20);}if(j==THUMB_SWING){return deg_(50);}if(j==THUMB_LIFT){return deg_(50);}if(j==THUMB_MID){return deg_(55);}if(j==THUMB_END){return deg_(80);}int k=(j-6)%4;if(k==0){return deg_(90);}if(k==1){return deg_(20);}if(k==2){return deg_(101);}return deg_(84);}
 export struct Near_ { P3 p;P3 q; }
-bool apart_(P3 a,P3 b,P3 c,P3 d,int r){return q_min(a.x,b.x)-r>q_max(c.x,d.x)||q_max(a.x,b.x)+r<q_min(c.x,d.x)||q_min(a.y,b.y)-r>q_max(c.y,d.y)||q_max(a.y,b.y)+r<q_min(c.y,d.y)||q_min(a.z,b.z)-r>q_max(c.z,d.z)||q_max(a.z,b.z)+r<q_min(c.z,d.z);}
+bool boxes_apart_(P3 a,P3 b,P3 c,P3 d,int r){return q_min(a.x,b.x)-r>q_max(c.x,d.x)||q_max(a.x,b.x)+r<q_min(c.x,d.x)||q_min(a.y,b.y)-r>q_max(c.y,d.y)||q_max(a.y,b.y)+r<q_min(c.y,d.y)||q_min(a.z,b.z)-r>q_max(c.z,d.z)||q_max(a.z,b.z)+r<q_min(c.z,d.z);}
 // The nearest places on two straight lines with ends.
 export Near_ nearest_(P3 a,P3 b,P3 c,P3 d){P3 u=v_sub(b,a);P3 w=v_sub(d,c);P3 r=v_sub(a,c);int uu=v_dot(u,u);int ww=v_dot(w,w);int uw=v_dot(u,w);int ur=v_dot(u,r);int wr=v_dot(w,r);int s=0;int t=0;int tiny=30;
     if(uu<=tiny&&ww<=tiny){return new Near_{p:a,q:c};}

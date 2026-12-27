@@ -5,7 +5,7 @@
 # Says so, and goes on, if the people here are out of date: whatever is made is then not to be shown as the newest.
 [ -n "${CI:-}" ] || old_=$(research/keel/keel current 2>/dev/null) || case "$old_" in "OUT OF DATE"*) echo "$old_" >&2;; esac
 in_native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$made_" "$@"; }
-through_c_() { build/capstanc build --release -o "$made_.c" "$@" && cc -O3 -std=gnu11 -w -Iruntime "$made_.c" -o "$made_" -lm; }
+through_c_() { build/capstanc build --release -o "$made_.c" "$@" && tools/capstan-cc -O3 -std=gnu11 -w -Iruntime "$made_.c" -o "$made_" -lm; }
 made() {
     made_=$1; shift; rm -f "$made_"
     if [ -n "${ONLY_C:-}" ]; then first_=through_c_; else first_=in_native_; fi

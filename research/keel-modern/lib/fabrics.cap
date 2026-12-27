@@ -15,10 +15,13 @@ Where_ where_is_(Strip_ c,Stock_ s,int gx,int gy,int gz){
     int n=c.number;int sleeve=n%1000;n=n/1000;int hem=(n%2000-1000)*A_MM;n=n/2000;int sy=(n%1000)*A_MM;int sx=n/1000*A_MM;int x=m_abs(gx);
     if(sy==0){if(gy<-20*A_MM&&c.cloth!=PRINTED&&c.style<100){int cx=sx+(-gy)/6;return new Where_{piece:2,u:arc_(x-cx,gz,72*A_MM),v:gy,front:gz>0,left_:x-cx,low:gy-hem,out:9999};}return new Where_{piece:0,u:arc_(gx,gz,165*A_MM),v:gy,front:gz>0,left_:gx,low:gy-hem,out:9999};}
     int along=((x-sx)*4-(gy-sy)*3)/5;int off=((x-sx)*3+(gy-sy)*4)/5;
-    if(sleeve>0&&along>30*A_MM&&off> -(118*A_MM+m_max(along-100*A_MM,0)*45/100)&&x>sx-6*A_MM){return new Where_{piece:1,u:arc_(off,gz,62*A_MM),v:-along,front:gz>0,left_:off,low:sleeve*A_MM-along,out:9999};}
+    // No further out than the sleeve is long: the sides of a wide skirt lie out there as well, and followed the hands.
+    if(sleeve>0&&along>30*A_MM&&along<(sleeve+40)*A_MM&&off> -(78*A_MM+m_max(along-70*A_MM,0)*60/100)&&x>sx-6*A_MM){return new Where_{piece:1,u:arc_(off,gz,62*A_MM),v:-along,front:gz>0,left_:off,low:sleeve*A_MM-along,out:9999};}
     // Up on the shoulders it lies flat: there the pattern runs straight across and on over the top, and front and back meet in a line along the shoulder.
     int round=arc_(gx,gz,165*A_MM);int up=gently_(gy,sy-90*A_MM,sy-20*A_MM);int flat=gx;if(gz<0){flat=518*A_MM-x;if(gx<0){flat=-flat;}}
-    return new Where_{piece:0,u:round+(flat-round)*up/1024,v:gy-sy+(95*A_MM-m_abs(gz))*up/1024,front:gz>0,left_:gx,low:gy-hem,out:9999};}
+    return new Where_{piece:0,u:round+(flat-round)*up/1024,v:gy-sy+m_max(95*A_MM-m_abs(gz),0)*up/1024,front:gz>0,left_:gx,low:gy-hem,out:9999};}
+// Below the arm and beside the chest, where a sleeve is set in. The cloth there is out of sight until an arm goes up, and is then drawn out to twice its length and more: a print is left off it, or its flowers would be streaks.
+bool under_an_arm_(Strip_ c,Stock_ s,int gx,int gy){if(s.extra>=1000||c.number<=0||c.number%1000==0){return false;}int n=c.number/2000000;int sy=(n%1000)*A_MM;if(sy==0){return false;}int x=m_abs(gx)-n/1000*A_MM;int y=gy-sy;int along=(x*4-y*3)/5;int off=(x*3+y*4)/5;return x> -22*A_MM&&along>10*A_MM&&along<230*A_MM&&off< -48*A_MM&&off> -200*A_MM;}
 // Which piece a place is on: 0 the body, 1 a sleeve, 2 a leg, 3 a collar, band or cuff, 4 the scarf, 5 a hat.
 export int piece_at(Strip_ c,Stock_ s,int gx,int gy,int gz){return where_is_(c,s,gx,gy,gz).piece;}
 int mottle_(int u,int v,int cell){return soft(u+8000000,v+8000000,cell)-512;}
@@ -35,7 +38,7 @@ export void fabric_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,
     else if(c.cloth==DENIM){denim_(p,k,c,s,w,trim,close,u,v);}
     else if(c.cloth==CORD){int q=u%(4*A_MM);int h=m_abs(q-2*A_MM);all_by_(k,1090-h*300/(2*A_MM)+mottle_(w.u,w.v/6,300)*160/512);k.sheen=3000;k.rough=900;seams_(p,k,c,s,w,close,c.a);}
     else if(c.cloth==FLANNEL){flannel_(p,k,c,w,close,u,v);seams_(p,k,c,s,w,close,c.a);}
-    else if(c.cloth==PRINTED){printed_(p,k,c,w,u,v);k.sheen=500;k.rough=780;k.shine=420;}
+    else if(c.cloth==PRINTED){if(under_an_arm_(c,s,gx,gy)){all_by_(k,1000+mottle_(w.u,w.v,1500)*40/512);}else{printed_(p,k,c,w,u,v);}k.sheen=500;k.rough=780;k.shine=420;}
     else if(c.cloth==QUILTED){if(c.style==1&&((w.piece==0&&w.v>-190*A_MM)||(w.piece==1&&w.v>-60*A_MM)||w.piece==3)){p.rgb(k,c.b);}k.rough=430;k.shine=640;k.sheen=0;k.bump=130;k.through=20;int d=w.v+8000*TUCK;int t=m_min(d%TUCK,TUCK-d%TUCK);if(w.piece<2){all_by_(k,1000-m_max(5*A_MM-t,0)*380/(5*A_MM));if(t<9){all_by_(k,600);}int pull=mottle_(w.u*3,w.v/2,9*A_MM)*m_max(26*A_MM-t,0)/(26*A_MM);all_by_(k,1000+pull*170/512);}seams_(p,k,c,s,w,close,c.a);}
     else if(c.cloth==WOOLLEN){int d=mottle_(w.u*2,w.v*2,70)*110/512+mottle_(w.u,w.v,900)*50/512;if(c.style==1){int q=(u/(11*A_MM))%2;int z=(v+(1-2*q)*(u%(11*A_MM))+4000*A_MM)%(5*A_MM);ink_(p,k,c.b,edge_on_(m_abs(z-5*A_MM/2)-A_MM*5/4)*45/100);}if(c.style==2){if(u%(64*A_MM)<A_MM||v%(76*A_MM)<A_MM){ink_(p,k,c.b,600);}}all_by_(k,1000+d);k.sheen=2200;k.rough=920;k.shine=200;k.bump=300;seams_(p,k,c,s,w,close,c.a);}
     else{drill_(p,k,c,s,w,trim,close,u,v);}
@@ -54,11 +57,11 @@ void ribbed_(Look_ k,int u,int wide){int q=m_abs(u%wide-wide/2);all_by_(k,700+q*
 void jersey_(Paints p,Look_ k,Strip_ c,Where_ w,bool trim,bool close,int u,int v){int x=w.left_/A_MM;int y=w.v/A_MM;int i=c.style;bool body=w.piece==0;
     if(i==1){bool on=!body||y<-85;int z=(8000*22*A_MM+w.v)%(22*A_MM);if(on&&!trim){ink_(p,k,c.b,edge_on_(z-14*A_MM)*edge_on_(22*A_MM-z)/1000);}}
     if(i==2){if(w.piece==1||(body&&y>-170&&m_abs(x)>74-y*45/100)||trim){p.rgb(k,c.b);}}
-    if(i==3&&body&&w.front){sun_(p,k,c,x,y+215);}
+    if(i==3&&body&&w.front){sun_(p,k,c,x,y+165);}
     if(i==4){int dx=x-20;int dy=y+230;if(!body){dx=w.u/A_MM/2;dy=y;}int r=whole_root_(dx*dx+dy*dy);int turn=arc_(dx*A_MM,dy*A_MM,1000);int z=(turn*5/2/6+r*11+mottle_(u/2,v/2,1600)*5/4+100000)%1000;int q=m_abs(z-500)*2;ink_(p,k,c.b,m_clamp((q-300)*22/10,0,1000));int q2=(z+640)%1000;ink_(p,k,c.c,m_clamp(900-m_abs(q2-500)*4,0,900));all_by_(k,1000+mottle_(u,v,700)*180/512);}
     if(i==5){int z=y+205;if(m_abs(z)<62&&w.piece<2){p.rgb(k,c.b);}if(m_abs(m_abs(z)-72)<7&&w.piece<2){p.rgb(k,c.c);}if(w.piece==1&&y< -205){return;}}
-    if(i==6&&body&&w.front&&x>42&&x<142&&y<-135&&y>-250){int e=m_min(m_min(x-42,142-x),m_min(-135-y,y+250));if(e<4){all_by_(k,820);}ink_(p,k,c.b,1000);if(-135-y<16){all_by_(k,930);}}
-    if(i==7&&body&&w.front){wave_(p,k,c,x,y+205);}
+    if(i==6&&body&&w.front&&x>42&&x<142&&y<-100&&y>-215){int e=m_min(m_min(x-42,142-x),m_min(-100-y,y+215));if(e<4){all_by_(k,820);}ink_(p,k,c.b,1000);if(-100-y<16){all_by_(k,930);}}
+    if(i==7&&body&&w.front){wave_(p,k,c,x,y+158);}
     if(i==9&&body&&!trim){if(((u+31*A_MM)/(62*A_MM))%2==0){p.rgb(k,c.b);}}
     if(i==8){int z=(8000*54*A_MM+w.v)%(54*A_MM)/A_MM;if(!trim){if(z<9){p.rgb(k,c.b);}else if(z>=18&&z<23){p.rgb(k,c.c);}else if(z>=30&&z<33){p.rgb(k,c.b);}}}
     if(w.low<20*A_MM&&w.piece<2&&close&&m_abs(w.low-18*A_MM)<8){all_by_(k,800);}
@@ -94,7 +97,8 @@ void denim_(Paints p,Look_ k,Strip_ c,Stock_ s,Where_ w,bool trim,bool close,int
     // legs: the seams down both sides, pockets, fly, belt loops and hem
     int stitch=0;if(w.piece==2){int a=m_abs(w.u)/A_MM;if(about_(a,113)<2){all_by_(k,650);}if(about_(a,108)<1){stitch=1;}if(m_abs(w.low-22*A_MM)<16){stitch=1;}}
     if(w.piece==0&&!trim){int ax=m_abs(w.u)/A_MM;if(y>70){if(m_abs(w.v-72*A_MM)<16){stitch=1;}int q=(m_abs(w.u)/A_MM+20)%150;if(q<11){all_by_(k,1100);}if(q==0||q==11){all_by_(k,600);}}else if(w.front){int dx=ax-150;int dy=y-72;int d=whole_root_(dx*dx+dy*dy);if(about_(d,78)<2){all_by_(k,600);}if(about_(d,83)<1||about_(d,88)<1){stitch=1;}if(ax<2&&y<70){all_by_(k,600);}if(about_(w.left_/A_MM,36)<1&&y>-20){stitch=1;}}else{int px=about_(ax,430);px=about_(ax,415);if(px<62&&y<34&&y>-90){int d=m_min(62-px,34-y);if(d<2||d==7){stitch=1;}}}}
-    if(stitch==1){if((w.u+w.v+8000000)%96>26){p.rgb(k,0xB9803E);}else{all_by_(k,760);}}}
+    // From further off a row of stitches is a line a little lighter than the cloth, not dots.
+    if(stitch==1&&!close){ink_(p,k,0xB9803E,220);}else if(stitch==1){if((w.u+w.v+8000000)%96>26){p.rgb(k,0xB9803E);}else{all_by_(k,760);}}}
 void flannel_(Paints p,Look_ k,Strip_ c,Where_ w,bool close,int u,int v){int i=c.style;int n=96*A_MM;int a=u%n;int b=v%n;bool warp=((u/12+v/12)%4)<2;if(!close){warp=false;}
     for(int e=0;e<2;e+=1){int q=a;if(e==1){q=b;}int wide=0;int thin=0;if(i==0){if(q<48*A_MM){wide=500;}}if(i==1){if(q<38*A_MM){wide=500;}if(about_(q,66*A_MM)<2*A_MM||about_(q,74*A_MM)<2*A_MM){thin=520;}if(about_(q,19*A_MM)<A_MM){thin=430;}}if(i==2){if(q%(16*A_MM)<8*A_MM){wide=500;}}
         if(close){int lift=780;if((e==0)==warp){lift=1240;}wide=wide*lift/1000;thin=thin*lift/1000;}if(wide>0){ink_(p,k,c.b,wide);}if(thin>0){ink_(p,k,c.c,thin);}}

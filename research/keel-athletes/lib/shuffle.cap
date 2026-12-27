@@ -14,24 +14,24 @@ export struct Slider { Goer g;Physique b;List<Fall_> falls;List<int> x;List<int>
     // How long a stride takes, how long a foot is down, and how long both are, ms, by speed.
     int stride_(int v){return at_speed_(four_(1000,500,2000,420,3000,360,4000,290),m_abs(v))/GT*GT;}
     int holds_(int v){return at_speed_(four_(1000,270,2000,200,3000,150,4000,130),m_abs(v))/GT*GT;}
-    int both_(int v){return at_speed_(four_(1000,60,2000,40,3000,20,4000,-50),m_abs(v))/GT*GT;}
+    int both_arms_(int v){return at_speed_(four_(1000,60,2000,40,3000,20,4000,-50),m_abs(v))/GT*GT;}
     // Half the way between where the two feet are, under the body, at the middle of their time down.
-    int apart_(int v){return (m_abs(v)*(self.stride_(v)-self.holds_(v)+self.both_(v))/1000+self.b.tall*at_speed_(four_(1000,75,2000,30,3000,20,4000,60),m_abs(v))/1000)/2;}
+    int apart_(int v){return (m_abs(v)*(self.stride_(v)-self.holds_(v)+self.both_arms_(v))/1000+self.b.tall*at_speed_(four_(1000,75,2000,30,3000,20,4000,60),m_abs(v))/1000)/2;}
     void goes_(int to,int from_,int until){while(self.x.len()*GT<until){int t=self.x.len()*GT;self.x.push(self.px);int v=self.v+(to-self.v)*soft_step_(t,from_,until)/1024;self.px+=v*PER_MM*GT/1000;}self.v=to;}
     void keeps_(int until){while(self.x.len()*GT<until){self.x.push(self.px);self.px+=self.v*PER_MM*GT/1000;}}
     int over_foot_(int ms){return self.x[m_clamp(ms/GT,0,self.x.len()-1)];}
     void lands_(int s,int on,int off,int x,int push,bool stays){int o=1-2*s;self.falls.push(new Fall_{s:s,on:on,off:off,next:off,at:p3(x,0,self.fz),face:o*10*64,hit:-7*64,push:push*64,flat:0,level:0,dip:0,speed:0,ax:0,az:0,stays:stays,stiff:0,aside:0,leaves:0});}
     // One stride, to be going at `v` once it is done.
-    void stride(int v,bool from_stand){int d=self.dir_(v);int m=(m_abs(v)+m_abs(self.v))/2;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int both=self.both_(m);int t=self.at;int on=t+down-both;int was=self.v;
+    void stride(int v,bool from_stand){int d=self.dir_(v);int m=(m_abs(v)+m_abs(self.v))/2;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int both=self.both_arms_(m);int t=self.at;int on=t+down-both;int was=self.v;
         self.goes_(v,t,on+down);self.keeps_(t+self.stride_(m)+GT);int lean=0-self.b.tall*560/1000*(v-was)/(on+down-t)*1000/G_*4/10*PER_MM;int most=self.b.tall*70/1000*PER_MM;lean=m_clamp(lean,-most,most);
         if(from_stand){Fall_ f=self.falls[1-lead];f.off=t+down;f.next=f.off;f.stays=false;Fall_ q=self.falls[lead];q.off=t+60;q.next=q.off;q.stays=false;}else{self.lands_(1-lead,t,t+down,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM+lean,-30,false);}
         self.lands_(lead,on,on+down,self.over_foot_(on+down/2)+d*self.apart_(m)*PER_MM+lean,-22,false);self.at=t+self.stride_(m);}
     // The leading foot is planted out to the side and they go back the other way off it.
-    void turns_back(int v){int d=self.dir_(self.v);int m=self.v;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_(m);self.keeps_(on);self.goes_(v,on,on+SH_TURN);int n=on+SH_TURN-self.both_(v);int hold=self.holds_(v);self.keeps_(n+self.stride_(v)+GT);
+    void turns_back(int v){int d=self.dir_(self.v);int m=self.v;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_arms_(m);self.keeps_(on);self.goes_(v,on,on+SH_TURN);int n=on+SH_TURN-self.both_arms_(v);int hold=self.holds_(v);self.keeps_(n+self.stride_(v)+GT);
         self.lands_(1-lead,t,on+130,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM,-26,false);self.lands_(lead,on,on+SH_TURN,self.over_foot_(on+SH_TURN/2)+d*self.b.tall*215/1000*PER_MM,-20,false);
-        self.lands_(1-lead,n,n+hold,self.over_foot_(n+hold/2)-d*self.apart_(v)*PER_MM,-22,false);self.at=n-(hold-self.both_(v))+self.stride_(v);}
+        self.lands_(1-lead,n,n+hold,self.over_foot_(n+hold/2)-d*self.apart_(v)*PER_MM,-22,false);self.at=n-(hold-self.both_arms_(v))+self.stride_(v);}
     // The last stride: the leading foot out to stop on, the other put down under them, and then they stand for `ms`.
-    void stops(int ms){int d=self.dir_(self.v);int m=self.v*7/10;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_(m);self.goes_(0,t,on+260);self.keeps_(on+560+ms);int end=self.over_foot_(on+400);int wide=self.b.tall*SH_WIDE/1000*PER_MM;
+    void stops(int ms){int d=self.dir_(self.v);int m=self.v*7/10;int lead=0;if(d<0){lead=1;}int down=self.holds_(m);int t=self.at;int on=t+down-self.both_arms_(m);self.goes_(0,t,on+260);self.keeps_(on+560+ms);int end=self.over_foot_(on+400);int wide=self.b.tall*SH_WIDE/1000*PER_MM;
         self.lands_(1-lead,t,t+down+40,self.over_foot_(t+down/2)-d*self.apart_(m)*PER_MM,-26,false);self.lands_(lead,on,on+560+ms,end+d*wide,0,true);self.lands_(1-lead,t+down+230,on+560+ms,end-d*wide,0,true);self.at=on+560+ms;}
     // ---- once every footfall is known
     bool held_up_(int ms){for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];if(ms>=f.on&&ms<f.off){return true;}}return false;}

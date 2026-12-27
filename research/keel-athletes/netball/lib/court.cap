@@ -1,0 +1,36 @@
+// Keel netball: court. The lines, the areas, and who may be in which, from World Netball's Rules of 2024, rules 1 and 3.
+//
+//   may_be_at(GOAL_ATTACK,x,far)     whether a goal attack may stand there; far: mm towards the goal she attacks, from the middle of the court
+//
+// Millimetres. The middle of the court is 0, x is to the left of whoever faces +z, y is up, and z runs from one goal line to the other. Team 0 attacks
+// +z and team 1 -z. Every measurement is to the outside of a line, so a line belongs to the area it bounds and to both of two that share it.
+export const int NET_LONG=30500;export const int NET_WIDE=15250;export const int THIRD_LINE=NET_LONG/6;                // transverse lines from the middle
+export const int CIRCLE_RAD=4900;export const int CENTRE_RAD=450;export const int NB_LINE=50;                      // the goal circle, a half circle about the middle of the goal line; the centre circle, 900 across
+export const int SURROUND=3050;                                                                                  // clear ground round the court
+export const int RING_IN=190;export const int ROD=15;export const int ARM_OUT=150;export const int POST_HIGH=3050;export const int POST_WIDE=80;export const int PAD=40;export const int NET_DEEP=420;       // mm: ring 380 across inside, of 15 mm rod, 150 from the post; a post may be 65 to 100 across, its padding up to 50 thick, a net 380 to 457 long
+export const int RING_OUT=POST_WIDE+ARM_OUT+ROD+RING_IN;                                                             // mm from the outside of the goal line to the middle of the ring
+export const int GOAL_SHOOTER=0;export const int GOAL_ATTACK=1;export const int WING_ATTACK=2;export const int CENTRE_=3;export const int WING_DEFENCE=4;export const int GOAL_DEFENCE=5;export const int GOAL_KEEPER=6;export const int SEVEN=7;
+export string bib(int pos){if(pos==GOAL_SHOOTER){return "GS";}if(pos==GOAL_ATTACK){return "GA";}if(pos==WING_ATTACK){return "WA";}if(pos==CENTRE_){return "C";}if(pos==WING_DEFENCE){return "WD";}if(pos==GOAL_DEFENCE){return "GD";}return "GK";}
+export string position_name(int pos){if(pos==GOAL_SHOOTER){return "goal shooter";}if(pos==GOAL_ATTACK){return "goal attack";}if(pos==WING_ATTACK){return "wing attack";}if(pos==CENTRE_){return "centre";}if(pos==WING_DEFENCE){return "wing defence";}if(pos==GOAL_DEFENCE){return "goal defence";}return "goal keeper";}
+export int opposite(int pos){return 6-pos;}
+// The five areas, numbered as rule 3 has them, from a team's own point of view.
+export const int ATTACK_CIRCLE=1;export const int ATTACK_THIRD=2;export const int CENTRE_THIRD=3;export const int DEFENCE_THIRD=4;export const int DEFENCE_CIRCLE=5;
+export int way_up(int team){if(team==0){return 1;}return -1;}
+// Whether a place, `far` mm towards the goal attacked, touches an area. A place on a line is in both.
+export bool in_circle(int x,int far){int d=NET_LONG/2-far;return d>=0&&x*x+d*d<=CIRCLE_RAD*CIRCLE_RAD;}
+export bool inside_circle_clear(int x,int far){int d=NET_LONG/2-far;int r=CIRCLE_RAD-NB_LINE;return x*x+d*d<r*r;}                          // wholly in it: not on its line
+export bool in_area(int area,int x,int far){
+    if(area==ATTACK_CIRCLE){return in_circle(x,far);}if(area==DEFENCE_CIRCLE){return in_circle(x,-far);}
+    if(area==ATTACK_THIRD){return far>=THIRD_LINE-NB_LINE&&!inside_circle_clear(x,far);}if(area==DEFENCE_THIRD){return -far>=THIRD_LINE-NB_LINE&&!inside_circle_clear(x,-far);}
+    return m_abs(far)<=THIRD_LINE;}
+export bool allowed(int pos,int area){
+    if(pos==GOAL_SHOOTER){return area<=ATTACK_THIRD;}if(pos==GOAL_ATTACK){return area<=CENTRE_THIRD;}if(pos==WING_ATTACK){return area==ATTACK_THIRD||area==CENTRE_THIRD;}if(pos==CENTRE_){return area>=ATTACK_THIRD&&area<=DEFENCE_THIRD;}
+    if(pos==WING_DEFENCE){return area==CENTRE_THIRD||area==DEFENCE_THIRD;}if(pos==GOAL_DEFENCE){return area>=CENTRE_THIRD;}return area>=DEFENCE_THIRD;}
+export bool may_be_at(int pos,int x,int far){for(int a=1;a<=5;a+=1){if(allowed(pos,a)&&in_area(a,x,far)){return true;}}return false;}
+// Which third: -1 a team's own, 0 the middle, 1 the one it attacks. For somebody or something wholly in it; on a line it is the third they are said to have come down in.
+export int third_of(int far){if(far>THIRD_LINE){return 1;}if(far< -THIRD_LINE){return -1;}return 0;}
+export bool on_the_court(int x,int far){return m_abs(x)<=NET_WIDE/2&&m_abs(far)<=NET_LONG/2;}
+export bool in_centre_circle(int x,int far){return x*x+far*far<=CENTRE_RAD*CENTRE_RAD;}
+// Whether a place on the floor is painted.
+export bool on_a_line(int x,int z){int a=m_abs(x);int d=m_abs(z);if(a>NET_WIDE/2||d>NET_LONG/2){return false;}if(a>NET_WIDE/2-NB_LINE||d>NET_LONG/2-NB_LINE){return true;}if(d<=THIRD_LINE&&d>THIRD_LINE-NB_LINE){return true;}
+    int e=NET_LONG/2-d;int r=x*x+e*e;if(r<=CIRCLE_RAD*CIRCLE_RAD&&r>(CIRCLE_RAD-NB_LINE)*(CIRCLE_RAD-NB_LINE)){return true;}int c=x*x+z*z;return c<=CENTRE_RAD*CENTRE_RAD&&c>(CENTRE_RAD-NB_LINE)*(CENTRE_RAD-NB_LINE);}
