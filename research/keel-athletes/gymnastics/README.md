@@ -17,6 +17,8 @@ both invented:
 
 ![A man just off the vaulting table](images/man-vault.jpg)
 
+![A forward roll, a kick up to handstand, both from right to left, and a back handspring](images/drills.jpg)
+
 They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands and a back handspring from
 standing. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
 
@@ -42,8 +44,8 @@ first, and each fault was mended where every skill uses it.
   began.
 - **Arms on the table were as stiff as the plan said.** Wrists, shoulders and hips now go after the plan only as far as their
   muscles take them, and a wrist stops where the shared body rules stop it.
-- **A landing can pass every measurement and still be a fall.** All eight looked clean in the figures. Seen slowly, three
-  of them went down on to the knees before standing up. Knees, seat and hands now have to stay clear of the mat.
+- **A landing can pass every measurement and still be a fall.** All eight skills looked clean in the figures. Seen slowly, several
+  went down on to the knees before standing up. Knees, seat and hands now have to stay 150 mm clear of the mat.
 - **A back handspring has to be learnt in stages.** Tried whole it never came. First the sit, the throw of the arms and the
   take-off alone, then the hands, then the landing: each took minutes.
 - **A hand that comes down hard needs the wrist's ligaments early.** They only held at the last degree, and the wrist went past it.
@@ -91,13 +93,13 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | | Woman | Man | Measured of real gymnasts |
 |---|---|---|---|
 | **Double back somersault, tucked** | | | |
-| on the floor before it, ms (aimed at) | 89 | 87 | 112 to 130 |
-| up off it (aimed at) | 4.44 | 4.14 | women 3.54 ± 0.85 and 4.4 ± 0.3, men 4.20 ± 0.46 |
-| still going back | 1.71 | 2.91 | women 1.7 and 2.30, men 3.21 |
-| body's middle at its highest | 1.99 | 1.98 | women 1.95 ± 0.22, men 2.16 ± 0.15 |
+| on the floor before it, ms (aimed at) | 89 | 90 | 112 to 130 |
+| up off it (aimed at) | 4.44 | 4.01 | women 3.54 ± 0.85 and 4.4 ± 0.3, men 4.20 ± 0.46 |
+| still going back | 1.71 | 2.94 | women 1.7 and 2.30, men 3.21 |
+| body's middle at its highest | 1.99 | 1.92 | women 1.95 ± 0.22, men 2.16 ± 0.15 |
 | **Straight back with a full twist** | | | (no measured full twist was found) |
-| on the floor before it, ms (aimed at) | 102 | 96 | 112 for a straight double |
-| up off it (aimed at) | 3.90 | 4.13 | |
+| on the floor before it, ms (aimed at) | 102 | 95 | 112 for a straight double |
+| up off it (aimed at) | 3.90 | 4.37 | |
 | **Handspring vault** | | | |
 | run-up | 7.71 | 7.88 | women 7.63 ± 0.32, men 8.45 ± 0.28 |
 | off the board: up, along (aimed at) | 4.14, 4.16 | 4.19, 4.08 | 3.67 to 4.02, 4.53 to 4.93 |
@@ -126,6 +128,8 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 
 ## What is wrong or missing
 
+- **The man's somersaults are landed too deep.** He is still going back at 3 m/s and sinks almost to his knees: 170 mm clear of
+  the mat after the double, and 110 mm after the full twist, **which fails its check**, so `check.sh` ends with one failure.
 - **The jump is too low.** The man rises 0.40 m where men of national teams were measured at 0.61. The check asks only for
   0.38, which is what he can do and not what he should.
 - **The hands leave the floor too soon in the back handspring**, after about 130 ms where 320 was measured, so the flight after
@@ -136,7 +140,7 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - The round-off and the run before a somersault are not built. Each floor skill begins as the feet touch out of a round-off, with
   the speeds measured of real gymnasts there. The vault begins at the board.
 - Left and right do the same on the ground, so nobody twists while still on the floor, as many real gymnasts do.
-- Take-offs are shorter than measured, 87 to 102 ms on the floor against 112 to 130.
+- Take-offs are shorter than measured, 89 to 102 ms on the floor against 112 to 130.
 - Landings are stuck more often than in real life, because practice was told to stick them.
 - A double somersault's landing can ask a joint for two or three times what it holds; it gives, as it should, but real
   gymnasts prepare better.
