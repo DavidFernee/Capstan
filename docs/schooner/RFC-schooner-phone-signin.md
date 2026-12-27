@@ -355,8 +355,8 @@ only one that can say yes.
 | Step | Who | What |
 |---|---|---|
 | 1 | the desktop | asks the approver for one named action, such as *open this host*. This carries no authority |
-| 2 | the approver | shows the action and the exact host on its own part of the screen, and starts a new check |
-| 3 | the person | uses the finger, face, security key or phone. A touch that began before step 2 does not count |
+| 2 | the approver | takes the whole screen, the keyboard and the pointer, shows the action and the exact host, and starts a new check |
+| 3 | the person | uses the finger, face, security key or phone. A touch that began before step 2 does not count, and a face counts only after a press on the approver's screen, because looking is not agreeing |
 | 4 | the approver | only after both factors pass, has the untrusted window started afresh and is told the start's number |
 | 5 | the approver | sends the network program the host and that number |
 | 6 | the network program | lets that one start reach that one host, and accepts approvals from nowhere else |
@@ -371,10 +371,12 @@ Rules:
 
 1. **One approver, and no other way.** A plan with something to approve and no approver is refused. So is one that links
    any other program to a door for approvals. The desktop loses its link to that door and its right to start the window afresh.
-2. **The approver has its own rows of the screen.** They are pages that the desktop cannot write, always in
-   the same place, and nothing can cover them. Without them a taken-over desktop could show one host and ask for another. A plan
-   whose approver has none is refused.
-3. **One request at a time,** for 60 seconds at most, and one for each press that the kernel itself saw. So the desktop cannot
+2. **While the approver asks, the whole screen and all input are its own.** It has a screen's worth of pages that no
+   other program can write. The kernel shows those in place of the desktop's, and sends every key and pointer event to
+   the approver alone. Otherwise a taken-over desktop could show one host and ask for another, or press the
+   answer itself. The desktop comes back when the approver has finished or its 60 seconds are over. A plan whose approver has no screen is refused.
+3. **One request at a time,** for 60 seconds at most, and one for each press that the kernel itself saw. The press that
+   allows the window to start is one that the kernel gave to the approver. So the desktop cannot
    wear a person down with requests, and the kernel's rule of one start for each press stays.
 4. **One kind, one service.** Each kind of action has one service that carries it out, a door of its own to that
    service, and a message of its own form. A service refuses every other kind. Adding a kind means changing the plan's rules.
@@ -409,10 +411,14 @@ After a no, or after 60 seconds, the browser goes back to its page for a site th
   itself asks the machine's chip to sign. It would help once every reader signs for itself, so the message keeps room for the statement of §4.4.
 - *A person who approves without reading.* The host is always shown, but nobody can be made to look.
 - *A taken-over desktop* can still refuse to ask, or ask for the wrong host and hope. The
-  approver's rows and the phone then show the wrong host.
+  approver's screen and the phone then show the wrong host.
+- *A look-alike.* The desktop can draw a copy of the approver's screen. It gains no approval by it: the copy cannot reach
+  the finger or face reader, the security key or the door for approvals, and there is no password to type into it. It can
+  still mislead somebody about what has happened. A strip that is always the approver's would show the
+  difference, but takes screen from everybody all the time, and a thin one could not hold a long host. We leave it out.
 
-The cost is one more program, some rows of the screen that no app can use, and one more
-check by finger, face or key for each site.
+The cost is one more program, memory for a second screen (about 4 MiB at 1280 by 800, more on sharper screens), a screen that is
+taken over for a moment, and one more check by finger, face or key for each site.
 
 Before it is called done, tests should show that a desktop which sends random requests never gets a site approved, that each
 missing piece makes the plan refuse to start, and that an approval is refused when it is late, used twice, for another start or of another kind.
