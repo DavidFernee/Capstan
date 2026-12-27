@@ -440,6 +440,16 @@ test "only a browser reaches the names below a site, and a visitor has no site b
     int agent = p.sites[0].program;
     p.sites[0].below = true;
     assert(p.programs[agent].role != Role.Browser && started(p) == "only a browser reaches the names below a site");
+    Plan endings = browsing();
+    endings.sites.push(new PlanSite{program: 3, name: "gov", below: true});
+    endings.sites.push(new PlanSite{program: 3, name: "int", below: true});
+    assert(started(endings) == "");
+    endings.sites[2].below = false;
+    assert(started(endings) == "a site has no such name");
+    endings.sites[2] = new PlanSite{program: 3, name: "com", below: true};
+    assert(started(endings) == "a site has no such name");
+    p.sites[0] = new PlanSite{program: agent, name: "gov", below: true};
+    assert(started(p) == "only a browser reaches the names below a site");
     Plan own = browsing();
     own.sites.push(new PlanSite{program: 4, name: "other.example", below: false});
     assert(started(own) == "a visitor has no sites of its own");

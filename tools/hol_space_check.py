@@ -397,9 +397,9 @@ def one_way(root, src):
             texts[rel] = re.sub(r"//[^\n]*", "", open(path).read())
     start = texts.pop(START)
     for text, times in (("match (spaces_build(", 1), ("case Safe(s) { return put_in_place(s, loaded); }", 1), ("put_in_place(", 2),
-                        ("write_tables(", 3), ("write_tables(s.tables, 0);", 1), ("maps: s, number: i}", 1), ("match (spaces_again(r.maps, parts, this_machine(r.maps.tables.pages), again, chance)) {", 1),
+                        ("write_tables(", 3), ("write_tables(s.tables, 0);", 1), ("maps: s, number: i,", 1), ("match (spaces_again(r.maps, parts, this_machine(r.maps.tables.pages), again, chance)) {", 1),
                         ("parts.push(program_parts(all[i].loaded));", 1), ("case Safe(s) {\n            write_tables(s.tables, s.settled);\n", 1), ("r.root = s.roots[again];", 1),
-                        ("r.root = ", 1), ("chance.push(", 2), ("chance.push(machine_random());", 2), ("new Running", 1), ("root: s.roots[i]", 1), ("machine_enter(r.root, r.registers, microseconds)", 1), ("machine_enter(", 1)):
+                        ("r.root = ", 1), ("chance.push(", 2), ("chance.push(machine_random());", 2), ("new Running", 1), ("root: s.roots[i]", 1), ("if (is_filled(r.filling)) { why = machine_enter(r.root, r.registers, microseconds); }", 1), ("machine_enter(", 1)):
         if start.count(text) != times:
             raise Refused(f"{START}: {text!r} stands there {start.count(text)} times, not {times}")
     for rel, text in list(texts.items()) + [(START, start)]:

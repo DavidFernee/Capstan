@@ -63,12 +63,16 @@ void watch(Started system, Plan p, List<Running> programs) {
     int twice = 0;
     int kept = 0;                                   // starts that left something in their memory
     int found = 0;                                  // and what was there of another start
-    while (live_time(l) < END) {
+    int said_all = 0;                               // programs that have said how it went
+    while (said_all < 4 && live_time(l) < END) {
         int i = live_until(l, END);
         if (i < 0) { break; }
         Running r = live_program(l, i);
         int asked = register_of(r, REG_RAX);
-        if (asked == ASK_PRINT) { println(program_text(r.loaded, register_of(r, REG_RDI)).slice(0, register_of(r, REG_RDI) - 1)); }
+        if (asked == ASK_PRINT) {
+            said_all += 1;
+            println(program_text(r.loaded, register_of(r, REG_RDI)).slice(0, register_of(r, REG_RDI) - 1));
+        }
         int said = 0;
         if (asked == LOOK) {
             said = live_shown(l);

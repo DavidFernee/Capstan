@@ -331,6 +331,10 @@ export bool is_site(string name) {
     return parts > 1 && part > 0 && letter && name.at(name.len() - 1) != '-';
 }
 
+// Whether everything below this name belongs to its registry's own kind of holder, so that one entry may stand for all of it: governments
+// of the United States, and bodies that treaties have founded. Any other last part of a name is sold, or given, to anybody.
+bool is_ending(string name) { return name == "gov" || name == "int"; }
+
 bool has_site(Plan p, int program) {
     for (int i = 0; i < p.sites.len(); i += 1) { if (p.sites[i].program == program) { return true; } }
     return false;
@@ -389,7 +393,7 @@ string network_fault(Plan p) {
     for (int i = 0; i < p.sites.len(); i += 1) {
         PlanSite s = p.sites[i];
         if (s.program < 0 || s.program >= p.programs.len()) { return "a site names no program"; }
-        if (!is_site(s.name)) { return "a site has no such name"; }
+        if (!is_site(s.name) && !(s.below && is_ending(s.name))) { return "a site has no such name"; }
         if (s.below && p.programs[s.program].role != Role.Browser) { return "only a browser reaches the names below a site"; }
         if (p.programs[s.program].role == Role.Visitor) { return "a visitor has no sites of its own"; }
         for (int j = 0; j < i; j += 1) { if (p.sites[j].program == s.program && p.sites[j].name == s.name) { return "a site is given twice"; } }

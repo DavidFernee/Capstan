@@ -18,6 +18,8 @@ export struct Running {
     int ran;                    // how long it has run, on the processor's clock
     Spaces maps;                // of all that were started together, and its number among them
     int number;
+    Filling filling;            // of its pages, for this start. Until that is done it does not run
+    int rate;                   // of the processor's clock, which a PC has to measure
 }
 
 export enum Begun { Programs(List<Running> programs), Not(string reason) }
@@ -92,14 +94,14 @@ void write_tables(Tables t, int from) {
 Begun put_in_place(Spaces s, List<Loaded> loaded) {
     write_tables(s.tables, 0);
     List<Running> programs = new List<Running>();
+    int rate = machine_clock_rate();
     for (int i = 0; i < loaded.len(); i += 1) {
-        if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), place: new List<int>(), ran: 0, maps: s, number: i};
-            for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
-            programs.push(r);
-        } else {
-            return Begun.Not("an image names a place that it does not have");
-        }
+        Filling f = new_filling(loaded[i], s.places[i]);
+        while (!is_filled(f) && !is_wrong(f)) { fill_step(f); }
+        if (is_wrong(f)) { return Begun.Not("an image names a place that it does not have"); }
+        Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), place: new List<int>(), ran: 0, maps: s, number: i, filling: f, rate: rate};
+        for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, f.registers[k]); }
+        programs.push(r);
     }
     return Begun.Programs(programs);
 }
@@ -151,9 +153,9 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     return Begun.Not("an image cannot be read");
 }
 
-// Start one of these programs afresh, that is not running and will not until this is done: its memory is wiped, and it gets other places,
-// which are looked at together with all the others', as at the start. They must be all that were started together, in that order.
-// Returns "", or why it cannot run again. This takes memory of the kernel's own and some milliseconds, so no robot does it.
+// Start one of these programs afresh, that is not running now: it gets other places, which are looked at together with all the others',
+// as at the start. They must be all that were started together, in that order. Its memory is wiped and filled in its own time, before it
+// runs on (`run`). Returns "", or why it cannot run again. This takes memory of the kernel's own and some milliseconds, so no robot does it.
 export string start_over(List<Running> all, int again) {
     if (again < 0 || again >= all.len() || !all[again].loaded.room.again) { return "this program cannot be started afresh"; }
     Running r = all[again];
@@ -169,12 +171,9 @@ export string start_over(List<Running> all, int again) {
         case Refused(why) { return why; }
         case Safe(s) {
             write_tables(s.tables, s.settled);
-            if (let registers = program_load(r.loaded, s.places[again])) {
-                r.root = s.roots[again];
-                for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
-                return "";
-            }
-            return "an image names a place that it does not have";
+            r.root = s.roots[again];
+            r.filling = new_filling(r.loaded, s.places[again]);
+            return "";
         }
     }
 }
@@ -189,10 +188,18 @@ export int register_of(Running r, int i) { return machine_read(r.registers, i); 
 
 export void set_register(Running r, int i, int value) { machine_write(r.registers, i, value); }
 
-// Let a program run on, for at most that long. Returns why it stopped.
+// Go on filling a program's pages, for that long. When that is done, its registers are what they are at a start.
+void fill_on(Running r, int microseconds) {
+    int end = machine_clock() + microseconds * r.rate / 10000;
+    while (!is_filled(r.filling) && machine_clock() < end) { fill_step(r.filling); }
+    if (is_filled(r.filling)) { for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, r.filling.registers[k]); } }
+}
+
+// Let a program run on, for at most that long. Returns why it stopped. One whose pages are not filled yet has that done in this time.
 export int run(Running r, int microseconds) {
     int from = machine_clock();
-    int why = machine_enter(r.root, r.registers, microseconds);
+    int why = STOPPED_BY_TIMER;
+    if (is_filled(r.filling)) { why = machine_enter(r.root, r.registers, microseconds); } else { fill_on(r, microseconds); }
     r.ran += machine_clock() - from;
     return why;
 }

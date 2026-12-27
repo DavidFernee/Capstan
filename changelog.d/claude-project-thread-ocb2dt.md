@@ -88,6 +88,8 @@
 - Schooner: roles for a browser's two windows (`docs/schooner/RFC-schooner-network-plan.md` §2.2). `Browser` reaches the plan's list, whose entries
   may cover the names below them. `Visitor` reaches one site, which the person approves, and is started afresh for each: wiped memory, new places, the
   same check of every map as at the start (`tests/helm/visit.py`). That only the approver can approve is proved for the plan's source. No browser runs in them yet.
+- Schooner: a plan may name all of `gov` or `int` for the browser, whose registries hand out names to their own kind only. A program that starts afresh is wiped
+  and filled in its own time, so the others stand still for 11 ms and not 61.
 - Schooner: what only the person may allow is asked by a program of its own, the approver, on a screen of its own (`docs/schooner/RFC-schooner-robot.md` §9.5).
   The kernel decides whose screen shows and who is told what is pressed, so a desktop that somebody has taken over can approve nothing. A press counts
   only once the approver's picture has been seen for a second. No board shows the second screen yet.
