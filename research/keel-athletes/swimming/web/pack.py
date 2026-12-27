@@ -28,7 +28,9 @@ def skin(who):
     rgb = np.round((np.stack([(ink >> k) & 1023 for k in (0, 10, 20)], 1) / 1023) ** (1 / 2.2) * 255).astype(np.uint8)
     # corners in the order the triangles meet them, so that the triangles are small steps
     order = np.full(n, -1); seen = tri.ravel(); _, first = np.unique(seen, return_index=True); go = seen[np.sort(first)]; order[go] = np.arange(len(go)); c, p, s, rgb = c[go], p[go], s[go], rgb[go]; tri = order[tri]; n = len(go)
-    write(f's{who}.bin', np.array([n, t], '<u4'), rest.astype('<i4'), planes(np.stack([steps(np.round(p[:, k] / 4)) for k in range(3)]).ravel().astype('<u2')), np.round(s * 127).astype(np.int8).T.copy(), rgb.T.copy(), c[:, 19].copy(), c[:, 26].copy(), c[:, 27:35].T.copy(), planes(steps(tri.ravel()).astype('<u4'))[:3].copy())
+    # how far a place on a suit is from its nearest seam, from its zip and from its edge, up to 25 mm (lib/skins)
+    u = c[:, 20:26].copy().view('<u2').astype(int) - 32768; suit = np.clip(np.stack([128 + u[:, 0] * 127 / 800, u[:, 1] * 255 / 800, u[:, 2] * 255 / 800], 1), 0, 255).round().astype(np.uint8)
+    write(f's{who}.bin', np.array([n, t], '<u4'), rest.astype('<i4'), planes(np.stack([steps(np.round(p[:, k] / 4)) for k in range(3)]).ravel().astype('<u2')), np.round(s * 127).astype(np.int8).T.copy(), rgb.T.copy(), c[:, 19].copy(), c[:, 26].copy(), c[:, 27:35].T.copy(), suit.T.copy(), planes(steps(tri.ravel()).astype('<u4'))[:3].copy())
 def clip(who, k):
     b = sent(f'c{who}-{k}.ksw', clip_wide); assert bytes(b[:4]) == b'KSW1'; h = b[4:84].view('<i4'); f, wets, nx, nz, drops, bubs = (int(h[i]) for i in (0, 2, 4, 5, 10, 11)); o = 84; one = 12 + BONES * 24
     q = b[o:o + f * one].reshape(f, one); o += f * one; hips = q[:, :12].copy().view('<i4'); turns = q[:, 12:].copy().view('<i2'); w = b[o:o + wets * nx * nz * 2].reshape(wets, nz * nx, 2); o += wets * nx * nz * 2; bits = b[o:].copy().view('<i2').reshape(-1, 9)
