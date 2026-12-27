@@ -55,4 +55,31 @@ API(r_table) float *r_table(void) {
     CapList *l = W->cv_f_posts; *o++ = l->len; for (int64_t i = 0; i < l->len; i++) *o++ = l->items[i].i; l = W->cv_f_caps; *o++ = l->len; for (int64_t i = 0; i < l->len; i++) *o++ = l->items[i].i; return out_ + 128;
 }
 API(r_name) char *r_name(int i) { CapStr *s = ((cv_St_Stop *)W->cv_f_stops->items[i].p)->cv_f_name; int64_t n = s->len < 63 ? s->len : 63; memcpy(name_, s->data, n); name_[n] = 0; return name_; }
+
+/* The bus that replaces the train (lib/bus.cap). Its street is made where the train's run was, so r_new has to be called before a train is driven again. */
+static cv_St_Street *S; static cv_St_Bus *U;
+static int64_t fixed(float v) { return (int64_t)((double)v * 268435456.0); }
+API(r_street) void r_street(int points, int stands) { if (!start_) r_new(0); K = 0; cap_top = start_; S = cv_fn_street(points, stands); mark_ = (cap_top + 15) & ~(uintptr_t)15; }
+/* A place in the middle of the lane, how fast one may go there, and how far it is to the kerb on either side. */
+API(r_lane) void r_lane(int i, float x, float y, float z, int fast, float left, float right) { S->cv_f_x->items[i].i = fixed(x); S->cv_f_y->items[i].i = fixed(y); S->cv_f_z->items[i].i = fixed(z); S->cv_f_fast->items[i].i = fast; S->cv_f_left->items[i].i = fixed(left); S->cv_f_right->items[i].i = fixed(right); }
+API(r_stand) void r_stand(int i, int at) { ((cv_St_Stand *)S->cv_f_stands->items[i].p)->cv_f_at = at; }
+API(r_bus) void r_bus(int wet) { cap_top = mark_; cv_fn_Street__ready(S); U = cv_fn_bus(S); U->cv_f_wet = wet != 0; for (int i = 0; i < 16; i++) cap_ilist_push(U->cv_f_marks, 0); U->cv_f_marks->len = 0; mark_ = (cap_top + 15) & ~(uintptr_t)15; }
+static void kept_bus(void) { for (int64_t i = 0; i < U->cv_f_marks->len && i < 16; i++) { cv_St_Mark *m = U->cv_f_marks->items[i].p; if (m != &keep_[i]) { keep_[i] = *m; U->cv_f_marks->items[i].p = &keep_[i]; } } }
+/* steer: -1000 hard left to 1000. help, 0 to 1000: how much of the steering is done by somebody who keeps to the lane. own: he does the rest too. */
+API(r_bus_tick) void r_bus_tick(int steps, int handle, int steer, int help, int own) {
+    for (int i = 0; i < steps; i++) { cap_top = mark_; int64_t lane = own || help ? cv_fn_steers_(U, S) : 0; if (own) { help = 1000; steer = 0; handle = (int)cv_fn_bus_hand(U, S); if (cv_fn_Bus__can_shut(U, S) || (cv_fn_Bus__can_open(U, S) && cv_fn_Bus__left(U, S) < 700)) cv_fn_Bus__press(U, S); }
+        cv_fn_Bus__tick(U, handle, steer * (1000 - help) / 1000 + lane * help / 1000, S); cv_fn_Bus__look_back(U, S); kept_bus(); }
+}
+API(r_bus_press) void r_bus_press(void) { cap_top = mark_; cv_fn_Bus__press(U, S); kept_bus(); }
+API(r_bus_put) void r_bus_put(float at, float speed, int next) { cap_top = mark_; cv_fn_Bus__put(U, (int)at, fixed(speed), S); if (next >= 0) { U->cv_f_next = next; U->cv_f_stage = 1; U->cv_f_doors = 0; } }
+/* In the order of r_state; then from 64 how the bus itself lies. */
+API(r_bus_state) float *r_bus_state(void) {
+    cap_top = mark_; float *o = out_; bool more = U->cv_f_next < S->cv_f_stands->len; int64_t i = U->cv_f_at_ / 268435456 / 2; if (i >= S->cv_f_fast->len) i = S->cv_f_fast->len - 1;
+    *o++ = real(U->cv_f_at_); *o++ = real(U->cv_f_speed); *o++ = real(U->cv_f_pull); *o++ = real(U->cv_f_brake); *o++ = real(U->cv_f_felt); *o++ = U->cv_f_stage; *o++ = U->cv_f_next; *o++ = (float)U->cv_f_steps / 60; *o++ = U->cv_f_doors / 1000.f; *o++ = 0; *o++ = U->cv_f_slipping; *o++ = U->cv_f_handle;
+    *o++ = more ? cv_fn_Bus__left(U, S) / 1000.f : 0; *o++ = cv_fn_Bus__can_open(U, S); *o++ = cv_fn_Bus__can_shut(U, S); *o++ = U->cv_f_stage == 0 ? cv_fn_Bus__wait_(U, S) : 0; *o++ = S->cv_f_fast->items[i].i; *o++ = -9; *o++ = cv_fn_Bus__points(U); *o++ = U->cv_f_kerbs; *o++ = U->cv_f_over / 60.f; *o++ = U->cv_f_rough / 60.f; *o++ = U->cv_f_used / 3.6e6f;
+    *o++ = U->cv_f_marks->len; for (int64_t k = 0; k < U->cv_f_marks->len && k < 8; k++) { cv_St_Mark *m = U->cv_f_marks->items[k].p; *o++ = m->cv_f_stop; *o++ = m->cv_f_off / 100.f; *o++ = m->cv_f_late; *o++ = m->cv_f_made; }
+    o = out_ + 64; *o++ = real(U->cv_f_x); *o++ = real(U->cv_f_z); *o++ = real(U->cv_f_dx); *o++ = real(U->cv_f_dz); *o++ = real(U->cv_f_wheel); *o++ = real(U->cv_f_turned); *o++ = real(U->cv_f_side); *o++ = real(U->cv_f_off); *o++ = U->cv_f_kerbed; *o++ = U->cv_f_strayed / 60.f; return out_;
+}
+/* When the bus is due at each stop, and when it goes. */
+API(r_bus_times) float *r_bus_times(void) { float *o = out_ + 128; for (int64_t i = 0; i < S->cv_f_stands->len; i++) { cv_St_Stand *s = S->cv_f_stands->items[i].p; *o++ = s->cv_f_due; *o++ = s->cv_f_leave; } return out_ + 128; }
 API(r_where) int r_where(void) { return cap_stopped_at; }

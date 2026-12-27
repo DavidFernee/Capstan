@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 from ground import LEG, MINE, NAME, X0, X1, Z0, Z1, at, fetch, name, read, spot
 from line import Line
 from north import Leg
+from roads import bus
 
 GRASS, DRY, BALLAST, ROAD, PATH, PAVED, STONE, WATER, EARTH, TURF, YARD = range(11)
 WIDE = dict(motorway=14, trunk=14, primary=13, secondary=12, tertiary=10, residential=8.5, living_street=6, service=4.5, unclassified=8, pedestrian=6, footway=2.4, cycleway=3, path=2, steps=2.4, track=3)
@@ -89,6 +90,13 @@ def main(d, out):
         index['level'].append(dict(s=round(s, 1), at=list(p), turn=turn, w=WIDE.get(kind, 7), name=called, off=0))
     for k in index['level']:
         k['s'] = round(k['s'] + k.pop('off') / 2, 1); rail = float(np.interp(k['s'], L.s, L.y)); u, w_ = np.cos(k['turn']), np.sin(k['turn']); X, Z = gx - k['at'][0], gz - k['at'][1]; along_, across_ = np.abs(X * u + Z * w_), np.abs(X * -w_ + Z * u); f = np.clip((46 - along_) / 34, 0, 1) * np.clip((k['w'] / 2 + 5 - across_) / 3, 0, 1); f = f * f * (3 - 2 * f) * (near_track > 3.2); y = y * (1 - f) + (rail - .06) * f; k['at'] = [round(v, 1) for v in k['at']]; k['turn'] = round(k['turn'], 4)
+    # The way of the bus that replaces the trains (roads.py). Its street is laid evenly along it: the map of heights is of ten metres to a dot, too rough to drive on.
+    street = None
+    if AUTO and NAME != 'clifton':
+        e, fast, halts, walk, called_ = bus(d); street = shapely.LineString(e); lie = lambda a: nd.map_coordinates(a, [(e[:, 1] - Z0) / CELL, (e[:, 0] - X0) / CELL], order=1, mode='nearest'); h = lie(y); up = shapely.points(e); held = np.zeros(len(e), bool)
+        for k in decks:
+            if not k['foot']: on = shapely.distance(k['g'], up) < 1; h[on] = k['y']; held |= shapely.distance(k['g'], up) < 14
+        free = np.clip((lie(near_track) - 9) / 8, 0, 1) * ~held; free = nd.gaussian_filter1d(free, 3); even = nd.gaussian_filter1d(nd.median_filter(h, 9, mode='nearest'), 9, mode='nearest'); h = h * (1 - free) + even * free; u, i = cKDTree(e).query(P, distance_upper_bound=16); ok = np.isfinite(u); f = np.clip((13 - u[ok]) / 7, 0, 1) * np.clip((near_track.ravel()[ok] - 5) / 4, 0, 1) * ~held[i[ok]]; v = y.ravel(); v[ok] = v[ok] * (1 - f) + (h[i[ok]] - .02) * f; y = v.reshape(nz, nx)
     index['decks'] = []
     def flat(g, step=0):                                                      # an outline and the triangles that fill it; step: no side longer than this
         g = shapely.geometry.polygon.orient(shapely.remove_repeated_points(g.simplify(.08), .05), 1); g = shapely.segmentize(g, step) if step else g; ring = [np.array(g.exterior.coords)[:-1]] + [np.array(r.coords)[:-1] for r in g.interiors]; v = np.concatenate(ring); t = shapely.constrained_delaunay_triangles(g); look = cKDTree(v); tri = []
@@ -119,6 +127,11 @@ def main(d, out):
                 cv2.polylines(m, [pt(c)], False, int(v), max(1, round((WIDE[q['class']] + more) * k)), 8, 4)
     streets = [c for c in WIDE if c not in ('footway', 'cycleway', 'path', 'steps', 'pedestrian', 'track')]; stroke([c for c in streets if c != 'service'], PAVED, 5); stroke(('pedestrian',), PAVED); stroke(('footway', 'path', 'cycleway', 'steps'), PATH); stroke(streets, ROAD)
     for q, g in water: fill(g, WATER)
+    if street:                                        # corners are cut a little by so long a bus: the road is widened there, and then how far its kerbs are is read off the picture
+        cv2.polylines(m, [pt(e)], False, ROAD, round(4.4 * k), 8, 4); v = np.gradient(nd.gaussian_filter1d(e, 1., axis=0, mode='nearest'), axis=0); v /= np.hypot(*v.T)[:, None]; n_ = np.column_stack([-v[:, 1], v[:, 0]])
+        def kerb(side, most):
+            o = np.arange(1.8, most, .25); at_ = e[:, None] + n_[:, None] * side * o[None, :, None]; i, j = ((at_[..., q] - o_) * k for q, o_ in ((0, X0), (1, Z0))); on = m[np.clip(j, 0, H - 1).astype(int), np.clip(i, 0, W - 1).astype(int)] == ROAD; return np.where(on.all(1), most, o[np.argmin(on, 1)])
+        put('bus', np.column_stack([e[:, 0], h, e[:, 1], fast, nd.minimum_filter1d(kerb(-1, 6), 3), nd.minimum_filter1d(kerb(1, 12), 3)]), '<f4'); index['ride'] = dict(stops=np.round(halts, 1).tolist(), walk=np.round(walk).tolist(), names=[[int(2 * i), called_[i]] for i in range(len(called_)) if i == 0 or called_[i] != called_[i - 1]])
     for t in tracks:
         if (~t['bridge']).any(): cv2.polylines(m, [pt(t['c'][~t['bridge']])], False, BALLAST, round(5.6 * k), 8, 4)
     put('far', m[::4, ::4], 'u1', w=W // 4, h=H // 4)
@@ -127,7 +140,8 @@ def main(d, out):
     for j in range((Z1 - Z0) // side):
         for i in range((X1 - X0) // side):
             x, z = X0 + i * side, Z0 + j * side
-            if L.l.distance(shapely.box(x, z, x + side, z + side)) < 105: near.append(np.diff(np.round(y[j * 64:j * 64 + 65, i * 64:i * 64 + 65] * 100), axis=1, prepend=0)); seats.append((i, j)); sorts.append(m[j * side * k:(j + 1) * side * k, i * side * k:(i + 1) * side * k])
+            b_ = shapely.box(x, z, x + side, z + side)
+            if L.l.distance(b_) < 105 or street and street.distance(b_) < 40: near.append(np.diff(np.round(y[j * 64:j * 64 + 65, i * 64:i * 64 + 65] * 100), axis=1, prepend=0)); seats.append((i, j)); sorts.append(m[j * side * k:(j + 1) * side * k, i * side * k:(i + 1) * side * k])
     put('near', np.stack(near), '<i2'); put('seats', seats, 'u1'); put('sorts', np.stack(sorts), 'u1')
     Y = lambda x, z: float(y[min(max(int((z - Z0) / CELL), 0), nz - 1), min(max(int((x - X0) / CELL), 0), nx - 1)])
     # The way, and every track.
@@ -150,6 +164,7 @@ def main(d, out):
         if g.geom_type != 'Polygon': g = max(getattr(g, 'geoms', [g]), key=lambda p: p.area)
         c = g.centroid; u = L.l.distance(g); tall_ = q['height'] or (q['num_floors'] or 0) * 3.3; kind = q['class'] or q['subtype'] or ''
         if not (X0 + 10 < c.x < X1 - 10 and Z0 + 10 < c.y < Z1 - 10) or g.area < 14 or name(q) in skip or kind == 'train_station' and (not AUTO or city and c.x < fss[0]): continue
+        if street: u_ = street.distance(g); u = u if u < 1 else 0 if u_ < 1.7 else min(u, u_ + 4)
         s = L.l.project(c)
         if u < 1 or u < 25 and 300 < s < end_ or u < 90 and 90 < s < end_ and (g.distance(hall) < 1 or c.distance(GRAND) < 40): continue                      # over the tracks: the deck is drawn by itself
         house = kind in ('house', 'terrace', 'semidetached_house', 'detached', 'bungalow') or (kind in ('', 'residential') and g.area < 330 and tall_ < 9.5 and not (city and c.x < cbd[0] and c.y < cbd[1]))
@@ -179,6 +194,7 @@ def main(d, out):
     for n_, a, b, s_ in L.stops: keep &= ~((u < 9) & np.isin(np.arange(len(rows)), np.nonzero((L.along(rows[:, :2])[0] > a) & (L.along(rows[:, :2])[0] < b))[0]))
     keep &= ~((L.along(rows[:, :2])[0] > 250) & (L.along(rows[:, :2])[0] < end_) & (u < 60))
     for a, b in L.lids if AUTO else []: s_ = L.along(rows[:, :2])[0]; keep &= ~((s_ > a - 3) & (s_ < b + 3) & (u < 13))
+    if street: ub = shapely.distance(street, shapely.points(rows[:, :2])); keep |= (ub < 120) & (u2 > 4.6) & (u >= 420); keep &= ub > 2.7
     for k in index['level']: keep &= np.hypot(rows[:, 0] - k['at'][0], rows[:, 1] - k['at'][1]) > 16
     rows, u = rows[keep], u[keep]; h = np.where(rows[:, 2] < 3, 4.5 + 4 * rng.random(len(rows)), rows[:, 2]); kind = np.where(rows[:, 3] < 0, rng.choice(3, len(rows), p=[.4, .42, .18]), rows[:, 3]); o = np.argsort(kind * 1e6 + np.floor((rows[:, 0] - X0) / 128) * 1000 + np.floor((rows[:, 1] - Z0) / 128)); put('trees', np.column_stack([rows[:, 0], [Y(a, b) for a, b in rows[:, :2]], rows[:, 1], h, kind])[o], '<f4')
     # Portals that hold the wire: across all the tracks that lie side by side, posts where there is room for one.
@@ -199,17 +215,18 @@ def main(d, out):
         if q['class'] == 'railway' and g.distance(L.l) < 12:
             for p in getattr(g, 'geoms', [g]):
                 c = shapely.get_coordinates(shapely.line_interpolate_point(p.exterior, np.arange(0, p.exterior.length, 3.))); u, w_ = L.l.distance(shapely.points(c)), rails_.query(c)[0]; s_ = L.along(c)[0]; ok = (u < 90) & (w_ > 4) & ~((s_ > 150) & (s_ < (645 if not AUTO else end_)))
+                if street: ok &= shapely.distance(street, shapely.points(c)) > 5
                 for k_ in decks: ok &= shapely.distance(k_['g'], shapely.points(c)) > 1
                 for k_ in index['level']: ok &= np.hypot(*(c - k_['at']).T) > k_['w'] / 2 + 9
                 for a, b in L.lids if AUTO else []: ok &= ~((s_ > a) & (s_ < b))
                 for k_ in np.split(np.arange(len(c)), np.nonzero(np.diff(ok.astype(int)))[0] + 1):
                     if ok[k_[0]] and len(k_) > 2: lines.append([[round(float(a), 1), round(Y(a, b), 2), round(float(b), 1)] for a, b in c[k_]])
-    index['fences'] = lines; index['lamps'] = [[round(g.x, 1), round(Y(g.x, g.y), 1), round(g.y, 1)] for q, g in read(d, 'infrastructure', ['class']) if q['class'] in ('street_lamp', 'lighting') and L.l.distance(g) < 400]
+    index['fences'] = lines; index['lamps'] = [[round(g.x, 1), round(Y(g.x, g.y), 1), round(g.y, 1)] for q, g in read(d, 'infrastructure', ['class']) if q['class'] in ('street_lamp', 'lighting') and (L.l.distance(g) < 400 or street and street.distance(g) < 90) and not (street and street.distance(g) < 2)]
     # Streets near the line, for their traffic and their paint.
-    index['streets'] = []
+    index['streets'] = []; about = L.l.buffer(200).union(street.buffer(110)) if street else L.l.buffer(200)
     for q, g in segments:
-        if q['subtype'] == 'road' and q['class'] in streets and g.distance(L.l) < 160 and not ('is_tunnel' in (at(q['road_flags'], .5, 'values', []) or [])):
-            for p in getattr(g.intersection(L.l.buffer(200)), 'geoms', [g.intersection(L.l.buffer(200))]):
+        if q['subtype'] == 'road' and q['class'] in streets and (g.distance(L.l) < 160 or street and g.distance(street) < 70) and not ('is_tunnel' in (at(q['road_flags'], .5, 'values', []) or [])):
+            for p in getattr(g.intersection(about), 'geoms', [g.intersection(about)]):
                 if p.geom_type != 'LineString' or p.length < 20: continue
                 c = shapely.get_coordinates(shapely.line_interpolate_point(p, np.arange(0, p.length, 6.))); h = []
                 for a, b in c:
