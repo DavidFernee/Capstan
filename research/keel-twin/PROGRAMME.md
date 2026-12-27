@@ -22,7 +22,11 @@ The same libraries, begun with the F-35A at David's choice; all fifteen types in
 
 ## The Army
 
-Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. Then the vehicles: Bushmaster, Hawkei, Boxer, Abrams, with suspension and tracks that answer to the ground they stand on.
+Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. The Bushmaster, Hawkei, Boxer and Abrams stand on springs that answer to the ground. Next for them: bevelled edges, truer shapes, crew, dust behind the wheels, and driving, once the separate physics engine has wheels and tyres.
+
+## On the road
+
+Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. All but the motorcycle can be driven on the physics engine, using fuel or charge, and ten have bonnets that open. In order: stability control; tyres that bear weight; boots, tailgates, bus doors and engine covers that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
 
 ## Libraries first
 

@@ -1,0 +1,277 @@
+// Keel buildings: wreck. What comes off and runs out of a car or a truck whose front goes in: lamps, windows, the skin of the bumper, coolant, washer water and oil.
+//
+//   Wreck k=car_wreck(w,b,shell);   or truck_wreck: the World, the Building, whose crumbs the bits become, and the Shell that folds
+//   k.sees();                       after each step of the World
+//   k.lamps[0]  k.doors[1]          whether each has gone: 0 on its left as it goes (-z), 1 on its right
+//   k.screen  k.skin  k.split       whether the windscreen has crazed, the bumper's skin come away, the radiator split
+//   k.pools                         what lies on the ground, and of which kind it is
+//
+// The rules are those of the detailed cars (research/keel-physics, CARS.md), put for a front that is known only as twelve strips. A windscreen is glued in and laminated: it crazes and stays.
+// A door's window is toughened: it stands until its frame has moved by 12 mm, then all of it goes at once, half of it outwards. Only a narrow thing stretches the bumper's skin enough to tear it.
+// SUPPOSED: every place and size is that of our own two shapes, no maker's. GUESSES: how many bits, how heavy, how they scatter, and that half of a window falls inside, where it is not followed.
+export const int LENS=34;                               // clear plastic, from a lamp's cover
+export const int BOWL=35;                               // black plastic, from behind it
+export const int PAINT=36;                              // the painted skin of a bumper
+export const int FUEL=0;
+export const int COOLANT=1;
+export const int WASHER=2;
+export const int OIL=3;
+const int W_FACES_FRONT=1;
+const int W_FACES_SIDE=0;
+export struct Wreck {
+    World w;
+    Building b;
+    Shell h;
+    bool plastic;                                       // whether its bumper is skinned with plastic: a truck's is steel
+    int lamp_in;                                        // half its lamps' breadth, from this far off its middle line
+    int lamp_out;                                       // to this far
+    int lamp_y;
+    int lamp_x;                                         // how far behind its nose they begin
+    int screen_x;                                       // where the foot of the windscreen is, along it
+    int door_x;                                         // the front of the front doors' windows, how long they are
+    int door_long;
+    int door_y;                                         // their middle and half their height
+    int door_high;
+    List<bool> lamps;
+    List<bool> doors;
+    bool screen;
+    bool skin;
+    bool split;
+    int washer;                                         // which front corner the bottle has been burst in: -1 not yet
+    int sump;                                           // whether the sump is holed: 1 if so
+    List<int> left;                                     // litres still to run out, by kind
+    List<Pool> pools;
+    int was;
+    // The deepest of the strips between two places across it.
+    int deep(int z0,int z1){
+        int d=0;
+        for(int k=0;k<FOLDS;k+=1){
+            if(self.h.in_(k,z0,z1)){
+                d=f_most(d,self.h.dent[k]);
+            }
+        }
+        return d;
+    }
+    // How far the body's frame has moved at a place along it, for a front that is in by d: little while there is still room under the bonnet, then as the front does; and less with each step back from the windscreen.
+    int moved(int d,int x){
+        int bay=self.h.hx-self.screen_x;
+        int m=d/25+f_most(d-f_mul(bay,si(55,100)),0);
+        int back=f_most(self.screen_x-x,0);
+        return f_mul(m,f_most(F_ONE-f_div(back,si(9,10)),0));
+    }
+    // How much longer the front has become, measured across it from strip to strip.
+    int longer(){
+        int l=self.h.strip();
+        int far=l;
+        for(int k=1;k<FOLDS;k+=1){
+            far+=f_length(l,self.h.dent[k]-self.h.dent[k-1],0);
+        }
+        return far-self.h.hz*2;
+    }
+    // Whether nothing of the building is within 8 cm of a place.
+    bool clear(int x,int y,int z){
+        Crumbs c=self.b.crumbs;
+        for(int i=0;i<c.solids_;i+=1){
+            Obstacle o=c.solids[i];
+            // What strikes is told apart by a number below -1.
+            if(o.piece< -1){
+                continue;
+            }
+            o.b.inward(x-o.b.x(),y-o.b.y(),z-o.b.z());
+            int gap=si(8,100);
+            if(o.b.kind==1){
+                if(f_length(o.b.h1,o.b.h2,o.b.h3)<o.b.radius+gap){
+                    return false;
+                }
+                continue;
+            }
+            if(f_abs(o.b.h1-o.x)<o.hx+gap&&f_abs(o.b.h2-o.y)<o.hy+gap&&f_abs(o.b.h3-o.z)<o.hz+gap){
+                return false;
+            }
+        }
+        return true;
+    }
+    // One bit, torn off at x y z of the vehicle as it was built, or beside it if there is no room there. It has the vehicle's own speed, which the vehicle loses, and scatters by up to `fast` mm/s.
+    void bit(int kind,int x,int y,int z,int facing,int hu,int hv,int thick,int grams,int fast){
+        Crumbs c=self.b.crumbs;
+        if(c.room()<8){
+            return;
+        }
+        Rigid a=self.w.bodies[self.h.body];
+        Rigid q=solid_block(F_ONE,F_ONE,F_ONE,F_ONE);
+        int shift=self.h.back/2;
+        like(q,a,x+shift,y,z);
+        if(!self.clear(q.x(),q.y(),q.z())){
+            int out=self.h.hz+si(6,100);
+            if(z<0){
+                out=-out;
+            }
+            like(q,a,f_least(x,self.h.hx-self.h.back)-hu+shift,y,out);
+            if(!self.clear(q.x(),q.y(),q.z())){
+                return;
+            }
+        }
+        if(facing==W_FACES_FRONT){
+            q.turned(a.m12,a.m22,a.m32,si(15708,10000));
+        }
+        List<int> o=new List<int>();
+        for(int i=0;i<6;i+=1){
+            // Six corners, none quite where the last bit had it.
+            int u=hu;
+            if(i==1||i==4){
+                u=f_mul(hu,c.dice())/3;
+            }
+            if(i==2||i==3){
+                u=-hu;
+            }
+            int v=hv;
+            if(i>2){
+                v=-v;
+            }
+            o.push(f_mul(u,si(86,100)+c.dice()/8));
+            o.push(f_mul(v,si(86,100)+c.dice()/8));
+        }
+        int k=c.loose(kind,q,0,0,hu,hv,thick,si(grams,1000),o);
+        if(k<0){
+            return;
+        }
+        Crumb s=c.all[k];
+        int share=f_div(s.kg,a.mass);
+        a.blow(0,0,0,-f_mul(s.vx,share),-f_mul(s.vy,share),-f_mul(s.vz,share));
+        int v=si(fast,1000);
+        s.vx+=f_mul(c.dice(),v);
+        s.vy+=f_abs(f_mul(c.dice(),v))/2;
+        s.vz+=f_mul(c.dice(),v);
+        s.wx+=c.dice()*8;
+        s.wy+=c.dice()*8;
+        s.wz+=c.dice()*8;
+    }
+    void lamp(int i){
+        self.lamps[i]=true;
+        Crumbs c=self.b.crumbs;
+        int side=i*2-1;
+        int nose_=self.h.hx-self.h.back+si(5,100);
+        int wide=(self.lamp_out-self.lamp_in)/2;
+        for(int k=0;k<9;k+=1){
+            int z=side*(self.lamp_in+wide+f_mul(wide,c.dice()));
+            int y=self.lamp_y+c.dice()/14;
+            if(k<6){
+                self.bit(LENS,nose_,y,z,W_FACES_FRONT,si(25,1000)+f_abs(c.dice())/25,si(18,1000)+f_abs(c.dice())/40,si(15,10000),25,1800);
+            }else{
+                self.bit(BOWL,nose_,y,z,W_FACES_FRONT,si(40,1000)+f_abs(c.dice())/25,si(25,1000)+f_abs(c.dice())/40,si(15,10000),60,1200);
+            }
+        }
+    }
+    void door(int i){
+        self.doors[i]=true;
+        int side=i*2-1;
+        int half_=si(55,1000);
+        for(int k=0;k<14;k+=1){
+            int x=self.door_x-self.door_long*(k%7*2+1)/14;
+            int y=self.door_y+self.door_high/2;
+            if(k>6){
+                y=self.door_y-self.door_high/2;
+            }
+            self.bit(TOUGH,x,y,side*(self.h.hz+si(4,100)),W_FACES_SIDE,half_,half_,si(2,1000),121,1500);
+        }
+    }
+    void tears(){
+        self.skin=true;
+        int nose_=self.h.hx-self.h.back+si(5,100);
+        int half_=self.h.hz/2;
+        for(int s=-1;s<2;s+=2){
+            self.bit(PAINT,nose_,-si(20,100),s*half_,W_FACES_FRONT,half_-si(4,100),si(17,100),si(15,10000),2400,1500);
+        }
+    }
+    // So much through a hole of so many square millimetres with 30 cm of it above, in one step, on to the ground beneath a place on the vehicle.
+    void runs_out(int kind,int hole,int x,int z){
+        int has=self.left[kind];
+        if(has<=0){
+            return;
+        }
+        int out=f_least(si(hole*146,100000)/self.w.hz,has);
+        self.left[kind]=has-out;
+        Rigid a=self.w.bodies[self.h.body];
+        a.arm(x+self.h.back/2,0,z);
+        pooled(self.pools,a.x()+a.h1,a.z()+a.h3,out,kind);
+    }
+    void sees(){
+        int d=self.h.worst();
+        if(d>self.was){
+            self.was=d;
+            self.fails(d);
+        }
+        int nose_=self.h.hx-self.h.back-si(1,10);
+        if(self.split){
+            self.runs_out(COOLANT,100,nose_,0);
+        }
+        if(self.washer>=0){
+            self.runs_out(WASHER,100,nose_,(self.washer*2-1)*(self.h.hz-si(2,10)));
+        }
+        if(self.sump>0){
+            self.runs_out(OIL,25,nose_-si(3,10),si(1,10));
+        }
+    }
+    void fails(int d){
+        for(int i=0;i<2;i+=1){
+            int from=self.lamp_in;
+            int to_=self.lamp_out;
+            int half0=0;
+            int half1=self.h.hz;
+            if(i==0){
+                from=-self.lamp_out;
+                to_=-self.lamp_in;
+                half0=-self.h.hz;
+                half1=0;
+            }
+            if(!self.lamps[i]&&self.deep(from,to_)>self.lamp_x+si(1,100)){
+                self.lamp(i);
+            }
+            if(!self.doors[i]&&self.moved(self.deep(half0,half1),self.door_x)>si(12,1000)){
+                self.door(i);
+            }
+            if(self.washer<0&&self.deep(from,to_)>si(2,10)){
+                self.washer=i;
+            }
+        }
+        if(self.moved(d,self.screen_x)>si(5,1000)){
+            self.screen=true;
+        }
+        if(self.plastic&&!self.skin&&self.longer()>self.h.hz/6){
+            self.tears();
+        }
+        if(self.deep(-si(35,100),si(35,100))>si(25,100)){
+            self.split=true;
+        }
+        if(d>f_mul(self.h.hx-self.screen_x,si(6,10))&&self.plastic){
+            self.sump=1;
+        }
+    }
+}
+Wreck wreck_(World w,Building b,Shell h,bool plastic){
+    List<int> left=new List<int>();
+    left.push(0);
+    // Two thirds of 5.5 litres of coolant: the rest stays in the engine. Then the washer's bottle, and the oil.
+    left.push(si(367,100));
+    left.push(si(48,10));
+    left.push(si(42,10));
+    return new Wreck{w:w,b:b,h:h,plastic:plastic,lamp_in:si(45,100),lamp_out:si(86,100),lamp_y:si(7,100),lamp_x:si(8,100),screen_x:si(112,100),door_x:si(845,1000),door_long:si(87,100),door_y:si(47,100),door_high:si(17,100),lamps:new List<bool>(2,false),doors:new List<bool>(2,false),screen:false,skin:false,split:false,washer:-1,sump:0,left:left,pools:new List<Pool>(),was:0};
+}
+export Wreck car_wreck(World w,Building b,Shell h){
+    return wreck_(w,b,h,true);
+}
+export Wreck truck_wreck(World w,Building b,Shell h){
+    Wreck k=wreck_(w,b,h,false);
+    k.lamp_in=si(76,100);
+    k.lamp_out=si(119,100);
+    k.lamp_y=-si(50,100);
+    k.lamp_x=si(4,100);
+    k.screen_x=si(393,100);
+    k.door_x=si(314,100);
+    k.door_long=si(93,100);
+    k.door_y=si(82,100);
+    k.door_high=si(48,100);
+    // Four times as much coolant as a car.
+    k.left[COOLANT]=si(147,10);
+    return k;
+}

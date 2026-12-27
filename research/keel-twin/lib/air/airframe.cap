@@ -3,7 +3,9 @@
 //   Airframe a=airframe(livery,length);  a.both(shell,rgb);  a.one(shell,rgb);  a.attitude(pitch,roll,heading,place);   a.parts()
 //
 // What is measured (skin, volume, cross-section) is measured from the same shells that are drawn.
-export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;
+export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;Soup lid;bool open;List<List<P3>> ports; List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;
+    // ports: the corners of every window that can be seen through, by the side view, so that linings can be opened behind them.
+    // open: her canopy is wanted by itself, in lid, and nobody is aboard.
     void one(Shell s,int rgb){s.lay(self.skin,FAIR_TOP,rgb,self.d);self.shells.push(s);}
     void both(Shell s,int rgb){self.one(s,rgb);self.one(s.mirrored(),rgb);}
     // Wings, tails and fins. The tip is closed flat; the root is inside the body.
@@ -21,7 +23,7 @@ P3 turned_(P3 p,int pitch,int roll,int heading){
     int c=m_cos(roll);int s=m_sin(roll);int y=(p.y*c+p.z*s)/16384;int z=(p.z*c-p.y*s)/16384;c=m_cos(pitch);s=m_sin(pitch);int x=(p.x*c+y*s)/16384;y=(y*c-p.x*s)/16384;
     c=m_cos(heading);s=m_sin(heading);return p3((x*c-z*s)/16384,y,(z*c+x*s)/16384);
 }
-export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>()};}
+export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),lid:soup(),open:false,ports:new List<List<P3>>(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>()};}
 // What was drawn, measured. Sections are filled on a grid so that parts running through each other are counted once.
 export struct Measured { int wetted_cm2;int volume_l;int widest_cm2;int widest_at;List<int> areas; }
 export Measured measure(Airframe a,int slices){

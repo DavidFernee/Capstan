@@ -4,7 +4,7 @@ backend), run both, and require byte-identical packs."""
 from pathlib import Path
 import hashlib, subprocess, sys, time
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; REL = HERE.relative_to(ROOT)
-OUT = HERE / "build"; OUT.mkdir(exist_ok=True)
+OUT = HERE / "build"; (OUT / "light").mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(HERE)); from sources import PACK; SRC = [str(REL / n) for n in PACK]
 def run(*c):
     print("RUN", *c, flush=True); subprocess.run([str(x) for x in c], cwd=ROOT, check=True, timeout=300)
@@ -12,12 +12,16 @@ run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "
 (OUT / "pack-native").chmod(0o700)
 run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / "build/pack.c", *SRC)
 run("cc", "-O2", "-std=gnu11", "-Iruntime", REL / "build/pack.c", "-o", REL / "build/pack-c")
-for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in range(10)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12)), "stones0", "stones1", "stones2", "ladycutler", *(f"guest{i}" for i in range(14)), *(f"skirt{i}" for i in (1, 2, 4, 6, 8, 10, 11, 12, 13))):
+LIGHT = "bay docks gem westgate almarest hullrig port fast boxship tug ladycutler set0 set6 set7 set8 set9 run6 stones0 stones1 stones2 crew0 crew1 crew2 crew3 crew4 crew5 crew6 crew7".split()   # also in fewer triangles, for a telephone (lib/core/lighten)
+ALL = ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in (0, 6, 7, 8, 9)), *(f"part{i}" for i in range(11)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12)), "stones0", "stones1", "stones2", "ladycutler", *(f"guest{i}" for i in range(14)), *(f"skirt{i}" for i in (1, 2, 4, 6, 8, 10, 11, 12, 13)))
+for scene, light in [(n, w) for n in ALL for w in ((False, True) if n in LIGHT else (False,))]:
+    if sys.argv[1:] and scene not in sys.argv[1:]: continue   # name some to build only those
     got = []
     for kind in ("native", "c"):
-        t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene], check=True, capture_output=True, timeout=120).stdout)
+        t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene, *(["light"] if light else [])], check=True, capture_output=True, timeout=400).stdout)
         print(f"{scene} {kind}: {len(got[-1])} bytes in {time.monotonic()-t:.2f}s")
     if got[0] != got[1]: sys.exit(f"FAIL: {scene} native and C packs differ")
-    (OUT / f"{scene}.k7").write_bytes(got[0])
+    if len(got[0]) > 40 << 20: sys.exit(f"FAIL: {scene} is {len(got[0])/2**20:.1f} MiB; the host takes 40 at most (K7_MAX_PACK)")
+    file = ("light/" if light else "") + scene; (OUT / f"{file}.k7").write_bytes(got[0])
     h = [int.from_bytes(got[0][i*4:i*4+4], "little") for i in range(10)]
-    print(f"PASS: {scene} byte-identical; {h[3]} meshes, {h[6]//3} triangles, {h[8]} soup vertices -> {h[5]} indexed ({h[8]/h[5]:.2f}x fewer), {h[9]} degenerate dropped, sha256 {hashlib.sha256(got[0]).hexdigest()[:16]}")
+    print(f"PASS: {file} byte-identical; {h[3]} meshes, {h[6]//3} triangles, {h[8]} soup vertices -> {h[5]} indexed ({h[8]/h[5]:.2f}x fewer), {h[9]} degenerate dropped, sha256 {hashlib.sha256(got[0]).hexdigest()[:16]}")

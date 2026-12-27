@@ -1,0 +1,12 @@
+// Keel library: air/standing. An aircraft on the ground with doors, canopies or ramps that open.
+//   Grounded g=standing_trainer();   Footing f=g.footing(ground);   parts=g.still(f);   eye.spins=g.rotors(f);   g.flaps[0] is what opens
+// An aircraft with her doors free to move: what stays still is in a, what opens in flaps, both as drawn, nose at nought.
+export struct Grounded { Airframe a;List<Flap> flaps;List<Worn> worn;            // worn: in her own measure
+    List<Worn> wear(Footing f){List<Worn> l=new List<Worn>();for(int i=0;i<self.worn.len();i+=1){Worn w=self.worn[i];l.push(new Worn{at_:f.placed(w.at_),reach:w.reach,kind:w.kind,much:w.much});}return l;}
+    // Set down on level-ish ground so many mm above nought, her middle over the picture's.
+    Footing footing(int ground){return new Footing{half:self.a.length/2,mid:0,lift:ground*256,nose:0,lean:0};}
+    List<Soup> still(Footing f){List<Soup> l=new List<Soup>();stood(self.a.skin,f);stood(self.a.fine,f);l.push(self.a.skin);l.push(self.a.fine);return l;}
+    List<Spin> rotors(Footing f){return self.a.turning(0,0,0,p3(self.a.length*54/100-f.half,f.lift/256,0),0);}
+}
+// An ejection seat as anybody sees one: pan, back, headrest, straps. y is the top of the cushion, x the front of the back.
+export void seat_(Soup s,int x,int y){int dark=0x23262A;int cloth=0x4C5340;box(s,CLOTH,dark,p3(x-200,y-70,0),230,60,215);box(s,CLOTH,cloth,p3(x-200,y-12,0),215,16,195);box(s,CLOTH,cloth,p3(x+25,y+310,0),28,310,190);box(s,CLOTH,dark,p3(x+95,y+300,0),45,380,225);box(s,CLOTH,dark,p3(x+45,y+700,0),38,75,115);for(int q=-1;q<=1;q+=2){tube(s,CLOTH,0x6C7157,p3(x-8,y+600,85*q),p3(x-14,y+20,130*q),20,20,4,false);box(s,CLOTH,dark,p3(x-150,y+22,250*q),230,48,10);}for(int k=0;k<2;k+=1){tube(s,PAINT,0xC8A21C,p3(x-395,y-20,-45+k*90),p3(x-395,y+45,0),7,7,6,true);}}

@@ -13,11 +13,11 @@ export void blades(Soup s,int n,int root,int radius,Curve chord,Curve pitch,Curv
         List<int> none_=new List<int>();Shell k=new Shell{p:l,rows:rows,wide:round_+1,sharp:none_,hand:1};Draft d=draft(100,0);k.part(s,PAINT,rgb,0,rows-3,d);k.part(s,PAINT,tip_rgb,rows-3,rows-1,d);k.cap(s,PAINT,tip_rgb,rows-1,d);k.cap(s,PAINT,rgb,0,d);}
 }
 Curve level_(int v){List<int> l=new List<int>();l.push(0);l.push(v);return curve(l);}
-export int turns_of(int rad){return q_to(q_div(rad,2*PI),65536);}
+export int blade_turns(int rad){return q_to(q_div(rad,2*PI),65536);}
 // A helicopter's rotor as it flies: collective in radians at three quarters of the radius, coning in radians.
 export Whirl rotor_head(Rotor r,int collective,int coning,P3 hub,P3 axis,int hand,int swept){
     Soup s=soup();int radius=q_to(r.radius,1000);int c=q_to(r.chord,1000);int root=radius*15/100;int k=q_to(coning,1000000);List<int> up=new List<int>();List<int> th=new List<int>();List<int> ch=new List<int>();List<int> bk=new List<int>();
-    for(int i=0;i<=12;i+=1){int x=radius*i/12;up.push(x);up.push(x*k/1000000);th.push(x);th.push(turns_of(collective+q_mul(r.twist,qn(i,12)-qn(3,4))));}
+    for(int i=0;i<=12;i+=1){int x=radius*i/12;up.push(x);up.push(x*k/1000000);th.push(x);th.push(blade_turns(collective+q_mul(r.twist,qn(i,12)-qn(3,4))));}
     put_pair_(ch,root,c*55/100);put_pair_(ch,root+radius*7/100,c);put_pair_(ch,radius*94/100,c);put_pair_(ch,radius,c*68/100);put_pair_(bk,0,0);put_pair_(bk,radius*93/100,0);put_pair_(bk,radius,swept);
     blades(s,r.blades,root,radius,curve(ch),curve(th),curve(up),curve(bk),110,0x24272A,0x8C8544,hand);
     // Head: the barrel, an arm and damper for each blade, the swashplate and its rods beneath, and the mast.

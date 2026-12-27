@@ -1,0 +1,34 @@
+// Keel library: land/wheels. Road wheels to the size printed on the tyre: 225/45R17 is RoadTyre{wide:225,share:45,rim:17}.
+//
+//   RoadTyre t=tyre_of("215/55R17");   t.radius()                  mm
+//   shod(soup,t,style,hand,turned);                         one wheel about its own hub, axle along z, hand 1 if it faces +z
+//   set_wheel(into,wheel,hub,steer);                        steer in 1/4096 of a turn, positive to her left
+export struct RoadTyre { int wide;int share;int rim;int radius(){return self.rim*127/10+self.wide*self.share/100;}int rim_radius(){return self.rim*127/10;} }
+export RoadTyre tyre_of(string s){string t="";for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);if(c=="/"||c=="R"){t=t+" ";}else{t=t+c;}}List<int> q=nums(t);return new RoadTyre{wide:q[0],share:q[1],rim:q[2]};}
+export const int FIVE_TWIN=0;export const int TEN_FINE=1;export const int SIX_BLOCK=2;export const int STEEL_WHEEL=3;export const int TRUCK_WHEEL=4;export const int DISC_COVER=5;export const int BIKE_WHEEL=6;
+// A flat-sided bar with its front edges taken off, from r0 to r1 out along angle a: half widths, and where its face stands along the axle at each end.
+void spoke_(Soup s,int rgb,int dark,int a,int r0,int r1,int w0,int w1,int f0,int f1,int deep,int hand){int c=m_cos(a);int d=m_sin(a);List<P3> p=new List<P3>();for(int e=0;e<2;e+=1){int r=r0;int w=w0;int f=f0;if(e==1){r=r1;w=w1;f=f1;}for(int k=0;k<6;k+=1){int side=w;int z=f;if(k==0){side=-w;z=f-deep;}if(k==1){side=-w;z=f-6;}if(k==2){side=-w*70/100;}if(k==3){side=w*70/100;}if(k==4){z=f-6;}if(k==5){z=f-deep;}p.push(p3((r*c-side*d)/16384,(r*d+side*c)/16384,z*hand));}}
+    for(int k=0;k<5;k+=1){int col=rgb;if(k==0||k==4){col=dark;}quad(s,0,ALLOY,col,p[k],p[k+1],p[k+7],p[k+6],0,0,9,9);}}
+export void shod(Soup s,RoadTyre t,int style,int hand,int turned){int r=t.radius();int m=t.rim_radius();int h=t.wide/2;P3 o=p3(0,0,0);int wall=r-m;
+    // The tyre, from bead to bead: walls that bulge, shoulders, and grooves round the tread.
+    List<int> l=new List<int>();List<int> half=nums("0 780 12 860 30 940 48 985 62 1000 76 990 88 955 95 900 98 860");for(int i=0;i<half.len();i+=2){l.push((m+wall*half[i]/100)*1000/r);l.push(-half[i+1]);}
+    if(style==BIKE_WHEEL){l=new List<int>();for(int i=0;i<=16;i+=1){int q=m_abs(i-8);int lie=1000-q*q*(wall*1000/r)*84/100/64;l.push(lie);l.push((i-8)*125);}}
+    else{int bands=4;if(style==TRUCK_WHEEL){bands=5;}for(int b=0;b<bands;b+=1){int z0=-860+1720*b/bands;int z1=-860+1720*(b+1)/bands;int deep=(r-8)*1000/r;if(b>0){l.push(deep);l.push(z0-28);l.push(deep);l.push(z0-28);l.push(deep);l.push(z0+28);l.push(deep);l.push(z0+28);}l.push(1000);l.push(z0+30);l.push(1000);l.push(z1-30);}
+        for(int i=half.len()-2;i>=0;i-=2){l.push((m+wall*half[i]/100)*1000/r);l.push(half[i+1]);}}
+    turned_z(s,ROAD_TYRE,0x2A2A2C,o,l,r,h,80);
+    // Cuts across the shoulders, so that the edge of the tread is not a perfect ring.
+    if(style!=BIKE_WHEEL){int n=64;for(int i=0;i<n;i+=1){int a=i*4096/n+turned;for(int k=-1;k<=1;k+=2){int c=m_cos(a);int d=m_sin(a);int q=r*985/1000;P3 e=p3(q*c/16384,q*d/16384,h*84/100*k);P3 u=p3(-3*d/16384,3*c/16384,0);P3 z=p3(0,0,h*11/100);P3 w=p3((r+1)*c/16384,(r+1)*d/16384,h*70/100*k);quad(s,0,ROAD_TYRE,0x0B0B0C,p_add(e,u.x,u.y,z.z*k),p_add(e,-u.x,-u.y,z.z*k),p_add(w,-u.x,-u.y,0),p_add(w,u.x,u.y,0),0,0,9,9);}}}
+    int face_=h*62/100;int silver=0xB9BDC1;int shadow=0x3B3E42;
+    if(style==TRUCK_WHEEL||style==STEEL_WHEEL){int rgb=0xB4B7B8;if(style==STEEL_WHEEL){rgb=0xA7ABAE;}turned_z(s,PAINT,rgb,o,nums("1030 740 1050 860 990 880 960 800 940 500 940 500 880 330 700 260 560 420 470 520 470 520 380 540 300 540 290 760 240 830 0 830"),m,h*hand,56);int n=10;if(style==STEEL_WHEEL){n=8;}for(int i=0;i<n;i+=1){int a=i*4096/n+turned;P3 q=round_z_(o,a,m*77/100,h*30/100*hand);tube(s,CLOTH,0x08080A,p_add(q,0,0,-14*hand),p_add(q,0,0,4*hand),m*9/100,m*9/100,14,true);P3 b=round_z_(o,a+2048/n,m*42/100,h*53/100*hand);tube(s,METAL,0x8E9194,b,p_add(b,0,0,20*hand),13,12,6,true);}tube(s,CLOTH,0x0B0B0C,p3(0,0,-h*70/100*hand),p3(0,0,h*18/100*hand),m*96/100,m*96/100,40,true);return;}
+    // The barrel, its lip, and what stands behind the spokes: disc and caliper.
+    turned_z(s,ALLOY,silver,o,nums("1020 880 1040 960 1000 980 965 960 950 860"),m,h*hand,72);turned_z(s,ALLOY,shadow,o,nums("950 860 930 500 925 -700"),m,h*hand,72);
+    tube(s,CLOTH,0x101012,p3(0,0,-h*66/100*hand),p3(0,0,-h*60/100*hand),m*92/100,m*92/100,48,true);int disc=m*74/100;turned_z(s,METAL,0x7D8084,p3(0,0,-h*4/100*hand),nums("1000 -60 1000 60 1000 60 560 60 560 60 520 260 0 260"),disc,h*hand,64);
+    for(int k=0;k<5;k+=1){int a=turned+2300+k*70;P3 q=round_z_(o,a,disc*90/100,h*3/100*hand);box(s,PAINT,0x5A5D60,q,disc*11/100,disc*11/100,h*17/100);}
+    if(style==DISC_COVER){turned_z(s,ALLOY,0x9DA1A6,o,nums("960 850 900 800 640 760 330 800 300 840 300 840 0 860"),m,h*hand,60);for(int i=0;i<9;i+=1){int a=i*4096/9+turned;spoke_(s,0x55595E,shadow,a,m*42/100,m*90/100,9,22,h*81/100,h*83/100,30,hand);}return;}
+    int n=5;if(style==TEN_FINE){n=10;}if(style==SIX_BLOCK){n=6;}for(int i=0;i<n;i+=1){int a=i*4096/n+turned;int f0=h*70/100;int f1=h*90/100;int deep=face_*70/100;
+        if(style==TEN_FINE){spoke_(s,silver,shadow,a,m*16/100,m*97/100,m*52/1000,m*34/1000,f0,f1,deep,hand);}
+        else if(style==SIX_BLOCK){spoke_(s,silver,shadow,a,m*16/100,m*97/100,m*150/1000,m*120/1000,f0,f1,deep,hand);}
+        else if(style==BIKE_WHEEL){spoke_(s,0x26282B,0x151618,a,m*14/100,m*97/100,m*62/1000,m*44/1000,h*30/100,h*46/100,h*50/100,hand);spoke_(s,0x26282B,0x151618,a+410,m*14/100,m*97/100,m*62/1000,m*44/1000,h*30/100,h*46/100,h*50/100,hand);}
+        else{for(int q=-1;q<=1;q+=2){spoke_(s,silver,shadow,a+q*120,m*18/100,m*97/100,m*66/1000,m*48/1000,f0,f1,deep,hand);}}}
+    turned_z(s,ALLOY,silver,o,nums("270 500 265 740 200 760 200 760 180 700 170 700 160 770 0 780"),m,h*hand,40);for(int i=0;i<5;i+=1){P3 b=round_z_(o,i*4096/5+turned+410,m*215/1000,h*74/100*hand);tube(s,METAL,0x2C2E30,p_add(b,0,0,-10*hand),p_add(b,0,0,3*hand),11,11,10,true);}}
+export void set_wheel(Soup into,Soup w,P3 hub,int steer){int c=m_cos(steer);int d=m_sin(steer);int g=group(into);int most=g;for(int k=0;k<w.t.len();k+=18){int q=w.t[k];if(q!=0){q+=g;most=m_max(most,q);}into.t.push(q);into.t.push(w.t[k+1]);into.t.push(w.t[k+2]);for(int j=0;j<3;j+=1){int o=k+3+j*5;int x=w.t[o];int z=w.t[o+2];into.t.push(hub.x+(x*c-z*d)/16384);into.t.push(hub.y+w.t[o+1]);into.t.push(hub.z+(z*c+x*d)/16384);into.t.push(w.t[o+3]);into.t.push(w.t[o+4]);}}into.next=most+1;}

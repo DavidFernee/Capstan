@@ -1,0 +1,9 @@
+// Keel buildings: rubble. What comes off a pillar, as loose bodies that fall, knock and lie where they land.
+//   sheds(p,x,z,c);                                         after p.settles(): whatever is new in p.flakes becomes a crumb of c, by a pillar that stands at x z, in the engine's numbers
+// A bit smaller than 8 mm is left out: it is dust. How fast each flies, 0.5 to 2.5 m/s outward, is a GUESS.
+export const int RUBBLE=4;                         // the kind of its crumbs: as CONCRETE in makes.cap
+export void sheds(Pillar p,int x,int z,Crumbs c){for(int i=0;i<p.flakes.len();i+=1){Flake f=p.flakes[i];if(f.told){continue;}f.told=true;if(f.along<4||c.room()==0){continue;}
+        Rigid at_=ground_();at_.put(x+si(f.x,1000),si(f.y,1000),z+si(f.z,1000));int n=9;List<int> o=new List<int>();int hu=si(f.along,1000);int hv=si(f.across,1000);
+        // An uneven outline, all its corners outward: broken concrete.
+        for(int k=0;k<7;k+=1){int a=(k*8192+c.dice()/(F_ONE/2600))*F_ONE/8192;int r=si(82,100)+c.dice()*17/100;int q=f_to_q(a);int turn=q_mul(q,qn(8976,10000));o.push(f_mul(f_mul(q_to_f(q_cos(turn)),r),hu));o.push(f_mul(f_mul(q_to_f(q_sin(turn)),r),hv));n+=k;}
+        int m=c.loose(RUBBLE,at_,0,0,hu,hv,si(f.thick,1000),si(f.grams,1000),o);if(m<0){continue;}Crumb b=c.all[m];int fast=si(15,10)+c.dice();b.vx=f_mul(fast,f_div(si(f.out_x,1),si(1024,1)));b.vz=f_mul(fast,f_div(si(f.out_z,1),si(1024,1)));b.vy=c.dice()/2;b.wx=c.dice()*9;b.wy=c.dice()*9;b.wz=c.dice()*9;}}

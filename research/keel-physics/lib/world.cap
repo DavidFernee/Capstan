@@ -4,6 +4,7 @@
 //   int b=w.add(solid_ball(si(1,1),si(1,10)));             answers which body it is; 0 is the ground
 //   w.slope(angle,friction);                         level ground, or a slope through the origin falling towards +x
 //   w.pin(a,b,x,y,z);                                holds one point of a to one point of b, at this place in the world; no friction
+//   w.hinge  w.slider  w.weld  w.ball  w.strut          see joint.cap
 //   w.load();   w.step();   w.run(480);              nothing is allocated after load()
 //   w.energy()  w.checksum()  w.bodies[b].x()        what to measure
 //
@@ -56,8 +57,17 @@ export struct Pin {
 }
 
 export struct World {
-    int hz; int passes; int gx; int gy; int gz;                                                              // steps a second; times round the pins and touches in each half; gravity, m/s2
-    List<Rigid> bodies; List<Slab> slabs; List<Land> lands; List<Pin> pins; bool rest;                       // rest: let heaps that are still go to sleep
+    int hz; int passes; int gx; int gy; int gz;       // steps a second; times round the pins and touches in each half; gravity, m/s2
+    // rest: let heaps that are still go to sleep
+    List<Rigid> bodies;
+    List<Slab> slabs;
+    List<Land> lands;
+    List<Pin> pins;
+    List<Joint> joints;
+    List<Strut> struts;
+    List<Limb> limbs;
+    List<int> rings;
+    bool rest;
     // meetings, made once; which are free, which in use, found by whose they are; how many there was no room for
     List<Meeting> pool; List<int> free_; int spare; List<int> now_; int met; List<int> table; int lost;
     List<int> head; List<int> next; List<int> big; int cell; List<int> peaks;                               // the grid; the highest ground
@@ -116,6 +126,256 @@ export struct World {
         p.b3 = c.h3;
         self.pins.push(p);
         self.loaded = false;
+    }
+    // Where the joint is and its axis, in the world, as the bodies lie now. The axis may be any length.
+    Joint join(int kind, int a, int b, int x, int y, int z, int ax, int ay, int az) {
+        Joint j = joint_(kind, a, b);
+        Rigid c = self.bodies[a];
+        Rigid d = self.bodies[b];
+        self.own(c, x, y, z);
+        j.la[0] = c.h1;
+        j.la[1] = c.h2;
+        j.la[2] = c.h3;
+        self.own(d, x, y, z);
+        j.lb[0] = d.h1;
+        j.lb[1] = d.h2;
+        j.lb[2] = d.h3;
+        int l = f_most(f_length(ax, ay, az), 1);
+        ax = f_div(ax, l);
+        ay = f_div(ay, l);
+        az = f_div(az, l);
+        int ux = ay;
+        int uy = -ax;
+        int uz = 0;
+        if (f_abs(az) > F_ONE * 7 / 10) {
+            ux = 0;
+            uy = az;
+            uz = -ay;
+        }
+        l = f_length(ux, uy, uz);
+        ux = f_div(ux, l);
+        uy = f_div(uy, l);
+        uz = f_div(uz, l);
+        int wx = f_mul(ay, uz) - f_mul(az, uy);
+        int wy = f_mul(az, ux) - f_mul(ax, uz);
+        int wz = f_mul(ax, uy) - f_mul(ay, ux);
+        List<int> f = j.fa;
+        for (int k = 0; k < 2; k += 1) {
+            if (k == 1) {
+                f = j.fb;
+                c = d;
+            }
+            c.inward(ax, ay, az);
+            f[0] = c.h1;
+            f[1] = c.h2;
+            f[2] = c.h3;
+            c.inward(ux, uy, uz);
+            f[3] = c.h1;
+            f[4] = c.h2;
+            f[5] = c.h3;
+            c.inward(wx, wy, wz);
+            f[6] = c.h1;
+            f[7] = c.h2;
+            f[8] = c.h3;
+        }
+        self.joints.push(j); self.loaded = false; return j; }
+    Joint hinge(int a, int b, int x, int y, int z, int ax, int ay, int az) {
+        return self.join(J_HINGE, a, b, x, y, z, ax, ay, az);
+    }
+    Joint slider(int a, int b, int x, int y, int z, int ax, int ay, int az) {
+        return self.join(J_SLIDER, a, b, x, y, z, ax, ay, az);
+    }
+    Joint weld(int a, int b, int x, int y, int z) { return self.join(J_WELD, a, b, x, y, z, F_ONE, 0, 0); }
+    Joint ball(int a, int b, int x, int y, int z, int ax, int ay, int az) {
+        return self.join(J_BALL, a, b, x, y, z, ax, ay, az);
+    }
+    // Its length now is the length at which it does not push; change rest afterwards to load it.
+    Strut strut(int a, int b, int x, int y, int z, int x2, int y2, int z2, int stiffness, int damping) {
+        Rigid c = self.bodies[a];
+        Rigid d = self.bodies[b];
+        self.own(c, x, y, z);
+        int i = c.h1;
+        int j = c.h2;
+        int k = c.h3;
+        self.own(d, x2, y2, z2);
+        Strut s = new Strut{a: a, b: b, a1: i, a2: j, a3: k, b1: d.h1, b2: d.h2, b3: d.h3, stiff: stiffness, damp: damping,
+            rest: 0, long_: 0, light: 0, part_a: 0, part_b: 0};
+        s.rest = s.measure(c, d);
+        self.struts.push(s);
+        self.loaded = false;
+        return s;
+    }
+    // Sort the joints into trees, roots first. A tree hangs from something held if it can, and otherwise from its heaviest body.
+    // Joints left over close a ring.
+    void grow() {
+        self.limbs = new List<Limb>();
+        self.rings = new List<int>();
+        int nb = self.bodies.len();
+        int nj = self.joints.len();
+        List<int> at_ = new List<int>(nb, -1);
+        List<bool> used = new List<bool>(nj, false);
+        for (int pass = 0; pass < 2; pass += 1) { while (true) { int root_ = -1; int by_ = -1;
+                if (pass == 0) {
+                    for (int i = 0; i < nj && root_ < 0; i += 1) {
+                        Joint j = self.joints[i];
+                        if (used[i]) { continue; }
+                        if (self.bodies[j.a].held && !self.bodies[j.b].held && at_[j.b] < 0) {
+                            root_ = j.b;
+                            by_ = i;
+                        } else if (self.bodies[j.b].held && !self.bodies[j.a].held && at_[j.a] < 0) {
+                            root_ = j.a;
+                            by_ = i;
+                        }
+                    }
+                }
+                else {
+                    for (int i = 0; i < nj; i += 1) {
+                        Joint j = self.joints[i];
+                        for (int e = 0; e < 2; e += 1) {
+                            int o = j.a;
+                            if (e == 1) { o = j.b; }
+                            if (at_[o] < 0 && !self.bodies[o].held && (root_ < 0 || self.bodies[o].mass > self.bodies[root_].mass)) {
+                                root_ = o;
+                            }
+                        }
+                    }
+                }
+                if (root_ < 0) { break; }
+                int next_ = self.limbs.len();
+                at_[root_] = next_;
+                bool b_side = false;
+                if (by_ >= 0) {
+                    used[by_] = true;
+                    b_side = self.joints[by_].b == root_;
+                }
+                self.limbs.push(limb_(root_, by_, -1, b_side));
+                while (next_ < self.limbs.len()) {
+                    int body = self.limbs[next_].body;
+                    for (int i = 0; i < nj; i += 1) {
+                        if (used[i]) { continue; }
+                        Joint j = self.joints[i];
+                        int o = -1;
+                        if (j.a == body) { o = j.b; }
+                        if (j.b == body) { o = j.a; }
+                        if (o < 0 || self.bodies[o].held || at_[o] >= 0) { continue; }
+                        used[i] = true;
+                        at_[o] = self.limbs.len();
+                        self.limbs.push(limb_(o, i, next_, j.b == o));
+                    }
+                    next_ += 1;
+                }
+            }
+        }
+        for (int i = 0; i < nj; i += 1) { if (!used[i]) { self.rings.push(i); } }
+    }
+    Joint joint_of(Limb t) { return self.joints[f_most(t.joint, 0)]; }
+    void trees_ready() {
+        for (int i = 0; i < self.limbs.len(); i += 1) {
+            Limb t = self.limbs[i];
+            if (!self.bodies[t.body].asleep) { bare(t, self.bodies[t.body]); }
+        }
+        for (int i = self.limbs.len() - 1; i >= 0; i -= 1) {
+            Limb t = self.limbs[i];
+            if (self.bodies[t.body].asleep) { continue; }
+            Limb p = t;
+            if (t.up >= 0) { p = self.limbs[t.up]; }
+            weigh_in(t, self.joint_of(t), self.bodies[t.body], t.up >= 0, p, self.bodies[p.body]);
+        }
+    }
+    void trees_hold(bool second) {
+        int n = self.limbs.len();
+        for (int i = 0; i < n; i += 1) {
+            Limb t = self.limbs[i];
+            if (self.bodies[t.body].asleep) { continue; }
+            for (int k = 0; k < 6; k += 1) { t.f[k] = 0; }
+            if (t.joint >= 0) {
+                Joint j = self.joints[t.joint];
+                j.wants(second, self.hz, self.bodies[j.a], self.bodies[j.b]);
+            }
+        }
+        for (int i = n - 1; i >= 0; i -= 1) {
+            Limb t = self.limbs[i];
+            if (self.bodies[t.body].asleep) { continue; }
+            Limb p = t;
+            if (t.up >= 0) { p = self.limbs[t.up]; }
+            gather_in(t, self.joint_of(t), t.up >= 0, p);
+        }
+        for (int i = 0; i < n; i += 1) {
+            Limb t = self.limbs[i];
+            if (self.bodies[t.body].asleep) { continue; }
+            Limb p = t;
+            if (t.up >= 0) { p = self.limbs[t.up]; }
+            Joint j = self.joint_of(t);
+            hand_out(t, j, t.up >= 0, p);
+            if (t.joint >= 0) {
+                if (second) { j.give(j.g, self.bodies[j.a], self.bodies[j.b]); } else {
+                    j.give(j.p, self.bodies[j.a], self.bodies[j.b]);
+                }
+            }
+        }
+        for (int k = 0; k < self.rings.len(); k += 1) {
+            Joint j = self.joints[self.rings[k]];
+            if (!self.idle(j.a, j.b)) { j.alone(second, self.hz, self.bodies[j.a], self.bodies[j.b]); }
+        }
+    }
+    bool idle(int a, int b) {
+        Rigid c = self.bodies[a];
+        Rigid d = self.bodies[b];
+        return (c.asleep || c.held) && (d.asleep || d.held);
+    }
+    void joints_begin(bool second) {
+        for (int i = 0; i < self.struts.len(); i += 1) {
+            Strut s = self.struts[i];
+            if (!self.idle(s.a, s.b)) { s.kick(self.hz, self.bodies[s.a], self.bodies[s.b], false); }
+        }
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if (!self.idle(j.a, j.b)) {
+                j.ready(self.bodies[j.a], self.bodies[j.b]);
+                j.begin(second, self.hz, self.bodies[j.a], self.bodies[j.b]);
+            }
+        }
+        // Dampers last, once every joint has its load of the step before: one that looked sooner would take a load on its way through for movement.
+        if (!second) {
+            for (int i = 0; i < self.joints.len(); i += 1) {
+                Joint j = self.joints[i];
+                if (j.damp != 0 && !self.idle(j.a, j.b)) { j.damped(j.p, self.hz, self.bodies[j.a], self.bodies[j.b]); }
+            }
+            for (int i = 0; i < self.struts.len(); i += 1) {
+                Strut s = self.struts[i];
+                if (!self.idle(s.a, s.b)) { s.kick(self.hz, self.bodies[s.a], self.bodies[s.b], true); }
+            }
+        }
+        self.trees_ready(); }
+    void joints_damp() {
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if (j.damp != 0 && !self.idle(j.a, j.b)) {
+                j.ready(self.bodies[j.a], self.bodies[j.b]);
+                j.damped(j.g, self.hz, self.bodies[j.a], self.bodies[j.b]);
+            }
+        }
+        for (int i = 0; i < self.struts.len(); i += 1) {
+            Strut s = self.struts[i];
+            if (!self.idle(s.a, s.b)) { s.kick(self.hz, self.bodies[s.a], self.bodies[s.b], true); }
+        }
+    }
+    void joints_hold(bool second) {
+        if (self.joints.len() == 0) { return; }
+        self.trees_hold(second);
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if (self.idle(j.a, j.b)) { continue; }
+            if (second) { j.still(self.hz, self.bodies[j.a], self.bodies[j.b]); } else {
+                j.shut(self.hz, self.bodies[j.a], self.bodies[j.b]);
+            }
+        }
+    }
+    void joints_end(bool second) {
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if (second) { j.forget(j.g); } else { j.forget(j.p); }
+        }
     }
     // A place in the world as the body has it, along its own axes.
     void own(Rigid c, int x, int y, int z) {
@@ -194,6 +454,17 @@ export struct World {
             self.bodies[self.pins[i].a].pinned = true;
             self.bodies[self.pins[i].b].pinned = true;
         }
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            self.bodies[j.a].pinned = true;
+            self.bodies[j.b].pinned = true;
+            j.weigh(self.bodies[j.a], self.bodies[j.b]);
+        }
+        for (int i = 0; i < self.struts.len(); i += 1) {
+            Strut t = self.struts[i];
+            t.weigh(self.bodies[t.a], self.bodies[t.b]);
+        }
+        self.grow();
         self.peaks = new List<int>();
         for (int i = 0; i < self.lands.len(); i += 1) {
             int m = -(1 << 50);
@@ -224,7 +495,7 @@ export struct World {
     void run(int steps) { for (int i = 0; i < steps; i += 1) { self.step(); } }
     void step() {
         if (!self.loaded) { self.load(); }
-        int nb = self.bodies.len(); int np = self.pins.len(); self.placed();
+        int nb = self.bodies.len(); int ns = self.pins.len(); int np = ns + self.joints.len(); self.placed();
         self.meet_all(); if (self.rest) { self.heaps(); }
         self.acting = 0;
         for (int k = 0; k < self.met; k += 1) {
@@ -243,7 +514,7 @@ export struct World {
             if (!b.asleep) { b.half_kick(self.gx, self.gy, self.gz, self.hz); }
         }
         self.count_ = 1;
-        for (int i = 0; i < np; i += 1) {
+        for (int i = 0; i < ns; i += 1) {
             Pin p = self.pins[i];
             self.ready(p);
             int s = self.bearable(p, p.p1, p.p2, p.p3);
@@ -254,6 +525,7 @@ export struct World {
             }
             self.strike(p, p.p1, p.p2, p.p3);
         }
+        self.joints_begin(false);
         for (int k = 0; k < self.acting; k += 1) {
             Meeting m = self.pool[self.act[k]];
             Rigid a = self.bodies[m.a];
@@ -261,7 +533,7 @@ export struct World {
             warm(m, a, b, false);
             if (np > 0) { settle(m, a, b, false); }
         }
-        self.press_all(false, np);
+        self.press_all(false, np); self.joints_end(false);
         for (int g = 0; g < 5; g += 1) {
             bool any = false;
             for (int k = 0; k < self.acting; k += 1) {
@@ -286,6 +558,11 @@ export struct World {
             }
             b.shoved(self.hz);
             b.arrive();
+        }
+        self.joints_damp();
+        for (int i = 1; i < nb; i += 1) {
+            Rigid b = self.bodies[i];
+            if (b.held || b.asleep) { continue; }
             b.half_kick(self.gx, self.gy, self.gz, self.hz);
             b.ax = 0;
             b.ay = 0;
@@ -294,7 +571,7 @@ export struct World {
             b.by = 0;
             b.bz = 0;
         }
-        for (int i = 0; i < np; i += 1) {
+        for (int i = 0; i < ns; i += 1) {
             Pin p = self.pins[i];
             self.ready(p);
             int s = self.bearable(p, p.g1, p.g2, p.g3);
@@ -305,6 +582,7 @@ export struct World {
             }
             self.strike(p, p.g1, p.g2, p.g3);
         }
+        self.joints_begin(true);
         for (int k = 0; k < self.acting; k += 1) {
             Meeting m = self.pool[self.act[k]];
             Rigid a = self.bodies[m.a];
@@ -313,6 +591,7 @@ export struct World {
             if (np > 0) { settle(m, a, b, true); }
         }
         self.press_all(true, np);
+        self.joints_end(true);
         if (np == 0) {
             for (int k = 0; k < self.acting; k += 1) {
                 Meeting m = self.pool[self.act[k]];
@@ -517,9 +796,10 @@ export struct World {
         Rigid a = self.bodies[m.a];
         Rigid b = self.bodies[m.b];
         if (m.b == 0) {
-            if (m.land < self.slabs.len()) { m.friction = self.slabs[m.land].friction; } else {
-                m.friction = self.lands[m.land - self.slabs.len()].friction;
-            }
+            if (m.land < self.slabs.len()) {
+                m.friction = self.slabs[m.land].friction;
+                if (a.slick > 0) { m.friction = f_least(m.friction, a.slick); }
+            } else { m.friction = self.lands[m.land - self.slabs.len()].friction; }
             m.bounce = a.bounce;
             m.roll = a.roll;
         } else {
@@ -549,10 +829,20 @@ export struct World {
             Pin p = self.pins[i];
             if ((p.a == a && p.b == b) || (p.a == b && p.b == a)) { return true; }
         }
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if ((j.a == a && j.b == b) || (j.a == b && j.b == a)) { return true; }
+        }
         return false;
     }
     // Bodies are put in a grid of cells as wide as the common ones; each looks in its own cell and the twenty-six round it. The few that
     // are much larger, or going too fast for a cell, look at everything.
+    // How fast it turns, rad/s, at most: something long that whirls faster than can be counted is looked for no further off than the engine's numbers go.
+    int spun_(Rigid b) {
+        int s = f_abs(b.wx) + f_abs(b.wy) + f_abs(b.wz);
+        if (s > si(150, 1)) { s = f_least(s, f_div(si(2000, 1), f_most(b.reach, F_ONE))); }
+        return s;
+    }
     void meet_all() {
         int nb = self.bodies.len();
         int ground = self.slabs.len() + self.lands.len();
@@ -562,9 +852,12 @@ export struct World {
         self.f.tick = self.ticks;
         for (int i = nb - 1; i > 0; i -= 1) {
             Rigid b = self.bodies[i];
+            if (b.ghost) {
+                b.cx = NOWHERE;
+                continue;
+            }
             if (b.held && b.vx == 0 && b.vy == 0 && b.vz == 0) { b.near = 0; } else if (b.asleep) { b.near = SKIN_; } else {
-                b.near = f_over(f_abs(b.vx) + f_abs(b.vy) + f_abs(b.vz) +
-                    f_mul(f_abs(b.wx) + f_abs(b.wy) + f_abs(b.wz), b.reach), self.hz) + SKIN_;
+                b.near = f_over(f_abs(b.vx) + f_abs(b.vy) + f_abs(b.vz) + f_mul(self.spun_(b), b.reach), self.hz) + SKIN_;
             }
             if ((b.reach + b.near) * 2 > self.cell) {
                 self.big[large] = i;
@@ -581,6 +874,7 @@ export struct World {
         }
         for (int i = 1; i < nb; i += 1) {
             Rigid a = self.bodies[i];
+            if (a.ghost) { continue; }
             if (!a.held && !a.asleep) {
                 bool stuck = a.pinned && self.apart(i, 0);
                 if (!stuck) {
@@ -610,7 +904,7 @@ export struct World {
             Rigid a = self.bodies[i];
             for (int j = 1; j < nb; j += 1) {
                 Rigid b = self.bodies[j];
-                if (b.cx == NOWHERE && j <= i) { continue; }
+                if (b.ghost || (b.cx == NOWHERE && j <= i)) { continue; }
                 if (i < j) { self.maybe_meet(i, j, a, b); } else { self.maybe_meet(j, i, b, a); }
             }
         }
@@ -647,6 +941,7 @@ export struct World {
     void maybe_meet(int i, int j, Rigid a, Rigid b) {
         if ((a.asleep || a.held) && (b.asleep || b.held)) { return; }
         if (a.crew != 0 && a.crew == b.crew) { return; }
+        if (a.crushes && b.crushes) { return; }
         int r = (a.reach + b.reach + a.near + b.near) * FINE_PER_F;
         int x = a.px - b.px;
         if (x > r || x < -r) { return; }
@@ -696,7 +991,18 @@ export struct World {
             }
             if (touch) { self.join_(m.a, m.b); }
         }
-        for (int k = 0; k < self.pins.len(); k += 1) { Pin p = self.pins[k]; if (p.a != 0 && p.b != 0) { self.join_(p.a, p.b); } }
+        for (int k = 0; k < self.pins.len(); k += 1) {
+            Pin p = self.pins[k];
+            if (p.a != 0 && p.b != 0) { self.join_(p.a, p.b); }
+        }
+        for (int k = 0; k < self.joints.len(); k += 1) {
+            Joint j = self.joints[k];
+            if (j.a != 0 && j.b != 0) { self.join_(j.a, j.b); }
+        }
+        for (int k = 0; k < self.struts.len(); k += 1) {
+            Strut t = self.struts[k];
+            if (t.a != 0 && t.b != 0) { self.join_(t.a, t.b); }
+        }
         // One awake wakes its heap; a heap all quiet for half a second sleeps. quiet of the root counts the least quiet.
         for (int i = 1; i < nb; i += 1) {
             Rigid b = self.bodies[i];
@@ -725,7 +1031,7 @@ export struct World {
     // Wake a body, before giving it a push.
     void wake(int i) { self.bodies[i].asleep = false; self.bodies[i].quiet = 0; }
     void watch(Rigid b) {
-        int s = f_abs(b.vx) + f_abs(b.vy) + f_abs(b.vz) + f_mul(f_abs(b.wx) + f_abs(b.wy) + f_abs(b.wz), b.reach);
+        int s = f_abs(b.vx) + f_abs(b.vy) + f_abs(b.vz) + f_mul(self.spun_(b), b.reach);
         if (s < DRIFTING) { b.quiet += 1; } else { b.quiet = 0; }
     }
 
@@ -831,7 +1137,10 @@ export struct World {
         // A few meetings can be solved to the end for next to nothing: at least four hundred looks a half step, whoever is there.
         int most = self.passes; if (np == 0) { most = f_most(most, f_least(400 / f_most(self.acting, 1), 100) / 2 * 2); }
         for (int g = 0; g < most; g += 1) { bool any = np > 0;
-            for (int i = 0; i < np; i += 1) { if (second) { self.still(self.pins[i]); } else { self.close_(self.pins[i]); } }
+            self.joints_hold(second);
+            for (int i = 0; i < self.pins.len(); i += 1) {
+                if (second) { self.still(self.pins[i]); } else { self.close_(self.pins[i]); }
+            }
             for (int e = 0; e < self.acting; e += 1) {
                 int k = e;
                 if (g % 2 == 1) { k = self.acting - 1 - e; }
@@ -1003,9 +1312,10 @@ export struct World {
     // Whether these two are looked at; j is 0 for the ground.
     bool minds(int i, int j) {
         Rigid a = self.bodies[i];
+        if (a.ghost) { return false; }
         if (j == 0) { return self.moves[i] && !(a.pinned && self.apart(i, 0)); }
         Rigid b = self.bodies[j];
-        if (a.crew != 0 && a.crew == b.crew) { return false; }
+        if (b.ghost || (a.crushes && b.crushes) || (a.crew != 0 && a.crew == b.crew)) { return false; }
         if (!self.moves[i] && !self.moves[j]) { return false; }
         return !(a.pinned && b.pinned && self.apart(i, j));
     }
@@ -1357,7 +1667,21 @@ export struct World {
         }
         return e;
     }
-    int energy() { return self.moving() + self.height(); }
+    // In springs. Joints and struts are measured afresh, so it is right between steps.
+    int sprung() {
+        int e = 0;
+        for (int i = 0; i < self.struts.len(); i += 1) {
+            Strut s = self.struts[i];
+            int _l = s.measure(self.bodies[s.a], self.bodies[s.b]);
+            e += s.stored();
+        }
+        for (int i = 0; i < self.joints.len(); i += 1) {
+            Joint j = self.joints[i];
+            if (j.stiff != 0) { e += j.stored(); }
+        }
+        return e;
+    }
+    int energy() { return self.moving() + self.height() + self.sprung(); }
     // One number for the whole state: two runs agree in every bit of every body, or this differs.
     int checksum() {
         int h = 1469598103934665603;
@@ -1397,7 +1721,8 @@ export World world(int hz) {
     List<Rigid> b = new List<Rigid>();
     b.push(ground_());
     return new World{hz: hz, passes: 10, gx: 0, gy: -si(980665, 100000), gz: 0, bodies: b, slabs: new List<Slab>(),
-        lands: new List<Land>(), pins: new List<Pin>(), rest: false, pool: new List<Meeting>(),
+        lands: new List<Land>(), pins: new List<Pin>(), joints: new List<Joint>(), struts: new List<Strut>(),
+        limbs: new List<Limb>(), rings: new List<int>(), rest: false, pool: new List<Meeting>(),
         free_: new List<int>(), spare: 0, now_: new List<int>(), met: 0, table: new List<int>(), lost: 0,
         head: new List<int>(), next: new List<int>(), big: new List<int>(), cell: F_ONE, peaks: new List<int>(),
         act: new List<int>(), acting: 0, hot: new List<int>(), count_: 0, bounced: 0, eased: 0, f: finder(), ticks: 0,

@@ -1,0 +1,34 @@
+// Checks of tyres, brakes and springs of the road vehicles (road/driving) against published measurements.
+// Bounds beside measured figures were set after the first run had been seen; nothing was tuned to meet them unless it says so.
+struct Count_ { int good;int bad; void that(string name,bool ok,string said){if(ok){self.good+=1;println("PASS: "+name+": "+said);}else{self.bad+=1;println("FAIL: "+name+": "+said);}} }
+int speed_of_(Rigid b){return f_to(f_length(b.vx,b.vz,0),1000);}
+// Already rolling at a speed, mm/s, settled on her springs for a quarter of a second, foot off.
+void off_(Moving m,int mms){m.v.w.load();m.k.way=0;rolls_on(m,240);Rigid h=m.v.w.bodies[m.v.hull];sent_off(m.v,h.x(),h.z(),0,si(mms,1000));rolls_on(m,24);}
+// Stopping, mm, from 97 km/h (60 miles an hour).
+int stop_(int which,int ground,int load,bool helped,int from){World w=road_world(ground);Moving m=on_the_road(w,which,0,0,load);m.helped=helped;off_(m,from);Rigid h=w.bodies[m.v.hull];int v=speed_of_(h);int x=h.x();int z=h.z();m.pedals(0,1000);int s=0;while(speed_of_(h)>300&&s<480*40){rolls_on(m,1);s+=1;}int d=f_to(f_length(h.x()-x,h.z()-z,0),1000);return d*(from/100)/(v/100)*(from/100)/(v/100);}
+void stops_(Count_ c){
+    // What anti-lock brakes took off a stop with the pedal hard down, thousandths: means of NHTSA's cars, lightly and fully laden. SAE 1999-01-1287.
+    // Ground as its skid number stands to dry concrete's: 90, 85, 30.
+    List<int> mu=new List<int>();mu.push(DRY);mu.push(DRY/90*85);mu.push(DRY/3);mu.push(LOOSE);List<int> real_=nums("98 127 114 172 176 266 -300 -246");List<string> n=words_("dry_concrete wet_asphalt wet_sealer(fitted) loose_gravel(fitted)");
+    for(int k=0;k<4;k+=1){for(int l=0;l<2;l+=1){int kg=100;if(l==1){kg=480;}int a=stop_(1,mu[k],kg,true,26800);int b=stop_(1,mu[k],kg,false,26800);int off=(b-a)*1000/b;int m=real_[k*2+l];string laden="light";if(l==1){laden="full";}c.that("anti-lock brakes on "+n[k]+", "+laden,off*m>0&&m_abs(off-m)<=110,$"from 97 km/h in {a/1000}.{a/100%10} m with them and {b/1000}.{b/100%10} with locked wheels: {off/10}% off; {m/10}% measured");}}}
+List<string> words_(string s){List<string> l=new List<string>();string t="";for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);if(c==" "){l.push(t);t="";}else{t=t+c;}}l.push(t);return l;}
+// Round and round at a speed held by hand, the wheel turned a little more each second: g, lean, and how much more lock it takes than the bend itself.
+void rounds_(Count_ c){
+    for(int i=0;i<10;i+=1){World w=road_world(DRY);Moving m=on_the_road(w,i,0,0,100);off_(m,22222);Rigid h=w.bodies[m.v.hull];int g_at=0;int lean_at=0;int wide=0;int base=measure_of(i).base;int best=0;
+        for(int s=1;s<=11;s+=1){m.wheel(s*20);for(int q=0;q<480;q+=1){keep_speed_(m,22222);rolls_on(m,1);}
+            int turn=f_to(f_abs(h.wy),100000);int v=speed_of_(h);int g=v*turn/100000*1000/9807;int lean=f_to(q_to_f(q_div(f_to_q(f_abs(h.m23)),Q_ONE)),10000)*573/10000;int bend=base*turn/m_max(v,1);int lock=f_to(f_mul(m.lock,si(s*20,1000)),100000);
+            if(s==2){g_at=g;lean_at=lean;}if(g>best){best=g;wide=(lock-bend)*573/100000;}}
+        int slope=lean_at*1000/m_max(g_at,1);c.that(roadster(i).name+" driven round",best>=680&&best<=900&&wide>=-5&&slope>=25&&slope<=84,$"holds {best/10} hundredths of g at 80 km/h and no more, leans {slope/10}.{slope%10} degrees for each g, and by then wants {wide} tenths of a degree more steering than the bend");}}
+void keep_speed_(Moving m,int mms){Rigid h=m.v.w.bodies[m.v.hull];int d=mms-speed_of_(h);m.pedals(m_clamp(300+d,0,1000),0);}
+// On her springs: dropped 30 mm, how often she bobs and how fast that dies; and what braking and cornering shift from wheel to wheel, against sums by hand.
+void springs_(Count_ c){
+    for(int k=0;k<3;k+=1){int which=1;if(k==1){which=6;}if(k==2){which=14;}World w=road_world(DRY);Moving m=on_the_road(w,which,0,0,100);w.load();rolls_on(m,480*2);Rigid h=w.bodies[m.v.hull];int rest=h.y();
+        // By hand: each corner's spring and tyre one after the other, and the four side by side, under the hull.
+        int all=0;for(int i=0;i<m.v.wheels.len();i+=1){int s=m.v.wheels[i].slide.stiff/1000;int t=m.v.wheels[i].t.stiff/1000;all+=q_div(q_mul(s,t),s+t);}int hz=q_div(q_sqrt(q_div(all,f_to_q(h.mass)/1000)),qn(6283185,1000000));
+        h.vy=-si(4,10);List<int> top=new List<int>();List<int> when=new List<int>();int last=0;int peak=0;for(int s=0;s<480*3;s+=1){rolls_on(m,1);int y=h.y()-rest;if(y<peak){peak=y;}if(last<0&&y>=0&&top.len()<3){top.push(-peak);when.push(s);peak=0;}if(y!=0){last=y;}}
+        int beat=0;if(when.len()>1){beat=q_div(q_int(480),q_int(when[1]-when[0]));}int kept=0;if(top.len()>1){kept=q_to(q_div(f_to_q(top[1]),f_to_q(top[0])),100);}
+        c.that(roadster(which).name+" on her springs",beat>hz*8/10&&beat<hz*12/10&&kept<50,$"pushed down she bobs {q_to(beat,100)} hundredths of a time a second, {q_to(hz,100)} by hand, and goes {kept} hundredths as far down the second time (ordinary cars: 100 to 150, T. Gillespie)");}
+    World w=road_world(DRY);Moving m=on_the_road(w,1,0,0,100);off_(m,26800);Rigid h=w.bodies[m.v.hull];int before=m.v.load(0)+m.v.load(1);int nose=h.m21;m.pedals(0,1000);rolls_on(m,480);int v=speed_of_(h);int sum=0;for(int s=0;s<240;s+=1){rolls_on(m,1);sum+=m.v.load(0)+m.v.load(1)-before;}int g=(v-speed_of_(h))*2;
+    // The weight's height comes from where it was put: engines.cap's share of her height, and the load's.
+    Measure z=measure_of(1);int up=z.height*going_of(1).high/1000;int want=m.kg*g/1000*up/z.base;int got=q_to(sum/240,1);c.that("weight thrown forward",m_abs(got-want)*10<=want,$"braking at {g*100/9807} hundredths of g puts {got} N more on her front wheels; {want} by hand; her nose goes down {f_to(f_abs(h.m21-nose),10000)*573/10000} tenths of a degree");}
+int main(){Count_ c=new Count_{good:0,bad:0};stops_(c);rounds_(c);springs_(c);println($"{c.good} passed, {c.bad} failed");if(c.bad>0){return 1;}return 0;}

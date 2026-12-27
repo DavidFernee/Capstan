@@ -1,0 +1,89 @@
+// Keel library: land/works. What makes a road vehicle go: engine, gears, fuel, batteries. Without fuel or charge it does not go.
+//
+//   Works k=power_for(DIESEL);  k.peak=150000; ...          road/engines fills one in for each vehicle
+//   k.fill(20000);  k.charge(30000);                    ml, or grams of hydrogen; Wh. Both answer how much was taken
+//   int why=k.start();                                  STARTED, or what is wrong
+//   int t=k.turn(pedal,axle,480);                       one step: torque at the driven wheels, all together, mN m
+//   int t=k.regain(want,axle,480);                      braking by generator: how much of it the motor gives
+//
+// Speeds are thousandths of a radian a second, torques thousandths of a newton metre, power watts, and every store of energy thousandths of a joule,
+// so that a step of a 480th of a second at idle still takes something out of the tank.
+//
+// AN ENGINE has a full-load torque curve: rising from idle, flat, then as its greatest power allows. It must turn itself as well, and idles
+// on fuel. What it burns is the work done on its pistons over a fixed share of the fuel's heat. With the pedal up and turning well above
+// idle it burns nothing and holds the car back. Between it and the gears is a torque converter: a pump that takes torque as the square of its speed and
+// gives up to twice as much at rest, locked once the two sides turn nearly together. A HYBRID's engine and motor add up. A MOTOR gives its greatest pull from rest
+// until its power is all used, and turns into a generator for braking. A FUEL CELL keeps a battery filled, which drives the motor.
+export const int PETROL=0;export const int DIESEL=1;export const int HYBRID=2;export const int BATTERY=3;export const int HYDROGEN=4;
+export const int STARTED=0;export const int NO_KEY=1;export const int FLAT=2;export const int NO_FUEL=3;export const int NO_CHARGE=4;
+export string why_not(int w){if(w==STARTED){return "started";}if(w==NO_KEY){return "no key";}if(w==FLAT){return "the 12-volt battery is flat or disconnected";}if(w==NO_FUEL){return "the tank is empty";}return "the drive battery is empty";}
+export int rpm(int n){return n*10472/100;}                      // revolutions a minute to thousandths of a radian a second
+export struct Works { int drive;int litres;                     // of engine, tenths
+    int peak;int most;int idle;int flat0;int flat1;int limit;   // W; greatest torque, mN m (of a hybrid or a motor: at the wheels); speeds: idling, where that torque begins and ends, and the most
+    List<int> gears;int last;int low;int high;                  // ratios, thousandths, and the final drive's; low and high: a belt gearbox's range instead, final drive counted in
+    int through;int burns;int inertia;int own;int stall;        // thousandths: of torque reaching the wheels, of heat turned into work on the pistons; g m2; torque to turn itself, mN m a litre; the converter's pump at rest under full torque
+    int gap_long;bool dead_shift;                               // a change of gear, thousandths of a second; and whether nothing is driven meanwhile
+    int heat;int extras;int engine_most;int cell_most;int help; // mJ in a ml (or a gram); W of lights, pumps, climate; W a hybrid's engine or a fuel cell can give; W its battery can
+    int tank;int tank_full;int store;int store_full;int small;int small_full;bool joined;       // mJ; joined: the 12-volt battery is connected
+    bool key;bool running;int way;int turning;int gear;int ratio;bool locked;bool waiting;int gap;int since;      // now. way: 1 ahead, -1 back, nought neutral; waiting: held still on the brake, when an automatic gearbox lets the converter go so as not to churn it
+    int burnt;int worked;int back;                              // so far, mJ: out of the tank; to the wheels; regained
+    bool wired(){return self.drive>=BATTERY;}
+    bool motor_too(){return self.drive>=HYBRID;}
+    int litres_left(){return self.tank/self.heat;}              // ml, or grams
+    int charge_left(){if(self.store_full==0){return 0;}return self.store*1000/self.store_full;}
+    int fill(int ml){int before=self.tank;if(self.running&&self.drive!=HYDROGEN){return 0;}self.tank=works_least_(self.tank+works_most_(ml,0)*self.heat,self.tank_full);return (self.tank-before)/self.heat;}
+    int charge(int wh){int before=self.store;self.store=works_least_(self.store+works_most_(wh,0)*3600000,self.store_full);return (self.store-before)/3600000;}
+    // Everything needs its small battery to wake: an engine to be cranked, a motor to close its switches.
+    int start(){if(self.running){return STARTED;}if(!self.key){return NO_KEY;}if(!self.joined||self.small*4<self.small_full){return FLAT;}if(self.drive<=DIESEL||self.drive==HYDROGEN||(self.drive==HYBRID&&self.charge_left()<200)){if(self.tank<=0&&(self.drive!=HYDROGEN||self.charge_left()<50)){return NO_FUEL;}}if(self.drive==BATTERY&&self.store<=0){return NO_CHARGE;}
+        if(self.drive<=DIESEL){self.small-=1600000;}else{self.small-=100000;}self.running=true;self.turning=self.idle;self.gear=0;self.locked=false;self.gap=0;self.since=0;return STARTED;}
+    void stop(){self.running=false;}
+    // The most torque at a speed, mN m.
+    int full(int n){if(n<=0){return self.most*3/10;}int t=self.most;if(n<self.flat0){int from=self.idle*7/10;t=self.most*3/10+self.most*7/10*works_clamp_(n-from,0,self.flat0-from)/works_most_(self.flat0-from,1);}t=works_least_(t,self.peak*1000000/n);if(n>self.limit){t=0;}return t;}
+    int drag_(int n){return self.own*self.litres/10*(600+400*n/works_most_(self.flat1,1))/1000;}
+    // Takes energy from a store and says how much it got.
+    int from_tank_(int mj){int got=works_least_(mj,self.tank);self.tank-=got;self.burnt+=got;return got;}
+    int from_store_(int mj){int got=works_least_(mj,self.store);self.store-=got;return got;}
+    void small_(int hz){int need=60000/hz;if(self.running){if(self.small<self.small_full){int put=works_least_(self.small_full-self.small,500000/hz);if(self.motor_too()){self.small+=self.from_store_(put);}else{self.small+=self.from_tank_(put*4)/4;}}}else if(self.key&&self.joined){self.small=works_most_(self.small-need,0);}}
+    // Which gear, looked at a few times a second at most. With a light foot it changes up as soon as the next gear would turn the engine at seven tenths over
+    // idle, and down when it falls to four tenths over; flat out it uses all the engine has.
+    void choose_(int pedal,int in_,int hz){self.since+=1;if(self.gap>0){self.gap-=1;return;}if(self.gears.len()<2||self.since<hz*6/10){return;}int top=self.gears.len()-1;
+        if(self.gear<top){int soft=self.idle*17/10*self.gears[self.gear]/self.gears[self.gear+1];if(in_>soft+(self.limit*96/100-soft)*pedal/1000){self.shift_(self.gear+1,hz);return;}}if(self.gear>0){int below=in_*self.gears[self.gear-1]/self.gears[self.gear];int down=self.idle*14/10*self.gears[self.gear-1]/self.gears[self.gear];down+=(self.limit*82/100-down)*pedal*pedal/1000000;if(below<down){self.shift_(self.gear-1,hz);}}}
+    void shift_(int to,int hz){self.gear=to;self.gap=self.gap_long*hz/1000;self.since=0;}
+    // axle: how fast the driven wheels turn, ahead above nought.
+    int turn(int pedal,int axle,int hz){self.small_(hz);if(!self.running){return self.dead_(axle,hz);}pedal=works_clamp_(pedal,0,1000);if(self.motor_too()){return self.electric_(pedal,axle,hz);}
+        int a=axle*self.way;int r=0;if(self.gears.len()>0){int in0=a*(self.gears[self.gear]*self.last/1000)/1000;if(self.way>0){self.choose_(pedal,in0,hz);}else{self.gear=0;}r=self.gears[self.gear]*self.last/1000;}
+        else{int want=self.idle*18/10+(self.limit*90/100-self.idle*18/10)*pedal/1000;int aim=works_clamp_(want*1000/works_most_(a,1),self.high,self.low);if(self.ratio==0){self.ratio=self.low;}self.ratio+=(aim-self.ratio)/works_most_(hz*4/10,1);r=self.ratio;}
+        if(self.way==0){r=0;}int in_=a*r/1000;int n=self.turning;int own_=self.drag_(n);int t=self.full(n)*pedal/1000;
+        bool rolls=n>self.idle*13/10&&pedal<20;int ind=t+own_;if(rolls){ind=0;t=-own_;}else if(n<self.idle*105/100){int hold=works_clamp_((self.idle*105/100-n)*self.most/works_most_(self.idle/4,1),0,self.full(self.idle));if(hold>t){t=hold;ind=t+own_;}}if(n>self.limit){ind=0;t=-own_;}
+        int need=ind*n/self.burns/hz;need+=self.extras*4000/hz;if(ind>0||pedal<20){int got=self.from_tank_(works_most_(need,1));if(got<need){self.running=false;return self.dead_(axle,hz);}}          // mN m x mrad/s is a millionth of a watt, over thousandths of the heat and steps a second: mJ
+        int out_=0;
+        if(r==0){self.turning+=t*1000/self.inertia/hz;self.turning=works_clamp_(self.turning,0,self.limit*11/10);return 0;}
+        if(!self.locked&&in_>n*92/100&&in_>self.idle*125/100){self.locked=true;}if(self.locked&&in_<self.idle*11/10){self.locked=false;}
+        if(self.locked){int d=(in_-n)/works_most_(hz*8/100,1);self.turning+=d;out_=t-self.inertia*d*hz/1000;}
+        else{int sr=in_*1000/works_most_(n,1);int f=works_clamp_((1000-sr)*25/10,-1000,1000);int pump=self.most*85/100*(n/100)/works_most_(self.stall/100,1)*(n/100)/works_most_(self.stall/100,1)*f/1000;if(self.waiting&&pedal==0){pump=pump*15/100;}int more=works_most_(2000-works_most_(sr,0)*1000/850,1000);self.turning+=(t-pump)*1000/self.inertia/hz;self.turning=works_clamp_(self.turning,self.idle/3,self.limit*11/10);out_=pump*more/1000;}
+        if(self.gap>0){if(self.dead_shift){out_=0;}else{out_=out_*6/10;}}
+        int at_=out_*(r/10)/100;if(at_>0){at_=at_*self.through/1000;}self.worked+=at_/1000*a/hz;return at_*self.way;}
+    // Engine off: it is not turned over, for the converter lets go; a motor's gears drag a little.
+    int dead_(int axle,int hz){self.locked=false;self.turning=works_most_(self.turning-rpm(1200)/hz,0);if(axle==0||self.way==0){return 0;}return 0;}
+    int electric_(int pedal,int axle,int hz){
+        int a=axle*self.way;int lights=self.extras*1000/hz;int fast=works_most_(works_abs_(a),1);int t=self.most*pedal/1000;if(self.way<0){t=t/2;}int able=self.peak;
+        // What there is to draw on now.
+        int from_store=self.help;if(self.store*10<self.store_full&&self.drive!=BATTERY){from_store=0;}if(self.store<=0){from_store=0;}int from_engine=0;if(self.drive==HYBRID&&self.tank>0){from_engine=self.engine_most;}if(self.drive==HYDROGEN&&self.tank>0&&self.store*10<self.store_full){from_store=self.cell_most;}
+        able=works_least_(able,from_store+from_engine);if(able<=0){self.running=false;return self.dead_(axle,hz);}
+        t=works_least_(t,able*1000000/fast);if(a>self.limit){t=0;}if(self.way==0){t=0;}
+        int watts=t*fast/1000000;int need=watts*1000/self.through*1000;int mj=need/hz+lights;
+        if(self.drive==HYBRID){int charge_=0;if(self.store*100<self.store_full*55&&self.tank>0){charge_=6000;}bool burn=(watts>9000||charge_>0)&&self.tank>0;if(burn){int part=works_least_(watts*1000/self.through+charge_+self.extras,self.engine_most);int got=self.from_tank_(part*1000/hz*1000/self.burns)*self.burns/1000;int over=got-mj;if(over>0){self.store=works_least_(self.store+over*9/10,self.store_full);mj=0;}else{mj=-over;}self.turning+=(works_clamp_(self.idle+(self.limit-self.idle)*part/self.engine_most,self.idle,self.limit)-self.turning)/works_most_(hz/4,1);}else{self.turning-=self.turning/works_most_(hz/4,1);}}
+        if(self.drive==HYDROGEN&&self.tank>0){int want=0;if(self.store*100<self.store_full*60){want=self.cell_most;}else if(self.store*100<self.store_full*65){want=self.cell_most*4/10;}if(want>0){int got=self.from_tank_(want*1000/hz*1000/self.burns)*self.burns/1000;self.store=works_least_(self.store+got,self.store_full);}}
+        if(mj>0){int got=self.from_store_(mj);if(got<mj){if(self.drive==BATTERY){self.running=false;return self.dead_(axle,hz);}t=t*(got/1000+1)/(mj/1000+1);}}
+        self.worked+=t/1000*fast/hz;return t*self.way;}
+    // want and the answer: torque against the wheels, mN m. Nothing when the battery is full, and little when nearly stopped.
+    int regain(int want,int axle,int hz){if(!self.running||!self.motor_too()||self.way==0){return 0;}int a=works_abs_(axle);if(a<rpm(20)){return 0;}int able=works_least_(self.help,self.peak);if(self.store*100>self.store_full*97){return 0;}int t=works_least_(works_least_(want,self.most*6/10),able*1000000/a);if(a<rpm(60)){t=t*(a-rpm(20))/rpm(40);}int mj=t*a/1000000*1000/hz*self.through/1000;self.store=works_least_(self.store+mj,self.store_full);self.back+=mj;return t;}
+}
+int works_abs_(int a){if(a<0){return -a;}return a;}
+int works_most_(int a,int b){if(a>b){return a;}return b;}
+int works_least_(int a,int b){if(a<b){return a;}return b;}
+int works_clamp_(int a,int lo,int hi){return works_most_(lo,works_least_(a,hi));}
+// Ordinary figures for the kind of engine, all SUPPOSED; the caller sets what is known. Tank and batteries begin empty but for the 12-volt one.
+export Works power_for(int drive){int burns=385;int own=16000;int idle=rpm(750);int stall=rpm(2300);int heat=32200000;if(drive==DIESEL){burns=430;own=12000;stall=rpm(1900);heat=35900000;}if(drive==HYBRID){burns=370;}if(drive==HYDROGEN){burns=475;heat=119900000;}
+    return new Works{drive:drive,litres:20,peak:100000,most:200000,idle:idle,flat0:rpm(1700),flat1:rpm(4000),limit:rpm(6200),gears:new List<int>(),last:1000,low:0,high:0,through:900,burns:burns,inertia:180,own:own,stall:stall,gap_long:250,dead_shift:false,heat:heat,extras:300,engine_most:0,cell_most:0,help:0,
+        tank:0,tank_full:0,store:0,store_full:0,small:2160000000,small_full:2160000000,joined:true,key:false,running:false,way:0,turning:0,gear:0,ratio:0,locked:false,waiting:false,gap:0,since:0,burnt:0,worked:0,back:0};}

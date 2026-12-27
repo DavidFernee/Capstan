@@ -51,8 +51,8 @@ ok("unsealed, partly sealed, truncated, padded and empty uploads refused before 
 eq(d.target(2048, 2048)[0], BUDGET); eq(d.target(5000, 16)[0], ARG); eq(d.target(W, H, 3)[0], ARG)
 n = 0
 while (r := d.pack(data))[0] == OK: n += 1
-eq(r[0], BUDGET); assert 5 < n < 40; before = a.stats()["bytes"]; ok(f"per-channel byte budget holds ({n} packs in 40 MiB, then refused)")
-d.s.close(); time.sleep(.3); after = a.stats(); assert before - after["bytes"] == n * (len(data) - 64 - 192 - 48 * struct.unpack_from('<I', data, 12)[0])
+held = len(data) - 64 - 192 - 48 * struct.unpack_from('<I', data, 12)[0]; eq(r[0], BUDGET); eq(n, (40 << 20) // held, "packs in the budget"); before = a.stats()["bytes"]; ok(f"per-channel byte budget holds ({n} packs in 40 MiB, then refused)")
+d.s.close(); time.sleep(.3); after = a.stats(); assert before - after["bytes"] == n * held
 ok("closing a channel returns every byte it held")
 
 # --- malformed traffic ends only the offending channel

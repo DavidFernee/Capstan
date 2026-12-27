@@ -1,0 +1,26 @@
+// A pillar of reinforced concrete, struck.   pillar_checks
+// What must always hold; and what became of real columns that were struck in tests, against what comes of this one. STRENGTHS.md has the sources.
+int struck(Pillar p,int newtons,int low,int high){for(int i=0;i<60;i+=1){p.presses(newtons,1024,0,low,high,5,1000);}p.settles();return p.state;}
+// How far in its steel is at the nearest, and how deep the deepest place is, mm along an edge's faces.
+int deepest(Pillar p){int m=0;for(int i=0;i<p.chips.len();i+=1){if(p.chips[i]>m){m=p.chips[i];}}return m;}
+int widest(Pillar p){int m=0;for(int i=0;i<p.cracks.len();i+=1){if(p.cracks[i].wide>m){m=p.cracks[i].wide;}}return m;}
+int weight(Pillar p){int g=0;for(int i=0;i<p.flakes.len();i+=1){g+=p.flakes[i].grams;}return g;}
+Pillar usual(){return pillar(150,150,3200,false);}
+int main(){Tester t=new Tester{passed:0,failed:0};
+    Pillar p=usual();int s=struck(p,20000,360,700);t.that(s==SCUFFED&&p.flakes.len()==0&&p.cracks.len()==0,"20 kN, a car at walking pace: paint on it, and nothing broken");
+    int was=0;int lost=0;int wide=0;int state=0;bool grows=true;for(int k=1;k<=12;k+=1){Pillar q=usual();int n=struck(q,k*50000,360,700);if(n<state||deepest(q)<was||q.lost<lost||widest(q)<wide){grows=false;}state=n;was=deepest(q);lost=q.lost;wide=widest(q);println($"  {k*50} kN: state {n}, edges off by {was} mm, {weight(q)} g in {q.flakes.len()} bits, widest crack {wide/100}.{wide/10%10} mm");}t.that(grows,"the harder it is hit the more comes off it and the wider it cracks");
+    t.that(state==GIVES,"600 kN on a 300 mm pillar, near its foot: it gives way");
+    p=usual();int _a=struck(p,300000,360,700);int g=weight(p);int off=p.lost*24/10000;t.that(g<=off&&g>=off*7/10,$"what lies about it weighs what it lost, but for dust: {g} g of {off}");
+    int n=p.flakes.len();for(int i=0;i<200;i+=1){p.presses(300000,1024,0,360,700,0,1000);}p.settles();t.that(p.flakes.len()-n<=2,"pushed as hard again, no more comes off");
+    Pillar b=usual();int _b=struck(b,300000,360,700);t.that(weight(b)==g&&b.chips.len()==p.chips.len(),"the same blow does the same again");
+    Pillar stout=pillar(400,400,3200,false);s=struck(stout,350000,360,700);t.that(s==CHIPPED,"350 kN on an 800 mm pillar chips its edges and does not crack it");
+    Pillar thick=pillar(150,150,3200,false);thick.cover=70;int _c=struck(thick,200000,360,700);p=usual();int _d=struck(p,200000,360,700);t.that(deepest(thick)>=deepest(p),"deeper cover, and no less can break off before the steel is reached");
+    // Demartino, Wu and Xiao 2017, by way of Materials 16, 2425 (2023): four plain round columns 330 mm thick, struck 400 mm up by a hard cart of 1582 kg at 4.5 m/s. All were cut through aslant.
+    println("A cart of 1582 kg at 4.5 m/s into round columns 330 mm thick, 400 mm up. Found: all four cut through aslant.");int right=0;for(int i=0;i<4;i+=1){Pillar c=pillar(165,165,1700,true);c.cover=25;c.tie=7;c.yield=430;c.mpa=30;c.bar=8;c.bars=12;c.pitch=100;if(i%2==1){c.bar=12;c.pitch=330;}
+        // Bent and sheared over 400 mm, cracked: a third of what whole concrete of 30,000 MPa would give.
+        int f=hard_blow(1582,4500,3*10000*582*1000000/64000000);int q=struck(c,f,330,470);if(q==GIVES){right+=1;}println($"  column {i+1}: pushed with {f/1000} kN, cut at {c.cut_at(400)/1000} kN: state {q}");}t.that(right==4,$"{right} of 4 cut through, as found");
+    // Buildings 12, 669 (2022): thirteen slender square columns struck 1.2 m up at 0.3 to 1.3 m/s with 1.2 to 1.8 t. All bent and cracked across; none was cut aslant.
+    println("Carts at 0.3 to 1.3 m/s into slender columns 120 to 180 mm thick, 1.2 m up. Found: cracked across at the foot, none cut aslant.");right=0;for(int i=0;i<3;i+=1){int h=60+i*15;Pillar c=pillar(h,h,1500,false);c.cover=25;c.tie=8;c.pitch=70;c.mpa=48;c.bar=12-i*2;c.bars=2+i/2;c.yield=430;
+        // It can be pushed no harder than bends it at the foot.
+        int bends=c.stretches_at()/1200;int f=hard_blow(1500,800,3*14000*(h*h*h*h/3*4)/1728000000);if(f>bends){f=bends;}int q=struck(c,f,1150,1250);if(q==CRACKED&&f<c.cracks_at(1200)){right+=1;}println($"  {h*2} mm: pushed with {f/1000} kN, cut at {c.cut_at(1200)/1000} kN: state {q}");}t.that(right==3,$"{right} of 3 sizes crack across and are not cut, as found");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

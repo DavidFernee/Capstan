@@ -1,0 +1,24 @@
+// Keel library: render/film. A moving picture from a camera that stands still.
+//
+//   Film f=film(eye,lens,32);                                 the scene with nothing in it that moves, traced once and well
+//   Pixmap p=f.frame(spins,places,dust,16);                        what moves, and enough of the places it reaches to say where it is
+//
+// Only the part of the picture where something moves, or its shadow can fall, is traced again; it is joined to the rest over a few
+// pixels, so that no seam shows. What does not move neither shimmers nor costs anything. Light thrown far off by a moving thing is not followed.
+const int MARGIN=16;const int JOIN=10;
+export struct Film { Eye y;Lens q;List<int> plate;int exposure;P3 sun;int x0;int x1;int y0;int y1;
+    void mark(P3 a){P3 d=p_sub(a,self.q.eye);int far=(d.x*self.q.ahead.x+d.y*self.q.ahead.y+d.z*self.q.ahead.z)>>20;if(far<50){return;}int across=(d.x*self.q.right.x+d.y*self.q.right.y+d.z*self.q.right.z)>>20;int up=(d.x*self.q.up.x+d.y*self.q.up.y+d.z*self.q.up.z)>>20;int x=self.q.w/2+across*self.q.focal/far;int y=self.q.h/2-up*self.q.focal/far;self.x0=m_min(self.x0,x);self.x1=m_max(self.x1,x);self.y0=m_min(self.y0,y);self.y1=m_max(self.y1,y);}
+    Pixmap frame(List<Spin> moving,List<P3> places,List<Puff> dust,int samples){int w=self.q.w;int h=self.q.h;self.x0=w;self.x1=0;self.y0=h;self.y1=0;Country g=self.y.land;
+        for(int i=0;i<places.len();i+=1){P3 a=places[i];self.mark(a);int down=a.y-g.height(a.x,a.z);if(down>0&&self.sun.y>1000){self.mark(p3(a.x-self.sun.x*down/self.sun.y,a.y-down,a.z-self.sun.z*down/self.sun.y));}}
+        self.y.dust=dust;for(int i=0;i<dust.len();i+=1){Puff p=dust[i];if(p.deep<6){continue;}int r=p.size*3/2;for(int k=0;k<4;k+=1){int a=(k%2*2-1)*r;int b=(k/2*2-1)*r;P3 c=p3(p.at_.x+self.q.right.x/1024*a/1024+self.q.up.x/1024*b/1024,p.at_.y+self.q.right.y/1024*a/1024+self.q.up.y/1024*b/1024,p.at_.z+self.q.right.z/1024*a/1024+self.q.up.z/1024*b/1024);self.mark(c);int down=c.y-g.height(c.x,c.z);if(down>0&&self.sun.y>1000){self.mark(p3(c.x-self.sun.x*down/self.sun.y,c.y-down,c.z-self.sun.z*down/self.sun.y));}}}
+        self.x0=m_clamp(self.x0-MARGIN,0,w-16);self.x1=m_clamp(self.x1+MARGIN,self.x0+16,w);self.y0=m_clamp(self.y0-MARGIN,0,h-16);self.y1=m_clamp(self.y1+MARGIN,self.y0+16,h);int wide=self.x1-self.x0;int tall=self.y1-self.y0;
+        List<Spin> kept=self.y.spins;self.y.spins=new List<Spin>();for(int i=0;i<kept.len();i+=1){self.y.spins.push(kept[i]);}for(int i=0;i<moving.len();i+=1){self.y.spins.push(moving[i]);}
+        List<int> part=clean(calmed(self.y.gather_part(self.q,samples,self.x0,self.x1,self.y0,self.y1),wide),self.y.guide,wide);self.y.spins=kept;self.y.dust=new List<Puff>();
+        List<int> all_=new List<int>();for(int i=0;i<self.plate.len();i+=1){all_.push(self.plate[i]);}
+        for(int y=0;y<tall;y+=1){for(int x=0;x<wide;x+=1){int e=JOIN;if(self.x0>0){e=m_min(e,x);}if(self.x1<w){e=m_min(e,wide-1-x);}if(self.y0>0){e=m_min(e,y);}if(self.y1<h){e=m_min(e,tall-1-y);}int o=((y+self.y0)*w+x+self.x0)*3;int p=(y*wide+x)*3;for(int c=0;c<3;c+=1){all_[o+c]=all_[o+c]+(part[p+c]-all_[o+c])*e/JOIN;}}}
+        return self.y.develop(self.q,all_,self.exposure,0);}
+    int share(){return (self.x1-self.x0)*(self.y1-self.y0)*100/(self.q.w*self.q.h);}
+}
+export Film film(Eye y,Lens q,int samples,P3 sun){int ex=y.meter(q);List<int> plate=clean(calmed(y.gather(q,samples,0,q.h),q.w),y.guide,q.w);return new Film{y:y,q:q,plate:plate,exposure:ex,sun:sun,x0:0,x1:0,y0:0,y1:0};}
+// Some of a mesh's corners: every so many triangles.
+export void places_of(List<P3> l,Soup s,int every){List<int> t=s.t;for(int k=0;k<t.len();k+=18*every){l.push(p3(t[k+3],t[k+4],t[k+5]));}}

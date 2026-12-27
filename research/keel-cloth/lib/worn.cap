@@ -1,0 +1,57 @@
+// Keel cloth: worn. Sweat, and days without washing.
+//
+//   sweat_for(outfit,weather,900,3600);              an hour's work, sweating 900 grams an hour
+//   wear_for_days(outfit,desert(),5,700,1500);       five days in the same clothes: grams an hour by day, and mg of dust to the square metre a day
+//   launder(outfit);                                 at last
+//
+// Sweat comes out where it does on people, goes into whatever is next to the skin, and what that cannot hold goes on into the garment over it.
+// It creeps along the threads, and dries; its salt stays, and gathers at the edge of the patch, which is why an old shirt has white lines on it.
+// Skin leaves its grease, most of all at the neck and wrists. Dust settles, and holds on where the cloth is damp or greasy. All of it stiffens the cloth.
+//
+// Where the figures come from. How much from each part: Baker and others, Physiol. Rep. 8 (2020) e14524, table 1, for chest, back, arms and legs and the salt in it;
+// Smith and Havenith, Eur. J. Appl. Physiol. 111 (2011) 1391, for the middle of the back having most. Grease: 0.3 to 1 percent of a worn garment's weight (Schick 1977, as quoted by
+// S. Rajaganesh, University of Texas, 2013). By eye: the armpits, how much more the neck and wrists leave, where dust settles, what washing takes out, and what any of it does to stiffness and colour.
+export Weather desert(){return fine().windy(300,300).degrees(31).humid(25).sunny(850);}
+const int SKIN_CM2=18500;                        // a man's skin, square centimetres, about
+const int TAKEN_UP=700;                          // thousandths, by eye: the rest dries on the skin, or runs off it. A garment has more cloth than there is skin beneath it, too
+const int SALT_LEFT=300;                         // thousandths of the salt that comes off on the cloth; the rest stays on the skin
+// How the sweat of the whole body is shared, 1000 being the mean of the skin, and the sodium in it, millimoles a litre.
+struct Pores { int much;int sodium; }
+Pores trunk_pores(int y,int bearing){
+    int back=m_max(m_sin(bearing),0);int front=m_max(-m_sin(bearing),0);int side=m_abs(m_cos(bearing));int mid=back*(back/64)/256;
+    int high=m_clamp((y-10600)*1000/2600,0,1000);int m=1000+high*(back*1250/16384+front*700/16384)/1000+mid*600/16384;
+    int pit=m_clamp(1000-m_abs(y-13700)*1000/900,0,1000)*m_clamp((side-9500)*1000/5000,0,1000)/1000;m+=pit*1300/1000;if(y<10600){m=900;}return new Pores{much:m,sodium:46+high*17/1000};
+}
+// Which part of the body a piece of a garment is on: 0 the trunk, 1 and 2 the arms, 3 and 4 the legs, 5 a head, or -1 for what touches no skin.
+int part_worn(Piece p){string n=p.name;int left=0;int side=0;for(int i=0;i<p.at_.len();i+=7){side+=p.at_[i].p.z;}if(side<0){left=1;}if(n=="sleeve"){return 1+left;}if(n=="leg"){return 3+left;}if(n=="body"||n=="tunic"||n=="coat"||n=="cape"||n=="bodice"||n=="skirt"){return 0;}if(n=="band"&&p.from>14900){return 0;}if(n=="fall"){return 0;}return -1;}
+const int SEEP_ROWS=32;const int SEEP_ROUND=16;
+// Sweat for so many seconds, so many grams an hour from the whole body, with the air drying it meanwhile. Nobody moves.
+export void sweat_for(Outfit o,Weather w,int grams_an_hour,int seconds){o.in_layers();int left=seconds;while(left>0){int t=m_min(left,120);sweat_once(o,grams_an_hour,t);o.soak_for(w,t);left-=t;}}
+void sweat_once(Outfit o,int gph,int seconds){
+    // How much of it gets as far as the next garment, by place; all of it reaches the first.
+    List<int> seep=new List<int>(5*SEEP_ROWS*SEEP_ROUND,1024);int rate=gph*10000/SKIN_CM2*TAKEN_UP/1000;     // grams to the square metre an hour
+    List<Piece> l=o.worn();for(int i=0;i<l.len();i+=1){Piece p=l[i];int part=part_worn(p);if(part<0){continue;}Cloth c=p.cloth;int cols=c.cols_();int rows=c.rows_();List<int> sum=new List<int>(SEEP_ROWS*SEEP_ROUND,0);List<int> n=new List<int>(SEEP_ROWS*SEEP_ROUND,0);
+        for(int r=0;r<rows;r+=1){for(int j=0;j<cols;j+=1){int m=r*cols+j;Place q=p.at_[m];int row=0;int round_=j*SEEP_ROUND/cols;Pores s=new Pores{much:0,sodium:45};
+            if(part==0){int y=q.p.y;int b=bearing_near(q.p.x-spine_x(m_max(y,8600)),q.p.z);s=trunk_pores(y,b);row=m_clamp((y-8600)*SEEP_ROWS/6600,0,SEEP_ROWS-1);round_=b*SEEP_ROUND/4096;if(y<8600){continue;}}
+            else{int u=p.from+(p.to-p.from)*r/m_max(rows-1,1);row=m_clamp(u*SEEP_ROWS/2000,0,SEEP_ROWS-1);if(part<3){s.much=1200;s.sodium=51;s.much+=900*m_clamp(u-800,0,400)/400;s.sodium-=5*m_clamp(u-800,0,400)/400;if(u<350){s.much=1200+(350-u)*4;s.sodium=55;}}else{s.much=1150;s.sodium=41;s.much-=250*m_clamp(u-800,0,400)/400;s.sodium-=3*m_clamp(u-800,0,400)/400;}}
+            int o_=row*SEEP_ROUND+round_;int comes=rate*s.much/1000*c.area_of(m)/60*seconds/60*seep[part*SEEP_ROWS*SEEP_ROUND+o_]/1024;int back_=c.takes_sweat(m,comes,s.sodium*SALT_LEFT/1000);sum[o_]=sum[o_]+back_*1024/m_max(comes,1);n[o_]=n[o_]+1;}}
+        if(p.name=="fall"||p.name=="band"){continue;}for(int k=0;k<sum.len();k+=1){if(n[k]>0){int t=part*SEEP_ROWS*SEEP_ROUND+k;int soaked=sum[k]/n[k];seep[t]=seep[t]*m_clamp(60+soaked,0,1024)/1024;}}}
+}
+int bearing_near(int x,int z){int s=m_abs(x)+m_abs(z);if(s==0){return 0;}int f=m_abs(x)*1024/s;if(z>=0&&x>=0){return f;}if(x>=0){return 2048-f;}if(z<0){return 2048+f;}return (4096-f)&4095;}
+// A day's grease from the skin and dust from the road.
+void soiled(Outfit o,int dust,int thousandths){
+    List<Piece> l=o.worn();int first=1<<20;for(int i=0;i<l.len();i+=1){if(part_worn(l[i])>=0){first=m_min(first,l[i].order);}}
+    for(int i=0;i<l.len();i+=1){Piece p=l[i];int part=part_worn(p);Cloth c=p.cloth;int cols=c.cols_();int rows=c.rows_();bool next_to_skin=true;bool outside=true;for(int k=0;k<l.len();k+=1){if(part_worn(l[k])==part&&l[k].order<p.order){next_to_skin=false;}if(l[k].order>p.order&&goes_over(l[k].name,p.name)){outside=false;}}
+        for(int r=0;r<rows;r+=1){for(int j=0;j<cols;j+=1){int m=r*cols+j;Place q=p.at_[m];int y=q.p.y;int fat=0;if(next_to_skin){fat=p.of.grams*7/10;}int lands=dust;
+            if((p.name=="band"&&p.from>14900)||p.name=="fall"){fat=p.of.grams*36/10;}
+            if(part==1||part==2){int u=p.from+(p.to-p.from)*r/m_max(rows-1,1);if(u>1700){fat+=p.of.grams*24/10;lands=dust*22/10;}lands+=dust*m_max(320-m_abs(u-1000),0)*10/3200;}
+            else if(part==3||part==4){int u=p.from+(p.to-p.from)*r/m_max(rows-1,1);lands+=dust*m_max(360-m_abs(u-1000),0)*18/3600+dust*m_max(420-u,0)*10/4200;lands+=dust*m_max(u-1100,0)/600;}
+            else if(part==0){lands+=dust*m_max(9500-y,0)/3500;if(y>14300){lands=dust*15/10;}}
+            if(!outside){lands=lands*12/100;}if(part<0){lands=lands*35/100;}int patch=400+smooth_lump(q.p.x+i*3000,y+q.p.z,1100)*12/10;c.takes_dirt(m,lands*patch/1000*thousandths/1000,fat*(700+patch*3/10)/1000*thousandths/1000);}}}
+}
+// Days in the same clothes: ten hours' work and fourteen of rest in each, the nights cool.
+export void wear_for_days(Outfit o,Weather w,int days,int grams_an_hour,int dust){
+    o.in_layers();Weather night=new Weather{wind:w.wind/2,towards:w.towards,gusty:w.gusty,rain:0,spray:0,warm:w.warm-120,damp:m_min(w.damp+30,90),sun:0,bearing:w.bearing,height:w.height};
+    for(int d=0;d<days;d+=1){for(int h=0;h<20;h+=1){int push_=600+m_sin(h*2048/20)*700/16384;for(int k=0;k<6;k+=1){sweat_once(o,grams_an_hour*push_/1000,300);o.soak_for(w,300);}soiled(o,dust,50);}for(int h=0;h<28;h+=1){for(int k=0;k<2;k+=1){sweat_once(o,45,900);o.soak_for(night,900);}}}
+}
+export void launder(Outfit o){for(int i=0;i<o.worn().len();i+=1){o.worn()[i].cloth.laundered();}}

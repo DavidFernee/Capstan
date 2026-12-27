@@ -1,0 +1,67 @@
+// From a shape and its figures to a whole car: body cut into panels, glass, lamps, cabin and wheels. One procedure for every car, SUV, ute and van.
+// front: the front axle. locks: how far the wheels turn at full lock to her right, those on her right first, from the published turning circle.
+export struct Built { Motor m;List<Motor> more;List<Soup> wheels;List<P3> hubs;List<bool> steers;Measure z;int front;
+    // Her wheels where they stand. turn: thousandths of full lock, to her right above nought; rise: how far each hub has moved up its spring, mm.
+    Soup shod_with(int turn,int outer,int inner,Footing f,bool afoot){Soup w=soup();for(int i=0;i<self.wheels.len();i+=1){int k=0;P3 h=self.hubs[i];if(self.steers[i]){int a=outer;if((h.z<0)==(turn>0)){a=inner;}k=a*turn/1000;}P3 at_=h;if(afoot){at_=p3(h.x-f.half,h.y,h.z);}set_wheel(w,self.wheels[i],at_,k);}return w;}
+    void shut(List<Soup> fair,List<Soup> plain,bool all_){self.m.shut(fair,plain,all_);for(int i=0;i<self.more.len();i+=1){self.more[i].shut(fair,plain,all_);}}
+}
+Coach coach_of(Shape s,int length){Coach c=coach(0,length);c.top=fine_curve(s.top);c.belt=fine_curve(s.belt);c.half=fine_curve(s.half);c.sill=fine_curve(s.sill);c.flank=fine_curve(s.flank);c.nose=fine_curve(s.nose);c.tail=fine_curve(s.tail);c.lean=s.lean;c.corner=80;c.crown=38;return c;}
+export Built motorcar_of(int i,int turned){
+    Shape s=shape_of(i);Measure z=measure_of(i);RoadTyre t=tyre_of(z.tyre);int r=t.radius();bool tray=i==9;bool ute=i==6||tray;bool van=i==8;int long_=z.length;if(ute){long_=3560;}if(tray){long_=2760;}
+    Coach c=coach_of(s,long_);if(van||ute||i==5){c.plan_x=200;c.plan_z=130;c.back_x=120;c.back_z=70;c.back_lip=45;c.corner=95;}if(ute){c.back_x=60;c.back_z=30;c.bow=26;}
+    Motor m=motor(c,s.rgb,s.finish_,46);if(s.privacy==1){m.behind=s.door1-40;m.tone=PRIVACY;}int rear=s.front+z.base;int trim=0x1B1C1E;Told<Length> ring_=roadster(i).circle;int full=lock_inner(z.base,told(ring_).as_mm(),t.wide,z.track0);int tuck=z.track0/2-r*m_sin(full)/16384-t.wide*m_cos(full)/32768-25;int tuck1=z.track1/2-t.wide/2-70;
+    m.floor=c.sill_at((s.door0+s.door1)/2)+60;m.cab0=s.cowl-40;m.cab1=long_-60;
+    // wheels' holes, and plastic round them
+    m.arch(s.front,r,r+s.gap,s.lip,TRIM,trim,tuck);if(!ute){m.arch(rear,r,r+s.gap,s.lip,TRIM,trim,tuck1);}
+    if(s.clad>0){m.clad(-10,long_+10,s.clad,TRIM,trim);}
+    // doors, front to back; the mirror goes with the front one
+    int hand0=c.belt_at(s.door1)-95;m.door("front door",s.door0,s.door1,45,s.glass0,s.door1-62,700,hand0);m.mirror(s.glass0+20,c.belt_at(s.glass0)+22,100);
+    if(s.door2>0){int stop=s.door2-85;if(s.q0==0&&!ute){stop=s.door2+40;}m.door("rear door",s.door1+7,s.door2,45,s.door1+66,m_min(stop,s.door2-55),680,hand0+14);}
+    if(s.q0>0){m.window(rounded_off(m.daylight(s.q0,s.q1,24,24),34),18);}
+    if(van){m.lids(BESIDE,rounded_off(outline("2050 330 3320 330 3320 1800 2050 1800"),60),4);m.piece(BESIDE,outline("3330 1000 5120 1000 5120 1016 3330 1016"),-WIDE,WIDE,-3,TRIM,0x55575A);}
+    // glass in front and behind
+    m.piece(ABOVE,outline($"{s.cowl-105} -{c.flat_at(s.cowl)-10} {s.cowl-105} {c.flat_at(s.cowl)-10} {s.cowl+12} {c.flat_at(s.cowl)+6} {s.cowl+12} -{c.flat_at(s.cowl)+6}"),c.belt_at(s.cowl)-80,WIDE,0,TRIM,0x111113);
+    m.screen_above(s.cowl,s.header,4,46,false);m.wipers(s.cowl,-560,-20,520);
+    if(s.deck){m.screen_above(s.back0,s.back1,2,40,true);}else{m.screen_ahead(rounded_off(outline(s.back),50),34,long_-520,WIDE,true);}
+    if(s.gate.len()>0){m.lid(ALONG,rounded_off(outline(s.gate),40),long_-560,WIDE,4);}
+    // lamps before the bonnet, so that its gap stops at them
+    m.headlamp(rounded_off(outline(s.lamp),16),560,s.eyes,15);if(s.grille.len()>0){m.grille(rounded_off(outline(s.grille),30),26,9,PIANO,0x17181A);}m.grille(rounded_off(outline(s.intake),30),30,8,TRIM,0x17181A);
+    int lip=130;if(van){lip=150;}int hood=s.cowl-112;m.bonnet(rounded_off(outline($"{lip} -{c.flat_at(lip+80)-70} {lip} {c.flat_at(lip+80)-70} {s.cowl-112} {c.flat_at(s.cowl-112)+2} {s.cowl-112} -{c.flat_at(s.cowl-112)+2}"),60),c.belt_at(lip)-20,hood,640);
+    int kind=PETROL_ACROSS;if(i==0||i==1||i==3){kind=HYBRID_ACROSS;}if(i==7){kind=DIESEL_ACROSS;}if(i==5||ute){kind=DIESEL_ALONG;}if(i==4){kind=FRONT_BOOT;}if(van){kind=SERVICE_ONLY;}enginebay(m.plain,new Bay{c:c,x0:lip+10,x1:s.cowl-118,front:s.front,floor:c.sill_at(s.front)+40,wide:tuck-14,kind:kind,rgb:s.rgb,finish_:s.finish_});
+    if(s.stop.len()>0){m.taillamp(rounded_off(outline(s.stop),14),620,24,0);m.piece(ALONG,rounded_off(outline("-560 330 560 330 520 470 -520 470"),30),long_-300,WIDE,-3,TRIM,trim);for(int k=-1;k<=1;k+=2){m.plain.next+=1;box(m.plain,LAMP_PLASTIC,0x7E0C10,p3(long_-6,410,640*k),5,16,60);}}
+    int py=520;if(s.grille.len()>0){List<P3> up=outline(s.grille);List<P3> down=outline(s.intake);int a=WIDE;int b=-WIDE;for(int q=0;q<up.len();q+=1){a=m_min(a,up[q].y);}for(int q=0;q<down.len();q+=1){b=m_max(b,down[q].y);}py=(a+b)/2;}m.plate(m.front_at(0,py)-6,py,-1);if(!ute){m.plate(long_-2,(c.sill_at(long_-200)+640)/2+30,1);}
+    // under the floor, lying_in the wheels and down the middle
+    int y=c.sill_at(rear-600)+26;int inner=tuck-15;box(m.plain,TRIM,0x0B0B0C,p3((s.front+rear)/2,y+20,0),z.base/2-r-70,14,c.half_at(2000)-110);box(m.plain,TRIM,0x0B0B0C,p3(long_/2,y+40,0),long_/2-190,14,inner);box(m.plain,TRIM,0x0D0D0E,p3(330,y+60,0),190,20,c.half_at(300)-150);
+    for(int k=-1;k<=1;k+=2){tube(m.plain,METAL,0x2B2C2E,p3(s.front,r,(inner-60)*k),p3(s.front,r,(z.track0/2-t.wide/2)*k),32,32,10,true);}tube(m.plain,METAL,0x2B2C2E,p3(rear,r,-z.track1/2+90),p3(rear,r,z.track1/2-90),42,42,12,true);if(i!=4){tube(m.plain,METAL,0x8A8C8E,p3(long_-420,y+30,-520),p3(long_-70,y+25,-520),30,30,16,false);}
+    if(!van&&!ute){cushion(m.loose,s.finish_,s.rgb,p3(long_*76/100,c.high_at(long_*76/100)+14,0),75,30,17,0,14);}
+    if(i==5||i==3){for(int k=-1;k<=1;k+=2){int x0=s.header+120;int x1=long_-420;int zr=c.flat_at(x0+300)+10;tube(m.loose,TRIM,0x16171A,p3(x0,c.high_at(x0)+16,zr*k),p3(x1,c.high_at(x1)+16,(c.flat_at(x1)+10)*k),14,14,10,true);for(int q=0;q<3;q+=1){int x=x0+60+(x1-x0-120)*q/2;box(m.loose,TRIM,0x16171A,p3(x,c.high_at(x)-6,(zr-4)*k),34,18,14);}}}
+    // the cabin
+    int hip=c.sill_at(s.hip)+355;if(i==5||ute){hip-=20;}if(van){hip+=215;}int half=c.half_at(s.hip)-95;int cloth=0x34363A;if(i==1||i==4){cloth=0x8C857A;}if(van){cloth=0x3E4247;}
+    cockpit(m.plain,new Seating{foot:s.cowl+110,dash:s.hip-690,high:c.belt_at(s.cowl+300)+16,driver:s.hip,hip:hip,across:-half*46/100,half:half,floor:m.floor,cloth:cloth,upright:false});
+    m.eyes_at(s.hip+60,hip+640,-half*46/100);int seat_w=half*62/100;for(int k=-1;k<=1;k+=2){seat(m.plain,s.hip,hip,half*46/100*k,seat_w,cloth,230);belt_of(m.plain,s.hip,hip,half*46/100*k,s.door1+30,c.belt_at(s.door1)+240);}
+    if(s.second>0){bench(m.plain,s.second,hip+20,half*188/100,3,cloth,230);}if(s.third>0){bench(m.plain,s.third,hip+40,half*170/100,3,cloth,200);}
+    int last=long_-140;box(m.plain,UPHOLSTERY,0x222325,p3((s.cowl+200+last)/2,m.floor-6,0),(last-s.cowl-200)/2,8,half);
+    if(van){box(m.plain,PAINT,0xB9BBB8,p3(s.hip+330,(m.floor+1850)/2,0),12,(1850-m.floor)/2,c.half_at(2400)-90);}
+    else if(!ute&&s.deck){box(m.plain,UPHOLSTERY,0x26272A,p3((s.second+430+s.back1)/2,c.belt_at(s.back1)-10,0),(s.back1-s.second-430)/2,10,half-70);}
+    else if(!ute){int x=s.third;if(x==0){x=s.second;}if(x+300<last-160){box(m.plain,UPHOLSTERY,0x26272A,p3((x+300+last-160)/2,c.belt_at(last-300)-60,0),(last-160-x-300)/2,8,half-60);}}
+    cushion(m.plain,TRIM,0x17181A,p3(s.header-90,c.high_at(s.header-90)-125,0),16,34,115,-200,14);quad(m.plain,0,LOOKING_GLASS,0x9AA2A6,p3(s.header-72,c.high_at(s.header-90)-152,-105),p3(s.header-72,c.high_at(s.header-90)-152,105),p3(s.header-72,c.high_at(s.header-90)-98,105),p3(s.header-72,c.high_at(s.header-90)-98,-105),0,0,9,9);
+    List<Motor> more=new List<Motor>();if(ute){if(tray){tray_on(m,2850,z.length,z.width/2,r*2+130,rear,r);}else{more.push(tub_of(z,s,r,rear));}}
+    m.finish();List<Soup> w=new List<Soup>();List<P3> h=new List<P3>();List<bool> st=new List<bool>();
+    for(int k=-1;k<=1;k+=2){for(int a=0;a<2;a+=1){Soup one=soup();shod(one,t,s.style,k,turned+a*300+k*170);w.push(one);int x=s.front;int tr=z.track0;if(a==1){x=rear;tr=z.track1;}h.push(p3(x,r,tr/2*k));st.push(a==0);}}
+    return new Built{m:m,more:more,wheels:w,hubs:h,steers:st,z:z,front:s.front};}
+// A ute's tub: a body of its own behind the cab, open on top.
+Motor tub_of(Measure z,Shape s,int r,int rear){int x0=3585;Coach c=coach(x0,z.length-x0);c.top=fine_curve("3585 1165 5320 1175");c.belt=fine_curve("3585 1125 5320 1135");c.half=fine_curve("3585 938 4700 938 5320 915");c.sill=fine_curve("3585 345 4600 360 5320 520");c.flank=fine_curve(s.flank);c.nose=fine_curve("300 0 1200 0");c.tail=fine_curve("400 0 1100 6 1200 14");c.plan_x=26;c.plan_z=16;c.lip=8;c.back_x=70;c.back_z=40;c.back_lip=10;c.bow=12;c.fade=60;c.back_fade=200;c.crown=6;c.corner=24;c.lean=300;
+    Motor m=motor(c,s.rgb,s.finish_,46);m.arch(rear,r,r+s.gap,s.lip,TRIM,0x1B1C1E,z.track1/2-200);Facets _open=take(m.paint,ABOVE,outline($"{x0+45} -840 {x0+45} 840 {z.length-75} 830 {z.length-75} -830"),1000,WIDE);
+    int black=0x141516;int f=640;int a=x0+45;int b=z.length-75;for(int k=-1;k<=1;k+=2){quad(m.plain,0,TRIM,black,p3(a,f,838*k),p3(b,f,828*k),p3(b,1172,828*k),p3(a,1168,838*k),0,0,9,9);box(m.plain,TRIM,black,p3(rear,f+110,660*k),420,120,180);}quad(m.plain,0,TRIM,black,p3(a,f,-838),p3(a,f,838),p3(a,1168,838),p3(a,1168,-838),0,0,9,9);quad(m.plain,0,TRIM,black,p3(b,f,-828),p3(b,f,828),p3(b,1172,828),p3(b,1172,-828),0,0,9,9);quad(m.plain,0,TRIM,black,p3(a,f,-838),p3(b,f,-828),p3(b,f,828),p3(a,f,838),0,0,9,9);for(int q=0;q<16;q+=1){box(m.plain,TRIM,black,p3((a+b)/2,f+7,-760+q*101),(b-a)/2-10,8,26);}
+    m.lid(ALONG,rounded_off(outline("-745 640 745 640 750 1130 -750 1130"),24),z.length-200,WIDE,5);m.taillamp(rounded_off(outline("780 690 1040 690 1040 1085 780 1085"),14),260,90,60);m.piece(ALONG,outline("-860 500 860 500 860 628 -860 628"),z.length-120,WIDE,3,TRIM,0x202124);cushion(m.plain,TRIM,0x121214,p3(z.length-10,1040,0),10,34,130,0,14);m.plate(z.length+3,565,1);box(m.plain,TRIM,0x0B0B0C,p3((x0+z.length)/2,520,0),(z.length-x0)/2-60,16,520);
+    // a roll bar, plain
+    for(int k=-1;k<=1;k+=2){tube(m.plain,PIANO,0x111214,p3(x0+110,1165,760*k),p3(x0+150,1500,640*k),36,36,14,true);tube(m.plain,PIANO,0x111214,p3(x0+150,1500,640*k),p3(x0+900,1178,790*k),32,32,14,true);}tube(m.plain,PIANO,0x111214,p3(x0+150,1500,-655),p3(x0+150,1500,655),36,36,14,true);
+    m.finish();return m;}
+// An aluminium tray with drop sides, a headboard and its rack. y: height of its floor.
+export void tray_on(Motor m,int x0,int x1,int half,int y,int rear,int r){Soup s=m.plain;int al=0xA9ADB0;int dark=0x5E6266;
+    box(s,ALLOY,al,p3((x0+x1)/2,y,0),(x1-x0)/2,14,half);for(int q=0;q<9;q+=1){box(s,METAL,0x3B3D3F,p3(x0+(x1-x0)*(q*2+1)/18,y-50,0),24,34,half-60);}for(int k=-1;k<=1;k+=2){box(s,METAL,0x2A2B2D,p3((x0+x1)/2,y-130,390*k),(x1-x0)/2,55,32);
+        for(int b=0;b<4;b+=1){box(s,ALLOY,al,p3((x0+x1)/2,y+40+b*62,(half-14)*k),(x1-x0)/2-6,27,13);}for(int q=0;q<=2;q+=1){box(s,ALLOY,dark,p3(x0+20+(x1-x0-40)*q/2,y+128,(half-10)*k),18,135,16);}for(int q=0;q<8;q+=1){tube(s,METAL,0x333538,p3(x0+200+q*(x1-x0-400)/7,y-30,(half-16)*k),p3(x0+260+q*(x1-x0-400)/7,y-30,(half-16)*k),9,9,8,true);}
+        // guards over the wheels, a flap behind, lamps
+        List<P3> l=new List<P3>();for(int q=0;q<=14;q+=1){int a=q*2048/14;l.push(p3(rear-(r+70)*m_cos(a)/16384,r+(r+52)*m_sin(a)/16384,0));}for(int q=0;q<14;q+=1){quad(s,0,TRIM,0x151618,p3(l[q].x,l[q].y,(half-30)*k),p3(l[q+1].x,l[q+1].y,(half-30)*k),p3(l[q+1].x,l[q+1].y,(half-360)*k),p3(l[q].x,l[q].y,(half-360)*k),0,0,9,9);}box(s,TRIM,0x101112,p3(rear+r+110,r+30,(half-190)*k),6,r*70/100,150);
+        box(s,LAMP_PLASTIC,0xA01216,p3(x1-60,y-90,(half-170)*k),14,42,70);box(s,LAMP_PLASTIC,0xC8600E,p3(x1-60,y-90,(half-300)*k),14,42,52);box(s,LAMP_PLASTIC,0xD9DCDD,p3(x1-60,y-90,(half-395)*k),14,42,38);tube(s,ALLOY,dark,p3(x0+20,y,(half-60)*k),p3(x0+20,y+820,(half-60)*k),24,24,12,true);}
+    for(int b=0;b<4;b+=1){box(s,ALLOY,al,p3(x1-14,y+40+b*62,0),13,27,half-6);}box(s,METAL,0x26272A,p3(x1-90,y-170,0),30,42,half-420);for(int q=0;q<4;q+=1){tube(s,ALLOY,dark,p3(x0+20,y+300+q*173,-half+60),p3(x0+20,y+300+q*173,half-60),18,18,12,true);}for(int q=1;q<9;q+=1){tube(s,ALLOY,dark,p3(x0+20,y+300,-half+60+(half*2-120)*q/9),p3(x0+20,y+820,-half+60+(half*2-120)*q/9),8,8,8,true);}box(s,ALLOY,al,p3(x0+22,y+150,0),8,150,half-50);m.plate(x1-96,y-215,1);}

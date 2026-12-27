@@ -30,3 +30,9 @@ export List<int> clean(List<int> light,List<int> guide,int w){
         c=out_;v=v2;}
     return c;
 }
+// For pictures of few samples, before clean(): a spot much brighter or darker than all but one of its eight neighbours is chance, not a thing
+// seen, and is brought back to them. A line or an edge has more than one neighbour like itself, and is left alone.
+export List<int> calmed(List<int> light,int w){int h=light.len()/3/w;List<int> r=new List<int>(light.len(),0);for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=(y*w+x)*3;int me=light[o]+light[o+1]*2+light[o+2];int m1=0;int m2=0;int l1=2000000000;int l2=l1;
+    for(int j=-1;j<=1;j+=1){for(int i=-1;i<=1;i+=1){if(i==0&&j==0){continue;}int q=(m_clamp(y+j,0,h-1)*w+m_clamp(x+i,0,w-1))*3;int v=light[q]+light[q+1]*2+light[q+2];if(v>m1){m2=m1;m1=v;}else if(v>m2){m2=v;}if(v<l1){l2=l1;l1=v;}else if(v<l2){l2=v;}}}
+    int to=m_clamp(me,l2*85/100,m2*115/100+4);int d=m_max(me,1);for(int c=0;c<3;c+=1){if(to==me){r[o+c]=light[o+c];}else if(me<4){r[o+c]=to/4;}else{r[o+c]=light[o+c]*(to*256/d)/256;}}}}
+    return r;}

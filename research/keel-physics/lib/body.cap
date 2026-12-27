@@ -45,9 +45,11 @@ export struct Rigid {
     int kind; int radius; int half; int reach; Solid solid;
     // corners, face normals and edge directions along the world's axes, and the step they were worked out for
     List<int> wv; List<int> wn; List<int> wd; int fresh;
+    int slick;                                      // on wheels or skids: the ground drags it by no more than this; 0: by as much as the ground does
     int grip; int bounce; int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
-    // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
-    bool quick; bool asleep; int quiet; int root; int stirred; bool pinned;
+    // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin; touches nothing
+    bool quick; bool asleep; int quiet; int root; int stirred; bool pinned; bool ghost;
+    bool crushes;                                                                     // gives way: two of these are kept apart by their crush laws (clash.cap), not by the solver
     int cx; int cy; int cz; int near;                                                 // cell of the grid; how far it may go in this step, m
     int bvx; int bvy; int bvz; int bwx; int bwy; int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
     int dx; int dy; int dz;                                                           // how far a bounce has set it back in this step, m
@@ -216,7 +218,13 @@ export struct Rigid {
         self.wz = self.h3;
     }
     bool races() { return f_abs(self.sx) + f_abs(self.sy) + f_abs(self.sz) > f_least(self.swift / 10 * 11, COUNTED); }
+    // Something long is counted at its ends, which go faster: there the most is less, so that 1,700 m/s is never passed.
+    int fastest(int limit) {
+        if (self.reach > si(15, 10)) { return f_least(limit, f_div(si(1700, 1), self.reach)); }
+        return limit;
+    }
     void slowed(int limit) {
+        limit = self.fastest(limit);
         int a = f_abs(f_dot(self.m11, self.m21, self.m31, self.sx, self.sy, self.sz));
         int b = f_abs(f_dot(self.m12, self.m22, self.m32, self.sx, self.sy, self.sz));
         int c = f_abs(f_dot(self.m13, self.m23, self.m33, self.sx, self.sy, self.sz));
@@ -367,9 +375,10 @@ export struct Rigid {
         int u = f_abs(f_dot(self.m11, self.m21, self.m31, d, e, f));
         int v = f_abs(f_dot(self.m12, self.m22, self.m32, d, e, f));
         int w = f_abs(f_dot(self.m13, self.m23, self.m33, d, e, f));
-        return f_least(share_left(u, f_most(self.r1, F_ONE) * 1024, COUNTED),
-            f_least(share_left(v, f_most(self.r2, F_ONE) * 1024, COUNTED),
-            share_left(w, f_most(self.r3, F_ONE) * 1024, COUNTED)));
+        int most = self.fastest(COUNTED);
+        return f_least(share_left(u, f_most(self.r1, F_ONE) * 1024, most),
+            f_least(share_left(v, f_most(self.r2, F_ONE) * 1024, most),
+            share_left(w, f_most(self.r3, F_ONE) * 1024, most)));
     }
     // h1 h2 h3: how fast the place at an arm would move off if a blow along x y z changed the speed of the centre by one.
     void yield_(int rx, int ry, int rz, int x, int y, int z) {
@@ -667,11 +676,11 @@ Rigid body_(Form_ f, int kg, int k1, int k2, int k3) {
     Rigid b = new Rigid{swift: f_div(SWIFTEST, f_most(f_most(r1, f_most(r2, r3)), 1)), form: f, mass: kg, k1: k1,
         k2: k2, k3: k3, k: k, r1: r1, r2: r2, r3: r3, rm: rm, lo: lo, hi: hi, held: false, ik: ik, is: is, px: 0, py: 0, pz: 0, vx: 0, vy: 0,
         vz: 0, qw: A_ONE, qx: 0, qy: 0, qz: 0, sx: 0, sy: 0, sz: 0, wx: 0, wy: 0, wz: 0,
-        m11: F_ONE, m12: 0, m13: 0, m21: 0, m22: F_ONE, m23: 0, m31: 0, m32: 0, m33: F_ONE, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0,
-        tw: A_ONE, tx: 0, ty: 0, tz: 0, ex: 0, ey: 0, ez: 0, kind: 0, radius: 0, half: 0, reach: 0, solid: round_solid(),
+        m11: F_ONE, m12: 0, m13: 0, m21: 0, m22: F_ONE, m23: 0, m31: 0, m32: 0, m33: F_ONE, slick: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0,
+        bz: 0, tw: A_ONE, tx: 0, ty: 0, tz: 0, ex: 0, ey: 0, ez: 0, kind: 0, radius: 0, half: 0, reach: 0, solid: round_solid(),
         wv: new List<int>(), wn: new List<int>(), wd: new List<int>(), fresh: -1, grip: si(6, 10), bounce: 0, roll: 0,
-        quick: false, asleep: false, quiet: 0, root: 0, stirred: 0, pinned: false, cx: 0, cy: 0, cz: 0, near: 0, bvx: 0, bvy: 0,
-        bvz: 0, bwx: 0, bwy: 0, bwz: 0, dx: 0, dy: 0, dz: 0, crew: 0, h1: 0, h2: 0, h3: 0
+        quick: false, asleep: false, quiet: 0, root: 0, stirred: 0, pinned: false, ghost: false, crushes: false, cx: 0, cy: 0,
+        cz: 0, near: 0, bvx: 0, bvy: 0, bvz: 0, bwx: 0, bwy: 0, bwz: 0, dx: 0, dy: 0, dz: 0, crew: 0, h1: 0, h2: 0, h3: 0
     };
     return b;
 }
@@ -686,6 +695,15 @@ export Rigid solid_block(int kg, int hx, int hy, int hz) {
     int b = gyration(hy, 3);
     int c = gyration(hz, 3);
     return with_faces(body_(Form_.Block(hx, hy, hz), kg, b + c, a + c, a + b), brick_(hx, hy, hz));
+}
+// The same, but no easier to turn about any axis than if its mass were so far from it: least, in square metres. For a box that stands for something of a less handy shape.
+export Rigid stubborn_block(int kg, int hx, int hy, int hz, int least) {
+    int k = least * 16384;
+    int a = gyration(hx, 3);
+    int b = gyration(hy, 3);
+    int c = gyration(hz, 3);
+    return with_faces(body_(Form_.Block(hx, hy, hz), kg, f_most(b + c, k), f_most(a + c, k), f_most(a + b, k)),
+        brick_(hx, hy, hz));
 }
 // Against a slope a drum is truly round; against other bodies it has sixteen sides.
 export Rigid solid_drum(int kg, int radius, int half) {
@@ -710,6 +728,7 @@ Rigid round_form(Rigid b, int kind, int radius, int half) {
     b.radius = radius;
     b.half = half;
     b.reach = radius + half;
+    b.swift = f_mul(b.swift, f_div(b.fastest(SWIFTEST), SWIFTEST));
     return b;
 }
 Rigid with_faces(Rigid b, Solid s) {
@@ -718,6 +737,7 @@ Rigid with_faces(Rigid b, Solid s) {
     int m = 0;
     for (int i = 0; i < s.nv; i += 1) { m = f_most(m, f_length(s.v[i * 3], s.v[i * 3 + 1], s.v[i * 3 + 2])); }
     b.reach = m;
+    b.swift = f_mul(b.swift, f_div(b.fastest(SWIFTEST), SWIFTEST));
     b.wv = new List<int>(s.nv * 3, 0);
     b.wn = new List<int>(s.nf * 3, 0);
     b.wd = new List<int>(s.nd * 3, 0);

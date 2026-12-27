@@ -62,10 +62,10 @@ export Shell lofted(List<List<P3>> ribs,int stations,int round_,List<int> sharp)
     // Then run every line of points fore and aft.
     List<P3> out_=new List<P3>(stations*wide,p3(0,0,0));
     for(int j=0;j<wide;j+=1){List<int> cx=new List<int>();List<int> cy=new List<int>();List<int> cz=new List<int>();for(int r=0;r<n;r+=1){P3 q=dense[r*wide+j];int t=r*4096;cx.push(t);cx.push(q.x);cy.push(ribs[r][0].x);cy.push(q.y);cz.push(ribs[r][0].x);cz.push(q.z);}
-        Curve fx_=curve(along_(cy,cx));Curve fy_=curve(cy);Curve fz_=curve(cz);int a=ribs[0][0].x;int b=ribs[n-1][0].x;for(int i=0;i<stations;i+=1){int x=a+(b-a)*i/(stations-1);out_[i*wide+j]=p3(fx_.at(x),fy_.at(x),fz_.at(x));}}
+        Curve fx_=curve(along_hull_(cy,cx));Curve fy_=curve(cy);Curve fz_=curve(cz);int a=ribs[0][0].x;int b=ribs[n-1][0].x;for(int i=0;i<stations;i+=1){int x=a+(b-a)*i/(stations-1);out_[i*wide+j]=p3(fx_.at(x),fy_.at(x),fz_.at(x));}}
     return new Shell{p:out_,rows:stations,wide:wide,sharp:edges,hand:1};
 }
-List<int> along_(List<int> place,List<int> value){List<int> l=new List<int>();for(int i=0;i+1<place.len();i+=2){l.push(place[i]);l.push(value[i+1]);}return l;}
+List<int> along_hull_(List<int> place,List<int> value){List<int> l=new List<int>();for(int i=0;i+1<place.len();i+=2){l.push(place[i]);l.push(value[i+1]);}return l;}
 bool has_(List<int> l,int v){for(int i=0;i<l.len();i+=1){if(l[i]==v){return true;}}return false;}
 int bend_(int a,int b,int c,int d,int i,int n){int t=i*1024/n;int t2=t*t/1024;int t3=t2*t/1024;return (2048*b+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3)/2048;}
 // Superellipse sections: half width, top, bottom, height of the widest place, and how square each half is (2000 an ellipse, less a
