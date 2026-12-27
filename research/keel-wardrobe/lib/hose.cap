@@ -1,0 +1,45 @@
+// Keel wardrobe: hose. What lets one pair of tights be worn under a leotard, inside a shoe, and in the colour of whoever wears them.
+//
+//   Underwear t=footed_tights().coloured(skin_dye(b.melanin,p),0,0);     dyed to match, as a dancer's are; the palest skin to the deepest
+//   Carved left=worn_inside(tights,over);                              what is left of them, out of sight where a leotard, a shoe or anything else in `over` covers them
+//
+// Wherever something lies over tights, what is well inside it is left out: it could only come through as somebody moves. A strip is kept all along the edge of what covers them, so that there is stocking to see, and
+// not an empty shoe, where an edge gapes over a bent foot or a lifted thigh. The strip that is kept is drawn in beneath
+// what covers it, a little deeper the further inside it goes. It works for anything close that is worn under
+// anything else: it asks only what lies over what, and not which garments they are.
+const int INSIDE_KEPT=26*PER_MM;          // how much of them is kept inside an edge, mm: as much as a slipper gapes
+const int INSIDE_REACH=14*PER_MM;         // how far out a cover may lie and still be one
+const int INSIDE_IN=40;                   // how far the end of the strip is drawn in: 1.25 mm, a layer and a half
+const int INSIDE_THROUGH=5*PER_MM;        // how far in a cover may lie and still go over them: a slipper is drawn tighter to a foot than tights are cut
+const int INSIDE_UNDER=24;                // how far beneath its cover it then lies: three quarters of a mm
+// How far in each corner has to go to lie beneath the cloth or leather that is over it, straight out along its own slope, 1/32 mm; or -1 where nothing is.
+List<int> beneath_by_(Carved f,Glade over){List<int> l=new List<int>();for(int i=0;i<f.pos.len();i+=3){int x=f.nor[i]*64;int y=f.nor[i+1]*64;int z=f.nor[i+2]*64;int back=INSIDE_THROUGH;
+        over.nearest(f.pos[i]-((x*back)>>20),f.pos[i+1]-((y*back)>>20),f.pos[i+2]-((z*back)>>20),x,y,z,INSIDE_REACH+back);if(found_beneath(over,x,y,z)){l.push(m_max(back-over.at_+INSIDE_UNDER,0));}else{l.push(-1);}}return l;}
+// Which corners have something over them.
+export List<bool> covered_by_(Carved f,Glade over){List<bool> l=new List<bool>();List<int> by=beneath_by_(f,over);for(int i=0;i<by.len();i+=1){l.push(by[i]>=0);}return l;}
+export Carved worn_inside(Carved f,Glade over){int n=f.pos.len()/3;List<int> press=beneath_by_(f,over);
+    // How far inside each corner is, along the cloth, from the nearest one that can be seen. Corners in the same place, where two pieces are sewn together, are one.
+    Table_ first=pairs_(n*2);List<int> same=new List<int>();for(int i=0;i<n;i+=1){int a=(f.pos[i*3]+200000)*400000+f.pos[i*3+1]+200000;int b=f.pos[i*3+2]+200000;int x=first.find(a,b);if(x<0){x=i;first.put(a,b,i);}same.push(x);}
+    int far=INSIDE_KEPT*2;List<int> in_=new List<int>(n,far);for(int i=0;i<n;i+=1){if(press[i]<0){in_[same[i]]=0;}}
+    for(int pass=0;pass<80;pass+=1){bool more=false;for(int t=0;t<f.tri.len();t+=1){int i=same[f.tri[t]];int j=same[f.tri[t-t%3+(t+1)%3]];int x=f.pos[i*3]-f.pos[j*3];int y=f.pos[i*3+1]-f.pos[j*3+1];int z=f.pos[i*3+2]-f.pos[j*3+2];int d=whole_root_(x*x+y*y+z*z);if(in_[i]+d<in_[j]){in_[j]=in_[i]+d;more=true;}if(in_[j]+d<in_[i]){in_[i]=in_[j]+d;more=true;}}if(!more){break;}}
+    // What is pressed in goes in with what is beside it, less and less, or the edge of the cover would stand in a groove.
+    List<int> go=new List<int>(n,0);for(int i=0;i<n;i+=1){go[same[i]]=m_max(go[same[i]],press[i]);}for(int ring=0;ring<4;ring+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){next.push(go[i]);}for(int t=0;t<f.tri.len();t+=1){int i=same[f.tri[t]];int j=same[f.tri[t-t%3+(t+1)%3]];next[i]=m_max(next[i],go[j]*5/8);next[j]=m_max(next[j],go[i]*5/8);}go=next;}
+    Carved o=carved();o.parts=f.parts;o.nor=f.nor;o.grain=f.grain;for(int i=0;i<n;i+=1){int by=go[same[i]]+INSIDE_IN*m_min(in_[same[i]],INSIDE_KEPT)/INSIDE_KEPT;for(int k=0;k<3;k+=1){o.pos.push(f.pos[i*3+k]-f.nor[i*3+k]*by/16384);}}
+    for(int t=0;t<f.of_.len();t+=1){bool gone=true;for(int e=0;e<3;e+=1){if(in_[same[f.tri[t*3+e]]]<INSIDE_KEPT){gone=false;}}if(gone){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
+// The colour of somebody's own skin, for tights and slippers: from the one table every skin comes from (keel-athletes lib/skin_tone), and not chosen by eye. A leg has as little blood near its surface as an arm has, or
+// they look pinker than her arms do.
+export int skin_dye(int melanin,Paints p){Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};skin_tone(k,melanin,-190);return dye_of_(p,k.r)*65536+dye_of_(p,k.g)*256+dye_of_(p,k.b);}
+int dye_of_(Paints p,int light){int best=0;for(int i=1;i<256;i+=1){if(m_abs(p.lin[i]-light)<m_abs(p.lin[best]-light)){best=i;}}return best;}
+// What is left of something loose, such as a shirt, that is worn beneath something that stands off it, such as a jacket. It stays just where it hung: what covers it was hung over it. What nobody can see is left out,
+// and what can be seen is told by looking from each corner of it all round: at the front, the neck and the cuffs there is a way out past the jacket, and further in there is next to none.
+const int SHOWS_LEAST=3;                  // ways out of 26 that a corner may have and still be out of sight: down a sleeve, or up past the neck
+const int SHOWS_FAR=900*PER_MM;           // how far off the other side of a jacket may be
+Carved what_is_seen_(Carved f,List<bool> seen){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(seen[f.tri[t*3]]||seen[f.tri[t*3+1]]||seen[f.tri[t*3+2]]){for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}}size_up(o);return o;}
+export Carved shown_past(Carved f,Glade over){int n=f.pos.len()/3;List<bool> seen=new List<bool>();int edge=741455;int corner=605396;
+    for(int i=0;i<n;i+=1){int out=0;for(int k=0;k<27&&out<=SHOWS_LEAST;k+=1){int x=k%3-1;int y=k/3%3-1;int z=k/9-1;int many=m_abs(x)+m_abs(y)+m_abs(z);if(many==0){continue;}int by=1048576;if(many==2){by=edge;}if(many==3){by=corner;}
+            over.nearest(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],x*by,y*by,z*by,SHOWS_FAR);if(over.hit<0){out+=1;}}seen.push(out>SHOWS_LEAST);}
+    return what_is_seen_(f,seen);}
+// The same for a shirt under a jacket that is buttoned: below its button, `high` above the hips, nobody sees any of the shirt but the sleeves, whatever the lap does to the front of the jacket.
+const int ROUND_ARM=66*PER_MM;
+bool on_arm_(At_ bone,int long_,P3 p){P3 q=bone.back(p);return m_max(m_abs(q.x),m_abs(q.z))<ROUND_ARM&&m_abs(q.y+long_/2)<long_/2+ROUND_ARM;}
+export Carved shown_above(Carved f,Rig r,int high){List<bool> seen=new List<bool>();for(int i=0;i<f.pos.len();i+=3){P3 p=p3(f.pos[i],f.pos[i+1],f.pos[i+2]);bool arm=false;for(int e=0;e<2;e+=1){arm=arm||on_arm_(r.upper[e],r.arm,p)||on_arm_(r.fore[e],r.forearm,p);}seen.push(arm||r.pelvis.back(p).y>=high);}return what_is_seen_(f,seen);}

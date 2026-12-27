@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."; M=research/keel-modern; mkdir -p "$M/build"
 . "$M/sources.sh"
 . research/keel/making.sh; ONLY_C=1; make_() { out=$1; shift; made "$M/build/$out" "$@"; }
-for p in checks photo hang rack worn chosen waist_checks; do make_ $p $MODERN "$M/programs/$p.cap" & done; wait
+for p in checks photo hang rack; do make_ $p $MODERN "$M/programs/$p.cap" & done; for p in worn polo_seen suit_seen chosen waist_checks; do make_ $p $CHOSEN "$M/programs/$p.cap" & done; wait
 make_ handed $HANDED "$M/programs/handed.cap" & make_ packed $PACKED "$M/programs/packed.cap" & make_ seated $SEATED "$M/programs/seated.cap" & wait
 bad=0; T=$(mktemp -d)
 # WHO MASK RAIN: two at a time, half a minute each

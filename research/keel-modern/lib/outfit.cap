@@ -26,6 +26,11 @@ export struct Outfit {
         for (int i = 0; i < self.clothes.len(); i += 1) { if (opens(self.clothes[i])) { return i; } }
         return -1;
     }
+    // The outermost that opens: a jacket over a shirt, where there are both; otherwise the same one.
+    int outer_at() {
+        for (int i = self.clothes.len() - 1; i >= 0; i -= 1) { if (opens(self.clothes[i])) { return i; } }
+        return -1;
+    }
     bool skirted() { return self.skirt_at() >= 0 || self.dress_at() >= 0; }
     // Whether anything goes over the top at all.
     bool covered() { return self.over_at() >= 0; }
@@ -51,8 +56,31 @@ export Outfit outfit_of(List<PlainGarment> own) {
     l.push(legs_of_(own));
     for (int i = 0; i < own.len(); i += 1) { if (own[i].cut.kind == CutKind.Skirt) { l.push(own[i]); } }
     l.push(top_of_(own));
-    for (int i = 0; i < own.len(); i += 1) { if (opens(own[i])) { l.push(own[i]); } }
+    // What opens goes on from the closest cut to the loosest: the shirt, then the jacket over it, and then the shirt is tucked in.
+    int layers = 0;
+    for (int i = 0; i < own.len(); i += 1) { if (opens(own[i])) { layers += 1; } }
+    for (int k = 0; k < layers; k += 1) {
+        for (int i = 0; i < own.len(); i += 1) {
+            if (opens(own[i]) && closer_than_(own, i) == k) {
+                if (k == 0 && layers > 1) { l.push(own[i].tucked()); } else { l.push(own[i]); }
+            }
+        }
+    }
     return new Outfit{clothes: l, scarf: -1, hat: -1, bag: -1, shaded: false, set: 0, swap: 0, team: false};
+}
+// How many of those that open go on before number `at` of them.
+int closer_than_(List<PlainGarment> own, int at) {
+    int before = 0;
+    for (int i = 0; i < own.len(); i += 1) {
+        if (!opens(own[i])) { continue; }
+        int d = looseness_(own[i]) - looseness_(own[at]);
+        if (d < 0 || (d == 0 && i < at)) { before += 1; }
+    }
+    return before;
+}
+int looseness_(PlainGarment g) {
+    if (let w = g.front) { return w.ease; }
+    return 0;
 }
 PlainGarment legs_of_(List<PlainGarment> own) {
     int i = where_worn_(own, CutKind.Legs);
