@@ -548,9 +548,9 @@ how much there is in small blocks, not in large ones such as pictures.
 `tests/helm/desktop_quick.py` holds the desktop to the limits on an emulated processor that does one instruction in each
 nanosecond, without a graphics chip, and compares what it shows after each of 32 rounds of presses with the same screen drawn slowly, dot
 by dot. It needs the files of the design, which are in another pull request, so `boot.sh` runs it only where they are. On that
-processor on 27 December 2026 the first change showed after 1 to 30 ms, a window was whole within 100 ms, and the menu within
-520 ms, not 250. The test holds the menu to 600 ms until that is mended. One gap: while the menu, or a window that nobody has
-opened, is being drawn, a single piece can take up to 380 ms there, and a press made in it waits that long.
+processor on 28 December 2026 the first change showed after 1 to 21 ms, a window was whole within 100 ms, a letter typed in the menu
+within 170, and the menu itself within 345, not 250. The test holds the menu to 400 ms until that is mended. One gap: while the menu, or a
+window that nobody has opened, is being drawn, a single piece can take up to 240 ms there, and a press made in it waits that long.
 With two pixels to a point there is four times as much to draw, and the times are not held to anything.
 
 **The picture behind everything moves, and gives way.** `kernel/helm/moving.cap` draws the design's moving harbours a few rows at a
@@ -563,6 +563,11 @@ and unpacked by `kernel/helm/plate.cap`. The lighthouse keeper is not among them
 The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
 data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can
 own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample answers, and nothing is sent anywhere.
+
+On a 64-bit ARM board a program's variables are kept in registers where they can be, and the bodies of small functions stand in place of
+their calls, as in programs for a Mac (`keep_variables` in `compiler/native_arm.cap`). Every check stays. The kernel is built
+without that, since it uses some of those registers itself. `tests/helm/quick_code.py` runs made-up programs, aimed at that part of the
+compiler, on Schooner and as ordinary executables for x86-64, and both must say the same.
 
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
 gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own

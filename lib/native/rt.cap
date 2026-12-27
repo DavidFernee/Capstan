@@ -891,7 +891,7 @@ const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at
 // (rt_take_free), so the merged blocks are used before the heap grows. A word of its own,
 // outside the free-list heads the fast path indexes by block size. Every sweep sets it.
 const int RT_D_MERGED = 5048;
-const int RT_D_ACTORS = 5056;       // the actor runtime's own memory, or 0 (concurrency step N2)
+const int RT_D_ACTORS = 5056;          // the actor runtime's own memory, or 0 (concurrency step N2)
 const int RT_D_QUOTA = 5064;           // the most this heap may hold, or 0 for no limit but its end
 const int RT_D_SINCE = 5072;           // RT_D_ALLOCATED when RT_D_LIVE was counted
 const int RT_D_STEPS = 5080;           // what a handler may still do (concurrency step N3)
@@ -4394,7 +4394,7 @@ int rt_actor_start_file(int what, RtHost d, string path, string data, int max, b
     RtHost own = rt_actor_as_host(rt_actor_parcel_ref(parcel, rt_area_word(parcel + 24)));
     own.fd = -1;
     if (closed == 0) { own.fd = rt_sys_fcntl(d.fd, 1030, 3); }       // F_DUPFD_CLOEXEC
-    own.domain = -1;                        // the directory above a temporary one stays with the Directory
+    own.domain = -1;                                                 // the directory above a temporary one stays with the Directory
     int at = rt_actor_record(96);
     RtFileJob f = rt_actor_as_file(at);
     f.at = at;
@@ -4824,7 +4824,7 @@ int rt_actor_schedule_seeded(RtWorld w) {
         if (k < timer) {
             rt_actor_timer_seeded(w);
         } else if (k < timer + line) {
-            while (!rt_actor_line_take()) { }
+            while (!rt_actor_line_take()) {}
         } else if (let f = rt_actor_files_next(w, k - timer - line)) {
             rt_actor_file_do(w, f);
         }
@@ -4899,7 +4899,7 @@ void rt_actor_batch(RtWorld w, RtActor a) {
             more = false;
         }
         if (!more && a.streams > 0) { rt_actor_outside_changed(w); }     // its streams have rested
-        rt_actor_settle();                  // a may be gone
+        rt_actor_settle();                                               // a may be gone
         if (w.verify && w.running == 1) { rt_actor_laws(w); }
     }
 }

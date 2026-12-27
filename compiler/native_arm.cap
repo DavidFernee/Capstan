@@ -612,7 +612,7 @@ export void arm_frame_jump_to(NGen g, int at, int lab) {
     g.fix_lab.push(lab);
 }
 
-// ---- variables in registers, for a Mac ----
+// ---- variables in registers, for a Mac and for Schooner's programs ----
 //
 // x20 to x26 and x12 to x15 hold the variables that a function uses most, counting a use inside a loop as eight outside it. A
 // variable still has its place in the frame. Every load from that place becomes a move from the register, and every
@@ -621,7 +621,8 @@ export void arm_frame_jump_to(NGen g, int at, int lab) {
 // functions, and no check, knows whether a variable is in a register.
 //
 // A function puts back the registers it used before it returns. The routines written in machine code do not use them.
-// libSystem keeps x20 to x26, and what calls it (emit_mac_syscalls, emit_mac_intrinsic) keeps x12 to x15.
+// libSystem keeps x20 to x26, and what calls it (emit_mac_syscalls, emit_mac_intrinsic) keeps x12 to x15. Schooner's
+// kernel keeps every register of a program that it stops (arm_registers). The kernel itself is built without this.
 //
 // A call of a small function is replaced by its body (nx_inline), whose variables are then the caller's: they are
 // counted and kept under the function's name and their own.
@@ -687,7 +688,7 @@ void count_names(NGen g, List<string> names, Node n, int uses, string prefix, Li
 // At the start of a function: choose the names, and put away what their registers held. To put a register away
 // and back costs two trips to memory, so a name with fewer than four uses gains nothing.
 export void keep_variables(NGen g, Node f) {
-    if (!g.mac) { return; }
+    if (!g.quick) { return; }
     List<string> names = new List<string>();
     g.keep = new Map<int>();
     count_names(g, names, f.kids[f.n], 1, "", new List<string>(), new List<string>());

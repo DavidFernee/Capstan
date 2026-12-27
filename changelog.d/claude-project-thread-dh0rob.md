@@ -23,3 +23,5 @@
 - Schooner: the harbour behind the desktop moves, as the design has it: clouds, water, ships at anchor and a lighthouse. It is drawn a
   few rows at a time when nothing else is to be done, and stands still on a machine that is too slow for it. The desktop also has the
   tall ship fact of the day, which can be turned off.
+- Schooner on ARM: programs keep variables in registers and have small functions in place of their calls, as programs for a Mac do.
+  `tests/helm/quick_code.py` holds made-up programs against x86-64.

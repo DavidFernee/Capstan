@@ -62,10 +62,10 @@ const int ND_INBUF = 4208;                 // standard-input buffer, position, l
 const int ND_INPOS = 4216;
 const int ND_INLEN = 4224;
 // The collector's words (lib/native/rt.cap names them RT_D_*; the values must match).
-const int ND_HEAP_BASE = 4232;             // first block of the collected heap
+const int ND_HEAP_BASE = 4232;                    // first block of the collected heap
 export const int ND_TRIGGER = 4240;               // collect when ND_ALLOCATED passes this
-const int ND_FREE = 4248;                  // 65 free-list heads: [0] large, [s / 8] blocks of s bytes
-const int ND_BITMAP = 4768;                // one bit per heap word: set at each block start
+const int ND_FREE = 4248;                         // 65 free-list heads: [0] large, [s / 8] blocks of s bytes
+const int ND_BITMAP = 4768;                       // one bit per heap word: set at each block start
 const int ND_MARKSTACK = 4776;
 const int ND_INGC = 4784;                  // nonzero: allocate without collecting
 const int ND_STRESS = 4792;                // CAPSTAN_GC_STRESS
@@ -222,6 +222,7 @@ export struct NGen {
     int joined;              // where code last could be reached from elsewhere: nothing before it is rewritten
     List<bool> called;       // labels that calls go to
     bool mac;                // for a Mac (native_mac.cap)
+    bool quick;              // variables in registers and small functions in place of their calls (native_arm.cap)
     // Variables in registers (keep_variables in native_arm.cap); all empty for other targets.
     Map<int> keep;           // name -> which register, from 0
     List<int> kept_at;       // for each register: the frame offset of the variable in it now, or 0
@@ -2902,7 +2903,7 @@ bool field_unboxed(NGen g, string sname, string fname) {
     return false;
 }
 
-// Whether e is a variable of this function or a number that is known now, on a Mac: it can be put in rax at any time, and
+// Whether e is a variable of this function or a number that is known now (g.quick): it can be put in rax at any time, and
 // no other register changes.
 export bool at_hand(NGen g, Node e) {
     if (e.k == N_VAR && e.n == 0) { return !nx_unboxed(ty_of(e)); }
@@ -2910,9 +2911,9 @@ export bool at_hand(NGen g, Node e) {
     return false;
 }
 
-// The number that e always is, if that is known when the program is built, on a Mac.
+// The number that e always is, if that is known when the program is built (g.quick).
 int? known_number(NGen g, Node e) {
-    if (!g.mac) { return none; }
+    if (!g.quick) { return none; }
     if (e.k == N_INT) { return e.n; }
     if (e.k == N_VAR && e.n == 1) { return g.const_ints.get(e.s); }
     if (e.k == N_NEG) {
@@ -2955,7 +2956,7 @@ bool with_number(NGen g, string op, int c, int loc) {
 
 // Evaluate two operands: left in rax, right in rcx.
 export void two(NGen g, Node a, Node b) {
-    if (g.mac && !at_hand(g, b)) {
+    if (g.quick && !at_hand(g, b)) {
         if (at_hand(g, a)) {
             // Nothing that b does can change a variable of this function, so a can wait.
             nx_expr(g, b);
@@ -3330,7 +3331,8 @@ string prelude_builtin(string f) {
 const int NX_SMALL = 60;
 
 export bool can_inline(NGen g, string name) {
-    if (!g.mac) { return false; }
+    // The bodies of a program's schooner_ functions are not what it runs (emit_machine).
+    if (!g.quick || (g.program && starts_with(name, "schooner_"))) { return false; }
     if (let n = g.small.get(name)) { return n > 0; }
     g.small.set(name, 0);                       // while it is measured: a function that leads back to itself is not small
     if (let f = g.c.fns.get(name)) {
@@ -3584,7 +3586,7 @@ void nx_call(NGen g, Node e) {
         int holds = -1;
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
-            if (g.mac && f == "assert") {       // what holds needs no call
+            if (g.quick && f == "assert") {       // what holds needs no call
                 holds = new_label(g);
                 op_rr(g, 133, RAX, RAX);
                 jcc_l(g, CC_NE, holds);
@@ -3843,7 +3845,7 @@ void nx_assign(NGen g, Node s) {
                 }
             }
         }
-        if (compound && g.mac && nx_scalar(tt) && !at_hand(g, rhs)) {
+        if (compound && g.quick && nx_scalar(tt) && !at_hand(g, rhs)) {
             nx_expr(g, rhs);
             mov_rr(g, RCX, RAX);
             load(g, RAX, RBP, disp);
@@ -5411,7 +5413,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
         kernel: kernel, hosts: kernel && enters_programs(decls), k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
-        arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false,
+        arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false, quick: false,
         keep: new Map<int>(), kept_at: new List<int>(), kept_ref: new List<bool>(), put_away: new List<int>(),
         small: new Map<int>(), within: "", within_end: 0, actors: false, steps: has_actors(decls)};
     g.actors = nx_needs_actors(g, decls);
