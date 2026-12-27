@@ -21,6 +21,8 @@ int longest_at_(int rung){if(rung==0){return 30*PER_MM;}if(rung==1){return 60*PE
 // A face is written once for each feeling, so its triangles are held to a number: the most needless go first.
 int face_most_(int rung){if(rung==0){return 44000;}if(rung==1){return 16000;}return 0;}
 int hairs_at_(int rung){if(rung==0){return 9000;}if(rung==1){return 3500;}if(rung==2){return 1200;}if(rung==3){return 350;}return 60;}
+// How far the colours of cloth are mixed: two or three pixels of whoever is seen so.
+int mixed_over_(int rung){if(rung==2){return 28*PER_MM;}if(rung==3){return 60*PER_MM;}return 120*PER_MM;}
 int rows_at_(int rung){if(rung==0){return 9;}if(rung==1){return 5;}if(rung==2){return 3;}return 2;}
 // Whose face stands for several ways of sitting that feel much the same.
 export int face_for(int how){if(how==LEANING||how==CHIN_IN_HAND){return 1;}if(how==CLAPPING||how==ON_FEET||how==HOLDING_CUP||how==FILMING){return 2;}if(how==RISING){return 3;}if(how==CHEERING||how==FIST_UP||how==ARMS_UP){return 4;}if(how==HANDS_ON_HEAD){return 5;}if(how==SLUMPED){return 6;}return 0;}
@@ -153,6 +155,6 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
     for(int rung=1;rung<DETAILS;rung+=1){int by=width_at(rung);
         // From there on too few hairs are left to hide the head. Nearer, it is painted with their roots, parting and all.
-        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
+        if(rung==2){under_hair_(body,body,r.head.o);for(int k=0;k<faces.len();k+=1){under_hair_(faces[k],body,r.head.o);}}int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}if(rung>=2){mixed_inks_(body,mixed_over_(rung));}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=face_at_(faces[k],rung);}
         send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
