@@ -1,0 +1,266 @@
+// Schooner: the storage program (RFC-schooner-storage.md, ST-C and ST-D). It alone has the flash chip, and keeps in it what
+// the programs that the plan names have saved.
+//
+// Whose area a request is for follows from the badge on it, which the kernel sets, and from nothing that the request says.
+// Nothing is kept that is not sealed. Every save has a new key, drawn for it alone, and its root carries that key, sealed
+// with the machine's. What a seal covers beside the data (`about`) says whose it is, which save and which block, so a block that
+// was moved from elsewhere does not open.
+//
+// Built with lib/seachest/api.cap.
+import "helm/ask.cap";
+import "helm/saves.cap";
+import "storage/areas.cap";
+import "storage_flash.cap";
+
+const int KEY_BYTES = 32;
+const int BLOCK_BYTES = 512;
+const int SEAL_BYTES = 28;                  // what a seal adds
+const int LOOK_WORDS = 4;
+const int ABOUT_KEY = 1;
+const int ABOUT_BLOCK = 2;
+
+struct Saver {
+    int badge;
+    int owner;
+    SeachestAeadKey? reads;                 // the key of the last finished save, once it was opened
+    SeachestAeadKey? writes;                // the key of the save that was begun, and its bytes, for the root
+    List<Tainted int> fresh;
+}
+
+struct Service {
+    Store<Flash> store;
+    Flash chip;
+    SeachestModule module;
+    SeachestAeadKey machine_key;
+    List<Saver> savers;                     // in the order of the store's areas
+}
+
+// ---- Words and bytes ----
+
+List<Tainted int> bytes_of_words(List<Tainted int> words, int bytes) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < bytes; i += 1) { out.push((words[i / 8] >>> (8 * (i % 8))) & 255); }
+    return out;
+}
+
+// So many words from bytes, with zeros behind them.
+List<Tainted int> words_of_bytes(List<Tainted int> bytes, int from, int count) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < count; i += 1) {
+        Tainted int w = 0;
+        for (int k = 7; k >= 0; k -= 1) {
+            Tainted int b = 0;
+            if (from + 8 * i + k < bytes.len()) { b = bytes[from + 8 * i + k]; }
+            w = wrapping_shl(w, 8) | b;
+        }
+        out.push(w);
+    }
+    return out;
+}
+
+List<Tainted int> labelled(List<int> words) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < words.len(); i += 1) { out.push(words[i]); }
+    return out;
+}
+
+// A sealed text as the words that the store keeps. It takes any number, and the seal shows later whether it is the same.
+int plain(Tainted int word) {
+    if (let v = validate_int(int_to_str(word))) { return v; }
+    return 0;
+}
+
+// What a seal is about. Nobody can say it otherwise: all of it comes from the plan and from this program's own counting.
+List<Tainted int> about(int what, int owner, int number, int n) {
+    List<Tainted int> words = new List<Tainted int>();
+    words.push(what);
+    words.push(owner);
+    words.push(number);
+    words.push(n);
+    return bytes_of_words(words, 32);
+}
+
+SeachestAeadKey? key_of(SeachestModule m, List<Tainted int> bytes) {
+    match (seachest_aead_key_import(m, bytes)) {
+        case Ok(key, _approved) { return key; }
+        case Error(_why) { return none; }
+    }
+}
+
+void forget(SeachestAeadKey? key) { if (let k = key) { seachest_aead_key_zeroise(k); } }
+
+void give_up(Saver w) {
+    forget(w.writes);
+    w.writes = none;
+    for (int i = 0; i < w.fresh.len(); i += 1) { w.fresh[i] = 0; }
+    w.fresh = new List<Tainted int>();
+}
+
+// ---- Requests ----
+
+// The key of the last finished save, from its root.
+SeachestAeadKey? key_of_last(Service s, int who) {
+    Saver w = s.savers[who];
+    if (let known = w.reads) { return known; }
+    List<Tainted int> root = new List<Tainted int>();
+    for (int i = 0; i < KEY_WORDS; i += 1) { root.push(store_key(s.store, who, i)); }
+    List<Tainted int> sealed = bytes_of_words(root, KEY_BYTES + SEAL_BYTES);
+    match (seachest_aead_open(s.module, s.machine_key, about(ABOUT_KEY, w.owner, store_number(s.store, who), store_saved(s.store, who)), sealed)) {
+        case Ok(bytes, _approved) { w.reads = key_of(s.module, bytes); }
+        case Error(_why) { return none; }
+    }
+    return w.reads;
+}
+
+int answer_read(Service s, int who, int n) {
+    if (store_number(s.store, who) == 0) { return SAVE_NOTHING; }
+    List<int> cell = new List<int>(CELL_WORDS, 0);
+    match (store_read(s.store, who, n, cell)) {
+        case Did {}
+        case No(_why) { return SAVE_REFUSED; }
+    }
+    if (let key = key_of_last(s, who)) {
+        List<Tainted int> sealed = bytes_of_words(labelled(cell), BLOCK_BYTES + SEAL_BYTES);
+        match (seachest_aead_open(s.module, key, about(ABOUT_BLOCK, s.savers[who].owner, store_number(s.store, who), n), sealed)) {
+            case Ok(bytes, _approved) {
+                List<Tainted int> words = words_of_bytes(bytes, 0, SAVE_BLOCK_WORDS);
+                for (int i = 0; i < SAVE_BLOCK_WORDS; i += 1) { schooner_set_word(SAVE_BLOCK + i, words[i]); }
+                return SAVE_DONE;
+            }
+            case Error(_why) { return SAVE_DAMAGED; }
+        }
+    }
+    return SAVE_DAMAGED;
+}
+
+int answer_begin(Service s, int who) {
+    Saver w = s.savers[who];
+    give_up(w);
+    match (seachest_random(s.module, KEY_BYTES)) {
+        case Ok(bytes, _approved) { w.fresh = bytes; }
+        case Error(_why) { return SAVE_BROKEN; }
+    }
+    w.writes = key_of(s.module, w.fresh);
+    return answered(s, store_begin(s.store, who));
+}
+
+int answer_write(Service s, int who, int n) {
+    Saver w = s.savers[who];
+    if (let key = w.writes) {
+        List<Tainted int> words = new List<Tainted int>();
+        for (int i = 0; i < SAVE_BLOCK_WORDS; i += 1) { words.push(schooner_word(SAVE_BLOCK + i)); }
+        match (seachest_aead_seal(s.module, key, about(ABOUT_BLOCK, w.owner, store_number(s.store, who) + 1, n), bytes_of_words(words, BLOCK_BYTES))) {
+            case Ok(sealed, _approved) { return answered(s, store_write(s.store, who, n, words_of_bytes(sealed, 0, CELL_WORDS))); }
+            case Error(_why) { return SAVE_BROKEN; }
+        }
+    }
+    return SAVE_REFUSED;
+}
+
+int answer_finish(Service s, int who) {
+    Saver w = s.savers[who];
+    if (w.fresh.len() == 0) { return SAVE_REFUSED; }
+    List<int> root = new List<int>();
+    match (seachest_aead_seal(s.module, s.machine_key, about(ABOUT_KEY, w.owner, store_number(s.store, who) + 1, store_begun(s.store, who)), w.fresh)) {
+        case Ok(sealed, _approved) {
+            List<Tainted int> words = words_of_bytes(sealed, 0, KEY_WORDS);
+            for (int i = 0; i < KEY_WORDS; i += 1) { root.push(plain(words[i])); }
+        }
+        case Error(_why) { return SAVE_BROKEN; }
+    }
+    int said = answered(s, store_finish(s.store, who, root));
+    if (said == SAVE_DONE) {
+        forget(w.reads);
+        w.reads = none;                     // read back from the root, as after a restart
+        give_up(w);
+    }
+    return said;
+}
+
+// What the store answered; but nothing counts as done on a chip that failed.
+int answered(Service s, StoreAnswer a) {
+    if (!flash_works(s.chip)) { return SAVE_BROKEN; }
+    match (a) {
+        case Did { return SAVE_DONE; }
+        case No(_why) { return SAVE_REFUSED; }
+    }
+}
+
+int answer(Service s, int badge, int what, int n) {
+    for (int who = 0; who < s.savers.len(); who += 1) {
+        if (s.savers[who].badge != badge) { continue; }
+        if (what == SAVE_READ) { return answer_read(s, who, n); }
+        if (what == SAVE_BEGIN) { return answer_begin(s, who); }
+        if (what == SAVE_WRITE) { return answer_write(s, who, n); }
+        if (what == SAVE_FINISH) { return answer_finish(s, who); }
+        if (what != SAVE_LOOK) { return SAVE_REFUSED; }
+        schooner_set_word(1, store_size(s.store, who));
+        schooner_set_word(2, store_saved(s.store, who));
+        schooner_set_word(3, store_number(s.store, who));
+        return SAVE_DONE;
+    }
+    return SAVE_NO_DOOR;
+}
+
+// ---- The start ----
+
+// What the kernel says once: see `storage_words` in kernel/helm/live.cap.
+struct Told { int pages; List<AreaWish> wishes; List<Saver> savers; List<Tainted int> key; }
+
+Told? ask_told() {
+    if (schooner_ask(ASK_STORAGE, 0, 0, 0, 0) != SAID_DONE) { return none; }
+    Told t = new Told{pages: schooner_word(0), wishes: new List<AreaWish>(), savers: new List<Saver>(), key: new List<Tainted int>()};
+    int count = schooner_word(1);
+    for (int i = 0; i < count && i < STORE_MAX_AREAS; i += 1) {
+        int owner = schooner_word(3 + 3 * i);
+        t.wishes.push(new AreaWish{owner: owner, blocks: schooner_word(4 + 3 * i)});
+        t.savers.push(new Saver{badge: schooner_word(2 + 3 * i), owner: owner, reads: none, writes: none, fresh: new List<Tainted int>()});
+    }
+    for (int i = 0; i < KEY_BYTES / 8; i += 1) {
+        t.key.push(schooner_word(2 + 3 * count + i));
+        schooner_set_word(2 + 3 * count + i, 0);
+    }
+    return t;
+}
+
+// The storage at work, or none with the reason printed. Then every request is answered with SAVE_BROKEN.
+Service? open_service() {
+    SeachestModule m = seachest_open();
+    if (let t = ask_told()) {
+        if (let machine_key = key_of(m, bytes_of_words(t.key, KEY_BYTES))) {
+            if (let chip = flash_open(t.pages)) {
+                match (store_open(chip, flash_shape(chip), t.wishes)) {
+                    case Ready(store) {
+                        if (flash_works(chip)) { return new Service{store: store, chip: chip, module: m, machine_key: machine_key, savers: t.savers}; }
+                        println("storage: the chip does not work");
+                    }
+                    case Closed(why) { println("storage: closed: " + why); }
+                }
+            } else { println("storage: no chip that this can use"); }
+        } else { println("storage: Seachest does not work: " + seachest_status(m).reason); }
+    } else { println("storage: the kernel says nothing of storage"); }
+    return none;
+}
+
+int main() {
+    Service? service = open_service();
+    if (let _s = service) { println("storage: open"); }
+    while (true) {
+        // What one program was told must never lie there when the next one asks.
+        for (int i = 0; i < MESSAGE_MOST; i += 1) { schooner_set_word(i, 0); }
+        if (receive(door_number(Door.Store)) != SAID_DONE) { continue; }
+        int what = schooner_word(0);
+        int words = SAVE_BLOCK;
+        if (what == SAVE_WRITE) { words += SAVE_BLOCK_WORDS; }
+        int said = SAVE_BROKEN;
+        if (let s = service) {
+            said = SAVE_REFUSED;
+            if (schooner_word(MESSAGE_COUNT) == words) { said = answer(s, schooner_word(MESSAGE_BADGE), what, schooner_word(1)); }
+        }
+        schooner_set_word(0, said);
+        int back = 1;
+        if (said == SAVE_DONE && what == SAVE_LOOK) { back = LOOK_WORDS; }
+        if (said == SAVE_DONE && what == SAVE_READ) { back = SAVE_BLOCK + SAVE_BLOCK_WORDS; }
+        reply(back);
+    }
+}

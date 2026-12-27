@@ -1,0 +1,25 @@
+// The tune of tests/helm/sound.py, on the left and half as loud on the right.
+import "helm/ask.cap";
+import "helm/play.cap";
+import "sound_test_tune.cap";
+
+int main() {
+    List<int> words = new List<int>();
+    for (int i = 0; i < TUNE_MOMENTS; i += 2) {
+        words.push(two_moments(tune_moment(tune_note(i / TUNE_NOTE), i), tune_moment(tune_note(i / TUNE_NOTE), i) / 2, tune_moment(tune_note(i / TUNE_NOTE), i + 1), tune_moment(tune_note(i / TUNE_NOTE), i + 1) / 2));
+        if (words.len() < PLAY_MOST && i + 2 < TUNE_MOMENTS) { continue; }
+        int given = 0;
+        while (given < words.len()) {
+            int taken = play(words, given);
+            if (taken < 0) {
+                println("player: nobody plays this");
+                return 1;
+            }
+            given += taken;
+            if (given < words.len()) { rest(); }
+        }
+        words = new List<int>();
+    }
+    println("player: all given");
+    return 0;
+}

@@ -1,0 +1,20 @@
+// Run only in a logging build (see tests/run.sh): the theorems about programs' memory maps are re-derived by the checker that shares no
+// code with the proof kernel, and what it derived is the proof kernel's statement. Here those about two programs, from one assumption:
+// that each page a program reaches is one of its parts' (`own` in space.cap), which replay_space_tests.cap re-derives.
+import "space.cap";
+import "serialise.cap";
+import "replay.cap";
+import "thm_stmt.cap";
+
+test "replay: maps that pass keep programs apart, and nothing that can be written can be run" {
+    assert(hol_logging());
+    SpaceProof s = space_between(space_own_assumed(authority_kernel_words()));
+    if (let th = conj(s.apart, conj(s.viewer, conj(s.writer, s.dep)))) {
+        Replay st = replay_new();
+        assert(hol_hyp_count(th) == 1);
+        assert(replay_cert(st, serialise(th, 0), "th") == "ok");
+        assert(replay_statement(st, "th") == thm_statement(th));
+    } else {
+        assert(false);
+    }
+}

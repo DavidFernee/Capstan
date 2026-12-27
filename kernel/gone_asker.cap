@@ -1,0 +1,20 @@
+// A program for tests/helm/gone.py: it asks a service until that has gone, and then once more. It has to learn both times that
+// nobody answers, and go on.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int MOST = 100;
+
+string ask_until_gone(int door) {
+    for (int n = 0; n < MOST; n += 1) {
+        int first = call(door, 0);
+        if (first != SAID_DONE) { return int_to_str(first) + " then " + int_to_str(call(door, 0)); }
+    }
+    return "still there";
+}
+
+int main() {
+    string one = ask_until_gone(door_number(Door.Ask));
+    println("asker: " + one + ", " + ask_until_gone(door_number(Door.Internet)));
+    return 0;
+}

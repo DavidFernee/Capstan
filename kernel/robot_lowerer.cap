@@ -1,0 +1,23 @@
+// Schooner for robots: the stop controller. Every period it asks to take the joints over, which the gate
+// allows only during a stop; then it moves them to rest at 0. robot/lowering.cap decides each step.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/arm.cap";
+import "robot/lowering.cap";
+
+const int LOWERER_ROUND = 1000;         // microseconds: of this robot's schedule
+
+int main() {
+    Lowering l = new_lowering(LOWERER_ROUND);
+    while (true) {
+        bool step = lowering_step(l);
+        int speed = 0;                  // a speed of 0 asks for the joints
+        if (step) { speed = NEAR_SPEED; }
+        schooner_set_word(0, l.asked);
+        schooner_set_word(1, speed);
+        if (call(door_number(Door.Lower), 2) != SAID_DONE) { continue; }
+        // The gate's answer also says where the arm is.
+        lowering_told(l, step, schooner_word(0) == 1, schooner_word(1));
+    }
+    return 0;
+}

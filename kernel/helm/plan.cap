@@ -1,0 +1,761 @@
+// Schooner: the plan a system starts from (docs/schooner/RFC-schooner-robot.md section 6).
+//
+// David, 25 December 2026: "There's no way Schooner should be able to get into an insecure
+// configuration." This file is how that is meant.
+//
+//   1. A plan has no words for an insecure choice. It names an edition, its programs by role, who
+//      talks to whom, and how much time each gets. It has no field for rights, memory protection
+//      or safety rules, so none of them can be set wrongly or turned off.
+//   2. What a role may reach is fixed here and is not part of any plan. A plan that joins two
+//      programs that must be kept apart, or leaves out something its edition needs to be safe, is
+//      refused with the reason, and nothing starts.
+//   3. What came up is checked, not only what was asked for. `starts_safely` reads the kernel's own
+//      records, and a system that does not pass is refused. lib/hol/plan_start.cap proves, for every
+//      plan, that one that passes keeps within its roles for ever.
+//   4. What starts cannot grow. No program is given the right to pass on a capability, memory to
+//      make objects from, or anyone's capability table, and the thread that set the system up
+//      stops for good. After that, authority can only shrink.
+//
+// So a started system cannot be changed either: restarting a failed program needs a supervisor with
+// a closed set of powers, which is later work.
+import "objects.cap";
+import "sched.cap";
+
+export enum Edition { Devices, Television, Robot }
+
+export enum Role {
+    MotionGate,         // robots only: checks every movement
+    MotorDriver,        // robots only: the one program that holds the motors' registers
+    JointSensors,       // robots only
+    ResetControl,       // robots only: the button a person presses
+    StopController,     // robots only: lowers a robot that would fall, after a stop
+    Controller,         // robots only: balance and joint control
+    Planner,
+    Agent,              // AI programs
+    Network,
+    Screen,
+    Storage,                // the one program that holds the flash chip
+    App,                    // a program with a window on the desktop, which the screen program is
+    NetworkCard,            // the one program that has the network card: it moves frames and knows nothing of what is in them
+    Browser,                // the window for the sites that the plan names, and the names below those that it says so of
+    Visitor,                // the window for one site at a time, which a person has approved: started afresh for each
+    Sound,                  // the one program that puts sound in the pages that the sound chip plays: it mixes what the others give it
+    Approver                // shows the person what is to be approved, on a screen of its own, and alone tells the services that it was
+}
+
+// A door is a service's endpoint. One role serves it; the plan says which programs use it.
+export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Display, Lower, Store, Window, Wire, Approve, Play, Consent }
+
+export const int PLAN_DOORS = 16;
+export const int PLAN_MAX_PROGRAMS = 16;
+export const int PLAN_MOST_MEMORY = 131072;    // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
+export const int PLAN_MOST_CORES = 4;
+export const int PLAN_MOST_BLOCKS = 65536;     // of 512 bytes, in one save: 32 MiB
+export const int PLAN_REGISTERS = 20;          // the slot in which the motor driver finds the registers
+export const int PLAN_MOST_SPARES = 7;
+export const int PLAN_MOST_RUNS = 30;           // programs and their spares on one core
+export const int PLAN_MOST_SITES = 256;
+export const int PLAN_LONGEST_SITE = 120;       // characters
+const int CARD_ADDRESSES = 281474976710656;     // 2 to the 48th
+const int A_SECOND = 1000000;
+const int PAGES = 64;
+const int ROOT_TABLE = 2;                   // pages, so 64 slots
+const int ROOT = 2;                         // the root thread's page, after its table
+const int ROOT_SELF = 1;
+const int MEMORY = 2;
+const int FIRST_DOOR = 3;                   // the root's slots: doors, registers, then programs
+const int REGISTERS = 23;
+const int FIRST_PROGRAM = 24;
+
+// A program, and what it gets: time, in microseconds of each period, and memory beside its code and its stack, in pages
+// of 4 KiB. Both must be said: there is no default, and no word for as much as it wants. Only the screen has pages
+// that the display shows, and only an app has a window: so many pages of picture, which it draws and the screen program
+// reads. There is no word for who else may look (docs/schooner/RFC-schooner-windows.md). A program stays on its core, counted from 0
+// (docs/schooner/RFC-schooner-cores.md). A spare is the same program once more, set up before the clock starts, with memory and places
+// of its own: when a program is stopped for doing what it may not, its next spare goes on in its place. So `spares` is how often
+// it may be started again, and also how many more guesses somebody has who attacks it.
+export struct PlanProgram { Role role; int budget; int period; int memory; int screen; int window; int core; int spares; }
+
+export struct PlanLink { int program; Door door; }
+
+// A program that saves, and how much. `owner` is a number that stays the same from start to start, whatever place the
+// program has in the plan: what was saved is found by it.
+export struct PlanArea { int program; int owner; int blocks; }
+
+// A site that a program may reach through the network program, by its whole name, and always encrypted (port 443:
+// docs/schooner/RFC-schooner-networking.md). With `below` it is also every name that ends in a dot and this one: only the browser may be
+// given that. There is no word for any site, or for an address.
+export struct PlanSite { int program; string name; bool below; }
+
+// Where the machine is on its network, as numbers in the order in which they are written: the two halves of an IPv6 address, and
+// the six bytes of a card's. Every frame goes to the router's card. The directory is the one that says where a site is, and is asked
+// over HTTPS under its name. It is set up beforehand: nothing that comes over the wire changes it.
+export struct PlanNetwork {
+    int own_high;               // this machine
+    int own_low;
+    int router;                 // the router's card
+    string directory;
+    int directory_high;
+    int directory_low;
+}
+
+export struct Plan {
+    Edition edition;
+    bool balances;              // whether it would fall without power
+    List<PlanProgram> programs;
+    List<PlanLink> links;
+    List<PlanArea> areas;       // one for each program that is linked to the storage
+    int chip;                   // pages of the flash chip that the storage holds, or 0
+    List<PlanSite> sites;       // one or more for each program that is linked to the network
+    PlanNetwork? network;       // where the machine is, if a program is linked to the network
+    int safety_time;            // the slots of the frame, in microseconds; see `domain_of`
+    int control_time;
+    int planning_time;
+    int network_time;
+    int front_time;             // extra, for the app that the person brings forward, or 0. No deadline counts on it
+}
+
+export struct Started {
+    Kernel kernel;
+    Scheduler schedule;
+    List<int> threads;          // of each program, in the plan's order
+    List<int> doors;            // the object of each door, in the order of `door_at`
+    int registers;              // the object of the motors' registers
+}
+
+export enum Start { Running(Started system), Refused(string reason) }
+
+export Door door_at(int n) {
+    if (n == 0) { return Door.Motors; }
+    if (n == 1) { return Door.Command; }
+    if (n == 2) { return Door.Sense; }
+    if (n == 3) { return Door.Stop; }
+    if (n == 4) { return Door.Reset; }
+    if (n == 5) { return Door.Goals; }
+    if (n == 6) { return Door.Ask; }
+    if (n == 7) { return Door.Internet; }
+    if (n == 8) { return Door.Display; }
+    if (n == 9) { return Door.Lower; }
+    if (n == 10) { return Door.Store; }
+    if (n == 11) { return Door.Window; }
+    if (n == 12) { return Door.Wire; }
+    if (n == 13) { return Door.Approve; }
+    if (n == 14) { return Door.Play; }
+    return Door.Consent;
+}
+
+export int door_number(Door d) {
+    match (d) {
+        case Motors { return 0; }
+        case Command { return 1; }
+        case Sense { return 2; }
+        case Stop { return 3; }
+        case Reset { return 4; }
+        case Goals { return 5; }
+        case Ask { return 6; }
+        case Internet { return 7; }
+        case Display { return 8; }
+        case Lower { return 9; }
+        case Store { return 10; }
+        case Window { return 11; }
+        case Wire { return 12; }
+        case Approve { return 13; }
+        case Play { return 14; }
+        case Consent { return 15; }
+    }
+}
+
+export Role server_of(Door d) {
+    match (d) {
+        case Motors { return Role.MotorDriver; }
+        case Command { return Role.MotionGate; }
+        case Sense { return Role.MotionGate; }
+        case Stop { return Role.MotionGate; }
+        case Reset { return Role.MotionGate; }
+        case Goals { return Role.Controller; }
+        case Ask { return Role.Planner; }
+        case Internet { return Role.Network; }
+        case Display { return Role.Screen; }
+        case Lower { return Role.MotionGate; }
+        case Store { return Role.Storage; }
+        case Window { return Role.Screen; }
+        case Wire { return Role.NetworkCard; }
+        case Approve { return Role.Network; }
+        case Play { return Role.Sound; }
+        case Consent { return Role.Approver; }
+    }
+}
+
+// The longest that a program waits for whoever serves this door, in microseconds from when it asks. Then the kernel tells it that no answer
+// will come. No plan can change these and no program can ask without one: there is nothing to forget. They are far longer than a service
+// that works takes, so they say that it is broken, never that it is busy.
+export int door_patience(Door d) {
+    match (d) {
+        case Motors { return A_SECOND; }              // what moves a robot answers within its cycle
+        case Command { return A_SECOND; }
+        case Sense { return A_SECOND; }
+        case Stop { return A_SECOND; }
+        case Reset { return A_SECOND; }
+        case Goals { return A_SECOND; }
+        case Lower { return A_SECOND; }
+        case Ask { return 60 * A_SECOND; }            // an AI thinks
+        case Internet { return 30 * A_SECOND; }
+        case Display { return 5 * A_SECOND; }
+        case Store { return 60 * A_SECOND; }          // a large save on a slow chip
+        case Window { return 10 * A_SECOND; }
+        case Wire { return 5 * A_SECOND; }
+        case Approve { return 10 * A_SECOND; }
+        case Play { return 5 * A_SECOND; }
+        case Consent { return 90 * A_SECOND; }        // the person has 60 to answer: see attention.cap
+    }
+}
+
+// The rule. Every door is listed, so a new one cannot be added without deciding who may use it.
+export bool may_use(Role role, Door d) {
+    match (d) {
+        case Motors { return role == Role.MotionGate; }
+        case Command { return role == Role.Controller; }
+        case Sense { return role == Role.JointSensors; }
+        case Stop { return role != Role.MotionGate && role != Role.App && role != Role.NetworkCard && role != Role.Browser && role != Role.Visitor && role != Role.Sound && role != Role.Approver; }
+        case Reset { return role == Role.ResetControl; }
+        case Goals { return role == Role.Planner; }
+        case Ask { return role == Role.Agent || role == Role.Network || role == Role.Screen; }
+        case Internet { return role == Role.Planner || role == Role.Agent || role == Role.Screen || role == Role.Browser || role == Role.Visitor; }
+        case Display { return role == Role.Planner || role == Role.Agent; }
+        case Lower { return role == Role.StopController; }
+        case Store { return role == Role.Planner || role == Role.Agent || role == Role.Screen || role == Role.Approver; }
+        case Window { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
+        case Wire { return role == Role.Network; }
+        case Approve { return role == Role.Approver; }
+        case Consent { return role == Role.Screen; }
+        case Play { return role == Role.App || role == Role.Browser || role == Role.Visitor || role == Role.Screen || role == Role.Planner || role == Role.Agent; }
+    }
+}
+
+bool robots_only(Role role) {
+    return role == Role.MotionGate || role == Role.MotorDriver || role == Role.JointSensors ||
+        role == Role.ResetControl || role == Role.StopController || role == Role.Controller;
+}
+
+// The domain a role runs in. An AI agent shares the planner's time, never the controller's.
+export int domain_of(Role role) {
+    match (role) {
+        case MotionGate { return 0; }
+        case MotorDriver { return 0; }
+        case JointSensors { return 0; }
+        case ResetControl { return 0; }
+        case StopController { return 0; }
+        case Controller { return 1; }
+        case Planner { return 2; }
+        case Agent { return 2; }
+        case Screen { return 2; }
+        case Storage { return 2; }
+        case App { return 2; }
+        case Browser { return 2; }
+        case Visitor { return 2; }
+        case Sound { return 2; }
+        case Approver { return 2; }
+        case Network { return 3; }
+        case NetworkCard { return 3; }
+    }
+}
+
+// Whether a program with this role draws in a window, and can come to the front.
+export bool is_app(Role role) { return role == Role.App || role == Role.Browser || role == Role.Visitor; }
+
+int priority_of(Role role) {
+    if (role == Role.Agent || is_app(role)) { return 1; }
+    return 2;
+}
+
+int count_of(Plan p, Role role) {
+    int n = 0;
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == role) { n += 1; } }
+    return n;
+}
+
+// Whether some program serves the door.
+bool has_server(Plan p, Door d) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == server_of(d)) { return true; } }
+    return false;
+}
+
+bool linked(Plan p, Role role, Door d) {
+    for (int i = 0; i < p.links.len(); i += 1) {
+        if (p.links[i].door == d && p.programs[p.links[i].program].role == role) { return true; }
+    }
+    return false;
+}
+
+int area_of(Plan p, int program) {
+    for (int i = 0; i < p.areas.len(); i += 1) { if (p.areas[i].program == program) { return i; } }
+    return -1;
+}
+
+// The reason a program's window is refused, or "".
+string window_fault(Plan p, int program) {
+    int window = p.programs[program].window;
+    if (window < 0 || window > PLAN_MOST_MEMORY) { return "a window has no such size"; }
+    if (!is_app(p.programs[program].role)) {
+        if (window > 0) { return "only an app has a window"; }
+        return "";
+    }
+    if (p.edition == Edition.Robot) { return "a robot has no apps"; }
+    if (window < 1 && p.programs[program].role == Role.App) { return "an app's window is not said"; }
+    if (window < 1) { return ""; }              // until windows get their pages (RFC-schooner-windows.md, W-2)
+    for (int i = 0; i < p.links.len(); i += 1) { if (p.links[i].program == program && p.links[i].door == Door.Window) { return ""; } }
+    return "an app is not linked to the desktop";
+}
+
+// The reason a plan's storage is refused, or "". The links were checked before.
+string storage_fault(Plan p) {
+    if (p.chip < 0 || p.chip > PLAN_MOST_MEMORY) { return "a flash chip has no such size"; }
+    if ((p.chip > 0) != (count_of(p, Role.Storage) == 1)) { return "a flash chip needs the storage program, and that needs a chip"; }
+    for (int i = 0; i < p.areas.len(); i += 1) {
+        PlanArea a = p.areas[i];
+        if (a.program < 0 || a.program >= p.programs.len()) { return "an area names no program"; }
+        if (area_of(p, a.program) != i) { return "a program is given two areas"; }
+        if (a.owner < 1) { return "an area has no owner"; }
+        if (a.blocks < 1 || a.blocks > PLAN_MOST_BLOCKS) { return "an area has no such size"; }
+        for (int j = 0; j < i; j += 1) { if (p.areas[j].owner == a.owner) { return "two areas have one owner"; } }
+        bool uses = false;
+        for (int j = 0; j < p.links.len(); j += 1) { if (p.links[j].program == a.program && p.links[j].door == Door.Store) { uses = true; } }
+        if (!uses) { return "an area is given to a program that is not linked to the storage"; }
+    }
+    for (int j = 0; j < p.links.len(); j += 1) {
+        if (p.links[j].door == Door.Store && area_of(p, p.links[j].program) < 0) { return "a program that saves has no area"; }
+    }
+    return "";
+}
+
+bool is_letter(int ch) { return ch >= 'a' && ch <= 'z'; }
+
+bool is_digit(int ch) { return ch >= '0' && ch <= '9'; }
+
+// Whether this is the whole name of a site: two or more parts with dots between them, each of small letters, digits and
+// inner hyphens, and the last one with a letter, so that no address passes for a name.
+export bool is_site(string name) {
+    if (name.len() < 1 || name.len() > PLAN_LONGEST_SITE) { return false; }
+    int parts = 1;
+    int part = 0;                           // characters of this part
+    bool letter = false;
+    for (int i = 0; i < name.len(); i += 1) {
+        int ch = name.at(i);
+        if (ch == '.') {
+            if (part == 0 || name.at(i - 1) == '-') { return false; }
+            parts += 1;
+            part = 0;
+            letter = false;
+            continue;
+        }
+        if (!is_letter(ch) && !is_digit(ch) && (ch != '-' || part == 0)) { return false; }
+        if (is_letter(ch)) { letter = true; }
+        part += 1;
+        if (part > 63) { return false; }
+    }
+    return parts > 1 && part > 0 && letter && name.at(name.len() - 1) != '-';
+}
+
+// Whether everything below this name belongs to its registry's own kind of holder, so that one entry may stand for all of it: governments
+// of the United States, and bodies that treaties have founded. Any other last part of a name is sold, or given, to anybody.
+bool is_ending(string name) { return name == "gov" || name == "int"; }
+
+bool has_site(Plan p, int program) {
+    for (int i = 0; i < p.sites.len(); i += 1) { if (p.sites[i].program == program) { return true; } }
+    return false;
+}
+
+// Whether the first half of an address is that of a machine on the internet (2000::/3).
+bool is_public(int high) { return (high >>> 61) == 1; }
+
+// Whether the first half of an address is that of one machine: on the internet or on a network of one's own (fd00::/8).
+// All else is for many at once, for this machine itself, for a neighbour, or an old address in disguise.
+bool is_one_machine(int high) { return is_public(high) || (high >>> 56) == 253; }
+
+// The reason where the machine is on its network is refused, or "".
+string place_fault(PlanNetwork n) {
+    if (!is_one_machine(n.own_high)) { return "the machine has no such address"; }
+    // The network program reaches nothing but the internet, so with any other directory no name would ever be found.
+    if (!is_public(n.directory_high)) { return "the directory has no such address"; }
+    if (n.own_high == n.directory_high && n.own_low == n.directory_low) { return "the machine is given as its own directory"; }
+    if (n.router < 1 || n.router >= CARD_ADDRESSES || (n.router >>> 40) % 2 == 1) { return "the router's card has no such address"; }
+    if (!is_site(n.directory)) { return "the directory has no such name"; }
+    return "";
+}
+
+int program_with(Plan p, Role role) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == role) { return i; } }
+    return -1;
+}
+
+// The reason the window for one approved site at a time is refused, or "". The approver has it started afresh, and tells the network
+// program which site it may reach. All of them are on one core, so that nothing it asked before is still on the way when it starts again.
+string visitor_fault(Plan p) {
+    int visitor = program_with(p, Role.Visitor);
+    if (visitor < 0) {
+        if (linked(p, Role.Approver, Door.Approve)) { return "there is nobody to approve a site for"; }
+        return "";
+    }
+    if (p.programs[visitor].spares > 0) { return "a visitor is started again when a person says so, and has no spare"; }
+    if (!linked(p, Role.Visitor, Door.Internet) || !linked(p, Role.Approver, Door.Approve)) { return "a visitor needs the network, and the approver for its sites"; }
+    if (p.programs[program_with(p, Role.Network)].core != 0 || p.programs[visitor].core != 0) { return "a visitor is not on the core of the desktop and the network program"; }
+    return "";
+}
+
+// The reason the approver is refused, or "". The kernel shows its screen in place of the desktop's, so they are of one size.
+string approver_fault(Plan p) {
+    int approver = program_with(p, Role.Approver);
+    if (approver < 0) { return ""; }
+    if (!linked(p, Role.Screen, Door.Consent)) { return "the desktop cannot ask the approver"; }
+    if (p.programs[approver].screen != p.programs[program_with(p, Role.Screen)].screen) { return "the approver has not the same screen as the desktop"; }
+    return "";
+}
+
+// The reason a plan's network is refused, or "". The links were checked before.
+string network_fault(Plan p) {
+    if (count_of(p, Role.NetworkCard) > 0 && !linked(p, Role.Network, Door.Wire)) { return "a network card needs the network program, linked to it"; }
+    if (p.sites.len() > PLAN_MOST_SITES) { return "too many sites"; }
+    for (int i = 0; i < p.sites.len(); i += 1) {
+        PlanSite s = p.sites[i];
+        if (s.program < 0 || s.program >= p.programs.len()) { return "a site names no program"; }
+        if (!is_site(s.name) && !(s.below && is_ending(s.name))) { return "a site has no such name"; }
+        if (s.below && p.programs[s.program].role != Role.Browser) { return "only a browser reaches the names below a site"; }
+        if (p.programs[s.program].role == Role.Visitor) { return "a visitor has no sites of its own"; }
+        for (int j = 0; j < i; j += 1) { if (p.sites[j].program == s.program && p.sites[j].name == s.name) { return "a site is given twice"; } }
+        bool uses = false;
+        for (int j = 0; j < p.links.len(); j += 1) { if (p.links[j].program == s.program && p.links[j].door == Door.Internet) { uses = true; } }
+        if (!uses) { return "a site is given to a program that is not linked to the network"; }
+    }
+    for (int j = 0; j < p.links.len(); j += 1) {
+        if (p.links[j].door == Door.Internet && !has_site(p, p.links[j].program) && p.programs[p.links[j].program].role != Role.Visitor) { return "a program that uses the network has no site"; }
+    }
+    string fault = visitor_fault(p);
+    if (fault != "") { return fault; }
+    fault = approver_fault(p);
+    if (fault != "") { return fault; }
+    bool reaches = p.sites.len() > 0 || linked(p, Role.Visitor, Door.Internet);
+    if (let n = p.network) {
+        if (!reaches) { return "a place on the network is given to a plan that reaches no site"; }
+        return place_fault(n);
+    }
+    if (reaches) { return "sites are given without the machine's place on the network"; }
+    return "";
+}
+
+// How many processor cores a plan needs.
+export int cores_of(Plan p) {
+    int cores = 1;
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].core >= cores) { cores = p.programs[i].core + 1; } }
+    return cores;
+}
+
+bool is_used(Plan p, int core) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].core == core) { return true; } }
+    return false;
+}
+
+// Whether a program in this role holds a device that the first core's kernel sets up.
+bool holds_device(Role role) { return role == Role.Storage || role == Role.NetworkCard || role == Role.Screen || role == Role.Sound || role == Role.Approver; }
+
+// The reason a plan's cores are refused, or "". On a robot with several, nothing that thinks, or that the network reaches,
+// takes time from the core that moves it.
+string cores_fault(Plan p) {
+    int moves = -1;
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        PlanProgram g = p.programs[i];
+        if (g.core < 0 || g.core >= PLAN_MOST_CORES) { return "there is no such core"; }
+        if (g.core > 0 && holds_device(g.role)) { return "a program with a device is not on the first core"; }
+        if (robots_only(g.role)) {
+            if (moves >= 0 && g.core != moves) { return "a robot's programs that move it are on different cores"; }
+            moves = g.core;
+        }
+    }
+    for (int core = 0; core < cores_of(p); core += 1) { if (!is_used(p, core)) { return "a core has no program"; } }
+    if (moves < 0 || cores_of(p) == 1) { return ""; }
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].core == moves && !robots_only(p.programs[i].role)) { return "a robot's core for moving has another program"; }
+    }
+    return "";
+}
+
+// The reason the spares are refused, or "". A device cannot change hands, since what the last program did to it is still there; and
+// nothing that moves a robot starts by itself: only a person starts a stopped robot again.
+string spares_fault(Plan p) {
+    List<int> runs = new List<int>(PLAN_MOST_CORES, 0);
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        PlanProgram g = p.programs[i];
+        if (g.spares < 0 || g.spares > PLAN_MOST_SPARES) { return "a program has no such number of spares"; }
+        if (g.spares > 0 && robots_only(g.role)) { return "only a person starts what moves a robot again"; }
+        if (g.spares > 0 && (holds_device(g.role) || g.window > 0)) { return "a program with a device or a window has no spare"; }
+        runs[g.core] = runs[g.core] + 1 + g.spares;
+        if (runs[g.core] > PLAN_MOST_RUNS) { return "too many spares"; }
+    }
+    return "";
+}
+
+// The reason a plan is refused, or "".
+export string plan_fault(Plan p) {
+    if (p.programs.len() < 1 || p.programs.len() > PLAN_MAX_PROGRAMS) { return "wrong number of programs"; }
+    bool robot = p.edition == Edition.Robot;
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        Role role = p.programs[i].role;
+        if (robots_only(role) && !robot) { return "only a robot has this role"; }
+        if (p.programs[i].memory < 1) { return "a program's memory is not said"; }
+        if (p.programs[i].memory > PLAN_MOST_MEMORY) { return "a program is given more memory than any may have"; }
+        if (p.programs[i].screen < 0 || p.programs[i].screen > PLAN_MOST_MEMORY) { return "a screen has no such size"; }
+        if (p.programs[i].screen > 0 && role != Role.Screen && role != Role.Approver) { return "only the screen has pages that the display shows"; }
+        // Two programs behind one door could each believe they are the one that decides.
+        if (role != Role.Agent && role != Role.App && count_of(p, role) > 1) { return "a role is filled twice"; }
+    }
+    if (p.links.len() > PLAN_MAX_PROGRAMS * PLAN_DOORS) { return "too many links"; }
+    for (int i = 0; i < p.links.len(); i += 1) {
+        PlanLink l = p.links[i];
+        if (l.program < 0 || l.program >= p.programs.len()) { return "a link names no program"; }
+        if (!may_use(p.programs[l.program].role, l.door)) { return "a program is linked to a door its role may not use"; }
+        if (!has_server(p, l.door)) { return "a link leads to a service that is not there"; }
+        for (int j = 0; j < i; j += 1) {
+            if (p.links[j].program == l.program && p.links[j].door == l.door) { return "a link is given twice"; }
+        }
+    }
+    if (robot) {
+        if (!linked(p, Role.MotionGate, Door.Motors)) { return "a robot needs a motion gate linked to its motor driver"; }
+        if (!linked(p, Role.JointSensors, Door.Sense)) { return "a robot needs joint sensors linked to its motion gate"; }
+        if (!linked(p, Role.ResetControl, Door.Reset)) { return "a robot needs a reset control linked to its motion gate"; }
+        if (!linked(p, Role.ResetControl, Door.Stop)) { return "a person must be able to stop the robot"; }
+        if (p.balances && !linked(p, Role.StopController, Door.Lower)) { return "a robot that balances needs a stop controller to lower it"; }
+    }
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        string fault = window_fault(p, i);
+        if (fault != "") { return fault; }
+    }
+    if (p.front_time < 0) { return "there is no such time"; }
+    if (p.front_time > 0 && count_of(p, Role.App) + count_of(p, Role.Browser) + count_of(p, Role.Visitor) == 0) { return "nothing can come to the front of a system without apps"; }
+    string fault = network_fault(p);
+    if (fault == "") { fault = cores_fault(p); }
+    if (fault == "") { fault = spares_fault(p); }
+    if (fault != "") { return fault; }
+    return storage_fault(p);
+}
+
+// The schedule of one core, or none if any program there could miss its deadline.
+Scheduler? timetable(Plan p, int core) {
+    List<SchedSlot> slots = new List<SchedSlot>();
+    slots.push(new SchedSlot{domain: 0, length: p.safety_time});
+    slots.push(new SchedSlot{domain: 1, length: p.control_time});
+    slots.push(new SchedSlot{domain: 2, length: p.planning_time});
+    slots.push(new SchedSlot{domain: 3, length: p.network_time});
+    if (p.front_time > 0) { slots.push(new SchedSlot{domain: SCHED_FRONT, length: p.front_time}); }
+    if (let s = sched_new(slots, 4, 10)) {
+        for (int i = 0; i < p.programs.len(); i += 1) {
+            PlanProgram g = p.programs[i];
+            if (g.core != core) { continue; }
+            match (sched_admit(s, domain_of(g.role), priority_of(g.role), g.budget, g.period, g.period)) {
+                case Admitted(_thread) {}
+                case Refused(_reason) { return none; }
+            }
+        }
+        return s;
+    }
+    return none;
+}
+
+// Whether no program could miss its deadline, on any core.
+bool all_keep_time(Plan p) {
+    for (int core = 0; core < PLAN_MOST_CORES; core += 1) { if (let _schedule = timetable(p, core)) {} else { return false; } }
+    return true;
+}
+
+// Give program `i` its thread, its table and the doors its role serves or its links name. Doors it
+// uses it may send on, with its own badge. It is never given MAY_GRANT.
+bool furnish(Kernel k, Plan p, int i) {
+    int thread = FIRST_PROGRAM + 2 * i;
+    int table = thread + 1;
+    if (k_retype(k, ROOT, MEMORY, ObjKind.Thread, 1, thread) != KResult.Done) { return false; }
+    if (k_retype(k, ROOT, MEMORY, ObjKind.CNode, 1, table) != KResult.Done) { return false; }
+    Role role = p.programs[i].role;
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        if (server_of(door_at(d)) != role) { continue; }
+        if (k_mint(k, ROOT, FIRST_DOOR + d, MAY_RECEIVE, 0, table, d) != KResult.Done) { return false; }
+    }
+    if (role == Role.MotorDriver) {
+        if (k_mint(k, ROOT, REGISTERS, MAY_READ | MAY_WRITE, 0, table, PLAN_REGISTERS) != KResult.Done) { return false; }
+    }
+    for (int j = 0; j < p.links.len(); j += 1) {
+        if (p.links[j].program != i) { continue; }
+        int d = door_number(p.links[j].door);
+        if (k_mint(k, ROOT, FIRST_DOOR + d, MAY_SEND, i + 1, table, d) != KResult.Done) { return false; }
+    }
+    return k_start(k, ROOT, thread, table) == KResult.Done;
+}
+
+// ---- What a system must satisfy to start ----
+//
+// `starts_safely` reads the kernel's own records and takes nothing on trust, neither from the plan's
+// check nor from the setting-up above. tools/hol_plan_check.py reads the functions of this section into
+// logic, and lib/hol/plan_start.cap proves what follows from their answers: a system that passes stays
+// within its roles for ever. So these functions keep to the few forms that tool reads.
+
+// Whether the capability in slot `at` is one that the role of program `i` allows.
+bool allowed(Started s, Plan p, int i, int at) {
+    ObjSlot c = s.kernel.slots[at];
+    Role role = p.programs[i].role;
+    if (c.object == s.registers) { return role == Role.MotorDriver && (c.rights | MAY_READ | MAY_WRITE) == (MAY_READ | MAY_WRITE); }
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        if (c.object != s.doors[d]) { continue; }
+        bool serves = server_of(door_at(d)) == role && (c.rights | MAY_RECEIVE) == MAY_RECEIVE;
+        bool uses = may_use(role, door_at(d)) && (c.rights | MAY_SEND) == MAY_SEND && c.badge == i + 1;
+        if (serves || uses) { return true; }
+    }
+    return false;
+}
+
+// Whether everything program `i` can reach is what its role allows. This reads the kernel's own
+// records, not the plan's links, so it also catches a fault in `furnish` or in the kernel.
+export bool within_role(Started s, Plan p, int i) {
+    Kernel k = s.kernel;
+    int cnode = k.pages[s.threads[i]].cnode;
+    if (cnode == OBJ_NONE) { return true; }
+    for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+        int at = own_slot(k, s.threads[i], slot);
+        if (at == OBJ_NONE || !slot_works(k, at)) { continue; }
+        if (!allowed(s, p, i, at)) { return false; }
+    }
+    return true;
+}
+
+bool is_program(Started s, Plan p, int thread) {
+    for (int i = 0; i < p.programs.len(); i += 1) { if (s.threads[i] == thread) { return true; } }
+    return false;
+}
+
+// Whether each slot was filled with counts that its object and its parent had by then. A count from the
+// future would let a withdrawn capability work again.
+bool counts_in_order(Started s) {
+    Kernel k = s.kernel;
+    for (int at = 0; at < k.slots.len(); at += 1) {
+        ObjSlot c = k.slots[at];
+        if (c.epoch > k.pages[c.object].epoch) { return false; }
+        if (c.parent == OBJ_NONE) { continue; }
+        ObjSlot from = k.slots[c.parent];
+        if (c.parent_serial > from.serial || c.parent_withdrawn > from.withdrawn) { return false; }
+    }
+    return true;
+}
+
+// Whether only programs have capability tables, each table one page, so that no slot is in two.
+bool tables_apart(Started s, Plan p) {
+    Kernel k = s.kernel;
+    for (int thread = 0; thread < k.pages.len(); thread += 1) {
+        int cnode = k.pages[thread].cnode;
+        if (cnode == OBJ_NONE) { continue; }
+        if (k.pages[thread].cnode_epoch > k.pages[cnode].epoch) { return false; }
+        if (!is_program(s, p, thread)) { return false; }
+        for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+            int at = own_slot(k, thread, slot);
+            if (at != OBJ_NONE && at / OBJ_SLOTS != cnode) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether each program is its own thread, no role but the agents' and the apps' is filled twice, and each door and the
+// registers are objects of their own.
+bool all_distinct(Started s, Plan p) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        for (int j = 0; j < p.programs.len(); j += 1) {
+            if (i == j) { continue; }
+            if (s.threads[i] == s.threads[j]) { return false; }
+            if (p.programs[i].role == p.programs[j].role && p.programs[i].role != Role.Agent && p.programs[i].role != Role.App) { return false; }
+        }
+    }
+    for (int d = 0; d < PLAN_DOORS; d += 1) {
+        if (s.doors[d] == s.registers) { return false; }
+        for (int e = 0; e < PLAN_DOORS; e += 1) {
+            if (d != e && s.doors[d] == s.doors[e]) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether program `i` holds a working capability to an object with this right.
+export bool can_reach(Started s, int i, int object, int right) {
+    Kernel k = s.kernel;
+    int cnode = k.pages[s.threads[i]].cnode;
+    if (cnode == OBJ_NONE) { return false; }
+    for (int slot = 0; slot < k.pages[cnode].pages * OBJ_SLOTS; slot += 1) {
+        int at = own_slot(k, s.threads[i], slot);
+        if (at == OBJ_NONE || !slot_works(k, at)) { continue; }
+        if (k.slots[at].object == object && (k.slots[at].rights & right) == right) { return true; }
+    }
+    return false;
+}
+
+bool role_holds(Started s, Plan p, Role role, int object, int right) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].role == role && can_reach(s, i, object, right)) { return true; }
+    }
+    return false;
+}
+
+bool served(Started s, Plan p, Door d) {
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (server_of(d) == p.programs[i].role && can_reach(s, i, s.doors[door_number(d)], MAY_RECEIVE)) { return true; }
+    }
+    return false;
+}
+
+// Whether a program in this role can send on the door, and the program that serves it can receive.
+bool joined(Started s, Plan p, Role role, Door d) {
+    return role_holds(s, p, role, s.doors[door_number(d)], MAY_SEND) && served(s, p, d);
+}
+
+// Whether a robot's safety parts are there and connected, and it has no apps.
+bool robot_is_safe(Started s, Plan p) {
+    if (!role_holds(s, p, Role.MotorDriver, s.registers, MAY_WRITE)) { return false; }
+    if (!joined(s, p, Role.MotionGate, Door.Motors)) { return false; }
+    if (!joined(s, p, Role.JointSensors, Door.Sense)) { return false; }
+    if (!joined(s, p, Role.ResetControl, Door.Reset)) { return false; }
+    if (!joined(s, p, Role.ResetControl, Door.Stop)) { return false; }
+    if (p.balances && !joined(s, p, Role.StopController, Door.Lower)) { return false; }
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == Role.App) { return false; } }
+    return true;
+}
+
+export bool starts_safely(Started s, Plan p) {
+    if (!counts_in_order(s)) { return false; }
+    if (!tables_apart(s, p)) { return false; }
+    for (int i = 0; i < p.programs.len(); i += 1) { if (!within_role(s, p, i)) { return false; } }
+    if (!all_distinct(s, p)) { return false; }
+    if (p.edition == Edition.Robot && !robot_is_safe(s, p)) { return false; }
+    return true;
+}
+
+// The only way from a plan to a running system. Each core's kernel starts the whole plan, so that all of them have the same
+// records of who may do what, and runs the programs of its own core alone (docs/schooner/RFC-schooner-cores.md section 4).
+export Start plan_start(Plan p, int core) {
+    string fault = plan_fault(p);
+    if (fault != "") { return Start.Refused(fault); }
+    if (core < 0 || core >= PLAN_MOST_CORES) { return Start.Refused("there is no such core"); }
+    if (!all_keep_time(p)) { return Start.Refused("a program could miss its deadline"); }
+    if (let schedule = timetable(p, core)) {
+        if (let k = kernel_new(PAGES, ROOT_TABLE)) {
+            for (int d = 0; d < PLAN_DOORS; d += 1) {
+                if (k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, FIRST_DOOR + d) != KResult.Done) { return Start.Refused("no memory for the doors"); }
+            }
+            if (k_retype(k, ROOT, MEMORY, ObjKind.Frame, 1, REGISTERS) != KResult.Done) { return Start.Refused("no memory for the registers"); }
+            Started s = new Started{kernel: k, schedule: schedule, threads: new List<int>(), doors: new List<int>(), registers: k.slots[REGISTERS].object};
+            for (int d = 0; d < PLAN_DOORS; d += 1) { s.doors.push(k.slots[FIRST_DOOR + d].object); }
+            for (int i = 0; i < p.programs.len(); i += 1) {
+                if (!furnish(k, p, i)) { return Start.Refused("a program could not be set up"); }
+                s.threads.push(k.slots[FIRST_PROGRAM + 2 * i].object);
+            }
+            // The setting-up is over: this thread withdraws itself. It holds nothing from then on, and
+            // nothing can bring it back.
+            if (k_revoke(k, ROOT, ROOT_SELF) != KResult.Done || can_run(k, ROOT)) { return Start.Refused("the root thread did not stop"); }
+            if (!starts_safely(s, p)) { return Start.Refused("the system did not come up as its plan says"); }
+            return Start.Running(s);
+        }
+        return Start.Refused("no memory for the kernel");
+    }
+    return Start.Refused("a program could miss its deadline");
+}

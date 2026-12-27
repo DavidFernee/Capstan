@@ -1,0 +1,106 @@
+// One program with the network card (docs/schooner/RFC-schooner-network-plan.md): the image that tests/helm/network.py builds and boots on a
+// board with a card, whose other end is the test. The network program here only tests the way to the card; two programs
+// ask it which sites are theirs; and one that has no network tries to get at it all.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+import "network_test_words.cap";
+
+const int CARD = 0;
+const int STACK = 1;
+const int USER = 2;
+const int READER = 3;
+const int STRANGER = 4;
+const int END = 60000000;               // microseconds
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 1800, network_time: 8000, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.NetworkCard, budget: 3000, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 3000, period: 10000, memory: 4096, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 400, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Browser, budget: 400, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 400, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    p.links.push(new PlanLink{program: STACK, door: Door.Wire});
+    p.links.push(new PlanLink{program: USER, door: Door.Internet});
+    p.links.push(new PlanLink{program: READER, door: Door.Internet});
+    p.sites.push(new PlanSite{program: USER, name: test_site(0), below: false});
+    p.sites.push(new PlanSite{program: READER, name: test_site(3), below: true});
+    p.sites.push(new PlanSite{program: USER, name: test_site(1), below: false});
+    p.sites.push(new PlanSite{program: READER, name: test_site(0), below: false});
+    p.sites.push(new PlanSite{program: USER, name: test_site(2), below: false});
+    p.network = test_place();
+    return p;
+}
+
+string name_of(int i) {
+    if (i == CARD) { return "card"; }
+    if (i == STACK) { return "stack"; }
+    if (i == USER) { return "user"; }
+    if (i == READER) { return "reader"; }
+    return "stranger";
+}
+
+// Until all but the card's program have ended.
+void watch(Live l) {
+    List<bool> told = new List<bool>(l.programs.len(), false);
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        if (i >= 0) {
+            Running r = l.programs[i];
+            int first = register_of(r, REG_RDI);
+            if (register_of(r, REG_RAX) == 1) {
+                say(name_of(i), program_text(r.loaded, first));
+                flush();                    // the test looks at the board while it runs
+            }
+            set_register(r, REG_RAX, 0);
+        }
+        bool all = true;
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING && !told[k]) {
+                println(name_of(k) + " stopped: " + int_to_str(l.ended[k]));
+                told[k] = true;
+            }
+            all = all && (told[k] || k == CARD);
+        }
+        if (all || told[CARD]) { return; }
+    }
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(network_card_image());
+    images.push(network_test_stack_image());
+    images.push(network_test_user_image());
+    images.push(network_test_user_image());
+    images.push(network_test_stranger_image());
+    if (let system = started(p)) {
+        match (start_planned(p, images)) {
+            case Programs(programs) {
+                watch(live_new(system, p, programs));
+                println("network image: done");
+                return 0;
+            }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

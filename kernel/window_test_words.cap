@@ -1,0 +1,39 @@
+// What the programs of tests/helm/windows.py and its kernel agree on.
+export const int ASK_LOOK = 33;             // the desktop has shown an app's window: its badge, and how many times it was asked
+export const int ASK_WHICH = 34;            // the run in `bad_see` to try, for a desktop that is alone with one window
+
+export const int WINDOW_PAGES = 3;
+export const int WINDOW_WORDS = 1536;
+export const int CHANGED = 1;               // app to desktop: words 1 and 2 of the message say from where on, and how many
+export const int PICTURES = 6;              // that the painter shows
+export const int PAINTER = 2;               // badges: the desktop has 1
+export const int WRITES_PAST = 3;
+export const int READS_ANOTHER = 4;
+export const int FLOODS = 5;
+export const int NEVER_ASKS = 6;
+
+// A pixel of a program's picture. Its alpha is not always whole: the desktop must not take it for one it can see through.
+export int painted(int badge, int picture, int i) { return (i * 2654435 + badge * 7919 + picture * 104729) & 0xFFFFFFFF; }
+export int seen(int badge, int picture, int i) { return painted(badge, picture, i) | 0xFF000000; }
+
+// A run that is not all in the window or not all in the list, of `words` words and twice as many pixels.
+export struct BadSee { int at; int badge; int from; int words; }
+export const int BAD_SEES = 16;
+export BadSee bad_see(int which, int words) {
+    if (which == 1) { return new BadSee{at: 0, badge: 0, from: 0, words: 1}; }
+    if (which == 2) { return new BadSee{at: 0, badge: 1, from: 0, words: 1}; }              // its own badge: it has no window
+    if (which == 3) { return new BadSee{at: 0, badge: 3, from: 0, words: 0}; }              // nobody's, and nothing of it
+    if (which == 4) { return new BadSee{at: 0, badge: 17, from: 0, words: 1}; }
+    if (which == 5) { return new BadSee{at: 0, badge: -1, from: 0, words: 1}; }
+    if (which == 6) { return new BadSee{at: 0, badge: (1 << 60) + 2, from: 0, words: 1}; }
+    if (which == 7) { return new BadSee{at: 0, badge: 2, from: 1, words: words}; }
+    if (which == 8) { return new BadSee{at: 0, badge: 2, from: -1, words: 1}; }
+    if (which == 9) { return new BadSee{at: 0, badge: 2, from: words + 1, words: 0}; }
+    if (which == 10) { return new BadSee{at: 0, badge: 2, from: 1 << 61, words: 1}; }
+    if (which == 11) { return new BadSee{at: 0, badge: 2, from: 0, words: -1}; }
+    if (which == 12) { return new BadSee{at: 0, badge: 2, from: 0, words: 1 << 62}; }
+    if (which == 13) { return new BadSee{at: 1, badge: 2, from: 0, words: words}; }
+    if (which == 14) { return new BadSee{at: -1, badge: 2, from: 0, words: 1}; }
+    if (which == 15) { return new BadSee{at: 2 * words + 1, badge: 2, from: 0, words: 0}; }
+    return new BadSee{at: 1 << 61, badge: 2, from: 0, words: 1};
+}

@@ -4,6 +4,7 @@
 // with K_LOG on.
 
 import "checkpoint.cap";
+import "across.cap";
 import "actor_copy.cap";
 import "actor_credits.cap";
 import "actor_hops.cap";
@@ -12,6 +13,8 @@ import "actor_turns.cap";
 import "aldis_call.cap";
 import "arith.cap";
 import "arith_dp.cap";
+import "authority.cap";
+import "authority_kernel.cap";
 import "bits.cap";
 import "bytes.cap";
 import "call_frame.cap";
@@ -27,6 +30,7 @@ import "compile_e.cap";
 import "compile_s.cap";
 import "compile_sc.cap";
 import "cond.cap";
+import "cores.cap";
 import "cs_correct.cap";
 import "da.cap";
 import "div.cap";
@@ -36,25 +40,33 @@ import "expr.cap";
 import "fn_correct.cap";
 import "fn_frame.cap";
 import "fn_ok.cap";
+import "front_time.cap";
 import "fuel.cap";
+import "home.cap";
 import "int.cap";
 import "lemmas.cap";
 import "list.cap";
 import "listrec.cap";
+import "mine_clearance.cap";
+import "motion_gate.cap";
 import "numeral.cap";
 import "nums.cap";
 import "order.cap";
 import "pairs.cap";
+import "plan_start.cap";
+import "power_cut.cap";
 import "reach.cap";
 import "regs.cap";
 import "rewrite.cap";
 import "sha256_compress.cap";
 import "sha256_spec.cap";
 import "sink_types.cap";
+import "space.cap";
 import "stack.cap";
 import "stack_budget.cap";
 import "stackv.cap";
 import "stmt.cap";
+import "storage.cap";
 import "sval.cap";
 import "taut.cap";
 import "tree.cap";
@@ -226,6 +238,61 @@ export void seal_ArithTheory(Checkpoint c, ArithTheory t, string p) {
     seal_thm(c, t.mult_left_comm, p + ".mult_left_comm");
 }
 
+export void seal_AtDoor(Checkpoint c, AtDoor t, string p) {
+    seal_thm(c, t.means, p + ".means");
+    seal_list(c, t.i, p + ".i");
+    seal_thm(c, t.never, p + ".never");
+    seal_thm(c, t.says, p + ".says");
+    seal_thm(c, t.badge, p + ".badge");
+}
+
+export void seal_Authority(Checkpoint c, Authority t, string p) {
+    seal_list(c, t.defs, p + ".defs");
+    seal_thm(c, t.calm_def, p + ".calm_def");
+    seal_thm(c, t.derived_def, p + ".derived_def");
+    seal_thm(c, t.step_def, p + ".step_def");
+    seal_thm(c, t.reach_def, p + ".reach_def");
+    seal_thm(c, t.within_def, p + ".within_def");
+    seal_thm(c, t.fit_def, p + ".fit_def");
+    seal_thm(c, t.stays, p + ".stays");
+    seal_thm(c, t.start, p + ".start");
+    seal_thm(c, t.within, p + ".within");
+    seal_thm(c, t.only, p + ".only");
+}
+
+export void seal_AuthorityKernel(Checkpoint c, AuthorityKernel t, string p) {
+    seal_Authority(c, t.plan, p + ".plan");
+    seal_LemmaTheory(c, t.num, p + ".num");
+    seal_list(c, t.defs, p + ".defs");
+    seal_thm(c, t.rounds, p + ".rounds");
+    seal_list(c, t.apart, p + ".apart");
+    seal_list(c, t.rw, p + ".rw");
+    seal_thm(c, t.other, p + ".other");
+    seal_thm(c, t.same, p + ".same");
+    seal_thm(c, t.elsewhere, p + ".elsewhere");
+    seal_thm(c, t.pinch, p + ".pinch");
+    seal_thm(c, t.chain, p + ".chain");
+    seal_thm(c, t.owns, p + ".owns");
+    seal_thm(c, t.holds, p + ".holds");
+    seal_thm(c, t.table, p + ".table");
+    seal_thm(c, t.table_back, p + ".table_back");
+    seal_thm(c, t.fresh, p + ".fresh");
+    seal_thm(c, t.carry, p + ".carry");
+    seal_list(c, t.tidy, p + ".tidy");
+    seal_thm(c, t.every, p + ".every");
+    seal_thm(c, t.kept_table, p + ".kept_table");
+    seal_thm(c, t.own_back, p + ".own_back");
+    seal_thm(c, t.share, p + ".share");
+    seal_thm(c, t.gone_tidy, p + ".gone_tidy");
+    seal_thm(c, t.sound_tidy, p + ".sound_tidy");
+    seal_thm(c, t.derived_tidy, p + ".derived_tidy");
+    seal_thm(c, t.gone, p + ".gone");
+    seal_thm(c, t.sound, p + ".sound");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.within, p + ".within");
+    seal_thm(c, t.only, p + ".only");
+}
+
 export void seal_BitsTheory(Checkpoint c, BitsTheory t, string p) {
     seal_LemmaTheory(c, t.lt, p + ".lt");
     seal_CondTheory(c, t.cond, p + ".cond");
@@ -263,6 +330,20 @@ export void seal_BitsTheory(Checkpoint c, BitsTheory t, string p) {
     seal_thm(c, t.open_mod2_bit1, p + ".open_mod2_bit1");
     seal_thm(c, t.open_cond_t, p + ".open_cond_t");
     seal_thm(c, t.open_cond_f, p + ".open_cond_f");
+}
+
+export void seal_BoxCase(Checkpoint c, BoxCase t, string p) {
+    seal_list(c, t.numbers, p + ".numbers");
+}
+
+export void seal_BoxProof(Checkpoint c, BoxProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_thm(c, t.kept, p + ".kept");
+    seal_thm(c, t.question, p + ".question");
+    seal_thm(c, t.answer, p + ".answer");
+    seal_thm(c, t.once, p + ".once");
+    seal_thm(c, t.newer, p + ".newer");
 }
 
 export void seal_BytesTheory(Checkpoint c, BytesTheory t, string p) {
@@ -464,6 +545,11 @@ export void seal_CeCorrect(Checkpoint c, CeCorrect t, string p) {
     seal_thm(c, t.correct, p + ".correct");
 }
 
+export void seal_Cell(Checkpoint c, Cell t, string p) {
+    seal_thm(c, t.whole, p + ".whole");
+    seal_list(c, t.points, p + ".points");
+}
+
 export void seal_CheckedTheory(Checkpoint c, CheckedTheory t, string p) {
     seal_WordCmp(c, t.wc, p + ".wc");
     seal_thm(c, t.sub_def, p + ".sub_def");
@@ -475,6 +561,18 @@ export void seal_CheckedTheory(Checkpoint c, CheckedTheory t, string p) {
     seal_thm(c, t.sub_self, p + ".sub_self");
     seal_thm(c, t.add_zero, p + ".add_zero");
     seal_thm(c, t.add_zero_ok, p + ".add_zero_ok");
+}
+
+export void seal_ClearanceProof(Checkpoint c, ClearanceProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_list(c, t.numbers, p + ".numbers");
+    seal_thm(c, t.begins, p + ".begins");
+    seal_list(c, t.keeps, p + ".keeps");
+    seal_thm(c, t.dealt, p + ".dealt");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.always, p + ".always");
+    seal_thm(c, t.stays, p + ".stays");
+    seal_thm(c, t.closed, p + ".closed");
 }
 
 export void seal_CompileC(Checkpoint c, CompileC t, string p) {
@@ -586,6 +684,13 @@ export void seal_CondTheory(Checkpoint c, CondTheory t, string p) {
     seal_thm(c, t.pair_surj, p + ".pair_surj");
 }
 
+export void seal_CoresProof(Checkpoint c, CoresProof t, string p) {
+    seal_SpaceProof(c, t.s, p + ".s");
+    seal_thm(c, t.lies, p + ".lies");
+    seal_thm(c, t.between, p + ".between");
+    seal_thm(c, t.looks, p + ".looks");
+}
+
 export void seal_CsCorrect(Checkpoint c, CsCorrect t, string p) {
     seal_CompileS(c, t.x, p + ".x");
     seal_ArithDP(c, t.dp, p + ".dp");
@@ -604,6 +709,25 @@ export void seal_CsCorrect(Checkpoint c, CsCorrect t, string p) {
     seal_thm(c, t.case_while, p + ".case_while");
     seal_thm(c, t.step, p + ".step");
     seal_thm(c, t.correct, p + ".correct");
+}
+
+export void seal_CutPlaces(Checkpoint c, CutPlaces t, string p) {
+    seal_thm(c, t.order, p + ".order");
+}
+
+export void seal_CutProof(Checkpoint c, CutProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_thm(c, t.slots, p + ".slots");
+    seal_thm(c, t.above, p + ".above");
+    seal_thm(c, t.halves, p + ".halves");
+    seal_thm(c, t.same, p + ".same");
+    seal_thm(c, t.clear, p + ".clear");
+    seal_thm(c, t.fill, p + ".fill");
+    seal_thm(c, t.last, p + ".last");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.always, p + ".always");
+    seal_thm(c, t.taken, p + ".taken");
 }
 
 export void seal_DefAssign(Checkpoint c, DefAssign t, string p) {
@@ -722,12 +846,55 @@ export void seal_FnOk(Checkpoint c, FnOk t, string p) {
     seal_thm(c, t.corrc_def, p + ".corrc_def");
 }
 
+export void seal_FrontProof(Checkpoint c, FrontProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.kept, p + ".kept");
+}
+
 export void seal_Fuel(Checkpoint c, Fuel t, string p) {
     seal_CapSem(c, t.cs, p + ".cs");
     seal_ArithDP(c, t.dp, p + ".dp");
     seal_thm(c, t.exec_suc, p + ".exec_suc");
     seal_thm(c, t.step_mono, p + ".step_mono");
     seal_thm(c, t.mono, p + ".mono");
+}
+
+export void seal_GateProof(Checkpoint c, GateProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_list(c, t.numbers, p + ".numbers");
+    seal_list(c, t.limits, p + ".limits");
+    seal_list(c, t.safe, p + ".safe");
+    seal_thm(c, t.short, p + ".short");
+    seal_thm(c, t.begins, p + ".begins");
+    seal_list(c, t.keeps, p + ".keeps");
+    seal_thm(c, t.reset, p + ".reset");
+    seal_thm(c, t.stop, p + ".stop");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.answer, p + ".answer");
+    seal_thm(c, t.always, p + ".always");
+    seal_thm(c, t.stays, p + ".stays");
+    seal_thm(c, t.powerless, p + ".powerless");
+}
+
+export void seal_GateRule(Checkpoint c, GateRule t, string p) {
+    seal_list(c, t.means, p + ".means");
+    seal_list(c, t.more, p + ".more");
+}
+
+export void seal_HomeProof(Checkpoint c, HomeProof t, string p) {
+    seal_SpaceProof(c, t.s, p + ".s");
+    seal_list(c, t.uses, p + ".uses");
+    seal_list(c, t.bits, p + ".bits");
+    seal_list(c, t.layout, p + ".layout");
+    seal_thm(c, t.walk, p + ".walk");
+    seal_thm(c, t.kind, p + ".kind");
+    seal_thm(c, t.dep, p + ".dep");
+    seal_thm(c, t.fixed, p + ".fixed");
+    seal_thm(c, t.closed, p + ".closed");
+    seal_thm(c, t.within, p + ".within");
+    seal_thm(c, t.alone, p + ".alone");
 }
 
 export void seal_IntTheory(Checkpoint c, IntTheory t, string p) {
@@ -791,6 +958,17 @@ export void seal_IntTheory(Checkpoint c, IntTheory t, string p) {
     seal_thm(c, t.num_le, p + ".num_le");
 }
 
+export void seal_LargePage(Checkpoint c, LargePage t, string p) {
+    seal_thm(c, t.whole, p + ".whole");
+    seal_thm(c, t.after, p + ".after");
+    seal_thm(c, t.last, p + ".last");
+    seal_list(c, t.block, p + ".block");
+    seal_list(c, t.own, p + ".own");
+    seal_list(c, t.device, p + ".device");
+    seal_thm(c, t.told, p + ".told");
+    seal_thm(c, t.boxes, p + ".boxes");
+}
+
 export void seal_LemmaTheory(Checkpoint c, LemmaTheory t, string p) {
     seal_NumeralTheory(c, t.nm, p + ".nm");
     seal_thm(c, t.add_eq_0, p + ".add_eq_0");
@@ -852,6 +1030,10 @@ export void seal_NumeralTheory(Checkpoint c, NumeralTheory t, string p) {
     seal_list(c, t.rules, p + ".rules");
 }
 
+export void seal_Opened(Checkpoint c, Opened t, string p) {
+    seal_list(c, t.says, p + ".says");
+}
+
 export void seal_OrderTheory(Checkpoint c, OrderTheory t, string p) {
     seal_ArithTheory(c, t.at, p + ".at");
     seal_list(c, t.simps, p + ".simps");
@@ -892,6 +1074,39 @@ export void seal_PairTheory(Checkpoint c, PairTheory t, string p) {
     seal_thm(c, t.snd_def, p + ".snd_def");
     seal_thm(c, t.fst, p + ".fst");
     seal_thm(c, t.snd, p + ".snd");
+}
+
+export void seal_Places(Checkpoint c, Places t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_list(c, t.differ, p + ".differ");
+    seal_list(c, t.past, p + ".past");
+}
+
+export void seal_PlanStart(Checkpoint c, PlanStart t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_list(c, t.numbers, p + ".numbers");
+    seal_list(c, t.doors, p + ".doors");
+    seal_list(c, t.books, p + ".books");
+    seal_list(c, t.passed, p + ".passed");
+    seal_thm(c, t.same_slot, p + ".same_slot");
+    seal_thm(c, t.inside, p + ".inside");
+    seal_thm(c, t.sound, p + ".sound");
+    seal_thm(c, t.allowed, p + ".allowed");
+    seal_thm(c, t.within, p + ".within");
+    seal_thm(c, t.fit, p + ".fit");
+    seal_thm(c, t.stays, p + ".stays");
+    seal_thm(c, t.each, p + ".each");
+    seal_thm(c, t.motors, p + ".motors");
+    seal_thm(c, t.reset, p + ".reset");
+    seal_thm(c, t.command, p + ".command");
+    seal_thm(c, t.lower, p + ".lower");
+    seal_thm(c, t.registers, p + ".registers");
+    seal_thm(c, t.window, p + ".window");
+    seal_thm(c, t.desktop, p + ".desktop");
+    seal_thm(c, t.wire, p + ".wire");
+    seal_thm(c, t.approve, p + ".approve");
+    seal_thm(c, t.card, p + ".card");
+    seal_thm(c, t.robot, p + ".robot");
 }
 
 export void seal_Reach(Checkpoint c, Reach t, string p) {
@@ -1032,6 +1247,26 @@ export void seal_SinkTypes(Checkpoint c, SinkTypes t, string p) {
     seal_list(c, t.rw, p + ".rw");
 }
 
+export void seal_SpaceProof(Checkpoint c, SpaceProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_list(c, t.uses, p + ".uses");
+    seal_list(c, t.passed, p + ".passed");
+    seal_list(c, t.down, p + ".down");
+    seal_list(c, t.links, p + ".links");
+    seal_list(c, t.lies, p + ".lies");
+    seal_thm(c, t.part, p + ".part");
+    seal_thm(c, t.once, p + ".once");
+    seal_thm(c, t.looks, p + ".looks");
+    seal_thm(c, t.closed, p + ".closed");
+    seal_thm(c, t.own, p + ".own");
+    seal_thm(c, t.apart, p + ".apart");
+    seal_thm(c, t.viewer, p + ".viewer");
+    seal_thm(c, t.writer, p + ".writer");
+    seal_thm(c, t.dep, p + ".dep");
+    seal_thm(c, t.fixed, p + ".fixed");
+}
+
 export void seal_StackBudget(Checkpoint c, StackBudget t, string p) {
     seal_CallFrame(c, t.k, p + ".k");
     seal_thm(c, t.w2n_sub, p + ".w2n_sub");
@@ -1095,6 +1330,19 @@ export void seal_StmtTheory(Checkpoint c, StmtTheory t, string p) {
     seal_thm(c, t.correct, p + ".correct");
 }
 
+export void seal_StorageProof(Checkpoint c, StorageProof t, string p) {
+    seal_AuthorityKernel(c, t.a, p + ".a");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_thm(c, t.grows, p + ".grows");
+    seal_thm(c, t.one, p + ".one");
+    seal_thm(c, t.above, p + ".above");
+    seal_thm(c, t.order, p + ".order");
+    seal_thm(c, t.inside, p + ".inside");
+    seal_thm(c, t.apart, p + ".apart");
+    seal_thm(c, t.owners, p + ".owners");
+    seal_thm(c, t.erased, p + ".erased");
+}
+
 export void seal_SvalTheory(Checkpoint c, SvalTheory t, string p) {
     seal_CheckedTheory(c, t.ct, p + ".ct");
     seal_IntTheory(c, t.it, p + ".it");
@@ -1126,6 +1374,13 @@ export void seal_SvalTheory(Checkpoint c, SvalTheory t, string p) {
     seal_thm(c, t.sub_ovf_add, p + ".sub_ovf_add");
     seal_thm(c, t.sub_trap, p + ".sub_trap");
     seal_thm(c, t.sub_value, p + ".sub_value");
+}
+
+export void seal_Tidied(Checkpoint c, Tidied t, string p) {
+    seal_list(c, t.tidy, p + ".tidy");
+    seal_list(c, t.sound, p + ".sound");
+    seal_list(c, t.frame, p + ".frame");
+    seal_list(c, t.grows, p + ".grows");
 }
 
 export void seal_TreeRec(Checkpoint c, TreeRec t, string p) {

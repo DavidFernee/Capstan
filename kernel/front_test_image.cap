@@ -1,0 +1,86 @@
+// More time for the program in front (docs/schooner/RFC-schooner-windows.md section 5): the image that tests/helm/front.py builds
+// and boots. A desktop and two apps that never rest. For each part of a second and a bit it says how many microseconds of
+// a round each app had.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int ROUND = 10000;
+const int PHASE = 300000;
+const int PHASES = 4;                   // nobody is in front; the first app; the second; the second has ended
+const int SETTLED = 40000;              // from the start of a phase until everyone knows of it
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
+        safety_time: 100, control_time: 100, planning_time: 4700, network_time: 100, front_time: 5000
+    };
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 1000, period: ROUND, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    for (int i = 1; i < 3; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.App, budget: 1000, period: ROUND, memory: 256, screen: 0, window: 1, core: 0, spares: 0});
+        p.links.push(new PlanLink{program: i, door: Door.Window});
+    }
+    return p;
+}
+
+void until(Live l, int end) {
+    while (live_time(l) < end) {
+        int i = live_until(l, end);
+        if (i < 0) { continue; }
+        Running r = l.programs[i];
+        if (register_of(r, REG_RAX) == ASK_WRITE) { say("program " + int_to_str(i), program_text(r.loaded, register_of(r, REG_RDI))); }
+        set_register(r, REG_RAX, 0);
+    }
+}
+
+// Microseconds in each round.
+int had(Live l, int program, int before) { return (l.programs[program].ran - before) * 10 / (l.rate / 1000) * ROUND / (PHASE - SETTLED); }
+
+int watch(Live l) {
+    for (int phase = 0; phase < PHASES; phase += 1) {
+        if (phase == 1 || phase == 2) { live_pressed(l); }
+        until(l, phase * PHASE + SETTLED);
+        int one = l.programs[1].ran;
+        int two = l.programs[2].ran;
+        until(l, (phase + 1) * PHASE);
+        println("phase " + int_to_str(phase) + ": " + int_to_str(had(l, 1, one)) + " " + int_to_str(had(l, 2, two)));
+    }
+    int missed = 0;
+    for (int i = 0; i < 2; i += 1) { missed += sched_context(l.system.schedule, l.domains[i], l.threads[i]).missed; }
+    println("missed: " + int_to_str(missed));
+    println("front image: done");
+    return 0;
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(front_test_desktop_image());
+    images.push(front_test_app_image());
+    images.push(front_test_last_image());
+    // The windows of this plan have no pages: nothing is drawn here.
+    List<Room> rooms = new List<Room>();
+    for (int i = 0; i < 3; i += 1) { rooms.push(plain_room(p.programs[i].memory)); }
+    if (let system = started(p)) {
+        match (start_in_rooms(images, rooms)) {
+            case Programs(programs) { return watch(live_new(system, p, programs)); }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

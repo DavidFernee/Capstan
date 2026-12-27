@@ -1,0 +1,77 @@
+// A program for screen_test_image.cap: it fills its screen, uses more memory than most programs are given, and then
+// writes one word beyond the screen, or, when it has none, the first word. Others try a run that goes beyond an end.
+import "helm/ask.cap";
+import "screen_test_words.cap";
+
+const int RUN = 1000;                       // not a whole number of what has the same colour laid on it
+
+void fill_in_runs(int words) {
+    List<Tainted int> pixels = new List<Tainted int>(2 * RUN + 3, 0);
+    int at = words / 2;
+    while (at < words) {
+        int n = RUN;
+        if (n > words - at) { n = words - at; }
+        if (n > 4096 - at % 4096) { n = 4096 - at % 4096; }
+        for (int i = 0; i < 2 * n; i += 1) { pixels[3 + i] = pixel_of(2 * at + i); }
+        schooner_show_run(at, pixels, 3, n, laid_on(at));
+        at += n;
+    }
+}
+
+const int LAYS = 512;
+
+// A pixel multiplied by its alpha, which takes each value from none to all.
+int laid_pixel(int i) {
+    int a = i & 255; int p = a << 24;
+    for (int at = 0; at < 24; at += 8) { p = p | ((((pixel_of(i) >> at) & 255) * a / 255) << at); }
+    return p;
+}
+
+// Lay runs on a list, and compare each pixel with one worked out a channel at a time. What lies beside a run must stay.
+bool lays_right(int at, int start, int n, int step) {
+    List<Tainted int> to = new List<Tainted int>(LAYS, 0); List<Tainted int> from = new List<Tainted int>(LAYS, 0);
+    for (int i = 0; i < LAYS; i += 1) { to[i] = pixel_of(7 * i); from[i] = laid_pixel(i); }
+    schooner_lay_run(to, at, from, start, n, step);
+    for (int i = 0; i < LAYS; i += 1) {
+        int due = pixel_of(7 * i);
+        if (i >= at && i < at + n) { due = over_pixel(due, laid_pixel(start + (i - at) * step)); }
+        if (to[i] != due || from[i] != laid_pixel(i)) { return false; }
+    }
+    return true;
+}
+
+int main() {
+    int words = schooner_ask(ASK_SCREEN_WORDS, 0, 0, 0, 0);
+    int which = schooner_ask(ASK_WHICH, 0, 0, 0, 0);
+    if (which > 0) {
+        List<Tainted int> pixels = new List<Tainted int>(2 * words, 0);
+        schooner_show_run(0, pixels, 0, words, 0);          // all of it, which is allowed
+        schooner_show_run(words, pixels, 2 * words, 0, 0);  // and nothing
+        schooner_ask(ASK_LOOK, which, 0, 0, 0);
+        for (int i = 0; i < 2 * words; i += 1) { pixels[i] = 5; }
+        if (which > BAD_RUNS) {
+            List<Tainted int> to = new List<Tainted int>(LAYS, 0); List<Tainted int> from = new List<Tainted int>(LAYS, 1);
+            BadLay l = bad_lay(which - BAD_RUNS, LAYS);
+            schooner_lay_run(to, l.at, from, l.start, l.n, l.step);
+            schooner_ask(ASK_LOOK, -1, 0, 0, 0);
+            return 0;
+        }
+        BadRun b = bad_run(which, words);
+        schooner_show_run(b.at, pixels, b.from, b.words, 0);
+        schooner_ask(ASK_LOOK, -1, 0, 0, 0);
+        return 0;
+    }
+    for (int i = 0; i < words / 2; i += 1) { schooner_show(i, i * 3 + 1); }
+    if (words > 0) {
+        fill_in_runs(words);
+        List<int> much = new List<int>(LIST_WORDS, 7);
+        int sum = 0;
+        for (int i = 0; i < much.len(); i += 1000) { sum += much[i]; }
+        bool right = lays_right(0, 0, LAYS, 1) && lays_right(3, 9, 300, 1) && lays_right(5, 128, 400, 0) && lays_right(0, 255, LAYS, 0);
+        if (!right || !lays_right(LAYS, LAYS, 0, 1) || !lays_right(7, 1, 0, 0)) { sum = -1; }
+        schooner_ask(ASK_LOOK, sum, 0, 0, 0);
+    }
+    schooner_show(words, 5);
+    schooner_ask(ASK_LOOK, -1, 0, 0, 0);
+    return 0;
+}

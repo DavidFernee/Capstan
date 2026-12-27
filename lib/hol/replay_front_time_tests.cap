@@ -1,0 +1,13 @@
+// Run only in a logging build (see tests/run.sh): the theorem about front slots is re-derived by the checker that shares
+// no code with the proof kernel, and what it derived is the proof kernel's statement.
+import "front_time.cap";
+import "checkpoint.cap";
+
+test "replay: every program keeps its own time, whoever is in front" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    FrontProof g = front_proof();
+    if (let th = g.step) { assert(checkpoint(c, th, "step") == "ok" && replayed(c, th)); } else { assert(false); }
+    if (let th = g.kept) { assert(hol_hyp_count(th) == 0 && checkpoint(c, th, "kept") == "ok" && replayed(c, th)); } else { assert(false); }
+    assert(checkpoint_failure_count(c) == 0);
+}

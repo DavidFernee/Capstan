@@ -1,0 +1,57 @@
+// Schooner: how a program saves its work and finds it again after a restart (RFC-schooner-storage.md, section 3).
+//
+// A program has one area, if its plan gives it one, and in it the last save that it finished. It never says whose area it
+// means or where anything lies: the kernel tells the storage program who asks. Each request waits for its answer.
+//
+//     save_begin(); save_write(0); ... save_finish();     the words of each block lie in the message buffer
+//
+// Until save_finish answers SAVE_DONE, the save before is the one that counts, whatever happens.
+import "ask.cap";
+import "plan.cap";
+
+export const int SAVE_BLOCK_WORDS = 64;         // 512 bytes
+export const int SAVE_LOOK = 1;                 // requests: word 0 of a message; a block's number is word 1
+export const int SAVE_READ = 2;
+export const int SAVE_BEGIN = 3;
+export const int SAVE_WRITE = 4;
+export const int SAVE_FINISH = 5;
+export const int SAVE_BLOCK = 2;                // where a block begins in a message, either way
+
+export const int SAVE_DONE = 0;                 // answers: word 0
+export const int SAVE_REFUSED = 1;              // out of order, past the end, or no such request
+export const int SAVE_NOTHING = 2;              // nothing was ever saved
+export const int SAVE_DAMAGED = 3;              // what is on the chip is not what was saved
+export const int SAVE_BROKEN = 4;               // the storage does not work
+export const int SAVE_NO_DOOR = 5;              // the plan gives this program no storage
+
+int ask_storage(int what, int n, int words) {
+    schooner_set_word(0, what);
+    schooner_set_word(1, n);
+    if (call(door_number(Door.Store), words) != SAID_DONE) { return SAVE_NO_DOOR; }
+    return schooner_word(0);
+}
+
+// How much this program may save, how much the last finished save has, in blocks, and which save that is, from 1.
+export struct Saved { int most; int blocks; int number; }
+
+export Saved? save_look() {
+    if (ask_storage(SAVE_LOOK, 0, 2) != SAVE_DONE) { return none; }
+    return new Saved{most: schooner_word(1), blocks: schooner_word(2), number: schooner_word(3)};
+}
+
+// Block n of the last finished save. Its words are then in the message buffer: `save_word`.
+export int save_read(int n) { return ask_storage(SAVE_READ, n, 2); }
+
+export int save_word(int i) {
+    if (i < 0 || i >= SAVE_BLOCK_WORDS) { return 0; }
+    return schooner_word(SAVE_BLOCK + i);
+}
+
+export int save_begin() { return ask_storage(SAVE_BEGIN, 0, 2); }
+
+export void save_set_word(int i, Tainted int value) { if (i >= 0 && i < SAVE_BLOCK_WORDS) { schooner_set_word(SAVE_BLOCK + i, value); } }
+
+// Write block n, which must be the next one.
+export int save_write(int n) { return ask_storage(SAVE_WRITE, n, SAVE_BLOCK + SAVE_BLOCK_WORDS); }
+
+export int save_finish() { return ask_storage(SAVE_FINISH, 0, 2); }

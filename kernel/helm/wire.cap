@@ -1,0 +1,120 @@
+// Schooner: how the network program and the network card's program talk (docs/schooner/RFC-schooner-network-plan.md).
+//
+// A frame is up to 1,514 bytes, eight to a word with the first lowest, and goes in one message or two. Only IPv6 passes, both ways, and
+// only under the card's own address: the card's program sees to that, whatever the network program asks.
+import "ask.cap";
+import "plan.cap";
+
+export const int WIRE_LOOK = 1;             // answer: WIRE_DONE and the card's address, its first byte lowest
+export const int WIRE_SEND = 2;             // part, 0 or 1; bytes of the whole frame; the words of this part
+export const int WIRE_NEXT = 3;             // answer: WIRE_DONE, bytes of the whole frame, and the words of its first part
+export const int WIRE_MORE = 4;             // answer: WIRE_DONE and the words of the second part of that frame
+
+export const int WIRE_DONE = 0;
+export const int WIRE_NOTHING = 1;          // no frame has come
+export const int WIRE_REFUSED = 2;          // no such request, or a frame that may not be sent
+export const int WIRE_BROKEN = 3;           // there is no card that works
+export const int WIRE_NO_DOOR = 4;          // the plan does not let this program ask
+
+export const int WIRE_LEAST = 60;           // bytes of a frame: shorter ones are filled up with zeros
+export const int WIRE_MOST = 1514;
+export const int WIRE_PART = 112;           // words of a frame in the first message
+export const int WIRE_WORDS = 3;            // where the words of a frame begin in a request, and in the answer to WIRE_NEXT
+
+int ask_wire(int words) {
+    if (call(door_number(Door.Wire), words) != SAID_DONE) { return WIRE_NO_DOOR; }
+    return schooner_word(0);
+}
+
+// The card's address, or none.
+export int? wire_look() {
+    schooner_set_word(0, WIRE_LOOK);
+    if (ask_wire(1) != WIRE_DONE) { return none; }
+    return schooner_word(1);
+}
+
+// How many words of a frame of so many bytes are in part 0 or 1.
+export int wire_part_words(int bytes, int part) {
+    int words = (bytes + 7) / 8;
+    if (part == 1) {
+        if (words > WIRE_PART) { return words - WIRE_PART; }
+        return 0;
+    }
+    if (words > WIRE_PART) { return WIRE_PART; }
+    return words;
+}
+
+// Send a frame, given as its words.
+export int wire_send(List<Tainted int> words, int bytes) {
+    if (bytes < 14 || bytes > WIRE_MOST || words.len() != (bytes + 7) / 8) { return WIRE_REFUSED; }
+    int said = WIRE_DONE;
+    for (int part = 0; part < 2 && said == WIRE_DONE; part += 1) {
+        int count = wire_part_words(bytes, part);
+        if (count == 0) { break; }
+        schooner_set_word(0, WIRE_SEND);
+        schooner_set_word(1, part);
+        schooner_set_word(2, bytes);
+        for (int i = 0; i < count; i += 1) { schooner_set_word(WIRE_WORDS + i, words[part * WIRE_PART + i]); }
+        said = ask_wire(WIRE_WORDS + count);
+    }
+    return said;
+}
+
+// The next frame that has come, if any: its words go to `into`, which must be empty. Returns its bytes, or 0.
+export int wire_next(List<Tainted int> into) {
+    schooner_set_word(0, WIRE_NEXT);
+    if (ask_wire(1) != WIRE_DONE) { return 0; }
+    int bytes = schooner_word(1);
+    if (bytes < 14 || bytes > WIRE_MOST) { return 0; }
+    for (int i = 0; i < wire_part_words(bytes, 0); i += 1) { into.push(schooner_word(WIRE_WORDS + i)); }
+    int more = wire_part_words(bytes, 1);
+    if (more > 0) {
+        schooner_set_word(0, WIRE_MORE);
+        if (ask_wire(1) != WIRE_DONE) { return 0; }
+        for (int i = 0; i < more; i += 1) { into.push(schooner_word(WIRE_WORDS + i)); }
+    }
+    return bytes;
+}
+
+// ---- The sites of the plan ----
+
+// A site that a program may reach: `badge` is what comes with that program's requests. With `below` it may also
+// reach every name that ends in a dot and this one.
+export struct Site { int badge; string name; bool below; }
+
+// Site n of the plan, for the network program alone; none after the last.
+export Site? site_of_plan(int n) {
+    if (schooner_ask(ASK_SITE, n, 0, 0, 0) != SAID_DONE) { return none; }
+    int badge = schooner_word(0);
+    bool below = schooner_word(1) == 1;
+    if (let name = name_at(2)) { return new Site{badge: badge, name: name, below: below}; }
+    return none;
+}
+
+// The name that begins at this word, with its length.
+string? name_at(int word) {
+    int length = schooner_word(word);
+    if (length < 1 || length > PLAN_LONGEST_SITE) { return none; }
+    string name = "";
+    for (int i = 0; i < length; i += 1) { name = name + char_str((schooner_word(word + 1 + i / 8) >>> (8 * (i % 8))) & 127); }
+    return name;
+}
+
+// Where the machine is, and the badges of the browser and of the visitor, or 0 if the plan has none.
+export struct Place { PlanNetwork at; int browser; int visitor; }
+
+// Where the plan says that the machine is on its network, for the network program alone.
+export Place? place_of_plan() {
+    if (schooner_ask(ASK_PLACE, 0, 0, 0, 0) != SAID_DONE) { return none; }
+    int own_high = schooner_word(0);
+    int own_low = schooner_word(1);
+    int router = schooner_word(2);
+    int directory_high = schooner_word(3);
+    int directory_low = schooner_word(4);
+    int browser = schooner_word(5);
+    int visitor = schooner_word(6);
+    if (let name = name_at(7)) {
+        return new Place{at: new PlanNetwork{own_high: own_high, own_low: own_low, router: router, directory: name, directory_high: directory_high, directory_low: directory_low}, browser: browser, visitor: visitor};
+    }
+    return none;
+}

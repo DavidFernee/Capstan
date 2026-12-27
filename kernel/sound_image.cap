@@ -1,0 +1,68 @@
+// Two programs that play at the same time, one that may not, and the sound program (docs/schooner/RFC-schooner-sound.md):
+// tests/helm/sound.py boots this, and listens to what the sound chip plays.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/play.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+
+const int END = 2300000;                // microseconds
+const int ASK_PRINT = 1;
+
+// Whoever plays needs a turn at least every 4.6 milliseconds: one message goes in each.
+void add(Plan p, Role role, int budget) {
+    p.programs.push(new PlanProgram{role: role, budget: budget, period: 2500, memory: 512, screen: 0, window: 0, core: 0, spares: 0});
+}
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 9700, network_time: 100, front_time: 0
+    };
+    add(p, Role.Sound, 900);
+    add(p, Role.Agent, 500);
+    add(p, Role.Agent, 500);
+    add(p, Role.Agent, 100);
+    p.links.push(new PlanLink{program: 1, door: Door.Play});
+    p.links.push(new PlanLink{program: 2, door: Door.Play});
+    return p;
+}
+
+void watch(Live l) {
+    while (live_time(l) < END) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        Running r = live_program(l, i);
+        if (register_of(r, REG_RAX) == ASK_PRINT) { println(program_text(r.loaded, register_of(r, REG_RDI)).slice(0, register_of(r, REG_RDI) - 1)); }
+        set_register(r, REG_RAX, 0);
+    }
+    println("late by " + int_to_str(l.latest) + " at most");
+    for (int i = 0; i < l.last_stop.len(); i += 1) { println("program " + int_to_str(i) + ": " + int_to_str(l.last_stop[i])); }
+}
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(sound_part_image());
+    images.push(sound_test_player_image());
+    images.push(sound_test_bass_image());
+    images.push(sound_test_stranger_image());
+    match (plan_start(p, 0)) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    watch(live_new(system, p, programs));
+                    println("sound image: done");
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+int count(Started system) { return system.threads.len(); }

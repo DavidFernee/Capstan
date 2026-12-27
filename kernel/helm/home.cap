@@ -1,0 +1,181 @@
+// Schooner: the kernel's own memory map (RFC-schooner-robot.md, PC-6).
+//
+// The code that starts the kernel puts it at random places and makes a map that shows it there and nothing
+// else. That code is written by the compiler, below anything that a proof here can read. So before a
+// program starts, the kernel reads back what was made, entry by entry, and starts nothing unless every
+// entry is one that this file allows. lib/hol/home.cap proves what follows from that: no page that the
+// kernel can write is one that it can run, no program can use any of it, and the tables themselves are
+// in no page of the map, so nothing can change them afterwards.
+//
+// The tables cannot be read where they are, for the same reason. The code that made them leaves a copy in
+// the last HOME_TABLES of the pages set aside for programs, before it goes on in the new map.
+import "machine.cap";
+import "space.cap";
+
+export const int HOME_TABLES = 30;
+export const int HOME_COPY = 32;            // where their copy is, from the first of the pages for programs
+
+// Pages, counted from where memory begins. compiler/native_schooner.cap decides them.
+const int HOME_BOXES = 512;                 // a large page for what this core tells the others: docs/schooner/RFC-schooner-cores.md
+const int HOME_CODE = 1024;                 // the kernel's code
+const int HOME_CODE_END = 4096;
+const int HOME_GATES = 4100;                // the processor's tables: to read
+const int HOME_CONTEXT = 4101;              // the registers of the program that runs
+const int HOME_SEGMENTS = 4102;             // more of the processor's tables: to read
+const int HOME_LAST_STACK = 4103;           // the stack for faults that must not fail
+const int HOME_FIRST = 4104;                // the tables of this map
+const int HOME_DATA = 16384;                // the pages for programs, then the kernel's data, stack and heap
+
+const int HOME_BLOCK = 512;                 // pages in a large page
+
+// Which table is which, in the order in which they lie in memory.
+const int HOME_SHUT = 0;                    // what every program's map shows of the kernel
+const int HOME_START = 11;                  // where the map starts
+const int HOME_PROGRAMS = 20;               // what leads to the pages for programs, by all the tables after it
+
+// How many tables an address still leads through.
+const int HOME_LAST = 1;
+const int HOME_BEFORE_LAST = 2;             // where an entry may also give a large page
+
+const int X86_LARGE = 128;
+const int ARM_IN_USE = 1024;
+const int ARM_BLOCK = 1;                    // a large page, where ARM_LEADS would lead to a table
+const int ARM_THIS_MAP = 2048;
+
+// What the kernel may do with a page.
+export enum HomeUse {
+    Code,           // run and read
+    Constants,      // read
+    Data,           // read and write
+    Block,          // the same for a large page
+    Boxes,          // read, a large page: what another core tells this one
+    Device          // the same for a large page of a device, never cached
+}
+
+// The kernel's tables, as they were made. `memory` is the page where its memory begins, and `most` how many pages it may use:
+// on a machine with a kernel on each core, no more than its own core's part (docs/schooner/RFC-schooner-cores.md). The parts follow one
+// another from `start`, and `cores` is how many of them have boxes: none if there is one core.
+export struct Home { Processor processor; int memory; int most; int start; int cores; List<int> words; }
+
+// How many tables the processor reads from this one on: 4 where the map starts, 1 for the last.
+int home_level(int table) {
+    if (table == HOME_SHUT) { return 3; }
+    if (table == 1 || table == 3) { return HOME_BEFORE_LAST; }
+    if (table < HOME_START) { return HOME_LAST; }
+    if (table == HOME_START) { return SPACE_LEVELS; }
+    if (HOME_PROGRAMS < table) { return HOME_BEFORE_LAST; }
+    if (table % 2 == 0) { return 3; }        // two for each part that only the kernel's own map shows
+    return HOME_BEFORE_LAST;
+}
+
+int home_bits(Processor on, HomeUse use) {
+    match (on) {
+        case X86 { return home_x86(use); }
+        case Arm { return home_arm(use) | ARM_IN_USE | ARM_PROGRAMS_NEVER_RUN; }
+    }
+}
+
+int home_x86(HomeUse use) {
+    match (use) {
+        case Code { return PRESENT; }
+        case Constants { return PRESENT | NEVER_RUN; }
+        case Data { return PRESENT | WRITABLE | NEVER_RUN; }
+        case Block { return PRESENT | WRITABLE | X86_LARGE | NEVER_RUN; }
+        case Boxes { return PRESENT | X86_LARGE | NEVER_RUN; }
+        case Device { return PRESENT | WRITABLE | UNCACHED | X86_LARGE | NEVER_RUN; }
+    }
+}
+
+int home_arm(HomeUse use) {
+    match (use) {
+        case Code { return ARM_LEADS | ARM_ORDINARY | ARM_READ_ONLY; }
+        case Constants { return ARM_LEADS | ARM_ORDINARY | ARM_READ_ONLY | ARM_KERNEL_NEVER_RUNS; }
+        case Data { return ARM_LEADS | ARM_ORDINARY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
+        case Block { return ARM_BLOCK | ARM_ORDINARY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
+        case Boxes { return ARM_BLOCK | ARM_ORDINARY | ARM_READ_ONLY | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
+        case Device { return ARM_BLOCK | ARM_THIS_MAP | ARM_KERNEL_NEVER_RUNS; }
+    }
+}
+
+// The large pages that are a device's: on ARM the interrupt controller and the serial port, below memory.
+// On x86-64 the kernel reaches its devices without a map, so there are none.
+int home_devices(Processor on) {
+    match (on) {
+        case X86 { return 0; }
+        case Arm { return 32768; }
+    }
+}
+
+int home_devices_end(Processor on) {
+    match (on) {
+        case X86 { return 0; }
+        case Arm { return 37376; }
+    }
+}
+
+// Whether an entry gives its page for this use, and no more. Every bit is accounted for.
+bool home_gives(Home home, int entry, HomeUse use) { return entry == page_of(entry) * SPACE_PAGE + home_bits(home.processor, use); }
+
+// Whether an entry of a table leads to one of the kernel's tables at the level below.
+bool home_leads(Home home, int height, int entry) {
+    for (int t = 0; t < HOME_TABLES; t += 1) {
+        if (home_level(t) + 1 == height && entry == (home.memory + HOME_FIRST + t) * SPACE_PAGE + ARM_LEADS) { return true; }
+    }
+    return false;
+}
+
+// Whether an entry of a last table is one of the kernel's small pages, with what its place calls for.
+bool home_small(Home home, int entry) {
+    int page = page_of(entry);
+    if (page >= home.memory + HOME_CODE && page < home.memory + HOME_CODE_END) { return home_gives(home, entry, HomeUse.Code); }
+    if (page == home.memory + HOME_GATES || page == home.memory + HOME_SEGMENTS) { return home_gives(home, entry, HomeUse.Constants); }
+    if (page == home.memory + HOME_CONTEXT || page == home.memory + HOME_LAST_STACK) { return home_gives(home, entry, HomeUse.Data); }
+    return false;
+}
+
+// Where the boxes of a core are.
+export int home_boxes(Home home, int core) { return home.start + core * home.most + HOME_BOXES; }
+
+// Whether this is where the boxes of one of the cores are.
+bool home_told(Home home, int page) {
+    for (int core = 0; core < home.cores; core += 1) { if (page == home_boxes(home, core)) { return true; } }
+    return false;
+}
+
+// Whether an entry is one of the kernel's large pages: memory that it reads and writes, what another core tells it, or a device.
+bool home_large(Home home, int entry) {
+    int page = page_of(entry);
+    if (page % HOME_BLOCK != 0) { return false; }
+    if (page >= home.memory + HOME_DATA && page + HOME_BLOCK <= home.memory + home.most) { return home_gives(home, entry, HomeUse.Block); }
+    if (page == home.memory + HOME_BOXES) { return home_gives(home, entry, HomeUse.Block); }
+    if (page >= home_devices(home.processor) && page + HOME_BLOCK <= home_devices_end(home.processor)) { return home_gives(home, entry, HomeUse.Device); }
+    return home_told(home, page) && home_gives(home, entry, HomeUse.Boxes);
+}
+
+bool home_entry(Home home, int height, int entry) {
+    if (entry == 0) { return true; }
+    if (height == HOME_LAST) { return home_small(home, entry); }
+    return home_leads(home, height, entry) || (height == HOME_BEFORE_LAST && home_large(home, entry));
+}
+
+int home_word(Home home, int table, int index) { return home.words[table * SPACE_ENTRIES + index]; }
+
+// Whether every entry of every table is allowed, and the map shows the part that every program's map shows.
+export bool home_safe(Home home) {
+    if (home.words.len() != HOME_TABLES * SPACE_ENTRIES) { return false; }
+    if (home_word(home, HOME_START, 0) != (home.memory + HOME_FIRST + HOME_SHUT) * SPACE_PAGE + ARM_LEADS) { return false; }
+    for (int t = 0; t < HOME_TABLES; t += 1) {
+        for (int e = 0; e < SPACE_ENTRIES; e += 1) { if (!home_entry(home, home_level(t), home_word(home, t, e))) { return false; } }
+    }
+    return true;
+}
+
+// The copy that the kernel's start left.
+export Home home_map(Processor processor) {
+    int cores = machine_cores();
+    if (cores == 1) { cores = 0; }
+    Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), start: memory_first() - machine_core() * machine_share(), cores: cores, words: new List<int>()};
+    int from = first_frame() + HOME_COPY;
+    for (int t = 0; t < HOME_TABLES; t += 1) { for (int e = 0; e < SPACE_ENTRIES; e += 1) { home.words.push(machine_read(from + t, e)); } }
+    return home;
+}

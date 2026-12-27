@@ -1,0 +1,84 @@
+// A kernel on each of two processor cores (docs/schooner/RFC-schooner-cores.md): tests/helm/cores.py builds this twice, once
+// for each core, and boots both as one image. Each runs an honest program over and over, at the same time as the other, and
+// then says when that was and how often its program ended well. The first core says so last, because both share one serial port.
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int WORK = 300000;                // microseconds
+const int SECOND_SAYS = 600000;
+const int FIRST_SAYS = 1200000;
+const int SLICE = 2000;
+const int ASK_CHANCE = 2;
+const int ASK_END = 3;
+const int ASK_SUM = 17;
+const int ASK_TURN = 18;
+const int FIRST_MEMORY = 262144;        // the page where the first core's memory begins
+
+int now(int began, int rate) { return (machine_clock() - began) * 10000 / rate; }
+
+void wait_until(int began, int rate, int time) { while (now(began, rate) < time) { machine_rest(1000); } }
+
+// Run the honest program to its end. Whether that was the end it should have.
+bool ends_well(Running r) {
+    for (int turn = 0; turn < 400; turn += 1) {
+        int why = run(r, SLICE);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) { return false; }
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        if (what == ASK_END) { return a == 0; }
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        if (what == ASK_SUM) { set_register(r, REG_RAX, a + register_of(r, REG_RSI) + register_of(r, REG_RDX) + register_of(r, REG_R10)); }
+        if (what == ASK_TURN) {
+            List<int> words = new List<int>();
+            for (int i = 0; i < a && i < PROGRAM_BUFFER_WORDS; i += 1) { words.push(message_word(r.loaded, i)); }
+            for (int i = 0; i < words.len(); i += 1) { set_message_word(r.loaded, i, words[words.len() - 1 - i]); }
+        }
+    }
+    return false;
+}
+
+// Mark the upper half of the pages for programs, or count those that do not have this kernel's mark.
+int marks(bool put) {
+    int wrong = 0;
+    int end = first_frame() + machine_frames();
+    for (int page = first_frame() + machine_frames() / 2; page < end; page += 1) {
+        if (put) { machine_write(page, page % MACHINE_PAGE_WORDS, memory_first() + page); }
+        else if (machine_read(page, page % MACHINE_PAGE_WORDS) != memory_first() + page) { wrong += 1; }
+    }
+    return wrong;
+}
+
+int main() {
+    int rate = machine_clock_rate();
+    int began = machine_clock();
+    bool first = memory_first() == FIRST_MEMORY;
+    List<string> images = new List<string>(1, honest_image());
+    int wrong = marks(true);
+    int well = 0;
+    int badly = 0;
+    while (now(began, rate) < WORK) {
+        match (start_in_rooms(images, new List<Room>(1, plain_room(256)))) {
+            case Not(why) {
+                println("refused: " + why);
+                return 1;
+            }
+            case Programs(programs) { if (ends_well(programs[0])) { well += 1; } else { badly += 1; } }
+        }
+    }
+    int over = machine_clock();
+    wrong += marks(false);
+    string name = "second core";
+    int says = SECOND_SAYS;
+    if (first) {
+        name = "first core";
+        says = FIRST_SAYS;
+    }
+    wait_until(began, rate, says);
+    println(name + ": memory from page " + int_to_str(memory_first()) + ", " + int_to_str(machine_frames()) + " pages for programs");
+    println(name + ": worked from " + int_to_str(began / (rate / 10)) + " to " + int_to_str(over / (rate / 10)) + " ms");
+    println(name + ": " + int_to_str(well) + " well, " + int_to_str(badly) + " badly; " + int_to_str(wrong) + " marks lost");
+    return 0;
+}

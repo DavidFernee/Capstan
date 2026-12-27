@@ -1,0 +1,171 @@
+// Every program keeps its own time, whoever is in front (docs/schooner/RFC-schooner-windows.md section 5, WN-2).
+//
+// kernel/helm/sched.cap gives time by a fixed timetable. Some of its slots are front slots: extra time for the thread
+// that the person has brought forward. tools/hol_sched_check.py compares what the scheduler does, function by function, with
+// the text that these terms are about, and refuses any other. A state is four things: `k` the slot, `t` the time,
+// `b` when the slot began, and `c` the contexts of all threads, that is, what each has left and when it gets more. Slot `k`
+// has `len k` microseconds, `front k` is whether it is a front slot, and `next k` comes after it. `own` stands for what one
+// decision in a slot of a domain may do. The source says what that is; here it may be anything that does not ask who is in front.
+//
+//     TIME_ON len next k t b x y z            the time is now y, so the slot is x, which began at z
+//     TIME_STEP front len next own s s'       one decision and what came of it. In a front slot anybody may have run, for
+//                                             any time up to the end of the slot, and no context has changed
+//     TIME_ALONE front len next own s s'      the same where nobody is ever in front: a front slot goes by whole
+//     TIME_RUN front len next own s s'        any number of steps
+//     TIME_QUIET front len next own s s'      any number of steps where nobody is ever in front
+//
+//     |- wherever a run comes to, with anybody in front at any time, a run in which nobody is ever in front comes to
+//        the same slot, begun at the same time, with the same contexts; and in a slot of a domain at the same time too  (kept)
+//
+// So a decision in a program's own slot is one that it would have been given with nobody in front: no program gets less, or
+// at another time, because of who is in front, and none can tell from its own time who that is. This is about the source, like the
+// other theorems about Schooner. It says nothing of what a program does with its time, nor of how long the kernel takes.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "arith_dp.cap";
+import "authority_kernel.cap";
+
+export struct FrontProof {
+    AuthorityKernel a;
+    ArithDP dp;
+    Thm? step;          // one step of any run keeps what `kept` says
+    Thm? kept;
+}
+
+const string FT_W = "front len next own";
+const string FT_FROM = "k t b c";
+const string FT_TO = "x y z d";
+
+export FrontProof front_proof() {
+    AuthorityKernel a = authority_kernel_words();
+    FrontProof g = new FrontProof{a: a, dp: arith_dp_from(a.num), step: none, kept: none};
+    ctx_vars(a.ctx, "front", "num -> bool");
+    ctx_vars(a.ctx, "len next", "num -> num");
+    ctx_vars(a.ctx, "own", "num -> num -> num -> (num -> num) -> num -> (num -> num) -> bool");
+    ctx_vars(a.ctx, "c d e", "num -> num");
+    ctx_vars(a.ctx, "k t b x y z p", "num");
+    ctx_vars(a.ctx, "Q", "num -> num -> num -> (num -> num) -> bool");
+    define(a, "TIME_ON", "\\len next k t b x y z. (y < b + len k /\\ x = k /\\ z = b) \\/ (b + len k <= y /\\ x = next k /\\ z = b + len k)");
+    string step = "\\" + FT_W + " " + FT_FROM + " " + FT_TO + ". TIME_ON len next k t b x y z /\\ t < y /\\ y <= b + len k /\\ ";
+    define(a, "TIME_STEP", step + "((front k /\\ d = c) \\/ (~(front k) /\\ own k t b c y d))");
+    string alone = "\\" + FT_W + " " + FT_FROM + " " + FT_TO + ". ";
+    define(a, "TIME_ALONE", alone + "(~(front k) /\\ TIME_STEP front len next own k t b c x y z d) \\/ (front k /\\ x = next k /\\ y = b + len k /\\ z = b + len k /\\ d = c)");
+    define(a, "TIME_RUN", ft_runs("TIME_STEP"));
+    define(a, "TIME_QUIET", ft_runs("TIME_ALONE"));
+    ft_step(g);
+    ft_kept(g);
+    return g;
+}
+
+string ft_run(string name, string from, string to) { return name + " " + FT_W + " " + from + " " + to; }
+
+string ft_runs(string step) {
+    return "\\" + FT_W + " " + FT_FROM + " " + FT_TO + ". !Q. Q " + FT_FROM + " /\\ (!" + FT_FROM + " " + FT_TO + ". Q " + FT_FROM + " /\\ " + ft_run(step, FT_FROM, FT_TO)
+        + " ==> Q " + FT_TO + ") ==> Q " + FT_TO;
+}
+
+// What is so of every state k t b c that a run from slot p, begun at 0 with the contexts e, comes to.
+string ft_same(string k, string t, string b, string c) {
+    string quiet = "TIME_QUIET " + FT_W + " p 0 0 e " + k + " ";
+    return "(front " + k + " /\\ " + quiet + b + " " + b + " " + c + ") \\/ (~(front " + k + ") /\\ " + quiet + t + " " + b + " " + c + ")";
+}
+
+// |- goal, which follows from the facts by linear arithmetic
+Thm? ft_so(FrontProof g, List<Thm> facts, string goal) {
+    HolTerm out = ak(g.a, goal);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { if (let t = mk_imp(hol_concl(facts[i]), out)) { out = t; } }
+    Thm? th = arith_prove(g.dp, out);
+    for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+    return th;
+}
+
+// |- a quiet run comes to `to`, if one comes to `from` and TIME_ALONE leads on
+Thm? ft_longer(FrontProof g, string from, string to, Thm? run, Thm? alone) {
+    AuthorityKernel a = g.a;
+    string start = "Q p 0 0 e";
+    string whole = start + " /\\ (!" + FT_FROM + " " + FT_TO + ". Q " + FT_FROM + " /\\ " + ft_run("TIME_ALONE", FT_FROM, FT_TO) + " ==> Q " + FT_TO + ")";
+    Thm? before = eq_mp(meaning(a, "TIME_QUIET", "TIME_QUIET " + FT_W + " p 0 0 e " + from), run);
+    Thm? here = mp(spec(ak(a, "Q"), before), given(a, whole));
+    Thm? on = mp(at(a, from + " " + to, conjunct2(given(a, whole))), conj(here, alone));
+    Thm? all = gen(ak(a, "Q"), disch(ak(a, whole), on));
+    return folded(a, "TIME_QUIET", "TIME_QUIET " + FT_W + " p 0 0 e " + to, all);
+}
+
+// |- ft_same(x y z d), from a quiet run to x z z d, if y = z
+Thm? ft_begins(FrontProof g, Thm? quiet, Thm? y_is_z) {
+    AuthorityKernel a = g.a;
+    string yes = "front x /\\ TIME_QUIET " + FT_W + " p 0 0 e x z z d";
+    string no = "~(front x) /\\ TIME_QUIET " + FT_W + " p 0 0 e x y z d";
+    Thm? same_time = eq_mp(sym(rewrite_with(thms(y_is_z, none, none, none), ak(a, "TIME_QUIET " + FT_W + " p 0 0 e x y z d"))), quiet);
+    Thm? one = disj1(conj(given(a, "front x"), quiet), ak(a, no));
+    Thm? two = disj2(ak(a, yes), conj(given(a, "~(front x)"), same_time));
+    return disj_cases(spec(ak(a, "front x"), excluded_middle()), one, two);
+}
+
+void ft_step(FrontProof g) {
+    AuthorityKernel a = g.a;
+    string step = ft_run("TIME_STEP", FT_FROM, FT_TO);
+    List<Thm> parts = parts_of(unfolded(a, "TIME_STEP", step));
+    if (parts.len() != 4) { return; }
+    Thm? moved = eq_mp(meaning(a, "TIME_ON", "TIME_ON len next k t b x y z"), parts[0]);
+    string stays = "y < b + len k /\\ x = k /\\ z = b";
+    string ends = "b + len k <= y /\\ x = next k /\\ z = b + len k";
+    Thm? s = given(a, stays);
+    Thm? e = given(a, ends);
+    Thm? on_time = ft_so(g, thms(conjunct1(e), parts[2], none, none), "y = b + len k");
+    Thm? y_is_z = trans(on_time, sym(conjunct2(conjunct2(e))));
+    HolTerm goal = ak(a, ft_same("x", "y", "z", "d"));
+
+    // in a front slot
+    string was_front = "front k /\\ TIME_QUIET " + FT_W + " p 0 0 e k b b c";
+    Thm? f = given(a, was_front);
+    string idle = "front k /\\ d = c";
+    Thm? same_c = conjunct2(given(a, idle));
+    // it goes on: nothing that matters has changed
+    Thm? still = eq_mp(sym(rewrite_with(thms(conjunct1(conjunct2(s)), conjunct2(conjunct2(s)), same_c, none), goal)),
+        disj1(f, ak(a, "~(front k) /\\ TIME_QUIET " + FT_W + " p 0 0 e k y b c")));
+    // it ends: the quiet run lets it go by
+    Thm? whole = conj(conjunct1(conjunct2(e)), conj(conjunct2(conjunct2(e)), conj(conjunct2(conjunct2(e)), same_c)));
+    string skipped = "front k /\\ x = next k /\\ z = b + len k /\\ z = b + len k /\\ d = c";
+    Thm? alone = folded(a, "TIME_ALONE", ft_run("TIME_ALONE", "k b b c", "x z z d"),
+        disj2(ak(a, "~(front k) /\\ " + ft_run("TIME_STEP", "k b b c", "x z z d")), given(a, skipped)));
+    alone = mp(disch(ak(a, skipped), alone), conj(conjunct1(f), whole));
+    Thm? next = ft_begins(g, ft_longer(g, "k b b c", "x z z d", conjunct2(f), alone), y_is_z);
+    Thm? in_front = disj_cases(moved, still, next);
+    string domain = "~(front k) /\\ own k t b c y d";
+    in_front = disj_cases(parts[3], in_front, contr(goal, mp(not_elim(conjunct1(given(a, domain))), conjunct1(f))));
+
+    // in a slot of a domain: the quiet run takes the same step
+    string was_own = "~(front k) /\\ TIME_QUIET " + FT_W + " p 0 0 e k t b c";
+    Thm? o = given(a, was_own);
+    Thm? same_step = folded(a, "TIME_ALONE", ft_run("TIME_ALONE", FT_FROM, FT_TO),
+        disj1(conj(conjunct1(o), given(a, step)), ak(a, "front k /\\ x = next k /\\ y = b + len k /\\ z = b + len k /\\ d = c")));
+    Thm? there = ft_longer(g, FT_FROM, FT_TO, conjunct2(o), same_step);
+    Thm? not_front = eq_mp(sym(rewrite_with(thms(conjunct1(conjunct2(s)), none, none, none), ak(a, "~(front x)"))), conjunct1(o));
+    Thm? goes_on = disj2(ak(a, "front x /\\ TIME_QUIET " + FT_W + " p 0 0 e x z z d"), conj(not_front, there));
+    Thm? at_z = eq_mp(rewrite_with(thms(y_is_z, none, none, none), ak(a, "TIME_QUIET " + FT_W + " p 0 0 e x y z d")), there);
+    Thm? in_own = disj_cases(moved, goes_on, ft_begins(g, at_z, y_is_z));
+
+    Thm? done = disj_cases(given(a, ft_same("k", "t", "b", "c")), in_front, in_own);
+    g.step = rule(a, FT_W + " p e " + FT_FROM + " " + FT_TO, texts(ft_same("k", "t", "b", "c"), step, "", ""), done);
+}
+
+void ft_kept(FrontProof g) {
+    AuthorityKernel a = g.a;
+    // A run of no steps is quiet.
+    string whole = "Q p 0 0 e /\\ (!" + FT_FROM + " " + FT_TO + ". Q " + FT_FROM + " /\\ " + ft_run("TIME_ALONE", FT_FROM, FT_TO) + " ==> Q " + FT_TO + ")";
+    Thm? here = folded(a, "TIME_QUIET", "TIME_QUIET " + FT_W + " p 0 0 e p 0 0 e", gen(ak(a, "Q"), disch(ak(a, whole), conjunct1(given(a, whole)))));
+    string quiet = "TIME_QUIET " + FT_W + " p 0 0 e p 0 0 e";
+    Thm? first = disj_cases(spec(ak(a, "front p"), excluded_middle()), disj1(conj(given(a, "front p"), here), ak(a, "~(front p) /\\ " + quiet)),
+        disj2(ak(a, "front p /\\ " + quiet), conj(given(a, "~(front p)"), here)));
+
+    string same = ft_same("k", "t", "b", "c");
+    string step = ft_run("TIME_STEP", FT_FROM, FT_TO);
+    Thm? both = given(a, "(" + same + ") /\\ " + step);
+    Thm? on = mp(mp(at(a, FT_W + " p e " + FT_FROM + " " + FT_TO, g.step), conjunct1(both)), conjunct2(both));
+    on = rule(a, FT_FROM + " " + FT_TO, texts("(" + same + ") /\\ " + step, "", "", ""), on);
+    string run = "TIME_RUN " + FT_W + " p 0 0 e " + FT_TO;
+    Thm? all = beta_all(spec(ak(a, "\\" + FT_FROM + ". " + same), unfolded(a, "TIME_RUN", run)));
+    g.kept = rule(a, FT_W + " p e " + FT_TO, texts(run, "", "", ""), mp(all, conj(first, on)));
+}

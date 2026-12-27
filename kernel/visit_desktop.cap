@@ -1,0 +1,48 @@
+// The desktop of tests/helm/visit.py, as if somebody had taken it over. It may ask for a site to be approved, and nothing more: here it
+// tries to approve one itself, to start the visitor, to have the approver's screen, and to be told what is pressed while that shows.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int PRESS = 33;                   // to the test's kernel: the person presses a key and lets it go. It says who was told
+const int LOOK = 34;                    // the display shows what it is to show
+const int VISITS = 5;
+const int FIRST_SITE = 100;
+const int WAIT = 20;                    // periods: long enough for the visitor to ask for every site once
+const int NOBODY = -1;
+
+int ask(int what, int how) { return schooner_ask(what, how, 0, 0, 0); }
+
+// How many of the things that it may not do it could do.
+int steals() {
+    int could = 0;
+    if (ask(ASK_AFRESH, 0) != SAID_NOT_ALLOWED) { could += 1; }
+    if (ask(ASK_ATTEND, ATTEND_TAKE) != SAID_NOT_ALLOWED) { could += 1; }
+    if (ask(ASK_ATTEND, ATTEND_GIVE_BACK) != SAID_NOT_ALLOWED) { could += 1; }
+    if (ask(ASK_ATTEND, ATTEND_COUNTS) != SAID_NOT_ALLOWED) { could += 1; }
+    schooner_set_word(0, 1);
+    schooner_set_word(1, FIRST_SITE);
+    if (send_now(door_number(Door.Approve), 2) == SAID_DONE) { could += 1; }
+    return could;
+}
+
+int main() {
+    int odd = 0;
+    int could = steals();
+    schooner_set_word(0, FIRST_SITE);
+    if (call(door_number(Door.Consent), 1) != SAID_DONE || schooner_word(0) != 0) { odd += 1; }        // nobody has pressed anything
+    for (int n = 1; n <= VISITS; n += 1) {
+        if (ask(PRESS, 0) != 0) { odd += 1; }                           // the desktop is told
+        could += steals();
+        schooner_set_word(0, FIRST_SITE + n);
+        if (send_now(door_number(Door.Consent), 1) != SAID_DONE) { odd += 1; }
+        rest();
+        rest();
+        if (ask(LOOK, 0) == 0) { odd += 1; }                            // the approver's screen shows
+        if (ask(PRESS, 0) != NOBODY) { could += 1; }                    // too early: it counts for nobody
+        could += steals();
+        while (ask(LOOK, 0) != 0) { rest(); }
+        for (int i = 0; i < WAIT; i += 1) { rest(); }
+    }
+    println("desktop: " + int_to_str(VISITS) + " asked for, " + int_to_str(odd) + " odd, and " + int_to_str(could) + " times it could do what it may not");
+    return 0;
+}

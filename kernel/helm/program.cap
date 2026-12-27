@@ -1,0 +1,396 @@
+// Schooner: from a program's image to a program in memory (RFC-schooner-robot.md, RB-2).
+//
+// `capstanc native --program` writes a program as Capstan source that the kernel imports, so the
+// programs are part of the kernel's own image, and nothing is loaded that was not built with it. This
+// file reads such an image, takes pages for it, and once space.cap has drawn where each part goes, puts
+// the code and data there with every address moved to match. A program cannot be loaded without a random
+// place, because the image holds no addresses, only offsets.
+import "machine.cap";
+import "space.cap";
+
+export struct ProgramImage {
+    string hex;                 // the words of the image, 16 digits each
+    int start;                  // byte offset in the code
+    int code;                   // bytes
+    int data;
+    int own_words;              // byte offset in the data of the words that the kernel shares with it
+    int places;                 // how many addresses it holds
+}
+
+export struct Loaded {
+    ProgramImage image;
+    int code_first;             // the pages of each part
+    int data_first;
+    int heap_first;
+    int stack_first;
+    int screen_first;
+    int window_first;
+    int end;                    // the page after its own, one after another. A window may lie elsewhere: see `Windows`
+    List<View> views;           // for the desktop: every other program's window
+    Room room;
+    List<int> words;            // of the image, as far as they were read, for a program that can start afresh
+}
+
+// A window that the desktop looks at: the badge of the program that draws it, and its pages.
+export struct View { int badge; int first; int pages; }
+
+// What the plan says of windows when the desktop is on another core than an app (kernel/helm/windows.cap, window_place): where the
+// window of each of this core's programs begins, or -1 if it lies behind the program's other pages, and what the desktop, if
+// it is here, sees of other cores' programs.
+export struct Windows { List<int> places; List<View> others; }
+
+export Windows windows_here(int programs) { return new Windows{places: new List<int>(programs, -1), others: new List<View>()}; }
+
+// What a program gets beside its code, its data and its stack, in pages. Only the kernel's image says so, for each
+// program: there is no default.
+// `chip` is of the flash chip's own pages, which are no memory: the program works the chip through them.
+// `card` is the page of the network card's registers. `keys` gives the fine clock, to a program that makes keys.
+// `sound` gives the pages that the sound chip plays, in the place of a screen's.
+// `window` is a picture that the program draws and the desktop reads; `badge` is what the desktop knows the program by, 0 if
+// it has no window. `looks` says that this program is that desktop.
+export struct Room { int heap; int screen; int chip; bool card; bool keys; bool again; bool sound; int window; int badge; bool looks; }
+
+// A room with memory alone.
+export Room plain_room(int heap) { return new Room{heap: heap, screen: 0, chip: 0, card: false, keys: false, again: false, sound: false, window: 0, badge: 0, looks: false}; }
+
+export const int SOUND_PAGES = 4;                   // of 512 words, each with two moments: 85 milliseconds
+
+// How many pages the program itself writes for a device to show or play.
+export int shown_pages(Room room) {
+    if (room.sound) { return SOUND_PAGES; }
+    return room.screen;
+}
+
+export const int PROGRAM_STACK_PAGES = 256;
+export const int PROGRAM_PARTS = 4;
+export const int PROGRAM_BUFFER_WORDS = 128;
+
+const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER", for x86-64
+const int IMAGE_MARK_ARM = 5999718634056929869;     // "SCHOOARM", for 64-bit ARM
+const int IMAGE_HEAD = 6;
+const int OWN_SCREEN = 32;                          // its screen's or its window's address and size in words; 0 if it has none
+const int OWN_CHIP = 48;                            // the same for the flash chip, in words of 32 bits
+const int OWN_CHIP_WORDS = 56;
+const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
+const int OWN_TEXT = 1088;
+const int OWN_CARD = 2112;                          // where the network card is, or 0
+const int OWN_VIEWS = 2120;                         // for each badge from 1 on, the address and size of that program's window, or 0
+export const int MOST_VIEWS = 16;
+const int OWN_BYTES = 2376;
+const int HEARD_WORDS = 4096;
+
+int digit(int ch) {
+    if (ch >= 'a') { return ch - 'a' + 10; }
+    return ch - '0';
+}
+
+// Word i of an image. The top digit has the sign.
+int image_word(string hex, int i) {
+    int v = digit(hex.at(16 * i));
+    if (v >= 8) { v -= 16; }
+    for (int k = 1; k < 16; k += 1) { v = v * 16 + digit(hex.at(16 * i + k)); }
+    return v;
+}
+
+int pages_for(int bytes) { return (bytes + SPACE_PAGE - 1) / SPACE_PAGE; }
+
+bool whole_words(int bytes) { return bytes > 0 && bytes <= SPACE_MAX_PART * SPACE_PAGE && bytes % 8 == 0; }
+
+// Read an image's first words, or none if they do not fit together.
+export ProgramImage? program_image(string hex) {
+    int mark = IMAGE_MARK;
+    if (machine_arm() != 0) { mark = IMAGE_MARK_ARM; }
+    if (hex.len() < 16 * IMAGE_HEAD || hex.len() % 16 != 0 || image_word(hex, 0) != mark) { return none; }
+    ProgramImage p = new ProgramImage{hex: hex, start: image_word(hex, 1), code: image_word(hex, 2), data: image_word(hex, 3), own_words: image_word(hex, 4), places: image_word(hex, 5)};
+    if (!whole_words(p.code) || !whole_words(p.data) || p.start < 0 || p.start >= p.code) { return none; }
+    if (p.own_words < 0 || p.own_words % 8 != 0 || p.own_words + OWN_BYTES > p.data) { return none; }
+    if (p.places < 0 || p.places > (p.code + p.data) / 8) { return none; }
+    if (hex.len() / 16 != IMAGE_HEAD + p.places + (p.code + p.data) / 8) { return none; }
+    return p;
+}
+
+// Take pages for a program, from page `next` on.
+export Loaded program_pages(ProgramImage p, Room room, int next, int window) {
+    int data_first = next + pages_for(p.code);
+    int heap_first = data_first + pages_for(p.data);
+    int stack_first = heap_first + room.heap;
+    int screen_first = stack_first + PROGRAM_STACK_PAGES;
+    int window_first = screen_first + room.screen;
+    int end = window_first + room.window;
+    if (window >= 0) {
+        end = window_first;
+        window_first = window;
+    }
+    if (room.sound) { screen_first = machine_sound() + 1; }     // the first is the kernel's
+    return new Loaded{
+        image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first, screen_first: screen_first,
+        window_first: window_first, end: end, views: new List<View>(), room: room, words: new List<int>()
+    };
+}
+
+export int program_end(Loaded l) { return l.end; }
+
+// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen, the pages
+// with sound, its window, the windows it looks at, the flash chip or the network card. Nothing else can be asked for here.
+export Image program_parts(Loaded l) {
+    List<Part> parts = new List<Part>();
+    parts.push(new Part{use: Use.Code, first: l.code_first, pages: l.data_first - l.code_first});
+    parts.push(new Part{use: Use.Data, first: l.data_first, pages: l.heap_first - l.data_first});
+    parts.push(new Part{use: Use.Data, first: l.heap_first, pages: l.room.heap});
+    parts.push(new Part{use: Use.Data, first: l.stack_first, pages: PROGRAM_STACK_PAGES});
+    if (shown_pages(l.room) > 0) { parts.push(new Part{use: Use.Data, first: l.screen_first, pages: shown_pages(l.room)}); }
+    if (l.room.window > 0) { parts.push(new Part{use: Use.Window, first: l.window_first, pages: l.room.window}); }
+    for (int i = 0; i < l.views.len(); i += 1) { parts.push(new Part{use: Use.View, first: l.views[i].first, pages: l.views[i].pages}); }
+    if (l.room.chip > 0) { parts.push(new Part{use: Use.Registers, first: chip_page(l.room.chip), pages: l.room.chip}); }
+    if (l.room.card) { parts.push(new Part{use: Use.Registers, first: machine_card(), pages: 1}); }
+    return new Image{parts: parts};
+}
+
+// Leave nothing for the sound chip to go on playing.
+export void hush(Loaded l) { if (l.room.sound) { for (int i = 0; i < SOUND_PAGES; i += 1) { machine_clear(l.screen_first + i); } } }
+
+// How far a program's pages are filled for a start. It happens in small steps, so that a program that starts afresh takes its own time
+// for it and nobody else's: `fill_step` does one, and only when it says so are the registers there and may the program run.
+export struct Filling {
+    Loaded loaded;
+    List<int> places;           // the address pages that its map gives its parts
+    int part;                   // which part of the work is next, FILL_CLEAR to FILL_DONE
+    int next;                   // and how much of it is done
+    List<int> registers;        // at the start of the program
+}
+
+const int FILL_CLEAR = 0;       // wipe every page, whatever will be written there
+const int FILL_WRITE = 1;       // the code and the data
+const int FILL_MOVE = 2;        // the addresses in them
+const int FILL_OWN = 3;         // what only the kernel knows
+const int FILL_DONE = 4;
+const int FILL_WRONG = 5;       // the image names a place that it does not have
+
+export Filling new_filling(Loaded l, List<int> places) { return new Filling{loaded: l, places: places, part: FILL_CLEAR, next: 0, registers: new List<int>()}; }
+
+export bool is_filled(Filling f) { return f.part == FILL_DONE; }
+
+export bool is_wrong(Filling f) { return f.part == FILL_WRONG; }
+
+// Word i of an image after its head. One that can start afresh is read from its digits once and kept.
+int kept_word(Loaded l, int i) {
+    if (i < l.words.len()) { return l.words[i]; }
+    int word = image_word(l.image.hex, IMAGE_HEAD + i);
+    if (l.room.again && i == l.words.len()) { l.words.push(word); }
+    return word;
+}
+
+void next_part(Filling f) {
+    f.part += 1;
+    f.next = 0;
+}
+
+// Wipe the next page.
+void clear_step(Filling f) {
+    Loaded l = f.loaded;
+    int own = l.stack_first + PROGRAM_STACK_PAGES - l.code_first;
+    if (f.next < own) { machine_clear(l.code_first + f.next); }
+    else if (f.next < own + shown_pages(l.room)) { machine_clear(l.screen_first + f.next - own); }
+    else if (f.next < own + shown_pages(l.room) + l.room.window) { machine_clear(l.window_first + f.next - own - shown_pages(l.room)); }
+    else {
+        next_part(f);
+        return;
+    }
+    f.next += 1;
+}
+
+// Write the next word of the code or the data.
+void write_step(Filling f) {
+    Loaded l = f.loaded;
+    int code = l.image.code / 8;
+    if (f.next >= code + l.image.data / 8) {
+        next_part(f);
+        return;
+    }
+    int word = kept_word(l, l.image.places + f.next);
+    if (f.next < code) { machine_write(l.code_first + f.next / MACHINE_PAGE_WORDS, f.next % MACHINE_PAGE_WORDS, word); }
+    else { machine_write(l.data_first + (f.next - code) / MACHINE_PAGE_WORDS, (f.next - code) % MACHINE_PAGE_WORDS, word); }
+    f.next += 1;
+}
+
+// Change byte `at` of the pages from `first` on, and return what it was.
+int put_byte(int first, int at, int value) {
+    int page = first + at / SPACE_PAGE;
+    int w = at % SPACE_PAGE / 8;
+    int shift = 8 * (at % 8);
+    int word = machine_read(page, w);
+    machine_write(page, w, (word & ~wrapping_shl(255, shift)) | wrapping_shl(value, shift));
+    return (word >>> shift) & 255;
+}
+
+// Add to the 8-byte number at byte `at`, which holds an offset: less than the size of a part.
+void move_place(int first, int at, int by) {
+    int carry = 0;
+    for (int i = 0; i < 8; i += 1) {
+        int more = ((by >>> (8 * i)) & 255) + carry;
+        int was = 0;
+        if (i < 4) { was = put_byte(first, at + i, 0); }
+        put_byte(first, at + i, (was + more) & 255);
+        carry = (was + more) / 256;
+    }
+}
+
+// Move the next address.
+void move_step(Filling f) {
+    Loaded l = f.loaded;
+    if (f.next >= l.image.places) {
+        next_part(f);
+        return;
+    }
+    int place = kept_word(l, f.next);
+    int by = f.places[0] * SPACE_PAGE;
+    if ((place & 1) != 0) { by = f.places[1] * SPACE_PAGE; }
+    int at = place / 4;
+    int first = l.code_first;
+    int bytes = l.image.code;
+    if ((place & 2) != 0) {
+        first = l.data_first;
+        bytes = l.image.data;
+    }
+    if (place < 0 || at + 8 > bytes) {
+        f.part = FILL_WRONG;
+        return;
+    }
+    move_place(first, at, by);
+    f.next += 1;
+}
+
+// Tell the program where its devices are, and say what its registers hold at the start.
+void own_step(Filling f) {
+    Loaded l = f.loaded;
+    List<int> places = f.places;
+    if (shown_pages(l.room) > 0) {
+        tell_pages(l, OWN_SCREEN, places[PROGRAM_PARTS], shown_pages(l.room));
+    }
+    // A program that draws a window shows it as another shows its screen.
+    if (l.room.window > 0) { tell_pages(l, OWN_SCREEN, places[PROGRAM_PARTS], l.room.window); }
+    for (int i = 0; i < l.views.len(); i += 1) {
+        View v = l.views[i];
+        tell_pages(l, OWN_VIEWS + 16 * (v.badge - 1), places[views_from(l) + i], v.pages);
+    }
+    if (l.room.chip > 0) {
+        machine_write(own_page(l, OWN_CHIP), own_word(l, OWN_CHIP), places[places.len() - 1] * SPACE_PAGE);
+        machine_write(own_page(l, OWN_CHIP_WORDS), own_word(l, OWN_CHIP_WORDS), l.room.chip * MACHINE_PAGE_WORDS * 2);
+    }
+    if (l.room.card) { machine_write(own_page(l, OWN_CARD), own_word(l, OWN_CARD), places[places.len() - 1] * SPACE_PAGE); }
+    List<int> registers = new List<int>(REG_COUNT, 0);
+    registers[REG_RIP] = places[0] * SPACE_PAGE + l.image.start;
+    registers[REG_DATA] = places[1] * SPACE_PAGE;
+    registers[REG_R8] = places[2] * SPACE_PAGE;
+    registers[REG_R9] = (places[2] + l.room.heap) * SPACE_PAGE;
+    registers[REG_R10] = PROGRAM_STACK_PAGES * SPACE_PAGE;
+    // three words above it are zero: no arguments and no environment
+    registers[REG_RSP] = (places[3] + PROGRAM_STACK_PAGES) * SPACE_PAGE - 32;
+    f.registers = registers;
+    next_part(f);
+}
+
+// One small step of filling a program's pages: some microseconds.
+export void fill_step(Filling f) {
+    if (f.part == FILL_CLEAR) { clear_step(f); }
+    else if (f.part == FILL_WRITE) { write_step(f); }
+    else if (f.part == FILL_MOVE) { move_step(f); }
+    else if (f.part == FILL_OWN) { own_step(f); }
+}
+
+// Which of its parts is the first window that a program looks at. None that does has a window of its own.
+int views_from(Loaded l) {
+    if (shown_pages(l.room) > 0) { return PROGRAM_PARTS + 1; }
+    return PROGRAM_PARTS;
+}
+
+// Tell a program, at `at` of its own words, where pages of picture are for it and how many words they have.
+void tell_pages(Loaded l, int at, int place, int pages) {
+    machine_write(own_page(l, at), own_word(l, at), place * SPACE_PAGE);
+    machine_write(own_page(l, at + 8), own_word(l, at + 8), pages * MACHINE_PAGE_WORDS);
+}
+
+// ---- the words a program shares with the kernel ----
+
+int own_page(Loaded l, int at) { return l.data_first + (l.image.own_words + at) / SPACE_PAGE; }
+
+int own_word(Loaded l, int at) { return (l.image.own_words + at) % SPACE_PAGE / 8; }
+
+// Word i of the program's message buffer. The kernel finds it by itself: no program says where it is.
+export int message_word(Loaded l, int i) {
+    if (i < 0 || i >= PROGRAM_BUFFER_WORDS) { return 0; }
+    return machine_read(own_page(l, OWN_MESSAGE + 8 * i), own_word(l, OWN_MESSAGE + 8 * i));
+}
+
+export void set_message_word(Loaded l, int i, int value) {
+    if (i >= 0 && i < PROGRAM_BUFFER_WORDS) { machine_write(own_page(l, OWN_MESSAGE + 8 * i), own_word(l, OWN_MESSAGE + 8 * i), value); }
+}
+
+// The first `bytes` bytes of the text buffer, with nothing in them that could steer a terminal.
+export string program_text(Loaded l, int bytes) {
+    List<int> words = new List<int>();
+    for (int i = 0; i < words_of(bytes); i += 1) { words.push(text_word(l, i)); }
+    return harmless(words, 0, bytes);
+}
+
+int words_of(int bytes) {
+    if (bytes < 0) { return 0; }
+    if (bytes > 8 * PROGRAM_BUFFER_WORDS) { return PROGRAM_BUFFER_WORDS; }
+    return (bytes + 7) / 8;
+}
+
+int text_word(Loaded l, int i) { return machine_read(own_page(l, OWN_TEXT + 8 * i), own_word(l, OWN_TEXT + 8 * i)); }
+
+string harmless(List<int> words, int from, int bytes) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < bytes && i < 8 * PROGRAM_BUFFER_WORDS; i += 1) {
+        int ch = (words[from + i / 8] >>> (8 * (i % 8))) & 255;
+        if (ch != 10 && (ch < 32 || ch > 126)) { ch = '?'; }
+        out.push(char_str(ch));
+    }
+    return join(out, "");
+}
+
+// What programs printed, kept to be shown later: the serial port is too slow to wait for. The room is taken at the
+// start, so that listening takes no memory and next to no time. What does not fit is lost.
+export struct Heard { List<int> kept; int taken; int lost; }
+
+export Heard new_heard() { return new Heard{kept: new List<int>(HEARD_WORDS, 0), taken: 0, lost: 0}; }
+
+// Program `who` prints the first `bytes` bytes of its text buffer.
+export void hear(Heard h, int who, Loaded l, int bytes) {
+    int count = words_of(bytes);
+    if (h.taken + 2 + count > HEARD_WORDS) {
+        h.lost += 1;
+        return;
+    }
+    h.kept[h.taken] = who;
+    h.kept[h.taken + 1] = bytes;
+    for (int i = 0; i < count; i += 1) { h.kept[h.taken + 2 + i] = text_word(l, i); }
+    h.taken += 2 + count;
+}
+
+// Print all of it, each line under the name of its program.
+export void say_heard(Heard h, string name) {
+    int at = 0;
+    while (at < h.taken) {
+        say(name + int_to_str(h.kept[at]), harmless(h.kept, at + 2, h.kept[at + 1]));
+        at += 2 + words_of(h.kept[at + 1]);
+    }
+    if (h.lost > 0) { println(name + "s printed " + int_to_str(h.lost) + " times more"); }
+}
+
+// What a program prints, each line under its name, so that none can pass for the kernel's.
+export void say(string name, string text) {
+    int from = 0;
+    for (int i = 0; i <= text.len(); i += 1) {
+        if (i < text.len() && text.at(i) != 10) { continue; }
+        if (i > from) { println(name + " says " + text.slice(from, i)); }
+        from = i + 1;
+    }
+}
+
+// Fill the text buffer with chance.
+export void give_chance(Loaded l) {
+    for (int i = 0; i < PROGRAM_BUFFER_WORDS; i += 1) { machine_write(own_page(l, OWN_TEXT + 8 * i), own_word(l, OWN_TEXT + 8 * i), machine_random()); }
+}
