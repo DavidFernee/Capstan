@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; TOP=$PWD; N=research/keel-athletes; mkdir -p "$N/bui
 . "$N/sources.sh"
 . research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 bad=0
-make_ checks $(calm $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png pace gait sports holding ready three borne girths swung")))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(calm $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png")))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(bare $(without "likeness outline tape girths touch scenes feeling anyone borne moments ready veins")) $N/lib/plain_arms.cap "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -82,7 +82,7 @@ make_ carried $(bare $(leaving "veins girths swung" $DRESSED)) $N/lib/plain_arms
 make_ borne_fit $(blind $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins"))) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
-make_ sheet $STILLS $BYSPORT $EASEL "$N/programs/sheet.cap"
+make_ sheet $(calm $DRESSED) $BYSPORT $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ layered $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes moments veins likeness borne tape girths swung")) $N/lib/plain_arms.cap $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
@@ -90,8 +90,8 @@ make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $STILLS "$N/programs/glance.cap"
 make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
-make_ people $STILLS "$N/programs/people.cap"
-make_ play $STILLS "$N/programs/play.cap"
+make_ people $DRESSED "$N/programs/people.cap"
+make_ play $DRESSED "$N/programs/play.cap"
 if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.cap; then echo "FAIL: lib/points.cap has the lines above, which research/keel-k7/lib/core/mesh.cap has not"; bad=1; fi
 make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/carry.cap $N/lib/oval.cap "$N/football/match/figure.cap"

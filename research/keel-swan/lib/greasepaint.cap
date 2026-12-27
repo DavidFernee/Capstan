@@ -1,0 +1,43 @@
+// Keel swan: greasepaint. A dancer's face as she paints it for the stage, so that it can be read from the back of the stalls.
+//
+//   painted_face(face,sculptor);                    lids, cheeks, lips: on the finished, settled skin of the head
+//   Carved l=false_lashes(sculptor,seed);      a strip along each upper lid, to be settled as her own lashes are
+//
+// The shared face (keel-athletes, keel-visage) is nobody in make-up. What is here goes on top of it and changes nothing underneath: a line along the upper lashes that
+// runs out past the corner, a softer one below, shade in the fold of the lid, a little warmth under the cheekbones, and lips in a rose red. Its strengths are ours, by eye.
+//
+// A corner of the head carries three numbers: how flushed, how much lip, how much hair darkens it. The last of them past PAINT_FROM is black paint, which lib/limelight lays on.
+export const int PAINT_FROM=1000;
+int share_in_(int v,int lo,int hi){return m_clamp((v-lo)*1024/m_max(hi-lo,1),0,1024);}
+// 1024 within `half` of nothing, and away to nothing over `soft` more.
+int round_line_(int v,int half,int soft_){return 1024-share_in_(m_abs(v),half,half+soft_);}
+export void painted_face(Carved f,Sculptor s){
+    At_ h=s.f;int u=s.u;Face_ face=s.face;
+    for(int i=0;i<f.pos.len();i+=3){P3 near_=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int hair_=f.grain[i+2];
+        // Pencil under the brows, and a darkened hairline, or bare skin glints between the hairs under strong lamps.
+        if(near_.y>12*u&&hair_>60){f.grain[i+2]=m_min(hair_*17/10,1000);}if(near_.z<20*u||near_.y<-100*u||near_.y>50*u){continue;}
+        P3 q=h.back(taken_back_(s,p3(f.pos[i],f.pos[i+1],f.pos[i+2])));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u+FORE;int sd=1;if(x<0){sd=-1;}
+        Lids e=lids_of(face,sd);int t=(x-e.mid)*sd*100/e.half;                                    // across the eye, -100 at the nose to 100 at the outer corner
+        int black=0;int shade=0;
+        if(z>560&&t> -150&&t<210){int in_=m_clamp(t,-100,100);int open=lid_open_(in_);int mid=lid_line_(e,in_);int top=mid+e.up*open/100;int low=mid-e.down*open/100;
+            // Above: thin at the nose, thickest past the middle, and out past the corner, rising.
+            int thick=3+share_in_(t,-90,60)*8/1024;int rise=m_max(t-88,0)*55/100;int over=y-(top+rise);int ends=m_min(share_in_(t,-104,-70),1024-share_in_(t,106,130));
+            if(over> -14){black=((1024-share_in_(over,thick,thick+6))*ends)>>10;}
+            if(t>92&&over<= -4){black=(black*(1024-share_in_(-over,4,11)))>>10;}
+            // Below, from the middle outwards, soft.
+            int under=low-y;if(under> -8&&under<30){int w=(((1024-share_in_(under,3,13))*m_min(share_in_(t,-40,50),1024-share_in_(t,96,120)))>>10)*300/1024;black=m_max(black,w);}
+            // The lid itself, and the fold over it.
+            int up=y-top;if(up>0){int fold=(round_line_(up-62,16,34)*m_min(share_in_(t,-90,10),1024-share_in_(t,100,150)))>>10;shade=fold*430/1024;int lid=((1024-share_in_(up,46,70))*m_min(share_in_(t,-10,90),1024-share_in_(t,100,140)))>>10;shade=m_max(shade,lid*330/1024);}}
+        // Warmth from under the cheekbone up towards the ear.
+        int out_=m_abs(x);if(out_>220&&y<20&&y> -620){int line=-330+(out_-300)*45/100;int w=(round_line_(y-line,40,170)*m_min(share_in_(out_,230,420),1024-share_in_(out_,640,760)))>>10;f.grain[i]=f.grain[i]+w*150/1024;}
+        if(f.grain[i+1]>300){f.grain[i+1]=m_min(1000,f.grain[i+1]*13/10);}
+        int dark=m_max(f.grain[i+2],shade);if(black>60){dark=PAINT_FROM+black*900/1024;}f.grain[i+2]=dark;}
+}
+int strays_(int seed,int k,int size){return (dice(k*13+5,seed)-512)*size/512;}
+// A strip of lashes: thicker and longer than her own, fanned out, longest towards the outer corner.
+export Carved false_lashes(Sculptor s,int seed){
+    Carved f=carved();int part=f.part(OF_HAIR,0x0E0B0A,seed);int u=s.u;
+    for(int sd=-1;sd<=1;sd+=2){Lids li=lids_of(s.face,sd);for(int k=0;k<60;k+=1){int t=-78+k*176/59+strays_(seed+k*9+sd,1,2);int in_=m_min(t,97);int y=lid_line_(li,in_)+li.up*lid_open_(in_)/100;int z=li.mid*sd+li.half*in_/100;int off=z-s.face.eye_z();int ahead=s.face.eye_f()+whole_root_(m_max(134*134-off*off-y*y,0));
+        P3 p=s.at_spot(spot(-ahead,y,z*sd));int out_=(t+15)*330*sd+strays_(seed+k*9+sd,2,4500);int long_=44+share_in_(t,-70,85)*40/1024+strays_(seed+k*9+sd,3,14);P3 w1=s.way_(spot(-60000,-2000+strays_(seed+k*9+sd,4,5000),out_));P3 w2=s.way_(spot(-22000,60000,out_*5/4));List<P3> l=new List<P3>();l.push(p);int step=long_*u/40;
+        for(int q=0;q<4;q+=1){l.push(along_by(l[q],one_long(partly_to(w1,w2,q*300)),step));}ribbon_(f,part,l,s.f.y,u*20/100,420,0);}}
+    size_up(f);return f;}

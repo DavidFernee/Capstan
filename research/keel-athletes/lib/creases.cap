@@ -1,0 +1,68 @@
+// Keel athletes: creases. The small folds of close-fitting knit at a joint, which come as it bends and go as it straightens.
+//
+//   creases_on(piece,b,rest,seed);         once, for a piece of close cloth that is carried by bones (lib/borne): leotard, tights, leggings, a close top
+//   List<int> by=giving(b,rest,now);       how much there is of everything that gives at this moment, creases last; `given_way` does the rest
+//
+// `moving_person` does the first for whatever lies on the skin all over, so nobody has to ask.
+//
+// WHY THERE ARE ANY. Knit that fits close is worn stretched, by a fifth or so. Where a joint closes, the cloth inside it has less far to go. At first it only stretches less; past that it has too much
+// length, and since it cannot go in, it stands out in folds across the limb. So there is nothing to be seen of them in the first thirty degrees of a knee, and then they come quickly. They are nearest
+// together at the two ends of the joint's axis, where the cloth hardly shortens, and spread like a fan between. Outside the joint it is drawn tight and has none.
+// How far apart they are, how high, and how soon they come are set by eye against photographs of dancers; there is no measurement behind them.
+//
+// Each is one shape: how far every corner it moves goes, and how the way out of the cloth there turns, at its fullest. One number, 0 to 1024, says how much of it there is. A page that draws
+// people live can carry the shapes and be sent the numbers.
+export const int CREASE_HIP=0;export const int CREASE_SEAT=2;export const int CREASE_KNEE=4;export const int CREASE_ELBOW=6;export const int CREASE_ARMPIT=8;export const int CREASE_ANKLE=10;      // the left one first
+export const int CREASE_WAIST=12;export const int CREASES_=16;                                  // bent forward, back, to the left and to the right
+// o: where it is; y: along the limb, z: the way the inside of the joint faces; long_: how far along it reaches, wide: how far from the limb's middle cloth still belongs to it, apart: from one fold to the next, 1/32 mm; high: 1/512 mm.
+struct Crease_ { P3 o;P3 y;P3 z;int long_;int wide;int apart;int high; }
+Crease_ crease_(P3 o,P3 y,P3 z,int per,int long_,int wide,int apart,int tenths){int t=dot_(z,y);z=one_long(p3(z.x-((y.x*t)>>20),z.y-((y.y*t)>>20),z.z-((y.z*t)>>20)));return new Crease_{o:o,y:y,z:z,long_:long_*per,wide:wide*per,apart:apart*per,high:tenths*per*16/10};}
+P3 crease_way_(P3 a,P3 b,int k){return one_long(p3(a.x+b.x*k/100,a.y+b.y*k/100,a.z+b.z*k/100));}
+P3 crease_back_(P3 a){return p3(-a.x,-a.y,-a.z);}
+Crease_ crease_at_(Rig r,int t,int per){int i=t%2;int s=1-2*i;At_ p=r.pelvis;At_ h=r.thigh[i];At_ k=r.shin[i];At_ u=r.upper[i];At_ e=r.fore[i];At_ f=r.foot[i];At_ w=r.waist;
+    if(t<CREASE_SEAT){return crease_(h.put(0,-12*per,0),crease_way_(h.y,p.x,-s*45),p.z,per,110,140,34,64);}          // in the groin, down and in from the hip bone
+    if(t<CREASE_KNEE){return crease_(h.put(0,-62*per,0),h.y,crease_back_(p.z),per,60,120,27,36);}
+    if(t<CREASE_ELBOW){return crease_(k.o,crease_way_(h.y,k.y,100),crease_back_(h.z),per,95,100,24,46);}
+    if(t<CREASE_ARMPIT){return crease_(e.o,crease_way_(u.y,e.y,100),u.z,per,72,80,20,38);}
+    if(t<CREASE_ANKLE){return crease_(u.put(-s*30*per,-52*per,0),crease_way_(u.y,r.chest.x,s*70),crease_back_(crease_way_(r.chest.x,u.y,s*60)),per,50,110,22,28);}
+    if(t<CREASE_WAIST){return crease_(f.put(0,12*per,0),k.y,f.z,per,34,80,9,13);}
+    int way=t-CREASE_WAIST;P3 z=w.z;if(way==1){z=crease_back_(w.z);}if(way==2){z=w.x;}if(way==3){z=crease_back_(w.x);}int up=10;if(way==1){up=-6;}return crease_(w.put(0,up*per,0),w.y,z,per,70,220,34,40);}
+// How much of each there is, from the bones as they are now, 1/1024: none in the pose that the cloth was made in, was, whatever the joints do there.
+export void creasing(List<int> l,Rig was,Rig r){List<int> a=crease_now_(was);List<int> b=crease_now_(r);for(int t=0;t<CREASES_;t+=1){l.push(m_max(b[t]-a[t],0));}}
+List<int> crease_now_(Rig r){List<int> l=new List<int>();At_ p=r.pelvis;for(int t=0;t<CREASES_;t+=1){int i=t%2;int n=0;P3 down=crease_back_(r.thigh[i].y);int fold=WHOLE-dot_(r.thigh[i].y,r.shin[i].y);
+        if(t<CREASE_SEAT){int c=WHOLE+dot_(down,p.y);if(dot_(down,p.z)>0){n=gently_(c,WHOLE*5/100,WHOLE*55/100);}}
+        else if(t<CREASE_KNEE){int back=-dot_(down,p.z);n=gently_(back,WHOLE*10/100,WHOLE*60/100);}
+        else if(t<CREASE_ELBOW){n=gently_(fold,WHOLE*10/100,WHOLE*80/100);}
+        else if(t<CREASE_ARMPIT){n=gently_(WHOLE-dot_(r.upper[i].y,r.fore[i].y),WHOLE*10/100,WHOLE*80/100);}
+        else if(t<CREASE_ANKLE){n=gently_(dot_(r.upper[i].y,r.chest.y),WHOLE*45/100,WHOLE*97/100);}
+        else if(t<CREASE_WAIST){n=gently_(dot_(r.foot[i].z,r.shin[i].y),-WHOLE*8/100,WHOLE*38/100);}
+        else{int way=t-CREASE_WAIST;int lean=dot_(r.chest.y,p.z);if(way==1){lean=-lean;}if(way==2){lean=dot_(r.chest.y,p.x);}if(way==3){lean=-dot_(r.chest.y,p.x);}n=gently_(lean,WHOLE*12/100,WHOLE*62/100);}
+        l.push(n);}
+    return l;}
+// How far out a corner goes at the fullest of one, 1/512 mm. No fold is like the next, nor one side like the other.
+int crease_height_(Crease_ c,int x,int y,int z,int nx,int ny,int nz,int seed){x-=c.o.x;y-=c.o.y;z-=c.o.z;int along=(x*c.y.x+y*c.y.y+z*c.y.z)>>20;int far=c.long_*5/4;if(along>far||along< -far){return 0;}int off=x*x+y*y+z*z-along*along;if(off>c.wide*c.wide){return 0;}
+    int facing=(nx*c.z.x+ny*c.z.y+nz*c.z.z)>>20;if(facing< -7000){return 0;}int g=gently_(facing,-7000,5000);P3 q=across_both(c.y,c.z);int side=(x*q.x+y*q.y+z*q.z)>>20;
+    // wandering a little across the limb, and spread like a fan
+    int turn=side*WHOLE_TURN/(170*PER_MM);int wander=((turn_sine_((turn+seed*911)&65535)+turn_sine_((turn*23/10+seed*2711)&65535)/2)*c.apart/4)>>20;int s=(along+wander)*1024/(560+m_max(facing,0)*560/16384)+c.apart*64;int fold=s/c.apart;int u=s-fold*c.apart;
+    // rounded above and sharp between
+    int mid=(dice(seed*37+9,fold+400)-512)*c.wide/1100;int from_=c.wide*(500+dice(seed*37+11,fold+500)/2)/1024;int ends=1024-gently_(m_abs(side-mid),from_*4/10,from_);int up=(m_abs(turn_sine_((u*32768/c.apart)&65535))>>10)*1664/1024;int own=300+((dice(seed*37+5,fold+300)*724)>>10);int reach=1024-gently_(m_abs(along),c.long_*3/10,far*(700+((dice(seed+91,fold+77)*324)>>10))/1024);return ((c.high*up/1664)*own/1024)*reach/1024*g/1024*ends/1024;}
+// A corner's way out, from the triangles about it, on the side it already was: `mould` winds its triangles the other way about.
+List<int> crease_slopes_(List<int> p,List<int> tri,List<int> out){List<int> l=new List<int>(p.len(),0);for(int t=0;t<tri.len();t+=3){int a=tri[t]*3;int b=tri[t+1]*3;int c=tri[t+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[c]-p[a];int vy=p[c+1]-p[a+1];int vz=p[c+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int k=0;k<3;k+=1){int v=tri[t+k]*3;l[v]=l[v]+x;l[v+1]=l[v+1]+y;l[v+2]=l[v+2]+z;}}
+    for(int v=0;v<l.len();v+=3){int r=whole_root_(l[v]*l[v]+l[v+1]*l[v+1]+l[v+2]*l[v+2]);if(l[v]*out[v]+l[v+1]*out[v+1]+l[v+2]*out[v+2]<0){r=-r;}if(r==0){l[v]=out[v];l[v+1]=out[v+1];l[v+2]=out[v+2];continue;}l[v]=l[v]*16384/r;l[v+1]=l[v+1]*16384/r;l[v+2]=l[v+2]*16384/r;}return l;}
+// The shapes, one list for each: seven numbers for each corner it moves, as lib/borne keeps what gives: where the corner is in f.pos, how far it goes, 1/512 mm, and how its way out changes, 1/16384.
+export List<List<int>> creases_of(Carved f,Physique b,Rig r,int seed){int per=PER_MM*(b.tall*1000/1750)/1000;List<List<int>> all_=new List<List<int>>();List<int> fine=new List<int>(f.pos.len(),0);for(int i=0;i<fine.len();i+=1){fine[i]=f.pos[i]*16;}List<int> was=crease_slopes_(fine,f.tri,f.nor);
+    for(int t=0;t<CREASES_;t+=1){Crease_ c=crease_at_(r,t,per);List<int> out=new List<int>();bool any=false;List<int> now=new List<int>();for(int i=0;i<f.pos.len();i+=3){int h=crease_height_(c,f.pos[i],f.pos[i+1],f.pos[i+2],was[i],was[i+1],was[i+2],seed*31+t);if(h!=0){any=true;}for(int k=0;k<3;k+=1){int d=was[i+k]*h/16384;out.push(d);now.push(fine[i+k]+d);}}
+        List<int> g=new List<int>();if(any){List<int> is_=crease_slopes_(now,f.tri,f.nor);for(int i=0;i<f.pos.len();i+=3){int dx=is_[i]-was[i];int dy=is_[i+1]-was[i+1];int dz=is_[i+2]-was[i+2];if(out[i]==0&&out[i+1]==0&&out[i+2]==0&&m_abs(dx)+m_abs(dy)+m_abs(dz)<64){continue;}g.push(i);for(int k=0;k<3;k+=1){g.push(out[i+k]);}g.push(dx);g.push(dy);g.push(dz);}}all_.push(g);}
+    return all_;}
+// Knit worn close goes straight over a hollow instead of into it: the navel, the groove of the spine, between the breasts and the buttocks, behind the knee. Every corner goes to the middle of its
+// neighbours, but only outward, `times` over; the edges stay where they were cut. Slopes are taken again after it.
+export void bridged(Carved f,int times){int n=f.pos.len();List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n/3,0);List<int> round_=new List<int>(n/3,0);List<int> fine=new List<int>(n,0);for(int i=0;i<n;i+=1){fine[i]=f.pos[i]*16;}for(int t=0;t<f.tri.len();t+=3){for(int k=0;k<3;k+=1){int a=f.tri[t+k];many[a]=many[a]+2;round_[a]=round_[a]+f.tri[t+(k+1)%3]-f.tri[t+(k+2)%3];}}
+    for(int again=0;again<times;again+=1){for(int i=0;i<n;i+=1){sum[i]=0;}for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;for(int k=0;k<3;k+=1){int x=fine[a+k];int y=fine[b+k];int z=fine[c+k];sum[a+k]=sum[a+k]+y+z;sum[b+k]=sum[b+k]+x+z;sum[c+k]=sum[c+k]+x+y;}}
+        for(int i=0;i<n;i+=3){int m=many[i/3];if(m==0||round_[i/3]!=0){continue;}int out=0;for(int k=0;k<3;k+=1){out+=(sum[i+k]/m-fine[i+k])*f.nor[i+k];}out=out>>14;if(out<=0){continue;}for(int k=0;k<3;k+=1){fine[i+k]=fine[i+k]+((f.nor[i+k]*out)>>14);}}}
+    List<int> is_=crease_slopes_(fine,f.tri,f.nor);for(int i=0;i<n;i+=1){f.pos[i]=(fine[i]+8)>>4;f.nor[i]=is_[i];}size_up(f);}
+// Whether a piece of cloth lies on the skin all over, no more than 4 mm off it: q is the body it is worn on.
+export bool fits_close(Clay q,Carved f){int n=f.pos.len()/3;int off=0;int all_=0;for(int k=0;k<n;k+=m_max(n/400,1)){int x=f.pos[k*3];int y=f.pos[k*3+1];int z=f.pos[k*3+2];q.choose(x,y,z,40*PER_MM);all_+=1;if(q.look(x,y,z)>4*PER_MM*FINE_){off+=1;}}return all_>0&&off*10<all_;}
+bool about_(Carved f,Carved g){P3 a=p3((g.lo.x+g.hi.x)/2,(g.lo.y+g.hi.y)/2,(g.lo.z+g.hi.z)/2);return a.x>f.lo.x&&a.x<f.hi.x&&a.y>f.lo.y&&a.y<f.hi.y&&a.z>f.lo.z&&a.z<f.hi.z;}
+// Which of what somebody wears takes creases: what fits close and has nothing loose over it, under which nobody would see them.
+export List<int> creasing_pieces(Clay q,List<Carved> l){List<int> close=new List<int>();List<int> loose=new List<int>();for(int i=0;i<l.len();i+=1){if(l[i].parts.len()==0||l[i].parts[0].matter!=OF_CLOTH){continue;}if(fits_close(q,l[i])){close.push(i);}else{loose.push(i);}}
+    List<int> o=new List<int>();for(int i=0;i<close.len();i+=1){bool hidden=false;for(int k=0;k<loose.len();k+=1){if(about_(l[loose[k]],l[close[i]])){hidden=true;}}if(!hidden){o.push(close[i]);}}return o;}
