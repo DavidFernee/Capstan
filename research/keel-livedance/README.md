@@ -57,7 +57,9 @@ She is an invented adult and nobody's likeness. She wears a close top and shorts
   The dance keeps its own clock and leans toward the music's, which moves in steps of about 23 ms.
 - **Feet and eyes.** The front of a foot has two bones for its arch and four for its toes, each going some of the way, and the toes follow the arch (keel-studio's `lib/sole`). With the arch bent 22 degrees and the toes 61, every corner of a slipper is within 0.6 mm of Capstan's own,
   and all through the class the first dancer's sole stays within 0.1 mm of the floor it stands on. The eyes are two bones that turn with the gaze.
+- **Cloth.** Leotards and tights show their knit, the streaks of uneven yarn and their bound and stitched edges, each only as far off as it could be seen. The four knits of keel-wardrobe's `lib/stretch` are drawn too, with their hems, waistbands and seams;
+  nobody in the class wears them yet, and they have been tried only on the first dancer's leotard.
 - **Speed** (27 December 2026, a MacBook, before the last round of speed work). 23.8 ms a picture at 1920 x 1080, 42 a second, 16.6 ms of it for the picture itself.
   Since then the mirror is drawn only where the glass is seen, far-off people have fewer and broader hairs, and each picture works out every other window. How much that saves is not measured yet.
 - **What is wrong.** The first dancer's working leg jumps between 25.2 and 25.6 seconds, and again at 26.4, in keel-studio's own movement. The shared hand tears a little at the base of a spread thumb. The lid of the piano reflects the room from its middle and not from where the lid is.
-  Against the film: at most 5,000 hairs a head, about an eighth of the corners, no knit or pores, and light worked out at corners.
+  Against the film: at most 5,000 hairs a head, about an eighth of the corners, no pores, and light worked out at corners.

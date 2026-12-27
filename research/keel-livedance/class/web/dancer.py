@@ -51,6 +51,14 @@ def tucked(d, deep=6 * 32):
     off = against(of[JERSEY], of[HOSE]); inner, outer = (JERSEY, HOSE) if np.nanmedian(np.concatenate([o[0] for o in off])) < 0 else (HOSE, JERSEY); moved = 0
     for t, (v, m, part) in zip(of[inner], off if inner == JERSEY else against(of[HOSE], of[JERSEY])): k = (np.nan_to_num(v, nan=-1e9) > -deep) & (part > 0); t['pos'] = np.where(k[:, None], t['pos'] - m * ((np.nan_to_num(v) + deep) * part)[:, None], t['pos']); t['under'] = True; moved += k.sum()
     print('under:', inner, 'drawn in', moved)
+PIECE = 2000; BY_ROUGHNESS = {930: 62, 900: 64, 250: 65}          # a garment of keel-wardrobe's lib/stretch: its parts' `extra` from here on, and its four knits by how rough lib/stretch_look has them (63, nylon, by how far it is pulled)
+def knitted(t, m, keep):
+    """Where on its piece of cloth a corner is (across and down it, 1/16 mm); and which knit that is (8 bits), how much wider it is pulled than it was cut, thousandths (10), which piece (6), and 1 for a turned edge."""
+    o = np.zeros((len(keep), 2), np.uint32); sewn = m not in (HOSE, JERSEY) and (t['parts'][:, 3] >= PIECE).any()
+    if m in (HOSE, JERSEY): o[:, 1] = m
+    elif sewn: of = np.zeros(len(t['pos']), int); of[t['tri'].reshape(-1)] = np.repeat(t['of'], 3); s = t['parts'][of[keep]]; knit = np.array([BY_ROUGHNESS.get(int(r), 63) for r in t['look'][keep, 3]]); o[:, 1] = (knit | np.clip(s[:, 2] - 1000, 0, 700) << 8 | (s[:, 3] - PIECE) % 100 << 18 | (s[:, 3] >= PIECE + 100) << 24) * (s[:, 3] >= PIECE)
+    if o[:, 1].any(): o[:, 0] = two(*np.clip(t['grain'][keep][:, :2] >> 1, -32767, 32767).T)
+    return o
 def main(folder, who, out):
     d = F.person(folder, who); tucked(d); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); print('ready', len(pairs))
     V, terms, count, gv, gcount, tris, wrong = [], [], [], [], [], [[], [], []], []; at = 0; rest_all, nor_all, area_all, col_all = [], [], [], []
@@ -58,7 +66,7 @@ def main(folder, who, out):
         if i == 0: continue
         pos, nor, m = t['pos'].astype(float), t['nor'] / 16384, t['parts'][0, 0]; matter = np.zeros(len(pos), int)
         for c in range(3): matter[t['tri'][:, c]] = t['parts'][t['of'], 0]
-        l = t['look'].astype(float); kind = np.array([KIND.get(x, 0) for x in range(100)])[matter]; X = None
+        l = t['look'].astype(float); l = np.repeat(np.median(l, 0)[None], len(l), 0) if m in (HOSE, JERSEY) else l; kind = np.array([KIND.get(x, 0) for x in range(100)])[matter]; X = None
         w = F.shares(t, F.ALL) if m != HOSE and m != JERSEY else None
         marks = np.c_[nor, np.sqrt(np.maximum(l[:, :3], 0) / 4096), P.follows(t['bone'], t['share'])]; cuts = [cut_of(pos, t['tri'], marks, mm * (.7 if i == 3 else 1.25 if t.get('under') else 1)) for mm in CUTS]; keep = np.unique(np.concatenate(cuts)); new = np.full(len(pos), -1); new[keep] = np.arange(len(keep)); n = len(keep)
         X = F.forms(d, i, base)[keep] if i != d['eyes'] else None; full = np.zeros((n, B, 4), np.float32)
@@ -74,10 +82,12 @@ def main(folder, who, out):
         heavy = np.abs(full[:, :, 3]) * 6000 + np.linalg.norm(full[:, :, :3] - full[:, :, 3:] * pp[:, None], axis=2); top = np.argsort(-heavy, 1)[:, :8]; ok = np.take_along_axis(heavy, top, 1) > 9; ok[:, 0] = True; r = np.arange(n)[:, None]; some = full[r, top] * ok[:, :, None]; some[:, 0] += full.sum(1) - some.sum(1)
         a, b = np.nonzero(ok); terms.append(np.c_[top[a, b], some[a, b]]); count.append(ok.sum(1)); q = np.linalg.norm(G, axis=2) > 9; a, b = np.nonzero(q); gv.append(np.c_[names[b], G[a, b]]); gcount.append(q.sum(1)); wrong.append(np.linalg.norm(G * ~q[:, :, None], axis=2).max() if G.size else 0)
         g = np.zeros(n, np.uint32); s = t['parts'][0]
-        if m == HOSE: g[:] = int(np.clip(s[3], 0, 1023)) | int(np.clip(s[2], 0, 1023)) << 10
+        if m == HOSE: g[:] = int(np.clip(s[3], 0, 1023)) | int(np.clip(s[2], 0, 1023)) << 10; g |= np.clip(t['grain'][keep][:, 2], 0, 4000).astype(np.uint32) << 20
         if m == EYE: gr = t['grain'][keep]; g = two(gr[:, 0] + 1024, gr[:, 1] + 1024 + 32768 * (gr[:, 2] < 0))
         if m == JERSEY: g = np.clip(t['grain'][keep][:, 2], 0, 4000).astype(np.uint32)
-        o = np.zeros((n, 8), np.uint32); o[:, 0] = octa(nor[keep]); o[:, 1] = kind[keep].astype(np.uint32) | i << 8; o[:, 2] = coloured(l[keep]); o[:, 3] = looked(l[keep]); o[:, 4] = g; V.append(o); rest_all.append(pp); nor_all.append(nor[keep]); col_all.append(l[keep, :3])
+        sewn = knitted(t, m, keep)
+        if m not in (HOSE, JERSEY): g = np.where(sewn[:, 1] > 0, np.clip(t['grain'][keep][:, 2], 0, 8000), g).astype(np.uint32)
+        o = np.zeros((n, 8), np.uint32); o[:, 0] = octa(nor[keep]); o[:, 1] = kind[keep].astype(np.uint32) | i << 8; o[:, 2] = coloured(l[keep]); o[:, 3] = looked(l[keep]); o[:, 4] = g; o[:, 6:] = sewn; V.append(o); rest_all.append(pp); nor_all.append(nor[keep]); col_all.append(l[keep, :3])
         for k in range(3): tris[k].append(new[cuts[k]].astype(np.int64) + at)
         print(i, m, len(pos), '->', n, [len(c) // 3 for c in cuts], 'terms', round(ok.sum() / n, 1), 'gives', round(q.sum() / n, 1), flush=True); at += n
     V = np.concatenate(V); terms = np.concatenate(terms); gv = np.concatenate(gv); rest = np.concatenate(rest_all); nor = np.concatenate(nor_all); assert at < 65536, at
