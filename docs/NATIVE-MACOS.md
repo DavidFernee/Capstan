@@ -10,14 +10,14 @@ its signature itself: no clang, assembler, linker or `codesign` is involved. It 
 
 **State.** It works on a real Mac: on 27 December 2026 `tests/mac/on_a_mac.zsh` passed on a MacBook Pro (Apple M2, macOS
 27.2.1) that has no developer tools. macOS accepts the file and its signature, a changed file is killed, the compiler
-built on Linux compiles itself there to the very same file in about 5 seconds, and all 233 test programs, built there, end
+built on Linux compiles itself there to the very same file in about 3 seconds, and all 234 test programs, built there, end
 as on x86-64. That is one Mac and one version of macOS. The faults at the start (below) were tried only in the stand-in for
 macOS, on an emulated processor, which is also what the automatic tests use (`tests/mac/`).
 
 ## How it is made
 
 - `compiler/native.cap` writes the program as for every processor, with the ARM instructions of
-  `compiler/native_arm.cap`. So each check the language makes is the same code as on x86-64.
+  `compiler/native_arm.cap`. So each check the language makes comes from the same place as on x86-64.
 - `compiler/native_mac.cap` has the rest: the file (Mach-O), the list of addresses that macOS moves, the signature, the way
   in, and the system calls. Apple keeps only the functions of libSystem stable, so the program calls those. The runtime asks
   as it asks Linux, and one routine turns each request into Apple's and each answer back; one it does not know gets ENOSYS.
@@ -27,11 +27,29 @@ macOS, on an emulated processor, which is also what the automatic tests use (`te
 The program is linked twice, for two places, and only the listed addresses may differ, as for Schooner. There are none in
 the code. The same sources make the same file, byte for byte.
 
+## Speed
+
+Three things are done for a Mac only (`compiler/native_arm.cap` and `compiler/native.cap`); programs for other targets are as
+they were.
+
+- **Variables in registers.** Each function keeps the eleven variables it uses most in registers. A reference is also written
+  to the frame every time it changes, because the collector looks for references there and never moves what it finds.
+- **Small functions in place.** A call of a small function that does nothing but arithmetic, comparisons, fields, elements and
+  loops is replaced by its body. Every check in it stays and names the same line. A function that leads back to itself is
+  always called, so the depth of the stack is still checked wherever it could grow without end, and the limit on the
+  size of one frame counts the variables that came with the body.
+- **Numbers known when the program is built.** A check is left out only where the number itself rules the fault out: dividing by
+  8 can be neither a division by zero nor an overflow. A power of two is divided by with shifts.
+
+`tests/mac/registers.cap` tries these against x86-64. On the MacBook of 27 December 2026, 10,000 steps of Capstan AI's
+training took 73 seconds before any of this was done, 56 after the first change (fewer trips to the stack) and 26 with all
+three, and gave the same weights each time.
+
 ## Protections, beside those of an x86-64 executable
 
 | | Linux x86-64 | macOS |
 |---|---|---|
-| Overflow, bounds, slices, conversions, null, stack depth, heap limit | checked, status 101 | the same code, the same messages and status |
+| Overflow, bounds, slices, conversions, null, stack depth, heap limit | checked, status 101 | the same checks, messages and status |
 | Memory both writable and executable | none; the program looks at all its memory before it starts, and refuses (104) | the same |
 | Random addresses | stack, heap and buffers; the code and data are at fixed addresses | the code and data too: a program that was not moved refuses to start (104) |
 | Libraries | none | libSystem alone. The hardened runtime and a `__RESTRICT` segment keep others out, and the program refuses to start if any image is not part of the system |

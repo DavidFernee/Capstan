@@ -633,6 +633,7 @@ export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name 
 
 export void emit_mac_intrinsic(NGen g, string name) {
     prologue(g);
+    for (int i = 0; i < 4; i += 1) { push_r(g, 12 + i); }       // variables of the caller's: libSystem may change them
     if (name == "rt_mac_ask") {
         // (what, i): rt_mac.cap names the questions
         int done = new_label(g);
@@ -725,6 +726,7 @@ export void emit_mac_intrinsic(NGen g, string name) {
         m_str(g, 0, MK0, 8);
         m_mov(g, RAX, MK0);
     }
+    for (int i = 0; i < 4; i += 1) { load(g, 12 + i, RBP, -16 - 8 * i); }
     epilogue(g);
 }
 

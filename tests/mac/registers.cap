@@ -1,0 +1,120 @@
+// What the Mac back end does differently from the x86-64 one, and must not be seen to: variables in registers, small
+// functions in place of their calls, and arithmetic with numbers that are known when the program is built. tests/mac/mac.py
+// compares what this prints with the x86-64 program's.
+
+const int BIG = 9223372036854775807;
+const int STEP = 4096;
+
+export struct Counter {
+    int n;
+    string last;
+}
+
+int divided(int v) {
+    int s = (v / 1) ^ (v / 2) ^ (v / -2) ^ (v / 3) ^ (v / -7) ^ (v / 1024) ^ (v / 65536) ^ (v / 4611686018427387904) ^ (v / BIG) ^ (v / -BIG);
+    return s ^ (v % 1) ^ (v % 2) ^ (v % -2) ^ (v % 3) ^ (v % 1024) ^ (v % -65536) ^ (v % 4611686018427387904) ^ (v % BIG) ^ (v % -1);
+}
+
+int shifted(int v) { return (v >> 1) ^ (v >> 63) ^ (v >> 0) ^ (v >>> 1) ^ (v >>> 63) ^ (v >>> 0) ^ ((v >> 40) << 3); }
+
+int compared(int v) {
+    int bits = 0;
+    if (v < 0) { bits += 1; }
+    if (v <= 4095) { bits += 2; }
+    if (v > STEP) { bits += 4; }
+    if (v >= -STEP) { bits += 8; }
+    if (v == -1) { bits += 16; }
+    if (v != BIG) { bits += 32; }
+    if (-BIG < v) { bits += 64; }
+    return bits;
+}
+
+int kept_within(int v, int low, int high) {
+    int r = v;
+    if (r < low) { r = low; }
+    if (r > high) { r = high; }
+    return r;
+}
+
+// Its parameter is changed: the caller's variable must not be.
+int used_up(int n) {
+    int s = 0;
+    while (n > 0) { s += n; n -= 1; }
+    return s;
+}
+
+// It returns from inside a loop, and calls another small function.
+int first_above(List<int> xs, int limit) {
+    for (int i = 0; i < xs.len(); i += 1) { if (kept_within(xs[i], 0, 1000) > limit) { return i; } }
+    return -1;
+}
+
+void count(Counter c, string s) { c.n += 1; c.last = s; }
+
+int even(int n) { if (n == 0) { return 1; } return odd(n - 1); }
+
+int odd(int n) { if (n == 0) { return 0; } return even(n - 1); }
+
+// More variables than there are registers, and one name in two places at once.
+int many(int a, int b, int c, int d) {
+    int e = a + b;
+    int f = b + c;
+    int g = c + d;
+    int h = a - d;
+    int t = 0;
+    for (int i = 0; i < 6; i += 1) {
+        int j = i * e;
+        int k = j - f;
+        int l = k ^ g;
+        int m = l + h;
+        for (int n = 0; n < 4; n += 1) {
+            int r = kept_within(m + n, -k, 100 + j) + kept_within(kept_within(n * l, -5, a), -a, kept_within(d, i, c));
+            t = (t + r * (a + n) - (b + i) * (c - n) + even(n) * odd(i)) % 100003;
+        }
+        t += j + k + l + m;
+    }
+    return t + e + f + g + h + a + b + c + d;
+}
+
+// Texts and lists in registers while the collector runs.
+string kept_alive(int rounds) {
+    string a = "a";
+    List<string> names = new List<string>();
+    Counter c = new Counter{n: 0, last: ""};
+    for (int i = 0; i < rounds; i += 1) {
+        string s = int_to_str(i) + a;
+        List<int> waste = new List<int>(500, i);
+        if (i % 1000 == 0) { names.push(s); }
+        if (waste[i % 500] != i) { return "lost"; }
+        count(c, s + names[names.len() - 1]);
+        a = char_str(97 + i % 26);
+    }
+    return int_to_str(c.n) + " " + c.last + " " + join(names, ",");
+}
+
+int main() {
+    List<int> values = new List<int>();
+    values.push(-BIG - 1);
+    values.push(-BIG);
+    values.push(BIG);
+    for (int p = 0; p < 62; p += 1) {
+        for (int q = -2; q < 3; q += 1) {
+            values.push((1 << p) + q);
+            values.push(q - (1 << p));
+        }
+    }
+    int all = 0;
+    for (int i = 0; i < values.len(); i += 1) {
+        int v = values[i];
+        int one = divided(v) ^ shifted(v) ^ compared(v) ^ kept_within(v, -STEP, STEP);
+        if (i % 40 < 3) { println(int_to_str(v) + ": " + int_to_str(one)); }
+        all = (all >>> 1) ^ ((all & 1) << 61) ^ one;
+    }
+    println(int_to_str(all));
+    int n = 10;
+    println(int_to_str(used_up(n)) + " " + int_to_str(n) + " " + int_to_str(used_up(used_up(4))));
+    println(int_to_str(first_above(values, 500)) + " " + int_to_str(first_above(values, 1000)));
+    println(int_to_str(many(3, 5, 7, 11)) + " " + int_to_str(many(-9, 2, 40, 1)));
+    println(kept_alive(6000));
+    return 0;
+}

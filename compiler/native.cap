@@ -203,6 +203,15 @@ export struct NGen {
     int joined;              // where code last could be reached from elsewhere: nothing before it is rewritten
     List<bool> called;       // labels that calls go to
     bool mac;                // for a Mac (native_mac.cap)
+    // Variables in registers (keep_variables in native_arm.cap); all empty for other targets.
+    Map<int> keep;           // name -> which register, from 0
+    List<int> kept_at;       // for each register: the frame offset of the variable in it now, or 0
+    List<bool> kept_ref;     // ... and whether that is a reference
+    List<int> put_away;      // ... and the frame offset of what the caller had in it
+    // Small functions in place of their calls (nx_inline), for a Mac.
+    Map<int> small;          // name -> how many nodes its body has, or 0 for one that is called
+    string within;           // the name and a dot of the function whose body is put in place now, or nothing
+    int within_end;          // the label after that body
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -681,6 +690,7 @@ void push_imm(NGen g, int v) {
 }
 
 export void epilogue(NGen g) {
+    put_back(g);
     mov_rr(g, RSP, RBP);
     pop_r(g, RBP);
     ret_i(g);
@@ -762,7 +772,7 @@ int listhdr_desc(NGen g) {
 int free_desc(NGen g) { return desc_for(g, "free", NK_ATOMIC, new List<int>()); }
 
 // Is a value of this type a reference the collector must follow?
-bool nx_ref(Type t) {
+export bool nx_ref(Type t) {
     int k = t.k;
     return !(k == TY_INT || k == TY_BOOL || k == TY_VOID || k == TY_NONE);
 }
@@ -2537,13 +2547,14 @@ int lookup_var(NGen g, string name) {
 // A frame slot, below the frame descriptor at [rbp - 8]. Slots are never reused within a
 // function, so each has one type for the whole function; reference slots are listed in
 // the frame descriptor and zeroed at entry.
-int new_slot(NGen g, string name, bool ref) {
+export int new_slot(NGen g, string name, bool ref) {
     g.nslots += 1;
     int disp = 0 - 8 - 8 * g.nslots;
     g.vnames.push(name);
     g.vdisp.push(disp);
     g.vhas.push(0);
     if (ref) { g.slot_refs.push(disp); }
+    keep_variable(g, g.within + name, disp, ref);
     return disp;
 }
 
@@ -2570,6 +2581,7 @@ export void close_scope(NGen g) {
     int mark = g.scope_marks[g.scope_marks.len() - 1];
     g.scope_marks.pop();
     while (g.vnames.len() > mark) {
+        release_variable(g, g.vdisp[g.vdisp.len() - 1]);
         g.vnames.pop();
         g.vdisp.pop();
         g.vhas.pop();
@@ -2610,8 +2622,78 @@ bool field_unboxed(NGen g, string sname, string fname) {
     return false;
 }
 
+// Whether e is a variable of this function or a number that is known now, on a Mac: it can be put in rax at any time, and
+// no other register changes.
+export bool at_hand(NGen g, Node e) {
+    if (e.k == N_VAR && e.n == 0) { return !nx_unboxed(ty_of(e)); }
+    if (let _known = known_number(g, e)) { return true; }
+    return false;
+}
+
+// The number that e always is, if that is known when the program is built, on a Mac.
+int? known_number(NGen g, Node e) {
+    if (!g.mac) { return none; }
+    if (e.k == N_INT) { return e.n; }
+    if (e.k == N_VAR && e.n == 1) { return g.const_ints.get(e.s); }
+    if (e.k == N_NEG) {
+        if (let v = known_number(g, e.kids[0])) { if (v > -9223372036854775807) { return -v; } }
+    }
+    return none;
+}
+
+// The left operand is in rax and the right one is c: done here where no check is needed that depends on c, or where a
+// single instruction holds c.
+bool with_number(NGen g, string op, int c, int loc) {
+    if (c >= 0 && c < 4096 && (op == "+" || op == "-")) {
+        if (op == "+") {
+            alu_ri(g, 0, RAX, c);
+            check_cc(g, CC_O, "integer overflow in +", "CWE-190", loc, 0);
+        } else {
+            alu_ri(g, 5, RAX, c);
+            check_cc(g, CC_O, "integer overflow in -", "CWE-191", loc, 0);
+        }
+        return true;
+    }
+    if ((op == ">>" || op == ">>>") && c >= 1 && c <= 63) {
+        if (op == ">>") { shift_ri(g, 7, RAX, c); } else { shift_ri(g, 5, RAX, c); }
+        return true;
+    }
+    if ((op != "/" && op != "%") || c == 0 || c == -1) { return false; }
+    // neither a division by zero nor the one quotient that does not fit
+    int power = 1;
+    while (power < 62 && (1 << power) != c) { power += 1; }
+    if (op == "/" && (1 << power) == c) {
+        arm_divide_by_power(g, power);
+        return true;
+    }
+    mov_ri(g, RCX, c);
+    cqo(g);
+    unary(g, 7, RCX);
+    if (op == "%") { mov_rr(g, RAX, RDX); }
+    return true;
+}
+
 // Evaluate two operands: left in rax, right in rcx.
 export void two(NGen g, Node a, Node b) {
+    if (g.mac && !at_hand(g, b)) {
+        if (at_hand(g, a)) {
+            // Nothing that b does can change a variable of this function, so a can wait.
+            nx_expr(g, b);
+            mov_rr(g, RCX, RAX);
+            nx_expr(g, a);
+            return;
+        }
+        int aside = -1;
+        if (nx_scalar(ty_of(a))) {
+            nx_expr(g, a);
+            aside = put_aside(g);
+            if (aside < 0) { tpush(g, false); }
+            nx_expr(g, b);
+            mov_rr(g, RCX, RAX);
+            if (aside < 0) { tpop(g, RAX); } else { take_back(g, aside); }
+            return;
+        }
+    }
     nx_expr(g, a);
     tpush(g, nx_ref(ty_of(a)));
     nx_expr(g, b);
@@ -2675,6 +2757,25 @@ export void int_op(NGen g, string op, int loc) {
     }
 }
 
+// The condition an operator asks for, or -1 for one that does not compare.
+int comparison(string op) {
+    if (op == "==") { return CC_E; }
+    if (op == "!=") { return CC_NE; }
+    if (op == "<") { return CC_L; }
+    if (op == "<=") { return CC_LE; }
+    if (op == ">") { return CC_G; }
+    if (op == ">=") { return CC_GE; }
+    return -1;
+}
+
+bool compare_with(NGen g, string op, int c) {
+    int cc = comparison(op);
+    if (cc < 0) { return false; }
+    alu_ri(g, 7, RAX, c);
+    setcc_rax(g, cc);
+    return true;
+}
+
 void nx_binary(NGen g, Node e) {
     string op = e.s;
     Type a = ty_of(e.kids[0]);
@@ -2686,6 +2787,16 @@ void nx_binary(NGen g, Node e) {
         nx_expr(g, e.kids[1]);
         bind(g, fin);
         return;
+    }
+    if (nx_scalar(a)) {
+        if (let c = known_number(g, e.kids[1])) {
+            nx_expr(g, e.kids[0]);
+            if (with_number(g, op, c, loc_of(e))) { return; }
+            if (compare_with(g, op, c)) { return; }
+            mov_ri(g, RCX, c);
+            int_op(g, op, loc_of(e));
+            return;
+        }
     }
     two(g, e.kids[0], e.kids[1]);
     if (a.k == TY_ENUM) {
@@ -2703,14 +2814,9 @@ void nx_binary(NGen g, Node e) {
         if (op == "!=") { alu_ri(g, 6, RAX, 1); }
         return;
     }
-    if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=") {
+    int cc = comparison(op);
+    if (cc >= 0) {
         op_rr(g, 57, RAX, RCX);
-        int cc = CC_E;
-        if (op == "!=") { cc = CC_NE; }
-        if (op == "<") { cc = CC_L; }
-        if (op == "<=") { cc = CC_LE; }
-        if (op == ">") { cc = CC_G; }
-        if (op == ">=") { cc = CC_GE; }
         setcc_rax(g, cc);
         return;
     }
@@ -2932,6 +3038,107 @@ string prelude_builtin(string f) {
     return "";
 }
 
+// ---- small functions in place of their calls, for a Mac ----
+//
+// A call costs about twenty instructions on top of what the function does. The body of a small one is generated where
+// it is called, with its parameters and variables as slots of the caller, so every check in it stays, and names the
+// same line. A function that calls itself, however indirectly, is always called, so the stack's limit is still asked
+// wherever a program can go on without end.
+
+const int NX_SMALL = 60;
+
+export bool can_inline(NGen g, string name) {
+    if (!g.mac) { return false; }
+    if (let n = g.small.get(name)) { return n > 0; }
+    g.small.set(name, 0);                       // while it is measured: a function that leads back to itself is not small
+    if (let f = g.c.fns.get(name)) {
+        if (f.k != N_FN || f.s2 != "" || f.kids.len() <= f.n || is_intrinsic(name) || is_mac_intrinsic(name)) { return false; }
+        if (!plain_type(ty_of(f))) { return false; }
+        for (int i = 0; i < f.n; i += 1) { if (!plain_type(ty_of(f.kids[i]))) { return false; } }
+        int nodes = small_nodes(g, f.kids[f.n]);
+        if (nodes <= NX_SMALL) { g.small.set(name, nodes); }
+        return nodes <= NX_SMALL;
+    }
+    return false;
+}
+
+// One word, which is not made into another where it is passed.
+bool plain_type(Type t) { return t.k != TY_OPT && t.k != TY_NONE && t.k != TY_ERR; }
+
+// The nodes of a body, with those of the small functions it calls; or more than NX_SMALL for one with anything that is
+// not a number, a truth value, a variable, a field, an element or a simple statement.
+int small_nodes(NGen g, Node n) {
+    int k = n.k;
+    bool simple = k == N_BLOCK || k == N_EXPR || k == N_WHILE || k == N_FOR || k == N_RETURN || k == N_BREAK
+        || k == N_CONTINUE || k == N_INT || k == N_BOOL || k == N_NOT || k == N_BNOT || k == N_NEG || k == N_BIN;
+    if (k == N_IF) { simple = n.n == 0; }
+    if (k == N_DECL || k == N_VAR || k == N_GETF || k == N_INDEX) { simple = plain_type(ty_of(n)); }
+    if (k == N_ASSIGN) { simple = plain_type(ty_of(n.kids[0])); }
+    if (k == N_METHOD) { simple = n.s == "len"; }
+    int total = 1;
+    if (k == N_CALL) {
+        simple = n.s == "assert" || can_inline(g, n.s);
+        if (let more = g.small.get(n.s)) { total += more; }
+    }
+    if (!simple) { return NX_SMALL + 1; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        total += small_nodes(g, n.kids[i]);
+        if (total > NX_SMALL) { return total; }
+    }
+    return total;
+}
+
+bool assigns_to(Node n, string name) {
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && n.kids[0].s == name) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) { if (assigns_to(n.kids[i], name)) { return true; } }
+    return false;
+}
+
+// Whether parameter i of f can be the caller's own variable, because the argument is one and f never changes it.
+export bool same_variable(Node f, int i, Node arg) {
+    return arg.k == N_VAR && arg.n == 0 && plain_type(ty_of(arg)) && !assigns_to(f.kids[f.n], f.kids[i].s);
+}
+
+void nx_inline(NGen g, Node e, Node f) {
+    open_scope(g);
+    int first = g.vnames.len();
+    string outside = g.within;
+    for (int i = 0; i < f.n; i += 1) {
+        if (same_variable(f, i, e.kids[i])) {
+            g.vnames.push("");
+            g.vdisp.push(lookup_var(g, e.kids[i].s));
+            g.vhas.push(0);
+            continue;
+        }
+        gen_coerced(g, e.kids[i], ty_of(f.kids[i]));
+        g.within = f.s + "." + f.kids[i].s;     // the name it is kept under; it has none yet that an argument could mean
+        int disp = new_slot(g, "", nx_ref(ty_of(f.kids[i])));
+        g.within = outside;
+        store(g, RBP, disp, RAX);
+    }
+    for (int i = 0; i < f.n; i += 1) { g.vnames[first + i] = f.kids[i].s; }
+    int outside_end = g.within_end;
+    Type outside_ret = g.ret;
+    g.within = f.s + ".";
+    g.within_end = new_label(g);
+    g.ret = ty_of(f);
+    Node body = f.kids[f.n];
+    int last = body.kids.len() - 1;
+    open_scope(g);
+    for (int i = 0; i <= last; i += 1) {
+        Node s = body.kids[i];
+        if (i == last && s.k == N_RETURN && s.kids.len() > 0) { gen_coerced(g, s.kids[0], g.ret); } else { nx_stmt(g, s); }
+    }
+    close_scope(g);
+    bind(g, g.within_end);
+    g.within = outside;
+    g.within_end = outside_end;
+    g.ret = outside_ret;
+    // a parameter that is the caller's variable stays the caller's
+    for (int i = 0; i < f.n; i += 1) { if (same_variable(f, i, e.kids[i])) { g.vdisp[first + i] = 0; } }
+    close_scope(g);
+}
+
 void nx_call(NGen g, Node e) {
     string f = e.s;
     if (g.mac && mac_lacks(f)) {
@@ -2971,6 +3178,10 @@ void nx_call(NGen g, Node e) {
         }
         if (fnode.file == g.rt_file && f == "rt_data_base") {
             words_base(g, RAX);
+            return;
+        }
+        if (g.nslots < 1000 && can_inline(g, f)) {
+            nx_inline(g, e, fnode);
             return;
         }
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -3063,8 +3274,14 @@ void nx_call(NGen g, Node e) {
     if (g.c.net_ipv4 && f == "net_address") { pf = "rt_net4_address"; }
     if (g.c.net_ipv4 && f == "host_arg_address") { pf = "rt_net4_host_arg_address"; }
     if (pf != "") {
+        int holds = -1;
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
+            if (g.mac && f == "assert") {       // what holds needs no call
+                holds = new_label(g);
+                op_rr(g, 133, RAX, RAX);
+                jcc_l(g, CC_NE, holds);
+            }
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
@@ -3073,6 +3290,7 @@ void nx_call(NGen g, Node e) {
             n2 += 1;
         }
         tcall(g, fn_label(g, pf), n2);
+        if (holds >= 0) { bind(g, holds); }
         return;
     }
     unsupported(g, e, "the builtin '" + f + "'");
@@ -3130,6 +3348,10 @@ export void nx_expr(NGen g, Node e) {
         nx_expr(g, e.kids[0]);
         unary(g, 2, RAX);
     } else if (k == N_NEG) {
+        if (let v = known_number(g, e)) {
+            mov_ri(g, RAX, v);
+            return;
+        }
         nx_expr(g, e.kids[0]);
         mov_ri(g, RCX, -9223372036854775807 - 1);
         op_rr(g, 57, RAX, RCX);
@@ -3267,7 +3489,21 @@ void nx_assign(NGen g, Node s) {
             store(g, RBP, disp, RAX);
             return;
         }
-        if (compound) {
+        if (compound && nx_scalar(tt)) {
+            if (let c = known_number(g, rhs)) {
+                load(g, RAX, RBP, disp);
+                if (with_number(g, op, c, loc_of(s))) {
+                    store(g, RBP, disp, RAX);
+                    return;
+                }
+            }
+        }
+        if (compound && g.mac && nx_scalar(tt) && !at_hand(g, rhs)) {
+            nx_expr(g, rhs);
+            mov_rr(g, RCX, RAX);
+            load(g, RAX, RBP, disp);
+            combine(g, tt, op, s);
+        } else if (compound) {
             load(g, RAX, RBP, disp);
             tpush(g, nx_ref(tt));
             nx_expr(g, rhs);
@@ -3457,7 +3693,7 @@ void nx_stmt(NGen g, Node s) {
         close_scope(g);
     } else if (k == N_RETURN) {
         if (s.kids.len() > 0) { gen_coerced(g, s.kids[0], g.ret); }
-        epilogue(g);
+        if (g.within != "") { jmp_l(g, g.within_end); } else { epilogue(g); }
     } else if (k == N_MATCH) {
         nx_match(g, s);
     } else if (k == N_BREAK) {
@@ -3498,10 +3734,12 @@ export void nx_function(NGen g, Node f) {
         if (nx_ref(ty_of(f.kids[i]))) { g.slot_refs.push(arg_disp(i, f.n)); }
     }
     List<int> patches = frame_enter(g);
+    keep_variables(g, f);
     if (f.k == N_FN && f.s2 != "") { nx_grant_checks(g, f); }
     nx_block(g, f.kids[f.n]);
     mov_ri(g, RAX, 0);
     epilogue(g);
+    keep_nothing(g);
     frame_finish(g, patches, "frame:" + label);
     frame_bound(g, f);
 }
@@ -4742,7 +4980,9 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
         kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0, text_base: NX_TEXT_BASE, data_base: NX_DATA_BASE,
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
-        arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false};
+        arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false,
+        keep: new Map<int>(), kept_at: new List<int>(), kept_ref: new List<bool>(), put_away: new List<int>(),
+        small: new Map<int>(), within: "", within_end: 0};
     if (layout > 2) { mac_layout(g, layout); } else if (layout > 0) { moving_layout(g, layout); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }

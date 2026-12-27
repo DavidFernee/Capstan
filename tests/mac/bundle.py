@@ -60,7 +60,7 @@ def main():
             os.remove(made)
 
         with ThreadPoolExecutor(4) as pool:
-            list(pool.map(expected, [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir("tests/" + d)) if f.endswith(".cap")]))
+            list(pool.map(expected, ["mac/registers.cap"] + [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir("tests/" + d)) if f.endswith(".cap")]))
     add("sources", "\n".join(sources).encode() + b"\n")
     for name in sources + [runtime, "lib/native/rt_mac.cap"] + ["lib/seachest/" + f for f in sorted(os.listdir("lib/seachest")) if f.endswith(".cap")]:
         add_file(name)

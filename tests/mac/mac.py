@@ -218,7 +218,7 @@ def main():
     if missing:
         print(", ".join(missing) + " not installed")
         return 3
-    programs = sys.argv[3:] or [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d))) if f.endswith(".cap")]
+    programs = sys.argv[3:] or ["mac/registers.cap"] + [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir(os.path.join(root, "tests", d))) if f.endswith(".cap")]
     sources = sys.argv[4:] if sys.argv[3:4] == ["--compiler"] else []
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         c = Checks(root, capstanc, tmp)
