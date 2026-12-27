@@ -1,6 +1,6 @@
 // Keel hands: bow_rows. One thousandth of a second of a string player's two hands, as a row for whoever makes the sound.
 export string bow_row(Violinist p){Drawn_ d=p.bow();int s=m_clamp((d.lean+512)/1024,0,3);int off=d.lean-s*1024;int o=-1;int share=0;if(m_abs(off)>ON_ONE&&d.force>0){o=s+1;if(off<0){o=s-1;}share=(m_abs(off)-ON_ONE)*d.force/(1024-2*ON_ONE);}
-        if(o<0){int was=left_behind(p,s);if(was>=0&&firm_on(p,was)>0){o=was;share=0;}}string end_=" -1 0 0 0";if(o>=0){end_=$" {o} {sounding(p,o)} {firm_on(p,o)} {share}";}return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} {d.speed} {d.force-share} {d.bridge}{end_}";}
+        if(o<0){int was=left_behind(p,s);if(was>=0&&firm_on(p,was)>0){o=was;share=0;}else if(was>=0&&p.left.air.reads()){return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} {d.speed} {d.force} {d.bridge} {was} {mm_(p.left.lay.n.whole)*55/100} {SPARE_FINGER} 0";}}string end_=" -1 0 0 0";if(o>=0){end_=$" {o} {sounding(p,o)} {firm_on(p,o)} {share}";}return $"{p.now()} {s} {sounding(p,s)} {firm_on(p,s)} {d.speed} {d.force-share} {d.bridge}{end_}";}
 const int ON_ONE=300;                                                     // how far the bow may lean from a string's own height before it touches the next, 1024 being the whole way
 // A finger on its way up or down touches the string before it stops it, and that quietens it.
 int sounding(Violinist p,int s){int f=p.left.finger_on(s);if(f<0){f=touches(p,s);}if(f<0){return mm_(p.left.lay.n.whole);}return mm_(p.left.lay.n.whole-p.left.pulp(f).x);}
@@ -9,4 +9,6 @@ int touches(Violinist p,int s){for(int f=0;f<4;f+=1){P3 t=p.left.pulp(f);if(t.z<
 const int TOUCHED_FROM=20;const int TOUCHED_BY=40;          // tenths of a millimetre: how high a string lies over the board, and how far to its side a pulp still meets it
 // The string the bow has just left, on which a finger may still lie and quieten it, or -1.
 int left_behind(Violinist p,int s){for(int t=QUIET_STEP;t<=QUIET_FOR;t+=QUIET_STEP){int was=m_clamp((p.said.drawn_at(m_max(p.now()-t,0)).lean+512)/1024,0,3);if(was!=s){return was;}}return -1;}
+// Players rest a spare finger on a string they have done with, or it would ring on through what follows: a cello's open C covers the notes above it for seconds. This is said here, not yet done by the hand's own muscles.
+const int SPARE_FINGER=107374182;          // four tenths of a newton
 const int QUIET_STEP=20;const int QUIET_FOR=320;          // ms
