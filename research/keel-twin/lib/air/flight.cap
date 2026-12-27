@@ -1,0 +1,38 @@
+// Keel library: air/flight. The air, and what it takes to fly through it, by textbook methods from published figures.
+//
+//   Air a=air_at(metres(11000,0));     Flyer f=...;     f.drag(a,mach,weight)     f.thrust(a,mach,true)     f.top(a,weight)
+//
+// Drag is three parts. Skin: the wetted surface, times the friction measured in flight on earlier fighters (see SKIN_). Lift: from
+// the span. Waves, above the speed of sound: from the greatest cross-section and the length, by Sears and Haack's body and a factor
+// for not being one. An engine loses thrust with height and with heat, by Mattingly's rule. Straight and level only.
+export struct Air { int temperature;int pressure;int density;int sound; }       // kelvin, pascals, kg/m3, m/s; fixed-point
+// The International Standard Atmosphere (ISO 2533, and U.S. Standard Atmosphere 1976, which agree here), to 20 km.
+export Air air_at(Length height){int h=height.real_m();int t=qn(28815,100)-q_mul(q_min(h,q_int(11000)),qn(65,10000));int p=q_mul(q_int(101325),q_pow(q_div(t,qn(28815,100)),qn(525588,100000)));
+    if(h>q_int(11000)){p=q_mul(p,q_exp(-q_div(h-q_int(11000),qn(634162,100))));}int rt=q_mul(qn(287053,1000),t);return new Air{temperature:t,pressure:p,density:q_div(p,rt),sound:q_sqrt(q_mul(qn(14,10),rt))};}
+export Length feet(int n){return millimetres(n*3048/10);}
+export Force pounds_force(int n){return newtons(n*44482/10000);}
+// Equivalent skin friction of whole aircraft, measured in flight below the speed of sound: Saltzman and Hicks, NASA TP-3414 (1994),
+// table 5. F-16C 0.00399, F/A-18 0.00471, F-15C 0.00505. The middle is their mean; the ends are the least and the greatest.
+export const int SKIN_LOW=399;export const int SKIN_MEAN=458;export const int SKIN_HIGH=505;      // hundred-thousandths
+// How far a real aircraft's wave drag exceeds that of the ideal body of its length and girth. 1.8 to 2.2 is usual for a clean
+// supersonic design and more for a stout one.
+export const int WAVE_LOW=1800;export const int WAVE_MID=2200;export const int WAVE_HIGH=2600;
+export struct Flyer { int wing;int aspect;int wet;int girth;int length;int skin;int waves;int lifting;int dry;int wet_thrust;int throttle;
+    int still(){return q_div(q_mul(qn(self.skin,100000),self.wet),self.wing);}                   // drag coefficient with no lift, slow
+    int spread(){return q_div(Q_ONE,q_mul3(qn(314159265,100000000),self.aspect,qn(self.lifting,1000)));}
+    int best(){return q_div(Q_ONE,2*q_sqrt(q_mul(self.still(),self.spread())));}                 // greatest lift over drag
+    int ram(Air a,int mach){return q_mul(q_mul(a.pressure,qn(7,10)),q_mul(mach,mach));}
+    int wave_area(int mach){int m0=qn(95,100);if(mach<=m0){return 0;}int r=q_div(self.girth,self.length);int whole=q_mul(q_mul(qn(1413717,100000),q_mul(r,r)),qn(self.waves,1000));if(mach<qn(12,10)){int t=q_div(mach-m0,qn(25,100));return q_mul(whole,q_mul(q_mul(t,t),q_int(3)-2*t));}
+        return q_mul(whole,Q_ONE-q_mul(q_mul(qn(386,1000),q_pow(mach-qn(12,10),qn(57,100))),qn(525,1000)));}           // for a leading edge swept 34 degrees
+    int drag(Air a,int mach,int weight){int q=self.ram(a,mach);int thin=q_div(q_pow(Q_ONE+q_mul(qn(144,1000),q_mul(mach,mach)),qn(-65,100)),q_pow(Q_ONE+q_mul(qn(144,1000),qn(81,100)),qn(-65,100)));
+        int k=self.spread();if(mach>qn(11,10)){int b=q_sqrt(q_mul(mach,mach)-Q_ONE);k=q_max(k,q_div(q_mul3(self.aspect,q_mul(b,b),qn(829,1000)),q_mul(4*self.aspect,b)-2*Q_ONE));}
+        return q_mul(q,q_mul(q_mul(qn(self.skin,100000),self.wet),thin)+self.wave_area(mach))+q_mul(q_mul(q_div(weight,q),q_div(weight,self.wing)),k);}
+    // Thrust left at a height and speed, with the afterburner lit or not.
+    int thrust(Air a,int mach,bool lit){int r=Q_ONE+q_mul(mach,mach)/5;int theta=q_mul(q_div(a.temperature,qn(28815,100)),r);int delta=q_mul(q_div(a.pressure,q_int(101325)),q_pow(r,qn(35,10)));int tr=qn(self.throttle,1000);
+        int whole=self.dry;int fall=qn(38,10);if(lit){whole=self.wet_thrust;fall=qn(35,10);}int part=Q_ONE;if(theta>tr){part=Q_ONE-q_mul(fall,q_div(theta-tr,theta));}if(mach>Q_ONE){part=q_mul(part,Q_ONE-q_mul(qn(75,1000),q_pow(mach-Q_ONE,qn(135,100))));}
+        return q_mul(whole,q_mul(delta,q_max(part,0)));}
+    // The fastest she can hold level, Mach number in thousandths; nought if she cannot fly there at all.
+    int top(Air a,int weight,bool lit){int best_=0;for(int m=400;m<=2400;m+=5){int x=qn(m,1000);if(self.thrust(a,x,lit)>=self.drag(a,x,weight)){best_=m;}}return best_;}
+    // Breguet: metres flown while the weight falls from one figure to another, at a Mach number and lift over drag. burn: fuel weight an hour for each unit of thrust, thousandths.
+    int range_km(Air a,int mach,int from,int to,int glide,int burn){int v=q_mul(mach,a.sound);return q_to(q_mul(q_div(q_mul(q_mul(v,qn(3600,1000)),glide),qn(burn,1000)),q_ln(q_div(from,to))),1);}
+}

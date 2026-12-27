@@ -1,0 +1,85 @@
+// Keel furniture: piano. What is inside the upright, and the piano as the pieces it is made of.
+//
+//   open_piano(FOR_PHOTOS)                          a Furnishing: the panels off, the works to be seen
+//   List<PianoPart> l=piano_parts(FOR_GAMES);         every piece where it stands in the whole, with its weight: for lib/wreck, or a game
+//
+// STRINGS. 219 of them, as a Berlin upright of eighty-five notes has (Langer and Co, Theatre Museum, Moscow): ten single and sixteen pairs, wound
+// with copper and crossing over the rest, then fifty-nine threes of plain steel. An iron frame, eighty-five notes A to A, was common: Karl Hiller
+// of Berlin made one so between 1890 and 1920 that was sold in Sydney (National Music Museum 5917). Every size inside is SUPPOSED, and the weights are
+// worked out from the sizes and the timbers; the frame's own, 75 kg, is SUPPOSED outright. A modern Steinway upright of 111 cm weighs 220 kg.
+export const int NOTES=85;export const int STRINGS=219;
+export struct PianoPart { string name;int x;int y;int z;int hx;int hy;int hz;         // middle and half sizes, tenths of a millimetre, y up from the floor
+    int grams;Carved f;Stock_ stock;int staves;int stave;int across;int grain_;       // a board glued up of staves: how many, which, and the side it is divided along
+}
+export const int PIANO_X=6700;export const int PIANO_H=12900;export const int PIANO_Z=3500;             // half breadth, height, half depth
+int note_x(int i){return 6090-i*12180/(NOTES-1);}                                     // where the hammer of each note strikes, the lowest at the player's left
+// Which note each white and black key is: whites 0 to 49, blacks after the white below them.
+int key_x(int note){int octave=note/12;int k=note%12;int white=octave*7+nums_("0 0 1 2 2 3 3 4 5 5 6 6")[k];int span=11520;int px=span/2-span*(white*2+1)/100;if(black_(note)){int off=0;int w=white%7;if(w==2||w==5){off=-14;}if(w==3||w==6){off=14;}return px-span/100-off;}return px;}
+bool black_(int note){int k=note%12;return k==1||k==4||k==6||k==9||k==11;}
+// The iron frame with its strings on it, bronzed as they were.
+void iron_frame_(Maker m){int g=m.stuff_(MATTER_PAINT,0xA8854A);int z=1975;int y0=1000;int y1=12100;
+    m.block(g,0,y1-560,z,6150,560,175,ALONG_X,40);m.block(g,0,y0+420,z,6150,420,150,ALONG_X,60);for(int s=-1;s<2;s+=2){m.block(g,s*5930,(y0+y1)/2,z,220,(y1-y0)/2,175,ALONG_Y,50);}
+    // Bars that take the pull, between the sections of the stringing, and the hitch plate rising towards the treble.
+    for(int i=0;i<4;i+=1){int top=0;int foot=0;if(i==0){top=1700;foot=2050;}if(i==1){top=-250;foot=150;}if(i==2){top=-2250;foot=-2000;}if(i==3){top=-4150;foot=-4000;}m.stick(tenths_(foot,y0+500,z-120),tenths_(top,y1-600,z-120),130,190,130,190,40,p3(0,0,WHOLE));Carved f=m.f;int part=f.parts.len()-1;f.parts[part].matter=MATTER_PAINT;f.parts[part].which=0xA8854A;}
+    for(int i=0;i<12;i+=1){int x=5700-i*1040;int up=900+i*i*46;m.block(g,x,y0+up/2,z+20,530,up/2+60,110,ALONG_X,20);}
+    if(m.fine<0){return;}
+    // Strings: from a pin in the wrest plank, over a bar, down across the soundboard's bridge to a hitch pin.
+    int steel=m.stuff_(MATTER_METAL,0xB9BCBE);int copper=m.stuff_(MATTER_METAL,0xA8623A);int pin_=m.stuff_(MATTER_METAL,0x4C5358);
+    for(int i=0;i<NOTES;i+=1){int each=3;if(i<10){each=1;}else if(i<26){each=2;}int x=note_x(i);bool bass=i<26;
+        for(int k=0;k<each;k+=1){int dx=(k*2-each+1)*21;int top=y1-560-(k*210)-(i%2)*90;int long_=0;int fx=0;int zz=1735;int r=5;int part=steel;if(bass){long_=9400-i*52;fx=x-4300-i*25+dx;zz=1640;r=26-i*7/10;part=copper;}else{int j=i-26;long_=9600*(1000-j*30+j*j*26/100)/1000;fx=x+260-j*2+dx;}
+            int low=m_max(y1-1300-long_,y0+330);m.rod(part,x+dx,y1-1230,zz,fx,low,zz+40,r);m.rod(steel,x+dx,y1-1230,zz,x+dx+10,top,zz+20,5);
+            if(m.fine>0){m.lathed(pin_,x+dx+38,top,1700,x+dx+38,top,1430,"0 34 800 34 1000 24",1);m.lathed(pin_,fx,low-20,zz+90,fx,low-20,zz-50,"0 22 800 22 1000 12",1);}}}
+    m.block(m.stuff_(MATTER_METAL,0x8E8A80),0,y1-1270,1700,6100,45,50,ALONG_X,20);m.block(m.stuff_(MATTER_CLOTH,0x7A2A2A),0,y1-1150,1760,6050,60,20,ALONG_X,6);}
+// One hammer at nought: butt, shank and felt, striking towards +z.
+void hammer_(Maker m,int x,int i){int wood_=m.timber();m.block(wood_,x,9080,980,45,190,130,ALONG_Y,12);m.rod(wood_,x,9200,960,x,10480,1010,28);int thick=95-i*50/NOTES;m.block(wood_,x,10480,1130,44,60,190,ALONG_Z,8);int felt=m.stuff_(MATTER_CLOTH,0xE4DDCA);
+    List<P3> l=new List<P3>();l.push(tenths_(x,10480-thick-20,1130));l.push(tenths_(x,10480-thick,1330));l.push(tenths_(x,10480,1440));l.push(tenths_(x,10480+thick,1330));l.push(tenths_(x,10480+thick+20,1130));m.bent_of(felt,l,same_all(45,5),same_all(thick*6/10,5),20,p3(WHOLE,0,0),10);}
+struct Box_ { string name;int x;int y;int z;int hx;int hy;int hz;int grams;int staves;int across;int grain_; }
+Box_ box_of_(string name,int x0,int x1,int y0,int y1,int z0,int z1,int grams,int staves,int across,int grain){return new Box_{name:name,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,hx:(x1-x0)/2,hy:(y1-y0)/2,hz:(z1-z0)/2,grams:grams,staves:staves,across:across,grain_:grain};}
+// The pieces that come apart, as boxes. grams: worked out from these sizes at 0.45 g/cm3 for pine, 0.43 spruce, 0.60 walnut and mahogany, 0.70 beech.
+List<Box_> piano_boxes_(){List<Box_> l=new List<Box_>();
+    l.push(box_of_("iron frame and strings",-6150,6150,1000,12100,1560,2150,83000,1,0,ALONG_Y));
+    l.push(box_of_("wrest plank",-6150,6150,10900,12300,2160,2900,8900,1,0,ALONG_X));
+    l.push(box_of_("soundboard",-6150,6150,1100,10850,2200,2290,4600,3,ALONG_X,ALONG_Y));
+    for(int i=0;i<4;i+=1){int x=-5500+i*11000/3;l.push(box_of_("back post",x-450,x+450,1000,10850,2360,3250,3500,1,0,ALONG_Y));}
+    for(int s=-1;s<2;s+=2){int a=6230;int b=6550;if(s<0){a=-6550;b=-6230;}l.push(box_of_("side",a,b,400,12500,-1000,3440,10300,2,ALONG_Z,ALONG_Y));}
+    l.push(box_of_("back panel",-6220,6220,640,12500,3260,3440,12000,3,ALONG_X,ALONG_Y));
+    l.push(box_of_("lid",-6700,6700,12510,12900,-1160,3500,11500,2,ALONG_Z,ALONG_X));
+    l.push(box_of_("upper panel",-6220,6220,8870,12500,-1210,-740,5600,1,0,ALONG_X));
+    l.push(box_of_("fall",-5760,5760,7480,8680,-1600,-740,3400,1,0,ALONG_X));
+    l.push(box_of_("lower panel",-6220,6220,920,6180,-1000,-770,7600,2,ALONG_Y,ALONG_X));
+    l.push(box_of_("bottom board",-6220,6220,400,900,-1000,3250,8500,1,0,ALONG_X));
+    l.push(box_of_("key bed",-6550,6550,6190,6680,-3500,-1010,6500,1,0,ALONG_X));
+    l.push(box_of_("key frame",-6200,6200,6190,6680,-990,900,5200,1,0,ALONG_X));
+    l.push(box_of_("action rail",-6200,6200,8600,8880,760,1150,6000,1,0,ALONG_X));
+    for(int s=-1;s<2;s+=2){int a=5775;int b=6550;if(s<0){a=-6550;b=-5775;}l.push(box_of_("cheek",a,b,6690,8860,-3410,-1010,3300,1,0,ALONG_Z));l.push(box_of_("leg",a,b,850,6180,-3090,-2510,1700,1,0,ALONG_Y));l.push(box_of_("toe",a,b,0,840,-3360,-1010,2100,1,0,ALONG_Z));l.push(box_of_("candle arm",s*2600-500,s*2600+500,10300,12100,-2100,-1220,450,1,0,ALONG_Y));l.push(box_of_("pedal",s*560-210,s*560+210,680,900,-2050,-1010,600,1,0,ALONG_Z));}
+    return l;}
+// The whole, as it is drawn, shared out: each separate shape goes with the smallest box that has its middle.
+export List<PianoPart> piano_parts(int fine){List<Box_> b=piano_boxes_();List<PianoPart> o=new List<PianoPart>();Wood walnut=walnut_wood().finished(POLISHED);
+    Maker m=maker(walnut,fine);piano_(m,PIANO_X,PIANO_H,PIANO_Z,false);iron_frame_(m);m.wood=beech_wood();m.board(0,11600,2530,6140,700,370,ALONG_X);m.board(0,8740,955,6190,140,190,ALONG_X);m.wood=baltic_pine_wood();for(int i=0;i<4;i+=1){m.board(-5500+i*11000/3,5925,2805,450,4925,445,ALONG_Y);}m.board(0,650,1125,6200,120,2100,ALONG_X);m.board(0,6435,-45,6190,240,930,ALONG_X);
+    m.wood=huon_pine_wood();m.board(0,5975,2245,6145,4870,45,ALONG_Y);m.wood=beech_wood();m.stick(tenths_(5200,2300,2140),tenths_(-2500,1900,2140),150,55,150,55,20,p3(0,0,WHOLE));
+    // The stickers that carry a key's rise up to its hammer.
+    if(fine>=0){for(int i=0;i<NOTES;i+=1){m.wood=baltic_pine_wood();m.rod(m.timber(),note_x(i),7600,900,note_x(i),8640,900,26);}}
+    List<int> skin=skins_(m.f);int first=skin[skin.len()-1]+1;for(int i=0;i<b.len();i+=1){Box_ q=b[i];int st=0;while(st<q.staves){PianoPart p=new PianoPart{name:q.name,x:q.x,y:q.y,z:q.z,hx:q.hx,hy:q.hy,hz:q.hz,grams:q.grams/q.staves,f:carved(),stock:new Stock_{matter:MATTER_WOOD,which:walnut.which(),seed:i*7919+77,extra:0,flat:false},staves:q.staves,stave:st,across:q.across,grain_:q.grain_};
+            if(q.name=="soundboard"){p.stock.which=huon_pine_wood().which();}
+            if(q.staves>1){if(q.across==ALONG_X){int w=q.hx*2/q.staves;p.x=q.x-q.hx+w*st+w/2;p.hx=w/2;}if(q.across==ALONG_Y){int w=q.hy*2/q.staves;p.y=q.y-q.hy+w*st+w/2;p.hy=w/2;}if(q.across==ALONG_Z){int w=q.hz*2/q.staves;p.z=q.z-q.hz+w*st+w/2;p.hz=w/2;}}
+            o.push(p);st+=1;}}
+    // Where the middle of each shape is.
+    Carved f=m.f;List<int> lo=new List<int>(first*3,1<<40);List<int> hi=new List<int>(first*3,-(1<<40));for(int t=0;t<f.of_.len();t+=1){int q=skin[t]*3;for(int k=0;k<3;k+=1){int i=f.tri[t*3+k]*3;for(int a=0;a<3;a+=1){lo[q+a]=m_min(lo[q+a],f.pos[i+a]);hi[q+a]=m_max(hi[q+a],f.pos[i+a]);}}}
+    List<int> home=new List<int>(first,-1);for(int q=0;q<first;q+=1){int x=(lo[q*3]+hi[q*3])*5/PER_MM;int y=(lo[q*3+1]+hi[q*3+1])*5/PER_MM;int z=(lo[q*3+2]+hi[q*3+2])*5/PER_MM;int best=1<<60;
+        for(int i=0;i<o.len();i+=1){PianoPart p=o[i];if(p.stave>0){continue;}int hx=p.hx;int hy=p.hy;int hz=p.hz;int cx=p.x;int cy=p.y;int cz=p.z;if(p.staves>1){int w=p.staves;if(p.across==ALONG_X){cx+=hx*(w-1);hx=hx*w;}if(p.across==ALONG_Y){cy+=hy*(w-1);hy=hy*w;}if(p.across==ALONG_Z){cz+=hz*(w-1);hz=hz*w;}}
+            int out_=m_max(m_abs(x-cx)-hx,0)+m_max(m_abs(y-cy)-hy,0)+m_max(m_abs(z-cz)-hz,0);int score=out_*100000000+hx/10*(hy/10)*(hz/10);if(score<best){best=score;home[q]=i;}}}
+    for(int i=0;i<o.len();i+=1){o[i].f=only_parts_(f,skin,home,i);}
+    // Keys and hammers, each by itself. A key box is its front if it is white and its back if it is black, so that neighbours do not overlap.
+    for(int i=0;i<NOTES;i+=1){Maker k=maker(baltic_pine_wood(),fine);int x=key_x(i);PianoPart p=o[0];if(black_(i)){int ebony=k.stuff_(MATTER_PAINT,0x17130F);k.block(ebony,x,7290,-2020,48,110,490,ALONG_Z,28);if(fine>=0){k.board(x,7080,-600,48,80,1300,ALONG_Z);}p=part_box_("black key",x,7180,-410,50,170,1100,95,k);}
+        else{int ivory=k.stuff_(MATTER_PAINT,shade_by(0xE8DFC6,94+dice(i,31)*8/1023));k.block(ivory,x,7140,-2320,110,110,790,ALONG_Z,9);if(fine>=0){k.board(x,7060,-420,60,80,1110,ALONG_Z);}p=part_box_("white key",x,7130,-2310,110,115,790,125,k);}o.push(p);}
+    for(int i=0;i<NOTES;i+=1){Maker k=maker(beech_wood(),fine);int x=note_x(i);hammer_(k,x,i);o.push(part_box_("hammer",x,9740,1130,46,840,310,18,k));}
+    return o;}
+PianoPart part_box_(string name,int x,int y,int z,int hx,int hy,int hz,int grams,Maker k){return new PianoPart{name:name,x:x,y:y,z:z,hx:hx,hy:hy,hz:hz,grams:grams,f:k.f,stock:new Stock_{matter:MATTER_WOOD,which:0,seed:1,extra:0,flat:false},staves:1,stave:0,across:0,grain_:ALONG_Z};}
+// Which shape each triangle belongs to. A shape is laid all at once, so a new one begins where a triangle is past every corner used so far.
+export List<int> skins_(Carved f){List<int> o=new List<int>();int now_=-1;int most=-1;for(int t=0;t<f.of_.len();t+=1){int a=f.tri[t*3];int b=f.tri[t*3+1];int c=f.tri[t*3+2];if(m_min(a,m_min(b,c))>most){now_+=1;}most=m_max(most,m_max(a,m_max(b,c)));o.push(m_max(now_,0));}return o;}
+// The shapes of one drawing that belong to one piece.
+export Carved only_parts_(Carved f,List<int> skin,List<int> home,int who){Carved o=carved();List<int> part=new List<int>(f.parts.len(),-1);List<int> at_=new List<int>(f.pos.len()/3,-1);for(int t=0;t<f.of_.len();t+=1){int q=f.of_[t];if(home[skin[t]]!=who){continue;}if(part[q]<0){part[q]=o.parts.len();o.parts.push(f.parts[q]);}
+        for(int k=0;k<3;k+=1){int i=f.tri[t*3+k];if(at_[i]<0){at_[i]=o.pos.len()/3;for(int a=0;a<3;a+=1){int v=f.pos[i*3+a];o.pos.push(v);o.nor.push(f.nor[i*3+a]);o.grain.push(f.grain[i*3+a]);}o.lo=p3(m_min(o.lo.x,f.pos[i*3]),m_min(o.lo.y,f.pos[i*3+1]),m_min(o.lo.z,f.pos[i*3+2]));o.hi=p3(m_max(o.hi.x,f.pos[i*3]),m_max(o.hi.y,f.pos[i*3+1]),m_max(o.hi.z,f.pos[i*3+2]));}o.tri.push(at_[i]);}o.of_.push(part[q]);}
+    return o;}
+// The piano with its two panels off and leaning on nothing: frame, strings, hammers and keys.
+export Furnishing open_piano(int fine){List<PianoPart> l=piano_parts(fine);Maker m=maker(walnut_wood(),fine);int g=0;for(int i=0;i<l.len();i+=1){PianoPart p=l[i];g+=p.grams;if(p.name=="upper panel"||p.name=="lower panel"||p.name=="candle arm"){continue;}m.f.take(p.f,0,0,0);}Furnishing o=m.done("open piano",dimensions(1340,1290,700),PIANO_H/10);o.name="open piano";o.timbered=false;o.rests=$"SUPPOSED inside, but for its {STRINGS} strings and how they are shared among {NOTES} notes, which are a Berlin upright's (Langer and Co, Theatre Museum, Moscow). With its panels it weighs {g/1000} kg by its sizes";return o;}

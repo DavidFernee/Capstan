@@ -1,0 +1,107 @@
+// Keel library: air/hangar. An aircraft described in a few lines, and built from them.
+//
+//   Hangar h=hangar(length,span,height,rgb);                            cm
+//   h.body("0 30 80 95 ...","0 250 ...","0 215 ...",2000);              half width, top and bottom along the length; how square
+//   Plane w=h.wing(1320,525,60,4040,1621000,520,25,44,150,110);         see wing()
+//   h.jet(...);  h.prop(...);  h.fin(...);  h.tail(...);  h.cabin(...);  h.pane(...);  h.canopy(...)
+//
+// Centimetres throughout, x aft from the nose, y above the ground with her wheels down, z outboard. Sweep in degrees; slopes and
+// tapers in thousandths. What is on both sides is said once. The chords of a wing follow from its published span and area.
+export const int WHITE=0xD9DCDC;export const int DARK=0x1A1D20;
+export struct Plane { int x;int y;int tan;int root;int tip;int half;int rise;          // mm; tan 1/16384; rise thousandths
+    int chord(int z){return self.root-(self.root-self.tip)*z/self.half;} int lead(int z){return self.x+z*self.tan/16384;} int up(int z){return self.y+z*self.rise/1000;} P3 at(int z){return p3(self.lead(z),self.up(z),z);} }
+export struct Hangar { Airframe a;Livery coat;int rgb;List<Shell> hull;
+    void body(string half,string top,string bottom,int full){Curve w=table_cm(half);Curve t=table_cm(top);Curve b=table_cm(bottom);Shell s=blunted_(tube_of(w,t,b,full,190,72));self.a.one(s,self.rgb);self.hull.push(s);}
+    // A swelling, pod or fairing off the centreline, both sides, or one on it when z is nought.
+    void bulge(int z,string half,string top,string bottom,int full){Shell s=blunted_(tube_of(table_cm(half),table_cm(top),table_cm(bottom),full,60,32));if(z==0){self.a.one(s,self.rgb);return;}self.a.both(s.moved(0,0,z*10),self.rgb);}
+    // Leading edges meet on the centreline at x, height y; drawn from z0 out. area cm2, taper tip over root.
+    Plane wing(int x,int y,int z0,int span,int area,int taper,int sweep,int rise,int thick0,int thick1){int half=span*5;int root=q_to(q_div(qn(area*2,span),qn(1000+taper,1000)),1)*10;Plane p=new Plane{x:x*10,y:y*10,tan:tan_(sweep),root:root,tip:root*taper/1000,half:half,rise:rise};self.panel(p,z0*10,thick0,thick1);return p;}
+    void panel(Plane p,int z0,int thick0,int thick1){self.a.wings(vane(p.at(z0),p.chord(z0),p.at(p.half),p.tip,thick0,thick1,16384,-16384*p.rise/1000,26,22),self.rgb);}
+    // The extra chord behind the inner part of a wing, running out to nothing at z1.
+    void kink(Plane p,int z0,int z1,int extra){self.a.wings(vane(p3(p.lead(z0*10)+p.chord(z0*10)/3,p.up(z0*10),z0*10),p.chord(z0*10)*2/3+extra*10,p3(p.lead(z1*10)+p.chord(z1*10)/3,p.up(z1*10),z1*10),p.chord(z1*10)*2/3,75,60,16384,-16384*p.rise/1000,14,18),self.rgb);}
+    // A tailplane of root and tip chord, out to half.
+    void tail(int x,int y,int z0,int root,int half,int tip,int sweep,int rise){int t=tan_(sweep);self.a.wings(vane(p3(x*10,y*10,z0*10),root*10,p3(x*10+(half-z0)*10*t/16384,y*10+(half-z0)*rise/100,half*10),tip*10,100,90,16384,-16384*rise/1000,16,18),self.rgb);}
+    // A fin on the centreline (z nought) or a pair leaning out by cant degrees.
+    void fin(int x,int y,int z,int root,int top,int tip,int sweep,int cant,int rgb){int up=(top-y)*10;int c=q_to(q_cos(qn(cant*31415927,1800000000)),16384);int s=q_to(q_sin(qn(cant*31415927,1800000000)),16384);Shell v=vane(p3(x*10,y*10,z*10),root*10,p3(x*10+up*tan_(sweep)/16384,top*10,z*10+up*s/c),tip*10,100,85,-s,c,18,18);if(z!=0){self.a.wings(v,rgb);return;}v.lay(self.a.skin,FAIR_TOP,rgb,self.a.d);v.cap(self.a.skin,FAIR_TOP,rgb,v.rows-1,self.a.d);self.a.vanes.push(v);}
+    // An upturned wingtip.
+    void winglet(Plane p,int high,int sweep,int out_){P3 e=p.at(p.half);int c=p.tip*85/100;int back=high*10*tan_(sweep)/16384;int run=out_*10;int l=m_max(m_isqrt(high*high*100+run*run),1);self.a.wings(vane(p3(e.x+p.tip-c,e.y,e.z-10),c,p3(e.x+p.tip-c+back,e.y+high*10,e.z+run),c*35/100,80,70,-run*16384/l,high*10*16384/l,16,16),self.rgb);}
+    // A fan engine: lip at x, axis at y and z, radius of the cowl, its length; pylon to the wing above (or in to the body when p_up is nought).
+    void jet(int x,int y,int z,int r,int long_,Plane p){Soup f=self.a.fine;P3 o=p3(x*10,y*10,z*10);int m=long_*10;int q=r*10;
+        List<int> c=new List<int>();put_(c,0,q*86);put_(c,m*4,q*95);put_(c,m*18,q*100);put_(c,m*40,q*100);put_(c,m*72,q*78);scale_(c);Shell cowl=lathe(curve(c),o,34,48);self.a.both(cowl,self.rgb);
+        for(int k=0;k<2;k+=1){int hand=1-2*k;P3 w=p3(o.x,o.y,o.z*hand);if(z==0&&k==1){break;}
+            List<int> i=new List<int>();put_(i,0,q*86);put_(i,m*2,q*81);put_(i,m*8,q*82);put_(i,m*20,q*83);scale_(i);lathe(curve(i),w,14,48).lay(f,METAL,0xA9AEB1,self.a.d);
+            fan_(f,p_add(w,m*20/100,0,0),q*83/100,self.a.d);
+            List<int> n=new List<int>();put_(n,m*66,q*66);put_(n,m*80,q*56);put_(n,m*92,q*40);scale_(n);lathe(curve(n),w,14,40).lay(f,HOT_METAL,0x77726B,self.a.d);List<int> g=new List<int>();put_(g,m*86,q*30);put_(g,m*94,q*24);put_(g,m*108,q*3);scale_(g);lathe(curve(g),w,12,32).lay(f,HOT_METAL,0x4A4640,self.a.d);
+            disc_(f,p3(w.x+m*70/100,w.y,w.z),q*78/100,CLOTH,0x0B0B0C);disc_(f,p3(w.x+m*88/100,w.y,w.z),q*45/100,CLOTH,0x0B0B0C);
+            // pylon
+            int zz=o.z;int top=p.up(zz);int x1=p.lead(zz);if(p.half>0&&m_abs(top-o.y)>q/2){int y0=o.y+q*80/100;if(top<o.y){y0=o.y-q*80/100;}int wide=q*13/100;P3 a0=p3(o.x+m*16/100,y0,zz*hand);P3 a1=p3(o.x+m*96/100,y0+(top-y0)*35/100,zz*hand);P3 b0=p3(x1-(x1-o.x)*18/100,top,zz*hand);P3 b1=p3(x1+p.chord(zz)*55/100,top-20,zz*hand);fairing_(self.a,a0,a1,b0,b1,wide,self.rgb);}}
+    }
+    // An engine on the side of the body, joined to it by a short wing.
+    void side_jet(int x,int y,int z,int r,int long_,int in_){Plane p=new Plane{x:0,y:0,tan:0,root:0,tip:0,half:0,rise:0};self.jet(x,y,z,r,long_,p);self.a.wings(vane(p3((x+long_*18/100)*10,(y+3)*10,in_*10),long_*62/10,p3((x+long_*24/100)*10,y*10,(z-r/2)*10),long_*52/10,110,110,16384,0,6,14),self.rgb);}
+    // A turboprop: the propeller's plane at x, axis y and z, blade length, number of blades, nacelle radius and length. z nought: one, in the nose.
+    void prop(int x,int y,int z,int blade,int n,int r,int long_,int spin){Soup f=self.a.fine;for(int k=0;k<2;k+=1){if(z==0&&k==1){break;}int zz=z*10*(1-2*k);P3 o=p3(x*10,y*10,zz);
+            int q=spin*10;
+            // The blades turn: at 1,020 a minute, pitched for 130 metres a second.
+            self.a.whirls.push(airscrew(n,blade*10,blade*150/100,130000*600/64088,35,q,o,p3(-16384,0,0),10200,blade*22/10,0x26292B,0xC9CCCB));
+            if(long_>0){List<int> c=new List<int>();int m=long_*10;int w=r*10;put_(c,30*100,q*102);put_(c,m*14,w*88);put_(c,m*35,w*100);put_(c,m*65,w*86);put_(c,m*100,w*12);scale_(c);Shell t=lathe(curve(c),o,34,36);self.a.one(t,self.rgb);
+                // the mouth under the spinner
+                ball(f,CLOTH,0x0D0E0F,p3(o.x+m*8/100,o.y-w*72/100,o.z),m*5/100,w*20/100,w*42/100);}}
+    }
+    // Windows along the side: from x0 to x1, height of their middles, spacing, width and height. Painted, as they look from outside.
+    void cabin(int x0,int x1,int y,int step,int w,int h){for(int x=x0;x<=x1;x+=step){self.coat.block(FAIR_SIDE,x*10-w*5,y*10-h*5,x*10+w*5,y*10+h*5,130);}}
+    void door(int x,int y0,int w,int h){int hx=(x+w)*10-140;self.coat.block(FAIR_SIDE,hx,(y0+h/2)*10,hx+110,(y0+h/2)*10+45,420);int a=x*10;int b=(x+w)*10;int c=y0*10;int d=(y0+h)*10;int t=14*self.a.d.k;self.coat.line(FAIR_SIDE,a,c,b,c,t,560);self.coat.line(FAIR_SIDE,b,c,b,d,t,560);self.coat.line(FAIR_SIDE,b,d,a,d,t,560);self.coat.line(FAIR_SIDE,a,d,a,c,t,560);}
+    // One windscreen pane by its corners in the side view, laid on the skin; both sides. A corner on the crown meets its fellow.
+    void pane(int xa,int ya,int xb,int yb,int xc,int yc,int xd,int yd){Shell s=self.hull[0];int n=8;for(int hand=-1;hand<=1;hand+=2){int g=group(self.a.fine);for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){P3 a=on_skin_(s,mix4_(xa,xb,xc,xd,i,j,n),mix4_(ya,yb,yc,yd,i,j,n),hand);P3 b=on_skin_(s,mix4_(xa,xb,xc,xd,i+1,j,n),mix4_(ya,yb,yc,yd,i+1,j,n),hand);P3 c=on_skin_(s,mix4_(xa,xb,xc,xd,i+1,j+1,n),mix4_(ya,yb,yc,yd,i+1,j+1,n),hand);P3 d=on_skin_(s,mix4_(xa,xb,xc,xd,i,j+1,n),mix4_(ya,yb,yc,yd,i,j+1,n),hand);quad(self.a.fine,g,GLASS,0x14191D,a,b,c,d,0,0,9,9);
+            // the frame it sits in
+            if(j==0){self.rim_(a,b);}if(j==n-1){self.rim_(d,c);}if(i==0){self.rim_(a,d);}if(i==n-1){self.rim_(b,c);}}}}}
+    void rim_(P3 a,P3 b){int r=7+5*self.a.d.k;if(m_len(p_sub(a,b))>4){tube(self.a.fine,PAINT,shade_by(self.rgb,62),a,b,r,r,5,false);}}
+    // A blade aerial standing on the skin at x, on the centreline above (up 1) or below (-1): high and long in cm.
+    void blade_aerial(int x,int y,int high,int long_,int up){for(int s=-1;s<=1;s+=2){P3 a=p3(x*10,y*10,18*s);P3 b=p3((x+long_)*10,y*10,18*s);P3 c=p3((x+long_)*10-long_,(y+high*up)*10,0);P3 d=p3((x+long_*45/100)*10,(y+high*up)*10,0);quad(self.a.fine,0,PAINT,shade_by(self.rgb,88),a,b,c,d,0,0,9,9);}}
+    void whip(int x,int y,int z,int high){tube(self.a.fine,PAINT,0x1D1F20,p3(x*10,y*10,z*10),p3(x*10+high*3,(y+high)*10,z*10),9,3,6,true);}
+    // A pitot probe either side, a lamp, a step.
+    void probe(int x,int y,int z){for(int s=-1;s<=1;s+=2){P3 a=p3(x*10,y*10,z*10*s);P3 b=p3(x*10-60,y*10+10,(z*10+130)*s);tube(self.a.fine,METAL,0x4B4F51,a,b,16,13,8,true);tube(self.a.fine,METAL,0x7B7F81,b,p_add(b,-260,0,0),11,8,8,true);}}
+    void lamp_at(int x,int y,int z,int rgb,int r){ball(self.a.fine,GLASS,rgb,p3(x*10,y*10,z*10),r*13,r*8,r*8);}
+    void step(int x,int y,int z,int long_){for(int s=-1;s<=1;s+=2){P3 a=p3(x*10,y*10,z*10*s);P3 b=p3((x+long_)*10,y*10,z*10*s);tube(self.a.fine,PAINT,0x25282A,a,b,16,16,8,true);tube(self.a.fine,PAINT,0x25282A,a,p_add(a,0,90,-90*s),12,12,6,false);tube(self.a.fine,PAINT,0x25282A,b,p_add(b,0,90,-90*s),12,12,6,false);}}
+    // A clear canopy with its crew: half width, top, foot; clear as far as x_end and painted behind; where each head is.
+    void canopy(string half,string top,string low,int x_end,string heads,string helmets){Airframe a=self.a;Curve w=table_cm(half);Curve t=table_cm(top);Curve b=table_cm(low);int x0=w.x[0];int x1=w.x[w.x.len()-1];int n=80;int m=30;List<P3> l=new List<P3>();int end=0;
+        for(int i=0;i<=n;i+=1){int x=x0+(x1-x0)*i/n;if(x<=x_end*10){end=i;}int k=w.at(x);int y=b.at(x);int h=t.at(x)-y;for(int j=0;j<=m;j+=1){int r=j*2048/m;l.push(p3(x,y+h*m_sin(r)/16384,k*m_cos(r)/16384));}}
+        Shell c=new Shell{p:l,rows:n+1,wide:m+1,sharp:new List<int>(),hand:1};c.part(a.fine,TINTED,0xB08A4A,0,end,a.d);if(end<n){c.part(a.skin,FAIR_TOP,self.rgb,end,n,a.d);}
+        for(int i=0;i<end;i+=1){tube(a.fine,PAINT,0x3E4346,c.of(i,1),c.of(i+1,1),14,14,6,false);tube(a.fine,PAINT,0x3E4346,c.of(i,m-1),c.of(i+1,m-1),14,14,6,false);}
+        P3 u=p3(x0+40,b.at(x0)+15,0);int uw=30;for(int i=1;i<=20;i+=1){int x=x0+(x_end*10-x0)*i/20;P3 v=p3(x,b.at(x)+15,0);int vw=w.at(x)*90/100;quad(a.fine,0,CLOTH,0x1B1D1F,p_add(u,0,0,-uw),p_add(v,0,0,-vw),p_add(v,0,0,vw),p_add(u,0,0,uw),0,0,9,9);u=v;uw=vw;}
+        List<int> hx=nums(heads);List<int> hy=nums(helmets);for(int i=0;i<hx.len();i+=1){pilot(a.fine,p3(hx[i]*10,hy[i]*10,0));int j=(hx[i]*10-620-x0)*n/(x1-x0);if(j>2&&j<end){for(int q=1;q<m-1;q+=1){tube(a.fine,CLOTH,0x17191C,c.of(j,q),c.of(j,q+1),20,20,6,false);}}ball(a.fine,CLOTH,0x202225,p3(hx[i]*10-700,b.at(hx[i]*10-700)+30,0),200,110,m_max(w.at(hx[i]*10-700)*60/100,60));}
+    }
+    // An open-ended box, for square intakes: the lip at x, middle y and z, half high and wide, how far aft it runs, rake of the lip aft at its foot.
+    void scoop(int x,int y,int z,int hy,int hz,int long_,int rake){List<P3> l=new List<P3>();List<P3> d=new List<P3>();int m=40;for(int i=0;i<18;i+=1){for(int j=0;j<=m;j+=1){int t=j*4096/m;int co=m_cos(t);int si=m_sin(t);int cy=square_(co);int cz=square_(si);int back=(16384-cy)*rake*5/16384*(17-i)/17;int s=1000-i*i*2;l.push(p3(x*10+long_*10*i/17+back,y*10+hy*10*cy/16384*s/1000,z*10+hz*10*cz/16384*s/1000));int q=960-i*9;d.push(p3(x*10+long_*5*i/17+back,y*10+hy*10*cy/16384*q/1000,z*10+hz*10*cz/16384*q/1000));}}
+        Shell o=new Shell{p:l,rows:18,wide:m+1,sharp:new List<int>(),hand:1};self.a.both(o,self.rgb);Shell in_=new Shell{p:d,rows:18,wide:m+1,sharp:new List<int>(),hand:1};for(int k=0;k<2;k+=1){Shell e=in_;if(k==1){e=in_.mirrored();}e.lay(self.a.fine,PAINT,0x9A9FA1,self.a.d);e.cap(self.a.fine,CLOTH,0x0B0C0D,17,self.a.d);}}
+    // A jet pipe: from x, axis y and z, radius falling to r1, so long. z nought: one.
+    void pipe(int x,int y,int z,int r0,int r1,int long_){Soup f=self.a.fine;for(int k=0;k<2;k+=1){if(z==0&&k==1){break;}P3 o=p3(x*10,y*10,z*10*(1-2*k));List<int> c=new List<int>();put_(c,0,r0*1000);put_(c,long_*600,r0*960);put_(c,long_*1000,r1*1000);scale_(c);lathe(curve(c),o,12,44).lay(f,HOT_METAL,0x5C5852,self.a.d);List<int> i=new List<int>();put_(i,long_*200,r1*820);put_(i,long_*1000,r1*985);scale_(i);lathe(curve(i),o,8,44).lay(f,HOT_METAL,0x3A3631,self.a.d);disc_(f,p_add(o,long_*2,0,0),r1*9,CLOTH,0x0A0A0A);}}
+    // Joints drawn round the body and along the wings, so that nothing big is bare.
+    void joints(int from,int to,int step,Plane p){int t=9*self.a.d.k;for(int x=from;x<=to;x+=step){for(int k=FAIR_TOP;k<=FAIR_SIDE;k+=1){self.coat.line(k,x*10,0,x*10,self.coat.high(k)*self.coat.cell,t,925);}}
+        for(int k=FAIR_TOP;k<=FAIR_UNDER;k+=1){int a=p.half*16/100;int b=p.half*72/100;int e=p.half*97/100;edge_(self.coat,k,p,a,e,120,t,800);edge_(self.coat,k,p,a,b,720,t*3/2,700);edge_(self.coat,k,p,b,e,760,t*3/2,700);for(int i=1;i<7;i+=1){int z=a+(e-a)*i/7;self.coat.line(k,p.lead(z)+p.chord(z)*12/100,z,p.lead(z)+p.chord(z)*72/100,z,t,900);}
+            int c=p.half*b/m_max(p.half,1);self.coat.line(k,p.lead(c)+p.chord(c)*70/100,c,p.lead(c)+p.chord(c),c,t*3/2,700);int m=p.half*30/100;self.coat.line(k,p.lead(m)+p.chord(m)*70/100,m,p.lead(m)+p.chord(m),m,t*3/2,700);}}
+}
+void edge_(Livery l,int k,Plane p,int a,int b,int part,int t,int tone){l.line(k,p.lead(a)+p.chord(a)*part/1000,a,p.lead(b)+p.chord(b)*part/1000,b,t,tone);}
+// Curves for the lathe are put in as hundredths, to keep the working whole, and scaled at the end.
+void put_(List<int> l,int x,int r){l.push(x);l.push(r);}
+void scale_(List<int> l){for(int i=0;i<l.len();i+=1){l[i]=l[i]/100;}}
+int square_(int a){int s=1;if(a<0){a=-a;s=-1;}int r=m_isqrt(m_isqrt(a*16384)*16384);return s*r;}
+int mix4_(int a,int b,int c,int d,int i,int j,int n){int p=a*(n-i)+b*i;int q=d*(n-i)+c*i;return (p*(n-j)+q*j)*10/(n*n);}
+Shell tube_of(Curve w,Curve t,Curve b,int full,int stations,int round_){int x0=w.x[0];int x1=w.x[w.x.len()-1];List<int> f=new List<int>();f.push(x0);f.push(full);List<int> y=new List<int>();for(int i=0;i<=40;i+=1){int x=x0+(x1-x0)*i/40;y.push(x);y.push((t.at(x)+b.at(x))/2);}Curve c=curve(f);Shell s=rounded(x0,x1,w,t,b,curve(y),c,c,stations,round_);if(full==2000){s.sharp=new List<int>();}return s;}
+// Round off the first station, which a table leaves as a flat end, and close the last. Nothing is made longer.
+Shell blunted_(Shell s){int w=s.wide;P3 a=s.of(0,0);int y0=a.y;int y1=a.y;int r=0;for(int j=0;j<w;j+=1){P3 q=s.of(0,j);y0=m_min(y0,q.y);y1=m_max(y1,q.y);r=m_max(r,m_abs(q.z));}int mid=(y0+y1)/2;int deep=m_min(m_max(r,(y1-y0)/2)*55/100,(s.of(s.rows-1,0).x-a.x)/3);
+    for(int i=0;i<s.rows&&s.of(i,0).x-a.x<deep;i+=1){int t=(s.of(i,0).x-a.x)*1000/m_max(deep,1);int k=m_isqrt(1000000-(1000-t)*(1000-t));for(int j=0;j<w;j+=1){P3 q=s.of(i,j);s.p[i*w+j]=p3(q.x,mid+(q.y-mid)*k/1000,q.z*k/1000);}}
+    int e=(s.rows-1)*w;int cy=0;for(int j=0;j<w;j+=1){cy+=s.p[e+j].y;}cy=cy/w;for(int j=0;j<w;j+=1){s.p[e+j]=p3(s.p[e+j].x,cy,0);}return s;}
+// Where the skin is at x and height y (or its crown, if y is above it), stood off a little.
+P3 on_skin_(Shell s,int x,int y,int hand){List<P3> r=s.cut(x);P3 best=p3(x,y,0);int n=r.len()/2;bool found=false;int top=-1000000;P3 crown=best;for(int i=0;i+1<=n&&i+1<r.len();i+=1){P3 a=r[i];P3 b=r[i+1];if(a.y>top){top=a.y;crown=a;}if(!found&&(a.y>=y)!=(b.y>=y)){best=p3(x,y,a.z+(b.z-a.z)*(y-a.y)/(b.y-a.y));found=true;}}if(!found){best=crown;}int k=m_max(m_abs(best.z),1);return p3(best.x-6,best.y+7,(best.z+9*m_min(k,30)/30)*hand);}
+void disc_(Soup f,P3 o,int r,int mat,int rgb){for(int i=0;i<36;i+=1){int a=i*4096/36;int b=(i+1)*4096/36;tri(f,0,mat,rgb,o,0,0,p_add(o,0,r*m_cos(a)/16384,r*m_sin(a)/16384),0,0,p_add(o,0,r*m_cos(b)/16384,r*m_sin(b)/16384),0,0);}}
+void fan_(Soup f,P3 o,int r,Draft d){disc_(f,p_add(o,r/3,0,0),r,CLOTH,0x0C0D0E);int n=24;int hub=r*30/100;for(int i=0;i<n;i+=1){int a=i*4096/n;P3 p=p3(0,0,0);P3 q=p;int g=group(f);for(int k=0;k<=5;k+=1){int s=hub+(r-hub)*k/5;int turn=a+k*22;int c=4096*11/(n*20);int deep=r*(16-k)/100;P3 u=p_add(o,0,s*m_cos(turn)/16384,s*m_sin(turn)/16384);P3 v=p_add(o,deep,s*m_cos(turn+c)/16384,s*m_sin(turn+c)/16384);if(k>0){quad(f,g,METAL,0x4E5356,p,u,v,q,0,0,9,9);}p=u;q=v;}}
+    List<int> s=new List<int>();put_(s,-hub*120,hub*2);put_(s,-hub*60,hub*62);put_(s,hub*20,hub*102);scale_(s);lathe(curve(s),o,10,28).lay(f,PAINT,0x2C2F31,d);}
+// A thin fairing between two edges, pointed fore and aft.
+export void fairing_(Airframe a,P3 a0,P3 a1,P3 b0,P3 b1,int wide,int rgb){for(int side=-1;side<=1;side+=2){int g=group(a.skin);int n=12;for(int i=0;i<n;i+=1){int w0=bow_(i,n)*wide/1000*side;int w1=bow_(i+1,n)*wide/1000*side;P3 p=p_mix(a0,a1,i,n);P3 q=p_mix(a0,a1,i+1,n);P3 r=p_mix(b0,b1,i+1,n);P3 t=p_mix(b0,b1,i,n);lay_sheet(a.skin,g,FAIR_TOP,rgb,p_add(p,0,0,w0),p_add(q,0,0,w1),p_add(r,0,0,w1),p_add(t,0,0,w0),a.d);}}}
+int bow_(int i,int n){return 1000*4*i*(n-i)/(n*n)*(2000-1000*i/n)/1500;}
+// Somebody flying her: helmet, visor, mask, shoulders and seat. o is the middle of the helmet.
+export void pilot(Soup f,P3 o){ball(f,PAINT,0x8B9090,o,150,145,125);ball(f,GLASS,0x0C0E12,p_add(o,-75,5,0),95,80,108);ball(f,CLOTH,0x23262A,p_add(o,-115,-75,0),70,65,65);ball(f,CLOTH,0x4B5340,p_add(o,0,-260,0),140,170,220);ball(f,CLOTH,0x3E4433,p_add(o,-130,-240,165),150,65,60);ball(f,CLOTH,0x3E4433,p_add(o,-130,-240,-165),150,65,60);box(f,CLOTH,0x24272A,p_add(o,250,-150,0),75,230,190);box(f,CLOTH,0x2A2D2F,p_add(o,215,45,0),55,75,120);}
+export Hangar hangar(int length,int span,int height,int rgb){Livery l=livery(draft(m_max(length,span/2)*10,0),length*10+600,span*5+600,height*10+600);l.frame=508;l.string_=350;l.matt=500;l.wear=350;return new Hangar{a:airframe(l,length*10,span*10,height*10),coat:l,rgb:rgb,hull:new List<Shell>()};}
+// Fixed wheels: axle at x, y, z out, both sides (or one, z nought); radius and width; and a leg up to a place on the body.
+export void wheels(Hangar h,int x,int y,int z,int r,int w,int to_x,int to_y,int to_z){Soup f=h.a.fine;for(int k=0;k<2;k+=1){int s=1-2*k;if(z==0&&k==1){break;}P3 a=p3(x*10,y*10,z*10*s-w*5);P3 b=p_add(a,0,0,w*10);tube(f,CLOTH,0x17181A,a,b,r*10,r*10,30,true);tube(f,CLOTH,0x1C1D1F,p_add(a,0,0,-12),p_add(b,0,0,12),r*86/10,r*86/10,30,true);tube(f,PAINT,0x6A6F70,p_add(a,0,0,-20),p_add(b,0,0,20),r*5,r*5,20,true);
+        tube(f,PAINT,0x4A4E4C,p3(x*10,y*10,(z-w/2)*10*s),p3(to_x*10,to_y*10,to_z*10*s),55,75,12,true);}}

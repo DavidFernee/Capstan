@@ -1,0 +1,62 @@
+// Keel athletes: fat. Where a body carries its fat, how it hangs, and how it sways.
+//
+// Fat is not a coat of one thickness. Men lay it down first on the belly and flanks, women on hips, thighs, breasts and the backs of the arms, and
+// each person a little in their own way. What is soft hangs from what is firm: it follows the ground's pull when a body leans, and lags behind
+// when a body is jolted. Where one soft part lies on another there is a fold.
+//
+// How far round a body of a given weight is, is held to measured people: `expected`, in lib/girths, gives the girths of Heymsfield and others (2008), who fitted
+// them to the room a body takes up for its height, its sex and its age. How much thicker fat is on one place than another follows Table 3 of a
+// survey by ultrasound of some 1,900 adults (PMC11869708). README, Sources. How far soft parts hang and sway is set by eye.
+export const int PAD_BREAST=0;export const int PAD_BELLY=2;export const int PAD_SEAT=3;export const int PAD_ARM=5;export const int PAD_THIGH=7;export const int PADS_=9;      // the left one first, where there are two
+// Which way each soft part feels itself pulled, WHOLE being the pull of the ground on somebody at rest.
+export List<P3> pads_at_rest(){List<P3> l=new List<P3>();for(int i=0;i<PADS_;i+=1){l.push(p3(0,-WHOLE,0));}return l;}
+// A place on something soft, `mm` being how far (1/32 mm) it would move if the pull on it went from nothing to the ground's. Standing upright it is where it was put.
+export P3 hanging_(Rig r,At_ f,P3 at_,int mm,int pad){P3 d=r.felt[pad];return p3(at_.x+(((d.x+f.y.x)*mm)>>20),at_.y+(((d.y+f.y.y)*mm)>>20),at_.z+(((d.z+f.y.z)*mm)>>20));}
+// Whether somebody carries more above the waist (over 0) or below it (under 0), thousandths, beyond what their sex does.
+export int carries_high(Physique b){if(b.own==0){return 0;}return dice(b.own*23+11,5)+dice(b.own*23+11,6)-1023;}
+// Fat inside the belly, behind the muscle and round the bowels, square centimetres of a slice at the third bone of the low back. By scans of 1,787 adults (README,
+// Sources) men carry nearly twice what women do, and the old much more than the young. The study does not give it by weight: that it goes as the root of the rest is ours.
+export int fat_inside(Physique b){return inside_at_(b,b.age.years());}
+int inside_at_(Physique b,int years){int i=0;while(i<3&&years>=35+i*10){i+=1;}int from=0;int to=0;
+    if(b.woman){from=28;to=49;if(i==1){from=49;to=66;}if(i==2){from=66;to=81;}if(i==3){from=81;to=120;}}else{from=60;to=126;if(i==1){from=126;to=131;}if(i==2){from=131;to=147;}if(i==3){from=147;to=147;}}
+    int usual=380;if(b.woman){usual=480;}return (from+(to-from)*m_clamp(years-25-i*10,0,10)/10)*whole_root_(b.fat*1000000/usual)/1000;}
+// How much further out, mm, it pushes the wall of the belly than in somebody of 35 (a man) or 45 (a woman).
+export int pushed_out(Physique b){int then=35;int round_=780+b.fat*22/100;if(b.woman){then=45;round_=670+b.fat*19/100;}return (inside_at_(b,b.age.years())-inside_at_(b,then))*100/round_;}
+export struct Cover { int rib;int belt;int seat;int belly;int belly_out;int apron;int flank;int breast;int hip;int thigh;int shin;int arm; }      // what fat adds to each, mm on somebody of 1750
+export Cover cover_of(Physique b,int f){int q=m_max(f-250,0);int e=m_max(f-650,0);int in_=pushed_out(b);int hi=1000+carries_high(b)*45/100;int lo=2000-hi;
+    if(b.woman){return new Cover{rib:f*6/1000,belt:f*15/1000*hi/1000,seat:f*26/1000*lo/1000,belly:q*28/1000*hi/1000+in_/2,belly_out:q*20/1000*hi/1000+in_/2,apron:e*hi/1000,flank:q*13/1000,breast:f*19/1000,hip:f*17/1000*lo/1000,thigh:f*25/1000*lo/1000,shin:f*8/1000,arm:f*15/1000};}
+    int g=m_max(f-1200,0);return new Cover{rib:(f*8+g*9)/1000,belt:(f*22-g*14)/1000*hi/1000,seat:(f*19-g*16)/1000*lo/1000,belly:q*34/1000*hi/1000+in_/2,belly_out:q*52/1000*hi/1000+in_/2,apron:e*hi/1000,flank:q*16/1000*hi/1000,breast:q*14/1000,hip:0,thigh:f*17/1000*lo/1000,shin:f*6/1000,arm:f*13/1000};}
+// The soft parts of the trunk, laid over its muscle. `belt` is how far out the waist is.
+export void padded_(Clay c,Physique b,Rig r,int per,int belt){
+    At_ p=r.pelvis;At_ t=r.chest;At_ a=r.waist;Cover v=cover_of(b,b.fat);int f=b.fat;if(f<=250){return;}int q=f-250;int w=0;if(b.woman){w=1;}int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int loose=(3+q*20/1000)*per;
+    // the belly: round and forward, and lower the heavier it is
+    c.k=60*per;c.flatten(a.z,800);c.lump(hanging_(r,a,a.put(0,-(16+w*14+q*20/1000)*per,(24+v.belly_out)*per),loose,PAD_BELLY),(80-w*5+v.belly)*per);
+    // and the apron of it, which hangs over the groin and folds there
+    if(v.apron>0){int e=v.apron;c.k=13*per;c.flatten(p.z,760);int x=(34+e*30/1000)*per;int y=(80-w*6-e*18/1000)*per;int z=(44+e*(40-w*6)/1000)*per;int g=(44+e*17/1000)*per;c.bar(hanging_(r,p,p.put(-x,y,z),loose,PAD_BELLY),hanging_(r,p,p.put(x,y,z),loose,PAD_BELLY),g,g,6*per);}
+    // over the hip bones at the side, and across the back below the ribs
+    c.round_();for(int s=-1;s<=1;s+=2){c.k=(26+w*8-m_min(q*11/1000,13))*per;c.bar(p.put(s*(belt-34)*per,(112-w*14)*per,-4*per),p.put(s*(belt-62)*per,(108-w*10)*per,-52*per),(40+v.flank)*per,(34+v.flank)*per,0);
+        if(v.apron>0){int e=v.apron;c.k=15*per;c.bar(t.put(s*30*per,(2+w*8)*per,-(64+e*6/1000)*per),t.put(s*(belt-44)*per,(22+w*8)*per,-26*per),(26+e*13/1000)*per,(28+e*13/1000)*per,4*per);}}
+    // a heavy man's chest
+    if(!b.woman&&q>250){int e=q-250;for(int i=0;i<2;i+=1){int s=1-2*i;int z=66+b.muscle*8/1000+e*18/1000;c.k=(24-e*4/1000)*per;c.flatten(t.z,700);c.lump(hanging_(r,t,t.put(s*(70+e*6/1000)*per,sy-(148+e*13/1000)*per,z*per),(2+e*12/1000)*per,PAD_BREAST+i),(57+e*19/1000)*per);}}
+    c.round_();}
+// ---- swaying
+const int HELD_=350;          // a woman here always wears at least a bra, which lets through about a third of a jolt, thousandths; by eye
+// Soft parts carried through time. Each hangs on a spring from the bone beneath, and feels the ground's pull less whatever that bone is doing.
+//     Swaying w=swaying();   for each picture:  Rig r=...;  w.live(b,r,17);  Clay c=body_clay(b,r);
+export opaque struct Swaying { List<P3> felt;List<P3> going;List<P3> was;List<P3> speed;bool begun;BodyLimits limits;
+    BodyLimits kept_within(){return self.limits;}                       // of whoever sways (lib/limits)
+    // `ms` since the last picture; fills r.felt.
+    void live(Physique b,Rig r,int ms){List<P3> now=anchors_(b,r);ms=m_clamp(ms,1,100);
+        if(!self.begun){self.was=now;self.speed=new List<P3>();for(int i=0;i<PADS_;i+=1){self.speed.push(p3(0,0,0));}self.begun=true;r.felt=pads_again_(self.felt);return;}
+        for(int i=0;i<PADS_;i+=1){P3 v=p3((now[i].x-self.was[i].x)*1000/ms,(now[i].y-self.was[i].y)*1000/ms,(now[i].z-self.was[i].z)*1000/ms);P3 o=self.speed[i];
+            // the bone's gain of speed, in pulls of the ground (9810 mm a second each second), at most three
+            int g=9810*PER_MM;P3 a=p3(m_clamp((v.x-o.x)*1000/ms*1024/g,-3072,3072)*1024,m_clamp((v.y-o.y)*1000/ms*1024/g,-3072,3072)*1024,m_clamp((v.z-o.z)*1000/ms*1024/g,-3072,3072)*1024);int held=1000;if(b.woman&&i<PAD_BELLY){held=HELD_;}P3 want=p3(-a.x/1000*held,-WHOLE-a.y/1000*held,-a.z/1000*held);
+            // about three swings a second, dying away in two or three; heavier parts swing slower
+            int w=19-m_min(b.fat,1500)*5/1000;if(i==PAD_BELLY){w-=3;}P3 x=self.felt[i];P3 d=self.going[i];for(int k=0;k<ms;k+=1){
+                d=p3(d.x+((want.x-x.x)*w*w-d.x*w*6/10)/1000,d.y+((want.y-x.y)*w*w-d.y*w*6/10)/1000,d.z+((want.z-x.z)*w*w-d.z*w*6/10)/1000);x=p3(x.x+d.x/1000,x.y+d.y/1000,x.z+d.z/1000);}
+            self.felt[i]=x;self.going[i]=d;self.speed[i]=v;}
+        self.was=now;r.felt=pads_again_(self.felt);}
+}
+List<P3> pads_again_(List<P3> l){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+List<P3> anchors_(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;List<P3> l=new List<P3>();for(int i=0;i<2;i+=1){l.push(r.chest.put((1-2*i)*70*per,60*per,60*per));}l.push(r.waist.put(0,0,60*per));for(int i=0;i<2;i+=1){l.push(r.pelvis.put((1-2*i)*60*per,-10*per,-60*per));}for(int i=0;i<2;i+=1){l.push(r.upper[i].put(0,-r.arm/2,0));}for(int i=0;i<2;i+=1){l.push(r.thigh[i].put(0,-r.leg/3,0));}return l;}
+export Swaying swaying(){List<P3> still=new List<P3>();for(int i=0;i<PADS_;i+=1){still.push(p3(0,0,0));}return new Swaying{limits:body_limits(),felt:pads_at_rest(),going:still,was:new List<P3>(),speed:new List<P3>(),begun:false};}

@@ -1,0 +1,18 @@
+// A reference picture of an aircraft, by following light. Strips, so that several can be made at once.
+//   air_photo TYPE SAMPLES STRIP STRIPS VIEW ACROSS [raw]        writes air0.png ...   TYPE 0..14 the RAAF's, 15..17 the Army's helicopters at 55 m/s; ACROSS 1360, 680 or 340
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){
+    List<Tainted> a=args(7,8,40);if(a.len()<6){return 2;}int which=number_(a[0],TYPES+HELICOPTERS-1);int n=number_(a[1],1024);int strip=number_(a[2],7);int of_=number_(a[3],8);int view=number_(a[4],4);int wide=number_(a[5],1360);bool smooth_too=a.len()==6;if(which<0||n<1||strip<0||of_<1||view<0||wide<340){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        int t0=clock_now_ms(c);string name="";int nose=0;bool heli=which>=TYPES;Airframe f=airframe(plain(),1,1,1);if(heli){Trimmed t=trim_for(which-TYPES,55);f=t.a;nose=t.nose_down;name=helicopter(which-TYPES).short_;}else{f=built(which);name=craft(which).short_;}int high=420000;P3 at_=p3(0,high,0);
+        // turning towards us, from ahead and a little above; level from the side; from below; from behind; close to the cockpit. Distances grow with her size.
+        int u=m_max(f.length,f.span*118/100);if(heli){u=f.length*128/100;}int pitch=60;int roll=330;P3 e=p3(-u*121/100,high+u*22/100,-u*86/100);P3 to=p3(u*2/100,high,0);int fov=430;if(f.span>f.length*78/100){fov=490;}int mid=(f.d.ground+f.height*42/100);if(which==0){mid=0;}
+        if(view==1){pitch=30;roll=0;e=p3(-u*16/100,high+u*6/100,-u*146/100);to=p3(0,high+u*2/100,0);fov=440;}if(view==2){pitch=40;roll=-420;e=p3(-u*96/100,high-u*19/100,-u*99/100);to=p3(u/100,high,0);}if(view==3){pitch=50;roll=260;e=p3(u*108/100,high+u*33/100,-u*83/100);to=p3(-u*2/100,high,0);}if(view==4){pitch=40;roll=120;e=p3(-u*80/100,high+u*15/100,-u*33/100);to=p3(-u*27/100,high+u*3/100,0);fov=330;}
+        if(heli){pitch=-nose;roll=roll/2;}
+        List<Soup> parts=f.attitude(pitch,roll,0,p_add(at_,0,-mid,0));if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(-3500,6200,-12500)),330,330),sea(700,900));y.spins=f.turning(pitch,roll,0,p_add(at_,0,-mid,0),4000);int t1=clock_now_ms(c);
+            int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q)*84/100;             // a grey aircraft over a dark sea: hold the light back, as a photographer would
+            int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);int t3=clock_now_ms(c);if(smooth_too){light=clean(light,y.guide,wide);}int t4=clock_now_ms(c);List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);int t2=clock_now_ms(c);
+            println(name+$": {s.tri.len()/3} triangles, made ready in {t1-t0} ms, exposure {ex}, rows {from} to {until} at {n} samples in {t2-t1} ms, {t4-t3} of it cleaning");
+            bool ok=false;if(strip==0){ok=png_write(dir,"air0.png",p);}if(strip==1){ok=png_write(dir,"air1.png",p);}if(strip==2){ok=png_write(dir,"air2.png",p);}if(strip==3){ok=png_write(dir,"air3.png",p);}if(strip==4){ok=png_write(dir,"air4.png",p);}if(strip==5){ok=png_write(dir,"air5.png",p);}if(strip==6){ok=png_write(dir,"air6.png",p);}if(strip==7){ok=png_write(dir,"air7.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
+    return 0;
+}

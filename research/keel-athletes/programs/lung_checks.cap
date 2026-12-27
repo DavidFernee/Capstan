@@ -1,0 +1,18 @@
+// Lungs by themselves, with no body: how much they hold, how hard they can blow, and how quickly they fill.     lung_checks
+struct Told_ { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// Somebody `fills` hundredths of the way from emptied to full.
+Lungs filled_(bool woman,int hundredths){int total=6660;int least=1940;int rest=3300;int most=10000;if(woman){total=5150;least=1570;rest=2700;most=6470;}return new Lungs{total:total,rest:rest,least:least,air:least+(total-least)*hundredths/100,part:0,clock:0,from:rest,most:most};}
+void near_(Told_ t,string what,int is_,int want,int within){t.that(m_abs(is_-want)<=want*within/100,$"{what}: {is_} Pa, measured {want}");}
+int main(){Told_ t=new Told_{good:0,bad:0};
+    // the averages of Lausted and others 2006, tables 2 and 3
+    near_(t,"the hardest a man blows, 8 percent full",filled_(false,8).pushes(),6198,8);near_(t,"  45 percent full",filled_(false,45).pushes(),8787,8);near_(t,"  81 percent full",filled_(false,81).pushes(),9532,8);near_(t,"a woman, 9 percent full",filled_(true,9).pushes(),3795,12);near_(t,"  47 percent full",filled_(true,47).pushes(),5227,12);near_(t,"  84 percent full",filled_(true,84).pushes(),6002,12);
+    near_(t,"the hardest a man draws, 14 percent full",filled_(false,14).draws(),9483,8);near_(t,"  56 percent full",filled_(false,56).draws(),7639,8);near_(t,"  94 percent full",filled_(false,94).draws(),3815,20);
+    Lungs l=filled_(false,100);t.that(l.spring()==4000,$"full lungs push out by themselves with {l.spring()} Pa");l.air=l.rest;t.that(l.spring()==0,"  not at all at rest");l.air=l.least;t.that(l.spring()== -2000,$"  and emptied draw in with {-l.spring()}");
+    // a long quiet note: 3000 Pa and 200 ml a second
+    l.air=l.total;int ms=0;int steady=0;int first=l.effort(3000);int last=0;bool falls=true;int was=99999;while(l.left()>0&&ms<60000){int p=l.blows(3000,200);if(p==3000){steady+=1;}if(l.pushes()>was){falls=false;}was=l.pushes();if(l.left()>0){last=l.effort(3000);}ms+=1;}
+    t.that(m_abs(ms-(l.total-l.least)*5)<=5,$"a note at 3000 Pa that takes 200 ml a second lasts {ms/100} tenths of a second, all the air there is");t.that(steady*100>=ms*98,"  as steady as it was asked for");t.that(first<0&&last>3000,$"  held back by {-first} Pa of muscle at first and pushed with {last} at the end");t.that(falls,"  and the hardest it could have been falls all the way");t.that(l.blows(3000,200)==0,"  and after that no sound comes");
+    Lungs w=filled_(true,10);t.that(w.blows(5800,0)<5800,$"asked for 5800 Pa with a tenth of her air left, a woman makes {w.pushes()}");
+    // quick breaths between phrases
+    for(int k=0;k<2;k+=1){Lungs q=filled_(k==1,35);int left=1500;int n=0;while(left>0&&n<5000){left-=q.gulps(left,1);n+=1;if(q.room()==0){break;}}t.that(n>=250&&n<=700,$"a quick breath of 1500 ml takes {n} ms");}
+    Lungs f=filled_(false,90);int in_=0;for(int i=0;i<4000;i+=1){in_+=f.gulps(9000-in_,1);}t.that(f.air<=f.total&&in_<=472+1,$"and one with nearly full lungs stops at {in_} ml, when there is no more room");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

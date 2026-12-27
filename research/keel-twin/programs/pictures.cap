@@ -1,0 +1,15 @@
+// Pictures of the twins, drawn by Capstan on the processor: no graphics card, driver, shader or other language.
+//   pictures 0..8           one class at sea, making 18 knots or her economical speed      ship.png
+//   pictures form           a hull below the water, as the arithmetic has it               form.png
+int main(){
+    List<Tainted> a=args(1,2,32);if(a.len()<1){return 2;}int which=-1;for(int i=0;i<CLASSES;i+=1){if(a[0]==$"{i}"){which=i;}}if(which<0){return 2;}
+    if(let clock=host_clock()){if(let dir=host_start_directory("write,create")){
+        Class_ c=class_(which);match(model_of_class(c)){case Refused(why){println(why);return 1;}case Good(m){
+            int t0=clock_now_ms(clock);Yard y=draw_class(which,m,true);Speed v=knots(16,0);y.wave(v.as_mms());int t1=clock_now_ms(clock);
+            if(let s=scene(y.parts())){int t2=clock_now_ms(clock);Studio st=studio(s,fair());int t3=clock_now_ms(clock);
+                int l=y.length;P3 eye=p3(-l*100/100,l*21/100,-l*110/100);P3 at_=p3(-l*2/100,l*5/100,0);Pixmap p=st.take(lens(eye,at_,400,1360,768),new Wake{f:m.form,speed:v.as_mms()});int t4=clock_now_ms(clock);
+                println($"{m.name}: {s.tri.len()/3} triangles; built {t1-t0} ms, welded {t2-t1} ms, light {t3-t2} ms, picture {t4-t3} ms");if(!png_write(dir,"ship.png",p)){return 4;}return 0;}
+            println("no scene");return 3;
+        }}
+    }}return 1;
+}

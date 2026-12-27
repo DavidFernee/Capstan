@@ -1,0 +1,86 @@
+// Digital twins: ship/resistance. What it takes to push a displacement hull through still water, by the regression of
+//   J. Holtrop and G.G.J. Mennen, "An approximate power prediction method", Int. Shipbuilding Progress 29 (1982), and
+//   J. Holtrop, "A statistical re-analysis of resistance and propulsion data", Int. Shipbuilding Progress 31 (1984),
+// written here from the formulas. The 1982 paper works one ship right through; programs/checks.cap holds this file to it.
+// The method is an average of 334 models. It is good for the shapes it was made from, and says so: see within().
+export const int HM1982=1982;export const int H1984=1984;
+export struct Immersed {                              // metres, square and cubic metres, fixed-point
+    int l;int b;int t;int volume;int lcb;int cm;int cwp;int wetted;int transom;int bulb;int bulb_up;int appendages;int form2;int stern;
+    int cb(){return q_div(self.volume,q_mul3(self.l,self.b,self.t));}
+    int cp(){return q_div(self.cb(),self.cm);}
+}
+export Immersed immersed_of(Form f,Hydro h){return new Immersed{l:f.l.real_m(),b:f.b.real_m(),t:f.t.real_m(),volume:h.volume,lcb:h.lcb,cm:h.cm,cwp:h.cwp,wetted:h.wetted,transom:h.transom,bulb:0,bulb_up:0,appendages:h.wetted*4/100,form2:qn(28,10),stern:0};}
+export struct Drag { int froude;int friction;int form1;int viscous;int appendage;int wave;int bulb;int transom;int allowance;int total; }   // kilonewtons, fixed-point
+const int GRAVITY=2633351823;                     // 9.81
+// Holtrop's own estimate of the wetted surface, m2: a check on the surface measured from the form.
+export int wetted_guess(Immersed h){return q_mul(q_mul3(h.l,2*h.t+h.b,q_sqrt(h.cm)),qn(453,1000)+q_mul(qn(4425,10000),h.cb())-q_mul(qn(2862,10000),h.cm)-q_mul(qn(3467,1000000),q_div(h.b,h.t))+q_mul(qn(3696,10000),h.cwp))+q_div(q_mul(qn(238,100),h.bulb),h.cb());}
+export int run_length(Immersed h){int cp=h.cp();return q_mul(h.l,Q_ONE-cp+q_div(q_mul3(qn(6,100),cp,h.lcb),4*cp-Q_ONE));}
+int entrance(Immersed h){
+    int cp=h.cp();int e=q_mul(qn(80856,100000),q_ln(q_div(h.l,h.b)))+q_mul(qn(30484,100000),q_ln(Q_ONE-h.cwp))+q_mul(qn(6367,10000),q_ln(Q_ONE-cp-q_mul(qn(225,10000),h.lcb)))
+        +q_mul(qn(34574,100000),q_ln(q_div(run_length(h),h.b)))+q_mul(qn(16302,100000),q_ln(q_int(100))+q_ln(h.volume)-3*q_ln(h.l));
+    return Q_ONE+q_mul(q_int(89),q_exp(-q_exp(e)));
+}
+export int hull_factor(Immersed h,int by){
+    int cp=h.cp();int lr=run_length(h);
+    if(by==HM1982){int c12=q_pow(q_div(h.t,h.l),qn(2228446,10000000));int c13=Q_ONE+q_mul(qn(3,1000),h.stern);
+            int e=q_mul(qn(92497,100000),q_ln(q_div(h.b,lr)))-q_mul(qn(521448,1000000),q_ln(qn(95,100)-cp))+q_mul(qn(6906,10000),q_ln(Q_ONE-cp+q_mul(qn(225,10000),h.lcb)));
+            return q_mul(c13,qn(93,100)+q_mul(c12,q_exp(e)));}
+    int c14=Q_ONE+q_mul(qn(11,1000),h.stern);
+            int e=q_mul(qn(106806,100000),q_ln(q_div(h.b,h.l)))+q_mul(qn(46106,100000),q_ln(q_div(h.t,h.l)))+q_mul(qn(121563,1000000),q_ln(q_div(h.l,lr)))+q_mul(qn(36486,100000),3*q_ln(h.l)-q_ln(h.volume))-q_mul(qn(604247,1000000),q_ln(Q_ONE-cp));
+            return qn(93,100)+q_mul(q_mul(qn(487118,1000000),c14),q_exp(e));
+}
+export struct Waves { int c1;int c17;int c2;int c5;int m1;int m3;int m4;int m2;int lambda;int weight; }
+Waves waves(Immersed h,int c3){
+    int cp=h.cp();int bl=q_div(h.b,h.l);int lb=q_div(h.l,h.b);int c7=bl;if(bl<qn(11,100)){c7=q_mul(qn(229577,1000000),q_pow(bl,qn(33333,100000)));}else if(bl>qn(25,100)){c7=qn(1,2)-lb/16;}
+    int lv=3*q_ln(h.l)-q_ln(h.volume);      // ln(L^3/V)
+    int c15=qn(-169385,100000);if(lv>q_ln(qn(172691,100))){c15=0;}else if(lv>=q_ln(q_int(512))){c15=qn(-169385,100000)+q_div(q_exp(lv/3)-q_int(8),qn(236,100));}
+    int c16=qn(173014,100000)-q_mul(qn(7067,10000),cp);if(cp<qn(8,10)){c16=q_mul(qn(807981,100000),cp)-q_mul3(qn(138673,10000),cp,cp)+q_mul(qn(6984388,1000000),q_mul3(cp,cp,cp));}
+    int lambda=q_mul(qn(1446,1000),cp)-q_mul(qn(3,100),lb);if(lb>q_int(12)){lambda=q_mul(qn(1446,1000),cp)-qn(36,100);}
+    int m1=q_mul(qn(140407,10000000),q_div(h.l,h.t))-q_mul(qn(175254,100000),q_exp(-lv/3))-q_mul(qn(479323,100000),bl)-c16;
+    int c1=q_ln(q_int(2223105))+q_mul(qn(378613,100000),q_ln(c7))+q_mul(qn(107961,100000),q_ln(q_div(h.t,h.b)))-q_mul(qn(137565,100000),q_ln(q_int(90)-entrance(h)));
+    int c17=q_ln(qn(69193,10))-q_mul(qn(13346,10000),q_ln(h.cm))-q_mul(qn(200977,100000),lv)+q_mul(qn(140692,100000),q_ln(lb-2*Q_ONE));
+    int m3=-q_mul(qn(72035,10000),q_exp(q_mul(qn(326869,1000000),q_ln(bl))+q_mul(qn(605375,1000000),q_ln(q_div(h.t,h.b)))));
+    int c5=Q_ONE-q_mul(qn(8,10),q_div(h.transom,q_mul3(h.b,h.t,h.cm)));
+    return new Waves{c1:c1,c17:c17,c2:-q_mul(qn(189,100),q_sqrt(c3)),c5:c5,m1:m1,m3:m3,m4:c15,m2:q_mul3(c15,cp,cp),lambda:lambda,weight:0};
+}
+// Wave resistance over displacement weight at a Froude number, by the low-speed or the high-speed fit.
+int wave_part(Waves w,int fn,bool fast,int by){
+    int l=q_ln(fn);int power=q_exp(-q_mul(qn(9,10),l));int beat=q_cos(q_mul(w.lambda,q_exp(-2*l)));int mm=0;
+    if(by==HM1982){mm=q_mul(w.m2,q_exp(-q_mul(qn(1,10),q_exp(-2*l))));}else{int e=q_mul(qn(34,1000),q_exp(-q_mul(qn(329,100),l)));if(e<q_int(18)){mm=q_mul3(w.m4,qn(4,10),q_exp(-e));}}
+    int e=w.c2+q_mul(mm,beat);if(fast){e+=w.c17+q_mul(w.m3,power);}else{e+=w.c1+q_mul(w.m1,power);}
+    if(e<q_int(-18)){return 0;}return q_mul(w.c5,q_exp(e));
+}
+export struct Tow { Immersed h;int by;Waves w;int factor;int c3;int c4;Water sea; }
+export Tow tow(Immersed h,int by,Water sea){
+    int c3=0;if(h.bulb>0){int root=q_sqrt(h.bulb);c3=q_div(q_mul3(qn(56,100),h.bulb,root),q_mul(q_mul(h.b,h.t),q_mul(qn(31,100),root)+h.t-h.bulb_up));}
+    int c4=q_min(q_div(h.t,h.l),qn(4,100));
+    return new Tow{h:h,by:by,w:waves(h,c3),factor:hull_factor(h,by),c3:c3,c4:c4,sea:sea};
+}
+export Drag drag(Tow q,Speed v){
+    Immersed h=q.h;int u=v.real_ms();if(u<qn(1,10)){return new Drag{froude:0,friction:0,form1:q.factor,viscous:0,appendage:0,wave:0,bulb:0,transom:0,allowance:0,total:0};}
+    int fn=q_div(u,q_sqrt(q_mul(GRAVITY,h.l)));int half=q_mul(u,u)*q.sea.grams_per_litre()/2/1000;       // dynamic pressure, kPa
+    int ten=q_ln(q_int(10));int logr=q_div(q_ln(u)+q_ln(h.l)-q_ln(qn(q.sea.picoviscosity(),10000)),ten)+q_int(6);   // log10 of the Reynolds number
+    int lg=logr-2*Q_ONE;int cf=q_div(q_div(qn(75,1000),lg),lg);int one=q_mul3(half,cf,h.wetted);int visc=q_mul(one,q.factor);
+    int app=q_mul3(q_mul(half,cf),h.appendages,h.form2);
+    int weight=q_mul(h.volume,GRAVITY)*q.sea.grams_per_litre()/1000;int slow=qn(4,10);int quick=qn(55,100);int rw=0;
+    if(q.by==HM1982){rw=wave_part(q.w,fn,false,q.by);}
+    else{if(fn<=slow){rw=wave_part(q.w,fn,false,q.by);}else if(fn>=quick){rw=wave_part(q.w,fn,true,q.by);}
+            else{int a=wave_part(q.w,slow,false,q.by);int b=wave_part(q.w,quick,true,q.by);rw=a+q_mul(q_div(fn-slow,quick-slow),b-a);}}
+    int wave=q_mul(rw,weight);
+    int bulb=0;if(h.bulb>0){int root=q_sqrt(h.bulb);int pb=q_div(q_mul(qn(56,100),root),h.t-h.bulb_up*3/2);int fi=q_div(u,q_sqrt(q_mul(GRAVITY,h.t-h.bulb_up-root/4)+q_mul(qn(15,100),q_mul(u,u))));
+        bulb=q_div(q_mul(q_mul(qn(11,100),q_exp(-q_div(q_int(3),q_mul(pb,pb)))),q_mul(q_mul3(fi,fi,fi),q_mul3(h.bulb,root,GRAVITY)))*q.sea.grams_per_litre()/1000,Q_ONE+q_mul(fi,fi));}
+    int stern=0;if(h.transom>0){int ft=q_div(u,q_sqrt(q_div(q_mul3(2*GRAVITY,h.transom,Q_ONE),h.b+q_mul(h.b,h.cwp))));if(ft<q_int(5)){stern=q_mul3(half,h.transom,qn(2,10)-q_mul(qn(4,100),ft));}}
+    int cb=h.cb();int ca=q_mul(qn(6,1000),q_pow(h.l+q_int(100),qn(-16,100)))-qn(205,100000)+q_mul(q_mul(qn(3,1000),q_sqrt(q_div(h.l,qn(75,10)))),q_mul(q_mul(q_mul(cb,cb),q_mul(cb,cb)),q_mul(q_exp(q.w.c2),qn(4,100)-q.c4)));
+    int more=q_mul3(half,h.wetted+h.appendages,ca);
+    return new Drag{froude:fn,friction:one,form1:q.factor,viscous:visc,appendage:app,wave:wave,bulb:bulb,transom:stern,allowance:more,total:visc+app+wave+bulb+stern+more};
+}
+export Force force_of(Drag d){return newtons(q_to(d.total,1000));}
+// The published limits of the method, and the speed at which the ship leaves them.
+export Fitness within(Immersed h,Speed v){
+    int cp=h.cp();int lb=q_div(h.l,h.b);int bt=q_div(h.b,h.t);int fn=q_div(v.real_ms(),q_sqrt(q_mul(GRAVITY,h.l)));
+    if(cp<qn(55,100)||cp>qn(85,100)){return Fitness.Outside("prismatic coefficient outside 0.55 to 0.85");}
+    if(lb<qn(39,10)||lb>qn(95,10)){return Fitness.Outside("length over beam outside 3.9 to 9.5");}
+    if(bt<qn(21,10)||bt>qn(4,1)){return Fitness.Outside("beam over draught outside 2.1 to 4.0");}
+    if(fn>qn(45,100)){return Fitness.Outside("Froude number over 0.45: she is starting to plane");}
+    return Fitness.Inside;
+}

@@ -1,0 +1,49 @@
+// Digital twins: twin/condition. The state of a ship's hull below water, estimated from how hard she has to be pushed.
+//
+//   Condition c=condition(model);   c.take(report);   Estimated<int> e=c.fouling(now);     parts in a million of clean viscous drag
+//
+// Weed and slime add friction and nothing measures them at sea. Each report gives a rough answer: take the power at the shafts,
+// allow for the sea, take away what the model says a clean hull needs, and what is left is growth. A Kalman filter with one
+// state keeps the running answer and how far to trust it.
+//
+// The model itself is only right to within some per cent. So the first BASELINE_DAYS after a docking, when the hull is known to be
+// clean, set one correction factor; after that it is frozen, and no later report may touch it (calibration apart from validation).
+export const int BASELINE_DAYS=7;const int MILLION=1000000;
+const int DRIFT=450;                              // growth's own wandering: standard deviation, parts in a million per root hour
+const int NOISE=26;                               // permille of total resistance: scatter of one report, log, torsion meter and sea together
+// Two doubts that never average away, parts in a million of friction, one standard deviation each. The hull was fouling a little
+// even in the baseline week, so nought means "as she was then"; and the model's waves are some per cent out, which the baseline
+// corrects at the speeds she happened to use. Fixed on 24 December 2026 before the held-out voyages in programs/checks.cap were run.
+const int AT_BASELINE=12000;const int WAVES_OUT=12000;
+const int LEAN=750;const int LEAN_OVER=24;        // a running mean of the last two dozen innovations this many thousandths of a deviation from nought is news
+export struct Health { bool stale;bool calibrated;int used;int outliers;int resets;int normal; }      // normal: mean square of the innovations over what was expected, permille; 1000 is ideal
+export opaque struct Condition {
+    Model model;int start;int factor;List<int> ratios;bool fixed;int lean;int x;int p;int at_;int run_;int used;int outliers;int resets;int squares;int tried;
+    void take(Observed<Report> o){
+        Report r=o.read();if(r.log.as_mms()<4100){return;}                          // under eight knots friction is lost in the noise
+        Drag d=drag(self.model.tow,r.log);int clean=q_to(d.total,1000);int rub=q_to(d.viscous+d.appendage,1000);     // newtons
+        // Thrust that reached the water in calm-sea terms: watts over mm/s is kilonewtons, times permille is newtons.
+        int push=r.shaft.as_watts()*self.model.coefficient/r.log.as_mms()*1000/(1000+r.sea);if(push<1000||rub<1000){return;}
+        if(o.when()-self.start<BASELINE_DAYS*86400){self.ratios.push(push*1000/(clean/1000));self.at_=o.when();return;}
+        if(!self.fixed){self.fixed=true;self.factor=middle(self.ratios);}      // the median, so that a wild report counts as one report and no more
+        int z=(push*MILLION/self.factor-clean)*1000/(rub/1000);int s=NOISE*1000*(clean/1000)/(rub/1000);int rr=s*s;
+        int minutes=q_max((o.when()-self.at_)/60,0);self.p+=DRIFT*DRIFT*minutes/60;self.at_=q_max(self.at_,o.when());
+        int innovation=z-self.x;int room=self.p+rr;int ratio=innovation*innovation/(room/1000);self.tried+=1;self.squares+=q_min(ratio,16000);
+        if(ratio>16000){self.outliers+=1;self.run_+=1;if(self.run_>=18){self.anew();}return;}      // one wild report is an instrument; eighteen running are the ship
+        int side=q_to(q_sqrt(qn(ratio,1000)),1000);if(innovation<0){side=-side;}self.lean+=(side-self.lean)/LEAN_OVER;
+        if(q_abs(self.lean)>LEAN){self.anew();return;}                                            // many leaning one way: she has been cleaned, or fouled something
+        self.run_=0;int gain=self.p/(room/MILLION);self.x+=innovation*gain/MILLION;self.p=self.p/1000*(MILLION-gain)/1000;self.used+=1;
+    }
+    // Something real has changed. Say so, forget how sure we were, and let the next reports decide.
+    void anew(){self.p=300000*300000;self.run_=0;self.lean=0;self.resets+=1;}
+    Estimated<int> fouling(){return estimated(self.x,isqrt_ppm(self.p+AT_BASELINE*AT_BASELINE+WAVES_OUT*WAVES_OUT),self.at_,"one-state Kalman filter on "+MODEL);}
+    Health health(int now){int n=1000;if(self.tried>0){n=self.squares/self.tried;}return new Health{stale:now-self.at_>STALE,calibrated:self.fixed,used:self.used,outliers:self.outliers,resets:self.resets,normal:n};}
+    int correction(){return self.factor;}
+    int need(Speed v,int growth){Drag d=drag(self.model.tow,v);int n=q_to(d.total,1000)+q_to(d.viscous+d.appendage,1000)/1000*(growth/1000);return n/1000*v.as_mms()/self.model.coefficient*self.factor/1000;}
+    // Counterfactuals: what this speed costs now, and what it would cost if she were cleaned today.
+    Simulated<Power> power_now(Speed v){return simulated(watts(self.need(v,self.x)),MODEL,within(self.model.body,v),Scenario.None);}
+    Simulated<Power> power_clean(Speed v){return simulated(watts(self.need(v,0)),MODEL,within(self.model.body,v),Scenario.What_if("the hull were cleaned today"));}
+}
+export Condition condition(Model m,int start){return new Condition{model:m,start:start,factor:MILLION,ratios:new List<int>(),fixed:false,lean:0,x:0,p:10000*10000,at_:start,run_:0,used:0,outliers:0,resets:0,squares:0,tried:0};}
+int isqrt_ppm(int n){int r=0;for(int b=1<<30;b>0;b=b/2){if((r+b)*(r+b)<=n){r+=b;}}return r;}
+int middle(List<int> l){int n=l.len();if(n==0){return MILLION;}for(int i=1;i<n;i+=1){int v=l[i];int k=i;while(k>0&&l[k-1]>v){l[k]=l[k-1];k-=1;}l[k]=v;}return l[n/2];}

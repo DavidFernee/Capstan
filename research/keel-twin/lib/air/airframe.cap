@@ -1,0 +1,47 @@
+// Keel library: air/airframe. An aircraft as shells and small parts, and how she sits in the air.
+//
+//   Airframe a=airframe(livery,length);  a.both(shell,rgb);  a.one(shell,rgb);  a.attitude(pitch,roll,heading,place);   a.parts()
+//
+// What is measured (skin, volume, cross-section) is measured from the same shells that are drawn.
+export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;
+    void one(Shell s,int rgb){s.lay(self.skin,FAIR_TOP,rgb,self.d);self.shells.push(s);}
+    void both(Shell s,int rgb){self.one(s,rgb);self.one(s.mirrored(),rgb);}
+    // Wings, tails and fins. The tip is closed flat; the root is inside the body.
+    void wings(Shell s,int rgb){for(int k=0;k<2;k+=1){Shell v=s;if(k==1){v=s.mirrored();}v.lay(self.skin,FAIR_TOP,rgb,self.d);v.cap(self.skin,FAIR_TOP,rgb,v.rows-1,self.d);self.vanes.push(v);}}
+    // Set her in the air: nose up by pitch, right wing down by roll, nose to the left by heading, in 1/4096 of a turn; her middle at place.
+    List<Soup> attitude(int pitch,int roll,int heading,P3 place){
+        List<Soup> l=new List<Soup>();l.push(self.skin);l.push(self.fine);
+        for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;P3 p=turned_(p3(t[o]-self.length*54/100,t[o+1],t[o+2]),pitch,roll,heading);t[o]=p.x+place.x;t[o+1]=p.y+place.y;t[o+2]=p.z+place.z;}}}
+        return l;
+    }
+    // Her rotors and propellers in the same attitude, for a shutter open so many microseconds.
+    List<Spin> turning(int pitch,int roll,int heading,P3 place,int shutter){List<Spin> l=new List<Spin>();for(int i=0;i<self.whirls.len();i+=1){Whirl w=self.whirls[i];List<Soup> one=new List<Soup>();one.push(w.s);P3 h=turned_(p_add(w.hub,-self.length*54/100,0,0),pitch,roll,heading);P3 a=turned_(w.axis,pitch,roll,heading);P3 f=turned_(p3(-16384,0,0),pitch,roll,heading);if(m_abs(w.axis.x)>12000){f=turned_(p3(0,16384,0),pitch,roll,heading);}if(let s=scene(one)){l.push(spin(s,p_add(h,place.x,place.y,place.z),a,f,w.rpm10*65536/600*shutter/1000000,w.phase+i*3700));}}return l;}
+}
+P3 turned_(P3 p,int pitch,int roll,int heading){
+    int c=m_cos(roll);int s=m_sin(roll);int y=(p.y*c+p.z*s)/16384;int z=(p.z*c-p.y*s)/16384;c=m_cos(pitch);s=m_sin(pitch);int x=(p.x*c+y*s)/16384;y=(y*c-p.x*s)/16384;
+    c=m_cos(heading);s=m_sin(heading);return p3((x*c-z*s)/16384,y,(z*c+x*s)/16384);
+}
+export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>()};}
+// What was drawn, measured. Sections are filled on a grid so that parts running through each other are counted once.
+export struct Measured { int wetted_cm2;int volume_l;int widest_cm2;int widest_at;List<int> areas; }
+export Measured measure(Airframe a,int slices){
+    int grid=20*a.d.k;int low=a.d.ground-300;int w=a.span/grid/2+4;int h=(a.height+600)/grid;List<int> areas=new List<int>();int most=0;int at_=0;int wet=0;int litres_=0;int dx=a.length/slices;
+    for(int i=0;i<slices;i+=1){int x=dx*i+dx/2;List<int> g=new List<int>(w*h,0);
+        for(int k=0;k<a.shells.len();k+=1){List<P3> r=a.shells[k].cut(x);if(r.len()>2){filled_(g,w,h,r,grid,low);}}
+        // a vane is cut across its span: for each strip of the span, from its under side to its upper
+        for(int k=0;k<a.vanes.len();k+=1){Shell v=a.vanes[k];List<P3> r=vane_at_(v,x);if(r.len()>2){filled_(g,w,h,r,grid,low);}}
+        int n=0;int cross=0;int slant_=0;
+        // Length of the outline by Crofton's rule: how often lines in four directions cross it. Counting the grid's own edges would make every slope too long.
+        for(int j=1;j<h-1;j+=1){for(int c=0;c<w-1;c+=1){int o=j*w+c;int k=g[o];n+=k;if(g[o+1]!=k){cross+=1;}if(g[o+w]!=k){cross+=1;}if(g[o+w+1]!=k){slant_+=1;}if(g[o+1]!=g[o+w]){slant_+=1;}}}
+        int rim=(cross*1000+slant_*707)*393/1000;                 // thousandths of a grid step, half the ship
+        int cm2=n*2*grid*grid/100;areas.push(cm2);litres_+=cm2*dx/10000;if(cm2>most){most=cm2;at_=x;}wet+=rim*2*grid/1000*dx/100;}
+    return new Measured{wetted_cm2:wet,volume_l:litres_,widest_cm2:most,widest_at:at_,areas:areas};
+}
+// Half the aircraft is enough: z from nought outwards. Even-odd along each row.
+void filled_(List<int> g,int w,int h,List<P3> r,int grid,int low){int n=r.len();for(int j=0;j<h;j+=1){int y=j*grid+grid/2+low;List<int> x=new List<int>();for(int k=0;k<n;k+=1){P3 a=r[k];P3 b=r[(k+1)%n];if((a.y<=y)!=(b.y<=y)){x.push(a.z+(b.z-a.z)*(y-a.y)/(b.y-a.y));}}
+    for(int i=0;i<x.len();i+=1){for(int k=i+1;k<x.len();k+=1){if(x[k]<x[i]){int t=x[i];x[i]=x[k];x[k]=t;}}}
+    for(int i=0;i+1<x.len();i+=2){for(int c=m_max((x[i]+grid/2)/grid,0);c<w&&c*grid+grid/2<x[i+1];c+=1){g[j*w+c]=1;}}}}
+// The slice of a wing at x: up one side of it and back down the other.
+List<P3> vane_at_(Shell v,int x){List<P3> top=new List<P3>();List<P3> low=new List<P3>();int half=v.wide/2;for(int i=0;i<v.rows;i+=1){for(int j=0;j<half;j+=1){P3 a=v.of(i,j);P3 b=v.of(i,j+1);if((a.x>x)!=(b.x>x)){top.push(p3(x,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x),a.z+(b.z-a.z)*(x-a.x)/(b.x-a.x)));break;}}
+        for(int j=half;j<v.wide-1;j+=1){P3 a=v.of(i,j);P3 b=v.of(i,j+1);if((a.x>x)!=(b.x>x)){low.push(p3(x,a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x),a.z+(b.z-a.z)*(x-a.x)/(b.x-a.x)));break;}}}
+    while(low.len()>0){if(let p=low.pop()){top.push(p);}}return top;}

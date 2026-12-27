@@ -1,0 +1,26 @@
+// Checks on lib/possible: that it lets through what people do and catches what nobody can. Each thing nobody can do is made on purpose, and only that thing may be caught.
+void only_(Marks t,Watch w,Wrong kind,string what){t.that(w.count(kind)>0,"caught: "+what);t.that(w.faults.len()==w.count(kind),$"and nothing else is said of it ({w.faults.len()-w.count(kind)})");}
+void clean_(Marks t,Watch w,string what){t.that(w.faults.len()==0,$"let through: {what} ({w.faults.len()} found)");if(w.faults.len()>0){println(w.says(4));}}
+Rig stood_(Physique b,Stance p,int x,int z){Rig r=boned(b,p);int low=1<<40;for(int s=0;s<2;s+=1){for(int e=0;e<2;e+=1){low=m_min(low,sole_end_(b,r,s,e).y);}}r.shift(x*PER_MM-r.pelvis.o.x,-low,z*PER_MM-r.pelvis.o.z);return r;}
+int main(){Marks t=new Marks{good:0,bad:0};Physique b=adult_of(Grown.Woman,1750,68,24).trained(500);int best=7900;
+    // what people do
+    clean_(t,looked_over("a walk",b,gone_steadily(b,0,1350,2400),best),"walking");clean_(t,looked_over("a jog",b,gone_steadily(b,0,3000,2400),best),"jogging");clean_(t,looked_over("a run",b,gone_steadily(b,0,6500,2400),best),"running at 6.5 m/s");
+    clean_(t,looked_over("backwards",b,gone_steadily(b,1800,3000,2400),best),"running backwards");clean_(t,looked_over("sideways",b,gone_steadily(b,900,2000,2400),best),"going sideways");
+    // where joints are, from poses whose angles are known
+    Stance p=standing_pose();List<int> l=joints_of(boned(b,p));t.near(l[5],-3,3,"standing: the thigh");t.near(l[8],0,6,"standing: the knee");t.near(l[12],5,20,"standing: the elbow");
+    p.upper_arm(0,100,0,0);p.forearm(0,0,100,0);p.hand(0,0,100,0);p.palm(0,0,0,100);l=joints_of(boned(b,p));t.near(l[11],70,95,"an arm out and the hand up, as to throw: the arm is turned out by");t.near(l[12],88,92,"and the elbow is bent by");
+    p=standing_pose();p.thigh(0,0,0,100);p.shin(0,0,-100,0);p.foot(0,0,0,100);l=joints_of(boned(b,p));t.near(l[5],88,92,"sitting: the thigh is forward by");t.near(l[8],88,92,"and the knee is bent by");t.near(l[9],-2,2,"and the ankle is square");
+    // what nobody does
+    Watch w=watching();int k=w.player("she",b,best);p=standing_pose();p.chest(80,0,0);p.head(80,0,0);for(int ms=0;ms<200;ms+=20){w.sees(k,ms,stood_(b,p,0,0));w.together(ms);}t.that(w.count(Wrong.PastItsRange)==1,"caught: a trunk turned 80 degrees on the hips, once and not ten times");
+    w=watching();k=w.player("she",b,best);p=standing_pose();p.thigh(0,0,-100,0);p.shin(0,0,0,100);p.foot(0,0,100,0);w.sees(k,0,stood_(b,p,0,0));t.that(w.count(Wrong.PastItsRange)>0,"caught: a knee bent the wrong way");
+    w=watching();k=w.player("she",b,best);for(int ms=0;ms<1200;ms+=20){w.sees(k,ms,stood_(b,standing_pose(),0,ms*11));}t.that(w.count(Wrong.FasterThanTheyRun)==1,"caught: going at 11 m/s, when she can run 7.9");t.that(w.count(Wrong.FootSlides)>0,"caught: and gliding on her feet");
+    w=watching();k=w.player("she",b,best);for(int ms=0;ms<1200;ms+=20){int z=ms*5;if(ms>600){z=6000-ms*5;}w.sees(k,ms,stood_(b,standing_pose(),0,z));}t.that(w.count(Wrong.HarderThanTheyPush)==1,"caught: turning straight back at 5 m/s with no slowing down");
+    w=watching();k=w.player("she",b,best);for(int ms=0;ms<600;ms+=20){Rig r=stood_(b,standing_pose(),0,0);r.shift(0,300*PER_MM,0);w.sees(k,ms,r);}only_(t,w,Wrong.HangsInTheAir,"standing on nothing");
+    w=watching();k=w.player("she",b,best);for(int ms=0;ms<600;ms+=20){Rig r=stood_(b,standing_pose(),0,0);r.shift(0,(200+2500*ms/1000-9810*ms/1000*ms/2000)*PER_MM,0);w.sees(k,ms,r);}clean_(t,w,"falling as everything falls");
+    w=watching();k=w.player("she",b,best);w.sees(k,0,stood_(b,standing_pose(),0,0));Rig sunk=stood_(b,standing_pose(),0,0);sunk.shift(0,-80*PER_MM,0);w.sees(k,20,sunk);only_(t,w,Wrong.UnderTheGround,"feet 80 mm under the ground");
+    w=watching();k=w.player("she",b,best);p=standing_pose();p.upper_arm(0,20,-95,20);p.forearm(0,-95,-10,0);p.hand(0,-95,-10,0);p.palm(0,0,0,-100);w.sees(k,0,stood_(b,p,0,0));only_(t,w,Wrong.InsideThemselves,"a forearm through the belly");
+    w=watching();k=w.player("she",b,best);int other=w.player("her opponent",b,best);w.sees(k,0,stood_(b,standing_pose(),0,0));w.sees(other,0,stood_(b,standing_pose(),0,150));w.together(0);only_(t,w,Wrong.InsideSomebody,"two people in one place");
+    w=watching();k=w.player("she",b,best);other=w.player("her opponent",b,best);w.sees(k,0,stood_(b,standing_pose(),0,0));w.sees(other,0,stood_(b,standing_pose(),0,300));w.together(0);clean_(t,w,"two people chest to back");
+    w=watching();k=w.player("she",b,best);w.sees(k,0,stood_(b,standing_pose(),0,0));w.thing(0,"the post",p3(0,0,40*PER_MM),p3(0,3050*PER_MM,40*PER_MM),38*PER_MM);w.together(0);only_(t,w,Wrong.InsideAThing,"a post through somebody");
+    w=watching();k=w.player("she",b,best);w.sees(k,0,stood_(b,standing_pose(),0,0));w.thing(0,"the post",p3(0,0,250*PER_MM),p3(0,3050*PER_MM,250*PER_MM),38*PER_MM);w.together(0);clean_(t,w,"a post in front of somebody");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

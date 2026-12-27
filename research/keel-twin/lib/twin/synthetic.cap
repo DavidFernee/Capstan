@@ -1,0 +1,46 @@
+// Digital twins: twin/synthetic. A ship that never sailed, to test a twin against a truth that is known.
+//
+//   Synthetic s=synthetic(model,seed,start);
+//   s.advance();                          ten minutes; reports go into the post
+//   s.arriving(now)                       those that turn up by now, late, twice or not at all
+//   Mark k=s.mark(estimate);              the truth, given only in exchange for an estimate
+//
+// Truth is sealed in this file. Nothing outside can read the growth on the hull, so an estimator cannot be written, by accident or
+// otherwise, that looks at the answer. The ship is also not the model: she wants 7% more power than the model thinks clean, her
+// waves cost 6% more, and her log reads 4 parts in a thousand fast. No figure here comes from any real ship's records.
+export const int TICK=600;const int MIL=1000000;
+export const int DAY=86400;
+export struct Mark { int truth;int error;bool within; }    // parts in a million; within two standard deviations
+struct Post { int due;Observed<Report> letter; }
+export opaque struct Synthetic {
+    Model model;int now;int start;int cleaned;int growth;int rng;int seq;int speed;int leg;int sea;int stuck_until;int stuck_at;List<Post> post;int lost;int spiked;
+    int clock(){return self.now;}
+    int sent(){return self.seq;}
+    int never_arrived(){return self.lost;}
+    int dice_(int n){self.rng=(self.rng*48271)%2147483647;return self.rng%n;}
+    // Nearly normal: twelve dice of 0 to 1000, mean nought, standard deviation 1000.
+    int bell(){int s=0;for(int i=0;i<12;i+=1){s+=self.dice_(1001);}return s-6000;}
+    void advance(){
+        self.now+=TICK;int day=(self.now-self.start)/DAY;
+        // Growth: slow at first, quicker in port, levelling off; scrubbed away on day 100, all but a trace.
+        if(self.cleaned==0&&day>=100){self.cleaned=1;self.growth=15000;}
+        int rate=9;if(self.speed==0){rate=26;}self.growth+=rate*(420000-self.growth)/420000*12/10;
+        if(self.leg<=0){int k=self.dice_(10);self.leg=24+self.dice_(120);self.speed=0;if(k>1){self.speed=5144+self.dice_(5144);}}self.leg-=1;     // 10 to 20 knots, or alongside
+        self.sea=q_clamp(self.sea+self.bell()*12/1000-(self.sea-60)/40,0,260);
+        self.seq+=1;if(self.speed==0){return;}
+        int v=q_max(self.speed+self.bell()*30/1000,1000);Speed real=millimetres_a_second(v);Drag d=drag(self.model.tow,real);
+        int f=q_to(d.viscous+d.appendage,1000)*(1000+self.growth/1000)/1000+q_to(d.wave,1000)*106/100+q_to(d.transom+d.allowance,1000);
+        int w=f/1000*v/self.model.coefficient*107/100*(1000+self.sea)/1000*1000;
+        int log=v*1004/1000+self.bell()*18/1000;int shaft=w/1000*(1000+self.bell()*12/1000);int sea=q_max(self.sea+self.bell()*14/1000,0);
+        if(self.now<self.stuck_until){log=self.stuck_at;}else if(self.dice_(2500)==0){self.stuck_until=self.now+6*3600;self.stuck_at=log;}
+        if(self.dice_(300)==0){shaft=shaft*(2+self.dice_(3));self.spiked+=1;}
+        if(self.dice_(20)==0){self.lost+=1;return;}
+        Observed<Report> o=observed(new Report{log:millimetres_a_second(log),shaft:watts(shaft),sea:sea},"synthetic log, torsion meter and sea estimate",self.now,self.seq);
+        int late=0;if(self.dice_(12)==0){late=self.dice_(10*3600);}self.post.push(new Post{due:self.now+late,letter:o});
+        if(self.dice_(40)==0){self.post.push(new Post{due:self.now+late+self.dice_(7200),letter:o});}
+    }
+    List<Observed<Report>> arriving(){List<Observed<Report>> out_=new List<Observed<Report>>();List<Post> keep=new List<Post>();
+        for(int i=0;i<self.post.len();i+=1){Post p=self.post[i];if(p.due<=self.now){out_.push(p.letter);}else{keep.push(p);}}self.post=keep;return out_;}
+    Mark mark(Estimated<int> e){int d=e.best()-self.growth;return new Mark{truth:self.growth,error:d,within:q_abs(d)<=2*e.deviation()};}
+}
+export Synthetic synthetic(Model m,int seed,int start){return new Synthetic{model:m,now:start,start:start,cleaned:0,growth:4000,rng:seed*7919%2147483646+1,seq:0,speed:0,leg:0,sea:60,stuck_until:0,stuck_at:0,post:new List<Post>(),lost:0,spiked:0};}

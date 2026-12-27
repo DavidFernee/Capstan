@@ -1,0 +1,41 @@
+// Digital twins: twin/asset. A ship's class as a model: its form, its water, its power, and what had to be supposed.
+//
+//   Model m=model_of_class(c);   m.effective(knots(18,0))   m.shaft(knots(18,0))   m.speed_on(kilowatts(22500))
+//
+// The published figures are not taken on trust. A hull must be able to float at the weight and draught printed for it; when it
+// cannot, the draught is worked out instead, and the model says which printed figure it set aside and why.
+export const string MODEL="displacement-hull/1 (Holtrop 1984, fitted form)";
+
+export struct Model {
+    string name;Form form;Hydro water;Immersed body;Tow tow;bool as_printed;string draught_from;int spread;int block;bool guessed_length;int coefficient;List<string> notes;
+    Simulated<Force> resistance(Speed v){return simulated(force_of(drag(self.tow,v)),MODEL,within(self.body,v),Scenario.None);}
+    int effective_w(Speed v){return force_of(drag(self.tow,v)).at_speed(v).as_watts();}
+    Simulated<Power> shaft(Speed v){return simulated(watts(self.effective_w(v)*1000/self.coefficient),MODEL,within(self.body,v),Scenario.None);}
+    // The speed at which the shafts take this much, found by halving. harder: resistance in permille of the model's own.
+    Speed speed_for(Power p,int harder,int coefficient){int lo=500;int hi=22000;for(int k=0;k<22;k+=1){int mid=(lo+hi)/2;if(self.effective_w(millimetres_a_second(mid))*harder/coefficient<p.as_watts()){lo=mid;}else{hi=mid;}}return millimetres_a_second(lo);}
+    Simulated<Speed> speed_on(Power p){Speed v=self.speed_for(p,1000,self.coefficient);return simulated(v,MODEL,within(self.body,v),Scenario.None);}
+}
+// One figure for every ship, fixed before any prediction was compared with a published speed: power that reaches the water as
+// thrust, over power put into the shafts or pods. 0.65 is usual for twin screws; 0.60 to 0.70 covers most ships.
+export const int THRUST=650;export const int THRUST_LOW=600;export const int THRUST_HIGH=700;
+export const int OF_OVERALL=930;                  // waterline length over length overall, where nobody has printed it
+export enum Modelled { Good(Model model), Refused(string why) }
+export Modelled model_of_class(Class_ c){
+    List<string> notes=new List<string>();Length l=c.overall.said().scaled(OF_OVERALL);bool guessed=true;if(let w=c.waterline){l=w.said();guessed=false;}else{notes.push($"waterline length supposed, {OF_OVERALL/10}% of length overall");}
+    Length b=c.beam.said();if(let w=c.beam_there){b=w.said();}Mass m=c.displacement.said();int box_=q_mul(l.real_m(),b.real_m());int vol=m.in_water(sea_water()).real_m3();
+    for(int i=0;i<c.draughts.len();i+=1){
+        Published<Length> d=c.draughts[i];int cb=q_to(q_div(vol,q_mul(box_,d.said().real_m())),1000);
+        if(cb>=c.kind.low&&cb<=c.kind.high){match(form_for(l,b,d.said(),m,c.kind)){case Hull(f,cb2){return Modelled.Good(finish_(c,f,cb2,true,d.source(),0,guessed,notes));}case No_such_hull(cb2,why){notes.push($"block {cb2}: "+why);}}}
+        else if(cb<c.kind.low){notes.push($"printed draught {show_m(d.said())} ("+d.source()+$") would need a block coefficient of {show_3(cb)}, too fine for this type ("+c.kind.name+"): it must reach below the hull, to a sonar dome or the propellers");}
+        else{notes.push($"printed draught {show_m(d.said())} ("+d.source()+$") would need a block coefficient of {show_3(cb)}, too full for this type ("+c.kind.name+"): it belongs to a lighter condition");}
+    }
+    int mid=(c.kind.low+c.kind.high)/2;Length t=millimetres(q_to(q_div(vol,q_mul(box_,qn(mid,1000))),1000));int spread=(c.kind.high-c.kind.low)*500/mid;
+    match(form_for(l,b,t,m,c.kind)){case Hull(f,cb){return Modelled.Good(finish_(c,f,cb,false,$"from the middle of the block coefficients usual for the type, give or take {spread/10}%",spread,guessed,notes));}case No_such_hull(cb,why){return Modelled.Refused($"block {cb}: "+why);}}
+}
+Model finish_(Class_ c,Form f,int block,bool printed,string from,int spread,bool guessed,List<string> notes){Hydro h=hydrostatics(f);Immersed b=immersed_of(f,h);return new Model{name:c.short_,form:f,water:h,body:b,tow:tow(b,H1984,sea_water()),as_printed:printed,draught_from:from,spread:spread,block:block,guessed_length:guessed,coefficient:THRUST,notes:notes};}
+export string show_3(int permille){string s=$"{permille%1000}";while(s.len()<3){s="0"+s;}return $"{permille/1000}."+s;}
+export string show_2(int hundredths){string s=$"{hundredths%100}";if(s.len()<2){s="0"+s;}return $"{hundredths/100}."+s;}
+export string show_m(Length l){return show_2((l.as_mm()+5)/10)+" m";}
+export string show_kn(Speed v){int c=(v.centiknots()+5)/10;return $"{c/10}.{c%10}";}
+export string pad(string s,int n){while(s.len()<n){s=s+" ";}return s;}
+export string lead(string s,int n){while(s.len()<n){s=" "+s;}return s;}
