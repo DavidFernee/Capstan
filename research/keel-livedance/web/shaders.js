@@ -63,6 +63,11 @@ struct Put { net_at: u32, plume_at: u32, nets: u32, plumes: u32, per: f32, a: f3
 @group(0) @binding(3) var<storage, read> net: array<vec4i>;
 @group(0) @binding(4) var<storage, read> plume: array<vec4i>;
 @group(0) @binding(5) var<storage, read_write> posed: array<vec4f>;
+@group(0) @binding(6) var<storage, read> limbs: array<vec4f>;            // her twelve limbs, five to each: where it begins and how long it is; which way it goes and the most it is thick; then its thickness at nine places
+// What is in a limb is laid on its skin, `more` off it (keel-swan's lib/tutu). Three turns, since what one leg puts aside may be in the other.
+fn laid(p0: vec3f, more: f32) -> vec3f { var p = p0; for (var turn = 0; turn < 3; turn++) { var still = true;
+  for (var k = 0u; k < 12u; k++) { let a = limbs[k * 5u]; let d = limbs[k * 5u + 1u]; let e = p - a.xyz; let t = clamp(dot(e, d.xyz), 0.0, a.w); let c = e - d.xyz * t; let far = length(c); if (far >= d.w + more || far < 1.0) { continue; }
+    let u = t * 8.0 / max(a.w, 1.0); let i = min(u32(u), 7u); let j = i + 1u; let by = mix(limbs[k * 5u + 2u + i / 4u][i % 4u], limbs[k * 5u + 2u + j / 4u][j % 4u], u - f32(i)) + more - far; if (by <= 0.0) { continue; } p += c * (by / far); p.y = max(p.y, 2.0 * put_.per); still = false; } if (still) { break; } } return p; }
 const A = 384; const R = 16; const G = 6528; const UNIT = 1.0 / 32000.0;
 fn coarse(j: i32, a: i32, o: i32) -> vec3f { let k = (j * 64 + ((a + 128) % 64) + o) * 3; return vec3f(x[k], x[k + 1], x[k + 2]) / 128.0; }
 fn row(j: i32, a: i32) -> vec3f { let r0 = j / 2; if (j % 2 == 0) { return coarse(r0, a, 0); } return (9.0 * (coarse(r0, a, 0) + coarse(r0 + 1, a, 0)) - coarse(max(r0 - 1, 0), a, 0) - coarse(min(r0 + 2, 8), a, 0)) / 16.0; }
@@ -70,7 +75,7 @@ fn row(j: i32, a: i32) -> vec3f { let r0 = j / 2; if (j % 2 == 0) { return coars
   f[k] = vec4f(row(j, a - 1) * (-t3 + 2.0 * t2 - t) / 2.0 + row(j, a) * (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0 + row(j, a + 1) * (-3.0 * t3 + 4.0 * t2 + t) / 2.0 + row(j, a + 2) * (t3 - t2) / 2.0, 0.0); }
 @compute @workgroup_size(64) fn slopes(@builtin(global_invocation_id) id: vec3u) { let k = i32(id.x); if (k >= G) { return; } let j = k / A; let i = k % A;
   let e = f[min(j + 1, R) * A + i].xyz - f[max(j - 1, 0) * A + i].xyz; let w = f[j * A + (i + 1) % A].xyz - f[j * A + (i + A - 1) % A].xyz; f[G + k] = vec4f(normalize(cross(normalize(w), normalize(e))), 0.0); }
-@compute @workgroup_size(64) fn hang(@builtin(global_invocation_id) id: vec3u) { let k = id.x; if (k >= put_.nets) { return; } let q = net[k]; let o = q.y * A + q.x; var p = f[o].xyz + f[G + o].xyz * f32(q.z); p.y = max(p.y, 2.0 * put_.per); posed[put_.net_at + k] = vec4f(p * UNIT, 0.0); }
+@compute @workgroup_size(64) fn hang(@builtin(global_invocation_id) id: vec3u) { let k = id.x; if (k >= put_.nets) { return; } let q = net[k]; let o = q.y * A + q.x; var p = f[o].xyz + f[G + o].xyz * f32(q.z); p.y = max(p.y, 2.0 * put_.per); var one = 0u; var end = 6528u; while (k >= end && one < 5u) { one++; end += (17u - one) * 384u; } p = laid(p, f32(9u - one) * put_.per); posed[put_.net_at + k] = vec4f(p * UNIT, 0.0); }
 @compute @workgroup_size(64) fn net_slopes(@builtin(global_invocation_id) id: vec3u) { let k = i32(id.x); if (k >= i32(put_.nets)) { return; } let q = net[k]; let b = i32(put_.net_at) + k; var last = 0; if (k + A < i32(put_.nets) && net[k + A].y > q.y) { last = 1; }
   let up = posed[b + last * A].xyz - posed[b - min(q.y, 1) * A].xyz; let side = posed[b - q.x + (q.x + 1) % A].xyz - posed[b - q.x + (q.x + A - 1) % A].xyz; posed[b].w = bitcast<f32>(octa(cross(normalize(side), normalize(up)))); }
 fn on_sheet(o: i32, j_: f32, a_: f32) -> vec3f { let j = clamp(j_, 0.0, 16384.0) / 1024.0; let a = a_ / 1024.0; let j0 = min(i32(j), R - 1); let af = floor(a); let a0 = (i32(af) + A * 4) % A; let a1 = (a0 + 1) % A; let u = j - f32(j0); let v = a - af; return mix(mix(f[o + j0 * A + a0].xyz, f[o + j0 * A + a1].xyz, v), mix(f[o + (j0 + 1) * A + a0].xyz, f[o + (j0 + 1) * A + a1].xyz, v), u); }
@@ -78,7 +83,7 @@ fn speed(j_: f32, a_: f32) -> vec3f { let j = clamp(j_ / 2.0, 0.0, 8192.0) / 102
 @compute @workgroup_size(64) fn plumes(@builtin(global_invocation_id) id: vec3u) { let k = id.x; if (k >= put_.plumes) { return; } let q = vec4f(plume[k * 3u]); let r = vec4f(plume[k * 3u + 1u]); let s = plume[k * 3u + 2u]; let p = put_.per; let j = q.x; let a = q.y;
   let at = on_sheet(0, j, a); let out_ = normalize(on_sheet(G, j, a)); let along = normalize(on_sheet(0, j + 500.0, a + q.z) - on_sheet(0, j - 500.0, a - q.z)); let side = normalize(cross(along, out_));
   let lag = dot(speed(j, a), out_) * 8.0; let up0 = q.w; let high = up0 + max((r.x - clamp(lag, -14.0 * p, 14.0 * p)) * r.y / 1024.0, 3.0 * p - up0);
-  var c = at + out_ * high + side * r.z + out_ * max(r.w, 3.0 * p - high); c.y = max(c.y, 3.0 * p); posed[put_.plume_at + k] = vec4f(c * UNIT, bitcast<f32>(octa(out_ + side * f32(s.x) / 1024.0))); }
+  var c = at + out_ * high + side * r.z + out_ * max(r.w, 3.0 * p - high); c.y = max(c.y, 3.0 * p); c = laid(c, 12.0 * p); posed[put_.plume_at + k] = vec4f(c * UNIT, bitcast<f32>(octa(out_ + side * f32(s.x) / 1024.0))); }
 `;
 // ---- drawing ----
 const SEEN = COMMON + /* wgsl */`

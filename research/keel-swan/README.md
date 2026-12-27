@@ -54,6 +54,7 @@ numbers it makes only her costume again, in seconds. `film` reads her in about f
 `look` draws her by herself in one pose. `draft.sh faces` draws her face near, doing one thing after another, and `draft.sh heads` a head alone in two minutes.
 `draft.sh enliven` builds the program that gives a dance what a body does of itself: it reads `dance.txt` and writes `alive.txt`, in a second.
 `draft.sh mend` builds the program that takes her limbs out of each other: `mend 34` reads `dance.txt` and writes `mended.txt`, in about four minutes for the whole dance.
+`draft.sh hems` tells how deep the drawn net and feathers are in her limbs, and not only the sheet they hang from.
 `draft.sh knees` tells how far her knees bend and straighten in the dance.
 
 `check.sh` builds everything with the native compiler. With the shared people whole, her programs are over its limit on size, so `trim.py` first copies the files without what a program never uses.
@@ -71,7 +72,7 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 |---|---|---|
 | A foot that stays down, how far it slides between pictures | 1.1 mm | 3 mm |
 | A foot that is down, how far from its mark | 1.3 mm | 8 mm |
-| Lowest knee or toe, under the floor | 0.4 mm | 3 mm |
+| Lowest knee or toe, under the floor | 0 mm | 3 mm |
 | The most sudden change of speed in 20 ms: hips, head, hands | 1.1, 1.2 and 3.3 mm each 20 ms | 4, 6 and 15 |
 | The skirt's nearest to a leg or an arm | 14 mm outside | 0 |
 | The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 51 mm | 80 mm |
@@ -101,7 +102,7 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 
 - A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
 - The folds of her tights at a bent knee are set by eye. Nothing folds in the bodice, which is boned.
-- Her armpits are lumpy when her arms hang, and her hands and feet are plainer than a dancer's.
+- Her armpits are lumpy when her arms hang.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - What her eyes do is a rule of ours and nobody's study of a dancer. 
 - The seams of the bodice do not end in points and it has no hooks.

@@ -53,12 +53,13 @@ API(begin) void begin(int ms) {
 API(go) void go(int ms) { if (!kept_) begin(0); cap_top = kept_; cv_fn_Living__go(V, ms); hold_on(); }
 API(anew) void anew(void) { kept_ = 0; }
 API(at) int at(void) { return (int)V->cv_f_now; }
-/* The bones (BORNE_BONES), 12 numbers each, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place, the head; the skirt's points and speeds. */
+/* The bones (BORNE_BONES), 12 numbers each, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place; her twelve limbs, 17 numbers each; the skirt's points and speeds. */
 API(moment) float *moment(void) {
     float *o = out_; CapList *m = V->cv_f_moves; for (int64_t i = 0; i < m->len; i++) *o++ = (float)((double)m->items[i].i / 1048576.0);
     m = V->cv_f_by; for (int64_t i = 0; i < m->len; i++) *o++ = (float)m->items[i].i;
     cv_St_Mood *f = V->cv_f_mood; for (int i = 0; i < 5; i++) *o++ = (float)f->cv_f_does->items[i].i; *o++ = (float)f->cv_f_aside; *o++ = (float)f->cv_f_up; *o++ = (float)f->cv_f_breath;
     cv_St_P3 *p[2] = { ((cv_St_Rig *)V->cv_f_rig)->cv_f_pelvis->cv_f_o, V->cv_f_slow_ }; for (int i = 0; i < 2; i++) { *o++ = (float)p[i]->cv_f_x; *o++ = (float)p[i]->cv_f_y; *o++ = (float)p[i]->cv_f_z; }
+    m = V->cv_f_limbs_; for (int64_t i = 0; i < m->len; i++) *o++ = (float)m->items[i].i;
     return out_;
 }
 static float skirt_[3 * 2 * 16384];
