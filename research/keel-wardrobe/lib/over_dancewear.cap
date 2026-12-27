@@ -1,13 +1,13 @@
-// Keel wardrobe: over dancewear. What dancers pull on over leotard and tights: leg warmers, and a short skirt that floats.
+// Keel wardrobe: over dancewear. What dancers pull on over leotard and tights: leg warmers, a short skirt that floats, and the loose things of an ordinary morning's class: warm-up trousers, a wide T-shirt cut short, a vest, and soft shorts over tights.
 //
 //   Sewn s=leg_warmer(b,0);   dress_in(...);   Carved c=sewn_stretch(leg_warmers(),s,b,cloth,felt,beneath,0);      0 the left leg, 1 the right
 //   PlainGarment g=practice_skirt();
 //
 // A leg warmer is a ribbed tube a third longer than the leg it is on, so it settles in rolls above the ankle. It is held up at the top, where it is knitted closer.
 const int WARMER_SLACK=1340;      // how much longer than the leg, thousandths: by eye
-export Underwear leg_warmers(){return stretch_of(under_("leg warmers",power_knit(),220,none,brief_cut_(3000,0,0,1)),StretchCloth.Ribbed);}
+export Underwear leg_warmers(){return stretch_of(worn_under_("leg warmers",power_knit(),220,none,brief_cut_(3000,0,0,1)),StretchCloth.Ribbed);}
 export Sewn leg_warmer(Physique b,int side){Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int i=m_clamp(side,0,1);At_ f=r.shin[i];
-    int top=-64*per;int foot=-r.shank+4*per;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:f,g:f,a:top,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:1,f:f,g:f,a:foot,b:0,c:0,d:0,r:0});
+    int top=-64*per;int foot=-r.shank+34*per;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:f,g:f,a:top,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:1,f:f,g:f,a:foot,b:0,c:0,d:0,r:0});
     int s=1-2*i;int out=r.pelvis.o.x;int x0=m_min(out,out+s*30000);P3 o=f.put(0,-r.shank,0);Sewn w=darned(sewn_from(b,r,q,5*per,150,p3(x0,o.y-4000,o.z-12000),p3(x0+30000,f.o.y+3000,o.z+14000),l,1000));
     for(int e=0;e<w.ea.len();e+=1){int a=w.ea[e]*3;int c=w.eb[e]*3;int dx=w.rest[a]-w.rest[c];int dy=w.rest[a+1]-w.rest[c+1];int dz=w.rest[a+2]-w.rest[c+2];int was=whole_root_(dx*dx+dy*dy+dz*dz);if(was<8){continue;}int y=(w.x[a+1]+w.x[c+1])/2/PIN;int in_=r.shin[i].o.y+top-y;int round=1000;if(in_<44*per){round=880;}
         int up=dy*WARMER_SLACK/1000;int now=whole_root_(up*up+(dx*dx+dz*dz)*round/1000*round/1000);w.len[e]=w.len[e]*now/was;}
@@ -24,3 +24,17 @@ export Sewn practice_skirt_on(Physique b){Sewn g=pulled_on(b,practice_skirt().cu
 // Lays a skirt that has been hung clear of the legs beneath, so many mm: its threads run straight from corner to corner, and a thigh is round.
 export void lies_over(Sewn g,Felt legs,int mm){int off=mm*PER_MM;for(int k=0;k<3;k+=1){for(int i=0;i<g.points();i+=1){if(g.held[i]>0){continue;}int o=i*3;int x=g.x[o]/PIN;int y=g.x[o+1]/PIN;int z=g.x[o+2]/PIN;legs.feel(x,y,z);if(legs.d>=off||legs.d<-60*PER_MM){continue;}
     int l=m_max(whole_root_(legs.gx*legs.gx+legs.gy*legs.gy+legs.gz*legs.gz),64);int go=m_min(off-legs.d,12*PER_MM);g.x[o]=(x+legs.gx*go/l)*PIN;g.x[o+1]=(y+legs.gy*go/l)*PIN;g.x[o+2]=(z+legs.gz*go/l)*PIN;}}}
+// Skin without the feet, from 60 mm above the ankle. Under footed tights they are left out: toes and heels are finer than cloth can follow, and come through. Anything but skin is given back as it was.
+export Carved without_feet(Carved f,Rig r){if(f.parts.len()==0||f.parts[0].matter!=OF_SKIN){return f;}int per=PER_MM;int n=f.pos.len()/3;List<bool> foot=new List<bool>(n,false);bool any=false;for(int i=0;i<n;i+=1){P3 v=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);for(int k=0;k<2;k+=1){if(far_apart(v,r.foot[k].o)<280*per&&r.shin[k].back(v).y< -r.shank+60*per){foot[i]=true;any=true;}}}
+    if(!any){return f;}Carved o=carved();for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){int a=f.tri[t*3];int b=f.tri[t*3+1];int c=f.tri[t*3+2];if(foot[a]||foot[b]||foot[c]){continue;}o.tri.push(a);o.tri.push(b);o.tri.push(c);o.of_.push(f.of_[t]);}size_up(o);return o;}
+// ---- loose, for class ----
+// Wear them over a leotard and tights: loose_on(b,g), carried by dress_in after what is beneath, laid clear with lies_over, and drawn with sewn. Lengths and room are by eye, for somebody of 1750.
+export PlainGarment warm_up_trousers(){PlainGarment g=plain_garment("warm-up trousers",jersey().weighing(230),JERSEY_KNIT,some_legs(835,16));g.made=100;return g;}
+export PlainGarment warm_up_shorts(){PlainGarment g=plain_garment("warm-up shorts",jersey().weighing(230),JERSEY_KNIT,some_legs(250,12));g.made=120;return g;}
+export PlainGarment practice_tee(){return plain_garment("practice T-shirt",jersey().weighing(150),JERSEY_KNIT,a_top(20,210,60,24));}
+export PlainGarment practice_vest(){return plain_garment("practice vest",jersey().weighing(140),JERSEY_KNIT,a_vest(14,30,0,64));}
+// Cut to somebody, its neck as wide as theirs asks for.
+export Sewn loose_on(Physique b,PlainGarment g){Pattern c=copied_cut(g.cut);if(c.kind==CutKind.Top){c.neck=neck_for(b,c.ease,c.neck);}return pulled_on(b,c);}
+// Close cloth goes straight across a hollow, such as between the buttocks, and loose cloth laid to the skin would sink in there behind it. Above where the legs part, whatever is beneath pushes it straight out from the middle of the body, so many mm clear.
+export void over_hollows(Sewn g,Glade beneath,Rig r,int mm){At_ p=r.pelvis;int fork=-80*PER_MM;for(int i=0;i<g.points();i+=1){int o=i*3;P3 v=p3(g.x[o]/PIN,g.x[o+1]/PIN,g.x[o+2]/PIN);P3 q=p.back(v);if(q.y<fork||q.y>160*PER_MM){continue;}P3 mid=p.put(0,q.y,0);P3 d=one_long(less(v,mid));int far=far_apart(v,mid);
+    beneath.nearest(mid.x,mid.y,mid.z,d.x,d.y,d.z,far+30*PER_MM);if(beneath.hit<0){continue;}int go=beneath.at_+mm*PER_MM-far;if(go<=0){continue;}g.x[o]=g.x[o]+((d.x*go)>>20)*PIN;g.x[o+1]=g.x[o+1]+((d.y*go)>>20)*PIN;g.x[o+2]=g.x[o+2]+((d.z*go)>>20)*PIN;}}
