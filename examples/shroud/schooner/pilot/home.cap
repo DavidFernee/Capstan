@@ -1,0 +1,142 @@
+// The home screen's own parts, laid over the picture: the clock, what to carry on with,
+// the shelf along the bottom, and the system's rail along the top.
+
+export const int RAIL_H = 38;
+export const int SHELF_H = 96;
+
+// ---- the clock, readable over any picture ---------------------------------------------
+
+export int clock_w(Desk d) { return int_min(d.w, 640); }
+export int clock_h(Desk d) { if (d.low()) { return 150; } return 230; }
+
+export void draw_clock(Screen s) {
+    Desk d = s.d;
+    int w = clock_w(d); int h = clock_h(d);
+    s.start(w, h);
+    bool dark = s.light_there();
+    int ink = WHITE; int shade = 0x000A1A22;
+    if (dark) { ink = 0xFF0C2530; shade = 0x00FFFFFF; }
+    int x = 52; int size = 1280; int base = 140; int under = 184; int small = 240;
+    if (d.low()) { x = 20; size = 760; base = 84; under = 114; small = 180; }
+    // A soft edge of the opposite tone, so the figures stand clear of a busy picture.
+    for (int r = 4; r >= 1; r -= 1) {
+        for (int k = 0; k < 8; k += 1) {
+            int dx = cos_deg(k * 45) * r / 4096; int dy = sin_deg(k * 45) * r / 4096;
+            s.p.say(d.hands(), x + dx, base + dy, SANS_BOLD, size, shade | 0x06000000, AT_LEFT);
+            if (r < 3) { s.p.say(d.day, x + 6 + dx, under + dy, SANS_BOLD, small, shade | 0x12000000, AT_LEFT); }
+        }
+    }
+    s.p.say(d.hands(), x, base, SANS_BOLD, size, ink, AT_LEFT);
+    s.p.say(d.day, x + 6, under, SANS_BOLD, small, ink, AT_LEFT);
+}
+
+// ---- carry on -------------------------------------------------------------------------
+
+export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 846); }
+export int carry_h(Desk d) { if (d.narrow()) { return 258; } return 132; }
+
+void carry_card(Screen s, int n, int item, string name, string line, int x, int y, int w, int h) {
+    s.p.rounded(x, y, w, h, 10, 0xF2F5F7F3);
+    int side = h - 20;
+    s.likeness(item, x + 10, y + 10, side, side);
+    s.p.outline(x + 10, y + 10, side, side, 0, 7, 0x60708A90);
+    int tx = x + side + 24; int room = w - side - 34;
+    if (h < 100) {
+        s.fit(name, tx, y + h / 2 - 4, room, SANS_BOLD, 158, NAVY);
+        s.fit(line, tx, y + h / 2 + 16, room, SANS, 130, GREY);
+    } else {
+        int e = s.p.prose(name, tx, y + 34, room, 20, SANS_BOLD, 162, NAVY);
+        s.p.prose(line, tx, e + 3, room, 18, SANS, 130, GREY);
+    }
+    s.spot(x, y, w, h, ACT_CARRY, n, $"Carry on: {name}. {line}", false);
+}
+
+export void draw_carry(Screen s) {
+    Desk d = s.d;
+    int w = carry_w(d); int h = carry_h(d);
+    s.start(w, h);
+    int cw = (w - 28) / 3; int ch = 132;
+    int step_x = cw + 14; int step_y = 0;
+    if (d.narrow()) { cw = w; ch = 78; step_x = 0; step_y = 88; }
+    string who = "Drafting has lost it";
+    if (d.holds(AT_DRAFTING, 0)) { who = "You were moving the sink, in Drafting"; }
+    carry_card(s, 0, 0, "Kitchen plan", who, 0, 0, cw, ch);
+    carry_card(s, 1, 18, "To Sam, about the sink", "Not finished, in Letters", step_x, step_y, cw, ch);
+    carry_card(s, 2, 28, "Evening on the bay", "Taken today", 2 * step_x, 2 * step_y, cw, ch);
+}
+
+// ---- the shelf ------------------------------------------------------------------------
+
+export int shelf_w(Desk d) { if (d.narrow()) { return d.w; } return 700; }
+
+export void draw_shelf(Screen s) {
+    Desk d = s.d;
+    int w = shelf_w(d);
+    s.start(w, SHELF_H);
+    int n = PROGRAMS + 1;
+    if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = PROGRAMS; }
+    else { s.p.rounded(0, 0, w, SHELF_H - 10, 14, 0xF00A1E28); s.p.outline(0, 0, w, SHELF_H - 10, 14, 8, 0xFF2F505C); }
+    int cell = (w - 20) / n;
+    int top = 14; int size = 40;
+    if (d.narrow()) { top = 22; size = 32; }
+    for (int i = 0; i < PROGRAMS; i += 1) {
+        int mid = 10 + cell * i + cell / 2;
+        Win v = d.wins[i];
+        bool front = d.front() == i;
+        if (front) { s.p.rounded(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, 9, 0xFF1D3D49); }
+        s.mark(i, mid - size / 2, top, size);
+        string name = program_name(i);
+        if (d.narrow() && i == AT_PHOTOS) { name = "Photos"; }
+        s.p.say(name, mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
+        if (v.up) { s.p.rounded(mid - 8, top - 6, 16, 3, 1, LANTERN); }
+        string said = name;
+        if (v.up) { said = $"{name}, running"; }
+        s.spot(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, ACT_OPEN, i, said, front);
+    }
+    if (!d.narrow()) {
+        int mid = 10 + cell * PROGRAMS + cell / 2;
+        s.p.area(10 + cell * PROGRAMS, 18, 1, 52, 0xFF2F505C);
+        s.p.hoop(mid * 10 - 20, (top + 18) * 10, 110, 22, PALE);
+        s.p.line(mid * 10 + 62, (top + 18) * 10 + 82, mid * 10 + 140, (top + 18) * 10 + 160, 26, PALE);
+        s.p.say("Find", mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
+        s.spot(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, ACT_FOUND, 0, "Find something", false);
+    }
+}
+
+// ---- the rail -------------------------------------------------------------------------
+
+// Along the top and always in front. No program can draw on it, cover it or copy it.
+export void draw_rail(Screen s) {
+    Desk d = s.d; Pen p = s.p;
+    s.start(d.w, RAIL_H);
+    p = s.p;
+    s.flood(0, 0, d.w, RAIL_H, INK_DARK);
+    p.area_t(0, RAIL_H * 10 - 15, d.w * 10, 15, LANTERN);
+    p.fill(shape("M 0 0 L 0 -13 L -9 0 Z M 2 0 L 2 -16 L 13 0 Z M -10 2 L 14 2 L 10 6 L -7 6 Z", 250, 230, 1000), LANTERN);
+    if (!d.narrow()) { p.say("Schooner", 48, 23, SANS_BOLD, 134, WHITE, AT_LEFT); }
+    s.spot(8, 3, 110, 30, ACT_HOME, 0, "Go to the home screen", false);
+    int mid = d.w / 2;
+    if (d.sheet != SHEET_NONE) { p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE); }
+    else if (d.mic) {
+        // A program using the microphone cannot hide it.
+        p.disc((mid - 88) * 10, 185, 45, 0xFFFF8A5C);
+        p.say("Aldis can hear you", mid - 76, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
+        s.ring_button("Stop", "Stop Aldis hearing you", mid + 52, 6, 52, 24, LANTERN, ACT_HUSH, 0);
+    } else { p.say("Nothing can hear or see you", mid, 23, SANS, 126, PALE, AT_MIDDLE); }
+    p.say(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT);
+    if (!d.narrow()) {
+        p.outline(d.w - 124, 13, 24, 11, 3, 12, PALE);
+        p.area(d.w - 122, 15, 16, 7, PALE);
+        p.area(d.w - 99, 16, 2, 5, PALE);
+    }
+}
+
+export int dress_w() { return 156; }
+export void draw_dress(Screen s) {
+    s.start(dress_w(), 36);
+    s.p.rounded(0, 0, dress_w(), 34, 9, 0xD00A1E28);
+    s.p.outline(13, 10, 18, 14, 2, 12, PALE);
+    s.p.fill(shape("M 15 22 L 20 16 L 23 19 L 25 17 L 29 22 Z", 0, 0, 1000), PALE);
+    s.p.say("Change picture", 40, 22, SANS_BOLD, 134, WHITE, AT_LEFT);
+    s.spot(0, 0, dress_w(), 34, ACT_PICTURES, 0, "Change the picture", false);
+}

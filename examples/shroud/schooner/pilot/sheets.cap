@@ -1,0 +1,182 @@
+// The system's own sheets, joined to its rail. A program can ask for one to be raised; it
+// can't see what is on it, draw on it, or learn anything but the answer.
+
+export int sheet_w(Desk d) {
+    if (d.narrow()) { return d.w; }
+    if (d.sheet == SHEET_LET || d.sheet == SHEET_SEND) { return 560; }
+    return int_min(880, d.w - 40);
+}
+export int sheet_h(Desk d) {
+    int most = d.h - RAIL_H - 12;
+    if (d.sheet == SHEET_LET) { return int_min(476, most); }
+    if (d.sheet == SHEET_SEND) { return int_min(340, most); }
+    if (d.sheet == SHEET_PICTURE) { if (d.narrow()) { return int_min(620, most); } return int_min(560, most); }
+    return int_min(620, most);
+}
+
+void sheet_base(Screen s, int w, int h) {
+    s.start(w, h);
+    s.slab(0, 0, w, h, 12, INK_DARK);
+    s.flood(0, 0, w, 14, INK_DARK);
+    s.p.cv.push_clip(rect(0, 0, pts(w), pts(h)));
+    s.p.outline(0, -20, w, h + 20, 12, 15, LANTERN);
+    s.p.cv.pop_clip();
+}
+
+void sheet_foot(Screen s, string yes, bool ready, int w, int h) {
+    int yw = 210; if (s.d.narrow()) { yw = 190; }
+    int x = w - 24 - yw;
+    if (ready) { s.button(yes, x, h - 60, yw, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0); }
+    else { s.p.rounded(x, h - 60, yw, 42, 7, 0xFF20404C); s.p.say(yes, x + yw / 2, h - 34, SANS_BOLD, 142, 0xFF9FB4B8, AT_MIDDLE); }
+    s.ring_button("Not now", "Not now", x - 118, h - 60, 106, 42, WHITE, ACT_SHEET_NO, 0);
+}
+
+export void draw_sheet(Screen s) {
+    int k = s.d.sheet;
+    if (k == SHEET_PICTURE) { picture_sheet(s); }
+    if (k == SHEET_GIVE) { give_sheet(s); }
+    if (k == SHEET_LET) { let_sheet(s); }
+    if (k == SHEET_SEND) { send_sheet(s); }
+}
+
+string picture_name(int k) {
+    if (k == DUSK) { return "Harbour at dusk"; }
+    if (k == FIRST_LIGHT) { return "First light"; }
+    if (k == MIDDAY) { return "Midday"; }
+    if (k == NIGHT) { return "Moonrise"; }
+    if (k == PICTURE_DAY) { return "Through the day"; }
+    return "Your own picture";
+}
+
+void picture_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d);
+    sheet_base(s, w, h);
+    int x = 32; if (d.narrow()) { x = 18; }
+    s.p.say("Choose your picture", x, 46, SANS_BOLD, 250, WHITE, AT_LEFT);
+    int e = s.p.prose("Use one of these, or any picture you like. No program is told which.", x, 72, w - 2 * x, 20, SANS, 144, PALE);
+    int cols = 3; if (d.narrow()) { cols = 2; }
+    int gap = 18; int cw = (w - 2 * x - (cols - 1) * gap) / cols;
+    int rows = 6 / cols;
+    int rise = (h - 78 - e) / rows; int ph = int_min(rise - 34, cw * 66 / 100);
+    for (int i = 0; i < 6; i += 1) {
+        int px = x + (i % cols) * (cw + gap); int y = e + (i / cols) * rise;
+        if (i < HARBOURS) { s.picture(i, px, y, cw, ph); }
+        if (i == PICTURE_DAY) {
+            // Four slices, one for each part of the day.
+            for (int q = 0; q < 4; q += 1) {
+                int k = FIRST_LIGHT; if (q == 1) { k = MIDDAY; } if (q == 2) { k = DUSK; } if (q == 3) { k = NIGHT; }
+                s.p.cv.push_clip(rect(pts(px + cw * q / 4), pts(y), pts(cw * (q + 1) / 4 - cw * q / 4), pts(ph)));
+                s.picture(k, px, y, cw, ph);
+                s.p.cv.pop_clip();
+            }
+        }
+        if (i == PICTURE_OWN) {
+            if (d.own_ready) { s.picture(4, px, y, cw, ph); }
+            else {
+                s.flood(px, y, cw, ph, 0xFF16333F);
+                s.p.line((px + cw / 2) * 10 - 130, (y + ph / 2) * 10, (px + cw / 2) * 10 + 130, (y + ph / 2) * 10, 26, LANTERN);
+                s.p.line((px + cw / 2) * 10, (y + ph / 2) * 10 - 130, (px + cw / 2) * 10, (y + ph / 2) * 10 + 130, 26, LANTERN);
+            }
+        }
+        bool on = d.picture == i;
+        if (on) { s.p.outline(px - 5, y - 5, cw + 10, ph + 10, 6, 28, LANTERN); }
+        string name = picture_name(i);
+        if (i == PICTURE_OWN && d.own_ready) { name = "Yours. Press to change it"; }
+        s.p.say(name, px, y + ph + 21, SANS_BOLD, 138, WHITE, AT_LEFT);
+        s.spot(px - 4, y - 4, cw + 8, ph + 30, ACT_PICTURE, i, name, on);
+    }
+    s.button("Done", w - x - 120, h - 58, 120, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+}
+
+void give_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); int prog = d.sheet_for;
+    sheet_base(s, w, h);
+    int x = 32; if (d.narrow()) { x = 16; }
+    s.mark(prog, x, 26, 46);
+    string name = program_name(prog);
+    string want = "wants one thing to attach"; string until = "to read, until you close the letter"; string yes = "Let Letters read it";
+    if (prog == AT_PHOTOS) { want = "wants one photograph"; until = "to read, until you close it"; yes = "Let it see this one"; }
+    if (prog == AT_DRAFTING) { want = "wants one drawing"; until = "to read and change, until you take it back"; yes = "Let Drafting change it"; }
+    if (prog == AT_ALDIS) { want = "wants one thing to send"; until = "to read, and Marie gets a copy"; yes = "Send Marie a copy"; }
+    int tx = x + 62;
+    int head = 230; if (d.narrow()) { head = 180; }
+    s.p.say($"{name} {want}", tx, 46, SANS_BOLD, head, WHITE, AT_LEFT);
+    int e = s.p.prose($"It can’t see this list. It gets only what you pick, {until}.", tx, 69, w - tx - x, 19, SANS, 140, PALE);
+    // Lockers along the top.
+    int ty = int_max(e, 84) + 16; int tab = int_min(108, (w - 2 * x) / LOCKERS);
+    for (int i = 0; i < LOCKERS; i += 1) {
+        bool on = d.sheet_locker == i; int f = SANS; int c = PALE;
+        if (on) { f = SANS_BOLD; c = WHITE; s.p.area(x + i * tab, ty + 9, tab - 14, 3, LANTERN); }
+        string l = locker_name(i); if (i == 4 && d.narrow()) { l = "Photos"; }
+        s.p.say(l, x + i * tab, ty, f, 148, c, AT_LEFT);
+        s.spot(x + i * tab - 6, ty - 20, tab - 4, 34, ACT_SHEET_LOCKER, i, l, on);
+    }
+    int y0 = ty + 28; int foot = h - 78;
+    int cols = 6; if (d.narrow()) { cols = 3; }
+    int gap = 14; int cw = (w - 2 * x - (cols - 1) * gap) / cols;
+    int n = 0;
+    for (int i = 0; i < d.items.len(); i += 1) { if (d.shown(i, d.sheet_locker) && d.suits(prog, i)) { n += 1; } }
+    if (n == 0) { s.p.say("Nothing in this locker that it could use.", x, y0 + 30, SANS, 148, PALE, AT_LEFT); }
+    int rows = int_max(1, (n + cols - 1) / cols);
+    int ph = int_min(cw * 78 / 100, (foot - y0) / rows - 34);
+    int at = 0;
+    for (int i = 0; i < d.items.len(); i += 1) {
+        if (!d.shown(i, d.sheet_locker) || !d.suits(prog, i)) { continue; }
+        int px = x + (at % cols) * (cw + gap); int y = y0 + 6 + (at / cols) * (ph + 34);
+        at += 1;
+        s.likeness(i, px, y, cw, ph);
+        bool on = d.sheet_pick == i;
+        if (on) { s.p.outline(px - 5, y - 5, cw + 10, ph + 10, 6, 28, LANTERN); }
+        s.fit(d.items[i].t.name, px, y + ph + 20, cw, SANS_BOLD, 134, WHITE);
+        s.spot(px - 5, y - 5, cw + 10, ph + 32, ACT_SHEET_PICK, i, d.items[i].t.name, on);
+    }
+    if (d.sheet_pick >= 0 && !d.narrow()) { s.fit(d.items[d.sheet_pick].t.name, x, h - 34, w - 440, SANS_BOLD, 148, WHITE); }
+    sheet_foot(s, yes, d.sheet_pick >= 0, w, h);
+}
+
+void sheet_choice(Screen s, int prog, string name, string line, int x, int y, int w, int act, int n, bool on) {
+    int c = 0xFF16333F; if (on) { c = 0xFF285360; }
+    s.p.rounded(x, y, w, 50, 8, c);
+    if (on) { s.p.outline(x, y, w, 50, 8, 22, LANTERN); }
+    int tx = x + 16;
+    if (prog >= 0) { s.mark(prog, x + 12, y + 11, 28); tx = x + 54; }
+    s.p.say(name, tx, y + 22, SANS_BOLD, 150, WHITE, AT_LEFT);
+    s.fit(line, tx, y + 40, w - (tx - x) - 12, SANS, 128, PALE);
+    s.spot(x, y, w, 50, act, n, $"{name}. {line}", on);
+}
+
+void let_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); Item it = d.items[d.sheet_for];
+    sheet_base(s, w, h);
+    int x = 28;
+    s.likeness(d.sheet_for, x, 24, 66, 52);
+    s.fit($"Let a program open {it.t.name}", x + 82, 48, w - x - 110, SANS_BOLD, 210, WHITE);
+    s.p.say("Pick one. No other program is told.", x + 82, 71, SANS, 140, PALE, AT_LEFT);
+    int y = 96;
+    for (int i = 1; i < PROGRAMS; i += 1) {
+        string line = "To send in a message";
+        if (i == AT_LETTERS) { line = "To attach to your letter"; }
+        if (i == AT_DRAFTING) { line = "To draw on it"; if (it.t.kind != KIND_PLAN) { line = "Drafting opens drawings only"; } }
+        if (i == AT_PHOTOS) { line = "To look at it"; if (it.t.kind != KIND_PHOTO) { line = "Photographs opens photographs only"; } }
+        if (d.suits(i, d.sheet_for)) { sheet_choice(s, i, program_name(i), line, x, y, w - 2 * x, ACT_SHEET_PICK, i, d.sheet_pick == i); }
+        else { s.mark(i, x + 12, y + 11, 28); s.p.say(line, x + 54, y + 30, SANS, 138, 0xFF93A9AE, AT_LEFT); }
+        y += 57;
+    }
+    int half = (w - 2 * x - 12) / 2;
+    s.p.say("It may", x, y + 20, SANS_BOLD, 142, PALE, AT_LEFT);
+    y += 30;
+    sheet_choice(s, -1, "Read it", "It can’t alter it", x, y, half, ACT_MAY, MAY_READ, d.sheet_may == MAY_READ);
+    sheet_choice(s, -1, "Read and change it", "Old versions are kept", x + half + 12, y, half, ACT_MAY, MAY_CHANGE, d.sheet_may == MAY_CHANGE);
+    sheet_foot(s, "Let it", d.sheet_pick >= 0, w, h);
+}
+
+void send_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); Item it = d.items[d.sheet_for];
+    sheet_base(s, w, h);
+    int x = 28;
+    s.likeness(d.sheet_for, x, 24, 66, 52);
+    s.fit($"Send a copy of {it.t.name}", x + 82, 48, w - x - 110, SANS_BOLD, 210, WHITE);
+    s.p.say("A copy, once sent, can’t be taken back.", x + 82, 71, SANS, 140, PALE, AT_LEFT);
+    for (int i = 0; i < 3; i += 1) { sheet_choice(s, -1, friend(i), "Cleared for OFFICIAL: Sensitive", x, 96 + i * 57, w - 2 * x, ACT_SHEET_PICK, i, d.sheet_pick == i); }
+    sheet_foot(s, "Send it", d.sheet_pick >= 0, w, h);
+}

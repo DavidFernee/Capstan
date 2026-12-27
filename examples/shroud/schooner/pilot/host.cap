@@ -1,0 +1,120 @@
+// What whoever shows the screens calls: a web page now, Schooner's display later. Nothing
+// here, or in any file beside it, knows which.
+//
+// Ask layers() for the layers, back to front, and draw() for each one that has changed. A
+// drawn layer is a Pixmap: rows from the top left with nothing between them, 0xAARRGGBB,
+// colour already multiplied by alpha. Tell it what happens with press, type, move and roll.
+
+export const int LAYER_CLOCK = 10;         // 0 to 4 are the programs' windows
+export const int LAYER_CARRY = 11;
+export const int LAYER_DRESS = 12;
+export const int LAYER_SHELF = 13;
+export const int LAYER_RAIL = 14;
+export const int LAYER_SHEET = 15;
+
+export struct Layer {
+    int id;
+    int x;
+    int y;
+    int w;
+    int h;
+    bool changed;
+}
+
+export const int THUMB_W = 400 * DOTS;
+export const int THUMB_H = 250 * DOTS;
+
+// The screen, w by h points, with one place to draw that every layer shares. `most` is the
+// points in the largest layer that will be asked for: the largest window or sheet. The fonts
+// come as bytes, so whoever calls can read them or have them built in.
+export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, Tainted prose) {
+    List<Font> fonts = new List<Font>();
+    if (let f = font_load(sans)) { fonts.push(f); }
+    if (let f = font_load(bold)) { fonts.push(f); }
+    if (let f = font_load(prose)) { fonts.push(f); }
+    if (fonts.len() != 3) { return none; }
+    // The harbours, small, stand for themselves in the sheet and are the photographs.
+    List<Pixmap> prints = new List<Pixmap>();
+    for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
+    Pixmap one = blank(1, 1);
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, prints: prints};
+    return s;
+}
+
+export List<Layer> layers(Screen s) {
+    Desk d = s.d;
+    List<Layer> l = new List<Layer>();
+    int foot = d.h - SHELF_H - 6;
+    if (d.narrow()) { foot = d.h - SHELF_H + 2; }
+    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty});
+    int cx = 40; if (d.narrow()) { cx = 12; }
+    l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty});
+    int dx = d.w - dress_w() - 40; if (d.narrow()) { dx = d.w - dress_w() - 12; }
+    int dy = foot - 50; if (d.w < 1100) { dy = RAIL_H + 14; }
+    l.push(new Layer{id: LAYER_DRESS, x: dx, y: dy, w: dress_w(), h: 36, changed: d.home_dirty});
+    for (int i = 0; i < d.order.len(); i += 1) {
+        Win v = d.wins[d.order[i]];
+        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty}); }
+    }
+    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.rail_dirty});
+    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: (d.w - sheet_w(d)) / 2, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.sheet_dirty}); }
+    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.rail_dirty});
+    return l;
+}
+
+// Draws one layer. Its picture is s.p.cv.pm and what can be pressed on it is s.spots,
+// until the next is drawn.
+export void draw(Screen s, int id) {
+    Desk d = s.d;
+    if (id == LAYER_CLOCK) { draw_clock(s); }
+    if (id == LAYER_CARRY) { draw_carry(s); }
+    if (id == LAYER_DRESS) { draw_dress(s); }
+    if (id == LAYER_SHELF) { draw_shelf(s); }
+    if (id == LAYER_RAIL) { draw_rail(s); }
+    if (id == LAYER_SHEET) { draw_sheet(s); }
+    if (id == AT_FILES) { draw_files(s); }
+    if (id == AT_ALDIS) { draw_aldis(s); }
+    if (id == AT_LETTERS) { draw_letters(s); }
+    if (id == AT_DRAFTING) { draw_drafting(s); }
+    if (id == AT_PHOTOS) { draw_photos(s); }
+    if (id >= 0 && id < PROGRAMS) { d.wins[id].dirty = false; }
+}
+// Once every changed layer has been drawn.
+export void settled(Screen s) {
+    s.d.home_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
+}
+
+export void press(Screen s, int act, int n) { s.d.act(act, n); }
+export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
+export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
+export void roll(Screen s, int x, int by) { s.d.roll(x, by); }
+export void put_time(Screen s, int minutes, int weekday, int date, int month) {
+    s.d.minutes = clamp(minutes, 0, 1439);
+    s.d.day = $"{day_name(weekday)} {date} {month_name(month)}";
+    s.d.home_dirty = true; s.d.rail_dirty = true;
+    if (s.d.mic) { s.d.wins[AT_ALDIS].dirty = true; }
+}
+// What was typed into the box to find something (1) or the letter (2).
+export void type(Screen s, int where, Tainted words, int caret) {
+    if (words.len() > 4000) { return; }
+    if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
+    if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
+}
+// The person's own picture, made small: it stands for itself in the sheet, and says whether
+// the clock needs dark figures. The full one goes straight to the screen.
+export void own_picture(Screen s, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H) { return; }
+    int sum = 0; Tainted int all = 0;
+    for (int y = 30; y < 170; y += 3) { for (int x = 16; x < 330; x += 3) {
+        Tainted int c = small.px[y * THUMB_W + x];
+        all += (ch_r(c) * 54 + ch_g(c) * 183 + ch_b(c) * 19) >> 8; sum += 1;
+    } }
+    s.d.own_light = false;
+    if (all / sum > 150) { s.d.own_light = true; }
+    List<Pixmap> l = new List<Pixmap>();
+    for (int i = 0; i < HARBOURS; i += 1) { l.push(s.prints[i]); }
+    l.push(small);
+    s.prints = l;
+    s.d.own_ready = true; s.d.picture = PICTURE_OWN;
+    s.d.home_dirty = true; s.d.sheet_dirty = true;
+}

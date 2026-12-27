@@ -1,4 +1,9 @@
-# Schooner's home screen and files: three directions
+# Schooner's home screen and files
+
+David chose Horizon, the harbour at dusk, as the pilot on 27 December 2026. The working version is in
+[`pilot/`](pilot/README.md). The three still directions it was chosen from are below.
+
+## The three directions
 
 Mockups, for choosing between. Still pictures: nothing in them can be pressed, and Schooner has no
 display or file system yet. Every person, program state and file shown is invented.

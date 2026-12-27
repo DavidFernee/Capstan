@@ -1,0 +1,408 @@
+// The harbour, painted once when the picture is chosen: sky, hills, water and what floats.
+//
+// The upper half is worked out first. Every point of the water then looks up what it
+// mirrors, pushed about by waves that shrink towards the horizon, so whatever is in the
+// sky, on the shore or afloat is in the water too.
+
+export const int DUSK = 0;
+export const int FIRST_LIGHT = 1;
+export const int MIDDAY = 2;
+export const int NIGHT = 3;
+export const int HARBOURS = 4;
+
+struct Mood {
+    List<int> sky;          // from overhead to the horizon
+    int sun_x;              // thousandths of the width
+    int sun_y;              // points above the horizon; below it if negative
+    int sun;
+    int glow;
+    int glow_far;           // how far it reaches, points
+    int disc;               // its radius, points
+    int cloud_lit;
+    int cloud_dark;
+    int cover;              // 0 to 1023: less is more cloud
+    int haze;
+    int hill;
+    int deep;
+    int stars;
+    int lamps;              // 0 to 256
+    int tint;               // what everything afloat is seen through
+}
+
+List<int> run7(int a, int b, int c, int d, int e, int f, int g) {
+    List<int> l = new List<int>();
+    l.push(a); l.push(b); l.push(c); l.push(d); l.push(e); l.push(f); l.push(g);
+    return l;
+}
+
+Mood mood(int which) {
+    if (which == FIRST_LIGHT) {
+        return new Mood{sky: run7(0x6D8FA8, 0x86A6B8, 0xA5BFC8, 0xC6D2D0, 0xE2DBCF, 0xF2DCC6, 0xF7D3B4), sun_x: 640, sun_y: 26, sun: 0xFFF6DF, glow: 0xF6C79A, glow_far: 330, disc: 20,
+            cloud_lit: 0xFDF1E2, cloud_dark: 0x9FB2BE, cover: 560, haze: 0xE6D5C4, hill: 0x5E7F86, deep: 0x2E5B69, stars: 0, lamps: 0, tint: 0xF4F4F2};
+    }
+    if (which == MIDDAY) {
+        return new Mood{sky: run7(0x2F7BB5, 0x4590C4, 0x62A6D1, 0x85BCDC, 0xA8D0E5, 0xC8E1EC, 0xDDECF0), sun_x: 420, sun_y: 700, sun: 0xFFFFFF, glow: 0x304048, glow_far: 500, disc: 0,
+            cloud_lit: 0xFFFFFF, cloud_dark: 0xA9C0CE, cover: 530, haze: 0xB9D3DC, hill: 0x3F6F5C, deep: 0x0F5A78, stars: 0, lamps: 0, tint: 0xFFFFFF};
+    }
+    if (which == NIGHT) {
+        return new Mood{sky: run7(0x060D1C, 0x081326, 0x0C1A31, 0x11233D, 0x172D49, 0x1F3854, 0x28445E), sun_x: 560, sun_y: 330, sun: 0xF3F1E2, glow: 0x3C5470, glow_far: 260, disc: 17,
+            cloud_lit: 0x4C6580, cloud_dark: 0x142238, cover: 600, haze: 0x23394F, hill: 0x0B1826, deep: 0x050D18, stars: 1, lamps: 256, tint: 0x5C6E86};
+    }
+    return new Mood{sky: run7(0x16323F, 0x24505C, 0x3F6E76, 0x6F9189, 0xB3AC8C, 0xE6B57E, 0xF6B26B), sun_x: 478, sun_y: 22, sun: 0xFFF0C4, glow: 0xF0914A, glow_far: 300, disc: 34,
+        cloud_lit: 0xFFC58A, cloud_dark: 0x4F5F6B, cover: 520, haze: 0xD39C73, hill: 0x294A54, deep: 0x0D2C38, stars: 1, lamps: 230, tint: 0xFFFFFF};
+}
+
+// One finished picture, opaque.
+export Pixmap harbour(int which, int w, int h, int u) {
+    Mood m = mood(which);
+    int d = u / FX;                                 // whole pixels to a point, at least 1
+    if (d < 1) { d = 1; }
+    // A screen taller than it is wide has its horizon higher and the ship further off.
+    int hz = h * 62 / 100; int sx = w * 742 / 1000; int su = u * (h * FX / u) / 900;
+    if (w < h) { hz = h * 47 / 100; sx = w * 52 / 100; su = u * (w * FX / u) / 860; }
+    Pixmap pm = blank(w, h);
+    sky(m, pm, w, hz, u);
+    shore(m, pm, w, hz, u);
+    sea(m, pm, w, h, hz, u);
+    // Afloat, furthest first.
+    sloop(m, pm, w * 405 / 1000, hz + 9 * u / FX, u * 30 / 100, 3);
+    sloop(m, pm, w * 285 / 1000, hz + 16 * u / FX, u * 40 / 100, 5);
+    sloop(m, pm, w * 520 / 1000, hz + 5 * u / FX, u * 21 / 100, 8);
+    ship(m, pm, sx, hz + 46 * su / FX, su);
+    return pm;
+}
+
+export Pixmap blank(int w, int h) { return new Pixmap{w: w, h: h, px: new List<Tainted int>(w * h, 0)}; }
+
+void sky(Mood m, Pixmap pm, int w, int hz, int u) {
+    // Worked out at one point in every `s` pixels, then smoothed between.
+    int s = int_max(1, u / FX);
+    int cw = w / s + 2; int ch = hz / s + 2;
+    List<int> c = new List<int>(cw * ch, 0);
+    int horizon = hz / s;
+    int sx = w * m.sun_x / 1000 / s; int sy = horizon - m.sun_y;
+    for (int y = 0; y < ch; y += 1) {
+        int v = int_max(0, horizon - y);
+        int base = along(m.sky, y * 256 / int_max(1, horizon));
+        for (int x = 0; x < cw; x += 1) {
+            int dx = x - sx; int dy = y - sy;
+            int away = root(dx * dx + dy * dy * 3);
+            int warm = m.glow_far * 230 / (m.glow_far + away * 3) - 38;
+            int at = lit(base, m.glow, warm);
+            // Clouds lie on a ceiling that runs away to the horizon.
+            int lay = 46000 * 256 / (v + 46);
+            int cx = (x - cw / 2) * lay / 23040 + 9000; int cy = lay * 5 / 256;
+            int thick = billow(cx, cy, 31, 6) - m.cover;
+            int fade = int_min(256, v * 5);
+            if (thick > 0) {
+                int lean = -dx * 70 / (int_abs(dx) + 160);
+                int behind = billow(cx + lean, cy + 50, 31, 4) - m.cover;
+                int bright = 118 + (thick - behind) * 2 + warm * 3 / 2 - thick / 3;
+                int cloud = blend2(m.cloud_dark, m.cloud_lit, bright);
+                cloud = blend2(cloud, base, 60);
+                at = blend2(at, cloud, int_min(228, thick * thick / 90 + thick * 3 / 2) * fade / 256);
+            }
+            if (m.disc > 0) {
+                int r = root((dx * dx + dy * dy) * 256);
+                int edge = clamp((m.disc * 16 + 14 - r) * 10, 0, 256);
+                at = blend2(at, m.sun, edge);
+                if (edge < 256) { int g = 256 * 240 / (240 + int_max(0, r - m.disc * 16)) - 40; at = lit(at, m.sun, int_max(0, g) * g / 420); }
+            }
+            c[y * cw + x] = at;
+        }
+    }
+    for (int y = 0; y < hz; y += 1) {
+        int gy = y / s; int ty = (y % s) * 256 / s;
+        for (int x = 0; x < w; x += 1) {
+            int gx = x / s; int tx = (x % s) * 256 / s;
+            int i = gy * cw + gx;
+            int col = c[i];
+            if (s > 1) { col = blend2(blend2(c[i], c[i + 1], tx), blend2(c[i + cw], c[i + cw + 1], tx), ty); }
+            pm.px[y * w + x] = grain(col, x, y);
+        }
+    }
+    if (m.stars == 0) { return; }
+    for (int i = 0; i < 260; i += 1) {
+        int x = speckle(i, 1, 77) * w / 1024; int y = speckle(i, 2, 77) * hz * 62 / 102400;
+        int k = (speckle(i, 3, 77) / 5 + 30) * (hz * 62 / 100 - y) / (hz * 62 / 100);
+        if (m.lamps > 250) { k = k * 3 / 2; }
+        for (int q = 0; q < s * s; q += 1) { shine(pm, x + q % s, y + q / s, 0xE8F0FF, k); }
+    }
+}
+
+// A speck of difference in each pixel, so slow changes of colour do not show steps.
+int grain(int c, int x, int y) {
+    int n = speckle(x, y, 5) % 5 - 2;
+    int r = clamp(((c >> 16) & 255) + n, 0, 255); int g = clamp(((c >> 8) & 255) + n, 0, 255); int b = clamp((c & 255) + n, 0, 255);
+    return 0xFF000000 | (r << 16) | (g << 8) | b;
+}
+
+void shine(Pixmap pm, int x, int y, int light, int t) {
+    if (x < 0 || y < 0 || x >= pm.w || y >= pm.h || t <= 0) { return; }
+    pm.px[y * pm.w + x] = lit_in(pm.px[y * pm.w + x], light, t);
+}
+
+// As lit() and blend2(), of a colour read back from a picture.
+Tainted int lit_in(Tainted int a, int light, int t) {
+    return argb(255, ch_r(a) + ((light >> 16) & 255) * t / 256, ch_g(a) + ((light >> 8) & 255) * t / 256, ch_b(a) + (light & 255) * t / 256);
+}
+export Tainted int mix2(Tainted int a, Tainted int b, Tainted int t) {
+    return argb(255, (ch_r(a) * (256 - t) + ch_r(b) * t) >> 8, (ch_g(a) * (256 - t) + ch_g(b) * t) >> 8, (ch_b(a) * (256 - t) + ch_b(b) * t) >> 8);
+}
+
+// A soft light round a lamp.
+void lamp(Pixmap pm, int x, int y, int r, int color, int strength) {
+    for (int yy = -r; yy <= r; yy += 1) {
+        for (int xx = -r; xx <= r; xx += 1) {
+            int d = root((xx * xx + yy * yy) * 65536 / (r * r));
+            if (d < 256) { int k = (256 - d) * (256 - d) / 256; shine(pm, x + xx, y + yy, color, k * k / 256 * strength / 256); }
+        }
+    }
+}
+
+// How high a ridge stands at x, in FX, x in points. `rough` is what grows on it.
+int ridge(int x, int seed, int tall, int wide, int rough) {
+    int n = billow(x * 256 / wide, 0, seed, 3) - 260;
+    int t = tall * FX * int_max(0, n) / 700;
+    return t + (cloudy(x * 256 / 5, 90, seed + 50) + cloudy(x * 256 / 2, 40, seed + 51) / 2) * rough * FX / 1536;
+}
+
+void shore(Mood m, Pixmap pm, int w, int hz, int u) {
+    int wide = w * FX / u;
+    for (int k = 0; k < 4; k += 1) {
+        int seed = 200 + k * 31;
+        int tone = blend2(m.haze, m.hill, 70 + k * 60);
+        int base = blend2(m.haze, m.hill, 30 + k * 40);
+        for (int x = 0; x < w; x += 1) {
+            int px = x * FX / u;
+            int left = 256; int side = 0;
+            int tall = 74; int rough = 2;
+            if (k == 1) { tall = 62; }
+            if (k == 2) {
+                // The headland on the left runs down to the lighthouse.
+                tall = 118; rough = 7;
+                left = clamp(256 - (px * 1000 / wide - 60) * 256 / 190, 0, 256);
+            }
+            if (k == 3) { tall = 90; rough = 8; left = clamp((px * 1000 / wide - 905) * 256 / 110, 0, 256); }
+            int top = (ridge(px, seed, tall, 150 + k * 20, rough) * left / 256 + side) * u / FX;
+            if (left == 0) { continue; }
+            int rows = top / FX;
+            for (int j = 0; j <= rows + 1; j += 1) {
+                int y = hz - 1 - j;
+                if (y < 0) { break; }
+                int cover = 256;
+                if (j >= rows) { cover = clamp(top - j * FX, 0, 256); }
+                int c = blend2(base, tone, j * 256 / int_max(1, rows + 1));
+                if (k >= 2) {
+                    int leaf = cloudy(px * 256 / 4, j * FX * 256 / u / 3, seed) - 512;
+                    c = blend2(c, m.haze, clamp(26 + leaf / 9, 0, 80));
+                }
+                pm.px[y * w + x] = mix2(pm.px[y * w + x], c, cover);
+            }
+        }
+    }
+    // A lighthouse at the end of the headland, a house by it and lamps along the shore.
+    Brush b = new Brush{cv: new_canvas(pm), ox: w * 232 / 1000 * FX, oy: hz * FX, u: u};
+    int wall = blend2(0xE9E2D2, m.haze, 70); int dark = blend2(m.hill, 0x000000, 60);
+    if (m.lamps > 250) { wall = 0x3E5166; }
+    b.fill(b.form("M -46 0 Q -20 -13 6 -12 Q 28 -9 44 0 Z"), 0xFF000000 | blend2(m.haze, m.hill, 210));
+    b.shade(b.form("M -6 -11 L -4 -58 L 4 -58 L 6 -11 Z"), -6, 0, 0xFF000000 | wall, 7, 0, 0xFF000000 | blend2(wall, dark, 130));
+    b.fill(b.form("M -6 -26 L -5 -36 L 5 -36 L 6 -26 Z"), 0xFF000000 | blend2(0xA83B2C, m.haze, 60));
+    b.fill(b.form("M -7 -58 L 7 -58 L 7 -60 L -7 -60 Z M -4 -68 L 4 -68 L 0 -74 Z"), 0xFF000000 | dark);
+    b.fill(b.form("M -3 -60 L 3 -60 L 3 -68 L -3 -68 Z"), 0xFFFFE6A6);
+    b.fill(b.form("M 12 -10 L 12 -18 L 28 -18 L 28 -10 Z"), 0xFF000000 | blend2(wall, dark, 60));
+    b.fill(b.form("M 10 -17 L 15 -25 L 25 -25 L 30 -17 Z"), 0xFF000000 | dark);
+    if (m.lamps > 0) {
+        b.fill(b.form("M 16 -12 L 16 -15 L 19 -15 L 19 -12 Z M 22 -12 L 22 -15 L 25 -15 L 25 -12 Z"), 0xFFFFD27E);
+        lamp(pm, w * 232 / 1000, hz - 64 * u / FX, 46 * u / FX, 0xFFD890, m.lamps);
+        for (int i = 0; i < 34; i += 1) {
+            int x = speckle(i, 9, 3) * 21 / 100 * w / 1024;
+            if (i % 3 == 0) { x = w - speckle(i, 9, 3) * 8 / 100 * w / 1024; }
+            int y = hz - (3 + speckle(i, 4, 3) % 17) * u / FX;
+            int c = 0xFFC877;
+            if (i % 5 == 0) { c = 0xFFF0D0; }
+            for (int q = 0; q < 4 * u / FX * u / FX / 4; q += 1) { shine(pm, x + q % int_max(1, u / FX), y + q / int_max(1, u / FX), c, m.lamps); }
+            lamp(pm, x, y, 5 * u / FX, c, m.lamps * 2 / 3);
+        }
+    }
+}
+
+void sea(Mood m, Pixmap pm, int w, int h, int hz, int u) {
+    int sx = w * m.sun_x / 1000;
+    for (int y = hz; y < h; y += 1) {
+        int down = (y - hz) * FX / u;                      // points below the horizon
+        int t = (y - hz) * 256 / (h - hz);
+        // Lines of waves close up with distance.
+        int lay = 240000 / (down + 7);
+        int push = int_min(down * 3, 40 + down * 9 / 10);
+        for (int x = 0; x < w; x += 1) {
+            int px = (x - w / 2) * FX / u;
+            int wx = px * lay / 1500 + 40000; int wy = lay * 4;
+            int a = cloudy(wx, wy * 2, 61) - 512;
+            int b = cloudy(wx * 3 + 90, wy * 5, 62) - 512;
+            int c = cloudy(wx / 3, wy / 2, 63) - 512;
+            int slope = (a * 5 + b * 3 + c * 3) / 11;
+            int my = hz - 1 - (y - hz) * 9 / 10 - slope * push * u / 300 / FX;
+            int mx = clamp(x + b * push * u / 2600 / FX, 0, w - 1);
+            if (my >= hz) { my = 2 * hz - 2 - my; }
+            Tainted int c0 = pm.px[clamp(my, 0, hz - 1) * w + mx];
+            // Looked at more steeply, water shows itself and not the sky.
+            int own = clamp(38 + t * 150 / 256 + slope * (40 + t / 2) / 420, 12, 236);
+            Tainted int at = mix2(c0, m.deep, own);
+            // The path of the sun: wave faces that happen to be turned right.
+            int off = int_abs(x - sx) * FX / u;
+            int width = 26 + down / 3;
+            if (off < width * 3 && m.disc > 0) {
+                int near = 256 - off * 256 / (width * 3);
+                int spark = b + a / 2 + near * 2 - 560 + int_max(0, 90 - down);
+                if (spark > 0) { at = lit_in(at, m.glow, int_min(230, spark * near / 190)); at = lit_in(at, m.sun, int_min(150, spark * near / 420)); }
+            }
+            pm.px[y * w + x] = at;
+        }
+    }
+    // Far off, water and air meet.
+    for (int j = 0; j < 3 * u / FX; j += 1) {
+        for (int x = 0; x < w; x += 1) { pm.px[(hz + j) * w + x] = mix2(pm.px[(hz + j) * w + x], m.haze, 120 - j * 100 / (3 * u / FX)); }
+    }
+}
+
+// Puts a layer with its waterline at row `line` over the picture, and its broken mirror image under it.
+void launch(Mood m, Pixmap pm, Pixmap l, int left, int top, int line, int u) {
+    for (int y = 0; y < l.h; y += 1) {
+        int py = top + y;
+        if (py < 0 || py >= pm.h) { continue; }
+        for (int x = 0; x < l.w; x += 1) {
+            int px = left + x;
+            if (px < 0 || px >= pm.w) { continue; }
+            Tainted int s = l.px[y * l.w + x];
+            if (ch_a(s) == 0) { continue; }
+            Tainted int seen = argb(ch_a(s), ch_r(s) * ((m.tint >> 16) & 255) / 255, ch_g(s) * ((m.tint >> 8) & 255) / 255, ch_b(s) * (m.tint & 255) / 255);
+            pm.px[py * pm.w + px] = over(seen, pm.px[py * pm.w + px]);
+        }
+    }
+    for (int y = 0; y < l.h; y += 1) {
+        int py = line + y;
+        if (py < 0 || py >= pm.h) { continue; }
+        int down = y * FX / u;
+        for (int x = 0; x < l.w; x += 1) {
+            int px = left + x;
+            if (px < 0 || px >= pm.w) { continue; }
+            int wob = cloudy(px * 256 * FX / u / (26 + down / 5), y * 256 * FX / u / (4 + down / 22), 71) - 512;
+            int fine = cloudy(px * 256 * FX / u / 9, y * 256 * FX / u / 3, 72) - 512;
+            int sx = x + (wob * (3 + down / 9) + fine * (1 + down / 24)) * u / 330 / FX;
+            int sy = line - top - 1 - y - fine * (2 + down / 14) * u / 400 / FX;
+            if (sx < 0 || sx >= l.w || sy < 0 || sy >= l.h) { continue; }
+            Tainted int s = l.px[sy * l.w + sx];
+            int keep = clamp(168 - down * 2 / 5 - int_max(0, wob + fine) / 5, 0, 200);
+            Tainted int a = ch_a(s) * keep / 256;
+            if (a <= 0) { continue; }
+            Tainted int full = unpremultiply(s);
+            Tainted int c = argb(255, ch_r(full) * ((m.tint >> 16) & 255) / 255, ch_g(full) * ((m.tint >> 8) & 255) / 255, ch_b(full) * (m.tint & 255) / 255);
+            c = mix2(c, m.deep, 70);
+            pm.px[py * pm.w + px] = mix2(pm.px[py * pm.w + px], c, a * 256 / 255);
+        }
+    }
+}
+
+// A small yacht at anchor, sails down.
+void sloop(Mood m, Pixmap pm, int x, int line, int u, int turn) {
+    int w = 260 * u / FX; int h = 250 * u / FX;
+    Pixmap l = blank(w, h);
+    Brush b = new Brush{cv: new_canvas(l), ox: 130 * u, oy: 240 * u, u: u};
+    int hull = 0xFFE9E4D6; int side = 0xFF8E8F8C;
+    if (turn % 2 == 0) { hull = 0xFF2C4A57; side = 0xFF142A34; }
+    b.shade(b.form("M -84 -17 Q 0 -8 92 -22 Q 80 -4 60 0 L -66 0 Q -80 -6 -84 -17 Z"), 0, -20, hull, 0, 0, side);
+    b.fill(b.form("M -34 -13 L -28 -25 L 24 -25 L 40 -16 Z"), 0xFFB9B3A3);
+    b.fill(b.form("M -22 -17 L -20 -22 L -6 -22 L -6 -17 Z M 0 -17 L 0 -22 L 16 -22 L 20 -17 Z"), 0xFFF4C97C);
+    b.rope(6, -20, 6, -226, 280, 0xFF3A3A38);
+    b.rope(6, -44, -78, -40, 700, 0xFFDDD6C6);
+    b.rope(6, -224, 90, -22, 90, 0xFF3A3A38); b.rope(6, -224, -82, -18, 90, 0xFF3A3A38);
+    b.rope(6, -150, -14, -152, 130, 0xFF3A3A38); b.rope(6, -150, 26, -152, 130, 0xFF3A3A38);
+    launch(m, pm, l, x - w / 2, line - 240 * u / FX, line, int_max(FX / 2, u));
+    if (m.lamps > 0) { lamp(pm, x + 6 * u / FX, line - 228 * u / FX, int_max(4, 26 * u / FX), 0xFFF2D0, m.lamps); }
+}
+
+void sail(Brush b, string edge, int x0, int y0, int x1, int y1) {
+    // Lit through from behind and below: bright by the horizon, cooler aloft.
+    b.shade(b.form(edge), x0, y0, 0xFFFFE9BD, x1, y1, 0xFFB7A78C);
+}
+
+// The schooner, seen from abeam with the light behind her. Origin amidships at the water.
+void ship(Mood m, Pixmap pm, int x, int line, int scale) {
+    int u = scale * 108 / 100;
+    int w = 640 * u / FX; int h = 420 * u / FX;
+    Pixmap l = blank(w, h);
+    Brush b = new Brush{cv: new_canvas(l), ox: 300 * u, oy: 400 * u, u: u};
+    int spar = 0xFF3B2A1C; int spar_lit = 0xFFA9774A; int line_ = 0xFF2A2724; int thin = 0xC02A2724;
+    // Behind the sails: the far shrouds.
+    for (int i = 0; i < 4; i += 1) { b.rope(-51, -262, -66 + i * 11, -50, 55, 0x902A2724); b.rope(67, -250, 52 + i * 11, -50, 55, 0x902A2724); }
+    // Headsails.
+    sail(b, "M 84 -302 L 284 -86 Q 214 -80 164 -100 Q 138 -196 84 -302 Z", 190, -80, 110, -270);
+    b.shade(b.form("M 84 -302 L 284 -86 Q 260 -83 236 -84 Q 158 -184 84 -302 Z"), 240, -90, 0x40FFFFFF, 100, -270, 0x10FFFFFF);
+    sail(b, "M 74 -238 L 188 -67 Q 132 -56 90 -74 Q 98 -152 74 -238 Z", 140, -66, 96, -220);
+    b.shade(b.form("M 74 -238 L 128 -157 Q 116 -100 100 -71 L 90 -74 Q 98 -152 74 -238 Z"), 90, -150, 0x50574634, 130, -150, 0x00574634);
+    // The main and its topsail.
+    sail(b, "M -57 -66 Q -140 -54 -226 -62 Q -214 -170 -178 -289 Q -116 -262 -57 -216 Z", -140, -62, -120, -262);
+    b.shade(b.form("M -57 -66 Q -84 -60 -112 -58 Q -92 -150 -96 -244 Q -74 -232 -57 -216 Z"), -57, -150, 0x705F4A33, -108, -150, 0x005F4A33);
+    b.shade(b.form("M -226 -62 Q -214 -170 -178 -289 L -166 -284 Q -196 -170 -204 -59 Z"), -222, -150, 0x48FFFFFF, -196, -150, 0x00FFFFFF);
+    sail(b, "M -57 -224 Q -112 -262 -170 -291 Q -110 -300 -54 -328 Z", -90, -240, -70, -320);
+    // The fore.
+    sail(b, "M 63 -66 Q 10 -56 -40 -64 Q -32 -170 -13 -276 Q 26 -246 63 -206 Z", 10, -64, 20, -250);
+    b.shade(b.form("M 63 -66 Q 46 -60 26 -59 Q 40 -140 38 -230 Q 52 -218 63 -206 Z"), 63, -140, 0x705F4A33, 26, -140, 0x005F4A33);
+    sail(b, "M 63 -214 Q 28 -250 -10 -280 Q 30 -286 65 -310 Z", 40, -230, 50, -304);
+    // Seams, reef points and the ropes that stiffen the edges.
+    for (int i = 1; i < 8; i += 1) {
+        b.rope(-226 + i * 23, -61 + i / 3, -178 + i * 16, -288 + i * 8, 40, 0x30604A30);
+        if (i < 6) { b.rope(-40 + i * 19, -63 + i / 3, -13 + i * 14, -274 + i * 11, 40, 0x30604A30); }
+        b.rope(276 - i * 15, -84 - i, 276 - i * 17 - 4, -302 + (192 - i * 17) * 108 / 100, 35, 0x24604A30);
+    }
+    for (int r = 0; r < 2; r += 1) {
+        int up = -92 - r * 32;
+        b.rope(-222 + r * 5, up, -57, up - 4, 60, 0x40604A30);
+        b.rope(-37 + r * 4, up, 63, up - 4, 60, 0x40604A30);
+        for (int i = 0; i < 11; i += 1) { b.rope(-212 + r * 4 + i * 14, up, -212 + r * 4 + i * 14, up + 7, 45, 0x70604A30); }
+        for (int i = 0; i < 6; i += 1) { b.rope(-28 + r * 4 + i * 15, up, -28 + r * 4 + i * 15, up + 7, 45, 0x70604A30); }
+    }
+    // Spars.
+    b.shade(b.form("M -54 -346 L -50 -346 L -44 -28 L -53 -28 Z"), -54, 0, spar, -44, 0, spar_lit);
+    b.shade(b.form("M 64 -326 L 68 -326 L 75 -28 L 66 -28 Z"), 64, 0, spar, 75, 0, spar_lit);
+    b.shade(b.form("M 186 -53 L 296 -76 L 296 -73 L 188 -44 Z"), 0, -76, spar_lit, 0, -46, spar);
+    b.fill(b.form("M -234 -63 L -44 -64 L -44 -60 L -234 -59 Z M -46 -66 L 66 -68 L 66 -64 L -46 -62 Z M -184 -295 L -52 -217 L -53 -213 L -185 -291 Z M -18 -282 L 67 -207 L 66 -203 L -19 -278 Z"), spar);
+    b.fill(b.form("M -64 -264 L -36 -264 L -36 -261 L -64 -261 Z M 54 -252 L 82 -252 L 82 -249 L 54 -249 Z"), spar);
+    for (int i = 0; i < 9; i += 1) { b.rope(-55, -80 - i * 15, -47, -80 - i * 15, 110, 0xFFCBB185); b.rope(63, -78 - i * 14, 72, -78 - i * 14, 110, 0xFFCBB185); }
+    // Standing and running rigging, near side.
+    b.rope(66, -324, 296, -75, 70, line_); b.rope(67, -250, 196, -56, 70, line_); b.rope(-52, -344, 66, -324, 55, line_);
+    b.rope(-52, -262, 67, -250, 45, thin); b.rope(-52, -344, -226, -50, 45, thin);
+    b.rope(-180, -292, -51, -300, 50, thin); b.rope(-120, -256, -51, -290, 50, thin); b.rope(-14, -278, 66, -286, 50, thin);
+    b.rope(296, -75, 204, -14, 60, line_); b.rope(-234, -61, -196, -44, 60, line_); b.rope(-226, -62, -52, -262, 28, 0x602A2724);
+    for (int i = 0; i < 4; i += 1) { b.rope(-49, -262, -72 + i * 14, -44, 70, line_); b.rope(69, -250, 46 + i * 14, -46, 70, line_); }
+    for (int i = 0; i < 12; i += 1) {
+        int y = -58 - i * 15;
+        int half = 20 * (262 + y) / 204;
+        b.rope(-50 - half, y, -50 + half, y, 35, 0xB02A2724); b.rope(67 - half, y, 67 + half, y, 35, 0xB02A2724);
+    }
+    b.fill(b.form("M -213 -47 Q -100 -36 20 -38 Q 120 -40 206 -57 L 190 -30 L -190 -28 Z"), 0xFF4A3220);
+    // Deck: cabins with their lamps lit, the wheel, a boat on the skids.
+    b.fill(b.form("M -176 -42 L -174 -56 L -104 -54 L -104 -26 L -174 -26 Z M -26 -24 L -26 -50 L 38 -50 L 38 -24 Z M 96 -28 L 98 -50 L 128 -51 L 128 -28 Z"), 0xFF6A4326);
+    b.fill(b.form("M -179 -56 L -100 -54 L -100 -51 L -179 -53 Z M -30 -51 L 42 -51 L 42 -48 L -30 -48 Z M 93 -51 L 132 -52 L 132 -49 L 93 -48 Z"), 0xFFD9B98A);
+    for (int i = 0; i < 4; i += 1) { b.ball(-16400 + i * 1700, -4700, 330, 0xFFFFD98A); b.ball(-1700 + i * 1500, -4300, 300, 0xFFFFD98A); }
+    b.shade(b.form("M -92 -34 Q -62 -30 -34 -34 L -38 -48 Q -64 -43 -90 -49 Z"), 0, -48, 0xFFE8E2D2, 0, -36, 0xFF8A877E);
+    // The hull.
+    b.shade(b.form("M -214 -46 Q -100 -28 20 -30 Q 120 -32 208 -55 Q 190 -18 152 2 L -178 2 Q -202 -14 -214 -46 Z"), 0, -50, 0xFF234450, 0, 2, 0xFF07161D);
+    b.fill(b.form("M -190 -8 Q -186 -2 -178 2 L 152 2 Q 162 -3 170 -9 Q 60 -4 -190 -8 Z"), 0xFF7A3222);
+    b.fill(b.form("M -186 -9 Q 40 -4 171 -10 L 169 -8 Q 40 -2 -185 -7 Z"), 0xFFEDE3CC);
+    b.shade(b.form("M -214 -46 Q -100 -28 20 -30 Q 120 -32 208 -55 L 206 -50 Q 120 -28 20 -26 Q -100 -24 -212 -41 Z"), -214, 0, 0xFFD8A65C, 208, 0, 0xFFFBE0A0);
+    for (int i = 1; i < 4; i += 1) { b.fill(b.form("M -209 -36 Q -100 -18 20 -20 Q 120 -22 200 -44 L 200 -43 Q 120 -21 20 -19 Q -100 -17 -209 -35 Z"), 0x22000000); }
+    for (int i = 0; i < 9; i += 1) { b.ball(-15600 + i * 3300, -2050 - int_abs(i - 4) * 60, 190, 0xFFFFDB90); }
+    b.fill(b.form("M -214 -46 L -217 -40 L -196 -6 L -190 -8 Z"), 0xFF1A2A30);
+    // Ground tackle, name boards, and her colours at the main truck.
+    b.rope(196, -40, 232, 2, 90, line_);
+    b.fill(b.form("M 188 -46 L 198 -48 L 192 -34 L 184 -33 Z"), 0xFF2A2724);
+    b.shade(b.form("M -52 -346 Q -66 -352 -80 -346 Q -92 -341 -104 -346 L -98 -336 Q -88 -331 -78 -336 Q -64 -341 -52 -334 Z"), -104, 0, 0xFFB3271F, -52, 0, 0xFFE2503A);
+    launch(m, pm, l, x - 300 * u / FX, line - 400 * u / FX, line, u);
+    if (m.lamps > 0) {
+        lamp(pm, x - 140 * u / FX, line - 47 * u / FX, 34 * u / FX, 0xFFB45A, m.lamps * 2 / 3);
+        lamp(pm, x + 6 * u / FX, line - 43 * u / FX, 34 * u / FX, 0xFFB45A, m.lamps * 2 / 3);
+        lamp(pm, x + 150 * u / FX, line - 130 * u / FX, 22 * u / FX, 0xFFF2D0, m.lamps);
+    }
+}
