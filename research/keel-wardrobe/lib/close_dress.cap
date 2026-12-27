@@ -17,6 +17,9 @@ void gripped_(Athlete a,Physique b,List<bool> elastic){int reach=120*PER_MM*PIN;
     for(int k=0;k<30;k+=1){s.live(f,a.air,16,980);for(int i=0;i<far.len();i+=1){if(far[i]>=reach){continue;}int o=i*3;f.feel(s.x[o]/PIN,s.x[o+1]/PIN,s.x[o+2]/PIN);int out=f.d-s.off;if(out<=0||out>90*PER_MM){continue;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int in_=out*PIN*(k+2)/32*((reach-far[i])/PIN)/(reach/PIN);
             s.x[o]=s.x[o]-f.gx*in_/l;s.x[o+1]=s.x[o+1]-f.gy*in_/l;s.x[o+2]=s.x[o+2]-f.gz*in_/l;for(int c=0;c<3;c+=1){s.old_[o+c]=s.x[o+c];}}
         s.under=none;if(g>0&&k%2==1){s.over(f,a.worn[g-1].plain());}}}}
+// Whoever moves pulls their shirt straight again. Raised arms have lifted it and its own weight may have slid it along a sloping back: it is drawn down the trunk to the hips, no further than it is long, and let go.
+const int TUG=30000;      // mm/s^2, three times the cloth's weight: by eye
+export void pulled_straight(Sewn g,Physique b,Stance p,P3 air){Rig r=rigged(b,p);Felt f=under_them(b,r);P3 up=r.waist.y;P3 to=p3(air.x-((up.x*TUG)>>20),air.y-((up.y*TUG)>>20),air.z-((up.z*TUG)>>20));for(int k=0;k<30;k+=1){g.live(f,to,24,980);}for(int k=0;k<40;k+=1){g.live(f,air,24,988);}}
 // What holds a bust as a bra does.
 bool supports_(Underwear w){if(let _h=w.top){if(let _l=w.low){return true;}return w.g.name=="sports bra"||w.g.name=="crop top";}return false;}
 int dyed_(Paints p,int a,int b,int c,int paint){return p.kit(new Strip_{style:0,a:a,b:b,c:c,number:0,cloth:paint});}
@@ -24,10 +27,12 @@ int dyed_(Paints p,int a,int b,int c,int paint){return p.kit(new Strip_{style:0,
 export void dressed_closely(Athlete a,List<Underwear> close,List<PlainGarment> loose,Paints p,int thin){Physique b=a.b;if(close.len()==0){return;}
     a.worn=new List<Sewn>();List<bool> elastic=new List<bool>();int tops=0;for(int i=0;i<close.len();i+=1){Sewn s=underwear_on(close[i],b);bool top=false;if(let _h=close[i].top){top=true;}if(top){s.off=70+tops*50;tops+=1;}a.worn.push(s);elastic.push(!top||supports_(close[i]));}
     dress_in(a.worn,b,a.pose,a.air,14);gripped_(a,b,elastic);
-    List<Sewn> over_=new List<Sewn>();for(int i=0;i<loose.len();i+=1){Sewn w=loose_on(b,loose[i]);w.off=170+i*70;over_.push(w);}if(over_.len()>0){dress_in(over_,b,a.pose,a.air,14);}
+    List<Sewn> over_=new List<Sewn>();for(int i=0;i<loose.len();i+=1){Sewn w=loose_on(b,loose[i]);w.off=170+i*70;over_.push(w);}if(over_.len()>0){dress_in(over_,b,a.pose,a.air,14);for(int i=0;i<over_.len();i+=1){if(loose[i].cut.kind==CutKind.Top){pulled_straight(over_[i],b,a.pose,a.air);}}}
     if(let put=a.placed){Rig made=rigged(b,a.pose);for(int i=0;i<a.worn.len();i+=1){a.worn[i].carry(made,put);}for(int i=0;i<over_.len();i+=1){over_[i].carry(made,put);}}
     Rig r=a.where();Felt f=close_under_(b,r);Glade? low=none;a.clothes=new List<Carved>();a.own_tops=new List<Carved>();
     for(int i=0;i<close.len();i+=1){Carved m=sewn_stretch(close[i],a.worn[i],b,dyed_(p,close[i].g.ink[0],0,0,close[i].g.paint),f,low,thin);if(supports_(close[i])){a.own_tops.push(m);}a.clothes.push(m);low=beneath_all(a.clothes);}
     for(int i=0;i<loose.len();i+=1){PlainGarment g=loose[i];Sewn w=over_[i];lies_over(w,f,6+i*3);if(let under=low){over_hollows(w,under,r,4);}a.clothes.push(w.sewn(dyed_(p,g.ink[0],g.ink[1],g.ink[2],g.paint),g.cut.kind==CutKind.Top,f,low,thin>0));low=beneath_all(a.clothes);}
+    // One loose thing under another is only seen past its hem. Beneath, its band would come through where the upper one folds over it.
+    for(int i=0;i+1<loose.len();i+=1){a.clothes[close.len()+i]=beneath_(a.clothes[close.len()+i],f,glade(a.clothes[close.len()+i+1]),r.pelvis.y);}
     a.under=dyed_(p,close[close.len()-1].g.ink[0],0,0,close[0].g.paint);a.sleeve=1;a.leg=0;a.whole=true;
     while(a.worn.len()<2){a.worn.push(a.worn[0]);}}
