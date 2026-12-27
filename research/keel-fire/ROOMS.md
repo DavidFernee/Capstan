@@ -38,6 +38,8 @@ A fire's edge walks across goods at a speed of its own, faster as heat falls on 
 | x-ONE, 35.5 x 10.8 m | far end at 12 to 15 min, 70 MW, gone at 25 | 16 min, 73 MW, 29 min |
 | Fire that takes the smoke up 500 C, five rooms | rule from over 100 tests (McCaffrey and others) | 7% apart on average, 15% at worst |
 
+**Will the next item catch?** NBSIR 81-2271 measured the heat round burning furniture. At 47 g/s (850 kW, taking 18 MJ/kg) the most it found was 20 kW/m2 at up to 88 cm and 10 kW/m2 at up to 138 cm; most furniture needs about 20. Ours reaches 25 and 75 cm, a third to a half as far as those worst cases. Until 27 December it hardly reached at all, having been worked out from one point half way up the flame. So before a flashover a gap of a metre stops a fire on one item, in the tests and here.
+
 How fast the cribs' edge walks, and how much heat they need to catch, were set from Ulster 1 and 2 with the outcome of the third already known. x-ONE's fuel was set to suit x-ONE, so its row shows only that the model can do it. So this part is **checked, not proved**: it needs a hall fire that it has not seen.
 
 ## Water
@@ -154,5 +156,6 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - The rooms and fires behind them: NIST SP 1013-1 (NIST/NRC), NBSIR 88-3752 (NBS), NCSTAR 1-5B (WTC), GRS-227 (VTT), J. Res. NIST 96, 411 (furniture).
 - Madrzykowski and Kerber, NIST TN 1618: wind. https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1618.pdf
 - Stroup and Evans, NISTIR 4625: the hose tests. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir4625.pdf
+- Babrauskas 1981, NBSIR 81-2271, will the second item ignite: its figure 13. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir81-2271.pdf
 - Ulster's three: https://orbi.uliege.be/bitstream/2268/294800/1/TRAFIR_FinalReport_revised.pdf and https://pure.ulster.ac.uk/ws/files/223294688/fire-08-00244.pdf . x-ONE: https://link.springer.com/article/10.1007/s10694-021-01162-6 . Both read through a web reader's extract. The sill and head of Ulster 2 and 3's openings are not given there and are ASSUMED.
 - Plumes, flame height, ceiling jets, openings, conduction, 13.1 MJ/kg of oxygen and the flashover rule: Heskestad, Alpert 1972, Emmons, Huggett 1980, and McCaffrey, Quintiere and Harkleroad 1981, used from memory of the published equations.

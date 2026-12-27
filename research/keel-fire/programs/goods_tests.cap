@@ -36,6 +36,10 @@ int blown(int push,int bed,int hall_,int living,int through){
     sum=(q_abs(p1-bed)*100/bed+q_abs(p2-hall_)*100/hall_+q_abs(p3-living)*100/living+q_abs(speed-through)*100/through)/4;
     println($"  push {push/10} Pa: bedroom {p1/10} Pa (real {bed/10}), hall {p2/10} ({hall_/10}), living room {p3/10} ({living/10}); out of the vent at {speed} cm/s ({through}); {sum}% out");return sum;}
 
+// Will the second item catch? The farthest gap, cm, at which an item 0.8 m square giving `kw` puts `least` kW/m2 on the next, in a tall open hall.
+int reach_of(int kw,int least){int best=0;for(int d=5;d<=300;d+=5){List<Goods> l=new List<Goods>();for(int i=0;i<2;i+=1){l.push(goods_(0,cm(i*(80+d)),0,cm(80),cm(80),fuel("item",kw*2,900,3000,20,0,30,300),new Burner{room:0,base:0,across:Q_ONE,place:OPEN_FLOOR,shines:part(300),soot:part(15),at:new List<int>(),kw:new List<int>(),live:0}));}
+        l[0].edge=Q_ONE;l[0].at_x=cm(40);l[0].at_y=cm(40);l[0].alight=qn(1,2);l[0].kw=q_int(kw);if(shone_on(l,1,q_int(6))>=q_int(least)){best=d;}}return best;}
+
 // An invented building, drawn from a seed: 100 to 1,500 m2, doors, goods, a hose that comes late, and a light steel roof that may open.
 struct Dice { int s;int roll(int a,int b){self.s=(self.s*1103515245+12345)%2147483648;return a+self.s/65536%(b-a+1);}}
 struct Off { int n;int sum;int most;void add(int a,int b,int floor_){int e=q_abs(a-b)*100/q_max(b,floor_);self.n+=1;self.sum+=e;self.most=q_max(self.most,e);}string say(){return $"{self.sum/q_max(self.n,1)}% on average, {self.most}% at worst";}}
@@ -69,5 +73,6 @@ int main(){Judge j=new Judge{bad:0};
     println($"  36.5 L/min: real, just controls it; ours, out after {one} s.  16.3 L/min: real, does not; ours, {three} (-1 is never).  79 L/min: real, puts it out; ours, after {four} s");
     j.want("the two bigger flows win and the smallest does not",one>0&&three<0&&four>0&&four<one);
     println("NIST TN 1618, wind blown through a flat");int slow=blown(458,428,322,299,180);int fast=blown(1215,987,716,663,367);j.want("wind through four rooms, within 40% on average",slow+fast<80);
+    int easy=reach_of(850,10);int usual=reach_of(850,20);println($"NBSIR 81-2271, furniture burning at 47 g/s, about 850 kW: puts 10 kW/m2 on another at up to 138 cm, ours {easy}; 20 kW/m2 at up to 88 cm, ours {usual}");j.want("a gap of a metre stops 20 kW/m2, and touching items do not",usual>=20&&usual<100&&easy>usual);
     beside(j,24,5);
     if(j.bad>0){return 1;}return 0;}

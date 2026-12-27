@@ -83,12 +83,14 @@ export struct Contents { Inside b;List<Goods> goods;List<Beam> beams;
         self.b.step(dt);
         for(int i=0;i<self.beams.len();i+=1){self.beams[i].warm(self.b,self.goods,dt);if(self.beams[i].down>=0&&self.beams[i].gap>=0){self.b.gaps[self.beams[i].gap].open=Q_ONE;}}}
 }
-// kW/m2 on goods not yet alight from the flames of the others in the room, each taken as a point half way up its flame.
+// kW/m2 on goods not yet alight from the flames of the others in the room, each taken as an upright line as tall as its flame, shining all round:
+// near it that falls off with the distance, far from it with the distance squared. Nothing is nearer than the flame's own edge.
 export int shone_on(List<Goods> goods,int i,int high){
     Goods g=goods[i];if(g.edge>=0){return 0;}int falls=0;
     for(int j=0;j<goods.len();j+=1){Goods o=goods[j];if(o.room!=g.room||o.kw<=0||j==i){continue;}
-        int cx=o.x+o.at_x;int cy=o.y+o.at_y;int dx=q_max(q_max(g.x-cx,cx-g.x-g.long),0);int dy=q_max(q_max(g.y-cy,cy-g.y-g.wide),0);int h=q_min(flame_high(o.kw,across(o.alight)),high)/2;
-        int d=q_mul(dx,dx)+q_mul(dy,dy)+q_mul(h,h)+Q_ONE/4;falls+=q_div(q_mul(o.kw,o.of.shines),d)*100/1257;}
+        int cx=o.x+o.at_x;int cy=o.y+o.at_y;int dx=q_max(q_max(g.x-cx,cx-g.x-g.long),0);int dy=q_max(q_max(g.y-cy,cy-g.y-g.wide),0);int wide=across(o.alight);int away=q_max(q_sqrt(q_mul(dx,dx)+q_mul(dy,dy)),q_max(wide/2,Q_ONE/10));
+        int tall=q_max(flame_high(o.kw,wide),Q_ONE/10);int seen=q_min(tall,high);
+        falls+=q_mul(q_div(q_mul(o.kw,o.of.shines),q_mul(tall,away))*100/628,q_div(seen,q_sqrt(q_mul(seen,seen)+4*q_mul(away,away))));}
     return falls;}
 export int across(int area){return q_sqrt(area*1273/1000);}
 export struct Beam { int room;int mm;int gives;int gap;int hot;int down;             // hot: K; down: the second it gave way, or under 0
