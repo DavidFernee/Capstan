@@ -81,14 +81,48 @@ export void draw_carry(Screen s) {
     at = carry_card(s, at, 2, 28, taint("Evening on the bay"), s.of("Taken today"));
     // One more x, over the row's far end and with words, so that it isn't taken for a card's: it turns them all off.
     // A phone has no room for it, and has the menu.
-    if (d.over >= 0 && !d.narrow()) {
+    if (d.over >= 0 && d.over <= CARDS + 1 && !d.narrow()) {
         int out = card_margin(d); int right = out + at * ((w - out - 2 * CARD_GAP) / 3 + CARD_GAP) - CARD_GAP;
         // As wide as its words are in the language spoken; what can be pressed is always the same.
         Tainted int wide = s.p.width("Turn cards off", SANS_BOLD, 120, 0) / pts(1) + 40;
         s.p.rounded(right - wide, 0, wide, 22, 11, 0xA05C676E);
         s.p.say("Turn cards off", right - 28, 15, SANS_BOLD, 120, WHITE, AT_RIGHT);
         icon(s.p, ICON_CLOSE, right - 22, 4, 14, WHITE, WHITE);
-        s.spot(right - 124, 0, 124, out + 2, ACT_CARDS, 0, "Turn the cards off. The menu turns them on again", false);
+        s.spot(right - 150, 0, 150, out + 2, ACT_CARDS, 0, "Turn the cards off. The menu turns them on again", false);
+    }
+}
+
+// ---- a fact about tall ships ----------------------------------------------------------
+
+const int FACT_TALL = 162;
+export int fact_w(Desk d) { return int_min(d.w - 24, 348) + card_margin(d); }
+export int fact_h(Desk d) { return FACT_TALL + card_margin(d); }
+export int fact_y(Desk d) { if (d.low()) { return RAIL_H + 134; } return RAIL_H + 208; }
+// It gives way where there is no room for it above the cards.
+export bool fact_fits(Desk d, int foot) {
+    int top = foot - 14; if (d.cards() > 0) { top -= carry_h(d); }
+    return fact_y(d) + FACT_TALL <= top;
+}
+
+export void draw_fact(Screen s) {
+    Desk d = s.d; ShipFact f = ship_fact(d.date);
+    int out = card_margin(d); int w = fact_w(d) - out;
+    s.start(fact_w(d), fact_h(d));
+    Tainted said = s.of(f.words); int room = w - 32;
+    int tall = int_min(FACT_TALL, 62 + 19 * s.p.rows_of(said, room, SANS, 142));
+    s.p.rounded(out, out, w, tall, 10, 0xAD091A22);
+    s.p.saying(s.of("Tall ship fact of the day"), out + 16, out + 22, SANS_BOLD, 118, LANTERN, AT_LEFT);
+    int e = s.p.prosing(said, out + 16, out + 43, room, 19, SANS, 142, WHITE);
+    s.fitting(taint(f.who), out + 16, e + 3, room, SANS, 118, 0xFFD5E0E2);
+    // Underlined, since it leads to the page the fact comes from.
+    Tainted int wide = s.p.wide_of(taint(f.who), SANS, 118); if (wide > room) { wide = room; }
+    s.p.area(out + 16, e + 6, wide, 1, 0xFF8FA5AA);
+    s.spotting(out, out, w, tall, ACT_FACT_OPEN, 0, s.two("Tall ship fact of the day: {0} Opens the page it comes from: {1}", said, taint(f.who)), false);
+    if (d.over == CARDS + 2 || d.over == CARDS || d.narrow()) {
+        int cx = out - 9; int cy = out - 9; if (d.narrow()) { cx = w - 19; cy = 19; }
+        s.p.disc(cx * 10, cy * 10, 115, 0x807C868C);
+        icon(s.p, ICON_CLOSE, cx - 7, cy - 7, 14, WHITE, WHITE);
+        s.spot(cx - 15, cy - 15, 30, 30, ACT_FACT, 0, "Hide the ship fact. The menu shows it again", false);
     }
 }
 

@@ -23,6 +23,10 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   press; the rail says whether Aldis can hear or see you, and its Stop ends both. Sending a thing
   goes through the system's sheet, and stopping part way takes it back. Someone is ticked only once
   the person has compared their number. Nobody answers, and the numbers are invented.
+- **Tall ship fact of the day:** under the date, a different one for each day of the month. Pressing it opens the page it
+  comes from; its x, or "Hide the ship fact" in the menu, puts it away until the menu brings it back. The facts are in
+  `facts.cap`, each checked against its page, on a site from Mainmast's trusted list. The core never opens anything: action 46
+  asks whoever shows the screens to open `fact_source()`. Here that is the person's own browser; in Schooner, Mainmast.
 - **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up just
   outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
   opening the thing again brings it back. The row is a widget: "Turn cards off", above its right end, or the same line

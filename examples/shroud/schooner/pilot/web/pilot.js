@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,LANGUAGE=101,CARD=23,PUT_BY=42,OVER=43,CARDS=44,PROGRAMS=6;
+const FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,LANGUAGE=101,CARD=23,PUT_BY=42,OVER=43,CARDS=44,FACT=45,SOURCE=46,PROGRAMS=6;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 // Two dots to a point, or on a plain screen one, which is a quarter of the work. It is settled when the page opens.
 const fine=devicePixelRatio*Math.max(innerWidth/1800,innerHeight/1200,1)>1.05,code=await WebAssembly.compile(raw(fine?'fine':'plain'));
@@ -80,7 +80,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssText='position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:#081820;color:#f2c878;padding:12px 18px;border-radius:9px;font:600 15px system-ui;z-index:99';document.body.append(p);setTimeout(()=>p.remove(),4000)};
 
 // ---- the layers
-const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving(),wasCards=m.cards();
+const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving(),wasCards=m.cards(),wasFact=m.fact();
 const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;bytes().set(b,m.words());const on=document.activeElement===el;m.type(where,b.length,on?[...el.value.slice(0,el.selectionStart)].length:-1)};
 const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
@@ -100,10 +100,12 @@ const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.he
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0,0,y0*DOTS,w,(y1-y0)*DOTS);if(!L.fresh)return;
  const old=L.els,now=new Map(),many={};let q=b+2,after=L.see;
  for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k0=act+':'+n,k=k0+':'+(many[k0]=(many[k0]??-1)+1),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
-  if(!el){el=act===FOUND&&n>0?field(L,n,label):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
+  if(!el){el=act===FOUND&&n>0?field(L,n,label):act===SOURCE?Object.assign(document.createElement('a'),{target:'_blank',rel:'noopener noreferrer'}):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
    // A right press, or a long one, brings the menu up with that thing or program already on the line.
    if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
-  if(act===CARD||act===PUT_BY)el.dataset.card=n;if(act===CARDS)el.dataset.card=4;if(act===PUT_BY||act===CARDS)el.className='away';
+  if(act===CARD||act===PUT_BY)el.dataset.card=n;if(act===CARDS)el.dataset.card=4;if(act===FACT||act===SOURCE)el.dataset.card=5;if(act===PUT_BY||act===CARDS||act===FACT)el.className='away';
+  // The day's fact opens the page it comes from, in the person's own browser: Schooner would open it in Mainmast.
+  if(act===SOURCE)el.href=heard(m.source());
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
  for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
@@ -137,6 +139,7 @@ const after=(seen=null,sheet=m.sheet()>0)=>{
  if(seen)for(const[id,L]of live)if(!seen.has(id)){L.box.remove();live.delete(id);if(id<10)kept.set(id,L);if(id===SHEET&&back?.isConnected)back.focus({preventScroll:true})}
  // In the menu the keyboard goes to the box, and once the sentence is whole, to the button that does it.
  if(m.sheet()===9){const L=live.get(SHEET),at=document.activeElement;if(L&&!L.box.contains(at)){const box=L.els.get('26:7:0'),go=L.els.get(DO+':0:0');(go||(hovers.matches?box:null)||L.els.values().next().value)?.focus({preventScroll:true})}}
+ if(m.fact()!==wasFact){wasFact=m.fact();keep.put('fact',wasFact)}
  if(m.cards()!==wasCards){wasCards=m.cards();keep.put('cards',wasCards)}
  if(m.moving()!==wasMoving){wasMoving=m.moving();keep.put('moving',wasMoving)}
  $('dim').hidden=!sheet;$('dim').style.zIndex=45;const rail=live.get(RAIL);const mic=rail?.els.get('5:0:0');const t=mic?mic.getAttribute('aria-label').split('.')[0]:'';if($('hear').textContent!==t)$('hear').textContent=t;paper()};
@@ -151,7 +154,7 @@ let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.
 let due=false;
 // A card on the home screen shows its x while the mouse or the keyboard is on it; where nothing points, always.
 // An x stays a little after the pointer has left, so that it can be reached and pressed.
-let leaving=0;const over=n=>{if(n<0){leaving||=setTimeout(()=>{leaving=0;m.press(OVER,-1);soon()},1200);return}clearTimeout(leaving);leaving=0;m.press(OVER,n);soon()},card=e=>{const el=e.target?.closest?.('button[data-card]');return el?+el.dataset.card:-1};
+let leaving=0;const over=n=>{if(n<0){leaving||=setTimeout(()=>{leaving=0;m.press(OVER,-1);soon()},1200);return}clearTimeout(leaving);leaving=0;m.press(OVER,n);soon()},card=e=>{const el=e.target?.closest?.('[data-card]');return el?+el.dataset.card:-1};
 stage.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&hovers.matches)over(card(e))});stage.addEventListener('pointerleave',()=>{if(hovers.matches)over(-1)});
 stage.addEventListener('focusin',e=>{if(hovers.matches&&e.target.matches(':focus-visible'))over(card(e))});
 const pointing=()=>over(hovers.matches?-1:3);hovers.addEventListener('change',pointing);
@@ -169,7 +172,7 @@ const was=keep.get('picture'),own=keep.get('own'),still=keep.get('moving');const
 const small=i=>{const t=document.createElement('canvas');t.width=SMALL_W;t.height=SMALL_H;const c=t.getContext('2d');c.drawImage(i,0,0,SMALL_W,SMALL_H);bytes().set(c.getImageData(0,0,SMALL_W,SMALL_H).data,m.own_room())};
 for(const[k,n]of[0,1,2,3,6].entries()){small(await createImageBitmap(blob('print'+n,'image/webp')));m.print_in(k)}
 for(let k=0;k<3;k++){small(await createImageBitmap(blob('photo'+k,'image/webp')));m.photo_in()}
-if(keep.get('cards')==='0')m.press(CARDS,0);
+if(keep.get('cards')==='0')m.press(CARDS,0);if(keep.get('fact')==='0')m.press(FACT,0);
 if(still==='0'||(still===null&&calmly.matches))set(MOVING,0);
 if(own)try{const i=new Image;i.src=own;await i.decode();take(i);set(PICTURE,was===null?0:+was)}catch{}
 else if(was!==null&&+was!==OWN)set(PICTURE,+was);

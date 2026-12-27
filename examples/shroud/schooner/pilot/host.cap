@@ -7,6 +7,7 @@
 
 export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
 export const int LAYER_CARRY = 11;
+export const int LAYER_FACT = 12;
 export const int LAYER_SHELF = 13;
 export const int LAYER_RAIL = 14;
 export const int LAYER_SHEET = 15;
@@ -68,13 +69,14 @@ export Tainted display_says(Screen s, int k) {
 
 // What each layer other than a window shows, and so which of them a change means. It stands until the layer is drawn.
 void note_due(Desk d) {
-    if (d.home_dirty) { d.due[0] = true; d.due[1] = true; }
+    if (d.home_dirty) { d.due[0] = true; d.due[1] = true; d.due[2] = true; }
+    if (d.fact_dirty) { d.due[2] = true; }
     if (d.time_dirty) { d.due[0] = true; d.due[4] = true; }
     if (d.cards_dirty) { d.due[1] = true; }
     if (d.shelf_dirty) { d.due[3] = true; }
     if (d.rail_dirty) { d.due[4] = true; }
     if (d.sheet_dirty) { d.due[5] = true; }
-    d.home_dirty = false; d.time_dirty = false; d.cards_dirty = false; d.shelf_dirty = false; d.rail_dirty = false; d.sheet_dirty = false;
+    d.fact_dirty = false; d.home_dirty = false; d.time_dirty = false; d.cards_dirty = false; d.shelf_dirty = false; d.rail_dirty = false; d.sheet_dirty = false;
 }
 
 export List<Layer> layers(Screen s) {
@@ -85,6 +87,7 @@ export List<Layer> layers(Screen s) {
     l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.due[0], band: false});
     int cx = 40; if (d.narrow()) { cx = 12; }
     if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.due[1], band: false}); }
+    if (d.fact_on && fact_fits(d, foot)) { l.push(new Layer{id: LAYER_FACT, x: cx - card_margin(d), y: fact_y(d) - card_margin(d), w: fact_w(d), h: fact_h(d), changed: d.due[2], band: false}); }
     for (int i = 0; i < d.order.len(); i += 1) {
         Win v = d.wins[d.order[i]];
         bool band = v.band_front != (d.front() == d.order[i]);
@@ -107,6 +110,7 @@ export void draw(Screen s, int id) { draw_only(s, id); drawn(s, id); }
 void draw_only(Screen s, int id) {
     if (id == LAYER_CLOCK) { draw_clock(s); }
     if (id == LAYER_CARRY) { draw_carry(s); }
+    if (id == LAYER_FACT) { draw_fact(s); }
     if (id == LAYER_SHELF) { draw_shelf(s); }
     if (id == LAYER_RAIL) { draw_rail(s); }
     if (id == LAYER_SHEET) { draw_sheet(s); }
@@ -145,6 +149,9 @@ export void draw_ahead(Screen s, int sheet, int y, int h) {
     s.d.sheet = was;
 }
 
+// The page today's fact comes from. ACT_FACT_OPEN asks whoever shows the screens to open it in the browser; nothing else does.
+export string fact_source(Screen s) { return ship_fact(s.d.date).at; }
+
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
 export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
 export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
@@ -152,6 +159,7 @@ export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET &&
 // Call every tenth of a second or so while it answers true: something is being sent or asked.
 export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s.d) || more; }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
+    if (date != s.d.date) { s.d.fact_dirty = true; }
     s.d.minutes = clamp(minutes, 0, 1439);
     s.d.weekday = clamp(weekday, 0, 6); s.d.date = clamp(date, 1, 31); s.d.month = clamp(month, 0, 11);
     s.d.time_dirty = true;
