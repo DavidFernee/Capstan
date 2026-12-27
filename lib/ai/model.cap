@@ -1,0 +1,886 @@
+// Capstan AI's model (lib/ai/model.cap): the one file that may compute on what it reads, and the
+// only file that can use its maths.
+//
+// Capstan's compare-only rule (decision 14b, draft PR #1438) lets a program compare what comes from
+// input but not compute with it, except in a few files the compiler pins by the SHA-256 of their
+// text. David agreed (27 December 2026) that one small, pinned model-maths library may join them, so
+// that a model can learn from text it reads. What leaves this file stays derived from input: other
+// files may compare it, store it and pass it on, and may not compute with it.
+//
+// The maths is private to this file. No other file can call it, so it is not a calculator that any
+// program could use on input (the stricter option, taken under David's rule "I prefer the more
+// secure option"; tests/ai-maths-refused/ holds a program that tries and is refused). The model that
+// uses it lives here too, and only the model's entry points are exported. The cost: changing the
+// model changes this file's digest, so it needs a new pin and a review, like the maths.
+//
+// Four limits keep the maths narrow. Each has a test at the end of this file.
+//
+//   1. Every lookup is checked against a fixed table size: mm_get() and mm_put() take the size
+//      the program declared, check the table has it, and treat a position outside it as absent
+//      (mm_get gives 0, mm_put writes nothing) instead of stopping the program.
+//   2. Sizes and loop counts come from the program, never from input. Every size and count here is
+//      a plain int, and the compiler never turns a Tainted int into a plain one, so no input can
+//      set how big a table is or how long a loop runs (tests/run.sh checks a copy of this file with
+//      one more function that tries, and expects it refused). Loops never stop early on a value.
+//   3. Arithmetic is saturating, never wrapping and never stopping. Every value is first brought
+//      into [-MM_LIMIT, MM_LIMIT] (mm_sat), so every product fits in 64 bits, and every sum of at
+//      most MM_WIDTH terms does too before it is brought back.
+//   4. The maths is fixed-shape: each function does the same operations, in the same number, for
+//      every input of the same sizes. A choice on a value picks between two results already
+//      computed; it never skips work. mm_work() counts inner steps so tests can check it.
+//      This is the shape of the computation, not a promise about the machine: caches and the
+//      processor's divide can still take different times for different numbers.
+//
+// The file calls no other file (its symbol constants are its own), so everything it reaches is
+// pinned with it.
+//
+// Numbers are fixed point. A weight or activation v stands for v / 2^16 (Q16); a probability p
+// for p / 2^30 (Q30); a cost in bits b for b / 2^16. There are no decimal numbers, so the same
+// model trained on the same text has the same weights, to the bit, on every machine.
+//
+// The model, stage 1a: a byte-level neural language model in the style of Bengio et al. (2003).
+// Each of the last NN_CONTEXT bytes is looked up in an embedding table, the embeddings are joined,
+// passed through one hidden layer with a rectifier, and a final layer gives a score for each of the
+// 257 symbols; a softmax turns the scores into probabilities. It learns by plain gradient descent on
+// the cost in bits of each next byte. It is the stepping stone to a transformer: the same parts
+// (embedding, dense layers, softmax, back-propagation) at a size that trains in minutes.
+
+// ======== the maths (private) ========
+
+private const int MM_ONE = 65536;            // 1.0 in Q16
+private const int MM_P_ONE = 1073741824;     // 1.0 in Q30
+private const int MM_LIMIT = 2147483647;     // every value is kept within +-(2^31 - 1)
+private const int MM_WIDTH = 65536;          // the most terms a sum may have
+private const int MM_EXP_STEPS = 4096;       // exp table: 0 .. -16 in steps of 1/256
+private const int MM_EXP_SIZE = 4097;        // entries in the exp table
+
+// What every function of a model shares: the exp table, and a count of the steps done so far, for
+// the fixed-shape test (limit 4). The count goes up once in each pass of every inner loop, where
+// the work is done, so a loop that skipped work for some values would show in it. Exported only
+// because NeuralModel holds one; no function that takes it is exported.
+export struct MmCtx {
+    List<Tainted int> exp;
+    List<int> work;
+}
+
+private MmCtx mm_ctx() { return new MmCtx{exp: mm_exp_table(), work: new List<int>(1, 0)}; }
+
+private int mm_work(MmCtx c) { return c.work[0]; }
+
+private void mm_step(MmCtx c) { c.work[0] = c.work[0] + 1; }
+
+// ---- limit 3: saturating arithmetic ----
+
+// v brought into [-MM_LIMIT, MM_LIMIT].
+private Tainted int mm_sat(Tainted int v) {
+    Tainted int r = v;
+    if (v > MM_LIMIT) { r = MM_LIMIT; }
+    if (v < -MM_LIMIT) { r = -MM_LIMIT; }
+    return r;
+}
+
+private Tainted int mm_add(Tainted int a, Tainted int b) { return mm_sat(mm_sat(a) + mm_sat(b)); }
+
+private Tainted int mm_sub(Tainted int a, Tainted int b) { return mm_sat(mm_sat(a) - mm_sat(b)); }
+
+// a * b in Q16 (both Q16), rounded toward zero, saturated. |a|, |b| <= 2^31 - 1, so a * b < 2^62.
+private Tainted int mm_mul(Tainted int a, Tainted int b) {
+    return mm_sat((mm_sat(a) * mm_sat(b)) / MM_ONE);
+}
+
+// v divided by 2^shift (0 <= shift <= 62, set by the program), rounded toward zero.
+private Tainted int mm_shift(Tainted int v, int shift) { return mm_sat(v) / mm_divisor(shift); }
+
+// 2^shift, for 0 <= shift <= 62 (set by the program).
+private int mm_divisor(int shift) {
+    assert(shift >= 0 && shift <= 62);
+    int d = 1;
+    int i = 0;
+    while (i < shift) { d = d * 2; i += 1; }
+    return d;
+}
+
+// v kept within [-bound, bound] (bound set by the program).
+private Tainted int mm_clip(Tainted int v, int bound) {
+    Tainted int r = mm_sat(v);
+    if (r > bound) { r = bound; }
+    if (r < -bound) { r = -bound; }
+    return r;
+}
+
+// ---- limit 1: checked lookups ----
+
+// A table of exactly size entries, all v. Its size is the program's.
+private List<Tainted int> mm_table(int size, Tainted int v) {
+    assert(size >= 1); // mm_table: size must be positive
+    return new List<Tainted int>(size, mm_sat(v));
+}
+
+// Entry i of t, a table of size entries; 0 for a position outside it.
+private Tainted int mm_get(List<Tainted int> t, int size, Tainted int i) {
+    assert(t.len() == size); // mm_get: table is not the size the program declared
+    Tainted int r = 0;
+    if (i >= 0 && i < size) { r = t[i]; }
+    return r;
+}
+
+// Sets entry i of t, a table of size entries, to v (saturated); a position outside it writes nothing.
+private void mm_put(List<Tainted int> t, int size, Tainted int i, Tainted int v) {
+    assert(t.len() == size); // mm_put: table is not the size the program declared
+    if (i >= 0 && i < size) { t[i] = mm_sat(v); }
+}
+
+// ---- exp and log, in whole numbers ----
+
+// exp(-k / 256) in Q30 for k = 0 .. MM_EXP_STEPS: exp(-1/256) from its Taylor series, then repeated
+// multiplication. Made from no input; the same on every machine.
+private List<Tainted int> mm_exp_table() {
+    int one = MM_P_ONE;
+    int term = one;
+    int sum = one;
+    int n = 1;
+    while (n < 12) {
+        term = -term / (256 * n);
+        sum += term;
+        n += 1;
+    }
+    List<Tainted int> t = new List<Tainted int>();
+    int v = one;
+    int k = 0;
+    while (k < MM_EXP_SIZE) {
+        t.push(v);
+        v = (v * sum) / one;
+        k += 1;
+    }
+    return t;
+}
+
+// exp(x) in Q30 for x in Q16; x above 0 counts as 0 and x below -16 as -16.
+private Tainted int mm_exp_neg(MmCtx c, Tainted int x) {
+    Tainted int k = mm_sat(-mm_sat(x)) / 256;
+    if (k < 0) { k = 0; }
+    if (k > MM_EXP_STEPS) { k = MM_EXP_STEPS; }
+    return mm_get(c.exp, MM_EXP_SIZE, k);
+}
+
+// log2(x) in Q16 for 1 <= x <= MM_LIMIT (0 for x < 1), rounded down. Always 31 steps for the whole
+// part and 16 for the fraction, whatever x is (limit 4).
+private Tainted int mm_log2(MmCtx c, Tainted int x) {
+    Tainted int v = mm_sat(x);
+    Tainted bool small = v < 1;
+    if (small) { v = 1; }
+    Tainted int whole = 0;
+    int b = 1;
+    while (b < 31) {
+        // whole = the number of b in 1..30 with 2^b <= v
+        if (v >= mm_pow2(b)) { whole = b; }
+        b += 1;
+    }
+    // y = v / 2^whole in Q30, so 1 <= y < 2: v * 2^(30 - whole), with whole <= 30.
+    Tainted int y = v;
+    int s = 0;
+    while (s < 30) {
+        if (s < 30 - whole) { y = y * 2; } else { y = y * 1; }
+        s += 1;
+    }
+    Tainted int frac = 0;
+    int i = 0;
+    while (i < 16) {
+        mm_step(c);
+        y = (y * y) / MM_P_ONE;
+        frac = frac * 2;
+        Tainted int half = y / 2;
+        if (y >= 2 * MM_P_ONE) { y = half; frac += 1; }
+        i += 1;
+    }
+    Tainted int r = whole * MM_ONE + frac;
+    if (small) { r = 0; }
+    return r;
+}
+
+private int mm_pow2(int n) {
+    int r = 1;
+    int i = 0;
+    while (i < n) { r = r * 2; i += 1; }
+    return r;
+}
+
+// The cost in bits (Q16) of an event of probability p (Q30): -log2(p / 2^30). p below 1 counts as 1.
+private Tainted int mm_bits(MmCtx c, Tainted int p) {
+    Tainted int q = mm_sat(p);
+    if (q < 1) { q = 1; }
+    return 30 * MM_ONE - mm_log2(c, q);
+}
+
+// ---- the layers of a model; every size is the program's (limit 2) ----
+
+private void mm_width(int n) {
+    assert(n >= 1 && n <= MM_WIDTH); // mm: width out of range
+}
+
+// out[j] = b[j] + sum_i w[j * n_in + i] * x[i] for j < n_out (Q16, saturated).
+private void mm_dense(MmCtx c, List<Tainted int> w, List<Tainted int> b, List<Tainted int> x, List<Tainted int> out, int n_out, int n_in) {
+    mm_width(n_in);
+    mm_width(n_out);
+    // mm_dense: tables are not the sizes the program declared
+    assert(w.len() == n_out * n_in && b.len() == n_out && x.len() == n_in && out.len() == n_out);
+    int j = 0;
+    while (j < n_out) {
+        Tainted int acc = 0;
+        int row = j * n_in;
+        int i = 0;
+        while (i < n_in) {
+            acc += (mm_sat(w[row + i]) * mm_sat(x[i])) / MM_ONE;   // each term within 2^46, at most 2^16 terms
+            mm_step(c);
+            i += 1;
+        }
+        out[j] = mm_add(acc, b[j]);
+        j += 1;
+    }
+}
+
+// v[i] kept within [0, cap] for i < n: a rectifier with a ceiling.
+private void mm_relu(List<Tainted int> v, int n, int cap) {
+    mm_width(n);
+    assert(v.len() == n); // mm_relu: table is not the size the program declared
+    int i = 0;
+    while (i < n) {
+        Tainted int r = mm_sat(v[i]);
+        if (r < 0) { r = 0; }
+        if (r > cap) { r = cap; }
+        v[i] = r;
+        i += 1;
+    }
+}
+
+// p[s] = softmax(z)[s] in Q30 for s < n, each at least 1, so its cost in bits is finite.
+private void mm_softmax(MmCtx c, List<Tainted int> z, List<Tainted int> p, int n) {
+    mm_width(n);
+    assert(z.len() == n && p.len() == n); // mm_softmax: tables are not the sizes the program declared
+    Tainted int best = -MM_LIMIT;
+    int s = 0;
+    while (s < n) {
+        Tainted int zs = mm_sat(z[s]);
+        if (zs > best) { best = zs; }
+        s += 1;
+    }
+    Tainted int total = 0;   // the best symbol gives exp(0) = 2^30, so total >= 2^30; n <= 2^16, so total <= 2^46
+    s = 0;
+    while (s < n) {
+        Tainted int e = mm_exp_neg(c, mm_sub(z[s], best));
+        p[s] = e;
+        total += e;
+        s += 1;
+    }
+    s = 0;
+    while (s < n) {
+        // p * 2^30 / total, as (p * 2^14) / (total / 2^16 + 1): p <= 2^30, so p * 2^14 <= 2^44.
+        Tainted int q = (p[s] * 16384) / (total / 65536 + 1);
+        if (q < 1) { q = 1; }
+        p[s] = q;
+        mm_step(c);
+        s += 1;
+    }
+}
+
+// Back through a dense layer for one example. g holds d cost / d out (n_out, Q16). Adds
+// d cost / d x to dx (n_in) and moves w and b against the gradient, each step clipped to
+// +-clip and divided by 2^rate. Every weight is visited, whatever g is (limit 4).
+private void mm_dense_back(MmCtx c, List<Tainted int> w, List<Tainted int> b, List<Tainted int> x, List<Tainted int> g, List<Tainted int> dx,
+    int n_out, int n_in, int clip, int rate) {
+    mm_width(n_in);
+    mm_width(n_out);
+    // mm_dense_back: tables are not the sizes the program declared
+    assert(w.len() == n_out * n_in && b.len() == n_out && x.len() == n_in && g.len() == n_out && dx.len() == n_in);
+    int d = mm_divisor(rate);
+    int j = 0;
+    while (j < n_out) {
+        Tainted int gj = mm_clip(g[j], clip);
+        int row = j * n_in;
+        int i = 0;
+        while (i < n_in) {
+            dx[i] = mm_add(dx[i], mm_mul(w[row + i], gj));
+            w[row + i] = mm_sub(w[row + i], mm_clip(mm_mul(gj, x[i]), clip) / d);
+            mm_step(c);
+            i += 1;
+        }
+        b[j] = mm_sub(b[j], gj / d);
+        j += 1;
+    }
+}
+
+// d cost / d z for a softmax followed by the cost in bits of symbol y: p - [s == y], in Q16.
+private void mm_softmax_back(List<Tainted int> p, Tainted int y, List<Tainted int> g, int n) {
+    mm_width(n);
+    assert(p.len() == n && g.len() == n); // mm_softmax_back: tables are not the sizes the program declared
+    int s = 0;
+    while (s < n) {
+        Tainted int gs = mm_sat(p[s]) / 16384;
+        Tainted int hit = gs - MM_ONE;
+        if (s == y) { gs = hit; }
+        g[s] = gs;
+        s += 1;
+    }
+}
+
+// g[i] = 0 where the rectifier's output h[i] was 0 (its gradient), for i < n.
+private void mm_relu_back(List<Tainted int> h, List<Tainted int> g, int n) {
+    mm_width(n);
+    assert(h.len() == n && g.len() == n); // mm_relu_back: tables are not the sizes the program declared
+    int i = 0;
+    while (i < n) {
+        Tainted int keep = mm_sat(g[i]);
+        if (h[i] <= 0) { keep = 0; }
+        g[i] = keep;
+        i += 1;
+    }
+}
+
+// Copies row `row` (width entries) of a table of rows x width entries into dst at position at
+// (checked against dst_size): an embedding's lookup. A row outside the table copies zeros.
+private void mm_copy_row(List<Tainted int> t, int rows, int width, Tainted int row, List<Tainted int> dst, int dst_size, int at) {
+    mm_width(width);
+    Tainted int from = 0;
+    Tainted bool inside = row >= 0 && row < rows;
+    if (inside) { from = row * width; }
+    int i = 0;
+    while (i < width) {
+        Tainted int v = mm_get(t, rows * width, from + i);
+        if (!inside) { v = 0; }
+        mm_put(dst, dst_size, at + i, v);
+        i += 1;
+    }
+}
+
+// Moves row `row` of a table of rows x width entries against src[src_at .. src_at + width), each
+// step clipped to +-clip and divided by 2^rate: an embedding's update. A row outside the table is
+// left alone.
+private void mm_step_row(List<Tainted int> t, int rows, int width, Tainted int row, List<Tainted int> src, int src_at, int clip, int rate) {
+    mm_width(width);
+    Tainted int from = 0;
+    Tainted bool inside = row >= 0 && row < rows;
+    if (inside) { from = row * width; }
+    int i = 0;
+    while (i < width) {
+        Tainted int old = mm_get(t, rows * width, from + i);
+        Tainted int moved = mm_sub(old, mm_shift(mm_clip(src[src_at + i], clip), rate));
+        if (!inside) { moved = old; }
+        mm_put(t, rows * width, from + i, moved);
+        i += 1;
+    }
+}
+
+// ---- totals and reports ----
+
+private const int MM_WIDE = 2305843009213693951;   // 2^61 - 1: the bound of a running total
+
+// a + b for running totals (costs in bits over a whole corpus), kept within +-MM_WIDE.
+private Tainted int mm_total(Tainted int a, Tainted int b) {
+    Tainted int x = a;
+    Tainted int y = b;
+    if (x > MM_WIDE) { x = MM_WIDE; }
+    if (x < -MM_WIDE) { x = -MM_WIDE; }
+    if (y > MM_WIDE) { y = MM_WIDE; }
+    if (y < -MM_WIDE) { y = -MM_WIDE; }
+    Tainted int r = x + y;
+    if (r > MM_WIDE) { r = MM_WIDE; }
+    if (r < -MM_WIDE) { r = -MM_WIDE; }
+    return r;
+}
+
+// A total divided by a count the program knows (count >= 1), rounded toward zero.
+private Tainted int mm_per(Tainted int total, int count) {
+    assert(count >= 1);
+    return total / count;
+}
+
+// A Q16 number as text with three decimals, for reports (q >= 0).
+private Tainted mm_q16_text(Tainted int q) {
+    Tainted int v = q;
+    if (v < 0) { v = 0; }
+    if (v > MM_WIDE) { v = MM_WIDE; }
+    Tainted int whole = v / MM_ONE;
+    Tainted int milli = ((v % MM_ONE) * 1000 + MM_ONE / 2) / MM_ONE;
+    Tainted int carried = whole + 1;
+    Tainted int milli_less = milli - 1000;
+    if (milli >= 1000) { whole = carried; milli = milli_less; }
+    Tainted pad = taint("");
+    if (milli < 100) { pad = taint("0"); }
+    if (milli < 10) { pad = taint("00"); }
+    return int_to_str(whole) + taint(".") + pad + int_to_str(milli);
+}
+
+// ======== the model (its entry points are the only exports) ========
+
+export const int NN_ONE = 65536;               // 1.0 in Q16
+export const int NN_SYMBOLS = 257;             // the 256 bytes and the boundary between files (as AI_SYMBOLS)
+export const int NN_BOUNDARY = 256;            // the boundary symbol (as AI_BOUNDARY)
+export const int NN_CONTEXT = 8;               // bytes of context
+export const int NN_EMBED = 16;                // numbers per byte embedding
+export const int NN_HIDDEN = 128;              // hidden units
+const int NN_IN = 128;                         // NN_CONTEXT * NN_EMBED
+const int NN_CLIP = 262144;                    // gradients are clipped to +-4 (Q16)
+const int NN_RELU_CAP = 2097152;               // the rectifier's ceiling, 32 (Q16)
+
+export struct NeuralModel {
+    List<Tainted int> embed;        // NN_SYMBOLS x NN_EMBED
+    List<Tainted int> w1;           // NN_HIDDEN x NN_IN
+    List<Tainted int> b1;           // NN_HIDDEN
+    List<Tainted int> w2;           // NN_SYMBOLS x NN_HIDDEN
+    List<Tainted int> b2;           // NN_SYMBOLS
+    MmCtx mm;                       // the exp table and the work count
+    int lr_shift;                   // learning rate 2^-lr_shift
+}
+
+// A deterministic uniform number in [-a, a] (Q16) from the generator state. Made from no input.
+private int nn_uniform(List<int> state, int a) {
+    state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
+    return (state[0] % (2 * a + 1)) - a;
+}
+
+private List<Tainted int> nn_init(List<int> state, int n, int a) {
+    List<Tainted int> w = new List<Tainted int>();
+    int i = 0;
+    while (i < n) { w.push(nn_uniform(state, a)); i += 1; }
+    return w;
+}
+
+// A new model with small random weights from a fixed seed, scaled by 1 / sqrt(inputs).
+export NeuralModel neural_new(int seed) {
+    List<int> state = new List<int>();
+    state.push(seed % 2147483648);
+    NeuralModel m = new NeuralModel{
+        embed: nn_init(state, NN_SYMBOLS * NN_EMBED, NN_ONE / 4),
+        w1: nn_init(state, NN_HIDDEN * NN_IN, NN_ONE / 11),        // ~1/sqrt(128)
+        b1: mm_table(NN_HIDDEN, 0),
+        w2: nn_init(state, NN_SYMBOLS * NN_HIDDEN, NN_ONE / 11),
+        b2: mm_table(NN_SYMBOLS, 0),
+        mm: mm_ctx(),
+        lr_shift: 6};
+    return m;
+}
+
+// The working values of one prediction, kept for back-propagation.
+struct NnStep {
+    List<Tainted int> ctx;      // NN_CONTEXT symbols
+    List<Tainted int> x;        // NN_IN
+    List<Tainted int> h;        // NN_HIDDEN, after the rectifier
+    List<Tainted int> z;        // NN_SYMBOLS scores
+    List<Tainted int> p;        // NN_SYMBOLS probabilities, Q30
+    List<Tainted int> gz;       // NN_SYMBOLS: d cost / d score
+    List<Tainted int> gh;       // NN_HIDDEN: d cost / d hidden
+    List<Tainted int> gx;       // NN_IN: d cost / d input
+}
+
+private NnStep nn_step_new() {
+    return new NnStep{ctx: mm_table(NN_CONTEXT, 0), x: mm_table(NN_IN, 0), h: mm_table(NN_HIDDEN, 0),
+        z: mm_table(NN_SYMBOLS, 0), p: mm_table(NN_SYMBOLS, 0), gz: mm_table(NN_SYMBOLS, 0),
+        gh: mm_table(NN_HIDDEN, 0), gx: mm_table(NN_IN, 0)};
+}
+
+// The forward pass: the probabilities of the next symbol after st.ctx, into st.p.
+private void nn_forward(NeuralModel m, NnStep st) {
+    int c = 0;
+    while (c < NN_CONTEXT) {
+        mm_copy_row(m.embed, NN_SYMBOLS, NN_EMBED, st.ctx[c], st.x, NN_IN, c * NN_EMBED);
+        c += 1;
+    }
+    mm_dense(m.mm, m.w1, m.b1, st.x, st.h, NN_HIDDEN, NN_IN);
+    mm_relu(st.h, NN_HIDDEN, NN_RELU_CAP);
+    mm_dense(m.mm, m.w2, m.b2, st.h, st.z, NN_SYMBOLS, NN_HIDDEN);
+    mm_softmax(m.mm, st.z, st.p, NN_SYMBOLS);
+}
+
+// Back-propagation of the cost of symbol y after a forward pass, with the weights updated in place.
+private void nn_backward(NeuralModel m, NnStep st, Tainted int y) {
+    mm_softmax_back(st.p, y, st.gz, NN_SYMBOLS);
+    int k = 0;
+    while (k < NN_HIDDEN) { st.gh[k] = 0; k += 1; }
+    mm_dense_back(m.mm, m.w2, m.b2, st.h, st.gz, st.gh, NN_SYMBOLS, NN_HIDDEN, NN_CLIP, m.lr_shift);
+    mm_relu_back(st.h, st.gh, NN_HIDDEN);
+    int i = 0;
+    while (i < NN_IN) { st.gx[i] = 0; i += 1; }
+    mm_dense_back(m.mm, m.w1, m.b1, st.x, st.gh, st.gx, NN_HIDDEN, NN_IN, NN_CLIP, m.lr_shift);
+    int c = 0;
+    while (c < NN_CONTEXT) {
+        mm_step_row(m.embed, NN_SYMBOLS, NN_EMBED, st.ctx[c], st.gx, c * NN_EMBED, NN_CLIP, m.lr_shift);
+        c += 1;
+    }
+}
+
+// 2^n for 0 <= n <= 62, as a plain int.
+export int ai_pow2_int(int n) {
+    int r = 1;
+    int i = 0;
+    while (i < n) { r = r * 2; i += 1; }
+    return r;
+}
+
+// The context before position i of seq: the NN_CONTEXT symbols before it in the same file, with
+// the boundary symbol standing for anything before the file's start. Positions are the program's;
+// the symbols are only compared and copied.
+private void nn_context(List<Tainted int> seq, int i, NnStep st) {
+    Tainted bool open = true;
+    int c = NN_CONTEXT - 1;
+    int j = i - 1;
+    while (c >= 0) {
+        if (j < 0) { open = false; }
+        if (j >= 0) {
+            if (seq[j] == NN_BOUNDARY) { open = false; }
+        }
+        if (open) { st.ctx[c] = seq[j]; } else { st.ctx[c] = NN_BOUNDARY; }
+        c -= 1;
+        j -= 1;
+    }
+}
+
+// One prediction and, if learn, one update, at position i. Gives the cost in bits (Q16) of the
+// symbol there as it was predicted.
+private Tainted int nn_one(NeuralModel m, NnStep st, List<Tainted int> seq, int i, bool learn) {
+    Tainted int y = seq[i];
+    nn_context(seq, i, st);
+    nn_forward(m, st);
+    Tainted int cost = mm_bits(m.mm, mm_get(st.p, NN_SYMBOLS, y));
+    if (learn) { nn_backward(m, st, y); }
+    return cost;
+}
+
+// One pass of training over seq[from .. to), one symbol at a time. Gives the cost in bits (Q16)
+// of the symbols as they were predicted before each update.
+export Tainted int neural_train(NeuralModel m, List<Tainted int> seq, int from, int to) {
+    NnStep st = nn_step_new();
+    Tainted int bits = 0;
+    int i = from;
+    while (i < to) {
+        bits = mm_total(bits, nn_one(m, st, seq, i, true));
+        i += 1;
+    }
+    return bits;
+}
+
+// The cost in bits (Q16) of seq[from .. to), without learning.
+export Tainted int neural_bits(NeuralModel m, List<Tainted int> seq, int from, int to) {
+    NnStep st = nn_step_new();
+    Tainted int bits = 0;
+    int i = from;
+    while (i < to) {
+        bits = mm_total(bits, nn_one(m, st, seq, i, false));
+        i += 1;
+    }
+    return bits;
+}
+
+// Training spread across all of seq, so that the model sees every kind of file in turn rather
+// than one file at a time. Positions step by a large prime through [0, NN_SPAN), an order fixed by
+// seed and by nothing read; of count positions tried, those inside seq are learned. Gives the cost
+// in bits (Q16) of the symbols learned, as they were predicted before each update.
+export const int NN_SPAN = 16777216;           // 2^24: positions tried; the corpus is about 11 MB
+export Tainted int neural_train_spread(NeuralModel m, List<Tainted int> seq, int count, int seed) {
+    return neural_train_spread_in(m, seq, count, seed, NN_SPAN);
+}
+
+// As neural_train_spread, through [0, span) instead: for a corpus much smaller than NN_SPAN (the
+// 1 MiB built into the trainer inside Schooner), so that most positions tried are learned. span is
+// the caller's constant, a power of two, never a number read.
+export Tainted int neural_train_spread_in(NeuralModel m, List<Tainted int> seq, int count, int seed, int span) {
+    NnStep st = nn_step_new();
+    Tainted int bits = 0;
+    int at = (seed * 7919) % span;
+    int tried = 0;
+    while (tried < count) {
+        at = (at + 1000003) % span;
+        if (at < seq.len()) { bits = mm_total(bits, nn_one(m, st, seq, at, true)); }
+        tried += 1;
+    }
+    return bits;
+}
+
+// Sets the learning rate to 2^-shift.
+export void neural_set_rate(NeuralModel m, int shift) { m.lr_shift = shift; }
+
+// ---- saving and reading back the weights (David, 27 December 2026: "Yes") ----
+//
+// Trained weights are computed from everything the model read, so the compare-only rule counts them
+// as derived and no other file may save them. David agreed that this file alone may write them, in
+// one fixed format, into the scratch folder it is given, and read them back; what it reads back is
+// as derived as before for every other file. The format is the text "capstan-ai neural 1a", then
+// every weight in a fixed order (embed, w1, b1, w2, b2) as canonical decimal, each after one space.
+// Reading takes exactly as many numbers as the program's sizes say (limit 2), each saturated (limit
+// 3), and changes nothing unless the whole file is good. It uses lib/std/text.cap and
+// lib/std/num.cap to find and read the numbers, so those are pinned beside this file.
+
+const string NN_FORMAT = "capstan-ai neural 1a";
+const int NN_WEIGHTS = 59521;                  // 257*16 + 128*128 + 128 + 257*128 + 257
+const string NN_WEIGHTS_FILE = "neural-1a.txt";
+
+private void nn_put_all(List<Tainted> out, List<Tainted int> t) {
+    int i = 0;
+    while (i < t.len()) {
+        out.push(int_to_str(mm_sat(t[i])));
+        i += 1;
+    }
+}
+
+// Writes the weights to the scratch folder as neural-1a.txt. Gives what dir_write_log() gives.
+export int neural_save(NeuralModel m, Directory scratch) {
+    List<Tainted> parts = new List<Tainted>();
+    parts.push(taint(NN_FORMAT));
+    nn_put_all(parts, m.embed);
+    nn_put_all(parts, m.w1);
+    nn_put_all(parts, m.b1);
+    nn_put_all(parts, m.w2);
+    nn_put_all(parts, m.b2);
+    return dir_write_log(scratch, NN_WEIGHTS_FILE, escape_log(join(parts, " ")));
+}
+
+// Reads n numbers of text from position at (after a space each) into dst; gives the position after
+// them, or -1 if any is missing or not canonical decimal.
+private Tainted int nn_read_into(Tainted text, Tainted int at, List<Tainted int> dst, int n) {
+    Tainted int pos = at;
+    int i = 0;
+    while (i < n) {
+        Tainted bool ok = pos >= 0 && pos < text.len() && text_byte(text, pos) == 32;
+        Tainted int from = pos + 1;
+        Tainted int end = text_find(text, taint(" "), from);
+        if (end < 0) { end = text.len(); }
+        Tainted int v = 0;
+        if (ok) {
+            if (let got = num_parse_dec(text_part(text, from, end))) { v = got; } else { ok = false; }
+        }
+        dst[i] = mm_sat(v);
+        if (ok) { pos = end; } else { pos = -1; }
+        i += 1;
+    }
+    return pos;
+}
+
+// Reads neural-1a.txt from the scratch folder into m. True only if the whole file is good: the
+// format line, exactly NN_WEIGHTS numbers and nothing after them; otherwise m is unchanged.
+export Tainted bool neural_load(NeuralModel m, Directory scratch) {
+    if (let text = dir_read(scratch, NN_WEIGHTS_FILE, 16 * NN_WEIGHTS + 64)) {
+        Tainted int head = taint(NN_FORMAT).len();
+        if (text.len() < head || text_part(text, 0, head) != taint(NN_FORMAT)) { return false; }
+        NeuralModel n = neural_new(0);
+        Tainted int pos = nn_read_into(text, head, n.embed, NN_SYMBOLS * NN_EMBED);
+        pos = nn_read_into(text, pos, n.w1, NN_HIDDEN * NN_IN);
+        pos = nn_read_into(text, pos, n.b1, NN_HIDDEN);
+        pos = nn_read_into(text, pos, n.w2, NN_SYMBOLS * NN_HIDDEN);
+        pos = nn_read_into(text, pos, n.b2, NN_SYMBOLS);
+        if (pos != text.len()) { return false; }
+        nn_copy_all(n.embed, m.embed);
+        nn_copy_all(n.w1, m.w1);
+        nn_copy_all(n.b1, m.b1);
+        nn_copy_all(n.w2, m.w2);
+        nn_copy_all(n.b2, m.b2);
+        return true;
+    }
+    return false;
+}
+
+private void nn_copy_all(List<Tainted int> src, List<Tainted int> dst) {
+    int i = 0;
+    while (i < dst.len()) { dst[i] = src[i]; i += 1; }
+}
+
+// Prints one line of a training report: label, then the cost in bits a byte of `count` symbols
+// whose total cost is `bits`, with three decimals. A score is derived from what the model read, so
+// under the compare-only rule only this pinned file prints it; no other file is given the number.
+export void neural_print(string label, Tainted int bits, int count) {
+    println(escape_log(taint(label) + mm_q16_text(mm_per(bits, count))));
+}
+
+// Prints label and a checksum of every weight, in the order neural_save() writes them, so two runs
+// can be compared where there is no folder to save to (inside Schooner, for now). Printed here for
+// the same reason as neural_print().
+private Tainted int nn_sum_into(Tainted int h, List<Tainted int> t) {
+    Tainted int s = h;
+    int i = 0;
+    while (i < t.len()) {
+        s = (s * 31 + mm_sat(t[i])) % 1000000007;
+        i += 1;
+    }
+    return s;
+}
+
+export void neural_print_checksum(string label, NeuralModel m) {
+    Tainted int h = nn_sum_into(0, m.embed);
+    h = nn_sum_into(h, m.w1);
+    h = nn_sum_into(h, m.b1);
+    h = nn_sum_into(h, m.w2);
+    h = nn_sum_into(h, m.b2);
+    println(escape_log(taint(label) + int_to_str(h)));
+}
+
+// ======== tests of the four limits and of the maths ========
+
+// ---- limit 1: every lookup is checked against a fixed table size ----
+
+test "limit 1: a lookup outside the table gives 0 and does not stop the program" {
+    List<Tainted int> t = mm_table(4, 7);
+    assert(mm_get(t, 4, 0) == 7);
+    assert(mm_get(t, 4, 3) == 7);
+    assert(mm_get(t, 4, 4) == 0);
+    assert(mm_get(t, 4, -1) == 0);
+    assert(mm_get(t, 4, 9223372036854775807) == 0);
+    assert(mm_get(t, 4, -9223372036854775807) == 0);
+}
+
+test "limit 1: a write outside the table writes nothing" {
+    List<Tainted int> t = mm_table(4, 0);
+    mm_put(t, 4, 4, 5);
+    mm_put(t, 4, -1, 5);
+    mm_put(t, 4, 2, 5);
+    assert(t.len() == 4);
+    assert(t[0] == 0 && t[1] == 0 && t[2] == 5 && t[3] == 0);
+}
+
+test "limit 1: an embedding row outside the table copies zeros and is not moved" {
+    List<Tainted int> t = mm_table(6, 3);   // 3 rows of 2
+    List<Tainted int> dst = mm_table(2, 9);
+    mm_copy_row(t, 3, 2, 5, dst, 2, 0);
+    assert(dst[0] == 0 && dst[1] == 0);
+    mm_copy_row(t, 3, 2, -1, dst, 2, 0);
+    assert(dst[0] == 0 && dst[1] == 0);
+    List<Tainted int> g = mm_table(2, 65536);
+    mm_step_row(t, 3, 2, 3, g, 0, 262144, 0);
+    int i = 0;
+    while (i < 6) { assert(t[i] == 3); i += 1; }
+}
+
+test "limit 1: the exp table is read only within its size, whatever the exponent" {
+    MmCtx c = mm_ctx();
+    assert(mm_exp_neg(c, 0) == MM_P_ONE);
+    assert(mm_exp_neg(c, 65536) == MM_P_ONE);                            // above 0 counts as 0
+    assert(mm_exp_neg(c, -9223372036854775807) == c.exp[MM_EXP_STEPS]);  // below -16 as -16
+    assert(mm_exp_neg(c, -16 * 65536) == c.exp[MM_EXP_STEPS]);
+}
+
+// ---- limit 2: sizes and loop counts come from the program ----
+
+test "limit 2: tables keep the size the program gave them" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(6, 65536);
+    List<Tainted int> b = mm_table(2, 0);
+    List<Tainted int> x = mm_table(3, 9223372036854775807);   // the largest values change no size
+    List<Tainted int> out = mm_table(2, 0);
+    mm_dense(c, w, b, x, out, 2, 3);
+    assert(w.len() == 6 && b.len() == 2 && x.len() == 3 && out.len() == 2);
+    assert(c.exp.len() == MM_EXP_SIZE);
+}
+
+// ---- limit 3: arithmetic saturates, never wraps and never stops ----
+
+test "limit 3: sums and products saturate at the limit" {
+    assert(mm_add(MM_LIMIT, MM_LIMIT) == MM_LIMIT);
+    assert(mm_add(-MM_LIMIT, -MM_LIMIT) == -MM_LIMIT);
+    assert(mm_sub(-MM_LIMIT, MM_LIMIT) == -MM_LIMIT);
+    assert(mm_mul(9223372036854775807, 9223372036854775807) == MM_LIMIT);
+    assert(mm_mul(-9223372036854775807, 9223372036854775807) == -MM_LIMIT);
+    assert(mm_mul(-9223372036854775807, -9223372036854775807) == MM_LIMIT);
+    assert(mm_mul(3 * 65536, 2 * 65536) == 6 * 65536);
+    assert(mm_mul(-3 * 65536, 65536 / 2) == -3 * 65536 / 2);
+}
+
+test "limit 3: a dense layer of the largest values saturates instead of overflowing" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(4, 9223372036854775807);
+    List<Tainted int> b = mm_table(1, 9223372036854775807);
+    List<Tainted int> x = mm_table(4, 9223372036854775807);
+    List<Tainted int> out = mm_table(1, 0);
+    mm_dense(c, w, b, x, out, 1, 4);
+    assert(out[0] == MM_LIMIT);
+    List<Tainted int> xn = mm_table(4, -9223372036854775807);
+    mm_dense(c, w, mm_table(1, 0), xn, out, 1, 4);
+    assert(out[0] == -MM_LIMIT);
+}
+
+test "limit 3: running totals saturate at their own bound" {
+    assert(mm_total(MM_WIDE, MM_WIDE) == MM_WIDE);
+    assert(mm_total(9223372036854775807, 1) == MM_WIDE);
+    assert(mm_total(-MM_WIDE, -9223372036854775807) == -MM_WIDE);
+    assert(mm_total(5, 6) == 11);
+}
+
+test "limit 3: backward steps of the largest values saturate" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(2, MM_LIMIT);
+    List<Tainted int> b = mm_table(1, -MM_LIMIT);
+    List<Tainted int> x = mm_table(2, -9223372036854775807);
+    List<Tainted int> g = mm_table(1, 9223372036854775807);
+    List<Tainted int> dx = mm_table(2, MM_LIMIT);
+    mm_dense_back(c, w, b, x, g, dx, 1, 2, 262144, 0);
+    assert(dx[0] == MM_LIMIT && dx[1] == MM_LIMIT);
+    assert(w[0] == MM_LIMIT && b[0] == -MM_LIMIT);
+}
+
+// ---- limit 4: the same work for every value ----
+
+private int dense_work(Tainted int wv, Tainted int xv) {
+    MmCtx c = mm_ctx();
+    List<Tainted int> w = mm_table(12, wv);
+    List<Tainted int> b = mm_table(3, 0);
+    List<Tainted int> x = mm_table(4, xv);
+    List<Tainted int> out = mm_table(3, 0);
+    mm_dense(c, w, b, x, out, 3, 4);
+    List<Tainted int> p = mm_table(3, 0);
+    mm_softmax(c, out, p, 3);
+    List<Tainted int> g = mm_table(3, 0);
+    mm_softmax_back(p, 1, g, 3);
+    List<Tainted int> dx = mm_table(4, 0);
+    mm_dense_back(c, w, b, x, g, dx, 3, 4, 262144, 4);
+    Tainted int bits = mm_bits(c, p[1]);
+    if (bits < 0) { return -1; }
+    return mm_work(c);
+}
+
+test "limit 4: a layer does the same work for zeros, ones and the largest values" {
+    int zeros = dense_work(0, 0);
+    assert(zeros > 0);
+    assert(dense_work(65536, 65536) == zeros);
+    assert(dense_work(-65536, 3) == zeros);
+    assert(dense_work(9223372036854775807, -9223372036854775807) == zeros);
+}
+
+test "limit 4: log2 takes the same steps for every number" {
+    MmCtx a = mm_ctx();
+    Tainted int r1 = mm_log2(a, 1);
+    int one = mm_work(a);
+    MmCtx b = mm_ctx();
+    Tainted int r2 = mm_log2(b, MM_LIMIT);
+    MmCtx c = mm_ctx();
+    Tainted int r3 = mm_log2(c, -5);
+    assert(r1 == 0 && r2 > r1 && r3 == 0);
+    assert(mm_work(b) == one && mm_work(c) == one);
+}
+
+// ---- the maths is right ----
+
+test "log2 and bits in Q16 are exact" {
+    MmCtx c = mm_ctx();
+    assert(mm_log2(c, 1) == 0);
+    assert(mm_log2(c, 2) == 65536);
+    assert(mm_log2(c, 3) == 103872);         // log2(3) = 1.5849625..., rounded down
+    assert(mm_log2(c, 10) == 217705);        // log2(10) = 3.3219280...
+    assert(mm_log2(c, 1073741824) == 30 * 65536);
+    assert(mm_bits(c, MM_P_ONE) == 0);
+    assert(mm_bits(c, MM_P_ONE / 2) == 65536);
+    assert(mm_bits(c, MM_P_ONE / 256) == 8 * 65536);
+    assert(mm_bits(c, 0) == 30 * 65536);      // below 1 counts as 1
+}
+
+test "a softmax sums to one and favours the larger score" {
+    MmCtx c = mm_ctx();
+    List<Tainted int> z = mm_table(3, 0);
+    z[2] = 2 * 65536;
+    List<Tainted int> p = mm_table(3, 0);
+    mm_softmax(c, z, p, 3);
+    assert(p[2] > p[0] && p[0] == p[1]);
+    Tainted int sum = mm_total(mm_total(p[0], p[1]), p[2]);
+    assert(sum > MM_P_ONE - MM_P_ONE / 1000 && sum < MM_P_ONE + MM_P_ONE / 1000);
+}
+
+test "a report of a Q16 number" {
+    assert(mm_q16_text(65536 + 32768) == taint("1.500"));
+    assert(mm_q16_text(65536 * 2 - 1) == taint("2.000"));
+    assert(mm_q16_text(65536 / 100) == taint("0.010"));
+}

@@ -1,0 +1,67 @@
+// capstan-ai-dashboard: the page that shows what Capstan AI is doing on the MacBook
+// (tools/ai/mac/dashboard.cap).
+//
+//   capstan-ai-dashboard BASE
+//
+// Reads only BASE/status.txt, BASE/programme.txt and the log.txt of every folder in BASE/runs
+// (training) and BASE/exercises (nightly exercise scores), and writes BASE/dashboard.html. Everything it shows comes from those files, escaped. It opens no
+// network connection and writes nothing else.
+
+const int MAX_LOG = 1048576;
+const int TAIL = 2400;
+
+// The last TAIL bytes of text, from the start of a line.
+private Tainted tail_of(Tainted t) {
+    if (t.len() <= TAIL) { return t; }
+    Tainted int from = t.len() - TAIL;
+    Tainted int nl = text_find(t, taint("\n"), from);
+    if (nl >= 0) { from = nl + 1; }
+    return text_part(t, from, t.len());
+}
+
+// One section for each folder under sub (runs or exercises) with a log.txt.
+private Html<Flow> sections(Directory base, string sub, string heading) {
+    Html<Flow> out = html"<h2>{heading}</h2>";
+    if (let dir = validate_name(taint(sub))) {
+        if (let names = dir_list(base, dir, 256)) {
+            int i = 0;
+            int shown = 0;
+            while (i < names.len()) {
+                Tainted name = names[i];
+                i += 1;
+                if (let _nm = validate_name(name)) {
+                    if (let logp = validate_path(taint(sub) + taint("/") + name + taint("/log.txt"))) {
+                        if (let log = dir_read(base, logp, MAX_LOG)) {
+                            Tainted shown_tail = tail_of(log);
+                            out = html"{out}<section><h3>{name}</h3><pre>{shown_tail}</pre></section>";
+                            shown += 1;
+                        }
+                    }
+                }
+            }
+            if (shown == 0) { out = html"{out}<p>Nothing yet.</p>"; }
+            return out;
+        }
+    }
+    return html"{out}<p>Nothing yet.</p>";
+}
+
+int main() {
+    if (let base = host_arg_directory(0, "read,list,write,create")) {
+        Tainted status = taint("The runner has not written its status yet.");
+        if (let t = dir_read(base, "status.txt", MAX_LOG)) { status = t; }
+        Tainted programme = taint("No programme file.");
+        if (let t = dir_read(base, "programme.txt", MAX_LOG)) { programme = t; }
+        Html<Flow> runs = sections(base, "runs", "Training runs (bits per byte: lower is better; the counting model scores 1.29)");
+        Html<Flow> exercises = sections(base, "exercises", "Nightly exercises");
+        Html<Document> page = html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"description\" content=\"Capstan AI on this Mac\"><title>Capstan AI</title></head><body><h1>Capstan AI</h1><p>Training on this Mac only. Nothing here leaves it. To stop, open Stop Capstan AI on the desktop. Reload the page to see the latest; the runner rewrites it after every round.</p><h2>Now</h2><pre>{status}</pre><h2>The five-week programme</h2><pre>{programme}</pre>{runs}{exercises}</body></html>";
+        int w = dir_write_html(base, "dashboard.html", page);
+        if (w != 0) {
+            println("capstan-ai-dashboard: cannot write dashboard.html: " + int_to_str(w));
+            return 1;
+        }
+        return 0;
+    }
+    println("usage: capstan-ai-dashboard BASE");
+    return 2;
+}

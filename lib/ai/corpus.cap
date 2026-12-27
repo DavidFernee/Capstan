@@ -1,0 +1,114 @@
+// Capstan AI: the training corpus (lib/ai/corpus.cap).
+//
+// Reads every Capstan source file (.cap) beneath a directory the operator names, in sorted order,
+// and lays their bytes out as one sequence of numbers for a model to learn from. Each byte is
+// 0..255, and AI_BOUNDARY (256) separates files, so a model sees where a file begins.
+//
+// Every byte comes from input and stays a Tainted int: nothing a model learns or writes becomes
+// trusted text, a path or a command (see docs/ai/PLAN.md, "How the agent stays inside Capstan's
+// rules"). About one file in AI_HOLD_OUT_EVERY, chosen by a hash of its path, is held out for
+// scoring, so the score is measured on code the model never saw.
+
+import std "text";
+
+// The number that separates files in a corpus sequence.
+export const int AI_BOUNDARY = 256;
+// The size of a corpus alphabet: 256 bytes and the boundary.
+export const int AI_SYMBOLS = 257;
+// One file in this many is held out for scoring.
+export const int AI_HOLD_OUT_EVERY = 20;
+// The largest source file read (the compiler reads at most 16 MiB).
+const int AI_MAX_FILE = 16777216;
+// The most names listed in one directory.
+const int AI_MAX_LIST = 65536;
+
+// A corpus: training bytes, held-out bytes, and how many files went to each.
+export struct Corpus {
+    List<Tainted int> train;
+    List<Tainted int> held;
+    int train_files;
+    int test_files;
+    int skipped;
+}
+
+export Corpus corpus_new() {
+    return new Corpus{train: new List<Tainted int>(), held: new List<Tainted int>(), train_files: 0,
+        test_files: 0, skipped: 0};
+}
+
+// Directories never walked: version control, build output, and code that is not Capstan's own.
+private Tainted bool corpus_skip_dir(Tainted name) {
+    // ai-exercises: the exercises Capstan AI is scored on, whose answers must never be learned.
+    if (name == "build" || name == "third_party" || name == "node_modules" || name == "ai-exercises") { return true; }
+    return text_starts_with(name, taint("."));
+}
+
+private void corpus_append(List<Tainted int> out, Tainted body) {
+    Tainted int n = body.len();
+    Tainted int i = 0;
+    while (i < n) {
+        out.push(text_byte(body, i));
+        i += 1;
+    }
+    out.push(AI_BOUNDARY);
+}
+
+// Whether the file at path is held out: by a hash of its path, so adding or removing other files
+// never moves a file between the two sets.
+export bool corpus_held_out(string path) {
+    int h = 0;
+    int i = 0;
+    while (i < path.len()) {
+        h = (h * 131 + path.at(i) + 1) % 1000000007;
+        i += 1;
+    }
+    return h % AI_HOLD_OUT_EVERY == 0;
+}
+
+// Adds the text of the file at path to the corpus, held out or not as corpus_held_out says.
+export void corpus_add_text(Corpus c, string path, Tainted body) {
+    if (corpus_held_out(path)) {
+        corpus_append(c.held, body);
+        c.test_files += 1;
+    } else {
+        corpus_append(c.train, body);
+        c.train_files += 1;
+    }
+}
+
+private void corpus_walk(Corpus c, Directory d, RelPath? at, int depth) {
+    if (depth > 24) { return; }
+    List<Tainted>? names = none;
+    if (let p = at) { names = dir_list(d, p, AI_MAX_LIST); } else { names = dir_list(d, AI_MAX_LIST); }
+    if (let ns = names) {
+        int i = 0;
+        while (i < ns.len()) {
+            Tainted name = ns[i];
+            i += 1;
+            RelPath? child = none;
+            if (let p = at) {
+                // The whole path is validated afresh rather than joined (path_join), which the
+                // compare-only rule of draft #1438 refuses to pass on to dir_list() and dir_read().
+                if (let _nm = validate_name(name)) { child = validate_path(taint(path_text(p)) + taint("/") + name); }
+            } else {
+                child = validate_path(name);
+            }
+            if (let ch = child) {
+                if (let _sub = dir_list(d, ch, AI_MAX_LIST)) {
+                    if (!corpus_skip_dir(name)) { corpus_walk(c, d, ch, depth + 1); }
+                } else if (text_ends_with(name, taint(".cap"))) {
+                    if (let body = dir_read(d, ch, AI_MAX_FILE)) { corpus_add_text(c, path_text(ch), body); } else { c.skipped += 1; }
+                }
+            } else {
+                c.skipped += 1;
+            }
+        }
+    }
+}
+
+// Reads every .cap file beneath d into a new corpus.
+export Corpus corpus_read(Directory d) {
+    Corpus c = corpus_new();
+    corpus_walk(c, d, none, 0);
+    return c;
+}

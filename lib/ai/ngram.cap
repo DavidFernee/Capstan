@@ -1,0 +1,191 @@
+// Capstan AI, stage 0: a counting model of Capstan source (lib/ai/ngram.cap).
+//
+// For each context of the last 1 to AI_NGRAM_ORDER - 1 bytes, the model counts which byte came
+// next in the training corpus. It predicts by interpolated absolute discounting: the counts of the
+// longest context, less a discount of 3/4 for each byte seen, with the rest of the probability
+// given to the next shorter context, down to every symbol alike. All in whole numbers, so a model
+// trained on the same corpus is the same on every machine.
+//
+// Counts are kept in hashed tables, a fixed size per order, so two contexts may share a slot. That
+// makes the model a little worse, never wrong: every probability stays above zero and the
+// probabilities of the 257 symbols sum to one up to rounding.
+//
+// It sets the score a learned model must beat (docs/ai/PLAN.md, stage 0).
+
+// The longest pattern counted: up to 15 bytes of context and the byte after them.
+export const int AI_NGRAM_ORDER = 16;
+// Slots per order for (context, next byte) counts, and for per-context totals.
+// The defaults (2^23 and 2^22: about 3.8 GB at order 16, mostly untouched pages until trained).
+export const int AI_NGRAM_PAIR_SLOTS = 8388608;
+export const int AI_NGRAM_CTX_SLOTS = 4194304;
+// The modulus of the context hash: a prime below 2^31, so products stay well inside 64 bits.
+const int NG_HASH_MOD = 2147483629;
+
+export struct NgramModel {
+    int order;
+    int pair_slots;
+    int ctx_slots;
+    List<Tainted int> unigram;          // count of each symbol
+    Tainted int total;                  // symbols counted
+    List<List<Tainted int>> pair;       // per order k (index k-1): count of (context, next)
+    List<List<Tainted int>> ctx_total;  // per order: how often the context was seen
+    List<List<Tainted int>> ctx_kinds;  // per order: how many different symbols followed it
+    List<List<Tainted int>> ctx_key;    // per order: which context holds the slot (its hash + 1), 0 if free
+    List<List<Tainted int>> pair_key;   // per order: which (context, symbol) holds the slot, 0 if free
+}
+
+export NgramModel ngram_new() { return ngram_new_sized(AI_NGRAM_PAIR_SLOTS, AI_NGRAM_CTX_SLOTS); }
+
+// A model with the given number of slots per order for pairs and for contexts (each at least 1).
+export NgramModel ngram_new_sized(int pair_slots, int ctx_slots) {
+    NgramModel m = new NgramModel{order: AI_NGRAM_ORDER, pair_slots: pair_slots, ctx_slots: ctx_slots, unigram: new List<Tainted int>(AI_SYMBOLS, 0),
+        total: 0, pair: new List<List<Tainted int>>(), ctx_total: new List<List<Tainted int>>(),
+        ctx_kinds: new List<List<Tainted int>>(), ctx_key: new List<List<Tainted int>>(),
+        pair_key: new List<List<Tainted int>>()};
+    int k = 1;
+    while (k < AI_NGRAM_ORDER) {
+        m.pair.push(new List<Tainted int>(pair_slots, 0));
+        m.ctx_total.push(new List<Tainted int>(ctx_slots, 0));
+        m.ctx_kinds.push(new List<Tainted int>(ctx_slots, 0));
+        m.ctx_key.push(new List<Tainted int>(ctx_slots, 0));
+        m.pair_key.push(new List<Tainted int>(pair_slots, 0));
+        k += 1;
+    }
+    return m;
+}
+
+// The context hashes of position i in seq: hs[k-1] is the hash of the k symbols before i, or -1
+// where fewer than k come before i in the same file (a context never reaches across a boundary).
+private void ngram_hashes(List<Tainted int> seq, Tainted int i, List<Tainted int> hs) {
+    Tainted int h = 0;
+    Tainted bool open = true;
+    int k = 1;
+    while (k < AI_NGRAM_ORDER) {
+        Tainted int j = i - k;
+        if (j < 0) { open = false; }
+        if (open) {
+            Tainted int s = seq[j];
+            if (s == AI_BOUNDARY) { open = false; }
+            h = (h * 263 + s + 1 + k * 7919) % NG_HASH_MOD;
+        }
+        if (open) { hs[k - 1] = h; } else { hs[k - 1] = -1; }
+        k += 1;
+    }
+}
+
+private Tainted int ng_pair_slot(NgramModel m, Tainted int h, Tainted int s) { return (h * 257 + s) % m.pair_slots; }
+private Tainted int ng_ctx_slot(NgramModel m, Tainted int h) { return h % m.ctx_slots; }
+
+// Counts every symbol of seq after its contexts.
+export void ngram_train(NgramModel m, List<Tainted int> seq) {
+    List<Tainted int> hs = new List<Tainted int>(AI_NGRAM_ORDER, 0);
+    Tainted int n = seq.len();
+    int i = 0;
+    while (i < n) {
+        Tainted int s = seq[i];
+        ngram_hashes(seq, i, hs);
+        // Kneser-Ney: the longest context counts every occurrence; each shorter one counts only
+        // the occurrences where the next longer context had never been followed by s before.
+        Tainted bool count_it = true;
+        int k = AI_NGRAM_ORDER - 1;
+        while (k >= 1) {
+            Tainted int h = hs[k - 1];
+            Tainted int cs = 0;
+            Tainted int ps = 0;
+            if (h >= 0) {
+                cs = ng_ctx_slot(m, h);
+                ps = ng_pair_slot(m, h, s);
+                List<Tainted int> ck = m.ctx_key[k - 1];
+                List<Tainted int> pk = m.pair_key[k - 1];
+                Tainted int pkey = h * 257 + s + 1;
+                if (ck[cs] == 0) { ck[cs] = h + 1; }
+                if (pk[ps] == 0 && ck[cs] == h + 1) { pk[ps] = pkey; }
+                // A slot another context or pair already holds: this order does not see the
+                // occurrence, as if the context were too long for the file.
+                if (ck[cs] != h + 1 || pk[ps] != pkey) { h = -1; }
+            }
+            if (h >= 0) {
+                List<Tainted int> pair = m.pair[k - 1];
+                Tainted bool fresh = pair[ps] == 0;
+                if (count_it) {
+                    if (fresh) { m.ctx_kinds[k - 1][cs] = m.ctx_kinds[k - 1][cs] + 1; }
+                    pair[ps] = pair[ps] + 1;
+                    m.ctx_total[k - 1][cs] = m.ctx_total[k - 1][cs] + 1;
+                }
+                count_it = count_it && fresh;
+            }
+            k -= 1;
+        }
+        if (count_it) {
+            m.unigram[s] = m.unigram[s] + 1;
+            m.total += 1;
+        }
+        i += 1;
+    }
+}
+
+// The probability (Q30) of symbol s after the contexts hs.
+private Tainted int ngram_prob_at(NgramModel m, List<Tainted int> hs, Tainted int s) {
+    // Order 0: the unigram counts, discounted towards every symbol alike.
+    Tainted int p = (AI_ONE + AI_SYMBOLS / 2) / AI_SYMBOLS;
+    Tainted int c0 = m.unigram[s];
+    p = ((c0 * 4) * AI_ONE + p * AI_SYMBOLS) / (m.total * 4 + AI_SYMBOLS);
+    int k = 1;
+    while (k < AI_NGRAM_ORDER) {
+        Tainted int h = hs[k - 1];
+        if (h >= 0) {
+            Tainted int cs = ng_ctx_slot(m, h);
+            Tainted int tot = m.ctx_total[k - 1][cs];
+            if (m.ctx_key[k - 1][cs] != h + 1) { tot = 0; }
+            if (tot > 0) {
+                Tainted int ps = ng_pair_slot(m, h, s);
+                Tainted int c = m.pair[k - 1][ps];
+                if (m.pair_key[k - 1][ps] != h * 257 + s + 1) { c = 0; }
+                Tainted int kinds = m.ctx_kinds[k - 1][cs];
+                Tainted int kept = 0;
+                if (c > 0) { kept = (c * 16 - 14) * AI_ONE; }
+                p = (kept + 14 * kinds * p) / (16 * tot);
+                if (p < 1) { p = 1; }
+            }
+        }
+        k += 1;
+    }
+    return p;
+}
+
+// The probability (Q30) of seq[i] given what comes before it.
+export Tainted int ngram_prob(NgramModel m, List<Tainted int> seq, int i) {
+    List<Tainted int> hs = new List<Tainted int>(AI_NGRAM_ORDER, 0);
+    ngram_hashes(seq, i, hs);
+    return ngram_prob_at(m, hs, seq[i]);
+}
+
+// The model's cost of seq in bits (Q16), summed over every symbol.
+export Tainted int ngram_bits(NgramModel m, List<Tainted int> seq) {
+    List<Tainted int> hs = new List<Tainted int>(AI_NGRAM_ORDER, 0);
+    Tainted int bits = 0;
+    Tainted int n = seq.len();
+    int i = 0;
+    while (i < n) {
+        ngram_hashes(seq, i, hs);
+        bits += ai_bits_q16(ngram_prob_at(m, hs, seq[i]));
+        i += 1;
+    }
+    return bits;
+}
+
+// The probability (Q30) of each of the AI_SYMBOLS symbols following seq.
+export List<Tainted int> ngram_distribution(NgramModel m, List<Tainted int> seq) {
+    Tainted int i = seq.len();
+    seq.push(0);
+    List<Tainted int> hs = new List<Tainted int>(AI_NGRAM_ORDER, 0);
+    ngram_hashes(seq, i, hs);
+    seq.remove_at(i);
+    List<Tainted int> ps = new List<Tainted int>();
+    int s = 0;
+    while (s < AI_SYMBOLS) {
+        ps.push(ngram_prob_at(m, hs, s));
+        s += 1;
+    }
+    return ps;
+}

@@ -1,0 +1,53 @@
+// Capstan AI: fixed-point helpers (lib/ai/fixed.cap).
+//
+// Capstan has no decimal numbers, so that every result is the same on every machine. A
+// probability here is an int in Q30: p / 2^30. A number of bits is an int in Q16. Every function
+// gives the same answer, to the last bit, everywhere.
+
+export const int AI_ONE = 1073741824;       // 1.0 in Q30
+export const int AI_BITS_ONE = 65536;       // 1 bit in Q16
+
+// log2(x) in Q16 for 1 <= x < 2^62 (0 for x < 1), rounded down: the whole part from the highest set bit, then
+// sixteen fraction bits by repeated squaring of the normalised value (exact integer arithmetic).
+export Tainted int ai_log2_q16(Tainted int x) {
+    if (x < 1) { return 0; }
+    Tainted int whole = 0;
+    Tainted int v = x;
+    while (v >= 2) { v = v / 2; whole += 1; }
+    // y = x / 2^whole in Q30, so 1 <= y < 2.
+    Tainted int y = 0;
+    if (whole >= 30) { y = x / ai_pow2(whole - 30); } else { y = x * ai_pow2(30 - whole); }
+    Tainted int frac = 0;
+    int i = 0;
+    while (i < 16) {
+        y = (y * y) / AI_ONE;
+        frac = frac * 2;
+        if (y >= 2 * AI_ONE) { y = y / 2; frac += 1; }
+        i += 1;
+    }
+    return whole * AI_BITS_ONE + frac;
+}
+
+// 2^n for 0 <= n <= 62.
+export Tainted int ai_pow2(Tainted int n) {
+    Tainted int r = 1;
+    Tainted int i = 0;
+    while (i < n) { r = r * 2; i += 1; }
+    return r;
+}
+
+// The cost in bits (Q16) of an event of probability p (Q30), -log2(p / 2^30). p must be > 0.
+export Tainted int ai_bits_q16(Tainted int p) {
+    return 30 * AI_BITS_ONE - ai_log2_q16(p);
+}
+
+// A Q16 number as text with three decimals, for reports.
+export Tainted ai_q16_text(Tainted int q) {
+    Tainted int whole = q / AI_BITS_ONE;
+    Tainted int milli = ((q % AI_BITS_ONE) * 1000 + AI_BITS_ONE / 2) / AI_BITS_ONE;
+    if (milli >= 1000) { whole += 1; milli -= 1000; }
+    Tainted pad = taint("");
+    if (milli < 100) { pad = taint("0"); }
+    if (milli < 10) { pad = taint("00"); }
+    return int_to_str(whole) + taint(".") + pad + int_to_str(milli);
+}
