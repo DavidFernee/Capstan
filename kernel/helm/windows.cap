@@ -1,0 +1,46 @@
+// Schooner: whether the windows of a system are those of its plan (docs/schooner/RFC-schooner-windows.md, WN-1).
+//
+// space.cap knows programs by number only: it sees to it that a window's pages are written by one program and
+// looked at by one other, whoever they are. The plan knows who they must be: an app has the one window that the plan gives
+// it, and the screen program looks at each of them. This holds the one against the other before anything starts, and does
+// not trust whoever placed the pages.
+import "plan.cap";
+import "space.cap";
+
+// Whether these pages are, from the first to the last, the window of some program.
+bool is_window(List<Image> images, Part view) {
+    for (int i = 0; i < images.len(); i += 1) {
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part q = images[i].parts[n];
+            if (q.use == Use.Window && q.first == view.first && q.pages == view.pages) { return true; }
+        }
+    }
+    return false;
+}
+
+// The reason these parts are not what the plan says of windows, or "". That no two of them lie in the same pages, but for
+// a window and its view, is for `spaces_build`.
+export string windows_fault(Plan p, List<Image> images) {
+    if (images.len() != p.programs.len()) { return "not one image for each program"; }
+    int windows = 0;
+    int views = 0;
+    for (int i = 0; i < images.len(); i += 1) {
+        int own = 0;            // pages of window that this program has
+        int before = windows;
+        for (int n = 0; n < images[i].parts.len(); n += 1) {
+            Part q = images[i].parts[n];
+            if (q.use == Use.Window) {
+                windows += 1;
+                own = q.pages;
+            }
+            if (q.use == Use.View) {
+                if (p.programs[i].role != Role.Screen) { return "a program that is not the desktop looks at a window"; }
+                if (!is_window(images, q)) { return "the desktop looks at what is nobody's window"; }
+                views += 1;
+            }
+        }
+        if (windows > before + 1 || own != p.programs[i].window) { return "a program has another window than its plan says"; }
+    }
+    if (views != windows) { return "the desktop does not look at each window once"; }
+    return "";
+}

@@ -26,7 +26,7 @@ BITS = {0: [1, 1 | NX, 3 | NX, 131 | NX, 155 | NX],
         1: [ARM | 3 | 4 | 3 << 8 | 128, ARM | 3 | 4 | 3 << 8 | 128 | PXN, ARM | 3 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 4 | 3 << 8 | 1 << 11 | PXN, ARM | 1 | 1 << 11 | PXN]}
 LEVELS = [3, 2, 1, 2] + [1] * 7 + [4] + [3, 2] * 4 + [3] + [2] * 9
 NUMBERS = {"nt": 30, "es": 512, "bl": 512, "st": 11, "sh": 0, "wl": 30 * 512, "wn": 30 * 512}
-PLACES = {"cs": 1024, "ce": 4096, "ga": 4100, "cx": 4101, "sg": 4102, "ls": 4103, "ds": 16384, "de": 2097152}
+PLACES = {"cs": 1024, "ce": 4096, "ga": 4100, "cx": 4101, "sg": 4102, "ls": 4103, "ds": 16384}
 DEVICES = {0: {"dv": 0, "ve": 0}, 1: {"dv": 32768, "ve": 37376}}
 
 
@@ -74,7 +74,7 @@ class Checks:
                 values = tuple(a(env) for _, a in given)
                 if not values:
                     return f(env)
-                key = (name, env["arm"]) + values         # nothing else decides it but where things are
+                key = (name, env["arm"], env["memory"], env["de"]) + values         # nothing else decides it but where things are
                 if key not in env["known"]:
                     env["known"][key] = f({**env, **dict(zip([p for p, _ in given], values))})
                 return env["known"][key]
@@ -102,9 +102,8 @@ def main():
         kind, *words = line.split() if not line.startswith("answer") else (kind, line.split()[1])
         numbers = [int(w) for w in words]
         if line.startswith("map"):
-            arm = numbers[0]
-            memory = 262144 * arm
-            env = {**NUMBERS, **{n: memory + p for n, p in PLACES.items()}, **DEVICES[arm], "arm": arm, "memory": memory, "known": known, "en": {}}
+            arm, memory, most = numbers
+            env = {**NUMBERS, **{n: memory + p for n, p in PLACES.items()}, "de": memory + most, **DEVICES[arm], "arm": arm, "memory": memory, "known": known, "en": {}}
             now = env
         elif line.startswith("set"):
             table, entry, value = numbers

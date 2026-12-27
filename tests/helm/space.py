@@ -26,7 +26,7 @@ import tempfile
 PAGE = 4096
 CASES = 0x500000            # from where the memory starts
 GIB_PAGES = 1 << 18
-CODE, CONSTANTS, DATA, REGISTERS = range(4)
+CODE, CONSTANTS, DATA, REGISTERS, WINDOW, VIEW = range(6)
 READ, WRITE, RUN, KERNEL_RUN = range(4)
 WAYS = ("read", "write", "run", "run as the kernel")
 
@@ -130,7 +130,7 @@ def must(on, parts, address, way):
     """What an attempt must end in, and the memory page it reaches."""
     for use, first, pages, at in parts:
         if at <= address < at + pages:
-            if way == READ or (way == WRITE and use in (DATA, REGISTERS)) or (way == RUN and use == CODE):
+            if way == READ or (way == WRITE and use in (DATA, REGISTERS, WINDOW)) or (way == RUN and use == CODE):
                 return on.through, None if use == REGISTERS else first + address - at
             return on.fault(way, 1), None
     return on.fault(way, int(address < on.mapped)), None        # the kernel's memory is there, but closed
@@ -212,9 +212,9 @@ def spoiled(m):
     _, others = m["programs"][2]
     pages = {use: first for use, first, _, _ in parts}
 
-    def change(what, page, new):
+    def change(what, page, new, which=lambda v: True):
         words = dict(m["words"])
-        found = [k for k, v in words.items() if v & 1 and v & 0xFFFFFFFFFF000 == page * PAGE and k[0] != page]
+        found = [k for k, v in words.items() if v & 1 and v & 0xFFFFFFFFFF000 == page * PAGE and k[0] != page and which(v)]
         if len(found) != 1:
             sys.exit("page %d is reached %d times" % (page, len(found)))
         words[found[0]] = new(words[found[0]])
@@ -223,6 +223,10 @@ def spoiled(m):
         yield change(what, pages[use], new)
     yield change("another program's page", pages[CONSTANTS],
                  lambda v: v - pages[CONSTANTS] * PAGE + others[2][1] * PAGE)
+    # the desktop's view of a window, which it could then write
+    view = next(first for use, first, _, _ in m["programs"][-1][1] if use == VIEW)
+    write = (lambda v: v & ~(1 << 7)) if m["on"] is Arm else (lambda v: v | 2)
+    yield change("a view that can be written", view, write, lambda v: write(v) != v)
     if m["on"] is Arm:
         root = m["programs"][1][0]
         for what, bit in (("the kernel's memory can be read", 61), ("the kernel's memory can be run", 60)):

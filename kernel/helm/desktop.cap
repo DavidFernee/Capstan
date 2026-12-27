@@ -45,6 +45,8 @@ export struct Desktop {
     bool by_keys;                                           // it was reached with the keyboard: show the ring
     Field words;                                            // what is in the box the keyboard is on
     bool more;                                              // the design has something under way, such as a message going
+    int typed_id;                                           // the window of which only the box typed in is up to date, or -1
+    bool whole;                                             // a key did more than change the words in a box
 }
 
 const int HOVER = 0x7FB4C4;
@@ -69,7 +71,7 @@ export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted p
         add_code_font(s, code);
         Desktop d = new Desktop{s: s, kept: new List<Kept>(), back: new List<Tainted int>(), scene: -1, hurt: new List<Box>(), px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
-            words: no_words(), more: false};
+            words: no_words(), more: false, typed_id: -1, whole: false};
         return d;
     }
     return none;
@@ -168,8 +170,46 @@ Kept draw_kept(Desktop d, Layer l) {
     return new Kept{id: l.id, x: l.x, y: l.y, w: l.w, h: l.h, px: px, spots: d.s.spots, along: along, down: down};
 }
 
+// A letter was typed: draw the box it is in now, and the rest of that window when no more letters come. Drawing
+// all of a large window takes a fifth of a second. Returns whether that is all that changed.
+bool draw_typed(Desktop d) {
+    List<Layer> now = layers(d.s);
+    int at = -1;
+    if (now.len() != d.kept.len()) { return false; }
+    for (int i = 0; i < now.len(); i += 1) {
+        Layer l = now[i]; Kept k = d.kept[i];
+        if (l.id != k.id || l.x != k.x || l.y != k.y || l.w != k.w || l.h != k.h) { return false; }
+        if (l.changed) { if (at >= 0 || l.id != d.on_id) { return false; } at = i; }
+    }
+    if (at < 0 || !is_window(d.on_id) || d.on_spot >= d.kept[at].spots.len()) { return false; }
+    Kept k = d.kept[at]; Spot p = k.spots[d.on_spot];
+    int x = clamp(p.x - 4, 0, k.w); int y = clamp(p.y - 4, 0, k.h);
+    int w = clamp(p.x + p.w + 4, 0, k.w) - x; int h = clamp(p.y + p.h + 4, 0, k.h) - y;
+    if (w <= 0 || h <= 0) { return false; }
+    draw_part(d.s, k.id, x, y, w, h);
+    List<Tainted int> from = d.s.p.cv.pm.px;
+    for (int j = y * DOTS; j < (y + h) * DOTS; j += 1) {
+        int row = j * k.w * DOTS;
+        for (int i = row + x * DOTS; i < row + (x + w) * DOTS; i += 1) { k.px[i] = from[i]; }
+    }
+    hurt_points(d, k.x + x, k.y + y, w, h);
+    return true;
+}
+
+// Whether something is still to be drawn in full: call refresh() once nothing has been typed for a moment.
+export bool unsettled(Desktop d) { return d.typed_id >= 0; }
+
+// Show what a key did.
+export void show_typed(Desktop d) {
+    if (d.whole || field_on(d) == 0 || !draw_typed(d)) { refresh(d); return; }
+    d.typed_id = d.on_id;
+    show_hurt(d);
+}
+
 // Draw the layers that changed, and show whatever is different on the screen.
 export void refresh(Desktop d) {
+    d.whole = false;
+    d.typed_id = -1;                                        // its layer still counts as changed, so it is drawn now
     List<Layer> now = layers(d.s);
     List<Kept> next = new List<Kept>();
     int last = -1;                                          // the layers seen so far were in this order before
@@ -209,6 +249,10 @@ export void refresh(Desktop d) {
     }
     look_under(d);
     keep_on(d);
+    show_hurt(d);
+}
+
+void show_hurt(Desktop d) {
     join_boxes(d);
     for (int i = 0; i < d.hurt.len(); i += 1) { put_together(d, d.hurt[i]); }
     d.hurt = new List<Box>();
@@ -494,13 +538,15 @@ void step_on(Desktop d, int by) {
 }
 
 export void key(Desktop d, Tainted int typed) {
-    if (typed == TYPED_TAB) { step_on(d, 1); return; }
-    if (typed == TYPED_TAB_BACK) { step_on(d, -1); return; }
+    if (typed == TYPED_TAB) { d.whole = true; step_on(d, 1); return; }
+    if (typed == TYPED_TAB_BACK) { d.whole = true; step_on(d, -1); return; }
     if (typed == TYPED_ESCAPE) {
+        d.whole = true;
         if (d.s.d.sheet != SHEET_NONE) { press(d.s, ACT_SHEET_NO, 0); refresh(d); } else { leave(d); }
         return;
     }
     int which = field_on(d);
+    if (which == 0 || (typed == TYPED_ENTER && which != 2)) { d.whole = true; }
     if (which == 0) {
         int i = index_of(d.kept, d.on_id);
         if ((typed == TYPED_ENTER || typed == ' ') && i >= 0 && d.on_spot < d.kept[i].spots.len()) { act_on(d, d.kept[i].spots[d.on_spot]); }

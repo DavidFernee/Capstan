@@ -5,9 +5,17 @@
 
 const int MAX_GRANT_OBJECT_ROLES = 8;
 
+// Schooner runs a whole kernel on each processor core, with memory of its own (docs/schooner/RFC-schooner-cores.md). A
+// kernel is for one of `cores`, and has the part of memory that comes after `core` parts of `gib` GiB. With one core, `gib`
+// is 0 and the kernel uses what memory there is.
+export struct CoreShare { int core; int cores; int gib; }
+
+export CoreShare whole_machine() { return new CoreShare{core: 0, cores: 1, gib: 0}; }
+
 export struct Checker {
     Ctx ctx;
     bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
+    CoreShare share;        // which part of a machine a kernel for Schooner is for
     List<string> run_names; // the name an executable records for each file (main's recorded_name); empty: ctx.files
     Map<Node> structs;
     Map<Node> fns;
@@ -7975,7 +7983,7 @@ int access_logic(Wit w, Node d, Node cond) {
 
 export Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, net_ipv4: false, run_names: new List<string>(), structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, share: whole_machine(), run_names: new List<string>(), structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,

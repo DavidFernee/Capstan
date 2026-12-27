@@ -16,6 +16,8 @@
 //                     the processor, walking the map of program i for an address outside the kernel's
 //                     entry, ends at the entry e: at the last table, or before it, at one that it does
 //                     not follow
+//     PART_FOR pg mk np us fi sz i u e
+//                     the page of entry e is in a part that program i has for use u, and e is what u calls for
 //     TABLE en pg rt es i t
 //                     the processor reads the table in page t on such a walk
 //
@@ -23,7 +25,11 @@
 //     |- BITS ==> SPACES_SAFE W ==> what a program reaches is a page of its own, in one of its
 //        parts, with the entry that the part's use calls for                                (own)
 //     |- BITS ==> SPACES_SAFE W ==> if two programs reach the same page, they are the same
-//        program                                                                            (apart)
+//        program, or it is the window of one and in the other's part for looking at windows  (apart)
+//     |- SPACES_SAFE W ==> two programs with a part for looking at windows are the same
+//        program, so there is one that looks, and two with windows share nothing            (viewer)
+//     |- BITS ==> SPACES_SAFE W ==> two programs that can write the same page are the same
+//        program                                                                            (writer)
 //     |- BITS ==> SPACES_SAFE W ==> if a page can be written by any program, then no program
 //        can run it                                                                         (dep)
 //     |- BITS ==> SPACES_SAFE W ==> no program reaches a table of any map, or the kernel's
@@ -52,10 +58,13 @@ export struct SpaceProof {
     List<Thm> links;        // the entry that leads to the next table is one that the processor follows
     List<Thm> lies;         // a safe table lies in the memory of the tables: at levels 4 to 1
     Thm? part;              // what the images' check says of part n of image i
-    Thm? once;              // a page lies in one part of one image
+    Thm? once;              // a page lies in one part of one image, but for a window and the part for looking at it
+    Thm? looks;             // the parts for looking at windows are all one image's
     Thm? closed;
     Thm? own;
     Thm? apart;
+    Thm? viewer;
+    Thm? writer;
     Thm? dep;
     Thm? fixed;
 }
@@ -67,6 +76,8 @@ const string FIRST = "en (rt i) a";
 const string SECOND = "en (pg (" + FIRST + ")) b";
 const string THIRD = "en (pg (" + SECOND + ")) c";
 const string FOURTH = "en (pg (" + THIRD + ")) d";
+// One part is a window, and the other is for looking at it.
+const string SEEN = "(us i n = USE_Window /\\ us j m = USE_View) \\/ (us i n = USE_View /\\ us j m = USE_Window)";
 const string INDEXES = "SUC a <= es /\\ SUC b <= es /\\ SUC c <= es /\\ SUC d <= es /\\ ~(a = 0)";
 const string AT_LAST = "e = " + FOURTH + " /\\ ~(e = 0)";
 const string FROM_THIRD = "~(" + THIRD + " = 0) /\\ ((~(tb (" + THIRD + ")) /\\ e = " + THIRD + ") \\/ (" + AT_LAST + "))";
@@ -90,8 +101,8 @@ export SpaceProof space_proof() { return space_proof_from(authority_kernel_words
 // No theorem yet: only what the small steps below need.
 export SpaceProof space_begun(AuthorityKernel a) {
     return new SpaceProof{
-        a: a, dp: arith_dp_from(a.num), uses: new List<Thm>(), passed: new List<Thm>(), down: new List<Thm>(), links: new List<Thm>(), lies: new List<Thm>(), part: none, once: none,
-        closed: none, own: none, apart: none, dep: none, fixed: none
+        a: a, dp: arith_dp_from(a.num), uses: new List<Thm>(), passed: new List<Thm>(), down: new List<Thm>(), links: new List<Thm>(), lies: new List<Thm>(), part: none, once: none, looks: none,
+        closed: none, own: none, apart: none, viewer: none, writer: none, dep: none, fixed: none
     };
 }
 
@@ -124,6 +135,7 @@ void sp_words(SpaceProof s) {
     List<SpaceCheck> checks = space_checks();
     for (int i = 0; i < checks.len(); i += 1) { define(a, checks[i].name, "\\" + checks[i].params + ". " + checks[i].says); }
     define(a, "BITS", "\\mk lt mx mp wr rn tb. (!p. tb (lt p)) /\\ (!p u. SUC p <= mx + mp ==> (wr (mk p u) ==> WRITES u) /\\ (rn (mk p u) ==> RUNS u))");
+    define(a, "PART_FOR", "\\pg mk np us fi sz i u e. ?n. SUC n <= np i /\\ fi i n <= pg e /\\ SUC (pg e) <= fi i n + sz i n /\\ us i n = u /\\ e = mk (pg e) u");
     define(a, "REACHES", "\\en pg rt es tb i e. ?a b c d. " + WALK);
     define(a, "TABLE", "\\en pg rt es i t. t = rt i \\/ (?a b c. SUC a <= es /\\ SUC b <= es /\\ SUC c <= es /\\ ~(a = 0) /\\ ~(" + FIRST + " = 0) /\\ (t = pg (" + FIRST + ") \\/ (~(" + SECOND + " = 0) /\\ (t = pg (" + SECOND + ") \\/ (~(" + THIRD + " = 0) /\\ t = pg (" + THIRD + "))))))");
     s.passed = parts_of(unfolded(a, "SPACES_SAFE", safe()));      // tf = ft, tn = tp, tk <= tn, nr = ni, images, maps
@@ -191,12 +203,12 @@ void sp_parts(SpaceProof s) {
     for (int i = 0; i < both.len(); i += 1) { from.push(both[i]); }
     Thm? before = mp(at(a, "j", parts_of(s.part)[7]), given(a, "j <= i"));
     before = mp(at(a, "m", before), given(a, "SUC m <= np j"));
-    string goal = "j = i /\\ n <= m";
     string left = "fi j m + sz j m <= fi i n";
     string right = "fi i n + sz i n <= fi j m";
     Thm? not_left = sum(s, "~(" + left + ")", thms(given(a, "fi i n <= p"), given(a, "SUC p <= fi j m + sz j m"), none, none));
     Thm? not_right = sum(s, "~(" + right + ")", thms(given(a, "fi j m <= p"), given(a, "SUC p <= fi i n + sz i n"), none, none));
-    Thm? first = rule(a, "i j n m p", from, sp_so(s, goal, thms(before, not_left, not_right, none)));
+    string seen = "~(j = i) /\\ (" + SEEN + ")";
+    Thm? first = rule(a, "i j n m p", from, sp_so(s, "(j = i /\\ n <= m) \\/ (" + seen + ")", thms(before, not_left, not_right, none)));
 
     Thm? this_way = at(a, "i j n m p", first);
     Thm? other_way = at(a, "j i m n p", first);
@@ -204,13 +216,40 @@ void sp_parts(SpaceProof s) {
     for (int i = 0; i < both.len(); i += 1) { same.push(both[i]); }
     List<Thm> known = new List<Thm>();
     for (int i = 0; i < same.len(); i += 1) { add_all(known, thms(given(a, same[i]), none, none, none)); }
+    string goal = "(i = j /\\ n = m) \\/ (~(i = j) /\\ (" + SEEN + "))";
+
+    Thm? one = given(a, "i = j");
+    Thm? up = all_met(this_way, known, sum(s, "j <= i", thms(one, none, none, none)));
+    up = sp_so(s, "n <= m", thms(up, sym(one), none, none));
+    Thm? down = all_met(other_way, known, sum(s, "i <= j", thms(one, none, none, none)));
+    down = sp_so(s, "m <= n", thms(down, one, none, none));
+    Thm? is_one = sp_so(s, goal, thms(one, sum(s, "n = m", thms(up, down, none, none)), none, none));
+
+    Thm? two = given(a, "~(i = j)");
+    Thm? is_seen = sp_so(s, goal, thms(two, all_met(this_way, known, given(a, "j <= i")), different(two), none));
     Thm? later = sum(s, "i <= j", thms(given(a, "~(j <= i)"), none, none, none));
-    Thm? is_i = conjunct1(all_met(this_way, known, given(a, "j <= i")));
-    Thm? is_j = sym(conjunct1(all_met(other_way, known, later)));
-    Thm? one = disj_cases(spec(ak(a, "j <= i"), excluded_middle()), is_i, is_j);
-    Thm? up = conjunct2(all_met(this_way, known, sum(s, "j <= i", thms(one, none, none, none))));
-    Thm? down = conjunct2(all_met(other_way, known, sum(s, "i <= j", thms(one, none, none, none))));
-    s.once = rule(a, "i j n m p", same, conj(sym(one), sum(s, "n = m", thms(up, down, none, none))));
+    Thm? is_seen_too = sp_so(s, goal, thms(two, all_met(other_way, known, later), none, none));
+    is_seen = disj_cases(spec(ak(a, "j <= i"), excluded_middle()), is_seen, is_seen_too);
+    s.once = rule(a, "i j n m p", same, disj_cases(spec(ak(a, "i = j"), excluded_middle()), is_one, is_seen));
+
+    // whatever their pages, two parts for looking at windows are one program's
+    from = texts(PROGRAM, "j <= i", "SUC n <= np i", "SUC m <= np j");
+    from.push("us i n = USE_View");
+    from.push("us j m = USE_View");
+    first = rule(a, "i j n m", from, sp_so(s, "j = i", thms(before, given(a, "us i n = USE_View"), given(a, "us j m = USE_View"), none)));
+    same = texts(PROGRAM, OTHER, "SUC n <= np i", "SUC m <= np j");
+    same.push("us i n = USE_View");
+    same.push("us j m = USE_View");
+    known = new List<Thm>();
+    for (int i = 0; i < same.len(); i += 1) { add_all(known, thms(given(a, same[i]), none, none, none)); }
+    one = disj_cases(spec(ak(a, "j <= i"), excluded_middle()), sym(all_met(at(a, "i j n m", first), known, given(a, "j <= i"))), all_met(at(a, "j i m n", first), known, later));
+    s.looks = rule(a, "i j n m", same, one);
+}
+
+// |- ~(y = x), from |- ~(x = y)
+Thm? different(Thm? th) {
+    if (let t = th) { return follows_sym(t); }
+    return none;
 }
 
 // A rule with all its premises met, each by one of these facts.
@@ -318,6 +357,23 @@ void sp_own(SpaceProof s) {
 // What s.own says of program i and entry e, opened with this name for the part.
 Thm? own_of(SpaceProof s, string i, string e) { return mp(undisch(undisch(undisch(at(s.a, i + " " + e, s.own)))), given(s.a, reaches(i, e))); }
 
+// Program i has the page of entry e in a part for this use, and what the entry allows is what the use calls for.
+string part_for(string i, string use, string e) { return "PART_FOR pg mk np us fi sz " + i + " " + use + " " + e; }
+
+string shares(string i, string e, string j, string f) {
+    return "(" + part_for(i, "USE_Window", e) + " /\\ " + part_for(j, "USE_View", f) + ") \\/ (" + part_for(i, "USE_View", e) + " /\\ " + part_for(j, "USE_Window", f) + ")";
+}
+
+// |- PART_FOR i use e, from the parts of what `inside` says of part n
+Thm? has_part(SpaceProof s, string i, string n, string use, string e, List<Thm> p) {
+    AuthorityKernel a = s.a;
+    Thm? is = given(a, "us " + i + " " + n + " = " + use);
+    Thm? entry = eq_mp(rewrite_with(thms(is, none, none, none), ak(a, e + " = mk (pg " + e + ") (us " + i + " " + n + ")")), p[3]);
+    Thm? all = conj(p[0], conj(p[1], conj(p[2], conj(is, entry))));
+    string some = "?n. SUC n <= np " + i + " /\\ fi " + i + " n <= pg " + e + " /\\ SUC (pg " + e + ") <= fi " + i + " n + sz " + i + " n /\\ us " + i + " n = " + use + " /\\ " + e + " = mk (pg " + e + ") " + use;
+    return folded(a, "PART_FOR", part_for(i, use, e), exists_intro(ak(a, some), ak(a, n), all));
+}
+
 void sp_apart(SpaceProof s) {
     AuthorityKernel a = s.a;
     Thm? mine = own_of(s, "i", "e");
@@ -330,26 +386,105 @@ void sp_apart(SpaceProof s) {
     List<Thm> same_page = thms(sym(page), none, none, none);
     for (int i = 0; i < 3; i += 1) { add_all(known, thms(rewrite_rule(same_page, m[i]), none, none, none)); }
     Thm? once = all_met(spec(ak(a, "pg e"), at(a, "i j n m", s.once)), known, none);
-    Thm? is_f = trans(m[3], rewrite_with(thms(sym(page), sym(conjunct1(once)), sym(conjunct2(once)), none), ak(a, "mk (pg f) (us j m)")));
-    Thm? both = conj(conjunct1(once), trans(n[3], sym(is_f)));
-    both = sp_chosen(s, mine, "n", sp_chosen(s, other, "m", both));
+    string seen = shares("i", "e", "j", "f");
+    string goal = "(i = j /\\ e = f) \\/ (~(i = j) /\\ (" + seen + "))";
+    Thm? is = none;
+    if (let two = or_sides(once)) {
+        Thm? one = hol_assume(two.var);
+        Thm? is_f = trans(m[3], rewrite_with(thms(sym(page), sym(conjunct1(one)), sym(conjunct2(one)), none), ak(a, "mk (pg f) (us j m)")));
+        Thm? as_one = sp_so(s, goal, thms(conjunct1(one), trans(n[3], sym(is_f)), none, none));
+        Thm? apart = hol_assume(two.body);
+        Thm? how = conjunct2(apart);
+        if (let either = or_sides(how)) {
+            List<Thm> shows = parts_of(hol_assume(either.var));
+            List<Thm> looks = parts_of(hol_assume(either.body));
+            Thm? window = conj(met(s, shows[0], has_part(s, "i", "n", "USE_Window", "e", n)), met(s, shows[1], has_part(s, "j", "m", "USE_View", "f", m)));
+            Thm? view = conj(met(s, looks[0], has_part(s, "i", "n", "USE_View", "e", n)), met(s, looks[1], has_part(s, "j", "m", "USE_Window", "f", m)));
+            Thm? shared = disj_cases(how, sp_so(s, seen, thms(window, none, none, none)), sp_so(s, seen, thms(view, none, none, none)));
+            is = disj_cases(once, as_one, sp_so(s, goal, thms(conjunct1(apart), shared, none, none)));
+        }
+    }
+    is = sp_chosen(s, mine, "n", sp_chosen(s, other, "m", is));
+    s.apart = rule(a, "i j e f", two_programs(), is);
+
+    // two programs that look at windows are one
+    List<Thm> x = parts_of(sp_named(s, unfolded(a, "PART_FOR", part_for("i", "USE_View", "e")), "n"));
+    List<Thm> y = parts_of(sp_named(s, unfolded(a, "PART_FOR", part_for("j", "USE_View", "f")), "m"));
+    known = thms(given(a, PROGRAM), given(a, OTHER), x[0], y[0]);
+    add_all(known, thms(x[3], y[3], none, none));
+    is = all_met(at(a, "i j n m", s.looks), known, none);
+    is = sp_chosen(s, unfolded(a, "PART_FOR", part_for("i", "USE_View", "e")), "n", sp_chosen(s, unfolded(a, "PART_FOR", part_for("j", "USE_View", "f")), "m", is));
+    s.viewer = rule(a, "i j e f", texts(safe(), PROGRAM, OTHER, part_for("i", "USE_View", "e")), disch(ak(a, part_for("j", "USE_View", "f")), is));
+}
+
+// th, with its assumption that `fact` states met by it
+Thm? met(SpaceProof _s, Thm? fact, Thm? th) {
+    if (let f = concl_of(fact)) { return mp(disch(f, th), fact); }
+    return none;
+}
+
+// Both reach the same page: program i by the entry e, and program j by f.
+List<string> two_programs() {
     List<string> from = texts(BITS, safe(), PROGRAM, OTHER);
     from.push(reaches("i", "e"));
     from.push(reaches("j", "f"));
     from.push("pg e = pg f");
-    s.apart = rule(a, "i j e f", from, both);
+    return from;
 }
+
+// |- ~(does e), for program i's entry e in a part for a use that is not one of `set`: WRITES or RUNS
+Thm? cannot(SpaceProof s, string i, string use, string e, string does, string set) {
+    AuthorityKernel a = s.a;
+    Thm? some = unfolded(a, "PART_FOR", part_for(i, use, e));
+    List<Thm> n = parts_of(sp_named(s, some, "n"));
+    Thm? every = rule(a, "i n", texts(PROGRAM, "SUC n <= np i", "", ""), s.part);
+    Thm? image = mp(at(a, "n", spec(ak(a, i), every)), given(a, "SUC " + i + " <= ni"));
+    List<Thm> part = parts_of(mp(image, n[0]));
+    Thm? small = sum(s, "SUC (pg " + e + ") <= mx + mp", thms(part[1], part[2], n[2], none));
+    Thm? bits = conjunct2(unfolded(a, "BITS", BITS));
+    bits = mp(spec(ak(a, use), spec(ak(a, "pg " + e), bits)), small);
+    bits = rewrite_rule(thms(sym(n[4]), none, none, none), bits);
+    Thm? allows = conjunct1(bits);
+    if (does == "rn") { allows = conjunct2(bits); }
+    List<Thm> rules = thms(definition(a, set), none, none, none);
+    add_all(rules, s.uses);
+    Thm? never = rewrite_rule(rules, mp(allows, given(a, does + " " + e)));
+    return not_intro(disch(ak(a, does + " " + e), sp_chosen(s, some, "n", never)));
+}
+
+// What s.apart says of the two programs, with each case met: the same one, or the one's window and the other's view.
+Thm? each_case(SpaceProof s, Thm? same, Thm? shows, Thm? looks) {
+    List<Thm> known = new List<Thm>();
+    List<string> from = two_programs();
+    for (int i = 0; i < from.len(); i += 1) { add_all(known, thms(given(s.a, from[i]), none, none, none)); }
+    Thm? is = all_met(at(s.a, "i j e f", s.apart), known, none);
+    if (let two = or_sides(is)) {
+        Thm? shared = conjunct2(hol_assume(two.body));
+        if (let either = or_sides(shared)) {
+            Thm? one = meet_all(s, hol_assume(two.var), same);
+            return disj_cases(is, one, disj_cases(shared, meet_all(s, hol_assume(either.var), shows), meet_all(s, hol_assume(either.body), looks)));
+        }
+    }
+    return none;
+}
+
+Thm? meet_all(SpaceProof s, Thm? facts, Thm? th) { return met(s, conjunct1(facts), met(s, conjunct2(facts), th)); }
 
 void sp_dep(SpaceProof s) {
     AuthorityKernel a = s.a;
-    List<string> from = texts(BITS, safe(), PROGRAM, OTHER);
-    from.push(reaches("i", "e"));
-    from.push(reaches("j", "f"));
-    from.push("pg e = pg f");
+    // one writer
+    Thm? wrong = eq_mp(eqf_intro(cannot(s, "j", "USE_View", "f", "wr", "WRITES")), given(a, "wr f"));
+    Thm? wrong_too = eq_mp(eqf_intro(cannot(s, "i", "USE_View", "e", "wr", "WRITES")), given(a, "wr e"));
+    Thm? one = each_case(s, given(a, "i = j"), contr(ak(a, "i = j"), wrong), contr(ak(a, "i = j"), wrong_too));
+    List<string> from = two_programs();
     from.push("wr e");
-    List<Thm> known = new List<Thm>();
-    for (int i = 0; i < from.len(); i += 1) { add_all(known, thms(given(a, from[i]), none, none, none)); }
-    Thm? is_e = sym(conjunct2(all_met(at(a, "i j e f", s.apart), known, none)));
+    from.push("wr f");
+    s.writer = rule(a, "i j e f", from, one);
+
+    // and nobody runs it
+    from = two_programs();
+    from.push("wr e");
+    Thm? is_e = sym(given(a, "e = f"));
     Thm? mine = own_of(s, "i", "e");
     List<Thm> n = parts_of(sp_named(s, mine, "n"));
     List<Thm> part = parts_of(mp(disch(ak(a, "SUC n <= np i"), s.part), n[0]));
@@ -362,7 +497,7 @@ void sp_dep(SpaceProof s) {
     runs = eq_mp(meaning(a, "RUNS", "RUNS (us i n)"), runs);
     Thm? never = contradiction(s, writes, runs);
     Thm? no = not_intro(disch(ak(a, "rn f"), sp_chosen(s, mine, "n", never)));
-    s.dep = rule(a, "i j e f", from, no);
+    s.dep = rule(a, "i j e f", from, each_case(s, no, cannot(s, "j", "USE_View", "f", "rn", "RUNS"), cannot(s, "j", "USE_Window", "f", "rn", "RUNS")));
 }
 
 // |- F, if no use can be both written and run: each of the one kind with each of the other.

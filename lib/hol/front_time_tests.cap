@@ -1,0 +1,19 @@
+// The definitions and the theorem about front slots, pinned as the kernel prints them, with the number of hypotheses first.
+import "front_time.cap";
+
+string ft_show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "every program keeps its own time, whoever is in front" {
+    FrontProof g = front_proof();
+    AuthorityKernel a = g.a;
+    assert(ft_show(definition(a, "TIME_ON")) == "0 |- (TIME_ON = (\\len. (\\next. (\\k. (\\t. (\\b. (\\x. (\\y. (\\z. ((\\/ ((/\\ ((< y) ((+ b) (len k)))) ((/\\ (x = k)) (z = b)))) ((/\\ ((<= ((+ b) (len k))) y)) ((/\\ (x = (next k))) (z = ((+ b) (len k)))))))))))))))");
+    assert(ft_show(definition(a, "TIME_STEP")) == "0 |- (TIME_STEP = (\\front. (\\len. (\\next. (\\own. (\\k. (\\t. (\\b. (\\c. (\\x. (\\y. (\\z. (\\d. ((/\\ ((((((((TIME_ON len) next) k) t) b) x) y) z)) ((/\\ ((< t) y)) ((/\\ ((<= y) ((+ b) (len k)))) ((\\/ ((/\\ (front k)) (d = c))) ((/\\ (~ (front k))) ((((((own k) t) b) c) y) d)))))))))))))))))))");
+    assert(ft_show(definition(a, "TIME_ALONE")) == "0 |- (TIME_ALONE = (\\front. (\\len. (\\next. (\\own. (\\k. (\\t. (\\b. (\\c. (\\x. (\\y. (\\z. (\\d. ((\\/ ((/\\ (~ (front k))) ((((((((((((TIME_STEP front) len) next) own) k) t) b) c) x) y) z) d))) ((/\\ (front k)) ((/\\ (x = (next k))) ((/\\ (y = ((+ b) (len k)))) ((/\\ (z = ((+ b) (len k)))) (d = c)))))))))))))))))))");
+    assert(ft_show(definition(a, "TIME_RUN")) == "0 |- (TIME_RUN = (\\front. (\\len. (\\next. (\\own. (\\k. (\\t. (\\b. (\\c. (\\x. (\\y. (\\z. (\\d. (! (\\Q. ((==> ((/\\ ((((Q k) t) b) c)) (! (\\k'. (! (\\t'. (! (\\b'. (! (\\c'. (! (\\x'. (! (\\y'. (! (\\z'. (! (\\d'. ((==> ((/\\ ((((Q k') t') b') c')) ((((((((((((TIME_STEP front) len) next) own) k') t') b') c') x') y') z') d'))) ((((Q x') y') z') d')))))))))))))))))))) ((((Q x) y) z) d)))))))))))))))))");
+    assert(ft_show(definition(a, "TIME_QUIET")) == "0 |- (TIME_QUIET = (\\front. (\\len. (\\next. (\\own. (\\k. (\\t. (\\b. (\\c. (\\x. (\\y. (\\z. (\\d. (! (\\Q. ((==> ((/\\ ((((Q k) t) b) c)) (! (\\k'. (! (\\t'. (! (\\b'. (! (\\c'. (! (\\x'. (! (\\y'. (! (\\z'. (! (\\d'. ((==> ((/\\ ((((Q k') t') b') c')) ((((((((((((TIME_ALONE front) len) next) own) k') t') b') c') x') y') z') d'))) ((((Q x') y') z') d')))))))))))))))))))) ((((Q x) y) z) d)))))))))))))))))");
+    assert(ft_show(g.step) == "0 |- (! (\\front. (! (\\len. (! (\\next. (! (\\own. (! (\\p. (! (\\e. (! (\\k. (! (\\t. (! (\\b. (! (\\c. (! (\\x. (! (\\y. (! (\\z. (! (\\d. ((==> ((\\/ ((/\\ (front k)) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) k) b) b) c))) ((/\\ (~ (front k))) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) k) t) b) c)))) ((==> ((((((((((((TIME_STEP front) len) next) own) k) t) b) c) x) y) z) d)) ((\\/ ((/\\ (front x)) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) x) z) z) d))) ((/\\ (~ (front x))) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) x) y) z) d)))))))))))))))))))))))))))))))))");
+    assert(ft_show(g.kept) == "0 |- (! (\\front. (! (\\len. (! (\\next. (! (\\own. (! (\\p. (! (\\e. (! (\\x. (! (\\y. (! (\\z. (! (\\d. ((==> ((((((((((((TIME_RUN front) len) next) own) p) 0) 0) e) x) y) z) d)) ((\\/ ((/\\ (front x)) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) x) z) z) d))) ((/\\ (~ (front x))) ((((((((((((TIME_QUIET front) len) next) own) p) 0) 0) e) x) y) z) d))))))))))))))))))))))))");
+}

@@ -1,6 +1,7 @@
 # RFC: several programs on one desktop
 
-**Status:** proposal, 27 December 2026. Nothing here is built, and no part of it is relied on before its proof (§6).
+**Status:** 27 December 2026. Built, and proved for the source: the plan's rules and the memory maps for windows (W-1, §6), and
+the time for the window in front (W-4, §5). No window is placed yet (W-2).
 **Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
 [kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
 [robot RFC](RFC-schooner-robot.md) (the start plan; RB-D8, one call at a time; RB-D9, only the kernel arranges memory).
@@ -24,7 +25,8 @@ An app that draws a sheet of its own draws it inside its own frame, under its ow
 ## 2. A window is written in the plan
 
 `PlanProgram` gets one more number, `window`: how many pages of pixels the program has to show. As with `memory`, it must be
-said, there is no default, and a plan in which it does not fit is refused. Only an `App` can have one.
+said, there is no default, and a plan in which it does not fit is refused. Only an `App` can have one, and a plan with a window
+and no desktop is refused.
 
 There is no field for who may look at it. Its owner can write those pages and the desktop can read them; neither can run
 them, and nobody else has them at all. So a plan cannot say "Letters may see Anchor's window": there are no words for it.
@@ -48,8 +50,11 @@ keys, if its window is in front, and the pointer in the window's own coordinates
 always answers at once and never calls an app, so an app that hangs or crashes holds up nobody. Its window
 stays where it was, and the desktop says on the frame that it has stopped.
 
-So that an app need not keep asking, the desktop signals it when something has happened (a `Notification`, which the
-kernel has already). A signal carries no words.
+In the first version an app asks once in each of its turns. Later the desktop can signal it when something has happened (a
+`Notification`, which the kernel has already, but which needs a place in the plan). A signal carries no words.
+
+How late the desktop answers must not show what it was drawing for somebody else. So it first answers every app that is
+waiting, then draws, and goes on with unfinished drawing in its next turn. The files service (§4) needs the same care.
 
 An app is not told where its window is, what else is open, or what was pressed elsewhere. It cannot come to the front by
 itself. It can ask to be noticed, and then its flag on the shelf is marked.
@@ -71,31 +76,62 @@ seventh of the processor. The desktop's longest answer on an M2 took 0.45 s with
 |---|---|---|
 | A. Equal fixed parts | nothing leaks | far too slow on one core |
 | B. Time left over goes to whoever wants it | quick | programs can time each other, and two of them can talk that way |
-| **C. One timetable for each window that can be in front** | the window in front gets most of the time | the others are slow until they are brought forward |
+| **C. One extra part, for the window in front** | the window in front gets most of the time | the others are slow until they are brought forward |
 
-**C is proposed.** The timetables are fixed when the system starts, and they are all checked then. The only thing that
-changes from one to another is the person bringing a window to the front, which the desktop program tells the kernel. A program
-cannot cause it. It can learn from it that it is not in front, which it knows already. A program that has to go on
-in the background, such as a call in Aldis, says so in the plan and has its part in every timetable.
+**C is chosen, and built.** There is one fixed timetable. Every program has a small part of its own in it, and there is one large part
+marked "front". The person bringing a window to the front, which the desktop tells the kernel, is the only thing that changes
+who has that part, and it changes at the end of a round. A plan's deadlines never count on it, so the check that every
+program gets its time stays as it is. A program that has to go on in the background, such as a call in Aldis, gets a larger
+part of its own.
 
-It is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it is **David's decision**, and the
-first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
+A program cannot cause the change. It can learn from it that it is not in front, which it knows already. If the program in
+front ends, the part stays empty until the person presses something: if the next one came forward by itself, a program could
+tell another something by ending.
 
-## 6. What has to be proved first
+This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it was **David's decision** (WN-2), and the
+first version uses A with two apps. **David said yes to C on 27 December 2026: only the person's switching changes who has it.** More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
 
-The theorem about memory (PC-5, `lib/hol/space.cap`) says that two programs that reach the same page are the same program. That
-stops being true, so it has to be replaced, not dropped. For every map that passes the check:
+**As built.** A plan has one number for this, `front_time`, in microseconds of each round; none is 0, and a plan without apps
+cannot have any, so no robot can. The desktop asks with `bring_forward(badge)`, or badge 0 for nobody. The kernel refuses
+everyone else, and refuses the desktop unless the person has pressed something since its last change: whatever passes a press on to
+the desktop calls `live_pressed`. So a desktop that somebody has taken over can switch only as often as the person presses. It
+could still switch to the wrong window, as it could draw the wrong one. What runs in the front part is charged to nobody, and the
+time it leaves over goes to nobody (`kernel/helm/sched.cap`). `tests/helm/front.py` starts a desktop and two apps that never rest,
+on both processors: the one in front has its own time and the front part, the other has its own, neither can bring itself
+forward, and when the one in front ends nobody gets its place.
 
-1. if two programs reach the same page, it is a window's page, one is the app that the plan gives it to, and the other is
-   the desktop;
-2. the app can write it and the desktop cannot;
-3. nobody can run it, and nobody can turn that off;
-4. everything else that PC-5 says stays as it is.
+**What can still leak.** The app in front can tell that it is, and for how long, so whoever chooses the window sends the
+apps something: with a sound desktop that is the person. A message from the app in front to a service reaches it sooner than
+one from the back.
 
-And for the plan (PC-1 to PC-3): only an `App` reaches the door `Window`, and an app reaches no door of a robot's. The robot
-edition has no apps, and a plan that gives it one is refused.
+## 6. What is proved
 
-Tests beside the proofs, on both processors: an app that writes past its window; one that reads another's; a desktop
+The theorem about memory (PC-5, `lib/hol/space.cap`) said that two programs that reach the same page are the same program.
+Windows make that untrue, so it was replaced, not dropped. It is now proved, of every map that passes the check:
+
+1. two programs that reach the same page are the same program, or the page is a window: one has it as its window, and the
+   other in a part for looking at windows (`apart`);
+2. only one program in the system has parts for looking at windows, so two apps share nothing (`viewer`);
+3. two programs that can write the same page are the same program, so the desktop cannot write a window (`writer`);
+4. if any program can write a page, no program can run it, and nobody can turn that off (`dep`);
+5. no program reaches a table or the kernel's memory, as before (`fixed`).
+
+The memory maps know programs by number only. That the one that looks is the desktop, and that each app has the one window
+that its plan gives it, is checked by `windows_fault` (`kernel/helm/windows.cap`). It has tests and no proof, and nothing calls it
+until W-2 places the pages; until then a plan with a window does not start.
+
+And for the plan (PC-1 to PC-3, `lib/hol/plan_start.cap`): whoever can send on the door `Window` is an `App`, with its own
+badge; only the screen program can receive there; and a robot that starts has no apps. An app may use no other door at all, by
+the table of `may_use`.
+
+And for time (WN-2, `lib/hol/front_time.cap`): wherever the timetable comes to, with anybody in front at any time, it would have
+come to the same slot, at the same time and with the same time left for everyone, if nobody had ever been in front (`kept`). So no program
+gets less, or at another time, because of who is in front, and the promises that a plan was checked for still hold. This is
+proved for whatever a domain's own slot does, as long as that does not ask who is in front; `tools/hol_sched_check.py` holds the source
+to that, by comparing the functions that give time with a text that a person has read. It is about the source and the kernel's decisions, not
+about how long the kernel itself takes.
+
+Tests still to come with W-2, on both processors: an app that writes past its window; one that reads another's; a desktop
 that writes to a window; an app that changes its pixels while they are read; one that floods the door; one that never answers;
 one that draws a false strip or a false sheet.
 
@@ -103,14 +139,14 @@ one that draws a false strip or a false sheet.
 
 | Step | What | Who |
 |---|---|---|
-| W-1 | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6 | the rules and proofs with the microkernel's work, the plan and the pages here |
-| W-2 | An image with the desktop and two small apps, and the hostile ones of §6 | here |
+| W-1, done | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
+| W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
-| W-4 | The timetables of §5, once David has decided | here, and a proof that every timetable keeps the plan's times |
+| W-4, done | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
 
 ## 8. Decisions
 
 | ID | Decision | State |
 |---|---|---|
 | WN-1 | Only the desktop can read a window, and only its owner can write it; two apps never share memory. | proposed; it follows from SE-D3 and RB-D9 |
-| WN-2 | The program in front gets most of the time, by timetables that are fixed at the start, and only the person changes which one is used (§5, C). | **David's to decide** |
+| WN-2 | The program in front gets most of the time, from one part of a fixed timetable, and only the person changes who has that part (§5, C). | decided by David, 27 December 2026: yes, only when the person switches |

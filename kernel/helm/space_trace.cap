@@ -3,7 +3,7 @@
 //
 //     maps x86 KERNEL_TABLE   a fresh set of maps, for this processor; or `arm`
 //     program ROOT            a program, whose map starts from page ROOT
-//     part USE FIRST PAGES AT     0 code, 1 constants, 2 data, 3 registers; AT is its address page
+//     part USE FIRST PAGES AT     0 code, 1 constants, 2 data, 3 registers, 4 window, 5 view; AT is its address page
 //     word PAGE INDEX VALUE   an entry of a table that is not 0
 import "space.cap";
 
@@ -24,6 +24,8 @@ int number_of(Use use) {
         case Constants { return 1; }
         case Data { return 2; }
         case Registers { return 3; }
+        case Window { return 4; }
+        case View { return 5; }
     }
 }
 
@@ -46,9 +48,15 @@ void show(string name, Machine on, int clock) {
         of.push(new Part{use: Use.Data, first: next + 3, pages: 2 + i});
         next += 5 + i;
         if (i == 0) { of.push(new Part{use: Use.Registers, first: clock, pages: 1}); }
-        parts += of.len();
         images.push(new Image{parts: of});
     }
+    // The first two programs have a window each, one behind the other, and the last looks at both.
+    for (int i = 0; i < 2; i += 1) {
+        images[i].parts.push(new Part{use: Use.Window, first: next, pages: 2});
+        images[PROGRAMS - 1].parts.push(new Part{use: Use.View, first: next, pages: 2});
+        next += 2;
+    }
+    for (int i = 0; i < PROGRAMS; i += 1) { parts += images[i].parts.len(); }
     int x = 20261225;
     for (int layout = 0; layout < LAYOUTS; layout += 1) {
         List<int> chance = new List<int>();
