@@ -208,8 +208,9 @@ void main(){
   }
   else if(k==22){                               // towers: curtain walls, bands, or rows of balconies
     float s0=mod(Y,3.);c=mix(vec3(dot(c,vec3(.33))),c,.30);
-    vec2 b=vec2(s0<.5?1.5:s0<1.5?6.:4.2,3.5),i=floor(U/b),f=fract(U/b);
-    float w=s0<.5?step(.05,f.x)*step(.22,f.y):s0<1.5?step(.34,f.y):step(.10,f.x)*step(f.x,.90)*step(.12,f.y)*step(f.y,.80);
+    vec2 b=vec2(s0<1.5?1.5:4.2,3.5),i=floor(U/b),f=fract(U/b);
+    float w=s0<.5?step(.05,f.x)*step(.22,f.y):s0<1.5?step(.40,f.y)*step(.06,f.x)*step(.5,mod(i.x,7.)):step(.10,f.x)*step(f.x,.90)*step(.12,f.y)*step(f.y,.80);
+    float bay=mod(U.x,21.);w*=step(1.1,bay);c*=1.-.45*step(bay,1.1);if(s0>=.5)c*=1.-.35*smoothstep(.40,.30,f.y)*smoothstep(.0,.10,f.y);       // a recess every six windows or so, and the shadow under each sill or balcony
     vec3 r=reflect(-v,n);r.y=abs(r.y);float h=hash(i+Y);
     vec3 in_=mix(vec3(.07,.075,.08),vec3(.17,.16,.14),step(.80,h))*(.8+.3*h);
     vec3 g=mix(in_,sky(r)*.8,.28+.6*pow(1.-max(dot(n,v),0.),4.));
