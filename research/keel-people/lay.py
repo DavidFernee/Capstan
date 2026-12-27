@@ -152,17 +152,18 @@ def halved(c):
     x, y, z = f.T; o['f'] = np.concatenate([np.column_stack(t) for t in ((x, a, d), (a, y, b), (d, b, z), (a, b, d))]); return o
 def snug(l, on):
     """A long strap lies on what it is worn over: it is drawn in to it, but for the ends by its bag, and brought out wherever it went into it."""
-    o = []; tree = cKDTree(on['p'])
+    o = []; tree = cKDTree(on['p']); casts_ = casts(on)
     for j, x in enumerate(l):
         long_ = np.linalg.norm(np.ptp(x['p'], axis=0)); x = dict(x)
         if long_ > 450 and area(x) / long_ < 330:
             while len(x['f']) < 3000: x = halved(x)
-            others = [y['p'] for i, y in enumerate(l) if i != j and area(y) > 40000]; fade = np.clip(cKDTree(np.concatenate(others)).query(x['p'])[0] / 200, 0, 1) if others else np.ones(len(x['p'])); by = cKDTree(x['p']).query_ball_point(x['p'], 90); near = cKDTree(x['p']).query_ball_point(x['p'], 45)
+            others = [y['p'] for i, y in enumerate(l) if i != j and area(y) > 40000]; fade = np.clip(cKDTree(np.concatenate(others)).query(x['p'])[0] / 200, 0, 1) if others else np.ones(len(x['p'])); by = cKDTree(x['p']).query_ball_point(x['p'], 90); close_ = cKDTree(x['p']).query_ball_point(x['p'], 25)
             for _ in range(3): d, i = tree.query(x['p'], workers=-1); go = (on['p'][i] - x['p']) * (np.maximum(d - 9, 0) / np.maximum(d, 1e-6))[:, None]; go = np.stack([go[k].mean(0) for k in by]); x['p'] = x['p'] + go * fade[:, None]
-            for _ in range(12):
-                d, i = tree.query(x['p'], workers=-1); n = on['n'][i]; sunk = np.where(d < 60, 5 - ((x['p'] - on['p'][i]) * n).sum(1), 0).clip(0)
-                if sunk.max() < .5: break
-                go = n * sunk[:, None]; x['p'] = x['p'] + np.stack([go[k].sum(0) / max((sunk[k] > 0).sum(), 1) for k in near])
+            # Out of the body, over whatever is outermost there: an open shirt and what is under it are two heights, and the nearest cloth may be the inside of the shirt. What goes over a step does so in one line.
+            for _ in range(4):
+                out = x['p'] - np.stack([np.zeros(len(x['p'])), x['p'][:, 1].clip(800, 1330), np.zeros(len(x['p']))], 1); out /= np.linalg.norm(out, axis=1)[:, None]; hit, ray, _ = casts_.intersects_location(x['p'] + out * 45, -out, multiple_hits=False); rise = np.zeros(len(x['p'])); rise[ray] = 45 - np.linalg.norm(hit - (x['p'] + out * 45)[ray], axis=1) + 5; rise = rise.clip(0, 45)
+                if rise.max() < .5: break
+                high_ = np.array([rise[k].max() for k in close_]); x['p'] = x['p'] + out * np.array([high_[k].mean() for k in close_])[:, None]
         o.append(x)
     return o
 def hatted(hair, hat, mid):
