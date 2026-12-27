@@ -1,7 +1,9 @@
 # What a heap limit guarantees (matrix B6, decision G1-C10, contract I04 §4.5)
 
 - **Status:** for review, 28 December 2026. David chose option 1 of section 6 that day (G1-C15), and
-  I04 §4.5 now states it. The argument itself has not been reviewed, and nothing here is frozen.
+  I04 §4.5 now states it. G1's final review accepted the formula as a specification
+  (`G1-DECISION-RECORD.md` §5b). That the runtime keeps it is not yet shown to a reviewer: the three
+  open points are in `G2-ACCEPTANCE-MATRIX.md`, B6. Nothing here is frozen.
 - **Author:** Claude (CCAM thread).
 - **Evidence:** the argument below, by hand, from the code of `main` at `69d685c1`, and
   `tests/gc/heap_guarantee.py`. No machine-checked proof.

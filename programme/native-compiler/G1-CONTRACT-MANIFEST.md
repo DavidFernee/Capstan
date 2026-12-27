@@ -5,6 +5,8 @@
 - **What it pins:** the seven v0.1.0 freeze candidates as this change leaves them. A later edit to one
   of them makes its line here wrong, and the command below then fails.
 - **Reviewed before:** the second review (26 December 2026) read them at `93b49242c121f7f62c95055bf964ea48258b1612`.
+- **Reviewed as pinned here:** the final review (28 December 2026) checked these files against these hashes
+  and gave a conditional pass (`G1-DECISION-RECORD.md` §5b). They have not changed since.
 
 ## Files
 

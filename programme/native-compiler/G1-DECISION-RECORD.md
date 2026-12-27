@@ -15,8 +15,8 @@
 - **G0 acceptance identity:** accepted by David on 5 December 2026
   (`G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md`, #875).
 - **Independent review:** GPT, of this pull request and the candidate commit (exit criterion 5); its
-  findings and their triage are added below before David decides (§5, and §5a for the second
-  review).
+  findings and their triage are added below before David decides (§5, §5a for the second review and
+  §5b for the final one, a **conditional pass**).
 - **Files under review:** `G1-CONTRACT-MANIFEST.md` pins each contract by its SHA-256 and blob.
 
 ## 0. Scope (GPT review H05)
@@ -36,7 +36,7 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 | 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part; by G1-C8 each open part is a G2 obligation blocking the G2 gate |
 | 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026), in §3a and now in the ledger. D-G1-6's file type is settled by G1-C6: static-pie |
 | 4 | Build-readiness matrix on the exact candidate commit | Full green run on the candidate David chose, train 6's head (§3c; `G1-BUILD-READINESS.md`, with its limits). It was not met on train 4's head, whose full run was cancelled in Ubuntu clang at GitHub's six-hour limit |
-| 5 | Independent review, findings triaged | GPT's two reviews, triaged in §5 and §5a. David accepts GPT as the reviewer (§4, 28 December 2026); the final pinned files have not been reviewed |
+| 5 | Independent review, findings triaged | GPT's three reviews, triaged in §5, §5a and §5b. David accepts GPT as the reviewer (§4, 28 December 2026). The final pinned files were reviewed on 28 December 2026: conditional pass, with nothing left to do at G1 but the acknowledgements and the freezes |
 
 ## 2. Interfaces
 
@@ -281,6 +281,45 @@ contracts at the reviewed commit are the same files as on `main` `8625c498`. Tri
 | I05 | §§4.2, 5.2 and 10 re-checked for the prologue: they hold. Train 6 changed §§3.5, 4.5, 8 and 10 item 6 (RG-12 to RG-14, G1-C14). Descriptor allocation stays under X07 |
 | I06 | §§3.1 and 8.1 re-checked: they hold. The padding and repeat-wrap refusals ran and passed at `8625c498` (`tests/unit/ccam_startup_verify.py`), so N16 is closed. Fixed-address output is still barred from conforming publication and from default or release use |
 | I07 | Unchanged. Freezes after I06. The #871 record is still refused by its own tool at `8625c498`, with 11 errors, and is not cited |
+
+## 5b. Final review of the pinned files (28 December 2026)
+
+**Recommendation: CONDITIONAL PASS.** "Proceed with G1 closure, subject to acknowledgements and the
+prescribed freeze sequence. Do not declare G2 readiness." David sent the reviewer the files that
+`G1-CONTRACT-MANIFEST.md` pins, and pasted the reply into the project on 28 December 2026. The reply
+does not name its author; it is recorded as GPT's, the reviewer David accepted (§4), because it answers
+the package David sent it. It is a review. It is not an acknowledgement by any role and not David's
+sign-off.
+
+**What it checked, in its own terms:** the seven contract files, their hashes against the manifest, the
+complete change since the reviewed commit, the decision-record sections it was pointed to, and the heap
+argument. **What it did not:** the CI runs, the implementation's source, the allocator's behaviour and
+the formal proofs "were read as referenced evidence, not independently reproduced". This record must
+not be cited as a fresh run of the build matrix or of any test.
+
+| Finding | The review's disposition |
+|---|---|
+| R1 All seven contracts are still candidates | Open correctly, until they are acknowledged |
+| R2 Producer and consumer acknowledgements | Open correctly. No agent may presume or supply them |
+| R3 Ledger | Resolved |
+| R4 Candidate baseline | Resolved: train 6, kept distinct from the split run's evidence |
+| R5 Reviewer eligibility | Resolved procedurally; the lack of organisational independence is disclosed |
+| R6 Freeze conditions and I03's corrections | Resolved |
+
+It found no unauthorised change of substance in the contracts, and asks for no further decision on
+G1-C14 or G1-C15. What it asks to be kept:
+
+| Point | Disposition | Where |
+|---|---|---|
+| `unmark()` must still be removed; its presence in the candidate compiler is no acceptance of it | Kept as an obligation (G1-C14) | #1470, not merged |
+| The heap bound is accepted as a formulation. Three things are still to be shown about the native runtime: that `L`, `B` and `s` are exactly the allocator's blocks; the 4,096-byte coalescing rule through collection and allocation; and that alignment, reservation and the allocator's boundaries support the last step | G2 obligations, blocking the G2 gate. I04 §4.5 keeps its sentence that no native program may be described as having a heap guarantee until then | `G2-ACCEPTANCE-MATRIX.md` B6 |
+| The other G2 obligations stay visible and out of G1: snapshot, certificate validator, #871, decoder and vectors, launcher descriptors, budget and map bindings | Kept (§6, "Not conditions of freezing") | `G2-ACCEPTANCE-MATRIX.md` section 4 |
+| The fixed-address emitter stays out of default and release use | Kept (§6; G1-C6) | I06 Annex E.1.2 |
+| Order of freezing: I02, I04, I01, I03, I05, I06, I07 | Agrees with §6 | `G1-CONTRACT-MANIFEST.md` |
+
+**Position after it.** For every interface, general conditions 1 and 2 of §6 are met. Condition 3, the
+acknowledgements, is David's and is open. No contract file changed after the review, so the hashes it
+checked are the ones to freeze.
 
 ## 6. Conditions before freezing
 
