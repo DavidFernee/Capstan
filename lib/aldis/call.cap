@@ -1,0 +1,392 @@
+// Aldis P8: a call between two people (research/aldis/drafts/p02-p08-device-linking-and-calls.md).
+//
+//   caller                                       callee
+//   aldis_call_place  -> placed call, Offer
+//                                   Offer ---->  aldis_call_ring   -> ringing call (nothing else yet)
+//                                                the user taps Accept:
+//                                   <--- Accept  aldis_call_accept -> call, Accept
+//   aldis_call_answered -> call
+//   aldis_call_connected                         aldis_call_connected       the media path is up
+//   aldis_call_send_audio, _video  <---------->  aldis_call_receive
+//   aldis_call_hang_up     ------ End ------->   aldis_call_ended           either way round
+//
+// Offer, Accept and End are plaintexts of the conversation's P5 messages, never sent any other
+// way: P5 says who sent them, keeps them secret and accepts each once. The media frames go
+// through relays, sealed end to end.
+//
+// What a program cannot write, because each stage of a call is its own type that only this file
+// makes:
+//   - media before the user accepts: a ringing call has no keys, and no function that takes
+//     media takes a ringing call (P8.1, P8.2);
+//   - a call the network answered: only aldis_call_accept turns a ringing call into a call;
+//   - video with the camera off: aldis_call_send_video refuses until aldis_call_camera (P8.8);
+//   - a frame sent under a nonce used before: Seachest numbers the frames.
+//
+// The state of each call is a code of call_state.cap, and changes only through call_next, whose
+// machine code is proved to do what the model does (docs/architecture/ALDIS-CALL-E2E.md).
+//
+// Keys, fresh for each call and erased when it ends (P8.6):
+//   dh  = DH(caller's call key, callee's call key)       ECDH P-384
+//   ss  = ML-KEM-1024 to the caller's call key
+//   xk  = the conversation's export key (ratchet.cap)
+//   caller's media key, callee's media key
+//       = HKDF-SHA384(0^48, dh || ss || xk, "Aldis-v1-P8-call" || SHA-384(Offer || Accept))
+
+const string ALDIS_LABEL_P8 = "Aldis-v1-P8";
+const string ALDIS_LABEL_P8_DH = "Aldis-v1-P8-DH";
+const string ALDIS_LABEL_P8_KEM = "Aldis-v1-P8-KEM";
+const string ALDIS_LABEL_P8_CALL = "Aldis-v1-P8-call";
+const string ALDIS_LABEL_P8_MEDIA = "Aldis-v1-P8-media";
+const int ALDIS_CALL_ID_LEN = 16;
+const int ALDIS_MEDIA_AUDIO = 1;
+const int ALDIS_MEDIA_VIDEO = 2;
+
+// The caller's side until the answer comes.
+export opaque struct AldisPlacedCall {
+    SeachestModule m;
+    SeachestSession secrets;
+    AldisSecret export_key;
+    List<Tainted int> id;
+    SeachestKemKey dh;
+    SeachestKemKey kem;
+    List<Tainted int> offer;
+    bool waiting;
+}
+
+// The callee's side until the user decides. It holds what the Offer said and no key.
+export opaque struct AldisRingingCall {
+    SeachestModule m;
+    SeachestSession secrets;
+    AldisSecret export_key;
+    List<Tainted int> id;
+    List<Tainted int> peer_dh;
+    List<Tainted int> peer_ek;
+    List<Tainted int> offer;
+    int state;
+}
+
+// A call both people have agreed to.
+export opaque struct AldisCall {
+    SeachestModule m;
+    List<Tainted int> id;
+    SeachestFrameSender sender;
+    SeachestFrameReceiver receiver;
+    int state;
+    bool camera;
+}
+
+export enum AldisPlaceResult { Ok(AldisPlacedCall call, List<Tainted int> offer), Error(string reason) }
+export enum AldisRingResult { Ok(AldisRingingCall call), Error(string reason) }
+export enum AldisCallAcceptResult { Ok(AldisCall call, List<Tainted int> accept), Error(string reason) }
+export enum AldisAnsweredResult { Ok(AldisCall call), Error(string reason) }
+export enum AldisMediaResult { Ok(Tainted bool video, List<Tainted int> media), Error(string reason) }
+
+// --- The caller ----------------------------------------------------------------------------------
+
+// Start a call in the conversation s: fresh keys and a random call id. Send the Offer with
+// aldis_encrypt.
+export AldisPlaceResult aldis_call_place(SeachestModule m, AldisSession s) {
+    if (s.spent) { return AldisPlaceResult.Error("P8: this session has been replaced by a newer one"); }
+    if (let xk = s.export_key) {
+        List<Tainted int> id = new List<Tainted int>();
+        match (seachest_random(m, ALDIS_CALL_ID_LEN)) {
+            case Ok(bytes, _a) { id = bytes; }
+            case Error(why) { return AldisPlaceResult.Error("P8: no call id: " + why); }
+        }
+        match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
+            case Ok(dh, _a) {
+                match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
+                    case Ok(kem, _b) {
+                        List<Tainted int> body = aldis_call_body(id);
+                        aldis_put(body, aldis_enc(ALDIS_TAG_CALL_DH, seachest_kem_public_key(dh)));
+                        aldis_put(body, aldis_enc(ALDIS_TAG_CALL_EK, seachest_kem_public_key(kem)));
+                        List<Tainted int> offer = aldis_enc(ALDIS_TAG_CALL_OFFER, body);
+                        return AldisPlaceResult.Ok(new AldisPlacedCall{m: m, secrets: s.secrets, export_key: xk, id: id, dh: dh, kem: kem, offer: aldis_copy(offer), waiting: true}, offer);
+                    }
+                    case Error(why) {
+                        seachest_kem_key_zeroise(dh);
+                        return AldisPlaceResult.Error("P8: ML-KEM key generation refused: " + why);
+                    }
+                }
+            }
+            case Error(why) { return AldisPlaceResult.Error("P8: P-384 key generation refused: " + why); }
+        }
+    }
+    return AldisPlaceResult.Error("P8: the conversation has no export key");
+}
+
+// The callee's Accept, from the same conversation. One that is malformed or for another call
+// changes nothing. One for this call that does not lead to keys ends it.
+export AldisAnsweredResult aldis_call_answered(AldisPlacedCall call, List<Tainted int> accept) {
+    if (!call.waiting) { return AldisAnsweredResult.Error("P8: this call is not waiting for an answer"); }
+    AldisReader r = aldis_reader(aldis_call_open_body(accept, ALDIS_TAG_CALL_ACCEPT));
+    List<Tainted int> id = aldis_call_take_id(r);
+    List<Tainted int> peer_dh = aldis_take_key(r, ALDIS_TAG_CALL_DH);
+    List<Tainted int> ct = aldis_take_key(r, ALDIS_TAG_CALL_CT);
+    if (!aldis_done(r)) { return AldisAnsweredResult.Error("P8: malformed Accept"); }
+    if (!aldis_same(id, call.id)) { return AldisAnsweredResult.Error("P8: the Accept is for another call"); }
+    AldisWork w = aldis_work(call.m, call.secrets);
+    AldisAnsweredResult out = aldis_call_answered_with(w, call, accept, peer_dh, ct);
+    aldis_abandon(w, new List<AldisSecret>());
+    aldis_call_forget(call);
+    return out;
+}
+
+private AldisAnsweredResult aldis_call_answered_with(AldisWork w, AldisPlacedCall call, List<Tainted int> accept, List<Tainted int> peer_dh, List<Tainted int> ct) {
+    match (aldis_agree(w, call.dh, peer_dh, aldis_text(ALDIS_LABEL_P8_DH))) {
+        case Ok(dh) {
+            match (seachest_kem_decapsulate_secret(w.session, call.kem, ct, aldis_text(ALDIS_LABEL_P8_KEM), ALDIS_SS_LEN)) {
+                case Ok(ss, _a) {
+                    match (aldis_call_media_keys(w, dh, aldis_own(w, ss), call.export_key, call.offer, accept)) {
+                        case Ok(keys) { return aldis_call_begin(w, call.id, keys[0], keys[1]); }
+                        case Error(why) { return AldisAnsweredResult.Error(why); }
+                    }
+                }
+                case Error(why) { return AldisAnsweredResult.Error("P8: ML-KEM decapsulation refused: " + why); }
+            }
+        }
+        case Error(why) { return AldisAnsweredResult.Error("P8: " + why); }
+    }
+}
+
+// The caller gives up before an answer: the End to send.
+export List<Tainted int> aldis_call_cancel(AldisPlacedCall call) {
+    aldis_call_forget(call);
+    return aldis_call_end(call.id);
+}
+
+// The callee's End while the caller waits: true if it was for this call, which is then over.
+export bool aldis_call_declined(AldisPlacedCall call, List<Tainted int> end) {
+    if (!call.waiting || !aldis_call_end_for(end, call.id)) { return false; }
+    aldis_call_forget(call);
+    return true;
+}
+
+private void aldis_call_forget(AldisPlacedCall call) {
+    seachest_kem_key_zeroise(call.dh);
+    seachest_kem_key_zeroise(call.kem);
+    call.waiting = false;
+}
+
+// --- The callee ----------------------------------------------------------------------------------
+
+// An Offer has arrived in the conversation s: ring. Its form is checked, and nothing else happens
+// until the user answers: no key is made, no connection opened, no media taken.
+export AldisRingResult aldis_call_ring(SeachestModule m, AldisSession s, List<Tainted int> offer) {
+    if (s.spent) { return AldisRingResult.Error("P8: this session has been replaced by a newer one"); }
+    AldisReader r = aldis_reader(aldis_call_open_body(offer, ALDIS_TAG_CALL_OFFER));
+    List<Tainted int> id = aldis_call_take_id(r);
+    List<Tainted int> peer_dh = aldis_take_key(r, ALDIS_TAG_CALL_DH);
+    List<Tainted int> peer_ek = aldis_take_key(r, ALDIS_TAG_CALL_EK);
+    if (!aldis_done(r)) { return AldisRingResult.Error("P8: malformed Offer"); }
+    if (let xk = s.export_key) {
+        return AldisRingResult.Ok(new AldisRingingCall{m: m, secrets: s.secrets, export_key: xk, id: id, peer_dh: peer_dh, peer_ek: peer_ek, offer: aldis_copy(offer), state: call_next(CALL_IDLE, CALL_EV_OFFER)});
+    }
+    return AldisRingResult.Error("P8: the conversation has no export key");
+}
+
+// The user tapped Accept: the only way from a ringing call to a call. Send the Accept with
+// aldis_encrypt. If the Offer's keys turn out to be invalid the call ends.
+export AldisCallAcceptResult aldis_call_accept(AldisRingingCall call) {
+    if (call.state != CALL_RINGING) { return AldisCallAcceptResult.Error("P8: this call is not ringing"); }
+    call.state = call_next(call.state, CALL_EV_USER_ACCEPT);
+    AldisWork w = aldis_work(call.m, call.secrets);
+    AldisCallAcceptResult out = aldis_call_accept_with(w, call);
+    aldis_abandon(w, new List<AldisSecret>());
+    call.state = call_next(call.state, CALL_EV_HANGUP);     // the ringing call is used up either way
+    return out;
+}
+
+private AldisCallAcceptResult aldis_call_accept_with(AldisWork w, AldisRingingCall call) {
+    match (seachest_kem_key_generate(w.m, SEACHEST_ECDH_P384)) {
+        case Ok(own, _a) {
+            w.made_keys.push(own);
+            match (aldis_agree(w, own, call.peer_dh, aldis_text(ALDIS_LABEL_P8_DH))) {
+                case Ok(dh) {
+                    match (seachest_kem_encapsulate_secret(w.session, SEACHEST_MLKEM_1024, call.peer_ek, aldis_text(ALDIS_LABEL_P8_KEM), ALDIS_SS_LEN)) {
+                        case Ok(ct, ss, _b) {
+                            AldisSecret shared = aldis_own(w, ss);
+                            List<Tainted int> body = aldis_call_body(call.id);
+                            aldis_put(body, aldis_enc(ALDIS_TAG_CALL_DH, seachest_kem_public_key(own)));
+                            aldis_put(body, aldis_enc(ALDIS_TAG_CALL_CT, ct));
+                            List<Tainted int> accept = aldis_enc(ALDIS_TAG_CALL_ACCEPT, body);
+                            match (aldis_call_media_keys(w, dh, shared, call.export_key, call.offer, accept)) {
+                                case Ok(keys) {
+                                    match (aldis_call_begin(w, call.id, keys[1], keys[0])) {
+                                        case Ok(begun) { return AldisCallAcceptResult.Ok(begun, accept); }
+                                        case Error(why) { return AldisCallAcceptResult.Error(why); }
+                                    }
+                                }
+                                case Error(why) { return AldisCallAcceptResult.Error(why); }
+                            }
+                        }
+                        case Error(why) { return AldisCallAcceptResult.Error("P8: ML-KEM encapsulation refused: " + why); }
+                    }
+                }
+                case Error(why) { return AldisCallAcceptResult.Error("P8: " + why); }
+            }
+        }
+        case Error(why) { return AldisCallAcceptResult.Error("P8: P-384 key generation refused: " + why); }
+    }
+}
+
+// The user tapped Decline: the End to send.
+export List<Tainted int> aldis_call_decline(AldisRingingCall call) {
+    call.state = call_next(call.state, CALL_EV_USER_DECLINE);
+    return aldis_call_end(call.id);
+}
+
+// Nobody answered in time.
+export void aldis_call_timeout(AldisRingingCall call) {
+    call.state = call_next(call.state, CALL_EV_TIMEOUT);
+}
+
+// The caller's End while the phone rings: true if it was for this call, which then stops ringing
+// as if it had timed out.
+export bool aldis_call_cancelled(AldisRingingCall call, List<Tainted int> end) {
+    if (call.state != CALL_RINGING || !aldis_call_end_for(end, call.id)) { return false; }
+    aldis_call_timeout(call);
+    return true;
+}
+
+export bool aldis_call_is_ringing(AldisRingingCall call) { return call.state == CALL_RINGING; }
+
+// --- The call ------------------------------------------------------------------------------------
+
+// The media path through the relay is up: media may be sent. False if the call is over.
+export bool aldis_call_connected(AldisCall call) {
+    call.state = call_next(call.state, CALL_EV_MEDIA_UP);
+    return call_media_allowed(call.state) == 1;
+}
+
+// The user turned the camera on or off, in this call. Every call starts with it off.
+export void aldis_call_camera(AldisCall call, bool on) { call.camera = on; }
+
+// Seal one piece of audio or video for the relay. The frame's kind, in its first byte, is
+// authenticated with it.
+export AldisBytes aldis_call_send_audio(AldisCall call, List<Tainted int> media) {
+    return aldis_call_send(call, ALDIS_MEDIA_AUDIO, media);
+}
+
+export AldisBytes aldis_call_send_video(AldisCall call, List<Tainted int> media) {
+    if (!call.camera) { return AldisBytes.Error("P8: the camera is off in this call"); }
+    return aldis_call_send(call, ALDIS_MEDIA_VIDEO, media);
+}
+
+private AldisBytes aldis_call_send(AldisCall call, int kind, List<Tainted int> media) {
+    if (call_media_allowed(call.state) != 1) { return AldisBytes.Error("P8: no media may be sent now"); }
+    match (seachest_frame_seal(call.m, call.sender, aldis_call_metadata(kind), media)) {
+        case Ok(frame, _a) {
+            List<Tainted int> out = new List<Tainted int>();
+            out.push(kind);
+            aldis_put(out, frame);
+            return AldisBytes.Ok(out);
+        }
+        case Error(why) { return AldisBytes.Error("P8: " + why); }
+    }
+}
+
+// Open one frame from the relay. Lost, late and reordered frames are ordinary; a frame that was
+// changed, repeated or never the peer's is refused and changes nothing.
+export AldisMediaResult aldis_call_receive(AldisCall call, List<Tainted int> packet) {
+    if (call_connect_allowed(call.state) != 1) { return AldisMediaResult.Error("P8: this call is over"); }
+    if (packet.len() < 1 || (packet[0] != ALDIS_MEDIA_AUDIO && packet[0] != ALDIS_MEDIA_VIDEO)) { return AldisMediaResult.Error("P8: malformed frame"); }
+    match (seachest_frame_open(call.m, call.receiver, aldis_call_metadata(packet[0]), aldis_slice(packet, 1, packet.len()))) {
+        case Ok(media, _a) { return AldisMediaResult.Ok(packet[0] == ALDIS_MEDIA_VIDEO, media); }
+        case Error(why) { return AldisMediaResult.Error("P8: " + why); }
+    }
+}
+
+// This user hung up: every key of the call is erased. The End to send.
+export List<Tainted int> aldis_call_hang_up(AldisCall call) {
+    aldis_call_stop(call);
+    return aldis_call_end(call.id);
+}
+
+// The peer's End: true if it was for this call, which is then over.
+export bool aldis_call_ended(AldisCall call, List<Tainted int> end) {
+    if (!aldis_call_end_for(end, call.id)) { return false; }
+    aldis_call_stop(call);
+    return true;
+}
+
+private void aldis_call_stop(AldisCall call) {
+    call.state = call_next(call.state, CALL_EV_HANGUP);
+    call.camera = false;
+    seachest_frame_sender_zeroise(call.sender);
+    seachest_frame_receiver_zeroise(call.receiver);
+}
+
+// --- Inside ---------------------------------------------------------------------------------------
+
+export AldisSecrets aldis_call_media_keys(AldisWork w, AldisSecret dh, AldisSecret ss, AldisSecret xk, List<Tainted int> offer, List<Tainted int> accept) {
+    match (aldis_sha384(w.m, aldis_concat(offer, accept))) {
+        case Ok(th) {
+            List<SeachestSecret> ikm = new List<SeachestSecret>();
+            ikm.push(dh.secret);
+            ikm.push(ss.secret);
+            ikm.push(xk.secret);
+            List<SeachestPart> parts = new List<SeachestPart>();
+            parts.push(new SeachestPart{usage: SeachestUsage.Media, length: ALDIS_SK_LEN});
+            parts.push(new SeachestPart{usage: SeachestUsage.Media, length: ALDIS_SK_LEN});
+            return aldis_hkdf384(w, ikm, none, aldis_concat(aldis_text(ALDIS_LABEL_P8_CALL), th), parts);
+        }
+        case Error(why) { return AldisSecrets.Error("P8: " + why); }
+    }
+}
+
+// The call that sends under one media key and receives under the other. The user has accepted
+// (or placed) it, so its state is what call_next gives for that.
+private AldisAnsweredResult aldis_call_begin(AldisWork w, List<Tainted int> id, AldisSecret sending, AldisSecret receiving) {
+    match (seachest_frame_sender(w.m, sending.secret)) {
+        case Ok(sender, _a) {
+            match (seachest_frame_receiver(w.m, receiving.secret)) {
+                case Ok(receiver, _b) {
+                    int state = call_next(call_next(CALL_IDLE, CALL_EV_OFFER), CALL_EV_USER_ACCEPT);
+                    return AldisAnsweredResult.Ok(new AldisCall{m: w.m, id: id, sender: sender, receiver: receiver, state: state, camera: false});
+                }
+                case Error(why) {
+                    seachest_frame_sender_zeroise(sender);
+                    return AldisAnsweredResult.Error("P8: " + why);
+                }
+            }
+        }
+        case Error(why) { return AldisAnsweredResult.Error("P8: " + why); }
+    }
+}
+
+export List<Tainted int> aldis_call_metadata(Tainted int kind) {
+    List<Tainted int> out = aldis_enc_label(ALDIS_LABEL_P8_MEDIA);
+    out.push(kind);
+    return out;
+}
+
+// Every signalling message is enc(its tag, enc(label) || enc(call id) || ...).
+private List<Tainted int> aldis_call_body(List<Tainted int> id) {
+    List<Tainted int> body = aldis_enc_label(ALDIS_LABEL_P8);
+    aldis_put(body, aldis_enc(ALDIS_TAG_CALL_ID, id));
+    return body;
+}
+
+// The body of a signalling message with this tag, or an empty list, which no reader accepts.
+private List<Tainted int> aldis_call_open_body(List<Tainted int> message, int tag) {
+    AldisReader r = aldis_reader(message);
+    List<Tainted int> body = aldis_take(r, tag, 1, ALDIS_MAX_FIELD);
+    if (!aldis_done(r)) { return new List<Tainted int>(); }
+    return body;
+}
+
+private List<Tainted int> aldis_call_take_id(AldisReader r) {
+    aldis_take_label(r, ALDIS_LABEL_P8);
+    return aldis_take(r, ALDIS_TAG_CALL_ID, ALDIS_CALL_ID_LEN, ALDIS_CALL_ID_LEN);
+}
+
+private List<Tainted int> aldis_call_end(List<Tainted int> id) {
+    return aldis_enc(ALDIS_TAG_CALL_END, aldis_call_body(id));
+}
+
+private Tainted bool aldis_call_end_for(List<Tainted int> end, List<Tainted int> id) {
+    AldisReader r = aldis_reader(aldis_call_open_body(end, ALDIS_TAG_CALL_END));
+    List<Tainted int> named = aldis_call_take_id(r);
+    return aldis_done(r) && aldis_same(named, id);
+}
