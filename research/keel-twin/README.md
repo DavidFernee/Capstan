@@ -64,6 +64,7 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `render/decals` | Roundels, letters and stencils on a painted skin, sharper than the paint drawings and never back to front |
 | `render/floods` | Floodlights: banks that light a field evenly, and how bright the sky is after sunset |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
+| `water/sea` `long_swell()`, `yard/heavy` | Rough weather: a long swell of a given height, the way a ship lies on it (heave, pitch, roll), crests that break, spray off both bows, rain that hides the horizon and wets her. `SeaWeather` in `Eye.day` holds it; `fair_weather()` is none of it. The ride is a likeness for pictures, not a reckoning of any real ship's motion |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
 **A new ship** needs one entry in `navy/fleet.cap` (published figures, each with its source) and one in `navy/ships.cap`: about 1,500 to 3,500 characters a class. HMAS *Castlemaine* in #1219, modelled by hand and in more detail, took 16,763. The hull that is drawn is the hull that is calculated.
@@ -580,6 +581,12 @@ A synthetic ship sends a report every ten minutes for 180 days. Some are lost, l
 It reads about two points low, because the hull is already fouling in the week taken as its baseline. That is inside the stated doubt but it is a bias. The first version was worse: 4.5 points low and sure of itself, with the truth inside its band on 4 days in 174.
 
 ## Pictures
+
+![An Anzac class frigate in a rough sea](images/anzac-rough.jpg)
+
+![All nine classes in a rough sea](images/navy-rough.jpg)
+
+![Rain](images/anzac-rain.jpg)
 
 ![An Anzac class frigate, before and after](images/anzac-before-after.jpg)
 

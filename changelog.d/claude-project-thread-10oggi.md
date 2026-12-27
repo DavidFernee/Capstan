@@ -8,3 +8,5 @@
   and draught marks. A ship's side may fold, openings in it have depth, and painted steel shows plate lines, fine rust and salt. `photo` stands
   farther off and higher with a longer lens, as published photographs are taken; the renderer can keep waves standing to 14 km, choose
   wave faces by how squarely they are seen, harden its tones and make the horizon bluer, all off unless a program asks.
+  Rough weather is new: `long_swell()` in `water/sea` gives long waves, `yard/heavy` lays a ship on them and throws
+  spray off her bows, crests break, and rain hides the horizon and wets her decks; `photo` views 5 to 7 show it. Crew tables up to 48 MB are read, as the newest people need.
