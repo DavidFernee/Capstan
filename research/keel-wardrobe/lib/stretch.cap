@@ -16,7 +16,7 @@ export const int STRETCH_KNIT=62;                 // how lib/stretch_look knows 
 export int stretch_paint(StretchCloth k){match(k){case CottonJersey {return 62;}case Nylon {return 63;}case Ribbed {return 64;}case Satin {return 65;}}}
 export Fabric stretch_fabric(StretchCloth k){match(k){case CottonJersey {return jersey().weighing(210);}case Nylon {return power_knit();}case Ribbed {return jersey().weighing(240);}case Satin {return swim_knit();}}}
 export Underwear stretch_of(Underwear w,StretchCloth k){return w.in_cloth(stretch_fabric(k),stretch_paint(k));}
-Underwear stretch_(string name,Holds? h,Covers? c,StretchCloth k){return stretch_of(under_(name,power_knit(),220,h,c),k);}
+Underwear stretch_(string name,Holds? h,Covers? c,StretchCloth k){return stretch_of(worn_under_(name,power_knit(),220,h,c),k);}
 export Underwear leotard(LeotardKind k){match(k){
     case Camisole {return stretch_("camisole leotard",bra_cut_(46,92,8,-28,0,13,BackKind.Straight,980),brief_cut_(0,62,60,0),StretchCloth.Nylon);}
     case Tank {return stretch_("tank leotard",bra_cut_(58,104,14,10,0,38,BackKind.Straight,980),brief_cut_(0,55,40,0),StretchCloth.CottonJersey);}
@@ -63,8 +63,10 @@ export Glade beneath_all(List<Carved> on){Carved c=carved();int part=c.part(OF_C
 // The finished garment. kit: its colours, from Paints.kit, with `cloth` from stretch_paint; f: the body it is on; beneath: what is worn under it; most_: in about so many corners, for a film or a live page, or 0 for all
 // there are: 9000 for a leotard and 14000 for tights still look like cloth across a room.
 // Lifts corners along their own slope until they lie `clear` over what is beneath, looked for within `reach` to either side; and their neighbours with them.
-void raised_(List<int> pos,List<int> nor,List<int> tri,int n,Glade g,int clear,int reach){List<int> up=new List<int>(n,0);for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*reach)>>20),pos[i*3+1]-((y*reach)>>20),pos[i*3+2]-((z*reach)>>20),x,y,z,reach*2);if(g.hit>=0){up[i]=m_max(g.at_+clear-reach,0);}}
+void raised_(List<int> pos,List<int> nor,List<int> tri,int n,Glade g,int clear,int reach,int even){List<int> up=new List<int>(n,0);for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*reach)>>20),pos[i*3+1]-((y*reach)>>20),pos[i*3+2]-((z*reach)>>20),x,y,z,reach*2);if(found_beneath(g,x,y,z)){up[i]=m_max(g.at_+clear-reach,0);}}
     List<int> most_up=up;for(int ring=0;ring<4;ring+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){next.push(most_up[i]);}for(int t=0;t<tri.len();t+=3){int m=m_max(most_up[tri[t]],m_max(most_up[tri[t+1]],most_up[tri[t+2]]));if(ring>1){m=m*3/4;}for(int e=0;e<3;e+=1){next[tri[t+e]]=m_max(next[tri[t+e]],m);}}most_up=next;}
+    // The rise is then evened out, or a band beneath would show as a row of ripples.
+    for(int pass=0;pass<even;pass+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];sum[i]=sum[i]+most_up[j];sum[j]=sum[j]+most_up[i];many[i]=many[i]+1;many[j]=many[j]+1;}for(int i=0;i<n;i+=1){if(many[i]>0){most_up[i]=(most_up[i]+sum[i]/many[i])/2;}}}
     for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*most_up[i]/16384;}}}
 export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? beneath,int most_){Carved a=s.sewn(kit,false,f,beneath,most_>0);int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=s.fit;At_ p=r.pelvis;
     // Only its own surface: the thin roll the tailor puts round every edge is left out, for a hem takes its place.
@@ -84,15 +86,15 @@ export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? b
         List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];if(drawn_[i]){many[i]=many[i]+1;for(int k=0;k<3;k+=1){sum[i*3+k]=sum[i*3+k]+pos[j*3+k];}}if(drawn_[j]){many[j]=many[j]+1;for(int k=0;k<3;k+=1){sum[j*3+k]=sum[j*3+k]+pos[i*3+k];}}}
         for(int i=0;i<n;i+=1){if(drawn_[i]&&many[i]>0){for(int k=0;k<3;k+=1){pos[i*3+k]=(pos[i*3+k]+sum[i*3+k]/many[i])/2;}}}}
     // Beside the armpit it draws in to the body again, however the arms are held: elastic does that, and nothing else holds that corner down.
-    if(let h=w.top){if(h.sleeve==0){for(int i=0;i<n;i+=1){int side=m_clamp((m_abs(flat[i*3]-p.o.x)/per-85)*1024/35,0,1024);if(side==0||flat[i*3+1]<r.chest.o.y-60*per){continue;}for(int k=0;k<5;k+=1){f.feel(pos[i*3],pos[i*3+1],pos[i*3+2]);int over=f.d-SNUG;if(over<=0){break;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int go=m_min(over,12*PER_MM)*side/1024;pos[i*3]=pos[i*3]-f.gx*go/l;pos[i*3+1]=pos[i*3+1]-f.gy*go/l;pos[i*3+2]=pos[i*3+2]-f.gz*go/l;}}}}
+    if(let h=w.top){if(h.sleeve==0){for(int i=0;i<n;i+=1){int side=m_clamp((m_abs(flat[i*3]-p.o.x)/per-85)*1024/35,0,1024);if(side==0||flat[i*3+1]<r.chest.o.y-60*per){continue;}for(int k=0;k<5;k+=1){f.feel(pos[i*3],pos[i*3+1],pos[i*3+2]);int over=f.d-SNUG-m_max(s.off-70,0);if(over<=0){break;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int go=m_min(over,12*PER_MM)*side/1024;pos[i*3]=pos[i*3]-f.gx*go/l;pos[i*3+1]=pos[i*3+1]-f.gy*go/l;pos[i*3+2]=pos[i*3+2]-f.gz*go/l;}}}}
     // Two layers at a hem, and its cloth a layer off the skin besides: the edge stands clear, and the hem ends in a step a millimetre wide.
     List<int> nor=slopes_(pos,tri);for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int out=0;if(in_[i]<deep+PER_MM){out=LAYER*m_clamp(deep+PER_MM-in_[i],0,PER_MM)/PER_MM;}if(in_[i]<PER_MM){out-=(PER_MM-in_[i])*8/PER_MM;}for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*out/16384;}}
     nor=slopes_(pos,tri);
     // It lies over whatever is worn beneath, a waistband with its two layers too, half a millimetre clear.
     // Its neighbours are raised with a corner, or the edge of a waistband beneath would come through between two of them.
     // A light one goes further clear: between its few corners it runs straight, and what is beneath would show through as a row of dents.
-    int clear_by=LAYER*3/4;if(most_>0){clear_by=LAYER*5/2;}
-    if(let g=beneath){raised_(pos,nor,tri,n,g,clear_by,UNDER);nor=slopes_(pos,tri);}
+    int clear_by=LAYER*3/4;int even=0;if(most_>0){clear_by=LAYER*5/2;even=24;}
+    if(let g=beneath){raised_(pos,nor,tri,n,g,clear_by,UNDER,even);nor=slopes_(pos,tri);}
     // The pieces, each with a place on it for every corner. What crosses the line behind, where a piece's two sides meet, goes on past it.
     int fork=95*per;bool legs=false;bool sleeves=false;if(let c=w.low){legs=c.down>0;}if(let h=w.top){sleeves=h.sleeve>0;}Piecing_ q=new Piecing_{r:r,p:p,per:per,fork:fork,sx:b.shoulder*b.tall/2000*PER_MM,sleeves:sleeves,legs:legs};
     if(most_>0){List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int own_=q.which(p3(flat[i*3],flat[i*3+1],flat[i*3+2]))*2;if(in_[i]<deep){own_+=1;}kind.push(own_);}

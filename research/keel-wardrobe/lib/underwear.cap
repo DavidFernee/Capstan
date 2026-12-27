@@ -27,8 +27,8 @@ export struct Underwear { PlainGarment g;Holds? top;Covers? low;
 export Holds bra_cut_(int centre,int apex,int side,int behind,int band,int strap,BackKind back,int across){return new Holds{centre:centre,apex:apex,side:side,behind:behind,band:band,strap:strap,back:back,across:across,sleeve:0};}
 export Holds yoke_cut_(int centre,int behind,int band,int sleeve){Holds h=bra_cut_(centre,0,0,behind,band,0,BackKind.Straight,950);h.sleeve=sleeve;return h;}
 export Covers brief_cut_(int waist,int leg,int bowed,int down){return new Covers{waist:waist,leg:leg,bowed:bowed,down:down};}
-export Underwear under_(string name,Fabric f,int made,Holds? top,Covers? low){PlainGarment g=plain_garment(name,f,JERSEY_KNIT,a_top(3,0,0,0));g.made=made;return new Underwear{g:g,top:top,low:low};}
-Underwear bra_(string name,Fabric f,int made,Holds h){return under_(name,f,made,h,none);}
+export Underwear worn_under_(string name,Fabric f,int made,Holds? top,Covers? low){PlainGarment g=plain_garment(name,f,JERSEY_KNIT,a_top(3,0,0,0));g.made=made;return new Underwear{g:g,top:top,low:low};}
+Underwear bra_(string name,Fabric f,int made,Holds h){return worn_under_(name,f,made,h,none);}
 export Underwear bra(BraKind k){match(k){
     case Moulded {return bra_("moulded bra",microfibre(),900,bra_cut_(28,83,12,0,22,14,BackKind.Straight,550));}
     case FullCup {return bra_("full cup bra",microfibre(),900,bra_cut_(50,95,15,5,26,20,BackKind.Straight,600));}
@@ -49,7 +49,7 @@ export Underwear bra(BraKind k){match(k){
     case Panelled {return bra_("panelled sports bra",power_knit(),800,bra_cut_(92,110,16,16,40,38,BackKind.Straight,800));}
     case LonglineSport {return bra_("longline sports bra",power_knit(),350,bra_cut_(74,108,14,0,80,24,BackKind.Racer,1000));}
     case CrossStrap {return bra_("cross-strap sports bra",power_knit(),400,bra_cut_(80,110,12,0,32,24,BackKind.Crossed,960));}}}
-Underwear brief_(string name,Fabric f,int made,Covers c){return under_(name,f,made,none,c);}
+Underwear brief_(string name,Fabric f,int made,Covers c){return worn_under_(name,f,made,none,c);}
 export Underwear briefs(BriefKind k){match(k){
     case Brief {return brief_("briefs",jersey(),350,brief_cut_(105,55,0,0));}
     case HighWaisted {return brief_("high-waisted briefs",jersey(),300,brief_cut_(170,45,0,0));}
@@ -58,7 +58,7 @@ export Underwear briefs(BriefKind k){match(k){
     case SportBrief {return brief_("sports briefs",power_knit(),250,brief_cut_(95,40,0,0));}
     case Trunks {return brief_("trunks",jersey(),350,brief_cut_(80,0,0,150));}
     case BoxerBriefs {return brief_("boxer briefs",jersey(),300,brief_cut_(85,0,0,240));}}}
-Underwear swim_(string name,int made,Holds? h,Covers? c){return under_(name,swim_knit(),made,h,c);}      // lined, so the seams and the lining nearly double the weight in front
+Underwear swim_(string name,int made,Holds? h,Covers? c){return worn_under_(name,swim_knit(),made,h,c);}      // lined, so the seams and the lining nearly double the weight in front
 export Underwear swimwear(SwimKind k){match(k){
     case Classic {return swim_("bikini top",600,bra_cut_(42,90,12,0,24,17,BackKind.Straight,950),none);}
     case Halter {return swim_("halter bikini top",600,bra_cut_(34,92,10,0,24,20,BackKind.Tied,950),none);}
@@ -130,7 +130,7 @@ struct UnderCut_ { At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int crease;i
         if(h.back==BackKind.Tied){int nape=up+(26+50)*32;int m=m_abs(y-nape)-half;      // the band behind the neck, and in front the strap up to it, which goes into the band however wide the neck is
             if(!behind){m=m_max(m,50*32-half*115/100-over);if(y<nape){int k=m_clamp((y-start)*1000/m_max(nape-start,1),0,1000);m=m_min(m,m_max(m_abs(over-(from+(50*32-from)*k/1000))-half*115/100,start-y));}}m=m_max(m,over-110*32);return m_min(v,m);}
         for(int i=0;i<2;i+=1){int s=1-2*i;int k=m_clamp((y-start)*1000/m_max(up-start,1),0,1000);int a=from;if(behind){a=from+8*32;if(h.back==BackKind.Racer){start=raised*32-40*32;k=m_clamp((y-raised*32)*1000/m_max(up-raised*32,1),0,1000);a=half*7/10;}if(h.back==BackKind.Crossed){a=-56*32;}}int mid=a+(over_at-a)*k/1000;int lean=m_abs(over_at-a)*1000/m_max(up-start,1);int w=half*(1000+m_min(lean*lean/2400,700))/1000;v=m_min(v,m_max(m_max(m_abs(x*s-mid)-w,start-y),y-(self.full+NECK_FROM)*32));}return v;}      // over the shoulder and no higher: on a broad neck a strap's inner edge ran on up to the ear
-    int brief(Covers c,P3 q,P3 on,bool whole){int per=self.per;int x=m_abs(q.x)*32/per;int y=q.y*32/per;int v=0;if(c.down>0){v=m_max(cut_at_(self.legs,on)*32/per,(-c.down-24)*32-y);}else{int front_=1000*m_clamp(q.z*32/per+30*32,0,60*32)/(60*32);int low=(self.leg(c,x/32,false)*front_+self.leg(c,x/32,true)*(1000-front_))*32/1000;v=m_max(m_min(low-y,x-34*32),(x/96-self.fork-8)*32-y);}if(!whole){v=m_max(v,y-c.waist*32);}return v;}
+    int brief(Covers c,P3 q,P3 on,bool whole){int per=self.per;int x=m_abs(q.x)*32/per;int y=q.y*32/per;int v=0;if(c.down>0){v=m_max(cut_at_(self.legs,on)*32/per,(-c.down-24)*32-y);}else{int front_=1000*m_clamp(q.z*32/per+30*32,0,60*32)/(60*32);int low=(self.leg(c,x/32,false)*front_+self.leg(c,x/32,true)*(1000-front_))*32/1000;v=m_max(m_min(low-y,x-34*32),(x/96-self.fork-18)*32-y);}if(!whole){v=m_max(v,y-c.waist*32);}return v;}
 }
 // The cutting follows a net 4 mm wide and leaves an edge ragged by a millimetre or so. Scissors do not: every edge is drawn smooth along itself, in and out again by turns so that no opening closes up.
 void trimmed_(Carved f){int n=f.pos.len()/3;List<int> tri=f.tri;Table_ seen=pairs_(tri.len()*2);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}
@@ -144,10 +144,13 @@ Sewn sewn_by_(Physique b,Rig r,Clay q,int lift,int cell,P3 lo,P3 hi,Underwear w,
     for(int i=0;i<n;i+=1){P3 on=p3(c.f.pos[i*3],c.f.pos[i*3+1],c.f.pos[i*3+2]);P3 l=r.pelvis.back(on);for(int k=0;k<3;k+=1){int v=on.x;int at_=l.x;if(k==1){v=on.y;at_=l.y;}if(k==2){v=on.z;at_=l.z;}o.x.push(v*PIN);o.old_.push(v*PIN);o.rest.push(at_*1750/b.tall);o.hang.push(0);}o.held.push(150);shares_(o,r,on);}      // held a little everywhere: it moves with the skin and does not ride up
     // A top without sleeves goes with the chest: shared with the arms, its edge at the armpit was lifted off the body by raised arms.
     if(let h=w.top){if(h.sleeve==0){for(int i=0;i<o.bone.len();i+=1){int k=o.bone[i];if(k>4&&(k-5)%6<2){o.bone[i]=2;}}}}
+    // Where the hips are broad a hanging forearm is nearer to them than their own bones are. Cloth cut from the trunk or a leg goes with those, below the ribs.
+    for(int i=0;i<n;i+=1){int tag=c.near[i];if((tag>=30&&tag<50)||c.f.pos[i*3+1]>r.chest.o.y){continue;}for(int k=0;k<3;k+=1){int at_=i*3+k;if(o.bone[at_]>4&&(o.bone[at_]-5)%6<2){o.bone[at_]=0;}}}
     Table_ over=pairs_(c.f.tri.len()*2);tri=c.f.tri;List<int> ba=new List<int>();List<int> bb=new List<int>();for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];int z=tri[t+(e+2)%3];int a=m_min(i,j);int d=m_max(i,j);int f=over.find(a,d);if(f<0){over.put(a,d,z);o.link(a,d,slack);}else{ba.push(f);bb.push(z);}}}
     o.threads=o.ea.len();for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){o.link(ba[i],bb[i],1000);}}return o;}
 // Cut in the fitting room. more: as in BraForm.
-export Sewn under_cut_(Underwear w,Physique b,int more){bool feet=false;if(let c=w.low){feet=c.down>=FOOTED;}Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*27,-96,2);apart.shin(s,a*15,-98,-2);}Rig r=rigged(b,apart);r.unshod=feet;Clay q=bra_clay_(b,r,more);if(feet){toes_bare_on(q,b,r);}int per=bra_per_(b);int sy=bra_high_(b);At_ t=r.chest;At_ p=r.pelvis;
+export Sewn under_cut_(Underwear w,Physique b,int more){bool feet=false;if(let c=w.low){feet=c.down>=FOOTED;}Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*27,-96,2);apart.shin(s,a*15,-98,-2);}if(let h=w.top){if(h.sleeve>0){for(int s=0;s<2;s+=1){int a=1-2*s;apart.upper_arm(s,a*82,-42,2);apart.forearm(s,a*80,-42,10);apart.hand(s,a*80,-42,10);}}}      // the forearms of somebody broad hang against the hips, and a sleeve would be cut in one piece with the trunk
+    Rig r=rigged(b,apart);r.unshod=feet;Clay q=bra_clay_(b,r,more);if(feet){toes_bare_on(q,b,r);}int per=bra_per_(b);int sy=bra_high_(b);At_ t=r.chest;At_ p=r.pelvis;
     UnderCut_ u=new UnderCut_{t:t,p:p,r:r,per:per,sy:sy,sx:b.shoulder*b.tall/2000*PER_MM,full:140,crease:200,at_:72,hip:150,fork:90,legs:new List<Edge_>(),arms:new List<Edge_>(),close:true};int sleeve=0;if(let h=w.top){sleeve=h.sleeve;}if(sleeve>0||feet){u.close=false;}      // feet stand further to the side than anything else without sleeves
     for(int i=0;i<2;i+=1){int round=(70+b.fat*14/1000+b.muscle*14/1000)*per;int s=1-2*i;if(sleeve>0){int in_=u.sx-16*per;if(sleeve*per>r.arm){u.arms.push(new Edge_{kind:3,f:r.fore[i],g:t,a:-m_min(sleeve*per-r.arm,r.forearm-6*per),b:in_,c:4,d:s,r:0});}else{u.arms.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-sleeve*per,b:in_,c:3,d:s,r:round+60*per});}continue;}u.arms.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:u.sx-34*per,c:3,d:1-2*i,r:round});}
     if(let h=w.top){if(b.woman){BustSize z=bust_on(b,r,q);u.full=z.full;u.crease=z.crease;

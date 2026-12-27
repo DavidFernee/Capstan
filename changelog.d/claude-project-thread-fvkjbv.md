@@ -13,3 +13,5 @@
   of which can be loaded by itself, with its cloth's weight, stretch, bending and grip, for physics programs. Hats,
   sunglasses and bags for the crowds. A team's kit is a list of these garments too, and the athletes' training clothes are
   cut the same way.
+- Racing suits and stinger suits on Keel's people are cut as real ones are: bonded edges, taped and stitched seams, side
+  panels, a racer back with a keyhole, a front zip and collar, and a film of water when wet.
