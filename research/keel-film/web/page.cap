@@ -1,0 +1,70 @@
+// Joins the film maker to its page. web/film.c calls these by name.
+export struct Page { FmFilm film; FmTold? told; FmWall wall; FmWall shapes; KeelSea sea; }
+export Page page_new() { return new Page{film: fm_told(taint("")).film(), told: none, wall: fm_wall(), shapes: fm_wall(), sea: fm_sea()}; }
+// 0 this text is a film, 1 it is a script or a prompt. Gives how many shots, or -1 if it is no film.
+export int page_make(Page p, int how, Tainted text) {
+    if (how == 0) {
+        if (let f = fm_film_from(text)) { p.film = f; p.told = none; return f.shot_count(); }
+        return -1;
+    }
+    FmTold t = fm_told(text);
+    p.told = t;
+    p.film = t.film();
+    return p.film.shot_count();
+}
+export bool page_change(Page p, int what, int i, int j, int which) {
+    if (what == 0) { return p.film.set_shot(i, j, which); }
+    if (what == 1) { return p.film.set_cast(i, j, which); }
+    if (what == 2) { return p.film.set_scene(i, j, which); }
+    if (what == 3) { return p.film.drop(i); }
+    return false;
+}
+export int page_ask(Page p, int what, int i, int j) {
+    FmFilm f = p.film;
+    if (what == 0) { return f.shot_count(); }
+    if (what == 1) { return f.cast_count(); }
+    if (what == 2) { return f.scene_count(); }
+    if (what == 3) { return f.long(); }
+    if (what == 4) { return f.at_time(i); }
+    if (what == 5) { return fm_shows(f, i); }
+    if (what >= 10 && what < 20 && i >= 0 && i < f.shot_count()) {
+        if (what == 10 && j >= 0 && j < FS_ALL) { return f.shot(i, j); }
+        if (what == 11) { return f.begins(i); }
+        if (what == 12) { return f.line_begins(i); }
+        if (what == 13) { return f.line_ends(i); }
+    }
+    if (what >= 20 && what < 30 && i >= 0 && i < f.cast_count()) {
+        if (what == 20 && j >= 0 && j < 3) { return f.member(i, j); }
+        if (what == 21) { return f.name_begins(i); }
+        if (what == 22) { return f.name_ends(i); }
+        if (what == 23) { return f.colour(i); }
+    }
+    if (what == 30 && i >= 0 && i < f.scene_count() && j >= 0 && j < 3) { return f.scene(i, j); }
+    if (what == 40 && i >= 0 && i < FL_LISTS) { return f.choices(i); }
+    if (let t = p.told) {
+        if (what == 50) { return t.words(); }
+        if (what == 54) { return t.left_out(); }
+        if (what > 50 && what < 54 && i >= 0 && i < t.words()) { if (what == 51) { return t.begins(i); } if (what == 52) { return t.ends(i); } return t.understood(i); }
+    }
+    return -1;
+}
+export string page_words(Page p, int what, int i) {
+    if (what == 0) { return p.film.text(); }
+    if (what == 1 && i >= 0 && i / 100 < FL_LISTS && i % 100 < p.film.choices(i / 100)) { return p.film.word(i / 100, i % 100); }
+    return "";
+}
+export int page_shapes(Page p, int scene) {
+    p.shapes = fm_wall();
+    fm_film_shapes(p.film, gf_within(scene, 0, p.film.scene_count() - 1), p.shapes);
+    return p.shapes.count();
+}
+export List<int> page_shape(Page p, int i) {
+    List<int> l = new List<int>();
+    l.push(p.shapes.key(i)); l.push(p.shapes.reach(i));
+    List<int> n = p.shapes.numbers(i);
+    for (int k = 0; k < n.len(); k += 1) { l.push(n[k]); }
+    return l;
+}
+export List<int> page_sky(Page p, int scene) { int s = gf_within(scene, 0, p.film.scene_count() - 1); return fm_sky(p.film.scene(s, 0), p.film.scene(s, 1), p.film.scene(s, 2)); }
+export List<int> page_picture(Page p, int ms) { fm_film_puts(p.film, ms, p.sea, p.wall); return p.wall.all(); }
+int main() { return 0; }

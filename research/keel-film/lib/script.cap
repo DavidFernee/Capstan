@@ -1,0 +1,380 @@
+// Keel film: script. A script, or a few plain sentences, turned into a film.
+//
+//     FmTold t = fm_told(text);
+//     t.film()   t.words()   t.understood(i)              // the film, and which words were known
+//
+// A script is written as screenwriters write them (the rules are Fountain's, taken loosely): a heading such as `EXT. LIGHTHOUSE - NIGHT - RAIN` begins a scene, a name alone
+// in capitals speaks the lines under it, `(worried)` says how, and all else is what happens. Without a heading it is taken for a prompt, and read in the same way.
+// This is a reader of words, not a language model: it knows the few hundred words below, and passes over the rest. A model writes a film itself, and film.cap reads that.
+export const int FM_TOLD = 6000;             // letters: what is longer is not read past here
+const int FT_SMALL = 0;
+const int FT_PLACE = 1;                      // 100 + which
+const int FT_LIGHT = 2;
+const int FT_WEATHER = 3;
+const int FT_KIND = 4;
+const int FT_WEARS = 5;
+const int FT_GARMENT = 6;
+const int FT_LANTERN = 7;
+const int FT_ACT = 8;
+const int FT_FEELS = 9;
+const int FT_SIZE = 10;
+const int FT_MOVE = 11;
+const int FT_CALLED = 12;
+const int FT_THEY = 13;                      // 1300 whoever it was, 1301 all of them
+const int FT_ANOTHER = 14;
+const int FT_AND = 15;
+const int FT_ENDS = 16;                      // the end of a sentence
+
+const string FT_SAID = "0 cut fade dissolve the of in on at to is it its that this which who a an my your our me i we you us will can could should please make makes made create film movie story scene shot about for from into over under up down out off then so very just all through across by if when how like good little new with as his her their him has have had there it's towards toward onto camera ext int day's while carrying holding carries holds wearing wears dressed near beside outside inside path where says say said asks tells but not no what isn't always is are be am was were do does did come comes somewhere anybody anyone everybody's back again still top bottom side front slowly quickly"
+    + "/100 lighthouse headland cliff cliffs sea ocean island beach coast shore harbour/101 meadow field fields park garden hill hills grass farm countryside/102 desert outback sand dunes canyon/103 snow snowy winter mountains mountain arctic forest woods"
+    + "/200 day daytime morning noon afternoon sunny daylight/201 sunset dusk evening dawn sunrise/202 night midnight dark moonlight moonlit/300 clear fine/301 rain rainy raining storm stormy wet snowing drizzle/302 fog foggy mist misty"
+    + "/400 wombat bear dog cat animal keeper/401 penguin bird duck/500 yellow gold/501 red scarlet/502 blue/503 green/504 orange/505 purple violet/506 pink/507 white/508 brown"
+    + "/600 raincoat coat jacket hat scarf beanie clothes boots/700 lantern lamp light torch"
+    + "/800 stand stands standing waits wait waiting stops stop stopping/801 walk walks walking arrives arrive enters enter wanders steps strolls trudges approaches/802 run runs running rushes hurries races/803 wave waves waving/804 jump jumps jumping hops leaps bounces/805 turn turns turning spins spin twirls/806 look looks looking watches watch searches stares gazes peers/807 nod nods nodding agrees/808 shake shakes refuses disagrees/809 point points pointing/810 dance dances dancing/811 laugh laughs laughing giggles chuckles/812 sleep sleeps sleeping snores asleep yawns/813 leave leaves leaving exits exit"
+    + "/900 calm calmly quiet quietly softly/901 happy happily glad cheerful smiles smiling smile excited joyful delighted grins proud relieved/902 worried worriedly nervous nervously afraid scared anxious frightened/903 sad sadly unhappy lonely cries crying lost sighs/904 surprised shocked amazed astonished gasps startled/905 angry angrily cross furious frowns grumpy annoyed/906 sleepy tired sleepily weary"
+    + "/1000 wide establishing/1001 medium/1002 close closeup close-up/1101 push zoom/1102 pull/1103 orbit circle circles/1104 pan pans"
+    + "/1200 called named/1300 he she they him them/1301 both everyone everybody together/1400 another second other/1500 and";
+
+export opaque struct FmTold {
+    FmFilm made;
+    List<int> from;                          // where each word is, and what it was taken for
+    List<int> to;
+    List<int> code;
+    bool headed;                             // it has a scene heading, so it is a script
+    List<string> word;
+    List<int> means;
+    // Where the reading is up to.
+    int scene; int size; int move; int who; int before; List<int> mood; int place; int light; int weather; int full;
+
+    FmFilm film() { return self.made; }
+    bool is_script() { return self.headed; }
+    int left_out() { return self.full; }
+    int words() { return self.code.len(); }
+    int begins(int i) { return self.from[i]; }
+    int ends(int i) { return self.to[i]; }
+    // 0 a word that is not known, 1 one that changes nothing, 2 one that counted
+    int understood(int i) { if (self.code[i] < 0) { return 0; } if (self.code[i] < 100) { return 1; } return 2; }
+}
+bool ft_letter(int c) { int k = c & 255; return (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || k == 39 || k >= 128; }
+bool ft_capital(int c) { return c >= 'A' && c <= 'Z'; }
+bool ft_blank(int c) { return c == ' ' || c == 9 || c == 13; }
+bool ft_capitals(Tainted t, int from, int to) {
+    bool some = false;
+    for (int i = from; i < to; i += 1) { int c = t.at(i); if (c >= 'a' && c <= 'z') { return false; } if (ft_capital(c)) { some = true; } }
+    return some;
+}
+
+export FmTold fm_told(Tainted text) {
+    FmTold t = new FmTold{made: fm_film(), from: new List<int>(), to: new List<int>(), code: new List<int>(), headed: false, word: new List<string>(), means: new List<int>(),
+        scene: -1, size: -1, move: -1, who: -1, before: -1, mood: new List<int>(FM_MOST_CAST, 0), place: 0, light: 0, weather: 0, full: 0};
+    List<string> rows = mk_cut(FT_SAID, '/');
+    for (int i = 0; i < rows.len(); i += 1) { List<string> row = mk_cut(rows[i], ' '); for (int j = 1; j < row.len(); j += 1) { t.word.push(row[j]); t.means.push(mk_number(row[0])); } }
+    int n = gf_least(text.len(), FM_TOLD);
+    int at_ = 0;
+    int speaker = -1; int feels = -1; int act = -1;
+    while (at_ < n) {
+        int from = at_;
+        while (at_ < n && text.at(at_) != 10) { at_ += 1; }
+        int to = at_;
+        at_ += 1;
+        while (from < to && ft_blank(text.at(from))) { from += 1; }
+        while (to > from && ft_blank(text.at(to - 1))) { to -= 1; }
+        if (from == to) { speaker = -1; continue; }
+        if (ft_heading(text, from, to)) { t.headed = true; speaker = -1; ft_scene(t, text, from, to); continue; }
+        if (speaker >= 0) {
+            if (text.at(from) == '(') { int first = t.code.len(); ft_words(t, text, from, to); for (int i = first; i < t.code.len(); i += 1) { int c = t.code[i]; if (c / 100 == FT_FEELS) { feels = c % 100; } if (c / 100 == FT_ACT) { act = c % 100; } } continue; }
+            // The next one may speak with no empty line between.
+            if (!(ft_one_word(text, from, to) && ft_capitals(text, from, to) && to - from <= FM_MOST_NAME && at_ < n && text.at(at_) != 10 && text.at(at_) != 13)) { ft_line(t, text, from, to, speaker, feels, act); act = -1; continue; }
+            speaker = -1;
+        }
+        if (ft_transition(text, from, to)) { continue; }
+        // A name alone in capitals, with something under it.
+        int name_to = from;
+        while (name_to < to && text.at(name_to) != '(') { name_to += 1; }
+        while (name_to > from && ft_blank(text.at(name_to - 1))) { name_to -= 1; }
+        if (at_ < n && text.at(at_) != 10 && text.at(at_) != 13 && name_to - from <= FM_MOST_NAME && name_to > from && ft_capitals(text, from, name_to) && text.at(to - 1) != '.' && text.at(to - 1) != '!' && !ft_shot_line(t, text, from, to)) {
+            speaker = ft_called(t, text, from, name_to); feels = -1; act = -1;
+            if (speaker >= 0) { ft_begun(t); continue; }
+        }
+        ft_action(t, text, from, to);
+    }
+    if (t.made.shot_count() == 0) {
+        // Nothing in it was known: somebody looks about, so that there is a film to change.
+        ft_begun(t);
+        int who = 0; if (t.made.cast_count() == 0) { who = ft_new(t, -1); }
+        ft_shot(t, FM_WIDE, FM_PUSH, 34, who + 1, FM_LOOK, t.mood[who]); ft_shot(t, FM_CLOSE, FM_STILL, 28, who + 1, FM_STAND, t.mood[who]);
+    }
+    return t;
+}
+bool ft_one_word(Tainted text, int from, int to) { for (int i = from; i < to; i += 1) { if (!ft_letter(text.at(i))) { return false; } } return true; }
+bool ft_begins(Tainted text, int from, int to, string with) {
+    if (to - from < with.len()) { return false; }
+    return text_ascii_lower(text.slice(from, from + with.len())) == with;
+}
+bool ft_heading(Tainted text, int from, int to) {
+    return ft_begins(text, from, to, "int.") || ft_begins(text, from, to, "ext.") || ft_begins(text, from, to, "int ") || ft_begins(text, from, to, "ext ") || ft_begins(text, from, to, "i/e") || ft_begins(text, from, to, "scene ") || ft_begins(text, from, to, "scene:");
+}
+bool ft_transition(Tainted text, int from, int to) {
+    if (ft_begins(text, from, to, "fade ") || ft_begins(text, from, to, "cut to") || ft_begins(text, from, to, "the end") || ft_begins(text, from, to, "title:")) { return true; }
+    return to - from > 3 && ft_capitals(text, from, to) && text.slice(to - 3, to) == "TO:";
+}
+// `CLOSE ON WICK` is not somebody's name.
+bool ft_shot_line(FmTold t, Tainted text, int from, int to) {
+    int k = from;
+    while (k < to && ft_letter(text.at(k))) { k += 1; }
+    int c = ft_means(t, text_ascii_lower(text.slice(from, k)));
+    return c / 100 == FT_SIZE || c / 100 == FT_MOVE || c == 0;
+}
+int ft_means(FmTold t, Tainted word) {
+    for (int i = 0; i < t.word.len(); i += 1) { if (word == t.word[i]) { return t.means[i]; } }
+    return -1;
+}
+// The words there, and where each sentence ends.
+void ft_words(FmTold t, Tainted text, int from, int to) {
+    int i = from;
+    while (i < to) {
+        int c = text.at(i);
+        if (!ft_letter(c)) { i += 1; continue; }
+        int k = i;
+        while (k < to && ft_letter(text.at(k))) { k += 1; }
+        t.from.push(i); t.to.push(k); t.code.push(ft_means(t, text_ascii_lower(text.slice(i, k))));
+        i = k;
+    }
+}
+
+// ---- who is in it ----
+int ft_known(FmTold t, Tainted text, int from, int to) {
+    FmFilm f = t.made;
+    for (int m = 0; m < f.cast_count(); m += 1) { if (f.name_ends(m) > f.name_begins(m) && text_ascii_eq_ignore_case(text.slice(f.name_begins(m), f.name_ends(m)), text.slice(from, to))) { return m; } }
+    return -1;
+}
+// Somebody new, of a kind, or of the one that there are fewest of.
+int ft_new(FmTold t, int kind) {
+    FmFilm f = t.made;
+    int k = kind;
+    if (k < 0) {
+        List<int> many = new List<int>(FM_KINDS, 0);
+        for (int m = 0; m < f.cast_count(); m += 1) { many[f.member(m, 0)] = many[f.member(m, 0)] + 1; }
+        k = 0;
+        for (int i = 1; i < FM_KINDS; i += 1) { if (many[i] < many[k]) { k = i; } }
+    }
+    int wears = 0; if (k == FM_PENGUIN) { wears = 1; }
+    for (int m = 0; m < f.cast_count(); m += 1) { if (f.member(m, 1) == wears) { wears = (m + 1) * 2 + k; } }
+    int who = f.add_cast(k, wears % f.choices(FL_WEARS), 0);
+    if (who < 0) { t.full += 1; }
+    return who;
+}
+int ft_of_kind(FmTold t, int kind) {
+    for (int m = 0; m < t.made.cast_count(); m += 1) { if (t.made.member(m, 0) == kind) { return m; } }
+    return -1;
+}
+int ft_called(FmTold t, Tainted text, int from, int to) {
+    int who = ft_known(t, text, from, to);
+    if (who >= 0) { return who; }
+    int code = ft_means(t, text_ascii_lower(text.slice(from, to)));
+    if (code / 100 == FT_KIND) { who = ft_of_kind(t, code % 100); if (who >= 0) { return who; } }
+    // Someone who is in it and has no name yet may be the one who speaks.
+    if (code / 100 != FT_KIND) { for (int m = 0; m < t.made.cast_count(); m += 1) { if (t.made.name_ends(m) == 0) { t.made.names(m, from, to); return m; } } }
+    int kind = -1; if (code / 100 == FT_KIND) { kind = code % 100; }
+    who = ft_new(t, kind);
+    if (who >= 0) { t.made.names(who, from, to); }
+    return who;
+}
+
+// ---- scenes and shots ----
+void ft_scene(FmTold t, Tainted text, int from, int to) {
+    int first = t.code.len();
+    ft_words(t, text, from, to);
+    for (int i = first; i < t.code.len(); i += 1) {
+        int c = t.code[i];
+        if (c / 100 == FT_PLACE) { t.place = c % 100; }
+        if (c / 100 == FT_LIGHT) { t.light = c % 100; }
+        if (c / 100 == FT_WEATHER) { t.weather = c % 100; }
+    }
+    t.scene = -1;
+}
+void ft_begun(FmTold t) {
+    if (t.scene >= 0) { return; }
+    FmFilm f = t.made;
+    int last = f.scene_count() - 1;
+    // A scene in which nothing happened yet is the same one.
+    if (last >= 0 && (f.shot_count() == 0 || f.shot(f.shot_count() - 1, FS_SCENE) < last)) { for (int i = 0; i < 3; i += 1) { int v = t.place; if (i == 1) { v = t.light; } if (i == 2) { v = t.weather; } bool _s = f.set_scene(last, i, v); } t.scene = last; return; }
+    for (int m = 0; m < FM_MOST_CAST; m += 1) { t.mood[m] = FM_CALM; }
+    t.scene = f.add_scene(t.place, t.light, t.weather);
+    if (t.scene < 0) { t.full += 1; t.scene = f.scene_count() - 1; }
+}
+bool ft_scene_empty(FmTold t) { int n = t.made.shot_count(); return n == 0 || t.scene < 0 || t.made.shot(n - 1, FS_SCENE) != t.scene; }
+void ft_shot(FmTold t, int size, int move, int tenths, int who, int act, int feels) {
+    if (t.made.add_shot(t.scene, size, move, tenths, who, act, feels) < 0) { t.full += 1; }
+}
+export int fm_act_tenths(int act) {
+    if (act == FM_WALK) { return 46; }
+    if (act == FM_RUN || act == FM_LEAVE || act == FM_LAUGH || act == FM_WAVE || act == FM_LOOK) { return 34; }
+    if (act == FM_DANCE || act == FM_SLEEP) { return 48; }
+    return 28;
+}
+void ft_line(FmTold t, Tainted text, int from, int to, int who, int feels, int act) {
+    ft_begun(t);
+    if (!fm_plain_text(text, from, to)) { t.full += 1; return; }
+    if (feels >= 0) { t.mood[who] = feels; }
+    int does = FM_STAND; if (act >= 0) { does = act; }
+    int at_ = from;
+    // A long speech is several shots, each ending between two words.
+    while (at_ < to) {
+        int end = to;
+        if (end - at_ > 110) { end = at_ + 110; while (end > at_ + 40 && text.at(end) != ' ') { end -= 1; } }
+        int n = t.made.shot_count();
+        int size = FM_CLOSE; int move = FM_STILL;
+        if (n > 0 && t.made.shot(n - 1, FS_SIZE) == FM_CLOSE && t.made.shot(n - 1, FS_WHO) == who + 1) { size = FM_MEDIUM; move = FM_PUSH; }
+        if (t.size >= 0) { size = t.size; t.size = -1; }
+        if (t.move >= 0) { move = t.move; t.move = -1; }
+        int tenths = gf_within((FM_SPEAKS_FROM + (end - at_) * FM_A_LETTER + 750) / 100, fm_act_tenths(does) - 8, 145);
+        ft_shot(t, size, move, tenths, who + 1, does, t.mood[who]);
+        if (t.made.shot_count() > n) { if (!t.made.speaks(n, text, at_, end)) { t.full += 1; } }
+        does = FM_STAND;
+        at_ = end;
+        while (at_ < to && ft_blank(text.at(at_))) { at_ += 1; }
+    }
+    t.who = who;
+}
+
+// ---- what happens ----
+void ft_action(FmTold t, Tainted text, int from, int to) {
+    int i = from;
+    while (i < to) {
+        while (i < to && ft_blank(text.at(i))) { i += 1; }
+        // WICK: what is said, to the end of the row.
+        int colon = i;
+        while (colon < to && ft_letter(text.at(colon)) && colon - i <= FM_MOST_NAME) { colon += 1; }
+        if (colon < to && colon > i && text.at(colon) == ':') {
+            int says = colon + 1;
+            while (says < to && ft_blank(text.at(says))) { says += 1; }
+            int who = ft_called(t, text, i, colon);
+            if (who >= 0 && says < to) { ft_begun(t); ft_line(t, text, says, to, who, -1, -1); return; }
+        }
+        // Quoted speech is somebody's line: "Hello," says Wick.
+        int k = i; int quote = -1; int ends = -1;
+        while (k < to) {
+            int c = text.at(k);
+            if (c == '"') { if (quote < 0) { quote = k; } else { ends = k; break; } }
+            if (quote < 0 && (c == '.' || c == '!' || c == '?' || c == ';')) { break; }
+            k += 1;
+        }
+        if (quote >= 0 && ends > quote + 1) {
+            // Who says it is whoever the words before it are about, or those after it.
+            int stop = ends + 1; while (stop < to && text.at(stop) != '.' && text.at(stop) != '!' && text.at(stop) != '"') { stop += 1; }
+            int was = t.who;
+            t.who = -1;
+            int first = t.code.len();
+            ft_words(t, text, i, quote); 
+            ft_happens(t, text, first, false);
+            if (t.who < 0) { int second = t.code.len(); ft_words(t, text, ends + 1, stop); ft_happens(t, text, second, false); if (t.who >= 0) { ends = stop; } }
+            if (t.who < 0) { t.who = was; }
+            if (t.who < 0) { t.who = ft_new(t, -1); }
+            if (t.who >= 0) { ft_line(t, text, quote + 1, gf_least(ends, ft_quote_end(text, quote + 1, to)), t.who, -1, -1); }
+            i = ends + 1;
+            continue;
+        }
+        int first = t.code.len();
+        ft_words(t, text, i, k);
+        if (t.code.len() > first) { ft_happens(t, text, first, true); }
+        i = k + 1;
+    }
+}
+int ft_quote_end(Tainted text, int from, int to) { int k = from; while (k < to && text.at(k) != '"') { k += 1; } return k; }
+// One sentence: the words from `first` on. If it is not to be shown by itself, it only says who, and how they feel.
+void ft_happens(FmTold t, Tainted text, int first, bool shown) {
+    int n = t.code.len();
+    int who = -1; int pair = -1; bool all_ = false;
+    List<int> acts = new List<int>(); List<int> by = new List<int>();
+    int feels = -1; int place = -1; int light = -1; int weather = -1; bool another = false; int wears = -1; bool lantern = false; bool seen = false; bool and_ = false; bool since = false;
+    for (int i = first; i < n; i += 1) {
+        int c = t.code[i]; int group = c / 100; int which = c % 100;
+        if (c < 0) { group = -1; }
+        int now = -1;
+        // A name: one that is known, one in capitals, one after `called`, or one with a capital and a kind or something to do close after it.
+        int known = ft_known(t, text, t.from[i], t.to[i]);
+        if (known >= 0) { now = known; t.code[i] = FT_CALLED * 100; }
+        else if (c < 0 && ft_capital(text.at(t.from[i])) && t.to[i] - t.from[i] <= FM_MOST_NAME) {
+            int kind = -1; bool does = false; bool soon = i == first && n - first > 1;
+            for (int k = i + 1; k < gf_least(n, i + 5); k += 1) { if (t.code[k] / 100 == FT_KIND && kind < 0) { kind = t.code[k] % 100; } if (t.code[k] / 100 == FT_KIND || t.code[k] / 100 == FT_ACT || t.code[k] / 100 == FT_AND) { soon = true; } if (k == i + 1 && t.code[k] / 100 == FT_ACT) { does = true; } }
+            bool called = i > first && t.code[i - 1] / 100 == FT_CALLED;
+            bool shouted = t.to[i] - t.from[i] > 1 && ft_capitals(text, t.from[i], t.to[i]);
+            bool joined = i > first && t.code[i - 1] / 100 == FT_AND && who >= 0;
+            if (called || (shouted && soon) || does || joined || kind >= 0) {
+                if (called && who >= 0 && t.made.name_ends(who) == 0) { now = who; }
+                else if (kind >= 0 && !called) { now = ft_of_kind(t, kind); if (now >= 0 && t.made.name_ends(now) > 0) { now = -1; } }
+                if (now < 0) { now = ft_new(t, kind); }
+                if (now >= 0) { t.made.names(now, t.from[i], t.to[i]); t.code[i] = FT_CALLED * 100; }
+            }
+        }
+        else if (group == FT_KIND) {
+            // `Wick, a wombat`: the one just named is it.
+            if (who >= 0 && t.made.member(who, 0) == which && !another && i - first < 9) { now = who; } else { now = ft_of_kind(t, which); }
+            if (now < 0 || another) { now = ft_new(t, which); }
+            another = false;
+        }
+        else if (group == FT_THEY) { if (which == 1) { all_ = t.made.cast_count() > 1; } if (t.who >= 0) { now = t.who; } }
+        if (now >= 0) {
+            if (and_ && who >= 0 && who != now && !since) { all_ = true; pair = now; } else { who = now; }
+            since = false;
+            if (wears >= 0) { bool _w = t.made.set_cast(now, 1, wears); wears = -1; }
+        }
+        if (group >= 0 && group != FT_SMALL) { and_ = group == FT_AND; }
+        if (group == FT_WEARS) {
+            bool worn = false;
+            for (int k = i + 1; k < gf_least(n, i + 4); k += 1) { if (t.code[k] / 100 == FT_GARMENT) { worn = true; } }
+            if (worn && who >= 0) { bool _w = t.made.set_cast(who, 1, which); }
+            else if (worn || (i + 1 < n && t.code[i + 1] / 100 == FT_KIND)) { wears = which; }
+        }
+        if (group == FT_LANTERN && !(i > first && t.code[i - 1] / 100 == FT_PLACE)) { lantern = true; }
+        if (group == FT_ACT) { int does_it = who; if (all_) { does_it = FM_EVERYBODY; } acts.push(which); by.push(does_it); since = true; }
+        if (group == FT_FEELS) { feels = which; }
+        if (group == FT_PLACE) { place = which; seen = true; }
+        if (group == FT_LIGHT) { light = which; }
+        if (group == FT_WEATHER) { weather = which; }
+        if (group == FT_SIZE) { t.size = which; }
+        if (group == FT_MOVE) { t.move = which; }
+        if (group == FT_ANOTHER) { another = true; }
+    }
+    // Somewhere else than where they are is another scene, unless a heading says where that is.
+    if (!t.headed) {
+        bool other = (place >= 0 && place != t.place) || (light >= 0 && light != t.light) || (weather >= 0 && weather != t.weather);
+        if (place >= 0) { t.place = place; } if (light >= 0) { t.light = light; } if (weather >= 0) { t.weather = weather; }
+        if (other) { t.scene = -1; }
+    }
+    if (who < 0 && (acts.len() > 0 || lantern || (feels >= 0 && shown))) { who = t.who; if (who < 0) { who = ft_new(t, -1); } }
+    if (who >= 0 && lantern) { bool _l = t.made.set_cast(who, 2, 1); }
+    if (who >= 0 && feels >= 0) { t.mood[who] = feels; if (pair >= 0) { t.mood[pair] = feels; } }
+    if (who >= 0) { t.who = who; }
+    if (!shown) { return; }
+    // Standing is what one does anyway.
+    List<int> does = new List<int>(); List<int> whom = new List<int>();
+    for (int i = 0; i < acts.len(); i += 1) {
+        bool twice = acts[i] == FM_STAND && acts.len() > 1;
+        for (int k = 0; k < does.len(); k += 1) { if (does[k] == acts[i] && whom[k] == by[i]) { twice = true; } }
+        if (!twice) { does.push(acts[i]); whom.push(by[i]); }
+    }
+    if (does.len() == 0) {
+        if (who < 0 && !(seen && shown)) { return; }
+        does.push(FM_STAND); whom.push(who);
+    }
+    ft_begun(t);
+    for (int i = 0; i < gf_least(does.len(), 4); i += 1) {
+        int m = whom[i];
+        if (m < 0) { m = who; }
+        int size = FM_MEDIUM; int move = FM_STILL;
+        int n_ = t.made.shot_count();
+        if (n_ > 0 && t.made.shot(n_ - 1, FS_SIZE) == FM_MEDIUM) { size = FM_CLOSE; move = FM_PUSH; if (does[i] == FM_JUMP || does[i] == FM_DANCE || does[i] == FM_WALK || does[i] == FM_RUN || does[i] == FM_LEAVE || does[i] == FM_WAVE || does[i] == FM_POINT || does[i] == FM_TURN) { size = FM_WIDE; } }
+        if (ft_scene_empty(t)) { size = FM_WIDE; move = FM_PUSH; }
+        bool both = m == FM_EVERYBODY || (all_ && acts.len() == 0);
+        if (both && size == FM_CLOSE) { size = FM_WIDE; }
+        if (t.size >= 0) { size = t.size; }
+        if (t.move >= 0) { move = t.move; }
+        t.size = -1; t.move = -1;
+        int about = m + 1; if (both) { about = FM_EVERYBODY; }
+        if (does[i] == FM_LAUGH && feels < 0) { for (int k = 0; k < FM_MOST_CAST; k += 1) { if (both || k == m) { t.mood[k] = FM_HAPPY; } } }
+        int mood = FM_CALM; if (m == FM_EVERYBODY) { m = who; } if (m >= 0) { mood = t.mood[m]; }
+        ft_shot(t, size, move, fm_act_tenths(does[i]), about, does[i], mood);
+    }
+}

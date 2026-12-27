@@ -1,0 +1,227 @@
+// Keel film: acting. How somebody holds themselves at a moment of a shot: what they do, how they feel, and the words in their mouth.
+//
+//     FmActor a = fm_acts(f, shot, member, ms);            // where they are, which way they face, and their pose for fm_puts
+//
+// All of it is a sum of the time alone, so a film can be looked at from any moment, and is the same each time.
+// It keeps three of the old rules of drawn animation: something small goes the other way before a large movement, a movement goes a little too far and settles, and what hangs
+// loose (ears, a hat, a coat) comes after what carries it.
+export struct FmActor { bool there; int x; int z; int yaw; List<int> pose; int swing; }
+
+// ---- movements written as times and what is reached at them: "0 0 200 -300 600 1000" ----
+export int fm_key(string keys, int ms) {
+    List<int> k = fm_list(keys);
+    int n = k.len() / 2;
+    if (ms <= k[0]) { return k[1]; }
+    for (int i = 1; i < n; i += 1) {
+        if (ms < k[i * 2]) { return k[i * 2 - 1] + (k[i * 2 + 1] - k[i * 2 - 1]) * fm_ramp(ms, k[i * 2 - 2], k[i * 2]) / 1000; }
+    }
+    return k[n * 2 - 1];
+}
+int fm_wave_(int ms, int period, int high) { return keel_sin(ms * 65536 / period) * high / KEEL_ONE; }
+void fm_add(List<int> p, int which, int much) { p[which] = p[which] + much; }
+void fm_toward(List<int> p, int which, int what, int k) { p[which] = p[which] + (what - p[which]) * k / 1000; }
+
+// ---- how a feeling sits on a face and a back; k: how much of it there is, of 1000 ----
+void fm_feels(List<int> p, int feels, int k) {
+    string how = "20 120 21 60 27 260";
+    if (feels == FM_HAPPY) { how = "20 60 21 330 27 900 23 260 24 300 2 -260 30 -700"; }
+    if (feels == FM_WORRIED) { how = "20 140 21 60 22 1500 24 2900 23 300 27 -420 30 1700 2 420 1 985"; }
+    if (feels == FM_SAD) { how = "20 370 21 160 22 2100 24 3300 23 60 27 -850 5 1500 30 3000 2 700 1 965"; }
+    if (feels == FM_SURPRISED) { how = "20 -60 21 -60 23 620 24 500 27 100 28 520 29 850 30 -1500 1 1035 2 -500"; }
+    if (feels == FM_ANGRY) { how = "20 260 21 260 22 -1700 24 -3300 23 -330 27 -700 5 700 30 900 2 500"; }
+    if (feels == FM_SLEEPY) { how = "20 560 21 160 24 700 23 -60 27 60 5 900 30 1500 2 500 1 980"; }
+    List<int> l = fm_list(how);
+    for (int i = 0; i < l.len(); i += 2) { fm_toward(p, l[i], l[i + 1], k); }
+}
+
+// ---- what is done ----
+// Whole steps: legs that go by turns, a body that is highest as they pass, arms the other way.
+void fm_steps(List<int> p, int ms, int step, int k) {
+    int a = ms * 32768 / step;
+    int s = keel_sin(a) * k / 1000; int c = keel_cos(a) * k / 1000;
+    int run = 1000; if (step < 260) { run = 1500; }
+    fm_add(p, FP_LEFT_LEG, s * 5200 * run / 1000 / KEEL_ONE); fm_add(p, FP_RIGHT_LEG, -s * 5200 * run / 1000 / KEEL_ONE);
+    fm_add(p, FP_LEFT_LEG + 1, gf_most(c, 0) * 46 * run / 1000 * FM_MM / KEEL_ONE); fm_add(p, FP_RIGHT_LEG + 1, gf_most(-c, 0) * 46 * run / 1000 * FM_MM / KEEL_ONE);
+    fm_add(p, FP_LIFT, gf_size(c) * 26 * run / 1000 * FM_MM / KEEL_ONE);
+    fm_add(p, FP_TALL, (gf_size(c) - KEEL_ONE / 2) * 34 / KEEL_ONE);
+    fm_add(p, FP_TWIST, -s * 1300 / KEEL_ONE); fm_add(p, FP_TILT, c * 900 / KEEL_ONE); fm_add(p, FP_COCK, -c * 700 / KEEL_ONE);
+    fm_add(p, FP_LEAN, k * run / 1000);
+    fm_add(p, FP_LEFT + 1, -s * 4200 / KEEL_ONE); fm_add(p, FP_RIGHT + 1, s * 1600 / KEEL_ONE); fm_add(p, FP_LEFT + 2, k * 2);
+}
+void fm_does(List<int> p, int act, int ms, int long, bool lantern) {
+    if (act == FM_WAVE) {
+        fm_add(p, FP_LEFT, fm_key("120 0 330 -1200 860 18400 1020 17600 2380 17800 3050 0", ms));
+        int up = fm_key("540 0 840 1000 2350 1000 2700 0", ms);
+        fm_add(p, FP_LEFT + 3, up * (3800 + fm_wave_(ms, 440, 4300)) / 1000);
+        fm_add(p, FP_LEFT + 2, up * -1400 / 1000);
+        fm_add(p, FP_TILT, fm_key("120 0 330 500 760 -1100 2400 -900 2900 0", ms)); fm_add(p, FP_COCK, up * 1500 / 1000); fm_add(p, FP_TALL, fm_key("120 0 330 -26 700 24 950 0", ms));
+    }
+    if (act == FM_JUMP) {
+        for (int i = 0; i < 2; i += 1) {
+            int t = ms - 200 - i * 1150;
+            if (t < 0 || t > 1150) { continue; }
+            int air = gf_within(t - 330, 0, 480);
+            fm_add(p, FP_LIFT, air * (480 - air) * 330 / 57600 * FM_MM);
+            fm_add(p, FP_TALL, fm_key("0 0 220 -150 380 90 540 20 740 45 870 -130 1010 30 1150 0", t));
+            for (int e = 0; e < 2; e += 1) { fm_add(p, FP_LEFT + e * 4, fm_key("0 0 250 -900 520 12500 740 11800 960 1000 1150 0", t) * (1000 - e * 450) / 1000); fm_add(p, FP_LEFT_LEG + e * 2, fm_key("330 0 480 2600 760 0", t) * (1 - e * 2)); }
+            fm_add(p, FP_COAT, fm_key("340 0 520 -8 760 26 900 0", t) * FM_MM); fm_add(p, FP_EARS, fm_key("340 0 520 2200 760 -2400 960 1200 1150 0", t));
+        }
+    }
+    if (act == FM_LOOK) {
+        fm_add(p, FP_TURN, fm_key("150 0 300 -500 700 9200 1500 9000 1700 9400 2250 -8800 3000 -8600 3300 0", ms));
+        fm_add(p, FP_GAZE, fm_key("100 0 260 2600 900 500 1550 0 1700 -3000 2400 -400 3300 0", ms));
+        fm_add(p, FP_TWIST, fm_key("300 0 850 2300 1650 2200 2400 -2200 3300 0", ms)); fm_add(p, FP_LEAN, fm_key("200 0 700 900 3000 900 3300 0", ms));
+        if (lantern) { fm_add(p, FP_RIGHT + 1, fm_key("300 0 900 4600 2900 4600 3300 0", ms)); fm_add(p, FP_RIGHT, fm_key("300 0 900 2600 2900 2200 3300 0", ms)); }
+    }
+    if (act == FM_NOD) { fm_add(p, FP_NOD, fm_key("200 0 380 -900 620 2600 860 -300 1100 2400 1340 -200 1580 1500 1850 0", ms)); }
+    if (act == FM_SHAKE) { fm_add(p, FP_TURN, fm_key("200 0 420 4200 760 -4600 1100 4300 1440 -3800 1780 2200 2100 0", ms)); fm_add(p, FP_LID, fm_key("200 0 420 300 1500 300 1900 0", ms)); }
+    if (act == FM_POINT) {
+        fm_add(p, FP_LEFT, fm_key("150 0 400 -1200 720 11800 880 10900 2300 11000 2700 0", ms)); fm_add(p, FP_LEFT + 1, fm_key("150 0 400 -1500 720 7200 880 6600 2300 6600 2700 0", ms));
+        fm_add(p, FP_LEFT + 2, fm_key("400 0 720 -1700 2300 -1700 2700 0", ms)); fm_add(p, FP_TURN, fm_key("400 0 760 5200 2200 5000 2700 0", ms)); fm_add(p, FP_GAZE, fm_key("250 0 450 2200 2200 1600 2600 0", ms));
+        fm_add(p, FP_LEAN, fm_key("150 0 400 -500 760 900 2300 700 2700 0", ms));
+    }
+    if (act == FM_DANCE) {
+        int in_ = fm_ramp(ms, 0, 350) * (1000 - fm_ramp(ms, long - 350, long)) / 1000;
+        int s = keel_sin(ms * 65536 / 1040) * in_ / 1000; int b = gf_size(keel_cos(ms * 65536 / 1040)) * in_ / 1000;
+        fm_add(p, FP_LIFT, b * 42 * FM_MM / KEEL_ONE); fm_add(p, FP_TALL, (b * 100 - KEEL_ONE * in_ / 1000 * 55) / KEEL_ONE);
+        fm_add(p, FP_TWIST, s * 4600 / KEEL_ONE); fm_add(p, FP_TILT, s * 1900 / KEEL_ONE); fm_add(p, FP_COCK, -s * 2600 / KEEL_ONE);
+        fm_add(p, FP_LEFT, (KEEL_ONE + s) * 6200 / KEEL_ONE * in_ / 1000); fm_add(p, FP_RIGHT, (KEEL_ONE - s) * 5200 / KEEL_ONE * in_ / 1000); fm_add(p, FP_LEFT + 2, in_ * 3); fm_add(p, FP_RIGHT + 2, in_ * 2);
+        fm_add(p, FP_LEFT_LEG + 1, gf_most(s, 0) * 60 * FM_MM / KEEL_ONE); fm_add(p, FP_RIGHT_LEG + 1, gf_most(-s, 0) * 60 * FM_MM / KEEL_ONE);
+    }
+    if (act == FM_LAUGH) {
+        int k = fm_ramp(ms, 250, 550) * (1000 - fm_ramp(ms, long - 600, long - 100)) / 1000;
+        int h = gf_size(keel_sin(ms * 32768 / 230)) * k / 1000;
+        fm_add(p, FP_TALL, -h * 30 / KEEL_ONE); fm_add(p, FP_NOD, -k * 24 / 10 + h * 700 / KEEL_ONE); fm_add(p, FP_LEAN, -k * 9 / 10); fm_add(p, FP_LEFT, h * 1500 / KEEL_ONE); fm_add(p, FP_RIGHT, h * 900 / KEEL_ONE);
+        fm_toward(p, FP_MOOD, 1000, k); fm_toward(p, FP_OPEN, 640 + h * 300 / KEEL_ONE, k); fm_toward(p, FP_LID, 420, k); fm_toward(p, FP_LOW_LID, 620, k); fm_toward(p, FP_BROW, 330, k);
+    }
+    if (act == FM_SLEEP) {
+        int k = fm_ramp(ms, 200, 1500); int breath = keel_sin(gf_most(ms - 1200, 0) * 65536 / 2800) * k / 1000;
+        fm_toward(p, FP_LID, 1000, fm_key("200 0 700 600 900 350 1500 1000", ms)); fm_toward(p, FP_LOW_LID, 60, k); fm_add(p, FP_NOD, k * 3300 / 1000 - breath * 700 / KEEL_ONE); fm_add(p, FP_COCK, k * 2500 / 1000); fm_add(p, FP_LEAN, k * 7 / 10);
+        fm_add(p, FP_TALL, breath * 22 / KEEL_ONE - k * 25 / 1000); fm_add(p, FP_EARS, k * 2); fm_toward(p, FP_OPEN, gf_most(breath, 0) * 260 / KEEL_ONE, k); fm_toward(p, FP_ROUND, 1000, k); fm_toward(p, FP_BROW, 0, k); fm_toward(p, FP_BROW_TILT, 400, k); fm_toward(p, FP_MOOD, 60, k);
+    }
+}
+// The mouth and the small stresses of somebody speaking.
+void fm_speaks(List<int> p, FmFilm f, int shot, int ms) {
+    int t = ms - FM_SPEAKS_FROM;
+    int end = f.letters(shot) * FM_A_LETTER;
+    if (t < -80 || t > end + 120) { return; }
+    int k = gf_most(t, 0) / FM_A_LETTER;
+    // A mouth takes a letter's time to get to the next shape, and never quite there.
+    int part = gf_most(t, 0) % FM_A_LETTER * 1000 / FM_A_LETTER;
+    int open = 0; int round = 0;
+    for (int i = -1; i <= 2; i += 1) {
+        int shape = f.mouth(shot, k + i);
+        int share = 1000 - gf_size(i * 1000 - part) / 2;
+        if (share <= 0) { continue; }
+        int o = 60; int r = 200;
+        if (shape == 1) { o = 300; } if (shape == 2) { o = 480; r = 0; } if (shape == 3) { o = 900; r = 150; } if (shape == 4) { o = 640; r = 950; }
+        open += o * share / 2000; round += r * share / 2000;
+    }
+    p[FP_OPEN] = gf_within(open, 0, 1000); p[FP_ROUND] = gf_within(round, 0, 1000);
+    int on_ = fm_ramp(t, 0, 250) * (1000 - fm_ramp(t, end - 200, end + 100)) / 1000;
+    int beat = fm_wave_(t, 760, 1000) + fm_wave_(t, 1190, 700);
+    fm_add(p, FP_NOD, beat * on_ / 2300); fm_add(p, FP_COCK, fm_wave_(t, 1730, 700) * on_ / 1000); fm_add(p, FP_BROW, gf_most(beat, 0) * on_ / 9000); fm_add(p, FP_TALL, beat * on_ / 180000);
+    fm_add(p, FP_LEFT, on_ * 2); fm_add(p, FP_LEFT + 2, on_ * (5200 + beat) / 1000); fm_add(p, FP_LEFT + 1, on_ * (1800 + beat / 2) / 1000);
+}
+int fm_blink(int ms, int who) {
+    int round = ms / 3300; int at_ = ms % 3300 - 700 - dice(round, who) * 2;
+    if (at_ < 0 || at_ > 190) { return 0; }
+    if (at_ < 80) { return at_ * 1000 / 80; }
+    return (190 - at_) * 1000 / 110;
+}
+
+// The whole of it for one moment, with nothing yet that comes late.
+List<int> fm_pose_at(FmFilm f, int shot, int member, int ms, int clock, int act, int going) {
+    List<int> p = new List<int>(FP_ALL, 0);
+    bool lantern = f.member(member, 2) == 1;
+    p[FP_TALL] = 1000 + fm_wave_(clock + member * 700, 3100, 7);
+    p[FP_LEFT] = 2700 + fm_wave_(clock + member * 700, 3100, 260); p[FP_RIGHT] = p[FP_LEFT]; p[FP_LEFT + 2] = 1700; p[FP_RIGHT + 2] = 1700;
+    if (f.member(member, 0) == FM_PENGUIN) { p[FP_LEFT + 2] = 0; p[FP_RIGHT + 2] = 0; }
+    if (lantern) { p[FP_RIGHT + 1] = 6200 + fm_wave_(clock, 4300, 300); p[FP_RIGHT + 2] = 7000; }
+    p[FP_TILT] = fm_wave_(clock + member * 1900, 5300, 240); p[FP_COCK] = fm_wave_(clock + member * 900, 6100, 420); p[FP_TURN] = fm_wave_(clock + member * 2600, 7700, 700);
+    p[FP_LID] = 120; p[FP_LOW_LID] = 60; p[FP_MOOD] = 260;
+    // How they felt before is still there when the shot begins, if it is the same one that goes on.
+    int feels = FM_CALM; int before = FM_CALM;
+    for (int i = 0; i <= shot; i += 1) { int who = f.shot(i, FS_WHO); if (who == member + 1 || who == FM_EVERYBODY) { before = feels; if (i < shot) { before = f.shot(i, FS_FEELS); } feels = f.shot(i, FS_FEELS); } }
+    int mine = f.shot(shot, FS_WHO);
+    if (mine == member + 1 || mine == FM_EVERYBODY) { int k = fm_ramp(ms, 60, 420); fm_feels(p, before, 1000 - k); fm_feels(p, feels, k); if (feels != before) { fm_add(p, FP_TALL, fm_key("60 0 200 -30 380 22 560 0", ms)); } }
+    else { fm_feels(p, feels, 1000); }
+    int step = 330; if (act == FM_RUN) { step = 190; }
+    if (going > 0) { fm_steps(p, ms, step, going); }
+    fm_does(p, act, ms, f.shot(shot, FS_TENTHS) * 100, lantern);
+    if (f.shot(shot, FS_SPEAKS) == 1 && (mine == member + 1 || (mine == FM_EVERYBODY && member == 0))) { fm_speaks(p, f, shot, ms); }
+    if (act != FM_SLEEP) { p[FP_LID] = p[FP_LID] + (1000 - p[FP_LID]) * fm_blink(clock, member) / 1000; }
+    return p;
+}
+
+// ---- where they are ----
+int fm_scene_first(FmFilm f, int shot) { int i = shot; while (i > 0 && f.shot(i - 1, FS_SCENE) == f.shot(shot, FS_SCENE)) { i -= 1; } return i; }
+bool fm_is_about(FmFilm f, int shot, int member) { int who = f.shot(shot, FS_WHO); return who == member + 1 || who == FM_EVERYBODY; }
+// The first shot of this scene that is about them, or -1.
+int fm_enters(FmFilm f, int shot, int member) {
+    int s = f.shot(shot, FS_SCENE);
+    for (int i = fm_scene_first(f, shot); i < f.shot_count() && f.shot(i, FS_SCENE) == s; i += 1) { if (fm_is_about(f, i, member)) { return i; } }
+    return -1;
+}
+export bool fm_comes(int act) { return act == FM_WALK || act == FM_RUN; }
+// Everybody in a scene has a place of their own to stand.
+export int fm_mark(FmFilm f, int shot, int member) {
+    int many = 0; int mine = 0;
+    for (int m = 0; m < f.cast_count(); m += 1) { if (fm_enters(f, shot, m) >= 0) { if (m < member) { mine += 1; } many += 1; } }
+    return (mine * 2 - many + 1) * 560;
+}
+export FmActor fm_acts(FmFilm f, int shot, int member, int ms) {
+    int clock = f.begins(shot) + ms;
+    int enters = fm_enters(f, shot, member);
+    FmActor a = new FmActor{there: false, x: 0, z: 0, yaw: 0, pose: new List<int>(FP_ALL, 0), swing: 0};
+    if (enters < 0) { return a; }
+    bool about = fm_is_about(f, shot, member);
+    int act = FM_STAND; if (about) { act = f.shot(shot, FS_ACT); }
+    if (enters > shot && fm_comes(f.shot(enters, FS_ACT))) { return a; }
+    // Whoever has gone is gone, until they come back.
+    for (int i = enters; i < shot; i += 1) { if (fm_is_about(f, i, member) && f.shot(i, FS_ACT) == FM_LEAVE) { a.there = true; } else if (fm_is_about(f, i, member)) { a.there = false; } }
+    if (a.there && !about) { a.there = false; return a; }
+    a.there = true;
+    int x = fm_mark(f, shot, member);
+    int side = 1; if (x <= 0) { side = -1; }
+    a.x = x;
+    // Turned a little to one another, and to whoever does something.
+    int face = -x * 6; if (x == 0) { face = 1500; }
+    int look = 0; int who = f.shot(shot, FS_WHO);
+    if (!about && who > 0 && who <= f.cast_count()) { int other = fm_mark(f, shot, who - 1); face = gf_within((other - x) * 9, -9000, 9000); look = gf_within((other - x) * 3, -3000, 3000); }
+    a.yaw = face;
+    int going = 0;
+    if (fm_comes(act) || act == FM_LEAVE) {
+        int long = f.shot(shot, FS_TENTHS) * 100;
+        int pace = 860; if (act == FM_RUN) { pace = 1900; }
+        int time_ = gf_least(3700, gf_most(long - 700, 500)); if (act == FM_RUN) { time_ = gf_least(2300, gf_most(long - 700, 500)); }
+        int from = 0; if (act == FM_LEAVE) { from = 450; time_ = gf_most(long - from, 400); }
+        int gone = gf_within(ms - from, 0, time_);
+        // It slows down to its mark.
+        int left = (time_ - gone) * pace / 1000; if (left < 160 && act != FM_LEAVE) { left = left * (left + 160) / 320; }
+        if (act == FM_LEAVE) { left = gone * pace / 1000; }
+        // Along the path that comes round from behind.
+        a.x = x + side * fm_ramp(left, 0, 4200) * 1500 / 1000; int z = -left * 85 / 100; a.z = z;
+        int ahead = fm_way_of((x + side * fm_ramp(left + 400, 0, 4200) * 1500 / 1000 - a.x) * 100, -34000);
+        if (act == FM_LEAVE) { going = fm_ramp(ms, 300, 700); a.yaw = face + (ahead - face) * fm_ramp(ms, 0, 650) / 1000; }
+        else { going = 1000 - fm_ramp(ms, time_ - 260, time_ + 60); int back = ahead + 32768; if (back > 32768) { back -= 65536; } a.yaw = back + (face - back) * fm_ramp(ms, time_ - 560, time_ + 380) / 1000; }
+    }
+    if (act == FM_TURN) { a.yaw = a.yaw + fm_key("200 0 420 -3500 1300 67600 1600 65536", ms); going = fm_ramp(ms, 350, 600) * (1000 - fm_ramp(ms, 1150, 1450)) / 1000 / 2; }
+    a.pose = fm_pose_at(f, shot, member, ms, clock, act, going);
+    fm_add(a.pose, FP_TURN, look); fm_add(a.pose, FP_GAZE, look / 2);
+    // What is carried comes after what carries it.
+    List<int> soon = fm_pose_at(f, shot, member, gf_most(ms - 70, 0), clock - 70, act, going); List<int> late = fm_pose_at(f, shot, member, gf_most(ms - 150, 0), clock - 150, act, going);
+    a.pose[FP_COCK] = (a.pose[FP_COCK] + soon[FP_COCK]) / 2; a.pose[FP_NOD] = (a.pose[FP_NOD] + soon[FP_NOD]) / 2;
+    int sway = a.pose[FP_TILT] - late[FP_TILT]; int drop = (a.pose[FP_LIFT] - late[FP_LIFT]) / FM_MM;
+    fm_add(a.pose, FP_HAT, gf_within(-(a.pose[FP_NOD] - late[FP_NOD]) / 4 - drop * 5, -900, 900)); fm_add(a.pose, FP_EARS, gf_within(drop * 12 + sway, -3500, 3500));
+    a.swing = fm_wave_(clock, 1700, 700) + sway * 2 + fm_wave_(clock, 660, going * 2);
+    return a;
+}
+// Which way a place lies, 65,536 to a turn and nought towards z.
+export int fm_way_of(int x, int z) {
+    int far = gf_most(fm_away(x, z), 1);
+    int lo = 0; int hi = 32768;
+    while (hi - lo > 1) { int mid = (lo + hi) / 2; if (keel_cos(mid) * far / KEEL_ONE > z) { lo = mid; } else { hi = mid; } }
+    if (x < 0) { return -lo; }
+    return lo;
+}

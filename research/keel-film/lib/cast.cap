@@ -1,0 +1,465 @@
+// Keel film: cast. Who can be in a film, made of parts that move, and how a way of holding oneself puts them there.
+//
+//     fm_cast_shapes(FM_WOMBAT, 0xF2B21B, true, 1000, wall);// a kind, the colour of what they wear, and whether they carry a lantern
+//     fm_puts(wall, FM_WOMBAT, first_key, stand, pose);   // where they stand, and thirty-odd numbers that say how
+//
+// They are our own animals. People will come from the shared Keel person, with other proportions, and not from here.
+export const int FM_WOMBAT = 0;
+export const int FM_PENGUIN = 1;
+export const int FM_KINDS = 2;
+
+// ---- how somebody holds themselves: angles in 1/65536 of a turn, shares in thousandths, lengths in sixteenths of a mm ----
+export const int FP_LIFT = 0;
+export const int FP_TALL = 1;            // stretched or squashed: 1000 is neither
+export const int FP_LEAN = 2;            // forwards
+export const int FP_TILT = 3;            // to their left
+export const int FP_TWIST = 4;           // about the upright, to their left
+export const int FP_NOD = 5;
+export const int FP_COCK = 6;
+export const int FP_TURN = 7;
+export const int FP_LEFT = 8;            // the left arm: out, forwards, bent, and bent outwards; the right one after it
+export const int FP_RIGHT = 12;
+export const int FP_LEFT_LEG = 16;       // forwards, and lifted
+export const int FP_RIGHT_LEG = 18;
+export const int FP_LID = 20;            // how far shut
+export const int FP_LOW_LID = 21;
+export const int FP_LID_TILT = 22;       // up in the middle, as when sad
+export const int FP_BROW = 23;           // raised
+export const int FP_BROW_TILT = 24;
+export const int FP_GAZE = 25;           // across, and up
+export const int FP_GAZE_UP = 26;
+export const int FP_MOOD = 27;           // of the mouth: -1000 down to 1000 up
+export const int FP_OPEN = 28;
+export const int FP_ROUND = 29;
+export const int FP_EARS = 30;           // down
+export const int FP_HAT = 31;            // how far the hat lags behind, leaning
+export const int FP_COAT = 32;           // and the coat
+export const int FP_BLUSH = 33;
+export const int FP_ALL = 34;
+
+// What the shapes of one of the cast are numbered, from their first.
+const int FK_BODY = 0;
+const int FK_HEAD = 1;
+const int FK_HAT = 2;
+const int FK_UPPER = 3;
+const int FK_LOWER = 4;
+const int FK_LEG = 5;
+const int FK_EAR = 6;
+const int FK_EYE = 7;
+const int FK_GLINT = 8;
+const int FK_LID = 9;
+const int FK_BROW = 10;
+const int FK_SMILE = 11;
+const int FK_FROWN = 12;
+const int FK_MOUTH = 13;
+const int FK_LANTERN = 14;
+const int FK_BEAK = 15;
+const int FK_PAW = 16;
+export const int FK_ALL = 20;
+
+const int FUR = 0x8A6A50;
+const int FUR_LIGHT = 0xC9A98A;
+const int FUR_DARK = 0x5E4535;
+const int NOSE = 0x2B2224;
+const int INK = 0x20242E;
+const int CREAM = 0xF7F1E4;
+const int ORANGE = 0xF08A24;
+
+// ---- a place and the way it is turned ----
+export struct FmFrame { int x; int y; int z; List<int> a; }      // sixteenths of a mm; right, up and towards, KEEL_ONE long
+export FmFrame fm_frame(int x, int y, int z, int yaw) { return new FmFrame{x: x, y: y, z: z, a: fm_axes(yaw, 0, 0)}; }
+// Rolled to the left, then nodded forwards, then turned to the left.
+List<int> fm_axes(int yaw, int nod, int roll) {
+    int sy = keel_sin(yaw); int cy = keel_cos(yaw); int sn = keel_sin(nod); int cn = keel_cos(nod); int sr = keel_sin(roll); int cr = keel_cos(roll);
+    List<int> l = new List<int>();
+    fm_axis(l, cr, sr, 0, sy, cy, sn, cn); fm_axis(l, -sr, cr, 0, sy, cy, sn, cn); fm_axis(l, 0, 0, KEEL_ONE, sy, cy, sn, cn);
+    return l;
+}
+void fm_axis(List<int> l, int x, int y, int z, int sy, int cy, int sn, int cn) {
+    int v = (y * cn - z * sn) / KEEL_ONE; int w = (y * sn + z * cn) / KEEL_ONE;
+    l.push((x * cy + w * sy) / KEEL_ONE); l.push(v); l.push((w * cy - x * sy) / KEEL_ONE);
+}
+// A part that is fixed to another at that place (mm), and turned on it.
+export FmFrame fm_on(FmFrame f, int x, int y, int z, int yaw, int nod, int roll) {
+    List<int> t = fm_axes(yaw, nod, roll);
+    List<int> l = new List<int>();
+    for (int i = 0; i < 9; i += 3) { for (int j = 0; j < 3; j += 1) { l.push((f.a[j] * t[i] + f.a[3 + j] * t[i + 1] + f.a[6 + j] * t[i + 2]) / KEEL_ONE); } }
+    return new FmFrame{x: f.x + (f.a[0] * x + f.a[3] * y + f.a[6] * z) / 1024, y: f.y + (f.a[1] * x + f.a[4] * y + f.a[7] * z) / 1024, z: f.z + (f.a[2] * x + f.a[5] * y + f.a[8] * z) / 1024, a: l};
+}
+
+// ---- what the renderer is given ----
+export opaque struct FmWall {
+    List<int> keys;
+    List<int> reaches;
+    List<List<int>> shapes;
+    List<int> eye;
+    List<int> things;
+    List<int> puffs;
+    List<int> lamps;
+    List<int> sea;
+    // Shapes with numbers under 1000 stand where they were made.
+    void shape(int key, int reach, FmMould m) { self.keys.push(key); self.reaches.push(reach); self.shapes.push(m.numbers()); }
+    int count() { return self.keys.len(); }
+    int key(int i) { return self.keys[i]; }
+    int reach(int i) { return self.reaches[i]; }
+    List<int> numbers(int i) { return self.shapes[i]; }
+    void clear() { self.eye = new List<int>(); self.things = new List<int>(); self.puffs = new List<int>(); self.lamps = new List<int>(); self.sea = new List<int>(); }
+    // The eye, and right, up and ahead.
+    void looks(int x, int y, int z, List<int> axes, int lens) {
+        self.eye = new List<int>();
+        self.eye.push(x); self.eye.push(y); self.eye.push(z);
+        for (int i = 0; i < 9; i += 1) { self.eye.push(axes[i] * 1024); }
+        self.eye.push(lens);
+    }
+    void put(int key, FmFrame f) { self.put_as(key, f, 1000, 1000, 1000, 0xFFFFFF); }
+    // Longer or shorter along its own three sides, in thousandths; a tint.
+    void put_as(int key, FmFrame f, int across, int up, int deep, int tint) {
+        List<int> l = self.things;
+        l.push(key); l.push(f.x); l.push(f.y); l.push(f.z);
+        for (int i = 0; i < 9; i += 1) { int by = across; if (i > 2) { by = up; } if (i > 5) { by = deep; } l.push(f.a[i] * by * 128 / 125); }
+        l.push(tint);
+    }
+    void puff(int x, int y, int z, int across, int tint) { List<int> l = self.puffs; l.push(x); l.push(y); l.push(z); l.push(across); l.push(tint); }
+    // reach: thousandths of a metre.
+    void lamp(int x, int y, int z, int reach, int rgb) { List<int> l = self.lamps; l.push(x); l.push(y); l.push(z); l.push(reach); l.push(rgb); }
+    void on_sea(KeelSea sea) { self.sea = new List<int>(); sea.tell(self.sea); }
+    List<int> all() {
+        List<int> l = new List<int>();
+        fm_part(l, self.eye, 13); fm_part(l, self.things, 14); fm_part(l, self.puffs, 5);
+        l.push(0); l.push(0);
+        fm_part(l, self.lamps, 5);
+        if (self.sea.len() > 0) { for (int i = 0; i < self.sea.len(); i += 1) { l.push(self.sea[i]); } l.push(0); }
+        return l;
+    }
+}
+void fm_part(List<int> l, List<int> from, int each) { l.push(from.len() / each); for (int i = 0; i < from.len(); i += 1) { l.push(from[i]); } }
+export FmWall fm_wall() { return new FmWall{keys: new List<int>(), reaches: new List<int>(), shapes: new List<List<int>>(), eye: new List<int>(), things: new List<int>(), puffs: new List<int>(), lamps: new List<int>(), sea: new List<int>()}; }
+
+// ---- measures of each kind, in mm ----
+struct FmBuild { int hip; int hip_wide; int shoulder; int shoulder_wide; int neck; int upper; int eye_x; int eye_y; int eye_z; int eye; int brow; int mouth_y; int mouth_z; int mouth_tip; int hat_y; int hat_z; int ear_x; int ear_y; int fore; }
+FmBuild fm_build(int kind) {
+    if (kind == FM_PENGUIN) { return new FmBuild{hip: 90, hip_wide: 95, shoulder: 430, shoulder_wide: 196, neck: 500, upper: 0, eye_x: 74, eye_y: 172, eye_z: 128, eye: 50, brow: 74, mouth_y: 100, mouth_z: 180, mouth_tip: 0, hat_y: 255, hat_z: -14, ear_x: 0, ear_y: 0, fore: 0}; }
+    return new FmBuild{hip: 205, hip_wide: 104, shoulder: 485, shoulder_wide: 172, neck: 550, upper: 128, eye_x: 97, eye_y: 218, eye_z: 158, eye: 60, brow: 80, mouth_y: 74, mouth_z: 243, mouth_tip: 1500, hat_y: 322, hat_z: -30, ear_x: 176, ear_y: 300, fore: 118};
+}
+export List<int> fm_list(string s) {
+    List<int> l = new List<int>();
+    List<string> w = mk_cut(s, ' ');
+    for (int i = 0; i < w.len(); i += 1) { string t = w[i]; if (t.at(0) == '-') { l.push(-mk_number(t.slice(1, t.len()))); } else { l.push(mk_number(t)); } }
+    return l;
+}
+
+// ---- their shapes ----
+export void fm_cast_shapes(int kind, int wears, bool lantern, int key, FmWall wall) {
+    if (kind == FM_PENGUIN) { fm_penguin(wears, key, wall); } else { fm_wombat(wears, key, wall); }
+    FmBuild b = fm_build(kind);
+    fm_face(b, kind, key, wall);
+    if (lantern) { wall.shape(key + FK_LANTERN, 80, fm_lantern()); }
+}
+void fm_wombat(int wears, int key, FmWall wall) {
+    int dark = fm_mix(wears, 0x3A2408, 330);
+    fn(int, int, int) -> int coat = |int x, int y, int z| -> int {
+        // A strip down the front over the buttonholes, and a hem.
+        int c = wears;
+        if (z > 0 && gf_size(x) < 30 && y < 340) { c = fm_mix(wears, 0xFFFFFF, 110); }
+        if (y < -72) { c = dark; }
+        return c;
+    };
+    FmMould body = fm_mould();
+    // Its hip is nought. A stout coat that stands out at the hem.
+    body.turned(0, 0, 0, fm_list("-90 0 -90 238 -96 260 -90 270 -76 268 -68 264 -40 254 40 243 110 232 180 216 240 196 290 172 330 146 352 122 362 96 366 0"), 1000, 930, 48, FM_CLOTH, coat);
+    // A collar.
+    body.turned(0, 0, 0, fm_list("306 150 326 178 352 186 372 176 380 160 366 140 344 120"), 1000, 960, 40, FM_CLOTH, fm_plain(dark));
+    for (int i = 0; i < 3; i += 1) { int y = 210 - i * 112; body.blob(0, y, 200 + i * 23, 17, 17, 9, 10, FM_POLISHED, 0x4A2E1C); }
+    for (int e = -1; e <= 1; e += 2) {
+        body.lump(e * 128, -8, 190, 54, 11, 18); body.lump(e * 128, -44, 197, 50, 40, 9);
+        body.grown(e * 128, -28, 196, 20, 14, 10, FM_CLOTH, fm_plain(dark));
+    }
+    wall.shape(key + FK_BODY, 300, body);
+
+    fn(int, int, int) -> int fur = |int x, int y, int z| -> int {
+        // Lighter about the mouth and under the chin, darker over the crown, and a little pink in the cheeks.
+        int c = fm_mix(FUR, FUR_DARK, fm_ramp(y, 230, 390) * 6 / 10);
+        c = fm_mix(c, FUR_LIGHT, fm_ramp(z - gf_size(x) / 3 - gf_size(y - 90) / 3, 70, 190));
+        int cheek = gf_root((gf_size(x) - 158) * (gf_size(x) - 158) + (y - 112) * (y - 112) + (z - 120) * (z - 120));
+        return fm_mix(c, 0xE38C78, 520 - fm_ramp(cheek, 20, 78) * 52 / 100);
+    };
+    FmMould head = fm_mould();
+    head.lump(0, 200, -10, 214, 186, 186); head.lump(0, 122, 116, 146, 100, 124);
+    for (int e = -1; e <= 1; e += 2) { head.lump(e * 118, 108, 60, 112, 104, 106); head.lump(e * 62, 100, 170, 82, 68, 72); head.lump(e * 98, 268, 118, 76, 40, 48); }
+    head.lump(0, 34, 110, 92, 46, 78);
+    head.grown(0, 170, 40, 72, 54, 52, FM_FELT, fur);
+    head.lump(0, 168, 238, 66, 40, 34); head.lump(0, 142, 246, 34, 30, 26);
+    head.grown(0, 160, 236, 28, 20, 18, FM_LEATHER, fm_plain(NOSE));
+    for (int e = -1; e <= 1; e += 2) { head.blob(e * 27, 156, 262, 12, 9, 9, 8, FM_LEATHER, 0x0E0B0C); }
+    wall.shape(key + FK_HEAD, 300, head);
+
+    FmMould ear = fm_mould();
+    fn(int, int, int) -> int inside = |int x, int y, int z| -> int { return fm_mix(FUR, 0xD99A8C, fm_ramp(z, 4, 13) * (1000 - fm_ramp(gf_size(x) + gf_size(y - 40), 28, 62)) / 1000); };
+    ear.lump(0, 40, 0, 54, 60, 20); ear.lump(0, 0, 0, 44, 30, 24);
+    ear.grown(0, 30, 0, 28, 20, 20, FM_FELT, inside);
+    wall.shape(key + FK_EAR, 120, ear);
+
+    // A fisherman's hat for the rain: longer at the back.
+    FmMould hat = fm_mould();
+    fn(int, int, int) -> int oilskin = |int _x, int y, int _z| -> int { if (y > 0 && y < 24) { return dark; } return wears; };
+    hat.turned(0, 0, 0, fm_list("-16 306 -22 316 -14 318 0 262 8 214 14 206 24 204 60 196 100 172 132 132 150 84 158 36 160 0"), 1000, 960, 56, FM_CLOTH, oilskin);
+    hat.turned(0, 0, 0, fm_list("8 190 -10 230 -16 306"), 1000, 960, 56, FM_CLOTH, fm_plain(dark));
+    fm_brim(hat);
+    wall.shape(key + FK_HAT, 300, hat);
+
+    FmMould upper = fm_mould();
+    upper.bar(fm_list("0 34 0 0 0 30 0 34 0 12 0 58 0 -40 0 64 0 -90 0 62 0 -128 0 60 0 -168 0 44 0 -180 0 0"), 24, FM_CLOTH, wears);
+    wall.shape(key + FK_UPPER, 200, upper);
+    FmMould lower = fm_mould();
+    lower.bar(fm_list("0 52 0 0 0 44 0 36 0 20 0 56 0 -30 0 62 0 -84 0 72 0 -90 0 77"), 24, FM_CLOTH, wears);
+    lower.bar(fm_list("0 -88 0 77 0 -92 0 81 0 -112 0 82 0 -118 0 78 0 -112 0 60 0 -100 0 0"), 24, FM_CLOTH, dark);
+    fn(int, int, int) -> int paw = |int _x, int y, int _z| -> int { return fm_mix(FUR, FUR_DARK, fm_ramp(-y, 150, 200) * 7 / 10); };
+    lower.lump(0, -146, 0, 58, 54, 46);
+    for (int i = -1; i <= 2; i += 1) { lower.lump(i * 27 - 14, -190 + (i * 2 - 1) * (i * 2 - 1) * 2, 8, 18, 28, 20); }
+    lower.lump(-46, -144, 28, 20, 34, 20);
+    lower.grown(0, -150, 0, 36, 26, 11, FM_FELT, paw);
+    wall.shape(key + FK_LOWER, 200, lower);
+
+    FmMould leg = fm_mould();
+    int boot = 0xC23B2E;
+    leg.bar(fm_list("0 20 0 0 0 16 0 60 0 -90 0 66"), 20, FM_CLOTH, 0x34455C);
+    fn(int, int, int) -> int gum = |int _x, int y, int _z| -> int { if (y < -186) { return 0x3A1512; } return boot; };
+    leg.turned(0, 0, 0, fm_list("-150 80 -64 82 -60 88 -48 88 -46 80 -54 66"), 1000, 1000, 28, FM_RUBBER, fm_plain(boot));
+    leg.lump(0, -148, 0, 82, 54, 82); leg.lump(0, -158, 72, 80, 48, 84);
+    leg.grown(0, -154, 34, 36, 22, 26, FM_RUBBER, gum);
+    fm_flat_at(leg, -204);
+    wall.shape(key + FK_LEG, 200, leg);
+}
+// What is under a height is pressed flat there: a sole.
+void fm_flat_at(FmMould m, int mm) { for (int i = m.first; i < m.corners(); i += 1) { if (m.at_[i * 3 + 1] < mm * FM_MM) { m.at_[i * 3 + 1] = mm * FM_MM; } } }
+// The brim turned up a little in front, and drawn out and down behind.
+void fm_brim(FmMould m) {
+    for (int i = 0; i < m.corners(); i += 1) {
+        int x = m.at_[i * 3]; int y = m.at_[i * 3 + 1]; int z = m.at_[i * 3 + 2];
+        int r = gf_root(x * x + z * z) / FM_MM;
+        if (y > 16 * FM_MM || r < 200) { continue; }
+        int out = r - 200;
+        if (z < 0) { int k = -z / FM_MM; m.at_[i * 3 + 2] = z - out * k / 6 * FM_MM / 40; m.at_[i * 3 + 1] = y - out * k / 330 * FM_MM * 2 / 3; }
+        else { m.at_[i * 3 + 2] = z - out * (z / FM_MM) / 330 * FM_MM * 45 / 100; m.at_[i * 3 + 1] = y + out * (z / FM_MM) / 330 * FM_MM * 4 / 10; }
+    }
+}
+void fm_penguin(int wears, int key, FmWall wall) {
+    int black = 0x27313F;
+    fn(int, int, int) -> int coat = |int x, int y, int z| -> int { return fm_mix(black, CREAM, fm_ramp(z * 10 - gf_size(x) * 9 - gf_size(y - 150) * 2, -100, 260)); };
+    FmMould body = fm_mould();
+    body.lump(0, 120, 0, 214, 200, 196); body.lump(0, 300, -6, 170, 190, 160); body.lump(0, 30, -170, 60, 34, 90);
+    body.grown(0, 180, 0, 60, 48, 70, FM_FELT, coat);
+    // A scarf, wound once, with an end that hangs.
+    body.turned(0, 0, 0, fm_list("372 128 366 164 384 186 410 192 436 184 450 160 446 128"), 1000, 960, 44, FM_CLOTH, fm_plain(wears));
+    body.bar(fm_list("70 410 160 0 74 404 174 38 82 340 206 42 88 262 222 46 92 200 226 48 92 192 226 0"), 14, FM_CLOTH, fm_mix(wears, 0x000000, 120));
+    wall.shape(key + FK_BODY, 300, body);
+    FmMould head = fm_mould();
+    fn(int, int, int) -> int plumes = |int x, int y, int z| -> int {
+        int patch = gf_root((gf_size(x) - 62) * (gf_size(x) - 62) + (y - 150) * (y - 150));
+        int c = black;
+        if (z > 20) { c = fm_mix(CREAM, black, fm_ramp(patch, 74, 92)); }
+        return fm_mix(c, 0xF39A7E, (1000 - fm_ramp(gf_root((gf_size(x) - 112) * (gf_size(x) - 112) + (y - 104) * (y - 104)), 10, 44)) * fm_ramp(z, 20, 60) / 2200);
+    };
+    head.lump(0, 150, 0, 178, 166, 164); head.lump(0, 40, 0, 140, 90, 130);
+    head.grown(0, 120, 0, 72, 54, 60, FM_FELT, plumes);
+    wall.shape(key + FK_HEAD, 300, head);
+    FmMould wing = fm_mould();
+    fn(int, int, int) -> int under = |int x, int _y, int _z| -> int { return fm_mix(CREAM, black, fm_ramp(x, -14, 4)); };
+    wing.lump(0, -40, 0, 34, 80, 66); wing.lump(0, -150, 6, 24, 130, 54);
+    wing.grown(0, -100, 0, 28, 28, 30, FM_FELT, under);
+    wall.shape(key + FK_UPPER, 200, wing);
+    FmMould leg = fm_mould();
+    leg.lump(0, -66, 20, 52, 34, 52);
+    for (int i = -1; i <= 1; i += 1) { leg.lump(i * 42, -78, 88, 28, 20, 52); }
+    leg.grown(0, -72, 40, 36, 20, 16, FM_LEATHER, fm_plain(ORANGE));
+    fm_flat_at(leg, -90);
+    wall.shape(key + FK_LEG, 200, leg);
+    // The two halves of a beak: the upper one stays, and the lower one opens.
+    for (int e = 0; e < 2; e += 1) {
+        FmMould beak = fm_mould();
+        int up = 26 - e * 40; int thick = 30 - e * 10; int long_ = 112 - e * 22;
+        beak.lump(0, up / 2, -10, 40 - e * 8, thick, 40); beak.lump(0, up / 3 - e * 2, long_ / 2, 17 - e * 3, thick / 2, long_ / 2 + 8);
+        beak.grown(0, up / 2, 10, 32, 22, 22, FM_SKIN, fm_plain(fm_mix(ORANGE, 0x9A3D10, e * 380)));
+        if (e == 0) { wall.shape(key + FK_BEAK, 200, beak); } else { wall.shape(key + FK_MOUTH, 200, beak); }
+    }
+    FmMould hat = fm_mould();
+    hat.turned(0, 0, 0, fm_list("-50 158 -58 170 -44 182 -20 184 0 178 6 164"), 1000, 960, 44, FM_CLOTH, fm_plain(fm_mix(wears, 0xFFFFFF, 250)));
+    hat.turned(0, 0, 0, fm_list("0 166 30 160 62 138 88 100 100 50 104 0"), 1000, 960, 44, FM_CLOTH, fm_plain(wears));
+    hat.blob(0, 122, 0, 38, 36, 38, 14, FM_FELT, fm_mix(wears, 0xFFFFFF, 250));
+    wall.shape(key + FK_HAT, 300, hat);
+}
+void fm_face(FmBuild b, int kind, int key, FmWall wall) {
+    FmMould eye = fm_mould();
+    int r = b.eye;
+    int iris = 0x7A4A1E;
+    if (kind == FM_PENGUIN) { iris = 0x2E6F8E; }
+    fn(int, int, int) -> int look = |int x, int y, int z| -> int {
+        if (z < 0) { return 0xF4EFE6; }
+        int d = gf_root(x * x + y * y) * 1000 / r;
+        int c = fm_mix(iris, 0xE0A860, fm_ramp(-y * 1000 / r, 60, 560) * 8 / 10);
+        c = fm_mix(c, fm_mix(iris, 0, 550), fm_ramp(d, 540, 640));
+        c = fm_mix(0x07080B, c, fm_ramp(d, 390, 430));
+        return fm_mix(c, 0xF7F2EA, fm_ramp(d, 640, 690));
+    };
+    eye.lump(0, 0, 0, r, r, r);
+    // Its corners are closest where the iris is: up is towards whoever looks, and it is laid over afterwards.
+    fm_ball_painted(eye, r, look);
+    eye.lumps = new List<int>();
+    wall.shape(key + FK_EYE, 200, eye);
+    FmMould glint = fm_mould();
+    glint.blob(0, 0, 0, r * 17 / 100, r * 20 / 100, r * 6 / 100, 10, FM_LIT, 0x8A8A86);
+    wall.shape(key + FK_GLINT, 60, glint);
+    // Half a shell about the eye, its edge level in front when it is wide open and turned down to shut it.
+    FmMould lid = fm_mould();
+    int skin = fm_mix(FUR, FUR_DARK, 260);
+    if (kind == FM_PENGUIN) { skin = 0xF7F1E4; }
+    int out = r * 106 / 100 + 2;
+    lid.begins();
+    int n = 32; int m = 12;
+    for (int j = 0; j <= m + 2; j += 1) {
+        int a = gf_least(j, m) * 16384 / m; int q = out;
+        if (j > m) { q = out - (j - m) * 4; }
+        for (int i = 0; i <= n; i += 1) {
+            int t = i % n * 65536 / n;
+            int s = keel_sin(a) * q / (KEEL_ONE / FM_MM); int c = keel_cos(a) * q / (KEEL_ONE / FM_MM);
+            if (j > m) { c = -(j - m) * 10; }
+            int rgb = fm_mix(skin, FUR_DARK, fm_ramp(j, m - 1, m) * 7 / 10);
+            lid.corner(s * keel_sin(t) / KEEL_ONE, c, s * keel_cos(t) / KEEL_ONE, rgb, FM_SKIN);
+        }
+    }
+    lid.joined(n + 1, m + 3, true);
+    wall.shape(key + FK_LID, 200, lid);
+    FmMould brow = fm_mould();
+    int hair = 0x3E2C22;
+    if (kind == FM_PENGUIN) { hair = 0x27313F; }
+    brow.bar(fm_list("-46 -6 -10 0 -44 -5 -9 7 -24 5 0 13 0 9 4 14 24 6 0 12 44 -4 -9 6 46 -5 -10 0"), 14, FM_FELT, hair);
+    wall.shape(key + FK_BROW, 200, brow);
+    if (kind == FM_PENGUIN) { return; }
+    // A line that smiles, one that does not, and what opens between them.
+    for (int e = 0; e < 2; e += 1) {
+        FmMould line = fm_mould();
+        List<int> path = new List<int>();
+        for (int i = -10; i <= 10; i += 1) {
+            int x = i * 8; int y = i * i * 30 / 100;
+            if (e == 1) { y = -y; }
+            path.push(x); path.push(y); path.push(-(x * x) / 1500); int thick = 6 - gf_size(i) / 4; if (gf_size(i) == 10) { thick = 0; } path.push(thick);
+        }
+        line.bar(path, 10, FM_LEATHER, 0x3A2320);
+        wall.shape(key + FK_SMILE + e, 200, line);
+    }
+    FmMould open = fm_mould();
+    fn(int, int, int) -> int throat = |int x, int y, int z| -> int {
+        int d = gf_root(x * x * 1600 / 3600 + y * y);
+        if (d > 32) { return 0x5A2F28; }
+        if (y < -8 - x * x / 130) { return 0xD9686A; }
+        return fm_mix(0x2A0F12, 0x5E1E22, fm_ramp(d, 0, 34));
+    };
+    open.lump(0, 0, 0, 60, 40, 17);
+    open.grown(0, 0, 0, 56, 44, 2, FM_SKIN, throat);
+    wall.shape(key + FK_MOUTH, 200, open);
+}
+void fm_ball_painted(FmMould m, int r, fn(int, int, int) -> int fm_paint) {
+    m.begins();
+    int n = 56; int k = 40;
+    for (int j = 0; j <= k; j += 1) {
+        // From behind to the front, closer together towards the front.
+        int a = 32768 - j * (2 * k - j) * 32768 / (k * k);
+        for (int i = 0; i <= n; i += 1) {
+            int t = i % n * 65536 / n;
+            int s = keel_sin(a) * r / (KEEL_ONE / FM_MM);
+            int x = s * keel_cos(t) / KEEL_ONE; int y = s * keel_sin(t) / KEEL_ONE; int z = keel_cos(a) * r / (KEEL_ONE / FM_MM);
+            m.corner(x, y, z, fm_paint(x / FM_MM, y / FM_MM, z / FM_MM), FM_EYE);
+        }
+    }
+    m.joined(n + 1, k + 1, false);
+}
+FmMould fm_lantern() {
+    // It hangs from nought.
+    FmMould m = fm_mould();
+    int brass = 0xB07A2E;
+    List<int> ring = new List<int>();
+    for (int i = 0; i <= 16; i += 1) { int a = i * 32768 / 16 - 16384; ring.push(keel_sin(a) * 52 / KEEL_ONE); ring.push(keel_cos(a) * 66 / KEEL_ONE - 70); ring.push(0); ring.push(5); }
+    m.bar(ring, 8, FM_STEEL, brass);
+    m.turned(0, 0, 0, fm_list("-262 0 -262 62 -240 66 -232 50 -226 46"), 1000, 1000, 24, FM_STEEL, fm_plain(brass));
+    m.turned(0, 0, 0, fm_list("-104 54 -98 60 -88 58 -70 30 -56 26 -52 0"), 1000, 1000, 24, FM_STEEL, fm_plain(brass));
+    m.turned(0, 0, 0, fm_list("-228 30 -200 40 -160 42 -120 34 -100 26"), 1000, 1000, 20, FM_LIT, fm_plain(0xC98A3A));
+    for (int i = 0; i < 4; i += 1) {
+        int x = keel_cos(i * 16384 + 8192) * 58 / KEEL_ONE; int z = keel_sin(i * 16384 + 8192) * 58 / KEEL_ONE;
+        List<int> bar = new List<int>(); bar.push(x); bar.push(-240); bar.push(z); bar.push(4); bar.push(x); bar.push(-94); bar.push(z); bar.push(4);
+        m.bar(bar, 8, FM_STEEL, brass);
+    }
+    return m;
+}
+
+// ---- putting them there ----
+// Gives where the lantern's flame is, if they carry one.
+export FmFrame? fm_puts(FmWall wall, int kind, int key, FmFrame stand, List<int> p, bool lantern, int swing) {
+    FmBuild b = fm_build(kind);
+    int tall = p[FP_TALL]; int wide = 1000 + (1000 - tall) * 6 / 10;
+    FmFrame ground = fm_on(stand, 0, 0, 0, p[FP_TWIST], 0, 0);
+    ground.y = ground.y + p[FP_LIFT];
+    for (int e = -1; e <= 1; e += 2) {
+        int c = FP_LEFT_LEG; if (e < 0) { c = FP_RIGHT_LEG; }
+        FmFrame leg = fm_on(ground, e * b.hip_wide, b.hip + p[c + 1] / FM_MM, 0, e * 1500, -p[c], 0);
+        wall.put(key + FK_LEG, leg);
+    }
+    FmFrame hips = fm_on(ground, 0, b.hip + p[FP_COAT] / FM_MM, 0, 0, p[FP_LEAN], p[FP_TILT]);
+    wall.put_as(key + FK_BODY, hips, wide, tall, wide, 0xFFFFFF);
+    FmFrame neck = fm_on(hips, 0, (b.neck - b.hip) * tall / 1000, 8, p[FP_TURN], p[FP_NOD] - p[FP_LEAN] * 6 / 10, p[FP_COCK] - p[FP_TILT] * 6 / 10);
+    wall.put(key + FK_HEAD, neck);
+    wall.put(key + FK_HAT, fm_on(neck, 0, b.hat_y, b.hat_z, 0, p[FP_HAT] - 1500, 0));
+    if (b.ear_x > 0) { for (int e = -1; e <= 1; e += 2) { wall.put(key + FK_EAR, fm_on(neck, e * b.ear_x, b.ear_y - 40, 0, e * 3200, -1500, -e * (8200 + p[FP_EARS]))); } }
+    FmFrame? held = none;
+    for (int e = -1; e <= 1; e += 2) {
+        int c = FP_LEFT; if (e < 0) { c = FP_RIGHT; }
+        FmFrame arm = fm_on(hips, e * b.shoulder_wide * wide / 1000, (b.shoulder - b.hip) * tall / 1000, 0, 0, -p[c + 1], e * p[c]);
+        // The wing of a left side is the right one's seen in a mirror, which a turn cannot do, so its light side is turned in by turning it about.
+        if (b.upper == 0) { FmFrame wing = fm_on(arm, 0, 0, 0, 0, 0, 0); if (e < 0) { wing = fm_on(arm, 0, 0, 0, 32768, 0, 0); } wall.put(key + FK_UPPER, wing); }
+        else {
+            wall.put(key + FK_UPPER, arm);
+            FmFrame fore = fm_on(arm, 0, -b.upper, 0, 0, -p[c + 2], e * p[c + 3]);
+            FmFrame hand = fore;
+            if (e > 0) { hand = fm_on(fore, 0, 0, 0, 32768, 0, 0); }
+            wall.put(key + FK_LOWER, hand);
+            if (lantern && e < 0) {
+                FmFrame grip = fm_on(fore, 0, -176, 14, 0, 0, 0);
+                FmFrame hangs = fm_on(fm_frame(grip.x, grip.y, grip.z, 0), 0, 0, 0, 5000, swing, swing / 2);
+                wall.put(key + FK_LANTERN, hangs);
+                held = fm_on(hangs, 0, -165, 0, 0, 0, 0);
+            }
+        }
+    }
+    fm_puts_face(wall, b, kind, key, neck, p);
+    return held;
+}
+void fm_puts_face(FmWall wall, FmBuild b, int kind, int key, FmFrame neck, List<int> p) {
+    for (int e = -1; e <= 1; e += 2) {
+        FmFrame socket = fm_on(neck, e * b.eye_x, b.eye_y, b.eye_z, e * 2300, -500, 0);
+        wall.put(key + FK_EYE, fm_on(socket, 0, 0, 0, p[FP_GAZE] - e * 1300, -p[FP_GAZE_UP], 0));
+        // The light in an eye stays where the light is.
+        wall.put(key + FK_GLINT, fm_on(socket, -b.eye * 30 / 100 + p[FP_GAZE] / 500, b.eye * 36 / 100 + p[FP_GAZE_UP] / 500, b.eye * 88 / 100, -3000, -3600, 0));
+        int shut = gf_within(p[FP_LID], 0, 1000);
+        // Open: its edge high over the eye. Shut: down across it.
+        wall.put(key + FK_LID, fm_on(fm_on(socket, 0, 0, 0, 0, 0, e * -p[FP_LID_TILT]), 0, 0, 0, 0, -9200 + shut * 12400 / 1000, 0));
+        int low = gf_within(p[FP_LOW_LID], 0, 1000);
+        wall.put(key + FK_LID, fm_on(socket, 0, 0, 0, 0, 32768 + 10200 - low * 7200 / 1000, 0));
+        wall.put(key + FK_BROW, fm_on(neck, e * (b.eye_x + 2), b.eye_y + b.brow + p[FP_BROW] / FM_MM, b.eye_z + 34 - p[FP_BROW] / FM_MM / 2, e * 2600, -1200, e * (-p[FP_BROW_TILT] - 500)));
+    }
+    int open = gf_within(p[FP_OPEN], 0, 1000);
+    if (kind == FM_PENGUIN) {
+        FmFrame at_ = fm_on(neck, 0, b.mouth_y, b.mouth_z - 34, 0, 0, 0);
+        wall.put(key + FK_BEAK, fm_on(at_, 0, 6, 0, 0, -open * 2, 0));
+        wall.put(key + FK_MOUTH, fm_on(at_, 0, -4, 0, 0, open * 4, 0));
+        return;
+    }
+    FmFrame lips = fm_on(neck, 0, b.mouth_y, b.mouth_z, 0, b.mouth_tip, 0);
+    int mood = gf_within(p[FP_MOOD], -1000, 1000);
+    if (open < 60) {
+        int which = FK_SMILE; if (mood < 0) { which = FK_FROWN; }
+        int narrow = 1000 - gf_within(p[FP_ROUND], 0, 1000) / 2;
+        wall.put_as(key + which, fm_on(lips, 0, -mood / 120, 0, 0, 0, 0), narrow, 140 + gf_size(mood) * 9 / 10, 1000, 0xFFFFFF);
+        return;
+    }
+    int narrow = 1000 - gf_within(p[FP_ROUND], 0, 1000) * 48 / 100;
+    wall.put_as(key + FK_MOUTH, fm_on(lips, 0, -open / 90, -7, 0, 0, 0), narrow, 180 + open * 82 / 100, 1000, 0xFFFFFF);
+}

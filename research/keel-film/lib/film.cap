@@ -1,0 +1,300 @@
+// Keel film: film. What a film is, as a short page of plain words that anybody can read:
+//
+//     keel-film-1
+//     scene lighthouse night rain
+//     cast wombat yellow lantern
+//     shot 1 wide push 46 1 walks worried quiet
+//     shot 1 close still 25 1 stands worried says
+//     name 1 Wick
+//     line 2 Is anybody out there?
+//
+// A shot is in a scene, seen from so far and with such a move, for so many tenths of a second; then who it is about (0 nobody, 9 everybody), what they do, how they feel, and
+// whether they speak. Every word is one of a fixed list and every number has a least and a most; anything else, and there is no film at all.
+// What somebody calls their characters and what these say is the only free text. It is never kept here, only where it is in the text that was read, how long it is and what shape
+// each letter gives a mouth, so it cannot become part of a film, a page or a program: whoever shows it takes it from their own copy and shows it as text.
+export const int FL_PLACE = 0;
+export const int FL_LIGHT = 1;
+export const int FL_WEATHER = 2;
+export const int FL_KIND = 3;
+export const int FL_WEARS = 4;
+export const int FL_CARRIES = 5;
+export const int FL_SIZE = 6;
+export const int FL_MOVE = 7;
+export const int FL_ACT = 8;
+export const int FL_FEELS = 9;
+export const int FL_SPEAKS = 10;
+export const int FL_LISTS = 11;
+const string FL_WORDS = "lighthouse meadow desert snow/day sunset night/clear rain fog/wombat penguin/yellow red blue green orange purple pink white brown/plain lantern/wide medium close/still push pull orbit pan/stands walks runs waves jumps turns looks nods shakes points dances laughs sleeps leaves/calm happy worried sad surprised angry sleepy/quiet says";
+const string FL_COLOURS = "15905307 13120058 3107512 4688462 15501604 8147373 15238316 15921130 9067330";
+
+export const int FM_WIDE = 0;
+export const int FM_MEDIUM = 1;
+export const int FM_CLOSE = 2;
+export const int FM_STILL = 0;
+export const int FM_PUSH = 1;
+export const int FM_PULL = 2;
+export const int FM_ORBIT = 3;
+export const int FM_PAN = 4;
+export const int FM_STAND = 0;
+export const int FM_WALK = 1;
+export const int FM_RUN = 2;
+export const int FM_WAVE = 3;
+export const int FM_JUMP = 4;
+export const int FM_TURN = 5;
+export const int FM_LOOK = 6;
+export const int FM_NOD = 7;
+export const int FM_SHAKE = 8;
+export const int FM_POINT = 9;
+export const int FM_DANCE = 10;
+export const int FM_LAUGH = 11;
+export const int FM_SLEEP = 12;
+export const int FM_LEAVE = 13;
+export const int FM_CALM = 0;
+export const int FM_HAPPY = 1;
+export const int FM_WORRIED = 2;
+export const int FM_SAD = 3;
+export const int FM_SURPRISED = 4;
+export const int FM_ANGRY = 5;
+export const int FM_SLEEPY = 6;
+
+// The numbers of a shot, in the order of its row.
+export const int FS_SCENE = 0;
+export const int FS_SIZE = 1;
+export const int FS_MOVE = 2;
+export const int FS_TENTHS = 3;
+export const int FS_WHO = 4;
+export const int FS_ACT = 5;
+export const int FS_FEELS = 6;
+export const int FS_SPEAKS = 7;
+export const int FS_ALL = 8;
+
+export const int FM_MOST_SCENES = 8;
+export const int FM_MOST_CAST = 4;
+export const int FM_MOST_SHOTS = 48;
+export const int FM_MOST_SAID = 160;        // letters to a line
+export const int FM_MOST_NAME = 24;
+export const int FM_EVERYBODY = 9;
+const int FM_LEAST_TENTHS = 8;
+const int FM_MOST_TENTHS = 150;
+const int FM_MOST_TEXT = 14000;
+const string FM_HEAD = "keel-film-1";
+export const int FM_SPEAKS_FROM = 350;      // ms into a shot, and to a letter
+export const int FM_A_LETTER = 62;
+
+export opaque struct FmFilm {
+    List<List<string>> lists;
+    List<int> colours;
+    List<int> scenes;                       // three each
+    List<int> cast_;                        // three each, then where the name is
+    List<int> name_from;
+    List<int> name_to;
+    List<int> shots;                        // FS_ALL each
+    List<int> from;                         // where a shot's line is
+    List<int> to;
+    List<List<int>> mouths;                 // the shape of each of its letters
+
+    int choices(int list) { return self.lists[list].len(); }
+    string word(int list, int i) { return self.lists[list][i]; }
+    int which(int list, Tainted word) {
+        List<string> l = self.lists[list];
+        for (int i = 0; i < l.len(); i += 1) { if (word == l[i]) { return i; } }
+        return -1;
+    }
+    int scene_count() { return self.scenes.len() / 3; }
+    int scene(int s, int what) { return self.scenes[s * 3 + what]; }
+    int cast_count() { return self.cast_.len() / 3; }
+    int member(int m, int what) { return self.cast_[m * 3 + what]; }
+    int colour(int m) { return self.colours[self.cast_[m * 3 + 1]]; }
+    int name_begins(int m) { return self.name_from[m]; }
+    int name_ends(int m) { return self.name_to[m]; }
+    int shot_count() { return self.shots.len() / FS_ALL; }
+    int shot(int i, int what) { return self.shots[i * FS_ALL + what]; }
+    int line_begins(int i) { return self.from[i]; }
+    int line_ends(int i) { return self.to[i]; }
+    // The shape of a letter of what is said: 0 shut, 1 a little open, 2 wide, 3 open, 4 round.
+    int mouth(int i, int letter) {
+        List<int> l = self.mouths[i];
+        if (letter < 0 || letter >= l.len()) { return 0; }
+        return l[letter];
+    }
+    int letters(int i) { return self.mouths[i].len(); }
+    int begins(int i) { int ms = 0; for (int k = 0; k < i; k += 1) { ms += self.shot(k, FS_TENTHS) * 100; } return ms; }
+    int long() { return self.begins(self.shot_count()); }        // ms
+    int at_time(int ms) {
+        int left = ms;
+        for (int i = 0; i < self.shot_count(); i += 1) { left -= self.shot(i, FS_TENTHS) * 100; if (left < 0) { return i; } }
+        return gf_most(self.shot_count() - 1, 0);
+    }
+
+    // ---- making one: each gives where it now is, or -1 or false if there is no such thing or no room ----
+    int add_scene(int place, int light, int weather) {
+        if (self.scene_count() >= FM_MOST_SCENES || !fm_is(self, FL_PLACE, place) || !fm_is(self, FL_LIGHT, light) || !fm_is(self, FL_WEATHER, weather)) { return -1; }
+        self.scenes.push(place); self.scenes.push(light); self.scenes.push(weather);
+        return self.scene_count() - 1;
+    }
+    bool set_scene(int s, int what, int which) {
+        if (s < 0 || s >= self.scene_count() || what < 0 || what > 2 || !fm_is(self, FL_PLACE + what, which)) { return false; }
+        self.scenes[s * 3 + what] = which;
+        return true;
+    }
+    int add_cast(int kind, int wears, int carries) {
+        if (self.cast_count() >= FM_MOST_CAST || !fm_is(self, FL_KIND, kind) || !fm_is(self, FL_WEARS, wears) || !fm_is(self, FL_CARRIES, carries)) { return -1; }
+        self.cast_.push(kind); self.cast_.push(wears); self.cast_.push(carries); self.name_from.push(0); self.name_to.push(0);
+        return self.cast_count() - 1;
+    }
+    bool set_cast(int m, int what, int which) {
+        if (m < 0 || m >= self.cast_count() || what < 0 || what > 2 || !fm_is(self, FL_KIND + what, which)) { return false; }
+        self.cast_[m * 3 + what] = which;
+        return true;
+    }
+    void names(int m, int from, int to) { if (m >= 0 && m < self.cast_count() && from >= 0 && to >= from && to <= from + FM_MOST_NAME) { self.name_from[m] = from; self.name_to[m] = to; } }
+    int add_shot(int scene, int size, int move, int tenths, int who, int act, int feels) {
+        if (self.shot_count() >= FM_MOST_SHOTS || scene < 0 || scene >= self.scene_count() || !fm_is(self, FL_SIZE, size) || !fm_is(self, FL_MOVE, move)) { return -1; }
+        if (tenths < FM_LEAST_TENTHS || tenths > FM_MOST_TENTHS || !fm_somebody(self, who) || !fm_is(self, FL_ACT, act) || !fm_is(self, FL_FEELS, feels)) { return -1; }
+        // Scenes are in the order in which they are seen.
+        int n = self.shot_count();
+        if (n > 0 && scene < self.shot(n - 1, FS_SCENE)) { return -1; }
+        self.shots.push(scene); self.shots.push(size); self.shots.push(move); self.shots.push(tenths); self.shots.push(who); self.shots.push(act); self.shots.push(feels); self.shots.push(0);
+        self.from.push(0); self.to.push(0); self.mouths.push(new List<int>());
+        return n;
+    }
+    // Changes one number of a shot: how it is seen, how long, who, what and how they feel.
+    bool set_shot(int i, int what, int which) {
+        if (i < 0 || i >= self.shot_count()) { return false; }
+        if (what == FS_TENTHS) { if (which < FM_LEAST_TENTHS || which > FM_MOST_TENTHS) { return false; } }
+        else if (what == FS_WHO) { if (!fm_somebody(self, which) || (which == 0 && self.shot(i, FS_SPEAKS) == 1)) { return false; } }
+        else if (what == FS_SIZE) { if (!fm_is(self, FL_SIZE, which)) { return false; } }
+        else if (what == FS_MOVE) { if (!fm_is(self, FL_MOVE, which)) { return false; } }
+        else if (what == FS_ACT) { if (!fm_is(self, FL_ACT, which)) { return false; } }
+        else if (what == FS_FEELS) { if (!fm_is(self, FL_FEELS, which)) { return false; } }
+        else { return false; }
+        self.shots[i * FS_ALL + what] = which;
+        return true;
+    }
+    // Gives a shot a line: letters from..to of `text`. False if it is too long, or has something in it that is not a letter of plain text.
+    bool speaks(int i, Tainted text, int from, int to) {
+        if (i < 0 || i >= self.shot_count() || self.shot(i, FS_WHO) == 0 || from < 0 || to <= from || to > text.len() || to - from > FM_MOST_SAID) { return false; }
+        List<int> l = new List<int>();
+        for (int k = from; k < to; k += 1) { l.push(fm_mouth_of(text, k)); }
+        self.shots[i * FS_ALL + FS_SPEAKS] = 1; self.from[i] = from; self.to[i] = to; self.mouths[i] = l;
+        return true;
+    }
+    bool drop(int i) {
+        if (i < 0 || i >= self.shot_count() || self.shot_count() == 1) { return false; }
+        List<int> kept = new List<int>(); List<int> from = new List<int>(); List<int> to = new List<int>(); List<List<int>> mouths = new List<List<int>>();
+        for (int k = 0; k < self.shot_count(); k += 1) {
+            if (k == i) { continue; }
+            for (int j = 0; j < FS_ALL; j += 1) { kept.push(self.shot(k, j)); }
+            from.push(self.from[k]); to.push(self.to[k]); mouths.push(self.mouths[k]);
+        }
+        self.shots = kept; self.from = from; self.to = to; self.mouths = mouths;
+        return true;
+    }
+    // All of it but the names and the lines, which whoever shows it adds, each as `name 1 ...` and `line 2 ...` in the order of their numbers.
+    string text() {
+        List<string> l = new List<string>();
+        l.push(FM_HEAD);
+        for (int s = 0; s < self.scene_count(); s += 1) { l.push("scene " + self.word(FL_PLACE, self.scene(s, 0)) + " " + self.word(FL_LIGHT, self.scene(s, 1)) + " " + self.word(FL_WEATHER, self.scene(s, 2))); }
+        for (int m = 0; m < self.cast_count(); m += 1) { l.push("cast " + self.word(FL_KIND, self.member(m, 0)) + " " + self.word(FL_WEARS, self.member(m, 1)) + " " + self.word(FL_CARRIES, self.member(m, 2))); }
+        for (int i = 0; i < self.shot_count(); i += 1) {
+            l.push($"shot {self.shot(i, FS_SCENE) + 1} " + self.word(FL_SIZE, self.shot(i, FS_SIZE)) + " " + self.word(FL_MOVE, self.shot(i, FS_MOVE)) + $" {self.shot(i, FS_TENTHS)} {self.shot(i, FS_WHO)} "
+                + self.word(FL_ACT, self.shot(i, FS_ACT)) + " " + self.word(FL_FEELS, self.shot(i, FS_FEELS)) + " " + self.word(FL_SPEAKS, self.shot(i, FS_SPEAKS)));
+        }
+        l.push("");
+        return join(l, "\n");
+    }
+}
+bool fm_is(FmFilm f, int list, int i) { return i >= 0 && i < f.lists[list].len(); }
+bool fm_somebody(FmFilm f, int who) { return (who >= 0 && who <= f.cast_count()) || (who == FM_EVERYBODY && f.cast_count() > 0); }
+int fm_mouth_of(Tainted text, int k) {
+    int c = text.at(k);
+    if (c >= 'A' && c <= 'Z') { c += 32; }
+    if (c == 'a') { return 3; }
+    if (c == 'e' || c == 'i' || c == 'y') { return 2; }
+    if (c == 'o' || c == 'u' || c == 'w') { return 4; }
+    if (c == 'm' || c == 'b' || c == 'p' || c < 'a' || c > 'z') { return 0; }
+    return 1;
+}
+export FmFilm fm_film() {
+    FmFilm f = new FmFilm{lists: new List<List<string>>(), colours: fm_list(FL_COLOURS), scenes: new List<int>(), cast_: new List<int>(), name_from: new List<int>(), name_to: new List<int>(),
+        shots: new List<int>(), from: new List<int>(), to: new List<int>(), mouths: new List<List<int>>()};
+    List<string> l = mk_cut(FL_WORDS, '/');
+    for (int i = 0; i < l.len(); i += 1) { f.lists.push(mk_cut(l[i], ' ')); }
+    return f;
+}
+
+// ---- reading one from anybody ----
+int fm_number(Tainted word, int least, int most) {
+    if (let n = validate_int(word)) { if (n >= least && n <= most) { return n; } }
+    return -1;
+}
+// Printable, so that nothing in it moves about whatever shows it. Letters beyond the plain ones are for whoever shows it to draw.
+export bool fm_plain_text(Tainted t, int from, int to) {
+    for (int i = from; i < to; i += 1) { int c = t.at(i) & 255; if (c < 32 || c == 127) { return false; } }
+    return true;
+}
+export FmFilm? fm_film_from(Tainted text) {
+    if (text.len() > FM_MOST_TEXT) { return none; }
+    FmFilm f = fm_film();
+    if (let lines = text_split(text, 10, 2 + FM_MOST_SCENES + FM_MOST_CAST * 2 + FM_MOST_SHOTS * 2)) {
+        int n = lines.len();
+        if (n < 4 || lines[0] != FM_HEAD || lines[n - 1] != "") { return none; }
+        int part = 0;                       // scenes, then the cast, then shots, then names, then lines
+        int at_ = lines[0].len() + 1;
+        int last = 0;
+        List<int> speaks = new List<int>();
+        for (int i = 1; i < n - 1; i += 1) {
+            int from = at_;
+            at_ += lines[i].len() + 1;
+            Tainted row = lines[i];
+            int first = fm_first(row);
+            int now = -1;
+            if (first == 5 && row.slice(0, 5) == "scene") { now = 0; }
+            if (first == 4 && row.slice(0, 4) == "cast") { now = 1; }
+            if (first == 4 && row.slice(0, 4) == "shot") { now = 2; }
+            if (first == 4 && row.slice(0, 4) == "name") { now = 3; }
+            if (first == 4 && row.slice(0, 4) == "line") { now = 4; }
+            if (now < part) { return none; }
+            if (now > part) { part = now; last = 0; }
+            if (now < 3) {
+                if (let w = text_split(row, ' ', 10)) {
+                    if (now == 0) { if (w.len() != 4 || f.add_scene(f.which(FL_PLACE, w[1]), f.which(FL_LIGHT, w[2]), f.which(FL_WEATHER, w[3])) < 0) { return none; } }
+                    if (now == 1) { if (w.len() != 4 || f.add_cast(f.which(FL_KIND, w[1]), f.which(FL_WEARS, w[2]), f.which(FL_CARRIES, w[3])) < 0) { return none; } }
+                    if (now == 2) {
+                        if (w.len() != 9) { return none; }
+                        int s = f.add_shot(fm_number(w[1], 1, FM_MOST_SCENES) - 1, f.which(FL_SIZE, w[2]), f.which(FL_MOVE, w[3]), fm_number(w[4], 1, 1000), fm_number(w[5], 0, FM_EVERYBODY), f.which(FL_ACT, w[6]), f.which(FL_FEELS, w[7]));
+                        int says = f.which(FL_SPEAKS, w[8]);
+                        if (s < 0 || says < 0) { return none; }
+                        if (says == 1) { speaks.push(s); }
+                    }
+                } else { return none; }
+                continue;
+            }
+            // `name 1 Wick`: a word, a number in its turn, and the rest as it is.
+            if (row.len() < 8) { return none; }
+            int second = fm_next(row, 5);
+            int which = fm_number(row.slice(5, second), 1, FM_MOST_SHOTS);
+            int begins = second + 1;
+            if (which <= last || begins >= row.len() || !fm_plain_text(row, begins, row.len())) { return none; }
+            last = which;
+            if (now == 3) {
+                if (which > f.cast_count() || row.len() - begins > FM_MOST_NAME) { return none; }
+                f.names(which - 1, from + begins, from + row.len());
+            } else {
+                bool due = false;
+                for (int k = 0; k < speaks.len(); k += 1) { if (speaks[k] == which - 1) { due = true; } }
+                if (!due || !f.speaks(which - 1, text, from + begins, from + row.len())) { return none; }
+            }
+        }
+        for (int k = 0; k < speaks.len(); k += 1) { if (f.shot(speaks[k], FS_SPEAKS) == 0) { return none; } }
+        if (f.shot_count() == 0) { return none; }
+        return f;
+    }
+    return none;
+}
+int fm_next(Tainted row, int from) {
+    int i = gf_least(from, row.len());
+    while (i < row.len() && row.at(i) != ' ') { i += 1; }
+    return i;
+}
+int fm_first(Tainted row) { return fm_next(row, 0); }

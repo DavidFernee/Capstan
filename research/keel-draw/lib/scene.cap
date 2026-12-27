@@ -685,11 +685,24 @@ void dr_moved_row(List<int> rows, int x, int y, int z) {
     rows.push(x); rows.push(y); rows.push(z); rows.push(0);
     for (int i = 0; i < 12; i += 1) { if (i % 5 == 0) { rows.push(16777216); } else { rows.push(0); } }
 }
-// A way between two, one long, in 2^-24, onto the rows.
+// A way between two, in 2^-24, onto the rows. It is one long, unless a game has made it longer or shorter by more than a hundredth: then the thing is stretched along it.
 void dr_way_between(List<int> rows, List<int> a, List<int> b, int i, int j, int k) {
-    List<int> u = dr_unit3(dr_toward(a[i], b[j], k) << 8, dr_toward(a[i + 1], b[j + 1], k) << 8, dr_toward(a[i + 2], b[j + 2], k) << 8);
+    int x = dr_toward(a[i], b[j], k);
+    int y = dr_toward(a[i + 1], b[j + 1], k);
+    int z = dr_toward(a[i + 2], b[j + 2], k);
+    int long_ = dr_long_way(b, j);
+    List<int> u = dr_unit3(x << 8, y << 8, z << 8);
+    if (long_ != 0) { long_ = dr_toward(dr_long_or_one(a, i), long_, k); for (int c = 0; c < 3; c += 1) { u[c] = ((u[c] >> 8) * long_) >> 8; } }
     rows.push(u[0] >> 8); rows.push(u[1] >> 8); rows.push(u[2] >> 8); rows.push(0);
 }
+// How long a way is, in 2^-16 and no more than four; nought if it is one long, as nearly all are.
+int dr_long_way(List<int> l, int at) {
+    int x = l[at] >> 8; int y = l[at + 1] >> 8; int z = l[at + 2] >> 8;
+    int d = x * x + y * y + z * z;
+    if (d > 4209067950 && d < 4381209870) { return 0; }
+    return dr_held_(dr_length3(x, y, z), 64, 262144);
+}
+int dr_long_or_one(List<int> l, int at) { int n = dr_long_way(l, at); if (n == 0) { return 65536; } return n; }
 // Things with their own place and turn. Those of one shape and one colour follow one another, to be drawn at one go.
 List<DrRun> dr_things(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrParts b, int k, List<int> rows) {
     List<DrRun> runs = new List<DrRun>();
