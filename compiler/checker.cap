@@ -17635,6 +17635,24 @@ void ch_shared(ChState s, string slot, Node from, Type t) {
     if (!ch_holds(t)) { return; }
     ch_put(s, from, ch_get(s, slot + "+"));
     ch_add(s, slot + "+", ch_kept(slot, ch_puts(s, from)));
+    ch_add(s, "w:" + slot, ch_kept(slot, ch_which(s, from)));
+}
+
+// The marks of what said which of several collections e is, as d does of `tables[d]`. They are apart from those of
+// what is in it: a map that counts words holds computed numbers under keys that are not computed.
+int ch_which(ChState s, Node e) {
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) { return 0; }
+    if (e.k == N_VAR) { return ch_get(s, "w:" + ch_var(e)); }
+    if (e.k == N_GETF) {
+        // A struct has no marks but those of what said which one it is.
+        return (ch_expr(s, e.kids[0]).bits & CH_ALL_DERIVED) | ch_get(s, "w:f:" + ch_named(ty_of(e.kids[0])) + "." + e.s);
+    }
+    if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) {
+        int which = ch_which(s, e.kids[0]);
+        for (int i = 1; i < e.kids.len(); i += 1) { which = which | ch_expr(s, e.kids[i]).bits; }
+        return which & CH_ALL_DERIVED;
+    }
+    return ch_expr(s, e).bits & CH_ALL_DERIVED;
 }
 
 // Is a collection of type a one of type b, or does it hold such ones?
@@ -17720,9 +17738,12 @@ string ch_keys(Type map) {
 void ch_key(ChState s, Type map, int bits) { ch_add(s, ch_keys(map), ch_kept("k", bits & CH_CARRIED)); }
 
 // Something is written at, or taken from, a place or a key with the marks `bits` in the collection that e names. Which
-// one it was can be read off the others: `a[d] = "x"` in a list of dots says what d was.
+// one it was can be read off the others: `a[d] = "x"` in a list of dots says what d was. So can which of several
+// collections it was, in `a[d].push("x")`.
 void ch_placed(ChState s, Node e, int bits) {
-    if (ty_of(e).k == TY_MAP) { ch_key(s, ty_of(e), bits); } else { ch_put(s, e, bits); }
+    int which = ch_which(s, e);
+    if (ty_of(e).k == TY_MAP) { ch_key(s, ty_of(e), bits | which); } else { ch_put(s, e, bits); }
+    ch_put(s, e, which);
 }
 
 // Does f of Seachest give back what it was given? What was sealed for the program is input still.
@@ -17758,7 +17779,7 @@ void ch_leaked(ChState s, Node e, Node arg, int bits) {
     if (e.k == N_RETURN) { to = "the exit status"; }
     // Seachest's own pinned tests print the digests of known inputs, in the test compiler alone.
     if (seachest_tests_granted(s.c, e.file) || ch_compiler(s)) { return; }
-    error_at(s.c.ctx, arg, "CWE-916", "what is derived from input (by hash(), arithmetic, or a byte's value) reaches " + to + ": it may be a digest without a key, from which whoever reads it can guess the input as fast as they can compute, so it may only be compared; to store or send a digest, use a key (seachest_cmac() of lib/seachest/api.cap)");
+    error_at(s.c.ctx, arg, "CWE-916", "what is derived from input (by hash(), arithmetic, or a byte's value) reaches " + to + ": it may be a digest without a key, from which whoever reads it can guess the input as fast as they can compute, so it may only be compared; to store or send a digest, use a key (seachest_cmac() of lib/seachest/api.cap); to keep a tally or a balance, use a Count (lib/std/count.cap); to show the line of a menu that was picked, compare each line's number with what was typed (docs/SPEC.md, 'What is computed from input may only be compared')");
 }
 
 // What `slot` holds changes here.
@@ -18081,6 +18102,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
                 if (i + 1 < args.len() && rt.k == TY_MAP) { ch_key(s, rt, args[i].bits); } else { ch_put(s, e.kids[0], args[i].bits); }
                 ch_share(s, e.kids[0], e.kids[i + 1]);
             }
+            ch_placed(s, e.kids[0], 0);
             return ch_val(0, "");
         }
         int b = ch_held(s, in);
@@ -18197,6 +18219,11 @@ bool ch_counted(ChState s) {
     return false;
 }
 
+// Is parameter i of g, of the library's regular expressions, the number of steps that call e allows?
+bool ch_steps(ChState s, Node e, Node g, int i) {
+    return i == 2 && ch_reads(s, g.file) && !ch_reads(s, e.file) && (ch_plain(g.s) == "regex_match" || ch_plain(g.s) == "regex_search");
+}
+
 // Call e, of the program's own function or policy g: the marks of what it answers.
 int ch_user_call(ChState s, Node e, Node g) {
     int given = 0;
@@ -18209,7 +18236,10 @@ int ch_user_call(ChState s, Node e, Node g) {
         string slot = ch_var(g.kids[i]);
         ChVal a = ch_into(s, e.kids[i], t, slot);
         int lent = a.bits & CH_CARRIED;
+        // How many steps a search may take decides between an answer and none, as a choice does.
+        if (ch_steps(s, e, g, i)) { lent = 0; }
         given = given | lent;
+        if (!seachest && ch_holds(t) && ch_which(s, e.kids[i]) != 0) { ch_add(s, "w:" + slot, CH_GIVEN); }
         if (i == 1) { sought = lent; }
         // One of those files may hand on what it computes from a map's keys.
         if (ch_hands(s, e.file, g) && ty_of(e.kids[i]).k == TY_MAP) { given = given | ch_get(s, ch_keys(ty_of(e.kids[i]))); }
@@ -18449,11 +18479,16 @@ void ch_stmt(ChState s, Node n) {
             which = place & CH_IN;
             ch_placed(s, t.kids[0], place);
         }
-        if (t.k == N_INDEX || t.k == N_GETF) { which = which | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        if (t.k == N_INDEX || t.k == N_GETF) {
+            int base = ch_expr(s, t.kids[0]).bits;
+            which = which | (base & CH_IN);
+            // A field is written in every object of its type, as far as this knows, so which one is said of them all.
+            if (t.k == N_GETF) { which = which | (base & CH_ALL_DERIVED); }
+        }
         v.bits = v.bits | which;
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
         // Choosing to add to a text what could be added anyway picks no text: x = x + escape_log(part).
-        bool pick = which != 0 || (ch_chosen(s) && !adds);
+        bool pick = (which & CH_IN) != 0 || (ch_chosen(s) && !adds);
         if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
         if (t.k == N_INDEX) { ch_put(s, t.kids[0], v.bits); }
         ch_share(s, t, n.kids[1]);
@@ -18510,6 +18545,7 @@ void ch_stmt(ChState s, Node n) {
                     ch_add(s, slot, ch_kept(slot, put));
                     ch_add(s, slot + "+", ch_kept(slot, put));
                     ch_add(s, arm + "+", ch_kept(arm, put));
+                    ch_add(s, "w:" + arm, ch_kept(arm, (scr.bits & CH_ALL_DERIVED) | ch_get(s, "w:" + slot)));
                 }
                 ch_late(s, ch_var(cs.kids[b]));
             }

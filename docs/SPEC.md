@@ -1068,7 +1068,8 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
   formatted into, a field, an element, a key of a map, a closure, another sum.
 - What stands at a derived place, or under a derived key, is derived, whatever holds it: `"0123456789".slice(d, d + 1)`,
   `list[d]` and `map.get(k)` would write a digest out a digit at a time. So is what is left of a collection after
-  something was written at, or taken from, such a place. A map that is keyed by a digest therefore answers `has()`,
+  something was written at, or taken from, such a place, and what is written through a record, a list or a map that
+  was picked by one, as in `cells[d].n = 1`. A map that is keyed by a digest therefore answers `has()`,
   but what `get()` gives from it may only be compared; to look a record up and show it, make the key with
   `seachest_cmac()`. In the same way, what stands at a place or under a key that input gave counts as what input gave,
   so arithmetic on it is derived.
@@ -1082,7 +1083,16 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
   length of a text that input gave is what input gave: it may be printed, and a sum with it may not.
 
 A program's own arithmetic on a number that a user typed can therefore not be printed, not even plus one. The
-program can print the number and compare it. There is no way to declare a derived value safe, because the same way
+program can print the number and compare it. Some ordinary programs are written another way for this:
+
+| Refused | Write |
+|---|---|
+| A menu numbered from 1: `println(menu[v - 1])` | `for (int i = 0; i < menu.len(); i += 1) { if (i + 1 == v) { println(menu[i]); } }` |
+| A tally per word or number: `t.set(k, n + 1)`, printed later | A `Map<Count>`, and `count_add()` (below) |
+| A record kept under `hash(token)`, found and shown | The key made with `seachest_cmac()` |
+| A name cut at a place counted from its end: `name.slice(0, name.len() - 4)` | `text_split()` of `lib/std/text.cap`, or a validator for the part |
+
+There is no way to declare a derived value safe, because the same way
 would let a digest out. Two libraries, which the compiler knows by the content of their files, compute with input
 on a program's behalf (decisions of David, 27 December 2026):
 
@@ -1112,10 +1122,11 @@ includes. The evaluators that the compiler's tests build to run other programs a
 (`--privileged-tests`), an option that the released compiler refuses. The pinned tests of Seachest may print
 the digests of known inputs, in the test compiler alone.
 
-What the rule does not see: a value rebuilt from yes-or-no comparisons, as by counting up to it in a loop; the
-length of a text that was cut at a computed place; or a count laid out as text, as for text that input
+What the rule does not see: a value rebuilt from yes-or-no comparisons, as by counting up to it in a loop; a
+length, such as that of a text cut at a computed place or of a list that was picked by one and added to; or a count laid out as text, as for text that input
 chooses, above. A program written to let a digest out this way can still do so. What an audited decoder (its
-text is pinned) reads out of input is input still, not derived; what a clock answers is not something that
+text is pinned) reads out of input is input still, not derived; the steps that `regex_match()` and `regex_search()` are allowed decide only whether
+there is an answer; what a clock answers is not something that
 input gave; and a digest under a key that the program itself wrote down counts as a digest with a key.
 
 ## Built-in functions

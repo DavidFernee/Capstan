@@ -437,6 +437,8 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     in a list or in a map gives that digit back as the program's own text. It holds for text that input gave too, for
     the digits may be joined to it. The cost: a record that is kept under the plain digest of a token can be found but
     not shown; `seachest_cmac()` makes a key that has no such mark.
+  - *What is written through a picked record or collection is derived* (recorded for review). `cells[d].n = 1` marks the
+    field in every record of the type, since fields have one mark for the program. A length stays unmarked.
   - *All maps of one type share the marks of their keys* (recorded for review), so that a map is followed under every
     name, at the price of a mark too many where one of two such maps has a derived key.
   - *The drawing library computes* (David, 27 December 2026: "Everything, but allow drawing"). The files of

@@ -169,6 +169,43 @@ LOOKUPS = {
     'an element of a list in a list': ('',
         'List<List<int>> t = new List<List<int>>(); for (int i = 0; i < 10; i += 1) { List<int> r = new List<int>(); r.push(i); t.push(r); } List<int> q = t[{}]; println(int_to_str(q[0]));'),
 }
+# Something is written into what was picked by a number: a record, a list or a map that has another place besides.
+WRITES = {
+    'a field of a record in a list': ('struct C { int n; List<int> l; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } xs[{}].n = 1; println(int_to_str(xs[3].n));'),
+    'a field, added to': ('struct C { int n; List<int> l; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } xs[{}].n += 1; println(int_to_str(xs[3].n));'),
+    'a field of a record taken from a list': ('struct C { int n; List<int> l; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } C c = xs[{}]; c.n = 1; println(int_to_str(xs[3].n));'),
+    'a list in a record in a list': ('struct C { int n; List<int> l; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } xs[{}].l.push(5); if (xs[3].l.len() > 0) { println(int_to_str(xs[3].l[0])); }'),
+    'a list in a list': ('',
+        'List<List<int>> xs = new List<List<int>>(); for (int i = 0; i < 40; i += 1) { List<int> q = new List<int>(); q.push(0); xs.push(q); } xs[{}][0] = 1; println(int_to_str(xs[3][0]));'),
+    'a list taken from a list': ('',
+        'List<List<int>> xs = new List<List<int>>(); for (int i = 0; i < 40; i += 1) { List<int> q = new List<int>(); q.push(0); xs.push(q); } List<int> z = xs[{}]; z[0] = 1; println(int_to_str(xs[3][0]));'),
+    'a record, by a function': ('struct C { int n; List<int> l; } void mark(C c) { c.n = 1; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } mark(xs[{}]); println(int_to_str(xs[3].n));'),
+    'a record, by a function that picks it': ('struct C { int n; List<int> l; } void mark(List<C> c, int d) { c[d].n = 1; }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } mark(xs, {}); println(int_to_str(xs[3].n));'),
+    'a record, by its own method': ('struct C { int n; List<int> l; void mark() { self.n = 1; } }',
+        'List<C> xs = new List<C>(); for (int i = 0; i < 40; i += 1) { xs.push(new C{n: 0, l: new List<int>()}); } xs[{}].mark(); println(int_to_str(xs[3].n));'),
+    'a record in a map': ('struct C { int n; List<int> l; }',
+        'Map<C> m = new Map<C>(); for (int i = 0; i < 40; i += 1) { m.set(int_to_str(i), new C{n: 0, l: new List<int>()}); } if (let c = m.get(int_to_str({}))) { c.n = 1; } if (let c = m.get("3")) { println(int_to_str(c.n)); }'),
+    'a record in an enum': ('struct C { int n; List<int> l; } enum E { V(C c), No }',
+        'List<E> t = new List<E>(); C a = new C{n: 0, l: new List<int>()}; for (int i = 0; i < 40; i += 1) { t.push(E.V(a)); } match (t[{}]) { case V(c) { c.n = 1; } case No { } } println(int_to_str(a.n));'),
+    'the keys of a map in a list': ('',
+        'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } xs[{}].set("x", 1); println(join(xs[3].keys(), ","));'),
+    'the keys of a map taken from a list': ('',
+        'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } Map<int> z = xs[{}]; z.set("x", 1); println(join(xs[3].keys(), ","));'),
+    'the keys of a map, by a function': ('void mark(Map<int> m) { m.set("x", 1); }',
+        'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } mark(xs[{}]); println(join(xs[3].keys(), ","));'),
+    'the keys of a map in a record in a list': ('struct H { Map<int> m; }',
+        'List<H> xs = new List<H>(); for (int i = 0; i < 40; i += 1) { xs.push(new H{m: new Map<int>()}); } H h = xs[{}]; h.m.set("x", 1); println(join(xs[3].m.keys(), ","));'),
+    'the keys of a map that a record was left with': ('struct H { Map<int> m; }',
+        'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } H h = new H{m: xs[{}]}; h.m.set("x", 1); println(join(xs[3].keys(), ","));'),
+    'what a map in a list holds': ('',
+        'List<Map<int>> xs = new List<Map<int>>(); for (int i = 0; i < 40; i += 1) { xs.push(new Map<int>()); } xs[3].set("x", 0); xs[{}].set("x", 1); if (let v = xs[3].get("x")) { println(int_to_str(v)); }'),
+}
 SHARING = """%s
 int main() {
     if (let line = read_line(16)) { if (let n = validate_int(line)) {
@@ -273,7 +310,31 @@ int main() {
     return 0;
 }
 """
+MATCHING = """int main() {
+    if (let line = read_line(16)) { if (let v = validate_int(line)) { if (let re = regex_compile("[0-9]+")) {
+        RegexMatch m = regex_search(re, %s, regex_budget(re, line.len()));
+        println(int_to_str(m.start(0)));
+    } } }
+    return 0;
+}
+"""
+REGEX = ["lib/std/regex.cap", "lib/std/utf8.cap"]
+# What docs/SPEC.md says to write in place of what is refused.
+MENU = 'List<string> menu = new List<string>(); menu.push("one"); menu.push("two"); '
+TALLY = ('Map<Count> t = new Map<Count>(); if (let one = count_of(1)) { for (int i = 0; i < 3; i += 1) { Count was = count_zero(); '
+         'if (let n = t.get(int_to_str(v))) { was = n; } if (let more = count_add(was, one)) { t.set(int_to_str(v), more); } } } '
+         'show(t.get(int_to_str(v)));')
 LIBRARIES = {
+    "a menu's line, by a sum": ([], KEEPING, MENU + "println(menu[v - 1]);", DERIVED),
+    "a menu's line, by comparing": ([], KEEPING, MENU + "for (int i = 0; i < menu.len(); i += 1) { if (i + 1 == v) { println(menu[i]); } }", ""),
+    "a tally of numbers": ([], KEEPING, 'Map<int> t = new Map<int>(); if (let n = t.get(int_to_str(v))) { t.set(int_to_str(v), n + 1); } '
+                           'else { t.set(int_to_str(v), 1); } if (let n = t.get(int_to_str(v))) { println(int_to_str(n)); }', DERIVED),
+    "a tally of Counts": (COUNT, COUNTING, TALLY, ""),
+    "a name without its ending, by its length": ([], KEEPING, 'if (let f = validate_name(line)) { string s = path_text(f); println(s.slice(0, s.len() - 4)); }', DERIVED),
+    "a name without its ending, split": (["lib/std/text.cap"], KEEPING,
+                                         'if (let f = validate_name(line)) { if (let p = text_split_text(path_text(f), 46, 9)) { println(p[0]); } }', ""),
+    "where a pattern matches input": (REGEX, MATCHING, "line", ""),
+    "where a pattern matches a computed text": (REGEX, MATCHING, "taint(int_to_str(v * 7))", DERIVED),
     "a digest, as the error of a Result": ([], "%s", ERROR, DERIVED),
     "bytes read through the library, multiplied": ([], "%s", BYTES, DERIVED),
     "a Count that input gave, printed": (COUNT, COUNTING, "println(count_text(c));", ""),
@@ -354,6 +415,11 @@ def main():
     for name, (declared, body) in LOOKUPS.items():
         jobs.append((name + ", at a place from input", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), ""))
         jobs.append((name + ", at a computed place", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7 % 10")), DERIVED))
+    for name, (declared, body) in WRITES.items():
+        # What stands at a place that input gave is input's, so a sum with it is derived.
+        added = DERIVED if " += 1; println" in body else ""
+        jobs.append((name + ", picked by input", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), added))
+        jobs.append((name + ", picked by a computed number", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7 % 10")), DERIVED))
     # The library is known by its content: the same module, changed in one word, does a program's own sums.
     with open(os.path.join(root, COUNT[0]), encoding="utf-8") as f:
         changed = f.read().replace("a.n + b.n", "a.n * b.n")
@@ -387,7 +453,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list and %d for a map to have two names; %d ways to look something up" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED), len(KEYS), len(LOOKUPS)))
+    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list and %d for a map to have two names; %d ways to look something up, and %d to write into what was picked" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED), len(KEYS), len(LOOKUPS), len(WRITES)))
     return 0
 
 
