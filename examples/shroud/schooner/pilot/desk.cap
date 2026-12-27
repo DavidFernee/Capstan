@@ -54,7 +54,9 @@ export const int ACT_MOVING = 27;          // 1: the picture moves; 0: it keeps 
 export const int ACT_DESCRIBE = 28;
 export const int ACT_TRY = 29;
 export const int ACT_PUT_BY = 42;          // take a card off the home screen; what it stands for stays where it is
-export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points
+export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points,
+                                           // CARDS + 1 the x that turns them all off
+export const int ACT_CARDS = 44;           // the row of cards: 1 shows it, with all of them; 0 turns it off
 export const int CARDS = 3;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
@@ -95,6 +97,7 @@ export struct Win {
     bool up;                // running
     bool hidden;
     bool dirty;
+    bool band_front;        // whether its band was last drawn as the front window's
 }
 
 export struct Desk {
@@ -144,11 +147,14 @@ export struct Desk {
     int photo;              // what Photographs was given, or -1
     bool home_dirty;
     List<bool> put_by;      // the cards taken off the home screen
+    bool cards_on;          // whether the row of them is there at all
     int over;               // the card that shows its x
     bool cards_dirty;
     bool time_dirty;        // only the clock and the rail show the time
+    bool shelf_dirty;       // which programs run, and which is in front
     bool rail_dirty;
     bool sheet_dirty;
+    List<bool> due;         // the layers other than windows that are still to be drawn again, from LAYER_CLOCK on
 
     bool narrow() { return self.w < 700; }
     bool low() { return self.w < 700 || self.h < 620; }
@@ -222,18 +228,16 @@ export struct Desk {
 
     void stale_all() {
         for (int i = 0; i < self.wins.len(); i += 1) { self.wins[i].dirty = true; }
-        self.home_dirty = true; self.rail_dirty = true; self.sheet_dirty = true;
+        self.home_dirty = true; self.shelf_dirty = true; self.rail_dirty = true; self.sheet_dirty = true;
     }
+    // A window that comes to the front, or leaves it, only changes its band: whoever draws it can tell.
     void to_front(int prog) {
         if (self.front() == prog) { return; }
         List<int> l = new List<int>();
         for (int i = 0; i < self.order.len(); i += 1) { if (self.order[i] != prog) { l.push(self.order[i]); } }
-        int was = self.front();
         l.push(prog);
         self.order = l;
-        if (was >= 0) { self.wins[was].dirty = true; }
-        self.wins[prog].dirty = true;
-        self.rail_dirty = true;
+        self.shelf_dirty = true;
     }
     int front() {
         for (int i = self.order.len() - 1; i >= 0; i -= 1) {
@@ -247,23 +251,19 @@ export struct Desk {
         if (prog == AT_LETTERS) { self.back_again(1); }
         if (prog == AT_FILES && self.picked == 28) { self.back_again(2); }
         Win v = self.wins[prog];
-        if (!v.up || v.hidden) { v.dirty = true; }
         v.up = true; v.hidden = false;
         self.to_front(prog);
-        self.rail_dirty = true;
+        self.shelf_dirty = true;
     }
     void close(int prog) {
         Win v = self.wins[prog];
         v.up = false; v.hidden = false;
-        self.rail_dirty = true;
+        self.shelf_dirty = true;
         // What a program was given for one job goes when the job does.
         if (prog == AT_LETTERS && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "Letters lost it when you closed the letter"); }
         if (prog == AT_PHOTOS && self.photo >= 0) { self.take(self.photo, AT_PHOTOS, "Photographs lost it when you closed it"); }
         if (prog == AT_ALDIS) { talk_closed(self); }
         if (prog == AT_ANCHOR) { anchor_lost(self); }
-        int next = self.front();
-        if (next >= 0) { self.wins[next].dirty = true; }
-        self.home_dirty = true;
     }
     void hush() {
         self.mic = false; self.cam = false;
@@ -340,14 +340,12 @@ export struct Desk {
         if (what == ACT_CLOSE && n >= 0 && n < PROGRAMS) { self.close(n); }
         if (what == ACT_HIDE && n >= 0 && n < PROGRAMS) {
             self.wins[n].hidden = true;
-            self.rail_dirty = true;
-            int next = self.front();
-            if (next >= 0) { self.wins[next].dirty = true; }
+            self.shelf_dirty = true;
         }
         if (what == ACT_HOME) {
             for (int i = 0; i < PROGRAMS; i += 1) { if (self.wins[i].up) { self.wins[i].hidden = true; } }
             self.sheet = SHEET_NONE;
-            self.rail_dirty = true;
+            self.shelf_dirty = true; self.rail_dirty = true;
         }
         if (what == ACT_HUSH) { self.hush(); }
         if (what == ACT_LOCKER) {
@@ -368,7 +366,11 @@ export struct Desk {
         if (what == ACT_FOUND && n == 0) { self.locker = EVERYTHING; self.picked = -1; self.find = taint(""); self.scroll = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
         if (what == ACT_CARRY) { self.carry(n); }
         if (what == ACT_PUT_BY && n >= 0 && n < CARDS) { self.put_by[n] = true; self.over = -1; self.home_dirty = true; }
-        if (what == ACT_OVER && n >= -1 && n <= CARDS && n != self.over) { self.over = n; self.cards_dirty = true; }
+        if (what == ACT_OVER && n >= -1 && n <= CARDS + 1 && n != self.over) { self.over = n; self.cards_dirty = true; }
+        if (what == ACT_CARDS) {
+            self.cards_on = n == 1; self.over = -1; self.home_dirty = true;
+            for (int i = 0; i < CARDS && self.cards_on; i += 1) { self.put_by[i] = false; }
+        }
         if (what == ACT_PICK && n == 28) { self.back_again(2); }
         if (what == ACT_SINK && self.may_change(AT_DRAFTING, 0)) {
             self.sink = clamp(n, 12, 88);
@@ -385,7 +387,7 @@ export struct Desk {
 
     // A card put away comes back when what it stands for is opened again.
     void back_again(int n) { if (self.put_by[n]) { self.put_by[n] = false; self.home_dirty = true; } }
-    int cards() { int n = 0; for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
+    int cards() { int n = 0; if (!self.cards_on) { return 0; } for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
 
     void carry(int n) {
         if (n == 0) { if (self.holds(AT_DRAFTING, 0)) { self.drawing = 0; } self.wins[AT_DRAFTING].dirty = true; self.open(AT_DRAFTING); }
@@ -544,11 +546,11 @@ void put(Desk d, int locker, string name, int kind, int look, int from, string s
 
 export Desk new_desk(int w, int h) {
     List<Win> wins = new List<Win>(); List<int> order = new List<int>();
-    for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
+    for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
     Helpers helpers = new_helpers();
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];
