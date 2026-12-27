@@ -1,0 +1,178 @@
+// Mainmast's window, and the system's sheet that says what a site can do. The page itself is not
+// drawn here: its place is left plain, and whoever shows the screen lays the site's picture there.
+
+const int TABS_H = 38;
+const int BAR_H = 52;
+const int TAB_BACK = 0xFFD3DEDC;
+export const int WEB_ROLL = 12;             // the strip down the right that shows how far
+
+export int web_top() { return BAND + TABS_H + BAR_H; }
+
+export void draw_web(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_WEB]; Web w = d.web; Visit now = w.now();
+    s.start(v.w, v.h);
+    s.band(AT_WEB, "OFFICIAL");
+    // Tabs.
+    s.flood(0, BAND, v.w, TABS_H, TAB_BACK);
+    int n = w.tabs.len(); int room = int_min(210, (v.w - 60) / n);
+    for (int i = 0; i < n; i += 1) {
+        int x = 8 + i * room; bool on = i == w.tab;
+        if (on) { s.p.rounded(x, BAND + 6, room - 6, TABS_H, 8, LINEN); }
+        Visit k = w.tabs[i].past[w.tabs[i].at];
+        int ink = GREY; if (on) { ink = NAVY; }
+        s.fit_typed(tab_words(k), x + 12, BAND + 27, room - 48, SANS_BOLD, 132, ink);
+        s.spot(x, BAND + 6, room - 34, TABS_H - 6, ACT_WEB_TAB, i, $"Tab {i + 1}", on);
+        cross(s, x + room - 23, BAND + 23, ink);
+        s.spot(x + room - 34, BAND + 9, 24, 28, ACT_WEB_SHUT, i, $"Close tab {i + 1}", false);
+    }
+    if (n < 6) {
+        int x = (12 + n * room) * 10 + 100; int y = (BAND + 23) * 10;
+        s.p.line(x - 55, y, x + 55, y, 17, NAVY); s.p.line(x, y - 55, x, y + 55, 17, NAVY);
+        s.spot(12 + n * room - 4, BAND + 7, 30, 30, ACT_WEB_NEW, 0, "New tab", false);
+    }
+    // Back, on, the address, and what this site can do.
+    int y = BAND + TABS_H; Tab t = w.tabs[w.tab];
+    arrow(s, 14, y + 26, -1, t.at > 0); if (t.at > 0) { s.spot(8, y + 8, 36, 36, ACT_WEB_BACK, 0, "Back", false); }
+    int x = 48;
+    if (!d.narrow()) { arrow(s, 54, y + 26, 1, t.at + 1 < t.past.len()); if (t.at + 1 < t.past.len()) { s.spot(48, y + 8, 36, 36, ACT_WEB_ON, 0, "Forward", false); } x = 90; }
+    int ask = 0;
+    if (now.sees == SEES_PAGE) { ask = 150; if (d.narrow()) { ask = 92; } }
+    int bw = v.w - x - 14 - ask;
+    s.p.rounded(x, y + 8, bw, 36, 8, WHITE); s.p.outline(x, y + 8, bw, 36, 8, 10, 0xFFB4C3C2);
+    address(s, now, x + 13, y + 31, bw - 26);
+    s.spot(x, y + 8, bw, 36, ACT_FOUND, WEB_BOX, "Address", false);
+    if (ask > 0) {
+        string say = "What it can do"; if (d.narrow()) { say = "Limits"; }
+        s.ring_button(say, "What this site can do, and what it asked for", v.w - ask - 2, y + 9, ask - 10, 34, NAVY, ACT_WEB_ASKED, 0);
+    }
+    int top = web_top();
+    s.p.area(0, top - 1, v.w, 1, 0xFFB4C3C2);
+    w.view_w = v.w - WEB_ROLL; w.view_h = v.h - top;
+    if (now.sees == SEES_START) { start_page(s, top); }
+    if (now.sees == SEES_REFUSED) { plain_page(s, top, "Not opened", why_refused(now.why), now.words); }
+    if (now.sees == SEES_NOTHING) { plain_page(s, top, "There’s no network yet", "Nothing is wrong with this address, but Schooner can’t reach the internet yet. Only the pages kept with this pilot, and pages saved on your computer, can be opened.", now.words); }
+    if (now.sees == SEES_STOPPED) { plain_page(s, top, "This page stopped", "It asked for more than one page may have, so its own small program was stopped. Nothing else was touched: not your other tabs, and not Schooner.", now.words); }
+    if (now.sees == SEES_PAGE) {
+        s.flood(0, top, v.w, v.h - top, WHITE);
+        s.flood(v.w - WEB_ROLL, top, WEB_ROLL, v.h - top, LINEN_DIM);
+        if (!now.report.here) { s.p.say("Reading the page", v.w / 2, top + 80, SANS, 150, GREY, AT_MIDDLE); }
+        else if (now.report.deep > w.view_h) {
+            // How far down the page this is.
+            Tainted int len = max_in(28, w.view_h * w.view_h / now.report.deep);
+            Tainted int at = (w.view_h - 8 - len) * now.scroll / max_in(1, now.report.deep - w.view_h);
+            s.p.cv.fill_round_rect(rect(pts(v.w - WEB_ROLL + 3), (top + 4 + at) * DOTS * FX, pts(6), len * DOTS * FX), pts(3), solid(0xFF8FA5A6));
+        }
+    }
+    if (!d.narrow()) { s.round_foot(v.w, v.h, 11); }
+}
+void cross(Screen s, int x, int y, int ink) { s.p.line(x * 10 - 35, y * 10 - 35, x * 10 + 35, y * 10 + 35, 14, ink); s.p.line(x * 10 + 35, y * 10 - 35, x * 10 - 35, y * 10 + 35, 14, ink); }
+void arrow(Screen s, int x, int y, int way, bool can) {
+    int ink = NAVY; if (!can) { ink = 0xFFB9C7C6; }
+    int X = (x + 12) * 10; int Y = y * 10; int tip = X + way * 65;
+    s.p.line(X - way * 65, Y, tip, Y, 19, ink); s.p.line(tip, Y, tip - way * 48, Y - 48, 19, ink); s.p.line(tip, Y, tip - way * 48, Y + 48, 19, ink);
+}
+List<Tainted int> tab_words(Visit k) {
+    if (k.sees == SEES_START) { return letters("New tab"); }
+    if (k.sees == SEES_REFUSED) { return letters("Not opened"); }
+    if (k.report.title.len() > 0 && k.sees == SEES_PAGE) { return utf8_decode(tainted_bytes(k.report.title)); }
+    if (let a = k.to) { return a.host; }
+    return utf8_decode(tainted_bytes(k.words));
+}
+// The address, with the site's name dark and the rest of it light; or what is being typed.
+void address(Screen s, Visit now, int x, int y, int room) {
+    Web w = s.d.web; List<Tainted int> cps = utf8_decode(tainted_bytes(w.typed));
+    if (w.caret >= 0) { s.field_text(cps, w.caret, x - 1, y, room, 0xFF15262D); return; }
+    if (now.sees == SEES_START) { s.fit("Type an address", x, y, room, SANS, 150, 0xFF6C7A7E); return; }
+    if (let a = now.to) {
+        Font f = s.fonts[SANS]; Font b = s.fonts[SANS_BOLD]; Tainted int size = tenths(150);
+        s.p.cv.push_clip(rect(pts(x), pts(y - 20), pts(room), pts(30)));
+        List<Tainted int> front = letters("https://");
+        Tainted int pen = draw_glyphs(s.p.cv, f, size, front, 0, front.len(), pts(x), pts(y), 0xFF7C8E92);
+        pen = draw_glyphs(s.p.cv, b, size, a.host, 0, a.host.len(), pen, pts(y), 0xFF10303C);
+        draw_glyphs(s.p.cv, f, size, a.path, 0, a.path.len(), pen, pts(y), 0xFF7C8E92);
+        s.p.cv.pop_clip();
+        return;
+    }
+    if (now.sees == SEES_PAGE) { s.fit("A page saved on this computer:", x, y, room, SANS, 150, 0xFF7C8E92); int used = 218; if (room > used + 40) { s.fit_typed(cps, x + used, y, room - used, SANS_BOLD, 150, NAVY); } return; }
+    s.fit_typed(cps, x, y, room, SANS, 150, RUST);
+}
+
+void start_page(Screen s, int top) {
+    Desk d = s.d; Win v = d.wins[AT_WEB];
+    int x = 48; if (d.narrow()) { x = 18; }
+    int room = v.w - 2 * x;
+    int y = top + 58; if (d.narrow() || v.h < 560) { y = top + 40; }
+    s.p.say("Where to?", x, y, SANS_BOLD, 290, NAVY, AT_LEFT);
+    y = s.p.prose("Schooner can’t reach the internet yet, so these pages came with it. Mainmast reads and draws them for itself, with no other browser inside.", x, y + 28, int_min(room, 640), 21, SANS, 150, GREY);
+    y += 12;
+    int cols = 3; if (v.w < 860) { cols = 2; } if (d.narrow()) { cols = 1; }
+    int gap = 16; int cw = (room - gap * (cols - 1)) / cols; int ch = 88; if (d.narrow()) { ch = 62; gap = 9; }
+    for (int i = 0; i <= WEB_KEPT; i += 1) {
+        int px = x + (i % cols) * (cw + gap); int py = y + (i / cols) * (ch + gap);
+        string name = "Open a saved page"; string line = "Any .html file on this computer"; int act = ACT_WEB_FILE;
+        if (i < WEB_KEPT) { name = kept_name(i); line = kept_line(i); act = ACT_WEB_KEPT; }
+        int fill = WHITE; if (i == WEB_KEPT) { fill = 0xFFFBF3DF; }
+        s.p.rounded(px, py, cw, ch, 9, fill); s.p.outline(px, py, cw, ch, 9, 10, RULE);
+        int ty = py + ch / 2 - 4;
+        s.fit(name, px + 18, ty, cw - 30, SANS_BOLD, 164, NAVY);
+        s.fit(line, px + 18, ty + 22, cw - 30, SANS, 132, GREY);
+        s.spot(px, py, cw, ch, act, i, $"{name}. {line}", false);
+    }
+}
+void plain_page(Screen s, int top, string head, string line, Tainted words) {
+    Desk d = s.d; Win v = d.wins[AT_WEB]; int x = 48; if (d.narrow()) { x = 18; }
+    int room = int_min(v.w - 2 * x, 660);
+    s.p.say(head, x, top + 60, SANS_BOLD, 270, NAVY, AT_LEFT);
+    int y = s.p.prose(line, x, top + 90, room, 23, SANS, 160, 0xFF2C444E);
+    s.p.rounded(x, y + 6, room, 42, 7, LINEN_DIM);
+    s.fit_typed(utf8_decode(tainted_bytes(words)), x + 14, y + 33, room - 28, SANS, 146, RUST);
+    if (d.web.tabs[d.web.tab].at > 0) { s.button("Go back", x, y + 66, 130, 40, NAVY, WHITE, ACT_WEB_BACK, 0); }
+}
+
+// ---- what this site can do -----------------------------------------------------------------------
+
+export int site_sheet_h(Desk d) { if (d.narrow()) { return 690; } return 476; }
+
+void count_line(Screen s, Tainted int n, string one, string many, string then, int x, int y, int w) {
+    Tainted bool some = n > 0; int ink = GREY; bool any = false;
+    if (some) { ink = NAVY; any = true; }
+    List<Tainted int> l = number_words(n);
+    if (!any) { l = letters("No"); }
+    Tainted int pen = draw_glyphs(s.p.cv, s.fonts[SANS_BOLD], tenths(150), l, 0, l.len(), pts(x), pts(y), ink);
+    pen += pts(6); string say = many; if (n == 1) { say = one; }
+    if (any) { say = say + then; }
+    List<Tainted int> r = utf8_decode(string_bytes(say));
+    s.p.cv.push_clip(rect(pts(x), pts(y - 18), pts(w), pts(28)));
+    draw_glyphs(s.p.cv, s.fonts[SANS], tenths(146), r, 0, r.len(), pen, pts(y), ink);
+    s.p.cv.pop_clip();
+}
+List<Tainted int> number_words(Tainted int n) { List<Tainted int> l = new List<Tainted int>(); if (n >= 10) { l = number_words(n / 10); } l.push('0' + max_in(0, n) % 10); return l; }
+
+export void site_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); Visit now = d.web.now(); List<Tainted int> n = now.report.n;
+    white_base(s, w, h);
+    int x = 32; if (d.narrow()) { x = 18; }
+    s.mark(AT_WEB, x, 24, 44);
+    if (let a = now.to) { s.fit_typed(a.host, x + 60, 43, w - 2 * x - 60, SANS_BOLD, 210, NAVY); string rule = "It only ever gets what is on this list. There is no setting to change it."; if (d.narrow()) { rule = "Only ever this. No setting changes it."; } s.fit(rule, x + 60, 65, w - 2 * x - 60, SANS, 140, GREY); }
+    else { s.fit("A page saved on this computer", x + 60, 43, w - 2 * x - 60, SANS_BOLD, 210, NAVY); s.fit("It belongs to no site, so it can’t reach any.", x + 60, 65, w - 2 * x - 60, SANS, 140, GREY); }
+    int half = (w - 2 * x - 30) / 2; int y = 106; int x2 = x + half + 30; int y2 = y;
+    if (d.narrow()) { half = w - 2 * x; x2 = x; y2 = y + 246; }
+    s.p.say("Every site", x, y, SANS_BOLD, 156, RUST, AT_LEFT);
+    s.p.say("Can show you words from itself, and links", x, y + 28, SANS, 146, NAVY, AT_LEFT);
+    List<string> no = new List<string>();
+    no.push("Can’t run a program on your computer"); no.push("Can’t bring in any other site"); no.push("Can’t remember you: nothing is kept"); no.push("Can’t see your things, or your other tabs"); no.push("Can’t hear, see or find you"); no.push("Can’t ask you to allow any of these");
+    for (int i = 0; i < no.len(); i += 1) { s.p.say(no[i], x, y + 56 + i * 26, SANS, 146, GREY, AT_LEFT); }
+    s.p.say("What this page asked for", x2, y2, SANS_BOLD, 156, RUST, AT_LEFT);
+    if (now.report.here) {
+        count_line(s, n[REPORT_SCRIPTS], "program", "programs", ", none run", x2, y2 + 28, half);
+        count_line(s, n[REPORT_HOSTS], "other site", "other sites", ", none told", x2, y2 + 54, half);
+        count_line(s, n[REPORT_FRAMES], "page inside it", "pages inside it", ", not opened", x2, y2 + 80, half);
+        count_line(s, n[REPORT_STYLES], "thing to fetch for its looks", "things to fetch for its looks", ", not fetched", x2, y2 + 106, half);
+        count_line(s, n[REPORT_PICTURES], "picture", "pictures", ", not shown yet", x2, y2 + 132, half);
+        count_line(s, n[REPORT_FORMS], "form to fill in", "forms to fill in", ", not working yet", x2, y2 + 158, half);
+        if (n[REPORT_MOVES_ON] > 0) { s.p.say("It tried to send you to another page", x2, y2 + 184, SANS, 146, NAVY, AT_LEFT); }
+        if (n[REPORT_CUT] > 0) { s.p.say("It was too much, so part was left out", x2, y2 + 210, SANS, 146, NAVY, AT_LEFT); }
+    }
+    s.p.prose("A program on a page can’t be allowed, because Mainmast has nothing that could run one. Whether it ever should is still to be decided.", x, h - 116, w - 2 * x, 19, SANS, 134, GREY);
+    s.button("Done", w - x - 120, h - 56, 120, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+}

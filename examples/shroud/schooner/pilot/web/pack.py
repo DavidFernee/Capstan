@@ -1,10 +1,14 @@
-"""Puts the pilot into one page.   pack.py WEB pilot.wasm FONTS FACES LIVING out.html"""
+"""Puts the pilot into one page.   pack.py WEB pilot.wasm FONTS FACES LIVING SITES PAGEFONTS out.html"""
 import base64, json, pathlib, sys
-web, wasm, fonts, faces, living, out = map(pathlib.Path, sys.argv[1:7])
+web, wasm, fonts, faces, living, sites, page_fonts, out = map(pathlib.Path, sys.argv[1:9])
 b64 = lambda p: base64.b64encode(p.read_bytes()).decode()
 parts = {'wasm': b64(wasm), 'faces': b64(faces)} | {k: b64(fonts / f'{n}-Latin.ttf') for k, n in (('sans', 'Figtree-Medium'), ('bold', 'Figtree-Bold'), ('prose', 'Newsreader-Text'))}
 # The four harbours: each one's list, its pictures, and the small one that stands for it.
 for k in range(4): parts |= {f'list{k}': b64(living / f'{k}.txt'), f'print{k}': b64(living / f'{k}-print.webp')} | {f'plate{k}{n}': b64(living / f'{k}-{n}.webp') for n in range(4)}
+for k, n in enumerate(('Sans', 'Bold', 'Serif', 'SerifBold', 'Italic', 'Mono')): parts[f'page{k}'] = b64(page_fonts / f'Page-{n}.ttf')
+# The pages Mainmast can open: a folder for each site, named as the site is.
+pages = {f'https://{f.relative_to(sites).as_posix()}': f.read_text(encoding='utf-8') for f in sorted(sites.rglob('*')) if f.suffix in ('.html', '.css', '.page')}
+pages = {k.removesuffix('.page').removesuffix('/index') + ('/' if k.endswith('/index.page') else ''): v for k, v in pages.items()}
 keep = web.parent / 'keepsakes'; parts |= {'emblems': b64(keep / 'emblems.webp')} | {f'photo{k}': b64(keep / f'photo-{k}.webp') for k in range(3)}
 page = (web / 'page.html').read_text(encoding='utf-8')
-out.write_text(page.replace('{/*PARTS*/}', json.dumps(parts)).replace('/*PILOT*/', (web / 'pilot.js').read_text(encoding='utf-8')), encoding='utf-8')
+out.write_text(page.replace('{/*PARTS*/}', json.dumps(parts)).replace('{/*PAGES*/}', json.dumps(pages).replace('</', '<\\/').replace('<!--', '<\\u0021--')).replace('/*PILOT*/', (web / 'pilot.js').read_text(encoding='utf-8')), encoding='utf-8')

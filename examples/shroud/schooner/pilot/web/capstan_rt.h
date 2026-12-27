@@ -123,6 +123,12 @@ static void cap_list_set(CapList *l, int64_t i, CapVal v, int64_t n) { if ((uint
 #define cap_list_get_proved cap_list_get
 #define cap_list_set_proved cap_list_set
 static void *cap_list_pop_p(CapList *l) { if (!l->len) return NULL; void *p = l->items[--l->len].p; l->items[l->len].i = 0; return p; }
+static CapOptI cap_list_pop_oi(CapList *l) { return l->len ? cap_opt_some(l->items[--l->len].i) : CAP_OPT_NONE; }
+static CapList *cap_list_new_filled(int64_t n, CapVal v, int64_t l) { return cap_ilist_new_filled(n, v.i, l); }
+static CapVal cap_list_remove(CapList *l, int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); CapVal v = l->items[i]; l->len--; memmove(l->items + i, l->items + i + 1, (size_t)(l->len - i) * sizeof(CapVal)); return v; }
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t n) { if ((uint64_t)i > (uint64_t)l->len) cap_stop(n); cap_list_push(l, v); memmove(l->items + i + 1, l->items + i, (size_t)(l->len - 1 - i) * sizeof(CapVal)); l->items[i] = v; }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t n) { cap_list_insert(l, i, cap_vi(v), n); }
+#define cap_gc_root(x) ((void)(x))
 static void cap_list_sort_i(CapList *l) { for (int64_t i = 1; i < l->len; i++) { CapVal v = l->items[i]; int64_t j = i; while (j > 0 && l->items[j - 1].i > v.i) { l->items[j] = l->items[j - 1]; j--; } l->items[j] = v; } }
 static CapBList *cap_blist_new(void) { return cap_alloc(sizeof(CapBList)); }
 static void cap_blist_push(CapBList *l, bool v) { if (l->len == l->cap) { int64_t c = l->cap ? l->cap * 2 : 16; bool *n = cap_alloc((size_t)c); if (l->len) memcpy(n, l->items, (size_t)l->len); l->items = n; l->cap = c; } l->items[l->len++] = v; }
