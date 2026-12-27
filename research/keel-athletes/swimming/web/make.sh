@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the page of a man and a woman swimming in a pool, and of another two in the sea at Whitehaven Beach.      make.sh OUT      from the top of the repository, with build/capstanc built
-# About forty minutes on four cores, most of it the sea. The sound needs keel-physics' programs/plash_sound (#1358) and ffmpeg; without them the page is made with none, and says so when it is asked for.
+# About an hour on four cores, most of it the sea. The sound needs keel-physics' programs/plash_sound (#1358) and ffmpeg; without them the page is made with none, and says so when it is asked for.
 set -e; OUT=$(mkdir -p "${1:?where to}"; cd "$1"; pwd); POOL="22 17"; SEAS="36 31"; TOP=$PWD; N=research/keel-athletes; WORK=$(mktemp -d)
 B=$(N=research/keel-beach; . $N/sources.sh; echo $SEA); . $N/sources.sh; L=$N/lib; P=$N/swimming; PLACE=$TOP/research/keel-beach/places
 D="$(hairless "touch feeling crowd gait outline three sports likeness tape scenes plays moments girths ready anyone oval") $L/no_grass.cap $POSSIBLE $N/training/frame.cap $N/training/able.cap $SWIMMING $L/sender.cap"
