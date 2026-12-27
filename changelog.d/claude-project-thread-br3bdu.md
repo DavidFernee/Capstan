@@ -35,3 +35,5 @@
   A spectator's hat is cut for the head of the spectator who wears it, and its crown meets its brim: smoothing meant for ragged hems had drawn the crown in, and forehead and hair showed between the two.
   A spectator with long hair no longer looks bald on top. Made light, each hair went in long straight steps through the skull; it now follows the head.
   Hair no longer comes out through the foot of a spectator's beanie.
+  Clothes under a raised arm are no longer drawn out into spikes: the change from following the chest to following the arm is spread along all of the cloth between them. A check counts what is left.
+  An open shirt hangs over the skirt or trousers of a spectator who stands, instead of letting them through in strips, and what is cut away beneath it is cut in a straight line.
