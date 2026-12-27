@@ -21,6 +21,10 @@ Pilates: the hundred, one leg stretch, spine stretch, teaser, swimming, leg pull
 | `floor/programs/floor_felt` | how far the skin itself is from the floor, part by part, mm. Half a minute a pose |
 | `floor/programs/mat` | one person photographed on a mat; a new number for every picture. Six minutes or more |
 
+## Clothes
+
+`floor/lib/class.cap` dresses people in `keel-wardrobe`'s leggings, close shorts, sports bras, tanks and T-shirts, over the shared bra and briefs, which nothing leaves out. `enters(athlete,number,camera,paints)` cuts them, takes them into the pose, and draws every edge on to the skin as elastic does (`gripped_`): cloth pulled straight from the seat to the back of a lifted thigh otherwise stands 20 mm off it. Any program can hand a person finished garments the same way, in `Athlete.clothes`. `floor/sources.sh` lists the files, and `whittle.py` keeps the program under the compiler's limit.
+
 ## Against what was measured
 
 Joint angles of healthy adults in the sun salutation: Mullerpatan and others, 2019, https://doi.org/10.4103/ijoy.IJOY_26_18. Ours are for one woman of 1.64 m, supple 700. Nothing here was made to fit: the checks print NOT YET beyond 15 degrees, which is our own margin.
@@ -49,4 +53,5 @@ How far a stiff or a supple body goes in each pose; how long an exercise lasts, 
 - The trunk bends in two places, so a rounded back looks like two straight pieces with a bend between them.
 - Contact with the floor is worked out with rods for limbs, set by what `floor_felt` measured on the skin of one woman: bare soles lie 1 to 9 mm into the mat all the way along, and palms come within 15 mm of it. Seats, backs and bellies go up to 27 mm into it, since flesh does not flatten on the mat, or against other flesh.
 - The shared bare foot now reaches the ground by itself (`r.unshod`), so the poses no longer bring the ankle down for it. Bare toes bend at the ball, but only when a still is drawn: `floor_felt` measures them before they bend, so it puts the foot of the leg pull 53 mm under the floor when it is not.
+- In child's pose the front hem of a close tank is torn to a fringe where the belly folds on to the thighs; leggings are not. It is in `keel-wardrobe`'s hands.
 - The breath that belongs with each movement is not there.
