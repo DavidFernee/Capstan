@@ -44,6 +44,9 @@ from [Collapse of Reinforced Concrete Column by Vehicle Impact](https://www.scie
 
 Those are easy cases: far past the limit, or far below it. No published test of a car against a pillar with its damage described was found, so how much a car breaks off is a GUESS built on the codes.
 
+Standing in a World (`lib/upright.cap`) it adds these GUESSES: the bars at its foot bend half a radian before they part, a car's or truck's hard part is 24 to 48 hundredths of the way up its front, and
+a pillar struck higher than two and a half times its depth bends and is not cut. It stands alone with nothing on top; one that carries a floor is held at its head and would stand better.
+
 ## Guesses
 
 - How strongly panels, posts and rafters are fixed together, how far a fixing stretches, and that it bears five times as much pressed as pulled.

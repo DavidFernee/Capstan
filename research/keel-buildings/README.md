@@ -36,19 +36,22 @@ A building is 28 to 50 pieces. All of them stand still until something is about 
 `lib/pillar.cap` is a post of reinforced concrete, square or round, that takes paint, chips along its edges, cracks across and aslant, bursts its cover off its steel and at last
 gives way, by how hard and how high it is pushed. `lib/rubble.cap` drops what came off as loose bodies and `draw/pillar_seen.cap` draws it all for Keel's renderers.
 `programs/pillar_photo.cap` runs the red hatch into one. At 50 km/h she pushes a 300 mm pillar with 443 kN, which is more than it holds; a 500 mm one only chips and cracks.
-The pillar itself never moves, so `p.state==GIVES` means that the real one would have.
+By itself that pillar never moves, so `p.state==GIVES` means that the real one would have. `lib/upright.cap` stands one in a World, where it does: it leans on its steel, is cut through
+aslant near its foot and falls still tied on by its bars, or is torn out of the ground. `lone_pillar` in `lib/houses.cap` makes a World's building of one, 300 mm square and 3.2 m tall,
+and it is the sixth choice on the page. A car stops against it at 60 km/h and cuts it through at 100; a truck of eight tonnes takes it with it at 60.
 
 ## Checks
 
 `research/keel-buildings/check.sh`, about half a minute. For each kind of building: let go all at once it stands by itself; neither a person nor a football knocks it down; 1,200 kg at 45 m/s down on to
 the roof breaks it (a tin shed loses 24 of its 38 pieces); the wreckage comes to rest; the total energy never rises by more than 0.2 per cent of the blow in a step (0.1 at
-worst so far); the same crash comes out the same to the last bit. `pillar_checks` strikes a pillar harder and harder. Then `strength_trials` compares with published tests: see [STRENGTHS.md](STRENGTHS.md).
+worst so far); the same crash comes out the same to the last bit. `pillar_checks` strikes a pillar harder and harder,
+and `upright_checks` sends cars, a truck, balls and an aircraft into a standing one: the energy never rises by more than 0.4 kJ, nothing goes into the pillar, and every loose bit of every building lies on the ground and not under it. Then `strength_trials` compares with published tests: see [STRENGTHS.md](STRENGTHS.md).
 
-`web/sweep.mjs` sends every thing into every building from three sides at three speeds, 270 crashes, and looks for any that stops the physics or sinks into the ground.
+`web/sweep.mjs` sends every thing into every building from three sides at three speeds, 432 crashes, and looks for any that stops the physics or sinks into the ground.
 
 ## The page
 
-`web/build.sh` leaves a page in `build/page` where a car, tipper, light aircraft, wrecking ball, timber or football can be sent into each building. The physics runs as
+`web/build.sh` leaves a page in `build/page` where a car, tipper, light aircraft, wrecking ball, timber or football can be sent into each building or into a pillar. The physics runs as
 WebAssembly beside the page and is recorded as it goes, so that it can be played slowly or again. The hardest sixtieth of a second takes 20 to 34 ms here, and four seconds
 of crash take one to three. No phone has been timed.
 
