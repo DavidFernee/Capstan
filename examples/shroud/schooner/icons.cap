@@ -54,7 +54,7 @@ export struct Nib {
     void pen_of(int width) { self.wide = int_max(8, width * self.s / 240); }      // on the drawing's own square
     void line(string d) { self.trace(d, self.ink); }
     void dot(int cx, int cy, int r, int color) {
-        self.p.cv.fill_path(path_ellipse(rect(self.at_x(cx - r), self.at_y(cy - r), 2 * r * tenths(self.s) / 240, 2 * r * tenths(self.s) / 240)), solid(color), FILL_NONZERO);
+        quick_fill(self.p.cv, path_ellipse(rect(self.at_x(cx - r), self.at_y(cy - r), 2 * r * tenths(self.s) / 240, 2 * r * tenths(self.s) / 240)), color);
     }
     void ring(int cx, int cy, int r) { self.p.hoop(self.x + cx * self.s / 240, self.y + cy * self.s / 240, r * self.s / 240 + self.wide / 2, self.wide, self.ink); }
     void full(string d, int color) { self.p.fill(shape(d, self.x, self.y, self.s * 100 / 240), color); }
@@ -76,7 +76,7 @@ export struct Nib {
             }
             i += 5;
         }
-        self.p.cv.fill_path(out, solid(color), FILL_NONZERO);
+        quick_fill(self.p.cv, out, color);
     }
 }
 
@@ -116,6 +116,7 @@ void knob(Path out, int x, int y, int r) {
 
 // Icon `which`, `s` points square with its corner at (x, y).
 export void icon(Pen p, int which, int x, int y, int s, int ink, int gold) {
+    if (p.misses(y * 10 - s, (y + s) * 10 + s)) { return; }
     Nib n = new Nib{p: p, x: x * 10, y: y * 10, s: s * 10, wide: int_max(12, s * 10 * 17 / 240), ink: ink, gold: gold};
     if (which == ICON_EYE) {
         n.dot(120, 120, 34, gold);

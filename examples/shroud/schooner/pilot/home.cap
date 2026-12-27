@@ -32,13 +32,19 @@ export void draw_clock(Screen s) {
 
 // ---- carry on -------------------------------------------------------------------------
 
-export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 846); }
-export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132; }
+// Room above and to the left of the cards, where the x of each stands just off its corner. On a phone the
+// cards reach the edge of the screen, so there it stays inside them.
+export int card_margin(Desk d) { if (d.narrow()) { return 0; } return 24; }
+const int CARD_GAP = 26;                    // wide enough that an x is clear of the card before it
+
+export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 858) + card_margin(d); }
+export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132 + card_margin(d); }
 
 // The next card, unless it has been put away; those left close up. Returns how many are drawn.
 int carry_card(Screen s, int at, int n, int item, string name, string line) {
     Desk d = s.d; if (d.put_by[n]) { return at; }
-    int w = (carry_w(d) - 28) / 3; int h = 132; int x = at * (w + 14); int y = 0;
+    int out = card_margin(d);
+    int w = (carry_w(d) - out - 2 * CARD_GAP) / 3; int h = 132; int x = out + at * (w + CARD_GAP); int y = out;
     if (d.narrow()) { w = carry_w(d); h = 78; x = 0; y = at * 88; }
     s.p.rounded(x, y, w, h, 10, 0xF2F5F7F3);
     int side = h - 20;
@@ -55,9 +61,11 @@ int carry_card(Screen s, int at, int n, int item, string name, string line) {
     s.spot(x, y, w, h, ACT_CARRY, n, $"Carry on: {name}. {line}", false);
     // The x is only there to be pressed while it can be seen. A phone has no pointer to wait for.
     if (d.over == n || d.over == CARDS || d.narrow()) {
-        s.p.disc((x + 19) * 10, (y + 19) * 10, 125, WHITE); s.p.disc((x + 19) * 10, (y + 19) * 10, 110, INK_DARK);
-        icon(s.p, ICON_CLOSE, x + 9, y + 9, 20, WHITE, LANTERN);
-        s.spot(x + 4, y + 4, 30, 30, ACT_PUT_BY, n, $"Put away: {name}. It stays in My things", false);
+        int cx = x - 9; int cy = y - 9; if (d.narrow()) { cx = x + 19; cy = y + 19; }
+        s.p.disc(cx * 10, cy * 10, 115, 0x807C868C);
+        icon(s.p, ICON_CLOSE, cx - 7, cy - 7, 14, WHITE, WHITE);
+        // It reaches over the card's corner, so that the pointer never leaves the card on the way to it.
+        s.spot(cx - 15, cy - 15, 30, 30, ACT_PUT_BY, n, $"Put away: {name}. It stays in My things", false);
     }
     return at + 1;
 }
@@ -71,6 +79,15 @@ export void draw_carry(Screen s) {
     int at = carry_card(s, 0, 0, 0, "Kitchen plan", who);
     at = carry_card(s, at, 1, 18, "To Sam, about the sink", "Not finished, in Letters");
     at = carry_card(s, at, 2, 28, "Evening on the bay", "Taken today");
+    // One more x, over the row's far end and with words, so that it isn't taken for a card's: it turns them all off.
+    // A phone has no room for it, and has the menu.
+    if (d.over >= 0 && !d.narrow()) {
+        int out = card_margin(d); int right = out + at * ((w - out - 2 * CARD_GAP) / 3 + CARD_GAP) - CARD_GAP;
+        s.p.rounded(right - 124, 0, 124, 22, 11, 0xA05C676E);
+        s.p.say("Turn cards off", right - 28, 15, SANS_BOLD, 120, WHITE, AT_RIGHT);
+        icon(s.p, ICON_CLOSE, right - 22, 4, 14, WHITE, WHITE);
+        s.spot(right - 124, 0, 124, out + 2, ACT_CARDS, 0, "Turn the cards off. The menu turns them on again", false);
+    }
 }
 
 // ---- the shelf ------------------------------------------------------------------------
@@ -148,13 +165,4 @@ export void draw_rail(Screen s) {
         p.area(d.w - 122, 15, 16, 7, PALE);
         p.area(d.w - 99, 16, 2, 5, PALE);
     }
-}
-
-export int dress_w() { return 156; }
-export void draw_dress(Screen s) {
-    s.start(dress_w(), 36);
-    s.p.rounded(0, 0, dress_w(), 34, 9, 0xD00A1E28);
-    icon(s.p, ICON_PICTURE, 11, 6, 22, WHITE, LANTERN);
-    s.p.say("Change picture", 40, 22, SANS_BOLD, 134, WHITE, AT_LEFT);
-    s.spot(0, 0, dress_w(), 34, ACT_PICTURES, 0, "Change the picture", false);
 }

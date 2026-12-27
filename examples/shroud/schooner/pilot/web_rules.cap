@@ -66,6 +66,7 @@ export struct Visit {
 export struct Tab { int id; List<Visit> past; int at; }
 
 export struct Web {
+    bool bar;                               // the page has moved: the window is as it was but for the bar beside it
     List<Tab> tabs;
     int tab;                                // by place
     int seq;
@@ -99,7 +100,7 @@ export int web_sees(Web w, Visit v) {
     return v.sees;
 }
 export Web new_web() {
-    Web w = new Web{tabs: new List<Tab>(), tab: 0, seq: 0, typed: taint(""), caret: -1, view_w: 0, view_h: 0, only: true, group: 0, page: 0};
+    Web w = new Web{bar: false, tabs: new List<Tab>(), tab: 0, seq: 0, typed: taint(""), caret: -1, view_w: 0, view_h: 0, only: true, group: 0, page: 0};
     add_tab(w);
     return w;
 }
@@ -167,7 +168,7 @@ export void web_act(Desk d, int what, int n) {
     if (what == ACT_WEB_LIST) { w.group = 0; w.page = 0; d.raise_sheet(SHEET_LIST, 0); d.sheet_pick = 0; }
     // These are on the system's sheet, and are nothing without it.
     if (d.sheet != SHEET_LIST) { return; }
-    if (what == ACT_WEB_ONLY) { w.only = n != 0; d.sheet_dirty = true; }
+    if (what == ACT_WEB_ONLY) { w.only = n != 0; d.sheet_dirty = true; d.wins[AT_WEB].dirty = true; }
     if (what == ACT_WEB_GROUP && n >= 0 && n < TRUST_GROUPS) { w.group = n; w.page = 0; d.sheet_dirty = true; }
     if (what == ACT_WEB_MORE && n >= 0 && n < 99) { w.page = n; d.sheet_dirty = true; }
 }
@@ -181,8 +182,8 @@ export void web_roll(Desk d, int by) {
     if (web_sees(w, v) != SEES_PAGE || !v.report.here) { return; }
     int deep = 0; int step = 1 << 20;
     while (step > 0) { if (deep + step <= v.report.deep - w.view_h) { deep += step; } step = step >> 1; }
-    v.scroll = clamp(v.scroll + by, 0, deep);
-    d.wins[AT_WEB].dirty = true;
+    int to = clamp(v.scroll + by, 0, deep);
+    if (to != v.scroll) { v.scroll = to; w.bar = true; }
 }
 // What became of the page a tab wants.
 export void web_told(Desk d, int seq, int sees, Report r) {

@@ -1,0 +1,83 @@
+// Whether a display may keep what it drew: after every press, whatever isn't marked as changed must
+// be drawn exactly as it was the last time, also a window that was closed in between; one marked for its
+// band only must be the same below it; and a layer drawn in strips must be the same as drawn at once.   sh fresh_test.sh
+//
+// It presses what is on the screen, at random but the same way every time. Say `sums` as well and it prints
+// what every layer adds up to, to compare one way of drawing with another.
+
+struct Seen { int id; int w; int h; Tainted int sum; Tainted int low; }
+
+Tainted? face_of(Directory d, string name) { if (let p = validate_name(name + "-Latin.ttf")) { return dir_read(d, p, 262144); } return none; }
+
+// Lines y0 up to y1 of what was drawn, in points, on from what those above them came to.
+Tainted int lines_sum(Screen s, int w, int y0, int y1, Tainted int before) {
+    Tainted int a = before; List<Tainted int> px = s.p.cv.pm.px;
+    for (int i = w * DOTS * y0 * DOTS; i < w * DOTS * y1 * DOTS; i += 1) { a = (a * 31 + px[i]) & 0xFFFFFFFFFFFF; }
+    return a;
+}
+// The whole of a layer and what can be pressed on it, in one number.
+Tainted int added_up(Screen s, int w, int h) {
+    Tainted int a = lines_sum(s, w, 0, h, 1);
+    for (int i = 0; i < s.spots.len(); i += 1) { Spot p = s.spots[i]; a = (a * 31 + p.x * 7 + p.y * 11 + p.w * 13 + p.h * 17 + p.act * 19 + p.n + p.label.len()) & 0xFFFFFFFFFFFF; }
+    return a;
+}
+
+int found(List<Seen> l, int id) { for (int i = 0; i < l.len(); i += 1) { if (l[i].id == id) { return i; } } return -1; }
+
+// Every layer that changed is drawn and noted; every other must come out as it was noted.
+Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string after, bool sums) {
+    Tainted int bad = 0; List<Layer> now = layers(s);
+    for (int i = 0; i < now.len(); i += 1) {
+        Layer l = now[i]; int at = found(seen, l.id); if (l.id == AT_WEB && s.d.web.bar) { l.changed = true; l.band = false; }
+        draw(s, l.id);
+        Tainted int sum = added_up(s, l.w, l.h);
+        Tainted int low = lines_sum(s, l.w, int_min(BAND, l.h), l.h, 1);
+        bool usable = s.d.sheet == SHEET_NONE || l.id == LAYER_SHEET || l.id == LAYER_RAIL;
+        if (usable) { for (int k = 0; k < s.spots.len(); k += 1) { all.push(s.spots[k]); } }
+        if (sums) { println($"{step} {l.id} {sum}"); }
+        if (at < 0) { seen.push(new Seen{id: l.id, w: l.w, h: l.h, sum: sum, low: low}); continue; }
+        Seen v = seen[at];
+        if (!l.changed && v.w == l.w && v.h == l.h && v.sum != sum) { println($"WRONG: step {step}, after {after}: layer {l.id} looks different and wasn't marked"); bad += 1; }
+        if (l.band && v.w == l.w && v.h == l.h && v.low != low) { println($"WRONG: step {step}, after {after}: layer {l.id} changed below its band"); bad += 1; }
+        v.w = l.w; v.h = l.h; v.sum = sum; v.low = low;
+        if ((step + i) % 9 != 0) { continue; }
+        Tainted int whole = lines_sum(s, l.w, 0, l.h, 1); Tainted int parts = 1;
+        for (int y = 0; y < l.h; y += 90) { int to = int_min(y + 90, l.h); draw_part(s, l.id, 0, y, l.w, to - y); parts = lines_sum(s, l.w, y, to, parts); }
+        if (whole != parts) { println($"WRONG: step {step}, after {after}: layer {l.id} comes out otherwise in strips"); bad += 1; }
+    }
+    return bad;
+}
+
+Tainted int walk(Screen s, int seed, int steps, bool sums) {
+    Dice r = dice(seed); List<Seen> seen = new List<Seen>(); Tainted int bad = 0; string after = "the start"; put_time(s, 1122, 0, 27, 11);
+    for (int i = 0; i < steps; i += 1) {
+        List<Spot> all = new List<Spot>();
+        bad += look(s, seen, all, i, after, sums);
+        int k = r.below(20);
+        if (k == 0) { after = "the time"; put_time(s, 1122 + i, 0, 27, 11); }
+        else if (k == 1) { after = "moving"; move(s, s.d.front(), 60 + r.below(300), 40 + r.below(200)); }
+        else if (k == 2) { after = "rolling"; roll(s, s.d.front(), 300, 40 + r.below(200)); }
+        else if (k == 3) { after = "typing"; int box = 1 + r.below(7); if (box != 4) { type(s, box, taint("wa"), 2); } }
+        else if (k == 4) { after = "waiting"; bool more = later(s); if (more) { after = "waiting for more"; } }
+        else if (k == 8) {
+            after = "a page coming"; WebView w = web_view(s); List<Tainted int> counts = new List<Tainted int>();
+            for (int j = 0; j < 8; j += 1) { counts.push(j); }
+            web_report(s, w.seq, 1, taint("A page"), 900 + r.below(3000), counts);
+        }
+        else if (k < 8 && s.d.front() >= 0 && s.d.sheet == SHEET_NONE) { int p = s.d.front(); after = $"closing {p}"; press(s, ACT_CLOSE, p); }
+        else if (all.len() > 0) { Spot p = all[r.below(all.len())]; if (p.act != ACT_FOUND || p.n == 0) { after = $"{p.act} {p.n}, {p.label}"; press(s, p.act, p.n); } }
+    }
+    return bad;
+}
+
+int main() {
+    List<Tainted> a = args(2, 4096, 8192); bool sums = false; if (a.len() == 2) { if (a[1] == "sums") { sums = true; } }
+    if (let d = host_arg_directory(0, "read")) { if (let sans = face_of(d, "Figtree-Medium")) { if (let bold = face_of(d, "Figtree-Bold")) { if (let prose = face_of(d, "Newsreader-Text")) {
+        Tainted int bad = 0;
+        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { bad += walk(s, 11, 160, sums); }
+        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { bad += walk(s, 5, 120, sums); }
+        if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
+        println($"{bad} wrong"); return 1;
+    } } } }
+    println("fresh-test FONTS: could not read the fonts"); return 1;
+}

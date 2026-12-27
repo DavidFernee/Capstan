@@ -47,22 +47,34 @@ export struct Pen {
     Canvas cv;
     List<Font> fonts;
 
-    void area(Tainted int x, int y, Tainted int w, int h, int color) { self.cv.fill_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), solid(color)); }
-    void area_t(int x, int y, int w, int h, int color) { self.cv.fill_rect(rect(tenths(x), tenths(y), tenths(w), tenths(h)), solid(color)); }
-    void rounded(Tainted int x, int y, Tainted int w, int h, int r, int color) { self.cv.fill_round_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), solid(color)); }
+    // Whether all of what lies between two heights, in tenths of a point, is outside what is being drawn. A screen drawn in
+    // strips asks for everything on it each time, so what a strip can't show has to cost nearly nothing.
+    bool misses(int y0, int y1) {
+        Rect c = self.cv.clip();
+        if (c.h <= 0 || c.bottom() * FX <= tenths(y0 - 10) || c.y * FX >= tenths(y1 + 10)) { return true; }
+        return false;
+    }
+
+    void area(Tainted int x, int y, Tainted int w, int h, int color) { quick_rect(self.cv, rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), color); }
+    void area_t(int x, int y, int w, int h, int color) { quick_rect(self.cv, rect(tenths(x), tenths(y), tenths(w), tenths(h)), color); }
+    void rounded(Tainted int x, int y, Tainted int w, int h, int r, int color) { if (self.misses(y * 10, (y + h) * 10)) { return; } quick_round(self.cv, rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), color); }
     void outline(Tainted int x, int y, Tainted int w, int h, int r, int width, int color) {
-        self.cv.stroke_round_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), tenths(width), solid(color));
+        if (self.misses(y * 10, (y + h) * 10)) { return; }
+        quick_fill(self.cv, path_round_rect_ring(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), tenths(width)), color);
     }
     void disc(int x, int y, int r, int color) {     // centre and radius in tenths
-        self.cv.fill_path(path_ellipse(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r))), solid(color), FILL_NONZERO);
+        if (self.misses(y - r, y + r)) { return; }
+        quick_fill(self.cv, path_ellipse(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r))), color);
     }
     void hoop(int x, int y, int r, int width, int color) {
-        self.cv.stroke_round_rect(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r)), tenths(r), tenths(width), solid(color));
+        if (self.misses(y - r, y + r)) { return; }
+        quick_fill(self.cv, path_round_rect_ring(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r)), tenths(r), tenths(width)), color);
     }
-    void fill(Path p, int color) { self.cv.fill_path(p, solid(color), FILL_NONZERO); }
+    void fill(Path p, int color) { quick_fill(self.cv, p, color); }
 
     // A straight line, ends and width in tenths.
     void line(int x0, int y0, int x1, int y1, int width, int color) {
+        if (self.misses(int_min(y0, y1) - width, int_max(y0, y1) + width)) { return; }
         self.fill(thick(x0, y0, x1, y1, width), color);
     }
     void dashes(int x0, int y0, int x1, int y1, int width, int on, int off, int color) {
@@ -81,13 +93,14 @@ export struct Pen {
     // The same, with extra room between letters (tenths).
     Tainted int spaced(string s, Tainted int x, int y, int font, int size, int color, int where, int track) {
         Tainted int w = self.width(s, font, size, track);
+        if (self.misses(y * 10 - 2 * size, y * 10 + size)) { return w / pts(1) + 1; }
         Tainted int pen = x * DOTS * FX;
         if (where == AT_MIDDLE) { pen -= w / 2; }
         if (where == AT_RIGHT) { pen -= w; }
         Font f = self.fonts[font];
         List<Tainted int> cps = utf8_decode(string_bytes(s));
         for (int i = 0; i < cps.len(); i += 1) {
-            pen = draw_glyphs(self.cv, f, tenths(size), cps, i, i + 1, pen, pts(y), color) + tenths(track);
+            pen = quick_glyphs(self.cv, f, tenths(size), cps, i, i + 1, pen, pts(y), color) + tenths(track);
         }
         return w / pts(1) + 1;
     }
@@ -104,7 +117,7 @@ export struct Pen {
         List<Tainted int> lines = wrap_lines(f, tenths(size), cps, pts(room));
         int at = y;
         for (int i = 0; i + 1 < lines.len(); i += 2) {
-            draw_glyphs(self.cv, f, tenths(size), cps, lines[i], lines[i + 1], pts(x), pts(at), color);
+            if (!self.misses(at * 10 - 2 * size, at * 10 + size)) { quick_glyphs(self.cv, f, tenths(size), cps, lines[i], lines[i + 1], pts(x), pts(at), color); }
             at += lead;
         }
         return at;

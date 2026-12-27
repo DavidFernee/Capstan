@@ -46,6 +46,11 @@ int main() {
     d.act(ACT_PUT_BY, 1); bad += wrong(d.cards() == 2 && d.put_by[1] && d.over == -1, "one card put away"); bad += wrong(d.items.len() == things && d.grants.len() == held_now, "and nothing else");
     d.act(ACT_PUT_BY, 0); d.act(ACT_PUT_BY, 2); d.act(ACT_PUT_BY, 3); d.act(ACT_PUT_BY, -1); d.act(ACT_OVER, 99); bad += wrong(d.cards() == 0 && d.over == -1, "all of them, and no more");
     d.open(AT_LETTERS); d.open(AT_DRAFTING); bad += wrong(d.cards() == 2, "two back"); d.act(ACT_PICK, 28); bad += wrong(d.cards() == 3, "and the photograph");
+    // The whole row, off and on. What is opened meanwhile doesn't bring it back; turning it on brings back every card.
+    d.act(ACT_PUT_BY, 1); d.lower_sheet(); menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_CARDS); bad += wrong(d.cards() == 0 && !d.cards_on && d.sheet == SHEET_NONE, "the row off");
+    d.open(AT_LETTERS); bad += wrong(d.cards() == 0, "and it stays off"); bad += wrong(d.items.len() == things && d.grants.len() == held_now, "with nothing else touched");
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_CARDS); bad += wrong(d.cards() == CARDS && d.cards_on, "and on again");
+    d.act(ACT_CARDS, 0); bad += wrong(d.cards() == 0, "by its own x"); d.act(ACT_CARDS, 1);
     if (bad == 0) { println("menu: every check passed"); return 0; }
     println($"menu: {bad} wrong"); return 1;
 }

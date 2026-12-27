@@ -26,7 +26,7 @@ export Glass? glass_of(string name) {
 
 void round_glass(Nib n, int r, int high, int low) {
     int x = n.at_x(120 - r); int y = n.at_y(120 - r); int side = n.at_x(120 + r) - x;
-    n.p.cv.fill_path(path_ellipse(rect(x, y, side, side)), linear_gradient(x, y, high, x, y + side, low), FILL_NONZERO);
+    quick_shade(n.p.cv, path_ellipse(rect(x, y, side, side)), high, low, y, y + side);
 }
 
 void glass_sign(Nib n, string name, Glass g) {
@@ -76,6 +76,7 @@ void glass_sign(Nib n, string name, Glass g) {
 // The mark for a program of this name, `s` points square with its corner at (x, y). False if there is none.
 export bool badge(Pen p, string name, int x, int y, int s) {
     if (let g = glass_of(name)) {
+        if (p.misses(y * 10, (y + s) * 10)) { return true; }
         Nib n = new Nib{p: p, x: x * 10, y: y * 10, s: s * 10, wide: 10, ink: PLAIN, gold: LAMP};
         round_glass(n, 119, 0xFFFFE7A6, 0xFFA86C1C); n.dot(120, 120, 108, 0xFF0A1E28); round_glass(n, 104, g.high, g.low);
         glass_sign(n, name, g);

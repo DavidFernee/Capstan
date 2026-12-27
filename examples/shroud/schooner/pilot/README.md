@@ -29,10 +29,11 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   turning it on puts away any open page that isn't listed. The pilot's own pages are let in one by one.
   Schooner has no network, so there are five invented or kept sites in `sites/` and any saved page
   you pick. No page can run a program, remember you, or bring in another site.
-- **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up in its
-  left corner; on a phone it is always there. It takes the card off the home screen and touches nothing else, and
-  opening the thing again brings it back.
-- **Change the picture:** four harbours that move, a lighthouse keeper in the rain, one that follows the hour, or your own picture,
+- **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up just
+  outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
+  opening the thing again brings it back. The row is a widget: "Turn cards off", above its right end, or the same line
+  in the menu, takes all of it away until it is turned on in the menu. A phone has only the menu's line.
+- **Change picture**, in the menu: four harbours that move, a lighthouse keeper in the rain, one that follows the hour, or your own picture,
   GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
   set to show less motion. The clock turns dark over a light picture.
 - **Describe one:** a mock-up. Capstan AI can't draw yet; for now a few words choose from the
@@ -45,6 +46,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
 | `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
 | `../icons.cap` | Our 30 small icons, drawn from points |
+| `../quick.cap` | Plain fills and letters, drawn quickly |
 | `papers.cap` | What stands for each document: its own first words, rows or colours |
 | `../badges.cap` | The programs' marks |
 | `keepsakes/` | Three photographs, and how Keel draws them |
@@ -58,6 +60,26 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `site.cap`, `sites/` | One site's own program, which sees that page and nothing else, and the pages kept here |
 | `host.cap` | Everything whoever shows the screens may call |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |
+
+## Quick on poor hardware
+
+Every press should show something within 50 milliseconds, bring back a window seen before within 100, and fill one never
+drawn within 250, on one core about six times slower than a cloud machine's and with no graphics chip. How it is done:
+
+- Only what a press changed is marked as changed, and what a closed window looked like is kept. A window that only
+  comes to the front has its band drawn and nothing else (`Layer.band`). `fresh_test.sh` presses at random and checks that
+  nothing unmarked has changed, and that a layer drawn in strips is the same as one drawn at once. `fresh_test.sh sums`
+  prints a sum of every picture: compare them before and after a change to how things are drawn.
+- `../quick.cap` does Shroud's plain fills and letters a run of pixels at a time. The pixels are the same.
+- `draw_part` draws a layer in strips, so that the next press is looked for in between, and `draw_frame` gives a window's
+  frame at once.
+- While nothing happens the page draws the windows nobody has opened yet, and `draw_ahead` readies the menu's letters.
+- There are no fades, and the moving picture stops for a quarter of a second after each press.
+- The page has two builds, one and two dots to a point, and a plain screen gets the first: a quarter of the pixels.
+
+Measured in Chromium at 1440 by 860, slowed six times: on a plain screen windows open in 40 to 80 milliseconds and close
+in 40 to 50, and the menu shows its frame in about 75 and is full in 150 to 290. The frame is a little over the limit. On a
+fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 900: over it.
 
 ## Running it somewhere else
 
