@@ -189,7 +189,7 @@ bool gives_at_(int bone){if(bone==OF_HEAD_){return false;}if(bone<FIRST_SIDE){re
 bool whole_with_(Borne_ w){for(int i=0;i<w.share.len();i+=44){if(w.share[i]!=1024||w.bone[i]!=w.bone[0]){return false;}}return true;}
 // A hand shut round something.
 bool shut_(Stance p,int s){return p.w(s,7).x>=700;}
-// Close-fitting cloth that is carried: the folds it takes at each joint (lib/creases), after everything else that gives.
+// Close-fitting cloth that is carried: the folds it takes at each joint (lib/creases), after everything else that gives. One seed for all that somebody wears: then a leotard and the tights under it fold together, and neither comes through the other.
 export void creases_on(Borne_ w,Physique b,Rig r,int seed){if(w.share.len()==0){return;}while(w.gives.len()<THINGS_+CREASES_){w.gives.push(new List<int>());}List<List<int>> l=creases_of(w.f,b,r,seed);for(int i=0;i<l.len();i+=1){w.gives[THINGS_+i]=l[i];}}
 // Somebody whole.
 export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lungs lungs;Swinger? swings;int mane;ClothMoving? clothes;             // clothes: what keeps cloth out of hands, legs and other clothes (lib/cloth_moving); mane: which piece is the hair that swings, or -1
@@ -217,6 +217,6 @@ export MovingPerson moving_person(Athlete a,Paints paints){a.pose=rest_pose();a.
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;int shoe=-1;for(int k=0;k<a.kept.len();k+=1){if(same_shape_(a.kept[k].f,f)){int what=a.kept[k].what;bone=OF_HEAD_;if(what==3&&w.mane<0){w.mane=w.l.len();}if(what<2){shoe=what;}}}
         if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(shoe>=0){w.l.push(borne_shoe(a.b,r,f,shoe));}else if(bone>=0){w.l.push(borne_whole(f,bone));}else{s.cloth=f.parts.len()>0&&f.parts[0].matter==OF_CLOTH;w.l.push(borne_by(s,f));}}
     find_what_gives(a.b,r,w.l);for(int i=0;i<w.l.len();i+=1){w.l[i].finds_blades(a.b,r,a.l.seed,a.bare);}w.clothes=cloth_moving(a.b,r,w.l);
-    List<Carved> all_=new List<Carved>();for(int i=0;i<w.l.len();i+=1){all_.push(w.l[i].f);}List<int> close=creasing_pieces(clothed_clay(a.b,r,false),all_);for(int i=0;i<close.len();i+=1){creases_on(w.l[close[i]],a.b,r,a.l.seed*7+close[i]);}return w;}
+    List<Carved> all_=new List<Carved>();for(int i=0;i<w.l.len();i+=1){all_.push(w.l[i].f);}List<int> close=creasing_pieces(clothed_clay(a.b,r,false),all_);for(int i=0;i<close.len();i+=1){creases_on(w.l[close[i]],a.b,r,a.l.seed);}return w;}
 // The old name of `moving_person`, kept for the programs that still use it.
 export MovingPerson borne_of(Athlete a,Paints paints){return moving_person(a,paints);}
