@@ -50,6 +50,8 @@ int corner_key_(Carved f,int i){return (f.pos[i*3]&1048575)*1048576+(f.pos[i*3+1
 export void puts_on(CloseDress d,Athlete a,int thin){Physique b=d.b;List<Sewn> close=new List<Sewn>();List<Sewn> over_=new List<Sewn>();List<bool> elastic=new List<bool>();List<bool> top=new List<bool>();
     for(int i=0;i<d.layers.len();i+=1){Layer l=d.layers[i];Sewn s=fresh_(d.next[i]);if(d.loose[i]){over_.push(s);top.push(a_top_(l));}else{close.push(s);elastic.push(!a_top_(l)||holds_(l));}}
     int n=close.len();if(n==0){return;}a.worn=close;dress_in(close,b,a.pose,a.air,14);gripped_(a,b,elastic);
+    // Each has been laid over the one before it, and a tank's is the bra. It goes over the leggings too, or its hem slips in beneath them where the hip folds and a corner comes up through them further down.
+    if(n>2){Felt skin=under_them(b,rigged(b,a.pose));for(int i=2;i<n;i+=1){if(elastic[i]){continue;}for(int k=0;k<12;k+=1){close[i].live(skin,a.air,16,980);for(int j=0;j<i;j+=1){close[i].laid(close[j]);}}}}
     if(over_.len()>0){dress_in(over_,b,a.pose,a.air,14);for(int i=0;i<over_.len();i+=1){if(top[i]){pulled_straight(over_[i],b,a.pose,a.air);}}}
     if(let put=a.placed){Rig made=rigged(b,a.pose);for(int i=0;i<n;i+=1){close[i].carry(made,put);}for(int i=0;i<over_.len();i+=1){over_[i].carry(made,put);}}
     Rig r=a.where();Felt f=close_under_(b,r);Glade? low=none;a.clothes=new List<Carved>();a.own_tops=new List<Carved>();
@@ -58,10 +60,10 @@ export void puts_on(CloseDress d,Athlete a,int thin){Physique b=d.b;List<Sewn> c
         match(l){case Close(u){if(i>0){no_band_under(a.clothes,u);low=beneath_all(a.clothes);}}case Loose(_g){}}Glade? lies=low;if(i<n&&a_top_(l)&&!holds_(l)){lies=none;}
         Carved m=finished_(l,s,b,d.dyes[i],f,lies,thin);if(holds_(l)){a.own_tops.push(m);}a.clothes.push(m);low=beneath_all(a.clothes);}
     // Close clothes under close ones lie a millimetre apart, and where the body folds the hem of the one beneath would come through. Out of sight it is left out, all but a strip along the upper one's edge, and that is pressed beneath it.
-    for(int i=0;i+1<n;i+=1){List<Glade> over=new List<Glade>();List<Carved> press=new List<Carved>();for(int j=i+1;j<n;j+=1){over.push(glade(a.clothes[j]));press.push(a.clothes[j]);}Carved in_=without_hidden_(a.clothes[i],hems_hidden_(a.clothes[i],hidden_within_(a.clothes[i],over,700,160)));skin_yields(in_,press,8*PER_MM);a.clothes[i]=in_;}
+    for(int i=0;i+1<n;i+=1){List<Glade> over=new List<Glade>();List<Carved> press=new List<Carved>();for(int j=i+1;j<n;j+=1){over.push(glade(a.clothes[j]));press.push(a.clothes[j]);}Carved in_=without_hidden_(a.clothes[i],hems_hidden_(a.clothes[i],hidden_within_(a.clothes[i],over,700,256,true)));skin_yields(in_,press,8*PER_MM);a.clothes[i]=in_;}
     // One loose thing under another is only seen past its hem. Beneath, its band would come through where the upper one folds over it.
     for(int i=n;i+1<a.clothes.len();i+=1){a.clothes[i]=beneath_(a.clothes[i],f,glade(a.clothes[i+1]),r.pelvis.y);}
-    a.under=d.dyes[n-1];a.sleeve=1;a.leg=0;a.whole=true;while(a.worn.len()<2){a.worn.push(a.worn[0]);}}
+    a.under=d.dyes[0];a.sleeve=1;a.leg=0;a.whole=true;while(a.worn.len()<2){a.worn.push(a.worn[0]);}}
 // For one pose. on: at least one of them close, and all the close ones before the loose.
 export void dressed_closely(Athlete a,List<Layer> on,Paints p,int thin){CloseDress d=cut_closely(a.b,on,p);puts_on(d,a,thin);}
 // Nothing loose. set: the legs first.
