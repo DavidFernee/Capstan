@@ -115,6 +115,7 @@ BraForm bra_form_(int under,int cup){int want=130+m_clamp(cup,-1,10)*20;Physique
 // 0 ahead, 1000 to the side, 2000 behind.
 int bra_turn_(int x,int z){int a=m_abs(x);int d=a*1000/m_max(a+m_abs(z),1);if(z<0){return 2000-d;}return d;}
 export const int FOOTED=1200;         // `down` for tights with feet
+export const int IN_SHOES=1300;       // and for tights with feet that go into shoes: a foot in a shoe stands higher, and has no toes of its own (keel-athletes lib/shod)
 const int LEANS_TO=28;       // mm over the height the bust is measured from: just short of the top of the shoulder
 const int NECK_FROM=62;      // mm above the fullest part of the bust: by eye
 struct UnderCut_ { int ribs;At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int crease;int at_;int hip;int fork;List<Edge_> legs;List<Edge_> arms;bool close;
@@ -163,8 +164,8 @@ Sewn sewn_by_(Physique b,Rig r,Clay q,int lift,int cell,P3 lo,P3 hi,Underwear w,
     Table_ over=pairs_(c.f.tri.len()*2);tri=c.f.tri;List<int> ba=new List<int>();List<int> bb=new List<int>();for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];int z=tri[t+(e+2)%3];int a=m_min(i,j);int d=m_max(i,j);int f=over.find(a,d);if(f<0){over.put(a,d,z);o.link(a,d,slack);}else{ba.push(f);bb.push(z);}}}
     o.threads=o.ea.len();for(int i=0;i<ba.len();i+=1){if(ba[i]!=bb[i]){o.link(ba[i],bb[i],1000);}}return o;}
 // Cut in the fitting room. more: as in BraForm.
-export Sewn under_cut_(Underwear w,Physique b,int more){bool feet=false;if(let c=w.low){feet=c.down>=FOOTED;}Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*27,-96,2);apart.shin(s,a*15,-98,-2);}if(let h=w.top){if(h.sleeve>0){for(int s=0;s<2;s+=1){int a=1-2*s;apart.upper_arm(s,a*82,-42,2);apart.forearm(s,a*80,-42,10);apart.hand(s,a*80,-42,10);}}}      // the forearms of somebody broad hang against the hips, and a sleeve would be cut in one piece with the trunk
-    Rig r=rigged(b,apart);r.unshod=feet;Clay q=bra_clay_(b,r,more);if(feet){toes_bare_on(q,b,r);}int per=bra_per_(b);int sy=bra_high_(b);At_ t=r.chest;At_ p=r.pelvis;
+export Sewn under_cut_(Underwear w,Physique b,int more){bool feet=false;bool toes=false;if(let c=w.low){feet=c.down>=FOOTED;toes=feet&&c.down<IN_SHOES;}Stance apart=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;apart.thigh(s,a*27,-96,2);apart.shin(s,a*15,-98,-2);}if(let h=w.top){if(h.sleeve>0){for(int s=0;s<2;s+=1){int a=1-2*s;apart.upper_arm(s,a*82,-42,2);apart.forearm(s,a*80,-42,10);apart.hand(s,a*80,-42,10);}}}      // the forearms of somebody broad hang against the hips, and a sleeve would be cut in one piece with the trunk
+    Rig r=rigged(b,apart);r.unshod=toes;Clay q=bra_clay_(b,r,more);if(toes){toes_bare_on(q,b,r);}int per=bra_per_(b);int sy=bra_high_(b);At_ t=r.chest;At_ p=r.pelvis;
     UnderCut_ u=new UnderCut_{ribs:140,t:t,p:p,r:r,per:per,sy:sy,sx:b.shoulder*b.tall/2000*PER_MM,full:140,crease:200,at_:72,hip:150,fork:90,legs:new List<Edge_>(),arms:new List<Edge_>(),close:true};int sleeve=0;if(let h=w.top){sleeve=h.sleeve;}if(sleeve>0||feet){u.close=false;}      // feet stand further to the side than anything else without sleeves
     for(int i=0;i<2;i+=1){int round=(70+b.fat*14/1000+b.muscle*14/1000)*per;int s=1-2*i;if(sleeve>0){int in_=u.sx-16*per;if(sleeve*per>r.arm){u.arms.push(new Edge_{kind:3,f:r.fore[i],g:t,a:-m_min(sleeve*per-r.arm,r.forearm-6*per),b:in_,c:4,d:s,r:0});}else{u.arms.push(new Edge_{kind:3,f:r.upper[i],g:t,a:-sleeve*per,b:in_,c:3,d:s,r:round+60*per});}continue;}u.arms.push(new Edge_{kind:3,f:r.upper[i],g:t,a:90*per,b:u.sx-34*per,c:3,d:1-2*i,r:round});}
     if(let h=w.top){if(b.woman){BustSize z=bust_on(b,r,q);u.full=z.full;u.crease=z.crease;u.ribs=z.wide/per;

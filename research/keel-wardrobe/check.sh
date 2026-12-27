@@ -30,6 +30,9 @@ under() { if $B/hat_hair $1 $2 > $B/hair_$1.log; then echo "PASS hair of $1 keep
 export -f under; printf '%s\n' "611 1" "428 2" | xargs -P 2 -I{} bash -c 'under {}' | tee $B/hair.log; [ $(grep -c PASS $B/hair.log) = 2 ] || bad=1
 # What a bra's straps and band press, held to what has been measured on women.
 if make_ strap_checks "$STRETCH" && $B/strap_checks > $B/strap_checks.log; then cat $B/strap_checks.log; else echo "FAIL strap_checks"; cat $B/strap_checks.log; bad=1; fi
+# Tights under a leotard: cut away where it covers them, one line over the knee, and dyed to the skin.
+hosed() { if $B/hose_checks $1 > $B/hose_$1.log && [ $(grep -c PASS $B/hose_$1.log) = 4 ]; then sed "s/$/ ($1)/" $B/hose_$1.log; else echo "FAIL hose_checks $1"; cat $B/hose_$1.log; return 1; fi; }
+if make_ hose_checks "$DANCED"; then for w in 2996 4097; do hosed $w || bad=1; done; else echo "FAIL hose_checks: not built"; bad=1; fi
 # What is not a garment is refused.
 cd $B; head -c 5000 t_shirt_M_0.klg > half.klg; head -c 3000 /dev/zero > none.klg; for f in half none; do if [ "$(./weighed $f.klg)" = "not a garment" ]; then echo "PASS $f refused"; else echo "FAIL $f read"; bad=1; fi; done
 exit $bad
