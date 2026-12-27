@@ -1,0 +1,167 @@
+// What is on the invented television. Every channel, film, program and person is made up.
+
+export struct Title {
+    string name;
+    string line;        // what it is
+    string why;         // why it is on the home screen: always said, and never "sponsored"
+    int art;
+    int done;           // how much has been seen, in hundredths; 100 for a live channel
+    bool live;
+}
+
+void bill(List<Title> l, string name, string line, string why, int art, int done, bool live) {
+    l.push(new Title{name: name, line: line, why: why, art: art, done: done, live: live});
+}
+
+export const int TITLES = 8;
+
+export List<Title> titles() {
+    List<Title> l = new List<Title>();
+    bill(l, "The Lamplighter’s Reef", "Film. A keeper, a storm and a boat that should not be there.", "You stopped it on Friday, with 41 minutes left", ART_REEF, 63, false);
+    bill(l, "Evening Cricket", "Live on Southern, channel 7, until 9:30 PM.", "On now, on a channel you watch most weekends", ART_CRICKET, 100, true);
+    bill(l, "Night Mail", "Series. Six strangers and one sorting carriage.", "Next is part 4 of 6", ART_NIGHT, 0, false);
+    bill(l, "Low Tide", "Nature. Twelve hours in one rock pool.", "Tom saved it for tonight", ART_TIDE, 0, false);
+    bill(l, "The Quiet Observatory", "Film. The telescope hears something first.", "You stopped it last month, near the start", ART_STARS, 12, false);
+    bill(l, "Magpie Season", "Comedy. A street, a nest and a petition.", "You have seen three parts of eight", ART_MAGPIE, 38, false);
+    bill(l, "Supper for Ten", "Cooking. One pot, ten chairs, no recipe.", "New this week in a series you follow", ART_SUPPER, 0, false);
+    bill(l, "Nine Oars", "Sport. A country crew and a borrowed boat.", "Priya saved it", ART_OARS, 0, false);
+    return l;
+}
+
+// The shelf, then the programs behind "Programs". `reach` is all a program can touch.
+//
+// Each broadcaster has its own place on the shelf, the same size as any other service's and in
+// the same row, and there is one way in to the channels. Australia's rules for televisions
+// made since 10 January 2026 ask for that (README).
+export struct Berth {
+    string name;
+    string line;
+    string reach;
+    int sign;           // -1 for a program, which wears its flag
+    int channel;        // -1, or the broadcaster whose program it is
+}
+
+void moor(List<Berth> l, string name, string line, string reach, int sign) { l.push(new Berth{name: name, line: line, reach: reach, sign: sign, channel: -1}); }
+void broadcaster(List<Berth> l, int c, string line) {
+    l.push(new Berth{name: channel_name(c), line: line, reach: "Can reach its own service. Can’t see what you watch anywhere else.", sign: -1, channel: c});
+}
+
+export const int BERTHS = 11;               // on the shelf
+export const int BERTH_GUIDE = 0;
+export const int BERTH_MATE = 1;
+export const int BERTH_FIND = 2;
+export const int BERTH_REEL = 3;
+export const int BERTH_PROGRAMS = 9;
+export const int BERTH_SETTINGS = 10;
+export const int BERTH_ALDIS = 11;          // and on, behind "Programs"
+export const int BERTH_PLUGGED = 16;
+export const int PROGRAMS_WIDE = 3;
+
+export List<Berth> berths() {
+    List<Berth> l = new List<Berth>();
+    moor(l, "TV guide", "Watch any channel, and see what is on later.", "Part of the television itself.", SIGN_TV);
+    moor(l, "Ask Mate", "Say what you feel like, and it looks on every channel and service.", "Hears you only while you hold Talk. No service is told what you asked for.", SIGN_TALK);
+    moor(l, "Find", "Look through every channel and program by name.", "What you type stays on this television.", SIGN_FIND);
+    moor(l, "Reel House", "Films and series.", "Can reach its own service. Can’t see what you watch anywhere else.", -1);
+    broadcaster(l, 0, "Everything Harbour has shown this month.");
+    broadcaster(l, 1, "Food, travel and late films from Meridian.");
+    broadcaster(l, 2, "Southern’s sport, live and again.");
+    broadcaster(l, 3, "Beacon’s series, from the first part.");
+    broadcaster(l, 5, "For children, with nothing to buy.");
+    moor(l, "Programs", "Calls, music, photographs and whatever is plugged in.", "Each one says what it can reach.", SIGN_GRID);
+    moor(l, "Settings", "Picture, sound and words on the screen.", "Nothing in here can make the television less safe.", SIGN_DIAL);
+    moor(l, "Aldis", "Video calls.", "Asks for the camera each time.", -1);
+    moor(l, "Concert Hall", "Music, live and recorded.", "Reaches its own service only.", -1);
+    moor(l, "Photographs", "Yours, on the big screen.", "Reads one locker. No internet.", -1);
+    moor(l, "Lantern", "Films to rent, one at a time.", "Reaches its own service only.", -1);
+    moor(l, "Tidewatch", "Weather and tides.", "Its own service, and your town.", -1);
+    moor(l, "Plugged in", "The sockets at the back.", "Picture and sound only.", SIGN_PLUG);
+    return l;
+}
+
+// What a broadcaster's program has to watch again, as places in titles().
+export List<int> kept_by(int c) {
+    List<int> l = new List<int>();
+    if (c == 0) { l.push(2); l.push(4); }
+    if (c == 1) { l.push(6); l.push(3); }
+    if (c == 2) { l.push(7); }
+    if (c == 3) { l.push(5); l.push(7); }
+    if (c == 5) { l.push(3); l.push(5); }
+    return l;
+}
+
+// ---- the guide ----------------------------------------------------------------------
+
+export const int CHANNELS = 6;
+export const int GUIDE_FROM = 1170;         // 7:30 PM, in minutes
+export const int GUIDE_TO = 1320;           // 10:00 PM
+
+export struct Show {
+    int channel;
+    int start;
+    int stop;
+    string name;
+    string line;
+    int art;
+}
+
+export string channel_name(int c) {
+    if (c == 0) { return "Harbour"; }
+    if (c == 1) { return "Meridian"; }
+    if (c == 2) { return "Southern"; }
+    if (c == 3) { return "Beacon"; }
+    if (c == 4) { return "Newsroom"; }
+    return "Little Light";
+}
+export int channel_number(int c) {
+    if (c == 0) { return 2; }
+    if (c == 1) { return 5; }
+    if (c == 2) { return 7; }
+    if (c == 3) { return 9; }
+    if (c == 4) { return 24; }
+    return 31;
+}
+
+void air(List<Show> l, int c, int start, int stop, string name, string line, int art) { l.push(new Show{channel: c, start: start, stop: stop, name: name, line: line, art: art}); }
+
+export List<Show> shows() {
+    List<Show> l = new List<Show>();
+    air(l, 0, 1170, 1200, "Tide Tables", "Harbour towns at low water, one each week.", ART_TIDE);
+    air(l, 0, 1200, 1260, "Night Mail", "Part 4. The bag nobody signed for.", ART_NIGHT);
+    air(l, 0, 1260, 1320, "The Late Boat", "Talk, a song, and the last ferry home.", ART_OARS);
+    air(l, 1, 1155, 1215, "Supper for Ten", "One pot, ten chairs, no recipe.", ART_SUPPER);
+    air(l, 1, 1215, 1320, "Salt Road", "Film. Two brothers and a truck that must not stop.", ART_SALT);
+    air(l, 2, 1140, 1290, "Evening Cricket", "The second innings, under lights.", ART_CRICKET);
+    air(l, 2, 1290, 1320, "Stumps", "What just happened, slowly.", ART_CRICKET);
+    air(l, 3, 1170, 1185, "Weather", "Tomorrow, coast to coast.", ART_TIDE);
+    air(l, 3, 1185, 1245, "Magpie Season", "Part 4. The petition is found.", ART_MAGPIE);
+    air(l, 3, 1245, 1275, "Nine Oars", "Four weeks to the regatta.", ART_OARS);
+    air(l, 3, 1275, 1320, "The Quiet Observatory", "Film, joined late by design.", ART_STARS);
+    air(l, 4, 1170, 1200, "News at Half Past", "The day in thirty minutes.", ART_NEWS);
+    air(l, 4, 1200, 1230, "The Long Answer", "One question, one guest.", ART_NEWS);
+    air(l, 4, 1230, 1260, "Business Hours", "Money, plainly.", ART_NEWS);
+    air(l, 4, 1260, 1320, "News at Nine", "The day, with time to explain it.", ART_NEWS);
+    air(l, 5, 1170, 1195, "Goodnight, Magpie", "A story for small people.", ART_MAGPIE);
+    air(l, 5, 1195, 1225, "How a Lighthouse Works", "Lenses, lamps and stairs.", ART_REEF);
+    air(l, 5, 1225, 1320, "Closed until morning", "Little Light comes back at 6 AM.", ART_STARS);
+    return l;
+}
+
+export List<Show> shows_on(int c) {
+    List<Show> all = shows();
+    List<Show> l = new List<Show>();
+    for (int i = 0; i < all.len(); i += 1) { if (all[i].channel == c) { l.push(all[i]); } }
+    return l;
+}
+
+export string two(int n) { if (n < 10) { return $"0{n}"; } return $"{n}"; }
+
+export string clock_words(int m, bool long) {
+    int h = (m / 60) % 24;
+    if (long) { return two(h) + ":" + two(m % 60); }
+    string half = "AM";
+    if (h >= 12) { half = "PM"; }
+    int h12 = h % 12;
+    if (h12 == 0) { h12 = 12; }
+    return $"{h12}:" + two(m % 60) + " " + half;
+}

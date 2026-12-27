@@ -1,0 +1,947 @@
+// The television's screens, 1440 by 810 points, for reading from a sofa: no words smaller than
+// 18 points (24 pixels on a 1080-line screen), and everything inside a margin of 60 points.
+//
+// Gold is only ever the lamp: it lies on the one thing the remote is pointing at, and on the
+// rail when something is watching or listening. Names of films and shows are in a serif; the
+// system's own words never are.
+
+export const int TV_WIDE = 1440;
+export const int TV_HIGH = 810;
+
+const int INK = 0xFF0A1A22;
+const int PANEL = 0xF00D252E;
+const int PANEL_UP = 0xFF17363F;
+const int PAPER = 0xFFF3F6F2;
+const int MIST = 0xFFC3D3D3;
+const int LAMP = 0xFFF0C87A;
+const int DEEP = 0xFF0D252E;
+const int WARN = 0xFFF2A07A;
+const int EDGE = 64;
+const int RAIL_H = 48;
+const int SHELF_Y = 676;
+
+struct Eye {
+    Pen p;
+    Tv t;
+    Pixmap sea;         // the harbour, drawn once
+    string said;        // what is read aloud for the thing the lamp is on
+
+    void lamp(int x, int y, int w, int h, int r) { self.p.outline(x - 7, y - 7, w + 14, h + 14, r + 7, 40, LAMP); }
+
+    // A button; gold when the remote is on it.
+    void button(string s, int row, int c, int x, int y, int w, int h) { self.button_on(s, row, c, x, y, w, h, PANEL_UP); }
+    void button_on(string s, int row, int c, int x, int y, int w, int h, int back) {
+        self.t.spot(x, y, w, h, row, c);
+        if (self.t.on(row, c)) {
+            self.p.rounded(x, y, w, h, 8, LAMP);
+            self.p.say(s, x + w / 2, y + h / 2 + 7, SANS_BOLD, 210, DEEP, AT_MIDDLE);
+            self.said = s;
+        } else {
+            self.p.rounded(x, y, w, h, 8, back);
+            self.p.say(s, x + w / 2, y + h / 2 + 7, SANS_BOLD, 210, PAPER, AT_MIDDLE);
+        }
+    }
+    void under() { for (int i = 0; i < self.sea.px.len(); i += 1) { self.p.cv.pm.px[i] = self.sea.px[i]; } }
+    void dim(int c) { self.p.area(0, 0, TV_WIDE, TV_HIGH, c); }
+    void heading(string s, string line) {
+        self.p.say(s, EDGE, 122, SANS_BOLD, 440, PAPER, AT_LEFT);
+        self.p.say(line, EDGE, 156, SANS, 210, MIST, AT_LEFT);
+    }
+}
+
+// ---- the rail: the system's own strip ------------------------------------------------
+
+void tv_rail(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    p.area(0, 0, TV_WIDE, RAIL_H, INK);
+    p.area(0, RAIL_H, TV_WIDE, 2, 0xFF2B4C56);
+    schooner_mark(p, 780, 300, 1250, LAMP);
+    p.say(clock_words(t.now, t.setting(SET_CLOCK) == 1), TV_WIDE - EDGE, 32, SANS_BOLD, 210, PAPER, AT_RIGHT);
+    string middle = "Nothing is watching or listening";
+    bool lit = false;
+    if (t.call == CALL_UNSEEN) { middle = "Aldis asked to see and hear you. You said no"; }
+    if (tv_seen(t)) { middle = "Aldis can see and hear you"; lit = true; }
+    if (tv_waiting(t)) { middle = "Aldis is asking for something"; lit = true; }
+    if (t.hearing) { middle = "Mate can hear you while you hold Talk"; lit = true; }
+    if (t.screen == ON_ASK) { middle = "This question is from Schooner"; lit = true; }
+    if (lit) {
+        p.area(0, RAIL_H, TV_WIDE, 4, LAMP);
+        p.say(middle, 720, 32, SANS_BOLD, 210, LAMP, AT_MIDDLE);
+        if (tv_waiting(t) && t.screen != ON_ASK) {
+            // The rail comes down over whatever is there, to say which button.
+            p.area(396, RAIL_H, 648, 78, INK);
+            p.area(396, RAIL_H + 78, 648, 4, LAMP); p.area(396, RAIL_H, 4, 78, LAMP); p.area(1040, RAIL_H, 4, 78, LAMP);
+            p.area(400, RAIL_H, 640, 4, INK);
+            p.say("Press", 482, 98, SANS_BOLD, 280, PAPER, AT_LEFT);
+            schooner_mark(p, 5920, 980, 2000, LAMP);
+            p.say("on the remote to see what", 632, 98, SANS_BOLD, 280, PAPER, AT_LEFT);
+        }
+        if (tv_seen(t) && !t.hearing) { p.disc(5620, 245, 70, LAMP); }
+    } else {
+        p.say(middle, 720, 32, SANS, 200, MIST, AT_MIDDLE);
+    }
+    string who = "Priya";
+    if (!t.signed) { who = "Nobody signed in"; }
+    p.say(who, 108, 32, SANS_BOLD, 210, PAPER, AT_LEFT);
+    if (t.screen == ON_HOME) {
+        t.spot(420, 0, 600, RAIL_H, 0, 0);
+        t.spot(60, 0, 140, RAIL_H, 0, 1);
+        if (t.on(0, 0)) { p.outline(430, 5, 580, 38, 8, 40, LAMP); v.said = middle + ". Press OK to see everything that can reach this television."; }
+        if (t.on(0, 1)) { p.outline(58, 5, 124, 38, 8, 40, LAMP); v.said = "Priya. Press OK to sign out."; }
+    }
+}
+
+// ---- home ---------------------------------------------------------------------------
+
+const int CARD_W = 214;
+const int CARD_UP = 278;
+const int CARD_FOOT = 604;
+
+void home_words(Eye v, string big, bool serif, string line, string small) {
+    Pen p = v.p;
+    int face = SANS_BOLD;
+    if (serif) { face = DISPLAY; }
+    p.say(big, EDGE - 2, 162, face, 640, PAPER, AT_LEFT);
+    p.say(line, EDGE, 208, SANS, 250, PAPER, AT_LEFT);
+    p.say(small, EDGE, 244, SANS, 210, LAMP, AT_LEFT);
+    v.said = big + ". " + line + " " + small + ".";
+}
+
+void home_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    v.under();
+    List<Title> l = titles();
+    // The row slides so that the lamp stays on the screen, and stops at its end.
+    int here = t.cols[ON_HOME * 8 + 1];
+    int first = clamp(here - 2, 0, TITLES - 5);
+    int x = EDGE;
+    p.cv.push_clip(rect(0, pts(RAIL_H + 2), pts(TV_WIDE), pts(TV_HIGH)));
+    if (first > 0) { card(v, l[first - 1], first - 1, EDGE - CARD_W - 22, false); }
+    for (int i = first; i < TITLES && x < TV_WIDE; i += 1) {
+        bool up = t.row == 1 && i == here;
+        card(v, l[i], i, x, up);
+        x += CARD_W + 22;
+        if (up) { x += CARD_UP - CARD_W; }
+    }
+    p.cv.pop_clip();
+    shelf(v);
+    List<Berth> b = berths();
+    if (t.row == 1) { home_words(v, l[here].name, true, l[here].line, l[here].why); }
+    if (t.row == 2) { Berth k = b[t.col(2)]; home_words(v, k.name, false, k.line, k.reach); }
+    if (t.row == 0) {
+        if (t.col(0) == 0) { home_words(v, "Who can see and hear", false, "Every program and box that can reach this television, and how to stop each one.", "Press OK to open"); }
+        if (t.col(0) == 1) { home_words(v, "Priya", false, "Signed in with a phone at 6:58 PM.", "Press OK to sign out"); }
+    }
+    tv_rail(v);
+}
+
+// A picture afloat: its foot is on the water, and the lit one stands taller and shines on it.
+void card(Eye v, Title m, int i, int x, bool up) {
+    Pen p = v.p;
+    int w = CARD_W;
+    if (up) { w = CARD_UP; }
+    int h = w * 9 / 16;
+    int y = CARD_FOOT - h;
+    v.t.spot(x, y, w, h, 1, i);
+    if (up) {
+        for (int k = 0; k < 7; k += 1) {
+            int cut = k * 16 + (k * 23) % 20;
+            p.area_t((x + cut) * 10, (CARD_FOOT + 14 + k * 7) * 10, (w - 2 * cut + (k * 31) % 24) * 10, 22, 0xB0F0C87A - 0x16000000 * k);
+        }
+    } else {
+        for (int k = 0; k < 4; k += 1) { p.area_t((x + k * 14) * 10, (CARD_FOOT + 6 + k * 7) * 10, (w - k * 28) * 10, 20, 0x60061318 - 0x14000000 * k); }
+    }
+    art(p, m.art, x * 10, y * 10, w * 10);
+    p.area(x, CARD_FOOT - 5, w, 5, 0xB0061318);
+    if (m.done > 0 && !m.live) { p.area(x, CARD_FOOT - 5, w * m.done / 100, 5, PAPER); }
+    if (m.live) { p.area(x, y, 62, 26, INK); p.say("Live", x + 31, y + 20, SANS_BOLD, 180, PAPER, AT_MIDDLE); }
+    if (up) { v.lamp(x, y, w, h, 2); }
+}
+
+void berth_mark(Eye v, Berth b, int x, int y, int s, int c) {
+    if (b.sign >= 0) { sign(v.p, b.sign, x, y, s, c); } else { hoist_flag(v.p, b.name, x, y, s); }
+}
+
+void shelf(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    p.area(0, SHELF_Y, TV_WIDE, 134, 0xFF0A1E27);
+    p.area(0, SHELF_Y, TV_WIDE, 2, 0xFF2B4C56);
+    List<Berth> l = berths();
+    for (int i = 0; i < BERTHS; i += 1) {
+        int x = 60 + i * 120;
+        t.spot(x, 684, 118, 104, 2, i);
+        bool here = t.on(2, i);
+        int c = PAPER;
+        if (here) { p.rounded(x, 686, 118, 96, 8, PANEL_UP); p.outline(x, 686, 118, 96, 8, 40, LAMP); c = PAPER; }
+        berth_mark(v, l[i], x + 37, 698, 44, c);
+        int face = SANS;
+        if (here) { face = SANS_BOLD; }
+        p.say(l[i].name, x + 59, 770, face, 180, c, AT_MIDDLE);
+    }
+}
+
+// ---- the guide ----------------------------------------------------------------------
+
+const int GRID_X = 236;
+const int GRID_W = 1140;
+const int GRID_Y = 340;
+const int LANE = 66;
+
+int minute_x(int m) { return GRID_X + (clamp(m, GUIDE_FROM, GUIDE_TO) - GUIDE_FROM) * GRID_W / (GUIDE_TO - GUIDE_FROM); }
+
+// As much of s as fits in `room` points, ending in dots if some is left off.
+string cut_to(Pen p, string s, int room, int font, int size) {
+    if (p.wide(s, font, size) <= room) { return s; }
+    int n = s.len();
+    while (n > 1) {
+        n -= 1;
+        if (s.at(n) >= 128 || s.at(n - 1) == 32 || s.at(n - 1) == 44) { continue; }
+        string t = s.slice(0, n) + "…";
+        if (p.wide(t, font, size) <= room) { return t; }
+    }
+    return "…";
+}
+
+void guide_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    p.area(0, 0, TV_WIDE, TV_HIGH, DEEP);
+    Show s = shows_on(t.row)[t.col(t.row)];
+    bool clock = t.setting(SET_CLOCK) == 1;
+    // What the lamp is on, with its picture.
+    art(p, s.art, 10480, 680, 3280);
+    p.say(s.name, EDGE - 1, 138, DISPLAY, 560, PAPER, AT_LEFT);
+    p.say(s.line, EDGE, 182, SANS, 250, PAPER, AT_LEFT);
+    string when = clock_words(s.start, clock) + " to " + clock_words(s.stop, clock);
+    string more = when + $" on {channel_name(s.channel)}, channel {channel_number(s.channel)}";
+    p.say(more, EDGE, 220, SANS, 210, MIST, AT_LEFT);
+    string can = "Press OK to watch";
+    if (s.start > t.now) { can = $"Starts in {s.start - t.now} minutes"; }
+    p.say(can, EDGE, 256, SANS_BOLD, 210, LAMP, AT_LEFT);
+    v.said = s.name + ". " + s.line + " " + more + ". " + can + ".";
+    // The hours.
+    for (int m = GUIDE_FROM; m < GUIDE_TO; m += 30) {
+        p.say(clock_words(m, clock), minute_x(m) + 4, GRID_Y - 18, SANS, 190, MIST, AT_LEFT);
+    }
+    for (int c = 0; c < CHANNELS; c += 1) {
+        int y = GRID_Y + c * LANE;
+        p.say($"{channel_number(c)}", 96, y + 38, SANS_BOLD, 230, MIST, AT_RIGHT);
+        int face = SANS;
+        if (c == t.row) { face = SANS_BOLD; }
+        p.say(channel_name(c), 112, y + 38, face, 210, PAPER, AT_LEFT);
+        List<Show> l = shows_on(c);
+        for (int i = 0; i < l.len(); i += 1) {
+            int x0 = minute_x(l[i].start); int x1 = minute_x(l[i].stop) - 5;
+            int back = PANEL_UP; int ink = PAPER;
+            if (l[i].start > t.now) { back = 0xFF112D36; ink = MIST; }
+            if (t.on(c, i)) { back = LAMP; ink = DEEP; }
+            t.spot(x0, y, x1 - x0, LANE - 6, c, i);
+            p.rounded(x0, y, x1 - x0, LANE - 6, 6, back);
+            // The part of a show that has gone by is lighter, up to the line for now.
+            if (l[i].start <= t.now && t.now < l[i].stop && !t.on(c, i)) { p.rounded(x0, y, minute_x(t.now) - x0, LANE - 6, 6, 0xFF24505C); }
+            p.say(cut_to(p, l[i].name, x1 - x0 - 24, PROSE, 220), x0 + 14, y + 38, PROSE, 220, ink, AT_LEFT);
+        }
+    }
+    int nx = minute_x(t.now);
+    p.fill(shape("M -9 -12 L 9 -12 L 0 0 Z", nx * 10, (GRID_Y - 4) * 10, 1000), PAPER);
+    tv_rail(v);
+}
+
+// ---- playing ------------------------------------------------------------------------
+
+string seconds_words(int s) {
+    if (s >= 3600) { return $"{s / 3600}:" + two(s / 60 % 60) + ":" + two(s % 60); }
+    return $"{s / 60}:" + two(s % 60);
+}
+
+void play_screen(Eye v, bool bar) {
+    Pen p = v.p; Tv t = v.t;
+    art(p, t.art, 0, 0, TV_WIDE * 10);
+    if (tv_words(t) && !bar) { subtitle(p, 744); }
+    if (bar) {
+        p.cv.fill_rect(rect(0, pts(500), pts(TV_WIDE), pts(180)), linear_gradient(0, pts(500), 0x00061318, 0, pts(680), 0xE8061318));
+        p.area(0, 680, TV_WIDE, 130, 0xE8061318);
+        string name = "";
+        string right = "";
+        if (t.title >= 0) {
+            name = titles()[t.title].name;
+            right = seconds_words(PLAY_LENGTH - t.at) + " left";
+        } else {
+            List<Show> l = shows_on(t.channel);
+            name = l[show_at(t.channel, t.now)].name;
+            right = $"{channel_name(t.channel)}, channel {channel_number(t.channel)}";
+        }
+        p.say(name, EDGE, 640, DISPLAY, 440, PAPER, AT_LEFT);
+        p.say(right, TV_WIDE - EDGE, 640, SANS, 220, PAPER, AT_RIGHT);
+        t.spot(EDGE, 660, TV_WIDE - 2 * EDGE, 40, 0, 0);
+        int w = TV_WIDE - 2 * EDGE;
+        int at = w;
+        if (t.title >= 0) { at = w * t.at / PLAY_LENGTH; }
+        p.rounded(EDGE, 676, w, 8, 4, 0x80C3D3D3);
+        p.rounded(EDGE, 676, int_max(8, at), 8, 4, PAPER);
+        int knob = PAPER;
+        if (t.row == 0) { knob = LAMP; }
+        p.disc((EDGE + at) * 10, 6800, 130, knob);
+        if (t.held) { p.area(TV_WIDE / 2 - 34, 340, 22, 90, PAPER); p.area(TV_WIDE / 2 + 12, 340, 22, 90, PAPER); }
+        string word = "Playing";
+        if (t.held) { word = "Paused"; }
+        if (t.row == 0) { v.said = name + ". " + word + ". " + right + "."; }
+        if (t.title >= 0) { v.button("From the start", 1, 0, EDGE, 712, 200, 50); } else { v.button("Show from the start", 1, 0, EDGE, 712, 240, 50); }
+        int bx = 284;
+        if (t.title < 0) { bx = 324; }
+        v.button("Sound, picture and subtitles", 1, 1, bx, 712, 330, 50);
+        v.button("TV guide", 1, 2, bx + 350, 712, 150, 50);
+        string how = "OK to pause";
+        if (t.title >= 0) { how = "Left and right to move, OK to pause"; }
+        if (t.row == 0) { p.say(how, TV_WIDE - EDGE, 744, SANS, 200, MIST, AT_RIGHT); }
+    } else {
+        v.said = "";
+    }
+    // Full screen is really full, except that nothing can watch or ask without the rail.
+    if (bar || tv_seen(t) || tv_waiting(t)) { tv_rail(v); }
+}
+
+void subtitle(Pen p, int y) {
+    p.rounded(430, y - 38, 580, 54, 6, 0xC0061318);
+    p.say("There was no boat on the list tonight.", 720, y - 2, SANS_BOLD, 270, PAPER, AT_MIDDLE);
+}
+
+// ---- settings and the quick panel ---------------------------------------------------
+
+string set_name(int k) {
+    if (k == SET_PICTURE) { return "Behind the menus"; }
+    if (k == SET_CLOCK) { return "Clock"; }
+    if (k == SET_ALOUD) { return "Read menus aloud"; }
+    if (k == SET_WORDS) { return "Subtitles"; }
+    if (k == SET_SOUND) { return "Sound from"; }
+    if (k == SET_SCREEN) { return "Picture"; }
+    return "Turn off after";
+}
+export string set_word(int k, int n) {
+    if (k == SET_PICTURE) { if (n == DUSK) { return "Harbour at dusk"; } if (n == FIRST_LIGHT) { return "First light"; } if (n == MIDDAY) { return "Midday"; } return "Night"; }
+    if (k == SET_CLOCK) { if (n == 0) { return "7:42 PM"; } return "19:42"; }
+    if (k == SET_ALOUD) { if (n == 0) { return "Off"; } return "On"; }
+    if (k == SET_WORDS) { if (n == 0) { return "Off"; } if (n == 1) { return "When muted"; } return "Always"; }
+    if (k == SET_SOUND) { if (n == 0) { return "Television"; } if (n == 1) { return "Soundbar"; } return "Headphones"; }
+    if (k == SET_SCREEN) { if (n == 0) { return "As it was made"; } if (n == 1) { return "Bright room"; } return "Easy on the eyes"; }
+    if (n == 0) { return "Never"; }
+    if (n == 1) { return "This programme"; }
+    if (n == 2) { return "30 minutes"; }
+    return "1 hour";
+}
+
+// One setting: its name, and the value with an arrow each side when the lamp is on it.
+void set_row(Eye v, int k, int row, int x, int y, int w) {
+    Pen p = v.p; Tv t = v.t;
+    t.spot(x, y, w, 58, row, 0);
+    bool here = t.row == row;
+    int ink = PAPER; int soft = MIST;
+    if (here) { p.rounded(x, y, w, 58, 8, LAMP); ink = DEEP; soft = DEEP; }
+    string value = set_word(k, t.setting(k));
+    p.say(set_name(k), x + 20, y + 37, SANS, 220, soft, AT_LEFT);
+    p.say(value, x + w - 48, y + 37, SANS_BOLD, 220, ink, AT_RIGHT);
+    if (here) {
+        p.fill(shape("M 0 -8 L 9 0 L 0 8 Z", (x + w - 32) * 10, (y + 29) * 10, 1000), DEEP);
+        v.said = set_name(k) + ": " + value + ". Left and right to change.";
+    }
+}
+
+void settings_screen(Eye v) {
+    Pen p = v.p;
+    v.under(); v.dim(0xD80A1A22);
+    v.heading("Settings", "Left and right change a setting. It is kept straight away.");
+    for (int k = 0; k < SETTINGS; k += 1) { set_row(v, k, k, EDGE, 190 + k * 72, 640); }
+    // What has no switch, said once, so nobody goes looking for one.
+    int x = 780;
+    p.rounded(x, 190, 596, 490, 10, PANEL_UP);
+    p.say("Always on", x + 32, 240, SANS_BOLD, 280, PAPER, AT_LEFT);
+    p.say("These have no switch, here or anywhere else.", x + 32, 272, SANS, 200, MIST, AT_LEFT);
+    List<string> l = new List<string>();
+    l.push("No program can tell what you watch in another");
+    l.push("The television never reports what is on the screen");
+    l.push("Cameras and microphones wait for your yes");
+    l.push("Only checked, signed programs can run");
+    l.push("Updates arrive by themselves, and are checked");
+    l.push("Plugged-in boxes give picture and sound only");
+    l.push("Signing in needs you, not a password");
+    for (int i = 0; i < l.len(); i += 1) {
+        int y = 322 + i * 50;
+        p.fill(shape("M 0 0 L 3 -3 L 8 2 L 18 -10 L 21 -7 L 8 8 Z", (x + 34) * 10, (y - 6) * 10, 1000), LAMP);
+        p.say(l[i], x + 72, y, SANS, 210, PAPER, AT_LEFT);
+    }
+    tv_rail(v);
+}
+
+void quick_panel(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    int rows = SETTINGS - QUICK_FIRST;
+    p.area(0, 560, TV_WIDE, 250, 0x60061318);
+    p.rounded(800, 382, 580, 372, 12, 0xFF0D252E);
+    p.say("Sound, picture and subtitles", 832, 428, SANS_BOLD, 250, PAPER, AT_LEFT);
+    for (int k = 0; k < rows; k += 1) { set_row(v, QUICK_FIRST + k, k, 816, 452 + k * 70, 548); }
+    if (tv_words(t)) { p.rounded(100, 700, 580, 54, 6, 0xC0061318); p.say("There was no boat on the list tonight.", 390, 736, SANS_BOLD, 270, PAPER, AT_MIDDLE); }
+    tv_rail(v);
+}
+
+// ---- finding ------------------------------------------------------------------------
+
+void find_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    v.under(); v.dim(0xD80A1A22);
+    string typed = "";
+    for (int i = 0; i < t.typed_len; i += 1) { typed = typed + key_word(t.typed[i]); }
+    p.say("Find", EDGE, 122, SANS_BOLD, 440, PAPER, AT_LEFT);
+    p.rounded(210, 78, 620, 60, 8, PANEL_UP);
+    if (t.typed_len == 0) {
+        p.say("The start of any word in the name", 232, 117, SANS, 230, MIST, AT_LEFT);
+    } else {
+        Tainted int w = p.say(typed, 232, 118, SANS_BOLD, 280, PAPER, AT_LEFT);
+        p.area(w + 238, 92, 3, 32, LAMP);
+    }
+    p.say("What you type stays on this television", 860, 117, SANS, 200, MIST, AT_LEFT);
+    for (int k = 0; k < 28; k += 1) {
+        int row = k / 10; int c = k % 10;
+        int x = EDGE + c * 82; int w = 74;
+        string s = key_word(97 + k);
+        if (k >= 26) { x = EDGE + 492 + (k - 26) * 164; w = 156; s = "Space"; }
+        if (k == 27) { s = "Rub out"; }
+        v.button(s, row, c, x, 172 + row * 68, w, 60);
+        // A letter that would find nothing is dimmed, though it can still be pressed.
+        if (k < 26 && !t.on(row, c) && !leads(t, k)) { p.rounded(x, 172 + row * 68, w, 60, 8, 0xB00A1A22); }
+    }
+    List<int> l = found(t);
+    List<Title> all = titles();
+    string head = "Things to watch";
+    if (t.typed_len > 0) { head = $"{l.len()} found"; }
+    if (l.len() == 0) { head = "Nothing starts with that. Rub out a letter to widen it"; }
+    p.say(head, EDGE, 432, SANS_BOLD, 250, PAPER, AT_LEFT);
+    for (int i = 0; i < l.len() && i < 4; i += 1) { poster(v, all[l[i]], 3, i, EDGE + i * 332, 462, 308); }
+    tv_rail(v);
+}
+
+export string key_word(int c) {
+    if (c < 97 || c > 122) { return " "; }
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(c - 97, c - 96);
+}
+
+// A picture with its name under it.
+void poster(Eye v, Title m, int row, int c, int x, int y, int w) {
+    int h = w * 9 / 16;
+    v.t.spot(x, y, w, h + 40, row, c);
+    art(v.p, m.art, x * 10, y * 10, w * 10);
+    v.p.say(m.name, x, y + h + 34, PROSE, 240, PAPER, AT_LEFT);
+    if (v.t.on(row, c)) { v.lamp(x, y, w, h, 2); v.said = m.name + ". " + m.line; }
+}
+
+// ---- a program's own screen ---------------------------------------------------------
+
+void program_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    Berth b = berths()[t.program];
+    if (b.channel >= 0) { broadcaster_screen(v, b); tv_rail(v); return; }
+    if (t.program == BERTH_REEL) {
+        p.area(0, 0, TV_WIDE, TV_HIGH, 0xFF231526);
+        p.say(b.name, EDGE, 122, DISPLAY, 500, 0xFFF8E9DC, AT_LEFT);
+        List<Title> all = titles();
+        for (int row = 0; row < 2; row += 1) {
+            for (int c = 0; c < 4 - row; c += 1) { poster(v, all[reel_at(row, c)], row, c, EDGE + c * 332, 170 + row * 258, 308); }
+        }
+        p.say("The rail above is Schooner’s. Reel House draws the rest.", EDGE, 750, SANS, 200, 0xFFCDB4C4, AT_LEFT);
+    } else {
+        v.under(); v.dim(0xC00A1A22);
+        hoist_flag(p, b.name, EDGE, 200, 96);
+        p.say(b.name, 190, 246, SANS_BOLD, 520, PAPER, AT_LEFT);
+        p.say(b.line, 192, 288, SANS, 250, PAPER, AT_LEFT);
+        p.prose(b.reach, EDGE, 360, 760, 34, SANS, 250, MIST);
+        p.say("Its own screens are not designed yet.", EDGE, 440, SANS, 210, MIST, AT_LEFT);
+        v.button("Back", 0, 0, EDGE, 480, 160, 56);
+    }
+    tv_rail(v);
+}
+
+// A broadcaster's own program: what it is sending now, and what can be watched again.
+void broadcaster_screen(Eye v, Berth b) {
+    Pen p = v.p; Tv t = v.t;
+    int c = b.channel;
+    p.area(0, 0, TV_WIDE, TV_HIGH, broadcaster_color(c));
+    hoist_flag(p, b.name, EDGE, 80, 64);
+    p.say(b.name, 148, 114, SANS_BOLD, 420, PAPER, AT_LEFT);
+    p.say(b.line, 150, 144, SANS, 210, 0xFFD9E2E2, AT_LEFT);
+    Show s = shows_on(c)[show_at(c, t.now)];
+    t.spot(EDGE, 190, 900, 506, 0, 0);
+    art(p, s.art, EDGE * 10, 1900, 9000);
+    p.area(EDGE, 624, 900, 72, 0xE0061318);
+    p.say(s.name, EDGE + 24, 670, DISPLAY, 340, PAPER, AT_LEFT);
+    p.say("Until " + clock_words(s.stop, t.setting(SET_CLOCK) == 1), EDGE + 876, 669, SANS, 220, PAPER, AT_RIGHT);
+    p.area(EDGE, 190, 98, 34, INK); p.say("On now", EDGE + 49, 214, SANS_BOLD, 200, PAPER, AT_MIDDLE);
+    if (t.on(0, 0)) { v.lamp(EDGE, 190, 900, 506, 2); v.said = b.name + ". On now: " + s.name + ". " + s.line + " Press OK to watch."; }
+    List<int> l = kept_by(c);
+    List<Title> all = titles();
+    for (int i = 0; i < l.len(); i += 1) { poster(v, all[l[i]], 0, i + 1, 1000, 190 + i * 262, 376); }
+    p.say($"The rail above is Schooner’s. {b.name} draws the rest.", EDGE, 750, SANS, 200, 0xFFD9E2E2, AT_LEFT);
+}
+int broadcaster_color(int c) {
+    if (c == 0) { return 0xFF12344A; } if (c == 1) { return 0xFF3E2A20; } if (c == 2) { return 0xFF4A1F24; } if (c == 3) { return 0xFF23303F; }
+    return 0xFF1F4038;
+}
+
+// The programs that don't have a place on the shelf.
+void programs_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    v.under(); v.dim(0xD80A1A22);
+    v.heading("Programs", "Under each is everything it can reach.");
+    List<Berth> l = berths();
+    for (int i = 0; i < 6; i += 1) {
+        Berth b = l[BERTH_ALDIS + i];
+        int row = i / PROGRAMS_WIDE; int c = i % PROGRAMS_WIDE;
+        int x = EDGE + c * 444; int y = 200 + row * 236;
+        t.spot(x, y, 424, 212, row, c);
+        p.rounded(x, y, 424, 212, 10, PANEL_UP);
+        berth_mark(v, b, x + 28, y + 28, 64, PAPER);
+        p.say(b.name, x + 112, y + 72, SANS_BOLD, 300, PAPER, AT_LEFT);
+        p.say(b.line, x + 28, y + 138, SANS, 230, PAPER, AT_LEFT);
+        p.say(b.reach, x + 28, y + 174, SANS, 200, MIST, AT_LEFT);
+        if (t.on(row, c)) { p.outline(x, y, 424, 212, 10, 50, LAMP); v.said = b.name + ". " + b.line + " " + b.reach; }
+    }
+    tv_rail(v);
+}
+
+void plugged_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    v.under(); v.dim(0xD80A1A22);
+    v.heading("Plugged in", "Picture and sound come in. Nothing goes back out.");
+    for (int i = 0; i < 3; i += 1) {
+        int y = 200 + i * 128;
+        string name = "Games console"; string line = "Socket 1. Sending a picture.";
+        if (i == 1) { name = "Disc player"; line = "Socket 2. Asleep."; }
+        if (i == 2) { name = "Aerial"; line = "Six channels, last searched on Thursday."; }
+        t.spot(EDGE, y, 760, 108, i, 0);
+        p.rounded(EDGE, y, 760, 108, 10, PANEL_UP);
+        sign(p, SIGN_PLUG, EDGE + 28, y + 28, 52, PAPER);
+        p.say(name, EDGE + 110, y + 50, SANS_BOLD, 280, PAPER, AT_LEFT);
+        p.say(line, EDGE + 110, y + 82, SANS, 210, MIST, AT_LEFT);
+        if (t.row == i) { p.outline(EDGE, y, 760, 108, 10, 40, LAMP); v.said = name + ". " + line; }
+    }
+    p.say("What a box can’t do", 890, 236, SANS_BOLD, 280, PAPER, AT_LEFT);
+    p.prose("It can’t press this television’s buttons, switch it on, use your internet, or see what else is plugged in. A box that asks for any of these gets no answer.", 890, 276, 480, 32, SANS, 220, MIST);
+    tv_rail(v);
+}
+
+// ---- who can see and hear -----------------------------------------------------------
+
+void grant_row(Eye v, int row, string name, string line, string act, bool stands) {
+    Pen p = v.p; Tv t = v.t;
+    int y = 184 + row * 97;
+    t.spot(EDGE, y, 1312, 86, row, 0);
+    p.rounded(EDGE, y, 1312, 86, 10, PANEL_UP);
+    if (name == "Games console") { sign(p, SIGN_PLUG, EDGE + 22, y + 18, 50, PAPER); } else { if (name == "Mate") { sign(p, SIGN_TALK, EDGE + 22, y + 18, 50, PAPER); } else { hoist_flag(p, name, EDGE + 22, y + 18, 50); } }
+    p.say(name, EDGE + 100, y + 38, SANS_BOLD, 250, PAPER, AT_LEFT);
+    int c = MIST;
+    if (!stands) { c = WARN; }
+    p.say(line, EDGE + 100, y + 68, SANS, 210, c, AT_LEFT);
+    if (act == "") { if (t.row == row) { p.outline(EDGE, y, 1312, 86, 10, 40, LAMP); v.said = name + ". " + line; } return; }
+    int back = 0xFF24505C; int ink = PAPER;
+    if (t.row == row) { p.outline(EDGE, y, 1312, 86, 10, 40, LAMP); back = LAMP; ink = DEEP; v.said = name + ". " + line + " Press OK to " + act + "."; }
+    p.rounded(1176, y + 16, 180, 54, 8, back);
+    p.say(act, 1266, y + 50, SANS_BOLD, 210, ink, AT_MIDDLE);
+}
+
+void watch_screen(Eye v) {
+    Tv t = v.t;
+    v.under(); v.dim(0xD80A1A22);
+    v.heading("Who can see and hear", "This is the whole list. Anything not on it can reach nothing.");
+    if (tv_seen(t)) { grant_row(v, 0, "Aldis", "Sees you and hears you, for this call.", "Stop now", true); }
+    if (t.call == CALL_UNSEEN) { grant_row(v, 0, "Aldis", "Asked for the camera and microphone. You said no, so it can’t ask again tonight.", "Let it ask", true); }
+    if (t.call == CALL_RINGING || tv_waiting(t)) { grant_row(v, 0, "Aldis", "Can’t see or hear you. It has to ask for each call.", "", true); }
+    for (int i = 0; i < GRANTS; i += 1) {
+        string name = "Reel House"; string line = "Its own service on the internet.";
+        if (i == 1) { name = "Photographs"; line = "Reads one locker, Family photographs. No internet."; }
+        if (i == 2) { name = "Tidewatch"; line = "Its own service on the internet, and the town you typed."; }
+        if (i == 3) { name = "Games console"; line = "Sends picture and sound in. Nothing goes back."; }
+        if (i == GRANT_TALK) { name = "Mate"; line = "Hears you only while you hold Talk. The sound is not kept."; }
+        bool stands = t.granted[i] == 1;
+        string act = "Take back";
+        if (!stands) { line = "Taken back. It can reach nothing now."; act = "Give again"; if (i == GRANT_TALK) { line = "Taken back. Holding Talk does nothing now."; } }
+        grant_row(v, i + 1, name, line, act, stands);
+    }
+    tv_rail(v);
+}
+
+// ---- asking Mate ---------------------------------------------------------------------
+
+string join_two(string a, string b) { if (a == "") { return b; } return a + ", " + b; }
+string number_word(int n) { if (n == 2) { return "Two"; } if (n == 3) { return "Three"; } return "Four"; }
+
+// Why a card is there: what it has of what was asked, or of what the person said they like.
+string pick_why(Tv t, Offer o) {
+    if (t.by_name) { return "You asked for it by name"; }
+    int has = offer_tags(t, o);
+    string s = "";
+    for (int k = 0; k < TAGS; k += 1) {
+        if (!has_tag(has & t.want, k)) { continue; }
+        // Only the first keeps its capital.
+        if (s == "") { s = tag_reason(k); } else { s = s + ", " + tag_after(k); }
+    }
+    if (s != "") { return s; }
+    for (int k = 0; k < TAGS; k += 1) { if (has_tag(has & t.likes, k)) { return "You told it you like " + tag_liked(k); } }
+    if (t.avoid != 0) { return "Nothing you ruled out"; }
+    return "On tonight";
+}
+
+string pick_where(Tv t, Offer o) {
+    bool clock = t.setting(SET_CLOCK) == 1;
+    if (o.kind == OFFER_OWN) { return "Reel House, which you have"; }
+    if (o.kind == OFFER_RENT) { return "Lantern, $4.99 to rent"; }
+    if (o.start <= t.now) { return $"Channel {channel_number(o.channel)}, until " + clock_words(o.stop, clock); }
+    return $"Channel {channel_number(o.channel)}, at " + clock_words(o.start, clock);
+}
+
+string pick_act(Tv t, int k, Offer o) {
+    if (o.kind == OFFER_RENT) { return "Mate can’t buy this"; }
+    if (o.kind == OFFER_OWN || o.start <= t.now) { return "OK to watch"; }
+    if (((t.reminders >> k) & 1) == 1) { return "You will be reminded"; }
+    return "OK to be reminded";
+}
+
+string mate_reply(Tv t) {
+    int n = t.pick_count;
+    if (n == 0) {
+        if (t.want == 0 && t.avoid == 0 && !t.open_minded) { return "Mate didn’t catch anything it could look for. Hold Talk and say it another way."; }
+        return "Nothing tonight fits that. Hold Talk and ask for something wider.";
+    }
+    if (t.full == n) { if (n == 1) { return "One thing fits. Nobody can pay to be on this list."; } return number_word(n) + " things fit. Nobody can pay to be on this list."; }
+    if (t.full == 0) { return "Nothing fits all of that. These fit part of it."; }
+    if (t.full == 1) { return "The first fits all of that. The rest fit part of it."; }
+    return $"The first {t.full} fit all of that. The rest fit part of it.";
+}
+
+// "a", "a and b", "a, b and c"
+string list_of(int tags) {
+    int n = tag_count(tags); int k = 0;
+    string s = "";
+    for (int i = 0; i < TAGS; i += 1) {
+        if (!has_tag(tags, i)) { continue; }
+        if (k > 0) { if (k == n - 1) { s = s + " and "; } else { s = s + ", "; } }
+        s = s + tag_liked(i); k += 1;
+    }
+    return s;
+}
+string likings(int likes, int dislikes) {
+    if (dislikes == 0) { return "you like " + list_of(likes); }
+    if (likes == 0) { return "you don’t like " + list_of(dislikes); }
+    return "you like " + list_of(likes) + ", but not " + list_of(dislikes);
+}
+
+// The end of s that fits, since the newest words are the ones being checked.
+string cut_front(Pen p, string s, int room, int font, int size) {
+    int a = 0;
+    while (a < s.len() && p.wide(s.slice(a, s.len()), font, size) > room) {
+        a += 1;
+        while (a < s.len() && s.at(a) != 32) { a += 1; }
+    }
+    return s.slice(a, s.len());
+}
+
+void mate_hearing(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    p.disc(7200, 3000, 1100, 0xFF17363F);
+    p.hoop(7200, 3000, 1100, 50, LAMP);
+    sign(p, SIGN_TALK, 665, 250, 110, PAPER);
+    string s = heard_words(t);
+    if (t.heard_len == 0) { p.say("Say what you feel like watching", 720, 508, SANS_BOLD, 440, PAPER, AT_MIDDLE); } else { p.say(cut_front(p, s, 1300, DISPLAY, 520), 720, 508, DISPLAY, 520, PAPER, AT_MIDDLE); }
+    p.say("Let go of Talk when you have finished.", 720, 650, SANS, 270, PAPER, AT_MIDDLE);
+    p.say("The microphone goes off when you let go. The words are kept until you leave this screen; the sound is not.", 720, 692, SANS, 220, MIST, AT_MIDDLE);
+    v.said = "Mate can hear you. " + s;
+}
+
+void mate_idle(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    string line = "Hold Talk on the remote and say it, or choose one of these.";
+    if (t.granted[GRANT_TALK] == 0) { line = "You took the microphone back, so Talk does nothing. You can still choose one of these."; }
+    v.heading("What do you feel like watching?", line);
+    for (int i = 0; i < SAYINGS; i += 1) {
+        int y = 200 + i * 78;
+        t.spot(EDGE, y, 640, 66, i, 0);
+        int back = PANEL_UP; int ink = PAPER;
+        if (t.row == i) { back = LAMP; ink = DEEP; v.said = "Ask: " + saying(i); }
+        p.rounded(EDGE, y, 640, 66, 8, back);
+        p.say("“" + saying(i) + "”", EDGE + 24, y + 43, PROSE, 280, ink, AT_LEFT);
+    }
+    v.button("What Mate remembers", SAYINGS, 0, EDGE, 530, 300, 60);
+    int x = 780;
+    p.rounded(x, 200, 596, 390, 10, PANEL_UP);
+    p.say("What Mate can do", x + 32, 250, SANS_BOLD, 280, PAPER, AT_LEFT);
+    List<string> l = new List<string>();
+    l.push("It hears you only while you hold Talk");
+    l.push("Your words are worked out here, not sent away");
+    l.push("No service is told what you asked or what you like");
+    l.push("It puts up a list. You choose what plays");
+    l.push("It can’t buy, join up, or answer Schooner for you");
+    l.push("It remembers what you tell it to, and nothing else");
+    for (int i = 0; i < l.len(); i += 1) {
+        int y = 302 + i * 50;
+        p.fill(shape("M 0 0 L 3 -3 L 8 2 L 18 -10 L 21 -7 L 8 8 Z", (x + 34) * 10, (y - 6) * 10, 1000), LAMP);
+        p.say(l[i], x + 72, y, SANS, 210, PAPER, AT_LEFT);
+    }
+    p.say("Not built yet: Capstan AI can’t follow speech. This mock-up only looks for words from a short list.", EDGE, 736, SANS, 210, WARN, AT_LEFT);
+}
+
+void mate_cards(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    p.say(cut_to(p, "“" + heard_words(t) + "”", 1312, DISPLAY, 440), EDGE, 122, DISPLAY, 440, PAPER, AT_LEFT);
+    p.say(mate_reply(t), EDGE, 162, SANS, 240, PAPER, AT_LEFT);
+    List<Offer> l = offers();
+    // One or two answers have room for their words beside them; three or four have them underneath.
+    bool few = t.pick_count <= 2;
+    int step = 334;
+    if (few) { step = 670; }
+    for (int i = 0; i < t.pick_count; i += 1) {
+        int k = t.picks[i];
+        Offer o = l[k];
+        int x = EDGE + i * step; int w = 310; int y = 196; int h = 174;
+        int wx = x; int wy = y + h + 36; int room = w;
+        if (few) { w = 356; h = 200; wx = x + w + 20; wy = y + 24; room = 262; t.spot(x, y, 642, 260, 0, i); } else { t.spot(x, y, w, h + 128, 0, i); }
+        art(p, o.art, x * 10, y * 10, w * 10);
+        if (few) {
+            p.say(cut_to(p, o.name, room, PROSE, 270), wx, wy, PROSE, 270, PAPER, AT_LEFT);
+            wy = p.prose(offer_line(o), wx, wy + 32, room, 28, SANS, 210, PAPER) + 4;
+        } else {
+            p.say(cut_to(p, o.name, room, PROSE, 260), wx, wy, PROSE, 260, PAPER, AT_LEFT);
+            wy += 30;
+        }
+        p.say(cut_to(p, pick_why(t, o), room, SANS, 200), wx, wy, SANS, 200, MIST, AT_LEFT);
+        p.say(cut_to(p, pick_where(t, o), room, SANS_BOLD, 200), wx, wy + 28, SANS_BOLD, 200, PAPER, AT_LEFT);
+        bool set = ((t.reminders >> k) & 1) == 1;
+        if (t.on(0, i) || set) { p.say(pick_act(t, k, o), wx, wy + 56, SANS_BOLD, 200, LAMP, AT_LEFT); }
+        if (t.on(0, i)) { v.lamp(x, y, w, h, 2); v.said = mate_reply(t) + " " + o.name + ". " + offer_line(o) + " " + pick_why(t, o) + ". " + pick_where(t, o) + ". " + pick_act(t, k, o) + "."; }
+    }
+    if (t.pick_count == 0) { v.button("Start again", 0, 0, EDGE, 206, 200, 60); v.said = mate_reply(t) + " " + v.said; }
+    int row = 1;
+    if (tv_may_keep(t)) {
+        p.rounded(EDGE, 530, 1312, 100, 10, PANEL_UP);
+        p.say(cut_to(p, "Remember that " + likings(t.new_likes, t.new_dislikes) + "?", 880, SANS_BOLD, 250), EDGE + 28, 572, SANS_BOLD, 250, PAPER, AT_LEFT);
+        p.say("It stays on this television, for you only, and you can wipe it.", EDGE + 28, 606, SANS, 210, MIST, AT_LEFT);
+        v.button_on("Don’t keep it", 1, 0, 992, 552, 180, 56, 0xFF24505C);
+        v.button_on("Keep it", 1, 1, 1188, 552, 160, 56, 0xFF24505C);
+        if (t.row == 1) { v.said = "Remember that " + likings(t.new_likes, t.new_dislikes) + "? " + v.said; }
+        row = 2;
+    } else {
+        string s = "";
+        if (t.notice == 1) { s = "Renting is between you and Lantern. Open Lantern, and Schooner will check with you on your phone before any money moves."; }
+        if (t.notice == 0 && t.kept == 1) { s = "Kept. You can see it, and wipe it, in What Mate remembers."; }
+        if (t.notice == 0 && t.kept == 2) { s = "Not kept."; }
+        if (s != "") { p.say(s, EDGE, 584, SANS, 220, LAMP, AT_LEFT); if (t.row == 0) { v.said = s + " " + v.said; } }
+    }
+    v.button("Ask something else", row, 0, EDGE, 652, 250, 56);
+    v.button("What Mate remembers", row, 1, EDGE + 270, 652, 280, 56);
+    string looked = "Looked in every channel, Reel House and Lantern. Concert Hall doesn’t let a television search it, so it was left out.";
+    if (t.granted[0] == 0) { looked = "Looked in every channel and Lantern. You took Reel House’s internet back, so it was left out."; }
+    p.say(looked, EDGE, 752, SANS, 200, MIST, AT_LEFT);
+}
+
+void mate_screen(Eye v) {
+    v.under(); v.dim(0xD80A1A22);
+    if (v.t.hearing) { mate_hearing(v); } else { if (v.t.answered) { mate_cards(v); } else { mate_idle(v); } }
+    tv_rail(v);
+}
+
+void likes_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    v.under(); v.dim(0xD80A1A22);
+    v.heading("What Mate remembers", "This is all of it. It came from what you said, never from what you watched.");
+    int n = kept_count(t);
+    for (int i = 0; i < n; i += 1) {
+        int k = kept_tag(t, i);
+        int y = 196 + i * 72;
+        string s = "";
+        if (k < TAGS) { s = "You like " + tag_liked(k); } else { s = "You don’t like " + tag_liked(k - TAGS); }
+        t.spot(EDGE, y, 760, 62, i, 0);
+        p.rounded(EDGE, y, 760, 62, 8, PANEL_UP);
+        p.say(s, EDGE + 24, y + 40, SANS_BOLD, 240, PAPER, AT_LEFT);
+        int back = 0xFF24505C; int ink = PAPER;
+        if (t.row == i) { back = LAMP; ink = DEEP; p.outline(EDGE, y, 760, 62, 8, 40, LAMP); v.said = s + ". Press OK to forget it."; }
+        p.rounded(EDGE + 612, y + 8, 136, 46, 8, back);
+        p.say("Forget", EDGE + 680, y + 38, SANS_BOLD, 210, ink, AT_MIDDLE);
+    }
+    int y = 204 + n * 72;
+    if (n == 0) { p.say("Nothing yet.", EDGE, 230, SANS_BOLD, 280, PAPER, AT_LEFT); y = 262; }
+    string all = "Forget everything";
+    if (n == 0) { all = "Nothing to forget"; }
+    v.button(all, n, 0, EDGE, y, 260, 58);
+    p.say("Where it is kept", 890, 226, SANS_BOLD, 280, PAPER, AT_LEFT);
+    p.prose("On this television, locked to you. Nobody else who signs in can see it, and no channel or service is told. It holds six things at most, so that you can always see all of them.", 890, 266, 480, 32, SANS, 220, MIST);
+    tv_rail(v);
+}
+
+// ---- a call, and the only question the television asks --------------------------------
+
+void call_screen(Eye v) {
+    Pen p = v.p; Tv t = v.t;
+    if (t.call == CALL_RINGING || tv_waiting(t)) {
+        p.area(0, 0, TV_WIDE, TV_HIGH, 0xFF10263F);
+        for (int i = 0; i < 4; i += 1) { p.hoop(7200, 3200, 1500 + i * 420, 20, 0x60A9C6E8 - 0x14000000 * i); }
+        p.disc(7200, 3200, 1200, 0xFF2F5F94);
+        p.say("MT", 720, 348, SANS_BOLD, 800, PAPER, AT_MIDDLE);
+        p.say("Marie Tran", 720, 528, SANS_BOLD, 480, PAPER, AT_MIDDLE);
+        if (tv_waiting(t)) {
+            p.say("Waiting for you to answer Schooner", 720, 574, SANS, 250, MIST, AT_MIDDLE);
+            v.said = "Aldis is asking for something. Press the Schooner button to see what.";
+        } else {
+            p.say("is calling on Aldis", 720, 574, SANS, 250, MIST, AT_MIDDLE);
+            v.button("Answer", 0, 0, 500, 620, 210, 64);
+            v.button("Not now", 0, 1, 730, 620, 210, 64);
+        }
+        tv_rail(v);
+        return;
+    }
+    art(p, ART_GARDEN, 0, 0, TV_WIDE * 10);
+    p.area(0, 690, TV_WIDE, 120, 0xB0061318);
+    p.say("Marie is showing you the garden", EDGE, 760, SANS_BOLD, 280, PAPER, AT_LEFT);
+    v.button("Hang up", 0, 0, 1196, 718, 180, 60);
+    if (tv_seen(t)) {
+        // What Marie sees: the room, from the television's camera.
+        p.rounded(1096, 80, 280, 198, 8, INK);
+        p.area(1102, 86, 268, 152, 0xFF8D8272);
+        p.area(1102, 196, 268, 42, 0xFF5D5145);
+        p.rounded(1146, 160, 180, 56, 12, 0xFF39606A); p.rounded(1134, 172, 26, 50, 10, 0xFF2E505A); p.rounded(1312, 172, 26, 50, 10, 0xFF2E505A);
+        p.area(1206, 100, 60, 42, 0xFFD9E4DE);
+        p.say("What Marie sees", 1236, 266, SANS_BOLD, 190, PAPER, AT_MIDDLE);
+    } else {
+        p.rounded(1000, 80, 376, 72, 8, INK);
+        p.say("Marie can’t see or hear you", 1024, 124, SANS_BOLD, 240, PAPER, AT_LEFT);
+    }
+    tv_rail(v);
+}
+
+void ask_screen(Eye v) {
+    Pen p = v.p;
+    p.area(0, 0, TV_WIDE, TV_HIGH, 0xFF071218);
+    // One piece with the rail, so it can be seen to come from there.
+    p.area(260, RAIL_H, 920, 560, INK);
+    p.area(256, RAIL_H, 4, 564, LAMP); p.area(1180, RAIL_H, 4, 564, LAMP); p.area(256, RAIL_H + 560, 928, 4, LAMP);
+    tv_rail(v);
+    p.area(260, RAIL_H, 920, 4, INK);
+    hoist_flag(p, "Aldis", 312, 108, 84);
+    p.say("Let Aldis see and hear you?", 424, 164, SANS_BOLD, 420, PAPER, AT_LEFT);
+    p.prose("It wants the camera and the microphone, for your call with Marie Tran.", 312, 246, 800, 38, SANS, 280, PAPER);
+    p.prose("If you say yes, the gold line stays lit until the call ends. It stops when you hang up. If you say no, you can still see and hear Marie.", 312, 346, 800, 34, SANS, 240, MIST);
+    v.button("No", 0, 0, 312, 480, 390, 72);
+    v.button("Yes, for this call", 0, 1, 726, 480, 390, 72);
+    v.said = "Schooner asks: let Aldis see and hear you, for your call with Marie Tran? " + v.said;
+    p.say("Nothing but this button brings up a real question:", 720, 690, SANS, 220, MIST, AT_MIDDLE);
+    schooner_mark(p, 7180, 7480, 1900, LAMP);
+}
+
+// ---- signing in ---------------------------------------------------------------------
+
+// A stand-in for the square code: the three corners and scattered squares. It says nothing.
+void square_code(Pen p, int x, int y, int cell) {
+    int n = 29;
+    p.rounded(x - 20, y - 20, n * cell + 40, n * cell + 40, 12, 0xFFFFFFFF);
+    Dice d = dice(1917);
+    for (int r = 0; r < n; r += 1) {
+        for (int c = 0; c < n; c += 1) {
+            bool corner = (r < 8 && c < 8) || (r < 8 && c > n - 9) || (r > n - 9 && c < 8);
+            if (d.below(2) == 1 && !corner) { p.area(x + c * cell, y + r * cell, cell, cell, INK); }
+        }
+    }
+    eye(p, x, y, cell); eye(p, x + (n - 7) * cell, y, cell); eye(p, x, y + (n - 7) * cell, cell);
+}
+void eye(Pen p, int x, int y, int cell) {
+    p.area(x, y, 7 * cell, 7 * cell, INK); p.area(x + cell, y + cell, 5 * cell, 5 * cell, 0xFFFFFFFF); p.area(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell, INK);
+}
+
+void signin_screen(Eye v) {
+    Pen p = v.p;
+    v.under(); v.dim(0xA00A1A22);
+    p.say("Living room", EDGE - 2, 190, SANS_BOLD, 640, PAPER, AT_LEFT);
+    p.say("Scan the square with the Schooner app on your phone.", EDGE, 246, SANS, 270, PAPER, AT_LEFT);
+    p.prose("Your phone asks for your face or finger. The television never does, and it never asks for a password or a code.", EDGE, 292, 620, 34, SANS, 240, MIST);
+    p.say("No phone? A fingerprint key works in the USB socket.", EDGE, 420, SANS, 240, MIST, AT_LEFT);
+    v.button("Watch broadcast channels", 0, 0, EDGE, 480, 330, 64);
+    v.said = "Living room. Scan the square with the Schooner app on your phone, or press OK to watch broadcast channels.";
+    p.say("Nothing of yours is shown, and Talk does nothing, until you sign in.", EDGE, 584, SANS, 210, MIST, AT_LEFT);
+    square_code(p, 880, 180, 14);
+    tv_rail(v);
+}
+
+// ---- all of it ----------------------------------------------------------------------
+
+void screen_of(Eye v, int s) {
+    if (s == ON_HOME) { home_screen(v); }
+    if (s == ON_GUIDE) { guide_screen(v); }
+    if (s == ON_PLAY) { play_screen(v, v.t.bar > 0 || v.t.held); }
+    if (s == ON_SETTINGS) { settings_screen(v); }
+    if (s == ON_FIND) { find_screen(v); }
+    if (s == ON_WATCH) { watch_screen(v); }
+    if (s == ON_ASK) { ask_screen(v); }
+    if (s == ON_SIGNIN) { signin_screen(v); }
+    if (s == ON_CALL) { call_screen(v); }
+    if (s == ON_PROGRAM) { program_screen(v); }
+    if (s == ON_PLUGGED) { plugged_screen(v); }
+    if (s == ON_PROGRAMS) { programs_screen(v); }
+    if (s == ON_MATE) { mate_screen(v); }
+    if (s == ON_LIKES) { likes_screen(v); }
+}
+
+// Darkens the upper left, where the words go, thinning out to the right and downwards.
+void shade_words(Pixmap sea) {
+    int wide = 1040 * DOTS; int high = 390 * DOTS;
+    for (int y = 0; y < high; y += 1) {
+        for (int x = 0; x < wide; x += 1) {
+            int a = int_min(200, 300 * (wide - x) / wide);
+            if (y > high / 2) { a = a * (high - y) * 2 / high; }
+            int i = y * TV_WIDE * DOTS + x;
+            sea.px[i] = mix_in(sea.px[i], 0xFF061318, a);
+        }
+    }
+}
+
+// Paints the harbour into `sea` if another picture has been chosen since; sea_is[0] is the one there.
+export void tv_sea(Tv t, Pixmap sea, List<int> sea_is) {
+    if (sea_is[0] != t.setting(SET_PICTURE)) {
+        // The desktop's own harbour, down to where the shelf starts.
+        Pixmap view = harbour(t.setting(SET_PICTURE), TV_WIDE * DOTS, SHELF_Y * DOTS, DOTS * FX);
+        for (int i = 0; i < view.px.len(); i += 1) { sea.px[i] = view.px[i]; }
+        // Below that the water mirrors itself, for the screens that have no shelf.
+        for (int i = TV_WIDE * SHELF_Y * DOTS * DOTS; i < TV_WIDE * TV_HIGH * DOTS * DOTS; i += 1) {
+            int y = i / (TV_WIDE * DOTS);
+            sea.px[i] = view.px[(2 * SHELF_Y * DOTS - 1 - y) * TV_WIDE * DOTS + i % (TV_WIDE * DOTS)];
+        }
+        shade_words(sea);
+        sea_is[0] = t.setting(SET_PICTURE);
+    }
+}
+
+// How loud it is, for a moment after it changes.
+void loudness(Eye v) {
+    Pen p = v.p;
+    int n = v.t.loud;
+    p.rounded(1056, 62, 320, 54, 10, 0xF80A1A22);
+    p.rounded(1080, 84, 190, 10, 5, 0xFF35555F);
+    if (n > 0) { p.rounded(1080, 84, 190 * n / LOUDEST, 10, 5, PAPER); }
+    string s = $"{n}";
+    if (n == 0) { s = "Muted"; }
+    p.say(s, 1356, 97, SANS_BOLD, 220, PAPER, AT_RIGHT);
+    v.said = "Loudness " + s;
+}
+
+// Draws what is on, and returns what a person who can't see it is told.
+export string tv_draw(Pen p, Tv t, Pixmap sea) {
+    Eye v = new Eye{p: p, t: t, sea: sea, said: ""};
+    if (t.screen == ON_NOTHING) { t.spot_count = 0; p.area(0, 0, TV_WIDE, TV_HIGH, 0xFF000000); return "The television is off."; }
+    if (t.screen == ON_QUICK) {
+        // Over whatever was there, which cannot be touched while the panel is up.
+        int beneath = t.back[t.depth - 1];
+        int row = t.row;
+        t.screen = beneath; t.row = t.rows[beneath];
+        if (beneath == ON_PLAY) { play_screen(v, false); } else { screen_of(v, beneath); }
+        t.screen = ON_QUICK; t.row = row; t.spot_count = 0;
+        quick_panel(v);
+        if (t.loud_bar > 0) { loudness(v); }
+        return v.said;
+    }
+    t.spot_count = 0;
+    screen_of(v, t.screen);
+    if (t.loud_bar > 0) { loudness(v); }
+    return v.said;
+}

@@ -1,0 +1,76 @@
+// Draws stills of the television.   schooner-tv OUT FONTS NAME [KEY...]
+//
+// Each KEY is a button pressed before the picture is taken: u d l r, o for OK, b for back,
+// s for the Schooner button, T to hold Talk down and F to let it go, y to say the first of its examples, m for the panel, p for power, i when a phone has signed in.
+// Shroud's PNG writer holds 4 MB of pixels at most, so a picture is written in bands,
+// NAME-0.png and on; build.sh lays them edge to edge.
+
+const int BAND = 162;
+
+Font? face_of(Directory d, string name) {
+    if (let p = validate_name(name + "-Latin.ttf")) {
+        if (let b = dir_read(d, p, 262144)) { return font_load(b); }
+    }
+    return none;
+}
+
+bool put_bands(Directory out, string name, Pixmap pm) {
+    for (int k = 0; k * BAND < TV_HIGH; k += 1) {
+        Pixmap band = new_pixmap(TV_WIDE * DOTS, BAND * DOTS);
+        int start = k * BAND * DOTS * TV_WIDE * DOTS;
+        for (int i = 0; i < band.px.len(); i += 1) { band.px[i] = pm.px[start + i]; }
+        if (let p = validate_name($"{name}-{k}.png")) {
+            if (!png_write(out, p, band)) { return false; }
+        }
+    }
+    return true;
+}
+
+int key_of(Tainted s) {
+    if (s == "u") { return PRESS_UP; }
+    if (s == "d") { return PRESS_DOWN; }
+    if (s == "l") { return PRESS_LEFT; }
+    if (s == "r") { return PRESS_RIGHT; }
+    if (s == "o") { return PRESS_OK; }
+    if (s == "b") { return PRESS_BACK; }
+    if (s == "s") { return PRESS_SCHOONER; }
+    if (s == "m") { return PRESS_MENU; }
+    if (s == "p") { return PRESS_POWER; }
+    if (s == "T") { return PRESS_TALK; }
+    if (s == "F") { return PRESS_TALK_UP; }
+    if (s == "+") { return PRESS_LOUDER; }
+    if (s == "-") { return PRESS_SOFTER; }
+    return 0;
+}
+
+int main() {
+    List<Tainted> a = args(64, 4096, 8192);
+    List<string> names = new List<string>();
+    names.push("Figtree-Medium"); names.push("Figtree-Bold"); names.push("Newsreader-Text"); names.push("Newsreader-Display");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (let f = face_of(d, names[i])) { fonts.push(f); }
+        }
+    }
+    if (fonts.len() != names.len() || a.len() < 3) { println("schooner-tv OUT FONTS NAME [KEY...]: could not load the fonts"); return 1; }
+    if (let out = host_arg_directory(0, "write,create")) {
+        if (let name = validate_ident(a[2])) {
+            Pixmap pm = new_pixmap(TV_WIDE * DOTS, TV_HIGH * DOTS);
+            Pixmap sea = new_pixmap(TV_WIDE * DOTS, TV_HIGH * DOTS);
+            List<int> sea_is = new List<int>();
+            sea_is.push(-1);
+            Tv t = tv_open(1182);
+            for (int i = 3; i < a.len(); i += 1) {
+                if (a[i] == "i") { tv_signed_in(t); continue; }
+                if (a[i] == "y") { string s = saying(0); for (int k = 0; k < s.len(); k += 1) { tv_hear(t, s.at(k)); } continue; }
+                tv_press(t, key_of(a[i]));
+            }
+            tv_sea(t, sea, sea_is);
+            println(tv_draw(new Pen{cv: new_canvas(pm), fonts: fonts}, t, sea));
+            if (put_bands(out, name, pm)) { return 0; }
+        }
+    }
+    println("could not write the picture");
+    return 1;
+}

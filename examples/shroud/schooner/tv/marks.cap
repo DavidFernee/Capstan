@@ -1,0 +1,65 @@
+// The marks on the shelf. A program's is the signal flag of its first letter, drawn by the
+// system from the name in its signed manifest; the system's own things are plain signs, so
+// neither can be taken for the other. flags.cap has the letters it needed; the rest are here.
+
+const int CLOTH_WHITE = 0xFFF7F8F4;
+const int CLOTH_BLUE = 0xFF1B4F9C;
+const int CLOTH_RED = 0xFFC8322B;
+const int CLOTH_GOLD = 0xFFF2C230;
+
+export void hoist_flag(Pen p, string name, int x, int y, int s) {
+    string l = name.slice(0, 1);
+    int X = x * 10; int Y = y * 10; int u = s * 10;
+    if (l == "C") {
+        p.area_t(X, Y, u, u, CLOTH_BLUE); p.area_t(X, Y + u / 5, u, u * 3 / 5, CLOTH_WHITE); p.area_t(X, Y + u * 2 / 5, u, u / 5, CLOTH_RED);
+    }
+    if (l == "R") {
+        p.area_t(X, Y, u, u, CLOTH_RED); p.area_t(X + u * 2 / 5, Y, u / 5, u, CLOTH_GOLD); p.area_t(X, Y + u * 2 / 5, u, u / 5, CLOTH_GOLD);
+    }
+    if (l == "T") {
+        p.area_t(X, Y, u, u, CLOTH_WHITE); p.area_t(X, Y, u / 3, u, CLOTH_RED); p.area_t(X + u * 2 / 3, Y, u / 3, u, CLOTH_BLUE);
+    }
+    flag(p, l, x, y, s);
+}
+
+export const int SIGN_TV = 0;
+export const int SIGN_FIND = 1;
+export const int SIGN_PLUG = 2;
+export const int SIGN_DIAL = 3;
+export const int SIGN_TALK = 4;
+export const int SIGN_GRID = 5;
+
+// A sign s points square.
+export void sign(Pen p, int which, int x, int y, int s, int c) {
+    int X = x * 10; int Y = y * 10; int u = s;
+    if (which == SIGN_TV) {
+        p.outline(x, y + s / 6, s, s * 6 / 10, 3, 25, c);
+        p.line(X + u * 3, Y + u * 9, X + u * 7, Y + u * 9, 25, c);
+        p.fill(shape("M 40 30 L 66 46 L 40 62 Z", X, Y, u * 10), c);
+    }
+    if (which == SIGN_FIND) {
+        p.hoop(X + u * 42 / 10, Y + u * 42 / 10, u * 33 / 10, 25, c);
+        p.line(X + u * 65 / 10, Y + u * 65 / 10, X + u * 95 / 10, Y + u * 95 / 10, 32, c);
+    }
+    if (which == SIGN_PLUG) {
+        p.fill(shape("M 6 32 L 94 32 L 94 52 L 80 70 L 20 70 L 6 52 Z", X, Y, u * 10), c);
+        p.area_t(X + u * 2, Y + u * 40 / 10, u * 6, u * 10 / 10, 0xFF0D252E);
+    }
+    if (which == SIGN_TALK) {
+        p.fill(shape("M 10 8 L 90 8 L 90 68 L 48 68 L 26 90 L 26 68 L 10 68 Z", X, Y, u * 10), c);
+        for (int i = 0; i < 3; i += 1) { p.disc(X + u * (28 + i * 22) / 10, Y + u * 38 / 10, u * 6 / 10, 0xFF0D252E); }
+    }
+    if (which == SIGN_GRID) { for (int i = 0; i < 4; i += 1) { p.area_t(X + u * (6 + i % 2 * 50) / 10, Y + u * (6 + i / 2 * 50) / 10, u * 38 / 10, u * 38 / 10, c); } }
+    if (which == SIGN_DIAL) {
+        for (int i = 0; i < 3; i += 1) {
+            int ly = Y + u * (2 + i * 3);
+            p.line(X, ly, X + u * 10, ly, 25, c);
+            p.disc(X + u * (3 + (i * 4) % 6), ly, u * 14 / 10, c);
+        }
+    }
+}
+
+// The system's own mark, on the rail and on one button of the remote.
+export void schooner_mark(Pen p, int x, int y, int unit, int c) {
+    p.fill(shape("M 0 0 L 0 -13 L -9 0 Z M 2 0 L 2 -16 L 13 0 Z M -10 2 L 14 2 L 10 6 L -7 6 Z", x, y, unit), c);
+}
