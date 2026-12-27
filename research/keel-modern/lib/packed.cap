@@ -4,7 +4,7 @@
 //                                           WHOLE_OUTFIT or more: nothing given up, for whoever lays a picture of the folds on a light shape (more than lib/unpacked will read)
 //   send_outfit(out,l);                     and written; lib/unpacked reads it
 //
-// THE FILE. The least byte comes first. "KWN1"; a byte, 1 if some of it takes the seat's colours; then one shape, laid out as the crowd's own are (crowd/lib/flock): how many corners and how many triangles, four bytes each; the
+// THE FILE. Numbers, one after another, as text (keel-athletes lib/sender); the bytes given for each say how large it may be. "KWN1"; a byte, 1 if some of it takes the seat's colours; then one shape, laid out as the crowd's own are (crowd/lib/flock): how many corners and how many triangles, four bytes each; the
 // corners, 28 bytes: place, three bytes each with 2^23 added, 1/32 mm; slope, two bytes each with 2^15 added; light, ten bits of red, green and blue in four bytes; its kind, one byte (0 coloured as its light says, 1 the first of two
 // team colours, 2 the second); four bones, and their shares, of 255; and the triangles, three bytes to a corner.
 export struct Folded_ { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri;
@@ -112,11 +112,7 @@ export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
         for(int t=0;t<g.f.tri.len();t+=1){out.tri.push(base+g.f.tri[t]);}}
     return out;}
 // ---- sent ----
-struct Parcel_ { StandardOutput to;string part;string bit;List<string> code;bool bad;
-    void one(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.send();}}}
-    void many(int v,int n){for(int i=0;i<n;i+=1){self.one(v>>(i*8));}}
-    void send(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=true;}self.part="";}} }
-export bool send_outfit(StandardOutput to,Folded_ f){Parcel_ o=new Parcel_{to:to,part:"",bit:"",code:new List<string>(),bad:false};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
-    o.many(0x314E574B,4);int team=0;if(f.team){team=1;}o.one(team);int n=f.corners();o.many(n,4);o.many(f.tri.len()/3,4);
-    for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){o.many(m_clamp(f.pos[i*3+c]+8388608,0,16777215),3);}for(int c=0;c<3;c+=1){o.many(m_clamp(f.nor[i*3+c]+32768,0,65535),2);}o.many(f.ink[i],4);o.one(f.kind[i]);int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=f.share[i*4+e]*255/1024;w.push(s);rest-=s;}for(int e=0;e<4;e+=1){o.one(f.bone[i*4+e]);}o.one(rest);for(int e=0;e<3;e+=1){o.one(w[e]);}}
-    for(int i=0;i<f.tri.len();i+=1){o.many(f.tri[i],3);}o.send();return !o.bad;}
+export bool send_outfit(StandardOutput to,Folded_ f){Sender o=sender(to);
+    o.bytes(0x314E574B,4);int team=0;if(f.team){team=1;}o.byte_(team);int n=f.corners();o.bytes(n,4);o.bytes(f.tri.len()/3,4);
+    for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){o.bytes(m_clamp(f.pos[i*3+c]+8388608,0,16777215),3);}for(int c=0;c<3;c+=1){o.bytes(m_clamp(f.nor[i*3+c]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.kind[i]);int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=f.share[i*4+e]*255/1024;w.push(s);rest-=s;}for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(w[e]);}}
+    for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}o.flush_();return o.bad==0;}

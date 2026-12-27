@@ -5,7 +5,7 @@ A garment can also be had **by itself**, with nobody in it, carrying what its cl
 
 ## For physics
 
-`lib/loose.cap` stands alone: a program needs that one file and a garment's file, and no body.
+`lib/loose.cap` and `lib/loose_read.cap` need no body: a program takes the four files of `$LOOSE` in `sources.sh` and a garment's file. Files are text since 27 December 2026; older ones, of bytes, are refused and have to be made again.
 
     if(let t=dir_read(here,name,LOOSE_MOST)){if(let g=loose_from(t)){Loose h=simpler(g,25); ... }}
 
@@ -58,4 +58,4 @@ Women keep at least a bra and close shorts on under whatever they wear. The cuts
 
 A brim is as soft as the crown, a cap by itself weighs about 30 g because the board in its peak and its sweatband are left out, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
 
-`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one.
+`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose_read.cap`, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one.

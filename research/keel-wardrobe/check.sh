@@ -1,11 +1,11 @@
 #!/bin/bash
-# Cuts a few garments by themselves, reads them back with lib/loose alone, and holds them to what such things weigh. Run from anywhere: research/keel-wardrobe/check.sh
+# Cuts a few garments by themselves, reads them back with lib/loose_read, and nothing of the people, and holds them to what such things weigh. Run from anywhere: research/keel-wardrobe/check.sh
 cd "$(dirname "$0")/../.."; . research/keel-wardrobe/sources.sh; B=$D/build; bad=0
 make_() { build/capstanc build --release -o $B/$1.c $2 $D/programs/$1.cap > $B/$1.log 2>&1 || { grep -A3 error $B/$1.log; return 1; }; gcc -O3 -std=gnu11 -w -Iruntime $B/$1.c -o $B/$1 -lm; }
-rm -f $B/loose $B/hats $B/weighed $B/hat_fits; make_ hat_fits "$PICTURED $D/lib/headwear.cap" & make_ loose "$GARMENTS" & make_ hats "$HEADWEAR" & make_ weighed "$LOOSE" & wait
+rm -f $B/loose $B/hats $B/weighed $B/hat_fits; make_ hat_fits "$PICTURED $D/lib/headwear.cap" & make_ loose "$GARMENTS $SENT" & make_ hats "$HEADWEAR $SENT" & make_ weighed "$LOOSE" & wait
 [ -x $B/loose ] && [ -x $B/hats ] && [ -x $B/weighed ] && [ -x $B/hat_fits ] || { echo "FAIL: not built"; exit 1; }
 # Both have to stay small enough for the native compiler too.
-for p in loose hats; do S=$GARMENTS; [ $p = loose ] || S=$HEADWEAR; if build/capstanc native --rt lib/native/rt.cap -o $B/native_$p $S $D/programs/$p.cap > $B/native_$p.log 2>&1; then echo "PASS $p by the native compiler"; else echo "FAIL $p by the native compiler"; bad=1; fi; done
+for p in loose hats; do S="$GARMENTS $SENT"; [ $p = loose ] || S="$HEADWEAR $SENT"; if build/capstanc native --rt lib/native/rt.cap -o $B/native_$p $S $D/programs/$p.cap > $B/native_$p.log 2>&1; then echo "PASS $p by the native compiler"; else echo "FAIL $p by the native compiler"; bad=1; fi; done
 # A team's kit as a list of garments has to fit beside the athletes' library, less its scenes, likenesses, sports gear and hair for the native one, with only the garments' names, and by both compilers. Four kits are put on four people, and a polo must be turned away.
 rm -f $B/in_kit; IN_KIT="$NAMED $D/lib/kit.cap $D/programs/in_kit.cap"; if build/capstanc native --strict --rt lib/native/rt.cap -o $B/native_in_kit $(bald $(unarmed $(leaving "scenes likeness tape girths" $DRESSED))) $IN_KIT > $B/in_kit.log 2>&1 && build/capstanc build --release -o $B/in_kit.c $PHOTO $IN_KIT >> $B/in_kit.log 2>&1 && gcc -O3 -std=gnu11 -w -Iruntime $B/in_kit.c -o $B/in_kit -lm && (cd $B && for k in 0 1 2 3; do ./in_kit $((612+k*37)) 0 64 $k || exit 1; done); then echo "PASS a kit is a list of garments"; else echo "FAIL a kit"; grep -m3 error $B/in_kit.log; bad=1; fi
 # name, size, woman, undone; mm from corner to corner when light; between how many grams it has to be, our idea of an ordinary one and wide on purpose; and how many openings it has, 0 for one or more (a glove has slits where its fingers were parted, and the brim of a cap runs out to nothing behind)
