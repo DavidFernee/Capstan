@@ -5,11 +5,13 @@
 struct literal, an alias, a callee that writes, a returned struct, a list alias, a list filled by a
 callee, a returned list, an enum payload and an optional. Three more came with later features: a
 closure, a generic struct and a generic function. The label is part of the type now, so for each
-route this test compiles three programs:
+route this test compiles these programs:
 
 - the route declared with plain `int`: refused where the labelled number is stored;
 - the route declared with `Tainted int`, its text given to each sink: refused at the sink;
-- the same with escape_log() before println(): accepted, which shows that the route is written right.
+- the same with escape_log() before println(): refused for another reason alone, that a byte's number is derived
+  (decision 14b), so the label was dealt with;
+- the same, only compared: accepted, which shows that the route is written right.
 
 Usage: routes.py <capstanc> <repository root>
 """
@@ -20,6 +22,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+# How a derived value is refused (decision 14b).
+DERIVED = "what is derived from input"
 # route -> (declarations, statements that leave the byte in `out`); N is the number's type.
 ROUTES = {
     "struct literal": ("struct Box { N value; }", "Box s = new Box{value: b}; N out = s.value;"),
@@ -68,7 +72,8 @@ def main():
         jobs.append((route, "plain int", program("int", "println(int_to_str(out));"), "found Tainted int"))
         for sink, (call, refusal) in SINKS.items():
             jobs.append((route, sink, program("Tainted int", call), refusal))
-        jobs.append((route, "escaped", program("Tainted int", "println(escape_log(char_str(out)));"), None))
+        jobs.append((route, "escaped", program("Tainted int", "println(escape_log(char_str(out)));"), DERIVED))
+        jobs.append((route, "compared", program("Tainted int", 'if (out == 65) { println("A"); }'), None))
     errors = []
     with tempfile.TemporaryDirectory() as work:
         def check(job):
@@ -82,7 +87,7 @@ def main():
             results = list(pool.map(check, enumerate(jobs)))
     for (route, what, _, want), (code, said) in zip(jobs, results):
         if want is None and code != 0:
-            errors.append("%s: refused even with escape_log(): %s" % (route, said[:300]))
+            errors.append("%s: refused though only compared: %s" % (route, said[:300]))
         elif want is not None and code == 0:
             errors.append("%s, %s: a byte of input passes without its label" % (route, what))
         elif want is not None and want not in said:
@@ -90,7 +95,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("implicit flow: %d routes for a byte of input (the nine of #991 and three more) are refused as plain numbers and at each of %d sinks, and accepted escaped" % (len(ROUTES), len(SINKS)))
+    print("implicit flow: %d routes for a byte of input (the nine of #991 and three more) are refused as plain numbers and at each of %d sinks, refused escaped as a derived value, and accepted compared" % (len(ROUTES), len(SINKS)))
     return 0
 
 

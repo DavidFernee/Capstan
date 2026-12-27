@@ -433,6 +433,14 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     stop ordinary limit checks (`used + n > limit`) and protect nothing.
   - *A validator or escaper takes a derived value, and what it gives is still derived*, where R1 has it refuse
     the operand. The digest reaches the outside in neither case.
+  - *The drawing library computes* (David, 27 December 2026: "Everything, but allow drawing"). The files of
+    lib/shroud that the compiler pins compute with input without deriving; what they hand to a program that is
+    none of them is derived, except the functions and records that `CH_PARSERS` and `CH_RECORDS` in the checker
+    name. A value that is derived already stays so inside them, so a digest cannot be drawn.
+  - *The counting type* (David, 27 December 2026: "Add a counting type"). `lib/std/count.cap`, pinned the same way,
+    adds and takes away, and its text may leave the program. It has no other arithmetic, and a `Count` made of a
+    derived value is derived. Accepted with it: a determined author can build a scramble of numbers, though not of
+    letters, from many additions, comparisons and moves of decimal digits.
   - *Open*: a value rebuilt bit by bit from such yes-or-no answers (limit 1 of section 6.4).
 - **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):
   `unmark()` is allowed only when every file of the program is in the pinned set, in practice the

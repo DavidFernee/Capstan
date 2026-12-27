@@ -499,6 +499,7 @@ STDLIB = os.path.join(ROOT, "lib/std")
 # --strict ...`): the files of each, relative to the repository.
 LIBRARY_TESTS = tuple([os.path.join(ROOT, f) for f in files] for files in (
     ("lib/std/utf8.cap", "tests/std/utf8_tests.cap"), ("lib/std/num.cap", "tests/std/num_tests.cap"),
+    ("lib/std/count.cap", "tests/std/count_tests.cap"),
     ("lib/std/text.cap", "tests/std/text_tests.cap"), ("lib/std/encoding.cap", "tests/std/encoding_tests.cap"),
     ("lib/std/regex.cap", "tests/std/regex_tests.cap"), ("tests/chronometer/chronometer_tests.cap",),
     ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/watch_tests.cap")))

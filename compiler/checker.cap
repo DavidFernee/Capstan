@@ -17502,10 +17502,65 @@ int ch_computes(int bits) {
     return made;
 }
 
-// The same, of node e. An audited decoder (decoder_pinned: its text is pinned) reads numbers and letters out of what
-// input gave: what it reads is input's still, not derived. What is derived already stays so there.
+// Is file one of those that may compute with input and hand on what they make: an audited decoder (decoder_pinned),
+// or a module of the drawing library that the compiler pins (lib/shroud: a picture is computed from its fonts, from
+// text and from where the pointer is)? All are pinned by their text.
+bool ch_reads(ChState s, int file) {
+    return file_is_decoder(s.c, file) || file_privileged(s.c, file, PRIV_FILE_BYTES) || file_privileged(s.c, file, PRIV_DEPENDENCY) || file_privileged(s.c, file, PRIV_JSON_TEXT);
+}
+
+// What such a file hands to one that is none is derived, or a program would have its sums done there, except by these.
+// The functions say what a text says or where something stands in it, give back one of the values they are given, or
+// write them out as they are, as int_to_str() does.
+// The records hold what happened outside, or what a text says; the fields, what the program itself gave.
+const string CH_PARSERS = " text_find text_count text_part num_parse_dec num_parse_dec_in num_parse_hex utf8_error_offset utf8_count utf8_floor_boundary int_min int_max min_in max_in clamp clamp_in coll_lower_bound coll_find_sorted coll_dedup_sorted coll_sort Queue__pop Set__items cbor_kind cbor_get_int cbor_get_count cbor_array_item cbor_map_int cbor_map_text cbor_map_key cbor_map_value json_member_kind jv_as_int jv_text num_to_dec num_to_hex count_text count_padded ";
+const string CH_RECORDS = " Event.kind Event.key Event.mods Event.delta Event.time_ms Msg RegexMatch JsonValue JsonError CborDoc AuthData ClientData CoseKey EcdsaSig XkbKeymap WaylandFrameHeader WaylandPayloadWord WaylandPayloadSpan WaylandWindow Pixmap.w Pixmap.h ";
+
+// Is function g one of those? An instance of a generic one goes by the name without its types (instance_name):
+// coll_sort$int is coll_sort, and Queue$int__pop is Queue__pop.
+bool ch_parser(Node g) {
+    int end = 0;
+    while (end < g.s.len() && g.s.at(end) != '$') { end += 1; }
+    string name = g.s.slice(0, end);
+    int method = g.s.len();
+    for (int i = end; i + 1 < g.s.len(); i += 1) { if (g.s.slice(i, i + 2) == "__") { method = i; } }
+    return contains(CH_PARSERS, " " + name + g.s.slice(method, g.s.len()) + " ");
+}
+
+// Does function g of such a file hand a caller in `file` what is derived?
+bool ch_hands(ChState s, int file, Node g) { return ch_reads(s, g.file) && !ch_reads(s, file) && !ch_parser(g); }
+
+// The marks of what function g of such a file answers a caller in `file`, whose arguments have the marks `given`,
+// and those that are no text `numbers`.
+int ch_handed(ChState s, int file, Node g, int given, int numbers) {
+    if (!ch_hands(s, file, g)) { return 0; }
+    if (let t = g.ty) {
+        if (t.k == TY_VOID || ch_bool(t)) { return 0; }
+        Type of = t;
+        if (of.k == TY_OPT && of.args.len() == 1) { of = of.args[0]; }
+        if (ch_collection(of)) { of = ch_element(of); }
+        // A record says so where it is read (ch_field_made). Text made of text alone is a part of it, or it encoded.
+        if (of.k == TY_STRUCT || of.k == TY_ENUM) { return 0; }
+        if (ch_words(of)) { return ch_computes(numbers) & CH_ALL_DERIVED; }
+    }
+    return ch_computes(given) & CH_ALL_DERIVED;
+}
+
+// The marks of a field, of a record that such a file declares, where a file that is none reads it. Text in a field is
+// what was typed, a name the program gave, or what went wrong: none of those files writes there what it computed.
+int ch_field_made(ChState s, Node e, int bits) {
+    string of = ch_named(ty_of(e.kids[0]));
+    if (ch_words(ty_of(e))) { return bits; }
+    if (let d = s.c.structs.get(of)) {
+        if (ch_reads(s, d.file) && !ch_reads(s, e.file) && !contains(CH_RECORDS, " " + of + " ") && !contains(CH_RECORDS, " " + of + "." + e.s + " ")) { return ch_computes(bits); }
+    }
+    return bits;
+}
+
+// The same marks, of node e. What one of those files computes is input's still, not derived. What is derived already
+// stays so there: a digest cannot be drawn.
 int ch_made(ChState s, Node e, int bits) {
-    if (file_is_decoder(s.c, e.file)) { return bits; }
+    if (ch_reads(s, e.file)) { return bits; }
     return ch_computes(bits);
 }
 
@@ -17846,7 +17901,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         string slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s;
         int b = ch_held(s, slot);
         ch_pick(s, e, base.bits, b);
-        return ch_val(b | (base.bits & CH_FLOW), slot);
+        return ch_val(ch_field_made(s, e, b | (base.bits & CH_FLOW)), slot);
     }
     if (e.k == N_INDEX) {
         ChVal base = ch_expr(s, e.kids[0]);
@@ -18045,6 +18100,7 @@ bool ch_counted(ChState s) {
 // Call e, of the program's own function or policy g: the marks of what it answers.
 int ch_user_call(ChState s, Node e, Node g) {
     int given = 0;
+    int numbers = 0;
     bool seachest = file_in_seachest(s.c, g.file) && !ch_inside(s, e);
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
@@ -18055,6 +18111,7 @@ int ch_user_call(ChState s, Node e, Node g) {
         // A map may be asked for its keys.
         if (e.kids[i].k == N_VAR && ty_of(e.kids[i]).k == TY_MAP) { lent = lent | ch_get(s, ch_var(e.kids[i]) + "@"); }
         given = given | lent;
+        if (!ch_words(t) && !(ch_collection(t) && ch_words(ch_element(t)))) { numbers = numbers | lent; }
         a.bits = a.bits & ~CH_CARRIED;
         if (!seachest && (lent & CH_ALL_DERIVED) != 0) { a.bits = a.bits | CH_GIVEN; }
         if (!seachest && (lent & CH_ALL_FROM) != 0) { a.bits = a.bits | CH_LENT; }
@@ -18077,7 +18134,11 @@ int ch_user_call(ChState s, Node e, Node g) {
     // What the function put into a collection it was given.
     for (int i = 0; i < e.kids.len() && i < g.n && !seachest; i += 1) {
         Type t = ty_of(g.kids[i]);
-        if (ch_collection(t) || t.k == TY_BBUF) { ch_put(s, e.kids[i], ch_returned(ch_get(s, ch_var(g.kids[i]) + "+"), given)); }
+        if (ch_collection(t) || t.k == TY_BBUF) {
+            int put = ch_returned(ch_get(s, ch_var(g.kids[i]) + "+"), given);
+            if (ch_hands(s, e.file, g) && !(ch_collection(t) && ch_words(ch_element(t)))) { put = ch_computes(put); }
+            ch_put(s, e.kids[i], put);
+        }
     }
     int got = ch_held(s, "r:" + e.s);
     if (seachest) {
@@ -18085,7 +18146,7 @@ int ch_user_call(ChState s, Node e, Node g) {
         if (ch_digest_of(e.s)) { got = got | (ch_computes(given) & CH_ALL_DERIVED); }
         if (ch_opens(e.s)) { got = got | (given & CH_CARRIED); }
     } else {
-        got = ch_returned(got, given);
+        got = ch_returned(got, given) | ch_handed(s, e.file, g, given, numbers);
     }
     if (ch_makes_whole(s, g)) { got = got & CH_FLOW; }
     return got;

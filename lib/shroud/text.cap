@@ -239,6 +239,18 @@ export Tainted int draw_glyphs(Canvas cv, Font f, Tainted int size, List<Tainted
     return pen;
 }
 
+// Draws s in one line from x. A program that shows what was typed or read uses this rather than text_codepoints():
+// what it reads out of a text itself, letter by letter, is derived, and cannot be drawn.
+export void draw_text(Canvas cv, Font f, Tainted int size, string s, Tainted int x, Tainted int baseline, Tainted int color) {
+    List<Tainted int> cps = text_codepoints(s);
+    Tainted int _end = draw_glyphs(cv, f, size, cps, 0, cps.len(), x, baseline, color);
+}
+
+// Draws all of cps in one line with its middle at x.
+export void draw_centred(Canvas cv, Font f, Tainted int size, List<Tainted int> cps, Tainted int x, Tainted int baseline, Tainted int color) {
+    Tainted int _end = draw_glyphs(cv, f, size, cps, 0, cps.len(), x - text_width(f, size, cps, 0, cps.len()) / 2, baseline, color);
+}
+
 // ---- line breaking -----------------------------------------------------------------------
 
 // Where each line of cps starts and ends when wrapped to max_w (FX): starts in

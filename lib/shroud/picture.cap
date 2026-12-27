@@ -1,0 +1,139 @@
+// Shroud: pictures from files, and drawing over what is already drawn.
+//
+// A program cannot compute with the pixels of a picture it was given, or of a Pixmap that has text on it, and draw
+// the answer (docs/SPEC.md, "What is computed from input may only be compared"). These functions do that work here:
+// a program says where, in which colour and how strongly, and reads no pixel.
+
+// A picture of w x h pixels, three bytes each (red, green, blue), row by row.
+export struct Picture {
+    int w;
+    int h;
+    Tainted rgb;
+
+    // The colour of the pixel in column x of row y; the nearest one inside for one outside.
+    Tainted int color(Tainted int x, Tainted int y) {
+        Tainted int i = (clamp_in(y, 0, self.h - 1) * self.w + clamp_in(x, 0, self.w - 1)) * 3;
+        return argb(255, byte_at(self.rgb, i), byte_at(self.rgb, i + 1), byte_at(self.rgb, i + 2));
+    }
+
+    // The colour at (x, y), in 1/256 of a pixel, between the four pixels around it.
+    Tainted int smooth(Tainted int x, Tainted int y) {
+        Tainted int px = x >> 8;
+        Tainted int py = y >> 8;
+        Tainted int top = mix_in(self.color(px, py), self.color(px + 1, py), x & 255);
+        Tainted int bottom = mix_in(self.color(px, py + 1), self.color(px + 1, py + 1), x & 255);
+        return mix_in(top, bottom, y & 255);
+    }
+}
+
+// The picture whose bytes a file holds, or none if they are not w * h pixels.
+export Picture? picture_of_rgb(Tainted bytes, int w, int h) {
+    if (!pixmap_size_valid(w, h) || bytes.len() != w * h * 3) { return none; }
+    return new Picture{w: w, h: h, rgb: bytes};
+}
+
+// Pixel `at` of pm becomes the colour of p at (x, y), in 1/256 of a pixel.
+export void put_picture(Pixmap pm, int at, Picture p, int x, int y) { pm.px[at] = p.smooth(x, y); }
+
+// The same place of p as a stencil: ink lies on pixel `at` of pm as strongly as p is bright there, not at all where its
+// red is `dark` or less, and fully where it is `light` or more.
+export void put_stencil(Pixmap pm, int at, Picture p, int x, int y, int ink, int dark, int light) {
+    if (light <= dark) { return; }
+    pm.px[at] = mix_in(pm.px[at], ink, clamp_in((ch_r(p.smooth(x, y)) - dark) * 255 / (light - dark), 0, 255));
+}
+
+// Pixel `at` of pm goes towards `color`: 0 leaves it, 255 replaces it.
+export void tint_pixel(Pixmap pm, Tainted int at, int color, int strength) { pm.px[at] = mix_in(pm.px[at], color, strength); }
+
+// The premultiplied colour `color` lies over pixel `at` of pm.
+export void lay_pixel(Pixmap pm, Tainted int at, Tainted int color) { pm.px[at] = over(color, pm.px[at]); }
+
+// All of `from`, stretched or shrunk to fill pm.
+export void stretch_into(Pixmap pm, Pixmap from) {
+    for (int y = 0; y < pm.h; y += 1) {
+        Tainted int row = y * from.h / pm.h * from.w;
+        for (int x = 0; x < pm.w; x += 1) { pm.px[y * pm.w + x] = from.px[row + x * from.w / pm.w]; }
+    }
+}
+
+// An event of a window of w x h pixels that shows `drawn` with stretch_into(): where on `drawn` the pointer is.
+export Event event_on_drawn(Event e, Pixmap drawn, Tainted int w, Tainted int h) {
+    if (w < 1 || h < 1) { return e; }
+    return new Event{kind: e.kind, x: e.x * drawn.w / w, y: e.y * drawn.h / h, key: e.key, mods: e.mods, delta: e.delta, text: e.text, time_ms: e.time_ms};
+}
+
+// A picture in a frame (x, y, w, h, in pixels) of a Pixmap, which can be enlarged and dragged about. At 100 percent all
+// of it is seen.
+export struct PictureView {
+    Picture picture;
+    int x;
+    int y;
+    int w;
+    int h;
+    int percent;
+    Tainted int dx;          // how far its middle is from the frame's
+    Tainted int dy;
+    bool held;
+    Tainted int from_x;      // where the pointer was, less dx and dy, when it took hold
+    Tainted int from_y;
+
+    int width() { return int_min(self.w, self.h * self.picture.w / self.picture.h) * self.percent / 100; }
+    int height() { return self.width() * self.picture.h / self.picture.w; }
+
+    // Moves its middle to (dx, dy), but no edge of the picture past its frame's.
+    void place(Tainted int dx, Tainted int dy) {
+        int right = int_max(0, (self.width() - self.w) / 2);
+        int down = int_max(0, (self.height() - self.h) / 2);
+        self.dx = clamp_in(dx, -right, right);
+        self.dy = clamp_in(dy, -down, down);
+    }
+    void move(int right, int down) { self.place(self.dx + right, self.dy + down); }
+
+    void zoom(int percent) {
+        int before = self.percent;
+        self.percent = clamp(percent, 100, 1600);
+        self.place(self.dx * self.percent / before, self.dy * self.percent / before);
+    }
+
+    // Shows the point u, v (in thousandths of the picture) in the middle, at `percent`.
+    void look_at(int u, int v, int percent) {
+        self.percent = clamp(percent, 100, 1600);
+        int across = self.width();
+        self.place(across * (500 - u) / 1000, across * self.picture.h / self.picture.w * (500 - v) / 1000);
+    }
+
+    // The pointer takes hold of the picture, drags it and lets go. Answers whether the event was for it.
+    bool handle(Event e) {
+        Tainted int px = fx_floor(e.x);
+        Tainted int py = fx_floor(e.y);
+        if (e.kind == EV_POINTER_UP || e.kind == EV_POINTER_CANCEL || e.kind == EV_POINTER_LEAVE || e.kind == EV_FOCUS_LOST) { self.held = false; }
+        if (e.kind == EV_POINTER_MOVE && self.held) {
+            self.place(px - self.from_x, py - self.from_y);
+            return true;
+        }
+        if (e.kind == EV_POINTER_DOWN && px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h) {
+            self.held = true;
+            self.from_x = px - self.dx;
+            self.from_y = py - self.dy;
+            return true;
+        }
+        return false;
+    }
+
+    void draw(Pixmap pm) {
+        int width = self.width();
+        int height = self.height();
+        if (width < 1 || height < 1) { return; }
+        Tainted int left = self.x + (self.w - width) / 2 + self.dx;
+        Tainted int top = self.y + (self.h - height) / 2 + self.dy;
+        for (Tainted int j = max_in(0, max_in(self.y, top)); j < min_in(pm.h, min_in(self.y + self.h, top + height)); j += 1) {
+            for (Tainted int i = max_in(0, max_in(self.x, left)); i < min_in(pm.w, min_in(self.x + self.w, left + width)); i += 1) {
+                pm.px[j * pm.w + i] = self.picture.color((i - left) * self.picture.w / width, (j - top) * self.picture.h / height);
+            }
+        }
+    }
+}
+
+export PictureView picture_view(Picture p, int x, int y, int w, int h) {
+    return new PictureView{picture: p, x: x, y: y, w: w, h: h, percent: 100, dx: 0, dy: 0, held: false, from_x: 0, from_y: 0};
+}

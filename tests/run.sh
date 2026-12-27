@@ -1030,6 +1030,13 @@ else
   bad "std/utf8 differential test" "$out"
 fi
 
+section "std/count: a quantity that a program may keep, add to and take from (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/count.cap" "$ROOT/tests/std/count_tests.cap" 2>&1)"; then
+  ok "std/count: $(tail -n 1 <<<"$out")"
+else
+  bad "std/count tests" "$out"
+fi
+
 section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/num.cap" "$ROOT/tests/std/num_tests.cap" 2>&1)"; then
   ok "std/num: $(tail -n 1 <<<"$out")"

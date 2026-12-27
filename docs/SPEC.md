@@ -1075,8 +1075,28 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
 - A count is not derived: how many elements a list holds, how often a loop ran, and arithmetic on either. The
   length of a text that input gave is what input gave: it may be printed, and a sum with it may not.
 
-A program can therefore not print a number that a user typed, plus one. It can print the number, compare it,
-and count with it. There is no way to declare a derived value safe, because the same way would let a digest out.
+A program's own arithmetic on a number that a user typed can therefore not be printed, not even plus one. The
+program can print the number and compare it. There is no way to declare a derived value safe, because the same way
+would let a digest out. Two libraries, which the compiler knows by the content of their files, compute with input
+on a program's behalf (decisions of David, 27 December 2026):
+
+- **The drawing library** ([Shroud](SHROUD.md)). A picture is computed from fonts, from text and from where the
+  pointer is, and it may be shown and saved. Text that input gave is drawn with `draw_text()` or a widget, and a
+  shape may be drawn at a place that input gave. What the program computed itself is derived still: neither a
+  digest nor the program's own sum can be drawn, as text, as a place or as a color. What the library hands back to
+  the program, from a function or in a record, is derived too, so a program cannot have its sums done there. The
+  exceptions are what an event or a window says, such as the key pressed or a slider's value, and the size that
+  the program gave a picture. Where the pointer is may be compared, and given back to the library in its event.
+- **The counting type** (`import std "count"`, `lib/std/count.cap`), for a stock, a balance or a tally that is
+  read, changed and saved. A `Count` is a quantity from 0 to a million million. `count_read()` takes it from text
+  and `count_of()` from a number; `count_add()` and `count_take()` give a new `Count`, or `none` where the sum
+  would leave that range; `count_equal()`, `count_below()` and `count_at_least()` compare; `count_text()` and
+  `count_padded()` write it out, and that text may be stored and shown. There is no multiplication, division,
+  remainder or bit operation. A `Count` made of a derived value, such as a letter's number, is derived.
+
+  The limit: a program written for the purpose can multiply by adding many times, divide by comparing, and move
+  decimal digits about as text, so its author can still build a scramble of *numbers* from these pieces. The type
+  keeps that from happening by accident. It does not make it impossible.
 
 **Compilers.** What a compiler computes from the source it is given is its answer, so the compiler's own tools
 are not held to this rule: a program is one of them when the compiler pins the text of the file that holds its

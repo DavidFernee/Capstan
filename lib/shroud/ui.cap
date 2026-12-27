@@ -77,6 +77,17 @@ export Event pointer_event(Tainted int kind, Tainted int x, Tainted int y, Taint
     return e;
 }
 
+// The pointer event of this kind at the middle of the view `id`, as it was last drawn; outside the window if there is
+// none. A program does not work the place out itself, since it may only compare what it computes from a layout.
+export Event event_on(Ui ui, string id, Tainted int kind, Tainted int time_ms) {
+    if (let root = ui.root) {
+        if (let n = find_laid(root, id)) {
+            return pointer_event(kind, n.frame.x + n.frame.w / 2, n.frame.y + n.frame.h / 2, time_ms);
+        }
+    }
+    return pointer_event(kind, -FX, -FX, time_ms);
+}
+
 export Event key_event(Tainted int key, Tainted int mods, Tainted int time_ms) {
     Event e = new_event(EV_KEY, time_ms);
     e.key = key;

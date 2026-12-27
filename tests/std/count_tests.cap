@@ -1,0 +1,87 @@
+// Tests for lib/std/count.cap. Run with
+//   bin/capstan test --strict lib/std/count.cap tests/std/count_tests.cap
+// tests/implicit_flow/derived.py holds what the compiler refuses to let a program do with a Count.
+
+// What a Count says, or "none".
+string said(Count? c) {
+    if (let v = c) { return count_text(v); }
+    return "none";
+}
+
+string padded(int n, int width) {
+    if (let s = count_padded(of(n), width)) { return s; }
+    return "none";
+}
+
+Count of(int n) {
+    if (let c = count_of(n)) { return c; }
+    return count_zero();
+}
+
+test "a Count is within nought and COUNT_MAX" {
+    assert(said(count_of(0)) == "0");
+    assert(said(count_of(7)) == "7");
+    assert(said(count_of(COUNT_MAX)) == "1000000000000");
+    assert(said(count_of(COUNT_MAX + 1)) == "none");
+    assert(said(count_of(-1)) == "none");
+    assert(said(count_of(0x7FFFFFFFFFFFFFFF)) == "none");
+    assert(said(count_of(0x8000000000000000)) == "none");
+    assert(count_text(count_zero()) == "0");
+}
+
+test "reading takes canonical decimal within the range" {
+    assert(said(count_read(taint("0"), 0, 9)) == "0");
+    assert(said(count_read(taint("480"), 0, 9999)) == "480");
+    assert(said(count_read(taint("9999"), 0, 9999)) == "9999");
+    assert(said(count_read(taint("10000"), 0, 9999)) == "none");
+    assert(said(count_read(taint("4"), 5, 9)) == "none");
+    assert(said(count_read(taint("007"), 0, 9999)) == "none");
+    assert(said(count_read(taint("+7"), 0, 9999)) == "none");
+    assert(said(count_read(taint(" 7"), 0, 9999)) == "none");
+    assert(said(count_read(taint("-0"), 0, 9999)) == "none");
+    assert(said(count_read(taint(""), 0, 9999)) == "none");
+    assert(said(count_read(taint("99999999999999999999"), 0, COUNT_MAX)) == "none");
+}
+
+test "a range outside a Count's own reads nothing" {
+    assert(said(count_read(taint("-5"), -9, 9)) == "none");
+    assert(said(count_read(taint("5"), -9, 9)) == "none");
+    assert(said(count_read(taint("5"), 0, COUNT_MAX + 1)) == "none");
+    assert(said(count_read(taint("5"), 9, 0)) == "none");
+}
+
+test "adding stops at COUNT_MAX, and taking away at nought" {
+    assert(said(count_add(of(480), of(28))) == "508");
+    assert(said(count_add(of(COUNT_MAX), of(0))) == "1000000000000");
+    assert(said(count_add(of(COUNT_MAX), of(1))) == "none");
+    assert(said(count_add(of(COUNT_MAX), of(COUNT_MAX))) == "none");
+    assert(said(count_take(of(480), of(28))) == "452");
+    assert(said(count_take(of(28), of(28))) == "0");
+    assert(said(count_take(of(28), of(29))) == "none");
+    assert(said(count_take(of(0), of(COUNT_MAX))) == "none");
+}
+
+test "a sum leaves what it was made of as it was" {
+    Count a = of(5);
+    Count b = of(3);
+    assert(said(count_add(a, b)) == "8" && said(count_take(a, b)) == "2");
+    assert(count_text(a) == "5" && count_text(b) == "3");
+}
+
+test "comparing" {
+    assert(count_equal(of(5), of(5)) && !count_equal(of(5), of(6)));
+    assert(count_below(of(5), of(6)) && !count_below(of(6), of(6)) && !count_below(of(7), of(6)));
+    assert(count_at_least(of(5), 5) && count_at_least(of(5), -1) && !count_at_least(of(5), 6));
+}
+
+test "zeros in front" {
+    assert(padded(48, 4) == "0048");
+    assert(padded(0, 1) == "0");
+    assert(padded(9999, 4) == "9999");
+    assert(padded(10000, 4) == "none");
+    assert(padded(7, 0) == "none");
+    assert(padded(7, -1) == "none");
+    assert(padded(7, 13) == "0000000000007");
+    assert(padded(COUNT_MAX, 13) == "1000000000000");
+    assert(padded(7, 14) == "none");
+}

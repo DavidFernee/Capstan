@@ -1,0 +1,65 @@
+// std/count: a quantity that a program may keep, add to and take from.
+//
+// What is computed from input may only be compared (docs/SPEC.md): a program that did its own sums on
+// input could build a digest of its own, and save or show it. A store's stock is such a sum, and it has
+// to be saved. A Count is how: this module, which the compiler knows by its content, does the sums, and
+// what it hands back may be written out as the number that was read may.
+//
+//   count_zero()               no units at all
+//   count_of(n)                n units, or none unless n is within 0..COUNT_MAX
+//   count_read(t, lo, hi)      the quantity t spells in canonical decimal, or none unless it is within lo..hi
+//   count_add(a, b)            both together, or none if that is more than COUNT_MAX
+//   count_take(a, b)           what is left of a without b, or none if b is more than a
+//   count_equal, count_below   the two compared
+//   count_at_least(a, n)       a compared with a number of the program's own
+//   count_text(c)              canonical decimal, as int_to_str() writes it
+//   count_padded(c, width)     the same with zeros in front, `width` characters long, or none if it is longer
+//
+// There is no way here to multiply, divide, take a remainder, shift or combine bits, and none to count
+// with a letter: a byte of text is derived, and so is a Count made of it. A Count never wraps, is never
+// below nought and never changes once made: each sum is a new one. Its number is private.
+//
+// What this does not stop: a program written to do so can still multiply by adding many times, divide
+// by comparing, and move decimal digits about as text. So a determined author can build a scramble of
+// numbers from these pieces, slowly; nobody writes one by accident, and a digest of letters stays out of reach.
+
+// The largest quantity: a million million.
+export const int COUNT_MAX = 1000000000000;
+// The digits of COUNT_MAX.
+const int COUNT_DIGITS = 13;
+
+export struct Count {
+    private int n;
+}
+
+export Count count_zero() { return new Count{n: 0}; }
+
+export Count? count_of(int n) {
+    if (n < 0 || n > COUNT_MAX) { return none; }
+    return new Count{n: n};
+}
+
+export Count? count_read(Tainted t, int lo, int hi) {
+    if (lo < 0 || hi > COUNT_MAX) { return none; }
+    if (let n = validate_range(t, lo, hi)) { return new Count{n: n}; }
+    return none;
+}
+
+// Neither is more than COUNT_MAX, so the sum cannot overflow.
+export Count? count_add(Count a, Count b) { return count_of(a.n + b.n); }
+
+export Count? count_take(Count a, Count b) { return count_of(a.n - b.n); }
+
+export bool count_equal(Count a, Count b) { return a.n == b.n; }
+
+export bool count_below(Count a, Count b) { return a.n < b.n; }
+
+export bool count_at_least(Count a, int n) { return a.n >= n; }
+
+export string count_text(Count c) { return int_to_str(c.n); }
+
+export string? count_padded(Count c, int width) {
+    string s = int_to_str(c.n);
+    if (width < s.len() || width > COUNT_DIGITS) { return none; }
+    return "0000000000000".slice(0, width - s.len()) + s;
+}
