@@ -1062,10 +1062,16 @@ look for digests. **What arithmetic, the value of a byte or a digest makes of a 
 - Input gave what a program reads: arguments, standard input, files, the environment, the network. What is
   validated, read as a number (`validate_int()`), escaped, sliced or joined is still that value or a part of it. It may be
   stored and sent as its type allows, and it is not derived.
-- Derived are: the result of an arithmetic or bit operator, or of unary minus, on such a number; the number
+- Derived are: the result of an arithmetic or bit operator, or of unary `-` or `~`, on such a number; the number
   that `at()` gives of such text or bytes; and `hash()`, `seachest_digest()`, `seachest_sha256()`,
   `seachest_hkdf()` and `seachest_kdf()` of such data. So is whatever is made of a derived value: text it is
-  formatted into, a field, an element, a closure, another sum.
+  formatted into, a field, an element, a key of a map, a closure, another sum.
+- What stands at a derived place, or under a derived key, is derived, whatever holds it: `"0123456789".slice(d, d + 1)`,
+  `list[d]` and `map.get(k)` would write a digest out a digit at a time. So is what is left of a collection after
+  something was written at, or taken from, such a place. A map that is keyed by a digest therefore answers `has()`,
+  but what `get()` gives from it may only be compared; to look a record up and show it, make the key with
+  `seachest_cmac()`. In the same way, what stands at a place or under a key that input gave counts as what input gave,
+  so arithmetic on it is derived.
 - A derived value may not reach the program's outside: `print()`, a file, a command, a socket, a display, or
   the exit status, whether by `exit()` or as the answer of `main()`. The error names the place.
 - A comparison, also `<` and `>`, answers `true` or `false`, and that is not derived. It may choose what the program does, within

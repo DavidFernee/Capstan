@@ -5,7 +5,7 @@
 // strings as b[..] and text strings as t[..] (byte values in decimal),
 // arrays [..], maps {k: v, ..}. The answer is "same" or "differs", then
 // " =" if re-encoding the tree canonically reproduces the input exactly, or
-// " ~" if not. A rejected item prints "error: " and the reason.
+// " ~" if not. A rejected item, which must have a reason, prints "error: for a reason".
 
 // A number of input for the output, which takes plain text: validated as a number.
 string num(Tainted int n) {
@@ -114,7 +114,9 @@ int main() {
         Tainted bytes = join(raw, "");
         CborDoc d = cbor_decode(bytes);
         if (!cbor_ok(d)) {
-            println("error: " + cbor_error(d));
+            // The reason comes from a decoding of what was computed, so it is looked at and not printed.
+            if (cbor_error(d) == "") { return 2; }
+            println("error: for a reason");
         } else {
             string same = " ~";
             if (cbor_reencode(d, 0) == bytes) { same = " ="; }

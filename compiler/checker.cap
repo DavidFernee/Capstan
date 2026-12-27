@@ -17515,17 +17515,20 @@ bool ch_reads(ChState s, int file) {
 // answer how sending went (sealed_send).
 // The records hold what happened outside, or what a text says; the fields, what the program itself gave.
 const string CH_PARSERS = " text_find text_count text_part num_parse_dec num_parse_dec_in num_parse_hex utf8_error_offset utf8_count utf8_floor_boundary int_min int_max min_in max_in clamp clamp_in coll_lower_bound coll_find_sorted coll_dedup_sorted coll_sort Queue__pop Set__items cbor_kind cbor_get_int cbor_get_count cbor_array_item cbor_map_int cbor_map_text cbor_map_key cbor_map_value json_member_kind jv_as_int jv_text num_to_dec num_to_hex count_text count_padded host_error_name b64url_decode enc_hex_decode enc_base64_decode enc_base64url_decode utf8_truncate cbor_end cbor_enc_int sealed_send ";
+// Of them, those that say where their second argument stands in the first, or how often.
+const string CH_SEARCHES = " text_find text_count coll_lower_bound coll_find_sorted ";
 const string CH_RECORDS = " Event.kind Event.key Event.mods Event.delta Event.time_ms Msg RegexMatch JsonValue JsonError CborDoc AuthData ClientData CoseKey EcdsaSig XkbKeymap WaylandFrameHeader WaylandPayloadWord WaylandPayloadSpan WaylandWindow Pixmap.w Pixmap.h ";
 
 // Is function g one of those? An instance of a generic one goes by the name without its types (instance_name):
 // coll_sort$int is coll_sort, and Queue$int__pop is Queue__pop.
-bool ch_parser(Node g) {
+bool ch_parser(Node g) { return contains(CH_PARSERS, " " + ch_plain(g.s) + " "); }
+
+string ch_plain(string f) {
     int end = 0;
-    while (end < g.s.len() && g.s.at(end) != '$') { end += 1; }
-    string name = g.s.slice(0, end);
-    int method = g.s.len();
-    for (int i = end; i + 1 < g.s.len(); i += 1) { if (g.s.slice(i, i + 2) == "__") { method = i; } }
-    return contains(CH_PARSERS, " " + name + g.s.slice(method, g.s.len()) + " ");
+    while (end < f.len() && f.at(end) != '$') { end += 1; }
+    int method = f.len();
+    for (int i = end; i + 1 < f.len(); i += 1) { if (f.slice(i, i + 2) == "__") { method = i; } }
+    return f.slice(0, end) + f.slice(method, f.len());
 }
 
 // Does function g of such a file hand a caller in `file` what is derived?
@@ -17534,15 +17537,21 @@ bool ch_hands(ChState s, int file, Node g) { return ch_reads(s, g.file) && !ch_r
 // The marks of what function g of such a file answers a caller in `file`, whose arguments have the marks `given`,
 // and those that are no text `numbers`.
 int ch_handed(ChState s, int file, Node g, int given, int numbers) {
-    if (!ch_hands(s, file, g)) { return 0; }
+    // Where a derived text stands in another, or what stands at a derived place, is derived.
+    if (!ch_hands(s, file, g)) {
+        if (!ch_reads(s, g.file) || ch_reads(s, file) || g.s == "sealed_send") { return 0; }
+        if (let t = g.ty) { if (t.k != TY_VOID && !ch_bool(t) && !ch_bool(ch_element(t))) { return given & CH_ALL_DERIVED; } }
+        return 0;
+    }
     if (let t = g.ty) {
         if (t.k == TY_VOID || ch_bool(t)) { return 0; }
         Type of = t;
         if (of.k == TY_OPT && of.args.len() == 1) { of = of.args[0]; }
         if (ch_collection(of)) { of = ch_element(of); }
         // A record says so where it is read (ch_field_made). Text made of text alone is a part of it, or it encoded.
-        if (of.k == TY_STRUCT || of.k == TY_ENUM) { return 0; }
-        if (ch_words(of)) { return ch_computes(numbers) & CH_ALL_DERIVED; }
+        // What it says of a derived key or text is derived all the same.
+        if (of.k == TY_STRUCT || of.k == TY_ENUM) { return given & CH_ALL_DERIVED; }
+        if (ch_words(of)) { return (ch_computes(numbers) | given) & CH_ALL_DERIVED; }
     }
     return ch_computes(given) & CH_ALL_DERIVED;
 }
@@ -17700,11 +17709,20 @@ void ch_share(ChState s, Node name, Node from) {
     }
 }
 
-// A key of the map that e names has marks of its own: keys() gives them back, and get() does not.
-void ch_key(ChState s, Node e, int bits) {
-    if ((bits & CH_CARRIED) == 0) { return; }
-    if (e.k == N_VAR && e.binding_id > 0) { ch_add(s, ch_var(e) + "@", bits & CH_CARRIED); return; }
-    ch_put(s, e, bits);
+// The keys of maps have marks of their own: keys() gives them back, and get() does not. All the maps of one type
+// share them, so whatever name a map goes by, and wherever it is held, they are found.
+string ch_keys(Type map) {
+    if (map.k == TY_OPT && map.args.len() == 1) { return ch_keys(map.args[0]); }
+    return "k:" + type_str(map);
+}
+
+// A key with the marks `bits` is put into a map of this type, or taken out of one.
+void ch_key(ChState s, Type map, int bits) { ch_add(s, ch_keys(map), ch_kept("k", bits & CH_CARRIED)); }
+
+// Something is written at, or taken from, a place or a key with the marks `bits` in the collection that e names. Which
+// one it was can be read off the others: `a[d] = "x"` in a list of dots says what d was.
+void ch_placed(ChState s, Node e, int bits) {
+    if (ty_of(e).k == TY_MAP) { ch_key(s, ty_of(e), bits); } else { ch_put(s, e, bits); }
 }
 
 // Does f of Seachest give back what it was given? What was sealed for the program is input still.
@@ -17998,11 +18016,8 @@ ChVal ch_expr_inner(ChState s, Node e) {
         string slot = ch_contents(s, base.ref);
         int b = ch_held(s, slot);
         ch_pick(s, e, base.bits | idx.bits, b);
-        // What a list of the program's own holds at a derived place is derived, as a digit of a digest is. What input
-        // gave is still that wherever it is read, and what a map holds does not say under which key.
-        int from = base.bits | (idx.bits & CH_FLOW);
-        if (ty_of(e.kids[0]).k == TY_MAP || (base.bits & CH_ALL_FROM) != 0) { from = base.bits | (idx.bits & CH_IN); }
-        return ch_val(b | (from & CH_FLOW), slot);
+        // What stands at a derived place is derived, as a digit of a digest is when it is looked up in "0123456789".
+        return ch_val(b | ((base.bits | idx.bits) & CH_FLOW), slot);
     }
     if (e.k == N_NEW) {
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -18037,21 +18052,19 @@ ChVal ch_expr_inner(ChState s, Node e) {
         ChVal recv = ch_expr(s, e.kids[0]);
         Type rt = ty_of(e.kids[0]);
         int by = 0;
+        int which = 0;    // of the place or the key that says which part or element it is
         List<ChVal> args = new List<ChVal>();
         for (int i = 1; i < e.kids.len(); i += 1) {
             ChVal a = ch_into(s, e.kids[i], ch_element(rt), "");
             args.push(a);
             by = by | (a.bits & CH_IN);
+            which = which | (a.bits & CH_FLOW);
         }
         if (recv.ref == "") {
-            int part = 0;
-            for (int i = 0; i < args.len(); i += 1) { part = part | args[i].bits; }
-            // The length of a digest says nothing of it. A part of what input gave is that, wherever it is cut; a part
-            // of the program's own text at a derived place is derived, as a digit of a digest is.
+            // The length of a digest says nothing of it. A part at a derived place is derived, as a digit of a digest is.
             if (e.s == "len") { return ch_val((recv.bits | by) & (CH_IN | CH_ALL_FROM), ""); }
-            if (e.s == "at") { return ch_val(ch_made(s, e, recv.bits | (part & ~CH_ALL_FROM)) & CH_FLOW, ""); }
-            if ((recv.bits & CH_ALL_FROM) != 0) { part = 0; }
-            return ch_val((recv.bits | by | part) & CH_FLOW, "");
+            if (e.s == "at") { return ch_val(ch_made(s, e, recv.bits | (which & ~CH_ALL_FROM)) & CH_FLOW, ""); }
+            return ch_val((recv.bits | which) & CH_FLOW, "");
         }
         string in = ch_contents(s, recv.ref);
         Type el = ch_element(rt);
@@ -18065,7 +18078,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             ch_write_as(s, in, args[args.len() - 1], el, ch_chosen(s) || key != 0);
             ch_grow(s, e.kids[0], recv, key != 0);
             for (int i = 0; i < args.len(); i += 1) {
-                if (i + 1 < args.len() && rt.k == TY_MAP) { ch_key(s, e.kids[0], args[i].bits); } else { ch_put(s, e.kids[0], args[i].bits); }
+                if (i + 1 < args.len() && rt.k == TY_MAP) { ch_key(s, rt, args[i].bits); } else { ch_put(s, e.kids[0], args[i].bits); }
                 ch_share(s, e.kids[0], e.kids[i + 1]);
             }
             return ch_val(0, "");
@@ -18073,19 +18086,19 @@ ChVal ch_expr_inner(ChState s, Node e) {
         int b = ch_held(s, in);
         if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
             ch_pick(s, e, recv.bits | by, b);
-            if (e.s != "get") { ch_taken(s, e, recv, by, in); }
-            return ch_val(b | ((recv.bits | by) & CH_FLOW), in);
+            if (e.s != "get") { ch_taken(s, e, recv, by, in); ch_placed(s, e.kids[0], which); }
+            return ch_val(b | ((recv.bits | which) & CH_FLOW), in);
         }
         if (e.s == "keys" || e.s == "slice") {
             string ref = ch_place(e);
             ch_add(s, ch_contents(s, ref), b);
             int own = 0;
-            if (e.s == "keys" && e.kids[0].k == N_VAR) { own = ch_get(s, ch_var(e.kids[0]) + "@"); }
-            return ch_val((recv.bits | own | by | ch_held(s, ch_size(s, recv.ref))) & CH_FLOW, ref);
+            if (e.s == "keys") { own = ch_get(s, ch_keys(rt)); }
+            return ch_val((recv.bits | own | which | ch_held(s, ch_size(s, recv.ref))) & CH_FLOW, ref);
         }
         if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
-        if (e.s != "has") { ch_taken(s, e, recv, by, in); }
-        return ch_val((recv.bits | b | by) & CH_FLOW, "");
+        if (e.s != "has") { ch_taken(s, e, recv, by, in); ch_placed(s, e.kids[0], which); }
+        return ch_val((recv.bits | b | which) & CH_FLOW, "");
     }
     if (e.k == N_CALL) { return ch_call(s, e); }
     if (e.k == N_AUTHORIZE) {
@@ -18112,7 +18125,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             u.ref = k.ref;
         }
     }
-    if ((e.k == N_BIN || e.k == N_NEG) && !ch_words(ty_of(e))) { u.bits = ch_made(s, e, u.bits); }
+    if ((e.k == N_BIN || e.k == N_NEG || e.k == N_BNOT) && !ch_words(ty_of(e))) { u.bits = ch_made(s, e, u.bits); }
     return u;
 }
 
@@ -18188,6 +18201,7 @@ bool ch_counted(ChState s) {
 int ch_user_call(ChState s, Node e, Node g) {
     int given = 0;
     int numbers = 0;
+    int sought = 0;    // of the second argument
     bool seachest = file_in_seachest(s.c, g.file) && !ch_inside(s, e);
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
@@ -18195,9 +18209,10 @@ int ch_user_call(ChState s, Node e, Node g) {
         string slot = ch_var(g.kids[i]);
         ChVal a = ch_into(s, e.kids[i], t, slot);
         int lent = a.bits & CH_CARRIED;
-        // A map may be asked for its keys.
-        if (e.kids[i].k == N_VAR && ty_of(e.kids[i]).k == TY_MAP) { lent = lent | ch_get(s, ch_var(e.kids[i]) + "@"); }
         given = given | lent;
+        if (i == 1) { sought = lent; }
+        // One of those files may hand on what it computes from a map's keys.
+        if (ch_hands(s, e.file, g) && ty_of(e.kids[i]).k == TY_MAP) { given = given | ch_get(s, ch_keys(ty_of(e.kids[i]))); }
         if (!ch_words(t) && !(ch_collection(t) && ch_words(ch_element(t)))) { numbers = numbers | lent; }
         a.bits = a.bits & ~CH_CARRIED;
         if (!seachest && (lent & CH_ALL_DERIVED) != 0) { a.bits = a.bits | CH_GIVEN; }
@@ -18238,6 +18253,8 @@ int ch_user_call(ChState s, Node e, Node g) {
         if (ch_opens(e.s)) { got = got | (given & CH_CARRIED); }
     } else {
         got = ch_returned(got, given) | ch_handed(s, e.file, g, given, numbers);
+        // Where a letter that input gave stands in "abc" is that letter as a number.
+        if (e.kids.len() > 1 && ch_reads(s, g.file) && !ch_reads(s, e.file) && ch_parser(g) && contains(CH_SEARCHES, " " + ch_plain(g.s) + " ")) { got = got | (sought & CH_ALL_FROM); }
     }
     if (ch_makes_whole(s, g)) { got = got & CH_FLOW; }
     return got;
@@ -18264,7 +18281,6 @@ int ch_of_part(ChState s, Node e, List<ChVal> args) {
     for (int i = 1; i < args.len(); i += 1) { part = part | (args[i].bits & CH_ALL_DERIVED); }
     if (f == "Bytes.len" || f == "ByteBuffer.len") { return of & CH_ALL_FROM; }
     if (f == "Bytes.at" || f == "ByteBuffer.at") { return ch_made(s, e, of | part); }
-    if ((of & CH_ALL_FROM) != 0) { part = 0; }
     return of | part;
 }
 
@@ -18428,7 +18444,11 @@ void ch_stmt(ChState s, Node n) {
         if (more && !ch_words(tt)) { v.bits = ch_made(s, n, v.bits); }
         // Which object or element is written is part of what is written.
         int which = 0;
-        if (t.k == N_INDEX) { which = ch_expr(s, t.kids[1]).bits & CH_IN; }
+        if (t.k == N_INDEX) {
+            int place = ch_expr(s, t.kids[1]).bits;
+            which = place & CH_IN;
+            ch_placed(s, t.kids[0], place);
+        }
         if (t.k == N_INDEX || t.k == N_GETF) { which = which | (ch_expr(s, t.kids[0]).bits & CH_IN); }
         v.bits = v.bits | which;
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));

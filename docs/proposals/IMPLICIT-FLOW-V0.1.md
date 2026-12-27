@@ -433,6 +433,12 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     stop ordinary limit checks (`used + n > limit`) and protect nothing.
   - *A validator or escaper takes a derived value, and what it gives is still derived*, where R1 has it refuse
     the operand. The digest reaches the outside in neither case.
+  - *A derived place or key makes the answer derived* (recorded for review). Looking a computed digit up in "0123456789",
+    in a list or in a map gives that digit back as the program's own text. It holds for text that input gave too, for
+    the digits may be joined to it. The cost: a record that is kept under the plain digest of a token can be found but
+    not shown; `seachest_cmac()` makes a key that has no such mark.
+  - *All maps of one type share the marks of their keys* (recorded for review), so that a map is followed under every
+    name, at the price of a mark too many where one of two such maps has a derived key.
   - *The drawing library computes* (David, 27 December 2026: "Everything, but allow drawing"). The files of
     lib/shroud that the compiler pins compute with input without deriving; what they hand to a program that is
     none of them is derived, except the functions and records that `CH_PARSERS` and `CH_RECORDS` in the checker

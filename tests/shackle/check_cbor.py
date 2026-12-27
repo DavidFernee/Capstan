@@ -88,7 +88,7 @@ def build(capstanc, cc, cflags, tmp):
 
 
 def run(exe, hexes, wants):
-    """What the program answers to each item: "error: reason", or the expected decoding (wants, "-" for none)
+    """What the program answers to each item: "error: for a reason", or the expected decoding (wants, "-" for none)
     or "differs" for another one, then " =" or " ~". The program compares; it may not print what it computed."""
     r = subprocess.run([exe], cwd=ROOT, input="".join(f"{h}\n{w}\n" for h, w in zip(hexes, wants, strict=True)), capture_output=True, text=True, timeout=600)
     if r.returncode != 0:

@@ -11,7 +11,8 @@ tests/reject/derived_*.cap holds the routes a derived value may take inside a pr
 3. The two libraries that compute with input for a program: the drawing library (lib/shroud), whose pictures may be
    saved and shown, and the counting type (lib/std/count.cap). What a program computes itself stays derived when it
    is drawn or counted, and neither library does a program's own sums for it to print.
-4. Lists that have two names: what is computed is put into the list by one and read by the other.
+4. Lists and maps that have two names: what is computed is put in, as an element or a key, by one and read by the other.
+5. Looking things up: what stands at a computed place, or under a computed key, is computed too.
 
 Usage: derived.py <capstanc> <test capstanc> <repository root>
 """
@@ -110,6 +111,64 @@ SHARED = {
     "left in the list of an enum": ("enum Held { L(List<List<int>> l), No }",
         "List<List<int>> d = new List<List<int>>(); List<int> b = new List<int>(); Held h = Held.L(d); match (h) { case L(x) { x.push(b); } case No { } } d[0].push({}); println(int_to_str(b[0]));"),
 }
+# way for a map to have two names -> the same: {} is a key, and keys() of the other name is printed
+KEYS = {
+    'a map, handed back by a function': ('Map<int> made(int v) { Map<int> m = new Map<int>(); m.set(int_to_str(v), 1); return m; }',
+        'Map<int> k = made({}); println(join(k.keys(), ","));'),
+    'a map, filled by a function': ('void put(Map<int> m, int v) { m.set(int_to_str(v), 1); }',
+        'Map<int> k = new Map<int>(); put(k, {}); println(join(k.keys(), ","));'),
+    'a map, printed by a function': ('void show(Map<int> m) { println(join(m.keys(), ",")); }',
+        'Map<int> k = new Map<int>(); k.set(int_to_str({}), 1); show(k);'),
+    'a map with another name': ('',
+        'Map<int> k = new Map<int>(); Map<int> o = k; k.set(int_to_str({}), 1); println(join(o.keys(), ","));'),
+    "a struct's map, filled": ('struct Holder { Map<int> m; }',
+        'Holder h = new Holder{m: new Map<int>()}; h.m.set(int_to_str({}), 1); println(join(h.m.keys(), ","));'),
+    "a struct's map, filled by another name": ('struct Holder { Map<int> m; }',
+        'Holder h = new Holder{m: new Map<int>()}; Map<int> k = h.m; k.set(int_to_str({}), 1); println(join(h.m.keys(), ","));'),
+    'a map, left in a struct': ('struct Holder { Map<int> m; }',
+        'Map<int> k = new Map<int>(); k.set(int_to_str({}), 1); Holder h = new Holder{m: k}; println(join(h.m.keys(), ","));'),
+    'a map, left in a list': ('',
+        'Map<int> k = new Map<int>(); k.set(int_to_str({}), 1); List<Map<int>> a = new List<Map<int>>(); a.push(k); println(join(a[0].keys(), ","));'),
+    'a map, left in an enum': ('enum Held { M(Map<int> m), No }',
+        'Map<int> k = new Map<int>(); k.set(int_to_str({}), 1); Held h = Held.M(k); match (h) { case M(q) { println(join(q.keys(), ",")); } case No { } }'),
+    'a map, as an optional': ('',
+        'Map<int> k = new Map<int>(); k.set(int_to_str({}), 1); Map<int>? o = k; if (let q = o) { println(join(q.keys(), ",")); }'),
+    'a map, filled by a closure': ('',
+        'Map<int> k = new Map<int>(); fn(int) -> void f = |int x| { k.set(int_to_str(x), 1); }; f({}); println(join(k.keys(), ","));'),
+    'a map in a generic struct': ('struct Pair<T> { T a; T b; }',
+        'Map<int> k = new Map<int>(); Pair<Map<int>> p = new Pair<Map<int>>{a: k, b: new Map<int>()}; k.set(int_to_str({}), 1); println(join(p.a.keys(), ","));'),
+}
+# way to look something up -> the same: {} is the place or the key, and what is found there is printed
+LOOKUPS = {
+    'a value in a map, by its key': ('',
+        'Map<string> t = new Map<string>(); for (int i = 0; i < 10; i += 1) { t.set(int_to_str(i), int_to_str(i)); } if (let s = t.get(int_to_str({}))) { println(s); }'),
+    'an element of a list': ('',
+        'List<int> t = new List<int>(); for (int i = 0; i < 256; i += 1) { t.push(i); } println(int_to_str(t[{}]));'),
+    'an element of a list that also holds a number from input': ('',
+        'List<int> t = new List<int>(); for (int i = 0; i < 256; i += 1) { t.push(i); } t.push(n); println(int_to_str(t[{}]));'),
+    'an element taken out of a list': ('',
+        'List<int> t = new List<int>(); for (int i = 0; i < 256; i += 1) { t.push(i); } t.push(n); println(int_to_str(t.remove_at({})));'),
+    'a part of a text': ('',
+        'string t = "0123456789"; println(t.slice(0, {}));'),
+    'a part of a text that input is joined to': ('',
+        'string t = int_to_str(n) + "0123456789"; println(t.slice(0, {}));'),
+    'a part of bytes': ('',
+        'Bytes t = bytes_of_text(line + taint("0123456789")); if (let q = text_of_bytes(t.slice(0, {}))) { println(escape_log(q)); }'),
+    'where one element of a list was written': ('',
+        'List<string> t = new List<string>(); for (int i = 0; i < 10; i += 1) { t.push("."); } t[{}] = "x"; println(join(t, ""));'),
+    'where one element of a list in a struct was written': ('struct Row { List<int> of; }',
+        'Row r = new Row{of: new List<int>()}; for (int i = 0; i < 10; i += 1) { r.of.push(0); } r.of[{}] = 1; println(int_to_str(r.of[0]));'),
+    'where one element was put into a list': ('',
+        'List<string> t = new List<string>(); for (int i = 0; i < 10; i += 1) { t.push("."); } t.insert({}, "x"); println(join(t, ""));'),
+    'what is left of a list without one element': ('',
+        'List<string> t = new List<string>(); for (int i = 0; i < 10; i += 1) { t.push(int_to_str(i)); } string _r = t.remove_at({}); println(join(t, ""));'),
+    'what is left of a map without one key': ('',
+        'Map<int> t = new Map<int>(); for (int i = 0; i < 10; i += 1) { t.set(int_to_str(i), i); } t.remove(int_to_str({})); println(join(t.keys(), ""));'),
+    'a field of a record in a map': ('struct Row { int of; }',
+        'Map<Row> t = new Map<Row>(); for (int i = 0; i < 10; i += 1) { t.set(int_to_str(i), new Row{of: i}); } if (let r = t.get(int_to_str({}))) { println(int_to_str(r.of)); }'),
+    'an element of a list in a list': ('',
+        'List<List<int>> t = new List<List<int>>(); for (int i = 0; i < 10; i += 1) { List<int> r = new List<int>(); r.push(i); t.push(r); } List<int> q = t[{}]; println(int_to_str(q[0]));'),
+}
 SHARING = """%s
 int main() {
     if (let line = read_line(16)) { if (let n = validate_int(line)) {
@@ -160,6 +219,8 @@ QUEUE = KEEPING % ("if (let q = coll_queue_new<int>(9)) { match (q.push(%s)) { c
                    "if (let x = q.pop()) { println(int_to_str(x)); } }")
 SET = KEEPING % ("if (let q = coll_set_new<int>(9)) { match (q.add(%s)) { case Added { } case Present { } case Full { println(\"full\"); } } "
                  "List<int> xs = q.items(); println(int_to_str(xs[0])); }")
+FINDING = KEEPING % ("List<int> xs = new List<int>(); for (int i = 0; i < 256; i += 1) { xs.push(i); } "
+                     "println(int_to_str(coll_lower_bound<int>(xs, %s)));")
 SORTED = KEEPING % ("List<int> xs = new List<int>(); xs.push(%s); xs.push(3); coll_sort<int>(xs); "
                     "if (let once = coll_dedup_sorted<int>(xs)) { println(int_to_str(once[0])); }")
 # what -> the library's files, the program, its statements, the refusal expected or ""
@@ -246,6 +307,12 @@ LIBRARIES = {
     "a digest, read as base64": (SHACKLE, PROGRAM, "if (let t = b64url_decode(taint(hash(int_to_str(v))), 12, 20)) { println(escape_log(t)); }", DERIVED),
     "why the network failed": (NETWORK, PROGRAM, "if (let peer = host_arg_address(0)) { if (let may = host_udp(peer, 1024, 1, \"loopback\")) { "
                                                  "println(net_error_name(net_status(udp_open(may)))); } }", ""),
+    "a computed digit, looked for in the ten digits": (ENCODING, PROGRAM, 'println(escape_log(to_text(text_find(taint("0123456789"), taint(int_to_str(v * 7 % 10)), 0))));', DERIVED),
+    "a digit from input, looked for, and multiplied": (ENCODING, PROGRAM, 'println(escape_log(to_text(text_find(taint("0123456789"), line, 0) * 7)));', DERIVED),
+    "where a comma stands in input, and the text after it": (ENCODING, PROGRAM, 'Tainted int n = text_find(line, taint(","), 0); println(escape_log(text_part(line, n + 1, line.len())));', ""),
+    "a part of input and the digits, at a computed place": (ENCODING, PROGRAM, 'int d = v * 7 % 10; println(escape_log(text_part(line + taint("0123456789"), d, d + 1)));', DERIVED),
+    "a number typed, looked for in a sorted list": (COLLECTIONS, FINDING, "v", ""),
+    "a sum, looked for in a sorted list": (COLLECTIONS, FINDING, "v * 7", DERIVED),
     "typed text, drawn": (SHROUD, DRAWING, "draw_text(cv, f, fx(12), int_to_str(v), fx(2), fx(20), 0xFF000000); put(d, pm);", ""),
     "a place that input gave, drawn at": (SHROUD, DRAWING, "cv.fill_rect(rect_px(v, 0, 5, 5), solid(0xFF000000)); put(d, pm);", ""),
     "a digest, drawn": (SHROUD, DRAWING, "draw_text(cv, f, fx(12), hash(int_to_str(v)), fx(2), fx(20), 0xFF000000); put(d, pm);", DERIVED),
@@ -281,6 +348,12 @@ def main():
     for name, (declared, body) in SHARED.items():
         jobs.append(("a list " + name + ", what input gave", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), ""))
         jobs.append(("a list " + name + ", what is computed from it", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7")), DERIVED))
+    for name, (declared, body) in KEYS.items():
+        jobs.append((name + ", its key from input", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), ""))
+        jobs.append((name + ", its key computed", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7")), DERIVED))
+    for name, (declared, body) in LOOKUPS.items():
+        jobs.append((name + ", at a place from input", [compiler, "check"], SHARING % (declared, body.replace("{}", "n")), ""))
+        jobs.append((name + ", at a computed place", [compiler, "check"], SHARING % (declared, body.replace("{}", "n * 7 % 10")), DERIVED))
     # The library is known by its content: the same module, changed in one word, does a program's own sums.
     with open(os.path.join(root, COUNT[0]), encoding="utf-8") as f:
         changed = f.read().replace("a.n + b.n", "a.n * b.n")
@@ -314,7 +387,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list to have two names" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED)))
+    print("what is computed from input is refused at each of %d ways out, and what input gave is not; no other program has the exemption of the compiler's tools; %d uses of the drawing library and the counting type; %d ways for a list and %d for a map to have two names; %d ways to look something up" % (len(SINKS), len(LIBRARIES) + 1, len(SHARED), len(KEYS), len(LOOKUPS)))
     return 0
 
 
