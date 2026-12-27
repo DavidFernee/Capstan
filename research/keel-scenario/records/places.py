@@ -30,7 +30,8 @@ FLOORS = {
 }
 # rows that no fire record gives
 OTHER = {
-    "shop": ["fuel,MJ/m2,300,600,1000,published,EN 1991-1-2 shopping centre: four in five under 730 which makes the mean about 600; the ends are guesses"],
+    "shop": ["fuel,MJ/m2,300,600,1000,published,EN 1991-1-2 shopping centre: four in five under 730 which makes the mean about 600; the ends are guesses",
+             "cell,m2,3,28,1700,published,168 shops in Canada were 3 to 1707 m2 and 102 on average (Zalok and Hadjisophocleous 2008); these give half under 50 as a spread like theirs does"],
     "office": ["fuel,MJ/m2,200,420,800,published,EN 1991-1-2 office: four in five under 511 which makes the mean about 420; the ends are guesses"],
     "eating": ["fuel,MJ/m2,150,350,700,guess,between a hotel's 310 and an office's 420 in EN 1991-1-2"],
     "factory": [], "warehouse": ["cell,m2,15,150,4900,guess,much of a warehouse is one hall"],

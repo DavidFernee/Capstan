@@ -9,11 +9,12 @@
 // growing, more trucks are asked for. When the flames are out the burnt floor is damped down, and a run ends when that is done. The jets are shared evenly among the trucks at work, so the electric truck's pump does its share.
 export const int LASTS=28800;                     // a run is given up after eight hours
 export const int NOTHING=0;export const int TANKS_DRY=1;export const int BATTERY_LOW=2;export const int DIESEL_OUT=3;
-export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out;int kept;int scene; }
+export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out;int kept;int scene;int tried; }
 // area m2 burnt; water L; flow: L/min, the average while jets were at work until the fire was held; hold: s from first water until what burns is a tenth of the most that burnt since then, out: until the burnt floor is damped down too, -1 if never; dry: s from first water to
 // the tanks running empty with too little coming in, short_: how many seconds that went on; generator, diesel: s from the first truck's arrival to its battery being low and its diesel gone; first: which of these ran out first; seconds: how many were stepped.
 // at_found, at_arrival: m2 burnt by then; stopped, flames_out: s from first water until the fire last grew, and until nothing flames, -1 if never.
 // kept: 1 if it never left the first thing alight, 2 if it never left the first room, 3 if it did.
+// tried: 1 if crews first went in with a hose reel, 2 if they then needed more. In London 87 first tries had to be followed by a stronger one, beside 281 fires whose putting out is described.
 // The electric truck's pump, watts: standing load, and the work done on the water, by the share of it that Berlin's rating leaves. Hydrants help by their own pressure.
 export int pump_watts(Drawn d,int flow,int from_pressure){int work=flow*m_most_(d.of(PUMP_PRESSURE)-from_pressure,150)/60;int rated=2000*1000/60;return d.of(IDLE)+work*(d.of(RATED_POWER)-d.of(IDLE))/rated;}
 export const int LOW_CHARGE=200;                  // thousandths of the battery left when the generator starts, as Berlin's does
@@ -26,16 +27,18 @@ export Outcome callout(Drawn d,Bank k){
     Premises h=premises(d,k);int found=d.of(FOUND);int jet=jet_gives(d);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
     for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives;
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
-    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0,scene:0};int grew=0;int before=0;
+    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0,scene:0,tried:0};int grew=0;int before=0;
     int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int damped=0;int went_in=-1;int finds=0;     // crews go in at went_in, and see what burns at `finds`: at once if it is still the first thing alight
     
     for(int t=0;t<LASTS;t+=STEP){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
-        int ready=0;int jets=0;if(here>0&&went_in<0&&t>=comes[0]+d.of(SET_UP)){went_in=t;if(q_to(h.burnt(),1)>d.of(ITEM)){finds=t+d.of(SEEK);}}
+        int ready=0;int jets=0;if(here>0&&went_in<0&&t>=comes[0]+d.of(SET_UP)){went_in=t;if(q_to(h.burnt(),1)>d.of(ITEM)){finds=t+d.of(SEEK);}if(q_to(h.burnt(),1)<=d.of(REEL_FOR)){o.tried=1;}}
         for(int i=0;i<here;i+=1){int since=t-comes[i]-d.of(SET_UP);if(since>=0&&t>=finds){ready+=1;jets+=m_least_(1+since/m_most_(d.of(NEXT_JET),1),d.of(JETS));}}
         // no more jets than the fire, and the burnt floor not yet damped down, seem to need
         jets=m_least_(jets,1+(q_to(q_max(h.burning(),h.burnt()),1)-damped/m_most_(d.of(DAMP),1))/m_most_(d.of(COVERS),1));
-        int want=jets*jet;int comes_in=0;if(here>0&&t>=arrives+d.of(HYDRANT_AFTER)){comes_in=m_least_(m_least_(d.of(HYDRANTS),here)*d.of(HYDRANT_FLOW),d.of(MAIN_FLOW));}bool on_main=comes_in>0;if(d.of(OPEN_FLOW)>0&&here>0&&t>=arrives+d.of(OPEN_AFTER)){comes_in+=d.of(OPEN_FLOW);}
+        // a small fire is first gone at with one hose reel; if it still burns when a second hose could be ready, with hoses
+        if(o.tried==1&&began>=0&&t>=began+d.of(NEXT_JET)&&h.burning()>=Q_ONE/20){o.tried=2;}
+        int want=jets*jet;if(o.tried==1&&jets>0){want=d.of(REEL);}int comes_in=0;if(here>0&&t>=arrives+d.of(HYDRANT_AFTER)){comes_in=m_least_(m_least_(d.of(HYDRANTS),here)*d.of(HYDRANT_FLOW),d.of(MAIN_FLOW));}bool on_main=comes_in>0;if(d.of(OPEN_FLOW)>0&&here>0&&t>=arrives+d.of(OPEN_AFTER)){comes_in+=d.of(OPEN_FLOW);}
         // litres a minute into litres this step, with nothing lost in the rounding
         int flow=m_least_(want,comes_in);if(want>flow&&tank>0){int more=m_least_(want-flow,tank*60/STEP);flow+=more;owed+=more*STEP;int took=owed/60;owed-=took*60;tank=m_most_(tank-took,0);}
         if(want>flow&&want>0){o.short_+=STEP;if(o.dry<0){o.dry=t-m_most_(began,0);if(began<0){o.dry=0;}if(o.first==NOTHING){o.first=TANKS_DRY;}}}
