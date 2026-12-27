@@ -4,7 +4,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); 
 import numpy as np, meshoptimizer as mo, forms as F, pack as P
 from boxed import boxed, two, octa, coloured, looked
 SKIN, EYE, HAIR, NAIL, JERSEY, HOSE, SLIPPER = 1, 2, 3, 18, 70, 71, 72; KIND = {SKIN: 1, EYE: 2, HAIR: 3, HOSE: 4, JERSEY: 5}
-EYES = F.ALL; B = EYES + 2; HEAD = 9; LIDS = 90; STRANDS = 5000; THINGS = 92; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
+EYES = F.ALL; B = EYES + 2; HEAD = 9; LIDS = 110; STRANDS = 5000; THINGS = 112; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
 def shut_to(p, by, about, eye, s):
     """The face with the lids so far shut, 1 for all the way: a lid goes round the eye and not through it (keel-swan's lib/acting)."""
     q = p + by * s; k = about > 0
