@@ -33,9 +33,13 @@ export void draw_clock(Screen s) {
 // ---- carry on -------------------------------------------------------------------------
 
 export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 846); }
-export int carry_h(Desk d) { if (d.narrow()) { return 258; } return 132; }
+export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132; }
 
-void carry_card(Screen s, int n, int item, string name, string line, int x, int y, int w, int h) {
+// The next card, unless it has been put away; those left close up. Returns how many are drawn.
+int carry_card(Screen s, int at, int n, int item, string name, string line) {
+    Desk d = s.d; if (d.put_by[n]) { return at; }
+    int w = (carry_w(d) - 28) / 3; int h = 132; int x = at * (w + 14); int y = 0;
+    if (d.narrow()) { w = carry_w(d); h = 78; x = 0; y = at * 88; }
     s.p.rounded(x, y, w, h, 10, 0xF2F5F7F3);
     int side = h - 20;
     s.likeness(item, x + 10, y + 10, side, side);
@@ -49,20 +53,24 @@ void carry_card(Screen s, int n, int item, string name, string line, int x, int 
         s.p.prose(line, tx, e + 3, room, 18, SANS, 130, GREY);
     }
     s.spot(x, y, w, h, ACT_CARRY, n, $"Carry on: {name}. {line}", false);
+    // The x is only there to be pressed while it can be seen. A phone has no pointer to wait for.
+    if (d.over == n || d.over == CARDS || d.narrow()) {
+        s.p.disc((x + 19) * 10, (y + 19) * 10, 125, WHITE); s.p.disc((x + 19) * 10, (y + 19) * 10, 110, INK_DARK);
+        icon(s.p, ICON_CLOSE, x + 9, y + 9, 20, WHITE, LANTERN);
+        s.spot(x + 4, y + 4, 30, 30, ACT_PUT_BY, n, $"Put away: {name}. It stays in My things", false);
+    }
+    return at + 1;
 }
 
 export void draw_carry(Screen s) {
     Desk d = s.d;
     int w = carry_w(d); int h = carry_h(d);
     s.start(w, h);
-    int cw = (w - 28) / 3; int ch = 132;
-    int step_x = cw + 14; int step_y = 0;
-    if (d.narrow()) { cw = w; ch = 78; step_x = 0; step_y = 88; }
     string who = "Drafting has lost it";
     if (d.holds(AT_DRAFTING, 0)) { who = "You were moving the sink, in Drafting"; }
-    carry_card(s, 0, 0, "Kitchen plan", who, 0, 0, cw, ch);
-    carry_card(s, 1, 18, "To Sam, about the sink", "Not finished, in Letters", step_x, step_y, cw, ch);
-    carry_card(s, 2, 28, "Evening on the bay", "Taken today", 2 * step_x, 2 * step_y, cw, ch);
+    int at = carry_card(s, 0, 0, 0, "Kitchen plan", who);
+    at = carry_card(s, at, 1, 18, "To Sam, about the sink", "Not finished, in Letters");
+    at = carry_card(s, at, 2, 28, "Evening on the bay", "Taken today");
 }
 
 // ---- the shelf ------------------------------------------------------------------------
@@ -77,28 +85,28 @@ export void draw_shelf(Screen s) {
     if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = PROGRAMS; }
     else { s.p.rounded(0, 0, w, SHELF_H - 10, 14, 0xF00A1E28); s.p.outline(0, 0, w, SHELF_H - 10, 14, 8, 0xFF2F505C); }
     int cell = (w - 20) / n;
-    int top = 10; int size = 46;
-    if (d.narrow()) { top = 19; size = 38; }
+    int top = 8; int size = 52;
+    if (d.narrow()) { top = 18; size = 44; }
     for (int i = 0; i < PROGRAMS; i += 1) {
         int mid = 10 + cell * i + cell / 2;
         Win v = d.wins[i];
         bool front = d.front() == i;
-        if (front) { s.p.rounded(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, 9, 0xFF1D3D49); }
+        if (front) { s.p.rounded(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, 9, 0xFF1D3D49); }
         s.mark(i, mid - size / 2, top, size);
         string name = program_name(i);
         if (d.narrow() && i == AT_PHOTOS) { name = "Photos"; }
         s.p.say(name, mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
-        if (v.up) { s.p.rounded(mid - 8, top - 6, 16, 3, 1, LANTERN); }
+        if (v.up) { s.p.rounded(mid - 9, top + size + 22, 18, 3, 1, LANTERN); }
         string said = name;
         if (v.up) { said = $"{name}, running"; }
-        s.spot(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, ACT_OPEN, i, said, front);
+        s.spot(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_OPEN, i, said, front);
     }
     if (!d.narrow()) {
         int mid = 10 + cell * PROGRAMS + cell / 2;
         s.p.area(10 + cell * PROGRAMS, 18, 1, 52, 0xFF2F505C);
-        if (s.emblems.len() > 0) { s.emblem(EMBLEM_FIND, mid - size / 2, top, size); } else { icon(s.p, ICON_FIND, mid - size / 2, top, size, PALE, LANTERN); }
+        badge(s.p, "Find", mid - size / 2, top, size);
         s.p.say("Find", mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
-        s.spot(mid - cell / 2 + 4, top - 8, cell - 8, size + 34, ACT_FOUND, 0, "Find something", false);
+        s.spot(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_FOUND, 0, "Find something", false);
     }
 }
 

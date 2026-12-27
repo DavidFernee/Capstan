@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const DOTS=2,WEB=5,WEBBOX=6,WEBGO=80,WEBFILE=87,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7;
+const DOTS=2,WEB=5,WEBBOX=6,WEBGO=80,WEBFILE=87,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,CARD=23,PUT_BY=42,OVER=43;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 const code=await WebAssembly.compile(raw('wasm'));
 const fresh=async()=>{const i=await WebAssembly.instantiate(code,{});if(i.exports._initialize)i.exports._initialize();i.exports.begin();return i.exports};
@@ -41,19 +41,20 @@ const next=()=>{const n=now;if(!n||!n.ready||n.busy)return;const calm=m.calm(),s
 const paper=async()=>{const k=m.scene(),d=Math.min(2,Math.max(1,Math.ceil(devicePixelRatio*scale-.01))),key=[k,W,H,d,k===OWN?mine&&mine.tag+':'+moves():0].join();if(key===shown){if(now&&!now.wake)next();return}
  shown=key;const mark=++turn,c=picture.getContext('2d');picture.width=W*d;picture.height=H*d;
  if(k===OWN){ends();cover(c,mine.img,W*d,H*d);const box=document.createElement('div');box.className='scene on';if(mine.moving&&moves()){const v=mine.moving;box.append(v);alive.append(box);now={box};if(v.play)v.play().catch(()=>{})}document.documentElement.dataset.picture=k;return}
- const old=now;now=null;if(old){clearTimeout(old.wake);old.hand?.end()}
+ // `old` is let go of once it is off the screen: each background would otherwise keep every one before it.
+ let old=now;now=null;if(old){clearTimeout(old.wake);old.hand?.end()}
  if(!old){const i=await createImageBitmap(blob('print'+k,'image/webp'));if(mark!==turn)return;cover(c,i,W*d,H*d)}
- const plates=await Promise.all([0,1,2,3].map(n=>dotsOf('plate'+k+n)));if(mark!==turn){old?.box.remove();return}
+ let plates=await Promise.all([0,1,2,3,4,5,6,7].filter(n=>PARTS['plate'+k+n]).map(n=>dotsOf('plate'+k+n)));if(mark!==turn){old?.box.remove();return}
  const box=document.createElement('div');box.className='scene';const n={box,on:{},at:0};
  const put=(name,x,y,w,h,z)=>{const e=document.createElement('canvas');e.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}`;box.append(e);n.on[name]=e;return e};
  const show=(e,p,whole)=>{if(whole&&(e.width!==p.w||e.height!==p.h)){e.width=p.w;e.height=p.h}e.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.b),p.w,p.h),p.x||0,p.y||0)};
  n.hand=await hand(o=>{if(now!==n)return;if(o.bad){console.log('The background stopped: '+o.bad);shown='bad';ends();return}
   if(o.ready){n.ready=true;put('back',0,0,W,o.hz,0);if(o.shore)show(put('shore',0,0,W,o.hz,1),o.shore,true);put('water',0,o.hz,W,H-o.hz,2);o.boxes.forEach((b,i)=>put(i,b[1],b[2],b[3],b[4],3+i));next();return}
   for(const[name,p]of o.parts)show(n.on[name],p,p.x===undefined);n.busy=false;n.ms=o.ms;n.count=(n.count||0)+1;
-  if(!box.classList.contains('on')){box.classList.add('on');document.documentElement.dataset.picture=k;setTimeout(()=>old?.box.remove(),500)}
+  if(!box.classList.contains('on')){box.classList.add('on');document.documentElement.dataset.picture=k;const gone=old;old=null;setTimeout(()=>gone?.box.remove(),500)}
   if(moves()){const gone=performance.now()-n.began;n.wake=setTimeout(()=>{n.wake=0;next()},Math.max(80,gone*2)-gone)}else{n.wake=0;next()}});
  if(mark!==turn){n.hand.end();old?.box.remove();return}
- now=n;alive.append(box);n.hand.tell({open:true,code,list:raw('list'+k),plates,w:W,h:H,d},n.hand.alone?plates.map(p=>p.b):[])};
+ now=n;alive.append(box);n.hand.tell({open:true,code,list:raw('list'+k),plates,w:W,h:H,d},n.hand.alone?plates.map(p=>p.b):[]);plates=null};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)next();const v=mine?.moving;if(v?.pause&&now&&m.scene()===OWN)document.hidden?v.pause():v.play().catch(()=>{})});
 const take=(img,moving)=>{const t=document.createElement('canvas');t.width=800;t.height=500;const c=t.getContext('2d');c.fillStyle='#10303c';c.fillRect(0,0,800,500);cover(c,img,800,500);bytes().set(c.getImageData(0,0,800,500).data,m.own_room());m.own();mine={img,moving,tag:(mine?mine.tag:0)+1}};
 // A person's own animation: the browser reads it, with no sound, and shows it. Nothing in it can run.
@@ -82,6 +83,7 @@ const paint=L=>{const o=m.draw(L.id),v=ints(),b=o>>2,p=v[b],w=L.w*DOTS,h=L.h*DOT
   if(!el){el=act===FOUND&&n>0?field(L,n,label):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
    // A right press, or a long one, brings the menu up with that thing or program already on the line.
    if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
+  if(act===CARD||act===PUT_BY)el.dataset.card=n;
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
  for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
@@ -135,7 +137,13 @@ const web=()=>{const L=live.get(WEB),o=m.web()>>2,v=ints().slice(o,o+20),address
 $('page').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>8e6){shout('Please choose a page under 8 MB');return}files.set(f.name.slice(0,100),new Uint8Array(await f.arrayBuffer()));m.web_file(write(m,f.name.slice(0,100)));see()};
 addEventListener('keydown',e=>{if(e.target.box||m.sheet()>0||!live.has(WEB)||!e.target.closest?.('.layer')||e.target.closest('.layer')!==live.get(WEB).box)return;const h=live.get(WEB).h-200,by={ArrowDown:60,ArrowUp:-60,PageDown:h,PageUp:-h,Home:-1e6,End:1e6}[e.key];if(by){e.preventDefault();m.roll(WEB,0,by);soon()}});
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
-let due=false;const soon=()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;see()})}};
+let due=false;
+// A card on the home screen shows its x while the mouse or the keyboard is on it; where nothing points, always.
+const over=n=>{m.press(OVER,n);soon()},card=e=>{const el=e.target?.closest?.('button[data-card]');return el?+el.dataset.card:-1};
+stage.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&hovers.matches)over(card(e))});stage.addEventListener('pointerleave',()=>{if(hovers.matches)over(-1)});
+stage.addEventListener('focusin',e=>{if(hovers.matches&&e.target.matches(':focus-visible'))over(card(e))});
+const pointing=()=>over(hovers.matches?-1:3);hovers.addEventListener('change',pointing);
+const soon=()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;see()})}};
 // Escape closes what the system has raised; with nothing raised it opens the menu. Arrows go to the nearest thing that way.
 addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();m.sheet()>0?did(17,0):did(MENU,0);return}
  const L=m.sheet()>0&&live.get(SHEET),at=document.activeElement,way={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];if(!L||!way||!L.box.contains(at)||(at.box&&(way[0]||at.box!==LINE)))return;
@@ -146,12 +154,11 @@ let settle=0;addEventListener('resize',()=>{clearTimeout(settle);settle=setTimeo
 let last=new Date().getMinutes();setInterval(()=>{const n=new Date().getMinutes();if(n!==last){last=n;clock();see()}},1000);
 // The picture chosen last time, on this computer only.
 const was=keep.get('picture'),own=keep.get('own'),still=keep.get('moving');const set=(a,n)=>{m.press(19,0);m.press(a,n);m.press(17,0)};
-for(let k=0;k<4;k++){const i=await createImageBitmap(blob('print'+k,'image/webp')),t=document.createElement('canvas');t.width=800;t.height=500;const c=t.getContext('2d');c.drawImage(i,0,0,800,500);bytes().set(c.getImageData(0,0,800,500).data,m.own_room());m.print_in(k)}
+for(const[k,n]of[0,1,2,3,6].entries()){const i=await createImageBitmap(blob('print'+n,'image/webp')),t=document.createElement('canvas');t.width=800;t.height=500;const c=t.getContext('2d');c.drawImage(i,0,0,800,500);bytes().set(c.getImageData(0,0,800,500).data,m.own_room());m.print_in(k)}
 for(let k=0;k<3;k++){const p=await dotsOf('photo'+k);bytes().set(new Uint8Array(p.b),m.own_room());m.photo_in()}
-{const p=await dotsOf('emblems');bytes().set(new Uint8Array(p.b),m.own_room());m.emblems_in()}
 if(still==='0'||(still===null&&calmly.matches))set(MOVING,0);
 if(own)try{const i=new Image;i.src=own;await i.decode();take(i);set(PICTURE,was===null?0:+was)}catch{}
-else if(was!==null&&+was<OWN)set(PICTURE,+was);
+else if(was!==null&&+was!==OWN)set(PICTURE,+was);
 else if(was==OWN){const f=await store(false);if(f)try{await film(f);set(PICTURE,OWN)}catch{set(PICTURE,0)}}
-see();$('wait').hidden=true;window.pilot={m,see,live,did,scene:()=>now};
+pointing();see();$('wait').hidden=true;window.pilot={m,see,live,did,scene:()=>now};
 })().catch(e=>{const w=document.getElementById('wait');w.hidden=false;w.textContent='The pilot stopped: '+e.message});

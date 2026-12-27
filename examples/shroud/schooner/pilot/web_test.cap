@@ -1,0 +1,54 @@
+// The browser's rules: with the switch on, as it starts, nothing off the list is shown by any way
+// in; and with it off, still nothing without encryption.   sh web_test.sh
+
+int wrong(bool right, string what) { if (right) { return 0; } println($"WRONG: {what}"); return 1; }
+int seen(Desk d) { return web_sees(d.web, d.web.now()); }
+bool locked(Desk d) {
+    // Every address held anywhere, in any tab, shown or not.
+    for (int t = 0; t < d.web.tabs.len(); t += 1) { List<Visit> p = d.web.tabs[t].past; for (int i = 0; i < p.len(); i += 1) {
+        if (let a = p[i].to) { if (!same_word(first(address_words(a), 8), "https://")) { return false; } if (p[i].words.len() < 8) { return false; } if (!same_word(first(utf8_decode(tainted_bytes(p[i].words)), 8), "https://")) { return false; } }
+    } }
+    return true;
+}
+List<Tainted int> first(List<Tainted int> l, int n) { List<Tainted int> o = new List<Tainted int>(); for (int i = 0; i < n && i < l.len(); i += 1) { o.push(l[i]); } return o; }
+void go(Desk d, string s) { web_go(d, taint(s), false); }
+void link(Desk d, string s) { web_go(d, taint(s), true); }
+
+int main() {
+    int bad = 0; Desk d = new_desk(1280, 800); Web w = d.web;
+    bad += wrong(w.only, "it starts with trusted sites only");
+    go(d, "https://www.vic.gov.au/"); bad += wrong(seen(d) == SEES_PAGE, "a government opens");
+    link(d, "https://harbour-bank.example/"); bad += wrong(seen(d) == SEES_UNLISTED, "a link off the list doesn't");
+    link(d, "https://www.vic.gov.au/x"); bad += wrong(w.tabs[0].past.len() == 3, "and a page that isn't showing has no links");
+    go(d, "service.gov.au.evil.example"); bad += wrong(seen(d) == SEES_UNLISTED, "typed, dressed up as a government");
+    go(d, "someone.github.io/Capstan"); bad += wrong(seen(d) == SEES_UNLISTED, "a stranger's page beside ours");
+    go(d, "x.davidfernee.github.io"); bad += wrong(seen(d) == SEES_UNLISTED, "ours is one name, and nothing below it");
+    go(d, "tides.example/bay"); bad += wrong(seen(d) == SEES_PAGE, "the pilot's own pages open");
+    web_own(d, taint("kept.html")); bad += wrong(seen(d) == SEES_PAGE, "and a file of the person's");
+    link(d, "https://harbour-bank.example/"); bad += wrong(seen(d) == SEES_UNLISTED, "but a link in it is a link");
+    // The switch is on the system's sheet and nowhere else.
+    web_act(d, ACT_WEB_ONLY, 0); bad += wrong(w.only, "no switch without its sheet");
+    web_act(d, ACT_WEB_ASKED, 0); web_act(d, ACT_WEB_ONLY, 0); bad += wrong(w.only, "nor under another");
+    web_act(d, ACT_WEB_LIST, 0); bad += wrong(d.sheet == SHEET_LIST && w.only, "looking changes nothing");
+    web_act(d, ACT_WEB_GROUP, 99); web_act(d, ACT_WEB_GROUP, -1); web_act(d, ACT_WEB_MORE, -1); bad += wrong(w.group == 0 && w.page == 0, "numbers that stand for nothing");
+    web_act(d, ACT_WEB_ONLY, 0); d.lower_sheet(); bad += wrong(!w.only && seen(d) == SEES_PAGE, "off, and the page that was held back opens");
+    // Off: still encrypted, and still none of the tricks.
+    go(d, "http://harbour-bank.example/a"); bad += wrong(seen(d) == SEES_PAGE && locked(d), "http is made https");
+    link(d, "http://other.example/"); link(d, "//third.example/x"); go(d, "HTTP://fourth.example"); bad += wrong(locked(d), "from a page too");
+    go(d, "http://harbour-bank.example:80/"); bad += wrong(seen(d) == SEES_REFUSED, "the unencrypted door, by its number");
+    go(d, "ftp://harbour-bank.example/"); bad += wrong(seen(d) == SEES_REFUSED, "ftp"); go(d, "ws://harbour-bank.example/"); bad += wrong(seen(d) == SEES_REFUSED, "ws");
+    // On again: whatever is open and off the list is put away, in every tab, back and forward too.
+    go(d, "https://harbour-bank.example/a"); int at = d.web.now().seq;
+    web_told(d, at, SEES_PAGE, new Report{here: true, title: taint("Bank"), deep: 9000, n: new List<Tainted int>(REPORTS, 0)});
+    web_act(d, ACT_WEB_NEW, 0); web_act(d, ACT_WEB_LIST, 0); web_act(d, ACT_WEB_ONLY, 1); d.lower_sheet();
+    int n = 0;
+    for (int t = 0; t < w.tabs.len(); t += 1) { web_act(d, ACT_WEB_TAB, t);
+        for (int k = 0; k < 70; k += 1) { web_act(d, ACT_WEB_BACK, 0); }
+        for (int k = 0; k < 70; k += 1) { Visit v = w.now(); if (!v.trusted) { n += 1; int s = seen(d); bad += wrong(s == SEES_UNLISTED || s == SEES_REFUSED, "an open page off the list is put away"); } web_act(d, ACT_WEB_ON, 0); }
+    }
+    bad += wrong(n > 5, "the walk back met some"); bad += wrong(locked(d), "nothing without encryption, at the end");
+    web_told(d, at, SEES_PAGE, new Report{here: true, title: taint("Bank"), deep: 9000, n: new List<Tainted int>(REPORTS, 0)});
+    for (int t = 0; t < w.tabs.len(); t += 1) { web_act(d, ACT_WEB_TAB, t); if (!w.now().trusted) { bad += wrong(seen(d) == SEES_UNLISTED || seen(d) == SEES_REFUSED, "nor when its program answers late"); web_roll(d, 50); bad += wrong(w.now().scroll == 0, "nor does it scroll"); } }
+    if (bad == 0) { println("The browser keeps to its list and to encryption."); }
+    return int_min(bad, 1);
+}

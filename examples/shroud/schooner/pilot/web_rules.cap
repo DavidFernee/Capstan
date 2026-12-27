@@ -16,7 +16,13 @@ export const int ACT_WEB_FILE = 87;         // a page saved on this computer, wh
 export const int ACT_WEB_LINK = 88;         // a link on a page: whoever shows the screen asks the site what it says
 export const int ACT_WEB_ASKED = 89;        // what can this site do?
 
+export const int ACT_WEB_LIST = 90;         // the trusted sites, and the switch that keeps to them
+export const int ACT_WEB_ONLY = 91;         // 1: trusted sites only; 0: any site
+export const int ACT_WEB_GROUP = 92;        // show that group of them
+export const int ACT_WEB_MORE = 93;         // and that page of it
+
 export const int SHEET_SITE = 10;
+export const int SHEET_LIST = 11;
 export const int WEB_BOX = 6;               // the address box, for type() and words_in()
 
 export const int SEES_START = 0;
@@ -24,6 +30,7 @@ export const int SEES_PAGE = 1;
 export const int SEES_REFUSED = 2;
 export const int SEES_NOTHING = 3;          // an address that is fine, but there is no network
 export const int SEES_STOPPED = 4;          // the site's own program came to a stop
+export const int SEES_UNLISTED = 5;         // an address that is fine, but not one of the trusted sites
 
 const int MOST_TABS = 6;
 const int MOST_VISITS = 60;
@@ -50,6 +57,7 @@ export struct Visit {
     int seq;                                // no two visits have the same
     Tainted words;                          // the address, whole; or a file's name
     Address? to;                            // none for a file
+    bool trusted;                           // on the list, or not a site at all
     int why;
     int scroll;
     Tainted part;                           // the #part still to be found, if any
@@ -65,16 +73,33 @@ export struct Web {
     int caret;
     int view_w;                             // the page's part of the window, found when it is drawn
     int view_h;
+    bool only;                              // trusted sites only, unless the person says otherwise
+    int group;                              // which part of the list the sheet shows
+    int page;
 
     Visit now() { Tab t = self.tabs[self.tab]; return t.past[t.at]; }
 }
 
 Visit new_visit(Web w, int sees, Tainted words, Address? to, int why) {
-    w.seq += 1;
-    return new Visit{sees: sees, seq: w.seq, words: words, to: to, why: why, scroll: 0, part: taint(""), report: new Report{here: false, title: taint(""), deep: 0, n: new List<Tainted int>(REPORTS, 0)}};
+    w.seq += 1; bool trusted = true;
+    if (let a = to) { trusted = web_trusted(a.host); }
+    return new Visit{sees: sees, seq: w.seq, words: words, to: to, trusted: trusted, why: why, scroll: 0, part: taint(""), report: new Report{here: false, title: taint(""), deep: 0, n: new List<Tainted int>(REPORTS, 0)}};
+}
+// The list that comes with Mainmast, and the pilot's own few pages, each by its whole name.
+export bool web_trusted(List<Tainted int> host) {
+    if (trusted_group(host) >= 0) { return true; }
+    List<Trusted> l = kept_sites();
+    for (int i = 0; i < l.len(); i += 1) { if (reaches(l[i], host)) { return true; } }
+    return false;
+}
+// What is really shown for a visit. It is asked each time and never kept, so that turning the switch
+// on covers every page already open, in every tab, and every one gone back to.
+export int web_sees(Web w, Visit v) {
+    if (w.only && !v.trusted && v.sees != SEES_REFUSED) { return SEES_UNLISTED; }
+    return v.sees;
 }
 export Web new_web() {
-    Web w = new Web{tabs: new List<Tab>(), tab: 0, seq: 0, typed: taint(""), caret: -1, view_w: 0, view_h: 0};
+    Web w = new Web{tabs: new List<Tab>(), tab: 0, seq: 0, typed: taint(""), caret: -1, view_w: 0, view_h: 0, only: true, group: 0, page: 0};
     add_tab(w);
     return w;
 }
@@ -102,7 +127,8 @@ Tainted plain_words(List<Tainted int> l) {
 export void web_go(Desk d, Tainted words, bool from_page) {
     Web w = d.web;
     Address? base = none;
-    if (from_page) { base = w.now().to; }
+    // Only a page that is showing has links to press.
+    if (from_page) { if (web_sees(w, w.now()) != SEES_PAGE) { return; } base = w.now().to; }
     List<Tainted int> l = utf8_decode(tainted_bytes(words));
     // A page the person picked has no address, but its own parts can still be gone to.
     if (from_page && l.len() > 0) { bool addressed = false; if (let b = base) { addressed = b.why == GO; } if (l[0] == '#' && !addressed) { w.now().part = plain_words(tail(l, 1)); d.wins[AT_WEB].dirty = true; return; } }
@@ -122,7 +148,7 @@ export void web_own(Desk d, Tainted name) {
 }
 
 export void web_act(Desk d, int what, int n) {
-    if (what < ACT_WEB_GO || what > ACT_WEB_ASKED) { return; }
+    if (what < ACT_WEB_GO || what > ACT_WEB_MORE) { return; }
     Web w = d.web; Tab t = w.tabs[w.tab];
     d.wins[AT_WEB].dirty = true;
     if (what == ACT_WEB_GO) { if (w.typed.len() > 0) { web_go(d, w.typed, false); } }
@@ -137,7 +163,13 @@ export void web_act(Desk d, int what, int n) {
         w.typed = w.now().words;
     }
     if (what == ACT_WEB_KEPT && n >= 0 && n < WEB_KEPT) { web_go(d, taint(kept_address(n)), false); }
-    if (what == ACT_WEB_ASKED && w.now().sees == SEES_PAGE) { d.raise_sheet(SHEET_SITE, 0); d.sheet_pick = 0; }
+    if (what == ACT_WEB_ASKED && web_sees(w, w.now()) == SEES_PAGE) { d.raise_sheet(SHEET_SITE, 0); d.sheet_pick = 0; }
+    if (what == ACT_WEB_LIST) { w.group = 0; w.page = 0; d.raise_sheet(SHEET_LIST, 0); d.sheet_pick = 0; }
+    // These are on the system's sheet, and are nothing without it.
+    if (d.sheet != SHEET_LIST) { return; }
+    if (what == ACT_WEB_ONLY) { w.only = n != 0; d.sheet_dirty = true; }
+    if (what == ACT_WEB_GROUP && n >= 0 && n < TRUST_GROUPS) { w.group = n; w.page = 0; d.sheet_dirty = true; }
+    if (what == ACT_WEB_MORE && n >= 0 && n < 99) { w.page = n; d.sheet_dirty = true; }
 }
 // The site says how far down that part is; it can move the page only within itself.
 export void web_part(Desk d, Tainted int y) {
@@ -146,7 +178,7 @@ export void web_part(Desk d, Tainted int y) {
 }
 export void web_roll(Desk d, int by) {
     Web w = d.web; Visit v = w.now();
-    if (v.sees != SEES_PAGE || !v.report.here) { return; }
+    if (web_sees(w, v) != SEES_PAGE || !v.report.here) { return; }
     int deep = 0; int step = 1 << 20;
     while (step > 0) { if (deep + step <= v.report.deep - w.view_h) { deep += step; } step = step >> 1; }
     v.scroll = clamp(v.scroll + by, 0, deep);
@@ -171,6 +203,12 @@ export string kept_address(int n) {
     if (n == 2) { return "https://davidfernee.github.io/Capstan/index.html"; }
     if (n == 3) { return "https://tricks.example/"; }
     return "https://rough.example/";
+}
+List<Trusted> kept_sites() {
+    List<Trusted> l = new List<Trusted>(); List<string> s = new List<string>();
+    s.push("tides.example"); s.push("courier.example"); s.push("davidfernee.github.io"); s.push("tricks.example"); s.push("rough.example");
+    for (int i = 0; i < s.len(); i += 1) { l.push(new Trusted{at: s[i], name: kept_name(i), reach: REACH_EXACT}); }
+    return l;
 }
 export string kept_name(int n) {
     if (n == 0) { return "Bay tides"; } if (n == 1) { return "The Bay Courier"; } if (n == 2) { return "Capstan’s own site"; } if (n == 3) { return "Tricks with addresses"; }

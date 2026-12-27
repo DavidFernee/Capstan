@@ -9,7 +9,7 @@ export const int WEB_ROLL = 12;             // the strip down the right that sho
 export int web_top() { return BAND + TABS_H + BAR_H; }
 
 export void draw_web(Screen s) {
-    Desk d = s.d; Win v = d.wins[AT_WEB]; Web w = d.web; Visit now = w.now();
+    Desk d = s.d; Win v = d.wins[AT_WEB]; Web w = d.web; Visit now = w.now(); int sees = web_sees(w, now);
     s.start(v.w, v.h);
     s.band(AT_WEB, "OFFICIAL");
     // Tabs.
@@ -20,7 +20,7 @@ export void draw_web(Screen s) {
         if (on) { s.p.rounded(x, BAND + 6, room - 6, TABS_H, 8, LINEN); }
         Visit k = w.tabs[i].past[w.tabs[i].at];
         int ink = GREY; if (on) { ink = NAVY; }
-        s.fit_typed(tab_words(k), x + 12, BAND + 27, room - 48, SANS_BOLD, 132, ink);
+        if (named_by_host(w, k)) { host_line(s, tab_words(w, k), x + 12, BAND + 27, room - 48, SANS_BOLD, 132, ink); } else { s.fit_typed(tab_words(w, k), x + 12, BAND + 27, room - 48, SANS_BOLD, 132, ink); }
         s.spot(x, BAND + 6, room - 34, TABS_H - 6, ACT_WEB_TAB, i, $"Tab {i + 1}", on);
         cross(s, x + room - 23, BAND + 23, ink);
         s.spot(x + room - 34, BAND + 9, 24, 28, ACT_WEB_SHUT, i, $"Close tab {i + 1}", false);
@@ -35,24 +35,30 @@ export void draw_web(Screen s) {
     arrow(s, 14, y + 26, -1, t.at > 0); if (t.at > 0) { s.spot(8, y + 8, 36, 36, ACT_WEB_BACK, 0, "Back", false); }
     int x = 48;
     if (!d.narrow()) { arrow(s, 54, y + 26, 1, t.at + 1 < t.past.len()); if (t.at + 1 < t.past.len()) { s.spot(48, y + 8, 36, 36, ACT_WEB_ON, 0, "Forward", false); } x = 90; }
-    int ask = 0;
-    if (now.sees == SEES_PAGE) { ask = 150; if (d.narrow()) { ask = 92; } }
+    // On the right: what this site can do; or, with no page showing, which sites may be opened at all.
+    int ask = 150; if (d.narrow()) { ask = 92; }
     int bw = v.w - x - 14 - ask;
     s.p.rounded(x, y + 8, bw, 36, 8, WHITE); s.p.outline(x, y + 8, bw, 36, 8, 10, 0xFFB4C3C2);
     address(s, now, x + 13, y + 31, bw - 26);
     s.spot(x, y + 8, bw, 36, ACT_FOUND, WEB_BOX, "Address", false);
-    if (ask > 0) {
-        string say = "What it can do"; if (d.narrow()) { say = "Limits"; }
-        s.ring_button(say, "What this site can do, and what it asked for", v.w - ask - 2, y + 9, ask - 10, 34, NAVY, ACT_WEB_ASKED, 0);
+    if (sees == SEES_PAGE) {
+        string say = "What it can do"; if (d.narrow()) { say = "Limits"; } int ink = NAVY;
+        if (!now.trusted) { say = "Not on the list"; if (d.narrow()) { say = "Not listed"; } ink = RUST; }
+        s.ring_button(say, $"{say}. What this site can do, and what it asked for", v.w - ask - 2, y + 9, ask - 10, 34, ink, ACT_WEB_ASKED, 0);
+    } else {
+        string say = "Trusted sites only"; if (d.narrow()) { say = "Trusted"; } int ink = NAVY;
+        if (!w.only) { say = "Any site"; ink = RUST; }
+        s.ring_button(say, $"{say}. See the list, and change this", v.w - ask - 2, y + 9, ask - 10, 34, ink, ACT_WEB_LIST, 0);
     }
     int top = web_top();
     s.p.area(0, top - 1, v.w, 1, 0xFFB4C3C2);
     w.view_w = v.w - WEB_ROLL; w.view_h = v.h - top;
-    if (now.sees == SEES_START) { start_page(s, top); }
-    if (now.sees == SEES_REFUSED) { plain_page(s, top, "Not opened", why_refused(now.why), now.words); }
-    if (now.sees == SEES_NOTHING) { plain_page(s, top, "There’s no network yet", "Nothing is wrong with this address, but Schooner can’t reach the internet yet. Only the pages kept with this pilot, and pages saved on your computer, can be opened.", now.words); }
-    if (now.sees == SEES_STOPPED) { plain_page(s, top, "This page stopped", "It asked for more than one page may have, so its own small program was stopped. Nothing else was touched: not your other tabs, and not Schooner.", now.words); }
-    if (now.sees == SEES_PAGE) {
+    if (sees == SEES_START) { start_page(s, top); }
+    if (sees == SEES_UNLISTED) { unlisted_page(s, top, now); }
+    if (sees == SEES_REFUSED) { plain_page(s, top, "Not opened", why_refused(now.why), now.words); }
+    if (sees == SEES_NOTHING) { plain_page(s, top, "There’s no network yet", "Nothing is wrong with this address, but Schooner can’t reach the internet yet. Only the pages kept with this pilot, and pages saved on your computer, can be opened.", now.words); }
+    if (sees == SEES_STOPPED) { plain_page(s, top, "This page stopped", "It asked for more than one page may have, so its own small program was stopped. Nothing else was touched: not your other tabs, and not Schooner.", now.words); }
+    if (sees == SEES_PAGE) {
         s.flood(0, top, v.w, v.h - top, WHITE);
         s.flood(v.w - WEB_ROLL, top, WEB_ROLL, v.h - top, LINEN_DIM);
         if (!now.report.here) { s.p.say("Reading the page", v.w / 2, top + 80, SANS, 150, GREY, AT_MIDDLE); }
@@ -71,10 +77,21 @@ void arrow(Screen s, int x, int y, int way, bool can) {
     int X = (x + 12) * 10; int Y = y * 10; int tip = X + way * 65;
     s.p.line(X - way * 65, Y, tip, Y, 19, ink); s.p.line(tip, Y, tip - way * 48, Y - 48, 19, ink); s.p.line(tip, Y, tip - way * 48, Y + 48, 19, ink);
 }
-List<Tainted int> tab_words(Visit k) {
+// A site's name on one line. Whose site it is, is in the end of its name, so where there isn't room it
+// is the front that goes: my.gov.au.sign-in.example must never be cut to my.gov.au.
+void host_line(Screen s, List<Tainted int> h, int x, int y, int room, int font, int size, int ink) {
+    Font f = s.fonts[font]; Tainted int n = h.len(); Tainted int from = 0;
+    if (text_width(f, tenths(size), h, 0, n) <= pts(room)) { s.typed(h, 0, n, x, y, font, size, ink); return; }
+    while (from + 1 < n && text_width(f, tenths(size), h, from, n) > pts(room - 14)) { from += 1; }
+    List<Tainted int> dots = utf8_decode(string_bytes("…"));
+    Tainted int pen = draw_glyphs(s.p.cv, f, tenths(size), dots, 0, 1, pts(x), pts(y), ink);
+    draw_glyphs(s.p.cv, f, tenths(size), h, from, n, pen, pts(y), ink);
+}
+bool named_by_host(Web w, Visit k) { int sees = web_sees(w, k); if (sees == SEES_START || sees == SEES_REFUSED || (sees == SEES_PAGE && k.report.title.len() > 0)) { return false; } if (let _a = k.to) { return true; } return false; }
+List<Tainted int> tab_words(Web w, Visit k) {
     if (k.sees == SEES_START) { return letters("New tab"); }
     if (k.sees == SEES_REFUSED) { return letters("Not opened"); }
-    if (k.report.title.len() > 0 && k.sees == SEES_PAGE) { return utf8_decode(tainted_bytes(k.report.title)); }
+    if (k.report.title.len() > 0 && web_sees(w, k) == SEES_PAGE) { return utf8_decode(tainted_bytes(k.report.title)); }
     if (let a = k.to) { return a.host; }
     return utf8_decode(tainted_bytes(k.words));
 }
@@ -87,6 +104,7 @@ void address(Screen s, Visit now, int x, int y, int room) {
         Font f = s.fonts[SANS]; Font b = s.fonts[SANS_BOLD]; Tainted int size = tenths(150);
         s.p.cv.push_clip(rect(pts(x), pts(y - 20), pts(room), pts(30)));
         List<Tainted int> front = letters("https://");
+        if (text_width(f, size, front, 0, front.len()) + text_width(b, size, a.host, 0, a.host.len()) > pts(room)) { host_line(s, a.host, x, y, room, SANS_BOLD, 150, 0xFF10303C); s.p.cv.pop_clip(); return; }
         Tainted int pen = draw_glyphs(s.p.cv, f, size, front, 0, front.len(), pts(x), pts(y), 0xFF7C8E92);
         pen = draw_glyphs(s.p.cv, b, size, a.host, 0, a.host.len(), pen, pts(y), 0xFF10303C);
         draw_glyphs(s.p.cv, f, size, a.path, 0, a.path.len(), pen, pts(y), 0xFF7C8E92);
@@ -129,6 +147,65 @@ void plain_page(Screen s, int top, string head, string line, Tainted words) {
     if (d.web.tabs[d.web.tab].at > 0) { s.button("Go back", x, y + 66, 130, 40, NAVY, WHITE, ACT_WEB_BACK, 0); }
 }
 
+void unlisted_page(Screen s, int top, Visit now) {
+    Desk d = s.d; Win v = d.wins[AT_WEB]; int x = 48; if (d.narrow()) { x = 18; }
+    int room = int_min(v.w - 2 * x, 660);
+    s.p.say("Not one of your trusted sites", x, top + 60, SANS_BOLD, 270, NAVY, AT_LEFT);
+    int y = s.p.prose("Mainmast is set to open trusted sites only, and this one isn’t on the list. That doesn’t mean it is a bad site. If someone sent you here, or it looks like a site you know, check the dark part of the name below, letter by letter.", x, top + 90, room, 23, SANS, 160, 0xFF2C444E);
+    s.p.rounded(x, y + 6, room, 42, 7, LINEN_DIM);
+    if (let a = now.to) { host_line(s, a.host, x + 14, y + 33, room - 28, SANS_BOLD, 156, NAVY); }
+    int bx = x;
+    if (d.web.tabs[d.web.tab].at > 0) { s.button("Go back", bx, y + 66, 130, 40, NAVY, WHITE, ACT_WEB_BACK, 0); bx += 144; }
+    s.ring_button("See the list", "See the list of trusted sites, and change this", bx, y + 66, 150, 40, NAVY, ACT_WEB_LIST, 0);
+}
+
+// ---- the trusted sites -------------------------------------------------------------------------
+
+export void list_sheet(Screen s) {
+    Desk d = s.d; Web w = d.web; int sw = sheet_w(d); int h = sheet_h(d);
+    white_base(s, sw, h);
+    int x = 32; if (d.narrow()) { x = 18; } int room = sw - 2 * x;
+    s.p.say("Which sites may be opened", x, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
+    // The switch.
+    int bw = 190; int y = 64; if (d.narrow()) { bw = (room - 10) / 2; }
+    for (int i = 0; i < 2; i += 1) {
+        bool on = (i == 0) == w.only; string say = "Trusted sites only"; if (i == 1) { say = "Any site"; }
+        int fill = LINEN; int ink = NAVY; if (on) { fill = NAVY; ink = WHITE; if (i == 1) { fill = RUST; } }
+        int px = x + i * (bw + 10);
+        s.p.rounded(px, y, bw, 38, 7, fill); if (!on) { s.p.outline(px, y, bw, 38, 7, 10, RULE); }
+        s.p.say(say, px + bw / 2, y + 24, SANS_BOLD, 146, ink, AT_MIDDLE);
+        s.spot(px, y, bw, 38, ACT_WEB_ONLY, 1 - i, say, on);
+    }
+    string line = "Only the sites below open. A page can’t change this, or add itself.";
+    if (!w.only) { line = "Any site can open now, and a site made to look like your bank is one of them. Everything else still holds: no programs, nothing remembered, and never an address without encryption."; }
+    y = s.p.prose(line, x, y + 64, room, 20, SANS, 144, GREY) + 6;
+    // The groups.
+    int cols = 5; if (d.narrow()) { cols = 2; } int gw = (room - 8 * (cols - 1)) / cols; int gh = 32; if (d.narrow()) { gh = 30; }
+    for (int g = 0; g < TRUST_GROUPS; g += 1) {
+        int px = x + (g % cols) * (gw + 8); int py = y + (g / cols) * (gh + 7); bool on = g == w.group;
+        int fill = LINEN; if (on) { fill = CHOSEN; }
+        s.p.rounded(px, py, gw, gh, 6, fill); s.p.say(trust_group(g), px + gw / 2, py + gh / 2 + 5, SANS_BOLD, 134, NAVY, AT_MIDDLE);
+        s.spot(px, py, gw, gh, ACT_WEB_GROUP, g, trust_group(g), on);
+    }
+    y += (TRUST_GROUPS + cols - 1) / cols * (gh + 7) + 18;
+    y = s.p.prose(trust_rule(w.group), x, y, room, 20, SANS, 140, RUST) + 8;
+    // Its sites, a page at a time.
+    List<Trusted> l = trusted_in(w.group);
+    int across = 2; if (d.narrow()) { across = 1; } int cw = (room - 24 * (across - 1)) / across;
+    int rows = int_max(1, (h - 74 - y) / 24); int each = rows * across; int pages = (l.len() + each - 1) / each; int page = int_min(w.page, pages - 1);
+    int nw = cw * 56 / 100;
+    for (int i = 0; i < each; i += 1) {
+        int k = page * each + i; if (k >= l.len()) { break; }
+        int px = x + (i / rows) * (cw + 24); int py = y + 12 + (i % rows) * 24;
+        s.fit(l[k].name, px, py, nw - 10, SANS, 140, NAVY); s.fit(l[k].at, px + nw, py, cw - nw, SANS, 134, GREY);
+    }
+    if (pages > 1) {
+        int next = page + 1; if (next >= pages) { next = 0; }
+        s.ring_button($"Page {page + 1} of {pages}: next", $"Page {page + 1} of {pages}. Show the next", x, h - 56, 170, 40, NAVY, ACT_WEB_MORE, next);
+    }
+    s.button("Done", sw - x - 120, h - 56, 120, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+}
+
 // ---- what this site can do -----------------------------------------------------------------------
 
 export int site_sheet_h(Desk d) { if (d.narrow()) { return 690; } return 476; }
@@ -153,7 +230,7 @@ export void site_sheet(Screen s) {
     white_base(s, w, h);
     int x = 32; if (d.narrow()) { x = 18; }
     s.mark(AT_WEB, x, 24, 44);
-    if (let a = now.to) { s.fit_typed(a.host, x + 60, 43, w - 2 * x - 60, SANS_BOLD, 210, NAVY); string rule = "It only ever gets what is on this list. There is no setting to change it."; if (d.narrow()) { rule = "Only ever this. No setting changes it."; } s.fit(rule, x + 60, 65, w - 2 * x - 60, SANS, 140, GREY); }
+    if (let a = now.to) { host_line(s, a.host, x + 60, 43, w - 2 * x - 60, SANS_BOLD, 210, NAVY); string rule = "It only ever gets what is on this list. There is no setting to change it."; if (d.narrow()) { rule = "Only ever this. No setting changes it."; } if (!now.trusted) { rule = "Not one of the trusted sites. It is held to the same limits as they are."; if (d.narrow()) { rule = "Not a trusted site. Same limits."; } } s.fit(rule, x + 60, 65, w - 2 * x - 60, SANS, 140, GREY); }
     else { s.fit("A page saved on this computer", x + 60, 43, w - 2 * x - 60, SANS_BOLD, 210, NAVY); s.fit("It belongs to no site, so it can’t reach any.", x + 60, 65, w - 2 * x - 60, SANS, 140, GREY); }
     int half = (w - 2 * x - 30) / 2; int y = 106; int x2 = x + half + 30; int y2 = y;
     if (d.narrow()) { half = w - 2 * x; x2 = x; y2 = y + 246; }

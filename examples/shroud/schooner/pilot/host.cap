@@ -37,8 +37,9 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     // The harbours, small, stand for themselves in the sheet and are the photographs.
     List<Pixmap> prints = new List<Pixmap>();
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
+    prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
 }
 
@@ -49,7 +50,7 @@ export List<Layer> layers(Screen s) {
     if (d.narrow()) { foot = d.h - SHELF_H + 2; }
     l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty || d.time_dirty});
     int cx = 40; if (d.narrow()) { cx = 12; }
-    l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty});
+    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty || d.cards_dirty}); }
     int dx = d.w - dress_w() - 40; if (d.narrow()) { dx = d.w - dress_w() - 12; }
     int dy = foot - 50; if (d.w < 1100) { dy = RAIL_H + 14; }
     l.push(new Layer{id: LAYER_DRESS, x: dx, y: dy, w: dress_w(), h: 36, changed: d.home_dirty});
@@ -93,7 +94,7 @@ export void draw_part(Screen s, int id, int x, int y, int w, int h) {
 }
 // Once every changed layer has been drawn.
 export void settled(Screen s) {
-    s.d.home_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
+    s.d.home_dirty = false; s.d.cards_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
 }
 
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
@@ -131,14 +132,15 @@ export Tainted words_in(Screen s, int where) {
 //
 // What Mainmast's window wants shown in it. If `sees` is SEES_PAGE, whoever shows the screens gives
 // the page at `words` (or, with no address, the file of that name) to a program of that tab's own,
+// (only then, and only that page: this is where the list and the https rule bite)
 // tells web_report what it said, and lays its picture at x, y in the window.
 export struct WebView { int sees; int tab; int seq; int scroll; int x; int y; int w; int h; bool file; Tainted words; Tainted part; List<int> tabs; }
 export WebView web_view(Screen s) {
     Web w = s.d.web; Visit v = w.now(); Win at = s.d.wins[AT_WEB];
-    WebView o = new WebView{sees: v.sees, tab: w.tabs[w.tab].id, seq: v.seq, scroll: v.scroll, x: 0, y: web_top(), w: w.view_w, h: w.view_h, file: true, words: v.words, part: v.part, tabs: new List<int>()};
+    WebView o = new WebView{sees: web_sees(w, v), tab: w.tabs[w.tab].id, seq: v.seq, scroll: v.scroll, x: 0, y: web_top(), w: w.view_w, h: w.view_h, file: true, words: v.words, part: v.part, tabs: new List<int>()};
     if (let _a = v.to) { o.file = false; }
     if (!at.up || at.hidden) { o.sees = SEES_START; }
-    for (int i = 0; i < w.tabs.len(); i += 1) { o.tabs.push(w.tabs[i].id); }
+    for (int i = 0; i < w.tabs.len(); i += 1) { Tab t = w.tabs[i]; if (web_sees(w, t.past[t.at]) != SEES_UNLISTED) { o.tabs.push(t.id); } }
     return o;
 }
 export void web_report(Screen s, int seq, int sees, Tainted title, Tainted int deep, List<Tainted int> n) {
@@ -153,31 +155,14 @@ export void web_file(Screen s, Tainted name) { if (name.len() <= 400) { web_own(
 // What stands for harbour k in the sheet and among the photographs, once whoever shows the
 // screens has the picture itself.
 export void harbour_print(Screen s, int k, Pixmap small) {
-    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k >= HARBOURS) { return; }
+    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k > AT_KEEPER) { return; }
+    if (k == AT_KEEPER) { s.d.keeper_ready = true; }
     s.prints[k] = small; s.d.sheet_dirty = true; s.d.home_dirty = true; s.d.wins[AT_PHOTOS].dirty = true; s.d.wins[AT_FILES].dirty = true;
 }
 // The three photographs of the house, in their order, each THUMB_W by THUMB_H. Without them, simple drawings.
 export void photo_print(Screen s, Pixmap small) {
     if (small.w != THUMB_W || small.h != THUMB_H || s.photos.len() >= PHOTOS) { return; }
     s.photos.push(small); s.d.stale_all();
-}
-// The programs' objects: EMBLEMS squares of EMBLEM dots in one row, colour already multiplied by
-// alpha. Without them each program has its signal flag.
-export void put_emblems(Screen s, Pixmap row) {
-    if (row.w != EMBLEMS * EMBLEM || row.h != EMBLEM) { return; }
-    List<Pixmap> l = new List<Pixmap>(); l.push(row);
-    for (int side = EMBLEM / 2; side >= 32; side = side / 2) {
-        Pixmap a = l[l.len() - 1]; Pixmap b = blank(EMBLEMS * side, side);
-        for (int y = 0; y < side; y += 1) { for (int x = 0; x < b.w; x += 1) {
-            int at = y * 4 * EMBLEMS * side + x * 2; int under = at + 2 * EMBLEMS * side;
-            b.px[y * EMBLEMS * side + x] = quarter(a.px[at], a.px[at + 1], a.px[under], a.px[under + 1]);
-        } }
-        l.push(b);
-    }
-    s.emblems = l; s.d.stale_all();
-}
-Tainted int quarter(Tainted int a, Tainted int b, Tainted int c, Tainted int d) {
-    return (((ch_a(a) + ch_a(b) + ch_a(c) + ch_a(d) + 2) / 4) << 24) | (((ch_r(a) + ch_r(b) + ch_r(c) + ch_r(d) + 2) / 4) << 16) | (((ch_g(a) + ch_g(b) + ch_g(c) + ch_g(d) + 2) / 4) << 8) | ((ch_b(a) + ch_b(b) + ch_b(c) + ch_b(d) + 2) / 4);
 }
 // The person's own picture, made small: it stands for itself in the sheet, and says whether
 // the clock needs dark figures. The full one goes straight to the screen.
@@ -191,7 +176,7 @@ export void own_picture(Screen s, Pixmap small) {
     s.d.own_light = false;
     if (all / sum > 150) { s.d.own_light = true; }
     List<Pixmap> l = new List<Pixmap>();
-    for (int i = 0; i < HARBOURS; i += 1) { l.push(s.prints[i]); }
+    for (int i = 0; i <= AT_KEEPER; i += 1) { l.push(s.prints[i]); }
     l.push(small);
     s.prints = l;
     s.d.own_ready = true; s.d.picture = PICTURE_OWN;

@@ -26,6 +26,8 @@ leading noughts. At most 40 lines beside the first and the pictures.
 | `rain N SLANT` | 0 to 400, ±60 | Rain, blown SLANT points across for each 100 it falls |
 | `snow N` | 0 to 400 | Snow |
 
+On a screen taller than it is wide a figure is kept wholly on the screen, and at most six tenths as wide as it.
+
 Figures, rain and snow are seen only above the horizon, and are mirrored in the water; without a sea that is
 the whole screen. They are drawn at one dot to a point, as the sky is. A shore with one of
 them in front of it is drawn that way too, a little softer than usual on a sharp screen.

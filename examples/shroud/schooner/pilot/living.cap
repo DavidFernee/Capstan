@@ -278,7 +278,13 @@ void frames_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
 // Where a figure stands, in points; some of it may be off the screen.
 Box figure_box(Living l, Move m) {
     Print q = l.b.prints[m.v[0]]; int high = int_max(1, m.v[6] * l.k / 1024); int wide = int_max(1, high * (q.w / m.v[1]) / (q.h / m.v[2]));
-    return new Box{x: l.cx + m.v[4] * l.k / 1024 - wide / 2, y: l.hz - m.v[5] * l.k / 1024 - high, w: wide, h: high};
+    int x = l.cx + m.v[4] * l.k / 1024 - wide / 2;
+    // A screen taller than it is wide shows less of the view, so there a figure is kept in sight.
+    if (l.tall) {
+        int most = int_max(1, l.w * 60 / 100); if (wide > most) { x += (wide - most) / 2; high = int_max(1, high * most / wide); wide = most; }
+        x = clamp(x, 0, l.w - wide);
+    }
+    return new Box{x: x, y: l.hz - m.v[5] * l.k / 1024 - high, w: wide, h: high};
 }
 const int FOUR = 8972288695173375;             // the eight bits of each of a cut-out's four
 void figure_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {

@@ -42,6 +42,23 @@ reason. A name before an `@`, a bare number, another alphabet, an odd port and e
 cannot be written as an `Address` that opens. Refusing every other alphabet is a blunt rule: it
 also shuts out honest sites with names in them.
 
+## Trusted sites
+
+`trusted.cap` is the list of sites that may be opened while only trusted ones are, which is how a
+browser starts. It is part of the program: nothing a page says can add to it. Each of its nine
+groups gives the rule a site must meet. Whether an address is on it is asked of the host that
+`address.cap` read, from its end and on a dot, so `gov.au.evil.example` and `evilgov.au` are not in
+`gov.au`.
+
+- The caller keeps the switch, and must ask again each time a page is shown, not only when it is
+  opened. The pilot does (`web_sees` in `web_rules.cap`).
+- Turning it off lets any site be opened. It changes nothing else: an address is still https or nothing.
+- Being on the list says whose site it is, not that it is safe. Names under a government's have been
+  taken over by strangers, and schools let students publish.
+- Never add a place that carries strangers' pages under its own name (`github.io`, `sites.google.com`).
+- Who owns each address was checked on 27 December 2026 against DuckDuckGo's Tracker Radar data, or
+  the site's own pages. Some that meet a rule are left out because theirs couldn't be.
+
 Every size, count and depth that a page chooses has a limit, in `html.cap`, `style.cap`, `flow.cap`
 and `page.cap`. A page over one is cut short and says so.
 
@@ -49,17 +66,18 @@ and `page.cap`. A page over one is cut short and says so.
 
 `names` and `entities` (made by `tools/mainmast/entities.py`), `html` (letters to tags), `tree` and
 `foreign` (tags to a tree), `css`, `values` and `style` (which rule wins), `ours` (the browser's own
-rules), `flow` (where everything goes), `page` (the whole of it, and drawing), `address`.
+rules), `flow` (where everything goes), `page` (the whole of it, and drawing), `address`, `trusted`.
 
 ## Tests, and what they show
 
-None is in the repository's test suite yet. The first two need files from elsewhere.
+None is in the repository's test suite yet. `html5lib`, `hostile` and `trusted` need files from elsewhere.
 
 | Test | Result, 27 December 2026 |
 |---|---|
 | `tests/mainmast/html5lib.py` | 1,686 of 1,686 trees as the standard has them; 6 tests older than today's standard are left out in the script, and those that need scripts are not run |
 | `tests/mainmast/hostile.py` | 63 pages made to hurt and 600 damaged real ones: none stopped it, slowest 3.5 seconds |
 | `tests/mainmast/address.py` | 40,000 made addresses against Node's reading of the URL standard: never a different host |
+| `tests/mainmast/trusted.py` | 172 sites on the list, none a name the public can register under; 25,504 addresses made to look like them or be mistaken for them: none let in, none opened without encryption |
 | 130 saved pages from Mozilla's Readability tests | All open, none cut short, slowest 0.3 seconds. They are not kept here |
 
 Layout has only been compared by eye with Chromium. Passing says these pages did no harm, not that
