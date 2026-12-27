@@ -9,7 +9,6 @@ export struct Sheet_ { int wide;bool open;List<int> brow;List<P3> eyes;List<int>
     P3 way_of(P3 v){int x=v.x;int y=v.y+SHEET_LOW*PER_MM;int z=v.z;int r=whole_root_(x*x+y*y+z*z);int d=r+z;if(d<r/2||r==0){return p3(-1,-1,r);}return p3((x*(self.wide/2)*1024)/d+self.wide*512-512,(y*(self.wide/2)*1024)/d+self.wide*512-512,r);}
     int read(List<int> l,P3 w,int down,int most){int i=w.x>>10;int j=w.y>>10;if(w.x<0||w.y<0||i<0||j<0||i>self.wide-2||j>self.wide-2){return -1;}int fx=w.x&1023;int fy=w.y&1023;int o=j*self.wide+i;int n=o+self.wide;return ((((l[o]>>down)&most)*(1024-fx)+((l[o+1]>>down)&most)*fx)*(1024-fy)+(((l[n]>>down)&most)*(1024-fx)+((l[n+1]>>down)&most)*fx)*fy)>>12;}      // 256 times what is there
 }
-export Sheet_? sheet_from(Tainted t){Received r=received(t);int n=SHEET_WIDE*SHEET_WIDE;bool open=r.left()==n*2+6;if(r.left()!=n*2&&!open){return none;}Sheet_ s=new Sheet_{wide:SHEET_WIDE,open:false,brow:new List<int>(),eyes:new List<P3>(),a:new List<int>(),b:new List<int>()};for(int i=0;i<n;i+=1){s.a.push(r.next(4));}for(int i=0;i<n;i+=1){s.b.push(r.next(4));}if(open){for(int i=0;i<2;i+=1){int x=r.next(4)-32000;int y=r.next(4)-32000;int z=r.next(4)-32000;s.eyes.push(p3(x,y,z));}}if(r.bad){return none;}return s;}
 // The shared head's skin, drawn over towards the sheet round its edge and cut away where the sheet has it all; then the sheet itself.
 export Cast sheeted(Cast m,Sheet_ s,At_ h,int u){Carved f=m.f;List<int> g=new List<int>();List<bool> gone=new List<bool>();
     for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));v=p3(v.x*PER_MM/u,v.y*PER_MM/u,v.z*PER_MM/u);P3 w=s.way_of(v);int on=s.read(s.a,w,16,255);bool inner=w.z<58*PER_MM;if(on<=0||inner){g.push(-1);gone.push(false);continue;}
@@ -30,7 +29,7 @@ export Cast sheeted(Cast m,Sheet_ s,At_ h,int u){Carved f=m.f;List<int> g=new Li
     Cast lid=cut_along(o,far_);Carved q=lid.f;int many=lid.near.len();List<int> rim=new List<int>(many,-1);int tris=q.of_.len();
     for(int t=0;t<tris;t+=1){for(int k=0;k<3;k+=1){int a=q.tri[t*3+k];int b=q.tri[t*3+(k+1)%3];if(m_abs(q.grain[a*3+2])>40||m_abs(q.grain[b*3+2])>40){continue;}
         for(int w=0;w<2;w+=1){int v=a;if(w==1){v=b;}if(rim[v]>=0){continue;}P3 at_=h.back(p3(q.pos[v*3],q.pos[v*3+1],q.pos[v*3+2]));P3 to=s.eyes[0];if(at_.x>0){to=s.eyes[1];}P3 go=one_long(p3(to.x*u/PER_MM-at_.x,to.y*u/PER_MM-at_.y,to.z*u/PER_MM-at_.z));if(at_.y< -45*PER_MM){go=p3(0,0,-WHOLE);}          // the lips turn straight in
-            P3 deep=h.put(at_.x+((go.x*170)>>20),at_.y+((go.y*170)>>20),at_.z+((go.z*170)>>20));rim[v]=lid.near.len();q.pos.push(deep.x);q.pos.push(deep.y);q.pos.push(deep.z);for(int c=0;c<3;c+=1){q.nor.push(q.nor[v*3+c]);}q.grain.push(300);q.grain.push(240);q.grain.push(0);lid.near.push(200);}
+            int in_=170;if(at_.y< -45*PER_MM){in_=110;}P3 deep=h.put(at_.x+((go.x*in_)>>20),at_.y+((go.y*in_)>>20),at_.z+((go.z*in_)>>20));rim[v]=lid.near.len();q.pos.push(deep.x);q.pos.push(deep.y);q.pos.push(deep.z);for(int c=0;c<3;c+=1){q.nor.push(q.nor[v*3+c]);}q.grain.push(300);q.grain.push(240);q.grain.push(0);lid.near.push(200);}
         q.face_(q.of_[t],b,a,rim[a],false);q.face_(q.of_[t],b,rim[a],rim[b],false);}}
     for(int v=0;v<many;v+=1){int c=v*3+2;if(q.grain[c]>45000){q.grain[c]=(q.grain[c]-90001)/2;}else{q.grain[c]=0;}}
     size_up(q);return lid;}
@@ -80,8 +79,9 @@ export Drawn_ drawn_to(Cast m,Sheet_ s,At_ h,int u,int far_){Drawn_ o=new Drawn_
     return o;}
 // The shared head brought to the sheet's edge, first as a whole and then, for what is left over, nearer and nearer to it. What it gives back takes the hair along.
 export List<Drawn_> follows_(Cast m,Sheet_ s,At_ h,int u){List<Drawn_> l=new List<Drawn_>();if(s.eyes.len()==0){return l;}for(int far=70;far>12;far=far*55/100){Drawn_ d=drawn_to(m,s,h,u,far);d.carry(m.f,h,u);l.push(d);}return l;}
-// How far teeth, gums and tongue go to lie behind the lips of a sheet: the edge of the upper teeth a little above the lower lip, and no more than 8 mm below the upper; their front 9 mm behind the skin of the lip.
+// How far teeth, gums and tongue go to lie behind the lips of a sheet: the edge of the upper teeth a little above the lower lip, and no more than 8 mm below the upper; their front 6 or 7 mm behind the skin of the lip.
 export P3 teeth_to_sheet(Carved teeth,Sheet_ s,At_ h,int u){int n=s.wide/2;int top=0;int low=0;int lip=0;for(int j=1;j<s.wide-1;j+=1){P3 q=sheet_place_(s,n,j);int y=q.y/256;if(y>-40*PER_MM||y< -120*PER_MM||((s.a[j*s.wide+n]>>24)&255)<128){continue;}if(low==0||y<low){low=y;}if(top==0||y>top){top=y;lip=q.z/256;}}if(top==0){return p3(0,0,0);}
-    int far=0;int edge=0;for(int way_=0;way_<2;way_+=1){for(int v=0;v<teeth.pos.len();v+=3){P3 q=h.back(p3(teeth.pos[v],teeth.pos[v+1],teeth.pos[v+2]));if(m_abs(q.x)>8*u){continue;}int z=q.z*PER_MM/u;int y=q.y*PER_MM/u;if(way_==0){far=m_max(far,z);}else if(z>far-3*PER_MM){edge=m_min(edge,y);}}}
-    return p3(0,(m_max(low+5*PER_MM/2,top-8*PER_MM)-edge)*u/PER_MM,(lip-9*PER_MM-far)*u/PER_MM);}
+    int far=0;int edge=0;for(int way_=0;way_<2;way_+=1){for(int v=0;v<teeth.pos.len();v+=3){P3 q=h.back(p3(teeth.pos[v],teeth.pos[v+1],teeth.pos[v+2]));if(m_abs(q.x)>8*u){continue;}int z=q.z*PER_MM/u;int y=q.y*PER_MM/u;if(way_==0){far=m_max(far,z);}else if(z>far-4*PER_MM){edge=m_min(edge,y);}}}
+    far=0;for(int v=0;v<teeth.pos.len();v+=3){P3 q=h.back(p3(teeth.pos[v],teeth.pos[v+1],teeth.pos[v+2]));if(m_abs(q.x)<8*u&&q.y*PER_MM/u<edge+3*PER_MM){far=m_max(far,q.z*PER_MM/u);}}
+    return p3(0,(m_max(low+5*PER_MM/2,top-8*PER_MM)-edge)*u/PER_MM,(lip-13*PER_MM/2-far)*u/PER_MM);}
 export void moved_in_(Carved f,At_ h,P3 by){P3 o=h.put(by.x,by.y,by.z);P3 d=less(o,h.o);for(int v=0;v<f.pos.len();v+=3){f.pos[v]=f.pos[v]+d.x;int b=v+1;f.pos[b]=f.pos[b]+d.y;int c=v+2;f.pos[c]=f.pos[c]+d.z;}size_up(f);}
