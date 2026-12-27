@@ -27,3 +27,5 @@
 - Research prototype (`research/keel-hair/`): long hair and braids hang behind arms that are held up beside the head, where braids stood up like horns, and
   such arms are no longer darkened as if they were scalp. `hat_press` takes how high the strap across a cap's opening is.
 - Research prototype (`research/keel-hair/`): no lock of hair stands straight out like a wire when somebody bows their head with an arm held out, as in a kick.
+- Research prototype (`research/keel-hair/`): hair drawn back into a bun lies close to the head all the way to it, where it stood off in a tent and the bun
+  looked like a lump on the back of the head.
