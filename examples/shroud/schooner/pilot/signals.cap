@@ -91,23 +91,51 @@ void stands_for(Screen s, int kind, int which, int x, int y, int size) {
 void stamp(Screen s, int kind, int which, int x, int y, int size, int ground) {
     if (s.p.misses(y * 10, (y + size) * 10)) { return; }
     if (kind == HANG_THING || size > KEEP_SIZE) { stands_for(s, kind, which, x, y, size); return; }
-    int as_ = ((kind * 1000 + which) * 100 + size) * 2; if (ground == WHITE) { as_ += 1; }
-    int at = -1; int side = size * DOTS; int each = KEEP_SIZE * KEEP_SIZE * DOTS * DOTS;
-    for (int i = 0; i < KEEP; i += 1) { if (s.kept_as[i] == as_) { at = i; break; } }
-    if (at < 0) {
-        at = s.keep_next; s.keep_next = (at + 1) % KEEP;
-        List<Tainted int> dots = s.dots; Pen p = s.p;
-        for (int i = 0; i < side * side; i += 1) { s.easel[i] = ground; }
-        s.dots = s.easel; s.p = new Pen{cv: new_canvas(new Pixmap{w: side, h: side, px: s.easel}), fonts: s.fonts, words: p.words};
-        stands_for(s, kind, which, 0, 0, size);
-        s.dots = dots; s.p = p;
-        for (int i = 0; i < side * side; i += 1) { s.kept[at * each + i] = s.easel[i]; }
-        s.kept_as[at] = as_;
-    }
+    int at = kept(s, kind, which, size, ground); int side = size * DOTS; int each = KEEP_SIZE * KEEP_SIZE * DOTS * DOTS;
     Rect c = s.p.cv.clip(); Tainted int across = s.p.cv.pm.w;
     for (int j = 0; j < side; j += 1) {
         int yy = y * DOTS + j; if (yy < c.y || yy >= c.bottom()) { continue; }
         for (int i = 0; i < side; i += 1) { int xx = x * DOTS + i; if (xx >= c.x && xx < c.right()) { s.dots[yy * across + xx] = s.kept[at * each + j * side + i]; } }
+    }
+}
+
+const int HANG_CARD = 90;                   // not something that hangs: a card, by the width of its edge and that edge's colour
+const int CARD = 24;                        // as small as a card can be drawn: two corners each way
+
+// Where among the marks that are kept this one is; it is drawn first if it isn't there.
+int kept(Screen s, int kind, int which, int size, int ground) {
+    int as_ = ((kind * 1000 + which) * 100 + size) * 2; if (ground == WHITE) { as_ += 1; }
+    for (int i = 0; i < KEEP; i += 1) { if (s.kept_as[i] == as_) { return i; } }
+    int at = s.keep_next; int side = size * DOTS; int each = KEEP_SIZE * KEEP_SIZE * DOTS * DOTS; s.keep_next = (at + 1) % KEEP;
+    List<Tainted int> dots = s.dots; Pen p = s.p;
+    for (int i = 0; i < side * side; i += 1) { s.easel[i] = ground; }
+    s.dots = s.easel; s.p = new Pen{cv: new_canvas(new Pixmap{w: side, h: side, px: s.easel}), fonts: s.fonts, words: p.words};
+    if (kind == HANG_CARD) {
+        s.p.rounded(0, 0, CARD, CARD, 9, 0xFFF3F7F7);
+        if (which == 1) { s.p.outline(0, 0, CARD, CARD, 9, 20, BRASS); } else { s.p.outline(0, 0, CARD, CARD, 9, 8, 0xFFD3DEDF); }
+    } else { stands_for(s, kind, which, 0, 0, size); }
+    s.dots = dots; s.p = p;
+    for (int i = 0; i < side * side; i += 1) { s.kept[at * each + i] = s.easel[i]; }
+    s.kept_as[at] = as_;
+    return at;
+}
+
+// A card in the menu, on white: a small one is kept, and its middle is drawn out to the size this one has.
+void menu_card(Screen s, int x, int y, int w, int h, bool chosen) {
+    if (s.p.misses(y * 10, (y + h) * 10)) { return; }
+    int which = 0; if (chosen) { which = 1; }
+    int from = kept(s, HANG_CARD, which, CARD, WHITE) * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS;
+    Rect c = s.p.cv.clip(); Tainted int across = s.p.cv.pm.w; int side = CARD * DOTS; int half = side / 2; int wide = w * DOTS; int tall = h * DOTS;
+    for (int j = 0; j < tall; j += 1) {
+        int yy = y * DOTS + j; if (yy < c.y || yy >= c.bottom()) { continue; }
+        int k = j; if (j >= half) { k = half; if (j >= tall - half) { k = side - tall + j; } }
+        int row = from + k * side; Tainted int line = yy * across + x * DOTS;
+        for (int i = 0; i < half; i += 1) {
+            if (x * DOTS + i >= c.x && x * DOTS + i < c.right()) { s.dots[line + i] = s.kept[row + i]; }
+            int e = wide - half + i; if (x * DOTS + e >= c.x && x * DOTS + e < c.right()) { s.dots[line + e] = s.kept[row + half + i]; }
+        }
+        Tainted int middle = s.kept[row + half]; Tainted int to = min_in(line + wide - half, yy * across + c.right());
+        for (Tainted int at = max_in(line + half, yy * across + c.x); at < to; at += 1) { s.dots[at] = middle; }
     }
 }
 
@@ -180,9 +208,7 @@ int in_tiles(Screen s, List<Choice> l, int x, int y, int w, bool typed) {
         Choice c = l[i]; int cx = x + i % cols * (cw + gap); int t = y + i / cols * rise;
         s.spotting(cx, t, cw, 62, c.act, c.n, s.two("{0}. {1}", c.name, c.line), false);
         if (s.p.misses(t * 10 - 20, (t + 64) * 10)) { continue; }
-        s.p.rounded(cx, t, cw, 62, 9, 0xFFF3F7F7);
-        // What pressing Enter would choose.
-        if (typed && i == 0) { s.p.outline(cx, t, cw, 62, 9, 20, BRASS); } else { s.p.outline(cx, t, cw, 62, 9, 8, 0xFFD3DEDF); }
+        menu_card(s, cx, t, cw, 62, typed && i == 0);       // the chosen one is what pressing Enter would choose
         stamp(s, c.kind, c.which, cx + 10, t + 9, 44, 0xFFF3F7F7);
         s.fitting(c.name, cx + 66, t + 28, cw - 74, SANS_BOLD, 150, NAVY);
         s.fitting(c.line, cx + 66, t + 47, cw - 74, SANS, 130, GREY);

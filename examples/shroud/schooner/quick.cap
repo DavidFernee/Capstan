@@ -39,12 +39,16 @@ export void quick_rect(Canvas cv, Rect r, int color) {
     Tainted int in0 = max_in(px0, fx_ceil(r.x)); Tainted int in1 = min_in(px1, fx_floor(r.right()));
     for (Tainted int y = py0; y < py1; y += 1) {
         Tainted int tall = overlap(r.y, r.bottom(), y * FX);
+        // The lines that are covered from top to bottom are all alike, and are laid down together.
+        Tainted int down = y + 1; if (tall == FX) { down = max_in(down, min_in(py1, fx_floor(r.bottom()))); }
         for (Tainted int x = px0; x < px1; x += 1) {
             Tainted int to = x + 1;
             if (x == in0 && x < in1) { to = in1; }
-            quick_run(cv.pm, x, to, y, shaded(cv, color, (tall * overlap(r.x, r.right(), x * FX) * 255 + 32768) >> 16));
+            Tainted int src = shaded(cv, color, (tall * overlap(r.x, r.right(), x * FX) * 255 + 32768) >> 16);
+            for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, x, to, yy, src); }
             x = to - 1;
         }
+        y = down - 1;
     }
 }
 

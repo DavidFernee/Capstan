@@ -48,13 +48,15 @@ export struct Screen {
     List<int> kept_as;                      // what each of them is, or -1
     int keep_next;
 
-    void start(int w, int h) {
+    void start(int w, int h) { self.start_below(w, h, 0); }
+    // The same, for a layer whose first `solid` rows of points are about to be covered altogether: those aren't cleared.
+    void start_below(int w, int h, int solid) {
         Pixmap pm = new Pixmap{w: w * DOTS, h: h * DOTS, px: self.dots};
         self.p = new Pen{cv: new_canvas(pm), fonts: self.fonts, words: self.d.words};
         if (let only = self.part) { self.p.cv.push_clip(only); }
         Rect c = self.p.cv.clip();
         Tainted int right = c.right(); Tainted int foot = c.bottom();
-        for (Tainted int yy = c.y; yy < foot; yy += 1) {
+        for (Tainted int yy = max_in(c.y, solid * DOTS); yy < foot; yy += 1) {
             Tainted int row = yy * pm.w;
             for (Tainted int xx = c.x; xx < right; xx += 1) { self.dots[row + xx] = 0; }
         }
@@ -259,10 +261,12 @@ export struct Screen {
         if (self.p.wide_of(s, font, k) <= room) { self.p.saying(s, mid, y, font, k, color, AT_MIDDLE); } else { self.fitting(s, mid - room / 2, y, room, font, k, color); }
     }
     void fit_typed(List<Tainted int> cps, int x, int y, int room, int font, int size, int color) {
+        if (self.p.misses(y * 10 - size * 2, y * 10 + size)) { return; }
         Font f = self.fonts[font];
         if (text_width(f, tenths(size), cps, 0, cps.len()) <= pts(room)) { self.typed(cps, 0, cps.len(), x, y, font, size, color); return; }
-        Tainted int n = cps.len();
-        while (n > 1 && text_width(f, tenths(size), cps, 0, n) > pts(room - 10)) { n -= 1; }
+        Tainted int n = 0; Tainted int wide = 0;
+        while (n < cps.len()) { wide += text_width(f, tenths(size), cps, n, n + 1); if (wide > pts(room - 10)) { break; } n += 1; }
+        n = max_in(n, 1);
         Tainted int pen = quick_glyphs(self.p.cv, f, tenths(size), cps, 0, n, pts(x), pts(y), color);
         List<Tainted int> dots = utf8_decode(string_bytes("…"));
         quick_glyphs(self.p.cv, f, tenths(size), dots, 0, dots.len(), pen, pts(y), color);
