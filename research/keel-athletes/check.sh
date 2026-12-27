@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 . research/keel/making.sh; make_() { out=$1; shift; made "$N/build/$out" "$@"; }
 bad=0
-make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(calm $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png")))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(bare $(without "likeness outline tape girths touch scenes feeling anyone borne moments ready veins")) $N/lib/plain_arms.cap "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -57,7 +57,7 @@ make_ carried $DRESSED "$N/programs/carried.cap"
 make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
-make_ sheet $DRESSED $BYSPORT $EASEL "$N/programs/sheet.cap"
+make_ sheet $(calm $DRESSED) $BYSPORT $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ layered $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes moments veins likeness")) $N/lib/plain_arms.cap $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
