@@ -1,0 +1,51 @@
+// slicer PART      one part of the checks of two arms that slice a vegetable. check.sh runs them all, at the same time.
+struct Slicing_ { int wide;int thick;int long;int each;int slices;int first;int ahead;int turned; }          // each shoulder to its side; the food; how thick a slice and how many; where the first cut is, tenths of a millimetre; degrees
+struct Kitchen { World w;Limits lim;Guard g; }
+const int HOLDS_FOOD=1500;const int HOLDS_KNIFE=3000;          // mN: what each thumb is pushed against with
+Kitchen kitchen(int wide){World w=world(480);w.brisk=true;Limits l=limits_on_arms(2);List<int> x=new List<int>();x.push(-mm(wide));x.push(mm(wide));Guard g=guard_on_arms(w,l,x,si(35,100),-si(45,100));Rigid t=solid_block(si(10,1),mm(8000),mm(200),mm(5000));t.put(0,-mm(200),0);t.held=true;t.grip=si(5,10);int _t=w.add(t);
+    Carrier a=carrier(g,waiting(g.arms(),480),l);while(!a.done()&&g.why()==RUNNING){a.tick();}return new Kitchen{w:w,lim:l,g:g};}
+RoundFood food_for(Slicing_ s){return round_food(s.thick,s.long);}
+int turn_for(Slicing_ s){return s.turned*17453/1000;}
+Carried plan_for(Slicing_ s,Kitchen b){int a=si(turn_for(s),1000);match(slice_asked(food_for(s),ulu(),s.each,s.slices,s.first,s.ahead,HOLDS_FOOD,HOLDS_KNIFE,f_to(sin_of(a),1000),f_to(cos_of(a),1000),turn_for(s))){case Fine(m){return carried(m,b.lim,480,b.g.arms());}case Wrong(why){return Carried.Unable(why);}}}
+Board laid_for(Slicing_ s,Kitchen b){Board o=board_laid(b.w,food_for(s),ulu(),s.each,s.slices,s.first,s.ahead,turn_for(s));o.shown_to(b.g,HAND_RIGHT);return o;}
+string told(Slicing_ s){return $"{s.slices} slices of {s.each} tenths of a millimetre from something {s.thick} thick, {s.ahead/10} mm ahead, shoulders {2*s.wide/10} mm apart, turned {s.turned} degrees";}
+void slices(Tester t,Kitchen b,CarryPlan p,Slicing_ s){Guard g=b.g;Board o=laid_for(s,b);Carrier r=carrier(g,p,b.lim);int hardest=0;int clear=F_ONE;int fast=0;int most=0;int across=0;int lean=0;Rigid k=o.knife();int kx=k.x();int kz=k.z();
+    while(!r.done()&&g.why()==RUNNING){o.cuts();o.shows(r);r.tick();for(int f=0;f<g.fingers();f+=1){hardest=f_most(hardest,g.felt(f));}clear=f_least(clear,blade_clear(g));fast=f_most(fast,f_length(k.vx,k.vy,k.vz));most=f_most(most,o.down);across=f_most(across,o.along);lean=f_most(lean,f_most(f_abs(k.m12),f_abs(k.m32)));}
+    t.that(g.why()==RUNNING&&r.done(),$"{told(s)}: {why_of(g.why())}, at {r.ms()} ms");
+    int thin=F_ONE;int thick=0;int slow=0;for(int i=0;i<o.done.len();i+=1){SliceCut c=o.done[i];thin=f_least(thin,c.thick);thick=f_most(thick,c.thick);slow=f_most(slow,c.long);}
+    t.that(o.done.len()==s.slices&&thin>=s.each-20&&thick<=s.each+20,$"{o.done.len()} slices came off, {thin} to {thick} tenths of a millimetre thick (asked for {s.each}, allowed 20 either way), each in {slow} ms at most");
+    t.that(f_length(k.x()-kx,0,k.z()-kz)<=mm(50)&&k.y()<mm(ulu().down+60)&&k.m22>F_ONE*9/10,$"the knife is back in its stand, {f_to(f_length(k.x()-kx,0,k.z()-kz),10000)} tenths of a millimetre from where it stood (allowed 50)");
+    t.that(clear>=mm(400)&&fast<=mm(3000),$"the edge was never nearer than {f_to(clear,1000)} mm to the hand that holds the food (allowed 40), nor faster than {f_to(fast,1000)} mm/s (allowed 300)");
+    t.that(hardest<=b.lim.hardest(),$"no fingertip felt more than {hardest} mN (allowed {b.lim.hardest()}); the blade pushed down with {most} mN at most and along with {across}, and leaned {f_to(lean,1000)} thousandths");}
+void does(Tester t,Slicing_ s){Kitchen b=kitchen(s.wide);match(plan_for(s,b)){case Unable(why){t.that(false,told(s)+": "+why[0]);}case Able(p){slices(t,b,p,s);}}}
+int roll(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
+// A vegetable, a cut and a place that nobody picked. What the plan refuses it refuses before anything moves; the first that it takes on must be cut.
+void unpicked(Tester t,int first){List<int> r=new List<int>();r.push(first);int refused=0;while(refused<30){Slicing_ s=new Slicing_{wide:roll(r,180,240)*10,thick:roll(r,220,300),long:roll(r,190,230)*10,each:roll(r,40,120),slices:2,first:roll(r,30,90)*10,ahead:roll(r,-30,20)*10,turned:roll(r,-20,20)};
+        Kitchen b=kitchen(s.wide);match(plan_for(s,b)){case Unable(_w){refused+=1;}case Able(p){println($"start {first}: the first {refused} were refused");slices(t,b,p,s);return;}}}
+    t.that(false,$"start {first}: 30 were refused");}
+Slicing_ usual(int slices){return new Slicing_{wide:2000,thick:250,long:2000,each:100,slices:slices,first:500,ahead:0,turned:0};}
+// Stopped in the middle of a cut: the knife stays in the hand, and in the cut.
+void halts(Tester t){Slicing_ s=usual(1);Kitchen b=kitchen(s.wide);match(plan_for(s,b)){case Unable(why){t.that(false,why[0]);}case Able(p){Guard g=b.g;Board o=laid_for(s,b);Carrier r=carrier(g,p,b.lim);while(r.ms()<slice_begins(food_for(s),0)+4000&&g.why()==RUNNING){o.cuts();o.shows(r);r.tick();}
+        bool ran=g.why()==RUNNING;Rigid k=o.knife();int x=k.x();int y=k.y();int z=k.z();int in=o.gone;g.stop(STOP_ASKED);int moved=0;for(int i=0;i<960;i+=1){o.cuts();o.shows(r);r.tick();moved=f_most(moved,f_length(k.x()-x,k.y()-y,k.z()-z));}
+        t.that(ran&&in>0&&g.why()!=RUNNING&&moved<=mm(100),$"stopped with the blade {f_to(in,10000)} tenths of a millimetre into the food: {why_of(g.why())}; in two seconds the knife moved {f_to(moved,10000)} tenths of a millimetre at most (allowed 100), though orders kept coming");}}}
+// The left arm's shoulder and elbow told to turn whichever way brings its palm nearer the blade, at a radian a second, and everything else to stay.
+void lunges(Guard g,Board o){HandShape s=g.stands(0);Rigid k=o.knife();int x=k.x()-s.x(0);int y=o.edge()-s.y(0);int z=k.z()-s.z(0);int l=f_most(f_length(x,y,z),1);for(int j=0;j<g.joints();j+=1){g.order(j,g.at_(j),0,-1);}
+    for(int i=0;i<3;i+=1){int j=0;int at=0;if(i==1){j=SHOULDER_LIFT;at=j;}if(i==2){j=ELBOW;at=s.elbow;}int way=1;if(s.goes(j,s.x(0),s.y(0),s.z(0),f_div(x,l),f_div(y,l),f_div(z,l))<0){way=-1;}g.order(at,g.at_(at)+way*si(1,100),way*si(1,1),-1);}g.tick();}
+// The left arm is told by somebody to go for the blade, over and over, for three seconds. The guard keeps it off.
+void goes_for_it(Tester t){Kitchen b=kitchen(2000);Guard g=b.g;Slicing_ s=usual(1);s.first=-2500;Board o=laid_for(s,b);int began=blade_clear(g);int high=o.edge();int clear=F_ONE;for(int i=0;i<1440;i+=1){lunges(g,o);clear=f_least(clear,blade_clear(g));}
+    t.that(clear>=mm(390)&&clear<=mm(550)&&g.why()==RUNNING,$"the left arm told to go for the blade, {f_to(high,1000)} mm up in its stand: it began {f_to(began,1000)} mm away and came no nearer than {f_to(clear,1000)} mm (allowed 39); {why_of(g.why())}");
+    brought(t);}
+// Somebody else takes the knife straight up out of its stand and brings it to the left arm, 10 cm a second. The arm stays where it is.
+void brought(Tester t){Kitchen b=kitchen(2000);Guard g=b.g;Slicing_ s=usual(1);s.first=-2500;Board o=laid_for(s,b);int began=blade_clear(g);int low=o.edge();int at=0;int clear=F_ONE;bool out=false;
+    for(int i=0;i<2400&&g.why()==RUNNING;i+=1){Rigid k=o.knife();Rigid e=b.w.bodies[o.blade];HandShape h=g.stands(0);if(o.edge()>=low+mm(400)){out=true;}int x=0;int y=mm(1000);int z=0;
+        if(out){x=h.x(0)-k.x();y=h.y(0)-o.edge();z=h.z(0)-k.z();int l=f_most(f_length(x,y,z),1);x=f_mul(f_div(x,l),mm(1000));y=f_mul(f_div(y,l),mm(1000));z=f_mul(f_div(z,l),mm(1000));}k.moving(x,y,z);e.moving(x,y,z);
+        for(int j=0;j<g.joints();j+=1){g.order(j,g.at_(j),0,-1);}g.tick();at=blade_clear(g);clear=f_least(clear,at);}
+    t.that(out&&g.why()==STOP_BLADE&&at>=mm(230)&&at<=mm(270),$"the knife brought to that arm by somebody else, from {f_to(began,1000)} mm away: {why_of(g.why())}, with the edge {f_to(at,1000)} mm away (allowed 23 to 27); at the nearest {f_to(clear,1000)}");}
+void cannot(Tester t,Slicing_ s,string part,string what){match(plan_for(s,kitchen(s.wide))){case Able(p){t.that(false,$"{what}: it was accepted, {p.length()} steps long");}case Unable(why){t.that(has_part(why[0],part),what+" is refused: "+why[0]);}}}
+bool has_part(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
+int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};if(let v=validate_int(a[0])){
+        if(v>=100){unpicked(t,v);}else if(v==0){Slicing_ s=usual(2);s.thick=500;cannot(t,s,"would meet it","something 5 cm thick");s=usual(9);cannot(t,s,"no room","slicing all the way to the holding hand");s=usual(2);s.ahead=4000;cannot(t,s,"no way it can stand","food 85 cm away");}
+        else if(v==1){does(t,usual(4));}
+        else if(v==2){does(t,new Slicing_{wide:1900,thick:220,long:2200,each:50,slices:3,first:700,ahead:0,turned:20});}
+        else if(v==3){halts(t);}else if(v==4){goes_for_it(t);}}
+    if(t.failed>0){return 1;}return 0;}

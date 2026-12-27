@@ -8,6 +8,8 @@ The same hands can also hang on two arms at a table. There they take things betw
 
 They also haul on a light line that hangs from overhead, hand under hand, and let its load back down. [Hauling on a line](#hauling-on-a-line) says how.
 
+They slice a vegetable: one hand holds it and the other has the knife. [Slicing](#slicing) says how, and what keeps the blade away from everything else.
+
 Both arms together also hold up a tin whistle and finger a whole tune on it, the one that #1312's animated hands play. [The tin whistle](#the-tin-whistle) says how, and what stands in for a player's mouth.
 
 They also play an Anglo concertina, strapped one to each end, with fingers on its buttons and the bellows between them: the whole of *The Drunken Sailor*, touch for touch as the animated hands do. [The concertina](#the-concertina) says how.
@@ -55,7 +57,27 @@ A line 8 to 12 mm thick comes down from a block, with up to 120 g on its other e
 - **Meeting it.** The arriving thumb closes with a third of its push, in case the line is nearer than it looked.
 - **What it refuses:** more than about 120 g, a line out of reach, and arms that would meet.
 
-**A stop keeps hold.** Until now a stopped hand went slack, and dropped what it held. Now a hand that was holding something goes on holding it, no harder than before, whatever is ordered after. It goes slack if its fingers close by more than about 6 mm, as when the thing is taken away, or if that hand had met too much force.
+**A stop keeps hold.** Until this was built a stopped hand went slack, and dropped what it held. Now a hand that was holding something goes on holding it, no harder than before, whatever is ordered after. It goes slack if its fingers close by more than about 6 mm, as when the thing is taken away, or if that hand had met too much force.
+
+### Slicing
+
+A cucumber 22 to 30 mm thick lies on a board. The left hand holds it and the right takes a knife from its stand, cuts slices of 4 to 12 mm, and puts the knife back. `keel-movement/lib/slice_asked` says the movement, and `lib/board` is the board, the food, the knife and the cut.
+
+- **The knife** has its handle right above its blade, as the Inuit ulu does. With a chef's knife what pushes up on the blade turns the hand, and this hand holds only with its fingertips.
+- **The cut** is as in the animated hands: so many joules for each square metre of new surface, more in the skin (Atkins's rule and the cucumber's figures are given in `keel-hands`, #1312). Pressed straight down, this one would take about 4 N. The blade is drawn 8 mm for each 1 mm that it goes down, so about 0.6 N down and 1.4 N along is the most it needed. A slice takes 4 to 6 seconds. It comes off only when the edge has gone right through to the board.
+- **The grip:** the thumb on one side and four fingers on the other, set at two heights, so that the handle does not slowly roll over between them.
+- **The board** has two low ledges, and the food lies between them. Without them the blade dragged it against the holding fingers.
+- **Afterwards** the flat of the blade sweeps the slice aside, or the next cut would catch on it.
+- **Putting it back.** Once the last slice is off, the robot is shown where the knife's handle is, to half a millimetre, as a camera would, and makes up for what has slipped in its fingers.
+
+**The blade has rules of its own,** in the guard, whatever is ordered and whether or not it is held:
+
+- No part of the other arm comes nearer to its edge than 40 mm, whichever of them moves. Nearer than 25 mm, everything stops.
+- It is moved at no more than 30 cm a second, and stops everything at one and a half times that.
+- The guard can be told of a blade once, and nothing makes it forget.
+- Stopped in the middle of a cut, the hand keeps the knife.
+
+The guard cannot see people. A blade near anybody needs more than this.
 
 ### The tin whistle
 
@@ -148,6 +170,9 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **The line is light, and so is its load.** A person hauls with the whole hand round the rope; this grip is of fingertips, and cannot do heavier work. The line does not slip through the hands, wrap, or knot, and nobody makes it fast at the end: the load is let back down.
 - **How stiff a line is was not measured or found.** Its weight (80 g a metre), its resistance to bending and twisting, how the pads rub on it (0.6) and how far a soft pad resists its rolling (0.5 mm) are assumed, and the grip depends on them.
 - **The line creeps through the hold,** and in a haul and back of half a minute it was up to 8.5 mm from where it should have been. The checks allow 10 mm. They first allowed 4, which was a guess made before anything had been hauled.
+- **The knife rocks in the fingers** as it is drawn, by up to about 18 degrees, and leans, and it slips a few millimetres. Slices come out up to 1.1 mm thinner than asked.
+- **Slicing is of one soft thing.** No carrot, potato or onion, no chopping, peeling or point of a knife, no food that rolls, and no moving the holding hand along: it slices the end that it does not hold. A person's grip on a chef's knife needs the whole hand. How the food gives and rubs is assumed, slices do not cling to the blade, and the robot is told where everything is.
+- **The guard is told where the blade is** by the simulation. A real one would need a camera, or a sensor in the handle.
 - **The arms carry only upright blocks,** square in plan, tried from 25 to 50 mm wide, 100 to 140 mm tall and 15 to 120 g. The robot is told where the block is, how wide and how heavy. It cannot see or feel for it, and unless it has been stopped, nothing notices a block that slips or is dropped.
 - **Many errands are refused:** in the checks, up to six pairs drawn at random were refused before one could be done, most often a wide, heavy block. The refusal comes before anything moves.
 - **Held things turn a little on the way,** up to 0.09 radians (5 degrees) more or less than asked, and are put down up to 5 mm out.
@@ -235,6 +260,13 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Hauling: loads, lines and places that nobody picked | Three run by hand, 63 to 107 g, all put back on the ground, within 8.5 mm. The check keeps one |
 | Hauling: stopped halfway | The hand keeps hold, and the line moves 0.2 mm in two seconds, though orders kept coming |
 | 400 g or 140 g on the line, a line taken hold of 90 cm up or 70 cm ahead | Refused before moving |
+| Slicing: four slices of 10 mm | They came off 9.3 to 10.2 mm thick, and the knife went back 0.6 mm from its place, of the 5 allowed. The hardest press on a fingertip was 3.6 N of the 8 allowed |
+| Slicing: three of 5 mm, with everything turned by 20 degrees | They came off 4.4 to 4.7 mm thick, and the knife went back within 2.3 mm |
+| Slicing: vegetables, cuts and places that nobody picked | Five run by hand, slices of 5.3 to 8.4 mm from food 23 to 26 mm thick: every one came off, 1.1 mm thinner than asked at the most, and the knife went back within 2.3 mm of its place. The check keeps one |
+| Slicing: stopped 14 mm into a cut | The hand keeps the knife, which moves 1.3 mm in two seconds |
+| Slicing: the other arm told to go for the blade, for three seconds | Kept 40 mm away |
+| Slicing: somebody else brings the knife to that arm | Everything stops with the edge 25 mm away |
+| Slicing something 5 cm thick, up to the holding hand, or 85 cm away | Refused before moving |
 | Clearing: an empty lane | Searched, nothing dug, called clear |
 | Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
 | Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
@@ -266,6 +298,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **What the line brought out.** Two fingers and a thumb held it for 11 cm, and then it rolled out from between them. Three fingers that lean either way and push it against a still thumb lasted longer, and still lost it at one place or another, however they were set; pushed harder, it left sooner. Turned round, with the fingers still and only the thumb pushing, one hand held it all the way down. The next hand then took hold crookedly, because the line hung a few millimetres aside, and lost it: now it is shown where the line is. Some of the trouble was in the simulated line itself. It could be twisted at no cost, which no real line can, and it was so thin that the engine could not count how easily a pad's softness stops it rolling (`rolls_` in `solve.cap`, mended). 150 g, tried first, pushed a finger or the thumb aside with more than it may bear, so 120 g is the most.
 
+**What the knife brought out.** The first knife's handle was 9 cm above its edge, and the pull along the blade tipped it in the fingers at once; it is 4.5 cm now. A gentler draw, 8 to 1 where it was 5 to 1, helped too. Next the robot stopped itself 3 mm into every cut, because a finger was pushed sideways: not one on the knife, but the other hand's thumb, against which the blade was dragging the food. The ledges cured that. The second cut then failed on the first slice, which was still in the way. After four good slices the knife caught on its stand going back, and when the stand had a mouth that opens outwards it went in and fell over as it was let go; under the mouth there is now a close slot. The checks first allowed 3 mm between where the knife stood and where it is put back, which was a guess; 3.2 was measured with the knife well in its stand, and they allow 5. After four slices it was 6 mm off. So the robot was shown where the knife is, and that alone was no better: shown it between the slices, it pushed a finger too far aside and stopped itself, and shown it only at the end, it put the knife back within 1 mm, and the knife then leaned over by 12 degrees in a stand that was too loose. The slot is deeper and closer now. The first one of those was too close, and a knife a little askew caught on it; it is shorter now, and its mouth wider.
+
 **What the arms brought out.** Blocks crept out of the fingers at 3 mm a second and tilted, until the 100 g one caught the table as it landed. The engine was not working the grip out finely enough: it goes round the touches ten times a step, and with arms it now goes round 24 times (`World.passes`). With that, all the errands picked by hand passed, and two of the first four picked at random did not. The thumb landed at 30 mm/s, too hard for the guard, and lands at 10 now; and a firm thumb wedged a heavy block against the table, so the hand now lifts as it takes hold. Then wild orders from starts never tried before found two more. The guard did not watch what sticks out behind the palm, which went 4 mm below the level of the table. And a stopped arm was left leaning on a fingertip with 25 N, three times the limit, so that it stopped again as often as it was restarted; that is why it now draws back. The guard's limits were not changed for any of these, though a thumb on an arm has been allowed 2 N from the side from the start, twice a finger's, because it bears the push of both.
 
 **What the minefields brought out.** The small fields picked by hand passed, and random ones then found three faults. A very faint reading came out below nought, which stood for "not searched yet", so a searched lane was never called clear. Two things hidden in one place pushed each other out of theirs. And in one field a piece of scrap was pressed with 9.2 N of the 5 allowed, and the guard stopped the robot. That one was in the physics engine: two blocks that met at close to 45 degrees could overlap with no touch found, and were then thrown apart. The blade digs at 45 degrees. An overlap now always gives a touch, and the engine's checks look at 20,000 pairs of blocks for it; 6 looks of the 40,000 missed one before.
@@ -281,11 +315,9 @@ A skill is finished only when both the animated hands and the robot hands can do
 | Order | Skill | What it needs that is not here |
 |---|---|---|
 | 1 | Ropes: tie, make fast, haul something heavy | A grip with the whole hand and its own limits; a rope that wraps and knots. A light line is hauled now |
-| 2 | Cooking and preparing vegetables | Tools. See knives, below |
+| 2 | Cooking: a chef's knife, harder vegetables, peeling | A grip with the whole hand. A soft vegetable is sliced now |
 | 3 | Construction work | Stronger arms, heavy loads, impact and vibration |
 | - | Ball skills, in `keel-ball` | A faster arm, whose figures #1373 has; a palm that may be pressed on purpose; contact sensed within a millisecond |
-
-**Knives.** A blade's force and speed limits cannot be the hand's. A knife should be a tool with its own lower limits, a zone it may not leave, and a rule that the holding hand stays out of its path. A stop must keep hold of it, as it now does of a block or a line.
 
 ## What it needs from the rest of Capstan
 

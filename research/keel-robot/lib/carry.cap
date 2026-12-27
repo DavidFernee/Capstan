@@ -56,6 +56,9 @@ export opaque struct CarryPlan { List<List<Hold>> holds;List<Track> tracks;List<
     int takes_at(int hand,int i){return self.holds[hand][i].at;} int lets_at(int hand,int i){return self.holds[hand][i].end;} int comes_at(int hand,int i){return self.holds[hand][i].ready();}
     // Moves where a hand goes towards so far aside of its plan, m, by one step at so many mm/s. Never further aside than ASIDE_MOST.
     void goes_aside(int hand,int x,int z,int by){if(f_length(x,0,z)>mm(ASIDE_MOST)){return;}int most=si(by,1000*self.hz);int i=2*hand;int dx=x-self.shift[i];int dz=z-self.shift[i+1];int l=f_length(dx,0,dz);if(l>most){int c=f_div(most,l);dx=f_mul(dx,c);dz=f_mul(dz,c);}self.shift[i]=self.shift[i]+dx;self.shift[i+1]=self.shift[i+1]+dz;}
+    // Where a thing is said to be at a moment, ms x 1024: x and z, m.
+    int place_x(int frame,int t){lies_at(self.tracks,frame,t,self.now);return self.now.x;} int place_z(int frame,int t){lies_at(self.tracks,frame,t,self.now);return self.now.z;}
+    int aside_x(int hand){return self.shift[2*hand];} int aside_z(int hand){return self.shift[2*hand+1];}
     // Whether a hand has something between its fingertips at a moment, ms x 1024.
     bool holds_at(int hand,int t){List<Hold> l=self.holds[hand];for(int i=0;i<l.len();i+=1){if(t>=l[i].at*1024&&t<l[i].end*1024){return true;}}return false;}
     // How the palm was found to lie, for whoever wants to look: the thumb's turn for one hold.

@@ -27,6 +27,8 @@ match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
 
 `lib/haul_asked.cap` hauls a light line down hand under hand and lets it back up the same way: how high to take hold, how far in front it hangs and how many holds. One hand always has it. Each holds it between the thumb and three fingers, which stand either side of it and make a groove.
 
+`lib/slice_asked.cap` slices a vegetable on a board: the left hand holds it and the right draws a knife to and fro through it, going down slowly, and sweeps each slice aside. The knife's handle is right above its blade, as on an ulu.
+
 `lib/whistle_asked.cap` does the same for a tin whistle in D: a list of notes becomes which fingertip shuts which hole, when and how hard, with the thumbs beneath. `as_played` is *Amazing Grace* touch for touch as #1312's animated hands play it. The two were compared, and all 47 touches are the same.
 
 `lib/shanty_asked.cap` is for an Anglo concertina: which button, when, for how long, and how hard the ends are to be pulled or pressed, since that decides which note a button gives. `shanty_as_played` is *The Drunken Sailor* as #1312's animated hands play it, 119 touches and the one time their thumb lets air by. `squeezed` does any other tune, and works out where the ends will go from the air that its buttons let by.

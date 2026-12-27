@@ -4,7 +4,8 @@
   fingers and hands apart, and latches one stop. They pass the thumb under in scales, reach black
   keys, and read C. P. E. Bach's fingerings of 1753, scales, chords, thirds and held notes, from a table.
   On two simulated arms the same hands take blocks of up to 120 g from a table, carry them and put them
-  down, both at once. They haul a light line down hand under hand, with up to 120 g on it, and let it back up. A hand that is
+  down, both at once. They haul a light line down hand under hand, with up to 120 g on it, and let it back up. They slice a
+  cucumber, and the guard keeps the blade away from the other arm. A hand that is
   stopped keeps hold of what it had, no harder than before. Together they hold up a tin whistle and finger a whole tune on it, the one the
   animated hands play. Strapped to the ends of an Anglo concertina they play the whole of *The Drunken
   Sailor* on it, the right arm drawing and pressing the bellows by feel. One arm clears a simulated lane of buried stand-ins: it searches with a detector,

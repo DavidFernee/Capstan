@@ -1,0 +1,51 @@
+// Keel movement: slice_asked. A vegetable that lies on a board, held by the left hand and cut in slices by the right, said once for whoever does it: an
+// animated hand or a robot.
+//
+//   match(slice_asked(round_food(250,2000),ulu(),100,4,0,3000,1500,1500)){case Fine(m){...}case Wrong(why){...}}
+//          a courgette 30 mm thick and 20 cm long; four slices, each 10 mm
+//
+// The knife is an ulu, the Inuit knife whose handle stands right above its blade, so that what pushes up on the blade pushes straight up into the hand and
+// does not turn it. Frame 2 is the knife: its nought is the middle of its handle, the blade lies along z and its edge is `down` below. Frame 1 is the food: it
+// lies along x and its nought is its middle. The hand that holds the food is well to the left of the blade the whole time, and nothing moves it nearer.
+//
+// THE DRAW. The blade is drawn to and fro, and goes down by only one for every DRAWS that it is drawn. By Atkins's rule for cutting (as in keel-hands/lib/knife)
+// the push straight down then falls by one over one plus DRAWS squared, and the pull along by DRAWS times as much. It is slow, and it is gentle.
+export struct RoundFood { int thick;int long;int inside;int skin;int peel; }          // tenths of a millimetre; joules a square metre inside and in the skin; the skin's thickness, thousandths of a millimetre
+export RoundFood round_food(int thick,int long){return new RoundFood{thick:thick,long:long,inside:125,skin:450,peel:800};}          // a cucumber's, from keel-hands/lib/knife
+export struct Ulu { int blade;int down;int wide;int grams; }          // the blade's length; from the middle of the handle to the edge; the handle's thickness, tenths of a millimetre
+export Ulu ulu(){return new Ulu{blade:1500,down:450,wide:180,grams:90};}
+export const int DRAWS=8;const int STROKE_MOST=300;const int STROKE_MS=1500;          // how far either way from its middle it is drawn at the most, tenths of a millimetre; ms from one end of a stroke to the other
+export const int FOOD_AT=2700;export const int KNIFE_AT=3000;          // ms: when the left hand takes hold of the food, and the right hand of the knife
+const int FIRMLY_MS=400;const int RAISES_MS=1200;const int CROSSES_MS=1300;const int SWEEPS_MS=800;const int NEXT_MS=2100;          // ms: before it is lifted; out of its stand; across; sweeping what is cut off aside; and that, and up from the board and along to the next slice
+export const int EDGE_OVER=60;const int RAISED_BY=600;const int EDGE_UNDER=10;          // tenths of a millimetre: how far above the food the edge starts; how high it is lifted out; and how far into the board it is sent, so that it does reach it
+export const int HAND_CLEAR=850;          // how far from the blade the nearest finger is, at the least, tenths of a millimetre
+const int SWEEPS_BY=150;          // tenths of a millimetre
+const int TIPS_ROOM_=140;          // from the middle of the handle down to where the lowest fingertip ends, and a little over
+export const int STAND_X=1500;          // where the knife stands, from the first cut, to the right
+// How long one slice takes, ms; and when the i-th begins.
+int draws_(RoundFood f){return ((f.thick+EDGE_OVER+EDGE_UNDER)*DRAWS+2*STROKE_MOST-1)/(2*STROKE_MOST);}
+export int slice_long(RoundFood f){return draws_(f)*STROKE_MS;}
+export int slice_begins(RoundFood f,int i){return KNIFE_AT+FIRMLY_MS+RAISES_MS+CROSSES_MS+i*(slice_long(f)+NEXT_MS);}
+// From 1000 at the start of a stroke to -1000 at its end, standing still at both, for so many thousandths of it.
+int sways(int part){return 1000-2*(3*part*part/1000-2*(part*part/1000)*part/1000);}
+// first: where the first cut is; ahead: how far in front the food lies, tenths of a millimetre; slices of so much each, from the right end.
+export Checked slice_asked(RoundFood f,Ulu k,int each,int slices,int first,int ahead,int holds_with,int knife_with,int sine,int cosine,int turned){if(f.thick>k.down-TIPS_ROOM_||f.thick<60||each<20||slices<1||slices*each+HAND_CLEAR+700>f.long){List<string> why=new List<string>();why.push($"{slices} slices of {each} tenths of a millimetre from something {f.thick} thick and {f.long} long: the hand on the knife would meet it, or the hand that holds it would have no room");return Checked.Wrong(why);}
+    List<Contact> l=new List<Contact>();List<Track> tracks=new List<Track>();
+    int long=slice_long(f);int reach=(f.thick+EDGE_OVER+EDGE_UNDER)*DRAWS/(2*draws_(f));int done=slice_begins(f,slices);int back=done+CROSSES_MS+RAISES_MS;int last=first-(slices-1)*each;int mid=first+each-f.long/2;
+    // The food: the thumb on the near side, three fingers on the far side, the first finger nearest the blade.
+    int hx=last-HAND_CLEAR-235-mid;l.push(grips_(FOOD_AT,back+800-FOOD_AT,HAND_LEFT,1,1,hx,-f.thick/2,1,holds_with,false));for(int i=2;i<=4;i+=1){l.push(grips_(FOOD_AT,back+800-FOOD_AT,HAND_LEFT,i,1,hx+235*(3-i),f.thick/2,-1,holds_with/3,false));}
+    // The knife: the thumb on its left, four fingers on its right, the first finger furthest forward. The outer two are a
+    // little higher than the inner two, or it would slowly roll over between them and the thumb.
+    l.push(grips_(KNIFE_AT,back-KNIFE_AT,HAND_RIGHT,1,2,0,-k.wide/2,1,knife_with,true));for(int i=2;i<=5;i+=1){int up=-55;if(i==2||i==5){up=55;}Contact c=grips_(KNIFE_AT,back-KNIFE_AT,HAND_RIGHT,i,2,(235*(7-2*i))/2,k.wide/2,-1,knife_with/4,true);c.y=up;l.push(c);}
+    List<Keep> still=new List<Keep>();still.push(at_place(0,mid,f.thick/2,ahead));tracks.push(new Track{frame:1,rows:still});
+    List<Keep> r=new List<Keep>();int stood=k.down+20;int high=k.down+f.thick+EDGE_OVER;int sx=first+STAND_X;r.push(at_place(0,sx,stood,ahead));r.push(at_place(KNIFE_AT+FIRMLY_MS,sx,stood,ahead));r.push(at_place(KNIFE_AT+FIRMLY_MS+RAISES_MS,sx,high+RAISED_BY,ahead));
+    for(int i=0;i<slices;i+=1){int t=slice_begins(f,i);int x=first-i*each;for(int m=0;m<=long;m+=100){int stroke=m/STROKE_MS;int part=(m%STROKE_MS)*1000/STROKE_MS;int sway=sways(part);int gone=(stroke*2*reach+reach-reach*sway/1000)/DRAWS;int way=1;if(stroke%2==1){way=-1;}
+            int deep=gone;if(deep>f.thick+EDGE_OVER+EDGE_UNDER){deep=f.thick+EDGE_OVER+EDGE_UNDER;}r.push(at_place(t+m,x,high-deep,ahead+way*reach*sway/1000));}
+        
+        // What has been cut off is moved out of the way by the flat of the blade, as a cook does, before the blade comes up.
+        r.push(at_place(t+long+SWEEPS_MS,x+SWEEPS_BY,high-f.thick-EDGE_OVER+5,ahead));if(i+1<slices){r.push(at_place(t+long+(SWEEPS_MS+NEXT_MS)/2,x+SWEEPS_BY,high+30,ahead));}}
+    r.push(at_place(done,last,high+RAISED_BY,ahead));r.push(at_place(done+CROSSES_MS,sx,high+RAISED_BY,ahead));r.push(at_place(back-200,sx,stood,ahead));tracks.push(new Track{frame:2,rows:r});for(int i=0;i<tracks.len();i+=1){turn_round(tracks[i].rows,first,ahead,sine,cosine,turned);}return checked(l,tracks);}
+// The whole of it turned about the first cut, seen from above, so that each arm comes to it the way that suits it.
+void turn_round(List<Keep> r,int x,int z,int sine,int cosine,int turned){for(int i=0;i<r.len();i+=1){Keep k=r[i];int a=k.x-x;int b=k.z-z;r[i]=new Keep{at:k.at,x:x+(a*cosine+b*sine)/1000,y:k.y,z:z+(b*cosine-a*sine)/1000,rx:0,ry:turned,rz:0,fx:0,fy:0,fz:0};}}
+Contact grips_(int at,int hold,int hand,int part,int frame,int along,int off,int way,int press,bool knife){int x=along;int z=off;int nx=0;int nz=way*1000;if(knife){x=off;z=along;nx=way*1000;nz=0;}return new Contact{at:at,hold:hold,kind:HOLD,hand:hand,part:part,frame:frame,x:x,y:0,z:z,nx:nx,ny:0,nz:nz,deep:0,speed:10,press:press};}
+Keep at_place(int at,int x,int y,int z){return new Keep{at:at,x:x,y:y,z:z,rx:0,ry:0,rz:0,fx:0,fy:0,fz:0};}

@@ -1,0 +1,66 @@
+// Keel robot: board. A chopping board with a vegetable on it, a knife in its stand, and the cut.
+//
+//   Board o=board_laid(world,round_food(300,2000),ulu(),100,4,0,0,0);          where the first cut is to be, tenths of a millimetre; how far it is all turned, thousandths of a radian
+//   o.cuts();  o.shows(carrier);  carrier.tick();          every step                o.done         what was cut off: how thick, how hard the blade pushed, how long it took
+//
+// THE CUT is keel-hands' (lib/knife there). Opening new surface costs so many joules a square metre, more in the skin than inside. A blade that is drawn as it goes
+// down shares that work out between down and along, by Atkins's rule. The food gives a little before the edge goes in. What the blade pushes on, pushes back on the
+// knife and on the food, and nothing here is told that a cut succeeds: a slice comes off when the edge has gone all the way through to the board.
+//
+// The food is as many round pieces as there are to be slices, and the rest, joined as one until the blade has been through between them.
+//
+// Assumed: how much the food gives, how it rubs on the blade, on the board and on fingertips; and that slices do not cling to the blade, as a cucumber's do.
+const int FOOD_GIVES=4000;const int BLADE_RUBS=20;const int FOOD_GRIP=5;          // N/m; hundredths of the push; and tenths
+const int BLADE_THICK=20;const int BLADE_TALL=280;const int HANDLE_TALL=300;const int HANDLE_LONG=1000;const int SLOT_TALL=200;const int MOUTH_TALL=130;const int STAND_ROOM=8;const int STAND_LONG=400;          // tenths of a millimetre
+const int LEDGE_FROM=120;const int LEDGE_TO=700;const int LEDGE_TALL=130;const int LEDGE_ROOM=5;          // from the last cut to the left; how tall; and how much wider than the food, either side
+const int MOST_DRAWN=10;const int THROUGH=5;          // the steepest draw that counts; and how near to the board it must come, tenths of a millimetre
+export struct SliceCut { int at;int long;int thick;int down;int along; }          // ms; ms; tenths of a millimetre; the hardest it pushed down, and along, mN
+export struct Board { World w;RoundFood f;Ulu u;int handle;int blade;List<int> pieces;List<Joint> joins;int x;int z;int ex;int ez;int gone;int hardest;int pulled;int began;int last;List<SliceCut> done;bool up;int ticks;int down;int along;
+    Rigid knife(){return self.w.bodies[self.handle];} Rigid rest_of(){return self.w.bodies[self.pieces[self.pieces.len()-1]];}
+    // How high the edge is over the board, m; and how far along the food the blade is, from the first cut to the left.
+    int edge(){Rigid k=self.knife();return k.y()-f_mul(mm(self.u.down),k.m22);}
+    int edge_x(){Rigid k=self.knife();return k.x()-f_mul(mm(self.u.down),k.m12);} int edge_z(){Rigid k=self.knife();return k.z()-f_mul(mm(self.u.down),k.m32);}
+    int plane(){return -f_mul(self.edge_x()-self.x,self.ex)-f_mul(self.edge_z()-self.z,self.ez);}
+    // Shows the robot where the knife's handle is, once everything is cut and the blade is up, as a camera would, to half a millimetre, so that it can make up
+    // for what has slipped and put the knife back where it was. Doing that between slices as well pushed a finger too far sideways, and the guard stopped it.
+    void shows(Carrier r){if(self.done.len()<self.joins.len()||self.edge()<mm(self.f.thick+20)){return;}Rigid k=self.knife();r.slipped(HAND_RIGHT,coarse_(k.x()-r.due_x(2)),coarse_(k.z()-r.due_z(2)));}
+    // Tells the guard of the blade.
+    void shown_to(Guard g,int hand){g.minds_blade(self.handle,hand,mm(self.u.down),mm(self.u.blade/2));}
+    void cuts(){self.ticks+=1;self.down=0;self.along=0;int y=self.edge();int n=self.done.len();if(n>=self.joins.len()){return;}Rigid o=self.w.bodies[self.pieces[n+1]];int high=o.y()+mm(self.f.thick/2);
+        if(y>high){self.up=true;}if(y>high||!self.up||self.plane()<self.last){if(self.gone>0){self.gone=0;self.hardest=0;self.pulled=0;}return;}if(self.gone==0){self.began=self.ticks;}
+        Rigid k=self.knife();int drop=mm(self.u.down);int rx=-f_mul(drop,k.m12);int ry=-f_mul(drop,k.m22);int rz=-f_mul(drop,k.m32);
+        // How fast the edge goes down, and along itself: -ez, ex is along the blade.
+        int vx=k.vx+f_mul(k.wy,rz)-f_mul(k.wz,ry);int vy=k.vy+f_mul(k.wz,rx)-f_mul(k.wx,rz);int vz=k.vz+f_mul(k.wx,ry)-f_mul(k.wy,rx);int draws=f_mul(vz,self.ex)-f_mul(vx,self.ez);int sinks=f_most(-vy,mm(10));
+        int s=f_least(f_div(f_least(f_abs(draws),si(1,1)),sinks),si(MOST_DRAWN,1));int most=q_div(cut_costs(self.f,self.gone+mm(1)),Q_ONE+f_to_q(f_mul(s,s)));
+        int give=q_mul(q_int(FOOD_GIVES),f_to_q(f_least(f_most(high-self.gone-y,0),mm(50))));if(give>most){self.gone=high-y-q_to_f(q_div(most,q_int(FOOD_GIVES)));give=most;}
+        int pull=q_mul(give,f_to_q(s))+give*BLADE_RUBS/100;if(f_abs(draws)<mm(20)){pull=q_mul(pull,f_to_q(f_div(f_abs(draws),mm(20))));}if(draws>0){pull=-pull;}
+        self.down=q_to(give,1000);self.along=q_to(q_abs(pull),1000);self.hardest=f_most(self.hardest,self.down);self.pulled=f_most(self.pulled,self.along);
+        int px=-q_mul(pull,f_to_q(self.ez));int pz=q_mul(pull,f_to_q(self.ex));k.push_at(rx,ry,rz,px,give,pz);o.push_at(k.x()+rx-o.x(),y-o.y(),k.z()+rz-o.z(),-px,-give,-pz);
+        if(y<=mm(THROUGH)&&self.gone>=high-mm(THROUGH*2)){int at=self.plane();self.done.push(new SliceCut{at:self.began*1000/self.w.hz,long:(self.ticks-self.began)*1000/self.w.hz,thick:f_to(at-self.last,10000),down:self.hardest,along:self.pulled});self.last=at;self.gone=0;self.hardest=0;self.pulled=0;self.parts(n);}}
+    // The n-th slice is no longer joined to the rest, and is a thing like any other. The rest goes on letting the blade through.
+    void parts(int n){Joint j=self.joins[n];List<Joint> l=new List<Joint>();for(int i=0;i<self.w.joints.len();i+=1){Joint a=self.w.joints[i];if(a.a!=j.a||a.b!=j.b){l.push(a);}}self.w.joints=l;self.w.loaded=false;Rigid b=self.w.bodies[self.pieces[n]];b.crew=0;self.up=false;}
+}
+// Newtons to push an edge that is not drawn through what lies across it, so deep, m.
+int cut_costs(RoundFood f,int deep){int r=mm(f.thick/2);int peel=si(f.peel,1000000);int all=chord_at(r,deep);int in=chord_at(r-peel,deep-peel);return q_mul(q_int(f.inside),f_to_q(in))+q_mul(q_int(f.skin),f_to_q(all-in));}
+int chord_at(int r,int deep){if(deep<=0||deep>=2*r){return 0;}int h=r-deep;return 2*f_root((f_mul(r,r)-f_mul(h,h))*F_ONE);}
+// One part of the stand, which nothing moves: half as wide and half as tall as it is, how far aside and how high, tenths of a millimetre, and how far it leans, tenths of a radian.
+void stands_in(World w,int wide,int tall,int off,int up,int leans,int x,int z,int a){Rigid g=solid_block(si(1,1),mm(wide),mm(tall),mm(STAND_LONG/2));g.put(x+f_mul(mm(off),cos_of(a)),mm(up),z-f_mul(mm(off),sin_of(a)));
+    if(leans!=0){g.turned(0,0,F_ONE,si(leans,10));}g.turned(0,F_ONE,0,a);g.held=true;g.grip=si(2,10);int _g=w.add(g);}
+// It all stands on something whose top is at nought.
+export Board board_laid(World w,RoundFood f,Ulu u,int each,int slices,int first,int ahead,int turned){int a=si(turned,1000);int c=cos_of(a);int s=sin_of(a);int x=mm(first);int z=mm(ahead);
+    Board o=new Board{w:w,f:f,u:u,handle:0,blade:0,pieces:new List<int>(),joins:new List<Joint>(),x:x,z:z,ex:c,ez:-s,gone:0,hardest:0,pulled:0,began:0,last:-mm(each),done:new List<SliceCut>(),up:true,ticks:0,down:0,along:0};
+    // The knife: a handle, and a blade fixed under it, so that both can be touched.
+    int kx=x+f_mul(mm(STAND_X),c);int kz=z-f_mul(mm(STAND_X),s);Rigid h=solid_block(si(u.grams*6,10000),mm(u.wide/2),mm(HANDLE_TALL/2),mm(HANDLE_LONG/2));h.put(kx,mm(u.down+20),kz);h.turned(0,F_ONE,0,a);h.grip=si(6,10);o.handle=w.add(h);h.crew=o.handle;
+    Rigid b=solid_block(si(u.grams*4,10000),mm(BLADE_THICK/2),mm(BLADE_TALL/2),mm(u.blade/2));b.put(kx,mm(20+BLADE_TALL/2),kz);b.turned(0,F_ONE,0,a);b.grip=si(3,10);b.crew=o.handle;o.blade=w.add(b);Joint _j=w.weld(o.handle,o.blade,kx,mm(20+BLADE_TALL),kz);
+    // Its stand: a foot; a close slot, deep and close enough that a knife let go of in it leans by no more than a twelfth; and over that a mouth that opens outwards, so that one that hangs a little askew finds its way in.
+    // It is short, so that one that is a little turned does not jam in the slot.
+    stands_in(w,BLADE_THICK/2+STAND_ROOM,10,0,10,0,kx,kz,a);for(int way=-1;way<=1;way+=2){stands_in(w,60,SLOT_TALL/2,way*(BLADE_THICK/2+STAND_ROOM+60),SLOT_TALL/2,0,kx,kz,a);
+        stands_in(w,40,MOUTH_TALL/2,way*(BLADE_THICK/2+STAND_ROOM+40*878/1000+MOUTH_TALL/2*479/1000),SLOT_TALL+MOUTH_TALL/2*878/1000-40*479/1000,-way*5,kx,kz,a);}
+    // Two low ledges that the food lies between, left of the last cut and right of the hand that holds it, so that the blade cannot drag it to and fro.
+    int mid=-mm((slices-1)*each+(LEDGE_FROM+LEDGE_TO)/2);for(int way=-1;way<=1;way+=2){Rigid g=solid_block(si(1,1),mm((LEDGE_TO-LEDGE_FROM)/2),mm(LEDGE_TALL/2),mm(50));int off=mm(way*(f.thick/2+50+LEDGE_ROOM));
+        g.put(x+f_mul(mid,c)+f_mul(off,s),mm(LEDGE_TALL/2),z-f_mul(mid,s)+f_mul(off,c));g.turned(0,F_ONE,0,a);g.held=true;g.grip=si(3,10);int _g=w.add(g);}
+    // The food, piece by piece from the right.
+    int at=-each;for(int i=0;i<=slices;i+=1){int long=each;if(i==slices){long=f.long-slices*each;}int gm=f.thick*f.thick/100*long/10*314/400;          // cubic millimetres, and so thousandths of a gram
+        Rigid p=solid_drum(si(gm/10,100000),mm(f.thick/2),mm(long)/2);p.along_z(c,0,-s);int off=-mm(at)-mm(long)/2;p.put(x+f_mul(off,c),mm(f.thick/2),z-f_mul(off,s));p.grip=si(FOOD_GRIP,10);p.crew=o.handle;int k=w.add(p);
+        if(i>0){int e=-mm(at);o.joins.push(w.weld(o.pieces[i-1],k,x+f_mul(e,c),mm(f.thick/2),z-f_mul(e,s)));}o.pieces.push(k);at+=long;}
+    return o;}
