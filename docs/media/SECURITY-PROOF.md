@@ -67,16 +67,16 @@ which claims hold and for which decoder.
    A note may also set limits on every item a list holds; then each write to that list is shown to keep it.
 4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
    bits of two numbers can be. Each is proved in general form in the same file.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 84 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 100 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
 caller is shown to give it what it needs. A function that calls itself is refused.
 
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
-statements: that is the reading, about 1,800 lines of Python. The reading decides which operations can
+statements: that is the reading, about 1,850 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 84 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 100 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -89,15 +89,19 @@ evidence that it does not; they are not a proof.
 | PNG (`png_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | JPEG, plain and progressive (`jpeg_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | GIF, first picture (`gif_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
+| FLAC music (`flac_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 91 functions, all that `deadeye_still`, `deadeye_still_size` and `halyard_inflate` can
-  reach: 1,619 different statements. It takes for granted that there is memory for the lists and buffers.
+- **HP-1** covers 119 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate` and
+  the three `shanty_flac` functions can reach: 1,936 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
   no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
   code checks it), and how long the lists of codes grow.
 - **HP-3, in part.** Proved: every loop ends, and no function calls itself. Not proved: that the number of
   steps is within a fixed multiple of the allowance.
+- **A FLAC file is opened a frame at a time**, so what is true of a file part way through has to hold between
+  calls. Its struct is `opaque`: no code outside `flac_read.cap` can make or change one, and the reading
+  refuses a struct that anyone could.
 - **HP-4** is not a theorem. The reading refuses any call other than to the decoder's own functions and to
   lists and bytes, so it holds if the reading is right.
 - **HP-5, in part.** Proved: a picture has exactly 4 x width x height bytes. That there is a picture or a
@@ -110,4 +114,6 @@ restarts, all eight ways up): no number more than 4 of 255 away, but for colour 
 detail across and half down, which Halyard draws more smoothly (up to 14 away). 3.4 million damaged copies,
 none of which stopped the decoder. GIF against 74 made pictures, each exact, and 10.7 million damaged copies,
 none of which stopped the decoder. Where a GIF's picture does not cover its screen Halyard leaves clear dots,
-as browsers do, and not the file's background colour.
+as browsers do, and not the file's background colour. FLAC against 57 made pieces from two encoders (1 to 8
+channels, 8 to 24 bits), each exact, and 285,000 damaged copies, most of them with the checks for damage taken
+out of the decoder so that the damage reached the rest of it; none stopped it.

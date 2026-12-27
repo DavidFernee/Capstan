@@ -7,7 +7,9 @@
   twelve bits and arithmetic coding are refused. `lib/halyard/still.cap` opens any of the three kinds, and
   gives a picture's size from its header alone.
 - **Halyard opens GIF pictures** (`lib/halyard/gif_read.cap`); an animation gives its first.
-- **No file can make the PNG, JPEG or GIF decoder fail.** For every operation in it that could stop a program, and every
+- **Halyard opens FLAC music** (`lib/halyard/flac_read.cap`), whole or a frame at a time, up to 24 bits and
+  eight channels.
+- **No file can make the PNG, JPEG, GIF or FLAC decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 1,619 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 1,936 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.

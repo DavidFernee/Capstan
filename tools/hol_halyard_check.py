@@ -35,8 +35,10 @@ from fractions import Fraction
 from math import gcd
 
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
-         "lib/halyard/gif_read.cap", "lib/halyard/still.cap"]
-ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size"]
+         "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
+         "lib/halyard/sound.cap", "lib/halyard/flac_read.cap"]
+ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
+           "shanty_flac_open", "shanty_flac_next", "shanty_flac"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)
@@ -356,6 +358,7 @@ class Parser:
 class Program:
     def __init__(self):
         self.structs, self.always, self.items, self.consts, self.functions = {}, {}, {}, {}, {}
+        self.closed = set()
 
     def once(self, table, name, value, line):
         if name in table:
@@ -383,6 +386,9 @@ class Program:
                 continue
             if p.peek() == "export":
                 p.next()
+            closed = p.peek() == "opaque"       # only its own file can make or change one
+            if closed:
+                p.next()
             if p.peek() == "const":
                 p.next()
                 p.type()
@@ -402,6 +408,8 @@ class Program:
                     p.eat(";")
                 p.eat("}")
                 self.once(self.structs, n, fields, line)
+                if closed:
+                    self.closed.add(n)
                 self.always[n] = notes.get("always", [])
                 self.items[n] = notes.get("items", {})
                 for f in self.items[n]:
@@ -671,7 +679,8 @@ class Writer:
         size = 1
         for _, k in used:
             size = size * k.denominator // gcd(size, k.denominator)
-        ks = [(f, int(k * size)) for f, k in used]
+        # A fact used very many times is used once, multiplied: LAW mul_most.
+        ks = [(f, int(k * size)) if k * size <= SMALL else (times(f, con(int(k * size))), 1) for f, k in used]
         total = {}
         for f, k in ks:
             total = add(total, f, k)
@@ -679,6 +688,14 @@ class Writer:
         slack = const_of(rest)
         if slack is None or slack + size < 1:
             raise Refused(f"{why}: the search was wrong")
+        # What is true of every number x is true of 256 * x: a common factor goes into the name.
+        shared = {}
+        for f in [f for f, _ in ks] + [goal]:
+            for m, c in f.items():
+                shared[m] = gcd(shared.get(m, 0), abs(c))
+        shared[()] = 1
+        less = lambda f: {m: (c // shared[m] if shared[m] > 1 else c) for m, c in f.items()}
+        ks, goal = [(less(f), k) for f, k in ks], less(goal)
         # In an order that depends on their form alone, so that like statements come out the same.
         ks.sort(key=lambda fk: (len(fk[0]), fk[1], sorted((len(m), c, all(a in whole for a in m)) for m, c in fk[0].items() if m),
                                 fk[0].get((), 0)))
@@ -1089,7 +1106,7 @@ class Follower:
         high = lambda p: self.bound(st, p, True, f"{line}: the most of one side of {op}")
         if op == "*":
             p = times(a, b)
-            if (x is not None and abs(x) <= SMALL) or (y is not None and abs(y) <= SMALL):
+            if (x is not None and (abs(x) <= SMALL or len(b) == 1)) or (y is not None and (abs(y) <= SMALL or len(a) == 1)):
                 return self.fits(st, p, "the product", line)
             la, ha, lb, hb = low(a), high(a), low(b), high(b)
             if None in (la, ha, lb, hb):
@@ -1151,7 +1168,8 @@ class Follower:
         # shifts
         self.must(st, ("ge", b), "the shift is not below 0", line)
         self.must(st, ("ge", add(con(63), b, -1)), "the shift is not above 63", line)
-        la, ln, hn = low(a), low(b), high(b)
+        la, ln, hn = low(a), max(0, low(b) or 0), high(b)
+        hn = 63 if hn is None else max(0, min(63, hn))
         if op == "<<":
             ha = high(a)
             if la is None or la < 0 or ha is None or ha * 2**hn > INT_MAX:
@@ -1727,6 +1745,9 @@ class Follower:
         for name in entries:
             if self.p.functions[name]["notes"].get("needs"):
                 raise Refused(f"{name} is called from outside, so it may not need anything")
+            for _, t in self.p.functions[name]["params"]:
+                if self.p.always.get(t) and t not in self.p.closed or self.p.items.get(t) and t not in self.p.closed:
+                    raise Refused(f"{name} is called from outside, where anyone may make a {t}")
             self.function(name)
         self.frozen()
 

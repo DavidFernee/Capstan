@@ -12,7 +12,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-P, I, N, J, G = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap"
+P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -97,6 +97,22 @@ BREAKS = [
     ("a dot off the side of the screen", G, " && over < screen_wide)", ")"),
     ("a dot below the screen", G, " && down < screen_high", ""),
     ("dots of no bits", G, "if (least < 1 || least > 8)", "if (least > 8)"),
+    ("music read past its end", F, "while (b.count <= 48 && b.at < b.data.len())", "while (b.count <= 48)"),
+    ("music's bits taken that are not there", F, "    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }\n", ""),
+    ("a run of zeros with no end", F, "        if (b.count < 1) { b.ran_out = true; return n; }\n", ""),
+    ("a sample too large for its place", F, "    if (v < -limit || v >= limit) { return false; }\n", ""),
+    ("a guess from before the channel's place", F, " || each < order) {", ") {"),
+    ("a weight too large", F, '                if (weight < -16384 || weight > 16383) { return "bad_channel"; }\n', ""),
+    ("a difference with no limit", F, "    if (u > 8589934591) { b.ran_out = true; return 0; }\n", ""),
+    ("all of a sample's bits left out", F, '    if (wasted >= depth) { return "bad_channel"; }\n', ""),
+    ("a frame longer than there is room for", F, "    if (n < 0 || n > 65535) { return 0; }\n", ""),
+    ("a second channel that is not there", F, '        if (s.channels != 2) { return flac_stop(s, "bad_frame"); }\n', ""),
+    ("a ninth channel", F, "channels = ((facts >>> 9) & 7) + 1;", "channels = ((facts >>> 9) & 7) + 2;"),
+    ("a depth of more bits than fit", F, 'if (depth < 4 || depth > 24) { why = "unsupported_depth"; depth = 16; }', ""),
+    ("notes that run past the end", F, "        if (size > b.len() - at - 4) { return -1; }\n", ""),
+    ("the same frame for ever", F, "    if (after <= s.at || after > s.data.len())", "    if (after > s.data.len())"),
+    ("a whole piece with no limit", F, " || out.len() > FLAC_MOST_BYTES)", ")"),
+    ("a file part way through that anyone may change", F, "export opaque struct ShantyFlac", "export struct ShantyFlac"),
     ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
 ]
 
