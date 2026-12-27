@@ -137,6 +137,10 @@ safety domain. A joint moves only while all of these hold:
   only then, one stop controller in the safety domain may take over every joint and lower it, within
   the limits for a person being near. If it goes quiet, or a sensor reports trouble, the joints halt.
   Power goes when the stop time ends, at most ten seconds after the stop began, whatever it is doing.
+  A stop controller that was held up for some milliseconds has to take the joints over again and go on
+  (`kernel/robot/lowering.cap`). The first one did not: on a MacBook, where the virtual machine loses time now
+  and then, the arm twice hung above its rest until power went. The stop time needs room for such delays, and
+  nothing yet checks that a robot's has it.
 
 **Separate rights.** Commanding, sensing, stopping, resetting and lowering are separate endpoints of the
 gate, and it grants leases itself. The reset belongs only to a control a person touches. The network domain holds none
@@ -418,6 +422,7 @@ simulated robot that finds things in the ground and leaves them to people.
 | Admitted threads meet their bound | 300 random systems: every job within the bound it was admitted with (`kernel/helm/sched_tests.cap`) | a proof; the cost of a context switch inside a domain |
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof of the rules for a robot that is running |
+| A robot that would fall reaches its rest before power goes | the stop controller against the real gate, held up for 1 to 20 ms at 37 moments of a lowering, and 500 lowerings in which each program loses one round in 200 (`kernel/robot/lowering_tests.cap`) | a real robot; longer delays |
 | A stopped robot has no power, or is halted or lowered gently for at most ten seconds | proved for every gate and any requests, read from its source (`lib/hol/motion_gate.cap`, §6.1) | the reading of the source, which is tested; how often the gate is asked; the compiled code |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
 | An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | that each program is what its role says |
@@ -450,8 +455,9 @@ capability works only while all its ancestors do (at most 16), so withdrawing th
 deleting a capability also withdraws what was derived from it. And there is no separate reply object:
 the thread that takes a call owes one answer, and cannot take another call until it has given it.
 
-A third difference is not decided: memory maps belong to the kernel alone (§6.2), where that RFC has them as objects
-that a program can hold.
+A third difference is that memory maps belong to the kernel alone (§6.2), where that RFC has them as objects that a
+program can hold. David decided on the same day to keep that too (RB-D9). So memory that programs share, when there is
+any, has to be written in the plan, and is checked before anything runs.
 
 Robots rely on a large body of existing Linux software, mostly around ROS 2. How much of it to
 support, and whether to run it in a sandbox (SF1), is left open.
@@ -525,6 +531,7 @@ gives. A fine screen, with two pixels to a point, needs more memory than program
 | RB-D6 | ASLR and DEP cannot be turned off. **Stated by David on 25 December 2026.** |
 | RB-D7 | Robots come first on ARM, because most robots have it. **Stated by David on 26 December 2026.** That this means 64-bit ARM, tested on an emulated board until there is money for real ones, is our reading of it. |
 | RB-D8 | Withdrawing or deleting a permission at once stops everything passed on from it, and a service must answer one call before it takes the next. **David chose to keep both, as built, on 27 December 2026.** They take the place of KC-D3's walk and of the separate reply object. |
+| RB-D9 | Only the kernel arranges memory. No program can hold a permission to change a memory map, its own or another's. **David chose this on 27 December 2026.** It takes the place of the AddressSpace and PageTable objects of the kernel core RFC. |
 
 [menlo]: https://developer.arm.com/community/arm-community-blogs/b/internet-of-things-blog/posts/rethinking-humanoid-control-how-menlo-research-built-asimov-s-real-time-motion-stack-on-arm
 [redhat]: https://www.redhat.com/en/blog/research-lab-factory-floor-why-humanoid-robots-need-enterprise-grade-foundation

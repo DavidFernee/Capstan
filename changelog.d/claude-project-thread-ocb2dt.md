@@ -48,3 +48,7 @@
   derived from it, and a service answers one call before it takes the next.
 - Schooner: the kernel takes no memory of its own while programs run, so it never stops to tidy it. It used to stop for
   28 ms after some seconds. A program for Schooner now tidies its memory often and briefly.
+- Schooner for robots: a stop controller that was held up for a few milliseconds now goes on lowering the robot. Before, the
+  arm could hang above its rest until its power went (`kernel/robot/lowering.cap`).
+- Schooner: a design draft for the first storage (`docs/schooner/RFC-schooner-storage.md`): one encrypted area for a
+  program that saves, which survives a restart and a power cut.

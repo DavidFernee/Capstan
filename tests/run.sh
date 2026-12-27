@@ -1209,6 +1209,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2
 else
   bad "Schooner motion gate" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/lowering_tests.cap" 2>&1)"; then
+  ok "a robot that would fall is lowered to rest although programs lose rounds on the way"
+else
+  bad "Schooner stop controller" "$out"
+fi
 if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/mine_clearance_tests.cap" 2>&1)"; then
   ok "Mine Clearance: a find from beginning to end, an attempt at each thing it forbids, and long hostile runs"
 else
