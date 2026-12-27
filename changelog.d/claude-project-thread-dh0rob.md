@@ -9,7 +9,9 @@
 - Schooner: programs share all memory from 512 MiB up, to 8 GiB, instead of 192 MiB. A start plan states each program's memory; one that
   does not is refused, and if the programs do not all fit in the machine, none starts.
 - Schooner: the desktop has Anchor's window. How several programs will share one desktop is proposed in
-  `docs/schooner/RFC-schooner-windows.md`; none of it is built.
+  `docs/schooner/RFC-schooner-windows.md`.
+- Schooner: a program can have a window, which only it can write and only the desktop can read (`schooner_see_run`), and a plan with windows
+  starts. The desktop itself does not use this yet. `tests/helm/windows.py` tries it with hostile programs on both processors.
 - Schooner: `docs/schooner/HARDWARE-APPLE-M2.md` sets out what running directly on an M2 MacBook Pro would take. Nothing has been tried.
 - Schooner: the desktop has the design's menu, its icons and its photographs. Escape or the right button opens the menu, and all of
   it can be used from the keyboard. A card on the home screen can be put away.

@@ -1,7 +1,8 @@
 # RFC: several programs on one desktop
 
 **Status:** 27 December 2026. Built, and proved for the source: the plan's rules and the memory maps for windows (W-1, §6), and
-the time for the window in front (W-4, §5). No window is placed yet (W-2).
+the time for the window in front (W-4, §5). Windows have their pages, and a test desktop shows what test apps draw there (W-2). The
+real desktop is still one program (W-3).
 **Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
 [kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
 [robot RFC](RFC-schooner-robot.md) (the start plan; RB-D8, one call at a time; RB-D9, only the kernel arranges memory).
@@ -117,8 +118,9 @@ Windows make that untrue, so it was replaced, not dropped. It is now proved, of 
 5. no program reaches a table or the kernel's memory, as before (`fixed`).
 
 The memory maps know programs by number only. That the one that looks is the desktop, and that each app has the one window
-that its plan gives it, is checked by `windows_fault` (`kernel/helm/windows.cap`). It has tests and no proof, and nothing calls it
-until W-2 places the pages; until then a plan with a window does not start.
+that its plan gives it, is checked by `windows_fault` (`kernel/helm/windows.cap`) on the pages as they were given out, and
+`kernel/helm/live.cap` checks that the desktop knows each window by the badge of the program that draws it. Otherwise nothing
+starts. Both are tested, not proved.
 
 And for the plan (PC-1 to PC-3, `lib/hol/plan_start.cap`): whoever can send on the door `Window` is an `App`, with its own
 badge; only the screen program can receive there; and a robot that starts has no apps. An app may use no other door at all, by
@@ -131,16 +133,26 @@ proved for whatever a domain's own slot does, as long as that does not ask who i
 to that, by comparing the functions that give time with a text that a person has read. It is about the source and the kernel's decisions, not
 about how long the kernel itself takes.
 
-Tests still to come with W-2, on both processors: an app that writes past its window; one that reads another's; a desktop
-that writes to a window; an app that changes its pixels while they are read; one that floods the door; one that never answers;
-one that draws a false strip or a false sheet.
+**As built.** The kernel lays out a window's pages beside its program's, and gives the desktop a view of each at places drawn by chance.
+An app draws with `schooner_show` and `schooner_show_run`, as a program with a screen does. The desktop reads with one instruction,
+`schooner_see_run(to, at, badge, from, words)`: it copies a run of a window into a list, and makes every pixel solid. Each
+word is read once, so it does not matter that the app may be writing. A run that is not all in the window and in the list stops the
+desktop before anything is copied; so does a badge without a window. The desktop has no instruction that writes to a window, and an app
+has none that names another. These instructions are machine code that is tested, not proved (`compiler/native_schooner.cap`).
+
+`tests/helm/windows.py` tries it on both emulated processors: an app whose pictures arrive whole and in order; one that writes past its window;
+one that would read another's; one that floods the door, with numbers that make no sense, and draws while it is read; one that never asks;
+16 runs beyond an end; and programs that no Capstan compiler writes, in which the processor itself has to stop a desktop that
+writes to a window or runs it, an app that runs its own, and one that reads where the desktop has another's.
+
+Still to come, with W-3: an app that draws a false strip or a false sheet.
 
 ## 7. Order of work
 
 | Step | What | Who |
 |---|---|---|
 | W-1, done | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
-| W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
+| W-2, done | Placing the pages, the instruction that reads a window, and an image with a small desktop, an app and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
 | W-4, done | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
 

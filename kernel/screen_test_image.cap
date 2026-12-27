@@ -51,8 +51,8 @@ const int LARGEST = 131072;             // pages in one part of a program
 
 bool refused(List<string> images, int first, int second, string reason) {
     List<Room> rooms = new List<Room>();
-    rooms.push(new Room{heap: first, screen: 0, chip: 0, card: false, keys: false, again: false});
-    rooms.push(new Room{heap: second, screen: 0, chip: 0, card: false, keys: false, again: false});
+    rooms.push(plain_room(first));
+    rooms.push(plain_room(second));
     match (start_in_rooms(images, rooms)) {
         case Programs(_programs) { println("programs started although: " + reason); }
         case Not(why) {
@@ -79,11 +79,11 @@ int main() {
         second_heap = LARGEST;
     } else if (!refused(images, LARGEST, 256, "the programs would need more memory than this machine has")) { return 1; }
     List<Room> rooms = new List<Room>();
-    rooms.push(new Room{heap: heap, screen: SCREEN_PAGES, chip: 0, card: false, keys: false, again: false});
-    rooms.push(new Room{heap: second_heap, screen: 0, chip: 0, card: false, keys: false, again: false});
+    rooms.push(new Room{heap: heap, screen: SCREEN_PAGES, chip: 0, card: false, keys: false, again: false, window: 0, badge: 0, looks: false});
+    rooms.push(plain_room(second_heap));
     for (int i = 0; i < BAD_RUNS + BAD_LAYS; i += 1) {
         images.push(screen_test_program_image());
-        rooms.push(new Room{heap: 256, screen: 1, chip: 0, card: false, keys: false, again: false});
+        rooms.push(new Room{heap: 256, screen: 1, chip: 0, card: false, keys: false, again: false, window: 0, badge: 0, looks: false});
     }
     match (start_in_rooms(images, rooms)) {
         case Not(why) { println("not started: " + why); }

@@ -16,7 +16,9 @@ import "objects.cap";
 import "plan.cap";
 import "program.cap";
 import "sched.cap";
+import "space.cap";
 import "start.cap";
+import "windows.cap";
 
 export const int STILL_RUNNING = -1;
 const int READY_RUNS = 4;
@@ -109,6 +111,34 @@ void add_name(List<int> words, string name) {
     }
 }
 
+// The badge that comes with a program's requests, by which the desktop knows its window too, or 0 if it has no window.
+int window_badge(Plan p, int program) {
+    if (p.programs[program].window > 0) { return program + 1; }
+    return 0;
+}
+
+// The reason the windows are not those of the plan, or "". `mine` says which program of the plan each of these is.
+string windows_seen_wrong(Plan p, List<int> mine, List<Running> programs) {
+    List<Image> parts = new List<Image>();              // by the plan's order; what another core runs has no window
+    for (int i = 0; i < p.programs.len(); i += 1) { parts.push(new Image{parts: new List<Part>()}); }
+    for (int n = 0; n < programs.len(); n += 1) {
+        List<Part> l = program_parts(programs[n].loaded).parts;
+        for (int k = 0; k < l.len(); k += 1) { if (l[k].use == Use.Window || l[k].use == Use.View) { parts[mine[n]].parts.push(l[k]); } }
+    }
+    string fault = windows_fault(p, parts);
+    if (fault != "") { return fault; }
+    for (int n = 0; n < programs.len(); n += 1) {       // and the desktop knows each by the badge of the program that draws it
+        List<View> views = programs[n].loaded.views;
+        for (int k = 0; k < views.len(); k += 1) {
+            int i = views[k].badge - 1;
+            bool right = false;
+            for (int m = 0; m < programs.len(); m += 1) { if (mine[m] == i && programs[m].loaded.window_first == views[k].first && programs[m].loaded.room.window == views[k].pages) { right = true; } }
+            if (!right) { return "the desktop takes a window for another program's"; }
+        }
+    }
+    return "";
+}
+
 // Start a plan's programs, each with the memory that the plan says and no other, and look again at what each got.
 export Begun start_planned(Plan p, List<string> images) { return start_with_key(p, images, new List<int>()); }
 
@@ -134,8 +164,6 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     string fault = plan_fault(p);
     if (fault == "" && p.chip > 0 && !is_key(key)) { fault = "storage needs a key"; }
     if (fault == "" && p.chip == 0 && key.len() > 0) { fault = "a key is given to a plan without storage"; }
-    // Until windows get their pages (RFC-schooner-windows.md, W-2), and windows_fault of windows.cap has looked at them.
-    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].window > 0) { fault = "no pages are given to windows yet"; } }
     if (fault != "") { return Begun.Not(fault); }
     if (images.len() != p.programs.len()) { return Begun.Not("the plan names other programs"); }
     if (cores_of(p) != machine_cores()) { return Begun.Not("the plan is for another number of cores"); }
@@ -154,7 +182,7 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
     for (int n = 0; n < mine.len(); n += 1) {
         int i = mine[n];
         their_images.push(images[i]);
-        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor});
+        rooms.push(new Room{heap: p.programs[i].memory, screen: p.programs[i].screen, chip: chip_for(p, i), card: p.programs[i].role == Role.NetworkCard, keys: makes_keys(p, i), again: p.programs[i].role == Role.Visitor, window: p.programs[i].window, badge: window_badge(p, i), looks: p.programs[i].role == Role.Screen});
     }
     match (start_in_rooms(their_images, rooms)) {
         case Not(why) { return Begun.Not(why); }
@@ -162,13 +190,15 @@ export Begun start_with_key(Plan p, List<string> images, List<int> key) {
             for (int n = 0; n < programs.len(); n += 1) {
                 int i = mine[n];
                 Loaded l = programs[n].loaded;
-                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && program_end(l) - l.screen_first == p.programs[i].screen &&
+                bool as_planned = l.stack_first - l.heap_first == p.programs[i].memory && l.window_first - l.screen_first == p.programs[i].screen &&
                     l.room.chip == chip_for(p, i) && l.room.card == (p.programs[i].role == Role.NetworkCard) && l.room.keys == makes_keys(p, i);
                 if (p.programs[i].role == Role.Storage) { programs[n].told = storage_words(p, key); }
                 if (p.programs[i].role == Role.Network) { programs[n].place = place_words(p); }
                 if (p.programs[i].role == Role.Network) { for (int k = 0; k < p.sites.len(); k += 1) { programs[n].sites.push(site_words(p.sites[k])); } }
                 if (!as_planned) { return Begun.Not("a program has other memory than its plan says"); }
             }
+            fault = windows_seen_wrong(p, mine, programs);
+            if (fault != "") { return Begun.Not(fault); }
             if (!all_in_place(machine_cores())) { return Begun.Not("another core does not start"); }
             return Begun.Programs(programs);
         }

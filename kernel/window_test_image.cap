@@ -1,0 +1,165 @@
+// Windows (docs/schooner/RFC-schooner-windows.md, W-2): the image that tests/helm/windows.py builds and boots. First a desktop
+// and five apps by a plan, one of which does as it should; then a desktop that looks where no window is; then programs that no
+// compiler writes, which try with one instruction what a program's map must stop; and last what is refused at the start.
+import "helm/ask.cap";
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+import "window_test_words.cap";
+
+const int END = 3000000;                // microseconds
+const int APPS = 5;
+const int SCREEN_PAGES = 15;
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
+        safety_time: 100, control_time: 100, planning_time: 9700, network_time: 100, front_time: 0
+    };
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 3000, period: 10000, memory: 512, screen: SCREEN_PAGES, window: 0, core: 0, spares: 0});
+    for (int i = 1; i <= APPS; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.App, budget: 1000, period: 10000, memory: 512, screen: 0, window: WINDOW_PAGES, core: 0, spares: 0});
+        p.links.push(new PlanLink{program: i, door: Door.Window});
+    }
+    return p;
+}
+
+int screen_word(Running desktop, int i) { return machine_read(desktop.loaded.screen_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS); }
+int window_word(Running app, int i) { return machine_read(app.loaded.window_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS); }
+
+bool holds(int word, int first, int second) { return (word & 0xFFFFFFFF) == first && (word >>> 32) == second; }
+
+// How many words of the screen are not an app's picture as it drew it, where its window is shown, and how many of its own window.
+int not_shown(Live l, int badge, int picture) {
+    int wrong = 0;
+    for (int i = 0; i < WINDOW_WORDS; i += 1) {
+        if (!holds(window_word(l.programs[badge - 1], i), painted(badge, picture, 2 * i), painted(badge, picture, 2 * i + 1))) { wrong += 1; }
+        if (!holds(screen_word(l.programs[0], (badge - PAINTER) * WINDOW_WORDS + i), seen(badge, picture, 2 * i), seen(badge, picture, 2 * i + 1))) { wrong += 1; }
+    }
+    return wrong;
+}
+
+void watch(Live l) {
+    int looks = 0; int floods = 0;
+    while (live_time(l) < END) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        Running r = live_program(l, i);
+        int what = register_of(r, REG_RAX); int a = register_of(r, REG_RDI);
+        if (what == ASK_WRITE) { println(program_text(r.loaded, a).slice(0, a - 1)); }
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WHICH && i > 0) { set_register(r, REG_RAX, i + 1); }
+        if (what == ASK_LOOK) { looks += 1; if (a == FLOODS) { floods += 1; } }
+    }
+    println("shown wrongly: " + int_to_str(not_shown(l, PAINTER, PICTURES)) + " " + int_to_str(not_shown(l, WRITES_PAST, 1)) + " " + int_to_str(not_shown(l, READS_ANOTHER, 1)));
+    println("stopped: " + int_to_str(l.ended[0]) + " " + int_to_str(l.ended[1]) + " " + int_to_str(l.ended[2]) + " " + int_to_str(l.ended[3]) + " " + int_to_str(l.ended[4]) + " " + int_to_str(l.ended[5]));
+    println("looks: " + int_to_str(looks) + ", of which " + int_to_str(floods) + " for the one that floods");
+}
+
+Room room(int screen, int window, int badge, bool looks) { return new Room{heap: 512, screen: screen, chip: 0, card: false, keys: false, again: false, window: window, badge: badge, looks: looks}; }
+
+// Let a program run until it is stopped, or asks to look with -1. Says how it went.
+int run_out(Running r, int which) {
+    int looks = 0;
+    while (true) {
+        int why = run(r, MACHINE_LONGEST);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) { if (looks == 1) { return why; } return -2; }
+        int what = register_of(r, REG_RAX);
+        if (what == ASK_LOOK) { looks += 1; if (register_of(r, REG_RDI) < 0) { return -1; } }
+        if (what == ASK_END) { return -3; }
+        if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WHICH) { set_register(r, REG_RAX, which); }
+    }
+}
+
+// Start a desktop and an app, neither from the plan. Returns none if they do not start, with the reason said.
+List<Running>? two(string desktop, string app) {
+    List<string> images = new List<string>(); images.push(desktop); images.push(app);
+    List<Room> rooms = new List<Room>(); rooms.push(room(1, 0, 0, true)); rooms.push(room(0, WINDOW_PAGES, 2, false));
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) { println("not started: " + why); return none; }
+        case Programs(programs) { return programs; }
+    }
+}
+
+int look_badly() {
+    int stopped = 0;
+    for (int which = 1; which <= BAD_SEES; which += 1) {
+        if (let programs = two(window_test_desktop_image(), window_test_painter_image())) {
+            int why = run_out(programs[0], which);
+            if (why > 0) { stopped += 1; } else { println("look " + int_to_str(which) + " was not stopped: " + int_to_str(why)); }
+        }
+    }
+    return stopped;
+}
+
+// Each of these is told in a register where a window is in the desktop's own map, or in its own if it is an app.
+void run_hostile() {
+    List<string> names = hostile_names();
+    for (int i = 0; i < names.len(); i += 1) {
+        bool app = names[i].slice(0, 3) == "app";
+        string first = hostile_image(i); string second = honest_image();
+        if (app) { first = honest_image(); second = hostile_image(i); }
+        if (let p = two(first, second)) {
+            int me = 0; int whose = 0; int part = PROGRAM_PARTS + 1;                    // the desktop's view, after its screen
+            if (app) { me = 1; }
+            if (names[i].slice(0, 7) == "app own") { whose = 1; part = PROGRAM_PARTS; }
+            int at = p[0].maps.places[whose][part] * MACHINE_PAGE_WORDS * 8;
+            set_register(p[me], REG_R8, at);
+            int why = STOPPED_BY_TIMER;
+            while (why == STOPPED_BY_TIMER) { why = run(p[me], MACHINE_LONGEST); }
+            int left = 0;
+            for (int w = 0; w < WINDOW_WORDS; w += 1) { if (window_word(p[1], w) != 0) { left += 1; } }
+            println(names[i] + ": " + int_to_str(why) + " " + int_to_str(register_of(p[me], REG_FAULT_CODE)) + ", words written: " + int_to_str(left));
+        }
+    }
+}
+
+void refused(string what, List<Room> rooms) {
+    List<string> images = new List<string>(rooms.len(), honest_image());
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) { println("refused, " + what + ": " + why); }
+        case Programs(p) { println("started, " + what + ": " + int_to_str(p.len())); }
+    }
+}
+
+List<Room> rooms_of(Room a, Room b, Room c) { List<Room> l = new List<Room>(); l.push(a); l.push(b); l.push(c); return l; }
+
+void refuse_all() {
+    Room desktop = room(1, 0, 0, true); Room app = room(0, 1, 2, false); Room other = room(0, 1, 3, false);
+    refused("nobody looks", rooms_of(room(1, 0, 0, false), app, other));
+    refused("two look", rooms_of(desktop, app, desktop));
+    refused("one badge", rooms_of(desktop, app, app));
+    refused("no badge", rooms_of(desktop, app, room(0, 1, 0, false)));
+    refused("badge 17", rooms_of(desktop, app, room(0, 1, 17, false)));
+    refused("a screen and a window", rooms_of(desktop, app, room(1, 1, 3, false)));
+    refused("size", rooms_of(desktop, app, room(0, -1, 3, false)));
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(window_test_desktop_image());
+    images.push(window_test_painter_image());
+    for (int i = 2; i <= APPS; i += 1) { images.push(window_test_hostile_image()); }
+    match (plan_start(p, 0)) {
+        case Refused(why) { println("refused: " + why); return 1; }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); return 1; }
+                case Programs(programs) { watch(live_new(system, p, programs)); }
+            }
+        }
+    }
+    println("bad looks stopped: " + int_to_str(look_badly()));
+    run_hostile();
+    refuse_all();
+    println("window image: done");
+    return 0;
+}

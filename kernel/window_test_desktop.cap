@@ -1,0 +1,74 @@
+// The desktop of tests/helm/windows.py: apps tell it what has changed in their windows, and it shows that on its screen, each
+// window below the one before.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "window_test_words.cap";
+
+// The number in a message, if it is from `least` to `most`. Nothing else that an app says is used.
+int? number_in(int i, int least, int most) {
+    Tainted text = taint("") + $"{schooner_word(i)}";
+    return validate_range(text, least, most);
+}
+
+// Whether this is one of the painter's pictures as a whole: it changes nothing while it waits for the answer.
+bool is_picture(List<Tainted int> pixels, int picture) {
+    for (int i = 0; i < pixels.len(); i += 1) { if (pixels[i] != seen(PAINTER, picture, i)) { return false; } }
+    return true;
+}
+
+// Copy a part out of the window's middle, and see that nothing beside it changes in the list.
+bool parts_right(int picture) {
+    List<Tainted int> part = new List<Tainted int>(100, 5);
+    schooner_see_run(part, 3, PAINTER, 517, 40);
+    schooner_see_run(part, 100, PAINTER, WINDOW_WORDS, 0);      // nothing, at both ends
+    for (int i = 0; i < part.len(); i += 1) {
+        int due = 5;
+        if (i >= 3 && i < 83) { due = seen(PAINTER, picture, 2 * 517 + i - 3); }
+        if (part[i] != due) { return false; }
+    }
+    return true;
+}
+
+int main() {
+    int which = schooner_ask(ASK_WHICH, 0, 0, 0, 0);
+    List<Tainted int> pixels = new List<Tainted int>(2 * WINDOW_WORDS, 0);
+    if (which > 0) {
+        schooner_see_run(pixels, 0, 2, 0, WINDOW_WORDS);        // all of it, which is allowed
+        schooner_ask(ASK_LOOK, 2, 0, 0, 0);
+        BadSee b = bad_see(which, WINDOW_WORDS);
+        schooner_see_run(pixels, b.at, b.badge, b.from, b.words);
+        schooner_ask(ASK_LOOK, -1, 0, 0, 0);
+        return 0;
+    }
+    int pictures = 0;
+    int wrong = 0;
+    int asked = 0;
+    while (true) {
+        if (receive(door_number(Door.Window)) != SAID_DONE) {
+            wrong += 1;
+            continue;
+        }
+        asked += 1;
+        int from = -1;
+        int words = -1;
+        int badge = 0;
+        if (let f = number_in(1, 0, WINDOW_WORDS)) { from = f; }
+        if (from >= 0) { if (let n = number_in(2, 0, WINDOW_WORDS - from)) { words = n; } }
+        if (let who = number_in(MESSAGE_BADGE, PAINTER, NEVER_ASKS)) { badge = who; }
+        bool sound = words >= 0 && badge > 0;
+        if (sound) {
+            schooner_see_run(pixels, 2 * from, badge, from, words);
+            schooner_show_run((badge - PAINTER) * WINDOW_WORDS + from, pixels, 2 * from, words, 0);
+        }
+        if (badge == PAINTER) {
+            pictures += 1;
+            if (!sound || !is_picture(pixels, pictures) || !parts_right(pictures)) { wrong += 1; }
+            if (pictures == PICTURES) { println("desktop: " + int_to_str(pictures) + " pictures, " + int_to_str(wrong) + " wrong"); }
+        }
+        schooner_ask(ASK_LOOK, badge, asked, 0, 0);
+        // Everyone is answered, whatever they said, or they would wait for ever.
+        schooner_set_word(0, 0);
+        if (sound) { schooner_set_word(0, 1); }
+        if (reply(1) != SAID_DONE) { wrong += 1; }
+    }
+}

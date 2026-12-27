@@ -24,14 +24,24 @@ export struct Loaded {
     int heap_first;
     int stack_first;
     int screen_first;
+    int window_first;
+    List<View> views;           // for the desktop: every other program's window
     Room room;
 }
+
+// A window that the desktop looks at: the badge of the program that draws it, and its pages.
+export struct View { int badge; int first; int pages; }
 
 // What a program gets beside its code, its data and its stack, in pages. Only the kernel's image says so, for each
 // program: there is no default.
 // `chip` is of the flash chip's own pages, which are no memory: the program works the chip through them.
 // `card` is the page of the network card's registers. `keys` gives the fine clock, to a program that makes keys.
-export struct Room { int heap; int screen; int chip; bool card; bool keys; bool again; }
+// `window` is a picture that the program draws and the desktop reads; `badge` is what the desktop knows the program by, 0 if
+// it has no window. `looks` says that this program is that desktop.
+export struct Room { int heap; int screen; int chip; bool card; bool keys; bool again; int window; int badge; bool looks; }
+
+// A room with memory alone.
+export Room plain_room(int heap) { return new Room{heap: heap, screen: 0, chip: 0, card: false, keys: false, again: false, window: 0, badge: 0, looks: false}; }
 
 export const int PROGRAM_STACK_PAGES = 256;
 export const int PROGRAM_PARTS = 4;
@@ -40,14 +50,15 @@ export const int PROGRAM_BUFFER_WORDS = 128;
 const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER", for x86-64
 const int IMAGE_MARK_ARM = 5999718634056929869;     // "SCHOOARM", for 64-bit ARM
 const int IMAGE_HEAD = 6;
-const int OWN_SCREEN = 32;                          // its screen's address and size in words; 0 if it has none
-const int OWN_SCREEN_WORDS = 40;
+const int OWN_SCREEN = 32;                          // its screen's or its window's address and size in words; 0 if it has none
 const int OWN_CHIP = 48;                            // the same for the flash chip, in words of 32 bits
 const int OWN_CHIP_WORDS = 56;
 const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
 const int OWN_TEXT = 1088;
 const int OWN_CARD = 2112;                          // where the network card is, or 0
-const int OWN_BYTES = 2120;
+const int OWN_VIEWS = 2120;                         // for each badge from 1 on, the address and size of that program's window, or 0
+export const int MOST_VIEWS = 16;
+const int OWN_BYTES = 2376;
 const int HEARD_WORDS = 4096;
 
 int digit(int ch) {
@@ -85,13 +96,17 @@ export Loaded program_pages(ProgramImage p, Room room, int next) {
     int data_first = next + pages_for(p.code);
     int heap_first = data_first + pages_for(p.data);
     int stack_first = heap_first + room.heap;
-    return new Loaded{image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first, screen_first: stack_first + PROGRAM_STACK_PAGES, room: room};
+    int screen_first = stack_first + PROGRAM_STACK_PAGES;
+    return new Loaded{
+        image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first, screen_first: screen_first,
+        window_first: screen_first + room.screen, views: new List<View>(), room: room
+    };
 }
 
-export int program_end(Loaded l) { return l.screen_first + l.room.screen; }
+export int program_end(Loaded l) { return l.window_first + l.room.window; }
 
-// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen, the flash
-// chip or the network card. Nothing else can be asked for here.
+// The parts of a program, for its map: code, data, heap, stack, and for the one that has it the screen, its window,
+// the windows it looks at, the flash chip or the network card. Nothing else can be asked for here.
 export Image program_parts(Loaded l) {
     List<Part> parts = new List<Part>();
     parts.push(new Part{use: Use.Code, first: l.code_first, pages: l.data_first - l.code_first});
@@ -99,6 +114,8 @@ export Image program_parts(Loaded l) {
     parts.push(new Part{use: Use.Data, first: l.heap_first, pages: l.room.heap});
     parts.push(new Part{use: Use.Data, first: l.stack_first, pages: PROGRAM_STACK_PAGES});
     if (l.room.screen > 0) { parts.push(new Part{use: Use.Data, first: l.screen_first, pages: l.room.screen}); }
+    if (l.room.window > 0) { parts.push(new Part{use: Use.Window, first: l.window_first, pages: l.room.window}); }
+    for (int i = 0; i < l.views.len(); i += 1) { parts.push(new Part{use: Use.View, first: l.views[i].first, pages: l.views[i].pages}); }
     if (l.room.chip > 0) { parts.push(new Part{use: Use.Registers, first: chip_page(l.room.chip), pages: l.room.chip}); }
     if (l.room.card) { parts.push(new Part{use: Use.Registers, first: machine_card(), pages: 1}); }
     return new Image{parts: parts};
@@ -157,8 +174,15 @@ export List<int>? program_load(Loaded l, List<int> places) {
     fill_pages(l.stack_first, PROGRAM_STACK_PAGES, empty);
     if (l.room.screen > 0) {
         fill_pages(l.screen_first, l.room.screen, empty);
-        machine_write(own_page(l, OWN_SCREEN), own_word(l, OWN_SCREEN), places[4] * SPACE_PAGE);
-        machine_write(own_page(l, OWN_SCREEN_WORDS), own_word(l, OWN_SCREEN_WORDS), l.room.screen * MACHINE_PAGE_WORDS);
+        tell_pages(l, OWN_SCREEN, places[PROGRAM_PARTS], l.room.screen);
+    }
+    if (l.room.window > 0) {                // a program that draws a window shows it as another shows its screen
+        fill_pages(l.window_first, l.room.window, empty);
+        tell_pages(l, OWN_SCREEN, places[PROGRAM_PARTS], l.room.window);
+    }
+    for (int i = 0; i < l.views.len(); i += 1) {
+        View v = l.views[i];
+        tell_pages(l, OWN_VIEWS + 16 * (v.badge - 1), places[views_from(l) + i], v.pages);
     }
     if (l.room.chip > 0) {
         machine_write(own_page(l, OWN_CHIP), own_word(l, OWN_CHIP), places[places.len() - 1] * SPACE_PAGE);
@@ -174,6 +198,18 @@ export List<int>? program_load(Loaded l, List<int> places) {
     // three words above it are zero: no arguments and no environment
     registers[REG_RSP] = (places[3] + PROGRAM_STACK_PAGES) * SPACE_PAGE - 32;
     return registers;
+}
+
+// Which of its parts is the first window that a program looks at. None that does has a window of its own.
+int views_from(Loaded l) {
+    if (l.room.screen > 0) { return PROGRAM_PARTS + 1; }
+    return PROGRAM_PARTS;
+}
+
+// Tell a program, at `at` of its own words, where pages of picture are for it and how many words they have.
+void tell_pages(Loaded l, int at, int place, int pages) {
+    machine_write(own_page(l, at), own_word(l, at), place * SPACE_PAGE);
+    machine_write(own_page(l, at + 8), own_word(l, at + 8), pages * MACHINE_PAGE_WORDS);
 }
 
 // ---- the words a program shares with the kernel ----

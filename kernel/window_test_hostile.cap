@@ -1,0 +1,27 @@
+// The other apps of tests/helm/windows.py. Each finds out by its answer which it is, shows its own picture once, and then does what it may not or
+// should not.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "window_test_words.cap";
+
+int tell(int from, int words) {
+    schooner_set_word(0, CHANGED); schooner_set_word(1, from); schooner_set_word(2, words);
+    return call(door_number(Door.Window), 3);
+}
+
+int main() {
+    int me = schooner_ask(ASK_WHICH, 0, 0, 0, 0);
+    List<Tainted int> pixels = new List<Tainted int>();
+    for (int i = 0; i < 2 * WINDOW_WORDS; i += 1) { pixels.push(painted(me, 1, i)); }
+    schooner_show_run(0, pixels, 0, WINDOW_WORDS, 0);
+    if (me == NEVER_ASKS) { int turns = 0; while (true) { turns = (turns + 1) % 1000; } }
+    tell(0, WINDOW_WORDS);
+    if (me == WRITES_PAST) { schooner_show(WINDOW_WORDS, 5); }
+    if (me == READS_ANOTHER) { schooner_see_run(pixels, 0, PAINTER, 0, 1); }
+    int n = 0;
+    while (true) {                              // it asks as often as it can, wrongly too, and draws all the time
+        n = (n + 1) % 1000000;
+        schooner_show(n % WINDOW_WORDS, n);
+        tell(n % 5000 - 1000, n % 3000);
+    }
+}

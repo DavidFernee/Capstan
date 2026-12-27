@@ -892,7 +892,7 @@ int machine_args(string name) {
 int program_args(string name) {
     if (name == "schooner_word" || name == "schooner_chip" || name == "schooner_card") { return 1; }
     if (name == "schooner_set_word" || name == "schooner_show" || name == "schooner_set_chip" || name == "schooner_set_card") { return 2; }
-    if (name == "schooner_ask" || name == "schooner_show_run") { return 5; }
+    if (name == "schooner_ask" || name == "schooner_show_run" || name == "schooner_see_run") { return 5; }
     if (name == "schooner_lay_run") { return 6; }
     if (name == "schooner_least_room" || name == "schooner_large_count" || name == "schooner_tidy") { return 0; }
     return -1;
@@ -906,7 +906,7 @@ export bool emit_machine(NGen g, Node f) {
     for (int i = 0; i < f.n; i += 1) {
         Type t = ty_of(f.kids[i]);
         // Some take pixels as they lie in a list.
-        if ((f.s == "schooner_show_run" && i == 1) || (f.s == "schooner_lay_run" && (i == 0 || i == 2))) { whole = whole && t.k == TY_LIST && t.args.len() == 1 && t.args[0].k == TY_INT; }
+        if ((f.s == "schooner_show_run" && i == 1) || (f.s == "schooner_see_run" && i == 0) || (f.s == "schooner_lay_run" && (i == 0 || i == 2))) { whole = whole && t.k == TY_LIST && t.args.len() == 1 && t.args[0].k == TY_INT; }
         else { whole = whole && t.k == TY_INT; }
     }
     if (!whole) {
@@ -1026,7 +1026,9 @@ const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
 const int NP_CARD = 2112;                   // where the network card's registers are, which the kernel says; 0 if it has none
-const int NP_OWN_BYTES = 2120;
+const int NP_VIEWS = 2120;                  // for each badge from 1 on, where its window is and how many words that has: 0 if none
+const int NP_MOST_VIEWS = 16;
+const int NP_OWN_BYTES = 2376;
 
 const int NP_CARD_REGISTERS = 32;
 const int NP_CARD_FRAMES = 16;              // the register that frames go through
@@ -1415,6 +1417,67 @@ void emit_lay_run(NGen g) {
     bind(g, done);
 }
 
+// schooner_see_run(to, at, badge, from, words): words from..from + words of another program's window become pixels
+// at..at + 2 * words of a list, all of them solid. Nothing is written unless all of both runs is there, and the numbers are
+// compared as above. The other program may be writing: each word is read once, and any value it can have is two colours.
+void emit_see_run(NGen g) {
+    int bad = new_label(g);
+    int each = new_label(g);
+    int done = new_label(g);
+    own_words(g, RAX);
+    load(g, RCX, RBP, arg_disp(2, 5));       // badge
+    alu_ri(g, 5, RCX, 1);
+    alu_ri(g, 7, RCX, NP_MOST_VIEWS);
+    jcc_l(g, CC_AE, bad);
+    shift_ri(g, 4, RCX, 4);
+    op_rr(g, 1, RAX, RCX);
+    load(g, RDX, RAX, NP_VIEWS + 8);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, bad);                     // that program has no window
+    load(g, R8, RBP, arg_disp(4, 5));        // words
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, R8);
+    load(g, RSI, RBP, arg_disp(3, 5));       // from
+    op_rr(g, 57, RSI, RDX);
+    jcc_l(g, CC_A, bad);
+    load(g, RCX, RBP, arg_disp(0, 5));
+    load(g, RDX, RCX, 0);                    // how many pixels the list has
+    load(g, RDI, RBP, arg_disp(1, 5));       // at
+    op_rr(g, 57, RDI, RDX);
+    jcc_l(g, CC_A, bad);
+    op_rr(g, 41, RDX, RDI);
+    shift_ri(g, 5, RDX, 1);
+    op_rr(g, 57, R8, RDX);
+    jcc_l(g, CC_A, bad);
+    shift_ri(g, 4, RSI, 3);
+    load(g, RAX, RAX, NP_VIEWS);
+    op_rr(g, 1, RSI, RAX);
+    shift_ri(g, 4, RDI, 3);
+    load(g, RCX, RCX, 16);
+    op_rr(g, 1, RDI, RCX);
+    mov_ri(g, R11, 0xFF000000);
+    bind(g, each);
+    op_rr(g, 133, R8, R8);
+    jcc_l(g, CC_E, done);
+    load(g, RAX, RSI, 0);
+    mov_rr(g, RDX, RAX);
+    shift_ri(g, 4, RAX, 32);
+    shift_ri(g, 5, RAX, 32);
+    op_rr(g, 9, RAX, R11);
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    shift_ri(g, 5, RDX, 32);
+    op_rr(g, 9, RDX, R11);
+    store(g, RDI, 8, RDX);   // heap-store: scalar
+    alu_ri(g, 0, RSI, 8);
+    alu_ri(g, 0, RDI, 16);
+    alu_ri(g, 5, R8, 1);
+    jmp_l(g, each);
+    bind(g, bad);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, done);
+}
+
 // rax = the two pixels at rsi, the first in the low half.
 void two_pixels(NGen g) {
     load(g, RAX, RSI, 0);
@@ -1476,6 +1539,10 @@ void emit_program_function(NGen g, string name) {
     }
     if (name == "schooner_lay_run") {
         emit_lay_run(g);
+        return;
+    }
+    if (name == "schooner_see_run") {
+        emit_see_run(g);
         return;
     }
     int n = program_args(name);
