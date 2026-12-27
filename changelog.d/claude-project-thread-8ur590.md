@@ -23,3 +23,6 @@
   written in Capstan, desktop Start and Stop apps, and the five-week training programme.
 - Capstan AI's Mac runner now builds with Capstan's own Mac compiler and starts programs through
   `capstan-launch.zsh`, so it needs neither Apple's developer tools nor Python.
+- `tools/ai/schooner/` holds a first trainer for Capstan AI inside Schooner, with its text built in
+  by `make_corpus.py`; `lib/ai/model.cap` gains `neural_train_spread_in` and
+  `neural_print_checksum` for it.

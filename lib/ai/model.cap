@@ -576,12 +576,19 @@ export Tainted int neural_bits(NeuralModel m, List<Tainted int> seq, int from, i
 // in bits (Q16) of the symbols learned, as they were predicted before each update.
 export const int NN_SPAN = 16777216;           // 2^24: positions tried; the corpus is about 11 MB
 export Tainted int neural_train_spread(NeuralModel m, List<Tainted int> seq, int count, int seed) {
+    return neural_train_spread_in(m, seq, count, seed, NN_SPAN);
+}
+
+// As neural_train_spread, through [0, span) instead: for a corpus much smaller than NN_SPAN (the
+// 1 MiB built into the trainer inside Schooner), so that most positions tried are learned. span is
+// the caller's constant, a power of two, never a number read.
+export Tainted int neural_train_spread_in(NeuralModel m, List<Tainted int> seq, int count, int seed, int span) {
     NnStep st = nn_step_new();
     Tainted int bits = 0;
-    int at = (seed * 7919) % NN_SPAN;
+    int at = (seed * 7919) % span;
     int tried = 0;
     while (tried < count) {
-        at = (at + 1000003) % NN_SPAN;
+        at = (at + 1000003) % span;
         if (at < seq.len()) { bits = mm_total(bits, nn_one(m, st, seq, at, true)); }
         tried += 1;
     }
@@ -680,6 +687,28 @@ private void nn_copy_all(List<Tainted int> src, List<Tainted int> dst) {
 // under the compare-only rule only this pinned file prints it; no other file is given the number.
 export void neural_print(string label, Tainted int bits, int count) {
     println(escape_log(taint(label) + mm_q16_text(mm_per(bits, count))));
+}
+
+// Prints label and a checksum of every weight, in the order neural_save() writes them, so two runs
+// can be compared where there is no folder to save to (inside Schooner, for now). Printed here for
+// the same reason as neural_print().
+private Tainted int nn_sum_into(Tainted int h, List<Tainted int> t) {
+    Tainted int s = h;
+    int i = 0;
+    while (i < t.len()) {
+        s = (s * 31 + mm_sat(t[i])) % 1000000007;
+        i += 1;
+    }
+    return s;
+}
+
+export void neural_print_checksum(string label, NeuralModel m) {
+    Tainted int h = nn_sum_into(0, m.embed);
+    h = nn_sum_into(h, m.w1);
+    h = nn_sum_into(h, m.b1);
+    h = nn_sum_into(h, m.w2);
+    h = nn_sum_into(h, m.b2);
+    println(escape_log(taint(label) + int_to_str(h)));
 }
 
 // ======== tests of the four limits and of the maths ========
