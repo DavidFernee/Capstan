@@ -1,0 +1,17 @@
+// Keel athletes: pressed. Skin gives way under close cloth that has sunk into it, a bra's strap on the shoulder or the band round the ribs, and swells a little beside it.
+//
+//   skin_yields(skin,tops,near_);      moves the skin; tops: the finished cloth, each corner facing out; near_: how far to look, 1/32 mm
+//
+// Nothing is told how deep: the cloth has been put where its pull holds it (keel-wardrobe lib/strap_load), and whatever skin would stand up through it goes beneath. The swelling keeps about half of
+// what is pressed away, within 14 mm of the edge; that, and its shape, are by eye.
+const int PRESS_CELL_=256;const int PRESS_UNDER_=22;      // 8 mm; 0.7 mm: how far beneath the cloth the skin is kept
+int press_key_(int x,int y,int z){return ((x>>8)&1023)|(((y>>8)&1023)<<10)|(((z>>8)&1023)<<20);}
+export void skin_yields(Carved skin,List<Carved> tops,int near_){if(tops.len()==0||skin.pos.len()==0){return;}int size=1<<17;List<int> first=new List<int>(size,-1);List<int> next=new List<int>();List<int> at_=new List<int>();List<int> way=new List<int>();
+    P3 lo=p3(1<<40,1<<40,1<<40);P3 hi=p3(-(1<<40),-(1<<40),-(1<<40));for(int g=0;g<tops.len();g+=1){Carved f=tops[g];for(int i=0;i<f.pos.len();i+=3){int x=f.pos[i];int y=f.pos[i+1];int z=f.pos[i+2];lo=p3(m_min(lo.x,x),m_min(lo.y,y),m_min(lo.z,z));hi=p3(m_max(hi.x,x),m_max(hi.y,y),m_max(hi.z,z));int k=press_key_(x,y,z);int h=(k^(k>>13))&(size-1);next.push(first[h]);first[h]=at_.len()/3;for(int c=0;c<3;c+=1){at_.push(f.pos[i+c]);way.push(f.nor[i+c]);}}}
+    int rings=(near_+PRESS_CELL_-1)/PRESS_CELL_;
+    for(int i=0;i<skin.pos.len();i+=3){int x=skin.pos[i];int y=skin.pos[i+1];int z=skin.pos[i+2];if(x<lo.x-near_||y<lo.y-near_||z<lo.z-near_||x>hi.x+near_||y>hi.y+near_||z>hi.z+near_){continue;}int best=near_*near_+1;int who=-1;
+        for(int a=-rings;a<=rings;a+=1){for(int b=-rings;b<=rings;b+=1){for(int c=-rings;c<=rings;c+=1){int k=press_key_(x+a*PRESS_CELL_,y+b*PRESS_CELL_,z+c*PRESS_CELL_);int e=first[(k^(k>>13))&(size-1)];while(e>=0){int dx=x-at_[e*3];int dy=y-at_[e*3+1];int dz=z-at_[e*3+2];int d=dx*dx+dy*dy+dz*dz;if(d<best&&way[e*3]*skin.nor[i]+way[e*3+1]*skin.nor[i+1]+way[e*3+2]*skin.nor[i+2]>0){best=d;who=e;}e=next[e];}}}}
+        if(who<0){continue;}int up=((x-at_[who*3])*way[who*3]+(y-at_[who*3+1])*way[who*3+1]+(z-at_[who*3+2])*way[who*3+2])/16384;if(up<=-PRESS_UNDER_){continue;}
+        int aside=whole_root_(m_max(best-up*up,0));int go=0;int over=up+PRESS_UNDER_;      // aside: how far beyond the nearest cloth, along the skin
+        if(aside<80){go=-over;}else if(aside<near_){int t=(aside-80)*1000/(near_-80);int wall=m_max(1000-t*4,0);go=-over*(wall*wall/1000)/1000+up*(t*(1000-t)/250)*(1000-t)/1000*3/10/1000;}
+        for(int c=0;c<3;c+=1){skin.pos[i+c]=skin.pos[i+c]+skin.nor[i+c]*go/16384;}}}

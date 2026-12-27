@@ -27,4 +27,6 @@ fits() { if $B/hat_fits $1 2 $2 $3 > $B/fits_$1.log; then echo "PASS hats $2 to 
 export -f fits; printf '%s\n' "410 2 3" "523 4 5" "637 6 7" "749 8 9" | xargs -P 4 -I{} bash -c 'fits {}' | tee $B/fits.log; [ $(grep -c PASS $B/fits.log) = 4 ] || bad=1
 # What is not a garment is refused.
 cd $B; head -c 5000 t_shirt_M_0.klg > half.klg; head -c 3000 /dev/zero > none.klg; for f in half none; do if [ "$(./weighed $f.klg)" = "not a garment" ]; then echo "PASS $f refused"; else echo "FAIL $f read"; bad=1; fi; done
+# What a bra's straps and band press, held to what has been measured on women.
+if make_ strap_checks "$STRETCH" && $B/strap_checks > $B/strap_checks.log; then cat $B/strap_checks.log; else echo "FAIL strap_checks"; cat $B/strap_checks.log; bad=1; fi
 exit $bad
