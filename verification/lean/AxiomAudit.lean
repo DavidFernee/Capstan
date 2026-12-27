@@ -42,6 +42,7 @@ import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
 import CapstanVerification.Compiler.Example
+import CapstanVerification.Compiler.Direct.Example
 import CapstanVerification.Source.OneFrame
 import CapstanVerification.Source.Emitter
 
@@ -650,3 +651,15 @@ import CapstanVerification.Source.Emitter
 #print axioms CapstanVerification.Inheritance.Example.needs_self_not_kept
 #print axioms CapstanVerification.Inheritance.Example.needs_honest_maker
 #print axioms CapstanVerification.Inheritance.Example.handed_on
+#print axioms CapstanVerification.Compiler.Direct.step_sim
+#print axioms CapstanVerification.Compiler.Direct.elf_correct
+#print axioms CapstanVerification.Compiler.Direct.elf_refines
+#print axioms CapstanVerification.Compiler.Direct.elf_terminates
+#print axioms CapstanVerification.Compiler.Direct.elf_never_faults
+#print axioms CapstanVerification.Compiler.Direct.load_header
+#print axioms CapstanVerification.Compiler.Direct.runSteps_run
+#print axioms CapstanVerification.Compiler.Direct.initialised_of
+#print axioms CapstanVerification.Compiler.Direct.initCheck_sound
+#print axioms CapstanVerification.Compiler.Direct.factorial_taken
+#print axioms CapstanVerification.Compiler.Direct.factorial_file
+#print axioms CapstanVerification.Compiler.Direct.started_exists

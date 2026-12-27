@@ -53,6 +53,41 @@ constants. The first eight instructions of `compile` are the model's own call of
 its exit stubs; `_start` and the closing text do that work in the file, and the link between them is a
 limit below.
 
+## The direct route, down to the program file
+
+`verification/ccam_direct_elf.cap` writes a Linux program file itself, without an assembler or a linker.
+The files in `Compiler/Direct/` follow it to the bytes. `elf P o` is a Lean copy of it, and the theorems say
+what a process started from that file does.
+
+| Theorem | Statement |
+|---|---|
+| `elf_correct` | If CCAM runs a program to an outcome in some number of steps, the process ends and shows that outcome and that number. |
+| `elf_refines` | However the process ends, it shows CCAM's outcome. |
+| `elf_terminates`, `elf_never_faults` | It always ends, and never faults: no access outside the stack, no byte that is not an instruction of the file, no undefined flag, no fault in `idiv`. |
+| `load_header` | The model of the loader accepts the file and starts it at its first instruction. |
+| `factorial_file`, `started_exists` | A recursive program meets every hypothesis, and every such file can be started. |
+
+*Shows* means: the bytes on descriptor 3 are the result record (or the bare 8 bytes of the value) and the
+status is 0 or the trap's own; or the kernel did not take the whole record, and the status says so (76 or
+77). The record holds the value, or the trap's number, function, instruction and reason, and the steps.
+
+The machine here fetches **bytes**: `decode` reads each instruction from the file, and every jump and call
+is a four-byte distance. The hypotheses are:
+
+* the program is valid, and is one that the backend takes (`Taken`): no path reads a register before it is
+  written, nothing calls the entry function, a frame has at most 15 registers when there are calls and 256
+  when there are none, and the step limit is below 2^31;
+* the file is loaded as Linux loads it (`Started`), with 3,184 bytes free below the stack pointer. The other
+  registers, the flags and the stack's contents may be anything.
+
+Its limits, beside those below:
+
+* **`elf` is a copy.** That `ccam_direct_elf.cap` gives the bytes of `elf` is tested, not proved yet.
+* **The start-up check.** The command line puts a check of the process in front of the program
+  (`tools/ccam_startup_x64.hex`) and starts there. The theorem is about the file without it.
+* **The model of the processor and of Linux.** Both are readings of their manuals. `write` may refuse, or take
+  fewer bytes than it was given. Signals, other threads and a stack that cannot grow are outside the model.
+
 ## What `compile_correct` assumes
 
 The hypotheses are the ones the emitter checks or sets up. `emitter_correct` derives the first and the
@@ -105,8 +140,13 @@ The theorems use only Lean's standard axioms (`propext`, `Classical.choice`, `Qu
 The programs are a fixed set, which includes each arithmetic operator on 625 pairs of edge values,
 and random valid programs. `--count` and `--seed` choose more.
 
+For the direct route it compares every byte of the program files with `elf` (or that both refuse), and runs
+the files on Linux: the status and the bytes on descriptor 3 must be those of the model, and CCAM's.
+`--direct-only` runs only this part.
+
 `verification/ccam_lean_compiler_tests.cap` is a small committed set of the first comparison, which
-`tests/run.sh` runs without Lean. `tests/run.sh` also fails if the emitter's source and the tree in Lean
+`tests/run.sh` runs without Lean, and `verification/ccam_lean_direct_tests.cap` is the same for the direct
+route. `tests/run.sh` also fails if the emitter's source and the tree in Lean
 differ. After a change to the emitter run `check_evaluator_source.py --write` and `lake build`, which stops
 at the proofs that the change affects; repair them and `Compile.lean`, then run
 `check_compiler_output.py --write`.
