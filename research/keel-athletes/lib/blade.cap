@@ -1,0 +1,35 @@
+// Keel athletes: blade. The shoulder blade as it shows under the skin of the back: where it is in a pose, and what it does to the skin over it.
+// Where one side's blade is, tenths of a mm in the frame `muscled` works in: a, the top of its inner edge; b, its lower tip; c, by the shoulder joint; d, where the ridge across it begins.
+// It goes a good half of the way with the shoulder, and turns as the arm goes up, so that its tip swings out to the flank and its inner edge slants. `up`: how far it has turned, thousandths.
+export struct Blade_ { int ax;int ay;int bx;int by;int cx;int cy;int dx;int dy;int up;
+    // What it does to the skin there, hundredths of a mm: the flat of it stands up, under the muscles that fill it; a hollow runs along its inner edge and under its tip, less along the top, where the
+    // trapezius covers it; and with the arm up there is a dimple where the ridge across it begins.
+    int skin(int e,int y){int inner=-beside_line_(e,y,self.ax,self.ay,self.bx,self.by);int under=-beside_line_(e,y,self.bx,self.by,self.cx,self.cy);int above=-beside_line_(e,y,self.cx,self.cy,self.ax,self.ay);int part=m_max(TIP_ROUND_-m_abs(inner-under),0);int out=m_max(inner,under)+part*part/TIP_ROUND_/4;
+        int cover=1000-rise_(above,-350,150);int far=m_max(out,above);int flat_=1000-rise_(far,-280,90);int g=850*flat_/1000-470*hump_(out-140,140)/1000*cover/1000*(1000-rise_(e,1250,1600))/1000;
+        int dx=e-self.dx;int dy=y-self.dy;return g*860/1000-420*hump_(whole_root_(dx*dx+dy*dy),110)/1000*self.up/1000;} }
+const int TIP_ROUND_=400;const int TURNS_=54*WHOLE_TURN/360;const int EDGE_=1450;       // how far it stands turned with an arm straight up, 50 degrees more than at rest as bone pins in eight people found (McClure and others 2001), and how long its inner edge is
+export Blade_ blade_under(Physique b,Rig r,int i,int sy,int up_by){int per=PER_MM*(b.tall*1000/1750)/1000;int s=1-2*i;int sx=b.shoulder*b.tall/2000*PER_MM*10/per;P3 at=r.chest.back(r.upper[i].o);int jx=s*at.x*10/per;int jy=at.y*10/per+up_by;int rest=sy-shoulder_drop(b)*10;int up=m_clamp(r.raise[i]/1024*1000/1500,0,1000);
+    // where it lies and how fast it turns on the way up are judged by eye, from film of one consenting adult
+    int px=m_clamp(690+(jx-sx)*6/10,480,1150);int py=sy-600+(jy-rest)*5/10;int turn=TURNS_*(80+up*920/1000)/1000;int si=turn_sine_(turn)>>10;int co=turn_cosine_(turn)>>10;
+    return new Blade_{ax:px-si*380/1024,ay:py+co*380/1024,bx:px+si*(EDGE_-380)/1024,by:py-co*(EDGE_-380)/1024,cx:m_max(jx-330,px+350),cy:jy-150,dx:px-si*150/1024,dy:py+co*150/1024,up:up};}
+// How far (x,y) is outside the line from one place to another, tenths of a mm: positive on its left hand.
+int beside_line_(int x,int y,int ax,int ay,int bx,int by){int dx=bx-ax;int dy=by-ay;return ((x-ax)*-dy+(y-ay)*dx)/m_max(whole_root_(dx*dx+dy*dy),1);}
+// How plainly bone shows under somebody's skin, thousandths: not at all through much fat.
+export int bone_shows(Physique b){return m_clamp((520-b.fat)*1000/400,0,1000)*(620+b.muscle*380/1000)/1000;}
+export int shoulder_line_(Physique b,int up){return up+b.tall*(1000-b.legs)/1000*PER_MM*340/1000*10/(PER_MM*(b.tall*1000/1750)/1000);}
+// THE BLADES OF SOMEBODY WHO MOVES. Every corner over the reach of a blade, of skin or of cloth close to it, keeps where it is and how much a blade moves it there; in a pose it goes in or out by
+// what the blade does there now, less what was there when they were made, and its slope turns with it. Cloth rides over the blade and does not sink into the hollows. Eight numbers each: where it is
+// in `pos`; which side, and 2 more for cloth; e and y, as `muscled` has them; how much of the blade shows, 1/2^20 of 32nds of a mm to a hundredth of a mm; and what was there already, with how that
+// changes 2 mm further out and 2 mm further up.
+export struct OnBlades_ { List<int> at_;List<Blade_> now;int up;int sy;
+    void turn(Physique b,Rig r){self.now.clear();for(int i=0;i<2;i+=1){self.now.push(blade_under(b,r,i,self.sy,self.up));}}
+    int lays(int side,int e,int y){int g=self.now[side%2].skin(e,y);if(side>1){return m_max(g,0);}return g;}
+    void lies(int o,int side,int e,int y,int much,bool there){List<int> l=self.at_;l.push(o);l.push(side);l.push(e);l.push(y);l.push(much);int g=0;int one=0;int two=0;if(there){g=self.lays(side,e,y);one=self.lays(side,e+20,y)-g;two=self.lays(side,e,y+20)-g;}l.push(g);l.push(one);l.push(two);}
+    void put_back(List<int> pos,List<int> nor,List<int> p,List<int> q){List<int> l=self.at_;for(int i=0;i<l.len();i+=8){int o=l[i];for(int k=0;k<3;k+=1){pos[o+k]=p[o+k];nor[o+k]=q[o+k];}}}
+    // x and y: across the chest to the left, and up it.
+    void press(List<int> pos,List<int> nor,P3 x,P3 y){List<int> l=self.at_;for(int i=0;i<l.len();i+=8){int side=l[i+1];int e=l[i+2];int up=l[i+3];int g=self.lays(side,e,up);int much=l[i+4];int go=((g-l[i+5])*much)>>10;int one=self.lays(side,e+20,up)-g-l[i+6];int two=self.lays(side,e,up+20)-g-l[i+7];if(go==0&&one==0&&two==0){continue;}
+            int o=l[i];int a=nor[o];int b=nor[o+1];int c=nor[o+2];pos[o]=pos[o]+((a*go+(1<<23))>>24);pos[o+1]=pos[o+1]+((b*go+(1<<23))>>24);pos[o+2]=pos[o+2]+((c*go+(1<<23))>>24);
+            // a slope is a height over a length, both now in 32nds of a mm: 2 mm is 64
+            int s=1-2*(side%2);int ex=s*((one*much)>>12);int ey=(two*much)>>12;a-=((x.x>>10)*ex+(y.x>>10)*ey)>>10;b-=((x.y>>10)*ex+(y.y>>10)*ey)>>10;c-=((x.z>>10)*ex+(y.z>>10)*ey)>>10;int n=m_max(whole_root_(a*a+b*b+c*c),1);nor[o]=a*16384/n;nor[o+1]=b*16384/n;nor[o+2]=c*16384/n;}}
+}
+export OnBlades_ no_blades_(){return new OnBlades_{at_:new List<int>(),now:new List<Blade_>(),up:0,sy:0};}

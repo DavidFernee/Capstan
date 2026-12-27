@@ -1,0 +1,43 @@
+// uses: game
+// A whole game in a few lines: a cart that rolls. It is played, saved, spoiled, loaded, and its replay is watched.
+const int PUSH = 0;
+
+struct Cart {
+    int place;                 // mm
+    int speed;                 // mm a tick
+}
+impl KeelRules<Cart> for Cart {
+    void tick(Cart self, KeelHands hands) {
+        self.speed = (self.speed * 9 + hands.much(0, PUSH) / 10) / 10;
+        self.place = (self.place + self.speed) % 100000;
+    }
+    void keep(Cart self, KeelSave save) {
+        self.place = save.number(self.place, -100000, 100000);
+        self.speed = save.number(self.speed, -100, 100);
+    }
+}
+
+int main() {
+    KeelGame<Cart> game = keel_game<Cart>("cart", 1, 60, |int seed,
+        int players| -> Cart { return new Cart{place: 0, speed: 0}; },
+        keel_controls().held(PUSH, "ArrowRight", 1000).held(PUSH, "ArrowLeft", -1000).stick(PUSH, 0, 1000));
+    game.controls().key_down(0);
+    for (int i = 0; i < 300; i += 1) { int _ticks = game.pass(16667); }
+    println($"after five seconds the cart has rolled {game.rules().place} mm");
+
+    if (let save = game.saved()) {
+        if (game.load(taint(save + "7\n")) == KeelOpened.Damaged) {
+            println("a save with something added is refused");
+        }
+        if (game.load(taint(save)) == KeelOpened.Done) {
+            println($"and the real one puts it back at {game.rules().place} mm");
+        }
+    }
+    for (int i = 0; i < 60; i += 1) { game.step(); }
+    if (let tape = game.taped()) {
+        if (game.watch(taint(tape)) != KeelOpened.Done) { return 1; }
+        while (game.replay() == KeelShown.Going) { game.step(); }
+        if (game.replay() == KeelShown.Same) { println("the replay is the game that was played"); }
+    }
+    return 0;
+}
