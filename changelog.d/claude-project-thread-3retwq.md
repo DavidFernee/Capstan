@@ -10,5 +10,6 @@
   one-use and phone-adding properties are proved in Lean for a model of it, not for the code. There is
   no app or radio yet. Recorded David's decisions that Schooner has no PIN anywhere, and that a
   television with nobody signed in plays broadcast channels only.
+  Added a proposal for how an approved administrator action reaches the program that carries it out, not built.
 - Schooner: added a draft RFC for a silent call for help when somebody is forced to open a machine
   (`docs/schooner/RFC-schooner-duress.md`). It is a design only, and may change with usability.

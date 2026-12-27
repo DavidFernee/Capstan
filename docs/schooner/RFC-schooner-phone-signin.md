@@ -321,7 +321,8 @@ proposed. None of it is built or covered by the proof in §4.5.**
 - **Each kind of action is its own request type.** The first is *open an untrusted site*. An approval of one
   type never serves as another, as in §4.4.
 - **The statement gains one field,** 48 bytes, present for every type: SHA-384 of what is being approved.
-  For a site it covers the exact host, or the fixed value for "any site". For a sign-in it covers nothing.
+  For a site it covers the exact host. David decided on 28 December 2026 that an approval is for one site,
+  so there is no value that means "any site". For a sign-in it covers nothing.
 - **The phone shows the host.** This is the one exception to the rule that no text from the machine is
   shown. The host is signed by the machine, sent in its ASCII form with a fixed longest length, and shown
   apart from the app's own words, so a site's name cannot pass as an instruction.
@@ -338,6 +339,74 @@ proposed. None of it is built or covered by the proof in §4.5.**
   Schooner ships, and every one of those has to be safe. None turns off a factor, adds a password or PIN, or
   lets the ordinary browser window open an unlisted site.
 - **The last mark on a machine cannot be removed.** *Proposed.*
+
+### 9a.1 How an approval reaches what it opens
+
+**Proposed, not built.** It needs changes to the kernel's plan, which belong to the
+robot edition's design (`RFC-schooner-robot.md`) and the network plan (`RFC-schooner-network-plan.md`, on its own branch).
+
+*The problem.* In the first version of the browser's untrusted window, the desktop tells the network program
+which site was approved. The desktop is a large program that draws everything. If it were taken over, it could
+name a site that nobody approved.
+
+*The answer.* The desktop only asks. A small program of its own, the **approver**, checks the person and is the
+only one that can say yes.
+
+| Step | Who | What |
+|---|---|---|
+| 1 | the desktop | asks the approver for one named action, such as *open this host*. This carries no authority |
+| 2 | the approver | shows the action and the exact host on its own part of the screen, and starts a new check |
+| 3 | the person | uses the finger, face, security key or phone. A touch that began before step 2 does not count |
+| 4 | the approver | only after both factors pass, has the untrusted window started afresh and is told the start's number |
+| 5 | the approver | sends the network program the host and that number |
+| 6 | the network program | lets that one start reach that one host, and accepts approvals from nowhere else |
+
+**What proves that the check happened** is where the message came from. The kernel marks every message with its
+sender, which no program can choose, and the plan lets the approver alone use that door. Nothing passes through
+the desktop that it could copy, keep or send again, so there is no token to steal. Inside the approver, the
+function that sends an approval takes a value that only a passed check can make, as `PhoneSignedIn` is
+made today, and uses it up.
+
+Rules:
+
+1. **One approver, and no other way.** A plan with something to approve and no approver is refused. So is one that links
+   any other program to a door for approvals. The desktop loses its link to that door and its right to start the window afresh.
+2. **The approver has its own rows of the screen.** They are pages that the desktop cannot write, always in
+   the same place, and nothing can cover them. Without them a taken-over desktop could show one host and ask for another. A plan
+   whose approver has none is refused.
+3. **One request at a time,** for 60 seconds at most, and one for each press that the kernel itself saw. So the desktop cannot
+   wear a person down with requests, and the kernel's rule of one start for each press stays.
+4. **One kind, one service.** Each kind of action has one service that carries it out, a door of its own to that
+   service, and a message of its own form. A service refuses every other kind. Adding a kind means changing the plan's rules.
+5. **What the approver keeps itself needs no message.** Enrolments and administrator marks are its own records.
+   No other program can change them, and none can ask it to do so without a check.
+6. **An approval is used once and is for one thing.** For a site, that is one start of the window. If the window has started again
+   meanwhile, the number no longer matches and the approval is worth nothing.
+7. **The desktop learns only yes or no.** It is not told which factor was used, or why something was refused.
+8. **Taking away needs no check.** The desktop may ask the approver to close the window, which starts it afresh with no site.
+
+| Kind of action | Carried out by | Says |
+|---|---|---|
+| Open a site that is on no list | the network program | the host, and the window's start |
+| Make or remove an administrator | the approver itself | the person, on this machine |
+| Add or remove a way to sign in | the approver itself | the key or phone, and whose |
+| Change a setting | the program that keeps settings | the setting, and one of the safe values that Schooner ships |
+
+**What this does not cover.**
+
+- *A taken-over approver* could approve anything. It is kept small, never shows or opens anything from a
+  site, and holds no network link.
+  Having the network program check a signature as well would not help yet: with a built-in reader the approver
+  itself asks the machine's chip to sign. It would help once every reader signs for itself, so the message keeps room for the statement of §4.4.
+- *A person who approves without reading.* The host is always shown, but nobody can be made to look.
+- *A taken-over desktop* can still refuse to ask, or ask for the wrong host and hope. The
+  approver's rows and the phone then show the wrong host.
+
+The cost is one more program, some rows of the screen that no app can use, and one more
+check by finger, face or key for each site.
+
+Before it is called done, tests should show that a desktop which sends random requests never gets a site approved, that each
+missing piece makes the plan refuse to start, and that an approval is refused when it is late, used twice, for another start or of another kind.
 
 ## 10. The app itself
 
