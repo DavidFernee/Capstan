@@ -17565,10 +17565,20 @@ List<Type> rt_params(Node f, int start) {
     return out;
 }
 
+// The same type, labels and all. A route hands values on without an assignment that would check their labels
+// (assignable), so an `int` where the policy says `Tainted int` would drop one.
+bool rt_identical(Type a, Type b) {
+    if (!type_eq(a, b) || is_labelled(a) != is_labelled(b)) { return false; }
+    for (int i = 0; i < a.args.len(); i += 1) {
+        if (!rt_identical(a.args[i], b.args[i])) { return false; }
+    }
+    return true;
+}
+
 bool rt_same(List<Type> a, List<Type> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
-        if (!type_eq(a[i], b[i])) { return false; }
+        if (!rt_identical(a[i], b[i])) { return false; }
     }
     return true;
 }
@@ -17671,7 +17681,7 @@ void check_routes(Checker c, List<Node> decls) {
                 } else {
                     Type rt0 = ty_of(l.kids[0]);
                     if (let q = req) {
-                        if (!type_eq(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
+                        if (!rt_identical(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
                     } else {
                         req = rt0;
                     }
@@ -17722,7 +17732,7 @@ void check_routes(Checker c, List<Node> decls) {
                     }
                 }
                 if (let q = resp) {
-                    if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
+                    if (!rt_identical(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
                 } else {
                     resp = ty_of(h);
                 }

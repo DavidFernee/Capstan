@@ -1,0 +1,31 @@
+// spec: decl.route
+// A route's loader, policy and handler agree on what came from input.
+struct Request { Tainted int id; List<Tainted int> parts; }
+struct Args { Tainted int id; List<Tainted int> parts; }
+
+policy CanView(Tainted int id, List<Tainted int> parts) {
+    if (id == parts[0]) { return true; }
+    return false;
+}
+
+Args? load_view(Request r) { return new Args{id: r.id, parts: r.parts}; }
+
+protected(CanView) string view(Grant<CanView> _g, Tainted int _id, List<Tainted int> _parts) { return "a page"; }
+
+route GET "/doc/{id}" policy CanView load load_view handle view;
+
+test "the policy sees what the loader made" {
+    List<Tainted int> parts = new List<Tainted int>();
+    parts.push(3);
+    assert_granted CanView(3, parts);
+    assert_denied CanView(4, parts);
+}
+
+int main() {
+    List<Tainted int> parts = new List<Tainted int>();
+    parts.push(7);
+    if (let a = load_view(new Request{id: 7, parts: parts})) {
+        if (let g = authorize CanView(a.id, a.parts)) { println(view(g, a.id, a.parts)); }
+    }
+    return 0;
+}

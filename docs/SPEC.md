@@ -1585,7 +1585,9 @@ claimed to provide that property.
     another's;
   - the loader is an unprotected function taking one parameter, the request (the same type for
     every route), and returning `X?`, where `X` is a struct whose fields are the policy's
-    parameter types in order. It runs before the policy is evaluated, and the policy before the
+    parameter types in order. Types are compared here with their marks, for the request, the
+    fields, the handler's parameters and what handlers return: an `int` does not stand for a
+    `Tainted int`, nor the other way round. The loader runs before the policy is evaluated, and the policy before the
     access decision, so neither may act on the world or change state that outlives the request:
     through every function and method they reach, they may call only builtins that read or compute
     (an allow-list: the `escape_*` and `validate_*` functions, hashing and password
