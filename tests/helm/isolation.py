@@ -22,10 +22,10 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import Board, run  # noqa: E402
-from kernel_places import ARM_DEVICES, ARM_RAM, DATA, GATES, HEAP, LOADED, STACK, WINDOW, after_firmware, mapped, places  # noqa: E402
+from kernel_places import ARM_DEVICES, ARM_RAM, DATA, GATES, HOST_COPY, LOADED, PAGE, STACK, after_firmware, mapped, places  # noqa: E402
+from kernel_places import HOST_HEAP as HEAP, HOST_WINDOW as WINDOW  # noqa: E402
 
-PAGE = 4096
-CONTEXT, KERNEL_STACK = GATES + PAGE, HEAP - PAGE
+CONTEXT, KERNEL_STACK = GATES + PAGE, WINDOW - PAGE
 PARTS = (LOADED, GATES, CONTEXT, DATA, STACK, HEAP, WINDOW)
 SEED = 1945
 
@@ -317,7 +317,7 @@ def main():
     board = Board(*(sys.argv[3:] or ["x86"]))
     with tempfile.TemporaryDirectory() as tmp:
         kernel = build(root, capstanc, board, tmp, attacks(board, None))
-        at = {part: place[0] for part, place in places(mapped(board, kernel, b"isolation: done", SEED)[0]).items()}
+        at = {part: place[0] for part, place in places(mapped(board, kernel, b"isolation: done", SEED, HOST_COPY)[0]).items()}
         programs = attacks(board, at)
         kernel = build(root, capstanc, board, tmp, programs)
         status, said = board.start(kernel, "-seed", str(SEED), *(after_firmware(tmp, kernel) if board.arm else []))

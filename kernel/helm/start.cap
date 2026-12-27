@@ -19,7 +19,7 @@ export enum Begun { Programs(List<Running> programs), Not(string reason) }
 
 const int REGISTER_PAGES = 32;          // one for each program: the kernel's, like the tables. On ARM also the map's number (arm_go)
 const int BOARD_PAGES = 2;              // the last of them: what the kernel says to a board with a screen, and hears from it
-const int TABLE_PAGES = 256;
+const int TABLE_PAGES = 512;
 const int KERNEL_MEMORY = 262144;       // pages: the kernel uses the first 1 GiB
 
 // The first of two pages that no program reaches or is kept in.
@@ -31,7 +31,7 @@ export Machine this_machine() {
     return new Machine{
         processor: processor, kernel_first: memory_first(), kernel_end: first_frame() + REGISTER_PAGES, kernel_table: kernel_table(),
         first_table: first_frame() + REGISTER_PAGES, table_pages: TABLE_PAGES,
-        programs_end: first_frame() + MACHINE_FRAMES - HOME_TABLES, memory_end: memory_first() + KERNEL_MEMORY
+        programs_end: first_frame() + machine_frames() - HOME_TABLES, memory_end: memory_first() + KERNEL_MEMORY
     };
 }
 
@@ -71,16 +71,13 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
     return Begun.Programs(programs);
 }
 
-// Start programs from their images, each with the ordinary room.
-export Begun start_programs(List<string> images) {
-    return start_in_rooms(images, new List<Room>(images.len(), new Room{heap: PROGRAM_HEAP_PAGES, screen: 0}));
-}
-
-// The same, with a room for each.
+// Start programs from their images, each with the room that is stated for it. All of them get theirs, or none starts.
 export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     if (!home_safe(home_map(this_machine().processor))) { return Begun.Not("the kernel's own map is not as it should be"); }
     if (images.len() > REGISTER_PAGES - BOARD_PAGES || rooms.len() != images.len()) { return Begun.Not("too many programs"); }
+    for (int i = 0; i < rooms.len(); i += 1) { if (rooms[i].heap < 1 || rooms[i].screen < 0) { return Begun.Not("a program's memory is not said"); } }
     if (let loaded = pages_of(images, rooms)) {
+        if (loaded.len() > 0 && program_end(loaded[loaded.len() - 1]) > first_frame() + machine_frames() - HOME_TABLES) { return Begun.Not("the programs would need more memory than this machine has"); }
         List<Image> parts = new List<Image>();
         List<int> chance = new List<int>();
         for (int i = 0; i < loaded.len(); i += 1) {

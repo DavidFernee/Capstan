@@ -164,7 +164,7 @@ This applies to every edition. `kernel/helm/plan.cap` is the only way from a des
 a running one, and it works in four steps.
 
 1. **There are no words for an insecure choice.** A plan names an edition, its programs by role, which
-   service each one talks to, and how much time each gets. It has no field for rights, DEP, ASLR or a
+   service each one talks to, and how much time and memory each gets. It has no field for rights, DEP, ASLR or a
    safety rule, so none can be weakened or turned off. The only yes-or-no answer in it says whether the
    robot balances.
 2. **Who may reach what is part of the system, not of the plan.** `may_use` lists, for every service, the
@@ -509,15 +509,24 @@ The kernel and the board speak through two pages that are given to no program: w
 pressed. The kernel passes an event on without looking at more than its number.
 
 A part of a program can have up to 65,536 pages, where 256 was the most. A large one takes several tables one after another,
-and still has 255 places or more to start at within them. All programs together share the 192 MiB set aside for them.
-The kernel's own data begins where those end; a larger area was tried and overlapped it, and the check of the kernel's own
-map (PC-6) refused to start. `tools/hol_home_check.py` now refuses such a layout before anything is built.
+and still has 255 places or more to start at within them. All programs together share the memory from 512 MiB to its end,
+which is 512 MiB of a machine with 1 GiB, the most the kernel uses. In a kernel that runs programs the kernel's own heap has
+the 192 MiB from 64 MiB on instead; until 27 December it was the other way round. The board decides how much there is, and
+the kernel asks (`machine_frames`). `tools/hol_home_check.py` refuses a layout in which any two of these areas overlap.
+
+**Every program's memory is stated.** A plan says for each program how many pages it gets beside its code and its stack
+(`memory` and `screen` of `PlanProgram`). There is no default and no word for "as much as it needs": a plan that leaves it
+out is refused, and so is one that gives a screen to any role but the screen's. `start_planned` (`kernel/helm/live.cap`)
+starts the programs of a plan with that much and no other, and looks again at what each one got. If they do not all fit
+in the machine, none starts. A program that needs more than it has is stopped, and nobody else notices. This carries out
+§4.1a of RFC-schooner-resources.md for a fixed set of programs. It is tested, not proved.
 
 `tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
 no test in the suite yet: it needs the files of the design, which are in another pull request.
 
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
-gives. A fine screen, with two pixels to a point, needs more memory than programs can share today.
+gives. A fine screen, with two pixels to a point, still needs more: the desktop comes up, and runs out when the second window
+opens. The runtime keeps about 44% of a program's heap for its collector, so the 256 MiB a part may have hold about 144 MiB.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 

@@ -42,13 +42,31 @@ bool tried(Running r, string name) {
     }
 }
 
+bool refused(List<string> images, int first, int second, string reason) {
+    List<Room> rooms = new List<Room>();
+    rooms.push(new Room{heap: first, screen: 0});
+    rooms.push(new Room{heap: second, screen: 0});
+    match (start_in_rooms(images, rooms)) {
+        case Programs(_programs) { println("programs started although: " + reason); }
+        case Not(why) {
+            if (why == reason) { return true; }
+            println("not started, but because: " + why);
+        }
+    }
+    return false;
+}
+
 int main() {
     List<string> images = new List<string>();
     images.push(screen_test_program_image());
     images.push(screen_test_program_image());
+    // All get the memory that is stated for them, or none starts.
+    if (!refused(images, 0, 256, "a program's memory is not said")) { return 1; }
+    if (!refused(images, 256, -1, "a program's memory is not said")) { return 1; }
+    if (!refused(images, 65000, 65536, "the programs would need more memory than this machine has")) { return 1; }
     List<Room> rooms = new List<Room>();
     rooms.push(new Room{heap: 6000, screen: SCREEN_PAGES});
-    rooms.push(new Room{heap: PROGRAM_HEAP_PAGES, screen: 0});
+    rooms.push(new Room{heap: 256, screen: 0});
     match (start_in_rooms(images, rooms)) {
         case Not(why) { println("not started: " + why); }
         case Programs(p) {

@@ -41,6 +41,7 @@ export enum Door { Motors, Command, Sense, Stop, Reset, Goals, Ask, Internet, Di
 
 export const int PLAN_DOORS = 10;
 export const int PLAN_MAX_PROGRAMS = 16;
+export const int PLAN_MOST_MEMORY = 65536;     // pages in one part of a program's memory: SPACE_MAX_PART of space.cap
 export const int PLAN_REGISTERS = 10;       // the slot in which the motor driver finds the registers
 const int PAGES = 64;
 const int ROOT_TABLE = 2;                   // pages, so 64 slots
@@ -51,7 +52,10 @@ const int FIRST_DOOR = 3;                   // the root's slots: doors, register
 const int REGISTERS = 13;
 const int FIRST_PROGRAM = 14;
 
-export struct PlanProgram { Role role; int budget; int period; }
+// A program, and what it gets: time, in microseconds of each period, and memory beside its code and its stack, in pages
+// of 4 KiB. Both must be said: there is no default, and no word for as much as it wants. Only the screen has pages
+// that the display shows.
+export struct PlanProgram { Role role; int budget; int period; int memory; int screen; }
 
 export struct PlanLink { int program; Door door; }
 
@@ -187,6 +191,10 @@ export string plan_fault(Plan p) {
     for (int i = 0; i < p.programs.len(); i += 1) {
         Role role = p.programs[i].role;
         if (robots_only(role) && !robot) { return "only a robot has this role"; }
+        if (p.programs[i].memory < 1) { return "a program's memory is not said"; }
+        if (p.programs[i].memory > PLAN_MOST_MEMORY) { return "a program is given more memory than any may have"; }
+        if (p.programs[i].screen < 0 || p.programs[i].screen > PLAN_MOST_MEMORY) { return "a screen has no such size"; }
+        if (p.programs[i].screen > 0 && role != Role.Screen) { return "only the screen has pages that the display shows"; }
         // Two programs behind one door could each believe they are the one that decides.
         if (role != Role.Agent && count_of(p, role) > 1) { return "a role is filled twice"; }
     }

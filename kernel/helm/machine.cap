@@ -5,8 +5,7 @@
 // address: memory is named by a page set aside for programs, and a page or word outside them stops the
 // kernel. So nothing written with them can touch the kernel's own code, stack or heap.
 
-const int MACHINE_FIRST_FRAME = 16384;              // the pages set aside for programs: 64 MiB to 256 MiB
-export const int MACHINE_FRAMES = 49152;
+const int MACHINE_FIRST_FRAME = 131072;             // the pages set aside for programs: from 512 MiB to the end of memory
 const int MACHINE_KERNEL_TABLE = 4104;              // the table that shows a program's map the little it needs of the kernel
 const int MACHINE_ARM_MEMORY = 262144;              // the page where memory begins on ARM: 1 GiB
 export const int MACHINE_PAGE_WORDS = 512;
@@ -35,6 +34,9 @@ export const int STOPPED_TO_ASK = 48;
 
 // The first page set aside for programs, and the table that shows the kernel, on this processor.
 export int first_frame() { return memory_first() + MACHINE_FIRST_FRAME; }
+
+// How many pages are set aside for programs. The board decides: memory from 512 MiB to its end.
+export int machine_frames() { return only_in_a_kernel(); }
 
 export int kernel_table() { return memory_first() + MACHINE_KERNEL_TABLE; }
 

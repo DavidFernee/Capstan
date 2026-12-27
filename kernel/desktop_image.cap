@@ -21,9 +21,14 @@ import "helm/start.cap";
 const int SCREEN_MARK = 0x5343524e30303031;
 const int EVENTS = 512;
 const int REST = 4000;                      // microseconds
-const int HEAP = 40000;                     // pages, 156 MiB: every window keeps its own pixels
 
 struct Board { int page; int taken; int changes; int rate; int began; int slowest; }
+
+// Every window keeps its own pixels, and a fine screen has four times as many: 156 MiB, or 256 MiB, the most there is.
+int heap_pages() {
+    if (DOTS > 1) { return 65536; }
+    return 40000;
+}
 
 int screen_pages() { return (SCREEN_WIDE * DOTS * SCREEN_HIGH * DOTS / 2 + MACHINE_PAGE_WORDS - 1) / MACHINE_PAGE_WORDS; }
 
@@ -108,7 +113,7 @@ int main() {
     List<string> images = new List<string>();
     images.push(desktop_program_image());
     List<Room> rooms = new List<Room>();
-    rooms.push(new Room{heap: HEAP, screen: screen_pages()});
+    rooms.push(new Room{heap: heap_pages(), screen: screen_pages()});
     match (start_in_rooms(images, rooms)) {
         case Not(why) {
             println("Schooner: the desktop did not start: " + why);

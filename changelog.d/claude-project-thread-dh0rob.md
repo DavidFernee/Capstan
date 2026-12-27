@@ -6,3 +6,5 @@
 - Schooner: the kernel can give a program a larger heap and a screen of its own. A part of a program can have 65,536 pages, not 256.
 - Schooner on 64-bit ARM, in a virtual machine: a timer that ran out while the kernel worked no longer stops the next program at
   once, and no longer keeps the processor busy when the kernel rests.
+- Schooner: programs share all memory from 512 MiB up instead of 192 MiB. A start plan states each program's memory; one that
+  does not is refused, and if the programs do not all fit in the machine, none starts.

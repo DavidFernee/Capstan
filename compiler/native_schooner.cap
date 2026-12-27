@@ -51,10 +51,14 @@ export const int NKW_DATA_BIG = 80;                // ... of the data, in pages 
 export const int NKW_PLACES = 88;                  // ... and the list of the addresses in both: where, how many
 export const int NKW_PLACE_COUNT = 96;
 export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
-const int NKW_BYTES = 112;
+const int NKW_FRAMES = 112;                 // how many pages there are for programs
+const int NKW_BYTES = 120;
 
-const int NK_FIRST_FRAME = 16384;           // the pages set aside for programs: 64 MiB
-const int NK_FRAMES = 49152;                // to 256 MiB, where the kernel's own data begins
+// Two parts of memory: one from 64 MiB to 256 MiB, where the kernel's own data begins, and one from NK_REGION to the end.
+// The larger is for the kernel's heap, or for programs if it runs any (`hosts`), and the smaller for the other.
+const int NK_LOWER = 67108864;
+const int NK_LOWER_PAGES = 49152;
+const int NK_FIRST_FRAME = 131072;          // the pages for programs, in a kernel that runs any: NK_REGION
 const int NK_OWN_TABLES = 22;               // from NK_SHUT on, copied to the end of those for kernel/helm/home.cap to check
 
 // The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
@@ -122,6 +126,31 @@ export void table_fill(NGen g, int step) {
     alu_ri(g, 0, RAX, step);
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, next);
+}
+
+// Whether a kernel's source has machine_enter, the only way into a program.
+export bool enters_programs(List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) { if (decls[i].k == N_FN && decls[i].s == "machine_enter") { return true; } }
+    return false;
+}
+
+int heap_at(NGen g) {
+    if (g.hosts) { return NK_LOWER; }
+    return NK_REGION;
+}
+
+int frames_at(NGen g) {
+    if (g.hosts) { return NK_FIRST_FRAME * 4096; }
+    return NK_LOWER;
+}
+
+// r12 = how many pages of 2 MiB there are from NK_REGION to where the usable memory ends.
+void upper_blocks(NGen g) {
+    mov_ri(g, RCX, ram(g) + NK_STATE);
+    load(g, R12, RCX, 8);
+    mov_ri(g, RCX, ram(g) + NK_REGION);
+    op_rr(g, 41, R12, RCX);
+    shift_ri(g, 5, R12, 21);
 }
 
 // Give r12 pages of 2 MiB, which begin at `first` in memory, a random place that only the kernel's map has:
@@ -267,20 +296,20 @@ export void emit_kernel_move(NGen g) {
     private_place(g, 0, NK_STACK_TOP - NK_STACK_BYTES);
     alu_ri(g, 0, RAX, NK_STACK_BYTES);
     store(g, R14, NKW_STACK, RAX);   // heap-store: scalar
-    mov_ri(g, RCX, ram(g) + NK_STATE);
-    load(g, R12, RCX, 8);                    // where the usable memory ends
-    alu_ri(g, 5, R12, ram(g) + NK_REGION);
-    shift_ri(g, 5, R12, 21);
-    private_place(g, 1, NK_REGION);
+    if (g.hosts) { mov_ri(g, R12, NK_LOWER_PAGES * 4096 / NK_PAGE_2M); } else { upper_blocks(g); }
+    private_place(g, 1, heap_at(g));
     store(g, R14, NKW_NEXT, RAX);     // heap-store: scalar
     store(g, R14, NKW_REGION, RAX);   // heap-store: scalar
     shift_ri(g, 4, R12, 21);
     op_rr(g, 1, RAX, R12);
     store(g, R14, NKW_END, RAX);   // heap-store: scalar
-    mov_ri(g, R12, NK_FRAMES * 4096 / NK_PAGE_2M);
-    private_place(g, 2, NK_FIRST_FRAME * 4096);
-    alu_ri(g, 5, RAX, ram(g) + NK_FIRST_FRAME * 4096);
+    if (g.hosts) { upper_blocks(g); } else { mov_ri(g, R12, NK_LOWER_PAGES * 4096 / NK_PAGE_2M); }
+    private_place(g, 2, frames_at(g));
+    mov_ri(g, RCX, ram(g) + frames_at(g));
+    op_rr(g, 41, RAX, RCX);
     store(g, R14, NKW_WINDOW, RAX);   // heap-store: scalar
+    shift_ri(g, 4, R12, 9);
+    store(g, R14, NKW_FRAMES, R12);   // heap-store: scalar
     if (g.arm) {
         mov_ri(g, R12, NK_ARM_DEVICE_BLOCKS);
         private_place(g, NK_DEVICES_PART, NK_ARM_DEVICES);
@@ -325,7 +354,10 @@ export void emit_kernel_move(NGen g) {
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, each);
     mov_ri(g, RSI, ram(g) + NK_SHUT);
-    mov_ri(g, RDI, ram(g) + (NK_FIRST_FRAME + NK_FRAMES - NK_OWN_TABLES) * 4096);
+    load(g, RDI, R14, NKW_FRAMES);
+    shift_ri(g, 4, RDI, 12);
+    mov_ri(g, RAX, ram(g) + frames_at(g) - NK_OWN_TABLES * 4096);
+    op_rr(g, 1, RDI, RAX);
     mov_ri(g, RCX, NK_OWN_TABLES * 4096);
     rep_movsb(g);   // heap-copy: nonheap (a page for programs)
     if (g.arm) {
@@ -783,10 +815,11 @@ void frame_page(NGen g, int i, int n) {
 
 // rax = where that page is in memory.
 void frame_in_memory(NGen g, int i, int n) {
-    int first = ram(g) / 4096 + NK_FIRST_FRAME;
+    int first = (ram(g) + frames_at(g)) / 4096;
     load(g, RAX, RBP, arg_disp(i, n));
     alu_ri(g, 5, RAX, first);
-    alu_ri(g, 7, RAX, NK_FRAMES);
+    kernel_words(g, RCX);
+    op_rm(g, 59, RAX, RCX, NKW_FRAMES);      // cmp rax, [...]
     jcc_l(g, CC_AE, rt_label(g, "machine_bad"));
     alu_ri(g, 0, RAX, first);
     shift_ri(g, 4, RAX, 12);
@@ -825,7 +858,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made" || name == "machine_frames") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
@@ -882,6 +915,9 @@ void emit_kernel_function(NGen g, string name) {
         rep_stosq(g);   // heap-copy: nonheap (a page for programs)
     } else if (name == "machine_clock") {
         read_clock(g);
+    } else if (name == "machine_frames") {
+        kernel_words(g, RDX);
+        load(g, RAX, RDX, NKW_FRAMES);
     } else if (name == "machine_made") {
         words_base(g, RDX);
         load(g, RAX, RDX, ND_ALLOCATED);

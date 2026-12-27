@@ -40,7 +40,7 @@ static void tell_yes(id to, const char *what, _Bool v) { SAY(void, _Bool)(to, SE
 static id words(const char *text) { return SAY(id, const char *)(objc_getClass("NSString"), SEL("stringWithUTF8String:"), text); }
 
 #define PAGE 4096ull
-#define SHARED 0x401e000ull /* board_page() of kernel/helm/start.cap, from the start of memory */
+#define SHARED 0x2001e000ull /* board_page() of kernel/helm/start.cap, from the start of memory */
 #define MARK 0x5343524e30303031ull
 #define EVENTS 512u
 
