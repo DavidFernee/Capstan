@@ -53,7 +53,7 @@ ASSUMED, before the first run and not changed: half the water boils in the smoke
 
 ## Wind through a building
 
-NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open at the far end. The push used is what built up in the flat with its way out shut. No number was set from this, and it was right on the first run or not at all.
+NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open at the far end. The push used is what built up in the flat with its way out shut. Nothing was changed after the first run.
 
 | | Fan at 1,500 rpm: real, ours | Fan at 2,500 rpm: real, ours |
 |---|---|---|
@@ -62,7 +62,7 @@ NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open a
 | Living room | 29, 25 | 66, 66 |
 | Air out of the vent | 1.8 m/s, **3.5** | 3.7 m/s, **5.7** |
 
-The pressures are within 15%. The vent runs well over what was measured there. The report's own window readings are more than twice its vent readings for openings of nearly the same size, and ours falls between the two, so we cannot say which is right.
+The pressures are within about a sixth. The vent runs well over what was measured there. The report's own window readings are more than twice its vent readings for openings of nearly the same size, and ours falls between the two, so we cannot say which is right.
 
 ## The quick version
 
