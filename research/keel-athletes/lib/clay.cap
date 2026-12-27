@@ -83,7 +83,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
             // The places on a block's side belong to its neighbour too, which asks them of another choice of lumps. Where the skin just touches one, the two could differ by a hair about which
             // side of it they were on, and that left a pinhole: a black speck on a flat cheek. So a side a neighbour has asked already is taken as it found it.
             int mine=(bz*ny+by)*nx+bx;if(bx>0){sides_taken_(v,shared,sides[mine-1],0);}if(by>0){sides_taken_(v,shared,sides[mine-nx],1);}if(bz>0){sides_taken_(v,shared,sides[mine-nx*ny],2);}
-            sides[mine]=shared.len();for(int way=0;way<3;way+=1){for(int i=0;i<81;i+=1){shared.push(v[on_side_(way,i)+8*side_step_(way)]);}}
+            sides[mine]=shared.len();for(int way=0;way<3;way+=1){for(int i=0;i<81;i+=1){shared.push(v[on_side_(way,i)+8*wall_step_(way)]);}}
             bool in_=false;bool out=false;for(int i=0;i<729;i+=1){if(v[i]<0){in_=true;}else{out=true;}}
             if(!in_||!out){continue;}
             int me=blocks*512;where[(bz*ny+by)*nx+bx]=me;blocks+=1;for(int i=0;i<512;i+=1){ids.push(-1);}
@@ -107,7 +107,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
     List<int> edge;
 }
 // A block has 9 places each way. The 81 on its near side, across x, y or z, and how far apart two are that way.
-int side_step_(int way){if(way==0){return 1;}if(way==1){return 9;}return 81;}
+int wall_step_(int way){if(way==0){return 1;}if(way==1){return 9;}return 81;}
 int on_side_(int way,int i){if(way==0){return i*9;}if(way==1){return i/9*81+i%9;}return i;}
 void sides_taken_(List<int> v,List<int> shared,int from,int way){if(from<0){return;}for(int i=0;i<81;i+=1){v[on_side_(way,i)]=shared[from+way*81+i];}}
 export int cell_at_(List<int> where,List<int> ids,int nx,int ny,int x,int y,int z){if(x<0||y<0||z<0){return -1;}int w=where[((z>>3)*ny+(y>>3))*nx+(x>>3)];if(w<0){return -1;}return ids[w+((z&7)*8+(y&7))*8+(x&7)];}
