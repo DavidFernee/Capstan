@@ -9,4 +9,5 @@
   key exchange with ML-KEM-1024. A step out of its turn ends the connection. No result is called approved.
 - **A client for Linux**, `lib/net/https.cap`, asks a site for a page; `examples/net/fetch.cap` shows it.
 - **Schooner's programs can fetch from the sites their plan names**, and from no others: the network program
-  (`kernel/network_stack.cap`) carries their requests over HTTPS, on the ARM board with a card.
+  (`kernel/network_stack.cap`) carries their requests over HTTPS, on the ARM board with a card. A browser's window for
+  other sites opens one approved site for each start.

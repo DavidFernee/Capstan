@@ -548,6 +548,9 @@ void xchg_mr(NGen g, int base, int src) {
     modrm(g, 0, src, base);
 }
 
+// reg = the address of the fixed words that all threads share: the output, the environment, what the loader left.
+export void shared_base(NGen g, int reg) { mov_ri(g, reg, g.data_base); }
+
 // reg = the address of the fixed words that this thread uses: one place, or in a program with actors
 // the thread's own copy, which begins at fs:[0] (emit_start, rt_actor_thread).
 export void words_base(NGen g, int reg) {
@@ -1611,7 +1614,7 @@ void emit_output(NGen g) {
     int again_in = new_label(g);
     int got_in = new_label(g);
     bind(g, again_in);
-    words_base(g, R8);
+    shared_base(g, R8);
     mov_ri(g, RDI, 0);
     load(g, RSI, R8, ND_INBUF);
     mov_ri(g, RDX, NX_IN_CAP);
@@ -1623,7 +1626,7 @@ void emit_output(NGen g) {
     jcc_l(g, CC_GE, got_in);
     mov_ri(g, RAX, 0);
     bind(g, got_in);
-    words_base(g, R8);
+    shared_base(g, R8);
     store(g, R8, ND_INLEN, RAX);
     mov_ri(g, RAX, 0);
     store(g, R8, ND_INPOS, RAX);
@@ -1633,12 +1636,12 @@ void emit_output(NGen g) {
 
     // Whoever calls this has the output lock.
     bind(g, rt_label(g, "flush"));
-    words_base(g, R8);
+    shared_base(g, R8);
     load(g, RSI, R8, ND_OUTBUF);
     load(g, RDX, R8, ND_OUTLEN);
     mov_ri(g, RDI, 1);
     call_l(g, rt_label(g, "write_all"));
-    words_base(g, R8);
+    shared_base(g, R8);
     mov_ri(g, RAX, 0);
     store(g, R8, ND_OUTLEN, RAX);
     ret_i(g);
@@ -1649,7 +1652,7 @@ void emit_output(NGen g) {
     int copy = new_label(g);
     load(g, RSI, RBP, arg_disp(0, 1));
     load(g, RCX, RSI, 0);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     load(g, RAX, RDX, ND_OUTLEN);
     mov_ri(g, R9, NX_OUT_CAP);
     op_rr(g, 41, R9, RAX);
@@ -1666,7 +1669,7 @@ void emit_output(NGen g) {
     call_l(g, rt_label(g, "write_all"));
     epilogue(g);
     bind(g, copy);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     load(g, RAX, RDX, ND_OUTLEN);
     load(g, RDI, RDX, ND_OUTBUF);
     op_rr(g, 1, RDI, RAX);
@@ -1745,10 +1748,10 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RAX, 231);
         syscall_i(g);
     } else if (name == "rt_argc") {
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_ARGC);
     } else if (name == "rt_envc") {
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_ENVC);
     } else if (name == "rt_phys_bytes") {
         int unknown_l = new_label(g);
@@ -1778,7 +1781,7 @@ void emit_intrinsic(NGen g, string name) {
             vec = ND_ENVP;
             count = ND_ENVC;
         }
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RBP, arg_disp(0, 2));
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_L, none_l);
@@ -1821,7 +1824,7 @@ void emit_intrinsic(NGen g, string name) {
         // (lib/native/rt.cap) asks only for k below the length rt_argv_len gave it.
         int none_l = new_label(g);
         int fin = new_label(g);
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RBP, arg_disp(0, 2));
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_L, none_l);
@@ -1903,7 +1906,7 @@ void emit_intrinsic(NGen g, string name) {
         int have = new_label(g);
         int again = new_label(g);
         int got = new_label(g);
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_MAPKEY_SET);
         op_rr(g, 133, RAX, RAX);
         jcc_l(g, CC_NE, have);
@@ -1929,7 +1932,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RAX, 231);
         syscall_i(g);
         bind(g, got);
-        words_base(g, RDX);
+        shared_base(g, RDX);
         mov_ri(g, RAX, 1);
         store(g, RDX, ND_MAPKEY_SET, RAX);
         bind(g, have);
@@ -2003,12 +2006,12 @@ void emit_intrinsic(NGen g, string name) {
         int have = new_label(g);
         int eof = new_label(g);
         int fin6 = new_label(g);
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_INPOS);
         op_rm(g, 59, RAX, RDX, ND_INLEN);
         jcc_l(g, CC_L, have);
         call_l(g, rt_label(g, "stdin_fill"));
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_INLEN);
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_LE, eof);
@@ -2058,7 +2061,7 @@ void emit_intrinsic(NGen g, string name) {
             pop_r(g, RCX);
             mov_rr(g, RDI, RAX);
             alu_ri(g, 0, RDI, 8);
-            words_base(g, RDX);
+            shared_base(g, RDX);
             load(g, RSI, RDX, ND_INBUF);
             load(g, R8, RDX, ND_INPOS);
             op_rr(g, 1, RSI, R8);
@@ -2133,7 +2136,7 @@ void emit_intrinsic(NGen g, string name) {
         bind(g, filled);
     } else if (name == "rt_env_slice") {
         // n bytes from byte `from` of environment entry i (bounds checked by the caller).
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RBP, arg_disp(0, 3));
         load(g, RSI, RDX, ND_ENVP);
         shift_ri(g, 4, RAX, 3);
@@ -2653,7 +2656,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RAX, RBP, arg_disp(0, 1));
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_L, unknown);
-        words_base(g, RDX);
+        shared_base(g, RDX);
         op_rm(g, 59, RAX, RDX, ND_NFILES);
         jcc_l(g, CC_GE, unknown);
         load(g, RCX, RDX, ND_FILES);
@@ -3250,7 +3253,7 @@ void nx_call(NGen g, Node e) {
             return;
         }
         if (fnode.file == g.rt_file && f == "rt_data_base") {
-            words_base(g, RAX);
+            shared_base(g, RAX);
             return;
         }
         if (fnode.file == g.rt_file && f == "rt_words_base") {
@@ -4605,7 +4608,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     bind(g, rt_label(g, "_start"));
     // Run-time state starts zero whatever the executable file holds (nx_runtime_words).
     // This code is inside the sealed, hashed region.
-    words_base(g, RDX);
+    shared_base(g, RDX);
     mov_ri(g, RCX, 0);
     List<int> zero = nx_runtime_words();
     for (int z = 0; z < zero.len(); z += 1) { store(g, RDX, zero[z], RCX); }
@@ -4630,7 +4633,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     load(g, RAX, RSP, 0);
     mov_rr(g, RCX, RSP);
     alu_ri(g, 0, RCX, 8);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_ARGC, RAX);
     store(g, RDX, ND_ARGV, RCX);
     shift_ri(g, 4, RAX, 3);
@@ -4678,14 +4681,14 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     bind(g, mapped);
     mov_rr(g, RAX, RSP);
     op_rr(g, 41, RAX, RCX);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_STACK_LIMIT, RAX);
     // Seachest's process flags and the noise source's kept calibration were zeroed with the
     // rest of the run-time words at entry: a preset flags word would skip the integrity test
     // (#792), and a preset calibration would set the walk length without calibrating.
     // A small start-up heap, enough to read the environment and choose the limit. No
     // collection yet: every allocation takes the slow path, which only bumps.
-    words_base(g, RDX);
+    shared_base(g, RDX);
     mov_ri(g, RCX, 1);
     store(g, RDX, ND_INGC, RCX);
     mov_ri(g, RCX, -1);
@@ -4697,7 +4700,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     jcc_l(g, CC_B, boot_ok);
     call_l(g, fn_label(g, "rt_oom"));
     bind(g, boot_ok);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_HEAP, RAX);
     mov_ri(g, RCX, boot_heap(g));
     op_rr(g, 1, RAX, RCX);
@@ -4708,7 +4711,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
         // status 104), on the start-up heap, which is then used again from its beginning.
         // The Helm kernel has no process to check: it builds its own page tables.
         call_l(g, fn_label(g, "rt_platform_check"));
-        words_base(g, RDX);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_HEAP_END);
         mov_ri(g, RCX, boot_heap(g));
         op_rr(g, 41, RAX, RCX);
@@ -4720,7 +4723,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     // on the start-up heap, from its beginning again (nothing rt_heap_limit allocated is
     // kept): the heap proper may be far too small for that (CAPSTAN_MAX_HEAP=1), and a
     // limit the program has not exceeded must not stop it.
-    words_base(g, RDX);
+    shared_base(g, RDX);
     load(g, RAX, RDX, ND_HEAP_END);
     mov_ri(g, RCX, boot_heap(g));
     op_rr(g, 41, RAX, RCX);
@@ -4730,13 +4733,13 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     // The directories the launcher passed (decision 18), checked once before the program runs,
     // also on the start-up heap from its beginning: nothing it allocates is kept (it records its
     // verdict in ND_PREOPENS), so the program's heap and its limit are exactly as without it.
-    words_base(g, RDX);
+    shared_base(g, RDX);
     load(g, RAX, RDX, ND_HEAP_END);
     mov_ri(g, RCX, boot_heap(g));
     op_rr(g, 41, RAX, RCX);
     store(g, RDX, ND_HEAP, RAX);
     call_l(g, fn_label(g, "rt_fs_preopens_init"));
-    words_base(g, RDX);
+    shared_base(g, RDX);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);
     // The standard output and input buffers are mapped beside the heap, not taken from it:
@@ -4750,7 +4753,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     mov_ri(g, RCX, -4096);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_AE, no_heap);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_OUTBUF, RAX);
     alu_ri(g, 0, RAX, NX_OUT_CAP);
     store(g, RDX, ND_INBUF, RAX);
@@ -4812,7 +4815,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     bind(g, shrink);
     pop_r(g, RSI);
     shift_ri(g, 5, RSI, 1);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     mov_ri(g, RCX, 1);
     store(g, RDX, ND_HEAP_SHORT, RCX);
     mov_ri(g, RCX, boot_heap(g));              // never less than the start-up heap
@@ -4820,7 +4823,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     jcc_l(g, CC_AE, retry);
     jmp_l(g, no_heap);
     bind(g, have_heap);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_MARKSTACK, RAX);
     pop_r(g, RAX);
     store(g, RDX, ND_BITMAP, RAX);
@@ -4836,7 +4839,7 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
     pop_r(g, RAX);
     alu_ri(g, 0, RSP, 8);
-    words_base(g, RDX);
+    shared_base(g, RDX);
     store(g, RDX, ND_STRESS, RAX);
     mov_ri(g, RCX, 0);
     store(g, RDX, ND_INGC, RCX);

@@ -26,6 +26,7 @@ const int ASKS_A_TURN = 8;
 // What a program has asked for. stage: 0 nothing, 1 its body is coming, 2 looking up the name, 3 asking the site, 4 answered, 5 refused.
 struct Asker {
     int badge;
+    int start;                              // how often the program was started again: nothing goes from one start to the next
     int stage;
     int way;
     int kind;
@@ -50,11 +51,11 @@ struct Asker {
 struct Ending { NetExchange exchange; int badge; int port; ByteInt until; }
 
 // Where the machine is, as the plan says: addresses of 16 bytes, the router's card of 6.
-struct Place { Bytes own; Bytes router_card; Bytes directory; Bytes directory_address; }
+struct Where { Bytes own; Bytes router_card; Bytes directory; Bytes directory_address; int browser; int visitor; }
 
 struct Stack {
     SeachestModule module;
-    Place place;
+    Where place;
     ByteInt date;                           // when the machine started, in seconds since 1970
     List<NetRoot> roots;
     Bytes card;
@@ -289,7 +290,7 @@ int new_ask(Stack s, Asker a, int count) {
     if (count != INTERNET_ASK_WORDS + (site_long + path_long + 7) / 8) { return INTERNET_REFUSED; }
     Bytes names = get_bytes(INTERNET_ASK_WORDS, site_long + path_long);
     Bytes site = names.slice(0, site_long);
-    if (reach_allows(s.reach, a.badge, 0, site)) {
+    if (reach_allows(s.reach, a.badge, a.start, site)) {
         forget(a);
         if (running(s) >= MOST_AT_ONCE) { return INTERNET_BUSY; }
         a.stage = 1;
@@ -313,6 +314,34 @@ int more_body(Asker a, int count) {
     return INTERNET_DONE;
 }
 
+// Nothing that it asked for, got or looked up is there any more.
+void begin_again(Asker a, int start) {
+    forget(a);
+    a.start = start;
+    a.known = bytes("");
+    a.addresses = new List<NetAddressFound>();
+    a.known_until = 0;
+}
+
+// Answer one message of the desktop: a site that a person approved for one start of the visitor.
+void approve(Stack s) {
+    int count = schooner_word(MESSAGE_COUNT);
+    int start = schooner_word(0);
+    int long = schooner_word(1);
+    int signed = schooner_word(2);
+    int said = INTERNET_REFUSED;
+    if (count >= APPROVE_WORDS && long >= 0 && long <= PLAN_LONGEST_SITE && signed == 0 && count == APPROVE_WORDS + (long + 7) / 8) {
+        if (long == 0) {
+            reach_take_back(s.reach);
+            said = INTERNET_DONE;
+        } else if (reach_give(s.reach, start, get_bytes(APPROVE_WORDS, long))) { said = INTERNET_DONE; }
+    } else { reach_take_back(s.reach); }
+    // Whatever the visitor had is over, also if this was no approval.
+    for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].badge == s.place.visitor) { begin_again(s.askers[i], s.askers[i].start); } }
+    schooner_set_word(0, said);
+    reply(1);
+}
+
 // Answer one message.
 void answer(Stack s) {
     int badge = schooner_word(MESSAGE_BADGE);
@@ -323,8 +352,11 @@ void answer(Stack s) {
     while (at < s.askers.len() && s.askers[at].badge != badge) { at += 1; }
     int said = INTERNET_REFUSED;
     int words = 1;
-    if (at < s.askers.len()) {
+    int start = schooner_word(MESSAGE_START);
+    if (at < s.askers.len() && start >= s.askers[at].start) {
         Asker a = s.askers[at];
+        if (start > a.start) { begin_again(a, start); }
+        reach_saw(s.reach, badge, start);
         if (what == INTERNET_ASK) { said = new_ask(s, a, count); }
         if (what == INTERNET_BODY) { said = more_body(a, count); }
         if (what == INTERNET_FORGET) {
@@ -381,6 +413,10 @@ void answer(Stack s) {
 // One round of everything. Returns whether there was anything to do.
 bool turn(Stack s) {
     bool any = false;
+    if (s.place.visitor != NO_WINDOW && receive_now(door_number(Door.Approve)) == SAID_DONE) {
+        approve(s);
+        any = true;
+    }
     for (int n = 0; n < ASKS_A_TURN; n += 1) {
         if (receive_now(door_number(Door.Internet)) != SAID_DONE) { break; }
         answer(s);
@@ -424,17 +460,19 @@ Bytes address_of(int high, int low) {
     return out.freeze();
 }
 
-Place? place_now() {
-    if (let p = place_of_plan()) {
+Where? place_now() {
+    if (let plan = place_of_plan()) {
+        PlanNetwork p = plan.at;
         ByteBuffer router = byte_buffer(6);
         put_number(router, p.router, 6);
-        return new Place{own: address_of(p.own_high, p.own_low), router_card: router.freeze(), directory: bytes_of_text(p.directory), directory_address: address_of(p.directory_high, p.directory_low)};
+        return new Where{own: address_of(p.own_high, p.own_low), router_card: router.freeze(), directory: bytes_of_text(p.directory), directory_address: address_of(p.directory_high, p.directory_low),
+            browser: plan.browser, visitor: plan.visitor};
     }
     return none;
 }
 
 Asker new_asker(int badge) {
-    return new Asker{badge: badge, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
+    return new Asker{badge: badge, start: 0, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
         status: 0, answer: bytes(""), body_kind: none, place: none, why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0};
 }
 
@@ -451,7 +489,7 @@ Stack? open_stack() {
         println("network: Seachest does not work: " + seachest_status(m).reason);
         return none;
     }
-    Place place = new Place{own: bytes(""), router_card: bytes(""), directory: bytes(""), directory_address: bytes("")};
+    Where place = new Where{own: bytes(""), router_card: bytes(""), directory: bytes(""), directory_address: bytes(""), browser: NO_WINDOW, visitor: NO_WINDOW};
     if (let p = place_now()) { place = p; } else {
         println("network: the plan does not say where the machine is");
         return none;
@@ -460,13 +498,14 @@ Stack? open_stack() {
     List<Asker> askers = new List<Asker>();
     for (int n = 0; n < PLAN_MOST_SITES; n += 1) {
         if (let site = site_of_plan(n)) {
-            listed.push(new ListedSite{badge: site.badge, name: bytes_of_text(site.name), below: false});
+            listed.push(new ListedSite{badge: site.badge, name: bytes_of_text(site.name), below: site.below});
             bool known = false;
             for (int i = 0; i < askers.len(); i += 1) { if (askers[i].badge == site.badge) { known = true; } }
             if (!known) { askers.push(new_asker(site.badge)); }
         }
     }
-    if (let reach = reach_new(listed, NO_WINDOW, NO_WINDOW)) {
+    if (place.visitor != NO_WINDOW) { askers.push(new_asker(place.visitor)); }
+    if (let reach = reach_new(listed, place.browser, place.visitor)) {
         return new Stack{module: m, place: place, date: network_date(), roots: network_roots(), card: card.freeze(), reach: reach, askers: askers, endings: new List<Ending>()};
     }
     println("network: the plan's sites are not as they must be");

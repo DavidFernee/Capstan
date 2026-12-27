@@ -410,7 +410,9 @@ The aim is that none can. These are the places where that is not yet true.
 | Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
 | A program's request that takes the kernel longer than the 10 microseconds set aside at each change of program can make the next program that much late. The longest seen in the robot images is 20, on an emulated processor. | copying messages faster, and a bound that is checked for each request |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
-| A started system cannot restart a failed program. Allowing that must not reopen step 4. | a supervisor with fixed powers |
+| A program that stops closes the doors it served, and whoever waits for it learns that it has gone. One that goes on running but never answers still leaves its callers waiting. | time limits on calls |
+| A started system cannot start a program with a device or a window again (§9.3), so a storage or a screen that fails is gone until the machine restarts. | setting the device back to a known state first |
+| While a visitor is started afresh (§9.4), every other program on that core stands still: 61 ms for 1 MiB on an emulated processor, and more for a browser of real size. | wiping in steps, in the visitor's own time |
 | Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
 
 ## 7. The robot library
@@ -540,6 +542,52 @@ own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample an
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
 gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
 pixels, and the runtime keeps about 44% of a program's heap for its collector.
+
+### 9.3 When a program stops
+
+A program stops when it ends, or is stopped when it does what it may not. Either way the doors that it served close, and
+whoever waits for its answer, on any core, is told that none will come (`k_close` and `k_end` in `kernel/helm/objects.cap`,
+`tests/helm/gone.py`). Whether it did what it was asked last is not known, and a caller must reckon with both.
+
+**Spares.** A plan can give a program spares, up to seven. A spare is the same program once more, set up before the clock starts: with its own
+memory, at random places of its own, and looked at by the same checks as every other program. If the program is stopped for doing
+what it may not, the next spare goes on in its place, in the program's own time. Nothing is made while the system runs, so:
+
+- **No new power.** The spare has the thread and the permissions that the plan gave the program. `k_anew` grants and withdraws nothing; as
+  `tools/hol_kernel_ops.py` reads it, it leaves the kernel's record of authority as it is, and the proof of §6.1 covers it. The root thread stays gone.
+- **Nothing left over.** The spare's memory was never the last one's, so nothing that an attacker wrote is there. The theorem that programs
+  share no memory covers spares as it covers programs, for they are the same to it.
+- **No endless guessing.** Each start is at other places, and there are only as many as the plan says. Whoever attacks a program by guessing its places
+  gets one guess for each. After the last the program has gone for good.
+- **No delay.** Changing over takes no more than a few numbers.
+- **What one start was granted is not the next one's.** Beside the badge, each message says how often the program it came from had been started again when it
+  sent it (`MESSAGE_START`). An answer says the same of the service, so a caller notices that its session there has gone.
+
+Nothing that moves a robot has a spare, so RB-D3 stands: only a person starts a stopped robot again. A program with a device or a window has none
+either, because the device stays as the last one left it, and the storage's key is wiped once it has been handed over. A program that ends by itself is not started again.
+
+The price is memory: a program with two spares takes three times its share. `tests/helm/again.py` runs a service and an asking
+program through three starts each, on both boards and across two cores. That the plan refuses the wrong spares is tested, not proved.
+
+### 9.4 Starting one program afresh
+
+One program can be started again while the system runs, as often as the person asks: the window for a site that is on no list
+(role `Visitor`, [network plan](RFC-schooner-network-plan.md) §2.2). It runs whatever strangers send it, and what one site leaves there must not meet the next.
+`start_over` in `kernel/helm/start.cap` does it, and nothing else does:
+
+1. The kernel makes the program a new map at new random places, for the same pages. Every other program's map stays as it is.
+2. `spaces_safe` looks at all the maps together again, the same check as before the first start. Maps leave
+   `kernel/helm/space.cap` in one place only, straight after it, and `tools/hol_space_check.py` refuses a source in which that is not so. So the theorem that programs share no memory
+   (§6.1, `lib/hol/space.cap`) holds of the new maps as it did of the first.
+3. The program's memory is wiped and filled from its image. The processor forgets the old map, as it does whenever a program is entered.
+4. `k_anew` counts the start, and forgets what the program waited for and whom it owed an answer. It grants nothing.
+
+Only the desktop can ask for it (`ASK_AFRESH`), once for each press of the person's, and it is told the count, which stands beside
+the badge on everything the new start says (`MESSAGE_START`). A visitor that was stopped for doing what it may not is ready to be started again.
+
+It takes the kernel time, in which nobody else runs: about 61 ms for a program with 1 MiB, counting one nanosecond for each instruction. More memory
+takes longer. The robot edition has no such program, so nothing that moves can be held up. `tests/helm/visit.py` starts one eight times on
+each board, half of the times after it was stopped for writing outside its memory.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 

@@ -8,6 +8,8 @@ a directory of names and some sites, each with TCP written here and TLS from Pyt
   - A site with another's certificate, with one from an authority nobody knows, one that is cut short, one that is closed, one that
     does not exist and one whose address leads back inside: each gives a reason and no answer.
   - A site that the plan does not give a program is refused, however it is spelled, and nothing goes out for it.
+  - A browser opens a site below a listed name. A visitor opens the one site that was approved for its start: not one that is listed, not
+    one without approval, not an earlier start's, and nothing of an earlier start's answers is there.
   - Requests that are none are refused, and a program sees nothing of another's.
   - Only IPv6, TCP and port 443 ever leave the machine, only to addresses that the directory gave, and no name is readable but the
     one that TLS itself sends.
@@ -29,7 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board import Board, run  # noqa: E402
 
 LIBRARY = ["net/" + n for n in ("wire", "packet", "tcp", "names", "tls_keys", "certificate", "tls", "http", "exchange")] + ["std/text", "seachest/api"]
-PROGRAMS = {"network_card": [], "network_stack": LIBRARY, "internet_test_user": ["std/text"], "internet_test_other": ["std/text"]}
+PROGRAMS = {"network_card": [], "network_stack": LIBRARY, "internet_test_user": ["std/text"], "internet_test_other": ["std/text"],
+            "internet_test_browser": ["std/text"], "internet_test_desktop": ["std/text"], "internet_test_visitor": ["std/text"]}
 CARD = bytes([0x52, 0x54, 0, 0x12, 0x34, 0x56])
 ROUTER = b"\xfe" + b"\xff" * 5
 IPV6 = b"\x86\xdd"
@@ -43,7 +46,8 @@ def address(n):
 
 DIRECTORY = address(0x53)
 PLACES = {"weather.example": address(1), "news.example": address(2), "impostor.example": address(3), "stranger.example": address(4),
-          "shut.example": address(5), "inside.example": socket.inet_pton(socket.AF_INET6, "fd00::1")}
+          "shut.example": address(5),
+          "www.parks.example": address(6), "one.example": address(7), "two.example": address(8), "inside.example": socket.inet_pton(socket.AF_INET6, "fd00::1")}
 LONG = random.Random(4).randbytes(120000)
 
 
@@ -360,6 +364,7 @@ def main():
         contexts = {DIRECTORY: site(tmp, "ours", "directory.example"), PLACES["weather.example"]: site(tmp, "ours", "weather.example"),
                     PLACES["news.example"]: site(tmp, "ours", "*.news.example,DNS:news.example"), PLACES["impostor.example"]: site(tmp, "ours", "weather.example"),
                     PLACES["stranger.example"]: site(tmp, "theirs", "stranger.example")}
+        contexts.update({PLACES[host]: site(tmp, "ours", host) for host in ("www.parks.example", "one.example", "two.example")})
         kernel = build(root, capstanc, board, tmp, point)
         began = time.time()
         said, world = start(board, kernel, tmp, contexts)
@@ -375,9 +380,14 @@ def main():
                  "user says an address inside: nothing, no public address", "user says not on the list: not taken, 3",
                  "user says a path that is two lines: nothing, a request that cannot be sent", "user says user is done",
                  "other says other saw: 0", "other says other reached: 0", "other says other's spoiled requests taken: 0", "other says other's good one: 0",
-                 "other says other's own page: 0, 200, 16", "other says other is done", "internet image: done"]:
+                 "other says other's own page: 0, 200, 16", "other says other is done", "browser says browser reached: 0", "browser says browser's page: 0, 200, 23",
+                 "desktop says desktop: 0 odd", "visitor says visit: one.example, 200, 17; more 0, left 3", "visitor says visit: two.example, 200, 17; more 0, left 3",
+                 "internet image: done"]:
         if line not in said.split("\n"):
             problems.append("not said: " + line)
+    visits = [line for line in said.split("\n") if line.startswith("visitor says")]
+    if len(visits) != 4 or visits.count("visitor says visit: nothing; more 0, left 3") != 2:
+        problems.append("the visitor's starts: %s" % visits)
     for what in ("an unknown authority", "a closed door"):
         if not re.search("^user says %s: nothing, " % what, said, re.M):
             problems.append("not refused: " + what)
@@ -385,7 +395,8 @@ def main():
         problems.append("a move was followed")
     if world.wrong:
         problems.append("sent, and should not have been: " + ", ".join(world.wrong[:5]))
-    if set(world.names) != {"weather.example", "news.example", "impostor.example", "stranger.example", "gone.example", "inside.example", "shut.example"}:
+    if set(world.names) != {"weather.example", "news.example", "impostor.example", "stranger.example", "gone.example", "inside.example", "shut.example",
+                            "www.parks.example", "one.example", "two.example"}:
         problems.append("the directory was asked for %s" % sorted(set(world.names)))
     if any(host in ("impostor.example", "stranger.example") for _, host, _ in world.requests):
         problems.append("a request went to a site that was not known")
@@ -396,7 +407,7 @@ def main():
         print("\n".join(problems) + "\n" + said[-3000:] + "\n%s after %d s; %s" % (world.requests, took, world.names))
         return 1
     print("pages, a letter and an answer of %d bytes came right through TLS 1.3 in Schooner, with %d frames lost and %d wrong ones between; 8 requests that must fail gave a reason; "
-          "sites off the list and requests that are none were refused, and nothing else left the machine (%d s; a TLS handshake took %.1f s here in the middle)" %
+          "sites off the list and requests that are none were refused; a visitor started afresh four times reached what was approved for each start; and nothing else left the machine (%d s; a TLS handshake took %.1f s here in the middle)" %
           (len(LONG), world.lost, world.odd, took, sorted(world.times)[len(world.times) // 2]))
     return 0
 

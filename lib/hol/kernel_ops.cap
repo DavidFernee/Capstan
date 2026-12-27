@@ -77,6 +77,9 @@ export List<string> kernel_ops() {
     out.push("k_delete");
     out.push("k_revoke_children");
     out.push("k_revoke");
+    out.push("k_close");
+    out.push("k_end");
+    out.push("k_anew");
     out.push("k_start");
     out.push("runnable");
     out.push("k_send");
@@ -124,6 +127,17 @@ export List<string> kernel_cases(string op) {
         out.push("(t = k)");
         out.push("(?me slot c1 k1. ((OWN_SLOT al si k me slot c1) /\\ (~(c1 = 0)) /\\ (SLOT_WORKS al k c1) /\\ (has (k Slot_rights c1) MAY_REVOKE) /\\ (WRITE Page_cnode (k Slot_object c1) 0 k k1) /\\ (WRITE Page_epoch (k Slot_object c1) (SUC (k1 Page_epoch (k Slot_object c1))) k1 t)))");
         out.push("(?me slot c1. ((OWN_SLOT al si k me slot c1) /\\ (~(c1 = 0)) /\\ (SLOT_WORKS al k c1) /\\ (has (k Slot_rights c1) MAY_REVOKE) /\\ (WRITE Page_epoch (k Slot_object c1) (SUC (k Page_epoch (k Slot_object c1))) k t)))");
+    }
+    if (op == "k_close") {
+        out.push("(t = k)");
+        out.push("(?me slot c1 c2. ((OWN_SLOT al si k me slot c1) /\\ (~(c1 = 0)) /\\ (SLOT_WORKS al k c1) /\\ ((has (k Slot_rights c1) MAY_RECEIVE)) /\\ (OWN_SLOT al si k me slot c2) /\\ (WRITE Page_epoch (k Slot_object c2) (SUC (k Page_epoch (k Slot_object c2))) k t)))");
+    }
+    if (op == "k_end") {
+        out.push("(t = k)");
+        out.push("(?me k1. ((WRITE Page_cnode me 0 k k1) /\\ (WRITE Page_epoch me (SUC (k1 Page_epoch me)) k1 t)))");
+    }
+    if (op == "k_anew") {
+        out.push("(t = k)");
     }
     if (op == "k_start") {
         out.push("(t = k)");

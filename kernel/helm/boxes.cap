@@ -32,7 +32,8 @@ const int RESULT = 1;                   // of an answer
 const int HAS_MESSAGE = 2;
 const int BADGE = 3;
 const int COUNT = 4;                    // of both
-const int WORDS = 5;
+const int START = 5;                    // how often the program that asks, or answers, was started again
+const int WORDS = 6;
 const int PATIENCE = 500;               // in steps of 10 milliseconds: how long to wait for another core to start
 const int MIXER = 18014398509481951;    // a prime below 2 to the 54th
 
@@ -65,13 +66,14 @@ export bool is_elsewhere(Boxes b, int slot) { return slot >= 0 && slot < PLAN_DO
 // ---- The program's core ----
 
 // Ask for program `i`, which may, and rests from now on.
-export void ask_elsewhere(Boxes b, int i, int slot, List<int> words, bool call, bool wait) {
+export void ask_elsewhere(Boxes b, int i, int starts, int slot, List<int> words, bool call, bool wait) {
     int at = i * BOX_PAGE;
     for (int w = 0; w < words.len(); w += 1) { machine_set_box(at + WORDS + w, words[w]); }
     machine_set_box(at + SLOT, slot);
     machine_set_box(at + CALLS, flag(call));
     machine_set_box(at + WAITS, flag(wait));
     machine_set_box(at + COUNT, words.len());
+    machine_set_box(at + START, starts);
     b.asked[i] += 1;
     machine_set_box(at, b.asked[i]);
     b.waits_for[i] = b.served_on[slot];
@@ -92,14 +94,15 @@ export bool has_answer(Boxes b, int i, Answer t) {
     t.asker = machine_box(from, at + BADGE);
     t.message = machine_box(from, at + HAS_MESSAGE) == 1;
     t.count = machine_box(from, at + COUNT);
+    t.start = machine_box(from, at + START);
     if (t.count < 0 || t.count > OBJ_WORDS) { t.count = 0; }
     for (int w = 0; w < t.count; w += 1) { t.words[w] = machine_box(from, at + WORDS + w); }
     return true;
 }
 
-export struct Answer { int result; int asker; bool message; int count; List<int> words; }
+export struct Answer { int result; int asker; bool message; int count; int start; List<int> words; }
 
-export Answer new_answer() { return new Answer{result: 0, asker: 0, message: false, count: 0, words: new List<int>(OBJ_WORDS, 0)}; }
+export Answer new_answer() { return new Answer{result: 0, asker: 0, message: false, count: 0, start: 0, words: new List<int>(OBJ_WORDS, 0)}; }
 
 // ---- The service's core ----
 
@@ -132,6 +135,10 @@ void take(Boxes b, Started s, Desk d, int i) {
     if (count >= 0 && count <= OBJ_WORDS) {
         List<int> words = d.messages[count];
         for (int w = 0; w < count; w += 1) { words[w] = machine_box(from, at + WORDS + w); }
+        if (k_anew(s.kernel, s.threads[i], machine_box(from, at + START)) != KResult.Done) {
+            answer(b, s.kernel, s.threads[i], i, said(KResult.BadArgument), false);
+            return;
+        }
         r = k_send(s.kernel, s.threads[i], slot, words, d.no_caps, machine_box(from, at + CALLS) == 1, machine_box(from, at + WAITS) == 1);
     }
     if (r == KResult.Blocked) { b.open[i] = true; } else { answer(b, s.kernel, s.threads[i], i, said(r), false); }
@@ -147,6 +154,7 @@ void answer(Boxes b, Kernel k, int thread, int i, int result, bool message) {
     machine_set_box(at + HAS_MESSAGE, flag(message));
     machine_set_box(at + BADGE, t.badge);
     machine_set_box(at + COUNT, count);
+    machine_set_box(at + START, t.from_start);
     machine_set_box(at, b.taken[i]);
 }
 
@@ -173,6 +181,7 @@ List<int> plan_words(Plan p, List<string> images) {
         w.push(g.screen);
         w.push(g.window);
         w.push(g.core);
+        w.push(g.spares);
     }
     w.push(p.links.len());
     for (int i = 0; i < p.links.len(); i += 1) {
@@ -188,6 +197,7 @@ List<int> plan_words(Plan p, List<string> images) {
     w.push(p.sites.len());
     for (int i = 0; i < p.sites.len(); i += 1) {
         w.push(p.sites[i].program);
+        w.push(flag(p.sites[i].below));
         w.push(p.sites[i].name.len());
         for (int k = 0; k < p.sites[i].name.len(); k += 1) { w.push(p.sites[i].name.at(k)); }
     }
@@ -238,6 +248,8 @@ int role_number(Role role) {
         case Storage { return 10; }
         case App { return 11; }
         case NetworkCard { return 12; }
+        case Browser { return 13; }
+        case Visitor { return 14; }
     }
 }
 

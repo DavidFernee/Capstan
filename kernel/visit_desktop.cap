@@ -1,0 +1,27 @@
+// The desktop of tests/helm/visit.py: it has the visitor started afresh once for each press, says so to the network program with the
+// site that was approved, and tries what it may not.
+import "helm/ask.cap";
+import "helm/plan.cap";
+
+const int PRESS = 33;                   // to the test's kernel: the person presses something
+const int VISITS = 8;
+const int FIRST_SITE = 100;
+const int WAIT = 20;                    // periods: long enough for the visitor to ask for every site once
+
+int afresh() { return schooner_ask(ASK_AFRESH, 0, 0, 0, 0); }
+
+int main() {
+    int odd = 0;
+    if (afresh() != SAID_NOT_ALLOWED) { odd += 1; }                     // nobody has pressed anything
+    for (int n = 1; n <= VISITS; n += 1) {
+        schooner_ask(PRESS, 0, 0, 0, 0);
+        if (afresh() != SAID_DONE || schooner_word(0) != n) { odd += 1; }
+        if (afresh() != SAID_NOT_ALLOWED) { odd += 1; }                 // one press, one start
+        schooner_set_word(0, n);
+        schooner_set_word(1, FIRST_SITE + n);
+        if (call(door_number(Door.Approve), 2) != SAID_DONE) { odd += 1; }
+        for (int i = 0; i < WAIT; i += 1) { rest(); }
+    }
+    println("desktop: " + int_to_str(VISITS) + " starts, " + int_to_str(odd) + " odd");
+    return 0;
+}

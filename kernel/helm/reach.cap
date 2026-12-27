@@ -4,7 +4,7 @@
 //   1. A program reaches the sites that the plan lists for it. An entry is one name; one that covers what is below it, which the plan allows
 //      for the browser alone, is that name and every name that ends with a dot and that name.
 //   2. One program, the untrusted window, may have one site more, which somebody approved: one whole name, for one run of that program. A
-//      new approval takes the place of the last. When the program starts again it has none.
+//      run is given one site at most, and what an earlier run was given is over.
 //   3. That site is never one that the ordinary window lists. Those open there.
 //
 // Built with lib/net/wire.cap and lib/net/names.cap.
@@ -19,6 +19,7 @@ export opaque struct Reach {
     List<ListedSite> listed;
     int ordinary;
     int untrusted;
+    int last;                   // the last run that was given a site, or -1: a run is given one once
     int seen;                   // the newest run of the untrusted window that is known: runs are counted, and only go up
     GivenSite? given;
 }
@@ -33,7 +34,7 @@ export Reach? reach_new(List<ListedSite> listed, int ordinary, int untrusted) {
         if (untrusted != NO_WINDOW && listed[i].badge == untrusted) { return none; }
         if (listed[i].below && listed[i].badge != ordinary) { return none; }
     }
-    return new Reach{listed: listed, ordinary: ordinary, untrusted: untrusted, seen: 0, given: none};
+    return new Reach{listed: listed, ordinary: ordinary, untrusted: untrusted, last: -1, seen: 0, given: none};
 }
 
 // Is name this one, or below it? The dot is what keeps evilgov.au apart from evil.gov.au.
@@ -51,12 +52,13 @@ bool is_listed(Reach r, int badge, Bytes name) {
 }
 
 // Somebody approved this site for this run of the untrusted window. Whether that somebody may is the caller's to know, by the door it came
-// through. Returns whether it was taken; if not, no site is given any more. An approval for a run that is over is none.
+// through. Returns whether it was taken; if not, no site is given any more. An approval for a run that is over, or that had one, is none.
 export bool reach_give(Reach r, int run, Bytes name) {
     r.given = none;
-    if (r.untrusted == NO_WINDOW || run < r.seen || !net_name_ok(name)) { return false; }
+    if (r.untrusted == NO_WINDOW || run < r.seen || run <= r.last || !net_name_ok(name)) { return false; }
     if (r.ordinary != NO_WINDOW && is_listed(r, r.ordinary, name)) { return false; }
     r.seen = run;
+    r.last = run;
     r.given = new GivenSite{run: run, name: name};
     return true;
 }

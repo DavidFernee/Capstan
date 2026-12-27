@@ -80,18 +80,21 @@ test "an approval is for one whole name, one program and one run" {
     assert(!allows(r, WEATHER, 7, "other.example"));
 }
 
-test "a new approval takes the place of the last, also if it is refused" {
+test "a run is given one site at most, and a refused approval leaves none" {
     Reach r = a_reach();
     assert(gives(r, 7, "one.example"));
-    assert(gives(r, 7, "two.example"));
+    assert(!gives(r, 7, "two.example"));
     assert(!allows(r, UNTRUSTED, 7, "one.example"));
-    assert(allows(r, UNTRUSTED, 7, "two.example"));
-    assert(!gives(r, 7, "www.vic.gov.au"));
     assert(!allows(r, UNTRUSTED, 7, "two.example"));
-    assert(!allows(r, UNTRUSTED, 7, "www.vic.gov.au"));
-    assert(gives(r, 7, "one.example"));
+    assert(gives(r, 8, "two.example"));
+    assert(allows(r, UNTRUSTED, 8, "two.example"));
+    assert(!gives(r, 9, "www.vic.gov.au"));
+    assert(!allows(r, UNTRUSTED, 8, "two.example"));
+    assert(!allows(r, UNTRUSTED, 9, "www.vic.gov.au"));
+    assert(gives(r, 9, "one.example"));
     reach_take_back(r);
-    assert(!allows(r, UNTRUSTED, 7, "one.example"));
+    assert(!allows(r, UNTRUSTED, 9, "one.example"));
+    assert(!gives(r, 9, "one.example"));
 }
 
 test "an approval for a run that is over is refused, and one that was given ends with its run" {
