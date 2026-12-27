@@ -18,7 +18,7 @@
 export const int HIP_=0;export const int KNEE_=1;export const int ANKLE_=2;export const int TRUNK_=3;export const int HIGH_=4;export const int FLOOR_=5;const int KEPT_=15;
 const int Q28_=1<<28;const int Q20_=1<<20;const int BINS_=40;const int TICKS_=2500;                    // ticks a second
 const int TO_RAD_=292818;                                             // 1/65536 degree to 1/2^20 radian, over 2^20
-export struct Stride { bool steady;int speed;int lasts;List<List<int>> kept;int far;
+export struct Stride { bool steady;bool runs;int speed;int lasts;List<List<int>> kept;int far;int limps;
     int at(int what,int phase){return round_(self.kept[what],phase);}
     int works(int muscle,int phase){return (round_(self.kept[6+muscle],phase)*1000)>>20;}
 }
@@ -71,33 +71,33 @@ List<List<int>> pushes_(){List<List<int>> o=new List<List<int>>();List<int> l=li
     l=list_(0,10,-10,-40,-60,-75);l.push(-90);l.push(-110);l.push(-135);l.push(-160);l.push(-130);l.push(-60);l.push(0);l.push(3);l.push(3);l.push(2);l.push(2);l.push(2);l.push(1);l.push(1);l.push(0);o.push(l);return o;}
 int steps_take_(int fast,int tall){int root=whole_root_(1750*Q20_/tall*1024);int v=fast*root/32768;v=m_clamp(v,0,2000);int s=0;if(v<700){s=66700-(66700-61000)*v/700;}else if(v<1400){s=61000-(61000-52000)*(v-700)/700;}else{s=52000-(52000-44500)*(v-1400)/600;}return s*32768/root;}      // hundredths of a millisecond; STEP_F_ of lib/footwork, for their height
 // What was learned: pushes at ten moments for each joint, ten-thousandths of a newton metre a kilogram; how much more for each metre a second past 1.3; and then the twenty-two numbers `Knows_` takes.
-struct Knows_ { List<List<int>> push;List<int> kp;List<int> kd;int place;int hurry;int kt;int ktd;int kv;int lean;int cost;int begins;int stride;List<int> start;int feels;int now;int tips; }
+struct Knows_ { List<List<int>> push;List<int> kp;List<int> kd;int place;int hurry;int kt;int ktd;int kv;int lean;int cost;int begins;int stride;List<int> start;int feels;int now;int tips;int hips; }
 int at_three_(List<List<int>> g,int k,int dv){int a=g[0][k];int b=g[1][k];int c=g[2][k];if(dv<0){return b+((((b-a)*dv)>>19));}return b+((((c-b)*dv)>>19));}      // at 0.8, 1.3 and 1.8 m/s
 // About one in ten stumbles from a standing start at one speed and not at the next. Whoever does tries again a little faster or slower.
 export Stride stride_of(Physique b,int speed){Stride s=strides_(b,b,speed,20000);for(int i=2;i<8&&!s.steady;i+=1){int by=i/2*30;if(i%2==1){by=0-by;}s=strides_(b,b,speed+by,20000);}return s;}
 // The body of one with the muscles of another, for seeing what weakness does.
-export Stride strides_(Physique b,Physique by,int speed,int ticks){
+export Stride strides_(Physique b,Physique by,int speed,int ticks){int root=whole_root_(1750*Q20_/b.tall*1024);Knows_ n=knows_(speed,(speed-1300)*Q20_/1000*root/32768,b);Walker_ k=body_of_a_walker_(b,by,speed,n);Asked_ a=asked_of_(b,speed);k.off=a.leaves();k.goal=as_measured_(a,k.off);k.reaches=k.off-Q20_/50;
+    List<int> q=k.q;List<int> w=k.w;int tilt=n.lean*468508/1000;q[2]=-tilt;int h0=by28_(k.goal[0][0]*4096,Q28_/100000*1745)-tilt;q[6]=h0+n.start[0];q[7]=q[6]-Q28_/1000*70;q[3]=by28_(k.goal[0][20]*4096,Q28_/100000*1745)-tilt+n.start[1];q[4]=q[3]-Q28_/1000*297;q[5]=-Q28_/1000*436;
+    w[0]=n.begins;w[3]=n.start[2];w[4]=-Q20_;w[6]=n.start[3];w[7]=w[6];return walked_(k,ticks);}
+Walker_ body_of_a_walker_(Physique b,Physique by,int speed,Knows_ n){
     List<Pull_> ms=new List<Pull_>();List<Brawn> bl=leg_brawn(by);int grams=b.weight*1000;for(int m=0;m<LEG_MUSCLES;m+=1){ms.push(pull_of_(bl[m],grams));}
     int tall=b.tall*(Q28_/1000);int lth=tall/1000*b.legs/1000*462;int lsh=tall/1000*b.legs/1000*464;int sole=tall/1000*46;int heel=-tall/10000*333;int toe=tall/10000*833;
     // Weights as parts of one kilogram, 2^28; and how each part resists turning.
     int m0=Q28_/1000*678;int m1=Q28_/10;int m2=Q28_/10000*465;int m3=Q28_/10000*145;int c0=tall/1000*194;int c1=lth/1000*433;int c2=lsh/1000*433;
     int r0=tall/1000*133;int r1=lth/1000*323;int r2=lsh/1000*302;int r3=tall/1000*39;int i0=by28_(m0,by28_(r0,r0));int i1=by28_(m1,by28_(r1,r1));int i2=by28_(m2,by28_(r2,r2));int i3=by28_(m3,by28_(r3,r3));int fx_=Q28_/1000*45;int fy_=-Q28_/1000*40;
-    int root=whole_root_(1750*Q20_/b.tall*1024);int dv=(speed-1300)*Q20_/1000*root/32768;Knows_ n=knows_(speed,dv,b);
-    Asked_ a=asked_of_(b,speed);int off=a.leaves();List<List<int>> goal=as_measured_(a,off);
-    int lasts=n.stride;int tick=Q20_*40/lasts;                                       // of a stride, each tick; `lasts` in hundredths of a ms
-    List<int> q=new List<int>(9,0);List<int> w=new List<int>(9,0);int tilt=n.lean*468508/1000;
-    q[2]=-tilt;int h0=by28_(goal[0][0]*4096,Q28_/100000*1745)-tilt;q[6]=h0+n.start[0];q[7]=q[6]-Q28_/1000*70;q[3]=by28_(goal[0][20]*4096,Q28_/100000*1745)-tilt+n.start[1];q[4]=q[3]-Q28_/1000*297;q[5]=-Q28_/1000*436;
-    w[0]=n.begins;w[3]=n.start[2];w[4]=-Q20_;w[6]=n.start[3];w[7]=w[6];
-    return walked_(new Walker_{ms:ms,q:q,w:w,n:n,goal:goal,off:off,tick:tick,speed:speed,grams:grams,lth:lth,lsh:lsh,sole:sole,heel:heel,toe:toe,mass:list_(m0,m1,m2,m3,fx_,fy_),near:list_(c0,c1,c2,0,0,0),spin:list_(i0,i1,i2,i3,0,0)},ticks);
+    int tick=Q20_*40/n.stride;                                       // of a stride, each tick; `stride` in hundredths of a ms
+    return new Walker_{ms:ms,q:new List<int>(9,0),w:new List<int>(9,0),n:n,goal:new List<List<int>>(),off:0,lands:Q20_*8/10,hurries:Q20_*6/10,reaches:0,reaching:Q20_*4,holds:Q20_*3/10,damps:10000,tick:tick,speed:speed,grams:grams,lth:lth,lsh:lsh,sole:sole,heel:heel,toe:toe,mass:list_(m0,m1,m2,m3,fx_,fy_),near:list_(c0,c1,c2,0,0,0),spin:list_(i0,i1,i2,i3,0,0)};
 }
-struct Walker_ { List<Pull_> ms;List<int> q;List<int> w;Knows_ n;List<List<int>> goal;int off;int tick;int speed;int grams;int lth;int lsh;int sole;int heel;int toe;List<int> mass;List<int> near;List<int> spin; }
+// By parts of a stride, 2^20: off, when a foot leaves; lands, how soon it may come down again; hurries, until when the leg they stand on sets the pace; reaches, from when a swinging leg goes further or less far for their speed, coming in at `reaching`; holds, from
+// when the ankle pushes for speed. damps: how much harder the floor pushes back on a foot that is still coming down, for each metre a second, three-hundredths.
+struct Walker_ { List<Pull_> ms;List<int> q;List<int> w;Knows_ n;List<List<int>> goal;int off;int lands;int hurries;int reaches;int reaching;int holds;int damps;int tick;int speed;int grams;int lth;int lsh;int sole;int heel;int toe;List<int> mass;List<int> near;List<int> spin; }
 Stride walked_(Walker_ k,int ticks){List<int> q=k.q;List<int> w=k.w;Knows_ n=k.n;int lth=k.lth;int lsh=k.lsh;int hard=78000*1000/k.grams;int grip=8000*1000*1024/k.grams;int rub=300*1000*1024/k.grams;
     List<int> si=new List<int>(9,0);List<int> co=new List<int>(9,0);List<int> turn=new List<int>(6,0);List<int> on=new List<int>(18,Q20_/50);List<int> want_on=new List<int>(18,Q20_/50);List<int> fibre=new List<int>(18,0);List<int> gives=new List<int>(18,Q20_);
     List<int> floor=new List<int>(2,0);List<int> put=new List<int>(4,0);List<bool> down=new List<bool>(4,false);List<int> phase=new List<int>(2,0);phase[0]=Q20_/2;List<int> want=new List<int>(6,0);List<int> gain=new List<int>(27,0);List<int> rest=new List<int>(3,0);
-    List<int> old=new List<int>(64,0);int flow=w[0];List<List<int>> seen=new List<List<int>>();List<int> struck=new List<int>();List<int> mm=new List<int>(81,0);List<int> f=new List<int>(9,0);List<int> jx=new List<int>(9,0);List<int> jy=new List<int>(9,0);
+    List<int> old=new List<int>(64,0);int flow=w[0];List<List<int>> seen=new List<List<int>>();List<List<int>> other=new List<List<int>>();List<int> struck=new List<int>();List<int> struck_too=new List<int>();List<int> felt=new List<int>(2,0);List<int> mm=new List<int>(81,0);List<int> f=new List<int>(9,0);List<int> jx=new List<int>(9,0);List<int> jy=new List<int>(9,0);
     angles_now_(q,turn);for(int s=0;s<2;s+=1){for(int m=0;m<LEG_MUSCLES;m+=1){Pull_ u=k.ms[m];int l=long_now_(u,turn[s*3],turn[s*3+1],turn[s*3+2]);int low=Q20_/5;int high=2*Q20_;for(int i=0;i<20;i+=1){int x=(low+high)/2;if(tendon_(stretch_(u,l,x))>by20_(strong_(x)/50+taut_(x),u.slope)){low=x;}else{high=x;}}fibre[s*9+m]=low;}}
     // Low enough that a foot is on the floor.
-    int low=1<<60;for(int s=0;s<2;s+=1){int o=3+s*3;int an=-by28_(lth,cosine_of_(q[o]))-by28_(lsh,cosine_of_(q[o+1]));for(int e=0;e<2;e+=1){int d=k.heel;if(e==1){d=k.toe;}low=m_min(low,an+by28_(d,sine_of_(q[o+2]))-by28_(k.sole,cosine_of_(q[o+2])));}}q[1]=-low;
+    int low=1<<60;for(int s=0;s<2;s+=1){int o=3+s*3;int an=-by28_(lth,cosine_of_(q[o]))-by28_(lsh,cosine_of_(q[o+1]));for(int e=0;e<2;e+=1){int d=k.heel;if(e==1){d=k.toe;}low=m_min(low,an+by28_(d,sine_of_(q[o+2]))-by28_(k.sole,cosine_of_(q[o+2])));}}q[1]=-low;int stood=q[1];
     int t=0;bool up=true;int weight=10286531;                                          // 9.81 m/s2, 2^20
     while(t<ticks&&up){for(int i=2;i<9;i+=1){si[i]=sine_of_(q[i]);co[i]=cosine_of_(q[i]);}angles_now_(q,turn);int z=(t&15)*4;old[z]=floor[0];old[z+1]=floor[1];old[z+2]=-q[2];old[z+3]=-w[2];int y=((t+16-12)&15)*4;if(t<12){y=0;}
         int f0=old[y];int f1=old[y+1];int tip=old[y+2];int tips=old[y+3];
@@ -105,16 +105,16 @@ Stride walked_(Walker_ k,int ticks){List<int> q=k.q;List<int> w=k.w;Knows_ n=k.n
         int v=by20_(w[0]-by28_(by28_(k.near[0],co[2]),w[2]),k.mass[0]>>8);for(int s=0;s<2;s+=1){int o=3+s*3;int kn=w[0]+by28_(by28_(lth,co[o]),w[o]);v+=by20_(w[0]+by28_(by28_(k.near[1],co[o]),w[o]),k.mass[1]>>8)+by20_(kn+by28_(by28_(k.near[2],co[o+1]),w[o+1]),k.mass[2]>>8)+by20_(kn+by28_(by28_(lsh,co[o+1]),w[o+1]),k.mass[3]>>8);}
         flow+=(v-flow)/n.feels;int slow=k.speed*Q20_/1000-flow;
         // The stride goes on as fast as the leg that carries them goes back under them.
-        int st=1;if(floor[0]>floor[1]){st=0;}int rate=Q20_;if(phase[st]<Q20_*6/10){int le=turn[st*3]-turn[st*3+1]/2;int lr=at_phase_(k.goal[0],phase[st])-at_phase_(k.goal[1],phase[st])/2;rate+=held_in_(by20_((lr-le)*16,n.hurry),-Q20_*6/10,Q20_*8/10);}
+        int st=1;if(floor[0]>floor[1]){st=0;}int rate=Q20_;if(phase[st]<k.hurries){int le=turn[st*3]-turn[st*3+1]/2;int lr=at_phase_(k.goal[0],phase[st])-at_phase_(k.goal[1],phase[st])/2;rate+=held_in_(by20_((lr-le)*16,n.hurry),-Q20_*6/10,Q20_*8/10);}
         for(int s=0;s<2;s+=1){int o=3+s*3;int j3=s*3;phase[s]=phase[s]+by20_(k.tick,rate);
-            if(floor[s]>weight*3/100&&phase[s]>Q20_*8/10){phase[s]=0;if(s==0){struck.push(seen.len());}}
+            if(floor[s]>weight*3/100&&phase[s]>k.lands){phase[s]=0;if(s==0){struck.push(seen.len());}else{struck_too.push(seen.len());}}
             bool airborne=floor[s]<weight/50;if(phase[s]>Q20_*97/100&&airborne){phase[s]=Q20_*97/100;}phase[s]=m_min(phase[s],Q20_*12/10);int p=phase[s];bool swings=p>k.off-Q20_/50;
             int here=f0;int there=f1;if(s==1){here=f1;there=f0;}int load=0;if(here>=weight/50){load=(here<<20)/(here+there+1);}
-            int place=0;if(swings){place=held_in_((p-k.off+Q20_/50)*4,0,Q20_);}int i=(p*BINS_)>>20;if(i>=BINS_){i=BINS_-1;}int fw=m_min(p*BINS_-(i<<20),Q20_);
+            int place=0;if(swings){place=held_in_(by20_(p-k.reaches,k.reaching),0,Q20_);}int i=(p*BINS_)>>20;if(i>=BINS_){i=BINS_-1;}int fw=m_min(p*BINS_-(i<<20),Q20_);
             for(int j=0;j<3;j+=1){int r=at_phase_(k.goal[j],p);int rd=0;if(p<Q20_*97/100||!airborne){rd=by20_(by20_(at_phase_(k.goal[j],p+Q20_/100)-at_phase_(k.goal[j],p-Q20_/100),TO_RAD_)*50,k.tick*TICKS_);}
                 if(j==0){r+=by20_(place,held_in_(by20_(by20_(n.place,-slow)+by20_(n.now,v-flow),3754936),-14*65536,14*65536));}int spin=0;if(j==0){spin=w[o]-w[2];}if(j==1){spin=w[o]-w[o+1];}if(j==2){spin=w[o+2]-w[o+1];}
                 int g=Q20_;if(j==0&&!swings){g=Q20_-load;}int a=n.push[j][i];want[j3+j]=a+by20_(n.push[j][(i+1)%BINS_]-a,fw)+by20_(g,by20_(n.kp[j],by20_(r-turn[j3+j],TO_RAD_))+by20_(n.kd[j],rd-spin));}
-            want[j3]=want[j3]+by20_(load,-by20_(n.kt,(tip-n.lean*468508/1000-held_in_(by20_(n.tips,slow),-6*Q20_,6*Q20_)*4468/1000)>>8)-by20_(n.ktd,tips));if(!swings&&p>Q20_*3/10){want[j3+2]=want[j3+2]-by20_(by20_(load,n.kv),slow);}
+            want[j3]=want[j3]+by20_(load,-by20_(n.kt,(tip-n.lean*468508/1000-held_in_(by20_(n.tips,slow),-6*Q20_,6*Q20_)*4468/1000)>>8)-by20_(n.ktd,tips));if(n.hips>0){int sinks=by20_(held_in_(by20_(n.hips,(stood-q[1])>>8),-Q20_,2*Q20_),load);want[j3]=want[j3]-sinks*3/10;want[j3+1]=want[j3+1]-sinks;want[j3+2]=want[j3+2]-sinks*6/10;}if(!swings&&p>k.holds){want[j3+2]=want[j3+2]-by20_(by20_(load,n.kv),slow);}
             // Which muscles: the least work that gives the pushes wanted, by what each could do as it is.
             for(int j=0;j<3;j+=1){rest[j]=want[j3+j];}if(t%5==0){for(int m=0;m<9;m+=1){Pull_ u=k.ms[m];int l=fibre[s*9+m];int most=by20_(u.most,u.slope);int idle=by20_(taut_(l),most);int c=by20_(by20_(m_max(Q20_/20,strong_(l)),most),held_in_(gives[s*9+m],Q20_*15/100,Q20_*13/10));for(int j=0;j<3;j+=1){int lv=0;if(u.lever[j].len()>0){lv=from_table_(u.lever[j],turn[j3+j]);}gain[m*3+j]=by20_(lv,c);rest[j]=rest[j]-by20_(lv,idle)-by20_(gain[m*3+j],want_on[s*9+m]);}}
                 for(int it=0;it<12;it+=1){for(int m=0;m<9;m+=1){int g=m*3;int cost=by20_(k.ms[m].size,n.cost);if(m==LEG_GASTROC&&p>k.off){cost=cost*6;}int nu=(gain[g]*rest[0]+gain[g+1]*rest[1]+gain[g+2]*rest[2])>>20;int de=cost+((gain[g]*gain[g]+gain[g+1]*gain[g+1]+gain[g+2]*gain[g+2])>>20);int x=want_on[s*9+m];int nx=held_in_(x+((nu-by20_(cost,x))<<20)/m_max(de,1),Q20_/100,Q20_);int d=nx-x;if(d==0){continue;}want_on[s*9+m]=nx;for(int j=0;j<3;j+=1){rest[j]=rest[j]-by20_(gain[g+j],d);}}}}
@@ -133,18 +133,22 @@ Stride walked_(Walker_ k,int ticks){List<int> q=k.q;List<int> w=k.w;Knows_ n=k.n
             mm[own*9+own]=mm[own*9+own]+k.spin[part];int mass=k.mass[part];for(int g=0;g<9;g+=1){if(jx[g]==0&&jy[g]==0){continue;}int mx=by28_(mass,jx[g]);int my=by28_(mass,jy[g]);for(int h=0;h<=g;h+=1){mm[g*9+h]=mm[g*9+h]+by28_(mx,jx[h])+by28_(my,jy[h]);}f[g]=f[g]-by28_(mx,bx)-by28_(my,weight+by);}}
         for(int s=0;s<2;s+=1){int o=3+s*3;floor[s]=0;for(int e=0;e<2;e+=1){int d=k.heel;if(e==1){d=k.toe;}int py=q[1]-by28_(lth,co[o])-by28_(lsh,co[o+1])+by28_(d,si[o+2])-by28_(k.sole,co[o+2]);int c=s*2+e;if(py>=0){down[c]=false;continue;}int px=q[0]+by28_(lth,si[o])+by28_(lsh,si[o+1])+by28_(d,co[o+2])+by28_(k.sole,si[o+2]);
                 int kx=by28_(k.sole,co[o+2])-by28_(d,si[o+2]);int ky=by28_(d,co[o+2])+by28_(k.sole,si[o+2]);int vx=w[0]+by28_(by28_(lth,co[o]),w[o])+by28_(by28_(lsh,co[o+1]),w[o+1])+by28_(kx,w[o+2]);int vy=w[1]+by28_(by28_(lth,si[o]),w[o])+by28_(by28_(lsh,si[o+1]),w[o+1])+by28_(ky,w[o+2]);
-                if(!down[c]){down[c]=true;put[c]=px;}int fy=m_max(by20_(((0-py)>>8)*hard,Q20_-held_in_(vy*100/3,-Q20_*3/2,Q20_)),0);int hold=m_min(fy*(k.grams/1000)/200,Q20_);int fx=-((((px-put[c])>>8)*grip)>>10)-by20_((vx*rub)>>10,hold);int most=fy*8/10;if(fx>most){fx=most;put[c]=px+((fx<<18)/grip);}if(fx<-most){fx=-most;put[c]=px+((fx<<18)/grip);}
+                if(!down[c]){down[c]=true;put[c]=px;}int fy=m_max(by20_(((0-py)>>8)*hard,Q20_-held_in_(vy*k.damps/300,-Q20_*3/2,Q20_)),0);int hold=m_min(fy*(k.grams/1000)/200,Q20_);int fx=-((((px-put[c])>>8)*grip)>>10)-by20_((vx*rub)>>10,hold);int most=fy*8/10;if(fx>most){fx=most;put[c]=px+((fx<<18)/grip);}if(fx<-most){fx=-most;put[c]=px+((fx<<18)/grip);}
                 floor[s]=floor[s]+fy;f[0]=f[0]+fx;f[1]=f[1]+fy;f[o]=f[o]+by28_(by28_(lth,co[o]),fx)+by28_(by28_(lth,si[o]),fy);f[o+1]=f[o+1]+by28_(by28_(lsh,co[o+1]),fx)+by28_(by28_(lsh,si[o+1]),fy);f[o+2]=f[o+2]+by28_(kx,fx)+by28_(ky,fy);}}
         for(int a=0;a<9;a+=1){for(int c=0;c<=a;c+=1){int x=mm[a*9+c];for(int h=0;h<c;h+=1){x-=by28_(mm[a*9+h],mm[c*9+h]);}if(a==c){mm[a*9+a]=whole_root_(m_max(x,1)<<28);}else{mm[a*9+c]=(x<<28)/mm[c*9+c];}}}
         for(int a=0;a<9;a+=1){int x=f[a];for(int h=0;h<a;h+=1){x-=by28_(mm[a*9+h],f[h]);}f[a]=(x<<28)/mm[a*9+a];}for(int a=8;a>=0;a-=1){int x=f[a];for(int h=a+1;h<9;h+=1){x-=by28_(mm[h*9+a],f[h]);}f[a]=(x<<28)/mm[a*9+a];}
         for(int a=0;a<9;a+=1){w[a]=w[a]+f[a]/TICKS_;q[a]=q[a]+(w[a]<<8)/TICKS_;}
-        if(t%10==0){List<int> r=new List<int>();r.push(turn[0]);r.push(turn[1]);r.push(turn[2]);r.push(by28_(-q[2],3754936));r.push((q[1]>>12)*1000);r.push((floor[0]<<16)/weight);for(int m=0;m<9;m+=1){r.push(on[m]);}r.push(q[0]);seen.push(r);}
+        felt[0]=felt[0]+floor[0];felt[1]=felt[1]+floor[1];if(t%10==0){for(int s=0;s<2;s+=1){List<int> r=new List<int>();for(int j=0;j<3;j+=1){r.push(turn[s*3+j]);}r.push(by28_(-q[2],3754936));r.push((q[1]>>12)*1000);r.push((felt[s]<<16)/10/weight);felt[s]=0;for(int m=0;m<9;m+=1){r.push(on[s*9+m]);}r.push(q[0]);if(s==0){seen.push(r);}else{other.push(r);}}}
         t+=1;if(q[1]<(lth+lsh)/100*72||m_abs(q[2])>Q28_*9/10||w[0]<-Q20_*3/10){up=false;}}
-    return summed_(seen,struck,up,t);}
+    return of_both_legs_(summed_(seen,struck,up,t),summed_(other,struck_too,up,t));}
 void angles_now_(List<int> q,List<int> turn){for(int s=0;s<2;s+=1){int o=3+s*3;turn[s*3]=by28_(q[o]-q[2],3754936);turn[s*3+1]=by28_(q[o]-q[o+1],3754936);turn[s*3+2]=by28_(q[o+2]-q[o+1],3754936);}}
 // The strides from the fourth on, laid over each other.
-Stride summed_(List<List<int>> seen,List<int> struck,bool up,int t){List<List<int>> kept=new List<List<int>>();for(int c=0;c<KEPT_;c+=1){kept.push(new List<int>(BINS_,0));}int n=0;int long_=0;int far=0;int first=1<<30;int last=0;for(int i=3;i+1<struck.len();i+=1){int a=struck[i];int z=struck[i+1];if(z>=seen.len()){break;}first=m_min(first,z-a);last=m_max(last,z-a);long_+=z-a;far+=seen[z][KEPT_]-seen[a][KEPT_];n+=1;for(int j=0;j<BINS_;j+=1){int u=(z-a)*j*1024/BINS_;int k=a+(u>>10);int f=u&1023;for(int c=0;c<KEPT_;c+=1){kept[c][j]=kept[c][j]+seen[k][c]+(((seen[k+1][c]-seen[k][c])*f)>>10);}}}
-    if(n>0){for(int c=0;c<KEPT_;c+=1){for(int j=0;j<BINS_;j+=1){kept[c][j]=kept[c][j]/n;}}}bool even=up&&n>=2&&(last-first)*12<long_/m_max(n,1);int speed=0;if(long_>0){speed=(far/long_*250)/(Q28_/1000);}return new Stride{steady:even,speed:speed,lasts:long_*4/m_max(n,1),kept:kept,far:t};}
+// Nobody is quite even: what is kept is the middle of the left stride and the right. How uneven they were, in hundredths of their weight more on one foot than the other: `limps`.
+Stride of_both_legs_(Stride a,Stride b){List<List<int>> kept=new List<List<int>>();int limps=0;for(int c=0;c<KEPT_;c+=1){List<int> l=new List<int>();for(int j=0;j<BINS_;j+=1){l.push((a.kept[c][j]+b.kept[c][j])/2);if(c==FLOOR_){limps+=a.kept[c][j]-b.kept[c][j];}}kept.push(l);}return new Stride{steady:a.steady&&b.steady,runs:a.runs,speed:(a.speed+b.speed)/2,lasts:(a.lasts+b.lasts)/2,kept:kept,far:a.far,limps:m_abs(limps)*100/65536/BINS_};}
+Stride summed_(List<List<int>> seen,List<int> struck,bool up,int t){List<List<int>> kept=new List<List<int>>();for(int c=0;c<KEPT_;c+=1){kept.push(new List<int>(BINS_,0));}int n=0;int long_=0;int far=0;int first=1<<30;int last=0;for(int i=3;i+1<struck.len();i+=1){int a=struck[i];int z=struck[i+1];if(z>=seen.len()){break;}first=m_min(first,z-a);last=m_max(last,z-a);long_+=z-a;far+=seen[z][KEPT_]-seen[a][KEPT_];n+=1;for(int j=0;j<BINS_;j+=1){int u=(z-a)*j*1024/BINS_;int k=a+(u>>10);int f=u&1023;for(int c=0;c<KEPT_;c+=1){kept[c][j]=kept[c][j]+seen[k][c]+(((seen[k+1][c]-seen[k][c])*f)>>10);}
+        // The floor's push has blows in it that are shorter than the time from one of these moments to the next: the mean of what is about it.
+        int blows=0;for(int d=-1;d<3;d+=1){blows+=seen[m_min(k+d,seen.len()-1)][FLOOR_];}kept[FLOOR_][j]=kept[FLOOR_][j]-seen[k][FLOOR_]-(((seen[k+1][FLOOR_]-seen[k][FLOOR_])*f)>>10)+blows/4;}}
+    if(n>0){for(int c=0;c<KEPT_;c+=1){for(int j=0;j<BINS_;j+=1){kept[c][j]=kept[c][j]/n;}}}bool even=up&&n>=2&&(last-first)*12<long_/m_max(n,1);int speed=0;if(long_>0){speed=(far/long_*250)/(Q28_/1000);}return new Stride{steady:even,runs:false,speed:speed,lasts:long_*4/m_max(n,1),kept:kept,far:t,limps:0};}
 // === learned
 // From here to the end of LEARNED_: written by the search, not by hand.
 const List<List<int>> LEARNED_=learned_();
@@ -159,8 +163,68 @@ List<List<int>> learned_(){List<List<int>> o=new List<List<int>>();List<int> l=n
     l=list_(2730483,4109716,10075917,919722,202309,100504);l.push(-299953);l.push(10946);l.push(5678704);l.push(1530545);l.push(-257577);l.push(15248);l.push(2284437);l.push(129532);l.push(1011364);l.push(-1682715);l.push(12364964);l.push(1297698);l.push(-2144049);l.push(472);l.push(11454);l.push(5198029);o.push(l);
     l=list_(2730483,4109716,10075917,919722,202309,100504);l.push(-225164);l.push(14761);l.push(4400599);l.push(1530545);l.push(-418521);l.push(14561);l.push(2284437);l.push(96333);l.push(982890);l.push(-9324858);l.push(12364964);l.push(1297698);l.push(-2144049);l.push(472);l.push(11454);l.push(5198029);o.push(l);
     return o;}
+// One joint's pushes through a stride: where the learning began, `f`, and what was learned on top of it, `l`, more or less of it by speed, `m`.
+List<int> pushed_(List<int> f,List<int> l,List<int> m,int dv,int more){List<int> o=new List<int>();for(int k=0;k<BINS_;k+=1){int i=k/4;int u=(k%4)*Q20_/4;u=by20_(by20_(u,u),3*Q20_-2*u);int a=l[i]*Q20_/10000+by20_(m[i]*Q20_/10000,dv);int e=(i+1)%10;int c=l[e]*Q20_/10000+by20_(m[e]*Q20_/10000,dv);int h=k/2;int was=f[h]*Q20_/100;if(k%2==1){was=(f[h]+f[h+1])*Q20_/200;}o.push(by20_(was,more)+by20_(a,Q20_-u)+by20_(c,u));}return o;}
 Knows_ knows_(int speed,int dv,Physique b){List<List<int>> push=new List<List<int>>();int more=Q20_+(speed-1300)*Q20_/1000*6/10;
-    for(int j=0;j<3;j+=1){List<int> l=new List<int>();for(int k=0;k<BINS_;k+=1){int i=k/4;int u=(k%4)*Q20_/4;u=by20_(by20_(u,u),3*Q20_-2*u);int a=LEARNED_[j][i]*Q20_/10000+by20_(LEARNED_[3+j][i]*Q20_/10000,dv);int c=LEARNED_[j][(i+1)%10]*Q20_/10000+by20_(LEARNED_[3+j][(i+1)%10]*Q20_/10000,dv);List<int> f=PUSHES_[j];int h=k/2;int was=f[h]*Q20_/100;if(k%2==1){was=(f[h]+f[h+1])*Q20_/200;}l.push(by20_(was,more)+by20_(a,Q20_-u)+by20_(c,u));}push.push(l);}
+    for(int j=0;j<3;j+=1){push.push(pushed_(PUSHES_[j],LEARNED_[j],LEARNED_[3+j],dv,more));}
     List<List<int>> g=new List<List<int>>();for(int i=6;i<9;i+=1){g.push(LEARNED_[i]);}List<int> v=new List<int>();for(int i=0;i<22;i+=1){v.push(at_three_(g,i,dv));}List<int> start=new List<int>();for(int i=15;i<19;i+=1){start.push(v[i]);}
-    return new Knows_{push:push,kp:part_of_(v,0),kd:part_of_(v,3),place:v[6],hurry:v[7],kt:v[8],ktd:v[9],kv:v[10],lean:v[11],cost:v[12],begins:speed*Q20_/1000+v[13],stride:by20_(steps_take_(speed,b.tall)*2,v[14]),start:start,feels:v[19],now:v[20],tips:v[21]};}
+    return new Knows_{push:push,kp:part_of_(v,0),kd:part_of_(v,3),place:v[6],hurry:v[7],kt:v[8],ktd:v[9],kv:v[10],lean:v[11],cost:v[12],begins:speed*Q20_/1000+v[13],stride:by20_(steps_take_(speed,b.tall)*2,v[14]),start:start,feels:v[19],now:v[20],tips:v[21],hips:0};}
 List<int> part_of_(List<int> v,int from_){List<int> l=new List<int>();for(int i=0;i<3;i+=1){l.push(v[from_+i]);}return l;}
+// ---- running
+//
+//   Stride s=run_of(b,3200);          as stride_of, for running: 2600 to 4200 mm/s
+//
+// The same body, floor, muscles and way of choosing among them. What a runner aims for is how the hip, the knee and the ankle of 28 runners went at 2.5, 3.5 and 4.5 m/s (Fukuchi and others 2017); a foot is down for three to four tenths of a stride
+// and nobody holds them up between; a runner also answers when the hips sink. Learned as walking was, by six people of 50 to 98 kg.
+void ten_more_(List<int> l,int a,int b,int c,int d,int e,int f,int g,int h,int i,int j){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);l.push(j);}
+// Tenths of a degree at 40 moments of a stride from the foot landing: hip, knee and ankle at 2.5 m/s, then at 3.5, then at 4.5.
+const List<List<int>> RUNNERS_=runners_();
+List<List<int>> runners_(){List<List<int>> o=new List<List<int>>();List<int> l=new List<int>();
+    ten_more_(l,308,312,310,298,280,258,228,190,148,102);ten_more_(l,65,40,22,15,20,30,42,58,72,92);ten_more_(l,118,142,168,192,220,248,272,298,320,340);ten_more_(l,358,372,392,410,410,398,378,352,330,312);o.push(l);
+    l=new List<int>();ten_more_(l,178,230,278,310,338,355,358,345,320,292);ten_more_(l,272,268,282,310,342,380,422,470,522,580);ten_more_(l,638,692,748,800,848,888,915,930,930,905);ten_more_(l,852,780,705,622,512,398,302,228,178,158);o.push(l);
+    l=new List<int>();ten_more_(l,82,97,98,111,148,188,220,245,260,266);ten_more_(l,255,228,197,150,78,8,-27,-35,-33,-29);ten_more_(l,-26,-21,-13,-2,7,13,17,15,14,15);ten_more_(l,15,16,20,27,27,23,25,33,44,60);o.push(l);
+    l=new List<int>();ten_more_(l,340,352,355,338,308,265,210,148,82,22);ten_more_(l,-28,-62,-80,-88,-88,-78,-60,-38,-10,22);ten_more_(l,58,92,130,170,210,250,290,328,360,390);ten_more_(l,418,440,458,468,465,448,420,390,362,342);o.push(l);
+    l=new List<int>();ten_more_(l,190,275,355,405,435,442,425,385,335,292);ten_more_(l,265,255,260,275,305,352,415,490,570,652);ten_more_(l,738,820,898,965,1018,1055,1075,1072,1042,982);ten_more_(l,900,805,698,582,472,372,285,215,170,155);o.push(l);
+    l=new List<int>();ten_more_(l,42,80,115,161,218,268,305,323,316,285);ten_more_(l,235,162,63,-26,-64,-72,-72,-64,-55,-47);ten_more_(l,-34,-17,-1,10,15,16,13,11,14,14);ten_more_(l,12,13,11,5,5,9,12,12,12,18);o.push(l);
+    l=new List<int>();ten_more_(l,425,425,412,380,332,270,198,120,42,-30);ten_more_(l,-95,-145,-178,-195,-198,-188,-168,-140,-105,-62);ten_more_(l,-18,32,90,148,202,258,310,360,408,450);ten_more_(l,488,518,538,548,545,528,500,470,445,430);o.push(l);
+    l=new List<int>();ten_more_(l,325,398,468,512,532,522,488,438,380,322);ten_more_(l,272,230,195,180,198,245,315,405,512,630);ten_more_(l,745,852,955,1045,1115,1162,1180,1165,1122,1055);ten_more_(l,970,878,778,672,572,482,405,345,308,295);o.push(l);
+    l=new List<int>();ten_more_(l,72,115,163,224,290,342,376,382,355,293);ten_more_(l,206,88,-23,-70,-77,-80,-79,-71,-57,-40);ten_more_(l,-22,-10,-1,6,10,14,17,16,15,13);ten_more_(l,8,8,11,11,12,19,26,33,41,48);o.push(l);
+    return o;}
+// What those joints push with, a twentieth of a stride at a time, hundredths of a newton metre a kilogram, at 3.2 m/s: where the learning began, by eye from published figures.
+const List<List<int>> RUN_PUSHES_=run_pushes_();
+List<List<int>> run_pushes_(){List<List<int>> o=new List<List<int>>();List<int> l=new List<int>();
+    ten_more_(l,-120,-180,-130,-70,-20,40,90,100,90,70);ten_more_(l,40,10,-20,-50,-80,-100,-110,-120,-120,-120);l.push(-120);o.push(l);
+    l=new List<int>();ten_more_(l,30,-80,-220,-250,-180,-70,0,-10,-20,-30);ten_more_(l,-30,-20,0,20,40,60,70,60,50,40);l.push(30);o.push(l);
+    l=new List<int>();ten_more_(l,0,-50,-130,-220,-260,-220,-90,-10,0,0);ten_more_(l,0,0,2,2,2,2,2,2,2,2);l.push(0);o.push(l);
+    return o;}
+// === learned, running
+// Written by the search, not by hand: laid out as LEARNED_ is but for the last two rows: at 3.2 m/s, and how much more for each metre a second past it (for `hurry`, `kt` and `stride`, how many times as much, as a power of e). Two numbers more
+// than for walking: how strongly they answer when the hips sink, and how fast the knee of the leg behind is folding as they begin.
+const List<List<int>> LEARNED_RUNNING_=learned_running_();
+List<List<int>> learned_running_(){List<List<int>> o=new List<List<int>>();List<int> l=new List<int>();
+    ten_more_(l,-2091,2443,-11050,13596,21431,8247,19369,27884,-1958,-3121);o.push(l);
+    l=new List<int>();ten_more_(l,13051,2501,29304,36711,12372,-20895,-5381,-69,-3970,16875);o.push(l);
+    l=new List<int>();ten_more_(l,26563,3337,-13972,582,6509,7785,5291,-1378,19672,10935);o.push(l);
+    l=new List<int>();ten_more_(l,-5959,1764,9289,4818,3638,5402,4933,-7189,-4338,-2870);o.push(l);
+    l=new List<int>();ten_more_(l,-2422,-7716,11902,-2626,1595,-10525,5056,-4347,-1183,-1457);o.push(l);
+    l=new List<int>();ten_more_(l,4152,-8653,-6751,4936,3494,1685,2589,420,7638,6327);o.push(l);
+    l=new List<int>();ten_more_(l,6960905,6307915,4619729,207763,559011,20002,-19526,61078,17715832,452074);ten_more_(l,-1019532,58227,5444820,52429,957263,21592696,5733261,3251845,-1508815,9);l.push(611564);l.push(3512710);l.push(6728867);l.push(4318117);o.push(l);
+    l=new List<int>();ten_more_(l,0,0,0,0,0,0,-159279,1932197,184400,0);ten_more_(l,-991967,-13866,0,0,53972,22362328,0,0,0,0);l.push(0);l.push(0);l.push(0);l.push(-93672);o.push(l);
+    return o;}
+int grown_by_(int a,int u){int t=a;int s=a;for(int i=1;i<14;i+=1){t=by20_(t,u)/i;s+=t;}return s;}                    // a times e to the u
+int of_a_runner_(int k,int dv){int a=LEARNED_RUNNING_[6][k];int more=by20_(LEARNED_RUNNING_[7][k],dv);if(k==7||k==8||k==14){return grown_by_(a,more);}return a+more;}
+List<int> between_runs_(int speed,int joint){int u=m_clamp(speed-2500,0,1999);int i=u/1000;int t=u%1000;List<int> a=RUNNERS_[i*3+joint];List<int> c=RUNNERS_[i*3+3+joint];List<int> o=new List<int>();for(int k=0;k<=BINS_;k+=1){int j=k%BINS_;o.push((a[j]*(1000-t)+c[j]*t)*65536/10000);}return o;}
+// How measured people run at that speed: hip, knee and ankle, as `at` gives them, at 40 moments of a stride.
+export List<List<int>> measured_run(int speed){List<List<int>> o=new List<List<int>>();for(int j=0;j<3;j+=1){o.push(between_runs_(speed,j));}return o;}
+int by_run_speed_(int speed,int a,int b,int c){int u=m_clamp(speed-2500,0,2000);if(u<1000){return a+(b-a)*u/1000;}return b+(c-b)*(u-1000)/1000;}
+Knows_ knows_running_(int speed,int dv,Physique b){List<List<int>> push=new List<List<int>>();int more=Q20_+(speed-3200)*Q20_/1000*15/100;
+    for(int j=0;j<3;j+=1){push.push(pushed_(RUN_PUSHES_[j],LEARNED_RUNNING_[j],LEARNED_RUNNING_[3+j],dv,more));}
+    List<int> v=new List<int>();for(int i=0;i<24;i+=1){v.push(of_a_runner_(i,dv));}List<int> start=new List<int>();for(int i=15;i<19;i+=1){start.push(v[i]);}start.push(v[23]);
+    int takes=by_run_speed_(speed,74200,74800,70800)*whole_root_(b.tall*Q20_/1800*1024)/32768;
+    return new Knows_{push:push,kp:part_of_(v,0),kd:part_of_(v,3),place:v[6],hurry:v[7],kt:v[8],ktd:v[9],kv:v[10],lean:v[11],cost:v[12],begins:speed*Q20_/1000+v[13],stride:by20_(takes,v[14]),start:start,feels:v[19],now:v[20],tips:v[21],hips:v[22]};}
+export Stride run_of(Physique b,int speed){Stride s=runs_(b,b,speed,20000);for(int i=2;i<10&&!s.steady;i+=1){int by=i/2*30;if(i%2==1){by=0-by;}s=runs_(b,b,speed+by,20000);}return s;}
+export Stride runs_(Physique b,Physique by,int speed,int ticks){int root=whole_root_(1750*Q20_/b.tall*1024);Knows_ n=knows_running_(speed,(speed-3200)*Q20_/1000*root/32768,b);Walker_ k=body_of_a_walker_(b,by,speed,n);
+    k.goal=measured_run(speed);k.off=by_run_speed_(speed,402755,340651,311018);k.lands=Q20_*68/100;k.hurries=k.off;k.reaches=k.off+Q20_/10;k.reaching=Q20_*10/3;k.holds=Q20_*15/100;k.damps=750;
+    List<int> q=k.q;List<int> w=k.w;int one=Q28_/100000*1745;int tilt=n.lean*468508/1000;q[2]=-tilt;int h0=by28_(k.goal[0][0]*4096,one)-tilt;int k0=by28_(k.goal[1][0]*4096,one);q[6]=h0+n.start[0];q[7]=q[6]-k0;q[8]=h0-k0+by28_(k.goal[2][0]*4096,one);
+    int h1=by28_(k.goal[0][20]*4096,one)-tilt;int k1=by28_(k.goal[1][20]*4096,one);q[3]=h1+n.start[1];q[4]=q[3]-k1;q[5]=h1-k1+by28_(k.goal[2][20]*4096,one);
+    w[0]=n.begins;w[1]=-Q20_/2;w[3]=n.start[2];w[4]=w[3]-n.start[4];w[5]=w[4];w[6]=n.start[3];w[7]=w[6]-Q20_;Stride s=walked_(k,ticks);s.runs=true;return s;}
