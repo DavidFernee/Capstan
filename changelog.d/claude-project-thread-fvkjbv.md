@@ -18,3 +18,4 @@
 - Bra straps on Keel's people sit where they do on real women, press into the shoulders and back by the weight of each woman's own
   breasts, as studies have measured it, and have sliders and rings on everyday bras. Gym tanks come in three fits that hang rather than
   cling, and the cut edges of every top are smooth.
+- A shirt or jumper under a jacket stays outside the waistband of the trousers or skirt below it.
