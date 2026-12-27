@@ -7,4 +7,4 @@ if [ "$1" = say ]; then CLASS="$N/lib/voice.cap $N/lib/calls.cap"; fi
 # What a program never uses is left out (keel-athletes' whittle.py), or it would be over the compiler's limit of 250,000 parts.
 FEW=$(python3 -I research/keel-athletes/whittle.py "$N/build/whittled/$1" $CLASS "$N/programs/$1.cap")
 build/capstanc-native build --strict --release --root . -o "$N/build/$1.c" $FEW
-gcc -O3 -march=native -fwrapv -fno-math-errno -fno-trapping-math -w -Iruntime -o "$N/build/$1" "$N/build/$1.c" -lm -lpthread
+tools/capstan-cc -O3 -std=gnu11 -march=native -fwrapv -fno-math-errno -fno-trapping-math -w -Iruntime -o "$N/build/$1" "$N/build/$1.c" -lm -lpthread
