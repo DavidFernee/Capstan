@@ -25,16 +25,20 @@ vec3 hazed(vec3 c, vec3 at) { float d = length(at); vec3 e = at / d; float k = 1
 uniform vec4 uSpot[8], uSpotHue[8], uZone[8]; float black_;
 float housed(vec3 w) { vec3 d = abs(w - vec3(17.5, 1.2, 104.35)) - vec3(9.97, 2.22, 10.22); return smoothstep(.0, -.12, max(d.x, max(d.y, d.z))); }
 float porch(vec3 w) { vec3 d = abs(w - vec3(17.5, 1.9, 91.5)) - vec3(10., 2.1, 2.6); return 1. - .62 * smoothstep(.6, -1.2, max(d.x, max(d.y, d.z))); }
+// Under the roof of a stand there is little sky, and pale walls and its own tubes instead. How far in a place is: nought outside.
+const vec3 STAND_[5] = vec3[5](vec3(15., 27., 2.2), vec3(-13.5, 14., 1.7), vec3(9., 84., 2.2), vec3(-14., 86., 2.2), vec3(16.5, 13., 1.7));
+float roofed(vec3 w) { float k = 0.; for (int i = 0; i < 5; i++) { vec3 b = STAND_[i]; if (abs(w.x - b.x) < b.z - .02 && w.z > b.y && w.z < b.y + 2.385 && w.y < 2.5) k = smoothstep(-.1, 1.1, w.z - b.y) * (.55 + .45 * smoothstep(0., 1., w.y)); } return k; }
 vec3 house_lamps(vec3 w, vec3 n, vec3 e, float shine, vec3 f0, out vec3 glint) {
   vec3 sum = vec3(.0035, .003, .006); glint = vec3(0.); black_ = 0.; for (int i = 0; i < 8; i++) { vec4 h = uSpotHue[i], z = uZone[i]; if (h.r + h.g + h.b + h.a <= 0.) continue; vec2 in_ = min(w.xz - z.xy, z.zw - w.xz); float k = smoothstep(-.12, .12, min(in_.x, in_.y)); if (k <= 0.) continue;
     vec3 l = uSpot[i].xyz - w; float d2 = dot(l, l); l /= sqrt(d2); float far = max(1. - d2 / (uSpot[i].w * uSpot[i].w), 0.); k *= far * far / (d2 + .12); float wrap = max(dot(n, l) * .8 + .2, 0.); sum += h.rgb * k * wrap; black_ += h.a * k * (.35 + .65 * wrap); glint += h.rgb * k * max(dot(n, l), 0.) * min(bump_(max(dot(n, normalize(l + e)), 0.), max(shine, .02)), 12.) * .25 * f0; }
   black_ *= 3.8; glint *= 3.; return sum * 4.4 * (.72 + .28 * smoothstep(0., .5, w.y)); }
 vec3 seen(vec3 at, vec3 n, vec3 g, vec3 c, float rough, vec3 f0, float open) {
-  vec3 here = at + uEye; float room = housed(here); open *= (1. - room) * porch(here);
+  vec3 here = at + uEye; float room = housed(here), in_ = roofed(here); open *= (1. - room) * porch(here) * (1. - .72 * in_);
   vec3 e = normalize(-at); if (dot(n, e) < .02) n = normalize(n + e * (.02 - dot(n, e))); float nl = max(dot(n, uSun), 0.), nv = max(dot(n, e), .02), dark = nl > 0. ? shade(at, g) * smoothstep(-.02, .10, dot(g, uSun)) : 0.;
   vec3 h = normalize(uSun + e), F = f0 + (1. - f0) * pow(1. - max(dot(h, e), 0.), 5.); float a = max(rough * rough, .004), k = (rough + 1.) * (rough + 1.) / 8., vis = 1. / (4. * (nv * (1. - k) + k) * (max(nl, .001) * (1. - k) + k));
   vec3 glint = F * min(bump_(max(dot(n, h), 0.), a) * vis * nl, 24.), r = reflect(-e, n), Fe = f0 + (max(vec3(1. - rough), f0) - f0) * pow(1. - nv, 5.), from, lamp = lamplight(at, n, from);
   vec3 low = vec3(.16, .15, .14) * (uSunlight * uSun.y * .7 + sky_light(vec3(0, 1, 0))) + lamp * .12, mirror = mix(low, mix(sky_seen(vec3(r.x, abs(r.y), r.z), rough * 6.), sky_light(vec3(r.x, abs(r.y), r.z)), smoothstep(.5, .85, rough)), smoothstep(-.05 - rough * .3, .05 + rough * .3, r.y)) * open; vec3 far = lamps_at(at + uEye + r * 4.) * uLit * smoothstep(.85, .45, rough);
+  if (in_ > 0.) { vec3 tubes = vec3(1., .90, .76) * in_ * mix(.5, .30, step(.01, uLit)); lamp += tubes * (.62 + .38 * n.y); mirror += tubes * vec3(.62, .58, .50) * (.7 + .5 * abs(r.y)); }
   vec3 sky = sky_light(n); sky = mix(sky, vec3(dot(sky, vec3(.3, .5, .2))) * vec3(1.04, 1., .95), .35); vec3 lh = normalize(from + e); vec3 lg = lamp * f0 * min(bump_(max(dot(n, lh), 0.), max(a, .03)) * .5, 6.);
   black_ = 0.; if (room > 0.) { vec3 g2, in_ = house_lamps(here, n, e, a, f0, g2); lamp = mix(lamp, in_ + black_ * vec3(.05, .012, .16), room); lg = mix(lg, g2, room); far *= 1. - room; dark *= 1. - room; black_ *= room; }
   return c * (uSunlight * nl * dark + sky * open + lamp) + (mirror + far * .7) * Fe * (1. - rough * .35) + uSunlight * glint * dark + lg; }
@@ -55,7 +59,7 @@ const vec2 ART_[8] = vec2[8](vec2(2.4), vec2(1.1), vec2(6.6, 3.3), vec2(1.6), ve
 void main() {
   vec3 g = normalize(vLook), e = normalize(-vAt); if (dot(g, e) < 0.) g = -g; vec3 n = g, h = vHue, f0 = vec3(.045), a = abs(g); float rough = .42, open = 1., d = length(vAt); int s = vStuff; if (s == 242) { h *= vTint; s = 10; } vec3 c = pow(h, vec3(2.2)); vec3 w = vAt + uEye; vec2 u = a.y > .7 ? vOwn.xz : a.x > a.z ? vOwn.zy : vOwn.xy;
   bool globe = s == 10 && all(lessThan(abs(vHue * 255. - vec3(255., 246., 216.)), vec3(1.5)));
-  if (s == 241 || globe) { float on = uLit > 0. || housed(w) > .5 ? 1. : 0.; vec3 k = globe ? vec3(1., .76, .44) : c; float blink = .82 + .18 * sin(uTime * 5. + floor(vOwn.x * 1.7 + vOwn.y * 2.3 + vOwn.z * 1.3) * 2.1); vec3 glass = seen(vAt, n, g, c * .85, .12, vec3(.05), 1.); oOut = vec4(hazed(glass * (1. - on * .6) + k * on * 5.5 * blink, vAt), 1.); return; }
+  if (s == 241 || globe) { float on = uLit > 0. || housed(w) > .5 || (vHue.r > .99 && abs(vHue.g - .541) < .01 && abs(vHue.b - .227) < .01) ? 1. : 0.; vec3 k = globe ? vec3(1., .76, .44) : c; float blink = .82 + .18 * sin(uTime * 5. + floor(vOwn.x * 1.7 + vOwn.y * 2.3 + vOwn.z * 1.3) * 2.1); vec3 glass = seen(vAt, n, g, c * .85, .12, vec3(.05), 1.); oOut = vec4(hazed(glass * (1. - on * .6) + k * on * 5.5 * blink, vAt), 1.); return; }
   if (s == 240) {
     // A painted picture (web/art.py): which one, and where its corner lies, are written where a colour goes. Read from the side it is seen from.
     int k = int(vHue.r * 255. + .5); vec2 at = vec2(a.x > a.z ? vOwn.z : vOwn.x, vOwn.y) - vec2(floor(vHue.g * 255. + .5) - 128., floor(vHue.b * 255. + .5)) / 10., t = at / ART_[k]; if ((a.x > a.z ? g.x : -g.z) > 0.) t.x = 1. - t.x; t.y = 1. - t.y; c = texture(uArt, vec3(t, float(k))).rgb; rough = k == 3 || k == 6 ? .35 : .7; float lum = dot(c, vec3(.3, .5, .2));
@@ -74,6 +78,9 @@ void main() {
   else if (s == 90) { c = vec3(.01); f0 = vec3(.86, .88, .90); rough = .03; vec3 r = reflect(-e, n); vec3 room = lamps_at(w + r * 5.) * uLit * 1.1 + c; oOut = vec4(hazed(seen(vAt, n, g, c, rough, f0, 1.) + room, vAt), 1.); return; }
   else if (s == 75 || s == 94 || s == 53) { float z = drift(u * 1.1), z2 = drift(u * 17.); c *= .74 + .34 * z + .14 * z2; rough = .84; }
   else if (s == 246) { vec3 id = floor(vOwn / vec3(3.3, 3.1, 3.3)); float on = uLit > 0. ? step(.52, chance(id.xz + id.y * 7.3)) : 0.; c = vec3(.02, .025, .03); f0 = vec3(.08); rough = .08; vec3 o = seen(vAt, n, g, c, rough, f0, 1.) + mix(vec3(1., .62, .30), vec3(1., .80, .58), chance(id.xz + 3.)) * on * (.22 + .3 * chance(id.zx)); oOut = vec4(hazed(o, vAt), 1.); return; }
+  else if (s == 249) { // Oil that is frying: rings of bubbles come up, spread and burst, thickest in some places, and the oil shines between them.
+    float froth = 0.; vec2 lean = vec2(0.); for (int k = 0; k < 3; k++) { float size = 70. + float(k) * 48.; vec2 v = vOwn.xz * size + float(k) * 7.3, id = floor(v), at = fract(v) - .5; float luck = chance(id + float(k) * 31.), t = fract(uTime * (.9 + luck) + luck * 9.), r = .10 + .36 * t; at -= (vec2(chance(id + 5.), chance(id + 9.)) - .5) * .24; float l = length(at), ring = smoothstep(.09, .0, abs(l - r)) * (1. - t * t) * step(.34, drift(vOwn.xz * 6. + uTime * .15) + luck * .3); froth += ring; lean += at / max(l, .01) * ring; }
+    float near = exp(-d * .35); froth *= near; if (a.y > .7) n = normalize(n + vec3(lean.x, 0., lean.y) * .5 * near); c = mix(c, vec3(.92, .66, .30), clamp(froth * .55 + .12 * (1. - near), 0., .7)); rough = .10 + .25 * clamp(froth, 0., 1.); f0 = vec3(.05); }
   else if (s == 244) { c *= .9 + .3 * drift(u * 14.); rough = .55; }
   else if (s == 245) { float nl = abs(dot(g, uSun)), sh = shade(vAt, g); vec3 o = c * (uSunlight * nl * sh * .9 + sky_light(vec3(0, 1, 0)) * .8) + c * vec3(1.2, 1.4, .5) * uSunlight * pow(max(dot(-e, uSun), 0.), 3.) * sh * .5; vec3 from; o += c * lamplight(vAt, g, from); oOut = vec4(hazed(o, vAt), 1.); return; }
   oOut = vec4(hazed(seen(vAt, n, g, c, rough, f0, open), vAt), 1.); }`;

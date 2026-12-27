@@ -1,0 +1,72 @@
+// Keel carnival: what is inside the hot chips stand. mm, y up, fronts to -z; the stand is stalls.cap's booth, its floor at 60 and its back wall at 2340.
+//
+//   chip_kitchen(s)      fry_basket(s,full)      FRYING, oil that is hot
+//
+// Sizes: a fryer of two pans is 450 wide, 805 deep, 915 high and 1130 to the top of its splashback, on legs 150 high and 63 thick; a pan is 175 by 380; a basket is 140 wide, 335 long and 145 deep; it
+// fries 31 kg an hour between 145 and 195 degrees (Waldorf 800 Series FN8226G, its sheet). The warmer is 400 wide, 787 deep and 1345 high, with a curved tray 100 deep, full of holes, under two lamps of
+// 500 W (Culinaire CH.CD, as sold in Sydney). What stands where, the hood and the benches are SUPPOSED. No maker's name or mark is on anything.
+export const int FRYING=249;
+const int STEEL_=0xC4C9CC;const int DARK_=0x2A2C30;
+export const int PAN_Z=1870;                      // the middle of a pan, front to back
+export const int PAN_X=-617;                      // and of the pan whose basket somebody lifts
+export const int RIM_=866;                        // the top edge of a basket that is in the oil, over the floor of the stand
+// One chip: four sides, cut 10 mm thick, its ends darker.
+void chip_(Soup s,P3 a,P3 b,int k){int c=0xE2B04A;if(k%5==1){c=0xD89C36;}if(k%5==2){c=0xEBC263;}if(k%5==3){c=0xCB8A2C;}if(k%5==4){c=0xE8B955;}tube(s,PAINT,c,a,b,7,6,4,false);}
+int cast_(int k,int most){int v=(k*7919+k*k*31+(k*k)%97*53)%104729;if(v<0){v=-v;}return v%most;}
+// A heap of them over a floor of x by z, higher in the middle.
+void heap_(Soup s,P3 o,int x,int z,int high,int n,int seed){for(int i=0;i<n;i+=1){int k=i*3+seed;int px=cast_(k,2*x)-x;int pz=cast_(k+1,2*z)-z;int up=high*(1000-m_abs(px)*600/x)/1000*(1000-m_abs(pz)*600/z)/1000*(i+1)/n;int t=cast_(k+2,4096);int l=24+cast_(k+5,22);int dip=cast_(k+7,20)-10;P3 m=p_add(o,px*8/10,up+8,pz*8/10);P3 d=p3(l*m_cos(t)/16384,dip,l*m_sin(t)/16384);chip_(s,p_sub(m,d),p_add(m,d.x,d.y,d.z),k);}}
+void wire_(Soup s,P3 a,P3 b,int r){tube(s,METAL,STEEL_,a,b,r,r,4,false);}
+// A frying basket of wire, its origin where it is held: the handle goes ahead and down to the front of its rim.
+export void fry_basket(Soup s,bool full){int near=212;int far=near+335;int top=-112;int low=top-145;int w=70;
+    for(int e=-1;e<=1;e+=2){wire_(s,p3(e*9,0,-52),p3(e*9,-4,60),5);wire_(s,p3(e*9,-4,60),p3(e*30,top,near),5);wire_(s,p3(e*w,top,near),p3(e*w,top,far),4);wire_(s,p3(e*w,low+4,near+14),p3(e*w,low+4,far-10),3);}wire_(s,p3(-9,0,-52),p3(9,0,-52),5);tube(s,PAINT,DARK_,p3(0,1,-58),p3(0,-3,46),13,13,8,true);
+    wire_(s,p3(-w,top,near),p3(w,top,near),4);wire_(s,p3(-w,top,far),p3(w,top,far),4);wire_(s,p3(-26,top,far),p3(-26,top-6,far+26),4);wire_(s,p3(26,top,far),p3(26,top-6,far+26),4);
+    for(int k=0;k<=14;k+=1){int z=near+k*335/14;for(int e=-1;e<=1;e+=2){wire_(s,p3(e*w,top,z),p3(e*(w-5),low,z),2);}wire_(s,p3(-w+5,low,z),p3(w-5,low,z),2);}
+    for(int k=0;k<=6;k+=1){int x=-w+k*w*2/6;wire_(s,p3(x,top,near),p3(x,low,near),2);wire_(s,p3(x,top,far),p3(x,low,far),2);wire_(s,p3(x,low,near),p3(x,low,far),2);}
+    for(int j=1;j<5;j+=1){int y=top-j*29;for(int e=-1;e<=1;e+=2){wire_(s,p3(e*w,y,near),p3(e*w,y,far),2);}wire_(s,p3(-w,y,near),p3(w,y,near),2);wire_(s,p3(-w,y,far),p3(w,y,far),2);}
+    if(full){heap_(s,p3(0,low+6,near+168),60,150,92,150,17);}}
+void moved_(Soup s,Soup t,P3 by){for(int o=0;o+17<t.t.len();o+=18){for(int j=0;j<18;j+=1){int v=t.t[o+j];if(j>=3){int e=(j-3)%5;if(e==0){v+=by.x;}if(e==1){v+=by.y;}if(e==2){v+=by.z;}}s.t.push(v);}}}
+// Two pans side by side in one case. resting: which of its baskets are in it, 1 the first and 2 the second, 4 and 8 the same hung up to drain.
+void fryer_(Soup s,int x,int resting){int f=60;int a=x-225;int b=x+225;int front=1540;int back=2335;
+    for(int e=0;e<4;e+=1){turned(s,METAL,STEEL_,p3(x+(e%2*2-1)*180,f,front+90+e/2*600),nums("26 0 32 14 32 150 0 150"),12,true);}
+    block_of(s,METAL,STEEL_,a,f+150,front+20,b,f+640,back);block_of(s,METAL,STEEL_,a,f+640,front,b,f+880,front+110);
+    // The top: a rim round each pan, and the pans' walls going down from it into the oil.
+    block_of(s,METAL,STEEL_,a,f+640,front+110,a+37,f+915,back);block_of(s,METAL,STEEL_,b-37,f+640,front+110,b,f+915,back);block_of(s,METAL,STEEL_,x-13,f+640,front+110,x+13,f+915,back);block_of(s,METAL,STEEL_,a,f+640,PAN_Z+215,b,f+915,back);block_of(s,METAL,STEEL_,a,f+880,front,b,f+915,PAN_Z-200);
+    tube(s,METAL,STEEL_,p3(a,f+897,front),p3(b,f+897,front),19,19,10,true);block_of(s,METAL,STEEL_,a,f+915,back-60,b,f+1130,back);
+    for(int e=-1;e<=1;e+=2){int m=x+e*101;block_of(s,FRYING,0xB06A14,m-88,f+700,PAN_Z-200,m+88,f+806,PAN_Z+215);
+        turned(s,PAINT,DARK_,p3(m,f+745,front-2),nums("0 -3 30 -3 30 3 0 3"),16,true);block_of(s,METAL,DARK_,m-26,f+719,front-26,m+26,f+771,front);block_of(s,PAINT,0xF4F4F0,m-3,f+748,front-29,m+3,f+770,front-25);lamp_(s,0xFF9A3C,p3(m+52,f+800,front-4),7);
+        // Its door, with a handle, and the tap the oil goes out by.
+        block_of(s,METAL,0xB4BABE,m-104,f+176,front+4,m+102,f+626,front+22);tube(s,METAL,STEEL_,p3(m-60,f+590,front-18),p3(m+60,f+590,front-18),8,8,8,true);for(int j=-1;j<=1;j+=2){tube(s,METAL,STEEL_,p3(m+j*60,f+590,front-18),p3(m+j*60,f+590,front+8),6,6,6,false);}
+        int which=1;if(e>0){which=2;}if((resting&which)!=0){Soup t=soup();fry_basket(t,true);moved_(s,t,p3(m,f+RIM_+112,PAN_Z-380));}if((resting&(which*4))!=0){Soup t=soup();fry_basket(t,false);moved_(s,t,p3(m,f+1226,PAN_Z-194));}}
+    tube(s,METAL,STEEL_,p3(a+8,f+1108,back-86),p3(b-8,f+1108,back-86),6,6,6,false);}
+// Where chips wait, under two lamps: a tray full of holes with a curved floor, and a scoop in it.
+void warmer_(Soup s,int x){int f=60;int a=x-200;int b=x+200;int front=1550;int back=2337;for(int e=0;e<4;e+=1){turned(s,METAL,STEEL_,p3(x+(e%2*2-1)*160,f,front+80+e/2*600),nums("26 0 32 14 32 150 0 150"),12,true);}block_of(s,METAL,STEEL_,a,f+150,front,b,f+780,back);block_of(s,METAL,0xB4BABE,a+20,f+180,front-16,b-20,f+740,front);tube(s,METAL,STEEL_,p3(a+60,f+700,front-40),p3(b-60,f+700,front-40),8,8,8,true);
+    block_of(s,METAL,STEEL_,a,f+780,front,a+14,f+915,back);block_of(s,METAL,STEEL_,b-14,f+780,front,b,f+915,back);block_of(s,METAL,STEEL_,a,f+780,front,b,f+915,front+24);block_of(s,METAL,STEEL_,a,f+780,back-70,b,f+915,back);
+    P3 last=p3(0,f+912,front+24);for(int k=1;k<=8;k+=1){int q=k*2000/8-1000;P3 p=p3(0,f+912-100*(1000-q*q/1000)/1000,front+24+k*(back-94-front)/8);int g=group(s);quad(s,g,METAL,STEEL_,p3(a+14,last.y,last.z),p3(b-14,last.y,last.z),p3(b-14,p.y,p.z),p3(a+14,p.y,p.z),0,0,9,9);
+        for(int j=0;j<9;j+=1){int hx=a+44+j*39;P3 m=p_mix(last,p,1,2);block_of(s,PAINT,DARK_,hx-4,m.y-1,m.z-4,hx+4,m.y+2,m.z+4);}last=p;}
+    heap_(s,p3(x,f+818,front+430),165,220,130,420,5);
+    for(int e=-1;e<=1;e+=2){tube(s,METAL,STEEL_,p3(x+e*180,f+900,back-40),p3(x+e*180,f+1330,back-40),14,14,8,true);tube(s,METAL,STEEL_,p3(x+e*180,f+1330,back-40),p3(x+e*180,f+1330,front+180),14,14,8,true);}block_of(s,METAL,STEEL_,a+6,f+1300,front+170,b-6,f+1345,front+620);
+    for(int k=0;k<2;k+=1){P3 m=p3(x,f+1286,front+280+k*220);tube(s,BULB,0xFF8A3A,p_add(m,-130,0,0),p_add(m,130,0,0),7,7,8,true);for(int e=-1;e<=1;e+=2){block_of(s,METAL,DARK_,m.x+e*138-10,m.y-10,m.z-10,m.x+e*138+10,m.y+18,m.z+10);}}
+    // A scoop: a mouth to gather with, open at its far side, and its two handles.
+    {int g=group(s);P3 o=p3(x+70,f+940,front+150);for(int k=0;k<6;k+=1){int u=k*2048/6+2048;int v=(k+1)*2048/6+2048;quad(s,g,METAL,STEEL_,p_add(o,70*m_cos(u)/16384,60+58*m_sin(u)/16384,0),p_add(o,70*m_cos(v)/16384,60+58*m_sin(v)/16384,0),p_add(o,105*m_cos(v)/16384,60+66*m_sin(v)/16384,170),p_add(o,105*m_cos(u)/16384,60+66*m_sin(u)/16384,170),0,0,9,9);}tube(s,PAINT,DARK_,p_add(o,0,60,6),p_add(o,0,96,-118),13,13,8,true);}}
+void bench_top_(Soup s,int a,int b,int front){int f=60;block_of(s,METAL,STEEL_,a,f+862,front,b,f+900,2337);block_of(s,METAL,STEEL_,a,f+900,2312,b,f+1050,2337);block_of(s,METAL,0xB4BABE,a+30,f+190,front+60,b-30,f+215,2300);for(int e=0;e<4;e+=1){int x=a+38+e%2*(b-a-76);int z=front+45+e/2*(2337-front-90);tube(s,METAL,STEEL_,p3(x,f,z),p3(x,f+862,z),19,19,8,true);}}
+// A paper cup of chips, or a stack of empty ones.
+void cup_(Soup s,P3 o,int k){turned(s,PAINT,0xF6F1E4,o,nums("34 0 47 105 45 105 33 4 0 4"),16,true);turned(s,PAINT,0xC5281F,p_add(o,0,34,0),nums("39 0 44 38"),16,true);for(int i=0;i<15;i+=1){int t=cast_(k*31+i,4096);int r=8+cast_(k+i*7,26);P3 a=p_add(o,r*m_cos(t)/16384*7/10,62,r*m_sin(t)/16384*7/10);P3 b=p_add(o,r*m_cos(t)*14/10/16384,118+cast_(i*13+k,34),r*m_sin(t)*14/10/16384);chip_(s,a,b,i+k);}}
+void bottle_(Soup s,P3 o,int rgb){turned(s,PAINT,rgb,o,nums("32 0 34 8 34 120 28 146 12 158 0 158"),14,true);turned(s,PAINT,0xF4F1E8,p_add(o,0,158,0),nums("14 0 12 14 4 44 0 44"),10,true);}
+void shaker_(Soup s,P3 o){turned(s,METAL,STEEL_,o,nums("30 0 36 6 34 96 30 112 0 118"),14,true);turned(s,PAINT,0xF7F5EE,p_add(o,0,30,0),nums("37 0 37 40"),14,true);}
+export void chip_kitchen(Soup s){int f=60;fryer_(s,-718,4);fryer_(s,-248,9);warmer_(s,-1160);
+    // Left: a deep sink with its tap, sacks of potatoes and drums of oil under it. Right: a bench to salt and serve at, a chest of cut potatoes under it.
+    bench_top_(s,-2120,-1380,1640);block_of(s,METAL,0x8A9094,-2010,f+896,1740,-1500,f+902,2180);block_of(s,METAL,0x6E7478,-1990,f+890,1760,-1520,f+904,2160);tube(s,METAL,STEEL_,p3(-1755,f+900,2260),p3(-1755,f+1190,2260),13,13,8,true);tube(s,METAL,STEEL_,p3(-1755,f+1190,2260),p3(-1755,f+1160,2050),11,11,8,true);for(int e=-1;e<=1;e+=2){turned(s,METAL,STEEL_,p3(-1755+e*90,f+900,2262),nums("22 0 22 30 30 34 30 46 0 46"),10,true);}
+    for(int k=0;k<3;k+=1){loft(s,CANVAS,0xB79A6A,nums($"{-1990+k*185} {f+215} {1900+k%2*60} 95 120 {-1985+k*185} {f+330} {1900+k%2*60} 112 140 {-1992+k*185} {f+500} {1905+k%2*60} 104 128 {-1988+k*185} {f+600} {1910+k%2*60} 70 44 {-1988+k*185} {f+650} {1915+k%2*60} 84 20"),12,8);}
+    for(int k=0;k<2;k+=1){turned(s,PAINT,0xE8D27A,p3(-1475,f,1760+k*290),nums("120 0 128 10 128 330 118 344 118 356 0 356"),18,true);}
+    bench_top_(s,20,860,1640);block_of(s,PAINT,0xF2F4F4,90,f+20,1720,790,f+640,2290);block_of(s,PAINT,0xDDE2E4,86,f+640,1712,794,f+700,2296);block_of(s,METAL,DARK_,380,f+660,1700,500,f+676,1714);block_of(s,PAINT,DARK_,640,f+60,1716,760,f+180,1722);
+    for(int k=0;k<4;k+=1){P3 o=p3(110+k*108,f+900,2230);for(int j=0;j<7+k%2*4;j+=1){turned(s,PAINT,0xF6F1E4,p_add(o,0,j*13,0),nums("34 0 48 105 46 105"),14,true);}}block_of(s,METAL,STEEL_,560,f+900,1780,840,f+930,2110);heap_(s,p3(700,f+930,1945),110,130,60,120,71);shaker_(s,p3(490,f+900,1800));block_of(s,PAINT,0xF4F0E4,60,f+900,1700,330,f+930,1900);
+    // Over the frying: a hood with slots for its filters, lamps, and a flue up through the roof.
+    {int a=-1420;int b=40;int g=group(s);int low=2030;int high=2440;quad(s,g,METAL,STEEL_,p3(b,low+90,1330),p3(a,low+90,1330),p3(a,high,1760),p3(b,high,1760),0,0,9,9);block_of(s,METAL,STEEL_,a,low,1318,b,low+92,1340);for(int e=0;e<2;e+=1){int x=a+e*(b-a);P3 p=p3(x,low,1330);P3 q=p3(x,low,2338);P3 r=p3(x,high,2338);P3 t=p3(x,high,1760);P3 u=p3(x,low+90,1330);int h=group(s);quad(s,h,METAL,STEEL_,p,q,r,t,0,0,9,9);tri(s,h,METAL,STEEL_,p,0,0,t,0,0,u,0,0);quad(s,h,METAL,STEEL_,t,r,q,p,0,0,9,9);tri(s,h,METAL,STEEL_,p,0,0,u,0,0,t,0,0);}
+        for(int k=0;k<3;k+=1){int x=a+30+k*(b-a-60)/3;int w=(b-a-60)/3-16;for(int j=0;j<10;j+=1){int z=1840+j*46;int y=low+110+j*26;block_of(s,METAL,0x9AA0A4,x,y,z,x+w,y+10,z+30);}block_of(s,BULB,0xFFF0D8,x+w/2-150,low+100,1430,x+w/2+150,low+120,1490);}
+        tube(s,METAL,STEEL_,p3(-690,2440,2050),p3(-690,3720,2050),130,130,18,true);turned(s,METAL,STEEL_,p3(-690,3720,2050),nums("130 0 130 60 210 70 0 190"),18,true);turned(s,METAL,0x8A8E90,p3(-690,2790,2050),nums("230 0 150 60 134 90"),18,true);}
+    // What it costs, on a board on the wall; our own prices.
+    block_of(s,PAINT,0x1C1E20,240,1500,2318,1240,2260,2338);block_of(s,JOINERY,0xA8804E,220,1480,2322,1260,1500,2334);for(int k=0;k<4;k+=1){word(s,0xF8F2E2,l_(k),p3(740,2130-k*160,2312),p3(-16384,0,0),86,6,false);}
+    // On the counter: chips ready to go in a rack, salt, vinegar, sauces, and paper napkins.
+    block_of(s,METAL,STEEL_,-1650,1030,60,-1010,1046,270);for(int k=0;k<5;k+=1){cup_(s,p3(-1580+k*125,1046,165+k%2*24),k);}shaker_(s,p3(-880,1030,190));shaker_(s,p3(-790,1030,150));bottle_(s,p3(900,1030,170),0xB3201A);bottle_(s,p3(990,1030,190),0xE0A81E);bottle_(s,p3(1080,1030,160),0x6A3A1C);block_of(s,PAINT,0xC5281F,1240,1030,110,1400,1130,250);block_of(s,PAINT,0xFAF8F2,1262,1130,150,1378,1146,212);
+    block_of(s,PAINT,0x34383C,1560,1030,130,1800,1070,370);{int g=group(s);quad(s,g,PAINT,0x101418,p3(1800,1080,250),p3(1560,1080,250),p3(1560,1250,320),p3(1800,1250,320),0,0,9,9);quad(s,g,PAINT,0x34383C,p3(1560,1080,250),p3(1800,1080,250),p3(1800,1250,320),p3(1560,1250,320),0,0,9,9);}}
+string l_(int k){if(k==0){return "CHIPS";}if(k==1){return "SMALL 6";}if(k==2){return "LARGE 9";}return "SAUCE 1";}

@@ -163,9 +163,11 @@ def halved(c):
     """Each triangle as four, so that what is long and plain can bend."""
     f, N = c['f'], len(c['p']); e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1); u, back = np.unique(e, axis=0, return_inverse=True); a, b, d = back.reshape(3, -1) + N; o = {k: np.concatenate([v, (v[u[:, 0]] + v[u[:, 1]]) / 2 if k in ('p', 'n', 'rgb') else v[u[:, 0]]]) for k, v in c.items() if isinstance(v, np.ndarray) and k != 'f'}
     x, y, z = f.T; o['f'] = np.concatenate([np.column_stack(t) for t in ((x, a, d), (a, y, b), (d, b, z), (a, b, d))]); return o
+ARMS = np.array([10 <= b < 64 and (b - 10) % 27 != 0 for b in range(66)])
 def snug(l, on):
     """A long strap lies on what it is worn over: it is drawn in to it, but for the ends by its bag, and brought out wherever it went into it."""
-    o = []; tree = cKDTree(on['p']); casts_ = casts(on)
+    # A strap that goes under an arm lies on the side, not on the sleeve that hangs beside it.
+    o = []; sleeve = (on['share'] * ARMS[on['bone']]).sum(1) > .4; on = only(on, ~sleeve[on['f']].any(1)) if sleeve.any() else on; tree = cKDTree(on['p']); casts_ = casts(on)
     for j, x in enumerate(l):
         long_ = np.linalg.norm(np.ptp(x['p'], axis=0)); x = dict(x)
         if long_ > 450 and area(x) / long_ < 330:
@@ -224,7 +226,7 @@ def hung(c, on, skin, m, gap=6.):
     for a_ in ('p', 'n', 'bone', 'share'): c[a_][k] = q[a_][to]
 def carried(c, was, on, top, m):
     """Straps go where the cloth under them went when it was let fall, and follow the same bones from then on, but for the arms': a raised arm would pull a strap out long. `m` is how they stood."""
-    k, h = np.flatnonzero(on), np.flatnonzero(top)
+    k, h = np.flatnonzero(on & ((c['share'] * ARMS[c['bone']]).sum(1) < .4)), np.flatnonzero(top)
     if not len(k) or not len(h): return
     d, i = cKDTree(was[k]).query(was[h], 6, workers=-1); w = 1 / (d + 2); w /= w.sum(1)[:, None]; A, now = borne({a: c[a][k] for a in ('p', 'bone', 'share')}, m); off = was[h] - (was[k][i] * w[..., None]).sum(1); there = (now[i] * w[..., None]).sum(1) + np.einsum('nij,nj->ni', (A[:, :, :3][i] * w[..., None, None]).sum(1), off)
     W, V = np.zeros((2, len(h), 66)); r = np.arange(len(h))[:, None]; np.add.at(V, (r, c['bone'][h]), c['share'][h]); np.add.at(W, (r[:, :, None], c['bone'][k][i]), c['share'][k][i] * w[..., None])
@@ -238,6 +240,9 @@ def behind(c, o):
     for j, q in enumerate(o):
         kind = int(q['kind'][0])
         if 'shown' in q and kind in BEHIND: k = np.flatnonzero(c['part'] == j); far[k] = np.clip((q['shown'].query(c['p'][k])[0] - 1) / 7, 0, 1) * BEHIND[kind]
+    # Bare skin beside cloth, as at a neckline or a sleeve's end, goes back a little too: from below the chin on, it may be covered a moment later.
+    worn = np.isin(c['part'], [j for j, q in enumerate(o) if int(q['kind'][0]) == K_CLOTH and q.get('falls')]); bare = np.isin(c['part'], [j for j, q in enumerate(o) if int(q['kind'][0]) == K_SKIN]) & (c['p'][:, 1] < c['p'][worn, 1].max() if worn.any() else False)
+    if worn.any() and bare.any(): far[bare] = np.maximum(far[bare], 22 * np.clip((40 - cKDTree(c['p'][worn]).query(c['p'][bare])[0]) / 10, 0, 1))
     return far
 def turned(v, a, b):
     """v, turned as a turns to b."""
@@ -315,11 +320,29 @@ def lit(all_, q, n, rays=32, far=260.):
     return got / np.maximum(full, 1e-6)
 
 # ---- one person ----
+def under_shirts(sewn, lab, level):
+    """A waistband that has come out through the shirt worn over it goes back inside: what lies above the shirt's hem is brought to just within the shirt, all the way round. Of a shirt tucked in, or of a dress, nothing changes."""
+    many = np.bincount(lab); own = [np.unique(sewn['f'][lab == b]) for b in np.flatnonzero(many >= 6000)]; l = [dict(p=sewn['p'][k]) for k in own]; o = dict(sewn); o['p'] = sewn['p'].copy()
+    for low, its in zip(l, own):
+        top, foot = low['p'][:, 1].max(), low['p'][:, 1].min()
+        if not (.5 * level < top < .8 * level and foot < .5 * level): continue
+        for over in l:
+            q = over['p']; q = q[(q[:, 1] < top + 30) & (q[:, 1] > .4 * level)]
+            if over is low or over['p'][:, 1].max() < top + 100 or len(q) < 500: continue
+            waist = low['p'][low['p'][:, 1] > top - 40]; mid = (np.quantile(waist[:, [0, 2]], .02, axis=0) + np.quantile(waist[:, [0, 2]], .98, axis=0)) / 2; turn = lambda v: ((np.arctan2(v[:, 2] - mid[1], v[:, 0] - mid[0]) / np.pi + 1) * 48).astype(int) % 96; out = lambda v: np.hypot(v[:, 0] - mid[0], v[:, 2] - mid[1]); rows = int((top + 40 - .4 * level) / 6) + 1; row = lambda v: ((v[:, 1] - .4 * level) / 6).astype(int)
+            hem = np.full(96, 9e9); np.minimum.at(hem, turn(q), q[:, 1]); near = np.full((96, rows), 9e9); np.minimum.at(near, (turn(q), row(q)), out(q)); p = low['p'].copy(); r, a = out(p), turn(p)
+            # Is it worn outside? Then at its hem it is the outer of the two.
+            at = np.flatnonzero(hem < 9e8); inner = [np.median(r[(a == k) & (np.abs(p[:, 1] - hem[k] - 8) < 12)]) if ((a == k) & (np.abs(p[:, 1] - hem[k] - 8) < 12)).any() else np.nan for k in at]; edge = [np.median(out(q)[(turn(q) == k) & (q[:, 1] < hem[k] + 20)]) for k in at]
+            if len(at) < 30 or not np.nanmean(np.array(edge) > np.array(inner)) > .6: continue
+            near = np.where(near > 8e8, 9e9, near); near = ndimage.minimum_filter(near, (3, 3), mode=('wrap', 'nearest')); k = np.flatnonzero((p[:, 1] > hem[a] + 5) & (hem[a] < 9e8)); most = near[a[k], row(p[k]).clip(0, rows - 1)] - 4; deep = np.clip((p[k, 1] - hem[a[k]] - 5) / 9, 0, 1) * np.clip(r[k] - most, 0, 70); on = deep > .1
+            if not on.any(): continue
+            k, deep = k[on], deep[on]; way = (p[k][:, [0, 2]] - mid) / r[k][:, None]; p[k[:, None], [0, 2]] -= way * deep[:, None]; low['p'] = p; o['p'][its] = p; say('waistband under a shirt:', len(k), 'corners, at most', round(float(deep.max()), 1), 'mm')
+    return o
 def laid(parts, cloth, near=11000, pose=None):
     eyes = [c for c in parts if c['of'] == EYEBALL]; balls = join(eyes); level = (balls['p'][:, 1].min() + balls['p'][:, 1].max()) / 2; mid = np.array([balls['p'][:, 0].mean() + 78, level + 22, (balls['p'][:, 2].min() + balls['p'][:, 2].max()) / 2])
     hair = [c for c in parts if c['of'] == HAIR]; mane = [c for c in hair if c['p'][:, 1].max() > level + 45]; face_ = [c for c in hair if c['p'][:, 1].max() <= level + 45]; skins = [c for c in parts if c['of'] == SKIN]; nails = [c for c in parts if c['of'] == NAIL]; heads = [c for c in skins if c['p'][:, 1].max() > level + 40]; limbs = [c for c in skins if c['p'][:, 1].max() <= level + 40]; shod = [c for c in parts if c['of'] in (RUBBER, PLAIN)]; socks = [c for c in parts if c['of'] in (SOCK, CLOTH)]; teeth = [c for c in parts if c['of'] == TOOTH]
     # Panels sewn together are one sheet, or they would come apart when they hang. Buttons and stitching that lie on a sheet go into its picture; straps, hats, bags and glasses have a shape of their own.
-    sewn = welded(cloth); lab = pieces(sewn); many = np.bincount(lab); sheets = [only(sewn, lab == b) for b in np.flatnonzero(many >= 6000)]; rest = [only(sewn, lab == b) for b in np.flatnonzero((many > 0) & (many < 6000))]; near_by = cKDTree(np.concatenate([x['p'] for x in sheets])); hard = [x for x in rest if area(x) > 5000 or np.mean(near_by.query(x['p'])[0]) > 8.]; hats = [x for x in hard if x['p'][:, 1].mean() > level + 25 or x['p'][:, 1].mean() > level - 10 and area(x) > 20000]
+    sewn = welded(cloth); lab = pieces(sewn); cloth = sewn = under_shirts(sewn, lab, level); many = np.bincount(lab); sheets = [only(sewn, lab == b) for b in np.flatnonzero(many >= 6000)]; rest = [only(sewn, lab == b) for b in np.flatnonzero((many > 0) & (many < 6000))]; near_by = cKDTree(np.concatenate([x['p'] for x in sheets])); hard = [x for x in rest if area(x) > 5000 or np.mean(near_by.query(x['p'])[0]) > 8.]; hats = [x for x in hard if x['p'][:, 1].mean() > level + 25 or x['p'][:, 1].mean() > level - 10 and area(x) > 20000]
     if hats and mane: mane = [hatted(c, join(hats), mid) for c in mane]; hair = mane + face_
     hard_ = hard = [x for x in hard if not any(x is y for y in hats)]; hats_ = hats; hats = [x for x in hats if area(x) > 2500 and np.ptp(x['p'][:, 2]) > 60] and join(hats)
     say('sheets', [len(x['f']) for x in sheets], 'other things', len(hard))
@@ -429,16 +452,6 @@ def laid(parts, cloth, near=11000, pose=None):
         if not len(i): continue
         from_ = P[i] + N[i] * -12; ray = casts(cloth); k = ray.intersects_first(from_, N[i]); ok = k >= 0; on_ = cloth['p'][cloth['f'][np.maximum(k, 0)]].mean(1); ok &= np.linalg.norm(on_ - P[i], axis=1) < 70; bare_at = cKDTree(P[i[~ok]]) if (~ok).any() else None; deep_ = bare_at.query(P[i], distance_upper_bound=20., workers=-1)[0] > 12 if bare_at else np.ones(len(i), bool); g = np.flatnonzero(ok & deep_); rgb[i[g]] = cloth['rgb'][cloth['f'][k[g], 0]]
         say('trunk under cloth', len(g), 'of', len(i))
-    # A waistband that comes out through the shirt hanging over it: a strip of the trousers' colour with shirt above it and below. The shirt goes on over it.
-    b_ = np.flatnonzero(np.isin(mine, [j for j, q in enumerate(o) if q.get('falls')]) & (P[:, 1] > .40 * level) & (P[:, 1] < .74 * level) & (np.abs(P[:, 2]) < 230)); leg_ = b_[P[b_, 1] < .46 * level]
-    if len(leg_) > 2000:
-        tone_ = np.median(rgb[leg_], 0); like_ = np.abs(rgb[b_] - tone_).max(1) < .05 + .25 * tone_.max(); plain_ = like_[P[b_, 1] < .46 * level].mean() > .8; turn_ = ((np.arctan2(P[b_, 2], -P[b_, 0]) + np.pi) * 24).astype(int); hem_ = np.full(152, 9e9)
-        if plain_:
-            for w_ in np.unique(turn_):          # how low the shirt comes here, if it does
-                y_ = P[b_[(turn_ == w_) & ~like_], 1]
-                if len(y_) > 300: hem_[w_] = np.quantile(y_, .04)
-            strip_ = like_ & (P[b_, 1] > hem_[turn_] + 45) & (P[b_, 1] < .68 * level); ok_ = np.flatnonzero(~like_ & (P[b_, 1] > hem_[turn_] + 10))
-            if 200 < strip_.sum() < .3 * len(b_) and len(ok_) > 500: t_ = b_[strip_]; far_, k_ = cKDTree(P[b_[ok_]]).query(P[t_], 8, workers=-1); g_ = b_[ok_[k_]]; rgb[t_] = rgb[g_[:, 0]] * .5 + np.median(rgb[g_], 1) * .5; slope[t_] = N[t_]; real[t_] = P[t_]; say('shirt laid over a waistband,', len(t_), 'points')
     say('colours'); fewfold = np.flatnonzero((x % K == 0) & (y % K == 0)); sky = lit(all_, real[fewfold], slope[fewfold]); thin = np.flatnonzero((sky < .4) & np.isin(mine[fewfold], [j for j, q in enumerate(o) if q.get('falls')])); sky[thin] = np.maximum(sky[thin], lit(all_, real[fewfold[thin]], -slope[fewfold[thin]]) * .9)          # a collar is seen from both sides: whichever is outside
     neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads), len(heads) + len(limbs)))); d = top_.query(P[fewfold[neck]], workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); sky[neck] = np.maximum(sky[neck], .42); neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads)))); d = cKDTree(join(limbs)['p'][::3]).query(P[fewfold[neck]], distance_upper_bound=16., workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); say('light')
     grid = np.zeros((SIDE, SIDE)); has = np.zeros((SIDE, SIDE), bool); grid[y[fewfold] // K, x[fewfold] // K] = sky; has[y[fewfold] // K, x[fewfold] // K] = True; near_ = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True); grid = grid[near_[0], near_[1]]
