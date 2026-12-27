@@ -22,10 +22,11 @@ Tainted int signed(Tainted int v, int bits) { if (v >= (1 << (bits - 1))) { retu
 
 void take_event(Desktop d, Tainted int e) {
     Tainted int kind = bits_of(e, 44, 4);
-    if (kind >= 1 && kind <= 4) { pointer(d, signed(bits_of(e, 0, 16), 16), signed(bits_of(e, 16, 16), 16)); }
+    if ((kind >= 1 && kind <= 4) || kind == 7) { pointer(d, signed(bits_of(e, 0, 16), 16), signed(bits_of(e, 16, 16), 16)); }
     if (kind == 2) { press_down(d); refresh(d); }           // a press is answered before what follows it
     if (kind == 3) { press_up(d); refresh(d); }
     if (kind == 4) { wheel(d, signed(bits_of(e, 32, 12), 12)); }
+    if (kind == 7) { press_other(d); }
     if (kind == 5) { key(d, bits_of(e, 0, 21)); }
     if (kind == 6) { hour(d, bits_of(e, 0, 11), bits_of(e, 11, 3), bits_of(e, 14, 5), bits_of(e, 19, 4)); }
 }
@@ -34,14 +35,52 @@ int hex_digit(int ch) { if (ch >= 'a') { return ch - 87; } return ch - 48; }
 
 // The four fonts and the sample faces, which the build puts in as hexadecimal text.
 Tainted built_in(int which) {
-    string hex = built_in_hex(which);
+    string hex = built_in_text(which);
     List<string> bytes = new List<string>();
     for (int i = 0; i + 1 < hex.len(); i += 2) { bytes.push(char_str(16 * hex_digit(hex.at(i)) + hex_digit(hex.at(i + 1)))); }
     return taint(join(bytes, ""));
 }
 
+// The pictures are text too, four letters for three bytes.
+int sixth(int ch) {
+    if (ch >= 'a') { return ch - 71; }
+    if (ch >= 'A') { return ch - 65; }
+    if (ch >= '0') { return ch + 4; }
+    if (ch == '+') { return 62; }
+    return 63;
+}
+int packed(string text, int i) {
+    int at = i / 3 * 4; int k = i % 3;
+    if (at + 3 >= text.len()) { return 0; }
+    return (((sixth(text.at(at + k)) << 6) | sixth(text.at(at + k + 1))) >> (4 - 2 * k)) & 255;
+}
+
+// A photograph: how light every pixel is, then two planes of colour, each for squares of two by two, as JPEG has them.
+Pixmap photograph(int which) {
+    string text = built_in_text(which); Pixmap pm = blank(THUMB_W, THUMB_H);
+    int half = THUMB_W / 2; int blue = THUMB_W * THUMB_H; int red = blue + half * (THUMB_H / 2);
+    for (int y = 0; y < THUMB_H; y += 1) { for (int x = 0; x < THUMB_W; x += 1) {
+        int at = y / 2 * half + x / 2;
+        int l = packed(text, y * THUMB_W + x) * 65536 + 32768;
+        int b = packed(text, blue + at) - 128; int r = packed(text, red + at) - 128;
+        pm.px[y * THUMB_W + x] = argb(255, clamp((l + 91881 * r) / 65536, 0, 255), clamp((l - 22554 * b - 46802 * r) / 65536, 0, 255), clamp((l + 116130 * b) / 65536, 0, 255));
+    } }
+    return pm;
+}
+
+// The programs' objects, their colour already multiplied by alpha.
+Pixmap objects(int which) {
+    string text = built_in_text(which); Pixmap pm = blank(EMBLEMS * EMBLEM, EMBLEM);
+    for (int i = 0; i < pm.w * pm.h; i += 1) {
+        pm.px[i] = argb(packed(text, i * 4), packed(text, i * 4 + 1), packed(text, i * 4 + 2), packed(text, i * 4 + 3));
+    }
+    return pm;
+}
+
 int main() {
     if (let d = open_desktop(SCREEN_WIDE, SCREEN_HIGH, built_in(0), built_in(1), built_in(2), built_in(3), built_in(4))) {
+        for (int i = 0; i < 3; i += 1) { photo_print(d.s, photograph(5 + i)); }
+        put_emblems(d.s, objects(8));
         int ticked = 0;
         bool typed = false;                                 // whether keys were all that came
         while (true) {

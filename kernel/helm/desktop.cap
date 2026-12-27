@@ -21,6 +21,7 @@ export struct Kept {                                               // a layer as
     List<Spot> spots;
     List<int> along;                                        // its shadow's strength: along it, and down it
     List<int> down;
+    int solid;                                              // nothing shows through it this many points in from its edges; -1 if something may
 }
 
 export struct Field { List<Tainted int> cps; int count; int caret; }  // what is typed into one box, and how many letters
@@ -159,15 +160,30 @@ List<int> shade_run(int points, int far_points) {
 
 // ---- drawing what changed ---------------------------------------------------------------
 
+const int SHEET_EDGE = 8;
+const int CORNER = 16;
+
+bool solid_inside(List<Tainted int> px, int w, int h) {
+    Tainted int all = 255 << 24; int wide = w * DOTS;
+    for (int y = CORNER * DOTS; y < (h - CORNER) * DOTS; y += 1) {
+        for (int i = y * wide + SHEET_EDGE * DOTS; i < (y + 1) * wide - SHEET_EDGE * DOTS; i += 1) { all = all & px[i]; }
+    }
+    if (let _whole = within_bounds(all >> 24, 255, 255)) { return true; }
+    return false;
+}
+
 Kept draw_kept(Desktop d, Layer l) {
     draw(d.s, l.id);
     int n = l.w * DOTS * l.h * DOTS;
     List<Tainted int> px = new List<Tainted int>(n, 0);
     List<Tainted int> from = d.s.p.cv.pm.px;
     for (int i = 0; i < n; i += 1) { px[i] = from[i]; }
+    int solid = -1;
+    if (is_window(l.id)) { solid = 0; }                     // only its corners can be seen through
+    if (l.id == LAYER_SHEET && solid_inside(px, l.w, l.h)) { solid = SHEET_EDGE; }
     List<int> along = new List<int>(); List<int> down = new List<int>();
     if (shade_far(l.id) > 0) { along = shade_run(l.w, shade_far(l.id)); down = shade_run(l.h, shade_far(l.id)); }
-    return new Kept{id: l.id, x: l.x, y: l.y, w: l.w, h: l.h, px: px, spots: d.s.spots, along: along, down: down};
+    return new Kept{id: l.id, x: l.x, y: l.y, w: l.w, h: l.h, px: px, spots: d.s.spots, along: along, down: down, solid: solid};
 }
 
 // A letter was typed: draw the box it is in now, and the rest of that window when no more letters come. Drawing
@@ -181,7 +197,7 @@ bool draw_typed(Desktop d) {
         if (l.id != k.id || l.x != k.x || l.y != k.y || l.w != k.w || l.h != k.h) { return false; }
         if (l.changed) { if (at >= 0 || l.id != d.on_id) { return false; } at = i; }
     }
-    if (at < 0 || !is_window(d.on_id) || d.on_spot >= d.kept[at].spots.len()) { return false; }
+    if (at < 0 || (!is_window(d.on_id) && field_on(d) != 7) || d.on_spot >= d.kept[at].spots.len()) { return false; }
     Kept k = d.kept[at]; Spot p = k.spots[d.on_spot];
     int x = clamp(p.x - 4, 0, k.w); int y = clamp(p.y - 4, 0, k.h);
     int w = clamp(p.x + p.w + 4, 0, k.w) - x; int h = clamp(p.y + p.h + 4, 0, k.h) - y;
@@ -297,27 +313,46 @@ void put_run(Desktop d, Box b, int y, int from, int to, int top, List<Tainted in
     }
     Kept k = d.kept[top];
     int left = clamp(k.x * DOTS - b.x, from, to); int right = clamp((k.x + k.w) * DOTS - b.x, from, to);
-    // Only a window's corners can be seen through.
-    if (is_window(k.id) && left < right && y >= (k.y + 12) * DOTS && y < (k.y + k.h - 12) * DOTS) {
-        put_run(d, b, y, from, left, top - 1, row);
-        put_run(d, b, y, right, to, top - 1, row);
-        shade_row(k, b, y, from, left, row);
-        shade_row(k, b, y, right, to, row);
-        int start = (y - k.y * DOTS) * k.w * DOTS + b.x - k.x * DOTS;
-        for (int i = left; i < right; i += 1) { row[i] = k.px[start + i]; }
+    int start = (y - k.y * DOTS) * k.w * DOTS + b.x - k.x * DOTS;
+    if (k.solid >= 0 && left < right && y >= (k.y + CORNER) * DOTS && y < (k.y + k.h - CORNER) * DOTS) {
+        int l = clamp((k.x + k.solid) * DOTS - b.x, from, to); int r = clamp((k.x + k.w - k.solid) * DOTS - b.x, from, to);
+        put_run(d, b, y, from, l, top - 1, row);
+        put_run(d, b, y, r, to, top - 1, row);
+        put_behind(k, b, y, from, l, row);
+        put_behind(k, b, y, r, to, row);
+        lay(k.px, start, left, l, row);
+        for (int i = l; i < r; i += 1) { row[i] = k.px[start + i]; }
+        lay(k.px, start, r, right, row);
     } else {
         put_run(d, b, y, from, to, top - 1, row);
-        if (k.id == LAYER_SHEET) { for (int i = from; i < to; i += 1) { row[i] = over(DIM_PIXEL, row[i]); } }
-        if (k.along.len() > 0) { shade_row(k, b, y, from, to, row); }
-        if (y >= k.y * DOTS && y < (k.y + k.h) * DOTS) {
-            int start = (y - k.y * DOTS) * k.w * DOTS + b.x - k.x * DOTS;
-            for (int i = left; i < right; i += 1) { row[i] = over(k.px[start + i], row[i]); }
-        }
+        put_behind(k, b, y, from, to, row);
+        if (y >= k.y * DOTS && y < (k.y + k.h) * DOTS) { lay(k.px, start, left, right, row); }
     }
     if (k.id == d.over_id && d.over_spot >= 0) { mark_row(d, k, d.over_spot, false, b, y, from, to, row); }
     if (k.id == d.on_id && d.on_spot >= 0 && d.by_keys) { mark_row(d, k, d.on_spot, true, b, y, from, to, row); }
 }
 const int DIM_PIXEL = 0xA0061015;                           // 0x0A1A22 at 160 of 255, multiplied by that
+
+// What a layer does to those behind it: its shadow, and a sheet dims them all.
+void put_behind(Kept k, Box b, int y, int from, int to, List<Tainted int> row) {
+    if (k.id == LAYER_SHEET) { for (int i = from; i < to; i += 1) { row[i] = laid(DIM_PIXEL, row[i]); } }
+    if (k.along.len() > 0) { shade_row(k, b, y, from, to, row); }
+}
+
+void lay(List<Tainted int> px, int start, int from, int to, List<Tainted int> row) {
+    for (int i = from; i < to; i += 1) { row[i] = laid(px[start + i], row[i]); }
+}
+
+// Shroud's over(), two channels at a time: whole screens go through here, and it is four times as quick. Each channel is
+// under 65536 before it is divided, so none reaches the next.
+Tainted int laid(Tainted int src, Tainted int dst) {
+    Tainted int left = 255 - ((src >> 24) & 255);
+    if (left == 0) { return src; }
+    if (left == 255) { return dst; }
+    Tainted int rb = (dst & 0xFF00FF) * left + 0x800080;
+    Tainted int ag = ((dst >> 8) & 0xFF00FF) * left + 0x800080;
+    return src + ((((rb + ((rb >> 8) & 0xFF00FF)) >> 8) & 0xFF00FF) | ((ag + ((ag >> 8) & 0xFF00FF)) & 0xFF00FF00));
+}
 
 void shade_row(Kept k, Box b, int y, int from, int to, List<Tainted int> row) {
     int far = shade_far(k.id) * DOTS;
@@ -326,7 +361,7 @@ void shade_row(Kept k, Box b, int y, int from, int to, List<Tainted int> row) {
     int dark = shade_dark(k.id) * k.down[j];
     int left = k.x * DOTS - far;
     for (int i = int_max(from, left - b.x); i < int_min(to, left + k.along.len() - b.x); i += 1) {
-        row[i] = over(((dark * k.along[b.x + i - left]) >> 16) << 24, row[i]);
+        row[i] = laid(((dark * k.along[b.x + i - left]) >> 16) << 24, row[i]);
     }
 }
 
@@ -354,10 +389,10 @@ void mark_row(Desktop d, Kept k, int spot, bool ring, Box b, int y, int from, in
         int at = b.x + i;
         if (ring) {
             int c = in_round(at, y, x - out, top - out, w + 2 * out, h + 2 * out, 12 * DOTS) - in_round(at, y, x - near, top - near, w + 2 * near, h + 2 * near, 9 * DOTS);
-            if (c > 0) { row[i] = over(scale_px(0xFF000000 | RING, c * 255 / 256), row[i]); }
+            if (c > 0) { row[i] = laid(scale_px(0xFF000000 | RING, c * 255 / 256), row[i]); }
         } else {
             int c = in_round(at, y, x, top, w, h, 8 * DOTS);
-            if (c > 0) { row[i] = over(scale_px(0xFF000000 | HOVER, alpha * c / 256), row[i]); }
+            if (c > 0) { row[i] = laid(scale_px(0xFF000000 | HOVER, alpha * c / 256), row[i]); }
         }
     }
 }
@@ -430,21 +465,64 @@ void act_on(Desktop d, Spot p) {
     if (is_field(p)) { return; }
     // There is no picture of the person's own to choose yet: the trusted picker comes with real files.
     if (p.act == ACT_PICTURE && p.n == PICTURE_OWN && !d.s.d.own_ready) { return; }
-    bool sheet = d.s.d.sheet != SHEET_NONE;
-    press(d.s, p.act, p.n);
+    do_act(d, p.act, p.n);
+    if (p.act == ACT_FOUND) { go_to_field(d, AT_FILES, 1); }
+}
+
+void do_act(Desktop d, int act, int n) {
+    int sheet = d.s.d.sheet;
+    press(d.s, act, n);
     d.more = true;
     read_field(d);
+    int now = d.s.d.sheet;
+    if (sheet != now && d.on_id == LAYER_SHEET) { d.on_id = -1; d.on_spot = -1; }     // what it was on has gone
+    // Its box is empty as a rule: say now that the next letter goes there, and the menu need not be drawn twice.
+    if (now == SHEET_MENU && words_in(d.s, 7).len() == 0) { type(d.s, 7, taint(""), 0); }
     refresh(d);
-    if (p.act == ACT_FOUND) { go_to_field(d, AT_FILES, 1); }
+    if (now == SHEET_MENU) { go_to_line(d); }
     // From the keyboard, a new sheet is where it goes next.
-    if (d.by_keys && !sheet && d.s.d.sheet != SHEET_NONE) { go_to(d, LAYER_SHEET, 0, true); }
+    else if (d.by_keys && sheet != now && now != SHEET_NONE) { go_to(d, LAYER_SHEET, 0, true); }
+}
+
+// In the menu the keyboard is always somewhere: on "Do it" when there is nothing left to choose, or in its box.
+void go_to_line(Desktop d) {
+    int i = index_of(d.kept, LAYER_SHEET);
+    if (i < 0) { return; }
+    for (int j = 0; j < d.kept[i].spots.len(); j += 1) {
+        if (d.kept[i].spots[j].act == ACT_DO) { go_to(d, LAYER_SHEET, j, d.by_keys); return; }
+    }
+    for (int j = 0; j < d.kept[i].spots.len(); j += 1) {
+        if (is_field(d.kept[i].spots[j]) && words_in(d.s, 7).len() == 0) {
+            if (d.on_id >= 0) { hurt_spot(d, d.on_id, d.on_spot); }
+            d.on_id = LAYER_SHEET; d.on_spot = j; d.by_keys = false; d.words = no_words();
+            hurt_spot(d, LAYER_SHEET, j);
+        }
+    }
+    if (field_on(d) != 7) { go_to_field(d, LAYER_SHEET, 7); }
+}
+
+// The other button of the mouse, on a thing or a program: the menu, with that already chosen.
+export void press_other(Desktop d) {
+    if (d.px < 0 || d.drag >= 0 || d.held_id >= 0) { return; }
+    int i = layer_at(d, d.px, d.py);
+    if (i < 0) { return; }
+    int spot = spot_at(d.kept[i], d.px, d.py);
+    if (spot < 0) { return; }
+    Spot p = d.kept[i].spots[spot];
+    if (p.act != ACT_PICK && p.act != ACT_OPEN) { return; }
+    leave(d);
+    if (p.act == ACT_PICK) { do_act(d, ACT_MENU_FOR, p.n); return; }
+    if (d.s.d.sheet != SHEET_MENU) { press(d.s, ACT_MENU, 0); }
+    do_act(d, ACT_HANG, HANG_PROGRAM * 1000 + p.n);
 }
 
 export void wheel(Desktop d, Tainted int by) {
     if (d.px < 0) { return; }
     int i = layer_at(d, d.px, d.py);
-    if (i < 0 || (d.kept[i].id != AT_FILES && d.kept[i].id != AT_ALDIS && d.kept[i].id != AT_ANCHOR)) { return; }
-    if (let n = within_bounds(by, -2000, 2000)) { roll(d.s, d.kept[i].id, d.px - d.kept[i].x, n); }
+    if (i < 0) { return; }
+    int id = d.kept[i].id;
+    if (id != AT_FILES && id != AT_ALDIS && id != AT_ANCHOR && (id != LAYER_SHEET || d.s.d.sheet != SHEET_MENU)) { return; }
+    if (let n = within_bounds(by, -2000, 2000)) { roll(d.s, id, d.px - d.kept[i].x, n); }
 }
 
 // ---- the keyboard ------------------------------------------------------------------------
@@ -476,7 +554,8 @@ void leave(Desktop d) {
     d.on_id = -1; d.on_spot = -1;
 }
 
-// The box the keyboard is on: 1 to find something, 2 the letter, 3 a message, 4 what Anchor is asked, 0 none.
+// The box the keyboard is on: 1 to find something, 2 the letter, 3 a message, 4 what Anchor is asked,
+// 5 the picture wanted, 7 the menu's, 0 none.
 int field_on(Desktop d) {
     int i = index_of(d.kept, d.on_id);
     if (d.on_id < 0 || i < 0 || d.on_spot >= d.kept[i].spots.len()) { return 0; }
@@ -489,6 +568,7 @@ int most_in(int which) {
     if (which == 1) { return 60; }
     if (which == 2) { return 1200; }
     if (which == 4) { return 240; }
+    if (which == 5 || which == 7) { return 120; }
     return 500;
 }
 
@@ -537,15 +617,42 @@ void step_on(Desktop d, int by) {
     go_to(d, ids[to], spots[to], true);
 }
 
+// On a sheet, the arrows go to the nearest thing that way; from the menu's box, to its first choice.
+void go_over(Desktop d, int right, int down) {
+    int i = index_of(d.kept, LAYER_SHEET);
+    if (i < 0 || d.on_spot < 0 || d.on_spot >= d.kept[i].spots.len()) { return; }
+    List<Spot> l = d.kept[i].spots; Spot a = l[d.on_spot];
+    int best = -1; int least = 1 << 30;
+    for (int j = 0; j < l.len(); j += 1) {
+        Spot b = l[j];
+        if (is_field(a)) {
+            if (best < 0 && (b.act == ACT_HANG || b.act == ACT_VERB || b.act == ACT_WITH)) { best = j; }
+            continue;
+        }
+        int dx = b.x + b.w / 2 - a.x - a.w / 2; int dy = b.y + b.h / 2 - a.y - a.h / 2;
+        int on = dx * right + dy * down; int off = int_abs(dx * down + dy * right);
+        if (j == d.on_spot || on < 4 || (right != 0 && off > 20)) { continue; }
+        int far = on + off * 2 / 5;
+        if (far < least) { least = far; best = j; }
+    }
+    if (best >= 0) { go_to(d, LAYER_SHEET, best, true); }
+}
+
 export void key(Desktop d, Tainted int typed) {
     if (typed == TYPED_TAB) { d.whole = true; step_on(d, 1); return; }
     if (typed == TYPED_TAB_BACK) { d.whole = true; step_on(d, -1); return; }
     if (typed == TYPED_ESCAPE) {
         d.whole = true;
-        if (d.s.d.sheet != SHEET_NONE) { press(d.s, ACT_SHEET_NO, 0); refresh(d); } else { leave(d); }
+        if (d.s.d.sheet != SHEET_NONE) { do_act(d, ACT_SHEET_NO, 0); } else { leave(d); do_act(d, ACT_MENU, 0); }
         return;
     }
     int which = field_on(d);
+    if (d.on_id == LAYER_SHEET && (which == 0 || which == 7)) {
+        if (typed == TYPED_UP) { d.whole = true; go_over(d, 0, -1); return; }
+        if (typed == TYPED_DOWN) { d.whole = true; go_over(d, 0, 1); return; }
+        if (which == 0 && typed == TYPED_LEFT) { d.whole = true; go_over(d, -1, 0); return; }
+        if (which == 0 && typed == TYPED_RIGHT) { d.whole = true; go_over(d, 1, 0); return; }
+    }
     if (which == 0 || (typed == TYPED_ENTER && which != 2)) { d.whole = true; }
     if (which == 0) {
         int i = index_of(d.kept, d.on_id);
@@ -554,6 +661,9 @@ export void key(Desktop d, Tainted int typed) {
     }
     Field f = d.words;
     int most = most_in(which);
+    if (which == 7 && typed == TYPED_BACK && f.count == 0) { d.whole = true; do_act(d, ACT_LOWER, 0); return; }
+    if (which == 7 && typed == TYPED_ENTER) { d.whole = true; do_act(d, ACT_FIRST, 0); return; }
+    if (which == 5 && typed == TYPED_ENTER) { d.whole = true; do_act(d, ACT_TRY, 0); return; }
     if (typed == TYPED_BACK) { if (f.caret > 0) { f.caret -= 1; take_out(f); } }
     else if (typed == TYPED_DELETE) { if (f.caret < f.count) { take_out(f); } }
     else if (typed == TYPED_LEFT) { f.caret = int_max(0, f.caret - 1); }

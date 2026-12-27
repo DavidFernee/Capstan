@@ -11,3 +11,5 @@
 - Schooner: the desktop has Anchor's window. How several programs will share one desktop is proposed in
   `docs/schooner/RFC-schooner-windows.md`; none of it is built.
 - Schooner: `docs/schooner/HARDWARE-APPLE-M2.md` sets out what running directly on an M2 MacBook Pro would take. Nothing has been tried.
+- Schooner: the desktop has the design's menu, its icons and its photographs. Escape or the right button opens the menu, and all of
+  it can be used from the keyboard. A typed letter shows at once: the rest of its window is drawn when the typing stops.

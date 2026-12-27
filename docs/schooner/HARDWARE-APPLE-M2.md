@@ -2,6 +2,7 @@
 
 **Status:** a study, 27 December 2026. Nothing here has been tried, and nothing on a Mac has been changed for it. Starting Schooner
 on the hardware, or changing the Mac's disk, startup or security settings, is David's decision each time.
+**The Mac:** a 13-inch MacBook Pro with an M2 and 24 GB (`Mac14,7`). The 14 and 16-inch models have other chips and screens.
 **Today:** Schooner runs in a virtual machine on the M2 ([robot RFC](RFC-schooner-robot.md) §9.1, `tools/schooner_mac`).
 
 ## 1. Is it allowed, and is it safe for macOS?
@@ -69,6 +70,5 @@ and more cores, and it would be best on a Mac that holds nothing precious.
 
 ## 5. Not known yet
 
-- Which M2 MacBook Pro it is. The 13-inch and the 14 and 16-inch models differ in chip, screen and keyboard.
 - Whether the M2 has everything that the kernel asks of a processor when it starts (PAN, CSV2, CSV3) outside a virtual machine.
 - How large this is in practice. Asahi's years are the only measure, and it does far more than we need.
