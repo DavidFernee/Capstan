@@ -76,6 +76,8 @@ export struct Athlete {
         self.pose.head(self.pose.n[6] + degrees_of(n.bend(TURN)), self.pose.n[7] + degrees_of(n.bend(BOW)),
             self.pose.n[8] + degrees_of(n.bend(LEAN)));
     }
+    // a finished bra or leotard for the very pose about to be drawn (keel-wardrobe lib/stretch): it takes the place of the bra every woman has, if it lies over both breasts in full
+    List<Carved> own_tops;
     List<Thing> hairs;                           // as it stands before the camera they last entered, for a hat to press
     Hair_of? hairdo;                             // their own hair; without it, what `cut` and `hair` say (lib/barber)
     LivingNeck? minded;
@@ -85,7 +87,9 @@ export struct Athlete {
     }
     List<Held> held; List<Wish> hands;             // hands: how each hand is to lie, left and then right; empty, the pose says
     // One person at moment after moment: clothes go on from where they were, and what never changes its shape is made once and carried.
-    // cap: a swimming cap of this colour over the hair, -1 for none; placed: bones already where they should be, instead of `pose`; suit: a swimsuit instead of the rest, with `bare`: how far down the thigh it goes, mm; a woman's is in one piece, from the shoulders; deep, flare, close, close_low: for a team's vest, sports dress, guernsey or close shorts, as in Pattern of lib/tailor, 0 and false for training clothes (research/keel-wardrobe/lib/kit sets them); tucked: the shirt's lowest 45 mm stays where it is on the hips, however the wearer bends; coarse: thousandths, 1000 as fine as can be; few: 1, or for somebody far off how many hairs are drawn as one, and then the clothes and hands are simpler too, and from 4000 coarse there is no inside to the mouth; since: sixtieths of a second from the moment before, for a film; gloved, pads: for batting; whole: made once to be carried into other poses, so nothing worn is cut away for lying under something else, which may have moved off it by then
+    // Clothes made elsewhere, finished and in the picture's own places, to be drawn instead of the plain top and shorts; `worn` still holds how the two of them were cut. The bra and briefs are under them all the same, and so is all the skin, since a hem can stand off it.
+    List<Carved> clothes;
+    // cap: a swimming cap of this colour over the hair, -1 for none; placed: bones already where they should be, instead of `pose`; suit: a swimsuit instead of the rest, with `bare`: how far down the thigh it goes, mm; a woman's is in one piece, from the shoulders, and so is a man's with SINGLET added; deep, flare, close, close_low: for a team's vest, sports dress, guernsey or close shorts, as in Pattern of lib/tailor, 0 and false for training clothes (research/keel-wardrobe/lib/kit sets them); tucked: the shirt's lowest 45 mm stays where it is on the hips, however the wearer bends; coarse: thousandths, 1000 as fine as can be; few: 1, or for somebody far off how many hairs are drawn as one, and then the clothes and hands are simpler too, and from 4000 coarse there is no inside to the mouth; since: sixtieths of a second from the moment before, for a film; gloved, pads: for batting; whole: made once to be carried into other poses, so nothing worn is cut away for lying under something else, which may have moved off it by then
     List<Sewn> worn;
     Rig? stood;
     List<Kept_> kept;
@@ -159,6 +163,7 @@ export struct Athlete {
         int fine = self.coarse;
         bool suited = self.bare && self.suit > 0;
         int over = 0;
+        bool joined_ = b.woman || self.suit >= SINGLET;
         if (suited && self.suit >= STINGER) { over = self.suit; }
         if (suited) {
             if (self.worn.len() == 0) {
@@ -206,7 +211,7 @@ export struct Athlete {
         OwnSkin own = hide_of(b, self.l.seed, r);
         own.wet = self.sweat;
         veins_under(own, q, b, r);
-        if (self.bare && !(suited && (b.woman || over > 0))) { middle_under(own, q, b, r); }
+        if (self.bare && !(suited && joined_)) { middle_under(own, q, b, r); }
         int mine = c.paints.hides.len();
         c.paints.hides.push(own);
         Sculptor s = headed(q, b, r, self.l, self.mane_());
@@ -219,7 +224,13 @@ export struct Athlete {
         Carved pants = low.sewn(self.bottoms, false, f, none, self.few > 1);
         List<Glade> worn = new List<Glade>();
         List<Carved> cloth_ = new List<Carved>();
-        if (suited) {} else if (self.bare) {
+        if (suited) {} else if (self.clothes.len() > 0) {
+            for (int i = 0; i < self.clothes.len(); i += 1) {
+                Carved g = self.clothes[i];
+                c.stand(g);
+                cloth_.push(g);
+            }
+        } else if (self.bare) {
             snug_(pants, f, r.pelvis, per);
             c.stand(pants);
             worn.push(c.l[c.l.len() - 1].t);
@@ -327,6 +338,7 @@ export struct Athlete {
                 w = of_three(w, r, i, THE_ARM, per);
                 Carved bare2 = uncovered(w.f, worn);
                 own_parts(bare2, w.near, mine, own);
+                if (b.woman) { skin_yields(bare2, self.own_tops, 14 * PER_MM); }
                 c.stand(bare2);
                 // the wrist finer again, one piece of skin from the forearm into the palm; and the hand, for its creases, with its nails
                 Cast cuff = less_suit(wrist_skin(q, b, r, i, own, per, CUFF_CELL * fine / 1000, self.flush + 20), b, r, over, per);
@@ -400,7 +412,7 @@ export struct Athlete {
                 skin = cut_along(skin, g2);
             }
         }
-        if (self.bare && !(suited && (b.woman || over > 0))) { // the navel, in a finer piece of skin of its own
+        if (self.bare && !(suited && joined_)) { // the navel, in a finer piece of skin of its own
             P3 v = navel_at(b, r, q, self.l.seed);
             int out = 52 * per;
             Cast w = q.mould(24 * fine / 1000, 0, p3(v.x - out, v.y - out, v.z - out), p3(v.x + out, v.y + out, v.z + out));
@@ -417,9 +429,11 @@ export struct Athlete {
             Clay over_ = q;
             if (b.woman) { over_ = clothed_clay(b, r, false); }
             if (let on = suit_on(over_, b, r, self.suit, per, fine, self.under, self.sweat)) {
+                if (self.suit >= SINGLET && over == 0) { muscled_through(on, own, b, r); }
                 c.stand(on.f);
                 worn.push(c.l[c.l.len() - 1].t);
                 skin = less_suit(skin, b, r, self.suit, per);
+                held_under(skin, over_, b, r, self.suit, per);
             } else { return; }
         }
         else {
@@ -436,21 +450,26 @@ export struct Athlete {
             }
             // no suit, no body: nobody is ever drawn undressed
             int shade = self.under;
-            if (!self.bare) { shade = self.bottoms; }
+            if (!self.bare && self.clothes.len() == 0) { shade = self.bottoms; }
             int up = 6000;
             int out = 9000;
             Cast brief = worn_tight(q, 40, 96 * fine / 1000, p3(h2.o.x - out, h2.o.y - out, h2.o.z - out),
                 p3(h2.o.x + out, h2.o.y + up, h2.o.z + out), l);
             if (brief.near.len() > 0) {
-                Cast one = largest_(off_arms_(brief, 30));
+                Cast one = largest_(off_thighs_(off_arms_(brief, 30), r, down * per));
                 one.f.parts[0] = stock_of(OF_CLOTH, shade, 0, 0);
                 c.stand(one.f);
                 worn.push(c.l[c.l.len() - 1].t);
             } else { return; }
             // The skin well under them goes, or in a long stride it would come out through cloth that is held at the seam.
-            skin = none_under_(skin, l, 25 * per); }
-        // Every woman wears a bra, under whatever else she wears; a swimsuit or a leotard has its own. There is no field to turn it off, she is not drawn if it cannot be made, and there is no skin beneath it to be seen.
-        if (b.woman && !suited) {
+            skin = none_under_(skin, l, 25 * per, 60, 80, r, down * per); }
+        // Every woman wears a bra, under whatever else she wears; a swimsuit or a leotard has its own, and so has whoever is handed a bra that covers her (`own_tops`). There is no field to turn it off, she is not drawn if it cannot be made, and there is no skin beneath it to be seen.
+        // among `clothes` they are in the picture already, and that is looked at too: a top left out of them would leave her without
+        if (b.woman && !suited && bust_covered(self.own_tops, r, b)
+            && (self.clothes.len() == 0 || bust_covered(self.clothes, r, b))) {
+            for (int i = 0; i < self.own_tops.len() && self.clothes.len() == 0; i += 1) { c.stand(self.own_tops[i]); }
+        }
+        else if (b.woman && !suited) {
             At_ t = r.chest;
             List<Edge_> l = neckline_(b, r, per, 4);
             if (self.sleeve > 0 && !self.bare) { l[0].d = m_min(self.neck + 26, 98); }
@@ -461,14 +480,21 @@ export struct Athlete {
             one.f.parts[0] = stock_of(OF_CLOTH, self.under, 0, 0);
             c.stand(one.f);
             worn.push(c.l[c.l.len() - 1].t);
-            skin = none_under_(skin, l, 25 * 8);
+            skin = none_under_(skin, l, 25 * 8, 50, 80, r, 0);
         }
+        // under a stinger suit there may be none left, and nothing cannot be looked at
         Carved bare = uncovered(skin.f, worn);
+        if (self.clothes.len() > 0) {
+            List<Glade> near_ = new List<Glade>();
+            for (int i = 0; i < self.clothes.len(); i += 1) { near_.push(glade(self.clothes[i])); }
+            bare = uncovered_within_(bare, near_, CLOSE_OVER, 512);
+        }
         Cast left = new Cast{f: bare, near: skin.near};
         own_colours(left, own, b, r, self.flush, false);
         own_parts(bare, skin.near, mine, own);
+        if (b.woman) { skin_yields(bare, self.own_tops, 14 * PER_MM); }
         settled(bare, s, true);
-        c.stand(bare);
+        if (bare.tri.len() > 0) { c.stand(bare); }
     }
     // Something kept from an earlier moment, put where its bone is now. False if there is none yet.
     bool again(Camera_ c, int what, At_ to) {
@@ -485,11 +511,58 @@ export struct Athlete {
         return any;
     }
 }
-// Skin with what lies under close cloth taken away, all but the outer 25 mm. within: that, as cut_at_ gives it: in eighths of a mm for a neckline, in 1/32 for a leg.
-Cast none_under_(Cast skin, List<Edge_> l, int within) {
+// Whether something in the list lies over all of both breasts: looked for from in front of 52 places on each, 45 mm outwards and downwards from the fullest part, and 22 mm upwards and inwards, where a neckline may be.
+export bool bust_covered(List<Carved> tops, Rig r, Physique b) {
+    if (tops.len() == 0) { return false; }
+    int per = PER_MM * (b.tall * 1000 / 1750) / 1000;
+    int sy = b.tall * (1000 - b.legs) / 1000 * PER_MM * 340 / 1000;
+    List<Glade> l = new List<Glade>();
+    for (int i = 0; i < tops.len(); i += 1) { l.push(glade(tops[i])); }
+    for (int s = -1; s <= 1; s += 2) {
+        for (int i = -4; i <= 4; i += 1) {
+            for (int j = -4; j <= 2; j += 1) {
+                int out = i * i + j * j;
+                if (out > 20 || (j > 0 && i * s < 0 && out > 5)) { continue; }
+                P3 p = r.chest.put((s * 73 + i * 10) * per, sy + (j * 10 - 136) * per, 40 * per);
+                P3 d = r.chest.z;
+                bool hit = false;
+                for (int k = 0; k < l.len(); k += 1) {
+                    if (l[k].blocked(p.x, p.y, p.z, d.x, d.y, d.z, 300 * per)) { hit = true; }
+                }
+                if (!hit) { return false; }
+            }
+        }
+    }
+    return true; }
+// Whether a place is on a thigh and further down it than `down`. By whose flesh it is, and not by which side of the body it is on: the leg somebody stands on alone crosses the middle.
+bool past_hem_(Rig r, Cast s, int k, int down) {
+    int n = s.near[k];
+    if (n < 50 || n > 51) { return false; }
+    P3 v = r.thigh[n - 50].back(p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]));
+    return v.y < -down;
+}
+Cast off_thighs_(Cast s, Rig r, int down) {
+    List<int> g = new List<int>();
+    for (int k = 0; k < s.near.len(); k += 1) {
+        int n = s.near[k];
+        int v = -96;
+        if (n == 50 || n == 51) {
+            P3 q = r.thigh[n - 50].back(p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]));
+            v = m_max(-down - q.y, -960);
+        }
+        g.push(v);
+    }
+    return cut_along(s, g);
+}
+// Skin with what lies under close cloth taken away, all but the outer 25 mm. within: that, as cut_at_ gives it: in eighths of a mm for a neckline, in 1/32 for a leg. from, to: the groups of flesh
+// that never wear it, wherever they are, since a shin lifted in front of the chest is as high as a bra and no more under it than it was.
+Cast none_under_(Cast skin, List<Edge_> l, int within, int from, int to, Rig r, int down) {
     List<int> g = new List<int>();
     for (int k = 0; k < skin.near.len(); k += 1) {
-        g.push(0 - (cut_at_(l, p3(skin.f.pos[k * 3], skin.f.pos[k * 3 + 1], skin.f.pos[k * 3 + 2])) + within));
+        int v = 0 - (cut_at_(l, p3(skin.f.pos[k * 3], skin.f.pos[k * 3 + 1], skin.f.pos[k * 3 + 2])) + within);
+        int n = skin.near[k];
+        if ((n >= from && n < to) || (n >= 40 && n < 50) || past_hem_(r, skin, k, down - 25 * PER_MM)) { v = -1000; }
+        g.push(v);
     }
     return cut_along(skin, g);
 }
@@ -507,11 +580,12 @@ export List<Edge_> neckline_(Physique b, Rig r, int per, int kind) {
     return l;
 }
 // Cloth cut from the body beside an arm that brushes past it: the arm is not dressed in it. from: 30 the whole arm, 40 below the elbow.
+// And off a shin or a foot, which can be as high as they are when a leg is folded up.
 Cast off_arms_(Cast s, int from) {
     List<int> g = new List<int>();
     for (int k = 0; k < s.near.len(); k += 1) {
         int v = -96;
-        if (s.near[k] >= from && s.near[k] < 50) { v = 96; }
+        if ((s.near[k] >= from && s.near[k] < 50) || (s.near[k] >= 60 && s.near[k] < 80)) { v = 96; }
         g.push(v);
     }
     return cut_along(s, g);
@@ -631,14 +705,18 @@ export bool covers_(Felt f, Glade g, int x, int y, int z) {
     return g.blocked(x - ((ux * back) >> 20), y - ((uy * back) >> 20), z - ((uz * back) >> 20), ux, uy, uz, back + 1600);
 }
 // Skin with clothes well over it is taken away; what lies near the edge of a sleeve or a hem is kept, since one can see in.
-export Carved uncovered(Carved f, List<Glade> worn) {
+export Carved uncovered(Carved f, List<Glade> worn) { return uncovered_within_(f, worn, 4200, 512); }
+// Under leggings the skin goes as well, or it comes through them wherever a muscle stands up between two of their threads. But only where cloth lies close all round: into a loose shirt one can look a long way.
+const int CLOSE_OVER = 1000;      // 16 mm of it is inside the skin, where the look outward begins
+// deep: how far inside it the look outward begins, 1/32 mm. What stands out through its cover by less than that counts as covered; and a strip along the cover's edge, not quite twice as wide, is kept.
+export List<bool> hidden_within_(Carved f, List<Glade> worn, int reach, int deep) {
     int n = f.pos.len() / 3;
     List<bool> hid = new List<bool>(n, false);
     for (int i = 0; i < n; i += 1) {
         P3 u = p3(f.nor[i * 3] * 64, f.nor[i * 3 + 1] * 64, f.nor[i * 3 + 2] * 64);
         P3 a = one_long(across_both(u, p3(WHOLE * 6 / 10, WHOLE * 6 / 10, WHOLE * 5 / 10)));
         P3 b = across_both(u, a);
-        P3 o = p3(f.pos[i * 3] - u.x / 2048, f.pos[i * 3 + 1] - u.y / 2048, f.pos[i * 3 + 2] - u.z / 2048);
+        P3 o = p3(f.pos[i * 3] - ((u.x * deep) >> 20), f.pos[i * 3 + 1] - ((u.y * deep) >> 20), f.pos[i * 3 + 2] - ((u.z * deep) >> 20));
         bool all_ = true;
         for (int k = 0; k < 7 && all_; k += 1) {
             P3 d = u;
@@ -650,11 +728,16 @@ export Carved uncovered(Carved f, List<Glade> worn) {
             }
             bool hit = false;
             for (int w = 0; w < worn.len(); w += 1) {
-                if (worn[w].blocked(o.x, o.y, o.z, d.x, d.y, d.z, 4200)) { hit = true; }
+                if (worn[w].blocked(o.x, o.y, o.z, d.x, d.y, d.z, reach)) { hit = true; }
             }
             if (!hit) { all_ = false; }
         }
         hid[i] = all_; }
+    return hid; }
+export Carved uncovered_within_(Carved f, List<Glade> worn, int reach, int deep) {
+    return without_hidden_(f, hidden_within_(f, worn, reach, deep));
+}
+export Carved without_hidden_(Carved f, List<bool> hid) {
     Carved o = carved();
     for (int i = 0; i < f.parts.len(); i += 1) { o.parts.push(f.parts[i]); }
     o.pos = f.pos;
@@ -707,11 +790,12 @@ export Athlete athlete(Physique b0, int seed) {
     return new Athlete{hairs: new List<Thing>(), limits: body_limits(), strain: new List<int>(),
         worn: new List<Sewn>(), sweat: 260, stood: none, kept: new List<Kept_>(), coarse: 1000, few: 1, since: 3,
         gloved: false, pads: 0, tucked: false, deep: 0, flare: 0, close: false, close_low: false, bare: false, whole: false,
-        barefoot: false, suit: 0, cap: -1, goggled: -1, placed: none, minded: none, swings: none, hairdo: none, b: b,
-        l: looks(seed), pose: standing_pose(), cut: SHORT, hair: 0x4A3426, grey: 0, eyes: 0x5B4630, beard: 0, shadow: 300,
-        flush: 90, top: 0, sleeve: 0, hem: -22, neck: 72, ease: 8, number: 0, bottoms: 0, leg: 230, loose: 16, socks: 0,
-        sock_top: 95, shoe: new Shoe{upper: 0x1C1C20, sole: 0x202022, trim: 0xE8E8E8, kind: 0}, under: 0,
-        held: new List<Held>(), hands: new List<Wish>(), air: p3(0, -9800, 0), lungs: lungs_of(b), rig: r,
+        barefoot: false, suit: 0, cap: -1, goggled: -1, placed: none, minded: none, swings: none,
+        own_tops: new List<Carved>(), clothes: new List<Carved>(), hairdo: none, b: b, l: looks(seed),
+        pose: standing_pose(), cut: SHORT, hair: 0x4A3426, grey: 0, eyes: 0x5B4630, beard: 0, shadow: 300, flush: 90, top: 0,
+        sleeve: 0, hem: -22, neck: 72, ease: 8, number: 0, bottoms: 0, leg: 230, loose: 16, socks: 0, sock_top: 95,
+        shoe: new Shoe{upper: 0x1C1C20, sole: 0x202022, trim: 0xE8E8E8, kind: 0}, under: 0, held: new List<Held>(),
+        hands: new List<Wish>(), air: p3(0, -9800, 0), lungs: lungs_of(b), rig: r,
         face: sculptor_of(c, b, r, looks(seed)), clay: c};
 }
 // How wide a dot of a picture 1200 across is, at a place that camera looks at, 1/32 mm.

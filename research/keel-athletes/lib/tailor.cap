@@ -388,8 +388,11 @@ export void dress_as_(List<Sewn> l, Physique b, Stance to, P3 air, int frames, b
         still = 30;
         steps = 24;
     }
+    // each was cut on somebody standing its own way
     Stance from = fitting_pose();
     Rig was = l[0].fit;
+    bool unshod = was.unshod;
+    for (int g = 1; g < l.len(); g += 1) { l[g].carry(l[g].fit, was); }
     if (to.n[3] != 0) {
         from = faced_(from, to.n[3]);
         Rig now = rigged(b, from);
@@ -398,6 +401,7 @@ export void dress_as_(List<Sewn> l, Physique b, Stance to, P3 air, int frames, b
     }
     for (int i = 1; i <= frames; i += 1) {
         Rig now = rigged(b, stance_between(from, to, i, frames));
+        now.unshod = unshod;
         Felt f = under_them(b, now);
         for (int g = 0; g < l.len(); g += 1) {
             l[g].carry(was, now);
@@ -436,6 +440,16 @@ export Felt under_them(Physique b, Rig now) {
     return felt(clothed_clay(b, now, true), p3(o.x - 36000, o.y - 40000, o.z - 36000),
         p3(o.x + 36000, o.y + 34000, o.z + 36000), 288);
 }
+// Whether what a look outward found is a garment lying beneath, and so faces the way of the look. One that faces back is across a gap: from a sleeve beside the hip, the side of the tights.
+export bool found_beneath(Glade g, int dx, int dy, int dz) {
+    if (g.hit < 0) { return false; }
+    List<int> t = g.tri;
+    int o = g.hit * 9;
+    int x = t[o + 4] * t[o + 8] - t[o + 5] * t[o + 7];
+    int y = t[o + 5] * t[o + 6] - t[o + 3] * t[o + 8];
+    int z = t[o + 3] * t[o + 7] - t[o + 4] * t[o + 6];
+    return x * (dx >> 8) + y * (dy >> 8) + z * (dz >> 8) > 0;
+}
 // How much further out a place must go to lie `clear` over a garment beneath it: from the skin straight below it, outward.
 export int above_(Felt f, Glade g, int x, int y, int z, int clear) {
     f.feel(x, y, z);
@@ -447,7 +461,7 @@ export int above_(Felt f, Glade g, int x, int y, int z, int clear) {
     int uz = f.gz * WHOLE / l;
     int back = d + 40;
     g.nearest(x - ((ux * back) >> 20), y - ((uy * back) >> 20), z - ((uz * back) >> 20), ux, uy, uz, 2600);
-    if (g.hit < 0) { return 0; }
+    if (!found_beneath(g, ux, uy, uz)) { return 0; }
     return m_max(g.at_ - back + clear, 0);
 }
 export void put3_(List<int> l, int a, int b, int c) {
@@ -557,6 +571,44 @@ export Stance fitting_pose() {
     return p;
 }
 // A cast of the body in the fitting room, at `lift` over it, cut to a shape. g: below zero is kept.
+// Scissors leave a smooth line, and the cutting one that goes from corner to corner in steps. Each corner of an edge is drawn towards the middle of the two beside it and a little back again (G. Taubin, 1995), so that no opening shrinks.
+export void cut_clean_(Carved f) {
+    Table_ way = pairs_(f.tri.len() * 2);
+    int m = f.tri.len();
+    int n = f.pos.len() / 3;
+    for (int e = 0; e < m; e += 1) { way.put(f.tri[e], f.tri[e - e % 3 + (e + 1) % 3], 1); }
+    List<int> rim = new List<int>();
+    List<int> many = new List<int>(n, 0);
+    for (int e = 0; e < m; e += 1) {
+        int i = f.tri[e];
+        int j = f.tri[e - e % 3 + (e + 1) % 3];
+        if (way.find(j, i) < 0) {
+            rim.push(i);
+            rim.push(j);
+            many[i] = many[i] + 1;
+            many[j] = many[j] + 1;
+        }
+    }
+    for (int pass = 0; pass < 12; pass += 1) {
+        int by = 520;
+        if (pass % 2 == 1) { by = -545; }
+        List<int> sum = new List<int>(n * 3, 0);
+        for (int e = 0; e < rim.len(); e += 2) {
+            int i = rim[e] * 3;
+            int j = rim[e + 1] * 3;
+            for (int k = 0; k < 3; k += 1) {
+                sum[i + k] = sum[i + k] + f.pos[j + k];
+                sum[j + k] = sum[j + k] + f.pos[i + k];
+            }
+        }
+        for (int i = 0; i < n; i += 1) {
+            if (many[i] == 2) {
+                for (int k = 0; k < 3; k += 1) { f.pos[i * 3 + k] = f.pos[i * 3 + k] + (sum[i * 3 + k] / 2 - f.pos[i * 3 + k]) * by / 1024; }
+            }
+        }
+    }
+}
+// `stiff`: how much it resists a fold, thousandths. At 24 a singlet fell in thin even pleats from the bust, as no running top does; at 400 in a few shallow ones. By eye.
 export Sewn sewn_from(Physique b, Rig r, Clay q, int lift, int cell, P3 lo, P3 hi, List<Edge_> edges,
     int slack) {
     Cast s = q.mould(cell, lift, lo, hi);
@@ -588,9 +640,10 @@ export Sewn sewn_from(Physique b, Rig r, Clay q, int lift, int cell, P3 lo, P3 h
         }
     }
     Cast c = largest_(cut_along(s, g));
+    cut_clean_(c.f);
     Sewn o = new Sewn{cast: c, fit: r, x: new List<int>(), old_: new List<int>(), rest: new List<int>(),
         ea: new List<int>(), eb: new List<int>(), len: new List<int>(), threads: 0, bone: new List<int>(),
-        share: new List<int>(), held: new List<int>(), hang: new List<int>(), off: 70, stiff: 24, under: none};
+        share: new List<int>(), held: new List<int>(), hang: new List<int>(), off: 70, stiff: 400, under: none};
     n = c.f.pos.len() / 3;
     At_ w = r.pelvis;
     for (int i = 0; i < n; i += 1) {
@@ -804,20 +857,22 @@ export int cut_at_(List<Edge_> l, P3 p) {
             v = m_min(e.a - q.y, (k.x * e.d - e.b) * e.c);
             if (e.r > 0) { v = m_min(v, e.r - whole_root_(q.x * q.x + q.z * q.z)); }
         }
-        // a sports bra: straps over the shoulders, scooped between them, cut in at the arms, a band under it (4); or the top of a swimsuit, which goes on down (5). c: how much higher it comes under the arm on a fuller bust, mm. d: how far from the middle the straps stay, mm, so that a shirt with that much neck covers them; 0 for as near as they are cut. a: the height of the shoulder; b: a mm
+        // a sports bra: straps over the shoulders, scooped between them, cut in at the arms, a band under it (4); or the top of a swimsuit, which goes on down (5), whose armholes are cut `r` mm lower. c: how much higher it comes under the arm on a fuller bust, mm. d: how far from the middle the straps stay, mm, so that a shirt with that much neck covers them; 0 for as near as they are cut. a: the height of the shoulder; b: a mm. The bra's straps are 36 mm wide, between the 25 and 45 that Coltman and others (2015) had women run in
         if (e.kind == 4 || e.kind == 5) {
             int one = m_max(e.b, 1);
             int h = (q.y - e.a) / one;
             int x = m_abs(q.x) * 8 / one;
             int scoop = -96 + e.c / 4;
             if (q.z < 0) { scoop = -78; }
-            int gap = 500 * whole_root_(m_clamp((h - scoop) * 1000000 / 84, 0, 1000000)) / 1000;
+            int far_ = 500;
+            if (e.kind == 4) { far_ = 590; }
+            int gap = far_ * whole_root_(m_clamp((h - scoop) * 1000000 / 84, 0, 1000000)) / 1000;
             int wide = 880 + 1320 * (1000 - rise_(h, -178 + e.c, -78 + e.c)) / 1000;
             int band = (-232 - h) * 8;
             if (e.kind == 5) {
                 band = -(1 << 28);
-                int from_ = -112 + e.c / 2;
-                wide = 880 + 1320 * (1000 - rise_(h, from_, -52 + e.c / 2)) / 1000;
+                int from_ = -112 + e.c / 2 - e.r;
+                wide = 880 + 1320 * (1000 - rise_(h, from_, from_ + 60)) / 1000;
                 if (h < from_) { wide = 1 << 28; }
             }
             v = m_max(m_max(band, x - wide), (h - 75) * 8);
@@ -827,6 +882,27 @@ export int cut_at_(List<Edge_> l, P3 p) {
         // nothing within a of a limb, along its first b: a forearm held in front of the chest is no part of a top
         if (e.kind == 5) { int y = q.y - m_clamp(q.y, -e.b, 0); v = e.a - whole_root_(q.x * q.x + y * y + q.z * q.z); }
         most = m_max(most, v); } return most; }
+// What it would have followed of an arm it follows of the rest instead. which: that upper arm.
+void off_arm_(Sewn g, int i, int which) {
+    int o = i * 3;
+    int left = 0;
+    for (int c = 0; c < 3; c += 1) {
+        if (g.bone[o + c] == which || g.bone[o + c] == which + 1) { g.share[o + c] = 0; }
+        left += g.share[o + c];
+    }
+    if (left < 1) {
+        g.bone[o] = 2;
+        g.share[o] = 1024;
+        return;
+    }
+    int all_ = 0;
+    for (int c = 1; c < 3; c += 1) {
+        g.share[o + c] = g.share[o + c] * 1024 / left;
+        all_ += g.share[o + c];
+    }
+    g.share[o] = 1024 - all_;
+    if (g.bone[o] == which || g.bone[o] == which + 1) { g.bone[o] = 2; }
+}
 export int mm_of(int n) { return n * PER_MM; }
 // A top. ease: how far it stands off, mm; under HANGS it is cut to the body all the way down, as a footballer's guernsey is, and any more and it hangs straight from the chest. sleeve: its length from the shoulder, mm; 0 for none. hem: mm above the hip joints. neck: its opening, mm.
 export const int HANGS = 7;
@@ -840,6 +916,7 @@ Sewn cut_sleeved_(Physique b, int ease, int sleeve, int hem, int neck) {
     At_ t = r.chest;
     List<Edge_> l = new List<Edge_>();
     int round = 0;
+    int tube = 0;
     int rib = 145 + b.muscle * 10 / 1000 + b.fat * 19 / 1000;
     if (b.woman) { rib = 124 + b.muscle * 8 / 1000 + b.fat * 23 / 1000; }
     // A top is sized by the chest and falls straight: a young, slim waist does not draw it in.
@@ -873,6 +950,7 @@ Sewn cut_sleeved_(Physique b, int ease, int sleeve, int hem, int neck) {
             int w = 70 + b.muscle * 8 / 1000 + b.fat * 14 / 1000;
             if (b.woman) { w -= 12; }
             if (sleeve > 330) { w -= 16; } else if (!close) { w -= 26; }
+            tube = (w + 12 + ease) * per;
             q.bar(u.put(0, -20 * per, 0), u.put(0, -m_min(long_ + 30 * per, r.arm), 0), (w + 4) * per, w * per, 0);
             if (sleeve > 330) {
                 At_ f = r.fore[i];
@@ -918,12 +996,12 @@ Sewn cut_sleeved_(Physique b, int ease, int sleeve, int hem, int neck) {
             g.share[i * 3 + 1] = 0;
             g.share[i * 3 + 2] = 0;
         }
-        // A sleeve is taken along by its arm.
+        // A sleeve is taken along by its arm, and only the sleeve: a side of the trunk beside it is not, or a loose shirt is dragged up to the ears by raised arms.
         if (sleeve > 0) {
             for (int e = 0; e < 2; e += 1) {
                 At_ u = r.upper[e];
                 P3 k = u.back(p3(g.x[i * 3] / PIN, g.x[i * 3 + 1] / PIN, g.x[i * 3 + 2] / PIN));
-                if (k.y < -76 * per && whole_root_(k.x * k.x + k.z * k.z) < round && t.back(u.o).x * v.x > 0) {
+                if (k.y < -76 * per && whole_root_(k.x * k.x + k.z * k.z) < tube && t.back(u.o).x * v.x > 0) {
                     g.held[i] = 1 + rise_(-k.y, 76 * per, 230 * per) * 5 / 1000;
                     int which = 5 + e * 6;
                     if (k.y < -r.arm) { which += 1; }
@@ -931,7 +1009,7 @@ Sewn cut_sleeved_(Physique b, int ease, int sleeve, int hem, int neck) {
                     g.share[i * 3] = 1024;
                     g.share[i * 3 + 1] = 0;
                     g.share[i * 3 + 2] = 0;
-                }
+                } else if (k.y < -76 * per) { off_arm_(g, i, 5 + e * 6); }
             }
         }
     }
@@ -1020,7 +1098,7 @@ export struct Pattern {
         self.leg = down;
         self.flare = flare;
     }
-    // ease: how far it stands off; sleeve: from the shoulder, 0 none; hem: above the hip joints, below them if under nought; leg: down from the hip joints; flare: how much wider a skirt is at its foot; deep: how far down the side the armholes of a vest or a sports dress go, 0 for an ordinary one; close: cast from the body itself, for stretch cloth
+    // ease: how far it stands off; sleeve: from the shoulder, 0 none; hem: above the hip joints, below them if under nought; leg: down from the hip joints; flare: how much wider a skirt is at its foot; deep: how far down the side the armholes of a vest or a sports dress go, 0 for an ordinary one; loose: how much wider the legs of trousers are, or how much further a vest hangs out below the shoulders; close: cast from the body itself, for stretch cloth
     void legged(int leg, int loose) { self.leg = leg; self.loose = loose; } }
 export Pattern a_top(int ease, int sleeve, int hem, int neck) {
     return new Pattern{kind: CutKind.Top, ease: ease, sleeve: sleeve, hem: hem, neck: neck, leg: 0, loose: 0, flare: 0,
@@ -1117,6 +1195,14 @@ Sewn cut_singlet_(Physique b, Pattern s) {
             g.share[i * 3 + 2] = 0;
         }
     }
+    // Cut a twentieth wider round the hem than round the ribs, as singlets are, so that it goes over the hip of a leg that is lifted without being strained.
+    int foot_ = mm_of(s.hem) * b.tall / 1750;
+    for (int e = 0; e < g.threads; e += 1) {
+        int end_ = g.ea[e] * 3;
+        P3 v = r.pelvis.back(p3(g.x[end_] / PIN, g.x[end_ + 1] / PIN, g.x[end_ + 2] / PIN));
+        int low = m_clamp((foot_ + 90 * per - v.y) * 1000 / (90 * per), 0, 1000);
+        g.len[e] = g.len[e] * (20000 + low) / 20000;
+    }
     return g; }
 // The guernsey of women's football is a stretch jersey that lies along the ribs and the waist and ends over the hips, with an armhole close round the shoulder. Its threads are cut a little short, which is what draws a stretch cloth in, and from one breast to the other it goes straight across.
 const int DRAWN_IN = 985;                          // how long its threads are cut, thousandths of the way they have to go; judged by eye
@@ -1192,7 +1278,8 @@ Sewn cut_close_shorts_(Physique b) {
     }
     g.off = 64; return g; }
 // The skirt of a sports dress is cut from the waist as part of a ring.
-Sewn cut_vest_(Physique b, int ease, int long_, int neck, int deep, int flare) {
+// roomy: how much further out it hangs below the shoulders than on them, mm. Cloth rests on the shoulders and the bust however loose it is; it is the round of it that grows.
+Sewn cut_vest_(Physique b, int ease, int long_, int neck, int deep, int flare, int roomy) {
     Rig r = rigged(b, fitting_pose());
     Clay q = body_clay(b, r);
     int per = PER_MM * (b.tall * 1000 / 1750) / 1000;
@@ -1204,10 +1291,13 @@ Sewn cut_vest_(Physique b, int ease, int long_, int neck, int deep, int flare) {
     List<Edge_> l = new List<Edge_>();
     q.again(IN_TRUNK);
     q.k = 50 * per;
-    q.bar(t.put(-60 * per, sy - 122 * per, 58 * per), t.put(60 * per, sy - 122 * per, 58 * per), 52 * per, 52 * per, 0);
+    q.bar(t.put(-60 * per, sy - 122 * per, 58 * per), t.put(60 * per, sy - 122 * per, 58 * per), (52 + roomy / 2) * per,
+        (52 + roomy / 2) * per, 0);
     int hip = 150 + b.fat * 30 / 1000;
     int rib = 140 + b.muscle * 10 / 1000 + b.fat * 19 / 1000;
     if (b.woman) { rib -= 20; }
+    rib += roomy;
+    hip += roomy;
     if (flare > 0) {
         q.k = 60 * per;
         q.bar(p.put(0, 120 * per, 0), p.put(0, -(long_ + 40) * per, 0), (hip - 34) * per, (hip + flare) * per, 0);
@@ -1303,7 +1393,7 @@ export Sewn pulled_on(Physique b, Pattern s) { return darned(cut_out_(b, s)); }
 Sewn cut_out_(Physique b, Pattern s) {
     if (s.close && s.kind == CutKind.Top) { return cut_guernsey_(b); }
     if (s.close && s.kind == CutKind.Legs) { return cut_close_shorts_(b); }
-    if (s.deep > 0) { return cut_vest_(b, s.ease, s.leg, s.neck, s.deep, s.flare); }
+    if (s.deep > 0) { return cut_vest_(b, s.ease, s.leg, s.neck, s.deep, s.flare, s.loose); }
     if (s.kind == CutKind.Top && s.sleeve == 0) { return cut_singlet_(b, s); }
     if (s.kind == CutKind.Top) {
         Sewn g = cut_sleeved_(b, s.ease, s.sleeve, s.hem, s.neck);
