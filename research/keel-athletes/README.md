@@ -330,7 +330,7 @@ According to PubMed, where most of these papers were found.
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
 | A man and a woman in shirt and shorts, carried into six poses | On their feet, shorts come through the shirt in 183 places at the most on the man and 308 on the woman (1,108 and 1,401 without the rules); sitting, in 676 and 829 (2,343 and 3,425). Hems and cuffs are torn at 1 and 5 edges, all poses together (10 and 13). The check asks for none on their feet and few sitting, so it fails on these |
-| A leotard's shape over tights on one woman, standing, in a deep plié and with a leg up (`layered_checks`) | The tights come through in 0, 0 and 13 places (20, 61 and 208 without the rules) |
+| A leotard's shape over tights on one woman, standing, in a deep plié and with a leg up (`layered_checks`) | The tights come through in 0, 0 and 16 places (20, 61 and 208 without the rules) |
 | Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:

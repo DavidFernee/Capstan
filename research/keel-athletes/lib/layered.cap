@@ -21,6 +21,7 @@ export struct ClothRide { int piece;int under;List<int> n;ClothPatches_ patches;
         // What would still show through is not drawn.
         List<int> b=self.back;List<int> seen=new List<int>(p.len()/3,0);for(int i=0;i<b.len();i+=2){int e=b[i];int j=b[i+1];int h=((p[e]-pos[j])*nor[j]+(p[e+1]-pos[j+1])*nor[j+1]+(p[e+2]-pos[j+2])*nor[j+2])>>14;seen[e/3]=1;if(h> -RIDE_CLEAR){seen[e/3]=2;}}cloth_unseen_(o[self.under],seen);
         // And it presses in what lies under it now, as elastic does: cloth slides, and in a stretch what is under its edge is not what was there at rest.
+        for(int e=0;e<nor.len();e+=3){int l=whole_root_(nor[e]*nor[e]+nor[e+1]*nor[e+1]+nor[e+2]*nor[e+2]);if(l>1024){for(int k=0;k<3;k+=1){nor[e+k]=nor[e+k]*16384/l;}}else{nor[e]=0;nor[e+1]=16384;nor[e+2]=0;}}
         ClothNear_ now=crease_near_(pos,32*PER_MM);List<int> one=new List<int>();for(int i=0;i<self.near.len()*3;i+=1){int e=self.near[i%self.near.len()];one.clear();if(!cloth_three_(now,p[e],p[e+1],p[e+2],q[e],q[e+1],q[e+2],nor,one)){continue;}int j=one[0]*3;int dx=p[e]-pos[j];int dy=p[e+1]-pos[j+1];int dz=p[e+2]-pos[j+2];int h=(dx*nor[j]+dy*nor[j+1]+dz*nor[j+2])>>14;int in_=h+RIDE_UNDER;if(in_<=0||in_>RIDE_IN||dx*dx+dy*dy+dz*dz-h*h>RIDE_BESIDE*RIDE_BESIDE){continue;}for(int k=0;k<3;k+=1){p[e+k]=p[e+k]-((nor[j+k]*in_)>>14);}}
         size_up(o[self.piece]);}
 }
