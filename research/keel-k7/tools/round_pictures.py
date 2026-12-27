@@ -23,7 +23,7 @@ with sync_playwright() as p:
         if {"t", "w"} & set(sys.argv[1:]) and name not in sys.argv[1:]: continue
         g = b.new_page(viewport={"width": seen[0], "height": seen[1]}, device_scale_factor=1.5)
         g.route("**/gempier.html", patched); g.goto(f"http://127.0.0.1:{srv.server_port}/gempier.html")
-        g.wait_for_function("window.voyage&&voyage.whole", timeout=300000)
+        g.wait_for_function("window.voyage&&voyage.all", timeout=300000)
         g.evaluate("voyage.film(true);for(const e of document.body.children)if(e.id!='gl')e.style.display='none';voyage.jump(0)")
         for a in turns:
             g.evaluate("a=>{voyage.ease(a);voyage.step(0);voyage.step(0)}", a)

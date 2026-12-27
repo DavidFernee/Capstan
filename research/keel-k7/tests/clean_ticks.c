@@ -8,4 +8,6 @@ static uint32_t run(int scribble){uint32_t h=2166136261u;v_start();size_t kept=c
         /* and the same moment again, as when she is paused, from every place there is */
         if(t%200==0)for(int cam=0;cam<17;cam++){o=v_compose(t%10,cam,t%360,600,40000,0);clear_(scribble);for(size_t i=0;i<sizeof frame/4;i++)h=(h^(uint32_t)o[i])*16777619u;}
         for(size_t i=0;i<sizeof frame/4;i++)h=(h^(uint32_t)o[i])*16777619u;if(cap_used!=kept)exit(4);}return h;}
-int main(void){uint32_t a=run(0),b=run(1);printf("%u %u %zu %zu\n",a,b,high,sizeof cap_arena);return a!=b;}
+/* No line of hers runs off to the middle of the world in the very first picture, before the first tick. */
+static int astray(void){int bad=0;v_start();int32_t*o=v_compose(0,0,0,600,40000,0);for(int j=0;j<o[24];j++){int32_t*u=o+25+j*8;if(u[7]!=0&&!u[1]&&!u[2]&&!u[3]&&(u[7]&0xFFFF)>=1000)bad++;}return bad;}
+int main(void){int bad=astray();if(bad){printf("%d lines astray in the first picture\n",bad);return 1;}uint32_t a=run(0),b=run(1);printf("%u %u %zu %zu\n",a,b,high,sizeof cap_arena);return a!=b;}

@@ -24,7 +24,9 @@ static cv_St_Voyage*V;static cv_St_Stage*ST;static int32_t frame[24+1+96*8+1+32*
 #define SCRATCH(x) size_t keep=cap_used;x;cap_used=keep
 static int DAY=-1; /* the day's weather, by its number: 0 is fair. The tests and stills take it from the environment. */
 EMSCRIPTEN_KEEPALIVE void v_day(int d){DAY=d;}
-EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();if(DAY<0){const char*d=getenv("DAY");DAY=d?atoi(d):0;}V=cv_fn_voyage_in(DAY);ST=cv_fn_stage_new();}
+EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();if(DAY<0){const char*d=getenv("DAY");DAY=d?atoi(d):0;}V=cv_fn_voyage_in(DAY);ST=cv_fn_stage_new();
+    /* Her lines lie where they belong in the very first picture, before any time has gone by. */
+    for(int i=0;i<3;i++){SCRATCH(cv_fn_lines_move(V));}}
 EMSCRIPTEN_KEEPALIVE void v_tick(int n){while(V&&n-->0){SCRATCH(cv_fn_voyage_tick(V));}}
 /* Far on in one go: her lines are worked out over the last forty seconds only. */
 EMSCRIPTEN_KEEPALIVE void v_skip(int n){while(V&&n>400){n--;SCRATCH(cv_fn_voyage_skim(V));}v_tick(n);}

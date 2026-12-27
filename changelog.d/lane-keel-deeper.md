@@ -75,3 +75,6 @@
   you stand. Drawing the same moment twice while somebody was aloft stopped the page; it no longer does.
 - Research prototype (`research/keel-k7/`): the slack of her lines is worked out about four times as fast, and going to a later part of the passage takes a tenth
   of the time it did.
+- Research prototype (`research/keel-k7/`): in the first picture, before any time has passed, her mooring lines lie where they belong; four ran off across the water.
+  Aloft, a hand coming back to its shroud swings clear of the others, a fender's foot goes well over the step in the fore shrouds, and the mate stands a little
+  further aft. `tests/test_apart.py` now looks every tenth of a second at those times.
