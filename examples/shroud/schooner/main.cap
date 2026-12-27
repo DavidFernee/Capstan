@@ -1,0 +1,58 @@
+// Draws one of the mockups.   schooner OUT FONTS NAME
+//
+// Shroud's PNG writer holds 4 MB of pixels at most, so a picture is written in bands,
+// NAME-0.png and on; build.sh lays them edge to edge.
+
+const int WIDE = 1440;
+const int HIGH = 900;
+const int BAND = 150;
+
+Font? face_of(Directory d, string name) {
+    if (let p = validate_name(name + "-Latin.ttf")) {
+        if (let b = dir_read(d, p, 262144)) { return font_load(b); }
+    }
+    return none;
+}
+
+bool put_bands(Directory out, string name, Pixmap pm) {
+    for (int k = 0; k * BAND < HIGH; k += 1) {
+        Pixmap band = new_pixmap(WIDE * DOTS, BAND * DOTS);
+        int start = k * BAND * DOTS * WIDE * DOTS;
+        for (int i = 0; i < band.px.len(); i += 1) { band.px[i] = pm.px[start + i]; }
+        if (let p = validate_name($"{name}-{k}.png")) {
+            if (!png_write(out, p, band)) { return false; }
+        }
+    }
+    return true;
+}
+
+int main() {
+    List<Tainted> a = args(3, 4096, 8192);
+    List<string> names = new List<string>();
+    names.push("Figtree-Medium"); names.push("Figtree-Bold"); names.push("Newsreader-Text"); names.push("Newsreader-Display");
+    names.push("Spectral-Italic"); names.push("BarlowSemiCondensed-Medium"); names.push("BarlowSemiCondensed-SemiBold");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (let f = face_of(d, names[i])) { fonts.push(f); }
+        }
+    }
+    if (fonts.len() != FONT_COUNT || a.len() != 3) { println("schooner OUT FONTS NAME: could not load the fonts"); return 1; }
+    if (let out = host_arg_directory(0, "write,create")) {
+        Pixmap pm = new_pixmap(WIDE * DOTS, HIGH * DOTS);
+        pm.clear(0xFF000000);
+        Pen p = new Pen{cv: new_canvas(pm), fonts: fonts};
+        string name = "";
+        if (a[2] == "horizon-home") { name = "horizon-home"; horizon_home(p); }
+        if (a[2] == "horizon-files") { name = "horizon-files"; horizon_files(p); }
+        if (a[2] == "horizon-give") { name = "horizon-give"; horizon_give(p); }
+        if (a[2] == "chart-home") { name = "chart-home"; chart_home(p); }
+        if (a[2] == "chart-files") { name = "chart-files"; chart_files(p); }
+        if (a[2] == "log-home") { name = "log-home"; log_home(p); }
+        if (a[2] == "log-files") { name = "log-files"; log_files(p); }
+        if (name == "") { println("no such mockup"); return 1; }
+        if (put_bands(out, name, pm)) { return 0; }
+    }
+    println("could not write the picture");
+    return 1;
+}

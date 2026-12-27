@@ -1,0 +1,112 @@
+// Small drawings that stand for a thing's contents, by its checked kind.
+
+const int SHEET = 0xFFFBFCFA;
+const int TRACE = 0xFF31505E;
+const int FAINT = 0xFFC5D0D2;
+
+// A sheet w by h points at (x, y) with what `kind` looks like on it. `which` varies it.
+export void preview(Pen p, int kind, int which, int x, int y, int w, int h) {
+    int X = x * 10; int Y = y * 10; int W = w * 10; int H = h * 10;
+    if (kind == KIND_LOCKER) {
+        // A drawer front: three of them, one a little open.
+        for (int i = 0; i < 3; i += 1) {
+            int dy = Y + H * i / 3;
+            p.area_t(X, dy, W, H / 3 - 12, 0xFFB98A4E);
+            p.area_t(X, dy, W, 14, 0xFFD3A768);
+            p.area_t(X + W / 2 - 110, dy + H / 6 - 20, 220, 28, 0xFF6B4A22);
+        }
+        return;
+    }
+    if (kind == KIND_PHOTO || kind == KIND_FILM) {
+        photo(p, kind, which, X, Y, W, H);
+        return;
+    }
+    p.area_t(X, Y, W, H, SHEET);
+    if (kind == KIND_PLAN && which == 0) {
+        int m = W / 9;
+        int l = X + m; int t = Y + m; int r = X + W - m; int b = Y + H - m;
+        int mid = l + (r - l) * 58 / 100;
+        p.line(l, t, r, t, 24, TRACE); p.line(l, t, l, b, 24, TRACE); p.line(l, b, r, b, 24, TRACE);
+        p.line(r, t, r, t + (b - t) / 3, 24, TRACE); p.line(r, t + (b - t) * 2 / 3, r, b, 24, TRACE);
+        p.line(mid, t, mid, t + (b - t) * 45 / 100, 24, TRACE);
+        p.line(mid, t + (b - t) * 75 / 100, mid, b, 24, TRACE);
+        // The bench, the sink, the table and the way the door swings.
+        p.line(l + W / 11, t + 30, l + W / 11, b - H / 8, 8, TRACE);
+        p.hoop(l + W / 22 + 6, t + H / 4, W / 40, 8, TRACE);
+        p.hoop(l + (mid - l) * 62 / 100, t + (b - t) * 55 / 100, W / 12, 8, TRACE);
+        p.fill(shape("M 0 0 Q 30 0 30 30 L 27 30 Q 27 3 0 3 Z", mid, t + (b - t) * 45 / 100, W / 3), 0xFFC8322B);
+        p.line(mid, t + (b - t) * 75 / 100 + H / 30, r, t + (b - t) * 75 / 100 + H / 30, 6, FAINT);
+        return;
+    }
+    if (kind == KIND_PLAN) {
+        for (int i = 0; i < 6; i += 1) {
+            int c = 0xFF7FA08C;
+            if (i == 1) { c = 0xFFE0C27A; } if (i == 2) { c = 0xFFB9573C; } if (i == 3) { c = 0xFF2F5D73; } if (i == 4) { c = 0xFFD9DDD6; } if (i == 5) { c = 0xFF8C6A86; }
+            p.area_t(X + W / 12 + (i % 3) * W * 29 / 100, Y + H / 9 + (i / 3) * H * 42 / 100, W / 4, H / 3, c);
+        }
+        return;
+    }
+    if (kind == KIND_TABLE) {
+        int rows = 7;
+        for (int i = 0; i < rows; i += 1) {
+            int ry = Y + H / 10 + i * H * 12 / 100;
+            if (i == 0) { p.area_t(X + W / 12, ry, W * 10 / 12, H * 9 / 100, 0xFFCFE0E2); }
+            p.area_t(X + W / 9, ry + H / 30, W * (22 + (i * 13 + which * 7) % 14) / 100, 16, TRACE);
+            p.area_t(X + W * 55 / 100, ry + H / 30, W * (8 + (i * 5) % 7) / 100, 16, 0xFF7E969E);
+            p.area_t(X + W * 74 / 100, ry + H / 30, W * (6 + (i * 7) % 9) / 100, 16, 0xFF7E969E);
+        }
+        return;
+    }
+    if (kind == KIND_SOUND) {
+        for (int i = 0; i < 26; i += 1) {
+            int tall = H * (9 + (sin_deg(i * 47) + 4096) * (26 - i) / 4096) / 100;
+            p.area_t(X + W / 10 + i * W * 31 / 1000, Y + H / 2 - tall / 2, W * 16 / 1000, tall, 0xFF2F6F7E);
+        }
+        return;
+    }
+    // A letter: a heading, an address, then lines.
+    p.area_t(X + W / 8, Y + H / 9, W * 34 / 100, 24, TRACE);
+    for (int i = 0; i < 8; i += 1) {
+        int len = 74 - (i * 17 + which * 11) % 13;
+        if (i == 3 || i == 7) { len = 38; }
+        p.area_t(X + W / 8, Y + H * 25 / 100 + i * H * 8 / 100, W * len / 100, 13, 0xFF9DB0B5);
+    }
+}
+
+void photo(Pen p, int kind, int which, int X, int Y, int W, int H) {
+    p.cv.push_clip(rect(tenths(X), tenths(Y), tenths(W), tenths(H)));
+    if (kind == KIND_FILM) {
+        // A roof from a ladder.
+        p.area_t(X, Y, W, H, 0xFFB9D3DB);
+        p.fill(shape("M -5 70 L 50 22 L 105 70 L 105 105 L -5 105 Z", X, Y, W), 0xFF8E4B38);
+        for (int i = 0; i < 6; i += 1) { p.line(X, Y + H * (52 + i * 9) / 100, X + W, Y + H * (52 + i * 9) / 100, 10, 0xFF6F3627); }
+        p.area_t(X + W * 68 / 100, Y + H * 16 / 100, W / 9, H * 36 / 100, 0xFFA8604A);
+        p.disc(X + W / 2, Y + H / 2, H / 6, 0xE6101820);
+        p.fill(shape("M -4 -6 L 7 0 L -4 6 Z", X + W / 2, Y + H / 2, H * 13 / 10), 0xFFFFFFFF);
+    } else if (which % 2 == 1) {
+        // A front door between two bay trees.
+        p.area_t(X, Y, W, H, 0xFFD8CDBB);
+        p.area_t(X, Y + H * 86 / 100, W, H * 14 / 100, 0xFF8D8A80);
+        p.area_t(X + W * 36 / 100, Y + H * 16 / 100, W * 28 / 100, H * 71 / 100, 0xFFF3F1EA);
+        p.area_t(X + W * 39 / 100, Y + H * 21 / 100, W * 22 / 100, H * 66 / 100, 0xFF1F5A5E);
+        p.area_t(X + W * 42 / 100, Y + H * 27 / 100, W * 16 / 100, H * 20 / 100, 0xFFF0D9A0);
+        p.disc(X + W * 57 / 100, Y + H * 58 / 100, W / 70, 0xFFE4BE5A);
+        p.area_t(X + W * 17 / 100, Y + H * 60 / 100, W * 2 / 100, H * 26 / 100, 0xFF6B4A2A);
+        p.area_t(X + W * 80 / 100, Y + H * 60 / 100, W * 2 / 100, H * 26 / 100, 0xFF6B4A2A);
+        p.disc(X + W * 18 / 100, Y + H * 50 / 100, W / 10, 0xFF4C6E3D);
+        p.disc(X + W * 81 / 100, Y + H * 50 / 100, W / 10, 0xFF4C6E3D);
+    } else {
+        // A garden in spring.
+        p.area_t(X, Y, W, H, 0xFFC9E0E4);
+        p.area_t(X, Y + H * 48 / 100, W, H * 52 / 100, 0xFF8FB066);
+        p.fill(shape("M 42 100 L 47 48 L 55 48 L 66 100 Z", X, Y, W), 0xFFDCCFAE);
+        Dice d = dice(11);
+        p.area_t(X + W * 74 / 100, Y + H * 36 / 100, W * 3 / 100, H * 30 / 100, 0xFF6B4A2A);
+        for (int i = 0; i < 16; i += 1) { p.disc(X + W * (62 + d.below(27)) / 100, Y + H * (12 + d.below(28)) / 100, W * 5 / 100, 0xFFF1C4CE); }
+        for (int i = 0; i < 26; i += 1) {
+            int c = 0xFFE8C341; if (i % 3 == 0) { c = 0xFFD9583F; } if (i % 3 == 1) { c = 0xFFFFFFFF; }
+            p.disc(X + W * (2 + d.below(38)) / 100, Y + H * (60 + d.below(36)) / 100, W * 14 / 1000, c);
+        }
+    }
+    p.cv.pop_clip();
+}

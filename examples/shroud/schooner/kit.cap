@@ -1,0 +1,176 @@
+// Drawing for the Schooner mockups, over Shroud's canvas.
+//
+// Lengths are design points; a point is two device pixels. Text sizes and line widths
+// are tenths of a point. Everything is flat fills, straight and curved edges and words:
+// what a plain framebuffer drawn by the processor can afford.
+
+export const int DOTS = 2;                  // device pixels to a point
+
+// The fonts, in the order main.cap loads them.
+export const int SANS = 0;
+export const int SANS_BOLD = 1;
+export const int PROSE = 2;
+export const int DISPLAY = 3;
+export const int WATER = 4;                 // italic, for what is wet on a chart
+export const int CHART = 5;
+export const int CHART_BOLD = 6;
+export const int FONT_COUNT = 7;
+
+export const int AT_LEFT = 0;
+export const int AT_MIDDLE = 1;
+export const int AT_RIGHT = 2;
+
+export int pts(int v) { return v * DOTS * FX; }
+export int tenths(int v) { return v * DOTS * FX / 10; }
+
+// A degree's sine, times 4096 (Bhaskara's approximation, within 0.2 per cent).
+export int sin_deg(int d) {
+    int a = d % 360;
+    if (a < 0) { a += 360; }
+    int sign = 1;
+    if (a >= 180) { a -= 180; sign = -1; }
+    int q = a * (180 - a);
+    return sign * 4096 * 4 * q / (40500 - q);
+}
+export int cos_deg(int d) { return sin_deg(d + 90); }
+
+// The same numbers every time, so a picture never changes by itself.
+export struct Dice {
+    int state;
+
+    int below(int n) {
+        self.state = (self.state * 1103515245 + 12345) % 2147483648;
+        return (self.state >> 12) % n;
+    }
+}
+export Dice dice(int seed) { return new Dice{state: seed}; }
+
+export struct Pen {
+    Canvas cv;
+    List<Font> fonts;
+
+    void area(Tainted int x, int y, Tainted int w, int h, int color) { self.cv.fill_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), solid(color)); }
+    void area_t(int x, int y, int w, int h, int color) { self.cv.fill_rect(rect(tenths(x), tenths(y), tenths(w), tenths(h)), solid(color)); }
+    void rounded(Tainted int x, int y, Tainted int w, int h, int r, int color) { self.cv.fill_round_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), solid(color)); }
+    void outline(Tainted int x, int y, Tainted int w, int h, int r, int width, int color) {
+        self.cv.stroke_round_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), pts(r), tenths(width), solid(color));
+    }
+    void disc(int x, int y, int r, int color) {     // centre and radius in tenths
+        self.cv.fill_path(path_ellipse(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r))), solid(color), FILL_NONZERO);
+    }
+    void hoop(int x, int y, int r, int width, int color) {
+        self.cv.stroke_round_rect(rect(tenths(x - r), tenths(y - r), tenths(2 * r), tenths(2 * r)), tenths(r), tenths(width), solid(color));
+    }
+    void fill(Path p, int color) { self.cv.fill_path(p, solid(color), FILL_NONZERO); }
+
+    // A straight line, ends and width in tenths.
+    void line(int x0, int y0, int x1, int y1, int width, int color) {
+        self.fill(thick(x0, y0, x1, y1, width), color);
+    }
+    void dashes(int x0, int y0, int x1, int y1, int width, int on, int off, int color) {
+        int len = far(x1 - x0, y1 - y0);
+        if (len == 0) { return; }
+        for (int d = 0; d < len; d += on + off) {
+            int e = int_min(d + on, len);
+            self.line(x0 + (x1 - x0) * d / len, y0 + (y1 - y0) * d / len, x0 + (x1 - x0) * e / len, y0 + (y1 - y0) * e / len, width, color);
+        }
+    }
+
+    // One line of words. y is the baseline. Returns the width drawn, in points, rounded up.
+    Tainted int say(string s, Tainted int x, int y, int font, int size, int color, int where) {
+        return self.spaced(s, x, y, font, size, color, where, 0);
+    }
+    // The same, with extra room between letters (tenths).
+    Tainted int spaced(string s, Tainted int x, int y, int font, int size, int color, int where, int track) {
+        Tainted int w = self.width(s, font, size, track);
+        Tainted int pen = x * DOTS * FX;
+        if (where == AT_MIDDLE) { pen -= w / 2; }
+        if (where == AT_RIGHT) { pen -= w; }
+        Font f = self.fonts[font];
+        List<Tainted int> cps = utf8_decode(string_bytes(s));
+        for (int i = 0; i < cps.len(); i += 1) {
+            pen = draw_glyphs(self.cv, f, tenths(size), cps, i, i + 1, pen, pts(y), color) + tenths(track);
+        }
+        return w / pts(1) + 1;
+    }
+    Tainted int width(string s, int font, int size, int track) {
+        List<Tainted int> cps = utf8_decode(string_bytes(s));
+        return text_width(self.fonts[font], tenths(size), cps, 0, cps.len()) + tenths(track) * max_in(0, cps.len() - 1);
+    }
+    Tainted int wide(string s, int font, int size) { return self.width(s, font, size, 0) / pts(1) + 1; }
+
+    // Words in lines no longer than `room` points. Returns the baseline after the last.
+    int prose(string s, int x, int y, int room, int lead, int font, int size, int color) {
+        Font f = self.fonts[font];
+        List<Tainted int> cps = utf8_decode(string_bytes(s));
+        List<Tainted int> lines = wrap_lines(f, tenths(size), cps, pts(room));
+        int at = y;
+        for (int i = 0; i + 1 < lines.len(); i += 2) {
+            draw_glyphs(self.cv, f, tenths(size), cps, lines[i], lines[i + 1], pts(x), pts(at), color);
+            at += lead;
+        }
+        return at;
+    }
+}
+
+export int far(int dx, int dy) {
+    int n = dx * dx + dy * dy;
+    int x = 0;
+    for (int bit = 1 << 20; bit > 0; bit = bit >> 1) { if ((x + bit) * (x + bit) <= n) { x += bit; } }
+    return x;
+}
+
+export Path thick(int x0, int y0, int x1, int y1, int width) {
+    int len = int_max(1, far(x1 - x0, y1 - y0));
+    int ax = tenths(x0); int ay = tenths(y0); int bx = tenths(x1); int by = tenths(y1);
+    int nx = -(y1 - y0) * tenths(width) / 2 / len;
+    int ny = (x1 - x0) * tenths(width) / 2 / len;
+    return new_path().move_to(ax + nx, ay + ny).line_to(bx + nx, by + ny).line_to(bx - nx, by - ny).line_to(ax - nx, ay - ny).close();
+}
+
+// A shape written out: M x y, L x y, Q cx cy x y, C c1x c1y c2x c2y x y, Z, in whole
+// numbers. Placed with its origin at (ox, oy) tenths, a unit being `unit` thousandths of a point.
+export Path shape(string s, int ox, int oy, int unit) {
+    Path p = new_path();
+    List<int> n = new List<int>();
+    int verb = 0;
+    int i = 0;
+    while (i <= s.len()) {
+        int c = 90;
+        if (i < s.len()) { c = s.at(i); }
+        if (c == 32) { i += 1; continue; }
+        if (c >= 65 && c <= 90) {
+            if (verb == 77) { p.move_to(n[0], n[1]); }
+            for (int k = 0; verb == 76 && k + 1 < n.len(); k += 2) { p.line_to(n[k], n[k + 1]); }
+            for (int k = 0; verb == 81 && k + 3 < n.len(); k += 4) { p.quad_to(n[k], n[k + 1], n[k + 2], n[k + 3]); }
+            for (int k = 0; verb == 67 && k + 5 < n.len(); k += 6) { p.cubic_to(n[k], n[k + 1], n[k + 2], n[k + 3], n[k + 4], n[k + 5]); }
+            if (c == 90 && i < s.len()) { p.close(); }
+            verb = c;
+            n = new List<int>();
+            i += 1;
+            continue;
+        }
+        bool minus = c == 45;
+        if (minus) { i += 1; }
+        int v = 0;
+        while (i < s.len() && s.at(i) >= 48 && s.at(i) <= 57) { v = v * 10 + s.at(i) - 48; i += 1; }
+        if (minus) { v = -v; }
+        int origin = tenths(oy);
+        if (n.len() % 2 == 0) { origin = tenths(ox); }
+        n.push(origin + v * unit * DOTS * FX / 1000);
+    }
+    return p;
+}
+
+// A closed smooth outline through points (x, y, x, y..., tenths).
+export Path smooth(List<int> at) {
+    int n = at.len() / 2;
+    Path p = new_path().move_to(tenths(at[0]), tenths(at[1]));
+    for (int i = 0; i < n; i += 1) {
+        int a = (i + n - 1) % n; int c = (i + 1) % n; int d = (i + 2) % n;
+        p.cubic_to(tenths(at[2 * i] + (at[2 * c] - at[2 * a]) / 6), tenths(at[2 * i + 1] + (at[2 * c + 1] - at[2 * a + 1]) / 6),
+                   tenths(at[2 * c] - (at[2 * d] - at[2 * i]) / 6), tenths(at[2 * c + 1] - (at[2 * d + 1] - at[2 * i + 1]) / 6),
+                   tenths(at[2 * c]), tenths(at[2 * c + 1]));
+    }
+    return p.close();
+}
