@@ -70,7 +70,7 @@ to ask for a card without one.
   `compiler/native_schooner_arm.cap` and `compiler/native_schooner.cap`. They are tested, not proved. They look at the first of the
   board's buses only, and not behind bridges: QEMU's board has none.
 - NP-5 is a rule of the card's program, not of the kernel. If that program were taken over, frames of other kinds could pass.
-- That the network program keeps each program to its sites is that program's own duty (`site_for` in `kernel/network_stack.cap`), tested
+- That the network program keeps each program to its sites is that program's own duty (`kernel/helm/reach.cap`), tested
   and not proved. The kernel only makes sure that it knows whose request it has.
 - The two programs share the clock and the processor. The network program gets the fine clock, which Seachest needs to draw chance
   from; so it could measure others through what they share in the processor. It runs in a slot of its own.
@@ -83,8 +83,8 @@ to ask for a card without one.
 how long an answer may be. It gets the answer when it is whole and came sealed from that site, or a reason. There is no word for a port, an
 address, a header or an insecure connection, so none can be asked for.
 
-- **The site** is looked for among those that the plan gives to whoever has the request's badge, and the plan's own copy of the name is
-  what is used from there on.
+- **The site** must be one that the plan gives to whoever has the request's badge. `kernel/helm/reach.cap` is the whole of that rule, and no
+  connection is opened without its answer. The name that it allowed is the one that the certificate must have.
 - **The name's address** is asked of the directory, over HTTPS like anything else. Only a public IPv6 address is used, so a
   directory that lies cannot lead a program to a machine inside. A program's last name is kept for five minutes, for that program alone, so
   another cannot see by a quick answer that it was asked for.
@@ -106,5 +106,8 @@ It is slow in the emulator: a new connection takes seconds there, nearly all of 
 - **The date.** Certificates need it, and Schooner has none. For now it is built into the network program by hand
   (`network_date`). A date taken from the network without proof would let old certificates pass.
 - **A PC.** The card's ports are reached by special instructions there. A plan with a card is refused on a PC.
-- **The browser.** It opens sites that no plan can name. That needs a rule of its own, which is David's to decide: until then a browser is a
-  program with a list like any other.
+- **The browser.** David decided on 28 December 2026 that a browser may have an untrusted window, a program of its own, which may open one
+  site for each approval by an administrator, and no more. The rule is written and tested (`kernel/helm/reach.cap`): an approval is for one
+  whole name and one run of that program, a new one takes the place of the last, and a site that the ordinary window lists
+  is never one. The ordinary window's list may also have entries that cover a name and all that is below it, which is wider than §2
+  allows any other program. Neither is in use yet: the plan has no such entry, and approvals have no door.

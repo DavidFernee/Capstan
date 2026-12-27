@@ -1186,6 +1186,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/plan_tests.cap" 2>&1)"; t
 else
   bad "Schooner start plan" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/reach_tests.cap" "$ROOT/kernel/helm/reach.cap" "$ROOT/lib/net/names.cap" "$ROOT/lib/net/wire.cap" 2>&1)"; then
+  ok "a program reaches the sites its plan lists and no name that only looks like one; an approval is for one site, one program and one run"
+else
+  bad "Schooner: which site a program may reach" "$out"
+fi
 # The proof about systems that start relies on how a tool reads the check they pass.
 if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/plan_trace.cap" >"$tmp/plan.trace" 2>"$tmp/plan.err" &&
    out="$($PY -I "$ROOT/tests/helm/plan_check.py" "$ROOT" "$tmp/plan.trace" 2>&1)"; then

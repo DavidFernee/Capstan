@@ -1,0 +1,80 @@
+// Schooner: which site a request may reach (docs/schooner/RFC-schooner-network-plan.md). This is the whole of that rule: the network program
+// asks nothing else, and opens no connection for a program without its answer.
+//
+//   1. A program reaches the sites that the plan lists for it. An entry is one name; one that covers what is below it, which the plan allows
+//      for the browser alone, is that name and every name that ends with a dot and that name.
+//   2. One program, the untrusted window, may have one site more, which somebody approved: one whole name, for one run of that program. A
+//      new approval takes the place of the last. When the program starts again it has none.
+//   3. That site is never one that the ordinary window lists. Those open there.
+//
+// Built with lib/net/wire.cap and lib/net/names.cap.
+
+// badge: whose request it is, set by the kernel.
+export struct ListedSite { int badge; Bytes name; bool below; }
+
+export struct GivenSite { int run; Bytes name; }
+
+// ordinary, untrusted: the badges of the two windows, or NO_WINDOW.
+export opaque struct Reach {
+    List<ListedSite> listed;
+    int ordinary;
+    int untrusted;
+    int seen;                   // the newest run of the untrusted window that is known: runs are counted, and only go up
+    GivenSite? given;
+}
+
+export const int NO_WINDOW = 0;
+
+// None if the windows are one program, or the untrusted one has sites of its own, or an entry is not a name: such a plan is wrong.
+export Reach? reach_new(List<ListedSite> listed, int ordinary, int untrusted) {
+    if (untrusted != NO_WINDOW && untrusted == ordinary) { return none; }
+    for (int i = 0; i < listed.len(); i += 1) {
+        if (!net_name_ok(listed[i].name)) { return none; }
+        if (untrusted != NO_WINDOW && listed[i].badge == untrusted) { return none; }
+        if (listed[i].below && listed[i].badge != ordinary) { return none; }
+    }
+    return new Reach{listed: listed, ordinary: ordinary, untrusted: untrusted, seen: 0, given: none};
+}
+
+// Is name this one, or below it? The dot is what keeps evilgov.au apart from evil.gov.au.
+bool covers(ListedSite l, Bytes name) {
+    if (name == l.name) { return true; }
+    if (!l.below || name.len() <= l.name.len()) { return false; }
+    ByteInt from = name.len() - l.name.len();
+    if (name.at(from - 1) == 46 && name.slice(from, name.len()) == l.name) { return true; }
+    return false;
+}
+
+bool is_listed(Reach r, int badge, Bytes name) {
+    for (int i = 0; i < r.listed.len(); i += 1) { if (r.listed[i].badge == badge && covers(r.listed[i], name)) { return true; } }
+    return false;
+}
+
+// Somebody approved this site for this run of the untrusted window. Whether that somebody may is the caller's to know, by the door it came
+// through. Returns whether it was taken; if not, no site is given any more. An approval for a run that is over is none.
+export bool reach_give(Reach r, int run, Bytes name) {
+    r.given = none;
+    if (r.untrusted == NO_WINDOW || run < r.seen || !net_name_ok(name)) { return false; }
+    if (r.ordinary != NO_WINDOW && is_listed(r, r.ordinary, name)) { return false; }
+    r.seen = run;
+    r.given = new GivenSite{run: run, name: name};
+    return true;
+}
+
+// This run of the untrusted window is there. What was given to an earlier one is over.
+export void reach_saw(Reach r, int badge, int run) {
+    if (badge != r.untrusted || run <= r.seen) { return; }
+    r.seen = run;
+    r.given = none;
+}
+
+export void reach_take_back(Reach r) { r.given = none; }
+
+// May this run of the program with this badge reach the site of this name?
+export bool reach_allows(Reach r, int badge, int run, Bytes name) {
+    if (!net_name_ok(name)) { return false; }
+    if (is_listed(r, badge, name)) { return true; }
+    if (r.untrusted == NO_WINDOW || badge != r.untrusted) { return false; }
+    if (let g = r.given) { if (g.run == run && g.name == name) { return true; } }
+    return false;
+}

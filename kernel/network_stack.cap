@@ -2,8 +2,8 @@
 // alone has the list of sites. It fetches what other programs ask for, over IPv6, TCP and TLS 1.3 to port 443, and gives them
 // the site's answer or a reason. The protocols are lib/net's, whose claims are in docs/net/SECURITY-PROOF.md.
 //
-// Which sites a program may reach follows from the badge on its request, which the kernel sets, and from the plan. The name that is
-// looked up and that the certificate must have is the plan's own copy, not the program's. A program is told nothing of the others.
+// Which sites a program may reach follows from the badge on its request, which the kernel sets, and from the plan: helm/reach.cap has the whole
+// rule. The name it allowed is the one that is looked up and that the certificate must have. A program is told nothing of the others.
 //
 // Names are asked of the one directory that the plan names, over HTTPS (RFC 8484), at the address that the plan gives.
 //
@@ -14,6 +14,7 @@ import "helm/ask.cap";
 import "helm/plan.cap";
 import "helm/wire.cap";
 import "helm/internet.cap";
+import "helm/reach.cap";
 
 const int MOST_AT_ONCE = 4;                 // programs that wait for an answer at one time: each connection may keep some megabytes
 const int LONGEST = 60000;                  // milliseconds for an answer, looking up the name included
@@ -57,7 +58,7 @@ struct Stack {
     ByteInt date;                           // when the machine started, in seconds since 1970
     List<NetRoot> roots;
     Bytes card;
-    List<Site> sites;
+    Reach reach;                            // which sites each program may reach
     List<Asker> askers;
     List<Ending> endings;                   // connections whose answer is there, and that are being closed
 }
@@ -255,14 +256,6 @@ void take_frame(Stack s, Bytes frame) {
 
 // ---- What programs ask ----
 
-// The plan's own name for the site, if the plan gives it to whoever has this badge.
-Bytes? site_for(Stack s, int badge, Bytes name) {
-    for (int i = 0; i < s.sites.len(); i += 1) {
-        if (s.sites[i].badge == badge && bytes_of_text(s.sites[i].name) == name) { return bytes_of_text(s.sites[i].name); }
-    }
-    return none;
-}
-
 int running(Stack s) {
     int n = 0;
     for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].stage == 1 || s.askers[i].stage == 2 || s.askers[i].stage == 3) { n += 1; } }
@@ -295,7 +288,8 @@ int new_ask(Stack s, Asker a, int count) {
     if (way != WAY_POST && (body_long > 0 || kind != BODY_NONE)) { return INTERNET_REFUSED; }
     if (count != INTERNET_ASK_WORDS + (site_long + path_long + 7) / 8) { return INTERNET_REFUSED; }
     Bytes names = get_bytes(INTERNET_ASK_WORDS, site_long + path_long);
-    if (let site = site_for(s, a.badge, names.slice(0, site_long))) {
+    Bytes site = names.slice(0, site_long);
+    if (reach_allows(s.reach, a.badge, 0, site)) {
         forget(a);
         if (running(s) >= MOST_AT_ONCE) { return INTERNET_BUSY; }
         a.stage = 1;
@@ -439,6 +433,11 @@ Place? place_now() {
     return none;
 }
 
+Asker new_asker(int badge) {
+    return new Asker{badge: badge, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
+        status: 0, answer: bytes(""), body_kind: none, place: none, why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0};
+}
+
 Stack? open_stack() {
     int own = 0;
     if (let found = wire_look()) { own = found; } else {
@@ -457,19 +456,21 @@ Stack? open_stack() {
         println("network: the plan does not say where the machine is");
         return none;
     }
-    Stack s = new Stack{module: m, place: place, date: network_date(), roots: network_roots(), card: card.freeze(), sites: new List<Site>(), askers: new List<Asker>(), endings: new List<Ending>()};
+    List<ListedSite> listed = new List<ListedSite>();
+    List<Asker> askers = new List<Asker>();
     for (int n = 0; n < PLAN_MOST_SITES; n += 1) {
         if (let site = site_of_plan(n)) {
-            s.sites.push(site);
+            listed.push(new ListedSite{badge: site.badge, name: bytes_of_text(site.name), below: false});
             bool known = false;
-            for (int i = 0; i < s.askers.len(); i += 1) { if (s.askers[i].badge == site.badge) { known = true; } }
-            if (!known) {
-                s.askers.push(new Asker{badge: site.badge, stage: 0, way: 0, kind: 0, site: bytes(""), path: bytes(""), body: byte_buffer(0), body_long: 0, most: 0, began: 0, running: none, port: 0,
-                    status: 0, answer: bytes(""), body_kind: none, place: none, why: "", known: bytes(""), addresses: new List<NetAddressFound>(), known_until: 0});
-            }
+            for (int i = 0; i < askers.len(); i += 1) { if (askers[i].badge == site.badge) { known = true; } }
+            if (!known) { askers.push(new_asker(site.badge)); }
         }
     }
-    return s;
+    if (let reach = reach_new(listed, NO_WINDOW, NO_WINDOW)) {
+        return new Stack{module: m, place: place, date: network_date(), roots: network_roots(), card: card.freeze(), reach: reach, askers: askers, endings: new List<Ending>()};
+    }
+    println("network: the plan's sites are not as they must be");
+    return none;
 }
 
 int main() {
