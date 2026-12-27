@@ -9,7 +9,7 @@
 // growing, more trucks are asked for. When the flames are out the burnt floor is damped down, and a run ends when that is done. The jets are shared evenly among the trucks at work, so the electric truck's pump does its share.
 export const int LASTS=28800;                     // a run is given up after eight hours
 export const int NOTHING=0;export const int TANKS_DRY=1;export const int BATTERY_LOW=2;export const int DIESEL_OUT=3;
-export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out;int kept; }
+export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out;int kept;int scene; }
 // area m2 burnt; water L; flow: L/min, the average while jets were at work until the fire was held; hold: s from first water until what burns is a tenth of the most that burnt since then, out: until the burnt floor is damped down too, -1 if never; dry: s from first water to
 // the tanks running empty with too little coming in, short_: how many seconds that went on; generator, diesel: s from the first truck's arrival to its battery being low and its diesel gone; first: which of these ran out first; seconds: how many were stepped.
 // at_found, at_arrival: m2 burnt by then; stopped, flames_out: s from first water until the fire last grew, and until nothing flames, -1 if never.
@@ -20,12 +20,14 @@ export const int LOW_CHARGE=200;                  // thousandths of the battery 
 // L/min from one jet: what its nozzle gives at 700 kPa, less what the hose eats. Losses of new hose laid straight (Scheffey and others, 2012), kPa in 100 m at
 // 1,000 L/min, 45 mm bore for the smaller jets and 65 mm for the bigger, growing with the square of the flow, times `hose_bends`.
 export int jet_gives(Drawn d){int rated=d.of(JET_FLOW);int loss=260;if(rated<500){loss=1657;}int eaten=loss*rated/1000*rated/1000*d.of(HOSE_RUN)/100*d.of(HOSE_BENDS)/1000;return m_least_(rated*int_root(d.of(PUMP_PRESSURE)*1000000/(700+eaten))/1000,rated);}
+// How many trucks a fire of this size is given in all: `sent_for` thousandths of m2 to the power 0.4. In England 62 in 100 fires that burnt 21 to 50 m2 had four vehicles or more, and 85 in 100 of 501 to 1,000 m2 had seven or more.
+export int trucks_for(Drawn d,int burnt){if(burnt<Q_ONE){return 1;}return q_to(q_mul(qn(d.of(SENT_FOR),1000),q_exp(q_ln(burnt)*2/5)),1);}
 export Outcome callout(Drawn d,Bank k){
     Premises h=premises(d,k);int found=d.of(FOUND);int jet=jet_gives(d);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
-    for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives+d.of(ASK_EVERY);
+    for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives;
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
-    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0};int grew=0;int before=0;
-    int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int last=0;int damped=0;
+    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0,scene:0};int grew=0;int before=0;
+    int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int damped=0;
     for(int t=0;t<LASTS;t+=STEP){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
         int ready=0;int jets=0;for(int i=0;i<here;i+=1){int since=t-comes[i]-d.of(SET_UP);if(since>=0){ready+=1;jets+=m_least_(1+since/m_most_(d.of(NEXT_JET),1),d.of(JETS));}}
@@ -40,8 +42,8 @@ export Outcome callout(Drawn d,Bank k){
         if(o.flames_out<0&&began>=0&&h.burning()<Q_ONE/20){o.flames_out=t-began;o.stopped=m_most_(grew-began,0);}o.megawatts=m_most_(o.megawatts,h.kilowatts()/100);o.flame=m_most_(o.flame,h.flame_dm());
         if(t>=arrives){int mine=0;if(ready>0){mine=flow/ready;}int helped=0;if(on_main){helped=d.of(HYDRANT_PRESSURE);}int w=pump_watts(d,mine,helped);
             if(charge>low){charge-=w*STEP;o.from_battery+=w*STEP/60;if(charge<=low){o.generator=t-arrives;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}else if(from_diesel>0){from_diesel-=w*STEP/100;if(from_diesel<=0){o.diesel=t-arrives;if(o.first==NOTHING){o.first=DIESEL_OUT;}}}}
-        int all_=h.burnt();if(here>0&&t>=asks){if(all_>last+last/50){for(int i=0;i<d.of(MORE_TRUCKS)&&comes.len()<d.of(MOST_TRUCKS);i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}}last=all_;asks+=d.of(ASK_EVERY);}
-        o.seconds+=STEP;o.ended=t;if(h.burning()<Q_ONE/20&&began>=0&&damped>=q_to(h.burnt(),d.of(DAMP))){o.out=t-began;break;}}
+        int all_=h.burnt();if(here>0&&t>=asks){int all_sent=m_least_(trucks_for(d,all_),d.of(MOST_TRUCKS));for(int i=0;comes.len()<all_sent;i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}asks+=d.of(ASK_EVERY);}
+        o.seconds+=STEP;o.ended=t;o.scene=m_most_(t-arrives,0);if(h.burning()<Q_ONE/20&&began>=0&&damped>=q_to(h.burnt(),d.of(DAMP))){o.out=t-began;break;}}
     int most=0;int held=0;for(int i=m_most_(began,0)/STEP;i<alight.len();i+=1){most=q_max(most,alight[i]);if(alight[i]>most/10){held=i+1;}}held=m_most_(held,began/STEP);o.area=q_to(h.burnt(),1);o.kept=3;if(h.parts.len()==1){o.kept=2;if(o.area<=d.of(ITEM)){o.kept=1;}}o.trucks=here;
     if(began>=0&&o.out>=0){o.hold=m_most_(held*STEP-began,0);int at_=m_least_((began+m_most_(o.hold,60))/STEP,given.len()-1);o.flow=given[at_]*60/m_most_(at_*STEP-began+STEP,1);}
     return o;}

@@ -22,14 +22,15 @@ research/keel-scenario/check.sh          # after `make native`; about a minute
 
 ## How far off it is
 
-It is **not accurate yet**. Three figures were set by London's records alone: `reach` (the share of water that boils on what burns), `damp` (water on each burnt square metre once the flames are out) and `covers` (how much fire a crew gives one jet). `programs/fit_london` tries 48 mixes, and several score nearly alike. The one in use is not the best of the last pass (reach 150, covers 20, damp 150 came first), but so few runs now burn 30 m2 or more that the order is mostly chance, and it was left alone. The British, Chicago and Thomas records set nothing, but earlier versions had been compared with them, so they are not blind. Middle run of each size, as a percentage of what the record gives for the same area (3,000 runs of `any_building`, seeds 1 to 3,000):
+It is **not accurate yet**. Three figures were set by London's records alone: `reach` (the share of water that boils on what burns), `damp` (water on each burnt square metre once the flames are out) and `covers` (how much fire a crew gives one jet). `programs/fit_london` tries 48 mixes, and several score nearly alike. The one in use came first in four of the last five passes. It suits London better at every size than the one before it (reach 75, covers 35, damp 120), but Britain and Chicago worse; those two may not choose it, since they are the test. The British, Chicago and Thomas records set nothing, but earlier versions had been compared with them, so they are not blind. Middle run of each size, as a percentage of what the record gives for the same area (3,000 runs of `any_building`, seeds 1 to 3,000):
 
 | Burnt, m2 | Runs | London (fitted): flow, water, time | Flow: Britain, Chicago | Time to hold: Chicago, Thomas |
 |---|---|---|---|---|
-| 10 to 29 | 268 | 167, 123, 72 | 196, 123 | 13, 8 |
-| 30 to 99 | 290 | 111, 113, 101 | 103, 60 | 26, 16 |
-| 100 to 299 | 134 | 95, 100, 109 | 77, 42 | 28, 19 |
-| 300 to 999 | 28 | 80, 81, 106 | 51, 26 | 26, 18 |
+| 10 to 29 | 251 | 171, 128, 73 | 200, 125 | 6, 4 |
+| 30 to 99 | 267 | 125, 113, 93 | 100, 58 | 11, 7 |
+| 100 to 299 | 128 | 112, 106, 97 | 63, 35 | 20, 14 |
+| 300 to 999 | 52 | 107, 92, 96 | 48, 24 | 15, 11 |
+| 1,000 and over | 8 | 103, 97, 97 | 17, 8 | 8, 6 |
 
 - London's flow is all the water over all the time it was at work. The other flows are set beside the model's average up to the moment the fire is held.
 - **Held** here means that what burns has fallen to a tenth of the most that burnt since the first water. Note 803 does not define its control time, nor say whether the clock starts at ignition, arrival or first water. Ours starts at first water, so part of this miss may be only that. The Thomas record is for fires over 200 m2.
@@ -38,38 +39,47 @@ How big the fires get is set beside England's own records, one fire at a time (3
 
 | Burnt, m2 | England, in 1,000 | Model, in 1,000 |
 |---|---|---|
-| up to 5 | 750 | 712 |
-| 6 to 10 | 82 | 53 |
-| 11 to 20 | 54 | 52 |
-| 21 to 50 | 44 | 72 |
-| 51 to 100 | 25 | 55 |
-| 101 to 200 | 16 | 31 |
-| 201 to 500 | 13 | 16 |
-| 501 to 1,000 | 7 | 5 |
-| over 1,000 | 8 | 0 |
+| up to 5 | 750 | 713 |
+| 6 to 10 | 82 | 59 |
+| 11 to 20 | 54 | 48 |
+| 21 to 50 | 44 | 67 |
+| 51 to 100 | 25 | 48 |
+| 101 to 200 | 16 | 27 |
+| 201 to 500 | 13 | 24 |
+| 501 to 1,000 | 7 | 8 |
+| over 1,000 | 8 | 2 |
 
-**Much of that agreement is put in, not foretold.** England publishes every fire since 2010 in buildings that were not homes. Leaving out sheds and garages, the years beginning in an odd number hold 99,308 (`records/england-odd.csv`, made by `records/england.py`). From those come: how soon a fire is found; the 59 in 100 that never leave the first thing alight and what it burns; the 21 in 100 that leave it but not the room and what they burn; and the choice, from three tries, of how long a door or wall holds. The model works out the rest: how the other 20 in 100 grow, and what the crews then do. The even years have not been looked at, and are kept for a final score. They will show whether these counts hold in other years, not whether the model foretells them.
+**Much of that agreement is put in, not foretold.** England publishes every fire since 2010 in buildings that were not homes. Leaving out sheds and garages, the years beginning in an odd number hold 99,308 (`records/england-odd.csv`, made by `records/england.py`). From those come: how soon a fire is found; the 59 in 100 that never leave the first thing alight and what it burns; the 21 in 100 that leave it but not the room and what they burn; and the choice, from three tries, of how long a door or wall holds. So does how many trucks are sent. The model works out the rest: how the other 20 in 100 grow, and what the crews then do. How large the buildings are comes from elsewhere: the premises of England and Wales, with bigger ones on fire more often by Rutstein's rule (floor to the power 0.5 to 1.0; 0.75 here). That is what brought the fires over 500 m2 in. The even years have not been looked at, and are kept for a final score. They will show whether these counts hold in other years, not whether the model foretells them.
 
 | | Record | Model |
 |---|---|---|
-| Burnt when found, average | 3.2 m2 (London) | 7 |
-| Burnt when the brigade came, average | 10.0 m2 (London) | 17 |
-| Burnt at the end, average | 24.0 m2 (London); 22.1 (England 2024/25, without fires over 1,000 m2) | 22 |
+| Burnt when found, average | 3.2 m2 (London) | 11 |
+| Burnt when the brigade came, average | 10.0 m2 (London) | 23 |
+| Burnt at the end, average | 24.0 m2 (London); 22.1 (England 2024/25, without fires over 1,000 m2) | 29 |
 | Stayed in the same class of size after the brigade came | 95 in 100 (England) | not yet counted the same way |
-| Did not grow after the brigade arrived | about three quarters (London) | 91 in 100 |
-| First water to spread stopped | half within 2 min, average 7.4 (London) | average 0.4 |
-| Spread stopped to flames out | half within 1 min, average 13.3 (London) | average 0.7 |
-| Flames out to fire dead | half within about 4 min, average 40.3 (London) | average 3.5 |
+| Did not grow after the brigade arrived | about three quarters (London) | 89 in 100 |
+| First water to spread stopped | half within 2 min, average 7.4 (London) | half at once, average 0.3 |
+| Spread stopped to flames out | half within 1 min, average 13.3 (London) | half at once, average 0.3 |
+| Flames out to fire dead | half within about 4 min, average 40.3 (London) | half within 1 min, average 4.1 |
 
 London is the 307 fires of Lund report 7003, table 4 and figure 46 (the halves are read off the graph). A few very long fires make London's averages: 90 in 100 stopped spreading within about 17 min.
 
-**The largest miss now** is time at the scene: ours are out too soon, and the few very long and very large fires are missing: England has 8 in 1,000 over 1,000 m2 and ours 1 run in 3,000.
+The crews' side, in 100 fires of each size. Trucks were set by these; hours were not:
+
+| Burnt, m2 | Four vehicles or more: England, model | Seven or more | Over two hours at the scene |
+|---|---|---|---|
+| up to 5 | 18, 0 | 2, 0 | 14, 0 |
+| 21 to 50 | 62, 36 | 31, 2 | 70, 0 |
+| 101 to 200 | 85, 73 | 61, 36 | 90, 0 |
+| 501 to 1,000 | 96, 95 | 85, 87 | 94, 4 |
+
+**The largest miss now** is time. Our crews hit the fire the moment the hose is ready and leave when the floor is damped. Real ones look for it, open things up, turn over what burnt and stay to watch it. None of that is in the model.
 
 Crews go in behind a hose at 50 to 350 mm a second. That hardly matters at any speed a hose has been timed at.
 
 - The smoke layer has not been tested above about 1,000 m2, so the factory hall (2,000 m2) is outside what keel-fire has been checked for, and its greatest heat, about 1,450 MW, looks too high to trust.
 
-The factory fire: 409 of 500 runs lost nine tenths of the building or more, because nobody sees it for 25 to 70 minutes. With the earlier, simpler fire, which could not flash over, the middle run burnt 249 m2.
+The factory fire: 401 of 500 runs lost nine tenths of the building or more, because nobody sees it for 25 to 70 minutes. With the earlier, simpler fire, which could not flash over, the middle run burnt 249 m2.
 
 The energy fit planned for the electric truck fails: three calls cannot tell pumping from standing, it puts 104 kW on a truck standing still, and it is 150% out on the two battery-only calls it can be scored on. The report does not say how much water was pumped.
 
@@ -91,6 +101,7 @@ The list of what to mend, in order: https://claude.ai/artifact/M2LGim3Rw18v5wUgh
 - Premises' floor area: Non-Domestic Building Stock in England and Wales, March 2023. https://assets.publishing.service.gov.uk/media/65c3b42a3f634b000d42c67b/non-domestic-building-stock-part-1-stock-description.pdf . Read through a web extract
 - Rooms in offices: NBS Building Science Series 85, 1976, appendix. https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience85.pdf
 - England, fire by fire: *Other building fires dataset*, July 2026. https://www.gov.uk/government/statistical-data-sets/fire-statistics-incident-level-datasets
+- Bigger buildings have more fires: Rutstein, *Fire Surveyor* 8(2), 1979, as table 3.1 of Sandberg, Lund. https://lup.lub.lu.se/luur/download?func=downloadFile&recordOId=1689301&fileOId=1974425
 - Fuel: CIB W14, 1986, in BRE's BD 2887, table 9. https://assets.publishing.service.gov.uk/media/5c7e3e0540f0b603da952aae/WS_1_DCLG_BD_2887__D23V2__286855_Final_Work_Stream_1_report.pdf
 - Response: Fire Rescue Victoria, October to December 2025. https://www.frv.vic.gov.au/sites/default/files/2026-06/Structure-Fire-Response-Times-Q2-2025-26.pdf
 - Crew times: NIST Technical Note 1661, figures 30 to 33, read on the page. https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1661.pdf
