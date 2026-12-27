@@ -15,9 +15,9 @@ SORTIE="$DIALS $F/lib/sortie.cap"
 hilly() { flight_drawing; HILLY="$DRAWN $F/lib/country.cap $F/lib/sortie.cap"; }
 # What becomes of her when she hits something, by the shared physics engine. A program of its own: the engine has a Land too.
 P=research/keel-physics/lib
-CRASH="$N/lib/science/real.cap $P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/world.cap $P/crumple.cap $F/lib/crash.cap"
+CRASH="$N/lib/science/real.cap $P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/joint.cap $P/world.cap $P/crumple.cap $F/lib/crash.cap"
 
 # What she sounds like, live.
 HEARD="$N/lib/science/real.cap $P/propeller.cap $F/lib/heard.cap"
 # The two in her, from the shared people. A program of its own, for it takes minutes and nearly all of Keel's athletes. What only their pictures need is left out.
-crew_of() { local was=$N; N=research/keel-athletes; . $N/sources.sh; CREW="$(without "likeness matches easel outline tape touch scenes sports three holding plays gait png crowd feeling") $F/programs/crew.cap"; N=$was; }
+crew_of() { local was=$N; N=research/keel-athletes; . $N/sources.sh; CREW="$(blind $(without "likeness matches easel outline tape touch scenes sports three ready holding plays moments girths gait png crowd feeling cloth_moving")) $F/programs/crew.cap"; N=$was; }

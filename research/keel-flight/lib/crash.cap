@@ -23,7 +23,7 @@ const int STIFFEST=1<<44;                         // newton metres for each step
 const int LARGE=65536;                            // newton metres are divided by this to be turned, for the engine's products must stay under 682
 const int SEATS=14;                               // the rest are for what comes later: none is used yet
 export struct Bit { Rigid body;int area;int drag;bool made;int box;int hy;int wide;int full;int wet; }      // wing area it presents to the air from above, m2, and its drag area; how much water it keeps out, m3
-export struct Joint { int a;int b;int ax;int ay;int az;int bx;int by;int bz;int stiff;int damp;int s1;int s2;int s3;int bears;int bends;int gives;int turns;int ox;int oy;int oz;int r1;int r2;int r3;int gave;int bent;bool on;int snap; }
+export struct Weld { int a;int b;int ax;int ay;int az;int bx;int by;int bz;int stiff;int damp;int s1;int s2;int s3;int bears;int bends;int gives;int turns;int ox;int oy;int oz;int r1;int r2;int r3;int gave;int bent;bool on;int snap; }
 // A place on the skin that crushes before the hard part of the body behind it is reached.
 export struct Skin { int part;int x;int y;int z;Crush soft;bool wheel; }
 // A sheet of a light building: half its length and width; whether it is roof; what a patch and a patch of frame bear, newtons, and how far they give, metres; how far each patch is bowed and how much of its give is used up.
@@ -35,7 +35,7 @@ export struct Sheet { int body;Bit bit;int hu;int hv;int roof;int bears;int fram
         for(int s=0;s<n;s+=1){if(of_[s]>=0&&of_[s]!=best){self.used[s]=self.gives;self.ripped+=1;}}}
 }
 export struct Puff { int x;int y;int z;int vx;int vy;int vz;int size;int kind; }         // 0 earth, 1 runway, 2 water, 3 leaves
-export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<Skin> skins;List<Puff> puffs;int puffed;List<int> trees;List<int> high;List<int> root;List<int> sheds;List<int> boxes;World yard;List<Sheet> sheets;List<Joint> ties;int lights;bool wet;bool paved;int air_;int still;int ticks;bool quiet;int bang;int scrape;int torn;int hardest;int out;
+export struct Wreck { World w;Land land;List<Bit> bits;List<Weld> joints;List<Skin> skins;List<Puff> puffs;int puffed;List<int> trees;List<int> high;List<int> root;List<int> sheds;List<int> boxes;World yard;List<Sheet> sheets;List<Weld> ties;int lights;bool wet;bool paved;int air_;int still;int ticks;bool quiet;int bang;int scrape;int torn;int hardest;int out;
     Rigid of(int i){return self.bits[i].body;}
 
     // ---- what stands in the way
@@ -68,8 +68,8 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
         int gx=f.gx(x,z);int gz=f.gz(x,z);int gy=f.foot+y;if(roof==0){int k=f_abs(hu);int lift=f_most(self.land.height(gx+q_to_f(q_mul(e[0],f_to_q(k))),gz+q_to_f(q_mul(e[6],f_to_q(k)))),self.land.height(gx-q_to_f(q_mul(e[0],f_to_q(k))),gz-q_to_f(q_mul(e[6],f_to_q(k)))));gy=f_most(gy,f_least(lift+hv+si(4,100),gy+si(5,10)));}
         b.put(gx,gy,gz);b.held=true;b.crew=1;int k=self.yard.add(b);int size=q_mul(f_to_q(hu),f_to_q(hv))*4/(PATCHES*PATCHES);int bears=q_mul(size,q_int(7000));int frame=q_int(55000);int gives=si(45,100);if(heavy>si(30,1)){bears=q_mul(size,q_int(12000));frame=q_int(30000);if(roof==0){bears=q_mul(size,q_int(32000));frame=q_int(40000);}gives=si(30,100);}int area=q_mul(f_to_q(hu),f_to_q(hv))*4;self.sheets.push(new Sheet{body:k,bit:new Bit{body:b,area:area,drag:area/50,made:true,box:hu,hy:hv,wide:hv,full:0,wet:0},hu:hu,hv:hv,roof:roof,bears:bears,frame:frame,gives:gives,bow:new List<int>(PATCHES*PATCHES,0),used:new List<int>(PATCHES*PATCHES,0),ripped:0});return k;}
     // What holds a sheet bears some ten times its weight, and more at its foot, where the posts are.
-    void stands(Frame_ f,int x,int z){int k=self.yard.bodies.len()-1;Rigid b=self.yard.bodies[k];int w=f_to_q(b.mass)*10;self.ties.push(joint_(self.yard,0,k,f.gx(x,z),b.y()-self.sheets[self.sheets.len()-1].hv,f.gz(x,z),q_max(w*8,q_int(45000)),q_max(w*8,q_int(30000)),qn(25,100),qn(6,10)));}
-    void tie(Frame_ f,int a,int b,int x,int y,int z){int w=f_to_q(f_most(self.yard.bodies[a].mass,self.yard.bodies[b].mass))*10;self.ties.push(joint_(self.yard,a,b,f.gx(x,z),f.foot+y,f.gz(x,z),q_max(w*6,q_int(22000)),q_max(w*7,q_int(9000)),qn(30,100),qn(9,10)));}
+    void stands(Frame_ f,int x,int z){int k=self.yard.bodies.len()-1;Rigid b=self.yard.bodies[k];int w=f_to_q(b.mass)*10;self.ties.push(weld_(self.yard,0,k,f.gx(x,z),b.y()-self.sheets[self.sheets.len()-1].hv,f.gz(x,z),q_max(w*8,q_int(45000)),q_max(w*8,q_int(30000)),qn(25,100),qn(6,10)));}
+    void tie(Frame_ f,int a,int b,int x,int y,int z){int w=f_to_q(f_most(self.yard.bodies[a].mass,self.yard.bodies[b].mass))*10;self.ties.push(weld_(self.yard,a,b,f.gx(x,z),f.foot+y,f.gz(x,z),q_max(w*6,q_int(22000)),q_max(w*7,q_int(9000)),qn(30,100),qn(9,10)));}
 
     // The game sees that she has struck one of its steps after she has. So she is put back to where she only just touches: up out of the ground, and back the way she came out of a wall.
     void go(){
@@ -82,8 +82,8 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
     void shift(int x,int y,int z){for(int i=0;i<PARTS;i+=1){if(self.bits[i].made){Rigid b=self.of(i);b.put(b.x()+x,b.y()+y,b.z()+z);}}}
 
     // ---- joints
-    void join(int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){self.joints.push(joint_(self.w,a,b,x,y,z,bears,bends,gives,turns));}
-    void bear(Joint j,World w){
+    void join(int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){self.joints.push(weld_(self.w,a,b,x,y,z,bears,bends,gives,turns));}
+    void bear(Weld j,World w){
         if(!j.on){return;}Rigid a=w.bodies[j.a];Rigid b=w.bodies[j.b];if(b.held&&(j.a==0||a.held)){return;}
         a.arm(j.ax,j.ay,j.az);int rx=a.h1;int ry=a.h2;int rz=a.h3;b.arm(j.bx,j.by,j.bz);int sx=b.h1;int sy=b.h2;int sz=b.h3;a.arm(j.ox,j.oy,j.oz);
         int dx=b.x()+sx-a.x()-rx-a.h1;int dy=b.y()+sy-a.y()-ry-a.h2;int dz=b.z()+sz-a.z()-rz-a.h3;a.speed_at(rx,ry,rz);int vx=a.h1;int vy=a.h2;int vz=a.h3;b.speed_at(sx,sy,sz);vx=b.h1-vx;vy=b.h2-vy;vz=b.h3-vz;
@@ -105,7 +105,7 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
         if(t>j.bends){int keep=q_to_f(q_div(j.bends,t));int go=F_ONE-keep/less;j.r1+=f_mul(e1,go);j.r2+=f_mul(e2,go);j.r3+=f_mul(e3,go);j.bent=f_to_q(f_length(j.r1,j.r2,j.r3));t1=q_mul(t1,f_to_q(keep));t2=q_mul(t2,f_to_q(keep));t3=q_mul(t3,f_to_q(keep));if(j.bent>j.turns){self.lets_go(j);return;}}
         t1+=q_mul(j.s1,f_to_q(w1))*CRASH_HZ*3/20;t2+=q_mul(j.s2,f_to_q(w2))*CRASH_HZ*3/20;t3+=q_mul(j.s3,f_to_q(w3))*CRASH_HZ*3/20;b.arm(q_to_f(t1)/LARGE,q_to_f(t2)/LARGE,q_to_f(t3)/LARGE);t1=b.h1*LARGE;t2=b.h2*LARGE;t3=b.h3*LARGE;if(j.a!=0&&!a.held){a.twist(t1,t2,t3);}if(!b.held){b.twist(-t1,-t2,-t3);}
     }
-    void lets_go(Joint j){if(!j.on){return;}j.on=false;j.snap=self.ticks;if(j.a!=0){self.torn+=1;self.bang=q_max(self.bang,q_int(60));}}
+    void lets_go(Weld j){if(!j.on){return;}j.on=false;j.snap=self.ticks;if(j.a!=0){self.torn+=1;self.bang=q_max(self.bang,q_int(60));}}
 
     // ---- the ground, the air and the water
     void puff(int x,int y,int z,Rigid b,int size,int kind){Puff p=self.puffs[self.puffed%self.puffs.len()];p.x=x;p.y=y;p.z=z;p.vx=b.vx;p.vy=b.vy;p.vz=b.vz;p.size=size;p.kind=kind;self.puffed+=1;}
@@ -138,14 +138,14 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
     // Sheets wake when something of hers comes near, or when what holds them has begun to go; and then the patches she comes through push back.
     void yard_step(){
         if(self.ticks%4==1){bool any=false;for(int i=0;i<self.sheets.len();i+=1){Sheet q=self.sheets[i];Rigid t=q.bit.body;if(!t.held){continue;}for(int k=0;k<PARTS&&t.held;k+=1){if(self.bits[k].made&&self.beside(q,self.of(k),si(12,10))){t.held=false;any=true;}}}
-            for(int i=0;i<self.ties.len();i+=1){Joint j=self.ties[i];if(j.on&&j.gave<j.gives/4){continue;}if(j.a!=0&&self.yard.bodies[j.a].held){self.yard.bodies[j.a].held=false;any=true;}if(self.yard.bodies[j.b].held){self.yard.bodies[j.b].held=false;any=true;}}if(any){self.yard.load();}}
+            for(int i=0;i<self.ties.len();i+=1){Weld j=self.ties[i];if(j.on&&j.gave<j.gives/4){continue;}if(j.a!=0&&self.yard.bodies[j.a].held){self.yard.bodies[j.a].held=false;any=true;}if(self.yard.bodies[j.b].held){self.yard.bodies[j.b].held=false;any=true;}}if(any){self.yard.load();}}
         for(int i=0;i<self.ties.len();i+=1){self.fixing(self.ties[i]);}
         for(int i=0;i<self.sheets.len();i+=1){Sheet q=self.sheets[i];if(q.bit.body.held){continue;}self.blow_on(q.bit);self.calm(q.bit.body);self.lies(q);for(int k=0;k<PARTS;k+=1){if(self.bits[k].made&&self.beside(q,self.of(k),0)){self.through(q,self.of(k),self.bits[k]);}}}
         self.yard.step();}
-    void fixing(Joint j){bool was=j.on;int torn=self.torn;self.bear(j,self.yard);if(was&&!j.on){self.torn=torn;self.bang=q_max(self.bang,q_int(30));}}
+    void fixing(Weld j){bool was=j.on;int torn=self.torn;self.bear(j,self.yard);if(was&&!j.on){self.torn=torn;self.bang=q_max(self.bang,q_int(30));}}
     bool beside(Sheet q,Rigid b,int more){Rigid t=q.bit.body;int r=b.reach+more;if(f_abs(t.x()-b.x())>q.hu+q.hv+r||f_abs(t.z()-b.z())>q.hu+q.hv+r){return false;}self.yard.own(t,b.x(),b.y(),b.z());return f_abs(t.h1)<q.hu+r&&f_abs(t.h2)<r&&f_abs(t.h3)<q.hv+r;}
     // The more of a sheet is gone, the less its fixings have to hold on to.
-    void weaker(int body){for(int i=0;i<self.ties.len();i+=1){Joint j=self.ties[i];if(j.a==body||j.b==body){j.bears-=j.bears/18;j.bends-=j.bends/18;}}}
+    void weaker(int body){for(int i=0;i<self.ties.len();i+=1){Weld j=self.ties[i];if(j.a==body||j.b==body){j.bears-=j.bears/18;j.bends-=j.bends/18;}}}
     // Corners on the ground: a spring that lets a sheet's weight sink it a centimetre, and drag.
     void lies(Sheet q){Rigid b=q.bit.body;for(int k=0;k<4;k+=1){int u=q.hu;int v=q.hv;if(k%2==1){u=-u;}if(k>1){v=-v;}b.arm(u,0,v);int x=b.h1;int y=b.h2;int z=b.h3;int in_=self.land.height(b.x()+x,b.z()+z)-b.y()-y;if(in_<=0){continue;}
         b.speed_at(x,y,z);int vx=b.h1;int vy=b.h2;int vz=b.h3;int m=b.mass/4;int f=f_least(f_most(f_mul(f_least(in_,F_ONE/2),si(900,1))-vy*40,0),si(400,1));int g=f_least(f_div(f/2,f_most(f_length(vx,0,vz),F_ONE/20)),si(60,1));b.push_at(x,y,z,-f_mul3_(f_mul3_(m,g),vx),f_mul3_(m,f),-f_mul3_(f_mul3_(m,g),vz));}}
@@ -182,7 +182,7 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
                 if(d<si(8,1)&&self.w.inside(b_least(i,j)+1,b_most(i,j)+1,-1)>0){clear_=false;d=f_most(d,si(1,10));int f=b.mass/2*16;b.push(f_mul3_(f,f_div(x,d)),f/4,f_mul3_(f,f_div(z,d)));}}
             if(clear_){k.body.crew=2+top;}}}
     // The part that carries this one, and that one's, as far up as they still hold: the cabin, or whichever came off with it.
-    int top_of(int part){int at_=part;for(int go=0;go<4&&at_!=CABIN;go+=1){int up=-1;for(int i=0;i<self.joints.len();i+=1){Joint j=self.joints[i];if(j.on&&j.b==at_+1&&j.a!=0){up=j.a-1;}}if(up<0){return at_;}at_=up;}return at_;}
+    int top_of(int part){int at_=part;for(int go=0;go<4&&at_!=CABIN;go+=1){int up=-1;for(int i=0;i<self.joints.len();i+=1){Weld j=self.joints[i];if(j.on&&j.b==at_+1&&j.a!=0){up=j.a-1;}}if(up<0){return at_;}at_=up;}return at_;}
     bool held_on(int part){return self.top_of(part)==CABIN;}
     int dent(int i){return self.skins[i].soft.stays();}
 }
@@ -209,11 +209,11 @@ int least_turn(Rigid b){return q_mul(f_to_q(b.mass),f_least(b.k1,f_least(b.k2,b.
 int shared(int a,int b){if(b>=(1<<59)){return a;}return q_div(q_mul(a,b),a+b);}
 
 // Between two of the World's bodies at a place in the world, as they lie now. bears: newtons; bends: newton metres; gives: metres; turns: radians, before it lets go.
-Joint joint_(World w,int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){
+Weld weld_(World w,int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){
     Rigid p=w.bodies[a];Rigid q=w.bodies[b];w.own(p,x,y,z);int ax=p.h1;int ay=p.h2;int az=p.h3;w.own(q,x,y,z);int bx=q.h1;int by_=q.h2;int bz=q.h3;
     int m=f_to_q(q.mass);if(a!=0){m=q_div(q_mul(f_to_q(p.mass),m),f_to_q(p.mass+q.mass));}int hz=CRASH_HZ;int m0=1<<60;int lever=lever_(q,bx,by_,bz);if(a!=0){m0=least_turn(p);lever=q_max(lever,lever_(p,ax,ay,az));}
     // As stiff as the step allows: a push on a long arm moves its end more easily than the body's whole mass would let it, and too stiff a spring would shake itself to pieces.
-    return new Joint{a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by:by_,bz:bz,stiff:q_div(q_mul(m,qn(30,100)),lever)*hz*hz,damp:q_div(q_mul(m,qn(25,100)),lever)*hz,s1:shared(turn_of(q,q.k1),m0),s2:shared(turn_of(q,q.k2),m0),s3:shared(turn_of(q,q.k3),m0),bears:bears,bends:bends,gives:gives,turns:turns,ox:0,oy:0,oz:0,r1:0,r2:0,r3:0,gave:0,bent:0,on:true,snap:-1};}
+    return new Weld{a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by:by_,bz:bz,stiff:q_div(q_mul(m,qn(30,100)),lever)*hz*hz,damp:q_div(q_mul(m,qn(25,100)),lever)*hz,s1:shared(turn_of(q,q.k1),m0),s2:shared(turn_of(q,q.k2),m0),s3:shared(turn_of(q,q.k3),m0),bears:bears,bends:bends,gives:gives,turns:turns,ox:0,oy:0,oz:0,r1:0,r2:0,r3:0,gave:0,bent:0,on:true,snap:-1};}
 
 // Which part a place on her belongs to; mm from her nose, as the shapes are kept. The page asks this once for each triangle.
 export int part_of_her(int x,int y,int z,bool lid){
@@ -239,7 +239,7 @@ void patch(Wreck w,int part_,int x,int y,int z,int deep,int first,int last,bool 
 export Wreck wreck(List<int> s,List<int> high,int n,int cell,bool wheels,bool wet,bool paved){
     World w=world(CRASH_HZ);w.passes=6;int half=si(cell,1)*(n-1)/2;Land l=new Land{x0:-half,z0:-half,cell:si(cell,1),nx:n,nz:n,high:high,friction:si(65,100)};if(paved){l.friction=si(36,100);}
     List<Puff> puffs=new List<Puff>();for(int i=0;i<64;i+=1){puffs.push(new Puff{x:0,y:0,z:0,vx:0,vy:0,vz:0,size:0,kind:0});}
-    Wreck k=new Wreck{w:w,land:l,bits:new List<Bit>(),joints:new List<Joint>(),skins:new List<Skin>(),puffs:puffs,puffed:0,trees:new List<int>(),high:new List<int>(),root:new List<int>(),sheds:new List<int>(),boxes:new List<int>(),yard:world(CRASH_HZ),sheets:new List<Sheet>(),ties:new List<Joint>(),lights:0,wet:wet,paved:paved,air_:0,still:0,ticks:0,quiet:false,bang:0,scrape:0,torn:0,hardest:0,out:0};if(!wet){w.land(l);}
+    Wreck k=new Wreck{w:w,land:l,bits:new List<Bit>(),joints:new List<Weld>(),skins:new List<Skin>(),puffs:puffs,puffed:0,trees:new List<int>(),high:new List<int>(),root:new List<int>(),sheds:new List<int>(),boxes:new List<int>(),yard:world(CRASH_HZ),sheets:new List<Sheet>(),ties:new List<Weld>(),lights:0,wet:wet,paved:paved,air_:0,still:0,ticks:0,quiet:false,bang:0,scrape:0,torn:0,hardest:0,out:0};if(!wet){w.land(l);}
     part(k,s,4480,1530,0,1430,430,470,1235,300,8,true);part(k,s,1980,1480,0,980,380,330,620,0,8,true);part(k,s,7430,1960,0,1440,330,280,240,100,6,true);part(k,s,10050,2560,0,800,860,45,60,0,3,true);
     for(int q=1;q>=-1;q-=2){part(k,s,10080,2050,q*1040,400,40,760,30,125,2,true);}for(int q=1;q>=-1;q-=2){part(k,s,4950,1240,q*1540,720,80,900,230,320,3,true);}for(int q=1;q>=-1;q-=2){part(k,s,5000,1330,q*3490,580,60,1020,120,300,3,true);}
     for(int q=1;q>=-1;q-=2){part(k,s,4700,640,q*1270,130,420,90,45,0,6,wheels);}part(k,s,2130,590,0,110,380,90,35,0,5,wheels);part(k,s,4620,2440,0,1500,170,300,60,60,3,true);for(int i=SEATS;i<PARTS;i+=1){part(k,s,4350,1450,0,100,100,100,10,0,0,false);}

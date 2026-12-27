@@ -1,0 +1,92 @@
+// Keel game: tape. What every player asked, tick by tick, and a mark of how the game stood every ten seconds. The frame keeps it; a game never needs to.
+//
+// Everything is whole numbers and a game sees nothing of the outside but its KeelHands, so a start and what was asked are the whole of a game played.
+// A tape is given its full length when the game begins, because nothing may be made in the middle of a tick. When it is full, it keeps what it has: a true tape
+// of the beginning.
+const int GF_PRESSES = 200000;
+const int GF_MARKS = 1440;             // four hours of them
+const int GF_MOST_TICKS = 3456000;     // four hours at 240 a second
+const int GF_MUCH = 4096;              // one press in one number: the ticks since the last, then which action of whom, then how much
+const int GF_WHICH = 128;
+
+export opaque struct KeelTape {
+    List<int> press;
+    int presses;
+    int last;                  // the tick of the last press
+    List<int> marks;
+    int marked;
+    int ticks;                 // how much of the game it holds
+    bool full;
+    int end;                   // the mark at its end, once it has one
+}
+export KeelTape gf_tape() {
+    return new KeelTape{press: new List<int>(GF_PRESSES, 0), presses: 0, last: 0,
+        marks: new List<int>(GF_MARKS, 0), marked: 0, ticks: 0, full: false, end: 0};
+}
+// Everything after so many ticks is forgotten, to go on from there.
+export void gf_cut(KeelTape t, int presses, int last, int ticks, int marks) {
+    t.presses = presses;
+    t.last = last;
+    t.ticks = ticks;
+    t.marked = marks;
+    t.full = false;
+}
+export void gf_note(KeelTape t, int tick, int which, int much) {
+    if (t.full || t.presses >= GF_PRESSES) {
+        t.full = true;
+        return;
+    }
+    t.press[t.presses] = ((tick - t.last) * GF_WHICH + which) * GF_MUCH + much + 1000;
+    t.presses += 1;
+    t.last = tick;
+}
+export int gf_presses(KeelTape t) { return t.presses; }
+export int gf_gap(KeelTape t, int i) { return t.press[i] / GF_MUCH / GF_WHICH; }
+export int gf_which(KeelTape t, int i) { return t.press[i] / GF_MUCH % GF_WHICH; }
+export int gf_much(KeelTape t, int i) { return t.press[i] % GF_MUCH - 1000; }
+export bool gf_full(KeelTape t) { return t.full; }
+export int gf_length(KeelTape t) { return t.ticks; }
+export int gf_end(KeelTape t) { return t.end; }
+export void gf_ends(KeelTape t, int mark) { t.end = mark; }
+// The same, and nothing more will be put on it.
+export void gf_ends_here(KeelTape t, int mark) {
+    t.end = mark;
+    t.full = true;
+}
+export int gf_last(KeelTape t) { return t.last; }
+export int gf_marks(KeelTape t) { return t.marked; }
+export int gf_mark_at(KeelTape t, int i) { return t.marks[i]; }
+export void gf_put_mark(KeelTape t, int mark) {
+    if (t.marked < GF_MARKS) {
+        t.marks[t.marked] = mark;
+        t.marked += 1;
+    }
+    if (t.marked == GF_MARKS) { t.full = true; }
+}
+export void gf_ticked(KeelTape t) {
+    t.ticks += 1;
+    if (t.ticks >= GF_MOST_TICKS) { t.full = true; }
+}
+
+// Written and read by one function, as a game's own things are. every: ticks from one mark to the next.
+export void gf_keep_tape(KeelTape t, KeelSave save, int players, int every) {
+    save.part("tape");
+    t.ticks = save.number(t.ticks, 0, GF_MOST_TICKS);
+    t.end = save.number(t.end, 0, 0xFFFFFFFFFFFF);
+    t.presses = save.number(t.presses, 0, GF_PRESSES);
+    int tick = 0;
+    for (int i = 0; i < t.presses && save.good(); i += 1) {
+        t.press[i] = save.number(t.press[i], 0, (GF_MOST_TICKS + 1) * GF_WHICH * GF_MUCH);
+        tick += gf_gap(t, i);
+        // Nobody presses after the end, for somebody who is not playing, or further than all the way.
+        save.must(tick < t.ticks && gf_which(t, i) < players * KEEL_ACTIONS && gf_much(t, i) <= 1000);
+    }
+    t.last = tick;
+    t.marked = save.number(t.marked, 0, GF_MARKS);
+    save.must(t.marked == gf_least(t.ticks / every, GF_MARKS));
+    for (int i = 0; i < t.marked && save.good(); i += 1) { t.marks[i] = save.number(t.marks[i], 0, 0xFFFFFFFFFFFF); }
+}
+export int gf_least(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}

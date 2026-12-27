@@ -17,30 +17,53 @@
 //   smallest body                     5 mm in radius
 //   heaviest over lightest            no limit against the ground; across a pin the heavier body's share keeps eight figures
 //   arm of a pin                      its square under 2,000 times the body's squared radius of gyration
-export const int F_BITS=26;
-export const int F_ONE=67108864;
-export const int F_HALF=33554432;
-export const int FINE_PER_F=64;                   // places are kept in 1/2^32 m: sixty-four to one of the engine's numbers
-export const int FASTEST=34359738368;             // 512 in the engine's numbers: metres a second, or radians a second
+export const int F_BITS = 26;
+export const int F_ONE = 67108864;
+export const int F_HALF = 33554432;
+export const int FINE_PER_F = 64;                     // places are kept in 1/2^32 m: sixty-four to one of the engine's numbers
+export const int F_FASTEST = 34359738368;             // 512 in the engine's numbers: metres a second, or radians a second
 
 // Division to the nearest whole number, halves away from nought. n must be above nought.
-export int f_over(int a,int n){if(a<0){return -((n/2-a)/n);}return (a+n/2)/n;}
-export int si(int top,int bottom){return f_over(top*F_ONE,bottom);}
+export int f_over(int a, int n) { if (a < 0) { return -((n / 2 - a) / n); } return (a + n / 2) / n; }
+export int si(int top, int bottom) { return f_over(top * F_ONE, bottom); }
 // To the nearest; halves go up. |a b| < 2,047 as real numbers.
-export int f_mul(int a,int b){return (a*b+F_HALF)>>F_BITS;}
+export int f_mul(int a, int b) { return (a * b + F_HALF) >> F_BITS; }
 // |a| < 2,047 as a real number; the answer is as large as it is.
-export int f_div(int a,int b){if(b<0){return -f_over(a*F_ONE,-b);}return f_over(a*F_ONE,b);}
-export int f_abs(int a){if(a<0){return -a;}return a;}
-export int f_most(int a,int b){if(a>b){return a;}return b;}
-export int f_least(int a,int b){if(a<b){return a;}return b;}
+export int f_div(int a, int b) { if (b < 0) { return -f_over(a * F_ONE, -b); } return f_over(a * F_ONE, b); }
+export int f_abs(int a) { if (a < 0) { return -a; } return a; }
+export int f_most(int a, int b) { if (a > b) { return a; } return b; }
+export int f_least(int a, int b) { if (a < b) { return a; } return b; }
 // Whole square root of any number from nought to 2^62.
-export int f_root(int n){if(n<=0){return 0;}int rest=n;int r=0;int bit=1<<60;for(int i=0;i<31;i+=1){if(bit<=n){if(rest>=r+bit){rest-=r+bit;r=r/2+bit;}else{r=r/2;}}bit=bit/4;}return r;}
+export int f_root(int n) {
+    if (n <= 0) { return 0; }
+    int rest = n;
+    int r = 0;
+    int bit = 1 << 60;
+    for (int i = 0; i < 31; i += 1) {
+        if (bit <= n) {
+            if (rest >= r + bit) {
+                rest -= r + bit;
+                r = r / 2 + bit;
+            } else { r = r / 2; }
+        }
+        bit = bit / 4;
+    }
+    return r;
+}
 // Length of a vector whose parts are each under 2^60: cut down first until the squares fit.
-export int f_length(int x,int y,int z){int m=f_most(f_abs(x),f_most(f_abs(y),f_abs(z)));int k=0;while((m>>k)>1000000000){k+=1;}int a=x>>k;int b=y>>k;int c=z>>k;return f_root(a*a+b*b+c*c)<<k;}
+export int f_length(int x, int y, int z) {
+    int m = f_most(f_abs(x), f_most(f_abs(y), f_abs(z)));
+    int k = 0;
+    while ((m >> k) > 1000000000) { k += 1; }
+    int a = x >> k;
+    int b = y >> k;
+    int c = z >> k;
+    return f_root(a * a + b * b + c * c) << k;
+}
 // To thousandths (n=1,000), millionths and so on, for printing. |a| n < 2^36.
-export int f_to(int a,int n){if(a<0){return -((-a*n+F_HALF)>>F_BITS);}return (a*n+F_HALF)>>F_BITS;}
+export int f_to(int a, int n) { if (a < 0) { return -((-a * n + F_HALF) >> F_BITS); } return (a * n + F_HALF) >> F_BITS; }
 // Between the engine's numbers and science/real's, which count 1/2^28 and hold a wider range at a higher price.
-export int f_to_q(int a){return a*4;}
-export int q_to_f(int a){return (a+2)>>2;}
+export int f_to_q(int a) { return a * 4; }
+export int q_to_f(int a) { return (a + 2) >> 2; }
 // a x + b y + c z, rounded once. Each product under 682 as a real number.
-export int f_dot(int a,int b,int c,int x,int y,int z){return (a*x+b*y+c*z+F_HALF)>>F_BITS;}
+export int f_dot(int a, int b, int c, int x, int y, int z) { return (a * x + b * y + c * z + F_HALF) >> F_BITS; }

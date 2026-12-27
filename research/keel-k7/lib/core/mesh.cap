@@ -334,14 +334,14 @@ export Mesh? compile_mesh(Soup s){
 // Tiles: a part is halved across its longest side until each piece is small enough, so that what is out of sight can be left out and what is
 // far can be drawn plainer, piece by piece. The cut goes by the middles of triangles, which keep their order inside a tile. 16-bit indices
 // allow 65,535 vertices, so no tile may pass 20,000 triangles. A thing that bends is not cut by place, only by number.
-export const int TILE=9000;
+export const int PART_CORNERS=9000;
 export List<List<int>> tiles(Soup s,bool bends){
     List<List<int>> out=new List<List<int>>();int n=s.t.len()/18;
     if(bends){List<int> run=new List<int>();for(int i=0;i<n;i+=1){run.push(i);if(run.len()==20000){out.push(run);run=new List<int>();}}if(run.len()>0){out.push(run);}return out;}
     List<List<int>> left=new List<List<int>>();List<int> all=new List<int>();for(int i=0;i<n;i+=1){all.push(i);}left.push(all);
     while(left.len()>0){
         List<int> t=new List<int>();if(let last=left.pop()){t=last;}
-        if(t.len()<=TILE){if(t.len()>0){out.push(t);}continue;}
+        if(t.len()<=PART_CORNERS){if(t.len()>0){out.push(t);}continue;}
         List<int> lo=new List<int>(3,MAX_POS*3);List<int> hi=new List<int>(3,-MAX_POS*3);
         for(int j=0;j<t.len();j+=1){for(int c=0;c<3;c+=1){int v=mid3(s,t[j],c);lo[c]=m_min(lo[c],v);hi[c]=m_max(hi[c],v);}}
         int by=0;for(int c=1;c<3;c+=1){if(hi[c]-lo[c]>hi[by]-lo[by]){by=c;}}

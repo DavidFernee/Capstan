@@ -4,7 +4,7 @@
 //
 // Places are given on the pattern horse and carried to this one by its breed, age and size. They are drawn from general knowledge
 // of equine anatomy and by eye, and have not been checked by a vet or against a dissection.
-export const int HIDE=45;export const int HORN=46;export const int EYEBALL=47;export const int MANE=48;
+export const int COAT_HAIR=45;export const int HORN=46;export const int EYEBALL=47;export const int MANE=48;
 const int T_TRUNK=1;const int T_UNDER=2;const int T_UPPER=3;const int T_FOREARM=4;const int T_CANNON=5;const int T_FOOT=6;const int T_HEAD=7;const int T_EAR=8;const int T_NECK=9;const int T_GASKIN=10;const int T_LID=11;export const int HEAD_TAG=7;
 // A half width of a muscle as it swells: k thousandths wider when it pulls its hardest.
 int swelled(int w,int pull,int k){return w+w*pull/1000*k/1000;}
@@ -177,8 +177,8 @@ void coloured(Scene s,Skin k,Horse h,Bones b,int from,int combed){Drawn dn=drawn
             int show=m_clamp(700-m_abs(q.y-1240)*2,0,1000)*m_clamp(dice(h.nature.seed,61)-300,60,500)/1000;int d=spot_(q.x,q.y+q.z/3,34,h.nature.seed);rgb=mixed(rgb,c.under,m_clamp(620-d,0,620)*show/1000*8/10);rgb=mixed(rgb,mixed(c.points,rgb,300),m_clamp(d-780,0,400)*show/1000*7/10);}
         // The dust of the country, thickest low down.
         int soil=m_clamp((560-y)*6/10,0,330)+m_clamp((belly+180-y)*4/10,0,110);if(t!=T_HEAD&&t!=T_LID&&t!=T_EAR){rgb=mixed(rgb,0x8A7050,soil*(200+drift(x*3+z,y+z*2,44))/1000);}
-        int n=drift(x*2+z,y*2+z*2,60)-500;rgb=mixed(rgb,0,40-n/14);s.col[v]=tint(HIDE,rgb);
-        if(t==T_TRUNK&&x>dock_a.x-70){int ex=dock_b.x-dock_a.x;int ey=dock_b.y-dock_a.y;int e=m_clamp(((x-dock_a.x)*ex+(y-dock_a.y)*ey)*1000/m_max(ex*ex+ey*ey,1),0,1000);int gx=x-dock_a.x-ex*e/1000;int gy=y-dock_a.y-ey*e/1000;int away=m_isqrt(gx*gx+gy*gy+z*z)*1000/h.trunk;if(away<52){s.col[v]=tint(HIDE,mixed(rgb,c.hair,(52-away)*60));}}
+        int n=drift(x*2+z,y*2+z*2,60)-500;rgb=mixed(rgb,0,40-n/14);s.col[v]=tint(COAT_HAIR,rgb);
+        if(t==T_TRUNK&&x>dock_a.x-70){int ex=dock_b.x-dock_a.x;int ey=dock_b.y-dock_a.y;int e=m_clamp(((x-dock_a.x)*ex+(y-dock_a.y)*ey)*1000/m_max(ex*ex+ey*ey,1),0,1000);int gx=x-dock_a.x-ex*e/1000;int gy=y-dock_a.y-ey*e/1000;int away=m_isqrt(gx*gx+gy*gy+z*z)*1000/h.trunk;if(away<52){s.col[v]=tint(COAT_HAIR,mixed(rgb,c.hair,(52-away)*60));}}
         // Which way the coat lies here, and where this is on the horse at rest.
         P3 w=h.on_pattern(b.untipped(p3(x,y,z)));P3 rest=w;if(t==T_TRUNK||t==T_UNDER||t==T_UPPER){rest=dn.rest(w);}int kind=WITH_SKIN;P3 flow=p3(13000,-8500,0);int an=b.neck;
         if(t==T_TRUNK||t==T_UNDER){int up=m_clamp((y-belly)*1000/m_max(620*h.trunk/1000,1),0,1000);flow=p3(13500,-9500+up*75/10,0);if(x>b.rump(420,1300,0).x){flow=p3(9000,-13500+up*4,0);}int fore=m_clamp((-300-w.x)*1000/220,0,1000);if(fore>0){flow=p3(flow.x+(9500-flow.x)*fore/1000,flow.y+(-13300-flow.y)*fore/1000,0);}}
@@ -287,7 +287,7 @@ void settle_(Scene s,Horse h,Bones b){
     if(drop!=0){for(int i=0;i<s.pos.len();i+=3){int x=s.pos[i];int y=s.pos[i+1];if(x<loin||y<760*h.leg/1000){continue;}int f=m_min((x-loin)*1000/m_max(hip-loin,1),1000)*m_clamp((y-760*h.leg/1000)*1000/m_max(420*t/1000,1),0,1000)/1000;s.pos[i+1]=y-s.pos[i+2]*drop*f/1000*13/100*b.how.eased/1000;}}
     if(b.how.turn==0&&b.how.tilt==0){return;}Bend q=bend(b);int low=q.a.y-160*t/1000;
     for(int i=0;i<s.pos.len();i+=3){P3 p=p3(s.pos[i],s.pos[i+1],s.pos[i+2]);if(p.y<low||q.share(p)<=0){continue;}P3 n=q.way(p,p3(s.nor[i],s.nor[i+1],s.nor[i+2]));P3 o=q.place(p);s.pos[i]=o.x;s.pos[i+1]=o.y;s.pos[i+2]=o.z;s.nor[i]=n.x;s.nor[i+1]=n.y;s.nor[i+2]=n.z;
-        int mat=(s.col[i/3]>>24)&255;if(mat==HIDE||mat==MANE){s.tex[i/3]=lie_turned(s.tex[i/3],q,p);}}
+        int mat=(s.col[i/3]>>24)&255;if(mat==COAT_HAIR||mat==MANE){s.tex[i/3]=lie_turned(s.tex[i/3],q,p);}}
 }
 int lie_turned(int w,Bend q,P3 p){P3 f=q.way(p,way_(w));return ((w>>20)<<20)|(lie(0,p3(0,0,0),f)&1048575);}
 // A place fixed to a bone running from a to d, when the bone has gone to run from e to g.

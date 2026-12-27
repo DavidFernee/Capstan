@@ -18,6 +18,7 @@ typedef struct CapEntry { CapStr *k; CapVal v; } CapEntry;
 typedef struct CapMap { int64_t len, cap; CapEntry *e; } CapMap;
 typedef struct CapMapProbe { int64_t pos; } CapMapProbe;
 typedef struct CapHost CapHost;
+#define CAP_PROGRAM_ENTRY /* on a computer, refuses to run without the protections of a program started there; a page is kept in by the browser */
 static int32_t cap_stopped_at; /* where, for the page to say */
 static _Noreturn void cap_stop(int64_t l) { cap_stopped_at = (int32_t)l; __builtin_trap(); }
 static _Noreturn void cap_unreachable(int64_t l) { cap_stop(l); }

@@ -1,4 +1,4 @@
-// Arches of brick or stone: the load that brings one down, and the thinnest that stands. Metres, MPa, kg/m3; loads newtons for each metre of the arch's breadth, from its face to its back. Any argument from 0 to 1,000,000 is safe; a span under a tenth of a millimetre counts as none.
+// Arches of brick or stone: the load that brings one down, and the thinnest_vault that stands. Metres, MPa, kg/m3; loads newtons for each metre of the arch's breadth, from its face to its back. Any argument from 0 to 1,000,000 is safe; a span under a tenth of a millimetre counts as none.
 // FOR SETTING UP, NOT FOR A STEP: one answer weighs some 60,000 ways of falling. Nothing is allocated after new_arch.
 // Needs real.cap and load.cap.
 //
@@ -72,8 +72,8 @@ export struct Arch { int span;int rise;int thick;                               
 List<int> blanks_(){List<int> l=new List<int>();for(int i=0;i<=JOINTS;i+=1){l.push(0);}return l;}
 // An arch with nothing on it, to be loaded at its crown. Set the rest by name.
 export Arch new_arch(int span,int rise,int thick,int density,int crush){return new Arch{span:span,rise:rise,thick:thick,density:density,crush:crush,fill:0,fill_density:0,pushes:0,over:0,at:span/2,broad:0,spread:Q_ONE/2,sn:blanks_(),cs:blanks_(),w:blanks_(),m:blanks_(),lw:blanks_(),lm:blanks_(),hf:blanks_(),hm:blanks_(),on:blanks_(),radius:0,unit:0,inner:0,outer:0,least:0,h0:0,h1:0,h2:0,h3:0,face:0,falls:false};}
-// The thinnest it can be and stand with nothing but what is always on it, m. By halving, 14 times: slow. 0 if none will do up to a fifth of its span.
-export int thinnest(Arch a){int was=a.thick;int at=a.at;a.at=a.span/2;int lo=0;int hi=a.span/5;a.thick=hi;if(a.bears()<=0){a.thick=was;a.at=at;return 0;}for(int i=0;i<14;i+=1){int x=(lo+hi)/2;a.thick=x;if(a.bears()>0){hi=x;}else{lo=x;}}a.thick=was;a.at=at;return hi;}
+// The thinnest_vault it can be and stand with nothing but what is always on it, m. By halving, 14 times: slow. 0 if none will do up to a fifth of its span.
+export int thinnest_vault(Arch a){int was=a.thick;int at=a.at;a.at=a.span/2;int lo=0;int hi=a.span/5;a.thick=hi;if(a.bears()<=0){a.thick=was;a.at=at;return 0;}for(int i=0;i<14;i+=1){int x=(lo+hi)/2;a.thick=x;if(a.bears()>0){hi=x;}else{lo=x;}}a.thick=was;a.at=at;return hi;}
 // How hard earth pushes back at an arch that swings into it, over the weight of what lies above, from its angle of friction in degrees, 0 to 60 (sand 30 to 45, packed broken stone up to 60): A THIRD of the full push that Rankine's rule gives. In a test at Bolton
 // with fill of 60 degrees the full push would be 13.9 and 4.5 was what fitted (http://www.ring.shef.ac.uk/technical.html, its table seen in a search extract). ASSUMED to be a third for other earth: in a model with sand of 43.8 degrees it was nearer two thirds.
 export int earth_pushes(int friction){int s=quick_sine(radians_(q_clamp(friction,0,q_int(60))));return q_div(Q_ONE+s,Q_ONE-s)/3;}

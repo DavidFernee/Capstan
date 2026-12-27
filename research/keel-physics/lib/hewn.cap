@@ -1,0 +1,13 @@
+// Keel physics: hewn. A ship built of any timber in research/keel-materials, so that what happens to her follows from what she is made of.
+//
+//   if(let t=timber_of(white_oak_stuff(),WET)){ built_of(s,t,t); }        above and below the wale; none if the library lacks a figure for it
+//
+// The library is the one place for strengths. timber.cap's own jarrah() is the library's figures for jarrah, wet, to the last bit; programs/hewn_checks.cap sees that it stays so.
+export Timber? timber_of(Stuff m,int state){
+    if(let bends=m.known(state,BENDING)){if(let e=m.known(state,STIFFNESS)){if(let j=m.known(state,JANKA)){if(let c=m.known(state,CRUSH_ACROSS)){return new Timber{name:m.name(),rupture:bends,elastic:e,janka:j,crush:c};}}}}
+    return none;}
+// Which figures a material still needs before a ship can be built of it.
+export string still_wants(Stuff m,int state){string s="";if(m.figure(state,BENDING).missing()){s+=" bending";}if(m.figure(state,STIFFNESS).missing()){s+=" stiffness";}if(m.figure(state,JANKA).missing()){s+=" Janka hardness";}if(m.figure(state,CRUSH_ACROSS).missing()){s+=" crushing-across-the-grain";}return s;}
+// Before alike(), if that is wanted: her fastenings are worked out again. siding.cap still takes the weight of the wood round a nail from its name, 560 kg/m3 for Huon
+// pine and 820 for anything else, so how firmly nails hold is not yet the timber's own.
+export void built_of(Siding s,Timber above,Timber below){s.above=above;s.below=below;s.fastened(s.each,s.parts_at);}
