@@ -1,6 +1,6 @@
-// Whether string players do what a sheet says.     strung_checks SCORE.xml theme|opening|plucked|repeats
+// Whether string players do what a sheet says.     strung_checks SCORE.xml theme|opening|plucked|repeats|prelude|bourree
 //
-// theme, opening: scores/haydn-op76-3-theme.xml and scores/haydn-op76-1-opening.xml, all four parts as they are to be said; plucked: scores/plucked.xml, which is practised and played as well; repeats: scores/repeats.xml, two parts with first and second endings.
+// theme, opening: scores/haydn-op76-3-theme.xml and scores/haydn-op76-1-opening.xml, all four parts as they are to be said; plucked: scores/plucked.xml, which is practised and played as well; repeats: scores/repeats.xml, two parts with first and second endings; prelude, bourree: scores/bach-bwv1007-prelude.xml and scores/bach-bwv1009-bourree.xml, a cello alone.
 bool says_(bool good,string what){if(good){println($"PASS: {what}");}else{println($"FAIL: {what}");}return good;}
 // A player can play one note at a time, each after the last, and none of no length.
 bool in_line(Phrasing p){for(int i=0;i<p.l.len();i+=1){if(p.l[i].long_<=0||(i>0&&p.l[i].at_<p.l[i-1].at_+p.l[i-1].long_-1)){return false;}}return p.l.len()>0;}
@@ -11,6 +11,9 @@ int main(){List<Tainted> a=args(2,4096,8192);if(a.len()<2){return 2;}Tainted? fi
                 if(!says_(in_line(p)&&p.l.len()==many[part]&&off==0,$"part {part+1}: {p.l.len()} of {many[part]} notes, one after another, {off} out of a hand's reach")){good=false;}}
             if(a[1]=="opening"){string who="";for(int b=3;b<16;b+=4){who=who+$"{tune_in(s,b)+1} ";}if(!says_(who=="4 3 2 1 ",$"the tune goes round from the cello up: {who}")){good=false;}}
             return m_max(0,1-truth_(good));}
+        if(a[1]=="prelude"||a[1]=="bourree"){Score o=played_out(s);int many=656;int still=50;if(a[1]=="bourree"){many=382;still=2;}Phrasing p=read_strung(o,0,0,0,0,0,0);Bowed4_ w=bowed_one(2);Air_ air=laid_on(w.n,p);int off=0;for(int i=0;i<air.l.len();i+=1){int up=air.l[i].midi-w.n.opens[air.l[i].string_];if(up<0||up>12||(up==0)!=(air.l[i].finger==0)){off+=1;}}
+            Fiddler f=fiddler_on(w.n,air,1000,new List<int>(air.l.len(),0));int held=0;for(int i=0;i<air.l.len();i+=1){int j=f.holds[i];if(j>=0){held+=1;for(int k=i+1;k<j;k+=1){Bowed_ q=air.l[k];if(q.finger==air.l[i].finger||(q.string_==air.l[i].string_&&q.midi<air.l[i].midi)){off+=1;}}}}
+            if(!says_(in_line(p)&&p.l.len()==many&&off==0,$"{p.l.len()} of {many} notes, chords broken and repeats played, {off} out of a hand's reach or under a finger that lies still")){good=false;}if(!says_(held>=still,$"a finger lies still for {held} notes until it is wanted again")){good=false;}return m_max(0,1-truth_(good));}
         if(a[1]=="repeats"){Score o=played_out(s);string went="";for(int q=0;q<2;q+=1){List<Written> l=o.of(q,0);for(int i=0;i<l.len();i+=1){went=went+$"{l[i].midi} ";}}
             if(!says_(went=="60 62 60 64 65 67 67 48 50 48 52 53 55 55 ",$"both parts go back, and take the second ending: {went}")){good=false;}string loud="";for(int i=0;i<o.bars.len();i+=1){loud=loud+$"{o.said_at(1,SAYS_LOUD,o.bars[i].at_,0)} ";}
             if(!says_(loud=="350 730 350 730 730 730 730 ",$"the second part's own loudness, taken up again at the repeat: {loud}")){good=false;}return m_max(0,1-truth_(good));}

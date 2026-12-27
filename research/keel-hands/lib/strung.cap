@@ -31,20 +31,20 @@ void leads_in(List<Lead_> l,Score s,int part,int from,int until){int last=-1;for
 // Who has the tune in a bar, when it goes round from one to another: whoever has the most to say there, the higher player where two say as much.
 export int tune_in(Score s,int bar_){int from=s.bars[bar_].at_;int to=from+s.bars[bar_].long_;int who=0;int most=-1;for(int p=0;p<s.parts.len();p+=1){int many=0;int last=-1;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==p&&o.at_>=from&&o.at_<to&&o.at_!=last){last=o.at_;many+=1;}}if(many>most){most=many;who=p;}}return who;}
 export Air_ laid_on(Necked_ n,Phrasing p){List<Bowed_> l=new List<Bowed_>();int most=n.frames.len();
-    for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&i>0&&l[i-1].string_==s-1);if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
+    for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&o.long_>=QUICK_OPEN&&i>0&&l[i-1].string_==s-1);if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
         int up=o.midi-n.opens[s];int f=0;if(up>0){f=n.frames[m_min(up,most)-1];}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:f});}marks_fingers(n,l);return new Air_{l:l,ends:p.ends,name:READ_};}
 // FINGERS. As a player marks a part before playing it: of all the ways to finger it, the one in which the hand has least to move, the little finger is spared, and no finger has to jump from one note to another.
 void marks_fingers(Necked_ n,List<Bowed_> l){List<int> which=new List<int>();for(int i=0;i<l.len();i+=1){if(l[i].finger>0){which.push(i);}}int m=which.len();if(m==0){return;}List<int> from=new List<int>(m*4,0);List<int> cost=new List<int>(4,0);
     for(int k=0;k<m;k+=1){Bowed_ o=l[which[k]];int up=o.midi-n.opens[o.string_];List<int> now=new List<int>();
-        for(int f=1;f<5;f+=1){int at_=stands_at(n,f,up);int own=m_max(m_abs(at_)-easy_far(n),0)*3;if(f==4){own+=SPARES_FOURTH;}int least=1<<40;
-            for(int g=1;g<5;g+=1){int c=cost[g-1];if(k>0){Bowed_ q=l[which[k-1]];c+=m_abs(at_-stands_at(n,g,q.midi-n.opens[q.string_]));if(f==g&&(q.midi!=o.midi||q.string_!=o.string_)){c+=JUMPS;}if(f!=g&&q.midi==o.midi){c+=JUMPS*2;}}if(c<least){least=c;from[k*4+f-1]=g;}}
+        for(int f=1;f<5;f+=1){int at_=stands_at(n,f,up,o.string_);int own=m_max(m_abs(at_)-easy_far(n),0)*3;if(f==4){own+=SPARES_FOURTH;}int least=1<<40;
+            for(int g=1;g<5;g+=1){int c=cost[g-1];if(k>0){Bowed_ q=l[which[k-1]];c+=m_abs(at_-stands_at(n,g,q.midi-n.opens[q.string_],q.string_));if(f==g&&(q.midi!=o.midi||q.string_!=o.string_)){c+=JUMPS;}if(f!=g&&q.midi==o.midi){c+=JUMPS*2;}}if(c<least){least=c;from[k*4+f-1]=g;}}
             now.push(least+own);}
         cost=now;}
     int f=1;for(int g=2;g<5;g+=1){if(cost[g-1]<cost[f-1]){f=g;}}for(int k=m-1;k>=0;k-=1){l[which[k]].finger=f;f=from[k*4+f-1];}}
 // The arm that holds a cello's neck hangs free and goes up and down it at no cost; a violin's holds the instrument up as well.
 int easy_far(Necked_ n){if(n.whole<4000){return EASY_FAR;}return EASY_FAR_LOW;}
 const int EASY_FAR_LOW=600;const int EASY_FAR=250;const int SPARES_FOURTH=50;const int JUMPS=220;          // tenths of a millimetre, and what a player would go that far to avoid
-const int HELD_OPEN=380;          // ms
+const int HELD_OPEN=380;const int QUICK_OPEN=250;          // ms: from how long a note is not left on an open string, and from how long where it would break a slur's line
 // The player, after going over every note by itself until it is right, or `tries` times.
 export Violinist quartet_player(Bowed4_ w,Air_ air,Phrasing p,int tries){Ear_ e=new Ear_{by:tuned(w.n,air,1000,2),wide:new List<int>(),side:new List<int>(air.l.len(),0),lands:new List<int>(air.l.len(),0),when_:new List<int>(air.l.len(),0),lets:new List<int>(air.l.len(),0)};
     for(int i=0;i<air.l.len();i+=1){e.wide.push(p.l[i].warm);}if(tries>0){by_heart(w.n,air,p,e,0,air.l.len()-1,tries);}Fiddler f=listening(rocked_(w.n,air,e),p);BowHand r=bow_hand(1000);r.leaning=w.n.thin();return new Violinist{left:f,right:r,strokes:bowing(air),said:bowed_for(w,air,p)};}

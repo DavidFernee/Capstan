@@ -6,8 +6,9 @@
 // one below, and home. Which note is above and below goes by the key, and the key by what everybody is playing around that bar.
 //
 // ONE NOTE AT A TIME. Two strings under one bow is not yet learnt. Of notes together the lowest player takes the lowest, and each of the others the highest that nobody above has taken, so that a chord is shared out and none of it is said twice.
+// Somebody who plays alone has nobody to share with, and breaks the chord from the bottom, quickly, as players of Bach do when more than two strings are asked for at once: the lower notes are grace notes to the top one.
 export struct Adorned_ { List<Written> n;List<bool> on; }
-export Adorned_ adorned(Score s,List<Written> all_,List<bool> slurred,int tempo,bool top){Adorned_ a=new Adorned_{n:new List<Written>(),on:new List<bool>()};
+export Adorned_ adorned(Score s,List<Written> sheet,List<bool> bowed_,int tempo,bool top){Adorned_ broken=broken_(s,sheet,bowed_);List<Written> all_=broken.n;List<bool> slurred=broken.on;Adorned_ a=new Adorned_{n:new List<Written>(),on:new List<bool>()};
     List<Written> n=new List<Written>();List<bool> on=new List<bool>();
     for(int i=0;i<all_.len();i+=1){Written o=all_[i];int k=n.len()-1;if(o.grace||k<0||n[k].grace){n.push(o);on.push(slurred[i]);continue;}Written q=n[k];
         if(o.at_==q.at_){int best=q.midi;if(top){best=picks_(s,o.part,o.at_);}else{best=m_min(o.midi,q.midi);}if(o.voice<q.voice||(o.voice==q.voice&&q.midi!=best&&(o.midi==best||(top&&o.midi>q.midi)))){n[k]=o;on[k]=on[k]||slurred[i];}continue;}
@@ -16,6 +17,11 @@ export Adorned_ adorned(Score s,List<Written> all_,List<bool> slurred,int tempo,
         if(o.grace){int m=i;while(m+1<n.len()&&n[m].grace){m+=1;}if(n[m].grace){continue;}int many=m-i;int each=m_min(quick*GRACED/100,n[m].long_/(many+1)/2);for(int k=0;k<many;k+=1){a.n.push(as_written(n[i+k],n[m].at_+k*each,each,n[i+k].midi));a.on.push(k>0||on[i]);}
             i=m;o=n[m];at_=o.at_+many*each;left=o.long_-many*each;adds(s,a,o,at_,left,true,quick);continue;}
         adds(s,a,o,at_,left,on[i],quick);}
+    return a;}
+Adorned_ broken_(Score s,List<Written> l,List<bool> slurred){if(s.parts.len()>1){return new Adorned_{n:l,on:slurred};}Adorned_ a=new Adorned_{n:new List<Written>(),on:new List<bool>()};int i=0;
+    // Together in the list they go from low to high.
+    while(i<l.len()){int j=i;while(j+1<l.len()&&!l[i].grace&&l[j+1].at_==l[i].at_&&!l[j+1].grace){j+=1;}bool slur=false;for(int k=i;k<=j;k+=1){if(slurred[k]){slur=true;}}
+        for(int k=i;k<j;k+=1){Written o=as_written(l[k],l[k].at_,0,l[k].midi);o.grace=true;a.n.push(o);a.on.push(slur&&k==i);}a.n.push(l[j]);a.on.push(slur&&i==j);i=j+1;}
     return a;}
 int picks_(Score s,int part,int at_){int best=-1;int most=-1;int voice=99;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==part&&o.at_==at_&&!o.grace){voice=m_min(voice,o.voice);}}
     for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part!=part||o.at_!=at_||o.grace||o.voice!=voice){continue;}most=m_max(most,o.midi);bool had=false;for(int q=0;q<part;q+=1){if(picks_(s,q,at_)==o.midi){had=true;}}if(!had){best=m_max(best,o.midi);}}if(best<0){return most;}return best;}
