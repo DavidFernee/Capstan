@@ -1,0 +1,53 @@
+// Keel rowing: Yarra Yarra's boat shed, all the way round. The second of the boathouses to be made for its own sake.
+//
+//   Built_ s=built();yarra_shed(s);                         millimetres: x to the east from the west corner, z in from the front edge of the roof
+//
+// READ: opened in November 2005, shared with a school (the club's own history, yyrc.com.au). The heritage review says of it: a low gable whose eaves roof a balcony that stands out by itself, glass behind it in steel frames, glass in the balcony's
+//   rail too, four openings with roller doors among boards below, and at the back glass from the ground to the roof.
+// MEASURED by others: the outline on the ground, from open maps (Overture, 16 December 2026): 21.5 m from side to side and 28 deep, the balcony's roof 1.8 m out in front, the east side a metre narrower past 15 to 17 m from the front.
+// FROM PHOTOGRAPHS, one of the front and one of the back (City of Melbourne, South Yarra Heritage Review, GML Heritage 2024, volume 4, figures 25 and 26, taken 2021). The front one is taken nearly square on, and 21.5 m in it gives 74 dots to the metre:
+//   the ridge 9.9 m up, the eaves 6.9, the balcony's floor 4.0 and its rail 5.0, the wings 7.05, give or take a twentieth. Panes 1.38 m by 0.58, eleven columns of them with the middle one half as wide and dark red at the back. Colours by eye.
+//   The photograph shows seven pale leaves in a row below where the review has four doors and boards, and is followed.
+// GUESSED: how far off the front one was taken from (35 m, which moves the heights by a twentieth at most); the west wing, which a tree hides, is taken to be like the east one; the sides and the roof's own colour; what is inside; which leaves stand open.
+// The club's name, its crest and the banner on the balcony are not here.
+const int YY_GREY=0x565A5E;const int YY_DARK=0x2B2E31;const int YY_STEEL=0xD2D6D6;const int YY_LEAF=0xDDDCD4;const int YY_FROST=0xC4D8D5;const int YY_RED=0x5A2A28;
+const int YY_MID=10620;const int YY_W=3300;const int YY_E=17940;const int YY_EAVE=6900;const int YY_RIDGE=9880;const int YY_HALF=7720;const int YY_ROOF=27900;const int YY_FLOOR=4000;const int YY_WALL=1850;const int YY_BACK=27000;
+int yy_under_(int x){return YY_RIDGE-250-(YY_RIDGE-YY_EAVE)*m_abs(x-YY_MID)/YY_HALF;}                                       // the underside of the roof
+// One pane under the slope of the roof, or none if it would be over it.
+void yy_pane_(Built_ s,int kind,int rgb,int x0,int x1,int y0,int y1,int z){int a=m_min(y1,yy_under_(x0));int b=m_min(y1,yy_under_(x1));if(a<=y0&&b<=y0){return;}s.quad(kind,rgb,p3(x1,y0,z),p3(x0,y0,z),p3(x0,m_max(a,y0),z),p3(x1,m_max(b,y0),z));}
+// The eleven columns' edges: five, the narrow one, five.
+List<int> yy_columns_(){List<int> l=new List<int>();for(int i=0;i<=5;i+=1){l.push(YY_W+i*1390);}for(int i=0;i<=5;i+=1){l.push(YY_E-6950+i*1390);}return l;}
+// The frames: an upright at each column's edge, thicker where two meet, and a bar along each row as far as the roof lets it go.
+void yy_frames_(Built_ s,int foot,int step,int z){List<int> c=yy_columns_();for(int i=0;i<c.len();i+=1){int w=28;if(i%2==1){w=48;}s.box(BT_PAINTED,YY_STEEL,c[i]-w,foot,z-70,c[i]+w,yy_under_(c[i]),z+20);}
+    for(int y=foot;y<9600;y+=step){int x0=YY_W;int x1=YY_E;if(y+60>yy_under_(YY_W)){int d=(YY_RIDGE-250-y-50)*YY_HALF/(YY_RIDGE-YY_EAVE);if(d<200){return;}x0=YY_MID-d;x1=YY_MID+d;}s.box(BT_PAINTED,YY_STEEL,x0,y-22,z-55,x1,y+22,z+15);}}
+// The front: seven leaves below, one opening of two of them with its boats showing, the balcony, and the glass.
+void yy_front_(Built_ s){int step=(YY_E-YY_W)/7;int z=YY_WALL;s.box(BT_PLANKS,0x6E7070,YY_W,3230,z,YY_E,3730,z+160);s.box(BT_CONCRETE,0x9A978E,YY_W-100,-300,z-150,YY_E+100,30,z+200);
+    for(int i=0;i<7;i+=1){int a=YY_W+i*step;int b=a+step;if(i==2||i==3){continue;}s.box(BT_PAINTED,YY_LEAF,a+22,60,z+40,b-22,3200,z+90);s.box(BT_PAINTED,0xBDBCB5,a+22,2630,z+30,b-22,2652,z+42);s.box(BT_PAINTED,0x8C8E8E,a+22,60,z+28,b-22,170,z+42);s.box(BT_PAINTED,0x6B6E70,b-190,1010,z+5,b-160,1290,z+40);}
+    s.bay(BT_ROLLER,YY_LEAF,YY_W+2*step+40,YY_W+4*step-40,3200,z,true);s.box(BT_PAINTED,YY_LEAF,YY_W+2*step+40,2960,z+170,YY_W+4*step-40,3230,z+420);s.quad(BT_PAINTED,YY_DARK,p3(YY_E,0,z+165),p3(YY_W+4*step-40,0,z+165),p3(YY_W+4*step-40,3230,z+165),p3(YY_E,3230,z+165));s.quad(BT_PAINTED,YY_DARK,p3(YY_W+2*step+40,0,z+165),p3(YY_W,0,z+165),p3(YY_W,3230,z+165),p3(YY_W+2*step+40,3230,z+165));
+    // the balcony, on beams that come through the wall
+    int x0=YY_W-330;int x1=YY_E+330;s.box(BT_CONCRETE,0xA9ABA8,x0,3820,280,x1,YY_FLOOR,z+100);s.box(BT_PAINTED,YY_STEEL,x0,3730,250,x1,YY_FLOOR+15,300);for(int i=0;i<8;i+=1){int x=YY_W+i*step;s.box(BT_PAINTED,0x6B6E70,x-50,3560,330,x+50,3820,z);}
+    int n=11;for(int i=0;i<=n;i+=1){int x=x0+(x1-x0-50)*i/n;s.box(BT_PAINTED,YY_STEEL,x,YY_FLOOR,290,x+50,5010,340);if(i<n){int y=x0+(x1-x0-50)*(i+1)/n;s.quad(BT_GLASS,0x5E7A78,p3(y-30,4100,312),p3(x+80,4100,312),p3(x+80,4900,312),p3(y-30,4900,312));}}s.box(BT_PAINTED,YY_STEEL,x0,4990,275,x1,5045,355);
+    for(int e=0;e<2;e+=1){int x=x0;if(e==1){x=x1-50;}s.box(BT_PAINTED,YY_STEEL,x,4990,300,x+50,5045,z);s.quad(BT_GLASS,0x5E7A78,p3(x+25,4100,360),p3(x+25,4100,z-40),p3(x+25,4930,z-40),p3(x+25,4930,360));}
+    // the glass, the lights in the room behind it, and tables outside
+    List<int> c=yy_columns_();for(int i=0;i+1<c.len();i+=1){yy_pane_(s,BT_SHADED,0x20282E,c[i],c[i+1],YY_FLOOR,9900,z);}yy_frames_(s,YY_FLOOR,580,z);s.box(BT_PAINTED,0x15171A,c[5]+48,YY_FLOOR,z-50,c[6]-28,yy_under_(YY_MID+300),z-20);
+    for(int i=0;i<3;i+=1){int x=5200+i*4700;s.box(BT_PLANKS,0x7A6248,x,4700,850,x+1500,4745,1500);for(int k=0;k<4;k+=1){int u=x+80+(k%2)*1290;int w=900+(k/2)*500;s.box(BT_PAINTED,0x4B4E50,u,YY_FLOOR,w,u+45,4700,w+45);}}}
+// The back, as whoever stands behind it sees it: glass from the ground to the roof, clear where people sit and frosted where they change, with a dark red strip up the middle over the door.
+void yy_back_(Built_ s){List<int> c=yy_columns_();int step=605;for(int i=0;i+1<c.len();i+=1){for(int r=0;r<16;r+=1){int y0=60+r*step;int y1=y0+step;if(i==5){continue;}int kind=BT_PAINTED;int rgb=YY_FROST;int k=(i*5+r*3)%7;if(k==1){rgb=0xB8CFCC;}if(k==4){rgb=0xD0E0DC;}
+            if(r==5||r==6||r>9){kind=BT_SHADED;rgb=0x20282E;if(r>11&&(i+r)%3>0){kind=BT_GLASS;rgb=0x2A3A40;}}if(r==5&&(i==4||i==6)){kind=BT_PAINTED;rgb=0x7C2F2A;}if(r==6&&i==6){kind=BT_PAINTED;rgb=0x7C2F2A;}yy_pane_(s,kind,rgb,c[i],c[i+1],y0,y1,0);}}
+    yy_frames_(s,60,step,0);int a=c[5]+48;int b=c[6]-28;s.box(BT_ROLLER,YY_RED,a,2330,-30,b,4000,-5);s.box(BT_PAINTED,YY_DARK,a,4000,-45,b,4060,0);s.box(BT_GLASS,0x2A3A40,a,4060,-20,b,5200,-5);s.box(BT_ROLLER,YY_RED,a,5200,-30,b,yy_under_(YY_MID+250),-5);s.box(BT_PAINTED,0x33373A,a,40,-35,b,2200,-5);s.box(BT_PAINTED,YY_STEEL,a,2200,-60,b,2260,0);s.box(BT_PAINTED,YY_STEEL,b-110,1000,-85,b-75,1150,-35);s.box(BT_CONCRETE,0x9A978E,YY_W,-300,-120,YY_E,60,60);
+    // hoops to lock bicycles to
+    for(int i=0;i<9;i+=1){int x=11600+i*330;s.box(BT_PAINTED,0x55585A,x,0,-1500,x+35,820,-1465);s.box(BT_PAINTED,0x55585A,x,0,-1050,x+35,820,-1015);s.box(BT_PAINTED,0x55585A,x,785,-1500,x+35,820,-1015);}}
+// A wing: grey ribbed iron lying on its side, flat on top, with a trim. `door`: the way in, with a dark slot over it.
+void yy_wing_(Built_ s,int x0,int x1,int z0,int z1,bool door){int top=7050;Built_ f=built();if(door){f.box(BT_ROLLER,YY_GREY,0,0,0,x1-20550,top,60);f.box(BT_ROLLER,YY_GREY,20550-x0,0,0,x1-x0,top,60);}else{f.box(BT_ROLLER,YY_GREY,0,0,0,x1-x0,top,60);}
+    if(door){int a=1400;int b=20550-x0;f=built();f.box(BT_ROLLER,YY_GREY,0,0,0,a,top,60);f.box(BT_ROLLER,YY_GREY,b,0,0,x1-x0,top,60);f.box(BT_ROLLER,YY_GREY,a+260,2620,0,b,top,60);f.box(BT_PAINTED,YY_DARK,a,2620,40,a+260,top,60);f.box(BT_PAINTED,0x1F2224,a,0,300,b,2560,340);f.box(BT_PAINTED,YY_STEEL,b-60,0,60,b,2560,300);f.box(BT_PAINTED,YY_STEEL,a,2560,-20,b,2620,320);f.box(BT_PAINTED,YY_DARK,a,0,60,a+20,2560,340);}
+    set_in_(s,f,x0,z0,0);Built_ e=built();e.box(BT_ROLLER,YY_GREY,0,0,0,z1-z0,top,60);set_in_(s,e,x1,z0,1);Built_ w=built();w.box(BT_ROLLER,YY_GREY,0,0,0,z1-z0,top,60);set_in_(s,w,x0,z1,3);Built_ b=built();b.box(BT_ROLLER,YY_GREY,0,0,0,x1-x0,top,60);set_in_(s,b,x1,z1,2);
+    s.box(BT_PAINTED,YY_DARK,x0-20,top,z0-25,x1+20,top+70,z1+25);s.quad(BT_CORRUGATED,0x8D9294,p3(x0,top+75,z0),p3(x0,top+75,z1),p3(x1,top+75,z1),p3(x1,top+75,z0));for(int k=0;k<2;k+=1){int z=z0-14;int x=x0-10;if(k==1){x=x1-50;}s.box(BT_PAINTED,YY_DARK,x,0,z,x+60,top,z+30);}}
+export void yarra_shed(Built_ s){yy_front_(s);Built_ b=built();yy_back_(b);set_in_(s,b,0,YY_BACK,4);
+    yy_wing_(s,YY_E+60,21500,2050,17300,true);yy_wing_(s,YY_E+60,20500,17300,YY_BACK+200,false);yy_wing_(s,60,YY_W-60,2050,YY_BACK-900,false);
+    for(int e=0;e<2;e+=1){Built_ w=built();w.box(BT_ROLLER,YY_GREY,0,0,0,YY_BACK-YY_WALL,YY_EAVE-150,60);if(e==0){set_in_(s,w,YY_E+60,YY_WALL,1);}else{set_in_(s,w,YY_W-60,YY_BACK,3);}}
+    // the roof: pale ribs over a dark lining, a light edge, and rafters that show under both ends
+    int xw=YY_MID-YY_HALF;int xe=YY_MID+YY_HALF;for(int e=0;e<2;e+=1){int x=xw;if(e==1){x=xe;}P3 p=p3(x,YY_EAVE,0);P3 q=p3(x,YY_EAVE,YY_ROOF);P3 r=p3(YY_MID,YY_RIDGE,YY_ROOF);P3 t=p3(YY_MID,YY_RIDGE,0);P3 d=p3(0,-190,0);s.quad(BT_CORRUGATED,0xA3A9AA,p,q,r,t);s.quad(BT_PAINTED,YY_DARK,plus(p,d),plus(q,d),plus(r,d),plus(t,d));s.quad(BT_PAINTED,YY_STEEL,p,q,plus(q,d),plus(p,d));s.quad(BT_PAINTED,YY_STEEL,p,t,plus(t,d),plus(p,d));s.quad(BT_PAINTED,YY_STEEL,q,r,plus(r,d),plus(q,d));
+        int g=x-110;if(e==1){g=x-10;}s.box(BT_PAINTED,0x8F9496,g,YY_EAVE-150,60,g+120,YY_EAVE-20,YY_ROOF-60);
+        for(int k=0;k<5;k+=1){int u=YY_MID+(x-YY_MID)*(k*2+1)/10;int y=yy_under_(u)+60;s.box(BT_PAINTED,0x3A3D40,u-40,y-190,60,u+40,y,YY_WALL);s.box(BT_PAINTED,0x3A3D40,u-40,y-190,YY_BACK,u+40,y,YY_ROOF-60);}}
+    s.box(BT_PAINTED,0xA3A9AA,YY_MID-140,YY_RIDGE-15,0,YY_MID+140,YY_RIDGE+40,YY_ROOF);
+    s.post(BT_PAINTED,0xE9E7DF,15900,-900,-300,10300,85);s.post(BT_PAINTED,0xE9E7DF,15900,-900,10300,10380,130);}                    // the flagpole on the grass

@@ -1,0 +1,7 @@
+// How each boat goes, written down for the page: one whole stroke at each of several rates, a moment every 20 ms, from lib/stroke. Nothing the page does with a boat comes from anywhere else.
+//   crew BOAT MEN RATE EFFORT mm/s WATTS DRIVE_MS CATCH FINISH, PART, then moments: turn wet speed along pull
+//   PART: 0 the whole stroke, at five rates; 1 arms only, 2 arms and body, 3 half slide, each at 22: the drill crews warm up with, a stroke built from its end backwards.
+void goes_(Crew_ c,int i,int men,int part){Rower_ s=c.l[0].seat;println($"mass {q_to(c.mass,10)} {c.shell.drag}");int rates=5;if(part>0){rates=1;}for(int k=0;k<rates;k+=1){int rate=18000+k*4500;int effort=330+k*75;if(part>0){rate=22000;effort=350;}Row_ r=rows(c,rate,effort);int q=i-1;if(i==0){q=0;}println($"crew {q} {men} {rate} {effort} {r.speed} {r.watts} {r.drive} {s.catch_} {s.finish} {part}");for(int t=0;t<r.at_.len();t+=20){Moment_ m=r.at_[t];println($"{m.turn} {m.wet} {m.speed} {m.along} {m.pull}");}println($"end {r.at_.len()} {r.metres}");}}
+int main(){for(int i=0;i<4;i+=1){Shell b=single();List<Able> who=who_rows(i);int men=1;int cox=0;if(i==1){men=0;}if(i==2){b=coxed_four();men=0;cox=55000;}if(i==3){b=eight();cox=55000;}
+        goes_(crew_of(b,crewed(b,who),cox),i,men,0);
+        for(int k=1;k<4;k+=1){Part part=Part.ArmsOnly;if(k==2){part=Part.ArmsAndBack;}if(k==3){part=Part.HalfSlide;}List<Oarsman> l=new List<Oarsman>();for(int j=0;j<b.seats;j+=1){l.push(oarsman_doing(who[0],b,1,part));}goes_(crew_of(b,l,cox),i,men,k);}}return 0;}
