@@ -59,7 +59,7 @@ Dribbling with the right hand and with the left, crossing over, dribbling throug
 
 ## Limits
 
-- Set beside the NBL's averages over twenty matches, the sides take too few offensive rebounds (21 in a hundred against 32), pass too much before a basket (27 assists against 21) and lose the ball too often (15 times against 12). They score about 89 in forty minutes, against 95; twos and threes go in as often as the league's.
+- Set beside the NBL's averages over six matches (`match_sums`), the sides score 95 in forty minutes, as the league does, and lose the ball 12 times, as it does. They take too few offensive rebounds (26 in a hundred against 32), make a few too many threes (40 in a hundred against 35) and slightly too few twos (53 against 56), and pass a little too much before a basket (23 assists against 21).
 - The match's ten players are real bodies on their feet, but not faultless. Over 130 seconds of twelve plays the watch still finds about one small thing a second among all ten: an arm a few centimetres in somebody else's in a crowd, hips that do not quite fall as they would as somebody lands, a thigh turned a little far in a leap. At a lay-up or in a hurried catch a hand can be up to 35 cm from the ball it is meant to have. `check.sh` holds four plays to no more than they have now.
 - A ball that goes out is put back in the hands of whoever throws it in; nobody is seen to fetch it.
 - Only men are drawn so far, though the squad and the match take women too.
