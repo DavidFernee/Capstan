@@ -2221,7 +2221,8 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     (( cfail )) || ok "crypto: hashes identical; password records made by each build verify in the other; malformed records agree"
   else bad "native crypto" "build failed"; fi
   # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
-  if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
+  # (It prints the numbers a lexer makes of its input, so it is one of the compiler's own tools, for the test compiler.)
+  if NPC="$CT" native_pair lex --privileged-tests "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
     lfail=0; lfiles=0
     mapfile -t CAPS < <(cd "$ROOT" && git ls-files '*.cap' 2>/dev/null || find . -name '*.cap' | sed 's|^\./||' | sort)
     for ((b = 0; b < ${#CAPS[@]}; b += 40)); do
