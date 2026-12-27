@@ -47,7 +47,7 @@ PLACES = {"HOME_CODE": "cs", "HOME_CODE_END": "ce", "HOME_GATES": "ga", "HOME_CO
           "HOME_DATA": "ds", "HOME_DATA_END": "de"}
 NAMES = {"HOME_TABLES": "nt", "SPACE_ENTRIES": "es", "HOME_BLOCK": "bl", "HOME_START": "st"}
 MEMORY = ("field", ("name", "home"), "memory")
-ENTER = '    if (!home_safe(home_map(this_machine().processor))) { return Begun.Not("the kernel\'s own map is not as it should be"); }\n'
+ENTER = '    if (!home_safe(home_map(this_machine(1).processor))) { return Begun.Not("the kernel\'s own map is not as it should be"); }\n'
 
 
 def plus(a, b):
@@ -211,7 +211,9 @@ def no_other_way(root, home):
     start = open(os.path.join(root, START)).read()
     if start.count("export Begun start_in_rooms(List<string> images, List<Room> rooms) {\n" + ENTER) != 1:
         raise Refused(f"{START}: programs must start only after the check of the kernel's own map")
-    if start.count("programs_end: first_frame() + machine_frames() - HOME_TABLES,") != 1 or start.count("programs_end") != 1:
+    pages = {const: int(value) for const, value in re.findall(r"^(?:export )?const int (\w+) = (\d+);", start, re.M)}
+    if (start.count("int after_kernel() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }") != 1 or start.count("kernel_end: after_kernel(),") != 1
+            or start.count("kernel_end") != 1 or pages["REGISTER_PAGES"] != home.consts["HOME_COPY"]):
         raise Refused(f"{START}: no program may be given the pages with the copy of the kernel's own map, which tells where the kernel is")
     machine, c = open(os.path.join(root, "kernel/helm/machine.cap")).read(), home.consts
     compiler = open(os.path.join(root, COMPILER)).read()
@@ -222,17 +224,16 @@ def no_other_way(root, home):
             numbers[const] = int(value)
     if numbers["NK_SHUT"] != c["HOME_FIRST"] * 4096 or numbers["NK_HOME"] != (c["HOME_FIRST"] + c["HOME_START"]) * 4096 or numbers["NK_OWN_TABLES"] != c["HOME_TABLES"]:
         raise Refused(f"{COMPILER} makes the tables somewhere else")
-    if numbers["NK_PARTS"] + 8192 * (numbers["NK_DEVICES_PART"] + 1) != (c["HOME_FIRST"] + c["HOME_TABLES"]) * 4096:
+    after = numbers["NK_PARTS"] + 8192 * numbers["NK_PROGRAMS_PART"]
+    if after != (c["HOME_FIRST"] + c["HOME_PROGRAMS"]) * 4096 or after + 4096 * (1 + numbers["NK_WINDOW_TABLES"]) != (c["HOME_FIRST"] + c["HOME_TABLES"]) * 4096:
         raise Refused(f"{COMPILER} makes more tables, or fewer")
-    if numbers["NK_FIRST_FRAME"] != numbers["MACHINE_FIRST_FRAME"] or numbers["NK_FIRST_FRAME"] * 4096 != numbers["NK_REGION"] or numbers["NK_LOWER"] != c["HOME_DATA"] * 4096:
+    if numbers["NK_FIRST_FRAME"] != numbers["MACHINE_FIRST_FRAME"] or numbers["NK_FIRST_FRAME"] * 4096 != numbers["NK_REGION"] or numbers["NK_LOWER"] != c["HOME_DATA"] * 4096 or \
+            numbers["NK_MOST_MEMORY"] != c["HOME_DATA_END"] * 4096 or numbers["NK_COPY_AT"] != c["HOME_COPY"]:
         raise Refused(f"{COMPILER} sets other pages aside for programs")
     if numbers["NK_LOWER"] + numbers["NK_LOWER_PAGES"] * 4096 > numbers["NX_DATA_BASE"] or numbers["NK_REGION"] < numbers["NK_STACK_TOP"]:
         raise Refused(f"{COMPILER}: the kernel's heap or the pages for programs reach into the kernel's own data or stack")
     copy = """    mov_ri(g, RSI, ram(g) + NK_SHUT);
-    load(g, RDI, R14, NKW_FRAMES);
-    shift_ri(g, 4, RDI, 12);
-    mov_ri(g, RAX, ram(g) + frames_at(g) - NK_OWN_TABLES * 4096);
-    op_rr(g, 1, RDI, RAX);
+    mov_ri(g, RDI, ram(g) + frames_at(g) + NK_COPY_AT * 4096);
     mov_ri(g, RCX, NK_OWN_TABLES * 4096);
     rep_movsb(g);"""
     at = compiler.find(copy)

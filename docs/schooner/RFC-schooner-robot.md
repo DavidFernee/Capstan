@@ -485,8 +485,9 @@ the start plan, the motion gate and the robot's programs are the same Capstan co
 The same kernel also starts on a real processor, in a virtual machine on an Apple M2: `tools/schooner_mac` makes the
 machine and `tests/helm/mac.py` checks what ran there. It is not in the test suite, since it needs a Mac. On 27 December
 2026 the 218 language programs gave the right results and the 58 hostile programs were kept in. The robot's image kept
-every safety rule but was up to 25 microseconds late, against a limit of 10, and one program was cut off once; the cause is
-not known yet, and macOS shares that processor.
+every safety rule but was 8 to 56 microseconds late, against a limit of 10, so it fails its own test there. macOS takes the
+processor away from the machine for 10 microseconds or more about 20 to 30 times a second, which is probably why. Only a
+real board can show the timing.
 
 Not done: a real board. Each needs its serial port, its interrupt controller (many have GIC version 3), its random
 number generator, often a start at EL2, and care for caches that the emulated processor does not have. The
@@ -508,9 +509,9 @@ as they cover the rest. What was pressed comes to it as numbers that are Tainted
 The kernel and the board speak through two pages that are given to no program: where the screen is, and what was
 pressed. The kernel passes an event on without looking at more than its number.
 
-A part of a program can have up to 65,536 pages, where 256 was the most. A large one takes several tables one after another,
+A part of a program can have up to 131,072 pages (512 MiB), where 256 was the most. A large one takes several tables one after another,
 and still has 255 places or more to start at within them. All programs together share the memory from 512 MiB to its end,
-which is 512 MiB of a machine with 1 GiB, the most the kernel uses. In a kernel that runs programs the kernel's own heap has
+of which the kernel uses 8 GiB at most (on a PC only what lies below its first hole, 3 GiB or so). In a kernel that runs programs the kernel's own heap has
 the 192 MiB from 64 MiB on instead; until 27 December it was the other way round. The board decides how much there is, and
 the kernel asks (`machine_frames`). `tools/hol_home_check.py` refuses a layout in which any two of these areas overlap.
 
@@ -524,9 +525,13 @@ in the machine, none starts. A program that needs more than it has is stopped, a
 `tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
 no test in the suite yet: it needs the files of the design, which are in another pull request.
 
+The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
+data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can
+own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample answers, and nothing is sent anywhere.
+
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
-gives. A fine screen, with two pixels to a point, still needs more: the desktop comes up, and runs out when the second window
-opens. The runtime keeps about 44% of a program's heap for its collector, so the 256 MiB a part may have hold about 144 MiB.
+gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
+pixels, and the runtime keeps about 44% of a program's heap for its collector.
 
 ## 10. Decisions (David, 25 to 27 December 2026)
 
