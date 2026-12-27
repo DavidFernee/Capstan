@@ -12,7 +12,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-P, I, N, J = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap"
+P, I, N, J, G = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -83,6 +83,20 @@ BREAKS = [
     ("a scan that begins again at itself", J, "next = jpeg_next_marker(b, s.bits.at);", "next = at;"),
     ("a shift the format has not got", J, " || shift > 13 ", " "),
     ("a code changed after it is in the list", J, "{ codes[i] = code; }", "{ codes[i] = code; code.counts.push(1); }"),
+    ("a string from before the first dot", G, "if (from < 0 || from >= out.len()", "if (from >= out.len()"),
+    ("a string from what is not written yet", G, "if (from < 0 || from >= out.len() ||", "if (from < 0 ||"),
+    ("a string longer than the picture", G, "                if (long > want - out.len()) { long = want - out.len(); }\n", ""),
+    ("a code longer than twelve bits", G, " && width < 12) { width += 1; }", ") { width += 1; }"),
+    ("a code more than there is room for", G, "if (before_long > 0 && next + clear + 2 < GIF_CODES)", "if (before_long > 0)"),
+    ("codes that begin again for ever", G, "        count -= width;\n", ""),
+    ("packed dots past the end", G, '            if (at >= b.len()) { return "truncated"; }\n', ""),
+    ("a small block past the end", G, "if (long == 0 || long >= b.len() - to) { return out.freeze(); }", "if (long == 0) { return out.freeze(); }"),
+    ("a run of blocks that stands still", G, "        to += 1 + long;\n    }\n    return to;", "        to += long - long;\n    }\n    return to;"),
+    ("colours past the end of the file", G, '        if (many * 3 >= b.len() - from) { return deadeye_no_picture("truncated"); }\n', ""),
+    ("a colour that is not there", G, 'if (colour >= many) { return deadeye_no_picture("bad_colour"); }', ""),
+    ("a dot off the side of the screen", G, " && over < screen_wide)", ")"),
+    ("a dot below the screen", G, " && down < screen_high", ""),
+    ("dots of no bits", G, "if (least < 1 || least > 8)", "if (least > 8)"),
     ("a note about items that the maker of a list left out", J, "    //! items held -1099511627776 <= item, item <= 1099511627776\n    List", "    List"),
 ]
 

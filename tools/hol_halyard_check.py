@@ -35,8 +35,8 @@ from fractions import Fraction
 from math import gcd
 
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
-         "lib/halyard/still.cap"]
-ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_still", "deadeye_still_size"]
+         "lib/halyard/gif_read.cap", "lib/halyard/still.cap"]
+ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)

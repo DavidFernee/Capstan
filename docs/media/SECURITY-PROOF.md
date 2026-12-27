@@ -67,7 +67,7 @@ which claims hold and for which decoder.
    A note may also set limits on every item a list holds; then each write to that list is shown to keep it.
 4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
    bits of two numbers can be. Each is proved in general form in the same file.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 70 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 84 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
@@ -76,7 +76,7 @@ caller is shown to give it what it needs. A function that calls itself is refuse
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
 statements: that is the reading, about 1,800 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 70 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 84 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -88,10 +88,11 @@ evidence that it does not; they are not a proof.
 | Unpacking (`inflate.cap`) | proved | in part | in part | by the reading | - | - |
 | PNG (`png_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | JPEG, plain and progressive (`jpeg_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
+| GIF, first picture (`gif_read.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 82 functions, all that `deadeye_still`, `deadeye_still_size` and `halyard_inflate` can
-  reach: 1,372 different statements. It takes for granted that there is memory for the lists and buffers.
+- **HP-1** covers 91 functions, all that `deadeye_still`, `deadeye_still_size` and `halyard_inflate` can
+  reach: 1,619 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
   no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
   code checks it), and how long the lists of codes grow.
@@ -107,4 +108,6 @@ and 18.3 million damaged copies of them, none of which stopped the decoder. JPEG
 148 made pictures (grey and colour, plain and progressive, seven layouts of the colour detail,
 restarts, all eight ways up): no number more than 4 of 255 away, but for colour stored at a quarter of the
 detail across and half down, which Halyard draws more smoothly (up to 14 away). 3.4 million damaged copies,
-none of which stopped the decoder.
+none of which stopped the decoder. GIF against 74 made pictures, each exact, and 10.7 million damaged copies,
+none of which stopped the decoder. Where a GIF's picture does not cover its screen Halyard leaves clear dots,
+as browsers do, and not the file's background colour.

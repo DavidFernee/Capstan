@@ -1,0 +1,278 @@
+// Deadeye: GIF pictures (CompuServe's GIF87a and GIF89a). An animation gives its first picture.
+//
+// What comes out is pixels and nothing else: comments, texts, programs' own notes and everything after
+// the first picture are left behind. Where the first picture does not cover the screen, or says a colour
+// is see-through, the dots are clear.
+
+import "picture.cap";
+
+const int GIF_CODES = 4096;     // the most codes there can be, those for single dots and the two special ones included
+
+// Unpacks codes into `want` colour numbers. Every string of dots that has a code was written once
+// already, so a code is kept as the place where that is and how long it is.
+//! needs 1 <= least, least <= 8, out.len() == 0, 1 <= want, want <= 67108864
+//! gives out.len() <= want
+string gif_unpack(Bytes b, ByteInt least, ByteInt want, ByteBuffer out) {
+    ByteInt clear = 1 << least;
+    //! items starts 0 <= item, item <= 67108864
+    List<ByteInt> starts = new List<ByteInt>();
+    //! items longs 0 <= item, item <= 67108865
+    List<ByteInt> longs = new List<ByteInt>();
+    //! keeps starts.len() == i, longs.len() == i
+    for (int i = 0; i < GIF_CODES; i += 1) { starts.push(0); longs.push(0); }
+    int next = 0;                   // how many codes there are beyond the first ones
+    ByteInt width = least + 1;
+    ByteInt at = 0;
+    ByteInt hold = 0;
+    ByteInt count = 0;
+    ByteInt before = 0;             // the string before this one: where, and how long, 0 for none
+    ByteInt before_long = 0;
+    //! keeps 0 <= next, next <= 4096, starts.len() == 4096, longs.len() == 4096, 2 <= width, width <= 12, 0 <= at, at <= b.len()
+    //! keeps 0 <= hold, hold <= 1048575, 0 <= count, count <= 12, out.len() <= want, 0 <= before, before <= out.len(), 0 <= before_long
+    //! keeps before_long <= want, before + before_long <= out.len()
+    //! falls 8 * b.len() - 8 * at + count
+    while (out.len() < want) {
+        //! keeps 0 <= at, at <= b.len(), 0 <= hold, hold <= 1048575, 0 <= count, count <= width + 12, 8 * at - count == start(8 * at - count)
+        while (count < width) {
+            if (at >= b.len()) { return "truncated"; }
+            hold = (hold & 4095) | (b.at(at) << count);
+            at += 1;
+            count += 8;
+        }
+        ByteInt code = hold & ((1 << width) - 1);
+        hold = hold >>> width;
+        count -= width;
+        if (code == clear) {
+            next = 0;
+            width = least + 1;
+            before_long = 0;
+        } else {
+            if (code == clear + 1) { return "too_short"; }
+            ByteInt begin = out.len();
+            ByteInt long = 1;
+            if (code < clear) {
+                out.push(code & 255);
+            } else {
+                ByteInt entry = code - clear - 2;
+                ByteInt from = before;
+                long = before_long + 1;
+                if (before_long < 1 || entry > next) { return "bad_code"; }
+                if (entry < next) { from = halyard_look(starts, entry); long = halyard_look(longs, entry); }
+                if (from < 0 || from >= out.len() || long < 1) { return "bad_code"; }
+                if (long > want - out.len()) { long = want - out.len(); }
+                //! keeps out.len() == start(out.len()) + i, i <= long
+                for (ByteInt i = 0; i < long; i += 1) { out.push(out.at(from + i)); }
+            }
+            if (before_long > 0 && next + clear + 2 < GIF_CODES) {
+                starts[next] = before;
+                longs[next] = before_long + 1;
+                next += 1;
+                if (next + clear + 2 == (1 << width) && width < 12) { width += 1; }
+            }
+            before = begin;
+            before_long = long;
+        }
+    }
+    return "";
+}
+
+// The place after a run of small blocks, each led by its length, up to an empty one. The file's end if it is cut short.
+//! needs 0 <= at, at <= b.len()
+//! gives result >= was(at), result <= b.len()
+ByteInt gif_past(Bytes b, ByteInt at) {
+    ByteInt to = at;
+    //! keeps to <= b.len()
+    while (to < b.len()) {
+        ByteInt long = b.at(to);
+        if (long == 0) { return to + 1; }
+        if (long >= b.len() - to) { return b.len(); }
+        to += 1 + long;
+    }
+    return to;
+}
+
+// What those blocks hold, in one piece.
+//! needs 0 <= at, at <= b.len()
+Bytes gif_joined(Bytes b, ByteInt at) {
+    ByteBuffer out = byte_buffer(0);
+    ByteInt to = at;
+    //! keeps to <= b.len(), out.len() + at <= to
+    while (to < b.len()) {
+        ByteInt long = b.at(to);
+        if (long == 0 || long >= b.len() - to) { return out.freeze(); }
+        out.append(b.slice(to + 1, to + 1 + long));
+        to += 1 + long;
+    }
+    return out.freeze();
+}
+
+// Which of the stored rows is row y, of `high`, when every eighth comes first, then those between.
+//! needs 0 <= y, y < high, high <= 65535
+//! gives 0 <= result, result <= 65535
+ByteInt gif_row(ByteInt y, ByteInt high) {
+    if (y % 8 == 0) { return y / 8; }
+    if (y % 8 == 4) { return (high + 7) / 8 + y / 8; }
+    if (y % 4 == 2) { return (high + 3) / 4 + y / 4; }
+    return (high + 1) / 2 + y / 2;
+}
+
+//! needs 0 <= at, at + 2 <= b.len()
+//! gives 0 <= result, result <= 65535
+ByteInt gif_two(Bytes b, ByteInt at) { return b.at(at) | (b.at(at + 1) << 8); }
+
+// The picture whose description begins at `at`, on a clear screen. The colours it uses if it has none
+// of its own are `colours` of them from `table` on. clear is the see-through one, or -1.
+//! needs 0 <= at, at <= b.len(), 0 <= table, 0 <= colours, colours <= 256, table + colours * 3 <= b.len(), -1 <= clear, clear <= 255
+DeadeyePictureResult gif_picture(Bytes b, ByteInt at, ByteInt table, ByteInt colours, ByteInt clear, HalyardAllowance allowance) {
+    if (b.len() < 13) { return deadeye_no_picture("truncated"); }
+    ByteInt screen_wide = gif_two(b, 6);
+    ByteInt screen_high = gif_two(b, 8);
+    if (!deadeye_size_allowed(allowance, screen_wide, screen_high)) { return deadeye_no_picture("too_large"); }
+    if (b.len() - at < 11) { return deadeye_no_picture("truncated"); }
+    ByteInt left = gif_two(b, at + 1);
+    ByteInt top = gif_two(b, at + 3);
+    ByteInt wide = gif_two(b, at + 5);
+    ByteInt high = gif_two(b, at + 7);
+    ByteInt flags = b.at(at + 9);
+    if (!deadeye_size_allowed(allowance, wide, high)) { return deadeye_no_picture("too_large"); }
+    ByteInt from = at + 10;
+    ByteInt own = table;
+    ByteInt many = colours;
+    if (flags >= 128) {
+        own = from;
+        many = 2 << (flags & 7);
+        if (many * 3 >= b.len() - from) { return deadeye_no_picture("truncated"); }
+        from += many * 3;
+    }
+    if (many < 1) { return deadeye_no_picture("no_colours"); }
+    ByteInt least = b.at(from);
+    if (least < 1 || least > 8) { return deadeye_no_picture("bad_header"); }
+    if (!halyard_spend(allowance, b.len() + wide * high * 4)) { return deadeye_no_picture("too_much_work"); }
+    if (!halyard_spend(allowance, screen_wide * screen_high * 4)) { return deadeye_no_picture("too_much_work"); }
+    ByteBuffer unpacked = byte_buffer(0);
+    string why = gif_unpack(gif_joined(b, from + 1), least, wide * high, unpacked);
+    if (why != "") { return deadeye_no_picture(why); }
+    Bytes dots = unpacked.freeze();
+    ByteBuffer rgba = halyard_zeros(screen_wide * screen_high * 4);
+    //! keeps rgba.len() == screen_wide * screen_high * 4
+    for (ByteInt y = 0; y < high; y += 1) {
+        ByteInt row = y;
+        if ((flags & 64) != 0) { row = gif_row(y, high); }
+        ByteInt down = top + y;
+        //! keeps rgba.len() == screen_wide * screen_high * 4
+        for (ByteInt x = 0; x < wide; x += 1) {
+            ByteInt colour = halyard_byte(dots, row * wide + x);
+            ByteInt over = left + x;
+            if (colour != clear && down < screen_high && over < screen_wide) {
+                if (colour >= many) { return deadeye_no_picture("bad_colour"); }
+                ByteInt to = (down * screen_wide + over) * 4;
+                rgba.set(to, b.at(own + colour * 3));
+                rgba.set(to + 1, b.at(own + colour * 3 + 1));
+                rgba.set(to + 2, b.at(own + colour * 3 + 2));
+                rgba.set(to + 3, 255);
+            }
+        }
+    }
+    return deadeye_picture(screen_wide, screen_high, rgba.freeze());
+}
+
+//! yes b.len() >= 13
+export Tainted bool deadeye_is_gif(Bytes b) {
+    return b.len() >= 13 && b.at(0) == 'G' && b.at(1) == 'I' && b.at(2) == 'F' && b.at(3) == '8' && (b.at(4) == '7' || b.at(4) == '9') && b.at(5) == 'a';
+}
+
+export DeadeyeSize deadeye_gif_size(Bytes b) {
+    if (!deadeye_is_gif(b)) { return new DeadeyeSize{width: 0, height: 0}; }
+    return new DeadeyeSize{width: gif_two(b, 6), height: gif_two(b, 8)};
+}
+
+export DeadeyePictureResult deadeye_gif(Bytes b, HalyardAllowance allowance) {
+    if (!deadeye_is_gif(b)) { return deadeye_no_picture("not_gif"); }
+    ByteInt colours = 0;
+    if (b.at(10) >= 128) { colours = 2 << (b.at(10) & 7); }
+    if (colours * 3 > b.len() - 13) { return deadeye_no_picture("truncated"); }
+    if (!halyard_spend(allowance, b.len())) { return deadeye_no_picture("too_much_work"); }
+    ByteInt clear = -1;
+    ByteInt at = 13 + colours * 3;
+    //! keeps 13 <= at, at <= b.len(), -1 <= clear, clear <= 255
+    //! falls b.len() - at
+    while (b.len() - at >= 8) {
+        ByteInt kind = b.at(at);
+        if (kind == ',') { return gif_picture(b, at, 13, colours, clear, allowance); }
+        if (kind == ';') { return deadeye_no_picture("no_picture_data"); }
+        if (kind != '!') { return deadeye_no_picture("bad_order"); }
+        // How the next picture is shown: its last number is the see-through colour, if the first says there is one.
+        if (b.at(at + 1) == 249 && b.at(at + 2) == 4) {
+            clear = -1;
+            if ((b.at(at + 3) & 1) != 0) { clear = b.at(at + 6); }
+        }
+        at = gif_past(b, at + 2);
+    }
+    return deadeye_no_picture("truncated");
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// Made up: 9 by 10 dots, colour (x / 3 + y) % 4 of red, green, blue and white.
+
+Bytes gif_test_plain() {
+    return halyard_test_bytes("47494638376109000a00810000c8282828b43c283cd2fafafa2c0000000009000a0000082c0001080c4050804182010c0a18c05021c30102013c8c889062c18317173634385160470015076644e8906140003b");
+}
+
+// The same with its rows out of order, white see-through and a comment.
+Bytes gif_test_woven() {
+    return halyard_test_bytes("47494638396109000a00810000c8282828b43c283cd2fafafa21fe106279206e6f626f647920617420616c6c0021f90401000003002c0000000009000a0000082c0001080c4050804182010c0a18c05021c30102013c8c889062c18317173634385160470015076644e8906140003b");
+}
+
+Tainted bool gif_test_right(DeadeyePictureResult result, bool white_is_clear) {
+    List<int> reds = halyard_numbers("200 40 40 250");
+    List<int> greens = halyard_numbers("40 180 60 250");
+    List<int> blues = halyard_numbers("40 60 210 250");
+    if (let p = result.picture) {
+        if (p.width != 9 || p.height != 10 || result.error != "") { return false; }
+        for (int y = 0; y < 10; y += 1) {
+            for (int x = 0; x < 9; x += 1) {
+                int c = (x / 3 + y) % 4;
+                int at = (y * 9 + x) * 4;
+                if (c == 3 && white_is_clear) {
+                    if (p.rgba.at(at + 3) != 0) { return false; }
+                } else if (p.rgba.at(at) != reds[c] || p.rgba.at(at + 1) != greens[c] || p.rgba.at(at + 2) != blues[c] || p.rgba.at(at + 3) != 255) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+test "a GIF opens exactly, with its rows in order or not, and with a see-through colour" {
+    assert(gif_test_right(deadeye_gif(gif_test_plain(), halyard_photo_allowance()), false));
+    assert(gif_test_right(deadeye_gif(gif_test_woven(), halyard_photo_allowance()), true));
+    DeadeyeSize s = deadeye_gif_size(gif_test_plain());
+    assert(s.width == 9 && s.height == 10);
+}
+
+test "a GIF cut short before its picture ends is refused" {
+    Bytes whole = gif_test_woven();
+    for (int n = 0; n < whole.len() - 3; n += 1) { assert(deadeye_gif(whole.slice(0, n), halyard_photo_allowance()).error != ""); }
+}
+
+test "a GIF with any one byte changed gives a whole picture or a reason, and never stops" {
+    Bytes whole = gif_test_woven();
+    for (int n = 0; n < whole.len(); n += 1) {
+        for (int by = 1; by < 256; by += 23) {
+            ByteBuffer changed = byte_buffer(0);
+            changed.append(whole.slice(0, n));
+            changed.push(whole.at(n) ^ by);
+            changed.append(whole.slice(n + 1, whole.len()));
+            DeadeyePictureResult r = deadeye_gif(changed.freeze(), halyard_photo_allowance());
+            if (let p = r.picture) { assert(r.error == "" && p.rgba.len() == p.width * p.height * 4); } else { assert(r.error != ""); }
+        }
+    }
+}
+
+test "a GIF larger than is allowed is refused" {
+    HalyardAllowance small = new HalyardAllowance{max_side: 9, max_pixels: 1000, work: 1000000};
+    assert(deadeye_gif(gif_test_plain(), small).error == "too_large");
+}
