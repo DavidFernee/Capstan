@@ -18,7 +18,8 @@ Read in this order, in `programme/native-compiler/`:
 
 1. `G2-ACCEPTANCE-MATRIX.md`: requirements, code, tests, Lean, blockers, proofs owed, untested
    behaviour and results.
-2. `G1-DECISION-RECORD.md` §3b, §3c, §5a and §6: what David has decided and what is open.
+2. `G1-DECISION-RECORD.md` §3b, §3c, §4a, §5a, §5b and §6: what David has decided and
+   signed, and what is open.
 3. `G1-CONTRACT-MANIFEST.md`: the exact bytes of the seven contracts, and which changed since the
    reviewed commit `93b49242`.
 4. `G1-DECISION-LEDGER.md`, `G1-POST-MERGE-CITATIONS.md` and `G1-BUILD-READINESS.md`: the evidence.

@@ -1,9 +1,10 @@
 # G1 contract manifest
 
-- **Status:** proposed, 28 December 2026, by Claude (G1/G2 readiness session). It pins files. It does
-  not freeze or acknowledge them; `G1-DECISION-RECORD.md` §4 has the fields for that.
-- **What it pins:** the seven v0.1.0 freeze candidates as this change leaves them. A later edit to one
-  of them makes its line here wrong, and the command below then fails.
+- **Status:** the seven files below are the ones David acknowledged and froze at v0.1.0 on 28 December
+  2026 (`G1-DECISION-RECORD.md` §4a), with effect when #1428 merges. Prepared by Claude (G1/G2 readiness
+  session).
+- **What it pins:** the seven v0.1.0 contracts. A later edit to one of them makes its line here wrong,
+  and the command below then fails. Such an edit is a new version, not v0.1.0.
 - **Reviewed before:** the second review (26 December 2026) read them at `93b49242c121f7f62c95055bf964ea48258b1612`.
 - **Reviewed as pinned here:** the final review (28 December 2026) checked these files against these hashes
   and gave a conditional pass (`G1-DECISION-RECORD.md` §5b). They have not changed since.

@@ -88,19 +88,22 @@ In the close-out table above, X03's "pending decision G1-C4", X07's "decision G1
 ## Acknowledgements (for David, or an outside reviewer David engages)
 
 Finding R2 asks for a name, a date and evidence for each row. By decision Q1 of 9 December 2026 no
-agent may fill these in. The role names are those of the contracts; the blanks are deliberate.
+agent may acknowledge. David acknowledged all twelve on 28 December 2026, with the seven contracts, by
+the signature that `G1-DECISION-RECORD.md` §4a records; the names below are written from it. It takes
+effect when #1428 merges. Acknowledging a row accepts its disposition as it stands, open parts
+included: it does not say that an open part is done.
 
 | ID | Disposition | Deferred to, or open part | Producer role: name, date | Consumer roles: name, date | Evidence link |
 |---|---|---|---|---|---|
-| X01 | Resolved (D-G1-1) | none; decoder vectors are G2 | CCAM: ______ | Frontend, Formal: ______ | |
-| X02 | Resolved | none; decoder-route vectors are G2 | Frontend, CCAM: ______ | Native, Formal: ______ | |
-| X03 | Resolved (D-G1-2, G1-C4) | none; vector I03 M17 is G2 | CCAM: ______ | Native, launcher: ______ | |
-| X04 | Deferred (D-G1-3) | **I04 v0.2.0** (I04-PA) | Runtime: ______ | CCAM, Native: ______ | |
-| X05 | Resolved (I04 §4.6) | none; vectors I04 M17 and M18 are G2; liveness proof is G3 | Frontend: ______ | Runtime, Native: ______ | |
-| X06 | Resolved (I05 §4.1) | none; vectors I05 M01 to M07 are G2 | Security, Runtime: ______ | CCAM: ______ | |
-| X07 | Resolved in part (I05 §4.2) | **G2 blocker**, landing in I03 and I05 v0.2.0 | Native: ______ | Security, Runtime: ______ | |
-| X08 | Resolved (I05 §4.3) | none; vectors I05 M11 to M15 are G2 | Runtime: ______ | Security, Native: ______ | |
-| X09 | Open: specified, not built (G1-C2) | **G2 blocker**, landing in I01 v0.2.0 | Frontend: ______ | CCAM, Security: ______ | |
-| X10 | Open: specified, not implemented | **G2 blocker**, landing in I01, I02, I06 and I07 v0.2.0 | CCAM, Runtime: ______ | Native, Formal: ______ | |
-| X11 | Deferred (D-G1-4) | **I05 v0.2.0** (observer model and relational property) | Security: ______ | Formal, Native: ______ | |
-| X12 | Resolved for sources and artifacts; open for profile, budget and map | **G2 blocker**, landing in I01 and I07 v0.2.0 | Frontend, CCAM: ______ | Native, Formal: ______ | |
+| X01 | Resolved (D-G1-1) | none; decoder vectors are G2 | CCAM: David, 28 December 2026 | Frontend, Formal: David, 28 December 2026 | record §4a |
+| X02 | Resolved | none; decoder-route vectors are G2 | Frontend, CCAM: David, 28 December 2026 | Native, Formal: David, 28 December 2026 | record §4a |
+| X03 | Resolved (D-G1-2, G1-C4) | none; vector I03 M17 is G2 | CCAM: David, 28 December 2026 | Native, launcher: David, 28 December 2026 | record §4a |
+| X04 | Deferred (D-G1-3) | **I04 v0.2.0** (I04-PA) | Runtime: David, 28 December 2026 | CCAM, Native: David, 28 December 2026 | record §4a |
+| X05 | Resolved (I04 §4.6) | none; vectors I04 M17 and M18 are G2; liveness proof is G3 | Frontend: David, 28 December 2026 | Runtime, Native: David, 28 December 2026 | record §4a |
+| X06 | Resolved (I05 §4.1) | none; vectors I05 M01 to M07 are G2 | Security, Runtime: David, 28 December 2026 | CCAM: David, 28 December 2026 | record §4a |
+| X07 | Resolved in part (I05 §4.2) | **G2 blocker**, landing in I03 and I05 v0.2.0 | Native: David, 28 December 2026 | Security, Runtime: David, 28 December 2026 | record §4a |
+| X08 | Resolved (I05 §4.3) | none; vectors I05 M11 to M15 are G2 | Runtime: David, 28 December 2026 | Security, Native: David, 28 December 2026 | record §4a |
+| X09 | Open: specified, not built (G1-C2) | **G2 blocker**, landing in I01 v0.2.0 | Frontend: David, 28 December 2026 | CCAM, Security: David, 28 December 2026 | record §4a |
+| X10 | Open: specified, not implemented | **G2 blocker**, landing in I01, I02, I06 and I07 v0.2.0 | CCAM, Runtime: David, 28 December 2026 | Native, Formal: David, 28 December 2026 | record §4a |
+| X11 | Deferred (D-G1-4) | **I05 v0.2.0** (observer model and relational property) | Security: David, 28 December 2026 | Formal, Native: David, 28 December 2026 | record §4a |
+| X12 | Resolved for sources and artifacts; open for profile, budget and map | **G2 blocker**, landing in I01 and I07 v0.2.0 | Frontend, CCAM: David, 28 December 2026 | Native, Formal: David, 28 December 2026 | record §4a |

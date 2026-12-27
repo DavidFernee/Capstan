@@ -2,8 +2,8 @@
 
 - **Status:** proposed, 27 December 2026, by Claude (G1/G2 readiness session). It accepts nothing.
   It is prepared for independent review; `G2-REVIEW-PACKET.md` says what to review and how.
-- **Result: G2 cannot pass on this commit.** G1 is not accepted, the CCAM JSON decoder does not
-  exist, seven named blockers are open, and the candidate holds no proof that connects the evaluator's own
+- **Result: G2 cannot pass on this commit.** The CCAM JSON decoder does not exist,
+  seven named blockers are open, and the candidate holds no proof that connects the evaluator's own
   code to a Lean model. One now exists outside it, unmerged, with limits (§6, "P2 and P3, proved outside
   the candidate").
   What exists is tested and passes.
@@ -44,7 +44,7 @@ proof does not. **MISSING** means that there is nothing to test.
 
 | STAGE-GATES minimum | State |
 |---|---|
-| G1 passed | **Not met.** Awaiting David's sign-off |
+| G1 passed | David signed on 28 December 2026 (`G1-DECISION-RECORD.md` §4a). **Met** once the pull request that holds this matrix merges |
 | Code integrated, focused tests | Met for the code that exists; **not met** for the decoder and the blockers |
 | No unreviewed generated artefacts | Not assessed as a whole. `SFVectors.lean` and the SF fixtures are generated, and their generator's check passes |
 | Documented operational behaviour | Met by `CCAM.md` and I02 to I05 for the code that exists |

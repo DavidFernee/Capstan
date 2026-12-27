@@ -3,7 +3,7 @@
 - **Status:** for review, 28 December 2026. David chose option 1 of section 6 that day (G1-C15), and
   I04 §4.5 now states it. G1's final review accepted the formula as a specification
   (`G1-DECISION-RECORD.md` §5b) and asked for three points about the native allocator; section 2a
-  answers them and no reviewer has read it yet. Nothing here is frozen.
+  answers them and no reviewer has read it yet. I04 is frozen with G1; this argument is G2 evidence and is not.
 - **Author:** Claude (CCAM thread).
 - **Evidence:** the argument below, by hand, from the code of `main` at `69d685c1`, and
   `tests/gc/heap_guarantee.py`. No machine-checked proof.

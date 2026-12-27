@@ -2,8 +2,9 @@
 
 - **Status:** prepared 23 December 2026, reconciled 27 December 2026 (proposed; §5a). Decisions
   G1-C1 to G1-C11 **taken by David on 23 December 2026** (§4), with G1-C3 revised to reading (ii),
-  G1-C12 withdrawn and G1-C13 accepted the same day; the contracts carry them; the interfaces are
-  not yet acknowledged as frozen and G1 is **not accepted**. Prepared by Claude
+  G1-C12 withdrawn and G1-C13 accepted the same day; the contracts carry them. **David signed
+  on 28 December 2026** (§4a): the seven contracts are acknowledged and frozen at v0.1.0 and G1 is
+  accepted, with effect when #1428 merges. Prepared by Claude
   (review session) at David's request ("closing out G1", 23 December 2026), two months ahead of
   `G1-ACTION-PLAN.md` §6.
 - **Candidate commit:** the head of integration train 6, `fa12dbf56aca3610e3a0a563033eb1d153fa8116`
@@ -32,11 +33,11 @@ v0.2-M interface. v0.2-M receives its own contracts and gate.
 
 | # | Criterion | Position |
 |---|---|---|
-| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11 and G1-C13; none is frozen until acknowledged, in the order and under the conditions of §6 |
+| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11 and G1-C13; acknowledged and frozen by David on 28 December 2026, in the order of §6 (§4a), with effect when #1428 merges |
 | 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part; by G1-C8 each open part is a G2 obligation blocking the G2 gate |
 | 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026), in §3a and now in the ledger. D-G1-6's file type is settled by G1-C6: static-pie |
 | 4 | Build-readiness matrix on the exact candidate commit | Full green run on the candidate David chose, train 6's head (§3c; `G1-BUILD-READINESS.md`, with its limits). It was not met on train 4's head, whose full run was cancelled in Ubuntu clang at GitHub's six-hour limit |
-| 5 | Independent review, findings triaged | GPT's three reviews, triaged in §5, §5a and §5b. David accepts GPT as the reviewer (§4, 28 December 2026). The final pinned files were reviewed on 28 December 2026: conditional pass, with nothing left to do at G1 but the acknowledgements and the freezes |
+| 5 | Independent review, findings triaged | GPT's three reviews, triaged in §5, §5a and §5b. David accepts GPT as the reviewer (§4, 28 December 2026). The final pinned files were reviewed on 28 December 2026: conditional pass, with nothing left to do at G1 but the acknowledgements and the freezes, which David gave the same day (§4a) |
 
 ## 2. Interfaces
 
@@ -216,18 +217,52 @@ before I05 freezes; David took it the same day.
 
 ## 4. Acknowledgement and acceptance
 
-To be completed by David (or an outside reviewer he engages for an interface):
+Completed by David, or recorded from David's own answers:
 
 | Item | Decision / acknowledgement | By | Date |
 |---|---|---|---|
 | G1-C3 (revised), G1-C12, G1-C13 | David directed that these be answered by the design principle (every vulnerability inexpressible: "I think you can answer them with the design principle!"). Applied: **G1-C3 reading (ii)**: the 0..255 rule binds every route that turns `main`'s value into a process status, and none narrows without the check; the direct route makes no process status, keeps CCAM's full signed 64-bit Halt value and is a test-toolchain evidence route only (G1-C5); silent narrowing (CWE-681) is inexpressible on every route. **G1-C12 withdrawn** (it followed only from reading (i)). **G1-C13 accepted**: `native_check` is the validator of record and the driver runs it before publishing any native image; until it does, that gap blocks the native backend's default and release routes | David (by the principle), applied by the review session | 23 December 2026 |
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
-| I01–I07 frozen at v0.1.0 | | | |
+| I01–I07 frozen at v0.1.0 | All seven acknowledged for every role and frozen, in the order of §4a; effective when #1428 merges | David (decision card in the project thread) | 28 December 2026 |
 | Candidate commit (§3c) | Train 6, `fa12dbf5`, tree `95f8b82c` | David | 27 December 2026 |
 | G1-C14 (§3b) | Train 6's untrusted-text rules accepted into I05 v0.1.0; `unmark()` to be removed from the language | David (decision card in the project thread) | 27 December 2026 |
 | G1-C15 (§3b) | I04's heap promise restated by live bytes, live blocks and the size asked for | David (decision card in the project thread) | 28 December 2026 |
 | Reviewer eligibility (§5a, R5) | GPT accepted as the independent reviewer for G1, knowing that it has prior involvement in the programme and claims no organisational independence. David sends it the final files | David (decision card in the project thread) | 28 December 2026 |
-| G1 accepted | | | |
+| G1 accepted | Accepted, with X01 to X12 acknowledged in `G1-DECISION-LEDGER.md` and their open parts carried to G2; effective when #1428 merges | David (decision card in the project thread) | 28 December 2026 |
+
+### 4a. The acknowledgements and the freeze
+
+David signed on 28 December 2026 (Melbourne), by choosing "Sign and freeze all seven" on the decision card
+"Sign gate G1, freezing all seven contracts now?" in the project thread. The card said that the choice
+was the signature and listed what it covers: the seven contracts for all 28 producer and consumer
+roles, the 12 cross-contract items with their unfinished parts carried to G2, the freeze at v0.1.0 in
+the order below, and the acceptance of G1. An agent wrote this record from that answer; no agent
+acknowledged anything (Q1 of 9 December 2026).
+
+**It takes effect when the pull request that holds this record (#1428) merges**, which David approves
+separately. Until then the contracts on `main` are freeze candidates.
+
+What is frozen is the text at commit `498efe91d864620af869df8b0b55ea536365c0a2`, by the full SHA-256 in
+`G1-CONTRACT-MANIFEST.md`, which is the text the final review read (§5b).
+
+| Order | Contract | SHA-256 begins | Roles acknowledged | By | Date |
+|---|---|---|---|---|---|
+| 1 | I02 | `d8ceef4fdd970706…` | Producer: CCAM; Consumer: Formal; Consumer: Native; Consumer: Frontend (§9) | David | 28 December 2026 |
+| 2 | I04 | `82586792223ecc4a…` | Producer: Runtime; Producer: CCAM; Consumer: Native; Consumer: Formal (§13) | David | 28 December 2026 |
+| 3 | I01 | `eed8d1cb767070e8…` | Producer: Frontend; Consumer: CCAM; Consumer: Formal; Consumer: Native; Consumer: Security (§9) | David | 28 December 2026 |
+| 4 | I03 | `2f0bdba550f41e0f…` | Producer: Native; Producer: CCAM; Consumer: Formal; Consumer: launcher (§13) | David | 28 December 2026 |
+| 5 | I05 | `57f7335fc73f05d1…` | Producer: Security; Producer: Runtime; Consumer: CCAM; Consumer: Native (§13) | David | 28 December 2026 |
+| 6 | I06 | `670182f94ed7e1de…` | Producer: Native; Consumer: Formal; Consumer: Security; Consumer: Integration (§13) | David | 28 December 2026 |
+| 7 | I07 | `d1b4dbebccf9887b…` | Producer: Formal; Producer: Native; Consumer: Security (§14) | David | 28 December 2026 |
+
+The contract files keep the words "freeze candidate" and "pending" in their own status lines and role
+tables: a change to them would change the hashes that were reviewed and signed. This table is the
+record those rows ask for, and it prevails over them. From the freeze on, a change to a contract is a
+new version and needs David's approval. That includes the proposed rise of the program size ceilings
+in I01, which David was told would need a new version.
+
+Accepting G1 says nothing about G2, which is open, and is not a claim that the implementation meets the
+contracts (`G2-ACCEPTANCE-MATRIX.md`).
 
 ## 5. Independent review and triage
 
@@ -318,7 +353,7 @@ G1-C14 or G1-C15. What it asks to be kept:
 | Order of freezing: I02, I04, I01, I03, I05, I06, I07 | Agrees with §6 | `G1-CONTRACT-MANIFEST.md` |
 
 **Position after it.** For every interface, general conditions 1 and 2 of §6 are met. Condition 3, the
-acknowledgements, is David's and is open. No contract file changed after the review, so the hashes it
+acknowledgements, was David's; David gave them later the same day (§4a), which closes R1 and R2. No contract file changed after the review, so the hashes it
 checked are the ones to freeze.
 
 ## 6. Conditions before freezing
@@ -354,6 +389,9 @@ run. No interface is frozen by this record until then.
 **Position on 27 December 2026.** Train 4 merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and
 the citations were re-checked at `8625c498`, so condition (a) of I03 and I06 and the condition of I05
 are met. I05 also needed G1-C14 (§3b), which David took on 27 December 2026.
+
+**Position on 28 December 2026.** Every condition above is met: the final review reported (§5b), the full run on
+`fa12dbf5` passed, and David acknowledged every role (§4a).
 
 So the order is: I02 and I04 when the general conditions hold; I01 with or after I02; I03 with or
 after I02; I05 when the general conditions hold; I06 with or after I03; I07 after I06. (An earlier
