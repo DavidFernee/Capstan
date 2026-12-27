@@ -67,7 +67,10 @@ export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? b
     List<int> nor=slopes_(pos,tri);for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int out=0;if(in_[i]<deep+PER_MM){out=LAYER*m_clamp(deep+PER_MM-in_[i],0,PER_MM)/PER_MM;}if(in_[i]<PER_MM){out-=(PER_MM-in_[i])*8/PER_MM;}for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*out/16384;}}
     nor=slopes_(pos,tri);
     // It lies over whatever is worn beneath, a waistband with its two layers too, half a millimetre clear.
-    if(let g=beneath){for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*UNDER)>>20),pos[i*3+1]-((y*UNDER)>>20),pos[i*3+2]-((z*UNDER)>>20),x,y,z,UNDER*2);if(g.hit<0||g.at_+LAYER/2<=UNDER){continue;}int up=g.at_+LAYER/2-UNDER;pos[i*3]=pos[i*3]+((x*up)>>20);pos[i*3+1]=pos[i*3+1]+((y*up)>>20);pos[i*3+2]=pos[i*3+2]+((z*up)>>20);}nor=slopes_(pos,tri);}
+    // Its neighbours are raised with a corner, or the edge of a waistband beneath would come through between two of them.
+    if(let g=beneath){List<int> up=new List<int>(n,0);for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*UNDER)>>20),pos[i*3+1]-((y*UNDER)>>20),pos[i*3+2]-((z*UNDER)>>20),x,y,z,UNDER*2);if(g.hit>=0){up[i]=m_max(g.at_+LAYER*3/4-UNDER,0);}}
+        List<int> most_up=new List<int>(n,0);for(int t=0;t<tri.len();t+=3){int m=m_max(up[tri[t]],m_max(up[tri[t+1]],up[tri[t+2]]));for(int e=0;e<3;e+=1){most_up[tri[t+e]]=m_max(most_up[tri[t+e]],m);}}
+        for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*most_up[i]/16384;}}nor=slopes_(pos,tri);}
     // The pieces, each with a place on it for every corner. What crosses the line behind, where a piece's two sides meet, goes on past it.
     int fork=95*per;bool legs=false;bool sleeves=false;if(let c=w.low){legs=c.down>0;}if(let h=w.top){sleeves=h.sleeve>0;}Piecing_ q=new Piecing_{r:r,p:p,per:per,fork:fork,sx:b.shoulder*b.tall/2000*PER_MM,sleeves:sleeves,legs:legs};
     if(most_>0){List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int own_=q.which(p3(flat[i*3],flat[i*3+1],flat[i*3+2]))*2;if(in_[i]<deep){own_+=1;}kind.push(own_);}
