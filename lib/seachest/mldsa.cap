@@ -94,58 +94,58 @@ int sc_mldsa_sig_len(ScMldsaParams p) { return (p.lambda / 4) + (32 * p.l * sc_m
 
 // A key pair: pk (public) and sk (secret).
 struct ScMldsaKeys {
-    List<int> pk;
-    List<int> sk;
+    List<Tainted int> pk;
+    List<Tainted int> sk;
 }
 
 // A signature, or ok = false with an empty sig when an input has the wrong length or the
 // attempt bound was reached.
 struct ScMldsaSig {
     bool ok;
-    List<int> sig;
+    List<Tainted int> sig;
 }
 
 // --- Arithmetic mod q -------------------------------------------------------------
 
-int sc_mldsa_csub(int x) {
-    int y = x - SC_MLDSA_Q;
+Tainted int sc_mldsa_csub(Tainted int x) {
+    Tainted int y = x - SC_MLDSA_Q;
     return y + ((y >> 63) & SC_MLDSA_Q);
 }
 
 // a mod q for 0 <= a < 2^46: a = a1 2^23 + a0 = a1 (2^13 - 1) + a0 (mod q), three times.
 // The bounds after each fold: below 2^36 + 2^23, below 2^27 + 2^23, below 2^23 + 2^18 < 2q.
-int sc_mldsa_reduce(int a) {
-    int b = ((a >>> 23) * 8191) + (a & 0x7FFFFF);
-    int c = ((b >>> 23) * 8191) + (b & 0x7FFFFF);
-    int e = ((c >>> 23) * 8191) + (c & 0x7FFFFF);
+Tainted int sc_mldsa_reduce(Tainted int a) {
+    Tainted int b = ((a >>> 23) * 8191) + (a & 0x7FFFFF);
+    Tainted int c = ((b >>> 23) * 8191) + (b & 0x7FFFFF);
+    Tainted int e = ((c >>> 23) * 8191) + (c & 0x7FFFFF);
     return sc_mldsa_csub(e);
 }
 
-int sc_mldsa_mul(int a, int b) { return sc_mldsa_reduce(a * b); }
+Tainted int sc_mldsa_mul(Tainted int a, Tainted int b) { return sc_mldsa_reduce(a * b); }
 
-int sc_mldsa_add(int a, int b) { return sc_mldsa_csub(a + b); }
+Tainted int sc_mldsa_add(Tainted int a, Tainted int b) { return sc_mldsa_csub(a + b); }
 
-int sc_mldsa_sub(int a, int b) { return sc_mldsa_csub(a - b + SC_MLDSA_Q); }
+Tainted int sc_mldsa_sub(Tainted int a, Tainted int b) { return sc_mldsa_csub(a - b + SC_MLDSA_Q); }
 
 // A centred value (|x| < q) to [0, q).
-int sc_mldsa_modq(int x) { return x + ((x >> 63) & SC_MLDSA_Q); }
+Tainted int sc_mldsa_modq(Tainted int x) { return x + ((x >> 63) & SC_MLDSA_Q); }
 
 // [0, q) to the centred range (-(q-1)/2, (q-1)/2].
-int sc_mldsa_centre(int a) { return a - (((SC_MLDSA_HALFQ - a) >> 63) & SC_MLDSA_Q); }
+Tainted int sc_mldsa_centre(Tainted int a) { return a - (((SC_MLDSA_HALFQ - a) >> 63) & SC_MLDSA_Q); }
 
-int sc_mldsa_abs(int x) {
-    int m = x >> 63;
+Tainted int sc_mldsa_abs(Tainted int x) {
+    Tainted int m = x >> 63;
     return (x ^ m) - m;
 }
 
 // 1 if |centre(a)| >= bound, else 0, without a branch.
-int sc_mldsa_over(int a, int bound) {
+Tainted int sc_mldsa_over(Tainted int a, int bound) {
     return ((bound - 1 - sc_mldsa_abs(sc_mldsa_centre(a))) >>> 63) & 1;
 }
 
 // 1 if any of v[0 .. n) has |centre(v[i])| >= bound; every coefficient is examined.
-int sc_mldsa_norm_over(List<int> v, int n, int bound) {
-    int any = 0;
+Tainted int sc_mldsa_norm_over(List<Tainted int> v, int n, int bound) {
+    Tainted int any = 0;
     for (int i = 0; i < n; i += 1) { any = any | sc_mldsa_over(v[i], bound); }
     return any;
 }
@@ -157,50 +157,50 @@ int sc_mldsa_bitrev8(int i) {
 }
 
 // zeta^BitRev8(i) mod q for i = 0..255 (FIPS 204 Appendix B).
-List<int> sc_mldsa_zetas() {
-    List<int> pw = new List<int>();
-    int x = 1;
+List<Tainted int> sc_mldsa_zetas() {
+    List<Tainted int> pw = new List<Tainted int>();
+    Tainted int x = 1;
     for (int i = 0; i < 256; i += 1) {
         pw.push(x);
         x = sc_mldsa_mul(x, SC_MLDSA_ZETA);
     }
-    List<int> z = new List<int>();
+    List<Tainted int> z = new List<Tainted int>();
     for (int i = 0; i < 256; i += 1) { z.push(pw[sc_mldsa_bitrev8(i)]); }
     return z;
 }
 
-List<int> sc_mldsa_zeros(int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_mldsa_zeros(int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(0); }
     return out;
 }
 
-void sc_mldsa_wipe(List<int> a) {
+void sc_mldsa_wipe(List<Tainted int> a) {
     for (int i = 0; i < a.len(); i += 1) { a[i] = 0; }
 }
 
-List<int> sc_mldsa_slice(List<int> a, int from, int to) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_mldsa_slice(List<Tainted int> a, int from, Tainted int to) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
 }
 
-bool sc_mldsa_bytes_ok(List<int> b) {
-    int bad = 0;
+Tainted bool sc_mldsa_bytes_ok(List<Tainted int> b) {
+    Tainted int bad = 0;
     for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
     return bad == 0;
 }
 
 // --- NTT (FIPS 204 Algorithms 41-45) ----------------------------------------------
 
-void sc_mldsa_ntt(List<int> w, int off, List<int> zetas) {
+void sc_mldsa_ntt(List<Tainted int> w, int off, List<Tainted int> zetas) {
     int m = 0;
     for (int len = 128; len >= 1; len = len / 2) {
         for (int start = 0; start < 256; start += 2 * len) {
             m += 1;
-            int z = zetas[m];
+            Tainted int z = zetas[m];
             for (int j = off + start; j < off + start + len; j += 1) {
-                int t = sc_mldsa_mul(z, w[j + len]);
+                Tainted int t = sc_mldsa_mul(z, w[j + len]);
                 w[j + len] = sc_mldsa_sub(w[j], t);
                 w[j] = sc_mldsa_add(w[j], t);
             }
@@ -208,14 +208,14 @@ void sc_mldsa_ntt(List<int> w, int off, List<int> zetas) {
     }
 }
 
-void sc_mldsa_intt(List<int> w, int off, List<int> zetas) {
+void sc_mldsa_intt(List<Tainted int> w, int off, List<Tainted int> zetas) {
     int m = 256;
     for (int len = 1; len < 256; len = len * 2) {
         for (int start = 0; start < 256; start += 2 * len) {
             m -= 1;
-            int z = SC_MLDSA_Q - zetas[m];
+            Tainted int z = SC_MLDSA_Q - zetas[m];
             for (int j = off + start; j < off + start + len; j += 1) {
-                int t = w[j];
+                Tainted int t = w[j];
                 w[j] = sc_mldsa_add(t, w[j + len]);
                 w[j + len] = sc_mldsa_mul(z, sc_mldsa_sub(t, w[j + len]));
             }
@@ -224,17 +224,17 @@ void sc_mldsa_intt(List<int> w, int off, List<int> zetas) {
     for (int j = off; j < off + 256; j += 1) { w[j] = sc_mldsa_mul(w[j], SC_MLDSA_NINV); }
 }
 
-void sc_mldsa_ntt_vec(List<int> v, int count, List<int> zetas) {
+void sc_mldsa_ntt_vec(List<Tainted int> v, int count, List<Tainted int> zetas) {
     for (int i = 0; i < count; i += 1) { sc_mldsa_ntt(v, 256 * i, zetas); }
 }
 
-void sc_mldsa_intt_vec(List<int> v, int count, List<int> zetas) {
+void sc_mldsa_intt_vec(List<Tainted int> v, int count, List<Tainted int> zetas) {
     for (int i = 0; i < count; i += 1) { sc_mldsa_intt(v, 256 * i, zetas); }
 }
 
 // out = A-hat v-hat: A-hat is k x l, entry (r, s) at 256 (l r + s); v has l polynomials.
-List<int> sc_mldsa_matvec(ScMldsaParams p, List<int> a, List<int> v) {
-    List<int> out = sc_mldsa_zeros(256 * p.k);
+List<Tainted int> sc_mldsa_matvec(ScMldsaParams p, List<Tainted int> a, List<Tainted int> v) {
+    List<Tainted int> out = sc_mldsa_zeros(256 * p.k);
     for (int r = 0; r < p.k; r += 1) {
         for (int s = 0; s < p.l; s += 1) {
             int ao = 256 * ((p.l * r) + s);
@@ -247,8 +247,8 @@ List<int> sc_mldsa_matvec(ScMldsaParams p, List<int> a, List<int> v) {
 }
 
 // out[256 i + j] = c[j] v[256 i + j]: the polynomial c-hat times each of count polynomials.
-List<int> sc_mldsa_scale(List<int> c, List<int> v, int count) {
-    List<int> out = sc_mldsa_zeros(256 * count);
+List<Tainted int> sc_mldsa_scale(List<Tainted int> c, List<Tainted int> v, int count) {
+    List<Tainted int> out = sc_mldsa_zeros(256 * count);
     for (int i = 0; i < count; i += 1) {
         for (int j = 0; j < 256; j += 1) { out[(256 * i) + j] = sc_mldsa_mul(c[j], v[(256 * i) + j]); }
     }
@@ -258,17 +258,17 @@ List<int> sc_mldsa_scale(List<int> c, List<int> v, int count) {
 // --- Sampling (FIPS 204 §7.3) -----------------------------------------------------
 
 // RejNTTPoly(rho || s || r) (Algorithm 30) into a[off ..]. rho is public.
-void sc_mldsa_rej_ntt(List<int> a, int off, List<int> rho, int s, int r) {
+void sc_mldsa_rej_ntt(List<Tainted int> a, int off, List<Tainted int> rho, int s, int r) {
     ScKeccak x = sc_shake128_new();
     sc_keccak_absorb(x, rho);
     sc_keccak_absorb_byte(x, s);
     sc_keccak_absorb_byte(x, r);
     int n = 0;
     while (n < 256) {
-        int b0 = sc_keccak_squeeze_byte(x);
-        int b1 = sc_keccak_squeeze_byte(x);
-        int b2 = sc_keccak_squeeze_byte(x) & 127;
-        int v = b0 + (256 * b1) + (65536 * b2);
+        Tainted int b0 = sc_keccak_squeeze_byte(x);
+        Tainted int b1 = sc_keccak_squeeze_byte(x);
+        Tainted int b2 = sc_keccak_squeeze_byte(x) & 127;
+        Tainted int v = b0 + (256 * b1) + (65536 * b2);
         if (v < SC_MLDSA_Q) {
             a[off + n] = v;
             n += 1;
@@ -277,8 +277,8 @@ void sc_mldsa_rej_ntt(List<int> a, int off, List<int> rho, int s, int r) {
 }
 
 // ExpandA (Algorithm 32): entry (r, s) at 256 (l r + s).
-List<int> sc_mldsa_expand_a(ScMldsaParams p, List<int> rho) {
-    List<int> a = sc_mldsa_zeros(256 * p.k * p.l);
+List<Tainted int> sc_mldsa_expand_a(ScMldsaParams p, List<Tainted int> rho) {
+    List<Tainted int> a = sc_mldsa_zeros(256 * p.k * p.l);
     for (int r = 0; r < p.k; r += 1) {
         for (int s = 0; s < p.l; s += 1) { sc_mldsa_rej_ntt(a, 256 * ((p.l * r) + s), rho, s, r); }
     }
@@ -288,15 +288,15 @@ List<int> sc_mldsa_expand_a(ScMldsaParams p, List<int> rho) {
 // CoeffFromHalfByte (Algorithm 15) without a branch on the value: (eta - (b mod 5)) for
 // eta = 2 and b < 15, (eta - b) for eta = 4 and b < 9, as a value mod q; the second
 // result says whether b is accepted.
-int sc_mldsa_half_value(int eta, int b) {
+Tainted int sc_mldsa_half_value(int eta, Tainted int b) {
     if (eta == 2) {
-        int m5 = b - (((b * 205) >>> 10) * 5);
+        Tainted int m5 = b - (((b * 205) >>> 10) * 5);
         return sc_mldsa_modq(2 - m5);
     }
     return sc_mldsa_modq(4 - b);
 }
 
-int sc_mldsa_half_ok(int eta, int b) {
+Tainted int sc_mldsa_half_ok(int eta, Tainted int b) {
     if (eta == 2) { return ((b - 15) >>> 63) & 1; }
     return ((b - 9) >>> 63) & 1;
 }
@@ -304,16 +304,16 @@ int sc_mldsa_half_ok(int eta, int b) {
 // RejBoundedPoly(rho' || r as two bytes) (Algorithm 31) into a[off ..]. Each nibble's
 // value is computed without a branch and written at the current count, which advances
 // by the accept bit; a rejected nibble's value is overwritten by the next one.
-void sc_mldsa_rej_bounded(List<int> a, int off, int eta, List<int> rho2, int r) {
+void sc_mldsa_rej_bounded(List<Tainted int> a, int off, int eta, List<Tainted int> rho2, int r) {
     ScKeccak x = sc_shake256_new();
     sc_keccak_absorb(x, rho2);
     sc_keccak_absorb_byte(x, r & 0xFF);
     sc_keccak_absorb_byte(x, r >>> 8);
-    int n = 0;
+    Tainted int n = 0;
     while (n < 256) {
-        int z = sc_keccak_squeeze_byte(x);
-        int lo = z & 15;
-        int hi = z >>> 4;
+        Tainted int z = sc_keccak_squeeze_byte(x);
+        Tainted int lo = z & 15;
+        Tainted int hi = z >>> 4;
         a[off + n] = sc_mldsa_half_value(eta, lo);
         n += sc_mldsa_half_ok(eta, lo);
         if (n < 256) {
@@ -325,15 +325,15 @@ void sc_mldsa_rej_bounded(List<int> a, int off, int eta, List<int> rho2, int r) 
 }
 
 // ExpandMask (Algorithm 34) for counter kappa: y (l polynomials, mod q).
-List<int> sc_mldsa_expand_mask(ScMldsaParams p, List<int> rho2, int kappa) {
+List<Tainted int> sc_mldsa_expand_mask(ScMldsaParams p, List<Tainted int> rho2, int kappa) {
     int bits = sc_mldsa_z_bits(p);
-    List<int> y = sc_mldsa_zeros(256 * p.l);
+    List<Tainted int> y = sc_mldsa_zeros(256 * p.l);
     for (int r = 0; r < p.l; r += 1) {
         ScKeccak x = sc_shake256_new();
         sc_keccak_absorb(x, rho2);
         sc_keccak_absorb_byte(x, (kappa + r) & 0xFF);
         sc_keccak_absorb_byte(x, (kappa + r) >>> 8);
-        List<int> buf = sc_keccak_squeeze(x, 32 * bits);
+        List<Tainted int> buf = sc_keccak_squeeze(x, 32 * bits);
         sc_keccak_wipe(x);
         sc_mldsa_unpack(y, 256 * r, buf, 0, bits, p.gamma1);
         sc_mldsa_wipe(buf);
@@ -342,16 +342,16 @@ List<int> sc_mldsa_expand_mask(ScMldsaParams p, List<int> rho2, int kappa) {
 }
 
 // SampleInBall(c-tilde) (Algorithm 29): c with tau coefficients +-1, mod q.
-List<int> sc_mldsa_sample_in_ball(ScMldsaParams p, List<int> ct) {
-    List<int> c = sc_mldsa_zeros(256);
+List<Tainted int> sc_mldsa_sample_in_ball(ScMldsaParams p, List<Tainted int> ct) {
+    List<Tainted int> c = sc_mldsa_zeros(256);
     ScKeccak x = sc_shake256_new();
     sc_keccak_absorb(x, ct);
-    List<int> s = sc_keccak_squeeze(x, 8);
+    List<Tainted int> s = sc_keccak_squeeze(x, 8);
     for (int i = 256 - p.tau; i < 256; i += 1) {
-        int j = sc_keccak_squeeze_byte(x);
+        Tainted int j = sc_keccak_squeeze_byte(x);
         while (j > i) { j = sc_keccak_squeeze_byte(x); }
         int bit = i + p.tau - 256;
-        int h = (s[bit >>> 3] >>> (bit & 7)) & 1;
+        Tainted int h = (s[bit >>> 3] >>> (bit & 7)) & 1;
         c[i] = c[j];
         c[j] = sc_mldsa_modq(1 - (2 * h));
     }
@@ -363,11 +363,11 @@ List<int> sc_mldsa_sample_in_ball(ScMldsaParams p, List<int> ct) {
 
 // Append count values f[off + i] (each below 2^bits) as bits-bit fields, least
 // significant bit first (SimpleBitPack). With centre = b, BitPack: b - f (f mod q).
-void sc_mldsa_pack(List<int> out, List<int> f, int off, int count, int bits, int b) {
-    int acc = 0;
+void sc_mldsa_pack(List<Tainted int> out, List<Tainted int> f, int off, int count, int bits, int b) {
+    Tainted int acc = 0;
     int have = 0;
     for (int i = 0; i < count; i += 1) {
-        int v = f[off + i];
+        Tainted int v = f[off + i];
         if (b != 0) { v = sc_mldsa_modq(b - sc_mldsa_centre(v)); }
         acc = acc | (v << have);
         have += bits;
@@ -381,8 +381,8 @@ void sc_mldsa_pack(List<int> out, List<int> f, int off, int count, int bits, int
 
 // Read 256 bits-bit fields from buf[from ..] into f[off ..]; with b != 0 each value v
 // becomes b - v mod q (BitUnpack), otherwise v itself (SimpleBitUnpack).
-void sc_mldsa_unpack(List<int> f, int off, List<int> buf, int from, int bits, int b) {
-    int acc = 0;
+void sc_mldsa_unpack(List<Tainted int> f, int off, List<Tainted int> buf, int from, int bits, int b) {
+    Tainted int acc = 0;
     int have = 0;
     int at = from;
     int mask = (1 << bits) - 1;
@@ -392,7 +392,7 @@ void sc_mldsa_unpack(List<int> f, int off, List<int> buf, int from, int bits, in
             at += 1;
             have += 8;
         }
-        int v = acc & mask;
+        Tainted int v = acc & mask;
         acc = acc >>> bits;
         have -= bits;
         if (b != 0) { v = sc_mldsa_modq(b - v); }
@@ -405,8 +405,8 @@ void sc_mldsa_unpack(List<int> f, int off, List<int> buf, int from, int bits, in
 // Decompose(a) (Algorithm 36) for a in [0, q), as two functions: HighBits r1 and the
 // centred LowBits r0. Both follow the reference implementation's branch-free
 // multiply-and-shift form; the branch is on the parameter set only.
-int sc_mldsa_high(ScMldsaParams p, int a) {
-    int a1 = (a + 127) >>> 7;
+Tainted int sc_mldsa_high(ScMldsaParams p, Tainted int a) {
+    Tainted int a1 = (a + 127) >>> 7;
     if (p.gamma2 == 261888) {
         a1 = ((a1 * 1025) + 2097152) >>> 22;
         return a1 & 15;
@@ -415,15 +415,15 @@ int sc_mldsa_high(ScMldsaParams p, int a) {
     return a1 ^ (((43 - a1) >> 63) & a1);
 }
 
-int sc_mldsa_low(ScMldsaParams p, int a) {
-    int a0 = a - (sc_mldsa_high(p, a) * 2 * p.gamma2);
+Tainted int sc_mldsa_low(ScMldsaParams p, Tainted int a) {
+    Tainted int a0 = a - (sc_mldsa_high(p, a) * 2 * p.gamma2);
     return a0 - (((SC_MLDSA_HALFQ - a0) >> 63) & SC_MLDSA_Q);
 }
 
 // UseHint (Algorithm 40); verification only, so it may branch.
-int sc_mldsa_use_hint(ScMldsaParams p, int h, int a) {
+Tainted int sc_mldsa_use_hint(ScMldsaParams p, Tainted int h, Tainted int a) {
     int m = (SC_MLDSA_Q - 1) / (2 * p.gamma2);
-    int r1 = sc_mldsa_high(p, a);
+    Tainted int r1 = sc_mldsa_high(p, a);
     if (h == 0) { return r1; }
     if (sc_mldsa_low(p, a) > 0) { return (r1 + 1) % m; }
     return (r1 + m - 1) % m;
@@ -432,41 +432,41 @@ int sc_mldsa_use_hint(ScMldsaParams p, int h, int a) {
 // --- Keys and signatures (FIPS 204 Algorithms 22-28) ------------------------------
 
 // KeyGen_internal(xi) (Algorithm 6). xi: 32 secret bytes; any other length gives empty keys.
-ScMldsaKeys sc_mldsa_keygen(ScMldsaParams p, List<int> xi) {
-    List<int> pk = new List<int>();
-    List<int> sk = new List<int>();
+ScMldsaKeys sc_mldsa_keygen(ScMldsaParams p, List<Tainted int> xi) {
+    List<Tainted int> pk = new List<Tainted int>();
+    List<Tainted int> sk = new List<Tainted int>();
     if (xi.len() != 32 || !sc_mldsa_bytes_ok(xi)) { return new ScMldsaKeys{pk: pk, sk: sk}; }
-    List<int> zetas = sc_mldsa_zetas();
+    List<Tainted int> zetas = sc_mldsa_zetas();
     ScKeccak hx = sc_shake256_new();
     sc_keccak_absorb(hx, xi);
     sc_keccak_absorb_byte(hx, p.k);
     sc_keccak_absorb_byte(hx, p.l);
-    List<int> seeds = sc_keccak_squeeze(hx, 128);
+    List<Tainted int> seeds = sc_keccak_squeeze(hx, 128);
     sc_keccak_wipe(hx);
-    List<int> rho = sc_mldsa_slice(seeds, 0, 32);
-    List<int> rho2 = sc_mldsa_slice(seeds, 32, 96);
-    List<int> key = sc_mldsa_slice(seeds, 96, 128);
-    List<int> a = sc_mldsa_expand_a(p, rho);
-    List<int> s1 = sc_mldsa_zeros(256 * p.l);
-    List<int> s2 = sc_mldsa_zeros(256 * p.k);
+    List<Tainted int> rho = sc_mldsa_slice(seeds, 0, 32);
+    List<Tainted int> rho2 = sc_mldsa_slice(seeds, 32, 96);
+    List<Tainted int> key = sc_mldsa_slice(seeds, 96, 128);
+    List<Tainted int> a = sc_mldsa_expand_a(p, rho);
+    List<Tainted int> s1 = sc_mldsa_zeros(256 * p.l);
+    List<Tainted int> s2 = sc_mldsa_zeros(256 * p.k);
     for (int r = 0; r < p.l; r += 1) { sc_mldsa_rej_bounded(s1, 256 * r, p.eta, rho2, r); }
     for (int r = 0; r < p.k; r += 1) { sc_mldsa_rej_bounded(s2, 256 * r, p.eta, rho2, p.l + r); }
-    List<int> s1h = sc_mldsa_slice(s1, 0, s1.len());
+    List<Tainted int> s1h = sc_mldsa_slice(s1, 0, s1.len());
     sc_mldsa_ntt_vec(s1h, p.l, zetas);
-    List<int> t = sc_mldsa_matvec(p, a, s1h);
+    List<Tainted int> t = sc_mldsa_matvec(p, a, s1h);
     sc_mldsa_intt_vec(t, p.k, zetas);
-    List<int> t1 = sc_mldsa_zeros(256 * p.k);
-    List<int> t0 = sc_mldsa_zeros(256 * p.k);
+    List<Tainted int> t1 = sc_mldsa_zeros(256 * p.k);
+    List<Tainted int> t0 = sc_mldsa_zeros(256 * p.k);
     for (int i = 0; i < 256 * p.k; i += 1) {
-        int v = sc_mldsa_add(t[i], s2[i]);
-        int r0 = v & 8191;
+        Tainted int v = sc_mldsa_add(t[i], s2[i]);
+        Tainted int r0 = v & 8191;
         r0 = r0 - (((4096 - r0) >> 63) & 8192);
         t1[i] = (v - r0) >>> SC_MLDSA_D;
         t0[i] = sc_mldsa_modq(r0);
     }
     for (int i = 0; i < 32; i += 1) { pk.push(rho[i]); }
     sc_mldsa_pack(pk, t1, 0, 256 * p.k, 10, 0);
-    List<int> tr = sc_shake256(pk, 64);
+    List<Tainted int> tr = sc_shake256(pk, 64);
     for (int i = 0; i < 32; i += 1) { sk.push(rho[i]); }
     for (int i = 0; i < 32; i += 1) { sk.push(key[i]); }
     for (int i = 0; i < 64; i += 1) { sk.push(tr[i]); }
@@ -486,11 +486,11 @@ ScMldsaKeys sc_mldsa_keygen(ScMldsaParams p, List<int> xi) {
 }
 
 // mu = H(tr || M', 64) (Algorithm 7 line 6, Algorithm 8 line 7).
-List<int> sc_mldsa_mu(List<int> tr, List<int> msg) {
+List<Tainted int> sc_mldsa_mu(List<Tainted int> tr, List<Tainted int> msg) {
     ScKeccak x = sc_shake256_new();
     sc_keccak_absorb(x, tr);
     sc_keccak_absorb(x, msg);
-    List<int> mu = sc_keccak_squeeze(x, 64);
+    List<Tainted int> mu = sc_keccak_squeeze(x, 64);
     sc_keccak_wipe(x);
     return mu;
 }
@@ -498,8 +498,8 @@ List<int> sc_mldsa_mu(List<int> tr, List<int> msg) {
 // The external "pure" ML-DSA message M' = 0 || len(ctx) || ctx || M (FIPS 204 Algorithm 2
 // lines 5-10, Algorithm 3 lines 4-9). ctx must be at most 255 bytes: callers check, as
 // sc_mldsa_sign_pure and sc_mldsa_verify_pure do (a longer ctx gives the empty list).
-List<int> sc_mldsa_pure_message(List<int> ctx, List<int> msg) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_mldsa_pure_message(List<Tainted int> ctx, List<Tainted int> msg) {
+    List<Tainted int> out = new List<Tainted int>();
     if (ctx.len() > SC_MLDSA_MAX_CTX) { return out; }
     out.push(0);
     out.push(ctx.len());
@@ -510,45 +510,45 @@ List<int> sc_mldsa_pure_message(List<int> ctx, List<int> msg) {
 
 // ML-DSA.Sign (FIPS 204 Algorithm 2, pure) with rnd supplied: refuses a context longer
 // than 255 bytes.
-ScMldsaSig sc_mldsa_sign_pure(ScMldsaParams p, List<int> sk, List<int> msg, List<int> ctx, List<int> rnd) {
-    if (ctx.len() > SC_MLDSA_MAX_CTX) { return new ScMldsaSig{ok: false, sig: new List<int>()}; }
-    List<int> m = sc_mldsa_pure_message(ctx, msg);
+ScMldsaSig sc_mldsa_sign_pure(ScMldsaParams p, List<Tainted int> sk, List<Tainted int> msg, List<Tainted int> ctx, List<Tainted int> rnd) {
+    if (ctx.len() > SC_MLDSA_MAX_CTX) { return new ScMldsaSig{ok: false, sig: new List<Tainted int>()}; }
+    List<Tainted int> m = sc_mldsa_pure_message(ctx, msg);
     ScMldsaSig out = sc_mldsa_sign(p, sk, m, rnd);
     sc_mldsa_wipe(m);
     return out;
 }
 
 // ML-DSA.Verify (FIPS 204 Algorithm 3, pure): false for a context longer than 255 bytes.
-bool sc_mldsa_verify_pure(ScMldsaParams p, List<int> pk, List<int> msg, List<int> ctx, List<int> sig) {
+Tainted bool sc_mldsa_verify_pure(ScMldsaParams p, List<Tainted int> pk, List<Tainted int> msg, List<Tainted int> ctx, List<Tainted int> sig) {
     if (ctx.len() > SC_MLDSA_MAX_CTX) { return false; }
     return sc_mldsa_verify(p, pk, sc_mldsa_pure_message(ctx, msg), sig);
 }
 
 // Sign_internal(sk, M', rnd) (Algorithm 7). rnd: 32 bytes, from the DRBG (hedged) or zero
 // (deterministic). M' is any byte string (the API bounds its length).
-ScMldsaSig sc_mldsa_sign(ScMldsaParams p, List<int> sk, List<int> msg, List<int> rnd) {
+ScMldsaSig sc_mldsa_sign(ScMldsaParams p, List<Tainted int> sk, List<Tainted int> msg, List<Tainted int> rnd) {
     if (sk.len() != sc_mldsa_sk_len(p) || !sc_mldsa_bytes_ok(sk) || !sc_mldsa_bytes_ok(msg)) {
-        return new ScMldsaSig{ok: false, sig: new List<int>()};
+        return new ScMldsaSig{ok: false, sig: new List<Tainted int>()};
     }
-    List<int> mu = sc_mldsa_mu(sc_mldsa_slice(sk, 64, 128), msg);
+    List<Tainted int> mu = sc_mldsa_mu(sc_mldsa_slice(sk, 64, 128), msg);
     ScMldsaSig out = sc_mldsa_sign_mu(p, sk, mu, rnd);
     sc_mldsa_wipe(mu);
     return out;
 }
 
 // Sign_internal with mu (64 bytes) given instead of M' (the ACVP "external mu" form).
-ScMldsaSig sc_mldsa_sign_mu(ScMldsaParams p, List<int> sk, List<int> mu, List<int> rnd) {
+ScMldsaSig sc_mldsa_sign_mu(ScMldsaParams p, List<Tainted int> sk, List<Tainted int> mu, List<Tainted int> rnd) {
     if (sk.len() != sc_mldsa_sk_len(p) || mu.len() != 64 || rnd.len() != 32 || !sc_mldsa_bytes_ok(sk) || !sc_mldsa_bytes_ok(mu) || !sc_mldsa_bytes_ok(rnd)) {
-        return new ScMldsaSig{ok: false, sig: new List<int>()};
+        return new ScMldsaSig{ok: false, sig: new List<Tainted int>()};
     }
     int k = p.k;
     int l = p.l;
     int eb = sc_mldsa_eta_bits(p);
-    List<int> zetas = sc_mldsa_zetas();
-    List<int> rho = sc_mldsa_slice(sk, 0, 32);
-    List<int> s1 = sc_mldsa_zeros(256 * l);
-    List<int> s2 = sc_mldsa_zeros(256 * k);
-    List<int> t0 = sc_mldsa_zeros(256 * k);
+    List<Tainted int> zetas = sc_mldsa_zetas();
+    List<Tainted int> rho = sc_mldsa_slice(sk, 0, 32);
+    List<Tainted int> s1 = sc_mldsa_zeros(256 * l);
+    List<Tainted int> s2 = sc_mldsa_zeros(256 * k);
+    List<Tainted int> t0 = sc_mldsa_zeros(256 * k);
     int at = 128;
     for (int i = 0; i < l; i += 1) {
         sc_mldsa_unpack(s1, 256 * i, sk, at, eb, p.eta);
@@ -565,60 +565,60 @@ ScMldsaSig sc_mldsa_sign_mu(ScMldsaParams p, List<int> sk, List<int> mu, List<in
     sc_mldsa_ntt_vec(s1, l, zetas);
     sc_mldsa_ntt_vec(s2, k, zetas);
     sc_mldsa_ntt_vec(t0, k, zetas);
-    List<int> a = sc_mldsa_expand_a(p, rho);
+    List<Tainted int> a = sc_mldsa_expand_a(p, rho);
     // rho'' = H(K || rnd || mu, 64)
     ScKeccak hx = sc_shake256_new();
     sc_keccak_absorb_range(hx, sk, 32, 64);
     sc_keccak_absorb(hx, rnd);
     sc_keccak_absorb(hx, mu);
-    List<int> rho2 = sc_keccak_squeeze(hx, 64);
+    List<Tainted int> rho2 = sc_keccak_squeeze(hx, 64);
     sc_keccak_wipe(hx);
     int ctlen = p.lambda / 4;
     int w1b = sc_mldsa_w1_bits(p);
-    List<int> sig = new List<int>();
+    List<Tainted int> sig = new List<Tainted int>();
     bool done = false;
     int kappa = 0;
     for (int attempt = 0; attempt < SC_MLDSA_MAX_ATTEMPTS && !done; attempt += 1) {
-        List<int> y = sc_mldsa_expand_mask(p, rho2, kappa);
+        List<Tainted int> y = sc_mldsa_expand_mask(p, rho2, kappa);
         kappa += l;
-        List<int> yh = sc_mldsa_slice(y, 0, y.len());
+        List<Tainted int> yh = sc_mldsa_slice(y, 0, y.len());
         sc_mldsa_ntt_vec(yh, l, zetas);
-        List<int> w = sc_mldsa_matvec(p, a, yh);
+        List<Tainted int> w = sc_mldsa_matvec(p, a, yh);
         sc_mldsa_intt_vec(w, k, zetas);
-        List<int> w1 = sc_mldsa_zeros(256 * k);
+        List<Tainted int> w1 = sc_mldsa_zeros(256 * k);
         for (int i = 0; i < 256 * k; i += 1) { w1[i] = sc_mldsa_high(p, w[i]); }
-        List<int> w1e = new List<int>();
+        List<Tainted int> w1e = new List<Tainted int>();
         sc_mldsa_pack(w1e, w1, 0, 256 * k, w1b, 0);
         ScKeccak cx = sc_shake256_new();
         sc_keccak_absorb(cx, mu);
         sc_keccak_absorb(cx, w1e);
-        List<int> ct = sc_keccak_squeeze(cx, ctlen);
+        List<Tainted int> ct = sc_keccak_squeeze(cx, ctlen);
         sc_keccak_wipe(cx);
-        List<int> c = sc_mldsa_sample_in_ball(p, ct);
+        List<Tainted int> c = sc_mldsa_sample_in_ball(p, ct);
         sc_mldsa_ntt(c, 0, zetas);
-        List<int> cs1 = sc_mldsa_scale(c, s1, l);
+        List<Tainted int> cs1 = sc_mldsa_scale(c, s1, l);
         sc_mldsa_intt_vec(cs1, l, zetas);
-        List<int> cs2 = sc_mldsa_scale(c, s2, k);
+        List<Tainted int> cs2 = sc_mldsa_scale(c, s2, k);
         sc_mldsa_intt_vec(cs2, k, zetas);
-        List<int> z = sc_mldsa_zeros(256 * l);
+        List<Tainted int> z = sc_mldsa_zeros(256 * l);
         for (int i = 0; i < 256 * l; i += 1) { z[i] = sc_mldsa_add(y[i], cs1[i]); }
         // w - cs2, and its low bits r0.
-        List<int> wcs2 = sc_mldsa_zeros(256 * k);
-        int bad = sc_mldsa_norm_over(z, 256 * l, p.gamma1 - p.beta);
+        List<Tainted int> wcs2 = sc_mldsa_zeros(256 * k);
+        Tainted int bad = sc_mldsa_norm_over(z, 256 * l, p.gamma1 - p.beta);
         for (int i = 0; i < 256 * k; i += 1) {
             wcs2[i] = sc_mldsa_sub(w[i], cs2[i]);
             bad = bad | sc_mldsa_over(sc_mldsa_modq(sc_mldsa_low(p, wcs2[i])), p.gamma2 - p.beta);
         }
-        List<int> ct0 = new List<int>();
-        List<int> h = sc_mldsa_zeros(256 * k);
-        int ones = 0;
+        List<Tainted int> ct0 = new List<Tainted int>();
+        List<Tainted int> h = sc_mldsa_zeros(256 * k);
+        Tainted int ones = 0;
         if (bad == 0) {
             ct0 = sc_mldsa_scale(c, t0, k);
             sc_mldsa_intt_vec(ct0, k, zetas);
             bad = sc_mldsa_norm_over(ct0, 256 * k, p.gamma2);
             // MakeHint(-ct0, w - cs2 + ct0): HighBits(w - cs2 + ct0) != HighBits(w - cs2).
             for (int i = 0; i < 256 * k; i += 1) {
-                int diff = sc_mldsa_high(p, sc_mldsa_add(wcs2[i], ct0[i])) ^ sc_mldsa_high(p, wcs2[i]);
+                Tainted int diff = sc_mldsa_high(p, sc_mldsa_add(wcs2[i], ct0[i])) ^ sc_mldsa_high(p, wcs2[i]);
                 h[i] = ((0 - diff) >>> 63) & 1;
                 ones += h[i];
             }
@@ -628,7 +628,7 @@ ScMldsaSig sc_mldsa_sign_mu(ScMldsaParams p, List<int> sk, List<int> mu, List<in
             for (int i = 0; i < ctlen; i += 1) { sig.push(ct[i]); }
             sc_mldsa_pack(sig, z, 0, 256 * l, sc_mldsa_z_bits(p), p.gamma1);
             // HintBitPack (Algorithm 20): the hint of an accepted signature is public.
-            List<int> hb = sc_mldsa_zeros(p.omega + k);
+            List<Tainted int> hb = sc_mldsa_zeros(p.omega + k);
             int idx = 0;
             for (int i = 0; i < k; i += 1) {
                 for (int j = 0; j < 256; j += 1) {
@@ -668,10 +668,10 @@ ScMldsaSig sc_mldsa_sign_mu(ScMldsaParams p, List<int> sk, List<int> mu, List<in
 // HintBitUnpack (Algorithm 21) of y = sig[from ..] into h; false if the encoding is
 // malformed (indices not strictly increasing within a polynomial, counts decreasing or
 // above omega, or nonzero padding).
-bool sc_mldsa_hint_unpack(ScMldsaParams p, List<int> sig, int from, List<int> h) {
+bool sc_mldsa_hint_unpack(ScMldsaParams p, List<Tainted int> sig, int from, List<Tainted int> h) {
     int idx = 0;
     for (int i = 0; i < p.k; i += 1) {
-        int end = sig[from + p.omega + i];
+        Tainted int end = sig[from + p.omega + i];
         if (end < idx || end > p.omega) { return false; }
         int first = idx;
         while (idx < end) {
@@ -687,46 +687,46 @@ bool sc_mldsa_hint_unpack(ScMldsaParams p, List<int> sig, int from, List<int> h)
 }
 
 // Verify_internal(pk, M', sigma) (Algorithm 8). Every input is public.
-bool sc_mldsa_verify(ScMldsaParams p, List<int> pk, List<int> msg, List<int> sig) {
+Tainted bool sc_mldsa_verify(ScMldsaParams p, List<Tainted int> pk, List<Tainted int> msg, List<Tainted int> sig) {
     if (pk.len() != sc_mldsa_pk_len(p) || !sc_mldsa_bytes_ok(pk) || !sc_mldsa_bytes_ok(msg)) { return false; }
     return sc_mldsa_verify_mu(p, pk, sc_mldsa_mu(sc_shake256(pk, 64), msg), sig);
 }
 
 // Verify_internal with mu (64 bytes) given instead of M' (the ACVP "external mu" form).
-bool sc_mldsa_verify_mu(ScMldsaParams p, List<int> pk, List<int> mu, List<int> sig) {
+Tainted bool sc_mldsa_verify_mu(ScMldsaParams p, List<Tainted int> pk, List<Tainted int> mu, List<Tainted int> sig) {
     if (pk.len() != sc_mldsa_pk_len(p) || mu.len() != 64 || sig.len() != sc_mldsa_sig_len(p)) { return false; }
     if (!sc_mldsa_bytes_ok(pk) || !sc_mldsa_bytes_ok(mu) || !sc_mldsa_bytes_ok(sig)) { return false; }
     int k = p.k;
     int l = p.l;
     int ctlen = p.lambda / 4;
     int zb = sc_mldsa_z_bits(p);
-    List<int> zetas = sc_mldsa_zetas();
-    List<int> t1 = sc_mldsa_zeros(256 * k);
+    List<Tainted int> zetas = sc_mldsa_zetas();
+    List<Tainted int> t1 = sc_mldsa_zeros(256 * k);
     for (int i = 0; i < k; i += 1) { sc_mldsa_unpack(t1, 256 * i, pk, 32 + (320 * i), 10, 0); }
-    List<int> z = sc_mldsa_zeros(256 * l);
+    List<Tainted int> z = sc_mldsa_zeros(256 * l);
     for (int i = 0; i < l; i += 1) { sc_mldsa_unpack(z, 256 * i, sig, ctlen + (32 * zb * i), zb, p.gamma1); }
-    List<int> h = sc_mldsa_zeros(256 * k);
+    List<Tainted int> h = sc_mldsa_zeros(256 * k);
     if (!sc_mldsa_hint_unpack(p, sig, ctlen + (32 * zb * l), h)) { return false; }
     if (sc_mldsa_norm_over(z, 256 * l, p.gamma1 - p.beta) != 0) { return false; }
-    List<int> a = sc_mldsa_expand_a(p, sc_mldsa_slice(pk, 0, 32));
-    List<int> ct = sc_mldsa_slice(sig, 0, ctlen);
-    List<int> c = sc_mldsa_sample_in_ball(p, ct);
+    List<Tainted int> a = sc_mldsa_expand_a(p, sc_mldsa_slice(pk, 0, 32));
+    List<Tainted int> ct = sc_mldsa_slice(sig, 0, ctlen);
+    List<Tainted int> c = sc_mldsa_sample_in_ball(p, ct);
     sc_mldsa_ntt(c, 0, zetas);
     sc_mldsa_ntt_vec(z, l, zetas);
-    List<int> w = sc_mldsa_matvec(p, a, z);
+    List<Tainted int> w = sc_mldsa_matvec(p, a, z);
     for (int i = 0; i < 256 * k; i += 1) { t1[i] = t1[i] << SC_MLDSA_D; }
     sc_mldsa_ntt_vec(t1, k, zetas);
-    List<int> ct1 = sc_mldsa_scale(c, t1, k);
+    List<Tainted int> ct1 = sc_mldsa_scale(c, t1, k);
     for (int i = 0; i < 256 * k; i += 1) { w[i] = sc_mldsa_sub(w[i], ct1[i]); }
     sc_mldsa_intt_vec(w, k, zetas);
     for (int i = 0; i < 256 * k; i += 1) { w[i] = sc_mldsa_use_hint(p, h[i], w[i]); }
-    List<int> w1e = new List<int>();
+    List<Tainted int> w1e = new List<Tainted int>();
     sc_mldsa_pack(w1e, w, 0, 256 * k, sc_mldsa_w1_bits(p), 0);
     ScKeccak cx = sc_shake256_new();
     sc_keccak_absorb(cx, mu);
     sc_keccak_absorb(cx, w1e);
-    List<int> ct2 = sc_keccak_squeeze(cx, ctlen);
-    int diff = 0;
+    List<Tainted int> ct2 = sc_keccak_squeeze(cx, ctlen);
+    Tainted int diff = 0;
     for (int i = 0; i < ctlen; i += 1) { diff = diff | (ct[i] ^ ct2[i]); }
     return diff == 0;
 }

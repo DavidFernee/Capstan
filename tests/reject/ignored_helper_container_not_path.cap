@@ -1,0 +1,47 @@
+// expect: error[CWE-252]: this gives the Saved that save() returned to store() together with a List<Saved> that is not held in a name, which may then hold it
+// spec: types.enum types.list decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A container argument that is not a path (B3 of #1188, and its review): the value may be xs
+// itself, a copy of it, or a new list, so no name can be relied on to read what store() keeps,
+// and each call is refused, even with xs read afterwards. Bind the value to a name instead.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+List<Saved> same(List<Saved> q) {
+    return q;
+}
+void store(List<Saved> q, Saved v) {
+    q.push(v);
+}
+List<Saved> copy_of(List<Saved> q) {
+    List<Saved> out = new List<Saved>();
+    for (int i = 0; i < q.len(); i += 1) { out.push(q[i]); }
+    return out;
+}
+List<Saved> fresh_sized(List<Saved> q) {
+    return new List<Saved>();
+}
+int len_of(List<Saved> q) {
+    return q.len();
+}
+List<Saved> fresh(int n) {
+    return new List<Saved>();
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    store(same(xs), save(-1));
+    store(same(same(xs)), save(-2));
+    store(copy_of(xs), save(-3));
+    store(fresh_sized(xs), save(-4));
+    store(fresh(len_of(xs)), save(-5));
+    return count_written(xs);
+}

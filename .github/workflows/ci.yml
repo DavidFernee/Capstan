@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: "Run exactly what the nightly runs: tests/run.sh --full, unsharded, on all three platforms"
+        description: "Run exactly what the nightly runs: tests/run.sh --full, as its shards, on all three platforms"
         type: boolean
         default: false
 permissions:
@@ -23,14 +23,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Pull requests and pushes run the suite as five shards in parallel (hol, hol2, native, rest,
-  # rest2: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
-  # (tests/unit/run_shards.py checks that every section and every HOL library is in one shard and
-  # that this matrix runs all five). A full run is unsharded and adds --full: the nightly, every
-  # merge train (David, 20 December 2026: "We're not to make the nightly red again"; a train lands
-  # only when these same jobs pass on its exact head, tools/merge_train) and a dispatch with
-  # full: true. One condition decides it everywhere below, so a train runs exactly what the
-  # nightly runs (tests/unit/run_shards.py checks that the condition is the same each time).
-  # Each shard bootstraps the compiler itself (about 40 s of a 15 to 30 minute job): building it
+  # rest2: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite. A full run adds
+  # --full: the nightly, every merge train (David, 20 December 2026: "We're not to make the nightly
+  # red again"; a train lands only when these same jobs pass on its exact head, tools/merge_train)
+  # and a dispatch with full: true. It runs as shards too (David, 25 December 2026): linux1 to
+  # linux5 on each Linux platform, about an hour each, and macos1 to macos3 on macOS, whose runners
+  # are scarce (the excludes below keep each family on its own platforms). Each family is exactly
+  # the whole suite: every section, every full-only step (coverage, compiler mutation, the
+  # benchmark gate, the long fuzzing campaigns, the sanitizer builds) and every HOL library is in
+  # one shard of it (tests/run.sh, shard_parts). One condition decides a full run everywhere below,
+  # so a train runs exactly what the nightly runs. tests/unit/run_shards.py checks all of this:
+  # the families, this matrix and its excludes, and that the condition is the same each time.
+  # Each shard bootstraps the compiler itself (about 40 s of a 15 to 60 minute job): building it
   # once in a job the shards wait for would put a second wait for a runner in front of every shard.
   test:
     name: test (${{ matrix.target.os }}, ${{ matrix.target.cc }}, ${{ matrix.shard }})
@@ -41,9 +45,24 @@ jobs:
         # train/*), pushes, workflow_dispatch and the nightly: all three platforms. Every platform
         # still tests every change before it reaches main, through the train.
         target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
-        shard: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
+        shard: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && '["linux1","linux2","linux3","linux4","linux5","macos1","macos2","macos3"]' || '["hol","hol2","native","rest","rest2"]') }}
+        # A full run's Linux shards run only on Linux and its macOS shards only on macOS. These name
+        # only full-run shards, so they remove nothing from the other matrix.
+        exclude:
+          - {target: {os: macos-latest, cc: clang}, shard: linux1}
+          - {target: {os: macos-latest, cc: clang}, shard: linux2}
+          - {target: {os: macos-latest, cc: clang}, shard: linux3}
+          - {target: {os: macos-latest, cc: clang}, shard: linux4}
+          - {target: {os: macos-latest, cc: clang}, shard: linux5}
+          - {target: {os: ubuntu-latest, cc: gcc}, shard: macos1}
+          - {target: {os: ubuntu-latest, cc: gcc}, shard: macos2}
+          - {target: {os: ubuntu-latest, cc: gcc}, shard: macos3}
+          - {target: {os: ubuntu-latest, cc: clang}, shard: macos1}
+          - {target: {os: ubuntu-latest, cc: clang}, shard: macos2}
+          - {target: {os: ubuntu-latest, cc: clang}, shard: macos3}
     # A full run's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
-    # move the C side of the native benchmark gate's instruction counts unnoticed.
+    # move the benchmark gate's C-backend counters (bench/gate.py) unnoticed: the C backend's
+    # collector scans the stack conservatively, so its collections can depend on the C compiler.
     runs-on: ${{ ((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
@@ -60,6 +79,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: musl, for static-pie Capstan programs (decision 9 of 15 December 2026)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends musl-tools
       # tools/unicode/gen_names.py and tests/unit/path_names_agree.py check the path-name tables
       # against Python's own Unicode data, which must be the pinned UCD 15.1.0: Python 3.13. Only
       # that check runs with it (CAPSTAN_UCD_PY, tests/run.sh); every other test keeps the
@@ -100,6 +124,14 @@ jobs:
             ${{ runner.temp }}/g0-tree.txt
             ${{ runner.temp }}/g0-digests.txt
           if-no-files-found: error
+      - name: gdb for the capstan debug tests (Linux; shards rest2 and linux5, which run part rest5)
+        # tests/tools/debug_profile.py runs programs under gdb (`capstan debug --batch`); with CI
+        # set, a missing gdb on Linux fails it rather than skipping. From the runner's signed
+        # Ubuntu archive.
+        if: runner.os == 'Linux' && (matrix.shard == 'rest2' || matrix.shard == 'linux5')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdb
       - name: Merge-train test dependency (PyYAML, pinned by hash)
         # tools/merge_train reads workflow triggers with PyYAML, which macOS runners lack; its
         # tests run with this interpreter (tests/run.sh, CAPSTAN_MERGE_TRAIN_PY).
@@ -107,18 +139,20 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
           echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
-      - name: Valgrind for the native benchmark gate (nightly, Linux)
-        # bench/run.sh (tests/run.sh --full) gates the native backend on cachegrind instruction
-        # counts; the runner image has no valgrind.
-        if: env.FULL == 'true' && runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends valgrind
       - name: Test suite
         run: |
           if [ "${FULL}" = true ]; then bash tests/run.sh --full; else bash tests/run.sh; fi
+      - name: Retain benchmark results (counters and median wall times, for trend tracking)
+        # bench/gate.py writes them; compare two nights with BENCH_BASELINE (timing is not gated).
+        if: always() && env.FULL == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results-${{ matrix.target.os }}-${{ matrix.target.cc }}-${{ matrix.shard }}
+          path: build/bench-results.tsv
+          if-no-files-found: ignore
       - name: Retain full-run coverage evidence
-        if: success() && env.FULL == 'true' && runner.os == 'Linux'
+        # From the Linux shard that runs the coverage section (tests/unit/run_shards.py checks which).
+        if: success() && env.FULL == 'true' && runner.os == 'Linux' && matrix.shard == 'linux5'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-evidence-${{ matrix.target.os }}-${{ matrix.target.cc }}
@@ -137,7 +171,8 @@ jobs:
           if-no-files-found: ignore
 
   # Gates under the pre-sharding job names, `test (<os>, <cc>)`, for anything that requires those
-  # names: one per platform this event tests, passing only if every shard job above passed.
+  # names: one per platform this event tests, passing only if every shard job above passed (in a
+  # full run, every one of its linux or macos shards).
   test-gate:
     name: test (${{ matrix.target.os }}, ${{ matrix.target.cc }})
     needs: test
@@ -170,6 +205,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: musl, for static-pie Capstan programs (decision 9 of 15 December 2026)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends musl-tools
       - name: Lint the workflows (actionlint, with shellcheck on every run step)
         # The release binary, pinned by its SHA-256 (from the release's checksums file).
         env:

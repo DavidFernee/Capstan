@@ -17,7 +17,7 @@ authenticator data) and runs tests/shackle/verify_dump.cap on them:
    signature, so here a sign-count regression also ends at "signature"; the
    sign-count rule itself is tested directly in verify_sign_count.cap.
 4. 3,000 seeded mutations of valid responses must each be accepted or rejected
-   cleanly (also under ASan and UBSan), and never accepted with a signature.
+   cleanly (also under UBSan in trap mode), and never accepted with a signature.
 5. A Seachest module in its error state (zeroised) gives no digest: a valid
    registration and an assertion each reject at the "crypto" step.
 """
@@ -251,7 +251,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         c = os.path.join(tmp, "verify.c")
         exe = os.path.join(tmp, "verify")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["tests/shackle/verify_dump.cap"], cwd=ROOT, capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["lib/std/text.cap", "tests/shackle/verify_dump.cap"], cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"verify: capstanc failed:\n{r.stdout}{r.stderr}")
         r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)

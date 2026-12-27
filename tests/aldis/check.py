@@ -48,6 +48,42 @@ def hkdf384(salt, ikm, info, length):
     return out[:length]
 
 
+# Seachest binds what each derived secret is for into its derivation (lib/seachest/api.cap,
+# seachest_part_info): after the caller's info, a label, the usage's code, the length and the
+# position. These are the codes.
+USE_ROOT, USE_CHAIN, USE_HEADER, USE_MESSAGE, USE_AES_KEY = 1, 2, 3, 4, 6
+
+
+def part(info, code, length, index):
+    return info + b"Seachest secret v1" + bytes([code]) + length.to_bytes(2, "big") + bytes([index])
+
+
+def secrets(salt, ikm, info, parts):
+    return [hkdf384(salt, ikm, part(info, code, length, i), length) for i, (code, length) in enumerate(parts)]
+
+
+def step(ck, first, label, code):
+    return hmac.new(ck, part(bytes([first]) + label, code, 48, 0), hashlib.sha384).digest()
+
+
+def message_key(mk):
+    return hkdf384(bytes(48), mk, part(b"Aldis-v1-P5-AEAD", USE_AES_KEY, 32, 0), 32)
+
+
+def header_key(sk, label):
+    return secrets(bytes(48), sk, label, [(USE_HEADER, 32)])[0]
+
+
+# The AES-256 key each secret leads to (probe, in tests/aldis/agree_double.cap): the tests cannot see
+# a secret's bytes, so they compare these.
+def probe_root(sk):
+    return header_key(sk, b"probe").hex()
+
+
+def probe_chain(ck):
+    return message_key(step(ck, 1, b"Aldis-v1-P5-MK", USE_MESSAGE)).hex()
+
+
 def rec(role, ident, v):
     return {"role": role, "id": ident, "key": pat(KEY_LEN[role], v)}
 
@@ -80,8 +116,8 @@ def record_message(fp, role, ident, expiry, key):
 def chain(ck, n):
     mks = []
     for _ in range(n):
-        mks.append(hmac.new(ck, b"\x01Aldis-v1-P5-MK", hashlib.sha384).digest())
-        ck = hmac.new(ck, b"\x02Aldis-v1-P5-CK", hashlib.sha384).digest()
+        mks.append(step(ck, 1, b"Aldis-v1-P5-MK", USE_MESSAGE))
+        ck = step(ck, 2, b"Aldis-v1-P5-CK", USE_CHAIN)
     return mks, ck
 
 
@@ -98,21 +134,28 @@ def expected():
     ss, th = pat(32, 5), pat(48, 6)
     mks, ck3 = chain(pat(48, 9), 3)
     _, ck1 = chain(pat(48, 9), 1)
+    sk = lambda ikm: secrets(bytes(48), ikm, b"Aldis-v1-P4-SK" + th, [(USE_ROOT, 48)])[0]
+    root = lambda ikm: secrets(pat(48, 1), ikm, b"Aldis-v1-P5-RK", [(USE_ROOT, 48), (USE_CHAIN, 48), (USE_HEADER, 32)])
+    plain, epoch = root(pat(48, 2)), root(pat(48, 2) + pat(32, 3))
     return {
         "KAT_ENC": enc(42, bytes([10, 17, 24])).hex(),
-        "KAT_P4_SK_OPK": hkdf384(bytes(48), b"".join(d) + ss, b"Aldis-v1-P4-SK" + th, 48).hex(),
-        "KAT_P4_SK_NO_OPK": hkdf384(bytes(48), b"".join(d[:3]) + ss, b"Aldis-v1-P4-SK" + th, 48).hex(),
-        "KAT_P5_MK": mks[0].hex(),
-        "KAT_P5_CK1": ck1.hex(),
-        "KAT_P5_CK3": ck3.hex(),
-        "KAT_P5_MK3_LAST": mks[2][:8].hex(),
+        "KAT_P4_SK_OPK": probe_root(sk(b"".join(d) + ss)),
+        "KAT_P4_SK_NO_OPK": probe_root(sk(b"".join(d[:3]) + ss)),
+        "KAT_P5_MK": message_key(mks[0]).hex(),
+        "KAT_P5_MK3": message_key(mks[2]).hex(),
+        "KAT_P5_CK1": probe_chain(ck1),
+        "KAT_P5_CK3": probe_chain(ck3),
         "KAT_TRANSCRIPT_OPK": hashlib.sha384(transcript(True, T_PQOPK)).hexdigest(),
         "KAT_TRANSCRIPT_NO_OPK": hashlib.sha384(transcript(False, T_PQLR)).hexdigest(),
-        "KAT_P5_ROOT": hkdf384(pat(48, 1), pat(48, 2), b"Aldis-v1-P5-RK", 128).hex(),
-        "KAT_P5_ROOT_PQ": hkdf384(pat(48, 1), pat(48, 2) + pat(32, 3), b"Aldis-v1-P5-RK", 128).hex(),
-        "KAT_P5_MESSAGE_KEY": hkdf384(bytes(48), pat(48, 4), b"Aldis-v1-P5-AEAD", 32).hex(),
-        "KAT_P5_HKA": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-HKA", 32).hex(),
-        "KAT_P5_NHKB": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-NHKB", 32).hex(),
+        "KAT_P5_ROOT_RK": probe_root(plain[0]),
+        "KAT_P5_ROOT_CK": probe_chain(plain[1]),
+        "KAT_P5_ROOT_NHK": plain[2].hex(),
+        "KAT_P5_ROOT_PQ_RK": probe_root(epoch[0]),
+        "KAT_P5_ROOT_PQ_CK": probe_chain(epoch[1]),
+        "KAT_P5_ROOT_PQ_NHK": epoch[2].hex(),
+        "KAT_P5_MESSAGE_KEY": message_key(pat(48, 4)).hex(),
+        "KAT_P5_HKA": header_key(pat(48, 5), b"Aldis-v1-P5-HKA").hex(),
+        "KAT_P5_NHKB": header_key(pat(48, 5), b"Aldis-v1-P5-NHKB").hex(),
         "KAT_P5_KEM_TARGET": hashlib.sha384(enc(T_IK_KEM, pat(1568, 6))).hexdigest(),
         "KAT_P5_HEADER": hashlib.sha384(p5_header(pat(96, 10), 3, 1000, pat(48, 7), pat(1568, 8), pat(1568, 9))).hexdigest(),
         "KAT_RECORD_MESSAGE": hashlib.sha384(record_message(pat(48, 90), T_SPK, 7, 1900000000, pat(96, 91))).hexdigest(),

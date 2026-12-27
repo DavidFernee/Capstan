@@ -2,7 +2,8 @@
 """Seachest zeroisation, observed in the process's memory.
 
 zeroise.cap opens a known-answer handle (so its DRBG state is computable), imports an HMAC
-key and an AES-256 key and uses each, then pauses twice, blocked reading standard input.
+key, an AES-256 key and a secret handle, derives a second secret from it, uses each, then
+pauses twice, blocked reading standard input.
 While it is blocked, this test reads every writable mapping of the process through
 /proc/<pid>/mem and looks for each target, both as the program holds bytes (one 64-bit word
 per byte) and packed:
@@ -12,7 +13,8 @@ per byte) and packed:
   only by the caller's lists, which are garbage by then, must not be, because the runtime
   wipes every block it frees;
 - at the second pause, after seachest_mac_key_zeroise, seachest_aead_key_zeroise and
-  seachest_zeroise and one collection, none of them may be found anywhere, nor values
+  seachest_zeroise and one collection (the two secret handles, one imported and one derived
+  from it inside the module, are wiped by seachest_zeroise alone), none of them may be found anywhere, nor values
   derived from the HMAC key that would let a holder compute tags: K0 XOR ipad and opad (as
   bytes and as SHA-256's big-endian message words) and the inner and outer chaining values.
   A control HMAC context held by the program shows at the first pause that the search finds
@@ -29,13 +31,16 @@ validated build is native). Linux only (it reads /proc).
 
 Usage: check.py <capstanc> <cc> [cflags...]
 """
+import fcntl
 import hashlib
 import hmac
 import os
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +53,10 @@ def pattern(n, mul, add):
 
 MAC_BYTES = pattern(32, 73, 41)
 AEAD_BYTES = pattern(32, 101, 13)
+SECRET_BYTES = pattern(48, 97, 19)
+# seachest_hmac_secret binds the output's usage and length (docs/seachest/GUIDE.md): message
+# 0x02, then "Seachest secret v1", Chain (2), 48 as two bytes, index 0.
+CHAIN_BYTES = hmac.new(SECRET_BYTES, b"\x02" + b"Seachest secret v1" + bytes([2, 0, 48, 0]), hashlib.sha384).digest()
 ENTROPY = pattern(48, 29, 7)
 NONCE = pattern(16, 53, 3)
 PERSO = b"Seachest known-answer test handle"
@@ -134,7 +143,8 @@ MAC_IPAD = bytes(b ^ 0x36 for b in MAC_BYTES.ljust(64, b"\0"))
 MAC_OPAD = bytes(b ^ 0x5C for b in MAC_BYTES.ljust(64, b"\0"))
 
 
-MODULE_HELD = {"the HMAC key": MAC_BYTES, "the AES-256 key": AEAD_BYTES, "the DRBG's Key": DRBG_KB, "the DRBG's V": DRBG_VB}
+MODULE_HELD = {"the HMAC key": MAC_BYTES, "the AES-256 key": AEAD_BYTES, "the DRBG's Key": DRBG_KB, "the DRBG's V": DRBG_VB,
+               "a secret handle's bytes": SECRET_BYTES, "a secret derived into a handle": CHAIN_BYTES}
 CALLER_ONLY = {"the entropy input": ENTROPY, "the nonce": NONCE}
 # Key-equivalent values derived from the HMAC key: K0 XOR ipad and opad, as bytes and as the
 # big-endian 32-bit message words SHA-256 reads, and the inner and outer chaining values
@@ -155,17 +165,36 @@ CONTROL = {n: DERIVED[n] for n in ("the HMAC inner chaining value", "the HMAC ou
 READ_SYSCALL = {"x86_64": 0, "aarch64": 63}
 
 
+def vma_flags(pid, lo):
+    """The VmFlags line of the mapping starting at lo, from /proc/<pid>/smaps, or why not."""
+    try:
+        with open("/proc/%d/smaps" % pid) as smaps:
+            inside = False
+            for line in smaps:
+                head = line.split()
+                if head and "-" in head[0] and len(head) >= 5 and not head[0].endswith(":"):
+                    inside = int(head[0].split("-")[0], 16) == lo
+                elif inside and line.startswith("VmFlags:"):
+                    return line.strip()
+    except OSError as e:
+        return "smaps unreadable: %s" % e
+    return "the mapping is gone from smaps"
+
+
 def scan(pid, targets):
     """The names of the targets found in any readable, writable mapping of the process, in
     any form, and the number of bytes searched. Only pages the process has touched are read
-    (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero."""
+    (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero. Every
+    touched page of every such mapping is read; one that cannot be is reported, with its
+    mapping, the error and the mapping's VmFlags, and fails the scan."""
     needles = [(name, f) for name, target in targets.items() for f in forms(target)]
     overlap = max(len(f) for _, f in needles)
-    hits, searched, unread = set(), 0, 0
+    hits, searched, unread = set(), 0, []
     page = os.sysconf("SC_PAGE_SIZE")
-    with open("/proc/%d/maps" % pid) as maps, open("/proc/%d/mem" % pid, "rb", 0) as mem, \
-            open("/proc/%d/pagemap" % pid, "rb", 0) as pm:
-        for line in maps:
+    with open("/proc/%d/maps" % pid) as maps:
+        lines = maps.read().splitlines()
+    with open("/proc/%d/mem" % pid, "rb", 0) as mem, open("/proc/%d/pagemap" % pid, "rb", 0) as pm:
+        for line in lines:
             parts = line.split()
             lo, hi = (int(x, 16) for x in parts[0].split("-"))
             if parts[1][0] != "r" or parts[1][1] != "w":
@@ -183,7 +212,6 @@ def scan(pid, targets):
                 elif not touched and run is not None:
                     runs.append((lo + run * page, lo + i * page))
                     run = None
-            tail = b""
             for a0, a1 in runs:
                 at = a0
                 tail = b""
@@ -192,45 +220,87 @@ def scan(pid, targets):
                     try:
                         mem.seek(at)
                         buf = mem.read(n)
-                    except OSError:
-                        unread += a1 - at
-                        break
+                        if not buf:
+                            raise OSError("end of file")
+                    except OSError as e:
+                        # This page cannot be read: record exactly where, then go on with the
+                        # next page, so that every unreadable page is named and every other is
+                        # still searched.
+                        unread.append((at, line, str(e)))
+                        at += page
+                        tail = b""
+                        continue
                     searched += len(buf)
                     window = tail + buf
                     for name, f in needles:
                         if f in window:
                             hits.add(name)
                     tail = window[-overlap:]
-                    at += n
+                    at += len(buf)      # a short read goes on from where it stopped
     if unread:
-        raise RuntimeError("%d bytes of touched, writable memory could not be read" % unread)
+        regions = {}
+        for at, line, err in unread:
+            regions.setdefault((line, err), []).append(at)
+        detail = "; ".join("%d page(s) from %#x in [%s] (%s; %s)" % (len(pages), pages[0], line, err,
+                                                                     vma_flags(pid, int(line.split("-")[0], 16)))
+                           for (line, err), pages in regions.items())
+        raise RuntimeError("%d bytes of touched, writable memory could not be read: %s" % (page * len(unread), detail))
     return hits, searched
 
 
-def wait_blocked(p):
-    """Wait until the process is blocked reading standard input (read on descriptor 0)."""
+def reads_done(pid):
+    """The read system calls the process has completed (syscr in /proc/<pid>/io). The kernel
+    counts a read when it returns (vfs_read), not while it is blocked."""
+    with open("/proc/%d/io" % pid) as f:
+        for line in f:
+            if line.startswith("syscr:"):
+                return int(line.split()[1])
+    raise OSError("no syscr in /proc/%d/io" % pid)
+
+
+def wait_blocked(p, after=None):
+    """Wait until the process is blocked reading standard input at a pause: asleep in read on
+    descriptor 0, with nothing left in the pipe (FIONREAD on its write end), and, given after
+    (what this returned at the previous pause), having completed a read since then. Returns
+    the number of reads completed, or None if the process ended or the wait timed out.
+
+    /proc/<pid>/syscall alone does not show which read it is. Just after this test writes
+    "go" to wake the program from the first pause, the program can still be seen inside that
+    read (the kernel is waking it: /proc/<pid>/stat shows it running), and taking that for
+    the second pause let the second scan run while the program was still zeroising and
+    collecting, unmapping memory as it went: the pages it unmapped failed to read with EIO
+    (CI on #1172 and #1185; reproduced locally in about one run in four on two CPUs). Now the program must have finished the read that the previous pause
+    was in (syscr has grown), and consumed everything written to it, and be asleep (state S)
+    in another read of descriptor 0; it reads standard input only at its pauses, so that read
+    is the next pause."""
     deadline = time.time() + 300
     while time.time() < deadline:
         if p.poll() is not None:
-            return False
+            return None
         try:
             with open("/proc/%d/syscall" % p.pid) as f:
                 call = f.read().split()
+            done = reads_done(p.pid)
+            with open("/proc/%d/stat" % p.pid) as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
         except PermissionError:
             raise
         except OSError:
-            call = []
-        if len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0:
-            return True
+            call, done, state = [], None, ""
+        pending = struct.unpack("i", fcntl.ioctl(p.stdin.fileno(), termios.FIONREAD, b"\0\0\0\0"))[0]
+        if (len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0
+                and state == "S" and pending == 0 and done is not None and (after is None or done > after)):
+            return done
         time.sleep(0.05)
-    return False
+    return None
 
 
 def check(exe, what, precise):
     env = {k: v for k, v in os.environ.items() if not k.startswith("CAPSTAN_")}
     p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     try:
-        if not wait_blocked(p):
+        paused = wait_blocked(p)
+        if paused is None:
             return "FAIL %s: did not reach its first pause: %s" % (what, p.communicate(timeout=60))
         hits, first = scan(p.pid, {**MODULE_HELD, **CONTROL, **CALLER_ONLY})
         missing = [n for n in {**MODULE_HELD, **CONTROL} if n not in hits]
@@ -241,7 +311,7 @@ def check(exe, what, precise):
             return "FAIL %s: %s still in memory after its list was freed and collected" % (what, ", ".join(stale))
         p.stdin.write(b"go\n")
         p.stdin.flush()
-        if not wait_blocked(p):
+        if wait_blocked(p, paused) is None:
             return "FAIL %s: did not reach its second pause: %s" % (what, p.communicate(timeout=60))
         hits2, second = scan(p.pid, {**MODULE_HELD, **(CALLER_ONLY if precise else {}), **DERIVED})
         left = sorted(hits2)
@@ -297,7 +367,7 @@ def main():
         if res.startswith("FAIL"):
             print(res)
             return 1
-    print("seachest zeroise: the HMAC key, AES-256 key and DRBG Key and V are in memory while in use; after the zeroise "
+    print("seachest zeroise: the HMAC key, AES-256 key, DRBG Key and V and two secret handles are in memory while in use; after the zeroise "
           "services and a collection, none of them, nor the HMAC key's padded forms and chaining values, is in memory in "
           "the forms searched; freed entropy and nonce lists are wiped (" + "; ".join(results) + ")")
     return 0

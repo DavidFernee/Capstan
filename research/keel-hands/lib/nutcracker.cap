@@ -1,0 +1,30 @@
+// Keel hands: the opening of the Miniature Overture from Tchaikovsky's Nutcracker Suite (1892), as the first violins have it.
+//
+//   Violinist v=overture_violinist(120);   v.run(1000);   v.bow()
+//
+// Read from Stepan Esipoff's piano arrangement (G. Schirmer, New York, 1922), which is out of copyright, as the tune is. Allegro giusto, two crotchets to a bar, B flat major.
+// The whole orchestra here is violins and violas: there are no cellos or basses anywhere in the piece. Nearly every note is short, thrown lightly from the string, and the
+// bow is off it before the next: what is heard is the string dying away.
+//
+// Four numbers for each note: its pitch, when it comes, in sixteenths from the start, how many hundredths of its time the bow is on the string, and the finger.
+export struct Thrown_ { List<int> midi;List<int> when;List<int> loud;List<int> on;List<int> firm;List<int> joined;List<int> finger;int sixteenths; }
+export Thrown_ overture_top(){return new Thrown_{
+    midi:listed_in("70 75 74 72 79 77 70 75 74 72 70 74 72 70 75 74 72 79 77 82 79 77 75 74 72 74 70"),
+    when:listed_in("0 4 7 8 10 12 14 16 18 20 22 24 28 32 36 39 40 42 44 46 48 50 52 54 56 58 60"),
+    loud:listed_in("56 58 52 56 62 60 54 68 58 56 54 70 54 57 59 54 58 64 64 76 68 64 60 57 56 58 54"),
+    on:listed_in("80 65 75 75 70 70 70 230 85 70 70 330 110 80 65 75 75 70 70 95 75 70 70 70 70 70 80"),
+    firm:listed_in("60 70 50 60 75 70 65 95 0 65 65 95 40 60 70 50 60 75 70 100 75 70 65 65 65 65 60"),
+    joined:listed_in("0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"),
+    finger:listed_in("1 4 3 2 2 1 1 4 3 2 1 3 2 1 4 3 2 2 1 4 2 1 4 3 2 3 1"),sixteenths:64};}
+// How it is said: a light, even tread, a shade louder up to the leaned notes. `on` is how long the bow is on the string, ms, at any speed: a thrown bow takes its own time.
+export Phrasing thrown_said(Thrown_ w,int tempo){List<Said_> l=new List<Said_>();int n=w.midi.len();for(int i=0;i<n;i+=1){int at_=600+w.when[i]*15000/tempo+unlike(i,5)*4/100;int end_=600+w.sixteenths*15000/tempo;if(i+1<n){end_=600+w.when[i+1]*15000/tempo+unlike(i+1,5)*4/100;}int long_=end_-at_;
+        int gap=m_max(long_-w.on[i],0);if(i+1<n&&w.joined[i+1]==1){gap=0;}l.push(new Said_{at_:at_,long_:long_,midi:w.midi[i],joined:w.joined[i]==1,carried:false,gap:gap,level:w.loud[i]*10+unlike(i,6)*12/100,firm:w.firm[i]*10,warm:200,rest:0,plucked:false,rings:false});}
+    return new Phrasing{thrown:true,l:l,ends:600+w.sixteenths*15000/tempo};}
+// Where the hand finds it on a violin: each note on the highest string it can be stopped on.
+export Air_ thrown_on(Necked_ k,Thrown_ w,Phrasing p){List<Bowed_> l=new List<Bowed_>();for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>k.opens[j]){s=j;}}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:w.finger[i]});}return new Air_{l:l,ends:p.ends,name:"Miniature Overture",pairs:new List<bool>()};}
+// In B flat every finger lies low, so the hand goes back a little towards the scroll, as a player's does.
+export Necked_ hand_back(int by){Necked_ n=violin_neck();n.nut_z=n.nut_z-by;return n;}
+export const int BACK_BY=100;
+// The little finger comes up quickly after its first E flat, for the quick D that follows.
+export Ear_ overture_by_ear(){return new Ear_{by:listed_in("-3 8 -71 -29 -33 -5 -32 14 140 -24 0 139 -16 -5 7 -41 -41 -30 -34 -17 -18 6 8 140 -20 32 0"),wide:listed_in("362 1289 226 182 200 200 200 148 200 200 200 653 323 340 1300 226 233 184 267 200 192 238 194 200 200 200 200"),side:listed_in("28 120 -33 0 73 6 14 55 -26 116 0 -3 74 17 92 -120 110 0 13 51 75 13 48 -53 120 24 0"),lands:listed_in("58 31 149 -8 14 5 14 15 67 13 0 -68 -3 12 32 122 18 7 10 32 14 27 10 3 18 -35 0"),when_:listed_in("-3 -30 2 60 -30 0 -7 -30 -30 0 0 -30 -27 0 -30 -6 -22 -7 -30 -30 -30 7 -30 -30 -30 -30 0"),lets:listed_in("0 1")};}
+export Violinist overture_violinist(int tempo){Thrown_ w=overture_top();Phrasing p=thrown_said(w,tempo);return violinist_on(hand_back(BACK_BY),thrown_on(violin_neck(),w,p),p,overture_by_ear());}

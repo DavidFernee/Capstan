@@ -20,15 +20,35 @@ export const int TEXT_MAX_PARTS = 1048576;
 
 // Whether byte c is ASCII whitespace as WHATWG defines it: tab, line feed, form feed, carriage
 // return or space. Vertical tab and non-ASCII spaces are not.
-export bool text_is_ascii_space(int c) {
+export Tainted bool text_is_ascii_space(Tainted int c) {
     return c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
+}
+
+// The byte of t at i (0..255), or -1 where i is outside t. The byte of untrusted text is
+// untrusted, wherever it is taken from, so a program that reads input byte by byte with this
+// keeps the mark on every byte and on everything it decides from one.
+export Tainted int text_byte(Tainted t, Tainted int i) {
+    if (i < 0 || i >= t.len()) { return -1; }
+    return t.at(i);
+}
+
+// The bytes [from, to) of t, with both positions clamped to 0..t.len() and nothing where to is
+// not after from. The part of an untrusted text is untrusted.
+export Tainted text_part(Tainted t, Tainted int from, Tainted int to) {
+    Tainted int n = t.len();
+    Tainted int a = from;
+    Tainted int b = to;
+    if (a < 0) { a = 0; }
+    if (b > n) { b = n; }
+    if (b <= a) { return taint(""); }
+    return t.slice(a, b);
 }
 
 // The KMP failure table of needle: entry k is the length of the longest proper prefix of
 // needle[0..k] that is also a suffix of it.
 private List<int> text_kmp_table(Tainted needle) {
     List<int> f = new List<int>();
-    int m = needle.len();
+    Tainted int m = needle.len();
     for (int i = 0; i < m; i += 1) { f.push(0); }
     int k = 0;
     for (int i = 1; i < m; i += 1) {
@@ -41,17 +61,17 @@ private List<int> text_kmp_table(Tainted needle) {
 
 // The offset of the first occurrence of needle in hay at or after from, or -1. An empty needle
 // is found at from (clamped to 0..hay.len()). Linear in hay.len() + needle.len().
-export int text_find(Tainted hay, Tainted needle, int from) {
-    int n = hay.len();
-    int m = needle.len();
-    int start = from;
+export Tainted int text_find(Tainted hay, Tainted needle, Tainted int from) {
+    Tainted int n = hay.len();
+    Tainted int m = needle.len();
+    Tainted int start = from;
     if (start < 0) { start = 0; }
     if (start > n) { return -1; }
     if (m == 0) { return start; }
     if (m > n - start) { return -1; }
     List<int> f = text_kmp_table(needle);
     int k = 0;
-    for (int i = start; i < n; i += 1) {
+    for (Tainted int i = start; i < n; i += 1) {
         while (k > 0 && hay.at(i) != needle.at(k)) { k = f[k - 1]; }
         if (hay.at(i) == needle.at(k)) { k += 1; }
         if (k == m) { return i - m + 1; }
@@ -60,11 +80,11 @@ export int text_find(Tainted hay, Tainted needle, int from) {
 }
 
 // Whether needle occurs in hay.
-export bool text_contains(Tainted hay, Tainted needle) { return text_find(hay, needle, 0) >= 0; }
+export Tainted bool text_contains(Tainted hay, Tainted needle) { return text_find(hay, needle, 0) >= 0; }
 
 // Whether t begins with prefix.
-export bool text_starts_with(Tainted t, Tainted prefix) {
-    int m = prefix.len();
+export Tainted bool text_starts_with(Tainted t, Tainted prefix) {
+    Tainted int m = prefix.len();
     if (m > t.len()) { return false; }
     for (int i = 0; i < m; i += 1) {
         if (t.at(i) != prefix.at(i)) { return false; }
@@ -73,9 +93,9 @@ export bool text_starts_with(Tainted t, Tainted prefix) {
 }
 
 // Whether t ends with suffix.
-export bool text_ends_with(Tainted t, Tainted suffix) {
-    int m = suffix.len();
-    int n = t.len();
+export Tainted bool text_ends_with(Tainted t, Tainted suffix) {
+    Tainted int m = suffix.len();
+    Tainted int n = t.len();
     if (m > n) { return false; }
     for (int i = 0; i < m; i += 1) {
         if (t.at(n - m + i) != suffix.at(i)) { return false; }
@@ -84,11 +104,11 @@ export bool text_ends_with(Tainted t, Tainted suffix) {
 }
 
 // The number of non-overlapping occurrences of a nonempty needle in hay (0 for an empty needle).
-export int text_count(Tainted hay, Tainted needle) {
-    int m = needle.len();
+export Tainted int text_count(Tainted hay, Tainted needle) {
+    Tainted int m = needle.len();
     if (m == 0) { return 0; }
     int c = 0;
-    int at = text_find(hay, needle, 0);
+    Tainted int at = text_find(hay, needle, 0);
     while (at >= 0) {
         c += 1;
         at = text_find(hay, needle, at + m);
@@ -97,12 +117,12 @@ export int text_count(Tainted hay, Tainted needle) {
 }
 
 // The offsets [a, b) of t without leading and trailing ASCII whitespace, as a two-element list.
-private List<int> text_trim_span(Tainted t) {
+private List<Tainted int> text_trim_span(Tainted t) {
     int a = 0;
-    int b = t.len();
+    Tainted int b = t.len();
     while (a < b && text_is_ascii_space(t.at(a))) { a += 1; }
     while (b > a && text_is_ascii_space(t.at(b - 1))) { b -= 1; }
-    List<int> span = new List<int>();
+    List<Tainted int> span = new List<Tainted int>();
     span.push(a);
     span.push(b);
     return span;
@@ -110,7 +130,7 @@ private List<int> text_trim_span(Tainted t) {
 
 // t without leading and trailing ASCII whitespace (text_is_ascii_space).
 export Tainted text_trim_ascii(Tainted t) {
-    List<int> s = text_trim_span(t);
+    List<Tainted int> s = text_trim_span(t);
     return t.slice(s[0], s[1]);
 }
 
@@ -127,9 +147,9 @@ export string text_trim_ascii_text(string s) {
 // The offsets at which t splits on the byte sep, as start/end pairs, or none if there would be
 // more than max_parts parts or max_parts is outside 1..TEXT_MAX_PARTS. sep outside 0..255 never
 // matches, so t is one part.
-private List<int>? text_split_spans(Tainted t, int sep, int max_parts) {
+private List<Tainted int>? text_split_spans(Tainted t, int sep, int max_parts) {
     if (max_parts < 1 || max_parts > TEXT_MAX_PARTS) { return none; }
-    List<int> spans = new List<int>();
+    List<Tainted int> spans = new List<Tainted int>();
     int start = 0;
     int parts = 1;
     for (int i = 0; i < t.len(); i += 1) {
@@ -179,7 +199,7 @@ export Tainted text_ascii_lower(Tainted t) {
     List<Tainted> parts = new List<Tainted>();
     int start = 0;
     for (int i = 0; i < t.len(); i += 1) {
-        int c = t.at(i);
+        Tainted int c = t.at(i);
         if (c >= 65 && c <= 90) {
             if (i > start) { parts.push(t.slice(start, i)); }
             parts.push(taint_char(c + 32));
@@ -196,7 +216,7 @@ export Tainted text_ascii_upper(Tainted t) {
     List<Tainted> parts = new List<Tainted>();
     int start = 0;
     for (int i = 0; i < t.len(); i += 1) {
-        int c = t.at(i);
+        Tainted int c = t.at(i);
         if (c >= 97 && c <= 122) {
             if (i > start) { parts.push(t.slice(start, i)); }
             parts.push(taint_char(c - 32));
@@ -245,11 +265,11 @@ export string text_ascii_upper_text(string s) {
 // Whether a and b are equal when A-Z and a-z are treated as the same; every other byte must
 // match exactly. For ASCII protocol tokens (HTTP header names, say), never for identifiers in
 // other scripts.
-export bool text_ascii_eq_ignore_case(Tainted a, Tainted b) {
+export Tainted bool text_ascii_eq_ignore_case(Tainted a, Tainted b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
-        int x = a.at(i);
-        int y = b.at(i);
+        Tainted int x = a.at(i);
+        Tainted int y = b.at(i);
         if (x >= 65 && x <= 90) { x += 32; }
         if (y >= 65 && y <= 90) { y += 32; }
         if (x != y) { return false; }

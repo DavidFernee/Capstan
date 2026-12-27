@@ -52,6 +52,7 @@ LOG_FIELDS = {}        # struct -> names of its LogText fields
 LOG_TFIELDS = {}       # generic struct -> {field: index of the type parameter that is its type}
 LOG_FIELD_NAMES = set()   # every field name some struct declares as LogText
 LOG_ENUMS = {}         # (enum, variant) -> positions of its LogText values
+DATA_ENUMS = set()     # the enums declared `data enum`: their values are not results
 
 
 class Tok:
@@ -353,6 +354,10 @@ class Parser:
     # ty_fn_ret_log whether that function type returns LogText.
     def parse_type(self):
         name = self.ident()
+        # `Tainted int` and `Tainted bool` (IMPLICIT-FLOW-V0.1 R2): labelled scalars. Stage 0 is
+        # untyped, so the label is erased.
+        if name == "Tainted" and self.peek().text in ("int", "bool") and self.peek().kind not in ("op", "str"):
+            name = self.ident()
         elem_log, fn_log, fn_ret_log = False, None, False
         if name == "fn" and self.at("("):
             self.p += 1
@@ -558,13 +563,22 @@ class Parser:
             self.eat(";")
             # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
             return ("import", "std:" + path if from_std else path)
-        if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
-            self.p += 1
-        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
-            self.p += 1
+        # `public`, `opaque` and `data` before `enum` (R3; construction outside the module and
+        # ignored results are the checker's): a program means the same without them.
+        k = 0
+        data = False
+        while (self.at("public", k) or self.at("opaque", k) or (self.peek(k).kind == "id" and self.peek(k).text == "data")) and k < 3:
+            data = data or self.peek(k).text == "data"
+            k += 1
+        if k > 0 and self.at("enum", k):
+            self.p += k
+            if data: DATA_ENUMS.add(self.peek(1).text)
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
+            return self.decl()
+        if tk0.text == "private" and tk0.kind in ("id", "kw") and self.peek(1).kind in ("id", "kw"):
+            self.p += 1           # a file-private declaration (module visibility, as export)
             return self.decl()
         if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
             self.p += 2
@@ -1008,7 +1022,7 @@ class Parser:
 BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
-    "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
+    "escape_html", "escape_log", "taint", "unmark", "build_source_pins", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps", "seachest_darwin",
     "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
@@ -1142,7 +1156,7 @@ def _kept(v, where):
     # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
     # declarations whether this statement's call returns an enum, so it checks the value.
     # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
-    if isinstance(v, _Enum):
+    if isinstance(v, _Enum) and not isinstance(v, _DataEnum):
         _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
     return v
 class _Enum:
@@ -1150,6 +1164,11 @@ class _Enum:
     def __init__(self, v, vals): self.v, self.vals = v, vals
     def __eq__(self, o): return self.v == o.v and self.vals == o.vals
     def __ne__(self, o): return not self.__eq__(o)
+class _DataEnum(_Enum):
+    # A value of a `data enum`: data, not a result, so dropping one is not CWE-252. (One whose
+    # variant holds a result is the checker's to refuse: stage 0 accepts it, as it accepts a
+    # struct that holds one.)
+    __slots__ = ()
 def _pop(l): return l.pop() if l else None
 def _insert(l, i, v):
     if i < 0 or i > len(l): _panic("list insert position out of bounds", "CWE-787")
@@ -2008,7 +2027,6 @@ def _argnat(v):
 def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
-def b_trust(t, why): return t
 class _Html(str):
     """A typed Html<C> value: joining two keeps the type, so a child hole can tell it from text."""
     def __add__(self, o):
@@ -2292,6 +2310,7 @@ def b_validate_range(t, lo, hi):
     v = b_validate_int(t)
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
+def b_unmark(x): return x
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_run(prog, *a):
     # An int argument is an Arg too: the compiler converts it (sink types, S3).
@@ -2448,6 +2467,7 @@ def _uses_try(t):
 SEACHEST_BUILTIN_TARGETS = {"seachest_builtin_" + f for f in
                             ("hash", "hash_verify", "hash_password", "verify_password", "needs_rehash")}
 SEACHEST_FILES = set()  # the loaded files that are part of Seachest (_seachest_member)
+SOURCE_PINS = []        # SHA-256 of each loaded file, for build_source_pins() (decision 16)
 _SEACHEST_PINS = None
 
 
@@ -2618,7 +2638,7 @@ class Gen:
             return f"({a} {op} {b})"
         if k == "field":
             if self.enum_ref(x[1]):
-                return f"_Enum({x[2]!r}, [])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [])"
             return f"{self.e(x[1])}.u_{x[2]}"
         if k == "index":
             return f"_idx({self.e(x[1])}, {self.e(x[2])})"
@@ -2627,7 +2647,7 @@ class Gen:
                 if not x[3]:
                     raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
                 vals = self.log_args(x[3], LOG_ENUMS.get((x[1][1], x[2]), ()))
-                return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
             if x[2] in self.methods:
                 # A user method's LogText parameters, where every struct that has a method of
                 # this name agrees on them (the receiver's type is not known here).
@@ -2855,10 +2875,14 @@ class Gen:
     # program the checker accepts: what it refuses outright it knows to be an enum, and only an
     # enum (or an optional one) is an _Enum when the program runs.
 
+    def enum_class(self, ref):
+        """The class of a value written as ref's variant: a data enum's values are _DataEnum."""
+        return "_DataEnum" if ref[1] in DATA_ENUMS else "_Enum"
+
     def ret_kind(self, sigs):
         """"enum" if every declaration returns an enum or an optional one, "no" if none can,
         else "maybe"."""
-        kinds = {"maybe" if g else ("enum" if h in self.enums else "no") for h, o, g in sigs}
+        kinds = {"maybe" if g else ("enum" if h in self.enums and h not in DATA_ENUMS else "no") for h, o, g in sigs}
         if not kinds: return "no"
         return kinds.pop() if len(kinds) == 1 else "maybe"
 
@@ -3161,6 +3185,8 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
+        with open(path, "rb") as pinned:
+            SOURCE_PINS.append(hashlib.sha256(pinned.read()).hexdigest())
         member = _seachest_member(given, src)
         if member:
             SEACHEST_FILES.add(path)
@@ -3209,6 +3235,9 @@ def main():
     with open(out_path, "w", encoding="latin-1") as f:
         try:
             text = Gen().program(decls)
+            # build_source_pins(): the pins of the program translated (decision 16), as the
+            # compiler writes them: sorted SHA-256 digests joined by ",".
+            text = "def b_build_source_pins(): return " + repr(",".join(sorted(SOURCE_PINS))) + "\n" + text
         except RecursionError:
             raise SystemExit(f"{out_path}: nesting is too deep [CWE-674]")
         f.write(text)

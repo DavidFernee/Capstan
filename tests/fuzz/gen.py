@@ -19,8 +19,9 @@ list shrinks in the body, in the condition or through a call, and recursive
 functions whose parameters the analysis bounds from every call site. If the analysis
 ever dropped a check that could fire, the two runs would disagree.
 
-Every third program is also built with AddressSanitizer and UBSan (including
-signed-overflow detection) and must behave identically. That catches an
+Every third program is also built with UBSan in trap mode (including signed-overflow and
+bounds detection; not AddressSanitizer, under which a Capstan program cannot run) and must
+behave identically. That catches an
 operation whose check was wrongly proved unnecessary and that misbehaves even when the output happens to match:
 signed overflow in C is undefined, and an out-of-bounds read may return a
 plausible value.
@@ -29,8 +30,14 @@ usage: gen.py [count] [seed]
 """
 import os, random, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CC = os.environ.get("CC", "cc")
+CC = CAPSTAN_LINK
 CAPSTANC = os.environ.get("CAPSTANC", os.path.join(ROOT, "build/capstanc"))   # another compiler, e.g. a mutant
 BIG = [0, 1, 2, 3, 7, 10, 255, 1000, 65536, 2147483647, 4611686018427387904, 9223372036854775807]
 
@@ -300,8 +307,12 @@ def _run_or_raise(cmd, **kw):
     return r
 
 
-SAN = ["-O1", "-g", "-fsanitize=address,undefined", "-fsanitize=signed-integer-overflow,shift,bounds",
-       "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
+# UndefinedBehaviorSanitizer in trap mode: a Capstan program cannot run under AddressSanitizer,
+# whose runtime is a library the dynamic loader loads, and a program started by a dynamic loader
+# refuses to run (runtime/capstan_platform.h). Trap mode needs no runtime library, so the program
+# is linked static by CC (tools/capstan-cc, from tests/run.sh) as every program is.
+SAN = ["-O1", "-g", "-fsanitize=undefined", "-fsanitize=signed-integer-overflow,shift,bounds",
+       "-fsanitize-trap=undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
 SAN_ENV = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0", UBSAN_OPTIONS="print_stacktrace=1")
 _san_ok = None
 
@@ -366,7 +377,7 @@ def main():
             open(path, "w").write(src)
             print(f"FAIL program {i} (seed {seed}) saved to {path}\n{err}")
             sys.exit(1)
-    san = f", {(count + 2) // 3} also clean under ASan+UBSan" if _san_ok else ""
+    san = f", {(count + 2) // 3} also clean under UBSan (trap mode)" if _san_ok else ""
     print(f"differential fuzz: {count} random programs agree (native vs stage 0){san}; {stops} stopped safely at run time")
 
 

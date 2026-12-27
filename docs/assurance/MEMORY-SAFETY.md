@@ -47,10 +47,9 @@ memory-safety weakness.
 
 **No unsafe subset.** The guidance warns that memory-safe languages lose their guarantee where
 developers use unsafe features (for example Rust's `unsafe`). Capstan has no unsafe code construct.
-Its one escape hatch, `trust("why")`, marks untrusted text as trusted; it cannot create a pointer,
-skip a bounds check or free memory, it needs a written justification, and every build reports it as
-an `AUDIT` warning (`tests/reject/trust_without_reason.cap`; [DESIGN-MAP.md](../DESIGN-MAP.md),
-principle 4).
+It has no escape hatch: `trust()`, which marked untrusted text as trusted, was removed on 25 December
+2026 (`tests/reject/release_trust.cap`), and it never could create a pointer, skip a bounds check or
+free memory.
 
 **No foreign calls.** The guidance notes that guarantees are qualified where data crosses into C or
 C++ libraries. Capstan programs cannot call foreign code today. When interop arrives (v0.10), foreign

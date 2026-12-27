@@ -111,12 +111,12 @@ question.
 | Unary `-`, checked `<<` | `sub_i` from 0; `<<` as a checked multiplication loop, or a new instruction | `-` direct; `<<` blocked (P1, G2-1) |
 | `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | none | **Blocked (P1, G2-1)**: the profile has no bitwise or wrapping arithmetic; their label propagation follows decision 19 (G2-1 in #1100) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` | **Blocked on integer labels** (decisions 11 and 19). `main` already refuses `bytes_from_byte` into `trusted` (review finding B1, `undecided:Q-L6`), so `char_str` of an unlabelled number cannot lower until integers carry labels; then it gives `trusted` only from an unlabelled integer, and `tainted` from a labelled one |
-| `int_to_str` | `int_to_bytes` | **Blocked on integer labels** (decision 11): `int_to_bytes` of a labelled integer must give `tainted`; today it gives `trusted` (a known gap, #1105) |
+| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19) |
+| `int_to_str` | `int_to_bytes` | The construct is direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); the lowering of `int_to_str` is still gated (step 2.14) |
 | Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Blocked with `int_to_str` (decision 11: a labelled number's hole gives `tainted`) and with the intrinsics (G1-7) |
-| `Tainted int`, `Tainted bool` (I3) | integer and boolean registers with a label | **Blocked: step 2.14.** CCAM has no integer labels; added in the same release as the source rule (I8) |
-| Rule R4 and I5: no literal text to a sink and no write outside the region under control input decides, numbers included; no declassification inside a loop counted by input | a pc label in the label checker; `branch`, `branch_none` and `match_tag` on a labelled value raise it | **Blocked: step 2.14** (Q-L7, decided by I8) |
-| Origin marks (decision 15): kept by validators and escapers, carried by everything computed from the value | a second label dimension on byte strings and integers | **Blocked: step 2.14**, and G1-7/G1-8 revised in #1100 |
+| `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | The types and their rules are in the validator; the lowering of labelled locals is still to come (step 2.14) |
+| Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
+| Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
 | `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
 | Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
@@ -183,12 +183,11 @@ question.
   Seachest's DRBG is out (decision 13 keeps the compiler off the DRBG); David approved a
   deterministic table with a bounded worst case and no key instead (G2-3, decision 2 of
   14 December), which needs a change to SPEC's `Map` row and no randomness. Iteration in insertion order is library code.
-- **Implicit flow and integer labels** (decisions 9–11, 14–19). CCAM needs integer labels, an
-  origin mark, a pc label with R4 and I5, compare-only digests, and a representation of the
-  pinned compiler's exemption (decision 16) that no other program can use (P15). All of it lands
-  with the source rules of the implicit-flow stack (#1109, #1110, #1114, #1121, #1122, #1124,
-  #1128), not before (I8). Until then the validator accepts what the source checker on `main`
-  accepts, and the difference is listed as a known gap (Q-L6, Q-L7).
+- **Implicit flow and integer labels** (decisions 9–11, 14–19). The validator has integer
+  labels, the origin mark and the rule on choices, landed with the source rules of the implicit-flow
+  stack (#1109, #1110, #1114, #1121, #1122, #1124, #1128) as I8 asks. Still to come: compare-only
+  digests, and a representation of the pinned compiler's exemption (decision 16) that no other
+  program can use (P15).
 - **Grant binding for bool, optional and enum roles** (a gate on step 2). The protected prologue
   and the generated binding policy `P$bound` (review of #1132, B2) compare a grant's bound values
   with the arguments only for references to records (`ref_same`), `int` (`eq_i`) and byte strings
@@ -251,6 +250,97 @@ question.
 
 Sizes are new or changed lines of Capstan, from the size of comparable code in the repository.
 Each step is a stack of small pull requests with vectors, as in step 1.
+
+**Step 2.1, first part (23 December 2026).** `verification/ccam_lowering_m.cap` lowers checked
+source to a v0.2-M document in memory: the instructions are `ccam_lowering.cap`'s, carried over by
+`ccam_m_v01.cap` (renaming only), and the v0.2-M validator has the last word. Each function's module
+is its file's by the file's *text*: `tools/ccam_modules.py` writes `build/ccam_modules.cap`, which maps
+the SHA-256 of every library file and pinned compiler module to its path; any other text is the
+ordinary module `user:` plus its path, which no path can make reserved. Exports come from `export`.
+Scalar parity is checked through the lowering (M-SUB-01: same outcome and step count). Still open in
+2.1: the fragment pins of the reserved modules, which need those modules to lower (they use strings,
+records and enums, steps 2.3 to 2.6), so until then every reserved module fails validation (fail
+closed); and naming Seachest's files `seachest:`, which the validator reserves but the lowering does
+not yet produce (they are named by their `lib/` paths, also reserved). Before step 3 takes the
+lowering into the compiler (review of #1206): the identity uses Seachest's `hash()`, which on a text
+over 8 KB marks the process as having used an unregistered service, so a production lowering needs
+a digest that is not a security service; `ctx.files` holds paths as spelt on the command line, so
+ordinary module names (and documents) depend on the working directory, and a path with a space or
+other character outside the name alphabet fails the lowering; and a pinned text's imports are
+resolved by location, so its fragment pin must cover its import closure.
+
+**Step 2.2 (23 December 2026).** `verification/ccam_m_eval.cap` dispatches on integer opcodes,
+decoded once from the instruction names when the machine is built (a name it does not know is 0,
+which reaches the same `invalid_instruction` trap); computes the reachable size at an allocation
+by marking from the roots with an epoch stamp and summing the sizes of the objects marked, so an
+allocation costs time in the roots and the reachable heap instead of in every object ever
+allocated; and stores a value it has just made without copying it a second time (no value is
+changed after it is made). The reference behaviour is the only behaviour, and it is unchanged:
+`tests/ccam_m_eval_speed.py` builds the generated programs of `verification/ccam_m_eval_diff.cap`
+(1,000 programs, five configurations, allocating in callees with live references below, with
+globals, boxes, variant groups and secrets) and the vectors of three vector files against this
+evaluator and against the one before the change (kept byte for byte in `tests/ccam/eval-base/`),
+requires the same outcomes, step counts, peak reachable sizes, heaps, wiping logs and traces, and
+requires eight deliberately wrong evaluators (an admission or a peak skipped, reclaimed bytes not
+wiped, a wrong opcode, frames below the top or the globals not marked, a peak off by one at depth
+above 1, exit wiping miscounted) to be told apart. Measured on fixed workloads (-O2, x86-64, 2 cores): 24 to 31 million steps
+a second on a scalar loop (1.5 to 2 times as fast as before), 16 to 22 million with a call an
+iteration (1.4 to 1.5 times), and 1.3 to 3.8 million where nearly every iteration allocates (5 to
+12 times); `tests/run.sh` fails below a floor set from these numbers. The driver
+`tools/ccam_m_eval.cap` checks a program of one or more files, lowers it with
+`ccam_lowering_m.cap`, validates and runs it, with an empty input record until step 2.10 gives
+the lowering effects; on `tests/runtime` it ends as the v0.1 driver does
+(`tests/test_ccam_m_eval_driver.py`). Not done, and still needed before 2.13 can run the compiler:
+the amortised envelope of §3.3. As written there it does not keep `peak_reachable` exact, which
+the charge comparison needs, and it skips markings that also detect collector defects, so it
+needs its own mode alongside the exact one, which is not decided. (The opt-in "fast heap" path
+of the external handoff this step consolidates was a narrower, exact form of it, off by default
+and called by nothing; it is not taken.) Collection still sweeps every object ever allocated,
+since the heap is never compacted.
+
+**Step 2.3, first part (23 December 2026): one lowering.** Decision: from 2.3 on there is one
+source-to-v0.2-M lowering, `verification/ccam_lowering_m.cap`, and it emits v0.2-M directly. A
+second lowering beside it (a literal-only bridge, or v0.1 plus a v0.2-M patch-up) would be a
+second account of what source means, so it is not made. For the scalar subset the lowering emits
+exactly what `ccam_lowering.cap` emits for v0.1, renamed as `ccam_m_v01.cap` renames it: the tests
+compare the two documents instruction for instruction and run both (M-SUB-01, same outcome and
+step count), and that comparison is all the v0.1 path is kept for. Strings are `bytes trusted`:
+locals, parameters, results, calls, literals (decoded by the one canonical decoder,
+`ccam_decode_escaped_literal`, now exported from `ccam_lowering.cap`; each distinct literal once in
+the table), `+` and `+=` (`bytes_concat`), `len`, `at`, `slice`, `==` and `!=` (`bytes_eq`). The
+receiver and arguments are evaluated from left to right, then the source's bounds checks, each a
+`check` on `lt_i`/`not_b` results naming a diagnostic-table entry with the runtime's own message
+and CWE (`string index out of bounds`, `string slice out of bounds`, CWE-125, as `cap_str_at` and
+`cap_str_slice` give them) and the source location `file:line`, then the operation; the
+evaluator's own bounds fault in `bytes_at` and `bytes_slice` stays as a defence that the checks
+make unreachable. The evaluator is unchanged (so the step 2.2 base copy stands); the driver
+prints a failed check as `FILE:LINE: runtime check failed: MESSAGE [CWE-N prevented]`, as a build
+does. `char_str`, `int_to_str`, `to_text` and interpolation (2.14) and output (2.10) are refused
+with `gated: <name> (step N)`. `tests/test_ccam_m_strings.py` runs the driver against
+`bin/capstan` builds on `tests/accept` and `tests/runtime` (one string program there is in the
+subset today; the rest print, which is 2.10) and on generated programs (every index and slice
+around both ends, and random programs with escapes, non-ASCII bytes, concatenation, calls and
+loops), requiring the same status, output and message byte for byte, and requires four wrong
+lowerings (an index check admitting the length, a slice check missing a negative start, a wrong
+message, a wrong CWE) to be told apart. Still open in 2.3: the scalar traps (integer overflow
+and division) are still v0.1 traps without the source's message and line, since making them
+`check`s changes the step counts M-SUB-01 compares, which needs its own decision (the strings
+test counts them, and requires the build to fail a check too); main's status check (G2-17) gives
+its message without the line; a concatenation over the evaluator's length limit is
+`heap_exhausted` where the C runtime says `string allocation exceeds runtime limit` (CWE-789),
+not reachable in a test of reasonable size; `Tainted` and the other text types; and the
+location. The driver names the file as it was given on the command line, as the native x86-64
+build does, while the C build names it by its recorded name, which for a file named with a
+directory is its basename (`sub/x.cap` against `x.cap`). The C and native runtimes already
+disagreed before this step; the test records what each route does, the agreement is left to the
+runtime lane, and step 3 must take whatever name the compiler records. Review of #1214: the
+scalar cross-check runs over every program of `ccam_lowering.cap`'s own tests and 300 generated
+scalar programs (for and while loops with `break` and `continue` at any depth, int, bool and
+void functions), through the test-only parity driver `verification/ccam_lowering_m_parity.cap`
+(`tests/test_ccam_m_scalar_parity.py`), with three wrong lowerings as controls (a `continue` in a
+`for` jumping to the condition, `>` without its operands swapped, `&&` with its targets swapped);
+the corpus's allowance for a message-less scalar trap is limited to the build's own check for
+the same failure, in a program without strings, and its count is pinned.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

@@ -27,27 +27,31 @@ export struct AldisP4Public {
     AldisPublicIdentity bob;
     AldisSignedKey spk;
     AldisSignedKey? opk;
-    AldisSignedKey pq;      // role ALDIS_TAG_PQOPK or ALDIS_TAG_PQLR
-    List<int> ek;           // EK_A, a P-384 point
-    List<int> ct;           // the ML-KEM-1024 ciphertext to pq
+    AldisSignedKey pq;              // role ALDIS_TAG_PQOPK or ALDIS_TAG_PQLR
+    List<Tainted int> ek;           // EK_A, a P-384 point
+    List<Tainted int> ct;           // the ML-KEM-1024 ciphertext to pq
 }
 
-// Alice's result: the session key, the transcript hash every later message's associated data
-// carries, and the public values for the initial message.
+// Alice's result: the session key (a Root secret), the transcript hash every later message's
+// associated data carries, and the public values for the initial message. work holds the
+// conversation's new Seachest session, which owns sk: the ratchet carries both on.
 export struct AldisP4Initiated {
-    List<int> sk;
-    List<int> th;
+    AldisWork work;
+    AldisSecret sk;
+    List<Tainted int> th;
     AldisP4Public pub;
 }
 
 // Bob's result before acceptance: the same, plus what acceptance will consume. The store it
 // came from is unchanged.
 export struct AldisP4Pending {
-    List<int> sk;
-    List<int> th;
+    AldisWork work;
+    AldisSecret sk;
+    List<Tainted int> th;
     AldisP4Public pub;
-    List<int> first;        // the first P5 message, still to be decrypted
-    List<int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
+    List<Tainted int> first;        // the first P5 message, still to be decrypted
+    List<Tainted int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
+    bool accepted;                  // aldis_p4_accept took it: its session is a conversation
 }
 
 export enum AldisInitiateResult { Ok(AldisP4Initiated s), Error(string reason) }
@@ -62,8 +66,8 @@ private int aldis_pq_id_tag(int role) {
 
 // enc(KEY_IDS, ...): the ids of Alice's identity keys and of every prekey of Bob's used, each
 // under its role's id tag.
-List<int> aldis_p4_key_ids(AldisP4Public p) {
-    List<int> body = aldis_enc(ALDIS_TAG_IK_DH_ID, aldis_u64(p.alice.dh.id));
+List<Tainted int> aldis_p4_key_ids(AldisP4Public p) {
+    List<Tainted int> body = aldis_enc(ALDIS_TAG_IK_DH_ID, aldis_u64(p.alice.dh.id));
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_KEM_ID, aldis_u64(p.alice.kem.id)));
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_DH_ID, aldis_u64(p.bob.dh.id)));
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_KEM_ID, aldis_u64(p.bob.kem.id)));
@@ -78,8 +82,8 @@ List<int> aldis_p4_key_ids(AldisP4Public p) {
 }
 
 // T. Each part is a typed encoding, so T is an injective function of the public values.
-export List<int> aldis_p4_transcript(AldisP4Public p) {
-    List<int> t = aldis_enc_label(ALDIS_LABEL_P4);
+export List<Tainted int> aldis_p4_transcript(AldisP4Public p) {
+    List<Tainted int> t = aldis_enc_label(ALDIS_LABEL_P4);
     aldis_put(t, aldis_transcript_identity(p.alice));
     aldis_put(t, aldis_transcript_identity(p.bob));
     aldis_put(t, aldis_enc(ALDIS_TAG_SPK, p.spk.key));
@@ -98,93 +102,95 @@ export List<int> aldis_p4_transcript(AldisP4Public p) {
 // --- Alice -----------------------------------------------------------------------------------
 
 // Verify Bob's bundle, make EK, agree four elliptic-curve secrets and encapsulate to his KEM
-// prekey, and derive SK. Every secret is erased before returning, the ephemeral key included,
-// whatever the outcome. Alice must check Bob's IKsig against key transparency (P3) before
-// calling, and her own identity must be unexpired at now.
+// prekey, and derive SK, in a Seachest session of its own. Every other secret is erased before
+// returning, the ephemeral key included, and on an error the session is closed. Alice must check
+// Bob's IKsig against key transparency (P3) before calling, and her own identity must be
+// unexpired at now.
 export AldisInitiateResult aldis_p4_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now) {
     string bad = aldis_bundle_check(m, bundle, now);
     if (bad != "") { return AldisInitiateResult.Error(bad); }
-    match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
-        case Ok(ek, _a) {
-            AldisInitiateResult out = aldis_p4_initiate_with(m, alice, bundle, ek);
-            seachest_kem_key_zeroise(ek);
-            return out;
+    match (seachest_session_open(m)) {
+        case Ok(session, _s) {
+            match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
+                case Ok(ek, _a) {
+                    AldisInitiateResult out = aldis_p4_initiate_with(aldis_work(m, session), alice, bundle, ek);
+                    seachest_kem_key_zeroise(ek);
+                    match (out) {
+                        case Ok(_done) {}
+                        case Error(_why) { seachest_session_close(session); }
+                    }
+                    return out;
+                }
+                case Error(why) {
+                    seachest_session_close(session);
+                    return AldisInitiateResult.Error("P4: ephemeral key generation refused: " + why);
+                }
+            }
         }
-        case Error(why) { return AldisInitiateResult.Error("P4: ephemeral key generation refused: " + why); }
+        case Error(why) { return AldisInitiateResult.Error("P4: no session: " + why); }
     }
 }
 
-private AldisInitiateResult aldis_p4_initiate_with(SeachestModule m, AldisIdentity alice, AldisBundle bundle, SeachestKemKey ek) {
-    List<int> dh1 = new List<int>();
-    List<int> dh2 = new List<int>();
-    List<int> dh3 = new List<int>();
-    List<int>? dh4 = none;
-    match (aldis_agree(m, alice.dh, bundle.spk.key, aldis_text(ALDIS_LABEL_P4_DH1))) {
-        case Ok(z) { dh1 = z; }
-        case Error(why) { return AldisInitiateResult.Error(why); }
-    }
-    match (aldis_agree(m, ek, bundle.owner.dh.key, aldis_text(ALDIS_LABEL_P4_DH2))) {
-        case Ok(z) { dh2 = z; }
-        case Error(why) {
-            aldis_wipe(dh1);
-            return AldisInitiateResult.Error(why);
+// One of the four agreements, checked to be there: agreed is where it goes.
+private string aldis_p4_agree(AldisWork w, SeachestKemKey own, List<Tainted int> peer, string label, List<AldisSecret> agreed) {
+    match (aldis_agree(w, own, peer, aldis_text(label))) {
+        case Ok(z) {
+            agreed.push(z);
+            return "";
         }
+        case Error(why) { return why; }
     }
-    match (aldis_agree(m, ek, bundle.spk.key, aldis_text(ALDIS_LABEL_P4_DH3))) {
-        case Ok(z) { dh3 = z; }
-        case Error(why) {
-            aldis_wipe(dh1);
-            aldis_wipe(dh2);
-            return AldisInitiateResult.Error(why);
+}
+
+// SK from the agreed secrets (DH1, DH2, DH3 and, with a one-time prekey, DH4), ss and the hash of
+// the transcript; everything else the work made is zeroised.
+private AldisSecretResult aldis_p4_finish(AldisWork w, List<AldisSecret> dh, AldisSecret ss, List<Tainted int> th) {
+    AldisSecret? dh4 = none;
+    if (dh.len() > 3) { dh4 = dh[3]; }
+    AldisSecretResult out = aldis_p4_kdf(w, dh[0], dh[1], dh[2], dh4, ss, th);
+    match (out) {
+        case Ok(sk) {
+            List<AldisSecret> kept = new List<AldisSecret>();
+            kept.push(sk);
+            aldis_commit_secrets(w, new List<AldisSecret>(), kept);
         }
+        case Error(_why) {}
     }
+    return out;
+}
+
+private AldisInitiateResult aldis_p4_initiate_with(AldisWork w, AldisIdentity alice, AldisBundle bundle, SeachestKemKey ek) {
+    List<AldisSecret> dh = new List<AldisSecret>();
+    string bad = aldis_p4_agree(w, alice.dh, bundle.spk.key, ALDIS_LABEL_P4_DH1, dh);
+    if (bad == "") { bad = aldis_p4_agree(w, ek, bundle.owner.dh.key, ALDIS_LABEL_P4_DH2, dh); }
+    if (bad == "") { bad = aldis_p4_agree(w, ek, bundle.spk.key, ALDIS_LABEL_P4_DH3, dh); }
     if (let o = bundle.opk) {
-        match (aldis_agree(m, ek, o.key, aldis_text(ALDIS_LABEL_P4_DH4))) {
-            case Ok(z) { dh4 = z; }
-            case Error(why) {
-                aldis_wipe(dh1);
-                aldis_wipe(dh2);
-                aldis_wipe(dh3);
-                return AldisInitiateResult.Error(why);
-            }
-        }
+        if (bad == "") { bad = aldis_p4_agree(w, ek, o.key, ALDIS_LABEL_P4_DH4, dh); }
     }
-    match (seachest_kem_encapsulate(m, SEACHEST_MLKEM_1024, bundle.pq.key, aldis_text(ALDIS_LABEL_P4_KEM), ALDIS_SS_LEN)) {
+    if (bad != "") { return AldisInitiateResult.Error(bad); }
+    match (seachest_kem_encapsulate_secret(w.session, SEACHEST_MLKEM_1024, bundle.pq.key, aldis_text(ALDIS_LABEL_P4_KEM), ALDIS_SS_LEN)) {
         case Ok(ct, ss, _a) {
+            AldisSecret shared = aldis_own(w, ss);
             AldisP4Public pub = new AldisP4Public{alice: alice.pub, bob: bundle.owner, spk: bundle.spk, opk: bundle.opk, pq: bundle.pq, ek: seachest_kem_public_key(ek), ct: ct};
-            AldisInitiateResult out = AldisInitiateResult.Error("P4: unreachable");
-            match (aldis_sha384(m, aldis_p4_transcript(pub))) {
+            match (aldis_sha384(w.m, aldis_p4_transcript(pub))) {
                 case Ok(th) {
-                    match (aldis_p4_kdf(m, dh1, dh2, dh3, dh4, ss, th)) {
-                        case Ok(sk) { out = AldisInitiateResult.Ok(new AldisP4Initiated{sk: sk, th: th, pub: pub}); }
-                        case Error(why) { out = AldisInitiateResult.Error(why); }
+                    match (aldis_p4_finish(w, dh, shared, th)) {
+                        case Ok(sk) { return AldisInitiateResult.Ok(new AldisP4Initiated{work: w, sk: sk, th: th, pub: pub}); }
+                        case Error(why) { return AldisInitiateResult.Error(why); }
                     }
                 }
-                case Error(why) { out = AldisInitiateResult.Error(why); }
+                case Error(why) { return AldisInitiateResult.Error(why); }
             }
-            aldis_p4_wipe(dh1, dh2, dh3, dh4, ss);
-            return out;
         }
-        case Error(why) {
-            aldis_p4_wipe(dh1, dh2, dh3, dh4, new List<int>());
-            return AldisInitiateResult.Error("P4: ML-KEM encapsulation refused: " + why);
-        }
+        case Error(why) { return AldisInitiateResult.Error("P4: ML-KEM encapsulation refused: " + why); }
     }
-}
-
-private void aldis_p4_wipe(List<int> dh1, List<int> dh2, List<int> dh3, List<int>? dh4, List<int> ss) {
-    aldis_wipe(dh1);
-    aldis_wipe(dh2);
-    aldis_wipe(dh3);
-    if (let d = dh4) { aldis_wipe(d); }
-    aldis_wipe(ss);
 }
 
 // The initial message: Alice's published identity, EK_A, ct, the ids of the keys used, and the
 // first P5 message (encrypted under SK by the ratchet, with SHA-384(T) in its associated data).
 //   enc(P4_INIT, enc(label) || identity_A || enc(EK) || enc(KEM_CT) || key ids || enc(P5_MESSAGE))
-export List<int> aldis_p4_init_message(AldisP4Public p, List<int> first) {
-    List<int> body = aldis_enc_label(ALDIS_LABEL_P4);
+export List<Tainted int> aldis_p4_init_message(AldisP4Public p, List<Tainted int> first) {
+    List<Tainted int> body = aldis_enc_label(ALDIS_LABEL_P4);
     aldis_put(body, aldis_enc_identity(p.alice));
     aldis_put(body, aldis_enc(ALDIS_TAG_EK, p.ek));
     aldis_put(body, aldis_enc(ALDIS_TAG_KEM_CT, p.ct));
@@ -201,14 +207,14 @@ export List<int> aldis_p4_init_message(AldisP4Public p, List<int> first) {
 
 // --- Bob -----------------------------------------------------------------------------------------
 
-private int aldis_find(List<AldisPrekey> keys, int id) {
+private int aldis_find(List<AldisPrekey> keys, Tainted int id) {
     for (int i = 0; i < keys.len(); i += 1) {
         if (keys[i].rec.id == id) { return i; }
     }
     return -1;
 }
 
-private bool aldis_seen(List<List<int>> seen, List<int> tag) {
+private bool aldis_seen(List<List<Tainted int>> seen, List<Tainted int> tag) {
     for (int i = 0; i < seen.len(); i += 1) {
         if (aldis_same(seen[i], tag)) { return true; }
     }
@@ -221,30 +227,31 @@ private bool aldis_seen(List<List<int>> seen, List<int> tag) {
 // initial message under PQLR. The returned
 // peer identity (pending.pub.alice) must still be checked against key transparency by the
 // caller, and the session exists only once pending.first decrypts (aldis_p4_accept).
-export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now) {
+export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<Tainted int> msg, int now) {
+    if (store.spent) { return AldisReceiveResult.Error(ALDIS_STORE_SPENT); }
     AldisReader outer = aldis_reader(msg);
-    List<int> body = aldis_take(outer, ALDIS_TAG_P4_INIT, 1, ALDIS_MAX_FIELD);
+    List<Tainted int> body = aldis_take(outer, ALDIS_TAG_P4_INIT, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisReceiveResult.Error("P4: malformed initial message"); }
     AldisReader r = aldis_reader(body);
     aldis_take_label(r, ALDIS_LABEL_P4);
     AldisPublicIdentity alice = aldis_take_identity(r);
-    List<int> ek = aldis_take_key(r, ALDIS_TAG_EK);
-    List<int> ct = aldis_take_key(r, ALDIS_TAG_KEM_CT);
-    int spk_id = aldis_take_id(r, ALDIS_TAG_SPK_ID);
-    int opk_id = -1;
+    List<Tainted int> ek = aldis_take_key(r, ALDIS_TAG_EK);
+    List<Tainted int> ct = aldis_take_key(r, ALDIS_TAG_KEM_CT);
+    Tainted int spk_id = aldis_take_id(r, ALDIS_TAG_SPK_ID);
+    Tainted int opk_id = -1;
     if (aldis_peek(r) == ALDIS_TAG_ABSENT) {
-        List<int> _absent = aldis_take(r, ALDIS_TAG_ABSENT, 0, 0);
+        List<Tainted int> _absent = aldis_take(r, ALDIS_TAG_ABSENT, 0, 0);
     } else {
         opk_id = aldis_take_id(r, ALDIS_TAG_OPK_ID);
     }
-    bool last_resort = aldis_peek(r) == ALDIS_TAG_PQLR_ID;
-    int pq_id = -1;
+    Tainted bool last_resort = aldis_peek(r) == ALDIS_TAG_PQLR_ID;
+    Tainted int pq_id = -1;
     if (last_resort) {
         pq_id = aldis_take_id(r, ALDIS_TAG_PQLR_ID);
     } else {
         pq_id = aldis_take_id(r, ALDIS_TAG_PQOPK_ID);
     }
-    List<int> first = aldis_take(r, ALDIS_TAG_P5_MESSAGE, 1, ALDIS_MAX_FIELD);
+    List<Tainted int> first = aldis_take(r, ALDIS_TAG_P5_MESSAGE, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(r)) { return AldisReceiveResult.Error("P4: malformed initial message"); }
 
     string bad = aldis_identity_check(m, alice, now);
@@ -267,7 +274,7 @@ export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore st
         if (j < 0) { return AldisReceiveResult.Error("P4: unknown or already-used one-time KEM prekey"); }
         pq = store.pqopks[j];
     }
-    List<int> replay_tag = new List<int>();
+    List<Tainted int> replay_tag = new List<Tainted int>();
     match (aldis_sha384(m, aldis_concat(aldis_enc(ALDIS_TAG_EK, ek), aldis_enc(ALDIS_TAG_KEM_CT, ct)))) {
         case Ok(h) { replay_tag = h; }
         case Error(why) { return AldisReceiveResult.Error(why); }
@@ -279,74 +286,87 @@ export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore st
     return aldis_p4_receive_derive(m, store, pub, opk_key, pq.key, first, replay_tag);
 }
 
-private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisP4Public pub, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<int> first, List<int> replay_tag) {
-    List<int> dh1 = new List<int>();
-    List<int> dh2 = new List<int>();
-    List<int> dh3 = new List<int>();
-    List<int>? dh4 = none;
-    match (aldis_agree(m, store.spk.key, pub.alice.dh.key, aldis_text(ALDIS_LABEL_P4_DH1))) {
-        case Ok(z) { dh1 = z; }
-        case Error(why) { return AldisReceiveResult.Error(why); }
-    }
-    match (aldis_agree(m, store.owner.dh, pub.ek, aldis_text(ALDIS_LABEL_P4_DH2))) {
-        case Ok(z) { dh2 = z; }
-        case Error(why) {
-            aldis_wipe(dh1);
-            return AldisReceiveResult.Error(why);
-        }
-    }
-    match (aldis_agree(m, store.spk.key, pub.ek, aldis_text(ALDIS_LABEL_P4_DH3))) {
-        case Ok(z) { dh3 = z; }
-        case Error(why) {
-            aldis_wipe(dh1);
-            aldis_wipe(dh2);
-            return AldisReceiveResult.Error(why);
-        }
-    }
-    if (let k = opk_key) {
-        match (aldis_agree(m, k, pub.ek, aldis_text(ALDIS_LABEL_P4_DH4))) {
-            case Ok(z) { dh4 = z; }
-            case Error(why) {
-                aldis_wipe(dh1);
-                aldis_wipe(dh2);
-                aldis_wipe(dh3);
-                return AldisReceiveResult.Error(why);
+private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisP4Public pub, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+    match (seachest_session_open(m)) {
+        case Ok(session, _s) {
+            AldisReceiveResult out = aldis_p4_receive_with(aldis_work(m, session), store, pub, opk_key, pq_key, first, replay_tag);
+            match (out) {
+                case Ok(_done) {}
+                case Error(_why) { seachest_session_close(session); }
             }
-        }
-    }
-    // A changed ciphertext gives an unrelated ss (ML-KEM's implicit rejection), so SK differs
-    // and the first message does not decrypt: the refusal comes there, not here.
-    match (seachest_kem_decapsulate(m, pq_key, pub.ct, aldis_text(ALDIS_LABEL_P4_KEM), ALDIS_SS_LEN)) {
-        case Ok(ss, _a) {
-            AldisReceiveResult out = AldisReceiveResult.Error("P4: unreachable");
-            match (aldis_sha384(m, aldis_p4_transcript(pub))) {
-                case Ok(th) {
-                    match (aldis_p4_kdf(m, dh1, dh2, dh3, dh4, ss, th)) {
-                        case Ok(sk) { out = AldisReceiveResult.Ok(new AldisP4Pending{sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag}); }
-                        case Error(why) { out = AldisReceiveResult.Error(why); }
-                    }
-                }
-                case Error(why) { out = AldisReceiveResult.Error(why); }
-            }
-            aldis_p4_wipe(dh1, dh2, dh3, dh4, ss);
             return out;
         }
-        case Error(why) {
-            aldis_p4_wipe(dh1, dh2, dh3, dh4, new List<int>());
-            return AldisReceiveResult.Error("P4: ML-KEM decapsulation refused: " + why);
-        }
+        case Error(why) { return AldisReceiveResult.Error("P4: no session: " + why); }
     }
+}
+
+private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore store, AldisP4Public pub, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+    List<AldisSecret> dh = new List<AldisSecret>();
+    string bad = aldis_p4_agree(w, store.spk.key, pub.alice.dh.key, ALDIS_LABEL_P4_DH1, dh);
+    if (bad == "") { bad = aldis_p4_agree(w, store.owner.dh, pub.ek, ALDIS_LABEL_P4_DH2, dh); }
+    if (bad == "") { bad = aldis_p4_agree(w, store.spk.key, pub.ek, ALDIS_LABEL_P4_DH3, dh); }
+    if (let k = opk_key) {
+        if (bad == "") { bad = aldis_p4_agree(w, k, pub.ek, ALDIS_LABEL_P4_DH4, dh); }
+    }
+    if (bad != "") { return AldisReceiveResult.Error(bad); }
+    // A changed ciphertext gives an unrelated ss (ML-KEM's implicit rejection), so SK differs
+    // and the first message does not decrypt: the refusal comes there, not here.
+    match (seachest_kem_decapsulate_secret(w.session, pq_key, pub.ct, aldis_text(ALDIS_LABEL_P4_KEM), ALDIS_SS_LEN)) {
+        case Ok(ss, _a) {
+            AldisSecret shared = aldis_own(w, ss);
+            match (aldis_sha384(w.m, aldis_p4_transcript(pub))) {
+                case Ok(th) {
+                    match (aldis_p4_finish(w, dh, shared, th)) {
+                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, accepted: false}); }
+                        case Error(why) { return AldisReceiveResult.Error(why); }
+                    }
+                }
+                case Error(why) { return AldisReceiveResult.Error(why); }
+            }
+        }
+        case Error(why) { return AldisReceiveResult.Error("P4: ML-KEM decapsulation refused: " + why); }
+    }
+}
+
+// Refuse an initial message after aldis_p4_receive accepted it: zeroise its secrets and close its
+// session. The store is unchanged. After aldis_p4_accept it does nothing: the session is a conversation
+// then, which aldis_session_close ends.
+export void aldis_p4_reject(AldisP4Pending pending) {
+    if (!pending.accepted) { seachest_session_close(pending.work.session); }
+}
+
+export enum AldisAcceptResult { Ok(AldisPrekeyStore store), Error(string reason) }
+
+const string ALDIS_STORE_SPENT = "P4: this prekey store has been replaced by a newer one";
+
+// Is a key with this id in the list?
+private Tainted bool aldis_has_prekey(List<AldisPrekey> keys, Tainted int id) {
+    Tainted bool found = false;
+    for (int i = 0; i < keys.len(); i += 1) { found = found || keys[i].rec.id == id; }
+    return found;
 }
 
 // Commit an initial message whose first P5 message has decrypted under pending.sk: the OPK and
 // PQOPK used are deleted (their private keys zeroised), and if PQLR was used the message's
-// replay tag is recorded. Returns the new store; the old one must be discarded, since the
-// deleted keys it still lists are zeroised. Call it only after that decryption succeeds:
-// before then nothing has changed, so a forged message burns nothing.
-export AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+// replay tag is recorded. Returns the new store, and marks the one passed in as spent: it is
+// refused from then on. An error changes nothing: the store is spent, or another message that used
+// the same one-time prekey, or this message itself, was accepted since aldis_p4_receive. Call it
+// only after that decryption succeeds: before then nothing has changed, so a forged message burns
+// nothing.
+export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+    if (store.spent) { return AldisAcceptResult.Error(ALDIS_STORE_SPENT); }
+    if (let o = pending.pub.opk) {
+        if (!aldis_has_prekey(store.opks, o.id)) { return AldisAcceptResult.Error("P4: the one-time prekey has been used"); }
+    }
+    if (pending.pub.pq.role == ALDIS_TAG_PQOPK && !aldis_has_prekey(store.pqopks, pending.pub.pq.id)) {
+        return AldisAcceptResult.Error("P4: the one-time KEM prekey has been used");
+    }
+    if (pending.pub.pq.role == ALDIS_TAG_PQLR && aldis_seen(store.pqlr_seen, pending.replay_tag)) {
+        return AldisAcceptResult.Error("P4: this initial message has been accepted already");
+    }
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < store.opks.len(); i += 1) {
-        bool used = false;
+        Tainted bool used = false;
         if (let o = pending.pub.opk) { used = store.opks[i].rec.id == o.id; }
         if (used) {
             seachest_kem_key_zeroise(store.opks[i].key);
@@ -362,8 +382,10 @@ export AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending p
             pqopks.push(store.pqopks[i]);
         }
     }
-    List<List<int>> seen = new List<List<int>>();
+    List<List<Tainted int>> seen = new List<List<Tainted int>>();
     for (int i = 0; i < store.pqlr_seen.len(); i += 1) { seen.push(store.pqlr_seen[i]); }
     if (pending.pub.pq.role == ALDIS_TAG_PQLR) { seen.push(aldis_copy(pending.replay_tag)); }
-    return new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen};
+    store.spent = true;
+    pending.accepted = true;
+    return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen, spent: false});
 }

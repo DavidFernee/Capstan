@@ -12,6 +12,9 @@ export void lathe_(Carved f,int part,P3 o,P3 along,List<int> far,List<int> thick
     for(int i=0;i+1<n;i+=1){for(int s=0;s<sides;s+=1){int t=(s+1)%sides;f.face_(part,base+i*sides+s,base+(i+1)*sides+s,base+i*sides+t,false);f.face_(part,base+i*sides+t,base+(i+1)*sides+s,base+(i+1)*sides+t,false);}}}
 export List<int> nums(string s){List<int> l=new List<int>();int v=0;bool any=false;bool below=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;any=true;}else if(c==45){below=true;}else if(any){if(below){v=-v;}l.push(v);v=0;any=false;below=false;}}if(any){if(below){v=-v;}l.push(v);}return l;}
 void thin_rod_(Carved f,int part,P3 a,P3 b,int thick){P3 w=one_long(less(b,a));int l=far_apart(a,b)*10/PER_MM;List<int> far=new List<int>();List<int> t=new List<int>();far.push(0);far.push(l);t.push(thick);t.push(thick);lathe_(f,part,a,w,far,t,6);}
+// How far behind the place held its free end is as drawn below, mm; and the same thing moved along so that the hands are as far from its end as their grips say.
+export int butt_of(int which){if(which==ROUND_BAT){return 95;}if(which==GOLF_CLUB){return 60;}if(which==HOCKEY_STICK){return 80;}return 90;}
+export Lead seated(int which,Lead l,Movement m){if(m.grips.len()<2){return l;}int s=m.limb;if(m.hands==2){s=1-m.limb;}return new Lead{at:l.at,grip:along_by(l.grip,l.along,(butt_of(which)-m.grips[s].up)*PER_MM),along:l.along,face:l.face};}
 export Carved gear_of(int which,Lead l){
     Carved f=carved();P3 a=l.along;P3 w=one_long(across_both(l.face,a));P3 up=across_both(a,w);P3 o=l.grip;         // w: across its face; up: out of its face
     int rubber=f.part(OF_RUBBER,0x24262C,4);f.parts[rubber].extra=820;

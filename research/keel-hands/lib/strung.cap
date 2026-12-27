@@ -1,0 +1,94 @@
+// Keel hands: strung. A string player reads a part from a sheet of music: which bow each note gets, on which string it lies and which finger stops it.
+//
+//   Phrasing p=read_strung(score,part,leader,bars,tempo,under(1),0);   Air_ a=laid_on(viola_neck(),p);   Violinist v=quartet_player(bowed_one(1),a,p,16);
+//
+// TOGETHER. Everybody goes by the leader's phrases: where the tune waits, all wait. How loud each plays goes by the line of their own part, the tune over the rest.
+//
+// Where the tune goes round from one to another, as it does in Haydn, `leader` is -1: whoever has it in each bar is followed there, and stands out.
+//
+// BOWS. A slur is one bow, as long as a bow lasts: a loud one is used up sooner. A longer one, drawn over whole bars, shows where the line goes and not where the bow turns: there the player turns it at a bar line, or where the bow runs out.
+// The same note again under a slur is said again without turning.
+//
+// LILT. In a tune that swings along, the second half of a beat comes a little late, by `lilt` hundredths of the beat, and lightly, and the first and third beats lean. Nobody writes it down; everybody does it together.
+//
+// STRINGS. In first position, each note goes on the highest string that has it; a held note is not left on an open string, which can't be rocked and rings on: a finger takes it on the string below. In a chord the open string is taken gladly: a fifth would want two fingers on one spot.
+export Phrasing read_strung(Score s,int part,int leader,int bars,int tempo,int under,int lilt){int until=s.ends;if(bars>0&&bars<s.bars.len()){until=s.bars[bars].at_;}
+    List<Phrase_> led=phrased(s,line_of(s,leader,until),until);Clock_ c=beaten(s,led,until,tempo,false);List<Phrase_> own=phrased(s,line_of(s,part,until),until);
+    bool alone=s.parts.len()==1;List<int> climbs=new List<int>();if(alone){led=phrased_alone(s,line_of(s,part,until),until);own=led;c=beaten(s,led,until,tempo,false);climbs=climbs_(s,until);}
+    List<Written> all_=s.of(part,0);List<Written> n=new List<Written>();for(int i=0;i<all_.len();i+=1){if(all_[i].at_<until){n.push(all_[i]);}}bool bows_=false;for(int i=0;i<n.len();i+=1){if(n[i].opens){bows_=true;}}List<bool> on=new List<bool>(n.len(),false);if(bows_){on=slurred_(s,n);}Adorned_ a=adorned(s,n,on,tempo);n=a.n;on=a.on;
+    List<Said_> l=new List<Said_>();int drawn=0;
+    for(int i=0;i<n.len();i+=1){Written o=n[i];bool plucked=s.said_at(part,SAYS_PLUCK,o.at_,0)==1;int like=i;if(plucked){on[i]=false;while(like>0&&n[like-1].rolled){like-=1;}}int bar_=s.bars[s.bar_of(o.at_)].at_;int at_=c.at(lilted(o.at_,bar_,lilt))+unlike(like,51+part)*TOGETHER/100;int to=c.at(m_min(lilted(o.at_+o.long_,bar_,lilt),until));int long_=to-at_;bool starts=s.bars[s.bar_of(o.at_)].at_==o.at_;
+        int level=swell_at(s,own,o.at_,o.midi,part);bool leads=part==leader;if(leader<0){leads=tune_in(s,s.bar_of(o.at_))==part;}level=TUNE_FROM+level*(1000-TUNE_FROM)/1000;if(!leads){level-=under;}else{if(i==n.len()-1){level=m_max(level,ENDS_ON);}}if(!leads&&i==n.len()-1){level=level*7/10;}if(alone&&i<n.len()-1){level=alone_level(s,own,climbs,o.at_,o.midi,part);}if(lilt>0){level=m_clamp(level+leans_on(o.at_-bar_+upbeat(s,o.at_))*lilt/8,150,1000);}int takes=long_*bow_quick(level)/1000;
+        bool joined=on[i];if(joined&&(drawn+takes>BOW_GIVES||takes>OWN_BOW||(starts&&drawn>TURNS_FROM))){joined=false;}bool again=joined&&n[i-1].midi==o.midi;bool again_=on[i]&&joined&&o.short_;int gap=0;if(o.short_&&!plucked&&!on[i]){gap=long_*SHORTENED/100;}if(joined){drawn+=takes;}else{drawn=takes;}
+        int firm=0;if(!on[i]){firm=m_clamp((level-300)/2,40,600);}if(o.leans){firm+=250;}
+        int warm=430+level*57/100+unlike(i,2)/2;if(long_<330){warm=warm*6/10;}else if(long_>900){warm+=60;}
+        l.push(new Said_{at_:at_,long_:long_,midi:o.midi,joined:joined&&!again&&!again_,carried:again||again_,gap:gap,level:level,firm:firm,warm:m_clamp(warm,0,1100),rest:0,plucked:plucked,rings:o.rolled&&i+1<n.len()&&!n[i+1].rolled});}
+    for(int i=0;i+1<l.len();i+=1){Said_ o=l[i];int sounds=o.long_;o.long_=l[i+1].at_-o.at_;int quiet=o.long_-sounds;if(quiet>90){o.rest=quiet;l[i+1].joined=false;l[i+1].carried=false;}}
+    if(alone){dwells(s,n,l);}
+    // They all begin a little into the sheet, so that a bow can be laid on first.
+    for(int i=0;i<l.len();i+=1){l[i].at_+=READS_FROM;}int ends=c.at(until);if(l.len()>0){Said_ o=l[l.len()-1];ends=m_max(ends,o.at_-READS_FROM+o.long_);}return new Phrasing{l:l,ends:ends+READS_FROM,thrown:false};}
+// ALONE. A line for one player with nobody under it is its own harmony, and often runs on without a rest or a long note to say where it breathes, as Bach's preludes do.
+// So it is cut at the bar line where it best can be, two to six bars on: four are likelier than three, a bar that begins on the home note or the fifth above it is an arrival, and a long note before it is a breath.
+List<Phrase_> phrased_alone(Score s,List<Lead_> l,int until){List<Phrase_> m=new List<Phrase_>();if(l.len()==0){return m;}int home=l[l.len()-1].midi;for(int i=l.len()-1;i>=0&&l[i].at_==l[l.len()-1].at_;i-=1){home=m_min(home,l[i].midi);}home=home%12;int first=0;
+    while(first<l.len()){int from=s.bar_of(l[first].at_);int best=-1;int most=-1;int weight=1000;
+        for(int i=first+1;i<l.len();i+=1){int b=s.bar_of(l[i].at_);if(b-from>6){break;}if(l[i].at_!=s.bars[b].at_||b-from<2||l[i-1].at_==l[i].at_||s.bars.len()-b<2){continue;}int v=listed_in("0 0 3 0 7 1 4")[b-from];int w=350;int step=(l[i].midi-home+144)%12;
+            if(step==0){v+=3;w=1000;}else if(step==7){v+=2;w=600;}if(l[i-1].long_>=TICKS){v+=5;}if(l[i-1].long_>=2*l[i].long_){v+=2;}if(m_abs(l[i].midi-l[i-1].midi)>7){v+=1;}if(v>most){most=v;best=i;weight=w;}}
+        int upto=l.len();if(best>first){upto=best;}int to=until;if(upto<l.len()){to=l[upto].at_;}else{weight=1000;}int top=first;int sum=0;for(int j=first;j<upto;j+=1){sum+=l[j].midi;if(l[j].midi>l[top].midi){top=j;}}
+        int at_=l[first].at_;m.push(new Phrase_{from:at_,to:to,solo:true,weight:weight,top:m_clamp(l[top].at_,at_+(to-at_)/2,at_+(to-at_)*4/5),middle:sum/(upto-first)});first=upto;}
+    return m;}
+// How high each bar lies against the whole, thousandths of loudness: a line that climbs over many bars grows as it goes.
+List<int> climbs_(Score s,int until){List<int> h=new List<int>();int all_=0;int many=0;for(int b=0;b<s.bars.len()&&s.bars[b].at_<until;b+=1){Bar r=s.bars[b];int sum=0;int k=0;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.at_>=r.at_&&o.at_<r.at_+r.long_){sum+=o.midi*100;k+=1;}}int v=0;if(k>0){v=sum/k;}else if(b>0){v=h[b-1];}h.push(v);all_+=v;many+=1;}
+    List<int> g=new List<int>();for(int b=0;b<many;b+=1){int v=(h[m_max(b-1,0)]+2*h[b]+h[m_min(b+1,many-1)])/4;g.push(m_clamp((v-all_/many)*CLIMBS/100,-CLIMBS_MOST,CLIMBS_MOST));}return g;}
+int alone_level(Score s,List<Phrase_> p,List<int> climbs,int t,int midi,int part){int k=0;while(k+1<p.len()&&p[k+1].from<=t){k+=1;}Phrase_ o=p[k];int g=0;if(t<=o.top){g=eased_to((t-o.from)*1024/m_max(o.top-o.from,1),1024);}else{g=1024-eased_to((t-o.top)*1024/m_max(o.to-o.top,1),1024);}
+    int b=s.bar_of(t);Bar r=s.bars[b];int in_=t-r.at_;int near_=b+1;if(in_*2<r.long_){near_=b-1;}near_=m_clamp(near_,0,climbs.len()-1);int far_=m_abs(in_*2-r.long_)*512/m_max(r.long_,1);int climb=(climbs[b]*(1024-far_)+climbs[near_]*far_)/1024;
+    int v=ALONE_AT+s.said_at(part,SAYS_LOUD,t,PLAINLY)-PLAINLY+(g-400)*ALONE_SWELL/1024+climb+m_clamp((midi-o.middle)*5,-60,60);if(in_==0){v+=70;}else if(in_%unit_of(r)==0){v+=40;}else{v-=20;}return m_clamp(v,180,1000);}
+// What a bar falls into: halves where it can, the dotted beats of six and nine and twelve quavers, or itself.
+int unit_of(Bar r){if(r.kind==8&&r.beats%3==0){return TICKS*3/2;}if(r.beats%2==0){return r.long_/2;}return r.long_;}
+// The low note a broken chord stands on is given a little more than its time, for it has to last; the notes after it make that up.
+void dwells(Score s,List<Written> n,List<Said_> l){int i=0;while(i<n.len()){Bar r=s.bars[s.bar_of(n[i].at_)];int u=unit_of(r);int from=r.at_+(n[i].at_-r.at_)/u*u;int j=i;int sum=0;while(j<n.len()&&n[j].at_<from+u){sum+=n[j].midi;j+=1;}int many=j-i;
+        if(many>=5&&j<n.len()&&n[i].at_==from&&n[i].midi+4<=(sum-n[i].midi)/(many-1)){int part_=DWELLS_HALF;if(from==r.at_){part_=DWELLS_BAR;}int more=(l[i+1].at_-l[i].at_)*part_/100;int start=l[i+1].at_;int over=l[j].at_;for(int k=i+1;k<j;k+=1){int by=more*(over-l[k].at_)/m_max(over-start,1);l[k].at_+=by;}for(int k=i;k<j;k+=1){l[k].long_=l[k+1].at_-l[k].at_;}}
+        i=m_max(j,i+1);}}
+const int CLIMBS=45;const int CLIMBS_MOST=230;const int ALONE_AT=500;const int ALONE_SWELL=400;const int PLAINLY=480;const int DWELLS_BAR=26;const int DWELLS_HALF=14;          // thousandths of loudness a semitone, the most of it, the middle of it, and how much a phrase grows and fades; the loudness of a sheet that says nothing; hundredths of the note
+const int SHORTENED=42;const int TOGETHER=9;const int ENDS_ON=900;const int TUNE_FROM=500;const int OWN_BOW=430;const int BOW_GIVES=740;const int TURNS_FROM=350;          // ms: how far either way from the leader a player starts; thousandths: the softest the tune is ever played, so that it is never under the rest, and its last note; mm: how much bow a long note wants before it has a stroke to itself; how much the notes of one stroke may want between them, which a player saves a little of, and how much makes a turn at the bar line worth while; hundredths
+List<Lead_> line_of(Score s,int part,int until){List<Lead_> l=new List<Lead_>();if(part<0){for(int b=0;b<s.bars.len()&&s.bars[b].at_<until;b+=1){int who=tune_in(s,b);int from=s.bars[b].at_;leads_in(l,s,who,from,m_min(from+s.bars[b].long_,until));}return l;}leads_in(l,s,part,0,until);return l;}
+void leads_in(List<Lead_> l,Score s,int part,int from,int until){int last=-1;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==part&&o.at_>=from&&o.at_<until&&!o.grace&&o.at_!=last){last=o.at_;l.push(new Lead_{at_:o.at_,long_:o.long_,midi:o.midi,solo:true});}}}
+// Who has the tune in a bar, when it goes round from one to another: whoever has the most to say there, the higher player where two say as much.
+export int tune_in(Score s,int bar_){int from=s.bars[bar_].at_;int to=from+s.bars[bar_].long_;int who=0;int most=-1;for(int p=0;p<s.parts.len();p+=1){int many=0;int last=-1;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==p&&o.at_>=from&&o.at_<to&&o.at_!=last){last=o.at_;many+=1;}}if(many>most){most=many;who=p;}}return who;}
+export Air_ laid_on(Necked_ n,Phrasing p){List<Bowed_> l=new List<Bowed_>();int most=n.frames.len();
+    for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&o.long_>=QUICK_OPEN&&i>0&&l[i-1].string_==s-1);if(o.rings||(i>0&&p.l[i-1].rings)){held=false;}if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
+        int up=o.midi-n.opens[s];int f=0;if(up>0){f=n.frames[m_min(up,most)-1];}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:f});}List<bool> with_=new List<bool>();for(int i=0;i<l.len();i+=1){with_.push(p.l[i].rings);if(p.l[i].rings&&l[i].string_>=l[i+1].string_&&l[i+1].string_>0){int t=l[i+1].string_-1;int up=o_up(n,l[i],t);l[i].string_=t;l[i].finger=0;if(up>0){l[i].finger=1;}}}
+    marks_fingers(n,l,with_);
+    // Two strings sound together only side by side, and each with a finger of its own.
+    for(int i=0;i<l.len();i+=1){if(with_[i]){Bowed_ o=l[i];Bowed_ q=l[i+1];with_[i]=o.string_+1==q.string_&&(o.finger==0||o.finger!=q.finger)&&(o.finger==0||q.finger==0||m_abs(stands_at(n,o.finger,o_up(n,o,o.string_),o.string_)-stands_at(n,q.finger,o_up(n,q,q.string_),q.string_))<=PAIR_REACHES);}}
+    return new Air_{l:l,ends:p.ends,name:READ_,pairs:with_};}
+int o_up(Necked_ n,Bowed_ o,int s){return o.midi-n.opens[s];}
+// FINGERS. As a player marks a part before playing it: of all the ways to finger it, the one in which the hand has least to move, the little finger is spared, and no finger has to jump from one note to another.
+// A cellist's arm is free to go up the neck, so there the same search says which STRING each note lies on too: a high note and a lower one that take turns are played on two strings with the hand up between them,
+// as Bach's are at the end of his first prelude, and not by sending it up and down one string. An open string keeps the hand where it was.
+void marks_fingers(Necked_ n,List<Bowed_> l,List<bool> with_){int m=l.len();bool roams=n.whole>=4000;List<int> from=new List<int>(m*WAYS,-1);List<bool> open_=new List<bool>(m*WAYS,false);List<int> cost=new List<int>(WAYS,0);List<int> ups=new List<int>(WAYS,0);bool begun=false;
+    for(int i=0;i<m;i+=1){Bowed_ o=l[i];List<int> now=new List<int>(WAYS,FAR_TOO_MUCH);List<int> stood=new List<int>(WAYS,0);
+        // Open: whichever way the hand stood, it stands there still. If it was high on that very string its finger must come off and go back.
+        if(o.finger==0){for(int w=0;w<WAYS;w+=1){int more=0;if(ups[w]>HIGH_UP&&w/4==o.string_){more=COMES_OFF;}now[w]=cost[w]+more;stood[w]=ups[w];from[i*WAYS+w]=w;open_[i*WAYS+w]=true;}if(i>0&&with_[i-1]){for(int w=0;w<WAYS;w+=1){if(l[i-1].finger>0&&w/4!=o.string_-1){now[w]+=TORN;}}}if(!roams||!begun){cost=now;ups=stood;continue;}}
+        int times=1;if(o.long_<QUICK_OPEN){times=2;}
+        for(int s=0;s<4;s+=1){int up=o.midi-n.opens[s];if((!roams&&s!=o.string_)||up<1||(s<3&&up>HIGHEST)){continue;}
+            for(int f=1;f<5;f+=1){int at_=stands_at(n,f,up,s);int own=m_max(m_abs(at_)-easy_far(n),0)*beyond_(n);if(f==4){own+=SPARES_FOURTH;}int least=FAR_TOO_MUCH*2;int which=-1;
+                for(int w=0;w<WAYS;w+=1){int c=cost[w];if(c>=FAR_TOO_MUCH){continue;}if(begun){int g=w%4+1;int t=w/4;bool same_=ups[w]==up&&t==s;if(ups[w]==0){continue;}c+=m_abs(at_-stands_at(n,g,ups[w],t))*times+m_max(m_abs(s-t)-1,0)*SKIPS;if(f==g&&!same_){c+=JUMPS;}if(f!=g&&same_){c+=JUMPS*2;}}if(i>0&&with_[i-1]){if(l[i-1].finger==0){if(s!=l[i-1].string_+1){c+=TORN;}}else if(w/4!=s-1||w%4==f-1||m_abs(at_-stands_at(n,w%4+1,ups[w],w/4))>PAIR_REACHES){c+=TORN;}}if(c<least){least=c;which=w;}}
+                int way=s*4+f-1;if(which>=0&&least+own<now[way]){now[way]=least+own;stood[way]=up;from[i*WAYS+way]=which;open_[i*WAYS+way]=false;}}}
+        if(o.finger>0){begun=true;}cost=now;ups=stood;}
+    int best=0;for(int w=1;w<WAYS;w+=1){if(cost[w]<cost[best]){best=w;}}
+    for(int i=m-1;i>=0;i-=1){int k=i*WAYS+best;if(!open_[k]){l[i].string_=best/4;l[i].finger=best%4+1;}else{l[i].finger=0;}best=m_max(from[k],0);}}
+int beyond_(Necked_ n){if(n.whole<4000){return 3;}return 1;}
+const int PAIR_REACHES=300;const int TORN=3000;const int WAYS=16;const int FAR_TOO_MUCH=1<<40;const int HIGH_UP=7;const int HIGHEST=12;const int COMES_OFF=1300;const int SKIPS=300;          // four strings by four fingers; semitones above the open string; tenths of a millimetre again
+// The arm that holds a cello's neck hangs free and goes up and down it at no cost; a violin's holds the instrument up as well.
+int easy_far(Necked_ n){if(n.whole<4000){return EASY_FAR;}return EASY_FAR_LOW;}
+const int EASY_FAR_LOW=600;const int EASY_FAR=250;const int SPARES_FOURTH=50;const int JUMPS=220;          // tenths of a millimetre, and what a player would go that far to avoid
+const int HELD_OPEN=380;const int QUICK_OPEN=250;          // ms: from how long a note is not left on an open string, and from how long where it would break a slur's line
+// The player, after going over every note by itself until it is right, or `tries` times.
+export Violinist quartet_player(Bowed4_ w,Air_ air,Phrasing p,int tries){Ear_ e=new Ear_{by:tuned(w.n,air,1000,2),wide:new List<int>(),side:new List<int>(air.l.len(),0),lands:new List<int>(air.l.len(),0),when_:new List<int>(air.l.len(),0),lets:new List<int>(air.l.len(),0)};
+    for(int i=0;i<air.l.len();i+=1){e.wide.push(p.l[i].warm);}if(tries>0){by_heart(w.n,air,p,e,0,air.l.len()-1,tries);}Fiddler f=listening(rocked_(w.n,air,e),p);BowHand r=bow_hand(1000);r.leaning=w.n.thin();return new Violinist{left:f,right:r,strokes:bowing(air),said:bowed_for(w,air,p)};}
+// How much less loud each plays than whoever has the tune, thousandths of all the loudness, of which 100 is 3 decibels: a cello, whose low notes the ear hears least, hardly at all.
+export int under(int which){if(which==0){return 130;}if(which==1){return 110;}return 30;}
+int lilted(int tick,int bar_,int lilt){int beat=TICKS;int u=(tick-bar_)%beat;int half=beat/2;int more=beat*lilt/100;if(u<=half){return tick+more*u/half;}return tick+more*(beat-u)/half;}
+int leans_on(int u){if(u%TICKS!=0){return -70;}int k=u/TICKS;if(k==0){return 80;}if(k==2){return 45;}return -10;}
+// How far into a whole bar a tune begins that starts with an upbeat, for notes in that first short bar.
+int upbeat(Score s,int tick){if(s.bars.len()<3||tick>=s.bars[1].at_){return 0;}return m_max(s.bars[2].at_-2*s.bars[1].at_+s.bars[0].at_,0);}

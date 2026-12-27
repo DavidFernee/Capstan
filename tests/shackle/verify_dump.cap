@@ -6,49 +6,63 @@
 // with fields in hex (<uv> 2: UV required and only ES256 offered), and each credential as id:cosekey:signcount:be:userhandle
 // (hex, hex, decimal, 0 or 1, hex). The output is "ok ..." or "reject <step>".
 
-int hexv(int c) {
+Tainted int hexv(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     return -1;
 }
 
-Tainted unhex(Tainted s, int a, int b) {
+Tainted unhex(Tainted s, Tainted int a, Tainted int b) {
     List<Tainted> raw = new List<Tainted>();
-    for (int i = a; i + 1 < b; i += 2) { raw.push(taint_char(hexv(s.at(i)) * 16 + hexv(s.at(i + 1)))); }
+    for (Tainted int i = a; i + 1 < b; i += 2) { raw.push(taint_char(hexv(text_byte(s, i)) * 16 + hexv(text_byte(s, i + 1)))); }
     return join(raw, "");
 }
 
-int decimal(Tainted s, int a, int b) {
-    int v = 0;
-    for (int i = a; i < b; i += 1) { v = v * 10 + (s.at(i) - 48); }
+Tainted int decimal(Tainted s, Tainted int a, Tainted int b) {
+    Tainted int v = 0;
+    for (Tainted int i = a; i < b; i += 1) { v = v * 10 + (text_byte(s, i) - 48); }
     return v;
+}
+
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
 }
 
 string bl(Tainted t) {
     List<string> out = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { out.push(int_to_str(t.at(i))); }
+    for (int i = 0; i < t.len(); i += 1) { out.push(num(text_byte(t, i))); }
     return join(out, ".");
 }
 
+// A yes or no of input as a plain one: validated, since the check's own options are plain.
+bool flag(Tainted bool b) {
+    Tainted int v = 0;
+    if (b) { v = 1; }
+    if (let n = validate_int(int_to_str(v))) { return n == 1; }
+    return false;
+}
+
 // Splits s[a, b) at separator c.
-List<int> cuts(Tainted s, int a, int b, int c) {
-    List<int> out = new List<int>();
+List<Tainted int> cuts(Tainted s, Tainted int a, Tainted int b, int c) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(a);
-    for (int i = a; i < b; i += 1) {
-        if (s.at(i) == c) { out.push(i + 1); }
+    for (Tainted int i = a; i < b; i += 1) {
+        if (text_byte(s, i) == c) { out.push(i + 1); }
     }
     out.push(b + 1);
     return out;
 }
 
-StoredCredential credential(Tainted s, int a, int b) {
-    List<int> f = cuts(s, a, b, 58);
+StoredCredential credential(Tainted s, Tainted int a, Tainted int b) {
+    List<Tainted int> f = cuts(s, a, b, 58);
     if (f.len() != 6) { exit(2); }
     Tainted key_bytes = unhex(s, f[1], f[2] - 1);
     CborDoc kd = cbor_decode(key_bytes);
     CoseKey key = cose_bad("unparsed");
     if (cbor_ok(kd)) { key = cose_key_from(kd, 0); }
-    return new StoredCredential{id: unhex(s, f[0], f[1] - 1), key: key, sign_count: decimal(s, f[2], f[3] - 1), backup_eligible: s.at(f[3]) == 49, user_handle: unhex(s, f[4], f[5] - 1)};
+    return new StoredCredential{id: unhex(s, f[0], f[1] - 1), key: key, sign_count: decimal(s, f[2], f[3] - 1), backup_eligible: flag(text_byte(s, f[3]) == 49), user_handle: unhex(s, f[4], f[5] - 1)};
 }
 
 int main() {
@@ -69,22 +83,22 @@ int main() {
         } else {
             break;
         }
-        List<int> f = cuts(line, 0, line.len(), 32);
+        List<Tainted int> f = cuts(line, 0, line.len(), 32);
         if (f.len() < 5) { return 2; }
         // <uv> is 0 or 1; 2 means UV required with only ES256 offered.
-        bool uv = line.at(f[1]) != 48;
+        bool uv = flag(text_byte(line, f[1]) != 48);
         List<int> offered = algs;
-        if (line.at(f[1]) == 50) {
+        if (text_byte(line, f[1]) == 50) {
             offered = new List<int>();
             offered.push(COSE_ALG_ES256);
         }
         RpPolicy p = rp;
         int k = 0;
-        if (line.at(0) == 122) {
+        if (text_byte(line, 0) == 122) {
             p = rpz;
             k = 1;
         }
-        if (line.slice(k, k + 3) == "reg") {
+        if (text_part(line, k, k + 3) == "reg") {
             RegistrationOutcome r = verify_registration(p, unhex(line, f[2], f[3] - 1), uv, offered, unhex(line, f[3], f[4] - 1));
             if (r.ok) {
                 println("ok " + r.attestation + " cred=" + bl(r.credential_id) + " alg=" + int_to_str(r.key.alg) + " count=" + int_to_str(r.sign_count) + " flags=" + int_to_str(r.flags));
@@ -92,7 +106,7 @@ int main() {
                 println("reject " + r.step);
             }
         } else {
-            bool disc = line.at(f[2]) == 49;
+            bool disc = flag(text_byte(line, f[2]) == 49);
             List<StoredCredential> creds = new List<StoredCredential>();
             for (int i = 5; i + 1 < f.len(); i += 1) {
                 if (f[i + 1] - 1 > f[i]) { creds.push(credential(line, f[i], f[i + 1] - 1)); }

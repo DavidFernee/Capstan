@@ -11,18 +11,18 @@ export struct WaylandInterfaceSpec {
     int max_version;
 }
 export struct WaylandGlobal {
-    int name;
+    Tainted int name;
     int interface_id; // zero means valid but unsupported interface
-    int advertised_version;
+    Tainted int advertised_version;
     int state;
 }
 export struct WaylandGlobalTable { List<WaylandGlobal> slots; }
 export struct WaylandRegistryResult {
     int status;
-    int global_name;
+    Tainted int global_name;
     int interface_id;
-    int version;
-    int object_id;
+    Tainted int version;
+    Tainted int object_id;
 }
 
 WaylandGlobal wayland_empty_global() {
@@ -35,8 +35,8 @@ export WaylandGlobalTable wayland_global_table() {
     }
     return new WaylandGlobalTable{slots: slots};
 }
-WaylandRegistryResult wayland_registry_result(int status, int global_name, int interface_id,
-    int version, int object_id) {
+WaylandRegistryResult wayland_registry_result(int status, Tainted int global_name, int interface_id,
+    Tainted int version, Tainted int object_id) {
     return new WaylandRegistryResult{status: status, global_name: global_name,
         interface_id: interface_id, version: version, object_id: object_id};
 }
@@ -46,12 +46,21 @@ WaylandRegistryResult wayland_registry_error() {
 WaylandRegistryResult wayland_registry_incomplete() {
     return wayland_registry_result(0, 0, 0, 0, 0);
 }
-export int wayland_global_index(WaylandGlobalTable globals, int name) {
+// The table's slot holding name, or -1: for this file, which only selects its own slots with it.
+private int global_slot(WaylandGlobalTable globals, Tainted int name) {
     for (int i = 0; i < globals.slots.len(); i += 1) {
         if (globals.slots[i].state == 1 && globals.slots[i].name == name) { return i; }
     }
     return -1;
 }
+
+// The same for callers, who get it with its label: the names in the table come from the compositor,
+// so which slot one is in is input too.
+export Tainted int wayland_global_index(WaylandGlobalTable globals, Tainted int name) {
+    Tainted int slot = global_slot(globals, name);
+    return slot;
+}
+
 int wayland_interface_index(List<WaylandInterfaceSpec> interfaces, int interface_id) {
     for (int i = 0; i < interfaces.len(); i += 1) {
         if (interfaces[i].interface_id == interface_id) { return i; }
@@ -70,7 +79,7 @@ export bool wayland_interface_catalog_valid(List<WaylandInterfaceSpec> interface
     }
     return true;
 }
-bool wayland_wire_name_matches(Tainted bytes, WaylandPayloadSpan span, string expected) {
+Tainted bool wayland_wire_name_matches(Tainted bytes, WaylandPayloadSpan span, string expected) {
     if (span.status != 1 || span.length != expected.len() + 1) { return false; }
     for (int i = 0; i < expected.len(); i += 1) {
         if (bytes.at(span.data_offset + i) != expected.at(i)) { return false; }
@@ -95,9 +104,9 @@ export int wayland_global_free_slots(WaylandGlobalTable globals) {
     }
     return free;
 }
-export bool wayland_global_add(WaylandGlobalTable globals, int name, int interface_id, int version) {
+export bool wayland_global_add(WaylandGlobalTable globals, Tainted int name, int interface_id, Tainted int version) {
     if (name <= 0 || version <= 0 || interface_id < 0
-        || wayland_global_index(globals, name) >= 0 || wayland_global_free_slots(globals) == 0) {
+        || global_slot(globals, name) >= 0 || wayland_global_free_slots(globals) == 0) {
         return false;
     }
     WaylandGlobal value = new WaylandGlobal{name: name, interface_id: interface_id,
@@ -107,8 +116,8 @@ export bool wayland_global_add(WaylandGlobalTable globals, int name, int interfa
     }
     return false;
 }
-bool wayland_global_remove(WaylandGlobalTable globals, int name) {
-    int i = wayland_global_index(globals, name);
+bool wayland_global_remove(WaylandGlobalTable globals, Tainted int name) {
+    int i = global_slot(globals, name);
     if (i < 0) { return false; }
     globals.slots[i] = wayland_empty_global();
     return true;
@@ -129,7 +138,7 @@ export WaylandRegistryResult wayland_registry_global(Tainted bytes, WaylandFrame
         || registry.interface_id != registry_interface_id || frame.opcode != WAYLAND_REGISTRY_GLOBAL_OPCODE) {
         return wayland_registry_error();
     }
-    int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
+    Tainted int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
     WaylandPayloadWord name = wayland_payload_word(bytes, cursor, frame.end_offset);
     if (name.status != 1 || name.value == 0) { return wayland_registry_error(); }
     WaylandPayloadSpan interface_name = wayland_frame_string(bytes, frame, name.end_offset);
@@ -156,7 +165,7 @@ export WaylandRegistryResult wayland_registry_global_remove(Tainted bytes, Wayla
         || registry.interface_id != registry_interface_id || frame.opcode != WAYLAND_REGISTRY_REMOVE_OPCODE) {
         return wayland_registry_error();
     }
-    int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
+    Tainted int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
     WaylandPayloadWord name = wayland_payload_word(bytes, cursor, frame.end_offset);
     if (name.status != 1 || name.value == 0 || name.end_offset != frame.end_offset
         || !wayland_global_remove(globals, name.value)) { return wayland_registry_error(); }
@@ -178,7 +187,7 @@ export WaylandRegistryResult wayland_registry_bind(Tainted bytes, WaylandFrameHe
         || registry.interface_id != registry_interface_id || frame.opcode != WAYLAND_REGISTRY_GLOBAL_OPCODE) {
         return wayland_registry_error();
     }
-    int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
+    Tainted int cursor = frame.end_offset - frame.size + WAYLAND_HEADER_BYTES;
     WaylandPayloadWord name = wayland_payload_word(bytes, cursor, frame.end_offset);
     if (name.status != 1 || name.value == 0) { return wayland_registry_error(); }
     WaylandPayloadSpan interface_name = wayland_frame_string(bytes, frame, name.end_offset);
@@ -189,13 +198,13 @@ export WaylandRegistryResult wayland_registry_bind(Tainted bytes, WaylandFrameHe
     if (new_id.status != 1 || new_id.value == 0 || new_id.end_offset != frame.end_offset) {
         return wayland_registry_error();
     }
-    int global_index = wayland_global_index(globals, name.value);
+    int global_index = global_slot(globals, name.value);
     if (global_index < 0) { return wayland_registry_error(); }
     WaylandGlobal global = globals.slots[global_index];
     int interface_id = wayland_wire_name_interface(bytes, interface_name, interfaces);
     if (interface_id <= 0 || interface_id != global.interface_id) { return wayland_registry_error(); }
     int interface_index = wayland_interface_index(interfaces, interface_id);
-    List<int> pending_client_ids = new List<int>();
+    List<Tainted int> pending_client_ids = new List<Tainted int>();
     pending_client_ids.push(new_id.value);
     if (interface_index < 0 || requested_version.value > global.advertised_version
         || requested_version.value > interfaces[interface_index].max_version

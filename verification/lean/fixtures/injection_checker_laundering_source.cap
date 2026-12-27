@@ -69,6 +69,8 @@ bool derived(Flow f, Node e) {
         return path_marked(f, e) || selected;
     }
     if (e.k == N_METHOD && e.s == "get" && e.kids.len() > 1 && (derived(f, e.kids[1]) || aggregate_marked(f, e.kids[0]))) { return true; }
+    // A number an audited decoder unmarked (decision 10) is still input.
+    if (e.k == N_CALL && e.s == "unmark") { return true; }
     // Decimal digits of an untrusted byte, and text joined to them, are derived strings.
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && derived(f, e.kids[0])) { return true; }
     // join(List<Tainted>, separator) retains the list's input provenance.

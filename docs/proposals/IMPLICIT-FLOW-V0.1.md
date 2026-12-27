@@ -3,7 +3,7 @@
 **Status:** accepted by David, 13 December 2026 (12:43): option D, with decisions I1 to I9 as
 recommended except I7 (a cap on decision-table size), which is not adopted for now. Recorded as
 decision 9 in `docs/architecture/DECISIONS-2026-12-13.md` (#1094). The rules of section 6 are
-normative from that date; section 8 is the order of work, on `lane/language/implicit-flow-*`.
+normative from that date, as amended and as built (the two sections before section 7); section 8 is the order of work, on `lane/language/implicit-flow-*`.
 Written against `main` at `f7aa1473` on branch `lane/language/implicit-flow-design`. Coordination issue:
 [#1033](https://github.com/DavidFernee/Capstan/issues/1033).
 **Direction it answers:** David, 13 December 2026, on the implicit flow that decision S6 accepts:
@@ -449,6 +449,172 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
     explicit `--compiler-exemption` option. The option is refused with `--release`, and refused
     by the production compiler and the native drivers. If the LSP ships, its own whole program
     is pinned as a second production set.
+
+## As built, 25 December 2026
+
+What the compiler does, where it differs from or completes sections 6 and 8. Everything here is
+**recorded for David's review** in the pull request that carries it; decisions he made earlier are
+named. Where this section and section 6 differ, this section describes the code.
+
+**The rules in the types.**
+
+- A number, truth value or byte that comes from input has a labelled type (`Tainted int`,
+  `Tainted bool`, `ByteInt`), and arithmetic and comparison keep the label. A plain value converts to
+  a labelled one, never back. A `ByteInt` is always labelled: comparing one gives `Tainted bool`. A
+  `Tainted int` converts to a `ByteInt`; a `ByteInt` converts to neither kind of `int`.
+- A validator is how a labelled value becomes a plain one: `validate_int(int_to_str(n))` for a number.
+- The size of a `List` or `Map` made of labelled values, and of `Bytes`, is labelled. A collection is
+  not created with a labelled size. A write at a labelled position needs a collection of labelled
+  values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
+- What a validator or an escaper returns is plain text, and a number read out of it (`at()`, `len()`) is
+  a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`, also when that
+  value is the digits of a labelled number. So is the length of a list of structs that hold input, and that of `keys()` of a map. The
+  origin mark below follows all of these; the types do not.
+- An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
+  `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
+  output, see below.)
+- `at()` and `slice()` on `Tainted` need a pinned decoder (R1). Other programs use `text_byte()` and
+  `text_part()` of `lib/std/text.cap`, which give a `Tainted int` and `Tainted`.
+
+**Regions and repetition (R3 to R6, decision 15).** `check_choices()` in `compiler/checker.cap`
+replaces `check_laundering()`. Where control repeats (in a loop, in a function called from one, in a
+recursive function, in a function that two places call), a literal that the sink's encoder would have changed is not written, returned,
+stored or joined into a text type under a choice that input made. "Input made the choice" is the
+origin mark of decision 15: it is on every value of an input type and on everything computed from one,
+through validators, escapers, fields, collections and results, and on what is written under such a
+choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
+collection. It is built to refuse more than it must rather than less, and an independent review on
+25 December found eight ways it did not, a second five more, and a third five, a fourth two, and a fifth none in the compiler's rule ("What the reviews found", below). It is not a second type: a marked
+`string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
+one" holds in the analysis and not in the types.
+
+**What is not refused.** R4 above forbids every literal and every unlabelled number written under a
+labelled choice. The code is narrower, on purpose: only a literal that the encoder would change, because
+one it leaves alone reads the same whoever chose it (letters, digits, `_` and spaces, for
+`stdout_write()` too, which has no encoder; for a log line also punctuation and every letter of every
+script that `escape_log()` keeps, which `tests/implicit_flow/letters.py` compares over all of Unicode); and numbers are followed by the origin mark, not refused.
+Input may also choose, again and again, which **whole outputs** are made: lines of `println()`, files,
+commands, the exit status, complete `Html` elements. A program that prints a line for some inputs and
+none for others does this, and nothing in it can be told apart from a program that means to.
+
+**The bound.** Outside repetition input chooses once at each place in the program's text. For a branch that
+is one of the literals written there. For a number, such as the input's length or how far a loop got, it is
+one of the texts that the program computes from that number alone: a program may lay out the bits of a
+line count as line breaks and letters, and print the result once. David accepted this on 26 December 2026. What it can say grows
+with the logarithm of the input's length for each such place (20 symbols take a million lines), not byte
+for byte, as the rule's "one choice" (R5) allows; it is a property of the rule, not a gap in the code.
+
+**What the reviews found.** The first review: eight ways past the first form of `check_choices()`, each now a test: an arm
+that may `continue` counted as one that ends the loop; writing through a reference that input chose;
+taking out an element that input chose; the values bound by a `match`; a chain of functions that each
+call the next twice; fixed text handed on by a generic container of an audited file; and a file or
+directory used as a note to self. (`tests/reject/choice_arm_continue.cap`, `choice_which_*.cap`,
+`choice_removed_*.cap`, `choice_payload_*.cap`, `choice_call_tree.cap`, `choice_file_note.cap`,
+`tests/implicit_flow/library.py`.) The eighth, files with numbered names whose content input chose, is
+the case of whole outputs above.
+
+The second review found five more. In each the literal is one the encoder leaves alone or stands where
+nothing repeats, and the text is still built:
+
+1. **A literal replaced by another.** `string c = "<"; if (bit) { c = "a"; } out = out + c;` writes only
+   `"a"` under the choice. The mark is now on the value as well: a variable, field, element or result
+   that input may or may not have written, in repeated code, holds *picked* fixed text, and picked fixed text that the
+   encoder would change is not joined, stored or returned as text in repeated code, nor written by
+   `print()`, `println()` or `stdout_write()` there. Adding to a text (`x = x + e`) is not a replacement.
+   (`choice_overwritten_text.cap`, `choice_overwritten_print.cap`)
+2. **A recursion that carries the text** in a constant or text parameter and adds a literal at each call.
+   Fixed text added there under a choice is refused, also when two functions call each other in turn.
+   (`choice_recursion_constant.cap`, `choice_recursion_text.cap`, `choice_recursion_in_turn.cap`)
+3. **A policy's verdict.** `authorize` follows the body of the policy, as a call follows a function's.
+   (`choice_policy_verdict.cap`)
+4. **A handle opened or closed as a note to self.** Whether a host handle is still open is a value that
+   can be marked. (`choice_closed_clock.cap`)
+5. **A counter read in the arm that ends the loop.** It is input's there, not only after the loop.
+   (`choice_last_counter.cap`)
+
+The review also found a program that took the analysis exponential time; it is now linear in the nesting.
+
+The third review found five more. Four are about how often something runs:
+
+1. **What a loop did before its `break`.** Where a repetition holds a loop that input ends, input says on
+   each run how many passes there are. So all that such a loop does is chosen, whatever stands before the
+   `break`, `return` or condition that ends it, and what it leaves in a variable is picked. A `break` that
+   the program's own test reaches only if input lets it counts as input's.
+   (`choice_loop_before_break.cap`, `choice_loop_left_text.cap`, `choice_loop_skipped_end.cap`)
+2. **A constant written in a loop.** That it was written says how far the loop got, in a field, an element
+   or a payload, as in a variable. (`choice_loop_constant_field.cap`, `choice_loop_constant_element.cap`)
+3. **A `return` in a loop that input may not enter** skips the rest of the function.
+   (`choice_loop_return.cap`)
+4. **Instances of a generic function** are counted together: a tree of them repeats as a tree of calls
+   does. (`choice_generic_tree.cap`)
+5. **Clocks.** What a clock answers counts as input: input can decide how long the program takes, and when
+   a line arrives. (`choice_clock.cap`)
+
+The fourth review found two more. **A literal inside a larger expression** of type `string`, such as
+`$"{SEP}"` or `"\n" + int_to_str(n)`, lost its mark where it was picked, pushed, put in a payload or added
+with `+=`; every string now keeps the marks of its fixed parts (`choice_literal_part.cap`,
+`choice_literal_payload.cap`, `choice_literal_pushed.cap`). **A copy of a counter** was not late in the arm
+that ends the loop (`choice_copied_counter.cap`). In CCAM, a slice of a literal lost the literal's mark.
+Two `Bytes` compared with `==` gave a plain `bool`, now labelled (`bytes_equal_labelled.cap`).
+
+The fifth review found no way past the rule. It found that `join()` of a list did not say how far the loop
+that filled it got (closed), and the statements of this section that it corrected.
+
+CCAM's validator already worked from the control-flow graph and refused 1 and 3 of the third review; it had the fault in 2.
+**What this costs.** A loop that input ends, inside another, writes no separator of its own that the
+encoder would change, and neither does a loop after a `continue` that input decides (skipping blank lines,
+then writing records to standard output with their line breaks): write the record with `println()` or
+`csv_row()`, or read the lines first. A program that picks between two fixed separators or brackets by looking at input,
+and joins the one picked in a loop, is refused. It writes the join in each arm with text of its own type,
+or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` and
+`scans.cap` hold ordinary ways of putting pieces together that must stay accepted.
+
+**A rebuilt plain `string` gains nothing (S6; accepted by David, 26 December 2026).** `if (part == "<") { s = s + "<"; }` is accepted, because
+no builtin that reaches outside takes a computed `string` as anything but data to encode.
+`print`, `println` and `dir_write_log` encode it; every other one refuses it, `stdout_write` included,
+which takes fixed text, a text type, `FileBytes`, or JSON assembled with `escape_json()`.
+`tcp_send`, `udp_send` and `display_send` take `Bytes`, never text.
+`tests/implicit_flow/sinks.py` lists every builtin and fails when a new one is not classified.
+
+**No exemption by name or path.** The two transitional lists, of unmigrated files and of Seachest's
+files, are deleted with the functions that held them. The compiler's own whole pinned program
+(decision 16) is the only code that drops a label by value flow. The `unmark` ceiling is 0.
+One thing remains by a file's exact text, as for a decoder: a compiler module, unchanged to the byte, may
+read the bytes of untrusted text and quote them in the way it is written to, in whatever program holds it
+(the language server and the native driver are such programs). `source_excerpt()` in `compiler/ast.cap`
+quotes a source line with its backslashes single; a program that prints its result prints that.
+`tests/implicit_flow/exemptions.py` keeps all three so.
+
+**Decoders (I6).** A pinned decoder is allowed `at()` and `slice()` on untrusted text and nothing else.
+The pinned set now includes the parsers of Shackle, Shroud and `lib/net/`, and four tools (the
+formatter, the language server, the native-image checker and the inventory). A decoder's exports give
+what they read with its label; `tests/implicit_flow/decoders.py` lists the exceptions, four in all, with
+the reason for each.
+
+**Seachest (decision 1 of 14 December, taken further; accepted by David, 26 December 2026).** Every byte list in Seachest is
+`List<Tainted int>`, in its internals as in its services, so it needs no exemption. A decision loses its
+label in one function, `sc_yes()`, which gives a verification's declared yes or no.
+**This departs from the decision's wording in one respect:** it said that key imports and the plaintexts
+and associated data of a seal stay program-owned, that is, plain lists. They take labelled lists here. A
+plain-only import would accept a key only from the program's own text, a hard-coded key (CWE-321), and
+refuse one read from a file.
+
+**`trust()` is gone (S0).** No declaration makes input trusted. The name stays reserved, and using it is an
+error in every build that says what to do instead.
+
+**What a loop leaves behind.** A field, an element, a payload or a list's length that changes in a loop
+input counts is, once the loop is over, a number that input chose, as a variable's is; so is one that a
+function called from such a loop changes. The mark is kept with the field or the contents, which every
+alias shares (`tests/reject/choice_count_*.cap`).
+
+**CCAM (I8).** The validator has integer and boolean labels, the origin mark and the rule on choices
+(`verification/ccam_m_labels.cap`, `verification/ccam_m_choices.cap`;
+[CCAM-V02-VALIDATOR.md](../architecture/CCAM-V02-VALIDATOR.md) section 3c). It works on the control-flow
+graph and shares no code with the checker. It does not check R1, which is a rule on modules, and it keeps
+one mark for each field of a record type, so it may refuse a program that the checker accepts.
+
+**Still open after this.** What section 6.4 lists, and the native runtime's own numbers. The HOL statement
+of step 6 is separate work.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 

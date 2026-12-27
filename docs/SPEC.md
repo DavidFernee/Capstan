@@ -36,15 +36,16 @@ The stable core of the language (the part that will not change before 1.0) is sp
 | `bool` | `true` / `false` |
 | `string` | immutable, trusted byte string |
 | `Tainted` | immutable byte string from an untrusted source |
+| `Tainted int`, `Tainted bool` | a labelled scalar: an integer or Boolean computed from input ([IMPLICIT-FLOW-V0.1.md](proposals/IMPLICIT-FLOW-V0.1.md) R2, decision 9 of 13 December 2026). An `int` or `bool` converts to its labelled form; a labelled one never converts back (to a variable, field, parameter, return or element declared `int` or `bool`), and `List<Tainted int>` and `List<int>` do not convert either way. An operator with a labelled operand gives a labelled result; a comparison involving `Tainted` text is a `Tainted bool`, except a *decision*: a whole `Tainted` value compared with `==` or `!=` against fixed text (a literal, a `const`, a constant parameter, or a join of these), which is a `bool` (a piece that `text_part()` returns is a whole value too, and the rule on "Text that input chooses" below still follows the answer). Where the language wants any integer or Boolean (an operand, a condition, an index, a builtin's size or bound), a labelled one is accepted and the label stays on the result. Turning a labelled number into text, by `int_to_str`, interpolation or any other conversion, gives `Tainted` text (decision 11 of 13 December 2026, amending I4: the digits as a trusted `string`, compared with fixed text, were an unlabelled decision about the number); `print` and `println` still write a labelled number's digits as they stand, since they encode what they print and allow no comparison. `char_str` of one is `Tainted`. A slice of `Tainted` text compared with fixed text is a `Tainted bool`, not a decision: a slice is part of the value. **Generic code.** When a type argument of a generic function or of a method of a generic struct holds input at any depth (`Tainted`, a labelled scalar, `ByteInt`, `Bytes`, or a struct, enum, list or optional holding one), an `int`, `bool` or optional of one that the declaration returns is returned as the labelled form, because the body may have computed it from the elements: `has()` of a `Set<Tainted>` is a `Tainted bool`, `has()` of a `Set<int>` a `bool`. An `impl` method may return the labelled form of the `int` or `bool` its interface declares (`less` on `Tainted` returns a `Tainted bool`). A validator is what turns a labelled value into a plain one: `validate_int(int_to_str(n))` for a number. A plain value it gives still counts as chosen by input where text is repeated ("Text that input chooses" below) |
 | `Secret` | a credential; cannot be printed, concatenated, compared with `==` or read |
 | `Html` | text escaped for HTML (from `escape_html()`); a **text type** (see "Text types" below). Its fixed text is markup, which must be written where it is used, as a literal: a named constant or any other `string` is refused (CWE-116, CWE-79). Every `Html` value, a lone literal included, is complete markup (it ends in element text). Typed fragments (`Html<Flow>` and the rest) are built only by `html"..."` literals. Written to a file only by `dir_write_html()` |
 | `LogText` | text escaped for logs and terminals (from `escape_log()`); a **text type** (see "Text types" below), and the one the compiler encodes for: a `string` that meets `LogText` (joined to it, returned, initialised, assigned, stored in a field, a list element, a map value or an enum value, wrapped in an optional, or passed where it is required, a closure's parameter and a type argument included) is converted by `escape_log()`, which the compiler applies to its computed parts; fixed text joins as written. Printable ASCII and valid UTF-8 text are kept; control bytes, invalid UTF-8, C1 controls, bidirectional controls, line and paragraph separators and the byte-order mark become `\xNN`. Every backslash is doubled, so the output has two escapes only (`\\` and `\xNN`): one encoded string reads back exactly, and encoded pieces joined together read back to the joined input, because no escape can form across a join of encoded pieces. Fixed text is the program's own and is not encoded, so a backslash the program writes itself is taken as written: a literal that ends in a backslash, followed by computed text, can read as an escape (`"C:\\temp\\" + name` with a name beginning `x1b` prints `C:\temp\x1b…`). No control byte is ever written; a program that needs its log to read back exactly ends its literals without a backslash or encodes the whole line with `escape_log()`. `+=` follows the same rule as `+`, and `escape_log()` of `LogText` is that text unchanged (encoding is applied once). Accepted by terminal output and `write_log_file()` |
 | `CsvText` | CSV field/row text from `escape_csv()`; a **text type** (see "Text types" below): it joins only with `CsvText` and fixed text, and a computed `string` must pass through `escape_csv()` wherever it meets the type (CWE-116); formula-leading values are neutralised and the value is written to a file only by `dir_write_csv()` |
 | `CSource` | C source text ([CSOURCE-V0.1.md](proposals/CSOURCE-V0.1.md), [CSOURCE-V0.2.md](proposals/CSOURCE-V0.2.md)); a **text type** (see "Text types" below) built only from fixed text, joins, and the three C token constructors `c_ident()`, `c_digits()` and `c_string()`. A computed `string` is refused wherever it meets the type (CWE-116), and so is a number: `int_to_str()` and an interpolated `int` are not fixed text here, because a negative number after `-` would join into `--`. **The promise:** data (anything that is not fixed text) is exactly one whole identifier, integer or string-literal token in the C a compiler reads, in every dialect of C (C11, C17, C23, GNU C; C++ is not in the promise, because the emitter produces only C): never code, never part of another token, never on a directive's line, never an argument of a macro that quotes, joins or re-reads it, never an argument of `asm`, an attribute or a pragma. **The rule is positive** (the full statement, the token set and every diagnostic are in "Fixed text of C source" below): (1) every piece of fixed text (a literal, or a `const` whose value is one) is a sequence of whole tokens of a listed set, read by one lexer from its first byte to its last, and whatever the lexer does not recognise is refused; (2) where two pieces of fixed text meet, the joined text must read as exactly the tokens the two pieces show apart; (3) where fixed text meets a constructor result, the token on the fixed side is a punctuator or a blank, and where it meets a value the compiler cannot read (a variable, a parameter, a field, an element, a function or closure result, a value of a type argument) it is a blank or a closed punctuator `( ) { } ] ; , ~` (also `[` at the start of the fixed text); two values the compiler cannot read never meet, unless the left one is a `CChunk`. A constant parameter is not fixed text here, and an `int` enters only through `c_digits()`. All CWE-116. **Every name is listed** (David, 10 December 2026): an identifier of fixed text is a word of the C vocabulary (`c_vocab_rows()` in `compiler/checker.cap`: the keywords, types, functions and macros the emitter writes, each with its reason; not `system`, `popen`, the `exec` or `printf` families, `puts`, or any reserved `__x` or `_X` name but `__auto_type`), a name that begins with `cv_`, or a `CAPSTAN_` macro of the program's own; and every `c_ident()` prefix begins with `cv_`, a namespace no C implementation, header or the runtime defines. So no name of the text is a macro the checker has not read, on any host. **What it does not promise:** that the C is the intended C (a listed runtime function may still be called with the wrong values); the expansion of the vocabulary's macros on a host where `tools/gen_c_macros.py --check` has not run (it checks them live in every configuration of the compilers it finds and says NOT CHECKED where it cannot); what generated C does with data that is one token (review rv17: an index, a length, a path; see CSOURCE-V0.2.md section 10, a question for David); macros given on the C compiler's command line; the constructors themselves; stage 0, which checks no sink rule. **Only the compiler writes C** (option A, David, 10 December 2026; see "The compiler's privileged modules" below): `CSource` and `CChunk` in any type or expression, the constructors `c_ident()`, `c_digits()` and `c_string()`, and the writers `dir_write_c()` and `arg_write_c()` are usable only in a module whose text the compiler pins; elsewhere they are refused (CWE-94), wherever the file is |
 | `CChunk` | `CSource` that is empty or ends with a blank (a space, a tab, a line break, a comment) or a closed punctuator `( ) { } ] ; , ~`, which no token continues ([CSOURCE-V0.2.md](proposals/CSOURCE-V0.2.md)), so that anything may follow it: `"cap_add("`, `"x = 1; "`, a line with its line break. A value has the type only where the expression shows the separator: it ends with fixed text whose last token is one of those or is followed by a blank, or with a `CChunk` (a chunk does not end with an operator such as `=`, `*`, `%` or a sign: the next piece could begin with the rest of a longer one); so a constructor result, a `CSource` variable and fixed text ending in a letter are refused where a `CChunk` is wanted (an initialiser, an assignment, an argument, a `return`, a field, an element, a type argument; CWE-116), and `k += x` must leave `k` a `CChunk`. It says nothing about how it begins: a token or a `CSource` before it still needs a separator. A `CChunk` is a `CSource` wherever one is wanted; a `CSource` is never a `CChunk`, and `List<CChunk>`, `CChunk?` and function types that name it are not the `CSource` ones. `join()` of a `List<CChunk>` takes a fixed separator that is empty or ends with a separator byte, and gives a `CChunk` |
-| `Bytes` | an immutable sequence of bytes 0..255, stored one byte each, that is **not text** (decision S2 of the sink types, section 3.1 of `docs/proposals/SINK-TYPES-S2-FILE-CONTENTS.md`). It is made by `bytes()`, `bytes_of_text()`, `bytes_of_list()` and `ByteBuffer.freeze()`, and has `len()` → `ByteInt`, `at(i)` → `ByteInt`, `slice(a, b)` → `Bytes`, and `==` and `!=` with another `Bytes`. **Bytes never become trusted text.** Nothing converts it to `string` or a text type, and the numbers read out of it are `ByteInt`, which never become `int` (see `ByteInt`); the one way to text is the decoder `text_of_bytes()`, whose result is `Tainted?`: it is not printed, interpolated, joined with `+`, compared with text, or passed to an escaper or validator (CWE-704), and it has no `[]`. **It is data, not a sink type:** no write and no other sink accepts it (`write_file`, `dir_write`, `dir_create`, `stdout_write`, `run`, `sql_query`); bytes are to reach a file only inside a declared format, which is the next stage of S2 and does not exist yet. So anyone may build `Bytes`, from any text or any numbers, as anyone may build a `string` |
+| `Bytes` | an immutable sequence of bytes 0..255, stored one byte each, that is **not text** (decision S2 of the sink types, section 3.1 of `docs/proposals/SINK-TYPES-S2-FILE-CONTENTS.md`). It is made by `bytes()`, `bytes_of_text()`, `bytes_of_list()` (of a `List<int>`, `List<ByteInt>` or `List<Tainted int>`) and `ByteBuffer.freeze()`, and has `len()` → `ByteInt`, `at(i)` → `ByteInt`, `slice(a, b)` → `Bytes`, and `==` and `!=` with another `Bytes`. **Bytes never become trusted text.** Nothing converts it to `string` or a text type, and the numbers read out of it are `ByteInt`, which never become `int` (see `ByteInt`); the one way to text is the decoder `text_of_bytes()`, whose result is `Tainted?`: it is not printed, interpolated, joined with `+`, compared with text, or passed to an escaper or validator (CWE-704), and it has no `[]`. **It is data, not a sink type:** no file, stream, command or query accepts it (`dir_write`, `dir_create`, `stdout_write`, `run`, `sql_query`); bytes reach a file only inside a declared format, as `FileBytes`. The transports take `Bytes` and nothing else (`tcp_send`, `udp_send`, `display_send`): the message is the protocol encoder's, and the peer is already chosen. So anyone may build `Bytes`, from any text or any numbers, as anyone may build a `string` |
 | `ByteBuffer` | the growable sequence of bytes that becomes `Bytes`: made by `byte_buffer(capacity)`, with `len()` and `at(i)` (both `ByteInt`), `set(i, v)`, `push(v)`, `append(bytes)` and `freeze()`. It is not text either, is not compared, and no sink accepts it |
-| `ByteInt` | a number computed from the content of `Bytes` or a `ByteBuffer` (review rv7). It is the same 64-bit integer as `int`, with the same operators, and a different type. **Constraints.** (1) The result of `at()` and `len()` on `Bytes` and `ByteBuffer` has type `ByteInt`. (2) A unary `-` or `~`, a binary arithmetic or bitwise operator and a `wrapping_…()` builtin with a `ByteInt` operand give `ByteInt`; a comparison gives `bool`. (3) An `int` is accepted wherever a `ByteInt` is wanted (a `ByteInt` variable, field, element, argument or `ByteInt?`). **No expression of type `ByteInt` is accepted where an `int` is wanted**, and no type that holds one converts: `List<ByteInt>`, `Map<ByteInt>`, `ByteInt?`, `Box<ByteInt>` and `fn() -> ByteInt` are not `List<int>`, `Map<int>`, `int?`, `Box<int>` and `fn() -> int`, in either direction; `x += b` needs `x` to be a `ByteInt`; one type parameter is not bound to `int` and `ByteInt` at once. A `ByteInt` is not the result type of `main` (CWE-20): the exit status leaves the program, as `exit()` of one would. (4) A `ByteInt` is a position or a bound only in `at()`, `set()` and `slice()` of `Bytes` and `ByteBuffer`, and as the index of a `List<int>` or `List<ByteInt>` that is read, where the element read is a `ByteInt`; assigning to an element chosen by a `ByteInt` is refused, and so is a `ByteInt` as any other index, as a position in a string or in a list method, as a capacity, an exit code, `c_digits()` input or an argument of `run()`. (5) Text made from a `ByteInt` is never a `string`: `char_str(b)` and `taint_char(b)` give `Tainted`; `int_to_str(b)` and an interpolated `ByteInt` give `LogText`, digits for display that no validator reads back; an `Html` hole takes a `ByteInt` as it takes an `int`. **Semantics.** A `ByteInt` is evaluated exactly as the `int` it is, with the same safety stops; the type exists only at compile time. **Diagnostics.** A `ByteInt` where an `int` is wanted is `error[CWE-20]: type mismatch in …: expected int, found ByteInt`, with the rule and the decoder named; an assignment through a `ByteInt` index is `error[CWE-20]: cannot assign to an element chosen by a ByteInt`. **What this gives:** no operation takes a value out of `Bytes` and yields an `int` or a `string`, so text is not rebuilt from bytes with `char_str()`, and trusted text is not chosen by a byte (an index, a slice, a map key, a length), through locals, fields, collections, optionals, enum values, closures, generics, parameters or results, because the rule is the type of each expression and not an analysis of where values go. **What it does not give:** a program that branches on a byte chooses its own text (`if (b.at(i) == 47) { s = s + "/"; }`, or a loop that counts up to a `ByteInt`); that is the program's logic, as for every other type, and the reason sinks take their own types and not `string` (SINK-TYPES-V0.1, section 1) |
+| `ByteInt` | a number computed from the content of `Bytes` or a `ByteBuffer` (review rv7). It is the same 64-bit integer as `int`, with the same operators, and a different type. **Constraints.** (1) The result of `at()` and `len()` on `Bytes` and `ByteBuffer` has type `ByteInt`. (2) A unary `-` or `~`, a binary arithmetic or bitwise operator and a `wrapping_…()` builtin with a `ByteInt` operand give `ByteInt`, a `Tainted int` as the other operand included; a comparison gives `Tainted bool`, because a `ByteInt` always counts as a labelled number (IMPLICIT-FLOW-V0.1 R2). (3) An `int` or a `Tainted int` is accepted wherever a `ByteInt` is wanted (a `ByteInt` variable, field, element, argument or `ByteInt?`). **No expression of type `ByteInt` is accepted where an `int` or a `Tainted int` is wanted**, and no type that holds one converts: `List<ByteInt>`, `Map<ByteInt>`, `ByteInt?`, `Box<ByteInt>` and `fn() -> ByteInt` are not `List<int>`, `Map<int>`, `int?`, `Box<int>` and `fn() -> int`, in either direction; `x += b` needs `x` to be a `ByteInt`; one type parameter is not bound to `int` and `ByteInt` at once. A `ByteInt` is not the result type of `main` (CWE-20): the exit status leaves the program, as `exit()` of one would. (4) A `ByteInt` is a position or a bound only in `at()`, `set()` and `slice()` of `Bytes` and `ByteBuffer`, and as the index of a `List<int>` or `List<ByteInt>` that is read, where the element read is a `ByteInt`; assigning to an element chosen by a `ByteInt` is refused, and so is a `ByteInt` as any other index, as a position in a string or in a list method, as a capacity, an exit code, `c_digits()` input or an argument of `run()`. (5) Text made from a `ByteInt` is never a `string`: `char_str(b)` and `taint_char(b)` give `Tainted`; `int_to_str(b)` and an interpolated `ByteInt` give `LogText`, digits for display that no validator reads back; an `Html` hole takes a `ByteInt` as it takes an `int`. **Semantics.** A `ByteInt` is evaluated exactly as the `int` it is, with the same safety stops; the type exists only at compile time. **Diagnostics.** A `ByteInt` where an `int` is wanted is `error[CWE-20]: type mismatch in …: expected int, found ByteInt`, with the rule and the decoder named; an assignment through a `ByteInt` index is `error[CWE-20]: cannot assign to an element chosen by a ByteInt`. **What this gives:** no operation takes a value out of `Bytes` and yields an `int` or a `string`, so text is not rebuilt from bytes with `char_str()`, and trusted text is not chosen by a byte (an index, a slice, a map key, a length), through locals, fields, collections, optionals, enum values, closures, generics, parameters or results, because the rule is the type of each expression and not an analysis of where values go. **What it does not give:** a program that branches on a byte chooses its own text (`if (b.at(i) == 47) { s = s + "/"; }`, or a loop that counts up to a `ByteInt`); that is the program's logic, as for every other type, and the reason sinks take their own types and not `string` (SINK-TYPES-V0.1, section 1) |
 | `Arg` | one argument of `run()` (decision S3 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)); a **text type** (see "Text types" below) with three sources and no constructor from `string`: fixed text; a number; and `validate_ident()` output taken where it is made, `Arg? a = validate_ident(t);` (once the result is held as a `string` it is computed text). `int_to_str(n)` or an interpolated `int` joins an `Arg` only after non-empty literal text in the same expression (`"--lines=" + int_to_str(n)`; a named constant counts when it is declared non-empty, a constant parameter and another `Arg` do not), and otherwise is refused (CWE-88). It joins only with `Arg` and fixed text; computed text, `Tainted` and other text types are refused (CWE-88, CWE-116). It has no methods, is not compared, and never converts to `string`; `escape_log()` prints one. **An `Arg` value whose text the call does not show is refused by `run()`** in every position, an option's value included (decision S3a; see `run()`): in this version an `Arg` reaches a program only as fixed text, a `const Arg` included. `validate_ident()` output held as `Arg` is kept for when programs declare their interfaces. No other validator gives an `Arg`: `validate_path()` output is refused like any other `string`, and a file name taken from input cannot be an argument in this version |
 | `JsonText`, `FileBytes` | the file formats of decision S2 ([SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)) that are neither escaped text nor C source: a JSON document (written by `dir_write_json`) and binary data (written only by the writer of its maker's format: `dir_write_png`, `dir_write_bin`, `dir_write_asm`, `dir_write_cap`, `dir_write_exec`, or `arg_write` for the file the operator named). `FileBytes` is not `Bytes`: `Bytes` is data that no sink accepts, and nothing converts one to the other. Each is made only by its privileged encoder, `json_text(s)` or `file_bytes(s)`, which only a module of the compiler's privileged set may call (option A, see "The compiler's privileged modules" below; CWE-434 elsewhere). None takes `Tainted` (CWE-20): bytes of input are not written. `JsonText` joins with fixed text, numbers and `JsonText`, as `CsvText` does; `FileBytes` has no operations. At run time each is a string |
 | `RelPath`, `PathName` | a name beneath a `Directory` ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md)). A `PathName` is one name; a `RelPath` is one or more names joined by `/`, which goes down and never up. A `PathName` converts to a `RelPath`, not the reverse. **No string names a place:** a path is made only by `validate_path()`, `validate_name()`, `arg_name()`, `path_join()`, or fixed text (a literal, a `const string`, a join of those) that the compiler's own run of the validator accepts, whole, where a path is required. `"../x"`, `"/etc/passwd"`, `"a//b"`, `"out/"`, `"NUL"`, `"x.txt:s"` and `"a\0b"` are refused at the literal (CWE-22; CWE-158 for the NUL, CWE-67 for a device); any other `string`, and `Tainted`, is not a path (CWE-22). `+` and `+=` are refused on paths (CWE-22); `==` and `!=` compare two paths byte for byte. `path_name(p)` is a `RelPath`'s last name, a `PathName`, and `path_parent(p)` the names before it, a `RelPath`, or none for a path of one name. A path may be printed and interpolated (the result is a `string`, never a path again); it is not passed to `run()` (CWE-88: what a path means to another program, which may run it or write it, is that program's interface, and `run()` declares none, decision S3a). **A name** is 1 to 255 bytes of valid UTF-8 in Normalization Form C (refused, never normalised, so the name the program holds is the name on disk), with no code point of general category Cc, Cf, Cs, Co, Cn, Zl or Zp and no space separator but U+0020; it holds none of `/ \ : * ? " < > \|`, does not begin with `-` or a space, does not end with a space or `.`, is not `.` or `..` and does not begin with `..` or `._`, and is not a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0`–`9`, `LPT0`–`9`, and `COM` or `LPT` with a superscript 1, 2 or 3, with or without an extension or spaces before it, in any case). It holds no character that a Windows best-fit ("A" API) conversion turns into a byte a name may not hold: a control, `"`, `*`, `/`, `:`, `<`, `>`, `?`, `\`, `|` or `.` (decision D9, the WorstFit attack: U+FF0F, U+00A5, U+263A and 60 more, from Microsoft's published best-fit tables, `tools/unicode/bestfit.py`); and under each code page its best-fit image does not begin with `-`, is not a device name (`ＮＵＬ`) and is not an 8.3 alias `NAME~N` (`PROGRA～1`). The Unicode data is UCD 15.1.0, the same tables in every implementation (`tools/unicode/gen_names.py`). Since Cf is refused, a name that needs ZERO WIDTH JOINER or NON-JOINER (U+200D, U+200C: some Persian and Indic spellings, emoji sequences) cannot be opened by name; `dir_list` still shows it. Confusable characters are outside what a path promises. At run time a path is a string |
@@ -156,6 +157,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
   no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
   every program, its own sources included.
+- `data enum Json { Null, Num(int n), Arr(List<Json> items) }` (also after `public` and `opaque`)
+  declares an enum whose values are data, not outcomes: they are not results under the
+  ignored-results rule (CWE-252, "Ignored results" under "Statements"), so a parser may drop a
+  half-built tree on an error path and a caller may ignore a field. A `data enum` is still an
+  obligation type if a field of one of its variants is or contains one (`data enum Reply {
+  Done(Result<int, string> r) }`), as a struct is by its fields. A field of a plain enum counts too, so an enum
+  a data enum holds is marked `data` as well if it is data (`data enum Kind { A, B }` for
+  `data enum Tok { K(Kind k) }`). `data` is a word only directly
+  before `enum`, and stays free as a name (David's decision of 23 December 2026: data enums are
+  marked, so that an unmarked enum keeps the strict rule).
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`
@@ -714,7 +725,8 @@ accepted at a time.
 Braces are required around every body.
 
 **Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
-(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+(`Result<T, E>` or any other instance of a generic enum included; a `data enum` only through
+its variants' fields, as above) or an optional one (`Saved?`,
 `Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
 its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
 "Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
@@ -745,6 +757,44 @@ methods, closures, policies and tests alike:
 *Reading* is any use as a value: a comparison, an argument (passing it to a function the
 program wrote counts, as a use that is visible in the source and deliberate), a return, a
 match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
+Two exceptions:
+- **A parameter passed on.** A parameter (or a closure's capture) that holds an obligation the
+  function stored in it is not read by passing it on to another function, nor by passing on a
+  name that may share its object (`List<Saved> q = p; ignore(q);`, an optional copy, or what
+  `if (let ...)` unwraps from one), a new value holding it
+  (`ignore(new Bag{xs: p})`) or a closure that captured it. Only iterating over it, reading its
+  fields or returning it reads it.
+- **A result passed with a container.** A call given an obligation, or a value holding one,
+  together with another argument that can take it (`store(xs, save(1))`, `set_saved(b, r)`) may
+  store it there. So the obligation goes to that argument, which the caller must then read whole
+  (`store(xs, save(1)); count(xs);`); the caller does not look into the callee. The same holds
+  for a closure created with both captured.
+  - *Can take*: the argument's type can hold, at any depth, an obligation type that the first
+    argument's type can hold at any depth (through lists, maps, optionals, struct fields and
+    enum payloads, a `data enum`'s included). So a helper that stores only a part of its
+    argument (`q.push(b.s)`, a payload a `match` takes out, `b.s = ys[0]`), or wraps it, is
+    covered. A struct can take it in any field; any other type only in a list or map inside it.
+    The program is complete, so a function value counts as holding what any closure of its type
+    captures: it can take a result in the lists and maps those closures capture.
+  - *Which variable*: an argument written as a path from a variable (`xs`, `b.items`, an
+    optional list `o`) gives it to that variable. A function value written as a path (a closure
+    called, `put(save(1))`, or passed) gives it to that variable and every variable that shares
+    an object with it (what its closure captured, and what was given to a call that made it,
+    `storer(xs)`); a parameter so given it must be read after. Only a local given nothing but
+    closures written in the function, none of which captured such an object, is given nothing.
+    A closure written in the call gives it to its captures. Any other argument
+    (`store(same(xs), r)`, `store(copy_of(xs), r)`, `store(fresh(), r)`) may be a new value or a
+    copy, so the call is refused: bind the value to a name.
+  - *One argument alone*: a value with a list or map inside it that can take an obligation held
+    in another field of the same struct or variant (`struct Bag { Saved s; List<Saved> xs; }`,
+    or a list of them) may have it moved within (`p.xs.push(p.s)`), so
+    passing it does not read it: it is given back to its variable, which is then read field by
+    field (each element of a list of such values whole, in one of the canonical iterations). A
+    list of obligations alone is read by passing it on.
+  - Such a call must be a statement of its own. In a condition, a `match` subject or a returned
+    value, it is refused.
+  - A helper that only logs its arguments is a false positive of this rule; read the container
+    after the call.
 *Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
 wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
 a closure that captures it, or what a call given such a closure returns when that can hold a
@@ -762,7 +812,9 @@ through locals, copies, wrappers or takes (`p.push(save(1))`, `Saved s = save(1)
 `b.s = s`), must be read in the function before it is stored into a parameter's object, or the
 parameter read after it on every path (returned, for example). An obligation that entered from
 outside (a parameter's value, or a closure's capture) is the caller's, so a helper may store it
-into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A list or map that holds an
+into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A call's value is a new
+obligation of the function that made the call, even when the callee returns its argument
+(`p.push(id(s))` is refused where `p.push(new Box{s: s})` is not). A list or map that holds an
 obligation is read only **whole**: passed as an argument, returned, or stored or copied into
 something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
 element read cannot stand for the others; nor does calling a built-in method on it, on any path
@@ -953,9 +1005,51 @@ explicitly. Their meaning therefore never depends on precedence.
 
 | Receiver | Methods |
 |---|---|
-| `string`, `Tainted` | `len()`, `at(i)` → byte as `int`, `slice(a, b)` → same type |
-| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v`; created by `new List<T>()` (empty) or `new List<T>(n, v)` (`n` elements, each `v`) |
+| `string`, `Tainted` | `len()`, `at(i)` → byte as `int`, `slice(a, b)` → same type. On `Tainted` text, `len()` and `at(i)` give a `Tainted int` ([IMPLICIT-FLOW-V0.1.md](proposals/IMPLICIT-FLOW-V0.1.md) R2, decision 19), and `at` and `slice` are allowed only in an audited decoder (a file pinned by the SHA-256 of its text in `decoder_pins`, `compiler/seachest_pin.cap`) or in the compiler's own whole pinned program (R1, CWE-20); elsewhere input is decomposed by validators, regular expressions with a constant pattern and `lib/std/text`. A slice of trusted text at a labelled position is refused (decision 19) |
+| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v`; created by `new List<T>()` (empty) or `new List<T>(n, v)` (`n` elements, each `v`). A labelled index (`Tainted int`) may select only numbers, Booleans or `Tainted` text, and what it selects is labelled; selecting trusted text, a struct, a list or an enum by input is refused, and a write, `insert` or `remove_at` at a labelled position needs a list of labelled values (decision 19, CWE-20). `len()` of a list of labelled or untrusted values is a `Tainted int`, and no list is created with a labelled size. The compiler's own whole pinned program is exempt from these rules (decision 16); nothing else is, by name, path or list (`tests/implicit_flow/exemptions.py`) |
 | `Map<T>` | `get(k)` → `T?`, `set(k, v)`, `has(k)`, `keys()` → `List<string>` |
+
+### Text that input chooses
+
+The types above say which values come from input. A branch on one can still choose among the
+program's own literals, and a loop that does so once for each part of the input would write the input
+out again as fixed text. This is refused (CWE-20; [IMPLICIT-FLOW-V0.1.md](proposals/IMPLICIT-FLOW-V0.1.md)
+R3 to R6 and decision 15): **where control repeats, a literal that the sink's encoder would have changed
+is not written, returned, stored or joined into a text type under a choice that input made.**
+
+- Control repeats in a loop, in a function called from one, in a recursive function, and in a function
+  that more than one place calls (each of which may be called from two places in turn).
+- Input made a choice when the condition was computed from input, at any distance: through validators,
+  escapers, fields, collections, results and variables written under an earlier such choice. Which
+  object is written, and which element is taken away, are choices too; and the answer of an operation on
+  files, directories, the environment or the network counts as input.
+- A literal the encoder leaves alone is allowed (`"unknown command"` in `LogText`): it reads the same
+  either way. So is any literal outside repetition, where input chooses once at each place in the program's
+  text: a branch, which literal; a number (how long the input is, or how far a loop got), which of the
+  texts that the program computes from that number alone. That is no copy of the input: what it can say
+  grows with the logarithm of the input's length, not with the input.
+- The rule follows the value as well as the place. Fixed text held in a variable, field or element that
+  input may have replaced in repeated code was picked by input, whichever literal it still holds, and is not joined or
+  written by `print()`, `println()` or `stdout_write()` in repeated code. Text that a recursive function
+  carries in a parameter and adds to under such a choice is refused as a loop's is. A separator chosen
+  once, before the loop, is accepted.
+- A plain `string` may be rebuilt this way. It gains nothing: no builtin that reaches outside takes a
+  computed `string` as anything but data to encode.
+
+- Input may choose **which whole outputs** are made, again and again: which lines `println()` writes
+  (the line break it adds is not counted, so a program may copy input that it encodes line by line), which
+  files are written, which commands run, and which status the program ends with. `Html` joins only complete
+  markup, so input may choose which of the program's own elements and characters of element text appear,
+  never a piece of a tag or an attribute.
+- A loop that input ends, inside a repetition, is chosen whole: also what stands before the `break`, and
+  what the loop leaves in a variable, field or element, even if every pass writes the same constant.
+  All instances of one generic function count as that function. What a clock answers counts as input,
+  because input can decide how long the program takes.
+
+The analysis covers the whole program. It is built to refuse more than it must rather than less; it is
+tested, not proved. What to write instead: keep the text `Tainted` and escape it where it is used
+(`escape_log(part)`), print whole lines with `println()`, one for each line of a longer message, and make
+CSV records with `csv_row()` of `lib/std/csv.cap`.
 
 ## Built-in functions
 
@@ -969,7 +1063,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `join(list, sep)`, `exit(code)`, `assert(cond)` | `List<string>` joins to `string`; `List<Tainted>` joins to `Tainted` and preserves untrusted provenance; `List<CSource>` joins to `CSource`, and its separator must then be fixed text that is not empty and begins and ends with a separator byte; `List<CChunk>` joins to `CChunk`, with a fixed separator that is empty or ends with a separator byte (CWE-116; see the `CSource` and `CChunk` rows). The runtime computes the output size and allocates the result once. `exit(code)` ends the program with status `code`, which must be in 0..255: any other stops it with CWE-681 (status 101), and a literal outside 0..255 is refused when compiled (see "Memory and limits"). |
 | `validate_ident(t)` → `string?`, `validate_int(t)` → `int?` | validators: the safe ways out of `Tainted`. An identifier is 1 to 255 ASCII letters, digits and `_`, not starting with a digit. Where an `Arg?` is wanted (an initialiser, a `return`, an argument and the other value positions), a `validate_ident()` call gives `Arg?`: no call of `run()` accepts it in this version (decision S3a), and it returns there with declared program interfaces. It is the only validator that gives an `Arg` |
 | `escape_html(t)` → `Html`, `escape_log(t)` → `LogText`, `escape_c(t)` → `string` | escapers. `escape_c()` gives the body of a C string literal as a `string`: no sink accepts it and nothing takes it as C source, because a body is C only between quotes and whether a `string` is a well-formed body could only be checked at run time. `c_string()` gives the whole literal as `CSource` from the bytes themselves. `escape_log()` may explicitly re-encode an existing contextual value (`Html`, `CsvText` or `LogText`) for terminal/log output. `escape_html()` output is safe in element text and in a quoted attribute value; joined to literal HTML in the same expression, it is an error (CWE-79) inside a tag outside a quoted value, in an event-handler (`on…`) or URL or style attribute (`href`, `src`, `action`, `style` and others), or inside `<script>`, `<style>` or a comment |
-| `trust(t, "justification")` → `string` | explicit escape hatch for development builds: reported as an AUDIT warning, and an error (CWE-20) under `--release`, so no release build contains one |
+| `trust` | removed (decision S0 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)): no declaration makes input trusted. The name is reserved, and using it is an error (CWE-20) in every build that names the validators and escapers |
 | `validate_path(t)` → `RelPath?`, `validate_name(t)` → `PathName?` | from `Tainted` or `string`: the way text computed at run time becomes a path. `validate_name` accepts one name (see `RelPath`, `PathName` under Types); `validate_path` one or more names joined by `/`, at most 4,096 bytes, so never absolute, empty or up (CWE-22), never beginning with `-` (CWE-88), and each name the file it spells on every target (`...`, `..namedfork`: CWE-32, 33, 72; a trailing `.`: CWE-42, 43; a device: CWE-66, 67; `._x`: AppleDouble). `.hidden`, `a..b`, `CONSOLE`, `LPT10`, `my notes.txt` and `résumé.txt` are accepted. Validation is not confinement: the operations beneath a `Directory` are |
 | `path_join(a, b, ...)` → `RelPath`, `path_text(p)` → `string` | `path_join` takes two or more paths (fixed text that is a valid path is one) and joins them with `/`; it is the only way to write a separator into a path. `path_text` gives a path's text, which is a `string` from then on |
 | `validate_range(t, min, max)` → `int?` | an integer within bounds (CWE-1284) |
@@ -981,29 +1075,31 @@ explicitly. Their meaning therefore never depends on precedence.
 | `bytes_of_list(list)` → `Bytes?` | one byte per element of a `List<int>` or a `List<ByteInt>`, or `none` if any element is outside 0..255. A list longer than 2^30 stops the program (CWE-789) |
 | `text_of_bytes(b)` → `Tainted?` | the decoder, and the only way from `Bytes` to text. **Constraints:** one argument of type `Bytes` (CWE-704 for text or a `ByteBuffer`). **Semantics:** the text with exactly the bytes of `b` when they are well-formed UTF-8 (Unicode 15, table 3-7: no overlong form, no surrogate, nothing above U+10FFFF, no truncated sequence) and hold no NUL byte; `none` otherwise. The empty sequence is the empty text. The three implementations (C runtime, native runtime, stage 0) agree byte for byte (`tests/unit/bytes_agree.py`). The result is `Tainted`: decoding says the bytes are text, not that the text is safe, so a validator (`validate_ident()`, `validate_path()`, `validate_int()`, `validate_range()`) or an escaper comes before any sink |
 | `byte_buffer(capacity)` → `ByteBuffer` | an empty buffer with room for `capacity` bytes before it grows; `capacity` outside 0..2^30 stops the program (CWE-789) |
-| `b.len()`, `b.at(i)`, `b.slice(a, c)`, `b == other`, `b != other` on `Bytes` | `len` and `at` give a `ByteInt` (`at`: the byte, 0..255); a position or a bound is an `int` or a `ByteInt`; `at` and stops outside `0..len()-1`; `slice` needs `0 <= a <= c <= len()` (both CWE-125); `==` compares lengths and contents with another `Bytes` only |
+| `b.len()`, `b.at(i)`, `b.slice(a, c)`, `b == other`, `b != other` on `Bytes` | `len` and `at` give a `ByteInt` (`at`: the byte, 0..255); a position or a bound is an `int` or a `ByteInt`; `at` and stops outside `0..len()-1`; `slice` needs `0 <= a <= c <= len()` (both CWE-125); `==` compares lengths and contents with another `Bytes` only, and gives a `Tainted bool` |
 | `buf.len()`, `buf.at(i)`, `buf.set(i, v)`, `buf.push(v)`, `buf.append(bytes)`, `buf.freeze()` on `ByteBuffer` | `len` and `at` give a `ByteInt`; a position and a byte value are an `int` or a `ByteInt`. `at` and `set` reach only positions below `len()`, whatever the capacity (CWE-125 for `at`, CWE-787 for `set`); `push` and `set` stop when `v` is outside 0..255 (CWE-704), as `char_str()` does; `append` takes `Bytes` only. A buffer holds at most 2^30 bytes; growing past that stops the program (CWE-789). `freeze()` gives the buffer's bytes as a `Bytes` and leaves the buffer empty, so the `Bytes` cannot change afterwards. Behind a route's loader or policy `push`, `set`, `append` and `freeze` are refused, like a collection's mutating methods |
 | `escape_csv(t)` → `CsvText` | one quoted CSV field, with formula leaders (including leading whitespace and supported full-width variants) neutralised (CWE-1236). Two results may not be joined with nothing between them (`"a""b"` would be the one field `a"b`): the separator is written between them as fixed text (CWE-116) |
 | `escape_json(t)` → `string` | the contents of a JSON string literal, without the quotes (CWE-116): `"` and `\` escaped; controls, DEL, `<`, `>`, `&`, U+2028 and U+2029 as `\uXXXX`, so the text is safe inside an HTML `<script>` too (CWE-79); valid UTF-8 kept; each invalid byte becomes U+FFFD, so the result is always valid JSON |
 | `taint_char(c)` → `Tainted` | the one-byte text with byte value `c` (an `int` or a `ByteInt`, 0..255, otherwise the program stops with CWE-704), still untrusted: for decoding escapes (`%41`, `\u0041`) in untrusted text without laundering it. `char_str()` of a byte of untrusted text is rejected (CWE-20) |
 | `taint(s)` → `Tainted` | marks a value as untrusted (useful in tests) |
+| `build_source_pins()` → `string` | the SHA-256 digests of the text of every file of the program being compiled, sorted and joined by `,`, written into the program as a literal when it is built (decision 16). The compiler compares its own value with the pins of the program it is compiling: they are equal only when it compiles exactly its own sources |
+| `unmark(n)` → `int` or `bool` | an audited decoder's unmarking of a number it decoded ([IMPLICIT-FLOW-V0.1.md](proposals/IMPLICIT-FLOW-V0.1.md) R7, decision 10 of 13 December 2026): `n` must be a `Tainted int` or `Tainted bool`, never text, bytes, a list or an optional (CWE-20), and the call is allowed only in the compiler's own whole pinned program (recorded for review under decision 10; decision 16): the program being compiled must consist of exactly the files the compiler was built from, compared by the SHA-256 of their text (`build_source_pins()`), so no other program gets it, even one that includes some or all of the compiler's files verbatim (CWE-20). In that program every file also counts as an audited decoder (decision 16). Each call is reported as `warning[AUDIT]` in every build. The number stays input for the laundering analysis: `char_str()` of it, and trusted text selected by it, are refused (CWE-20), in the decoder and in any module its exports reach. `tests/run.sh` checks every pin against its file, that pinned files lie under `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/`, `compiler/` or `tools/`, and that the number of `unmark()` sites outside `tests/` equals `tests/unmark_ceiling.txt` (`scripts/decoder-pins.py`) |
 | `wrapping_add(a, b)`, `wrapping_sub(a, b)`, `wrapping_mul(a, b)` → `int` | arithmetic modulo 2^64; never stops |
 | `wrapping_shl(a, n)` → `int` | `a << n` modulo 2^64; `n` must be 0..63 (CWE-1335) |
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | no shell; arguments are passed separately, each as one argument of the program. **Constraints.** (1) The program is a string literal (CWE-78). (2) Neither it nor the fixed text of any argument holds a NUL (CWE-158: the operating system reads the name, and the program each argument, up to the NUL). (3) **Every argument is an `Arg`** (see its row), and has one of two forms. *Fixed text*: a string literal, a `const`, a constant parameter of the enclosing function, a join of those, or an `int` literal that is not negative (`8080`), which the compiler converts. Fixed text stands anywhere: it is an option, a subcommand, a file name, `"--"`. *An option written with its value*: a join whose fixed text, as written in the call (literals and constants, read from the left; a constant parameter, an `Arg` value and a function result are not read), begins with `--`, a name, and `=`. The name is one or more letters, digits, `-` and `_`, the first a letter or a digit, with no escaped byte. What follows that `=` is the option's value and may hold **data, which in this version is a number and nothing else** (decision S3a): `int_to_str(n)` or an interpolated `int`, with fixed text between them (`"--lines=" + int_to_str(n)`, `$"--range={a},{b}"`). A `validate_ident()` result, any other `Arg` value whose text the call does not show (a variable, field, element, parameter or function result) and an interpolated `bool` are refused there (CWE-88): a word made from data can name a program that the program runs (`tar --to-command=`, `--checkpoint-action=exec=`, `--use-compress-program=`, `sort --compress-program=`, `rsync --rsh=`, `man --pager=`, `wget --use-askpass=`, `nmap --script=`, `gcc --specs=`), and no list of programs or options can know them all. (4) **Data stands nowhere else.** An argument that is not fixed text and does not begin with such an option is refused (CWE-88): an `int` that is not a literal (`n`, `8000 + 80`, `-9`), an `Arg` variable, field, element, parameter or function result, and a join such as `w + "_backup"`, `"pre_" + w`, `"-n=" + w` (one dash), `"--user" + w` (no `=`), `lead + w` for a constant parameter or an `Arg` named `lead`. (5) An option that holds data does not follow an argument that is, or may be, exactly `"--"` (the literal, a constant with that value, a constant parameter whose text is not read): after `"--"` a program reads every argument as a word of its own (CWE-88). (6) **A number in an option's value must not be negative**: it is checked when the argument is made, and a negative number stops the program (CWE-88, `run() argument number is negative`), because a negative number can carry a meaning of its own (`--pid=-1`). (7) A `string` computed at run time, `Tainted` input, a `Secret` (CWE-532), a `ByteInt` and text of another text type are refused in every position (CWE-88, CWE-116), in an option's value too. A `RelPath` or `PathName` is never an argument (CWE-88): what a path means to another program is that program's interface, and none is declared (decision S3a). **Semantics.** The program receives the arguments in order, each exactly the bytes of its `Arg`. (In this version `run()` prints the program and its arguments and starts nothing.) **What the rule gives.** Every argument that the program can read as a word of its own (a subcommand, a file name, a command for it to start, a process number, an option's name) is text the programmer wrote; data reaches the program only after the `=` of a long option whose name the programmer wrote. Data there is decimal digits, and the fixed text the programmer put between numbers: no letter, sign, space, comma, `=`, `/`, `@` or quote comes from data, so data never names a program, a file, a script or an option, and a program that splits an option's value splits it where the programmer wrote the separator. That holds for every program, because it is a property of the call, not of a list of programs. **Defence in depth.** If the program is a known shell, interpreter, launcher, loader, build tool or package manager (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `ssh-agent`, `nice`, `timeout`, `python…`, `perl…`, `node`, `java`, `git`, `make`, `ninja`, `cargo`, `npm`, `systemctl`, `ccache`, `qemu-…`, `wine…`, `i386`, `x86_64`, `uname26`, `py`, `R`, `sqlite3`, `lldb`, `psql`, every `ld-linux…`, `ld-musl…` and `ld64.so…` loader, and others; matched on the file name alone, whatever the directory, so `/opt/homebrew/bin/genv` is `genv`; in any letter case; without `.exe`; as written and with version suffixes such as `8.6` or `-5.2` and architecture or build suffixes such as `-x86_64`, `_amd64`, `-armv7l`, `.static` or `-musl` taken off one at a time (`busybox-x86_64` is `busybox`); and with or without the `g` that Homebrew puts before a GNU tool), every argument must be a string literal (CWE-78): no option's value holds data there either. The list is not what the guarantee rests on and cannot be complete; it errs on the side of refusing (the `g` rule also covers `gperf`). **Diagnostics.** `error[CWE-88]: this argument of run() holds data … and data stands only as the value of a long option written before it in the same argument`; `error[CWE-88]: a number computed at run time is data …` for an `int` argument; `error[CWE-88]: this argument of run() holds data and follows "--" …`; `error[CWE-88]: in this version run() takes data only as a number in an option's value …` for a validated identifier or another `Arg` value in an option's value; `error[CWE-88]: … cannot be an argument of run() (Arg)` for computed text and untrusted input; at run time, `run() argument number is negative [CWE-88 prevented]`. **Not in this version.** A data argument that is a word of its own (`run("id", who)`, `run("kill", "--", pid)`, a file name), and any word made from data in an option's value (`"--user=" + who`), are refused, not accepted with a caveat: whether a program treats a given word as a name, a number or a command is a fact about that program, and the call does not state it. Such arguments return with a declared program interface (decision S3a: programs declare their interfaces first), in which each position of a program's command line has a kind (operand of a stated type, option, subcommand) that the checker can hold the call to. Single-dash options with values (`-n5`, `-n=5`) are not accepted for data either: write the long form |
 | `secret_env("NAME", max)` → `Secret?`, `secret_eq(secret, other)` | `secret_env` is callable only in `main` or a test (CWE-250, CWE-526): main reads the Secret and hands it on, so no other code reads the environment; a name it reads may not also be granted by a `host_env` (CWE-200), and gives `none` in a set-ID process. Environment variable names must be string literals without embedded NUL (CWE-158) and portable names as for `host_env` (CWE-732); a value longer than `max` bytes (0..2^20) stops the program (CWE-789); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
-| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
+| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted` (validate it, or hash the data with `seachest_digest()` of `lib/seachest/api.cap` if it is no password), names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), mixed into Seachest's DRBG personalisation string and never credited as entropy. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
 | `seachest_clock_ns()` → `int` | a monotonic clock in nanoseconds (`CLOCK_MONOTONIC`, or on macOS the raw uptime clock, since macOS's `CLOCK_MONOTONIC` counts whole microseconds; 0 if it cannot be read), for Seachest's CPU-jitter noise source and its timing measurements. Only Seachest's own `jitter.cap` (byte-identical to the embedded copy) and, in a build passed `--seachest-tests`, Seachest's tests whose text the compiler pins (the Makefile's `PRIV_SEACHEST_TESTS`; never by path) may call it (CWE-284). `jitter.cap`'s per-sample functions are private: its exported entry points take their samples back to back, after a fresh clock read and a discarded sample, so no program gains a fine-grained timer through the module |
 | `seachest_test_build()` → `bool` | whether the program was compiled with `--seachest-tests` (a build of Seachest's own tests, by the test compiler `build/capstanc-test`; the production compiler has no such option, and the compiler itself is built without it). The checker replaces the call with the constant, so no backend or run-time setting is involved. Seachest reports no result as approved in such a build. Only source files in `lib/seachest/` may call it (CWE-284) |
 | `seachest_jitter_steps(steps)` → `int` | the CPU-jitter noise source's calibration, kept for the process: the walk length (a power of two from 1,024 to 65,536) that the first source to calibrate chose. It is written once; `0` reads it, and `0` back means no source has calibrated yet. Any other value stops the program (CWE-682). The native runtime clears it at start-up. Only Seachest's own `jitter.cap` and, in a build passed `--seachest-tests`, Seachest's tests may call it (CWE-284) |
 | `seachest_darwin()` → `int` | 1 when the program runs on macOS (Darwin, any architecture), else 0: Seachest credits its CPU-jitter noise source with 2 bits of min-entropy per sample on macOS and 3 elsewhere, and derives its health-test cutoffs and the samples it conditions per block from that figure. The C runtime answers 1 when the C compiler defines `__APPLE__` or `__MACH__`, and otherwise asks `uname()` at run time: a system named `Darwin` counts, and a `uname()` failure counts as Darwin. The native runtime, which targets only Linux, always answers 0. It takes no argument and reads no environment variable, and no program text changes it. Only source files in `lib/seachest/` and, in a build passed `--seachest-tests`, Seachest's tests may call it (CWE-284) |
-| `host_stdout()` → `StandardOutput?`, `stdout_write(out, data)` → `int` | standard output as a **data channel** (S1 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)): `stdout_write` writes `data` as given and flushes, for output another program reads (a protocol stream, JSON, generated code). `print()` is for a terminal or a log and encodes what it is given. `host_stdout` is an issuer, callable only in `main` or a test (CWE-250), on every platform; `data` is trusted `string` only. Returns 0 or a negative HostError; ignoring the result is warning CWE-252. Both share one buffer with `print()`, so output keeps its order |
+| `host_stdout()` → `StandardOutput?`, `stdout_write(out, data)` → `int` | standard output as a **data channel** (S1 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)): `stdout_write` writes `data` as given and flushes, for output another program reads (a protocol stream, JSON, generated code). `print()` is for a terminal or a log and encodes what it is given. `host_stdout` is an issuer, callable only in `main` or a test (CWE-250), on every platform; `data` is fixed text, a value of a text type, `FileBytes`, or a string joined from fixed text, numbers and `escape_json()` results; any other string computed at run time is refused (CWE-116), so text rebuilt from input byte by byte is not written as it stands. Returns 0 or a negative HostError; ignoring the result is warning CWE-252. Both share one buffer with `print()`, so output keeps its order |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
-| `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
+| `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of `bytes`, a `Bytes` of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
-| `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
+| `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` or `Tainted int` as little-endian words, range-checked before any write; 0 or a negative HostError |
 | `host_env("NAMES")` → `Environment?`, `env_get(e, "NAME", max)` → `Tainted?` | environment variables as a capability ([ENV-CAPABILITY-V0.1.md](proposals/ENV-CAPABILITY-V0.1.md)). `host_env` is an issuer, callable only in `main` or a test (CWE-250); `NAMES` must be a string literal of 1..32 distinct names separated by commas, each a letter or `_` followed by letters, digits and `_`, at most 128 bytes (CWE-732), and gives `none` in a set-user-ID or set-group-ID process, whose environment belongs to its less privileged caller. `env_get`'s name must be a literal that some `host_env` in the program grants, outside tests for code outside tests when the program has a `main` (compile time, CWE-862); a name the given Environment does not grant, or a closed Environment, stops the program (CWE-862, CWE-672). The value is `Tainted` (CWE-20), `none` if the variable is not set and `""` if it is set and empty; a limit outside 0..2^20 or a longer value stops the program (CWE-789). Nothing sets or unsets a variable (thread safety; CWE-426, CWE-427). `Environment` is Move |
 | `host_start_directory("rights")`, `host_arg_directory(i, "rights")`, `host_arg_parent(i, "rights")`, `host_temp_directory()` → `Directory?`; `arg_name(i)` → `PathName?` | the root issuers ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md)): callable only in `main` or a test (CWE-250), rights a literal (CWE-732), and none takes text from the program. `host_start_directory` is the directory the program was started in; `host_arg_directory(i, …)` the directory command-line argument `i` names (`i` is a position in `args()`), and `host_arg_parent(i, …)` the directory that holds the file argument `i` names, whose name there is `arg_name(i)` (none if the argument's last name is not a name). No runtime opens a path from the command line (decision 18): whatever launches the program opens the directory, resolved once as the operator's shell would (relative to the start directory, links followed), and passes it already open, as WASI preopens are; `bin/capstan-launch` does this for every argument (the directory it names, if it is one, and the directory that holds its last name), `bin/capstan run` and the toolchain programs run through it, and the runtime issues only a duplicate, close-on-exec, of a descriptor listed by number in `CAPSTAN_PREOPENS` (`PID:DIGEST;I:K:F,...`; `K` is `d` for `host_arg_directory`, `p` for `host_arg_parent`), read once before `main` and refused whole unless it is bound to this process ID and a digest of these arguments and every descriptor is then an open directory ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md) section 2.1). A program run without a launcher gets none from these two. The file's own name is opened only beneath the passed directory and never followed. In a set-user-ID or set-group-ID process these three give none. `host_temp_directory` is a new, empty directory with a random name, mode 0700, created exclusively in the system's temporary location (`/tmp`; `/private/tmp` on macOS; never `$TMPDIR`), with every right, removed at `host_close` if it is empty |
 | `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `rights` (here and in the issuers) must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens the subdirectory `rel` (a `RelPath`) with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux and macOS (component-wise `openat` with `O_NOFOLLOW`; `/tmp` and `/var` are symlinks on macOS, so name `/private/tmp`), and stage 0 on both; elsewhere every issuer gives `none` |
@@ -1018,6 +1114,17 @@ explicitly. Their meaning therefore never depends on precedence.
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+### Decoded numbers in the standard library (not yet stable)
+
+Every number a `lib/std` decoder computes from input is labelled (decision 19): `text_find`,
+`text_count`, `utf8_count`, `utf8_error_offset`, `utf8_floor_boundary` and the code points of
+`utf8_decode_scalars` are `Tainted int` (or lists of them), `text_starts_with`, `text_ends_with`,
+`text_ascii_eq_ignore_case`, `text_contains` and `utf8_is_valid` are `Tainted bool`, `num_parse_*`
+give `Tainted int?`, `text_byte(t, i)` is a `Tainted int` (-1 outside the text), `text_part(t, from, to)`
+is `Tainted` with its positions clamped to the text, and `regex_budget`, the step counts and the spans of a match are
+`Tainted int`. `utf8_encode` takes a `List<Tainted int>`. Functions over trusted text (`*_text`)
+are unchanged.
+
 ### Regular expressions (`std/regex`, not yet stable)
 
 `lib/std/regex.cap` ([REGEX-V0.1.md](proposals/REGEX-V0.1.md)) matches in linear time; there is no
@@ -1030,7 +1137,7 @@ other regular-expression engine (CWE-1333).
 - `regex_match(re, input, max_steps)` matches the whole input; `regex_search(re, input, max_steps)`
   finds the leftmost-first match anywhere. Both take `Tainted` and return a `RegexMatch` with
   `status()` (`REGEX_MATCHED`, `REGEX_NO_MATCH`, `REGEX_OVER_BUDGET`, `REGEX_BAD_UTF8`),
-  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets, -1 if group `k` took no
+  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets as `Tainted int`, since positions in input are input (decision 19); -1 if group `k` took no
   part) and `group(k)` → `Tainted?`. `regex_budget(re, n)` is a step budget that always suffices
   for `n` bytes; steps count all the work, including the working memory a match allocates and
   every capture slot it copies.
@@ -1241,8 +1348,8 @@ claimed to provide that property.
   - A `public policy` grants every request (David's decisions of 10 December 2026). It is
     allowed only on routes: it must be named by a `route ... public policy`, and naming it in
     `authorize`, `assert_denied`, `assert_granted` or `protected(...)` is an error (CWE-862), as
-    is a public policy no route names. It is refused in a release build (CWE-862), as `trust()`
-    is, and it always gets an audit note (`warning[AUDIT]`, which `--strict` does not make an
+    is a public policy no route names. It is refused in a release build (CWE-862),
+    and it always gets an audit note (`warning[AUDIT]`, which `--strict` does not make an
     error).
   - Nothing requires that a policy can grant: one that always refuses fails safe.
   - `Tainted` parameters are an error (CWE-807).
@@ -1343,6 +1450,9 @@ claimed to provide that property.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
   Collection is generational on both backends (docs/architecture/GENERATIONAL-GC.md): `CAPSTAN_GC_GEN=0` makes every
   collection full, and `CAPSTAN_GC_GEN_VERIFY=1` checks every minor collection against a full one (for testing).
+  `CAPSTAN_GC_VERIFY=1` (both backends, for testing) quarantines every freed block: it is never reused,
+  it is filled with a pattern, and the program stops with CWE-416 if a quarantined block changes (a write
+  after free); the test suite runs the program corpus and the compiler with it.
 - Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
   the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
   call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
@@ -1358,6 +1468,60 @@ claimed to provide that property.
 - Running out of memory for a physical reason (the operating system refuses memory or address space before the
   limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
   102. It is never reported as the limit being exceeded, on either runtime.
+- **ASLR and DEP are mandatory** (decisions 4 and 5 of 15 December 2026). Every program, and every program
+  of the toolchain, checks its own process before `main`, before its constants are initialised, and
+  refuses to run unless address-space layout randomisation and data execution prevention both hold. It
+  then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
+  exits with status 104, having run none of the program. It refuses when:
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger)
+    or any flag outside an allow-list of those that leave memory alone (`setarch -L`, `-Z`, `-3` and `-B`
+    are refused),
+    `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
+    December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
+    address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
+  - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
+    stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
+    (`mach_vm_region_recurse`, submaps included);
+  - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
+    `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
+    executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
+    `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
+    libraries a program is linked against now (the C library and the loader) are checked every time it
+    starts;
+  - a library could have run before the check: on Linux, the executable has a `PT_INTERP` (a dynamic
+    loader started it) or a `DT_NEEDED`, so a program linked dynamically, as a C compiler links by
+    default or as AddressSanitizer needs, is refused, `LD_PRELOAD` or not; on macOS, the kernel does
+    not report the hardened runtime for the process (`csops`, `CS_RUNTIME`), or an image other than
+    dyld is loaded that is not in the dyld shared cache.
+  What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
+  closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
+  `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
+  there is no option or variable that turns a check off.
+  Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
+  builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
+  Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now` and `_FORTIFY_SOURCE=3`, which musl lacks and which the vendored fortify-headers
+  (`third_party/fortify-headers`, Alpine's, pinned in its `VENDORED.json`) supply: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
+  file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
+  IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
+  does, first, and refuses to run if it is still writable. Every link goes through one script,
+  `tools/capstan-cc`, which the driver, the Makefile and the test suite all use. On macOS every program is PIE and signed with the hardened runtime
+  (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
+  driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
+  `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
+  non-executable stack and no segment both writable and executable; otherwise no executable is produced
+  and nothing is run. Generated C compiled outside the driver is checked the same way when it starts, so
+  it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
+  UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
+  runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
+  executables are not yet position-independent (spec Annex E.1.2). The CCAM routes (`capstan native`
+  without `--x64`, through the assembler, and `--direct`) start with the same check
+  (`runtime/capstan_startup_x64.s`, decision 17): the driver links it as the entry point of the
+  first and appends it to the second, and refuses any CCAM executable whose entry point is not it. The language
+  has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
+  facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
+  need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
@@ -1403,7 +1567,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CAP-ROLE | policy compares against a string literal |
 | CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |
 | CWE-863 | (an error in every build) an `assert_denied` the compiler evaluated and found granted, a policy with no `assert_denied` the compiler evaluated and found denied, or an access clause not shown to refuse |
-| AUDIT | use of `trust()`; a `public policy` (never made an error by `--strict`; refused under `--release`) |
+| AUDIT | a `public policy` (never made an error by `--strict`; refused under `--release`) |
 
 ## Compiler modes
 
@@ -1414,7 +1578,7 @@ capstanc test  -o out.c [--strict] files...
 ```
 
 `--strict` turns every warning into an error (except the audit note of a `public policy`).
-`--release` refuses `trust()` (CWE-20), every `public policy` (CWE-862) and debug switches left
+`--release` refuses every `public policy` (CWE-862) and debug switches left
 on (CWE-489). In every build, with or without `--release`, every non-public policy needs an
 `assert_denied` that the compiler has evaluated and found denied, and every access clause a
 request the compiler constructed and found refused (CWE-863). The checks are made by `capstanc`
@@ -1475,12 +1639,81 @@ otherwise 1), `textDocument/didOpen`, `didChange` (full text, or ranges), `didCl
 null id, an invalid request -32600, an unknown method -32601, invalid parameters -32602,
 and a request before `initialize` -32002. Notifications are never answered.
 
-Everything the client sends is untrusted (`Tainted`); the server has no `trust()`. Its
+Everything the client sends is untrusted (`Tainted`); the server declares nothing trusted. Its
 replies are UTF-8 JSON whose strings all pass through `escape_json()` (decoded `\uXXXX` and
 `%XX` escapes are rebuilt with `taint_char()`, so they stay untrusted). Limits (CWE-400): 16 MiB per message (a larger one is
 skipped unread and answered with -32600), 4,096-byte header lines, 32 header lines,
 JSON nesting of 64 levels, 1,000 open documents and 256 MiB of text in all, 1,000
 diagnostics per document, 256 imported files.
+
+## Debugging and profiling
+
+```
+capstan debug   (files.cap... | program) [--batch] [--debugger gdb|lldb] [--dry-run] [-- args...]
+capstan profile (files.cap... | program) [-o perf.data] [--dry-run] [-- args...]
+```
+
+ASLR and DEP are mandatory, and nothing turns the start-up check off (decisions 4, 5 and 12 of
+15 December 2026). A program started under a debugger's defaults, which switch address
+randomisation off, therefore refuses to run with status 104.
+
+These two commands start a debugger or profiler that **never turns the protections off
+itself**. That is all they guarantee:
+
+- The protections are enforced by the program's own start-up check, which is the backstop.
+- The settings below are only defaults. A debugger's scripts, or its user, can change them
+  again: a hostile `~/.gdbinit` (a `hook-run`) or `~/.lldbinit` (an alias of `run`), for
+  example. The program then refuses to run with status 104, and the test suite checks both
+  cases.
+- Any debugger can step past an in-process check once the program is running, as it can step
+  past any other code.
+
+What the commands do:
+
+- **What they run.** Given `.cap` files, they build the program as `capstan build` does, with
+  the same compiler, hardening flags and post-link check, adding debugging information. For
+  `debug` that is `-Og -g`: it still optimises, so `_FORTIFY_SOURCE` stays in force where the
+  driver uses it (macOS; musl ignores it). For
+  `profile` it is `-O2 -g -fno-omit-frame-pointer`. Given one executable that is not a `.cap`
+  file (from `capstan build -o` or `capstan native --x64 -o`), they run it as it is, once the
+  driver's post-link check has passed it. A native-backend image is recognised by its exact
+  layout (`tools/native_image.py`) and checked as one. Anything else is checked as a C-backend
+  program, so a C program linked `-static -no-pie` is refused before it starts.
+- **The launcher.** The program is started through `bin/capstan-launch`, as by `capstan run`, so
+  the directories its arguments name are passed already open (`host_arg_directory`,
+  `host_arg_parent`).
+- **`capstan debug`** starts gdb by default, or lldb on macOS or with `--debugger lldb`.
+  - gdb gets `set disable-randomization off` before its init files are read and again after
+    them. The launcher is gdb's `exec-wrapper`: gdb takes control when the launcher execs the
+    program, in the same process, so the preopened directories stay bound to that process.
+  - On macOS a build made by `capstan debug` from `.cap` files, and only such a build, is
+    signed with the hardened runtime and the `com.apple.security.get-task-allow` entitlement,
+    so that lldb can attach to it (decision 15). `capstan build` never adds that entitlement.
+    A ready-built program keeps its own signature. The post-link check
+    (`tools/aslr_dep_check.py`) refuses every entitlement in an executable's signature, read
+    from both its XML and DER entitlement blobs, because an entitlement can switch a protection
+    of the hardened runtime off again (for example
+    `com.apple.security.cs.allow-unsigned-executable-memory`). The one exception is
+    `get-task-allow`, and only for the debug build.
+  - lldb gets `settings set target.disable-aslr false`. lldb has no exec-wrapper, so under lldb
+    the directories named by arguments are not passed, and the program gets none: it fails
+    closed (accepted by decision 14). The command says so when there are arguments.
+  - `--batch` reads no init file (gdb `-nx`, lldb `-x`) and runs the program to the end. It
+    prints a backtrace (25 frames) if the program stops on a signal, and exits with the
+    program's status, or 128 plus the signal's number.
+- **`capstan profile`** runs `perf record -g` (Linux), writing to the `-o` file (default
+  `perf.data`), then `perf report`.
+  - perf changes nothing about the process: randomisation, DEP and the program's own check are
+    as in an ordinary run.
+  - If perf records nothing because `perf_event_open` is refused, lower
+    `kernel.perf_event_paranoid`; that setting has nothing to do with ASLR or DEP.
+  - On other systems the command refuses with status 2 for now. On macOS, use Instruments' Time
+    Profiler on a program built with `capstan build -o`.
+- **`--dry-run`** prints the exact command line and runs nothing. It compiles nothing either: a
+  program to be built from `.cap` files is named `PROGRAM`, after a comment line saying how it
+  would be built.
+- **Valgrind is not offered.** Its code cache is writable and executable, so it cannot run a
+  Capstan program. The nightly benchmark gate uses Capstan's own counters instead.
 
 ## Conformance areas
 
@@ -1530,7 +1763,7 @@ When the language gains a feature, add its area here and its tests together.
 | `expr.interpolation` | `$"..."` interpolated strings |
 | `expr.bitwise` | `& \| ^ ~ << >> >>>`, required parentheses, shift counts, hexadecimal literals, wrapping arithmetic |
 | `builtins.io` | printing, files, arguments |
-| `builtins.validators` | the ways out of `Tainted`, and `trust()` |
+| `builtins.validators` | the ways out of `Tainted` |
 | `builtins.escapers` | `escape_html`, `escape_log`, `escape_csv`, `escape_c`, `escape_json`, and the `CSource` constructors `c_ident`, `c_digits`, `c_string` |
 | `builtins.sinks` | `sql_query` and `run` |
 | `builtins.crypto` | hashing and password hashing |

@@ -10,17 +10,17 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**351 weaknesses, 424 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 426 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 109 |
+| Prevented: rejected at compile time | 110 |
 | Prevented: stopped safely at run time | 28 |
-| Prevented: attempt compiles but has no effect | 56 |
+| Prevented: attempt compiles but has no effect | 57 |
 | Inexpressible: no such construct or API exists | 99 |
 | Prevented under a stated threat-model assumption | 2 |
-| Possible only through an audited escape hatch | 1 |
-| Logic or design decision: beyond any language | 23 |
+| Possible only through an audited escape hatch | 0 |
+| Logic or design decision: beyond any language | 22 |
 | **Gap: can be written** | 1 |
 | Not applicable (yet) | 32 |
 
@@ -42,7 +42,6 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | CWE | Weakness | Why | 
 |---|---|---|
 | [682](https://cwe.mitre.org/data/definitions/682.html) | Incorrect calculation | A wrong formula is a specification error. Overflow from it is still caught. |
-| [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through control flow | Building output by branching on each input byte is exactly how a validator is written (the compiler's own lexer works this way). Which branches are safe is the programmer's decision. |
 | [203](https://cwe.mitre.org/data/definitions/203.html) | Observable discrepancy (e.g. username enumeration) | What a response reveals is a design decision. |
 | [863](https://cwe.mitre.org/data/definitions/863.html) | Incorrect authorization | A consistent but wrong policy is a requirements error. Denial tests, policy assertions (roadmap) and review are the defences. |
 | [287](https://cwe.mitre.org/data/definitions/287.html) | Improper authentication | Authentication logic is a design decision; a session and authentication framework is on the roadmap. |
@@ -94,7 +93,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | 15 | [502](https://cwe.mitre.org/data/definitions/502.html) | Inexpressible: no such construct or API exists | stdlib |
 | 16 | [122](https://cwe.mitre.org/data/definitions/122.html) | Prevented: stopped safely at run time | runtime |
 | 17 | [863](https://cwe.mitre.org/data/definitions/863.html) | Logic or design decision: beyond any language | — |
-| 18 | [20](https://cwe.mitre.org/data/definitions/20.html) | Logic or design decision: beyond any language | partial: language |
+| 18 | [20](https://cwe.mitre.org/data/definitions/20.html) | Prevented: attempt compiles but has no effect | language, stdlib |
 | 19 | [284](https://cwe.mitre.org/data/definitions/284.html) | Prevented: rejected at compile time | language |
 | 20 | [200](https://cwe.mitre.org/data/definitions/200.html) | Prevented: rejected at compile time | language |
 | 21 | [306](https://cwe.mitre.org/data/definitions/306.html) | Prevented under a stated threat-model assumption | language |
@@ -108,15 +107,16 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | CWE | Weakness | Outcome | Layer | Detail |
 |---|---|---|---|---|
 | [15](https://cwe.mitre.org/data/definitions/15.html) | External control of system or configuration setting | Inexpressible: no such construct or API exists | stdlib |  |
-| [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through control flow | Logic or design decision: beyond any language | — | Building output by branching on each input byte is exactly how a validator is written (the compiler's own lexer works this way). Which branches are safe is the programmer's decision. |
+| [20](https://cwe.mitre.org/data/definitions/20.html) | Rebuilding input into a plain string through control flow | Prevented: attempt compiles but has no effect | stdlib | The rebuilt string compiles and gains nothing: no builtin that reaches outside takes a string computed at run time as anything but data to encode (decision S6; tests/implicit_flow/sinks.py lists every one), so the line break is printed as \x0a. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through a bit mask | Prevented: rejected at compile time | language | `CWE-20`. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Improper input validation | Prevented: rejected at compile time | language | `CWE-20`. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through a list | Prevented: rejected at compile time | language | `CWE-20`. Collections and structs that hold bytes of untrusted input are tracked too. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through a struct field | Prevented: rejected at compile time | language | `CWE-20`. |
+| [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through control flow | Prevented: rejected at compile time | language | `CWE-20`. IMPLICIT-FLOW-V0.1 (decisions 9 and 19): byte access to input is reserved for audited decoders (R1), and the bytes and length of input are labelled, so text chosen by them is input (R4). |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Improper input validation (laundering through a lookup table) | Prevented: rejected at compile time | language | `CWE-20`. Bytes of untrusted input are tainted integers: selecting trusted text with them (list index, slice, map key) is rejected. |
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (attempt through validate_path) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
-| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (via an audited trust()) | Prevented: rejected at compile time | language | `a string is not a path`. Before SINK-TYPES-PATHS-V0.1 this was possible through trust(). trust() gives a string, and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given. |
+| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (via trust(), removed) | Prevented: rejected at compile time | language | `trust() was removed`. Before SINK-TYPES-PATHS-V0.1 this was possible through trust(), which no longer exists; and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given. |
 | [23](https://cwe.mitre.org/data/definitions/23.html) | Relative path traversal | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
 | [24](https://cwe.mitre.org/data/definitions/24.html) | Path traversal: '../filedir' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [25](https://cwe.mitre.org/data/definitions/25.html) | Path traversal: '/../filedir' | Prevented: attempt compiles but has no effect | stdlib |  |
@@ -203,6 +203,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [116](https://cwe.mitre.org/data/definitions/116.html) | CSV context erased by assignment to string | Prevented: rejected at compile time | language | `CWE-116`. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Tainted value concatenated into CSV context | Prevented: rejected at compile time | language | `CWE-116`. |
 | [117](https://cwe.mitre.org/data/definitions/117.html) | Log injection (attempt after escape_log) | Prevented: attempt compiles but has no effect | stdlib |  |
+| [117](https://cwe.mitre.org/data/definitions/117.html) | Log forging by choosing literals byte by byte | Prevented: rejected at compile time | language | `CWE-20`. IMPLICIT-FLOW-V0.1 R3 to R6: where control repeats, a literal that the encoder would have changed is not written under a choice that input made. |
 | [117](https://cwe.mitre.org/data/definitions/117.html) | Improper output neutralization for logs | Prevented: rejected at compile time | language | `CWE-117`. |
 | [119](https://cwe.mitre.org/data/definitions/119.html) | Improper restriction of operations within memory buffer bounds | Prevented: stopped safely at run time | runtime | `CWE-787`. |
 | [120](https://cwe.mitre.org/data/definitions/120.html) | Buffer copy without checking size of input (classic overflow) | Prevented: rejected at compile time | stdlib | `CWE-120`. |
@@ -420,7 +421,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [681](https://cwe.mitre.org/data/definitions/681.html) | Incorrect conversion between numeric types | Inexpressible: no such construct or API exists | language |  |
 | [682](https://cwe.mitre.org/data/definitions/682.html) | Incorrect calculation | Logic or design decision: beyond any language | — | A wrong formula is a specification error. Overflow from it is still caught. |
 | [690](https://cwe.mitre.org/data/definitions/690.html) | Unchecked return value to NULL pointer dereference | Inexpressible: no such construct or API exists | language |  |
-| [693](https://cwe.mitre.org/data/definitions/693.html) | Protection mechanism failure | Possible only through an audited escape hatch | — | trust() is audited: it needs a justification and is reported in every build. |
+| [693](https://cwe.mitre.org/data/definitions/693.html) | Protection mechanism failure | Prevented: rejected at compile time | language | `trust() was removed`. No declaration switches the protection of input off: trust() was removed, and nothing replaces it. |
 | [697](https://cwe.mitre.org/data/definitions/697.html) | Incorrect comparison | Logic or design decision: beyond any language | — | Comparison logic is intent. |
 | [704](https://cwe.mitre.org/data/definitions/704.html) | Incorrect type conversion or cast | Prevented: stopped safely at run time | runtime | `CWE-704`. |
 | [732](https://cwe.mitre.org/data/definitions/732.html) | Incorrect permission assignment for critical resource | Inexpressible: no such construct or API exists | stdlib |  |

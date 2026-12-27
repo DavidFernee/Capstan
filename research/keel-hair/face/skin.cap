@@ -1,0 +1,66 @@
+// A COPY. Keel's face library (#1289, research/keel-face/lib/skin.cap) as it stood at 21655098; only names that the game's files have too are changed.
+// Keel face library: skin. How blood, pigment, oil and pores vary over a face. The patches are fixed to the flesh, so they
+// go where the muscles take them. How much of each lies where is judged by eye.
+export struct Patch { int x;int y;int z;int r;int blood;int melanin;int oil;int coarse; }
+export struct Complexion {
+    List<Patch> patches;Mouth m;Mane mn;int plain_seed;int scalp;Lipline line;OnLip on;int wet;int ez;int ef;int crepe;int freckled;int spotted;int ruddy;int oily;int red_eyes;int smooth;int seed;int blood;int melanin;int rough;int shine;int lip;int coarse;int even_;int lips_;List<int> lids_;
+    // How far within the red of the lips a place is, 0 to ONE.
+    int red_of(int x,int y,int z){on_lip(self.m,self.line,self.on,x,y,z,fx_noise(x,y,z,11,self.seed+91)*tenths(4)/ONE);return self.on.red;}
+    void look(int x,int y,int z){
+        int b=ONE;int m=ONE;int oil=self.oily;int coarse=26000;
+        for(int i=0;i<self.patches.len();i+=1){Patch t=self.patches[i];int px=x-t.x;int py=y-t.y;int pz=z-t.z;int q=px*px+py*py+pz*pz;if(q<t.r*t.r){int h=ONE-((q>>10)<<16)/fx_max((t.r*t.r)>>10,1);h=(h*h)>>16;b+=(t.blood*h)>>16;m+=(t.melanin*h)>>16;oil+=(t.oil*h)>>16;coarse+=(t.coarse*h)>>16;}}
+        self.lip=self.red_of(x,y,z);self.wet=0;if(self.lip>0){self.wet=self.on.wet;}int s=self.seed;
+        // Blotches of several sizes, freckles, and small broken vessels.
+        b=(b*(ONE+fx_noise(x,y,z,13,s+71)/6+fx_noise(x,y,z,11,s+73)/6+fx_noise(x,y,z,10,s+74)/6+fx_noise(x,y,z,9,s+76)/11+fx_abs(fx_noise(x,y,z,12,s+70))/5-6500))>>16;m=(m*(ONE+(fx_noise(x,y,z,13,s+75)/6+fx_noise(x,y,z,11,s+77)/5+fx_noise(x,y,z,10,s+78)/8+fx_noise(x,y,z,9,s+79)/13)*self.even_/100))>>16;
+        int spot_=fx_noise(x,y,z,11,s+81)+fx_noise(x,y,z,10,s+83)/2;int few=62000-self.freckled*340;if(spot_>few){m+=fx_min((spot_-few)*3,ONE)*self.even_/100;}
+        if(self.spotted>0){int old=fx_noise(x,y,z,12,s+87)+fx_noise(x,y,z,10,s+89)/4;few=60000-self.spotted*165;if(old>few){m+=(fx_min((old-few)*6,ONE*8/10)*self.even_)/100;}}
+        // Small vessels that have broken, where there is most blood already.
+        if(self.ruddy>0&&b>ONE*13/10){int v=fx_abs(fx_noise(x,y,z,11,s+95)+fx_noise(x,y,z,10,s+97)/3);b+=((ONE-fx_step(v,0,7000))*self.ruddy)/90;}
+        // Skin under hair is seen through its roots.
+        self.scalp=0;if(y>-10*FA_MM&&self.mn.style!=SHAVEN&&self.mn.style<FA_BRAIDED){int in_=within_hair(self.mn,self.plain_seed,spot(x,y,z),-x*10/FA_MM,y*10/FA_MM,fx_abs(z)*10/FA_MM);int from=0;int full=80;if(self.mn.style==FA_FALLING){from=150;full=330;}self.scalp=(fx_step(in_,from,full)*(100-self.mn.grey*8/10)/100)*(100-self.mn.recede*6/10)/100;}
+        // The wet rim of the lids.
+        for(int i=1;i>=-1;i-=2){int px=x+tenths(self.ef);int pz=z-tenths(self.ez*i);int q=px*px+y*y+pz*pz;int wet=tenths(133);if(q<wet*wet&&px<0){int h=ONE-fx_step(fx_sqrt(q),tenths(125),wet);b+=h*3/2;m-=(m*h*6/10)>>16;oil+=h/2;}}
+        self.blood=b;self.melanin=m;self.coarse=coarse;self.rough=fx_clamp(32000-((oil*6000)>>16)+fx_noise(x,y,z,11,s+85)/22-((self.lip*(3500+((self.wet*5000)>>16)))>>16),9000,40000);self.shine=720+((oil*220)>>16)-((self.lip*170)>>16);
+    }
+    // How far the skin's fine shape stands out: pores, the net of lines fa_between them, and the grooves of the lips.
+    int fine(int tissue,int x,int y,int z){
+        int s=self.seed;if(tissue==COTTON){return (fx_sin(y*210)*5+fx_sin((x+z)*210)*5+fx_noise(x,y,z,9,s)*10)>>16;}
+        if(tissue==LIP){return (fx_noise(x,y,z,9,s+5)*14)>>16;}
+        int lip=self.red_of(x,y,z);int o=0;
+        if(lip<60000){
+            int c=50000;for(int i=0;i<self.patches.len();i+=1){Patch t=self.patches[i];if(t.coarse==0){continue;}int px=x-t.x;int py=y-t.y;int pz=z-t.z;int q=px*px+py*py+pz*pz;if(q<t.r*t.r){c+=(t.coarse*(ONE-((q>>10)<<16)/fx_max((t.r*t.r)>>10,1)))>>16;}}
+            c=fx_max(c*(100-self.smooth*40/100)/100,4000);Cells e=new Cells{near:0,gap:0,which:0};fx_cells(e,x,y,z,10,s+3);int pore=ONE-fx_step(e.near,6000,30000);int net=fx_step(e.gap,0,15000);
+            int n=-pore*74+net*26+fx_noise(x,y,z,9,s+7)*30+fx_noise(x,y,z,10,s+9)*40+fx_noise(x,y,z,11,s+10)*44+fx_noise(x,y,z,12,s+11)*56;o=((n>>8)*(c>>8))>>16;
+            // The net of fine creases of skin that is thin or has seen much sun.
+            if(self.crepe>0){int a=fx_abs(fx_noise(x,y+z/3,z-y/3,10,s+21)+fx_noise(x,y,z,9,s+22)/3);int d=fx_abs(fx_noise(x,y*2,z/2,11,s+23)+fx_noise(x,y,z,10,s+24)/4);o-=((ONE-fx_step(a,0,12000))*self.crepe*44+(ONE-fx_step(d,0,11000))*self.crepe*70)/6553600;}
+        }
+        if(lip>0){
+            // Upright creases, deeper in the lower lip, that fan out a little and give out towards the wet line and the rim.
+            int wet=self.on.wet;int fan=z+(z*(y+70*FA_MM)/(60*FA_MM))/6;int a=fx_abs(fx_noise(x/4,y/4,fan*5/4,10,s+13));int e=fx_abs(fx_noise(x/3,y/3,fan*2,10,s+15));int deep=78;if(self.on.upper){deep=56;}
+            int g=-(((ONE-fx_step(a,0,17000))*deep+(ONE-fx_step(e,0,15000))*deep/2)>>8)+((fx_noise(x,y,z,10,s+17)*16)>>8);g=(g*(ONE-((wet*36000)>>16)))>>16;o+=(g*(lip>>8))>>16;
+        }
+        return o;
+    }
+    // How much light reaches a place on the eye past the lids: less close under the upper one and in the corners.
+    int under_lid(int x,int y,int z){
+        int o=0;if(z<0){o=5;}List<int> l=self.lids_;int t=(z-tenths(l[o]))*100/fx_max(tenths(l[o+1]),1);t=fx_clamp(t,-100,100);int open=100-t*t/100;int top=tenths(l[o+4])+tenths(l[o+2])*open/100;int low=tenths(l[o+4])-tenths(l[o+3])*open/100;
+        int a=fx_step(top-y,-200,3400);int b=fx_step(y-low,-300,1500);int e=fx_step(open,0,46);return ((((22000+((a*43536)>>16))*(40000+((b*25536)>>16)))>>16)*(38000+((e*27536)>>16)))>>16;
+    }
+    // The white of the eye: finer and redder vessels towards its corners.
+    int veins(int x,int y,int z){
+        int e=fx_abs(fx_abs(z)-tenths(self.ez));int out_=fx_step(e,5*FA_MM,11*FA_MM);int v=fx_abs(fx_noise(x,y*2,z/2,11,self.seed+31)+fx_noise(x,y*3,z,10,self.seed+33)/3);int line=ONE-fx_step(v,0,5200);
+        return ONE+out_*2+((line*(out_+7000))>>16)*(8+self.red_eyes/7);
+    }
+}
+export Complexion complexion_of(Face_ h){
+    List<Patch> l=new List<Patch>();Mouth m=mouth_of(h);Looks_ w=h.who;int tired=w.life.tired;int red=w.hide.ruddy;int e=h.eye_z()-EYE_Z;int heat=h.p.mean(AU_KNIT)/4+h.p.mean(AU_SMILE)/5;
+    // Where, how far across, and how much more (or less) blood, pigment, oil and coarseness, in hundredths.
+    fa_patch(l,h.at(1075,-375,0,0),170,130+red,0,60,70+red/3);fa_patch(l,h.fixed(940,-120,0),200,18,0,40,30);fa_patch(l,h.at(900,430,0,0),420,-12,0,42,20);fa_patch(l,h.at(930,-960,0,100),220,30,4+w.mane.beard/8,20,46);
+    for(int i=1;i>=-1;i-=2){
+        fa_patch(l,h.at(975,-410,125*i,0),130,140+red,6,45,60);fa_patch(l,h.at(800,-330,400*i,0),340,70+heat+red*8/10,4,8,44);fa_patch(l,h.at(730,-520,470*i,40),300,30,0,-6,16);fa_patch(l,h.fixed(815,-20,(300+e)*i),200,46+tired/3,14+tired/4,-14,-34);fa_patch(l,h.fixed(822,-85,(240+e)*i),120,34+tired*8/10,22+tired*6/10,-6,-14);
+        fa_patch(l,h.fixed(-40,-40,790*i),330,95,0,0,-10);fa_patch(l,h.at(700,-820,350*i,90),330,-10,w.mane.beard/4,-10,16);
+    }
+    List<int> lids_l=new List<int>();for(int i=1;i>=-1;i-=2){Lids d=lids_of(h,i);lids_l.push(d.mid);lids_l.push(d.half);lids_l.push(d.up);lids_l.push(d.down);lids_l.push(d.m);}
+    return new Complexion{patches:l,m:m,mn:w.mane,plain_seed:w.seed,scalp:0,line:lipline(m.bow),on:new OnLip{red:0,wet:0,upper:false},wet:0,ez:h.eye_z(),ef:h.eye_f(),crepe:fa_worn(w)*(100-w.hide.oil/2)/100*(100+aged(w)*2)/100,freckled:w.hide.freckles,spotted:fx_clamp((w.age.years()-38)*(w.life.sun+20)/36,0,100),ruddy:red+w.life.smoke/4,oily:w.hide.oil*ONE/250-fa_worn(w)*170,red_eyes:tired+w.life.smoke/2,smooth:w.hide.smooth,seed:h.who.seed*1000,blood:ONE,melanin:ONE,rough:26000,shine:1000,lip:0,coarse:26000,even_:fx_clamp(4600/w.hide.melanin,14,100),lips_:190+fx_min(9600/w.hide.melanin,210)+fx_clamp((w.hide.melanin-60)*7/10,0,110),lids_:lids_l};
+}
+void fa_patch(List<Patch> l,Spot a,int r,int blood,int melanin,int oil,int coarse){l.push(new Patch{x:tenths(a.x),y:tenths(a.y),z:tenths(a.z),r:tenths(r),blood:blood*ONE/100,melanin:melanin*ONE/100,oil:oil*ONE/100,coarse:coarse*ONE/100});}

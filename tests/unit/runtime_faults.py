@@ -23,6 +23,12 @@ mount namespace that cannot be made (with `unshare -rm`, or as root through `sud
 where unprivileged user namespaces are restricted), is a failure, never a skip. Linux only.
 
 Usage: python3 -I tests/unit/runtime_faults.py ROOT CAPSTANC CC [CFLAGS...]
+
+CC links the Capstan programs (tests/run.sh passes tools/capstan-cc, which links them static-pie
+against musl, as every program is). The seccomp launcher is a C harness, not a Capstan program, and
+needs the kernel's headers (linux/audit.h, linux/filter.h, linux/seccomp.h), which musl's include
+path does not have: it is built with CAPSTAN_HOST_CC if that is set (tests/run.sh sets it to its
+HOST_CC, as for its other C harnesses), and with CC otherwise.
 """
 import errno, glob, os, platform, shutil, subprocess, sys, tempfile
 
@@ -30,6 +36,7 @@ ROOT = os.path.abspath(sys.argv[1])
 CAPSTANC = sys.argv[2]
 CC = sys.argv[3]
 CFLAGS = sys.argv[4:] or ["-O2", "-std=gnu11", "-w"]
+HOST_CC = os.environ.get("CAPSTAN_HOST_CC") or CC
 
 PROGRAMS = {
     "out": '''int main() {
@@ -54,10 +61,10 @@ PROGRAMS = {
     if (let t = host_temp_directory()) {
         int w = dir_write_log(t, "fault.log", escape_log("x"));
         int again = dir_write_log(t, "fault.log", escape_log("y"));
-        int back = -1;
+        Tainted int back = -1;
         if (let b = dir_read(t, "fault.log", 64)) { back = b.len(); }
         int r = dir_remove(t, "fault.log");
-        println("write " + int_to_str(w) + " rewrite " + int_to_str(again) + " read " + int_to_str(back) + " remove " + int_to_str(r));
+        println("write " + int_to_str(w) + " rewrite " + int_to_str(again) + " read " + escape_log(int_to_str(back)) + " remove " + int_to_str(r));
         host_close(t);
     } else { println("no temporary directory"); }
     return 0;
@@ -164,7 +171,7 @@ def main():
             exes[name] = exe
         launcher = os.path.join(tmp, "fault")
         open(launcher + ".c", "w").write(LAUNCHER)
-        r = run([CC, "-O2", "-w", launcher + ".c", "-o", launcher])
+        r = run([HOST_CC, "-O2", "-w", launcher + ".c", "-o", launcher])
         if r.returncode != 0:
             sys.exit(f"FAIL  runtime faults: the seccomp launcher does not build: {r.stderr}")
 

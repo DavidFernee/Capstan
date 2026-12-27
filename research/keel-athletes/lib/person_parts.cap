@@ -4,24 +4,28 @@
 export void paint_head(Cast m,Sculptor s,int shadow,int cut,int blush){
     Carved f=m.f;At_ h=s.f;int u=s.u;Complexion k=s.skin;int long_=s.face.who.shape.face_long;
     for(int i=0;i<f.pos.len();i+=3){P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
-        k.look(-q.z*1024/u-6144,q.y*1024/u,q.x*1024/u);int red=blush+(((k.blood-ONE_)*(300-k.smooth))>>16);int lip=(k.lip*620)>>16;if(!s.woman){lip=lip*7/10;}int dark=0;
+        k.look(-q.z*1024/u-6144,q.y*1024/u,q.x*1024/u);int red=blush+(((k.blood-ONE_)*(460-k.smooth*3/2))>>16);int lip=(k.lip*930)>>16;if(!s.woman){lip=lip*9/10;}int dark=0;
         if(lip<40){lip=m_min(-(((k.melanin-ONE_)*(70+s.b.melanin/3)*(100-k.smooth/2)/100)>>16),0);if(k.melanin<ONE_){lip=0;}}
-        if(!s.woman&&shadow>0&&lip<=0){dark=bearded(x,y,z+FORE,long_)*shadow/1000;}
+        if(!s.woman&&shadow>0&&lip<400){dark=bearded(x,y,z+FORE,long_)*shadow/1000*(400-m_max(lip,0))/400;}
+        if(lip>0){dark=m_max(dark,(((k.wet*lip/1000)*900)>>16)-380);}      // where the lips meet it is dark
         if(y>-650){int hl=s.hairline(x,y,z);if(m_abs(x)>715&&z<75&&z>-190&&y<290&&y>-330){hl=0;}if(cut==SHAVED){dark=m_max(dark,hl*380/1000);}else{dark=m_max(dark,hl*900/1000);}}
         f.grain[i]=red;f.grain[i+1]=lip;f.grain[i+2]=dark;}
 }
 // Where a beard grows, thousandths, by the face library's line: down before the ear, along the cheek and over the lip. It is kept trimmed to just
 // beneath the jaw, which is ours, so that the neck is seen.
-export int bearded(int x,int y,int f,int long_){int py=y*100/(100+long_);int pz=m_abs(x);int line=-190-(f-60)*62/100;if(f>560){line=-560+(f-560)*30/100;}if(f>860){line=-470;}int keep=m_clamp((line-py+20)*1000/130,0,1000);int low=-790-(f-190)*58/100;if(low< -1150){low=-1150;}keep=keep*m_clamp((py-low+20)*1000/110,0,1000)/1000;if(f<100){keep=keep*m_clamp((f+10)*1000/110,0,1000)/1000;}if(f>880&&py< -800&&py> -930&&pz>60&&pz<190){keep=keep/3;}if(f>860&&py> -560&&pz<34){keep=keep/3;}return keep;}
+export int bearded(int x,int y,int f,int long_){int py=y*100/(100+long_);int pz=m_abs(x);int line=-190-(f-60)*62/100;if(f>560){line=-560+(f-560)*30/100;}if(f>860){line=-470;}int keep=m_clamp((line-py+20)*1000/130,0,1000);int low=-790-(f-190)*58/100;if(low< -1150){low=-1150;}keep=keep*m_clamp((py-low+20)*1000/110,0,1000)/1000;if(f<100){keep=keep*m_clamp((f+10)*1000/110,0,1000)/1000;}if(f>800){int bald=soft_box_(py,-865,65)*soft_box_(pz,125,65)/1000*m_clamp((f-840)*12,0,1000)/1000;bald=m_max(bald,m_clamp((py+590)*14,0,1000)*soft_box_(pz,0,34)/1000);keep=keep*(1000-bald*(360+m_clamp((py+900)*2,0,290))/1000)/1000;}return keep;}
+// 1000 within `half` of `mid`, and fading to nothing over as much again.
+int soft_box_(int v,int mid,int half){return m_clamp((half*2-m_abs(v-mid))*1000/half,0,1000);}
 // Teeth, gums and tongue, where a mouth is open enough to show them.
 export void show_mouth(Camera_ c,Sculptor s){
     if(s.l.open<60&&s.l.smile<260){return;}List<Putty> in_=inside_mouth(s.face);for(int i=0;i<in_.len();i+=1){Clay q=clay();q.hold(in_[i],s.f,s.u,IN_TRUNK);P3 mid=s.p(0,-740,700);Cast m=q.mould(18,0,p3(mid.x-1900,mid.y-1900,mid.z-1900),p3(mid.x+1900,mid.y+1900,mid.z+1900));if(m.near.len()==0){continue;}
-        int rgb=0xD9CFB8;if(i>0){rgb=0xA85A56;}m.f.parts[0]=stock_of(OF_TOOTH,rgb,0,i);c.stand(m.f);}}
+        int rgb=0xD9CFB8;if(i>0){rgb=0xA85A56;}m.f.parts[0]=stock_of(OF_TOOTH,rgb,0,i);settled(m.f,s,true);c.stand(m.f);}}
 // Body skin: flushed at knees, elbows, knuckles and shins, paler inside the arms.
-export void paint_body(Cast m,int blush){Carved f=m.f;for(int i=0;i<f.pos.len();i+=3){int n=m.near[i/3];int red=blush;if(n==46||n==47){red+=200;}if(n==48){red+=420;}if(n==60||n==61){red+=60;}f.grain[i]=red;f.grain[i+1]=0;if(n==48){f.grain[i+1]=60;}f.grain[i+2]=0;}}
+export void paint_body(Cast m,int blush){Carved f=m.f;for(int i=0;i<f.pos.len();i+=3){int n=m.near[i/3];int red=blush;if(n==46||n==47){red+=200;}if(n==48||n==49){red+=420;}if(n==60||n==61){red+=60;}f.grain[i]=red;f.grain[i+1]=0;if(n==48||n==49){f.grain[i+1]=60;}f.grain[i+2]=0;}}
 export Carved eyes_of(Sculptor s,int rgb){
-    Carved f=carved();int part=f.part(OF_EYEBALL,rgb,s.l.seed);At_ h=s.f;int u=s.u;int rad=(s.eye_r-1)*u/10;int gy=s.l.look_x*WHOLE_TURN/360;int gp=s.l.look_y*WHOLE_TURN/360;P3 fw=h.way((turn_sine_(gy)>>10)*60,(turn_sine_(gp)>>10)*60,(turn_cosine_(gy)>>10)*60);P3 rt=one_long(across_both(h.y,fw));P3 up=across_both(fw,rt);
-    for(int s2=-1;s2<=1;s2+=2){P3 o=s.p(s2*s.eye_x,s.eye_y,s.eye_z);int base=f.pos.len()/3;int n=48;int m=36;
+    Carved f=carved();int part=f.part(OF_EYEBALL,rgb,s.l.seed);At_ h=s.f;int u=s.u;int rad=(s.eye_r-1)*u/10;
+    // Eyes turn in towards what is near: `near` millimetres away, or nothing for far off.
+    for(int s2=-1;s2<=1;s2+=2){int gy=s.l.look_x*WHOLE_TURN/360;if(s.l.near>0){gy-=s2*32*WHOLE_TURN*10/63/s.l.near;}int gp=s.l.look_y*WHOLE_TURN/360;P3 fw=h.way((turn_sine_(gy)>>10)*60,(turn_sine_(gp)>>10)*60,(turn_cosine_(gy)>>10)*60);P3 rt=one_long(across_both(h.y,fw));P3 up=across_both(fw,rt);P3 o=s.p(s2*s.eye_x,s.eye_y,s.eye_z);int base=f.pos.len()/3;int n=48;int m=36;
         for(int i=0;i<=m;i+=1){int a=i*22000/m;int si=turn_sine_(a);int co=turn_cosine_(a);for(int j=0;j<n;j+=1){int b=j*WHOLE_TURN/n;int x=(si>>10)*(turn_cosine_(b)>>10);int y=(si>>10)*(turn_sine_(b)>>10);int z=co;P3 d=p3((rt.x>>10)*(x>>10)+(up.x>>10)*(y>>10)+(fw.x>>10)*(z>>10),(rt.y>>10)*(x>>10)+(up.y>>10)*(y>>10)+(fw.y>>10)*(z>>10),(rt.z>>10)*(x>>10)+(up.z>>10)*(y>>10)+(fw.z>>10)*(z>>10));
             int r=rad;int off=si>>10;int cor=m_clamp(470-off,0,470);r+=rad*cor/470*55/1000*m_min(cor+200,470)/470;P3 p=along_by(o,d,r);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(d.x>>6);f.nor.push(d.y>>6);f.nor.push(d.z>>6);f.grain.push((x>>10)*400/1024);f.grain.push((y>>10)*400/1024);f.grain.push((z>>10)*400/1024);}}
         for(int i=0;i<m;i+=1){for(int j=0;j<n;j+=1){int a=base+i*n+j;int b=base+i*n+(j+1)%n;f.face_(part,a,a+n,b,false);f.face_(part,b,a+n,b+n,false);}}}

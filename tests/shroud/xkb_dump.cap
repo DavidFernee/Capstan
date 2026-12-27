@@ -36,15 +36,15 @@ int main() {
         masks.push(XKB_MOD_MOD4);
         for (int kc = 0; kc <= XKB_MAX_KEYCODE; kc += 1) {
             if (let key = xkb_find_key(km, kc)) {
-                List<string> parts = new List<string>();
-                parts.push(int_to_str(kc));
-                if (key.repeats) { parts.push("r"); } else { parts.push("-"); }
+                List<Tainted> parts = new List<Tainted>();
+                parts.push(taint(int_to_str(kc)));
+                if (key.repeats) { parts.push(taint("r")); } else { parts.push(taint("-")); }
                 for (int layout = 0; layout < 2; layout += 1) {
                     for (int m = 0; m < masks.len(); m += 1) {
                         parts.push(int_to_str(xkb_keysym_for(km, kc, masks[m], layout)));
                     }
                 }
-                println(join(parts, " "));
+                println(escape_log(join(parts, " ")));
             }
         }
         return 0;

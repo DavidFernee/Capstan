@@ -178,7 +178,7 @@ Minimum distinctions to investigate and preserve:
 - SQL parameters and query structure;
 - log/terminal-safe text and structured log fields.
 
-No generic `sanitize`, `trust` or cast may erase provenance. Declassification must be explicit, policy-constrained, narrowly typed and auditable. The current `trust()` escape hatch is incompatible with the proposed Safe profile unless a revised formal rule and evidence establish a safe, bounded use.
+No generic `sanitize`, `trust` or cast may erase provenance. Declassification must be explicit, policy-constrained, narrowly typed and auditable. `trust()`, the one escape hatch, was removed from the language on 25 December 2026.
 
 Research questions: which labels form a lattice, which contexts are nominal non-coercible types, and how should context state compose across templates and multiple statements? Do not assume all these dimensions can be represented by a single taint bit.
 

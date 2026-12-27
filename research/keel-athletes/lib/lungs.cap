@@ -1,0 +1,46 @@
+// Keel athletes: lungs. A volume of air that goes in and out, and how hard it can be blown. Needs no body: lib/breath makes a person's from
+// their build and moves the trunk by them, and a wind instrument can use them alone.
+//
+//   int went=l.moves(-900,16);             breathes out at 900 ml a second for 16 ms; never more than is there, never past full
+//   int pa=l.blows(3200,240);              wants 3200 Pa in the mouth while 240 cubic mm go through the reed; gives the Pa that can be made
+//   int came=l.gulps(1800,1);              a quick breath in through the open mouth, towards 1800 ml more, for one ms
+//
+// Nobody can sing, blow or run on breath they have not got. When to breathe, and how hard, is for whoever moves the person or plays the
+// instrument; here there is only a quiet breath, for somebody at rest.
+//
+// The most a chest can push or draw, by how full it is: 48 adults at nine volumes each (Lausted and others 2006). Its spring: about 40 hPa outward
+// when full, none at rest and 20 inward when emptied (the curve Zhang 2016 uses). How fast air can be drawn in is set by eye. README, Sources.
+// Not medical: no blood, and no disease.
+export struct Lungs { int total;int rest;int least;int air;int part;int clock;int from;int most;                 // millilitres: full, at rest, emptied, and now; part: millionths of one not yet moved; clock: ms into a quiet breath, and what was in them when it began; most: Pa, the hardest they could ever push
+    // Moves air at `flow` millilitres a second, in when more than nothing and out when less, for `ms`. Gives back the millilitres that really went.
+    int moves(int flow,int ms){return self.takes_(flow*ms*1000);}
+    int takes_(int micro){int want=micro+self.part;int go=want/1000000;self.part=want-go*1000000;int to=self.air+go;if(to<self.least){to=self.least;self.part=0;}if(to>self.total){to=self.total;self.part=0;}go=to-self.air;self.air=to;return go;}
+    int room(){return self.total-self.air;}             // how much more could be breathed in
+    int left(){return self.air-self.least;}             // how much could still be breathed out
+    // How full they look, for `Rig.breathes`: 0 at the end of a quiet breath out, 1000 full, -1000 emptied.
+    int shows(){int d=self.air-self.rest;if(d>=0){return d*1000/m_max(self.total-self.rest,1);}return d*1000/m_max(self.rest-self.least,1);}
+    int quiet(){return self.total*8/100;}               // a quiet breath, millilitres
+    // A quiet breath at rest, over and over: about fifteen a minute, in for two fifths of it. Gives back the millilitres that went.
+    int quietly(int ms){int was=self.clock;self.clock+=ms;if(was==0||self.clock>=QUIET_){self.clock=self.clock%QUIET_;self.from=self.air;}int t=self.clock;int to=0;
+        if(t<QUIET_IN){to=self.from+(self.rest+self.quiet()-self.from)*in_out_(t*1000/QUIET_IN)/1000;}else{int u=1000-m_min((t-QUIET_IN)*1000/(QUIET_*9/10-QUIET_IN),1000);to=self.rest+self.quiet()*(u*u/1000)/1000;}      // out it goes fast at first, then slower, and waits a moment
+        int go=m_clamp(to,self.least,self.total)-self.air;self.air+=go;return go;}
+    // ---- pressure, in pascals more than the air outside
+    // How full, from 0 emptied to 1000 full.
+    int fills(){return m_clamp((self.air-self.least)*1000/m_max(self.total-self.least,1),0,1000);}
+    // What the chest does by itself with every muscle let go: it pushes out when full and draws in when emptied, gently near rest and harder at the ends.
+    int spring(){int x=self.shows();int xx=x*x/1000;if(x>=0){return x*(3500+xx/2)/1000;}return x*(1500+xx/2)/1000;}
+    int pushes(){return self.most*(340+143*log_thousandths_(m_max(self.fills(),10))/1000)/1000;}                     // the hardest they can blow now
+    int draws(){return self.most*m_max(234*log_thousandths_(m_max(1000-self.fills(),10))/1000-83,0)/1000;}             // and the hardest they can suck, as a number more than nothing
+    // Blows for one step: `want` Pa in the mouth, and `gone` cubic millimetres that went through the reed or the lips. Gives back the Pa that can really be made, which falls as they empty and is nothing when there is no more.
+    int blows(int want,int gone){int ask=m_max(gone,0);self.takes_(-ask*1000);if(self.left()<=0){return 0;}return m_clamp(want,0,self.pushes());}
+    // What muscle has to add to the spring for so much pressure: more than nothing is the belly and ribs pushing, and less is the ribs holding full lungs back.
+    int effort(int pa){return pa-self.spring();}
+    // Breathes in through the open mouth for `ms` until `want` ml more are in than there were when it began; the rush is as fast as the muscles can make it, and slower as they fill. `want` counts down: pass on what is left. Gives back the ml that came.
+    int gulps(int want,int ms){if(want<=0){return 0;}int flow=root_of_(self.draws()*RUSH_);return self.moves(m_min(flow,want*1000/m_max(ms,1)),ms);}
+}
+const int RUSH_=2500;                   // (ml a second) squared to a Pa: about four litres a second from half full, a quick breath and not the quickest there is; by eye
+const int QUIET_=3900;const int QUIET_IN=QUIET_*41/100;         // ms
+int in_out_(int t){return t*t/1000*(3000-2*t)/1000;}
+int root_of_(int n){if(n<=0){return 0;}int x=n;int y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+// The natural logarithm of a percentage, asked for in thousandths of the whole and given in thousandths.
+int log_thousandths_(int t){int k=0;int n=t*1024;int one=10240;while(n>=one*2){n=n/2;k+=1;}int z=(n-one)*1000000/(n+one);int zz=z*z/1000000;return (k*693147+2*(z+z*zz/3000000+z*zz/1000000*zz/5000000))/1000;}
