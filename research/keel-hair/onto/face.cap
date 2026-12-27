@@ -32,7 +32,9 @@ int face_bend(Brows b){return hair_type(b.curl).bend/3;}
 // The middle of a brow from its inner end to its outer, by the face's own bones.
 List<Spot> brow_line(Sculptor s,Brows b,int sd){
     Face_ f=s.face;Shaping h=f.who.shape;int high=BROW_AT+h.brow_high/2-slack(f.who)*14/100-b.down;int flat=100-b.straight;int arch=h.brow_arch*flat/100;int tilt=h.brow_tilt*flat/100;int mid=16*(100-flat)/100;
-    return curve(way4(f.at(930+h.ridge,150+high+mid,(98+h.brow_gap)*sd,0),f.at(915+h.ridge,182+high+tilt/6,(250+h.brow_gap/2)*sd,0),f.at(868+h.ridge,202+high+arch*2/3+tilt/2-mid,390*sd,0),f.at(800+h.ridge/2,186+high+arch/2+tilt,520*sd,0)),24);}
+    // It climbs from its inner end to its highest place, two thirds of the way out, and comes down from there, but never below where it began: otherwise it is a squiggle.
+    int y0=150+high+mid;int y1=m_max(182+high+tilt/6,y0+12);int y2=m_max(202+high+arch*2/3+tilt/2-mid,y1+6);int y3=m_clamp(186+high+arch/2+tilt,y0-6,y2-8);
+    return curve(way4(f.at(930+h.ridge,y0,(98+h.brow_gap)*sd,0),f.at(915+h.ridge,y1,(250+h.brow_gap/2)*sd,0),f.at(868+h.ridge,y2,390*sd,0),f.at(800+h.ridge/2,y3,520*sd,0)),24);}
 // Half as high as it is, tenths, so far along: blunt at the inner end, fullest a third of the way, and drawn out to a point.
 int brow_half(Sculptor s,Brows b,int t){int h=40;if(t<220){h=24+t*16/220;}else if(t>480){h=40-(t-480)*31/544;}return h*(140+s.face.who.shape.brow_thick)/140*b.full/100;}
 int under_brow(Sculptor s,Brows b,List<Spot> line,int x,int y,int z){
