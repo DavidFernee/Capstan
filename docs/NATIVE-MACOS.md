@@ -59,13 +59,13 @@ three, and gave the same weights each time.
 | A changed file | runs | its signature no longer fits, and macOS does not run it |
 | Seachest's integrity test | the program in memory | the same; an address is compared by what it points at, since it has moved |
 | Set-user-ID | no directories or addresses from the command line | the same (`issetugid`) |
+| A network connection's socket | made so that it does not wait, closes itself and raises no signal | set at once after it is made, or it is closed again |
 
 The signature is "ad hoc": it says that the file is as it was made, not who made it.
 
 ## What is refused
 
-Windows, shared memory and network connections (`host_display`, `host_shm`, `host_tcp`, `host_udp`), when the program is
-built. Actors are refused too, as for every 64-bit ARM target (`refuse_actors` in `compiler/checker.cap`).
+Windows and shared memory (`host_display`, `host_shm`), when the program is built. Actors are refused too, as for every 64-bit ARM target (`refuse_actors` in `compiler/checker.cap`).
 
 ## Starting a program
 
@@ -108,6 +108,7 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
   the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
   `--compiler`, the compiler for a Mac compiles itself to the very same file.
 - `tests/mac/made_up.py`: 64 made-up programs, aimed at what is done only for speed, end the same as on x86-64.
+- `tests/mac/net.py`: the network clients of `tests/net` end as on Linux, against the same peers.
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
 - `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.

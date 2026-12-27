@@ -18,7 +18,10 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/random.h>
+#include <netinet/in.h>
+#include <signal.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/syscall.h>
@@ -44,7 +47,8 @@ static void bad(const char *what) {
 static int to_darwin(int e) {
     static const int m[][2] = {{EAGAIN, 35}, {EDEADLK, 11}, {EINPROGRESS, 36}, {ENOTSOCK, 38}, {ELOOP, 62}, {ENAMETOOLONG, 63},
         {ENOTEMPTY, 66}, {EDQUOT, 69}, {ENOSYS, 78}, {EOVERFLOW, 84}, {EILSEQ, 92}, {EOPNOTSUPP, 102}, {EADDRINUSE, 48},
-        {ECONNREFUSED, 61}, {ETIMEDOUT, 60}, {ESTALE, 70}};
+        {ECONNREFUSED, 61}, {EMSGSIZE, 40}, {EAFNOSUPPORT, 47}, {EADDRNOTAVAIL, 49}, {ENETUNREACH, 51}, {ECONNRESET, 54}, {ENOBUFS, 55},
+        {EISCONN, 56}, {ENOTCONN, 57}, {EHOSTUNREACH, 65}, {EALREADY, 37}, {EDESTADDRREQ, 39}, {EPROTONOSUPPORT, 43}, {ETIMEDOUT, 60}, {ESTALE, 70}};
     for (unsigned i = 0; i < sizeof m / sizeof m[0]; i++) if (m[i][0] == e) return m[i][1];
     if (e < 35) return e;
     return 5;
@@ -137,6 +141,7 @@ static long f_clock_gettime(long c, struct timespec *t) {
     return ret(clock_gettime(c == 0 ? CLOCK_REALTIME : c == 6 ? CLOCK_BOOTTIME : CLOCK_MONOTONIC_RAW, t));
 }
 static long f_fcntl(long fd, long cmd, long arg) {
+    if (cmd == 4) { if (arg != 4) bad("fcntl(F_SETFL)"); return ret(fcntl((int)fd, F_SETFL, O_NONBLOCK)); }
     if (cmd != 1 && cmd != 2 && cmd != 67) bad("fcntl()");
     return ret(fcntl((int)fd, cmd == 1 ? F_GETFD : cmd == 2 ? F_SETFD : F_DUPFD_CLOEXEC, (int)arg));
 }
@@ -203,6 +208,59 @@ static long f_region(long task, uint64_t *addr, uint64_t *size, uint32_t *depth,
     }
     return 1;
 }
+/* ---- sockets ---- */
+static uint8_t quiet[1024];                                 /* SO_NOSIGPIPE of each */
+static int over_ipv4;                                       /* ::1 is 127.0.0.1, on a machine without IPv6 */
+static long f_socket(long family, long kind, long protocol) {
+    if ((family != 30 && family != 2) || (kind != 1 && kind != 2) || protocol) bad("socket()");
+    if (fault("nosocket")) { d_errno = 78; return -1; }
+    int fd = socket(family == 30 ? AF_INET6 : AF_INET, (int)kind, 0);
+    over_ipv4 = fd < 0 && family == 30 && errno == EAFNOSUPPORT && getenv("MAC_NET6_AS_4");
+    if (over_ipv4) fd = socket(AF_INET, (int)kind, 0);
+    if (fd >= 1024) bad("too many files for the stand-in");
+    if (fd >= 0) quiet[fd] = 0;
+    return ret(fd);
+}
+static long f_connect(long fd, const uint8_t *a, uint32_t n) {
+    struct sockaddr_storage to;
+    if (!(n == 28 && a[0] == 28 && a[1] == 30) && !(n == 16 && a[0] == 16 && a[1] == 2)) bad("connect() to what is no address on a Mac");
+    int flags = fcntl((int)fd, F_GETFL), closes = fcntl((int)fd, F_GETFD);
+    if (!(flags & O_NONBLOCK) || !(closes & FD_CLOEXEC) || !quiet[fd]) bad("connect() of a socket that waits, stays open or raises a signal");
+    memcpy(&to, a, n);
+    to.ss_family = a[1] == 30 ? AF_INET6 : AF_INET;
+    if (a[1] == 30 && over_ipv4) {
+        struct sockaddr_in6 *six = (struct sockaddr_in6 *)&to;
+        struct sockaddr_in four = {.sin_family = AF_INET, .sin_port = six->sin6_port, .sin_addr = {htonl(INADDR_LOOPBACK)}};
+        if (memcmp(&six->sin6_addr, &in6addr_loopback, 16) || six->sin6_flowinfo || six->sin6_scope_id) bad("connect() to another than ::1");
+        memcpy(&to, &four, n = sizeof four);
+    }
+    return ret(connect((int)fd, (struct sockaddr *)&to, n));
+}
+static long f_setsockopt(long fd, long level, long name, const int *v, uint32_t n) {
+    if (level != 0xffff || n != 4 || *v == 0) bad("setsockopt()");
+    if (name == 0x1022) { if (fault("nooption")) { d_errno = 22; return -1; } quiet[fd] = 1; return 0; }
+    if (name != 0x1001) bad("setsockopt() of an unknown option");
+    return ret(setsockopt((int)fd, SOL_SOCKET, SO_SNDBUF, v, n));
+}
+static long f_getsockopt(long fd, long level, long name, int *v, uint32_t *n) {
+    if (level != 0xffff || name != 0x1007 || *n != 4) bad("getsockopt()");
+    long r = getsockopt((int)fd, SOL_SOCKET, SO_ERROR, v, n);
+    if (*v) *v = to_darwin(*v);
+    return ret(r);
+}
+static long f_send(long fd, const void *p, long n, long flags) {
+    if (flags != 0x80) bad("send()");
+    return ret(send((int)fd, p, (size_t)n, MSG_DONTWAIT | (quiet[fd] ? MSG_NOSIGNAL : 0)));
+}
+struct d_msghdr { void *name; uint32_t namelen, p1; struct iovec *iov; int32_t iovlen, p2; void *control; uint32_t controllen; int32_t flags; };
+static long f_recvmsg(long fd, struct d_msghdr *m, long flags) {
+    if (flags != 0x80 || m->name || m->namelen || m->iovlen != 1 || m->control || m->controllen) bad("recvmsg()");
+    struct msghdr h = {0};
+    h.msg_iov = m->iov; h.msg_iovlen = 1;
+    long r = recvmsg((int)fd, &h, MSG_DONTWAIT);
+    m->flags = (h.msg_flags & MSG_TRUNC ? 0x10 : 0) | 0x8;     /* and one that the program does not know */
+    return ret(r);
+}
 static uint32_t f_task = 515;
 static long f_fstatfs(long fd, uint8_t *o) {
     struct statfs s;
@@ -224,6 +282,8 @@ static const struct { const char *name; void *f; int stack; } functions[] = {
     {"mprotect", f_mprotect, 0}, {"fsync", f_fsync, 0}, {"getrlimit", f_getrlimit, 0}, {"sysctlbyname", f_sysctlbyname, 0},
     {"getentropy", f_getentropy, 0}, {"clock_gettime", f_clock_gettime, 0}, {"fcntl", f_fcntl, 2}, {"mkdirat", f_mkdirat, 0},
     {"unlinkat", f_unlinkat, 0}, {"renameat", f_renameat, 0}, {"linkat", f_linkat, 0}, {"renameatx_np", f_renameatx_np, 0}, {"poll", f_poll, 0},
+    {"socket", f_socket, 0}, {"connect", f_connect, 0}, {"setsockopt", f_setsockopt, 0}, {"getsockopt", f_getsockopt, 0}, {"send", f_send, 0},
+    {"recvmsg", f_recvmsg, 0},
     {"ftruncate", f_ftruncate, 0}, {"pwrite", f_pwrite, 0}, {"__error", f_error, 0}, {"getpid", f_getpid, 0}, {"geteuid", f_geteuid, 0},
     {"issetugid", f_issetugid, 0}, {"csops", f_csops, 0}, {"_dyld_image_count", f_image_count, 0}, {"_dyld_get_image_header", f_image_header, 0},
     {"_dyld_get_image_vmaddr_slide", f_image_slide, 0}, {"_dyld_get_image_name", f_image_name, 0}, {"_NSGetMachExecuteHeader", f_main_header, 0},

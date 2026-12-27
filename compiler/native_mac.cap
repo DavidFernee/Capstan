@@ -23,7 +23,7 @@ const int MX_GUARD = 65536;                 // below the stack, memory that noth
 const int MX_STACK_LEAST = 524288;
 
 // The functions of libSystem, in the order of their addresses in the image (the "got").
-const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs";
+const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg";
 
 const int MR0 = 0;                          // x0 to x5: the arguments of a function of libSystem
 const int MR1 = 1;
@@ -55,8 +55,7 @@ export bool mac_has_own(string name) { return name == "rt_sys_openat2"; }
 
 // What the language offers and this target does not have yet. Refused when the program is built.
 export bool mac_lacks(string builtin) {
-    return builtin == "host_display" || builtin == "host_shm" || builtin == "host_tcp" || builtin == "host_tcp4"
-        || builtin == "host_udp" || builtin == "host_udp4";
+    return builtin == "host_display" || builtin == "host_shm";
 }
 
 List<string> mac_words(string s) {
@@ -194,6 +193,7 @@ export void emit_mac_syscalls(NGen g) {
     int failed = new_label(g);
     int over = new_label(g);
     int invalid = new_label(g);
+    int number = new_label(g);
     bind(g, rt_label(g, "ksys"));
     List<int> kept = new List<int>();
     for (int r = RCX; r <= 15; r += 1) { if (r != RSP && r != RBP) { kept.push(r); } }
@@ -417,6 +417,8 @@ export void emit_mac_syscalls(NGen g) {
     jmp_l(g, answer32);
     bind(g, next);
 
+    mac_network(g, answer32, answer, number, invalid);
+
     // exit_group: the program ends
     next = mac_case(g, 231);
     m_mov(g, MR0, RDI);
@@ -438,6 +440,7 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, failed);
     m_call(g, "__error");
     arm_code(g, "b9400000");                    // ldr w0, [x0]
+    bind(g, number);
     int small = new_label(g);
     alu_ri(g, 7, RAX, 127);
     jcc_l(g, CC_BE, small);
@@ -449,6 +452,216 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, over);
     for (int i = kept.len() - 1; i >= 0; i -= 1) { pop_r(g, kept[i]); }
     ret_i(g);
+}
+
+// The requests of the network clients. The runtime makes them for one address each, which the program was given; what
+// it may ask is only what it does ask, and everything else is invalid. macOS cannot make a socket that already closes
+// itself, does not wait and raises no signal, so that is set before anyone else has it: a program starts no other.
+void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
+    // socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)
+    int next = mac_case(g, 41);
+    int family = new_label(g);
+    int kind = new_label(g);
+    int bytes = new_label(g);
+    int none_made = new_label(g);
+    int undo = new_label(g);
+    a_number(g, MR0, MAC_INET6);
+    alu_ri(g, 7, RDI, 10);
+    jcc_l(g, CC_E, family);
+    a_number(g, MR0, 2);
+    alu_ri(g, 7, RDI, 2);
+    jcc_l(g, CC_NE, invalid);
+    bind(g, family);
+    m_mov(g, MR1, RSI);
+    alu_ri(g, 5, MR1, 526336);
+    alu_ri(g, 7, MR1, 1);                       // SOCK_STREAM
+    jcc_l(g, CC_E, kind);
+    alu_ri(g, 7, MR1, 2);                       // SOCK_DGRAM
+    jcc_l(g, CC_NE, invalid);
+    bind(g, kind);
+    m_room(g, 32);
+    m_str(g, MR1, 31, 16);
+    a_number(g, MR2, 0);
+    m_call(g, "socket");
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, none_made);
+    m_mov(g, MK0, MR0);
+    a_number(g, 1, 1);                          // FD_CLOEXEC
+    m_str(g, 1, 31, 0);
+    a_number(g, MR1, 2);                        // F_SETFD
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    m_mov(g, MR0, MK0);
+    a_number(g, 1, 4);                          // O_NONBLOCK
+    m_str(g, 1, 31, 0);
+    a_number(g, MR1, 4);                        // F_SETFL
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    mac_socket_option(g, 4130, 1, undo);        // SO_NOSIGPIPE
+    m_ldr(g, 1, 31, 16);
+    alu_ri(g, 7, RCX, 1);
+    jcc_l(g, CC_E, bytes);
+    mac_socket_option(g, 4097, 131072, undo);   // SO_SNDBUF: a datagram of more than 9216 bytes needs it
+    bind(g, bytes);
+    m_mov(g, MR0, MK0);
+    bind(g, none_made);
+    m_room_back(g, 32);
+    jmp_l(g, answer32);
+    bind(g, undo);
+    m_call(g, "__error");
+    arm_code(g, "b9400000");                    // ldr w0, [x0]
+    m_str(g, MR0, 31, 0);
+    m_mov(g, MR0, MK0);
+    m_call(g, "close");
+    m_ldr(g, MR0, 31, 0);
+    m_room_back(g, 32);
+    jmp_l(g, number);
+    bind(g, next);
+
+    // connect(socket, address, bytes): sockaddr_in6 or sockaddr_in, which begin with their length here
+    next = mac_case(g, 42);
+    int short_one = new_label(g);
+    int ready = new_label(g);
+    arm_code(g, "794000c1");                    // ldrh w1, [x6]
+    alu_ri(g, 7, RDX, 28);
+    jcc_l(g, CC_NE, short_one);
+    alu_ri(g, 7, RCX, 10);
+    jcc_l(g, CC_NE, invalid);
+    m_room(g, 32);
+    mac_words_across(g, 7);
+    a_number(g, 1, 28 + 256 * MAC_INET6);
+    jmp_l(g, ready);
+    bind(g, short_one);
+    alu_ri(g, 7, RDX, 16);
+    jcc_l(g, CC_NE, invalid);
+    alu_ri(g, 7, RCX, 2);
+    jcc_l(g, CC_NE, invalid);
+    m_room(g, 32);
+    mac_words_across(g, 4);
+    a_number(g, 1, 16 + 256 * 2);
+    bind(g, ready);
+    arm_code(g, "790003e1");                    // strh w1, [sp]
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    m_call(g, "connect");
+    m_room_back(g, 32);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // getsockopt(socket, SOL_SOCKET, SO_ERROR, answer, its size): the answer is the number of an error too
+    next = mac_case(g, 55);
+    int none_there = new_label(g);
+    alu_ri(g, 7, RSI, 1);
+    jcc_l(g, CC_NE, invalid);
+    alu_ri(g, 7, RDX, 4);
+    jcc_l(g, CC_NE, invalid);
+    m_mov(g, MK0, R10);
+    m_room(g, 16);
+    a_number(g, 1, 4);
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    m_mov(g, MR0, RDI);
+    a_number(g, MR1, 65535);                    // SOL_SOCKET
+    a_number(g, MR2, 4103);                     // SO_ERROR
+    m_sp(g, MR3);
+    arm_code(g, "910023e4");                    // add x4, sp, 8
+    m_call(g, "getsockopt");
+    arm_code(g, "b94003e1");                    // ldr w1, [sp]
+    m_room_back(g, 16);
+    m_str(g, 31, MK0, 0);
+    op_rr(g, 133, RCX, RCX);
+    jcc_l(g, CC_E, none_there);
+    // What went wrong with the connection is given as if this request had failed with it: the runtime takes either.
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_NE, none_there);
+    m_mov(g, MR0, RCX);
+    jmp_l(g, number);
+    bind(g, none_there);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // sendmsg(socket, message, MSG_NOSIGNAL | MSG_DONTWAIT): one piece of bytes, and nothing beside it
+    next = mac_case(g, 46);
+    alu_ri(g, 7, RDX, 16448);
+    jcc_l(g, CC_NE, invalid);
+    mac_one_piece(g, invalid);
+    m_mov(g, MR0, RDI);
+    m_ldr(g, MR1, 12, 0);
+    m_ldr(g, MR2, 12, 8);
+    a_number(g, MR3, 128);                      // MSG_DONTWAIT
+    m_call(g, "send");
+    jmp_l(g, answer);
+    bind(g, next);
+
+    // recvmsg(socket, message, MSG_DONTWAIT | MSG_CMSG_CLOEXEC): the same, and whether more came than there was room for
+    next = mac_case(g, 47);
+    int whole = new_label(g);
+    alu_ri(g, 7, RDX, 1073741888);
+    jcc_l(g, CC_NE, invalid);
+    m_mov(g, MK0, RSI);
+    m_ldr(g, 12, RSI, 16);
+    m_room(g, 48);
+    arm_code(g, "a9007fff");                    // stp xzr, xzr, [sp]
+    m_str(g, 12, 31, 16);                       // msg_iov
+    a_number(g, 1, 1);
+    m_str(g, 1, 31, 24);                        // msg_iovlen
+    arm_code(g, "a9027fff");                    // stp xzr, xzr, [sp, 32]
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    a_number(g, MR2, 128);                      // MSG_DONTWAIT
+    m_call(g, "recvmsg");
+    arm_code(g, "b9402fe1");                    // ldr w1, [sp, 44]; msg_flags
+    m_room_back(g, 48);
+    m_str(g, 31, MK0, 40);                      // msg_controllen
+    alu_ri(g, 4, RCX, 16);                      // MSG_TRUNC
+    jcc_l(g, CC_E, whole);
+    a_number(g, 1, 32);
+    bind(g, whole);
+    m_str(g, 1, MK0, 48);
+    jmp_l(g, answer);
+    bind(g, next);
+}
+
+const int MAC_INET6 = 30;
+
+// On to `other` unless the function of libSystem said 0.
+void mac_or(NGen g, int other) {
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_NE, other);
+}
+
+// An option of the socket in x19, with 8 bytes of room at [sp].
+void mac_socket_option(NGen g, int option, int value, int other) {
+    a_number(g, 1, value);
+    m_str(g, 1, 31, 0);
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 65535);                    // SOL_SOCKET
+    a_number(g, MR2, option);
+    m_sp(g, MR3);
+    a_number(g, MR4, 4);
+    m_call(g, "setsockopt");
+    mac_or(g, other);
+}
+
+// n times 4 bytes from [x6] to [sp]
+void mac_words_across(NGen g, int n) {
+    for (int i = 0; i < n; i += 1) {
+        a_word(g, 3107979265 + 192 + (i << 10));           // ldr w1, [x6, 4 * i]
+        a_word(g, 3103785953 + (i << 10));                 // str w1, [sp, 4 * i]
+    }
+}
+
+// r12 = the one piece of the message at r6, which has nothing beside it.
+void mac_one_piece(NGen g, int invalid) {
+    m_ldr(g, 12, RSI, 24);
+    alu_ri(g, 7, 12, 1);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 12, RSI, 32);
+    alu_ri(g, 7, 12, 0);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 12, RSI, 16);
 }
 
 // The code for one request. What it returns is where the next begins.

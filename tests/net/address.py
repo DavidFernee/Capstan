@@ -233,4 +233,5 @@ def main():
           f"({out}; {out4}); {r6 + r4} literal-against-reach verdicts; net_pick; {sid}")
 
 
-main()
+if __name__ == "__main__":
+    main()
