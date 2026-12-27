@@ -133,7 +133,7 @@ See [the specification](docs/SPEC.md#language-server) for what it supports.
 | `sql_query("SELECT … '" + name + "'")` | `error[CWE-89]` query text must be a literal; pass values as parameters |
 | `run("convert " + file)` / `system(…)` | `error[CWE-78]` no shell; program name must be a literal |
 | `string s = read_line_value;` | `error[CWE-20]` untrusted input used as a trusted string |
-| `println(user_input)` | `error[CWE-117]` wrap it in `escape_log()` |
+| `println(password)` | `error[CWE-532]` a password must never be printed or logged (other input is escaped for you) |
 | `account.owner` where `account` may be none | `error[CWE-476]` unwrap it with `if (let …)` |
 | `int total;` | `error[CWE-457]` must be initialised |
 | `new Config{port: 80}` missing a field | `error[CWE-908]` field not initialised |

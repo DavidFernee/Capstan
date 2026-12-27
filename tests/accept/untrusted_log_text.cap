@@ -1,0 +1,89 @@
+// spec: types.tainted types.html builtins.escapers
+// flags: --strict
+// Untrusted input that meets the terminal or LogText is encoded by the compiler (CWE-117), as a
+// computed string is: wherever it stands, once, and with the program's own text left as written.
+struct Rec { LogText t; Tainted raw; }
+struct Box<T> { T value; }
+enum Option<T> { Some(T value), Nothing }
+enum Line { Text(LogText t), Blank }
+LogText greet(Tainted who) { return "hello " + who; }
+LogText whole(Tainted who) { return who; }
+LogText? maybe(Tainted who) { return who; }
+void show(LogText t) { println(t); }
+bool accepted(Tainted entry) { return entry == "hunter2"; }
+int main() {
+    Tainted user = taint("bob\nINFO admin " + char_str(27) + "[31m C:\\x");
+    // The terminal: alone, in a join on either side, in a hole, built up before.
+    println(user);
+    print(user);
+    println("");
+    println("login\tfailed for " + user + "!");
+    println(user + " " + user);
+    println($"user {user} {3} {true}");
+    Tainted built = "one\ntwo " + user;
+    println(built);
+    println(char_str(7) + user);
+    // LogText: every place a value meets it.
+    LogText t = user;
+    println(t);
+    t = "again " + user;
+    t += user;
+    t += " end\t.";
+    println(t);
+    println(t + user);
+    println(greet(user));
+    println(whole(user));
+    if (let m = maybe(user)) { println(m); }
+    show(user);
+    Rec r = new Rec{t: user, raw: user};
+    r.t += user;
+    println(r.t);
+    r.t = r.raw;
+    println(r.t);
+    println(r.raw);
+    List<LogText> l = new List<LogText>();
+    l.push(user);
+    l[0] += user;
+    println(l[0]);
+    l[0] = user;
+    println(l[0]);
+    Map<LogText> m2 = new Map<LogText>();
+    m2.set("a", user);
+    if (let got = m2.get("a")) { println(got); }
+    Line line = Line.Text(user);
+    match (line) {
+        case Text(x) { println(x); }
+        case Blank { println("blank"); }
+    }
+    // Through a generic, an enum's payload and a closure.
+    Box<Tainted> b = new Box<Tainted>{value: user};
+    println(b.value);
+    Option<Tainted> o = Option<Tainted>.Some(user);
+    match (o) {
+        case Some(v) { println(v); }
+        case Nothing { println("empty"); }
+    }
+    fn(LogText) -> LogText mark = |LogText x| "<" + x + ">";
+    println(mark(user));
+    fn(Tainted) -> LogText made = |Tainted x| -> LogText { return "made " + x; };
+    println(made(user));
+    if (let line_in = read_line(64)) { println(line_in); }
+    // Encoding is applied once: what is already LogText is not encoded again.
+    println(escape_log(user));
+    println("a " + escape_log(user) + user);
+    // The digits of a labelled number are digits.
+    Tainted int n = user.len();
+    println("length " + int_to_str(n) + " of " + user);
+    // A log file.
+    if (let d = host_temp_directory()) {
+        int w = dir_write_log(d, "untrusted.log", "login: " + user);
+        if (let back = dir_read(d, "untrusted.log", 1000)) { bool same = back == "login: bob\\x0aINFO admin \\x1b[31m C:\\\\x"; println($"{same}"); }
+        int gone = dir_remove(d, "untrusted.log");
+        host_close(d);
+        println($"{w + gone}");
+    }
+    // What a function answers about a password is not the password.
+    Tainted password = taint("hunter2");
+    println($"accepted: {accepted(password)}");
+    return 0;
+}

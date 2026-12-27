@@ -542,9 +542,9 @@ void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) 
         path_literal(c, v, want);
         return;
     }
-    if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
+    if (is_contextual_text(want) && text_ruled(from, want) && is_expr_kind(v.k)) {
         if (let own = v.ty) {
-            if (own.k == TY_STR && text_meets(c, v, want)) {
+            if (text_ruled(own, want) && text_meets(c, v, want)) {
                 if (is_cchunk(want)) { chunk_meets(c, at, v, where); }
                 return;
             }
@@ -615,7 +615,8 @@ Type text_wanted(Type to) {
 //
 //   - fixed text (const_text, and an int or bool turned into text) is taken as written;
 //   - for LogText the compiler applies escape_log() to every computed part (log_encode),
-//     because escaping for a terminal never changes what the text means;
+//     because escaping for a terminal never changes what the text means. That holds for untrusted
+//     input too, so a `Tainted` value that meets LogText is encoded in the same way;
 //   - for every other text type computed text is refused (CWE-116) and the diagnostic names
 //     the encoder: quoting a fragment for CSV or HTML changes its meaning, so the program
 //     must say where a value begins and ends.
@@ -637,9 +638,15 @@ string text_encoder(Type t) {
     return "the matching context escaper";
 }
 
-// A string-typed value `v` stands where text type `t` is wanted as a whole value. True when it
-// is accepted (and, for LogText, encoded where it stands) or refused here with its own
-// diagnostic; false when the caller should report the plain mismatch.
+// Whether a value of type `from` that meets text type `to` is one the text-type rule decides: a
+// string for every text type, and untrusted text for LogText, whose encoder the compiler applies.
+bool text_ruled(Type from, Type to) {
+    return from.k == TY_STR || (from.k == TY_TAINT && to.k == TY_LOG);
+}
+
+// A value `v` that the text-type rule decides (text_ruled) stands where text type `t` is wanted as a
+// whole value. True when it is accepted (and, for LogText, encoded where it stands) or refused here
+// with its own diagnostic; false when the caller should report the plain mismatch.
 bool text_meets(Checker c, Node v, Type t) {
     if (t.k == TY_LOG) {
         log_encode(c, v, 0);
@@ -895,10 +902,10 @@ bool arg_may_be_dashes(Checker c, Node e) {
     return lead == "" || lead == "-" || lead == "--";
 }
 
-// A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
-// `ctx_k`. False when it was refused (reported here).
+// An operand `part` of a join (`+` or `+=`) whose other side has text type kind `ctx_k`: a string,
+// or, for LogText, untrusted text (text_ruled). False when it was refused (reported here).
 bool text_joins(Checker c, Node part, int ctx_k) {
-    if (ty_of(part).k != TY_STR) { return true; }
+    if (!text_ruled(ty_of(part), mk_type(ctx_k))) { return true; }
     // Html: the scanner reads every part of the join in order (check_html_values) and refuses
     // a string that is not a literal there, with the HTML context in its message.
     if (ctx_k == TY_HTML) { return true; }
@@ -4210,11 +4217,11 @@ Type check_binary(Checker c, Node e) {
             a = ty_of(e.kids[0]);
             b = ty_of(e.kids[1]);
         }
-        if (a.k == TY_TAINT || b.k == TY_TAINT) {
+        if ((a.k == TY_TAINT || b.k == TY_TAINT) && ctx_k != TY_LOG) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(shown) + " unescaped; wrap it in " + text_encoder(shown));
             return mk_type(TY_ERR);
         }
-        // A string joined to encoded text is part of it from then on, so it meets the text-type
+        // Text joined to encoded text is part of it from then on, so it meets the text-type
         // rule (text_joins): otherwise `s + escape_log("")` would be LogText holding s as it stands.
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
             if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
@@ -4820,14 +4827,16 @@ string c_namespace_fault(string p) {
     return "'" + p + "' does not begin with " + C_NAMESPACE + ", the namespace of the names C source built as CSource makes: a name made from data under another prefix could be a macro of some C library or target (sve_, ITIMER_, CAP_, st_ begin macros on some hosts), which C would replace; write " + C_NAMESPACE + " before it (\"" + C_NAMESPACE + "u_\")";
 }
 
-// The conversion from string to LogText is escape_log(), and the compiler applies it wherever
-// computed text meets a log sink or is joined to LogText: each part of e that is not fixed text
+// The conversion from string or Tainted to LogText is escape_log(), and the compiler applies it
+// wherever computed text meets a log sink or is joined to LogText: each part of e that is not fixed text
 // is wrapped in escape_log(), and the joins around it become LogText. Fixed parts (literals, with
 // their own line breaks) are left as written. Applying it twice changes nothing, because the
 // second time every part is fixed or already LogText.
 // The node is rewritten where it stands, so every place that holds it sees the encoded form.
+// The value inside the added call keeps its own type, so a tool that reads the checked tree still
+// sees which values are untrusted.
 void log_encode(Checker c, Node e, int depth) {
-    if (ty_of(e).k != TY_STR) { return; }
+    if (!text_ruled(ty_of(e), mk_type(TY_LOG))) { return; }
     if (fixed_or_encoded(c, e, TY_LOG, 0)) { return; }
     if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
         log_encode(c, e.kids[0], depth + 1);
@@ -4835,7 +4844,32 @@ void log_encode(Checker c, Node e, int depth) {
         e.ty = mk_type(TY_LOG);
         return;
     }
+    refuse_password_text(c, e);
     wrap_call(e, "escape_log", mk_type(TY_LOG));
+}
+
+// Whether the text of `e` is, or holds, the text of a variable or field named as a password. It
+// follows only what carries text along (a join, a slice, the conversions between text types), so
+// what a function answers about a password (its length, whether it matches, its hash) is not it.
+bool password_text(Checker c, Node e, int depth) {
+    if (depth > 64 || !(is_texty(ty_of(e)))) { return false; }
+    if (e.k == N_VAR || e.k == N_GETF) { return looks_password(e.s); }
+    bool carries = e.k == N_BIN || (e.k == N_METHOD && e.s == "slice") || (e.k == N_CALL && !c.fns.has(e.s)
+        && (e.s == "escape_log" || e.s == "escape_html" || e.s == "escape_csv" || e.s == "escape_json" || e.s == "escape_c"
+        || e.s == "to_text" || e.s == "taint"));
+    if (!carries) { return false; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (password_text(c, e.kids[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+// A password is never made into text for a terminal or a log (CWE-532). The compiler encodes by
+// itself, so nothing else would make the program's author stop here.
+void refuse_password_text(Checker c, Node e) {
+    if (password_text(c, e, 0)) {
+        error_at(c.ctx, e, "CWE-532", "a password must never be printed or logged, encoded or not; print something about it instead, such as whether it was accepted");
+    }
 }
 
 // Rewrite node `e` where it stands into the builtin call f(e), of type `t`, so every place that
@@ -5366,13 +5400,10 @@ bool literal_has_nul(Node e) {
     return false;
 }
 
-// Arguments for print-like and storage sinks: anything stringish, but never secrets.
-void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
+// What print() and println() take: any text (the caller encodes it, log_encode), but never a secret
+// or text encoded for another place.
+void sink_string(Checker c, Node arg, string what) {
     Type t = ty_of(arg);
-    if (t.k == TY_TAINT && !allow_tainted) {
-        error_at(c.ctx, arg, "CWE-117", "untrusted input passed to " + what + " can forge output or log lines; wrap it in escape_log()");
-        return;
-    }
     if (is_contextual_text(t) && t.k != TY_LOG) {
         error_at(c.ctx, arg, "CWE-116", "text encoded for " + type_str(t) + " cannot be written to terminal/log output; use escape_log() or its matching file sink");
         return;
@@ -5453,7 +5484,7 @@ Type? check_dir_op(Checker c, Node e, string f, string shown) {
                 error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
             } else if (generic && is_contextual_text(wt)) {
                 error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + shown + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
-            } else if (wt.k == TY_TAINT) {
+            } else if (wt.k == TY_TAINT && f != "dir_write_log") {
                 error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
             } else if (wt.k == TY_SECRET) {
                 error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + shown + "()");
@@ -5580,12 +5611,13 @@ Type check_call(Checker c, Node e) {
             // still write them as plain digits, since they encode what they print and allow no
             // comparison. Such holes are retyped as text here, inside the argument only.
             if (ty_of(e.kids[0]).k == TY_TAINT && labelled_digits(c, e.kids[0], 0)) { retype_digits(e.kids[0]); }
-            sink_string(c, e.kids[0], f + "()", false);
+            sink_string(c, e.kids[0], f + "()");
             // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
             // what reaches it is fixed text, numbers, or text encoded by escape_log(). The
             // compiler does the encoding: every computed part of the argument is passed
-            // through escape_log() here, so the program does not have to say so.
-            if (ty_of(e.kids[0]).k == TY_STR) { log_encode(c, e.kids[0], 0); }
+            // through escape_log() here, untrusted input included (CWE-117), so the program does
+            // not have to say so.
+            log_encode(c, e.kids[0], 0);
         }
         return mk_type(TY_VOID);
     }
@@ -6188,7 +6220,10 @@ Type check_call(Checker c, Node e) {
             e.ty = k0.ty;
             return mk_type(TY_LOG);
         }
-        if (f == "escape_log") { return mk_type(TY_LOG); }
+        if (f == "escape_log") {
+            if (n == 1) { refuse_password_text(c, e.kids[0]); }
+            return mk_type(TY_LOG);
+        }
         if (f == "escape_csv") { return mk_type(TY_CSV); }
         return mk_type(TY_STR);
     }
@@ -6737,7 +6772,7 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && ((rv.k == tt.k && (rv.name == tt.name || tt.k == TY_CSRC)) || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC || tt.k == TY_FMT);
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && ((rv.k == tt.k && (rv.name == tt.name || tt.k == TY_CSRC)) || text_ruled(rv, tt)) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC || tt.k == TY_FMT);
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
                 if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
                     ctx_ok = true;
@@ -6747,7 +6782,7 @@ void check_stmt(Checker c, Node s) {
                 }
             }
             // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
-            if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
+            if (ctx_ok && text_ruled(rv, tt) && !text_joins(c, s.kids[1], tt.k)) { return; }
             if (ctx_ok && tt.k == TY_CSRC && !c_append_ok(c, s, tt, s.kids[1])) { return; }
             if (tt.k == TY_PATH || rv.k == TY_PATH) {
                 error_at(c.ctx, s, "CWE-22", "'" + s.s + "' is not defined on " + type_str(tt) + " and " + type_str(rv) + "; join names with path_join()");

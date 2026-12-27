@@ -76,7 +76,7 @@ library, also available in Anchor with one click.
 | `hash_password`, `verify_password`, `needs_rehash` | Built in; PBKDF2-SHA256, 600,000 iterations, record `cap1$<scheme>$<salt>$<key>` | Password storage |
 | Scheme table (#754, open) | One table per primitive, newest first, identical in the C runtime, native runtime and stage 0. A record verifies only if its scheme is exactly a table entry. The cost comes from the table, never from the record. Every record has exactly 16 bytes of salt from the OS CSPRNG | Upgrades without lockouts; the Bosun rule |
 | `Secret`, `secret_eq`, `secret_env` | Cannot be printed, joined, compared with `==` or read; comparison independent of content for equal lengths | Passwords, tokens, keys |
-| `Tainted` | Untrusted input; joins stay `Tainted`; printing it is CWE-117 | All request and form input |
+| `Tainted` | Untrusted input; joins stay `Tainted`; the compiler escapes it where it is printed or logged (CWE-117) | All request and form input |
 | `Html`, `escape_html`, `LogText`, `escape_log` | Contextual output types; misuse is a compile error (CWE-79, CWE-116) | Web rendering, audit logs |
 | `authorize P(args)` → `Grant<P>?`; `protected(P)` | A `Grant<P>` can only come from `authorize`, cannot be stored, and must be the first parameter of a `protected(P)` function | Compiler-enforced access checks |
 | `lib/crypto.cap` | SHA-256, HMAC-SHA256, PBKDF2 in Capstan | CSRF token MAC, TOTP (HMAC-SHA-256) |
@@ -464,7 +464,7 @@ removed, `needs_rehash` upgrades, and account disabled or deleted.
 - **Never recorded:** passwords, tokens, `Secret` values, or the raw identifier of a failed sign-in.
   Enumeration through the logs is a risk, so a failed sign-in records a keyed hash of the
   identifier.
-- **Rendering:** `Tainted` values go through `escape_log` (CWE-117).
+- **Rendering:** `Tainted` values go through `escape_log`, which the compiler applies (CWE-117).
 - **Store:** Bosun's audit log (BOSUN-4).
 
 ### 4.7a Trusted devices (D5)

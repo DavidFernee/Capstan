@@ -300,8 +300,8 @@ add(89, "SQL injection (attempt through a bound parameter)", "neutral",
     "int main() { sql_query(\"SELECT * FROM users WHERE name = ?\", taint(\"x' OR '1'='1\")); return 0; }", "$1=x' OR '1'='1")
 add(90, "LDAP injection", "na", note="No LDAP facility.")
 add(91, "XML injection", "absent", XML)
-add(93, "CRLF injection", "reject",
-    'int main() { println("Location: " + taint("/home\\r\\nSet-Cookie: admin=1")); return 0; }', "CWE-117")
+add(93, "CRLF injection", "neutral",
+    'int main() { println("Location: " + taint("/home\\r\\nSet-Cookie: admin=1")); return 0; }', "/home\\x0d\\x0aSet-Cookie")
 add(94, "Code injection", "absent", EVAL)
 add(95, "Eval injection", "reject", EVAL, "CWE-95")
 add(96, "Static code injection", "absent", INCLUDE)
@@ -340,8 +340,9 @@ add(116, "CSV context erased by assignment to string", "reject",
     'int main() { string raw = escape_csv(taint("cell")); return 0; }', "CWE-116")
 add(116, "Tainted value concatenated into CSV context", "reject",
     'int main() { CsvText csv = escape_csv(taint("cell")); CsvText invalid = csv + taint("untrusted"); return 0; }', "CWE-116")
-add(117, "Improper output neutralization for logs", "reject",
-    'int main() { println("login failed: " + taint("bob\\nINFO admin ok")); return 0; }', "CWE-117")
+add(117, "Improper output neutralization for logs", "neutral",
+    'int main() { println("login failed: " + taint("bob\\nINFO admin ok")); return 0; }', "bob\\x0aINFO",
+    note="The compiler applies escape_log() to every computed part of what is printed or logged.")
 add(117, "Log injection (attempt after escape_log)", "neutral",
     'int main() { println("login failed: " + escape_log(taint("bob\\nINFO admin ok"))); return 0; }', "bob\\x0aINFO")
 add(643, "XPath injection", "na", note="No XPath facility.")
@@ -935,8 +936,8 @@ add(151, "Improper neutralisation of comment delimiters (SQL)", "neutral",
 add(144, "Improper neutralisation of line delimiters (log forging)", "neutral",
     'int main() { println(escape_log(taint("ok") + taint_char(10) + taint("INFO admin logged in"))); return 0; }',
     "ok\\x0aINFO admin logged in")
-add(150, "Improper neutralisation of escape and control sequences (terminal)", "reject",
-    'int main() { println(taint_char(27) + taint("[2Jowned")); return 0; }', "CWE-117")
+add(150, "Improper neutralisation of escape and control sequences (terminal)", "neutral",
+    'int main() { println(taint_char(27) + taint("[2Jowned")); return 0; }', "\\x1b[2Jowned")
 add(943, "Improper neutralisation in data query logic", "reject",
     'int main() { if (let t = read_line(1000)) { sql_query("SELECT * FROM t WHERE k = " + t); } return 0; }', "CWE-89")
 add(564, "Hibernate/HQL query built from external input", "reject",
