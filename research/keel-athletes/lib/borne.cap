@@ -21,7 +21,7 @@ export const int BORNE_BONES=66;export const int IN_TOES=64;export const int SID
 export int limbs_bone(int bone){if(bone<IN_TOES){return bone;}return FIRST_SIDE+(bone-IN_TOES)*SIDE_BONES+IN_FOOT;}
 export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
 // Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
-export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
+export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,1000,60);}return p;}
 // A finger's bones fold about the line across the palm, so that line says which way round each lies, however far it is shut: the way the palm faces does not, for past a right angle a bone points back along it, and the
 // bone was turned right round, which wrung the skin at the joint. A thumb folds about no line of the palm's, so each of its bones after the first is the one before, turned no more than it takes to point where it points.
 At_ knuckled_(P3 o,P3 down,P3 across_){P3 y=less_(down);P3 x=one_long(across_both(y,across_));return new At_{o:o,x:x,y:y,z:across_both(x,y)};}
@@ -44,17 +44,32 @@ void pinned_(List<int> m,int o,P3 a,P3 b){m[o+9]=(b.x<<20)-m[o]*a.x-m[o+1]*a.y-m
 // Half way between the turns of two bones, about the joint where the second begins.
 export void half_(List<int> m,int i,int one,int two,List<At_> p,List<At_> q){int o=i*12;int a=one*12;int b=two*12;P3 x=one_long(p3(m[a]+m[b],m[a+3]+m[b+3],m[a+6]+m[b+6]));P3 y=p3(m[a+1]+m[b+1],m[a+4]+m[b+4],m[a+7]+m[b+7]);P3 z=one_long(across_both(x,y));y=across_both(z,x);
     m[o]=x.x;m[o+3]=x.y;m[o+6]=x.z;m[o+1]=y.x;m[o+4]=y.y;m[o+7]=y.z;m[o+2]=z.x;m[o+5]=z.y;m[o+8]=z.z;pinned_(m,o,p[two].o,q[two].o);}
+const int WEB_RUNS=12;const int SHARES_FINE=64;             // mm along the skin over which one finger's part gives way to the next's
 // Which bones a place on the skin follows in the rest pose, and how much.
-export struct Sharer { bool cloth;Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;
+export struct Sharer { bool cloth;Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;List<int> part;int corner;int off;
     void give(int bone,int w){self.all_[bone]=self.all_[bone]+w;}
     // w shared out among three in a row as t goes from 0 to 1024
     void three(int a,int b,int c,int t,int w){if(t<512){self.give(a,w*(512-t)/512);self.give(b,w*t/512);}else{self.give(b,w*(1024-t)/512);self.give(c,w*(t-512)/512);}}
-    void finger(int i,P3 p,int w){Rig r=self.r;int u=self.per;int o=FIRST_SIDE+i*SIDE_BONES;int best=0;int least=1<<40;for(int q=0;q<15;q+=1){int e=(i*15+q)*2;int d=off_line_(p,r.rods[e],r.rods[e+1]);if(q==12){d+=9*u;}if(d<least){least=d;best=q;}}
-        int f=best/3;int e=(i*15+f*3)*2;P3 k0=r.rods[e];P3 k1=r.rods[e+2];P3 k2=r.rods[e+4];P3 k3=r.rods[e+5];int c0=onward_(p,k0,k1);int in_=gently_(c0,-9*u,9*u);if(f==4){in_=gently_(c0,-6*u,24*u)*(1024-gently_(least,20*u,34*u))/1024;}
+    // Which finger a place is nearest, told by how far it is from the bones; a thumb's first bone lies deep in the ball of it. `best` is the bone, three to a finger.
+    int nearest_bone_(int i,P3 p,int from,int to){int best=from;int least=1<<40;for(int q=from;q<to;q+=1){int e=(i*15+q)*2;int d=off_line_(p,self.r.rods[e],self.r.rods[e+1]);if(q==12){d+=9*self.per;}if(d<least){least=d;best=q;}}self.off=least;return best;}
+    // Skin runs from one finger to the next over the web between them, and over the ball of the thumb to the palm. Given whole to whichever was nearest, it tore there as soon as one of them moved without the other;
+    // `fingers_shared_` lets each finger's part run out little by little along the skin, and here a corner goes by every finger it has part in.
+    void finger(int i,P3 p,int w){int o=self.corner*5;if(o<0||o>=self.part.len()||self.part[o]<0){self.along_finger(i,self.nearest_bone_(i,p,0,15)/3,p,w);return;}for(int f=0;f<5;f+=1){int m=self.part[o+f];if(m>0){self.along_finger(i,f,p,w*m/1024);}}}
+    void along_finger(int i,int f,P3 p,int w){Rig r=self.r;int u=self.per;int o=FIRST_SIDE+i*SIDE_BONES;int best=self.nearest_bone_(i,p,f*3,f*3+3);int least=self.off;
+        int e=(i*15+f*3)*2;P3 k0=r.rods[e];P3 k1=r.rods[e+2];P3 k2=r.rods[e+4];P3 k3=r.rods[e+5];int c0=onward_(p,k0,k1);int in_=gently_(c0,-9*u,9*u);if(f==4){in_=gently_(c0,-16*u,30*u)*(1024-gently_(least,18*u,40*u))/1024*gently_(-r.hand[i].back(p).y,CUFF_DOWN*u,(CUFF_DOWN+16)*u)/1024;}        // nothing where the wrist's own piece of skin begins, so that the two meet
         int one=(onward_(p,k1,k2)-onward_(p,k1,k0))/2;int two=(onward_(p,k2,k3)-onward_(p,k2,k1))/2;int t1=gently_(one,-6*u,6*u);int t2=gently_(two,-5*u,5*u);if(best%3==0){t2=0;}if(best%3==2){t1=1024;}
         self.give(o+IN_PALM,w*(1024-in_)/1024);w=w*in_/1024;int b=o+IN_FINGERS+f*3;self.give(b,w*(1024-t1)/1024);self.give(b+1,w*t1/1024*(1024-t2)/1024);self.give(b+2,w*t1/1024*t2/1024);}
-    void arm(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.upper[i].back(p);P3 f=r.fore[i].back(p);P3 d=r.hand[i].back(p);int elbow=((-u.y-r.arm)-f.y)/2;int t=gently_(elbow,-self.at_[8]*per,self.at_[9]*per);
-        if(t<1024){self.three(o+IN_UPPER,o+IN_ELBOW,o+IN_FORE,t,w);return;}int far=-f.y;int wrist=gently_(far,r.forearm*self.at_[10]/100,r.forearm+self.at_[11]*per);if(-d.y< 45*per){self.three(o+IN_FORE,o+IN_WRIST,o+IN_PALM,wrist,w);return;}self.finger(i,p,w);}
+    // How much of each finger every corner of f has, five numbers a corner, and -1 for what is no hand.
+    void fingers_shared_(Carved f){int n=f.pos.len()/3;List<int> l=new List<int>(n*5,-1);self.part=l;Rig r=self.r;int per=self.per;if(r.rods.len()<60){return;}List<int> on=new List<int>();List<int> of=new List<int>(n,-1);
+        for(int v=0;v<n;v+=1){P3 p=p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]);for(int i=0;i<2;i+=1){P3 d=r.hand[i].back(p);if(d.y>12*per||far_apart(p,r.hand[i].o)>240*per){continue;}of[v]=on.len();on.push(v);int k=self.nearest_bone_(i,p,0,15)/3;for(int e=0;e<5;e+=1){l[v*5+e]=0;}l[v*5+k]=1024;break;}}
+        if(on.len()==0){return;}List<int> near=new List<int>();int long_=0;for(int t=0;t<f.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=f.tri[t+e];int b=f.tri[t+(e+1)%3];if(of[a]>=0&&of[b]>=0&&a!=b){near.push(a*5);near.push(b*5);long_+=far_apart(p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]),p3(f.pos[b*3],f.pos[b*3+1],f.pos[b*3+2]));}}}
+        if(near.len()==0){return;}long_=m_max(long_/(near.len()/2),per/4);int turns=m_clamp(WEB_RUNS*per/long_*WEB_RUNS*per/long_,1,600);
+        List<int> sum=new List<int>(n*5,0);List<int> many=new List<int>(n,0);for(int k=0;k<near.len();k+=1){many[near[k]/5]=many[near[k]/5]+1;}
+        for(int turn=0;turn<turns;turn+=1){for(int k=0;k<near.len();k+=2){int a=near[k];int b=near[k+1];for(int e=0;e<5;e+=1){sum[a+e]=sum[a+e]+l[b+e];sum[b+e]=sum[b+e]+l[a+e];}}
+            for(int k=0;k<on.len();k+=1){int v=on[k];int c=many[v];if(c==0){continue;}for(int e=0;e<5;e+=1){int o=v*5+e;l[o]=(l[o]*SHARES_FINE+sum[o]*SHARES_FINE/c)/(2*SHARES_FINE);sum[o]=0;}}}
+        for(int k=0;k<on.len();k+=1){int o=on[k]*5;int all_=0;int most=0;for(int e=0;e<5;e+=1){all_+=l[o+e];if(l[o+e]>l[o+most]){most=e;}}l[o+most]=l[o+most]+1024-all_;}}
+    void arm(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.upper[i].back(p);P3 f=r.fore[i].back(p);int elbow=((-u.y-r.arm)-f.y)/2;int t=gently_(elbow,-self.at_[8]*per,self.at_[9]*per);
+        if(t<1024){self.three(o+IN_UPPER,o+IN_ELBOW,o+IN_FORE,t,w);return;}int far=-f.y;int wrist=gently_(far,r.forearm*self.at_[10]/100,r.forearm+self.at_[11]*per);if(wrist<1024){self.three(o+IN_FORE,o+IN_WRIST,o+IN_PALM,wrist,w);return;}self.finger(i,p,w);}
     void leg(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.thigh[i].back(p);P3 f=r.shin[i].back(p);P3 d=r.foot[i].back(p);int knee=((-u.y-r.leg)-f.y)/2;int t=gently_(knee,-self.at_[12]*per,self.at_[13]*per);if(t<1024){self.three(o+IN_THIGH,o+IN_KNEE,o+IN_SHIN,t,w);return;}
         self.three(o+IN_SHIN,o+IN_ANKLE,o+IN_FOOT,gently_((-f.y-r.shank)-d.y+d.z*self.at_[16]/100,-self.at_[14]*per,self.at_[15]*per),w);self.toes(i,p);}
     // What goes with a foot goes partly with its toes, past the ball.
@@ -85,7 +100,7 @@ export List<int> reaches_(){List<int> l=new List<int>();
     l.push(48);l.push(48);l.push(0);l.push(56);l.push(30);l.push(8);     // the small of the back; the root of the neck; the edge of the jaw
     l.push(-48);                                                  // hip: the same behind
     l.push(60);return l;}                                        // the edge of the jaw again: how much steeper it is in front of the ears, hundredths, so that a chin goes with the skull and the throat does not
-export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{cloth:false,r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>()};}
+export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{cloth:false,r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>(),part:new List<int>(),corner:-1,off:0};}
 // Which of a side's folds pose t teaches a corner that follows a bone most; -1 for none.
 int joint_of_(int bone,int t){int k= -1;if(bone>=IN_TOES){return -1;}if(bone>=FIRST_SIDE){k=(bone-FIRST_SIDE)%SIDE_BONES;}if(t<HIPS_){if(bone<2||k==IN_HIP||k==IN_THIGH){return t;}if(bone<OF_HEAD_||k==IN_SHOULDER||k==IN_UPPER){return HIPS_+t;}return -1;}if(k>=IN_THIGH&&k<=IN_SHIN){return ARMS_+t;}if(k>=IN_UPPER&&k<=IN_FORE){return ARMS_+BENDS_+t;}return -1;}
 // One thing somebody is made of, in the rest pose; bone and share have four numbers for each of its corners.
@@ -131,7 +146,7 @@ export struct Borne_ { Carved f;List<int> bone;List<int> share;List<int> stood;L
         o.pos=to;o.nor=way_;size_up(o);return o;}
 }
 const int NOT_HELD=1<<20;const int HOLDS=40*PER_MM;const int FARTHEST=140*PER_MM;
-export Borne_ borne_by(Sharer s,Carved f){s.bone=new List<int>();s.share=new List<int>();for(int i=0;i<f.pos.len();i+=3){s.of(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));}return new Borne_{f:f,bone:s.bone,share:s.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}
+export Borne_ borne_by(Sharer s,Carved f){s.bone=new List<int>();s.share=new List<int>();s.fingers_shared_(f);for(int i=0;i<f.pos.len();i+=3){s.corner=i/3;s.of(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));}return new Borne_{f:f,bone:s.bone,share:s.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}
 // A shoe: with the foot, and past the ball of it with the toes.
 export Borne_ borne_shoe(Physique b,Rig r,Carved f,int i){Borne_ w=borne_whole(f,FIRST_SIDE+i*SIDE_BONES+IN_FOOT);int per=PER_MM*(b.tall*1000/1750)/1000;for(int k=0;k<f.pos.len();k+=3){int go=with_the_toes(r.foot[i].back(p3(f.pos[k],f.pos[k+1],f.pos[k+2])),b.tall*PER_MM*152/1000,per);int e=k/3*4;if(go>=1024){w.bone[e]=IN_TOES+i;}else if(go>0){w.share[e]=1024-go;w.bone[e+1]=IN_TOES+i;w.share[e+1]=go;}}return w;}
 export Borne_ borne_whole(Carved f,int bone){int n=f.pos.len()/3;List<int> l=new List<int>(n*4,bone);List<int> w=new List<int>(n*4,0);for(int i=0;i<n;i+=1){w[i*4]=1024;}return new Borne_{f:f,bone:l,share:w,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>(),over:no_blades_()};}

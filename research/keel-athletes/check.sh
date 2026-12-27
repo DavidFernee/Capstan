@@ -62,6 +62,7 @@ make_ body_checks $STILLS "$N/programs/body_checks.cap"; "$N/build/body_checks" 
 make_ vein_checks $STILLS "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $STILLS "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
+make_ hand_carried $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/hand_carried.cap"; "$N/build/hand_carried" || bad=1
 make_ borne_checks $(blind $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins"))) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
