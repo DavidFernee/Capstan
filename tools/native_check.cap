@@ -10,10 +10,11 @@
 //
 // Checked:
 // - ELF header: 64-bit little-endian x86-64 executable, three program headers, no
-//   section headers.
+//   section headers. Every field has the one value the emitter writes.
 // - Segments: code is read+execute and never writable; data is read+write and never
 //   executable; the stack is not executable; segments lie inside the file, are
-//   page-congruent and do not overlap; the entry point is inside the code.
+//   page-congruent and do not overlap; the entry point is inside the code. The data starts at the
+//   first page after the code, the bytes between are zero, and nothing follows the data.
 // - Collector metadata: the safepoint table is strictly increasing, every return
 //   address is inside the code and follows a call instruction, and every record is a
 //   bounded list of stack positions; the root table names aligned words inside the
@@ -22,7 +23,7 @@
 //   each table may be. This limit is not the program's fuel, and a refusal is not a trap.
 // - With a symbol map: every Capstan function starts with the frame prologue, whose
 //   descriptor lists 8-aligned frame offsets: parameters above the frame, slots below
-//   the descriptor word.
+//   the descriptor word. A map that names no function, or has a line of another form, is refused.
 
 const int TEXT = 4194304;
 const int DATA = 268435456;
@@ -117,13 +118,21 @@ void check_headers(Image im) {
     expect(im, le(im, 0, 4), 1179403647, "ELF magic");
     expect(im, le(im, 4, 1), 2, "class (64-bit)");
     expect(im, le(im, 5, 1), 1, "data encoding (little-endian)");
+    expect(im, le(im, 6, 1), 1, "ELF identification version");
+    expect(im, le(im, 7, 7), 0, "ELF identification, system and padding");
+    expect(im, le(im, 14, 2), 0, "ELF identification, padding");
     expect(im, le(im, 16, 2), 2, "type (executable)");
     expect(im, le(im, 18, 2), 62, "machine (x86-64)");
+    expect(im, le(im, 20, 4), 1, "ELF version");
     expect(im, le8(im, 32), 64, "program header offset");
     expect(im, le8(im, 40), 0, "section header offset");
+    expect(im, le(im, 48, 4), 0, "processor flags");
+    expect(im, le(im, 52, 2), 64, "ELF header size");
     expect(im, le(im, 54, 2), 56, "program header size");
     expect(im, le(im, 56, 2), 3, "program header count");
+    expect(im, le(im, 58, 2), 64, "section header size");
     expect(im, le(im, 60, 2), 0, "section header count");
+    expect(im, le(im, 62, 2), 0, "section name index");
     im.entry = le8(im, 24);
     // Code: PT_LOAD, R+X, from file offset 0 at TEXT.
     int p = 64;
@@ -131,6 +140,8 @@ void check_headers(Image im) {
     expect(im, le(im, p + 4, 4), 5, "code segment flags (read+execute, not writable)");
     expect(im, le8(im, p + 8), 0, "code segment offset");
     expect(im, le8(im, p + 16), TEXT, "code segment address");
+    expect(im, le8(im, p + 24), TEXT, "code segment physical address");
+    expect(im, le8(im, p + 48), 4096, "code segment alignment");
     im.text_size = le8(im, p + 32);
     expect(im, le8(im, p + 40), im.text_size, "code segment memory size");
     if (im.text_size < 0 || im.text_size > im.b.len()) { fail(im, "code segment outside the file"); }
@@ -141,16 +152,31 @@ void check_headers(Image im) {
     im.data_off = le8(im, q + 8);
     im.data_size = le8(im, q + 32);
     expect(im, le8(im, q + 16), DATA, "data segment address");
+    expect(im, le8(im, q + 24), DATA, "data segment physical address");
+    expect(im, le8(im, q + 48), 4096, "data segment alignment");
     expect(im, le8(im, q + 40), im.data_size, "data segment memory size");
     if (im.data_off < 0 || im.data_off % 4096 != 0) { fail(im, "data segment offset not page-aligned"); }
     if (im.data_off < im.text_size) { fail(im, "data segment overlaps the code in the file"); }
+    if (im.data_off - im.text_size >= 4096) { fail(im, "data segment not at the first page after the code"); }
     if (im.data_size < DATA_FIXED || im.data_off > im.b.len() - im.data_size) { fail(im, "data segment outside the file or too small"); }
+    if (im.data_off >= 0 && im.data_size >= 0 && im.data_off < im.b.len() - im.data_size) { fail(im, "bytes after the data segment"); }
     if (TEXT + im.text_size > DATA) { fail(im, "code overlaps the data addresses"); }
     // Stack: PT_GNU_STACK, read+write, not executable.
     int r = 176;
     expect(im, le(im, r, 4), 1685382481, "stack header type");
     expect(im, le(im, r + 4, 4), 6, "stack flags (not executable)");
+    for (int i = 8; i < 48; i += 8) { expect(im, le8(im, r + i), 0, "stack header offset, addresses and sizes"); }
+    expect(im, le8(im, r + 48), 4096, "stack header alignment");
     if (im.entry < TEXT + 232 || im.entry >= TEXT + im.text_size) { fail(im, "entry point outside the code"); }
+    // At most 4,095 bytes, once the checks above hold.
+    if (im.errors.len() == 0) {
+        for (Tainted int k = im.text_size; k < im.data_off; k += 1) {
+            if (im.b.at(k) != 0) {
+                fail(im, "bytes between the code and the data are not zero");
+                break;
+            }
+        }
+    }
 }
 
 // The code byte at a virtual address, or -1.
@@ -252,8 +278,9 @@ int main() {
             int start = 0;
             for (int i = 0; i <= map.len() && im.work <= MAX_WORK; i += 1) {
                 if (i == map.len() || map.at(i) == 10) {
-                    // "hhhhhhhhhhhhhhhh name": runtime routines are marked rt:.
-                    if (i - start > 17 && map.at(start + 16) == 32) {
+                    // "hhhhhhhhhhhhhhhh name": runtime routines are marked rt:. The file may end in a
+                    // line feed; every other line has this form, or the map is not one of ours.
+                    if (i - start > 17 && map.at(start + 16) == 32 && map.at(start) >= 48 && map.at(start) <= 55) {
                         Tainted int addr = 0;
                         bool hex = true;
                         for (int k = start; k < start + 16; k += 1) {
@@ -267,11 +294,15 @@ int main() {
                             }
                         }
                         Tainted bool routine = map.at(start + 17) == 114 && i - start > 19 && map.at(start + 18) == 116 && map.at(start + 19) == 58;
+                        if (!hex) { fail(im, "a line of the symbol map is not an address and a name"); }
                         if (hex && !routine) { functions += check_function(im, addr, "function at " + number_text(addr)); }
+                    } else if (i < map.len() || i > start) {
+                        fail(im, "a line of the symbol map is not an address and a name");
                     }
                     start = i + 1;
                 }
             }
+            if (functions == 0 && im.errors.len() == 0) { fail(im, "the symbol map names no function"); }
         } else {
             println("native_check: cannot read the symbol map");
             return 2;

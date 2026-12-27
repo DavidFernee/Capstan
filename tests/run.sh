@@ -2576,6 +2576,8 @@ PYEOF
       done
       # The work one image can ask for is bounded (I06 G11), and the data minimum is the emitter's.
       if work="$($PY "$ROOT/tests/native/check_work.py" "$tmp/nchk" 2>&1)"; then ok "$work"; else bad "native_check work limit" "$work"; fi
+      # Each field, table and map line changed in turn (I06 N07 to N14).
+      if images="$($PY "$ROOT/tests/native/check_image.py" "$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)"; then ok "$images"; else bad "native_check image vectors" "$images"; fi
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.

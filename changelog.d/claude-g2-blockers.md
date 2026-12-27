@@ -9,6 +9,9 @@
 - **The native image checker's work is bounded** (`tools/native_check.cap`): 100,000,000 table words
   over one check, where the compiler's own image needs 146,668. It also asks for the emitter's
   whole fixed data area. The emitter refuses to write an image over the checker's ceilings.
+  It now fixes every header field, wants the data at the first page after the code with zero bytes
+  between, refuses bytes after the data, and refuses a symbol map with a malformed line or no function
+  (`tests/native/check_image.py`: 1,045 changed images and maps; the earlier checker fails 327).
 - **A direct native image is bound by digest to what it was made from**
   (`docs/architecture/CCAM-BINDING.md`): its sources, import manifest, options, checker, target
   contract, CCAM program and budget. `tools/ccam_binding.py` computes every digest again before the
