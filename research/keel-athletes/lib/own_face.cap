@@ -63,9 +63,16 @@ void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat){
     s.both(205,19,fat*2/10,-fat/14,fat*22/100);s.both(214,20,fat*3/10,-fat/12,fat/10);s.both(149,20,fat/12,-fat/7,fat/16);
     int lu=q.lip_up-(m.lip_up+w.lip_up)/2;int ll=q.lip_low-(m.lip_low+w.lip_low)/2;int mw=q.mouth_wide-(m.mouth_wide+w.mouth_wide)/2;int bow=q.bow-(m.bow+w.bow)/2;
     s.both(37,9,0,lu*3/10,lu/6);s.both(13,7,0,0,(lu+ll)/9);s.both(17,9,0,-ll*3/10,ll/6);s.both(61,10,mw/2,0,-mw/6);s.both(0,4,0,-bow/12,0);s.both(37,5,0,bow/14,0);
+    // The red of the lips, row by row from the skin above to the skin below, as high and as full as measured (lib/folk): the line between them sinks a little for a full upper lip.
+    int up_=m_clamp(lu,-24,110);int lo_=m_clamp(ll,-24,90);List<int> red=marks_of(LIP_ROWS_);List<int> go=marks_of(LIP_GOES_);
+    for(int i=0;i<red.len();i+=1){int r=i/9*4;int v=red[i]*3+1;int by=go[40+i%9]*MARK_/100;s.at[v]=s.at[v]+((go[r]-60)*up_+(go[r+1]-60)*lo_)*by/1000;v+=1;s.at[v]=s.at[v]+(go[r+2]*up_+go[r+3]*lo_)*by/1000;}
     s.both(13,20,0,0,q.jut-(m.jut+w.jut)/2);s.both(203,13,0,0,q.flat-(m.flat+w.flat)/2);
-    int fw=q.face_wide-(m.face_wide+w.face_wide)/2;int fl=q.face_long-(m.face_long+w.face_long)/2;for(int v=0;v<s.at.len();v+=3){int x=s.at[v];int far=m_clamp(m_abs(x)-30*MARK_,0,30*MARK_);s.at[v]=x*(3000*MARK_+fw*far)/(3000*MARK_);int b=v+1;int y=s.at[b];if(y<-14*MARK_){s.at[b]=y+(y+14*MARK_)*fl/100;}}
+    int fw=q.face_wide-(m.face_wide+w.face_wide)/2;int fl=q.face_long-(m.face_long+w.face_long)/2;for(int v=0;v<s.at.len();v+=3){int x=s.at[v];int far=m_clamp(m_abs(x)-30*MARK_,0,30*MARK_);s.at[v]=x*(6000*MARK_+fw*far)/(6000*MARK_);int b=v+1;int y=s.at[b];if(y<-14*MARK_){s.at[b]=y+(y+14*MARK_)*fl/100;}}
 }
+// Ten rows of marks across the lips, from the skin above to the skin below: from the middle to one corner, then to the other. Then how each row goes, hundredths: up, 60 being nought, and out, by how full the
+// upper lip is and the lower; and at the end how much less it is towards the corners.
+const string LIP_ROWS_="164 167 165 92 186 393 391 322 410 0 37 39 40 185 267 269 270 409 11 72 73 74 184 302 303 304 408 12 38 41 42 183 268 271 272 407 13 82 81 80 191 312 311 310 415 14 87 178 88 95 317 402 318 324 15 86 179 89 96 316 403 319 325 16 85 180 90 77 315 404 320 307 17 84 181 91 146 314 405 321 375 18 83 182 106 43 313 406 335 273";
+const string LIP_GOES_="76 60 0 0 96 60 8 0 72 60 16 0 54 60 12 0 42 60 0 0 42 60 0 0 42 48 0 12 42 32 0 16 42 15 0 8 48 36 0 0 100 100 94 70 34 100 94 70 34";
 const string LIDS_="33 7 163 144 145 153 154 155 133 173 157 158 159 160 161 246";
 const string LIDS_LEFT_="362 382 381 380 374 373 390 249 263 466 388 387 386 385 384 398";
 // The edges of the lids, laid on the ball of the eye, and all about them with them.

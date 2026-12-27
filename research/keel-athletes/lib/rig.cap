@@ -92,6 +92,9 @@ export At_ within_reach(At_ ch,At_ hd){
         if(u<c){int s=turn_sine_(most*WHOLE_TURN/3600);over=true;y=one_long(p3((ch.y.x*c+(ch.x.x*a+ch.z.x*d)/h*s)>>4,(ch.y.y*c+(ch.x.y*a+ch.z.y*d)/h*s)>>4,(ch.y.z*c+(ch.x.z*a+ch.z.z*d)/h*s)>>4));}}
     At_ f=swung_(hd.o,ch,y,WHOLE,0);int c=dot_(hd.x,f.x);int s=dot_(hd.x,f.z);int far=turn_cosine_(TURNS*WHOLE_TURN/3600);if(c<far){over=true;c=far;int m=turn_sine_(TURNS*WHOLE_TURN/3600);if(s<0){m=-m;}s=m;}
     if(!over){return hd;}return swung_(hd.o,ch,y,c,s);}
+// How far the skull's joint is above the root of the neck, and before it. A woman's neck is the longer for her size, and more upright.
+export int neck_up(Physique b,int spine){if(b.woman){return spine*143/1000;}return spine*134/1000;}
+export int neck_forth(Physique b,int spine){if(b.woman){return spine*74/1000;}return spine*77/1000;}
 // The joints of a neck from the root o, on a chest and under a head turned as given, and last of all the head in its place.
 export List<At_> necked_(P3 o,At_ ch,At_ hd,int up,int forth,int head){
     List<At_> l=new List<At_>();At_ f=swung_(o,ch,hd.y,WHOLE,0);int c=dot_(hd.x,f.x);int s=dot_(hd.x,f.z);
@@ -105,7 +108,7 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
     int spine=h*(1000-b.legs)/1000;                 // what is above the hip joints
     mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
     // The root of the neck is the joint below the seventh vertebra. From there the neck leans forward, so that the ears come over the front of the shoulders.
-    P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*126/1000,spine*77/1000,b.head);hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};List<At_> upright=necked_(root,ch,ch,spine*126/1000,spine*77/1000,b.head);At_ level=upright[JOINTS_];At_ straight=upright[4];
+    P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,neck_up(b,spine),neck_forth(b,spine),b.head);hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};List<At_> upright=necked_(root,ch,ch,neck_up(b,spine),neck_forth(b,spine),b.head);At_ level=upright[JOINTS_];At_ straight=upright[4];
     Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,straight:straight,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),toes:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),wishes:new List<Wish>(),grip:new List<int>(),joints:new List<P3>(),rods:new List<P3>(),wears:new List<Fleshed>(),joint_of:new List<int>(),working:working,felt:pads_at_rest(),pulls:new List<int>(),strain:new List<int>(),swell:new List<int>(),air:0,unshod:false,whose:b};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
     int low=1<<40;
     for(int s=0;s<2;s+=1){int a=1-2*s;
