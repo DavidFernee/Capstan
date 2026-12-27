@@ -20,10 +20,17 @@ BIN="$BASE/bin"
 mkdir -p "$BIN"
 cp "$MAC/bin/capstan-launch.zsh" "$BIN/capstan-launch.zsh"
 chmod 755 "$BIN/capstan-launch.zsh"
+# The newest Mac toolchain (round3/home, with bin/capstan) builds programs about twice as fast as the
+# first compiler; it is used when present (CAPSTAN_MAC_HOME overrides it).
+HOME_TC="${CAPSTAN_MAC_HOME:-$BASE/mac-native/round3/home}"
 build() { # OUT FILES...
   local out=$1; shift
-  (cd "$MAC" && ./bin/capstan-launch.zsh ./capstanc native --macos --release --stdlib "$SRC/lib/std" \
-     -o "$BIN/$out" --rt lib/native/rt.cap "$@")
+  if [[ -x "$HOME_TC/bin/capstan" ]]; then
+    "$HOME_TC/bin/capstan" build "$@" -o "$BIN/$out" --release
+  else
+    (cd "$MAC" && ./bin/capstan-launch.zsh ./capstanc native --macos --release --stdlib "$SRC/lib/std" \
+       -o "$BIN/$out" --rt lib/native/rt.cap "$@")
+  fi
   chmod 755 "$BIN/$out"
 }
 build capstan-ai-dashboard "$SRC/lib/std/text.cap" "$SRC/tools/ai/mac/dashboard.cap"
