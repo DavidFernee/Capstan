@@ -16,6 +16,10 @@ nothing has run on a real processor or on a robot.
 
 ## 1. Summary
 
+Schooner is the experimental Capstan operating system whose design goal is to prove, via HOL, that it can never enter
+an insecure configuration. Its edition for robots is called Schooner for Robots. The goal is not reached yet: §6.1
+says what is proved, and §6.3 where a vulnerability can still be expressed.
+
 David asked on 25 December 2026 for the microkernel to be finished, and for Schooner to serve robots
 as well as devices and smart televisions:
 
@@ -91,10 +95,13 @@ predictor flush on every domain switch (AC-D4) happens four times per cycle here
 at 1 kHz. A second processor core for planning is the likely answer, and waits for the multiprocessor
 model (S0 D3).
 
-**Memory.** A thread with a deadline must not wait for Capstan's garbage collector. The kernel creates no
-objects while it runs programs, so it has no collection to wait for. Each program has a heap of its own,
-and what it collects costs only its own budget. The motion gate still creates objects for its answers, so
-its budget has to have room for a collection, and nothing bounds that yet (§9, RB-4).
+**Memory.** A thread with a deadline must not wait for Capstan's garbage collector. The kernel takes no
+memory while it runs programs, so it has no collection to wait for. Both robot images check that to the byte,
+since running one for longer showed on 27 December that it had not been so: messages used up a little, and
+after five seconds the kernel stopped for 28 ms to tidy it. Each program has a heap of its own, and what it collects
+costs only its own budget. It collects after every 8 KiB that it takes, so that each collection is short. The
+motion gate still creates objects for its answers, so its budget has to have room for one, and nothing refuses a
+plan in which it has not (§9, RB-4).
 
 **Measured** on the emulated processor, where an instruction is counted as one nanosecond: a slot is
 entered at most 3 µs late (the plan sets 10 µs aside for it), and a program that never gives up the
@@ -385,6 +392,7 @@ The aim is that none can. These are the places where that is not yet true.
 | `may_use` could itself be written wrongly. It is short, a test repeats it independently, and the theorems of §6.1 say what it means for the motors, the reset and the registers. For the other services nothing but reading it does. | reading it; a theorem for each service that matters |
 | The gate's joint limits come from the robot's maker. Impossible ones are refused, but merely dangerous ones are not. | a signed robot description, checked against the robot library |
 | Whether a robot balances is stated, not discovered. If that is stated wrongly, the robot falls when it stops. | the same description |
+| A program's request that takes the kernel longer than the 10 microseconds set aside at each change of program can make the next program that much late. The longest seen in the robot images is 20, on an emulated processor. | copying messages faster, and a bound that is checked for each request |
 | Sensors can be wrong. The gate notices silence and impossible readings, not a plausible lie. | independent sensors |
 | A started system cannot restart a failed program. Allowing that must not reopen step 4. | a supervisor with fixed powers |
 | Programs that may talk can still be fooled by what they are told, for example an AI agent given a hostile instruction. It can then do only what its role allows. | labels on data (classification RFC) |
@@ -395,6 +403,9 @@ The robot library ([Keel](../KEEL.md)) owns movements, planning, balance, a robo
 values of its limits. The operating system owns the gate, timing and stop. The two agreed on 25
 December that the library will run this same gate in its simulation, so a movement refused by a real
 robot is refused in rehearsal too.
+
+[Mine Clearance](RFC-mine-clearance.md) is the first module built on that split: rules of its own around the gate, for a
+simulated robot that finds things in the ground and leaves them to people.
 
 ## 8. Evidence
 
@@ -422,7 +433,7 @@ In order:
 | RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1). **Written and tested.** Address spaces, mappings and faults are the kernel's alone (§6.2), not objects that a program can hold | nothing |
 | RB-2 | Gate H1: a timer interrupt and a separate address space for each program. **Done in QEMU**, on x86-64 (§6.2) and 64-bit ARM (§9.1) | |
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays. **The timer drives it**, and the costs are measured on an emulated processor only (§4) | a real processor |
-| RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
+| RB-4 | Bounded or no garbage collection in threads with deadlines. **The kernel takes no memory while programs run**, which both robot images check. A program collects after every 8 KiB that it takes, and its budget must have room for that; nothing yet refuses a plan whose budget has not | a measured bound for each program |
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message. **Done in QEMU**, on both processors (§8) | |
 | RB-6 | Helm on 64-bit ARM (RB-D7). **Done on QEMU's emulated board** (§9.1) | a real board |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |

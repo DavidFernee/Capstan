@@ -1209,6 +1209,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2
 else
   bad "Schooner motion gate" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/mine_clearance_tests.cap" 2>&1)"; then
+  ok "Mine Clearance: a find from beginning to end, an attempt at each thing it forbids, and long hostile runs"
+else
+  bad "Mine Clearance" "$out"
+fi
 # The proof about a stopped robot relies on how a tool reads the gate's source.
 if "$ROOT/bin/capstan" run "$ROOT/kernel/robot/motion_gate_trace.cap" >"$tmp/gate.trace" 2>"$tmp/gate.err" &&
    out="$($PY -I "$ROOT/tests/helm/gate_check.py" "$ROOT" "$tmp/gate.trace" 2>&1)"; then

@@ -76,7 +76,7 @@ const int ND_NSAFEPOINTS = 4824;
 const int ND_LIVE = 4832;                  // bytes live after the last collection
 const int ND_FREE_DESC = 4840;
 const int ND_COLLECTIONS = 4848;           // statistics, for CAPSTAN_GC_STATS
-const int ND_ALLOCATED = 4856;
+export const int ND_ALLOCATED = 4856;
 const int ND_PEAK = 4864;
 const int ND_STATS = 4872;
 const int ND_VERIFY = 4880;                // CAPSTAN_GC_VERIFY: quarantine freed blocks
@@ -4460,8 +4460,7 @@ void emit_start(NGen g, List<Node> decls) {
     mov_rr(g, RCX, RAX);
     op_rr(g, 1, RCX, RSI);
     store(g, RDX, ND_HEAP_END, RCX);
-    // The first collection after 4 MiB of allocation.
-    mov_ri(g, R8, 4194304);
+    mov_ri(g, R8, least_room(g));              // the first collection comes after this much
     store(g, RDX, ND_TRIGGER, R8);
     // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
     pop_r(g, RAX);

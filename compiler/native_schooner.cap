@@ -805,7 +805,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made") { return 0; }
     if (name == "machine_clear") { return 1; }
     if (name == "machine_read") { return 2; }
     if (name == "machine_enter" || name == "machine_write") { return 3; }
@@ -817,6 +817,7 @@ int program_args(string name) {
     if (name == "schooner_word") { return 1; }
     if (name == "schooner_set_word") { return 2; }
     if (name == "schooner_ask") { return 5; }
+    if (name == "schooner_least_room") { return 0; }
     return -1;
 }
 
@@ -858,6 +859,9 @@ void emit_kernel_function(NGen g, string name) {
         rep_stosq(g);   // heap-copy: nonheap (a page for programs)
     } else if (name == "machine_clock") {
         read_clock(g);
+    } else if (name == "machine_made") {
+        words_base(g, RDX);
+        load(g, RAX, RDX, ND_ALLOCATED);
     } else if (name == "machine_arm") {
         if (g.arm) { mov_ri(g, RAX, 1); } else { mov_ri(g, RAX, 0); }
     } else if (name == "machine_clock_rate" && g.arm) {
@@ -912,6 +916,7 @@ export void emit_machine_traps(NGen g) {
 const int NP_SPAN = 268435456;              // no program's code or data is larger
 const int NP_HEAP_NEXT = 0;                 // the program's own words: its memory not used yet
 const int NP_HEAP_END = 8;
+const int NP_LEAST_ROOM = 8192;             // bytes; see least_room
 const int NP_HEAP_SIZE = 16;
 const int NP_STACK = 24;
 const int NP_MESSAGE = 64;                  // the words of a message
@@ -1115,6 +1120,13 @@ void in_pieces(NGen g, int ask) {
     bind(g, done);
 }
 
+// How much is allocated before the first collection, and at least between any two. A program for Schooner has work to
+// do in every cycle, and may be what stops a robot: it collects often, so that each collection is short.
+export int least_room(NGen g) {
+    if (g.program) { return NP_LEAST_ROOM; }
+    return 4194304;
+}
+
 // schooner_word(i), schooner_set_word(i, value): the message buffer. schooner_ask(what, a, b, c, d).
 void emit_program_function(NGen g, string name) {
     if (name == "schooner_ask") {
@@ -1124,6 +1136,10 @@ void emit_program_function(NGen g, string name) {
         load(g, RDX, RBP, arg_disp(3, 5));
         load(g, R10, RBP, arg_disp(4, 5));
         ask_kernel(g);
+        return;
+    }
+    if (name == "schooner_least_room") {
+        mov_ri(g, RAX, least_room(g));
         return;
     }
     int n = program_args(name);
