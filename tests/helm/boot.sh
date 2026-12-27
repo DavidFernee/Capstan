@@ -117,6 +117,12 @@ for lacks in smep smap; do
     if grep -a -q "self-tests" "$tmp/no$lacks.out"; then fail "no$lacks: the kernel ran on such a processor"; fi
 done
 
+# So is one that would let a program find what the last one taught the branch predictor.
+cp "$tmp/helm.elf" "$tmp/remembers.elf"
+st="$(boot remembers max,-tcg-cpuid)"
+expect remembers "$st" 5 "Helm: this CPU cannot clear its branch predictor; halted"
+if grep -a -q "self-tests" "$tmp/remembers.out"; then fail "remembers: the kernel ran on such a processor"; fi
+
 # 6. Without a hardware random generator the kernel refuses to run: it cannot put itself at a random place.
 cp "$tmp/helm.elf" "$tmp/nornd.elf"
 st="$(boot nornd max,-rdrand)"

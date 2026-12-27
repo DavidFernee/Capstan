@@ -166,6 +166,10 @@ the sender is told why (HINV-IPC-02, P-ATOM).
 
 ### 6.2 Call and reply
 
+> **Amended on 27 December 2026 (David).** There is no Reply object. The thread that takes a call owes one answer, and
+> cannot take another call until it has given it. So an answer cannot be handed to another thread, kept, or
+> given twice. The first paragraph describes the design as first approved.
+
 `Call` sends a message and atomically gives the receiver a single-use Reply capability; the caller
 blocks until that Reply is used or destroyed. A server answers with `ReplyRecv`, which replies and
 waits for the next message in one step. The Reply capability cannot be copied, so only the server
@@ -228,6 +232,11 @@ exceptions are only those the certified-hardware record allows. This is the kern
 protection (CO-TIME, A7).
 
 ## 8. Revocation
+
+> **Amended on 27 December 2026 (David).** There is no walk. A capability works only while every capability it was
+> derived from does, so `RevokeChildren` takes effect at once, by one write. Each use checks the line of ancestors, at
+> most 16. Deleting a capability also withdraws everything derived from it, so nobody can pass a permission on
+> and then leave it behind. The table and the paragraph after it describe the design as first approved.
 
 Revocation must be precise, bounded and impossible to race. The kernel offers two forms:
 
@@ -299,7 +308,7 @@ David approved all six decisions on 7 December 2026.
 |---|---|
 | KC-D1 | Typed memory from Untyped, with **no kernel heap** after boot: every kernel object is paid for by its creator (seL4's model). |
 | KC-D2 | **Synchronous IPC and notifications only**, with no kernel message queues; bulk data through shared windows that carry offsets, never pointers. |
-| KC-D3 | **Two revocation operations**: constant-time `Revoke` by epoch, and resumable `RevokeChildren` over the derivation tree. |
+| KC-D3 | **Two revocation operations**: constant-time `Revoke` by epoch, and resumable `RevokeChildren` over the derivation tree. **Amended by David on 27 December 2026:** `RevokeChildren` takes effect at once, with no walk, and deleting a capability withdraws what was derived from it (§8). |
 | KC-D4 | **Static domains with a fixed schedule**, each carrying a classification label, and budgeted scheduling contexts inside each domain. |
 | KC-D5 | **Guard rows between domains' page-table memory** where the hardware record gives DRAM geometry. |
 | KC-D6 | Message size: at most 120 words in registers and four capabilities per message, as starting values to be set by measurement (KC-5). |

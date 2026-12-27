@@ -84,6 +84,13 @@ void get_ready(Live l, int i) {
 // Microseconds since the start.
 export int live_time(Live l) { return (machine_clock() - l.began) * 10000 / l.rate; }
 
+// The time that a program is told: when this round of the schedule began. That is the same whatever the kernel or
+// another program does in it, so a program cannot time them.
+int time_told(Live l) {
+    int now = live_time(l);
+    return now - now % l.system.schedule.frame;
+}
+
 int program_at(Live l, int domain, int thread) {
     for (int i = 0; i < l.domains.len(); i += 1) { if (l.domains[i] == domain && l.threads[i] == thread) { return i; } }
     return -1;
@@ -154,7 +161,7 @@ export int live_until(Live l, int end) {
             decision_over(l, true);
             continue;
         }
-        match (answer_request(l.system.kernel, l.system.threads[i], l.programs[i], l.desk, live_time(l))) {
+        match (answer_request(l.system.kernel, l.system.threads[i], l.programs[i], l.desk, time_told(l))) {
             case GoesOn {}
             case Rests {
                 l.waits[i] = !runnable(l.system.kernel, l.system.threads[i]);

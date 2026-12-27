@@ -39,5 +39,12 @@
 - Schooner for Robots: Mine Clearance, a module for a simulated robot that finds things in the ground, touches them
   with no more than 3.5 N, backs away and leaves them to people (`kernel/robot/mine_clearance.cap`,
   `docs/schooner/RFC-mine-clearance.md`). Its rules have no settings. Simulation only.
+- HOL: `lib/hol/mine_clearance.cap` proves that Mine Clearance keeps the ground round a find closed: once the robot has
+  backed away, it accepts no order that would bring it back until a person says that the find is dealt with. The proof
+  is about the module as `tools/hol_clearance_ops.py` reads it from its source; a test checks that reading.
+- Schooner refuses an x86-64 processor that cannot clear its branch predictor between programs, and tells programs the
+  time only in steps of one round of the schedule, so that they cannot time the kernel or each other.
+- Schooner kernel core RFC, amended by David's decision: withdrawing or deleting a capability at once stops everything
+  derived from it, and a service answers one call before it takes the next.
 - Schooner: the kernel takes no memory of its own while programs run, so it never stops to tidy it. It used to stop for
   28 ms after some seconds. A program for Schooner now tidies its memory often and briefly.
