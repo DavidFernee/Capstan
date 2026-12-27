@@ -1,0 +1,56 @@
+// Keel kits, the simple way in: what a team wears.
+//
+//     KeelKit ours = keel_kit(KeelUniform.Guernsey, 0x1E5A5E, 0xF2E3C6, 0x1E3437);      // its colour, its trim and the shorts, 0xRRGGBB
+//     KeelPlayer wing = keel_player(ava, 7).wears(ours.numbered(14));                   // doors/players.cap
+//
+// A kit is a list of plain garments of research/keel-wardrobe, cut and coloured there, and put on by whoever wears it. Nothing here
+// draws a shirt or sews one, so when a guernsey is cut better, every team in every game is better dressed when the game is built again.
+// Women wear a close top beneath whatever is loose, and everybody close shorts: the people see to that, and no kit can leave it out.
+
+export enum KeelUniform { ShirtAndShorts, SingletAndShorts, Guernsey, BasketballVest, NetballDress, Training }
+
+export opaque struct KeelKit {
+    KeelUniform cut;
+    int main;
+    int trim;
+    int shorts;
+    int back;            // the number on it, 0 for none
+
+    // The number on the back, 1 to 99. A netball dress has none: its letters are a bib's.
+    KeelKit numbered(int n) { return new KeelKit{cut: self.cut, main: self.main, trim: self.trim, shorts: self.shorts, back: m_clamp(n, 0, 99)}; }
+    // The same kit with its two colours changed about, for the team that plays away.
+    KeelKit away() { return new KeelKit{cut: self.cut, main: self.trim, trim: self.main, shorts: self.shorts, back: self.back}; }
+
+    // The garments, for anything this file does not offer.
+    List<PlainGarment> garments() {
+        List<PlainGarment> l = new List<PlainGarment>();
+        l.push(keel_below(self.cut).coloured(self.shorts, self.trim, self.shorts));
+        l.push(keel_above(self.cut).coloured(self.main, self.trim, self.shorts).numbered(self.back));
+        return l;
+    }
+}
+
+export KeelKit keel_kit(KeelUniform cut, int main, int trim, int shorts) {
+    return new KeelKit{cut: cut, main: main & 0xFFFFFF, trim: trim & 0xFFFFFF, shorts: shorts & 0xFFFFFF, back: 0};
+}
+
+PlainGarment keel_above(KeelUniform cut) {
+    match (cut) {
+        case ShirtAndShorts { return playing_shirt(); }
+        case SingletAndShorts { return playing_singlet(); }
+        case Guernsey { return guernsey(); }
+        case BasketballVest { return playing_vest(); }
+        case NetballDress { return playing_dress(); }
+        case Training { return training_top(); }
+    }
+}
+PlainGarment keel_below(KeelUniform cut) {
+    match (cut) {
+        case ShirtAndShorts { return playing_shorts(); }
+        case SingletAndShorts { return playing_shorts(); }
+        case Guernsey { return close_playing_shorts(); }
+        case BasketballVest { return long_playing_shorts(); }
+        case NetballDress { return under_dress_shorts(); }
+        case Training { return playing_shorts(); }
+    }
+}

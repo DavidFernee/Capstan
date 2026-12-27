@@ -60,8 +60,8 @@ Pulls doing_(Pulls from,int which){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){
 // How much of the jaw's movement a place has: none of the upper lip, nearly all of the lower, half at the corners of the mouth, and of the cheek the more the lower.
 int jaw_at_(int f,int y,int z,int line){int side=m_clamp((-y-250)*100/600,0,100);if(f<560){return side*m_clamp(f+150,0,710)/710;}int c=m_clamp(z*1024/280,0,1024);int mouth=48*((c*c)>>10)/1024;if(y<line){mouth=84-36*((c*c)>>10)/1024+m_clamp((line-y)/14,0,16);}int away=m_clamp((z-250)*1024/160,0,1024);return m_clamp((mouth*(1024-away)+side*away)>>10,0,100);}
 // The line of the lids at a place: its middle, and how far above and below it the lids are, tenths of a millimetre.
-int lid_open_(int t){int tt=m_min(t*t/100,100);return (100-tt)*(100+tt*45/100)/100;}
-int lid_line_(Lids e,int t){return e.m+(e.out_-e.in_)*t/200+((e.in_+e.out_)/2-e.m)*(t*t/100)/100;}
+export int lid_open_(int t){int tt=m_min(t*t/100,100);return (100-tt)*(100+tt*45/100)/100;}
+export int lid_line_(Lids e,int t){return e.m+(e.out_-e.in_)*t/200+((e.in_+e.out_)/2-e.m)*(t*t/100)/100;}
 struct Lesson_ { Face_ was;Face_ now;Lids a0;Lids a1;Lids b0;Lids b1;Mouth m0;Mouth m1;
     // Where flesh at a place of the usual head goes, tenths of a millimetre.
     Spot goes(Spot s){int side=1;if(s.z<0){side=-1;}int f=-s.x;int z=fx_abs(s.z);int line=(self.m0.upper.y+self.m0.lower.y)/2;int jaw=jaw_at_(f,s.y,z,line);Spot u=carried(self.was.p,s,jaw);Spot v=carried(self.now.p,s,jaw);int x=s.x+v.x-u.x;int y=s.y+v.y-u.y;int w=s.z+v.z-u.z;
@@ -83,7 +83,7 @@ Asker_ asker_(Clay c){return new Asker_{c:c,mid:p3(0,0,0),any:false,gx:0,gy:0,gz
 // there, taught, and brought forward again; otherwise the lids learn to close beside the eyes and not over them.
 P3 settles_(Sculptor s,int x,int y,int z){P3 d=p3(0,0,0);for(int i=0;i<s.sets.len();i+=1){P3 e=s.sets[i].off(x,y,z);d=p3(d.x+e.x,d.y+e.y,d.z+e.z);}return d;}
 P3 brought_(Sculptor s,P3 p){At_ h=s.f;int u=s.u;P3 q=h.back(p);P3 d=settles_(s,q.x*1000/u,q.y*1000/u,q.z*1000/u);return h.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+d.z*u/1000);}
-P3 taken_back_(Sculptor s,P3 p){P3 q=p;for(int i=0;i<5;i+=1){P3 e=brought_(s,q);q=p3(q.x+p.x-e.x,q.y+p.y-e.y,q.z+p.z-e.z);}return q;}
+export P3 taken_back_(Sculptor s,P3 p){P3 q=p;for(int i=0;i<5;i+=1){P3 e=brought_(s,q);q=p3(q.x+p.x-e.x,q.y+p.y-e.y,q.z+p.z-e.z);}return q;}
 export Acting learnt(MovingPerson w,Rig r,Sculptor s,Countenance l){
     Physique b=w.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ h=r.head;int u=s.u;Acting a=new Acting{l:new List<Learnt>(),eye:new List<P3>(),head:h,chest:r.chest,per:per,eyes:1,plain:new List<Carved>(),airy:new List<List<int>>()};List<P3> made=new List<P3>();for(int o=0;o<2;o+=1){int x=(1-2*o)*s.eye_x;P3 d=settles_(s,x*100,s.eye_y*100,(s.eye_z+s.eye_r)*100);P3 g=s.p(x,s.eye_y,s.eye_z);made.push(g);P3 q=h.back(g);a.eye.push(h.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+d.z*u/1000));}
     List<int> items=new List<int>();bool faced=false;for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.bone.len()==0){continue;}int m=e.f.parts[0].matter;P3 mid=h.back(p3((e.f.lo.x+e.f.hi.x)/2,(e.f.lo.y+e.f.hi.y)/2,(e.f.lo.z+e.f.hi.z)/2));if(m==OF_EYEBALL){a.eyes=i;}else if(m==OF_SKIN&&!faced){faced=true;items.push(i);}else if(m==OF_HAIR&&mid.z>60*u){items.push(i);}}

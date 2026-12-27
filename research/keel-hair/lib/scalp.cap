@@ -27,7 +27,7 @@ export Skull skull_with(Outfit o,Sculpt_ made){
 // How far out the neck may stand inside its collar, 1/1024 mm, in 64 directions: as #1219's own did, but always 2 mm clear of what is worn round it.
 List<int> neck_of(Soup b){
     List<int> neck=new List<int>(64,0);List<int> cloth_=new List<int>(64,1<<20);for(int i=0;i<b.t.len()/18;i+=1){int q=i*18;bool skin=b.t[q+1]==SKIN;if(b.t[q+1]==HAIR||(skin&&(b.t[q+6]&4095)!=513)){continue;}
-        for(int c=0;c<3;c+=1){int e=q+3+c*5;int y=b.t[e+1];if((skin&&m_abs(y-59900)>500)||(!skin&&(y<59500||y>60900))){continue;}int dx=b.t[e]-600;int far=m_isqrt(dx*dx+b.t[e+2]*b.t[e+2])*1024/40;int a=(((turn_of(-dx,b.t[e+2])&4095)+32)/64)%64;if(skin){neck[a]=m_max(neck[a],far);}else{for(int d=-2;d<=2;d+=1){int o=(a+d+64)%64;cloth_[o]=m_min(cloth_[o],far-2048);}}}}
+        for(int c=0;c<3;c+=1){int e=q+3+c*5;int y=b.t[e+1];if((skin&&m_abs(y-59900)>500)||(!skin&&(y<59500||y>60900))){continue;}int dx=b.t[e]-600;int far=m_isqrt(dx*dx+b.t[e+2]*b.t[e+2])*1024/40;int a=(((compass_of(-dx,b.t[e+2])&4095)+32)/64)%64;if(skin){neck[a]=m_max(neck[a],far);}else{for(int d=-2;d<=2;d+=1){int o=(a+d+64)%64;cloth_[o]=m_min(cloth_[o],far-2048);}}}}
     for(int turn_=0;turn_<32;turn_+=1){for(int e=0;e<64;e+=1){if(neck[e]==0){neck[e]=m_max(neck[(e+1)%64],neck[(e+63)%64]);}}}for(int e=0;e<64;e+=1){neck[e]=m_min(neck[e],cloth_[e]);}
     List<int> o=new List<int>();for(int e=0;e<64;e+=1){o.push((neck[(e+63)%64]+neck[e]*2+neck[(e+1)%64])/4);}return o;
 }
