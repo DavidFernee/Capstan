@@ -1,6 +1,6 @@
 // Keel library: yard/aboard. A ship's company, on deck. Nothing of a body, of its clothes or of how it stands is made here: people/on_deck writes each of them down whole, from the people every Keel program shares, as they
 // are at one moment, and this reads that and puts them where they are wanted.
-//   Company c = company_aboard(directory, 0);    crew0.csv to crew31.csv, as many as there are: people/company.sh makes them
+//   Company c = company_aboard(directory, 0, false);    crew0.csv to crew31.csv, as many as there are: people/company.sh makes them
 //   c.joins(scene, sure_footed(scene, places, ride));               a list of OnDeck, and how the ship lies on the swell
 // Everybody is somebody else for as long as there are people left, so nobody meets themselves on one ship until all have come up. Without tables there is nobody.
 // The tables come from files, so nothing in them is believed: a number out of range is pulled into it, and a table that does not add up is nobody.
@@ -9,11 +9,15 @@ export const int WALKS_BY = 1;
 export const int LOOKS_LEFT = 2;
 export const int LOOKS_RIGHT = 3;
 // Where somebody is wanted: the deck between their feet, which way they face (1/4096 turns: 0 the bow, 1024 to starboard) and what they are about.
-export struct OnDeck { P3 at_; int turned; int doing; }
+// wears: what somebody must be dressed in to be there, as people/navy_dress numbers it, or ANY_DRESS for whoever is not in a flight deck's colours.
+export const int ANY_DRESS = -1;
+export const int FLIGHT_DECK_FROM = 2;
+export struct OnDeck { P3 at_; int turned; int doing; int wears; }
 const int TABLE_MOST = 50331648;
 const int COMPANY_MOST = 32;
 export struct Shipmate {
     int doing;
+    int wears;
     List<int> pos;      // 1/32 mm from between their feet: to their left, up, ahead
     List<int> nor;
     List<int> col;
@@ -58,22 +62,20 @@ int thirty_seconds(int v) { if (v < 0) { return -((16 - v) / 32); } return (v + 
 export struct Company {
     List<Shipmate> l;
     int first;      // who is asked first, so that each ship has others out where they are seen
-    // Somebody who is about what is wanted and has not come up yet; or else anybody who has not; or else anybody.
-    Shipmate next_(int doing, int k) {
+    // Somebody dressed for the place who is about what is wanted and has not come up yet; or else about anything; or else somebody dressed for it who is already up. Nobody is put where their clothes have no business.
+    Shipmate? next_(OnDeck p, int k) {
         int n = self.l.len();
-        for (int i = 0; i < n; i += 1) {
-            Shipmate m = self.l[(self.first + i) % n];
-            if (!m.up && m.doing == doing) { return m; }
+        for (int go = 0; go < 3; go += 1) {
+            for (int i = 0; i < n; i += 1) {
+                Shipmate m = self.l[(self.first + i + go / 2 * k) % n];
+                bool suits = m.wears == p.wears || (p.wears == ANY_DRESS && m.wears < FLIGHT_DECK_FROM);
+                if (suits && (go == 2 || (!m.up && (go == 1 || m.doing == p.doing)))) { return m; }
+            }
         }
-        for (int i = 0; i < n; i += 1) {
-            Shipmate m = self.l[(self.first + i) % n];
-            if (!m.up) { return m; }
-        }
-        return self.l[(self.first + k) % n];
+        return none;
     }
     void joins(Scene s, List<OnDeck> posts) {
-        if (self.l.len() == 0) { return; }
-        for (int k = 0; k < posts.len(); k += 1) { self.next_(posts[k].doing, k).stands_in(s, posts[k], posts[k].at_); }
+        for (int k = 0; k < posts.len(); k += 1) { if (let m = self.next_(posts[k], k)) { m.stands_in(s, posts[k], posts[k].at_); } }
     }
 }
 // How much room somebody has at a place, mm to the nearest thing at the knee, waist and head, no more than 1000; and how far the deck is above what was said, or 100000 if there is none near.
@@ -113,7 +115,7 @@ export List<OnDeck> sure_footed(Scene s, List<OnDeck> posts, Afloat r) {
             for (int j = 0; j < l.len(); j += 1) { if (m_len(p_sub(l[j].at_, q)) < 900) { free = false; } }
             if (f.room >= 330 && m_abs(f.up) <= 600 && free) {
                 q.y += f.up;
-                l.push(new OnDeck{at_: q, turned: posts[k].turned, doing: posts[k].doing});
+                l.push(new OnDeck{at_: q, turned: posts[k].turned, doing: posts[k].doing, wears: posts[k].wears});
                 break;
             }
         }
@@ -151,11 +153,13 @@ int stuff_of(int m) {
     if (m == 5 || m == 9) { return TRIM; }
     return CLOTH;
 }
-Shipmate? shipmate(Tainted t) {
+Shipmate? shipmate(Tainted t, bool flying) {
     Rows f = new Rows{t: t, i: 0, ended: false};
     int n = f.next(900000);
     int m = f.next(1800000);
-    Shipmate s = new Shipmate{doing: f.next(3), pos: new List<int>(), nor: new List<int>(), col: new List<int>(), tri: new List<int>(), up: false};
+    Shipmate s = new Shipmate{doing: f.next(3), wears: f.next(9), pos: new List<int>(), nor: new List<int>(), col: new List<int>(), tri: new List<int>(), up: false};
+    // Somebody she has no use for is known by the first line, and the rest is not read.
+    if (!flying && s.wears >= FLIGHT_DECK_FROM) { return s; }
     for (int i = 0; i < n; i += 1) {
         for (int k = 0; k < 3; k += 1) { s.pos.push(f.next(100000)); }
         for (int k = 0; k < 3; k += 1) { s.nor.push(f.next(32767)); }
@@ -171,11 +175,12 @@ Shipmate? shipmate(Tainted t) {
     if (f.ended || n < 3 || m < 1) { return none; }
     return s;
 }
-export Company company_aboard(Directory here, int first) {
+// flying: whether she has aircraft up and so wants a flight deck's team.
+export Company company_aboard(Directory here, int first, bool flying) {
     Company c = new Company{l: new List<Shipmate>(), first: first};
     for (int i = 0; i < COMPANY_MOST; i += 1) {
         if (let name = validate_name($"crew{i}.csv")) {
-            if (let t = dir_read(here, name, TABLE_MOST)) { if (let s = shipmate(t)) { c.l.push(s); } else { println($"crew{i}.csv does not add up: left out"); } }
+            if (let t = dir_read(here, name, TABLE_MOST)) { if (let s = shipmate(t, flying)) { if (s.tri.len() > 0) { c.l.push(s); } } else { println($"crew{i}.csv does not add up: left out"); } }
         }
     }
     return c;
