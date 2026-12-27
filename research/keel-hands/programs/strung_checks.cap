@@ -11,12 +11,12 @@ int main(){List<Tainted> a=args(2,4096,8192);if(a.len()<2){return 2;}Tainted? fi
                 if(!says_(in_line(p)&&p.l.len()==many[part]&&off==0,$"part {part+1}: {p.l.len()} of {many[part]} notes, one after another, {off} out of a hand's reach")){good=false;}}
             if(a[1]=="opening"){string who="";for(int b=3;b<16;b+=4){who=who+$"{tune_in(s,b)+1} ";}if(!says_(who=="4 3 2 1 ",$"the tune goes round from the cello up: {who}")){good=false;}}
             return m_max(0,1-truth_(good));}
-        Phrasing p=read_strung(s,0,0,0,0,100,0);string said="";for(int i=0;i<p.l.len();i+=1){said=said+$"{p.l[i].midi} ";}
+        Phrasing p=read_strung(s,0,0,0,0,0,0);string said="";for(int i=0;i<p.l.len();i+=1){said=said+$"{p.l[i].midi} ";}
         int trilled=0;for(int i=8;i+3<p.l.len();i+=1){if(p.l[i].midi==72||p.l[i].midi==71){trilled+=1;}}
         if(!says_(in_line(p)&&p.l[7].midi==71&&p.l[7].long_<130&&p.l[8].midi==69&&p.l[9].midi==72&&trilled>=6&&p.l[p.l.len()-1].midi==72,$"a grace note, a trill from above and the upper of two notes: {said}")){good=false;}
         Bowed4_ w=bowed_one(0);Air_ air=laid_on(w.n,p);Violinist v=quartet_player(w,air,p,9);int plucks=0;int bowed=0;int out=0;string far="";int i=0;int mid=0;
         while(v.now()<p.ends){while(i+1<p.l.len()&&p.l[i+1].at_<=v.now()){i+=1;}Said_ o=p.l[i];if(v.said.plucks[v.now()]>0){plucks+=1;}if(o.plucked&&v.bow().force>0){bowed+=1;}
-            if(v.now()==o.at_+o.long_/2&&o.long_>250){mid+=1;Bowed_ q=air.l[i];int place=w.n.in_tune(q.midi-w.n.opens[q.string_]);int got=v.left.stop_of(q.string_);int cents=0;if(q.finger>0){cents=(got-place)*173/m_max((w.n.whole-place)/10,1)/1;if(got==0){cents=9999;}}if(m_abs(cents)>40){out+=1;}far=far+$"{cents} ";}v.run(1);}
+            if(v.now()==o.at_+o.long_/2&&o.long_>250){mid+=1;Bowed_ q=air.l[i];int place=w.n.in_tune(q.midi-w.n.opens[q.string_],q.string_);int got=v.left.stop_of(q.string_);int cents=0;if(q.finger>0){cents=(got-place)*173/m_max((w.n.whole-place)/10,1)/1;if(got==0){cents=9999;}}if(m_abs(cents)>40){out+=1;}far=far+$"{cents} ";}v.run(1);}
         if(!says_(plucks==4&&bowed==0,$"{plucks} of 4 strings plucked, with the bow away")){good=false;}
         if(!says_(out==0,$"half way through each of {mid} notes, one of them ten semitones up the top string, the finger is this many cents from its place: {far}")){good=false;}
         return 1-truth_(good);}}return 2;}

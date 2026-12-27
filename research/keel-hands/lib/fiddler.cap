@@ -25,8 +25,10 @@ export struct Necked_ { string name;int whole;List<int> opens;int nut_wide;int b
     int held_firm(){if(self.thin()){return 850;}return 1500;}
     int gives_most(){if(self.thin()){return 480;}return 260;}
     int gives_by(){if(self.thin()){return 110;}return 60;}
-    // Where a player puts the finger for it: a little nearer the bridge, since a bowed string sounds a shade flat of its length, by what lib/orchestra in keel-physics hears.
-    int in_tune(int up){int d=self.from_nut(up);return d+(self.whole-d)*6/1000;}
+    // Where a player puts the finger for it: a little nearer the bridge, since a bowed string sounds flat of its length, by what lib/orchestra in keel-physics hears. The bigger the
+    // instrument the more its bow weighs, and a thick, short string gives way to it most: thousandths of what is left to sound, for string `s`.
+    int flat_by(int s){if(self.whole==STRING_LONG){return 6;}if(self.whole==3700){return 10+3*m_min(s,2);}if(self.whole==6900){return 10+5*s;}return 6;}
+    int in_tune(int up,int s){int d=self.from_nut(up);return d+(self.whole-d)*self.flat_by(s)/1000;}
     // How far a string lies there to the lowest string's side of where the highest leaves the nut.
     int across_neck(int s,int from){return self.nut_wide/2+(3-2*s)*(self.nut_wide+(self.bridge_wide-self.nut_wide)*from/self.whole)/6;}
 }
@@ -59,7 +61,7 @@ export struct Fiddler { Air_ air;LivingHand h;Will k;Bones b;Lay_ lay;List<Held_
     // Which note a finger is at, or is next to play.
     int at_note(int f,int t){int now=-1;for(int i=0;i<self.air.l.len();i+=1){Bowed_ o=self.air.l[i];if(o.finger!=f+1){continue;}if(o.at_-self.early(i)<=t){now=i;}else{if(now<0||!self.stays(now,t)){return i;}return now;}}return now;}
     // Shows the finger of a note its place, `by` to one side of where it belongs, tenths of a millimetre towards the bridge.
-    void shown(int i,int by){Bowed_ o=self.air.l[i];if(o.finger==0){return;}Necked_ n=self.lay.n;Lay_ y=new Lay_{n:n,e_x:self.e_for(o),top:self.lay.top,nut_z:n.nut_z+self.carry[i]};Bones b=self.b;int f=o.finger-1;int r=q_to(b.thick[piece(f,2)],10000);int d=n.in_tune(o.midi-n.opens[o.string_])+by;Wish w=self.idle.again_().finger(f,25,0,75,34);
+    void shown(int i,int by){Bowed_ o=self.air.l[i];if(o.finger==0){return;}Necked_ n=self.lay.n;Lay_ y=new Lay_{n:n,e_x:self.e_for(o),top:self.lay.top,nut_z:n.nut_z+self.carry[i]};Bones b=self.b;int f=o.finger-1;int r=q_to(b.thick[piece(f,2)],10000);int d=n.in_tune(o.midi-n.opens[o.string_],o.string_)+by;Wish w=self.idle.again_().finger(f,25,0,75,34);
         Wish e=reaching(b,w,f+1,on_board(y,o.string_,d,r-bears(f)));self.down[i]=e;P3 at_=on_board(y,o.string_,d,r-bears(f));self.aside[i]=reaching(b,e,f+1,p3(at_.x+mm_(SIDE),at_.y,at_.z));self.along[i]=reaching(b,e,f+1,on_board(y,o.string_,d+SIDE,r-bears(f)));
         // Fingers a semitone apart are wider than their places: one that waits stands back from its neighbour's, and comes in as it goes down.
         Wish e0=reaching(b,w,f+1,on_board(y,o.string_,d-by,r-bears(f)));self.over[i]=reaching(b,e0,f+1,on_board(y,o.string_,n.from_nut(o.midi-n.opens[o.string_])+BACK*(f/2),r+WAITS_UP));}
@@ -86,7 +88,7 @@ export struct Fiddler { Air_ air;LivingHand h;Will k;Bones b;Lay_ lay;List<Held_
         return w;}
     // A player hears a note that is out and moves the finger until it is right: from a tenth of a second in, and gently, so that it follows the note and not the rocking of the hand.
     void listens(int f,int i,int t){if(self.aims.len()<=i){return;}Bowed_ o=self.air.l[i];int w=self.was_[f];if(w!=i&&w>=0&&(self.air.l[w].midi!=o.midi||self.put_[f]<1000)){self.rights_[f]=0;}if(o.finger==0||t<o.at_+HEARS_BY||t>=o.at_+o.long_||self.put_[f]<1000){return;}
-        P3 p=self.pulp(f);if(p.z>OFF_STRING){return;}int out_=p.x-self.lay.n.in_tune(o.midi-self.lay.n.opens[o.string_])-self.aims[i];self.rights_[f]=m_clamp(self.rights_[f]-m_clamp(out_,-60,60)*256/RIGHTS_IN,-RIGHTS_MOST*256,RIGHTS_MOST*256);}
+        P3 p=self.pulp(f);if(p.z>OFF_STRING){return;}int out_=p.x-self.lay.n.in_tune(o.midi-self.lay.n.opens[o.string_],o.string_)-self.aims[i];self.rights_[f]=m_clamp(self.rights_[f]-m_clamp(out_,-60,60)*256/RIGHTS_IN,-RIGHTS_MOST*256,RIGHTS_MOST*256);}
     // The arm takes the hand, thumb and all, to where the note's finger stands easily: most of the way in a twentieth of a second.
     // For the highest string, which lies nearest the palm, the elbow swings out and takes the hand off a little, or the fingers would have to curl more than they can.
     int e_for(Bowed_ o){if(self.air.reads()){int a=self.lay.n.across_neck(1,0)-self.lay.n.across_neck(o.string_,0);return self.e_from-a*ACROSS_BY/100;}if(o.string_==E_STRING&&self.lay.n.whole==STRING_LONG){return self.e_from-SWUNG;}return self.e_from;}
@@ -108,7 +110,7 @@ int bears(int f){return listed_in("50 48 44 50")[f];}
 const int CLEARS_BY=14;          // degrees more that a finger let up early is lifted, until it is wanted again
 const int SWUNG=80;const int THIN_TO=3500;const int HEARS_BY=90;const int RIGHTS_IN=60;const int RIGHTS_MOST=90;const int DIES_AWAY=900;const int FAR_BY=100;const int NEAR_=12;const int EASES_FROM=26;const int EASES=8;const int SLACKENS=254;const int SIDE=30;const int MOST_SLIP=90;const int ROCKS_FROM=500;const int ALWAYS=120;const int ROCKS_IN=20;const int FADES=22;const int LEANS_IN=4;const int FORESEES=20;const int LITTLE_MORE=60;const int STILL_MORE=100;const int FORESEES_MOST=300;const int PRESSES=120;const int LEANS_MOST=500;const int LEANS_FLAT=200;const int EARLY_BY=150;const int LANDS_FOR=120;const int OFF_STRING=40;const int BACK=60;const int SOON=70;const int LETS_GO_BY=130;const int STRING_HIGH=2;const int PULP_HALF=45;const int WAITS_UP=100;         // ms before the note a finger starts; tenths of a millimetre: how near the board a pulp must be to stop a string, half its width, how high a finger waits, how far it means to press in
 // Plays the tune through, hears how far each stopped note is from its place, and next time sets the finger that much the other way.
-export List<int> tuned(Necked_ n,Air_ air,int strength,int rounds){List<int> by=new List<int>(air.l.len(),0);for(int k=0;k<rounds;k+=1){Fiddler p=fiddler_on(n,air,strength,by);List<int> off=new List<int>(air.l.len(),0);for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger==0){continue;}p.run(o.at_+o.long_/2-p.t);int got=p.stop_of(o.string_);if(got>0){off[i]=n.in_tune(o.midi-n.opens[o.string_])-got;}}
+export List<int> tuned(Necked_ n,Air_ air,int strength,int rounds){List<int> by=new List<int>(air.l.len(),0);for(int k=0;k<rounds;k+=1){Fiddler p=fiddler_on(n,air,strength,by);List<int> off=new List<int>(air.l.len(),0);for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];if(o.finger==0){continue;}p.run(o.at_+o.long_/2-p.t);int got=p.stop_of(o.string_);if(got>0){off[i]=n.in_tune(o.midi-n.opens[o.string_],o.string_)-got;}}
     // A finger that stays down for the same note again can't be put anywhere new, so it is set down where it does best for all of them.
     int i=0;while(i<off.len()){int j=i+1;int least=off[i];int most=off[i];while(j<off.len()&&air.l[j].finger>0&&air.l[j].midi==air.l[i].midi&&air.l[j].string_==air.l[i].string_&&air.l[j].finger==air.l[i].finger){least=m_min(least,off[j]);most=m_max(most,off[j]);j+=1;}for(int m=i;m<j;m+=1){by[m]=m_clamp(by[m]+(least+most)/2,-FAR_BY,FAR_BY);}i=j;}}return by;}
 // What it came to for the tune below at 112 crotchets a minute, after hearing itself three times, kept so that it need not be practised every time.

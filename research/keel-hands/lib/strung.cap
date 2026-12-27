@@ -17,7 +17,7 @@ export Phrasing read_strung(Score s,int part,int leader,int bars,int tempo,int u
     List<Written> all_=s.of(part,0);List<Written> n=new List<Written>();for(int i=0;i<all_.len();i+=1){if(all_[i].at_<until){n.push(all_[i]);}}bool bows_=false;for(int i=0;i<n.len();i+=1){if(n[i].opens){bows_=true;}}List<bool> on=new List<bool>(n.len(),false);if(bows_){on=slurred_(s,n);}Adorned_ a=adorned(s,n,on,tempo,s.parts.len()<2||part<s.parts.len()-1);n=a.n;on=a.on;
     List<Said_> l=new List<Said_>();int drawn=0;
     for(int i=0;i<n.len();i+=1){Written o=n[i];bool plucked=s.said_at(part,SAYS_PLUCK,o.at_,0)==1;if(plucked){on[i]=false;}int bar_=s.bars[s.bar_of(o.at_)].at_;int at_=c.at(lilted(o.at_,bar_,lilt))+unlike(i,51+part)*TOGETHER/100;int to=c.at(m_min(lilted(o.at_+o.long_,bar_,lilt),until));int long_=to-at_;bool starts=s.bars[s.bar_of(o.at_)].at_==o.at_;
-        int level=swell_at(s,own,o.at_,o.midi,part);bool leads=part==leader;if(leader<0){leads=tune_in(s,s.bar_of(o.at_))==part;}if(!leads){level=level*under/100;}else{level=TUNE_FROM+level*(1000-TUNE_FROM)/1000;if(i==n.len()-1){level=m_max(level,ENDS_ON);}}if(!leads&&i==n.len()-1){level=level*7/10;}if(lilt>0){level=m_clamp(level+leans_on(o.at_-bar_+upbeat(s,o.at_))*lilt/8,150,1000);}int takes=long_*bow_quick(level)/1000;
+        int level=swell_at(s,own,o.at_,o.midi,part);bool leads=part==leader;if(leader<0){leads=tune_in(s,s.bar_of(o.at_))==part;}level=TUNE_FROM+level*(1000-TUNE_FROM)/1000;if(!leads){level-=under;}else{if(i==n.len()-1){level=m_max(level,ENDS_ON);}}if(!leads&&i==n.len()-1){level=level*7/10;}if(lilt>0){level=m_clamp(level+leans_on(o.at_-bar_+upbeat(s,o.at_))*lilt/8,150,1000);}int takes=long_*bow_quick(level)/1000;
         bool joined=on[i];if(joined&&(drawn+takes>BOW_GIVES||takes>OWN_BOW||(starts&&drawn>TURNS_FROM))){joined=false;}bool again=joined&&n[i-1].midi==o.midi;bool again_=on[i]&&joined&&o.short_;int gap=0;if(o.short_&&!plucked&&!on[i]){gap=long_*SHORTENED/100;}if(joined){drawn+=takes;}else{drawn=takes;}
         int firm=0;if(!on[i]){firm=m_clamp((level-300)/2,40,600);}if(o.leans){firm+=250;}
         int warm=430+level*57/100+unlike(i,2)/2;if(long_<330){warm=warm*6/10;}else if(long_>900){warm+=60;}
@@ -48,8 +48,8 @@ const int HELD_OPEN=380;          // ms
 // The player, after going over every note by itself until it is right, or `tries` times.
 export Violinist quartet_player(Bowed4_ w,Air_ air,Phrasing p,int tries){Ear_ e=new Ear_{by:tuned(w.n,air,1000,2),wide:new List<int>(),side:new List<int>(air.l.len(),0),lands:new List<int>(air.l.len(),0),when_:new List<int>(air.l.len(),0),lets:new List<int>(air.l.len(),0)};
     for(int i=0;i<air.l.len();i+=1){e.wide.push(p.l[i].warm);}if(tries>0){by_heart(w.n,air,p,e,0,air.l.len()-1,tries);}Fiddler f=listening(rocked_(w.n,air,e),p);BowHand r=bow_hand(1000);r.leaning=w.n.thin();return new Violinist{left:f,right:r,strokes:bowing(air),said:bowed_for(w,air,p)};}
-// How loud each plays under whoever has the tune, hundredths: each instrument carries as real ones do, so a little less is enough.
-export int under(int which){if(which==0){return 90;}if(which==1){return 86;}return 84;}
+// How much less loud each plays than whoever has the tune, thousandths of all the loudness, of which 100 is 3 decibels: a cello, whose low notes the ear hears least, hardly at all.
+export int under(int which){if(which==0){return 130;}if(which==1){return 110;}return 30;}
 int lilted(int tick,int bar_,int lilt){int beat=TICKS;int u=(tick-bar_)%beat;int half=beat/2;int more=beat*lilt/100;if(u<=half){return tick+more*u/half;}return tick+more*(beat-u)/half;}
 int leans_on(int u){if(u%TICKS!=0){return -70;}int k=u/TICKS;if(k==0){return 80;}if(k==2){return 45;}return -10;}
 // How far into a whole bar a tune begins that starts with an upbeat, for notes in that first short bar.
