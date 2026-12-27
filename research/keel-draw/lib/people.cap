@@ -13,6 +13,7 @@ const int DR_KIND_EYE = 4;
 const int DR_KIND_LOCK = 5;
 const int DR_KIND_HARD = 6;
 const int DR_FIGURE_CARRIES = 7;
+const int DR_FARTHEST = 127;               // mm: as far off as what clothes hide may be drawn
 
 // Somebody: up to four sizes of them, the largest first. The smallest size's triangles come first in the shape. The two smallest have colours of their own; the others need the pictures.
 export struct DrFigure { int key; KeelShape shape; List<int> first; List<int> many; KeelPicture colour; KeelPicture slope; bool pictured; }
@@ -32,7 +33,7 @@ export DrFigure? dr_figure_of(KeelOrders o, List<int> about, List<int> words) {
     if (corners > 65535 || words.len() != corners * DR_FIGURE_WORDS + (triangles * 3 + 1) / 2) { return none; }
     for (int i = 0; i < corners; i += 1) {
         int a = i * DR_FIGURE_WORDS;
-        if (((words[a + 1] >> 16) & 127) > DR_KIND_HARD) { return none; }
+        if (((words[a + 1] >> 16) & 127) > DR_KIND_HARD || ((words[a + 1] >> 24) & 255) > DR_FARTHEST) { return none; }
         for (int j = 0; j < 4; j += 1) { if (((words[a + 4] >> (8 * j)) & 255) >= DR_PERSON_BONES) { return none; } }
     }
     List<int> c = new List<int>();
@@ -68,8 +69,9 @@ KeelTone dr_limb_row(KeelShade c, KeelTone bones, KeelTone shares, int row) {
     }
     return o;
 }
-// A corner's four inputs: place, and its kind; which way it looks; where in the pictures, or its colour; its bones; and in the fifth how much of each.
-export KeelShade dr_figure_corners() {
+// What clothes hid is drawn as if farther off, by the mm in the byte after its kind, so that it stays behind them as somebody moves: farther from the eye or, for a shadow, from the sun.
+// A corner's four inputs: place, and its kind and 256 times that; which way it looks; where in the pictures, or its colour; its bones; and in the fifth how much of each.
+export KeelShade dr_figure_corners(bool dark) {
     KeelShade c = keel_corners(DR_BONES + DR_PERSON_BONES * 3, DR_FIGURE_CARRIES);
     KeelTone rest = c.input(0).times(c.constant(DR_SCALE).x());
     KeelTone here = dr_whole(c, rest);
@@ -78,7 +80,9 @@ export KeelShade dr_figure_corners() {
     KeelTone b = dr_limb_row(c, c.input(3), c.input(4), 1);
     KeelTone d = dr_limb_row(c, c.input(3), c.input(4), 2);
     KeelTone p = c.join(a.dot4(here), b.dot4(here), d.dot4(here), c.number(0));
-    KeelTone kind = c.input(0).w();
+    // 3907 and not 3906.25, so that no kind rounds down into the number below.
+    KeelTone hid = c.input(0).w().times(c.millionths(3907)).floor();
+    KeelTone kind = c.input(0).w().minus(hid.by(256000));
     KeelTone own = kind.above(127500);
     // Two numbers of two bytes: how far across and up the pictures, 65535 to one.
     KeelTone ink = c.input(2);
@@ -91,7 +95,11 @@ export KeelShade dr_figure_corners() {
     c.carry(4, c.join(a.y(), b.y(), d.y(), c.number(0)));
     c.carry(5, c.join(a.z(), b.z(), d.z(), c.number(0)));
     c.carry(6, c.join(kind.minus(own.by(128000)), own, c.number(0), c.number(0)));
-    c.place(dr_seen_from(c, p));
+    KeelTone away = p.unit();
+    if (dark) { away = c.constant(DR_SUN).turned(); }
+    KeelTone near = dr_seen_from(c, p);
+    KeelTone far = dr_seen_from(c, p.plus(away.times(hid.by(1))));
+    c.place(c.join(near.x(), near.y(), near.z().mixed(far.z().over(far.w()).times(near.w()), hid.above(500)), near.w()));
     return c;
 }
 KeelTone dr_like(KeelTone kind, int which) { return kind.add(-which * 1000).bare().under(500); }

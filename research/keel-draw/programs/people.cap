@@ -1,6 +1,6 @@
 // Shows how the shared light people are drawn (lib/people.cap), without a person: posts stand for them, one of each kind of surface, first by the pictures and then by colours
-// of their own, each bent over two bones. `people list`, `people exact`; tests/compare.mjs holds a card's against it. `people spoiled files` offers files that are not as they should be.
-const int POSTS = 14;
+// of their own, each bent over two bones. The last stands round the fourth, 2 mm wider, and says that clothes hid it: none of it may show. `people list`, `people exact`; tests/compare.mjs holds a card's against it. `people spoiled files` offers files that are not as they should be.
+const int POSTS = 15;
 const int ROUND = 10;
 const int LEVELS = 9;
 int sine_(int turn) { return dr_sine(turn * DR_HALF_TURN / 32768) >> 16; }        // of 65536 to the round, in 1/65536
@@ -14,11 +14,14 @@ List<int> posts_() {
             for (int r = 0; r < ROUND; r += 1) {
                 int turn = r * 65536 / ROUND;
                 int kind = p % 7;
+                int stands = p;
+                int wide = 1100;
+                if (p == 14) { kind = 1 + 256 * 48; stands = 3; wide = 1132; }
                 int more = h * 255 / (LEVELS - 1);
                 int ink = two_(p * 4600 + r * 400, h * 8000);
                 if (p >= 7) { kind += 128; ink = four_(200 - p * 9, 90 + r * 8, 60 + h * 12, 255 * (r / 5)); }
-                l.push(two_((p - 7) * 2900 + 1450 + cosine_(turn) * 1100 / 65536, h * 3000));
-                l.push(two_(sine_(turn) * 1100 / 65536, kind));
+                l.push(two_((stands - 7) * 2900 + 1450 + cosine_(turn) * wide / 65536, h * 3000));
+                l.push(two_(sine_(turn) * wide / 65536, kind));
                 l.push(four_(cosine_(turn) * 127 / 65536, 0, sine_(turn) * 127 / 65536, 0));
                 l.push(ink);
                 l.push(four_(p, 65 - p, 0, 0));
@@ -82,7 +85,7 @@ void fills_(List<int> l, int id, int side, bool slope) {
 // Each of these is a file with one thing wrong with it.
 int refused_(KeelScene s) {
     int wrong = 0;
-    for (int which = 0; which < 9; which += 1) {
+    for (int which = 0; which < 10; which += 1) {
         List<int> a = about_();
         List<int> w = posts_();
         int at = 6 * 50;
@@ -95,11 +98,12 @@ int refused_(KeelScene s) {
         if (which == 6) { w[at + 4] = four_(1, 2, 3, 66); }
         if (which == 7) { w[w.len() - 1] = two_(0, 65535); }
         if (which == 8) { w.push(0); }
+        if (which == 9) { w[at + 1] = two_(0, 1 + 256 * 128); }
         if (s.person(a, w)) { println("FAIL: took a file it should not have: " + int_to_str(which)); wrong += 1; }
     }
     if (!s.person(about_(), posts_())) { println("FAIL: did not take a file that is right"); wrong += 1; }
     if (s.person(about_(), posts_())) { println("FAIL: took the same person twice"); wrong += 1; }
-    if (wrong == 0) { println("PASS: nine spoiled people refused, the good one taken, once"); return 0; }
+    if (wrong == 0) { println("PASS: ten spoiled people refused, the good one taken, once"); return 0; }
     return 1;
 }
 int main() {
