@@ -24,7 +24,15 @@ After `a.enter(camera)`, because a hat is made to the head as it stands:
 
 `HatCut` is plain numbers (how tall, how long the peak is, how far it bends), so a new cut is a kind with one or two of them changed. `a.few` above 1 gives a light one for a crowd, without stitches, eyelets or sweatband. `programs/hatted.cap` shows all of it.
 
-`hat_room(hat_shape(a, cut))` gives the room inside as a table, for laying hair under a hat.
+`hat_room(hat_shape(a, cut))` gives the room inside as a table, for laying hair under a hat. The hair library presses hair into it (`research/keel-hair/onto/under_hat.cap`, on its own branch until it is joined to the people here) and says how far big hair lifts the hat. The order is then:
+
+    HatShape w = hat_shape(a, cut);        HatRoom room = hat_room(w);
+    HatPress t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap);
+    int up = t.rides(hair, own.is_);
+    if (up > 4 * PER_MM) { w.lift(up);     t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap); }
+    c.stand(hat_worn_as(a, w, cloths));    c.stand(t.pressed(hair, goes_out_behind(own.cut_)));
+
+Hair pressed so needs no `beneath_hat`. `HatRoom.strap` says how far up the strap across the opening goes: hair may swell and tails may come out only above it.
 
 ## What the figures rest on
 
@@ -32,6 +40,6 @@ A maker's measurements of a tall cap (sanmar.com/p/72788, read 26 December 2026)
 
 ## What it does not do yet
 
-Hair is gathered in under the edge by a simple rule, and what would come through is left out; big hair does not push a hat up. A hat does not move by itself on somebody running. By itself (`lib/headwear.cap`), a brim or peak is as soft as the crown.
+Without the hair library's pressing, hair is gathered in under the edge by a simple rule, what would come through is left out, and big hair does not lift the hat. A hat does not move by itself on somebody running. By itself (`lib/headwear.cap`), a brim or peak is as soft as the crown.
 
 `programs/hat_stand.cap` photographs one on a plain head; `programs/hat_fits.cap` measures how much room there is between skin and cloth, all over, for a run of people.
