@@ -32,7 +32,8 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
 | `lib/stretch.cap` | close clothes for ballet, yoga and the gym: `leotard` (five kinds), `tights`, `footed_tights`, `leggings`, `mens_leggings`, `cycling_shorts`, `exercise_bra`, `crop_top`, `close_tank`, `close_tee` |
-| `lib/over_dancewear.cap` | what goes over those: `leg_warmers`, `practice_skirt`, and loose for class `warm_up_trousers`, `warm_up_shorts`, `practice_tee`, `practice_vest`, and `gym_tank` in three fits that hang from the shoulders and the bust: `TankFit.Skimming`, `Regular`, `Relaxed` |
+| `lib/over_dancewear.cap` | what goes over those: `leg_warmers`, `practice_skirt`, and loose for class `warm_up_trousers`, `warm_up_shorts`, `practice_tee`, `practice_vest`; for a mat, nearer the body and longer, `class_tee`; and `gym_tank` in three fits that hang from the shoulders and the bust: `TankFit.Skimming`, `Regular`, `Relaxed` |
+| `lib/close_dress.cap` | `dressed_closely(athlete,layers,paints,0)`: one call that puts stretch clothes, and loose ones over them, on anybody in any pose; `wears_close(athlete,set,paints)` with nothing loose; `cut_closely` once and `puts_on` for one pose after another |
 | `lib/strap_load.cap` | how hard a bra's straps and band press her, from the weight of her own breasts, and how far that sinks them in; `programs/strap_checks` holds it to what has been measured on women |
 | `lib/strap_fittings.cap` | the slider and the ring of an everyday bra's straps |
 | `lib/stretch_look.cap` | how cotton jersey, nylon with elastane, ribbed knit and satin take light |

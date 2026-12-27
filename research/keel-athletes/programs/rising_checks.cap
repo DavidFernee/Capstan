@@ -1,0 +1,64 @@
+// Getting up from flat on the back, and from the side, for people of different sizes, by either hand, unhurried and quickly: that nothing happens which no body can do, and that it goes the way people did it when they were filmed.
+// The same from however they have come to lie or sit, facing any way.
+// Then somebody bent over with the hands on the knees, breathing hard: that the hands stay put while the chest goes.
+// And somebody told to come back while they are still walking away fast, whose ankles once bent too far as they turned.
+// How far on the weight carries by itself, mm, the way it is going as the hand leaves: its speed over the square root of the ground's pull over its height (Hof and others 2005).
+int middle_ahead_(Physique b,Played g,int ms){return (g.hip_at(ms).z+weight_middle_(b,boned(b,g.at(b,ms)),new List<P3>(),0).z)/PER_MM;}
+int goes_on_(Physique b,Played g,int ms){int fast=(middle_ahead_(b,g,ms+50)-middle_ahead_(b,g,ms-50))*10;int high=m_max(weight_middle_(b,boned(b,g.at(b,ms)),new List<P3>(),0).y/PER_MM,200);return fast*whole_root_(high*1000000/9810)/1000;}
+void gets_up_off_the_back_(Marks t,Physique b,int push,int lasts,string who){string w=$"{who}, by hand {push}, in {lasts} ms";Movement m=up_off_the_back(b,push,lasts);Watch v=looked_over(w,b,m,9000);t.that(v.faults.len()==0,$"{w}: nothing that no body can do. {v.says(3)}");
+    Played g=played(b,m);int off=back_hand_leaves(b,push)*lasts/1000;t.near(off*1000/lasts,400,560,$"{w}: when the pushing hand leaves the ground, thousandths of it");
+    Rig first=where_they_are_(b,g,0);Rig last=where_they_are_(b,g,lasts);t.near(first.head.o.y/PER_MM,60,320,$"{w}: how high the head is to begin with, mm");t.near(m_max(first.foot[0].o.y,first.foot[1].o.y)/PER_MM,40,160,$"{w}: and the higher ankle, mm");
+    t.near(last.pelvis.o.y*1000/stood_high_(b),970,1010,$"{w}: how high the hips are at the end, thousandths of standing");
+    // The hand that pushes stays where it is put, and the other is the one that reaches ahead.
+    P3 put=where_they_are_(b,g,lasts*HAND_TO_/1000).hand[push].o;int slid=0;int drops=0;int high=-(1<<40);int ahead=-(1<<40);int out=-(1<<40);
+    for(int ms=0;ms<=lasts;ms+=GT){Rig r=where_they_are_(b,g,ms);if(ms>lasts*HAND_TO_/1000&&ms<off-lasts*150/1000){slid=m_max(slid,far_apart(r.hand[push].o,put)/PER_MM);}high=m_max(high,r.pelvis.o.y);drops=m_max(drops,(high-r.pelvis.o.y)/PER_MM);
+        if(ms>lasts*300/1000&&ms<off){ahead=m_max(ahead,(r.hand[1-push].o.z-r.pelvis.o.z)/PER_MM);out=m_max(out,(r.hand[push].o.z-r.pelvis.o.z)/PER_MM);}
+        if(ms>off&&ms%100==0&&ms<lasts){int over=off_balance_(b,boned(b,g.at(b,ms)))-m_max(goes_on_(b,g,ms),0);if(over>30){t.that(false,$"{w}: off balance by {over} mm at {ms} ms");}}}
+    t.near(slid,0,25,$"{w}: how far the pushing hand moves while it bears on the ground, mm");t.near(drops,0,60,$"{w}: the furthest the hips sink back on the way up, mm");t.that(ahead>out+200,$"{w}: one hand reaches ahead ({ahead} mm) while the other pushes behind ({out} mm)");
+    // The feet are at different places, as in a lopsided squat, and once down they stay.
+    Rig sat=where_they_are_(b,g,lasts*FAR_TO_/1000+GT);int gap=(sat.foot[push].o.z-sat.foot[1-push].o.z)/PER_MM;t.near(gap,60,260,$"{w}: how much further off the foot on the pushing side is, mm");}
+// Up from the side: nobody is anywhere they cannot be, they begin with one shoulder over the other, and the hand in front stays put while it pushes.
+void gets_up_off_the_side_(Marks t,Physique b,int side,int lasts,string who){string w=$"{who}, off side {side}, in {lasts} ms";Movement m=up_off_the_side(b,side,lasts);Watch v=looked_over(w,b,m,9000);t.that(v.faults.len()==0,$"{w}: nothing that no body can do. {v.says(3)}");
+    Played g=played(b,m);Rig first=where_they_are_(b,g,0);Rig last=where_they_are_(b,g,m.lasts());t.near((first.upper[1-side].o.y-first.upper[side].o.y)*1000/PER_MM/b.tall,100,260,$"{w}: how far one shoulder lies over the other, thousandths of their height");
+    t.near(last.pelvis.o.y*1000/stood_high_(b),970,1010,$"{w}: how high the hips are at the end, thousandths of standing");P3 put=first.hand[1-side].o;int slid=0;for(int ms=0;ms<=lasts*(PUSH_ENDS_-SIDE_FROM_)/1000;ms+=GT){slid=m_max(slid,far_apart(where_they_are_(b,g,ms).hand[1-side].o,put)/PER_MM);}
+    t.near(slid,0,12,$"{w}: how far the hand in front moves while it pushes, mm");}
+void bent_over_checks_(Marks t,Physique b,string who){List<int> full=new List<int>();for(int ms=0;ms<=HANDS_GO*2+3000;ms+=GT){full.push(150+(turn_sine_((ms*65536/1500)&65535)>>10)*700/1024);}Movement m=hands_on_knees(b,3000,full);
+    Watch v=looked_over("bent over",b,m,9000);t.that(v.faults.len()==0,$"{who}, hands on the knees: nothing that no body can do. {v.says(3)}");Played g=played(b,m);int over=-9999;int slid=0;int chest=0;P3 held=p3(0,0,0);P3 up=p3(0,0,0);int near_=0;
+    for(int ms=HANDS_GO;ms<=HANDS_GO+3000;ms+=100){Stance p=g.at(b,ms);Rig r=boned(b,p);over=m_max(over,off_balance_(b,r));r.breathes(full[ms/GT]);if(ms==HANDS_GO){held=r.hand[0].o;up=r.neck.o;}slid=m_max(slid,far_apart(r.hand[0].o,held)/PER_MM);chest=m_max(chest,far_apart(r.neck.o,up)/PER_MM);near_=m_max(near_,far_apart(r.hand[1].o,r.shin[1].o)/PER_MM);}
+    t.near(slid,0,8,$"{who}: how far a hand moves on the knee as they breathe hard, mm");t.near(chest,15,90,$"{who}: and how far the base of the neck goes, mm");t.near(near_*1000/b.tall,60,125,$"{who}: a wrist is so far from its knee, thousandths of their height");t.near(over,-400,0,$"{who}: how far outside their feet their weight gets, mm (less than nothing: inside)");}
+void comes_back_(Marks t,int who){Grown g=Grown.Woman;if(who%2==1){g=Grown.Man;}Physique b=adult_of(g,1560+who*95,54+who*11,25+who*9);Afoot a=afoot(b,own_walk(b),0,0,0,265+who*7);a.keeps(20000);a.lives(1500);a.goes_to(0,9000,1700);a.lives(3000);a.goes_to(0,0,1200);a.lives(6500);
+    Watch v=looked_over("coming back",b,a.so_far("coming back"),9000);t.that(v.faults.len()==0,$"person {who} walks off fast and is called back: nothing that no body can do. {v.says(3)}");}
+// However somebody has come down: 0 on the back, 1 and 2 on a side, 3 on the front, 4 sitting; rolled or tipped a little either way, arms and legs in or out; and facing any way.
+Stance lying_(int kind,int yaw,int v){Stance p=standing_pose();int w=(v%3-1);
+ if(kind==0){for(int k=0;k<3;k+=1){p.finely(k,yaw*64,(-90+w*6)*64,w*14*64);}}
+ if(kind==1){for(int k=0;k<3;k+=1){p.finely(k,yaw*64,0,(90+w*14)*64);}}
+ if(kind==2){for(int k=0;k<3;k+=1){p.finely(k,yaw*64,0,(-90+w*14)*64);}}
+ if(kind==3){for(int k=0;k<3;k+=1){p.finely(k,yaw*64,(88+w)*64,w*14*64);}}
+ if(kind==4){for(int k=0;k<3;k+=1){p.finely(k,yaw*64,(-25-w*15+k*12)*64,w*6*64);}}
+ At_ c=p.frame_(1);for(int s=0;s<2;s+=1){int o=1-2*s;
+  P3 a=c.way(o*70,-70+v*30,-8);P3 f=c.way(o*60,-60+v*40,10);if(kind==4){a=c.way(o*50,-80,-30);f=c.way(o*20,-95,-15);}
+  P3 t=c.way(o*(18+v*6),-98,20*(v%2)+4);P3 sh=c.way(o*(14+v*4),-98,-12*(v%2));if(kind==4){t=p3(0,-WHOLE/16,WHOLE);P3 ct=c.way(o*20,0,100);t=one_long(p3(ct.x,-WHOLE/10,ct.z));sh=t;}
+  set_way_(p,s,0,a);set_way_(p,s,1,f);set_way_(p,s,2,f);set_way_(p,s,3,c.way(-o*50,0,-60));set_way_(p,s,4,t);set_way_(p,s,5,sh);set_way_(p,s,8,c.way(0,0,100));P3 toe=c.way(o*30,-70,60);if(kind==3){toe=c.way(o*20,-98,5);}if(kind==4){toe=p3(t.x/3,WHOLE,t.z/3);}set_way_(p,s,6,one_long(toe));}
+ p.on=-1;p.n[0]=0;p.n[1]=0;p.n[2]=0;return p;}
+// Let down onto the ground: nothing of them in it.
+Stance laid_(Physique b,Stance p){int y=trunk_down_(b,p,0,0).y+18*PER_MM;hips_to_(b,p,y);int h=b.tall*PER_MM;for(int s=0;s<2;s+=1){Rig r=boned(b,p);P3 a=r.hand[s].o;if(a.y<h*26/1000){arm_to_(b,p,s,p3(a.x,h*26/1000,a.z),p.w(s,2));}P3 e=boned(b,p).fore[s].o;if(e.y<h*20/1000){P3 u=boned(b,p).upper[s].o;P3 c=p.frame_(1).z;arm_to_(b,p,s,p3(u.x+((c.x*h/3)>>20),h*28/1000,u.z+((c.z*h/3)>>20)),p3(0,WHOLE,0));}P3 f=r.foot[s].o;for(int k=0;k<9;k+=1){Rig n=boned(b,p);int un=12*PER_MM-m_min(sole_of(b,n,s,0).y,m_min(sole_of(b,n,s,1).y,sole_of(b,n,s,2).y));if(un<=0&&(k>0||p.frame_(0).z.y>0-WHOLE/2)){break;}f=p3(f.x,f.y+m_max(un,0),f.z);if(p.frame_(0).z.y>0-WHOLE/2){leg_to_(b,p,s,f,p.frame_(0).z);hips_to_(b,p,y);continue;}
+        // Face down a leg lies straight: its knee cannot give into the ground.
+        P3 along=one_long(less(f,n.thigh[s].o));set_way_(p,s,4,along);set_way_(p,s,5,along);hips_to_(b,p,y);}for(int k=2;k<4;k+=1){P3 v=p.w(s,k);set_way_(p,s,k,p3(v.x*1000,m_max(v.y,-5)*1000,v.z*1000));}}hips_to_(b,p,y);return p;}
+void gets_up_from_anything_(Marks t,Physique b,int kind,int v,string who){string w=$"{who}, lying {kind}, way {v}";Stance p=laid_(b,lying_(kind,v*110-50,v%3));int y=boned(b,p).pelvis.o.y;int lasts=HURRY_UP;if(v%3==1){lasts=EASY_UP;}t.that(is_down(b,p,y),$"{w}: somebody who is down is seen to be");
+    P3 where=p3(3000*PER_MM,y,-2000*PER_MM);Movement m=up_again(b,p,where,v%2,lasts);Played g=played(b,m);Doable d=doable_move(b,m);Watch o=watching();int k=o.player(who,b,9000);
+    for(int ms=0;ms<=m.lasts();ms+=GT){Rig r=boned(b,d.at(ms/10));P3 h=and_to_(g.hip_at(ms),d.moved_at(ms/10));r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);o.sees(k,ms,r);o.together(ms);}
+    t.that(o.faults.len()==0,$"{w}: nothing that no body can do. {o.says(3)}");t.near(g.hip_at(m.lasts()).y*1000/stood_high_(b),970,1010,$"{w}: how high the hips are at the end, thousandths of standing");t.near(far_apart(g.hip_at(0),where)/PER_MM,0,2,$"{w}: they begin where they lie, mm");
+    t.near(m.lasts(),lasts*90/100,lasts*165/100,$"{w}: how long it takes, ms");Stance up=d.at(m.lasts()/10);t.that(!is_down(b,up,g.hip_at(m.lasts()).y),$"{w}: and is up at the end");}
+// Off the front, by hands and knees: the hands stay where they push, the knee and toes that are down stay down, and they end up standing.
+void gets_up_off_the_front_(Marks t,Physique b,int first,int lasts,string who){string w=$"{who}, off the front, foot {first} first, in {lasts} ms";Movement m=up_off_the_front(b,first,lasts);Watch v=looked_over(w,b,m,9000);t.that(v.faults.len()==0,$"{w}: nothing that no body can do. {v.says(3)}");
+    Played g=played(b,m);Rig begins=where_they_are_(b,g,0);Rig ends=where_they_are_(b,g,m.lasts());t.near(begins.neck.o.y*1000/PER_MM/b.tall,40,140,$"{w}: how high the neck lies to begin with, thousandths of their height");t.near(ends.pelvis.o.y*1000/stood_high_(b),970,1010,$"{w}: how high the hips are at the end, thousandths of standing");
+    int slid=0;int knee=0;for(int ms=0;ms<=m.lasts();ms+=GT){Rig r=where_they_are_(b,g,ms);if(ms<=lasts*280/1000){for(int s=0;s<2;s+=1){slid=m_max(slid,far_apart(r.hand[s].o,begins.hand[s].o)/PER_MM);}}if(ms<=lasts*570/1000){knee=m_max(knee,far_apart(r.shin[1-first].o,begins.shin[1-first].o)/PER_MM);}}
+    t.near(slid,0,12,$"{w}: how far the hands move while they push, mm");t.near(knee,0,20,$"{w}: how far the knee they kneel on moves, mm");}
+int main(){Marks t=new Marks{good:0,bad:0};List<Physique> l=new List<Physique>();l.push(adult_of(Grown.Man,1820,82,25).trained(600));l.push(adult_of(Grown.Woman,1660,60,25).trained(400));l.push(adult_of(Grown.Man,1880,104,28).trained(700));l.push(adult_of(Grown.Woman,1580,52,24).trained(500));l.push(adult_of(Grown.Man,1740,70,45));
+    for(int i=0;i<l.len();i+=1){gets_up_off_the_back_(t,l[i],i%2,EASY_UP,$"person {i}");gets_up_off_the_back_(t,l[i],1-i%2,HURRY_UP,$"person {i}");}
+    for(int i=0;i<l.len();i+=1){gets_up_off_the_side_(t,l[i],i%2,EASY_UP,$"person {i}");gets_up_off_the_side_(t,l[i],1-i%2,HURRY_UP,$"person {i}");}
+    for(int i=0;i<l.len();i+=1){gets_up_off_the_front_(t,l[i],i%2,EASY_UP,$"person {i}");gets_up_off_the_front_(t,l[i],1-i%2,HURRY_UP,$"person {i}");}
+    for(int i=0;i<l.len();i+=1){bent_over_checks_(t,l[i],$"person {i}");}
+    for(int kind=0;kind<5;kind+=1){for(int v=0;v<6;v+=1){int i=(v+kind)%5;gets_up_from_anything_(t,l[i],kind,v,$"person {i}");}}
+    for(int i=0;i<4;i+=1){comes_back_(t,i);}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
