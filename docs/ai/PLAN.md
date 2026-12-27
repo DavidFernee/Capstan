@@ -19,7 +19,7 @@ in Capstan", trained on Capstan code, to help implement the rest of the ecosyste
 | Helper question | `lib/ai/helper.cap` | Writes the question for a free helper model: a primer of Capstan's rules, the task, its tests, and the compiler's verdict on the last answer |
 | Helper runner | `tools/ai/helper_model.py`, `tools/ai/splice.py` | Runs an open-weight model in-process (llama.cpp), with no network; makes a candidate from its reply |
 | Exercises | `tests/ai-exercises/` | Eight original Capstan exercises with tests; each reference answer is checked by `tests/run.sh` and never enters the corpus |
-| Stage 1a model | `lib/ai/neural.cap` | A byte-level neural model (8 bytes of context, embeddings, one hidden layer, softmax) trained by back-propagation, all in Q16 fixed point |
+| Stage 1a model | `lib/ai/model.cap` | A byte-level neural model (8 bytes of context, embeddings, one hidden layer, softmax) trained by back-propagation, all in Q16 fixed point |
 | Tests | `lib/ai/ai_tests.cap` | Run by `tests/run.sh` |
 
 Measured on 27 December 2026 on `main` at 8625c498 (4 cloud cores, no graphics card): training on
@@ -103,11 +103,19 @@ sources conflict: "Hypothesis, experimentation, evidence."
 Capstan's compare-only rule (decision 14b, draft PR #1438) lets a program compare what it read but
 not compute with it, except in modules the compiler pins by the SHA-256 of their text (drawing). A
 model learns by computing with what it reads, so David agreed (27 December 2026) to one narrow
-addition: **one small pinned library, `lib/ai/maths.cap`, may compute on input**, and everything it
+addition: **one small pinned file, `lib/ai/model.cap`, may compute on input**, and everything it
 hands back is still derived from input for every other file (it may be compared, stored and passed
 on, never computed with). It is not merged; that needs David's yes, after #1438.
 
-The four limits, each with a test (`lib/ai/maths_tests.cap`, and two programs in
+**Only the model may use the maths.** The maths is private to that file, and the model that uses
+it lives there too; only the model's entry points (`neural_new`, `neural_train`, `neural_bits`,
+`neural_report` and the like) are exported. So no other program can use the maths as a calculator
+on input. The compiler enforces this today (`private`), and `tests/ai-maths-refused/` holds a
+program that tries and is refused. This is the stricter option, taken under David's rule "I prefer
+the more secure option" (27 December). Its cost: any change to the model changes the file's digest,
+so it needs a new pin and a review, like the maths.
+
+The four limits, each with a test at the end of `lib/ai/model.cap` (and two additions in
 `tests/ai-maths-refused/` that must fail to compile):
 
 1. Every lookup is checked against the size the program declared; a position outside gives 0 or
@@ -119,8 +127,8 @@ The four limits, each with a test (`lib/ai/maths_tests.cap`, and two programs in
 4. Fixed shape: each function does the same work for every value of the same sizes; a choice on a
    value picks between results already computed. A counter of inner steps checks this.
 
-`lib/ai/neural.cap` now does no arithmetic of its own on what it reads: it fixes the sizes and
-moves values between calls into the library. It gives the same result, to the bit, as before
+The model does no arithmetic of its own on what it reads: it fixes the sizes and moves values
+between calls into the maths. It gives the same result, to the bit, as before
 (1.893 bits a byte on the benchmark), and runs 2.2 times slower, which is the cost of saturating
 every step. `ngram.cap` and `generate.cap` still do their own sums and must move onto the library
 before both #1438 and this work are on `main`.
@@ -132,13 +140,9 @@ joins is being agreed with the owner of #1438.
 
 ### What it opens us up to (David's question)
 
-- **A general calculator for input.** As built, any program can call the library's arithmetic on
-  what it read and then compare the result: for example, sum the bytes of a message and branch on
-  the total. The results stay derived, so they never become a size, an index into trusted data or
-  trusted text, but branching on computed input is part of what compare-only was meant to stop.
-  The stricter option, which we recommend, is to pin the callers too: only the pinned model files
-  may call `lib/ai/maths.cap`, as only pinned compiler modules may call Seachest's internals. The
-  cost is a second pinned list, and a new pin whenever a model file changes.
+- **A general calculator for input.** If other files could call the maths, any program could
+  compute on what it read and branch on the result, which is part of what compare-only was meant
+  to stop. Closed: the maths is private to `lib/ai/model.cap`.
 - **A bug in the library is a bug on input's path.** It is the one place where input is computed
   with, so a mistake there (a missing saturation, a wrong bound) is where an attacker would look.
   It stays memory-safe (Capstan checks every index), so the worst case is wrong numbers or a
@@ -155,7 +159,7 @@ joins is being agreed with the owner of #1438.
 
 ## Stage 1a: the first neural model
 
-`lib/ai/neural.cap` trains in Capstan, in whole numbers, and gives the same weights for the same
+The stage 1a model trains in Capstan, in whole numbers, and gives the same weights for the same
 seed on every machine. On its first run (1 million training bytes, learning rate 2^-6) its cost on
 bytes it had not yet learned from fell to 1.75 bits per byte, but on held-out files it stayed near
 4.7: it adapts to the file it is reading rather than learning Capstan in general.

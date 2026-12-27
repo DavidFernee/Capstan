@@ -680,21 +680,29 @@ else
 fi
 
 section "Capstan AI: whole-number helpers, generator and counting model (lib/ai)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/maths.cap" "$ROOT/lib/ai/maths_tests.cap" 2>&1)"; then
-  ok "lib/ai/maths.cap: the four limits of the model-maths exemption"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/model.cap" 2>&1)"; then
+  ok "lib/ai/model.cap: the four limits of the model-maths exemption"
 else
-  bad "lib/ai/maths.cap limits" "$out"
+  bad "lib/ai/model.cap limits" "$out"
 fi
-for f in "$ROOT"/tests/ai-maths-refused/*.cap; do
-  if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/maths.cap" "$f" 2>&1)"; then
-    bad "lib/ai/maths.cap accepted a size or count from input: $(basename "$f")" "$out"
+if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/model.cap" "$ROOT/tests/ai-maths-refused/other-file-calls-maths.cap" 2>&1)"; then
+  bad "another file could use lib/ai/model.cap's maths" "$out"
+elif grep -q "error\[CAP-PRIVATE\]: function 'mm_add' is private to" <<<"$out"; then
+  ok "lib/ai/model.cap's maths is refused to every other file"
+else
+  bad "other-file-calls-maths.cap refused for another reason" "$out"
+fi
+for f in "$ROOT"/tests/ai-maths-refused/*.snippet; do
+  cat "$ROOT/lib/ai/model.cap" "$f" > "$tmp/ai_model_plus.cap"
+  if out="$( "$ROOT/bin/capstan" check "$tmp/ai_model_plus.cap" 2>&1)"; then
+    bad "lib/ai/model.cap accepted a size or count from input: $(basename "$f")" "$out"
   elif grep -q "expected int, found Tainted int" <<<"$out"; then
-    ok "lib/ai/maths.cap refuses a size or count from input: $(basename "$f")"
+    ok "lib/ai/model.cap refuses a size or count from input: $(basename "$f")"
   else
-    bad "lib/ai/maths.cap refused $(basename "$f") for another reason" "$out"
+    bad "lib/ai/model.cap refused $(basename "$f") for another reason" "$out"
   fi
 done
-if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/maths.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/neural.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/model.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
   ok "lib/ai tests"
 else
   bad "lib/ai tests" "$out"
