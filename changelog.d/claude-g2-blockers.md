@@ -14,3 +14,7 @@
   contract, CCAM program and budget. `tools/ccam_binding.py` computes every digest again before the
   image is published and publishes nothing if one differs. `capstan-test native --direct --binding
   FILE` keeps the record, and `capstan-record --binding` runs only the image it names.
+- **The scalar profile has its own source vectors** (`tests/unit/ccam_scalar_vectors.py`, interface
+  I01): evaluation order, short circuit, arithmetic at the least int, nested loops and literal forms
+  run as direct images; 1,000 levels of nesting are taken and 1,001 refused; at most 50 syntax errors
+  are reported; and a program outside the profile leaves no image.

@@ -1278,6 +1278,11 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   else
     bad "direct CCAM ELF execution" "$out"
   fi
+  if out="$($PY "$ROOT/tests/unit/ccam_scalar_vectors.py" "$ROOT" 2>&1)"; then
+    ok "$out"
+  else
+    bad "source vectors of the scalar profile (I01)" "$out"
+  fi
   if out="$($PY "$ROOT/tests/tools/record_launcher.py" "$ROOT" "$ROOT/bin/capstan-test" 2>&1)"; then
     ok "$out"
   else
