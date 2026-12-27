@@ -32,7 +32,7 @@ export struct Fitting { int body;int onto;Joint j;bool on;bool clear;int stage;i
     int force(){return (q_abs(self.fx)+q_abs(self.fy)+q_abs(self.fz))/10;}
     int moment(){return (q_abs(self.m1)+q_abs(self.m2))/10;}
 }
-export struct Pool { int x;int z;int litres; }
+export struct Pool { int x;int z;int litres;int kind; }                  // kind: 0 fuel; wreck.cap has the others
 export struct Craft { World w;Building b;int cabin;List<Fitting> fittings;List<int> tanks;List<Pool> pools;int vx;int vy;int vz;int gx;int gy;int gz;int most_x;int most_y;int hurt;int nose;int front;
     bool prop;bool cowl;bool screen;bool doors;bool scraps;List<int> pressed;int rub;
     Rigid part(int k){return self.w.bodies[self.fittings[k].body];}
@@ -65,8 +65,9 @@ export struct Craft { World w;Building b;int cabin;List<Fitting> fittings;List<i
     // ---- fuel. Out of a torn tank as water runs out of a hole: Torricelli's law, through 20 square cm while the wing is bent and 150 when it is off (GUESS). It falls as it was going and lies 3 mm deep.
     void leaks(){for(int s=0;s<2;s+=1){Fitting f=self.fittings[F_RIGHT+s];int left=self.tanks[s];if(f.stage==0||left<F_ONE/20){continue;}Rigid b=self.w.bodies[f.body];int area=12;if(f.stage==2){area=36;}if(f.stage==3){area=90;}
             int head=f_root(f_div(left,si(76,1)))*8192;int out=f_least(f_mul(si(area*2,10),head)/self.w.hz,left);self.tanks[s]=left-out;int z=si(-20,10);if(s==1){z=-z;}b.arm(0,0,z);int h=f_most(b.y()+b.h2,0);int x=b.x()+b.h1;int at_=b.z()+b.h3;b.speed_at(b.h1,b.h2,b.h3);int t=f_root(h/5)*8192;self.lands(x+f_mul(b.h1,t),at_+f_mul(b.h3,t),out);}}
-    void lands(int x,int z,int litres){int best=-1;int near=si(35,100);for(int i=0;i<self.pools.len();i+=1){Pool p=self.pools[i];int d=f_most(f_abs(p.x-x),f_abs(p.z-z));if(d<near){near=d;best=i;}}
-        if(best<0&&self.pools.len()<120){self.pools.push(new Pool{x:x,z:z,litres:litres});return;}if(best<0){best=self.pools.len()-1;}Pool p=self.pools[best];p.litres+=litres;}
+    void lands(int x,int z,int litres){
+        pooled(self.pools,x,z,litres,0);
+    }
     // ---- bits. A sheet torn off a part: where its middle was in the part's own frame, half its size, and whether it stood upright there or lay flat.
     void sheet(Crumbs c,Rigid b,int kind,int x,int y,int z,int hu,int hv,int thick,int grams,bool flat,int fast){if(c.room()<8){return;}Rigid q=solid_block(F_ONE,F_ONE,F_ONE,F_ONE);like(q,b,x,y,z);if(flat){q.turned(b.m11,b.m21,b.m31,si(15708,10000));q.spinning(b.wx,b.wy,b.wz);}
         // Torn along its rivets on two sides, anyhow on the others.
@@ -91,7 +92,29 @@ export struct Craft { World w;Building b;int cabin;List<Fitting> fittings;List<i
 }
 List<Joint> but(List<Joint> l,int body){List<Joint> o=new List<Joint>();for(int i=0;i<l.len();i+=1){if(l[i].b!=body){o.push(l[i]);}}return o;}
 // b lies and moves as a part of a, at x y z from its middle.
-void like(Rigid b,Rigid a,int x,int y,int z){a.arm(x,y,z);int rx=a.h1;int ry=a.h2;int rz=a.h3;b.put(a.x()+rx,a.y()+ry,a.z()+rz);b.tw=a.qw;b.tx=a.qx;b.ty=a.qy;b.tz=a.qz;b.adopt();a.speed_at(rx,ry,rz);b.moving(a.h1,a.h2,a.h3);b.spinning(a.wx,a.wy,a.wz);}
+// So many litres of one kind on to the ground: into the pool of it that is within 35 cm, or a new one.
+export void pooled(List<Pool> pools,int x,int z,int litres,int kind){
+    int best=-1;
+    int near=si(35,100);
+    for(int i=0;i<pools.len();i+=1){
+        Pool p=pools[i];
+        int d=f_most(f_abs(p.x-x),f_abs(p.z-z));
+        if(p.kind==kind&&d<near){
+            near=d;
+            best=i;
+        }
+    }
+    if(best<0&&pools.len()<120){
+        pools.push(new Pool{x:x,z:z,litres:litres,kind:kind});
+        return;
+    }
+    if(best<0){
+        best=pools.len()-1;
+    }
+    Pool last=pools[best];
+    last.litres+=litres;
+}
+export void like(Rigid b,Rigid a,int x,int y,int z){a.arm(x,y,z);int rx=a.h1;int ry=a.h2;int rz=a.h3;b.put(a.x()+rx,a.y()+ry,a.z()+rz);b.tw=a.qw;b.tx=a.qx;b.ty=a.qy;b.tz=a.qz;b.adopt();a.speed_at(rx,ry,rz);b.moving(a.h1,a.h2,a.h3);b.spinning(a.wx,a.wy,a.wz);}
 bool split(Rigid a,Rigid b,int x,int y,int z){return f_abs(f_dot(b.x()-a.x(),b.y()-a.y(),b.z()-a.z(),x,y,z))>extent(a,x,y,z)+extent(b,x,y,z);}
 // Whether some face of either of two boxes lies between them.
 bool clear_of(Rigid a,Rigid b){Rigid c=a;for(int k=0;k<2;k+=1){if(split(a,b,c.m11,c.m21,c.m31)||split(a,b,c.m12,c.m22,c.m32)||split(a,b,c.m13,c.m23,c.m33)){return true;}c=b;}return false;}

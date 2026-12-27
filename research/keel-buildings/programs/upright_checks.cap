@@ -105,6 +105,7 @@ int main(){
     t.that(plane.lean<500,$"a light aircraft at 160 km/h, 2 m up, knocks it over: {told_of(plane)}");
     Seen again=hits(CAR,100,0,0,6);
     t.that(again.most==road.most&&again.fast==road.fast&&again.lean==road.lean,"the same crash does the same again");
+    broken_(t);
     // Wherever a building is told that its foot is, that is where its bits come to rest.
     for(int k=0;k<HOUSES;k+=1){
         lies_(t,k,trial(k,TRUCK,16667,0,1571));
@@ -119,4 +120,34 @@ void lies_(Tester t,int kind,Trial r){
     r.run(480*4);
     int n=bits_of(r.b.crumbs);
     t.that(n==0||(f_to(r.b.crumbs.lowest(),1000)> -15&&r.b.crumbs.floor>si(-11,1000)),$"{house_name(kind)}: {n} bits broken off by a truck lie on the ground; the lowest is at {f_to(r.b.crumbs.lowest(),1000)} mm");
+}
+string gone_(Wreck k){
+    int pooled_=0;
+    for(int i=0;i<k.pools.len();i+=1){
+        pooled_+=k.pools[i].litres;
+    }
+    return $"lamps {k.lamps[0]} {k.lamps[1]}, screen {k.screen}, door windows {k.doors[0]} {k.doors[1]}, skin {k.skin}, radiator {k.split}, on the ground {f_to(pooled_,1000)} ml; front in by {f_to(k.h.worst(),1000)} mm";
+}
+Wreck wrecked(int house_,int kind,int kmh){
+    Trial r=trial(house_,kind,kmh*10000/36,0,0);
+    r.run(480*4);
+    return r.wrecks[0];
+}
+void broken_(Tester t){
+    Wreck slow=wrecked(CONCRETE_PILLAR,CAR,10);
+    t.that(!slow.lamps[0]&&!slow.lamps[1]&&!slow.doors[0]&&!slow.skin&&!slow.split,$"at 10 km/h into the pillar a car keeps its lamps, windows and water: {gone_(slow)}");
+    Wreck post=wrecked(CONCRETE_PILLAR,CAR,60);
+    t.that(post.skin&&post.split&&post.screen,$"at 60 it loses the skin of its bumper and its coolant, and the windscreen crazes: {gone_(post)}");
+    int out=0;
+    for(int i=0;i<post.pools.len();i+=1){
+        out+=post.pools[i].litres;
+    }
+    int left=post.left[COOLANT]+post.left[WASHER]+post.left[OIL];
+    t.that(f_abs(out+left-si(1267,100))<si(1,1000),"what has run out and what is still in it are what it had");
+    Wreck wall=wrecked(BRICK_HOUSE,CAR,60);
+    t.that(wall.lamps[0]&&wall.lamps[1]&&!wall.skin,$"at 60 into a brick wall both lamps break, and the skin, pushed in level, holds: {gone_(wall)}");
+    Wreck fast=wrecked(CONCRETE_PILLAR,CAR,100);
+    t.that(fast.doors[0]&&fast.doors[1],$"at 100 into the pillar the front doors' windows go: {gone_(fast)}");
+    Wreck truck=wrecked(BRICK_HOUSE,TRUCK,60);
+    t.that(truck.lamps[0]&&truck.lamps[1]&&!truck.skin,$"a truck through a brick wall loses its lamps: {gone_(truck)}");
 }
