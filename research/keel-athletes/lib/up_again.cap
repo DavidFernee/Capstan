@@ -24,7 +24,7 @@ int turns_apart_(P3 a,P3 b){return m_abs(a.x-b.x)+m_abs(a.y-b.y)+m_abs(a.z-b.z);
 int near_turn_(int now,int to){int d=one_turn((to-now)*10/64);return now+d*64/10;}
 P3 nearest_round_(P3 now,P3 to){return p3(near_turn_(now.x,to.x),near_turn_(now.y,to.y),near_turn_(now.z,to.z));}
 // `e` of the way, of 1024, from how they lie to how the getting up begins, both over the spot and at their own height.
-Stance gathers_(Physique b,Stance from_,Stance to,int e){Rig ra=boned(b,from_);Rig rb=boned(b,to);Stance p=stance_between(from_,to,e,1024);p.on=-1;p.n[0]=0;p.n[2]=0;
+Stance gathers_up_(Physique b,Stance from_,Stance to,int e){Rig ra=boned(b,from_);Rig rb=boned(b,to);Stance p=stance_between(from_,to,e,1024);p.on=-1;p.n[0]=0;p.n[2]=0;
     for(int k=0;k<3;k+=1){P3 a=p3(from_.fine(k*3),from_.fine(k*3+1),from_.fine(k*3+2));P3 z=near_turns_(a,p3(to.fine(k*3),to.fine(k*3+1),to.fine(k*3+2)));p.finely(k,a.x+(z.x-a.x)*e/1024,a.y+(z.y-a.y)*e/1024,a.z+(z.z-a.z)*e/1024);}
     // The limbs go with the trunk, each about its own joint; and then whatever would be in the ground is lifted out of it.
     List<int> ta=joint_angles_of(ra);List<int> tb=joint_angles_of(rb);At_ pa=from_.frame_(0);At_ pb=to.frame_(0);At_ pn=p.frame_(0);At_ ca=from_.frame_(1);At_ cb=to.frame_(1);At_ cn=p.frame_(1);
@@ -80,7 +80,7 @@ export Movement up_again(Physique b,Stance lies,P3 where,int push,int lasts){Mov
     int yaw=way_to(faces.x,faces.z);P3 at_=way_at_(up,from_);Stance begins=put_at_(b,faces_round_(up.posed(from_),yaw),at_.y);
     Rig ra=boned(b,now);Rig rb=boned(b,begins);int far=far_apart(ra.head.o,rb.head.o);for(int s=0;s<2;s+=1){far=m_max(far,far_apart(ra.hand[s].o,rb.hand[s].o));far=m_max(far,far_apart(ra.foot[s].o,rb.foot[s].o));}
     int first=m_clamp(far/PER_MM*1500/DRAWN_IN_*lasts/HURRY_UP,160,1800)/GT*GT;P3 o=round_by_(at_,yaw);
-    for(int t=0;t<first;t+=GT){Stance p=now;if(t>0){p=gathers_(b,now,begins,soft_step_(t,0,first));}m.beat(t,p,IN_AIR);m.way.push(p3(where.x,boned(b,p).pelvis.o.y,where.z));}
+    for(int t=0;t<first;t+=GT){Stance p=now;if(t>0){p=gathers_up_(b,now,begins,soft_step_(t,0,first));}m.beat(t,p,IN_AIR);m.way.push(p3(where.x,boned(b,p).pelvis.o.y,where.z));}
     // It sets out from rest: a fifth of a second to get going.
     int into_=0;int ease=240;if(from_==0){ease=0;}int t=first;int on=0;
     while(from_+into_<=up.lasts()){int k=from_+into_;Stance p=faces_round_(up.posed(k),yaw);P3 q=way_at_(up,k);P3 w=round_by_(q,yaw);while(on<up.l.len()-1&&up.l[on+1].at<=k){on+=1;}m.beat(t,p,up.l[on].on);m.way.push(p3(where.x+w.x-o.x,q.y,where.z+w.z-o.z));int since=t-first;if(since<ease){into_=since*since/(2*ease)+since/20;}else{into_+=GT;}t+=GT;}
