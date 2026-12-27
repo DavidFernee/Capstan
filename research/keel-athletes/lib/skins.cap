@@ -12,7 +12,7 @@
 // A swimsuit (lib/suit, stuff 2) has three distances there instead, none more than 25 mm: to the nearest seam, less than nought in the panel down each side; to the middle of its zip; and in from its edge. Its colour is then the cloth's alone.
 bool swimsuit_(Paints p,Stock_ s){return s.matter==OF_CLOTH&&p.kits[s.which].cloth==SUIT_CLOTH;}const int SUIT_FAR=800;
 int stuff_(Stock_ s){if(s.matter==OF_SKIN||s.matter==OF_FINGERNAIL){return 0;}if(s.matter==OF_CLOTH&&s.extra==1){return 1;}if(s.matter==OF_CLOTH&&s.extra==0){return 6;}if(s.matter==OF_CLOTH||s.matter==OF_SOCK){return 2;}if(s.matter==OF_HAIR){return 3;}if(s.matter==OF_EYEBALL){return 4;}return 5;}
-struct Corners_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> u;List<int> v;List<int> side;List<int> rough;List<int> bone;List<int> share;List<int> tri; }
+export struct Corners_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> u;List<int> v;List<int> side;List<int> rough;List<int> bone;List<int> share;List<int> tri; }
 Corners_ no_corners_(){return new Corners_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),u:new List<int>(),v:new List<int>(),side:new List<int>(),rough:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};}
 void takes_(Corners_ o,Borne_ w,Camera_ c,P3 head,int waist){Carved f=w.f;Look_ k=c.k;int n=f.pos.len()/3;int m=m_max(f.parts.len(),1);List<int> spot=new List<int>(n*m,-1);
     for(int t=0;t<f.of_.len();t+=1){Stock_ s=f.parts[f.of_[t]];for(int q=0;q<3;q+=1){int i=f.tri[t*3+q];int at_=f.of_[t]*n+i;if(spot[at_]<0){spot[at_]=o.of_.len();
@@ -68,8 +68,11 @@ Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=
         for(int q=0;q<3;q+=1){int i=f.tri[t+q];if(spot[i]<0){spot[i]=o.of_.len();for(int e=0;e<3;e+=1){o.pos.push(f.pos[i*3+e]);o.nor.push(f.nor[i*3+e]);}o.ink.push(f.ink[i]);o.of_.push(f.of_[i]);o.u.push(f.u[i]);o.v.push(f.v[i]);o.side.push(f.side[i]);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}}o.tri.push(spot[i]);}}
     return o;}
 void place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
-export int skin_sent(Sender o,Athlete a,Paints p,int cell,int head,int hairs){MovingPerson w=borne_of(a,p);
-    Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=no_corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(cell>0){f=dressed_(fewer_(f,cell,head,hairs,w.rest.head.o),w.rest.head.o);}
+export int skin_sent(Sender o,Athlete a,Paints p,int cell,int head,int hairs){MovingPerson w=borne_of(a,p);return skin_written(o,w,skin_made(w,p,cell,head,hairs));}
+// The same in two steps, for a page that wants to say more of each corner than is in the file: `pos` has three places for each, in the pose of `w.rest`.
+export Corners_ skin_made(MovingPerson w,Paints p,int cell,int head,int hairs){
+    Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=no_corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(cell>0){f=dressed_(fewer_(f,cell,head,hairs,w.rest.head.o),w.rest.head.o);}return f;}
+export int skin_written(Sender o,MovingPerson w,Corners_ f){
     int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
     for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);
         for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}int rest=255;List<int> s=new List<int>();for(int e=1;e<4;e+=1){int v=f.share[i*4+e]*255/1024;s.push(v);rest-=v;}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(s[e]);}}

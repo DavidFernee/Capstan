@@ -20,7 +20,7 @@ w.step();                                                 // 1/200 s more
 Athlete a=in_the_water(0,paints());a.placed=w.lay(rigged(a.b,nearest_doable(a.b,w.c.at(w.phase))),0,TOP_);      // a picture of that very moment
 ```
 
-`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 9) holds it to the figures below.
+`programs/trial WHO EFFORT` prints what a swim comes to, `programs/swims WHO PHASE VIEW ROUGH SAMPLES WIDE DRILL` takes the pictures, and `programs/swim_checks PART` (0 to 9) and `programs/muscle_checks` hold it to the figures below.
 `web/make.sh OUT` makes a page that plays in a browser: a woman and a man dive, swim and turn, seen from the poolside, under water or above, with the water worked out here and drawn there, and another woman and man swim off Whitehaven Beach.
 
 ![Under water](images/under-water.jpg)
@@ -36,25 +36,67 @@ as far as was measured. How fast the arm would go against nothing is by eye. Dra
 
 | | Measured | Ours | |
 |---|---|---|---|
-| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.83 | fitted, a little fast |
-| Strokes a minute | 54.6 and 55.2 | 56.1 | fitted |
-| Metres a stroke | 1.96 and 1.98 | 1.96 | fitted |
-| How deep the hand goes | 0.63 to 0.67 m | 0.67 | set |
-| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 5.6 | came out, a little too even |
-| Elbow at its most bent | 105 degrees, 111 breathing | 95 | set; ten degrees too bent |
-| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.34 at 1.49 | set |
-| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.62, 1.68 | came out |
-| A man of 1.79 m | 1.70 m/s | 1.81 | came out, 6 per cent fast |
-| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 13.6 | came out |
-| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 228 | came out, **a fifth too strong** |
-| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 5 at 0.87, 4 at 0.82, 3 at 0.75 | came out; right way, too little |
-| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 15 | came out |
+| Those men, flat out | 1.77 m/s breathing, 1.82 not | 1.84 | fitted, a little fast |
+| Strokes a minute | 54.6 and 55.2 | 57.1 | fitted |
+| Metres a stroke | 1.96 and 1.98 | 1.94 | fitted |
+| How deep the hand goes | 0.63 to 0.67 m | 0.71 | set; a little too deep |
+| How much the hips' speed comes and goes | 7.3 per cent, give or take 1.3 | 7.8 | came out |
+| Elbow at its most bent | 105 degrees, 111 breathing | 105 | set |
+| Toes, up and down, at a distance pace | 0.30 and 0.36 m at 1.41 and 1.50 m/s | 0.35 at 1.50 | set |
+| A woman of 1.63 m | 1.43 m/s, 1.76 m a stroke, but those women were about 15 | 1.64, 1.68 | came out |
+| A man of 1.79 m | 1.70 m/s | 1.83 | came out, 8 per cent fast |
+| What the kick adds | 16.9 to 18.5 per cent at the same stroke rate; from nothing to 11 in another study | 14.9 | came out |
+| Pull on a rope, tied to a wall, 1.89 m | 187 N, give or take 13 | 230 | came out, **a fifth too strong** |
+| How much longer each stroke is when slower | 7 per cent at nine tenths of top speed, 11 at eight, 9 at seven | 6 at 0.87, 5 at 0.82, 5 at 0.76 | came out; right way, too little |
+| How hard floating turns the legs up and the head down | 22 N m at nearly a sprint, 9 to 14 over 200 m | 13 | came out |
 | A man of 1.79 m at 1.5 to 1.6 m/s | 2.25 m a stroke | 1.98 | **wrong**: too short |
 
 Every joint is watched all round the stroke by `lib/possible`: none goes past where it stops or faster than anybody's has been measured to, and no limb goes through another. That found a head turned to breathe too fast
 to be true, and it now starts sooner. Every swimmer is drawn through `lib/doable`.
 
-A woman who has swum for only twenty hours goes 1.18 m/s flat out, though she is taller than the woman above.
+A woman who has swum for only twenty hours goes 1.16 m/s flat out, though she is taller than the woman above.
+
+## What each muscle does
+
+`lib/efforts` asks, at every moment of a stroke, what each joint has to do: what lies beyond it has a weight, floats, speeds up and slows down, and is pushed by the water. That is shared over the 39 muscles, or parts of one, on each side
+that pass those joints (17 of the arm, those that bend the wrist and those that straighten it counted as one, 10 of the leg, 6 of the hip's side and 6 of the trunk) by how each pulls in that pose, how long it is and how fast it shortens (`../lib/brawn`), so that the sum of the squares of
+their efforts is least. Nothing tells a muscle when to work in swimming. `programs/works WHO EFFORT` prints them all.
+
+`programs/muscle_checks` sets beside that what electrodes showed on real swimmers. For a man and a woman flat out:
+
+| | Measured | Ours |
+|---|---|---|
+| Chest and lats drive the pull | yes | hers and his: chest 0.58 and 0.70 of its most in the pull, 0.11 and 0.09 going back; lats 0.89 and 0.95, and 0.08 and 0.12 |
+| Chest first, lats after it | yes | the middle of their work at 35 to 36 and at 43 to 45 hundredths of the stroke |
+| Side of the deltoid | 0.39 to 0.46 bringing the arm out and over, 0.07 to 0.08 in the pull | 0.61 and 0.54 going over, nothing in the pull |
+| Subscapularis works on to the end of the push | yes | 0.68 and 0.73 |
+| Rectus femoris takes the feet down, hamstrings bring them up | yes | 0.37 and 0.52 down against 0.07 and 0.12 up; 0.44 and 0.47 up against 0.13 and 0.13 down |
+
+Ours rest completely where real ones keep up a little, because a least sum never has two muscles pull against each other. Real swimmers differ much from one another too.
+
+**The stroke was then changed by what the muscles said.** As it was, with the arm swinging out straight over the water, shoulders and waist were asked for far more than anybody has. `programs/finds` changed one of the arm's nineteen
+poses at a time, a little each way, swam it for a man and a woman together, and kept what asked less. It might not bend the elbow or sink the hand more than was measured, wet the hand on its way over, or turn a joint too far or too fast.
+`programs/finds_legs` did the same for the kick. The first strokes found were easy flat out, but swum slowly they let the legs sink until the swimmer stood upright in the water, so both searches now have to push, hold the body up and hold the
+legs up about as before, at an easy pace too. Even so a woman swimming gently still sank, because her arm brushed the water on its way over: two of the poses were set by hand three tenths of the way back to what they had been.
+`swim_checks 2` now swims thirty gentle strokes more, hers and his, to see that nobody slows. Nakashima and others found arm strokes by muscle strength in the same spirit in 2012.
+
+| Flat out | Before | After |
+|---|---|---|
+| Squared efforts of the arms and trunk, hers and his | 100 | 74 and 78 |
+| His shoulder falls short of what is asked, at worst | 110 N m | 34 |
+| His waist, sideways | 142 N m | 50 |
+| His hip in the kick | 64 N m | 65, no better |
+| Elbow at its most bent (105 degrees measured) | 95 | 105 |
+| What the kick adds to the speed (16.9 to 18.5 per cent measured) | 13.5 | 14.9 |
+| How much the hips' speed comes and goes (7.3 per cent, give or take 1.3) | 5.5 | 7.8 |
+| How deep the hand goes (0.63 to 0.67 m) | 0.67 | 0.71, now a little too deep |
+
+The kick and the hips' speed were not looked for; they came nearer by themselves. The elbow might not go under 105.
+
+What is still wrong: flat out, hips and knees are asked for more than ours have at the quickest moments of the kick, up to 65 and 71 N m for him. A pointed foot or a straight knee is partly held by ligaments, which are left out.
+Left out too: the muscles that move the shoulder blade (serratus, trapezius, rhomboids), which work all through a real stroke, and the legs' turning about their own length. The dive and the turn have not been worked out muscle by muscle.
+
+On the page the skin stands out by up to 5 mm over a muscle that works, and **Muscles** colours each place by its muscle's effort. `lib/mapped` says which lies where: 27 places a side, the lines from any atlas, how wide each is by eye.
 
 ## The training set
 
@@ -63,10 +105,10 @@ Swimmers practise the stroke in parts, and `c.drills(...)` with `practised` does
 | | Measured | Ours |
 |---|---|---|
 | Kickboard, legs flat out, fast men | 1.26 m/s, give or take 0.09 | 1.18 |
-| What the legs' push is worth when pulled along at 1.27 m/s | 54 W, give or take 8 | 54 |
+| What the legs' push is worth when pulled along at 1.27 m/s | 54 W, give or take 8 | 53 |
 | Kickboard, somebody new (measured: men racing at a lower level) | 0.59 and 0.66 m/s | 0.68 |
-| Pull buoy, arms alone, a man of 1.85 m | 1.57 m/s, give or take 0.08 | 1.48 |
-| Catch-up, and one arm | slower than the whole stroke, all thirteen swimmers | 1.38 and 1.41 m/s against 1.83 |
+| Pull buoy, arms alone, a man of 1.85 m | 1.57 m/s, give or take 0.08 | 1.53 |
+| Catch-up, and one arm | slower than the whole stroke, all thirteen swimmers | 1.44 and 1.47 m/s against 1.84 |
 | A breath every third arm, so to each side | breathing cost no length of stroke, six men | 997 thousandths of the speed |
 
 What it turned up, and what was mended:
@@ -103,9 +145,9 @@ a mouthful turns the face a little further to the sky at the next breath. In war
 
 | | Measured | Ours |
 |---|---|---|
-| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.4 |
-| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.3: **too little is lost** |
-| Speed kept with the head up all the way | about 89 per cent | 96.6: **too little is lost** |
+| Speed kept in waves of 200 mm | 99.0 per cent, 33 swimmers; 95.1, 12 swimmers | 99.5 |
+| Speed kept in waves of 400 mm | 91.8 and 95.8 per cent | 98.2: **too little is lost** |
+| Speed kept with the head up all the way | about 89 per cent | 97.0: **too little is lost** |
 
 The measurements are from sprints of 25 m in a wave pool. The speeds of ours are through the water, the mean of four ways across the waves. `programs/sea_checks` holds these, run from
 `research/keel-beach/places`; `programs/sea_trial WHO HIGH SECONDS LOOKS` prints one swimmer's.
@@ -157,6 +199,11 @@ Found on the web unless it says otherwise. Papers marked "not read in full" were
 
 | What | From |
 |---|---|
+| When twelve muscles of the shoulder work in front crawl | [Pink 1991](https://doi.org/10.1177/036354659101900603) (not read in full), found through PubMed; and [Heinlein and Cosgarea 2010](https://doi.org/10.1177/1941738110377611), a review |
+| How hard the side of the deltoid and the belly work | [Martens 2015](https://doi.org/10.1371/journal.pone.0144998); that swimmers differ much: [Martens 2015, a review](https://doi.org/10.1016/j.jelekin.2014.12.003) (not read in full), found through PubMed |
+| When the thigh's muscles work in the kick | [Matsuda 2016](https://doi.org/10.1016/j.humov.2015.11.001) (not read in full), found through PubMed; and [2022](https://doi.org/10.3389/fspor.2022.829618) |
+| How strong wrists are, ten men | [Delp 1996](https://doi.org/10.1016/0021-9290%2896%2900029-2) (not read in full), found through PubMed |
+| Finding an arm stroke by the strength of the muscles | [Nakashima 2012](https://doi.org/10.1299/jbse.7.102) (not read in full) |
 | Speed, stroke, elbow, hand and roll of ten men | [McCabe and others 2015](https://www.pure.ed.ac.uk/ws/files/21759131/McCabe_et_al_2015_accepted_version.pdf) |
 | How far the toes travel in a six-beat kick: 0.30 m (seven sprinters) and 0.35 to 0.36 (eight distance men) | [McCabe and Sanders 2012](https://doi.org/10.1080/02640414.2012.660186), found through PubMed; numbers from a summary of the authors' copy |
 | Pull on a rope, and drag when towed at 1.0 to 2.2 m/s | [14 men, 1.89 m](https://pmc.ncbi.nlm.nih.gov/articles/PMC10915618) |

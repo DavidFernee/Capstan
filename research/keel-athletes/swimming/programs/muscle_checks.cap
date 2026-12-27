@@ -1,0 +1,19 @@
+// Checks on what the muscles do in front crawl, beside what electrodes on real swimmers showed (swimming/README.md). When each works came out of the water's push and lib/brawn: nothing says when it should.      muscle_checks
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int v,int low,int high,string what){self.that(v>=low&&v<=high,$"{what}: {v}, wanted {low} to {high}");}}
+// A muscle's mean between two moments of its own arm's stroke, thousandths; and the middle of its work between them.
+int mean_(Efforts e,int muscle,int from_,int to){int sum=0;int n=0;for(int t=from_;t<to;t+=10){sum+=e.arm(LEFT_SIDE,muscle,t*65536/1000);n+=1;}return sum/m_max(n,1);}
+int its_middle_(Efforts e,int muscle,int from_,int to){int sum=0;int by=1;for(int t=from_;t<to;t+=10){int v=e.arm(LEFT_SIDE,muscle,t*65536/1000);sum+=v*t;by+=v;}return sum/by;}
+// The mean of a leg's muscle while the toes go down, and while they come up. They stand as `at` gives them: down in the water is forward.
+int beating_(Efforts e,List<int> toe,int muscle,bool down){int sum=0;int n=0;for(int i=0;i<toe.len();i+=1){if((toe[(i+1)%toe.len()]<toe[i])==down){sum+=e.leg(LEFT_SIDE,muscle,i*65536/toe.len());n+=1;}}return sum/m_max(n,1);}
+int main(){Tally t=new Tally{good:0,bad:0};for(int who=0;who<2;who+=1){Able p=racer(who);Crawl c=technique_of(p,flat_out());Swum w=swum(p,c,flat_out());w.settles();Efforts e=efforts_of(w);string whose="her";if(who==1){whose="his";}
+        t.that(mean_(e,ARM_CHEST,280,700)>mean_(e,ARM_CHEST,760,960)*2&&mean_(e,ARM_LATS,280,700)*2>mean_(e,ARM_LATS,760,960)*3,$"{whose} chest and lats drive the pull, {mean_(e,ARM_CHEST,280,700)} and {mean_(e,ARM_LATS,280,700)} against {mean_(e,ARM_CHEST,760,960)} and {mean_(e,ARM_LATS,760,960)} going back over (Pink 1991)");
+        t.that(its_middle_(e,ARM_CHEST,100,760)<its_middle_(e,ARM_LATS,100,760),$"{whose} chest works first and the lats after it: thousandths of the stroke {its_middle_(e,ARM_CHEST,100,760)} and {its_middle_(e,ARM_LATS,100,760)} (Heinlein 2010)");
+        t.that(mean_(e,ARM_SIDE,760,1000)>mean_(e,ARM_SIDE,280,500)*2,$"{whose} side deltoid lifts the arm over the water, {mean_(e,ARM_SIDE,760,1000)}, and rests in the pull, {mean_(e,ARM_SIDE,280,500)} (39 to 45 and 7 to 8 hundredths measured, Martens 2015)");
+        t.that(mean_(e,ARM_BACK,640,800)>mean_(e,ARM_BACK,280,500)*2,$"{whose} back deltoid brings the arm out, {mean_(e,ARM_BACK,640,800)} against {mean_(e,ARM_BACK,280,500)} in the pull (Pink 1991)");
+        t.that(mean_(e,WORK_UNDER,400,760)>300,$"{whose} subscapularis goes on holding the arm turned in to the end of the push: {mean_(e,WORK_UNDER,400,760)} (Pink 1991)");
+        List<int> toe=new List<int>();for(int i=0;i<60;i+=1){Rig r=rigged(p.body(),w.c.at(i*65536/60));toe.push(r.pelvis.o.z-r.foot[0].put(0,0,180*PER_MM).z);}
+        t.that(beating_(e,toe,LEG_RECTUS,true)>beating_(e,toe,LEG_RECTUS,false),$"{whose} rectus femoris drives the feet down, {beating_(e,toe,LEG_RECTUS,true)} against {beating_(e,toe,LEG_RECTUS,false)} (Matsuda 2016)");
+        t.that(beating_(e,toe,LEG_HAMS,false)>beating_(e,toe,LEG_HAMS,true),$"{whose} hamstrings bring them up, {beating_(e,toe,LEG_HAMS,false)} against {beating_(e,toe,LEG_HAMS,true)} (Matsuda 2016)");
+        println($"KNOWN: flat out, {whose} hips fall short of what the kick asks by up to {e.short_of(ASKS_HIP)/1000} newton metres, knees {e.short_of(ASKS_KNEE)/1000}, the arm upwards {e.short_of(ASKS_UP)/1000} and round {e.short_of(ASKS_ROUND)/1000}, the waist sideways {e.short_of(ASKS_LEAN)/1000}");}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

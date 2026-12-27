@@ -1,0 +1,12 @@
+// How hard each muscle that lies under a swimmer's skin works through a stroke, for the page in web/ to show.      page_muscles WHO EFFORT > FILE
+//   MOMENTS_ rows, from the left hand's entry on; in each the MAPPED_ places of lib/mapped on the left and then on the right, 0 to 255 of the most those muscles could do. Those that share a place are the mean of them.
+const int MOMENTS_=40;
+int part_(int sum,int n){return m_clamp(sum*255/(n*1000),0,255);}
+List<int> places_(Efforts e,int s,int t){List<int> l=new List<int>();for(int k=ARM_FRONT;k<=ARM_TERES;k+=1){l.push(part_(e.arm(s,k,t),1));}l.push(part_(e.arm(s,WORK_BEHIND,t)+e.arm(s,WORK_SMALL,t),2));
+    l.push(part_(e.arm(s,ARM_BICEPS,t),1));l.push(part_(e.arm(s,ARM_BRACHIALIS,t),1));l.push(part_(e.arm(s,ARM_BRACHIORADIALIS,t),1));l.push(part_(e.arm(s,ARM_TRICEPS_LONG,t)+e.arm(s,ARM_TRICEPS,t),2));int wrist=e.arm(s,WORK_WRIST,t);l.push(part_(m_max(wrist,0),1));l.push(part_(m_max(-wrist,0),1));
+    l.push(part_(e.trunk(s,TRUNK_FRONT,t),1));l.push(part_(e.trunk(s,TRUNK_OUTER,t)+e.trunk(s,TRUNK_INNER,t),2));l.push(part_(e.trunk(s,TRUNK_BACK,t)+e.trunk(s,TRUNK_DEEP,t),2));
+    l.push(part_(e.leg(s,LEG_GLUTES,t),1));l.push(part_(e.side(s,SIDE_MEDIUS,t)+e.side(s,SIDE_MINIMUS,t)+e.side(s,SIDE_TENSOR,t),3));l.push(part_(e.leg(s,LEG_FLEXORS,t),1));l.push(part_(e.leg(s,LEG_RECTUS,t),1));l.push(part_(e.leg(s,LEG_VASTI,t),1));l.push(part_(e.leg(s,LEG_HAMS,t)+e.leg(s,LEG_SHORT,t),2));
+    l.push(part_(e.side(s,SIDE_ADDUCTORS,t)+e.side(s,SIDE_MAGNUS,t)+e.side(s,SIDE_GRACILIS,t),3));l.push(part_(e.leg(s,LEG_GASTROC,t),1));l.push(part_(e.leg(s,LEG_SOLEUS,t),1));l.push(part_(e.leg(s,LEG_SHIN,t),1));return l;}
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> l=args(2,4,8);if(l.len()!=2){return 2;}int who=whole_(l[0],99);int hard=whole_(l[1],1000);if(who<0||hard<1){return 2;}Able p=racer(who);Swum w=swum(p,technique_of(p,effort(hard)),effort(hard));w.settles();Efforts e=efforts_of(w);
+    for(int i=0;i<MOMENTS_;i+=1){string row="";for(int s=0;s<2;s+=1){List<int> a=places_(e,s,i*65536/MOMENTS_);for(int k=0;k<a.len();k+=1){row=$"{row}{a[k]} ";}}println(row);}return 0;}
