@@ -35,6 +35,18 @@ def bends(gives, n, new):
     for i, e in gives:
         v = new[e[:, 0] // 3]; ok = v >= 0; np.add.at(o, v[ok], (e[ok, 1:7] * k[i] * (.6 / 16, .6 / 16, .6 / 16, .6 / 16384, .6 / 16384, .6 / 16384)).astype(np.float32))
     return o
+def inside_nose(pos, nor, tri, lip):
+    """How open to the room each corner about her nostrils is, 0 to 1: the page's small lamps throw no shadows, and lit her nostrils to the bottom."""
+    from scipy.spatial import cKDTree
+    o = np.ones(len(pos)); p = pos / 32.; m = p[lip].mean(0); up = np.flatnonzero((abs(p[:, 0] - m[0]) < 12) & (p[:, 1] > m[1] + 8) & (p[:, 1] < m[1] + 45)); tip = p[up[p[up, 2].argmax()]]
+    box = (abs(p[:, 0] - m[0]) < 24) & (p[:, 1] > tip[1] - 22) & (p[:, 1] < tip[1] + 22) & (p[:, 2] > tip[2] - 45); t = tri[box[tri].all(1)].astype(np.uint32).reshape(-1); f = np.ascontiguousarray(p.astype(np.float32)); less = np.zeros(t.size, np.uint32); less = less[:int(mo.simplify(less, t, f, target_index_count=9000, target_error=.3, options=mo.SIMPLIFY_ERROR_ABSOLUTE))].reshape(-1, 3)
+    who = np.flatnonzero(box); cell = np.unique(np.c_[np.floor(p[who] / 1.2), nor[who, 1] < 0].astype(np.int64), axis=0, return_index=True)[1]; who_ = who[cell]; n = nor[who_] / np.maximum(np.linalg.norm(nor[who_], axis=1), 1)[:, None]; k = np.arange(48) + .5; y = np.sqrt(1 - k / 48); a = k * 2.399963; ray = np.stack([np.cos(a) * np.sqrt(k / 48), np.sin(a) * np.sqrt(k / 48), y], 1)
+    x = np.cross(n, np.where(abs(n[:, :1]) < .7, [[1., 0, 0]], [[0, 1., 0]])); x /= np.linalg.norm(x, axis=1)[:, None]; z = np.cross(n, x); v0 = p[less[:, 0]]; e1, e2 = p[less[:, 1]] - v0, p[less[:, 2]] - v0; seen = np.zeros(len(who_))
+    for r in ray:
+        d = x * r[0] + z * r[1] + n * r[2]; q = p[who_] + n * .25
+        for at in range(0, len(who_), 400):
+            k = slice(at, at + 400); h = np.cross(d[k, None], e2[None]); det = (e1 * h).sum(2); det = np.where(abs(det) < 1e-9, 1e-9, det); w = q[k, None] - v0; u = (w * h).sum(2) / det; c = np.cross(w, e1); v = (d[k, None] * c).sum(2) / det; far = (e2 * c).sum(2) / det; seen[k] += ~((u >= 0) & (v >= 0) & (u + v <= 1) & (far > 0) & (far < 30)).any(1)
+    d, j = cKDTree(np.c_[p[who_], n * 2]).query(np.c_[p[who], nor[who] / 16384 * 2], k=4); w = 1 / (d + .1); o[who] = (seen[j] / 48 * w).sum(1) / w.sum(1); return o
 # Spots: a few thousand places that stand for all of her when light is passed from one part to another. Places finer than these share the light of the four nearest.
 UNDER = (TIGHT, SHOE)                                                             # what hangs below the skirt, which it keeps apart from the rest
 def spots(items, V, order, meta):
@@ -127,6 +139,7 @@ def main(folder, out):
         # Lips and black round the eyes are laid on where they are looked at, not at the corners (keel-swan's lib/limelight), so that their edges stay sharp.
         paint = np.zeros((n, 2))
         if matter[0] == SKIN: head_ = np.zeros(n0, bool); head_[t['tri'][(t['parts'][t['of'], 3] - 1) % 32 == HEAD_]] = True; paint = np.clip(grain[:, 1:3], 0, 2000) * [1, 1]; paint[~head_[old], 0] = 0; g = two(paint[:, 0].astype(int), paint[:, 1].astype(int)); g[kind != 1] = 0
+        if matter[0] == SKIN and (paint[:, 0] > 300).sum() > 200: l = l.copy(); l[:, :3] = l[:, :3] * np.clip((inside_nose(pos, nor, tri, paint[:, 0] > 300) - .12) / .4, .05, 1)[:, None]
         if matter[0] == SHOE and seed == 0: g = octa(threads(pos, grain, tri))
         c, r = looks_packed(l); s = share; packed = np.stack([two(pos[:, 0], pos[:, 1] - MID), two(pos[:, 2], kind | i << 8), octa(nor), (bone[:, 0] | bone[:, 1] << 8 | bone[:, 2] << 16 | bone[:, 3] << 24).astype(np.uint32),
             (np.minimum(s[:, 1], 1023) | np.minimum(s[:, 2], 1023) << 10 | np.minimum(s[:, 3], 1023) << 20).astype(np.uint32), c, r, g], 1); V.append(packed); order.append(np.stack([np.full(n, i), old], 1))
@@ -146,9 +159,12 @@ def main(folder, out):
         # Coarser cuts of the same corners: within 0.1, 0.2, 0.7 and 2.5 mm. Only corners that one of these keeps are sent.
         whole = tri.reshape(-1); f = np.ascontiguousarray(pos.astype(np.float32)); thin = matter[0] in (FEATHER, HAIR)
         marks = np.ascontiguousarray(np.concatenate([nor / 16384, np.sqrt(np.maximum(l[:, :3], 0) / 4096), follows(bone, share), paint / 1000, bends([*enumerate(t['gives']), *several], n, new)], 1).astype(np.float32))
+        # Where lips and eye black begin and end, every corner stays in the two finest cuts: with fewer, their edges were ragged close to.
+        edge = np.zeros(n, np.uint8)
+        if matter[0] == SKIN: q = np.c_[np.clip(paint[:, 0] * 1.3 - 200, 0, 1000), np.clip((paint[:, 1] - 1000) * 1.3, 0, 940)]; edge[tri[(np.ptp(q[tri], axis=1) > 60).any(1)]] = 1
         for k, mm in ((0, .1), (1, .2), (2, .7), (3, 2.5)):
             if thin: cuts[k].append(whole + base); continue
-            o = np.zeros(whole.size, np.uint32); got = int(mo.simplify_with_attributes(o, whole.astype(np.uint32), f, marks, (np.r_[WEIGHTS * mm * 32, [40. * mm * 32] * 2, [1.] * 3, [9. * mm * 32] * 3] / np.ptp(pos, 0).max()).astype(np.float32), target_index_count=12, target_error=mm * 32, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, n); cuts[k].append(o2 + base)
+            o = np.zeros(whole.size, np.uint32); got = int(mo.simplify_with_attributes(o, whole.astype(np.uint32), f, marks, (np.r_[WEIGHTS * mm * 32, [40. * mm * 32] * 2, [1.] * 3, [9. * mm * 32] * 3] / np.ptp(pos, 0).max()).astype(np.float32), target_index_count=12, target_error=mm * 32, vertex_lock=edge if k < 2 else None, options=mo.SIMPLIFY_ERROR_ABSOLUTE)); o = o[:got]; o2 = np.zeros(got, np.uint32); mo.optimize_vertex_cache(o2, o, got, n); cuts[k].append(o2 + base)
         meta['items'].append(dict(i=i, matter=int(matter[0]), base=base, n=n, cuts=[int(cuts[k][-1].size) for k in range(4)])); base += n
     V = np.concatenate(V); order = np.concatenate(order); G = np.concatenate(gives); cuts = [np.concatenate(cuts[k]).astype(np.int64) for k in range(4)]; lof = np.concatenate(learn_of); learn = np.concatenate(learn)
     spot, by = spots(items, V, order, meta); G, first, extra, tilt, bones, soft_ = eased(V, order, items, G, np.concatenate(who_all), np.concatenate(part_w), np.array(first), np.concatenate(ring).astype(np.int64), cuts, spot[:, 4])
