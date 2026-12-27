@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+/* Every file capstanc generates says this once. On a computer it checks how the program was linked before it starts; a page has nothing to check. */
+#define CAP_PROGRAM_ENTRY
 typedef struct CapOptI { int64_t v; bool has; } CapOptI;
 #define CAP_OPT_NONE ((CapOptI){0,false})
 typedef struct CapStr { int64_t len; char data[]; } CapStr;
