@@ -48,5 +48,5 @@ How far a stiff or a supple body goes in each pose; how long an exercise lasts, 
 - The poses are shapes held still. Nobody moves from one to the next by their muscles yet, and nobody wobbles.
 - The trunk bends in two places, so a rounded back looks like two straight pieces with a bend between them.
 - Contact with the floor is worked out with rods for limbs, set by what `floor_felt` measured on the skin of one woman: bare soles come within 3 mm of the floor and palms within 15. Seats, backs and bellies go up to 27 mm into it, since flesh does not flatten on the mat, or against other flesh.
-- The rig stands people in shoes. A bare sole is 23 mm higher in the same foot, so these poses bring the ankle down by that much. A pose from elsewhere, drawn barefoot, still hovers.
+- The rig stands people in shoes. A bare sole is 23 mm higher in the same foot, so these poses bring the ankle down by that much. A pose from elsewhere, drawn barefoot, still hovers. The bare heel had no pad under it and stood 5 mm higher than the ball; `lib/suit.cap` now gives it one (heel within 1 mm of the floor, ball within 2).
 - The breath that belongs with each movement is not there.
