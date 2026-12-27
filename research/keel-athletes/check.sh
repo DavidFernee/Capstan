@@ -24,7 +24,7 @@ make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/liftin
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
 make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watching.cap" "$N/floor/programs/floor_checks.cap"; "$N/build/floor_checks" || bad=1
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
-( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap" ) || bad=1
+( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap"; make_ hang_look $MAT "$N/floor/programs/hang_look.cap" ) || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
