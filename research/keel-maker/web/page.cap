@@ -1,0 +1,178 @@
+// Joins the maker to its page: a sheet, the game that it is, and the picture. research/keel-game/web/frame.c calls these by name, and web/maker.c the last few.
+export struct Page { MkWords words; MkSheet sheet; MkAsk? asked; KeelGame<MkMade> game; KeelSketch sketch; KeelStage stage; bool phone; int seed; }
+export Page page_new(bool phone) {
+    MkWords w = mk_words();
+    MkSheet s = mk_sheet();
+    Page p = new Page{words: w, sheet: s, asked: none, game: mk_game(w, s), sketch: keel_sketch(), stage: keel_stage(), phone: phone, seed: 1};
+    if (phone) { p.game.show_by(KeelEdition.Mobile); }
+    return p;
+}
+void page_plays(Page p, MkSheet s) {
+    p.sheet = s;
+    p.game = mk_game(p.words, s);
+    if (p.phone) { p.game.show_by(KeelEdition.Mobile); }
+    p.game.begin(p.seed, 1);
+}
+export void page_begin(Page p, int seed, int players) { p.seed = seed; p.game.begin(seed, players); }
+
+// ---- the maker ----
+// 0 this text is a sheet, 1 a new game asked for in words, 2 a change to this one, 3 the same with nothing mended: a sheet that a model wrote. Gives how many changes, or -1.
+export int page_make(Page p, int how, Tainted text) {
+    if (how == 0) {
+        if (let s = mk_sheet_from(p.words, text)) { page_plays(p, s); return 1; }
+        return -1;
+    }
+    MkAsk a = mk_ask(p.words, p.sheet, text, how == 1);
+    p.asked = a;
+    page_plays(p, a.sheet());
+    return a.changes();
+}
+export int page_usual(Page p, int kind, int what) {
+    int k = gf_within(kind, 0, MK_KINDS - 1);
+    if (what == 0) { return p.words.usually_does(k); }
+    return p.words.usually_means(k);
+}
+// The trial player plays it through, and it is left as it ended. The page does this in a copy of the game, never in the one that is being played.
+export int page_try(Page p) { return mm_tried(p.game) / MM_TICKS; }
+export int page_sheet(Page p, int what, int i) {
+    MkSheet s = p.sheet;
+    if (what == 0) { return s.long(); }
+    if (what == 1) { return s.tries(); }
+    if (what == 2) { return s.lines(); }
+    if (what == 3) { return s.has(gf_within(i, 0, MK_CHOICES - 1)); }
+    if (what == 9) { return p.game.rules().over; }
+    if (what == 10) { return p.words.choices(gf_within(i, 0, MK_LISTS - 1)); }
+    if (what == 11) { return mk_warning(s); }
+    if (what == 12) { return p.game.rules().lives; }
+    if (what >= 4 && what <= 8 && i >= 0 && i < s.lines()) {
+        if (what == 4) { return s.kind(i); }
+        if (what == 5) { return s.many(i); }
+        if (what == 6) { return s.does(i); }
+        if (what == 7) { return s.means(i); }
+        return s.size(i);
+    }
+    if (let a = p.asked) {
+        if (what == 20) { return a.words(); }
+        if (what == 21) { return a.begins(i); }
+        if (what == 22) { return a.ends(i); }
+        if (what == 23) { return a.understood(i); }
+        if (what == 24) { return a.left_out(); }
+        if (what == 25) { return a.cannot_be(); }
+    }
+    return -1;
+}
+// Something about it that its maker might not have meant: 1 there is nothing to get, 2 nothing can go wrong, 0 neither.
+int mk_warning(MkSheet s) {
+    int goal = s.has(MK_GOAL);
+    if ((goal == MK_COLLECT || goal == MK_SCORE) && s.all_that(MK_TO_COLLECT) == 0) { return 1; }
+    if (goal == MK_CLEAR && (s.has(MK_SHOOTS) == 0 || s.all_that(MK_TARGET) + s.all_that(MK_HURTS) == 0)) { return 1; }
+    if (goal == MK_SURVIVE && s.all_that(MK_HURTS) == 0) { return 2; }
+    return 0;
+}
+export string page_name(Page p, int what, int i) {
+    if (what == 0) { return p.sheet.text(p.words); }
+    if (what == 1) { return p.sheet.title(p.words); }
+    if (what == 2) { return p.words.list_name(gf_within(i, 0, MK_LISTS - 1)); }
+    if (what == 3) { return p.words.choice(gf_within(i / 10, 0, MK_LISTS - 1), i % 10); }
+    if (what == 4) { return p.words.kind_name(gf_within(i, 0, MK_KINDS - 1), 1); }
+    if (what == 5) { return p.words.kind_name(gf_within(i, 0, MK_KINDS - 1), 2); }
+    return "";
+}
+// The weather as the shared renderer's KeelWeather has it, in the order of web/scene.js, in thousandths.
+export List<int> page_sky(Page p) {
+    MkSheet s = p.sheet;
+    int light = s.has(MK_LIGHT);
+    int weather = s.has(MK_WEATHER);
+    int place = s.has(MK_PLACE);
+    string how = "-450 700 550 3000 2800 2450 330 0 0 0 0 1000 0 0 0 130 150 90 90 1000 50 1080 0 0 1000 -10000000 3000 0 1000";
+    if (light == 1) { how = "-300 150 940 3300 1900 1000 400 0 250 300 0 1000 0 0 0 130 100 80 130 1050 90 1100 100 0 1000 -10000000 3000 0 1000"; }
+    if (light == 2) { how = "-420 600 680 330 420 640 260 0 0 0 0 110 0 0 0 20 28 45 90 1500 60 1080 200 0 1000 -10000000 3000 0 1000"; }
+    List<int> l = new List<int>();
+    List<string> words = mk_cut(how, ' ');
+    for (int i = 0; i < words.len(); i += 1) { string t = words[i]; if (t.at(0) == '-') { l.push(-mk_number(t.slice(1, t.len()))); } else { l.push(mk_number(t)); } }
+    if (weather == 1) { l[6] = 900; l[7] = 700; l[23] = 1000; for (int i = 3; i < 6; i += 1) { l[i] = l[i] / 3; } l[18] = 900; }
+    if (weather == 2) { l[6] = 800; l[18] = 11000; for (int i = 3; i < 6; i += 1) { l[i] = l[i] * 2 / 3; } }
+    if (place == MK_DESERT) { l[8] = l[8] + 200; l[15] = l[15] * 8 / 5; }
+    if (place == MK_SNOW && light != 2) { l[15] = 420; l[16] = 450; l[17] = 500; l[19] = l[19] * 85 / 100; }
+    return l;
+}
+
+// ---- what every game on the frame has ----
+export int page_load(Page p, Tainted text) { return page_said(p.game.load(text)); }
+export int page_watch(Page p, Tainted text) { return page_said(p.game.watch(text)); }
+int page_said(KeelOpened what) {
+    match (what) {
+        case Done { return 0; }
+        case NotOne { return 1; }
+        case AnotherGame { return 2; }
+        case AnotherVersion { return 3; }
+        case Damaged { return 4; }
+    }
+}
+int page_shown(KeelShown what) {
+    match (what) {
+        case Nothing { return 0; }
+        case Going { return 1; }
+        case Same { return 2; }
+        case Differs { return 3; }
+    }
+}
+export int page_pass(Page p, int millionths) { return p.game.pass(millionths); }
+export void page_tell(Page p, int what, int a, int b, int c) {
+    KeelControls hands = p.game.controls();
+    if (what == 0) { hands.key_up(a); }
+    if (what == 1) { hands.key_down(a); }
+    if (what == 2) { hands.axis(a, b, c); }
+    if (what == 3) { hands.pad_button(a, b, c); }
+    if (what == 4) { hands.drawn_by(a, b, c); }
+    if (what == 5) { hands.let_go(); }
+    if (what == 6) { p.game.clock().pause(); }
+    if (what == 7) { p.game.clock().go_on(); }
+}
+export int page_ask(Page p, int what, int i) {
+    KeelControls hands = p.game.controls();
+    if (what == 0) { return hands.keys(); }
+    if (what == 1) { return hands.touches(); }
+    if (what == 2) { return hands.touch_key(i); }
+    if (what == 3) { return page_shown(p.game.replay()); }
+    if (what == 4) { return p.game.ticks(); }
+    if (what == 5) { return p.sketch.sayings(); }
+    if (what == 6) { return p.game.pictures_a_second(); }
+    if (what == 7) { return p.game.clock().part(); }
+    return 0;
+}
+export string page_words(Page p, int what, int i) {
+    if (what == 0) { return p.game.controls().key_name(i); }
+    if (what == 1) { return p.game.controls().touch_words(i); }
+    if (what == 2) { return p.sketch.saying(i); }
+    if (what == 3) { return page_text(p.game.saved()); }
+    if (what == 4) { return page_text(p.game.taped()); }
+    return "";
+}
+string page_text(string? text) {
+    if (let t = text) { return t; }
+    return "";
+}
+export List<int> page_show(Page p) {
+    p.sketch.clear();
+    mk_show(p.game, p.sketch);
+    return p.sketch.all();
+}
+export int page_shapes(Page p) {
+    if (p.stage.count() == 0 && !mk_forms(p.sheet, p.stage)) { return -1; }
+    return p.stage.count();
+}
+export List<int> page_shape(Page p, int i) {
+    List<int> l = new List<int>();
+    l.push(p.stage.key(i));
+    l.push(p.stage.reach(i));
+    List<int> shape = p.stage.numbers(i);
+    for (int k = 0; k < shape.len(); k += 1) { l.push(shape[k]); }
+    return l;
+}
+export List<int> page_stage(Page p) {
+    p.stage.clear();
+    mk_stage(p.game, p.stage);
+    return p.stage.all();
+}
+int main() { return 0; }

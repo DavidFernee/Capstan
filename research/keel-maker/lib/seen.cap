@@ -1,0 +1,108 @@
+// Keel maker: seen. Where everything is in a picture, and the words on it. It reads the game and changes nothing in it.
+export void mk_stage(KeelGame<MkMade> game, KeelStage s) {
+    MkMade m = game.rules();
+    KeelWorld w = m.world;
+    bool afloat = m.sheet.has(MK_PLACE) == MK_SEA;
+    s.looks_through(m.eye);
+    if (afloat) { s.on_sea(m.waves); }
+    int x = w.across(m.me);
+    int z = w.back(m.me);
+    int face = w.faces(m.me);
+    int player = m.sheet.has(MK_PLAYER);
+    int tip = 0;
+    int roll = m.spin / 256 * 3;
+    if (player == MK_PLANE) { tip = m.climbs / 256 * 65; roll = m.spin / 256 * 22; } else { tip = ms_slope(m, x, z, face, 1700); roll += ms_slope(m, x, z, face + 16384, 1000) * -1; }
+    // After being hurt it comes and goes, so that one can see it is safe for a while. With nothing before it in the list, the rest are found by their own places.
+    int tint = 0xFFFFFF;
+    if (m.hurt > 0 && m.time > MM_TICKS * 2 && m.time / 5 % 2 == 0) { tint = 0xFF8A80; }
+    s.puts(MF_ME + player, x * 16, w.up(m.me) * 16, z * 16, face, tip, roll, tint);
+    if (player == MK_BOAT) { s.dry(0, 1000, 640, 2350, 380, 900); }
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        if (thing == 0 || thing == m.me) { continue; }
+        int tx = w.across(thing);
+        int ty = w.up(thing);
+        int tz = w.back(thing);
+        int way = w.faces(thing);
+        int line = w.kind_of(thing);
+        if (line == MM_SHOT) { s.puts(MF_SHOT, tx * 16, ty * 16, tz * 16, way, 0, 0, 0xFFFFFF); continue; }
+        int t = 0;
+        int r = 0;
+        int up = 0;
+        int does = m.sheet.does(line);
+        int hover = m.words.off_ground(m.sheet.kind(line));
+        if (hover > 0) { up = keel_sin(gf_round(m.time * 500 + i * 9000)) * 120 / KEEL_ONE; } else if (does != MK_STANDS || (afloat && mm_wide(m, line) < 1500)) {
+            t = ms_slope(m, tx, tz, way, 900);
+            // What walks bobs as it goes.
+            if (!afloat && does != MK_STANDS && m.sheet.kind(line) != MK_CAR) { int step = keel_sin(gf_round(m.time * 2600 + i * 7000)); up = gf_size(step) * 160 / KEEL_ONE; r = step * 900 / KEEL_ONE; }
+        }
+        s.puts(mf_key(m.sheet, line), tx * 16, (ty + up) * 16, tz * 16, way, t, r, ms_tint(m.sheet.kind(line), i));
+    }
+    if (afloat) {
+        for (int i = 0; i < 48; i += 1) {
+            int along = (i % 12) * MM_HALF * 2 / 12 - MM_HALF;
+            int ex = along; int ez = MM_HALF + 2500;
+            if (i / 12 % 2 == 1) { ez = -ez; ex = -ex; }
+            if (i >= 24) { int k = ex; ex = ez; ez = -k; }
+            s.puts(MF_EDGE, ex * 16, m.waves.high(ex, ez), ez * 16, 0, 0, 0, 0xFFFFFF);
+        }
+    }
+    ms_spray(m, s, x, z, face, player, afloat);
+}
+// A few of a kind are not all one colour.
+int ms_tint(int kind, int i) {
+    if (kind == 21 || kind == MK_CAR) { int k = i % 4; if (k == 1) { return 0xFFE08A; } if (k == 2) { return 0x9AD0FF; } if (k == 3) { return 0xB8FFB0; } return 0xFFFFFF; }
+    if (kind >= 12 && kind <= 17) { return 0xFFFFFF - (gf_mixed(i, 3) & 7) * 0x050505; }
+    return 0xFFFFFF;
+}
+int ms_slope(MkMade m, int x, int z, int face, int half) {
+    int s = keel_sin(gf_round(face)) * half / KEEL_ONE;
+    int c = keel_cos(gf_round(face)) * half / KEEL_ONE;
+    return gf_within((mm_ground(m, x + s, z + c) - mm_ground(m, x - s, z - c)) * 5215 / half, -9000, 9000);
+}
+// Foam behind a boat, dust or snow behind wheels.
+void ms_spray(MkMade m, KeelStage s, int x, int z, int face, int player, bool afloat) {
+    if (player == MK_PLANE || m.speed < 12000) { return; }
+    int place = m.sheet.has(MK_PLACE);
+    int rgb = 0xEAF4F6;
+    int most = 22;
+    int thick = 95;
+    if (place == MK_DESERT) { rgb = 0xD9A878; thick = 60; }
+    if (place == MK_MEADOW) { rgb = 0xB9A98A; most = 8; thick = 40; }
+    if (!afloat && m.world.up(m.me) > mm_ground(m, x, z) + 200) { return; }
+    int sin = keel_sin(face);
+    int cos = keel_cos(face);
+    int v = m.speed / 256;
+    for (int i = 0; i < most; i += 1) {
+        int n = gf_mixed(i / 2 * 31, m.time - i / 2);
+        int side = i % 2 * 2 - 1;
+        int back = 1900 + i / 2 * v * 2;
+        int aside = side * (650 + i * 45) + (n & 255);
+        int px = x - sin * back / KEEL_ONE + cos * aside / KEEL_ONE;
+        int pz = z - cos * back / KEEL_ONE - sin * aside / KEEL_ONE;
+        s.puff(px * 16, (mm_ground(m, px, pz) + 100 + i * 14) * 16, pz * 16, 330 + i * 38, ((thick - i * thick / most) << 24) | rgb);
+    }
+}
+
+string ms_clock(int seconds) {
+    if (seconds % 60 < 10) { return $"{seconds / 60}:0{seconds % 60}"; }
+    return $"{seconds / 60}:{seconds % 60}";
+}
+export void mk_show(KeelGame<MkMade> game, KeelSketch s) {
+    MkMade m = game.rules();
+    int goal = m.sheet.has(MK_GOAL);
+    int left = m.sheet.long() - m.time / MM_TICKS;
+    string what = "things";
+    int lines = 0;
+    for (int i = 0; i < m.sheet.lines(); i += 1) { if (mm_wanted(m, i)) { lines += 1; what = m.words.kind_name(m.sheet.kind(i), 2); } }
+    if (lines != 1) { what = "things"; }
+    if (goal == MK_SURVIVE) { s.words(0, 900, 64, -1, 0xFFFFFF, "Stay out of trouble"); }
+    else if (goal == MK_SCORE) { s.words(0, 900, 64, -1, 0xFFFFFF, $"{m.got} " + what); }
+    else { s.words(0, 900, 64, -1, 0xFFFFFF, $"{m.got} of {m.got + m.left} " + what); }
+    s.words(0, 900, 64, 0, 0xFFFFFF, ms_clock(left));
+    s.words(0, 900, 64, 1, 0xFFFFFF, $"Lives {m.lives}");
+    if (m.over == MM_WON) { s.words(0, 260, 150, 0, 0xFFE27A, "You did it!"); }
+    if (m.over == MM_LOST && m.lives > 0) { s.words(0, 260, 150, 0, 0xFFE27A, "Out of time"); }
+    if (m.over == MM_LOST && m.lives <= 0) { s.words(0, 260, 150, 0, 0xFFE27A, "No lives left"); }
+    if (m.over == MM_OVER) { s.words(0, 260, 150, 0, 0xFFE27A, $"{m.got} " + what + "!"); }
+}

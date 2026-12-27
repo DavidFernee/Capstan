@@ -1,0 +1,597 @@
+// Keel maker: forms. What the things on a sheet look like: toys, made of balls, tubes and boxes when a game begins. Keel's own animals, vehicles and people are meant to take their places one at
+// a time; this file is where that happens. Nobody's product was copied, and there are no people here, because people come only from the shared Keel classes.
+//
+// Millimetres, standing on nought, with its front along -z and its right side along +x.
+// A shape that is put about has a number that says all that it depends on, so a renderer that has once been given it need not be given it again for the next game.
+export const int MF_ME = 1001;                   // and which player
+export const int MF_SHOT = 1010;
+export const int MF_EDGE = 1011;
+export int mf_key(MkSheet m, int line) { return 1100 + (m.kind(line) * 4 + m.has(MK_PLACE)) * 3 + m.size(line); }
+const int MF_GROUND = 5;
+const int MF_BITS = 6;
+const int MF_FAR = 7;
+const int DARK = 0x20242A;
+
+export bool mk_forms(MkSheet m, KeelStage s) {
+    bool good = s.shape(MF_ME + m.has(MK_PLAYER), 1500, mf_player(m.has(MK_PLAYER))) && s.shape(MF_SHOT, 600, mf_shot());
+    for (int i = 0; i < m.lines(); i += 1) { good = good && s.shape(mf_key(m, i), 1500, mf_sized(mf_thing(m.kind(i), m.has(MK_PLACE)), mm_scale(m.size(i)))); }
+    int place = m.has(MK_PLACE);
+    if (place == MK_SEA) { return good && s.shape(MF_EDGE, 900, mf_float()) && s.shape(MF_FAR, 6000, mf_far()); }
+    return good && s.shape(MF_GROUND, 6000, mf_ground(place)) && s.shape(MF_BITS, 400, mf_bits(place));
+}
+Soup mf_sized(Soup s, int percent) {
+    if (percent == 100) { return s; }
+    for (int k = 0; k + 17 < s.t.len(); k += 18) {
+        for (int c = 0; c < 3; c += 1) { for (int j = 0; j < 3; j += 1) { s.t[k + 3 + c * 5 + j] = s.t[k + 3 + c * 5 + j] * percent / 100; } }
+    }
+    return s;
+}
+Soup mf_thing(int kind, int place) {
+    if (kind == 0) { return mf_coin(); }
+    if (kind == 1) { return mf_star(); }
+    if (kind == 2) { return mf_gem(); }
+    if (kind == 3) { return mf_crate(); }
+    if (kind == 4) { return mf_barrel(); }
+    if (kind == 5) { return mf_apple(); }
+    if (kind == 6) { return mf_duck(); }
+    if (kind == 7) { return mf_sheep(); }
+    if (kind == 8) { return mf_shark(); }
+    if (kind == 9) { return mf_crab(); }
+    if (kind == 10) { return mf_ghost(); }
+    if (kind == 11) { return mf_ufo(); }
+    if (kind == 12) { return mf_snowman(); }
+    if (kind == 13) { return mf_rock(place); }
+    if (kind == 14) { return mf_tree(); }
+    if (kind == 15) { return mf_pine(place); }
+    if (kind == 16) { return mf_palm(); }
+    if (kind == 17) { return mf_cactus(); }
+    if (kind == 18) { return mf_house(place); }
+    if (kind == 19) { return mf_buoy(); }
+    if (kind == 20) { return mf_lighthouse(); }
+    if (kind == 21) { return mf_balloon(); }
+    if (kind == 22) { return mf_cone(); }
+    if (kind == 23) { return mf_iceberg(); }
+    if (kind == MK_SHIP) { return mf_ship(); }
+    if (kind == MK_CAR) { return mf_car(0x2F6FB5); }
+    if (kind == 26) { return mf_fish(); }
+    return mf_barrier();
+}
+
+// ---- small helps ----
+void stick(Soup s, int rgb, P3 a, P3 b, int ra, int rb) { tube(s, ST_DULL, rgb, a, b, ra, rb, 14, true); }
+void blob(Soup s, int rgb, int x, int y, int z, int rx, int ry, int rz) { ball(s, ST_DULL, rgb, p3(x, y, z), rx, ry, rz); }
+void eyes(Soup s, int x, int y, int z, int r) {
+    for (int e = -1; e <= 1; e += 2) { blob(s, 0xFFFFFF, e * x, y, z, r, r, r); blob(s, DARK, e * x * 21 / 20, y, z - r * 2 / 3, r / 2, r / 2, r / 2); }
+}
+// A flat shape with so many corners, standing up, thick through: radii go by turns between two.
+void slab(Soup s, int stuff, int rgb, int up, int n, int far, int near, int thick) {
+    for (int i = 0; i < n; i += 1) {
+        int ra = far; int rb = near;
+        if (i % 2 == 1) { ra = near; rb = far; }
+        P3 a = p3(ra * m_sin(i * 4096 / n) / 16384, up + ra * m_cos(i * 4096 / n) / 16384, 0);
+        P3 b = p3(rb * m_sin((i + 1) * 4096 / n) / 16384, up + rb * m_cos((i + 1) * 4096 / n) / 16384, 0);
+        for (int e = -1; e <= 1; e += 2) {
+            P3 middle = p3(0, up, e * thick);
+            if (e < 0) { tri(s, 0, stuff, rgb, middle, 0, 0, a, 0, 0, b, 0, 0); } else { tri(s, 0, stuff, rgb, middle, 0, 0, b, 0, 0, a, 0, 0); }
+        }
+    }
+}
+
+// ---- things to have ----
+Soup mf_coin() {
+    Soup s = soup();
+    tube(s, ST_STEEL, 0xE8B021, p3(0, 700, -90), p3(0, 700, 90), 690, 690, 32, true);
+    tube(s, ST_STEEL, 0xFFD75A, p3(0, 700, -120), p3(0, 700, 120), 500, 500, 32, true);
+    return s;
+}
+Soup mf_star() { Soup s = soup(); slab(s, ST_STEEL, 0xFFC928, 800, 10, 850, 380, 300); return s; }
+Soup mf_gem() {
+    Soup s = soup();
+    int n = 8;
+    for (int i = 0; i < n; i += 1) {
+        P3 a = p3(650 * m_cos(i * 512) / 16384, 950, 650 * m_sin(i * 512) / 16384);
+        P3 b = p3(650 * m_cos(i * 512 + 512) / 16384, 950, 650 * m_sin(i * 512 + 512) / 16384);
+        P3 c = p3(a.x * 6 / 10, 1350, a.z * 6 / 10);
+        P3 d = p3(b.x * 6 / 10, 1350, b.z * 6 / 10);
+        int rgb = 0x26B7A6;
+        if (i % 2 == 1) { rgb = 0x4FE0CC; }
+        tri(s, 0, ST_STEEL, rgb, p3(0, 0, 0), 0, 0, a, 0, 0, b, 0, 0);
+        quad(s, 0, ST_STEEL, rgb + 0x101010, a, c, d, b, 0, 0, 0, 0);
+        tri(s, 0, ST_STEEL, 0x8FF5E6, p3(0, 1350, 0), 0, 0, d, 0, 0, c, 0, 0);
+    }
+    return s;
+}
+Soup mf_crate() {
+    Soup s = soup();
+    int w = 620;
+    box(s, ST_BOARDS, 0xB98A55, p3(0, w, 0), w - 40, w - 40, w - 40);
+    for (int a = -1; a <= 1; a += 2) {
+        for (int b = -1; b <= 1; b += 2) {
+            box(s, ST_BOARDS, 0x8A5F37, p3(a * (w - 60), w, b * (w - 60)), 75, w, 75);
+            box(s, ST_BOARDS, 0x8A5F37, p3(0, w + a * (w - 60), b * (w - 60)), w - 130, 75, 75);
+            box(s, ST_BOARDS, 0x8A5F37, p3(a * (w - 60), w + b * (w - 60), 0), 75, 75, w - 130);
+        }
+    }
+    return s;
+}
+Soup mf_barrel() {
+    Soup s = soup();
+    tube(s, ST_BOARDS, 0x9A5F33, p3(0, 0, 0), p3(0, 650, 0), 440, 560, 20, true);
+    tube(s, ST_BOARDS, 0x9A5F33, p3(0, 650, 0), p3(0, 1300, 0), 560, 440, 20, true);
+    for (int i = 0; i < 2; i += 1) { tube(s, ST_STEEL, 0x4A4F55, p3(0, 260 + i * 700, 0), p3(0, 340 + i * 700, 0), 520, 530, 20, false); }
+    return s;
+}
+Soup mf_apple() {
+    Soup s = soup();
+    for (int e = -1; e <= 1; e += 2) { ball(s, ST_POLISHED, 0xD5312B, p3(e * 130, 560, 0), 480, 540, 560); }
+    stick(s, 0x5B3A24, p3(0, 1000, 0), p3(80, 1330, 0), 45, 35);
+    blob(s, 0x4E9E3B, 260, 1230, 0, 230, 50, 110);
+    return s;
+}
+Soup mf_fish() {
+    Soup s = soup();
+    int rgb = 0xF2802B;
+    ball(s, ST_POLISHED, rgb, p3(0, 380, 0), 260, 370, 700);
+    ball(s, ST_DULL, 0xFFFFFF, p3(0, 380, -160), 268, 350, 90);
+    for (int e = -1; e <= 1; e += 2) { stick(s, rgb, p3(0, 380, 560), p3(0, 380 + e * 330, 1000), 110, 60); }
+    stick(s, rgb, p3(0, 640, -50), p3(0, 960, 250), 130, 30);
+    eyes(s, 190, 480, -470, 85);
+    return s;
+}
+
+// ---- animals, and what is not quite one ----
+Soup mf_duck() {
+    Soup s = soup();
+    int rgb = 0xFFD23A;
+    blob(s, rgb, 0, 420, 60, 520, 430, 680);
+    blob(s, rgb, 0, 640, 620, 210, 190, 260);
+    blob(s, rgb, 0, 980, -390, 340, 340, 340);
+    blob(s, 0xF28A1D, 0, 920, -770, 210, 70, 190);
+    for (int e = -1; e <= 1; e += 2) { blob(s, 0xF2BE22, e * 480, 480, 100, 110, 250, 420); }
+    eyes(s, 210, 1080, -610, 75);
+    return s;
+}
+Soup mf_sheep() {
+    Soup s = soup();
+    for (int i = 0; i < 16; i += 1) {
+        int a = i * 256; int r = 250 + (i * 7 % 5) * 20;
+        blob(s, 0xF3EFE4, 330 * m_cos(a) / 16384, 850 + (i % 3 - 1) * 150, 560 * m_sin(a) / 16384, r, r, r);
+    }
+    blob(s, 0xF3EFE4, 0, 930, 0, 430, 430, 620);
+    blob(s, 0x3A3633, 0, 1080, -850, 190, 230, 290);
+    blob(s, 0xF3EFE4, 0, 1290, -740, 210, 130, 190);
+    for (int a = -1; a <= 1; a += 2) {
+        blob(s, 0x3A3633, a * 260, 1130, -730, 130, 55, 80);
+        for (int b = -1; b <= 1; b += 2) { stick(s, 0x3A3633, p3(a * 230, 560, b * 380), p3(a * 230, 0, b * 380), 80, 70); }
+    }
+    eyes(s, 110, 1130, -1080, 55);
+    return s;
+}
+Soup mf_shark() {
+    Soup s = soup();
+    int grey = 0x5F7382;
+    // Most of it is under water: the back, the fin and the tail are what one sees.
+    ball(s, ST_POLISHED, grey, p3(0, -80, 0), 620, 560, 2000);
+    ball(s, ST_POLISHED, 0xE8ECEC, p3(0, -230, -120), 590, 480, 1880);
+    fin(s, grey, p3(0, 330, -350), p3(0, 330, 520), p3(0, 1420, 560), 90);
+    fin(s, grey, p3(0, 0, 1700), p3(0, 0, 2050), p3(0, 1050, 2650), 70);
+    for (int e = -1; e <= 1; e += 2) { stick(s, grey, p3(e * 480, -100, -500), p3(e * 1350, -260, 100), 190, 50); }
+    eyes(s, 400, 200, -1420, 120);
+    for (int i = -3; i <= 3; i += 1) { P3 a = p3(i * 85, -10, -1930 + i * i * 14); tri(s, 0, ST_DULL, 0xFFFFFF, p_add(a, -45, 0, 0), 0, 0, p_add(a, 45, 0, 0), 0, 0, p_add(a, 0, -130, -10), 0, 0); }
+    return s;
+}
+// Three corners, thick at the first two and sharp at the last.
+void fin(Soup s, int rgb, P3 a, P3 b, P3 top, int thick) {
+    for (int e = -1; e <= 1; e += 2) {
+        P3 m = p_add(p_mix(a, b, 1, 2), e * thick, 0, 0);
+        if (e > 0) { tri(s, 0, ST_POLISHED, rgb, a, 0, 0, top, 0, 0, m, 0, 0); tri(s, 0, ST_POLISHED, rgb, m, 0, 0, top, 0, 0, b, 0, 0); }
+        else { tri(s, 0, ST_POLISHED, rgb, top, 0, 0, a, 0, 0, m, 0, 0); tri(s, 0, ST_POLISHED, rgb, top, 0, 0, m, 0, 0, b, 0, 0); }
+    }
+}
+Soup mf_crab() {
+    Soup s = soup();
+    int rgb = 0xE0492F;
+    blob(s, rgb, 0, 430, 0, 620, 290, 430);
+    for (int a = -1; a <= 1; a += 2) {
+        for (int i = 0; i < 3; i += 1) {
+            P3 knee = p3(a * 950, 520, -200 + i * 260);
+            stick(s, rgb, p3(a * 480, 400, -170 + i * 190), knee, 65, 55);
+            stick(s, rgb, knee, p3(a * 1080, 0, -240 + i * 300), 55, 25);
+        }
+        stick(s, rgb, p3(a * 450, 430, -260), p3(a * 720, 520, -650), 80, 80);
+        blob(s, rgb, a * 640, 560, -850, 220, 170, 290);
+        stick(s, rgb, p3(a * 180, 650, -230), p3(a * 200, 880, -280), 35, 35);
+    }
+    eyes(s, 200, 930, -290, 90);
+    return s;
+}
+Soup mf_ghost() {
+    Soup s = soup();
+    int rgb = 0xEAF2FF;
+    blob(s, rgb, 0, 1500, 0, 720, 720, 720);
+    tube(s, ST_DULL, rgb, p3(0, 1500, 0), p3(0, 450, 0), 720, 840, 24, false);
+    for (int i = 0; i < 8; i += 1) { blob(s, rgb, 620 * m_cos(i * 512) / 16384, 430, 620 * m_sin(i * 512) / 16384, 235, 330, 235); }
+    for (int e = -1; e <= 1; e += 2) { blob(s, DARK, e * 250, 1620, -640, 120, 190, 90); blob(s, rgb, e * 850, 1150, -150, 260, 160, 180); }
+    blob(s, DARK, 0, 1230, -700, 130, 170, 70);
+    return s;
+}
+Soup mf_ufo() {
+    Soup s = soup();
+    ball(s, ST_STEEL, 0xAEB8C4, p3(0, 550, 0), 1600, 330, 1600);
+    ball(s, ST_POLISHED, 0x67E08B, p3(0, 760, 0), 720, 620, 720);
+    for (int i = 0; i < 10; i += 1) { int rgb = 0xFF5A4F; if (i % 2 == 0) { rgb = 0xFFE066; } blob(s, rgb, 1430 * m_cos(i * 410) / 16384, 560, 1430 * m_sin(i * 410) / 16384, 130, 130, 130); }
+    return s;
+}
+Soup mf_snowman() {
+    Soup s = soup();
+    int white = 0xF6F9FC;
+    blob(s, white, 0, 560, 0, 740, 680, 740);
+    blob(s, white, 0, 1330, 0, 530, 500, 530);
+    blob(s, white, 0, 1960, 0, 380, 370, 380);
+    tube(s, ST_CLOTH, 0xD13B33, p3(0, 1600, 0), p3(0, 1740, 0), 400, 380, 18, true);
+    stick(s, DARK, p3(0, 2240, 0), p3(0, 2300, 0), 430, 430);
+    stick(s, DARK, p3(0, 2300, 0), p3(0, 2700, 0), 290, 270);
+    stick(s, 0xF28A1D, p3(0, 1960, -350), p3(0, 1930, -760), 75, 8);
+    for (int e = -1; e <= 1; e += 2) { blob(s, DARK, e * 140, 2080, -330, 50, 50, 50); stick(s, 0x5B3A24, p3(e * 460, 1400, 0), p3(e * 1150, 1800, -100), 40, 22); }
+    for (int i = 0; i < 3; i += 1) { blob(s, DARK, 0, 1180 + i * 190, -510 + (i - 1) * (i - 1) * 25, 45, 45, 45); }
+    return s;
+}
+
+// ---- what stands ----
+Soup mf_rock(int place) {
+    Soup s = soup();
+    int rgb = 0x7D7A74;
+    if (place == MK_DESERT) { rgb = 0xA85F38; }
+    if (place == MK_SNOW) { rgb = 0x6C7884; }
+    lump(s, ST_ROCK, rgb, p3(0, 500, 0), 1700, 1350, 1500, 3);
+    lump(s, ST_ROCK, rgb, p3(1000, 200, 500), 900, 700, 850, 8);
+    return s;
+}
+// A colour made a little lighter or darker, each part within its limits: white stays white.
+int mf_toned(int rgb, int by) {
+    int r = gf_within((rgb >> 16) + by, 0, 255);
+    int g = gf_within(((rgb >> 8) & 255) + by, 0, 255);
+    int b = gf_within((rgb & 255) + by, 0, 255);
+    return (r << 16) | (g << 8) | b;
+}
+// A ball that has been knocked about.
+void lump(Soup s, int stuff, int rgb, P3 c, int rx, int ry, int rz, int who) {
+    int n = 9; int m = 6;
+    List<P3> p = new List<P3>();
+    for (int j = 0; j <= m; j += 1) {
+        for (int i = 0; i < n; i += 1) {
+            int k = 860 + dice(who * 97 + i, j) * 280 / 1024;
+            if (j == 0 || j == m) { k = 1000; }
+            int r = m_sin(j * 2048 / m) * k / 1000;
+            p.push(p_add(c, r * m_cos(i * 4096 / n) / 16384 * rx / 16384, m_cos(j * 2048 / m) * k / 1000 * ry / 16384, r * m_sin(i * 4096 / n) / 16384 * rz / 16384));
+        }
+    }
+    for (int j = 0; j < m; j += 1) {
+        for (int i = 0; i < n; i += 1) {
+            int k = (i + 1) % n;
+            quad(s, 0, stuff, mf_toned(rgb, dice(who + i, j + 40) / 64 - 8), p[j * n + i], p[j * n + k], p[j * n + n + k], p[j * n + n + i], 0, 0, 0, 0);
+        }
+    }
+}
+Soup mf_tree() {
+    Soup s = soup();
+    tube(s, ST_DULL, 0x75543A, p3(0, -400, 0), p3(120, 3200, 0), 330, 190, 12, false);
+    tube(s, ST_DULL, 0x75543A, p3(80, 2300, 0), p3(1100, 3900, 300), 130, 80, 10, false);
+    lump(s, ST_DULL, 0x4F8F3A, p3(0, 4900, 0), 1900, 1600, 1900, 11);
+    lump(s, ST_DULL, 0x5C9E42, p3(1200, 4300, 400), 1200, 1000, 1200, 12);
+    lump(s, ST_DULL, 0x458233, p3(-1200, 4200, -300), 1300, 1000, 1300, 13);
+    return s;
+}
+Soup mf_pine(int place) {
+    Soup s = soup();
+    tube(s, ST_DULL, 0x5E4330, p3(0, -400, 0), p3(0, 1700, 0), 300, 240, 12, false);
+    for (int i = 0; i < 4; i += 1) {
+        int y = 1200 + i * 1600; int r = 1900 - i * 420;
+        tube(s, ST_DULL, 0x2F6B47 + i * 0x040804, p3(0, y, 0), p3(0, y + 2300, 0), r, 60, 12, true);
+        if (place == MK_SNOW) { tube(s, ST_DULL, 0xF4F8FC, p3(0, y + 1050, 0), p3(0, y + 2330, 0), r * 57 / 100, 60, 12, true); }
+    }
+    return s;
+}
+Soup mf_palm() {
+    Soup s = soup();
+    P3 a = p3(0, -400, 0);
+    for (int i = 1; i <= 8; i += 1) { P3 b = p3(i * i * 14, i * 700, 0); tube(s, ST_DULL, 0x9A7B52, a, b, 250 - i * 12, 215 - i * 12, 10, false); a = b; }
+    for (int i = 0; i < 9; i += 1) {
+        int c = m_cos(i * 455); int n = m_sin(i * 455);
+        P3 from = a;
+        for (int k = 1; k <= 5; k += 1) {
+            P3 to = p3(a.x + c * k * 520 / 16384, a.y + k * 330 - k * k * 105, a.z + n * k * 520 / 16384);
+            int w = 60 + (5 - k) * 95; int v = 60 + (6 - k) * 95;
+            P3 q = p3(-n, 0, c);
+            for (int e = -1; e <= 1; e += 2) {
+                P3 f = p_add(from, q.x * e * v / 16384, -v / 2, q.z * e * v / 16384); P3 t = p_add(to, q.x * e * w / 16384, -w / 2, q.z * e * w / 16384);
+                quad(s, 0, ST_DULL, 0x4E9A45, from, to, t, f, 0, 0, 0, 0); quad(s, 0, ST_DULL, 0x3F8038, from, f, t, to, 0, 0, 0, 0);
+            }
+            from = to;
+        }
+    }
+    for (int i = 0; i < 3; i += 1) { blob(s, 0x6B4A2C, a.x + 200 * m_cos(i * 1365) / 16384, a.y - 180, 200 * m_sin(i * 1365) / 16384, 170, 190, 170); }
+    return s;
+}
+Soup mf_cactus() {
+    Soup s = soup();
+    int rgb = 0x4C8C4A;
+    stick(s, rgb, p3(0, -300, 0), p3(0, 2900, 0), 390, 340);
+    blob(s, rgb, 0, 2900, 0, 340, 330, 340);
+    for (int e = -1; e <= 1; e += 2) {
+        int y = 1350 + e * 250;
+        stick(s, rgb, p3(e * 300, y, 0), p3(e * 1000, y, 0), 210, 220);
+        blob(s, rgb, e * 1000, y, 0, 225, 225, 225);
+        stick(s, rgb, p3(e * 1000, y, 0), p3(e * 1000, y + 1000, 0), 220, 190);
+        blob(s, rgb, e * 1000, y + 1000, 0, 190, 190, 190);
+    }
+    blob(s, 0xF06AA0, 0, 3220, 0, 170, 110, 170);
+    return s;
+}
+Soup mf_house(int place) {
+    Soup s = soup();
+    int wall = 0xF1E3C8; int roof = 0xB4472F;
+    if (place == MK_DESERT) { wall = 0xD9A671; roof = 0x8E9AA3; }
+    if (place == MK_SNOW) { wall = 0x9B6A43; roof = 0xF3F7FB; }
+    box(s, ST_DULL, wall, p3(0, 1200, 0), 2900, 1700, 2500);
+    for (int e = -1; e <= 1; e += 2) {
+        int z = e * 2900;
+        P3 top = p3(0, 5100, z);
+        P3 a = p3(-3400, 2750, z); P3 b = p3(3400, 2750, z);
+        P3 at_ = p3(0, 5100, -z);
+        if (e > 0) { quad(s, 0, ST_DULL, roof, a, top, at_, p3(-3400, 2750, -z), 0, 0, 0, 0); quad(s, 0, ST_DULL, roof, top, b, p3(3400, 2750, -z), at_, 0, 0, 0, 0); tri(s, 0, ST_DULL, wall, p3(-2900, 2900, 2500), 0, 0, p3(2900, 2900, 2500), 0, 0, p3(0, 4950, 2500), 0, 0); }
+        else { tri(s, 0, ST_DULL, wall, p3(2900, 2900, -2500), 0, 0, p3(-2900, 2900, -2500), 0, 0, p3(0, 4950, -2500), 0, 0); }
+        box(s, ST_GLASS, 0x2B4A5E, p3(e * 1650, 1500, -2510), 520, 520, 40);
+        box(s, ST_GLASS, 0x2B4A5E, p3(e * 2910, 1500, 0), 40, 520, 700);
+    }
+    box(s, ST_BOARDS, 0x7A4A2A, p3(0, 850, -2530), 520, 1050, 50);
+    box(s, ST_DULL, 0x9A5A44, p3(1700, 4300, 900), 380, 1000, 380);
+    return s;
+}
+Soup mf_buoy() {
+    Soup s = soup();
+    tube(s, ST_DULL, 0xD2301F, p3(0, -500, 0), p3(0, 420, 0), 780, 760, 20, true);
+    for (int i = 0; i < 4; i += 1) { stick(s, 0xD2301F, p3(520 * m_cos(i * 1024) / 16384, 400, 520 * m_sin(i * 1024) / 16384), p3(120 * m_cos(i * 1024) / 16384, 2100, 120 * m_sin(i * 1024) / 16384), 55, 45); }
+    stick(s, 0xD2301F, p3(0, 2050, 0), p3(0, 2450, 0), 230, 230);
+    blob(s, 0xFFE27A, 0, 2560, 0, 130, 150, 130);
+    return s;
+}
+Soup mf_lighthouse() {
+    Soup s = soup();
+    lump(s, ST_ROCK, 0x7D7468, p3(0, -300, 0), 4600, 2400, 4600, 4);
+    for (int i = 0; i < 6; i += 1) {
+        int rgb = 0xF3EFE6;
+        if (i % 2 == 1) { rgb = 0xC9382B; }
+        tube(s, ST_DULL, rgb, p3(0, 1500 + i * 2200, 0), p3(0, 3700 + i * 2200, 0), 2000 - i * 130, 1870 - i * 130, 24, false);
+    }
+    tube(s, ST_STEEL, 0x2B3436, p3(0, 14700, 0), p3(0, 15000, 0), 1900, 1900, 24, true);
+    tube(s, ST_GLASS, 0xFFF3C0, p3(0, 15000, 0), p3(0, 16900, 0), 950, 950, 16, false);
+    blob(s, 0xFFE27A, 0, 15900, 0, 520, 620, 520);
+    tube(s, ST_STEEL, 0xC9382B, p3(0, 16900, 0), p3(0, 18300, 0), 1250, 80, 16, true);
+    return s;
+}
+Soup mf_balloon() {
+    Soup s = soup();
+    ball(s, ST_POLISHED, 0xE5397A, p3(0, 1500, 0), 850, 1050, 850);
+    stick(s, 0xC22C64, p3(0, 380, 0), p3(0, 520, 0), 130, 50);
+    P3 a = p3(0, 400, 0);
+    for (int i = 1; i < 7; i += 1) { P3 b = p3(110 * m_sin(i * 900) / 16384, 400 - i * 230, 0); stick(s, 0xF4F1E8, a, b, 18, 18); a = b; }
+    return s;
+}
+Soup mf_cone() {
+    Soup s = soup();
+    int orange = 0xF26B1D;
+    box(s, ST_RUBBER, 0x2A2A2C, p3(0, 50, 0), 470, 50, 470);
+    stick(s, orange, p3(0, 90, 0), p3(0, 420, 0), 340, 245);
+    stick(s, 0xFFFFFF, p3(0, 420, 0), p3(0, 640, 0), 245, 180);
+    stick(s, orange, p3(0, 640, 0), p3(0, 1080, 0), 180, 55);
+    return s;
+}
+Soup mf_iceberg() {
+    Soup s = soup();
+    lump(s, ST_DULL, 0xE6F3FA, p3(0, 500, 0), 5000, 3400, 4200, 21);
+    lump(s, ST_DULL, 0xD6EAF5, p3(1500, 1600, -600), 2300, 3500, 2100, 22);
+    return s;
+}
+Soup mf_barrier() {
+    Soup s = soup();
+    for (int i = 0; i < 6; i += 1) { int rgb = 0xF5F3EE; if (i % 2 == 0) { rgb = 0xD2301F; } box(s, ST_DULL, rgb, p3(-1250 + i * 500, 850, 0), 250, 260, 90); }
+    for (int e = -1; e <= 1; e += 2) { box(s, ST_STEEL, 0x55595E, p3(e * 1100, 420, 0), 70, 420, 70); box(s, ST_STEEL, 0x55595E, p3(e * 1100, 40, 0), 90, 40, 500); }
+    return s;
+}
+
+// ---- hulls and wheels ----
+// A hull through stations from bow to stern: half her breadth at the rail and at the turn of the bilge, and the height of the rail.
+void hull(Soup s, int paint, int trim_, int deck, int long_, int wide, int high, int draft) {
+    int n = 14;
+    int g = group(s); int low = group(s);
+    for (int e = -1; e <= 1; e += 2) {
+        for (int i = 0; i < n; i += 1) {
+            P3 a = side_of(i, n, 0, e, long_, wide, high, draft); P3 b = side_of(i + 1, n, 0, e, long_, wide, high, draft);
+            P3 c = side_of(i, n, 1, e, long_, wide, high, draft); P3 d = side_of(i + 1, n, 1, e, long_, wide, high, draft);
+            P3 k = p3(0, -draft, c.z); P3 l = p3(0, -draft, d.z);
+            both(s, g, paint, a, b, d, c, e);
+            both(s, low, trim_, c, d, l, k, e);
+            P3 ai = p3(a.x * 9 / 10, a.y - 140, a.z); P3 bi = p3(b.x * 9 / 10, b.y - 140, b.z);
+            both(s, 0, 0xF4EFE2, p3(a.x, a.y, a.z), p3(ai.x, a.y, a.z), p3(bi.x, b.y, b.z), p3(b.x, b.y, b.z), -e);
+            both(s, 0, deck, p3(0, ai.y, ai.z), p3(0, bi.y, bi.z), bi, ai, -e);
+            both(s, 0, 0xE8E0CE, p3(ai.x, a.y, a.z), p3(bi.x, b.y, b.z), bi, ai, -e);
+        }
+        P3 a = side_of(n, n, 0, e, long_, wide, high, draft); P3 c = side_of(n, n, 1, e, long_, wide, high, draft);
+        both(s, 0, paint, a, p3(0, a.y, a.z), p3(0, c.y, c.z), c, e);
+        both(s, 0, trim_, c, p3(0, c.y, c.z), p3(0, -draft, c.z), p3(0, -draft, c.z), e);
+    }
+}
+P3 side_of(int i, int n, int row, int e, int long_, int wide, int high, int draft) {
+    int t = i * 1024 / n;
+    int w = wide * m_sin(m_min(t * 2, 1024) * 92 / 100 + 40) / 16384;
+    int up = high + (1024 - m_min(t, 1024)) * (1024 - t) / 1024 * high / 1800;
+    if (row == 1) { return p3(e * w * 78 / 100, -draft / 4, -long_ + 2 * long_ * t / 1024 + (1024 - t) * 260 / 1024); }
+    return p3(e * w, up, -long_ + 2 * long_ * t / 1024);
+}
+// A quad whose outside is on the side that e says.
+void both(Soup s, int g, int rgb, P3 a, P3 b, P3 c, P3 d, int e) {
+    if (e > 0) { quad(s, g, ST_POLISHED, rgb, a, b, c, d, 0, 0, 0, 0); } else { quad(s, g, ST_POLISHED, rgb, d, c, b, a, 0, 0, 0, 0); }
+}
+Soup mf_ship() {
+    Soup s = soup();
+    hull(s, 0x3A2A24, 0x7A2A20, 0x9C7B52, 5200, 1750, 1500, 900);
+    box(s, ST_BOARDS, 0x5B3A2A, p3(0, 2100, 3700), 1350, 800, 1150);
+    for (int i = 0; i < 2; i += 1) {
+        int z = -1900 + i * 3400;
+        stick(s, 0x6E4E33, p3(0, 800, z), p3(0, 8200 - i * 700, z), 150, 90);
+        for (int k = 0; k < 2; k += 1) {
+            int y = 3300 + k * 2400; int w = 1900 - k * 450;
+            stick(s, 0x6E4E33, p3(-w, y + 2000, z), p3(w, y + 2000, z), 70, 70);
+            // A sail that is filled, as a curved sheet seen from both sides.
+            for (int j = 0; j < 6; j += 1) {
+                int b0 = m_sin(j * 2048 / 6) * 700 / 16384; int b1 = m_sin((j + 1) * 2048 / 6) * 700 / 16384;
+                P3 a = p3(-w, y + j * 330, z - b0 - 160); P3 b = p3(w, y + j * 330, z - b0 - 160);
+                P3 c = p3(w, y + (j + 1) * 330, z - b1 - 160); P3 d = p3(-w, y + (j + 1) * 330, z - b1 - 160);
+                quad(s, 0, ST_CLOTH, 0x2A2B30, a, b, c, d, 0, 0, 0, 0); quad(s, 0, ST_CLOTH, 0x2A2B30, d, c, b, a, 0, 0, 0, 0);
+            }
+        }
+    }
+    return s;
+}
+void wheel(Soup s, int x, int y, int z, int r, int w) {
+    tube(s, ST_RUBBER, 0x1D1D20, p3(x - w, y, z), p3(x + w, y, z), r, r, 20, true);
+    tube(s, ST_STEEL, 0xC9CDD2, p3(x - w - 15, y, z), p3(x + w + 15, y, z), r * 55 / 100, r * 55 / 100, 14, true);
+}
+Soup mf_car(int paint) {
+    Soup s = soup();
+    box(s, ST_POLISHED, paint, p3(0, 720, 0), 900, 330, 2100);
+    ball(s, ST_POLISHED, paint, p3(0, 800, -1900), 880, 330, 420);
+    box(s, ST_GLASS, 0x22303A, p3(0, 1300, 250), 760, 300, 1050);
+    box(s, ST_POLISHED, paint, p3(0, 1630, 250), 800, 50, 1000);
+    for (int a = -1; a <= 1; a += 2) {
+        for (int b = -1; b <= 1; b += 2) { wheel(s, a * 860, 400, b * 1300, 400, 130); }
+        blob(s, 0xFFF4C8, a * 600, 800, -2220, 150, 130, 90);
+        blob(s, 0xC61F1F, a * 650, 800, 2100, 140, 90, 50);
+    }
+    return s;
+}
+Soup mf_player(int player) {
+    Soup s = soup();
+    if (player == MK_BOAT) {
+        hull(s, 0xE9572B, 0x1F4E63, 0xC99A5E, 2400, 1050, 720, 420);
+        box(s, ST_POLISHED, 0xF4EFE2, p3(0, 950, -300), 620, 330, 480);
+        box(s, ST_GLASS, 0x22303A, p3(0, 1430, -260), 560, 220, 380);
+        box(s, ST_POLISHED, 0xE9572B, p3(0, 1690, -240), 680, 50, 540);
+        box(s, ST_DULL, DARK, p3(0, 900, 2450), 230, 380, 190);
+        stick(s, 0xF4EFE2, p3(0, 1700, 100), p3(0, 2700, 160), 28, 20);
+        fin(s, 0xFFC928, p3(0, 2300, 150), p3(0, 2690, 170), p3(0, 2500, 800), 12);
+        return s;
+    }
+    if (player == MK_BUGGY) {
+        int paint = 0xE9572B;
+        box(s, ST_POLISHED, paint, p3(0, 800, 0), 720, 230, 1600);
+        ball(s, ST_POLISHED, paint, p3(0, 830, -1450), 700, 260, 620);
+        box(s, ST_DULL, DARK, p3(0, 1080, 250), 560, 120, 560);
+        for (int e = -1; e <= 1; e += 2) {
+            tube(s, ST_STEEL, 0xF2F2EE, p3(e * 640, 1000, -520), p3(e * 520, 1950, -60), 50, 50, 10, true);
+            tube(s, ST_STEEL, 0xF2F2EE, p3(e * 520, 1950, -60), p3(e * 520, 1950, 760), 50, 50, 10, true);
+            tube(s, ST_STEEL, 0xF2F2EE, p3(e * 520, 1950, 760), p3(e * 640, 1000, 1250), 50, 50, 10, true);
+            wheel(s, e * 1000, 480, -1150, 480, 190);
+            wheel(s, e * 1030, 560, 1150, 560, 240);
+            blob(s, 0xFFF4C8, e * 380, 980, -1880, 170, 170, 110);
+        }
+        box(s, ST_POLISHED, 0xFFC928, p3(0, 1980, 350), 580, 40, 480);
+        box(s, ST_STEEL, 0x6A6F75, p3(0, 1150, 1350), 420, 260, 330);
+        return s;
+    }
+    int paint = 0xE9572B;
+    ball(s, ST_POLISHED, paint, p3(0, 1000, 0), 560, 620, 3000);
+    ball(s, ST_GLASS, 0x22303A, p3(0, 1480, -500), 400, 380, 800);
+    box(s, ST_POLISHED, 0xF4EFE2, p3(0, 760, -500), 4300, 70, 640);
+    box(s, ST_POLISHED, 0xF4EFE2, p3(0, 1150, 2650), 1500, 50, 380);
+    fin(s, paint, p3(0, 1200, 2100), p3(0, 1200, 2950), p3(0, 2500, 3000), 60);
+    for (int e = -1; e <= 1; e += 2) { box(s, ST_POLISHED, paint, p3(e * 3900, 762, -500), 420, 78, 646); wheel(s, e * 800, 260, -700, 260, 80); stick(s, 0x6A6F75, p3(e * 300, 700, -700), p3(e * 750, 260, -700), 50, 50); }
+    stick(s, 0x6A6F75, p3(0, 1000, -2900), p3(0, 1000, -3200), 190, 90);
+    // The airscrew as a thin round, as an eye has it when it turns.
+    for (int i = 0; i < 3; i += 1) { stick(s, DARK, p3(0, 1000, -3120), p3(1050 * m_sin(i * 1365) / 16384, 1000 + 1050 * m_cos(i * 1365) / 16384, -3120), 80, 45); }
+    return s;
+}
+Soup mf_shot() { Soup s = soup(); ball(s, ST_POLISHED, 0xFFE066, p3(0, 0, 0), 300, 300, 300); return s; }
+Soup mf_float() { Soup s = soup(); ball(s, ST_POLISHED, 0xF2C230, p3(0, 60, 0), 420, 380, 420); return s; }
+
+// ---- the country ----
+int mf_line(int i, int n, int inner, int outer) {
+    // Close together where one goes, and further apart out to the hills.
+    int k = i - n;
+    int a = m_abs(k);
+    int near = n * 3 / 4;
+    int x = m_min(a, near) * inner / near;
+    if (a > near) { int f = (a - near) * 1024 / (n - near); x += (outer - inner) * f / 1024 * f / 1024; }
+    if (k < 0) { return -x; }
+    return x;
+}
+// A square of ground is all one colour, so it changes little from one to the next: a step between two would be seen as a line.
+int mf_colour(int place, int x, int z, int h) {
+    int t = (m_sin(x / 11 + m_sin(z / 17) / 28) + m_cos(z / 13 + m_sin(x / 23) / 24)) * 7 / 16384;
+    if (place == MK_MEADOW) { return (0x5A + t) * 65536 + (0x84 + t) * 256 + 0x3A + t / 2; }
+    if (place == MK_DESERT) { return (0xB4 + t) * 65536 + (0x6C + t) * 256 + 0x3C + t; }
+    return (0xDC + t / 2) * 65536 + (0xE5 + t / 2) * 256 + 0xEE + t / 3;
+}
+Soup mf_ground(int place) {
+    Soup s = soup();
+    int n = 38;
+    int g = group(s);
+    int side = 2 * n + 1;
+    List<P3> p = new List<P3>();
+    for (int j = 0; j < side; j += 1) { for (int i = 0; i < side; i += 1) { int x = mf_line(i, n, 72000, 420000); int z = mf_line(j, n, 72000, 420000); p.push(p3(x, mm_high(place, x, -z), z)); } }
+    for (int j = 0; j + 1 < side; j += 1) {
+        for (int i = 0; i + 1 < side; i += 1) {
+            P3 a = p[j * side + i];
+            quad(s, g, ST_EARTH, mf_colour(place, a.x, a.z, a.y), a, p[j * side + side + i], p[j * side + side + i + 1], p[j * side + i + 1], 0, 0, 0, 0);
+        }
+    }
+    return s;
+}
+// Tufts, flowers, pebbles: small things that show how fast one goes.
+Soup mf_bits(int place) {
+    Soup s = soup();
+    int many = 700;
+    for (int i = 0; i < many; i += 1) {
+        int x = dice(i, 1) * 137 - 70000 + dice(i, 2) / 8;
+        int z = dice(i, 3) * 137 - 70000 + dice(i, 4) / 8;
+        P3 at_ = p3(x, mm_high(place, x, -z), z);
+        int size = 160 + dice(i, 5) * 200 / 1024;
+        if (place == MK_MEADOW) {
+            for (int k = 0; k < 5; k += 1) {
+                int a = k * 819 + dice(i, 6);
+                P3 b = p_add(at_, 130 * m_cos(a) / 16384, -20, 130 * m_sin(a) / 16384);
+                P3 tip = p_add(at_, size * m_cos(a) / 16384, size * 2, size * m_sin(a) / 16384);
+                P3 c = p_add(b, -60 * m_sin(a) / 16384, 0, 60 * m_cos(a) / 16384);
+                int rgb = 0x6FA544;
+                tri(s, 0, ST_DULL, rgb, b, 0, 0, c, 0, 0, tip, 0, 0); tri(s, 0, ST_DULL, rgb, c, 0, 0, b, 0, 0, tip, 0, 0);
+            }
+            if (i % 4 == 0) { int rgb = 0xFFFFFF; if (i % 8 == 0) { rgb = 0xF7D046; } if (i % 12 == 0) { rgb = 0xD9548F; } box(s, ST_DULL, rgb, p_add(at_, 0, size * 2 + 60, 0), 75, 50, 75); }
+        } else if (i % 5 == 0) {
+            int rgb = 0xB06A40;
+            if (place == MK_SNOW) { rgb = 0xEFF5FA; }
+            lump(s, ST_DULL, rgb, p_add(at_, 0, 20, 0), size * 2, size, size * 2, i);
+        }
+    }
+    return s;
+}
+// Hills a long way off over the water, open towards one side.
+Soup mf_far() {
+    Soup s = soup();
+    int around = 150;
+    int g = group(s);
+    List<P3> p = new List<P3>();
+    for (int r = 0; r < 3; r += 1) {
+        for (int i = 0; i < around; i += 1) {
+            int t = i * 4096 / around;
+            int far = 520000 + r * 90000 + m_sin(t * 5) * 2;
+            int up = (m_sin(t * 3) + m_sin(t * 7 + 900) / 2 + m_cos(t * 13) / 4) * 26000 / 16384 * r / 2;
+            if (r == 0 || up < 0) { up = -4000; }
+            p.push(p3(far / 16 * m_cos(t) / 1024, up, far / 16 * m_sin(t) / 1024));
+        }
+    }
+    for (int r = 0; r < 2; r += 1) {
+        for (int i = 0; i < around; i += 1) { int j = (i + 1) % around; quad(s, g, ST_DULL, 0x4F6B4A + r * 0x060806, p[r * around + i], p[r * around + j], p[r * around + around + j], p[r * around + around + i], 0, 0, 0, 0); }
+    }
+    return s;
+}

@@ -1,0 +1,29 @@
+// Tries the maker by hand: says what each ask came to, plays it with the trial player, and says how that went.   tries            the asks below
+void t_ask(MkWords w, string text) {
+    MkAsk a = mk_ask(w, mk_sheet(), taint(text), true);
+    println("> " + text);
+    List<string> odd = new List<string>();
+    for (int i = 0; i < a.words(); i += 1) { if (a.understood(i) == 0) { odd.push(text.slice(a.begins(i), a.ends(i))); } }
+    println("  " + a.sheet().title(w) + $"  ({a.changes()} changes)  not known: " + join(odd, ", "));
+    println(a.sheet().text(w));
+    for (int seed = 1; seed < 4; seed += 1) {
+        KeelGame<MkMade> g = mk_game(w, a.sheet());
+        g.begin(seed, 1);
+        int ticks = mm_tried(g);
+        MkMade m = g.rules();
+        println($"  try {seed}: ended {m.over} after {ticks / 60} s, got {m.got}, left {m.left}, lives {m.lives}");
+    }
+}
+int main() {
+    MkWords w = mk_words();
+    println($"{w.known()} words");
+    t_ask(w, "A sunset harbour where I row a boat and collect crates while three giant sharks chase me");
+    t_ask(w, "make me a racing game in the desert, dodge cactuses and pick up 20 stars in 2 minutes");
+    t_ask(w, "fly a plane at night over the snow and shoot down 8 ufos");
+    t_ask(w, "I want to be a duck");
+    t_ask(w, "pop balloons");
+    t_ask(w, "survive being chased by ghosts at midnight in a foggy forest for 45 seconds with one life");
+    t_ask(w, "herd the runaway sheep, no time to lose");
+    t_ask(w, "pirates attack my boat! lots of rocks and lots of treasure");
+    return 0;
+}

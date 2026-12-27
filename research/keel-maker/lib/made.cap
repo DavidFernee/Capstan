@@ -1,0 +1,527 @@
+// Keel maker: made. The one set of rules that plays every sheet. A sheet says what there is; how a boat turns, how a shark hunts and when a game is won is all here,
+// the same for every game that anybody makes, on the shared game frame (research/keel-game).
+//
+//     KeelGame<MkMade> game = mk_game(w, sheet);
+//
+// SUPPOSED, not measured: every speed, turn and size below. They are chosen to be easy to play, and are nobody's vehicle.
+export const int MM_GO = 0;
+export const int MM_TURN = 1;
+export const int MM_UP = 2;                // jump, or shoot
+const int MM_VIEW = 3;
+const int MM_LOOK = 4;
+
+export const int MM_TICKS = 60;
+export const int MM_HALF = 56000;          // from the middle to where the player is held back, mm
+const int MM_SHOTS = 6;
+const int MM_SHOT_LIVES = 60;
+export const int MM_SHOT = 60000;          // what a shot is in the world, and who plays
+export const int MM_ME = 60001;
+const int MM_ROOM = 200;
+const int MM_SAFE = 150;                   // ticks after being hurt
+
+export const int MM_PLAYING = 0;
+export const int MM_WON = 1;
+export const int MM_LOST = 2;
+export const int MM_OVER = 3;              // time is up, in a game for points
+
+export struct MkMade {
+    MkSheet sheet;
+    MkWords words;
+    KeelWorld world;
+    KeelCamera eye;
+    KeelSea waves;
+    fn(int, int) -> int ground;
+    int me;
+    int speed;                             // mm a tick, in 1/256
+    int spin;                              // of 1/65,536 of a turn a tick, in 1/256
+    int climbs;                            // mm a tick, in 1/256
+    int time;
+    int got;
+    int left;                              // of what has to be got or cleared
+    int lives;
+    int hurt;                              // ticks until it can be hurt again
+    int over;                              // MM_PLAYING and the rest
+    int wait;                              // ticks until it can shoot again
+    List<int> busy;                        // by place in the world: ticks left of what a thing is doing, or of a shot's flight
+}
+
+// ---- the ground ----
+export int mm_high(int place, int x, int z) {
+    if (place == MK_SEA) { return 0; }
+    int tall = 1500;
+    int long_ = 62000;
+    if (place == MK_DESERT) { tall = 2300; long_ = 48000; }
+    if (place == MK_SNOW) { tall = 2000; long_ = 70000; }
+    int a = keel_sin(gf_round(x * 65536 / long_ + 9000));
+    int b = keel_cos(gf_round(z * 65536 / (long_ * 4 / 5) + x * 65536 / (long_ * 3)));
+    int c = keel_sin(gf_round((x + z) * 65536 / (long_ / 2)));
+    int h = (a * tall + b * tall + c * tall / 3) / KEEL_ONE;
+    // Hills stand all round, beyond where one can go.
+    int out = gf_within(gf_within(gf_size(x), gf_size(z), 1000000) - MM_HALF - 6000, 0, 120000);
+    return h + out / 30 * (out / 30) / 520;
+}
+export int mm_ground(MkMade m, int x, int z) {
+    if (m.sheet.has(MK_PLACE) == MK_SEA) { return m.waves.high(x, z) / 16; }
+    return mm_high(m.sheet.has(MK_PLACE), x, z);
+}
+
+// ---- how it begins ----
+export int mm_scale(int size) {
+    if (size == 0) { return 60; }
+    if (size == 2) { return 190; }
+    return 100;
+}
+export int mm_wide(MkMade m, int line) { return m.words.half_wide(m.sheet.kind(line)) * mm_scale(m.sheet.size(line)) / 100; }
+int mm_tall(MkMade m, int line) { return m.words.tall(m.sheet.kind(line)) * mm_scale(m.sheet.size(line)) / 100; }
+MkMade mm_new(MkWords w, MkSheet s, int seed) {
+    KeelWorld world = keel_world(MM_ROOM, seed);
+    int swell = 60;
+    if (s.has(MK_WEATHER) == 1) { swell = 100; }
+    KeelSea waves = keel_sea(MM_TICKS).wave(9000, 16000, 260 * swell / 60, 0).wave(14500, 9000, 130 * swell / 60, 21000).wave(3000, 5300, 60, 40000);
+    int place = s.has(MK_PLACE);
+    MkMade m = new MkMade{sheet: s, words: w, world: world, eye: keel_camera().behind(11500, 5200).above(62000).through_eyes(900, 1500), waves: waves,
+        ground: |int x, int z| -> int { return mm_high(place, x, z); }, me: world.add(MM_ME, 0, 0, 0, 0), speed: 0, spin: 0, climbs: 0, time: 0, got: 0, left: 0, lives: s.tries(),
+        hurt: MM_SAFE, over: MM_PLAYING, wait: 0, busy: new List<int>(MM_ROOM, 0)};
+    // What takes most room is put down first.
+    for (int round = 0; round < 2; round += 1) {
+        for (int i = 0; i < s.lines(); i += 1) {
+            if ((mm_wide(m, i) > 1600) != (round == 0)) { continue; }
+            for (int k = 0; k < s.many(i); k += 1) { mm_put(m, i, false); }
+        }
+    }
+    int up = mm_ground(m, 0, 0);
+    if (s.has(MK_PLAYER) == MK_PLANE) { up += 6000; }
+    world.jump(m.me, 0, up, 0, 0);
+    m.eye.follow(0, up + 900, 0, 0, MM_TICKS, m.ground);
+    mm_counts(m);
+    return m;
+}
+// Somewhere with room for it. A sheet is small enough that there nearly always is; after so many tries it goes where it falls.
+void mm_put(MkMade m, int line, bool far) {
+    KeelWorld w = m.world;
+    int wide = mm_wide(m, line);
+    int clear = 11000 + wide;
+    if (m.sheet.means(line) == MK_HURTS) { clear += 12000; }
+    int half = MM_HALF - 4000 - wide;
+    int x = 0;
+    int z = 0;
+    for (int i = 0; i < 30; i += 1) {
+        x = w.chance(2 * half) - half;
+        z = w.chance(2 * half) - half;
+        bool free = gf_size(x - w.across(m.me)) + gf_size(z - w.back(m.me)) > clear;
+        for (int k = 0; free && k < w.places(); k += 1) {
+            int other = w.in_place(k);
+            if (other == 0 || w.kind_of(other) >= MM_SHOT) { continue; }
+            int room = wide + mm_wide(m, w.kind_of(other)) + 1200;
+            if (gf_size(x - w.across(other)) < room && gf_size(z - w.back(other)) < room) { free = false; }
+        }
+        if (free) { break; }
+    }
+    int face = w.chance(65536);
+    if (m.sheet.does(line) == MK_CROSSES) { face = w.chance(4) * 16384; }
+    int up = mm_ground(m, x, z) + m.words.off_ground(m.sheet.kind(line));
+    if (m.sheet.has(MK_PLAYER) == MK_PLANE && mm_can_fly(m, line)) { up += 1500 + w.chance(7000); }
+    int thing = w.add(line, x, up, z, face);
+    if (thing != 0) { m.busy[w.place_of(thing)] = w.chance(200); }
+}
+// With a plane to fly, what is worth having or has no weight to it is in the air.
+bool mm_can_fly(MkMade m, int line) {
+    int means = m.sheet.means(line);
+    return means == MK_TO_COLLECT || means == MK_TARGET || (means == MK_HURTS && m.sheet.does(line) != MK_STANDS);
+}
+bool mm_aloft(MkMade m, int line) { return m.sheet.has(MK_PLAYER) == MK_PLANE && mm_can_fly(m, line); }
+void mm_counts(MkMade m) {
+    KeelWorld w = m.world;
+    m.left = 0;
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        if (thing != 0 && mm_wanted(m, w.kind_of(thing))) { m.left += 1; }
+    }
+}
+// What a game is won by.
+export bool mm_wanted(MkMade m, int line) {
+    if (line >= MM_SHOT) { return false; }
+    int means = m.sheet.means(line);
+    if (m.sheet.has(MK_GOAL) == MK_CLEAR) { return means == MK_TARGET || means == MK_HURTS; }
+    return means == MK_TO_COLLECT;
+}
+
+// ---- a tick ----
+impl KeelRules<MkMade> for MkMade {
+    void tick(MkMade self, KeelHands hands) {
+        KeelWorld w = self.world;
+        w.next();
+        if (hands.begun(0, MM_VIEW)) { self.eye.next_view(); }
+        self.eye.look(hands.much(0, MM_LOOK) * 60 / 1000, 0);
+        if (self.over == MM_PLAYING) {
+            self.time += 1;
+            self.waves.at(self.time);
+            if (self.hurt > 0) { self.hurt -= 1; }
+            if (self.wait > 0) { self.wait -= 1; }
+            mm_drives(self, hands);
+            mm_shoots(self, hands);
+            mm_others(self);
+            mm_meets(self);
+            mm_ends(self);
+        }
+        self.eye.follow(w.across(self.me), w.up(self.me) + 900, w.back(self.me), w.faces(self.me), MM_TICKS, self.ground);
+    }
+    void keep(MkMade self, KeelSave save) {
+        save.part("made");
+        int mark = self.sheet.mark();
+        int _same = save.number(mark, mark, mark);
+        self.speed = save.number(self.speed, -300000, 300000);
+        self.spin = save.number(self.spin, -300000, 300000);
+        self.climbs = save.number(self.climbs, -300000, 300000);
+        self.time = save.number(self.time, 0, 600 * MM_TICKS);
+        self.got = save.number(self.got, 0, 100000);
+        self.lives = save.number(self.lives, 0, 9);
+        self.hurt = save.number(self.hurt, 0, MM_SAFE);
+        self.over = save.number(self.over, 0, 3);
+        self.wait = save.number(self.wait, 0, 60);
+        save.numbers(self.busy, 0, 100000);
+        self.world.keep(save);
+        save.must(self.world.has(self.me) && self.world.kind_of(self.me) == MM_ME);
+        for (int i = 0; i < self.world.places(); i += 1) {
+            int thing = self.world.in_place(i);
+            if (thing == 0) { continue; }
+            int kind = self.world.kind_of(thing);
+            save.must(kind < self.sheet.lines() || kind == MM_SHOT || thing == self.me);
+        }
+        if (save.good()) { mm_counts(self); }
+        self.waves.at(self.time);
+        self.eye.keep(save);
+    }
+}
+
+export int mm_top_speed(MkMade m) {                       // mm a tick
+    int v = 165;
+    int player = m.sheet.has(MK_PLAYER);
+    if (player == MK_BUGGY) { v = 215; }
+    if (player == MK_PLANE) { v = 300; }
+    return v * (70 + 35 * m.sheet.has(MK_PACE)) / 105;
+}
+void mm_drives(MkMade m, KeelHands hands) {
+    KeelWorld w = m.world;
+    int player = m.sheet.has(MK_PLAYER);
+    int top = mm_top_speed(m) * 256;
+    int go = hands.much(0, MM_GO);
+    int turn = hands.much(0, MM_TURN);
+    int x = w.across(m.me);
+    int y = w.up(m.me);
+    int z = w.back(m.me);
+    int face = w.faces(m.me);
+    int want = top * go / 1000;
+    if (go < 0) { want = want / 2; }
+    if (player == MK_PLANE) { want = top; }
+    int answers = 34;                                     // how slowly she takes up what is asked, ticks
+    if (player == MK_BOAT) { answers = 60; }
+    m.speed += gf_within((want - m.speed) / answers, -top / 40, top / 40);
+    // She turns by how fast she goes, and a little without, so that nobody is stuck against a rock.
+    int bite = gf_within(m.speed * 1000 / top, -1000, 1000);
+    if (go >= 0 && bite < 420) { bite = 420; }
+    int most = 340;
+    if (player == MK_PLANE) { most = 300; }
+    m.spin += (turn * most / 1000 * bite / 1000 * 256 - m.spin) / 9;
+    face = gf_round(face + m.spin / 256);
+    x += keel_sin(face) * (m.speed / 256) / KEEL_ONE;
+    z += keel_cos(face) * (m.speed / 256) / KEEL_ONE;
+    // The edge: turned back softly by being held there.
+    x = gf_within(x, -MM_HALF, MM_HALF);
+    z = gf_within(z, -MM_HALF, MM_HALF);
+    int ground = mm_ground(m, x, z);
+    if (player == MK_PLANE) {
+        m.climbs += (go * 95 * 256 / 1000 - m.climbs) / 14;
+        y = gf_within(y + m.climbs / 256, ground + 2200, 18000);
+    } else {
+        // On the ground she follows it; off it she falls.
+        if (y <= ground + 30) {
+            m.climbs = 0;
+            y = ground;
+            if (m.sheet.has(MK_SHOOTS) == 0 && hands.begun(0, MM_UP)) { m.climbs = 150 * 256; }
+        } else { m.climbs -= 7 * 256; }
+        y += m.climbs / 256;
+        if (y < ground) { y = ground; m.climbs = 0; }
+    }
+    w.move(m.me, x, y, z, face);
+}
+
+void mm_shoots(MkMade m, KeelHands hands) {
+    if (m.sheet.has(MK_SHOOTS) == 0 || m.wait > 0 || !hands.on(0, MM_UP)) { return; }
+    KeelWorld w = m.world;
+    m.wait = 16;
+    int x = w.across(m.me);
+    int y = w.up(m.me) + 900;
+    int z = w.back(m.me);
+    int face = w.faces(m.me);
+    // The nearest thing that is about ahead is aimed at, which is kinder to small hands.
+    int best = 60000;
+    int at_ = 0;
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        if (thing == 0 || w.kind_of(thing) >= MM_SHOT || !mm_shootable(m, w.kind_of(thing))) { continue; }
+        int dx = w.across(thing) - x;
+        int dz = w.back(thing) - z;
+        int far = gf_root(dx * dx + dz * dz);
+        if (far < best && gf_size(gf_short_way(mm_way(dx, dz) - face)) < 4500) { best = far; at_ = thing; }
+    }
+    int climb = 0;
+    if (at_ != 0) {
+        face = mm_way(w.across(at_) - x, w.back(at_) - z);
+        climb = (w.up(at_) + mm_tall(m, w.kind_of(at_)) / 2 - y) * MM_FLIES / (best + 1);
+    }
+    int shot = w.add(MM_SHOT, x, y, z, face);
+    if (shot != 0) { m.busy[w.place_of(shot)] = MM_SHOT_LIVES + 1000 * gf_within(climb + 40, 0, 80); }
+}
+const int MM_FLIES = 900;                                 // mm a tick
+bool mm_shootable(MkMade m, int line) { return m.sheet.means(line) == MK_TARGET || m.sheet.means(line) == MK_HURTS; }
+
+// Which way that is: 65,536 to a turn, nought along +z. Found by halving, so nothing but sines are needed.
+export int mm_way(int dx, int dz) {
+    if (dx == 0 && dz == 0) { return 0; }
+    int low = 0;
+    if (dx < 0) { low = 32768; dx = -dx; dz = -dz; }
+    int a = 0;
+    int b = 32768;
+    for (int i = 0; i < 12; i += 1) {
+        int c = (a + b) / 2;
+        // On which side of that way it lies.
+        if (dx * keel_cos(c) - dz * keel_sin(c) > 0) { a = c; } else { b = c; }
+    }
+    return gf_round(low + (a + b) / 2);
+}
+
+void mm_others(MkMade m) {
+    KeelWorld w = m.world;
+    int px = w.across(m.me);
+    int pz = w.back(m.me);
+    int py = w.up(m.me);
+    int hard = m.sheet.has(MK_HARD);
+    int after = 0;
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        if (thing == 0 || thing == m.me) { continue; }
+        int line = w.kind_of(thing);
+        int x = w.across(thing);
+        int y = w.up(thing);
+        int z = w.back(thing);
+        int face = w.faces(thing);
+        if (line == MM_SHOT) {
+            int left = m.busy[i] % 1000 - 1;
+            int climb = m.busy[i] / 1000 - 40;
+            m.busy[i] = m.busy[i] - 1;
+            if (left <= 0) { w.remove(thing); continue; }
+            w.move(thing, x + keel_sin(face) * MM_FLIES / KEEL_ONE, y + climb, z + keel_cos(face) * MM_FLIES / KEEL_ONE, face);
+            continue;
+        }
+        int does = m.sheet.does(line);
+        bool aloft = mm_aloft(m, line);
+        int v = 0;
+        if (does == MK_STANDS) {
+            // What is light turns slowly where it is, or rides the water.
+            if (m.sheet.means(line) == MK_TO_COLLECT && m.words.off_ground(m.sheet.kind(line)) > 0) { face += 300; }
+        } else {
+            int turns = 170;
+            m.busy[i] = m.busy[i] - 1;
+            int dx = px - x;
+            int dz = pz - z;
+            int far = gf_size(dx) + gf_size(dz);
+            v = 40;
+            // Only so many are after the player at once, only what is near enough to see them, and each rests now and then: thirty ghosts are then a game and not the end of one.
+            bool hunts = does == MK_CHASES && after < 2 + 2 * hard && far < 26000 + 12000 * hard && (m.time / MM_TICKS + i * 5) % 15 < 8 + 3 * hard;
+            if (hunts) {
+                after += 1;
+                // Never as fast as who it is after. After it has bitten it goes off for a while.
+                v = mm_top_speed(m) * (42 + 14 * hard) / 100;
+                turns = 210 + 70 * hard;
+                int to = mm_way(dx, dz);
+                if (m.hurt > 0) { to += 32768; }
+                face += gf_within(gf_short_way(gf_round(to - face)), -turns, turns);
+                if (aloft) { y += gf_within(py - y, -25, 25); }
+            } else if (does == MK_FLEES) {
+                v = 25;
+                if (far < 22000) {
+                    v = mm_top_speed(m) * (50 + 12 * hard) / 100;
+                    face += gf_within(gf_short_way(gf_round(mm_way(-dx, -dz) - face)), -420, 420);
+                } else if (m.busy[i] % 128 < 32) { face += 160; }
+            } else if (does == MK_WANDERS || does == MK_CHASES) {
+                v = 38 + 8 * hard;
+                if (m.busy[i] % 256 < 90) { face += turns; } else if (m.busy[i] % 256 > 190) { face -= turns; }
+            } else { v = 70 + 25 * hard; }
+            if (m.busy[i] <= 0) { m.busy[i] = 300 + w.chance(700); }
+            int nx = x + keel_sin(face) * v / KEEL_ONE;
+            int nz = z + keel_cos(face) * v / KEEL_ONE;
+            // At the edge it turns round, and what crosses goes back the way it came.
+            if (gf_size(nx) > MM_HALF || gf_size(nz) > MM_HALF) {
+                if (does == MK_CROSSES) { face += 32768; } else { face += gf_within(gf_short_way(gf_round(mm_way(-x, -z) - face)), -900, 900); }
+                nx = gf_within(nx, -MM_HALF, MM_HALF);
+                nz = gf_within(nz, -MM_HALF, MM_HALF);
+            }
+            x = nx;
+            z = nz;
+        }
+        if (!aloft) { y = mm_ground(m, x, z) + m.words.off_ground(m.sheet.kind(line)); }
+        w.move(thing, x, y, z, face);
+    }
+}
+
+void mm_meets(MkMade m) {
+    KeelWorld w = m.world;
+    int px = w.across(m.me);
+    int py = w.up(m.me);
+    int pz = w.back(m.me);
+    int mine = 1500;                                      // half how wide the player is
+    int most = w.places();
+    for (int i = 0; i < most; i += 1) {
+        int thing = w.in_place(i);
+        if (thing == 0 || thing == m.me || w.kind_of(thing) == MM_SHOT) { continue; }
+        int line = w.kind_of(thing);
+        int means = m.sheet.means(line);
+        int wide = mm_wide(m, line);
+        int tall = mm_tall(m, line);
+        int x = w.across(thing);
+        int y = w.up(thing);
+        int z = w.back(thing);
+        if (m.sheet.has(MK_SHOOTS) == 1 && mm_shootable(m, line) && mm_shot(m, x, y + tall / 2, z, wide + 700, tall / 2 + 900)) {
+            mm_goes(m, thing, line);
+            continue;
+        }
+        if (means == MK_SCENERY || means == MK_TARGET) { continue; }
+        int dx = px - x;
+        int dz = pz - z;
+        int room = wide + mine;
+        if (means == MK_TO_COLLECT) { room += 500; }
+        if (gf_size(dx) > room || gf_size(dz) > room || dx * dx + dz * dz > room * room) { continue; }
+        int give = 300;
+        if (means == MK_TO_COLLECT) { give = 1500; }
+        if (py > y + tall + give || py + 1500 + give < y) { continue; }
+        if (means == MK_TO_COLLECT) {
+            mm_goes(m, thing, line);
+        } else if (means == MK_HURTS) {
+            if (m.hurt > 0) { continue; }
+            m.lives -= 1;
+            m.hurt = MM_SAFE;
+            m.speed = -m.speed / 3;
+        } else {
+            // Put outside it, along the line between the two, and slowed.
+            int far = gf_root(dx * dx + dz * dz) + 1;
+            px = gf_within(x + dx * room / far, -MM_HALF, MM_HALF);
+            pz = gf_within(z + dz * room / far, -MM_HALF, MM_HALF);
+            m.speed = m.speed * 9 / 10;
+            w.move(m.me, px, py, pz, w.faces(m.me));
+        }
+    }
+}
+// Whether a shot is there; it is spent if so.
+bool mm_shot(MkMade m, int x, int y, int z, int wide, int tall) {
+    KeelWorld w = m.world;
+    for (int i = 0; i < w.places(); i += 1) {
+        int shot = w.in_place(i);
+        if (shot == 0 || w.kind_of(shot) != MM_SHOT) { continue; }
+        if (gf_size(w.across(shot) - x) < wide && gf_size(w.back(shot) - z) < wide && gf_size(w.up(shot) - y) < tall) {
+            w.remove(shot);
+            return true;
+        }
+    }
+    return false;
+}
+// It has been got, or hit. In a game for points another comes somewhere else.
+void mm_goes(MkMade m, int thing, int line) {
+    bool wanted = mm_wanted(m, line);
+    m.world.remove(thing);
+    if (wanted || m.sheet.has(MK_GOAL) == MK_SCORE) { m.got += 1; }
+    if (m.sheet.has(MK_GOAL) == MK_SCORE || (m.sheet.has(MK_GOAL) == MK_SURVIVE && m.sheet.means(line) == MK_TO_COLLECT)) { mm_put(m, line, true); } else if (wanted) { m.left -= 1; }
+}
+void mm_ends(MkMade m) {
+    int goal = m.sheet.has(MK_GOAL);
+    if (m.lives <= 0) { m.over = MM_LOST; return; }
+    if ((goal == MK_COLLECT || goal == MK_CLEAR) && m.left <= 0) { m.over = MM_WON; return; }
+    if (m.time >= m.sheet.long() * MM_TICKS) {
+        m.over = MM_LOST;
+        if (goal == MK_SURVIVE) { m.over = MM_WON; }
+        if (goal == MK_SCORE) { m.over = MM_OVER; }
+    }
+}
+
+export KeelGame<MkMade> mk_game(MkWords w, MkSheet s) {
+    KeelControls c = keel_controls()
+        .held(MM_GO, "ArrowUp", 1000).held(MM_GO, "ArrowDown", -1000).held(MM_GO, "KeyW", 1000).held(MM_GO, "KeyS", -1000).stick(MM_GO, 1, -1000)
+        .held(MM_TURN, "ArrowLeft", -1000).held(MM_TURN, "ArrowRight", 1000).held(MM_TURN, "KeyA", -1000).held(MM_TURN, "KeyD", 1000).stick(MM_TURN, 0, 1000).eased(MM_TURN, 120)
+        .held(MM_UP, "Space", 1000).button(MM_UP, 0, 1000).tap(MM_VIEW, "KeyC").button(MM_VIEW, 3, 1000).drag(MM_LOOK, 0, 40).stick(MM_LOOK, 2, 1000);
+    bool flies = s.has(MK_PLAYER) == MK_PLANE;
+    string go = "Go";
+    if (flies) { go = "Climb"; }
+    string up = "Jump";
+    if (s.has(MK_SHOOTS) == 1) { up = "Shoot"; }
+    KeelControls all = c.touch("Left", "ArrowLeft").touch(go, "ArrowUp").touch("Right", "ArrowRight");
+    if (flies) { all = all.touch("Dive", "ArrowDown"); }
+    if (!flies || s.has(MK_SHOOTS) == 1) { all = all.touch(up, "Space"); }
+    return keel_game<MkMade>("made", 1, MM_TICKS, |int seed, int players| -> MkMade { return mm_new(w, s, seed); }, all);
+}
+
+// ---- a player to try a game with ----
+// It heads for the nearest thing it wants and turns from what would hurt it. It is not clever: a game that it can win, a person can. It presses the same keys as anybody.
+// Gives how long the game took, in ticks, and leaves the game as it ended.
+export int mm_tried(KeelGame<MkMade> game) {
+    int most = game.rules().sheet.long() * MM_TICKS + 10;
+    for (int i = 0; i < most && game.rules().over == MM_PLAYING; i += 1) {
+        if (i % 4 == 0) { mm_plays(game); }
+        game.step();
+    }
+    return game.rules().time;
+}
+void mm_press(KeelGame<MkMade> game, int key, bool down) {
+    if (down) { game.controls().key_down(key); } else { game.controls().key_up(key); }
+}
+void mm_plays(KeelGame<MkMade> game) {
+    MkMade m = game.rules();
+    KeelWorld w = m.world;
+    int x = w.across(m.me);
+    int y = w.up(m.me);
+    int z = w.back(m.me);
+    int face = w.faces(m.me);
+    int best = 1000000000;
+    int to = face;
+    int high = y;
+    int near = 1000000000;
+    int danger = 0;
+    bool solid = false;
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        if (thing == 0 || w.kind_of(thing) >= MM_SHOT) { continue; }
+        int line = w.kind_of(thing);
+        int dx = w.across(thing) - x;
+        int dz = w.back(thing) - z;
+        int far = gf_root(dx * dx + dz * dz) - mm_wide(m, line);
+        int way = mm_way(dx, dz);
+        int off_ = gf_size(gf_short_way(gf_round(way - face)));
+        if (mm_wanted(m, line) && far + off_ / 3 < best) { best = far + off_ / 3; to = way; high = w.up(thing); }
+        int means = m.sheet.means(line);
+        bool bad = means == MK_HURTS && far < 9000;
+        bool stops = means == MK_BLOCKS && far < 4500 && off_ < 9000;
+        if ((bad || stops) && far < near) { near = far; danger = way; solid = stops; }
+    }
+    if (best == 1000000000 && near == 1000000000) {
+        // Nothing to go to: round and round the middle.
+        to = gf_round(mm_way(-x, -z) + 12000);
+    }
+    bool aims = m.sheet.has(MK_SHOOTS) == 1;
+    if (near < 1000000000 && !(aims && !solid)) {
+        int side = gf_short_way(gf_round(danger - face));
+        int turn = 14000;
+        if (!solid) { turn = 24000; }
+        if (side >= 0) { to = gf_round(danger - turn); } else { to = gf_round(danger + turn); }
+        // Not off the edge.
+        if (gf_size(x) > MM_HALF - 6000 || gf_size(z) > MM_HALF - 6000) { to = mm_way(-x, -z); }
+    }
+    int turn = gf_short_way(gf_round(to - face));
+    bool flies = m.sheet.has(MK_PLAYER) == MK_PLANE;
+    // The keys in the order that mk_game names them: up, down, W, S, left, right, A, D, space.
+    if (flies) {
+        mm_press(game, 0, high > y + 500);
+        mm_press(game, 1, high < y - 500);
+    } else { mm_press(game, 0, gf_size(turn) < 14000 || m.speed < 9000); }
+    mm_press(game, 4, turn < -700);
+    mm_press(game, 5, turn > 700);
+    mm_press(game, 8, aims && gf_size(turn) < 5000 && best < 50000);
+}

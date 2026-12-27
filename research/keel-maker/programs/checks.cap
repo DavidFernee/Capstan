@@ -1,0 +1,151 @@
+// Checks the game maker: that a sheet reads back as it was written, that nothing else is taken for one, that whatever anybody asks for is a game that can be played, and
+// that saves cannot be spoiled. Then it says what some asks came to, for web/same.js to do again in WebAssembly.
+struct Dice { int at_; }
+int c_any(Dice d, int most) {
+    d.at_ = gf_mixed(d.at_, 77);
+    return (d.at_ & 0x3FFFFFFF) % most;
+}
+void c_says(bool good, string what, List<int> bad) {
+    if (good) { println("PASS: " + what); } else { println("FAIL: " + what); bad.push(1); }
+}
+// Written, read and written again, it is the same.
+bool c_reads_back(MkWords w, MkSheet s) {
+    string text = s.text(w);
+    if (let t = mk_sheet_from(w, taint(text))) { return t.text(w) == text && t.mark() == s.mark(); }
+    return false;
+}
+MkSheet c_sheet(Dice d) {
+    MkSheet s = mk_sheet();
+    for (int i = 0; i < 12; i += 1) { bool _c = s.choose(c_any(d, MK_CHOICES + 1), c_any(d, 5)); }
+    s.lasts(c_any(d, 900));
+    s.gives(c_any(d, 12));
+    for (int i = c_any(d, 14); i > 0; i -= 1) { bool _p = s.put(c_any(d, MK_KINDS + 1), c_any(d, 60), c_any(d, 6), c_any(d, 6), c_any(d, 4)); }
+    return s;
+}
+// It begins, and runs for so many ticks with somebody at the keys.
+bool c_plays(MkWords w, MkSheet s, int seed, int ticks) {
+    KeelGame<MkMade> g = mk_game(w, s);
+    g.begin(seed, 1);
+    for (int i = 0; i < ticks; i += 1) {
+        if (i % 37 == 0) { g.controls().key_down(i / 37 % 9); }
+        g.step();
+    }
+    return g.ticks() == ticks;
+}
+// Every letter of a sheet in turn made into something else: it is no sheet, or it is one that says exactly what is written.
+bool c_spoiled(MkWords w, string text, string with, List<int> taken) {
+    for (int i = 0; i < text.len(); i += 1) {
+        string bad = text.slice(0, i) + with + text.slice(i + 1, text.len());
+        if (let s = mk_sheet_from(w, taint(bad))) {
+            if (s.text(w) != bad) { println("  taken for a sheet:\n" + bad); return false; }
+            taken.push(1);
+        }
+    }
+    return true;
+}
+bool c_no_sheet(MkWords w, string text) {
+    if (let _s = mk_sheet_from(w, taint(text))) { return false; }
+    return true;
+}
+MkSheet c_asked(MkWords w, string text) { return mk_ask(w, mk_sheet(), taint(text), true).sheet(); }
+bool c_line(MkSheet s, int kind, int many, int means) {
+    int at_ = s.line_of(kind);
+    return at_ >= 0 && s.many(at_) == many && s.means(at_) == means;
+}
+
+void c_sheets(MkWords w, List<int> bad) {
+    Dice d = new Dice{at_: 11};
+    bool same = true;
+    bool plays = true;
+    for (int i = 0; i < 500; i += 1) {
+        MkSheet s = c_sheet(d);
+        if (!c_reads_back(w, s)) { same = false; }
+        if (i % 5 == 0 && !c_plays(w, s, i, 200)) { plays = false; }
+    }
+    c_says(same, "500 sheets made by chance read back as they were written", bad);
+    c_says(plays, "and 100 of them begin and run", bad);
+    string text = c_asked(w, "A sunset harbour where I row a boat and collect crates while three giant sharks chase me").text(w);
+    List<int> taken = new List<int>();
+    bool held = c_spoiled(w, text, "9", taken) && c_spoiled(w, text, "", taken) && c_spoiled(w, text, " ", taken) && c_spoiled(w, text, "\n", taken) && c_spoiled(w, text, "s", taken)
+        && c_spoiled(w, text, "-", taken) && c_spoiled(w, text, "00", taken);
+    c_says(held, $"of {text.len() * 7} sheets with one letter spoiled, {taken.len()} still say something and are read as written, and the rest are refused", bad);
+    string head = "keel-sheet-1\nplace sea\nlight day\nweather clear\nplayer boat\npace steady\nchallenge fair\ngoal collect\nshoots no\nseconds 60\nlives 3\n";
+    bool none_ = !c_no_sheet(w, head) && c_no_sheet(w, "") && c_no_sheet(w, head + "thing 41 coin stands collect normal\n") && c_no_sheet(w, head + "thing 2 bomb stands collect normal\n")
+        && c_no_sheet(w, head + "thing 2 coin stands collect normal\nthing 2 coin stands collect normal\n") && c_no_sheet(w, head + "open https://example.com\n")
+        && c_no_sheet(w, head + "thing 2 coin stands collect normal <script>\n")
+        && c_no_sheet(w, head + "thing 40 coin stands collect normal\nthing 40 star stands collect normal\nthing 40 gem stands collect normal\nthing 40 crate stands collect normal\nthing 1 duck stands collect normal\n");
+    c_says(none_, "a buggy at sea, 41 of a thing, 161 things, one twice, a thing there is not, an address and a script are not on any sheet", bad);
+}
+void c_asks(MkWords w, List<int> bad) {
+    MkSheet a = c_asked(w, "A sunset harbour where I row a boat and collect crates while three giant sharks chase me");
+    MkSheet b = c_asked(w, "Fly a plane at night over the snow and shoot down 8 UFOs");
+    MkSheet c = c_asked(w, "sail in the rain to collect barrels, lots of rocks and 5 lighthouses");
+    c_says(a.has(MK_PLACE) == MK_SEA && a.has(MK_LIGHT) == 1 && c_line(a, 3, 10, MK_TO_COLLECT) && c_line(a, 8, 3, MK_HURTS) && a.size(a.line_of(8)) == 2, "a harbour with three giant sharks has three giant sharks", bad);
+    c_says(b.has(MK_PLACE) == MK_SNOW && b.has(MK_PLAYER) == MK_PLANE && b.has(MK_LIGHT) == 2 && b.has(MK_GOAL) == MK_CLEAR && c_line(b, 11, 8, MK_TARGET), "eight UFOs over the snow are there to be shot", bad);
+    c_says(c.has(MK_PLAYER) == MK_BOAT && c.has(MK_WEATHER) == 1 && c_line(c, 4, 10, MK_TO_COLLECT) && c_line(c, 13, 20, MK_BLOCKS) && c_line(c, 20, 5, MK_BLOCKS), "to sail is to be in a boat, and rocks are not collected with the barrels", bad);
+    MkSheet more = mk_ask(w, a, taint("add 4 more sharks, make it night, no crates, collect ducks"), false).sheet();
+    c_says(more.has(MK_LIGHT) == 2 && more.many(more.line_of(8)) == 7 && more.line_of(3) < 0 && more.line_of(6) >= 0 && more.has(MK_PLACE) == MK_SEA, "a change changes what it says and leaves the rest", bad);
+    // Any words in any order, and what are not words.
+    Dice d = new Dice{at_: 5};
+    bool good = true;
+    MkSheet last = mk_sheet();
+    for (int i = 0; i < 1500; i += 1) {
+        List<string> said = new List<string>();
+        for (int k = c_any(d, 30); k >= 0; k -= 1) {
+            if (c_any(d, 5) == 0) { said.push($"{c_any(d, 2000)}"); } else { said.push(w.word_at(c_any(d, w.known()))); }
+        }
+        last = mk_ask(w, last, taint(join(said, " ")), c_any(d, 3) == 0).sheet();
+        if (!c_reads_back(w, last)) { good = false; println("  " + join(said, " ")); }
+        if (i % 15 == 0 && !c_plays(w, last, i, 120)) { good = false; }
+    }
+    c_says(good, "1,500 asks made of any words in any order each give a game, and 100 of them were begun and run", bad);
+    string long_ = "sharks";
+    for (int i = 0; i < 9; i += 1) { long_ = long_ + " <b>&\"'`$x\\ 🦈 " + long_; }
+    MkAsk odd = mk_ask(w, mk_sheet(), taint(long_), true);
+    c_says(c_reads_back(w, odd.sheet()) && mk_ask(w, a, taint(""), false).changes() == 0 && mk_ask(w, a, taint("99999999999999999999 zebras"), false).sheet().text(w) == a.text(w),
+        $"an ask {long_.len()} letters long, one of nothing and a number that is too large do no harm", bad);
+}
+string c_text(string? text) {
+    if (let t = text) { return t; }
+    return "";
+}
+void c_saves(MkWords w, List<int> bad) {
+    KeelGame<MkMade> g = mk_game(w, c_asked(w, "Drive a buggy in the desert, dodge the cacti and pick up 6 stars from 2 ghosts"));
+    g.begin(3, 1);
+    g.controls().key_down(0);
+    for (int i = 0; i < 300; i += 1) { g.step(); }
+    string save = c_text(g.saved());
+    c_says(keel_withstands(g, save, false, "9", 3) && keel_withstands(g, save, false, "", 5) && keel_withstands(g, save, false, "-", 5), "a saved game that has been altered is refused, or can be played", bad);
+}
+// For web/same.js: what is asked, the sheet, and how the trial player gets on with it.
+void c_hands_over(MkWords w, string text) {
+    MkSheet s = c_asked(w, text);
+    println("ask " + text);
+    List<string> lines = mk_cut(s.text(w), 10);
+    for (int i = 0; i + 1 < lines.len(); i += 1) { println("is " + lines[i]); }
+    int won = 0;
+    for (int seed = 1; seed < 4; seed += 1) {
+        KeelGame<MkMade> g = mk_game(w, s);
+        g.begin(seed, 1);
+        int ticks = mm_tried(g);
+        if (g.rules().over == 1) { won += 1; }
+        println($"end {seed} {g.rules().over} {ticks / 60} {g.rules().lives}");
+    }
+    println($"  the trial player won {won} of 3");
+}
+int main() {
+    MkWords w = mk_words();
+    List<int> bad = new List<int>();
+    c_sheets(w, bad);
+    c_asks(w, bad);
+    c_saves(w, bad);
+    c_hands_over(w, "A sunset harbour where I row a boat and collect crates while three giant sharks chase me");
+    c_hands_over(w, "Fly a plane at night over the snow and shoot down 8 UFOs");
+    c_hands_over(w, "Drive a buggy in the desert, dodge the cacti and pick up 20 stars in 2 minutes");
+    c_hands_over(w, "Catch the runaway sheep in a foggy meadow");
+    c_hands_over(w, "Survive a midnight forest full of ghosts for 45 seconds");
+    c_hands_over(w, "pop 12 balloons");
+    c_hands_over(w, "sail in the rain to collect barrels, lots of rocks and 5 lighthouses");
+    if (bad.len() > 0) { return 1; }
+    return 0;
+}
