@@ -346,7 +346,7 @@ G1-C14 or G1-C15. What it asks to be kept:
 
 | Point | Disposition | Where |
 |---|---|---|
-| `unmark()` must still be removed; its presence in the candidate compiler is no acceptance of it | Kept as an obligation (G1-C14) | #1470, not merged |
+| `unmark()` must still be removed; its presence in the candidate compiler is no acceptance of it | Kept as an obligation (G1-C14) | #1470, done when it merges |
 | The heap bound is accepted as a formulation. Three things are still to be shown about the native runtime: that `L`, `B` and `s` are exactly the allocator's blocks; the 4,096-byte coalescing rule through collection and allocation; and that alignment, reservation and the allocator's boundaries support the last step | G2 obligations, blocking the G2 gate. I04 §4.5 keeps its sentence that no native program may be described as having a heap guarantee until then | `G2-ACCEPTANCE-MATRIX.md` B6 |
 | The other G2 obligations stay visible and out of G1: snapshot, certificate validator, #871, decoder and vectors, launcher descriptors, budget and map bindings | Kept (§6, "Not conditions of freezing") | `G2-ACCEPTANCE-MATRIX.md` section 4 |
 | The fixed-address emitter stays out of default and release use | Kept (§6; G1-C6) | I06 Annex E.1.2 |
