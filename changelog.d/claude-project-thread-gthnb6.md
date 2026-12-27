@@ -12,7 +12,9 @@
   eight channels.
 - **Halyard rebuilds a picture or music from outside as a clean file** (`lib/halyard/rebuild.cap`): one strict form
   of PNG, JPEG or FLAC, written anew from what the file showed, and opened again and compared before it is given out.
-- **No file can make the PNG, JPEG, GIF or FLAC decoder fail.** For every operation in it that could stop a program, and every
+- **Halyard plays WebM film with VP9 pictures** (`lib/halyard/film.cap`), in pieces as they arrive, with skipping. A caller hands
+  over bytes and asks for the next picture. Sound in film is not decoded yet.
+- **No file can make the PNG, JPEG, GIF, FLAC, VP9 or WebM decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 2,617 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 4,732 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.

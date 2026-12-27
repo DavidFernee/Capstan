@@ -56,11 +56,16 @@ void smooth_wide(ByteBuffer frames, ByteBuffer work, ByteInt at, ByteInt step, i
     int shift = 3;
     if (n == 7) { shift = 4; }
     for (int i = 0; i < 16; i += 1) { video_set(work, i, video_at(frames, at + (i - 8) * step)); }
+    // The sum of the 2 * n + 1 samples around the first one. The samples beyond the last count again and again.
+    ByteInt first = video_at(work, 7 - n);
+    ByteInt last = video_at(work, 8 + n);
+    ByteInt sum = first * n + (1 << (shift - 1));
+    //! keeps 0 <= sum, sum <= 2048 + 255 * j, j <= n + 1
+    for (int j = 0; j <= n; j += 1) { sum += video_at(work, 8 - n + j); }
+    //! keeps -8192 - 255 * (i + n) <= sum, sum <= 8192 + 255 * (i + n)
     for (int i = 0 - n; i < n; i += 1) {
-        ByteInt sum = video_at(work, 8 + i) + (1 << (shift - 1));
-        //! keeps 0 <= sum, sum <= 511 + 255 * (j + n)
-        for (int j = 0 - n; j <= n; j += 1) { sum += video_at(work, 8 + video_between(0 - n - 1, n, i + j)); }
-        video_set(frames, at + i * step, (sum >>> shift) & 255);
+        video_set(frames, at + i * step, ((sum + video_at(work, 8 + i)) >> shift) & 255);
+        if (i < 0) { sum += video_at(work, 9 + n + i) - first; } else { sum += last - video_at(work, 8 + i - n); }
     }
 }
 

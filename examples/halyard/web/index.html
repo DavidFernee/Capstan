@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Halyard media trial</title>
-<meta name="claude:search" content="A try-out page for Halyard, Capstan's media library. Open a PNG, JPEG, GIF or FLAC file, see or hear it, then damage its bytes on purpose and watch the decoder answer with a picture, a sound or a plain refusal. Yellow signal-flag look with a drawing of a schooner. Also known as an image viewer, music player and file fuzzer.">
+<meta name="claude:search" content="A try-out page for Halyard, Capstan's media library. Open a PNG, JPEG, GIF or FLAC file or a WebM film, see or hear it, then damage its bytes on purpose and watch the decoder answer with a picture, a sound or a plain refusal. Yellow signal-flag look with a drawing of a schooner. Also known as an image viewer, music player, WebM and VP9 film player and file fuzzer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap">
 <style>
@@ -20,6 +20,8 @@ p{margin:0;max-width:66ch}
 #no{position:absolute;inset:0;display:grid;place-content:center;gap:6px;padding:24px;text-align:center;background:var(--red)}
 #no b{font-size:clamp(26px,4vw,44px);font-weight:800;font-stretch:112%;line-height:1.1}
 [hidden]{display:none!important}
+#reel{display:grid;gap:4px;font-size:14px;color:#aebbe0;font-variant-numeric:tabular-nums}#reel input{width:100%;height:28px;margin:0;accent-color:var(--yellow);cursor:pointer}#reel input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#came{height:4px;background:#2a3a66}#came i{display:block;height:100%;width:0;background:#fff}
 #stage.over{outline:4px dashed var(--yellow);outline-offset:-12px}
 .side{padding:20px;display:flex;flex-direction:column;gap:14px}
 .side h2{font-size:18px}
@@ -48,22 +50,24 @@ ul{margin:12px 0 0;padding:0;list-style:none}li{padding:12px 0;border-top:1px so
 <div class="side">
 <dl><dt>File</dt><dd id="name">Loading</dd><dt>Holds</dt><dd id="what">&nbsp;</dd><dt>Bytes</dt><dd id="size">&nbsp;</dd><dt>Changed</dt><dd id="chg">&nbsp;</dd><dt>Opened in</dt><dd id="ms">&nbsp;</dd></dl>
 <div class="row"><button id="play" class="go" hidden>Play</button><button id="clean">Make a clean copy</button></div>
+<div id="reel" hidden><label for="bar" id="when">0.0 s</label><input type="range" id="bar" min="0" max="1000" value="0" step="1"><div id="came"><i></i></div><span id="fed"></span></div>
 <h2>Damage it</h2>
 <div class="row"><button id="one">Change a byte</button><button id="many">Change 50</button><button id="cut">Cut it short</button><button id="undo">Undo</button><button id="orig">Start again</button></div>
 <div class="row"><button id="run" class="go">Damage copies for 5 seconds</button></div>
 <div id="tally"><div><b id="t1">0</b>opened</div><div><b id="t2">0</b>refused</div><div><b id="t3">0</b>stopped the decoder</div></div>
 </div></div>
 <div class="row files"><span class="row" id="samples"></span><label class="pick">Open your own<input type="file" id="own"></label></div>
-<p class="note">The four samples were made for this page. A file of your own stays in this browser tab and is sent nowhere. You can also drop one on the picture.</p>
+<p class="note">The five samples were made for this page. A file of your own stays in this browser tab and is sent nowhere. You can also drop one on the picture.</p>
 </div></div>
 <div class="band"><div class="in two">
 <section><h2>What is proved</h2><ul>
-<li>No file can make Halyard read or write outside its memory, overflow a number, or fail any other check Capstan makes as it runs. The same goes for the clean copies it writes. That is 2,617 statements, each proved in Capstan’s own proof kernel.</li>
+<li>No file can make Halyard read or write outside its memory, overflow a number, or fail any other check Capstan makes as it runs. The same goes for the clean copies it writes. That is 4,732 statements, each proved in Capstan’s own proof kernel.</li>
 <li>Every loop in them ends.</li>
 <li>A picture always has exactly the bytes its size calls for, and never more than about 67 million dots.</li>
-<li>To test the proof itself, the decoders were broken on purpose in 123 ways. The proof refused all 123.</li></ul></section>
+<li>To test the proof itself, the decoders were broken on purpose in 154 ways. The proof refused all 154.</li></ul></section>
 <section><h2>What is not</h2><ul>
-<li>That the colours and notes are right. Those were compared with other decoders on 487 made files. PNG, GIF and FLAC matched exactly; JPEG was very close.</li>
+<li>That the colours and notes are right. Those were compared with other decoders on about 600 made files. PNG, GIF, FLAC and VP9 film matched exactly; JPEG was very close.</li>
+<li>Anything about a film’s sound, which Halyard does not decode yet. Films are WebM with VP9 pictures.</li>
 <li>That a file cannot be slow. The number of steps is limited as it runs, but the limit is not proved yet.</li>
 <li>Anything beneath the source: the program that reads it into logic, Capstan’s compiler, the browser and the processor.</li>
 <li>That a clean copy matches. Halyard opens each copy again and compares it before giving it out, and other decoders agreed on all of the 600 or so tried, but it is checked each time, not proved.</li></ul></section>
@@ -100,6 +104,51 @@ const work=()=>{
       return{why:word(x,x.clean_why(),x.clean_why_long())};
     }catch(e){return{stopped:String(e.message||e)}}
   }
+  // A film: its bytes are handed over 16 KB at a time, and only when Halyard asks for more.
+  const PIECE=16384;let reel=null;
+  function thread(b){
+    const x=new WebAssembly.Instance(mod,none).exports;x._initialize&&x._initialize();
+    return{x,b,at:0,room:x.film_begin(PIECE),drop:0};
+  }
+  // Goes on until there is a picture to show (1), the film is over (3) or it is wrong (4), or `till` says stop (5).
+  function step(f,till){
+    const x=f.x;
+    for(;;){
+      if(till&&till())return 5;
+      const a=x.film_next();
+      if(a===0){
+        if(f.at>=f.b.length){x.film_end();continue}
+        const k=Math.min(PIECE,f.b.length-f.at);new Uint8Array(x.memory.buffer,f.room,k).set(f.b.subarray(f.at,f.at+k));f.at+=k;x.film_push(k);
+      }else if(a!==2)return a;
+    }
+  }
+  const filmWhy=x=>word(x,x.film_why(),x.film_why_long());
+  function pull(f){
+    try{
+      const x=f.x,t0=performance.now();let a,t;
+      do{a=step(f);t=x.film_time()/1e6}while(a===1&&t<f.drop);
+      const o={fed:f.at,long:x.film_length()/1e6,ms:performance.now()-t0};
+      if(a===3)return[{...o,over:true},[]];
+      if(a===4)return[{...o,why:filmWhy(x)},[]];
+      const w=x.film_width(),h=x.film_height(),at=x.film_picture(),px=x.memory.buffer.slice(at,at+w*h*4);
+      return[{...o,ms:performance.now()-t0,frame:{t,w,h,px}},[px]];
+    }catch(e){return[{stopped:String(e.message||e)},[]]}
+  }
+  // Goes to a time: to where the film's own index says, if it has one, and otherwise from the beginning.
+  function seek(f,t){
+    try{
+      const x=f.x,go=p=>{if(p<=0||p>=f.b.length||!x.film_restart(p))return false;f.at=p;return true};
+      if(!x.film_indexed()&&go(x.film_index_at()))step(f,()=>x.film_indexed());
+      if(!go(x.film_place_for(t*1e6)))f=thread(f.b);
+      f.drop=t-.0005;
+    }catch(e){f=thread(f.b);f.drop=t-.0005}
+    return f;
+  }
+  function tryFilm(b){
+    const t=performance.now();
+    try{const f=thread(b);for(let i=0;i<12;i++){const a=step(f);if(a===4)return{why:filmWhy(f.x),ms:0};if(a===3)break}return{ms:0}}
+    catch(e){return{stopped:String(e.message||e),ms:performance.now()-t}}
+  }
   function show(b,music){
     const r=open(b,music),o={ms:r.ms,why:r.why,stopped:r.stopped},give=[];
     if(r.music){
@@ -125,10 +174,16 @@ const work=()=>{
         let b=m.b.slice();
         if(Math.random()<.2)b=b.slice(0,Math.random()*b.length|0);
         for(let k=1+(Math.random()*Math.random()*40|0);k--&&b.length;)b[Math.random()*(Math.random()<.4?Math.min(b.length,700):b.length)|0]=Math.random()*256;
-        const r=open(b,m.music);if(r.stopped)stop++;else if(r.why!==undefined)no++;else ok++;
+        const r=m.music==='film'?tryFilm(b):open(b,m.music);if(r.stopped)stop++;else if(r.why!==undefined)no++;else ok++;
         if(performance.now()-last>120){last=performance.now();postMessage({tally:[ok,no,stop]})}
       }while(performance.now()<end);
       postMessage({tally:[ok,no,stop],done:true});return;
+    }
+    if(m.film||m.seek!==undefined||m.pull){
+      if(m.film)reel=thread(m.film);
+      if(m.seek!==undefined&&reel)reel=seek(reel,m.seek);
+      if(!reel)return;
+      const[o,g]=pull(reel);o.id=m.id;o.film=true;o.first=!m.pull;postMessage(o,g);return;
     }
     if(m.clean){const o=clean(m.b,m.music);o.id=m.id;o.cleaned=true;postMessage(o);return}
     const[o,g]=show(m.b,m.music===undefined?isFlac(m.b):m.music);o.id=m.id;postMessage(o,g);
@@ -137,7 +192,7 @@ const work=()=>{
 let w,id=0,wait=0,source,first,now,name='',music=false,back=[],sound=null,node=null,ctx=null,busy=false,waves=null;
 const wasm=raw(HALYARD.wasm);
 function start(){w=new Worker(URL.createObjectURL(new Blob(['('+work+')()'],{type:'text/javascript'})));w.onmessage=got;w.onerror=e=>refuse('The page could not run Halyard',e.message||'');w.postMessage({wasm})}
-const reasons={too_much_work:'Refused: it asks for more work than is allowed',too_large:'Refused: it is larger than is allowed',too_short:'Refused: the file ends too soon',not_png:'Refused: not a file Halyard opens',unknown_kind:'Refused: not a file Halyard opens',not_flac:'Refused: not a FLAC file',bad_checksum:'Refused: its checksum is wrong',bad_check:'Refused: its checksum is wrong'};
+const reasons={too_much_work:'Refused: it asks for more work than is allowed',too_large:'Refused: it is larger than is allowed',too_short:'Refused: the file ends too soon',not_png:'Refused: not a file Halyard opens',unknown_kind:'Refused: not a file Halyard opens',not_flac:'Refused: not a FLAC file',not_webm:'Refused: not a WebM film',truncated:'The film breaks off here',laced:'Refused: a kind Halyard does not open',no_track:'Refused: no pictures it can show',encrypted:'Refused: the film is encrypted',bad_checksum:'Refused: its checksum is wrong',bad_check:'Refused: its checksum is wrong'};
 function refuse(a,b){$('why').textContent=a;$('whyx').textContent=b;$('no').hidden=false}
 function quiet(){if(node){node.onended=null;node.stop();node=null}$('play').textContent='Play'}
 function open(){
@@ -147,12 +202,52 @@ function open(){
   $('undo').disabled=$('orig').disabled=!back.length;$('one').disabled=$('many').disabled=$('cut').disabled=!now.length;
   $('ms').textContent='opening';clearTimeout(wait);
   wait=setTimeout(()=>{w.terminate();start();$('ms').textContent='';refuse('Given up after 30 seconds','The file asks for more work than this page waits for.')},30000);
-  w.postMessage({b:now,music,id:++id});
+  $('clean').hidden=film();$('reel').hidden=!film();
+  if(film()){reset();w.postMessage({film:now,id:++id})}else w.postMessage({b:now,music,id:++id});
 }
+// ---- the film: a few pictures are kept ready, and each is shown when its time comes ----
+const film=()=>music==='film';
+let queue=[],asked=0,over=false,rolling=false,clock=0,shown=0,long=0,broke=null;
+function reset(){queue=[];asked=0;over=false;rolling=false;shown=0;broke=null;$('play').textContent='Play';$('play').hidden=true}
+function more(){while(!over&&!broke&&queue.length+asked<6){asked++;w.postMessage({pull:true,id})}}
+function mark(t){shown=t;$('when').textContent=`${t.toFixed(1)} of ${long.toFixed(1)} s`;if(document.activeElement!==$('bar')||rolling)$('bar').value=long?Math.round(t/long*1000):0}
+function paint(p){const c=$('view');if(c.width!==p.w||c.height!==p.h){c.width=p.w;c.height=p.h}c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.px),p.w,p.h),0,0);mark(p.t)}
+function told(o){
+  if(o.long)long=o.long;
+  if(o.fed!==undefined){$('came').firstChild.style.width=100*o.fed/now.length+'%';$('fed').textContent=`${num(Math.round(o.fed/1000))} of ${num(Math.round(now.length/1000))} KB handed over`}
+  if(o.first){
+    clearTimeout(wait);
+    if(o.frame){$('no').hidden=true;$('ms').textContent=o.ms.toFixed(1)+' ms';$('what').textContent=`a film, ${num(o.frame.w)} by ${num(o.frame.h)}${long?', '+long.toFixed(1)+' s':''}. Its sound is not played yet`;$('play').hidden=false;paint(o.frame);more();return}
+  }else asked=Math.max(0,asked-1);
+  if(o.frame)queue.push(o.frame);else if(o.over)over=true;else broke=o;
+  if(!rolling&&o.first)end();
+}
+function end(){
+  rolling=false;$('play').textContent='Play';
+  if(!broke)return;
+  if(broke.stopped)refuse('The decoder stopped','This is a fault in Halyard. '+broke.stopped);
+  else refuse(reasons[broke.why]||(broke.why.startsWith('unsupported')?'Refused: a kind Halyard does not open':'Refused: the file is damaged here'),'Halyard’s own reason: '+broke.why.replaceAll('_',' ')+'.');
+}
+function roll(){
+  if(rolling){rolling=false;$('play').textContent='Play';return}
+  if(broke&&!queue.length){end();return}
+  if(over&&!queue.length){w.postMessage({seek:0,id:++id});reset();$('play').hidden=false}
+  rolling=true;$('play').textContent='Pause';clock=performance.now()-shown*1000;const mine=id;
+  (function tick(){
+    if(!rolling||mine!==id)return;
+    const t=(performance.now()-clock)/1000;let p=null;
+    while(queue.length&&queue[0].t<=t)p=queue.shift();
+    if(p)paint(p);
+    if(!queue.length){if(over||broke){end();return}clock=performance.now()-shown*1000}
+    more();requestAnimationFrame(tick);
+  })();
+}
+$('bar').oninput=()=>{const t=$('bar').value/1000*long,was=rolling;$('no').hidden=true;reset();$('play').hidden=false;mark(t);w.postMessage({seek:t,id:++id});if(was)roll()};
 function got(e){
   const o=e.data;
   if(o.tally){o.tally.forEach((n,i)=>$('t'+(i+1)).textContent=num(n));if(o.done){busy=false;$('run').disabled=false}return}
   if(o.id!==id)return;
+  if(o.film){told(o);return}
   if(o.cleaned&&o.made){
     const was=now.length;keep();first=now=o.made;$('name').textContent=name+', clean copy';open();
     $('chg').textContent=`written anew, from ${num(was)} bytes`;return;
@@ -171,6 +266,7 @@ function draw(at){
   waves.forEach((a,i)=>{const h=Math.max(4,a*620);g.fillStyle=i/N<at?'#fbd02c':'#fff';g.fillRect(40+i*5.6,400-h/2,3.6,h)});
 }
 function play(){
+  if(film()){roll();return}
   if(node){quiet();draw(0);return}
   try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();
     const m=sound,b=ctx.createBuffer(m.ch.length,m.n,m.rate);m.ch.forEach((f,i)=>b.copyToChannel(f,i));
@@ -187,13 +283,13 @@ $('cut').onclick=()=>change(b=>b.slice(0,b.length*(.3+Math.random()*.6)|0));
 $('undo').onclick=()=>{[now,first,$('name').textContent]=back.pop();open()};$('orig').onclick=()=>{first=now=source;back=[];$('name').textContent=name;open()};
 $('play').onclick=play;$('clean').onclick=()=>{clearTimeout(wait);quiet();$('ms').textContent='writing';w.postMessage({clean:true,b:now,music,id:++id});wait=setTimeout(()=>{w.terminate();start();refuse('Given up after 60 seconds','The copy took longer than this page waits for.')},60000)};
 $('run').onclick=()=>{if(busy)return;busy=true;$('run').disabled=true;w.postMessage({run:5000,b:first,music})};
-async function own(f){if(!f)return;if(f.size>200e6){refuse('Too large for this page','It opens files up to 200 MB.');return}const b=new Uint8Array(await f.arrayBuffer());load(b,f.name,b[0]===0x66&&b[1]===0x4c||b[0]===0x49&&b[1]===0x44&&b[2]===0x33)}
+async function own(f){if(!f)return;if(f.size>200e6){refuse('Too large for this page','It opens files up to 200 MB.');return}const b=new Uint8Array(await f.arrayBuffer());load(b,f.name,b[0]===0x1a&&b[1]===0x45?'film':b[0]===0x66&&b[1]===0x4c||b[0]===0x49&&b[1]===0x44&&b[2]===0x33)}
 $('own').onchange=e=>{own(e.target.files[0]);e.target.value=''};
 const st=$('stage');addEventListener('dragover',e=>{e.preventDefault();st.classList.add('over')});addEventListener('dragleave',()=>st.classList.remove('over'));
 addEventListener('drop',e=>{e.preventDefault();st.classList.remove('over');own(e.dataTransfer.files[0])});
-const list=[['Schooner, PNG','png'],['Schooner, JPEG','jpg'],['Schooner, GIF','gif'],['Short tune, FLAC','flac']];
+const list=[['Schooner, PNG','png'],['Schooner, JPEG','jpg'],['Schooner, GIF','gif'],['Short tune, FLAC','flac'],['Sailing by, WebM film','webm']];
 $('samples').innerHTML=list.map(([n,k])=>`<button data-n="${n}" data-k="${k}">${n}</button>`).join('');
-$('samples').onclick=e=>{const b=e.target.closest('button');if(b)load(raw(HALYARD[b.dataset.k]),b.dataset.n,b.dataset.k==='flac')};
+$('samples').onclick=e=>{const b=e.target.closest('button');if(b)load(raw(HALYARD[b.dataset.k]),b.dataset.n,b.dataset.k==='webm'?'film':b.dataset.k==='flac')};
 start();load(raw(HALYARD.png),list[0][0],false);
 }
 </script></body></html>

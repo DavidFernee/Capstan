@@ -269,14 +269,43 @@ void guess_copy(ByteBuffer from, ByteInt at, ByteInt along, ByteBuffer to, ByteI
     }
 }
 
-// Copies a block through one filter, across (step 1) or down (step along).
-//! needs -1099511627776 <= at, at <= 1099511627776, -1099511627776 <= place, place <= 1099511627776, 0 <= along, along <= 65536
-//! needs 0 <= stride, stride <= 65536, 0 <= step, step <= 65536
-void guess_filter(ByteBuffer from, ByteInt at, ByteInt along, ByteInt step, Vp9Taps t, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool both) {
-    for (int i = 0; i < 72 && i < high; i += 1) {
-        ByteInt a = at + i * along;
-        ByteInt p = place + i * stride;
-        for (int j = 0; j < 64 && j < wide; j += 1) { guess_put(to, p + j, guess_sum(from, a + j, step, t), both); }
+// Copies lines of samples through one filter, which runs along each line. In both buffers a line's samples are
+// a step apart, and `next` leads from one line to the line after it. Eight samples are held at a time, so that
+// each is read once.
+//! needs -1099511627776 <= at, at <= 1099511627776, -1099511627776 <= place, place <= 1099511627776, 0 <= next, next <= 65536
+//! needs 0 <= step, step <= 65536, 0 <= to_next, to_next <= 65536, 0 <= to_step, to_step <= 65536
+void guess_filter(ByteBuffer from, ByteInt at, ByteInt next, ByteInt step, Vp9Taps t, ByteBuffer to, ByteInt place, ByteInt to_next, ByteInt to_step, ByteInt lines, ByteInt count, Tainted bool both) {
+    ByteInt ta = t.a;
+    ByteInt tb = t.b;
+    ByteInt tc = t.c;
+    ByteInt td = t.d;
+    ByteInt te = t.e;
+    ByteInt tf = t.f;
+    ByteInt tg = t.g;
+    ByteInt th = t.h;
+    for (int i = 0; i < 72 && i < lines; i += 1) {
+        ByteInt line = at + i * next;
+        ByteInt p = place + i * to_next;
+        ByteInt a = video_at(from, line - 3 * step);
+        ByteInt b = video_at(from, line - 2 * step);
+        ByteInt c = video_at(from, line - step);
+        ByteInt d = video_at(from, line);
+        ByteInt e = video_at(from, line + step);
+        ByteInt f = video_at(from, line + 2 * step);
+        ByteInt g = video_at(from, line + 3 * step);
+        line += 4 * step;
+        //! keeps 0 <= a, a <= 255, 0 <= b, b <= 255, 0 <= c, c <= 255, 0 <= d, d <= 255, 0 <= e, e <= 255, 0 <= f, f <= 255, 0 <= g, g <= 255
+        for (int j = 0; j < 72 && j < count; j += 1) {
+            ByteInt h = video_at(from, line + j * step);
+            guess_put(to, p + j * to_step, (a * ta + b * tb + c * tc + d * td + e * te + f * tf + g * tg + h * th + 64) >> 7, both);
+            a = b;
+            b = c;
+            c = d;
+            d = e;
+            e = f;
+            f = g;
+            g = h;
+        }
     }
 }
 
@@ -347,12 +376,12 @@ void guess_through(Vp9Bench w, ByteBuffer tables, ByteBuffer from, ByteInt at, B
     Vp9Taps t = w.taps;
     if (across == 0) {
         guess_taps(t, tables, filter, down);
-        guess_filter(from, at, along, along, t, to, place, stride, wide, high, both);
+        guess_filter(from, at, 1, along, t, to, place, 1, stride, wide, high, both);
         return;
     }
     guess_taps(t, tables, filter, across);
-    if (down == 0) { guess_filter(from, at, along, 1, t, to, place, stride, wide, high, both); return; }
-    guess_filter(from, at - 3 * along, along, 1, t, w.mid, 0, 64, wide, high + 7, false);
+    if (down == 0) { guess_filter(from, at, along, 1, t, to, place, stride, 1, high, wide, both); return; }
+    guess_filter(from, at - 3 * along, along, 1, t, w.mid, 0, 64, 1, high + 7, wide, false);
     guess_taps(t, tables, filter, down);
-    guess_filter(w.mid, 192, 64, 64, t, to, place, stride, wide, high, both);
+    guess_filter(w.mid, 192, 1, 64, t, to, place, 1, stride, wide, high, both);
 }
