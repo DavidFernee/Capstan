@@ -1,19 +1,4 @@
 // Checks on the front door for athletes, research/keel/doors/athletes.cap: people told where to go as they go, breath, tiredness, squads, two people close together, and a sport's own drill.
-P3 hips_(KeelMotion m, int ms) { return p3(m.across(ms) * PER_MM, m.height(ms) * PER_MM, m.ahead(ms) * PER_MM); }
-// Every pose of it as somebody watching would see it, and how many things no body can do.
-int wrong_with_(string who, KeelAthlete a, KeelMotion m) {
-    Watch w = watching();
-    int k = w.player(who, a.body(), 9500);
-    for (int ms = 0; ms < m.lasts(); ms += 10) {
-        Rig r = boned(a.body(), m.pose(ms));
-        P3 h = hips_(m, ms);
-        r.shift(h.x - r.pelvis.o.x, h.y - r.pelvis.o.y, h.z - r.pelvis.o.z);
-        w.sees(k, ms, r);
-        w.together(ms);
-    }
-    if (w.faults.len() > 0) { println(w.says(6)); }
-    return w.faults.len();
-}
 int main() {
     Marks t = new Marks{good: 0, bad: 0};
     KeelAthlete ava = keel_trained(KeelRole.Midfielder, Grown.Woman, 31);
@@ -143,15 +128,15 @@ int left_between_(KeelAthlete a, KeelMotion mine, KeelMotion hers, int ms) {
 // Up off the ground, and then bent over for breath after running as hard as they can.
 void gets_going_again_(Marks t) {
     KeelAthlete zoe = keel_athlete(31).woman().tall(1700).weighs(62).aged(24).trains(KeelTraining.Sprinting, 60);
-    KeelMotion slow = keel_gets_up(zoe, KeelEffort.Easy);
-    KeelMotion quick = keel_gets_up(zoe, KeelEffort.FlatOut);
+    KeelMotion slow = zoe.gets_up(KeelLying.OnTheBack, KeelEffort.Easy);
+    KeelMotion quick = zoe.gets_up(KeelLying.OnTheBack, KeelEffort.FlatOut);
     t.that(quick.lasts() < 2300 && slow.lasts() > 3500, $"up off her back in {slow.lasts()} ms, or {quick.lasts()} in a hurry");
     t.that(quick.height(0) < 200 && quick.height(quick.lasts()) > 800, $"her hips go from {quick.height(0)} to {quick.height(quick.lasts())} mm");
-    KeelMotion over = keel_gets_up_from(zoe, KeelSide.Right, KeelEffort.Hard);
+    KeelMotion over = zoe.gets_up(KeelLying.OnTheRightSide, KeelEffort.Hard);
     t.that(over.height(0) < 260 && over.height(over.lasts()) > 800, $"and off her side from {over.height(0)} to {over.height(over.lasts())}");
-    KeelMotion rested = keel_gets_breath_back(zoe, 4000);
+    KeelMotion rested = zoe.gets_breath_back(4000);
     zoe.runs_for(60000, KeelEffort.FlatOut);
-    KeelMotion spent = keel_gets_breath_back(zoe, 4000);
+    KeelMotion spent = zoe.gets_breath_back(4000);
     int calm = 0;
     int hard = 0;
     int slid = 0;

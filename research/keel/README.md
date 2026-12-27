@@ -65,6 +65,14 @@ KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
 
 An effort is a share of her own best, so there is nowhere to ask for more than she has.
 
+Some things she does without being told, so every sport has them. If a move leaves her on the ground she gets up again, whichever way she lies; and if she stops, puffing hard, she bends over with her hands on her knees until she has breath enough. A sport only speaks up when it wants something else:
+
+```java
+KeelMotion dive = ava.performs(our_dive);                                       // and up again
+KeelMotion try_ = ava.performs_and(our_dive, KeelWhenDown.StaysDown);           // our own celebration comes next
+run.when_spent(KeelWhenSpent.StandsTall);                                       // run = ava.sets_off()
+```
+
 **Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do.
 
 ```java
