@@ -24,8 +24,9 @@ export Pixmap photograph(Eye y,Lens q,List<int> light_,int exposure,int from){
 int printed_(List<int> curve,Eye y,int v,int grain){return m_clamp((curve[m_clamp(y.root.of(m_max(v,0)*512),0,4095)]+grain+8)/16,0,255);}
 // The grain taken out (render/clean), with every fleck of the surfaces' own colour left in. What falls on a surface changes slowly over it even where its colour does not, so
 // the light is divided by the colour first, smoothed, and multiplied by it again. guide is render/path's, and is left as it was.
+// First the lone bright specks go, which a few samples leave in dark glass and paint: averaging would only spread them into spots.
 const int BLACKEST_=260;                          // what a surface gives back whatever its colour: its shine
-export List<int> clean_print(List<int> light,List<int> guide,int w){int n=light.len()/3;List<int> l=new List<int>();List<int> g=new List<int>();for(int i=0;i<guide.len();i+=1){g.push(guide[i]);}
+export List<int> clean_print(List<int> light_,List<int> guide,int w){List<int> light=calmed(light_,w);int n=light.len()/3;List<int> l=new List<int>();List<int> g=new List<int>();for(int i=0;i<guide.len();i+=1){g.push(guide[i]);}
     for(int i=0;i<n;i+=1){int o=i*GUIDE;if(guide[o+6]<1500){for(int c=0;c<3;c+=1){l.push(light[i*3+c]);}continue;}int all_=0;for(int c=0;c<3;c+=1){int a=guide[o+3+c]+BLACKEST_;l.push(light[i*3+c]*2048/a);if(c==0){all_+=a*213;}else if(c==1){all_+=a*715;}else{all_+=a*72;}g[o+3+c]=guide[o+3+c]/4;}int k=2048*1000/m_max(all_/1000,1);g[o+8]=guide[o+8]*k/1000*k/1000;}
     List<int> out_=clean(l,g,w);for(int i=0;i<n;i+=1){int o=i*GUIDE;if(guide[o+6]<1500){continue;}for(int c=0;c<3;c+=1){out_[i*3+c]=out_[i*3+c]*(guide[o+3+c]+BLACKEST_)/2048;}}
     return out_;}
