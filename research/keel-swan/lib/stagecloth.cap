@@ -5,6 +5,20 @@
 export const int OF_VELVET=40;export const int OF_SCENE=41;export const int OF_SATIN=44;export const int OF_TIGHT=45;export const int OF_BODICE=46;export const int OF_REED=47;export const int OF_HOUSE=48;export const int OF_GLOWING=49;
 export const int STAGE_EDGE=1500*PER_MM;             // how far the boards run out before the curtain line
 void shade_to(Look_ k,int r,int g,int b){k.r=r;k.g=g;k.b=b;}
+// Her bodice: duchess satin the colour of milk, its threads up and down, in ten panels. Over each seam a bone lies in a narrow channel, sewn down along both sides; between the bones, most of
+// all at the waist where she bends, the satin lies in small folds from side to side. g0: round her, 4096 to a panel (about 60 to a mm); g1: up her, 1/32 mm, 90000 at the waist.
+// dent_x and dent_y are how steeply it rises round her and up her, 1/16384: the camera knows which way those are.
+const int CHANNEL=230;
+void bodice_look(Look_ k,int g0,int g1,int foot,bool near){
+    int off=(g0+2048)%4096-2048;int beside=m_abs(off);shade_to(k,2780,2700,2540);int v=(soft(g0,g1/5+300000,150)-512)*36/512+(soft(g0/2,g1/3+700000,900)-512)*30/512;times_(k,1000+v,1000+v,1000+v);
+    k.rough=470;k.shine=5000;k.sheen=600;k.thread=420;k.bump=50;
+    if(beside<16){times_(k,760,755,750);}else if(beside>CHANNEL&&beside<CHANNEL+50){times_(k,800,790,775);}
+    if(!near){return;}
+    int fine_=m_clamp(1400-foot*6,0,1024);if(beside<CHANNEL+60){int a=beside*6000/CHANNEL;if(beside>CHANNEL){a=(CHANNEL+60-beside)*6000/60;}if(off>0){a=-a;}k.dent_x=a*fine_/1024;}
+    if(foot<24&&m_abs(beside-CHANNEL+48)<13&&(g1+900000)%80<30){times_(k,820,815,805);}
+    int open_=m_clamp((beside-CHANNEL)*2,0,1024);int low=m_abs(g1-90000-1500);int bent=m_clamp(1700-low*1024/2600,240,1024)*open_/1024*fine_/1024;
+    if(bent>20){int x=g0/12+off/6;int y=g1+off/7;int a=(soft(x,y-90,430)-soft(x,y+90,430))*9+(soft(x+9000,y-50,210)-soft(x+9000,y+50,210))*4;k.dent_y=m_clamp(a*5/4,-5000,5000)*bent/1024;k.dent_x+=m_clamp((soft(x-90,y,430)-soft(x+90,y,430))*5,-3000,3000)*bent/1024;}
+}
 export void cloth_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
     if(m==OF_VELVET){p.rgb(k,s.which);int v=(soft(g0,g1,2400)-512)*260/512;times_(k,1000+v,1000+v,1000+v);k.rough=960;k.shine=120;k.sheen=5200;return;}
@@ -14,7 +28,7 @@ export void cloth_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int
     if(m==OF_SATIN){p.rgb(k,s.which);int v=(soft(g0,g2/6,90)-512)*70/512;times_(k,1000+v,1000+v,1000+v);k.rough=360;k.shine=760;k.sheen=900;return;}
     if(m==OF_SHOE){pointe_look(p,k,s,g0,g1,g2,foot,near);return;}
     if(m==OF_TIGHT){p.rgb(k,s.which);k.rough=640;k.shine=420;k.sheen=1500;if(near&&foot<30){int u=(g0+g1*2+900000)%26;int w=(g1+900000)%30;if(u<9||w<8){times_(k,930,930,935);}}return;}
-    if(m==OF_BODICE){shade_to(k,3330,3270,3130);int seam=m_abs((g0+2048)%4096-2048);if(seam<34){times_(k,700,700,710);}else if(seam<230){int e=1040-(230-seam)/6;times_(k,e,e,e);}int v=(soft(g0,g1/5+300000,150)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=420;k.shine=640;k.sheen=1100;k.bump=160;return;}
+    if(m==OF_BODICE){bodice_look(k,g0,g1,foot,near);return;}
     // A theatre's plaster, wood, gilt and plush, as its own tables say: rough and metal are in `extra`, shine is in `seed`.
     if(m==OF_HOUSE||m==OF_GLOWING){p.rgb(k,s.which);int rough=s.extra%4096;int metal=s.extra/4096;int v=(soft(px+90000000,pz+py+90000000,2600)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=m_clamp(rough,120,1000);k.shine=160+s.seed*9+metal*16;if(metal>0){times_(k,1150,1080,900);}if(m==OF_GLOWING){k.glow=1;}return;}
     if(m==OF_REED){p.rgb(k,s.which);k.rough=900;k.shine=250;k.through=60;return;}

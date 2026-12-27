@@ -23,3 +23,6 @@
   Her face, neck and chest are one unbroken skin when she throws her head back (`lib/welded`), and her skirt stays sewn to her bodice when she arches.
   Skin in the shade is clean and no longer looks like dirt, and she has the shared people's newer face (number 4).
   Her tutu and pointe shoes are now in `research/keel-wardrobe` for any dancer (`DANCEWEAR.md`), and fit small, tall and heavier women alike.
+  Her bodice has boned, stitched seams and small folds at the waist, and its satin, like that of her shoes, shines along its weave.
+  Her lips meet in a dark line and part a little as she breathes. Standing on the whole foot, her arch goes down with her weight; her ribbons lie on her tights however the ankle bends, and the
+  tights no longer tear behind a kneeling knee.
