@@ -1,0 +1,505 @@
+// One request from a visitor (HTTP/1.1, RFC 9112), read for Topsail, the web platform.
+//
+// Everything is read in its one strict form. A request that two readers could take in two ways is
+// refused, because that disagreement is how a visitor gets past a guard that stands in front of the
+// server, or hides one request inside another (CWE-444). So a request that is let through has one
+// length, one host, one spelling of its path and one value for each name; and a line carries one
+// request, so nothing is left over that could be taken for the start of the next.
+//
+// Nothing of a request can be seen until all of it has arrived and been checked: topsail_request gives
+// it whole or not at all. What it holds is still what a stranger sent.
+//
+// What is refused, and why: docs/topsail/THREAT-MODEL.md. What is proved: docs/topsail/SECURITY-PROOF.md.
+// Lines that begin //! are for the proof (tools/hol_topsail_check.py).
+
+const int TOPSAIL_LINE = 8192;                      // the longest line
+const int TOPSAIL_HEAD = 32768;                     // and all of them together
+const int TOPSAIL_HEADERS = 64;
+const int TOPSAIL_PARTS = 32;                       // names in a path
+const int TOPSAIL_FIELDS = 64;                      // fields after the "?"
+const int TOPSAIL_HOSTS = 16;
+export const int TOPSAIL_BODY_MOST = 16777216;      // the most a body may be allowed
+
+// A header or a field: its name and its value.
+export struct TopsailPair {
+    Bytes name;
+    Bytes value;
+}
+
+// One name in a path. In "/doc/7" they are "doc" and "7".
+export struct TopsailPart { Bytes name; }
+
+export struct TopsailFound {
+    Tainted bool found;
+    Bytes value;
+}
+
+// ---- A whole request -------------------------------------------------------------------------------
+
+// Only this file can make one, and it makes one only when every check has passed.
+export opaque struct TopsailRequest {
+    Bytes way;
+    List<TopsailPart> parts;
+    List<TopsailPair> fields;
+    List<TopsailPair> headers;
+    Bytes body;
+}
+
+// GET, HEAD, POST, PUT, PATCH or DELETE.
+export Bytes topsail_way(TopsailRequest r) { return r.way; }
+
+// How many names the path has: none for "/".
+export int topsail_part_count(TopsailRequest r) { return r.parts.len(); }
+
+// The name at a place in the path, from 0, with its % signs already read. It is never empty, "." or
+// "..", and holds no "/", "\", "%" or character that cannot be seen, so it cannot lead out of a folder.
+export TopsailFound topsail_part(TopsailRequest r, int place) {
+    if (place < 0 || place >= r.parts.len()) { return new TopsailFound{found: false, value: bytes("")}; }
+    return new TopsailFound{found: true, value: r.parts[place].name};
+}
+
+// The field of this name after the "?". There is never more than one.
+export TopsailFound topsail_field(TopsailRequest r, Bytes name) { return topsail_find(r.fields, name); }
+
+// The header of this name, in small letters. There is never more than one.
+export TopsailFound topsail_header(TopsailRequest r, Bytes name) { return topsail_find(r.headers, name); }
+
+export Bytes topsail_body(TopsailRequest r) { return r.body; }
+
+TopsailFound topsail_find(List<TopsailPair> pairs, Bytes name) {
+    for (int i = 0; i < pairs.len(); i += 1) {
+        if (pairs[i].name == name) { return new TopsailFound{found: true, value: pairs[i].value}; }
+    }
+    return new TopsailFound{found: false, value: bytes("")};
+}
+
+// ---- Reading one -----------------------------------------------------------------------------------
+
+// phase: 1 the first line, 2 a header, 3 the body, 9 whole, 0 refused.
+//! always 0 <= phase, phase <= 9, line.len() <= 8192, 0 <= head, head <= 32768, 0 <= most, most <= 16777216, 0 <= left, left <= 16777216
+//! always body.len() + left <= most, 0 - 1 <= length, length <= 16777217, 400 <= code, code <= 505
+export opaque struct TopsailReader {
+    ByteInt phase;
+    List<TopsailPart> hosts;                // the names this server answers to
+    ByteInt most;                           // the longest body allowed
+    ByteBuffer line;
+    ByteInt head;                           // bytes of lines so far
+    ByteInt length;                         // what the request says of its length, -1 if nothing
+    ByteInt left;                           // bytes of the body still to come
+    ByteBuffer body;
+    Bytes way;
+    List<TopsailPart> parts;
+    List<TopsailPair> fields;
+    List<TopsailPair> headers;
+    ByteInt code;                           // what to answer if it is refused
+    string why;
+}
+
+export struct TopsailReaderResult { TopsailReader? reader; }
+
+// Ready for one request. hosts: the names this server answers to, in small letters, each with its port
+// if a visitor's browser would say it ("example.org", "localhost:8443"). most: the longest body it takes.
+// None if there is no host, if one is not a name, or if most is more than TOPSAIL_BODY_MOST.
+export TopsailReaderResult topsail_open(List<TopsailPart> hosts, ByteInt most) {
+    if (most < 0 || most > TOPSAIL_BODY_MOST || hosts.len() < 1 || hosts.len() > TOPSAIL_HOSTS) { return new TopsailReaderResult{reader: none}; }
+    List<TopsailPart> own = new List<TopsailPart>();
+    for (int i = 0; i < hosts.len(); i += 1) {
+        Bytes host = hosts[i].name;
+        if (!topsail_host_ok(host)) { return new TopsailReaderResult{reader: none}; }
+        own.push(new TopsailPart{name: host});
+    }
+    TopsailReader t = new TopsailReader{phase: 1, hosts: own, most: most, line: byte_buffer(0), head: 0, length: -1, left: 0, body: byte_buffer(0), way: bytes(""),
+        parts: new List<TopsailPart>(), fields: new List<TopsailPair>(), headers: new List<TopsailPair>(), code: 400, why: ""};
+    return new TopsailReaderResult{reader: t};
+}
+
+export Tainted bool topsail_is_whole(TopsailReader t) { return t.phase == 9; }
+export Tainted bool topsail_is_refused(TopsailReader t) { return t.phase == 0; }
+
+// Why it was refused, and the number to answer with (400 to 505). Both are ours, never the visitor's words.
+export string topsail_why(TopsailReader t) { return t.why; }
+export ByteInt topsail_code(TopsailReader t) { return t.code; }
+
+export struct TopsailRequestResult { TopsailRequest? request; }
+
+// The request, once all of it is here and every check has passed; none before, and none if it was refused.
+export TopsailRequestResult topsail_request(TopsailReader t) {
+    if (t.phase != 9) { return new TopsailRequestResult{request: none}; }
+    List<TopsailPart> parts = new List<TopsailPart>();
+    for (int i = 0; i < t.parts.len(); i += 1) { parts.push(new TopsailPart{name: t.parts[i].name}); }
+    TopsailRequest r = new TopsailRequest{way: t.way, parts: parts, fields: topsail_copy(t.fields), headers: topsail_copy(t.headers), body: t.body.freeze()};
+    t.phase = 0;
+    t.why = "already taken";
+    return new TopsailRequestResult{request: r};
+}
+
+List<TopsailPair> topsail_copy(List<TopsailPair> pairs) {
+    List<TopsailPair> own = new List<TopsailPair>();
+    for (int i = 0; i < pairs.len(); i += 1) { own.push(new TopsailPair{name: pairs[i].name, value: pairs[i].value}); }
+    return own;
+}
+
+//! needs 400 <= code, code <= 505
+//! gives t.phase == 0
+void topsail_refuse(TopsailReader t, ByteInt code, string why) {
+    if (t.phase != 0) {
+        t.code = code;
+        t.why = why;
+    }
+    t.phase = 0;
+}
+
+// More of the request.
+export void topsail_arrived(TopsailReader t, Bytes b) {
+    ByteInt at = 0;
+    //! keeps 0 <= at, at <= b.len()
+    //! falls b.len() - at
+    while (t.phase != 0 && at < b.len()) {
+        if (t.phase == 9) { topsail_refuse(t, 400, "more after the end"); return; }
+        if (t.phase == 3) {
+            ByteInt take = b.len() - at;
+            if (take > t.left) { take = t.left; }
+            if (take < 1) { topsail_refuse(t, 400, "more after the end"); return; }
+            t.left -= take;
+            t.body.append(b.slice(at, at + take));
+            at += take;
+            if (t.left < 1) { t.phase = 9; }
+        } else {
+            ByteInt c = b.at(at);
+            at += 1;
+            if (t.line.len() >= TOPSAIL_LINE || t.head >= TOPSAIL_HEAD) {
+                if (t.phase == 1) { topsail_refuse(t, 414, "too long a first line"); } else { topsail_refuse(t, 431, "too long a head"); }
+                return;
+            }
+            t.line.push(c);
+            t.head += 1;
+            if (c == 10) { topsail_line(t, t.line.freeze()); }
+        }
+    }
+}
+
+// The line closed, or the time to wait is over.
+export void topsail_line_closed(TopsailReader t) {
+    if (t.phase != 9) { topsail_refuse(t, 408, "cut short"); }
+}
+
+// A whole line, with the two characters that end it.
+//! needs all.len() <= 8192
+void topsail_line(TopsailReader t, Bytes all) {
+    if (all.len() < 2) { topsail_refuse(t, 400, "a line that ends wrong"); return; }
+    if (all.at(all.len() - 2) != 13) { topsail_refuse(t, 400, "a line that ends wrong"); return; }
+    Bytes b = all.slice(0, all.len() - 2);
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c > 126 || (c < 32 && c != 9)) { topsail_refuse(t, 400, "a character that does not belong"); return; }
+    }
+    if (t.phase == 1) { topsail_first(t, b); return; }
+    if (b.len() == 0) { topsail_head_done(t); } else { topsail_header_line(t, b); }
+}
+
+// ---- The first line --------------------------------------------------------------------------------
+
+// "GET /doc/7?day=1 HTTP/1.1"
+//! needs b.len() <= 8192
+void topsail_first(TopsailReader t, Bytes b) {
+    ByteInt one = -1;                       // the first space, and the second
+    ByteInt two = -1;
+    ByteInt spaces = 0;
+    //! keeps 0 <= spaces, spaces <= i, 0 - 1 <= one, one <= i - 1, 0 - 1 <= two, two <= i - 1
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (b.at(i) == 32) {
+            spaces += 1;
+            if (spaces == 1) { one = i; }
+            if (spaces == 2) { two = i; }
+        }
+    }
+    if (spaces != 2 || one < 1 || two <= one + 1) { topsail_refuse(t, 400, "not a request"); return; }
+    Bytes way = b.slice(0, one);
+    Bytes to = b.slice(one + 1, two);
+    if (b.slice(two + 1, b.len()) != bytes("HTTP/1.1")) { topsail_refuse(t, 505, "another version"); return; }
+    if (way != bytes("GET") && way != bytes("HEAD") && way != bytes("POST") && way != bytes("PUT") && way != bytes("PATCH") && way != bytes("DELETE")) {
+        topsail_refuse(t, 501, "a way of asking not known");
+        return;
+    }
+    // Only "/..." is read: not a whole address, which names a host a second time, and not "*".
+    if (to.at(0) != 47) { topsail_refuse(t, 400, "a path that is wrong"); return; }
+    ByteInt ask = to.len();                 // where the "?" is
+    //! keeps 0 <= ask, ask <= to.len()
+    for (ByteInt i = 0; i < to.len(); i += 1) {
+        if (ask == to.len() && to.at(i) == 63) { ask = i; }
+    }
+    t.way = way;
+    if (!topsail_path(t, to.slice(0, ask))) { topsail_refuse(t, 400, "a path that is wrong"); return; }
+    if (ask < to.len()) {
+        if (!topsail_query(t, to.slice(ask + 1, to.len()))) { topsail_refuse(t, 400, "a field that is wrong"); return; }
+    }
+    t.phase = 2;
+}
+
+// Reads the names of a path. There is no other spelling of the same path: no empty name, no "/" at the
+// end, no "." or "..", and no % where the character could have been written.
+//! needs p.len() <= 8192
+Tainted bool topsail_path(TopsailReader t, Bytes p) {
+    if (p.len() < 1) { return false; }
+    if (p.at(0) != 47) { return false; }
+    if (p.len() == 1) { return true; }
+    ByteInt from = 1;
+    //! keeps 1 <= from, from <= i, i <= p.len() + 1
+    for (ByteInt i = 1; i <= p.len(); i += 1) {
+        Tainted bool ends = i == p.len();
+        if (i < p.len()) { ends = p.at(i) == 47; }
+        if (ends) {
+            if (t.parts.len() >= TOPSAIL_PARTS) { return false; }
+            TopsailFound name = topsail_plain(p.slice(from, i), true);
+            if (!name.found || name.value.len() == 0 || name.value == bytes(".") || name.value == bytes("..")) { return false; }
+            t.parts.push(new TopsailPart{name: name.value});
+            from = i + 1;
+        }
+    }
+    return true;
+}
+
+// Reads "name=value&name=value". Every name has a value, and no name comes twice (CWE-235).
+//! needs q.len() <= 8192
+Tainted bool topsail_query(TopsailReader t, Bytes q) {
+    if (q.len() < 1) { return true; }
+    ByteInt from = 0;
+    ByteInt equals = -1;                    // the first "=" of this field
+    //! keeps 0 <= from, from <= i, i <= q.len() + 1, 0 - 1 <= equals, equals <= i - 1
+    for (ByteInt i = 0; i <= q.len(); i += 1) {
+        Tainted bool ends = i == q.len();
+        if (i < q.len()) {
+            ends = q.at(i) == 38;
+            if (q.at(i) == 61 && equals < 0) { equals = i; }
+        }
+        if (ends) {
+            if (equals <= from || equals >= i || t.fields.len() >= TOPSAIL_FIELDS) { return false; }
+            TopsailFound name = topsail_plain(q.slice(from, equals), false);
+            TopsailFound value = topsail_plain(q.slice(equals + 1, i), false);
+            if (!name.found || !value.found) { return false; }
+            if (topsail_find(t.fields, name.value).found) { return false; }
+            t.fields.push(new TopsailPair{name: name.value, value: value.value});
+            from = i + 1;
+            equals = -1;
+        }
+    }
+    return true;
+}
+
+// What a name or value of an address says, once: "caf%C3%A9" is "café". Not found if it is not in its
+// proper form, is not UTF-8, or says a character that may not be there.
+//! needs b.len() <= 8192
+//! gives result.value.len() <= b.len()
+TopsailFound topsail_plain(Bytes b, Tainted bool path) {
+    TopsailFound no = new TopsailFound{found: false, value: bytes("")};
+    ByteBuffer out = byte_buffer(0);
+    ByteInt want = 0;                       // hex digits still to come
+    ByteInt high = 0;
+    //! keeps out.len() <= i, 0 <= want, want <= 2, 0 <= high, high <= 15
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (want > 0) {
+            ByteInt digit = topsail_hex(c);
+            if (digit < 0) { return no; }
+            if (want == 2) {
+                high = digit;
+            } else {
+                ByteInt said = high * 16 + digit;
+                if (!topsail_said_ok(said, path)) { return no; }
+                out.push(said);
+            }
+            want -= 1;
+        } else {
+            if (c == 37) {
+                want = 2;
+            } else {
+                if (!topsail_written_ok(c, path)) { return no; }
+                if (c == 43 && !path) { out.push(32); } else { out.push(c); }
+            }
+        }
+    }
+    if (want != 0) { return no; }
+    Bytes all = out.freeze();
+    if (!topsail_utf8(all)) { return no; }
+    return new TopsailFound{found: true, value: all};
+}
+
+//! gives 0 - 1 <= result, result <= 15
+ByteInt topsail_hex(ByteInt c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return -1;
+}
+
+// A letter, a digit, or one of - . _ ~
+Tainted bool topsail_simple(ByteInt c) {
+    return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 46 || c == 95 || c == 126;
+}
+
+// May this stand in an address as it is (RFC 3986)? Not ";", which some servers cut a path at.
+Tainted bool topsail_written_ok(ByteInt c, Tainted bool path) {
+    if (topsail_simple(c) || c == 33 || c == 36 || (c >= 38 && c <= 44) || c == 58 || c == 61 || c == 64) { return true; }
+    return !path && (c == 47 || c == 63);
+}
+
+// May this be said with a %? In a path, not what could have been written, nor what a folder or a second
+// reading would take for something else. In a field, of the characters that cannot be seen only a tab
+// and the end of a line.
+Tainted bool topsail_said_ok(ByteInt c, Tainted bool path) {
+    if (c == 127) { return false; }
+    if (path) { return c >= 32 && c != 37 && c != 47 && c != 92 && !topsail_simple(c); }
+    return c >= 32 || c == 9 || c == 10 || c == 13;
+}
+
+// Is this well-formed UTF-8 (RFC 3629)? No character in a longer form than it needs, and no half of a pair.
+Tainted bool topsail_utf8(Bytes b) {
+    ByteInt want = 0;                       // bytes of this character still to come
+    ByteInt least = 128;                    // and what the next may be
+    ByteInt greatest = 191;
+    //! keeps 0 <= want, want <= 3
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (want > 0) {
+            if (c < least || c > greatest) { return false; }
+            want -= 1;
+            least = 128;
+            greatest = 191;
+        } else {
+            if (c >= 128) {
+                if (c < 194 || c > 244) { return false; }
+                want = 1;
+                if (c >= 224) { want = 2; }
+                if (c >= 240) { want = 3; }
+                if (c == 224) { least = 160; }
+                if (c == 237) { greatest = 159; }
+                if (c == 240) { least = 144; }
+                if (c == 244) { greatest = 143; }
+            }
+        }
+    }
+    return want == 0;
+}
+
+// ---- The headers -----------------------------------------------------------------------------------
+
+// "name: value". A name comes once, and is letters, digits and hyphens: "_" is refused because some
+// programs take "x_user" and "x-user" for the same name.
+//! needs b.len() <= 8192
+void topsail_header_line(TopsailReader t, Bytes b) {
+    if (t.headers.len() >= TOPSAIL_HEADERS) { topsail_refuse(t, 431, "too many headers"); return; }
+    ByteBuffer name = byte_buffer(0);
+    ByteInt colon = -1;
+    //! keeps 0 - 1 <= colon, colon <= i - 1, name.len() <= i
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (colon < 0) {
+            ByteInt c = b.at(i);
+            if (c == 58) {
+                colon = i;
+            } else {
+                if (c >= 65 && c <= 90) { c += 32; }
+                if (!(c >= 97 && c <= 122) && !(c >= 48 && c <= 57) && c != 45) { topsail_refuse(t, 400, "a header that is wrong"); return; }
+                name.push(c);
+            }
+        }
+    }
+    if (colon < 1) { topsail_refuse(t, 400, "a header that is wrong"); return; }
+    ByteInt from = colon + 1;
+    ByteInt to = b.len();
+    //! keeps colon + 1 <= from, from <= to, to <= b.len()
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        if (from < to) {
+            if (b.at(from) == 32 || b.at(from) == 9) { from += 1; }
+        }
+        if (from < to) {
+            if (b.at(to - 1) == 32 || b.at(to - 1) == 9) { to -= 1; }
+        }
+    }
+    Bytes called = name.freeze();
+    Bytes value = b.slice(from, to);
+    if (topsail_find(t.headers, called).found) { topsail_refuse(t, 400, "a header that comes twice"); return; }
+    if (called == bytes("content-length")) {
+        ByteInt n = topsail_digits(value);
+        if (n < 0) { topsail_refuse(t, 400, "a length that is wrong"); return; }
+        t.length = n;
+    }
+    // A body has one way to say where it ends, its length; so there are never two that disagree.
+    if (called == bytes("transfer-encoding") || called == bytes("trailer")) { topsail_refuse(t, 411, "a body with no length"); return; }
+    if (called == bytes("content-encoding")) { topsail_refuse(t, 415, "a body that is packed"); return; }
+    if (called == bytes("expect")) { topsail_refuse(t, 417, "a question before the body"); return; }
+    if (called == bytes("upgrade")) { topsail_refuse(t, 400, "another language"); return; }
+    if (called == bytes("connection")) {
+        Bytes said = topsail_small(value);
+        if (said != bytes("close") && said != bytes("keep-alive")) { topsail_refuse(t, 400, "another language"); return; }
+    }
+    if (called == bytes("host")) {
+        if (!topsail_ours(t.hosts, topsail_small(value))) { topsail_refuse(t, 421, "another site"); return; }
+    }
+    t.headers.push(new TopsailPair{name: called, value: value});
+}
+
+// The same in small letters.
+//! needs b.len() <= 8192
+//! gives result.len() == b.len()
+Bytes topsail_small(Bytes b) {
+    ByteBuffer out = byte_buffer(0);
+    //! keeps out.len() == i, i <= b.len()
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c >= 65 && c <= 90) { c += 32; }
+        out.push(c);
+    }
+    return out.freeze();
+}
+
+Tainted bool topsail_ours(List<TopsailPart> hosts, Bytes host) {
+    for (int i = 0; i < hosts.len(); i += 1) {
+        if (hosts[i].name == host) { return true; }
+    }
+    return false;
+}
+
+// Small letters, digits and - . : [ ] only, as a host and its port are written.
+Tainted bool topsail_host_ok(Bytes b) {
+    if (b.len() < 1 || b.len() > 255) { return false; }
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (!(c >= 97 && c <= 122) && !(c >= 48 && c <= 58) && c != 45 && c != 46 && c != 91 && c != 93) { return false; }
+    }
+    return true;
+}
+
+// A length in digits and nothing more, with no 0 before it; or -1. A longer one than any body may be is
+// 16777217, which is one more than any reader allows.
+//! gives 0 - 1 <= result, result <= 16777217
+ByteInt topsail_digits(Bytes b) {
+    if (b.len() < 1 || b.len() > 16) { return -1; }
+    if (b.len() > 1) {
+        if (b.at(0) == 48) { return -1; }
+    }
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 16777217
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        ByteInt c = b.at(i);
+        if (c < 48 || c > 57) { return -1; }
+        n = n * 10 + c - 48;
+        if (n > 16777217) { n = 16777217; }
+    }
+    return n;
+}
+
+// The headers are all here: is there a host, and what is to come?
+void topsail_head_done(TopsailReader t) {
+    if (!topsail_find(t.headers, bytes("host")).found) { topsail_refuse(t, 400, "no host"); return; }
+    Tainted bool brings = t.way == bytes("POST") || t.way == bytes("PUT") || t.way == bytes("PATCH");
+    if (!brings) {
+        if (t.length >= 0) { topsail_refuse(t, 400, "a body that does not belong"); return; }
+        t.phase = 9;
+        return;
+    }
+    if (t.length < 0) { topsail_refuse(t, 411, "a body with no length"); return; }
+    if (t.length > t.most - t.body.len()) { topsail_refuse(t, 413, "too long a body"); return; }
+    if (t.length == 0) { t.phase = 9; return; }
+    t.left = t.length;
+    t.phase = 3;
+}

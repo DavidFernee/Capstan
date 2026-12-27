@@ -1,0 +1,49 @@
+// Lets tests/topsail/*.py call Topsail's request reader: it reads calls from standard input and prints
+// what they gave (tests/net/calls.cap). For tests only.
+void pair(TopsailFound f) {
+    truth(f.found);
+    show(f.value);
+}
+
+void request_calls(Bytes call, List<Bytes> a, TopsailRequest r) {
+    if (call == bytes("m")) { show(topsail_way(r)); }
+    if (call == bytes("p")) {
+        for (int i = -1; i <= topsail_part_count(r); i += 1) { pair(topsail_part(r, i)); }
+    }
+    if (call == bytes("f")) { pair(topsail_field(r, arg(a, 0))); }
+    if (call == bytes("g")) { pair(topsail_header(r, arg(a, 0))); }
+    if (call == bytes("d")) { show(topsail_body(r)); }
+}
+
+int main() {
+    TopsailReader? reader = none;
+    TopsailRequest? request = none;
+    while (true) {
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        List<Bytes> a = c.args;
+        if (c.what == bytes("o")) {                             // the longest body, then the hosts
+            List<TopsailPart> hosts = new List<TopsailPart>();
+            for (int i = 1; i < a.len(); i += 1) { hosts.push(new TopsailPart{name: a[i]}); }
+            reader = topsail_open(hosts, eight(a, 0)).reader;
+            request = none;
+            Tainted bool made = false;
+            if (let _r = reader) { made = true; }
+            truth(made);
+        }
+        if (let t = reader) {
+            if (c.what == bytes("b")) { topsail_arrived(t, arg(a, 0)); }
+            if (c.what == bytes("c")) { topsail_line_closed(t); }
+            if (c.what == bytes("w")) { truth(topsail_is_whole(t)); truth(topsail_is_refused(t)); number(topsail_code(t)); print(" " + escape_log(topsail_why(t))); }
+            if (c.what == bytes("r")) {
+                request = topsail_request(t).request;
+                Tainted bool made = false;
+                if (let _r = request) { made = true; }
+                truth(made);
+            }
+        }
+        if (let r = request) { request_calls(c.what, a, r); }
+        println("");
+        flush();
+    }
+}
