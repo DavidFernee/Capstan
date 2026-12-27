@@ -71,6 +71,16 @@ path, or by the installer. The machine shows a code holding its public key's dig
 secret. The phone scans it, so each side learns the other's key over a channel an attacker on the network
 is not part of. The new phone then appears in the list of factors, and the event is recorded.
 
+**The person confirms the new phone.** Somebody else in the room could read the code first and answer it
+with their own phone. So the machine and the phone each show six digits, and nothing is added until the
+person says on the trusted path that they are the same. The digits come from the whole exchange and from
+a random number. The machine commits to that number in its signed message, and reveals it only after it
+has taken the one answer it will accept. An attacker therefore cannot try answers until the digits match:
+a wrong phone matches by chance, one time in a million. An unconfirmed phone is dropped after two minutes.
+
+The digits are read, not remembered or typed, and they open nothing. They are neither a PIN nor a code
+of the kind dropped on 8 December.
+
 ### 4.3 Sign-in
 
 1. The machine draws a fresh 32-byte challenge and a one-time secret, and shows them as a code on the
@@ -109,11 +119,6 @@ made inside an iPhone's hardware. The choices are ML-DSA-87 alone, or beside P-2
 
 The library signs with ML-DSA-87 alone until this is settled.
 
-**Also open: a code seen by somebody else during enrolment.** Whoever reads the enrolment code first can
-add their own phone with it. The owner's phone is then refused, so they notice, and the machine lists the
-other phone; but the library cannot tell the two people apart. The trusted path must have the owner
-confirm the new phone before it can sign anyone in. That step is not designed yet.
-
 ### 4.5 Properties to prove
 
 Over a model in which the attacker controls every message:
@@ -124,6 +129,7 @@ Over a model in which the attacker controls every message:
 | PH-O2 | Each challenge is accepted at most once, including when two answers race. |
 | PH-O3 | An attacker without the phone's key gains nothing by relaying, reordering or repeating messages. |
 | PH-O4 | No sequence of messages leads to acceptance with fewer factors. The protocol has no message that asks for one. |
+| PH-O5 | A phone is added only after the person confirms it, and a phone other than theirs shows the same six digits with a chance of at most one in a million for each attempt. |
 
 **What a proof will not cover.** Being in radio range is a physical fact, not a property of messages: an
 attacker with a radio near each person can still carry the signal between them. Showing the machine's
@@ -259,7 +265,7 @@ key to hand. The installer makes the key compulsory already.
 1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
 2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software. *Done:
    `lib/schooner/phone.cap`, `tests/schooner/`. Recovery (§9) is not in it.*
-3. **PH-3** Proofs of PH-O1 to PH-O4, and an outside review of the protocol.
+3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol.
 4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
 5. **PH-5** Security keys over USB, when Schooner has USB.
 6. **PH-6** The app, and Bluetooth in Schooner. The television's sign-in screen follows.

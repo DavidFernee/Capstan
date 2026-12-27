@@ -13,6 +13,16 @@
 //   phone_machine_signin     <-- radio --       phone_app_approve
 //   or phone_machine_enrol
 //
+// Adding a phone has one more step, because whoever reads the code first could answer it:
+//
+//   phone_machine_enrol      -- radio -->       phone_app_check
+//   both show six digits, and the person compares them on the machine's trusted path
+//   phone_machine_confirm
+//
+// The digits depend on a number the machine commits to in its signed message and reveals only once
+// it has taken an answer. So nobody can search for an answer whose digits match another phone's:
+// a wrong phone matches by chance, one time in a million.
+//
 // What this file does not do:
 // - It does not check that the phone is near. That belongs to the radio.
 // - The phone's end holds its keys in Seachest, in ordinary memory, and takes the caller's word
@@ -23,6 +33,7 @@
 // - Enrolled phones are not stored, so they last as long as the PhoneMachine does.
 
 const int PH_CODE_SECONDS = 60;
+const int PH_CONFIRM_SECONDS = 120;
 const int PH_MAX_PHONES = 16;
 
 const int PH_LABEL = 32;
@@ -40,6 +51,7 @@ const int PH_SEAL = 28;             // IV 12, tag 16
 const string PH_LABEL_MACHINE = "schooner-machine-v1";
 const string PH_LABEL_PHONE = "schooner-phone-v1";
 const string PH_LABEL_KEY = "schooner-phone-key-v1";
+const string PH_LABEL_CHECK = "schooner-phone-check-v1";
 const string PH_LABEL_TRANSCRIPT = "schooner-phone-transcript-v1";
 
 // What the machine asks for. There is no request that means "with fewer factors".
@@ -66,6 +78,9 @@ export opaque struct PhoneMachine {
     List<Tainted int> code;
     List<Tainted int> message;
     List<SeachestKemKey> kem;
+    List<Tainted int> reveal;
+    // A phone that answered and waits for the person to compare the digits: none or one.
+    List<PhoneKnown> waiting;
 }
 
 // Proof that an enrolled phone approved a sign-in. Only phone_machine_signin makes one.
@@ -79,7 +94,8 @@ export opaque enum PhoneMachineResult { Ok(PhoneMachine machine), Error(string r
 // the radio, and nothing in it is secret.
 export opaque enum PhoneOfferResult { Ok(List<Tainted int> code, List<Tainted int> message), Error(string reason) }
 export opaque enum PhoneSigninResult { Ok(PhoneSignedIn proof), Refused(string reason) }
-export opaque enum PhoneEnrolResult { Ok(string phone), Refused(string reason) }
+// `digits` is for the trusted path's screen. `reveal` goes over the radio.
+export opaque enum PhoneEnrolResult { Ok(List<Tainted int> digits, List<Tainted int> reveal), Refused(string reason) }
 
 // --- The phone's types ------------------------------------------------------------------------
 
@@ -103,10 +119,12 @@ export opaque struct PhoneAsk {
     List<Tainted int> code;
     List<Tainted int> message;
     List<Tainted int> kem_public;
+    List<Tainted int> transcript;   // empty until approved
     bool open;
 }
 
 export opaque enum PhoneAskResult { Ok(PhoneAsk ask), Refused(string reason) }
+export opaque enum PhoneCheckResult { Ok(List<Tainted int> digits), Refused(string reason) }
 export opaque enum PhoneAnswerResult { Ok(List<Tainted int> message), Error(string reason) }
 
 opaque enum PhBytes { Ok(List<Tainted int> bytes), Error(string reason) }
@@ -169,13 +187,15 @@ private PhBytes ph_digest(SeachestModule m, List<Tainted int> bytes) {
 private List<Tainted int> ph_code_id(List<Tainted int> code) { return ph_part(code, 1, PH_DIGEST); }
 private List<Tainted int> ph_code_challenge(List<Tainted int> code) { return ph_part(code, 1 + PH_DIGEST, PH_RANDOM); }
 
-// What the machine signs. The secret is left out: this signature crosses the radio in the clear.
-private PhBytes ph_machine_statement(SeachestModule m, List<Tainted int> code, List<Tainted int> kem_public) {
+// What the machine signs. The commitment is empty for a sign-in and 48 bytes for adding a phone; the
+// request in the code says which. The secret is left out: this signature crosses the radio in the clear.
+private PhBytes ph_machine_statement(SeachestModule m, List<Tainted int> code, List<Tainted int> kem_public, List<Tainted int> commitment) {
     match (ph_digest(m, kem_public)) {
         case Ok(kem_id) {
             List<Tainted int> out = ph_label(PH_LABEL_MACHINE);
             ph_put(out, ph_part(code, 0, 1 + PH_DIGEST + PH_RANDOM));
             ph_put(out, kem_id);
+            ph_put(out, commitment);
             return PhBytes.Ok(out);
         }
         case Error(why) { return PhBytes.Error(why); }
@@ -218,6 +238,24 @@ private PhBytes ph_phone_statement(SeachestModule m, List<Tainted int> code, Lis
     }
 }
 
+// The six digits, each 0 to 9, that both ends show when a phone is added.
+private PhBytes ph_digits(SeachestModule m, List<Tainted int> transcript, List<Tainted int> reveal) {
+    List<Tainted int> t = ph_label(PH_LABEL_CHECK);
+    ph_put(t, transcript);
+    ph_put(t, reveal);
+    match (ph_digest(m, t)) {
+        case Ok(d) {
+            // 48 bits, so the digits are even to within one part in 2^28.
+            Tainted int v = 0;
+            for (int i = 0; i < 6; i += 1) { v = (v << 8) | (d[i] & 0xFF); }
+            List<Tainted int> out = new List<Tainted int>();
+            for (int unit = 100000; unit > 0; unit = unit / 10) { out.push((v / unit) % 10); }
+            return PhBytes.Ok(out);
+        }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
 // --- The machine ------------------------------------------------------------------------------
 
 // A machine with a new key and no phones.
@@ -225,7 +263,7 @@ export PhoneMachineResult phone_machine_new(SeachestModule m) {
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
         case Ok(key, _approved) {
             match (ph_digest(m, seachest_signing_public_key(key))) {
-                case Ok(id) { return PhoneMachineResult.Ok(new PhoneMachine{m: m, key: key, id: id, phones: new List<PhoneKnown>(), request: 0, started: 0, code: new List<Tainted int>(), message: new List<Tainted int>(), kem: new List<SeachestKemKey>()}); }
+                case Ok(id) { return PhoneMachineResult.Ok(new PhoneMachine{m: m, key: key, id: id, phones: new List<PhoneKnown>(), request: 0, started: 0, code: new List<Tainted int>(), message: new List<Tainted int>(), kem: new List<SeachestKemKey>(), reveal: new List<Tainted int>(), waiting: new List<PhoneKnown>()}); }
                 case Error(why) { return PhoneMachineResult.Error(why); }
             }
         }
@@ -255,10 +293,12 @@ private void ph_close(PhoneMachine machine) {
     machine.request = 0;
 }
 
-// Start a request. Any code this machine was already showing stops working.
+// Start a request. Any code this machine was already showing stops working, and a phone still waiting
+// to be confirmed is dropped.
 export PhoneOfferResult phone_machine_offer(PhoneMachine machine, PhoneRequest request, int now) {
     ph_close(machine);
-    match (seachest_random(machine.m, PH_RANDOM + PH_RANDOM)) {
+    machine.waiting = new List<PhoneKnown>();
+    match (seachest_random(machine.m, PH_RANDOM + PH_RANDOM + PH_RANDOM)) {
         case Ok(random, _a) {
             match (seachest_kem_key_generate(machine.m, SEACHEST_KEM_HYBRID)) {
                 case Ok(kem, _b) { return ph_offer_with(machine, request, now, random, kem); }
@@ -273,21 +313,31 @@ private PhoneOfferResult ph_offer_with(PhoneMachine machine, PhoneRequest reques
     List<Tainted int> code = new List<Tainted int>();
     code.push(ph_request_byte(request));
     ph_put(code, machine.id);
-    ph_put(code, random);
+    ph_put(code, ph_part(random, 0, PH_RANDOM + PH_RANDOM));
+    List<Tainted int> reveal = ph_part(random, PH_RANDOM + PH_RANDOM, PH_RANDOM);
     List<Tainted int> kem_public = seachest_kem_public_key(kem);
-    match (ph_machine_statement(machine.m, code, kem_public)) {
+    List<Tainted int> commitment = new List<Tainted int>();
+    if (ph_is_enrol(request)) {
+        match (ph_digest(machine.m, reveal)) {
+            case Ok(d) { commitment = d; }
+            case Error(why) { return PhoneOfferResult.Error(why); }
+        }
+    }
+    match (ph_machine_statement(machine.m, code, kem_public, commitment)) {
         case Ok(statement) {
             match (seachest_sign(machine.m, machine.key, statement, ph_text(PH_LABEL_MACHINE))) {
                 case Ok(sig, _a) {
                     List<Tainted int> message = new List<Tainted int>();
                     if (ph_is_enrol(request)) { ph_put(message, seachest_signing_public_key(machine.key)); }
                     ph_put(message, kem_public);
+                    ph_put(message, commitment);
                     ph_put(message, sig);
                     machine.request = ph_request_byte(request);
                     machine.started = now;
                     machine.code = code;
                     machine.message = message;
                     machine.kem.push(kem);
+                    machine.reveal = reveal;
                     return PhoneOfferResult.Ok(ph_copy(code), ph_copy(message));
                 }
                 case Error(why) { return PhoneOfferResult.Error(why); }
@@ -364,7 +414,8 @@ export PhoneSigninResult phone_machine_signin(PhoneMachine machine, List<Tainted
     }
 }
 
-// Check an answer that adds a phone, and add it under the name the person chose on this machine.
+// Check an answer that adds a phone. The phone cannot sign in yet: it waits, under the name the person
+// chose on this machine, for phone_machine_confirm.
 export PhoneEnrolResult phone_machine_enrol(PhoneMachine machine, List<Tainted int> answer, string name, int now) {
     if (machine.request == 1) { return PhoneEnrolResult.Refused("this code signs in; it cannot add a phone"); }
     if (machine.phones.len() >= PH_MAX_PHONES) { return PhoneEnrolResult.Refused("this machine already has 16 phones"); }
@@ -384,14 +435,35 @@ export PhoneEnrolResult phone_machine_enrol(PhoneMachine machine, List<Tainted i
                     for (int i = 0; i < machine.phones.len(); i += 1) {
                         if (ph_same(machine.phones[i].id, id)) { return PhoneEnrolResult.Refused("this phone is already enrolled"); }
                     }
-                    machine.phones.push(new PhoneKnown{name: name, since: now, key: key, id: id});
-                    return PhoneEnrolResult.Ok(name);
+                    match (ph_transcript(machine.m, code, machine.message, ph_part(answer, 0, PH_KEM_CIPHERTEXT))) {
+                        case Ok(transcript) {
+                            match (ph_digits(machine.m, transcript, machine.reveal)) {
+                                case Ok(digits) {
+                                    machine.waiting.push(new PhoneKnown{name: name, since: now, key: key, id: id});
+                                    return PhoneEnrolResult.Ok(digits, ph_copy(machine.reveal));
+                                }
+                                case Error(why) { return PhoneEnrolResult.Refused(why); }
+                            }
+                        }
+                        case Error(why) { return PhoneEnrolResult.Refused(why); }
+                    }
                 }
                 case Error(why) { return PhoneEnrolResult.Refused(why); }
             }
         }
         case Error(why) { return PhoneEnrolResult.Refused(why); }
     }
+}
+
+// The person has compared the digits on the trusted path. If they are the same, the waiting phone is
+// added; if not, it is dropped. True if a phone was added.
+export bool phone_machine_confirm(PhoneMachine machine, bool same, int now) {
+    if (machine.waiting.len() != 1) { return false; }
+    PhoneKnown phone = machine.waiting[0];
+    machine.waiting = new List<PhoneKnown>();
+    if (!same || now < phone.since || now - phone.since >= PH_CONFIRM_SECONDS) { return false; }
+    machine.phones.push(phone);
+    return true;
 }
 
 export string phone_signed_in_name(PhoneSignedIn proof) { return proof.phone; }
@@ -413,15 +485,15 @@ export bool phone_app_forget(PhoneApp app, string name) {
 }
 
 // The checks every scanned code gets once the machine's key is known: `at` is where the
-// key-establishment key starts in the message.
-private PhoneAskResult ph_ask(PhoneApp app, PhoneRequest request, List<Tainted int> code, List<Tainted int> message, int at, List<Tainted int> machine_key, string name) {
+// key-establishment key starts in the message, and `commit` is the commitment's length after it.
+private PhoneAskResult ph_ask(PhoneApp app, PhoneRequest request, List<Tainted int> code, List<Tainted int> message, int at, int commit, List<Tainted int> machine_key, string name) {
     List<Tainted int> kem_public = ph_part(message, at, PH_KEM_PUBLIC);
-    match (ph_machine_statement(app.m, code, kem_public)) {
+    match (ph_machine_statement(app.m, code, kem_public, ph_part(message, at + PH_KEM_PUBLIC, commit))) {
         case Ok(statement) {
-            match (seachest_verify(app.m, SEACHEST_SIG_HYBRID, machine_key, statement, ph_text(PH_LABEL_MACHINE), ph_part(message, at + PH_KEM_PUBLIC, PH_MACHINE_SIG))) {
+            match (seachest_verify(app.m, SEACHEST_SIG_HYBRID, machine_key, statement, ph_text(PH_LABEL_MACHINE), ph_part(message, at + PH_KEM_PUBLIC + commit, PH_MACHINE_SIG))) {
                 case Ok(valid, _a) {
                     if (!valid) { return PhoneAskResult.Refused("the message is not from the machine showing this code"); }
-                    return PhoneAskResult.Ok(new PhoneAsk{request: request, name: name, machine_key: machine_key, code: ph_copy(code), message: ph_copy(message), kem_public: kem_public, open: true});
+                    return PhoneAskResult.Ok(new PhoneAsk{request: request, name: name, machine_key: machine_key, code: ph_copy(code), message: ph_copy(message), kem_public: kem_public, transcript: new List<Tainted int>(), open: true});
                 }
                 case Error(why) { return PhoneAskResult.Refused(why); }
             }
@@ -437,7 +509,7 @@ export PhoneAskResult phone_app_signin(PhoneApp app, List<Tainted int> code, Lis
     List<Tainted int> id = ph_code_id(code);
     for (int i = 0; i < app.pairs.len(); i += 1) {
         PhonePair pair = app.pairs[i];
-        if (ph_same(pair.machine_id, id)) { return ph_ask(app, PhoneRequest.SignIn, code, message, 0, pair.machine_key, pair.name); }
+        if (ph_same(pair.machine_id, id)) { return ph_ask(app, PhoneRequest.SignIn, code, message, 0, 0, pair.machine_key, pair.name); }
     }
     return PhoneAskResult.Refused("this phone does not know that machine");
 }
@@ -445,7 +517,7 @@ export PhoneAskResult phone_app_signin(PhoneApp app, List<Tainted int> code, Lis
 // Read a code that adds this phone to a machine, under the name the person gives the machine.
 export PhoneAskResult phone_app_enrol(PhoneApp app, List<Tainted int> code, List<Tainted int> message, string name) {
     if (code.len() != PH_CODE || code[0] != 2) { return PhoneAskResult.Refused("this is not a Schooner code for adding a phone"); }
-    if (message.len() != PH_MACHINE_PUBLIC + PH_KEM_PUBLIC + PH_MACHINE_SIG) { return PhoneAskResult.Refused("the machine's message has the wrong length"); }
+    if (message.len() != PH_MACHINE_PUBLIC + PH_KEM_PUBLIC + PH_DIGEST + PH_MACHINE_SIG) { return PhoneAskResult.Refused("the machine's message has the wrong length"); }
     if (name == "") { return PhoneAskResult.Refused("the machine needs a name"); }
     List<Tainted int> machine_key = ph_part(message, 0, PH_MACHINE_PUBLIC);
     match (ph_digest(app.m, machine_key)) {
@@ -455,7 +527,7 @@ export PhoneAskResult phone_app_enrol(PhoneApp app, List<Tainted int> code, List
                 if (ph_same(app.pairs[i].machine_id, id)) { return PhoneAskResult.Refused("this phone already knows that machine; forget it first"); }
                 if (app.pairs[i].name == name) { return PhoneAskResult.Refused("another machine has that name"); }
             }
-            return ph_ask(app, PhoneRequest.Enrol, code, message, PH_MACHINE_PUBLIC, machine_key, name);
+            return ph_ask(app, PhoneRequest.Enrol, code, message, PH_MACHINE_PUBLIC, PH_DIGEST, machine_key, name);
         }
         case Error(why) { return PhoneAskResult.Refused(why); }
     }
@@ -505,6 +577,13 @@ private PhoneAnswerResult ph_answer(PhoneApp app, PhoneAsk ask, SeachestSigningK
         case Ok(phone_id) {
             match (seachest_kem_encapsulate_aead(app.m, SEACHEST_KEM_HYBRID, ask.kem_public, ph_key_info(ask.code))) {
                 case Ok(ciphertext, session, _a) {
+                    match (ph_transcript(app.m, ask.code, ask.message, ciphertext)) {
+                        case Ok(t) { ask.transcript = t; }
+                        case Error(why) {
+                            seachest_aead_key_zeroise(session);
+                            return PhoneAnswerResult.Error(why);
+                        }
+                    }
                     List<Tainted int> who = phone_id;
                     if (ph_is_enrol(ask.request)) { who = phone_key; }
                     PhoneAnswerResult answer = ph_seal_answer(app.m, ask, key, phone_id, who, ciphertext, session);
@@ -538,5 +617,21 @@ private PhoneAnswerResult ph_seal_answer(SeachestModule m, PhoneAsk ask, Seaches
             }
         }
         case Error(why) { return PhoneAnswerResult.Error(why); }
+    }
+}
+
+// After approving a request to add this phone: the digits to show, from what the machine revealed.
+export PhoneCheckResult phone_app_check(PhoneApp app, PhoneAsk ask, List<Tainted int> reveal) {
+    if (!ph_is_enrol(ask.request) || ask.transcript.len() != PH_DIGEST) { return PhoneCheckResult.Refused("this phone is not being added to a machine"); }
+    if (reveal.len() != PH_RANDOM) { return PhoneCheckResult.Refused("the machine's reply has the wrong length"); }
+    match (ph_digest(app.m, reveal)) {
+        case Ok(d) {
+            if (!ph_same(d, ph_part(ask.message, PH_MACHINE_PUBLIC + PH_KEM_PUBLIC, PH_DIGEST))) { return PhoneCheckResult.Refused("the reply is not from the machine showing this code"); }
+        }
+        case Error(why) { return PhoneCheckResult.Refused(why); }
+    }
+    match (ph_digits(app.m, ask.transcript, reveal)) {
+        case Ok(digits) { return PhoneCheckResult.Ok(digits); }
+        case Error(why) { return PhoneCheckResult.Refused(why); }
     }
 }
