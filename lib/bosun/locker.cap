@@ -425,6 +425,18 @@ export opaque struct LockerTable<D, K: LockerKeyed<K>, R> {
         Tainted hi = lk_int_text(self.index + 1, 2);
         return new LockerRange<D>{r: new LkRange{design: self.design, lo: lo, hi: hi, fault: ""}};
     }
+    // The part of `range` after the key `last`, to go on with a list where it stopped. It never holds
+    // a key that `range` does not, so `last` may come from outside.
+    LockerRange<D> rest(LockerRange<D> range, K last) {
+        LkRange r = range.r;
+        Tainted key = last.locker_key();
+        string fault = r.fault;
+        if (fault == "") { fault = lk_key_fault(key); }
+        Tainted lo = lk_int_text(self.index, 2) + key + taint_char(0); // no key lies between
+        if (lk_compare(lo, r.lo) < 0) { lo = r.lo; }
+        if (lk_compare(lo, r.hi) > 0) { lo = r.hi; }
+        return new LockerRange<D>{r: new LkRange{design: r.design, lo: lo, hi: r.hi, fault: fault}};
+    }
     // What a transaction or view found, as a row of this table.
     LockerRead<R> row(LockerCell<D> found) {
         LkCell cell = found.c;

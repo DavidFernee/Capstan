@@ -18,3 +18,5 @@
   files, and nothing counts as applied before it has. Committing in a way that waits, or giving the
   open database to a second actor, does not compile (26 such misuses are now checked). Tested with up
   to 24 actors, kills, failing disk calls and power cuts.
+- Bosun's Locker: `rest()` on a table gives the part of a range after a key, so that a list can go on
+  where it stopped. It never leaves the range, so the key may come from outside.

@@ -41,8 +41,9 @@ database in a directory of its own, given as a `Directory` with the rights read,
 list. `locker_create()` and `locker_open()` keep it in memory. Everything else is the same.
 
 `t.get(accounts.place(7))` and `t.scan(accounts.between(1, 100), 20)` read; `accounts.row()` and
-`accounts.rows()` turn what they give into rows. `locker_view(l)` reads one committed state with no
-transaction.
+`accounts.rows()` turn what they give into rows. `accounts.rest(range, last)` is the part of
+a range after a key, to go on with a list; it never leaves the range, whatever `last` is.
+`locker_view(l)` reads one committed state with no transaction.
 
 ## 2. What cannot be written
 
