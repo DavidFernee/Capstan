@@ -111,7 +111,10 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
         // The shoulder rides up, in and forward or back as the arm rises.
         int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder*h/2000;int sy=spine*338/1000-shoulder_drop(b)*h/1750;if(b.woman){sy=spine*326/1000-shoulder_drop(b)*h/1750;}
         P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);
-        P3 bend=across_both(fa,ua);int fold=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 across=ch.x;int out=dot_(ua,ch.x);if(m_abs(out)>WHOLE*98/100){across=ch.y;if(out<0){across=less_(ch.y);}}      // straight out to the side, across the chest is along the arm and says nothing of how it is turned
+        P3 bend=across_both(fa,ua);int fold=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);int out=(dot_(ua,ch.x)>>10)*3/2;int over=-a*m_max(dot_(ua,ch.y)>>10,0);
+        // A straight arm says nothing of how it is turned. Hanging or in front, its outer side is the body's; out to the side it has come round to the top, and overhead to half way back. It must change
+        // smoothly in between: taken always from across the chest, it turned right over as an arm passed level, and wrung the skin of the shoulder.
+        P3 across=p3(ch.x.x+((ch.y.x>>10)*out+(ch.z.x>>10)*over),ch.x.y+((ch.y.y>>10)*out+(ch.z.y>>10)*over),ch.x.z+((ch.y.z>>10)*out+(ch.z.z>>10)*over));int along=dot_(across,ua)>>10;across=one_long(p3(across.x-(ua.x>>10)*along,across.y-(ua.y>>10)*along,across.z-(ua.z>>10)*along));
         P3 side=partly_to(across,one_long(bend),m_clamp(fold/600,0,1024));if(fold<4000){side=across;}
         At_ up=hung_(so,ua,one_long(side));r.upper.push(up);r.raise.push(rise);P3 eo=up.put(0,-r.arm,0);At_ fo=hung_(eo,fa,up.x);r.fore.push(fo);r.elbow.push(WHOLE-dot_(ua,fa));
         P3 wo=fo.put(0,-r.forearm,0);P3 hx=less_(pm);if(s==1){hx=pm;}r.hand.push(hung_(wo,hn,one_long(hx)));
