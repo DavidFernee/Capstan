@@ -457,8 +457,8 @@ void arrange(Desktop d) {
             if (let old = taken_back(d, l)) { k = old; blank = false; k.x = l.x; k.y = l.y; } else { cast_shadow(k); }
             if (blank) { renew(d, k, 0, k.h); } else if (l.changed && !l.band) { renew(d, k, l.from, l.to); } else if (l.band) { renew_band(d, k); }
             next.push(k);
-            if (l.id == LAYER_SHEET) { hurt_beside(d, k); }
-            if (!on_floor(l.id)) { hurt_layer(d, k, true); }
+            if (l.id == LAYER_SHEET) { hurt_beside(d, k); hurt_points(d, k.x, k.y, k.w, k.h); }   // the shadow comes with the dimming
+            else if (!on_floor(l.id)) { hurt_layer(d, k, true); }
             continue;
         }
         Kept k = d.kept[was];
@@ -711,9 +711,11 @@ void draw_piece(Desktop d, Kept k, bool shown) {
 // layer is not from then on.
 void look_through(Desktop d, Kept k, Box b) {
     if (k.solid < 0 || is_window(k.id)) { return; }
-    Tainted int all = 255 << 24; int wide = k.w * DOTS;
+    Tainted int all = 255 << 24; int wide = k.w * DOTS; List<Tainted int> px = k.px;
     for (int y = int_max(b.y, k.round) * DOTS; y < int_min(b.y + b.h, k.h - k.round) * DOTS; y += 1) {
-        for (int i = y * wide + k.solid * DOTS; i < (y + 1) * wide - k.solid * DOTS; i += 1) { all = all & k.px[i]; }
+        int i = y * wide + k.solid * DOTS; int end = (y + 1) * wide - k.solid * DOTS;
+        while (i + 4 <= end) { all = all & px[i] & px[i + 1] & px[i + 2] & px[i + 3]; i += 4; }
+        while (i < end) { all = all & px[i]; i += 1; }
     }
     if (let _hides = within_bounds(all >> 24, 255, 255)) { return; }
     k.solid = -1;
@@ -935,17 +937,22 @@ void paint_inside(Desktop d, Kept k, int i, Box c, List<Shade> over) {
     copy_lines(plain, 0, 0, 0, new Box{x: c.x, y: c.y + drawn.h, w: c.w, h: c.h - drawn.h}, over);
 }
 
-// Lines of a picture `wide` pixels wide, whose corner is at x, y of the screen.
-void copy_lines(List<Tainted int> px, int wide, int x, int y, Box b, List<Shade> over) {
-    if (empty(b)) { return; }
-    bool one = true;                                        // whether one colour does for a whole line
+// Whether one colour does for a whole line of a box: a shadow has its full strength between any two places where it has.
+bool even(List<Shade> over, Box b) {
     for (int n = 0; n < over.len(); n += 1) {
         Shade s = over[n];
         if (s.along.len() == 0) { continue; }
-        int l = b.x - s.x; int r = b.x + b.w - 2 - s.x;     // a shadow has its full strength between any two places where it has
-        if (l < 0 || r >= s.along.len() || s.along[l] < 256 || s.along[r] < 256) { one = false; }
+        int l = b.x - s.x; int r = b.x + b.w - 2 - s.x;
+        if (l < 0 || r >= s.along.len()) { return false; }
+        if (s.along[l] < 256 || s.along[r] < 256) { return false; }
     }
-    if (one) {
+    return true;
+}
+
+// Lines of a picture `wide` pixels wide, whose corner is at x, y of the screen.
+void copy_lines(List<Tainted int> px, int wide, int x, int y, Box b, List<Shade> over) {
+    if (empty(b)) { return; }
+    if (even(over, b)) {
         int colour = 0; int start = (b.y - y) * wide + b.x - x;
         for (int j = b.y; j < b.y + b.h; j += 1) {
             if (over.len() > 0 && (j == b.y || !like_above(over, j))) { colour = shades_at(over, b.x, j); }
@@ -973,14 +980,23 @@ void shade_line(List<Shade> over, Box b, int y, List<int> pairs) {
     for (int i = 0; i < count; i += 1) { pairs[i] = 0; }
     for (int n = over.len() - 1; n >= 0; n -= 1) {
         Shade s = over[n];
-        if (s.along.len() == 0) { for (int i = 0; i < count; i += 1) { pairs[i] = shade_on(s.colour, pairs[i]); } continue; }
+        int under = -1; int shaded = 0; int with = 0;        // most pairs are as the one before
+        if (s.along.len() == 0) {
+            for (int i = 0; i < count; i += 1) {
+                int p = pairs[i];
+                if (p != under) { under = p; shaded = shade_on(s.colour, p); }
+                pairs[i] = shaded;
+            }
+            continue;
+        }
         int j = y - s.y;
         if (j < 0 || j >= s.down.len()) { continue; }
         int dark = s.colour * s.down[j]; List<int> along = s.along; int at = b.x - s.x;
         int last = int_min(count, (along.len() - at + 1) / 2);
         for (int i = int_max(0, (1 - at) / 2); i < last; i += 1) {
-            int c = ((dark * along[at + 2 * i]) >> 16) << 24;
-            if (pairs[i] == 0) { pairs[i] = c; } else { pairs[i] = shade_on(c, pairs[i]); }
+            int c = ((dark * along[at + 2 * i]) >> 16) << 24; int p = pairs[i];
+            if (p != under || c != with) { under = p; with = c; shaded = shade_on(c, p); }
+            pairs[i] = shaded;
         }
     }
 }
@@ -990,7 +1006,10 @@ bool like_above(List<Shade> l, int y) {
     for (int n = 0; n < l.len(); n += 1) {
         Shade s = l[n]; int j = y - s.y;
         if (s.along.len() == 0) { continue; }
-        if (j < 1 || j >= s.down.len() || s.down[j] != s.down[j - 1]) { return false; }
+        int now = 0; int above = 0;                         // nothing above and below it
+        if (j >= 0 && j < s.down.len()) { now = s.down[j]; }
+        if (j >= 1 && j <= s.down.len()) { above = s.down[j - 1]; }
+        if (now != above) { return false; }
     }
     return true;
 }
@@ -998,10 +1017,12 @@ bool like_above(List<Shade> l, int y) {
 void paint_dots(Desktop d, Box b, int top, List<Shade> over) {
     if (empty(b)) { return; }
     List<Tainted int> row = new List<Tainted int>(b.w, 0);
-    List<int> pairs = new List<int>(b.w / 2, 0);
+    List<int> pairs = new List<int>(b.w / 2, 0); bool one = even(over, b); int colour = 0;
     for (int y = b.y; y < b.y + b.h; y += 1) {
         put_run(d, b, y, 0, b.w, top, row);
-        if (over.len() > 0) {
+        if (one) {
+            if (y == b.y || !like_above(over, y)) { colour = shades_at(over, b.x, y); }
+        } else {
             shade_line(over, b, y, pairs);
             int from = 0;
             for (int i = 1; i <= pairs.len(); i += 1) {
@@ -1010,7 +1031,7 @@ void paint_dots(Desktop d, Box b, int top, List<Shade> over) {
                 from = i;
             }
         }
-        screen_run(b.x, y, row, 0, b.w, 0);
+        screen_run(b.x, y, row, 0, b.w, colour);
     }
 }
 

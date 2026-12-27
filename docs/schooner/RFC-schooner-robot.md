@@ -551,7 +551,7 @@ how much there is in small blocks, not in large ones such as pictures.
 nanosecond, without a graphics chip, and compares what it shows after each of 32 rounds of presses with the same screen drawn slowly, dot
 by dot. It needs the files of the design, which are in another pull request, so `boot.sh` runs it only where they are. On that
 processor on 28 December 2026 the first change showed after 1 to 21 ms, a window was whole within 100 ms, a letter typed in the menu
-within 170, and the menu itself within 345, not 250. The test holds the menu to 400 ms until that is mended. One gap: while the menu, or a
+within 140, and the menu itself within 280, not 250. The test holds the menu to 320 ms until that is mended. One gap: while the menu, or a
 window that nobody has opened, is being drawn, a single piece can take up to 240 ms there, and a press made in it waits that long.
 With two pixels to a point there is four times as much to draw, and the times are not held to anything.
 
