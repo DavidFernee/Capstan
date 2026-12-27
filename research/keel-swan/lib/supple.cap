@@ -10,11 +10,16 @@
 const int FULL_TO=150*PER_MM;const int NONE_FROM=235*PER_MM;const int CROOK_TO=55*PER_MM;const int CROOK_FROM=95*PER_MM;const int DRAWN=70;const int PER_64=64;const int RELAXED=24;
 export struct Supple { List<int> who;List<int> part_;List<int> first_;List<int> next_;List<int> about;List<int> lost;List<int> side;List<bool> edge;List<int> relax;
     // raised: how far each arm is up from level, of 1024 (arms_raised).
-    void ease(Carved o,Borne_ e,List<int> m,List<int> raised){int n=self.who.len();if(n==0){return;}List<int> back_=e.carried_with(m,self.lost).nor;List<int> p=drawn_smooth_(self,o.pos,DRAWN,false);List<int> was=facing_(self,o);
+    // bones: where her collarbones run in this pose (collarbones).
+    void ease(Carved o,Borne_ e,List<int> m,List<int> raised,List<P3> bones){int n=self.who.len();if(n==0){return;}List<int> back_=e.carried_with(m,self.lost).nor;List<int> p=drawn_smooth_(self,o.pos,DRAWN,false);List<int> was=facing_(self,o);
         for(int i=0;i<n;i+=1){int v=self.who[i]*3;int w=self.part_[i];for(int c=v;c<v+3;c+=1){o.pos[c]=o.pos[c]+((p[c]+back_[c]-o.pos[c]*PER_64)*w/PER_64)/1024;}}
         // What was put back is crowded together over a raised shoulder, and would fold through itself: there the skin gives a little more.
-        if(raised[0]+raised[1]>0){List<int> q=drawn_smooth_(self,o.pos,RELAXED,true);for(int i=0;i<n;i+=1){int side=self.side[i];if(side<0||raised[side]==0){continue;}int v=self.who[i]*3;int w=self.part_[i]*raised[side]/1024*self.relax[i]/1024;for(int c=v;c<v+3;c+=1){o.pos[c]=o.pos[c]+((q[c]-o.pos[c]*PER_64)*w/PER_64)/1024;}}}
-        List<int> now=facing_(self,o);for(int i=0;i<n;i+=1){int v=self.who[i]*3;int x=o.nor[v]+now[v]-was[v];int y=o.nor[v+1]+now[v+1]-was[v+1];int z=o.nor[v+2]+now[v+2]-was[v+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[v]=x*16384/l;o.nor[v+1]=y*16384/l;o.nor[v+2]=z*16384/l;}
+        if(raised[0]+raised[1]>0){List<int> q=drawn_smooth_(self,o.pos,RELAXED,true);for(int i=0;i<n;i+=1){int side=self.side[i];if(side<0||raised[side]==0){continue;}int v=self.who[i]*3;int w=self.part_[i]*raised[side]/1024*self.relax[i]/1024;for(int c=v;c<v+3;c+=1){o.pos[c]=o.pos[c]+((q[c]-o.pos[c]*PER_64)*w/PER_64)/1024;}
+                P3 up=over_bone_(bones,side,p3(o.pos[v],o.pos[v+1],o.pos[v+2]));o.pos[v]=o.pos[v]+up.x*w/1024;o.pos[v+1]=o.pos[v+1]+up.y*w/1024;o.pos[v+2]=o.pos[v+2]+up.z*w/1024;}}
+        List<int> now=facing_(self,o);for(int i=0;i<n;i+=1){int v=self.who[i]*3;int x=o.nor[v]+now[v]-was[v];int y=o.nor[v+1]+now[v+1]-was[v+1];int z=o.nor[v+2]+now[v+2]-was[v+2];
+            // Where it folded as it was carried, which way it faced says nothing: over a raised shoulder the skin faces as it now lies.
+            int side=self.side[i];if(side>=0&&!self.edge[i]){int q=m_min(self.part_[i],512)*2*raised[side]/1024*self.relax[i]/1024;x+=(now[v]-x)*q/1024;y+=(now[v+1]-y)*q/1024;z+=(now[v+2]-z)*q/1024;}
+            int l=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[v]=x*16384/l;o.nor[v+1]=y*16384/l;o.nor[v+2]=z*16384/l;}
         size_up(o);}
 }
 // What the shared body has learnt of a bent elbow left a pit there with an edge to it, 58 degrees bent. Here the skin is drawn smooth instead, so that is let go.
@@ -26,6 +31,19 @@ export Supple supple(Borne_ e,Rig rest){Carved f=e.f;int n=f.pos.len()/3;List<in
     for(int i=0;i<n;i+=1){if(w[i]==0||by[i].len()==0){continue;}s.who.push(i);s.side.push(near_[i]);bool edge=false;for(int k=0;k<by[i].len();k+=1){int twice=0;for(int c=0;c<by[i].len();c+=1){if(by[i][c]==by[i][k]){twice+=1;}}if(twice<2){edge=true;}}s.edge.push(edge);int past=0;if(near_[i]>=0){P3 j=rest.chest.back(rest.upper[near_[i]].o);P3 q=rest.chest.back(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));past=m_abs(q.x)-m_abs(j.x);}s.relax.push(slow_in_((65*PER_MM-past)*1024/(60*PER_MM)));s.part_.push(w[i]);s.first_.push(s.next_.len());for(int k=0;k<by[i].len();k+=1){s.next_.push(by[i][k]);}}s.first_.push(s.next_.len());
     if(s.who.len()>0){List<int> p=drawn_smooth_(s,f.pos,DRAWN,false);for(int i=0;i<s.who.len();i+=1){int v=s.who[i]*3;for(int c=v;c<v+3;c+=1){s.lost[c]=f.pos[c]*PER_64-p[c];}}}return s;}
 export Supple unmoved(){return new Supple{who:new List<int>(),part_:new List<int>(),first_:new List<int>(),next_:new List<int>(),about:new List<int>(),lost:new List<int>(),side:new List<int>(),edge:new List<bool>(),relax:new List<int>()};}
+// Each collarbone from the breastbone, by its forward bow, to the point of the shoulder, where the shared body has it (lib/flesh there); then which way is forward.
+export List<P3> collarbones(Physique b,Rig r,Rig rest){List<P3> l=new List<P3>();int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*PER_MM*(1000-b.legs)/1000*340/1000;At_ t=r.chest;
+    for(int i=0;i<2;i+=1){int s=1-2*i;P3 j=rest.chest.back(rest.upper[i].o);P3 n=t.back(r.upper[i].o);P3 inner_=t.put(s*22*per,sy,17*per);P3 outer_=t.put(j.x*86/100+n.x-j.x,j.y+30*per+n.y-j.y,-8*per+n.z-j.z);P3 bow=p3((inner_.x*55+outer_.x*45)/100+t.z.x*(10*per)/WHOLE,(inner_.y*55+outer_.y*45)/100+t.z.y*(10*per)/WHOLE,(inner_.z*55+outer_.z*45)/100+t.z.z*(10*per)/WHOLE);l.push(inner_);l.push(bow);l.push(outer_);}
+    l.push(t.z);return l;}
+const int BONE_UP=5*PER_MM;const int HOLLOW=7*PER_MM;
+int bump_over_(int off,int wide){int q=off*1024/wide;int e=1024+q*q/1024;return 1024*1024/e*1024/e;}
+// What a collarbone does to the skin that lies over it: a ridge, and a hollow above.
+P3 over_bone_(List<P3> bones,int side,P3 p){P3 fore=bones[6];int best=1<<40;int by=0;for(int k=0;k<2;k+=1){P3 a=bones[side*3+k];P3 b=bones[side*3+k+1];int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int vx=p.x-a.x;int vy=p.y-a.y;int vz=p.z-a.z;int long_=m_max(ux*ux+uy*uy+uz*uz,1);int t=m_clamp((vx*ux+vy*uy+vz*uz)*1024/long_,0,1024);
+        int x=vx-ux*t/1024;int y=vy-uy*t/1024;int z=vz-uz*t/1024;int d=x*x+y*y+z*z;if(d>=best){continue;}best=d;by=0;int front=(x*(fore.x>>10)+y*(fore.y>>10)+z*(fore.z>>10))/1024;if(front< -12*PER_MM||front>45*PER_MM){continue;}
+        // across the bone, upward: forward turned a quarter about it
+        P3 c=across_both(fore,p3(ux,uy,uz));int l=m_max(whole_root_((c.x>>8)*(c.x>>8)+(c.y>>8)*(c.y>>8)+(c.z>>8)*(c.z>>8)),1);int up=(x*(c.x>>8)+y*(c.y>>8)+z*(c.z>>8))/l;if(c.y<0){up=0-up;}
+        int whole_=(k*1024+t)/2;int ends=m_min(m_clamp(whole_*1024/60+300,0,1024),m_clamp((1024-whole_)*1024/300,0,1024));by=(bump_over_(up,7*PER_MM)*BONE_UP-bump_over_(up-18*PER_MM,11*PER_MM)*HOLLOW)/1024*ends/1024;by=by*m_clamp((front+12*PER_MM)*1024/(10*PER_MM),0,1024)/1024;}
+    return p3(fore.x*by/WHOLE,fore.y*by/WHOLE,fore.z*by/WHOLE);}
 // She is made with her arms level: 0 there and below, and 1024 once an arm is most of the way from there to straight up.
 export List<int> arms_raised(Rig rest,Rig now){List<int> l=new List<int>();for(int s=0;s<2;s+=1){P3 a=rest.upper[s].y;P3 b=now.upper[s].y;int up=(dot_(a,rest.chest.y)>>10)-(dot_(b,now.chest.y)>>10);l.push(slow_in_((up-200)*1024/500));}return l;}
 // Every corner of the part in hand to the middle of its neighbours, again and again; the rest stay, and if `held` the edges where another piece of skin goes on. 1/64 of a unit.
