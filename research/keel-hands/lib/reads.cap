@@ -58,11 +58,14 @@ List<Mark_> last_few_but_(List<Mark_> l,int upto){List<Mark_> m=new List<Mark_>(
 void differently_(Pianist q,Pianist best,int since,int from,int to,int a,int seed){List<Note_> n=q.parts[0].n;
     // A key brushed by a finger on its way past: that finger is held up there, higher at each try.
     q.parts[0].held_up=lifts_of(best.parts[0].held_up);for(int b=best.blows.len()-1;b>=0;b-=1){Blow w=best.blows[b];if(w.at_<since){break;}if(!w.meant&&w.at_<to+60&&w.finger>1){q.parts[0].held_up.push(new Lifted_{finger:w.finger,from:w.at_-HELD_UP_BEFORE,to:w.at_+90,by:140+a*50});}}
-    List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-420){continue;}if(o.at_>=to){break;}Note_ w=was[i];
-        o.aim=w.aim;o.deep=w.deep;o.hover=w.hover;o.ahead=w.ahead;o.touch=w.touch;o.drop=w.drop;q.parts[0].where[i]=best.parts[0].where[i];if(o.at_<from){continue;}
+    List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-GOES_BACK-400){continue;}if(o.at_>=to){break;}Note_ w=was[i];
+        o.aim=w.aim;o.long_=w.long_;o.deep=w.deep;o.hover=w.hover;o.ahead=w.ahead;o.touch=w.touch;o.drop=w.drop;q.parts[0].where[i]=best.parts[0].where[i];if(o.at_<from){continue;}
         int off=m_clamp(w.off_,-200,200);guess=(guess*75+74)%65537;int d1=guess%7-3;int d2=guess/7%5-2;int d3=guess/35%5;
         if(w.done){o.ahead=m_clamp(o.ahead+(w.heard-w.at_)*8/10,40,280);int more=(w.want-w.hit);o.deep=m_clamp(o.deep+more*2/3,-300,1100);if(m_abs(off)>25){o.aim=m_clamp(o.aim-off/4,-160,160);}if(more>40&&o.touch>30){o.touch=m_max(o.touch*9/10,28);}if(more< -40){o.touch=m_min(o.touch*11/10+2,300);}}
         else{o.aim=m_clamp(o.aim-off*4/10,-200,200);o.ahead=m_min(o.ahead+14,280);if(m_abs(off)<70){o.deep=m_min(o.deep+140,1100);}}
+        // A note that will not come: the finger is lifted well clear first, by turns, and the keys before it are let go sooner.
+        if(!w.done&&a%2==1){if(o.finger>1){q.parts[0].held_up.push(new Lifted_{finger:o.finger,from:o.at_-LIFTS_FROM,to:o.at_-LIFTS_TILL,by:120+d3*50});}}
+        if(!w.done&&a%4>1){for(int j=0;j<i;j+=1){if(n[j].at_+n[j].long_>o.at_-260&&n[j].at_<o.at_-60){n[j].long_=m_max(n[j].long_*(80-a%3*12)/100,60);}}}
         if(a>0){o.aim=m_clamp(o.aim+d1*12,-200,200);o.hover=m_clamp(o.hover+d2*70,0,600);}if(a>1){int s=(a%2*2-1)*(20+a*10);for(int j=0;j<n.len();j+=1){if(m_abs(n[j].at_-o.at_)<25){q.parts[0].where[j]=best.parts[0].where[j]+s;}}}if(a>2){o.ahead=m_clamp(o.ahead+(d3-2)*10,40,280);}}}
-const int HELD_UP_BEFORE=200;const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
+const int HELD_UP_BEFORE=200;const int LIFTS_FROM=380;const int LIFTS_TILL=110;const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
 const int CLEAN_ENOUGH=140;
