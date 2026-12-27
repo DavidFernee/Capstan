@@ -38,7 +38,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 |---|---|
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
 | `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
-| `../icons.cap` | Our 29 small icons, drawn from points |
+| `../icons.cap` | Our 30 small icons, drawn from points |
 | `papers.cap` | What stands for each document: its own first words, rows or colours |
 | `../badges.cap` | The programs' marks |
 | `keepsakes/` | Three photographs, and how Keel draws them |
