@@ -278,6 +278,13 @@ def compiler(work, counts, branches=None):
         jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
                  ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
     jobs += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, f] for arm in ([], ["--arm64"]) for f in tests("tests/helm", "tests/runtime")]
+    # Programs for a Mac, as tests/mac/mac.py builds them, with the two builtins that target refuses.
+    jobs += [["native", "--macos", "-o", out, "--rt", nrt, f] for f in tests("tests/accept", "tests/runtime")]
+    lacks = []
+    for name, use in (("display", "host_display()"), ("shm", "host_shm(64)")):
+        lacks.append(["native", "--macos", "-o", out, "--rt", nrt, os.path.join(work, "mac_%s.cap" % name)])
+        with open(lacks[-1][-1], "w") as f:
+            f.write("int main() { return %s; }\n" % use)
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
@@ -290,11 +297,12 @@ def compiler(work, counts, branches=None):
     for arm in ([], ["--arm64"]):
         must_pass += [["native", "--program", *arm, "-o", image, "--rt", nrt, f] for f, image in parts.items()]
         must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
-    must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
+    must_reject = lacks + [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["native", "--program", "--kernel", "-o", os.path.join(work, "both.cap"), "--rt", nrt, r42],
                    ["native", "--program", "-o", os.path.join(work, "Not-a-name.cap"), "--rt", nrt, r42],
                    ["native", "--arm64", "-o", out, "--rt", nrt, r42],
+                   ["native", "--macos", "--kernel", "-o", out, "--rt", nrt, r42],
                    ["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
                    ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
                    ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],

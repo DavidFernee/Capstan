@@ -76,6 +76,9 @@ work on the Mac is not installed, and an older one is replaced only by one that 
 With `make mac-pack MAC_ADDRESS=https://...` the script fetches the pack from there itself. Nothing is published yet, so
 there is no such address. The SHA-256 is worth as much as the way the script itself came.
 
+On the same MacBook, on the same day, a pack made there was installed, installed again over itself, and refused with one
+byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of a small program takes 0.7 seconds.
+
 ## Tests
 
 - `tests/mac/mac.py`: every program of `tests/runtime` and `tests/accept` that builds for x86-64 must say the same and end
