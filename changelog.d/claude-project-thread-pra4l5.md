@@ -42,4 +42,4 @@
 - Keel, research: in the outback game faces keep the corners Keel gave them round the mouth, the nostrils and the lids, and the steps where skin folds on
   itself are evened out, so that lips meet along a line and nothing looks torn. Hairlines are finer.
 - Keel, research: skin in a live page no longer turns dark where a soft slope leans off its own flat, which showed as a jagged patch by the thumb and cracks at a wrist
-  (`research/keel-live/live.js`). The outback game's cuffs end in an even edge that stands clear of the wrist.
+  (`research/keel-live/live.js`). The outback game's sleeves end in proper cuffs, clear of the wrist.
