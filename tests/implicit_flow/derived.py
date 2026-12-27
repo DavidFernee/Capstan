@@ -319,12 +319,16 @@ MATCHING = """int main() {
 }
 """
 REGEX = ["lib/std/regex.cap", "lib/std/utf8.cap"]
+JOINING = ('if (let d = host_start_directory("read,list")) { if (let nm = validate_name(%s)) { RelPath at = "a"; at = path_join(at, nm); '
+           'println(path_text(at)); if (let names = dir_list(d, at, 9)) { println("listed"); } } }')
 # What docs/SPEC.md says to write in place of what is refused.
 MENU = 'List<string> menu = new List<string>(); menu.push("one"); menu.push("two"); '
 TALLY = ('Map<Count> t = new Map<Count>(); if (let one = count_of(1)) { for (int i = 0; i < 3; i += 1) { Count was = count_zero(); '
          'if (let n = t.get(int_to_str(v))) { was = n; } if (let more = count_add(was, one)) { t.set(int_to_str(v), more); } } } '
          'show(t.get(int_to_str(v)));')
 LIBRARIES = {
+    "a path, joined to a name that input gave": ([], KEEPING, JOINING % "line", ""),
+    "a path, joined to a computed name": ([], KEEPING, JOINING % 'taint("a" + int_to_str(v * 7))', DERIVED),
     "a menu's line, by a sum": ([], KEEPING, MENU + "println(menu[v - 1]);", DERIVED),
     "a menu's line, by comparing": ([], KEEPING, MENU + "for (int i = 0; i < menu.len(); i += 1) { if (i + 1 == v) { println(menu[i]); } }", ""),
     "a tally of numbers": ([], KEEPING, 'Map<int> t = new Map<int>(); if (let n = t.get(int_to_str(v))) { t.set(int_to_str(v), n + 1); } '
