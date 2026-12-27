@@ -88,6 +88,7 @@ export struct Diver {
     Stance pose;
     At_ lies;
     int kick;                                              // where in a kick, so that the fins bend the right way; 65536 to a whole one
+    bool standing;                                         // on a deck, and not swimming
     int bar10;                                             // what the gauge shows
     int air_ml;                                            // what is in the jacket, as it is down there
     bool draft;                                            // see stands_in_
@@ -101,10 +102,10 @@ export struct Diver {
         a.pose = p;
         a.placed = laid_down(rigged(a.b, p), self.lies);
         a.coarse = self.fine;
-        // next to the skin, the shared stinger suit from neck to ankles, and nothing loose that could work its way out through the rubber
+        // the shared wetsuit, 3 mm, black with bright bands
         a.bare = true;
-        a.suit = STINGER;
-        a.under = c.paints.kit(new Strip_{style: 0, a: DIVER_DARK[self.colours], b: 0, c: 0, number: 0, cloth: SUIT_CLOTH});
+        a.suit = WETSUIT + 3;
+        a.under = c.paints.kit(new Strip_{style: 1, a: DIVER_DARK[self.colours], b: DIVER_BRIGHT[self.colours], c: 0x3A3F46, number: 0, cloth: SUIT_CLOTH});
         a.barefoot = true;
         if (self.draft) {
             self.stands_in_(c);
@@ -119,10 +120,6 @@ export struct Diver {
         }
         int per = PER_MM * (a.b.tall * 1000 / 1750) / 1000;
         int bright = DIVER_BRIGHT[self.colours];
-        List<Carved> suit = self.suit_(c.paints, r, per, bright);
-        for (int i = 0; i < suit.len(); i += 1) {
-            c.stand(suit[i]);
-        }
         At_ back = back_of_(r);
         List<Carved> jacket = self.jacket_(c.paints, r, back, per, bright);
         for (int i = 0; i < jacket.len(); i += 1) {
@@ -132,10 +129,11 @@ export struct Diver {
         c.stand(self.mask_(c, per, bright));
         c.stand(self.breather_(back, r, per));
         for (int i = 0; i < 2; i += 1) {
+            c.stand(self.boot_(r, i, per));
             c.stand(self.fin_(r, i, per, bright));
         }
     }
-    // For trying how the gear sits, in seconds and not minutes: the same body and head in plain clay, all of it in a grey suit.
+    // For trying how the gear sits, in seconds and not minutes: the same body and head in plain clay, in the same suit.
     void stands_in_(Camera_ c) {
         Athlete a = self.a;
         if (let r = a.placed) {
@@ -148,52 +146,10 @@ export struct Diver {
             Cast s = q.mould(100, 0, p3(h.x - out, h.y - out, h.z - out), p3(h.x + out, h.y + out, h.z + out));
             s.f.parts[0] = stock_of(OF_RUBBER, 0xB08870, 3, 800);
             c.stand(s.f);
+            if (let on = suit_on(q, a.b, r, a.suit, PER_MM * (a.b.tall * 1000 / 1750) / 1000, self.fine, a.under, a.sweat)) {
+                c.stand(on.f);
+            }
         }
-    }
-    // Knitted cloth over foamed rubber, 3 mm: from the neck to wrists and ankles, black with a bright yoke and forearms.
-    List<Carved> suit_(Paints w, Rig r, int per, int bright) {
-        List<P3> box = room_for_(r);
-        Cast s = self.trunk.mould(80 * self.fine / 1000, 4 * per, box[0], box[1]);
-        List<int> dark = new List<int>();
-        List<int> light = new List<int>();
-        for (int k = 0; k < s.near.len(); k += 1) {
-            P3 p = p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]);
-            int n = s.near[k];
-            int v = r.neck.back(p).y - 44 * per;
-            v = m_max(v, 108 * per - far_apart(p, r.head.o));
-            for (int i = 0; i < 2; i += 1) {
-                if (far_apart(p, r.hand[i].o) < 260 * per) {
-                    v = m_max(v, -16 * per - r.hand[i].back(p).y);
-                }
-            }
-            if (n == 200) {
-                v = 2000;
-            }
-            // the bright panels: a sleeve from below the shoulder to above the elbow, and a band under each knee
-            int h = 4000;
-            for (int i = 0; i < 2; i += 1) {
-                P3 u = r.upper[i].back(p);
-                h = m_min(h, m_max(m_max(-u.y - r.arm * 62 / 100, u.y + r.arm * 22 / 100), whole_root_(u.x * u.x + u.z * u.z) - 84 * per));
-                P3 q = r.shin[i].back(p);
-                h = m_min(h, m_max(m_max(-q.y - r.shank * 30 / 100, q.y + r.shank * 20 / 100), whole_root_(q.x * q.x + q.z * q.z) - 110 * per));
-            }
-            dark.push(m_max(v, -h));
-            light.push(m_max(v, h));
-            s.f.grain[k * 3] = p.x;
-            s.f.grain[k * 3 + 1] = 90000;
-            s.f.grain[k * 3 + 2] = 0;
-        }
-        int cloth = 0;
-        int cloth2 = w.kit(new Strip_{style: 0, a: bright, b: bright, c: bright, number: 0, cloth: SUIT_CLOTH});
-        cloth = w.kit(new Strip_{style: 0, a: DIVER_DARK[self.colours], b: 0, c: 0, number: 0, cloth: SUIT_CLOTH});
-        Carved f = cut_along(s, dark).f;
-        f.parts[0] = stock_of(OF_CLOTH, cloth, 0, 200);
-        Carved f2 = cut_along(s, light).f;
-        f2.parts[0] = stock_of(OF_CLOTH, cloth2, 0, 200);
-        List<Carved> both = new List<Carved>();
-        both.push(f);
-        both.push(f2);
-        return both;
     }
     // The jacket: a stout nylon bag that goes round the back and under the arms, fuller the more air there is in it.
     List<Carved> jacket_(Paints w, Rig r, At_ b, int per, int bright) {
@@ -447,6 +403,25 @@ export struct Diver {
         return f;
     }
     // A fin: a pocket round the foot, and a blade with a stiff rail down each side that lags behind the foot as it kicks.
+    // A boot of the same rubber, up over the end of the suit.
+    Carved boot_(Rig r, int i, int per) {
+        At_ d = r.foot[i];
+        int out = 11000;
+        Cast s = self.trunk.mould(80 * self.fine / 1000, 11 * per / 2, p3(d.o.x - out, d.o.y - out, d.o.z - out), p3(d.o.x + out, d.o.y + out, d.o.z + out));
+        List<int> g = new List<int>();
+        for (int k = 0; k < s.near.len(); k += 1) {
+            int n = s.near[k];
+            P3 q = r.shin[i].back(p3(s.f.pos[k * 3], s.f.pos[k * 3 + 1], s.f.pos[k * 3 + 2]));
+            int v = q.y + r.shank - 85 * per;
+            if (n < 50 || n >= 80 || n % 10 != i) {
+                v = 4000;
+            }
+            g.push(v);
+        }
+        Carved f = largest_(cut_along(s, g)).f;
+        f.parts[0] = stock_of(OF_RUBBER, 0x1C1E22, SMOOTH_, 700);
+        return f;
+    }
     Carved fin_(Rig r, int i, int per, int bright) {
         At_ d = r.foot[i];
         int long_ = self.a.b.tall * 152 / 1000;                          // of the foot, mm
@@ -477,6 +452,11 @@ export struct Diver {
         // which way the foot is going: the blade trails
         int t = (self.kick + i * 32768) & 65535;
         int lag = (turn_cosine_(t) >> 10) * 130 / 1024;                  // mm at the tip
+        int droop = 40;
+        if (self.standing) {                                             // flat on the deck
+            lag = 0;
+            droop = 22;
+        }
         int rows = 22;
         int cols = 14;
         List<P3> left_ = new List<P3>();
@@ -491,7 +471,7 @@ export struct Diver {
                 if (u > 900) {
                     half -= (u - 900) * (u - 900) / 1100;
                 }
-                int y = -46 - u * 40 / 1000 - lag * (u * u / 1000) / 1000;
+                int y = -46 - u * droop / 1000 - lag * (u * u / 1000) / 1000;
                 for (int e = 0; e <= cols; e += 1) {
                     int x = (e * 2 - cols) * half / cols;
                     int dip = 0;
@@ -599,10 +579,9 @@ At_ back_of_(Rig r) {
 export Diver diver(Athlete a, int colours) {
     a.bare = true;
     a.barefoot = true;
-    a.suit = 200;
     a.sweat = 700;
     a.l.smile = 0;
     a.l.open = 120;
     a.air = p3(0, -500, 0);                                               // hair and cloth hardly weigh anything in the sea
-    return new Diver{a: a, colours: colours, pose: finning(0, 400), lies: heading(p3(0, 0, 0), 0, 0, 0), kick: 0, bar10: 1500, air_ml: 2500, draft: false, fine: 1000, trunk: a.clay, mouth: p3(0, 0, 0), eye: p3(0, 0, 0)};
+    return new Diver{a: a, colours: colours, pose: finning(0, 400), lies: heading(p3(0, 0, 0), 0, 0, 0), kick: 0, standing: false, bar10: 1500, air_ml: 2500, draft: false, fine: 1000, trunk: a.clay, mouth: p3(0, 0, 0), eye: p3(0, 0, 0)};
 }

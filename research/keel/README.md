@@ -37,7 +37,7 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 | ask whether two can share a program | `research/keel/keel together movement furniture` |
 | look for mistakes without building | `research/keel/keel check my.cap` |
 
-## Four front doors so far
+## Five front doors so far
 
 **People** (`doors/people.cap`). Say what matters to you, and the rest comes from the number:
 
@@ -45,6 +45,16 @@ The line `// uses: physics` is how a program says which libraries it wants. Seve
 KeelPerson anna = keel_person(12).woman().tall(1690).aged(26).doing(KeelPose.Running);
 Pixmap picture = anna.photo(KeelCare.Quick);              // several minutes, even so
 ```
+
+**People on their feet** (`doors/walkers.cap`). Say where somebody should go and let time pass; they do the rest, one planted foot after another:
+
+```
+KeelWalker anna = keel_on_foot(keel_person(12), 0, 0, 0);
+anna.goes_to(3000, 12000, KeelPace.Strolling);
+anna.lives(40);                                   // 40 ms later
+```
+
+There is no way to put anybody anywhere, so nobody glides, and nobody stands like a post. Somebody of whom a program says nothing stands at ease, each in their own way (`keel-athletes/lib/at_ease.cap`). For a crowd or a page: [keel-people](../keel-people/README.md).
 
 **Athletes** (`doors/athletes.cap`). What somebody can do, and how they move when they do it:
 
@@ -54,6 +64,14 @@ KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
 ```
 
 An effort is a share of her own best, so there is nowhere to ask for more than she has.
+
+Some things she does without being told, so every sport has them. If a move leaves her on the ground she gets up again, whichever way she lies; and if she stops, puffing hard, she bends over with her hands on her knees until she has breath enough. A sport only speaks up when it wants something else:
+
+```java
+KeelMotion dive = ava.performs(our_dive);                                       // and up again
+KeelMotion try_ = ava.performs_and(our_dive, KeelWhenDown.StaysDown);           // our own celebration comes next
+run.when_spent(KeelWhenSpent.StandsTall);                                       // run = ava.sets_off()
+```
 
 **Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do.
 

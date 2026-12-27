@@ -17,12 +17,12 @@ The place, near the Whitsundays, is our reading of what was asked for.
 | `lib/under.cap` | The camera under water: haze, sunlight through the swell, bubbles, the photographer's lamps | pictures |
 | `lib/dive.cap` | A diver as weights, volumes and pressures: buoyancy, breathing, air used, finning, bubbles | no |
 | `lib/made.cap` | Hoses, straps, boxes and turned parts | shapes |
-| `lib/scuba.cap` | Suit, jacket, cylinder, regulator, gauge, mask and fins, fitted to any shared Keel person | shapes |
+| `lib/scuba.cap` | Boots, jacket, cylinder, regulator, gauge, mask and fins, fitted to any shared Keel person | shapes |
 | `lib/liveaboard.cap` | The boat | shapes |
 | `lib/aboard.cap` | People standing on the boat: a lookout, a hand on deck, divers about to go in | no |
 
 The divers are the shared Keel people from `research/keel-athletes`. Nothing of the body is copied or changed here: the gear is fitted to
-whatever body it is given.
+whatever body it is given. The wetsuit is one of the shared suits, `a.suit = WETSUIT + 3` for 3 mm, in `keel-athletes/lib/suit.cap`.
 
 ## Making the pictures
 

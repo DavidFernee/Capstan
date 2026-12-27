@@ -1,0 +1,47 @@
+// Getting up from face down, by hands and knees: the arms push the chest off the ground and the hips go back over the knees; the trunk comes up over them; one foot steps through to stand flat in front; and over that foot they rise,
+// a hand on its knee, and bring the other up beside it. This is getting up and staying where they are. To get up and be away, straight into a sprint, is lib/rising.
+//
+//   Movement m=up_off_the_front(body,LEFT_SIDE,EASY_UP);         the foot that steps through; as long as they would take from the back
+//
+// Everything here is by eye, but for what no body can do, which is checked. The knee and the toes that stay down stay where they are until they leave. Needs lib/off_the_back before it.
+//
+// By time, 1000 for all of it: how far forward the hips, the chest and the head lean, degrees from upright; how far the thighs have come up from the ground, degrees; and then, from kneeling on one knee, how far the hips have gone
+// ahead to over the front foot, and up to standing, thousandths of the way.
+const List<int> FRONT_AT_=of_nine_(0,120,290,440,580,680,780,890,1000);
+const List<int> FRONT_TIP_=of_nine_(90,86,78,34,24,30,40,18,2);const List<int> FRONT_CHEST_=of_nine_(86,76,80,34,24,36,44,20,2);const List<int> FRONT_HEAD_=of_nine_(76,56,52,18,12,20,26,10,0);
+const List<int> FRONT_THIGH_=of_nine_(0,22,78,96,82,82,82,82,82);
+const List<int> FRONT_ON_=of_nine_(0,0,0,0,0,380,840,1000,1000);const List<int> FRONT_HIGH_=of_nine_(0,0,0,0,0,110,420,830,1000);
+const int THROUGH_FROM_=430;const int THROUGH_TO_=590;const int BESIDE_FROM_=690;const int BESIDE_TO_=910;     // the first foot steps through; the other is brought up beside it
+const int PALMS_LAST_=285;const int PALMS_GONE_=470;                         // the hands leave the ground, and have come to the thighs
+const int KNEE_DOWN_=33;const int TUCKED_=84;const int FEET_OUT_=62;               // how high the middle of a knee is that rests on the ground, and how far out the feet are, thousandths of their height; the heel over toes that are tucked under, degrees
+const int OFF_THE_THIGH_=62;                                                   // a wrist over the middle of the thigh its hand rests on, thousandths of their height
+const int CLEARS_=9;                                                            // a foot in the air is at least this far off the ground, thousandths of their height
+struct UpFront_ { Physique b;int first;int thigh;int knee;int low;int ahead; }       // the foot that steps through; how long a thigh is; how far ahead the knees rest; how high the hips lie; and where the first foot stands: 1/32 mm
+Footstep_ front_step_(Physique b,int s,int z){return new Footstep_{from_:0,to:0,at_:p3((1-2*s)*b.tall*FEET_OUT_/1000,0,z/PER_MM),yaw:(1-2*s)*40,fast:0,own:no_step_()};}
+P3 on_hands_(UpFront_ w,int s){Physique b=w.b;int h=b.tall*PER_MM;return p3((1-2*s)*(b.shoulder*h/2000+h*45/1000),h*29/1000,w.knee+w.thigh+h*(1000-b.legs)/1000*39/100);}
+Stance front_trunk_(int u){Stance p=standing_pose();p.finely(0,0,keyed_(FRONT_AT_,FRONT_TIP_,u)*64,0);p.finely(1,0,keyed_(FRONT_AT_,FRONT_CHEST_,u)*64,0);p.finely(2,0,keyed_(FRONT_AT_,FRONT_HEAD_,u)*64,0);return p;}
+UpFront_ up_front_by_(Physique b,int first){Stance p=front_trunk_(0);int low=trunk_down_(b,p,0,0).y;Rig r=boned(b,p);P3 a=turned_foot_(b,front_step_(b,0,0),TUCKED_);int up=a.y-b.tall*PER_MM*KNEE_DOWN_/1000;int knee=a.z+whole_root_(r.shank*r.shank-up*up);
+    return new UpFront_{b:b,first:first,thigh:r.leg,knee:knee,low:low,ahead:knee+r.leg*110/100};}
+// Where the hips are: over the knees, as a thigh turns about the one that stays down; and from there up over the foot in front.
+P3 front_hip_(UpFront_ w,int u){int down_=w.b.tall*PER_MM*KNEE_DOWN_/1000;int least_up=angle_of_(m_max(w.low-down_,0),whole_root_(w.thigh*w.thigh-(w.low-down_)*(w.low-down_)));int turn=least_up+keyed_(FRONT_AT_,FRONT_THIGH_,u)*WHOLE_TURN/360*(WHOLE_TURN/4-least_up)/(WHOLE_TURN/4);
+    P3 kneels=p3(0,down_+((w.thigh*(turn_sine_(turn)>>4))>>16),w.knee+((w.thigh*(turn_cosine_(turn)>>4))>>16));P3 stands=p3(0,stood_high_(w.b)*992/1000,w.ahead);
+    return p3(0,kneels.y+(stands.y-kneels.y)*keyed_(FRONT_AT_,FRONT_HIGH_,u)/1000,kneels.z+(stands.z-kneels.z)*keyed_(FRONT_AT_,FRONT_ON_,u)/1000);}
+// An ankle, and how far the toes are down.
+Lifted_ front_foot_(UpFront_ w,int s,int u,int heel){Physique b=w.b;int from_=BESIDE_FROM_;int to=BESIDE_TO_;int lift=b.tall*PER_MM*45/1000;if(s==w.first){from_=THROUGH_FROM_;to=THROUGH_TO_;lift=b.tall*PER_MM*12/1000;}
+    int e=soft_step_(u,from_,to);P3 a=turned_foot_(b,front_step_(b,s,0),heel);P3 z=turned_foot_(b,front_step_(b,s,w.ahead),0);P3 q=partly_to(a,z,e);int bump=turn_sine_(m_clamp((u-from_)*32768/(to-from_),0,32768))>>10;int d=heel*(1024-e)/1024;
+    return new Lifted_{at_:p3(q.x,q.y+lift*bump/1024,q.z),down_by:d,yaw:(1-2*s)*40,down:e==0||e>=1024,toes:toes_bend_(d*64)*(1024-bump)/1024};}
+export int sole_low_(Physique b,Rig r,int s){return m_min(sole_of(b,r,s,0).y,m_min(sole_of(b,r,s,1).y,sole_of(b,r,s,2).y));}
+Stance off_front_at_(UpFront_ w,int u){Physique b=w.b;int h=b.tall*PER_MM;Stance p=front_trunk_(u);P3 hip=front_hip_(w,u);hips_to_(b,p,hip.y);P3 at_=p3(0,0,hip.z);
+    // The other foot's heel goes on up as the hips go ahead of it.
+    for(int s=0;s<2;s+=1){Lifted_ f=front_foot_(w,s,u,TUCKED_);int from_=THROUGH_FROM_;int to=THROUGH_TO_;if(s!=w.first){from_=580;to=760;}
+        P3 pole=one_long(partly_to(p3(0,-WHOLE,WHOLE/2),p3((1-2*s)*WHOLE/6,WHOLE/4,WHOLE),soft_step_(u,from_,to)));P3 way_=flat_way_(f.yaw*64/10);int c=whole_cosine(f.down_by)>>10;p.foot(s,((way_.x>>10)*c)>>10,0-(whole_sine(f.down_by)>>10),((way_.z>>10)*c)>>10);p.n[76+s]=f.toes;P3 puts=less(f.at_,at_);hips_to_(b,p,hip.y);leg_to_(b,p,s,puts,pole);
+        // Toes that come through clear the ground by a little.
+        if(!f.down){int off_=BESIDE_FROM_;int on_=BESIDE_TO_;if(s==w.first){off_=THROUGH_FROM_;on_=THROUGH_TO_;}int clear_=h*CLEARS_/1000*m_min(soft_step_(u,off_,off_+40),1024-soft_step_(u,on_-40,on_))/1024;for(int k=0;k<4;k+=1){hips_to_(b,p,hip.y);int under=clear_-sole_low_(b,boned(b,p),s);if(under<=PER_MM){break;}puts=p3(puts.x,puts.y+under,puts.z);leg_to_(b,p,s,puts,pole);}}}
+    hips_to_(b,p,hip.y);Rig now=boned(b,p);int free=soft_step_(u,PALMS_LAST_,PALMS_GONE_);int leans=soft_step_(u,560,680);int hangs=soft_step_(u,790,960);
+    for(int s=0;s<2;s+=1){int o=1-2*s;P3 down=less(on_hands_(w,s),at_);P3 along_=one_long(less(now.shin[s].o,now.thigh[s].o));P3 knee_=p.w(s,8);int on=dot_(knee_,along_);P3 out=one_long(p3(knee_.x-((along_.x*on)>>20),knee_.y-((along_.y*on)>>20),knee_.z-((along_.z*on)>>20)));
+        P3 thigh_=along_by(partly_to(now.thigh[s].o,now.shin[s].o,560+leans*200/1024),out,h*OFF_THE_THIGH_/1000*thick_(b)/1000);thigh_=p3(thigh_.x+o*h*12/1000,thigh_.y,thigh_.z);
+        P3 sh=now.upper[s].o;P3 hang=p3(sh.x+o*h*32/1000,sh.y-h*318/1000,sh.z+h*22/1000);P3 to_=partly_to(partly_to(down,thigh_,free),hang,hangs);int round=turn_sine_(hangs*32)>>10;to_=p3(to_.x+o*h*45/1000*round/1024,to_.y,to_.z+h*25/1000*round/1024);P3 pole=one_long(partly_to(p3(o*WHOLE*35/100,WHOLE,-WHOLE*3/10),p3(o*WHOLE/2,-WHOLE/4,-WHOLE),soft_step_(u,180,PALMS_GONE_)));P3 flat_=p3(o*100,-90,1024);
+        hand_put_(b,p,s,to_,pole,one_long(flat_),free,free==0);set_way_(p,s,3,one_long(partly_to(p3(0,-WHOLE,0),p3(-o*WHOLE,-WHOLE/3,0),free)));p.fingers(s,60+90*free/1024,300,300);}
+    hips_to_(b,p,hip.y);return p;}
+export Movement up_off_the_front(Physique b,int first,int lasts){int ms=m_clamp(lasts,1500,8000)/GT*GT;UpFront_ w=up_front_by_(b,first);Movement m=movement("getting up off the front",BY_FOOT,first,0);m.maker=b.tall*b.legs;P3 from_=front_hip_(w,0);
+    for(int t=0;t<=ms;t+=GT){int u=t*1000/ms;Stance p=off_front_at_(w,u);int on=BOTH_FEET;if(u<THROUGH_TO_){on=IN_AIR;}else if(u<BESIDE_TO_){on=first;}m.beat(t,p,on);m.way.push(p3(0,boned(b,p).pelvis.o.y,front_hip_(w,u).z-from_.z));}return m;}
