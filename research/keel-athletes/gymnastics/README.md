@@ -46,6 +46,11 @@ first, and each fault was mended where every skill uses it.
   muscles take them, and a wrist stops where the shared body rules stop it.
 - **A landing can pass every measurement and still be a fall.** All eight skills looked clean in the figures. Seen slowly, several
   went down on to the knees before standing up. Knees, seat and hands now have to stay 150 mm clear of the mat.
+- **Hips have to fold forwards on landing.** The man came down nearly straight, his hips arched 27 degrees backwards and his knees
+  dived at the mat. Searching on from there never mended it, because practice was not told what was wrong. Now it is, and a check
+  asks it of every landing. It caught his plain vault too.
+- **Suppleness was being lost.** The gymnasts are written as limber, but the shared training gave back a body with anybody's
+  joints. `gymnasts_body` puts it right here until the shared mend arrives.
 - **A back handspring has to be learnt in stages.** Tried whole it never came. First the sit, the throw of the arms and the
   take-off alone, then the hands, then the landing: each took minutes.
 - **A hand that comes down hard needs the wrist's ligaments early.** They only held at the last degree, and the wrist went past it.
@@ -98,18 +103,18 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | still going back | 1.71 | 2.94 | women 1.7 and 2.30, men 3.21 |
 | body's middle at its highest | 1.99 | 1.92 | women 1.95 ± 0.22, men 2.16 ± 0.15 |
 | **Straight back with a full twist** | | | (no measured full twist was found) |
-| on the floor before it, ms (aimed at) | 102 | 95 | 112 for a straight double |
-| up off it (aimed at) | 3.90 | 4.37 | |
+| on the floor before it, ms (aimed at) | 102 | 100 | 112 for a straight double |
+| up off it (aimed at) | 3.90 | 3.72 | |
 | **Handspring vault** | | | |
 | run-up | 7.71 | 7.88 | women 7.63 ± 0.32, men 8.45 ± 0.28 |
 | off the board: up, along (aimed at) | 4.14, 4.16 | 4.19, 4.08 | 3.67 to 4.02, 4.53 to 4.93 |
 | in the air to the table, ms (aimed at) | 211 | 189 | 150 |
 | lean as the hands touch, degrees (aimed at) | 39 | 31 | 33 to 40 |
-| on the table, ms (aimed at) | 139 | 135 | 130 to 250 |
-| off the table: up, along (aimed at) | 2.82, 3.76 | 3.38, 2.86 | 2.86 to 3.54, 3.12 to 3.62 |
+| on the table, ms (aimed at) | 139 | 131 | 130 to 250 |
+| off the table: up, along (aimed at) | 2.82, 3.76 | 3.41, 2.85 | 2.86 to 3.54, 3.12 to 3.62 |
 | lean as the hands leave, degrees (aimed at) | 86 | 75 | 77 to 79 |
-| body's middle at its highest (woman's aimed at) | 2.67 | 2.93 | women 2.41 ± 0.15, men 2.87 ± 0.16 |
-| lands past the table (woman's aimed at) | 2.54 | 1.76 | women 1.84 ± 0.30, men 2.53 ± 0.32 |
+| body's middle at its highest (woman's aimed at) | 2.67 | 2.92 | women 2.41 ± 0.15, men 2.87 ± 0.16 |
+| lands past the table (woman's aimed at) | 2.54 | 1.78 | women 1.84 ± 0.30, men 2.53 ± 0.32 |
 | **Back handspring from standing** | | | |
 | leaves the floor: along, up (aimed at) | 1.76, 1.68 | 1.69, 0.99 | 1.76 ± 0.32, 0.88 ± 0.23 |
 | in the air before the hands, ms | 252 | 185 | 220 ± 20 |
@@ -128,8 +133,10 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 
 ## What is wrong or missing
 
-- **The man's somersaults are landed too deep.** He is still going back at 3 m/s and sinks almost to his knees: 170 mm clear of
-  the mat after the double, and 110 mm after the full twist, **which fails its check**, so `check.sh` ends with one failure.
+- **All the somersaults are landed deeper than real gymnasts land them.** Knees bend to about 135 degrees, and stay 170 to 280 mm
+  clear of the mat. Bracing the legs harder beforehand did not help: they then bounced over.
+- **The man's landings are delicate.** A small change to one of his numbers can make him fall, so he is not yet a gymnast who could
+  land on a bad day.
 - **The jump is too low.** The man rises 0.40 m where men of national teams were measured at 0.61. The check asks only for
   0.38, which is what he can do and not what he should.
 - **The hands leave the floor too soon in the back handspring**, after about 130 ms where 320 was measured, so the flight after
