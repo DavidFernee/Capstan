@@ -10,8 +10,8 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 - `programs/bake.cap`: prints the carriages (`../keel-twin/metro`, `../keel-twin/lib/rail`) and Flinders Street's building as triangles; `web/pack_shapes.py` packs them.
 - `lib/grand.cap`: more of Flinders Street's building, laid over the twin's.
 - `programs/bake_car.cap` and `web/pack_car.py`: the crossing's car, from `../keel-twin/road`, made light enough for a page.
-- `people/passengers.cap` writes eight of Keel's people (`keel-athletes`, #1367) in ordinary clothes; `web/people.py` packs them in three sizes and `web/people.js` stands them on the platforms and in
-  the carriages, some of them sitting. Nobody is ever put on the tracks.
+- The passengers are twelve of Keel's shared people (`research/keel-people`, #1419), with nothing of them made here. `people/passengers.txt` says who, `people/passenger_ways.cap` how they stand, walk,
+  hold a strap and sit, kept to what a body can do. `web/people.py` packs them and `web/people.js` places them, drawn by the shared `figures.js`. Nobody is ever put on the tracks.
 - The mirror outside the cab and the camera in the saloon are the same scene drawn small from another eye, one of them every few frames (`reflect` in `web/draw.js`).
 - `web/test/gauge.js`, run by `web/check.mjs`, looks along the whole line for anything built where a train goes, and that trains the other way keep to a track of their own.
 - `web/check.mjs` also looks from the cab along the line, that nothing of the far country shows over the rails.
@@ -32,10 +32,12 @@ Sources are in [SOURCES.md](SOURCES.md), with what is real and what is made up.
 
 The data needs Python with numpy, scipy, shapely, pyproj, pyarrow, rasterio, cv2 and PIL, `pip install ziglang==0.13.0`, and Node with Playwright. None of it is kept in the repository.
 
-`web/bake.sh` leaves the people out unless `DIR/people` holds what `people/passengers.sh` wrote; packing them needs `pip install scikit-image meshoptimizer fast-simplification`.
+`web/bake.sh` leaves the people out unless `DIR/people` holds what `people/passengers.sh` wrote; making and packing them needs `pip install scikit-image meshoptimizer fast-simplification scipy trimesh embreex xatlas`.
+When the shared people change, run `people/passengers.sh TREE BUILT DIR/people` from a checkout of them, then `web/people.py DIR/people build/page`.
 
 ## What it does not do
 
 How an X'Trapolis 100's ends crush is not published, so it is supposed; how far a real one would crumple may be very different. Carriages do not bend in the middle or lose whole parts, and one that
 falls over does not touch a train on the next track. How much each end is crushed is worked out; the dust and bits are for show. The folds keep the metal's length and follow a US crash test of an older carriage (SOURCES.md); how long a fold is, is supposed. After a hard crash the carriages are drawn empty. There is no
 night. Points, crossings and overhead wire are simplified. Speed on a real phone's graphics chip has not been measured: the checks draw in software. Nobody has judged the sound by ear.
+Close up, some passengers' hems are ragged, and hands held up do not quite meet a strap.

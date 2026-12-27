@@ -20,6 +20,8 @@ typedef struct CapMapProbe { int64_t pos; } CapMapProbe;
 typedef struct CapHost CapHost;
 static int32_t cap_stopped_at; /* where, for the page to say */
 static _Noreturn void cap_stop(int64_t l) { cap_stopped_at = (int32_t)l; __builtin_trap(); }
+static _Noreturn void cap_unreachable(int64_t l) { cap_stop(l); }
+#define CAP_PROGRAM_ENTRY /* what a program looks at before it starts is a computer's; a page has none of it */
 extern unsigned char __heap_base;
 static uintptr_t cap_top, cap_low;
 static void *cap_alloc(size_t n) {

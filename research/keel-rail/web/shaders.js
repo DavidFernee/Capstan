@@ -3,7 +3,7 @@
 const TOP_ = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DArrayShadow; precision highp usampler2DArray;
 `;
-const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uLook: 3, uFeel: 4, uHigh: 5, uSorts: 6, uFar: 7, uCover: 8, uTrees: 9, uSeat: 10, uGlass: 11, uDash: 12 };
+const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uLook: 3, uFeel: 4, uHigh: 5, uSorts: 6, uFar: 7, uCover: 8, uTrees: 9, uSeat: 10, uGlass: 11, uDash: 12, uMoves: 13, uColours: 14, uSlopes: 15 };
 const LIGHT_ = `
 uniform vec3 uSun, uSunlight, uEye; uniform sampler2DArrayShadow uDark; uniform mat4 uShade[3]; uniform vec3 uTexel; uniform sampler2D uCover; uniform vec4 uBox; uniform float uTime;
 ` + Light.SKY + `

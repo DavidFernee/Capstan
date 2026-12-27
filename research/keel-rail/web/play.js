@@ -25,7 +25,13 @@ async function open_() {
   G.paint = new Painter($('view'), world, shapes, { look: l, feel: f, trees: t }, phone); G.paint.scale = Math.min(devicePixelRatio, phone ? 1.5 : 1.25); G.paint.signs(sign_sheet(G.rules.stops.map(q => q.name))); G.posts = new Posts(world, G.paint, G.rules); G.dash = document.createElement('canvas'); G.dash.width = 1024; G.dash.height = 512; G.s = G.rules.now; dash_(); $('go').inert = false; $('wait').hidden = true; G.ready = true; Display.open();
   // The people come after, so that nobody waits for them.
   const b = await fetch_('people.bin', () => 0), folk = await People.open(b); await new Promise(q => setTimeout(q)); folk.settle(world, G.rules.stops); G.paint.people(folk); G.folk = folk;
-  for (const n of ['lead', 'middle']) { await new Promise(q => setTimeout(q, 60)); G.paint.bendable(n); } G.bendable = true;
+  for (const n of ['lead', 'middle']) { await new Promise(q => setTimeout(q, 60)); G.paint.bendable(n); } G.bendable = true; await closer_(folk);
+}
+// The whole of everybody and their pictures, four at a time, the nearest first.
+async function closer_(folk) {
+  const left = new Set(folk.i.people.keys()), name = phone ? 'small_' : 'who_';
+  while (left.size) { const e = G.paint.eye || G.world.on(G.s.at).p, l = []; for (const p of folk.at.map(p => [Math.hypot(p.p[0] - e[0], p.p[2] - e[2]), p.who]).sort((a, b) => a[0] - b[0])) if (left.has(p[1]) && l.length < 4) { left.delete(p[1]); l.push(p[1]); } if (!l.length) for (const k of left) if (l.length < 4) { left.delete(k); l.push(k); } await Promise.all(l.map(async k => G.paint.closer(k, await fetch_(`${name}${k}.bin`, () => 0)))); G.paint.figures.ready(); await new Promise(q => setTimeout(q, 20)); }
+  G.whole = true;
 }
 $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); $('wait').hidden = false; $('wait').textContent = 'The picture was lost. Please load the page again.'; $('start').hidden = false; G.ready = false; });
 
