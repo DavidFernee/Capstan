@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
 K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
 V = "lib/halyard/jpeg_write.cap"
-C, B9, H9, G9, K9, S9, R9, T9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "vp9_turn"))
+C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -161,6 +161,16 @@ BREAKS = [
     ("a frame longer than its packet", R9, "        if (size > end - at) { return \"truncated\"; }\n        if (size > 0)", "        if (size > 0)"),
     ("a tile that begins past the picture", R9, "    if (at > squares) { return squares; }\n", ""),
     ("rows moved for ever", R9, "for (ByteInt i = high; i > 0; i -= 1)", "for (ByteInt i = high; i > 0; i -= 0)"),
+    ("more bytes of a film kept than there is room for", W9, "    if (w.to + data.len() > WEBM_ROOM) { return false; }\n    ByteInt to", "    ByteInt to"),
+    ("a part of a film longer than what holds it", W9, "        if (w.size > end - body) { return \"damaged\"; }\n        if (w.id == WEBM_TICK)", "        if (w.id == WEBM_TICK)"),
+    ("a part of no length read for ever", W9, "        if (n < 1) { return \"damaged\"; }\n        ByteInt body = at + n;\n        if (w.size > end - body) { return \"damaged\"; }\n        ByteInt next = body + w.size;\n        if (w.id == WEBM_SEEK)", "        ByteInt body = at + n;\n        if (w.size > end - body) { return \"damaged\"; }\n        ByteInt next = body + w.size;\n        if (w.id == WEBM_SEEK)"),
+    ("a part used before it has arrived", W9, "    if (size > w.to - w.from - head) { return webm_wait(w); }\n    ByteInt body", "    ByteInt body"),
+    ("a unit of time with no limit", W9, "if (tick < 1 || tick > 1000000000) { return \"damaged\"; }", "if (tick < 1) { return \"damaged\"; }"),
+    ("a time later than any", W9, "        if (ticks > WEBM_MOST_TICKS) { return webm_wrong(w, \"damaged\"); }\n", ""),
+    ("a fraction moved too far", W9, "if (down < 0 || down > 60) { return 0; }", "if (down > 60) { return 0; }"),
+    ("a film's index with no limit", W9, "    if (n > WEBM_INDEX) { return; }\n", ""),
+    ("stepping over nothing for ever", W9, "        if (n < 1) { return webm_wait(w); }\n        webm_take(w, n);", "        webm_take(w, n);"),
+    ("a film longer than any file", W9, "            if (at >= WEBM_FAR) { return webm_wrong(w, \"too_large\"); }\n", ""),
 ]
 
 

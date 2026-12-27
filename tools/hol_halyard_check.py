@@ -38,10 +38,13 @@ FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_
          "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
          "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/jpeg_write.cap",
          "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
-         "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/vp9_read.cap"]
+         "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/vp9_read.cap", "lib/halyard/webm_read.cap", "lib/halyard/film.cap"]
 ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
            "shanty_flac_open", "shanty_flac_next", "shanty_flac", "halyard_deflate", "deadeye_png_write", "halyard_rebuild_picture", "halyard_is_rebuilt",
-           "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music", "vp9_film", "vp9_packet", "vp9_film_width", "vp9_film_height", "vp9_film_rgba"]
+           "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music", "vp9_film", "vp9_packet", "vp9_film_width", "vp9_film_height", "vp9_film_rgba",
+           "webm_open", "webm_push", "webm_end", "webm_next", "webm_why", "webm_ready", "webm_has_picture", "webm_has_sound", "webm_width", "webm_height", "webm_length", "webm_packet", "webm_time", "webm_discard", "webm_sound_head", "webm_index_at", "webm_indexed", "webm_place_for", "webm_restart",
+           "film_open", "film_push", "film_end", "film_next", "film_why", "film_width", "film_height", "film_rgba", "film_time", "film_ready", "film_full_width",
+           "film_full_height", "film_length", "film_index_at", "film_indexed", "film_place_for", "film_restart"]
 OUT = "lib/hol/halyard_checks.cap"
 INT_MAX = 2**63 - 1
 INT_MIN = -(2**63)
