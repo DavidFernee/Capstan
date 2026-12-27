@@ -12,6 +12,7 @@ Header: `version`; `corners` and `triangles`, how many each size needs, the larg
 | --- | --- |
 | 0 to 5 | place at rest, three signed numbers, 1/16 mm: x backwards, y up, z to their left |
 | 6 | kind: 0 cloth, 1 skin, 2 hair, 3 shoe, 4 eye, 5 a single lock, 6 something hard. 128 more: this corner has its own colour |
+| 7 | how many mm farther off to draw it than it is: more than nought for skin and under layers that clothes hid, so that they never show through as somebody moves |
 | 8 to 10 | which way it looks, three signed bytes |
 | 12 to 15 | where in the pictures (two numbers, 65535 is one); or, with its own colour, red, green, blue as a screen has them, and the dye |
 | 16 to 19 | four bones, of the 66 in keel-athletes' `lib/borne` |

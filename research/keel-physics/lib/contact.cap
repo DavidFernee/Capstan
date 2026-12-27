@@ -9,181 +9,1000 @@
 // Flat faces against flat faces are compared by separating axes: every face normal of either, and every edge of one crossed with every
 // edge of the other. Then the nearest face of one is clipped to the outline of the face it meets. Round things are a point or a line
 // with a thickness, and use the nearest points. Nothing here allocates.
-export struct Slab { int nx;int ny;int nz;int px;int py;int pz;int friction; }   // up from it; a point on it, 1/2^32 m
-// Ground with hills: heights on a square grid, metres, x and z from (x0,z0). Each square is two triangles, cut from its low corner to its high.
-export struct Land { int x0;int z0;int cell;int nx;int nz;List<int> high;int friction;
-    int at_(int i,int k){return self.high[f_least(f_most(k,0),self.nz-1)*self.nx+f_least(f_most(i,0),self.nx-1)];}
-    int height(int x,int z){int u=f_div(x-self.x0,self.cell);int w=f_div(z-self.z0,self.cell);int i=u>>F_BITS;int k=w>>F_BITS;u-=i*F_ONE;w-=k*F_ONE;int a=self.at_(i,k);int d=self.at_(i+1,k+1);if(u>=w){int b=self.at_(i+1,k);return a+f_mul(u,b-a)+f_mul(w,d-b);}int c=self.at_(i,k+1);return a+f_mul(w,c-a)+f_mul(u,d-c);}
+// up from it; a point on it, 1/2^32 m
+export struct Slab {
+    int nx;
+    int ny;
+    int nz;
+    int px;
+    int py;
+    int pz;
+    int friction;
 }
-export struct Touch { int id;int rx;int ry;int rz;int ox;int oy;int oz;int nx;int ny;int nz;int ux;int uy;int uz;int tx;int ty;int tz;int gap;       // arms m; out, and two directions along
-    int n1;int u1;int t1;int n2;int u2;int t2;int push;                          // blows of the two halves, as the speed they give the lighter body, m/s; and of pushing out
+// Ground with hills: heights on a square grid, metres, x and z from (x0,z0). Each square is two triangles, cut from its low corner to its high.
+export struct Land {
+    int x0;
+    int z0;
+    int cell;
+    int nx;
+    int nz;
+    List<int> high;
+    int friction;
+    int at_(int i, int k) {
+        return self.high[f_least(f_most(k, 0), self.nz - 1) * self.nx + f_least(f_most(i, 0), self.nx - 1)];
+    }
+    int height(int x, int z) {
+        int u = f_div(x - self.x0, self.cell);
+        int w = f_div(z - self.z0, self.cell);
+        int i = u >> F_BITS;
+        int k = w >> F_BITS;
+        u -= i * F_ONE;
+        w -= k * F_ONE;
+        int a = self.at_(i, k);
+        int d = self.at_(i + 1, k + 1);
+        if (u >= w) {
+            int b = self.at_(i + 1, k);
+            return a + f_mul(u, b - a) + f_mul(w, d - b);
+        }
+        int c = self.at_(i, k + 1);
+        return a + f_mul(w, c - a) + f_mul(u, d - c);
+    }
+}
+// arms m; out, and two directions along
+export struct Touch {
+    int id;
+    int rx;
+    int ry;
+    int rz;
+    int ox;
+    int oy;
+    int oz;
+    int nx;
+    int ny;
+    int nz;
+    int ux;
+    int uy;
+    int uz;
+    int tx;
+    int ty;
+    int tz;
+    int gap;
+    // blows of the two halves, as the speed they give the lighter body, m/s; and of pushing out
+    int n1; int u1; int t1; int n2; int u2; int t2; int push;
     // What a blow along each direction does: arm x direction, for a and b; the turn it gives; one over how much the place yields.
-    int an1;int an2;int an3;int bn1;int bn2;int bn3;int au1;int au2;int au3;int bu1;int bu2;int bu3;int at1;int at2;int at3;int bt1;int bt2;int bt3;
-    int wan1;int wan2;int wan3;int wbn1;int wbn2;int wbn3;int wau1;int wau2;int wau3;int wbu1;int wbu2;int wbu3;int wat1;int wat2;int wat3;int wbt1;int wbt2;int wbt3;
-    int mn;int mu;int mt;int g0;int g1;int g2;int g3;int now;int was;int n0;bool held;int hard;int rub; }                  // g: how fast this place opens for a blow at each of the meeting's four; the blow being worked out, and before
-export struct Meeting { int a;int b;int land;int key;int seen;int count;List<Touch> t;bool live;
-    int friction;int bounce;int roll;int share_a;int share_b;int down_a;int down_b;int part_a;int part_b;     // see Pin in world.cap
-    int r1;int r2;int r3;int q1;int q2;int q3;int mr;                            // blows of rolling resistance in the two halves; one over the turn they give
-    int done;bool moving; }
-Touch touch_(){return new Touch{id:0,rx:0,ry:0,rz:0,ox:0,oy:0,oz:0,nx:0,ny:0,nz:0,ux:0,uy:0,uz:0,tx:0,ty:0,tz:0,gap:0,n1:0,u1:0,t1:0,n2:0,u2:0,t2:0,push:0,an1:0,an2:0,an3:0,bn1:0,bn2:0,bn3:0,au1:0,au2:0,au3:0,bu1:0,bu2:0,bu3:0,at1:0,at2:0,at3:0,bt1:0,bt2:0,bt3:0,wan1:0,wan2:0,wan3:0,wbn1:0,wbn2:0,wbn3:0,wau1:0,wau2:0,wau3:0,wbu1:0,wbu2:0,wbu3:0,wat1:0,wat2:0,wat3:0,wbt1:0,wbt2:0,wbt3:0,mn:0,mu:0,mt:0,hard:0,rub:0,g0:0,g1:0,g2:0,g3:0,now:0,was:0,n0:0,held:false};}
-export Meeting meeting_(){List<Touch> t=new List<Touch>();for(int i=0;i<4;i+=1){t.push(touch_());}return new Meeting{a:0,b:0,land:-1,key:0,seen:-1,count:0,t:t,live:false,friction:0,bounce:0,roll:0,share_a:0,share_b:0,down_a:F_BITS,down_b:F_BITS,part_a:0,part_b:0,r1:0,r2:0,r3:0,q1:0,q2:0,q3:0,mr:0,done:0,moving:false};}
-const int EVEN=1342;                              // 0.00002 m: a corner outside the outline by less is not cut off, or two equal faces would lose a corner to the last bit, and a stack with it
-const int MOST=48;const int STAY=33554;           // candidate places; 0.0005 m by which another axis must be better to be preferred, so that the choice does not flicker
+    int an1;
+    int an2;
+    int an3;
+    int bn1;
+    int bn2;
+    int bn3;
+    int au1;
+    int au2;
+    int au3;
+    int bu1;
+    int bu2;
+    int bu3;
+    int at1;
+    int at2;
+    int at3;
+    int bt1;
+    int bt2;
+    int bt3;
+    int wan1;
+    int wan2;
+    int wan3;
+    int wbn1;
+    int wbn2;
+    int wbn3;
+    int wau1;
+    int wau2;
+    int wau3;
+    int wbu1;
+    int wbu2;
+    int wbu3;
+    int wat1;
+    int wat2;
+    int wat3;
+    int wbt1;
+    int wbt2;
+    int wbt3;
+    // g: how fast this place opens for a blow at each of the meeting's four; the blow being worked out, and before
+    int mn; int mu; int mt; int g0; int g1; int g2; int g3; int now; int was; int n0; bool held; int hard; int rub; }
+export struct Meeting {
+    int a;
+    int b;
+    int land;
+    int key;
+    int seen;
+    int count;
+    List<Touch> t;
+    bool live;
+    // see Pin in world.cap
+    int friction;
+    int bounce;
+    int roll;
+    int share_a;
+    int share_b;
+    int down_a;
+    int down_b;
+    int part_a;
+    int part_b;
+    int r1; int r2; int r3; int q1; int q2; int q3; int mr;                            // blows of rolling resistance in the two halves; one over the turn they give
+    int done; bool moving; }
+Touch touch_() {
+    return new Touch{id: 0, rx: 0, ry: 0, rz: 0, ox: 0, oy: 0, oz: 0, nx: 0, ny: 0, nz: 0, ux: 0, uy: 0, uz: 0, tx: 0, ty: 0, tz: 0,
+        gap: 0, n1: 0, u1: 0, t1: 0, n2: 0, u2: 0, t2: 0, push: 0, an1: 0, an2: 0, an3: 0, bn1: 0, bn2: 0, bn3: 0, au1: 0, au2: 0, au3: 0,
+        bu1: 0, bu2: 0, bu3: 0, at1: 0, at2: 0, at3: 0, bt1: 0, bt2: 0, bt3: 0, wan1: 0, wan2: 0, wan3: 0, wbn1: 0, wbn2: 0, wbn3: 0,
+        wau1: 0, wau2: 0, wau3: 0, wbu1: 0, wbu2: 0, wbu3: 0, wat1: 0, wat2: 0, wat3: 0, wbt1: 0, wbt2: 0, wbt3: 0, mn: 0, mu: 0, mt: 0,
+        hard: 0, rub: 0, g0: 0, g1: 0, g2: 0, g3: 0, now: 0, was: 0, n0: 0, held: false};
+}
+export Meeting meeting_() {
+    List<Touch> t = new List<Touch>();
+    for (int i = 0; i < 4; i += 1) { t.push(touch_()); }
+    return new Meeting{a: 0, b: 0, land: -1, key: 0, seen: -1, count: 0, t: t, live: false, friction: 0, bounce: 0, roll: 0,
+        share_a: 0, share_b: 0, down_a: F_BITS, down_b: F_BITS, part_a: 0, part_b: 0, r1: 0, r2: 0, r3: 0, q1: 0, q2: 0, q3: 0,
+        mr: 0, done: 0, moving: false};
+}
+// 0.00002 m: a corner outside the outline by less is not cut off, or two equal faces would lose a corner to the last bit, and a stack with it
+const int EVEN = 1342;
+// candidate places; 0.0005 m by which another axis must be better to be preferred, so that the choice does not flicker
+const int MOST = 48; const int STAY = 33554;
 export struct Finder {
-    List<int> c;int n;                            // candidates: arm from a (3), arm from b (3), out (3), gap, name
-    List<int> kept;List<int> p;List<int> q;       // which were kept last time; a face being clipped: place (3) and name
-    int x;int y;int z;int far;int u;int v;int w;  // nearest place on a solid, how far, and the way out from it
-    int s;int t;                                  // places along two lines
-    int near;int same;int dx;int dy;int dz;int tick;
-    void maybe(int ax,int ay,int az,int bx,int by_,int bz,int nx,int ny,int nz,int gap,int id){if(self.n>=MOST||gap>self.near){return;}int o=self.n*11;List<int> c=self.c;c[o]=ax;c[o+1]=ay;c[o+2]=az;c[o+3]=bx;c[o+4]=by_;c[o+5]=bz;c[o+6]=nx;c[o+7]=ny;c[o+8]=nz;c[o+9]=gap;c[o+10]=id;self.n+=1;}
-    void meet(Rigid a,Rigid b,Meeting m){
-        self.n=0;self.near=a.near+b.near;self.same=a.reach/4;self.dx=(b.px-a.px+32)>>6;self.dy=(b.py-a.py+32)>>6;self.dz=(b.pz-a.pz+32)>>6;
-        if(a.kind<3&&b.kind<3){self.lines(a,b);}else if(a.kind==3&&b.kind==3){a.face_world(self.tick);b.face_world(self.tick);self.faces(a,b);}
-        else if(a.kind==3){a.face_world(self.tick);self.round_on(b,a,-1);}else{b.face_world(self.tick);self.dx=-self.dx;self.dy=-self.dy;self.dz=-self.dz;self.round_on(a,b,1);}
+    List<int> c; int n;                                 // candidates: arm from a (3), arm from b (3), out (3), gap, name
+    List<int> kept; List<int> p; List<int> q;           // which were kept last time; a face being clipped: place (3) and name
+    int x; int y; int z; int far; int u; int v; int w;  // nearest place on a solid, how far, and the way out from it
+    int s; int t;                                       // places along two lines
+    int near; int same; int dx; int dy; int dz; int tick;
+    void maybe(int ax, int ay, int az, int bx, int by_, int bz, int nx, int ny, int nz, int gap, int id) {
+        if (self.n >= MOST || gap > self.near) { return; }
+        int o = self.n * 11;
+        List<int> c = self.c;
+        c[o] = ax;
+        c[o + 1] = ay;
+        c[o + 2] = az;
+        c[o + 3] = bx;
+        c[o + 4] = by_;
+        c[o + 5] = bz;
+        c[o + 6] = nx;
+        c[o + 7] = ny;
+        c[o + 8] = nz;
+        c[o + 9] = gap;
+        c[o + 10] = id;
+        self.n += 1;
+    }
+    void meet(Rigid a, Rigid b, Meeting m) {
+        self.n = 0;
+        self.near = a.near + b.near;
+        self.same = a.reach / 4;
+        self.dx = (b.px - a.px + 32) >> 6;
+        self.dy = (b.py - a.py + 32) >> 6;
+        self.dz = (b.pz - a.pz + 32) >> 6;
+        if (a.kind < 3 && b.kind < 3) { self.lines(a, b); } else if (a.kind == 3 && b.kind == 3) {
+            a.face_world(self.tick);
+            b.face_world(self.tick);
+            self.faces(a, b);
+        }
+        else if (a.kind == 3) {
+            a.face_world(self.tick);
+            self.round_on(b, a, -1);
+        } else {
+            b.face_world(self.tick);
+            self.dx = -self.dx;
+            self.dy = -self.dy;
+            self.dz = -self.dz;
+            self.round_on(a, b, 1);
+        }
         self.keep(m);
     }
     // ---- round against round: the nearest places of two lines (a ball's has no length).
-    void lines(Rigid a,Rigid b){
-        int ha=a.half;int hb=b.half;int r=a.radius+b.radius;self.nearest(a.m13,a.m23,a.m33,ha,b.m13,b.m23,b.m33,hb,self.dx,self.dy,self.dz);
-        int c=f_dot(a.m13,a.m23,a.m33,b.m13,b.m23,b.m33);
-        if(ha>0&&hb>0&&f_abs(c)>F_ONE*999/1000){ // nearly side by side: touch at both ends of the stretch they share
-            int mid=f_dot(self.dx,self.dy,self.dz,a.m13,a.m23,a.m33);int lo=f_most(-ha,mid-hb);int hi=f_least(ha,mid+hb);if(hi-lo>r/20){for(int k=0;k<2;k+=1){int s=lo;if(k==1){s=hi;}int t=s-mid;if(c<0){t=-t;}self.pair(a,b,s,t,k);}return;}}
-        self.pair(a,b,self.s,self.t,0);
+    void lines(Rigid a, Rigid b) {
+        int ha = a.half;
+        int hb = b.half;
+        int r = a.radius + b.radius;
+        self.nearest(a.m13, a.m23, a.m33, ha, b.m13, b.m23, b.m33, hb, self.dx, self.dy, self.dz);
+        int c = f_dot(a.m13, a.m23, a.m33, b.m13, b.m23, b.m33);
+        if (ha > 0 && hb > 0 && f_abs(c) > F_ONE * 999 / 1000) { // nearly side by side: touch at both ends of the stretch they share
+            int mid = f_dot(self.dx, self.dy, self.dz, a.m13, a.m23, a.m33);
+            int lo = f_most(-ha, mid - hb);
+            int hi = f_least(ha, mid + hb);
+            if (hi - lo > r / 20) {
+                for (int k = 0; k < 2; k += 1) {
+                    int s = lo;
+                    if (k == 1) { s = hi; }
+                    int t = s - mid;
+                    if (c < 0) { t = -t; }
+                    self.pair(a, b, s, t, k);
+                }
+                return;
+            }
+        }
+        self.pair(a, b, self.s, self.t, 0);
     }
-    void pair(Rigid a,Rigid b,int s,int t,int id){
-        int ax=f_mul(s,a.m13);int ay=f_mul(s,a.m23);int az=f_mul(s,a.m33);int bx=f_mul(t,b.m13);int by_=f_mul(t,b.m23);int bz=f_mul(t,b.m33);int x=ax-bx-self.dx;int y=ay-by_-self.dy;int z=az-bz-self.dz;
-        int most=a.radius+b.radius+self.near;if(f_abs(x)>most||f_abs(y)>most||f_abs(z)>most){return;}int l=f_length(x*16,y*16,z*16)/16;if(l==0){y=F_ONE;l=F_ONE;x=0;z=0;}else if(l>most){return;}
-        int real=l;x=f_div(x,l);y=f_div(y,l);z=f_div(z,l);if(l==F_ONE&&y==F_ONE&&self.dx==0&&self.dy==0&&self.dz==0){real=0;}
-        self.maybe(ax-f_mul(x,a.radius),ay-f_mul(y,a.radius),az-f_mul(z,a.radius),bx+f_mul(x,b.radius),by_+f_mul(y,b.radius),bz+f_mul(z,b.radius),x,y,z,real-a.radius-b.radius,id);
+    void pair(Rigid a, Rigid b, int s, int t, int id) {
+        int ax = f_mul(s, a.m13);
+        int ay = f_mul(s, a.m23);
+        int az = f_mul(s, a.m33);
+        int bx = f_mul(t, b.m13);
+        int by_ = f_mul(t, b.m23);
+        int bz = f_mul(t, b.m33);
+        int x = ax - bx - self.dx;
+        int y = ay - by_ - self.dy;
+        int z = az - bz - self.dz;
+        int most = a.radius + b.radius + self.near;
+        if (f_abs(x) > most || f_abs(y) > most || f_abs(z) > most) { return; }
+        int l = f_length(x * 16, y * 16, z * 16) / 16;
+        if (l == 0) {
+            y = F_ONE;
+            l = F_ONE;
+            x = 0;
+            z = 0;
+        } else if (l > most) { return; }
+        int real = l;
+        x = f_div(x, l);
+        y = f_div(y, l);
+        z = f_div(z, l);
+        if (l == F_ONE && y == F_ONE && self.dx == 0 && self.dy == 0 && self.dz == 0) { real = 0; }
+        self.maybe(ax - f_mul(x, a.radius), ay - f_mul(y, a.radius), az - f_mul(z, a.radius), bx + f_mul(x, b.radius),
+            by_ + f_mul(y, b.radius), bz + f_mul(z, b.radius), x, y, z, real - a.radius - b.radius, id);
     }
     // s, t: how far along two lines, from their middles, they are nearest. Directions are of length one; the second's middle is at d from the first's.
-    void nearest(int ux,int uy,int uz,int ha,int vx,int vy,int vz,int hb,int dx,int dy,int dz){
-        int b=f_dot(ux,uy,uz,vx,vy,vz);int d=f_dot(ux,uy,uz,dx,dy,dz);int e=f_dot(vx,vy,vz,dx,dy,dz);int den=F_ONE-f_mul(b,b);int s=0;if(den>F_ONE/10000){s=f_div(d-f_mul(b,e),den);}s=f_most(-ha,f_least(ha,s));
-        int t=f_mul(b,s)-e;if(t>hb||t<-hb){t=f_most(-hb,f_least(hb,t));}s=f_most(-ha,f_least(ha,f_mul(b,t)+d));self.s=s;self.t=t;
+    void nearest(int ux, int uy, int uz, int ha, int vx, int vy, int vz, int hb, int dx, int dy, int dz) {
+        int b = f_dot(ux, uy, uz, vx, vy, vz);
+        int d = f_dot(ux, uy, uz, dx, dy, dz);
+        int e = f_dot(vx, vy, vz, dx, dy, dz);
+        int den = F_ONE - f_mul(b, b);
+        int s = 0;
+        if (den > F_ONE / 10000) { s = f_div(d - f_mul(b, e), den); }
+        s = f_most(-ha, f_least(ha, s));
+        int t = f_mul(b, s) - e;
+        if (t > hb || t < -hb) { t = f_most(-hb, f_least(hb, t)); }
+        s = f_most(-ha, f_least(ha, f_mul(b, t) + d));
+        self.s = s;
+        self.t = t;
     }
     // ---- round b against flat a. (dx,dy,dz) is from the solid's centre to the round body's. side: 1 if the round body is the meeting's a.
-    void round_on(Rigid b,Rigid a,int side){
-        int best=1<<50;int ends=1;if(b.half>0){ends=2;}
-        for(int k=0;k<ends;k+=1){int s=b.half;if(k==1){s=-s;}int ax=f_mul(s,b.m13);int ay=f_mul(s,b.m23);int az=f_mul(s,b.m33);self.closest(a,self.dx+ax,self.dy+ay,self.dz+az,b.radius+self.near);best=f_least(best,self.far);
-            self.found(ax,ay,az,b.radius,side,k);}
-        if(ends==2){ // the middle of a pill against an edge
-            Solid g=a.solid;int have=-1;int hs=0;for(int i=0;i<g.ne;i+=1){a.arm(g.em[i*3],g.em[i*3+1],g.em[i*3+2]);int mx=self.dx-a.h1;int my=self.dy-a.h2;int mz=self.dz-a.h3;int d=g.ed[i]*3;
-                self.nearest(a.wd[d],a.wd[d+1],a.wd[d+2],g.eh[i],b.m13,b.m23,b.m33,b.half,mx,my,mz);if(f_abs(self.t)>=b.half||f_abs(self.s)>=g.eh[i]){continue;}
-                int x=mx+f_mul(self.t,b.m13)-f_mul(self.s,a.wd[d]);int y=my+f_mul(self.t,b.m23)-f_mul(self.s,a.wd[d+1]);int z=mz+f_mul(self.t,b.m33)-f_mul(self.s,a.wd[d+2]);int l=f_length(x*16,y*16,z*16)/16;if(l<best-STAY&&l>0){best=l;have=i;hs=self.t;}}
-            if(have>=0){int ax=f_mul(hs,b.m13);int ay=f_mul(hs,b.m23);int az=f_mul(hs,b.m33);self.closest(a,self.dx+ax,self.dy+ay,self.dz+az,b.radius+self.near);self.found(ax,ay,az,b.radius,side,2);}}
+    void round_on(Rigid b, Rigid a, int side) {
+        int best = 1 << 50; int ends = 1; if (b.half > 0) { ends = 2; }
+        for (int k = 0; k < ends; k += 1) {
+            int s = b.half;
+            if (k == 1) { s = -s; }
+            int ax = f_mul(s, b.m13);
+            int ay = f_mul(s, b.m23);
+            int az = f_mul(s, b.m33);
+            self.closest(a, self.dx + ax, self.dy + ay, self.dz + az, b.radius + self.near);
+            best = f_least(best, self.far);
+            self.found(ax, ay, az, b.radius, side, k); }
+        if (ends == 2) { // the middle of a pill against an edge
+            Solid g = a.solid;
+            int have = -1;
+            int hs = 0;
+            for (int i = 0; i < g.ne; i += 1) {
+                a.arm(g.em[i * 3], g.em[i * 3 + 1], g.em[i * 3 + 2]);
+                int mx = self.dx - a.h1;
+                int my = self.dy - a.h2;
+                int mz = self.dz - a.h3;
+                int d = g.ed[i] * 3;
+                self.nearest(a.wd[d], a.wd[d + 1], a.wd[d + 2], g.eh[i], b.m13, b.m23, b.m33, b.half, mx, my, mz);
+                if (f_abs(self.t) >= b.half || f_abs(self.s) >= g.eh[i]) { continue; }
+                int x = mx + f_mul(self.t, b.m13) - f_mul(self.s, a.wd[d]);
+                int y = my + f_mul(self.t, b.m23) - f_mul(self.s, a.wd[d + 1]);
+                int z = mz + f_mul(self.t, b.m33) - f_mul(self.s, a.wd[d + 2]);
+                int l = f_length(x * 16, y * 16, z * 16) / 16;
+                if (l < best - STAY && l > 0) {
+                    best = l;
+                    have = i;
+                    hs = self.t;
+                }
+            }
+            if (have >= 0) {
+                int ax = f_mul(hs, b.m13);
+                int ay = f_mul(hs, b.m23);
+                int az = f_mul(hs, b.m33);
+                self.closest(a, self.dx + ax, self.dy + ay, self.dz + az, b.radius + self.near);
+                self.found(ax, ay, az, b.radius, side, 2);
+            }
+        }
     }
-    void found(int ax,int ay,int az,int radius,int side,int id){
-        int gap=self.far-radius;int nx=self.u;int ny=self.v;int nz=self.w;int rx=ax-f_mul(nx,radius);int ry=ay-f_mul(ny,radius);int rz=az-f_mul(nz,radius);
-        if(side>0){self.maybe(rx,ry,rz,self.x,self.y,self.z,nx,ny,nz,gap,id);}else{self.maybe(self.x,self.y,self.z,rx,ry,rz,-nx,-ny,-nz,gap,id);}}
+    void found(int ax, int ay, int az, int radius, int side, int id) {
+        int gap = self.far - radius;
+        int nx = self.u;
+        int ny = self.v;
+        int nz = self.w;
+        int rx = ax - f_mul(nx, radius);
+        int ry = ay - f_mul(ny, radius);
+        int rz = az - f_mul(nz, radius);
+        if (side > 0) { self.maybe(rx, ry, rz, self.x, self.y, self.z, nx, ny, nz, gap, id); } else {
+            self.maybe(self.x, self.y, self.z, rx, ry, rz, -nx, -ny, -nz, gap, id);
+        }
+    }
     // x y z: the place on a solid nearest a point (both from its centre, along the world's axes); far; u v w: from there to the point.
-    void closest(Rigid a,int x,int y,int z,int most){
-        Solid g=a.solid;
-        if(g.brick){a.inward(x,y,z);int i=a.h1;int j=a.h2;int k=a.h3;int ci=f_most(-g.hx,f_least(g.hx,i));int cj=f_most(-g.hy,f_least(g.hy,j));int ck=f_most(-g.hz,f_least(g.hz,k));
-            if(ci==i&&cj==j&&ck==k){int ei=g.hx-f_abs(i);int ej=g.hy-f_abs(j);int ek=g.hz-f_abs(k);int e=f_least(ei,f_least(ej,ek));int nx=0;int ny=0;int nz=0;if(e==ei){nx=F_ONE;if(i<0){nx=-nx;}ci+=f_mul(nx,e);}else if(e==ej){ny=F_ONE;if(j<0){ny=-ny;}cj+=f_mul(ny,e);}else{nz=F_ONE;if(k<0){nz=-nz;}ck+=f_mul(nz,e);}
-                a.arm(nx,ny,nz);self.u=a.h1;self.v=a.h2;self.w=a.h3;self.far=-e;a.arm(ci,cj,ck);self.x=a.h1;self.y=a.h2;self.z=a.h3;return;}
-            a.arm(ci,cj,ck);self.x=a.h1;self.y=a.h2;self.z=a.h3;self.away(x,y,z);return;}
-        int deep=-(1<<50);int which=0;for(int f=0;f<g.nf;f+=1){int o=f*3;int d=f_dot(a.wn[o],a.wn[o+1],a.wn[o+2],x,y,z)-g.fd[f];if(d>deep){deep=d;which=f;}}self.far=deep;if(deep>most){return;}
-        int o=which*3;self.u=a.wn[o];self.v=a.wn[o+1];self.w=a.wn[o+2];self.x=x-f_mul(self.u,deep);self.y=y-f_mul(self.v,deep);self.z=z-f_mul(self.w,deep);if(deep<=0){return;}
+    void closest(Rigid a, int x, int y, int z, int most) {
+        Solid g = a.solid;
+        if (g.brick) {
+            a.inward(x, y, z);
+            int i = a.h1;
+            int j = a.h2;
+            int k = a.h3;
+            int ci = f_most(-g.hx, f_least(g.hx, i));
+            int cj = f_most(-g.hy, f_least(g.hy, j));
+            int ck = f_most(-g.hz, f_least(g.hz, k));
+            if (ci == i && cj == j && ck == k) {
+                int ei = g.hx - f_abs(i);
+                int ej = g.hy - f_abs(j);
+                int ek = g.hz - f_abs(k);
+                int e = f_least(ei, f_least(ej, ek));
+                int nx = 0;
+                int ny = 0;
+                int nz = 0;
+                if (e == ei) {
+                    nx = F_ONE;
+                    if (i < 0) { nx = -nx; }
+                    ci += f_mul(nx, e);
+                } else if (e == ej) {
+                    ny = F_ONE;
+                    if (j < 0) { ny = -ny; }
+                    cj += f_mul(ny, e);
+                } else {
+                    nz = F_ONE;
+                    if (k < 0) { nz = -nz; }
+                    ck += f_mul(nz, e);
+                }
+                a.arm(nx, ny, nz);
+                self.u = a.h1;
+                self.v = a.h2;
+                self.w = a.h3;
+                self.far = -e;
+                a.arm(ci, cj, ck);
+                self.x = a.h1;
+                self.y = a.h2;
+                self.z = a.h3;
+                return;
+            }
+            a.arm(ci, cj, ck); self.x = a.h1; self.y = a.h2; self.z = a.h3; self.away(x, y, z); return; }
+        int deep = -(1 << 50);
+        int which = 0;
+        for (int f = 0; f < g.nf; f += 1) {
+            int o = f * 3;
+            int d = f_dot(a.wn[o], a.wn[o + 1], a.wn[o + 2], x, y, z) - g.fd[f];
+            if (d > deep) {
+                deep = d;
+                which = f;
+            }
+        }
+        self.far = deep;
+        if (deep > most) { return; }
+        int o = which * 3;
+        self.u = a.wn[o];
+        self.v = a.wn[o + 1];
+        self.w = a.wn[o + 2];
+        self.x = x - f_mul(self.u, deep);
+        self.y = y - f_mul(self.v, deep);
+        self.z = z - f_mul(self.w, deep);
+        if (deep <= 0) { return; }
         // Outside: over the face, or nearest one of the edges of the faces it can see.
-        int fx=self.x;int fy=self.y;int fz=self.z;bool over_=true;for(int f=0;f<g.nf;f+=1){int k=f*3;if(f!=which&&f_dot(a.wn[k],a.wn[k+1],a.wn[k+2],fx,fy,fz)-g.fd[f]>8){over_=false;}}if(over_){return;}
-        int best=1<<50;for(int i=0;i<g.ne;i+=1){a.arm(g.em[i*3],g.em[i*3+1],g.em[i*3+2]);int d=g.ed[i]*3;int s=f_dot(a.wd[d],a.wd[d+1],a.wd[d+2],x-a.h1,y-a.h2,z-a.h3);s=f_most(-g.eh[i],f_least(g.eh[i],s));int ex=a.h1+f_mul(s,a.wd[d]);int ey=a.h2+f_mul(s,a.wd[d+1]);int ez=a.h3+f_mul(s,a.wd[d+2]);int l=f_length(x-ex,y-ey,z-ez);if(l<best){best=l;fx=ex;fy=ey;fz=ez;}}
-        self.x=fx;self.y=fy;self.z=fz;self.away(x,y,z);
+        int fx = self.x;
+        int fy = self.y;
+        int fz = self.z;
+        bool over_ = true;
+        for (int f = 0; f < g.nf; f += 1) {
+            int k = f * 3;
+            if (f != which && f_dot(a.wn[k], a.wn[k + 1], a.wn[k + 2], fx, fy, fz) - g.fd[f] > 8) { over_ = false; }
+        }
+        if (over_) { return; }
+        int best = 1 << 50;
+        for (int i = 0; i < g.ne; i += 1) {
+            a.arm(g.em[i * 3], g.em[i * 3 + 1], g.em[i * 3 + 2]);
+            int d = g.ed[i] * 3;
+            int s = f_dot(a.wd[d], a.wd[d + 1], a.wd[d + 2], x - a.h1, y - a.h2, z - a.h3);
+            s = f_most(-g.eh[i], f_least(g.eh[i], s));
+            int ex = a.h1 + f_mul(s, a.wd[d]);
+            int ey = a.h2 + f_mul(s, a.wd[d + 1]);
+            int ez = a.h3 + f_mul(s, a.wd[d + 2]);
+            int l = f_length(x - ex, y - ey, z - ez);
+            if (l < best) {
+                best = l;
+                fx = ex;
+                fy = ey;
+                fz = ez;
+            }
+        }
+        self.x = fx; self.y = fy; self.z = fz; self.away(x, y, z);
     }
-    void away(int x,int y,int z){x-=self.x;y-=self.y;z-=self.z;int l=f_length(x*16,y*16,z*16);self.far=l/16;if(l<64){self.u=0;self.v=F_ONE;self.w=0;return;}self.u=f_div(x*16,l);self.v=f_div(y*16,l);self.w=f_div(z*16,l);}
+    void away(int x, int y, int z) {
+        x -= self.x;
+        y -= self.y;
+        z -= self.z;
+        int l = f_length(x * 16, y * 16, z * 16);
+        self.far = l / 16;
+        if (l < 64) {
+            self.u = 0;
+            self.v = F_ONE;
+            self.w = 0;
+            return;
+        }
+        self.u = f_div(x * 16, l);
+        self.v = f_div(y * 16, l);
+        self.w = f_div(z * 16, l);
+    }
     // ---- flat against flat
-    void faces(Rigid a,Rigid b){
-        int dx=self.dx;int dy=self.dy;int dz=self.dz;Solid g=a.solid;Solid h=b.solid;int fa=0;int best_a=-(1<<50);int fb=0;int best_b=best_a;
-        for(int f=0;f<g.nf;f+=1){int o=f*3;int x=a.wn[o];int y=a.wn[o+1];int z=a.wn[o+2];int d=f_dot(x,y,z,dx,dy,dz)-g.fd[f];if(g.brick&&d+g.fd[f]<0){continue;}d+=b.low(x,y,z);if(d>best_a){best_a=d;fa=f;if(d>self.near){return;}}}
-        for(int f=0;f<h.nf;f+=1){int o=f*3;int x=b.wn[o];int y=b.wn[o+1];int z=b.wn[o+2];int d= -f_dot(x,y,z,dx,dy,dz)-h.fd[f];if(h.brick&&d+h.fd[f]<0){continue;}d+=a.low(x,y,z);if(d>best_b){best_b=d;fb=f;if(d>self.near){return;}}}
-        int best=f_most(best_a,best_b);int ei=-1;int ej=0;int es=0;int bar_=best+STAY;
-        for(int i=0;i<g.nd;i+=1){int o=i*3;int ux=a.wd[o];int uy=a.wd[o+1];int uz=a.wd[o+2];for(int j=0;j<h.nd;j+=1){int k=j*3;int vx=b.wd[k];int vy=b.wd[k+1];int vz=b.wd[k+2];
-            int x=(uy*vz-uz*vy)>>F_BITS;int y=(uz*vx-ux*vz)>>F_BITS;int z=(ux*vy-uy*vx)>>F_BITS;int l2=f_dot(x,y,z,x,y,z);if(l2<F_ONE/400){continue;}int d=f_dot(x,y,z,dx,dy,dz);int sg=1;if(d<0){sg=-1;x=-x;y=-y;z=-z;d=-d;}
-            d+=b.low(x,y,z)+a.low(-x,-y,-z);
-            // d is the gap times the length of the crossed edges, which is under one: compare squares before taking any root.
-            if(d<0){if(bar_>=0){continue;}if(d>-(1<<30)&&bar_>-(1<<30)&&d*d>=((bar_*bar_)>>F_BITS)*l2){continue;}}int l=f_root(l2*F_ONE);d=f_div(d,l);if(d>self.near){return;}if(d>bar_){bar_=d;ei=i;ej=j;es=sg;}}}
-        if(ei>=0){self.edges(a,b,ei,ej,es);return;}
-        if(best_a>=best_b-STAY){self.clip(a,fa,b,dx,dy,dz,true);}else{self.clip(b,fb,a,-dx,-dy,-dz,false);}
+    void faces(Rigid a, Rigid b) {
+        int dx = self.dx;
+        int dy = self.dy;
+        int dz = self.dz;
+        Solid g = a.solid;
+        Solid h = b.solid;
+        int fa = 0;
+        int best_a = -(1 << 50);
+        int fb = 0;
+        int best_b = best_a;
+        for (int f = 0; f < g.nf; f += 1) {
+            int o = f * 3;
+            int x = a.wn[o];
+            int y = a.wn[o + 1];
+            int z = a.wn[o + 2];
+            int d = f_dot(x, y, z, dx, dy, dz) - g.fd[f];
+            if (g.brick && d + g.fd[f] < 0) { continue; }
+            d += b.low(x, y, z);
+            if (d > best_a) {
+                best_a = d;
+                fa = f;
+                if (d > self.near) { return; }
+            }
+        }
+        for (int f = 0; f < h.nf; f += 1) {
+            int o = f * 3;
+            int x = b.wn[o];
+            int y = b.wn[o + 1];
+            int z = b.wn[o + 2];
+            int d = -f_dot(x, y, z, dx, dy, dz) - h.fd[f];
+            if (h.brick && d + h.fd[f] < 0) { continue; }
+            d += a.low(x, y, z);
+            if (d > best_b) {
+                best_b = d;
+                fb = f;
+                if (d > self.near) { return; }
+            }
+        }
+        int best = f_most(best_a, best_b); int ei = -1; int ej = 0; int es = 0; int bar_ = best + STAY;
+        for (int i = 0; i < g.nd; i += 1) {
+            int o = i * 3;
+            int ux = a.wd[o];
+            int uy = a.wd[o + 1];
+            int uz = a.wd[o + 2];
+            for (int j = 0; j < h.nd; j += 1) {
+                int k = j * 3;
+                int vx = b.wd[k];
+                int vy = b.wd[k + 1];
+                int vz = b.wd[k + 2];
+                int x = (uy * vz - uz * vy) >> F_BITS;
+                int y = (uz * vx - ux * vz) >> F_BITS;
+                int z = (ux * vy - uy * vx) >> F_BITS;
+                int l2 = f_dot(x, y, z, x, y, z);
+                if (l2 < F_ONE / 400) { continue; }
+                int d = f_dot(x, y, z, dx, dy, dz);
+                int sg = 1;
+                if (d < 0) {
+                    sg = -1;
+                    x = -x;
+                    y = -y;
+                    z = -z;
+                    d = -d;
+                }
+                d += b.low(x, y, z) + a.low(-x, -y, -z);
+                // d is the gap times the length of the crossed edges, which is under one: compare squares before taking any root.
+                if (d < 0) {
+                    if (bar_ >= 0) { continue; }
+                    if (d > -(1 << 30) && bar_ > -(1 << 30) && d * d >= ((bar_ * bar_) >> F_BITS) * l2) { continue; }
+                }
+                int l = f_root(l2 * F_ONE);
+                d = f_div(d, l);
+                if (d > self.near) { return; }
+                if (d > bar_) {
+                    bar_ = d;
+                    ei = i;
+                    ej = j;
+                    es = sg;
+                }
+            }
+        }
+        if (ei >= 0) { self.edges(a, b, ei, ej, es); return; }
+        if (best_a >= best_b - STAY) { self.clip(a, fa, b, dx, dy, dz, true); } else { self.clip(b, fb, a, -dx, -dy, -dz, false); }
     }
     // The two edges, one of each direction, that lie furthest towards each other; and their nearest places.
-    void edges(Rigid a,Rigid b,int i,int j,int sg){
-        int o=i*3;int k=j*3;int ux=a.wd[o];int uy=a.wd[o+1];int uz=a.wd[o+2];int vx=b.wd[k];int vy=b.wd[k+1];int vz=b.wd[k+2];int x=(f_mul(uy,vz)-f_mul(uz,vy))*sg;int y=(f_mul(uz,vx)-f_mul(ux,vz))*sg;int z=(f_mul(ux,vy)-f_mul(uy,vx))*sg;int l=f_length(x,y,z);x=f_div(x,l);y=f_div(y,l);z=f_div(z,l);
-        Solid g=a.solid;Solid h=b.solid;int ea=0;int eb=0;int most=-(1<<50);for(int e=0;e<g.ne;e+=1){if(g.ed[e]!=i){continue;}a.arm(g.em[e*3],g.em[e*3+1],g.em[e*3+2]);int d=f_dot(x,y,z,a.h1,a.h2,a.h3);if(d>most){most=d;ea=e;}}
-        int least=1<<50;for(int e=0;e<h.ne;e+=1){if(h.ed[e]!=j){continue;}b.arm(h.em[e*3],h.em[e*3+1],h.em[e*3+2]);int d=f_dot(x,y,z,b.h1,b.h2,b.h3);if(d<least){least=d;eb=e;}}
-        a.arm(g.em[ea*3],g.em[ea*3+1],g.em[ea*3+2]);b.arm(h.em[eb*3],h.em[eb*3+1],h.em[eb*3+2]);self.nearest(ux,uy,uz,g.eh[ea],vx,vy,vz,h.eh[eb],b.h1+self.dx-a.h1,b.h2+self.dy-a.h2,b.h3+self.dz-a.h3);
-        int gap=f_dot(x,y,z,self.dx,self.dy,self.dz)+least-most;self.maybe(a.h1+f_mul(self.s,ux),a.h2+f_mul(self.s,uy),a.h3+f_mul(self.s,uz),b.h1+f_mul(self.t,vx),b.h2+f_mul(self.t,vy),b.h3+f_mul(self.t,vz),-x,-y,-z,gap,1000000+ea*1000+eb);
+    void edges(Rigid a, Rigid b, int i, int j, int sg) {
+        int o = i * 3;
+        int k = j * 3;
+        int ux = a.wd[o];
+        int uy = a.wd[o + 1];
+        int uz = a.wd[o + 2];
+        int vx = b.wd[k];
+        int vy = b.wd[k + 1];
+        int vz = b.wd[k + 2];
+        int x = (f_mul(uy, vz) - f_mul(uz, vy)) * sg;
+        int y = (f_mul(uz, vx) - f_mul(ux, vz)) * sg;
+        int z = (f_mul(ux, vy) - f_mul(uy, vx)) * sg;
+        int l = f_length(x, y, z);
+        x = f_div(x, l);
+        y = f_div(y, l);
+        z = f_div(z, l);
+        Solid g = a.solid;
+        Solid h = b.solid;
+        int ea = 0;
+        int eb = 0;
+        int most = -(1 << 50);
+        for (int e = 0; e < g.ne; e += 1) {
+            if (g.ed[e] != i) { continue; }
+            a.arm(g.em[e * 3], g.em[e * 3 + 1], g.em[e * 3 + 2]);
+            int d = f_dot(x, y, z, a.h1, a.h2, a.h3);
+            if (d > most) {
+                most = d;
+                ea = e;
+            }
+        }
+        int least = 1 << 50;
+        for (int e = 0; e < h.ne; e += 1) {
+            if (h.ed[e] != j) { continue; }
+            b.arm(h.em[e * 3], h.em[e * 3 + 1], h.em[e * 3 + 2]);
+            int d = f_dot(x, y, z, b.h1, b.h2, b.h3);
+            if (d < least) {
+                least = d;
+                eb = e;
+            }
+        }
+        a.arm(g.em[ea * 3], g.em[ea * 3 + 1], g.em[ea * 3 + 2]);
+        b.arm(h.em[eb * 3], h.em[eb * 3 + 1], h.em[eb * 3 + 2]);
+        self.nearest(ux, uy, uz, g.eh[ea], vx, vy, vz, h.eh[eb], b.h1 + self.dx - a.h1, b.h2 + self.dy - a.h2,
+            b.h3 + self.dz - a.h3);
+        int gap = f_dot(x, y, z, self.dx, self.dy, self.dz) + least - most;
+        self.maybe(a.h1 + f_mul(self.s, ux), a.h2 + f_mul(self.s, uy), a.h3 + f_mul(self.s, uz), b.h1 + f_mul(self.t, vx),
+            b.h2 + f_mul(self.t, vy), b.h3 + f_mul(self.t, vz), -x, -y, -z, gap, 1000000 + ea * 1000 + eb);
     }
     // Face f of a, and the face of b most turned towards it, cut to a's outline. d: from a's centre to b's. first: a is the meeting's a.
-    void clip(Rigid a,int f,Rigid b,int dx,int dy,int dz,bool first){
-        Solid g=a.solid;Solid h=b.solid;int nx=a.wn[f*3];int ny=a.wn[f*3+1];int nz=a.wn[f*3+2];int most=1<<50;int fb=0;for(int i=0;i<h.nf;i+=1){int d=f_dot(nx,ny,nz,b.wn[i*3],b.wn[i*3+1],b.wn[i*3+2]);if(d<most){most=d;fb=i;}}
-        List<int> p=self.p;List<int> q=self.q;int n=h.fc[fb];for(int i=0;i<n;i+=1){int k=h.fi[h.fs[fb]+i];p[i*4]=b.wv[k*3]+dx;p[i*4+1]=b.wv[k*3+1]+dy;p[i*4+2]=b.wv[k*3+2]+dz;p[i*4+3]=k;}
-        int m=g.fc[f];for(int e=0;e<m&&n>0;e+=1){
-            int i=g.fi[g.fs[f]+e]*3;int j=g.fi[g.fs[f]+(e+1)%m]*3;int ux=a.wv[j]-a.wv[i];int uy=a.wv[j+1]-a.wv[i+1];int uz=a.wv[j+2]-a.wv[i+2];int x=f_mul(uy,nz)-f_mul(uz,ny);int y=f_mul(uz,nx)-f_mul(ux,nz);int z=f_mul(ux,ny)-f_mul(uy,nx);     // out from the outline
-            int d=((x*a.wv[i]+y*a.wv[i+1]+z*a.wv[i+2])>>10)+((f_length(x,y,z)*EVEN)>>10);int out_=0;int was=(n-1)*4;int ds=((x*p[was]+y*p[was+1]+z*p[was+2])>>10)-d;
-            for(int k=0;k<n;k+=1){int o=k*4;int de=((x*p[o]+y*p[o+1]+z*p[o+2])>>10)-d;
-                if((ds<=0)!=(de<=0)&&out_<MOST){int r=ds;int total=ds-de;while(f_abs(total)>(1<<36)){r=r/2;total=total/2;}int c=f_div(r,total);for(int w=0;w<3;w+=1){q[out_*4+w]=p[was+w]+f_mul(c,p[o+w]-p[was+w]);}q[out_*4+3]=(e+1)*65536+(p[was+3]&255)*256+(p[o+3]&255);out_+=1;}
-                if(de<=0&&out_<MOST){for(int w=0;w<4;w+=1){q[out_*4+w]=p[o+w];}out_+=1;}was=o;ds=de;}
-            n=out_;List<int> swap=p;p=q;q=swap;}
-        for(int i=0;i<n;i+=1){int x=p[i*4];int y=p[i*4+1];int z=p[i*4+2];int gap=f_dot(nx,ny,nz,x,y,z)-g.fd[f];int ax=x-f_mul(nx,gap);int ay=y-f_mul(ny,gap);int az=z-f_mul(nz,gap);
-            if(first){self.maybe(ax,ay,az,x-dx,y-dy,z-dz,-nx,-ny,-nz,gap,p[i*4+3]);}else{self.maybe(x-dx,y-dy,z-dz,ax,ay,az,nx,ny,nz,gap,p[i*4+3]);}}
+    void clip(Rigid a, int f, Rigid b, int dx, int dy, int dz, bool first) {
+        Solid g = a.solid;
+        Solid h = b.solid;
+        int nx = a.wn[f * 3];
+        int ny = a.wn[f * 3 + 1];
+        int nz = a.wn[f * 3 + 2];
+        int most = 1 << 50;
+        int fb = 0;
+        for (int i = 0; i < h.nf; i += 1) {
+            int d = f_dot(nx, ny, nz, b.wn[i * 3], b.wn[i * 3 + 1], b.wn[i * 3 + 2]);
+            if (d < most) {
+                most = d;
+                fb = i;
+            }
+        }
+        List<int> p = self.p;
+        List<int> q = self.q;
+        int n = h.fc[fb];
+        for (int i = 0; i < n; i += 1) {
+            int k = h.fi[h.fs[fb] + i];
+            p[i * 4] = b.wv[k * 3] + dx;
+            p[i * 4 + 1] = b.wv[k * 3 + 1] + dy;
+            p[i * 4 + 2] = b.wv[k * 3 + 2] + dz;
+            p[i * 4 + 3] = k;
+        }
+        int m = g.fc[f]; for (int e = 0; e < m && n > 0; e += 1) {
+            // out from the outline
+            int i = g.fi[g.fs[f] + e] * 3;
+            int j = g.fi[g.fs[f] + (e + 1) % m] * 3;
+            int ux = a.wv[j] - a.wv[i];
+            int uy = a.wv[j + 1] - a.wv[i + 1];
+            int uz = a.wv[j + 2] - a.wv[i + 2];
+            int x = f_mul(uy, nz) - f_mul(uz, ny);
+            int y = f_mul(uz, nx) - f_mul(ux, nz);
+            int z = f_mul(ux, ny) - f_mul(uy, nx);
+            int d = ((x * a.wv[i] + y * a.wv[i + 1] + z * a.wv[i + 2]) >> 10) + ((f_length(x, y, z) * EVEN) >> 10);
+            int out_ = 0;
+            int was = (n - 1) * 4;
+            int ds = ((x * p[was] + y * p[was + 1] + z * p[was + 2]) >> 10) - d;
+            for (int k = 0; k < n; k += 1) { int o = k * 4; int de = ((x * p[o] + y * p[o + 1] + z * p[o + 2]) >> 10) - d;
+                if ((ds <= 0) != (de <= 0) && out_ < MOST) {
+                    int r = ds;
+                    int total = ds - de;
+                    while (f_abs(total) > (1 << 36)) {
+                        r = r / 2;
+                        total = total / 2;
+                    }
+                    int c = f_div(r, total);
+                    for (int w = 0; w < 3; w += 1) { q[out_ * 4 + w] = p[was + w] + f_mul(c, p[o + w] - p[was + w]); }
+                    q[out_ * 4 + 3] = (e + 1) * 65536 + (p[was + 3] & 255) * 256 + (p[o + 3] & 255);
+                    out_ += 1;
+                }
+                if (de <= 0 && out_ < MOST) {
+                    for (int w = 0; w < 4; w += 1) { q[out_ * 4 + w] = p[o + w]; }
+                    out_ += 1;
+                }
+                was = o;
+                ds = de;
+            }
+            n = out_; List<int> swap = p; p = q; q = swap; }
+        for (int i = 0; i < n; i += 1) {
+            int x = p[i * 4];
+            int y = p[i * 4 + 1];
+            int z = p[i * 4 + 2];
+            int gap = f_dot(nx, ny, nz, x, y, z) - g.fd[f];
+            int ax = x - f_mul(nx, gap);
+            int ay = y - f_mul(ny, gap);
+            int az = z - f_mul(nz, gap);
+            if (first) { self.maybe(ax, ay, az, x - dx, y - dy, z - dz, -nx, -ny, -nz, gap, p[i * 4 + 3]); } else {
+                self.maybe(x - dx, y - dy, z - dz, ax, ay, az, nx, ny, nz, gap, p[i * 4 + 3]);
+            }
+        }
     }
     // ---- the ground
-    void meet_slab(Rigid a,Slab s,Meeting m){
-        self.n=0;self.near=a.near;self.same=a.reach/4;int x=s.nx;int y=s.ny;int z=s.nz;int high=f_dot((a.px-s.px+32)>>6,(a.py-s.py+32)>>6,(a.pz-s.pz+32)>>6,x,y,z);if(high-a.reach>self.near){self.keep(m);return;}
-        if(a.kind<3){for(int k=0;k<2;k+=1){if(k==1&&a.half==0){break;}int h=a.half;if(k==1){h=-h;}self.stand(high,f_mul(h,a.m13)-f_mul(a.radius,x),f_mul(h,a.m23)-f_mul(a.radius,y),f_mul(h,a.m33)-f_mul(a.radius,z),x,y,z,k);}self.keep(m);return;}
-        match(a.form){case Drum(r,h){
-            // Lying down it touches along a line: two places, the lowest of each rim. Standing, four round each rim.
-            int c=f_dot(a.m13,a.m23,a.m33,x,y,z);int dx=f_mul(c,a.m13)-x;int dy=f_mul(c,a.m23)-y;int dz=f_mul(c,a.m33)-z;int l=f_length(dx,dy,dz);
-            if(l>F_ONE/20){dx=f_mul(f_div(dx,l),r);dy=f_mul(f_div(dy,l),r);dz=f_mul(f_div(dz,l),r);a.arm(0,0,h);self.stand(high,dx+a.h1,dy+a.h2,dz+a.h3,x,y,z,0);self.stand(high,dx-a.h1,dy-a.h2,dz-a.h3,x,y,z,1);}
-            else{for(int k=0;k<8;k+=1){int u=0;int v=0;int w=h;if((k&1)==0){u=r;}else{v=r;}if((k&2)==0){u=-u;v=-v;}if((k&4)==0){w=-w;}a.arm(u,v,w);self.stand(high,a.h1,a.h2,a.h3,x,y,z,2+k);}}}
-          case Ground{}case Ball(_r){}case Pill(_r,_h){}case Block(_x,_y,_z){self.corners(a,high,x,y,z);}case Hull{self.corners(a,high,x,y,z);}}
+    void meet_slab(Rigid a, Slab s, Meeting m) {
+        self.n = 0;
+        self.near = a.near;
+        self.same = a.reach / 4;
+        int x = s.nx;
+        int y = s.ny;
+        int z = s.nz;
+        int high = f_dot((a.px - s.px + 32) >> 6, (a.py - s.py + 32) >> 6, (a.pz - s.pz + 32) >> 6, x, y, z);
+        if (high - a.reach > self.near) {
+            self.keep(m);
+            return;
+        }
+        if (a.kind < 3) {
+            for (int k = 0; k < 2; k += 1) {
+                if (k == 1 && a.half == 0) { break; }
+                int h = a.half;
+                if (k == 1) { h = -h; }
+                self.stand(high, f_mul(h, a.m13) - f_mul(a.radius, x), f_mul(h, a.m23) - f_mul(a.radius, y),
+                    f_mul(h, a.m33) - f_mul(a.radius, z), x, y, z, k);
+            }
+            self.keep(m);
+            return;
+        }
+        match (a.form) { case Drum(r, h) {
+                // Lying down it touches along a line: two places, the lowest of each rim. Standing, four round each rim.
+                int c = f_dot(a.m13, a.m23, a.m33, x, y, z);
+                int dx = f_mul(c, a.m13) - x;
+                int dy = f_mul(c, a.m23) - y;
+                int dz = f_mul(c, a.m33) - z;
+                int l = f_length(dx, dy, dz);
+                if (l > F_ONE / 20) {
+                    dx = f_mul(f_div(dx, l), r);
+                    dy = f_mul(f_div(dy, l), r);
+                    dz = f_mul(f_div(dz, l), r);
+                    a.arm(0, 0, h);
+                    self.stand(high, dx + a.h1, dy + a.h2, dz + a.h3, x, y, z, 0);
+                    self.stand(high, dx - a.h1, dy - a.h2, dz - a.h3, x, y, z, 1);
+                }
+                else {
+                    for (int k = 0; k < 8; k += 1) {
+                        int u = 0;
+                        int v = 0;
+                        int w = h;
+                        if ((k & 1) == 0) { u = r; } else { v = r; }
+                        if ((k & 2) == 0) {
+                            u = -u;
+                            v = -v;
+                        }
+                        if ((k & 4) == 0) { w = -w; }
+                        a.arm(u, v, w);
+                        self.stand(high, a.h1, a.h2, a.h3, x, y, z, 2 + k);
+                    }
+                }
+            }
+            case Ground {}
+            case Ball(_r) {}
+            case Pill(_r, _h) {}
+            case Block(_x, _y, _z) { self.corners(a, high, x, y, z); }
+            case Hull { self.corners(a, high, x, y, z); }
+        }
         self.keep(m);
     }
-    void corners(Rigid a,int high,int x,int y,int z){a.face_world(self.tick);List<int> v=a.wv;for(int i=0;i<v.len();i+=3){self.stand(high,v[i],v[i+1],v[i+2],x,y,z,i);}}
-    void stand(int high,int rx,int ry,int rz,int x,int y,int z,int id){self.maybe(rx,ry,rz,0,0,0,x,y,z,high+f_dot(rx,ry,rz,x,y,z),id);}
+    void corners(Rigid a, int high, int x, int y, int z) {
+        a.face_world(self.tick);
+        List<int> v = a.wv;
+        for (int i = 0; i < v.len(); i += 3) { self.stand(high, v[i], v[i + 1], v[i + 2], x, y, z, i); }
+    }
+    void stand(int high, int rx, int ry, int rz, int x, int y, int z, int id) {
+        self.maybe(rx, ry, rz, 0, 0, 0, x, y, z, high + f_dot(rx, ry, rz, x, y, z), id);
+    }
     // Hills. A ball or the end of a pill looks at every triangle under it; a solid's corners each at the triangle beneath. A ridge can
     // therefore come up through the middle of a flat face without being felt.
-    void meet_land(Rigid a,Land l,Meeting m){
-        self.n=0;self.near=a.near;self.same=a.reach/4;int px=a.x();int py=a.y();int pz=a.z();
-        if(a.kind==3){a.face_world(self.tick);List<int> v=a.wv;for(int i=0;i<v.len();i+=3){int x=px+v[i];int z=pz+v[i+2];int up=py+v[i+1]-l.height(x,z);if(up>self.near*4){continue;}self.slope_under(l,x,z);self.maybe(v[i],v[i+1],v[i+2],0,0,0,self.u,self.v,self.w,f_mul(up,self.v),i);}self.keep(m);return;}
-        for(int k=0;k<2;k+=1){if(k==1&&a.half==0){break;}int h=a.half;if(k==1){h=-h;}int ax=f_mul(h,a.m13);int ay=f_mul(h,a.m23);int az=f_mul(h,a.m33);int x=px+ax;int y=py+ay;int z=pz+az;int r=a.radius+self.near;
-            int i0=f_div(x-r-l.x0,l.cell)>>F_BITS;int i1=f_div(x+r-l.x0,l.cell)>>F_BITS;int k0=f_div(z-r-l.z0,l.cell)>>F_BITS;int k1=f_div(z+r-l.z0,l.cell)>>F_BITS;int best=1<<50;int bu=0;int bv=0;int bw=0;
-            for(int j=k0;j<=k1&&j<k0+8;j+=1){for(int i=i0;i<=i1&&i<i0+8;i+=1){for(int half_=0;half_<2;half_+=1){self.triangle(l,i,j,half_==0,x,y,z);if(self.far<best){best=self.far;bu=self.u;bv=self.v;bw=self.w;}}}}
-            int under=y-l.height(x,z);if(under<=0){self.slope_under(l,x,z);best=f_mul(under,self.v);bu=self.u;bv=self.v;bw=self.w;}
-            if(best<(1<<50)){self.maybe(ax-f_mul(bu,a.radius),ay-f_mul(bv,a.radius),az-f_mul(bw,a.radius),0,0,0,bu,bv,bw,best-a.radius,k);}}
+    void meet_land(Rigid a, Land l, Meeting m) {
+        self.n = 0; self.near = a.near; self.same = a.reach / 4; int px = a.x(); int py = a.y(); int pz = a.z();
+        if (a.kind == 3) {
+            a.face_world(self.tick);
+            List<int> v = a.wv;
+            for (int i = 0; i < v.len(); i += 3) {
+                int x = px + v[i];
+                int z = pz + v[i + 2];
+                int up = py + v[i + 1] - l.height(x, z);
+                if (up > self.near * 4) { continue; }
+                self.slope_under(l, x, z);
+                self.maybe(v[i], v[i + 1], v[i + 2], 0, 0, 0, self.u, self.v, self.w, f_mul(up, self.v), i);
+            }
+            self.keep(m);
+            return;
+        }
+        for (int k = 0; k < 2; k += 1) {
+            if (k == 1 && a.half == 0) { break; }
+            int h = a.half;
+            if (k == 1) { h = -h; }
+            int ax = f_mul(h, a.m13);
+            int ay = f_mul(h, a.m23);
+            int az = f_mul(h, a.m33);
+            int x = px + ax;
+            int y = py + ay;
+            int z = pz + az;
+            int r = a.radius + self.near;
+            int i0 = f_div(x - r - l.x0, l.cell) >> F_BITS;
+            int i1 = f_div(x + r - l.x0, l.cell) >> F_BITS;
+            int k0 = f_div(z - r - l.z0, l.cell) >> F_BITS;
+            int k1 = f_div(z + r - l.z0, l.cell) >> F_BITS;
+            int best = 1 << 50;
+            int bu = 0;
+            int bv = 0;
+            int bw = 0;
+            for (int j = k0; j <= k1 && j < k0 + 8; j += 1) {
+                for (int i = i0; i <= i1 && i < i0 + 8; i += 1) {
+                    for (int half_ = 0; half_ < 2; half_ += 1) {
+                        self.triangle(l, i, j, half_ == 0, x, y, z);
+                        if (self.far < best) {
+                            best = self.far;
+                            bu = self.u;
+                            bv = self.v;
+                            bw = self.w;
+                        }
+                    }
+                }
+            }
+            int under = y - l.height(x, z);
+            if (under <= 0) {
+                self.slope_under(l, x, z);
+                best = f_mul(under, self.v);
+                bu = self.u;
+                bv = self.v;
+                bw = self.w;
+            }
+            if (best < (1 << 50)) {
+                self.maybe(ax - f_mul(bu, a.radius), ay - f_mul(bv, a.radius), az - f_mul(bw, a.radius), 0, 0, 0, bu, bv, bw,
+                    best - a.radius, k);
+            }
+        }
         self.keep(m);
     }
-    void slope_under(Land l,int x,int z){int u=f_div(x-l.x0,l.cell);int w=f_div(z-l.z0,l.cell);int i=u>>F_BITS;int k=w>>F_BITS;self.facing(l,i,k,u-i*F_ONE>=w-k*F_ONE);}
-    void facing(Land l,int i,int k,bool lower){int a=l.at_(i,k);int d=l.at_(i+1,k+1);int gx=0;int gz=0;if(lower){int b=l.at_(i+1,k);gx=f_div(b-a,l.cell);gz=f_div(d-b,l.cell);}else{int c=l.at_(i,k+1);gx=f_div(d-c,l.cell);gz=f_div(c-a,l.cell);}int n=f_length(gx,gz,F_ONE);self.u=f_div(-gx,n);self.v=f_div(F_ONE,n);self.w=f_div(-gz,n);}
-    // far, u v w: from the nearest place on one triangle to a point above the ground (Ericson 2005, by regions).
-    void triangle(Land l,int i,int k,bool lower,int x,int y,int z){
-        int ax=l.x0+i*l.cell;int az=l.z0+k*l.cell;int ay=l.at_(i,k);int bx=ax+l.cell;int bz=az;int by_=l.at_(i+1,k);if(!lower){bx=ax;bz=az+l.cell;by_=l.at_(i,k+1);}int cx=ax+l.cell;int cz=az+l.cell;int cy=l.at_(i+1,k+1);
-        self.facing(l,i,k,lower);int d=f_dot(self.u,self.v,self.w,x-ax,y-ay,z-az);int qx=x-f_mul(self.u,d);int qz=z-f_mul(self.w,d);int u=f_div(qx-ax,l.cell);int w=f_div(qz-az,l.cell);bool in_=u>=0&&w>=0&&u<=F_ONE&&w<=F_ONE;if(lower){in_=in_&&u>=w;}else{in_=in_&&w>=u;}
-        if(in_&&d>=0){self.far=d;return;}
-        self.far=1<<50;self.along(ax,ay,az,bx,by_,bz,x,y,z);self.along(bx,by_,bz,cx,cy,cz,x,y,z);self.along(cx,cy,cz,ax,ay,az,x,y,z);
+    void slope_under(Land l, int x, int z) {
+        int u = f_div(x - l.x0, l.cell);
+        int w = f_div(z - l.z0, l.cell);
+        int i = u >> F_BITS;
+        int k = w >> F_BITS;
+        self.facing(l, i, k, u - i * F_ONE >= w - k * F_ONE);
     }
-    void along(int ax,int ay,int az,int bx,int by_,int bz,int x,int y,int z){int ux=bx-ax;int uy=by_-ay;int uz=bz-az;int l=f_length(ux,uy,uz);ux=f_div(ux,l);uy=f_div(uy,l);uz=f_div(uz,l);int s=f_most(0,f_least(l,f_dot(ux,uy,uz,x-ax,y-ay,z-az)));int dx=x-ax-f_mul(s,ux);int dy=y-ay-f_mul(s,uy);int dz=z-az-f_mul(s,uz);int d=f_length(dx,dy,dz);
-        if(d<self.far&&d>64){self.far=d;self.u=f_div(dx,d);self.v=f_div(dy,d);self.w=f_div(dz,d);}}
+    void facing(Land l, int i, int k, bool lower) {
+        int a = l.at_(i, k);
+        int d = l.at_(i + 1, k + 1);
+        int gx = 0;
+        int gz = 0;
+        if (lower) {
+            int b = l.at_(i + 1, k);
+            gx = f_div(b - a, l.cell);
+            gz = f_div(d - b, l.cell);
+        } else {
+            int c = l.at_(i, k + 1);
+            gx = f_div(d - c, l.cell);
+            gz = f_div(c - a, l.cell);
+        }
+        int n = f_length(gx, gz, F_ONE);
+        self.u = f_div(-gx, n);
+        self.v = f_div(F_ONE, n);
+        self.w = f_div(-gz, n);
+    }
+    // far, u v w: from the nearest place on one triangle to a point above the ground (Ericson 2005, by regions).
+    void triangle(Land l, int i, int k, bool lower, int x, int y, int z) {
+        int ax = l.x0 + i * l.cell;
+        int az = l.z0 + k * l.cell;
+        int ay = l.at_(i, k);
+        int bx = ax + l.cell;
+        int bz = az;
+        int by_ = l.at_(i + 1, k);
+        if (!lower) {
+            bx = ax;
+            bz = az + l.cell;
+            by_ = l.at_(i, k + 1);
+        }
+        int cx = ax + l.cell;
+        int cz = az + l.cell;
+        int cy = l.at_(i + 1, k + 1);
+        self.facing(l, i, k, lower);
+        int d = f_dot(self.u, self.v, self.w, x - ax, y - ay, z - az);
+        int qx = x - f_mul(self.u, d);
+        int qz = z - f_mul(self.w, d);
+        int u = f_div(qx - ax, l.cell);
+        int w = f_div(qz - az, l.cell);
+        bool in_ = u >= 0 && w >= 0 && u <= F_ONE && w <= F_ONE;
+        if (lower) { in_ = in_ && u >= w; } else { in_ = in_ && w >= u; }
+        if (in_ && d >= 0) { self.far = d; return; }
+        self.far = 1 << 50;
+        self.along(ax, ay, az, bx, by_, bz, x, y, z);
+        self.along(bx, by_, bz, cx, cy, cz, x, y, z);
+        self.along(cx, cy, cz, ax, ay, az, x, y, z);
+    }
+    void along(int ax, int ay, int az, int bx, int by_, int bz, int x, int y, int z) {
+        int ux = bx - ax;
+        int uy = by_ - ay;
+        int uz = bz - az;
+        int l = f_length(ux, uy, uz);
+        ux = f_div(ux, l);
+        uy = f_div(uy, l);
+        uz = f_div(uz, l);
+        int s = f_most(0, f_least(l, f_dot(ux, uy, uz, x - ax, y - ay, z - az)));
+        int dx = x - ax - f_mul(s, ux);
+        int dy = y - ay - f_mul(s, uy);
+        int dz = z - az - f_mul(s, uz);
+        int d = f_length(dx, dy, dz);
+        if (d < self.far && d > 64) {
+            self.far = d;
+            self.u = f_div(dx, d);
+            self.v = f_div(dy, d);
+            self.w = f_div(dz, d);
+        }
+    }
     // ---- the four best: the deepest, the furthest from it, the furthest from the line through those, the furthest on the other side.
-    void keep(Meeting m){
-        List<int> c=self.c;int n=self.n;int k0=-1;int k1=-1;int k2=-1;int k3=-1;
-        if(n>4){
+    void keep(Meeting m) {
+        List<int> c = self.c; int n = self.n; int k0 = -1; int k1 = -1; int k2 = -1; int k3 = -1;
+        if (n > 4) {
             // Equal deepest within half a millimetre are equal; and a place kept last time is worth a fifth more than a new one, for if the
             // choice wavered between places as good as each other a stack would be nudged at every change of mind.
-            int least=1<<50;for(int i=0;i<n;i+=1){int e=i*11;least=f_least(least,c[e+9]);int k=0;for(int h=0;h<m.count;h+=1){Touch w=m.t[h];if(f_abs(w.rx-c[e])+f_abs(w.ry-c[e+1])+f_abs(w.rz-c[e+2])<self.same/8){k=1;}}self.kept[i]=k;}
-            int best=-(1<<50);for(int i=0;i<n;i+=1){int e=i*11;if(c[e+9]>least+STAY){continue;}int d=c[e]*5+c[e+1]*3+c[e+2]*7+self.kept[i]*self.same;if(d>best){best=d;k0=i;}}
-            int o=k0*11;best=-1;for(int i=0;i<n;i+=1){int e=i*11;int x=c[e]-c[o];int y=c[e+1]-c[o+1];int z=c[e+2]-c[o+2];int d=(x*x+y*y+z*z)>>12;d+=d/5*self.kept[i];if(d>best&&i!=k0){best=d;k1=i;}}
-            int p=k1*11;int ux=c[p]-c[o];int uy=c[p+1]-c[o+1];int uz=c[p+2]-c[o+2];int vx=f_mul(uy,c[o+8])-f_mul(uz,c[o+7]);int vy=f_mul(uz,c[o+6])-f_mul(ux,c[o+8]);int vz=f_mul(ux,c[o+7])-f_mul(uy,c[o+6]);int hi=0;int lo=0;
-            for(int i=0;i<n;i+=1){int e=i*11;int d=(vx*(c[e]-c[o])+vy*(c[e+1]-c[o+1])+vz*(c[e+2]-c[o+2]))>>12;d+=d/5*self.kept[i];if(d>hi){hi=d;k2=i;}if(d<lo){lo=d;k3=i;}}}
-        else{if(n>0){k0=0;}if(n>1){k1=1;}if(n>2){k2=2;}if(n>3){k3=3;}}
+            int least = 1 << 50;
+            for (int i = 0; i < n; i += 1) {
+                int e = i * 11;
+                least = f_least(least, c[e + 9]);
+                int k = 0;
+                for (int h = 0; h < m.count; h += 1) {
+                    Touch w = m.t[h];
+                    if (f_abs(w.rx - c[e]) + f_abs(w.ry - c[e + 1]) + f_abs(w.rz - c[e + 2]) < self.same / 8) { k = 1; }
+                }
+                self.kept[i] = k;
+            }
+            int best = -(1 << 50);
+            for (int i = 0; i < n; i += 1) {
+                int e = i * 11;
+                if (c[e + 9] > least + STAY) { continue; }
+                int d = c[e] * 5 + c[e + 1] * 3 + c[e + 2] * 7 + self.kept[i] * self.same;
+                if (d > best) {
+                    best = d;
+                    k0 = i;
+                }
+            }
+            int o = k0 * 11;
+            best = -1;
+            for (int i = 0; i < n; i += 1) {
+                int e = i * 11;
+                int x = c[e] - c[o];
+                int y = c[e + 1] - c[o + 1];
+                int z = c[e + 2] - c[o + 2];
+                int d = (x * x + y * y + z * z) >> 12;
+                d += d / 5 * self.kept[i];
+                if (d > best && i != k0) {
+                    best = d;
+                    k1 = i;
+                }
+            }
+            int p = k1 * 11;
+            int ux = c[p] - c[o];
+            int uy = c[p + 1] - c[o + 1];
+            int uz = c[p + 2] - c[o + 2];
+            int vx = f_mul(uy, c[o + 8]) - f_mul(uz, c[o + 7]);
+            int vy = f_mul(uz, c[o + 6]) - f_mul(ux, c[o + 8]);
+            int vz = f_mul(ux, c[o + 7]) - f_mul(uy, c[o + 6]);
+            int hi = 0;
+            int lo = 0;
+            for (int i = 0; i < n; i += 1) {
+                int e = i * 11;
+                int d = (vx * (c[e] - c[o]) + vy * (c[e + 1] - c[o + 1]) + vz * (c[e + 2] - c[o + 2])) >> 12;
+                d += d / 5 * self.kept[i];
+                if (d > hi) {
+                    hi = d;
+                    k2 = i;
+                }
+                if (d < lo) {
+                    lo = d;
+                    k3 = i;
+                }
+            }
+        }
+        else {
+            if (n > 0) { k0 = 0; }
+            if (n > 1) { k1 = 1; }
+            if (n > 2) { k2 = 2; }
+            if (n > 3) { k3 = 3; }
+        }
         // Blows from the last step go to the nearest place that had one. Names will not do: where two outlines lie exactly on each other
         // a corner of one is a corner of the other or a cut edge by the last bit, and a stack would forget what holds it up.
-        int had=m.count;List<Touch> t=m.t;List<int> q=self.q;int far_=self.same;for(int i=0;i<4;i+=1){int e=MOST*4+i*10;if(i<had){Touch w=t[i];q[e]=w.rx;q[e+1]=w.ry;q[e+2]=w.rz;q[e+3]=w.n1;q[e+4]=w.u1;q[e+5]=w.t1;q[e+6]=w.n2;q[e+7]=w.u2;q[e+8]=w.t2;q[e+9]=w.n0;}else{q[e]=1<<50;}}
-        int n_=0;for(int j=0;j<4;j+=1){int k=k0;if(j==1){k=k1;}if(j==2){k=k2;}if(j==3){k=k3;}if(k<0){continue;}int o=k*11;Touch w=t[n_];n_+=1;w.rx=c[o];w.ry=c[o+1];w.rz=c[o+2];w.ox=c[o+3];w.oy=c[o+4];w.oz=c[o+5];w.nx=c[o+6];w.ny=c[o+7];w.nz=c[o+8];w.gap=c[o+9];w.id=c[o+10];w.push=0;
+        int had = m.count;
+        List<Touch> t = m.t;
+        List<int> q = self.q;
+        int far_ = self.same;
+        for (int i = 0; i < 4; i += 1) {
+            int e = MOST * 4 + i * 10;
+            if (i < had) {
+                Touch w = t[i];
+                q[e] = w.rx;
+                q[e + 1] = w.ry;
+                q[e + 2] = w.rz;
+                q[e + 3] = w.n1;
+                q[e + 4] = w.u1;
+                q[e + 5] = w.t1;
+                q[e + 6] = w.n2;
+                q[e + 7] = w.u2;
+                q[e + 8] = w.t2;
+                q[e + 9] = w.n0;
+            } else { q[e] = 1 << 50; }
+        }
+        int n_ = 0;
+        for (int j = 0; j < 4; j += 1) {
+            int k = k0;
+            if (j == 1) { k = k1; }
+            if (j == 2) { k = k2; }
+            if (j == 3) { k = k3; }
+            if (k < 0) { continue; }
+            int o = k * 11;
+            Touch w = t[n_];
+            n_ += 1;
+            w.rx = c[o];
+            w.ry = c[o + 1];
+            w.rz = c[o + 2];
+            w.ox = c[o + 3];
+            w.oy = c[o + 4];
+            w.oz = c[o + 5];
+            w.nx = c[o + 6];
+            w.ny = c[o + 7];
+            w.nz = c[o + 8];
+            w.gap = c[o + 9];
+            w.id = c[o + 10];
+            w.push = 0;
             // Both are struck at one place, half way across the gap, or a rub at a distance would make angular momentum out of nothing.
-            if(m.b>0){int half_=w.gap/2;int x=f_mul(w.nx,half_);int y=f_mul(w.ny,half_);int z=f_mul(w.nz,half_);w.rx-=x;w.ry-=y;w.rz-=z;w.ox+=x;w.oy+=y;w.oz+=z;}
-            w.n1=0;w.u1=0;w.t1=0;w.n2=0;w.u2=0;w.t2=0;w.n0=0;int best=far_;int e=-1;for(int i=0;i<had;i+=1){int f=MOST*4+i*10;int d=f_abs(q[f]-w.rx)+f_abs(q[f+1]-w.ry)+f_abs(q[f+2]-w.rz);if(d<best){best=d;e=f;}}
-            if(e>=0){w.n1=q[e+3];w.u1=q[e+4];w.t1=q[e+5];w.n2=q[e+6];w.u2=q[e+7];w.t2=q[e+8];w.n0=q[e+9];q[e]=1<<50;}}
-        m.count=n_;
+            if (m.b > 0) {
+                int half_ = w.gap / 2;
+                int x = f_mul(w.nx, half_);
+                int y = f_mul(w.ny, half_);
+                int z = f_mul(w.nz, half_);
+                w.rx -= x;
+                w.ry -= y;
+                w.rz -= z;
+                w.ox += x;
+                w.oy += y;
+                w.oz += z;
+            }
+            w.n1 = 0;
+            w.u1 = 0;
+            w.t1 = 0;
+            w.n2 = 0;
+            w.u2 = 0;
+            w.t2 = 0;
+            w.n0 = 0;
+            int best = far_;
+            int e = -1;
+            for (int i = 0; i < had; i += 1) {
+                int f = MOST * 4 + i * 10;
+                int d = f_abs(q[f] - w.rx) + f_abs(q[f + 1] - w.ry) + f_abs(q[f + 2] - w.rz);
+                if (d < best) {
+                    best = d;
+                    e = f;
+                }
+            }
+            if (e >= 0) {
+                w.n1 = q[e + 3];
+                w.u1 = q[e + 4];
+                w.t1 = q[e + 5];
+                w.n2 = q[e + 6];
+                w.u2 = q[e + 7];
+                w.t2 = q[e + 8];
+                w.n0 = q[e + 9];
+                q[e] = 1 << 50;
+            }
+        }
+        m.count = n_;
     }
 }
-export Finder finder(){return new Finder{c:new List<int>(MOST*11,0),n:0,kept:new List<int>(MOST,0),p:new List<int>(MOST*4+44,0),q:new List<int>(MOST*4+44,0),x:0,y:0,z:0,far:0,u:0,v:0,w:0,s:0,t:0,near:0,same:0,dx:0,dy:0,dz:0,tick:0};}
+export Finder finder() {
+    return new Finder{c: new List<int>(MOST * 11, 0), n: 0, kept: new List<int>(MOST, 0),
+        p: new List<int>(MOST * 4 + 44, 0), q: new List<int>(MOST * 4 + 44, 0), x: 0, y: 0, z: 0, far: 0, u: 0, v: 0, w: 0, s: 0, t: 0,
+        near: 0, same: 0, dx: 0, dy: 0, dz: 0, tick: 0};
+}
