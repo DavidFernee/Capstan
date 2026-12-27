@@ -8,7 +8,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { con
 async function start(set) {
   const canvas = set.canvas, E = (await WebAssembly.instantiate(set.wasm, {})).instance.exports; if (E._initialize) E._initialize();
   const list = p => { const n = new Int32Array(E.memory.buffer, p, 1)[0]; return new Int32Array(E.memory.buffer, p + 4, n); }, text = (p, n) => new TextDecoder().decode(new Uint8Array(E.memory.buffer, p, n)), read = () => Int32Array.from(list(E.frame()));
-  const scene = await Scene.open({ canvas, wasm: set.scene, light: set.light ?? set.plain, near: set.near || .15, far: set.far || 7000 }), sky = Object.assign({}, scene.FAIR, set.sky || {}); scene.weather(sky);
+  const scene = await Scene.open({ canvas, wasm: set.scene, light: set.light ?? set.plain, small: set.small, near: set.near || .15, far: set.far || 7000 }), sky = Object.assign({}, scene.FAIR, set.sky || {}); scene.weather(sky);
   if (set.grass !== undefined) scene.grass(set.grass, set.floors); if (set.land) scene.country(set.land.sides || [1024, 2048], set.land.half, set.land.shows || [.5, .95]); (set.baked || []).forEach(scene.packed);
   const ground = async (k, from) => { const im = new Image(); im.src = from; await im.decode(); scene.photo(k, im); };
 
