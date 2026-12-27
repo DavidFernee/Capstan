@@ -1,0 +1,195 @@
+// Bosun's Locker: saving for an actor (docs/database/LOCKER-CORE-V0.1.md, section 6).
+//
+//   LockerKeeper     an actor that writes a Locker's files, so that the Locker's owner never waits
+//   locker_saved     what its answer means
+//
+// One actor owns the Locker, and the others ask it by message. An actor may not wait for the disk
+// (CWE-833), and an open Locker cannot be sent (it is opaque), so the owner is actor Main, whose
+// constructor may wait and opens the database there. The keeper has a Directory of its own for the
+// same place, straight from the built-in that issues it:
+//
+//     self.db = ...;                                             // from locker_open_in()
+//     Pool<LockerKeeper> keeper = pool_new<LockerKeeper>();      // of one; from std/actors
+//     if (let place = host_arg_directory(0, "read,write,create,list")) {
+//         if (let part = budget.take_for(LockerKeeper)) {
+//             match (spawn LockerKeeper(place) with part) {
+//                 case Spawned(link) { keeper = pool_add<LockerKeeper>(keeper, link); }
+//                 case Refused(back, _kept, _why) { back.give_back(); }
+//             }
+//         }
+//     }
+//     self.keeper = keeper;
+//
+// In a behaviour, Main ends a transaction with locker_save(), keeps the ticket with whatever is to
+// be told when it is saved, and then sends what waits, if the keeper has room (pool_next):
+//
+//     if (let work = locker_work(self.db)) {
+//         match (credit.save(work, reply_to(saved))) {
+//             case Sent {}
+//             case Refused(back, kept, _why) { back.give_back(); kept.release(); locker_unsent(self.db); }
+//         }
+//     } else { credit.give_back(); }
+//
+// and does the same again when the answer has come:
+//
+//     behaviour saved(Answer<LockerReceipt> a) {
+//         match (locker_saved(self.db, a)) {
+//             case Saved(ticket) { ... tell those with a ticket up to this one ... }
+//             case Stopped(ticket, maybe, why) { ... }
+//             case Nothing {}
+//         }
+//         ... send what waits ...
+//     }
+//
+// tests/bosun/locker_keeper_program.cap is a whole program.
+//
+// A keeper that was given another directory saves nothing: the database's claim is not there.
+// After a failure it saves nothing more, and neither does the Locker.
+import "locker.cap";
+
+const int LK_CLAIM_FIRST = 0; // before a file that replaces others
+const int LK_WRITE = 1;
+const int LK_CLAIM_AFTER = 2;
+const int LK_REPLACE = 3;     // and up: the files that this one replaces, one by one
+const int LK_GONE = -21;
+const string LK_LOST = "another program has opened the database";
+const string LK_NOT_STARTED = "the keeper has no room to use the disk";
+
+export actor struct LockerKeeper limits { mailbox: 4, replies: 4, io: 4, heap: 1 << 28 } {
+    Directory home;
+    LockerWork work;
+    Reply<LockerReceipt>? asked;
+    int file;        // which of work.files, and what is being done with it
+    int step;
+    string stopped;  // why nothing more is saved, or ""
+
+    new (Directory home) {
+        self.home = home;
+        self.work = new LockerWork{batch: "", claim: "", files: new List<LockerFile>()};
+        self.asked = none;
+        self.file = 0;
+        self.step = LK_CLAIM_FIRST;
+        self.stopped = "";
+    }
+
+    behaviour save(LockerWork work, Reply<LockerReceipt> reply) {
+        if (self.stopped != "") {
+            reply.answer(new LockerReceipt{batch: work.batch, done: 0, maybe: false, failed: self.stopped});
+        } else if (self.work.batch != "") {
+            reply.answer(new LockerReceipt{batch: work.batch, done: 0, maybe: false, failed: "the keeper is saving something else"});
+        } else {
+            Reply<LockerReceipt>? before = self.asked;
+            self.asked = reply;
+            if (let old = before) { old.refuse(); } // never there: work.batch is "" once it is answered
+            self.work = work;
+            self.file = 0;
+            self.step = LK_CLAIM_FIRST;
+            self.go();
+        }
+    }
+
+    // Start the next operation. There is always one under way until the answer is given.
+    void go() {
+        if (self.file >= self.work.files.len()) {
+            self.end(false, "");
+            return;
+        }
+        LockerFile f = self.work.files[self.file];
+        if (self.step == LK_CLAIM_FIRST && f.replaces.len() == 0) { self.step = LK_WRITE; }
+        if (self.step == LK_WRITE && f.path == "") { self.step = LK_CLAIM_AFTER; }
+        string path = f.path;
+        if (self.step == LK_CLAIM_FIRST || self.step == LK_CLAIM_AFTER) {
+            path = self.work.claim;
+        } else if (self.step >= LK_REPLACE) {
+            if (self.step - LK_REPLACE >= f.replaces.len()) {
+                self.file += 1;
+                self.step = LK_CLAIM_FIRST;
+                self.go();
+                return;
+            }
+            path = f.replaces[self.step - LK_REPLACE];
+        }
+        if (!self.started(path, f.text)) { self.end(self.may_be_there(), LK_NOT_STARTED); }
+    }
+
+    bool started(string path, Tainted text) {
+        if (let p = validate_path(path)) {
+            if (self.step == LK_WRITE) {
+                return start_dir_write_log(self.home, p, escape_log(text), reply_to(wrote)) == StartOutcome.Started;
+            }
+            if (self.step >= LK_REPLACE) { return start_dir_remove(self.home, p, reply_to(removed)) == StartOutcome.Started; }
+            return start_dir_read(self.home, p, 64, reply_to(claim)) == StartOutcome.Started;
+        }
+        return false;
+    }
+
+    // Whether a commit's file may be there without its being known that the commit counts.
+    bool may_be_there() {
+        LockerFile f = self.work.files[self.file];
+        return self.step == LK_CLAIM_AFTER && f.path != "" && f.replaces.len() == 0;
+    }
+
+    void end(bool maybe, string failed) {
+        LockerReceipt r = new LockerReceipt{batch: self.work.batch, done: self.file, maybe: maybe, failed: failed};
+        self.work = new LockerWork{batch: "", claim: "", files: new List<LockerFile>()};
+        self.stopped = failed;
+        Reply<LockerReceipt>? asked = self.asked;
+        self.asked = none;
+        if (let reply = asked) { reply.answer(r); }
+    }
+
+    behaviour claim(Answer<FileRead> a) {
+        bool held = false;
+        match (a) {
+            case Value(read) {
+                match (read) {
+                    case Text(_t) { held = true; }
+                    case Failed(_error) {}
+                }
+            }
+            case Refused(_why) {}
+        }
+        if (held) {
+            self.step += 1;
+            self.go();
+        } else {
+            self.end(self.may_be_there(), LK_LOST);
+        }
+    }
+
+    behaviour wrote(Answer<int> a) {
+        bool good = false;
+        match (a) {
+            case Value(error) { good = error == 0; }
+            case Refused(_why) {}
+        }
+        // An error can come after the file has its name, so none says that it is not there.
+        self.step = LK_CLAIM_AFTER;
+        if (good) { self.go(); } else { self.end(self.may_be_there(), "the disk refused a file: open the database again"); }
+    }
+
+    behaviour removed(Answer<int> a) {
+        bool good = false;
+        match (a) {
+            case Value(error) { good = error == 0 || error == LK_GONE; }
+            case Refused(_why) {}
+        }
+        if (good) {
+            self.step += 1;
+            self.go();
+        } else {
+            self.end(false, "the disk kept files that the shortened log replaces: open the database again");
+        }
+    }
+}
+
+export LockerSaved locker_saved<D>(Locker<D> l, Answer<LockerReceipt> a) {
+    match (a) {
+        case Value(receipt) { return locker_receipt<D>(l, receipt); }
+        case Refused(why) {
+            // The keeper never declines: that is the owner's own kept.release().
+            if (why == AnswerRefusal.Declined) { return LockerSaved.Nothing; }
+            return locker_no_receipt<D>(l, "the keeper stopped: open the database again");
+        }
+    }
+}

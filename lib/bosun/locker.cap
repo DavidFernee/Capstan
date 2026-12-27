@@ -5,6 +5,7 @@
 //   LockerTxn                   one transaction; linear, so it ends exactly once
 //   LockerView                  a read-only view of one committed state
 //   LockerImage                 the log as bytes, from which a Locker is opened again
+//   LockerSave, LockerSaved     committing from an actor, which may not wait for the disk
 //
 // What cannot be written with this module, because no type or function of it says so:
 // - a query as text: rows are reached by a typed key or range of one table (CWE-89);
@@ -424,6 +425,18 @@ export opaque struct LockerTable<D, K: LockerKeyed<K>, R> {
         Tainted hi = lk_int_text(self.index + 1, 2);
         return new LockerRange<D>{r: new LkRange{design: self.design, lo: lo, hi: hi, fault: ""}};
     }
+    // The part of `range` after the key `last`, to go on with a list where it stopped. It never holds
+    // a key that `range` does not, so `last` may come from outside.
+    LockerRange<D> rest(LockerRange<D> range, K last) {
+        LkRange r = range.r;
+        Tainted key = last.locker_key();
+        string fault = r.fault;
+        if (fault == "") { fault = lk_key_fault(key); }
+        Tainted lo = lk_int_text(self.index, 2) + key + taint_char(0); // no key lies between
+        if (lk_compare(lo, r.lo) < 0) { lo = r.lo; }
+        if (lk_compare(lo, r.hi) > 0) { lo = r.hi; }
+        return new LockerRange<D>{r: new LkRange{design: r.design, lo: lo, hi: r.hi, fault: fault}};
+    }
     // What a transaction or view found, as a row of this table.
     LockerRead<R> row(LockerCell<D> found) {
         LkCell cell = found.c;
@@ -508,14 +521,21 @@ struct LkStore {
     List<Tainted int> id;
     LkState state;
     int position;
+    LkState saved_state;         // the last state that is safe where the database is kept, and its
+    int saved;                   // position; behind the two above only while lk_waits()
     List<Tainted> log;
     int log_bytes;
     List<Tainted int> last_tag;  // the tag the next commit follows
     int start;                   // the position the log starts at
     LkDevice? device;
-    string claim;        // this opening's own file on the device
-    string stopped;      // why no more commits are taken, or ""
-    bool unsure;         // the last commit may have taken effect
+    string claim;                // this opening's own file on the device
+    string stopped;              // why no more commits are taken, or ""
+    bool unsure;                 // the last commit may have taken effect
+    List<LkItem> waiting;        // what locker_save() has still to see saved, in order
+    int waiting_bytes;
+    int ticket;                  // the last one given
+    int sent;                    // how many of `waiting` are with the keeper, as which batch
+    string batch;
 }
 
 export enum LockerCreated<D> { Ready(Locker<D> locker), Refused(string reason) }
@@ -534,8 +554,8 @@ export LockerImage locker_image<D>(Locker<D> l) { return new LockerImage{bytes: 
 
 export LockerImage locker_image_of(Tainted bytes) { return new LockerImage{bytes: bytes}; }
 
-// The number of commits that wrote something.
-export int locker_position<D>(Locker<D> l) { return l.s.position; }
+// The number of commits that wrote something, without those that locker_save() has not seen saved.
+export int locker_position<D>(Locker<D> l) { return l.s.saved; }
 
 // The length of the log, in bytes.
 export int locker_log_bytes<D>(Locker<D> l) { return l.s.log_bytes; }
@@ -561,28 +581,40 @@ List<Tainted int> lk_frame_bound(List<Tainted int> head) {
     return aad;
 }
 
-// Seal `body` as the frame at `position` and add it to the log. Nothing changes if it fails.
-// With a device, the frame is on the disk before anything here changes.
-string lk_append(LkStore l, int position, List<Tainted int> body) {
+// A frame that is not in the log yet, or why there is none.
+struct LkSealed { Tainted frame; Tainted int len; List<Tainted int> tag; string failed; }
+
+LkSealed lk_not_sealed(string why) { return new LkSealed{frame: taint(""), len: 0, tag: new List<Tainted int>(), failed: why}; }
+
+// Seal `body` as the frame at `position`, to follow the log as it is.
+LkSealed lk_seal(LkStore l, int position, List<Tainted int> body) {
     Tainted int sealed_len = body.len() + LK_SEAL_EXTRA;
-    if (sealed_len + LK_HEAD > LOCKER_MAX_LOG - l.log_bytes) { return "the log is full"; }
+    if (sealed_len + LK_HEAD > LOCKER_MAX_LOG - l.log_bytes) { return lk_not_sealed("the log is full"); }
     List<Tainted int> head = lk_frame_head(position, sealed_len, l.last_tag);
     match (seachest_aead_seal(l.crypto, l.key, lk_frame_bound(head), body)) {
         case Ok(sealed, _approved) {
-            if (sealed.len() != sealed_len) { return "the seal has an unexpected length"; }
+            if (sealed.len() != sealed_len) { return lk_not_sealed("the seal has an unexpected length"); }
             List<Tainted int> tag = new List<Tainted int>();
             for (int i = LK_TAG; i > 0; i -= 1) { tag.push(sealed[sealed_len - i]); }
             lk_add(head, sealed);
-            Tainted frame = lk_text_of(head);
-            string failed = lk_keep(l, position, frame);
-            if (failed != "") { return failed; }
-            l.log.push(frame);
-            l.log_bytes += lk_checked(head.len(), 0, LOCKER_MAX_LOG);
-            l.last_tag = tag;
-            return "";
+            return new LkSealed{frame: lk_text_of(head), len: head.len(), tag: tag, failed: ""};
         }
-        case Error(_why) { return "Seachest could not seal the log"; }
+        case Error(_why) { return lk_not_sealed("Seachest could not seal the log"); }
     }
+}
+
+// The log with a frame that lk_seal() gave for it.
+void lk_logged(LkStore l, LkSealed f) {
+    l.log.push(f.frame);
+    l.log_bytes += lk_checked(f.len, 0, LOCKER_MAX_LOG);
+    l.last_tag = f.tag;
+}
+
+// Both, for a log in memory. Nothing changes if it fails.
+string lk_append(LkStore l, int position, List<Tainted int> body) {
+    LkSealed f = lk_seal(l, position, body);
+    if (f.failed == "") { lk_logged(l, f); }
+    return f.failed;
 }
 
 struct LkFrame { int position; List<Tainted int> previous_tag; List<Tainted int> body; int end; List<Tainted int> tag; }
@@ -647,8 +679,10 @@ string lk_design_fault(LkDesign d) {
 LkStore lk_empty(SeachestModule m, SeachestAeadKey key, LkDesign design, List<Tainted int> id) {
     return new LkStore{
         crypto: m, key: key, design: design, id: id, state: new LkState{root: none, bytes: 0}, position: 0,
+        saved_state: new LkState{root: none, bytes: 0}, saved: 0,
         log: new List<Tainted>(), log_bytes: 0, last_tag: lk_zero_tag(), start: 0, device: none, claim: "",
-        stopped: "", unsure: false
+        stopped: "", unsure: false,
+        waiting: new List<LkItem>(), waiting_bytes: 0, ticket: 0, sent: 0, batch: ""
     };
 }
 
@@ -680,25 +714,36 @@ void lk_parts(LkNode? root, List<List<Tainted int>> parts) {
     }
 }
 
-// Replace the log with one that starts from the rows as they stand. The new log is made whole
-// beside the old one, which stays in use if anything fails; the position goes on, so what a
-// caller knows was applied still holds. Transactions under way are not affected: they work on
-// states, not on the log.
-string lk_shorten(LkStore l) {
-    if (l.stopped != "") { return l.stopped; }
-    if (l.start == l.position) { return ""; }
+// A log that starts from the rows as they stand, or why there is none. It is made whole beside the
+// one in use, which stays in use if anything fails; the position goes on, so what a caller knows
+// was applied still holds. Transactions under way are not affected: they work on states, not on
+// the log.
+struct LkShorter { LkStore log; string failed; }
+
+LkShorter lk_shorter(LkStore l) {
     List<List<Tainted int>> parts = new List<List<Tainted int>>();
     lk_parts(l.state.root, parts);
     LkStore fresh = lk_empty(l.crypto, l.key, l.design, l.id);
     string failed = lk_start(fresh, l.position, parts.len(), l.last_tag);
     for (int i = 0; i < parts.len() && failed == ""; i += 1) { failed = lk_append(fresh, l.position, parts[i]); }
-    if (failed != "") { return failed; }
-    failed = lk_keep_start(l, join(fresh.log, ""));
-    if (failed != "") { return failed; }
+    return new LkShorter{log: fresh, failed: failed};
+}
+
+void lk_shortened(LkStore l, LkStore fresh) {
     l.log = fresh.log;
     l.log_bytes = fresh.log_bytes;
     l.start = l.position;
-    return "";
+}
+
+string lk_shorten(LkStore l) {
+    if (l.stopped != "") { return l.stopped; }
+    if (l.waiting.len() > 0) { return LK_WAITS; }
+    if (l.start == l.position) { return ""; }
+    LkShorter s = lk_shorter(l);
+    string failed = s.failed;
+    if (failed == "") { failed = lk_keep_start(l, join(s.log.log, "")); }
+    if (failed == "") { lk_shortened(l, s.log); }
+    return failed;
 }
 
 export enum LockerShortened { Done(int log_bytes), Refused(string reason) }
@@ -800,6 +845,8 @@ string lk_read_log(LkStore l, Tainted t) {
     if (!whole && !lk_is_torn_end(l.crypto, l.key, t, at)) { return "the log is damaged before its end"; }
     l.log.push(text_part(t, 0, at));
     l.log_bytes = at;
+    l.saved_state = l.state;
+    l.saved = l.position;
     return "";
 }
 
@@ -886,6 +933,10 @@ bool lk_replay(LkStore l, Tainted body, int position) {
 // there. If it is, no other opening has begun to read, so each that does will find the commit. If
 // it is gone, another may have read before the commit was there, and the answer is Unknown.
 //
+// What a program sees in a directory need not be on the disk: whoever made it may have been killed
+// before the directory was flushed, and a power cut would then take it back. So an opening flushes
+// starts/ and commits/ after it has read them, and before it removes anything or gives an answer.
+//
 // Shortening makes the new start first and removes the commits and the start before it after
 // that. A program that lost the database may leave a commit or a start behind that is older than
 // the highest start; it is never read, and is removed when the database is next opened.
@@ -896,50 +947,80 @@ const string LK_OPENERS = "openers";
 const int LK_MAX_FILES = 4096;        // commits kept since the start, before the log is shortened
 const int LK_MAX_NAMES = 1048576;     // names read from one directory
 const int LK_NOT_FOUND = -21;
+const string LK_FLUSH = "flush.log";  // made and removed to flush a directory; a crash may leave one
 const string LK_DIGITS = "0123456789abcdef";
 const string LK_UNFINISHED = ".capstan-";    // how the runtime names a file it has not finished
 const string LK_TAKEN = "another program has opened the database";
 
-// The four things a database needs of a disk. The paths are the ones above.
+// What a database needs of a disk: a real directory, or the four functions of a disk that a test
+// plays. The paths are the ones above. The operations on a real one are called here and never from
+// a closure, so that the constructor of actor Main, which may wait but may make no closure that
+// does, can open a database.
 struct LkDevice {
+    LkFolders? real;
     fn(string, string, Tainted) -> int make;  // directory, name, contents: 0 once it is on the disk
     fn(string, int) -> Tainted? read;
     fn(string) -> List<Tainted>? list;
     fn(string) -> int remove;
 }
 
-int lk_disk_make(Directory only, string name, Tainted data) {
-    if (let p = validate_name(name)) { return dir_write_log(only, p, escape_log(data)); }
-    return -1;
+struct LkFolders { Directory home; Directory starts; Directory commits; Directory openers; }
+
+Directory lk_folder(LkFolders f, string at) {
+    if (at == LK_STARTS) { return f.starts; }
+    if (at == LK_COMMITS) { return f.commits; }
+    return f.openers;
 }
 
-LkDevice lk_device(Directory d, Directory starts, Directory commits, Directory openers) {
-    return new LkDevice{
-        make: |string at, string name, Tainted data| -> int {
-        if (at == LK_STARTS) { return lk_disk_make(starts, name, data); }
-        if (at == LK_COMMITS) { return lk_disk_make(commits, name, data); }
-        return lk_disk_make(openers, name, data);
-        },
-        read: |string path, int max| -> Tainted? {
-        if (let p = validate_path(path)) { return dir_read(d, p, max); }
-        return none;
-        },
-        list: |string path| -> List<Tainted>? {
-        if (let p = validate_path(path)) { return dir_list(d, p, LK_MAX_NAMES); }
-        return none;
-        },
-        remove: |string path| -> int {
-        if (let p = validate_path(path)) { return dir_remove(d, p); }
+int lk_make(LkDevice dev, string at, string name, Tainted data) {
+    if (let f = dev.real) {
+        if (let p = validate_name(name)) { return dir_write_log(lk_folder(f, at), p, escape_log(data)); }
         return -1;
-        }
-    };
+    }
+    fn(string, string, Tainted) -> int make = dev.make;
+    return make(at, name, data);
+}
+
+Tainted? lk_read(LkDevice dev, string path, int max) {
+    if (let f = dev.real) {
+        if (let p = validate_path(path)) { return dir_read(f.home, p, max); }
+        return none;
+    }
+    fn(string, int) -> Tainted? read = dev.read;
+    return read(path, max);
+}
+
+List<Tainted>? lk_list(LkDevice dev, string at) {
+    if (let f = dev.real) {
+        if (let p = validate_path(at)) { return dir_list(f.home, p, LK_MAX_NAMES); }
+        return none;
+    }
+    fn(string) -> List<Tainted>? list = dev.list;
+    return list(at);
+}
+
+int lk_unlink(LkDevice dev, string path) {
+    if (let f = dev.real) {
+        if (let p = validate_path(path)) { return dir_remove(f.home, p); }
+        return -1;
+    }
+    fn(string) -> int remove = dev.remove;
+    return remove(path);
 }
 
 // d's own directories, as a device; none if they are not there or d lacks a right.
 LkDevice? lk_disk(Directory d) {
     if (let starts = dir_sub(d, LK_STARTS, "create")) {
         if (let commits = dir_sub(d, LK_COMMITS, "create")) {
-            if (let openers = dir_sub(d, LK_OPENERS, "create")) { return lk_device(d, starts, commits, openers); }
+            if (let openers = dir_sub(d, LK_OPENERS, "create")) {
+                return new LkDevice{
+                    real: new LkFolders{home: d, starts: starts, commits: commits, openers: openers},
+                    make: |string _at, string _name, Tainted _data| -> int { return -1; },
+                    read: |string _path, int _max| -> Tainted? { return none; },
+                    list: |string _path| -> List<Tainted>? { return none; },
+                    remove: |string _path| -> int { return -1; }
+                };
+            }
         }
     }
     return none;
@@ -980,18 +1061,26 @@ int lk_file_position(Tainted name) {
 
 // Remove a file that the database no longer needs: 0 if it is gone, whoever removed it, or 1.
 int lk_left(LkDevice dev, string path) {
-    fn(string) -> int remove = dev.remove;
-    int gone = remove(path);
+    int gone = lk_unlink(dev, path);
     if (gone == 0 || gone == LK_NOT_FOUND) { return 0; }
     return 1;
+}
+
+// Have everything now in a directory be on the disk. Making a file there flushes the directory, and
+// so does removing one, which is what is left to do when a crash or another opening left the file.
+bool lk_flushed(LkDevice dev, string at) {
+    for (int i = 0; i < 4; i += 1) {
+        if (lk_make(dev, at, LK_FLUSH, taint("flush")) == 0) { return lk_left(dev, at + "/" + LK_FLUSH) == 0; }
+        if (lk_unlink(dev, at + "/" + LK_FLUSH) == 0) { return true; }
+    }
+    return false;
 }
 
 // Whether this opening still has the database. A database in memory has no others.
 bool lk_held(LkStore l) {
     if (let dev = l.device) {
         if (l.stopped != "") { return false; }
-        fn(string, int) -> Tainted? read = dev.read;
-        if (let _claim = read(LK_OPENERS + "/" + l.claim, 64)) { return true; }
+        if (let _claim = lk_read(dev, LK_OPENERS + "/" + l.claim, 64)) { return true; }
         l.stopped = LK_TAKEN;
         return false;
     }
@@ -1006,8 +1095,7 @@ bool lk_many_files(LkStore l) {
 // Put a commit's frame on the disk: "" once it is there and this opening still has the database.
 string lk_keep(LkStore l, int position, Tainted frame) {
     if (let dev = l.device) {
-        fn(string, string, Tainted) -> int make = dev.make;
-        int made = make(LK_COMMITS, lk_file(position), enc_base64url(frame));
+        int made = lk_make(dev, LK_COMMITS, lk_file(position), enc_base64url(frame));
         if (made == 0 && lk_held(l)) { return ""; }
         // An error can come after the file has its name, so none says that it is not there.
         l.unsure = true;
@@ -1020,8 +1108,7 @@ string lk_keep(LkStore l, int position, Tainted frame) {
 // Put a shortened log on the disk, and then remove what it replaces.
 string lk_keep_start(LkStore l, Tainted log) {
     if (let dev = l.device) {
-        fn(string, string, Tainted) -> int make = dev.make;
-        if (make(LK_STARTS, lk_file(l.position), enc_base64url(log)) != 0) {
+        if (lk_make(dev, LK_STARTS, lk_file(l.position), enc_base64url(log)) != 0) {
             l.stopped = "the disk refused the shortened log: open the database again";
             return l.stopped;
         }
@@ -1042,15 +1129,13 @@ string lk_keep_start(LkStore l, Tainted log) {
 
 // Make this opening's claim and remove every other: "" once this opening alone has the database.
 string lk_claim(LkStore l, LkDevice dev) {
-    fn(string, string, Tainted) -> int make = dev.make;
-    fn(string) -> List<Tainted>? list = dev.list;
     match (seachest_random(l.crypto, LK_ID)) {
         case Ok(id, _approved) { l.claim = lk_hex(id) + ".log"; }
         case Error(_why) { return "Seachest has no randomness"; }
     }
-    if (make(LK_OPENERS, l.claim, taint("open")) != 0) { return "the disk refused a file, or another program is opening the database"; }
+    if (lk_make(dev, LK_OPENERS, l.claim, taint("open")) != 0) { return "the disk refused a file, or another program is opening the database"; }
     l.device = dev;
-    if (let names = list(LK_OPENERS)) {
+    if (let names = lk_list(dev, LK_OPENERS)) {
         for (int i = 0; i < names.len(); i += 1) {
             if (names[i] == taint(l.claim)) { continue; }
             if (let name = validate_name(names[i])) {
@@ -1067,8 +1152,7 @@ string lk_claim(LkStore l, LkDevice dev) {
 // The positions of the files in a directory, lowest first; none if it cannot be listed. A file
 // that a crash left without its name is not among them.
 List<int>? lk_positions(LkDevice dev, string at) {
-    fn(string) -> List<Tainted>? list = dev.list;
-    if (let names = list(at)) {
+    if (let names = lk_list(dev, at)) {
         List<int> out = new List<int>();
         for (int i = 0; i < names.len(); i += 1) {
             int p = lk_file_position(names[i]);
@@ -1080,16 +1164,14 @@ List<int>? lk_positions(LkDevice dev, string at) {
 }
 
 Tainted? lk_read_frames(LkDevice dev, string at, int position) {
-    fn(string, int) -> Tainted? read = dev.read;
-    if (let t = read(at + "/" + lk_file(position), 2 * LOCKER_MAX_LOG)) { return enc_base64url_decode(t, LOCKER_MAX_LOG); }
+    if (let t = lk_read(dev, at + "/" + lk_file(position), 2 * LOCKER_MAX_LOG)) { return enc_base64url_decode(t, LOCKER_MAX_LOG); }
     return none;
 }
 
 // Remove what a crash left of files that never got their names: how many could not be removed.
 int lk_sweep(LkDevice dev, string at) {
-    fn(string) -> List<Tainted>? list = dev.list;
     int left = 0;
-    if (let names = list(at)) {
+    if (let names = lk_list(dev, at)) {
         for (int i = 0; i < names.len(); i += 1) {
             if (names[i].len() <= LK_UNFINISHED.len()) { continue; }
             if (text_part(names[i], 0, LK_UNFINISHED.len()) != taint(LK_UNFINISHED)) { continue; }
@@ -1131,6 +1213,7 @@ string lk_load(LkStore l, LkDevice dev) {
             if (fault != "") { return fault; }
             if (l.log_bytes != bytes) { return "the log is damaged"; }
             if (l.start != start || l.position != next - 1) { return "a file has another one's name"; }
+            if (!lk_flushed(dev, LK_STARTS) || !lk_flushed(dev, LK_COMMITS)) { return "the disk refused a file"; }
             // Left by a crash, or by a program that had lost the database.
             int left = lk_sweep(dev, LK_STARTS) + lk_sweep(dev, LK_COMMITS);
             for (int i = 0; i < commits.len() && commits[i] <= start; i += 1) {
@@ -1159,8 +1242,7 @@ LockerCreated<D> lk_create_on<D>(SeachestModule m, SeachestAeadKey key, LockerDe
                 if (let commits = lk_positions(dev, LK_COMMITS)) { empty = starts.len() == 0 && commits.len() == 0; }
             }
             if (!empty) { return LockerCreated<D>.Refused("the directory already holds a database"); }
-            fn(string, string, Tainted) -> int make = dev.make;
-            if (make(LK_STARTS, lk_file(0), enc_base64url(join(l.log, ""))) != 0) {
+            if (lk_make(dev, LK_STARTS, lk_file(0), enc_base64url(join(l.log, ""))) != 0) {
                 return LockerCreated<D>.Refused("the disk refused a file");
             }
             if (!lk_held(l)) { return LockerCreated<D>.Refused(l.stopped); }
@@ -1182,6 +1264,16 @@ LockerOpened<D> lk_open_on<D>(
     return LockerOpened<D>.Ready(new Locker<D>{s: l});
 }
 
+// The same for the directory that holds the three: another program may have made them, and been
+// killed before they were on the disk.
+bool lk_home_flushed(Directory home) {
+    for (int i = 0; i < 4; i += 1) {
+        if (dir_make(home, "flush") == 0) { return dir_remove_dir(home, "flush") == 0; }
+        if (dir_remove_dir(home, "flush") == 0) { return true; }
+    }
+    return false;
+}
+
 // A new, empty database in a directory of its own, given with the rights read, write, create and
 // list. Refused if it already holds one.
 export LockerCreated<D> locker_create_in<D>(
@@ -1189,7 +1281,10 @@ export LockerCreated<D> locker_create_in<D>(
 ) {
     // One that is already there is found there: lk_disk() opens all three.
     int made = dir_make(home, LK_STARTS) + dir_make(home, LK_COMMITS) + dir_make(home, LK_OPENERS);
-    if (let dev = lk_disk(home)) { return lk_create_on(m, key, design, dev); }
+    if (let dev = lk_disk(home)) {
+        if (!lk_home_flushed(home)) { return LockerCreated<D>.Refused("the disk refused a directory"); }
+        return lk_create_on(m, key, design, dev);
+    }
     if (made != 0) { return LockerCreated<D>.Refused("the directory cannot be used"); }
     return LockerCreated<D>.Refused("the directory cannot be read, written, created in and listed");
 }
@@ -1260,7 +1355,7 @@ export opaque struct LockerView<D> {
 }
 
 export LockerView<D> locker_view<D>(Locker<D> l) {
-    return new LockerView<D>{design: l.s.design, root: l.s.state.root};
+    return new LockerView<D>{design: l.s.design, root: l.s.saved_state.root};
 }
 
 // --- Transactions -----------------------------------------------------------------------
@@ -1402,37 +1497,255 @@ export LockerCommit locker_commit<D>(LockerTxn<D> t) {
     return lk_commit(w);
 }
 
-LockerCommit lk_commit(LkWork w) {
-    if (w.fault != "") { return LockerCommit.Refused(w.fault); }
+// What a transaction would make of the database, or why it makes nothing.
+struct LkNext { LockerCommit? ended; bool writes; LkState state; int position; List<Tainted int> body; }
+
+LkNext lk_ended(LkWork w, LockerCommit why) {
+    return new LkNext{ended: why, writes: false, state: w.store.state, position: w.base_position, body: new List<Tainted int>()};
+}
+
+LkNext lk_next(LkWork w) {
+    LkStore l = w.store;
+    if (w.fault != "") { return lk_ended(w, LockerCommit.Refused(w.fault)); }
+    if (l.stopped != "") { return lk_ended(w, LockerCommit.Refused(l.stopped)); }
     if (let changes = w.changes) {
-        LkStore l = w.store;
-        if (l.stopped != "") { return LockerCommit.Refused(l.stopped); }
-        if (w.base_position != l.position && !lk_unchanged(w, l.state.root)) { return LockerCommit.Conflict; }
+        if (w.base_position != l.position && !lk_unchanged(w, l.state.root)) { return lk_ended(w, LockerCommit.Conflict); }
         int position = l.position + 1;
-        if (position > LOCKER_MAX_POSITION) { return LockerCommit.Refused("the database has had all the commits its key allows"); }
+        if (position > LOCKER_MAX_POSITION) {
+            return lk_ended(w, LockerCommit.Refused("the database has had all the commits its key allows"));
+        }
         LkState next = lk_applied(l.state, changes, position);
         if (next.bytes > LOCKER_MAX_DATA && next.bytes > l.state.bytes) {
-            return LockerCommit.Refused("the database is full: remove rows first");
+            return lk_ended(w, LockerCommit.Refused("the database is full: remove rows first"));
         }
         List<Tainted int> body = new List<Tainted int>();
         lk_changes(changes, body);
-        if (body.len() + LK_HEAD + LK_SEAL_EXTRA > LOCKER_MAX_LOG - l.log_bytes || lk_many_files(l)) {
-            string stuck = lk_shorten(l);
-            if (stuck != "") { return LockerCommit.Refused(stuck); }
-        }
-        string failed = lk_append(l, position, body);
-        if (failed != "") {
-            if (l.unsure) { return LockerCommit.Unknown(failed); }
-            return LockerCommit.Refused(failed);
-        }
-        l.state = next;
-        l.position = position;
-        return LockerCommit.Applied(position);
+        return new LkNext{ended: none, writes: true, state: next, position: position, body: body};
     }
+    return new LkNext{ended: none, writes: false, state: l.state, position: w.base_position, body: new List<Tainted int>()};
+}
+
+bool lk_needs_room(LkStore l, List<Tainted int> body) {
+    if (body.len() + LK_HEAD + LK_SEAL_EXTRA > LOCKER_MAX_LOG - l.log_bytes) { return true; }
+    return lk_many_files(l);
+}
+
+LockerCommit lk_commit(LkWork w) {
+    LkStore l = w.store;
+    LkNext n = lk_next(w);
+    if (let ended = n.ended) { return ended; }
+    if (l.waiting.len() > 0) { return LockerCommit.Refused(LK_WAITS); }
     // What was only read was current when the transaction began, unless another program had the
     // database by then.
-    if (!lk_held(w.store)) { return LockerCommit.Refused(w.store.stopped); }
-    return LockerCommit.Applied(w.base_position);
+    if (!n.writes) {
+        if (!lk_held(l)) { return LockerCommit.Refused(l.stopped); }
+        return LockerCommit.Applied(n.position);
+    }
+    if (lk_needs_room(l, n.body)) {
+        string stuck = lk_shorten(l);
+        if (stuck != "") { return LockerCommit.Refused(stuck); }
+    }
+    LkSealed f = lk_seal(l, n.position, n.body);
+    if (f.failed != "") { return LockerCommit.Refused(f.failed); }
+    // With a directory, the frame is on the disk before anything here changes.
+    string failed = lk_keep(l, n.position, f.frame);
+    if (failed != "") {
+        if (l.unsure) { return LockerCommit.Unknown(failed); }
+        return LockerCommit.Refused(failed);
+    }
+    lk_logged(l, f);
+    l.state = n.state;
+    l.position = n.position;
+    l.saved_state = n.state;
+    l.saved = n.position;
+    return LockerCommit.Applied(n.position);
+}
+
+// --- Saving without waiting ------------------------------------------------------------
+//
+// An actor may not wait for the disk. So for a database that an actor owns, locker_save() takes the
+// place of locker_commit(): it decides at once whether the transaction takes effect and gives a
+// ticket, and the owner has the files written by a LockerKeeper (lib/bosun/locker_keeper.cap),
+// which has the directory. Transactions begun meanwhile see what waits to be saved, but nothing is
+// Applied, or shown by locker_view(), before it is on the disk. If a file cannot be saved, neither
+// is any after it.
+
+// Waiting: the transaction takes effect at `position` if and when locker_saved() says that its
+// ticket is saved. Until then tell nobody of it, nor of what it read. Busy: too much waits; nothing
+// took effect, and it may be tried again from the start once some of it is saved. The others are as
+// for LockerCommit.
+export enum LockerSave { Applied(int position), Waiting(int ticket, int position), Conflict, Busy, Refused(string reason) }
+
+// What the keeper is asked, and what it answers. A program only passes them on.
+export struct LockerFile { string path; Tainted text; List<string> replaces; }
+export struct LockerWork { string batch; string claim; List<LockerFile> files; }
+export struct LockerReceipt { string batch; int done; bool maybe; string failed; }
+
+struct LkItem { int ticket; LkState state; int position; LockerFile file; }
+
+const string LK_WAITS = "commits given to locker_save() are not saved yet";
+const int LK_MAX_WAITING = 1024;        // files that may wait
+const int LK_MAX_WAITING_BYTES = 33554432;
+const int LK_MAX_BATCH_BYTES = 4194304; // of files sent at once, unless one alone is longer
+
+export LockerSave locker_save<D>(LockerTxn<D> t) {
+    LkWork w = t.w;
+    destroy(t);
+    return lk_save(w);
+}
+
+LockerSave lk_save(LkWork w) {
+    LkStore l = w.store;
+    LkNext n = lk_next(w);
+    if (let ended = n.ended) {
+        match (ended) {
+            case Applied(position) { return LockerSave.Applied(position); }
+            case Conflict { return LockerSave.Conflict; }
+            case Refused(why) { return LockerSave.Refused(why); }
+            case Unknown(why) { return LockerSave.Refused(why); }
+        }
+    }
+    if (let _dev = l.device) {
+        if (l.waiting.len() + 2 > LK_MAX_WAITING || l.waiting_bytes > LK_MAX_WAITING_BYTES) { return LockerSave.Busy; }
+        if (!n.writes) {
+            // The keeper looks at the claim, after it has saved everything that this may have read.
+            lk_wait(l, l.state, l.position, "", taint(""), new List<string>());
+            return LockerSave.Waiting(l.ticket, n.position);
+        }
+        if (lk_needs_room(l, n.body)) {
+            string stuck = lk_wait_shorter(l);
+            if (stuck != "") { return LockerSave.Refused(stuck); }
+        }
+    }
+    if (!n.writes) { return LockerSave.Applied(n.position); }
+    if (lk_needs_room(l, n.body)) {
+        LkShorter s = lk_shorter(l);
+        if (s.failed != "") { return LockerSave.Refused(s.failed); }
+        lk_shortened(l, s.log);
+    }
+    LkSealed f = lk_seal(l, n.position, n.body);
+    if (f.failed != "") { return LockerSave.Refused(f.failed); }
+    lk_logged(l, f);
+    l.state = n.state;
+    l.position = n.position;
+    if (let _dev = l.device) {
+        lk_wait(l, n.state, n.position, LK_COMMITS + "/" + lk_file(n.position), enc_base64url(f.frame), new List<string>());
+        return LockerSave.Waiting(l.ticket, n.position);
+    }
+    l.saved_state = n.state;
+    l.saved = n.position;
+    return LockerSave.Applied(n.position);
+}
+
+void lk_wait(LkStore l, LkState state, int position, string path, Tainted text, List<string> replaces) {
+    l.ticket += 1;
+    LockerFile file = new LockerFile{path: path, text: text, replaces: replaces};
+    l.waiting.push(new LkItem{ticket: l.ticket, state: state, position: position, file: file});
+    l.waiting_bytes += lk_checked(text.len(), 0, LK_MAX_WAITING_BYTES);
+}
+
+// A shorter log, to be saved in its turn.
+string lk_wait_shorter(LkStore l) {
+    LkShorter s = lk_shorter(l);
+    if (s.failed != "") { return s.failed; }
+    List<string> replaces = new List<string>();
+    for (int p = l.start + 1; p <= l.position; p += 1) { replaces.push(LK_COMMITS + "/" + lk_file(p)); }
+    replaces.push(LK_STARTS + "/" + lk_file(l.start));
+    lk_wait(l, l.state, l.position, LK_STARTS + "/" + lk_file(l.position), enc_base64url(join(s.log.log, "")), replaces);
+    lk_shortened(l, s.log);
+    return "";
+}
+
+// locker_shorten() for an owner that may not wait: what was removed or replaced is no longer in the
+// log once the ticket is saved.
+export LockerSave locker_save_shorter<D>(Locker<D> whole) {
+    LkStore l = whole.s;
+    if (l.stopped != "") { return LockerSave.Refused(l.stopped); }
+    if (l.waiting.len() + 2 > LK_MAX_WAITING || l.waiting_bytes > LK_MAX_WAITING_BYTES) { return LockerSave.Busy; }
+    if (let _dev = l.device) {
+        string failed = "";
+        if (l.start == l.position) {
+            lk_wait(l, l.state, l.position, "", taint(""), new List<string>());
+        } else {
+            failed = lk_wait_shorter(l);
+        }
+        if (failed != "") { return LockerSave.Refused(failed); }
+        return LockerSave.Waiting(l.ticket, l.position);
+    }
+    LkShorter s = lk_shorter(l);
+    if (s.failed != "") { return LockerSave.Refused(s.failed); }
+    lk_shortened(l, s.log);
+    return LockerSave.Applied(l.position);
+}
+
+// What to send to the keeper now; none while it still has some, or nothing waits.
+export LockerWork? locker_work<D>(Locker<D> whole) {
+    LkStore l = whole.s;
+    if (l.sent > 0 || l.waiting.len() == 0 || l.stopped != "") { return none; }
+    match (seachest_random(l.crypto, LK_ID)) {
+        case Ok(id, _approved) { l.batch = lk_hex(id); }
+        case Error(_why) { return none; }
+    }
+    List<LockerFile> files = new List<LockerFile>();
+    Tainted int bytes = 0;
+    for (int i = 0; i < l.waiting.len(); i += 1) {
+        LockerFile f = l.waiting[i].file;
+        bytes += f.text.len();
+        if (i > 0 && bytes > LK_MAX_BATCH_BYTES) { break; }
+        files.push(f);
+    }
+    l.sent = files.len();
+    return new LockerWork{batch: l.batch, claim: LK_OPENERS + "/" + l.claim, files: files};
+}
+
+// The work from the last locker_work() could not be sent: the next one gives it again.
+export void locker_unsent<D>(Locker<D> whole) {
+    whole.s.sent = 0;
+    whole.s.batch = "";
+}
+
+// Saved: every ticket up to this one is saved. Stopped: this Locker takes no more commits. Every
+// ticket up to `ticket` is saved; for those after it up to `maybe`, nothing here can tell; those
+// after `maybe` did not take effect. Open the database again and look. Nothing: there is no news.
+export enum LockerSaved { Nothing, Saved(int ticket), Stopped(int ticket, int maybe, string reason) }
+
+// locker_saved() and locker_keeper_lost() in lib/bosun/locker_keeper.cap call these two.
+export LockerSaved locker_receipt<D>(Locker<D> whole, LockerReceipt r) {
+    LkStore l = whole.s;
+    if (l.sent == 0 || r.batch != l.batch || r.done < 0 || r.done > l.sent) { return LockerSaved.Nothing; }
+    int maybe = 0;
+    if (r.maybe) { maybe = 1; }
+    return lk_received(l, r.done, maybe, r.failed);
+}
+
+export LockerSaved locker_no_receipt<D>(Locker<D> whole, string why) {
+    LkStore l = whole.s;
+    if (l.sent == 0) { return LockerSaved.Nothing; }
+    return lk_received(l, 0, l.sent, why);
+}
+
+LockerSaved lk_received(LkStore l, int done, int maybe, string failed) {
+    int before = l.waiting[0].ticket - 1;
+    if (done > 0) {
+        LkItem last = l.waiting[done - 1];
+        l.saved_state = last.state;
+        l.saved = last.position;
+    }
+    List<LkItem> left = new List<LkItem>();
+    l.waiting_bytes = 0;
+    for (int i = done; i < l.waiting.len(); i += 1) {
+        left.push(l.waiting[i]);
+        l.waiting_bytes += lk_checked(l.waiting[i].file.text.len(), 0, LK_MAX_WAITING_BYTES);
+    }
+    bool all = done == l.sent;
+    l.waiting = left;
+    l.sent = 0;
+    l.batch = "";
+    if (all && failed == "") { return LockerSaved.Saved(before + done); }
+    l.stopped = failed;
+    if (failed == "") { l.stopped = "the keeper did not save everything: open the database again"; }
+    l.unsure = maybe > 0;
+    return LockerSaved.Stopped(before + done, before + done + maybe, l.stopped);
 }
 
 // The state with a transaction's changes made at `position`.
