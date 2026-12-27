@@ -14,13 +14,16 @@
 //   light X Y R RED GREEN BLUE BRIGHT CORE BEAT ON        a sun, moon or lamp; ON is -1, or which line, from
 //                                     0 and leaving out the pictures, is what it is carried by
 //   stars N
+//   figure P ACROSS DOWN TENTHS X UP TALL   someone who moves in one place, from pictures side by side and in rows
+//   rain N SLANT
+//   snow N
 //   frames P N TENTHS                 pictures drawn ahead, N of them in one, each for TENTHS of a second
 //
 // Places are in points of a view 1440 across, from its middle and up from the horizon.
 // Nothing here waits, keeps time or remembers: every part is worked out from the time given.
 
 export const int MOVE_SKY = 0; export const int MOVE_SHORE = 1; export const int MOVE_AFLOAT = 2; export const int MOVE_LIGHT = 3; export const int MOVE_STARS = 4; export const int MOVE_FRAMES = 5;
-const int MOVE_SEA = 6; const int MOVE_PICTURE = 7;
+const int MOVE_SEA = 6; const int MOVE_PICTURE = 7; const int MOVE_FIGURE = 8; const int MOVE_RAIN = 9; const int MOVE_SNOW = 10; const int WORDS = 11;
 const int MOST_PICTURES = 8; const int MOST_MOVES = 40; const int MOST_DOTS = 12000000;
 const int FAR = 1760;                       // points: how far off the view is focused; the eye is 3.6 m above the water
 const int PLATE_SKY = 600; const int PLATE_HALF = 1080;       // how far the sky's picture reaches, points
@@ -33,7 +36,7 @@ export struct Background { List<Move> moves; List<Print> prints; }
 
 string word_of(int kind) {
     if (kind == MOVE_SKY) { return "sky"; } if (kind == MOVE_SHORE) { return "shore"; } if (kind == MOVE_AFLOAT) { return "afloat"; } if (kind == MOVE_LIGHT) { return "light"; }
-    if (kind == MOVE_STARS) { return "stars"; } if (kind == MOVE_FRAMES) { return "frames"; } if (kind == MOVE_SEA) { return "sea"; } return "picture";
+    if (kind == MOVE_STARS) { return "stars"; } if (kind == MOVE_FRAMES) { return "frames"; } if (kind == MOVE_SEA) { return "sea"; } if (kind == MOVE_FIGURE) { return "figure"; } if (kind == MOVE_RAIN) { return "rain"; } if (kind == MOVE_SNOW) { return "snow"; } return "picture";
 }
 // The least and the most each number after a word may be, in pairs.
 string limits_of(int kind) {
@@ -41,6 +44,7 @@ string limits_of(int kind) {
     if (kind == MOVE_AFLOAT) { return "0 7 -720 720 -720 720 1 300 10 200 0 60 0 60 2 60 0 40"; }
     if (kind == MOVE_LIGHT) { return "-1080 1080 -200 600 1 400 0 255 0 255 0 255 0 1000 0 60 0 60 -1 39"; }
     if (kind == MOVE_STARS) { return "0 400"; } if (kind == MOVE_FRAMES) { return "0 7 1 72 1 50"; }
+    if (kind == MOVE_FIGURE) { return "0 7 1 16 1 16 1 50 -1080 1080 -200 600 8 600"; } if (kind == MOVE_RAIN) { return "0 400 -60 60"; } if (kind == MOVE_SNOW) { return "0 400"; }
     if (kind == MOVE_SEA) { return "0 255 0 255 0 255 0 200"; }
     return "8 4400 8 4400 1 8";
 }
@@ -52,7 +56,7 @@ List<int> numbers_in(string s) {
     }
     return l;
 }
-bool cut_out(int kind) { return kind == MOVE_SHORE || kind == MOVE_AFLOAT; }
+bool cut_out(int kind) { return kind == MOVE_SHORE || kind == MOVE_AFLOAT || kind == MOVE_FIGURE; }
 bool shows_print(int kind) { return cut_out(kind) || kind == MOVE_SKY || kind == MOVE_FRAMES; }
 // The list, or none if any of it is not as written above.
 export Background? background_from(Tainted t) {
@@ -65,7 +69,7 @@ export Background? background_from(Tainted t) {
         for (int i = 1; i < rows.len() - 1; i += 1) {
             if (let words = text_split(rows[i], 32, 16)) {
                 int kind = -1;
-                for (int k = 0; k <= MOVE_PICTURE; k += 1) { if (words[0] == word_of(k)) { kind = k; } }
+                for (int k = 0; k < WORDS; k += 1) { if (words[0] == word_of(k)) { kind = k; } }
                 if (kind < 0) { return none; }
                 List<int> lim = numbers_in(limits_of(kind)); List<int> v = new List<int>();
                 if (words.len() != lim.len() / 2 + 1) { return none; }
@@ -81,6 +85,7 @@ export Background? background_from(Tainted t) {
                     bool shows = shows_print(kind);
                     if (b.moves.len() >= MOST_MOVES || (shows && v[0] >= b.prints.len())) { return none; }
                     if (kind == MOVE_FRAMES) { if (b.prints[v[0]].h % v[1] != 0 || b.prints[v[0]].h / v[1] < 8) { return none; } }
+                    if (kind == MOVE_FIGURE) { Print q = b.prints[v[0]]; if (v[1] * v[2] > 72 || q.w % v[1] != 0 || q.h % v[2] != 0 || q.w / v[1] < 8 || q.h / v[2] < 8) { return none; } }
                     // A picture that is clear in places is kept differently from one that isn't, so it is one or the other.
                     if (shows) { for (int k = 0; k < b.moves.len(); k += 1) { Move m = b.moves[k]; if (shows_print(m.kind) && m.v[0] == v[0] && cut_out(m.kind) != cut_out(kind)) { return none; } } }
                     // A light is carried by something afloat that the list has already named, or by nothing.
@@ -201,20 +206,28 @@ int beat_of(Move m, int t) {
     return 240 + 760 * (40 - near) / 40;
 }
 
-// The box a changing light reaches, so that only that much need be drawn again.
+// The box a changing light, a figure or the weather reaches, so that only that much need be drawn again.
 export Box beat_box(Living l, Move m) {
+    if (m.kind == MOVE_RAIN || m.kind == MOVE_SNOW) { return new Box{x: 0, y: 0, w: l.w, h: l.hz}; }
+    if (m.kind == MOVE_FIGURE) {
+        Box f = figure_box(l, m); int fx_ = clamp(f.x, 0, l.w - 1); int fy = clamp(f.y, 0, l.hz - 1);
+        return new Box{x: fx_, y: fy, w: clamp(f.x + f.w, fx_ + 1, l.w) - fx_, h: clamp(f.y + f.h, fy + 1, l.hz) - fy};
+    }
     int x = l.cx + m.v[0] * l.k / 1024; int y = l.hz - m.v[1] * l.k / 1024; int r = int_max(2, m.v[2] * l.k / 1024);
     int x0 = clamp(x - r, 0, l.w - 1); int y0 = clamp(y - r, 0, l.hz - 1);
     return new Box{x: x0, y: y0, w: clamp(x + r, x0 + 1, l.w) - x0, h: clamp(y + r, y0 + 1, l.hz) - y0};
 }
-export bool beats(Move m) { return m.kind == MOVE_LIGHT && m.v[8] > 0 && m.v[9] < 0; }
+export bool beats(Move m) { return m.kind == MOVE_FIGURE || m.kind == MOVE_RAIN || m.kind == MOVE_SNOW || (m.kind == MOVE_LIGHT && m.v[8] > 0 && m.v[9] < 0); }
 
 // ---- the sky and the shore
 
 // Works out part of the sky and shore, columns x0 to x1 and rows y0 to y1, both into what the
 // water mirrors and into `out` at one dot to a point.
 export void back_at(Living l, Pixmap out, int t, int x0, int y0, int x1, int y1) {
-    int w = l.w; int hz = l.hz;
+    int w = l.w; int hz = l.hz; bool bare = true;
+    if (l.b.moves.len() > 0) { bare = l.b.moves[0].kind != MOVE_SKY && l.b.moves[0].kind != MOVE_FRAMES; }
+    // Only a sky or frames cover what was drawn last time.
+    if (bare) { for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) { l.back[y * w + x] = 0; } } }
     for (int i = 0; i < l.b.moves.len(); i += 1) {
         Move m = l.b.moves[i];
         if (m.kind == MOVE_SKY) { sky_at(l, m, t, x0, y0, x1, y1); }
@@ -230,6 +243,9 @@ export void back_at(Living l, Pixmap out, int t, int x0, int y0, int x1, int y1)
         }
         if (m.kind == MOVE_LIGHT && m.v[9] < 0) { shed(l, m, t, x0, y0, x1, y1); }
         if (m.kind == MOVE_SHORE) { shore_at(l, m, x0, y0, x1, y1); }
+        if (m.kind == MOVE_FIGURE) { figure_at(l, m, t, x0, y0, x1, y1); }
+        if (m.kind == MOVE_RAIN) { rain_at(l, m, t, x0, y0, x1, y1); }
+        if (m.kind == MOVE_SNOW) { snow_at(l, m, t, x0, y0, x1, y1); }
     }
     for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) {
         Tainted int p = l.back[y * w + x];
@@ -258,6 +274,51 @@ void sky_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
 void frames_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
     Print q = l.b.prints[m.v[0]]; int each = q.h / m.v[1]; int now = t / (m.v[2] * 100) % m.v[1];
     for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) { l.back[y * l.w + x] = q.px[(now * each + y * each / l.hz) * q.w + x * q.w / l.w]; } }
+}
+// Where a figure stands, in points; some of it may be off the screen.
+Box figure_box(Living l, Move m) {
+    Print q = l.b.prints[m.v[0]]; int high = int_max(1, m.v[6] * l.k / 1024); int wide = int_max(1, high * (q.w / m.v[1]) / (q.h / m.v[2]));
+    return new Box{x: l.cx + m.v[4] * l.k / 1024 - wide / 2, y: l.hz - m.v[5] * l.k / 1024 - high, w: wide, h: high};
+}
+const int FOUR = 8972288695173375;             // the eight bits of each of a cut-out's four
+void figure_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    Print q = l.b.prints[m.v[0]]; Box b = figure_box(l, m); int fw = q.w / m.v[1]; int fh = q.h / m.v[2];
+    int now = t / (m.v[3] * 100) % (m.v[1] * m.v[2]); int left = now % m.v[1] * fw; int top = now / m.v[1] * fh;
+    for (int y = int_max(y0, b.y); y < int_min(y1, b.y + b.h); y += 1) {
+        int sy = clamp(((y - b.y) * 2 + 1) * fh * 128 / b.h - 128, 0, (fh - 1) * 256 - 1); int fy = (sy >> 5) & 7; int row = (top + (sy >> 8)) * q.w + left;
+        for (int x = int_max(x0, b.x); x < int_min(x1, b.x + b.w); x += 1) {
+            int sx = clamp(((x - b.x) * 2 + 1) * fw * 128 / b.w - 128, 0, (fw - 1) * 256 - 1); int fx_ = (sx >> 4) & 15; int o = row + (sx >> 8);
+            Tainted int c = (((q.px[o] * (16 - fx_) + q.px[o + 1] * fx_) * (8 - fy) + (q.px[o + q.w] * (16 - fx_) + q.px[o + q.w + 1] * fx_) * fy) >> 7) & FOUR;
+            Tainted int solid = c >> 45;
+            if (solid > 0) { l.back[y * l.w + x] = (((l.back[y * l.w + x] * (256 - solid)) >> 8) & LANE) + ((((c >> 30) & 255) << 40) | (((c >> 15) & 255) << 20) | (c & 255)); }
+        }
+    }
+}
+// Some of white laid over one dot, `much` of 256.
+void paler(Living l, int x, int y, int much) {
+    Tainted int c = l.back[y * l.w + x]; l.back[y * l.w + x] = (((c * (256 - much)) >> 8) & LANE) + (225 * much / 256) * ONES;
+}
+// Each drop and flake is worked out from its number and the time; none is remembered.
+void rain_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    for (int q = 0; q < m.v[0]; q += 1) {
+        int near = 40 + speckle(q, 4, 31) * 60 / 1024; int long_ = int_max(2, 26 * near * l.k / 102400); int all = l.hz + long_;
+        int head = (t * near * l.k / 102400 + speckle(q, 5, 31) * all / 1024 + t / 50000 * 7) % all;
+        int across = l.w + all * int_abs(m.v[1]) / 100; int at = speckle(q, 6, 31) * across / 1024; if (m.v[1] > 0) { at -= across - l.w; }
+        for (int i = 0; i < long_; i += 1) {
+            int y = head - i; int x = at + y * m.v[1] / 100;
+            if (y >= y0 && y < y1 && x >= x0 && x < x1) { paler(l, x, y, near * (long_ - i) / long_); }
+        }
+    }
+}
+void snow_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    for (int q = 0; q < m.v[0]; q += 1) {
+        int near = 40 + speckle(q, 4, 57) * 60 / 1024; int r = int_max(1, near * l.k / 40960); int all = l.hz + 2 * r;
+        int cy = (t * near / 100 * 34 / 1000 * l.k / 1024 + speckle(q, 5, 57) * all / 1024) % all - r;
+        int cx = speckle(q, 6, 57) * l.w / 1024 + sin_of(t / 6 + speckle(q, 7, 57)) * near * l.k / 1310720;
+        for (int y = int_max(y0, cy - r); y < int_min(y1, cy + r + 1); y += 1) { for (int x = int_max(x0, cx - r); x < int_min(x1, cx + r + 1); x += 1) {
+            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy); if (d <= r * r) { paler(l, x, y, near * 2 * (r * r + 1 - d * 3 / 4) / (r * r + 1)); }
+        } }
+    }
 }
 void shore_at(Living l, Move m, int x0, int y0, int x1, int y1) {
     Print q = l.b.prints[m.v[0]]; int step = q.dots * 32768 * 1024 / l.k;
@@ -413,6 +474,9 @@ export void afloat_at(Living l, int which, Pixmap out, int d, int t) {
 export void shore_fine(Living l, Pixmap out, int d) {
     for (int i = 0; i < l.b.moves.len(); i += 1) {
         Move m = l.b.moves[i]; if (m.kind != MOVE_SHORE) { continue; }
+        // It lies over everything behind the water, so not where something passes in front of it.
+        bool hidden = false; for (int k = i + 1; k < l.b.moves.len(); k += 1) { int kind = l.b.moves[k].kind; if (kind == MOVE_FIGURE || kind == MOVE_RAIN || kind == MOVE_SNOW) { hidden = true; } }
+        if (hidden) { continue; }
         Print q = l.b.prints[m.v[0]]; int step = q.dots * 32768 * 1024 / l.k / d; Tainted int rows = out.h;
         for (int y = 0; y < rows; y += 1) {
             int py = (q.h - 3 * q.dots) * 65536 - (l.hz * d - y) * step; int iy = py >> 16; if (iy < 0 || iy >= q.h - 1) { continue; } int fy = (py >> 13) & 7;
