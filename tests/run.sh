@@ -1277,6 +1277,12 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
 else
   bad "the emitter and the Lean compiler differ" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_direct_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean direct output" <<<"$out"; then
+  ok "the direct backend and the Lean compiler give the same program file, byte for byte"
+else
+  bad "the direct backend and the Lean compiler give different files" "$out"
+fi
 
 section "The Lean theorems about the CCAM evaluator are about its source"
 if out="$($PY "$ROOT/verification/lean/check_evaluator_source.py" 2>&1)"; then
