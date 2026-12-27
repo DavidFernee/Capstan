@@ -1,17 +1,17 @@
 /* Joins the C that capstanc makes from soccer/game to the page. No rule of the game is here. After research/keel-live/live.c.
  *   room(n)                a place for the n numbers of the clips           open(n, seed, half)    a new match from them
  *   press(what, much)      what the person does                             step()                 a fiftieth of a second
- *   bodies() was()         22 rows of COLS, now and a step before             balls(now) facts()     game/live.cap says what is in them */
+ *   bodies() was()         23 rows of COLS, the players and then the referee, now and a step before             balls(now) facts()     game/live.cap says what is in them */
 #define main cap_unused_main
 #include GAME
 #undef main
 #define API(name) __attribute__((export_name(#name)))
-enum { ROWS = 22 * COLS, FACTS = 2 * ROWS, BALLS = FACTS + 64, WAS = BALLS + 15 * 7 }; // the same numbers as page.js; COLS is acting.cap's COLS_, which make.sh reads and gives
-static cv_St_Live *the; static uintptr_t mark_; static int32_t *given; static int32_t out_[2 * ROWS + 64 + 15 * 7 * 2];
+enum { ROWS = 23 * COLS, FACTS = 2 * ROWS, BALLS = FACTS + 68, WAS = BALLS + 15 * 7 }; // the same numbers as page.js; COLS is acting.cap's COLS_, which make.sh reads and gives
+static cv_St_Live *the; static uintptr_t mark_; static int32_t *given; static int32_t out_[2 * ROWS + 68 + 15 * 7 * 2];
 // A list of another length than the page expects stops the game at once: laid out wrongly it would throw the players about.
 static void copied(int at, const CapList *l, int64_t long_) { if (l->len != long_) __builtin_trap(); for (int64_t i = 0; i < l->len; i++) out_[at + i] = (int32_t)l->items[i].i; }
 static CapList *hats_l;
-static int32_t *told(void) { copied(0, the->cv_f_a->cv_f_now, ROWS); copied(ROWS, the->cv_f_a->cv_f_before, ROWS); copied(FACTS, the->cv_f_facts, 64); copied(BALLS, the->cv_f_balls, 15 * 7); copied(WAS, the->cv_f_was, 15 * 7); return out_; }
+static int32_t *told(void) { copied(0, the->cv_f_a->cv_f_now, ROWS); copied(ROWS, the->cv_f_a->cv_f_before, ROWS); copied(FACTS, the->cv_f_facts, 68); copied(BALLS, the->cv_f_balls, 15 * 7); copied(WAS, the->cv_f_was, 15 * 7); return out_; }
 API(room) int32_t *room(int n) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_sealed = false; given = cap_alloc((size_t)n * 4); mark_ = cap_top; return given; }
 API(open) int32_t *open_(int n, int seed, int half) { cap_top = mark_; cap_sealed = false; cap_init_globals(); CapList *l = cap_ilist_new_filled(n, 0, 0); for (int i = 0; i < n; i++) l->items[i].i = given[i]; the = cv_fn_open_(l, seed, half); hats_l = cap_ilist_new_filled(219, 0, 0); return told(); }
 API(press) void press(int what, int much) { cap_sealed = true; cv_fn_press_(the, what, much); }

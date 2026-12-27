@@ -36,6 +36,7 @@ export struct Game { int since;List<Thrown> spares;List<Body> p;Thrown ball;Thro
     int told;int what;int who;int more;                                                          // the last thing to tell: how many there have been, what, who, how much
     int me;int hands_on;List<int> press;int air_x;int air_z;int air_y;int air_ms;int first_;                    // whom the person steers, 0 to 10 of side 0; ms of their hands on it left; 
     int shots0;int shots1;int on0;int on1;int kept0;int kept1;int fouls0;int fouls1;int passes0;int passes1;int made0;int made1;int tally;int whistle;
+    Body ref;int blows;int blast;                                         // the referee (referee.cap), and their whistle
     Drillbook book;int drill;int tries;int turns;int wins;List<int> lap;List<int> laps;List<int> lap_ms;int best;bool best_loft;int patience;int asked;int asked_ms;int power;int aim; }                          // the pass passes_ found; what the person has asked for, how long that stands, how hard, and across the goal to where
 // +1 if a side is going towards +x.
 export int way_(Game g,int side){if((side+g.flip)%2==0){return 1;}return -1;}
@@ -96,7 +97,7 @@ export bool may_handle(Game g,Body b){if(b.who!=0||!in_area(g,b.side,ball_x(g),b
 // How much of their best somebody has, thousandths, going so far off the way they face. Backwards, 70 in 100 of a sprint: 6.42 m/s against 9.10 (Weyand and others, as told in core.ac.uk/download/161882308.pdf). To the side without crossing the feet, under half:
 // SUPPOSED, from shuffles having been measured only up to 4 m/s (lib/shuffle).
 export int g_share(int off){int a=g_abs(off);if(a<=5500){return 1000;}if(a<=16384){return 1000-(a-5500)*530/10884;}return 470+(a-16384)*230/16384;}
-void moves_(Game g,Body b){b.seen+=MS;int vx_=b.vx;int vz_=b.vz;int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);int share=1000;if(w>250){share=g_share(g_turn(b.face,g_way(wx,wz)));}top=top*share/1000;if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*g_max(top-v,0)/g_max(top,1)*(500+share/2)/1000+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
+export void moves_(Game g,Body b){b.seen+=MS;int vx_=b.vx;int vz_=b.vz;int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);int share=1000;if(w>250){share=g_share(g_turn(b.face,g_way(wx,wz)));}top=top*share/1000;if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*g_max(top-v,0)/g_max(top,1)*(500+share/2)/1000+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
     if(v<400){int d=g_far(dx,dz);int most=g_max(go,b.can[4]*MS/1000);if(d>most){dx=dx*most/d;dz=dz*most/d;}b.vx+=dx;b.vz+=dz;}
     else{int along=(dx*b.vx+dz*b.vz)/v;int side=(dz*b.vx-dx*b.vz)/v;along=g_clamp(along,-stop,go);side=g_clamp(side,-turn,turn);int ux=b.vx*1024/v;int uz=b.vz*1024/v;b.vx+=(ux*along-uz*side)/1024;b.vz+=(uz*along+ux*side)/1024;}
     b.x+=b.vx*MS;b.z+=b.vz*MS;v=b.speed();

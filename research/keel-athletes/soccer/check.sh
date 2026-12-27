@@ -6,8 +6,8 @@ set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes; mkdir -p "$N/build"; . "$N/soccer/sources.sh"
 . research/keel/making.sh; make_() { out=$1; shift; made "$N/build/soccer_$out" "$@"; }
 if [ "${1:-moves}" = game ]; then MINE_="$RULES_"; ACTED_="$CLIPS_ $GAME_"; HERE_=$N; S=research/keel-sport; N=research/keel-twin; . $S/sources.sh; N=$HERE_
-    make_ game $SPORT $MINE_ "$N/soccer/programs/game_checks.cap"; make_ acted $ACTED_ "$N/soccer/programs/acted_checks.cap"
-    "$N/build/soccer_game" & one=$!; "$N/build/soccer_acted" & two=$!; bad=0; wait $one || bad=1; wait $two || bad=1; exit $bad; fi
+    make_ game $SPORT $MINE_ "$N/soccer/programs/game_checks.cap"; make_ acted $ACTED_ "$N/soccer/programs/acted_checks.cap"; make_ referee $ACTED_ "$N/soccer/programs/referee_checks.cap"
+    "$N/build/soccer_game" & one=$!; "$N/build/soccer_acted" & two=$!; "$N/build/soccer_referee" & three=$!; bad=0; wait $one || bad=1; wait $two || bad=1; wait $three || bad=1; exit $bad; fi
 make_ checks $BONES_ "$N/soccer/programs/checks.cap"
 make_ strip $BONES_ "$N/soccer/programs/strip.cap"
 make_ photo $SOCCER_PHOTO_ "$N/soccer/programs/photo.cap"

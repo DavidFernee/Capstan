@@ -59,4 +59,6 @@ far = b''
 for side in (3, 4):
     with multiprocessing.Pool(min(4, os.cpu_count())) as pool: all_ = pool.map(skin, [f'{SK}/f{side}{who}.kns' for who in range(11)], 1)
     for who, k in enumerate(all_): far += body(*fewer(*k)); write(f'near{side - 3}-{who}.bin', body(*k[:3]))
+# the referee, after them all
+k = skin(f'{SK}/f56.kns'); far += body(*fewer(*k)); write('near2-0.bin', body(*k[:3]))
 write('far.bin', far)

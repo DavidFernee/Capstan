@@ -9,5 +9,6 @@ SOCCER_ABLE_="$TRAINING $BYSPORT $N/soccer/squad.cap"                           
 SOCCER_SKIN_="$(leaving "touch crowd scenes camera polish raster unpainted oval" $(blind $LEAN_)) $N/lib/shutter.cap $N/lib/sender.cap $N/lib/carry.cap $N/lib/skins.cap $PLAYERS_ $SOCCER_ABLE_"      # one player for a page in a browser to move
 CLIPS_="$(undrawn $(leaving "easel outline anyone touch feeling crowd scenes matches viewing" $LEAN_)) $TRAINING $N/lib/sender.cap $N/lib/carriers.cap $N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap $POSSIBLE $SOCCER_ $N/soccer/sides.cap $BYSPORT $N/soccer/squad.cap $N/netball/lib/moving.cap"      # what the players of a game move by, with nobody drawn
 CLIPS_="$CLIPS_ $N/soccer/strides.cap"
-RULES_="$N/soccer/game/sums.cap $N/soccer/game/ball.cap $N/soccer/game/nets.cap $N/soccer/game/play.cap $N/soccer/game/minds.cap $N/soccer/game/drills.cap $N/soccer/game/abilities.cap"      # the match, with no bodies
+RULES_="$N/soccer/game/sums.cap $N/soccer/game/ball.cap $N/soccer/game/nets.cap $N/soccer/game/play.cap $N/soccer/game/minds.cap $N/soccer/game/drills.cap $N/soccer/game/referee.cap $N/soccer/game/abilities.cap"      # the match, with no bodies
 GAME_="$RULES_ $N/soccer/game/acting.cap $N/soccer/game/within.cap $N/soccer/game/live.cap"        # and what a page asks of it
+P_=research/keel-physics/lib; BLOWN_="$WHISTLES_ research/keel-athletes/football/game/whistles.cap"      # the whistle, from physics

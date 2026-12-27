@@ -31,7 +31,8 @@ What a soccer player does with the ball that no other sport here does, and two i
 | --- | --- |
 | `game/ball.cap` | The ball, to the thousandth of a millimetre what keel-sport's `lib/soccer.cap` does, and the posts, bar and net |
 | `game/nets.cap` | Two nets of 585 knots, that hang, and give when a ball goes in |
-| `game/play.cap`, `game/minds.cap` | The rules that are kept, and what each player decides. Fouls, throw-ins, corners, goal kicks, free kicks, penalties; no offside whistle, cards or added time. A ball that goes out is fetched, or a spare is taken |
+| `game/play.cap`, `game/minds.cap` | The rules that are kept, and what each player decides. Fouls, throw-ins, corners, goal kicks, free kicks, penalties; offside; no cards or added time. A ball that goes out is fetched, or a spare is taken |
+| `game/referee.cap` | The referee: one more body, moved and tired as the players are, who keeps to a diagonal 9 to 12 m from the ball, points for a throw-in, corner, goal kick or goal, and blows for a kick-off, foul, offside, penalty and the end of a half. The sound is `football/game/whistles` from physics, heard 55 m off. `programs/referee_checks` holds it over a whole match. |
 | `game/acting.cap` | Everybody's bones, fifty times a second, from `strides.cap`: feet that stay where they are planted, hips turned toward the run, eyes on the ball |
 | `game/drills.cap` | There and back, the T-test, the Illinois run from face down, a box, a weave, a passing square, shooting and jockeying; then the rest of a training session: first touch, passing in pairs and in a triangle, crossing, heading, defending one on one and goalkeeping, round witches hats |
 | `web/make.sh OUT` | Makes the page from the shared bodies as they are now |
@@ -65,7 +66,7 @@ The second seven showed more. After a tackle two people stood through each other
 ## Limits
 
 - The nearest bodies are simplified to about 40,000 triangles, and it shows in faces and sleeves close to.
-- In the game there is no referee to see or hear, and no sound at all. Hands do not close round the ball. A person who steers perfectly beats the other side easily.
+- The only sound is the whistle: no crowd, no ball. The referee works alone, with no assistants on the lines and no cards, and holds no whistle that can be seen; how far off they stay and when they run is supposed. Hands do not close round the ball. A person who steers perfectly beats the other side easily.
 
 - **A move plays at the speed it was written, whoever does it.** What training makes somebody able to do (`training/doing`) is not asked yet.
 - Moves are written right-footed, and a dive to the keeper's left. `moment_of(b,which,ms,true)`, or 50 more than a move's number, gives the other side.

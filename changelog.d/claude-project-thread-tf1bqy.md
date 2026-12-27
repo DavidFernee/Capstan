@@ -15,3 +15,7 @@
   tears or folds up in the armpit, and eyelids are kept finer than the rest of a face.
 - Keel soccer: players with finer faces and hair, closer necks and shorts to the middle of the thigh.
 - Keel athletes: a long sleeve closes at the wrist instead of hanging open like a bell.
+- Keel soccer: a referee who keeps up with play, points, and blows a whistle whose sound comes from physics.
+- Keel soccer: the players on the newest shared bodies, with shirts and shorts that settle before anybody is packed
+  and no skin showing through shorts; a page and a game that disagree about how a player is laid out no longer build.
+- Keel athletes: `whittle.py` leaves out of a program too large for the compiler what it never uses.
