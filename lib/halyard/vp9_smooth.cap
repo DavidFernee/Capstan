@@ -1,0 +1,198 @@
+// Halyard: smooths the edges between VP9's blocks (the published specification, section 8.8).
+//
+// It runs over a whole picture once every block is in it. How strongly an edge is smoothed depends on
+// how the block after it was made, and on how much the samples on both sides differ.
+
+import "video.cap";
+import "vp9_tables.cap";
+import "vp9_head.cap";
+import "vp9_block.cap";
+
+const int SMOOTH_MOST = 63;
+const int SMOOTH_DOUBLE = 32;       // from this on, a change counts twice
+
+// How strongly blocks of each kind are smoothed: for each segment, picture and kind of motion.
+ByteBuffer smooth_levels(Vp9 d) {
+    ByteBuffer levels = video_room(64, 0);
+    for (int segment = 0; segment < 8; segment += 1) {
+        ByteInt level = d.head.level;
+        if (vp9_segment_has(d, segment, 1)) {
+            ByteInt own = vp9_segment_number(d, segment, 1);
+            if (d.head.segment_plain) { level = own; } else { level += own; }
+            level = video_between(0, 63, level);
+        }
+        for (int picture = 0; picture < 4; picture += 1) {
+            for (int kind = 0; kind < 2; kind += 1) {
+                ByteInt v = level;
+                if (d.head.varies) {
+                    ByteInt more = video_signed(d.kept, picture);
+                    if (picture > 0) { more += video_signed(d.kept, 4 + kind); }
+                    if (d.head.level >= SMOOTH_DOUBLE) { more = more * 2; }
+                    v = video_between(0, 63, level + more);
+                }
+                video_set(levels, segment * 8 + picture * 2 + kind, v);
+            }
+        }
+    }
+    return levels;
+}
+
+//! needs -255 <= a, a <= 255, -255 <= b, b <= 255
+//! gives 0 <= result, result <= 510
+ByteInt smooth_far(ByteInt a, ByteInt b) {
+    if (a > b) { return a - b; }
+    return b - a;
+}
+
+// v, as near as a number from -128 to 127 can be.
+//! gives -128 <= result, result <= 127
+ByteInt smooth_held(ByteInt v) {
+    if (v < -128) { return -128; }
+    if (v > 127) { return 127; }
+    return v;
+}
+
+// The wide smoothing of 2 * n samples: each becomes an average of those around it.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 3 <= n, n <= 7
+void smooth_wide(ByteBuffer frames, ByteBuffer work, ByteInt at, ByteInt step, int n) {
+    int shift = 3;
+    if (n == 7) { shift = 4; }
+    for (int i = 0; i < 16; i += 1) { video_set(work, i, video_at(frames, at + (i - 8) * step)); }
+    for (int i = 0 - n; i < n; i += 1) {
+        ByteInt sum = video_at(work, 8 + i) + (1 << (shift - 1));
+        //! keeps 0 <= sum, sum <= 511 + 255 * (j + n)
+        for (int j = 0 - n; j <= n; j += 1) { sum += video_at(work, 8 + video_between(0 - n - 1, n, i + j)); }
+        video_set(frames, at + i * step, (sum >>> shift) & 255);
+    }
+}
+
+// The narrow smoothing, of one or two samples on each side.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536
+void smooth_narrow(ByteBuffer frames, ByteInt at, ByteInt step, Tainted bool sharp) {
+    ByteInt p1 = video_at(frames, at - 2 * step) - 128;
+    ByteInt p0 = video_at(frames, at - step) - 128;
+    ByteInt q0 = video_at(frames, at) - 128;
+    ByteInt q1 = video_at(frames, at + step) - 128;
+    ByteInt v = 0;
+    if (sharp) { v = smooth_held(p1 - q1); }
+    v = smooth_held(v + 3 * (q0 - p0));
+    ByteInt one = smooth_held(v + 4) >> 3;
+    ByteInt two = smooth_held(v + 3) >> 3;
+    video_set(frames, at, smooth_held(q0 - one) + 128);
+    video_set(frames, at - step, smooth_held(p0 + two) + 128);
+    if (!sharp) {
+        v = (one + 1) >> 1;
+        video_set(frames, at + step, smooth_held(q1 - v) + 128);
+        video_set(frames, at - 2 * step, smooth_held(p1 + v) + 128);
+    }
+}
+
+// Smooths across an edge that lies just before the sample at `at`. The samples it looks at are `step` apart.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 1 <= level, level <= 63, 0 <= sharp, sharp <= 7, 0 <= size, size <= 2
+void smooth_line(ByteBuffer frames, ByteBuffer work, ByteInt at, ByteInt step, ByteInt level, ByteInt sharp, ByteInt size) {
+    ByteInt limit = level;
+    if (sharp > 4) { limit = level >>> 2; } else if (sharp > 0) { limit = level >>> 1; }
+    if (sharp > 0 && limit > 9 - sharp) { limit = 9 - sharp; }
+    if (limit < 1) { limit = 1; }
+    ByteInt p0 = video_at(frames, at - step);
+    ByteInt q0 = video_at(frames, at);
+    ByteInt p1 = video_at(frames, at - 2 * step);
+    ByteInt q1 = video_at(frames, at + step);
+    if (smooth_far(p0, q0) * 2 + (smooth_far(p1, q1) >>> 1) > 2 * (level + 2) + limit) { return; }
+    ByteInt p2 = video_at(frames, at - 3 * step);
+    ByteInt q2 = video_at(frames, at + 2 * step);
+    ByteInt p3 = video_at(frames, at - 4 * step);
+    ByteInt q3 = video_at(frames, at + 3 * step);
+    if (smooth_far(p1, p0) > limit || smooth_far(q1, q0) > limit || smooth_far(p2, p1) > limit || smooth_far(q2, q1) > limit) { return; }
+    if (smooth_far(p3, p2) > limit || smooth_far(q3, q2) > limit) { return; }
+    if (size > 0) {
+        if (smooth_far(p1, p0) <= 1 && smooth_far(q1, q0) <= 1 && smooth_far(p2, p0) <= 1 && smooth_far(q2, q0) <= 1 && smooth_far(p3, p0) <= 1 && smooth_far(q3, q0) <= 1) {
+            if (size == 2 && smooth_flat(frames, at, step, p0, q0)) { smooth_wide(frames, work, at, step, 7); } else { smooth_wide(frames, work, at, step, 3); }
+            return;
+        }
+    }
+    ByteInt most = level >>> 4;
+    smooth_narrow(frames, at, step, smooth_far(p1, p0) > most || smooth_far(q1, q0) > most);
+}
+
+// Whether the fifth to eighth samples on both sides are as good as level with the edge.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= p, p <= 255, 0 <= q, q <= 255
+Tainted bool smooth_flat(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt p, ByteInt q) {
+    for (int i = 4; i < 8; i += 1) {
+        if (smooth_far(video_at(frames, at + i * step), q) > 1) { return false; }
+        if (smooth_far(video_at(frames, at - (i + 1) * step), p) > 1) { return false; }
+    }
+    return true;
+}
+
+// Four samples' length of an edge. x and y are where it begins in the picture, in samples of brightness;
+// edge is how many quarters of 8 it is from the large square's side.
+//! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15
+void smooth_piece(Vp9 d, ByteBuffer levels, ByteBuffer work, ByteInt base, int part, Tainted bool down, ByteInt x, ByteInt y, int edge) {
+    if (x >= d.head.cols * 8 || y >= d.head.rows * 8) { return; }
+    if ((!down && x == 0) || (down && y == 0)) { return; }
+    ByteInt square = ((y >>> (3 + part)) << part) * d.head.cols + ((x >>> (3 + part)) << part);
+    if (square > 4194304) { return; }
+    ByteInt size = vp9_of(d, square, 2);
+    ByteInt turn = vp9_of(d, square, 1) & 3;
+    if (part == 1) {
+        if (size < 3) { turn = 0; } else { turn = video_less(turn, video_at(d.small, VP9_BLOCKS + size * 8 + 5) & 3); }
+    }
+    ByteInt whole = size;
+    if (part == 1 && size < 6) { whole = 6; }
+    ByteInt length = video_at(d.small, VP9_BLOCKS + whole * 8 + video_is(down));
+    ByteInt along = x;
+    if (down) { along = y; }
+    Tainted bool smooths = (along & (length * 8 - 1)) == 0;
+    ByteInt one = vp9_of(d, square, 5) & 3;
+    if (!smooths) {
+        if ((edge & ((1 << turn) - 1)) != 0) { return; }
+        if (down && part == 1 && (d.head.cols & 1) == 1 && (edge & 1) == 1 && x + 8 >= d.head.cols * 8) { return; }
+        if (one > 0 && vp9_of(d, square, 0) == 1) { return; }
+    }
+    ByteInt mode = vp9_of(d, square, 3);
+    ByteInt kind = video_is(mode == 10 || mode == 11 || mode == 13);
+    ByteInt level = video_at(levels, (vp9_of(d, square, 4) & 7) * 8 + one * 2 + kind);
+    if (level < 1 || level > SMOOTH_MOST) { return; }
+    if (turn == 0 && (edge & 7) == 0) { turn = 1; }
+    if (turn > 2) { turn = 2; }
+    if (part == 1 && turn == 2) {
+        if (!down && (x >>> 3) == d.head.cols - 1) { turn = 1; }
+        if (down && (y >>> 3) == d.head.rows - 1) { turn = 1; }
+    }
+    ByteInt stride = d.wide_room >>> part;
+    ByteInt at = base + (y >>> part) * stride + (x >>> part);
+    ByteInt step = 1;
+    ByteInt next = stride;
+    if (down) { step = stride; next = 1; }
+    for (int i = 0; i < 4; i += 1) { smooth_line(d.frames, work, at + i * next, step, level, d.head.sharp, turn); }
+}
+
+// Smooths the picture that begins at `base`.
+//! needs 0 <= base, base <= 1073741824
+export void vp9_smooth(Vp9 d, ByteInt base) {
+    if (d.head.level == 0) { return; }
+    ByteBuffer levels = smooth_levels(d);
+    ByteBuffer work = video_room(16, 0);
+    ByteInt all = d.wide_room * d.high_room;
+    for (int row = 0; row < 2048 && row < d.head.rows; row += 8) {
+        for (int col = 0; col < 2048 && col < d.head.cols; col += 8) {
+            for (int plane = 0; plane < 3; plane += 1) {
+                int part = 1;
+                ByteInt from = base + all;
+                if (plane == 0) { part = 0; from = base; }
+                if (plane == 2) { from = base + all + (all >>> 2); }
+                for (int pass = 0; pass < 2; pass += 1) {
+                    for (int edge = 0; edge < (16 >> part); edge += 1) {
+                        for (int k = 0; k < (16 >> part); k += 1) {
+                            int near = edge * (4 << part);
+                            int far = k * (4 << part);
+                            if (pass == 0) { smooth_piece(d, levels, work, from, part, false, col * 8 + near, row * 8 + far, edge); }
+                            if (pass == 1) { smooth_piece(d, levels, work, from, part, true, col * 8 + far, row * 8 + near, edge); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

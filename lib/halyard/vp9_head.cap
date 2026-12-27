@@ -1,0 +1,664 @@
+// Halyard: what a VP9 decoder remembers, and how a frame begins (the published specification, sections 6.1 to 6.3 and 8.4).
+//
+// The chances of everything that is read are kept in five places: four that frames may come back to,
+// and those of the frame being read. After a frame they lean towards what was counted in it.
+
+import "pack.cap";
+import "video.cap";
+import "vp9_tables.cap";
+import "vp9_bits.cap";
+
+// Where the chances of each thing begin, and where it is counted.
+export const int VP9_P_TOKEN = 0;        // coefficients: size, colour, moved, band, neighbours
+export const int VP9_P_SIZE = 1728;      // size of transform
+export const int VP9_P_SKIP = 1746;      // nothing is added
+export const int VP9_P_INTER = 1749;     // how a block moves
+export const int VP9_P_FILTER = 1770;    // filter
+export const int VP9_P_MOVED = 1778;     // taken from another picture
+export const int VP9_P_PAIR = 1782;      // from two of them
+export const int VP9_P_ONE = 1787;       // which one
+export const int VP9_P_TWO = 1797;       // which two
+export const int VP9_P_Y = 1802;         // ways of guessing
+export const int VP9_P_UV = 1838;        // and for colour
+export const int VP9_P_PART = 1928;      // how a square is parted
+export const int VP9_P_JOINT = 1976;     // which way motion changes
+export const int VP9_P_SIGN = 1979;      // and its sign
+export const int VP9_P_CLASS = 1981;     // how far
+export const int VP9_P_BIT0 = 2001;      // nearest whole step
+export const int VP9_P_BITS = 2003;      // whole steps further away
+export const int VP9_P_FINE0 = 2023;     // quarters, near
+export const int VP9_P_FINE = 2035;      // quarters
+export const int VP9_P_LAST0 = 2041;     // eighths, near
+export const int VP9_P_LAST = 2043;      // eighths
+export const int VP9_C_TOKEN = 0;
+export const int VP9_C_SIZE = 2880;
+export const int VP9_C_SKIP = 2904;
+export const int VP9_C_INTER = 2910;
+export const int VP9_C_FILTER = 2938;
+export const int VP9_C_MOVED = 2950;
+export const int VP9_C_PAIR = 2958;
+export const int VP9_C_ONE = 2968;
+export const int VP9_C_TWO = 2988;
+export const int VP9_C_Y = 2998;
+export const int VP9_C_UV = 3038;
+export const int VP9_C_PART = 3138;
+export const int VP9_C_JOINT = 3202;
+export const int VP9_C_SIGN = 3206;
+export const int VP9_C_CLASS = 3210;
+export const int VP9_C_BIT0 = 3232;
+export const int VP9_C_BITS = 3236;
+export const int VP9_C_FINE0 = 3276;
+export const int VP9_C_FINE = 3292;
+export const int VP9_C_LAST0 = 3300;
+export const int VP9_C_LAST = 3304;
+export const int VP9_COUNTS = 3308;
+export const int VP9_NOW = 8192;            // the chances of this frame begin here
+
+export const int VP9_MOST_SIDE = 16384;
+export const int VP9_MOST_PIXELS = 16777216;
+export const int VP9_SQUARE = 12;           // four-byte numbers kept for each 8 by 8 square
+
+// One frame's header. Yes is 1 and no is 0.
+//! always 1 <= width, width <= 16384, 1 <= height, height <= 16384, 1 <= cols, cols <= 2048, 1 <= rows, rows <= 2048
+//! always 0 <= level, level <= 63, 0 <= sharp, sharp <= 7, 0 <= step, step <= 255
+//! always -15 <= step_first, step_first <= 15, -15 <= step_colour_first, step_colour_first <= 15, -15 <= step_colour, step_colour <= 15
+//! always 0 <= context, context <= 3, 0 <= filter, filter <= 4, 0 <= size_mode, size_mode <= 4, 0 <= pairs, pairs <= 2
+//! always 0 <= tiles_across, tiles_across <= 6, 0 <= tiles_down, tiles_down <= 3, 0 <= refresh, refresh <= 255
+//! always 0 <= fixed, fixed <= 3, 0 <= first, first <= 3, 0 <= second, second <= 3, 0 <= colours, colours <= 7
+export struct Vp9Head {
+    Tainted bool again;         // show a picture that is there, and nothing else
+    ByteInt which;              // and which one
+    Tainted bool key;
+    Tainted bool shown;
+    Tainted bool strict;        // nothing is carried over from earlier frames
+    Tainted bool alone;         // no other picture is used
+    ByteInt refresh;            // which places this picture is kept in, a bit each
+    ByteInt width;
+    ByteInt height;
+    ByteInt cols;               // squares of 8 by 8
+    ByteInt rows;
+    Tainted bool eighths;
+    ByteInt filter;
+    Tainted bool keeps;
+    Tainted bool steady;        // the chances do not learn from the frame
+    ByteInt context;
+    ByteInt level;
+    ByteInt sharp;
+    Tainted bool varies;        // the smoothing depends on how a block was made
+    ByteInt step;
+    ByteInt step_first;
+    ByteInt step_colour_first;
+    ByteInt step_colour;
+    Tainted bool lossless;
+    Tainted bool segments;
+    Tainted bool segment_map;
+    Tainted bool segment_guess;
+    Tainted bool segment_plain; // a segment's numbers stand alone, and are not added
+    ByteInt tiles_across;       // as powers of 2
+    ByteInt tiles_down;
+    ByteInt size_mode;
+    ByteInt pairs;              // 0 one picture at a time, 1 two, 2 either
+    ByteInt fixed;              // of two pictures, the one that is always used
+    ByteInt first;
+    ByteInt second;
+    ByteInt colours;
+    Tainted bool full;          // samples use all of 0 to 255
+}
+
+// `kept`: two-byte numbers. 4 changes of smoothing by picture and 2 by motion, then from 8 on 4 numbers for
+// each of 8 segments, and from 40 on whether they are used.
+//! always 0 <= wide_room, wide_room <= 16384, 0 <= high_room, high_room <= 16384
+//! always 0 <= last_width, last_width <= 16384, 0 <= last_height, last_height <= 16384
+export struct Vp9 {
+    ByteBuffer small;
+    ByteBuffer wide;
+    ByteBuffer chances;
+    ByteBuffer counts;
+    ByteBuffer kept;
+    ByteBuffer segment_chances;
+    ByteBuffer against;         // for each kind of reference, whether it lies ahead
+    ByteBuffer uses;            // the places of the three pictures this frame uses
+    ByteBuffer places;          // for each of 8 places, the number of the picture there, and 1 more
+    ByteBuffer shapes;          // width and height of each picture
+    ByteBuffer frames;          // nine pictures, each wide_room by high_room and its colours
+    ByteInt wide_room;
+    ByteInt high_room;
+    ByteBuffer squares;         // what each square of this frame was, VP9_SQUARE numbers each
+    ByteBuffer squares_before;
+    ByteBuffer segment_now;
+    ByteBuffer segment_before;
+    ByteInt last_width;
+    ByteInt last_height;
+    Tainted bool last_shown;
+    Tainted bool last_key;
+    Tainted bool same_motion;   // the last frame's motion may be used
+    Tainted bool started;
+    Vp9Head head;
+}
+
+Vp9Head vp9_no_head() {
+    return new Vp9Head{
+        again: false, which: 0, key: false, shown: false, strict: false, alone: false, refresh: 0, width: 1, height: 1, cols: 1, rows: 1,
+        eighths: false, filter: 0, keeps: false, steady: false, context: 0, level: 0, sharp: 0, varies: false, step: 0, step_first: 0,
+        step_colour_first: 0, step_colour: 0, lossless: false, segments: false, segment_map: false, segment_guess: false,
+        segment_plain: false, tiles_across: 0, tiles_down: 0, size_mode: 0, pairs: 0, fixed: 0, first: 0, second: 0, colours: 0, full: false
+    };
+}
+
+// A decoder that has seen nothing yet.
+export Vp9 vp9_new() {
+    return new Vp9{
+        small: vp9_small_tables(), wide: vp9_wide_tables(), chances: video_room(10240, 0), counts: video_room(VP9_COUNTS * 4, 0),
+        kept: video_room(160, 0), segment_chances: video_room(16, 255), against: video_room(4, 0), uses: video_room(4, 0),
+        places: video_room(8, 0), shapes: video_room(80, 0), frames: byte_buffer(0), wide_room: 0, high_room: 0,
+        squares: byte_buffer(0), squares_before: byte_buffer(0), segment_now: byte_buffer(0), segment_before: byte_buffer(0),
+        last_width: 0, last_height: 0, last_shown: false, last_key: false, same_motion: false, started: false, head: vp9_no_head()
+    };
+}
+
+// ---- the plain part -------------------------------------------------------------------
+
+// The number (one more than it is) of the picture that reference `which` of 1 to 3 stands for, or 0.
+//! needs 0 <= which, which <= 3
+//! gives 0 <= result, result <= 255
+export ByteInt vp9_picture_of(Vp9 d, ByteInt which) { return video_at(d.places, video_at(d.uses, which)); }
+
+//! needs 1 <= width, width <= 65536, 1 <= height, height <= 65536
+string vp9_size(Vp9 d, ByteInt width, ByteInt height) {
+    if (width > VP9_MOST_SIDE || height > VP9_MOST_SIDE) { return "too_large"; }
+    if (width * height > VP9_MOST_PIXELS) { return "too_large"; }
+    d.head.width = width;
+    d.head.height = height;
+    d.head.cols = (width + 7) >>> 3;
+    d.head.rows = (height + 7) >>> 3;
+    return "";
+}
+
+string vp9_read_size(Vp9 d, Vp9Plain b) {
+    ByteInt width = vp9_plain(b, 16) + 1;
+    ByteInt height = vp9_plain(b, 16) + 1;
+    return vp9_size(d, width, height);
+}
+
+// How large the picture would like to be shown. It is not used.
+void vp9_skip_shown_size(Vp9Plain b) {
+    if (vp9_plain(b, 1) == 1) { ByteInt _w = vp9_plain(b, 16); ByteInt _h = vp9_plain(b, 16); }
+}
+
+string vp9_sync(Vp9Plain b) {
+    if (vp9_plain(b, 8) != 73) { return "bad_header"; }
+    if (vp9_plain(b, 8) != 131) { return "bad_header"; }
+    if (vp9_plain(b, 8) != 66) { return "bad_header"; }
+    return "";
+}
+
+string vp9_key_start(Vp9 d, Vp9Plain b) {
+    string why = vp9_sync(b);
+    if (why != "") { return why; }
+    d.head.colours = vp9_plain(b, 3) & 7;
+    if (d.head.colours == 7) { return "not_supported"; }
+    d.head.full = vp9_plain(b, 1) == 1;
+    why = vp9_read_size(d, b);
+    if (why != "") { return why; }
+    vp9_skip_shown_size(b);
+    d.head.refresh = 255;
+    return "";
+}
+
+string vp9_alone_start(Vp9 d, Vp9Plain b) {
+    string why = vp9_sync(b);
+    if (why != "") { return why; }
+    d.head.refresh = vp9_plain(b, 8) & 255;
+    why = vp9_read_size(d, b);
+    if (why != "") { return why; }
+    vp9_skip_shown_size(b);
+    return "";
+}
+
+// The three pictures a frame uses, its size, which may be one of theirs, and how motion is spelled.
+string vp9_moved_start(Vp9 d, Vp9Plain b) {
+    d.head.refresh = vp9_plain(b, 8) & 255;
+    for (int i = 0; i < 3; i += 1) {
+        video_set(d.uses, i + 1, vp9_plain(b, 3));
+        video_set(d.against, i + 1, vp9_plain(b, 1));
+    }
+    for (int i = 1; i <= 3; i += 1) {
+        if (vp9_picture_of(d, i) == 0) { return "no_reference"; }
+    }
+    ByteInt found = 0;
+    //! keeps 0 <= found, found <= 3
+    for (int i = 1; i <= 3 && found == 0; i += 1) {
+        if (vp9_plain(b, 1) == 1) { found = i; }
+    }
+    string why = "";
+    if (found > 0) {
+        ByteInt p = vp9_picture_of(d, found) - 1;
+        ByteInt width = halyard_get(d.shapes, p * 2);
+        ByteInt height = halyard_get(d.shapes, p * 2 + 1);
+        if (width < 1 || width > 65536 || height < 1 || height > 65536) { return "no_reference"; }
+        why = vp9_size(d, width, height);
+    } else {
+        why = vp9_read_size(d, b);
+    }
+    if (why != "") { return why; }
+    vp9_skip_shown_size(b);
+    d.head.eighths = vp9_plain(b, 1) == 1;
+    if (vp9_plain(b, 1) == 1) {
+        d.head.filter = 4;
+    } else {
+        ByteInt f = vp9_plain(b, 2) & 3;
+        d.head.filter = f;
+        if (f == 0) { d.head.filter = 1; } else if (f == 1) { d.head.filter = 0; }
+    }
+    return "";
+}
+
+// Forgets everything that came before: the chances go back to where they start.
+void vp9_forget(Vp9 d) {
+    for (int i = 0; i < 80; i += 1) { video_set_wide(d.kept, i, 0); }
+    video_set_wide(d.kept, 0, 1);
+    video_set_wide(d.kept, 2, -1);
+    video_set_wide(d.kept, 3, -1);
+    d.head.segment_plain = false;
+    video_fill(d.segment_before, 0, d.segment_before.len(), 0);
+    vp9_copy(d.small, VP9_PROBS, d.chances, VP9_NOW);
+}
+
+// Copies one set of chances.
+//! needs 0 <= from, from <= 65535, 0 <= to, to <= 65535
+void vp9_copy(ByteBuffer a, ByteInt from, ByteBuffer b, ByteInt to) {
+    for (int i = 0; i < 2048; i += 1) { video_set(b, to + i, video_at(a, from + i)); }
+}
+
+void vp9_smoothing(Vp9 d, Vp9Plain b) {
+    d.head.level = vp9_plain(b, 6) & 63;
+    d.head.sharp = vp9_plain(b, 3) & 7;
+    d.head.varies = vp9_plain(b, 1) == 1;
+    if (d.head.varies) {
+        if (vp9_plain(b, 1) == 1) {
+            for (int i = 0; i < 6; i += 1) {
+                if (vp9_plain(b, 1) == 1) { video_set_wide(d.kept, i, vp9_plain_signed(b, 6)); }
+            }
+        }
+    }
+}
+
+//! gives -15 <= result, result <= 15
+ByteInt vp9_step_change(Vp9Plain b) {
+    if (vp9_plain(b, 1) == 0) { return 0; }
+    ByteInt v = vp9_plain(b, 4) & 15;
+    if (vp9_plain(b, 1) == 1) { return -v; }
+    return v;
+}
+
+void vp9_steps(Vp9 d, Vp9Plain b) {
+    d.head.step = vp9_plain(b, 8) & 255;
+    d.head.step_first = vp9_step_change(b);
+    d.head.step_colour_first = vp9_step_change(b);
+    d.head.step_colour = vp9_step_change(b);
+    d.head.lossless = d.head.step == 0 && d.head.step_first == 0 && d.head.step_colour_first == 0 && d.head.step_colour == 0;
+}
+
+void vp9_segment_chance(Vp9 d, Vp9Plain b, int at) {
+    ByteInt v = 255;
+    if (vp9_plain(b, 1) == 1) { v = vp9_plain(b, 8); }
+    video_set(d.segment_chances, at, v);
+}
+
+void vp9_segment_numbers(Vp9 d, Vp9Plain b) {
+    d.head.segment_plain = vp9_plain(b, 1) == 1;
+    for (int i = 0; i < 8; i += 1) {
+        for (int j = 0; j < 4; j += 1) {
+            ByteInt used = vp9_plain(b, 1);
+            ByteInt v = 0;
+            if (used == 1) {
+                if (j == 0) { v = vp9_plain_signed(b, 8); }
+                if (j == 1) { v = vp9_plain_signed(b, 6); }
+                if (j == 2) { v = vp9_plain(b, 2); }
+            }
+            video_set_wide(d.kept, 8 + i * 4 + j, v);
+            video_set_wide(d.kept, 40 + i * 4 + j, used);
+        }
+    }
+}
+
+void vp9_segments(Vp9 d, Vp9Plain b) {
+    d.head.segment_map = false;
+    d.head.segment_guess = false;
+    d.head.segments = vp9_plain(b, 1) == 1;
+    if (!d.head.segments) { return; }
+    d.head.segment_map = vp9_plain(b, 1) == 1;
+    if (d.head.segment_map) {
+        for (int i = 0; i < 7; i += 1) { vp9_segment_chance(d, b, i); }
+        d.head.segment_guess = vp9_plain(b, 1) == 1;
+        for (int i = 7; i < 10; i += 1) {
+            if (d.head.segment_guess) { vp9_segment_chance(d, b, i); } else { video_set(d.segment_chances, i, 255); }
+        }
+    }
+    if (vp9_plain(b, 1) == 1) { vp9_segment_numbers(d, b); }
+}
+
+void vp9_tiles(Vp9 d, Vp9Plain b) {
+    ByteInt across = (d.head.cols + 7) >>> 3;
+    ByteInt least = 0;
+    //! keeps 0 <= least, least <= i
+    for (int i = 0; i < 6; i += 1) {
+        if ((64 << i) < across) { least = i + 1; }
+    }
+    ByteInt most = least;
+    //! keeps 0 <= most, most <= 6
+    for (int i = 1; i <= 6; i += 1) {
+        if ((across >>> i) >= 4 && most < i) { most = i; }
+    }
+    ByteInt tiles = least;
+    Tainted bool more = true;
+    //! keeps 0 <= tiles, tiles <= 6
+    for (int i = 0; i < 6; i += 1) {
+        if (more && tiles < most) {
+            if (vp9_plain(b, 1) == 1) { tiles += 1; } else { more = false; }
+        }
+    }
+    d.head.tiles_across = tiles;
+    d.head.tiles_down = 0;
+    if (vp9_plain(b, 1) == 1) { d.head.tiles_down = 1 + (vp9_plain(b, 1) & 1); }
+}
+
+// Reads the plain header. Gives "" or what is wrong; `size` gets how long the next part is.
+export string vp9_head(Vp9 d, Vp9Plain b, ByteBuffer size) {
+    if (vp9_plain(b, 2) != 2) { return "bad_header"; }
+    ByteInt low = vp9_plain(b, 1);
+    ByteInt high = vp9_plain(b, 1);
+    if (low == 1 || high == 1) { return "not_supported"; }      // only eight bits, and colours at half size
+    d.head.again = vp9_plain(b, 1) == 1;
+    if (d.head.again) { d.head.which = vp9_plain(b, 3) & 7; return ""; }
+    d.last_key = d.head.key;
+    d.head.key = vp9_plain(b, 1) == 0;
+    d.head.shown = vp9_plain(b, 1) == 1;
+    d.head.strict = vp9_plain(b, 1) == 1;
+    d.head.alone = d.head.key;
+    ByteInt reset = 0;
+    string why = "";
+    if (d.head.key) {
+        why = vp9_key_start(d, b);
+    } else {
+        if (!d.head.shown) { d.head.alone = vp9_plain(b, 1) == 1; }
+        if (!d.head.strict) { reset = vp9_plain(b, 2); }
+        if (d.head.alone) { why = vp9_alone_start(d, b); } else { why = vp9_moved_start(d, b); }
+    }
+    if (why != "") { return why; }
+    d.head.keeps = false;
+    d.head.steady = true;
+    if (!d.head.strict) {
+        d.head.keeps = vp9_plain(b, 1) == 1;
+        d.head.steady = vp9_plain(b, 1) == 1;
+    }
+    d.head.context = vp9_plain(b, 2) & 3;
+    if (d.head.alone || d.head.strict) {
+        vp9_forget(d);
+        if (d.head.key || d.head.strict || reset == 3) {
+            for (int i = 0; i < 4; i += 1) { vp9_copy(d.chances, VP9_NOW, d.chances, i * 2048); }
+        } else if (reset == 2) {
+            vp9_copy(d.chances, VP9_NOW, d.chances, d.head.context * 2048);
+        }
+        d.head.context = 0;
+    }
+    vp9_smoothing(d, b);
+    vp9_steps(d, b);
+    vp9_segments(d, b);
+    vp9_tiles(d, b);
+    halyard_put(size, 0, vp9_plain(b, 16));
+    if (b.ran_out) { return "truncated"; }
+    if (halyard_get(size, 0) == 0) { return "bad_header"; }
+    return "";
+}
+
+// ---- the part with chances ------------------------------------------------------------
+
+// What a change to a chance is, 0 to 254.
+//! gives 0 <= result, result <= 255
+ByteInt vp9_change(Vp9Bits b) {
+    if (vp9_literal(b, 1) == 0) { return vp9_literal(b, 4) & 15; }
+    if (vp9_literal(b, 1) == 0) { return (vp9_literal(b, 4) & 15) + 16; }
+    if (vp9_literal(b, 1) == 0) { return (vp9_literal(b, 5) & 31) + 32; }
+    ByteInt v = vp9_literal(b, 7) & 127;
+    if (v < 65) { return v + 64; }
+    return (v * 2 - 1 + vp9_literal(b, 1)) & 255;
+}
+
+//! needs 0 <= v, v <= 255, 0 <= m, m <= 255
+//! gives 0 <= result, result <= 510
+ByteInt vp9_centred(ByteInt v, ByteInt m) {
+    if (v > 2 * m) { return v; }
+    if ((v & 1) == 1) {
+        ByteInt low = m - ((v + 1) >>> 1);
+        if (low < 0) { return 0; }
+        return low;
+    }
+    return m + (v >>> 1);
+}
+
+// Changes chance `at` of this frame, if the data says so.
+//! needs 0 <= at, at <= 65535
+void vp9_change_chance(Vp9 d, Vp9Bits b, ByteInt at) {
+    if (vp9_bool(b, 252) == 0) { return; }
+    ByteInt v = video_at(b.small, VP9_REMAP + vp9_change(b));
+    ByteInt m = video_at(d.chances, VP9_NOW + at) - 1;
+    if (m < 0) { return; }
+    if (m * 2 <= 255) { m = 1 + vp9_centred(v, m); } else { m = 255 - vp9_centred(v, 254 - m); }
+    if (m < 1) { m = 1; }
+    video_set(d.chances, VP9_NOW + at, m);
+}
+
+//! needs 0 <= at, at <= 32768, 0 <= n, n <= 32768
+void vp9_change_chances(Vp9 d, Vp9Bits b, int at, int n) {
+    for (int i = 0; i < n; i += 1) { vp9_change_chance(d, b, at + i); }
+}
+
+//! needs 0 <= at, at <= 32768, 0 <= n, n <= 32768
+void vp9_change_motion(Vp9 d, Vp9Bits b, int at, int n) {
+    for (int i = 0; i < n; i += 1) {
+        if (vp9_bool(b, 252) == 1) { video_set(d.chances, VP9_NOW + at + i, ((vp9_literal(b, 7) & 127) << 1) | 1); }
+    }
+}
+
+void vp9_change_sizes(Vp9 d, Vp9Bits b) {
+    for (int size = 1; size <= 3; size += 1) {
+        for (int i = 0; i < 2; i += 1) { vp9_change_chances(d, b, VP9_P_SIZE + (size - 1) * 6 + i * 3, size); }
+    }
+}
+
+void vp9_change_tokens(Vp9 d, Vp9Bits b) {
+    ByteInt most = d.head.size_mode;
+    if (most > 3) { most = 3; }
+    for (int size = 0; size < 4; size += 1) {
+        if (size <= most) {
+            if (vp9_literal(b, 1) == 1) {
+                for (int kind = 0; kind < 4; kind += 1) {
+                    vp9_change_chances(d, b, size * 432 + kind * 108, 9);
+                    vp9_change_chances(d, b, size * 432 + kind * 108 + 18, 90);
+                }
+            }
+        }
+    }
+}
+
+// Which of the three pictures are used in pairs.
+void vp9_pairing(Vp9 d, Vp9Bits b) {
+    ByteInt one = video_at(d.against, 1);
+    ByteInt two = video_at(d.against, 2);
+    ByteInt three = video_at(d.against, 3);
+    d.head.pairs = 0;
+    if (two == one && three == one) { return; }
+    if (vp9_literal(b, 1) == 1) { d.head.pairs = 1 + vp9_bool(b, 128); }
+    if (one == two) {
+        d.head.fixed = 3; d.head.first = 1; d.head.second = 2;
+    } else if (one == three) {
+        d.head.fixed = 2; d.head.first = 1; d.head.second = 3;
+    } else {
+        d.head.fixed = 1; d.head.first = 2; d.head.second = 3;
+    }
+}
+
+// The changes for a frame that uses other pictures.
+void vp9_change_moved(Vp9 d, Vp9Bits b) {
+    vp9_change_chances(d, b, VP9_P_INTER, 21);
+    if (d.head.filter == 4) { vp9_change_chances(d, b, VP9_P_FILTER, 8); }
+    vp9_change_chances(d, b, VP9_P_MOVED, 4);
+    vp9_pairing(d, b);
+    if (d.head.pairs == 2) { vp9_change_chances(d, b, VP9_P_PAIR, 5); }
+    if (d.head.pairs != 1) { vp9_change_chances(d, b, VP9_P_ONE, 10); }
+    if (d.head.pairs != 0) { vp9_change_chances(d, b, VP9_P_TWO, 5); }
+    vp9_change_chances(d, b, VP9_P_Y, 36);
+    vp9_change_chances(d, b, VP9_P_PART, 48);
+    vp9_change_motion(d, b, VP9_P_JOINT, 3);
+    for (int i = 0; i < 2; i += 1) {
+        vp9_change_motion(d, b, VP9_P_SIGN + i, 1);
+        vp9_change_motion(d, b, VP9_P_CLASS + i * 10, 10);
+        vp9_change_motion(d, b, VP9_P_BIT0 + i, 1);
+        vp9_change_motion(d, b, VP9_P_BITS + i * 10, 10);
+    }
+    for (int i = 0; i < 2; i += 1) {
+        vp9_change_motion(d, b, VP9_P_FINE0 + i * 6, 6);
+        vp9_change_motion(d, b, VP9_P_FINE + i * 3, 3);
+    }
+    if (d.head.eighths) {
+        for (int i = 0; i < 2; i += 1) {
+            vp9_change_motion(d, b, VP9_P_LAST0 + i, 1);
+            vp9_change_motion(d, b, VP9_P_LAST + i, 1);
+        }
+    }
+}
+
+export void vp9_chances(Vp9 d, Vp9Bits b) {
+    vp9_copy(d.chances, d.head.context * 2048, d.chances, VP9_NOW);
+    video_fill(d.counts, 0, d.counts.len(), 0);
+    d.head.size_mode = 0;
+    if (!d.head.lossless) {
+        ByteInt mode = vp9_literal(b, 2) & 3;
+        if (mode == 3) { mode = 3 + vp9_bool(b, 128); }
+        d.head.size_mode = mode;
+    }
+    if (d.head.size_mode == 4) { vp9_change_sizes(d, b); }
+    vp9_change_tokens(d, b);
+    vp9_change_chances(d, b, VP9_P_SKIP, 3);
+    if (!d.head.alone) { vp9_change_moved(d, b); }
+}
+
+// ---- learning from a frame ------------------------------------------------------------
+
+// Counts one more at a place.
+export void vp9_count(ByteBuffer counts, ByteInt at) {
+    ByteInt v = halyard_get(counts, at);
+    if (v < 4294967295) { halyard_put(counts, at, v + 1); }
+}
+
+// Moves chance `at` from what it was before the frame towards what was counted.
+//! needs 0 <= at, at <= 8192, 0 <= no, no <= 85899345920, 0 <= yes, yes <= 85899345920, 1 <= enough, enough <= 24, 0 <= pull, pull <= 128
+void vp9_lean(Vp9 d, ByteInt at, ByteInt no, ByteInt yes, int enough, int pull) {
+    ByteInt before = video_at(d.chances, d.head.context * 2048 + at);
+    ByteInt all = no + yes;
+    if (all == 0) { video_set(d.chances, VP9_NOW + at, before); return; }
+    ByteInt seen = (no * 256 + (all >>> 1)) / all;
+    if (seen < 1) { seen = 1; }
+    if (seen > 255) { seen = 255; }
+    if (all > enough) { all = enough; }
+    ByteInt by = pull * all / enough;
+    video_set(d.chances, VP9_NOW + at, (before * (256 - by) + seen * by + 128) >>> 8);
+}
+
+// The same for a whole tree of `n` branches.
+//! needs 0 <= tree, tree <= 65535, 1 <= n, n <= 10, 0 <= at, at <= 4096, 0 <= count, count <= 65535
+void vp9_lean_tree(Vp9 d, int tree, int n, ByteInt at, ByteInt count) {
+    ByteBuffer sums = video_room(64, 0);
+    //! keeps -1 <= i, i < n
+    //! falls i + 1
+    for (int i = n - 1; i >= 0; i -= 1) {
+        ByteInt left = vp9_lean_side(d, sums, video_at(d.small, tree + i * 2), count);
+        ByteInt right = vp9_lean_side(d, sums, video_at(d.small, tree + i * 2 + 1), count);
+        halyard_put(sums, i, left + right);
+        vp9_lean(d, at + i, left, right, 20, 128);
+    }
+}
+
+// How often one side of a branch was taken.
+//! needs 0 <= next, next <= 255, 0 <= count, count <= 65535
+//! gives 0 <= result, result <= 4294967295
+ByteInt vp9_lean_side(Vp9 d, ByteBuffer sums, ByteInt next, ByteInt count) {
+    if (next >= 128) { return halyard_get(d.counts, count + next - 128); }
+    return halyard_get(sums, next >>> 1);
+}
+
+//! needs 0 <= at, at <= 4096, 0 <= count, count <= 32768, 0 <= n, n <= 1024
+void vp9_lean_each(Vp9 d, int at, int count, int n) {
+    for (int i = 0; i < n; i += 1) {
+        vp9_lean(d, at + i, halyard_get(d.counts, count + i * 2), halyard_get(d.counts, count + i * 2 + 1), 20, 128);
+    }
+}
+
+void vp9_lean_tokens(Vp9 d) {
+    int pull = 112;
+    if (!d.head.alone && d.last_key) { vp9_lean_tokens_by(d, 128); return; }
+    vp9_lean_tokens_by(d, pull);
+}
+
+//! needs 0 <= pull, pull <= 128
+void vp9_lean_tokens_by(Vp9 d, int pull) {
+    for (int i = 0; i < 576; i += 1) {
+        ByteInt none_ = halyard_get(d.counts, i * 5);
+        ByteInt one = halyard_get(d.counts, i * 5 + 1);
+        ByteInt more = halyard_get(d.counts, i * 5 + 2);
+        vp9_lean(d, i * 3 + 1, none_, one + more, 24, pull);
+        vp9_lean(d, i * 3 + 2, one, more, 24, pull);
+        vp9_lean(d, i * 3, halyard_get(d.counts, i * 5 + 3), halyard_get(d.counts, i * 5 + 4), 24, pull);
+    }
+}
+
+void vp9_lean_moved(Vp9 d) {
+    vp9_lean_each(d, VP9_P_MOVED, VP9_C_MOVED, 4);
+    vp9_lean_each(d, VP9_P_PAIR, VP9_C_PAIR, 5);
+    vp9_lean_each(d, VP9_P_TWO, VP9_C_TWO, 5);
+    vp9_lean_each(d, VP9_P_ONE, VP9_C_ONE, 10);
+    for (int i = 0; i < 7; i += 1) { vp9_lean_tree(d, VP9_TREE_INTER, 3, VP9_P_INTER + i * 3, VP9_C_INTER + i * 4); }
+    for (int i = 0; i < 4; i += 1) { vp9_lean_tree(d, VP9_TREE_MODE, 9, VP9_P_Y + i * 9, VP9_C_Y + i * 10); }
+    for (int i = 0; i < 10; i += 1) { vp9_lean_tree(d, VP9_TREE_MODE, 9, VP9_P_UV + i * 9, VP9_C_UV + i * 10); }
+    for (int i = 0; i < 16; i += 1) { vp9_lean_tree(d, VP9_TREE_PARTITION, 3, VP9_P_PART + i * 3, VP9_C_PART + i * 4); }
+    vp9_lean_each(d, VP9_P_SKIP, VP9_C_SKIP, 3);
+    if (d.head.filter == 4) {
+        for (int i = 0; i < 4; i += 1) { vp9_lean_tree(d, VP9_TREE_FILTER, 2, VP9_P_FILTER + i * 2, VP9_C_FILTER + i * 3); }
+    }
+    if (d.head.size_mode == 4) {
+        for (int i = 0; i < 2; i += 1) {
+            vp9_lean_tree(d, VP9_TREE_SIZE8, 1, VP9_P_SIZE + i * 3, VP9_C_SIZE + i * 4);
+            vp9_lean_tree(d, VP9_TREE_SIZE16, 2, VP9_P_SIZE + 6 + i * 3, VP9_C_SIZE + 8 + i * 4);
+            vp9_lean_tree(d, VP9_TREE_SIZE32, 3, VP9_P_SIZE + 12 + i * 3, VP9_C_SIZE + 16 + i * 4);
+        }
+    }
+}
+
+void vp9_lean_motion(Vp9 d) {
+    vp9_lean_tree(d, VP9_TREE_JOINT, 3, VP9_P_JOINT, VP9_C_JOINT);
+    vp9_lean_each(d, VP9_P_SIGN, VP9_C_SIGN, 2);
+    vp9_lean_each(d, VP9_P_BIT0, VP9_C_BIT0, 2);
+    vp9_lean_each(d, VP9_P_BITS, VP9_C_BITS, 20);
+    for (int i = 0; i < 2; i += 1) {
+        vp9_lean_tree(d, VP9_TREE_CLASS, 10, VP9_P_CLASS + i * 10, VP9_C_CLASS + i * 11);
+        vp9_lean_tree(d, VP9_TREE_JOINT, 3, VP9_P_FINE + i * 3, VP9_C_FINE + i * 4);
+    }
+    for (int i = 0; i < 4; i += 1) { vp9_lean_tree(d, VP9_TREE_JOINT, 3, VP9_P_FINE0 + i * 3, VP9_C_FINE0 + i * 4); }
+    if (d.head.eighths) {
+        vp9_lean_each(d, VP9_P_LAST0, VP9_C_LAST0, 2);
+        vp9_lean_each(d, VP9_P_LAST, VP9_C_LAST, 2);
+    }
+}
+
+// After a frame: learns from it, and keeps the chances if it says so.
+export void vp9_learn(Vp9 d) {
+    if (!d.head.strict && !d.head.steady) {
+        vp9_lean_tokens(d);
+        if (!d.head.alone) {
+            vp9_lean_moved(d);
+            vp9_lean_motion(d);
+        }
+    }
+    if (d.head.keeps) { vp9_copy(d.chances, VP9_NOW, d.chances, d.head.context * 2048); }
+}
