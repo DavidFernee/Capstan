@@ -3,25 +3,58 @@
 // The hair that stands before the camera they last entered is pressed there, into the room inside the hat (research/keel-hair/onto/under_hat.cap). Enter them, then put the hat on, each time they enter.
 // lib/hat_no_hair.cap goes in its place, with no_hair.cap of research/keel-athletes, where nobody has any.
 const int HAT_LIFTS = 4 * PER_MM;                   // a hat that hair would lift by less than this is left where it is
-// How far up its own y the hat goes for their hair, 1/32 mm. f, room: the hat before that.
-export int hair_gives_way(Athlete a, At_ f, HatRoom room) {
-    if (a.hairs.len() == 0 || a.cap >= 0) { return 0; }
-    // As `enter` works out whose hair it is.
-    Hair_of own = barbered(a.cut, a.hair, a.grey, roots_from(home_of(a.b, a.l), a.l.other, a.l.seed).curl, a.l.seed);
-    if (let theirs = a.hairdo) { own = theirs; }
-    HatPress t = hat_press(a.clay, f, room.out, room.tall, room.gap, room.gap_tall, room.strap);
-    // The hair of the head comes first, then lashes and brows.
-    int up = t.rides(a.hairs[0].f, own.is_);
-    if (up <= HAT_LIFTS) { up = 0; }
-    if (up > 0) {
-        At_ g = new At_{o: along_by(f.o, f.y, up), x: f.x, y: f.y, z: f.z};
-        t = hat_press(a.clay, g, room.out, room.tall, room.gap, room.gap_tall, room.strap);
-    }
+const int HAT_LIFTS_MOST = 18 * PER_MM;             // judged
+// Whose hair it is, as `enter` works that out.
+Hair_of hat_hair_of_(Athlete a) {
+    if (let theirs = a.hairdo) { return theirs; }
+    return barbered(a.cut, a.hair, a.grey, roots_from(home_of(a.b, a.l), a.l.other, a.l.seed).curl, a.l.seed);
+}
+HatPress hat_press_in_(List<int> skin, At_ f, HatRoom room, int curl) { return hat_press_for(skin, f, room.out, room.tall, room.gap, room.gap_tall, room.strap, curl); }
+void hat_presses_(Athlete a, HatPress t, Hair_of own) {
     for (int i = 0; i < a.hairs.len(); i += 1) {
         Thing h = a.hairs[i];
         h.f = t.pressed(h.f, goes_out_behind(own.cut_));
         h.t = glade_moved(h.t, h.f);
     }
+}
+// Presses their hair under a hat, and makes room for it: cloth that lies on the head is held off it by the hair, and what that does not make room for lifts the hat.
+export void hair_makes_room(Athlete a, HatShape w) {
+    if (a.hairs.len() == 0 || a.cap >= 0) { return; }
+    Hair_of own = hat_hair_of_(a);
+    List<int> skin = skin_under_hat(a.clay, w.f);
+    HatPress t = hat_press_in_(skin, w.f, hat_room(w), own.is_.of.curl);
+    // The hair of the head comes first, then lashes and brows. A hat goes up 3 mm to find 2.
+    int up = t.rides(a.hairs[0].f, own.is_);
+    if (up > HAT_LIFTS / 4) {
+        int pad = m_min(up * 2 / 3, 10 * PER_MM) * (w.cut.hug + w.cut.hug_behind) / 2000;
+        up -= pad * 3 / 2;
+        // A hat is made for the head, and is pulled down on it: hair gives way after so much. Higher up it goes round another part of the head.
+        if (up > HAT_LIFTS) {
+            int low = w.cut.low;
+            w.cut.low = low - m_min(up, HAT_LIFTS_MOST) / PER_MM;
+            HatShape higher = hat_shape(a, w.cut);
+            w.cut.low = low;
+            w.f = higher.f;
+            w.head = higher.head;
+            w.band = higher.band;
+        }
+        w.pad = pad;
+        for (int j = 0; j < w.band.len(); j += 1) { w.band[j] = w.band[j] + pad / 3; }
+        t = hat_press_in_(skin, w.f, hat_room(w), own.is_.of.curl);
+    }
+    hat_presses_(a, t, own);
+}
+// How far up its own y a hat goes for their hair, 1/32 mm, and their hair pressed under it there. f, room: the hat before that.
+export int hair_gives_way(Athlete a, At_ f, HatRoom room) {
+    if (a.hairs.len() == 0 || a.cap >= 0) { return 0; }
+    Hair_of own = hat_hair_of_(a);
+    List<int> skin = skin_under_hat(a.clay, f);
+    HatPress t = hat_press_in_(skin, f, room, own.is_.of.curl);
+    int up = t.rides(a.hairs[0].f, own.is_);
+    if (up <= HAT_LIFTS) { up = 0; }
+    up = m_min(up, HAT_LIFTS_MOST);
+    if (up > 0) { t = hat_press_in_(skin, new At_{o: along_by(f.o, f.y, up), x: f.x, y: f.y, z: f.z}, room, own.is_.of.curl); }
+    hat_presses_(a, t, own);
     return up;
 }
 // The same for a hat of one layer with no opening, as it is made: its room is found from its corners.

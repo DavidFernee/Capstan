@@ -21,7 +21,9 @@ After `a.enter(camera)`, because a hat is made to the head as it stands:
     c.stand(hat_on(a, kit, CAP));                                          // one cloth, from paints
     c.stand(hat_worn(a, hat_cut(TRUCKER), hat_cloths(crown, peak, trim))); // three; trim is the button, eyelets, thread and strap
 
-That is all. Either one presses the hair of whoever puts it on, where it is, so hair never comes through, and a hat that will not go down over big hair sits higher (`lib/hat_hair.cap`). `beanie_on` and the outfits of `research/keel-modern` do the same. Put it on again each time they enter a camera.
+That is all. Either one presses the hair of whoever puts it on, so hair never comes through (`lib/hat_hair.cap`). `beanie_on` and the outfits of `research/keel-modern` do the same. Put it on again each time they enter a camera.
+
+What the hair does depends on the hair. A hat is made for the head and is pulled down on it. Short, fine or straight hair lies flat under it and the hat stays where it is. A lot of hair, or coils that hold each other off, first holds the cloth off the head, where it is soft, and then lifts the hat, by 18 mm at most (judged). Hair comes out from under the edge lying flat and a little drawn in, and opens out from there, straight hair late and coils soon. A tail goes out by the opening on its way down from its tie.
 
 `HatCut` is plain numbers (how tall, how long the peak is, how far it bends), so a new cut is a kind with one or two of them changed. `a.few` above 1 gives a light one for a crowd, without stitches, eyelets or sweatband. `programs/hatted.cap` shows all of it.
 
@@ -36,6 +38,10 @@ For hair that a program draws or moves itself, `hat_room(hat_shape(a, cut))` giv
 `HatRoom.strap` says how far up the strap across the opening goes: hair may swell and tails may come out only above it. `beneath_hat` is the older and quicker way: it leaves out what would come through.
 
 A list of files with people in it needs `under_hat.cap` and `lib/hat_hair.cap` beside `lib/hats.cap`, as `WARDROBE` in `research/keel-modern/sources.sh` has them; for people without hair, `bald` puts `lib/hat_no_hair.cap` there instead.
+
+## How they sit
+
+Set by eye on 27 December 2026 against photographs of people wearing such hats in Wikimedia Commons (its categories for men and women in baseball caps, men in knit caps and people in bucket hats), which were looked at and not kept. A cap's edge comes to the tops of the ears; its crown keeps its shape in front (`hug`) and lies on the head behind (`hug_behind`). A beanie lies on the head all over, `clear` off it, comes to just over the brows and goes over the tops of the ears (`tilt`), with a little left over behind the top (`slack`). A hatter puts a hat just over the brows and ears, snug and not tight (lockhatters.com, how a fedora should fit); an American maker says about 25 mm over the brows for a cap's band (notchgear.com).
 
 ## What the figures rest on
 

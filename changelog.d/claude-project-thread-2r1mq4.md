@@ -4,3 +4,5 @@
   cap's strap lies clear of the hair behind it.
 - Keel: every hat presses the hair of whoever puts it on into the room inside it, and sits higher on
   big hair, so programs that dress people need no change; a check counts hair outside the cloth.
+- Keel: hats sit as real ones do in photographs. Caps follow the back of the head, a beanie goes over
+  the tops of the ears, hair lies flat out from the band, and only thick or tied hair moves a hat.
