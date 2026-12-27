@@ -203,6 +203,18 @@ def eased(W, x, e, poses, may):
         if bad.sum() < 5: break
         on = np.zeros(n); on[a[bad]] = on[b[bad]] = 1; on = np.maximum(on, .6 * (near @ on > 0)); W += (near @ W / many[:, None] - W) * (.6 * on * may)[:, None]
     say('drawn out as they move:', int(was), 'edges, now', int(sum(o.sum() for o in far(poses[1:])))); return W
+def skirted(W, x, f, tall):
+    """A skirt hangs from the hips over both legs at once. Cut on the body, each corner of it followed the leg it was nearest, and as somebody walked it was drawn in between them like trousers. So across its width it goes over
+    from the one leg to the other little by little, and it follows the shin less than a trouser leg does. `x`: as they stand."""
+    lab = pieces(dict(p=x, f=f)); W = W.copy(); L, R = [16, 17, 18, 19, 20, 21], [43, 44, 45, 46, 47, 48]; zm = np.median(x[:, 2])
+    for b in np.unique(lab):
+        g = f[lab == b]; t = x[g]; z = t[:, :, 2] - zm; m = (z.min(1) < 0) & (z.max(1) > 0) & (np.abs(t[:, :, 1].mean(1) - .34 * tall) < .05 * tall)
+        if m.sum() < 4 or np.ptp(t[m][:, :, 0].mean(1)) < 150: continue
+        k = np.unique(g); k = k[x[k, 1] < .56 * tall]; low = np.clip((.56 * tall - x[k, 1]) / (.12 * tall), 0, 1); half = np.array([np.abs(x[k[np.abs(x[k, 1] - y) < 40], 2] - zm).max() for y in x[k, 1]]); s = np.clip((x[k, 2] - zm) / np.maximum(half, 60) * .5 + .5, 0, 1); s = s * s * (3 - 2 * s)
+        legs = W[k][:, L + R].sum(1); shin = np.clip((.26 * tall - x[k, 1]) / (.10 * tall), 0, 1) * .45; new = np.zeros((len(k), 66)); keep = W[k].copy(); keep[:, L + R] = 0; new += keep
+        for side, part in ((L, s), (R, 1 - s)): new[:, side[1]] += legs * part * (1 - shin) * .9; new[:, side[3]] += legs * part * shin * .9
+        new[:, 0] += legs * .1; W[k] += (new - W[k]) * low[:, None]; say('a skirt,', len(k), 'corners')
+    return W
 def evened(x, f, turns=12):
     """Hems, cuffs and armholes in one line: made of fewer corners, an edge comes out as teeth. Each corner of it goes towards the middle of its two neighbours and a little back, so that the whole does not draw in."""
     g = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1); u, many = np.unique(g, axis=0, return_counts=True); a, b = u[many == 1].T; n = len(x); line = coo_matrix((np.ones(len(a) * 2), (np.r_[a, b], np.r_[b, a])), (n, n)).tocsr(); two = np.flatnonzero(np.asarray(line.sum(1)).ravel() == 2); y = x.copy()
@@ -218,7 +230,7 @@ def hung(c, on, skin, poses, gap=6.):
     near_skin = cKDTree(skin['p']).query(q['p'], workers=-1); close = np.clip((24 - near_skin[0]) / 14, 0, 1)[:, None]; V = np.zeros((n, 66)); np.add.at(V, (np.arange(n)[:, None], skin['bone'][near_skin[1]]), skin['share'][near_skin[1]])
     for _ in range(3): V = (V + near @ V / many[:, None]) / 2
     if (arm > .6).mean() < .03:
-        W = W * (1 - close) + V * close; q['bone'], q['share'] = four(W); x = evened(borne(q, m)[1], f); q['bone'], q['share'] = four(eased(W, x, e, poses, 1.)); A = borne(q, m)[0]; q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]
+        W = W * (1 - close) + V * close; q['bone'], q['share'] = four(W); x = evened(borne(q, m)[1], f); q['bone'], q['share'] = four(eased(skirted(W, x, f, skin['p'][:, 1].max()), x, e, poses, 1.)); A = borne(q, m)[0]; q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]
         for a_ in ('p', 'bone', 'share'): c[a_][k] = q[a_][to]
         return
     pit = ((arm > .04) & (arm < .96)).astype(float)
@@ -253,7 +265,7 @@ def hung(c, on, skin, poses, gap=6.):
     x = rest + (x - rest) * np.clip(free * 3, 0, 1)[:, None]; way_ = slopes(x, f); way_ *= np.sign((way_ * q['n']).sum(1))[:, None]; side_ = np.abs(x[:, 2] - np.median(x[:, 2])); x = rounded(x, f, way_, (arm < .3) & (high > 150) & (high < 480) & (side_ < 200) & (way_[:, 0] < -.1)); free = np.maximum(free, np.linalg.norm(x - rest, axis=1) > .5)
     x = evened(x, f)
     for _ in range(12 if len(top_e) else 0): clear()          # smoothing drew some of it in again
-    q['bone'], q['share'] = four(eased(W, x, e, poses, np.where(x[:, 1] < tops_ - 110, 1., np.clip((((x - body[tree.query(x)[1]]) * way[tree.query(x)[1]]).sum(1) - 10) / 15, 0, 1)))); A = borne(q, m)[0]; q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]; new = slopes(q['p'], f); new *= np.sign((new * q['n']).sum(1))[:, None]; soft = np.clip(free * 3, 0, 1)[:, None]; new = q['n'] * (1 - soft) + new * soft; q['n'] = new / np.maximum(np.linalg.norm(new, axis=1), 1e-6)[:, None]
+    q['bone'], q['share'] = four(eased(skirted(W, x, f, skin['p'][:, 1].max()), x, e, poses, np.where(x[:, 1] < tops_ - 110, 1., np.clip((((x - body[tree.query(x)[1]]) * way[tree.query(x)[1]]).sum(1) - 10) / 15, 0, 1)))); A = borne(q, m)[0]; q['p'] = np.linalg.solve(A[:, :, :3], (x - A[:, :, 3])[:, :, None])[:, :, 0]; new = slopes(q['p'], f); new *= np.sign((new * q['n']).sum(1))[:, None]; soft = np.clip(free * 3, 0, 1)[:, None]; new = q['n'] * (1 - soft) + new * soft; q['n'] = new / np.maximum(np.linalg.norm(new, axis=1), 1e-6)[:, None]
     say('hung', int((free > 0).sum()), 'of', n, 'corners, moved', round(float(np.linalg.norm(x - rest, axis=1)[free > .5].mean()), 1), 'mm')
     for a_ in ('p', 'n', 'bone', 'share'): c[a_][k] = q[a_][to]
 def carried(c, was, on, top, m):
@@ -424,6 +436,9 @@ def laid(parts, cloth, near=11000, pose=None):
     for c, a, made in zip(sheets, A, skins_):
         # Only what lies under another garment is left out: a fold that is hidden now may open when an arm is raised.
         if not put(uncovered(made, all_, [x for x in skins_ if x is not made]), max(1.3 * 4300 * share * a / sum(A), 150), K_CLOTH, 'cloth', 7., 16., close=0): continue
+        # What was cut off from the rest, under an arm mostly, would hang there as a scrap.
+        v_, at_ = np.unique(np.round(o[-1]['p'] * 4).astype(np.int64), axis=0, return_inverse=True); lab = pieces(dict(p=v_, f=at_.ravel()[o[-1]['f']])); many = np.bincount(lab)
+        if many.max() > .8 * len(lab): o[-1] = {**o[-1], **only(o[-1], many[lab] > .03 * len(lab))}
         o[-1]['falls'] = True; at = cKDTree(c['p']); own[len(own)] = join([c] + [x for x in trim if np.mean(at.query(x['p'])[0]) < 6]); o[-1]['high'] = f'cloth{len(own) - 1}'
     if hard is not None:
         # Glasses and earrings have few triangles of their own and are looked at from near: they keep them. Shared out with a bag and its strap, a round lens came to four corners.

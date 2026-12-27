@@ -18,6 +18,7 @@ def told(path):
         if what == 2: name = bytes(t.many([1], t.whole(1)).ravel().tolist()).decode(); poses.append((name, t.many([4] * 12, BONES) - 2 ** 31))
         elif what == 3: stride = t.whole(2)
         elif what == 4: hold[len(poses) - 1] = np.array([t.whole(3) - 8388608 for _ in range(9)]).reshape(3, 3) / np.array([32000., 8192., 32000.])[:, None]          # where the floss is, which way the stick points, and a tuft in the other hand
+        elif what == 6: hold[len(poses) - 1] = np.concatenate([hold[len(poses) - 1], np.array([[t.whole(3) - 8388608 for _ in range(3)]]) / 32000.])          # and where a chip in that hand ends
         elif what == 5: name = ('', 'bite', 'tuft')[t.whole(1)]; comes[name] = t.whole(2)
         else: raise ValueError(what)
     return poses, stride, [np.round(to_page(hold[k]), 4).ravel().tolist() if k in hold else 0 for k in range(len(poses))], comes

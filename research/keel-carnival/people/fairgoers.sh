@@ -7,7 +7,9 @@ H=$(cd "$(dirname "$0")" && pwd); R=$(cd "$H/../../.." && pwd); T=$(cd "$1" && p
 (cd "$T"; N=research/keel-athletes; . $N/sources.sh; mkdir -p build/fair
 # Some of what is wanted is private to its file: it is built from a copy in which those few names are public.
 sed -E 's/^(struct Bend_|Bend_ bend_to_|P3 mm_at_)/export \1/' $N/crowd/lib/fan.cap > build/fair/fan.cap
-E=research/keel-eating/lib; FLOSS="research/keel-hands/lib/pinch.cap research/keel-visage/lib/chew.cap $E/clear.cap $E/arms.cap $E/floss.cap $E/reach.cap $E/meal.cap"; cp "$H/fairgoer_ways.cap" build/fair/
+E=research/keel-eating/lib; FLOSS="research/keel-hands/lib/pinch.cap research/keel-hands/lib/cupped.cap research/keel-visage/lib/chew.cap $E/clear.cap $E/arms.cap $E/floss.cap $E/reach.cap $E/meal.cap build/fair/tumbler.cap"; cp "$H/fairgoer_ways.cap" build/fair/
+# A hand round a cup is keel-eating's; of how somebody drinks from it nothing is wanted.
+{ grep '^export const int SLANT=' $E/sip.cap; sed -n '/^export Grasp tumbler_grip/,/^    return new Grasp/p' $E/sip.cap; } > build/fair/tumbler.cap
 # This asks for bodies alone, with nothing on them, and the compiler takes a program of a certain size and no more.
 { sed -n '/^int chance_of_/,/^    return b;}/p;/^export struct Bend_/,/return new Bend_/p;/^export P3 mm_at_/p' build/fair/fan.cap; grep -v '^export Athlete' $N/lib/hometown.cap; sed -n '/^export const int BORNE_BONES/,/^\/\/ Which bones a place/p' $N/lib/borne.cap; grep '^export Stance fitting_pose' $N/lib/tailor.cap; grep '^export void send_\(moves\|place\)_' $N/crowd/lib/bundle.cap; } > build/fair/bodies.cap
 HAIRS=$(for f in $HAIR; do case "$f" in */fibre.cap) ;; *) basename "$f" .cap;; esac; done)
